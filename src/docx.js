@@ -7,6 +7,24 @@ function from64(url){
  for(let i=0;i<raw.length;i++)data[i]=raw.charCodeAt(i);
  return data;
 }
+// The table is decoded only when a FangSong run is actually written. The
+// layout and collaboration runtimes never need to materialize 22,480 strings.
+function documentCoverage(extra){
+ if(!extra||!extra.length&&!extra.pages)return ()=>false;
+ if(typeof extra==='string'||Array.isArray(extra)){
+  const legacy=new Set(extra);
+  return cp=>legacy.has(String.fromCodePoint(cp));
+ }
+ const {pages,masks}=extra;
+ let bytes;
+ return cp=>{
+  const page=cp>>>8;
+  if(page>=pages)return false;
+  if(!bytes)bytes=from64(masks);
+  const group=bytes[page];
+  return !!(group&&(bytes[pages+((group-1)<<5)+((cp>>>3)&31)]&(1<<(cp&7))));
+ };
+}
 // One lazy slicing-by-eight CRC for both new DOCX output and imported ZIP members.
 // Retain the internal (uncomplemented) state until the ZIP header is written.
 let documentCrcTable;
@@ -92,19 +110,26 @@ function font(name,size,extra=''){
  return `<w:rPr><w:rFonts w:ascii="${name}" w:hAnsi="${name}" w:eastAsia="${name}" w:cs="${name}" w:hint="eastAsia"/>${extra.includes('b')?'<w:b/>':''}<w:color w:val="000000"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/>${extra.includes('u')?'<w:u w:val="single"/>':''}<w:lang w:val="en-US" w:eastAsia="zh-CN"/></w:rPr>`;
 }
 const fbody=font('仿宋_GB2312',28),ftable=font('宋体',21),fissue=font('仿宋_GB2312',24);
-const supplement=new Set(extra);
+const supplement=documentCoverage(extra);
 const baseRun=(s,f=fbody)=>'<w:r>'+f+'<w:t xml:space="preserve">'+esc(s).replace(/\n/g,'</w:t><w:br/><w:t xml:space="preserve">')+'</w:t></w:r>';
 const fmt=typeof module!=='undefined'?require('./marks.js'):textMarks;
 function run(s,f=fbody,ranges){
  if(ranges?.length)return fmt.format(s,ranges,v=>run(v,f),(v,flags,color,id)=>run(v,fmt.styledFont(f,flags,color,id)));
- if(!f.includes('仿宋_GB2312')||!Array.from(s).some(c=>supplement.has(c)))return baseRun(s,f);
- let prev=false,part='',out='';
- for(const ch of s){
-  const fallback=supplement.has(ch);
-  if(fallback!==prev&&part){out+=baseRun(part,prev?f.replace(/仿宋_GB2312/g,'宋体'):f);part=''}
-  prev=fallback;part+=ch;
+ if(!f.includes('仿宋_GB2312'))return baseRun(s,f);
+ let first=0,alternate=false,song,out='';
+ // The cursor and marks use UTF-16 offsets. Never split a pair or construct
+ // an intermediate array of characters. Slice only at actual face changes.
+ for(let i=0;i<s.length;){
+  const cp=s.codePointAt(i),fallback=supplement(cp);
+  if(fallback!==alternate){
+   if(first<i)out+=baseRun(s.slice(first,i),alternate?song:f);
+   if(!song)song=f.replace(/仿宋_GB2312/g,'宋体');
+   alternate=fallback;first=i;
+  }
+  i+=cp>65535?2:1;
  }
- return out+baseRun(part,prev?f.replace(/仿宋_GB2312/g,'宋体'):f)
+ if(!song)return baseRun(s,f);
+ return out+baseRun(s.slice(first),alternate?song:f);
 }
 function p(inner,{line=520,indent=0,left=0,align='left',before=0,after=0,keep=false,together=false,pageBefore=false,auto=false,tabs='',border='',style='',list=null,hanging=0,f=fbody}={}){
  return `<w:p><w:pPr>${style?'<w:pStyle w:val="'+style+'"/>':''}${keep?'<w:keepNext/>':''}${together?'<w:keepLines/>':''}${pageBefore?'<w:pageBreakBefore/>':''}<w:widowControl/>${list?'<w:numPr><w:ilvl w:val="0"/><w:numId w:val="'+list.id+'"/></w:numPr>':''}${border}${tabs}<w:kinsoku/><w:wordWrap/><w:autoSpaceDE w:val="0"/><w:autoSpaceDN w:val="0"/><w:snapToGrid w:val="0"/><w:spacing w:before="${before}" w:after="${after}" w:line="${line}" w:lineRule="${auto?'atLeast':'exact'}"/><w:ind w:left="${left}" ${hanging?'w:hanging="'+hanging+'"':'w:firstLine="'+indent+'"'}/><w:jc w:val="${align}"/>${f}</w:pPr>${inner}</w:p>`;
@@ -239,7 +264,10 @@ return async function docx(m,nativeSong=null){
  parts.push(p(meta,{line:460,keep:true,f:ftable,tabs}));
  parts.push(table(col,m.rows.map((row,i)=>row.map((s,j)=>[s.split('\n').map((t,k)=>textP(t,{marks:m.rich?.rows[i][j][k],f:ftable,align:'center',line:340})).join('')])),813));
  parts.push(p(m.subjectLines.map((s,i)=>run(s,font(titleFont,28,'bu'),m.rich?.title[i])).join('<w:r><w:br/></w:r>'),{f:font(titleFont,28,'bu'),keep:true,together:true,before:100,after:60}),textP(m.greeting,{f:bodyFont,marks:m.rich?.greeting,keep:true,together:true}));
- const body=(s,keep=false,marks)=>textP(s,{f:bodyFont,marks,indent:isHeading(s)?0:560,align:'both',keep:keep||isHeading(s),together:isHeading(s)});
+ const body=(s,keep=false,marks)=>{
+  const heading=isHeading(s);
+  return textP(s,{f:bodyFont,marks,indent:heading?0:560,align:'both',keep:keep||heading,together:heading});
+ };
  m.body.forEach((s,i)=>parts.push(body(s,i===m.body.length-1&&!m.blocks.length,m.rich?.body[i])));
  for(const [index,b] of m.blocks.entries()){
   const marks=m.rich?.blocks[index];
@@ -294,4 +322,4 @@ return async function docx(m,nativeSong=null){
  return packageWriter?packageWriter(files):zip(files);
 }
 }
-if(typeof module!=='undefined'){module.exports=makeDocx;module.exports.crc=documentCRC}
+if(typeof module!=='undefined'){module.exports=makeDocx;module.exports.crc=documentCRC;module.exports.coverage=documentCoverage}

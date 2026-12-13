@@ -236,7 +236,7 @@ const windowsModel=(()=>{
    return letterModel(doc);
   }
   if(projectDocs.noticeEnding(doc.kind))doc={...doc,title:projectDocs.completeTitle(doc.kind,doc.title)};
-  return strict?projectDocs.prepare(doc).m:projectDocs.model(projectDocs.normalize(doc),true);
+  return strict?projectDocs.prepare(doc).m:projectDocs.model(projectDocs.normalize(doc));
  }
  function draw(m){
   const g=m.geo;
@@ -274,7 +274,10 @@ const windowsModel=(()=>{
     ({text:value,size:10.5,line:340,align:'center',marks:m.rich?.rows[i][j][k]}))}))})),35);
    put(m.subjectLines.join('\n'),14,{marks:textMarks.join(m.subjectLines,m.rich?.title),before:100,after:60,bold:true,underline:true,font:'宋体',keep:true});
    put(m.greeting,14,{keep:true,marks:m.rich?.greeting});
-   m.body.forEach((p,i)=>put(p,14,{indent:isHeading(p)?0:2,keep:isHeading(p),marks:m.rich?.body[i]}));
+   m.body.forEach((p,i)=>{
+    const heading=isHeading(p);
+    put(p,14,{indent:heading?0:2,keep:heading,marks:m.rich?.body[i]});
+   });
    put(m.closing,14,{indent:2,marks:m.rich?.closing});
    m.attachments.forEach((s,i)=>put(s,14,{indent:2,marks:m.rich?.attachments[i]}));
    put(m.sign.join('\n'),14,{align:'center',left:Math.max(0,g.width-Math.round(280*m.signWidth)),before:520,line:480,marks:textMarks.join(m.sign,m.rich?.sign)});
@@ -289,7 +292,7 @@ const windowsModel=(()=>{
     }else if(b.type==='grid'||b.type==='form'){
      const form=b.type==='form';
      table(b.widths,b.rows.map((row,i)=>({height:b.heights?.[i]||420,
-      cells:row.map((s,j)=>({span:form&&i===1&&j===1?3:1,paras:[{text:s,size:11,line:310,align:'center'}]}))})),38);
+      cells:row.map((s,j)=>({span:form&&i===1&&j===1?3:1,paras:[{text:s,size:11,line:310,align:'center',marks:b.marks?.[i]?.[j]}]}))})),38);
     }else if(b.type==='contractSign'){
      emit('columns',b.signature[0].join('\n'),b.signature[1].join('\n'));
     }else if(b.type==='signBox')put(b.label,12,{after:b.height});

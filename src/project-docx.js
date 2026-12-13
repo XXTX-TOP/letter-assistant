@@ -2,9 +2,17 @@
 function writeProject(m,kit){
  const {fmt,p,textP,run,font,table,imageRun,liftPaper,requestLogo,recordLogos,contractImages,rels,files,links,xml,ns}=kit;
  const parts=[],width=m.geo.width;
+ // Only properties from the current document live here. Repeated form cells
+ // and table rows usually share two or three complete Word run styles.
+ const faces=new Map();
  const face=(name,size,bold=false,color,tracking=0)=>{
-  const props=font(name,Math.round(size*2),bold?'b':'').replace('000000',color||'000000');
-  return tracking?props.replace('<w:sz ','<w:spacing w:val="'+tracking+'"/><w:sz '):props;
+  const key=name+'|'+size+'|'+(bold?1:0)+'|'+(color||'')+'|'+tracking;
+  let props=faces.get(key);if(props)return props;
+  props=font(name,Math.round(size*2),bold?'b':'');
+  if(color)props=props.replace('000000',color);
+  if(tracking)props=props.replace('<w:sz ','<w:spacing w:val="'+tracking+'"/><w:sz ');
+  if(faces.size<64)faces.set(key,props);
+  return props;
  };
  const song=(size,bold=false)=>face('宋体',size,bold);
  const titleFont=f=>fmt.faces.props(f,m.typography?.title),bodyFont=f=>fmt.faces.props(f,m.typography?.body);
