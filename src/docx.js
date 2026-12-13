@@ -10,7 +10,7 @@ function from64(url){
 // One lazy slicing-by-eight CRC for both new DOCX output and imported ZIP members.
 // Retain the internal (uncomplemented) state until the ZIP header is written.
 let documentCrcTable;
-function documentCRC(data){
+function documentCRC(data,c=-1){
  let t=documentCrcTable;
  if(!t){
   documentCrcTable=t=new Int32Array(2048);
@@ -22,7 +22,7 @@ function documentCRC(data){
    }
   }
  }
- let c=-1,j=0;
+ let j=0;
  for(;j+8<=data.length;j+=8){
   c=t[1792+((c^data[j])&255)]^t[1536+(((c>>>8)^data[j+1])&255)]^t[1280+(((c>>>16)^data[j+2])&255)]^
    t[1024+((c>>>24)^data[j+3])]^t[768+data[j+4]]^t[512+data[j+5]]^t[256+data[j+6]]^t[data[j+7]];
@@ -52,6 +52,17 @@ async function documentDeflate(data){
 }
 function makeDocx({esc,col,isHeading,picDimensions,levels},{logo,brandVectors,liftPaper,extra,footerXml,readFont,readExtraFont,hasOriginalFang,projectWriter,requestLogo,recordLogos,contractImages,packageWriter,packedFont}){
 async function zipPayload(data,compress){
+ // A worker receives the immutable preview Blob. Keep the image in its
+ // original backing store and bound CRC scratch space to one MiB.
+ if(typeof Blob!=='undefined'&&data instanceof Blob){
+  let c=-1;
+  const step=1<<20;
+  for(let i=0;i<data.size;i+=step){
+   const chunk=await data.slice(i,i+step).arrayBuffer();
+   c=documentCRC(new Uint8Array(chunk),c);
+  }
+  return {c,method:0,size:data.size,packed:data};
+ }
  const size=data.length,c=documentCRC(data);
  const packed=compress&&await documentDeflate(data);
  return packed?{c,method:8,size,packed}:{c,method:0,size,packed:data};
@@ -67,9 +78,10 @@ async function zip(files){
   const name=encoder.encode(path);
   const data=typeof src==='string'?encoder.encode(src):src;
   const {c,method,packed,size}=path.endsWith('.odttf')?src:await zipPayload(data,typeof src==='string'&&data.length>=32768);
-  const common=[20,2048,method,tm,dt,[~c],[packed.length],[size],name.length,0];
+  const stored=packed.size??packed.length;
+  const common=[20,2048,method,tm,dt,[~c],[stored],[size],name.length,0];
   const local=pack([0x04034b50],...common),central=pack([0x02014b50],20,...common,0,0,0,[0],[offset]);
-  parts.push(local,name,packed);dir.push(central,name);offset+=local.length+name.length+packed.length;dirSize+=central.length+name.length;
+  parts.push(local,name,packed);dir.push(central,name);offset+=local.length+name.length+stored;dirSize+=central.length+name.length;
  }
  return new Blob([...parts,...dir,pack([0x06054b50],0,0,files.length,files.length,[dirSize],[offset],0)],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
 }
@@ -193,8 +205,10 @@ return async function docx(m,nativeSong=null){
   let ref=photo&&photoIDs.get(url);
   if(!ref){
    ref=owner.length+1;
-   const ext=url.startsWith('data:image/png;')?'png':'jpeg',path='media/image'+ref+'.'+ext;
-   files.push(['word/'+path,from64(url)]);owner.push([ref,'image',path]);
+   const binary=typeof Blob!=='undefined'&&url instanceof Blob;
+   const png=binary?url.type==='image/png':url.startsWith('data:image/png;');
+   const path='media/image'+ref+(png?'.png':'.jpeg');
+   files.push(['word/'+path,binary?url:from64(url)]);owner.push([ref,'image',path]);
    if(photo)photoIDs.set(url,ref);
   }
   const id=drawing=Math.max(drawing+1,ref);

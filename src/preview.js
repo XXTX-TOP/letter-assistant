@@ -17,27 +17,44 @@ function head(m){
 }
 // The raw URL remains available for print. Serialize large image decodes so
 // a batch of site photographs cannot occupy all cores and memory at once.
-const photoURLs=new Map();
+// Several points can refer to the same original, including after reopening
+// a JSON draft (which loses object identity). Hold one Blob and one decoder.
+const photoURLs=new Map(),photoSources=new Map();
+function photoSource(url){
+ return photoSources.get(url)?.source||new Blob([from64(url)],{type:url.startsWith('data:image/png;')?'image/png':'image/jpeg'});
+}
+function dropPhoto(pic,entry){
+ photoURLs.delete(pic);
+ if(--entry.refs)return;
+ photoSources.delete(entry.url);
+ URL.revokeObjectURL(entry.original);
+ if(entry.small)URL.revokeObjectURL(entry.small);
+}
 let thumbnails=Promise.resolve(),usingOriginals=false;
 function photoURL(pic){
  let entry=photoURLs.get(pic);
+ if(entry&&entry.url!==pic.url){dropPhoto(pic,entry);entry=null}
  if(!entry){
-  const type=pic.url.startsWith('data:image/png;')?'image/png':'image/jpeg';
-  const source=new Blob([from64(pic.url)],{type});
-  entry={original:URL.createObjectURL(source),small:'',backend:''};photoURLs.set(pic,entry);
+  entry=photoSources.get(pic.url);
+  if(entry){entry.refs++;photoURLs.set(pic,entry)}
+ }
+ if(!entry){
+  const source=photoSource(pic.url),type=source.type;
+  entry={url:pic.url,source,refs:1,original:URL.createObjectURL(source),small:'',backend:''};
+  photoSources.set(pic.url,entry);photoURLs.set(pic,entry);
   if(Math.max(pic.w,pic.h)>2048){
    thumbnails=thumbnails.then(async()=>{
-    if(photoURLs.get(pic)!==entry)return;
+    if(!entry.refs)return;
     const bridge=window.webkit?.messageHandlers?.photoThumbnail;
     let blob;
     if(bridge&&source.size<=9*1024*1024){
      try{
-      const answer=await bridge.postMessage({content:pic.url.slice(pic.url.indexOf(',')+1),png:type==='image/png'});
+      const answer=await bridge.postMessage({content:entry.url.slice(entry.url.indexOf(',')+1),png:type==='image/png'});
       blob=new Blob([from64('data:,'+answer.content)],{type});
       entry.backend=answer.backend;
      }catch(_){}
     }
-    if(!blob&&typeof createImageBitmap==='function'&&photoURLs.get(pic)===entry){
+    if(!blob&&typeof createImageBitmap==='function'&&entry.refs){
      const ratio=1152/Math.max(pic.w,pic.h);
      const w=Math.max(1,Math.round(pic.w*ratio)),h=Math.max(1,Math.round(pic.h*ratio));
      const image=await createImageBitmap(source,{resizeWidth:w,resizeHeight:h,resizeQuality:'high'});
@@ -48,7 +65,7 @@ function photoURL(pic){
       canvas.width=canvas.height=1;entry.backend='bitmap';
      }finally{image.close()}
     }
-    if(!blob||!blob.size||photoURLs.get(pic)!==entry)return;
+    if(!blob||!blob.size||!entry.refs)return;
     entry.small=URL.createObjectURL(blob);
     if(!usingOriginals)for(const img of document.images)if(img.src===entry.original)img.src=entry.small;
    }).catch(()=>{}); // A thumbnail is optional. Leave the original intact.
@@ -60,7 +77,7 @@ function printPhotos(enabled){
  usingOriginals=enabled;
  if(!photoURLs.size)return;
  const replace=new Map();
- for(const {small,original} of photoURLs.values())if(small)replace.set(enabled?small:original,enabled?original:small);
+ for(const {small,original} of photoSources.values())if(small)replace.set(enabled?small:original,enabled?original:small);
  for(const img of $('sheets').querySelectorAll('img')){
   const src=replace.get(img.src);
   if(src)img.src=src;
@@ -71,10 +88,7 @@ window.addEventListener('afterprint',()=>printPhotos(false));
 function releasePhotos(extra=[]){
  if(!photoURLs.size)return;
  const used=new Set([...blocks.flatMap(b=>b.pics),...extra]);
- for(const [pic,entry] of photoURLs)if(!used.has(pic)){
-  URL.revokeObjectURL(entry.original);if(entry.small)URL.revokeObjectURL(entry.small);
-  photoURLs.delete(pic);
- }
+ for(const [pic,entry] of photoURLs)if(!used.has(pic))dropPhoto(pic,entry);
 }
 function previewBlock(b,geo,marks){
  const pics=b.pics.map(pic=>{const [w,h]=picDimensions(b,pic,geo);return `<img alt="插图" decoding="async" loading="lazy" src="${photoURL(pic)}" style="width:${w}pt;height:${h}pt">`}).join('');

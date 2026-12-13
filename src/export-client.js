@@ -32,10 +32,23 @@ const exportThread=(()=>{
   if(data.error)current.reject(Error(data.error));
   else current.resolve(data.file);
  }
+ // Replace just the photo leaves for structured clone. Do not walk or copy
+ // the body, marks or other immutable model data on the editor thread.
+ function binaryPhotos(m){
+  if(!photoSources.size||typeof Blob.prototype.arrayBuffer!=='function')return m;
+  const asBinary=pic=>{
+   const blob=photoSources.get(pic.url)?.source;
+   return blob?{...pic,url:blob}:pic;
+  };
+  if(!m.project)return m.blocks?.length?{...m,blocks:m.blocks.map(b=>({...b,pics:b.pics.map(asBinary)}))}:m;
+  const line=b=>b.pics?{...b,pics:b.pics.map(p=>({...p,photo:asBinary(p.photo)}))}:b;
+  const page=b=>b.type==='sheetPage'?{...b,rows:b.rows.map(r=>({...r,cells:r.cells.map(c=>({...c,paras:c.paras.map(line)}))}))}:line(b);
+  return {...m,items:m.items.map(page)};
+ }
  function send(model){
   if(job)return Promise.reject(Error('另一份文稿正在生成，请稍候。'));
   if(typeof Worker==='undefined')return direct(model);
-  const id=++counter,task={job:id,model,originalFang:personalFonts.hasOriginalFang()};
+  const id=++counter,task={job:id,model:binaryPhotos(model),originalFang:personalFonts.hasOriginalFang()};
   return new Promise((resolve,reject)=>{
    job={id,model,resolve,reject};clearTimeout(idle);
    try{

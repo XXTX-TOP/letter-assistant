@@ -86,6 +86,14 @@ const filing=(()=>{
   digestChain=result.then(()=>undefined,()=>undefined);
   return result;
  }
+ // Cache only immutable preview Blobs. Always rehash persistent objects
+ // retrieved from the archive, even if their metadata matches.
+ const photoHashes=new WeakMap();
+ async function photoDigest(blob){
+  if(photoHashes.has(blob))return photoHashes.get(blob);
+  const result=digest(blob);photoHashes.set(blob,result);
+  try{return await result}catch(e){photoHashes.delete(blob);throw e}
+ }
  async function checked(sha){
   const blob=await read('payload',sha);
   ensure(blob instanceof Blob&&await digest(blob)===sha,'档案文件不完整或校验不符。请核对备份。');
@@ -113,8 +121,8 @@ const filing=(()=>{
   for(const url of bundle.snapshot?.pictures||[]){
    let id=seen.get(url);
    if(!id){
-    const type=url.slice(5,url.indexOf(';'));
-    id=await add(new Blob([from64(url)],{type}));seen.set(url,id);
+    const source=photoSource(url);
+    id=await photoDigest(source);pieces.set(id,source);seen.set(url,id);
    }
    photos.push(id);
   }
@@ -247,7 +255,7 @@ const filing=(()=>{
   ensure(rules.str(meta.kind)&&rules.str(meta.title),'请填写文种和标题。');
   return commit({meta:clean,name:'',output:'历史补录',family:uuid()},null,'manual');
  }
- return {summary,history,read,checked,digest,draft,prepare,reset,resume,capture,saved,message,beginPDF,pdfData,finishPDF,manual,append,
+ return {summary,history,read,checked,digest,photoDigest,draft,prepare,reset,resume,capture,saved,message,beginPDF,pdfData,finishPDF,manual,append,
    transaction,dbName,stores,updateSignal,failures,retry:id=>queue(failures.get(id)),flush:()=>serial,
    get pending(){return waiting.size},get database(){return connection}};
 })();

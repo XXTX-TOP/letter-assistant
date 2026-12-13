@@ -36,11 +36,11 @@ function roomPhotos(post,progress,accept,fail){
    if(!alive)return;
    if(byURL.has(p.url))continue;
    progress('校验原图 '+(index+1)+' / '+all.length);
-   const bin=from64(p.url),type=p.url.startsWith('data:image/png;')?'png':'jpeg';
-   ensure(bin.length<=20*1024*1024&&shape(wordLetter.pictureInfo(bin),{...p,type}));
-   const sha=await filing.digest(new Blob([bin]));
+   const source=photoSource(p.url),type=source.type.slice(6);
+   ensure(source.size<=20*1024*1024);
+   const sha=await filing.photoDigest(source);
    if(!alive)return;
-   const r={sha,type,size:bin.length,w:p.w,h:p.h};
+   const r={sha,type,size:source.size,w:p.w,h:p.h};
    ensure(!refs.has(sha)||matches(refs.get(sha),r));
    byURL.set(p.url,r);refs.set(sha,r);byHash.set(sha,p);
   }

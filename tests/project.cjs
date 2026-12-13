@@ -8,6 +8,9 @@ require('./hosted-only.cjs');
   let check=-1;
   for(const byte of data){check^=byte;for(let i=0;i<8;i++)check=(check&1?0xedb88320:0)^(check>>>1)}
   if(crc(data)!==check)throw Error('DOCX checksum mismatch '+count);
+  let partial=-1;
+  for(let i=0;i<data.length;i+=733)partial=crc(data.subarray(i,i+733),partial);
+  if(partial!==check)throw Error('DOCX incremental checksum mismatch '+count);
  }
  if((~crc(Buffer.from('123456789'))>>>0)!==0xcbf43926)throw Error('CRC32 vector mismatch');
 }
