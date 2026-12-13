@@ -11,6 +11,10 @@ native = '--macos' in sys.argv
 if native:
     dist = dist/'macos'
 dist.mkdir(parents=True,exist_ok=True)
+if native:
+    sys.path.insert(0,str(root/'packaging'))
+    import font_payload
+    font_payload.build(dist)
 parts = ('header.html','layout.js','font-library.js','marks.js','letter.js','rectification.js','maintenance.js','request.js','daily.js','contract-text.js','contract.js','contract-print.js','resident.js','forms.js','forms-layout.js','catalog.js','project.js','project-docx.js','preview.js','project-preview.js','docx.js','song-face.js','personal-fonts.js','song.js','export-client.js',
          'vendor/inflate.js','word-archive.js','word-style.js','word-forms.js','word-source.js','word-letter.js',
          'word-review.js','word-view.js','preview-selection.js','marks-ui.js','workspace.js','draft-shelf.js','preflight.js','register.js','filing.js','save-client.js','editor.js','word-editor.js','daily-ui.js','contract-ui.js','forms-ui.js','notice-editor.js','team-editor.js','project-special.js','project-editor.js','register-ui.js')

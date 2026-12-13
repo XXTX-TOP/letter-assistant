@@ -44,7 +44,7 @@ function fontResource(i){
  if(at<0)throw Error('缺少字体配置');
  const url=source.indexOf('url("',at)+5,end=source.indexOf('"',url);
  if(url<5||end<=url)throw Error('无法读取内置字体');
- if(source.startsWith('letterfont:',url))return fontBytes(i?'Song':'LetterFang');
+ if(source.startsWith('letterfont:',url))return fontBytes(i?'word-Song':'word-LetterFang');
  if(!source.startsWith('data:',url)||!source.startsWith('font/ttf;base64,',url+5))throw Error('内置字体格式无效');
  return source.slice(url,end);
 }

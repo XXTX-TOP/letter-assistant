@@ -1,6 +1,7 @@
 import Cocoa
 import WebKit
 import CryptoKit
+import Compression
 import ImageIO
 import CoreImage
 import Metal
@@ -87,6 +88,36 @@ final class NativeMedia:NSObject,WKURLSchemeHandler,WKScriptMessageHandlerWithRe
     func webView(_ webView:WKWebView,stop task:WKURLSchemeTask) {
         active.removeValue(forKey:ObjectIdentifier(task as AnyObject))?.cancel()
     }
+    // Desktop installers carry one copy of each approved face, already
+    // encoded for Word. Preview requests reconstruct the original TTF on a
+    // background task. A Word request skips the decode/encode round-trip.
+    nonisolated static func bundledFace(_ name:String,page:URL,word:Bool)throws->Data {
+        let digest:String
+        switch name {
+        case "LetterFang": digest="f65fc45e6ac03f1bb846f5b11ddb2c6b5c5d4f3ccbeefe9e60eef11c5b58d39e"
+        case "Song": digest="bcbe047f44c0b3bce2a129e4f515072e1e91e563d3a84e3c6b208a1ac54beaef"
+        default: throw URLError(.unsupportedURL)
+        }
+        let f=page.deletingLastPathComponent().appendingPathComponent(name+".deflate")
+        let data=try MacRelease.data(f,maximum:20_000_000)
+        guard data.count>32,data.starts(with:Data("FDF1".utf8)) else {throw URLError(.cannotDecodeContentData)}
+        let n=(4...7).reduce(0) { $0 | (Int(data[$1]) << (8*($1-4))) }
+        guard n>=32,n<=20_000_000 else {throw URLError(.cannotDecodeContentData)}
+        if word {return data}
+        var result=Data(count:n+1)
+        let count=result.withUnsafeMutableBytes { (target:UnsafeMutableRawBufferPointer) in
+            data.withUnsafeBytes { (source:UnsafeRawBufferPointer) in
+                compression_decode_buffer(target.bindMemory(to:UInt8.self).baseAddress!,n+1,
+                    source.bindMemory(to:UInt8.self).baseAddress!.advanced(by:32),source.count-32,nil,COMPRESSION_ZLIB)
+            }
+        }
+        guard count==n else {throw URLError(.cannotDecodeContentData)}
+        result.count=n
+        for i in 0..<32 {result[i] ^= data[16+i%16]}
+        let hash=SHA256.hash(data:result).map { String(format:"%02x",$0) }.joined()
+        guard hash==digest else {throw URLError(.cannotDecodeContentData)}
+        return result
+    }
     // Only these local resources are exposed. Never interpret a request as a file path.
     nonisolated static func load(_ url:URL,page:URL)throws->(Data,String) {
         let personal=FileManager.default.homeDirectoryForCurrentUser
@@ -109,10 +140,11 @@ final class NativeMedia:NSObject,WKURLSchemeHandler,WKScriptMessageHandlerWithRe
         }
         let paths:[String],limit:Int
         switch url.absoluteString {
-        case "letterfont://local/LetterFang", "letterfont://local/Song":
-            let face = url.path == "/LetterFang" ? "LetterFang" : "Song"
-            paths=[page.deletingLastPathComponent().appendingPathComponent(face+".ttf").path]
-            limit=50000000
+        case "letterfont://local/LetterFang", "letterfont://local/Song",
+             "letterfont://local/word-LetterFang", "letterfont://local/word-Song":
+            let word=key.hasPrefix("word-")
+            return (try bundledFace(word ? String(key.dropFirst(5)) : key,page:page,word:word),
+                    "application/octet-stream")
         case "letterfont://local/simsun":
             paths=[resources+"Simsun.ttc",NSHomeDirectory()+"/Library/Fonts/simsun.ttc","/Library/Fonts/simsun.ttc"]
             limit=50000000
