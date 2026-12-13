@@ -25,6 +25,9 @@ for fn in sys.argv[1:]:
         footer_xml=fromstring(footer)
         boxes=list(footer_xml.iter(w+'txbxContent'))
         assert len(boxes)==2
+        frame='{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}'
+        assert footer_xml.find('.//'+frame+'extent').get('cx')=='1901190'
+        assert footer_xml.find('.//'+frame+'posOffset').text=='89535'
         for box in boxes:
             assert [i.text.strip().split()[0] for i in box.iter(w+'instrText')]==['PAGE','NUMPAGES']
         assert all(f.get(w+'ascii')=='Calibri' and f.get(w+'eastAsia')=='宋体' for f in footer_xml.iter(w+'rFonts'))
