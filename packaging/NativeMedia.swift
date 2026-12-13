@@ -100,34 +100,62 @@ final class NativeMedia:NSObject,WKURLSchemeHandler,WKScriptMessageHandlerWithRe
         guard data.count>=32,data.count<20_000_000,key.count==32,key.allSatisfy(\.isHexDigit) else {
             throw URLError(.cannotDecodeContentData)
         }
-        var raw=data,header=Data("FDF1".utf8)
+        // DOCX obfuscates only the first 32 bytes. Never touch the remainder of
+        // the mapped font or make a second writable copy of the entire face.
+        var prefix=Array(data.prefix(32))
         let keyBytes=try stride(from:30,through:0,by:-2).map { n -> UInt8 in
             let start=key.index(key.startIndex,offsetBy:n)
             guard let byte=UInt8(key[start..<key.index(start,offsetBy:2)],radix:16) else {throw URLError(.badURL)}
             return byte
         }
-        for i in 0..<32 {raw[i] ^= keyBytes[i%16]}
-        let maxBytes=raw.count+raw.count/16+1024
-        var result=Data(count:maxBytes)
-        let used=result.withUnsafeMutableBytes { (out:UnsafeMutableRawBufferPointer) in
-            raw.withUnsafeBytes { (input:UnsafeRawBufferPointer) in
-                compression_encode_buffer(out.bindMemory(to:UInt8.self).baseAddress!,maxBytes,
-                    input.bindMemory(to:UInt8.self).baseAddress!,input.count,nil,COMPRESSION_ZLIB)
+        for i in prefix.indices {prefix[i] ^= keyBytes[i%16]}
+        let stream=UnsafeMutablePointer<compression_stream>.allocate(capacity:1)
+        defer {stream.deallocate()}
+        guard compression_stream_init(stream,COMPRESSION_STREAM_ENCODE,COMPRESSION_ZLIB)==COMPRESSION_STATUS_OK
+        else {throw URLError(.cannotDecodeContentData)}
+        defer {compression_stream_destroy(stream)}
+        let capacity=128*1024
+        let chunk=UnsafeMutablePointer<UInt8>.allocate(capacity:capacity)
+        defer {chunk.deallocate()}
+        var output=Data(count:32)
+        output.reserveCapacity(max(1024,data.count*3/4))
+        var sourceCRC:uLong=0,packedCRC:uLong=0
+        func write(_ ptr:UnsafePointer<UInt8>,_ count:Int,final:Bool)throws {
+            sourceCRC=crc32(sourceCRC,ptr,UInt32(count))
+            stream.pointee.src_ptr=ptr;stream.pointee.src_size=count
+            let flags=final ? Int32(COMPRESSION_STREAM_FINALIZE.rawValue) : 0
+            while true {
+                let remaining=stream.pointee.src_size
+                stream.pointee.dst_ptr=chunk;stream.pointee.dst_size=capacity
+                let status=compression_stream_process(stream,flags)
+                let used=capacity-stream.pointee.dst_size
+                guard status != COMPRESSION_STATUS_ERROR,used>=0,
+                      output.count+used<=data.count+data.count/16+1056 else {throw URLError(.cannotDecodeContentData)}
+                if used>0 {
+                    packedCRC=crc32(packedCRC,chunk,UInt32(used))
+                    output.append(chunk,count:used)
+                }
+                if status==COMPRESSION_STATUS_END {
+                    guard final && stream.pointee.src_size==0 else {throw URLError(.cannotDecodeContentData)}
+                    return
+                }
+                if !final && stream.pointee.src_size==0 {return}
+                guard used>0 || remaining>stream.pointee.src_size else {throw URLError(.cannotDecodeContentData)}
             }
         }
-        guard used>0 else {throw URLError(.cannotDecodeContentData)}
-        result.count=used
-        func crc(_ d:Data)->UInt32 {
-            d.withUnsafeBytes { (buf:UnsafeRawBufferPointer) in
-                UInt32(crc32(0,buf.bindMemory(to:UInt8.self).baseAddress!,UInt32(buf.count)))
+        try prefix.withUnsafeBufferPointer {try write($0.baseAddress!,32,final:data.count==32)}
+        if data.count>32 {
+            try data.withUnsafeBytes { (raw:UnsafeRawBufferPointer) in
+                try write(raw.bindMemory(to:UInt8.self).baseAddress!.advanced(by:32),raw.count-32,final:true)
             }
         }
-        for value in [UInt32(raw.count),crc(raw),crc(result)] {
+        var header=Data("FDF1".utf8)
+        for value in [UInt32(data.count),UInt32(sourceCRC),UInt32(packedCRC)] {
             withUnsafeBytes(of:value.littleEndian){header.append(contentsOf:$0)}
         }
         header.append(contentsOf:keyBytes)
-        header.append(result)
-        return header
+        output.replaceSubrange(0..<32,with:header)
+        return output
     }
     // Only these local resources are exposed. Never interpret a request as a file path.
     nonisolated static func load(_ url:URL,page:URL)throws->(Data,String) {

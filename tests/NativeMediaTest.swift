@@ -10,6 +10,12 @@ import CoreGraphics
             let url=URL(string:"letterfont://local/word-"+key+"-"+face)!
             let packed=try NativeMedia.load(url,page:page).0
             let elapsed=Int(-start.timeIntervalSinceNow*1000)
+            if CommandLine.arguments.count==2 {
+                // Verify via the same independent ZIP decoder and approved
+                // font digests used when building the Windows resources.
+                let dir=URL(fileURLWithPath:CommandLine.arguments[1],isDirectory:true)
+                try packed.write(to:dir.appendingPathComponent(face+".deflate"))
+            }
             let check=Date()
             let warm=try NativeMedia.load(url,page:page).0
             let cached=Int(-check.timeIntervalSinceNow*1000)
