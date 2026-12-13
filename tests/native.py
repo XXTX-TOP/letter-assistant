@@ -6,6 +6,13 @@ base.mkdir(exist_ok=True)
 for f in ['fonts/Fang.ttf','fonts/Song.ttf','dist/macos/LetterAssistant.html']:
  shutil.copyfile(f,base/Path(f).name)
 p=Path('packaging/main.swift').read_text()
+# An isolated runner has no Office installation. Accept only the built-in font prompt.
+first=p.index('        let alert=NSAlert()',p.index('runJavaScriptConfirmPanelWithMessage'))
+p=p[:first]+"""        if message.contains("Letter Song") {completionHandler(true);return}
+        print("Unexpected dialog",message)
+        exit(8)
+    }
+"""+p[p.index('    // Capture each measured page'):]
 p=p.replace('let config = WKWebViewConfiguration()', 'let config = WKWebViewConfiguration();config.websiteDataStore = .nonPersistent()')
 p=p.replace('var window: NSWindow!', '''let boot=Date()
     var pageCount = 0

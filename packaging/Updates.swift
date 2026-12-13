@@ -62,7 +62,8 @@ struct MacRelease {
         guard key.isValidSignature(envelope.signature, for: envelope.payload) else { throw Problem.signature }
         let index = try decoder.decode(Index.self, from: envelope.payload)
         guard index.app == Self.bundleID, index.schema == 1, let asset = index.files[Self.cpu],
-              (1_000_000...100_000_000).contains(asset.bytes), asset.sha256.count == 64 else { throw Problem.signature }
+              (1_000_000...100_000_000).contains(asset.bytes), asset.sha256.utf8.count == 64,
+              asset.sha256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { throw Problem.signature }
         return try Self.version(current).lexicographicallyPrecedes(Self.version(index.version)) ? index : nil
     }
     func verified(_ folder: URL) throws -> Index {
@@ -130,14 +131,21 @@ struct MacRelease {
     }
     // Invoked only at normal application exit. The application and its replacement
     // are swapped on one volume. No document, preferences or WebKit storage moves.
-    func install(_ folder: URL) throws {
+    func install(_ folder: URL, backupDirectory: URL? = nil) throws {
         let fs = FileManager.default
         let parent = installed.deletingLastPathComponent()
         guard installed.lastPathComponent == Self.name,
               installed.standardizedFileURL.path == installed.resolvingSymlinksInPath().path,
               fs.isWritableFile(atPath: parent.path) else { throw Problem.path }
         let index = try verified(folder)
-        guard try Self.metadata(installed) == current else { throw Problem.changed }
+        // Hold the current bundle while staging to avoid two simultaneous quit requests.
+        let live = open(installed.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+        guard live >= 0 else { throw Problem.path }
+        defer { close(live) }
+        guard flock(live, LOCK_NB | LOCK_EX) == 0 else { throw Problem.changed }
+        var liveInfo = stat()
+        guard fstat(live, &liveInfo) == 0, try Self.metadata(installed) == current else { throw Problem.changed }
+        try Self.run("/usr/bin/codesign",["--verify","--deep","--strict",installed.path])
         let work = parent.appendingPathComponent(".letter-install-"+UUID().uuidString+".noindex")
         try fs.createDirectory(at: work, withIntermediateDirectories: false, attributes: [.posixPermissions:0o700])
         var keep = false
@@ -146,7 +154,9 @@ struct MacRelease {
         try Self.run("/usr/sbin/pkgutil",["--expand-full",folder.appendingPathComponent(index.package).path,expanded.path])
         let next = expanded.appendingPathComponent("Payload/"+Self.name)
         try Self.inspect(next,version:index.version)
-        guard try Self.metadata(installed) == current else { throw Problem.changed }
+        var staged = stat()
+        guard lstat(installed.path, &staged) == 0, staged.st_dev == liveInfo.st_dev,
+              staged.st_ino == liveInfo.st_ino, try Self.metadata(installed) == current else { throw Problem.changed }
         guard renamex_np(next.path,installed.path,UInt32(RENAME_SWAP)) == 0 else { throw Problem.path }
         do {
             guard try Self.metadata(installed) == index.version else { throw Problem.package }
@@ -155,15 +165,21 @@ struct MacRelease {
             if renamex_np(next.path,installed.path,UInt32(RENAME_SWAP)) != 0 { keep = true }
             throw error
         }
-        let backup = fs.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/"+Self.bundleID+"/Previous.noindex")
+        let backup = backupDirectory ?? fs.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/"+Self.bundleID+"/Previous.noindex")
         do {
             try fs.createDirectory(at: backup, withIntermediateDirectories: true, attributes: [.posixPermissions:0o700])
+            guard backup.standardizedFileURL.path == backup.resolvingSymlinksInPath().path else { throw Problem.path }
             let old = backup.appendingPathComponent("LetterAssistant-"+current+"-"+UUID().uuidString+".backup")
             try fs.moveItem(at: next, to: old)
             // Retain one eligible rollback copy, leave unrelated files untouched.
             for f in try fs.contentsOfDirectory(at: backup, includingPropertiesForKeys: nil)
-              where f.path != old.path && f.lastPathComponent.hasPrefix("LetterAssistant-") && f.pathExtension == "backup" {
-                if (try? Self.metadata(f)) != nil { try? fs.removeItem(at: f) }
+              where f.lastPathComponent != old.lastPathComponent && f.lastPathComponent.hasPrefix("LetterAssistant-") && f.pathExtension == "backup" {
+                guard f.standardizedFileURL.path == f.resolvingSymlinksInPath().path,
+                      let v = try? Self.metadata(f), (try? Self.version(v)) != nil else {continue}
+                let prefix = "LetterAssistant-"+v+"-"
+                let file = f.deletingPathExtension().lastPathComponent
+                guard file.hasPrefix(prefix), UUID(uuidString:String(file.dropFirst(prefix.count))) != nil else {continue}
+                try? fs.removeItem(at: f)
             }
         } catch { keep = true }
     }
@@ -203,7 +219,7 @@ final class UpdateMenu: NSObject {
             settings.removeObject(forKey:"LastUpdateFailure")
             DispatchQueue.main.async { self.show("上次更新未完成",issue) }
         }
-        guard enabled, lastCheck?.timeIntervalSinceNow ?? -86400 < -14400 else { return }
+        guard enabled, (lastCheck?.timeIntervalSinceNow ?? -86400) < -14400 else { return }
         check(manual:false)
     }
     @objc private func toggle() {

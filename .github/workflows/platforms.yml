@@ -50,6 +50,8 @@ jobs:
           pgrep -x LetterAssistant
           osascript -e 'tell application id "com.xxtx.letter-assistant" to quit'
           bash tests/native.sh
+          swiftc -parse-as-library -target x86_64-apple-macos11.0 -framework Cocoa -framework WebKit packaging/Updates.swift tests/UpdateTest.swift -o "$RUNNER_TEMP/update-qa"
+          "$RUNNER_TEMP/update-qa" dist/*-macOS-x86_64.pkg
       - uses: actions/upload-artifact@v4
         if: inputs.tag == ''
         with:
