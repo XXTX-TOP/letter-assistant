@@ -38,10 +38,16 @@ function makeNoticeEditor({changedDoc,kind}){
   titleMode(!full.hidden);(full.hidden?topic:full).focus();
  };
  const inputs={intro:'meetIntro',when:'meetWhen',early:'meetEarly',venue:'meetVenue',attendees:'meetAttendees'};
- function update(){
+ function update(heading,order){
   if(!detail)return;
   const content=m.compose(parts);
-  if(body.value===content)return;
+  if(content.length>p.schema.body){
+   const previous=m.read(body.value);
+   if(previous)mode(previous);
+   notify('会议通知已达正文长度上限，已保留上次可保存的内容。请拆分长文或改用附件。');return;
+  }
+  if(heading)formatUI.arrangeLines(body.value,content,heading,order);
+  if(body.value===content&&!heading)return;
   body.value=content;changedDoc('docBody');
  }
  function rows(key){
@@ -50,7 +56,8 @@ function makeNoticeEditor({changedDoc,kind}){
    const el=document.createElement('button');el.type='button';el.className='link';el.textContent=s;el.onclick=action;el.disabled=off;return el;
   };
   host.replaceChildren();
-  const redraw=i=>{rows(key);update();host.querySelectorAll('textarea')[i]?.focus()};
+  const indices=list.map((_,i)=>i);
+  const redraw=(i,move=false)=>{rows(key);if(move)update(agenda?'二、会议议程':'三、会议要求',indices);else update();host.querySelectorAll('textarea')[i]?.focus()};
   list.forEach((text,i)=>{
    const row=document.createElement('div'),bar=document.createElement('div'),title=document.createElement('label'),area=document.createElement('textarea');
    bar.className='labelrow';title.textContent=label+' '+(i+1);title.htmlFor=area.id=key+'-'+i;
@@ -60,10 +67,13 @@ function makeNoticeEditor({changedDoc,kind}){
     area.value=area.value.replace(/\n+/g,' ');list[i]=area.value;update();
    };
    const actions=document.createElement('span');actions.className='actions2';
-   const move=step=>{[list[i],list[i+step]]=[list[i+step],list[i]];redraw(i+step)};
+   const move=step=>{
+    [indices[i],indices[i+step]]=[indices[i+step],indices[i]];
+    [list[i],list[i+step]]=[list[i+step],list[i]];redraw(i+step,true);
+   };
    actions.append(button('上移',()=>move(-1),!i),button('下移',()=>move(1),i===list.length-1),button('删除',()=>{
     if(list[i].trim()&&!confirm('删除第 '+(i+1)+' 条'+label+'？'))return;
-    list.splice(i,1);redraw(Math.min(list.length-1,i));
+    indices.splice(i,1);list.splice(i,1);redraw(Math.min(list.length-1,i),true);
    },list.length===1));
    bar.append(title,actions);row.append(bar,area);host.append(row);
   });
@@ -81,7 +91,10 @@ function makeNoticeEditor({changedDoc,kind}){
  $('meetCalendar').onchange=e=>{
   const day=e.target.value;if(!detail||!letterTools.dateOK(day))return;
   const stamp=p.cnDate(day,true).replace(/(星期.)$/,'（$1）');
-  const time=parts.when.replace(/^(?:\d{4}年)?\d{1,2}月\d{1,2}日(?:[（(]?星期.[）)]?)?\s*/,'');
+  const previous=parts.when.trim(),time=previous.replace(/^(?:(?:\d{4}年)?\d{1,2}月\d{1,2}日?|\d{4}[./-]\d{1,2}[./-]\d{1,2})\s*(?:[（(]?(?:星期|周|礼拜)[一二三四五六日天][）)]?)?\s*/,'');
+  if(time===previous&&previous&&!/^(上午|下午|晚上|早上|中午|傍晚|\d{1,2}\s*[:：时点])/.test(time)){
+   e.target.value='';notify('原时间包含其他说明，请先在会议时间栏修改日期。');return;
+  }
   parts.when=$('meetWhen').value=stamp+time;update();$('meetWhen').focus();
  };
  function mode(item){
@@ -97,6 +110,7 @@ function makeNoticeEditor({changedDoc,kind}){
   const item=body.value.trim()?m.read(body.value):m.defaults();
   if(!item)return notify('无法完整拆分这一稿。已保留全文，请核对基本信息、会议议程和会议要求三节。');
   const next=m.compose(item);
+  if(next.length>p.schema.body)return notify('分项后正文超过长度限制，已保留原文。');
   if(next!==body.value&&body.value.trim()&&!confirm('将统一标题、项目编号和签到格式。保留原文请点取消。'))return;
   mode(item);update();
  };

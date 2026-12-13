@@ -78,7 +78,7 @@ function writeContract(d,api,{text,items,cnDate}){
   write('本合同年度服务费'+price,'price',{keep:true});
   const list=q.quotes.map((r,i)=>[show(r.label,6),r.mode==='unit'?show(r.count,3):'包干',r.mode==='unit'?show(r.times,3):'—',
    r.mode==='unit'?show(r.price,6):'—',show(rows[i],6)]);
-  if(q.sumpScope==='yes'&&q.sumpPrice==='extra')list.push(['地下室集水井清掏','包干','—','—',show(rows.at(-1),6)]);
+  if(q.sumpScope==='yes'&&q.sumpPrice==='extra')list.push(['地下室集水井清掏','包干','—','—',show(rows[rows.length-1],6)]);
   grid('quotes',[2570,1120,1060,1900,2080],[['服务项目','数量','次/年','含税单价（元）','含税合价（元）'],...list,['报价合计','—','—','—',show(t.subtotal,6)]]);
   term('costScope',false);
   heading();

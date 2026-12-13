@@ -46,6 +46,8 @@ jobs:
       - name: Run offline UI and document regression
         run: |
           npm install --no-save --ignore-scripts playwright-core@1.55.0
+          mkdir -p notice-proof
+          NOTICE_PROOF=notice-proof node tests/notice-ui.cjs dist/LetterAssistant.html chrome
           node tests/editor.cjs dist/LetterAssistant.html chrome
           node tests/marks-ui.cjs dist/LetterAssistant.html chrome
           node tests/fonts-ui.cjs dist/LetterAssistant.html chrome
@@ -55,6 +57,13 @@ jobs:
           node tests/project-ui.cjs dist/LetterAssistant.html chrome
           node tests/daily-entry.cjs dist/DailyReport.html chrome
           node tests/project-stress.cjs dist/LetterAssistant.html chrome
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-notices
+          path: notice-proof/*.png
+          retention-days: 5
+          if-no-files-found: ignore
       - name: Compare three paired runs to the previous release
         shell: bash
         run: |

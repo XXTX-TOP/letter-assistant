@@ -48,7 +48,8 @@ const projectDocs=(()=>{
   const mask='____月____日（星期____）____时____分';
   function compose(q){
    const numbered=items=>items.map((s,i)=>(i+1)+'. '+(s.trim()||'________'));
-   const when=(q.when.trim()||mask)+(q.early&&q.early!=='0'?'（请提前'+q.early+'分钟到场签到）':'');
+   const sign=q.early&&q.early!=='0'?'请提前'+q.early+'分钟到场签到':'';
+   const when=(q.when.trim()||mask)+(sign?(!q.when.trim()||q.when.length>20?'\n签到安排：'+sign+'。':'（'+sign+'）'):'');
    return [q.intro.trim(),heads[0],'会议时间：'+when,'会议地点：'+(q.venue.trim()||'________________________'),
     '参会人员：'+(q.attendees.trim()||'___________________________________'),heads[1],...numbered(q.agenda),
     heads[2],...numbered(q.rules)].filter(Boolean).join('\n');
@@ -59,8 +60,8 @@ const projectDocs=(()=>{
    const a=lines(s).map(v=>v.replace(/^#{1,3}\s+/,'')),[b,c,d]=heads.map(h=>a.indexOf(h));
    if(b<0||c<=b||d<=c||d===a.length-1||c===d-1)return;
    const base=a.slice(b+1,c).map(v=>v.replace(/^[-•]\s*/,''));
-   if(base.length===4&&/^请(?:参会人员)?提前(?:\d{1,3}|____)分钟到场签到。?$/.test(base[1])){
-    base[0]+='（'+base.splice(1,1)[0].replace(/。$/,'')+'）';
+   if(base.length===4&&/^(?:签到安排[：:])?请(?:参会人员)?提前(?:\d{1,3}|____)分钟到场签到。?$/.test(base[1])){
+    base[0]+='（'+base.splice(1,1)[0].replace(/^签到安排[：:]/,'').replace(/。$/,'')+'）';
    }
    if(base.length!==3||!['会议时间','会议地点','参会人员'].every((v,i)=>new RegExp('^'+v+'[：:]').test(base[i])))return;
    const parse=v=>v.slice(5).trim().replace(/^_{4,}$/,'');
@@ -317,7 +318,7 @@ const projectDocs=(()=>{
    const receipt=r?fix.receipt(r):[];
    const sign=[issuer+(r?.seal&&!/盖章[）)]$/.test(issuer)?'（盖章）':''),dept,r&&one(d.contact)?'联系电话：'+one(d.contact):'',d.showDate?stamp:r?.handDate].filter(Boolean);
    if(sign.length){
-    if(d.kind===meetingNotice.kind&&items.length)items.at(-1).keep=true;
+    if(d.kind===meetingNotice.kind&&items.length)items[items.length-1].keep=true;
     const width=Math.min(g.width,Math.max(...sign.map(s=>Array.from(s).length),10)*size*20+10);
     text(sign.join('\n'),'issuer',{role:'signature',handLines:d.kind===meetingNotice.kind&&issuer.includes('____'),align:'center',left:g.width-width,before:line*.8|0,together:true,keep:!!receipt.length,line:Math.max(line-40,size*24)});
    }

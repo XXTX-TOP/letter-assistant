@@ -52,8 +52,8 @@ const workspace=(()=>{
  rail.addEventListener('keydown',e=>{
   if(!drawer||e.key!=='Tab')return;
   const nodes=[...rail.querySelectorAll('button,input')].filter(n=>n.getClientRects().length&&!n.disabled);
-  if(e.shiftKey&&e.target===nodes[0]){e.preventDefault();nodes.at(-1).focus()}
-  else if(!e.shiftKey&&e.target===nodes.at(-1)){e.preventDefault();nodes[0].focus()}
+  if(e.shiftKey&&e.target===nodes[0]){e.preventDefault();nodes[nodes.length-1].focus()}
+  else if(!e.shiftKey&&e.target===nodes[nodes.length-1]){e.preventDefault();nodes[0].focus()}
  });
  const grouping=[
   ['常用文书',[['工作联系函','mailIcon'],['会议纪要','pasteIcon'],['会议通知','dateIcon'],['项目请示','pen'],['项目合同','doc']]],

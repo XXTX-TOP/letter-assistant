@@ -58,7 +58,7 @@ const formatUI=(()=>{
   const marks={};
   for(const [k,old] of v.text){
    if(other&&k.startsWith('generated.')){
-    d.generated??={};d.generated[k.slice(10)]=old;
+    if(!d.generated)d.generated={};d.generated[k.slice(10)]=old;
    }
    const next=textMarks.lookup(d,k);
    const r=next===undefined?[]:old===next?v.ranges[k]:textMarks.edit(v.ranges[k],old,next);
@@ -67,6 +67,33 @@ const formatUI=(()=>{
   }
   if(Object.keys(marks).length)d.marks=marks;
   return d;
+ }
+ // Reorder numbered lines as units. A character diff between the old and
+ // new body cannot tell which of two identical suffixes was moved.
+ function arrangeLines(previous,next,heading,order){
+  const v=project,path='body',old=v.text.get(path);
+  if(!old)return;
+  const ranges=textMarks.edit(v.ranges.body,old,previous);
+  const parts=s=>{
+   let at=0;
+   return s.split('\n').map(text=>{
+    const line={text,at,prefix:/^\d+\. /.exec(text)?.[0].length||0};
+    at+=text.length+1;return line;
+   });
+  };
+  const before=parts(previous),after=parts(next),start=before.findIndex(line=>line.text===heading)+1;
+  if(!start)return;
+  const result=[];
+  after.forEach((line,i)=>{
+   const index=i<start?i:i<start+order.length?start+order[i-start]:i+before.length-after.length;
+   const src=before[index];
+   if(!src||src.text.slice(src.prefix)!==line.text.slice(line.prefix))return;
+   if(src.prefix&&line.prefix)result.push(...textMarks.clip(ranges,src.at,src.at+Math.min(src.prefix,line.prefix),line.at-src.at));
+   result.push(...textMarks.clip(ranges,src.at+src.prefix,src.at+src.text.length,line.at+line.prefix-src.at-src.prefix));
+  });
+  if(result.length){v.text.set(path,next);v.ranges.body=result}
+  else{v.text.delete(path);delete v.ranges.body}
+  forget();
  }
  // A removed or reordered row must take its formatting with it.
  function reindex(root,at,removed=1,added=0,swap=false){
@@ -199,5 +226,5 @@ const formatUI=(()=>{
   const {selectionStart:a,selectionEnd:b}=current.el;
   return (a===b&&typing?typing.range:list(current)?.find(r=>r[0]<=a&&r[1]>=b))?.[4]||'';
  }
- return {collect,load,reindex,forget,command,selectionFace,setTypography,typography:other=>state(other).typography||{}};
+ return {collect,load,arrangeLines,reindex,forget,command,selectionFace,setTypography,typography:other=>state(other).typography||{}};
 })();

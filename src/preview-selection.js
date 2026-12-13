@@ -54,10 +54,12 @@ function makePreviewSelection({accept,reset,command}){
    const d=projectDocs.normalize(projectUI.get()),block=projectDocs.model(d,true).items[pos];
    if(!block||block.type!=='p'||block.field!==x.dataset.field||!block.text.startsWith(raw,Number(x.dataset.shift))||
       !block.text.startsWith(y.textContent,Number(y.dataset.shift))||end>block.text.length)return;
+   const anchor='generated.p'+pos;
+   if(d.marks?.[anchor]?.some(([a,b])=>a<end&&start<b))return {path:anchor,value:block.text,a:start,b:end};
    for(const [key,from,len,at] of block.links||[]){
     if(start<from||end>from+len)continue;
     const el=formField(key);
-    if(!el||!el.matches('textarea,input:not([type]),input[type=text]'))continue;
+    if(!el||el.inputMode==='numeric'||el.inputMode==='decimal'||!el.matches('textarea,input:not([type]),input[type=text]'))continue;
     const extra=el.value.length-el.value.trimStart().length;
     const shifted=el.value===textMarks.lookup(d,key)?0:extra;
     const result=direct(el,block.text,start,end,at-from+shifted);
@@ -65,7 +67,7 @@ function makePreviewSelection({accept,reset,command}){
    }
    // Generated titles, labels and calculated values have no editable field.
    // Preserve a mark only while the complete rendered paragraph matches.
-   return {path:'generated.p'+pos,value:block.text,a:start,b:end};
+   return {path:anchor,value:block.text,a:start,b:end};
   }
   if(x.dataset.origin){
    const el=formField(x.dataset.origin);

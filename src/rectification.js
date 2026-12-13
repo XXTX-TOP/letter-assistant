@@ -30,10 +30,10 @@ const rectification=(()=>{
    message:'业主您好！关于'+(location?location+'的':'')+'“'+c.label+'”事项，想请您和施工负责人一起核对一下。'+c.fact+'\n'+c.action+'\n'+c.review+'如有疑问，请随时联系管家。感谢您的理解与配合！',
    revisit:'业主您好！想跟您确认一下'+(location?location+'的':'')+'“'+c.label+'”事项目前的处理进度。'+c.review+'如果还在处理中，麻烦告知预计完成时间，方便我们跟进。谢谢！'};
  }
- const schema={room:40,serial:8,phone:40,basis:3000,actions:10000,reply:250,due:250,review:3000,late:1600,service:1600,handDate:42};
+ const schema={room:40,serial:8,phone:40,basis:3000,actions:10000,reply:250,due:250,review:3000,late:1600,service:1600,handDate:42,caseName:80,position:50,tone:10,message:5000,revisit:5000};
  const extra=['basis','actions','reply','due','review','late','service'];
  const blank=()=>({room:'',serial:'',phone:'',basis:'',actions:'',reply:'',due:'',review:'',late:'',service:'',
-  handDate:'______年____月____日',seal:true,receipt:'single',log:false,mode:'fields'});
+  caseName:'',position:'',tone:'message',message:'',revisit:'',handDate:'______年____月____日',seal:true,receipt:'single',log:false,mode:'fields'});
  const isTitle=s=>s.length<=120&&/整改(?:通知书|温馨提示)(?:[（(][^）)]{1,70}[）)])?$/.test(one(s));
  const check=(ok,why)=>{if(!ok)throw Error(why)};
  function normalize(d,strict){
@@ -46,8 +46,9 @@ const rectification=(()=>{
   for(const [k,n] of Object.entries(schema)){
    check(typeof r[k]==='string'&&r[k].length<=n,'整改栏位超出范围 '+k);
    r[k]=clean(r[k]);
-   if(!['basis','actions','review','late','service'].includes(k))check(!r[k].includes('\n'),'请使用单行内容 '+k);
+   if(!['basis','actions','review','late','service','message','revisit'].includes(k))check(!r[k].includes('\n'),'请使用单行内容 '+k);
   }
+  check(['message','revisit'].includes(r.tone)&&(!r.caseName||cases.some(c=>c.label===r.caseName)),'请核对整改话术类型。');
   check(typeof r.seal==='boolean'&&typeof r.log==='boolean'&&['single','contact','both','none'].includes(r.receipt)&&
    ['fields','whole'].includes(r.mode),'请核对整改通知书选项。');
   check(/^\d{0,8}$/.test(r.serial),'请用数字填写流水号，或改填完整编号。');

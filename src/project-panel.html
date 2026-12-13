@@ -56,8 +56,9 @@
     <div class="labelrow"><button class="link" type="button" id="rectAddCase">＋ 追加到通知书</button><button class="link" type="button" id="rectClearCase">取消</button></div>
     <div class="hint">只追加现场情况、整改要求和复查内容。请按实修改，另填期限及已核实的依据。</div>
     <label class="field"><span>管家沟通话术</span><select id="rectTone"><option value="message">首次提醒</option><option value="revisit">跟进复查</option></select></label>
-    <textarea id="rectScript" rows="4" aria-label="可编辑的沟通话术"></textarea>
-    <button type="button" id="rectCopy" class="link">复制沟通话术</button>
+    <textarea id="rectScript" rows="4" maxlength="5000" aria-label="可编辑的沟通话术"></textarea>
+    <div class="hint" id="rectEdited" hidden>已保留自填话术，请核对部位。话术只存入草稿。</div>
+    <div class="labelrow"><button type="button" id="rectResetScript" class="link">恢复建议话术</button><button type="button" id="rectCopy" class="link">复制沟通话术</button></div>
    </div>
    <details id="rectDetails"><summary>自定编号与收件人电话</summary><div id="rectNumber" class="group">
     <label class="field"><span>收件人联系电话</span><input data-rect="phone" placeholder="不填此栏不显示"></label>

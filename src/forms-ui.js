@@ -123,7 +123,7 @@ function makeSheetFields({input,changedDoc,choose}){
      return Object.fromEntries(fields.map((k,j)=>[k,r[j]]));
     });
     const base=q.entries.slice();
-    while(base.length&&!Object.values(base.at(-1)).some(s=>s.trim()))base.pop();
+    while(base.length&&!Object.values(base[base.length-1]).some(s=>s.trim()))base.pop();
     if(!rows.length||base.length+rows.length>200)throw Error('请核对明细数量，整表最多 200 行。');
     q.entries=base.concat(rows);
     $('wfPaste').value='';$('wfBulk').open=false;tableRows();changedDoc('wfpage');notify('已追加 '+rows.length+' 行，原有内容保留。');

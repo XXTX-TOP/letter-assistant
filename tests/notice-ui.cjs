@@ -1,0 +1,111 @@
+// Test the complete editor path with synthetic, offline-only data.
+'use strict';
+require('./hosted-only.cjs');
+const {chromium}=require('playwright-core');
+const {pathToFileURL}=require('node:url');
+const assert=require('node:assert/strict'),path=require('node:path');
+const fs=require('node:fs/promises'),os=require('node:os');
+(async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'workflow-'));
+ const browser=await chromium.launch({channel:process.argv[3]||'chrome',headless:true});
+ try{
+  const p=await browser.newPage({offline:true,acceptDownloads:true,viewport:{width:1440,height:960},colorScheme:'dark'});
+  const errors=[],dialogs=[];
+  p.on('pageerror',e=>{errors.push(e.message);console.error('Editor error',e.message)});
+  p.on('dialog',d=>{dialogs.push(d.message());return d.accept()});
+  p.on('request',r=>{if(/^https?:/.test(r.url()))errors.push('unexpected network')});
+  p.setDefaultTimeout(7000);
+  await p.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async s=>{window.localCopy=s}}}));
+  const ready=()=>p.evaluate(async()=>{await songReady;await document.fonts.ready;await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame)});
+  const choose=async k=>{assert(await p.evaluate(k=>projectUI.choose(k),k));await ready()};
+  const data=()=>p.evaluate(()=>projectUI.active?projectUI.get():getDraft());
+  const open=async d=>{assert(await p.evaluate(d=>projectUI.openDraft(d),d));await ready()};
+  const mark=async(cmd)=>{await p.click('#previewTools [data-action="'+cmd+'"]');await ready()};
+  const save=async(id,name)=>{
+   const wait=p.waitForEvent('download',{timeout:10000});await p.click(id);
+   const target=path.join(dir,name);await (await wait).saveAs(target);return target;
+  };
+  const drag=async(selector,text,n=0)=>{
+   const loc=p.locator(selector).filter({hasText:text}).first();await loc.scrollIntoViewIfNeeded();
+   await loc.evaluate((el,[s,n])=>{
+    const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),r=document.createRange();
+    let i=-1;for(let j=0;j<=n;j++)i=el.textContent.indexOf(s,i+1);
+    if(i<0)throw Error('no such text: '+s);
+    let cur=0,start=false;
+    for(let t;t=walker.nextNode();){
+     if(!start&&cur+t.length>i){r.setStart(t,i-cur);start=true}
+     if(cur+t.length>=i+s.length){r.setEnd(t,i+s.length-cur);break}
+     cur+=t.length;
+    }
+    if(r.toString()!==s)throw Error('bad range');
+    const sel=getSelection();sel.removeAllRanges();sel.addRange(r);
+    el.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));
+   },[text,n]);
+   await p.waitForSelector('#previewTools:not([hidden])');
+  };
+  const shot=async label=>{if(process.env.NOTICE_PROOF)await p.screenshot({path:path.join(process.env.NOTICE_PROOF,label+'.png')})};
+  await p.goto(pathToFileURL(process.argv[2]).href);await ready();
+  await p.fill('#subject','关于例行巡查的函');await p.fill('#to','示例部门');await p.fill('#body','请核对现场，核对现场后反馈。');await ready();
+  await drag('#sheets .para','核对现场',1);await mark('bold');await mark('color');await mark('underline');
+  assert.deepEqual((await data()).marks.body,[[6,10,3,'FF0000']]);await shot('letter-selection');
+  const doc=await save('#export','test.docx');
+  await p.setInputFiles('#pickWord',doc);await p.waitForSelector('#wordPanel:not([hidden])');
+  await drag('#wordPaper [data-ref]','核对现场',0);await mark('color');
+  const copy=await save('#saveWord','copy.docx');
+  assert.notDeepEqual(await fs.readFile(doc),await fs.readFile(copy));
+  await p.evaluate(()=>{const input=document.createElement('input');input.type='file';input.id='inspectDoc';input.hidden=true;document.body.append(input)});
+  await p.setInputFiles('#inspectDoc',copy);
+  assert(await p.evaluate(async()=>(await wordSource.open($('inspectDoc').files[0])).fields.some(t=>t.units.some(u=>u.original.includes('核对现场')&&u.style.color==='FF0000'))));
+  console.log('Preview drag, repeated text, combined styles, original DOCX and revised copy verified.');
+  await p.reload();await ready();
+  for(const kind of ['对外通知','公告']){
+   await choose(kind);const end=kind==='公告'?'的公告':'的通知';
+   assert.equal(await p.textContent('#topicEnd'),end);await p.fill('#topicName','临时检修');
+   assert.equal((await data()).title,'关于临时检修'+end);
+   await p.fill('#topicName','关于临时检修'+end+'：');assert.equal((await data()).title,'关于临时检修'+end);
+   await p.fill('#docBody','巡查巡查，先复核，后反馈。');await p.fill('#docIssuer','示例单位');await ready();
+   await drag('#sheets .docP','巡查',1);await mark('color');await mark('bold');
+   assert.deepEqual((await data()).marks.body,[[2,4,1,'FF0000']]);
+   await drag('#sheets .docP','临时检修');await mark('underline');
+   const draft=await data();assert.deepEqual(draft.marks.title,[[2,6,2,'']]);
+   await open(draft);assert.equal(await p.locator('#sheets .textMark').count(),2);
+   await p.click('#titleMode');await p.fill('#docTitle','施工调整说明');
+   await open({...await data(),title:'施工调整说明'});assert.equal(await p.inputValue('#docTitle'),'施工调整说明');assert(await p.isVisible('#docTitle'));
+  }
+  await choose('会议通知');await p.fill('#docTitle','示例部门月度会议通知');await p.fill('#docIssuer','示例部门');
+  await p.fill('#meetWhen','2024-02-27 14:00');await p.fill('#meetCalendar','2024-02-29');await p.locator('#meetCalendar').dispatchEvent('change');
+  assert.equal(await p.inputValue('#meetWhen'),'2024年2月29日（星期四）14:00');
+  await p.fill('#meetVenue','测试会议室');await p.fill('#meetAttendees','甲、乙');await p.fill('#agenda-0','甲方审核');await p.fill('#agenda-1','乙方审核');await ready();
+  await drag('#sheets .docP','乙方审核');await mark('color');
+  await p.locator('#meetAgenda button').filter({hasText:'上移'}).nth(1).click();await ready();
+  assert.equal(await p.innerText('#sheets .textMark'),'乙方审核');assert.match((await data()).body,/1\. 乙方审核\n2\. 甲方审核/);
+  await p.click('#meetAgenda > button');await p.fill('#agenda-5','补充事项');await ready();
+  await open(await data());assert.equal(await p.inputValue('#agenda-5'),'补充事项');
+  await shot('meeting');
+  await open({...await data(),body:'旧稿原样保留',marks:undefined});assert(await p.isVisible('#docBody'));assert.equal(await p.inputValue('#docBody'),'旧稿原样保留');
+  await choose('会议纪要');await open({...await data(),rows:[['复查事项','示例部门','三日内']]});
+  await drag('#sheets .docGrid td','复查事项');await mark('bold');assert.deepEqual((await data()).marks['rows.0.0'],[[0,4,1,'']]);
+  console.log('Titles, existing drafts, meeting dates, list marks and grid cells passed.');
+  await choose('整改通知书');await p.fill('#docBody','已有原文');await p.selectOption('#rectCase','0');
+  await p.fill('#rectScript','保留手写提醒');await p.fill('#rectPlace','示例墙面');
+  await p.selectOption('#rectTone','revisit');await p.fill('#rectScript','保留跟进文案');await p.click('#rectAddCase');
+  const d=await data();assert.match(d.body,/^已有原文\n示例墙面/);assert(d.rect.review&&d.rect.actions&&!d.rect.due);
+  await p.click('#rectAddCase');assert.equal((await data()).body,d.body);
+  await open(d);assert.equal(await p.inputValue('#rectScript'),'保留跟进文案');await p.selectOption('#rectTone','message');
+  await p.click('#rectCopy');assert.equal(await p.evaluate(()=>window.localCopy),'保留手写提醒');
+  assert(!((await p.innerText('#sheets')).includes('保留手写提醒')));await shot('rectification');
+  await choose('计划停电通知');await p.fill('[data-sheet=schedule]','今晚');await p.fill('[data-sheet=site]','示例楼');await ready();
+  await drag('#sheets .docP','时间安排：今晚');await mark('color');
+  await drag('#sheets .docP','今晚');await mark('clear');
+  assert.equal(await p.innerText('#sheets .textMark'),'时间安排：');
+  await p.click('#wfAddItem');await p.locator('#noticeItems textarea').last().fill('增补的注意事项');await p.click('#wfCopy');
+  assert((await p.evaluate(()=>window.localCopy)).includes('增补的注意事项'));await shot('property');
+  await choose('户内整改日报');await p.fill('[data-daily=total]','12331');await p.fill('[data-daily=closed]','123');await ready();
+  await drag('#sheets .docP','12208');await mark('bold');await mark('color');
+  const preserved=await data();await open(preserved);assert.equal(await p.innerText('#sheets .textMark'),'12208');
+  await p.fill('[data-daily=closed]','124');await ready();assert.equal(await p.textContent('#dailyOpen'),'12207');
+  assert.equal(await p.locator('#sheets .textMark').count(),0);
+  assert.deepEqual(errors,[]);console.log('Rectification, generated mixed runs, calculated and changed daily values passed.');
+ }catch(e){console.error('Failure in offline task flow',e);throw e}
+ finally{await browser.close();await fs.rm(dir,{recursive:true,force:true})}
+})().catch(e=>{console.error(e);process.exitCode=1});

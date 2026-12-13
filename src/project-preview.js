@@ -53,7 +53,8 @@ const projectPreview=(()=>{
    const name=form?[['','title','','venue'],['','date'],['','host','','recorder']][i][j]:b.field;
    const cls=form&&j%2===0?'spread':form&&i===1||!form&&i&&j===1?'left':'';
    const span=form&&i===1&&j===1?3:1;
-   return `<td data-field="${name}" class="${cls}" colspan="${span}">${textMarks.html(s,b.marks?.[i]?.[j],esc)}</td>`;
+   const path=form||!j||b.contract?'':i?'rows.'+b.indices[i-1]+'.'+(j-1):'headers.'+(j-1);
+   return `<td data-field="${name}" data-origin="${path}" data-start="" class="${cls}" colspan="${span}">${textMarks.html(s,b.marks?.[i]?.[j],esc)}</td>`;
   });
   return `<tr class="${form||i===0?'song':''}" style="height:${b.heights[i]/20}pt">${cells.join('')}</tr>`;
  }

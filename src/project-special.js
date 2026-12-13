@@ -56,15 +56,35 @@ function makeProjectSections({form,visible,input,changedDoc,choose,getDocument,k
   if(group?.label!==category){group=document.createElement('optgroup');group.label=category;library.append(group)}
   group.append(new Option(label,String(i)));
  });
+ const tone=$('rectTone');
+ let selected='',custom={message:'',revisit:''};
+ const keepScripts=()=>!custom.message&&!custom.revisit||confirm('切换或取消事项会清除本项手改的沟通话术，已追加的正文不变。继续吗？');
  function previewCase(){
   const item=rectification.draftCase(library.value,place.value);
-  visible('rectLibrary',!!item);message.value=item?.[$('rectTone').value]||'';
+  visible('rectLibrary',!!item);
+  message.value=custom[tone.value]||item?.[tone.value]||'';
+  visible('rectEdited',!!custom[tone.value]);
   if(item)$('rectSample').textContent='现场情况　'+item.body+'\n整改要求　'+item.actions+'\n复查资料　'+item.review;
  }
- function clearCase(){library.value='';place.value='';$('rectTone').value='message';previewCase()}
- library.onchange=()=>{place.value='';previewCase()};
- $('rectTone').onchange=place.oninput=previewCase;
- $('rectClearCase').onclick=clearCase;
+ function loadCase(r){
+  const index=r?.caseName?rectification.cases.findIndex(c=>c.label===r.caseName):-1;
+  selected=library.value=index<0?'':String(index);
+  place.value=r?.position||'';tone.value=r?.tone||'message';
+  custom={message:r?.message||'',revisit:r?.revisit||''};previewCase();
+ }
+ library.onchange=()=>{
+  if(!keepScripts()){library.value=selected;return}
+  loadCase({caseName:rectification.cases[library.value]?.label});changedDoc('');
+ };
+ message.oninput=()=>{
+  custom[tone.value]=message.value;visible('rectEdited',true);changedDoc('');
+ };
+ tone.onchange=place.oninput=()=>{previewCase();changedDoc('')};
+ $('rectResetScript').onclick=()=>{
+  if(custom[tone.value]&&!confirm('恢复当前话术的建议文字？'))return;
+  custom[tone.value]='';previewCase();changedDoc('');
+ };
+ $('rectClearCase').onclick=()=>{if(keepScripts()){loadCase();changedDoc('')}};
  $('rectAddCase').onclick=()=>{
   if(!isRect()||library.value==='')return;
   if($('rectWhole').checked)return notify('当前为整篇排版。切换为分项填写后可追加，完整原文会保留。');
@@ -106,7 +126,7 @@ function makeProjectSections({form,visible,input,changedDoc,choose,getDocument,k
   if(isRect()){
    const r={mode:$('rectWhole').checked?'whole':'fields'};
    for(const el of rectControls)r[el.dataset.rect]=el.type==='checkbox'?el.checked:el.value;
-   d.rect=r;
+   d.rect={...r,...custom,caseName:rectification.cases[selected]?.label||'',position:place.value,tone:tone.value};
   }
   if(isJob())d.job=job;
   if(workForms.records.has(kind())){d.sheet=sheetFields.get();d.title=kind()}
@@ -115,7 +135,7 @@ function makeProjectSections({form,visible,input,changedDoc,choose,getDocument,k
   if(kind()===projectRequest.kind)d.request=getRequest();
  }
  function write(d){
-  clearCase();sheetFields.write(d);
+  loadCase(d.rect);sheetFields.write(d);
   contractFields.write(d);
   dailyFields.write(d);
   if(d.request){

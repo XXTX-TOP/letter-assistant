@@ -96,7 +96,7 @@ function writeProject(m,kit){
    if(item.rows[0].plain)parts.push(table(item.widths,[rows.shift()],0,item.margin,true),empty(true));
    parts.push(table(item.widths,rows,0,item.margin));
    if(item.note)parts.push(body(item.note,bodyFont(song(10.5)),{align:'left',line:285,before:50}));
-   else if(item===m.items.at(-1))parts.push(empty());
+   else if(item===m.items[m.items.length-1])parts.push(empty());
   }else if(item.type==='form'||item.type==='grid'){
    const form=item.type==='form';
    const rows=item.rows.map((cells,i)=>{

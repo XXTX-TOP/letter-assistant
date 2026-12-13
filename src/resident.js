@@ -130,12 +130,12 @@ const residentNotices=(()=>{
  function prepareList(kind,target,raw){
   if(!raw||typeof raw!=='object')return;
   const standard=standardItems(kind),names=Object.keys(raw).filter(itemKey);
-  if(!Object.hasOwn(raw,'itemOrder')&&!names.some(k=>!standard.includes(k)))return;
+  if(!Object.prototype.hasOwnProperty.call(raw,'itemOrder')&&!names.some(k=>!standard.includes(k)))return;
   if(raw.itemOrder!==undefined&&(typeof raw.itemOrder!=='string'||raw.itemOrder.length>2200))throw Error('事项顺序格式错误。');
   const ids=raw.itemOrder===undefined?[...new Set([...standard,...names])]:order(kind,raw);
   if(ids.length>200||!ids.every(itemKey)||new Set(ids).size!==ids.length||names.some(k=>!ids.includes(k)))throw Error('请核对通知事项编号与顺序。');
   for(const k of standard)if(!ids.includes(k))delete target[k];
-  for(const k of ids)if(!Object.hasOwn(target,k))target[k]='';
+  for(const k of ids)if(!Object.prototype.hasOwnProperty.call(target,k))target[k]='';
   target.itemOrder=ids.join(',');
  }
  function blank(kind,paper=false){
