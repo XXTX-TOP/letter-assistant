@@ -80,6 +80,12 @@ const wordSource=(()=>{
   const label=body.find(p=>/^主题\s*[:：]/.test(p.text().trim()));
   const meta=body.find(p=>/文件编号/.test(p.text())&&/发文时间/.test(p.text()));
   const recognized=!!(label&&meta&&table&&/^发文部门/.test(table.rows[0]?.[0]?.text().trim()));
+  const cell=(r,c)=>table?.rows[r]?.[c]?.text().replace(/\s/g,'');
+  const meeting=!!(table&&cell(0,0)==='会议名称'&&cell(0,2)==='会议地点'&&cell(1,0)==='会议时间'&&cell(2,0)==='主持人'&&cell(2,2)==='记录人');
+  const title=first?.text().trim()||'';
+  const publicKind=!recognized&&!meeting&&!tables.length&&!model.unsupported&&title.length<96&&
+   (rectification.isTitle(title)?rectification.kind:maintenance.isTitle(title)?maintenance.kind:
+     ['温馨提示','公告','通告','公示','通知'].find(k=>title.endsWith(k))||'');
   const header=recognized?table:null;
   const nonempty=body.filter(p=>p.text().trim());
   const salute=label?nonempty[nonempty.indexOf(label)+1]:null;
@@ -106,15 +112,16 @@ const wordSource=(()=>{
    const h=['部门栏','单位','经办人栏','经办人',ri?'签收栏':'签发栏',ri?'签收':'签发'];
    for(const p of cell.ps){
     if(cell.merge==='continue'&&!cell.text()&&!p.pictures().length)p.omitted=true;
-    p.header=t===header;
+    p.header=t===header||meeting&&t===table;
     const name=ci===1&&cell.ps.length===2?(p===cell.ps[0]?'单位':'部门'):h[ci]||'表格';
     p.label=t===header?(ri?'收文':'发文')+' · '+name:'表 '+(k+1)+' · 第 '+(ri+1)+' 行 '+(ci+1)+' 列';
+    if(meeting&&t===table)p.label=ci%2?row[ci-1].text()||p.label:p.label;
     p.role='cell';
    }
   })));
   for(const p of paras){
    if(p.omitted)continue;
-   p.group=!recognized?'all':p.cell&&!p.header?'table':p.header||['meta','title','signature'].includes(p.role)?'header':'text';
+   p.group=!recognized&&!meeting?'all':p.cell&&!p.header?'table':p.header||!meeting&&['meta','title','signature'].includes(p.role)?'header':'text';
    const groups=p.parts.filter(x=>x.kind==='text'&&x.editable&&(x.base.trim()||p.cell&&!p.text().trim()&&!p.pictures().length));
    groups.forEach((x,index)=>{
     x.label=p.role==='meta'&&groups.length===3?['文件编号','紧急程度','发文时间'][index]:
@@ -123,7 +130,7 @@ const wordSource=(()=>{
     x.index=fields.length;fields.push(x);
    });
   }
-  Object.assign(model,{tables,body,header,meta,label,salute,recognized,sample:wordStyle.sample(paras)});
+  Object.assign(model,{tables,body,header,meta,label,salute,recognized,meeting,publicKind,sample:wordStyle.sample(paras)});
  }
  async function open(file){
   const pkg=await wordArchive.open(file),doc=pkg.doc;

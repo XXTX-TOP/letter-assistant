@@ -39,7 +39,7 @@ const wordSession=(()=>{
  function facts(m){
   const b=m.box,mm=v=>Number(layout.units.mm(v).toFixed(1));
   const profile=({spring:'单行表头 · 经典页脚',august:'双行表头 · 高位页脚',november:'双行表头 · 标准页脚'})[b.template];
-  const label=m.recognized?profile||'工作联系函':'Word 原稿';
+  const label=m.meeting?'会议记录表':m.publicKind|| (m.recognized?profile||'工作联系函':'Word 原稿');
   $('sourceFacts').textContent=label+' · '+m.tables.length+' 张表 · '+m.media.length+' 幅图';
   $('wordFacts').textContent=mm(b.w)+' × '+mm(b.h)+' mm，页边距（上、右、下、左）'+[b.t,b.r,b.b,b.l].map(mm).join(' / ')+' mm。';
  }
@@ -210,7 +210,9 @@ const wordSession=(()=>{
  function show(model,files,index){
   if(!active){oldScale=scale;oldScroll=editor.scrollTop;oldTop=$('desk').scrollTop;if(revision)remember()}
   clear();active=model;position=index;scale=0;
-  section=model.recognized?'text':'all';$('wordTabs').hidden=!model.recognized;
+  section=model.recognized||model.meeting?'text':'all';$('wordTabs').hidden=!model.recognized&&!model.meeting;
+  $('wordTabs').querySelector('[data-group="header"]').textContent=model.meeting?'会议信息':'表头与落款';
+  $('wordTabs').querySelector('[data-group="table"]').textContent=model.meeting?'事项与签到':'材料表格';
   if(files!==queue){
    queue=files;
    $('batchFile').replaceChildren(...queue.map((f,i)=>new Option((i+1)+' · '+f.name,String(i))));
@@ -219,16 +221,19 @@ const wordSession=(()=>{
   $('batch').hidden=files.length<2;$('batchFile').value=String(position);
   $('batchSummary').textContent='第 '+(position+1)+' / '+queue.length+' 份';
   $('sourceName').title=$('sourceName').textContent=model.file.name;
-  $('toForm').textContent=model.recognized?'套用函件模板 →':'提取到函件表单 →';
-  $('toForm').hidden=!!(model.unsupported||model.box.sections>1||!model.recognized&&(model.tables.length||model.media.length));
+  $('toForm').textContent=model.meeting?'套用纪要模板 →':model.publicKind?'套用'+model.publicKind+'模板 →':model.recognized?'套用函件模板 →':'提取到函件表单 →';
+  $('toForm').hidden=!!(model.unsupported||model.box.sections>1||!model.recognized&&!model.meeting&&(model.tables.length||model.media.length));
   $('ownStyle').disabled=!wordReview.compatible(model.sample?.style);
   $('reference').value=$('ownStyle').disabled?'letter':'own';
   $('wordPanel').hidden=false;document.body.classList.add('reading');
   wordView.preview(model);facts(model);fields();updateDirty();refreshReview();editor.scrollTop=0;
+  if((model.meeting||model.publicKind)&&$('diagnostics').childElementCount)$('inspection').open=true;
   notify('已打开原稿。可点击右侧文字定位，另存副本不会替换草稿。');
  }
- function goForm(d){
+ function goForm(d,name=''){
   if(active)close();
+  if(d.format===projectDocs.format)return projectUI.openDraft(d,true,name);
+  if(!projectUI.choose('工作联系函'))return;
   restore(d);revision++;remember();$('subject').focus();
   notify('已提取到表单。请核对编号、日期和附件位置，再导出 Word。');
  }
@@ -239,10 +244,15 @@ const wordSession=(()=>{
    const model=active,signature=model.fields.map(t=>[t.value,t.p.override]);
    const d=await wordLetter.convert(model);
    ensure(signature.every(([v,s],i)=>v===model.fields[i].value&&s===model.fields[i].p.override),'内容已变动，请重新提取。');
-   const note=model.recognized?'将按助手模板重排。编号会转为文字，表格和图片排到正文后，每组最多两张，多出的图另起一组。原页眉页脚和其他样式将由模板替换。':
+   const note=model.meeting?[...wordLetter.dateNotes(model),'将保留表内会议日期并按会议记录表重新排版，星期按日期计算。请核对编号、人员、正文、事项与签到区。'].join('\n'):
+    d.rect?[...rectification.notes(model.body.map(p=>p.text()).join('\n')),'将按整改通知书排版，统一空白签收栏和盖章位置。请核对主送、编号、时限与依据。'].join('\n'):
+    d.job?[...maintenance.notes(model.body.map(p=>p.text()).join('\n'),model.file.name),'将保留原稿的统计日、汇总数据及原比例，按板块重新编号。请逐项核对台账。'].join('\n'):
+    model.publicKind?'按标题识别为“'+model.publicKind+'”，将重新排版。请核对称谓、署名和日期。':
+    model.recognized?'将按助手模板重排。编号会转为文字，表格和图片排到正文后，每组最多两张，多出的图另起一组。原页眉页脚和其他样式将由模板替换。':
     '仅将标题和文字提取到工作联系函表单，使用默认发文部门和今天的日期。请自行核对主送、落款和正文。';
-   if(!confirm(note+'\n\n将退出原稿编辑。若需要保留原版修改，请先取消并另存 Word。继续吗？')||!canReplace())return;
-   goForm(d);
+   if(!confirm(note+'\n\n将退出原稿编辑。若需要保留原版修改，请先取消并另存 Word。继续吗？'))return;
+   if(d.format===projectDocs.format?!projectUI.mayReplace(d.kind):!canReplace())return;
+   goForm(d,model.file.name);
   }catch(e){fail(e)}finally{busy=false;$('toForm').disabled=false}
  };
  async function open(files,index=0){
@@ -281,6 +291,7 @@ const wordSession=(()=>{
   if(!guard())return;
   busy=true;$('batchCheck').disabled=true;
   let ok=0,issues=0;
+  const seen=new Map(),duplicates=new Set();
   const status=$('batchResults');
   try{
    for(const [index,f] of queue.entries()){
@@ -290,6 +301,13 @@ const wordSession=(()=>{
     try{
      const m=await wordSource.open(f);
      const info=wordReview.inspect(m,wordReview.compatible(m.sample?.style)?m.sample.style:wordReview.standard);
+     if(m.publicKind===rectification.kind){
+      const no=rectification.serialKey(m.body.map(p=>p.text()).join('\n'));
+      if(no&&seen.has(no)){
+       const first=seen.get(no);duplicates.add(first);duplicates.add(index);
+       info.notes.push('整改通知书编号重复');
+      }else if(no)seen.set(no,index);
+     }
      result=info.format.length+' 段格式、'+info.punct.length+' 段标点、'+info.notes.length+' 项提醒';
      if(!m.fields.length)result='未找到可编辑文字';
      if(info.format.length||info.punct.length||info.notes.length||!m.fields.length)issues++;
@@ -298,7 +316,11 @@ const wordSession=(()=>{
     item.textContent=(index+1)+' · '+result+' · '+f.name;
     await new Promise(resolve=>setTimeout(resolve,0));
    }
-   status.textContent=ok+' 份已检查，'+issues+' 份待复核，'+(queue.length-ok)+' 份无法读取。展开上方列表查看。';
+   for(const n of duplicates){
+    const option=$('batchFile').options[n];option.textContent='编号重复 · '+option.textContent;
+   }
+   status.textContent=ok+' 份已检查，'+issues+' 份待复核，'+(queue.length-ok)+' 份无法读取。'+
+    (duplicates.size?'第 '+[...duplicates].map(i=>i+1).join('、')+' 份有相同编号，请核对发文台账。':'')+'展开上方列表查看。';
   }finally{busy=false;$('batchCheck').disabled=false}
  };
  function saved(id,success){

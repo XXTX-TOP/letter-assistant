@@ -1,0 +1,70 @@
+// A project document shares the archive, fonts and OOXML primitives with the original letter.
+function writeProject(m,kit){
+ const {p,textP,run,font,table,imageRun,recordLogos,rels,files,links,xml,ns}=kit;
+ const parts=[],width=m.geo.width;
+ const face=(name,size,bold=false,color)=>font(name,Math.round(size*2),bold?'b':'').replace('000000',color||'000000');
+ const song=(size,bold=false)=>face('宋体',size,bold);
+ const empty=(keep=false)=>p('',{line:20,keep,f:song(1)});
+ const body=(s,f,opts={})=>textP(s,{f,align:'center',line:340,...opts});
+ const fit=w=>{
+  const sum=w.reduce((a,b)=>a+b,0),out=w.map(n=>Math.round(n*width/sum));
+  out[out.length-1]+=width-out.reduce((a,b)=>a+b,0);return out;
+ };
+ if(m.listCount){
+  const left=Math.round(60*m.size),hanging=Math.round(30*m.size);
+  const defs=Array.from({length:m.listCount},(_,i)=>'<w:num w:numId="'+(i+1)+'"><w:abstractNumId w:val="0"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride></w:num>');
+  const level='<w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="singleLevel"/><w:lvl w:ilvl="0">'+
+   '<w:start w:val="1"/><w:numFmt w:val="decimal"/><w:suff w:val="tab"/><w:lvlText w:val="%1."/><w:lvlJc w:val="left"/>'+
+   '<w:pPr><w:tabs><w:tab w:val="num" w:pos="'+left+'"/></w:tabs><w:ind w:left="'+left+'" w:hanging="'+hanging+'"/></w:pPr>'+
+   face(m.family,m.size)+'</w:lvl></w:abstractNum>';
+  files.push(['word/numbering.xml',xml+'<w:numbering '+ns+'>'+level+defs.join('')+'</w:numbering>']);
+  links.push([links.length+1,'numbering','numbering.xml']);
+ }
+ if(m.record){
+  const {branding,code,effective}=m.header,rs=[];
+  const small=song(10.5,true),label=song(18,true);
+  const mark=branding?imageRun(recordLogos[0],70.2,15.8,rs,'北方物业'):'';
+  const seal=branding?imageRun(recordLogos[1],15.7,15.7,rs,'金钥匙标识'):'';
+  const info=effective?body('生效时间：'+effective,small,{align:'right',line:300}):'';
+  const tab='<w:r><w:tab/></w:r>';
+  const name=run('会议内容记录',label);
+  const no=code?run('文件编号：'+code+(seal?'  ':''),small):'';
+  const tabs='<w:tabs><w:tab w:val="center" w:pos="'+Math.round(width*.435)+'"/><w:tab w:val="right" w:pos="'+(width-12)+'"/></w:tabs>';
+  const border='<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="2" w:color="000000"/></w:pBdr>';
+  const block=p(mark+tab+name+tab+no+seal,{line:465,auto:true,border,tabs,f:small,after:90});
+  files.push(['word/header1.xml',xml+'<w:hdr '+ns+'>'+info+block+'</w:hdr>']);
+  if(rs.length)files.push(['word/_rels/header1.xml.rels',rels(rs)]);
+  links.push([links.length+1,'header','header1.xml']);
+ }
+ for(const item of m.items){
+  if(item.type==='form'||item.type==='grid'){
+   const form=item.type==='form';
+   const rows=item.rows.map((cells,i)=>{
+    const row=cells.map((s,j)=>{
+     const label=form&&j%2===0;
+     const f=form?song(12):i?face('仿宋_GB2312',12):song(12,true);
+     const span=form&&i===1&&j===1?3:1;
+     const align=label?'distribute':form&&i===1||!form&&i&&j===1?'left':'center';
+     return [body(s,f,{align,line:form?440:340,keep:form||!i}),span];
+    });
+    row.height=item.heights[i];row.repeat=!form&&i===0;
+    return row;
+   });
+   parts.push(table(fit(item.widths),rows,0,form?88:80));
+   if(!form)parts.push(empty());
+  }else if(item.type==='signBox'){
+   parts.push(body(item.label,song(12),{line:340,align:'left',keep:true,before:60}));
+   parts.push(table([width],[[[empty()]]],item.height),empty());
+  }else{
+   const f=face(item.font,item.size,item.bold,item.color);
+   const label=item.strong&&/^[^：；。\n]{1,48}[：；]/.exec(item.text);
+   const content=label?run(label[0],face(item.font,item.size,true))+run(item.text.slice(label[0].length),f):run(item.text,f);
+   const border=item.role==='receipt'?'<w:pBdr><w:top w:val="single" w:sz="4" w:space="4" w:color="444444"/></w:pBdr>':
+    item.rule?'<w:pBdr><w:bottom w:val="single" w:sz="10" w:space="5" w:color="B02024"/></w:pBdr>':'';
+   const style=({title:'Title',heading:'Heading1',subheading:'Heading2'})[item.role];
+   parts.push(p(content,{...item,style,f,border,indent:Math.round(item.size*20*item.indent),hanging:item.list?Math.round(item.size*30):0}));
+  }
+ }
+ return parts;
+}
+if(typeof module!=='undefined')module.exports=writeProject;

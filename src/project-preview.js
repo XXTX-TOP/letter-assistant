@@ -1,0 +1,133 @@
+// Paginate measured native text and table rows. Only rendered markup enters the view.
+const projectPreview=(()=>{
+ function header(m){
+  const g=m.geo,{effective,code,branding}=m.header;
+  const h=`top:${g.header/20}pt;left:${g.l/20}pt;right:${g.r/20}pt`;
+  return `<div class="recordHead song" style="${h}"><div class="recordDate" data-field="effective">${effective?'生效时间：'+esc(effective):''}</div>
+   <div class="recordLine">${branding?'<i class="recordMark"></i>':''}<b>会议内容记录</b>
+    <span data-field="recordCode">${code?'文件编号：'+esc(code):''}</span>${branding?'<i class="recordKey"></i>':''}</div></div>`;
+ }
+ function footer(m,index,total){
+  if(m.pageStyle==='none')return '';
+  const label=m.pageStyle==='dash'?'— '+index+' —':'第 '+index+' 页 共 '+total+' 页';
+  return `<div data-field="pageStyle" class="pagenum" style="bottom:${m.geo.footer/20}pt">${label}</div>`;
+ }
+ function paragraph(b,s=b.text,offset=b.offset,continued=false,last=true){
+  const tag=b.field==='body'&&offset!=null?' data-offset="'+offset+'"':'';
+  const adjust=b.reportSpacing?(originalFace?';letter-spacing:-.025em':";font-feature-settings:'palt'"):'';
+  const style=`font-size:${b.size}pt;line-height:${b.line/20}pt;font-weight:${b.bold?700:400};color:#${b.color||'111111'};text-align:${b.align==='both'?'justify':b.align};text-indent:${continued?0:b.indent}em;padding-top:${continued?0:b.before/20}pt;padding-bottom:${last?b.after/20:0}pt;margin-left:${(b.left||0)/20}pt${adjust}`;
+  const label=b.strong&&!continued&&/^[^：；。\n]{1,48}[：；]/.exec(s);
+  const value=label?'<b>'+esc(label[0])+'</b>'+esc(s.slice(label[0].length)):esc(s);
+  const seq=b.list&&!continued?' data-seq="'+b.list.n+'."':'';
+  return `<div class="docP${b.font==='宋体'?' song':''}${b.rule?' docRule':''}${b.role==='receipt'?' docReceipt':''}" data-field="${b.field}"${tag}${seq} style="${style}">${value}</div>`;
+ }
+ function tableOpen(b){
+  const sum=b.widths.reduce((a,x)=>a+x,0);
+  return '<table class="docGrid '+b.type+'" data-field="'+b.field+'"><colgroup>'+b.widths.map(w=>'<col style="width:'+100*w/sum+'%">').join('')+'</colgroup>';
+ }
+ function row(b,i){
+  const form=b.type==='form';
+  const cells=b.rows[i].map((s,j)=>{
+   const name=form?[['','title','','venue'],['','date'],['','host','','recorder']][i][j]:'rows';
+   const cls=form&&j%2===0?'spread':form&&i===1||!form&&i&&j===1?'left':'';
+   const span=form&&i===1&&j===1?3:1;
+   return `<td data-field="${name}" class="${cls}" colspan="${span}">${esc(s)}</td>`;
+  });
+  return `<tr class="${form||i===0?'song':''}" style="height:${b.heights[i]/20}pt">${cells.join('')}</tr>`;
+ }
+ function single(b){
+  if(b.type==='form')return tableOpen(b)+b.rows.map((_,i)=>row(b,i)).join('')+'</table>';
+  if(b.type==='signBox')return `<div class="docSignBox song" data-field="box">${b.label}<div style="height:${b.height/20}pt"></div></div>`;
+  return paragraph(b);
+ }
+ function render(m,target){
+  const desk=$('desk'),oldY=desk.scrollTop,oldX=desk.scrollLeft,g=m.geo,px=layout.units.px(1);
+  const room=(g.h-g.printTop-g.safeBottom)*px-2,measure=$('measure');
+  measure.style.width=g.width*px+'px';
+  if(measuredWidth!==g.width){resetMetrics();measuredWidth=g.width}
+  const pp=[[]],nextHeights=new Map(),issues=[];
+  let used=0;
+  function size(s){
+   const key=s.replace(/ data-offset="\d+"/,'');
+   let h=nextHeights.get(key)??heights.get(key);
+   if(h===undefined){measure.innerHTML=s;h=measure.getBoundingClientRect().height}
+   nextHeights.set(key,h);return h;
+  }
+  function next(){if(used){pp.push([]);used=0}}
+  function put(s,h=size(s)){
+   if(used+h>room)next();
+   if(h>room)issues.push('第 '+pp.length+' 页的表格或整段过高，请缩短或拆分');
+   pp[pp.length-1].push(s);used+=h;
+  }
+  function grid(b){
+   const start=tableOpen(b),end='</table>',head=row(b,0),base=size(start+head+end);
+   let html=start+head,h=base,rows=0;
+   for(let i=1;i<b.rows.length;i++){
+    const s=row(b,i),height=size(start+head+s+end)-base;
+    if(used+h+height>room){
+     if(rows)put(html+end,h);
+     next();rows=0;html=start+head;h=base;
+    }
+    html+=s;h+=height;rows++;
+   }
+   if(rows)put(html+end,h);
+  }
+  function split(b){
+   const chars=Array.from(b.text),line=b.line*px;
+   let index=0,offset=b.offset||0;
+   while(index<chars.length){
+    if(used&&room-used<line*2)next();
+    const max=Math.min(chars.length-index,2000);
+    const at=n=>paragraph(b,chars.slice(index,index+n).join(''),offset,index!==0,index+n===chars.length);
+    if(index+max===chars.length&&size(at(max))<=room-used){put(at(max));return}
+    let lo=0,hi=max;
+    while(lo<hi){
+     const n=Math.ceil((lo+hi)/2);
+     if(size(at(n))<=room-used)lo=n;else hi=n-1;
+    }
+    if(!lo&&used){next();continue}
+    if(!lo){put(at(max));return}
+    if(chars.length-index-lo<15&&lo>40)lo-=Math.min(28,Math.floor(lo/2));
+    while(lo>1&&(/[，。！？、）”》；：]/.test(chars[index+lo])||/[（“《]/.test(chars[index+lo-1])))lo--;
+    const s=at(lo);put(s);offset+=chars.slice(index,index+lo).join('').length;index+=lo;next();
+   }
+  }
+  m.items.forEach((b,i)=>{
+   if(b.type==='grid'){grid(b);return}
+   const html=single(b),h=size(html);
+   let reserve=0;
+   // Reserve the entire connected signature/receipt block, even after a closing or heading.
+   for(let j=i+1;j<m.items.length&&m.items[j-1].keep&&reserve<room&&j<=i+8;j++){
+    const after=m.items[j];
+    reserve+=after.type==='grid'?size(tableOpen(after)+row(after,0)+row(after,1)+'</table>'):
+     after.type==='p'&&!after.together?Math.min(size(single(after)),after.line*px*2):size(single(after));
+   }
+   if(used&&h+reserve<=room&&used+h+reserve>room)next();
+   if(b.type==='p'&&!b.together&&h>b.line*px*2.25&&used+h>room)split(b);
+   else put(html,h);
+  });
+  if(!m.items.length)put('<div class="dim">请在左侧填写标题和正文。</div>');
+  measure.replaceChildren();heights=nextHeights;
+  updateSheets(pp,m,px,0);
+  zoom();desk.scrollTop=oldY;desk.scrollLeft=oldX;followInput(target);countPages();
+  return issues;
+ }
+ function review(m,issues){
+  const root=$('sheets'),result=issues.slice();
+  const visible=Array.from(root.querySelectorAll('.docP')).map(p=>p.textContent).join('');
+  if(visible!==m.items.filter(i=>i.type==='p').map(i=>i.text).join(''))result.push('正文不完整，请核对预览');
+  const pages=Array.from(root.querySelectorAll('.paper'));
+  pages.forEach((page,i)=>{
+   const header=page.querySelector('.recordHead'),foot=page.querySelector('.pagenum'),bottom=foot?.previousElementSibling||page.lastElementChild;
+   const top=header?.nextElementSibling;
+   if(page.scrollWidth>page.clientWidth+1||page.scrollHeight>page.clientHeight+1||header&&header.scrollWidth>header.clientWidth+1)result.push('第 '+(i+1)+' 页超出版面');
+   if(top&&top.getBoundingClientRect().top<header.getBoundingClientRect().bottom-1)result.push('请缩短页眉编号或日期');
+   if(foot&&bottom&&foot.getBoundingClientRect().top+1<bottom.getBoundingClientRect().bottom)result.push('请检查第 '+(i+1)+' 页页脚');
+   if(page.querySelector('.grid tr:only-child'))result.push('明细表缺少数据行');
+  });
+  const report=$('report'),fmt=v=>layout.units.mm(v).toFixed(1);
+  report.textContent=result.length?[...new Set(result)].join('。'):'检查通过 · '+pages.length+' 页 · 版心宽 '+fmt(m.geo.width)+' mm。实际分页以 Word 或 WPS 为准。';
+  report.hidden=false;return result;
+ }
+ return {render,review,header,footer};
+})();

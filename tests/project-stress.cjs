@@ -1,0 +1,69 @@
+// Offline, synthetic editing. Optional duration in minutes, e.g. node tests/project-stress.cjs dist/LetterAssistant.html msedge 120
+'use strict';
+const {chromium}=require('playwright-core');
+const {pathToFileURL}=require('node:url');
+const {setTimeout:wait}=require('node:timers/promises');
+const assert=require('node:assert/strict');
+(async()=>{
+ const minutes=Number(process.argv[4]||0);assert(Number.isFinite(minutes)&&minutes>=0&&minutes<=1440);
+ const browser=await chromium.launch({channel:process.argv[3]||'msedge',headless:true});
+ try{
+  const page=await browser.newPage({offline:true,viewport:{width:1300,height:910}}),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(/^https?:/.test(r.url()))errors.push('unexpected network')});
+  const cdp=await page.context().newCDPSession(page);
+  await page.goto(pathToFileURL(process.argv[2]).href);
+  await page.evaluate(async()=>{
+   await songReady;await document.fonts.ready;
+   const make=(name,fields)=>({...projectDocs.blank(name),...fields});
+   const row=i=>'记录'+i+'：请核实现场进度和安排。';
+   window.cases=[
+    make('会议纪要',{title:'测试会议',body:'讨论事项',rows:Array.from({length:200},(_,i)=>[row(i),'甲组','另行确认'])}),
+    make('整改通知书',{issuer:'示例服务中心',body:'检查记录',rect:{actions:'按记录逐项复查。',due:'按约定时间。',receipt:'both',log:true}}),
+    make('工程维改工作报告',{title:'示例工程维改工作报告',body:'本期督办',job:{project:'示例',areas:Array.from({length:3},(_,i)=>({
+     name:'分区'+(i+1),total:'200',closed:'108',progress:Array.from({length:70},(_,k)=>row(k)).join('\n')}))}}),
+    make('温馨提示',{title:'现场通行温馨提示',issuer:'示例客户服务中心',body:'请核对资料。',showDate:false}),
+    make('对外通知',{title:'关于现场检查的通知',issuer:'示例服务中心',body:'时间：待确认。'}),
+    make('公告',{title:'协作公告',issuer:'测试项目',body:Array.from({length:400},(_,i)=>row(i)).join('\n')})
+   ];
+  });
+  const time=Date.now(),end=time+minutes*60000;
+  let pass=0,high=0,base=0,edits=0,docs=0,peak=0;
+  do{
+   const start=Date.now();
+   const sample=await page.evaluate(async round=>{
+    const frame=()=>new Promise(requestAnimationFrame);
+    const times=[],counts=[];
+    for(const [i,d] of window.cases.entries()){
+     if(!projectUI.openDraft(d,true))throw Error('template load');
+     const field=$('docBody');
+     for(let k=0;k<6;k++){
+      const at=performance.now();
+      field.value=d.body+'第'+round+'轮校核'+String(k);
+      field.dispatchEvent(new Event('input',{bubbles:true}));
+      await frame();times.push(performance.now()-at);
+     }
+     const m=projectUI.check();
+     if(!m||!$('sheets').textContent.includes('第'+round+'轮校核5'))throw Error(d.kind+' '+$('report').textContent);
+     counts.push($('sheets').childElementCount);
+     if(i===0&&$('sheets').querySelectorAll('.grid tr:not(:first-child)').length!==200)throw Error('missing grid rows');
+     if(i===2&&$('sheets').querySelectorAll('[data-seq]').length!==211)throw Error('missing list items');
+     if(i===round%window.cases.length&&(await docx(m)).size<1000000)throw Error('missing font');
+    }
+    projectUI.choose('工作联系函');await frame();
+    if($('sheets').childElementCount!==1||photoURLs.size)throw Error('unexpected residue');
+    times.sort((a,b)=>a-b);
+    return {edits:times.length,p95:+times[Math.ceil(times.length*.95)-1].toFixed(2),pages:counts};
+   },pass);
+   edits+=sample.edits;docs+=sample.pages.length;pass++;
+   await cdp.send('HeapProfiler.collectGarbage');
+   const {usedSize}=await cdp.send('Runtime.getHeapUsage');
+   if(pass===1)base=usedSize;
+   peak=Math.max(peak,usedSize);high=usedSize>base+8*1024*1024?high+1:0;
+   assert(high<5,'repeated large heap increase');assert.deepEqual(errors,[]);
+   if(pass<=3||!(pass%10)||minutes===0)console.log(JSON.stringify({pass,elapsed:Date.now()-time,docs,usedSize,...sample,editsTotal:edits}));
+   if(minutes)await wait(Math.max(0,Math.min(end-Date.now(),start+10000-Date.now())));
+  }while(minutes?Date.now()<end:pass<3);
+  console.log(JSON.stringify({complete:true,elapsed:Date.now()-time,pass,edits,docs,base,peak}));
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

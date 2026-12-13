@@ -1,4 +1,6 @@
 import Cocoa
+import PDFKit
+import UniformTypeIdentifiers
 import WebKit
 
 @MainActor
@@ -25,6 +27,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         config.setURLSchemeHandler(self,forURLScheme:"letterfont")
         config.userContentController.add(self,name:"saveFile")
         config.userContentController.add(self,name:"wordDirty")
+        config.userContentController.add(self,name:"printDoc")
         web=WKWebView(frame:.zero,configuration:config)
         web.uiDelegate=self
         web.navigationDelegate=self
@@ -102,8 +105,56 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         alert.addButton(withTitle:"取消")
         alert.beginSheetModal(for:window){ response in completionHandler(response == .alertFirstButtonReturn) }
     }
+    // Capture each measured page once. Print pagination in a WKWebView can reflow fixed
+    // controls and produce blank output. Use the existing A4 preview as the page boundary.
+    private var exportingPDF=false
+    private func printDocument(_ title:String) {
+        guard !exportingPDF else {return}
+        exportingPDF=true
+        let panel=NSSavePanel()
+        panel.nameFieldStringValue=String(title.prefix(70)).replacingOccurrences(of:"/",with:"-").replacingOccurrences(of:":",with:"-")+".pdf"
+        panel.allowedContentTypes=[.pdf]
+        panel.isExtensionHidden=false
+        panel.beginSheetModal(for:window) { [weak self] response in
+            guard let self=self else {return}
+            if response == .OK, let target=panel.url { self.createPDF(target) }
+            else { self.exportingPDF=false }
+        }
+    }
+    private func finishPDF(_ ok:Bool) {
+        web.evaluateJavaScript(ok ? "finishPDF(true)" : "finishPDF(false)",completionHandler:nil)
+        exportingPDF=false
+    }
+    private func createPDF(_ target:URL) {
+        web.callAsyncJavaScript("return await beginPDF()",arguments:[:],in:nil,in:.page){[weak self] result in
+            guard let self=self else {return}
+            guard case .success(let value)=result,let count=value as? Int,count>0 else {self.finishPDF(false);return}
+            self.capturePage(0,count:count,output:PDFDocument(),to:target)
+        }
+    }
+    private func capturePage(_ index:Int,count:Int,output:PDFDocument,to target:URL) {
+        let config=WKPDFConfiguration()
+        config.rect=CGRect(x:0,y:index*842,width:595,height:842)
+        web.createPDF(configuration:config){[weak self] result in
+            guard let self=self else{return}
+            guard case .success(let data)=result,let doc=PDFDocument(data:data),doc.pageCount==1,let page=doc.page(at:0) else {
+                self.finishPDF(false);return
+            }
+            output.insert(page,at:index)
+            if index+1<count {self.capturePage(index+1,count:count,output:output,to:target);return}
+            guard output.pageCount==count,let bytes=output.dataRepresentation(),PDFDocument(data:bytes)?.pageCount==count else {
+                self.finishPDF(false);return
+            }
+            do {try bytes.write(to:target,options:.atomic);self.finishPDF(true)}
+            catch {self.finishPDF(false);NSAlert(error:error).beginSheetModal(for:self.window,completionHandler:nil)}
+        }
+    }
     func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage) {
         guard message.frameInfo.isMainFrame,web.url?.resolvingSymlinksInPath()==page.resolvingSymlinksInPath() else { return }
+        if message.name=="printDoc",let name=message.body as? String {
+            printDocument(name)
+            return
+        }
         if message.name=="wordDirty" {
             wordDirty=message.body as? Bool ?? false
             window.isDocumentEdited=wordDirty

@@ -4,7 +4,7 @@
 
 作者：熊世洁　邮箱：xxtxtop@gmail.com
 
-可直接打开已有 Word，在左侧修改正文、表格和落款，右侧实时预览。也可以填写表单生成带图问题建议表、内置中文字库和动态页码的 A4 工作联系函。
+在左侧填写内容，右侧实时预览。可直接导入已有 Word 修改，或从模板库生成带内嵌字库的工作联系函、工程维改工作报告、整改通知书、会议纪要和对外文书。
 
 [下载安装包](https://github.com/XXTX-TOP/letter-assistant/releases/latest) · [Windows 安装测试](https://github.com/XXTX-TOP/letter-assistant/actions/workflows/windows.yml)
 
@@ -12,13 +12,23 @@
 
 | 电脑 | 下载文件 | 运行环境 |
 | --- | --- | --- |
-| Mac M1、M2、M3、M4、M5 | `LetterAssistant-1.2.0-macOS-arm64.pkg` | macOS 11 起，安装后从“应用程序”打开，使用系统 WebKit |
-| Windows 10 / 11 | `LetterAssistant-1.2.0-Win10-11-Setup.exe` | 优先使用本机 Edge 或 Chrome 的应用窗口，也可使用 Firefox |
-| Windows 7 / 8 / 8.1 | `LetterAssistant-1.2.0-Win7-8-Setup.exe` | 兼容目标为 32 / 64 位系统和 [Firefox 115 ESR](https://support.mozilla.org/en-US/kb/firefox-users-windows-7-8-and-81-moving-extended-support)，请先装好浏览器 |
+| Mac M1、M2、M3、M4、M5 | `LetterAssistant-1.3.0-macOS-arm64.pkg` | macOS 11 起，安装后从“应用程序”打开，使用系统 WebKit |
+| Windows 10 / 11 | `LetterAssistant-1.3.0-Win10-11-Setup.exe` | 优先使用本机 Edge 或 Chrome 的应用窗口，也可使用 Firefox |
+| Windows 7 / 8 / 8.1 | `LetterAssistant-1.3.0-Win7-8-Setup.exe` | 兼容目标为 32 / 64 位系统和 [Firefox 115 ESR](https://support.mozilla.org/en-US/kb/firefox-users-windows-7-8-and-81-moving-extended-support)，请先装好浏览器 |
 
 Windows 安装到当前用户的程序目录，建立桌面和开始菜单入口。两个 Windows 包共用安装位置，选其一即可。浏览器不随安装程序分发。Windows 7、8、8.1 尚未做对应版本的实机测试。两个 Windows 安装包未做 Authenticode 签名，Mac 应用使用本机临时签名，安装包没有 Developer ID 签名或 Apple 公证。系统可能提示未知发布者或阻止安装。请从本仓库核对 SHA-256，受管理电脑遵守单位安装规定。也可在允许的浏览器里打开同版 LetterAssistant.html。
 
-## 1.2.0 打开已有 Word
+## 1.3.0 项目模板
+
+顶部可直接选 **工作联系函、会议纪要、对外通知、公告、温馨提示、整改通知书、工程维改工作报告**。点 **模板库** 搜索更多文种。8 个分类共 102 个用途入口，共用 8 类版式和 3 套排版设置，原工作联系函保留专用表头。各文种分别在本机暂存一份，长期留存请用 **保存草稿**。
+
+- 写维改报告时，填项目名称、统计截止日、分区数量和进度。可点 **另起一期** 沿用项目与各板块，清空上期数据。闭环率按累计数和已闭环数合计复算。打开历史报告时可保留原稿汇总及比例。
+- 整改通知书单独填房号、依据、整改要求、时限及复查安排。签收栏可选择业主与施工方分签。会议纪要带原表表头、工作事项表和手写签到区。温馨提示可只署名、不显示日期。
+- 六个新增常用文种都有 **空白 Word**。需要当前稿件请选择 **导出 Word**。Mac 可直接 **导出 PDF**，Windows 可用浏览器打印并另存 PDF。请在签发前核对换页、签收位置、内容及发文权限。
+
+[填写指南、往期报告复用和数据口径](TEMPLATES.md)
+
+## 打开已有 Word
 
 点 **导入 Word**，或将一份或多份 `.docx` 拖入窗口。默认编辑原稿，点击预览中的文字可定位到输入框。点 **另存 Word** 生成修订副本，原有表格、照片、编号、字体、页眉页脚留在文档中。原稿编辑保存在内存中，离开前请另存。**返回草稿** 可回到此前填写的内容。
 
@@ -43,12 +53,12 @@ Windows 安装到当前用户的程序目录，建立桌面和开始菜单入口
 ## 字体与数据
 
 - 正文、称谓、落款和日期内置项目提供的仿宋_GB2312 原文件。标题与表头指定宋体 SimSun。Mac 自动查找本机 Word 的宋体，其他电脑可在“落款与字体”里选择本机可嵌入的 simsun.ttc。本机缺少原字库时附带备用字库 Letter Song，由 [Noto Serif SC](https://github.com/google/fonts/tree/main/ofl/notoserifsc) 取 400 字重并重命名。仿宋_GB2312 缺少的生僻汉字由宋体补足。许可信息见 fonts 目录。内部使用的字体文件不代表获得公开再分发授权。
-- 默认在 Word 内嵌两套完整字库，不改电脑的系统字体。文件会变大，体积随字体版本和压缩方式变化。需要小文件可关闭字体嵌入，此时 Word 使用本机仿宋_GB2312、宋体。部分阅读器可能替换字体。
+- 默认在新生成的 Word 内嵌两套完整字库，不改电脑的系统字体。文件会变大，体积随字体版本和压缩方式变化。需要小文件可关闭字体嵌入，此时 Word 使用本机仿宋_GB2312、宋体。部分阅读器可能替换字体。维改报告按历史样稿使用宋体正文，其他文种依版式设置。
 - 编辑器离线运行，文稿和图片不上传。仓库包含定制程序和版式所需的公司标识与默认单位。请勿提交客户原件、个人草稿、现场照片或发文材料。
 
 ## 构建和测试
 
-- 构建后执行 `node tests/import.cjs dist/LetterAssistant.html msedge`。需已有 Playwright Core 和 Edge，Linux 使用 chrome。测试生成临时样稿，覆盖压缩包回读、合并表格、图片、样稿样式、批量检查与原稿保护。
+- 用 `node tests/project.cjs` 验证模板数据、计算规则和 Word 结构。构建后执行 `node tests/import.cjs dist/LetterAssistant.html msedge` 及 `node tests/project-ui.cjs dist/LetterAssistant.html msedge`。需已有 playwright-core 和 Edge，Linux 使用 chrome。另见 [性能与版式核验记录](PERFORMANCE.md) 的持续编辑测试。
 
 - `python3 build.py` 生成 dist/LetterAssistant.html，单文件包含应用、字体和图标，无需网络。
 - `sh packaging/windows.sh` 用 Unicode NSIS 3 编译两种 Windows 安装包。
@@ -65,13 +75,13 @@ Windows 安装到当前用户的程序目录，建立桌面和开始菜单入口
 
 ## 给小熊的云端包
 
-桌面 1.2.0 的原稿编辑在本机执行。小熊云端生成工具保持 1.1.3，本次无需重装。
+小熊版 1.3.0 新增项目文书生成。使用旧版的账号需更新工具包才能使用新增文种。桌面版的原稿编辑、批量检查和 PDF 生成在本机执行。
 
-`python3 build_cloud.py` 生成私用 `dist/LetterAssistant-1.1.3-Dot.zip`。按白名单打包公司标识、原版页脚、项目仿宋、备用宋体和两套执行入口，无需连接个人电脑。仅供授权的个人账号使用，勿公开分发。上传资料后由所在平台处理，未附的本机材料不会自动传入。
+`python3 build_cloud.py` 生成私用 `dist/LetterAssistant-1.3.0-Dot.zip`。按白名单打包公司标识、原版页脚、项目仿宋、备用宋体和两套执行入口，无需连接个人电脑。仅供授权的个人账号使用，勿公开分发。上传资料后由所在平台处理，未附的本机材料不会自动传入。
 
 - 有个人插件导入权限时可尝试在 ChatGPT 网页插件页添加 ZIP，安装可用性以实际账号为准。也可把 ZIP 作为附件交给能在云端解压并运行脚本的助手，按包内 `skills/work-contact-letter/SKILL.md` 生成 Word 与草稿。
-- Node 版支持照片和问题建议表。仅有 Python 3.9 以上时，备用版用标准库处理普通双行表头文字函件、附件清单、发文与落款日期、紧急程度和独立文号。云端按北京时间取当天日期，正文使用内置仿宋，标题和表格嵌入备用字库。
-- `python3 tests/cloud.py dist/*-Dot.zip` 在独立目录解包并检查两条路径的样本输出，逐项比对 Word 内部结构。此测试不等于某个云端账号已安装。
+- Node.js 20 以上可生成项目文书和带照片、问题建议表的工作联系函。仅有 Python 3.9 以上时，备用版用标准库处理普通双行表头文字函件、附件清单、发文与落款日期、紧急程度和独立文号。未指定日期时按北京时间取当天，会议日期和统计截止日请按实际提供。
+- `python3 tests/cloud.py dist/LetterAssistant-1.3.0-Dot.zip` 在独立目录解包，检查技能入口、四种项目示例和两种函件生成器，逐项比对工作联系函内部结构。具体账号是否已安装须在该账号内验证。
 
 ## 1.1.3 版式与性能复检
 

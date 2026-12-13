@@ -1,0 +1,181 @@
+<section class="catalog" id="catalog" aria-label="选择文种">
+ <div class="catalogHead">
+  <button type="button" id="chooseType" aria-expanded="false" aria-controls="browseTypes"><svg><use href="#grid"/></svg><span>模板库</span><i></i></button>
+  <button type="button" class="link phone" id="projectLook">查看预览</button>
+  <span id="categoryName"></span>
+ </div>
+ <div id="quickTypes" aria-label="常用文书"></div>
+ <div id="browseTypes" hidden>
+  <input type="search" id="typeFilter" placeholder="搜索文种，如请示、整改、移交" aria-label="搜索文书模板">
+  <div id="typeGroups"></div>
+  <div id="typeList"></div><div class="hint" id="typeCount"></div>
+ </div>
+</section>
+<form id="docEditor" autocomplete="off" hidden>
+ <div class="heading">
+  <h2 id="docName">会议纪要</h2>
+  <div class="actions2"><button type="button" class="link" id="blankForm" title="沿用当前项目、板块名称、发文单位或会议表头。正文与数据留空。">空白 Word</button><button type="button" class="link" id="parseDraft">粘贴整篇</button></div>
+ </div>
+ <div id="paster" hidden>
+  <label class="field"><span>粘贴已有文字</span><textarea rows="7" id="pasteText" maxlength="54000" placeholder="第一行写标题，可带称谓、正文、结语、署名单位和日期。"></textarea></label>
+  <div class="hint" id="parseHint">提取后请核对各栏，原文仍在这里。</div>
+  <div class="actions2"><button type="button" class="link" id="cancelPaste">收起</button><button type="button" id="fillText">提取到表单</button></div>
+ </div>
+ <div class="group">
+  <div class="row">
+   <label class="field"><span>排版标准</span><select data-doc="standard" id="docStandard"></select></label>
+   <label class="field"><span>版式类型</span><select data-doc="layout" id="docLayout"></select></label>
+  </div>
+  <div class="hint" id="styleHelp" hidden></div>
+  <div class="group" id="customStyle" hidden>
+   <div class="row">
+    <label class="field"><span>正文字体</span><select data-doc="family"><option value="仿宋_GB2312">仿宋_GB2312</option><option>宋体</option></select></label>
+    <label class="field"><span>字号（磅）</span><input type="number" min="10.5" max="18" step="0.5" data-doc="size"></label>
+    <label class="field"><span>行距（磅）</span><input type="number" min="14" max="42" step="0.5" data-doc="leading"></label>
+    <label class="field"><span>缩进（字）</span><input type="number" min="0" max="4" step="0.5" data-doc="indent"></label>
+   </div>
+   <div class="row" id="marginControls"></div>
+  </div>
+  <div class="group" id="jobFields" hidden>
+   <div class="row">
+    <label class="field"><span>项目名称<b class="req">*</b></span><input id="jobProject" maxlength="80" placeholder="填写项目简称"></label>
+    <label class="field"><span>统计截止日<b class="req">*</b></span><input type="date" min="1900-01-01" max="9999-12-31" id="jobDate"></label>
+   </div>
+  </div>
+  <div class="field"><span class="labelrow"><label for="docTitle"><span id="titleLabel">标题</span><b class="req">*</b></label><select id="rectPreset" aria-label="选择标题" hidden></select></span><input data-doc="title" id="docTitle" required></div>
+  <div class="group" id="rectFields" hidden>
+   <div class="row">
+    <label class="field"><span>楼栋与房号</span><input data-rect="room" placeholder="如 1-101，自动带入标题和主送"></label>
+    <label class="field"><span>流水号</span><input data-rect="serial" inputmode="numeric" placeholder="留空可手写"></label>
+   </div>
+   <details id="rectDetails"><summary>自定编号与收件人电话</summary><div id="rectNumber" class="group">
+    <label class="field"><span>收件人联系电话</span><input data-rect="phone" placeholder="不填此栏不显示"></label>
+   </div></details>
+  </div>
+  <div id="jobMain" class="group" hidden>
+   <div class="labelrow"><b>一、总体概况</b><button class="link" type="button" id="nextIssue">另起一期</button></div>
+   <div id="jobStats" role="status"></div>
+   <div class="row">
+    <label class="field"><span>闭环率精度</span><select id="jobPrecision"><option value="1">保留一位小数</option><option value="2">保留两位小数</option></select></label>
+    <label class="check" id="jobKeepArea" hidden><input type="checkbox" id="jobKeep">保留原稿汇总与比例</label>
+   </div>
+   <div class="hint" id="jobSource" hidden></div>
+   <div class="labelrow"><b>二、各批次整改进度</b><button class="link" id="addArea" type="button">＋ 添加板块</button></div>
+   <div class="hint">每行一个事项，写成“问题名称：本期进展”。每个板块从 1 开始编号。行首输入 &gt; 和空格可续写上一项。</div>
+   <div id="jobAreas"></div>
+  </div>
+  <div class="group" id="meetingFields">
+   <div class="row">
+    <label class="field"><span>会议日期<b class="req">*</b></span><input type="date" min="1900-01-01" max="9999-12-31" id="meetDate"></label>
+    <label class="field"><span>会议时段</span><input data-doc="clock" placeholder="如 09:00—10:30"></label>
+   </div>
+   <div class="row">
+    <label class="field"><span>会议地点<b class="req">*</b></span><input data-doc="venue"></label>
+    <label class="check"><input type="checkbox" data-doc="weekday">显示星期<span id="dayText"></span></label>
+   </div>
+   <div class="row">
+    <label class="field"><span>主持人</span><input data-doc="host" placeholder="留空可手写"></label>
+    <label class="field"><span>记录人</span><input data-doc="recorder" placeholder="留空可手写"></label>
+   </div>
+   <details id="attendance"><summary>会议主题、参会与请假人员</summary>
+    <div class="group">
+     <label class="field"><span>会议主题</span><input data-doc="theme"></label>
+     <label class="field"><span>参会人员</span><textarea data-doc="attendees" rows="2" placeholder="可按部门分行或留空，另附签到"></textarea></label>
+     <label class="field"><span>请假人员</span><textarea data-doc="excused" rows="2"></textarea></label>
+    </div>
+   </details>
+  </div>
+  <div id="publicFields" class="group">
+   <label class="field"><span id="toLabel">称谓 / 主送</span><input data-doc="to" id="docTo" placeholder="如 尊敬的各位业主"></label>
+   <div class="row" id="publicInfo">
+    <label class="field"><span>涉及范围</span><input data-doc="scope" placeholder="正文已写可留空"></label>
+    <label class="field"><span>时间安排</span><input data-doc="period" placeholder="正文已写可留空"></label>
+   </div>
+  </div>
+  <div>
+   <div class="labelrow"><label for="docBody" id="bodyLabel">正文</label><div class="actions2"><button type="button" id="outline" class="link">插入提纲</button><button type="button" id="docHeading" class="link">＋ 小标题</button></div></div>
+   <textarea data-doc="body" id="docBody" rows="8"></textarea>
+   <div class="sublabel"><span id="bodyTip">每行一段，行首加 ## 和空格可加粗小标题</span><span id="docCount"></span></div>
+  </div>
+  <div class="group" id="rectMain" hidden>
+   <label class="check"><input type="checkbox" id="rectWhole">正文已包含整改要求与期限，按整篇排版</label>
+   <div class="group" id="rectSections">
+    <label class="field"><span>依据与风险说明</span><textarea data-rect="basis" placeholder="按已核对的图纸、协议和现场记录填写，选填"></textarea></label>
+    <label class="field"><span>整改要求<b class="req">*</b></span><textarea data-rect="actions" placeholder="分行填写整改部位、处理要求和应提交的资料"></textarea></label>
+    <label class="field"><span>反馈时限</span><input data-rect="reply" placeholder="反馈联系人和计划的时间，选填"></label>
+    <label class="field"><span>完成时限<b class="req">*</b></span><input data-rect="due" placeholder="填写明确日期或起算条件、日数及时间"></label>
+    <label class="field"><span>资料提交与复查</span><textarea data-rect="review" placeholder="写明需提交的记录和申请复查的方法"></textarea></label>
+    <details id="extraTerms"><summary>逾期处理与送达说明</summary><div class="group">
+     <label class="field"><span>逾期处理</span><textarea data-rect="late" placeholder="按实际适用条款填写，留空不显示"></textarea></label>
+     <label class="field"><span>送达说明</span><textarea data-rect="service" placeholder="按确认的送达方式填写，签收结果现场记录"></textarea></label>
+    </div></details>
+   </div>
+   <div class="hint" role="status" id="rectChecks" hidden></div>
+  </div>
+  <label class="field" id="closingField"><span class="labelrow"><span>结语</span><button type="button" id="quickClose" class="link"></button></span><input data-doc="closing" placeholder="正文已有结语可留空"></label>
+ </div>
+ <details id="gridDetails"><summary><svg><use href="#grid"/></svg><span id="gridLabel">工作事项与时限</span><small id="rowCount"></small></summary>
+  <div class="group">
+   <div class="row">
+    <label class="field"><span>表格内容</span><select data-doc="grid"><option value="tasks">工作事项</option><option value="handover">移交清单</option><option value="action">工程事项</option><option value="approval">审批意见</option><option value="custom">自定列名</option></select></label>
+    <label class="field"><span>表格标题</span><input data-doc="tableTitle"></label>
+   </div>
+   <div class="row" id="columnNames" hidden></div>
+   <div id="gridRows"></div>
+   <button type="button" class="add" id="newRow">＋ 添加一行</button>
+   <div class="hint">可从 Excel 复制三列，粘贴到某行第一格。序号自动生成，最多 200 行。</div>
+   <label class="field"><span>表后补充</span><textarea data-doc="afterTable" rows="3" placeholder="如会议要求、交接说明"></textarea></label>
+  </div>
+ </details>
+ <details id="meetingEnd"><summary><svg><use href="#pen"/></svg>参会确认与签到区</summary>
+  <div class="group">
+   <label class="field"><span>确认文字</span><textarea data-doc="confirmation" rows="2" placeholder="按实际需要填写。留空不生成确认段。"></textarea></label>
+   <label class="field"><span>手写签到区</span><select data-doc="box"><option value="normal">常规 · 约 8.4 厘米</option><option value="large">加高 · 约 15.2 厘米</option><option value="none">不显示签到区</option></select></label>
+  </div>
+ </details>
+ <div class="group" id="signFields">
+  <label class="field"><span>署名单位 / 签署人</span><input data-doc="issuer" id="docIssuer" placeholder="如 项目客户服务中心"></label>
+  <label class="field"><span>分公司 / 部门 <small>选填</small></span><input data-doc="dept"></label>
+  <div class="row"><label class="field" id="dateField"><span>落款日期</span><input data-doc="date" id="docDate" type="date" min="1900-01-01" max="9999-12-31"></label>
+   <label class="check"><input type="checkbox" data-doc="showDate"><span id="dateText">显示日期</span></label></div>
+  <div class="group" id="rectSign" hidden>
+   <label class="field" id="handField"><span>手写日期留空线</span><input data-rect="handDate" placeholder="不需要留空线时清空"></label>
+   <div class="row">
+    <label class="field"><span>签收栏</span><select data-rect="receipt"><option value="single">签字、签收日期</option><option value="contact">签字、日期、电话</option><option value="both">业主与施工方分签</option><option value="none">不显示签收栏</option></select></label>
+    <label class="check"><input data-rect="seal" type="checkbox">显示盖章位置</label>
+   </div>
+   <label class="check"><input data-rect="log" type="checkbox">增加现场送达记录和经办人栏</label>
+  </div>
+ </div>
+ <details id="projectOptions"><summary><svg><use href="#attach"/></svg><span id="optionsTitle">版头、附件与页码</span></summary>
+  <div class="group">
+   <label class="field" id="mastheadField"><span>版头文字</span><input data-doc="masthead" placeholder="留空按署名和版式生成"></label>
+   <label class="field" id="docNumber"><span>文号 / 期号</span><input data-doc="number" placeholder="填写完整编号，留空不显示"></label>
+   <div id="recordOptions" class="group">
+    <div class="row">
+     <label class="field"><span>表单生效时间</span><input data-doc="effective"></label>
+     <label class="field"><span>表单文件编号</span><input data-doc="recordCode"></label>
+    </div>
+    <label class="check"><input type="checkbox" data-doc="branding">使用原表的北方物业和金钥匙标识</label>
+   </div>
+   <div id="attachmentOptions" class="group">
+    <label class="field"><span>附件名称</span><textarea data-doc="attachments" rows="2" placeholder="每行一个名称，文件另附"></textarea></label>
+    <label class="field" id="contactField"><span id="contactLabel">联系方式</span><input data-doc="contact"></label>
+   </div>
+   <label class="field"><span>页码</span><select data-doc="pageStyle"><option value="none">不显示</option><option value="total">第 1 页 共 2 页</option><option value="dash">— 1 —</option></select></label>
+   <label class="check"><input type="checkbox" data-doc="embed">嵌入仿宋_GB2312 和宋体</label>
+   <button type="button" id="docSong">选择本机宋体文件（SimSun）</button>
+  </div>
+ </details>
+ <details id="profiles"><summary>常用单位与项目</summary>
+  <div class="group">
+   <label class="field"><span>已存资料</span><select id="profilesList"><option value="">选择本机资料</option></select></label>
+   <label class="field"><span>项目简称</span><input id="projectAlias" maxlength="30" placeholder="如 项目服务中心"></label>
+   <label class="field"><span>署名单位</span><input id="projectOrg" maxlength="95"></label>
+   <label class="field"><span>分公司 / 部门</span><input id="projectDept" maxlength="80"></label>
+   <label class="field"><span>常用会议地点</span><input id="projectVenue" maxlength="90"></label>
+   <div class="row"><button id="saveProfile" type="button">保存资料</button><button id="useProfile" type="button">填入本稿</button><button id="removeProfile" type="button" class="link">删除</button></div>
+   <div class="hint">只在本机保存以上四项，不保存参会名单或正文。</div>
+  </div>
+ </details>
+</form>

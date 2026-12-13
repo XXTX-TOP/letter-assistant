@@ -38,6 +38,9 @@ const wordReview=(()=>{
   if(m.unsupported)notes.push('含 '+m.unsupported+' 处特殊结构，仅原样保留，预览可能省略。');
   if(m.box.sections>1)notes.push('文档含多节，各节页眉、页脚和页面设置保留在副本中。');
   if(m.hiddenImages)notes.push(m.hiddenImages+' 张图片无法预览，原图随副本保留。');
+  if(m.meeting)notes.push(...wordLetter.dateNotes(m));
+  if(m.publicKind===rectification.kind)notes.push(...rectification.notes(m.body.map(p=>p.text()).join('\n')));
+  if(m.publicKind===maintenance.kind)notes.push(...maintenance.notes(m.body.map(p=>p.text()).join('\n'),m.file.name));
   if(m.recognized){
    const meta=m.meta.text().split('发文时间').pop();
    const stamp=meta.match(/(\d{4})[.年/-](\d{1,2})[.月/-](\d{1,2})/);

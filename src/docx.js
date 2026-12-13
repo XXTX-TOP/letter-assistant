@@ -7,7 +7,7 @@ function from64(url){
  for(let i=0;i<raw.length;i++)data[i]=raw.charCodeAt(i);
  return data;
 }
-function makeDocx({esc,col,isHeading,picDimensions,levels},{logo,extra,footerXml,readFont}){
+function makeDocx({esc,col,isHeading,picDimensions,levels},{logo,extra,footerXml,readFont,projectWriter,recordLogos}){
 const crcTable=Uint32Array.from({length:256},(_,i)=>{let v=i;for(let j=0;j<8;j++)v=v&1?0xedb88320^(v>>>1):v>>>1;return v>>>0});
 // Embedded faces are immutable after obfuscation. New faces get a new key.
 const packedFonts=new WeakMap();
@@ -64,8 +64,8 @@ function run(s,f=fbody){
  }
  return out+baseRun(part,prev?f.replace(/仿宋_GB2312/g,'宋体'):f)
 }
-function p(inner,{line=520,indent=0,left=0,align='left',before=0,after=0,keep=false,together=false,auto=false,tabs='',border='',f=fbody}={}){
- return `<w:p><w:pPr>${keep?'<w:keepNext/>':''}${together?'<w:keepLines/>':''}<w:widowControl/>${border}${tabs}<w:kinsoku/><w:wordWrap/><w:autoSpaceDE w:val="0"/><w:autoSpaceDN w:val="0"/><w:snapToGrid w:val="0"/><w:spacing w:before="${before}" w:after="${after}" w:line="${line}" w:lineRule="${auto?'atLeast':'exact'}"/><w:ind w:left="${left}" w:firstLine="${indent}"/><w:jc w:val="${align}"/>${f}</w:pPr>${inner}</w:p>`;
+function p(inner,{line=520,indent=0,left=0,align='left',before=0,after=0,keep=false,together=false,auto=false,tabs='',border='',style='',list=null,hanging=0,f=fbody}={}){
+ return `<w:p><w:pPr>${style?'<w:pStyle w:val="'+style+'"/>':''}${keep?'<w:keepNext/>':''}${together?'<w:keepLines/>':''}<w:widowControl/>${list?'<w:numPr><w:ilvl w:val="0"/><w:numId w:val="'+list.id+'"/></w:numPr>':''}${border}${tabs}<w:kinsoku/><w:wordWrap/><w:autoSpaceDE w:val="0"/><w:autoSpaceDN w:val="0"/><w:snapToGrid w:val="0"/><w:spacing w:before="${before}" w:after="${after}" w:line="${line}" w:lineRule="${auto?'atLeast':'exact'}"/><w:ind w:left="${left}" ${hanging?'w:hanging="'+hanging+'"':'w:firstLine="'+indent+'"'}/><w:jc w:val="${align}"/>${f}</w:pPr>${inner}</w:p>`;
 }
 const textP=(s,opts={})=>p(run(s,opts.f),opts);
 function table(widths,rows,height=0,margin=60){
@@ -75,7 +75,7 @@ function table(widths,rows,height=0,margin=60){
  const grid='<w:tblGrid>'+widths.map(x=>`<w:gridCol w:w="${x}"/>`).join('')+'</w:tblGrid>';
  return '<w:tbl>'+props+grid+rows.map(row=>{
   let i=0;
-  return `<w:tr><w:trPr>${row.split?'':'<w:cantSplit/>'}<w:trHeight w:val="${height}" w:hRule="atLeast"/></w:trPr>`+row.map(([contents,span=1])=>{
+  return `<w:tr><w:trPr>${row.split?'':'<w:cantSplit/>'}<w:trHeight w:val="${row.height||height}" w:hRule="atLeast"/>${row.repeat?'<w:tblHeader/>':''}</w:trPr>`+row.map(([contents,span=1])=>{
    const cw=widths.slice(i,i+span).reduce((v,n)=>v+n,0);i+=span;
    return `<w:tc><w:tcPr><w:tcW w:w="${cw}" w:type="dxa"/>${span>1?'<w:gridSpan w:val="'+span+'"/>':''}<w:vAlign w:val="center"/></w:tcPr>${contents}</w:tc>`;
   }).join('')+'</w:tr>';
@@ -105,13 +105,18 @@ async function addFonts(files,links,nativeSong){
 }
 return async function docx(m,nativeSong=null){
  const files=[],links=[[1,'styles','styles.xml'],[2,'footer','footer1.xml'],[3,'settings','settings.xml']];
- const g=m.geo,parts=[];
- function imageRun(url,w,h){
-  const id=links.length+1,ext=url.startsWith('data:image/png;')?'png':'jpeg',path='media/image'+id+'.'+ext;
+ const g=m.geo,parts=[],hasFooter=!m.project||m.pageStyle!=='none';
+ if(!hasFooter){links.splice(1,1);links[1][0]=2}
+ const ns=`xmlns:w="${wns}" xmlns:r="${rns}" xmlns:wp="${dns}wordprocessingDrawing" xmlns:a="${dns}main" xmlns:pic="${dns}picture"`;
+ function imageRun(url,w,h,owner=links,description=''){
+  const id=owner.length+1,ext=url.startsWith('data:image/png;')?'png':'jpeg',path='media/image'+id+'.'+ext;
   const x=Math.round(w*12700),y=Math.round(h*12700);
-  files.push(['word/'+path,from64(url)]);links.push([id,'image',path]);
-  return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${x}" cy="${y}"/><wp:docPr id="${id}" name="图片 ${id}" descr="${id===4?'北方物业':'函件插图'}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="${dns}picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="Image ${id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${x}" cy="${y}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+  files.push(['word/'+path,from64(url)]);owner.push([id,'image',path]);
+  return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${x}" cy="${y}"/><wp:docPr id="${id}" name="图片 ${id}" descr="${description||(id===4?'北方物业':'函件插图')}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="${dns}picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="Image ${id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${x}" cy="${y}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
  }
+ if(m.project){
+  for(const part of projectWriter(m,{p,textP,run,font,table,imageRun,recordLogos,rels,files,links,xml,ns}))parts.push(part);
+ }else{
  const fsmall=font('宋体',10);
  parts.push(p(imageRun(logo,1027430/12700,295910/12700),{line:680,auto:true,keep:true,f:fsmall,border:'<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="6" w:color="000000"/></w:pBdr>'}));
  parts.push(textP('工作联系函',{f:font('宋体',44),align:'center',line:700,before:160,keep:true}));
@@ -145,8 +150,12 @@ return async function docx(m,nativeSong=null){
  for(const s of m.attachments)parts.push(body(s,true));
  // One centered paragraph keeps company, branch and date on the same axis and page.
  parts.push(textP(m.sign.join('\n'),{line:480,align:'center',left:Math.max(0,g.width-Math.round(280*m.signWidth)),together:true,before:520}));
- const sect=`<w:sectPr><w:footerReference w:type="default" r:id="rId2"/><w:pgSz w:w="${g.w}" w:h="${g.h}"/><w:pgMar w:top="${g.t}" w:right="${g.r}" w:bottom="${g.b}" w:left="${g.l}" w:header="${g.header}" w:footer="${g.footer}" w:gutter="0"/></w:sectPr>`;
- files.push(['word/document.xml',xml+`<w:document xmlns:w="${wns}" xmlns:r="${rns}" xmlns:wp="${dns}wordprocessingDrawing" xmlns:a="${dns}main" xmlns:pic="${dns}picture"><w:body>${parts.join('')}${sect}</w:body></w:document>`]);
+ }
+ const id=links.find(r=>r[1]==='header')?.[0];
+ const hdr=id?'<w:headerReference w:type="default" r:id="rId'+id+'"/>':'';
+ const ftr=hasFooter?'<w:footerReference w:type="default" r:id="rId2"/>':'';
+ const sect=`<w:sectPr>${hdr}${ftr}<w:pgSz w:w="${g.w}" w:h="${g.h}"/><w:pgMar w:top="${g.t}" w:right="${g.r}" w:bottom="${g.b}" w:left="${g.l}" w:header="${g.header}" w:footer="${g.footer}" w:gutter="0"/></w:sectPr>`;
+ files.push(['word/document.xml',xml+`<w:document ${ns}><w:body>${parts.join('')}${sect}</w:body></w:document>`]);
  const classic=m.footerMode==='classic';
  const western=classic?'Helvetica Neue':'Calibri',eastern=classic?'Arial Unicode MS':'宋体',fs=classic?16:18;
  const ffoot=`<w:rPr><w:rFonts w:ascii="${western}" w:hAnsi="${western}" w:eastAsia="${eastern}" w:cs="Times New Roman"/>${classic?'<w:b/><w:bCs/>':''}<w:color w:val="${classic?'606060':'000000'}"/><w:sz w:val="${fs}"/><w:szCs w:val="${fs}"/><w:lang w:val="en-US" w:eastAsia="zh-CN"/></w:rPr>`;
@@ -154,14 +163,19 @@ return async function docx(m,nativeSong=null){
  const field=name=>fieldRun('<w:fldChar w:fldCharType="begin"/>')+
   fieldRun('<w:instrText xml:space="preserve"> '+name+'  \\* MERGEFORMAT </w:instrText>')+
   fieldRun('<w:fldChar w:fldCharType="separate"/>')+run('1',ffoot)+fieldRun('<w:fldChar w:fldCharType="end"/>');
- const footer=run('第 ',ffoot)+field('PAGE')+run(' 页 共 ',ffoot)+field('NUMPAGES')+run(' 页',ffoot);
+ const footer=m.project&&m.pageStyle==='dash'?run('— ',ffoot)+field('PAGE')+run(' —',ffoot):run('第 ',ffoot)+field('PAGE')+run(' 页 共 ',ffoot)+field('NUMPAGES')+run(' 页',ffoot);
  // Keep both the original DrawingML page-number box and its VML fallback.
- files.push(['word/footer1.xml',xml+footerXml.split('%%FIELDS%%').join(footer)]);
- files.push(['word/styles.xml',xml+`<w:styles xmlns:w="${wns}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${fbody}</w:style><w:style w:type="paragraph" w:styleId="Footer"><w:name w:val="footer"/><w:basedOn w:val="Normal"/><w:pPr><w:snapToGrid w:val="0"/><w:jc w:val="left"/></w:pPr>${ffoot}</w:style></w:styles>`]);
+ if(hasFooter)files.push(['word/footer1.xml',xml+(m.project?'<w:ftr '+ns+'>'+p(footer,{align:'center',line:300,f:ffoot})+'</w:ftr>':footerXml.split('%%FIELDS%%').join(footer))]);
+ const styles=m.project?['Title','Heading1','Heading2'].map((id,i)=>`<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${i?'heading '+i:'Title'}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/>${i?'<w:outlineLvl w:val="'+(i-1)+'"/>':''}</w:pPr></w:style>`).join(''):'';
+ const base=m.project?font(m.family,m.size*2):fbody;
+ files.push(['word/styles.xml',xml+`<w:styles xmlns:w="${wns}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${base}</w:style>${styles}<w:style w:type="paragraph" w:styleId="Footer"><w:name w:val="footer"/><w:basedOn w:val="Normal"/><w:pPr><w:snapToGrid w:val="0"/><w:jc w:val="left"/></w:pPr>${ffoot}</w:style></w:styles>`]);
  files.push(['word/settings.xml',xml+`<w:settings xmlns:w="${wns}">${m.embed?'<w:embedTrueTypeFonts/>':''}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`]);
  if(m.embed)await addFonts(files,links,nativeSong);
  files.push(['_rels/.rels',rels([[1,'officeDocument','word/document.xml']])],['word/_rels/document.xml.rels',rels(links)]);
  const types=[['document','document.main'],['styles','styles'],['footer1','footer'],['settings','settings']];
+ if(!hasFooter)types.splice(2,1);
+ if(id)types.push(['header1','header']);
+ if(m.listCount)types.push(['numbering','numbering']);
  if(m.embed)types.push(['fontTable','fontTable']);
  files.unshift(['[Content_Types].xml',xml+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="odttf" ContentType="application/vnd.openxmlformats-officedocument.obfuscatedFont"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/>'+types.map(([name,type])=>`<Override PartName="/word/${name}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${type}+xml"/>`).join('')+'</Types>']);
  return zip(files);

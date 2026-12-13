@@ -85,6 +85,11 @@ const wordLetter=(()=>{
  }
  async function convert(m){
   ensure(!m.unsupported&&m.box.sections<=1,'含修订、分节、域或复杂对象，请使用原稿编辑保留这些内容。');
+  if(m.meeting)return meetingDraft(m);
+  if(m.publicKind&&!m.media.length&&!m.tables.length){
+   const raw=m.body.map(marked).filter(Boolean).join('\n');
+   return projectUI.parseExternal(raw,projectDocs.blank(m.publicKind));
+  }
   if(!m.recognized){
    ensure(!m.tables.length&&!m.media.length,'普通 Word 包含表格或图片，请使用原稿编辑以免丢失内容。');
    const rows=m.body.map(marked).filter(Boolean);
@@ -133,5 +138,62 @@ const wordLetter=(()=>{
   d.attachment=attachments.join('\n').replace(/^附件\s*[:：]\s*/,'');d.body=rows.join('\n');
   return prepare(d).d;
  }
- return {image,release,parseText,convert};
+ function dateNotes(m){
+  const raw=m.tables[0].rows[1][1]?.text()||'',day=date(raw);
+  if(!day)return ['未识别到有效的会议日期，请核对时间栏。'];
+  const notes=[],fileWarning=projectDocs.filenameWarning(m.file.name,day);
+  if(fileWarning)notes.push(fileWarning);
+  const weekday=raw.match(/星期[一二三四五六日天]/);
+  if(weekday&&!projectDocs.cnDate(day,true).endsWith(weekday[0].replace('天','日')))notes.push('会议时间中的日期和星期不一致，请核对。');
+  return notes;
+ }
+ function meetingDraft(m){
+  const form=m.tables[0],d=projectDocs.blank('会议纪要'),r=form.rows;
+  const reason='会议表中存在额外信息或未识别的格式，请使用原稿编辑保留全部内容。';
+  const filled=b=>b.kind==='p'?!!b.text().trim():true;
+  ensure(!m.media.length&&r.length===3&&r[0].length===4&&r[2].length===4&&[2,4].includes(r[1].length)&&
+   !r[1].slice(2).some(c=>c.text())&&m.content.find(filled)===form,reason);
+  const raw=r[1][1].text().trim(),stamp=raw.match(/^\d{4}\s*[.年/-]\s*\d{1,2}\s*[.月/-]\s*\d{1,2}\s*日?\s*(星期[一二三四五六日天])?/);
+  d.date=date(raw);ensure(d.date&&stamp,'请先在会议时间栏填写有效日期。');
+  d.weekday=!!stamp[1];d.clock=raw.slice(stamp[0].length).trim();
+  d.title=r[0][1].text();d.venue=r[0][3].text();d.host=r[2][1].text();d.recorder=r[2][3].text();
+  const header=m.pkg.xml('word/header1.xml');
+  const h=wordStyle.all(header,'t').map(el=>el.textContent).join('').replace(/\s/g,'');
+  d.branding=!!wordStyle.all(header,'drawing').length||!!wordStyle.all(header,'pict').length;
+  d.effective=h.match(/生效时间[：:](.*?)会议内容记录/)?.[1]||'';
+  d.recordCode=h.match(/文件编号[：:](.*)$/)?.[1]||'';
+  d.box='none';d.tableTitle='';
+  const before=[],after=[],confirm=[];
+  let target=before,done=false;
+  for(const block of m.content.slice(m.content.indexOf(form)+1)){
+   if(!filled(block)&&block.kind==='p')continue;
+   ensure(!done,reason);
+   if(block.kind==='table'){
+    if(block.rows.length===1&&block.rows[0].length===1){
+     ensure(!block.rows[0][0].text()&&/^二、会议签到区[：:]?$/.test(target.pop()||''),'已有签到信息或签到区无法识别，请保留原稿。');
+     const tr=wordStyle.all(m.pkg.doc,'tbl')[m.tables.indexOf(block)];
+     d.box=Number(wordStyle.attr(wordStyle.all(tr,'trHeight')[0]))>6500?'large':'normal';
+     done=true;continue;
+    }
+    ensure(target===before&&block.rows.every(r=>r.length===4)&&block.rows.length>1,reason);
+    const [head,...rows]=block.rows.map(r=>r.map(c=>c.text()));
+    ensure(head[0]==='序号'&&rows.every((r,i)=>r[0]===String(i+1)&&r[1]),reason);
+    if(head.join()!==projectDocs.taskHeaders.join()){d.grid='custom';d.headers=head.slice(1)}
+    d.rows=rows.map(r=>r.slice(1));target=after;
+    if(before.length&&/^(?:#{1,2} )?(?:[一二三四五六七八九十]+、)?(?:重点工作完成节点|跟进事项|工作事项|工作安排)$/.test(before[before.length-1]))d.tableTitle=before.pop().replace(/^#+ /,'');
+    continue;
+   }
+   const s=marked(block);
+   if(!before.length&&target===before&&s==='一、会议内容')continue;
+   if(s==='参会人员确认'&&target!==confirm){target=confirm;continue}
+   const meta=/^(会议主题|参会人员|请假人员)[：:]\s*(.+)$/.exec(s);
+   const name=meta&&({'会议主题':'theme','参会人员':'attendees','请假人员':'excused'})[meta[1]];
+   if(name&&!before.length&&target===before&&!d[name]&&meta[2].length<=projectDocs.schema[name]){d[name]=meta[2];continue}
+   target.push(block.style.heading&&s.length<65&&!/^二、会议签到区/.test(s)?'## '+s:s);
+  }
+  ensure(target!==confirm||confirm.length,reason);
+  d.body=before.join('\n');d.afterTable=after.join('\n');d.confirmation=confirm.join('\n');
+  return projectDocs.normalize(d);
+ }
+ return {image,release,parseText,convert,dateNotes};
 })();

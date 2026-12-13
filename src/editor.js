@@ -54,7 +54,7 @@ function restore(d){
  cancelAnimationFrame(renderTimer);showBlocks();render();$('desk').scrollTop=0;document.querySelector('.editor').scrollTop=0;
 }
 function validDraft(s){
- const d=JSON.parse(s);
+ const d=typeof s==='string'?JSON.parse(s):s;
  return d?.format==='letter-assistant/v1'?prepare(d).d:validateDraft(d);
 }
 function canReplace(){
@@ -62,21 +62,24 @@ function canReplace(){
  return !(blocks.length||ids.some(k=>d[k]!==df[k])||!d.sync||d.level!=='普通')||confirm('这会替换当前草稿。需要保留时，请先取消并点“保存草稿”。继续吗？');
 }
 $('fresh').onclick=()=>{
+ if(projectUI?.active)return projectUI.fresh();
  if(!ready()||!canReplace())return;
  clearTimeout(storeTimer);revision=0;
  try{localStorage.removeItem(KEY)}catch(_){}
  restore({});$('state').textContent='本机离线处理';$('subject').focus()
 };
-$('save').onclick=()=>{if(!ready())return;download(new Blob([JSON.stringify(getDraft())],{type:'application/json'}),fileName()+'.草稿.json');notify('草稿已生成。把 .json 文件带到另一台电脑，用“打开草稿”继续填写。')};
+$('save').onclick=()=>{if(!ready())return;if(projectUI?.active)return projectUI.save();download(new Blob([JSON.stringify(getDraft())],{type:'application/json'}),fileName()+'.草稿.json');notify('草稿已生成。把 .json 文件带到另一台电脑，用“打开草稿”继续填写。')};
 $('open').onclick=()=>{if(ready())$('load').click()};
 $('load').onchange=async e=>{
  const f=e.target.files[0];e.target.value='';if(!f)return;
  if(/\.(?:docx?|wps|docm)$/i.test(f.name))return importFiles([f]);
  if(f.size>120*1024*1024)return notify('草稿超过 120 MB，无法读取。');
  try{
-  const d=validDraft(await f.text());
+  const doc=JSON.parse(await f.text());
+  if(doc?.format===projectDocs.format)return projectUI.openDraft(doc,false,f.name);
+  const d=validDraft(doc);
   for(const b of d.blocks)for(const p of b.pics){const im=new Image();im.src=p.url;await im.decode();p.w=im.naturalWidth;p.h=im.naturalHeight}
-  if(!ready()||!canReplace())return;restore(d);revision++;remember();notify('已打开草稿');
+  if(!ready()||!canReplace()||!projectUI.choose('工作联系函'))return;restore(d);revision++;remember();notify('已打开草稿');
  }catch(_){notify('无法读取此文件，请选择本助手保存的 .草稿.json 文件。')}
 };
 function addBlock(kind){
@@ -142,11 +145,13 @@ $('subject').addEventListener('input',()=>{$('subject').style.height='42px';$('s
 $('entry').onsubmit=e=>e.preventDefault();
 $('review').onclick=async()=>{
  await songReady;await document.fonts.ready;
+ if(projectUI?.active)return projectUI.check();
  render();reviewLayout(model());
 };
 let allowFallback=false;
 $('export').onclick=async()=>{
  if(!ready())return;
+ if(projectUI?.active)return projectUI.exportWord();
  const m=model();
  const req=[['subject',m.subject],['to',m.to],['body',m.body.length],['org',one(m.org)],['stem',one(m.stem).replace(/-+$/,'')]];
  for(const [k,ok] of req)if(!ok){if($('more').contains($(k)))$('more').open=true;$(k).focus();notify('请先填写'+({subject:'函件主题',to:'收文单位',body:'正文',org:'公司名称',stem:'编号前缀'})[k]+'。');return}

@@ -41,16 +41,18 @@ function previewBlock(b,geo){
  <tr><td colspan="4" class="desc">问题：${esc(b.problem)}</td></tr><tr><td colspan="4" class="desc">建议：${esc(b.advice)}</td></tr></table></div>`;
 }
 // Retain one full measurement table and the current suffix, never an edit history.
-let heights=new Map(),measuredWidth=0,bodyPlan=null;
+let heights=new Map(),measuredWidth=0,bodyPlan=null,projectUI;
 function resetMetrics(){heights=new Map();measuredWidth=0;bodyPlan=null}
 const frameMarkup=new WeakMap(),frameCursors=new WeakMap();
 function updateSheets(pp,m,px,skip){
  const root=$('sheets'),g=m.geo;
- const css=`width:${g.w*px}px;height:${g.h*px}px;padding:${g.t*px}px ${g.r*px}px ${g.b*px}px ${g.l*px}px`;
+ const css=`width:${g.w*px}px;height:${g.h*px}px;padding:${(g.printTop||g.t)*px}px ${g.r*px}px ${g.b*px}px ${g.l*px}px`;
+ const header=m.record?projectPreview.header(m):'';
  while(root.childElementCount>pp.length)root.lastElementChild.remove();
  pp.forEach((parts,i)=>{
   if(i<skip)return;
-  const markup=`<article class="paper" style="${css}">${parts.join('')}<div class="pagenum ${m.footerMode}" style="bottom:${g.footer/20+13.1}pt">第<span class="latin"> ${i+1} </span>页<span class="latin"> </span>共<span class="latin"> ${pp.length} </span>页</div></article>`;
+  const footer=m.project?projectPreview.footer(m,i+1,pp.length):`<div class="pagenum ${m.footerMode}" style="bottom:${g.footer/20+13.1}pt">第<span class="latin"> ${i+1} </span>页<span class="latin"> </span>共<span class="latin"> ${pp.length} </span>页</div>`;
+  const markup=`<article class="paper" style="${css}">${header}${parts.join('')}${footer}</article>`;
   let frame=root.children[i];
   if(!frame){frame=document.createElement('div');frame.className='frame';root.appendChild(frame)}
   if(frameMarkup.get(frame)!==markup){
@@ -70,7 +72,9 @@ function resumePoint(plan,source,length){
  }
  return plan.points[lo-1];
 }
-function render(target,m=model()){
+function render(target,m){
+ if(projectUI?.active)return projectUI.render(target);
+ if(!m)m=model();
  releasePhotos();
  const desk=$('desk'),oldY=desk.scrollTop,oldX=desk.scrollLeft;
  const g=m.geo,px=layout.units.px(1),room=(g.h-g.t-g.safeBottom)*px-.5,measure=$('measure');
@@ -185,8 +189,8 @@ function followInput(target){
  let rect=null;
  if(target==='footerMode'){
   rect=s.querySelector('.pagenum').getBoundingClientRect();
- }else if(target==='body'){
-  const caret=$('body').selectionEnd;let node=null;
+ }else if(target==='body'||target==='docBody'){
+  const caret=$(target).selectionEnd;let node=null;
   for(let i=s.childElementCount-1;i>=0&&!node;i--){
    const parts=frameCursors.get(s.children[i]);
    if(!parts?.length||+parts[0].dataset.offset>caret)continue;
@@ -197,10 +201,19 @@ function followInput(target){
   if(!node)node=s.querySelector('[data-offset]');
   if(!node||!node.firstChild)return;
   const range=document.createRange();
-  range.setStart(node.firstChild,Math.max(0,Math.min(caret-Number(node.dataset.offset),node.firstChild.length)));
+  let at=Math.max(0,caret-Number(node.dataset.offset)),text=node.firstChild;
+  if(text.nodeType!==Node.TEXT_NODE){
+   const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
+   text=walker.nextNode();if(!text)return;
+   while(at>text.length){const next=walker.nextNode();if(!next)break;at-=text.length;text=next}
+  }
+  range.setStart(text,Math.min(at,text.length));
   range.collapse(true);
   rect=range.getBoundingClientRect();
   if(!rect.height)rect=node.getBoundingClientRect();
+ }else if(projectUI?.active){
+  const e=s.querySelector('[data-field="'+target+'"]');
+  if(e)rect=e.getBoundingClientRect();
  }else if(target.startsWith('block:')){
   const e=s.querySelectorAll('.picblock')[Number(target.split(':')[1])];
   if(e)rect=e.getBoundingClientRect();
@@ -212,7 +225,7 @@ function followInput(target){
  }
  if(!rect)return;
  if(rect.top<bounds.top+18||rect.bottom>bounds.bottom-18){
-  const gap=rect.height>bounds.height*0.6?24:bounds.height*(target==='body'?0.58:0.39);
+  const gap=rect.height>bounds.height*0.6?24:bounds.height*(target==='body'||target==='docBody'?0.58:0.39);
   desk.scrollTop+=rect.top-bounds.top-gap;
  }
  if(rect.width<bounds.width&& (rect.left<bounds.left+8||rect.right>bounds.right-8))desk.scrollLeft+=rect.left-bounds.left-bounds.width/2;

@@ -7,7 +7,7 @@ const tools = require('./letter.js');
 const makeDocx = require('./docx.js');
 const songFace = require('./song-face.js');
 
-const {prepare}=tools;
+const prepare=input=>input?.format==='project-document/v1'?require('./project.js').prepare(input):tools.prepare(input);
 function localSong() {
   const candidates = [
     '/Applications/Microsoft Word.app/Contents/Resources/DFonts/Simsun.ttc',
@@ -21,10 +21,12 @@ function localSong() {
   }
   return null;
 }
-async function render(input,dir,{portable=false}={}) {
-  const {d,m}=prepare(input);
+async function render(input,dir,{portable=false,blankForm=false}={}) {
+  const {d,m}=blankForm?require('./project.js').emptyForm(input):prepare(input);
   const read=file=>fs.readFileSync(path.join(__dirname,file));
   const write=makeDocx(tools,{
+    projectWriter:m.project?require('./project-docx.js'):null,
+    recordLogos:m.record?['brand','key'].map(key=>'data:image/png;base64,'+read('assets/record-'+key+'.png').toString('base64')):null,
     logo:'data:image/jpeg;base64,'+read('logo.jpg').toString('base64'),
     extra:require('./extra.json'),footerXml:read('footer.xml').toString('utf8'),
     readFont:i=>new Uint8Array(read(i?'../fonts/Song.ttf':'../fonts/Fang.ttf')),

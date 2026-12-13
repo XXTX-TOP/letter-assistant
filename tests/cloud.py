@@ -16,6 +16,15 @@ with TemporaryDirectory() as tmp:
         assert not any(n.endswith((".docx",".pdf",".草稿.json")) for n in z.namelist())
         z.extractall(folder)
     cwd = folder/"skills/work-contact-letter"
+    plugin = json.loads((folder/".codex-plugin/plugin.json").read_text(encoding="utf-8"))
+    assert (folder/plugin["skills"]/plugin["name"]).resolve() == cwd.resolve()
+    header, metadata, guide = (cwd/"SKILL.md").read_text(encoding="utf-8").split("---\n", 2)
+    assert not header
+    fields = dict(line.split(": ", 1) for line in metadata.strip().splitlines())
+    assert fields["name"] == plugin["name"]
+    for label in ("工作联系函", "会议纪要", "整改通知书", "工程维改工作报告"):
+        assert label in fields["description"] and label in guide
+    assert all(s in guide for s in ("letter-assistant/v1", "project-document/v1", "scripts/verify.py"))
     env = dict(PATH=os.environ["PATH"], HOME=tmp, TZ="UTC")
     if os.name == "nt":
         env["SystemRoot"]=os.environ["SystemRoot"]
@@ -40,3 +49,20 @@ with TemporaryDirectory() as tmp:
             assert text in body
         assert "TOKEN_" not in body
     print("All Word parts identical. No Mac, desktop editor or locally installed Office font required.")
+    projects = [
+        dict(kind="会议纪要", title="样本例会", venue="第一会议室", body="核对工程资料。", rows=[["复查", "示例组", "另行通知"]]),
+        dict(kind="温馨提示", title="现场通行温馨提示", to="各位业主", body="## 注意事项\n请按标识通行。", issuer="示例服务中心", showDate=False),
+        dict(kind="整改通知书", title="装修整改通知书", body="资料尚未补充。", issuer="示例服务中心",
+             rect=dict(room="1-101", actions="补充报备资料。", due="按约定反馈。", receipt="both")),
+        dict(kind="工程维改工作报告", title="样本工程维改工作报告", body="请核对资料。",
+             job=dict(project="样本", areas=[dict(name="公区", total="11", closed="3", progress="公区：复核中。")]))
+    ]
+    for i, fields in enumerate(projects):
+        item = dict(format="project-document/v1", date="2024-02-29", **fields)
+        sample.write_text(json.dumps(item), encoding="utf-8")
+        out = folder / f"project{i}"
+        run("node", "scripts/render.cjs", sample, out)
+        run(sys.executable, "-I", "-S", "scripts/verify.py", out)
+        draft=json.loads((out/"draft.json").read_text(encoding="utf-8"))
+        assert draft["date"] == item["date"] and draft["kind"] == item["kind"]
+        assert not list(out.glob("*.ttf"))

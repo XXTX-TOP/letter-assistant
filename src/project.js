@@ -1,0 +1,275 @@
+// Shared, serializable draft and print model. All dimensions in twips except named font sizes (pt).
+const projectDocs=(()=>{
+ const node=typeof module!=='undefined'&&module.exports;
+ const catalog=node?require('./catalog.js'):documentCatalog;
+ const fix=node?require('./rectification.js'):rectification;
+ const work=node?require('./maintenance.js'):maintenance;
+ const {today,clean,dateOK,one,lines}=node?require('./letter.js'):{today:()=>letterTools.today(),clean:letterTools.clean,dateOK:letterTools.dateOK,one:letterTools.one,lines:letterTools.lines};
+ const format='project-document/v1',fontBody='仿宋_GB2312',fontTitle='宋体';
+ const standardMargins=[25,20,20,25],officialMargins=[37,26,35,28];
+ const meetingWidths=[1392,3407,1348,3453],normalBox=4735,largeBox=8606;
+ const taskHeaders=['序号','工作事项','责任主体','完成时限'];
+ const schema={
+  title:180,to:150,number:68,date:10,issuer:95,dept:80,contact:240,body:50000,closing:300,attachments:3000,
+  venue:90,clock:80,host:90,recorder:90,attendees:1400,excused:1000,theme:400,recordCode:30,effective:25,
+  tableTitle:100,afterTable:10000,confirmation:900,scope:500,period:250,masthead:100
+ };
+ const mm=n=>Math.round(n*1440/25.4);
+ const choices={standard:Object.keys(catalog.standards),layout:Object.keys(catalog.layouts),box:['normal','large','none'],pageStyle:['none','total','dash'],
+  family:[fontBody,fontTitle],grid:['tasks','handover','action','approval','custom']};
+ const ranges={size:[10.5,18],leading:[14,42],indent:[0,4],top:[16,45],bottom:[16,45],left:[16,42],right:[16,42]};
+ const grids={tasks:taskHeaders,handover:['序号','移交内容','数量 / 单位','备注'],action:['序号','事项 / 部位','处理意见','跟进人'],approval:['序号','审批环节','意见','签字与日期']};
+ const isMeeting=d=>['minutes','brief'].includes(d.layout);
+ function check(ok,message){if(!ok)throw Error(message)}
+ function config(name){
+  const c=catalog.items.get(name);check(c&&!c.privateLetter,'请选择通用文书类型。');return c;
+ }
+ function blank(kind){
+  const c=config(kind),record=c.layout==='minutes',brief=c.layout==='brief',publicView=c.publicNotice;
+  const grid=/移交|签收|交接|档案/.test(kind)?'handover':/审批|呈批/.test(kind)?'approval':c.layout==='table'?'action':'tasks';
+  return {format,kind,standard:'company',layout:c.layout,
+   ...Object.fromEntries(Object.keys(schema).map(k=>[k,''])),
+   date:today(),showDate:true,weekday:true,venue:record?'物业办公室':'',recordCode:'JL-XZ-06B',effective:'23-05-26',
+   issuer:record||brief||publicView||c.group==='法律及合同'?'':'深圳市北方物业管理有限公司',dept:record||brief||publicView||c.group==='法律及合同'?'':'湖南分公司',
+   box:record?'normal':'none',branding:true,grid,tableTitle:record?'重点工作完成节点':'',rows:[],headers:taskHeaders.slice(1),
+   pageStyle:record||publicView?'none':'total',embed:true,family:fontBody,size:record?12:14,leading:record?16:26,indent:record?0:2,
+   top:25,right:20,bottom:20,left:25,
+   ...(kind===fix.kind?{rect:fix.blank(),title:fix.titles[0],to:'业主/房屋使用人',issuer:'',dept:'',closing:c.ends,size:12,leading:20,top:20,left:20}:{}),
+   ...(kind===work.kind?{job:work.blank(),title:kind,issuer:'',dept:'',pageStyle:'none',showDate:false,family:fontTitle,size:12,leading:23.5,left:32,right:32,top:25.5,bottom:25.5}:{})};
+ }
+ function normalize(input,strict=false){
+  check(input&&input.format===format,'无法识别此文书草稿。');
+  const base=blank(input.kind),d={...base,...input};
+  for(const k of Object.keys(input))check(Object.hasOwnProperty.call(base,k),'未知文书字段 '+k);
+  for(const [k,max] of Object.entries(schema)){
+   check(typeof d[k]==='string'&&d[k].length<=max,'字段缺失或过长 '+k);
+   d[k]=clean(d[k]);
+   if(!['body','attachments','afterTable','confirmation','attendees','excused'].includes(k))check(!d[k].includes('\n'),'请使用单行字段 '+k);
+  }
+  for(const [k,list] of Object.entries(choices))check(list.includes(d[k]),'无效文书选项 '+k);
+  for(const [k,[a,b]] of Object.entries(ranges))check(Number.isFinite(d[k])&&d[k]>=a&&d[k]<=b&&Number.isInteger(d[k]*2),'自定义参数超出范围 '+k);
+  check(d.standard!=='custom'||d.leading>=d.size+2,'行距请至少比字号大 2 磅。');
+  for(const k of ['embed','weekday','branding','showDate'])check(typeof d[k]==='boolean','无效的文书开关 '+k);
+  check(!d.date||dateOK(d.date),'请核对日期。');
+  if(d.kind===fix.kind)d.rect=fix.normalize(d,strict);
+  if(d.kind===work.kind)d.job=work.normalize(d,strict);
+  const row=(r,limit)=>Array.isArray(r)&&r.length===3&&r.every(s=>typeof s==='string'&&s.length<=limit&&!/[\r\n]/.test(s));
+  check(row(d.headers,28)&&d.headers.every(s=>s.trim()),'请填写三列表头。');
+  check(Array.isArray(d.rows)&&d.rows.length<=200&&d.rows.every(r=>row(r,200)),'最多 200 行，每个单元格最多 200 字。');
+  if(strict){
+   check(d.title.trim(),'请填写文书标题或会议名称。');
+   check(lines(d.body).length||d.rows.some(r=>r[0].trim()),'请填写正文或工作事项。');
+   check(!d.rows.some(r=>r.some(s=>s.trim())&&!r[0].trim()),'请补全明细表第一栏的内容。');
+   if(isMeeting(d)||d.showDate)check(dateOK(d.date),'请填写有效日期。');
+   if(isMeeting(d))check(d.venue.trim(),'请填写会议地点。');
+   if(d.layout==='minutes')check([...d.recordCode].reduce((n,x)=>n+(x.charCodeAt(0)>255?2:1),0)<=18,'页眉编号过长，请使用 18 个半角字符以内的编号。');
+   if(!isMeeting(d)&&config(d.kind).recipient)check(d.to.trim(),'请填写主送对象。');
+   if(!isMeeting(d)&&d.layout!=='table'&&(!d.job||d.showDate||d.dept))check(d.issuer.trim(),'请填写署名单位或签署人。');
+   if(['red','letter','order'].includes(d.layout))check(d.issuer.trim()||d.masthead.trim(),'请填写版头单位。');
+   if(d.layout==='order')check(d.number.trim(),'命令式须填写完整编号。');
+  }
+  return d;
+ }
+ function style(d){
+  const record=d.layout==='minutes',custom=d.standard==='custom',official=d.standard==='official';
+  const [t,r,b,l]=(custom?[d.top,d.right,d.bottom,d.left]:official?officialMargins:d.rect?[20,20,20,20]:standardMargins).map(mm);
+  const header=record?851:720,footer=d.pageStyle==='none'?0:Math.min(720,b-320);
+  const geo={w:11906,h:16838,l,r,t,b,header,footer,width:11906-l-r,safeBottom:b};
+  if(!custom&&!official&&!d.rect){geo.l=1418;geo.t=1418;geo.width=geo.w-geo.l-geo.r}
+  if(!custom&&!official&&d.job){
+   Object.assign(geo,{t:1440,b:1440,safeBottom:1440,l:1800,r:1800,width:geo.w-3600});
+   return {geo:{...geo,printTop:geo.t},size:12,line:468,family:fontTitle,indent:2};
+  }
+  if(official){geo.width=mm(156);geo.r=geo.w-geo.l-geo.width;geo.b=geo.safeBottom=geo.h-geo.t-mm(225)}
+  geo.printTop=record?Math.max(geo.t,header+980):geo.t;
+  const size=custom?d.size:official?16:record||d.rect?12:14;
+  const line=custom?d.leading*20:official?Math.floor(mm(225)/22):record?312:d.rect?400:520;
+  return {geo,size,line,family:custom?d.family:fontBody,indent:custom?d.indent:record?0:2};
+ }
+ const cnDate=(s,weekday=false)=>{
+  if(!dateOK(s))return '';
+  const [year,month,day]=s.split('-').map(Number);
+  return year+'年'+month+'月'+day+'日'+(weekday?'星期'+'日一二三四五六'[new Date(Date.UTC(year,month-1,day)).getUTCDay()]:'');
+ };
+ const normalizeTo=s=>one(s).replace(/[：:]\s*$/,'');
+ function titleLevel(text){
+  if(text.length>65||/[，。；！？]$/.test(text))return 0;
+  return /^(?:[一二三四五六七八九十百]+[、．]|第.{1,6}[章节部分])/.test(text)?1:/^[（(][一二三四五六七八九十百]+[)）]/.test(text)?2:0;
+ }
+ function model(d){
+  const c=config(d.kind),{geo:g,size,line,family,indent}=style(d);
+  const meeting=isMeeting(d),record=d.layout==='minutes',items=[],values=lines(d.body);
+  const text=(s,field,opts={})=>{
+   if(s)items.push({type:'p',text:s,field,size,line,font:family,align:'both',indent:0,before:0,after:0,...opts});
+  };
+  const r=d.rect,title=r?fix.label(d):one(d.title),issuer=one(d.issuer),dept=one(d.dept),no=r?fix.number(d):one(d.number);
+  const meetingTime=[cnDate(d.date,d.weekday),one(d.clock)].filter(Boolean).join('　');
+  const stamp=cnDate(d.date),prefix=one(d.masthead)||issuer;
+  const heading=(s,field,opts={})=>text(s,field,{role:'heading',bold:true,before:130,after:50,keep:true,together:true,...opts});
+  if(d.job){
+   work.write(d,{text,heading,cnDate,size,line,indent});
+   // Match Word's Chinese punctuation compression only in the original report style.
+   if(d.standard==='company')for(const item of items)if(item.role!=='title')item.reportSpacing=true;
+  }else if(r){
+   text(title,'title',{role:'title',font:fontTitle,bold:true,size:20,line:620,align:'center',after:180,keep:true,together:true});
+   text('编号：'+no,'number',{size:11,line:360,align:'right',keep:true,together:true,after:60});
+   const recipient=one(d.to).replace(/^致\s*[：:]\s*/,'');
+   text('致：'+[fix.unit(r.room).address,recipient].filter(Boolean).join(' '),'to',{bold:true,keep:true,together:true});
+   if(one(r.phone))text('联系电话：'+one(r.phone),'phone',{keep:true,together:true});
+  }else if(record){
+   const form=[
+    ['会议名称',title,'会议地点',one(d.venue)],
+    ['会议时间',meetingTime],
+    ['主持人',one(d.host),'记录人',one(d.recorder)]
+   ];
+   items.push({type:'form',field:'title',rows:form,widths:meetingWidths,heights:[526,531,516]});
+   heading('一、会议内容','body',{font:fontTitle,size:12,line:330,before:20,after:0});
+  }else{
+   const red=['red','order','brief'].includes(d.layout),letter=d.layout==='letter';
+   if((red||letter)&&prefix){
+    const suffix=({red:'文件',order:'命令',brief:'纪要'})[d.layout]||'';
+    const s=prefix+(one(d.masthead)||!suffix||prefix.endsWith(suffix)?'':suffix);
+    text(s,'masthead',{role:'masthead',font:fontTitle,bold:true,size:s.length>18?21:25,line:780,align:'center',color:red?'B02024':'111111',keep:true,rule:letter||!no,after:150});
+   }
+   if(no)text(no,'number',{align:letter?'right':'center',size:13,line:430,rule:red,keep:true,after:100});
+   text(title,'title',{role:'title',font:fontTitle,bold:true,size:d.layout==='report'?22:d.standard==='official'?22:20,line:650,align:'center',before:red||letter?380:80,after:340,keep:true,together:true});
+   if(meeting){
+    for(const [label,s,k] of [['会议时间',meetingTime,'date'],['会议地点',d.venue,'venue'],['主持人',d.host,'host'],['记录人',d.recorder,'recorder']]){
+     if(one(s))text(label+'：'+one(s),k,{keep:true});
+    }
+   }else if(normalizeTo(d.to))text(normalizeTo(d.to)+'：','to',{keep:true,together:true});
+  }
+  if(meeting){
+   for(const [label,k] of [['会议主题','theme'],['参会人员','attendees'],['请假人员','excused']])if(d[k].trim())text(label+'：'+lines(d[k]).join('、'),k,{strong:true});
+  }else{
+   for(const [label,k] of [['涉及范围','scope'],['时间安排','period']])if(one(d[k]))text(label+'：'+one(d[k]),k,{strong:true,indent});
+  }
+  function paragraphs(raw,field){
+   let search=0;
+   for(const s of lines(raw)){
+    const at=raw.indexOf(s,search);search=at+s.length;
+    // Explicit Markdown headings and ordinary Chinese outline labels share the same typography.
+    const marked=s.match(/^(#{1,3})\s+(.+)$/),title=marked?marked[2]:s;
+    const level=marked?Math.min(2,marked[1].length):titleLevel(s);
+    const offset=at+(s.length-title.length);
+    if(level)heading(title,field,{role:level===1?'heading':'subheading',size:size+(record?level===1?3:1:0),line:record?Math.max(line,level===1?480:400):line,offset});
+    else{
+     const strong=/^[\u3400-\u9fff]{2,8}：\S/.test(s)&&c.publicNotice;
+     const list=/^(?:\d{1,3}[、．.）)](?!\d)|[（(]\d{1,3}[）)]|[•●])/.test(s);
+     text(s,field,{indent:list?0:indent,strong,offset});
+    }
+   }
+  }
+  if(r){
+   fix.sections(d).forEach(([name,key,value],i)=>{
+    if(name)heading('一二三四五六七八九'[i]+'、'+name,key,{before:70,after:0});
+    paragraphs(value,key);
+   });
+  }else if(!d.job)paragraphs(d.body,'body');
+  const data=d.rows.filter(r=>r.some(s=>one(s)));
+  if(data.length||d.layout==='table'){
+   if(one(d.tableTitle))heading(one(d.tableTitle),'tableTitle');
+   const headers=d.grid==='custom'?['序号',...d.headers]:grids[d.grid];
+   const body=data.length?data:Array.from({length:4},()=>['','','']);
+   items.push({type:'grid',field:'rows',rows:[headers,...body.map((r,i)=>[String(i+1),...r.map(one)])],
+    widths:[706,3336,2136,2196],heights:[500,...body.map(()=>data.length?460:720)]});
+  }
+  paragraphs(d.afterTable,'afterTable');
+  if(meeting){
+   if(d.confirmation.trim()){
+    heading('参会人员确认','confirmation',{size:13,line:410});
+    paragraphs(d.confirmation,'confirmation');
+   }
+   if(d.box!=='none'){
+    items.push({type:'signBox',field:'box',label:record?'二、会议签到区：':'会议签到区：',height:d.box==='large'?largeBox:normalBox});
+   }
+  }else{
+   if(r&&items.length&&items[items.length-1].type==='p'){
+    // Keep a short final subsection with the sign-off, not only its closing sentence.
+    const end=items.length-1;
+    let last=end;
+    for(let j=end;j>=Math.max(0,end-4)&&items[j].type==='p';j--){
+     if(items[j].role==='heading'){last=j;break}
+    }
+    if(items.slice(last).reduce((n,b)=>n+b.text.length,0)>350)last=end;
+    for(let j=last;j<=end;j++)items[j].keep=true;
+   }
+   if(one(d.closing)&&values[values.length-1]!==one(d.closing))text(one(d.closing),'closing',{indent,keep:true,together:true});
+   const attached=lines(d.attachments);
+   attached.forEach((s,i)=>text((i?'':'附件：')+(attached.length>1?(i+1)+'、':'')+s.replace(/^附件[：:]\s*/,''),'attachments',{indent,keep:i===attached.length-1}));
+   if(!r&&one(d.contact))text('联系方式：'+one(d.contact),'contact',{indent,keep:true});
+   const receipt=r?fix.receipt(r):[];
+   const sign=[issuer+(r?.seal&&!/盖章[）)]$/.test(issuer)?'（盖章）':''),dept,r&&one(d.contact)?'联系电话：'+one(d.contact):'',d.showDate?stamp:r?.handDate].filter(Boolean);
+   if(sign.length){
+    const width=Math.min(g.width,Math.max(...sign.map(s=>Array.from(s).length),10)*size*20+10);
+    text(sign.join('\n'),'issuer',{role:'signature',align:'center',left:g.width-width,before:line*.8|0,together:true,keep:!!receipt.length,line:Math.max(line-40,size*24)});
+   }
+   if(receipt.length)text(receipt.join('\n'),'receipt',{role:'receipt',font:fontTitle,align:'left',together:true,size:11,line:470,before:220});
+  }
+  return {project:true,kind:d.kind,subject:title,embed:d.embed,geo:g,size,line,family,items,no,record,
+    listCount:d.job?d.job.areas.length+1:0,
+    header:record?{branding:d.branding,effective:one(d.effective),code:one(d.recordCode)}:null,pageStyle:d.pageStyle,date:d.date};
+ }
+ function prepare(raw){
+  const d=normalize(raw,true);
+  return {d,m:model(d)};
+ }
+ // Start from a clean draft. Neither the historical body nor old counts, contacts or signatures
+ // are copied to a blank form. Handwriting rules only exist in the printable model.
+ function emptyForm(input){
+  const src=normalize(input),d=blank(src.kind);
+  check(catalog.pins.includes(d.kind),'此文种请使用普通导出。');
+  d.date='';d.embed=src.embed;
+  if(d.job){
+   d.job.project=src.job.project;
+   d.job.areas=src.job.areas.map(a=>({...work.area(a.name),range:a.range}));
+   d.title=one(d.job.project)+d.kind;
+  }else if(d.layout==='minutes'){
+   d.venue='';d.branding=src.branding;d.recordCode=src.recordCode;d.effective=src.effective;
+  }else{
+   d.issuer=one(src.issuer);d.dept=one(src.dept);
+   if(d.rect){
+    if(fix.titles.includes(src.title))d.title=src.title;
+    d.rect.receipt=src.rect.receipt;d.rect.log=src.rect.log;d.rect.seal=src.rect.seal;
+   }else d.showDate=src.showDate;
+  }
+  const f=normalize(d),fill=(n,w)=>Array(n).fill('＿'.repeat(w)).join('\n');
+  if(f.job){
+   f.title=(one(f.job.project)||'________')+f.kind;
+   for(const a of f.job.areas)a.progress=fill(3,29);
+   f.body=fill(3,29);
+  }else if(f.layout==='minutes'){
+   f.body=fill(5,36);
+   f.rows=Array.from({length:3},()=>['______________','________','________']);
+  }else{
+   f.showDate=false;f.issuer=f.issuer||'________________';
+   if(f.rect){
+    f.rect={...f.rect,room:'____栋____室',basis:fill(2,35),actions:fill(3,35),reply:fill(1,28),due:fill(1,28),review:fill(2,35)};
+    f.contact='________________';f.body=fill(3,35);
+   }else{
+    f.title='关于____________的'+(d.kind==='对外通知'?'通知':d.kind);
+    if(d.kind!=='公告')f.to='尊敬的各位业主';
+    f.body=fill(12,30);f.closing=config(f.kind).ends;
+   }
+  }
+  const m=model(f);
+  for(const b of m.items){
+   if(b.type==='grid'){
+    b.heights=b.heights.map((h,i)=>i?660:h);
+    b.rows.slice(1).forEach(row=>row.fill('',1));
+   }
+   if(b.field==='body'&&m.record)b.line=470;
+   if(b.type==='p'&&/^＿+$/.test(b.text)){b.font=fontTitle;b.color='777777'}
+   if(b.role==='signature'&&d.showDate&&!d.rect)b.text+='\n______年____月____日';
+   if(d.job&&b.type==='p')b.text=b.text.replace(/闭环率—/g,'闭环率____%');
+  }
+  return {d,m};
+ }
+ function filenameWarning(name,day){
+  const stamp=name.match(/(?:^|[^\d])((?:19|20)\d{2})(\d{2})(\d{2})(?!\d)/);
+  const fileDay=stamp&&stamp.slice(1).join('-');
+  return fileDay&&dateOK(fileDay)&&day&&fileDay!==day?'文件名日期 '+fileDay+' 与表内会议日期 '+day+' 不同，请核对。':'';
+ }
+ return {format,catalog,blank,config,normalize,model,prepare,emptyForm,style,schema,choices,cnDate,grids,ranges,isMeeting,taskHeaders,filenameWarning};
+})();
+if(typeof module!=='undefined')module.exports=projectDocs;

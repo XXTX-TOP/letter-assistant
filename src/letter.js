@@ -108,5 +108,5 @@ function prepare(input) {
   check(m.subject && m.to && m.body.length && m.org.trim() && m.stem,'请填写主题、主送、正文、公司与编号前缀');
   return {d,m};
 }
-const letterTools={prepare,validateDraft,defaults,today,letterModel,esc,col,levels,isHeading,picDimensions};
+const letterTools={clean,dateOK,one,lines,prepare,validateDraft,defaults,today,letterModel,esc,col,levels,isHeading,picDimensions};
 if(typeof module!=='undefined')module.exports=letterTools;

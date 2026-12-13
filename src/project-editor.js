@@ -1,0 +1,437 @@
+// The existing contact-letter form keeps its v1 draft key and its own image lifetime.
+projectUI=(()=>{
+ const api=projectDocs,{items,groups,pins,layouts,standards}=api.catalog;
+ const original='工作联系函',form=$('docEditor'),editor=document.querySelector('.editor');
+ const prefix='bfwy.project.document.1.',lastKey=prefix+'last',directory=prefix+'profiles';
+ let kind=original,group='标准公文',saveTimer,unwritten=false,stamp=0,rows=[],warned=false;
+ const input=k=>form.querySelector('[data-doc="'+k+'"]');
+ const visible=(id,on)=>{$(id).hidden=!on};
+ const active=()=>kind!==original;
+ const say=e=>notify(e?.message||'请检查填写内容。');
+ function read(key){
+  try{return localStorage.getItem(key)}catch(_){return null}
+ }
+ function persist(key,s){
+  try{localStorage.setItem(key,s);return true}catch(_){return false}
+ }
+ for(const [k,label] of Object.entries({top:'上',right:'右',bottom:'下',left:'左'})){
+  $('marginControls').insertAdjacentHTML('beforeend','<label class="field"><span>'+label+'（mm）</span><input data-doc="'+k+'" type="number" min="16" max="'+api.ranges[k][1]+'" step="0.5"></label>');
+ }
+ for(const [key,options] of [['standard',standards],['layout',layouts]]){
+  for(const [value,label] of Object.entries(options))input(key).add(new Option(label,value));
+ }
+ const controls=Array.from(form.querySelectorAll('[data-doc]'));
+ const special=makeProjectSections({form,visible,input,changedDoc,choose,kind:()=>kind});
+ for(const el of controls)if(api.schema[el.dataset.doc]&&el.type!=='date')el.maxLength=api.schema[el.dataset.doc];
+ const names=[];
+ for(let i=0;i<3;i++){
+  const el=document.createElement('input');
+  el.maxLength=28;el.setAttribute('aria-label','列名 '+(i+1));names.push(el);$('columnNames').appendChild(el);
+  el.oninput=()=>{redrawRows();changedDoc('rows')};
+ }
+ const propertyLogo=document.documentElement.style;
+ propertyLogo.setProperty('--record-mark','url("'+recordLogos[0]+'")');
+ propertyLogo.setProperty('--record-key','url("'+recordLogos[1]+'")');
+ function button(name,on,parent,action){
+  const el=document.createElement('button');el.type='button';el.textContent=name;
+  el.setAttribute('aria-pressed',String(on));el.onclick=action;parent.appendChild(el);return el;
+ }
+ function list(){
+  const q=$('typeFilter').value.trim().toLowerCase(),results=$('typeList');
+  results.replaceChildren();$('typeGroups').replaceChildren();
+  for(const [name] of groups)button(name,!q&&group===name,$('typeGroups'),()=>{group=name;$('typeFilter').value='';list()});
+  const names=q?[...items.keys()].filter(k=>(k+items.get(k).group+items.get(k).guide+(k===rectification.kind?rectification.titles.join(' '):'')).toLowerCase().includes(q)):groups.get(group);
+  for(const name of names)button(name,name===kind,results,()=>choose(name)).title=items.get(name).guide;
+  $('typeCount').textContent=names.length?'显示 '+names.length+' 种，共 '+items.size+' 种。切换文种会保留各自草稿。':'没有匹配的文种。试试“通知”或“报告”。';
+ }
+ function browse(show){
+  $('chooseType').setAttribute('aria-expanded',String(show));visible('browseTypes',show);
+  if(show){group=items.get(kind).group;$('typeFilter').value='';list();$('typeFilter').focus()}
+ }
+ $('chooseType').onclick=()=>browse($('browseTypes').hidden);
+ $('typeFilter').oninput=list;
+ $('typeFilter').onkeydown=e=>{
+  if(e.key==='Escape'){browse(false);$('chooseType').focus()}
+  else if(e.key==='Enter')$('typeList').querySelector('button')?.click();
+ };
+ $('projectLook').onclick=()=>$('look').click();
+ function refreshPicker(){
+  $('quickTypes').replaceChildren();
+  for(const name of pins)button(name,kind===name,$('quickTypes'),()=>choose(name));
+  $('categoryName').textContent=items.get(kind).group+'　/　'+kind;
+  $('docName').textContent=kind;
+  visible('blankForm',pins.includes(kind)&&active());
+  document.body.classList.toggle('composing',active());form.hidden=!active();
+  browse(false);
+ }
+ function get(){
+  const d={format:api.format,kind,rows,headers:names.map(el=>el.value)};
+  for(const el of controls)d[el.dataset.doc]=el.type==='checkbox'?el.checked:el.type==='number'?el.valueAsNumber:el.value;
+  special.get(d);
+  return d;
+ }
+ function write(d){
+  for(const el of controls){
+   if(el.type==='checkbox')el.checked=d[el.dataset.doc];else el.value=d[el.dataset.doc];
+  }
+  $('meetDate').value=d.date;
+  d.headers.forEach((v,i)=>names[i].value=v);
+  rows=d.rows.map(r=>r.slice());
+  for(const details of form.querySelectorAll('details'))details.open=false;
+  $('pasteText').value='';$('paster').hidden=true;
+  $('gridDetails').open=!!(rows.length||d.afterTable||d.layout==='table');
+  $('attendance').open=!!(d.attendees||d.theme||d.excused);
+  $('meetingEnd').open=!!d.confirmation;
+  $('projectOptions').open=!!(!d.rect&&(d.number||d.contact)||d.attachments||d.masthead);
+  special.write(d);
+  redrawRows();sync();
+ }
+ function flush(){
+  clearTimeout(saveTimer);
+  if(!active()||!unwritten)return true;
+  try{
+   const d=api.normalize(get());
+   if(!persist(prefix+kind,JSON.stringify(d)))throw Error();
+   unwritten=false;$('state').textContent='本机已暂存 · '+kind;return true;
+  }catch(_){$('state').textContent='未暂存，请保存草稿';return false}
+ }
+ function canSwitch(){
+  if(!ready())return false;
+  if(active()){
+   if(!flush()&&!confirm('本稿未能暂存。切换会丢失未保存内容，仍然切换吗？'))return false;
+  }else if(revision)remember();
+  return true;
+ }
+ function choose(name,supplied=null,discard=false){
+  if(!items.has(name))return false;
+  if(name===kind&&!supplied){browse(false);return true}
+  if(!discard&&!canSwitch())return false;
+  let d=supplied,recovered=false;
+  if(name!==original&&!d){
+   const s=read(prefix+name);
+   if(s){
+    try{d=api.normalize(JSON.parse(s));if(d.kind!==name)throw Error();recovered=true}
+    catch(_){notify('该文种的本机草稿读取失败，请打开已保存的文件。');return false}
+   }else d=api.blank(name);
+  }
+  cancelAnimationFrame(renderTimer);clearTimeout(saveTimer);
+  stamp++;kind=name;unwritten=!!supplied;resetMetrics();refreshPicker();
+  $('report').hidden=true;$('state').textContent=recovered?'已恢复 · '+kind:'本机离线处理';
+  if(active())write(d);
+  else $('bodyFont').textContent='仿宋_GB2312 14 磅';
+  persist(lastKey,kind);render();editor.scrollTop=0;$('desk').scrollTop=0;
+  if(supplied)flush();
+  return true;
+ }
+ function mayReplace(name){
+  if(!read(prefix+name)&&!(name===kind&&unwritten))return true;
+  return confirm('将替换本机暂存的“'+name+'”草稿。需要保留时请先取消并保存草稿。');
+ }
+ function openDraft(raw,cleared=false,name=''){
+  try{
+   const d=api.normalize(raw);
+   if(!cleared&&!mayReplace(d.kind))return false;
+   if(!choose(d.kind,d))return false;
+   const warning=api.isMeeting(d)?api.filenameWarning(name,d.date):d.job?maintenance.dateWarning(name,d.date):'';
+   if(warning){$('report').hidden=false;$('report').textContent=warning}
+   notify(warning||'已打开'+d.kind+'草稿，请核对日期和填写内容。');return true;
+  }catch(e){say(e);return false}
+ }
+ function fresh(){
+  if(!mayReplace(kind))return;
+  const d=api.blank(kind);
+  choose(kind,d,true);
+  try{localStorage.removeItem(prefix+kind)}catch(_){}
+  $('state').textContent='本机离线处理';$('docTitle').focus();
+ }
+ function sync(){
+  const d=get(),meeting=api.isMeeting(d),record=d.layout==='minutes',c=items.get(kind);
+  visible('customStyle',d.standard==='custom');
+  visible('meetingFields',meeting);visible('meetingEnd',meeting);visible('signFields',!meeting);
+  visible('publicFields',!meeting);visible('attachmentOptions',!meeting);visible('closingField',!meeting);
+  visible('recordOptions',record);visible('docNumber',!record);
+  visible('mastheadField',['red','letter','order','brief'].includes(d.layout));
+  visible('columnNames',d.grid==='custom');
+  visible('publicInfo',!meeting&&(c.publicNotice||!!d.scope||!!d.period));
+  const warnings=[];
+  if(d.standard==='official')warnings.push('参照 GB/T 9704—2012 的 A4 版心和三号仿宋。标题使用宋体，发文前请核对单位规范。');
+  if(c.group==='法律及合同')warnings.push('此处提供排版和写作提纲。签署前请另行审查条款、授权和签署信息。');
+  if(['命令（令）','议案'].includes(kind))warnings.push('请核对发文主体、权限与适用范围。');
+  if(kind==='请示')warnings.push('一文一事，请明确主送单位和拟请示事项。');
+  if(kind==='报告')warnings.push('报告用于汇报情况，需要批示的事项请另行请示。');
+  if(d.layout==='table'&&!d.rows.length)warnings.push('未填明细时表格预留四行手写位置。');
+  if(d.rect)warnings.push('楼栋和房号自动带入标题与收件人。留空的流水号供手写，请以发文台账为准。');
+  if(d.job)warnings.push('沿用原报告的三段结构。已闭环数按台账填写，统计日可独立修改。');
+  $('styleHelp').textContent=warnings.join(' ');visible('styleHelp',warnings.length>0);
+  $('optionsTitle').textContent=record?'原表页眉、页码与字体':meeting?'版头、期号与字体':'版头、附件、页码与字体';
+  $('titleLabel').textContent=meeting?'会议名称':'文书标题';
+  $('docTitle').placeholder=meeting?'如 项目工程部会议纪要':'关于……的'+(kind==='对外通知'?'通知':kind);
+  $('toLabel').textContent=c.recipient?'主送对象 *':'称谓 / 主送（选填）';
+  $('docTo').placeholder=c.publicNotice?'如 尊敬的各位业主':c.recipient?'请填写主送单位':'没有主送可留空';
+  $('bodyLabel').textContent=meeting?'会议内容':'正文';
+  $('docBody').placeholder=c.guide+'。按回车分段。';
+  $('gridLabel').textContent=meeting?'工作事项、责任与时限':'明细表与补充说明';
+  $('quickClose').textContent=c.ends;visible('quickClose',!!c.ends);
+  $('docDate').disabled=!d.showDate;
+  $('dayText').textContent=d.weekday&&d.date?api.cnDate(d.date,true).slice(-3):'';
+  special.sync(d);
+ }
+ function renderDoc(target){
+  if(!active()||document.body.classList.contains('reading'))return;
+  try{
+   const d=api.normalize(get()),m=api.model(d);
+   special.update(d);
+   $('docCount').textContent=Array.from(d.body.replace(/\s+/g,'')).length+' 字';
+   $('bodyFont').textContent=m.family+' '+m.size+' 磅';
+   $('rowCount').textContent=d.rows.length?d.rows.length+' 行':'选填';
+   if(warned){$('report').hidden=true;warned=false}
+   return projectPreview.render(m,target);
+  }catch(e){
+   warned=true;$('report').hidden=false;$('report').textContent=e.message+' 正在显示上次有效预览。';
+  }
+ }
+ function changedDoc(target){
+  stamp++;unwritten=true;$('report').hidden=true;$('state').textContent='正在暂存…';
+  cancelAnimationFrame(renderTimer);renderTimer=requestAnimationFrame(()=>renderDoc(target));
+  clearTimeout(saveTimer);saveTimer=setTimeout(flush,350);
+ }
+ form.onsubmit=e=>e.preventDefault();
+ form.oninput=e=>{
+  const el=e.target,name=el.dataset.doc;
+  if(el===$('meetDate')){$('docDate').value=el.value;sync();changedDoc('date');return}
+  if(!name)return;
+  if(name==='date')$('meetDate').value=el.value;
+  if(name==='grid')redrawRows();
+  if(['grid','standard','layout','date','weekday','showDate'].includes(name))sync();
+  changedDoc(name==='body'?'docBody':name);
+ };
+ form.onchange=e=>{if(e.target.tagName==='SELECT'&&e.target.dataset.doc){sync();changedDoc(e.target.dataset.doc)}};
+ window.addEventListener('pagehide',flush);
+ for(const ev of ['click','keyup'])$('docBody').addEventListener(ev,()=>followInput('docBody'));
+ $('follow').onchange=()=>followInput(active()?'docBody':'body');
+ $('quickClose').onclick=()=>{input('closing').value=$('quickClose').textContent;changedDoc('closing')};
+ $('docSong').onclick=()=>$('songPick').click();
+ function insert(value){
+  const area=$('docBody'),at=area.selectionStart,lead=at&&area.value[at-1]!=='\n'?'\n':'';
+  if(area.value.length+value.length+lead.length>area.maxLength)return notify('正文超过 5 万字，请拆分后再添加。');
+  area.setRangeText(lead+value,at,at,'end');area.focus();changedDoc('docBody');
+ }
+ $('docHeading').onclick=()=>insert('## ');
+ $('outline').onclick=()=>insert(items.get(kind).guide.split('、').map((s,i)=>'一二三四五六七八九十'[i]+'、'+s+'\n').join('\n'));
+ function redrawRows(){
+  const table=$('gridRows');table.replaceChildren();
+  if(!rows.length)return;
+  const grid=input('grid').value;
+  const titles=grid==='custom'?names.map(n=>n.value):api.grids[grid].slice(1);
+  const heading=document.createElement('div');heading.className='gridLine';
+  for(const t of ['#',...titles,'']){const e=document.createElement('span');e.textContent=t;heading.appendChild(e)}
+  table.appendChild(heading);
+  rows.forEach((r,i)=>{
+   const row=document.createElement('div');row.className='gridLine';
+   const no=document.createElement('span');no.textContent=i+1;row.appendChild(no);
+   r.forEach((value,j)=>{
+    const el=document.createElement('input');
+    el.value=value;el.maxLength=200;el.setAttribute('aria-label','第 '+(i+1)+' 行 '+titles[j]);
+    el.oninput=()=>{r[j]=el.value;changedDoc('rows')};
+    el.onpaste=e=>{
+     const data=e.clipboardData?.getData('text/plain')||'';
+     if(j||!data.includes('\t'))return;
+     e.preventDefault();
+     const added=data.replace(/\r\n?/g,'\n').replace(/\n+$/,'').split('\n').map(s=>s.split('\t'));
+     if(added.some(a=>a.length!==3||a.some(x=>x.length>200)))return notify('请选择三个单元格列，每格最多 200 字。');
+     const replace=r.some(s=>s.trim())?0:1;
+     if(rows.length+added.length-replace>200)return notify('明细表最多 200 行。');
+     rows.splice(i,replace,...added);redrawRows();changedDoc('rows');
+    };
+    row.appendChild(el);
+   });
+   const del=button('×',false,row,()=>{
+    if(r.some(v=>v.trim())&&!confirm('移除第 '+(i+1)+' 行？'))return;
+    rows.splice(i,1);redrawRows();changedDoc('rows');
+   });
+   del.className='link';del.setAttribute('aria-label','移除第 '+(i+1)+' 行');del.removeAttribute('aria-pressed');
+   table.appendChild(row);
+  });
+ }
+ $('newRow').onclick=()=>{
+  if(rows.length>=200)return notify('明细表最多 200 行。');
+  rows.push(['','','']);redrawRows();changedDoc('rows');$('gridRows').lastElementChild.querySelector('input').focus();
+ };
+ function parseExternal(raw,d){
+  if(d.rect)return api.normalize(rectification.parse(raw,api.blank(rectification.kind)));
+  if(d.job)return api.normalize(maintenance.parse(raw,api.blank(maintenance.kind)));
+  const a=lines(raw);
+  if(a.length<2)throw Error('请至少粘贴标题和正文两行。');
+  const out={...d,title:a.shift().replace(/^#\s+/,''),body:''};
+  if(!api.isMeeting(d)){
+   out.to='';out.closing='';out.issuer='';out.dept='';out.showDate=false;
+   if(/^(尊敬的|各位|亲爱的|致[:：])/.test(a[0])||a[0].length<=38&&/[：:]$/.test(a[0]))out.to=a.shift();
+   const day=/^(\d{4})[年./-]\s*(\d{1,2})[月./-]\s*(\d{1,2})日?$/.exec(a[a.length-1]);
+   if(day){out.date=day[1]+'-'+day[2].padStart(2,'0')+'-'+day[3].padStart(2,'0');out.showDate=true;a.pop()}
+   if(a.length>1&&a[a.length-1].length<=90&&/(?:中心|公司|项目部|办公室|管理处|服务处|委员会|物业|工作组)$/.test(a[a.length-1])){
+    out.issuer=a.pop();
+    if(a.length>1&&/公司$/.test(a[a.length-1])&&/分公司$/.test(out.issuer)){out.dept=out.issuer;out.issuer=a.pop()}
+   }
+   if(a.length>1&&/^(感谢|谢谢|特此|妥否|敬请|此致|敬礼)/.test(a[a.length-1])&&a[a.length-1].length<68)out.closing=a.pop();
+  }
+  if(!a.length)throw Error('请补充正文。');
+  // A standalone short line followed by several labelled material lines is a subheading.
+  out.body=a.map((s,i)=>items.get(d.kind).publicNotice&&i&&s.length<=28&&!/[。！？：:；]$/.test(s)&&
+   /^[\u3400-\u9fff]{2,8}：/.test(a[i+1]||'')&&/^[\u3400-\u9fff]{2,8}：/.test(a[i+2]||'')&&!/^#/.test(s)?'## '+s:s).join('\n');
+  return api.normalize(out);
+ }
+ $('parseDraft').onclick=()=>{visible('paster',true);$('pasteText').focus()};
+ $('cancelPaste').onclick=()=>visible('paster',false);
+ $('fillText').onclick=()=>{
+  try{
+   const d=get(),raw=$('pasteText').value,out=parseExternal(raw,d);
+   if((d.title||d.body||d.to||d.closing)&&!confirm(d.job||d.rect?'用粘贴内容替换本稿并按对应专用版式重排？请先保存需要保留的草稿。':'用粘贴内容替换标题和正文等文字栏？已有明细表将保留。'))return;
+   write(out);$('pasteText').value=raw;changedDoc('title');
+   notify('已提取，请核对标题、正文、署名和日期。再次点击“粘贴整篇”可查看原始文字。');
+  }catch(e){say(e)}
+ };
+ let profiles=[];
+ const profileFields=['Alias','Org','Dept','Venue'];
+ try{
+  const saved=JSON.parse(read(directory));
+  if(Array.isArray(saved)&&saved.length<=50&&saved.every(row=>Array.isArray(row)&&row.length===4&&row.every((s,i)=>typeof s==='string'&&s.length<=$('project'+profileFields[i]).maxLength)))profiles=saved;
+ }catch(_){}
+ function listProfiles(selected=''){
+  const list=$('profilesList');
+  list.replaceChildren(new Option('选择本机资料',''),...profiles.map(r=>new Option(r[0],r[0])));
+  list.value=selected;
+ }
+ function showProfile(row){profileFields.forEach((s,i)=>$('project'+s).value=row[i])}
+ function findProfile(){return profiles.find(r=>r[0]===$('profilesList').value)}
+ $('profilesList').onchange=()=>showProfile(findProfile()||['','','','']);
+ $('profiles').ontoggle=()=>{if($('profiles').open&&!$('projectAlias').value)showProfile(['',input('issuer').value,input('dept').value,input('venue').value])};
+ $('saveProfile').onclick=()=>{
+  const row=profileFields.map(s=>one($('project'+s).value));
+  if(!row[0]||!row[1])return notify('请填写项目简称和署名单位。');
+  const retained=profiles.filter(r=>r[0]!==row[0]);
+  if(retained.length>=50)return notify('最多保存 50 组单位资料。');
+  if(profiles.length>retained.length&&!confirm('更新同名项目的本机资料？'))return;
+  retained.push(row);
+  if(!persist(directory,JSON.stringify(retained)))return notify('本机存储受限，资料未保存。');
+  profiles=retained;listProfiles(row[0]);notify('常用资料已保存在本机。');
+ };
+ $('removeProfile').onclick=()=>{
+  const row=findProfile();
+  if(!row||!confirm('删除所选单位资料？已填写的草稿不变。'))return;
+  const kept=profiles.filter(r=>r!==row);
+  if(!persist(directory,JSON.stringify(kept)))return notify('本机存储受限，未删除。');
+  profiles=kept;listProfiles();showProfile(['','','','']);
+ };
+ $('useProfile').onclick=()=>{
+  const r=findProfile();
+  if(!r)return notify('请先选一组已保存的资料。');
+  if(kind===maintenance.kind){
+   $('jobProject').value=r[0];$('jobProject').dispatchEvent(new Event('input'));
+  }else if(api.isMeeting(get())){
+   if(r[3])input('venue').value=r[3];
+   if(!input('title').value)input('title').value=r[0]+kind;
+   changedDoc('title');
+  }else{
+   input('issuer').value=r[1];input('dept').value=r[2];changedDoc('issuer');
+  }
+  notify('已填入本稿，请核对。');
+ };
+ function nameFor(d){
+  const date=d.showDate||api.isMeeting(d)||d.job?d.date.replace(/-/g,''):'';
+  const title=d.rect?rectification.label(d):d.title.trim();
+  return [date,Array.from((title||d.kind).replace(/[\\/:*?"<>|\x00-\x1f]/g,'_')).slice(0,65).join('')].filter(Boolean).join('-');
+ }
+ function save(){
+  try{
+   const d=api.normalize(get());
+   download(new Blob([JSON.stringify(d)],{type:'application/json'}),nameFor(d)+'.草稿.json');flush();
+   notify('已生成草稿文件，可在“打开草稿”中继续填写。');
+  }catch(e){say(e)}
+ }
+ function check(){
+  try{
+   const {m}=api.prepare(get());
+   const problems=projectPreview.review(m,projectPreview.render(m));
+   if(problems.length)throw Error(problems[0]);
+   return m;
+  }catch(e){$('report').hidden=false;$('report').textContent=e.message;say(e);return null}
+ }
+ $('blankForm').onclick=()=>exportWord(true);
+ async function exportWord(empty=false){
+  const btn=$(empty?'blankForm':'export'),label=btn.innerHTML,version=stamp;
+  btn.disabled=true;btn.textContent='正在生成…';
+  try{
+   await songReady;await document.fonts.ready;
+   if(version!==stamp)return notify('内容已变动，请重新导出。');
+   const m=empty?api.emptyForm(get()).m:check();if(!m)return;
+   if(m.embed&&!nativeSong&&!allowFallback){
+    if(!confirm('未加载可嵌入的 SimSun 宋体，是否用内置备用宋体 Letter Song？'))return;
+    allowFallback=true;
+   }
+   const name=(empty?kind+'-空白模板':nameFor(get()))+'.docx',blob=await docx(m);
+   if(version!==stamp)return notify('内容已变动，请重新导出。');
+   download(blob,name);flush();notify(empty?'已生成空白模板，本稿内容已保留。':'已生成 Word，请核对日期、署名与实际分页。');
+  }catch(e){say(e)}finally{btn.disabled=false;btn.innerHTML=label}
+ }
+ function start(){
+  listProfiles();refreshPicker();
+  const name=read(lastKey);
+  if(name&&items.has(name)&&name!==original)choose(name);
+ }
+ return {get active(){return active()},get kind(){return kind},choose,mayReplace,get,openDraft,check,fresh,save,exportWord,render:renderDoc,start,parseExternal};
+})();
+projectUI.start();
+// Use the OS print sheet. A PDF renders the measured A4 sheets, never the editor controls.
+$('printPdf').onclick=async()=>{
+ if(!ready()||document.body.classList.contains('reading'))return;
+ const btn=$('printPdf');btn.disabled=true;
+ try{
+  await songReady;await document.fonts.ready;
+  let m;
+  if(projectUI.active){m=projectUI.check();if(!m)return}
+  else{
+   m=model();render('',m);
+   const problems=reviewLayout(m);
+   if(problems.length)return notify(problems[0]);
+  }
+  const pictures=Array.from($('sheets').querySelectorAll('img'));
+  for(const img of pictures)img.loading='eager';
+  await Promise.all(pictures.map(img=>img.decode()));
+  const bridge=window.webkit?.messageHandlers?.printDoc;
+  if(bridge)bridge.postMessage(m.subject);
+  else window.print();
+ }catch(_){notify('无法准备打印，请检查预览中的图片，或在导出 Word 后再打印。')}
+ finally{btn.disabled=false}
+};
+window.addEventListener('keydown',e=>{
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='p'){
+  e.preventDefault();
+  if(document.body.classList.contains('reading'))return notify('请在 Word 或 WPS 中打印原稿，保留原页眉和分节。');
+  $('printPdf').click();
+ }
+});
+if(window.webkit?.messageHandlers?.printDoc)$('printPdf').textContent='导出 PDF';
+let pdfPosition;
+async function beginPDF(){
+ if(document.body.classList.contains('reading')||pdfPosition)return 0;
+ const desk=$('desk'),editor=document.querySelector('.editor');
+ pdfPosition=[desk.scrollLeft,desk.scrollTop,editor.scrollTop,scrollY];
+ document.body.classList.add('pdfCapture');document.documentElement.classList.add('pdfCapture');
+ window.scrollTo(0,0);
+ await document.fonts.ready;
+ const pages=$('sheets').children;
+ for(let i=0;i<pages.length;i++){
+  const r=pages[i].getBoundingClientRect();
+  if(Math.abs(r.top+scrollY-i*842)>1||Math.abs(r.left+scrollX)>1||r.width!==595||r.height!==842)return 0;
+ }
+ return pages.length;
+}
+function finishPDF(ok){
+ if(pdfPosition){
+  document.body.classList.remove('pdfCapture');document.documentElement.classList.remove('pdfCapture');
+  zoom();
+  const [x,y,top,scroll]=pdfPosition;pdfPosition=null;
+  $('desk').scrollLeft=x;$('desk').scrollTop=y;document.querySelector('.editor').scrollTop=top;window.scrollTo(0,scroll);
+ }
+ notify(ok?'PDF 已保存。':'PDF 生成失败，请检查排版后再试。');
+}

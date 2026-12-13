@@ -9,13 +9,15 @@ native = '--macos' in sys.argv
 if native:
     dist = dist/'macos'
 dist.mkdir(parents=True,exist_ok=True)
-parts = ('header.html','layout.js','letter.js','preview.js','docx.js','song-face.js','song.js',
+parts = ('header.html','layout.js','letter.js','catalog.js','rectification.js','maintenance.js','project.js','project-docx.js','preview.js','project-preview.js','docx.js','song-face.js','song.js',
          'vendor/inflate.js','word-archive.js','word-style.js','word-source.js','word-letter.js',
-         'word-review.js','word-view.js','editor.js','word-editor.js')
+         'word-review.js','word-view.js','editor.js','word-editor.js','project-special.js','project-editor.js')
 html='\n'.join((src/p).read_text(encoding='utf-8') for p in parts)+'\n</script>\n</body>\n</html>\n'
 html=html.replace('%%WORD_CSS%%',(src/'word-panel.css').read_text(encoding='utf-8'))
 html=html.replace('%%WORD_PANEL%%',(src/'word-panel.html').read_text(encoding='utf-8'))
-for name,path in [('LOGO',src/'logo.jpg'),('BRAND',root/'packaging/brand.png'),('SONG',root/'fonts/Song.ttf'),('FANG',root/'fonts/Fang.ttf')]:
+html=html.replace('%%PROJECT_UI%%',(src/'project-panel.html').read_text(encoding='utf-8'))
+html=html.replace('%%PROJECT_CSS%%',(src/'project-panel.css').read_text(encoding='utf-8'))
+for name,path in [('RECORDMARK',src/'assets/record-brand.png'),('RECORDKEY',src/'assets/record-key.png'),('LOGO',src/'logo.jpg'),('BRAND',root/'packaging/brand.png'),('SONG',root/'fonts/Song.ttf'),('FANG',root/'fonts/Fang.ttf')]:
     token='%%'+name+'%%'
     if native and name in ('SONG','FANG'):
         html=html.replace('data:font/ttf;base64,'+token, 'letterfont://local/'+path.stem)

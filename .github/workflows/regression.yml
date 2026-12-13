@@ -20,6 +20,7 @@ jobs:
       - name: Build editor, check templates and cloud renderers
         run: |
           node tests/letter.cjs
+          node tests/project.cjs
           python3 tests/templates.py
           python3 build.py
           python3 build.py --macos
@@ -30,6 +31,8 @@ jobs:
           npm install --no-save --ignore-scripts playwright-core@1.55.0
           node tests/editor.cjs dist/LetterAssistant.html chrome
           node tests/import.cjs dist/LetterAssistant.html chrome
+          node tests/project-ui.cjs dist/LetterAssistant.html chrome
+          node tests/project-stress.cjs dist/LetterAssistant.html chrome
       - name: Compare three paired runs to the previous release
         shell: bash
         run: |

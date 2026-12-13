@@ -1,5 +1,27 @@
 # 工作联系函助手性能与版式核验
 
+## 1.3.0 项目文书
+
+100 页工作联系函的排版从改动前的分页检查点恢复。文档达到 128 段后每 32 段保留一个检查点，影响版心与字体度量的条件改变时重新排版。原稿编辑单独追踪已修改段落。模板与草稿按文种加载，新增文种共用预览和 Word 生成器。
+
+2026-12-13 同一台 Apple Silicon Mac，离线 Edge 159.0.4402.55。三轮配对中位数。同步排版只测每次输入触发的该段处理时间，未计整帧绘制。空闲 JS 堆不含 WebKit、窗口、字体纹理等原生内存。
+
+| 原写函流程 | 1.2.0 | 1.3.0 打包页面 |
+| --- | ---: | ---: |
+| 页面和字体就绪 | 467 ms | 476 ms |
+| 空闲 JS 堆 | 2.81 MB | 2.93 MB |
+| 生成 10 页 Word | 479 ms | 478 ms |
+| 编辑 100 页文档的同步排版 P95 | 3.4 ms | 1.4 ms |
+
+100 页同步排版 P95 降低约 59%。字体和页面就绪时间增加 9 ms，空闲 JS 堆增加约 4.2%，离线 HTML 体积增加约 0.7%。10 页 Word 生成耗时基本持平。
+
+回归范围如下。
+
+- `tests/project.cjs` 和 `tests/project-files.py` 用合成内容输出并重开 128 份 Word，覆盖 102 个用途入口、八种版式和三种标准的交叉组合以及两个额外样本。记录表、通知书、维改报告单独检查标题、数量、原生编号、复算、签收保护、空表隔离和错误拒绝。
+- `tests/project-ui.cjs` 在断网浏览器里检查模板切换、草稿重开、表格粘贴、整篇提取、排版、打印和 Word 导入。`tests/project-stress.cjs` 每轮切换六种文书、输入 36 次并轮换导出一份内嵌字体的 Word。无参数时快速跑三轮，指定分钟数时每十秒执行一轮。用 CDP 回收后记录 JS 堆，若连续五次超过首次读数 8 MiB 即报错。该阈值只用于筛查明显增长。
+- 本机旧件另行复查。五份会议记录、七份整改通知和六期维改报告在本地读取并重排。核对段落顺序、关键表格和编号，复查实际 Word 的签字区域和换页。六种常用空白表在 Word 和 LibreOffice 中均为一页。最长纪要在本机 Word 和 Mac 导出的 PDF 中为十页，在 LibreOffice 中为十一页。原件、测试草稿和截图不进仓库。
+- Mac 逐页抓取测量后的 A4 预览并合并为 PDF，使用独立 WebKit 测试进程核对页数、正文、末行和空白页。五份旧函及一份合成稿在 Edge 与 Mac 中分别修订，回读所有未压缩部件后逐一一致。实际输入、系统读写和不同设备会影响耗时。
+
 ## 1.2.0 原稿编辑
 
 2026-12-13，在同一台 Apple Silicon Mac 上用本机 Edge 159.0.4402.55 的独立离线浏览器上下文，对 1.1.3 和 1.2.0 开发版做三轮配对。下表使用中位数。耗时直接来自 `tests/perf.cjs`，不包含保存对话框及人工确认时间。网页就绪时间与原生应用冷启动分别测量。
@@ -82,9 +104,13 @@ Edge 初始回收后 JS 堆 2.73 → 2.76 MB，测试结束回收后为 3.12 →
 ```sh
 python3 tests/templates.py
 python3 build_cloud.py
-python3 tests/cloud.py dist/LetterAssistant-1.1.3-Dot.zip
+python3 tests/cloud.py dist/LetterAssistant-1.3.0-Dot.zip
+node tests/project.cjs
 npm install --no-save --ignore-scripts playwright-core@1.55.0
 node tests/editor.cjs dist/LetterAssistant.html msedge
+node tests/import.cjs dist/LetterAssistant.html msedge
+node tests/project-ui.cjs dist/LetterAssistant.html msedge
+node tests/project-stress.cjs dist/LetterAssistant.html msedge 120
 node tests/perf.cjs dist/LetterAssistant.html msedge
 python3 tests/visual.py
 node tests/soak.cjs dist/LetterAssistant.html msedge 24
