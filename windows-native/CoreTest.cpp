@@ -15,7 +15,40 @@ static const struct Sample{const char* key;const char* kind;const char* fields;}
  {"daily","户内整改日报",R"json({"daily.project":"示例项目","daily.homes":"1111","daily.total":"12331","daily.closed":"123","daily.full":"50","daily.month":"12","daily.day":"13","embed":"0"})json"},
  {"lift","电梯月度维保安排表",R"json({"sheet.year":"2026","sheet.month":"12","sheet.entries.0.days":"28,14","sheet.entries.0.area":"1栋4台","sheet.entries.0.workers":"测试人员","sheet.company":"示例维保单位","sheet.scope":"园区电梯","sheet.issuer":"示例服务中心","sheet.day":"2026-11-25","sheet.access":"通行情况另行通知。","embed":"0"})json"}
 };
+static void verifyMetrics(){
+    DeviceContext context;
+    TypefaceCache fonts;
+    for(int face=0;face<2;face++){
+        auto dc=context.dc;
+        auto old=SelectObject(dc,fonts.get(1000,face));
+        const auto& metrics=NominalMetrics::at(face);
+        Text chars;
+        for(int i=32;i<65535;i++){
+            if(i>=0xd800&&i<=0xdfff)continue;
+            if(metrics.read(wchar_t(i)).glyph)chars.push_back(wchar_t(i));
+        }
+        if(chars.size()<7000)throw std::runtime_error("Too few glyphs");
+        std::vector<WORD> result(chars.size());
+        if(GetGlyphIndicesW(dc,chars.data(),int(chars.size()),result.data(),GGI_MARK_NONEXISTING_GLYPHS)==GDI_ERROR)
+            throw std::runtime_error("No GDI reference");
+        size_t checked=0;
+        for(size_t i=0;i<chars.size();++i){
+            auto code=chars[i];
+            auto record=metrics.read(code);
+            if(result[i]!=record.glyph)throw std::runtime_error("Nominal glyph mismatch at "+std::to_string(code));
+            if(i%337==0||(code>0x4e00&&code<0x4e40)){
+                int width=0;
+                if(!GetCharWidthI(dc,record.glyph,1,nullptr,&width)||abs(width-record.advance)>1)
+                    throw std::runtime_error("Advance mismatch at "+std::to_string(code));
+                checked++;
+            }
+        }
+        SelectObject(dc,old);
+        std::printf("Font %d: verified %zu glyph identities and %zu advances against Windows\n",face,chars.size(),checked);
+    }
+}
 static void testCatalog(Engine& engine){
+    verifyMetrics();
     engine.call("list");
     const auto catalog=engine.commands;
     if(catalog.size()<140)throw std::runtime_error("Template catalog unexpectedly small");

@@ -1,5 +1,6 @@
 #pragma once
 #include "Engine.hpp"
+#include "Metrics.hpp"
 #include <objidl.h>
 using std::min;
 using std::max;
@@ -106,6 +107,7 @@ class PaperLayout {
     Book book;
     TypefaceCache fonts;
     DeviceContext dc;
+    std::array<int,2048> edges;
     int l=0,t=0,w=0,bottom=0,y=0,art=0;
     int footer=1;
     Page heading;
@@ -129,7 +131,8 @@ class PaperLayout {
     void paragraph(const Paragraph& p,int x,int width,Page* table=nullptr,int* top=nullptr){
         const auto h=dc.dc;
         if(!h)throw std::runtime_error("无法获取排版设备。");
-        HGDIOBJ old=SelectObject(h,fonts.get(p.size,p.face,p.bold));
+        HGDIOBJ old=nullptr;
+        const auto& face=NominalMetrics::at(p.face);
         auto advance=[&](int n){if(table)*top+=n;else y+=n;};
         if(!table){
             const auto expected=std::count(p.text.begin(),p.text.end(),L'\n')+1;
@@ -148,8 +151,18 @@ class PaperLayout {
             SIZE extent{};
             const auto start=p.text.data()+at;
             if(count){
-                if(!GetTextExtentExPointW(h,start,count,room,&fit,nullptr,&extent)){
-                    SelectObject(h,old);throw std::runtime_error("无法测量正文。");
+                if(!face.line(start,count,p.size,room,edges.data(),fit)){
+                    if(!old)old=SelectObject(h,fonts.get(p.size,p.face,p.bold));
+                    if(!GetTextExtentExPointW(h,start,count,room,&fit,edges.data(),&extent)){
+                        SelectObject(h,old);throw std::runtime_error("无法测量正文。");
+                    }
+                    // A single UTF-16 surrogate pair may exceed the measure.
+                    if(fit<2){
+                        int span=(count>1&&IS_HIGH_SURROGATE(start[0])&&IS_LOW_SURROGATE(start[1]))?2:1;
+                        if(!GetTextExtentExPointW(h,start,span,INT_MAX,nullptr,edges.data(),&extent)){
+                            SelectObject(h,old);throw std::runtime_error("无法测量字形。");
+                        }
+                    }
                 }
                 fit=std::clamp(fit,1,count);
                 if(at+fit<p.text.size()&&p.text[at+fit]!=L'\n'){
@@ -157,7 +170,7 @@ class PaperLayout {
                     if(fit>1&&opening(start[fit-1]))--fit;
                     if(IS_HIGH_SURROGATE(start[fit-1])&&IS_LOW_SURROGATE(start[fit]))fit+=fit==1?1:-1;
                 }
-                GetTextExtentPoint32W(h,start,fit,&extent);
+                extent.cx=edges[fit-1];
             }
             if(!table)reserve(p.leading);
             int yy=table?*top:y;
@@ -178,7 +191,7 @@ class PaperLayout {
                         }
                     }
                     SIZE edge=extent;
-                    if(until!=last)GetTextExtentPoint32W(h,start,until-int(at),&edge);
+                    if(until!=last)edge.cx=edges[until-int(at)-1];
                     const bool bold=bool(bits&1)||(p.bold&&!(bits&4));
                     const int advance=int(edge.cx)-used;
                     target.push_back({Content::TextLine,xx+used,baseline,advance,p.size,p.text.substr(pos,until-pos),p.face,bold,color});
@@ -189,14 +202,17 @@ class PaperLayout {
             advance(p.leading);at+=fit;
             if(at==end&&at<p.text.size()&&p.text[at]==L'\n')++at;
         }while(at<p.text.size());
-        advance(p.after);SelectObject(h,old);
+        advance(p.after);if(old)SelectObject(h,old);
     }
     void fixedText(const Text& text,int x,int baseline,int room,int size,int align,bool bold=false){
         if(text.empty()||room<=0)return;
-        auto original=SelectObject(dc.dc,fonts.get(size,1,bold));
-        SIZE measure{};GetTextExtentPoint32W(dc.dc,text.c_str(),int(text.size()),&measure);
-        SelectObject(dc.dc,original);
-        const int span=std::min(room,int(measure.cx));
+        auto measured=NominalMetrics::at(1).measure(text,size);
+        if(measured<0){
+            auto original=SelectObject(dc.dc,fonts.get(size,1,bold));
+            SIZE measure{};GetTextExtentPoint32W(dc.dc,text.c_str(),int(text.size()),&measure);
+            SelectObject(dc.dc,original);measured=measure.cx;
+        }
+        const int span=std::min(room,measured);
         int start=x+(align==1?(room-span)/2:align==2?room-span:0);
         current().push_back({Content::TextLine,start,baseline,span,size,text,1,bold});
     }
@@ -313,8 +329,7 @@ public:
         if(footer){
             for(size_t i=0;i<book.pages.size();i++){
                 Text label=footer==2?std::to_wstring(i+1):L"第 "+std::to_wstring(i+1)+L" 页 共 "+std::to_wstring(book.pages.size())+L" 页";
-                HGDIOBJ old=SelectObject(dc.dc,fonts.get(180,1));SIZE dim{};
-                GetTextExtentPoint32W(dc.dc,label.c_str(),int(label.size()),&dim);SelectObject(dc.dc,old);
+                SIZE dim{NominalMetrics::at(1).measure(label,180),180};
                 book.pages[i].push_back({Content::TextLine,integer((book.width-dim.cx)*.5),book.height-520,
                     int(dim.cx),180,label,1,false,RGB(75,75,75)});
             }
@@ -371,7 +386,9 @@ struct PaperPainter {
                 SelectObject(dc,fonts.get(h,s.font,s.bold));SetTextColor(dc,s.color);
                 const int n=int(s.text.size());
                 std::vector<int> dx(n);SIZE extent{};
-                GetTextExtentExPointW(dc,s.text.c_str(),n,INT_MAX,nullptr,dx.data(),&extent);
+                int fit=0;
+                if(n&&NominalMetrics::at(s.font).line(s.text.c_str(),n,1000,INT_MAX,dx.data(),fit))extent.cx=dx.back();
+                else GetTextExtentExPointW(dc,s.text.c_str(),n,INT_MAX,nullptr,dx.data(),&extent);
                 if(extent.cx){
                     int start=0;
                     for(auto& stop:dx){

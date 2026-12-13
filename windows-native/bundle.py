@@ -16,6 +16,8 @@ out.mkdir(exist_ok=True,parents=True)
 sys.path.insert(0, str(root/'packaging'))
 import font_payload
 font_payload.build(out)
+import font_metrics
+font_metrics.build(out)
 read=lambda f:f.read_text(encoding='utf-8')
 source=(here/'prefix.js').read_text(encoding='utf-8')+'\n'
 for part in ('layout','font-library','marks','letter','rectification','maintenance','request','daily',
@@ -37,7 +39,7 @@ version=json.loads(read(root/'.codex-plugin/plugin.json'))['version']
 resources={100:out/'shared.js',101:out/'LetterFang.deflate',102:out/'Song.deflate',103:src/'logo.jpg',
  104:src/'assets/lift-paper.png',105:src/'assets/request-brand.jpg',106:src/'assets/record-brand.png',
  107:src/'assets/record-key.png',108:src/'assets/contract-service.jpg',109:src/'assets/contract-job.jpg',
- 110:src/'assets/contract-watermark.jpg'}
+ 110:src/'assets/contract-watermark.jpg',111:out/'LetterFang.ttf.metrics',112:out/'Song.ttf.metrics'}
 for i,path in resources.items():
     if i!=100:
         shutil.copyfile(path,out/('resource'+str(i)+'.bin'))

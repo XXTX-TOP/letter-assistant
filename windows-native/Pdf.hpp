@@ -96,15 +96,11 @@ class Writer {
         TypefaceCache fonts;
         DeviceContext context;
         auto dc=context.dc;
-        auto old=SelectObject(dc,fonts.get(1000,index));
+        auto old=SelectObject(dc,fonts.get(16,index));
         Text chars;
         for(auto [ch,_]:f.width)chars+=ch;
-        std::vector<WORD> ids(chars.size());
-        if(GetGlyphIndicesW(dc,chars.data(),int(chars.size()),ids.data(),GGI_MARK_NONEXISTING_GLYPHS)==GDI_ERROR)
-            throw std::runtime_error("无法读取字体字形。");
-        std::vector<int> edges(chars.size());SIZE size{};
-        if(!GetTextExtentExPointW(dc,chars.data(),int(chars.size()),INT_MAX,nullptr,edges.data(),&size))
-            throw std::runtime_error("无法读取字体字宽。");
+        std::vector<WORD> ids;ids.reserve(chars.size()+1);
+        const auto& metrics=NominalMetrics::at(index);
         // The preview registered the original TTF with Windows. Reuse it
         // only after comparing its digest with the approved bundled face.
         static constexpr const char* expected[]={
@@ -129,10 +125,10 @@ class Writer {
             "/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n"
             "/CMapName /OfficeIdentity def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n";
         for(size_t k=0;k<chars.size();k++){
-            const wchar_t ch=chars[k];WORD gid=ids[k];
+            const wchar_t ch=chars[k];const auto metric=metrics.read(ch);WORD gid=metric.glyph;ids.push_back(gid);
             if(gid==0xffff||!gid)throw std::runtime_error("PDF 内置字体缺少字形 U+"+hex(ch)+"，请更换该字符或导出 Word。");
             mapping[2*ch]=uint8_t(gid>>8);mapping[2*ch+1]=uint8_t(gid);
-            int advance=edges[k]-(k?edges[k-1]:0);
+            const int advance=metric.advance;
             f.width[ch]=advance;
             widths+=to_string(ch)+" ["+to_string(advance)+"] ";
             if(k%100==0)cmap+=to_string(std::min<size_t>(100,chars.size()-k))+" beginbfchar\n";
