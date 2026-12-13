@@ -335,6 +335,8 @@ const windowsModel=(()=>{
   if(op==='preview'){draw(modelFor(d,false));return ''}
   if(op==='print'){draw(modelFor(d,true));return ''}
   if(op==='review')return JSON.stringify(dispatchRules.extract(d,modelFor(d,true)));
+  if(op==='peerWire')return JSON.stringify(peerPresentation.wire(d));
+  if(op==='peerEvent')return desktopPeerEvent(raw,emit,activeName,available);
   if(op==='draft')return JSON.stringify(d);
   if(op==='docx')return writer(modelFor(d,true));
   throw Error('无效操作');

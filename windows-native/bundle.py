@@ -22,9 +22,9 @@ read=lambda f:f.read_text(encoding='utf-8')
 source=(here/'prefix.js').read_text(encoding='utf-8')+'\n'
 for part in ('layout','font-library','marks','letter','rectification','maintenance','request','daily',
              'contract-text','contract','contract-print','resident','forms','forms-layout','catalog',
-             'project','project-docx','register','docx'):
+             'project','project-docx','register','docx','peer-state'):
     source+=read(src/(part+'.js'))+'\n'
-source+=read(here/'model.js')
+source+=read(here/'peer.js')+'\n'+read(here/'model.js')
 for key,value in {
     'FACES':json.loads(read(src/'faces.json')),
     'ART':json.loads(read(src/'assets/brand-vectors.json')),
@@ -45,7 +45,7 @@ for i,path in resources.items():
         shutil.copyfile(path,out/('resource'+str(i)+'.bin'))
 shutil.copyfile(root/'packaging/Letter.ico',out/'app.ico')
 numbers=version.replace('.',',')+',0'
-lines=['#pragma code_page(65001)','1 ICON "app.ico"','1 24 "application.manifest"','100 RCDATA "shared.js"']
+lines=['#pragma code_page(65001)',read(here/'peer.rc'),'1 ICON "app.ico"','1 24 "application.manifest"','100 RCDATA "shared.js"']
 lines += [str(k)+' RCDATA "resource'+str(k)+'.bin"' for k in resources if k!=100]
 lines+=['1 VERSIONINFO','FILEVERSION '+numbers,'PRODUCTVERSION '+numbers,'FILEOS 0x40004','FILETYPE 1','BEGIN',
         ' BLOCK "StringFileInfo"',' BEGIN','  BLOCK "080404b0"','  BEGIN',

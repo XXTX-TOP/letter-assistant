@@ -1,0 +1,44 @@
+// All strings cross the native boundary as data. The controller, rather than
+// a network packet, supplies the commands attached to an approval or undo.
+function desktopPeerEvent(raw,emit,nameOf,kinds){
+ const p=peerPresentation,e=JSON.parse(raw);
+ if(e.event==='draft'){
+  const d=p.check(e.draft),dest=nameOf(d);
+  if(!kinds.includes(dest))throw Error('此文种暂不能在原生版协作。');
+  emit('draft',e.serial,e.seen,dest);
+  return JSON.stringify(d);
+ }
+ const cmd=(cmd,key,more)=>JSON.stringify({cmd,key,...more});
+ if(e.event==='status'){
+  const s=e;
+  emit('status',p.status(s),s.mode,s.phase,s.room,s.serial,s.dirty||s.conflicts.length?'1':'0',p.description(s));
+  for(const r of s.rooms)emit('row','room'+r.key,'房间 '+r.code,
+   '请与同事确认房间号，再发出加入申请。','申请加入',cmd('join',r.key),'','');
+  for(const r of s.pending)emit('row','pair'+r.key,'待核对　'+p.name(r.peer),
+   '设备　'+p.name(r.peer)+'\n双方核对码　'+r.code+'\n请通过熟悉的渠道核对身份与数字。昵称由参与者自行填写。',
+   '核对一致，允许',cmd('confirm',r.key,{code:r.code}),'拒绝',cmd('deny',r.key));
+  if(s.conflicts.length)emit('row','issue'+s.choiceKey,'有 '+s.conflicts.length+' 处冲突，请逐一核实',
+   s.conflicts.map(c=>c.field+'\n我的内容　'+c.local+'\n对方内容　'+c.remote).join('\n\n'),
+   '全部保留我的',cmd('resolve',s.choiceKey,{choice:'local'}),'全部采用对方',cmd('resolve',s.choiceKey,{choice:'remote'}));
+  if(s.mode!=='browse'){
+   for(const a of s.people){
+    const remove=s.mode==='host'&&a.id!==s.self.id;
+    emit('row','member'+a.id,p.member(a,s.self.id),p.member(a,s.self.id)+'\n设备标识　'+a.id,
+     remove?'移出本次共享':'',remove?cmd('remove',a.id):'','','');
+   }
+  }
+ }else if(e.event==='history'){
+  emit('history');
+  for(const a of e.entries){
+   const more=a.changes.length<a.count?'\n另有 '+(a.count-a.changes.length)+' 处修改。':'';
+   emit('row','edit'+a.token,a.time+'　'+p.name(a.actor)+'　'+(a.changes[0]?.name||'修改'),
+    a.changes.map(p.compact).join('\n')+more,a.own?'恢复此次修改前':'',a.own?cmd('restore',a.token):'','','');
+  }
+ }else if(e.event==='change'){
+  const a=e.entry;
+  emit('change',a.own?'':a.actor.name+' 修改了'+(a.changes[0]?.name||'文稿'));
+ }else if(e.event==='error')emit('error',e.message);
+ else if(e.event==='closed')emit('closed');
+ else throw Error('无法读取协作消息。');
+ return '';
+}
