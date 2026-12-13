@@ -116,11 +116,47 @@ const dispatchRules=(()=>{
   }
   return r;
  }
- function list(rows,f={},now=local().slice(0,10)){
+ function inScope(r,scope,now){
+  switch(scope){
+   case 'letters':return r.kind==='工作联系函';
+   case 'rect':return isRect(r);
+   case 'pending':return pending(r);
+   case 'late':return overdue(r,now);
+   case 'notice':return /通知|公告|提示|播报/.test(r.kind)&&!isRect(r);
+   default:return true;
+  }
+ }
+ function keys(r,cache){
+  let words=cache?.get(r);
+  if(!words){
+   words={project:projectKey(r.project),room:unit(r.room)};
+   cache?.set(r,words);
+  }
+  return words;
+ }
+ // One immutable ledger refresh owns the keys and cross-version indexes.
+ function catalog(rows){
+  const words=new WeakMap(),versions=new Map(),numbers=new Map();
+  for(const r of rows){
+   if(!versions.has(r.family))versions.set(r.family,[]);
+   versions.get(r.family).push(r);
+   if(!r.number)continue;
+   if(!numbers.has(r.kind))numbers.set(r.kind,new Map());
+   const num=numbers.get(r.kind);
+   if(!num.has(r.number))num.set(r.number,r.family);
+   else if(num.get(r.number)!==r.family)num.set(r.number,null);
+  }
+  return {
+   list:(filters,today)=>list(rows,filters,today,words),
+   stats:(filtered,today)=>stats(filtered,today,words),
+   versions:r=>versions.get(r.family)||[],
+   duplicate:r=>!!r.number&&numbers.get(r.kind)?.get(r.number)===null
+  };
+ }
+ function list(rows,f={},now=local().slice(0,10),cache){
   const q=projectKey(f.q),p=projectKey(f.project),u=unit(f.room);
   return rows.filter(r=>{
-   if(f.kind&&r.kind!==f.kind||f.rect&&!isRect(r))return false;
-   if(p&&!projectKey(r.project).includes(p)||u&&!unit(r.room).includes(u))return false;
+   if(f.kind&&r.kind!==f.kind||f.rect&&!isRect(r)||!inScope(r,f.scope,now))return false;
    const when=(f.by==='dispatch'?r.sent:r.created)?.slice(0,10);
    if(!when||f.from&&when<f.from||f.to&&when>f.to)return false;
    if(f.state){
@@ -128,10 +164,15 @@ const dispatchRules=(()=>{
      f.state==='未发出'?!r.sent&&!r.withdrawn:state(r)===f.state;
     if(!ok)return false;
    }
-   return !q||[r.title,r.number,r.project,r.kind,r.room,r.recipient,r.channel,r.issuer,r.name,r.sender,r.sha].some(x=>projectKey(x).includes(q));
+   if(!q&&!p&&!u)return true;
+   const index=keys(r,cache);
+   if(p&&!index.project.includes(p)||u&&!index.room.includes(u))return false;
+   if(!q)return true;
+   if(!index.text)index.text=[r.title,r.number,r.project,r.kind,r.room,r.recipient,r.channel,r.issuer,r.name,r.sender,r.sha].map(projectKey);
+   return index.text.some(x=>x.includes(q));
   });
  }
- function stats(rows,now=local().slice(0,10)){
+ function stats(rows,now=local().slice(0,10),cache){
   const households=new Set(),families=new Set();
   let output=0,sent=0,past=0,closed=0,unknown=0,waiting=0;
   for(const r of rows){
@@ -140,7 +181,11 @@ const dispatchRules=(()=>{
    sent++;if(overdue(r,now))past++;if(pending(r))waiting++;
    if(isRect(r)){
     if(r.closed)closed++;
-    if(r.project&&r.room)households.add(JSON.stringify([projectKey(r.project),unit(r.room)]));
+    if(r.project&&r.room){
+     const word=keys(r,cache);
+     if(!word.house)word.house=JSON.stringify([word.project,word.room]);
+     households.add(word.house);
+    }
     else unknown++;
    }
   }
@@ -155,6 +200,6 @@ const dispatchRules=(()=>{
    return '"'+s.replace(/"/g,'""')+'"';
   }).join(',')).join('\r\n')+'\r\n';
  }
- return {str,clip,ensure,day,local,extract,identity,modes,actionLabels,isRect,actions,state,pending,overdue,event,reduce,list,stats,csv,projectKey,unit};
+ return {str,clip,ensure,day,local,extract,identity,modes,actionLabels,isRect,actions,state,pending,overdue,event,reduce,list,stats,csv,projectKey,unit,catalog};
 })();
 if(typeof module!=='undefined')module.exports=dispatchRules;

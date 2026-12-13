@@ -35,6 +35,7 @@ jobs:
       - name: Build editor, check templates and cloud renderers
         run: |
           node tests/register.cjs
+          node tests/ledger-catalog.cjs
           node tests/letter.cjs
           node tests/project.cjs
           node tests/templates160.cjs

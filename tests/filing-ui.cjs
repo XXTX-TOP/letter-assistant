@@ -224,6 +224,25 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
    try{await filing.transaction(['rows'],s=>{s('rows').delete(id);throw Error('disk full')},'readwrite')}catch(e){failed=true}
    if(!failed||(await filing.summary()).length!==before.length)throw Error('transaction not rolled back');
   },id);
+  // The viewport has a hard row bound. Backup and CSV still operate on
+  // the complete selection, even on a one-item final page.
+  await p.evaluate(async()=>{
+   const rows=Array.from({length:121},(_,i)=>({id:'page-'+i,family:i===120?'page-0':'page-'+i,version:i===120?1:2,
+    mode:'manual',kind:'工作联系函',title:'分页专用名称'+i,created:'2026-07-15T09:00',project:'示例项目',output:'补录'}));
+   filing.summary=async()=>rows;
+   await dispatchHub.open();
+  });
+  assert.equal(await p.locator('.archiveRow').count(),60);
+  await p.selectOption('#archiveVersion','page-120');
+  assert.equal(await p.locator('.archiveRow').count(),1);
+  assert.equal(await p.locator('.archiveRow[aria-current=true]').getAttribute('data-id'),'page-120');
+  const event=p.waitForEvent('download');await p.click('#archiveExport');
+  const csv=await fs.readFile(await (await event).path(),'utf8');
+  assert.equal(csv.trim().split('\r\n').length,122);
+  await p.click('#archivePrev');assert.equal(await p.locator('.archiveRow').count(),60);
+  await p.fill('#archiveSearch','分页专用名称120');
+  assert.equal(await p.locator('.archiveRow').count(),1);
+  await p.click('#archiveClose');
   assert.deepEqual(errors,[]);
   console.log('3 versions, one exact sent file, native cancel, retry, PDF, copies, manual ledger, scoped status, conflict and rollback passed');
  }finally{await browser.close();await fs.rm(dir,{recursive:true,force:true})}
