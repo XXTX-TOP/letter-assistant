@@ -22,6 +22,7 @@ jobs:
           node tests/letter.cjs
           python3 tests/templates.py
           python3 build.py
+          python3 build.py --macos
           python3 build_cloud.py
           python3 tests/cloud.py dist/*-Dot.zip
       - name: Run offline UI and document regression

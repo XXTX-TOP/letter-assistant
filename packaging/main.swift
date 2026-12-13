@@ -37,13 +37,17 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         NSApp.activate(ignoringOtherApps:true)
         web.loadFileURL(page,allowingReadAccessTo:page)
     }
-    // Only these two local resources are exposed. Never interpret the request as a file path.
+    // Only these local resources are exposed. Never interpret the request as a file path.
     func webView(_ webView:WKWebView, start task:WKURLSchemeTask) {
         guard let url=task.request.url else {task.didFailWithError(URLError(.badURL));return}
         let resources="/Applications/Microsoft Word.app/Contents/Resources/DFonts/"
         let paths:[String],limit:Int
         switch url.absoluteString {
-        case "letterfont://local/song":
+        case "letterfont://local/Fang", "letterfont://local/Song":
+            let face = url.path == "/Fang" ? "Fang" : "Song"
+            paths=[page.deletingLastPathComponent().appendingPathComponent(face+".ttf").path]
+            limit=50000000
+        case "letterfont://local/simsun":
             paths=[resources+"Simsun.ttc",NSHomeDirectory()+"/Library/Fonts/simsun.ttc","/Library/Fonts/simsun.ttc"]
             limit=50000000
         case "letterfont://local/calibri":

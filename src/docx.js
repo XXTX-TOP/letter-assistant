@@ -83,27 +83,27 @@ function table(widths,rows,height=0,margin=60){
 }
 const fontCache=[];
 let cachedSong=null;
-function addFonts(files,links,nativeSong){
+async function addFonts(files,links,nativeSong){
  if(cachedSong!==nativeSong){fontCache[1]=null;cachedSong=nativeSong}
  const table=[],rs=[];
  const fonts=[['仿宋_GB2312','FangSong_GB2312','1E66E4F0-2C57-43A5-BFEC-6071388A3391'],['Letter Song','宋体','AC0D6E30-42BC-4016-BCBA-39401825992E']];
  if(nativeSong)fonts[1]=['宋体','SimSun',fonts[1][2]];
  else table.push('<w:font w:name="宋体"><w:altName w:val="Letter Song"/><w:family w:val="roman"/></w:font>');
- fonts.forEach(([name,alt,guid],i)=>{
+ for(const [i,[name,alt,guid]] of fonts.entries()){
   const id=i+1,path='fonts/font'+id+'.odttf';
   if(!fontCache[i]){
-   const data=i===1&&nativeSong?nativeSong.slice():readFont(i);
+   const data=i===1&&nativeSong?nativeSong.slice():await readFont(i);
    const key=guid.replace(/-/g,'').match(/../g).reverse().map(h=>parseInt(h,16));
    for(let j=0;j<32;j++)data[j]^=key[j%16];
    fontCache[i]=data;
   }
   files.push(['word/'+path,fontCache[i]]);rs.push([id,'font',path]);
   table.push('<w:font w:name="'+name+'"><w:altName w:val="'+alt+'"/><w:family w:val="roman"/><w:embedRegular r:id="rId'+id+'" w:fontKey="{'+guid+'}" w:subsetted="0"/></w:font>');
- });
+ }
  links.push([links.length+1,'fontTable','fontTable.xml']);
  files.push(['word/fontTable.xml',xml+'<w:fonts xmlns:w="'+wns+'" xmlns:r="'+rns+'">'+table.join('')+'</w:fonts>'],['word/_rels/fontTable.xml.rels',rels(rs)]);
 }
-return function docx(m,nativeSong=null){
+return async function docx(m,nativeSong=null){
  const files=[],links=[[1,'styles','styles.xml'],[2,'footer','footer1.xml'],[3,'settings','settings.xml']];
  const g=m.geo,parts=[];
  function imageRun(url,w,h){
@@ -159,7 +159,7 @@ return function docx(m,nativeSong=null){
  files.push(['word/footer1.xml',xml+footerXml.split('%%FIELDS%%').join(footer)]);
  files.push(['word/styles.xml',xml+`<w:styles xmlns:w="${wns}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${fbody}</w:style><w:style w:type="paragraph" w:styleId="Footer"><w:name w:val="footer"/><w:basedOn w:val="Normal"/><w:pPr><w:snapToGrid w:val="0"/><w:jc w:val="left"/></w:pPr>${ffoot}</w:style></w:styles>`]);
  files.push(['word/settings.xml',xml+`<w:settings xmlns:w="${wns}">${m.embed?'<w:embedTrueTypeFonts/>':''}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`]);
- if(m.embed)addFonts(files,links,nativeSong);
+ if(m.embed)await addFonts(files,links,nativeSong);
  files.push(['_rels/.rels',rels([[1,'officeDocument','word/document.xml']])],['word/_rels/document.xml.rels',rels(links)]);
  const types=[['document','document.main'],['styles','styles'],['footer1','footer'],['settings','settings']];
  if(m.embed)types.push(['fontTable','fontTable']);

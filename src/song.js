@@ -13,16 +13,16 @@ async function useSong(bytes,automatic=false){
  $('songInfo').textContent='宋体 SimSun · 可嵌入';
  render();
 }
+async function fontBytes(name){
+ const response=await fetch('letterfont://local/'+name);
+ if(!response.ok)throw Error('字体不可用');
+ return new Uint8Array(await response.arrayBuffer());
+}
 async function loadSong(){
  if(window.webkit?.messageHandlers?.saveFile){
-  const bytes=async name=>{
-   const response=await fetch('letterfont://local/'+name);
-   if(!response.ok)throw Error('字体不可用');
-   return new Uint8Array(await response.arrayBuffer());
-  };
-  bytes('calibri').then(data=>new FontFace('Letter Calibri',data).load())
+  fontBytes('calibri').then(data=>new FontFace('Letter Calibri',data).load())
    .then(face=>{document.fonts.add(face);resetMetrics();render()}).catch(()=>{});
-  try{await useSong(await bytes('song'),true);return}catch(_){}
+  try{await useSong(await fontBytes('simsun'),true);return}catch(_){}
  }
  try{
   const face=await new FontFace('OriginalSong','local("SimSun"), local("宋体")').load();
@@ -37,8 +37,9 @@ $('songFile').onchange=async e=>{
 $('songPick').onclick=()=>$('songFile').click();
 
 function readFont(i){
- const rule=document.styleSheets[0].cssRules[i];
- return from64(rule.style.getPropertyValue('src').match(/base64,([A-Za-z0-9+/=]+)/)[1]);
+ const src=document.styleSheets[0].cssRules[i].style.getPropertyValue('src');
+ if(src.includes('letterfont:'))return fontBytes(i?'Song':'Fang');
+ return from64(src.match(/base64,([A-Za-z0-9+/=]+)/)[1]);
 }
 const writeLetter=makeDocx(letterTools,{logo,extra:%%EXTRA%%,footerXml:%%FOOTER%%,readFont});
 const docx=m=>writeLetter(m,nativeSong);

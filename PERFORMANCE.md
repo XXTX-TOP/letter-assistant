@@ -1,4 +1,14 @@
-# 工作联系函助手 1.1.2 性能与版式核验
+# 工作联系函助手 1.1.3 性能与版式核验
+
+## 1.1.3 Mac 内存复查
+
+在 1.1.2 发布后的原生全进程短测中发现，单文件网页中的字体文本明显增加 WebKit 内存。1.1.3 将仿宋和备用宋体作为包内原始字库，交由本地资源处理器按需加载，禁止读取任意路径。单文件离线版和 Windows 安装包继续自带字体。已验证有本机 SimSun 及模拟缺少该字体两条路径，分别三次启动与导出，两套内嵌字体校验通过。Mac 安装包从 13.90 MB 降到 11.82 MB。
+
+用隐藏窗口的独立原生进程测量，非持久化 WebKit 数据目录，在启动后第 4 至 11 秒取样。使用 macOS 的 ri_phys_footprint，合计测试进程与同时启动的 WebContent、Networking 和 GPU 三个辅助进程，结束后确认进程退出。1.1.2 单次为 317.6 MiB，1.1.3 两次为 197.8 和 198.3 MiB。两轮短窗 CPU 时间增量约占单核 0.14% 和 0.28%，受计时分辨率限制。仍高于 150 MB 内存建议值，真实可见窗口和长时稳定状态需要另测。
+
+同机三轮 didFinish 中位数 283 ms，100 页末段排版 P95 中位数 7 ms，10 页含本机宋体的首次与第二次 Word 生成中位数 498 / 2 ms。Edge 复测一轮，100 页排版 P95 为 3.4 ms，首次与第二次 10 页生成 378 / 2 ms，热缓存连续生成 100 份单页内存 Word 119 ms。另测了延后转换本机宋体的方案，内存收益有限且首次导出变慢，未采用。下文保留升级过程的可比数据。
+
+## 1.1.0 与 1.1.2 对比
 
 2026-12-13，在 Apple M5 Pro、macOS 27.3、arm64 上对比 1.1.0 与 1.1.2。使用合成文稿，测试不上传原件。常见操作里耗时最多的两项是预览反复测量相同段落、生成 Word 时反复压缩字库。
 
@@ -55,7 +65,7 @@ Edge 初始回收后 JS 堆 2.73 → 2.76 MB，测试结束回收后为 3.12 →
 ```sh
 python3 tests/templates.py
 python3 build_cloud.py
-python3 tests/cloud.py dist/LetterAssistant-1.1.2-Dot.zip
+python3 tests/cloud.py dist/LetterAssistant-1.1.3-Dot.zip
 npm install --no-save --ignore-scripts playwright-core@1.55.0
 node tests/editor.cjs dist/LetterAssistant.html msedge
 node tests/perf.cjs dist/LetterAssistant.html msedge
