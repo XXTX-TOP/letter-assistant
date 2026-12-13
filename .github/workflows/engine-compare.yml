@@ -1,0 +1,40 @@
+name: Compare document engines
+on:
+  push:
+    branches: [codex/letter-zip-bench]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  paired:
+    timeout-minutes: 14
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile the isolated Rust candidate and build the offline editor
+        run: |
+          rustup target add wasm32-unknown-unknown
+          rustc --version
+          rustc --edition 2021 --crate-type cdylib --target wasm32-unknown-unknown -C opt-level=3 -C panic=abort -C strip=symbols -C link-arg=-zstack-size=65536 tests/engine/crc.rs -o "$RUNNER_TEMP/crc.wasm"
+          npm install --ignore-scripts --no-save playwright-core@1.55.0
+          python3 build.py
+      - name: Alternate four engines for the same 10-page letter and synthetic photos
+        run: |
+          node tests/engine/bench.cjs "$RUNNER_TEMP"
+          python3 - "$RUNNER_TEMP/example.docx" <<'PY'
+          import sys,zipfile,xml.etree.ElementTree as ET
+          with zipfile.ZipFile(sys.argv[1]) as src:
+              assert src.testzip() is None
+              for name in src.namelist():
+                  if name.endswith(('.xml','.rels','.svg')):
+                      ET.fromstring(src.read(name))
+              assert sum(s.endswith('.odttf') for s in src.namelist())==2
+              assert sum(s.endswith('.jpeg') for s in src.namelist())==5
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: document-engine-timings
+          path: ${{ runner.temp }}/metrics.json
+          retention-days: 14
