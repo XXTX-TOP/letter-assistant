@@ -91,8 +91,8 @@ const projectPreview=(()=>{
   if(measuredWidth!==g.width){resetMetrics();measuredWidth=g.width}
   const pp=[[]],nextHeights=new Map(),issues=[];
   let used=0;
-  function size(s){
-   const key=s.replace(/ data-offset="\d+"| data-block="\d+" data-shift="\d+"/g,'');
+  const geometryKey=s=>s.replace(/ data-offset="\d+"| data-block="\d+" data-shift="\d+"/g,'');
+  function size(s,key=geometryKey(s)){
    let h=nextHeights.get(key)??heights.get(key);
    if(h===undefined){measure.innerHTML=s;h=measure.getBoundingClientRect().height}
    nextHeights.set(key,h);return h;
@@ -136,17 +136,29 @@ const projectPreview=(()=>{
     const s=at(lo);put(s);offset+=positions[index+lo]-positions[index];index+=lo;next();
    }
   }
+  const paragraphs=[];
   m.items.forEach((b,i)=>{b.previewIndex=i});
+  if(m.items.length>=24){
+   measureParagraphs(measure,nextHeights,add=>{
+    m.items.forEach((b,i)=>{
+     if(b.type!=='p'||b.text.length>2000)return;
+     const html=single(b),key=geometryKey(html);
+     paragraphs[i]={html,key};
+     add(key,html);
+    });
+   });
+  }
+  const measured=(b,i)=>paragraphs[i]?size(paragraphs[i].html,paragraphs[i].key):size(single(b));
   m.items.forEach((b,i)=>{
    if(b.pageBefore)next();
    if(b.type==='grid'){grid(b);return}
-   const html=single(b),h=size(html);
+   const html=paragraphs[i]?.html??single(b),h=size(html,paragraphs[i]?.key);
    let reserve=0;
    // Reserve the entire connected signature/receipt block, even after a closing or heading.
    for(let j=i+1;j<m.items.length&&m.items[j-1].keep&&reserve<room&&j<=i+8;j++){
     const after=m.items[j];
     reserve+=after.type==='grid'?size(tableOpen(after)+row(after,0)+row(after,1)+'</table>'):
-     after.type==='p'&&!after.together?Math.min(size(single(after)),after.line*px*2):size(single(after));
+     after.type==='p'&&!after.together?Math.min(measured(after,j),after.line*px*2):measured(after,j);
    }
    if(used&&h+reserve<=room&&used+h+reserve>room&&(!b.flow||b.keep||b.together||h<=b.line*px*2.25))next();
    if(b.type==='p'&&!b.together&&h>b.line*px*2.25&&used+h>room)split(b);

@@ -6,10 +6,10 @@ const textMarks=(()=>{
  const validColor=s=>typeof s==='string'&&/^(?:[0-9A-F]{6})?$/.test(s);
  const own=(o,k)=>Object.hasOwnProperty.call(o,k);
  function lookup(doc,key){
-  if(!/^[a-z][a-zA-Z0-9]*(?:\.(?:[a-zA-Z][a-zA-Z0-9]*|\d{1,4})){0,6}$/.test(key)||key.split('.').some(k=>['url','format','marks','photos','pics'].includes(k)))return;
+  if(!/^[a-z][a-zA-Z0-9]*(?:\.(?:[a-zA-Z][a-zA-Z0-9]*|\d{1,4})){0,6}$/.test(key))return;
   let value=doc;
   for(const k of key.split('.')){
-   if(!value||typeof value!=='object'||!own(value,k))return;
+   if(['url','format','marks','photos','pics'].includes(k)||!value||typeof value!=='object'||!own(value,k))return;
    value=value[k];
   }
   return typeof value==='string'?value:undefined;
@@ -159,7 +159,7 @@ const textMarks=(()=>{
  // Locate a literal input within a generated label, trimming only surrounding
  // whitespace. Never style repeated words by global replacement.
  function bind(doc,s,keys,cursors={},after=0,spans=null){
-  if(!doc.marks)return [];
+  if(!doc.marks||!spans&&!keys.some(key=>doc.marks[key]))return [];
   const out=[];
   for(const key of keys){
    const list=doc.marks[key];

@@ -320,8 +320,10 @@ projectUI=(()=>{
   try{
    const d=api.normalize(get()),m=api.model(d);
    reflectCenter(d);special.update(d);
-   $('docCount').textContent=Array.from((m.resident?m.items.map(i=>i.text).join(''):d.body).replace(/\s+/g,'')).length+' 字';
-    $('rowCount').textContent=d.rows.length?d.rows.length+' 行':'选填';
+   const count=layout.characters(m.resident?m.items.map(i=>i.text).join(''):d.body)+' 字';
+   const rows=d.rows.length?d.rows.length+' 行':'选填';
+   if($('docCount').textContent!==count)$('docCount').textContent=count;
+   if($('rowCount').textContent!==rows)$('rowCount').textContent=rows;
    if(warned){$('report').hidden=true;warned=false}
    return projectPreview.render(m,target);
   }catch(e){

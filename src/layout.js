@@ -55,6 +55,11 @@ const northLayout=(()=>{
   }
   return indices.subarray(0,n+1);
  }
- return Object.freeze({units,profiles,apply,page,title,positions});
+ // Count Unicode characters without allocating an array for every glyph.
+ // The editor measures ranges in UTF-16, but displays one unit per scalar.
+ function characters(s){
+  return s.replace(/\s|[\ud800-\udbff](?=[\udc00-\udfff])/g,'').length;
+ }
+ return Object.freeze({units,profiles,apply,page,title,positions,characters});
 })();
 if(typeof module!=='undefined')module.exports=northLayout;

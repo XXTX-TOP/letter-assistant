@@ -19,6 +19,7 @@ const original=prepare(manual).d;
 assert.deepEqual(prepare(original).d,original);
 console.log('Offline engine numbering, dates, validation and round-trip OK');
 const layout=require('../src/layout.js');
+assert.equal(layout.characters('甲🌲\t🌲 乙　\n'),4);
 assert.equal(layout.units.emu(1440),914400);
 assert.equal(layout.units.mm(1440),25.4);
 assert.equal(layout.units.px(1440),96);

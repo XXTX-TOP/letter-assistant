@@ -102,6 +102,27 @@ function previewBlock(b,geo,marks){
 // Retain one full measurement table and the current suffix, never an edit history.
 let heights=new Map(),measuredWidth=0,bodyPlan=null,projectUI;
 function resetMetrics(){heights=new Map();measuredWidth=0;bodyPlan=null}
+// Measure independent single-root paragraphs in bounded groups. Reading the
+// first box flushes the group's layout. No height is estimated, and headings,
+// tables, pictures and page breaks are still placed by the ordinary paginator.
+function measureParagraphs(measure,known,collect){
+ let batch=new Map();
+ function finish(){
+  if(!batch.size)return;
+  measure.innerHTML=Array.from(batch.values()).join('');
+  const nodes=measure.children;
+  if(nodes.length===batch.size){
+   let index=0;
+   for(const key of batch.keys())known.set(key,nodes[index++].getBoundingClientRect().height);
+  }
+  batch.clear();
+ }
+ collect((key,value)=>{
+  if(!known.has(key)&&!heights.has(key))batch.set(key,value);
+  if(batch.size>=96)finish();
+ });
+ finish();
+}
 const frameMarkup=new WeakMap(),frameCursors=new WeakMap();
 // A body-only edit can replace the text of a single measured paragraph.
 // Only use this path when all its neighbours, offsets, page count and styles
@@ -127,7 +148,15 @@ function patchPlainParagraph(frame,before,after){
  }
  return false;
 }
-function updateSheets(pp,m,px,skip,prior,until=pp.length){
+// A length-changing insertion can converge on the old page boundary. The
+// remaining characters are identical but all their selection offsets moved.
+// Retain the actual DOM and update only its cursor positions.
+function shiftedParts(parts,by){
+ if(!by)return parts;
+ return parts.map(s=>s.startsWith('<div data-offset="')?
+  s.replace(/^<div data-offset="(\d+)"/,(_,n)=>'<div data-offset="'+(Number(n)+by)+'"'):s);
+}
+function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0){
  const root=$('sheets'),g=m.geo;
  const css=`width:${g.w*px}px;height:${g.h*px}px;padding:${(g.printTop||g.t)*px}px ${g.r*px}px ${g.b*px}px ${g.l*px}px`;
  const header=m.header&&m.project?projectPreview.header(m):'';
@@ -135,7 +164,16 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length){
  document.body.classList.toggle('landscapePaper',!!g.landscape);
  while(root.childElementCount>pp.length)root.lastElementChild.remove();
  pp.forEach((parts,i)=>{
-  if(i<skip||i>=until)return;
+  if(i<skip)return;
+  if(i>=until){
+   if(!move)return;
+   const frame=root.children[i],nodes=frameCursors.get(frame),markup=frameMarkup.get(frame);
+   if(nodes&&markup){
+    for(const node of nodes)node.dataset.offset=String(Number(node.dataset.offset)+move);
+    frameMarkup.set(frame,markup.replace(/<div data-offset="(\d+)"/g,(_,n)=>'<div data-offset="'+(Number(n)+move)+'"'));
+    return;
+   }
+  }
   const footer=m.project?projectPreview.footer(m,i+1,pp.length):`<div class="pagenum ${m.footerMode}" style="bottom:${g.footer/20+13.1}pt">第<span class="latin"> ${i+1} </span>页<span class="latin"> </span>共<span class="latin"> ${pp.length} </span>页</div>`;
   const markup=`<article class="paper" style="${css}">${header}${parts.join('')}${footer}</article>`;
   let frame=root.children[i];
@@ -217,13 +255,24 @@ function render(target,m){
   if(used+h>room)next();
   pp[pp.length-1].push(s);used+=h;
  }
+ const letterPara=(text,offset,head,marks,at=0)=>'<div '+(offset>=0?'data-offset="'+offset+'" ':'')+'class="para'+(head?' head':'')+'">'+textMarks.html(text,offset>=0?m.marks?.body:marks,esc,offset>=0?offset:at)+'</div>';
+ // Prime cold runs only. Local updates retain the checkpoints and measure
+ // just the short suffix, including its potentially fragmented last paragraph.
+ if(!prior&&m.body.length>=24&&m.body.length>heights.size&&!m.marks?.body?.length){
+  measureParagraphs(measure,nextHeights,add=>{
+   for(const s of m.body)if(s.length<=1200){
+    const html=letterPara(s,0,isHeading(s));
+    add(html.slice(html.indexOf('class=')),html);
+   }
+  });
+ }
  function para(s,reserve=0,offset=-1,marks=null){
   let start=0;
   let first=true;
   const isH=isHeading(s);
   let positions=null,index=0;
   function split(){positions=northLayout.positions(s)}
-  const wrap=text=>'<div '+(offset>=0?'data-offset="'+offset+'" ':'')+'class="para'+(!first||isH?' head':'')+'">'+textMarks.html(text,offset>=0?m.marks?.body:marks,esc,offset>=0?offset:start)+'</div>';
+  const wrap=text=>letterPara(text,offset,!first||isH,marks,start);
   const prefix=n=>wrap(s.slice(positions[index],positions[index+n]));
   if(s.length>1200)split();
   while(!positions||index<positions.length-1){
@@ -257,28 +306,30 @@ function render(target,m){
  const end=tail.map((t,i)=>'<div class="para" data-source="'+(i||!m.closing?'attachment':'closing')+'">'+textMarks.html(t,tailMarks[i],esc)+'</div>').join('')+sig;
  if(!m.body.length)put('<div class="para dim" data-offset="0">在左侧填写正文，内容将在这里自动排版。</div>');
  const endSize=size(end);
- // Rejoin the previous pagination only when text offsets, line index, page
- // position and all layout inputs agree. Do not depend on hash equality.
+ // Rejoin only at a verified common suffix with the same line, page,
+ // vertical position and styling. Offset shifts never reuse marked text.
  let sameFrom=Infinity,reusedFrom=null;
- if(prior&&prior.noBlocks&&!blocks.length&&end===prior.end&&source.length===prior.source.length&&
+ const move=prior?source.length-prior.source.length:0;
+ if(prior&&prior.noBlocks&&!blocks.length&&end===prior.end&&(!move||!m.marks?.body?.length)&&
   m.body.length===prior.lines.length&&prior.points.length>points.length+1){
   sameFrom=source.length;
   const from=point?.offset||0;
-  while(sameFrom>from&&source.charCodeAt(sameFrom-1)===prior.source.charCodeAt(sameFrom-1))sameFrom--;
+  while(sameFrom>from&&sameFrom>move&&source.charCodeAt(sameFrom-1)===prior.source.charCodeAt(sameFrom-1-move))sameFrom--;
  }
  let searchAt=point?.searchAt??0,characters=point?.characters??0;
  for(let i=point?.index??0;i<m.body.length;i++){
   const s=m.body[i],offset=source.indexOf(s,searchAt);
   if(track&&i&&i%32===0){
    const old=searchAt>=sameFrom&&prior.points[points.length];
-   if(old&&old.index===i&&old.offset===offset&&old.searchAt===searchAt&&old.page===pp.length-1&&old.used===used){
+   if(old&&old.index===i&&old.offset+move===offset&&old.searchAt+move===searchAt&&old.page===pp.length-1&&old.used===used){
     const current=pp[old.page],delta=characters-old.characters,shift=current.length-old.count;
-    pp[old.page]=current.concat(prior.pp[old.page].slice(old.count));
+    pp[old.page]=current.concat(shiftedParts(prior.pp[old.page].slice(old.count),move));
     reusedFrom=old.page+1;
-    pp=pp.concat(prior.pp.slice(reusedFrom));
+    const tailPages=prior.pp.slice(reusedFrom);
+    pp=pp.concat(move?tailPages.map(page=>shiftedParts(page,move)):tailPages);
     for(let j=old.slot;j<prior.points.length;j++){
      const p=prior.points[j];
-     points.push({...p,characters:p.characters+delta,count:p.count+(p.page===old.page?shift:0)});
+     points.push({...p,offset:p.offset+move,searchAt:p.searchAt+move,characters:p.characters+delta,count:p.count+(p.page===old.page?shift:0)});
     }
     characters=prior.characters+delta;
     break;
@@ -286,7 +337,7 @@ function render(target,m){
    points.push({index:i,slot:points.length,offset,searchAt,characters,page:pp.length-1,count:pp[pp.length-1].length,used});
   }
   // Match the previous Array.from count, including astral characters.
-  characters+=s.replace(/\s|[\ud800-\udbff](?=[\udc00-\udfff])/g,'').length;
+  characters+=layout.characters(s);
   searchAt=offset+s.length;
   para(s,isHeading(s)?36:i===m.body.length-1&&!blocks.length&&endSize<room*.65?endSize:0,offset);
  }
@@ -308,7 +359,7 @@ function render(target,m){
  heights=nextHeights;
  // A change in the total page count also invalidates every preceding footer.
  const unchangedPages=prior&&prior.pp.length===pp.length;
- updateSheets(pp,m,px,unchangedPages&&point?point.page:0,unchangedPages?prior.pp:null,reusedFrom??pp.length);
+ updateSheets(pp,m,px,unchangedPages&&point?point.page:0,unchangedPages?prior.pp:null,reusedFrom??pp.length,move);
  bodyPlan=track?{format,header,source,lines:m.body,pp,points,characters,end,noBlocks:!blocks.length,reusedFrom,base:point||reusedFrom?prior.base:nextHeights}:null;
  zoom();desk.scrollTop=oldY;desk.scrollLeft=oldX;followInput(target);countPages();
 }
