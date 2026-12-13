@@ -137,7 +137,7 @@ const dispatchHub=(()=>{
   }
   if(s.unknown)summary.append(el('span','late',s.unknown+' 份缺项目或房号，未计户数'));
   message(from&&to&&from>to?'起始日期不得晚于结束日期。':
-   '仅保存在本机。生成、复制和保存均不自动登记发出。户数按已发出的项目与房号去重，撤回另列。',!!(from&&to&&from>to));
+   (window.letterVault?.active?'已连接同步目录。':'保存在本机。')+'生成、复制和保存均不自动登记发出。整改户数按项目与房号去重，撤回另列。',!!(from&&to&&from>to));
   list.replaceChildren();
   const target=filtered.find(r=>r.id===selected)||filtered[0];
   if(target&&filtered.indexOf(target)>=shown)shown=filtered.indexOf(target)+1;

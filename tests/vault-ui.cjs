@@ -1,0 +1,96 @@
+'use strict';
+require('./hosted-only.cjs');
+const assert=require('node:assert/strict');
+const {pathToFileURL}=require('node:url');
+const {chromium}=require('playwright-core');
+const {createHash,randomUUID}=require('node:crypto');
+const sha=d=>createHash('sha256').update(d).digest('hex');
+// Two offline ledgers and an intentionally slow in-memory directory. Native
+// crypto and file coordination are checked independently on macOS runners.
+(async()=>{
+ const browser=await chromium.launch({channel:'chrome'});
+ const objects=new Map(),pending=new Map(),errors=[];
+ const chunk=240;
+ async function createPage(){
+  const tab=await browser.newPage({offline:true});
+  tab.setDefaultTimeout(12000);
+  tab.on('pageerror',e=>errors.push(e.message));
+  tab.on('request',r=>{if(/^https?:/i.test(r.url()))errors.push('network request')});
+  await tab.exposeFunction('simulatedDrive',async({op,token,index,size,id,part,data,last})=>{
+   const name=token+(index?'.lar':'.lad');
+   if(op==='status')return {connected:false};
+   if(op==='connect')return {id:'a'.repeat(64),connected:true,cloud:false,remembered:false};
+   if(op==='disconnect')return {connected:false,forgot:true};
+   if(op==='list')return [...objects.keys()].filter(k=>k.endsWith('.lar')).map(k=>k.slice(0,64));
+   if(op==='write'||op==='open'){
+    const write=op==='write';
+    if(write&&objects.has(name))return {name,id:'',size,chunk};
+    if(!write&&!objects.has(name))return {error:'等待同步',waiting:true};
+    const fd=randomUUID(),buf=write?Buffer.alloc(size):objects.get(name);
+    pending.set(fd,{name,buf,at:0});
+    return {id:fd,name,chunk,size:buf.length};
+   }
+   if(op==='cancel'){pending.delete(id);return true}
+   const tx=pending.get(id);
+   if(op==='commit'){
+    assert.equal(sha(tx.buf),tx.name.slice(0,64));
+    objects.set(tx.name,tx.buf);pending.delete(id);return true;
+   }
+   assert.equal(tx.at,part*chunk);
+   if(op==='push'){tx.at+=Buffer.from(data,'base64').copy(tx.buf,tx.at);return tx.at}
+   if(op==='pull'){
+    const piece=tx.buf.subarray(tx.at,tx.at+chunk);tx.at+=piece.length;
+    if(last)pending.delete(id);return piece.toString('base64');
+   }
+   throw Error('unexpected operation');
+  });
+  await tab.addInitScript(()=>{window.webkit={messageHandlers:{letterVault:{postMessage:v=>window.simulatedDrive(v)}}}});
+  await tab.goto(pathToFileURL(process.argv[2]).href);
+  await tab.waitForSelector('.paper');
+  await tab.evaluate(()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok())))));
+  assert.equal(await tab.evaluate(()=>!!filing.database),false);
+  return tab;
+ }
+ const connect=async p=>{
+  await p.click('#filingButton');await p.click('#archiveBackup');await p.click('#vaultConnect');
+  await p.waitForFunction(()=>letterVault.active&&!letterVault.busy);
+  await p.evaluate(()=>letterVault.sync());
+ };
+ const read=tab=>tab.evaluate(async()=>await filing.summary());
+ try{
+  const left=await createPage();
+  await left.evaluate(async()=>{
+   const d=getDraft();d.subject='检查';d.body='合成样本。';
+   await filing.message('现场联系',d)();
+  });
+  await connect(left);
+  assert.equal(objects.size,3,await left.innerText('#vaultMessage'));
+  const right=await createPage();
+  await connect(right);
+  const [r]=await read(right);
+  assert.equal(r.mode,'copied');assert.equal(r.sent,undefined);
+  const event=async(tab,note)=>{
+   await tab.evaluate(async note=>{
+    const row=(await filing.summary())[0];
+    await filing.append(row.id,{action:'memo',note,when:dispatchRules.local(),actor:'示例'},row.events);
+   },note);
+  };
+  await event(left,'修改说明甲');
+  await left.evaluate(()=>letterVault.sync());
+  assert.equal(objects.size,4,'one more manifest only');
+  await right.evaluate(()=>letterVault.sync());
+  assert.equal((await read(right))[0].events,1);
+  // Same revision, incompatible memo. The two independent versions must
+  // survive, with no os- or wall-clock-based last-writer-wins.
+  await event(left,'冲突甲');await event(right,'冲突乙');
+  await left.evaluate(()=>letterVault.sync());await right.evaluate(()=>letterVault.sync());
+  await left.evaluate(()=>letterVault.sync());
+  for(const [tab,expected] of [[left,'冲突甲'],[right,'冲突乙']]){
+   assert.equal(await tab.evaluate(async id=>(await filing.history(id)).at(-1).event.note,r.id),expected);
+   assert.match(await tab.innerText('#vaultDiff'),/冲突甲/);
+   assert.match(await tab.innerText('#vaultDiff'),/冲突乙/);
+  }
+  assert.equal(objects.size,6);assert.equal(pending.size,0);assert.deepEqual(errors,[]);
+  console.log('Two synthetic ledgers, immutable deduplication, history extension and divergent concurrent edits confirmed.');
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

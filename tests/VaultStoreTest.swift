@@ -1,0 +1,77 @@
+import Foundation
+import CryptoKit
+
+@main struct VaultStoreTest {
+    static func digest(_ b:Data)->String {SHA256.hash(data:b).map{String(format:"%02x",$0)}.joined()}
+    static func main() async throws {
+        let env=ProcessInfo.processInfo.environment
+        precondition(env["GITHUB_ACTIONS"]=="true" && env["RUNNER_ENVIRONMENT"]=="github-hosted")
+        let fm=FileManager.default
+        let place=fm.temporaryDirectory.appendingPathComponent("DriveTests-"+UUID().uuidString,isDirectory:true)
+        try fm.createDirectory(at:place,withIntermediateDirectories:true)
+        defer {try? fm.removeItem(at:place)}
+        let suite="temporary.letter.tests."+UUID().uuidString
+        let host=VaultStore(suite:suite),peer=VaultStore(suite:suite)
+        let pass=UUID().uuidString
+        let initial=try VaultStore.target(place)
+        precondition(!initial.existing)
+        let access=try await host.connect(initial,password:pass,remember:false)
+        precondition(!access.remembered && !access.cloud)
+        let join=try VaultStore.target(access.url)
+        precondition(join.existing)
+        do {
+            _=try await peer.connect(join,password:"different synthetic password",remember:false)
+            fatalError("unexpected unlock")
+        }catch VaultFailure.password {}
+        let remote=try await peer.connect(join,password:pass,remember:false)
+        precondition(remote.id==access.id)
+        let payload=Data((0..<(2*384*1024+65)).map{UInt8(truncatingIfNeeded:$0*37)})
+        let sha=digest(payload)
+        let first=try await host.begin(sha:sha,index:true,size:payload.count)
+        do {
+            _=try await host.append(first.id,part:1,encoded:"AA==")
+            fatalError("out of order")
+        }catch VaultFailure.invalid {}
+        await host.cancel(first.id)
+        let before=try await host.listing();precondition(before.isEmpty)
+        let ticket=try await host.begin(sha:sha,index:true,size:payload.count)
+        for i in 0..<3 {
+            let slice=payload[i*ticket.chunk..<min((i+1)*ticket.chunk,payload.count)]
+            let count=try await host.append(ticket.id,part:i,encoded:slice.base64EncodedString())
+            precondition(count==slice.endIndex)
+        }
+        try await host.commit(ticket.id)
+        let repeatTicket=try await host.begin(sha:sha,index:true,size:payload.count)
+        precondition(repeatTicket.id=="" && !ticket.name.contains(sha))
+        let list=try await peer.listing();precondition(list.count==1)
+        let address=access.url.appendingPathComponent(ticket.name)
+        let encrypted=try Data(contentsOf:address)
+        precondition(encrypted.count==payload.count+28*3 && encrypted.range(of:payload.prefix(100))==nil)
+        func fetch()async throws->Data {
+            let job=try await peer.openFile(list[0],index:true)
+            var result=Data()
+            for i in 0..<3 {
+                let encoded=try await peer.read(job.id,part:i)
+                result.append(Data(base64Encoded:encoded)!)
+            }
+            return result
+        }
+        let answer=try await fetch()
+        precondition(answer==payload)
+        let unit=ticket.chunk+28
+        for damage in [Data(encrypted.dropLast(1)),Data(encrypted.prefix(unit*2)),
+                       Data(encrypted[unit..<2*unit])+encrypted.prefix(unit)+encrypted.suffix(from:2*unit)] {
+            try damage.write(to:address,options:.atomic)
+            do {_=try await fetch();fatalError("accepted changed ciphertext")}catch VaultFailure.corrupt {}
+        }
+        try fm.removeItem(at:address)
+        let elsewhere=place.appendingPathComponent("external")
+        try encrypted.write(to:elsewhere)
+        try fm.createSymbolicLink(at:address,withDestinationURL:elsewhere)
+        do {_=try await fetch();fatalError("accepted link")}catch VaultFailure.changed {}
+        let initialMarker=access.url.appendingPathComponent(VaultStore.marker)
+        try Data("changed marker".utf8).write(to:initialMarker,options:.atomic)
+        do {_=try await host.listing();fatalError("changed folder")}catch is VaultFailure {}
+        print("Offline native sync: independent unlock, ordered blocks, no duplicate upload, tamper and link rejection")
+    }
+}

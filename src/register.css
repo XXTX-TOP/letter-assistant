@@ -86,3 +86,6 @@
 .packResult{padding:15px 22px;background:var(--subtle);border-top:1px solid var(--line);min-height:60px;font-size:13px;line-height:1.6}
 #packInfo{flex:1;min-width:160px;overflow-wrap:anywhere}
 #packInfo.error{color:var(--danger)}
+#vaultMessage.error,#vaultDiff p,#filingButton[data-sync]{color:var(--danger)}
+#filingButton[data-sync]::after{content:' · 同步待核'}
+#dispatchDialog #vaultDiff p{padding-top:6px;font-size:12px;overflow-wrap:anywhere}

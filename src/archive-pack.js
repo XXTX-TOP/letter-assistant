@@ -275,10 +275,13 @@ const archivePack=(()=>{
   async function restore(){
    ensure(!busy,'该备份已提交，请重新选择文件。');busy=true;
    const changes=await compare(true);
-   if(changes.added||changes.extended||changes.repair)document.dispatchEvent(new CustomEvent('filingchange',{detail:null}));
+   if(changes.added||changes.extended||changes.repair){
+    document.dispatchEvent(new CustomEvent('filingchange',{detail:null}));
+    if(source!=='自动同步')document.dispatchEvent(new CustomEvent('filingbatch',{detail:[...records.keys()]}));
+   }
    return changes;
   }
-  return {preview,restore};
+  return {preview,restore,keys:[...records.values()].map(({row})=>[row.id,row.events])};
  }
  // Native Windows 1.6.1 uses an immutable three-file record folder. Import
  // only explicitly selected files. Ignore paths outside the selected groups.

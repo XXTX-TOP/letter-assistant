@@ -14,6 +14,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 #endif
     private let updates = UpdateMenu()
     private lazy var peers = NativePeer(page)
+    private lazy var vault = NativeVault(page)
     let page = Bundle.main.url(forResource:"LetterAssistant",withExtension:"html")!
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
@@ -36,6 +37,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         config.userContentController.addScriptMessageHandler(media,contentWorld:.page,name:"photoThumbnail")
         config.userContentController.add(self,name:"saveFile")
         config.userContentController.addScriptMessageHandler(NativeFiles(page),contentWorld:.page,name:"fileStream")
+        config.userContentController.addScriptMessageHandler(vault,contentWorld:.page,name:"letterVault")
         if #available(macOS 12,*) {
             config.userContentController.addScriptMessageHandler(peers,contentWorld:.page,name:"letterPeer")
         }
@@ -93,8 +95,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         confirmClose() ? .terminateNow : .terminateCancel
     }
     func applicationDidBecomeActive(_ notification: Notification) { updates.activated() }
-    func applicationWillTerminate(_ notification: Notification) { peers.finish();updates.applyOnExit() }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {peers.finish()}
+    func applicationWillTerminate(_ notification: Notification) { peers.finish();vault.stopWatching();updates.applyOnExit() }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {peers.finish();vault.suspendTransfer()}
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
     func webView(_ webView:WKWebView, decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping (WKNavigationActionPolicy)->Void) {
         decisionHandler(action.request.url?.resolvingSymlinksInPath() == page.resolvingSymlinksInPath() ? .allow : .cancel)

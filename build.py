@@ -15,7 +15,7 @@ parts = ('header.html','layout.js','font-library.js','marks.js','letter.js','rec
          'vendor/inflate.js','word-archive.js','word-style.js','word-forms.js','word-source.js','word-letter.js',
          'word-review.js','word-view.js','preview-selection.js','marks-ui.js','workspace.js','draft-shelf.js','preflight.js','register.js','filing.js','archive-pack.js','save-client.js','editor.js','word-editor.js','daily-ui.js','contract-ui.js','forms-ui.js','notice-editor.js','team-editor.js','project-special.js','project-editor.js','backup-ui.js','register-ui.js')
 if native:
-    parts += ('peer-state.js','peer.js','mac-workspace.js')
+    parts += ('peer-state.js','peer.js','mac-vault.js','mac-workspace.js')
 html='\n'.join((src/p).read_text(encoding='utf-8') for p in parts)+'\n</script>\n</body>\n</html>\n'
 version=json.loads((root/'.codex-plugin/plugin.json').read_text(encoding='utf-8'))['version']
 html=html.replace('%%VERSION%%',version)
