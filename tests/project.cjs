@@ -8,7 +8,8 @@ const p=require('../src/project.js'),rect=require('../src/rectification.js'),wor
 const req=require('../src/request.js');
 const {prepare,render}=require('../src/engine.cjs');
 const {groups,items,standards,layouts}=p.catalog;
-assert.equal(groups.size,10);
+assert.equal(groups.size,11);
+assert.deepEqual(groups.get('电梯安全管理'),require('../src/forms.js').elevator);
 assert.equal(items.size,141);
 assert.equal(p.catalog.pins.length,47);
 assert.equal(groups.get('标准公文').length,15);
