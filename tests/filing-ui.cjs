@@ -46,7 +46,9 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
   let versions=await list();
   assert.equal(versions.length,3);assert(versions[1].sent&&!versions[0].sent&&!versions[2].sent);
   await shot('letter');
+  assert.equal(await p.evaluate(async id=>(await filing.draft(await filing.read('rows',id))).body,rows[1].id),'请协助核对进度及交付时间。');
   await p.click('#archiveEdit');
+  await p.waitForSelector('#dispatchDialog',{state:'hidden'});
   assert.equal(await p.inputValue('#body'),'请协助核对进度及交付时间。');
   await p.reload();await p.waitForSelector('.paper');assert.equal((await list()).length,3);
   await p.evaluate(async()=>{
@@ -92,6 +94,7 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
   await p.click('#archiveAction');await p.fill('#archive-channel','当面');await p.fill('#archive-actor','经办甲');
   await p.fill('#archive-proof','签收记录样例');await p.fill('#archive-due','2020-01-01');await p.click('#archiveConfirm');
   await p.waitForFunction(()=>document.querySelector('.archiveDetail')?.textContent.includes('当面'));
+  await p.waitForFunction(()=>document.querySelector('.archiveRow[aria-current=true] em')?.textContent.includes('已发出'));
   const id=(await list())[0].id;
   await p.evaluate(async id=>{
    const details={when:dispatchRules.local(),proof:'复查记录样例',actor:'经办乙'};
