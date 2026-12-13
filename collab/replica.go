@@ -73,8 +73,31 @@ func (s *session) setConflicts(changes []conflict) {
 			}
 			check[key] = true
 			mine, other := field(s.working.fields, c.path), field(s.confirmed.fields, c.path)
-			if !mine.equal(other) {
+			if mine.equal(other) {
+				continue
+			}
+			// A whole draft, table, or annotation already contains the
+			// dependent rows. Never offer a contradictory child choice.
+			blocked := false
+			for i := 0; i < len(out); {
+				prior := strings.Join(out[i].path, "/")
+				if prior == "" || strings.HasPrefix(key, prior+"/") {
+					blocked = true
+					break
+				}
+				if key == "" || strings.HasPrefix(prior, key+"/") {
+					out = append(out[:i], out[i+1:]...)
+				} else {
+					i++
+				}
+			}
+			if !blocked {
 				out = append(out, conflict{c.path, mine, other})
+			}
+			if len(out) > 32 {
+				s.conflicts = []conflict{{nil, field(s.working.fields, nil), field(s.confirmed.fields, nil)}}
+				s.conflictKey = randomHex(12)
+				return
 			}
 		}
 	}
@@ -126,9 +149,21 @@ func (s *session) resolve(cmd command) error {
 	if cmd.Key != s.conflictKey || len(s.conflicts) == 0 {
 		return errors.New("冲突已发生变化，请重新核对。")
 	}
+	// The revision-scoped key binds the index to exactly the comparison
+	// the editor saw. An old all-or-nothing client may resolve just one row.
+	at := 0
+	if cmd.Index != nil {
+		at = *cmd.Index
+	} else if len(s.conflicts) != 1 {
+		return errors.New("请逐项核对需要保留的内容。")
+	}
+	if at < 0 || at >= len(s.conflicts) {
+		return errProtocol
+	}
+	prior := s.working
 	switch cmd.Choice {
 	case "remote":
-		next, e := useRemote(s.working, s.confirmed, s.conflicts)
+		next, e := useRemote(s.working, s.confirmed, s.conflicts[at:at+1])
 		if e != nil {
 			return e
 		}
@@ -137,9 +172,14 @@ func (s *session) resolve(cmd command) error {
 	default:
 		return errProtocol
 	}
-	s.conflicts = nil
+	copy(s.conflicts[at:], s.conflicts[at+1:])
+	s.conflicts[len(s.conflicts)-1] = conflict{}
+	s.conflicts = s.conflicts[:len(s.conflicts)-1]
 	s.conflictKey = ""
-	s.display()
+	s.setConflicts(nil)
+	if !same(prior, s.working) {
+		s.display()
+	}
 	return s.flush()
 }
 func (s *session) restore(token string) error {

@@ -152,15 +152,17 @@ window.letterPeers=(()=>{
   }else{
    if(s.phase==='offline'||s.phase==='ended'||!joined)nodes.push(note(peer.status(s)));
    if(s.conflicts.length){
-    const box=element('div','','peerVerify');
-    box.append(element('b','以下修改需要你确认'));
-    for(const c of s.conflicts)box.append(element('p',c.field),note('我的内容　'+c.local),note('对方内容　'+c.remote));
-    const resolve=choice=>{
-     if(pendingEdit||s.serial!==serial)return trouble('请等本机输入同步后核对。');
-     if(confirm('对以上 '+s.conflicts.length+' 处冲突全部采用'+(choice==='local'?'本机':'对方')+'内容？'))send({cmd:'resolve',choice,key:s.choiceKey});
-    };
-    box.append(action('保留我的',()=>resolve('local')),action('采用对方的',()=>resolve('remote')));
-    nodes.push(box);
+    nodes.push(note('请逐项选择要保留的内容。全部核对后，未同步的修改将一起提交。'));
+    s.conflicts.forEach((c,i)=>{
+     const box=element('div','','peerVerify');
+     box.append(element('b',(i+1)+' / '+s.conflicts.length+'　'+c.field),note('我的内容　'+c.local),note('对方内容　'+c.remote));
+     const resolve=choice=>{
+      if(pendingEdit||ime||deferred||s.serial!==serial||current?.choiceKey!==s.choiceKey)return trouble('请等本机输入同步后核对。');
+      if(confirm('将“'+c.field+'”采用'+(choice==='local'?'本机':'对方')+'内容？'))send(peer.decision(s,i,choice));
+     };
+     box.append(action('保留我的',()=>resolve('local')),action('采用对方的',()=>resolve('remote')));
+     nodes.push(box);
+    });
    }
    nodes.push(element('h3','本次参与者'));
    for(const p of s.people){
@@ -184,9 +186,13 @@ window.letterPeers=(()=>{
  function drawHistory(){
   if(!showHistory||panel.hidden){activity.replaceChildren();return}
   const list=[note(entries.length?'近期修改摘要 · 连续输入会合并。恢复只作用于自己改过且未被覆盖的内容。':'还没有已确认的修改。')];
+  if(entries.length)list.push(action('另存修改摘要',()=>{
+   const text=peer.summary(entries);
+   download(new Blob(['\uFEFF',text],{type:'text/plain;charset=utf-8'}),'同网协作修改摘要-'+letterTools.today()+'.txt');
+  },'link'));
   for(const e of entries){
    const row=element('article');
-   row.append(element('b',peer.name(e.actor)+'　'+e.time));
+   row.append(element('b',peer.name(e.actor)+'　'+e.time+peer.revision(e)));
    for(const c of e.changes)row.append(element('p',peer.compact(c)));
    if(e.count>e.changes.length)row.append(note('另有 '+(e.count-e.changes.length)+' 处修改'));
    if(e.own)row.append(action('恢复这次修改前的内容',()=>{
@@ -219,7 +225,7 @@ window.letterPeers=(()=>{
   redraw();
  }
  function accept(d){
-  if(!ready()||!confirm('打开对方共享的“'+(d.kind||'工作联系函')+'”并在本机暂存？当前文稿不会发送。可取消并先保存本机草稿。'))return false;
+  if(!ready(true)||!confirm('打开对方共享的“'+(d.kind||'工作联系函')+'”并在本机暂存？当前文稿不会发送。可取消并先保存本机草稿。'))return false;
   if(d.format===projectDocs.format)return projectUI.choose(d.kind,d);
   if(!draftShelf.before(getDraft(),d)||!projectUI.choose('工作联系函'))return false;
   restore(d);revision++;remember();return true;

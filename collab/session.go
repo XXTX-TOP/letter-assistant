@@ -23,6 +23,7 @@ type command struct {
 	Seen   string          `json:"seen"`
 	Serial uint64          `json:"serial"`
 	Choice string          `json:"choice"`
+	Index  *int            `json:"index,omitempty"`
 }
 type connected struct {
 	peer *link

@@ -128,3 +128,48 @@ func BenchmarkSharedHistory(b *testing.B) {
 		}
 	})
 }
+
+func TestPickConflictByField(t *testing.T) {
+	a := synthetic(t, "户内整改日报", "不改正文", map[string]any{"daily": map[string]string{"closed": "10", "homes": "13"}})
+	mine := altered(t, altered(t, a, "daily.closed", "11"), "date", "2026-01-04")
+	remote := altered(t, altered(t, a, "daily.closed", "12"), "date", "2026-01-05")
+	doc, issues, e := merge(a, mine, remote)
+	if e != nil || len(issues) != 2 {
+		t.Fatal("conflicts", issues, e)
+	}
+	s := &session{emit: func(event) {}}
+	s.startDocument(remote, 9)
+	s.working = doc
+	s.setConflicts(issues)
+	key := s.conflictKey
+	if s.resolve(command{Choice: "remote", Key: key}) == nil {
+		t.Fatal("unscoped bulk choice")
+	}
+	bad := -1
+	if s.resolve(command{Choice: "remote", Index: &bad, Key: key}) == nil {
+		t.Fatal("negative choice")
+	}
+	index := 0
+	if s.conflicts[0].path[0] != "date" {
+		index = 1
+	}
+	if e = s.resolve(command{Choice: "remote", Index: &index, Key: key}); e != nil {
+		t.Fatal(e)
+	}
+	if len(s.conflicts) != 1 || s.working.fields["date"] != "2026-01-05" || s.rev != 9 {
+		t.Fatal("changed another field")
+	}
+	if s.resolve(command{Choice: "remote", Key: key}) == nil {
+		t.Fatal("stale choice")
+	}
+	if e = s.resolve(command{Choice: "local", Key: s.conflictKey}); e != nil {
+		t.Fatal(e)
+	}
+	if len(s.conflicts) > 0 || s.working.fields["date"] != "2026-01-05" || field(s.working.fields, []string{"daily", "closed"}).value != "11" {
+		t.Fatal("mixed choices lost")
+	}
+	s.setConflicts([]conflict{{path: []string{"daily", "closed"}}, {path: []string{"daily"}}})
+	if len(s.conflicts) != 1 || len(s.conflicts[0].path) != 1 {
+		t.Fatal("parent and child both selectable")
+	}
+}

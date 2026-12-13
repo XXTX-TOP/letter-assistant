@@ -17,9 +17,9 @@ function desktopPeerEvent(raw,emit,nameOf,kinds){
   for(const r of s.pending)emit('row','pair'+r.key,'待核对　'+p.name(r.peer),
    '设备　'+p.name(r.peer)+'\n双方核对码　'+r.code+'\n请通过熟悉的渠道核对身份与数字。昵称由参与者自行填写。',
    '核对一致，允许',cmd('confirm',r.key,{code:r.code}),'拒绝',cmd('deny',r.key));
-  if(s.conflicts.length)emit('row','issue'+s.choiceKey,'有 '+s.conflicts.length+' 处冲突，请逐一核实',
-   s.conflicts.map(c=>c.field+'\n我的内容　'+c.local+'\n对方内容　'+c.remote).join('\n\n'),
-   '全部保留我的',cmd('resolve',s.choiceKey,{choice:'local'}),'全部采用对方',cmd('resolve',s.choiceKey,{choice:'remote'}));
+  s.conflicts.forEach((c,i)=>emit('row','issue'+s.choiceKey+'.'+i,'待核对　'+(i+1)+' / '+s.conflicts.length+'　'+c.field,
+   '我的内容　'+c.local+'\n对方内容　'+c.remote,
+   '保留我的',JSON.stringify(p.decision(s,i,'local')),'采用对方的',JSON.stringify(p.decision(s,i,'remote'))));
   if(s.mode!=='browse'){
    for(const a of s.people){
     const remove=s.mode==='host'&&a.id!==s.self.id;
@@ -29,9 +29,10 @@ function desktopPeerEvent(raw,emit,nameOf,kinds){
   }
  }else if(e.event==='history'){
   emit('history');
+  if(e.entries.length)emit('row','summary','本次修改摘要　可选中文字复制',p.summary(e.entries),'','','','');
   for(const a of e.entries){
    const more=a.changes.length<a.count?'\n另有 '+(a.count-a.changes.length)+' 处修改。':'';
-   emit('row','edit'+a.token,a.time+'　'+p.name(a.actor)+'　'+(a.changes[0]?.name||'修改'),
+   emit('row','edit'+a.token,a.time+p.revision(a)+'　'+p.name(a.actor)+'　'+(a.changes[0]?.name||'修改'),
     a.changes.map(p.compact).join('\n')+more,a.own?'恢复此次修改前':'',a.own?cmd('restore',a.token):'','','');
   }
  }else if(e.event==='change'){

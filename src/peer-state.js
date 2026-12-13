@@ -22,6 +22,24 @@ const peerPresentation=(()=>{
   return busy?busy.name+' · '+busy.field:s.people.length+' 人在线';
  };
  const compact=({before,after,name})=>name+'　'+before+' → '+after;
+ function decision(s,index,choice){
+  if(!s.conflicts[index]||!s.choiceKey||!['local','remote'].includes(choice))throw Error('冲突已更新，请重新核对。');
+  const cmd={cmd:'resolve',key:s.choiceKey,choice};
+  if(s.conflicts.length>1)cmd.index=index;
+  return cmd;
+ }
+ function revision(e){
+  return e.first?'　版本 '+e.first+(e.first===e.last?'':'–'+e.last):'';
+ }
+ function summary(entries){
+  const lines=['同网协作修改摘要','仅含当前设备已确认的近期修改，按新到旧排列。连续输入会合并，长内容已节选。','姓名由参与者填写，设备标识用于区分同名参与者。'];
+  for(const e of entries){
+   lines.push('',e.time+revision(e)+'　'+name(e.actor));
+   for(const c of e.changes)lines.push('　'+compact(c).replace(/\r?\n/g,'\n　'));
+   if(e.count>e.changes.length)lines.push('　另有 '+(e.count-e.changes.length)+' 处修改。');
+  }
+  return lines.join('\n');
+ }
  function check(doc,media=false){
   if(!doc||typeof doc!=='object')throw Error('请先打开文书。');
   if(!media&&(doc.blocks?.length||doc.sheet?.photos?.length))throw Error('当前客户端不支持共享附页和现场照片。');
@@ -66,6 +84,6 @@ const peerPresentation=(()=>{
   const up=(s.out/1024).toFixed(1),down=(s.in/1024).toFixed(1);
   return '版本 '+s.rev+'   ·   已发 '+up+' KB   ·   收到 '+down+' KB';
  }
- return {name,member,status,compact,check,wire,mapPictures,match,move,heading,description};
+ return {name,member,status,compact,decision,summary,revision,check,wire,mapPictures,match,move,heading,description};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=peerPresentation;
