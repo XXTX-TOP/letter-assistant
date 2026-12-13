@@ -45,7 +45,7 @@ function fontResource(i){
  const url=source.indexOf('url("',at)+5,end=source.indexOf('"',url);
  if(url<5||end<=url)throw Error('无法读取内置字体');
  if(source.startsWith('letterfont:',url))return fontBytes(i?'Song':'LetterFang');
- if(!source.startsWith('data:font/ttf;base64,',url))throw Error('内置字体格式无效');
+ if(!source.startsWith('data:',url)||!source.startsWith('font/ttf;base64,',url+5))throw Error('内置字体格式无效');
  return source.slice(url,end);
 }
 async function readFont(i){

@@ -540,7 +540,7 @@ $('printPdf').onclick=async()=>{
    if(problems.length)return notify(problems[0]);
    if(!documentCheck.inspect(getDraft(),m,true))return;
   }
-  document.body.classList.add('preparingPrint');
+  document.body.classList.add('preparingPrint');printPhotos(true);
   const pictures=Array.from($('sheets').querySelectorAll('img'));
   for(const img of pictures)img.loading='eager';
   await Promise.all(pictures.map(img=>img.decode()));
@@ -548,7 +548,7 @@ $('printPdf').onclick=async()=>{
   if(bridge)bridge.postMessage(m.subject);
   else window.print();
  }catch(_){notify('无法准备打印，请检查预览中的图片，或在导出 Word 后再打印。')}
- finally{document.body.classList.remove('preparingPrint');btn.disabled=false}
+ finally{if(!pdfPosition)printPhotos(false);document.body.classList.remove('preparingPrint');btn.disabled=false}
 };
 window.addEventListener('keydown',e=>{
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='p'){
@@ -564,7 +564,8 @@ async function beginPDF(withDimensions=false){
  pdfPosition=[desk.scrollLeft,desk.scrollTop,editor.scrollTop,scrollY];
  document.body.classList.add('pdfCapture');document.documentElement.classList.add('pdfCapture');
  window.scrollTo(0,0);
- await document.fonts.ready;
+ printPhotos(true);
+ await Promise.all([document.fonts.ready,...Array.from($('sheets').querySelectorAll('img'),img=>img.decode())]);
  const pages=$('sheets').children;
  const [width,height]=document.body.classList.contains('requestPaper')?[516,647]:document.body.classList.contains('landscapePaper')?[842,595]:[595,842];
  for(let i=0;i<pages.length;i++){
@@ -574,6 +575,7 @@ async function beginPDF(withDimensions=false){
  return withDimensions?[pages.length,width,height]:pages.length;
 }
 function finishPDF(ok){
+ printPhotos(false);
  if(pdfPosition){
   document.body.classList.remove('pdfCapture');document.documentElement.classList.remove('pdfCapture');
   zoom();

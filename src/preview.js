@@ -15,20 +15,65 @@ function head(m){
  <table class="offices"><colgroup>${col.map(n=>'<col style="width:'+n/93.56+'%">').join('')}</colgroup>${m.rows.map((row,i)=>'<tr>'+row.map((s,j)=>'<td>'+s.split('\n').map((t,k)=>textMarks.html(t,m.rich?.rows[i][j][k],esc)).join('<br>')+'</td>').join('')+'</tr>').join('')}</table>
  <div class="subject${m.marks?.subject?' richTitle':''}">${m.subject?m.subjectLines.map((s,i)=>m.marks?.subject?textMarks.subject(s,m.rich.title[i],esc):esc(s)).join('<br>'):'主题：<span class="dim">关于……的函</span>'}</div><div class="greeting">${textMarks.html(m.greeting,m.rich?.greeting,esc)}</div>`;
 }
-// Keep the full image only in the draft. Short object URLs keep the preview HTML small.
+// The raw URL remains available for print. Serialize large image decodes so
+// a batch of site photographs cannot occupy all cores and memory at once.
 const photoURLs=new Map();
+let thumbnails=Promise.resolve(),usingOriginals=false;
 function photoURL(pic){
- if(!photoURLs.has(pic)){
+ let entry=photoURLs.get(pic);
+ if(!entry){
   const type=pic.url.startsWith('data:image/png;')?'image/png':'image/jpeg';
-  photoURLs.set(pic,URL.createObjectURL(new Blob([from64(pic.url)],{type})));
+  const source=new Blob([from64(pic.url)],{type});
+  entry={original:URL.createObjectURL(source),small:'',backend:''};photoURLs.set(pic,entry);
+  if(Math.max(pic.w,pic.h)>2048){
+   thumbnails=thumbnails.then(async()=>{
+    if(photoURLs.get(pic)!==entry)return;
+    const bridge=window.webkit?.messageHandlers?.photoThumbnail;
+    let blob;
+    if(bridge&&source.size<=9*1024*1024){
+     try{
+      const answer=await bridge.postMessage({content:pic.url.slice(pic.url.indexOf(',')+1),png:type==='image/png'});
+      blob=new Blob([from64('data:,'+answer.content)],{type});
+      entry.backend=answer.backend;
+     }catch(_){}
+    }
+    if(!blob&&typeof createImageBitmap==='function'&&photoURLs.get(pic)===entry){
+     const ratio=1152/Math.max(pic.w,pic.h);
+     const w=Math.max(1,Math.round(pic.w*ratio)),h=Math.max(1,Math.round(pic.h*ratio));
+     const image=await createImageBitmap(source,{resizeWidth:w,resizeHeight:h,resizeQuality:'high'});
+     try{
+      const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+      canvas.getContext('2d').drawImage(image,0,0,w,h);
+      blob=await new Promise(resolve=>canvas.toBlob(resolve,type,.84));
+      canvas.width=canvas.height=1;entry.backend='bitmap';
+     }finally{image.close()}
+    }
+    if(!blob||!blob.size||photoURLs.get(pic)!==entry)return;
+    entry.small=URL.createObjectURL(blob);
+    if(!usingOriginals)for(const img of document.images)if(img.src===entry.original)img.src=entry.small;
+   }).catch(()=>{}); // A thumbnail is optional. Leave the original intact.
+  }
  }
- return photoURLs.get(pic);
+ return usingOriginals?entry.original:entry.small||entry.original;
 }
+function printPhotos(enabled){
+ usingOriginals=enabled;
+ if(!photoURLs.size)return;
+ const replace=new Map();
+ for(const {small,original} of photoURLs.values())if(small)replace.set(enabled?small:original,enabled?original:small);
+ for(const img of $('sheets').querySelectorAll('img')){
+  const src=replace.get(img.src);
+  if(src)img.src=src;
+ }
+}
+window.addEventListener('beforeprint',()=>printPhotos(true));
+window.addEventListener('afterprint',()=>printPhotos(false));
 function releasePhotos(extra=[]){
  if(!photoURLs.size)return;
  const used=new Set([...blocks.flatMap(b=>b.pics),...extra]);
- for(const [pic,url] of photoURLs)if(!used.has(pic)){
-  URL.revokeObjectURL(url);photoURLs.delete(pic);
+ for(const [pic,entry] of photoURLs)if(!used.has(pic)){
+  URL.revokeObjectURL(entry.original);if(entry.small)URL.revokeObjectURL(entry.small);
+  photoURLs.delete(pic);
  }
 }
 function previewBlock(b,geo,marks){

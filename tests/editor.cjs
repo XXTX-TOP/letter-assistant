@@ -112,6 +112,19 @@ const {execFileSync}=require('node:child_process');
    await (await download).saveAs(path.join(tmp,file));
   }
   await save('#save','photo.json');
+  await page.evaluate(async()=>{
+   const canvas=document.createElement('canvas');canvas.width=2450;canvas.height=920;
+   const photo={url:canvas.toDataURL('image/png'),w:canvas.width,h:canvas.height};
+   restore({...getDraft(),blocks:[{kind:'photo',caption:'图',pics:[photo]}]});
+   await thumbnails;
+   const entry=photoURLs.get(photo),img=document.querySelector('.pics img');
+   if(!entry.small||img.src!==entry.small)throw Error('missing screen thumbnail');
+   await img.decode();if(img.naturalWidth!==1152)throw Error('thumbnail bound');
+   printPhotos(true);await img.decode();
+   if(img.naturalWidth!==2450||img.src!==entry.original)throw Error('print used reduced photo');
+   printPhotos(false);
+   if(img.src!==entry.small)throw Error('thumbnail not restored');
+  });
   await page.evaluate(()=>{restore({});if(photoURLs.size)throw Error('photo cache leaked')});
   await page.setInputFiles('#load',path.join(tmp,'photo.json'));
   await page.waitForFunction(()=>document.querySelectorAll('.pics img').length===2);

@@ -15,7 +15,7 @@ python3 build.py --macos
 python3 tests/native.py "$base" desktop
 swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
-  "$base/main.swift" packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/Updates.swift -o "$base/DesktopQA"
+  "$base/main.swift" packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/Updates.swift packaging/NativeMedia.swift -o "$base/DesktopQA"
 (cd "$base" && ./DesktopQA desktop)
 cp "$base/sidebar-dark.png" "$RUNNER_TEMP/sidebar-dark.png"
 python3 - "$base" <<'PY'

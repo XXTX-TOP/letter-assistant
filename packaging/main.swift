@@ -5,7 +5,7 @@ import CryptoKit
 import WebKit
 
 @MainActor
-final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKURLSchemeHandler, NSWindowDelegate {
+final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, NSWindowDelegate {
     var window: NSWindow!
     var web: WKWebView!
     var wordDirty=false
@@ -30,7 +30,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         let editItem = NSMenuItem();menu.addItem(editItem);editItem.submenu=edit
         NSApp.mainMenu = menu
         let config = WKWebViewConfiguration()
-        config.setURLSchemeHandler(self,forURLScheme:"letterfont")
+        let media=NativeMedia(page)
+        config.setURLSchemeHandler(media,forURLScheme:"letterfont")
+        config.userContentController.addScriptMessageHandler(media,contentWorld:.page,name:"photoThumbnail")
         config.userContentController.add(self,name:"saveFile")
         config.userContentController.add(self,name:"wordDirty")
         config.userContentController.add(self,name:"printDoc")
@@ -62,59 +64,6 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         NSApp.activate(ignoringOtherApps:true)
         web.loadFileURL(page,allowingReadAccessTo:page)
     }
-    // Only these local resources are exposed. Never interpret the request as a file path.
-    func webView(_ webView:WKWebView, start task:WKURLSchemeTask) {
-        guard let url=task.request.url else {task.didFailWithError(URLError(.badURL));return}
-        let personal=FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/com.xxtx.letter-assistant/Fonts.noindex")
-        let resources="/Applications/Microsoft Word.app/Contents/Resources/DFonts/"
-        func serve(_ data:Data, type:String) {
-            let headers=["Access-Control-Allow-Origin":"null","Content-Type":type,"Cache-Control":"no-store"]
-            task.didReceive(HTTPURLResponse(url:url,statusCode:200,httpVersion:nil,headerFields:headers)!)
-            task.didReceive(data)
-            task.didFinish()
-        }
-        if url.absoluteString == "letterfont://local/catalog" {
-            let list=(try? FileManager.default.contentsOfDirectory(atPath:personal.path)) ?? []
-            let ids=list.filter { $0.utf8.count==64 && $0.allSatisfy(\.isHexDigit) }.prefix(100)
-            serve(Data(ids.joined(separator:"\n").utf8),type:"text/plain")
-            return
-        }
-        let key=url.lastPathComponent
-        if key.utf8.count==64 && key.allSatisfy(\.isHexDigit) && url.absoluteString=="letterfont://local/"+key {
-            let file=personal.appendingPathComponent(key)
-            guard personal.standardizedFileURL.path==personal.resolvingSymlinksInPath().path,
-                  let data=try? MacRelease.data(file, maximum: 20_000_000),
-                  SHA256.hash(data:data).map({String(format:"%02x",$0)}).joined()==key else {
-                task.didFailWithError(URLError(.cannotDecodeContentData));return
-            }
-            serve(data,type:"application/octet-stream")
-            return
-        }
-        let paths:[String],limit:Int
-        switch url.absoluteString {
-        case "letterfont://local/LetterFang", "letterfont://local/Song":
-            let face = url.path == "/LetterFang" ? "LetterFang" : "Song"
-            paths=[page.deletingLastPathComponent().appendingPathComponent(face+".ttf").path]
-            limit=50000000
-        case "letterfont://local/simsun":
-            paths=[resources+"Simsun.ttc",NSHomeDirectory()+"/Library/Fonts/simsun.ttc","/Library/Fonts/simsun.ttc"]
-            limit=50000000
-        case "letterfont://local/calibri":
-            paths=[resources+"Calibri.ttf"]
-            limit=5000000
-        default: task.didFailWithError(URLError(.unsupportedURL));return
-        }
-        for path in paths {
-            let file=URL(fileURLWithPath:path)
-            guard let size=try? file.resourceValues(forKeys:[.fileSizeKey]).fileSize, size<limit,
-                  let data=try? Data(contentsOf:file,options:.mappedIfSafe),data.count<limit else {continue}
-            serve(data,type:"application/octet-stream")
-            return
-        }
-        task.didFailWithError(URLError(.fileDoesNotExist))
-    }
-    func webView(_ webView:WKWebView, stop task:WKURLSchemeTask) {}
     private func confirmClose() -> Bool {
         guard wordDirty else {return true}
         let alert=NSAlert()
