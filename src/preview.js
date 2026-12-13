@@ -141,6 +141,7 @@ function render(target,m=model()){
  zoom();desk.scrollTop=oldY;desk.scrollLeft=oldX;followInput(target);countPages();
 }
 function countPages(){
+ if(document.body.classList.contains('reading'))return;
  const desk=$('desk'),frames=$('sheets').children;if(!frames.length)return;
  const step=frames[0].offsetHeight+22;
  const current=Math.min(frames.length,1+Math.floor((desk.scrollTop+desk.clientHeight*.5)/step));
@@ -183,6 +184,7 @@ function followInput(target){
  if(rect.width<bounds.width&& (rect.left<bounds.left+8||rect.right>bounds.right-8))desk.scrollLeft+=rect.left-bounds.left-bounds.width/2;
 }
 function zoom(){
+ if(document.body.classList.contains('reading'))return wordView.zoom();
  const page=document.querySelector('.paper');if(!page)return;
  const avail=$('desk').clientWidth-parseFloat(getComputedStyle($('desk')).paddingLeft)*2-2;
  const w=page.offsetWidth,h=page.offsetHeight;

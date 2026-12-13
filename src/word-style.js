@@ -1,0 +1,141 @@
+// Read Word's own paragraph properties, style chain and list definitions.
+// Only numeric properties and font family names reach preview styles.
+const wordStyle=(()=>{
+ const kids=(el,key)=>el?Array.from(el.children).filter(n=>n.namespaceURI===el.namespaceURI&&n.localName===key):[];
+ const child=(el,key)=>kids(el,key)[0];
+ const attr=(el,key='val')=>el?.getAttributeNS(el.namespaceURI,key)??'';
+ const all=(el,key)=>el?Array.from(el.getElementsByTagNameNS(el.documentElement?.namespaceURI||el.namespaceURI,key)):[];
+ const enabled=el=>el&&!/^(0|false|off|none)$/i.test(attr(el));
+ const chinese=n=>{
+  const s='〇一二三四五六七八九';
+  return n<10?s[n]:n<100?(n<20?'':s[Math.floor(n/10)])+'十'+(n%10?s[n%10]:''):String(n);
+ };
+ function counters(xml){
+  const doc=xml('word/numbering.xml'),definitions=new Map(),series=new Map();
+  for(const n of all(doc,'abstractNum'))definitions.set(attr(n,'abstractNumId'),kids(n,'lvl'));
+  for(const n of all(doc,'num'))series.set(attr(n,'numId'),{
+   levels:definitions.get(attr(child(n,'abstractNumId')))||[],overrides:kids(n,'lvlOverride'),counts:[]
+  });
+  return num=>{
+   const id=attr(child(num,'numId')),index=+attr(child(num,'ilvl'));
+   const seq=series.get(id);
+   if(!id||id==='0')return '';
+   if(!seq||index<0||index>8||!Number.isInteger(index))return '• ';
+   const lookup=(items,i)=>items.find(n=>+attr(n,'ilvl')===i);
+   const level=i=>child(lookup(seq.overrides,i),'lvl')||lookup(seq.levels,i);
+   const initial=i=>Number(attr(child(lookup(seq.overrides,i),'startOverride'))||attr(child(level(i),'start'))||1);
+   const format=i=>attr(child(level(i),'numFmt'));
+   seq.counts.length=index+1;
+   seq.counts[index]=seq.counts[index]==null?initial(index):seq.counts[index]+1;
+   const label=attr(child(level(index),'lvlText')).slice(0,48);
+   if(format(index)==='bullet')return '• ';
+   if(format(index)==='none')return '';
+   return label.replace(/%([1-9])/g,(_,v)=>{
+    const i=v-1,n=seq.counts[i]??initial(i);
+    if(/^(?:chineseCounting|japaneseCounting|ideographTraditional)/.test(format(i)))return chinese(n);
+    if(/^(?:lower|upper)Letter$/.test(format(i))&&n>=1&&n<=26)return String.fromCharCode((format(i)==='lowerLetter'?96:64)+n);
+    return String(n);
+   })+' ';
+  };
+ }
+ function styles(xml){
+  const doc=xml('word/styles.xml'),byId=new Map(),defaults=all(doc,'docDefaults')[0];
+  let normal;
+  for(const n of all(doc,'style')){
+   byId.set(attr(n,'styleId'),n);
+   if(attr(n,'type')==='paragraph'&&attr(n,'default')==='1')normal=n;
+  }
+  const chain=id=>{
+   const result=[];let el=byId.get(id)||normal;
+   while(el&&result.length<12&&!result.includes(el)){
+    result.push(el);el=byId.get(attr(child(el,'basedOn')));
+   }
+   return result;
+  };
+  const number=counters(xml);
+  return (p,cell)=>{
+   const pp=child(p,'pPr'),id=attr(child(pp,'pStyle')),parents=chain(id);
+   const paragraphs=[pp,...parents.map(n=>child(n,'pPr')),child(child(defaults,'pPrDefault'),'pPr')].filter(Boolean);
+   const runs=[...parents.map(n=>child(n,'rPr')),child(child(defaults,'rPrDefault'),'rPr')].filter(Boolean);
+   const first=(list,key)=>list.map(n=>child(n,key)).find(Boolean);
+   const property=key=>first(paragraphs,key);
+   const num=property('numPr'),prefix=number(num);
+   const styleName=attr(child(parents[0],'name'));
+   const spacing=property('spacing'),ind=property('ind');
+   const direct=all(p,'r').filter(n=>child(n,'t')?.textContent.trim());
+   const main=direct.reduce((a,n)=>!a||n.textContent.length>a.textContent.length?n:a,null);
+   const face=r=>{
+    const set=[child(r,'rPr'),...runs,child(pp,'rPr')].filter(Boolean);
+    const prop=key=>first(set,key);
+    const fonts=set.map(n=>child(n,'rFonts')).filter(Boolean);
+    const font=fonts.map(n=>attr(n,'eastAsia')).find(Boolean)||attr(fonts[0],'ascii');
+    return {font:font.slice(0,64),size:+attr(prop('sz'))/2||0,bold:!!enabled(prop('b')),underline:!!enabled(prop('u')),italic:!!enabled(prop('i'))};
+   };
+   const base=face(main);
+   return {...base,face,cell,prefix,styleName,heading:/^(?:heading\s*\d|title|标题|副标题)/i.test(styleName)||!!property('outlineLvl'),
+    align:attr(property('jc')),left:+attr(ind,'left')||0,indent:+attr(ind,'firstLine')||0,
+    chars:attr(ind,'firstLineChars'),line:+attr(spacing,'line')||0,rule:attr(spacing,'lineRule')||'auto',
+    before:+attr(spacing,'before')||0,after:+attr(spacing,'after')||0,
+    border:!!enabled(child(property('pBdr'),'bottom'))};
+  };
+ }
+ function geometry(doc){
+  const sections=all(doc,'sectPr'),section=sections[sections.length-1],size=child(section,'pgSz'),m=child(section,'pgMar');
+  const value=(source,key,fallback)=>{const val=attr(source,key);return val&&Number.isFinite(+val)?+val:fallback};
+  const box={w:value(size,'w',11906),h:value(size,'h',16838),footer:value(m,'footer',0),l:value(m,'left',1247),r:value(m,'right',1247),t:value(m,'top',851),b:value(m,'bottom',709)};
+  const name=Object.keys(layout.profiles).find(k=>{
+   const g=layout.page({...layout.profiles[k],template:k});
+   return ['l','r','footer'].every(x=>Math.abs(g[x]-box[x])<=10);
+  });
+  return {...box,template:name||'legacy',sections:sections.length};
+ }
+ // Sample only normal body paragraphs. Exclude headings, rows, lists and signatures.
+ function sample(paras){
+  const groups=new Map();
+  for(const p of paras){
+   if(!p.prose)continue;
+   const {font,size,line,rule,indent,chars}=p.style;
+   if(!font||!size)continue;
+   const style={font,size,line,rule,indent,chars},key=JSON.stringify(style);
+   if(!groups.has(key))groups.set(key,{style,count:0,weight:0});
+   const group=groups.get(key);
+   group.count++;group.weight+=Math.min(p.text().length,120);
+  }
+  return [...groups.values()].sort((a,b)=>b.weight-a.weight)[0];
+ }
+ const fontName=s=>s.font||'继承字体';
+ function description(s){
+  const leading=s.line?(s.rule==='auto'?Number((s.line/240).toFixed(2))+' 倍行距':(s.rule==='atLeast'?'最小':'固定')+s.line/20+' 磅'):'继承行距';
+  const ind=s.chars!==''?s.chars/100+' 字符':s.indent/20+' 磅';
+  return [fontName(s),s.size?s.size+' 磅':'继承字号',leading,'首行 '+ind].join(' · ');
+ }
+ // For user-selected formatting only. Insert properties in WordprocessingML order.
+ function apply(p,style){
+  const ns=p.namespaceURI;
+  function ensure(parent,key,later){
+   const found=child(parent,key);if(found)return found;
+   const el=p.ownerDocument.createElementNS(ns,(p.prefix?p.prefix+':':'')+key);
+   const before=Array.from(parent.children).find(n=>later==='*'||later.split(' ').includes(n.localName));
+   parent.insertBefore(el,before||null);return el;
+  }
+  const set=(el,key,value)=>el.setAttributeNS(ns,(p.prefix||'w')+':'+key,String(value));
+  const pp=ensure(p,'pPr','*');
+  const tail='contextualSpacing mirrorIndents suppressOverlap jc textDirection textAlignment textboxTightWrap outlineLvl divId cnfStyle rPr sectPr pPrChange';
+  if(style.line){
+   const spacing=ensure(pp,'spacing','ind '+tail);
+   set(spacing,'line',style.line);set(spacing,'lineRule',style.rule);
+  }
+  const ind=ensure(pp,'ind',tail);
+  for(const k of ['firstLineChars','hanging','hangingChars'])ind.removeAttributeNS(ns,k);
+  set(ind,'firstLine',style.indent);
+  if(style.chars!=='')set(ind,'firstLineChars',style.chars);
+  for(const r of kids(p,'r')){
+   if(!child(r,'t'))continue;
+   const rp=ensure(r,'rPr','*');
+   const fonts=ensure(rp,'rFonts','b bCs i iCs caps smallCaps strike dstrike outline shadow emboss imprint noProof snapToGrid vanish webHidden color spacing w kern position sz szCs highlight u effect bdr shd fitText vertAlign rtl cs em lang eastAsianLayout specVanish oMath rPrChange');
+   fonts.removeAttributeNS(ns,'eastAsiaTheme');set(fonts,'eastAsia',style.font);
+   set(ensure(rp,'sz','szCs highlight u effect bdr shd fitText vertAlign rtl cs em lang eastAsianLayout specVanish oMath rPrChange'),'val',style.size*2);
+  }
+ }
+ return {kids,child,attr,all,styles,geometry,sample,description,apply};
+})();

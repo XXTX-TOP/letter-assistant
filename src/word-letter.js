@@ -1,0 +1,137 @@
+// Conversion is a separate, explicit operation. It never changes the source-editing model.
+const wordLetter=(()=>{
+ const {ensure}=wordArchive;
+ const pairedDate=(y,m,d)=>y+'-'+m.padStart(2,'0')+'-'+d.padStart(2,'0');
+ function date(text){
+  const found=/(\d{4})\s*[.年\/-]\s*(\d{1,2})\s*[.月\/-]\s*(\d{1,2})/.exec(text);
+  if(!found)return '';
+  const s=pairedDate(...found.slice(1));return dateOK(s)?s:'';
+ }
+ function image(model,pic){
+  if(!pic.path)return null;
+  if(!model.images)model.images=new Map();
+  if(model.images.has(pic.path))return model.images.get(pic.path);
+  const bin=model.pkg.read(pic.path,20*1024*1024);
+  const png=bin.length>=24&&[137,80,78,71,13,10,26,10].every((x,i)=>x===bin[i]);
+  const jpg=bin[0]===255&&bin[1]===216&&bin[2]===255;
+  if(!png&&!jpg)return null;
+  const view=new DataView(bin.buffer,bin.byteOffset,bin.byteLength);
+  let w=0,h=0;
+  if(png){w=view.getUint32(16);h=view.getUint32(20)}
+  else{
+   for(let i=2;i+9<bin.length&&bin[i]===255;){
+    while(bin[i]===255)i++;
+    if(i+8>=bin.length)break;
+    const marker=bin[i++],length=view.getUint16(i);
+    if(length<2||i+length>bin.length||marker===218)break;
+    if([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(marker)){
+     w=view.getUint16(i+5);h=view.getUint16(i+3);break;
+    }
+    i+=length;
+   }
+  }
+  if(!w||!h||w*h>45000000||Math.max(w,h)>30000)return null;
+  const blob=new Blob([bin],{type:png?'image/png':'image/jpeg'});
+  const item={blob,w,h};model.images.set(pic.path,item);return item;
+ }
+ function release(m){
+  if(m?.images){for(const {url} of m.images.values())if(url)URL.revokeObjectURL(url);m.images.clear()}
+ }
+ const marked=p=>(p.style.prefix+p.text().trim()).trim();
+ const mediaData=blob=>new Promise((ok,fail)=>{
+  const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>fail(Error('图片读取失败。'));r.readAsDataURL(blob);
+ });
+ function parseText(raw,markdown){
+  const rows=clean(raw).replace(/^\uFEFF/,'').split('\n').map(s=>s.trim()).filter(Boolean);
+  ensure(rows.length,'没有可导入的文字。');
+  const head=rows[0]==='工作联系函'?rows.shift():null;
+  const hasSubject=head||/^主题\s*[:：]/.test(rows[0])||markdown&&/^#\s+/.test(rows[0]);
+  const subject=hasSubject?stripSubject((rows.shift()||'').replace(/^#\s+/,'')):'';
+  const to=rows[0]&&/^致\s*[:：]/.test(rows[0])?stripTo(rows.shift()):'';
+  const body=rows.map(s=>markdown?s.replace(/^#{1,6}\s+/,'').replace(/^\*\*(.+)\*\*$/,'$1'):s).join('\n');
+  ensure(subject||body,'没有可导入的主题或正文。');
+  return validateDraft({...defaults(),version:1,level:'普通',sync:true,embed:true,subject,to,body,blocks:[]});
+ }
+ function metadata(m){
+  const d={...defaults(),version:1,level:'普通',embed:true,sync:true,to:'',blocks:[]};
+  const meta=m.meta.text(),rows=m.header.rows;
+  const code=/文件编号\s*[:：]?\s*(\S+?)-(\d{4})-(\d{1,2})-(\d{1,3}|_+)(?=\s|紧急程度|$)/.exec(meta);
+  const flag=/[☑☒√✔✓]\s*(加急|紧急|普通)/g,selected=Array.from(meta.matchAll(flag));
+  ensure(code&&selected.length===1,'请先在原稿中核对编号及勾选的紧急程度，再套用模板。');
+  d.stem=code[1];d.numberYear=code[2];d.numberMonth=code[3].padStart(2,'0');d.seq=code[4].startsWith('_')?'':code[4];
+  d.level=selected[0][1];d.date=date(meta.split('发文时间').pop());
+  ensure(d.date,'无法识别发文日期，已保留原稿。');
+  d.subject=stripSubject(m.label.text().replace(/\n/g,''));
+  const issuer=lines(rows[0][1]?.text());
+  ensure(issuer.length>0&&issuer.length<=2&&rows.length<=2&&rows.every(row=>row.length===6),'发文表头不符合已知格式，请使用原稿编辑。');
+  d.org=issuer[0];d.branch=issuer[1]||'';d.mode=rows.length===2?'both':'one';
+  d.agent=one(rows[0][3].text());d.receiver=one(rows[1]?.[3]?.text());
+  ensure(!rows.some(row=>row[5].text())&&!m.header.pictures().length,'签发、签收或表头已有附加内容，请使用原稿编辑以保留。');
+  const greeting=m.salute?.text().trim();
+  ensure(greeting,'缺少主送称谓，请使用原稿编辑。');
+  d.to=stripTo(greeting);d.salute=/^致\s*[:：]/.test(greeting)?'zhi':'colon';
+  ensure(!rows[1]||stripTo(rows[1][1].text())===d.to,'收文部门与主送称谓不同，请先核对原稿。');
+  d.footerMode=({510:'standard',799:'classic',992:'high'})[m.box.footer]||'standard';
+  if(layout.profiles[m.box.template]?.mode===d.mode)d.template=m.box.template;
+  return d;
+ }
+ function point(t){
+  const row=t.rows,content=row.slice(2).map(r=>r.flatMap(c=>c.ps.map(marked)).filter(Boolean).join('\n'));
+  const problem=content.find(x=>/^问题\s*[:：]/.test(x)),advice=content.find(x=>/^建议\s*[:：]/.test(x));
+  ensure(row.length>=4&&/^专业/.test(row[0][0]?.text())&&row[0].length===2&&row[1].length===4&&problem&&advice&&content.filter(Boolean).length===2,
+   '含未识别的表格，请使用原稿编辑以保留全部表格。');
+  return {kind:'point',trade:row[0][1].text(),drawing:row[1][1].text(),place:row[1][3].text(),
+   problem:problem.replace(/^问题\s*[:：]\s*/,''),advice:advice.replace(/^建议\s*[:：]\s*/,''),pics:[]};
+ }
+ async function convert(m){
+  ensure(!m.unsupported&&m.box.sections<=1,'含修订、分节、域或复杂对象，请使用原稿编辑保留这些内容。');
+  if(!m.recognized){
+   ensure(!m.tables.length&&!m.media.length,'普通 Word 包含表格或图片，请使用原稿编辑以免丢失内容。');
+   const rows=m.body.map(marked).filter(Boolean);
+   if(m.body.find(p=>p.text().trim())?.role==='title')rows[0]='主题：'+rows[0];
+   return parseText(rows.join('\n'),false);
+  }
+  const d=metadata(m);
+  const before=m.content.slice(0,m.content.indexOf(m.salute));
+  ensure(!before.some(p=>p!==m.header&&p!==m.meta&&p!==m.label&&(p.kind==='table'||p.text().trim()&&p.text().trim()!=='工作联系函'))&&
+   before.flatMap(b=>b.pictures()).length<=1,'表头存在额外内容，请使用原稿编辑。');
+  const content=m.content.slice(m.content.indexOf(m.salute)+1);
+  const rows=[],attachments=[];
+  let bytes=0,lastPhoto=null;
+  for(const block of content){
+   if(lastPhoto&&block.kind==='p'&&block.style.align==='center'&&block.style.size===12&&
+      block.text().trim()&&!block.pictures().length&&!wordSource.signDate.test(block.text())&&!block.text().includes(d.org)){
+    lastPhoto.caption=block.text().trim();lastPhoto=null;continue;
+   }
+   lastPhoto=null;
+   const item=block.kind==='table'?point(block):null;
+   const pics=[];
+   for(const pic of block.pictures()){
+    const img=image(m,pic);
+    ensure(img,'含无法转换的图片，请使用原稿编辑保留原图。');
+    ensure((bytes+=img.blob.size)<=75*1024*1024,'图片超过模板限额，原稿仍可另存。');
+    const url=await mediaData(img.blob);
+    const verify=new Image();verify.src=url;await verify.decode();
+    pics.push({url,w:verify.naturalWidth,h:verify.naturalHeight});
+   }
+   if(item){item.pics=pics.splice(0,2);d.blocks.push(item)}
+   while(pics.length){
+    const group={kind:'photo',caption:'',pics:pics.splice(0,2)};
+    d.blocks.push(group);
+    if(!item)lastPhoto=group;
+   }
+   if(!item&&block.text().trim())rows.push(...lines(marked(block)));
+  }
+  const end=rows.pop();
+  d.signDate=date(end||'');
+  ensure(d.signDate&&wordSource.signDate.test(end)&&(!d.branch||rows.pop()===d.branch)&&rows.pop()===d.org,
+   '落款与发文部门不同或日期不完整，请在原稿中核对后再套用。');
+  d.sync=d.signDate===d.date;
+  const attach=rows.findIndex(s=>/^附件\s*[:：]/.test(s));
+  if(attach>=0)attachments.push(...rows.splice(attach));
+  if(wordSource.closing.test(rows[rows.length-1]||'')&&rows.length>1)d.closing=rows.pop();
+  d.attachment=attachments.join('\n').replace(/^附件\s*[:：]\s*/,'');d.body=rows.join('\n');
+  return prepare(d).d;
+ }
+ return {image,release,parseText,convert};
+})();

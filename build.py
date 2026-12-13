@@ -9,7 +9,12 @@ native = '--macos' in sys.argv
 if native:
     dist = dist/'macos'
 dist.mkdir(parents=True,exist_ok=True)
-html='\n'.join((src/p).read_text(encoding='utf-8') for p in ('header.html','layout.js','letter.js','preview.js','docx.js','song-face.js','song.js','editor.js'))+'\n</script>\n</body>\n</html>\n'
+parts = ('header.html','layout.js','letter.js','preview.js','docx.js','song-face.js','song.js',
+         'vendor/inflate.js','word-archive.js','word-style.js','word-source.js','word-letter.js',
+         'word-review.js','word-view.js','editor.js','word-editor.js')
+html='\n'.join((src/p).read_text(encoding='utf-8') for p in parts)+'\n</script>\n</body>\n</html>\n'
+html=html.replace('%%WORD_CSS%%',(src/'word-panel.css').read_text(encoding='utf-8'))
+html=html.replace('%%WORD_PANEL%%',(src/'word-panel.html').read_text(encoding='utf-8'))
 for name,path in [('LOGO',src/'logo.jpg'),('BRAND',root/'packaging/brand.png'),('SONG',root/'fonts/Song.ttf'),('FANG',root/'fonts/Fang.ttf')]:
     token='%%'+name+'%%'
     if native and name in ('SONG','FANG'):
@@ -23,6 +28,7 @@ if native:
 html=html.replace('%%EXTRA%%',json.dumps(json.loads((src/'extra.json').read_text(encoding='utf-8'))))
 html=html.replace('%%FOOTER%%',json.dumps((src/'footer.xml').read_text(encoding='utf-8'),ensure_ascii=False))
 notices='\n'.join((root/'fonts'/n).read_text(encoding='utf-8') for n in ('Noto-OFL.txt','Font-notice.txt'))
+notices+='\nfflate 0.8.4 · inflateSync\n'+(src/'vendor/fflate-LICENSE.txt').read_text(encoding='utf-8')
 html=html.replace('</body>', '<!--\n'+notices.replace('--','- -')+'\n-->\n</body>')
 (dist/'LetterAssistant.html').write_text(html,encoding='utf-8')
 print('Built',len(html),'characters')

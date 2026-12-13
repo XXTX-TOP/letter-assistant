@@ -1,0 +1,237 @@
+// The source document and editable text are separate. No source XML is inserted into HTML.
+const wordSource=(()=>{
+ const {ensure}=wordArchive,{attr,child,kids,all}=wordStyle;
+ const normal='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+ const strict='http://purl.oclc.org/ooxml/wordprocessingml/main';
+ const isWord=n=>n.namespaceURI===normal||n.namespaceURI===strict;
+ const descendants=n=>Array.from(n.getElementsByTagName('*'));
+ const literal=n=>n.localName==='sym'?
+  ({'00A3':'□','F0A3':'□','F0FE':'☑','F0FC':'☑'}[attr(n,'char').toUpperCase()]||'◇'):n.textContent;
+ const widget=/^(?:txbxContent|fldChar|instrText|fldSimple|ins|del|moveFrom|moveTo|hyperlink|sdt|object|contentPart|commentRangeStart|footnoteReference|endnoteReference|ruby|oMath|AlternateContent|pPrChange|rPrChange)$/;
+ const titleLevel=text=>/^[一二三四五六七八九十百]+、/.test(text)?1:/^（[一二三四五六七八九十百]+）/.test(text)?2:
+  /^\d{1,3}[．、.](?!\d)/.test(text)?3:/^[（(]\d{1,3}[）)]/.test(text)?4:0;
+ const signDate=/^\s*\d{4}\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日\s*$/;
+ const closing=/^(?:特此|此致|敬礼|专此|以上妥否|敬请批复|顺祝|请予函复)/;
+ // Match each source paragraph to its exact span, skipping comments, CDATA and processing instructions.
+ // This lets an edit preserve all bytes outside the changed paragraphs (including namespace declarations).
+ function ranges(doc,source){
+  const paragraphs=doc.getElementsByTagNameNS('*','p'),spans=new WeakMap(),stack=[];
+  let i=0,k=0;
+  while((i=source.indexOf('<',i))>=0){
+   const skip=source.startsWith('<!--',i)?'-->':source.startsWith('<![CDATA[',i)?']]>':source.startsWith('<?',i)?'?>':'';
+   if(skip){const end=source.indexOf(skip,i+2);ensure(end>=0);i=end+skip.length;continue}
+   let j=i+1;
+   for(;j<source.length&&source[j]!=='>';j++){
+    const q=source[j];
+    if(q==='"'||q==="'"){j=source.indexOf(q,j+1);ensure(j>=0)}
+   }
+   ensure(j<source.length);
+   const tag=source.slice(i+1,j);
+   if(/^\/?(?:[^\s/:]+:)?p(?:[\s/]|$)/.test(tag)){
+    if(!tag.startsWith('/'))stack.push({node:paragraphs[k++],start:i});
+    if(tag.startsWith('/')||tag.endsWith('/')){
+     const entry=stack.pop();ensure(entry?.node);spans.set(entry.node,[entry.start,j+1]);
+    }
+   }
+   i=j+1;
+  }
+  ensure(!stack.length&&k===paragraphs.length);
+  return spans;
+ }
+ function picture(node,pkg){
+  const el=node.getElementsByTagNameNS('*','blip')[0]||node.getElementsByTagNameNS('*','imagedata')[0];
+  const key=el&&Array.from(el.attributes).find(a=>a.localName==='embed'||a.localName==='id')?.value;
+  const ext=node.getElementsByTagNameNS('*','extent')[0];
+  const path=pkg.rels.get(key);
+  return {kind:'image',path,width:Number(ext?.getAttribute('cx'))/12700,height:Number(ext?.getAttribute('cy'))/12700};
+ }
+ function parseParagraph(node,cell,style,pkg){
+  const list=descendants(node),parts=[],editable=!list.some(n=>widget.test(n.localName));
+  const p={node,parts,style,cell,editable,label:'',role:'',prose:false,
+   text:()=>parts.map(t=>t.kind==='image'?'':t.value).join(''),
+   pictures:()=>parts.filter(t=>t.kind==='image')};
+  let current;
+  const separator=t=>{parts.push(t);current=null};
+  for(let i=0;i<list.length;i++){
+   const n=list[i];
+   if(!isWord(n)||n.parentNode.localName!=='r')continue;
+   if(n.localName==='t'||n.localName==='sym'){
+    const value=literal(n);
+    if(!current){
+     current={p,kind:'text',base:'',value:'',units:[],editable};
+     parts.push(current);
+    }
+    current.units.push({at:i,original:value,style:style.face(n.parentNode)});
+    current.base+=value;current.value=current.base;
+   }else if(n.localName==='drawing'||n.localName==='pict'){
+    separator(picture(n,pkg));
+    i+=n.getElementsByTagName('*').length;
+   }else if(['br','cr','tab','noBreakHyphen','softHyphen'].includes(n.localName)){
+    separator({kind:'control',value:({tab:'\t',noBreakHyphen:'‑',softHyphen:'\u00ad'})[n.localName]||'\n'});
+   }
+  }
+  if(!parts.length&&cell&&editable&&!child(child(node,'pPr'),'sectPr'))parts.push({p,kind:'text',base:'',value:'',units:[],editable});
+  return p;
+ }
+ function labelDocument(model){
+  const {content,paras,fields}=model,body=content.filter(b=>b.kind==='p'),tables=content.filter(b=>b.kind==='table');
+  const table=tables[0];
+  const first=body.find(p=>p.text().trim());
+  const label=body.find(p=>/^主题\s*[:：]/.test(p.text().trim()));
+  const meta=body.find(p=>/文件编号/.test(p.text())&&/发文时间/.test(p.text()));
+  const recognized=!!(label&&meta&&table&&/^发文部门/.test(table.rows[0]?.[0]?.text().trim()));
+  const header=recognized?table:null;
+  const nonempty=body.filter(p=>p.text().trim());
+  const salute=label?nonempty[nonempty.indexOf(label)+1]:null;
+  let i=0;
+  for(const p of body){
+   const text=p.text().trim(),full=(p.style.prefix+text).trim(),level=titleLevel(full);
+   if(!text)continue;
+   if(p===meta){p.label='文件编号、紧急程度与发文时间';p.role='meta'}
+   else if(p===label){p.label='函件主题';p.role='subject'}
+   else if(p===salute){p.label='主送称谓';p.role='greeting'}
+   else if(p===first&&(recognized||p.style.heading||p.style.align==='center'||text.length<50&&!/[。！？；]$/.test(text))){p.label='标题';p.role='title'}
+   else if(/^附件\s*[:：]/.test(text)){p.label='附件说明';p.role='attachment'}
+   else if(closing.test(text)&&text.length<100){p.label='结语';p.role='closing'}
+   else if(signDate.test(text)||text.split('\n').some(x=>signDate.test(x))){p.label='落款日期';p.role='signature'}
+   else if(text.length<=60&&(p.style.align==='right'||/(?:公司|委员会|办公室|管理处|项目部|服务中心)$/.test(text))){p.label='落款';p.role='signature'}
+   else if((level||p.style.heading)&&text.length<=55&&!/[。；！？]$/.test(text)){p.label=level?'一二三四'[level-1]+'级标题':'小标题';p.role='heading'}
+   else if(p.style.prefix){p.label='列表 '+p.style.prefix.trim();p.role='list'}
+   else{p.label='正文 '+ ++i;p.role='body'}
+   p.prose=p.role==='body'&&!(p===first&&p.style.size>=16)&&text.length>=8&&!p.style.heading&&!p.style.prefix&&!p.style.left&&
+    !['right','center'].includes(p.style.align)&&!p.pictures().length&&p.editable&&!/^(?:致[:：]|抄送|主送|联系人|联系电话|签发|签收|附件|附表|地址|电话|网址|邮编|邮箱|发文|收文)/.test(text)&&
+    !/[:：]$/.test(text)&&!level&&!/^\s*(?:[（(]?\d+[、)）]|[•·◆])/.test(text);
+  }
+  tables.forEach((t,k)=>t.rows.forEach((row,ri)=>row.forEach((cell,ci)=>{
+   const h=['部门栏','单位','经办人栏','经办人',ri?'签收栏':'签发栏',ri?'签收':'签发'];
+   for(const p of cell.ps){
+    if(cell.merge==='continue'&&!cell.text()&&!p.pictures().length)p.omitted=true;
+    p.header=t===header;
+    const name=ci===1&&cell.ps.length===2?(p===cell.ps[0]?'单位':'部门'):h[ci]||'表格';
+    p.label=t===header?(ri?'收文':'发文')+' · '+name:'表 '+(k+1)+' · 第 '+(ri+1)+' 行 '+(ci+1)+' 列';
+    p.role='cell';
+   }
+  })));
+  for(const p of paras){
+   if(p.omitted)continue;
+   p.group=!recognized?'all':p.cell&&!p.header?'table':p.header||['meta','title','signature'].includes(p.role)?'header':'text';
+   const groups=p.parts.filter(x=>x.kind==='text'&&x.editable&&(x.base.trim()||p.cell&&!p.text().trim()&&!p.pictures().length));
+   groups.forEach((x,index)=>{
+    x.label=p.role==='meta'&&groups.length===3?['文件编号','紧急程度','发文时间'][index]:
+     p.role==='signature'&&groups.length>1?(index===groups.length-1?'落款日期':'署名 '+(index+1)):
+     (p.label||'文字')+(groups.length>1?' · '+(index+1):'');
+    x.index=fields.length;fields.push(x);
+   });
+  }
+  Object.assign(model,{tables,body,header,meta,label,salute,recognized,sample:wordStyle.sample(paras)});
+ }
+ async function open(file){
+  const pkg=await wordArchive.open(file),doc=pkg.doc;
+  const root=doc.documentElement,body=child(root,'body');
+  ensure(isWord(root)&&root.localName==='document'&&body,'未找到 Word 文档正文。');
+  const size=body.getElementsByTagName('*').length;
+  ensure(size<=260000&&all(body,'p').length<=6000,'文档段落或对象较多，请拆分为不超过 6000 段的文件。');
+  const model={file,pkg,box:wordStyle.geometry(doc),fields:[],paras:[],content:[],unsupported:0};
+  const style=wordStyle.styles(pkg.xml);
+  function add(node,cell=false){
+   const p=parseParagraph(node,cell,style(node,cell),pkg);p.kind='p';
+   p.index=model.paras.length;model.paras.push(p);
+   if(!p.editable)model.unsupported++;
+   return p;
+  }
+  for(const node of body.children){
+   if(!isWord(node)){model.unsupported++;continue}
+   if(node.localName==='p')model.content.push(add(node));
+   else if(node.localName==='tbl'){
+    const widths=kids(child(node,'tblGrid'),'gridCol').map(n=>+attr(n,'w')||0);
+    const rows=kids(node,'tr').map(tr=>kids(tr,'tc').map(tc=>{
+     const prop=child(tc,'tcPr'),span=+attr(child(prop,'gridSpan'))||1,v=child(prop,'vMerge');
+     const ps=kids(tc,'p').map(n=>add(n,true));
+     return {ps,span,merge:v?attr(v)||'continue':'',text:()=>ps.map(p=>p.text()).join('\n').trim()};
+    }));
+    const count=rows.reduce((n,row)=>n+row.reduce((s,c)=>s+c.ps.length,0),0);
+    if(count!==all(node,'p').length)model.unsupported++;
+    model.content.push({kind:'table',widths,rows,pictures:()=>rows.flatMap(r=>r.flatMap(c=>c.ps.flatMap(p=>p.pictures())))});
+   }else if(!['sectPr','bookmarkStart','bookmarkEnd','proofErr'].includes(node.localName))model.unsupported++;
+  }
+  labelDocument(model);
+  model.media=model.paras.flatMap(p=>p.pictures());
+  model.spans=()=>model._ranges||(model._ranges=ranges(doc,pkg.source));
+  return model;
+ }
+ // Keep common prefix and suffix on their original styled runs. For same-length edits
+ // (including batch punctuation), each character stays on its own original run.
+ function distribute(t){
+  const a=t.base,b=t.value;
+  if(!t.units.length)return [b];
+  if(a===b)return t.units.map(u=>u.original);
+  let start=0,tail=0;
+  const len=Math.min(a.length,b.length);
+  while(start<len&&a[start]===b[start])start++;
+  while(tail<len-start&&a[a.length-tail-1]===b[b.length-tail-1])tail++;
+  if(start&&/[\ud800-\udbff]/.test(a[start-1]))start--;
+  if(tail&&/[\udc00-\udfff]/.test(a[a.length-tail]))tail--;
+  let index=0,last=0;
+  return t.units.map((u,i)=>{
+   index+=u.original.length;
+   let end=index;
+   if(i===t.units.length-1)end=b.length;
+   else if(index<=start)end=index;
+   else if(index>=a.length-tail)end=index+b.length-a.length;
+   else end=Math.min(index,b.length-tail);
+   if(end>0&&/[\ud800-\udbff]/.test(b[end-1]))end++;
+   end=Math.max(end,last);
+   const s=b.slice(last,end);last=end;return s;
+  });
+ }
+ function writeParagraph(p){
+  const node=p.node.cloneNode(true),elements=descendants(node),doc=node.ownerDocument;
+  const make=tag=>doc.createElementNS(node.namespaceURI,(node.prefix?node.prefix+':':'')+tag);
+  for(const t of p.parts){
+   if(t.kind!=='text'||t.base===t.value)continue;
+   const values=distribute(t);
+   ensure(values.join('')===t.value,'文字校验失败，已停止另存。');
+   for(let i=0;i<values.length;i++){
+    const old=t.units[i],value=values[i];
+    if(old&&old.original===value)continue;
+    const target=old?elements[old.at]:null;
+    ensure(!target||literal(target)===old.original,'原段落已变化，请重新打开后编辑。');
+    const frag=doc.createDocumentFragment();
+    for(const s of value.split(/([\n\t])/)){
+     if(s==='\n'||s==='\t'){frag.appendChild(make(s==='\n'?'br':'tab'));continue}
+     const text=target?.localName==='t'?target.cloneNode(false):make('t');
+     text.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');
+     text.textContent=s;frag.appendChild(text);
+    }
+    if(target)target.parentNode.replaceChild(frag,target);
+    else{const r=make('r');r.appendChild(frag);node.appendChild(r)}
+   }
+  }
+  if(p.override)wordStyle.apply(node,p.override);
+  return new XMLSerializer().serializeToString(node);
+ }
+ function save(model){
+  const changed=model.paras.filter(p=>p.override||p.parts.some(x=>x.kind==='text'&&x.value!==x.base));
+  if(!changed.length)return model.file;
+  const spans=model.spans(),source=model.pkg.source,chunks=[];
+  let last=0;
+  for(const p of changed){
+   const [a,b]=spans.get(p.node)||[];
+   ensure(p.editable&&last<=a&&a<b,'无法定位修改的段落，未生成副本。');
+   chunks.push(source.slice(last,a),writeParagraph(p));last=b;
+  }
+  chunks.push(source.slice(last));
+  // Match text in the serialized document to the requested values, including tabs and line breaks.
+  return model.pkg.write(chunks.join(''),result=>{
+   const original=all(model.pkg.doc,'p'),after=all(result,'p');
+   const positions=new Map(original.map((p,i)=>[p,i]));
+   ensure(original.length===after.length,'段落数量不一致，已停止另存。');
+   for(const p of changed){
+    const copy=parseParagraph(after[positions.get(p.node)],p.cell,p.style,model.pkg);
+    ensure(p.text()===copy.text()&&p.pictures().length===copy.pictures().length,
+     '第 '+(p.index+1)+' 段文字或图片不一致，已停止另存。');
+   }
+  });
+ }
+ return {open,save,distribute,titleLevel,signDate,closing};
+})();

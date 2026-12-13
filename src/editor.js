@@ -1,8 +1,8 @@
-function download(blob,name){
+function download(blob,name,request=""){
  if(window.webkit?.messageHandlers?.saveFile){
   const reader=new FileReader();
-  reader.onload=()=>window.webkit.messageHandlers.saveFile.postMessage({name,data:reader.result.split(',')[1]});
-  reader.onerror=()=>notify('无法读取生成的文件，请重新导出。');reader.readAsDataURL(blob);return;
+  reader.onload=()=>window.webkit.messageHandlers.saveFile.postMessage({name,request,data:reader.result.split(',')[1]});
+  reader.onerror=()=>{if(request)wordSession.saved(request,false);notify('无法读取生成的文件，请重新导出。')};reader.readAsDataURL(blob);return;
  }
  const a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(blob);document.body.appendChild(a);a.click();a.remove();
  setTimeout(()=>URL.revokeObjectURL(a.href),60000);
@@ -71,6 +71,7 @@ $('save').onclick=()=>{if(!ready())return;download(new Blob([JSON.stringify(getD
 $('open').onclick=()=>{if(ready())$('load').click()};
 $('load').onchange=async e=>{
  const f=e.target.files[0];e.target.value='';if(!f)return;
+ if(/\.(?:docx?|wps|docm)$/i.test(f.name))return importFiles([f]);
  if(f.size>120*1024*1024)return notify('草稿超过 120 MB，无法读取。');
  try{
   const d=validDraft(await f.text());
@@ -173,7 +174,7 @@ $('export').onclick=async()=>{
   const blob=await docx(m);download(blob,name);remember();notify(m.seq?'已生成 Word 文件，请核对签发信息与分页。':'已生成 Word 文件，流水号留空供补填。')}
  catch(err){notify('生成失败，请先保存草稿，并检查图片是否完整。');console.error(err)}finally{btn.disabled=false;btn.innerHTML=html}
 };
-window.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();$('save').click()}});
+window.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();$(document.body.classList.contains('reading')?'saveWord':'save').click()}});
 let initial={};
 try{const data=localStorage.getItem(KEY);if(data){initial=validDraft(data);$('state').textContent='已恢复本机草稿'}}catch(_){$('state').textContent='请手动保存草稿'}
 restore(initial);

@@ -2,9 +2,10 @@ import Cocoa
 import WebKit
 
 @MainActor
-final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKURLSchemeHandler {
+final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKURLSchemeHandler, NSWindowDelegate {
     var window: NSWindow!
     var web: WKWebView!
+    var wordDirty=false
     let page = Bundle.main.url(forResource:"LetterAssistant",withExtension:"html")!
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
@@ -23,6 +24,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(self,forURLScheme:"letterfont")
         config.userContentController.add(self,name:"saveFile")
+        config.userContentController.add(self,name:"wordDirty")
         web=WKWebView(frame:.zero,configuration:config)
         web.uiDelegate=self
         web.navigationDelegate=self
@@ -30,6 +32,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         let rect=NSRect(x:0,y:0,width:min(1460,screen.width*0.95),height:min(1010,screen.height*0.91))
         window=NSWindow(contentRect:rect,styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
         window.title="工作联系函助手"
+        window.delegate=self
         window.minSize=NSSize(width:860,height:590)
         window.contentView=web
         window.center()
@@ -68,6 +71,20 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         task.didFailWithError(URLError(.fileDoesNotExist))
     }
     func webView(_ webView:WKWebView, stop task:WKURLSchemeTask) {}
+    private func confirmClose() -> Bool {
+        guard wordDirty else {return true}
+        let alert=NSAlert()
+        alert.messageText="原稿有未另存的修改"
+        alert.informativeText="如需保存，请返回编辑并点「另存 Word」。"
+        alert.addButton(withTitle:"返回编辑")
+        alert.addButton(withTitle:"放弃修改并退出")
+        if alert.runModal() == .alertSecondButtonReturn {wordDirty=false;return true}
+        return false
+    }
+    func windowShouldClose(_ sender:NSWindow) -> Bool { confirmClose() }
+    func applicationShouldTerminate(_ sender:NSApplication) -> NSApplication.TerminateReply {
+        confirmClose() ? .terminateNow : .terminateCancel
+    }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
     func webView(_ webView:WKWebView, decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping (WKNavigationActionPolicy)->Void) {
         decisionHandler(action.request.url?.resolvingSymlinksInPath() == page.resolvingSymlinksInPath() ? .allow : .cancel)
@@ -86,11 +103,22 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         alert.beginSheetModal(for:window){ response in completionHandler(response == .alertFirstButtonReturn) }
     }
     func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, message.name=="saveFile",
-              web.url?.resolvingSymlinksInPath()==page.resolvingSymlinksInPath(),
+        guard message.frameInfo.isMainFrame,web.url?.resolvingSymlinksInPath()==page.resolvingSymlinksInPath() else { return }
+        if message.name=="wordDirty" {
+            wordDirty=message.body as? Bool ?? false
+            window.isDocumentEdited=wordDirty
+            return
+        }
+        guard message.name=="saveFile",
               let args=message.body as? [String:String],let name=args["name"],let raw=args["data"],
               (name.hasSuffix(".docx") || name.hasSuffix(".json")),name==(name as NSString).lastPathComponent,
               let data=Data(base64Encoded:raw) else { return }
+        let request=Int(args["request"] ?? "")
+        func completed(_ saved:Bool) {
+            if let id=request {
+                web.evaluateJavaScript("wordSession.saved('\(id)',\(saved))",completionHandler:nil)
+            }
+        }
         let panel=NSSavePanel()
         panel.nameFieldStringValue=name
         panel.canCreateDirectories=true
@@ -98,12 +126,15 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         panel.beginSheetModal(for:window) { [weak self] response in
             guard let self=self else{return}
             guard response == .OK,let url=panel.url else {
+                completed(false)
                 self.web.evaluateJavaScript("notify('已取消保存')", completionHandler:nil);return
             }
             do {
                 try data.write(to:url,options:.atomic)
+                completed(true)
                 self.web.evaluateJavaScript("notify('文件已保存')",completionHandler:nil)
             } catch {
+                completed(false)
                 NSAlert(error:error).beginSheetModal(for:self.window,completionHandler:nil)
             }
         }

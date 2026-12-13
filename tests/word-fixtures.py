@@ -1,0 +1,105 @@
+"""Make compressed and stored DOCX fixtures from neutral editor output. No user files."""
+from io import BytesIO
+from pathlib import Path
+import sys
+from xml.etree import ElementTree as xml
+from zipfile import ZipFile, ZIP_DEFLATED
+
+root = Path(sys.argv[1])
+part = 'word/document.xml'
+w = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+
+
+def write(name, entries):
+    class Stream(BytesIO):
+        def seekable(self):
+            return False
+
+        def seek(self, *args):
+            raise OSError('non-seekable')
+
+    buf = Stream()
+    with ZipFile(buf, 'w', ZIP_DEFLATED) as z:
+        z.comment = b'test'
+        for key, value in entries.items():
+            z.writestr(key, value)
+    (root / name).write_bytes(buf.getvalue())
+
+
+def make():
+    with ZipFile(root / 'letter.docx') as doc:
+        items = {n: doc.read(n) for n in doc.namelist()}
+    raw = items[part].decode()
+    # Keep the real drawing, styles, footer and relationship part. Split text over three runs.
+    p = '<w:p><w:pPr><w:spacing w:line="360" w:lineRule="auto"/></w:pPr>' \
+        '<w:r><w:rPr><w:b/></w:rPr><w:t>第一段</w:t></w:r>' \
+        '<w:r><w:rPr><w:rFonts w:eastAsia="宋体"/><w:sz w:val="24"/></w:rPr>' \
+        '<w:t>需要检查,并核对 1.25 和 10:30，网址 https://example.org/中文?正文</w:t></w:r>' \
+        '<w:r><w:rPr><w:u w:val="single"/></w:rPr><w:t>结束。</w:t></w:r></w:p>'
+    table = '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2500"/><w:gridCol w:w="2500"/></w:tblGrid>' \
+        '<w:tr><w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr><w:p><w:r><w:t>表内,保留</w:t></w:r></w:p></w:tc>' \
+        '<w:tc><w:p/></w:tc></w:tr>' \
+        '<w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc>' \
+        '<w:tc><w:p><w:r><w:t>末格建议</w:t></w:r></w:p></w:tc></w:tr></w:tbl>'
+    original = raw[:raw.index('</w:p>')+6]
+    original += '<!-- <w:p/> --><w:p><w:r><w:t>例文</w:t></w:r></w:p>' + p + table
+    original += '<w:p><w:r><w:t>第二段正文需要检查;这段内容仅作演示。</w:t></w:r></w:p>'
+    original += '<w:p><w:r><w:t>附件：资料,保留</w:t></w:r></w:p>'
+    original += '<w:p><w:hyperlink><w:r><w:t>引用,保留</w:t></w:r></w:hyperlink></w:p>'
+    original += raw[raw.index('<w:sectPr>'):]
+    # Alternate prefixes and data descriptors must work.
+    original = original.replace('xmlns:w=', 'xmlns:x=').replace('<w:', '<x:').replace('</w:', '</x:').replace(' w:', ' x:')
+    write('sample.docx', {**items, part: original})
+    write('compressed.docx', items)
+    write('blocked.docx', {**items, 'word/vbaProject.bin': b'test marker'})
+    write('locked.docx', {**items, 'word/settings.xml': '<w:settings xmlns:w="'+w[1:-1]+'"><w:documentProtection w:enforcement="1"/></w:settings>'})
+    write('invalid.docx', {**items, part: '<doc>'})
+    write('declaration.docx', {**items, part: '<!DOCTYPE x><x/>'})
+    write('oversize.docx', {**items, part: 'a'*(13*1024*1024)})
+    write('unsafe-path.docx', {**items, '../test': b'marker'})
+    rels = 'word/_rels/document.xml.rels'
+    write('external.docx', {**items, rels: items[rels].replace(b'Target="media/', b'TargetMode="External" Target="https://example.org/images/')})
+    broken=bytearray((root/'letter.docx').read_bytes())
+    broken[broken.index(b'<w:body>')+3]=ord('B')
+    (root/'crc.docx').write_bytes(broken)
+    (root/'short.docx').write_bytes(broken[:100])
+    # A large, flat, numbered list for the interactive editor.
+    many=''.join('<w:p><w:r><w:t>检查第%d项，保存时核对内容。</w:t></w:r></w:p>'%i for i in range(2800))
+    write('many.docx', {**items, part: raw[:raw.index('<w:body>')+8]+many+raw[raw.index('<w:sectPr>'):]})
+    (root/'text.md').write_text('# 新函标题\n致：示例机构\n## 一、检查\n请核对现场记录。',encoding='utf-8')
+
+
+def compare(before, after):
+    with ZipFile(root/before) as a, ZipFile(root/after) as b:
+        assert not b.testzip()
+        assert a.namelist()==b.namelist()
+        assert [n for n in a.namelist() if a.read(n)!=b.read(n)]==[part]
+        return xml.fromstring(b.read(part))
+
+
+def verify():
+    doc = compare('sample.docx','edited.docx')
+    ps=list(doc.find(w+'body').findall(w+'p'))
+    assert len(ps)==6
+    assert ''.join(ps[2].itertext()).startswith('第一段需要检查，')
+    assert '1.25 和 10:30' in ''.join(ps[2].itertext())
+    assert 'https://example.org/中文?正文' in ''.join(ps[2].itertext())
+    assert ps[2].find('.//'+w+'b') is not None
+    assert ps[2].find('.//'+w+'u') is not None
+    assert ps[2].find('.//'+w+'spacing').get(w+'line')=='520'
+    assert ps[2].find('.//'+w+'rFonts').get(w+'eastAsia')=='仿宋_GB2312'
+    assert '附件：资料,保留' in ''.join(ps[4].itertext()) and '引用,保留' in ''.join(ps[5].itertext())
+    assert ''.join(ps[3].itertext()).startswith('第二段正文需要检查；')
+    cells=list(doc.iter(w+'tc'))
+    assert [x.text for x in cells[3].iter(w+'t')]==['末格更新 & <核实>🌱','下一行']
+    assert len(list(cells[3].iter(w+'br')))==1 and len(list(doc.iter(w+'vMerge')))==2
+    assert [''.join(c.itertext()) for c in cells[:3]]==['表内,保留','补充信息','']
+    assert (root/'same.docx').read_bytes()==(root/'sample.docx').read_bytes()
+    doc = compare('compressed.docx','letter-edited.docx')
+    assert '修订后标题' in ''.join(doc.itertext())
+    assert len(list(doc.iter(w+'drawing')))==4
+    assert '补充问题' in ''.join(doc.itertext())
+
+
+if __name__=='__main__':
+    (make if sys.argv[2]=='make' else verify)()

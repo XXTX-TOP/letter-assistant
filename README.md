@@ -4,7 +4,7 @@
 
 作者：熊世洁　邮箱：xxtxtop@gmail.com
 
-左边填写内容，右边实时排成 A4 工作联系函。支持带图问题建议表、可编辑 Word、离线草稿和内置中文字库。
+可直接打开已有 Word，在左侧修改正文、表格和落款，右侧实时预览。也可以填写表单生成带图问题建议表、内置中文字库和动态页码的 A4 工作联系函。
 
 [下载安装包](https://github.com/XXTX-TOP/letter-assistant/releases/latest) · [Windows 安装测试](https://github.com/XXTX-TOP/letter-assistant/actions/workflows/windows.yml)
 
@@ -12,11 +12,21 @@
 
 | 电脑 | 下载文件 | 运行环境 |
 | --- | --- | --- |
-| Mac M1、M2、M3、M4、M5 | `LetterAssistant-1.1.3-macOS-arm64.pkg` | macOS 11 起，安装后从“应用程序”打开，使用系统 WebKit |
-| Windows 10 / 11 | `LetterAssistant-1.1.3-Win10-11-Setup.exe` | 优先使用本机 Edge 或 Chrome 的应用窗口，也可使用 Firefox |
-| Windows 7 / 8 / 8.1 | `LetterAssistant-1.1.3-Win7-8-Setup.exe` | 兼容目标为 32 / 64 位系统和 [Firefox 115 ESR](https://support.mozilla.org/en-US/kb/firefox-users-windows-7-8-and-81-moving-extended-support)，请先装好浏览器 |
+| Mac M1、M2、M3、M4、M5 | `LetterAssistant-1.2.0-macOS-arm64.pkg` | macOS 11 起，安装后从“应用程序”打开，使用系统 WebKit |
+| Windows 10 / 11 | `LetterAssistant-1.2.0-Win10-11-Setup.exe` | 优先使用本机 Edge 或 Chrome 的应用窗口，也可使用 Firefox |
+| Windows 7 / 8 / 8.1 | `LetterAssistant-1.2.0-Win7-8-Setup.exe` | 兼容目标为 32 / 64 位系统和 [Firefox 115 ESR](https://support.mozilla.org/en-US/kb/firefox-users-windows-7-8-and-81-moving-extended-support)，请先装好浏览器 |
 
 Windows 安装到当前用户的程序目录，建立桌面和开始菜单入口。两个 Windows 包共用安装位置，选其一即可。浏览器不随安装程序分发。Windows 7、8、8.1 尚未做对应版本的实机测试。两个 Windows 安装包未做 Authenticode 签名，Mac 应用使用本机临时签名，安装包没有 Developer ID 签名或 Apple 公证。系统可能提示未知发布者或阻止安装。请从本仓库核对 SHA-256，受管理电脑遵守单位安装规定。也可在允许的浏览器里打开同版 LetterAssistant.html。
+
+## 1.2.0 打开已有 Word
+
+点 **导入 Word**，或将一份或多份 `.docx` 拖入窗口。默认编辑原稿，点击预览中的文字可定位到输入框。点 **另存 Word** 生成修订副本，原有表格、照片、编号、字体、页眉页脚留在文档中。原稿编辑保存在内存中，离开前请另存。**返回草稿** 可回到此前填写的内容。
+
+- **格式检查与样式** 可查看提示、提取样稿常用正文样式、保存一组本机参数、单独处理标点或按需统一正文。支持多份 Word 的只读检查。
+- **套用函件模板** 会把识别到的旧函重新排成助手的固定格式，图片位置和分页可能变化。普通纯文字 Word、UTF-8 文本和简单 Markdown 也可以提取到表单。
+- 原稿使用连续预览，模板使用 A4 分页。请用目标 Word 或 WPS 确认实际页数。旧版 `.doc`、`.wps` 和加密文件请先另存为常规 `.docx`。
+
+[完整使用说明、支持边界与设计参考](WORD-IMPORT.md) · [导入与性能复核](PERFORMANCE.md)
 
 ## 写一封函
 
@@ -38,6 +48,8 @@ Windows 安装到当前用户的程序目录，建立桌面和开始菜单入口
 
 ## 构建和测试
 
+- 构建后执行 `node tests/import.cjs dist/LetterAssistant.html msedge`。需已有 Playwright Core 和 Edge，Linux 使用 chrome。测试生成临时样稿，覆盖压缩包回读、合并表格、图片、样稿样式、批量检查与原稿保护。
+
 - `python3 build.py` 生成 dist/LetterAssistant.html，单文件包含应用、字体和图标，无需网络。
 - `sh packaging/windows.sh` 用 Unicode NSIS 3 编译两种 Windows 安装包。
 - `bash packaging/macos.sh` 在有 Xcode 命令行工具的 Mac 上编译 arm64 应用并生成 PKG。Mac 版本用 python3 build.py --macos 构建专用页面，安装包内分开存放字体，不能单独复制这个专用页面。
@@ -52,6 +64,8 @@ Windows 安装到当前用户的程序目录，建立桌面和开始菜单入口
 执行 `node tests/letter.cjs` 可复核日期、编号、输入校验和草稿往返。
 
 ## 给小熊的云端包
+
+桌面 1.2.0 的原稿编辑在本机执行。小熊云端生成工具保持 1.1.3，本次无需重装。
 
 `python3 build_cloud.py` 生成私用 `dist/LetterAssistant-1.1.3-Dot.zip`。按白名单打包公司标识、原版页脚、项目仿宋、备用宋体和两套执行入口，无需连接个人电脑。仅供授权的个人账号使用，勿公开分发。上传资料后由所在平台处理，未附的本机材料不会自动传入。
 

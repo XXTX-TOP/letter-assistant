@@ -29,6 +29,7 @@ jobs:
         run: |
           npm install --no-save --ignore-scripts playwright-core@1.55.0
           node tests/editor.cjs dist/LetterAssistant.html chrome
+          node tests/import.cjs dist/LetterAssistant.html chrome
       - name: Compare three paired runs to the previous release
         shell: bash
         run: |

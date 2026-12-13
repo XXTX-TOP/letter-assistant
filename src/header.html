@@ -111,6 +111,7 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 .byline{min-height:41px;border-top:1px solid #e3e5e7;border-right:1px solid #dcdfe1;display:flex;align-items:center;justify-content:center;gap:12px;background:#fafbfc;color:#475464;font-size:12px;line-height:18px;padding:8px 12px;user-select:text;-webkit-user-select:text}
 .byline strong{font-weight:600;color:#183850}.byline .email{border-left:1px solid #d1d5da;padding-left:12px}.byline .version{font-size:11px;color:#6a7683;margin-left:4px}
 @media(max-width:850px){.byline .version{display:none}.byline{gap:7px}.byline .email{padding-left:7px}}
+%%WORD_CSS%%
 </style>
 </head>
 <body>
@@ -133,14 +134,19 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 <div id="saved"><svg><use href="#safe"/></svg><span id="state">本机离线处理</span></div>
 <div class="actions">
 <button class="quiet" id="fresh"><svg><use href="#add"/></svg>新建</button>
-<button class="quiet" id="open"><svg><use href="#folder"/></svg>打开草稿</button><input type="file" id="load" accept=".json" hidden>
+<button class="quiet original" id="backDraft"><svg><use href="#folder"/></svg>返回草稿</button>
+<button id="importWord" title="选择或拖入 .docx，可多选。也可导入一份 UTF-8 文本或 Markdown"><svg><use href="#doc"/></svg>导入 Word</button>
+<input type="file" id="pickWord" accept=".docx,.md,.txt" multiple hidden>
+<button class="quiet" id="open"><svg><use href="#folder"/></svg>打开草稿</button><input type="file" id="load" accept=".json,.docx" hidden>
 <button id="save"><svg><use href="#icon-save"/></svg>保存草稿</button>
+<button class="primary original" id="saveWord"><svg><use href="#down"/></svg>另存 Word</button>
 <button class="primary" id="export"><svg><use href="#down"/></svg>导出 Word</button>
 </div>
 </header>
 <main>
 <section class="editor" aria-label="填写函件">
-<div class="heading"><h2>填写函件</h2><button class="link phone" id="look">查看预览</button><select id="mode" aria-label="函件版式"><option value="both">双行表头 · 收发文</option><option value="one">单行表头 · 仅发文</option></select></div>
+%%WORD_PANEL%%
+<div class="heading" id="draftHeading"><h2>填写函件</h2><button class="link phone" id="look">查看预览</button><select id="mode" aria-label="函件版式"><option value="both">双行表头 · 收发文</option><option value="one">单行表头 · 仅发文</option></select></div>
 <form id="entry" autocomplete="off">
 <div class="group">
 <label class="field"><span>函件主题<b class="req">*</b></span><textarea id="subject" rows="1" maxlength="180" placeholder="关于……的函" required></textarea></label>
@@ -187,12 +193,13 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 </form>
 </section>
 <section class="view" aria-label="函件预览">
-<div class="tool"><div class="navs"><b class="live">实时预览</b><span class="vert"></span><span id="pages">A4 · 1 页</span></div>
+<div class="tool"><div class="navs"><b class="live">实时预览</b><span class="vert"></span><span class="original" id="wordLabel">原稿 · 连续</span><span id="pages">A4 · 1 页</span></div>
 <div class="navs"><button class="phone link" id="edit">填写</button><label class="check follow"><input type="checkbox" id="follow" checked>跟随输入</label><button id="less" title="缩小" aria-label="缩小"><svg><use href="#minus"/></svg></button><span id="zoom"></span><button id="plus" title="放大" aria-label="放大"><svg><use href="#add"/></svg></button><span class="vert"></span><button class="fit" id="fit" title="适应宽度"><svg><use href="#icon-fit"/></svg>适应宽度</button></div></div>
-<div id="desk"><div id="sheets"></div></div>
-<div class="status"><span id="songInfo">正在检查宋体</span> · 仿宋_GB2312 14 磅 · <button id="review" class="link" type="button">检查排版</button><div id="report" role="status" hidden></div></div>
+<div id="desk"><div id="sheets"></div><div class="original" id="wordFrame"><div id="wordPaper"></div></div></div>
+<div class="status original" id="sourceNotice">点击预览文字定位修改。连续预览仅供核对，原页眉页脚随副本保留，分页以 Word / WPS 为准。</div>
+<div class="status" id="draftFooter"><span id="songInfo">正在检查宋体</span> · 仿宋_GB2312 14 磅 · <button id="review" class="link" type="button">检查排版</button><div id="report" role="status" hidden></div></div>
 </section>
-<footer class="byline" aria-label="软件作者"><span>作者：<strong>熊世洁</strong></span><span class="email">邮箱：xxtxtop@gmail.com</span><span class="version">v1.1.3</span></footer>
+<footer class="byline" aria-label="软件作者"><span>作者：<strong>熊世洁</strong></span><span class="email">邮箱：xxtxtop@gmail.com</span><span class="version">v1.2.0</span></footer>
 </main>
 <div id="measure" class="flow" aria-hidden="true"></div>
 <div id="flash" role="status" hidden></div>

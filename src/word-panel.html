@@ -1,0 +1,50 @@
+<section id="wordPanel" aria-label="Word 原稿编辑" hidden>
+ <div class="heading">
+  <h2>编辑原稿</h2>
+  <button class="link" id="toForm" type="button">套用函件模板 <span aria-hidden="true">→</span></button>
+ </div>
+ <div class="fileSummary">
+  <svg aria-hidden="true"><use href="#doc"/></svg>
+  <div><strong id="sourceName"></strong><div class="hint" id="sourceFacts"></div></div>
+ </div>
+ <div id="batch" hidden>
+  <div class="labelrow"><b id="batchSummary"></b><button id="batchCheck" class="link">批量检查</button></div>
+  <select id="batchFile" aria-label="切换已选文档"></select>
+  <div class="hint" id="batchResults" role="status"></div>
+ </div>
+ <details id="inspection">
+  <summary>格式检查与样式 <span id="issueCount"></span></summary>
+  <div id="detailsBody">
+   <div id="wordFacts"></div>
+   <div id="diagnostics" role="status"></div>
+   <div class="labelrow"><b>正文样式</b>
+    <button id="readSample" class="link">从样稿提取</button>
+    <input type="file" accept=".docx" hidden id="sampleFile">
+   </div>
+   <select id="reference" aria-label="目标正文样式">
+    <option id="ownStyle" value="own">本稿常用样式</option>
+    <option id="savedStyle" value="saved" hidden>本机常用正文样式</option>
+    <option value="letter">工作联系函 · 仿宋四号</option>
+    <option id="sampleStyle" value="other" hidden>样稿正文样式</option>
+   </select>
+   <div id="styleSummary" class="hint"></div>
+   <div class="labelrow" id="styleAction"><span class="hint">只在本机保存字体与段落参数</span><button id="rememberStyle" class="link">存为常用</button></div>
+   <div class="labelrow"><span id="styleCount"></span><button id="applyBody" class="link">统一正文样式</button></div>
+   <div class="labelrow"><span id="punctCount"></span><button id="applyMarks" class="link">仅修正标点</button></div>
+   <div id="markExamples"></div>
+   <div class="hint">仅调整识别到的段落。表格、图片、署名和页眉页脚不参与自动修正。</div>
+  </div>
+ </details>
+ <div id="wordTabs" role="group" aria-label="原稿内容" hidden>
+  <button data-group="text">主题与正文</button>
+  <button data-group="header">表头与落款</button>
+  <button data-group="table">材料表格</button>
+ </div>
+ <div class="wordTools">
+  <input id="wordSearch" type="search" aria-label="查找原稿文字" placeholder="查找文字或段落名称">
+  <button id="changedOnly" type="button" aria-pressed="false">已改 0</button>
+  <button id="revertDoc" class="link" disabled>全部还原</button>
+ </div>
+ <div id="sourceList"></div>
+ <div class="labelrow" id="wordNav" hidden><button id="previousFields">上一组</button><span id="wordRange"></span><button id="nextFields">下一组</button></div>
+</section>
