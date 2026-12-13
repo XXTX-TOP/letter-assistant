@@ -14,6 +14,8 @@ type desk struct {
 	latest    string
 	displayed *document
 	changes   int
+	paused    bool
+	paints    int
 }
 
 func desktop(t *testing.T, doc *document) *desk {
@@ -27,6 +29,10 @@ func desktop(t *testing.T, doc *document) *desk {
 				t.Fatal(err)
 			}
 			d.displayed = v
+			d.paints++
+			if !d.paused {
+				d.displayedAck()
+			}
 		}
 		if e["event"] == "change" {
 			d.changes++
@@ -257,4 +263,64 @@ func TestPipelinedEditsAndLatency(t *testing.T) {
 		}
 	}
 	t.Logf("40 authenticated loopback edits (editor JSON through round trip, no rendering) p50=%v p95=%v, guest frames=%d bytes, document=%d bytes", samples[19], samples[37], bytes, len(b.working.raw))
+}
+
+func (d *desk) displayedAck() { d.displayedFrom(d.latest, d.serial) }
+func (d *desk) displayedFrom(seen string, serial uint64) {
+	d.session.displayed(command{Seen: seen, Serial: serial})
+}
+
+func TestSlowIMEKeepsTheVisibleBase(t *testing.T) {
+	v := synthetic(t, "对外通知", "原文", nil)
+	a := desktop(t, v)
+	a.paused = true
+	// Simulate remote commits while the editor holds an unfinished IME input.
+	for i := 1; i <= 64; i++ {
+		next := altered(t, v, "title", strings.Repeat("甲", i))
+		a.working = next
+		a.confirmed = next
+		a.display()
+	}
+	if a.paints != 1 || len(a.views) != 2 || a.views[0].draft != v {
+		t.Fatal("unbounded delivery", a.paints)
+	}
+	first := a.latest
+	a.displayedFrom(first, 7)
+	if a.paints != 1 {
+		t.Fatal("wrong serial released a view")
+	}
+	mine := altered(t, v, "body", "原文输入")
+	if e := a.do(command{Cmd: "edit", Serial: 1, Draft: mine.raw}); e != nil {
+		t.Fatal(e)
+	}
+	if a.paints != 2 || a.working.fields["body"] != "原文输入" || a.displayed.fields["title"] != strings.Repeat("甲", 64) {
+		t.Fatal("lost IME edit")
+	}
+	a.displayedFrom(first, 0)
+	if len(a.views) != 2 {
+		t.Fatal("stale ACK")
+	}
+	a.displayedAck()
+	if len(a.views) != 1 || !same(a.views[0].draft, a.working) {
+		t.Fatal("unacknowledged")
+	}
+}
+func TestSlowUIOnlyRendersTheLatestVersion(t *testing.T) {
+	a := desktop(t, synthetic(t, "对外通知", "原稿", nil))
+	a.paused = true
+	for _, s := range []string{"首次", "后续", "最新"} {
+		a.working = altered(t, a.working, "body", s)
+		a.display()
+	}
+	if a.paints != 1 {
+		t.Fatal("too many frames")
+	}
+	a.displayedAck()
+	if a.paints != 2 || a.displayed.fields["body"] != "最新" {
+		t.Fatal("did not coalesce")
+	}
+	a.displayedAck()
+	if len(a.views) != 1 {
+		t.Fatal("pending frame after latest")
+	}
 }

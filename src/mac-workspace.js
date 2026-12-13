@@ -3,7 +3,7 @@
 const macWorkspace=(()=>{
  const host=window.webkit?.messageHandlers?.letterDesktop;
  if(!host)return;
- const controls=['fresh','open','importWord','save','export','printPdf','backDraft','saveWord','filingButton','shelfButton'];
+ const controls=['fresh','open','importWord','save','export','printPdf','backDraft','saveWord','filingButton','shelfButton','peerButton'];
  const rail=$('quickTypes'),selected=()=>rail.querySelector('[aria-pressed=true]')?.textContent||'';
  const names=Array.from(rail.children,b=>[b.tagName==='H3'?'group':'pinned',b.textContent]);
  const catalog=[...projectDocs.catalog.items].map(([name,item])=>[item.group,name,item.guide]);
@@ -30,7 +30,7 @@ const macWorkspace=(()=>{
  function publish(){
   frame=0;
   const reading=document.body.classList.contains('reading');
-  const status=reading?$('wordLabel').textContent:$('state').textContent;
+  const status=reading?$('wordLabel').textContent:(window.letterPeers?.summary()||$('state').textContent);
   const state={reading,kind:projectUI.kind,pinned:selected(),status,
    appearance:$('themeMenu').querySelector('[aria-checked=true]').dataset.theme,
    disabled:controls.filter(id=>$(id).disabled)};
@@ -40,7 +40,7 @@ const macWorkspace=(()=>{
  }
  function update(){if(!frame)frame=requestAnimationFrame(publish)}
  const watcher=new MutationObserver(update);
- for(const id of ['state','wordLabel','quickTypes'])watcher.observe($(id),{childList:true,subtree:true,characterData:true});
+ for(const id of ['state','wordLabel','quickTypes','peerButton'])watcher.observe($(id),{childList:true,subtree:true,characterData:true});
  watcher.observe(document.body,{attributes:true,attributeFilter:['class']});
  for(const id of controls)watcher.observe($(id),{attributes:true,attributeFilter:['disabled']});
  watcher.observe($('themeMenu'),{attributes:true,subtree:true,attributeFilter:['aria-checked']});
@@ -96,7 +96,7 @@ const macWorkspace=(()=>{
   else if(command==='pinned'&&!reading)[...rail.querySelectorAll('button')].find(n=>n.textContent===key)?.click();
   else if(command==='template'&&!reading&&projectDocs.catalog.items.has(key))projectUI.choose(key);
   else if(command==='file'&&controls.includes(key)&&!$(key).disabled){
-   if((reading?['backDraft','importWord','saveWord','filingButton']:['fresh','open','importWord','save','export','printPdf','filingButton','shelfButton']).includes(key))$(key).click();
+   if((reading?['backDraft','importWord','saveWord','filingButton']:['fresh','open','importWord','save','export','printPdf','filingButton','shelfButton','peerButton']).includes(key))$(key).click();
   }
   previous='';update();
  };

@@ -18,7 +18,7 @@ swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
 python3 tests/native.py "$base"
 swiftc -parse-as-library -O -target "$(uname -m)-apple-macos11.0" \
   -module-cache-path "$base/cache" -framework Cocoa -framework WebKit \
-  "$base/main.swift" packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift -o "$base/NativeQA"
+  "$base/main.swift" packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift packaging/NativePeer.swift -o "$base/NativeQA"
 node - "$base" <<'JS'
 const p=require('./src/project.js'),fs=require('fs'),path=require('path');
 const {kinds,codes}=require('./src/resident.js');

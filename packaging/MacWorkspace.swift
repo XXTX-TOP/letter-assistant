@@ -26,6 +26,7 @@ final class MacWorkspace: NSObject, NSToolbarDelegate {
         ("fresh", "新建", "plus", "n"), ("open", "打开草稿", "folder", "o"),
         ("importWord", "导入 Word", "doc.badge.arrow.up", "i"),
         ("save", "保存草稿", "square.and.arrow.down", "s"),
+        ("peerButton", "同网协作", "person.2.badge.plus", "j"),
         ("printPdf", "导出 PDF", "doc.richtext", "p"),
         ("export", "导出 Word", "arrow.down.doc", "e"),
         ("filingButton", "发文台账", "tray.full", "l"), ("shelfButton", "最近草稿", "clock.arrow.circlepath", "r")
@@ -136,7 +137,7 @@ final class MacWorkspace: NSObject, NSToolbarDelegate {
     }
     func toolbarDefaultItemIdentifiers(_ toolbar:NSToolbar) -> [ID] {
         [.toggleSidebar,.sidebarTrackingSeparator,.flexibleSpace,ID("appearance"),.space,
-         ID("fresh"),ID("open"),ID("importWord"),ID("save"),.space,ID("printPdf"),ID("export"),
+         ID("fresh"),ID("open"),ID("importWord"),ID("save"),ID("peerButton"),.space,ID("printPdf"),ID("export"),
          .space,ID("format"),ID("document")]
     }
     func toolbar(_ toolbar:NSToolbar, itemForItemIdentifier id:ID, willBeInsertedIntoToolbar flag:Bool) -> NSToolbarItem? {

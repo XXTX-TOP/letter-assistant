@@ -69,7 +69,7 @@ function makeSheetFields({input,changedDoc,choose}){
  function pictures(){
   const picker=$('wfPicker'),add=$('wfAddPic');
   showPhotos();
-  add.onclick=()=>picker.click();
+  add.onclick=()=>{if(!window.letterPeers?.guard('协作时暂不添加现场照片。请先保留本机草稿并结束协作。'))picker.click()};
   picker.onchange=async()=>{
    const files=Array.from(picker.files);picker.value='';
    if(!files.length||pending)return;

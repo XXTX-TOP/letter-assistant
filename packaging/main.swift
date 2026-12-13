@@ -13,6 +13,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private var desktop: AnyObject?
 #endif
     private let updates = UpdateMenu()
+    private lazy var peers = NativePeer(page)
     let page = Bundle.main.url(forResource:"LetterAssistant",withExtension:"html")!
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
@@ -35,6 +36,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         config.userContentController.addScriptMessageHandler(media,contentWorld:.page,name:"photoThumbnail")
         config.userContentController.add(self,name:"saveFile")
         config.userContentController.addScriptMessageHandler(NativeFiles(page),contentWorld:.page,name:"fileStream")
+        if #available(macOS 12,*) {
+            config.userContentController.addScriptMessageHandler(peers,contentWorld:.page,name:"letterPeer")
+        }
         config.userContentController.add(self,name:"wordDirty")
         config.userContentController.add(self,name:"printDoc")
 #if compiler(>=6.2)
@@ -66,6 +70,15 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         web.loadFileURL(page,allowingReadAccessTo:page)
     }
     private func confirmClose() -> Bool {
+        if peers.running {
+            let prompt=NSAlert()
+            prompt.messageText="退出同网协作？"
+            prompt.informativeText="本次共享将中断。若仍有未同步的修改，请先返回编辑器核对状态并保存草稿。"
+            prompt.addButton(withTitle:"返回文稿")
+            prompt.addButton(withTitle:"结束协作并退出")
+            guard prompt.runModal() == .alertSecondButtonReturn else{return false}
+            peers.finish()
+        }
         guard wordDirty else {return true}
         let alert=NSAlert()
         alert.messageText="原稿有未另存的修改"
@@ -80,7 +93,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         confirmClose() ? .terminateNow : .terminateCancel
     }
     func applicationDidBecomeActive(_ notification: Notification) { updates.activated() }
-    func applicationWillTerminate(_ notification: Notification) { updates.applyOnExit() }
+    func applicationWillTerminate(_ notification: Notification) { peers.finish();updates.applyOnExit() }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {peers.finish()}
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
     func webView(_ webView:WKWebView, decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping (WKNavigationActionPolicy)->Void) {
         decisionHandler(action.request.url?.resolvingSymlinksInPath() == page.resolvingSymlinksInPath() ? .allow : .cancel)

@@ -13,8 +13,12 @@ tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/letter-package.XXXXXXXX")
 app="$tmpdir/工作联系函助手.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp dist/macos/LetterAssistant.html fonts/LetterFang.ttf fonts/Song.ttf fonts/*-OFL.txt fonts/Font-notice.txt packaging/Letter.icns packaging/update-ed25519.pub "$app/Contents/Resources/"
+python3 packaging/build_peer.py darwin "$arch" "$app/Contents/MacOS/LetterPeer" "$app/Contents/Resources/Go-LICENSE.txt"
+chmod 755 "$app/Contents/MacOS/LetterPeer"
+test "$(lipo -archs "$app/Contents/MacOS/LetterPeer")" = "$arch"
+codesign --force --sign - --identifier com.xxtx.letter-assistant.peer --options runtime "$app/Contents/MacOS/LetterPeer"
 chmod 644 "$app/Contents/Resources/"*
-swiftc -parse-as-library -O -target "$arch-apple-macos11.0" -module-cache-path "$tmpdir/cache" -framework Cocoa -framework WebKit packaging/main.swift packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift -o "$app/Contents/MacOS/LetterAssistant"
+swiftc -parse-as-library -O -target "$arch-apple-macos11.0" -module-cache-path "$tmpdir/cache" -framework Cocoa -framework WebKit packaging/main.swift packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift packaging/NativePeer.swift -o "$app/Contents/MacOS/LetterAssistant"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -25,7 +29,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleDisplayName</key><string>工作联系函助手</string>
 <key>CFBundleIdentifier</key><string>com.xxtx.letter-assistant</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
-<key>CFBundleVersion</key><string>13</string>
+<key>CFBundleVersion</key><string>14</string>
+<key>NSLocalNetworkUsageDescription</key><string>仅在您选择查找或共享时发现同网的文书助手。双方核对设备后，可共同编辑所选文稿。</string>
 <key>CFBundleIconFile</key><string>Letter.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>

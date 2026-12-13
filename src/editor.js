@@ -34,6 +34,7 @@ function syncLetterCenter(){
   !dept&&residentNotices.centers.some(row=>row.center===org)?org:'';
 }
 function changed(e){
+ window.letterPeers?.changed();
  const field=e&&e.target;
  if(field===letterCenter){
   if(!letterCenter.value){$('org').focus();return}
@@ -61,6 +62,15 @@ for(const ev of ['click','keyup'])$('body').addEventListener(ev,()=>followInput(
 $('follow').onchange=()=>followInput('body');
 window.addEventListener('pagehide',()=>{if(revision)remember()});
 function ready(){if(pending){notify('图片正在载入，请稍候。');return false}return true}
+function receiveLetterEdit(d){
+ const prior=getDraft();
+ if(JSON.stringify(d.marks)!==JSON.stringify(prior.marks)||JSON.stringify(d.typography)!==JSON.stringify(prior.typography)||
+    Object.keys(prior.marks||{}).some(k=>textMarks.lookup(d,k)!==textMarks.lookup(prior,k)))formatUI.load(d,false);
+ for(const k of ids)if(d[k]!==prior[k])$(k).value=d[k];
+ $('sync').checked=d.sync!==false;$('embed').checked=d.embed!==false;
+ for(const el of document.querySelectorAll('[name=level]'))el.checked=el.value===(d.level||'普通');
+ syncLetterCenter();changed();
+}
 function restore(d){
  filing.reset();
  workspace.resetPaste();
@@ -84,6 +94,7 @@ function canReplace(){
  return !(blocks.length||ids.some(k=>d[k]!==df[k])||!d.sync||d.level!=='普通')||confirm('这会替换当前草稿。需要保留时，请先取消并点“保存草稿”。继续吗？')&&draftShelf.before(d);
 }
 $('fresh').onclick=()=>{
+ if(window.letterPeers?.guard())return;
  if(projectUI?.active)return projectUI.fresh();
  if(!ready()||!canReplace())return;
  clearTimeout(storeTimer);revision=0;
@@ -105,6 +116,7 @@ $('load').onchange=async e=>{
  }catch(_){notify('无法读取此文件，请选择本助手保存的 .草稿.json 文件。')}
 };
 function addBlock(kind){
+ if(window.letterPeers?.guard('协作时不能添加附页或图片，请先另存草稿并结束协作。'))return;
  if(blocks.length>=80){notify('本函已达 80 组，请另附材料。');return}
  const b={kind,caption:'',trade:'',drawing:'',place:'',problem:'',advice:'',pics:[]};
  blocks.push(b);showBlocks();changed();

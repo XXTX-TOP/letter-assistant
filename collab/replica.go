@@ -39,20 +39,25 @@ func (s *session) display() {
 	if s.working == nil {
 		return
 	}
-	key := s.working.hash
-	if len(s.views) == 0 || s.views[len(s.views)-1].id != key {
-		s.views = append(s.views, view{key, s.working})
-		total := 0
-		for i := len(s.views) - 1; i >= 0; i-- {
-			total += len(s.views[i].draft.raw)
-			if i < len(s.views)-2 && (i < len(s.views)-8 || total > 4*maxDocument) {
-				clear(s.views[:i+1])
-				s.views = s.views[i+1:]
-				break
-			}
-		}
+	// Keep the visible base plus one outstanding delivery. An editor can be
+	// printing, waiting for consent or composing for arbitrarily many revisions.
+	// The actor still accepts changes and will emit only the newest view on ack.
+	if len(s.views) > 1 {
+		return
 	}
+	key := s.working.hash
+	s.views = append(s.views, view{key, s.working})
 	s.emit(event{"event": "draft", "seen": key, "serial": s.serial, "draft": s.working.raw, "rev": s.rev, "kind": s.working.kind})
+}
+func (s *session) displayed(cmd command) {
+	if cmd.Serial != s.serial || len(s.views) != 2 || s.views[1].id != cmd.Seen {
+		return
+	}
+	v := s.views[1]
+	s.views = []view{v}
+	if !same(v.draft, s.working) {
+		s.display()
+	}
 }
 func (s *session) setConflicts(changes []conflict) {
 	if len(changes) == 0 && len(s.conflicts) == 0 {

@@ -190,6 +190,7 @@ projectUI=(()=>{
   return true;
  }
  function choose(name,supplied=null,discard=false,variant=''){
+  if(window.letterPeers?.guard())return false;
   if(!items.has(name))return false;
   if(name===kind&&!supplied&&!variant){browse(false);workspace.leave();return true}
   if(!discard&&!canSwitch())return false;
@@ -244,6 +245,7 @@ projectUI=(()=>{
   }catch(e){say(e);return false}
  }
  function fresh(){
+  if(window.letterPeers?.guard())return;
   const type=get().contract?.type;
   if(!mayReplace(kind,type))return;
   const d=api.blank(kind);
@@ -300,6 +302,7 @@ projectUI=(()=>{
   }
  }
  function changedDoc(target){
+  window.letterPeers?.changed();
   stamp++;unwritten=true;$('report').hidden=true;$('state').textContent='正在暂存…';
   cancelAnimationFrame(renderTimer);renderTimer=requestAnimationFrame(()=>renderDoc(target));
   clearTimeout(saveTimer);saveTimer=setTimeout(flush,350);
@@ -518,12 +521,42 @@ projectUI=(()=>{
    download(blob,name,'',empty?null:filing.prepare(get(),m,name,'Word'));if(!empty&&!window.webkit?.messageHandlers?.saveFile)documentCheck.record(m);flush();notify(empty?'已生成空白模板，本稿内容已保留。':m.formCode?'已生成 '+m.formCode+'，请核对填报内容与签字栏。':m.contract?'已生成合同。请核对空白项、金额、验收条件与签署权限。':kind===dailyReport.kind?'已生成日报，未填项目保留下划线，请核对数据。':'已生成 Word，请核对日期、署名与实际分页。');
   }catch(e){say(e)}finally{btn.disabled=false;btn.innerHTML=label}
  }
+ // Remote revisions are edits of the current draft, not file imports.
+ // Keep the archive association, open sections and unfinished paste buffer.
+ function receiveEdit(d){
+  if(!active()||d.kind!==kind)throw Error('当前文种已变更。');
+  const prior=get();
+  const complex=['contract','request','job','rect','daily','sheet','rows','headers'];
+  const layoutChanged=complex.some(k=>JSON.stringify(d[k])!==JSON.stringify(prior[k]));
+  if(layoutChanged){
+   const folded=[...form.querySelectorAll('details')].map(el=>el.open);
+   const paste=$('pasteText').value,hidden=$('paster').hidden;
+   write(d);
+   [...form.querySelectorAll('details')].forEach((el,i)=>{if(i<folded.length)el.open=folded[i]});
+   $('pasteText').value=paste;$('paster').hidden=hidden;
+  }else{
+   if(JSON.stringify(d.marks)!==JSON.stringify(prior.marks)||JSON.stringify(d.typography)!==JSON.stringify(prior.typography)||
+     Object.keys(prior.marks||{}).some(k=>textMarks.lookup(d,k)!==textMarks.lookup(prior,k)))formatUI.load(d,true);
+   for(const el of controls){
+    const k=el.dataset.doc;
+    if(d[k]===prior[k])continue;
+    if(el.type==='checkbox')el.checked=d[k];else el.value=d[k];
+   }
+   if(d.date!==prior.date)$('meetDate').value=d.date;
+   if(d.body!==prior.body||d.title!==prior.title){
+    if(api.team.is(kind))teamEditor.write(d);
+    if(kind===api.meetingNotice.kind||items.get(kind).publicNotice)noticeEditor.write(d);
+   }
+   sync();
+  }
+  changedDoc('');
+ }
  function start(){
   listProfiles();refreshPicker();
   const name=document.body.dataset.start||read(lastKey);
   if(name&&items.has(name)&&name!==original)choose(name);
  }
- return {get active(){return active()},get kind(){return kind},choose,mayReplace,get,openDraft,check,fresh,save,exportWord,render:renderDoc,changeStyle:changedDoc,start,parseExternal};
+ return {get active(){return active()},get kind(){return kind},choose,mayReplace,get,openDraft,receiveEdit,check,fresh,save,exportWord,render:renderDoc,changeStyle:changedDoc,start,parseExternal};
 })();
 projectUI.start();
 // A PDF renders the measured sheets, never the editor controls.

@@ -1,0 +1,313 @@
+// AppKit owns the child process and anonymous pipes. Drawing this control
+// never touches the network. The user must opt in for each document.
+window.letterPeers=(()=>{
+ const peer=peerPresentation,bridge=window.webkit?.messageHandlers?.letterPeer;
+ const element=(tag,text='',cls='')=>{
+  const node=document.createElement(tag);node.className=cls;
+  if(text)node.textContent=text;
+  return node;
+ };
+ function action(text,run,style=''){
+  const b=element('button',text,style);b.type='button';b.onclick=run;return b;
+ }
+ const entry=action('同网协作',()=>toggle()),bar=action('',()=>toggle());
+ entry.id='peerButton';entry.setAttribute('aria-controls','peerPanel');entry.setAttribute('aria-expanded','false');
+ $('review').before(entry);
+ if(!bridge){entry.disabled=true;entry.hidden=true;return}
+ const panel=element('section'),section=element('div','','peerScroll'),setup=element('div'),room=element('div'),
+       messages=element('div','','peerAlert'),activity=element('div'),foot=element('div','','peerFoot');
+ bar.id='peerBar';panel.id='peerPanel';panel.hidden=bar.hidden=true;
+ panel.setAttribute('aria-label','同网协作');panel.setAttribute('role','dialog');
+ messages.setAttribute('role','status');messages.hidden=true;
+ const heading=element('div','','peerRow peerHead'),title=element('h2','同网协作');
+ const hide=action('收起',()=>toggle(false),'link');
+ heading.append(title,hide);section.append(messages,setup,room,activity);panel.append(heading,section,foot);
+ $('desk').before(bar);document.body.append(panel);
+ const person=element('input'),label=element('label','我的显示名');
+ person.id='peerName';label.htmlFor=person.id;person.autocomplete='off';person.maxLength=24;person.placeholder='填入同事认识的姓名';
+ const nameKey='letter.peer.alias.1';
+ try{person.value=localStorage.getItem(nameKey)||''}catch{}
+ const note=t=>element('p',t,'peerSub');
+ const share=action('共享当前文稿',()=>start('host'),'primary'),browse=action('查找同网邀请',()=>start('browse'));
+ share.id='peerHost';browse.id='peerBrowse';
+ setup.append(label,person,note('双方接入同一局域网，核对设备和数字后共同编辑。只共享这一份文稿，不公开草稿箱、原件或台账。'),
+              share,browse,note('仅支持文字与表格。请先保存重要资料，结束协作后再添加照片。参与者可在本机保留副本。'));
+ const refresh=action('刷新网络',()=>send({cmd:'refresh'}),'link');
+ const leave=action('结束共享',()=>stop(false),'peerDanger');leave.id='peerLeave';
+ foot.append(refresh,leave);foot.hidden=true;
+ let current=null,joined=false,starting=false,closing=false,applying=false,ime=false,serial=0,seen='',template='';
+ let pendingEdit=false,sendTimer,focusTimer,lastField='',deferred=null,showTimer,showHistory=false,historyTimer,entries=[];
+ let drawing=0,lastSummary='',lastView='',latest='',invalid='';
+ const documentNow=()=>projectUI.active?projectUI.get():getDraft();
+ const running=()=>!!current||starting||closing;
+ const printing=()=>!!pdfPosition||document.body.classList.contains('preparingPrint')||$('export').disabled||$('printPdf').disabled;
+ const unsettled=()=>ime||pendingEdit||current?.dirty||current?.conflicts.length||serial>(current?.serial||0)||deferred;
+ const summary=()=>closing?'正在退出协作':starting?'正在连接':current?(invalid?'请检查填写内容':pendingEdit?'正在同步':peer.status(current)):'';
+ function trouble(t){
+  messages.textContent=t;messages.hidden=!t;
+  if(t&&panel.hidden)notify(t);
+ }
+ function reset(){
+  clearTimeout(sendTimer);clearTimeout(showTimer);clearTimeout(historyTimer);historyTimer=0;clearTimeout(focusTimer);
+  current=deferred=null;pendingEdit=joined=closing=starting=showHistory=false;
+  serial=0;latest=template=lastView=invalid=seen=lastField='';entries=[];redraw();
+ }
+ function send(data){
+  try{
+   Promise.resolve(bridge.postMessage(JSON.stringify(data))).catch(e=>failed(e,data.cmd));
+  }catch(e){failed(e,data.cmd)}
+ }
+ function failed(e,cmd){
+  if(!running())return;
+  trouble(e.message||'协作通道异常，请先保存本机草稿。');
+  if(cmd==='host'||cmd==='browse'||cmd==='stop')reset();
+  else stop(true);
+ }
+ function start(cmd){
+  if(running()||document.body.classList.contains('reading')||!ready()||printing())return;
+  const name=person.value.trim();if(!name){person.focus();return trouble('请填写本次协作使用的显示名。')}
+  try{
+   const draft=cmd==='host'?peer.wire(documentNow()):undefined;
+   if(draft){
+    template=peer.heading(draft);
+    if(!confirm('共享当前“'+peer.heading(draft).split(' · ')[0]+'”的全部文字和表格？你将逐台确认加入的电脑。'))return;
+    joined=true;
+   }
+   try{localStorage.setItem(nameKey,name)}catch{}
+   starting=true;trouble('');redraw();send({cmd,name,draft});
+  }catch(e){trouble(e.message||'请检查草稿中的内容和格式。')}
+ }
+ function stop(force){
+  if(!running()||closing)return;
+  if(!force&&joined){
+   if(!confirm(unsettled()?'还有未同步的修改或冲突。退出会保留当前本机内容，其他人可能看不到这些修改。继续退出吗？':
+      current?.mode==='host'?'结束所有人的共享？本次修改记录将关闭，各自保留本机草稿。':'退出协作并保留本机草稿？本次修改记录将关闭。'))return;
+  }
+  closing=true;redraw();send({cmd:'stop'});
+ }
+ function guard(message='协作期间请先保存本机草稿，再结束协作并切换文稿。'){
+  if(applying||!running())return false;
+  notify(message);return true;
+ }
+ function toggle(open=panel.hidden){
+  panel.hidden=!open;entry.setAttribute('aria-expanded',String(open));
+  if(open){
+   lastView='';draw();
+   if(!running())person.focus();else hide.focus({preventScroll:true});
+   if(showHistory)askHistory();
+  }else if(panel.contains(document.activeElement))entry.focus({preventScroll:true});
+ }
+ panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();toggle(false)}});
+ function redraw(){if(!drawing)drawing=requestAnimationFrame(draw)}
+ function draw(){
+  cancelAnimationFrame(drawing);drawing=0;
+  const s=current,caption=summary();
+  if(caption!==lastSummary){
+   lastSummary=caption;
+   entry.textContent=caption?'协作中':'同网协作';entry.title=caption||'同网协作';
+  }
+  bar.hidden=!caption;
+  if(caption){
+   const str=(s?.room&&s.mode!=='browse'?'房间 '+s.room+'　·　':'')+caption+(latest?'　｜　'+latest:'');
+   if(bar.textContent!==str)bar.textContent=str;
+   bar.title=str;bar.classList.toggle('warning',!!(s?.conflicts.length||invalid||s?.pending.length||s?.phase==='offline'));
+  }
+  if(panel.hidden)return;
+  setup.hidden=running();foot.hidden=!running();leave.disabled=refresh.disabled=closing||starting;
+  if(!s){room.replaceChildren();activity.replaceChildren();title.textContent=caption||'同网协作';return}
+  title.textContent=s.mode==='browse'?'附近的邀请':s.mode==='host'?'我发起的共享':'已选文稿';
+  leave.textContent=s.mode==='host'?'结束共享':s.mode==='browse'?'停止查找':'退出协作';
+  // Preserve keyboard focus and scrolling during routine transfer counters.
+  const key=JSON.stringify([s.mode,s.phase,s.room,s.pending,s.people,s.rooms,s.choiceKey,showHistory,joined]);
+  if(lastView===key){$('peerStats').textContent=peer.description(s);return}
+  lastView=key;
+  const nodes=[],stats=note(peer.description(s));stats.id='peerStats';
+  if(s.room&&s.mode!=='browse')nodes.push(element('strong','房间 '+s.room,'peerCode'));
+  for(const p of s.pending){
+   const box=element('div','','peerVerify');
+   box.append(element('b',peer.name(p.peer)),element('strong',p.code,'peerCode'),
+    note('请与对方当面或通过熟悉的渠道核对数字和身份。显示名由本人填写。'),
+    action('核对一致，允许',()=>send({cmd:'confirm',key:p.key,code:p.code}),'primary'),
+    action('拒绝',()=>send({cmd:'deny',key:p.key})));
+   nodes.push(box);
+  }
+  if(s.mode==='browse'){
+   nodes.push(note(s.rooms.length?'请选择对方展示的房间号。':'正在查找邀请。请确保连接同一网络，允许本地网络权限，路由器未开启设备隔离。'));
+   for(const r of s.rooms){
+    nodes.push(action('加入房间 '+r.code,()=>{trouble('');send({cmd:'join',key:r.key})},'peerJoin'));
+   }
+  }else{
+   if(s.phase==='offline'||s.phase==='ended'||!joined)nodes.push(note(peer.status(s)));
+   if(s.conflicts.length){
+    const box=element('div','','peerVerify');
+    box.append(element('b','以下修改需要你确认'));
+    for(const c of s.conflicts)box.append(element('p',c.field),note('我的内容　'+c.local),note('对方内容　'+c.remote));
+    const resolve=choice=>{
+     if(pendingEdit||s.serial!==serial)return trouble('请等本机输入同步后核对。');
+     if(confirm('对以上 '+s.conflicts.length+' 处冲突全部采用'+(choice==='local'?'本机':'对方')+'内容？'))send({cmd:'resolve',choice,key:s.choiceKey});
+    };
+    box.append(action('保留我的',()=>resolve('local')),action('采用对方的',()=>resolve('remote')));
+    nodes.push(box);
+   }
+   nodes.push(element('h3','本次参与者'));
+   for(const p of s.people){
+    const row=element('div','','peerRow');
+    row.append(element('span',peer.member(p,s.self.id)));
+    if(s.mode==='host'&&p.id!==s.self.id)row.append(action('移出',()=>{
+      if(confirm('移出 '+peer.name(p)+' 并禁止这台电脑重新加入本次共享？'))send({cmd:'remove',key:p.id});
+    },'link peerDanger'));
+    nodes.push(row);
+   }
+   if(joined)nodes.push(action(showHistory?'收起修改记录':'查看修改记录',()=>{
+    showHistory=!showHistory;if(showHistory)askHistory();redraw();drawHistory();
+   },'link peerHistory'));
+  }
+  room.replaceChildren(...nodes,stats);drawHistory();
+ }
+ function askHistory(){
+  clearTimeout(historyTimer);historyTimer=0;
+  if(current&&showHistory&&!panel.hidden)send({cmd:'history'});
+ }
+ function drawHistory(){
+  if(!showHistory||panel.hidden){activity.replaceChildren();return}
+  const list=[note(entries.length?'近期修改摘要 · 连续输入会合并。恢复只作用于自己改过且未被覆盖的内容。':'还没有已确认的修改。')];
+  for(const e of entries){
+   const row=element('article');
+   row.append(element('b',peer.name(e.actor)+'　'+e.time));
+   for(const c of e.changes)row.append(element('p',peer.compact(c)));
+   if(e.count>e.changes.length)row.append(note('另有 '+(e.count-e.changes.length)+' 处修改'));
+   if(e.own)row.append(action('恢复这次修改前的内容',()=>{
+    if(unsettled())return trouble('请先等同步完成并处理冲突。');
+    if(confirm('将这次修改恢复到修改前的内容，并同步给所有参与者？'))send({cmd:'restore',key:e.token});
+   },'link'));
+   list.push(row);
+  }
+  activity.replaceChildren(...list);
+ }
+ function changed(){
+  if(!joined||applying||closing)return;
+  pendingEdit=true;clearTimeout(sendTimer);
+  if(!ime)sendTimer=setTimeout(flush,100);
+  redraw();
+ }
+ function flush(){
+  if(!pendingEdit||ime||!joined||closing)return;
+  try{
+   const draft=peer.match(peer.wire(documentNow()),template);
+   if(invalid){invalid='';trouble('')}
+   pendingEdit=false;deferred=null;
+   send({cmd:'edit',draft,serial:++serial,seen});
+  }catch(e){
+   const reason=e.message||'当前填写内容暂时无法同步，请检查草稿。';
+   if(reason!==invalid){invalid=reason;trouble(reason)}
+  }
+  redraw();
+ }
+ function accept(d){
+  if(!ready()||!confirm('打开对方共享的“'+(d.kind||'工作联系函')+'”并在本机暂存？当前文稿不会发送。可取消并先保存本机草稿。'))return false;
+  if(d.format===projectDocs.format)return projectUI.choose(d.kind,d);
+  if(!draftShelf.before(getDraft(),d)||!projectUI.choose('工作联系函'))return false;
+  restore(d);revision++;remember();return true;
+ }
+ function applyEdit(d){
+  const form=document.querySelector('.editor'),desk=$('desk'),a=document.activeElement;
+  const key=a?.id,field=a?.closest('.editor')&&a.matches('textarea,input,select');
+  const saved=field&&[a.value,a.selectionStart,a.selectionEnd,a.selectionDirection,a.scrollTop,a.scrollLeft];
+  const index=field&&!key?[...form.querySelectorAll('textarea,input,select')].indexOf(a):-1;
+  const scroll=[form.scrollTop,desk.scrollTop,desk.scrollLeft];
+  if(projectUI.active)projectUI.receiveEdit(d);else receiveLetterEdit(d);
+  const el=field&&(a.isConnected?a:key?$(key):form.querySelectorAll('textarea,input,select')[index]);
+  if(el&&el.tagName===a.tagName&&el.type===a.type){
+   if(el!==a)el.focus({preventScroll:true});
+   if(saved[1]!=null&&(el!==a||saved[0]!==el.value)){
+    const [start,end]=peer.move(saved[0],el.value,saved[1],saved[2]);
+    el.setSelectionRange(start,end,saved[3]);el.scrollTop=saved[4];el.scrollLeft=saved[5];
+   }
+  }
+  form.scrollTop=scroll[0];desk.scrollTop=scroll[1];desk.scrollLeft=scroll[2];
+ }
+ function receiveDraft(e){
+  if(e.serial!==serial||closing)return;
+  if(ime||pendingEdit||printing()){
+   deferred=e;clearTimeout(showTimer);
+   if(!ime&&!pendingEdit)showTimer=setTimeout(resume,120);
+   return;
+  }
+  applying=true;
+  try{
+   const d=peer.check(e.draft);
+   if(joined){
+    peer.match(d,template);peer.match(documentNow(),template);applyEdit(d);
+   }else{
+    if(!accept(d))return stop(true);
+    template=peer.heading(d);joined=true;
+   }
+   seen=e.seen;send({cmd:'seen',seen,serial});redraw();
+  }catch(err){
+   trouble(err.message||'对方的文稿无法核验。当前内容已保留。');stop(true);
+  }finally{applying=false}
+ }
+ function resume(){const e=deferred;deferred=null;if(e)receiveDraft(e)}
+ function receive(line){
+  if(!running())return;
+  if(!line){
+   if(!closing&&!messages.textContent)trouble('当前协作已结束，文稿保留在本机。');
+   reset();return;
+  }
+  if(closing)return;
+  try{
+   const e=JSON.parse(line);
+   if(e.event==='draft'){receiveDraft(e);return}
+   if(e.event==='status'){
+    const alert=(e.pending.length&&!current?.pending.length)||(e.conflicts.length&&!current?.conflicts.length);
+    starting=false;current=e;
+    if(alert&&panel.hidden){
+     panel.hidden=false;entry.setAttribute('aria-expanded','true');lastView='';
+    }
+    redraw();
+   }else if(e.event==='change'){
+    const item=e.entry,c=item.changes[0];
+    if(!item.own&&c)latest=item.actor.name+' 修改了'+c.name;
+    redraw();
+    if(showHistory&&!panel.hidden&&!historyTimer)historyTimer=setTimeout(()=>{historyTimer=0;askHistory()},200);
+   }else if(e.event==='history'){entries=e.entries;drawHistory()}
+   else if(e.event==='error')trouble(e.message);
+   else if(e.event==='closed'){closing=true;redraw()}
+  }catch(_){trouble('无法读取协作消息，已停止共享。');stop(true)}
+ }
+ // Send a field label, never the current input, an imported filename, or
+ // arbitrary text next to the control. The network helper filters labels.
+ function focus(){
+  if(!joined||closing||applying)return;
+  const a=document.activeElement;
+  let field='';
+  if(a?.closest('#entry,#docEditor')&&a.matches('input,select,textarea')){
+   const k=a.dataset.doc||a.id;
+   const named={subject:'主题',title:'标题',body:'正文',to:'收文单位',date:'日期',signDate:'落款日期',closing:'结语',
+    dept:'部门',org:'署名',issuer:'署名',seq:'文件编号',number:'文件编号',contact:'联系人',attendees:'参会人员'};
+   const label=a.closest('label')?.querySelector(':scope > span:first-child');
+   const safe=label?.childNodes[0]?.nodeType===3?label.childNodes[0].textContent.trim():'';
+   field=Object.prototype.hasOwnProperty.call(named,k)?named[k]:/^[\u4e00-\u9fa5、（） 0-9]{1,20}$/.test(safe)?safe:'表单';
+  }
+  if(field!==lastField){lastField=field;send({cmd:'focus',field})}
+ }
+ function scheduleFocus(){if(joined&&!applying){clearTimeout(focusTimer);focusTimer=setTimeout(focus,80)}}
+ document.addEventListener('focusin',scheduleFocus);document.addEventListener('focusout',scheduleFocus);
+ window.addEventListener('blur',()=>{if(joined&&!closing&&lastField){clearTimeout(focusTimer);lastField='';send({cmd:'focus',field:''})}});
+ window.addEventListener('focus',scheduleFocus);
+ document.addEventListener('compositionstart',e=>{if(e.target.closest('.editor'))ime=true},true);
+ document.addEventListener('compositionend',()=>{
+  ime=false;
+  if(pendingEdit)changed();else if(deferred)setTimeout(resume,0);
+ },true);
+ document.addEventListener('click',e=>{
+  if(!running()||applying)return;
+  const b=e.target.closest('button');
+  if(!b)return;
+  if(b.matches('#export,#printPdf,#blankForm')&&joined&&unsettled()){
+   notify('请等待同步完成或先处理冲突。仍可保存本机草稿。');
+  }else if(!b.matches('#fresh,#open,#importWord,#shelfButton,#filingButton,#dailyNext,#dailyRoll,#wfFresh,#anotherRequest')||!guard())return;
+  e.preventDefault();e.stopImmediatePropagation();
+ },true);
+ return {changed,guard,receive,summary};
+})();

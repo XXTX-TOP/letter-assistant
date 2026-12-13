@@ -6,6 +6,7 @@ on:
     branches: ['codex/letter16-platforms']
     paths:
       - 'src/**'
+      - 'collab/**'
       - 'fonts/**'
       - 'packaging/**'
       - 'build.py'
@@ -38,6 +39,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.12'
+          cache: false
       - name: Build or fetch the Apple Silicon package
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag || '' }}
@@ -60,6 +65,9 @@ jobs:
           sudo installer -pkg dist/*-macOS-arm64.pkg -target /
           codesign --verify --strict --deep "$app"
           test "$(lipo -archs "$app/Contents/MacOS/LetterAssistant")" = arm64
+          test "$(lipo -archs "$app/Contents/MacOS/LetterPeer")" = "$(uname -m)"
+          test -s "$app/Contents/Resources/Go-LICENSE.txt"
+          codesign --verify --strict "$app/Contents/MacOS/LetterPeer"
           cmp "$app/Contents/Resources/LetterAssistant.html" dist/macos/LetterAssistant.html
           for file in LetterFang.ttf Song.ttf Noto-OFL.txt Zhuque-OFL.txt Font-notice.txt; do
             cmp "$app/Contents/Resources/$file" "fonts/$file"
@@ -69,6 +77,7 @@ jobs:
           open -n "$app"
           sleep 4
           pgrep -x LetterAssistant
+          if pgrep -x LetterPeer; then echo 'Unexpected peer before opt-in'; exit 1; fi
           osascript -e 'tell application id "com.xxtx.letter-assistant" to quit'
           bash tests/desktop.sh
           bash tests/native.sh
@@ -119,6 +128,10 @@ jobs:
           xcodebuild -version
           sdk=$(xcrun --sdk macosx --show-sdk-version)
           test "${sdk%%.*}" -ge 26
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.12'
+          cache: false
       - name: Build or fetch Intel package
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag || '' }}
@@ -141,6 +154,9 @@ jobs:
           sudo installer -pkg dist/*-macOS-x86_64.pkg -target /
           codesign --verify --strict --deep "$app"
           test "$(lipo -archs "$app/Contents/MacOS/LetterAssistant")" = x86_64
+          test "$(lipo -archs "$app/Contents/MacOS/LetterPeer")" = "$(uname -m)"
+          test -s "$app/Contents/Resources/Go-LICENSE.txt"
+          codesign --verify --strict "$app/Contents/MacOS/LetterPeer"
           cmp "$app/Contents/Resources/LetterAssistant.html" dist/macos/LetterAssistant.html
           for file in LetterFang.ttf Song.ttf Noto-OFL.txt Zhuque-OFL.txt Font-notice.txt; do
             cmp "$app/Contents/Resources/$file" "fonts/$file"
@@ -150,6 +166,7 @@ jobs:
           open -n "$app"
           sleep 4
           pgrep -x LetterAssistant
+          if pgrep -x LetterPeer; then echo 'Unexpected peer before opt-in'; exit 1; fi
           osascript -e 'tell application id "com.xxtx.letter-assistant" to quit'
           bash tests/native.sh
           swiftc -parse-as-library -target x86_64-apple-macos11.0 -framework Cocoa -framework WebKit packaging/Updates.swift tests/UpdateTest.swift -o "$RUNNER_TEMP/update-qa"

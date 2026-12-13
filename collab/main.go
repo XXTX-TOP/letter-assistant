@@ -115,6 +115,8 @@ func (s *session) do(c command) error {
 				return p.send(packet{Type: "focus", Field: k})
 			}
 		}
+	case "seen":
+		s.displayed(c)
 	case "edit":
 		return s.edit(c)
 	case "resolve":

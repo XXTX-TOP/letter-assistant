@@ -374,4 +374,4 @@ const wordSession=(()=>{
  });
  return {open,saved,inputForIndex:i=>inputFor(active?.fields[i])};
 })();
-function importFiles(files){return wordSession.open(files)}
+function importFiles(files){if(window.letterPeers?.guard())return;return wordSession.open(files)}
