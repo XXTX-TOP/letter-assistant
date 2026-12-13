@@ -29,7 +29,7 @@ for i in range(int(sys.argv[2])):
             continue
         size = xml.find('.//'+w+'pgSz')
         original = data.get('request', {}).get('paper') == 'original'
-        assert (size.get(w+'w'), size.get(w+'h')) == (('10320', '12940') if original else ('11906', '16838'))
+        assert (size.get(w+'w'), size.get(w+'h')) == (('10320', '12940') if original else ('16838','11906') if data['kind']=='工程进度记录表' else ('11906', '16838'))
         if 'daily' in data:
             paras = list(xml.iter(w+'p'))
             heads = [p for p in paras if p.find(w+'pPr/'+w+'pStyle[@'+w+'val="Heading1"]') is not None]

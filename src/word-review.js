@@ -38,6 +38,12 @@ const wordReview=(()=>{
   if(m.unsupported)notes.push('含 '+m.unsupported+' 处特殊结构，仅原样保留，预览可能省略。');
   if(m.box.sections>1)notes.push('文档含多节，各节页眉、页脚和页面设置保留在副本中。');
   if(m.hiddenImages)notes.push(m.hiddenImages+' 张图片无法预览，原图随副本保留。');
+  if(m.contractType){
+   notes.push('合同在原稿上修改，另存为副本。请核对签订主体、原有修订、报价明细与附件。');
+   if(m.contractType==='service')notes.push('请对照报价单核对集水井是否纳入年度服务、费用归属及分期尾差。');
+   if(m.contractType==='pump')notes.push('请核对验收生效条件、首款和累计付款比例，避免重复支付。');
+  }
+  if(m.sheetKind&&m.media.length)notes.push('转入表单会重排照片。保留原有位置请用“另存 Word”。');
   if(m.meeting)notes.push(...wordLetter.dateNotes(m));
   if(m.publicKind===projectRequest.kind){
    try{

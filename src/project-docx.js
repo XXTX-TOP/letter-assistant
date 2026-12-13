@@ -1,6 +1,6 @@
 // A project document shares the archive, fonts and OOXML primitives with the original letter.
 function writeProject(m,kit){
- const {p,textP,run,font,table,imageRun,requestLogo,recordLogos,rels,files,links,xml,ns}=kit;
+ const {fmt,p,textP,run,font,table,imageRun,requestLogo,recordLogos,contractImages,rels,files,links,xml,ns}=kit;
  const parts=[],width=m.geo.width;
  const face=(name,size,bold=false,color,tracking=0)=>{
   const props=font(name,Math.round(size*2),bold?'b':'').replace('000000',color||'000000');
@@ -23,7 +23,33 @@ function writeProject(m,kit){
   files.push(['word/numbering.xml',xml+'<w:numbering '+ns+'>'+level+defs.join('')+'</w:numbering>']);
   links.push([links.length+1,'numbering','numbering.xml']);
  }
- if(m.request){
+ if(m.formCode){
+  const {branding,title,pt,code}=m.header,rs=[];
+  const logo=branding?imageRun(requestLogo,99,22.5,rs,'北方物业'):'';
+  const small=song(10,true),tab='<w:r><w:tab/></w:r>';
+  const tabs='<w:tabs><w:tab w:val="center" w:pos="'+Math.round(width/2)+'"/><w:tab w:val="right" w:pos="'+(width-14)+'"/></w:tabs>';
+  const border='<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="2" w:color="000000"/></w:pBdr>';
+  const block=p(logo+tab+run(title,song(pt,true))+tab+run('文件编号：'+code,small),{before:360,line:520,border,tabs,f:small});
+  files.push(['word/header1.xml',xml+'<w:hdr '+ns+'>'+block+'</w:hdr>']);
+  if(rs.length)files.push(['word/_rels/header1.xml.rels',rels(rs)]);
+  links.push([links.length+1,'header','header1.xml']);
+ }else if(m.contract){
+  const {branding,watermark,code}=m.header,rs=[],annual=m.contract==='service';
+  const mark=branding?imageRun(annual?contractImages.service:contractImages.job,annual?81:86,annual?25.5:26.25,rs,'北方物业'):'';
+  // Use one floating drawing behind text in the repeating header. A normal inline picture
+  // would displace the body, and adding it once per page would duplicate the image bytes.
+  const background=watermark?imageRun(contractImages.watermark,5274310/12700,7325995/12700,rs,'北方物业底纹')
+   .replace(/<wp:inline [^>]*>/,'<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="0" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="margin"><wp:align>center</wp:align></wp:positionH><wp:positionV relativeFrom="margin"><wp:align>center</wp:align></wp:positionV>')
+   .replace('<wp:docPr','<wp:wrapNone/><wp:docPr').replace('</wp:inline>','</wp:anchor>')
+   .replace(/(<a:blip r:embed="[^"]+")\/>/,'$1><a:lum bright="69998" contrast="-70001"/></a:blip>'):'';
+  const f=face('宋体',annual?9:10.5,false,annual?'333333':'0000CC');
+  const tabs='<w:tabs><w:tab w:val="right" w:pos="'+(width-12)+'"/></w:tabs>';
+  const label=run(code,annual?f:font('宋体',21,'u').replace('000000','0000CC'));
+  const block=p(background+mark+'<w:r><w:tab/></w:r>'+label,{line:600,tabs,f});
+  files.push(['word/header1.xml',xml+'<w:hdr '+ns+'>'+block+'</w:hdr>']);
+  if(rs.length)files.push(['word/_rels/header1.xml.rels',rels(rs)]);
+  links.push([links.length+1,'header','header1.xml']);
+ }else if(m.request){
   const {branding,code,pt}=m.header,rs=[];
   const mark=branding?imageRun(requestLogo,97.5,24.5,rs,'北方物业'):'';
   const f=face(m.family,pt,false,'808070',-12);
@@ -50,21 +76,41 @@ function writeProject(m,kit){
   links.push([links.length+1,'header','header1.xml']);
  }
  for(const item of m.items){
-  if(item.type==='form'||item.type==='grid'){
+  if(item.type==='sheetPage'){
+   if(item.pageBefore)parts.push(p('',{line:20,pageBefore:true,f:song(1),keep:true}));
+   const rows=item.rows.map((row,i)=>{
+    const cells=row.cells.map(c=>{
+     const blocks=c.paras.map(b=>{
+      const f=song(b.size),value=b.pics?b.pics.map(({photo,w,h})=>imageRun(photo.url,w/20,h/20,undefined,'现场照片')).join(run(' ',song(10))):run(b.text,f,b.marks);
+      return p(value,{f,align:b.align,line:b.line,before:b.before,after:b.after,left:b.left||0});
+     });
+     return [blocks.join(''),c.span,c.top];
+    });
+    // Word adds 1.5 pt cell padding above and below its minimum row height.
+    cells.height=row.height-60;cells.repeat=i===0;return cells;
+   });
+   if(item.rows[0].plain)parts.push(table(item.widths,[rows.shift()],0,item.margin,true),empty(true));
+   parts.push(table(item.widths,rows,0,item.margin));
+   if(item.note)parts.push(body(item.note,song(10.5),{align:'left',line:285,before:50}));
+   else if(item===m.items.at(-1))parts.push(empty());
+  }else if(item.type==='form'||item.type==='grid'){
    const form=item.type==='form';
    const rows=item.rows.map((cells,i)=>{
     const row=cells.map((s,j)=>{
      const label=form&&j%2===0;
-     const f=form?song(12):i?face('仿宋_GB2312',12):song(12,true);
+     const f=item.contract?song(12,!i):form?song(12):i?face('仿宋_GB2312',12):song(12,true);
      const span=form&&i===1&&j===1?3:1;
      const align=label?'distribute':form&&i===1||!form&&i&&j===1?'left':'center';
-     return [body(s,f,{align,line:form?440:340,keep:form||!i}),span];
+     return [body(s,f,{marks:item.marks?.[i]?.[j],align,line:form?440:340,keep:form||!i}),span];
     });
     row.height=item.heights[i];row.repeat=!form&&i===0;
     return row;
    });
    parts.push(table(fit(item.widths),rows,0,form?88:80));
    if(!form)parts.push(empty());
+  }else if(item.type==='contractSign'){
+   const cells=item.signature.map(labels=>[labels.map((s,i)=>body(s,song(12,!i),{align:'left',line:420,after:i?220:560})).join('')]);
+   parts.push(table(fit([1,1]),[cells],0,24,true),empty());
   }else if(item.type==='signBox'){
    parts.push(body(item.label,song(12),{line:340,align:'left',keep:true,before:60}));
    parts.push(table([width],[[[empty()]]],item.height),empty());
@@ -72,8 +118,13 @@ function writeProject(m,kit){
    const f=face(item.font,item.size,item.bold,item.color,item.tracking);
    const label=item.strong&&/^[^：；。\n]{1,48}[：；]/.exec(item.text);
    const rest=label?item.text.slice(label[0].length):item.text;
-   const value=item.handLines?rest.split(/(_{4,})/).map((s,i)=>s?run(s,i%2?song(item.size):f):'').join(''):run(rest,f);
-   const content=label?run(label[0],face(item.font,item.size,true))+value:value;
+   let from=label?label[0].length:0;
+   const segment=(s,face)=>{
+    const marks=fmt.clip(item.marks,from,from+s.length);
+    from+=s.length;return run(s,face,marks);
+   };
+   const value=item.handLines?rest.split(/(_{4,})/).map((s,i)=>s?segment(s,i%2?song(item.size):f):'').join(''):segment(rest,f);
+   const content=label?run(label[0],face(item.font,item.size,true),fmt.clip(item.marks,0,label[0].length))+value:value;
    const border=item.role==='receipt'?'<w:pBdr><w:top w:val="single" w:sz="4" w:space="4" w:color="444444"/></w:pBdr>':
     item.rule?'<w:pBdr><w:bottom w:val="single" w:sz="10" w:space="5" w:color="B02024"/></w:pBdr>':'';
    const style=({title:'Title',heading:'Heading1',subheading:'Heading2'})[item.role];

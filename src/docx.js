@@ -7,7 +7,7 @@ function from64(url){
  for(let i=0;i<raw.length;i++)data[i]=raw.charCodeAt(i);
  return data;
 }
-function makeDocx({esc,col,isHeading,picDimensions,levels},{logo,extra,footerXml,readFont,projectWriter,requestLogo,recordLogos}){
+function makeDocx({esc,col,isHeading,picDimensions,levels},{logo,extra,footerXml,readFont,projectWriter,requestLogo,recordLogos,contractImages}){
 const crcTable=Uint32Array.from({length:256},(_,i)=>{let v=i;for(let j=0;j<8;j++)v=v&1?0xedb88320^(v>>>1):v>>>1;return v>>>0});
 async function zipPayload(data,compress){
  const size=data.length;
@@ -47,7 +47,9 @@ function font(name,size,extra=''){
 const fbody=font('仿宋_GB2312',28),ftable=font('宋体',21),fissue=font('仿宋_GB2312',24);
 const supplement=new Set(extra);
 const baseRun=(s,f=fbody)=>'<w:r>'+f+'<w:t xml:space="preserve">'+esc(s).replace(/\n/g,'</w:t><w:br/><w:t xml:space="preserve">')+'</w:t></w:r>';
-function run(s,f=fbody){
+const fmt=typeof module!=='undefined'?require('./marks.js'):textMarks;
+function run(s,f=fbody,ranges){
+ if(ranges?.length)return fmt.format(s,ranges,v=>run(v,f),(v,flags,color)=>run(v,fmt.styledFont(f,flags,color)));
  if(!f.includes('仿宋')||!Array.from(s).some(c=>supplement.has(c)))return baseRun(s,f);
  let prev=false,part='',out='';
  for(const ch of s){
@@ -57,20 +59,20 @@ function run(s,f=fbody){
  }
  return out+baseRun(part,prev?f.replace(/仿宋_GB2312/g,'宋体'):f)
 }
-function p(inner,{line=520,indent=0,left=0,align='left',before=0,after=0,keep=false,together=false,auto=false,tabs='',border='',style='',list=null,hanging=0,f=fbody}={}){
- return `<w:p><w:pPr>${style?'<w:pStyle w:val="'+style+'"/>':''}${keep?'<w:keepNext/>':''}${together?'<w:keepLines/>':''}<w:widowControl/>${list?'<w:numPr><w:ilvl w:val="0"/><w:numId w:val="'+list.id+'"/></w:numPr>':''}${border}${tabs}<w:kinsoku/><w:wordWrap/><w:autoSpaceDE w:val="0"/><w:autoSpaceDN w:val="0"/><w:snapToGrid w:val="0"/><w:spacing w:before="${before}" w:after="${after}" w:line="${line}" w:lineRule="${auto?'atLeast':'exact'}"/><w:ind w:left="${left}" ${hanging?'w:hanging="'+hanging+'"':'w:firstLine="'+indent+'"'}/><w:jc w:val="${align}"/>${f}</w:pPr>${inner}</w:p>`;
+function p(inner,{line=520,indent=0,left=0,align='left',before=0,after=0,keep=false,together=false,pageBefore=false,auto=false,tabs='',border='',style='',list=null,hanging=0,f=fbody}={}){
+ return `<w:p><w:pPr>${style?'<w:pStyle w:val="'+style+'"/>':''}${keep?'<w:keepNext/>':''}${together?'<w:keepLines/>':''}${pageBefore?'<w:pageBreakBefore/>':''}<w:widowControl/>${list?'<w:numPr><w:ilvl w:val="0"/><w:numId w:val="'+list.id+'"/></w:numPr>':''}${border}${tabs}<w:kinsoku/><w:wordWrap/><w:autoSpaceDE w:val="0"/><w:autoSpaceDN w:val="0"/><w:snapToGrid w:val="0"/><w:spacing w:before="${before}" w:after="${after}" w:line="${line}" w:lineRule="${auto?'atLeast':'exact'}"/><w:ind w:left="${left}" ${hanging?'w:hanging="'+hanging+'"':'w:firstLine="'+indent+'"'}/><w:jc w:val="${align}"/>${f}</w:pPr>${inner}</w:p>`;
 }
-const textP=(s,opts={})=>p(run(s,opts.f),opts);
-function table(widths,rows,height=0,margin=60){
+const textP=(s,opts={})=>p(run(s,opts.f,opts.marks),opts);
+function table(widths,rows,height=0,margin=60,borderless=false){
  const W=widths.reduce((n,v)=>n+v,0);
- const border=['top','left','bottom','right','insideH','insideV'].map(k=>`<w:${k} w:val="single" w:sz="4" w:space="0" w:color="000000"/>`).join('');
+ const border=['top','left','bottom','right','insideH','insideV'].map(k=>`<w:${k} w:val="${borderless?'nil':'single'}" w:sz="4" w:space="0" w:color="000000"/>`).join('');
  const props=`<w:tblPr><w:tblW w:w="${W}" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders>${border}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="30" w:type="dxa"/><w:left w:w="${margin}" w:type="dxa"/><w:bottom w:w="30" w:type="dxa"/><w:right w:w="${margin}" w:type="dxa"/></w:tblCellMar></w:tblPr>`;
  const grid='<w:tblGrid>'+widths.map(x=>`<w:gridCol w:w="${x}"/>`).join('')+'</w:tblGrid>';
  return '<w:tbl>'+props+grid+rows.map(row=>{
   let i=0;
-  return `<w:tr><w:trPr>${row.split?'':'<w:cantSplit/>'}<w:trHeight w:val="${row.height||height}" w:hRule="atLeast"/>${row.repeat?'<w:tblHeader/>':''}</w:trPr>`+row.map(([contents,span=1])=>{
+  return `<w:tr><w:trPr>${row.split?'':'<w:cantSplit/>'}<w:trHeight w:val="${row.height||height}" w:hRule="atLeast"/>${row.repeat?'<w:tblHeader/>':''}</w:trPr>`+row.map(([contents,span=1,top=false])=>{
    const cw=widths.slice(i,i+span).reduce((v,n)=>v+n,0);i+=span;
-   return `<w:tc><w:tcPr><w:tcW w:w="${cw}" w:type="dxa"/>${span>1?'<w:gridSpan w:val="'+span+'"/>':''}<w:vAlign w:val="center"/></w:tcPr>${contents}</w:tc>`;
+   return `<w:tc><w:tcPr><w:tcW w:w="${cw}" w:type="dxa"/>${span>1?'<w:gridSpan w:val="'+span+'"/>':''}<w:vAlign w:val="${top?'top':'center'}"/></w:tcPr>${contents}</w:tc>`;
   }).join('')+'</w:tr>';
  }).join('')+'</w:tbl>';
 }
@@ -115,7 +117,7 @@ return async function docx(m,nativeSong=null){
   return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${x}" cy="${y}"/><wp:docPr id="${id}" name="图片 ${id}" descr="${description||(id===4?'北方物业':'函件插图')}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="${dns}picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="Image ${id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${x}" cy="${y}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
  }
  if(m.project){
-  for(const part of projectWriter(m,{p,textP,run,font,table,imageRun,requestLogo,recordLogos,rels,files,links,xml,ns}))parts.push(part);
+  for(const part of projectWriter(m,{fmt,p,textP,run,font,table,imageRun,requestLogo,recordLogos,contractImages,rels,files,links,xml,ns}))parts.push(part);
  }else{
  const fsmall=font('宋体',10);
  parts.push(p(imageRun(logo,1027430/12700,295910/12700),{line:680,auto:true,keep:true,f:fsmall,border:'<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="6" w:color="000000"/></w:pBdr>'}));
@@ -124,37 +126,37 @@ return async function docx(m,nativeSong=null){
  const tab='<w:r><w:tab/></w:r>';
  const meta=run('文件编号:',ftable)+run(m.no,font('宋体',20))+tab+run('紧急程度：',ftable)+levels.map(l=>run(l===m.level?'☑':'□',font('Segoe UI Symbol',21))+run(l+' ',ftable)).join('')+tab+run('发文时间'+m.stamp,ftable);
  parts.push(p(meta,{line:460,keep:true,f:ftable,tabs}));
- parts.push(table(col,m.rows.map(row=>row.map(s=>[s.split('\n').map(t=>textP(t,{f:ftable,align:'center',line:340})).join('')])),813));
- parts.push(p(m.subjectLines.map(s=>run(s,font('宋体',28,'bu'))).join('<w:r><w:br/></w:r>'),{f:font('宋体',28,'bu'),keep:true,together:true,before:100,after:60}),textP(m.greeting,{keep:true,together:true}));
- const body=(s,keep=false)=>textP(s,{indent:isHeading(s)?0:560,align:'both',keep:keep||isHeading(s),together:isHeading(s)});
- m.body.forEach((s,i)=>parts.push(body(s,i===m.body.length-1&&!m.blocks.length)));
- for(const block of m.blocks){
-  const b=block;
+ parts.push(table(col,m.rows.map((row,i)=>row.map((s,j)=>[s.split('\n').map((t,k)=>textP(t,{marks:m.rich?.rows[i][j][k],f:ftable,align:'center',line:340})).join('')])),813));
+ parts.push(p(m.subjectLines.map((s,i)=>run(s,font('宋体',28,'bu'),m.rich?.title[i])).join('<w:r><w:br/></w:r>'),{f:font('宋体',28,'bu'),keep:true,together:true,before:100,after:60}),textP(m.greeting,{marks:m.rich?.greeting,keep:true,together:true}));
+ const body=(s,keep=false,marks)=>textP(s,{marks,indent:isHeading(s)?0:560,align:'both',keep:keep||isHeading(s),together:isHeading(s)});
+ m.body.forEach((s,i)=>parts.push(body(s,i===m.body.length-1&&!m.blocks.length,m.rich?.body[i])));
+ for(const [index,b] of m.blocks.entries()){
+  const marks=m.rich?.blocks[index];
   const pictures=b.pics.map(pic=>imageRun(pic.url,...picDimensions(b,pic,g))).join(run('  ',fsmall));
   const photo=p(pictures,{f:fsmall,align:'center',line:110,auto:true,before:50,after:40,keep:!!b.caption});
   if(b.kind==='photo'){
    parts.push(photo);
-   if(b.caption)parts.push(textP(b.caption,{f:fissue,align:'center',line:400}));
+   if(b.caption)parts.push(textP(b.caption,{marks:marks?.caption,f:fissue,align:'center',line:400}));
   }else{
-   const cell=(s,n=1,left=false,keep=false)=>[textP(s,{f:fissue,align:left?'left':'center',line:380,keep}),n];
-   const rows=[[cell('专业：',1,false,true),cell(b.trade,3,false,true)],[cell('图纸名称：',1,false,true),cell(b.drawing,1,false,true),cell('图纸点位',1,false,true),cell(b.place,1,false,true)]];
+   const cell=(s,n=1,left=false,keep=false,ranges)=>[textP(s,{marks:ranges,f:fissue,align:left?'left':'center',line:380,keep}),n];
+   const rows=[[cell('专业：',1,false,true),cell(b.trade,3,false,true,marks?.trade)],[cell('图纸名称：',1,false,true),cell(b.drawing,1,false,true,marks?.drawing),cell('图纸点位',1,false,true),cell(b.place,1,false,true,marks?.place)]];
    if(pictures)rows.push([[photo,4]]);
    for(const [label,value] of [['问题：',b.problem],['建议：',b.advice]]){
-    const row=[cell(label+value,4,true)];
+    const row=[cell(label+value,4,true,false,fmt.clip(marks?.[label==='问题：'?'problem':'advice'],0,value.length,label.length))];
     row.split=true;rows.push(row);
    }
    parts.push(p('',{line:175,keep:true,f:fsmall}),table([1750,2870,1750,g.width-6370],rows,500,90));
   }
  }
- if(m.closing)parts.push(body(m.closing,true));
- for(const s of m.attachments)parts.push(body(s,true));
+ if(m.closing)parts.push(body(m.closing,true,m.rich?.closing));
+ m.attachments.forEach((s,i)=>parts.push(body(s,true,m.rich?.attachments[i])));
  // One centered paragraph keeps company, branch and date on the same axis and page.
- parts.push(textP(m.sign.join('\n'),{line:480,align:'center',left:Math.max(0,g.width-Math.round(280*m.signWidth)),together:true,before:520}));
+ parts.push(textP(m.sign.join('\n'),{marks:fmt.join(m.sign,m.rich?.sign),line:480,align:'center',left:Math.max(0,g.width-Math.round(280*m.signWidth)),together:true,before:520}));
  }
  const id=links.find(r=>r[1]==='header')?.[0];
  const hdr=id?'<w:headerReference w:type="default" r:id="rId'+id+'"/>':'';
  const ftr=hasFooter?'<w:footerReference w:type="default" r:id="rId2"/>':'';
- const sect=`<w:sectPr>${hdr}${ftr}<w:pgSz w:w="${g.w}" w:h="${g.h}"/><w:pgMar w:top="${g.t}" w:right="${g.r}" w:bottom="${g.b}" w:left="${g.l}" w:header="${g.header}" w:footer="${g.footer}" w:gutter="0"/></w:sectPr>`;
+ const sect=`<w:sectPr>${hdr}${ftr}<w:pgSz w:w="${g.w}" w:h="${g.h}"${g.landscape?' w:orient="landscape"':''}/><w:pgMar w:top="${g.t}" w:right="${g.r}" w:bottom="${g.b}" w:left="${g.l}" w:header="${g.header}" w:footer="${g.footer}" w:gutter="0"/></w:sectPr>`;
  files.push(['word/document.xml',xml+`<w:document ${ns}><w:body>${parts.join('')}${sect}</w:body></w:document>`]);
  const classic=m.footerMode==='classic';
  const western=classic?'Helvetica Neue':'Calibri',eastern=classic?'Arial Unicode MS':'宋体',fs=classic?16:18;
@@ -163,7 +165,7 @@ return async function docx(m,nativeSong=null){
  const field=name=>fieldRun('<w:fldChar w:fldCharType="begin"/>')+
   fieldRun('<w:instrText xml:space="preserve"> '+name+'  \\* MERGEFORMAT </w:instrText>')+
   fieldRun('<w:fldChar w:fldCharType="separate"/>')+run('1',ffoot)+fieldRun('<w:fldChar w:fldCharType="end"/>');
- const footer=m.project&&m.pageStyle==='dash'?run('— ',ffoot)+field('PAGE')+run(' —',ffoot):run('第 ',ffoot)+field('PAGE')+run(' 页 共 ',ffoot)+field('NUMPAGES')+run(' 页',ffoot);
+ const footer=m.project&&m.pageStyle==='single'?field('PAGE'):m.project&&m.pageStyle==='dash'?run('— ',ffoot)+field('PAGE')+run(' —',ffoot):run('第 ',ffoot)+field('PAGE')+run(' 页 共 ',ffoot)+field('NUMPAGES')+run(' 页',ffoot);
  // Keep both the original DrawingML page-number box and its VML fallback.
  if(hasFooter)files.push(['word/footer1.xml',xml+(m.project?'<w:ftr '+ns+'>'+p(footer,{align:'center',line:300,f:ffoot})+'</w:ftr>':footerXml.split('%%FIELDS%%').join(footer))]);
  const styles=m.project?['Title','Heading1','Heading2'].map((id,i)=>`<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${i?'heading '+i:'Title'}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/>${i?'<w:outlineLvl w:val="'+(i-1)+'"/>':''}</w:pPr></w:style>`).join(''):'';

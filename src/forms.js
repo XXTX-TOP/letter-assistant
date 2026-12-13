@@ -1,0 +1,146 @@
+// Reusable forms follow the supplied printed headings. Empty values are deliberately
+// distinct from zero, agreement, signatures, inspection, conclusions and approval.
+const workForms=(()=>{
+ const node=typeof module!=='undefined'&&module.exports;
+ const {clean,dateOK}=node?require('./letter.js'):letterTools;
+ const currency=node?require('./contract.js'):projectContract;
+ const incident='突发事件处理记录表',ticket='工作报事单';
+ const sections={summary:'事件综述',actions:'采取措施',result:'处理结果',conclusion:'结论'};
+ const notice='备注：本表所称突发事件指辖区内的治安刑事案件、交通事故、意外事件、紧急事件、大面积非计划停水停电事件、车辆非正常受损、煤气泄漏等事件。';
+ const ticketHeadings=['一、现场情况及报事原因','二、拟实施内容','三、现场核实及报价','四、完工检查'];
+ const ticketQuote='请协调专业施工单位到场核实实施范围、工程量和施工条件，提交实施方案及分项报价。涉及停水、停电、设备停用或影响通行的，请一并明确影响范围及预计时长。经审批后组织实施。';
+ const records=new Map();
+ function define(id,kind,labels,config={}){
+  const code=id?'RC-'+(id===12?'ZW':'GW')+'-'+id:'';
+  records.set(kind,{id,code,kind,labels,guide:[code,...Object.values(labels)].join(' '),...config});
+ }
+ define(12,incident,{day:'发生日期',time:'发生时间',place:'发生地点',
+  ...Object.fromEntries(Object.entries(sections).flatMap(([k,v],i)=>[[k,v],[k+'Sign',i?'签名/日期':'综述人/日期']])),
+  recorder:'记录人',leader:'负责人',remark:'备注'},
+  {photo:'summary',note:notice,multi:Object.keys(sections),guide:'RC-ZW-12 突发事件 应急 电梯困人 报警 事件综述 采取措施 处理结果 结论 现场照片'});
+ define(45,'工程进度记录表',{project:'项目名称',job:'工程项目名'},
+  {capacity:13,columns:{day:'日期',content:'施工内容',company:'施工单位',worker:'施工人员签字',engineer:'工程人员签字',leader:'项目负责人签字',remark:'备注'},landscape:true});
+ const identity={project:'项目名称',category:'工程类别'};
+ define(46,'对外委托项目（工程）验收表',{...identity,amount:'工程金额',company:'施工单位',contact:'项目联系人',vendor:'施工单位联系人',phone:'联系人电话',vendorPhone:'施工单位电话',
+  content:'验收内容',reviewers:'验收人签字',opinion:'项目/业委会验收意见',quality:'运营品质部验收意见',leader:'项目负责人签字',leaderDate:'项目签署日期',contractor:'施工单位负责人签字（盖章）',contractorDate:'施工单位签署日期'},
+  {multi:['content','reviewers','opinion','quality'],guide:'RC-GW-46 2024修改版 对外委托项目工程验收表 施工单位 项目联系人 业委会 运营品质部'});
+ define(48,'工程整改通知单',{project:'项目名称',job:'工程名称',inspector:'检查人',when:'时间',content:'工程整改内容',deadline:'工程整改期限',leader:'项目负责人签字确认',recheck:'工程复验情况',opinion:'公司领导审批意见'},
+  {multi:['content','recheck','opinion']});
+ define(50,'质保金退款申请表',{project:'项目（小区）名称',applicationDate:'申请日期',job:'工程项目',company:'施工单位',term:'质保年限',acceptanceDate:'验收日期',
+  due:'应退质保金金额',paid:'实退质保金金额',reason:'退款事由',withheld:'扣款事由',manager:'项目工程主管签字',accountant:'项目会计签字',leader:'项目负责人签字',contractor:'施工单位签字'},
+  {multi:['reason','withheld'],note:'注：须将施工合同和对外委托项目验收表作为附件'});
+ for(const id of [57,58]){
+  const sample=id===57;
+  const columns={name:sample?'样本名称':'材料名称',model:'品牌型号',quantity:'数量',match:'是否与报价单相符'};
+  define(id,sample?'施工材料样本确认表':'施工材料进场确认表',{...identity,contractor:sample?'送样单位确认':'施工方确认',center:'项目服务中心'+(sample?'确认':''),
+   engineer:'分公司工程负责人'+(sample?'确认':''),quality:'运营品质部'+(sample?'确认':'')},{columns,capacity:sample?8:10});
+ }
+ define(59,'维改工程需求申请表',{project:'项目',category:'工程类别',contact:'现场联系人',phone:'电话',amount:'评估维改金额',urgency:'紧急程度',address:'工程维改地址',
+  description:'维改情况描述（附现场图片）',materials:'指定材料需求或（特殊工艺）',quantity:'工程量描述',applicant:'申请人',approver:'审批人'},
+  {photo:'description',multi:['description','materials','quantity'],guide:'RC-GW-59 工程维改需求申请表 评估维改金额 现场图片 特殊工艺 工程量描述'});
+ define(0,ticket,{subject:'报事事项',place:'报事地点',urgency:'缓急程度',funds:'资金来源',contact:'现场联系人',phone:'联系方式',
+  area:'区域',current:'现有设施或现状',issue:'存在问题',impact:'影响',purpose:'申请目的',target:'实施对象',action:'作业方式',
+  scope:'拟实施范围',content:'主要工作内容',requirements:'材料、设备及施工要求',inspect:'重点检查',verify:'需确认符合使用要求的对象'},
+  {multi:['scope','content','requirements','inspect'],guide:'工作报事单 资金来源 缓急程度 情况描述 报事原因 现场核实及报价 完工检查'});
+ const engineering=[...records.values()].filter(x=>x.id>=45);
+ const dates=new Set(['day','applicationDate','acceptanceDate','leaderDate','contractorDate']);
+ const empty=labels=>Object.fromEntries(Object.keys(labels).map(k=>[k,'']));
+ function blank(kind){
+  const def=records.get(kind);
+  const row={...empty(def.labels)};
+  if(def.columns)row.entries=[];
+  if(def.photo)row.photos=[];
+  return row;
+ }
+ const entry=def=>empty(def.columns);
+ const check=(ok,s)=>{if(!ok)throw Error(s)};
+ const own=(o,k)=>Object.hasOwnProperty.call(o,k);
+ const limit=(def,key,row=false)=>row?key==='content'?400:100:def.multi?.includes(key)?12000:dates.has(key)?10:key==='time'?5:['paid','due'].includes(key)?15:140;
+ const photoCount=12,photoBytes=70*1024*1024;
+ const checkedPictures=new WeakSet();
+ function picture(pic){
+  if(checkedPictures.has(pic))return pic;
+  check(pic&&typeof pic==='object'&&Object.keys(pic).every(k=>['url','w','h'].includes(k))&&
+   Number.isInteger(pic.w)&&Number.isInteger(pic.h)&&pic.w>0&&pic.h>0&&Math.max(pic.w,pic.h)<=30000&&pic.w*pic.h<=45000000&&
+   typeof pic.url==='string'&&pic.url.length<28*1024*1024&&/^data:image\/(png;base64,iVBORw0KGgo|jpeg;base64,\/9j\/)[a-zA-Z0-9+/]+={0,2}$/.test(pic.url),
+   '请使用有效的 JPG 或 PNG 现场图片，单张不超过 20 MB、4500 万像素。');
+  const safe=Object.freeze({...pic});
+  checkedPictures.add(safe);return safe;
+ }
+ function refund(s){
+  if(!s)return {digits:'',upper:''};
+  if(!/^\d{1,12}(?:\.\d{1,2})?$/.test(s))return null;
+  const [yuan,fen='']=s.split('.'),n=BigInt(yuan)*100n+BigInt(fen.padEnd(2,'0'));
+  return {digits:currency.cash(n),upper:currency.uppercase(n),n};
+ }
+ function issues(def,q){
+  const problems=[],notes=[];
+  if(def.id===50){
+   const due=refund(q.due),paid=refund(q.paid);
+   if(!due||!paid)problems.push('金额请填写非负数，最多两位小数。');
+   if(due?.digits&&paid?.digits){
+    if(paid.n>due.n)problems.push('实退金额大于应退金额，请核对。');
+    if(paid.n<due.n&&!q.withheld.trim())notes.push('两项金额存在差额，请核对扣款事由。');
+   }
+   if(q.applicationDate&&q.acceptanceDate&&q.applicationDate<q.acceptanceDate)notes.push('申请日期早于验收日期，请核对。');
+  }
+  if(def.id===12&&(!q.day!==!q.time))notes.push('请核对事件发生日期和时分。');
+  if(def.id===59&&!q.photos.length&&q.description.trim())notes.push('请核对现场图片是否另附。');
+  return {problems,notes};
+ }
+ function normalize(d,strict=false){
+  const def=records.get(d.kind),input=d.sheet,base=blank(d.kind);
+  check(d.layout===(def.id?'table':'report')&&d.standard==='company'&&!d.date&&!d.showDate&&!d.rows.length&&
+   !['body','to','issuer','dept','number','contact','attachments','afterTable','closing','scope','period','masthead'].some(k=>d[k].trim()),'该表使用专用字段，不接收通用正文或落款。');
+  function read(raw,target,row=false){
+   check(raw&&typeof raw==='object'&&!Array.isArray(raw),'表单数据格式不正确。');
+   for(const [k,s] of Object.entries(raw)){
+    check(own(target,k),'本表没有字段 '+k);
+    if(!row&&(k==='entries'||k==='photos'))continue;
+    check(typeof s==='string'&&s.length<=limit(def,k,row),'表单文字格式错误或过长 '+k);
+    const value=clean(s).replace(/\t/g,' ');
+    check((!row&&def.multi?.includes(k))||!value.includes('\n'),'请在单行栏中填写一行文字。');
+    if(!row&&dates.has(k))check(!value||dateOK(value),'请核对表内日期。');
+    if(k==='time')check(!value||/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value),'请使用 24 小时制时分。');
+    target[k]=value;
+   }
+   return target;
+  }
+  read(input,base);
+  if(def.columns&&input.entries!==undefined){
+   check(Array.isArray(input.entries)&&input.entries.length<=200,'明细最多 200 行。');
+   base.entries=input.entries.map(row=>read(row,entry(def),true));
+  }
+  if(def.photo&&input.photos!==undefined){
+   check(Array.isArray(input.photos)&&input.photos.length<=photoCount,'一份表单最多附 '+photoCount+' 张现场图片。');
+   check(input.photos.reduce((n,p)=>n+(p?.url?.length||0),0)*.75<=photoBytes,'附件合计不能超过 70 MB。');
+   base.photos=input.photos.map(picture);
+  }
+  if(strict){const {problems}=issues(def,base);check(!problems.length,problems[0])}
+  return base;
+ }
+ function style(kind){
+  const {id,landscape}=records.get(kind);
+  const w=landscape?16838:11906,h=landscape?11906:16838;
+  const l=id===48?1058:landscape?1300:1418;
+  const width=({12:9254,45:14586,46:9378,48:10080,50:9571,57:9378,58:9378,59:9378})[id]||9354;
+  const top=id?2000:1418;
+  return {geo:{w,h,l,r:w-l-width,t:top,b:1134,header:851,footer:id?0:668,width,safeBottom:1134,printTop:top,landscape:!!landscape},
+   size:id===45?11:id?12:14,line:id?308:500,family:id?'宋体':'仿宋_GB2312',indent:id?0:2};
+ }
+ function fileName(d){
+  const def=records.get(d.kind),q=d.sheet;
+  return [def.code,def.id===12?q.day.replace(/-/g,''):def.id?q.project.trim():q.subject.trim(),d.kind].filter(Boolean).join('-');
+ }
+ const show=(s,n=8)=>s.trim()||'_'.repeat(n);
+ function ticketText(q){
+  const v=k=>show(q[k]);
+  const labeled=Object.entries(records.get(ticket).labels).slice(0,6).map(([key,name])=>[key,name+'：'+v(key)]);
+  return [['title',ticket],...labeled,['description','情况描述：'],['h0',ticketHeadings[0]],
+   ['area',v('area')+'区域现有'+v('current')+'，目前存在'+v('issue')+'问题，影响'+v('impact')+'。为'+v('purpose')+'，现申请对'+v('target')+'进行'+(q.action.trim()||'维修、改造或增设')+'。'],
+   ['h1',ticketHeadings[1]],['scope','拟实施范围：'+v('scope')+'。'],['content','主要工作内容：'+v('content')+'。'],['requirements','材料、设备及施工要求：'+v('requirements')+'。'],
+   ['h2',ticketHeadings[2]],['quote',ticketQuote],['h3',ticketHeadings[3]],['inspect','完工后按确认的方案核对实际完成范围及工程量，重点检查'+v('inspect')+'，确认'+v('verify')+'符合使用要求。']];
+ }
+ return {records,engineering,incident,ticket,sections,ticketHeadings,ticketText,ticketQuote,notice,blank,entry,limit,dates,normalize,style,issues,refund,photoCount,photoBytes,picture,fileName};
+})();
+if(typeof module!=='undefined')module.exports=workForms;

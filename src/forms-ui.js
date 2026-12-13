@@ -1,0 +1,200 @@
+function makeSheetFields({input,changedDoc,choose}){
+ const api=workForms,root=$('sheetFields');
+ let def=null,q=null;
+ const cols=(...cells)=>'<div class="wfCols">'+cells.join('')+'</div>';
+ const hint=s=>'<div class="hint">'+s+'</div>';
+ const button=(id,label)=>'<button type="button" class="link" id="'+id+'">'+label+'</button>';
+ const rule=s=>'<h3>'+s+'</h3>';
+ const dateFields=api.dates;
+ const focusKey=k=>'wf'+(def.id===0?({current:'area',issue:'area',impact:'area',purpose:'area',target:'area',action:'area',verify:'inspect'}[k]||k):k==='time'?'day':k);
+ function field(k,hint='',row=false){
+  const label=(row?def.columns:def.labels)[k];
+  const multi=!row&&def.multi?.includes(k);
+  const type=!row&&dateFields.has(k)?'date':k==='time'?'time':'text';
+  const cash=k==='due'||k==='paid';
+  const attrs='data-sheet="'+k+'" maxlength="'+api.limit(def,k,row)+'" placeholder="'+(hint||(/签字|签名|综述人\/日期|审批人/.test(label)?'可留空手签':''))+'"';
+  return '<label class="field"><span>'+label+(cash?'（元）':'')+'</span>'+
+   (multi?'<textarea '+attrs+' rows="4"></textarea>':'<input '+attrs+' type="'+type+'"'+(cash?' inputmode="decimal"':'')+(k==='match'?' list="wfMatch"':'')+'>')+'</label>';
+ }
+ function bind(box,obj,index=null){
+  for(const el of box.querySelectorAll('[data-sheet]')){
+   const k=el.dataset.sheet,field=index===null?k:'entries.'+index+'.'+k;
+   el.dataset.richPath='sheet.'+field;
+   el.value=obj[k];
+   const commit=()=>{
+    if(el.inputMode==='decimal'){
+     const v=projectContract.digits(el.value.trim());
+     if(!/^(?:\d{1,12}(?:\.\d{0,2})?)?$/.test(v)){el.value=obj[k];return notify('金额请填非负数，最多两位小数。')}
+     if(el.value!==v)el.value=v;
+    }
+    if(obj[k]===el.value)return;
+    obj[k]=el.value;changedDoc(focusKey(field));
+   };
+   el.onfocus=()=>followInput(focusKey(field));
+   el.oninput=e=>{if(!e.isComposing)commit()};
+   el.oncompositionend=el.onchange=commit;
+  }
+ }
+ function picturePanel(){
+  return '<div class="group" id="wfImages"><div class="labelrow"><b>现场照片 <small id="wfPicCount"></small></b>'+button('wfAddPic','＋ 添加照片')+'</div>'+
+   '<input id="wfPicker" type="file" multiple hidden accept="image/jpeg,image/png"><div class="wfPhotos" id="wfPhotos"></div>'+
+   hint('只选取本次记录所需的 JPG / PNG。照片随 Word 和草稿保存，请核对个人信息和发送范围。大图较多时请手动保存草稿。')+'</div>';
+ }
+ function showPhotos(){
+  releasePhotos(q.photos);
+  $('wfPhotos').replaceChildren();
+  $('wfPicCount').textContent=q.photos.length+' / '+api.photoCount;
+  $('wfAddPic').disabled=q.photos.length>=api.photoCount;
+  q.photos.forEach((pic,i)=>{
+   const box=document.createElement('div'),img=document.createElement('img');
+   box.className='wfPhoto';img.alt='现场照片 '+(i+1);img.src=photoURL(pic);img.decoding='async';box.append(img);
+   function action(label,op){
+    const el=document.createElement('button');el.type='button';el.className='link';el.textContent=label;
+    el.setAttribute('aria-label',label+'第 '+(i+1)+' 张照片');
+    el.onclick=()=>{op();showPhotos();changedDoc('wfphotos')};box.append(el);
+   }
+   if(i)action('前移',()=>q.photos.splice(i-1,0,q.photos.splice(i,1)[0]));
+   action('移除',()=>q.photos.splice(i,1));$('wfPhotos').append(box);
+  });
+ }
+ function pictures(){
+  const picker=$('wfPicker'),add=$('wfAddPic');
+  showPhotos();
+  add.onclick=()=>picker.click();
+  picker.onchange=async()=>{
+   const files=Array.from(picker.files);picker.value='';
+   if(!files.length||pending)return;
+   if(files.length+q.photos.length>api.photoCount)return notify('最多添加 '+api.photoCount+' 张图片。');
+   if(files.some(f=>f.size>20*1024*1024)||files.reduce((n,f)=>n+f.size,0)+q.photos.reduce((n,f)=>n+f.url.length*.75,0)>api.photoBytes-400)
+    return notify('单张照片请控制在 20 MB 内，合计不超过 70 MB。');
+   pending++;add.disabled=true;
+   try{
+    const all=[];
+    for(const f of files){
+     const url=await new Promise((ok,fail)=>{const r=new FileReader();r.onerror=fail;r.onload=()=>ok(r.result);r.readAsDataURL(f)});
+     if(!/^data:image\/(png;base64,iVBORw0KGgo|jpeg;base64,\/9j\/)/.test(url))throw Error();
+     const im=new Image();im.src=url;await im.decode();
+     all.push(api.picture({url,w:im.naturalWidth,h:im.naturalHeight}));
+    }
+    q.photos.push(...all);showPhotos();changedDoc('wfphotos');
+   }catch(_){notify('请选择完整的 JPG 或 PNG 图片，单张不超过 4500 万像素。')}
+   finally{pending--;add.disabled=q.photos.length>=api.photoCount}
+  };
+ }
+ function tableRows(){
+  const el=$('wfList'),fields=Object.keys(def.columns);
+  el.replaceChildren();
+  if(!q.entries.length)q.entries.push(api.entry(def));
+  q.entries.forEach((r,i)=>{
+   const card=document.createElement('div');card.className='wfRow group';
+   const pair=(a,b)=>cols(field(a,'',true),field(b,'',true));
+   card.innerHTML='<div class="labelrow"><b>第 '+(i+1)+' 行</b>'+button('wfDelete'+i,'移除')+'</div>'+
+    (def.id===45?pair('day','company')+field('content','',true)+pair('worker','engineer')+pair('leader','remark'):pair('name','model')+pair('quantity','match'));
+   el.appendChild(card);bind(card,r,i);
+   const del=$('wfDelete'+i);
+   del.onclick=()=>{
+    if(Object.values(r).some(s=>s.trim())&&!confirm('要移除第 '+(i+1)+' 行内容吗？'))return;
+    formatUI.reindex('sheet.entries',i);q.entries.splice(i,1);tableRows();changedDoc('wfpage');
+   };
+  });
+  $('wfAddRow').disabled=q.entries.length>=200;
+  $('wfAddRow').onclick=()=>{
+   if(q.entries.length>=200)return;
+   q.entries.push(api.entry(def));tableRows();changedDoc('wfpage');
+   el.lastElementChild.querySelector('input').focus();
+  };
+  $('wfApplyRows').onclick=()=>{
+   try{
+    const raw=$('wfPaste').value.replace(/\r\n?/g,'\n').split('\n').filter(s=>s.trim());
+    if(!raw.length)return notify('请粘贴制表符分隔的明细。');
+    const values=raw.map(s=>s.split('\t').map(t=>t.trim()));
+    if(values[0].join('')===Object.values(def.columns).join(''))values.shift();
+    const rows=values.map((r,i)=>{
+     if(r.length!==fields.length||r.some((s,j)=>s.length>api.limit(def,fields[j],true)))throw Error('请核对第 '+(i+1)+' 行，应有 '+fields.length+' 列且每栏在长度限制内。');
+     return Object.fromEntries(fields.map((k,j)=>[k,r[j]]));
+    });
+    const base=q.entries.slice();
+    while(base.length&&!Object.values(base.at(-1)).some(s=>s.trim()))base.pop();
+    if(!rows.length||base.length+rows.length>200)throw Error('请核对明细数量，整表最多 200 行。');
+    q.entries=base.concat(rows);
+    $('wfPaste').value='';$('wfBulk').open=false;tableRows();changedDoc('wfpage');notify('已追加 '+rows.length+' 行，原有内容保留。');
+   }catch(e){notify(e.message)}
+  };
+ }
+ function rowsPanel(){
+  return rule(def.id===45?'每日施工记录':'材料明细')+
+   hint('原表预留 '+def.capacity+' 行，超出后自动续页。')+
+   '<datalist id="wfMatch"><option value="相符"><option value="不相符"><option value="待核"></datalist>'+
+   '<details id="wfBulk"><summary>粘贴 Excel 明细</summary><div class="group">'+hint('按以下顺序复制，不含序号，空列请保留。')+
+   hint(Object.values(def.columns).join(' / '))+'<textarea id="wfPaste" aria-label="Excel 明细"></textarea>'+button('wfApplyRows','追加明细')+'</div></details>'+
+   '<div id="wfList" class="group"></div>'+button('wfAddRow','＋ 添加一行');
+ }
+ function blocks(){
+  const pair=(a,b)=>cols(field(a),field(b)),id=def.id;
+  if(!id){
+   const labels=api.ticketHeadings;
+   return button('wfCopy','复制完整报事单')+field('subject')+field('place')+pair('urgency','funds')+pair('contact','phone')+
+    rule(labels[0])+pair('area','current')+field('issue')+field('impact')+field('purpose')+field('target')+field('action','留空用“维修、改造或增设”')+
+    rule(labels[1])+field('scope')+field('content')+field('requirements')+rule(labels[2])+hint(api.ticketQuote)+rule(labels[3])+field('inspect')+field('verify')+
+    '<textarea id="wfCopied" readonly hidden aria-label="完整报事单文字"></textarea>';
+  }
+  if(id===12)return pair('day','time')+field('place')+hint('按实际发生时间填写。综述人及签名日期留空时，打印后手签。')+
+   Object.keys(api.sections).map(k=>'<div class="wfSection group">'+field(k)+(k==='summary'?picturePanel():'')+field(k+'Sign','姓名 / 日期，留空手签')+'</div>').join('')+
+   pair('recorder','leader')+field('remark')+hint(api.notice);
+  const ident=pair('project','category');
+  switch(id){
+   case 45:return field('project')+field('job')+rowsPanel();
+   case 46:return ident+pair('amount','company')+pair('contact','phone')+pair('vendor','vendorPhone')+
+    rule('验收内容和意见')+field('content')+field('reviewers')+field('opinion')+field('quality')+pair('leader','leaderDate')+pair('contractor','contractorDate');
+   case 48:return field('project')+field('job')+pair('inspector','when')+field('content')+pair('deadline','leader')+field('recheck')+field('opinion');
+   case 50:return pair('project','applicationDate')+pair('job','company')+pair('term','acceptanceDate')+
+    rule('质保金')+hint('输入小写金额，人民币大写随之更新。实退金额请据实填写。')+
+    ['due','paid'].map(k=>field(k,'0.00')+'<output id="wfUpper'+k+'" class="wfAmount"></output>').join('')+
+    '<div id="wfDiff" class="hint"></div>'+field('reason')+field('withheld')+pair('manager','accountant')+pair('leader','contractor')+hint(def.note);
+   case 57:case 58:return ident+rowsPanel()+rule('确认栏')+pair('contractor','center')+pair('engineer','quality');
+   case 59:return ident+pair('contact','phone')+pair('amount','urgency')+field('address')+field('description')+picturePanel()+field('materials')+field('quantity')+pair('applicant','approver');
+  }
+ }
+ function update(d){
+  const data=d.sheet,{problems,notes}=api.issues(def,data);
+  $('wfNotes').textContent=problems.concat(notes).join('\n');$('wfNotes').hidden=!problems.length&&!notes.length;
+  if(def.id===50){
+   const a=api.refund(data.due),b=api.refund(data.paid);
+   $('wfUpperdue').textContent=a?.upper||'人民币大写待填';
+   $('wfUpperpaid').textContent=b?.upper||'人民币大写待填';
+   $('wfDiff').textContent=a?.digits&&b?.digits&&a.n>=b.n?'应退与实退差额 '+projectContract.cash(a.n-b.n)+' 元':'';
+  }
+  if(!def.id)$('wfCopied').value=api.ticketText(data).map(r=>r[1]).join('\n');
+ }
+ function write(d){
+  root.replaceChildren();q=d.sheet||null;def=api.records.get(d.kind)||null;
+  releasePhotos(q?.photos||[]);
+  if(!q)return;
+  root.innerHTML=(def.id>=45?'<label class="field"><span>工程管理表单</span><select id="sheetChoose"></select></label>':'')+
+   (def.id?'<div class="wfCode"><b>'+def.code+'</b><span>'+(def.landscape?'横向 A4':'纵向 A4')+(def.id===46?' · 2024 修改版':'')+'</span></div>':'')+
+   '<div id="wfNotes" hidden role="alert"></div>'+blocks()+
+   '<div class="wfChecks">'+(def.id?'<label class="check"><input type="checkbox" id="wfLogo">页眉使用北方物业标识</label>':'')+
+   '<label class="check"><input type="checkbox" id="wfEmbed">Word 内嵌字体</label></div>';
+  if(def.id>=45){
+   const chooseBox=$('sheetChoose');
+   for(const item of api.engineering)chooseBox.add(new Option(item.code+'　'+item.kind,item.kind));
+   chooseBox.value=d.kind;chooseBox.onchange=()=>{if(!choose(chooseBox.value))chooseBox.value=d.kind};
+  }
+  bind(root,q);
+  if(def.columns)tableRows();
+  if(def.photo)pictures();
+  if(!def.id)$('wfCopy').onclick=async()=>{
+   const area=$('wfCopied');area.hidden=false;area.select();
+   try{
+    if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(area.value);
+    else if(!document.execCommand('copy'))throw Error();
+    area.hidden=true;notify('已复制工作报事单。');
+   }catch(_){notify('文字已选中，可按复制快捷键。')}
+  };
+  for(const [id,key]of [['wfLogo','branding'],['wfEmbed','embed']])if($(id)){
+   $(id).checked=d[key];$(id).onchange=()=>{input(key).checked=$(id).checked;changedDoc('')};
+  }
+  update(d);
+ }
+ return {write,update,get:()=>q};
+}

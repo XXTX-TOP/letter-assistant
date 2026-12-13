@@ -5,15 +5,15 @@ function notify(s){$('flash').textContent=s;$('flash').hidden=false;clearTimeout
 function getDraft(){
  const d={version:1,embed:$('embed').checked,level:document.querySelector('[name=level]:checked').value,sync:$('sync').checked,blocks};
  for(const k of ids)d[k]=$(k).value;
- return d;
+ return formatUI.collect(d,false);
 }
 const model=()=>letterModel(getDraft());
 function head(m){
  const boxes=levels.map(l=>'<i>'+(m.level===l?'☑':'□')+'</i>'+l).join(' ');
  return `<div class="headrule"><img alt="北方物业" src="${logo}"></div><div class="lettername">工作联系函</div>
  <div class="code"><span>文件编号:<span class="n">${esc(m.no)}</span></span><span>紧急程度：${boxes}</span><span>发文时间${m.stamp}</span></div>
- <table class="offices"><colgroup>${col.map(n=>'<col style="width:'+n/93.56+'%">').join('')}</colgroup>${m.rows.map(row=>'<tr>'+row.map(s=>'<td>'+esc(s).replace(/\n/g,'<br>')+'</td>').join('')+'</tr>').join('')}</table>
- <div class="subject">${m.subject?m.subjectLines.map(esc).join('<br>'):'主题：<span class="dim">关于……的函</span>'}</div><div>${esc(m.greeting)}</div>`;
+ <table class="offices"><colgroup>${col.map(n=>'<col style="width:'+n/93.56+'%">').join('')}</colgroup>${m.rows.map((row,i)=>'<tr>'+row.map((s,j)=>'<td>'+s.split('\n').map((t,k)=>textMarks.html(t,m.rich?.rows[i][j][k],esc)).join('<br>')+'</td>').join('')+'</tr>').join('')}</table>
+ <div class="subject${m.marks?.subject?' richTitle':''}">${m.subject?m.subjectLines.map((s,i)=>m.marks?.subject?textMarks.subject(s,m.rich.title[i],esc):esc(s)).join('<br>'):'主题：<span class="dim">关于……的函</span>'}</div><div>${textMarks.html(m.greeting,m.rich?.greeting,esc)}</div>`;
 }
 // Keep the full image only in the draft. Short object URLs keep the preview HTML small.
 const photoURLs=new Map();
@@ -24,21 +24,21 @@ function photoURL(pic){
  }
  return photoURLs.get(pic);
 }
-function releasePhotos(){
+function releasePhotos(extra=[]){
  if(!photoURLs.size)return;
- const used=new Set(blocks.flatMap(b=>b.pics));
+ const used=new Set([...blocks.flatMap(b=>b.pics),...extra]);
  for(const [pic,url] of photoURLs)if(!used.has(pic)){
   URL.revokeObjectURL(url);photoURLs.delete(pic);
  }
 }
-function previewBlock(b,geo){
+function previewBlock(b,geo,marks){
  const pics=b.pics.map(pic=>{const [w,h]=picDimensions(b,pic,geo);return `<img alt="插图" decoding="async" loading="lazy" src="${photoURL(pic)}" style="width:${w}pt;height:${h}pt">`}).join('');
  const row=pics?'<div class="pics">'+pics+'</div>':'';
- if(b.kind==='photo')return `<div class="picblock">${row}<div class="caption">${esc(b.caption)}</div></div>`;
- return `<div class="picblock"><table class="issue"><tr><td style="width:19%">专业：</td><td colspan="3">${esc(b.trade)}</td></tr>
- <tr><td>图纸名称：</td><td style="width:31%">${esc(b.drawing)}</td><td>图纸点位</td><td>${esc(b.place)}</td></tr>
+ if(b.kind==='photo')return `<div class="picblock">${row}<div class="caption">${textMarks.html(b.caption,marks?.caption,esc)}</div></div>`;
+ return `<div class="picblock"><table class="issue"><tr><td style="width:19%">专业：</td><td colspan="3">${textMarks.html(b.trade,marks?.trade,esc)}</td></tr>
+ <tr><td>图纸名称：</td><td style="width:31%">${textMarks.html(b.drawing,marks?.drawing,esc)}</td><td>图纸点位</td><td>${textMarks.html(b.place,marks?.place,esc)}</td></tr>
  ${pics?'<tr><td colspan="4">'+row+'</td></tr>':''}
- <tr><td colspan="4" class="desc">问题：${esc(b.problem)}</td></tr><tr><td colspan="4" class="desc">建议：${esc(b.advice)}</td></tr></table></div>`;
+ <tr><td colspan="4" class="desc">问题：${textMarks.html(b.problem,marks?.problem,esc)}</td></tr><tr><td colspan="4" class="desc">建议：${textMarks.html(b.advice,marks?.advice,esc)}</td></tr></table></div>`;
 }
 // Retain one full measurement table and the current suffix, never an edit history.
 let heights=new Map(),measuredWidth=0,bodyPlan=null,projectUI;
@@ -49,6 +49,7 @@ function updateSheets(pp,m,px,skip){
  const css=`width:${g.w*px}px;height:${g.h*px}px;padding:${(g.printTop||g.t)*px}px ${g.r*px}px ${g.b*px}px ${g.l*px}px`;
  const header=m.header&&m.project?projectPreview.header(m):'';
  document.body.classList.toggle('requestPaper',!!g.original);
+ document.body.classList.toggle('landscapePaper',!!g.landscape);
  while(root.childElementCount>pp.length)root.lastElementChild.remove();
  pp.forEach((parts,i)=>{
   if(i<skip)return;
@@ -94,7 +95,7 @@ function render(target,m){
  if(measuredWidth!==g.width){resetMetrics();measuredWidth=g.width}
  const source=$('body').value,header=head(m);
  const track=m.body.length>=128&&source===clean(source);
- const format=track?JSON.stringify([g,m.footerMode]):'';
+ const format=track?JSON.stringify([g,m.footerMode,m.marks]):'';
  const prior=track&&target==='body'&&bodyPlan?.format===format&&bodyPlan.header===header?bodyPlan:null;
  const point=prior&&resumePoint(prior,source,m.body.length);
  const points=point?prior.points.slice(0,point.slot):[];
@@ -116,11 +117,12 @@ function render(target,m){
   if(used+h>room)next();
   pp[pp.length-1].push(s);used+=h;
  }
- function para(s,reserve=0,offset=-1){
+ function para(s,reserve=0,offset=-1,marks=null){
+  let start=0;
   let first=true;
   const isH=isHeading(s);
   let chars;
-  const wrap=text=>'<div '+(offset>=0?'data-offset="'+offset+'" ':'')+'class="para'+(!first||isH?' head':'')+'">'+esc(text)+'</div>';
+  const wrap=text=>'<div '+(offset>=0?'data-offset="'+offset+'" ':'')+'class="para'+(!first||isH?' head':'')+'">'+textMarks.html(text,offset>=0?m.marks?.body:marks,esc,offset>=0?offset:start)+'</div>';
   const prefix=n=>wrap(chars.slice(0,n).join(''));
   while(!chars||chars.length){
    if(!chars&&s.length>1200)chars=Array.from(s);
@@ -140,13 +142,15 @@ function render(target,m){
     while(a>1&&/[，。！？）】、；：”》]/.test(chars[a]))a--;
    }
    if(a===0){next();continue}
-   put(prefix(a));if(offset>=0)offset+=chars.slice(0,a).join("").length;chars.splice(0,a);first=false;next();
+   put(prefix(a));const length=chars.slice(0,a).join("").length;
+   if(offset>=0)offset+=length;else start+=length;chars.splice(0,a);first=false;next();
   }
  }
  if(!point)put(header);
- const sig='<div class="sign" style="width:'+m.signWidth+'em">'+m.sign.map(t=>'<div class="sigline"><span>'+esc(t)+'</span></div>').join('')+'</div>';
+ const sig='<div class="sign" style="width:'+m.signWidth+'em">'+m.sign.map((t,i)=>'<div class="sigline"><span>'+textMarks.html(t,m.rich?.sign[i],esc)+'</span></div>').join('')+'</div>';
  const tail=[m.closing,...m.attachments].filter(Boolean);
- const end=tail.map(t=>'<div class="para">'+esc(t)+'</div>').join('')+sig;
+ const tailMarks=m.rich?[...(m.closing?[m.rich.closing]:[]),...m.rich.attachments]:[];
+ const end=tail.map((t,i)=>'<div class="para">'+textMarks.html(t,tailMarks[i],esc)+'</div>').join('')+sig;
  if(!m.body.length)put('<div class="para dim" data-offset="0">在左侧填写正文，内容将在这里自动排版。</div>');
  const endSize=size(end);
  let searchAt=point?.searchAt??0;
@@ -158,16 +162,16 @@ function render(target,m){
   searchAt=offset+s.length;
   para(s,isHeading(s)?36:i===m.body.length-1&&!blocks.length&&endSize<room*.65?endSize:0,offset);
  }
- for(const b of blocks){
-  const html=previewBlock(b,g);
+ for(const [i,b] of blocks.entries()){
+  const marks=m.rich?.blocks[i],html=previewBlock(b,g,marks);
   const h=size(html);if(h<=room)put(html,h);
   else if(b.kind==='point'){
-   put(previewBlock({...b,problem:'',advice:''},g).replace(/<tr><td colspan="4" class="desc">.*/s,'</table></div>'));
-   para('问题：'+b.problem);para('建议：'+b.advice)
-  }else{put(previewBlock({...b,caption:''},g));para(b.caption)}
+   put(previewBlock({...b,problem:'',advice:''},g,marks).replace(/<tr><td colspan="4" class="desc">.*/s,'</table></div>'));
+   for(const [label,k] of [['问题：','problem'],['建议：','advice']])para(label+b[k],0,-1,textMarks.clip(marks?.[k],0,b[k].length,label.length))
+  }else{put(previewBlock({...b,caption:''},g,marks));para(b.caption,0,-1,marks?.caption)}
  }
  if(endSize<room*.65)put(end,endSize);
- else{tail.forEach((s,i)=>para(s,i===tail.length-1?size(sig):0));put(sig)}
+ else{tail.forEach((s,i)=>para(s,i===tail.length-1?size(sig):0,-1,tailMarks[i]));put(sig)}
  measure.replaceChildren();
  heights=nextHeights;
  // A change in the total page count also invalidates every preceding footer.

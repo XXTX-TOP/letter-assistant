@@ -12,9 +12,10 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   </span></label>`;
  };
  const units={homes:'户',full:'户',partial:'户',returnedFirms:'家',urgentHomes:'户',affected:'户'};
- function bind(box,obj,target){
+ function bind(box,obj,target,path='daily'){
   for(const el of box.querySelectorAll('[data-daily]')){
    const k=el.dataset.daily;
+   el.dataset.richPath=path+'.'+k;
    const field=typeof target==='function'?target(k):target;
    el.value=obj[k];
    const commit=()=>{
@@ -54,11 +55,11 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
     if(k==='name'||k==='range')return id;
     if(k==='homes'||k==='total')return id+'Issues';
     return id+(k==='reason'?'Reason':'Request');
-   });
+   },'daily.firms.'+i);
    const remove=$(id+'Remove');remove.hidden=q.firms.length===1;
    remove.onclick=()=>{
     if(JSON.stringify(f)!==JSON.stringify(api.firm())&&!confirm('移除第 '+(i+1)+' 家单位及其明细？'))return;
-    q.firms.splice(i,1);firms();changedDoc('daily4');
+    formatUI.reindex('daily.firms',i);q.firms.splice(i,1);firms();changedDoc('daily4');
    };
    const issues=el.querySelector('.dailyIssues');
    function rebuild(){
@@ -66,12 +67,12 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
     f.issues.forEach((item,j)=>{
      const row=document.createElement('div');row.className='dailyIssue';
      row.innerHTML=field('label','具体问题 '+(j+1))+field('count','数量','条')+button(id+'Delete'+j,'×');
-     bind(row,item,id+'Issues');
+     bind(row,item,id+'Issues','daily.firms.'+i+'.issues.'+j);
      const del=row.querySelector('button');
      del.setAttribute('aria-label','移除问题 '+(j+1));del.disabled=f.issues.length===1;
      del.onclick=()=>{
       if((item.label||item.count)&&!confirm('移除问题 '+(j+1)+' 及其数量？'))return;
-      f.issues.splice(j,1);rebuild();changedDoc(id+'Issues');
+      formatUI.reindex('daily.firms.'+i+'.issues',j);f.issues.splice(j,1);rebuild();changedDoc(id+'Issues');
      };
      issues.append(row);
     });

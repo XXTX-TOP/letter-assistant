@@ -1,6 +1,6 @@
 {
   "name": "work-contact-letter",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "按项目模板生成可编辑的 Word 与草稿，支持函件、会议纪要、通知公告、温馨提示、整改通知、项目请示、工程维改报告和户内整改日报。",
   "author": {"name": "熊世洁"},
   "skills": "./skills/",

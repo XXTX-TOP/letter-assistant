@@ -1,0 +1,104 @@
+name: Intel Mac and Windows on Arm
+on:
+  push:
+    branches: ['codex/letter16-platforms']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '正式版标签，留空则构建并测试当前源码'
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: platform-${{ github.ref }}-${{ inputs.tag }}
+  cancel-in-progress: true
+jobs:
+  intel:
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build or fetch Intel package
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          if [[ -z "$TAG" ]]; then
+            bash packaging/macos.sh x86_64
+          else
+            gh release download "$TAG" -p '*-macOS-x86_64.pkg' -p 'SHA256SUMS.txt' -D dist
+            (cd dist && grep -F -- '-macOS-x86_64.pkg' SHA256SUMS.txt | shasum -a 256 -c -)
+            python3 build.py --macos
+          fi
+      - name: Install on the disposable Intel runner and exercise the native editor
+        run: |
+          set -euo pipefail
+          app=/Applications/工作联系函助手.app
+          test ! -e "$app"
+          sudo installer -pkg dist/*-macOS-x86_64.pkg -target /
+          codesign --verify --strict --deep "$app"
+          test "$(lipo -archs "$app/Contents/MacOS/LetterAssistant")" = x86_64
+          cmp "$app/Contents/Resources/LetterAssistant.html" dist/macos/LetterAssistant.html
+          cmp "$app/Contents/Resources/update-ed25519.pub" packaging/update-ed25519.pub
+          open -n "$app"
+          sleep 4
+          pgrep -x LetterAssistant
+          osascript -e 'tell application id "com.xxtx.letter-assistant" to quit'
+          bash tests/native.sh
+      - uses: actions/upload-artifact@v4
+        if: inputs.tag == ''
+        with:
+          name: intel-installer
+          path: dist/*-macOS-x86_64.pkg
+          if-no-files-found: error
+          retention-days: 5
+  build-arm:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build native ARM64 launcher and MSI
+        if: inputs.tag == ''
+        shell: cmd
+        run: call packaging\windows-arm64.cmd
+      - name: Fetch released MSI
+        if: inputs.tag != ''
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$env:TAG" -p '*-ARM64.msi' -p 'SHA256SUMS.txt' -D dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arm64-installer
+          path: |
+            dist/*-ARM64.msi
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 5
+  windows-arm:
+    needs: build-arm
+    runs-on: windows-11-arm
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: arm64-installer
+          path: dist
+      - name: Install, test and uninstall on Windows on Arm
+        shell: pwsh
+        run: |
+          python build.py
+          if ($LASTEXITCODE) { throw 'Build editor failed' }
+          npm install --no-save --ignore-scripts playwright-core@1.55.0
+          if ($LASTEXITCODE) { throw 'Playwright setup failed' }
+          ./tests/windows-arm64.ps1

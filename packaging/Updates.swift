@@ -1,0 +1,274 @@
+import Cocoa
+import CryptoKit
+import Darwin
+
+// The updater uses only signed release metadata and the local GitHub CLI. It never
+// reads a token, accepts a URL from a document or runs installer scripts.
+struct MacRelease {
+    static let bundleID = "com.xxtx.letter-assistant"
+    static let name = "工作联系函助手.app"
+    static let manifest = "LetterAssistant-Updates.json"
+    static let repository = "github.com/XXTX-TOP/letter-assistant"
+    #if arch(arm64)
+    static let cpu = "arm64"
+    static let machine: Int32 = CPU_TYPE_ARM64
+    #else
+    static let cpu = "x86_64"
+    static let machine: Int32 = CPU_TYPE_X86_64
+    #endif
+
+    enum Problem: String, LocalizedError {
+        case cli = "请确认本机已安装 GitHub CLI，且登录的账号可以读取项目私有仓库。"
+        case download = "未能下载正式版。请检查网络、GitHub 登录和仓库权限，当前版本仍可离线使用。"
+        case signature = "更新签名、版号或文件校验不符，已拒绝更新。"
+        case package = "安装包与本机或当前应用不匹配，已保留现有版本。"
+        case path = "请将助手放在“应用程序”目录并确认当前用户可以更新它。"
+        case changed = "应用已被其他进程更新，请重新打开后检查。"
+        var errorDescription: String? { rawValue }
+    }
+    struct Envelope: Decodable { let payload: Data; let signature: Data }
+    struct Asset: Decodable { let bytes: Int; let sha256: String }
+    struct Index: Decodable {
+        let app: String
+        let schema: Int
+        let version: String
+        let files: [String: Asset]
+        var package: String { "LetterAssistant-\(version)-macOS-\(MacRelease.cpu).pkg" }
+    }
+    let installed: URL
+    let current: String
+    let publicKey: Data
+
+    static func version(_ value: String) throws -> [Int] {
+        let parts = value.split(separator: ".", omittingEmptySubsequences: false)
+        let components = parts.compactMap { Int($0) }
+        guard parts.count == 3, components.count == 3,
+              components.allSatisfy({ (0...999999).contains($0) }),
+              components.map(String.init).joined(separator: ".") == value else { throw Problem.signature }
+        return components
+    }
+    static func data(_ file: URL, maximum: Int) throws -> Data {
+        let properties = try file.resourceValues(forKeys: [.fileSizeKey,.isRegularFileKey,.isSymbolicLinkKey])
+        guard properties.isRegularFile == true, properties.isSymbolicLink != true,
+              let n = properties.fileSize, n > 0, n <= maximum else { throw Problem.signature }
+        let bytes = try Data(contentsOf: file)
+        guard bytes.count == n else { throw Problem.signature }
+        return bytes
+    }
+    func check(_ bytes: Data) throws -> Index? {
+        let decoder = JSONDecoder()
+        let envelope = try decoder.decode(Envelope.self, from: bytes)
+        let key = try Curve25519.Signing.PublicKey(rawRepresentation: publicKey)
+        guard key.isValidSignature(envelope.signature, for: envelope.payload) else { throw Problem.signature }
+        let index = try decoder.decode(Index.self, from: envelope.payload)
+        guard index.app == Self.bundleID, index.schema == 1, let asset = index.files[Self.cpu],
+              (1_000_000...100_000_000).contains(asset.bytes), asset.sha256.count == 64 else { throw Problem.signature }
+        return try Self.version(current).lexicographicallyPrecedes(Self.version(index.version)) ? index : nil
+    }
+    func verified(_ folder: URL) throws -> Index {
+        guard let index = try check(Self.data(folder.appendingPathComponent(Self.manifest), maximum: 8192)),
+              let asset = index.files[Self.cpu] else { throw Problem.signature }
+        let bytes = try Self.data(folder.appendingPathComponent(index.package), maximum: asset.bytes)
+        guard bytes.count == asset.bytes,
+              SHA256.hash(data: bytes).map({String(format:"%02x",$0)}).joined() == asset.sha256 else { throw Problem.signature }
+        return index
+    }
+    static func run(_ path: String, _ args: [String], timeout: TimeInterval = 60, error: Problem = .package) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = args
+        process.currentDirectoryURL = URL(fileURLWithPath: "/")
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        process.environment = ["HOME":NSHomeDirectory(), "PATH":"/usr/bin:/bin:/usr/sbin:/sbin",
+            "GH_PROMPT_DISABLED":"1", "GH_NO_UPDATE_NOTIFIER":"1", "GH_NO_EXTENSION_UPDATE_NOTIFIER":"1",
+            "GH_HOST":"github.com", "LANG":"en_US.UTF-8"]
+        let done = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in done.signal() }
+        do { try process.run() } catch _ { throw error }
+        if done.wait(timeout: .now()+timeout) == .timedOut {
+            if process.isRunning { process.terminate() }
+            throw error
+        }
+        guard process.terminationStatus == 0 else { throw error }
+    }
+    func fetch() throws -> (URL, String)? {
+        let fs = FileManager.default
+        guard let gh = ["/opt/homebrew/bin/gh","/usr/local/bin/gh"].first(where: fs.isExecutableFile(atPath:)) else { throw Problem.cli }
+        let folder = fs.temporaryDirectory.appendingPathComponent("letter-update-"+UUID().uuidString)
+        try fs.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions:0o700])
+        var keep = false
+        defer { if !keep { try? fs.removeItem(at: folder) } }
+        func get(_ name: String, tag: [String]) throws {
+            try Self.run(gh,["release","download"] + tag + ["--repo",Self.repository,"--pattern",name,"--dir",folder.path],
+                         timeout: tag.isEmpty ? 35 : 240, error: .download)
+        }
+        try get(Self.manifest, tag: [])
+        guard let index = try check(Self.data(folder.appendingPathComponent(Self.manifest), maximum: 8192)) else { return nil }
+        try get(index.package, tag: ["v"+index.version])
+        _ = try verified(folder)
+        keep = true
+        return (folder,index.version)
+    }
+    static func metadata(_ bundle: URL) throws -> String {
+        let info = try data(bundle.appendingPathComponent("Contents/Info.plist"), maximum: 65536)
+        guard let value = try PropertyListSerialization.propertyList(from: info, format: nil) as? [String: Any],
+              value["CFBundleIdentifier"] as? String == bundleID,
+              value["CFBundleExecutable"] as? String == "LetterAssistant",
+              let version = value["CFBundleShortVersionString"] as? String else { throw Problem.package }
+        return version
+    }
+    static func inspect(_ bundle: URL, version: String) throws {
+        guard bundle.standardizedFileURL.path == bundle.resolvingSymlinksInPath().path,
+              try metadata(bundle) == version,
+              Bundle(url:bundle)?.executableArchitectures?.contains(where: { $0.int32Value == machine }) == true else { throw Problem.package }
+        for file in ["LetterAssistant.html","Fang.ttf","Song.ttf","update-ed25519.pub"] {
+            guard FileManager.default.isReadableFile(atPath: bundle.appendingPathComponent("Contents/Resources/"+file).path) else { throw Problem.package }
+        }
+        try run("/usr/bin/codesign",["--verify","--deep","--strict",bundle.path])
+    }
+    // Invoked only at normal application exit. The application and its replacement
+    // are swapped on one volume. No document, preferences or WebKit storage moves.
+    func install(_ folder: URL) throws {
+        let fs = FileManager.default
+        let parent = installed.deletingLastPathComponent()
+        guard installed.lastPathComponent == Self.name,
+              installed.standardizedFileURL.path == installed.resolvingSymlinksInPath().path,
+              fs.isWritableFile(atPath: parent.path) else { throw Problem.path }
+        let index = try verified(folder)
+        guard try Self.metadata(installed) == current else { throw Problem.changed }
+        let work = parent.appendingPathComponent(".letter-install-"+UUID().uuidString+".noindex")
+        try fs.createDirectory(at: work, withIntermediateDirectories: false, attributes: [.posixPermissions:0o700])
+        var keep = false
+        defer { if !keep { try? fs.removeItem(at: work) } }
+        let expanded = work.appendingPathComponent("expanded")
+        try Self.run("/usr/sbin/pkgutil",["--expand-full",folder.appendingPathComponent(index.package).path,expanded.path])
+        let next = expanded.appendingPathComponent("Payload/"+Self.name)
+        try Self.inspect(next,version:index.version)
+        guard try Self.metadata(installed) == current else { throw Problem.changed }
+        guard renamex_np(next.path,installed.path,UInt32(RENAME_SWAP)) == 0 else { throw Problem.path }
+        do {
+            guard try Self.metadata(installed) == index.version else { throw Problem.package }
+            try Self.run("/usr/bin/codesign",["--verify","--deep","--strict",installed.path])
+        } catch {
+            if renamex_np(next.path,installed.path,UInt32(RENAME_SWAP)) != 0 { keep = true }
+            throw error
+        }
+        let backup = fs.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/"+Self.bundleID+"/Previous.noindex")
+        do {
+            try fs.createDirectory(at: backup, withIntermediateDirectories: true, attributes: [.posixPermissions:0o700])
+            let old = backup.appendingPathComponent("LetterAssistant-"+current+"-"+UUID().uuidString+".backup")
+            try fs.moveItem(at: next, to: old)
+            // Retain one eligible rollback copy, leave unrelated files untouched.
+            for f in try fs.contentsOfDirectory(at: backup, includingPropertiesForKeys: nil)
+              where f.path != old.path && f.lastPathComponent.hasPrefix("LetterAssistant-") && f.pathExtension == "backup" {
+                if (try? Self.metadata(f)) != nil { try? fs.removeItem(at: f) }
+            }
+        } catch { keep = true }
+    }
+}
+
+@MainActor
+final class UpdateMenu: NSObject {
+    static let enabledKey = "AutomaticPrivateUpdates"
+    private let settings = UserDefaults.standard
+    private let status = NSMenuItem(title:"检查更新…",action:nil,keyEquivalent:"")
+    private let automatic = NSMenuItem(title:"自动更新",action:nil,keyEquivalent:"")
+    private var lastCheck: Date?
+    private var client: MacRelease?
+    private var busy = false
+    private var ready: (URL,String)?
+    private var enabled: Bool { settings.bool(forKey: Self.enabledKey) }
+
+    func add(to menu: NSMenu) {
+        guard let url = Bundle.main.url(forResource:"update-ed25519",withExtension:"pub"),
+              let raw = try? String(contentsOf:url,encoding:.ascii),
+              let key = Data(base64Encoded: raw.trimmingCharacters(in:.whitespacesAndNewlines)),
+              let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String else { return }
+        let here = Bundle.main.bundleURL.resolvingSymlinksInPath()
+        client = MacRelease(installed:here,current:version,publicKey:key)
+        status.target = self
+        status.action = #selector(manual)
+        automatic.target = self
+        automatic.action = #selector(toggle)
+        automatic.state = enabled ? .on : .off
+        menu.addItem(status)
+        menu.addItem(automatic)
+        menu.addItem(.separator())
+    }
+
+    func activated() {
+        if let issue = settings.string(forKey:"LastUpdateFailure") {
+            settings.removeObject(forKey:"LastUpdateFailure")
+            DispatchQueue.main.async { self.show("上次更新未完成",issue) }
+        }
+        guard enabled, lastCheck?.timeIntervalSinceNow ?? -86400 < -14400 else { return }
+        check(manual:false)
+    }
+    @objc private func toggle() {
+        let on = !enabled
+        automatic.state = on ? .on : .off
+        settings.set(on, forKey:Self.enabledKey)
+        if on { check(manual:true) }
+        else {
+            if let (folder,_) = ready { try? FileManager.default.removeItem(at:folder) }
+            ready = nil
+            status.title = "检查更新…"
+        }
+    }
+    @objc private func manual() { check(manual:true) }
+    private func show(_ title:String,_ details:String, offerExit:Bool=false) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = details
+        alert.addButton(withTitle:offerExit ? "继续使用" : "知道了")
+        if offerExit { alert.addButton(withTitle:"退出并更新") }
+        if alert.runModal() == .alertSecondButtonReturn && offerExit { NSApp.terminate(nil) }
+    }
+    private func announce(_ version:String) {
+        show("已验证版本 "+version, "正常退出助手时将自动更新，下次打开生效。请先保存正在编辑的文书。",offerExit:true)
+    }
+    private func check(manual:Bool) {
+        guard let client=client else {return}
+        if let (_,version) = ready { if manual {announce(version)};return }
+        guard !busy else { if manual {show("正在检查更新","完成后可在此菜单查看状态。")};return }
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let folders = [home.appendingPathComponent("Applications").path, "/Applications"]
+        guard folders.contains(client.installed.deletingLastPathComponent().path),
+              client.installed.lastPathComponent == MacRelease.name else {
+            if manual {show("请先安装应用",MacRelease.Problem.path.rawValue)};return
+        }
+        lastCheck = Date()
+        busy = true
+        status.title = "正在检查更新…"
+        DispatchQueue.global(qos:.utility).async {
+            let outcome = Result { try client.fetch() }
+            DispatchQueue.main.async {
+                self.busy = false
+                self.status.title = "检查更新…"
+                if !manual && !self.enabled {
+                    if case .success(let info?) = outcome { try? FileManager.default.removeItem(at:info.0) }
+                    return
+                }
+                switch outcome {
+                case .success(let pair?):
+                    self.ready = pair
+                    self.status.title = "退出时更新至 \(pair.1)…"
+                    if manual {self.announce(pair.1)}
+                case .success(nil):
+                    if manual {self.show("已是最新正式版","当前版本 "+client.current)}
+                case .failure(let error):
+                    self.status.title = "检查更新（上次未成功）…"
+                    if manual {self.show("无法完成更新检查",error.localizedDescription)}
+                }
+            }
+        }
+    }
+    func applyOnExit() {
+        guard let client=client,let (folder,_) = ready else {return}
+        defer { try? FileManager.default.removeItem(at:folder) }
+        do { try client.install(folder) }
+        catch { settings.set(error.localizedDescription, forKey:"LastUpdateFailure") }
+    }
+}

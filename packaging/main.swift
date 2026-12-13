@@ -8,6 +8,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     var window: NSWindow!
     var web: WKWebView!
     var wordDirty=false
+    private let updates = UpdateMenu()
     let page = Bundle.main.url(forResource:"LetterAssistant",withExtension:"html")!
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
@@ -15,6 +16,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         menu.addItem(first)
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "关于工作联系函助手", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        updates.add(to: appMenu)
         appMenu.addItem(withTitle: "退出工作联系函助手", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         first.submenu = appMenu
         let edit = NSMenu(title:"编辑")
@@ -88,6 +90,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     func applicationShouldTerminate(_ sender:NSApplication) -> NSApplication.TerminateReply {
         confirmClose() ? .terminateNow : .terminateCancel
     }
+    func applicationDidBecomeActive(_ notification: Notification) { updates.activated() }
+    func applicationWillTerminate(_ notification: Notification) { updates.applyOnExit() }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
     func webView(_ webView:WKWebView, decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping (WKNavigationActionPolicy)->Void) {
         decisionHandler(action.request.url?.resolvingSymlinksInPath() == page.resolvingSymlinksInPath() ? .allow : .cancel)
@@ -129,7 +133,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         web.callAsyncJavaScript("return await beginPDF(true)",arguments:[:],in:nil,in:.page){[weak self] result in
             guard let self=self else {return}
             guard case .success(let value)=result,let dims=value as? [Int],dims.count==3,dims[0]>0,
-                  (dims[1]==595 && dims[2]==842) || (dims[1]==516 && dims[2]==647) else {self.finishPDF(false);return}
+                  (dims[1]==595 && dims[2]==842) || (dims[1]==516 && dims[2]==647) || (dims[1]==842 && dims[2]==595) else {self.finishPDF(false);return}
             self.capturePage(0,count:dims[0],size:CGSize(width:dims[1],height:dims[2]),output:PDFDocument(),to:target)
         }
     }

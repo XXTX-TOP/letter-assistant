@@ -92,6 +92,8 @@ const wordLetter=(()=>{
  }
  async function convert(m){
   ensure(!m.unsupported&&m.box.sections<=1,'含修订、分节、域或复杂对象，请使用原稿编辑保留这些内容。');
+  if(m.sheetKind)return wordForms.convert(m,{image,mediaData});
+  ensure(!m.contractType,'合同请使用原稿编辑并另存副本，避免改变原约定。');
   if(m.meeting)return meetingDraft(m);
   if(m.publicKind&&!m.media.length&&!m.tables.length){
    if(m.publicKind===dailyReport.kind)return projectUI.parseExternal(m.body.map(p=>p.text()).join('\n'),projectDocs.blank(m.publicKind));

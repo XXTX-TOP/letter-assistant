@@ -1,0 +1,57 @@
+# Test the built MSI and the native executable on a real Windows on Arm runner.
+$ErrorActionPreference = 'Stop'
+if (-not ((Get-CimInstance Win32_Processor).Architecture -contains 12)) { throw 'Native ARM64 runner required' }
+$files = @(Get-ChildItem 'dist\*-Win10-11-ARM64.msi')
+if ($files.Count -ne 1) { throw 'Expected one ARM64 MSI' }
+$file = $files[0]
+$version = (Get-Content .codex-plugin/plugin.json -Raw -Encoding UTF8 | ConvertFrom-Json).version
+$installer = New-Object -ComObject WindowsInstaller.Installer
+$summary = $installer.SummaryInformation($file.FullName,0)
+if ($summary.Property(7) -notmatch '^Arm64;' -or $summary.Property(14) -lt 500) { throw 'Incorrect MSI platform' }
+if (Test-Path 'dist\SHA256SUMS.txt') {
+  $sha = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower()
+  if (-not ((Get-Content 'dist\SHA256SUMS.txt') -contains "$sha  $($file.Name)")) { throw 'MSI checksum failed' }
+}
+$dir = "$env:LOCALAPPDATA\Programs\XXTXLetterAssistant-ARM64"
+$launcher = "$dir\LetterAssistant.exe"
+$editor = "$dir\LetterAssistant.html"
+$shortcuts = foreach ($folder in @('Desktop', 'Programs')) {
+  Join-Path ([Environment]::GetFolderPath($folder)) '工作联系函助手 (ARM64).lnk'
+}
+function Run-Msi([string]$mode) {
+  $log = "$env:RUNNER_TEMP\msi-$mode.log"
+  $p = Start-Process msiexec.exe -ArgumentList "/$mode `"$($file.FullName)`" /qn /norestart /l*v `"$log`"" -PassThru -Wait
+  if ($p.ExitCode) {
+    Get-Content $log -Tail 48
+    throw "MSI $mode failed with $($p.ExitCode)"
+  }
+}
+if (Test-Path $dir) { throw 'Expected a clean runner' }
+Run-Msi 'i'
+try {
+  $bin = [System.IO.File]::ReadAllBytes($launcher)
+  $pe = [BitConverter]::ToInt32($bin,0x3c)
+  if ([BitConverter]::ToUInt16($bin,$pe + 4) -ne 0xaa64) { throw 'Not a native ARM64 executable' }
+  if ((Get-Item $launcher).VersionInfo.ProductVersion -ne $version) { throw 'Incorrect launcher version' }
+  if ((Get-FileHash $editor).Hash -ne (Get-FileHash 'dist\LetterAssistant.html').Hash) { throw 'Wrong editor' }
+  $shell = New-Object -ComObject WScript.Shell
+  foreach ($link in $shortcuts) {
+    if (!(Test-Path $link) -or $shell.CreateShortcut($link).TargetPath -ne $launcher) { throw "Broken shortcut $link" }
+  }
+  $check = Start-Process $launcher -ArgumentList '/check' -PassThru -Wait
+  if ($check.ExitCode) { throw "Native ARM64 launcher failed with $($check.ExitCode)" }
+  node tests/windows.cjs $editor
+  if ($LASTEXITCODE) { throw 'Windows offline editor failed' }
+  python tests/check.py test.docx
+  if ($LASTEXITCODE) { throw 'Check Word file failed' }
+  foreach ($suite in @('marks-ui','project-ui','import')) {
+    node "tests/$suite.cjs" $editor msedge
+    if ($LASTEXITCODE) { throw "Failed UI suite $suite" }
+  }
+} finally {
+  Run-Msi 'x'
+}
+foreach ($path in $shortcuts + @($dir, 'HKCU:\Software\XXTX\LetterAssistant-ARM64')) {
+  if (Test-Path $path) { throw "Uninstall left $path behind" }
+}
+Write-Host "Native ARM64 MSI and launcher $version verified, offline Word and UI tests passed, uninstalled."

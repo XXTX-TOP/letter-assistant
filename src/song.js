@@ -41,5 +41,5 @@ function readFont(i){
  if(src.includes('letterfont:'))return fontBytes(i?'Song':'Fang');
  return from64(src.match(/base64,([A-Za-z0-9+/=]+)/)[1]);
 }
-const writeLetter=makeDocx(letterTools,{logo,projectWriter:writeProject,requestLogo,recordLogos,extra:%%EXTRA%%,footerXml:%%FOOTER%%,readFont});
+const writeLetter=makeDocx(letterTools,{logo,projectWriter:writeProject,requestLogo,recordLogos,contractImages,extra:%%EXTRA%%,footerXml:%%FOOTER%%,readFont});
 const docx=m=>writeLetter(m,nativeSong);

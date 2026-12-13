@@ -13,6 +13,7 @@ const wordView=(()=>{
   else if(/黑体|hei/i.test(name))css.fontFamily='"黑体","PingFang SC",sans-serif';
   else if(/^[a-zA-Z\u3400-\u9fff\d _-]{1,64}$/.test(name))css.fontFamily='"'+name+'","OriginalSong","Letter Song",serif';
   if(s.size)css.fontSize=pt(clamp(s.size,5,65));
+  if(s.color)css.color='#'+s.color;
   if(s.bold)css.fontWeight='bold';
   if(s.underline)css.textDecoration='underline';
   if(s.italic)css.fontStyle='italic';
@@ -31,18 +32,25 @@ const wordView=(()=>{
  }
  function drawText(t,textOnly=false){
   const pieces=wordSource.distribute(t);
-  if(textOnly&&t.el.childElementCount===pieces.length){
+  const marked=!!t.marks?.length;
+  if(textOnly&&!marked&&!t.hadMarks&&t.el.childElementCount===pieces.length){
    for(let i=0;i<pieces.length;i++){
     const span=t.el.children[i];
     if(span.textContent!==pieces[i])span.textContent=pieces[i];
    }
    return;
   }
-  t.el.replaceChildren();
+  t.el.replaceChildren();t.hadMarks=marked;
+  let offset=0;
   for(let i=0;i<pieces.length;i++){
-   const span=make('span','',pieces[i]);
-   font(span,{...t.units[i]?.style,...t.p.override});
-   t.el.appendChild(span);
+   const add=(s,flags=0,color='')=>{
+    const el=make('span',flags||color?'textMark':'',s);
+    font(el,{...t.units[i]?.style,...t.p.override});
+    if(flags||color)el.style.cssText+=textMarks.css(flags,color);
+    t.el.appendChild(el);return '';
+   };
+   textMarks.format(pieces[i],t.marks,add,add,offset);
+   offset+=pieces[i].length;
   }
  }
  function photo(m,pic){

@@ -146,3 +146,93 @@ html.pdfCapture{height:auto!important;overflow:visible!important}
  .dailyActions{gap:4px 8px}
  .dailyActions button:last-child:not(.link){padding:0 7px}
 }
+
+/* Project contracts */
+#quickTypes button:nth-child(9){font-size:12px;padding:0 1px;white-space:normal;line-height:1.25}
+#contractFields .ctGroup{padding:12px 0 0;border-top:1px solid var(--line);margin:0}
+#contractFields .ctGroup>summary{font-size:14px;font-weight:640;color:var(--wine);line-height:1.6}
+#contractFields .ctGroup>div{margin-top:12px}
+#contractFields .hint,#ctErrors{white-space:pre-line;line-height:1.65;overflow-wrap:anywhere}
+#contractFields .field>span{font-size:12px;line-height:1.35}
+#contractFields input,#contractFields select{padding:0 8px;min-width:0;line-height:normal}
+#contractFields input[inputmode],#contractFields output{font-variant-numeric:tabular-nums}
+#contractFields input[type=date]{display:block;appearance:none}
+#contractFields [data-ct-box=terms] textarea[data-ct]{height:150px}
+#ctTypes,.ctCols{display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:8px}
+#ctTypes button{border-radius:8px;min-width:0;font-size:13px;line-height:1.3;padding:0 3px;white-space:normal}
+#ctTypes button[aria-pressed=true]{background:var(--wine);border-color:var(--wine);font-weight:650;color:#fff}
+.ctSummary{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:5px 12px;margin:4px 0 -6px}
+.ctSummary b{font-weight:650;font-size:15px}.ctSummary span,.ctLine,.ctResult>span{font-size:12px;color:var(--sub)}
+.ctSummary output,.ctLine output,.ctResult output{font-size:14px;font-weight:620;color:var(--wine);overflow-wrap:anywhere}
+.ctLine{text-align:right}
+#contractFields .ctCard{padding:11px;border:1px solid #dce1e6;border-radius:9px;background:#fafbfc;gap:9px}
+#contractFields .ctCard .labelrow{margin:0}
+#contractFields .ctCard button{height:20px;color:#8d3734}
+#contractFields .ctTotals{display:grid;gap:9px;border-radius:8px;padding:12px;background:#f3f5f7}
+.ctResult{display:grid;gap:3px}
+.ctTotals>.ctResult:first-child output{font-size:18px}
+#ctReview{padding:10px 12px;background:#f3f5f7;border-radius:8px;color:#495664}
+#ctErrors{font-size:13px;background:#fff3e6;color:#893f17;padding:8px 11px;border-left:3px solid #b56026}
+.ctChecks{display:grid;gap:12px}
+.contractWater{position:absolute;z-index:-1;left:50%;transform:translate(-50%,-50%);width:415.30pt;height:576.85pt;opacity:.16;pointer-events:none}
+.contractHead{position:absolute;display:flex;align-items:flex-end;justify-content:flex-end;height:28pt;color:#0000cc;font-size:10.5pt;line-height:1.25;text-decoration:underline}
+.contractHead img{height:26.25pt;width:86pt;margin-right:auto}
+.contractHead.annual{font-size:9pt;text-decoration:none;color:#333}
+.contractHead.annual img{height:25.5pt;width:81pt}
+.contractSign{display:grid;grid-template-columns:1fr 1fr;font-size:12pt;line-height:21pt;align-items:start;padding:1.5pt 1.2pt}
+.contractSign>div>div:first-child{font-weight:700;padding-bottom:28pt}
+.contractSign>div>div+div{padding-bottom:11pt}
+.nativePDF .contractSign>div>div:first-child{font-weight:400;-webkit-text-stroke:.35pt}
+@media(max-width:440px){
+ #ctTypes{gap:4px}#ctTypes button{font-size:12px}
+ #contractFields .ctCard .ctCols{gap:5px}
+ #contractFields .ctCard .ctCols:has(>label:nth-child(3)){grid-template-columns:1fr 1fr;grid-auto-flow:row}
+ #contractFields .ctCard .ctCols>label:nth-child(3){grid-column:1/-1}
+}
+
+/* Numbered forms share the same physical page plan in preview and PDF. */
+#engineeringButton{grid-column:1/-1;gap:10px}
+#quickTypes #engineeringButton::after{content:"RC-GW · 进度、验收、整改、退款、材料、维改";font-size:11px;font-weight:400;color:#596673}
+#sheetFields .hint,#wfNotes{line-height:1.6;white-space:pre-line}
+#sheetFields label>span:first-child{line-height:1.35}
+#sheetFields h3{font-size:14px;color:var(--wine);margin:3px 0 0;padding-top:14px;border-top:1px solid var(--line)}
+#sheetFields input[type=date],#sheetFields input[type=time]{display:block;appearance:none;padding:0 6px}
+#sheetFields textarea[data-sheet]{height:115px}
+#sheetFields textarea[data-sheet=summary],#sheetFields textarea[data-sheet=description]{height:166px}
+#sheetFields .wfCode{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--sub)}
+#sheetFields .wfCode b{font-size:14px;letter-spacing:.05em;color:var(--wine)}
+.wfCols,.wfChecks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.wfSection{border-top:1px solid var(--line);padding-top:12px}
+.wfChecks{display:flex;flex-wrap:wrap}
+#sheetFields .wfRow{padding:12px;border-radius:9px;border:1px solid var(--line);background:#fafbfc;gap:10px}
+#sheetFields .labelrow{margin:0}
+#sheetFields .wfRow .link{height:20px;color:#92322a}
+#sheetFields .wfAmount{background:#f2f4f6;border-radius:6px;padding:10px;color:var(--wine);font-weight:600}
+#wfNotes{font-size:13px;padding:9px 11px;background:#fff7e6;color:#784b12;border-left:3px solid #bc842e}
+#wfBulk summary{font-weight:550;font-size:13px}
+#wfImages .wfPhotos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#wfImages .wfPhotos:empty{display:none}
+.wfPhoto{border-radius:8px;border:1px solid var(--line);overflow:hidden;text-align:center}
+.wfPhoto img{display:block;width:100%;height:94px;object-fit:contain;background:#f4f6f8}
+.wfPhoto button{font-size:12px}
+.workFormHead{position:absolute;display:flex;justify-content:flex-end;align-items:flex-end;height:46pt;padding-bottom:3pt;border-bottom:.75pt solid #000;font-size:10pt;white-space:nowrap;font-weight:700}
+.workFormHead img{width:99pt;height:22.5pt;margin-right:auto}
+.workFormHead b{position:absolute;left:50%;transform:translateX(-50%);bottom:2pt}
+.nativePDF .workFormHead,.nativePDF .workFormHead b{font-weight:400;-webkit-text-stroke:.03em}
+.workTable{table-layout:fixed;border-collapse:collapse;width:100%;font-size:12pt}
+.workTable td{border:.5pt solid #000;padding:1.5pt 4.2pt;overflow-wrap:anywhere}
+.workTable .plain td{border:none}
+.workTable td>div{white-space:pre-wrap}
+.workTable img{vertical-align:middle}
+.workNote{font-size:10.5pt;line-height:14.25pt;padding-top:2.5pt;text-align:left}
+@page workLandscape{size:A4 landscape;margin:0}
+@media print{
+ body.landscapePaper .frame{page:workLandscape;width:297mm!important;height:209.8mm!important}
+ .paper{isolation:isolate}
+}
+body.landscapePaper.pdfCapture .frame{width:842px!important;height:595px!important}
+@media(max-width:460px){
+ #quickTypes #engineeringButton::after{content:"RC-GW · 7 张常用表单"}
+ .wfPhoto img{height:64px}
+ #sheetFields #sheetChoose{font-size:12px}
+}

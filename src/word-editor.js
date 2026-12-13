@@ -10,7 +10,7 @@ const wordSession=(()=>{
   const data=JSON.parse(localStorage.getItem(STYLE_KEY));
   if(wordReview.compatible(data)){favorite=data;$('savedStyle').hidden=false}
  }catch(_){}
- const changedParagraph=p=>!!p.override||p.parts.some(t=>t.kind==='text'&&t.base!==t.value);
+ const changedParagraph=p=>!!p.override||p.parts.some(t=>t.kind==='text'&&(t.base!==t.value||t.marks?.length));
  // Original vs. last saved are distinct: undoing an already saved change needs another save.
  const edits=new Set(),unsaved=new Set();
  const dirty=()=>unsaved.size!==0;
@@ -24,7 +24,7 @@ const wordSession=(()=>{
  function updateDirty(edited){
   for(const p of edited?[edited]:active.paras){
    if(changedParagraph(p))edits.add(p);else edits.delete(p);
-   if(p.parts.some(t=>t.index!=null&&(t.value!==(t.saved??t.base)||p.override!==t.savedStyle)))unsaved.add(p);
+   if(p.parts.some(t=>t.index!=null&&(t.value!==(t.saved??t.base)||p.override!==t.savedStyle||t.marks!==t.savedMarks&&JSON.stringify(t.marks)!==JSON.stringify(t.savedMarks))))unsaved.add(p);
    else unsaved.delete(p);
   }
   const count='已改 '+edits.size;
@@ -39,7 +39,7 @@ const wordSession=(()=>{
  function facts(m){
   const b=m.box,mm=v=>Number(layout.units.mm(v).toFixed(1));
   const profile=({spring:'单行表头 · 经典页脚',august:'双行表头 · 高位页脚',november:'双行表头 · 标准页脚'})[b.template];
-  const label=m.meeting?'会议记录表':m.publicKind|| (m.recognized?profile||'工作联系函':'Word 原稿');
+  const label=m.contractType?projectContract.types[m.contractType].name+'合同':m.sheetKind?m.sheetKind:m.meeting?'会议记录表':m.publicKind|| (m.recognized?profile||'工作联系函':'Word 原稿');
   $('sourceFacts').textContent=label+' · '+m.tables.length+' 张表 · '+m.media.length+' 幅图';
   $('wordFacts').textContent=mm(b.w)+' × '+mm(b.h)+' mm，页边距（上、右、下、左）'+[b.t,b.r,b.b,b.l].map(mm).join(' / ')+' mm。';
  }
@@ -80,7 +80,7 @@ const wordSession=(()=>{
  }
  function reset(p){
   delete p.override;
-  for(const t of p.parts)if(t.kind==='text')t.value=t.base;
+  for(const t of p.parts)if(t.kind==='text'){t.value=t.base;delete t.marks}
   redraw(p);
  }
  const selected=()=>{
@@ -102,7 +102,7 @@ const wordSession=(()=>{
    const revert=make('button','link','还原这段');revert.type='button';
    revert.onclick=()=>{reset(p);fields();updateDirty(p);refreshReview();wordView.focus(p)};
    title.append(label,tag,revert);
-   input.id=id;input.rows=Math.max(1,Math.min(7,Math.ceil(t.value.length/26)));
+   input.richSource=t;input.id=id;input.rows=Math.max(1,Math.min(7,Math.ceil(t.value.length/26)));
    input.spellcheck=false;input.value=t.value;input.placeholder=t.p.cell&&!t.base?'空白单元格':'输入文字';
    input.maxLength=Math.max(t.base.length+1000,50000);
    const mark=()=>{
@@ -176,7 +176,7 @@ const wordSession=(()=>{
  $('applyMarks').onclick=()=>{
   const {punct}=refreshReview();
   if(!punct.length||!confirm('仅调整 '+punct.length+' 段中的中文逗号、冒号、分号、问号或叹号，保留数字、网址和编号。继续吗？'))return;
-  for(const {t,value} of punct){t.value=value;redraw(t.p)}
+  for(const {t,value} of punct){if(t.marks)t.marks=textMarks.edit(t.marks,t.value,value);t.value=value;redraw(t.p)}
   fields();updateDirty();refreshReview();wordView.focus(punct[0].t.p);notify('标点已更新。点“已改”逐段查看。');
  };
  $('readSample').onclick=()=>{if(guard())$('sampleFile').click()};
@@ -193,6 +193,7 @@ const wordSession=(()=>{
   }catch(e){fail(e)}finally{busy=false}
  };
  function clear(){
+  formatUI.forget();
   clearTimeout(timer);wordLetter.release(active);
   edits.clear();unsaved.clear();
   if(active?.wasDirty)window.webkit?.messageHandlers?.wordDirty?.postMessage(false);
@@ -208,6 +209,7 @@ const wordSession=(()=>{
   scale=oldScale;render();editor.scrollTop=oldScroll;$('desk').scrollTop=oldTop;
  }
  function show(model,files,index){
+  formatUI.forget();
   if(!active){oldScale=scale;oldScroll=editor.scrollTop;oldTop=$('desk').scrollTop;if(revision)remember()}
   clear();active=model;position=index;scale=0;
   section=model.recognized||model.meeting?'text':'all';$('wordTabs').hidden=!model.recognized&&!model.meeting;
@@ -221,13 +223,13 @@ const wordSession=(()=>{
   $('batch').hidden=files.length<2;$('batchFile').value=String(position);
   $('batchSummary').textContent='第 '+(position+1)+' / '+queue.length+' 份';
   $('sourceName').title=$('sourceName').textContent=model.file.name;
-  $('toForm').textContent=model.meeting?'套用纪要模板 →':model.publicKind?'套用'+model.publicKind+'模板 →':model.recognized?'套用函件模板 →':'提取到函件表单 →';
-  $('toForm').hidden=!!(model.unsupported||model.box.sections>1||!model.recognized&&!model.meeting&&(model.tables.length||model.media.length));
+  $('toForm').textContent=model.sheetKind?'套用'+model.sheetKind+'模板 →':model.meeting?'套用纪要模板 →':model.publicKind?'套用'+model.publicKind+'模板 →':model.recognized?'套用函件模板 →':'提取到函件表单 →';
+  $('toForm').hidden=!!(model.contractType||model.unsupported||model.box.sections>1||!model.sheetKind&&!model.recognized&&!model.meeting&&(model.tables.length||model.media.length));
   $('ownStyle').disabled=!wordReview.compatible(model.sample?.style);
   $('reference').value=$('ownStyle').disabled?'letter':'own';
   $('wordPanel').hidden=false;document.body.classList.add('reading');
   wordView.preview(model);facts(model);fields();updateDirty();refreshReview();editor.scrollTop=0;
-  if((model.meeting||model.publicKind)&&$('diagnostics').childElementCount)$('inspection').open=true;
+  if((model.meeting||model.publicKind||model.contractType||model.sheetKind)&&$('diagnostics').childElementCount)$('inspection').open=true;
   notify('已打开原稿。可点击右侧文字定位，另存副本不会替换草稿。');
  }
  function goForm(d,name=''){
@@ -241,10 +243,10 @@ const wordSession=(()=>{
   if(!guard())return;
   busy=true;$('toForm').disabled=true;
   try{
-   const model=active,signature=model.fields.map(t=>[t.value,t.p.override]);
+   const model=active,signature=model.fields.map(t=>[t.value,t.p.override,t.marks]);
    const d=await wordLetter.convert(model);
-   ensure(signature.every(([v,s],i)=>v===model.fields[i].value&&s===model.fields[i].p.override),'内容已变动，请重新提取。');
-   const note=model.meeting?[...wordLetter.dateNotes(model),'将保留表内会议日期并按会议记录表重新排版，星期按日期计算。请核对编号、人员、正文、事项与签到区。'].join('\n'):
+   ensure(signature.every(([v,s,r],i)=>r===model.fields[i].marks&&v===model.fields[i].value&&s===model.fields[i].p.override),'内容已变动，请重新提取。');
+   const note=d.sheet?'将已有内容套入“'+d.kind+'”。按模板重新排版，原有文字样式以模板为准。'+(model.media.length?'按原顺序提取 '+model.media.length+' 张图片，集中排入对应图文栏。':'')+'请复核日期、签字栏和内容。':model.meeting?[...wordLetter.dateNotes(model),'将保留表内会议日期并按会议记录表重新排版，星期按日期计算。请核对编号、人员、正文、事项与签到区。'].join('\n'):
     d.daily?[...dailyReport.reconcile(d.daily).notes,'将按户内整改日报六个部分重新排版，空白保留为待填项。请复核统计日、各单位返单和复查情况。'].join('\n'):
     d.request?[...projectRequest.notes(d,model.file.name),'将按项目请示排版，保留识别到的文号与正文，使用模板页眉和居中落款。原件的图形和页眉页脚将替换，请核对金额、单位与附件。'].join('\n'):
     d.rect?[...rectification.notes(model.body.map(p=>p.text()).join('\n')),'将按整改通知书排版，统一空白签收栏和盖章位置。请核对主送、编号、时限与依据。'].join('\n'):
@@ -331,14 +333,14 @@ const wordSession=(()=>{
   if(!item||id!==item.id)return;
   waiting=null;$('saveWord').disabled=false;
   if(!success)return;
-  for(const [field,value,style] of item.snapshot){field.saved=value;field.savedStyle=style}
+  for(const [field,value,style,marks] of item.snapshot){field.saved=value;field.savedStyle=style;field.savedMarks=marks}
   updateDirty();
  }
  $('saveWord').onclick=async()=>{
   if(!guard())return;
   try{
    const id=String(++saveNumber);
-   waiting={id,snapshot:active.fields.map(t=>[t,t.value,t.p.override])};$('saveWord').disabled=true;
+   waiting={id,snapshot:active.fields.map(t=>[t,t.value,t.p.override,t.marks])};$('saveWord').disabled=true;
    const blob=await wordSource.save(active);
    const name=Array.from(active.file.name.replace(/\.docx$/i,'').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_')).slice(0,70).join('')+'-修订稿.docx';
    download(blob,name,id);

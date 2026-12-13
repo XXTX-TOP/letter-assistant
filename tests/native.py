@@ -1,0 +1,63 @@
+"""Create a throwaway WebKit test executable. Substitute only UI prompts and window presentation. No persistent session or input from local documents."""
+from pathlib import Path
+import shutil
+base=Path(__import__('sys').argv[1])
+base.mkdir(exist_ok=True)
+for f in ['fonts/Fang.ttf','fonts/Song.ttf','dist/macos/LetterAssistant.html']:
+ shutil.copyfile(f,base/Path(f).name)
+p=Path('packaging/main.swift').read_text()
+p=p.replace('let config = WKWebViewConfiguration()', 'let config = WKWebViewConfiguration();config.websiteDataStore = .nonPersistent()')
+p=p.replace('var window: NSWindow!', '''let boot=Date()
+    var pageCount = 0
+    let sample=CommandLine.arguments[1]
+    var window: NSWindow!
+    func ms()->Int {Int(-boot.timeIntervalSinceNow * 1000)}''').replace('window.makeKeyAndOrderFront(nil)','').replace('NSApp.activate(ignoringOtherApps:true)','').replace('app.setActivationPolicy(.regular)','app.setActivationPolicy(.prohibited)')
+p=p.replace('web.loadFileURL(page,','DispatchQueue.main.asyncAfter(deadline:.now()+55){print("timeout");exit(2)};web.loadFileURL(page,')
+p=p[:p.index("        let panel=NSSavePanel()")]+r'''
+        self.createPDF(URL(fileURLWithPath:"test-"+sample+".pdf"))
+    }
+    private func finishPDF(_ ok:Bool) {
+        let url=URL(fileURLWithPath:"test-"+sample+".pdf")
+        guard ok,let pdf=CGPDFDocument(url as CFURL) else {print("no native PDF");exit(5)}
+        print("PDF",pdf.numberOfPages,"expected",pageCount, "size",pdf.page(at:1)?.getBoxRect(.mediaBox).size as Any,"end(ms)",ms())
+        self.web.evaluateJavaScript("finishPDF(true); document.body.classList.contains('pdfCapture')") { result,err in
+            guard err==nil,(result as? Bool)==false else {exit(7)}
+            exit(self.pageCount==pdf.numberOfPages ? 0 : 6)
+        }
+    }
+'''+p[p.index('    private func createPDF'):]
+p=p[:p.index('        let panel=NSSavePanel()')]+r'''
+        let dest=URL(fileURLWithPath:"test-"+sample+".docx")
+        do {try data.write(to:dest,options:.atomic)} catch {print(error);exit(4)}
+        print("saved",ms(),data.count)
+        self.web.evaluateJavaScript("document.getElementById('printPdf').click()", completionHandler:nil)
+    }
+    func webView(_ w:WKWebView,didFinish navigation:WKNavigation!) {
+        print("WebKit ready",ms())
+        let url=URL(fileURLWithPath:"input-"+sample+".json")
+        let data=try! String(contentsOf:url,encoding:.utf8)
+        web.callAsyncJavaScript(#"""
+          await songReady;await document.fonts.ready;
+          const d=JSON.parse(data);
+          if(!projectUI.openDraft(d))throw Error('draft not opened');
+          await document.fonts.ready;
+          const m=projectUI.check();
+          if(!m)throw Error($('report').textContent);
+          await Promise.all([...$('sheets').querySelectorAll('img')].map(el=>el.decode()));
+          if(d.marks){
+           const target=[...$('sheets').querySelectorAll('.textMark')].find(s=>s.textContent==='核对现场');
+           if(!target||getComputedStyle(target).color!=='rgb(255, 0, 0)'||getComputedStyle(target).textDecorationLine!=='underline')throw Error('rich text');
+          }
+          const n=$('sheets').childElementCount;
+          if(m.record&&n!==document.querySelectorAll('.recordHead').length)throw Error('header');
+          return n
+        """#,arguments:["data":data],in:nil,in:.page){ result in
+            switch result {
+              case .success(let n):
+                self.pageCount=n as! Int
+                self.web.evaluateJavaScript("document.getElementById('export').click()",completionHandler:nil)
+              case .failure(let e):print((e as NSError).userInfo);exit(3)
+            }
+        }
+    }'''+p[p.index('\n}\n@main'):]
+(base/'main.swift').write_text(p)

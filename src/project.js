@@ -1,9 +1,14 @@
 // Shared, serializable draft and print model. All dimensions in twips except named font sizes (pt).
 const projectDocs=(()=>{
  const node=typeof module!=='undefined'&&module.exports;
+ const marks=node?require('./marks.js'):textMarks;
  const catalog=node?require('./catalog.js'):documentCatalog;
  const fix=node?require('./rectification.js'):rectification;
  const request=node?require('./request.js'):projectRequest;
+ const forms=node?require('./forms.js'):workForms;
+ const formPrint=node?require('./forms-layout.js'):buildWorkForm;
+ const contract=node?require('./contract.js'):projectContract;
+ const contractPrint=node?require('./contract-print.js'):writeContract;
  const daily=node?require('./daily.js'):dailyReport;
  const work=node?require('./maintenance.js'):maintenance;
  const {today,clean,dateOK,one,lines}=node?require('./letter.js'):{today:()=>letterTools.today(),clean:letterTools.clean,dateOK:letterTools.dateOK,one:letterTools.one,lines:letterTools.lines};
@@ -38,13 +43,15 @@ const projectDocs=(()=>{
    top:25,right:20,bottom:20,left:25,
    ...(kind===fix.kind?{rect:fix.blank(),title:fix.titles[0],to:'业主/房屋使用人',issuer:'',dept:'',closing:c.ends,size:12,leading:20,top:20,left:20}:{}),
    ...(kind===request.kind?{request:request.blank(),to:'分公司领导',closing:c.ends,pageStyle:'none',size:12,leading:22.5}:{}),
+   ...(forms.records.has(kind)?{sheet:forms.blank(kind),title:kind,date:'',showDate:false,issuer:'',dept:'',recordCode:forms.records.get(kind).code,effective:'',family:kind===forms.ticket?fontBody:fontTitle,pageStyle:'none'}:{}),
+   ...(kind===contract.kind?{contract:contract.blank(),date:'',showDate:false,issuer:'',dept:'',family:fontTitle,pageStyle:'total'}:{}),
    ...(kind===daily.kind?{daily:daily.blank(),date:'',showDate:false,issuer:'',dept:'',pageStyle:'none',branding:false,size:13,leading:24,top:22,bottom:19,left:22,right:22}:{}),
    ...(kind===work.kind?{job:work.blank(),title:kind,issuer:'',dept:'',pageStyle:'none',showDate:false,family:fontTitle,size:12,leading:23.5,left:32,right:32,top:25.5,bottom:25.5}:{})};
  }
  function normalize(input,strict=false){
   check(input&&input.format===format,'无法识别此文书草稿。');
   const base=blank(input.kind),d={...base,...input};
-  for(const k of Object.keys(input))check(Object.hasOwnProperty.call(base,k),'未知文书字段 '+k);
+  for(const k of Object.keys(input))check(k==='marks'||Object.hasOwnProperty.call(base,k),'未知文书字段 '+k);
   for(const [k,max] of Object.entries(schema)){
    check(typeof d[k]==='string'&&d[k].length<=max,'字段缺失或过长 '+k);
    d[k]=clean(d[k]);
@@ -62,7 +69,13 @@ const projectDocs=(()=>{
   check(Array.isArray(d.rows)&&d.rows.length<=200&&d.rows.every(r=>row(r,200)),'最多 200 行，每个单元格最多 200 字。');
   if(d.kind===request.kind)d.request=request.normalize(d,strict);
   if(d.kind===daily.kind){d.daily=daily.normalize(d);d.title=daily.title(d.daily)}
-  if(strict&&!d.daily){
+  if(d.kind===contract.kind){d.contract=contract.normalize(d,strict);d.title=contract.title(d.contract)}
+  if(forms.records.has(d.kind)){
+   d.sheet=forms.normalize(d,strict);d.title=d.kind;
+   check(d.recordCode===forms.records.get(d.kind).code,'表单编号与所选模板不符。');
+   check(!d.recordCode||d.pageStyle==='none','编号表单沿用原表，不另加页脚。');
+  }
+  if(strict&&!d.daily&&!d.contract&&!d.sheet){
    check(d.title.trim(),'请填写文书标题或会议名称。');
    check(lines(d.body).length||d.rows.some(r=>r[0].trim()),'请填写正文或工作事项。');
    check(!d.rows.some(r=>r.some(s=>s.trim())&&!r[0].trim()),'请补全明细表第一栏的内容。');
@@ -75,9 +88,12 @@ const projectDocs=(()=>{
    if(d.layout==='order')check(d.number.trim(),'命令式须填写完整编号。');
   }
   if(strict&&d.request)check(!request.header(d,style(d).geo).wide,'页眉文号过长，请缩短项目简称或改用简短的自定文号。');
+  marks.validate(d);
   return d;
  }
  function style(d){
+  if(d.sheet)return forms.style(d.kind);
+  if(d.contract)return contract.style(d.contract);
   if(d.request)return request.style(d);
   if(d.daily){
    const side=mm(22),top=mm(22),end=mm(19);
@@ -108,12 +124,15 @@ const projectDocs=(()=>{
   if(text.length>65||/[，。；！？]$/.test(text))return 0;
   return /^(?:[一二三四五六七八九十百]+[、．]|第.{1,6}[章节部分])/.test(text)?1:/^[（(][一二三四五六七八九十百]+[)）]/.test(text)?2:0;
  }
- function model(d){
+ function model(d){return marks.project(d,buildModel(d))}
+ function buildModel(d){
   const c=config(d.kind),{geo:g,size,line,family,indent}=style(d);
   const meeting=isMeeting(d),record=d.layout==='minutes',items=[],values=lines(d.body);
   const text=(s,field,opts={})=>{
    if(s)items.push({type:'p',text:s,field,size,line,font:family,align:'both',indent:0,before:0,after:0,...opts});
   };
+  if(d.sheet)return formPrint(d,forms,{text,items,cnDate});
+  if(d.contract)return contractPrint(d,contract,{text,items,cnDate});
   if(d.daily){
    daily.write(d.daily,text);
    return {project:true,kind:d.kind,subject:daily.title(d.daily),embed:d.embed,geo:g,size,line,family,items,no:'',record:false,header:null,pageStyle:d.pageStyle,date:''};
@@ -188,12 +207,13 @@ const projectDocs=(()=>{
     paragraphs(value,key);
    });
   }else if(!d.job)paragraphs(d.body,'body');
-  const data=d.rows.filter(r=>r.some(s=>one(s)));
+  const indices=[];
+  const data=d.rows.filter((r,i)=>{if(r.some(s=>one(s))){indices.push(i);return true}return false});
   if(data.length||d.layout==='table'){
    if(one(d.tableTitle))heading(one(d.tableTitle),'tableTitle');
    const headers=d.grid==='custom'?['序号',...d.headers]:grids[d.grid];
    const body=data.length?data:Array.from({length:4},()=>['','','']);
-   items.push({type:'grid',field:'rows',rows:[headers,...body.map((r,i)=>[String(i+1),...r.map(one)])],
+   items.push({type:'grid',field:'rows',indices,rows:[headers,...body.map((r,i)=>[String(i+1),...r.map(one)])],
     widths:[706,3336,2136,2196],heights:[500,...body.map(()=>data.length?460:720)]});
   }
   paragraphs(d.afterTable,'afterTable');
@@ -249,6 +269,13 @@ const projectDocs=(()=>{
   const src=normalize(input),d=src.request?nextRequest(src):blank(src.kind);
   check(catalog.pins.includes(d.kind),'此文种请使用普通导出。');
   d.date='';d.embed=src.embed;
+  if(d.sheet){d.branding=src.branding;return {d,m:model(d)}}
+  if(d.contract){
+   d.contract=contract.blank(src.contract.type);
+   d.contract.watermark=src.contract.watermark;d.branding=src.branding;d.pageStyle=src.pageStyle;
+   d.title=contract.title(d.contract);
+   return {d,m:model(d)};
+  }
   if(d.daily){
    d.daily.project=src.daily.project;d.pageStyle=src.pageStyle;d.title=daily.title(d.daily);
    return {d,m:model(d)};

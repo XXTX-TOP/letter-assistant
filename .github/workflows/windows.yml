@@ -14,13 +14,13 @@ jobs:
       - name: Fetch released installers
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download v1.5.0 -p '*-Setup.exe' -p '*-Daily.html' -p 'SHA256SUMS.txt'
+        run: gh release download v1.6.0 -p '*-Setup.exe' -p '*-Daily.html' -p 'SHA256SUMS.txt'
       - name: Verify both installers on Windows
         run: |
           node tests/letter.cjs
           if ($LASTEXITCODE) { throw 'Letter fields failed' }
           npm install --no-save --ignore-scripts playwright-core@1.55.0
-          $daily = Get-Item 'LetterAssistant-1.5.0-Daily.html'
+          $daily = Get-Item 'LetterAssistant-1.6.0-Daily.html'
           $checksum = (Get-FileHash $daily.FullName -Algorithm SHA256).Hash.ToLower()
           if (-not ((Get-Content SHA256SUMS.txt) -contains "$checksum  $($daily.Name)")) { throw 'Daily entry SHA256 mismatch' }
           node tests/daily-entry.cjs $daily.FullName msedge
@@ -43,6 +43,8 @@ jobs:
             if ($LASTEXITCODE) { throw 'Word import and round-trip failed' }
             node tests/project-ui.cjs "$dir\LetterAssistant.html" msedge
             if ($LASTEXITCODE) { throw 'Project templates, PDF and DOCX tests failed' }
+            node tests/marks-ui.cjs "$dir\LetterAssistant.html" msedge
+            if ($LASTEXITCODE) { throw 'Text formatting failed' }
             python tests/check.py test.docx
             if ($LASTEXITCODE) { throw 'OOXML test failed' }
             Start-Process "$dir\Uninstall.exe" -ArgumentList '/S' -Wait

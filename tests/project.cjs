@@ -7,15 +7,17 @@ const p=require('../src/project.js'),rect=require('../src/rectification.js'),wor
 const req=require('../src/request.js');
 const {prepare,render}=require('../src/engine.cjs');
 const {groups,items,standards,layouts}=p.catalog;
-assert.equal(groups.size,8);
-assert.equal(items.size,104);
-assert.equal(p.catalog.pins.length,9);
+assert.equal(groups.size,9);
+assert.equal(items.size,114);
+assert.equal(p.catalog.pins.length,19);
 assert.equal(groups.get('标准公文').length,15);
 assert.equal(new Set([...groups.values()].flat()).size,items.size);
 const base={title:'项目文件 & 校验 <样本>',issuer:'示例项目服务中心',dept:'项目部',to:'示例单位',
  date:'2024-02-29',body:'一、事项\n## 第二层\n工序 A & B <测试> 请核对。\n1.25 倍。',number:'第 2 号',embed:false};
 function sample(kind){
  const d={...p.blank(kind),...base};
+ if(d.sheet){const raw=p.blank(kind);raw.embed=false;return raw}
+ if(d.contract){const raw=p.blank(kind);raw.embed=false;raw.contract.project='测试园区';return raw}
  if(d.daily){const raw=p.blank(kind);raw.embed=false;Object.assign(raw.daily,{project:'样本',month:'2',day:'29',total:'9',closed:'0'});return raw}
  if(p.isMeeting(d))Object.assign(d,{venue:'一楼',attendees:'甲\n乙',host:'甲',recorder:'乙',confirmation:'请另行签名。',box:'normal',rows:[['核对资料','例会小组','另行安排']]});
  if(d.rect)Object.assign(d.rect,{room:'1-101',actions:'核对记录',due:'约定时间内',serial:'8',receipt:'both',log:true});
@@ -127,7 +129,7 @@ for(const kind of p.catalog.pins.slice(1)){
  const {d,m}=p.emptyForm(input);
  assert.equal(JSON.stringify(input),before);
  assert(!d.date&&!d.body&&!d.rows.length);
- assert(!JSON.stringify(m).match(/1-101|2024|第 2 号|项目文件|工序 A|样本例会|核对记录|示例：检查/));
+ assert(!JSON.stringify(m,(k,v)=>typeof v==='number'?0:v).match(/1-101|2024|第 2 号|项目文件|工序 A|样本例会|核对记录|示例：检查/));
  if(m.record)assert(m.items.find(b=>b.type==='grid').rows.slice(1).every(row=>row.slice(1).every(x=>x==='')));
  if(d.job)assert(d.job.areas.every(g=>!g.total&&!g.closed&&!g.progress));
  if(d.request){

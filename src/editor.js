@@ -44,6 +44,7 @@ $('follow').onchange=()=>followInput('body');
 window.addEventListener('pagehide',()=>{if(revision)remember()});
 function ready(){if(pending){notify('图片正在载入，请稍候。');return false}return true}
 function restore(d){
+ formatUI.load(d,false);
  $('report').hidden=true;
  savedRevision=-1;failedPhotoBytes=0;resetMetrics();
  const def=defaults();
@@ -100,9 +101,9 @@ function showBlocks(){
   const fs=b.kind==='point'?`<div class="row">${field('专业','trade',b.trade)}${field('图纸点位','place',b.place)}</div>${field('图纸名称','drawing',b.drawing)}${field('问题','problem',b.problem,true)}${field('建议','advice',b.advice,true)}`:field('图片说明（选填）','caption',b.caption);
   el.innerHTML=`<div class="labelrow"><strong>${i+1} · ${b.kind==='point'?'问题建议表':'现场图片'}</strong><div class="actions2">${i?'<button type="button" class="link up">上移</button>':''}<button type="button" class="link remove">移除</button></div></div>${fs}
   <div class="thumbs">${b.pics.map((p,j)=>`<div class="thumb"><img alt="图片 ${j+1}" decoding="async" loading="lazy" src="${photoURL(p)}"><button type="button" data-index="${j}" aria-label="移除第${j+1}张图">×</button></div>`).join('')}</div><input type="file" hidden accept="image/jpeg,image/png" multiple><button class="pick" type="button" ${b.pics.length===2?'hidden':''}>选择图片（本组最多两张）</button>`;
-  el.querySelectorAll('[data-k]').forEach(input=>input.oninput=()=>{b[input.dataset.k]=input.value});
-  el.querySelector('.remove').onclick=()=>{if((b.pics.length||b.problem||b.advice||b.caption||b.trade||b.place||b.drawing)&&!confirm('移除这一组和组内图片吗？'))return;blocks.splice(i,1);showBlocks();changed()};
-  if(i)el.querySelector('.up').onclick=()=>{blocks.splice(i,1);blocks.splice(i-1,0,b);showBlocks();changed()};
+  el.querySelectorAll('[data-k]').forEach(input=>{input.dataset.richPath='blocks.'+i+'.'+input.dataset.k;input.oninput=()=>{b[input.dataset.k]=input.value}});
+  el.querySelector('.remove').onclick=()=>{if((b.pics.length||b.problem||b.advice||b.caption||b.trade||b.place||b.drawing)&&!confirm('移除这一组和组内图片吗？'))return;formatUI.reindex('blocks',i);blocks.splice(i,1);showBlocks();changed()};
+  if(i)el.querySelector('.up').onclick=()=>{formatUI.reindex('blocks',i,1,1,true);blocks.splice(i,1);blocks.splice(i-1,0,b);showBlocks();changed()};
   el.querySelectorAll('[data-index]').forEach(btn=>btn.onclick=()=>{b.pics.splice(Number(btn.dataset.index),1);showBlocks();changed()});
   const picker=el.querySelector('[type=file]');
   el.querySelector('.pick').onclick=()=>picker.click();

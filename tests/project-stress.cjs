@@ -29,6 +29,20 @@ const assert=require('node:assert/strict');
      request:{project:'示例园区',category:'固定资产采购',serial:'7',terms:'请核对报价及交付要求。',decision:'请审定本次采购方案。'}}),
     make('户内整改日报',{daily:{...dailyReport.blank(),project:'样本',total:'30',closed:'10',open:'20',firms:[dailyReport.firm(),dailyReport.firm()]}})
    ];
+   const ranges=[[0,2,3,'FF0000']];
+   for(const type of projectContract.variants){
+    const contract=projectContract.blank(type);
+    contract.a.name='示例';
+    window.cases.push(make(projectContract.kind,{contract,marks:{'contract.a.name':ranges}}));
+   }
+   for(const [kind,def] of workForms.records){
+    const d=projectDocs.blank(kind),k=!def.id?'subject':def.id===12?'summary':'project';
+    d.sheet[k]='示例';
+    if(def.photo)d.sheet.photos=[{url:requestLogo,w:247,h:71}];
+    if(def.columns)d.sheet.entries=Array.from({length:27},(_,j)=>({...workForms.entry(def),[def.id===45?'content':'name']:row(j)}));
+    d.marks={['sheet.'+k]:ranges};
+    window.cases.push(d);
+   }
   });
   async function heap(){
    await cdp.send('HeapProfiler.collectGarbage');
@@ -46,15 +60,19 @@ const assert=require('node:assert/strict');
     for(const [i,d] of window.cases.entries()){
      if(d.request)d.request.paper=round%2?'a4':'original';
      if(!projectUI.openDraft(d,true))throw Error('template load');
-     const field=d.daily?document.querySelector('[data-daily="closed"]'):$('docBody');
+     const special=d.contract||d.sheet;
+     const field=d.daily?document.querySelector('[data-daily="closed"]'):
+      special?document.querySelector('[data-rich-path="'+Object.keys(d.marks)[0]+'"]'):$('docBody');
      for(let k=0;k<6;k++){
       const at=performance.now();
-      field.value=d.daily?String(k+5):d.body+'第'+round+'轮校核'+String(k);
+      field.value=d.daily?String(k+5):(special?'示例':d.body)+'第'+round+'轮校核'+String(k);
       field.dispatchEvent(new Event('input',{bubbles:true}));
       await frame();times.push(performance.now()-at);
      }
      const m=projectUI.check();
      if(!m||!$('sheets').textContent.includes(d.daily?'销项率33.33%':'第'+round+'轮校核5'))throw Error(d.kind+' '+$('report').textContent);
+     if(special&&![...$('sheets').querySelectorAll('.textMark')].some(s=>s.textContent.startsWith('示例')&&s.style.color==='rgb(255, 0, 0)'&&s.style.textDecorationLine==='underline'))throw Error('missing formatting '+d.kind);
+     if(d.sheet?.photos&&(!$('sheets').querySelector('img')||!photoURLs.size))throw Error('missing photos');
      counts.push($('sheets').childElementCount);
      if(i===0&&$('sheets').querySelectorAll('.grid tr:not(:first-child)').length!==200)throw Error('missing grid rows');
      if(i===2&&$('sheets').querySelectorAll('[data-seq]').length!==211)throw Error('missing list items');

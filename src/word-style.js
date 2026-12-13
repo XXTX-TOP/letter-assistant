@@ -69,7 +69,8 @@ const wordStyle=(()=>{
     const prop=key=>first(set,key);
     const fonts=set.map(n=>child(n,'rFonts')).filter(Boolean);
     const font=fonts.map(n=>attr(n,'eastAsia')).find(Boolean)||attr(fonts[0],'ascii');
-    return {font:font.slice(0,64),size:+attr(prop('sz'))/2||0,bold:!!enabled(prop('b')),underline:!!enabled(prop('u')),italic:!!enabled(prop('i'))};
+    const color=attr(prop('color'));
+    return {font:font.slice(0,64),color:/^[a-f0-9]{6}$/i.test(color)?color:'',size:+attr(prop('sz'))/2||0,bold:!!enabled(prop('b')),underline:!!enabled(prop('u')),italic:!!enabled(prop('i'))};
    };
    const base=face(main);
    return {...base,face,cell,prefix,styleName,heading:/^(?:heading\s*\d|title|标题|副标题)/i.test(styleName)||!!property('outlineLvl'),
@@ -110,7 +111,7 @@ const wordStyle=(()=>{
   return [fontName(s),s.size?s.size+' 磅':'继承字号',leading,'首行 '+ind].join(' · ');
  }
  // For user-selected formatting only. Insert properties in WordprocessingML order.
- function apply(p,style){
+ function helpers(p){
   const ns=p.namespaceURI;
   function ensure(parent,key,later){
    const found=child(parent,key);if(found)return found;
@@ -119,6 +120,26 @@ const wordStyle=(()=>{
    parent.insertBefore(el,before||null);return el;
   }
   const set=(el,key,value)=>el.setAttributeNS(ns,(p.prefix||'w')+':'+key,String(value));
+  return {ensure,set};
+ }
+ function inline(run,flags,color){
+  const {ensure,set}=helpers(run),rp=ensure(run,'rPr','*');
+  const tail='effect bdr shd fitText vertAlign rtl cs em lang eastAsianLayout specVanish oMath rPrChange';
+  const afterColor='spacing w kern position sz szCs highlight u '+tail;
+  if(flags&5){
+   const b=ensure(rp,'b','bCs i iCs caps smallCaps strike dstrike outline shadow emboss imprint noProof snapToGrid vanish webHidden color '+afterColor);
+   set(b,'val',flags&1?'1':'0');
+   const cs=child(rp,'bCs');if(cs)set(cs,'val',flags&1?'1':'0');
+  }
+  if(color){
+   const c=ensure(rp,'color',afterColor);
+   for(const k of ['themeColor','themeTint','themeShade'])c.removeAttributeNS(c.namespaceURI,k);
+   set(c,'val',color);
+  }
+  if(flags&10)set(ensure(rp,'u',tail),'val',flags&2?'single':'none');
+ }
+ function apply(p,style){
+  const ns=p.namespaceURI,{ensure,set}=helpers(p);
   const pp=ensure(p,'pPr','*');
   const tail='contextualSpacing mirrorIndents suppressOverlap jc textDirection textAlignment textboxTightWrap outlineLvl divId cnfStyle rPr sectPr pPrChange';
   if(style.line){
@@ -137,5 +158,5 @@ const wordStyle=(()=>{
    set(ensure(rp,'sz','szCs highlight u effect bdr shd fitText vertAlign rtl cs em lang eastAsianLayout specVanish oMath rPrChange'),'val',style.size*2);
   }
  }
- return {kids,child,attr,all,styles,geometry,sample,description,apply};
+ return {kids,child,attr,all,styles,geometry,sample,description,apply,inline};
 })();

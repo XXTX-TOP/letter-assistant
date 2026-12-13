@@ -159,6 +159,7 @@ const wordSource=(()=>{
    });
   }
   Object.assign(model,{tables,body,header,meta,label,salute,recognized,meeting,publicKind,sample:wordStyle.sample(paras)});
+  wordForms.detect(model);
  }
  async function open(file){
   const pkg=await wordArchive.open(file),doc=pkg.doc;
@@ -219,34 +220,66 @@ const wordSource=(()=>{
    const s=b.slice(last,end);last=end;return s;
   });
  }
+ // A run may contain several text nodes, a drawing, tabs and breaks. Split
+ // only where formatting changes, and move every original control exactly once.
+ function splitRun(run,styles){
+  const props=child(run,'rPr'),fragment=run.ownerDocument.createDocumentFragment();
+  let part,last='';
+  for(const n of [...run.childNodes]){
+   if(n===props)continue;
+   const [flags,color]=styles.get(n)||[0,''],key=flags+'/'+color;
+   if(!part||last!==key){
+    part=run.cloneNode(false);last=key;
+    if(props)part.appendChild(props.cloneNode(true));
+    if(flags||color)wordStyle.inline(part,flags,color);
+    fragment.appendChild(part);
+   }
+   part.appendChild(n);
+  }
+  run.parentNode.replaceChild(fragment,run);
+ }
  function writeParagraph(p){
   const node=p.node.cloneNode(true),elements=descendants(node),doc=node.ownerDocument;
   const make=tag=>doc.createElementNS(node.namespaceURI,(node.prefix?node.prefix+':':'')+tag);
+  const styled=new WeakMap(),runs=new Set();
   for(const t of p.parts){
-   if(t.kind!=='text'||t.base===t.value)continue;
+   if(t.kind!=='text'||t.base===t.value&&!t.marks?.length)continue;
+   let offset=0;
    const values=distribute(t);
    ensure(values.join('')===t.value,'文字校验失败，已停止另存。');
    for(let i=0;i<values.length;i++){
     const old=t.units[i],value=values[i];
-    if(old&&old.original===value)continue;
+    const ranges=textMarks.clip(t.marks,offset,offset+value.length);offset+=value.length;
+    if(old&&old.original===value&&!ranges.length)continue;
     const target=old?elements[old.at]:null;
     ensure(!target||literal(target)===old.original,'原段落已变化，请重新打开后编辑。');
     const frag=doc.createDocumentFragment();
-    for(const s of value.split(/([\n\t])/)){
-     if(s==='\n'||s==='\t'){frag.appendChild(make(s==='\n'?'br':'tab'));continue}
-     const text=target?.localName==='t'?target.cloneNode(false):make('t');
-     text.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');
-     text.textContent=s;frag.appendChild(text);
-    }
-    if(target)target.parentNode.replaceChild(frag,target);
-    else{const r=make('r');r.appendChild(frag);node.appendChild(r)}
+    const run=target?target.parentNode:make('r');
+    const add=(piece,flags=0,color='')=>{
+     for(const s of piece.split(/([\n\t])/)){
+      if(s==='\n'||s==='\t'){frag.appendChild(make(s==='\n'?'br':'tab'));continue}
+      if(!s&&piece)continue;
+      const text=target&&old.original===s?target.cloneNode(true):target?.localName==='t'?target.cloneNode(false):make('t');
+      if(text.localName==='t'){
+       text.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');
+       text.textContent=s;
+      }
+      if(flags||color){styled.set(text,[flags,color]);runs.add(run)}
+      frag.appendChild(text);
+     }
+     return '';
+    };
+    textMarks.format(value,ranges,add,add);
+    if(target)run.replaceChild(frag,target);
+    else{run.appendChild(frag);node.appendChild(run)}
    }
   }
   if(p.override)wordStyle.apply(node,p.override);
+  for(const run of runs)splitRun(run,styled);
   return new XMLSerializer().serializeToString(node);
  }
  function save(model){
-  const changed=model.paras.filter(p=>p.override||p.parts.some(x=>x.kind==='text'&&x.value!==x.base));
+  const changed=model.paras.filter(p=>p.override||p.parts.some(x=>x.kind==='text'&&(x.value!==x.base||x.marks?.length)));
   if(!changed.length)return model.file;
   const spans=model.spans(),source=model.pkg.source,chunks=[];
   let last=0;

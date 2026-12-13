@@ -76,7 +76,7 @@ def verify_project(d, doc, text):
 
     contents = compact(text)
     job = d.get("job")
-    fields = [d["title"], d["body"], d["afterTable"], d["confirmation"]]
+    fields = [("" if d.get("sheet") and d["recordCode"] else d["title"]), d["body"], d["afterTable"], d["confirmation"]]
     if d["layout"] in ("minutes", "brief"):
         fields += [d[k] for k in ("host", "recorder", "venue", "attendees", "excused", "theme")]
         if d["box"] != "none":
@@ -144,7 +144,7 @@ def verify_project(d, doc, text):
     require(("word/footer1.xml" in doc.namelist()) == (d["pageStyle"] != "none"), "页脚开关不符")
     if d["pageStyle"] != "none":
         footer = doc.read("word/footer1.xml")
-        require(b" PAGE " in footer and ((b" NUMPAGES " in footer) == (d["pageStyle"] == "total")), "页码域错误")
+        require(b" PAGE " in footer and ((b" NUMPAGES " in footer) == (d["pageStyle"] == "total" and d.get("contract", {}).get("type") != "service")), "页码域错误")
     return d["kind"]
 
 

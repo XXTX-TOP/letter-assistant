@@ -1,0 +1,39 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+base=$(mktemp -d "${TMPDIR:-/tmp}/letter-native.XXXXXXXX")
+trap 'rm -rf "$base"' EXIT
+python3 tests/native.py "$base"
+swiftc -parse-as-library -O -target "$(uname -m)-apple-macos11.0" \
+  -module-cache-path "$base/cache" -framework Cocoa -framework WebKit \
+  "$base/main.swift" packaging/Updates.swift -o "$base/NativeQA"
+node - "$base" <<'JS'
+const p=require('./src/project.js'),fs=require('fs'),path=require('path');
+for(const [key,kind] of Object.entries({ticket:'工作报事单',contract:'项目合同',incident:'突发事件处理记录表',progress:'工程进度记录表'})){
+  const d=p.blank(kind);
+  if(key==='ticket'){
+    Object.assign(d.sheet,{subject:'示例报事单',place:'示例地点',issue:'核对现场，核对现场',impact:'使用体验'});
+    d.marks={'sheet.issue':[[5,9,3,'FF0000']]};
+  }
+  fs.writeFileSync(path.join(process.argv[2],'input-'+key+'.json'),JSON.stringify(d));
+}
+JS
+(cd "$base" && for key in ticket contract incident progress; do ./NativeQA "$key"; done)
+python3 - "$base" <<'PY'
+import sys
+from pathlib import Path
+from zipfile import ZipFile
+from xml.etree import ElementTree as ET
+w='{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+docs=list(Path(sys.argv[1]).glob('test-*.docx'))
+assert len(docs)==4
+for d in docs:
+    with ZipFile(d) as z:
+        assert z.testzip() is None
+        doc=ET.fromstring(z.read('word/document.xml'))
+        if d.stem=='test-ticket':
+            colored=[r for r in doc.iter(w+'r') if r.find(f'./{w}rPr/{w}color[@{w}val="FF0000"]') is not None]
+            assert len(colored)==1 and ''.join(colored[0].itertext())=='核对现场'
+            assert all(colored[0].find(w+'rPr/'+w+name) is not None for name in ('b','u'))
+print('Native WebKit DOCX/PDF integration passed on four templates')
+PY

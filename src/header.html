@@ -113,6 +113,31 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 @media(max-width:850px){.byline .version{display:none}.byline{gap:7px}.byline .email{padding-left:7px}}
 %%WORD_CSS%%
 %%PROJECT_CSS%%
+/* Native text fields keep plain text. Selection formatting lives above the form. */
+.editor{padding-top:0;scroll-padding-top:65px}
+#formatBar{display:flex;flex-wrap:wrap;align-items:center;gap:1px;position:sticky;top:0;z-index:6;padding:11px 0 10px;background:#fff;border-bottom:1px solid var(--line);margin-bottom:14px}
+#formatBar button,#formatBar label{height:29px;min-width:26px;padding:0 6px;gap:5px;color:#344454;border:1px solid transparent;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;line-height:18px}
+#formatBar button:hover,#formatBar label:hover{background:#f3f5f7}
+#formatBar button[aria-pressed=true]{background:#e8f0f5;color:var(--wine);border-color:#bacbd6}
+#formatBar b,#formatBar u{font:700 15px Georgia,serif}#formatBar u{font-weight:500;text-underline-offset:2px}
+#formatBar i{height:15px;border-left:1px solid #d9dfe4;margin:0 4px}
+#formatBar button span{width:12px;height:12px;border-radius:50%}
+#formatBar #formatRed{color:#b21d27}
+#formatBar button[aria-label],#formatBar label{padding:0 4px}
+#formatBar label.picker{position:relative;cursor:pointer}
+#formatBar label.picker:before{content:"";width:14px;height:14px;border-radius:50%;background:conic-gradient(#f05d57,#ebcb32,#56c868,#3391d9,#9e61dc,#f05d57)}
+#formatBar label.picker:focus-within{outline:2px solid var(--wine)}
+#formatBar input{position:absolute;inset:0;width:100%;min-height:0;height:100%;border:none;cursor:pointer;opacity:0;padding:0}
+#formatHint{font-size:11px;line-height:17px;color:var(--sub);margin-left:auto}
+.nativePDF .markedBold{font-weight:400!important;-webkit-text-stroke-width:.03em}
+.nativePDF .markedPlain{-webkit-text-stroke-width:0}
+.subject.richTitle{text-decoration:none}
+.subject.richTitle .inheritLine{text-decoration:underline;text-underline-offset:.16em}
+@media(max-width:1160px){#formatHint{display:none}#formatBar button{padding:0 4px;font-size:12px}#formatBar i{margin:0 2px}}
+@media(max-width:760px){#formatBar{top:60px;z-index:4}.editor{scroll-padding-top:115px}
+#formatBar{margin-top:0}.editor{overflow:visible;padding-top:0}#formatBar i{display:none}}
+@media(max-width:600px){#formatBar{top:102px}.editor{scroll-padding-top:150px}}
+@media(max-width:410px){#formatBar button{padding:0 3px;gap:3px}#formatBar b,#formatBar u{font-size:14px}}
 </style>
 </head>
 <body>
@@ -146,6 +171,18 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 </header>
 <main>
 <section class="editor" aria-label="填写文书">
+<div id="formatBar" role="group" aria-label="文字格式">
+ <button type="button" id="formatBold" data-cmd="bold" aria-pressed="false" aria-keyshortcuts="Control+B Meta+B" title="加粗（Ctrl / ⌘ B）"><b>B</b> 加粗</button>
+ <button type="button" id="formatUnderline" data-cmd="underline" aria-pressed="false" aria-keyshortcuts="Control+U Meta+U" title="下划线（Ctrl / ⌘ U）"><u>U</u> 下划线</button>
+ <i></i>
+ <button type="button" id="formatRed" data-color="FF0000" aria-pressed="false" title="标红"><span style="background:#f00"></span>标红</button>
+ <button type="button" data-color="000000" aria-pressed="false" title="黑色" aria-label="黑色"><span style="background:#000"></span></button>
+ <button type="button" data-color="0000FF" aria-pressed="false" title="蓝色" aria-label="蓝色"><span style="background:#0000ff"></span></button>
+ <label class="picker" title="自选文字颜色"><input type="color" id="formatColor" aria-label="自选文字颜色" value="#157851"></label>
+ <i></i>
+ <button type="button" id="formatClear" data-cmd="clear" title="恢复模板或原稿的文字格式">清除格式</button>
+ <small id="formatHint">选中文字后设置格式</small>
+</div>
 %%WORD_PANEL%%
 %%PROJECT_UI%%
 <div class="heading" id="draftHeading"><h2>填写函件</h2><button class="link phone" id="look">查看预览</button><select id="mode" aria-label="函件版式"><option value="both">双行表头 · 收发文</option><option value="one">单行表头 · 仅发文</option></select></div>
@@ -212,5 +249,6 @@ if(window.webkit?.messageHandlers?.printDoc){
  document.getElementById('printPdf').textContent='导出 PDF';
 }
 const logo='data:image/jpeg;base64,%%LOGO%%';
+const contractImages={service:'data:image/jpeg;base64,%%CTANNUAL%%',job:'data:image/jpeg;base64,%%CTJOB%%',watermark:'data:image/jpeg;base64,%%CTWATER%%'};
 const requestLogo='data:image/jpeg;base64,%%REQUESTMARK%%';
 const recordLogos=['data:image/png;base64,%%RECORDMARK%%','data:image/png;base64,%%RECORDKEY%%'];

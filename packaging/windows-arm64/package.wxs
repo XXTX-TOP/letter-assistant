@@ -1,0 +1,35 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="工作联系函助手 (ARM64)" Manufacturer="熊世洁" Version="$(AppVersion)"
+           UpgradeCode="749ad074-d680-4b0b-b505-2c3de76c134d"
+           Language="2052" Codepage="936" InstallerVersion="500" Scope="perUser">
+    <SummaryInformation Codepage="936" />
+    <MajorUpgrade DowngradeErrorMessage="已安装更新版本的工作联系函助手。" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <Icon Id="AppIcon" SourceFile="packaging\Letter.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="UserPrograms" Name="Programs">
+        <Directory Id="INSTALLDIR" Name="XXTXLetterAssistant-ARM64">
+          <Component Id="Assistant" Guid="b2287229-60ab-4947-8223-e42b10f6b45b" Bitness="always64">
+            <RegistryValue Root="HKCU" Key="Software\XXTX\LetterAssistant-ARM64" Name="Version"
+                           Type="string" Value="[ProductVersion]" KeyPath="yes" />
+            <File Id="Launcher" Source="dist\arm64\LetterAssistant.exe" />
+            <File Id="Editor" Source="dist\LetterAssistant.html" />
+            <File Id="FontNotice" Source="fonts\Font-notice.txt" />
+            <File Id="FontLicense" Source="fonts\Noto-OFL.txt" />
+            <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="工作联系函助手 (ARM64)"
+                      Target="[#Launcher]" WorkingDirectory="INSTALLDIR" Icon="AppIcon" />
+            <Shortcut Id="StartShortcut" Directory="ProgramMenuFolder" Name="工作联系函助手 (ARM64)"
+                      Target="[#Launcher]" WorkingDirectory="INSTALLDIR" Icon="AppIcon" />
+            <RemoveFolder Id="RemoveAssistant" Directory="INSTALLDIR" On="uninstall" />
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="DesktopFolder" />
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <Feature Id="Complete" Title="工作联系函助手" Level="1">
+      <ComponentRef Id="Assistant" />
+    </Feature>
+  </Package>
+</Wix>

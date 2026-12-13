@@ -2,12 +2,20 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 python3 build.py --macos
+version=$(python3 -c 'import json; print(json.load(open(".codex-plugin/plugin.json"))["version"])')
+case "${1:-both}" in
+  both) targets=(arm64 x86_64) ;;
+  x86_64|arm64) targets=("$1") ;;
+  *) echo "Usage: bash packaging/macos.sh [arm64|x86_64|both]" >&2; exit 2 ;;
+esac
+for arch in "${targets[@]}"; do
 tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/letter-package.XXXXXXXX")
 app="$tmpdir/工作联系函助手.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp dist/macos/LetterAssistant.html fonts/Fang.ttf fonts/Song.ttf fonts/*-OFL.txt fonts/Font-notice.txt packaging/Letter.icns "$app/Contents/Resources/"
-swiftc -parse-as-library -O -target arm64-apple-macos11.0 -module-cache-path "$tmpdir/cache" -framework Cocoa -framework WebKit packaging/main.swift -o "$app/Contents/MacOS/LetterAssistant"
-cat > "$app/Contents/Info.plist" <<'PLIST'
+cp dist/macos/LetterAssistant.html fonts/Fang.ttf fonts/Song.ttf fonts/*-OFL.txt fonts/Font-notice.txt packaging/Letter.icns packaging/update-ed25519.pub "$app/Contents/Resources/"
+chmod 644 "$app/Contents/Resources/"*
+swiftc -parse-as-library -O -target "$arch-apple-macos11.0" -module-cache-path "$tmpdir/cache" -framework Cocoa -framework WebKit packaging/main.swift packaging/Updates.swift -o "$app/Contents/MacOS/LetterAssistant"
+cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -16,8 +24,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>工作联系函助手</string>
 <key>CFBundleDisplayName</key><string>工作联系函助手</string>
 <key>CFBundleIdentifier</key><string>com.xxtx.letter-assistant</string>
-<key>CFBundleShortVersionString</key><string>1.5.0</string>
-<key>CFBundleVersion</key><string>12</string>
+<key>CFBundleShortVersionString</key><string>$version</string>
+<key>CFBundleVersion</key><string>13</string>
 <key>CFBundleIconFile</key><string>Letter.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
@@ -25,8 +33,15 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
+chmod 755 "$app" "$app/Contents" "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/MacOS/LetterAssistant"
+chmod 644 "$app/Contents/Info.plist"
+test "$(lipo -archs "$app/Contents/MacOS/LetterAssistant")" = "$arch"
 plutil -lint "$app/Contents/Info.plist"
 codesign --force --sign - --options runtime "$app"
 codesign --verify --strict --deep "$app"
-pkgbuild --component "$app" --install-location /Applications --identifier com.xxtx.letter-assistant --version 1.5.0 dist/LetterAssistant-1.5.0-macOS-arm64.pkg
+pkgbuild --component "$app" --install-location /Applications --identifier com.xxtx.letter-assistant --version "$version" "dist/LetterAssistant-$version-macOS-$arch.pkg"
 echo "$app"
+done
+if [[ ${#targets[@]} == 2 && -f "$HOME/.config/letter-assistant/update-ed25519.key" ]]; then
+  python3 packaging/sign_updates.py
+fi

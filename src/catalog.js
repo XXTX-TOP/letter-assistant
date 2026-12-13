@@ -1,6 +1,7 @@
 // Purposes are data. Each chooses defaults and suggested sections, not its own renderer.
 // Names double as portable draft identifiers. Changing a label requires a migration.
 const documentCatalog=(()=>{
+ const forms=typeof module!=='undefined'?require('./forms.js'):workForms;
  const layouts={plain:'普通公文',red:'红头文件',letter:'信函',minutes:'会议记录表',brief:'纪要式',table:'表格式',report:'报告式',order:'命令式'};
  const standards={company:'企业标准',official:'国标参照',custom:'自定义'};
  const groups=new Map(),items=new Map();
@@ -86,19 +87,22 @@ const documentCatalog=(()=>{
   ['会议决议','brief','审议事项、表决情况、通过事项、执行要求']
  ]);
  group('法律及合同',[
+  ['项目合同','report','年度清掏、化粪池、污水管、污水井、集水井清掏、零星服务采购合同、水泵采购及安装、零星工程维修合同'],
   ['合同 协议书','report','签约主体与标的、双方权利义务、履行安排、争议处理、签署'],
   ['承诺书','plain','承诺主体、承诺事项、期限、签署'],
   ['授权委托书','plain','委托人与受托人、权限范围、有效期、签署'],
   ['异议函 违约通知书 违约告知函','letter','依据、事实、具体意见、回复要求',true],
   ['声明 声明书','plain','声明主体、事项与范围、说明内容']
  ]);
+ group('工程管理表单',forms.engineering.map(def=>[def.kind,'table',def.guide]));
  group('标准化管理',[
+  ...[forms.incident,forms.ticket].map(name=>[name,forms.records.get(name).id?'table':'report',forms.records.get(name).guide]),
   ['SOP 操作规程 作业指导书','report','适用范围、人员与准备、操作步骤、异常处理、记录要求'],
   ['应急预案','report','适用场景、组织职责、响应流程、恢复与复盘'],
   ['巡检标准 服务标准 技术标准','report','适用范围、检查项目、判定依据、记录与复核'],
   ['移交清单 移交确认书 签收单 交接记录 档案目录','table','交接双方、移交范围、明细、遗留问题、签收']
  ]);
- const pins=['工作联系函','会议纪要','对外通知','公告','温馨提示','整改通知书','项目请示','工程维改工作报告','户内整改日报'];
+ const pins=['工作联系函','会议纪要','对外通知','公告','温馨提示','整改通知书','项目请示','工程维改工作报告','户内整改日报','项目合同',forms.incident,forms.ticket,...forms.engineering.map(def=>def.kind)];
  return {groups,items,layouts,standards,pins};
 })();
 if(typeof module!=='undefined')module.exports=documentCatalog;

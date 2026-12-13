@@ -1,5 +1,7 @@
 // Special templates share the general editor's draft lifecycle and output actions.
 function makeProjectSections({form,visible,input,changedDoc,choose,getDocument,kind}){
+ const sheetFields=makeSheetFields({input,changedDoc,choose});
+ const contractFields=makeContractFields({input,changedDoc,choose});
  const dailyFields=makeDailyFields({input,changedDoc,choose,getDocument});
  const rectControls=[...form.querySelectorAll('[data-rect]')];
  const requestFields=Array.from(form.querySelectorAll('[data-request]'));
@@ -68,10 +70,14 @@ function makeProjectSections({form,visible,input,changedDoc,choose,getDocument,k
    d.rect=r;
   }
   if(isJob())d.job=job;
+  if(workForms.records.has(kind())){d.sheet=sheetFields.get();d.title=kind()}
+  if(kind()===projectContract.kind){d.contract=contractFields.get();d.title=projectContract.title(d.contract)}
   if(kind()===dailyReport.kind){d.daily=dailyFields.get();d.title=dailyReport.title(d.daily)}
   if(kind()===projectRequest.kind)d.request=getRequest();
  }
  function write(d){
+  sheetFields.write(d);
+  contractFields.write(d);
   dailyFields.write(d);
   if(d.request){
    for(const el of requestFields)el.value=d.request[el.dataset.request];
@@ -94,7 +100,9 @@ function makeProjectSections({form,visible,input,changedDoc,choose,getDocument,k
   }else{job=null;$('jobAreas').replaceChildren()}
  }
  function sync(d){
-  visible('dailyFields',!!d.daily);visible('generalFields',!d.daily);
+  visible('sheetFields',!!d.sheet);
+  visible('contractFields',!!d.contract);visible('parseDraft',!d.contract&&!d.sheet);visible('profiles',!d.contract&&!d.sheet);
+  visible('dailyFields',!!d.daily);visible('generalFields',!d.daily&&!d.contract&&!d.sheet);
   const rect=!!d.rect,work=!!d.job,request=!!d.request;
   for(const id of ['requestFields','requestMain','requestCenterField'])visible(id,request);
   visible('layoutFields',!request);
@@ -148,6 +156,8 @@ function makeProjectSections({form,visible,input,changedDoc,choose,getDocument,k
   rinput('serial').placeholder=d.number.trim()?'使用自定编号':'留空可手写';
  }
  function update(d){
+  if(d.sheet)return sheetFields.update(d);
+  if(d.contract)return contractFields.update(d);
   if(d.daily)return dailyFields.update(d);
   if(d.request){
    const q=d.request,custom=!!d.number.trim();
@@ -220,7 +230,7 @@ function makeProjectSections({form,visible,input,changedDoc,choose,getDocument,k
     <label class="field"><span>本期进度 *</span><textarea data-area="progress" rows="4" maxlength="20000" placeholder="事项名称：现场情况、本周进展、剩余工作和计划。"></textarea></label>`;
    for(const field of el.querySelectorAll('[data-area]')){
     const k=field.dataset.area;
-    field.value=g[k];
+    field.dataset.richPath='job.areas.'+i+'.'+k;field.value=g[k];
     field.oninput=()=>{
      if((k==='total'||k==='closed')&&!/^(?:0|[1-9]\d{0,7})?$/.test(field.value)){
       field.value=g[k];return notify('请使用 0 至 99999999 之间的整数。');
@@ -232,7 +242,7 @@ function makeProjectSections({form,visible,input,changedDoc,choose,getDocument,k
    remove.disabled=job.areas.length===1;
    remove.onclick=()=>{
     if((g.total||g.closed||g.progress)&&!confirm('删除这个板块及其进度和数据？'))return;
-    job.areas.splice(i,1);rebuild();changedDoc('date');
+    formatUI.reindex('job.areas',i);job.areas.splice(i,1);rebuild();changedDoc('date');
    };
    $('jobAreas').append(el);
   }

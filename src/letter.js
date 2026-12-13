@@ -1,3 +1,4 @@
+const letterMarks=typeof module!=='undefined'?require('./marks.js'):textMarks;
 const layout=typeof module!=='undefined'?require('./layout.js'):northLayout;
 const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
 const defaults=()=>({template:'legacy',mode:'both',footerMode:'standard',subject:'',to:'鑫远集团长沙项目开发管理中心',numberYear:'',numberMonth:'',seq:'',date:today(),body:'',closing:'',attachment:'',org:'深圳市北方物业管理有限公司',branch:'湖南分公司',stem:'BFWY/HN',agent:'',receiver:'',salute:'auto',signDate:today()});
@@ -27,7 +28,8 @@ function letterModel(d){
  const signWidth=Math.min(31,Math.max(10,Array.from(issuer[0]||'').length)+0.25);
  const geo=layout.page(d);
  const subjectLines=d.template==='legacy'?['主题：'+subject]:layout.title(subject,geo);
- return {...d,subject,subjectLines,two,geo,to,stem,prefix,no,greeting,rows,body,closing:body[body.length-1]===closing?'':closing,attachments,sign,signWidth,stamp:y+'.'+Number(m)+'.'+Number(day)};
+ const rich=d.marks?letterMarks.letter(d,{subject,subjectLines,body,rows,greeting,closing,sign,attachments,to}):null;
+ return {...d,...(rich?{rich}:{}),subject,subjectLines,two,geo,to,stem,prefix,no,greeting,rows,body,closing:body[body.length-1]===closing?'':closing,attachments,sign,signWidth,stamp:y+'.'+Number(m)+'.'+Number(day)};
 }
 const col=[1199,3196,990,1278,993,1700],levels=['加急','紧急','普通'];
 const isHeading=s=>/^[一二三四五六七八九十百]+[、.．]/.test(s)&&s.length<=42;
@@ -37,6 +39,7 @@ function picDimensions(b,pic,geo){
  return imageFit(pic,((geo.width/20-(cell?16:0))-(pair?6:0))/(pair?2:1),cell?188:(pair?244:345));
 }
 function validateDraft(d){
+ letterMarks.validate(d);
  if(d?.version!==1||typeof d.sync!=='boolean'||!levels.includes(d.level)||!['both','one'].includes(d.mode)||!['auto','colon','zhi'].includes(d.salute)||!Array.isArray(d.blocks)||d.blocks.length>80)throw Error();
  layout.apply(d);
  // v1.0.x drafts always took the number from the issue date.
@@ -73,7 +76,7 @@ function prepare(input) {
     input={...input};delete input.format;
   }
   const base = {...defaults(),version:1,level:'普通',embed:true,sync:true,blocks:[]};
-  known(input,base);
+  known(input,{...base,marks:{}});
   // The editor's suggested recipient is never a safe default for another project.
   check(typeof input.to === 'string' && input.to.trim(), '请明确收文单位 to');
   const d = {...base,...input};

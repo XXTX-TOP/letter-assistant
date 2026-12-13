@@ -8,3 +8,9 @@ __pycache__/
 *.pkg
 *.exe
 *.zip
+
+*.key
+*.p12
+*.pem
+*.msi
+*.wixpdb

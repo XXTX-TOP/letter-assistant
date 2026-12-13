@@ -1,0 +1,161 @@
+// Keep plain-text native inputs (IME, clipboard and accessibility) and a map of
+// character ranges. Only mounted text fields can update their own document.
+const formatUI=(()=>{
+ const bar=$('formatBar'),hint=$('formatHint'),picker=$('formatColor');
+ const make=()=>({ranges:{},text:new Map()});
+ let letter=make(),project=make(),current=null,typing=null,undo=[],redo=[],before=null;
+ const state=other=>other?project:letter;
+ const valid=el=>el&&el.isConnected&&el.getClientRects().length&&!el.disabled&&!el.readOnly;
+ function field(el){
+  if(!el||!el.matches?.('textarea,input[type="text"],input:not([type])')||el.inputMode==='numeric'||el.inputMode==='decimal'||el.readOnly)return;
+  if(el.richSource)return {el,source:el.richSource};
+  const ds=el.dataset,other=!!el.closest('#docEditor');
+  const path=ds.richPath||(other?(ds.doc|| (ds.rect?'rect.'+ds.rect:ds.request?'request.'+ds.request:'')):
+   el.closest('#entry')&&['body','subject','closing','attachment','to','agent','receiver','org','branch'].includes(el.id)?el.id:'');
+  if(!path)return;
+  return {el,path,other,state:state(other)};
+ }
+ const list=f=>f.source?f.source.marks:f.state.ranges[f.path];
+ function put(f,v){
+  if(f.source){f.source.marks=v?.length?v:undefined;return}
+  if(v?.length){f.state.ranges[f.path]=v;f.state.text.set(f.path,f.el.value)}
+  else{delete f.state.ranges[f.path];f.state.text.delete(f.path)}
+ }
+ function forget(){
+  current=typing=before=null;undo=[];redo=[];paint();
+ }
+ function load(d,other){
+  const v=make();
+  for(const [k,ranges] of Object.entries(d.marks||{})){
+   v.ranges[k]=ranges;v.text.set(k,textMarks.lookup(d,k));
+  }
+  if(other)project=v;else letter=v;
+  forget();
+ }
+ // Includes edits from the heading/outline buttons and directory autofill.
+ function collect(d,other){
+  const v=state(other);
+  if(!v.text.size)return d;
+  const marks={};
+  for(const [k,old] of v.text){
+   const next=textMarks.lookup(d,k);
+   const r=next===undefined?[]:old===next?v.ranges[k]:textMarks.edit(v.ranges[k],old,next);
+   if(r?.length){marks[k]=v.ranges[k]=r;v.text.set(k,next)}
+   else{v.text.delete(k);delete v.ranges[k]}
+  }
+  if(Object.keys(marks).length)d.marks=marks;
+  return d;
+ }
+ // A removed or reordered row must take its formatting with it.
+ function reindex(root,at,removed=1,added=0,swap=false){
+  const v=state(!root.startsWith('blocks')),out=make(),prefix=root+'.';
+  for(const [k,value] of v.text){
+   let path=k;
+   if(k.startsWith(prefix)){
+    const n=Number(k.slice(prefix.length).split('.')[0]);
+    if(!swap&&n>=at&&n<at+removed)continue;
+    const idx=swap?(n===at?n-1:n===at-1?n+1:n):n>=at?n+added-removed:n;
+    path=prefix+idx+k.slice(prefix.length+String(n).length);
+   }
+   out.text.set(path,value);out.ranges[path]=v.ranges[k];
+  }
+  Object.assign(v,out);forget();
+ }
+ function active(f,a,b,bit){
+  const r=list(f);
+  if(f.source){
+   let start=0;
+   for(const [i,s] of wordSource.distribute(f.source).entries()){
+    const end=start+s.length,lo=Math.max(start,a),hi=Math.min(end,b);
+    if(lo<hi&&!textMarks.on(r,lo,hi,bit,!!f.source.units[i]?.style[bit===1?'bold':'underline']))return false;
+    start=end;
+   }
+   return b>a;
+  }
+  return textMarks.on(r,a,b,bit,f.path==='subject');
+ }
+ function paint(){
+  const f=current,el=f?.el;
+  const a=el?.selectionStart||0,b=el?.selectionEnd||0;
+  if(typing&&a!==typing.at)typing=null;
+  const style=a===b?typing?.range||f&&list(f)?.find(r=>r[0]<a&&a<=r[1]):null;
+  const on=bit=>!f?false:a===b?!!(style?.[2]&bit):active(f,a,b,bit);
+  $('formatBold').setAttribute('aria-pressed',String(on(1)));
+  $('formatUnderline').setAttribute('aria-pressed',String(on(2)));
+  const color=style?.[3]||f&&list(f)?.find(r=>r[0]<=a&&b<=r[1])?.[3]||'';
+  for(const el of bar.querySelectorAll('[data-color]'))el.setAttribute('aria-pressed',String(!!color&&color===el.dataset.color));
+  if(color&&picker.value.toUpperCase()!=='#'+color)picker.value='#'+color;
+  const next=!f?'选中文字后设置格式':a===b?(typing?'将用于接下来输入的文字':'选中文字，或先设置再输入'):'已选择 '+(b-a)+' 个字符';
+  if(hint.textContent!==next)hint.textContent=next;
+ }
+ function refresh(f){
+  if(f.source)f.el.oninput();
+  else if(f.other)projectUI.changeStyle(f.path==='body'?'docBody':f.el.dataset.doc||'');
+  else changed(f.el.id);
+  paint();
+ }
+ function command(cmd,value){
+  if(!current||!valid(current.el)){
+   forget();notify('先在左侧输入框选中文字，或点入要继续输入的位置。');return;
+  }
+  const f=current,el=f.el,a=el.selectionStart,b=el.selectionEnd;
+  if(cmd==='color'&&!/^[0-9A-F]{6}$/.test(value))return;
+  if(cmd==='undo'||cmd==='redo'){
+   const isUndo=cmd==='undo',step=(isUndo?undo:redo).pop();
+   if(!step)return;
+   (isUndo?redo:undo).push(step);
+   put(f,isUndo?step.from:step.to);el.setSelectionRange(step.a,step.b);typing=null;
+   refresh(f);return;
+  }
+  if(a===b){
+   const prev=typing?.range||list(f)?.find(r=>r[0]<a&&a<=r[1]);
+   const sample=prev?[[0,1,prev[2],prev[3]]]:[];
+   typing={at:a,range:textMarks.set(sample,0,1,cmd,value)[0]||[0,1,0,'']};
+   paint();el.focus({preventScroll:true});return;
+  }
+  const from=list(f),bit=cmd==='bold'?1:cmd==='underline'?2:0;
+  const base=bit&&(f.path==='subject'||f.source&&active(f,a,b,bit)&&f.source.units.some(u=>u.style[cmd]));
+  const to=textMarks.set(from,a,b,cmd,value,base);
+  if(JSON.stringify(from||[])===JSON.stringify(to))return;
+  if(to.length>10000)return notify('格式片段过多，请分段整理。');
+  put(f,to);undo.push({from,to,a,b});if(undo.length>80)undo.shift();redo=[];typing=null;
+  el.focus({preventScroll:true});el.setSelectionRange(a,b);
+  refresh(f);
+ }
+ const editor=document.querySelector('.editor');
+ editor.addEventListener('focusin',e=>{
+  if(bar.contains(e.target)||current?.el===e.target)return;
+  if(!e.target.matches('textarea,input,select'))return;
+  forget();current=field(e.target);paint();
+ });
+ const update=e=>{if(current&&e.target===current.el)paint()};
+ for(const ev of ['select','keyup','pointerup'])editor.addEventListener(ev,update,true);
+ editor.addEventListener('beforeinput',e=>{
+  const el=e.target;
+  if(current?.el===el)before={el,old:el.value,selection:[el.selectionStart,el.selectionEnd]};
+ },true);
+ editor.addEventListener('input',e=>{
+  const el=e.target,f=current?.el===el?current:field(el);
+  if(!f)return;
+  const v=before?.el===el?before:null,old=v?.old??f.source?.value??f.state?.text.get(f.path);
+  const pending=f===current&&typing;
+  if((list(f)?.length||pending)&&old!=null){
+   const ranges=textMarks.edit(list(f),old,el.value,pending?.range,v?.selection);
+   put(f,ranges);
+   if(pending)typing.at=el.selectionEnd;
+  }
+  before=null;if(f===current){undo=[];redo=[];paint()}
+ },true);
+ editor.addEventListener('keydown',e=>{
+  if(current?.el!==e.target||e.isComposing||e.altKey||!(e.ctrlKey||e.metaKey))return;
+  const key=e.key.toLowerCase();
+  const cmd=key==='b'?'bold':key==='u'?'underline':(key==='z'&&e.shiftKey||key==='y')&&redo.length?'redo':key==='z'&&!e.shiftKey&&undo.length?'undo':'';
+  if(cmd){e.preventDefault();command(cmd)}
+ });
+ for(const el of bar.querySelectorAll('button')){
+  el.onmousedown=e=>e.preventDefault();
+  el.onclick=()=>command(el.dataset.cmd||'color',el.dataset.color);
+ }
+ picker.onchange=()=>command('color',picker.value.slice(1).toUpperCase());
+ return {collect,load,reindex,forget};
+})();

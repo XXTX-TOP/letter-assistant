@@ -1,0 +1,31 @@
+#pragma code_page(65001)
+#include <windows.h>
+#include "version.h"
+1 ICON "packaging\\Letter.ico"
+1 VERSIONINFO
+ FILEVERSION LA_FILEVER
+ PRODUCTVERSION LA_FILEVER
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "080404B0"
+  BEGIN
+   VALUE "CompanyName", "熊世洁\0"
+   VALUE "FileDescription", "工作联系函助手 (ARM64)\0"
+   VALUE "FileVersion", LA_VERSION
+   VALUE "InternalName", "LetterAssistant\0"
+   VALUE "LegalCopyright", "作者：熊世洁　邮箱：xxtxtop@gmail.com\0"
+   VALUE "OriginalFilename", "LetterAssistant.exe\0"
+   VALUE "ProductName", "工作联系函助手\0"
+   VALUE "ProductVersion", LA_VERSION
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x0804, 1200
+ END
+END
