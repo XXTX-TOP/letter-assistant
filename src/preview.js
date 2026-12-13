@@ -40,22 +40,35 @@ function previewBlock(b,geo){
  ${pics?'<tr><td colspan="4">'+row+'</td></tr>':''}
  <tr><td colspan="4" class="desc">问题：${esc(b.problem)}</td></tr><tr><td colspan="4" class="desc">建议：${esc(b.advice)}</td></tr></table></div>`;
 }
-// Only the most recent layout is retained. Fonts can settle after the initial render.
-let heights=new Map(),measuredWidth=0;
-function resetMetrics(){heights.clear();measuredWidth=0}
-const frameMarkup=new WeakMap();
-function updateSheets(pp,m,px){
+// Retain one full measurement table and the current suffix, never an edit history.
+let heights=new Map(),measuredWidth=0,bodyPlan=null;
+function resetMetrics(){heights=new Map();measuredWidth=0;bodyPlan=null}
+const frameMarkup=new WeakMap(),frameCursors=new WeakMap();
+function updateSheets(pp,m,px,skip){
  const root=$('sheets'),g=m.geo;
  const css=`width:${g.w*px}px;height:${g.h*px}px;padding:${g.t*px}px ${g.r*px}px ${g.b*px}px ${g.l*px}px`;
  while(root.childElementCount>pp.length)root.lastElementChild.remove();
  pp.forEach((parts,i)=>{
+  if(i<skip)return;
   const markup=`<article class="paper" style="${css}">${parts.join('')}<div class="pagenum ${m.footerMode}" style="bottom:${g.footer/20+13.1}pt">第<span class="latin"> ${i+1} </span>页<span class="latin"> </span>共<span class="latin"> ${pp.length} </span>页</div></article>`;
   let frame=root.children[i];
   if(!frame){frame=document.createElement('div');frame.className='frame';root.appendChild(frame)}
   if(frameMarkup.get(frame)!==markup){
    frame.innerHTML=markup;frameMarkup.set(frame,markup);
+   frameCursors.set(frame,frame.querySelectorAll('[data-offset]'));
   }
  });
+}
+// Compare raw text (including whitespace) so the stored UTF-16 cursor offsets stay valid.
+// Never reuse the final paragraph. Its pagination depends on the closing and signature.
+function resumePoint(plan,source,length){
+ let lo=0,hi=plan.points.length;
+ while(lo<hi){
+  const mid=(lo+hi)>>1,p=plan.points[mid];
+  if(p.index<length&&source.startsWith(plan.source.slice(0,p.offset)))lo=mid+1;
+  else hi=mid;
+ }
+ return plan.points[lo-1];
 }
 function render(target,m=model()){
  releasePhotos();
@@ -72,13 +85,24 @@ function render(target,m=model()){
  $('count').textContent=Array.from(m.body.join('').replace(/\s/g,'')).length+' 字';
  $('itemcount').textContent=blocks.length?blocks.length+' 组':m.attachments.length?m.attachments.length+' 项':'选填';
  measure.style.width=g.width*px+'px';
- const pp=[[]];let used=0;
+ let pp=[[]],used=0;
  if(measuredWidth!==g.width){resetMetrics();measuredWidth=g.width}
+ const source=$('body').value,header=head(m);
+ const track=m.body.length>=128&&source===clean(source);
+ const format=track?JSON.stringify([g,m.footerMode]):'';
+ const prior=track&&target==='body'&&bodyPlan?.format===format&&bodyPlan.header===header?bodyPlan:null;
+ const point=prior&&resumePoint(prior,source,m.body.length);
+ const points=point?prior.points.slice(0,point.slot):[];
+ if(point){
+  pp=prior.pp.slice(0,point.page);
+  pp.push(prior.pp[point.page].slice(0,point.count));
+  used=point.used;
+ }
  const nextHeights=new Map();
  function size(s){
   // Offsets identify the cursor, not the geometry. Insertion earlier in the letter can change every offset.
   const key=s.startsWith('<div data-offset=')?s.slice(s.indexOf('class=')):s;
-  let h=nextHeights.get(key)??heights.get(key);
+  let h=nextHeights.get(key)??heights.get(key)??bodyPlan?.base.get(key);
   if(h===undefined){measure.innerHTML=s;h=measure.getBoundingClientRect().height}
   nextHeights.set(key,h);return h;
  }
@@ -114,17 +138,21 @@ function render(target,m=model()){
    put(prefix(a));if(offset>=0)offset+=chars.slice(0,a).join("").length;chars.splice(0,a);first=false;next();
   }
  }
- put(head(m));
+ if(!point)put(header);
  const sig='<div class="sign" style="width:'+m.signWidth+'em">'+m.sign.map(t=>'<div class="sigline"><span>'+esc(t)+'</span></div>').join('')+'</div>';
  const tail=[m.closing,...m.attachments].filter(Boolean);
  const end=tail.map(t=>'<div class="para">'+esc(t)+'</div>').join('')+sig;
  if(!m.body.length)put('<div class="para dim" data-offset="0">在左侧填写正文，内容将在这里自动排版。</div>');
  const endSize=size(end);
- let searchAt=0;const source=$('body').value;
- m.body.forEach((s,i)=>{
-  const offset=source.indexOf(s,searchAt);searchAt=offset+s.length;
+ let searchAt=point?.searchAt??0;
+ for(let i=point?.index??0;i<m.body.length;i++){
+  const s=m.body[i],offset=source.indexOf(s,searchAt);
+  if(track&&i&&i%32===0){
+   points.push({index:i,slot:points.length,offset,searchAt,page:pp.length-1,count:pp[pp.length-1].length,used});
+  }
+  searchAt=offset+s.length;
   para(s,isHeading(s)?36:i===m.body.length-1&&!blocks.length&&endSize<room*.65?endSize:0,offset);
- });
+ }
  for(const b of blocks){
   const html=previewBlock(b,g);
   const h=size(html);if(h<=room)put(html,h);
@@ -137,7 +165,9 @@ function render(target,m=model()){
  else{tail.forEach((s,i)=>para(s,i===tail.length-1?size(sig):0));put(sig)}
  measure.replaceChildren();
  heights=nextHeights;
- updateSheets(pp,m,px);
+ // A change in the total page count also invalidates every preceding footer.
+ updateSheets(pp,m,px,point&&prior.pp.length===pp.length?point.page:0);
+ bodyPlan=track?{format,header,source,pp,points,base:point?prior.base:nextHeights}:null;
  zoom();desk.scrollTop=oldY;desk.scrollLeft=oldX;followInput(target);countPages();
 }
 function countPages(){
@@ -157,10 +187,14 @@ function followInput(target){
   rect=s.querySelector('.pagenum').getBoundingClientRect();
  }else if(target==='body'){
   const caret=$('body').selectionEnd;let node=null;
-  for(const part of s.querySelectorAll('[data-offset]')){
-   if(+part.dataset.offset>caret&&node)break;
-   node=part;
+  for(let i=s.childElementCount-1;i>=0&&!node;i--){
+   const parts=frameCursors.get(s.children[i]);
+   if(!parts?.length||+parts[0].dataset.offset>caret)continue;
+   for(let j=parts.length-1;j>=0;j--){
+    if(+parts[j].dataset.offset<=caret){node=parts[j];break}
+   }
   }
+  if(!node)node=s.querySelector('[data-offset]');
   if(!node||!node.firstChild)return;
   const range=document.createRange();
   range.setStart(node.firstChild,Math.max(0,Math.min(caret-Number(node.dataset.offset),node.firstChild.length)));

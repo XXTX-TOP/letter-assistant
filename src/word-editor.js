@@ -11,7 +11,9 @@ const wordSession=(()=>{
   if(wordReview.compatible(data)){favorite=data;$('savedStyle').hidden=false}
  }catch(_){}
  const changedParagraph=p=>!!p.override||p.parts.some(t=>t.kind==='text'&&t.base!==t.value);
- const dirty=()=>!!active&&active.fields.some(t=>t.value!==(t.saved??t.base)||t.p.override!==t.savedStyle);
+ // Original vs. last saved are distinct: undoing an already saved change needs another save.
+ const edits=new Set(),unsaved=new Set();
+ const dirty=()=>unsaved.size!==0;
  const target=()=>({letter:wordReview.standard,other:sample?.style,saved:favorite,own:active.sample?.style})[$('reference').value];
  const fail=e=>notify(e?.message&&/[\u3400-\u9fff]/.test(e.message)?e.message:'无法读取或生成此文档，请用 Word 或 WPS 另存为普通 .docx 后重试。');
  function guard(){
@@ -19,12 +21,20 @@ const wordSession=(()=>{
   return ready();
  }
  const mayLeave=()=>!dirty()||confirm('原稿有尚未另存的修改。继续会丢弃这些修改，需要保留时请取消并点“另存 Word”。');
- function updateDirty(){
-  const n=active.paras.filter(changedParagraph).length;
-  $('changedOnly').textContent='已改 '+n;$('revertDoc').disabled=!n;
-  $('wordLabel').textContent=dirty()?'原稿 · 未另存':'原稿 · 连续';
+ function updateDirty(edited){
+  for(const p of edited?[edited]:active.paras){
+   if(changedParagraph(p))edits.add(p);else edits.delete(p);
+   if(p.parts.some(t=>t.index!=null&&(t.value!==(t.saved??t.base)||p.override!==t.savedStyle)))unsaved.add(p);
+   else unsaved.delete(p);
+  }
+  const count='已改 '+edits.size;
+  if($('changedOnly').textContent!==count)$('changedOnly').textContent=count;
+  $('revertDoc').disabled=!edits.size;
+  if(active.wasDirty===dirty())return;
+  active.wasDirty=dirty();
+  $('wordLabel').textContent=active.wasDirty?'原稿 · 未另存':'原稿 · 连续';
   const message=window.webkit?.messageHandlers?.wordDirty;
-  if(message&&active.wasDirty!==dirty()){active.wasDirty=dirty();message.postMessage(active.wasDirty)}
+  if(message)message.postMessage(active.wasDirty);
  }
  function facts(m){
   const b=m.box,mm=v=>Number(layout.units.mm(v).toFixed(1));
@@ -59,8 +69,8 @@ const wordSession=(()=>{
   }
   return info;
  }
- function upcoming(){
-  updateDirty();
+ function upcoming(p){
+  updateDirty(p);
   clearTimeout(timer);timer=setTimeout(refreshReview,300);
  }
  function redraw(p){
@@ -90,7 +100,7 @@ const wordSession=(()=>{
    const label=make('label','',t.label);label.htmlFor=id;
    const tag=make('span','tag');tag.setAttribute('aria-hidden','true');
    const revert=make('button','link','还原这段');revert.type='button';
-   revert.onclick=()=>{reset(p);fields();updateDirty();refreshReview();wordView.focus(p)};
+   revert.onclick=()=>{reset(p);fields();updateDirty(p);refreshReview();wordView.focus(p)};
    title.append(label,tag,revert);
    input.id=id;input.rows=Math.max(1,Math.min(7,Math.ceil(t.value.length/26)));
    input.spellcheck=false;input.value=t.value;input.placeholder=t.p.cell&&!t.base?'空白单元格':'输入文字';
@@ -103,7 +113,7 @@ const wordSession=(()=>{
    input.onfocus=()=>wordView.focus(p);
    input.oninput=()=>{
     t.value=clean(input.value);
-    wordView.drawText(t);mark();upcoming();
+    wordView.drawText(t,true);mark();upcoming(p);
     if(input.scrollHeight>input.clientHeight+4&&input.rows<10)input.rows++;
     if($('follow').checked)wordView.focus(p);
    };
@@ -184,6 +194,7 @@ const wordSession=(()=>{
  };
  function clear(){
   clearTimeout(timer);wordLetter.release(active);
+  edits.clear();unsaved.clear();
   if(active?.wasDirty)window.webkit?.messageHandlers?.wordDirty?.postMessage(false);
   active=null;sample=null;
   $('wordPaper').replaceChildren();$('sourceList').replaceChildren();

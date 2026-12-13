@@ -41,7 +41,39 @@ const {execFileSync}=require('node:child_process');
      }
     }
    }
-   restore({...data,to:''});$('export').click();
+   // A suffix update must produce exactly the same pages as a fresh, uncached layout.
+   const long=Array.from({length:960},(_,i)=>i%97===0?'一、检查内容':i%51===0?'现场复核及跟进。'.repeat(55):
+     i%5===0?'  相同段落🌿  \n':'第'+i+'项并请核实。').join('\n');
+   const input=$('body'),sheets=$('sheets'),snapshot=()=>sheets.innerHTML;
+   restore({...data,body:long,closing:'特此函告。'});
+   function edit(from,to,text){
+    input.setRangeText(text,from,to,'end');render('body');
+   }
+   function compare(label){
+    const partial=snapshot();restore(getDraft());
+    check(snapshot()===partial,label+' changed pages, offsets or footers');
+    check(reviewLayout(model()).length===0,label+' review');
+   }
+   const first=sheets.querySelector('.paper'),total=sheets.childElementCount;
+   const base=bodyPlan.base;
+   for(let i=0;i<8;i++)edit(input.value.length-1,input.value.length,i%2?'乙':'甲');
+   check(bodyPlan.base===base&&heights.size<100,'tail triggered full reflow');
+   check(first===sheets.querySelector('.paper'),'lost first page');
+   check($('desk').scrollTop>1000,'follow last');
+   input.setSelectionRange(0,0);followInput('body');check($('desk').scrollTop<1000,'follow first');
+   compare('tail');
+   edit(input.value.length,input.value.length,'\n附加一段。'.repeat(72));
+   check(sheets.childElementCount>total,'expected new pages');
+   edit(long.length,long.length+2,'\n前缀变化\n');compare('growth');
+   edit(bodyPlan.points[12].offset,bodyPlan.points[12].offset,'\n 🌱  \n');
+   edit(input.value.indexOf('第562项'),input.value.indexOf('第562项')+3,'复核');
+   compare('whitespace, repeated lines and mixed edits');
+   edit(bodyPlan.points[8].offset,input.value.length,'');compare('truncate at checkpoint');
+   $('subject').value='修改主题';$('footerMode').value='high';
+   edit(input.value.length,input.value.length,'新段');compare('header and page geometry');
+   edit(0,0,'　\n头一段\n');compare('first page');
+   resetMetrics();check(!bodyPlan&&!heights.size,'did not release cached measurements');
+   restore({...data,to:''});$('export').click();check(!bodyPlan,'stale plan');
    check($('flash').textContent.includes('收文单位'),'required field');
    restore({...data,body:'第一段\n复检正文和字库。',subject:'测试 & 复检'});
    revision++;remember();const small=localStorage.getItem(KEY);

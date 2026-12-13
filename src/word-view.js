@@ -29,9 +29,16 @@ const wordView=(()=>{
   if(s.border)css.borderBottom='0.75pt solid #222';
   if(p.role==='meta'){css.fontSize='10pt';css.textIndent='0';css.whiteSpace='pre-wrap'}
  }
- function drawText(t){
-  t.el.replaceChildren();
+ function drawText(t,textOnly=false){
   const pieces=wordSource.distribute(t);
+  if(textOnly&&t.el.childElementCount===pieces.length){
+   for(let i=0;i<pieces.length;i++){
+    const span=t.el.children[i];
+    if(span.textContent!==pieces[i])span.textContent=pieces[i];
+   }
+   return;
+  }
+  t.el.replaceChildren();
   for(let i=0;i<pieces.length;i++){
    const span=make('span','',pieces[i]);
    font(span,{...t.units[i]?.style,...t.p.override});

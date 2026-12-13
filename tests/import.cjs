@@ -61,7 +61,14 @@ const {render}=require('../src/engine.cjs');
   await p.click('#changedOnly');assert.equal(await p.locator('#sourceList textarea').count(),4);
   accept=false;await p.click('#backDraft');assert.ok(await p.isVisible('#wordPanel'));accept=true;
   await save('edited.docx');
+  assert.equal(await p.innerText('#wordLabel'),'原稿 · 连续');
+  await p.locator('.sourceField .link').last().click();
+  assert.equal(await p.innerText('#wordLabel'),'原稿 · 未另存');
+  assert.equal(await p.innerText('#changedOnly'),'已改 3');
+  accept=false;await p.click('#backDraft');assert.ok(await p.isVisible('#wordPanel'));accept=true;
   await open('edited.docx');
+  assert.equal(await p.innerText('#changedOnly'),'已改 0');
+  assert.equal(await p.innerText('#wordLabel'),'原稿 · 连续');
   assert.ok((await p.textContent('#wordPaper')).includes('末格更新 & <核实>🌱\n下一行'));
   await p.click('#backDraft');
   assert.equal(await p.inputValue('#subject'),'保留原草稿');
@@ -89,6 +96,7 @@ const {render}=require('../src/engine.cjs');
   await p.click('#revertDoc');
   assert.ok((await p.innerText('#wordPaper')).includes('原始问题'));
   assert.equal(await p.innerText('#changedOnly'),'已改 0');
+  assert.equal(await p.innerText('#wordLabel'),'原稿 · 未另存');
   await p.click('#toForm');await p.waitForSelector('#entry');
   const fields=await p.evaluate(()=>[model().template,model().no,model().level,model().date,model().signDate,model().sync,
    model().blocks.map(b=>b.pics.length),model().blocks[1].caption,model().closing,model().attachment,model().subject]);
@@ -136,15 +144,21 @@ const {render}=require('../src/engine.cjs');
   assert.equal(await p.locator('#wordPaper .wp').last().textContent(),'最末一段修订');
   const samples=await p.evaluate(()=>{
    const field=$('sourceList').querySelector('textarea'),retained=$('wordPaper').firstElementChild;
+   const last=$('wordPaper').lastElementChild.querySelector('[data-ref] span');
    const ms=[];
    for(let j=0;j<30;j++){
     const t=performance.now();field.value+='核';field.dispatchEvent(new Event('input',{bubbles:true}));
     if(retained!==$('wordPaper').firstElementChild)throw Error('redrew unrelated paragraphs');
+    if(!last||!last.isConnected)throw Error('rebuilt the run after a text-only change');
     ms.push(performance.now()-t);
    }
    return ms.sort((a,b)=>a-b)[28];
   });
   assert.ok(load<8500&&samples<100,'import or edit latency');
+  assert.equal(await p.innerText('#changedOnly'),'已改 1');
+  await p.locator('.sourceField .link').click();
+  assert.equal(await p.innerText('#wordLabel'),'原稿 · 连续');
+  assert.equal(await p.innerText('#changedOnly'),'已改 0');
   await p.click('#backDraft');
   assert.equal(await p.locator('#wordPaper .wp').count(),0);
   // Track actual URL ownership across successive documents, including the second open.
