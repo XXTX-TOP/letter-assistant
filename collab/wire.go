@@ -52,6 +52,29 @@ type packet struct {
 	Data   json.RawMessage `json:"data,omitempty"`
 }
 
+// Reuse the expensive deflate tables. Detach request buffers even on errors.
+// DEFLATE streams remain independent across rooms and authenticated messages.
+var encoders = sync.Pool{New: func() any {
+	z, err := flate.NewWriter(io.Discard, flate.BestSpeed)
+	if err != nil {
+		panic(err)
+	}
+	return z
+}}
+
+func deflatePacket(buf *bytes.Buffer, raw []byte) error {
+	z := encoders.Get().(*flate.Writer)
+	z.Reset(buf)
+	if _, err := z.Write(raw); err != nil {
+		return err
+	}
+	if err := z.Close(); err != nil {
+		return err
+	}
+	z.Reset(io.Discard)
+	encoders.Put(z)
+	return nil
+}
 func encode(msg packet) ([]byte, error) {
 	raw, err := json.Marshal(msg)
 	if err != nil || len(raw) > maxPlain {
@@ -61,14 +84,7 @@ func encode(msg packet) ([]byte, error) {
 	body := raw
 	if len(raw) >= 2048 && msg.Type != "chunk" {
 		var buf bytes.Buffer
-		z, err := flate.NewWriter(&buf, flate.BestSpeed)
-		if err != nil {
-			return nil, err
-		}
-		if _, err = z.Write(raw); err != nil {
-			return nil, err
-		}
-		if err = z.Close(); err != nil {
+		if err = deflatePacket(&buf, raw); err != nil {
 			return nil, err
 		}
 		if buf.Len()+48 < len(raw) {

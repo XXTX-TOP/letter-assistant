@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 type event map[string]any
@@ -31,7 +32,9 @@ const auditBytes = 12 << 20
 const replayBytes = 3 << 20
 
 func (j *journal) add(from, to *document, msg packet, ts time.Time) historyItem {
-	var changes []change
+	var changes []struct {
+		Path []string `json:"p"`
+	}
 	_ = json.Unmarshal(msg.Data, &changes)
 	item := historyItem{token: msg.Token, actor: *msg.Actor, at: ts, when: ts, from: from, to: to}
 	for _, c := range changes {
@@ -125,13 +128,18 @@ func compareValues(a, b fieldValue) (string, string) {
 	}
 	diff := span(x, y)
 	start := diff.Start
-	prefix := []rune(x[:start])
-	lead := ""
-	if len(prefix) > 35 {
-		lead = "…"
-		prefix = prefix[len(prefix)-35:]
+	// Only 35 preceding characters are visible. Do not allocate an entire
+	// rune array for a one-character edit at the end of a long report.
+	left := start
+	for count := 0; count < 35 && left > 0; count++ {
+		_, size := utf8.DecodeLastRuneInString(x[:left])
+		left -= size
 	}
-	return lead + string(prefix) + shorten(x[start:], 125), lead + string(prefix) + shorten(y[start:], 125)
+	prefix := x[left:start]
+	if left > 0 {
+		prefix = "…" + prefix
+	}
+	return prefix + shorten(x[start:], 125), prefix + shorten(y[start:], 125)
 }
 func (h historyItem) display(own string) event {
 	changes := make([]event, 0)

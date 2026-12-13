@@ -303,18 +303,15 @@ func merge(base, local, remote *document) (*document, []conflict, error) {
 // Resolution never changes unrelated fields. A choice on obsolete remote
 // values is rejected so the UI must present the latest choice again.
 func useRemote(working, confirmed *document, blocked []conflict) (*document, error) {
-	tree, e := parseJSON(working.raw)
-	if e != nil {
-		return nil, e
-	}
+	tree := editTree(working)
 	for _, c := range blocked {
 		if len(c.path) == 0 {
 			return confirmed, nil
 		}
 		next := field(confirmed.fields, c.path)
-		if !assign(tree, c.path, next.value, next.set) {
+		if !tree.put(c.path, next.value, next.set) {
 			return nil, errProtocol
 		}
 	}
-	return sealDoc(tree.(map[string]any))
+	return sealDoc(tree.root)
 }

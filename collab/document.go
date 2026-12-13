@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -147,14 +149,27 @@ type splice struct {
 }
 
 func span(a, b string) splice {
+	// Go's string equality works on whole byte spans on each target.
+	// The final byte scan and rune correction preserve the wire offsets.
+	limit := min(len(a), len(b))
 	i := 0
-	for i < len(a) && i < len(b) && a[i] == b[i] {
+	if a[:limit] == b[:limit] {
+		i = limit
+	}
+	for i+64 <= limit && a[i:i+64] == b[i:i+64] {
+		i += 64
+	}
+	for i < limit && a[i] == b[i] {
 		i++
 	}
 	for i > 0 && i < len(a) && !utf8.RuneStart(a[i]) {
 		i--
 	}
 	j, k := len(a), len(b)
+	for j-i >= 64 && k-i >= 64 && a[j-64:j] == b[k-64:k] {
+		j -= 64
+		k -= 64
+	}
 	for j > i && k > i && a[j-1] == b[k-1] {
 		j--
 		k--
@@ -265,15 +280,20 @@ func valueAt(tree any, path []string) (any, bool) {
 	}
 	return tree, true
 }
-func assign(tree any, path []string, v any, exists bool) bool {
-	if len(path) == 0 {
-		return false
-	}
-	parent, ok := valueAt(tree, path[:len(path)-1])
-	if !ok {
-		return false
-	}
-	k := path[len(path)-1]
+
+// Sealed trees are immutable. Copy exactly the parent collections crossed
+// by an edit, once per parent, even for a batch of cells in the same row.
+// No path may enclose another edit in a single delta. This makes a packet
+// independent of application order and prevents writes through shared nodes.
+type edits struct {
+	root    map[string]any
+	touched map[string]bool // true: complete replacement, false: private container
+}
+
+func editTree(d *document) *edits {
+	return &edits{maps.Clone(d.fields), make(map[string]bool)}
+}
+func setChild(parent any, k string, v any, exists bool) bool {
 	switch a := parent.(type) {
 	case map[string]any:
 		if exists {
@@ -295,36 +315,70 @@ func assign(tree any, path []string, v any, exists bool) bool {
 	}
 	return true
 }
+func (t *edits) put(path []string, v any, exists bool) bool {
+	if len(path) == 0 || len(path) > maxDepth {
+		return false
+	}
+	key := strings.Join(path, "/")
+	if _, ok := t.touched[key]; ok {
+		return false
+	}
+	var parent any = t.root
+	pos := 0
+	for i, k := range path {
+		if len(k) == 0 || len(k) > 144 || strings.ContainsAny(k, "/\\") {
+			return false
+		}
+		if i == len(path)-1 {
+			t.touched[key] = true
+			return setChild(parent, k, v, exists)
+		}
+		pos += len(k)
+		prefix := key[:pos]
+		pos++
+		leaf, copied := t.touched[prefix]
+		if leaf {
+			return false
+		}
+		child, ok := valueAt(parent, path[i:i+1])
+		if !ok {
+			return false
+		}
+		if !copied {
+			switch p := child.(type) {
+			case map[string]any:
+				child = maps.Clone(p)
+			case []any:
+				child = slices.Clone(p)
+			default:
+				return false
+			}
+			if !setChild(parent, k, child, true) {
+				return false
+			}
+			t.touched[prefix] = false
+		}
+		parent = child
+	}
+	return false
+}
 func applyPatch(base *document, raw json.RawMessage) (*document, error) {
 	var changes []change
 	if base == nil || len(raw) > maxDocument+256*1024 || json.Unmarshal(raw, &changes) != nil || len(changes) == 0 || len(changes) > maxChanges {
 		return nil, errProtocol
 	}
-	tree, e := parseJSON(base.raw)
-	if e != nil {
-		return nil, e
-	}
-	seen := make(map[string]bool, len(changes))
+	tree := editTree(base)
 	cost := 0
 	for _, p := range changes {
 		if len(p.Path) == 0 || len(p.Path) > maxDepth {
 			return nil, errProtocol
 		}
-		for _, k := range p.Path {
-			if k == "" || len(k) > 144 || strings.Contains(k, "/") {
-				return nil, errProtocol
-			}
-		}
-		key := strings.Join(p.Path, "/")
-		if seen[key] {
-			return nil, errProtocol
-		}
-		seen[key] = true
+		var e error
 		var v any
 		switch {
 		case p.Delete && p.Text == nil && len(p.Replace) == 0:
 		case !p.Delete && p.Text != nil && len(p.Replace) == 0:
-			a, _ := valueAt(tree, p.Path)
+			a, _ := valueAt(base.fields, p.Path)
 			s, ok := a.(string)
 			if !ok {
 				return nil, errProtocol
@@ -345,11 +399,11 @@ func applyPatch(base *document, raw json.RawMessage) (*document, error) {
 		default:
 			return nil, errProtocol
 		}
-		if !assign(tree, p.Path, v, !p.Delete) {
+		if !tree.put(p.Path, v, !p.Delete) {
 			return nil, errProtocol
 		}
 	}
-	next, e := sealDoc(tree.(map[string]any))
+	next, e := sealDoc(tree.root)
 	if e != nil {
 		return nil, e
 	}

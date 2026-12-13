@@ -28,11 +28,14 @@ func synthetic(t *testing.T, kind, body string, extra map[string]any) *document 
 }
 func altered(t *testing.T, d *document, path string, value any) *document {
 	t.Helper()
+	// Independent reference: deep-copy and replace directly, without edits.put.
 	q, e := parseJSON(d.raw)
 	if e != nil {
 		t.Fatal(e)
 	}
-	if !assign(q, strings.Split(path, "."), value, true) {
+	p := strings.Split(path, ".")
+	parent, ok := valueAt(q, p[:len(p)-1])
+	if !ok || !setChild(parent, p[len(p)-1], value, true) {
 		t.Fatal("Path missing", path)
 	}
 	doc, e := sealDoc(q.(map[string]any))
