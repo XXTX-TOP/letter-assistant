@@ -4,6 +4,8 @@ import json
 import os
 import subprocess
 import sys
+from datetime import datetime, timedelta, timezone
+from xml.etree import ElementTree as ET
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
@@ -25,7 +27,7 @@ with TemporaryDirectory() as tmp:
     assert not header
     fields = dict(line.split(": ", 1) for line in metadata.strip().splitlines())
     assert fields["name"] == plugin["name"]
-    for label in ("工作联系函", "会议纪要", "整改通知书", "工程维改工作报告", "项目请示", "户内整改日报"):
+    for label in ("工作联系函", "会议纪要", "整改通知书", "工程维改工作报告", "项目请示", "户内整改日报", "项目合同", "突发事件处理记录表", "工程管理表单", "工作报事单", "业主通知"):
         assert label in fields["description"] and label in guide
     assert all(s in guide for s in ("letter-assistant/v1", "project-document/v1", "scripts/verify.py"))
     env = dict(PATH=os.environ["PATH"], HOME=tmp, TZ="UTC")
@@ -64,9 +66,43 @@ with TemporaryDirectory() as tmp:
         dict(kind="工程维改工作报告", title="样本工程维改工作报告", body="请核对资料。",
              job=dict(project="样本", areas=[dict(name="公区", total="11", closed="3", progress="公区：复核中。")]))
     ]
+    china = timezone(timedelta(hours=8))
+    today = datetime.now(china).date().isoformat()
+    # All inputs below are synthetic, including the one-pixel site photo.
+    photo = dict(url="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", w=1, h=1)
+    forms = [
+        ("突发事件处理记录表", dict(day="2024-02-29", time="09:48", place="示例楼", summary="模拟现场记录", photos=[photo]), "模拟现场记录"),
+        ("工程进度记录表", dict(project="示例区", entries=[dict(day="2024-02-29", content="模拟施工内容")]), "模拟施工内容"),
+        ("对外委托项目（工程）验收表", dict(project="示例区", content="核对委托内容"), "核对委托内容"),
+        ("工程整改通知单", dict(content="模拟整改内容", deadline="待确认"), "模拟整改内容"),
+        ("质保金退款申请表", dict(due="12000", paid="11900", withheld="模拟扣款原因"), "模拟扣款原因"),
+        ("施工材料样本确认表", dict(entries=[dict(name="模拟样本", quantity="2")]), "模拟样本"),
+        ("施工材料进场确认表", dict(entries=[dict(name="模拟进场材料", model="型号甲")]), "模拟进场材料"),
+        ("维改工程需求申请表", dict(description="模拟现场勘查", photos=[photo]), "模拟现场勘查"),
+        ("工作报事单", dict(subject="示例庭院报事", contact="示例人员", area="示例区", target="门禁"), "示例庭院报事"),
+        ("电梯保养通知", dict(workDate="2024-03-01", issued="2024-02-29", place="示例楼", reserve="one"), "每单元保留一部"),
+        ("全域消杀温馨提示", dict(phase="done", bait="yes", workDate="2024-02-29", issued="2024-02-29"), "园区隐蔽点位已投放"),
+        ("节假日装修停工通知", dict(holiday="示例节", firstDay="2024-03-01", lastDay="2024-03-02", issued="2024-02-29"), "示例节"),
+        ("装修用水防渗漏温馨提示", dict(salutation="示例小区业主您好！"), "示例小区业主您好！"),
+        ("装修施工温馨提示", dict(issued="2024-02-29", show1="no", room="示例单户", photos=[photo]), "示例单户"),
+    ]
+    contracts = [
+        (dict(type="service", sumpScope="no", tax="3", instalments="7",
+              quotes=[dict(label="示例清掏", mode="unit", price="500", count="10", times="2"),
+                      dict(label="示例包干", mode="flat", price="2000")]), ("11650.49", "349.51", "1714.32")),
+        (dict(type="sump", qty="3", unit="110.10", basis="net", tax="3"), ("340.21", "330.30", "9.91")),
+        (dict(type="pump", gross="100.03", firstRate="30", paidTo="95", tax="3"), ("30.01", "65.02", "5.00")),
+    ]
+    expected_forms = {k: text for k, _, text in forms}
+    expected_contracts = {q["type"]: values for q, values in contracts}
+    assert len(expected_forms) == 14 and len(expected_contracts) == 3
+    projects.extend(dict(kind=k, sheet=q) for k, q, _ in forms)
+    projects.extend(dict(kind="项目合同", contract=dict(project="示例区", a=dict(name="示例委托方"), b=dict(name="示例施工方"), **q)) for q, _ in contracts)
+    incident = next(p for p in projects if p["kind"] == "突发事件处理记录表")
+    incident["marks"] = {"sheet.summary": [[0, 2, 3, "FF0000"]]}
     for i, fields in enumerate(projects):
         item = dict(format="project-document/v1", **fields)
-        if fields["kind"] != "户内整改日报":
+        if fields["kind"] != "户内整改日报" and "sheet" not in fields and "contract" not in fields:
             item["date"] = "2024-02-29"
         sample.write_text(json.dumps(item), encoding="utf-8")
         out = folder / f"project{i}"
@@ -77,3 +113,25 @@ with TemporaryDirectory() as tmp:
         assert not list(out.glob("*.ttf"))
         if fields["kind"] == "户内整改日报":
             assert draft["daily"]["rate"] == "0%" and not draft["daily"]["month"] == ""
+        with ZipFile(out / "letter.docx") as z:
+            root = ET.fromstring(z.read("word/document.xml"))
+            text = "".join("".join(root.itertext()).split())
+            w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+            if "sheet" in item:
+                assert expected_forms[item["kind"]] in text, item["kind"]
+                if item["kind"] == "装修用水防渗漏温馨提示":
+                    assert draft["sheet"]["issued"] in {today, datetime.now(china).date().isoformat()}
+                if "marks" in item:
+                    marked = [r for r in root.iter(w + "r") if "".join(r.itertext()) == "模拟"]
+                    assert any(r.find(".//" + w + "b") is not None and r.find(".//" + w + "u") is not None
+                               and r.find(".//" + w + "color").get(w + "val") == "FF0000" for r in marked)
+            if "contract" in item:
+                assert all(s in text for s in expected_contracts[item["contract"]["type"]]), item["contract"]["type"]
+                # A modified saved draft must not certify a mismatched Word file.
+                if draft["contract"]["type"] == "sump":
+                    draft["contract"]["unit"] = "130.10"
+                    (out / "draft.json").write_text(json.dumps(draft), encoding="utf-8")
+                    result = subprocess.run([sys.executable, "-I", "-S", "scripts/verify.py", out], cwd=cwd, env=env,
+                                            capture_output=True, encoding="utf-8")
+                    assert result.returncode and "合同总价或税额" in result.stderr
+    print(f"{len(projects)} project documents passed, including {len(forms)} forms and {len(contracts)} contract variants.")

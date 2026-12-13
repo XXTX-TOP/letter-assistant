@@ -98,6 +98,86 @@ def verify_sheet(d, doc, contents, require):
                 require(re.sub(r"\s+", "", v) in contents, "业主通知缺少字段 " + k)
 
 
+def verify_contract(d, doc, contents, require):
+    """Verify the saved quote, printed price, payment split and signature block."""
+    from decimal import Decimal, ROUND_HALF_UP
+    q = d["contract"]
+    kind = q["type"]
+    def compact(value):
+        return re.sub(r"\s+", "", value)
+
+    def money(value):
+        return format(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), "f") if value is not None else "_" * 10
+
+    def amount(value):
+        return Decimal(value) if value else None
+
+    def cents(value):
+        return Decimal(money(value))
+
+    base = Decimal("100")
+    gross = net = None
+    tax = amount(q["tax"])
+    for key, name in (("a", "甲方"), ("b", "乙方")):
+        party = q[key]
+        require(name + "：" + (compact(party["name"]) or "_" * 28) in contents, "合同签约方不符")
+        require(name + "（盖章）：" in contents, "合同签署栏缺失")
+        for field in ("code", "address", "rep", "contact", "phone", "account", "bank"):
+            require(compact(party[field]) in contents, "合同单位资料未写入")
+    require("（以下无正文）" in contents and contents.count("授权代表：") >= 2, "合同末尾不完整")
+    header = "".join(ET.fromstring(doc.read("word/header1.xml")).itertext())
+    require("费用合同" in header, "合同页眉不符")
+    for value in (q["number"], q["project"], q["extra"], q["attachments"], *q["terms"].values()):
+        for line in value.splitlines():
+            require(compact(line) in contents, "合同资料或条款未写入")
+    if kind == "service":
+        require(all(name in contents for name in ("地下室集水井：", "报价合计", "附件一", "清掏频次及工作要求")), "年度清掏明细不完整")
+        charges = []
+        for row in q["quotes"]:
+            item = amount(row["price"])
+            if row["mode"] == "unit":
+                item = item * int(row["count"]) * int(row["times"]) if item is not None and row["count"] and row["times"] else None
+            require(compact(row["label"]) in contents, "报价行缺失")
+            charges.append(item)
+        if q["sumpScope"] == "yes" and q["sumpPrice"] == "extra":
+            charges.append(amount(q["sumpFee"]))
+        agreed = q["sumpScope"] == "no" or (q["sumpScope"] == "yes" and q["sumpPrice"])
+        if agreed and None not in charges:
+            gross = sum(charges)
+            if q["instalments"]:
+                n = int(q["instalments"])
+                part = gross // Decimal("0.01") // n / base
+                require("支付" + money(part) + "元" in contents and "支付" + money(gross - part * (n-1)) + "元" in contents, "合同分期合计不符")
+    elif kind == "sump":
+        if q["qty"] and q["unit"] and q["basis"]:
+            total = int(q["qty"]) * Decimal(q["unit"])
+            if q["basis"] == "net":
+                net = total
+                if tax is not None:
+                    gross = net + cents(net * tax / base)
+            else:
+                gross = total
+    elif kind == "pump":
+        gross = amount(q["gross"])
+        first = paid = None
+        if gross is not None:
+            if q["firstRate"]:
+                first = cents(gross * Decimal(q["firstRate"]) / base)
+                require("金额为" + money(first) + "元" in contents, "水泵首款不符")
+            if q["paidTo"]:
+                paid = cents(gross * Decimal(q["paidTo"]) / base)
+                require("累计金额为" + money(paid) + "元" in contents and "金额为" + money(gross-paid) + "元" in contents, "累计支付或质保金不符")
+                if first is not None:
+                    require("本次应付" + money(paid-first) + "元" in contents, "应付差额不符")
+    else:
+        raise ValueError("未识别的合同类型")
+    if net is None and gross is not None and tax is not None:
+        net = cents(gross * base / (base + tax))
+    vat = gross - net if gross is not None and net is not None else None
+    expected = f"小写￥{money(gross)}），税率{q['tax'] or '____'}%，不含税金额{money(net)}元，税额{money(vat)}元。"
+    require(expected in contents, "合同总价或税额与计价资料不一致")
+
+
 def verify_project(d, doc, text):
     def require(condition, reason):
         if not condition:
@@ -109,6 +189,8 @@ def verify_project(d, doc, text):
     contents = compact(text)
     job = d.get("job")
     fields = [("" if d.get("sheet") else d["title"]), d["body"], d["afterTable"], d["confirmation"]]
+    if d.get("contract"):
+        verify_contract(d, doc, contents, require)
     if d.get("sheet"):
         verify_sheet(d, doc, contents, require)
     if d["layout"] in ("minutes", "brief"):
