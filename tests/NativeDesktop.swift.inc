@@ -55,6 +55,11 @@
                 try await check("document.documentElement.classList.contains('macOffice')")
                 try await check("!$('officeBaseFonts').textContent.includes('.macOffice')")
                 try await check("Math.abs(document.querySelector('.view').getBoundingClientRect().bottom-innerHeight)<=1")
+                let manual=NSApp.mainMenu!.items.compactMap{$0.submenu?.item(withTitle:"使用手册")}.first!
+                require(NSApp.sendAction(manual.action!,to:manual.target,from:manual),"show guide")
+                try await check("letterGuide.active&&$('guideData').textContent.includes('同网协作')")
+                _=try await js("letterGuide.close()")
+                try await check("!letterGuide.active")
                 let startRect=window.frame
                 window.setFrame(NSRect(origin:startRect.origin,size:NSSize(width:1160,height:870)),display:true)
                 nav.isCollapsed=false

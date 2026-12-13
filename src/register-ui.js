@@ -332,7 +332,7 @@ const dispatchHub=(()=>{
  }
  $('filingButton').onclick=()=>open();
  window.addEventListener('keydown',e=>{
-  if(!pane||pane.hidden)return;
+  if(!pane||pane.hidden||letterGuide.active)return;
   if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();close();return}
   if((e.ctrlKey||e.metaKey)&&/^[spk]$/i.test(e.key)){e.preventDefault();e.stopImmediatePropagation();return}
   if(e.key!=='Tab')return;

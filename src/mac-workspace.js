@@ -33,7 +33,7 @@ const macWorkspace=(()=>{
   const status=reading?$('wordLabel').textContent:(window.letterPeers?.summary()||$('state').textContent);
   const state={reading,kind:projectUI.kind,pinned:selected(),status,
    appearance:$('themeMenu').querySelector('[aria-checked=true]').dataset.theme,
-   disabled:controls.filter(id=>$(id).disabled)};
+   disabled:letterGuide.active?controls:controls.filter(id=>$(id).disabled)};
   if(inspecting)state.options=inspectorState(reading);
   const value=JSON.stringify(state);
   if(previous!==value){host.postMessage(state);previous=value}
@@ -58,7 +58,7 @@ const macWorkspace=(()=>{
  document.documentElement.classList.add('macOffice');
  publish();requestAnimationFrame(zoom);
  return (command,key)=>{
-  if(dispatchHub.active&&command!=='theme')return;
+  if((dispatchHub.active||letterGuide.active)&&command!=='theme')return;
   const reading=document.body.classList.contains('reading');
   if(command==='pinned'||command==='template'||command==='file'&&!['save','export','saveWord','printPdf'].includes(key))viewOnly(false);
   if(command==='inspector'){

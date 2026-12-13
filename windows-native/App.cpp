@@ -1,5 +1,6 @@
 #include "Controls.hpp"
 #include "PeerRoom.hpp"
+#include "Help.hpp"
 #include <unordered_map>
 
 namespace {
@@ -68,7 +69,7 @@ class Workspace {
         group(L"视图(&V)",{{ZOOM_FIT,L"适合宽度\tCtrl+0"},{ZOOM_OUT,L"缩小"},{ZOOM_IN,L"放大"},
           {PRINT_VIEW,L"切换整页预览\tF6"}});
         group(L"协作(&C)",{{COLLABORATE,L"同网协作…\tCtrl+J"}});
-        group(L"帮助(&H)",{{ABOUT,L"使用说明和版本\tF1"}});
+        group(L"帮助(&H)",{{ABOUT,L"使用手册和版本\tF1"}});
         SetMenu(win,bar);
     }
     HWND label(int id,const Text& title,HFONT f){
@@ -634,16 +635,7 @@ class Workspace {
             canvas.fit=id==ZOOM_FIT;canvas.zoom=std::clamp(z+(id==ZOOM_IN?10:-10),25,200);
             canvas.arrange(view,ui);updateProof();break;
         }
-        case ABOUT:
-            MessageBoxW(win,L"项目文书助手   v" LA_VERSION L"   ·   Windows 原生版\n\n"
-                L"在左侧选择文种和填写内容，右侧同步排版。选中文字后使用加粗、下划线或标红。\n\n"
-                L"每个文种有独立的本机草稿。新建会把原稿保留在 History。打开可读入兼容的 .json 草稿，"
-                L"需要与同事交换时请选择另存草稿。\n\n"
-                L"导出 Word 或 PDF 会保存本次成品和文稿副本。保存不会自动登记为发出、送达或复查完成。"
-                L"文件中可能包含个人信息，请妥善保管。\n\n"
-                L"Ctrl+J 打开同网协作。双方核对数字后共享一份文字或表格。可查看最近修改、冲突和参与者。\n\n"
-                L"F6 切换整页预览    Ctrl+S 另存草稿    Ctrl+P 导出 PDF\n\n"
-                L"作者  熊世洁    xxtxtop@gmail.com",L"使用说明",MB_OK|MB_ICONINFORMATION);break;
+        case ABOUT:Handbook{}.open(win);break;
         }
     }
     LRESULT dispatch(UINT msg,WPARAM w,LPARAM l){

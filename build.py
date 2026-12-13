@@ -13,11 +13,14 @@ if native:
 dist.mkdir(parents=True,exist_ok=True)
 parts = ('header.html','layout.js','font-library.js','marks.js','letter.js','rectification.js','maintenance.js','request.js','daily.js','contract-text.js','contract.js','contract-print.js','resident.js','forms.js','forms-layout.js','catalog.js','project.js','project-docx.js','preview.js','project-preview.js','docx.js','song-face.js','personal-fonts.js','song.js','export-client.js',
          'vendor/inflate.js','word-archive.js','word-style.js','word-forms.js','word-source.js','word-letter.js',
-         'word-review.js','word-view.js','preview-selection.js','marks-ui.js','workspace.js','draft-shelf.js','preflight.js','register.js','filing.js','photo-drafts.js','archive-pack.js','save-client.js','editor.js','word-editor.js','daily-ui.js','contract-ui.js','forms-ui.js','notice-editor.js','team-editor.js','project-special.js','project-editor.js','backup-ui.js','register-ui.js','finish-writes.js')
+         'word-review.js','word-view.js','preview-selection.js','marks-ui.js','workspace.js','draft-shelf.js','preflight.js','register.js','filing.js','photo-drafts.js','archive-pack.js','save-client.js','editor.js','word-editor.js','daily-ui.js','contract-ui.js','forms-ui.js','notice-editor.js','team-editor.js','project-special.js','project-editor.js','backup-ui.js','guide.js','register-ui.js','finish-writes.js')
 if native:
     parts += ('peer-state.js','peer-media.js','peer.js','mac-vault.js','mac-workspace.js')
 html='\n'.join((src/p).read_text(encoding='utf-8') for p in parts)+'\n</script>\n</body>\n</html>\n'
 version=json.loads((root/'.codex-plugin/plugin.json').read_text(encoding='utf-8'))['version']
+sys.path.insert(0,str(root/'packaging'))
+import handbook
+html=html.replace('%%GUIDE_DATA%%',handbook.browser(native))
 html=html.replace('%%VERSION%%',version)
 thread=('layout.js','font-library.js','marks.js','letter.js','project-docx.js','docx.js','export-thread.js')
 worker="'use strict';\n"+'\n'.join((src/p).read_text(encoding='utf-8') for p in thread)
@@ -30,7 +33,7 @@ digest_worker=checksum.decode()+'\n'+(src/'ledger-digest-worker.js').read_text(e
 assert '</script' not in digest_worker.lower()
 html=html.replace('%%HASH_THREAD%%',digest_worker)
 html=html.replace('%%FACES%%',json.dumps(json.loads((src/'faces.json').read_text(encoding='utf-8')),ensure_ascii=False,separators=(',',':')))
-for token,name in [('WORKSPACE_CSS','workspace.css'),('REGISTER_CSS','register.css'),('WORKSPACE_NAV','workspace-nav.html'),('WORKSPACE_ICONS','workspace-icons.svg')]:
+for token,name in [('WORKSPACE_CSS','workspace.css'),('REGISTER_CSS','register.css'),('GUIDE_CSS','guide.css'),('WORKSPACE_NAV','workspace-nav.html'),('WORKSPACE_ICONS','workspace-icons.svg')]:
     html=html.replace('%%'+token+'%%',(src/name).read_text(encoding='utf-8'))
 html=html.replace('%%WORD_CSS%%',(src/'word-panel.css').read_text(encoding='utf-8'))
 html=html.replace('%%WORD_PANEL%%',(src/'word-panel.html').read_text(encoding='utf-8'))

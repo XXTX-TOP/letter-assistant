@@ -15,6 +15,7 @@ out=root/'dist/windows-native'
 out.mkdir(exist_ok=True,parents=True)
 sys.path.insert(0, str(root/'packaging'))
 import font_payload
+import handbook
 font_payload.build(out)
 import font_metrics
 font_metrics.build(out)
@@ -39,10 +40,11 @@ version=json.loads(read(root/'.codex-plugin/plugin.json'))['version']
 # JS_Eval expects a terminator beyond the supplied length. Keep it inside
 # the memory-mapped RCDATA instead of copying the source in every engine.
 (out/'resource100.bin').write_bytes(source.encode('utf-8')+b'\0')
+(out/'help.txt').write_bytes(handbook.windows())
 resources={101:out/'LetterFang.deflate',102:out/'Song.deflate',103:src/'logo.jpg',
  104:src/'assets/lift-paper.png',105:src/'assets/request-brand.jpg',106:src/'assets/record-brand.png',
  107:src/'assets/record-key.png',108:src/'assets/contract-service.jpg',109:src/'assets/contract-job.jpg',
- 110:src/'assets/contract-watermark.jpg',111:out/'LetterFang.ttf.metrics',112:out/'Song.ttf.metrics'}
+ 110:src/'assets/contract-watermark.jpg',111:out/'LetterFang.ttf.metrics',112:out/'Song.ttf.metrics',113:out/'help.txt'}
 for i,path in resources.items():
     shutil.copyfile(path,out/('resource'+str(i)+'.bin'))
 shutil.copyfile(root/'packaging/Letter.ico',out/'app.ico')

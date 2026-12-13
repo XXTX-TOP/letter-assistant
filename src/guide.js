@@ -1,0 +1,82 @@
+// The offline manual is independent of the draft, history and paper.
+const letterGuide=(()=>{
+ let root,query,toc,body,summary,topics,selected=0,previous;
+ const active=()=>!!root&&root.hasAttribute('open');
+ const text=(tag,value)=>{const node=document.createElement(tag);node.textContent=value;return node};
+ function choose(index){
+  selected=index;
+  for(const b of toc.children)b.setAttribute('aria-current',String(+b.dataset.idx===index));
+  if(index<0){
+   body.replaceChildren(text('h3','没有找到相关内容'),text('p','换一个关键词，例如“编号”“保存”或“销项”。'));return;
+  }
+  const [title,...lines]=topics[index];
+  body.replaceChildren(text('h3',title),...lines.map(v=>text('p',v)));body.scrollTop=0;
+ }
+ function search(){
+  const words=query.value.trim().toLowerCase().split(/\s+/);
+  const ids=[];
+  toc.replaceChildren();
+  topics.forEach((topic,index)=>{
+   const content=topic.join(' ').toLowerCase();
+   if(!words.every(w=>content.includes(w)))return;
+   const b=text('button',topic[0]);b.type='button';b.dataset.idx=index;
+   b.onclick=()=>choose(index);ids.push(index);toc.append(b);
+  });
+  summary.textContent=ids.length+' 个主题';
+  choose(ids.includes(selected)?selected:ids[0]??-1);
+ }
+ function close(){
+  if(!active())return;
+  if(root.close)root.close();else root.removeAttribute('open');
+  document.body.classList.remove('guideActive');
+  if(previous?.isConnected)previous.focus({preventScroll:true});
+  previous=null;
+ }
+ function init(){
+  topics=JSON.parse($('guideData').textContent);
+  root=document.createElement('dialog');root.id='guideDialog';
+  root.setAttribute('aria-modal','true');root.setAttribute('aria-labelledby','guideHeading');
+  root.setAttribute('role','dialog');
+  root.innerHTML=`<div class="guideBox">
+   <header><h2 id="guideHeading">使用手册</h2><span>v%%VERSION%%</span>
+    <button type="button" id="guideClose" class="link">关闭</button></header>
+   <div class="guideFind"><input id="guideSearch" type="search" autocomplete="off" aria-label="搜索手册" placeholder="搜索操作，如编号、标红、恢复">
+    <span role="status"></span></div>
+   <div class="guideContent"><nav aria-label="手册目录"></nav><article tabindex="0" aria-live="polite"></article></div>
+  </div>`;
+  document.body.append(root);query=$('guideSearch');toc=root.querySelector('nav');body=root.querySelector('article');
+  summary=root.querySelector('[role="status"]');query.oninput=search;
+  $('guideClose').onclick=close;root.onclick=e=>{if(e.target===root)close()};
+  root.oncancel=e=>{e.preventDefault();close()};
+  toc.onkeydown=e=>{
+   if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;
+   const list=[...toc.children],i=list.indexOf(e.target);if(i<0)return;
+   e.preventDefault();
+   const n=e.key==='Home'?0:e.key==='End'?list.length-1:(i+(e.key==='ArrowUp'?-1:1)+list.length)%list.length;
+   list[n].focus();list[n].click();
+  };
+ }
+ function show(){
+  if(!root)init();
+  if(!active()){
+   previous=document.activeElement;
+   if(root.showModal)root.showModal();else root.setAttribute('open','');
+   document.body.classList.add('guideActive');query.value='';selected=0;search();toc.scrollTop=0;
+  }
+  query.focus();query.select();
+ }
+ window.addEventListener('keydown',e=>{
+  if(e.key==='F1'&&!e.isComposing){e.preventDefault();e.stopImmediatePropagation();show();return}
+  if(!active())return;
+  if(!e.isComposing&&e.key==='Escape'){e.stopImmediatePropagation();e.preventDefault();close();return}
+  if((e.ctrlKey||e.metaKey)&&['s','p','e','b','u','k','f'].includes(e.key.toLowerCase())){
+   e.preventDefault();e.stopImmediatePropagation();if(e.key.toLowerCase()==='f'){query.focus();query.select()}return;
+  }
+  if(e.key==='Tab'){
+   const targets=[...root.querySelectorAll('input,button,article')],idx=targets.indexOf(document.activeElement);
+   if(idx<0||idx===(e.shiftKey?0:targets.length-1)){e.preventDefault();targets[e.shiftKey?targets.length-1:0].focus()}
+  }
+ },true);
+ $('guideButton').onclick=show;
+ return {show,close,get active(){return active()}};
+})();

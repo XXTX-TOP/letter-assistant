@@ -68,10 +68,21 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 #else
         window.contentView=web
 #endif
+        let help=NSMenu(title:"帮助")
+        let helpEntry=NSMenuItem()
+        menu.addItem(helpEntry)
+        helpEntry.submenu=help
+        let manual=help.addItem(withTitle:"使用手册",action:#selector(showGuide(_:)),keyEquivalent:"/")
+        manual.keyEquivalentModifierMask=[.command,.shift]
+        manual.target=self
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps:true)
         web.loadFileURL(page,allowingReadAccessTo:page)
+    }
+    @objc private func showGuide(_ sender: Any?) {
+        window.makeFirstResponder(web)
+        web.evaluateJavaScript("letterGuide.show()",completionHandler:nil)
     }
     private func confirmClose() -> Bool {
         if peers.running {

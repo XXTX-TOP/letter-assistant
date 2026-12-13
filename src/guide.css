@@ -1,0 +1,29 @@
+#guideButton{padding:0;font-size:12px;white-space:nowrap}
+#guideDialog:not([open]),.pdfCapture #guideDialog,.preparingPrint #guideDialog{display:none!important}
+#guideDialog[open]{position:fixed;inset:0;display:grid;place-items:center;width:100%;height:100%;max-width:none;max-height:none;
+ margin:0;padding:clamp(12px,4vw,48px);border:0;color:var(--text);background:#10192363;z-index:1800}
+#guideDialog::backdrop{background:transparent}
+.guideBox{background:var(--pane);display:grid;grid-template-rows:auto auto minmax(0,1fr);width:min(850px,100%);height:min(630px,100%);
+ min-height:0;min-width:0;border-radius:16px;overflow:hidden;box-shadow:var(--drop);border:1px solid var(--line)}
+.guideBox header,.guideFind{display:flex;align-items:center;gap:12px;padding:12px 22px 0}
+.guideBox header span,.guideFind span{color:var(--sub);font-size:13px;white-space:nowrap}
+#guideClose{margin-left:auto}
+.guideFind{padding-bottom:16px;border-bottom:1px solid var(--line)}
+#guideSearch{min-width:0;font-size:14px}
+.guideContent{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:0}
+.guideContent nav,.guideContent article{overflow:auto;overscroll-behavior:contain;min-width:0}
+.guideContent nav{padding:12px;background:var(--rail);border-right:1px solid var(--line)}
+#guideDialog nav button{text-align:left;border:none;display:block;background:none;width:100%;height:auto;
+ white-space:normal;font-size:14px;font-weight:500;padding:9px 10px;line-height:1.5}
+#guideDialog nav button:hover{background:var(--hover)}
+#guideDialog nav button[aria-current=true]{background:var(--soft);color:var(--accent);font-weight:600}
+.guideContent article{padding:24px 30px;line-height:1.85;font-size:15px}
+.guideContent article:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+.guideContent h3{font-size:19px;line-height:1.5}
+.guideContent p{margin-top:16px;overflow-wrap:anywhere}
+@media(max-width:640px){
+ .guideContent{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(76px,28%) minmax(0,1fr)}
+ .guideContent nav{border-right:0;border-bottom:1px solid var(--line);padding:6px}
+ .guideContent article{padding:16px}
+}
+@media print{#guideDialog[open]{display:none!important}}
