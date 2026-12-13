@@ -9,7 +9,7 @@ const stripTo=s=>one(s).replace(/^致\s*[:：]\s*/,'').replace(/[：:]\s*$/,'').
 const lines=s=>clean(s).split('\n').map(p=>p.trim()).filter(Boolean);
 const symbols={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'};
 const esc=s=>clean(s).replace(/[&<>"']/g,c=>symbols[c]);
-function letterModel(d){
+function letterModel(d,body=lines(d.body)){
  const two=d.mode==='both';
  const [y,m,day]=(d.date||today()).split('-'),[yy,mm,dd]=((d.sync?d.date:d.signDate)||d.date||today()).split('-');
  const stem=one(d.stem).replace(/-+$/,'');
@@ -20,7 +20,6 @@ function letterModel(d){
  const issuer=[one(d.org),one(d.branch)].filter(Boolean);
  const rows=[['发文部门',issuer.join('\n'),'经办人',one(d.agent),'签发','']];
  if(two)rows.push(['收文部门',to,'经办人',one(d.receiver),'签收','']);
- const body=lines(d.body);
  const closing=one(d.closing);
  const attachments=lines(d.attachment).map((s,i,a)=>(i===0?'附件：':'')+(a.length>1?(i+1)+'、':'')+s.replace(/^附件[：:]\s*/,'').replace(a.length>1?/^\d+[、.．]\s*/:/^$/,''));
  const sign=[...issuer,yy+'年'+Number(mm)+'月'+Number(dd)+'日'];

@@ -65,8 +65,11 @@ function updateSheets(pp,m,px,skip){
 }
 // Compare raw text (including whitespace) so the stored UTF-16 cursor offsets stay valid.
 // Never reuse the final paragraph. Its pagination depends on the closing and signature.
-function resumePoint(plan,source,length){
+function resumePoint(plan,source,length=Infinity){
  let lo=0,hi=plan.points.length;
+ // Most edits append to the end. Match the last saved prefix only once.
+ const last=plan.points[hi-1];
+ if(last&&last.index<length&&source.startsWith(plan.source.slice(0,last.offset)))return last;
  while(lo<hi){
   const mid=(lo+hi)>>1,p=plan.points[mid];
   if(p.index<length&&source.startsWith(plan.source.slice(0,p.offset)))lo=mid+1;
@@ -76,29 +79,39 @@ function resumePoint(plan,source,length){
 }
 function render(target,m){
  if(projectUI?.active)return projectUI.render(target);
- if(!m)m=model();
+ // The unchanged prefix has already been split and trimmed. Check the raw
+ // string before reuse so identical paragraphs and whitespace keep their offsets.
+ const source=$('body').value;
+ const candidate=!m&&target==='body'&&bodyPlan?resumePoint(bodyPlan,source):null;
+ if(!m){
+  const body=candidate?bodyPlan.lines.slice(0,candidate.index).concat(lines(source.slice(candidate.searchAt))):undefined;
+  m=letterModel(getDraft(),body);
+ }
  personalFonts.apply(m);
  releasePhotos();
  const desk=$('desk'),oldY=desk.scrollTop,oldX=desk.scrollLeft;
  const g=m.geo,px=layout.units.px(1),room=(g.h-g.t-g.safeBottom)*px-.5,measure=$('measure');
- $('prefix').textContent=m.stem;$('prefix').title=m.stem;
+ if($('prefix').textContent!==m.stem){$('prefix').textContent=m.stem;$('prefix').title=m.stem}
  const [year,month]=(m.date||today()).split('-');
- $('numberYear').placeholder=year;$('numberMonth').placeholder=month;
+ if($('numberYear').placeholder!==year)$('numberYear').placeholder=year;
+ if($('numberMonth').placeholder!==month)$('numberMonth').placeholder=month;
  const manual=!!(m.numberYear||m.numberMonth);
- $('resetNumber').disabled=!manual;$('resetNumber').textContent=manual?'恢复跟随':'随发文日期';
+ const resetLabel=manual?'恢复跟随':'随发文日期';
+ if($('resetNumber').disabled===manual)$('resetNumber').disabled=!manual;
+ if($('resetNumber').textContent!==resetLabel)$('resetNumber').textContent=resetLabel;
  $('receive').hidden=!m.two;$('ownDate').hidden=m.sync;
  $('signDate').required=!m.sync;$('signDate').disabled=m.sync;
- if(m.sync)$('signDate').value=m.date;
- $('count').textContent=Array.from(m.body.join('').replace(/\s/g,'')).length+' 字';
- $('itemcount').textContent=blocks.length?blocks.length+' 组':m.attachments.length?m.attachments.length+' 项':'选填';
+ if(m.sync&&$('signDate').value!==m.date)$('signDate').value=m.date;
+ const itemLabel=blocks.length?blocks.length+' 组':m.attachments.length?m.attachments.length+' 项':'选填';
+ if($('itemcount').textContent!==itemLabel)$('itemcount').textContent=itemLabel;
  measure.style.width=g.width*px+'px';
  let pp=[[]],used=0;
  if(measuredWidth!==g.width){resetMetrics();measuredWidth=g.width}
- const source=$('body').value,header=head(m);
+ const header=head(m);
  const track=m.body.length>=128&&source===clean(source);
  const format=track?JSON.stringify([g,m.footerMode,m.marks]):'';
  const prior=track&&target==='body'&&bodyPlan?.format===format&&bodyPlan.header===header?bodyPlan:null;
- const point=prior&&resumePoint(prior,source,m.body.length);
+ const point=prior&&(candidate&&candidate.index<m.body.length?candidate:resumePoint(prior,source,m.body.length));
  const points=point?prior.points.slice(0,point.slot):[];
  if(point){
   pp=prior.pp.slice(0,point.page);
@@ -154,15 +167,19 @@ function render(target,m){
  const end=tail.map((t,i)=>'<div class="para">'+textMarks.html(t,tailMarks[i],esc)+'</div>').join('')+sig;
  if(!m.body.length)put('<div class="para dim" data-offset="0">在左侧填写正文，内容将在这里自动排版。</div>');
  const endSize=size(end);
- let searchAt=point?.searchAt??0;
+ let searchAt=point?.searchAt??0,characters=point?.characters??0;
  for(let i=point?.index??0;i<m.body.length;i++){
   const s=m.body[i],offset=source.indexOf(s,searchAt);
   if(track&&i&&i%32===0){
-   points.push({index:i,slot:points.length,offset,searchAt,page:pp.length-1,count:pp[pp.length-1].length,used});
+   points.push({index:i,slot:points.length,offset,searchAt,characters,page:pp.length-1,count:pp[pp.length-1].length,used});
   }
+  // Match the previous Array.from count, including astral characters.
+  characters+=s.replace(/\s|[\ud800-\udbff](?=[\udc00-\udfff])/g,'').length;
   searchAt=offset+s.length;
   para(s,isHeading(s)?36:i===m.body.length-1&&!blocks.length&&endSize<room*.65?endSize:0,offset);
  }
+ const count=characters+' 字';
+ if($('count').textContent!==count)$('count').textContent=count;
  for(const [i,b] of blocks.entries()){
   const marks=m.rich?.blocks[i],html=previewBlock(b,g,marks);
   const h=size(html);if(h<=room)put(html,h);
@@ -177,7 +194,7 @@ function render(target,m){
  heights=nextHeights;
  // A change in the total page count also invalidates every preceding footer.
  updateSheets(pp,m,px,point&&prior.pp.length===pp.length?point.page:0);
- bodyPlan=track?{format,header,source,pp,points,base:point?prior.base:nextHeights}:null;
+ bodyPlan=track?{format,header,source,lines:m.body,pp,points,base:point?prior.base:nextHeights}:null;
  zoom();desk.scrollTop=oldY;desk.scrollLeft=oldX;followInput(target);countPages();
 }
 function countPages(){
@@ -246,7 +263,9 @@ function zoom(){
  root.style.setProperty('--paper-width',w*factor+'px');
  root.style.setProperty('--paper-height',h*factor+'px');
  root.style.setProperty('--paper-scale',String(factor));
- $('zoom').textContent=Math.round(factor*100)+'%';countPages();
+ const label=Math.round(factor*100)+'%';
+ if($('zoom').textContent!==label)$('zoom').textContent=label;
+ countPages();
 }
 $('less').onclick=()=>{scale=Math.max(.25,parseInt($('zoom').textContent)/100-.1);zoom()};
 $('plus').onclick=()=>{scale=Math.min(1.8,parseInt($('zoom').textContent)/100+.1);zoom()};

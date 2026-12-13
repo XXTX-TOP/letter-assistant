@@ -50,7 +50,11 @@ const {execFileSync}=require('node:child_process');
     input.setRangeText(text,from,to,'end');render('body');
    }
    function compare(label){
-    const partial=snapshot();restore(getDraft());
+    const partial=snapshot();
+    const count=Array.from(lines(input.value).join('').replace(/\s/g,'')).length+' 字';
+    check($('count').textContent===count,label+' incremental word count');
+    check(JSON.stringify(bodyPlan.lines)===JSON.stringify(lines(input.value)),label+' cached text mismatch');
+    restore(getDraft());
     check(snapshot()===partial,label+' changed pages, offsets or footers');
     check(reviewLayout(model()).length===0,label+' review');
    }
@@ -69,6 +73,8 @@ const {execFileSync}=require('node:child_process');
    edit(input.value.indexOf('第562项'),input.value.indexOf('第562项')+3,'复核');
    compare('whitespace, repeated lines and mixed edits');
    edit(bodyPlan.points[8].offset,input.value.length,'');compare('truncate at checkpoint');
+   edit(input.value.length,input.value.length,'\n  末段 🏁📌\n 　 \n　补充事项。');compare('append astral characters and blank lines');
+   edit(bodyPlan.points.at(-1).searchAt,input.value.length,'\n \n');compare('remove final paragraphs');
    $('subject').value='修改主题';$('footerMode').value='high';
    edit(input.value.length,input.value.length,'新段');compare('header and page geometry');
    edit(0,0,'　\n头一段\n');compare('first page');
