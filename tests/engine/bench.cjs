@@ -7,7 +7,7 @@ const dir=process.argv[2],wasm=fs.readFileSync(path.join(dir,'crc.wasm'));
 const html=fs.readFileSync('dist/LetterAssistant.html','utf8');
 const code=html.match(/const writeLetter=(makeDocx[^\n]+);/)[1];
 const test=html.replace("script-src 'unsafe-inline'", "script-src 'unsafe-inline' 'wasm-unsafe-eval'")
- .replace('async function zipPayload(data,compress){','async function zipPayload(data,compress){if(window.variant!=="simple")return window.tryPack(data,compress,window.variant);')
+ .replace('async function zipPayload(data,compress){','async function zipPayload(data,compress){if(window.variant!=="fast")return window.tryPack(data,compress,window.variant);')
  .replace('const now=new Date(),dt=', 'const now=new Date(1893456000000),dt=')
  .replace('</body>', '<script>'+unrolledCRC.toString()+'\n'+candidates.toString()+'\nwindow.benchWriter=()=>'+code+';</script></body>');
 const filename=path.join(dir,'packing.html');fs.writeFileSync(filename,test);

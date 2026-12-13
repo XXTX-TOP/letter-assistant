@@ -7,12 +7,33 @@ function from64(url){
  for(let i=0;i<raw.length;i++)data[i]=raw.charCodeAt(i);
  return data;
 }
+// One lazy slicing-by-eight CRC for both new DOCX output and imported ZIP members.
+// Retain the internal (uncomplemented) state until the ZIP header is written.
+let documentCrcTable;
+function documentCRC(data){
+ let t=documentCrcTable;
+ if(!t){
+  documentCrcTable=t=new Int32Array(2048);
+  for(let i=0;i<256;i++){
+   let c=i;
+   for(let j=0;j<64;j++){
+    c=c&1?0xedb88320^(c>>>1):c>>>1;
+    if((j&7)===7)t[(j>>>3)*256+i]=c;
+   }
+  }
+ }
+ let c=-1,j=0;
+ for(;j+8<=data.length;j+=8){
+  c=t[1792+((c^data[j])&255)]^t[1536+(((c>>>8)^data[j+1])&255)]^t[1280+(((c>>>16)^data[j+2])&255)]^
+   t[1024+((c>>>24)^data[j+3])]^t[768+data[j+4]]^t[512+data[j+5]]^t[256+data[j+6]]^t[data[j+7]];
+ }
+ for(;j<data.length;j++)c=t[(c^data[j])&255]^(c>>>8);
+ return c;
+}
 function makeDocx({esc,col,isHeading,picDimensions,levels},{logo,brandVectors,liftPaper,extra,footerXml,readFont,readExtraFont,hasOriginalFang,projectWriter,requestLogo,recordLogos,contractImages}){
-const crcTable=Uint32Array.from({length:256},(_,i)=>{let v=i;for(let j=0;j<8;j++)v=v&1?0xedb88320^(v>>>1):v>>>1;return v>>>0});
 async function zipPayload(data,compress){
  const size=data.length;
- let c=-1;
- for(let i=0;i<data.length;i++)c=crcTable[(c^data[i])&255]^(c>>>8);
+ const c=documentCRC(data);
  if(compress&&typeof CompressionStream!=='undefined'){
   try{
    const stream=new Blob([data]).stream().pipeThrough(new CompressionStream('deflate'));
@@ -118,11 +139,15 @@ async function addFonts(files,links,nativeSong,m){
   const guid=row.sha.slice(0,32).toUpperCase().replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/,'$1-$2-$3-$4-$5');
   fonts.push([row.cn,row.en,guid,row]);
  }
+ // Prepare the two base faces concurrently. Extra personal selections are
+ // streamed one at a time and never cached beyond the lifetime of this export.
+ const primary=await Promise.all(fonts.slice(0,2).map(([, ,guid],i)=>
+  embeddedFace(i,guid,i?nativeSong:null,i===0||!ownSong,i===0&&ownFang)));
  for(const [i,[name,alt,guid,row]] of fonts.entries()){
   const source=row?await readExtraFont(row):i===1?nativeSong:null;
   if(row&&!source)continue;
   const id=i+1,path='fonts/font'+id+'.odttf';
-  files.push(['word/'+path,await embeddedFace(i,guid,source,!row&&!(i===1&&ownSong),i===0&&ownFang)]);rs.push([id,'font',path]);
+  files.push(['word/'+path,row?await embeddedFace(i,guid,source,false):primary[i]]);rs.push([id,'font',path]);
   table.push('<w:font w:name="'+name+'"><w:altName w:val="'+alt+'"/><w:family w:val="roman"/><w:embedRegular r:id="rId'+id+'" w:fontKey="{'+guid+'}" w:subsetted="0"/></w:font>');
  }
  links.push([links.length+1,'fontTable','fontTable.xml']);
@@ -220,4 +245,4 @@ return async function docx(m,nativeSong=null){
  return zip(files);
 }
 }
-if(typeof module!=='undefined')module.exports=makeDocx;
+if(typeof module!=='undefined'){module.exports=makeDocx;module.exports.crc=documentCRC}

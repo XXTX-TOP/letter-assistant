@@ -1,6 +1,16 @@
 // All fixtures here are synthetic. Do not commit local documents or screenshots.
 'use strict';
 require('./hosted-only.cjs');
+{
+ const crc=require('../src/docx.js').crc;
+ for(const count of [0,1,2,3,6,7,8,9,15,16,31,256,1033,99999]){
+  const data=Buffer.alloc(count+9).map((_,i)=>((i*191)^i>>>5)&255).subarray(9);
+  let check=-1;
+  for(const byte of data){check^=byte;for(let i=0;i<8;i++)check=(check&1?0xedb88320:0)^(check>>>1)}
+  if(crc(data)!==check)throw Error('DOCX checksum mismatch '+count);
+ }
+ if((~crc(Buffer.from('123456789'))>>>0)!==0xcbf43926)throw Error('CRC32 vector mismatch');
+}
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {execFileSync}=require('node:child_process');

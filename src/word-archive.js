@@ -5,17 +5,7 @@ const wordArchive=(()=>{
  const unsupported='不支持加密、多卷或 ZIP64 文档，请使用普通 .docx 副本。';
  const ensure=(ok,reason=bad)=>{if(!ok)throw new Error(reason)};
  const decode=new TextDecoder('utf-8',{fatal:true});
- let crcTable;
- function crc(bytes){
-  if(!crcTable)crcTable=Uint32Array.from({length:256},(_,i)=>{
-   let v=i;
-   for(let j=0;j<8;j++)v=v&1?0xedb88320^(v>>>1):v>>>1;
-   return v>>>0;
-  });
-  let n=-1;
-  for(let i=0;i<bytes.length;i++)n=crcTable[(n^bytes[i])&255]^(n>>>8);
-  return ~n>>>0;
- }
+ const crc=bytes=>~documentCRC(bytes)>>>0;
  function parseXML(text){
   ensure(!/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(text),'此文档包含不支持的 XML 声明。');
   const doc=new DOMParser().parseFromString(text,'application/xml');
