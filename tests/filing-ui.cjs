@@ -18,6 +18,20 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
   };
   const datafile=pathToFileURL(path.resolve(process.argv[2])).href;
   await p.goto(datafile);await p.waitForSelector('.paper');await p.evaluate(()=>document.fonts.ready);
+  const workerCheck=await p.evaluate(async()=>{
+   const real=window.Worker;let starts=0;
+   window.Worker=class extends real{constructor(...args){super(...args);starts++}};
+   try{
+    const one=new Uint8Array(1024*1024).fill(59);
+    const first=await filing.digest(new Blob([one.subarray(0,65)]));
+    const before=starts;
+    const big=new Blob([...Array(17).fill(one),one.subarray(0,65)]);
+    Object.defineProperty(big,'arrayBuffer',{value(){throw Error('whole-file read')}});
+    const second=await filing.digest(big);
+    return {first,second,before,starts};
+   }finally{window.Worker=real}
+  });
+  assert.deepEqual(workerCheck,{first:hash(Buffer.alloc(65,59)),second:hash(Buffer.alloc(17*1024*1024+65,59)),before:0,starts:1});
   assert.equal(await p.evaluate(()=>!!filing.database),false,'startup should not touch the archive');
   await p.fill('#subject','关于示例项目进度的函');await p.fill('#seq','8');
   await p.fill('#body','请协助核对进度。');

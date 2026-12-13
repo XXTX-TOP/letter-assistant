@@ -23,6 +23,12 @@ thread=('layout.js','font-library.js','marks.js','letter.js','project-docx.js','
 worker="'use strict';\n"+'\n'.join((src/p).read_text(encoding='utf-8') for p in thread)
 assert '</script' not in worker.lower()
 html=html.replace('%%EXPORT_THREAD%%',worker)
+from hashlib import sha256
+checksum=(src/'vendor/sha256.min.js').read_bytes().replace(b'\r\n',b'\n')
+assert sha256(checksum).hexdigest()=='792c87cfbc183908a9ac5f7d4d517bfa95b1fcf3011274efa7cfd0388ee473a4'
+digest_worker=checksum.decode()+'\n'+(src/'ledger-digest-worker.js').read_text(encoding='utf-8')
+assert '</script' not in digest_worker.lower()
+html=html.replace('%%HASH_THREAD%%',digest_worker)
 html=html.replace('%%FACES%%',json.dumps(json.loads((src/'faces.json').read_text(encoding='utf-8')),ensure_ascii=False,separators=(',',':')))
 for token,name in [('WORKSPACE_CSS','workspace.css'),('REGISTER_CSS','register.css'),('WORKSPACE_NAV','workspace-nav.html'),('WORKSPACE_ICONS','workspace-icons.svg')]:
     html=html.replace('%%'+token+'%%',(src/name).read_text(encoding='utf-8'))
@@ -48,6 +54,7 @@ if native:
 html=html.replace('%%EXTRA%%',json.dumps(json.loads((src/'extra.json').read_text(encoding='utf-8'))))
 html=html.replace('%%FOOTER%%',json.dumps((src/'footer.xml').read_text(encoding='utf-8'),ensure_ascii=False))
 notices='\n'.join((root/'fonts'/n).read_text(encoding='utf-8') for n in LICENSES)
+notices+='\njs-sha256 1.1.0\n'+(src/'vendor/sha256-LICENSE.txt').read_text(encoding='utf-8')
 notices+='\nfflate 0.8.4 · inflateSync\n'+(src/'vendor/fflate-LICENSE.txt').read_text(encoding='utf-8')
 html=html.replace('</body>', '<!--\n'+notices.replace('--','- -')+'\n-->\n</body>')
 (dist/'LetterAssistant.html').write_bytes(html.encode('utf-8'))

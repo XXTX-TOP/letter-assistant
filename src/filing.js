@@ -51,9 +51,40 @@ const filing=(()=>{
  const read=(store,key)=>transaction([store],(s,next)=>next(s(store).get(key)));
  const summary=async()=>{const rows=await transaction(['rows'],(s,n)=>n(s('rows').index('archived').getAll()));return rows.reverse()};
  const history=id=>transaction(['log'],(s,n)=>n(s('log').getAll(IDBKeyRange.bound([id,0],[id,Number.MAX_SAFE_INTEGER]))));
- async function digest(blob){
+ // Small outputs stay on native Web Crypto. Serialize large digest jobs on
+ // one idle-expiring worker so that concurrent saves don't multiply buffers.
+ let hasher=null,digestChain=Promise.resolve(),digestTimer=0;
+ function stopHasher(){clearTimeout(digestTimer);hasher?.terminate();hasher=null}
+ async function smallDigest(blob){
   const bytes=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());
   return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+ }
+ async function streamedDigest(blob){
+  clearTimeout(digestTimer);
+  if(!hasher){
+   const url=URL.createObjectURL(new Blob([$('ledgerDigestSource').textContent],{type:'text/javascript'}));
+   try{hasher=new Worker(url,{name:'存档校验'})}
+   catch(_){return smallDigest(blob)}
+   finally{URL.revokeObjectURL(url)}
+  }
+  const worker=hasher;
+  try{
+   const hex=await new Promise((ok,fail)=>{
+    worker.onmessage=e=>ok(e.data);worker.onerror=worker.onmessageerror=()=>fail(Error('校验任务未完成。'));
+    digestTimer=setTimeout(()=>fail(Error('校验超时，请检查磁盘。')),180000);
+    worker.postMessage(blob);
+   });
+   ensure(/^[0-9a-f]{64}$/.test(hex),'读取文件时发生变化，请重新选择原文件。');
+   clearTimeout(digestTimer);digestTimer=setTimeout(stopHasher,15000);
+   return hex;
+  }catch(e){stopHasher();throw e}
+  finally{worker.onmessage=worker.onerror=worker.onmessageerror=null}
+ }
+ async function digest(blob){
+  if(blob.size<=16*1024*1024||typeof Worker==='undefined')return smallDigest(blob);
+  const result=digestChain.then(()=>streamedDigest(blob));
+  digestChain=result.then(()=>undefined,()=>undefined);
+  return result;
  }
  async function checked(sha){
   const blob=await read('payload',sha);
@@ -78,10 +109,14 @@ const filing=(()=>{
   const sha=bundle.file?await add(bundle.file):'';
   if(bundle.diskSha)ensure(sha===bundle.diskSha,'磁盘副本与归档文件摘要不符。');
   const draft=bundle.snapshot?await add(new Blob([bundle.snapshot.raw],{type:'application/json'})):'';
-  const photos=[];
+  const photos=[],seen=new Map();
   for(const url of bundle.snapshot?.pictures||[]){
-   const type=url.slice(5,url.indexOf(';'));
-   photos.push(await add(new Blob([from64(url)],{type})));
+   let id=seen.get(url);
+   if(!id){
+    const type=url.slice(5,url.indexOf(';'));
+    id=await add(new Blob([from64(url)],{type}));seen.set(url,id);
+   }
+   photos.push(id);
   }
   return {sha,draft,photos,pieces};
  }
@@ -93,7 +128,11 @@ const filing=(()=>{
  }
  async function draft(r){
   const raw=await (await checked(r.draft)).text(),photos=[];
-  for(const hash of r.photos)photos.push(await url(await checked(hash)));
+  const known=new Map();
+  for(const hash of r.photos){
+   if(!known.has(hash))known.set(hash,await url(await checked(hash)));
+   photos.push(known.get(hash));
+  }
   const d=JSON.parse(raw,(k,v)=>{
    if(k==='url'&&v&&typeof v==='object'){
     ensure(Number.isInteger(v.image)&&photos[v.image],'原图引用不完整。');return photos[v.image];
