@@ -26,10 +26,22 @@ base=Path(sys.argv[1])
 assert (base/'desktop.pdf').read_bytes().startswith(b'%PDF')
 d=json.loads((base/'desktop.json').read_text())
 assert d['marks']['body'][0][:4]==[1,5,3,'FF0000'] and d['footerMode']=='high'
+assert d['typography']['title']=='fang'
+w='{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
 for name,here,other in [('desktop','复核现场','查验现场'),('edited','查验现场','复核现场')]:
     with ZipFile(base/(name+'.docx')) as z:
         assert z.testzip() is None
         text=''.join(ET.fromstring(z.read('word/document.xml')).itertext())
         assert here in text and other not in text
+        table = ET.fromstring(z.read('word/fontTable.xml'))
+        embedded = {f.get(w+'name'):f.find(w+'embedRegular') for f in table if f.find(w+'embedRegular') is not None}
+        assert 'Letter Fang' in embedded and '仿宋_GB2312' not in embedded
+        entry=embedded['Letter Fang']
+        key=bytes.fromhex(entry.get(w+'fontKey').strip('{}').replace('-',''))[::-1]
+        data=bytearray(z.read('word/fonts/font1.odttf'))
+        for i in range(32):
+            data[i]^=key[i%16]
+        assert data==Path('fonts/LetterFang.ttf').read_bytes()
+print('Verified the embedded OFL fallback in the saved Word and edited copy')
 print('Original file and modified copy verified independently')
 PY

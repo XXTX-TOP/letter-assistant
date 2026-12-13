@@ -4,6 +4,7 @@
     var opened=0
     var saved=[String]()
     var pdfDone=false
+    var fangPrompts=0
     func webView(_ w:WKWebView,didFinish navigation:WKNavigation!) {
 #if compiler(>=6.2)
         guard #available(macOS 26, *) else {exit(3)}
@@ -121,10 +122,21 @@
                 print("AppKit search, template selection, font, bold, underline, red, paper and footer passed")
                 press("save")
                 try await waitFor("save draft"){self.saved.contains("json")}
+                // Explicitly choose an unavailable private face. Cancel first
+                // and verify that the draft is intact and no file was written.
+                try await check("!personalFonts.hasOriginalFang()")
+                press("export")
+                try await waitFor("cancel font fallback"){self.fangPrompts==1}
+                try await check("!$('export').disabled && getDraft().typography?.title==='fang'")
+                require(!self.saved.contains("docx"),"export cancelled")
+                try await waitFor("retry export"){toolbar("export").isEnabled}
                 press("export")
                 try await waitFor("Word"){self.saved.contains("docx")}
+                require(self.fangPrompts==2,"explicit fallback for Word")
                 press("printPdf")
                 try await waitFor("PDF"){self.pdfDone}
+                require(self.fangPrompts==3,"explicit fallback for PDF")
+                print("Cancelled unavailable font once, then confirmed Word and PDF with OFL fallbacks")
                 press("fresh")
                 try await check("$('body').value===''")
                 openURLs=[URL(fileURLWithPath:"desktop.json")]
