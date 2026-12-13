@@ -124,7 +124,7 @@ struct MacRelease {
         guard bundle.standardizedFileURL.path == bundle.resolvingSymlinksInPath().path,
               try metadata(bundle) == version,
               Bundle(url:bundle)?.executableArchitectures?.contains(where: { $0.int32Value == machine }) == true else { throw Problem.package }
-        for file in ["LetterAssistant.html","Fang.ttf","Song.ttf","update-ed25519.pub"] {
+        for file in ["LetterAssistant.html","LetterFang.ttf","Song.ttf","update-ed25519.pub"] {
             guard FileManager.default.isReadableFile(atPath: bundle.appendingPathComponent("Contents/Resources/"+file).path) else { throw Problem.package }
         }
         try run("/usr/bin/codesign",["--verify","--deep","--strict",bundle.path])

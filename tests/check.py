@@ -37,7 +37,7 @@ for fn in sys.argv[1:]:
         table=[f for f in table if f.find(w+'embedRegular') is not None]
         assert len(table)==2
         assert '宋体' in [r.get(w+'eastAsia') for r in t.iter(w+'rFonts')]
-        assert table[0].get(w+'name')=='仿宋_GB2312'
+        assert table[0].get(w+'name') in ('仿宋_GB2312','Letter Fang')
         assert sig.find('.//'+w+'rFonts').get(w+'eastAsia')=='仿宋_GB2312'
         for i,f in enumerate(table):
             guid=f.find(w+'embedRegular').get(w+'fontKey').strip('{}').replace('-','')
@@ -45,8 +45,13 @@ for fn in sys.argv[1:]:
             data=bytearray(z.read('word/fonts/font%d.odttf'%(i+1)))
             for j in range(32):
                 data[j]^=key[j%16]
-            if i==1 and f.get(w+'name')=='宋体':
+            if i==0 and f.get(w+'name')=='仿宋_GB2312':
+                from hashlib import sha256
+                import json
+                faces=json.loads((root/'src/faces.json').read_text(encoding='utf8'))
+                assert sha256(data).hexdigest()==next(row['sha'] for row in faces if row['id']=='fang')
+            elif i==1 and f.get(w+'name')=='宋体':
                 assert data[:4]==bytes([0,1,0,0]) and b'SimSun'.decode().encode('utf-16-be') in data
             else:
-                assert data==(root/'fonts'/('Fang.ttf','Song.ttf')[i]).read_bytes()
+                assert data==(root/'fonts'/('LetterFang.ttf','Song.ttf')[i]).read_bytes()
     print(fn,'OOXML and both complete font files verified')

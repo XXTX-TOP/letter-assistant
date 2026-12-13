@@ -1,5 +1,7 @@
 """Make a private portable plugin from an explicit resource list. No history or drafts."""
 import json
+from distribution_fonts import check_distribution
+check_distribution()
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -22,7 +24,7 @@ with ZipFile(target,"w",ZIP_DEFLATED) as out:
                  "src/contract-text.js", "src/contract.js", "src/contract-print.js", "src/resident.js", "src/forms.js", "src/forms-layout.js", "src/project.js", "src/project-docx.js",
                  "src/assets/contract-service.jpg", "src/assets/contract-job.jpg", "src/assets/contract-watermark.jpg",
                  "src/assets/request-brand.jpg", "src/assets/record-brand.png", "src/assets/record-key.png",
-                 "src/extra.json", "fonts/Fang.ttf", "fonts/Song.ttf", "fonts/Font-notice.txt", "fonts/Noto-OFL.txt"):
+                 "src/extra.json", "fonts/LetterFang.ttf", "fonts/Song.ttf", "fonts/Font-notice.txt", "fonts/Noto-OFL.txt", "fonts/Zhuque-OFL.txt"):
         out.write(root/name, str(skill/"engine"/name))
     # Derive the fallback from the same writer. Ship XML only. The portable font files above are reused.
     with TemporaryDirectory() as tmp:

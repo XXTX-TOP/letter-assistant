@@ -1,4 +1,17 @@
-仿宋_GB2312.ttf | FangSong_GB2312
-(C) Copyright GreatWall Computer Co. 1994
-项目使用者提供的字体原文件，限本项目使用。公开分发前请核实相应许可。
-SHA256 fef7cf991b458cabd184b73378918d9d15429010e1d6c804f08d394395c3c3b4
+Letter Fang and Letter Song are redistributed under the SIL Open Font License 1.1.
+No personal font binaries are included in these distributions.
+
+Letter Fang is an OFL subset and renamed derivative of Zhuque Fangsong,
+copyright 2023 Zhejiang JadeFoci Techonology Co. LTD (JadeFoci).
+Upstream release https://github.com/TrionesType/zhuque/releases/tag/v0.212
+The release archive SHA-256 is bb8b661a7643d2296a72d9d10530a00949419c4e527fb61783f73c2ba1a8c062.
+The original TTF SHA-256 is 558c62730844fe54ba220146ed62f859d4e2880188d92d985f8921c6e3743bc4.
+Changes are documented in packaging/prepare_open_font.py. The subset keeps
+available GB2312 characters and non-Han BMP symbols, drops hinting, and
+has a different family name. See Zhuque-OFL.txt for the full license.
+The Letter Fang SHA-256 is f65fc45e6ac03f1bb846f5b11ddb2c6b5c5d4f3ccbeefe9e60eef11c5b58d39e.
+
+Letter Song is the existing OFL Song substitute in this project.
+Copyright 2012 Google Inc. and (c) 2017-2024 Adobe (http://www.adobe.com/).
+See Noto-OFL.txt for the full license.
+The Letter Song SHA-256 is bcbe047f44c0b3bce2a129e4f515072e1e91e563d3a84e3c6b208a1ac54beaef.

@@ -77,7 +77,7 @@ def plain(source, folder):
     parts["word/media/image4.jpeg"]=(ENGINE/"src/logo.jpg").read_bytes()
     attrs="{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
     fonts=ET.fromstring(parts["word/fontTable.xml"]).iter(attrs+"embedRegular")
-    for n,face in enumerate(("Fang.ttf","Song.ttf"),1):
+    for n,face in enumerate(("LetterFang.ttf","Song.ttf"),1):
         key=bytes.fromhex(next(fonts).get(attrs+"fontKey").strip("{}").replace("-",""))[::-1]
         raw=bytearray((ENGINE/"fonts"/face).read_bytes())
         for j in range(32):

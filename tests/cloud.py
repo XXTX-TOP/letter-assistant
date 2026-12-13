@@ -18,7 +18,11 @@ with TemporaryDirectory() as tmp:
     folder = Path(tmp)
     with ZipFile(archive) as z:
         assert z.testzip() is None
-        assert not any(n.endswith((".docx",".pdf",".草稿.json")) for n in z.namelist())
+        assert not any(n.lower().endswith((".doc",".docx",".pdf",".草稿.json")) for n in z.namelist())
+        fonts = [n for n in z.namelist() if n.lower().endswith((".ttf",".ttc",".otf",".woff",".woff2"))]
+        assert len(fonts)==2 and {Path(f).name for f in fonts}=={"LetterFang.ttf","Song.ttf"}
+        for name in fonts:
+            assert z.read(name)==(repo/"fonts"/Path(name).name).read_bytes()
         z.extractall(folder)
     cwd = folder/"skills/work-contact-letter"
     plugin = json.loads((folder/".codex-plugin/plugin.json").read_text(encoding="utf-8"))

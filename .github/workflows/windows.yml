@@ -23,6 +23,8 @@ jobs:
           gh release download "v$version" -p '*-Setup.exe' -p '*-Daily.html' -p 'SHA256SUMS.txt'
       - name: Verify both installers on Windows
         run: |
+          python build.py
+          if ($LASTEXITCODE) { throw 'OFL allowlist or editor build failed' }
           node tests/letter.cjs
           if ($LASTEXITCODE) { throw 'Letter fields failed' }
           npm install --no-save --ignore-scripts playwright-core@1.55.0
@@ -42,6 +44,7 @@ jobs:
             if ($proc.ExitCode -ne 0) { throw 'Installation failed' }
             if (!(Test-Path "$dir\LetterAssistant.exe")) { throw 'Missing launcher' }
             if (!(Test-Path "$dir\LetterAssistant.html")) { throw 'Missing editor' }
+            if ((Get-FileHash "$dir\LetterAssistant.html").Hash -ne (Get-FileHash 'dist\LetterAssistant.html').Hash) { throw 'Unexpected editor or font payload' }
             $shortcut = Join-Path ([Environment]::GetFolderPath('Desktop')) '工作联系函助手.lnk'
             if (!(Test-Path $shortcut)) { throw 'Desktop shortcut missing' }
             node tests/windows.cjs "$dir\LetterAssistant.html"

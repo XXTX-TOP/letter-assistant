@@ -2,6 +2,8 @@ from pathlib import Path
 from base64 import b64encode
 import json
 import sys
+from distribution_fonts import check_distribution, LICENSES
+check_distribution()
 root=Path(__file__).resolve().parent
 src=root/'src'
 dist=root/'dist'
@@ -25,7 +27,7 @@ html=html.replace('%%WORD_PANEL%%',(src/'word-panel.html').read_text(encoding='u
 html=html.replace('%%PROJECT_UI%%',(src/'project-panel.html').read_text(encoding='utf-8'))
 html=html.replace('%%PROJECT_CSS%%',(src/'project-panel.css').read_text(encoding='utf-8'))
 for name,path in [('CTANNUAL',src/'assets/contract-service.jpg'),('CTJOB',src/'assets/contract-job.jpg'),('CTWATER',src/'assets/contract-watermark.jpg'),
-                  ('REQUESTMARK',src/'assets/request-brand.jpg'),('RECORDMARK',src/'assets/record-brand.png'),('RECORDKEY',src/'assets/record-key.png'),('LOGO',src/'logo.jpg'),('BRAND',root/'packaging/brand.png'),('SONG',root/'fonts/Song.ttf'),('FANG',root/'fonts/Fang.ttf')]:
+                  ('REQUESTMARK',src/'assets/request-brand.jpg'),('RECORDMARK',src/'assets/record-brand.png'),('RECORDKEY',src/'assets/record-key.png'),('LOGO',src/'logo.jpg'),('BRAND',root/'packaging/brand.png'),('SONG',root/'fonts/Song.ttf'),('FANG',root/'fonts/LetterFang.ttf')]:
     token='%%'+name+'%%'
     if native and name in ('SONG','FANG'):
         html=html.replace('data:font/ttf;base64,'+token, 'letterfont://local/'+path.stem)
@@ -35,10 +37,10 @@ if native:
     html=html.replace('</style>',(src/'mac-workspace.css').read_text(encoding='utf-8')+'\n</style>',1)
     html=html.replace('font-src data:;', 'font-src letterfont:;')
     assert 'data:font/' not in html
-    assert all('letterfont://local/'+key in html for key in ('Song','Fang'))
+    assert all('letterfont://local/'+key in html for key in ('Song','LetterFang'))
 html=html.replace('%%EXTRA%%',json.dumps(json.loads((src/'extra.json').read_text(encoding='utf-8'))))
 html=html.replace('%%FOOTER%%',json.dumps((src/'footer.xml').read_text(encoding='utf-8'),ensure_ascii=False))
-notices='\n'.join((root/'fonts'/n).read_text(encoding='utf-8') for n in ('Noto-OFL.txt','Font-notice.txt'))
+notices='\n'.join((root/'fonts'/n).read_text(encoding='utf-8') for n in LICENSES)
 notices+='\nfflate 0.8.4 · inflateSync\n'+(src/'vendor/fflate-LICENSE.txt').read_text(encoding='utf-8')
 html=html.replace('</body>', '<!--\n'+notices.replace('--','- -')+'\n-->\n</body>')
 (dist/'LetterAssistant.html').write_bytes(html.encode('utf-8'))

@@ -3,7 +3,7 @@ from pathlib import Path
 import shutil
 base=Path(__import__('sys').argv[1])
 base.mkdir(exist_ok=True)
-for f in ['fonts/Fang.ttf','fonts/Song.ttf','dist/macos/LetterAssistant.html']:
+for f in ['fonts/LetterFang.ttf','fonts/Song.ttf','dist/macos/LetterAssistant.html']:
  shutil.copyfile(f,base/Path(f).name)
 p=Path('packaging/main.swift').read_text()
 # An isolated runner has no Office installation. Accept only the built-in font prompt.

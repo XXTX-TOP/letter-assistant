@@ -1,12 +1,11 @@
-// Only the optional local run uses a private directory. CI exercises the base
-// fonts and validates how the offline editor handles an unavailable family.
+// Exercise the public fonts and a missing local library. Never load personal files in CI.
 'use strict';
 require('./hosted-only.cjs');
 const {chromium}=require('playwright-core');
 const assert=require('node:assert/strict');
 const path=require('node:path'),os=require('node:os'),fs=require('node:fs/promises');
 const {pathToFileURL}=require('node:url');
-const list=require('../src/faces.json'),fontDir=process.env.QA_FONT_DIR;
+const list=require('../src/faces.json');
 (async()=>{
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'letter-faces-'));
  const browser=await chromium.launch({channel:process.argv[3]||'msedge',headless:true});
@@ -22,7 +21,7 @@ const list=require('../src/faces.json'),fontDir=process.env.QA_FONT_DIR;
   await p.goto(pathToFileURL(process.argv[2]).href);await ready();
   await p.click('#fontToggle');
   assert.equal(await p.locator('#fontTitle option').count(),16);
-  assert.equal(await p.locator('#fontCount').innerText(),'本机 1 / 15 款');
+  assert.equal(await p.locator('#fontCount').innerText(),'本机 0 / 15 款');
   const upload=async(files,n)=>{
    const cho=p.waitForEvent('filechooser');await p.click('#fontPick');
    await (await cho).setFiles(files);
@@ -32,36 +31,21 @@ const list=require('../src/faces.json'),fontDir=process.env.QA_FONT_DIR;
   const wrong={name:'simsun.ttf',mimeType:'font/ttf',buffer:Buffer.alloc(127)};
   assert.match(await upload([wrong],0),/跳过 1 个/);
   const all=new Set(list.map(x=>x.source));assert.equal(all.size,14);
-  if(fontDir){
-   const note=await upload([...all].map(name=>path.resolve(fontDir,name)),14);
-   assert.doesNotMatch(note,/本次窗口/);console.log(note);
-   await p.reload();await ready();await p.click('#fontToggle');
-   assert.equal(await p.locator('#fontCount').innerText(),'本机 15 / 15 款');
-   const failed=[];
-   for(const {id,title} of list){
-    await p.selectOption('#fontTitle',id);
-    const ok=await p.evaluate(async id=>(await personalFonts.ensure([id]))[0],id);
-    if(!ok)failed.push(title);
-   }
-   assert.deepEqual(failed,[]);
-   const live=await p.evaluate(()=>[...document.fonts].filter(f=>f.family.startsWith('LA_')).length);
-   assert(live<=4,'unbounded face cache: '+live);
-   console.log('14 files verified, 15 faces decoded after reload. Cached',live);
-  }else{
-   await p.selectOption('#fontBody','fzLi');
-   await p.waitForFunction(()=>$('fontStatus').textContent.includes('暂用备用字体'));
-  }
+  assert.equal(await p.evaluate(()=>personalFonts.hasOriginalFang()),false);
+  assert.match(await p.locator('#bodyFont').innerText(),/开源备用/);
+  await p.selectOption('#fontBody','fzLi');
+  await p.waitForFunction(()=>$('fontStatus').textContent.includes('暂用备用字体'));
   await p.click('#fontReset');await p.click('#fontDismiss');
   await p.fill('#subject','关于样式复核的函');await p.fill('#body','核对文字样式。');
   const select=async(sel,a,b)=>p.locator(sel).evaluate((el,[a,b])=>{el.focus();el.setSelectionRange(a,b)},[a,b]);
   await select('#body',2,4);await p.click('#fontToggle');
-  await p.selectOption('#fontTitle',fontDir?'fzTitle':'fang');
+  await p.selectOption('#fontTitle','fang');
   await p.selectOption('#fontBody','fang');
-  await p.selectOption('#fontRange',fontDir?'kai':'fang');
+  await p.selectOption('#fontRange','fang');
   await p.click('#fontDismiss');await ready();
   const draft=await p.evaluate(()=>{remember();return getDraft()});
-  assert.deepEqual(draft.typography,{title:fontDir?'fzTitle':'fang',body:'fang'});
-  assert.deepEqual(draft.marks.body,[[2,4,0,'',fontDir?'kai':'fang']]);
+  assert.deepEqual(draft.typography,{title:'fang',body:'fang'});
+  assert.deepEqual(draft.marks.body,[[2,4,0,'','fang']]);
   assert(!JSON.stringify(draft).includes('ttf'));
   await p.reload();await ready();
   assert.deepEqual(await p.evaluate(()=>getDraft().marks),draft.marks);
@@ -77,7 +61,7 @@ const list=require('../src/faces.json'),fontDir=process.env.QA_FONT_DIR;
   for(const field of await input.all()){
    const s=await field.inputValue(),start=s.indexOf('文字');if(start<0)continue;
    await field.evaluate((el,i)=>{el.focus();el.setSelectionRange(i,i+2)},start);
-   await p.click('#fontToggle');await p.selectOption('#fontRange',fontDir?'fzQi':'kai');await p.click('#fontDismiss');
+   await p.click('#fontToggle');await p.selectOption('#fontRange','kai');await p.click('#fontDismiss');
    edited=true;break;
   }
   assert(edited);
@@ -97,10 +81,34 @@ with zipfile.ZipFile(sys.argv[1]) as a,zipfile.ZipFile(sys.argv[2]) as b:
     for n in a.namelist():
         if n.endswith('.odttf'):assert a.read(n)==b.read(n)
     names={f.get(w+'name') for f in E.fromstring(a.read('word/fontTable.xml')) if f.find(w+'embedRegular') is not None}
-    assert '方正大标宋简体' not in names and '仿宋_GB2312' in names
-    if sys.argv[3]=='方正启体简体': assert '楷体_GB2312' in names
-`,doc,copy,fontDir?'方正启体简体':'楷体_GB2312']);
+    assert 'Letter Fang' in names and not ({'仿宋_GB2312','方正大标宋简体','楷体_GB2312'} & names)
+`,doc,copy,'楷体_GB2312']);
   assert.deepEqual(errors,[]);
-  console.log('Offline font picker, draft roundtrip, selective embedding and source copy passed');
+  // In this disposable test page only, register the licensed public font as
+  // the local fixture. Exercise import, default selection and persisted reload
+  // without placing an owner's font file on the runner.
+  const fixture=await fs.readFile(path.join(__dirname,'../fonts/LetterFang.ttf'));
+  const fingerprint=require('node:crypto').createHash('sha256').update(fixture).digest('hex');
+  const current=list.find(row=>row.id==='fang');
+  const original=await fs.readFile(process.argv[2],'utf8');
+  const changed=original.replace(JSON.stringify(current),JSON.stringify({...current,sha:fingerprint,bytes:fixture.length}));
+  assert(changed!==original,'test catalog was not isolated');
+  const target=path.join(root,'isolated-licensed-fixture.html');
+  await fs.writeFile(target,changed);
+  await p.goto(pathToFileURL(target).href);await ready();await p.click('#fontToggle');
+  assert.equal(await p.evaluate(()=>personalFonts.hasOriginalFang()),false);
+  const note=await upload([{name:'fixture.ttf',mimeType:'font/ttf',buffer:fixture}],1);
+  assert.doesNotMatch(note,/本次窗口/);
+  await p.reload();await ready();
+  assert.equal(await p.evaluate(()=>personalFonts.hasOriginalFang()),true);
+  assert.equal(await p.evaluate(()=>getComputedStyle(document.querySelector('.paper')).fontFamily.includes('LA_fang')),true);
+  const name=await p.evaluate(async()=>{
+   const file=new File([await docx(model())],'fixture.docx');
+   const data=await wordArchive.open(file);
+   return new TextDecoder().decode(data.read('word/fontTable.xml'));
+  });
+  assert(name.includes('仿宋_GB2312')&&!name.includes('Letter Fang'));
+  assert.deepEqual(errors,[]);
+  console.log('Public fallback, missing files, source preservation and local selection with an OFL fixture passed');
  }finally{await browser.close();await fs.rm(root,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exitCode=1});

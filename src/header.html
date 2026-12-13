@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="data:image/png;base64,%%BRAND%%">
 <title>工作联系函助手 · 北方物业</title>
 <style>
-@font-face{font-family:"FangSong_GB2312";src:url("data:font/ttf;base64,%%FANG%%") format("truetype")}
+@font-face{font-family:"Letter Fang";src:url("data:font/ttf;base64,%%FANG%%") format("truetype")}
 @font-face{font-family:"Letter Song";src:url("data:font/ttf;base64,%%SONG%%") format("truetype")}
 *{box-sizing:border-box}
 body{margin:0;color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:#fff;min-width:320px}
@@ -81,7 +81,7 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 #sheets{width:max-content;margin:0 auto}#measure{position:fixed;top:0;left:-9999px;visibility:hidden;pointer-events:none}
 .frame{width:var(--paper-width);height:var(--paper-height);position:relative;background:white;box-shadow:0 2px 5px #25314415,0 0 0 1px #131c290e;margin-bottom:22px}
 .paper{transform:scale(var(--paper-scale,1));background:white;position:absolute;top:0;left:0;transform-origin:0 0;color:#101010;overflow:hidden}
-.paper,.flow{font-family:"FangSong_GB2312","OriginalSong","Letter Song","仿宋",FangSong,"仿宋_GB2312",STFangsong,"华文仿宋","Songti SC",SimSun,serif;font-size:14pt;line-height:26pt;overflow-wrap:anywhere;line-break:strict;word-break:normal}
+.paper,.flow{font-family:var(--face-fang,"Letter Fang"),"OriginalSong","Letter Song","仿宋",FangSong,"仿宋_GB2312",STFangsong,"华文仿宋","Songti SC",SimSun,serif;font-size:14pt;line-height:26pt;overflow-wrap:anywhere;line-break:strict;word-break:normal}
 .song,.lettername,.code,.offices,.subject,.pagenum{font-family:"OriginalSong","宋体",SimSun,"Letter Song","Songti SC",STSong,"华文宋体",serif}
 .headrule{height:42pt;border-bottom:.75pt solid #111;display:flex;align-items:flex-start}.headrule img{width:80.9pt;height:23.3pt}
 .lettername{font-size:22pt;text-align:center;line-height:35pt}.code{display:flex;align-items:baseline;justify-content:space-between;line-height:23pt;font-size:10.5pt;white-space:nowrap}.code .n{font-size:10pt}.code i{font-style:normal;font-family:"Segoe UI Symbol","Apple Symbols","DejaVu Sans",sans-serif}
@@ -279,7 +279,7 @@ if(!document.documentElement.dataset.theme)document.documentElement.dataset.them
 <label class="check"><input id="sync" type="checkbox" checked>落款日期与发文日期一致</label>
 <label class="field" id="ownDate" hidden><span>落款日期</span><input id="signDate" type="date" min="1900-01-01" max="9999-12-31"></label>
 <label class="field"><span>页脚版式</span><select id="footerMode"><option value="standard">标准 · 11 月原稿</option><option value="high">高位 · 8 月原稿</option><option value="classic">灰色加粗 · 4、6 月原稿</option></select></label>
-<label class="check"><input type="checkbox" id="embed" checked>将允许嵌入的字体保存到 Word</label><div class="hint">模板默认正文使用仿宋_GB2312，标题和表头使用宋体。可选用本机可嵌入的 SimSun 原文件，未加载时附带备用宋体。关闭嵌入可缩小文件。</div><button type="button" id="songPick">选择本机宋体文件（SimSun）</button><input id="songFile" type="file" accept=".ttc,.ttf" hidden><div class="hint">签发、签收栏保留空白。公司和部门同步用于表头及文末署名。</div>
+<label class="check"><input type="checkbox" id="embed" checked>将允许嵌入的字体保存到 Word</label><div class="hint">正文优先使用本机导入的仿宋_GB2312，缺少时用内置开源仿宋。标题和表头使用宋体。可选用本机可嵌入的 SimSun 原文件，未加载时附带备用宋体。关闭嵌入可缩小文件。</div><button type="button" id="songPick">选择本机宋体文件（SimSun）</button><input id="songFile" type="file" accept=".ttc,.ttf" hidden><div class="hint">签发、签收栏保留空白。公司和部门同步用于表头及文末署名。</div>
 </div></details>
 </form>
 </section>

@@ -93,8 +93,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         }
         let paths:[String],limit:Int
         switch url.absoluteString {
-        case "letterfont://local/Fang", "letterfont://local/Song":
-            let face = url.path == "/Fang" ? "Fang" : "Song"
+        case "letterfont://local/LetterFang", "letterfont://local/Song":
+            let face = url.path == "/LetterFang" ? "LetterFang" : "Song"
             paths=[page.deletingLastPathComponent().appendingPathComponent(face+".ttf").path]
             limit=50000000
         case "letterfont://local/simsun":

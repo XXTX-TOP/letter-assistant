@@ -38,8 +38,8 @@ $('songPick').onclick=()=>$('songFile').click();
 
 function readFont(i){
  const src=document.styleSheets[0].cssRules[i].style.getPropertyValue('src');
- if(src.includes('letterfont:'))return fontBytes(i?'Song':'Fang');
+ if(src.includes('letterfont:'))return fontBytes(i?'Song':'LetterFang');
  return from64(src.match(/base64,([A-Za-z0-9+/=]+)/)[1]);
 }
-const writeLetter=makeDocx(letterTools,{logo,projectWriter:writeProject,requestLogo,recordLogos,contractImages,extra:%%EXTRA%%,footerXml:%%FOOTER%%,readFont,readExtraFont:personalFonts.data});
+const writeLetter=makeDocx(letterTools,{logo,projectWriter:writeProject,requestLogo,recordLogos,contractImages,extra:%%EXTRA%%,footerXml:%%FOOTER%%,readFont,readExtraFont:personalFonts.data,hasOriginalFang:personalFonts.hasOriginalFang});
 const docx=m=>writeLetter(m,nativeSong);

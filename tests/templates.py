@@ -79,7 +79,7 @@ def check(template, lengths, points, media):
 if __name__=='__main__':
     for name,digest in [('src/footer.xml','7097559951c978a124b0bf5d4da7df816fff6d1fcc64d16123e020278e388ebc'),
                         ('src/logo.jpg','f096dc16457033158944c5273b18d36364ec569a3075b1095d595bb82885c8ef'),
-                        ('fonts/Fang.ttf','fef7cf991b458cabd184b73378918d9d15429010e1d6c804f08d394395c3c3b4'),
+                        ('fonts/LetterFang.ttf','f65fc45e6ac03f1bb846f5b11ddb2c6b5c5d4f3ccbeefe9e60eef11c5b58d39e'),
                         ('fonts/Song.ttf','bcbe047f44c0b3bce2a129e4f515072e1e91e563d3a84e3c6b208a1ac54beaef')]:
         assert hashlib.sha256((ROOT/name).read_bytes()).hexdigest()==digest, name
     if sys.argv[1:]:

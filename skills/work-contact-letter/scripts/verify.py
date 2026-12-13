@@ -276,7 +276,7 @@ def verify_fonts(d, doc):
     optional = {"fzQi": "方正启体简体", "kai": "楷体_GB2312", "zhong": "华文中宋", "nsun": "新宋体"}
     requested = set(d.get("typography", {}).values())
     requested.update(mark[4] for spans in d.get("marks", {}).values() for mark in spans if len(mark) == 5)
-    allowed = {"仿宋_GB2312", "宋体", "Letter Song"} | {optional[k] for k in requested if k in optional}
+    allowed = {"仿宋_GB2312", "Letter Fang", "宋体", "Letter Song"} | {optional[k] for k in requested if k in optional}
     rels = ET.fromstring(doc.read("word/_rels/fontTable.xml.rels"))
     bindings = {item.get("Id"): "word/" + item.get("Target", "") for item in rels
                 if item.get("Type") == r[1:-1] + "/font" and not item.get("TargetMode")}
@@ -299,6 +299,12 @@ def verify_fonts(d, doc):
             raise ValueError("内嵌字体数据不完整")
         for i in range(32):
             data[i] ^= key[i % 16]
+        if name in {"Letter Fang", "Letter Song"}:
+            from hashlib import sha256
+            licensed = {"Letter Fang": "f65fc45e6ac03f1bb846f5b11ddb2c6b5c5d4f3ccbeefe9e60eef11c5b58d39e",
+                        "Letter Song": "bcbe047f44c0b3bce2a129e4f515072e1e91e563d3a84e3c6b208a1ac54beaef"}
+            if sha256(data).hexdigest() != licensed[name]:
+                raise ValueError("备用字库与发行版不符")
         count = int.from_bytes(data[4:6], "big")
         if data[:4] != b"\x00\x01\x00\x00" or not 0 < count <= 1024 or 12+16*count > len(data):
             raise ValueError("无效的 TrueType 字体")
@@ -309,7 +315,7 @@ def verify_fonts(d, doc):
         size = int.from_bytes(data[tables[0]+12:tables[0]+16], "big")
         if size < 10 or start+size > len(data) or int.from_bytes(data[start+8:start+10], "big") & 0x206:
             raise ValueError("所选字体不支持可编辑嵌入")
-    if used != paths or "仿宋_GB2312" not in names or not names.intersection({"宋体", "Letter Song"}):
+    if used != paths or len(names.intersection({"仿宋_GB2312", "Letter Fang"})) != 1 or not names.intersection({"宋体", "Letter Song"}):
         raise ValueError("缺少基础字体或包含无引用的字体")
 
 

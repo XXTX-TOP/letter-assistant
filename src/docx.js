@@ -7,7 +7,7 @@ function from64(url){
  for(let i=0;i<raw.length;i++)data[i]=raw.charCodeAt(i);
  return data;
 }
-function makeDocx({esc,col,isHeading,picDimensions,levels},{logo,extra,footerXml,readFont,readExtraFont,projectWriter,requestLogo,recordLogos,contractImages}){
+function makeDocx({esc,col,isHeading,picDimensions,levels},{logo,extra,footerXml,readFont,readExtraFont,hasOriginalFang,projectWriter,requestLogo,recordLogos,contractImages}){
 const crcTable=Uint32Array.from({length:256},(_,i)=>{let v=i;for(let j=0;j<8;j++)v=v&1?0xedb88320^(v>>>1):v>>>1;return v>>>0});
 async function zipPayload(data,compress){
  const size=data.length;
@@ -79,17 +79,19 @@ function table(widths,rows,height=0,margin=60,borderless=false){
 // Only the final ZIP entry needs to survive an export. Share in-flight work per face
 // and discard failed reads so a later export can retry.
 const fontCache=[];
-function embeddedFace(i,guid,source,cache){
+function embeddedFace(i,guid,source,cache,personal=false){
  const entry=cache&&fontCache[i];
- if(entry&&entry.source===source)return entry.ready;
+ if(entry&&entry.source===source&&entry.personal===personal)return entry.ready;
  const ready=(async()=>{
-  const data=source?new Uint8Array(source):await readFont(i);
+  const raw=personal?await readExtraFont(fmt.faces.get('fang')):source;
+  if(personal&&!raw)throw Error('个人仿宋文件不可用，请重新导入并核对。');
+  const data=raw?new Uint8Array(raw):await readFont(i);
   const key=guid.replace(/-/g,'').match(/../g).reverse().map(h=>parseInt(h,16));
   for(let j=0;j<32;j++)data[j]^=key[j%16];
   return zipPayload(data,true);
  })();
  if(!cache)return ready;
- fontCache[i]={source,ready};
+ fontCache[i]={source,personal,ready};
  ready.catch(()=>{if(fontCache[i]?.ready===ready)fontCache[i]=null});
  return ready;
 }
@@ -102,6 +104,13 @@ async function addFonts(files,links,nativeSong,m){
  const ownSong=selected&&await readExtraFont(selected);
  if(ownSong)nativeSong=ownSong;
  const fonts=[['仿宋_GB2312','FangSong_GB2312','1E66E4F0-2C57-43A5-BFEC-6071388A3391'],['Letter Song','宋体','AC0D6E30-42BC-4016-BCBA-39401825992E']];
+ const ownFang=!!hasOriginalFang?.();
+ if(!ownFang){
+  // Preserve the template's requested family. Bind the OFL font by its
+  // real family name, with an alternate name entry for other computers.
+  fonts[0]=['Letter Fang','仿宋_GB2312',fonts[0][2]];
+  table.push('<w:font w:name="仿宋_GB2312"><w:altName w:val="Letter Fang"/><w:family w:val="roman"/></w:font>');
+ }
  if(nativeSong)fonts[1]=['宋体','SimSun',fonts[1][2]];
  else table.push('<w:font w:name="宋体"><w:altName w:val="Letter Song"/><w:family w:val="roman"/></w:font>');
  if(readExtraFont)for(const row of picked){
@@ -113,7 +122,7 @@ async function addFonts(files,links,nativeSong,m){
   const source=row?await readExtraFont(row):i===1?nativeSong:null;
   if(row&&!source)continue;
   const id=i+1,path='fonts/font'+id+'.odttf';
-  files.push(['word/'+path,await embeddedFace(i,guid,source,!row&&!(i===1&&ownSong))]);rs.push([id,'font',path]);
+  files.push(['word/'+path,await embeddedFace(i,guid,source,!row&&!(i===1&&ownSong),i===0&&ownFang)]);rs.push([id,'font',path]);
   table.push('<w:font w:name="'+name+'"><w:altName w:val="'+alt+'"/><w:family w:val="roman"/><w:embedRegular r:id="rId'+id+'" w:fontKey="{'+guid+'}" w:subsetted="0"/></w:font>');
  }
  links.push([links.length+1,'fontTable','fontTable.xml']);

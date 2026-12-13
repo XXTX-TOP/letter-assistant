@@ -4,7 +4,9 @@
 
 [首次性能检查](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49118115658)发现 100 页末段编辑 P95 比同机旧版增加 24.4%。长函现复用未变化段落、累计字数和已排页面。新增空行、删除末段、重复句子及 Unicode 边界测试，把增量结果与清空缓存后的完整排版逐页核对。[第一次复测](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49118731516)通过，空闲 JavaScript 堆增幅为 12.3%。随后改为按需加载合同、会议页眉和专用编辑控件，[再次复测](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49119689874)增幅降至 4.1%。
 
-[ff6acba 的三轮配对结果](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49120095010)如下。两版在同一 GitHub 托管 Chrome 环境交替运行，每列取三轮的中位数。不同运行器速度有差异，请只比较同一批次的两个版本。
+从更换开源仿宋起，跨版本比较时排除历史字体目录，两版均读取当前通过校验的同一套 OFL 字库。历史指标用于定位改动，发布版成绩以对应提交的 Actions 运行摘要为准。
+
+[更换字库前 ff6acba 的三轮配对结果](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49120095010)如下。两版在同一 GitHub 托管 Chrome 环境交替运行，每列取三轮的中位数。不同运行器速度有差异，请只比较同一批次的两个版本。
 
 | 指标 | v1.5.0 | 1.6.0 候选版 | 相对变化 |
 | --- | ---: | ---: | ---: |

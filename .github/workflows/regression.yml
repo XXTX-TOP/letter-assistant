@@ -63,7 +63,11 @@ jobs:
           test -n "$stable"
           echo "对照版本 $stable" >> "$GITHUB_STEP_SUMMARY"
           mkdir -p previous metrics/old metrics/new
-          git archive "$stable" | tar -x -C previous
+          git archive "$stable" -- . ':(exclude)fonts/**' | tar -x -C previous
+          cp -R fonts previous/
+          # Compare old engine code with identical, approved OFL assets.
+          sed -i 's@fonts/Fang.ttf@fonts/LetterFang.ttf@g' previous/build.py
+          echo "两版均使用已核验的同一套开源字体。" >> "$GITHUB_STEP_SUMMARY"
           python3 previous/build.py
           for i in 1 2 3; do
             LETTER_BASELINE=1 node tests/perf.cjs previous/dist/LetterAssistant.html chrome > "metrics/old/run$i.json"

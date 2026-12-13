@@ -103,7 +103,7 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
    <div id="dailyEnd" class="group"><output id="dailySummary" class="hint"></output>
     <div class="dailyActions">${button('dailyFillEnd','补齐合计')}${button('dailyCopyEnd','复制日报','')}</div>
     <details><summary>Word 字体与页码</summary><div class="group">
-     <label class="check"><input type="checkbox" id="dailyEmbed">嵌入仿宋_GB2312 和宋体</label>
+     <label class="check"><input type="checkbox" id="dailyEmbed">嵌入允许的仿宋和宋体</label>
      <label class="field"><span>页码</span><select id="dailyPage"><option value="none">不显示</option><option value="total">第 1 页 共 2 页</option><option value="dash">— 1 —</option></select></label>
     </div></details></div>`;
   $('dailyRate').textContent=api.rate(q)||'待计算';

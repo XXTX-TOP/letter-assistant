@@ -9,6 +9,7 @@ on:
       - 'fonts/**'
       - 'packaging/**'
       - 'build.py'
+      - 'distribution_fonts.py'
       - 'tests/native*'
       - 'tests/NativeDesktop*'
       - 'tests/desktop*'
@@ -58,6 +59,10 @@ jobs:
           codesign --verify --strict --deep "$app"
           test "$(lipo -archs "$app/Contents/MacOS/LetterAssistant")" = arm64
           cmp "$app/Contents/Resources/LetterAssistant.html" dist/macos/LetterAssistant.html
+          for file in LetterFang.ttf Song.ttf Noto-OFL.txt Zhuque-OFL.txt Font-notice.txt; do
+            cmp "$app/Contents/Resources/$file" "fonts/$file"
+          done
+          test ! -e "$app/Contents/Resources/Fang.ttf"
           cmp "$app/Contents/Resources/update-ed25519.pub" packaging/update-ed25519.pub
           open -n "$app"
           sleep 4
@@ -128,6 +133,10 @@ jobs:
           codesign --verify --strict --deep "$app"
           test "$(lipo -archs "$app/Contents/MacOS/LetterAssistant")" = x86_64
           cmp "$app/Contents/Resources/LetterAssistant.html" dist/macos/LetterAssistant.html
+          for file in LetterFang.ttf Song.ttf Noto-OFL.txt Zhuque-OFL.txt Font-notice.txt; do
+            cmp "$app/Contents/Resources/$file" "fonts/$file"
+          done
+          test ! -e "$app/Contents/Resources/Fang.ttf"
           cmp "$app/Contents/Resources/update-ed25519.pub" packaging/update-ed25519.pub
           open -n "$app"
           sleep 4

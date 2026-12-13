@@ -14,3 +14,8 @@ __pycache__/
 *.pem
 *.msi
 *.wixpdb
+# Only the two licensed fallback binaries belong in a distribution.
+*.[tT][tT][fFcC]
+*.[oO][tT][fFcC]
+!fonts/LetterFang.ttf
+!fonts/Song.ttf

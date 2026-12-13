@@ -17,6 +17,7 @@
             <File Id="Editor" Source="dist\LetterAssistant.html" />
             <File Id="FontNotice" Source="fonts\Font-notice.txt" />
             <File Id="FontLicense" Source="fonts\Noto-OFL.txt" />
+            <File Id="FangLicense" Source="fonts\Zhuque-OFL.txt" />
             <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="工作联系函助手 (ARM64)"
                       Target="[#Launcher]" WorkingDirectory="INSTALLDIR" Icon="AppIcon" />
             <Shortcut Id="StartShortcut" Directory="ProgramMenuFolder" Name="工作联系函助手 (ARM64)"

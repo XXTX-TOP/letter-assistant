@@ -208,7 +208,7 @@ projectUI=(()=>{
   if(items.get(kind).group==='工程管理表单')persist(prefix+'lastEngineering',kind);
   if(d?.contract)persist(contractKey,d.contract.type);
   if(active())write(d);
-  else{formatUI.forget();special?.write({});$('bodyFont').textContent='仿宋_GB2312 14 磅'}
+  else{formatUI.forget();special?.write({})}
   persist(lastKey,kind);render();editor.scrollTop=0;$('desk').scrollTop=0;
   if(supplied)flush();
   return true;

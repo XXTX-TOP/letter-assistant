@@ -10,7 +10,7 @@ const wordView=(()=>{
   const face=officeFaces.fromName(name);
   if(face&&face.id!=='sun'&&face.id!=='fang'){
    personalFonts.source(face.id);css.fontFamily=officeFaces.css(face.id);
-  }else if(/仿宋|fangsong/i.test(name))css.fontFamily='"FangSong_GB2312","仿宋","Letter Song",serif';
+  }else if(/仿宋|fangsong|Letter Fang/i.test(name))css.fontFamily='var(--face-fang,"Letter Fang"),"仿宋","Letter Song",serif';
   else if(/宋体|simsun/i.test(name))css.fontFamily='"OriginalSong","宋体",SimSun,"Letter Song",serif';
   else if(/楷体|kaiti/i.test(name))css.fontFamily='"楷体",KaiTi,"STKaiti",serif';
   else if(/黑体|hei/i.test(name))css.fontFamily='"黑体","PingFang SC",sans-serif';

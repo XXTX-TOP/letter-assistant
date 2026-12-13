@@ -7,7 +7,7 @@ const personalFonts=(()=>{
  const native=new Set(),stored=new Set(),temporary=new Map(),loaded=new Map(),pending=new Map(),failed=new Set();
  let requested=[],lastStyle='',sample='',db,library,frame=0;
  const reading=()=>document.body.classList.contains('reading');
- const has=row=>row.id==='fang'||native.has(row.sha)||stored.has(row.sha)||temporary.has(row.sha);
+ const has=row=>native.has(row.sha)||stored.has(row.sha)||temporary.has(row.sha);
  const options=[title,body,selection];
  for(const el of options){
   el.add(new Option(el===selection?'跟随所在段落':'按模板',''));
@@ -51,7 +51,6 @@ const personalFonts=(()=>{
  }
  async function data(row){
   if(get(row.id)!==row)return;
-  if(row.id==='fang')return readFont(0);
   await catalog();
   let raw=temporary.get(row.sha);
   if(!raw&&native.has(row.sha))raw=await fontBytes(row.sha); // verified by the native handler
@@ -65,7 +64,7 @@ const personalFonts=(()=>{
  function evict(){
   if(loaded.size<=4)return;
   for(const [id,face] of loaded){
-   if(requested.includes(id)||sample===id||loaded.size<=4)continue;
+   if(id==='fang'||requested.includes(id)||sample===id||loaded.size<=4)continue;
    document.fonts.delete(face);loaded.delete(id);
   }
  }
@@ -118,14 +117,16 @@ const personalFonts=(()=>{
  }
  function load(id){
   if(!valid(id)||failed.has(id))return false;
-  if(id==='fang'||loaded.has(id))return true;
+  if(loaded.has(id))return true;
   if(pending.has(id))return pending.get(id);
   const task=(async()=>{
    try{
     const raw=await data(get(id));
     if(!raw)throw Error('尚未导入');
     const face=await new FontFace('LA_'+id,previewBytes(id,raw)).load();
-    document.fonts.add(face);loaded.set(id,face);evict();redraw();return true;
+    document.fonts.add(face);loaded.set(id,face);
+    if(id==='fang')document.documentElement.style.setProperty('--face-fang','LA_fang');
+    evict();redraw();return true;
    }catch(_){
     failed.add(id);refresh();return false;
    }finally{pending.delete(id)}
@@ -133,15 +134,22 @@ const personalFonts=(()=>{
   pending.set(id,task);return task;
  }
  const ensure=ids=>Promise.all(ids.map(load));
+ const hasOriginalFang=()=>loaded.has('fang');
+ async function activateBase(){
+  await catalog();
+  if(has(get('fang')))await load('fang');
+  return hasOriginalFang();
+ }
  const style=document.createElement('style');
  document.head.appendChild(style);
  // Font files whose embedding bits prohibit distribution are replaced only for PDF output.
  const printRules=list.filter(row=>row.bits&2).map(row=>'--face-'+row.id+':OriginalSong;').join('');
- style.textContent=':root{--face-fang:FangSong_GB2312}body.pdfCapture{'+printRules+'}@media print{body{'+printRules+'}}';
+ style.textContent=':root{--face-fang:"Letter Fang"}body.pdfCapture{'+printRules+'}@media print{body{'+printRules+'}}';
  const family=id=>'var(--face-'+id+',LA_'+id+'),OriginalSong,"Letter Song",serif';
  function apply(m){
   const {title:t,body:b}=m.typography||{},key=(t||'')+'|'+(b||'');
-  const label=officeFaces.name(b,m.family||'仿宋_GB2312')+' '+(m.size||14)+' 磅';
+  const bodyName=officeFaces.name(b,m.family||'仿宋_GB2312');
+  const label=(bodyName==='仿宋_GB2312'&&!hasOriginalFang()?'仿宋（开源备用）':bodyName)+' '+(m.size||14)+' 磅';
   if($('bodyFont').textContent!==label)$('bodyFont').textContent=label;
   if(key!==lastStyle){
    for(const root of [$('sheets'),$('measure')]){
@@ -221,16 +229,16 @@ const personalFonts=(()=>{
     const raw=new Uint8Array(await file.arrayBuffer()),sha=await digest(raw);
     const rows=list.filter(row=>row.sha===sha);
     if(!rows.length){other++;continue}
-    if(!native.has(sha)&&rows[0].id!=='fang'){
+    if(!native.has(sha)){
      try{await access('put',raw,sha);stored.add(sha)}
      catch(_){temporary.set(sha,raw);session++}
     }
     accepted.add(sha);for(const row of rows)failed.delete(row.id);
    }
-   refresh();await ensure(requested);
+   refresh();await activateBase();await ensure(requested);
    status.textContent='已核对 '+accepted.size+' 个字库文件。'+(other?'跳过 '+other+' 个版本不匹配的文件。':'')+(session?session+' 个仅在本次窗口有效。':'');
   }catch(_){status.textContent='无法核对字体，请在本机应用或支持安全摘要的浏览器打开。'}
   finally{button.disabled=false}
  };
- return {apply,source,ready,data,catalog,ensure,has,close};
+ return {apply,source,ready,data,catalog,ensure,has,close,activateBase,hasOriginalFang};
 })();
