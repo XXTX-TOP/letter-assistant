@@ -75,6 +75,7 @@ def plain(source, folder):
     xml=replace(xml[:first.start()])+"".join(content)+replace(xml[closing.end():])
     parts["word/document.xml"]=xml.encode()
     parts["word/media/image4.jpeg"]=(ENGINE/"src/logo.jpg").read_bytes()
+    parts["word/media/color.svg"]=json.loads((ENGINE/"src/assets/brand-vectors.json").read_text(encoding="utf-8"))["color"].encode()
     attrs="{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
     fonts=ET.fromstring(parts["word/fontTable.xml"]).iter(attrs+"embedRegular")
     for n,face in enumerate(("LetterFang.ttf","Song.ttf"),1):

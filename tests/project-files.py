@@ -23,6 +23,17 @@ for i in range(int(sys.argv[2])):
                 assert link.attrib.get('TargetMode') != 'External'
                 target = posixpath.normpath(posixpath.join(posixpath.dirname(posixpath.dirname(rel)), link.attrib['Target']))
                 assert target in members, (rel, target)
+        for name in ('word/document.xml','word/header1.xml'):
+            if name not in members:
+                continue
+            xmlpart = ET.fromstring(doc.read(name))
+            for blip in xmlpart.iter('{http://schemas.openxmlformats.org/drawingml/2006/main}blip'):
+                ext = blip.find('.//{http://schemas.microsoft.com/office/drawing/2016/SVG/main}svgBlip')
+                if ext is None:
+                    continue
+                images = {q.get('Id'):q.get('Target') for q in ET.fromstring(doc.read('word/_rels/'+name.split('/')[-1]+'.rels'))}
+                attr = '{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed'
+                assert images[blip.get(attr)].endswith(('.jpeg','.png')) and images[ext.get(attr)].endswith('.svg')
         xml = ET.fromstring(doc.read('word/document.xml'))
         assert len(list(xml.iter(w+'sectPr'))) == 1
         if data.get('format') != 'project-document/v1':

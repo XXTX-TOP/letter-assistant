@@ -22,7 +22,7 @@ function buildWorkForm(d,api,{items,text,cnDate}){
   if(!plan.length)for(let i=0;i<def.capacity;i++)plan.push({i,day:'',area:'',workers:'',n:0});
   const printRow=r=>{
    const key='entries.'+r.i+'.';
-   return {height:Math.max(392,80+288*lines(r.workers,8)),area:r.area,cells:[
+   return {height:Math.max(377,80+288*lines(r.workers,8)),area:r.area,cells:[
     cell(r.day?month+String(Number(r.day)).padStart(2,'0')+'日':'',key+'days'),
     cell(r.area.replace(/[、，]/g,'\n'),key+'area'),cell(r.workers,key+'workers'),cell(times(r.n)),cell('')]};
   };
@@ -37,7 +37,9 @@ function buildWorkForm(d,api,{items,text,cnDate}){
    for(let i=0;i<rows.length;){
     let j=i+1;
     while(j<rows.length&&rows[i].area&&rows[j].area===rows[i].area)j++;
-    const needed=80+288*lines(rows[i].cells[1].paras[0].text,8);
+    const label=rows[i].cells[1].paras[0],length=lines(label.text,8);
+    if(length>j-i){label.size=10;label.line=224}
+    const needed=80+label.line*length;
     const spare=needed-rows.slice(i,j).reduce((t,r)=>t+r.height,0);
     if(spare>0)rows[j-1].height+=spare;
     merge(rows,1,i,j);i=j;
