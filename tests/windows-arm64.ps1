@@ -35,14 +35,26 @@ try {
   if ((Get-Item $launcher).VersionInfo.ProductVersion -ne $version) { throw 'Incorrect launcher version' }
   if ((Get-FileHash $editor).Hash -ne (Get-FileHash 'dist\LetterAssistant.html').Hash) { throw 'Wrong editor' }
   $shell = New-Object -ComObject WScript.Shell
+  $explorer = New-Object -ComObject Shell.Application
   foreach ($link in $shortcuts) {
     if (!(Test-Path -LiteralPath $link)) {
       Get-ChildItem -LiteralPath (Split-Path $link) -Filter '*.lnk' | ForEach-Object { Write-Host "$($_.Name): $($shell.CreateShortcut($_.FullName).TargetPath)" }
       Select-String -Path "$env:RUNNER_TEMP\msi-i.log" -Pattern 'ShortcutCreate|ShortcutRemove|CreateShortcuts|Warning 19' | Select-Object -Last 15
       throw "Shortcut missing $link"
     }
-    $target = $shell.CreateShortcut($link).TargetPath
-    if ($target -ne $launcher) { throw "Shortcut $link -> $target, expected $launcher" }
+    $folder = $explorer.NameSpace((Split-Path $link))
+    $target = $folder.ParseName((Split-Path $link -Leaf)).GetLink.Path
+    if (!$target) {
+      # The scripting host on non-Chinese runners may not open a Unicode shortcut path.
+      $copy = "$env:RUNNER_TEMP\check-link.lnk"
+      Copy-Item -LiteralPath $link -Destination $copy -Force
+      $target = $shell.CreateShortcut($copy).TargetPath
+    }
+    if ($target -ne $launcher) {
+      Select-String -Path "$env:RUNNER_TEMP\msi-i.log" -Pattern 'ShortcutCreate|CreateShortcuts|Warning 19' | Select-Object -Last 15
+      throw "Shortcut $link -> $target, expected $launcher"
+    }
+    Write-Host "$link points to $target"
   }
   $check = Start-Process $launcher -ArgumentList '/check' -PassThru -Wait
   if ($check.ExitCode) { throw "Native ARM64 launcher failed with $($check.ExitCode)" }
