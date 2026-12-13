@@ -28,6 +28,7 @@ const dispatchHub=(()=>{
    <button type="button" id="archiveReload" class="link">刷新</button>
    <button type="button" id="archiveManual">补录历史文书</button>
    <button type="button" id="archiveExport">导出筛选结果</button>
+   <button type="button" id="archiveBackup">备份与同步</button>
    <button type="button" id="archiveClose" class="link">关闭</button></div>
    <nav class="archiveActions" aria-label="台账视图">
    <button data-scope="all">全部成品</button><button data-scope="letters">工作联系函</button>
@@ -58,6 +59,7 @@ const dispatchHub=(()=>{
   for(const field of fields)$('archive'+field).oninput=()=>{if(discard()){shown=60;render(true)}};
   $('archiveClear').onclick=()=>{if(discard()){clear();render(true)}};
   $('archiveClose').onclick=close;
+  $('archiveBackup').onclick=()=>{if(discard())backupUI.open(pane,filtered.map(r=>r.id))};
   $('archiveReload').onclick=()=>{if(discard())refresh()};
   $('archiveManual').onclick=()=>{if(discard())form(null)};
   $('archiveExport').onclick=()=>{
@@ -83,6 +85,7 @@ const dispatchHub=(()=>{
  }
  function close(){
   if(!pane||pane.hidden||!discard())return;
+  if(backupUI.visible){backupUI.close();return}
   pane.hidden=true;requestToken++;rows=[];filtered=[];detail.replaceChildren();list.replaceChildren();
   $('filingButton').setAttribute('aria-expanded','false');
   (focusBefore?.isConnected?focusBefore:$('filingButton')).focus();
@@ -182,11 +185,11 @@ const dispatchHub=(()=>{
   const tools=el('div','archiveHead');
   if(r.sha)tools.append(control('取回成品',async()=>{
    const blob=await archive.checked(r.sha);
-   download(blob,r.name);message('已核对 SHA-256。取回副本不会增加发出记录。');
+   download(blob,archivePack.fileName(r));message('已核对 SHA-256。取回副本不会增加发出记录。');
   },'','archiveOriginal'));
   if(r.draft)tools.append(control('恢复编辑',()=>restoreDraft(r),'','archiveEdit'));
   else if(r.sha&&r.output==='Word 修订稿')tools.append(control('打开修订稿',async()=>{
-   const file=new File([await archive.checked(r.sha)],r.name);close();await importFiles([file]);
+   const file=new File([await archive.checked(r.sha)],archivePack.fileName(r));close();await importFiles([file]);
   }));
   tools.append(control(!r.sent&&!r.withdrawn?'登记发出':'登记跟进',()=>form(r),'primary','archiveAction'));
   detail.append(tools);
@@ -198,6 +201,7 @@ const dispatchHub=(()=>{
   }
   if(r.number&&rows.some(x=>x.id!==r.id&&x.family!==r.family&&x.number===r.number&&x.kind===r.kind))
    detail.append(warning('同文种有其他稿件使用此编号，请核对版本、项目和房号。'));
+  if(r.imported)detail.append(warning('来源为'+r.imported+'。发出、签收和复查等依据请结合原始凭据核实。'));
   if(r.mode==='copied')detail.append(warning('这里只记录已复制到剪贴板的文字。请另行核对发送情况和附件。'));
   const meta=el('div','archiveTime');
   for(const [k,v] of [['接收方',r.recipient],['渠道',r.channel],['经办人',r.sender],['署名',r.issuer],['整改要求',r.requirement],['文件',r.name]]){

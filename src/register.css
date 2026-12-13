@@ -67,3 +67,22 @@
 }
 @media(max-height:630px){.archiveTitle{padding-block:8px}.archiveActions{padding-top:5px}#dispatchDialog .archiveFilters{padding-block:6px}}
 @media print{#dispatchDialog,#filingButton{display:none!important}}
+
+/* Portable backups are a separate screen so a long conflict review doesn't
+   displace the filters or the selected document in the main register. */
+#dispatchDialog .packPane{width:min(680px,100%);height:min(780px,100%)}
+.packContent{overflow:auto;min-height:0;flex:1;padding:0 23px}
+.packContent section{padding:19px 0 18px}
+.packContent section:not([hidden])~section{border-top:1px solid var(--line)}
+#dispatchDialog .packContent h3{font-size:16px;margin-bottom:5px;line-height:1.6}
+#dispatchDialog .packContent p{font-size:13px;line-height:1.65;color:var(--sub);overflow-wrap:anywhere}
+.packLine,.packResult{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.packLine{margin:14px 0}
+.packLine label{min-width:166px;flex:1;font-size:13px}
+#dispatchDialog .packLine input,#dispatchDialog .packLine select{font-size:14px;height:34px;margin:0}
+#dispatchDialog .packLine label input{display:block;width:100%;margin-top:6px}
+#dispatchDialog .packLine select{width:fit-content;max-width:100%;min-width:168px}
+#dispatchDialog #packDiff article{border-left:3px solid var(--danger);padding:5px 12px;margin-bottom:15px;font-size:14px;overflow-wrap:anywhere}
+.packResult{padding:15px 22px;background:var(--subtle);border-top:1px solid var(--line);min-height:60px;font-size:13px;line-height:1.6}
+#packInfo{flex:1;min-width:160px;overflow-wrap:anywhere}
+#packInfo.error{color:var(--danger)}

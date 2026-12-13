@@ -10,6 +10,10 @@ actor NativeWriter {
     enum Failure:Error { case invalid, busy, incomplete, changed, io }
     static let maxChunk=384*1024
     static let maximum=300*1024*1024
+    static let backupMaximum=2*1024*1024*1024
+    static func allowed(_ file:String)->Int {
+        (file as NSString).pathExtension.lowercased()=="letterpack" ? backupMaximum:maximum
+    }
     private final class Stage {
         let item:URL
         let destination:URL
@@ -49,7 +53,7 @@ actor NativeWriter {
     private var current:Stage?
     func begin(_ url:URL,count:Int)throws->String {
         guard current==nil else {throw Failure.busy}
-        guard count>0 && count<=Self.maximum else {throw Failure.invalid}
+        guard count>0 && count<=Self.allowed(url.lastPathComponent) else {throw Failure.invalid}
         let stage=try Stage(url,count:count)
         current=stage
         return stage.identifier
@@ -129,8 +133,8 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply {
             if op=="begin" {
                 guard !active,let filename=args["name"] as? String,filename==(filename as NSString).lastPathComponent,
                       filename.utf8.count<=255,!filename.hasPrefix("."),!filename.contains(":"),
-                      ["json","docx","pdf","csv","txt","zip"].contains((filename as NSString).pathExtension.lowercased()),
-                      let size=args["size"] as? Int,size>0,size<=NativeWriter.maximum else {
+                      ["json","docx","pdf","csv","txt","zip","letterpack"].contains((filename as NSString).pathExtension.lowercased()),
+                      let size=args["size"] as? Int,size>0,size<=NativeWriter.allowed(filename) else {
                     replyHandler(nil,"请检查文件名、文件大小或其他保存任务。");return
                 }
                 active=true

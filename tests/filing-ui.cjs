@@ -60,6 +60,81 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
   let versions=await list();
   assert.equal(versions.length,3);assert(versions[1].sent&&!versions[0].sent&&!versions[2].sent);
   await shot('letter');
+  // Synthetic authenticated migration. Inspect-only must be side-effect-free.
+  await p.click('#archiveBackup');
+  await p.fill('#packPass','synthetic-fixture-2026');await p.fill('#packAgain','synthetic-fixture-2026');
+  const savePack=p.waitForEvent('download');await p.click('#packSave');
+  const packed=await savePack;
+  const packFile=path.join(dir,'three.letterpack');await packed.saveAs(packFile);
+  const bytes=await fs.readFile(packFile);
+  assert.equal(bytes.subarray(0,8).toString(),'LA-ENC1\n');
+  assert.ok(!bytes.includes(Buffer.from('测试'))&&!bytes.includes(Buffer.from('示例项目')));
+  await p.fill('#packPass','incorrect-key');await p.setInputFiles('#packFile',packFile);
+  await p.waitForFunction(()=>$('packInfo').textContent.includes('口令不符'));
+  await p.fill('#packPass','synthetic-fixture-2026');await p.setInputFiles('#packFile',packFile);
+  await p.waitForFunction(()=>$('packInfo').textContent.includes('重复 3'));
+  assert.equal(await p.isVisible('#packRestore'),false);
+  await shot('backup');await p.click('#packBack');
+  assert.equal((await list()).length,3);
+  const isolated=await browser.newContext({offline:true});
+  const q=await isolated.newPage();
+  q.on('pageerror',e=>errors.push(e.message));
+  q.on('dialog',d=>d.accept());
+  await q.goto(datafile);await q.waitForSelector('.paper');
+  await q.click('#filingButton');await q.click('#archiveBackup');
+  await q.fill('#packPass','synthetic-fixture-2026');await q.setInputFiles('#packFile',packFile);
+  await q.waitForSelector('#packRestore');
+  assert.equal(await q.evaluate(async()=>(await filing.summary()).length),0);
+  await q.click('#packRestore');await q.waitForFunction(()=>$('packInfo').textContent.includes('已恢复'));
+  await q.evaluate(async id=>{
+   const r=await filing.read('rows',id),all=await filing.summary();
+   if(!r.sent||r.events!==1||all.length!==3||all.filter(x=>x.sent).length!==1)throw Error('event replay');
+   if((await filing.draft(r)).body!=='请协助核对进度及交付时间。')throw Error('missing draft');
+   const one=(await archivePack.pack([id])).file;
+   const wrong=new Uint8Array(await one.arrayBuffer());wrong[wrong.length-1]^=1;
+   const reject=async(p,label)=>{try{await p}catch(_){return}throw Error(label)};
+   await reject(archivePack.parse(new Blob([wrong])),'tampered payload');
+   await reject(archivePack.parse(one.slice(0,-1)),'truncated file');
+   // Forge a correct digest over an invalid status field. The importer
+   // must still revalidate all original facts and event prerequisites.
+   const n=new DataView(await one.slice(0,12).arrayBuffer()).getUint32(8,true);
+   const manifest=JSON.parse(await one.slice(76,76+n).text());
+   manifest.histories[0][0].original.closed='2020-12-01T11:57';
+   const index=new Blob([JSON.stringify(manifest)]);
+   const len=new Uint8Array(4);new DataView(len.buffer).setUint32(0,index.size,true);
+   await reject(archivePack.parse(new Blob([one.slice(0,8),len,await filing.digest(index),index,one.slice(76+n)])),'forged event');
+   const staged=await archivePack.parse(one);
+   const memo=note=>({action:'memo',actor:'经办',note,when:dispatchRules.local()});
+   const after=await filing.append(id,memo('first'),1);
+   await reject(staged.restore(),'stale post-preview transaction');
+   if((await archivePack.parse(one)).preview.newer!==1)throw Error('regression');
+   const longer=(await archivePack.pack([id])).file;
+   async function rollbackFixture(){
+    await filing.transaction(['rows','log'],s=>{s('rows').put(r);s('log').delete([id,2])},'readwrite');
+   }
+   await rollbackFixture();
+   const newer=await archivePack.parse(longer);
+   if(newer.preview.extended!==1||(await newer.restore()).extended!==1||(await filing.history(id)).length!==3)throw Error('prefix merge');
+   await rollbackFixture();await filing.append(id,memo('branch'),1);
+   const conflict=await archivePack.parse(longer);
+   if(conflict.preview.conflicts.length!==1)throw Error('conflict skipped');
+   await conflict.restore();
+   if((await filing.history(id))[2].event.note!=='branch')throw Error('branch overwritten');
+   await filing.transaction(['payload'],s=>s('payload').put(new Blob(['corrupt']),r.sha),'readwrite');
+   const repair=await archivePack.parse(one);
+   if(repair.preview.repair!==1||(await repair.restore()).repair!==1)throw Error('immutable repair');
+   await filing.checked(r.sha);
+   const draft=new File([JSON.stringify(await filing.draft(r))],'文稿.json');
+   const file=new File([await filing.checked(r.sha)],'输出.docx');
+   const meta={schema:1,key:'2025-01-01 15-04-20 12345678-1234-4012-a456-123456789ABC',status:'saved',format:'docx',
+    bytes:file.size,sha256:r.sha,draftHash:await filing.digest(draft),meta:dispatchRules.extract(await filing.draft(r))};
+   const winFiles=[file,draft,new File([JSON.stringify(meta)],'登记.json')];
+   const incoming=await archivePack.windows(winFiles);
+   if(incoming.preview.added!==1||(await incoming.restore()).added!==1)throw Error('windows record migration');
+   if((await archivePack.windows(winFiles)).preview.duplicate!==1)throw Error('windows idempotence');
+   await reject(archivePack.windows(winFiles.slice(1)),'incomplete folder');
+  },rows[1].id);
+  await isolated.close();
   assert.equal(await p.evaluate(async id=>(await filing.draft(await filing.read('rows',id))).body,rows[1].id),'请协助核对进度及交付时间。');
   await p.click('#archiveEdit');
   await p.waitForSelector('#dispatchDialog',{state:'hidden'});

@@ -166,8 +166,9 @@ const filing=(()=>{
   const saved=await transaction(stores,(s,next,done)=>{
    const rows=s('rows'),payload=s('payload');
    for(const [key,blob] of pieces)next(payload.getKey(key),found=>{if(found===undefined)payload.add(blob,key)});
-   next(rows.index('family').count(family),count=>{
-    r.version=count+1;
+   next(rows.index('family').getAll(family),versions=>{
+    // Restoring one archived revision can leave deliberate gaps.
+    r.version=versions.reduce((n,v)=>Math.max(n,v.version),0)+1;
     rows.add(r);
     s('log').add({item:id,step:0,at:stamp,original:r});
     done(r);
