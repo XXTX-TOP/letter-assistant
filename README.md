@@ -2,6 +2,8 @@
 
 # 工作联系函助手
 
+作者：熊世洁　邮箱：xxtxtop@gmail.com
+
 左边填写内容，右边实时排成 A4 工作联系函。支持带图问题建议表、可编辑 Word、离线草稿和内置中文字库。
 
 [下载安装包](https://github.com/XXTX-TOP/letter-assistant/releases/latest) · [Windows 安装测试](https://github.com/XXTX-TOP/letter-assistant/actions/workflows/windows.yml)

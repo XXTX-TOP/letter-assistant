@@ -99,6 +99,10 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 @media(max-width:1050px){.tool .fit{font-size:0;gap:0}.tool{padding:0 10px}.follow{margin:0}.tool .vert{margin:0 2px}}
 @media(max-width:760px){.follow{display:none}}
 @media(min-width:761px) and (max-width:900px){main{grid-template-columns:380px 1fr}.tool .navs{gap:0}.tool{padding:0 6px}.editor{padding:16px}.numrow{gap:8px}.number>span{padding:10px 4px;font-size:12px}.tool b{font-size:13px}}
+@media(min-width:761px){main{grid-template-rows:minmax(0,1fr) auto}.view{grid-column:2;grid-row:1/3}.byline{grid-column:1;grid-row:2}}
+.byline{min-height:41px;border-top:1px solid #e3e5e7;border-right:1px solid #dcdfe1;display:flex;align-items:center;justify-content:center;gap:12px;background:#fafbfc;color:#475464;font-size:12px;line-height:18px;padding:8px 12px;user-select:text;-webkit-user-select:text}
+.byline strong{font-weight:600;color:#183850}.byline .email{border-left:1px solid #d1d5da;padding-left:12px}.byline .version{font-size:11px;color:#6a7683;margin-left:4px}
+@media(max-width:850px){.byline .version{display:none}.byline{gap:7px}.byline .email{padding-left:7px}}
 </style>
 </head>
 <body>
@@ -171,6 +175,7 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 <div id="desk"><div id="sheets"></div></div>
 <div class="status"><span id="songInfo">正在检查宋体</span> · 仿宋_GB2312 14 磅 · 分页以 Word 或 WPS 为准</div>
 </section>
+<footer class="byline" aria-label="软件作者"><span>作者：<strong>熊世洁</strong></span><span class="email">邮箱：xxtxtop@gmail.com</span><span class="version">v1.0.2</span></footer>
 </main>
 <div id="measure" class="flow" aria-hidden="true"></div>
 <div id="flash" role="status" hidden></div>

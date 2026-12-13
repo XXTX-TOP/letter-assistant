@@ -13,6 +13,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>LetterAssistant</string>
+<key>NSHumanReadableCopyright</key><string>作者：熊世洁　邮箱：xxtxtop@gmail.com</string>
 <key>CFBundleName</key><string>工作联系函助手</string>
 <key>CFBundleDisplayName</key><string>工作联系函助手</string>
 <key>CFBundleIdentifier</key><string>com.xxtx.letter-assistant</string>

@@ -21,7 +21,9 @@ VIProductVersion "1.0.2.0"
 VIAddVersionKey "ProductName" "${APP}"
 VIAddVersionKey "FileDescription" "${APP}"
 VIAddVersionKey "FileVersion" "${VER}"
-VIAddVersionKey "LegalCopyright" "XXTX-TOP"
+VIAddVersionKey "LegalCopyright" "作者：熊世洁　邮箱：xxtxtop@gmail.com"
+VIAddVersionKey "CompanyName" "熊世洁"
+VIAddVersionKey "Comments" "xxtxtop@gmail.com"
 !ifdef LAUNCH
  OutFile "../dist/Launch-${FLAVOR}.exe"
  SilentInstall silent
@@ -98,7 +100,7 @@ VIAddVersionKey "LegalCopyright" "XXTX-TOP"
   WriteRegStr HKCU "${KEY}" "DisplayName" "${APP}"
   WriteRegStr HKCU "${KEY}" "DisplayVersion" "${VER}"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\LetterAssistant.exe"
-  WriteRegStr HKCU "${KEY}" "Publisher" "XXTX-TOP"
+  WriteRegStr HKCU "${KEY}" "Publisher" "熊世洁"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
