@@ -7,6 +7,7 @@
 #include <windows.h>
 #include <wincrypt.h>
 #include <cstdint>
+#include <charconv>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -104,12 +105,26 @@ struct PackedFace:Resource {
         return out;
     }
 };
+// miniz transfers ownership on finalize. Keep its default allocator and
+// pass the same immutable bytes to the archive and destination writers.
+struct CompletedZip {
+    std::unique_ptr<void,decltype(&mz_free)> buffer;
+    size_t length;
+    CompletedZip(void* p,size_t n) noexcept:buffer(p,mz_free),length(n){}
+    const uint8_t* data() const {return static_cast<const uint8_t*>(buffer.get());}
+    size_t size() const {return length;}
+};
 struct ZipBuilder {
     mz_zip_archive zip{};
-    ZipBuilder(){
-        if(!mz_zip_writer_init_heap(&zip,0,64*1024))throw std::runtime_error("ZIP allocation");
+    bool ready=false;
+    void begin(bool embed){
+        if(ready)throw std::runtime_error("Duplicate ZIP header");
+        size_t hint=64*1024;
+        if(embed)hint=size_t(PackedFace(0).size)+PackedFace(1).size+384*1024;
+        if(!mz_zip_writer_init_heap(&zip,0,hint))throw std::runtime_error("ZIP allocation");
+        ready=true;
     }
-    ~ZipBuilder(){mz_zip_writer_end(&zip);}
+    ~ZipBuilder(){if(ready)mz_zip_writer_end(&zip);}
     void add(const std::string& name,const uint8_t* ptr,size_t n){
         const auto dot=name.find_last_of('.');
         const auto ext=dot==std::string::npos?"":name.substr(dot+1);
@@ -122,11 +137,10 @@ struct ZipBuilder {
            !mz_zip_writer_add_mem_ex(&zip,name.c_str(),face.data+32,face.size-32,nullptr,0,
               MZ_ZIP_FLAG_COMPRESSED_DATA,face.length,face.crc))throw std::runtime_error("无法嵌入字体。");
     }
-    Bytes finish(){
+    CompletedZip finish(){
         void* ptr=nullptr;size_t n=0;
         if(!mz_zip_writer_finalize_heap_archive(&zip,&ptr,&n)||!ptr)throw std::runtime_error("DOCX directory");
-        std::unique_ptr<void,decltype(&mz_free)> p(ptr,mz_free);
-        return Bytes((const uint8_t*)ptr,(const uint8_t*)ptr+n);
+        return CompletedZip(ptr,n);
     }
 };
 class Engine {
@@ -148,13 +162,21 @@ class Engine {
         std::string text(ptr,n);JS_FreeCString(c,ptr);return text;
     }
     static Text display(JSContext* c,JSValueConst v){
+        if(JS_IsNull(v)||JS_IsUndefined(v))return {};
+        if(JS_VALUE_GET_TAG(v)==JS_TAG_INT){
+            char local[16];
+            auto end=std::to_chars(local,local+sizeof(local),JS_VALUE_GET_INT(v)).ptr;
+            return Text(local,end);
+        }
+        // The desktop editor and QuickJS both address Unicode in UTF-16.
+        // This preserves the exact rich-text offsets, including surrogate pairs.
+        static_assert(sizeof(wchar_t)==sizeof(uint16_t));
         size_t length=0;
-        const char* ptr=JS_ToCStringLen(c,&length,v);
+        const uint16_t* ptr=JS_ToCStringLenUTF16(c,&length,v);
         if(!ptr)throw std::runtime_error("Missing drawing value");
-        try{
-            Text result=wide(std::string_view(ptr,length));
-            JS_FreeCString(c,ptr);return result;
-        }catch(...){JS_FreeCString(c,ptr);throw;}
+        auto release=[c](const uint16_t* p){JS_FreeCStringUTF16(c,p);};
+        const std::unique_ptr<const uint16_t,decltype(release)> guard(ptr,release);
+        return Text(ptr,ptr+length);
     }
     static int index(JSContext* c,JSValueConst arg){
         int32_t n=0;
@@ -183,6 +205,17 @@ class Engine {
                     throw std::runtime_error("Cannot decode image");
                 return JS_NewArrayBufferCopy(c,buf.data(),n);
             }
+            if(command==4&&count==2&&me.output&&JS_IsString(a[1])){
+                const auto name=str(c,a[0]);
+                size_t length=0;
+                const char* p=JS_ToCStringLen(c,&length,a[1]);
+                if(!p)throw std::runtime_error("Missing XML bytes");
+                auto release=[c](const char* value){JS_FreeCString(c,value);};
+                const std::unique_ptr<const char,decltype(release)> guard(p,release);
+                // add_mem consumes the part synchronously before the borrowed view expires.
+                me.output->add(name,reinterpret_cast<const uint8_t*>(p),length);
+                return JS_UNDEFINED;
+            }
             if(command==4&&count==4&&me.output){
                 size_t n=0;auto ptr=JS_GetArrayBuffer(c,&n,a[1]);
                 auto off=size_t(index(c,a[2])),size=size_t(index(c,a[3]));
@@ -196,6 +229,9 @@ class Engine {
             }
             if(command==6&&count==3&&me.output){
                 me.output->fontPart(str(c,a[0]),index(c,a[1]),str(c,a[2]));return JS_UNDEFINED;
+            }
+            if(command==7&&count==1&&me.output){
+                me.output->begin(index(c,a[0])!=0);return JS_UNDEFINED;
             }
             throw std::runtime_error("Unexpected native callback");
         }catch(const std::exception& e){return JS_ThrowInternalError(c,"%s",e.what());}
@@ -228,13 +264,12 @@ public:
             JS_SetContextOpaque(context,this);
             Value global(context,JS_GetGlobalObject(context));
             int number=0;
-            for(const char* name:{"__encode","__resource","__decode","__part","__emit","__fontpart"}){
+            for(const char* name:{"__encode","__resource","__decode","__part","__emit","__fontpart","__beginZip"}){
                 JS_SetPropertyStr(context,global.v,name,JS_NewCFunctionMagic(context,invoke,name,0,JS_CFUNC_generic_magic,++number));
             }
             Resource bundle(100);
-            // QuickJS requires one trailing NUL beyond the supplied source length.
-            std::string script((const char*)bundle.data,bundle.size);
-            Value code(context,JS_Eval(context,script.c_str(),script.size(),"office-core.js",JS_EVAL_TYPE_GLOBAL));
+            if(bundle.size<2||bundle.data[bundle.size-1])throw std::runtime_error("Truncated rule source");
+            Value code(context,JS_Eval(context,reinterpret_cast<const char*>(bundle.data),bundle.size-1,"office-core.js",JS_EVAL_TYPE_GLOBAL));
             check(code.v);
         }catch(...){destroy();throw;}
     }
@@ -266,7 +301,7 @@ public:
         if(JS_PromiseState(context,promise.v)!=JS_PROMISE_FULFILLED)throw std::runtime_error(result);
         return result;
     }
-    Bytes docx(){
+    CompletedZip docx(){
         output=std::make_unique<ZipBuilder>();
         try{
             call("docx");

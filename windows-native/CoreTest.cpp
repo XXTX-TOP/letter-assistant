@@ -6,7 +6,7 @@ static double elapsed(Meter::time_point a,Meter::time_point b){
 #define MEASURE_PDF_STAGES 1
 #include "Pdf.hpp"
 #include "Data.hpp"
-static void save(const Path& file,const std::string& s){
+static void save(const Path& file,std::string_view s){
     std::ofstream f(file,std::ios::binary);f.write(s.data(),s.size());
     if(!f)throw std::runtime_error("Test output error");
 }
@@ -51,6 +51,23 @@ static void verifyMetrics(){
 static void testCatalog(Engine& engine){
     verifyMetrics();
     testRedraw();testWorkers(engine);
+    engine.call("init",samples[0].kind);
+    engine.call("set",samples[0].fields);
+    engine.call("set",R"json({"body":"甲〇爨乙🌲<&收尾","embed":"0"})json");
+    engine.call("mark",R"json(["body",1,4,"color"])json");
+    engine.call("preview");
+    const auto exact=std::find_if(engine.commands.begin(),engine.commands.end(),[](const Command& row){
+        return row.size()==15 && row[0]==L"p" && row[1]==L"甲〇爨乙🌲<&收尾" && row[2]==L"14" &&
+               row[3]==L"520" && row[14]==L"1 4 0 C00000";
+    });
+    if(exact==engine.commands.end())throw std::runtime_error("UTF-16 command or mark offset mismatch");
+    auto owned=engine.docx();
+    const auto hash=storage::sha256(owned.data(),owned.size());
+    engine.call("set",R"json({"body":"另一个版本"})json");
+    auto newer=engine.docx();
+    if(storage::sha256(owned.data(),owned.size())!=hash || storage::sha256(newer.data(),newer.size())==hash)
+        throw std::runtime_error("ZIP borrowed memory was mutated");
+
     Engine background;
     engine.call("list");
     const auto catalog=engine.commands;
@@ -110,7 +127,9 @@ int main(int argc,char** argv){
             std::string title=engine.call("review");
             save(std::string(s.key)+".json",engine.call("draft"));
             auto file=engine.docx();
-            save(std::string(s.key)+".docx",std::string((const char*)file.data(),file.size()));
+            static_assert(!std::is_copy_constructible_v<CompletedZip>);
+            if(file.size()<22||file.data()[0]!='P'||file.data()[1]!='K')throw std::runtime_error("ZIP ownership");
+            save(std::string(s.key)+".docx",std::string_view((const char*)file.data(),file.size()));
             std::printf("Native DOCX %s: %zu bytes, %llu ms\n",s.key,file.size(),GetTickCount64()-start);
         }
         auto path=std::filesystem::current_path()/L"records-test";
