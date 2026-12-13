@@ -5,6 +5,7 @@ using std::min;
 using std::max;
 #include <gdiplus.h>
 #include <set>
+#include <future>
 
 struct Imaging {
     ULONG_PTR token=0;
@@ -18,11 +19,15 @@ struct Imaging {
 struct Fonts {
     HANDLE installed[2]{};
     Fonts(){
-        for(int i=0;i<2;i++){
-            auto asset=PackedFace(i).decode();DWORD count=0;
-            installed[i]=AddFontMemResourceEx(asset.data(),DWORD(asset.size()),nullptr,&count);
-            if(!installed[i]||!count)throw std::runtime_error("无法加载内置字体。");
-        }
+        auto policy=std::thread::hardware_concurrency()>1?std::launch::async:std::launch::deferred;
+        auto second=std::async(policy,[]{return PackedFace(1).decode();});
+        try{
+            for(int i=0;i<2;i++){
+                auto asset=i?second.get():PackedFace(0).decode();DWORD count=0;
+                installed[i]=AddFontMemResourceEx(asset.data(),DWORD(asset.size()),nullptr,&count);
+                if(!installed[i]||!count)throw std::runtime_error("无法加载内置字体。");
+            }
+        }catch(...){for(auto item:installed)if(item)RemoveFontMemResourceEx(item);throw;}
     }
     ~Fonts(){for(auto item:installed)if(item)RemoveFontMemResourceEx(item);}
 };

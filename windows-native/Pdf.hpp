@@ -1,5 +1,6 @@
 #pragma once
 #include "Layout.hpp"
+#include "Data.hpp"
 #include <fontsub.h>
 #include <iomanip>
 
@@ -50,8 +51,10 @@ class Writer {
     std::vector<size_t> offsets{0,0,0};
     Face faces[2];
     std::map<int,int> images;
-    TypefaceCache fonts;
-    DeviceContext context;
+    struct Program {
+        String cmap,widths,glyphs,compressed,name;
+        size_t rawLength=0;
+    };
     int allocate(){offsets.push_back(0);return int(offsets.size()-1);}
     void put(int id,const String& part){
         offsets.at(id)=bytes.size();bytes+=to_string(id)+" 0 obj\n"+part+"\nendobj\n";
@@ -84,9 +87,11 @@ class Writer {
         return stream("/Type /XObject /Subtype /Image /Width "+to_string(w)+" /Height "+to_string(h)+
             " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode",flate(rgb.data(),rgb.size()));
     }
-    void font(int index){
+    Program prepare(int index){
         Face& f=faces[index];
-        if(f.width.empty())return;
+        if(f.width.empty())return {};
+        TypefaceCache fonts;
+        DeviceContext context;
         auto dc=context.dc;
         auto old=SelectObject(dc,fonts.get(1000,index));
         Text chars;
@@ -97,7 +102,18 @@ class Writer {
         std::vector<int> edges(chars.size());SIZE size{};
         if(!GetTextExtentExPointW(dc,chars.data(),int(chars.size()),INT_MAX,nullptr,edges.data(),&size))
             throw std::runtime_error("无法读取字体字宽。");
+        // The preview registered the original TTF with Windows. Reuse it
+        // only after comparing its digest with the approved bundled face.
+        static constexpr const char* expected[]={
+            "f65fc45e6ac03f1bb846f5b11ddb2c6b5c5d4f3ccbeefe9e60eef11c5b58d39e",
+            "bcbe047f44c0b3bce2a129e4f515072e1e91e563d3a84e3c6b208a1ac54beaef"
+        };
+        const PackedFace asset(index);
+        Bytes source(asset.length);
+        const bool matches=GetFontData(dc,0,0,source.data(),asset.length)==asset.length&&
+            storage::sha256(source.data(),source.size())==expected[index];
         SelectObject(dc,old);
+        if(!matches)source=asset.decode();
         Bytes mapping(size_t(chars.back()+1)*2,0);
         String widths="[";
         String cmap="/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n"
@@ -115,16 +131,21 @@ class Writer {
             if(k%100==99||k+1==chars.size())cmap+="endbfchar\n";
         }
         cmap+="endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend";
-        const int uni=stream("",cmap);
-        const int mapId=stream("/Filter /FlateDecode",flate(mapping.data(),mapping.size()));
-        auto source=PackedFace(index).decode();
         ids.push_back(0);
         const Bytes compactFont=subset(source,ids);
         const uint8_t* data=compactFont.empty()?source.data():compactFont.data();
         const size_t n=compactFont.empty()?source.size():compactFont.size();
-        int program=stream("/Length1 "+to_string(n)+" /Filter /FlateDecode",flate(data,n));
         String name=compactFont.empty()?"/":(index?"/XXTXSN+":"/XXTXFS+");
         name+=index?"LetterSong-Regular":"LetterFang-Regular";
+        return {std::move(cmap),std::move(widths),flate(mapping.data(),mapping.size()),flate(data,n),std::move(name),n};
+    }
+    void font(int index,Program item){
+        if(!item.rawLength)return;
+        auto& f=faces[index];
+        const int uni=stream("",item.cmap);
+        const int mapId=stream("/Filter /FlateDecode",item.glyphs);
+        const int program=stream("/Length1 "+to_string(item.rawLength)+" /Filter /FlateDecode",item.compressed);
+        const auto& name=item.name;const auto& widths=item.widths;
         String metrics=index?"/FontBBox [-997 -1049 2929 1809] /Ascent 1151 /Descent -286":"/FontBBox [-211 -293 1235 962] /Ascent 1050 /Descent -150";
         const int desc=object("<< /Type /FontDescriptor /FontName "+name+" /Flags 6 "+metrics+
             " /ItalicAngle 0 /CapHeight 780 /StemV 80 /FontFile2 "+ref(program)+" >>");
@@ -167,11 +188,15 @@ public:
         if(book.pages.empty()||!book.warning.empty())throw std::runtime_error("请先修正页面溢出再导出 PDF。");
         for(auto& page:book.pages)for(auto& s:page){
             if(s.type==Content::TextLine)for(wchar_t ch:s.text)faces[s.font].width[ch]=0;
-            else if(s.type==Content::Photo&&!images.count(s.font))images[s.font]=image(s.font);
+            else if(s.type==Content::Photo)images[s.font]=0;
         }
+        auto policy=std::thread::hardware_concurrency()>1?std::launch::async:std::launch::deferred;
+        auto song=std::async(policy,[this]{return prepare(1);});
+        auto fang=prepare(0);
+        for(auto& [key,id]:images)id=image(key);
         String resources="<< /Font << ";
         for(int i=0;i<2;i++){
-            font(i);
+            font(i,i?song.get():std::move(fang));
             if(faces[i].id)resources+="/F"+to_string(i)+" "+ref(faces[i].id)+" ";
         }
         resources+=">> /XObject << ";
