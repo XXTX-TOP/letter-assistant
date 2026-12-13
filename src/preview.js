@@ -68,7 +68,7 @@ function patchPlainParagraph(frame,before,after){
  }
  return false;
 }
-function updateSheets(pp,m,px,skip,prior){
+function updateSheets(pp,m,px,skip,prior,until=pp.length){
  const root=$('sheets'),g=m.geo;
  const css=`width:${g.w*px}px;height:${g.h*px}px;padding:${(g.printTop||g.t)*px}px ${g.r*px}px ${g.b*px}px ${g.l*px}px`;
  const header=m.header&&m.project?projectPreview.header(m):'';
@@ -76,7 +76,7 @@ function updateSheets(pp,m,px,skip,prior){
  document.body.classList.toggle('landscapePaper',!!g.landscape);
  while(root.childElementCount>pp.length)root.lastElementChild.remove();
  pp.forEach((parts,i)=>{
-  if(i<skip)return;
+  if(i<skip||i>=until)return;
   const footer=m.project?projectPreview.footer(m,i+1,pp.length):`<div class="pagenum ${m.footerMode}" style="bottom:${g.footer/20+13.1}pt">第<span class="latin"> ${i+1} </span>页<span class="latin"> </span>共<span class="latin"> ${pp.length} </span>页</div>`;
   const markup=`<article class="paper" style="${css}">${header}${parts.join('')}${footer}</article>`;
   let frame=root.children[i];
@@ -136,7 +136,7 @@ function render(target,m){
  if(measuredWidth!==g.width){resetMetrics();measuredWidth=g.width}
  const header=head(m);
  const track=m.body.length>=128&&source===clean(source);
- const format=track?JSON.stringify([g,m.footerMode,m.marks]):'';
+ const format=track?JSON.stringify([g,m.footerMode,m.marks,m.typography]):'';
  const prior=track&&target==='body'&&bodyPlan?.format===format&&bodyPlan.header===header?bodyPlan:null;
  const point=prior&&(candidate&&candidate.index<m.body.length?candidate:resumePoint(prior,source,m.body.length));
  const points=point?prior.points.slice(0,point.slot):[];
@@ -162,29 +162,33 @@ function render(target,m){
   let start=0;
   let first=true;
   const isH=isHeading(s);
-  let chars;
+  let positions=null,index=0;
+  function split(){positions=northLayout.positions(s)}
   const wrap=text=>'<div '+(offset>=0?'data-offset="'+offset+'" ':'')+'class="para'+(!first||isH?' head':'')+'">'+textMarks.html(text,offset>=0?m.marks?.body:marks,esc,offset>=0?offset:start)+'</div>';
-  const prefix=n=>wrap(chars.slice(0,n).join(''));
-  while(!chars||chars.length){
-   if(!chars&&s.length>1200)chars=Array.from(s);
-   const whole=!chars||chars.length<=1200;
-   const chunk=chars?prefix(1200):wrap(s),h=size(chunk);
+  const prefix=n=>wrap(s.slice(positions[index],positions[index+n]));
+  if(s.length>1200)split();
+  while(!positions||index<positions.length-1){
+   const left=positions?positions.length-index-1:0;
+   const whole=!positions||left<=1200;
+   const chunk=positions?prefix(Math.min(left,1200)):wrap(s),h=size(chunk);
    if(whole&&h+used+reserve<=room){put(chunk,h);return}
    if(isH||(whole&&h+reserve<=room&&h<=74)){next();put(chunk,h);return}
-   if(!chars)chars=Array.from(s);
+   if(!positions)split();
+   const remaining=positions.length-index-1;
    if(room-used<70){next();continue}
-   let a=0,b=Math.min(chars.length,1200);
+   let a=0,b=Math.min(remaining,1200);
    while(a<b){const n=Math.ceil((a+b)/2);if(size(prefix(n))<=room-used)a=n;else b=n-1}
-   if(a===chars.length&&reserve){if(h+reserve<=room&&h<180){next();continue}a=Math.max(0,a-32)}
-   if(a>0&&a<chars.length){
+   if(a===remaining&&reserve){if(h+reserve<=room&&h<180){next();continue}a=Math.max(0,a-32)}
+   if(a>0&&a<remaining){
     let lo=0,hi=a,h0=size(prefix(a));
     while(lo<hi){const mid=(lo+hi)>>1;if(size(prefix(mid))>=h0)hi=mid;else lo=mid+1}
-    if(chars.length-a<19&&lo>1)a=lo-1;
-    while(a>1&&/[，。！？）】、；：”》]/.test(chars[a]))a--;
+    if(remaining-a<19&&lo>1)a=lo-1;
+    while(a>1&&/[，。！？）】、；：”》]/.test(s[positions[index+a]]))a--;
    }
-   if(a===0){next();continue}
-   put(prefix(a));const length=chars.slice(0,a).join("").length;
-   if(offset>=0)offset+=length;else start+=length;chars.splice(0,a);first=false;next();
+   if(!a&&used){next();continue}
+   if(!a){put(chunk,h);return}
+   put(prefix(a));const length=positions[index+a]-positions[index];
+   if(offset>=0)offset+=length;else start+=length;index+=a;first=false;next();
   }
  }
  if(!point)put(header);
@@ -194,10 +198,32 @@ function render(target,m){
  const end=tail.map((t,i)=>'<div class="para" data-source="'+(i||!m.closing?'attachment':'closing')+'">'+textMarks.html(t,tailMarks[i],esc)+'</div>').join('')+sig;
  if(!m.body.length)put('<div class="para dim" data-offset="0">在左侧填写正文，内容将在这里自动排版。</div>');
  const endSize=size(end);
+ // Rejoin the previous pagination only when text offsets, line index, page
+ // position and all layout inputs agree. Do not depend on hash equality.
+ let sameFrom=Infinity,reusedFrom=null;
+ if(prior&&prior.noBlocks&&!blocks.length&&end===prior.end&&source.length===prior.source.length&&
+  m.body.length===prior.lines.length&&prior.points.length>points.length+1){
+  sameFrom=source.length;
+  const from=point?.offset||0;
+  while(sameFrom>from&&source.charCodeAt(sameFrom-1)===prior.source.charCodeAt(sameFrom-1))sameFrom--;
+ }
  let searchAt=point?.searchAt??0,characters=point?.characters??0;
  for(let i=point?.index??0;i<m.body.length;i++){
   const s=m.body[i],offset=source.indexOf(s,searchAt);
   if(track&&i&&i%32===0){
+   const old=searchAt>=sameFrom&&prior.points[points.length];
+   if(old&&old.index===i&&old.offset===offset&&old.searchAt===searchAt&&old.page===pp.length-1&&old.used===used){
+    const current=pp[old.page],delta=characters-old.characters,shift=current.length-old.count;
+    pp[old.page]=current.concat(prior.pp[old.page].slice(old.count));
+    reusedFrom=old.page+1;
+    pp=pp.concat(prior.pp.slice(reusedFrom));
+    for(let j=old.slot;j<prior.points.length;j++){
+     const p=prior.points[j];
+     points.push({...p,characters:p.characters+delta,count:p.count+(p.page===old.page?shift:0)});
+    }
+    characters=prior.characters+delta;
+    break;
+   }
    points.push({index:i,slot:points.length,offset,searchAt,characters,page:pp.length-1,count:pp[pp.length-1].length,used});
   }
   // Match the previous Array.from count, including astral characters.
@@ -215,14 +241,16 @@ function render(target,m){
    for(const [label,k] of [['问题：','problem'],['建议：','advice']])para(label+b[k],0,-1,textMarks.clip(marks?.[k],0,b[k].length,label.length))
   }else{put(previewBlock({...b,caption:''},g,marks));para(b.caption,0,-1,marks?.caption)}
  }
- if(endSize<room*.65)put(end,endSize);
- else{tail.forEach((s,i)=>para(s,i===tail.length-1?size(sig):0,-1,tailMarks[i]));put(sig)}
+ if(reusedFrom===null){
+  if(endSize<room*.65)put(end,endSize);
+  else{tail.forEach((s,i)=>para(s,i===tail.length-1?size(sig):0,-1,tailMarks[i]));put(sig)}
+ }
  measure.replaceChildren();
  heights=nextHeights;
  // A change in the total page count also invalidates every preceding footer.
- const unchangedPages=point&&prior.pp.length===pp.length;
- updateSheets(pp,m,px,unchangedPages?point.page:0,unchangedPages?prior.pp:null);
- bodyPlan=track?{format,header,source,lines:m.body,pp,points,base:point?prior.base:nextHeights}:null;
+ const unchangedPages=prior&&prior.pp.length===pp.length;
+ updateSheets(pp,m,px,unchangedPages&&point?point.page:0,unchangedPages?prior.pp:null,reusedFrom??pp.length);
+ bodyPlan=track?{format,header,source,lines:m.body,pp,points,characters,end,noBlocks:!blocks.length,reusedFrom,base:point||reusedFrom?prior.base:nextHeights}:null;
  zoom();desk.scrollTop=oldY;desk.scrollLeft=oldX;followInput(target);countPages();
 }
 function countPages(){

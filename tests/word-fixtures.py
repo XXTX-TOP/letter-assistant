@@ -1,6 +1,7 @@
 """Make compressed and stored DOCX fixtures from neutral editor output. No user files."""
 from io import BytesIO
 from pathlib import Path
+from posixpath import dirname, join, normpath
 import sys
 from xml.etree import ElementTree as xml
 from zipfile import ZipFile, ZIP_DEFLATED
@@ -74,6 +75,23 @@ def compare(before, after):
         assert not b.testzip()
         assert a.namelist()==b.namelist()
         assert [n for n in a.namelist() if a.read(n)!=b.read(n)]==[part]
+        assert a.comment==b.comment
+        # Stronger than comparing uncompressed content. Include every original
+        # local header, compressed stream and optional data descriptor as well.
+        def blocks(z):
+            names=sorted(z.infolist(), key=lambda i:i.header_offset)
+            end=[i.header_offset for i in names][1:]+[z.start_dir]
+            data=Path(z.filename).read_bytes()
+            return {i.filename:data[i.header_offset:j] for i,j in zip(names,end) if i.filename!=part}
+        assert blocks(a)==blocks(b)
+        for path in b.namelist():
+            if not path.endswith('.rels'):
+                continue
+            for rel in xml.fromstring(b.read(path)):
+                if rel.get('TargetMode')=='External':
+                    continue
+                target=normpath(join(dirname(dirname(path)),rel.get('Target'))).lstrip('/')
+                assert target in b.namelist(),(path,target)
         return xml.fromstring(b.read(part))
 
 

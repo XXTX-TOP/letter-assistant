@@ -91,7 +91,7 @@ with zipfile.ZipFile(sys.argv[1]) as a,zipfile.ZipFile(sys.argv[2]) as b:
   const fingerprint=require('node:crypto').createHash('sha256').update(fixture).digest('hex');
   const current=list.find(row=>row.id==='fang');
   const original=await fs.readFile(process.argv[2],'utf8');
-  const changed=original.replace(JSON.stringify(current),JSON.stringify({...current,sha:fingerprint,bytes:fixture.length}));
+  const changed=original.replaceAll(JSON.stringify(current),JSON.stringify({...current,sha:fingerprint,bytes:fixture.length}));
   assert(changed!==original,'test catalog was not isolated');
   const target=path.join(root,'isolated-licensed-fixture.html');
   await fs.writeFile(target,changed);

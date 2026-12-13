@@ -117,13 +117,13 @@ const projectPreview=(()=>{
    if(rows)put(html+end,h);
   }
   function split(b){
-   const chars=Array.from(b.text),line=b.line*px;
+   const positions=northLayout.positions(b.text),count=positions.length-1,line=b.line*px;
    let index=0,offset=b.offset||0;
-   while(index<chars.length){
+   while(index<count){
     if(used&&room-used<line*2)next();
-    const max=Math.min(chars.length-index,2000);
-    const at=n=>paragraph(b,chars.slice(index,index+n).join(''),offset,index!==0,index+n===chars.length);
-    if(index+max===chars.length&&size(at(max))<=room-used){put(at(max));return}
+    const max=Math.min(count-index,2000);
+    const at=n=>paragraph(b,b.text.slice(positions[index],positions[index+n]),offset,index!==0,index+n===count);
+    if(index+max===count&&size(at(max))<=room-used){put(at(max));return}
     let lo=0,hi=max;
     while(lo<hi){
      const n=Math.ceil((lo+hi)/2);
@@ -131,9 +131,9 @@ const projectPreview=(()=>{
     }
     if(!lo&&used){next();continue}
     if(!lo){put(at(max));return}
-    if(chars.length-index-lo<15&&lo>40)lo-=Math.min(28,Math.floor(lo/2));
-    while(lo>1&&(/[，。！？、）”》；：]/.test(chars[index+lo])||/[（“《]/.test(chars[index+lo-1])))lo--;
-    const s=at(lo);put(s);offset+=chars.slice(index,index+lo).join('').length;index+=lo;next();
+    if(count-index-lo<15&&lo>40)lo-=Math.min(28,Math.floor(lo/2));
+    while(lo>1&&(/[，。！？、）”》；：]/.test(b.text[positions[index+lo]])||/[（“《]/.test(b.text[positions[index+lo-1]])))lo--;
+    const s=at(lo);put(s);offset+=positions[index+lo]-positions[index];index+=lo;next();
    }
   }
   m.items.forEach((b,i)=>{b.previewIndex=i});

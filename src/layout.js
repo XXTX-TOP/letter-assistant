@@ -44,6 +44,17 @@ const northLayout=(()=>{
   }
   return lines;
  }
- return Object.freeze({units,profiles,apply,page,title});
+ // Code point -> UTF-16 position for measured line fragments. A shared
+ // contiguous index avoids rebuilding arrays of single-character strings.
+ function positions(text){
+  const indices=new (text.length>65535?Uint32Array:Uint16Array)(text.length+1);
+  let n=0;
+  for(let i=0;i<text.length;){
+   i+=text.codePointAt(i)>65535?2:1;
+   indices[++n]=i;
+  }
+  return indices.subarray(0,n+1);
+ }
+ return Object.freeze({units,profiles,apply,page,title,positions});
 })();
 if(typeof module!=='undefined')module.exports=northLayout;

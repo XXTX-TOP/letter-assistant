@@ -59,6 +59,10 @@ const {execFileSync}=require('node:child_process');
     check(snapshot()===partial,label+' changed pages, offsets or footers');
     check(reviewLayout(model()).length===0,label+' review');
    }
+   const lastPage=bodyPlan.pp.at(-1),change=input.value.indexOf('检查内容');
+   edit(change,change+2,'查验');
+   check(bodyPlan.reusedFrom>0&&bodyPlan.pp.at(-1)===lastPage,'same-width edit repaginated end');
+   edit(change+2,change+4,'范围');compare('rejoin first page');
    const first=sheets.querySelector('.paper'),total=sheets.childElementCount;
    const base=bodyPlan.base;
    for(let i=0;i<8;i++)edit(input.value.length-1,input.value.length,i%2?'乙':'甲');
@@ -79,6 +83,16 @@ const {execFileSync}=require('node:child_process');
    $('subject').value='修改主题';$('footerMode').value='high';
    edit(input.value.length,input.value.length,'新段');compare('header and page geometry');
    edit(0,0,'　\n头一段\n');compare('first page');
+   const unbroken='管线🌿复查，跟进。'.repeat(3100);
+   restore({...data,body:unbroken});
+   let position=0;
+   for(const fragment of sheets.querySelectorAll('.paper [data-offset]')){
+    check(+fragment.dataset.offset===position,'position in unbroken paragraph');
+    check(!/^[\udc00-\udfff]|[\ud800-\udbff]$/.test(fragment.textContent),'split emoji');
+    check(unbroken.startsWith(fragment.textContent,position),'changed text');position+=fragment.textContent.length;
+   }
+   check(position===unbroken.length,'lost unbroken paragraph');
+   check(northLayout.positions('🌿'.repeat(33000)).at(-1)===66000,'32-bit positions');
    resetMetrics();check(!bodyPlan&&!heights.size,'did not release cached measurements');
    restore({...data,to:''});$('export').click();check(!bodyPlan,'stale plan');
    check($('flash').textContent.includes('收文单位'),'required field');

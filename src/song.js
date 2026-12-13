@@ -37,11 +37,16 @@ $('songFile').onchange=async e=>{
 $('songPick').onclick=()=>$('songFile').click();
 
 function fontResource(i){
- const src=document.styleSheets[0].cssRules[i].style.getPropertyValue('src');
- if(src.includes('letterfont:'))return fontBytes(i?'Song':'LetterFang');
- const start=src.indexOf('base64,'),end=src.indexOf(')',start);
- if(start<0||end<start)throw Error('无法读取内置字体');
- return 'base64,'+src.slice(start+7,end).replace(/['"]$/,'');
+ // Read the inert style text once per face. CSSOM serialization of a 20 MB
+ // font URL can otherwise block input while the worker waits.
+ const source=$('officeBaseFonts').textContent;
+ const at=source.indexOf(i?'"Letter Song"':'"Letter Fang"');
+ if(at<0)throw Error('缺少字体配置');
+ const url=source.indexOf('url("',at)+5,end=source.indexOf('"',url);
+ if(url<5||end<=url)throw Error('无法读取内置字体');
+ if(source.startsWith('letterfont:',url))return fontBytes(i?'Song':'LetterFang');
+ if(!source.startsWith('data:font/ttf;base64,',url))throw Error('内置字体格式无效');
+ return source.slice(url,end);
 }
 async function readFont(i){
  const raw=await fontResource(i);

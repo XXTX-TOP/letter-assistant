@@ -51,6 +51,14 @@ const wordArchive=(()=>{
   for(const f of [...members.values()].sort((a,b)=>a.offset-b.offset)){
    ensure(f.offset>=last);
    last=f.data+f.packed;
+   // A streaming ZIP may append a descriptor, with or without the optional
+   // marker. A real CRC can equal that marker, so verify both forms.
+   if(u16(f.pos+8)&8){
+    const matches=i=>i+12<=start&&u32(i)===f.crc&&u32(i+4)===f.packed&&u32(i+8)===f.len;
+    if(last+16<=start&&u32(last)===0x08074b50&&matches(last+4))last+=16;
+    else{ensure(matches(last));last+=12}
+   }else ensure(u32(f.offset+14)===f.crc&&u32(f.offset+18)===f.packed&&u32(f.offset+22)===f.len);
+   f.after=last;
   }
   function read(path,limit=12*MB){
    const f=members.get(path);
@@ -69,10 +77,10 @@ const wordArchive=(()=>{
    return decode.decode(bin);
   }
   const xml=(path,limit)=>members.has(path)?parseXML(xmlText(path,limit)):null;
-  const types=xml('[Content_Types].xml',MB);
+  const typeSource=xmlText('[Content_Types].xml',MB),types=parseXML(typeSource);
   const overrides=Array.from(types.getElementsByTagNameNS('*','Override'));
   ensure(overrides.some(n=>n.getAttribute('PartName')==='/'+part&&n.getAttribute('ContentType')===type+'.main+xml'));
-  ensure(!/macroenabled|vbaproject|oleobject|activex|digital-signature/i.test(xmlText('[Content_Types].xml',MB)),
+  ensure(!/macroenabled|vbaproject|oleobject|activex|digital-signature/i.test(typeSource),
    '请选择没有宏、数字签名和嵌入对象的普通 .docx。');
   let main=false;
   const rels=new Map(),headers=new Map();
@@ -104,7 +112,9 @@ const wordArchive=(()=>{
   }
   const source=xmlText(part);
   const doc=parseXML(source);
-  // Rebuild the two directory headers. Never inflate or re-encode media on save.
+  // Patch the edited member only. Preserve even the optional descriptors, extra
+  // fields and padding on every other part. Read from the opened snapshot so a
+  // replacement at the original path cannot mix two revisions.
   async function write(text,verify){
    if(text===source)return file;
    verify(parseXML(text));
@@ -117,24 +127,19 @@ const wordArchive=(()=>{
      if(deflated.length<edited.length)compressed=deflated.subarray(2,deflated.length-4);
     }catch(_){/* Older WebKit and Firefox can store the edited part. */}
    }
-   const local=[],dir=[];
-   let offset=0;
-   for(const [path,f] of members){
-    const head=bytes.slice(f.offset,f.data),central=bytes.slice(f.pos,f.next);
-    const a=new DataView(head.buffer),b=new DataView(central.buffer);
-    const change=path===part,body=change?(compressed||edited):bytes.subarray(f.data,f.data+f.packed);
-    const fields=[[6,u16(f.pos+8)&~8],[8,change?(compressed?8:0):f.method],[14,change?crc(edited):f.crc],[18,body.length],[22,change?edited.length:f.len]];
-    for(const [at,n] of fields){
-     const set=at<14?'setUint16':'setUint32';
-     a[set](at,n,true);b[set](at+2,n,true);
-    }
-    b.setUint32(42,offset,true);
-    offset+=head.length+body.length;
-    local.push(head,body);dir.push(central);
+   const f=members.get(part),head=bytes.slice(f.offset,f.data),body=compressed||edited;
+   const directory=bytes.slice(start,end),tail=bytes.slice(end),delta=f.data+body.length-f.after;
+   const a=new DataView(head.buffer),b=new DataView(directory.buffer);
+   const fields=[[6,u16(f.pos+8)&~14],[8,compressed?8:0],[14,crc(edited)],[18,body.length],[22,edited.length]];
+   for(const [at,n] of fields){
+    const set=at<14?'setUint16':'setUint32';
+    a[set](at,n,true);b[set](f.pos-start+at+2,n,true);
    }
-   const tail=bytes.slice(end);
-   new DataView(tail.buffer).setUint32(16,offset,true);
-   return new Blob([...local,...dir,tail],{type});
+   if(delta)for(const other of members.values()){
+    if(other.offset>f.offset)b.setUint32(other.pos-start+42,other.offset+delta,true);
+   }
+   new DataView(tail.buffer).setUint32(16,start+delta,true);
+   return new Blob([bytes.subarray(0,f.offset),head,body,bytes.subarray(f.after,start),directory,tail],{type});
   }
   return {doc,source,write,xml,read,rels,headers};
  }
