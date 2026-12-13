@@ -147,7 +147,8 @@ const windowsModel=(()=>{
    m.project&&m.pageStyle==='none'?0:1,m.subject||d.kind||letter);
   function paragraph(p){
    emit('p',p.text,p.size,p.line,p.align,p.indent||0,p.before||0,p.after||0,p.left||0,p.bold?1:0,p.font==='宋体'?1:0,
-    p.color||'161616',p.keep?1:0,p.underline?1:0);
+    p.color||'161616',p.keep?1:0,p.underline?1:0,
+    (p.marks||[]).map(([a,b,bits,c])=>[a,b,bits,c||'-'].join(' ')).join(';'));
   }
   function put(text,size=14,opts={}){
    if(text)paragraph({text,size,line:520,align:'left',...opts});
@@ -167,12 +168,14 @@ const windowsModel=(()=>{
    emit('logo');
    put(letter,22,{line:730,before:120,align:'center',font:'宋体'});
    put('文件编号：'+m.no+'　　紧急程度：'+m.level+'　　 发文时间 '+m.stamp,10.5,{line:465,font:'宋体'});
-   table(col,m.rows.map(row=>({height:815,cells:row.map(text=>({span:1,paras:[{text,size:10.5,line:315,align:'center'}]}))})),35);
-   put(m.subjectLines.join('\n'),14,{before:184,bold:true,underline:true,font:'宋体',keep:true});
-   put(m.greeting,14,{before:80,keep:true});
-   for(const p of m.body)put(p,14,{indent:isHeading(p)?0:2,keep:isHeading(p)});
-   put(m.closing);m.attachments.forEach(s=>put(s));
-   put(m.sign.join('\n'),14,{align:'center',left:g.width-Math.round(280*m.signWidth),before:300});
+   table(col,m.rows.map((row,i)=>({height:813,cells:row.map((text,j)=>({span:1,paras:text.split('\n').map((value,k)=>
+    ({text:value,size:10.5,line:340,align:'center',marks:m.rich?.rows[i][j][k]}))}))})),35);
+   put(m.subjectLines.join('\n'),14,{marks:textMarks.join(m.subjectLines,m.rich?.title),before:100,after:60,bold:true,underline:true,font:'宋体',keep:true});
+   put(m.greeting,14,{keep:true,marks:m.rich?.greeting});
+   m.body.forEach((p,i)=>put(p,14,{indent:isHeading(p)?0:2,keep:isHeading(p),marks:m.rich?.body[i]}));
+   put(m.closing,14,{indent:2,marks:m.rich?.closing});
+   m.attachments.forEach((s,i)=>put(s,14,{indent:2,marks:m.rich?.attachments[i]}));
+   put(m.sign.join('\n'),14,{align:'center',left:Math.max(0,g.width-Math.round(280*m.signWidth)),before:520,line:480,marks:textMarks.join(m.sign,m.rich?.sign)});
   }else{
    if(m.record)put(m.kind,16,{font:'宋体',align:'center',bold:true,before:20,after:150});
    for(const b of m.items){
@@ -203,12 +206,25 @@ const windowsModel=(()=>{
    d=next;fields();return '';
   }
   if(op==='set'){inputs(JSON.parse(raw));return ''}
+  if(op==='mark'){
+   const [name,start,end,mode]=JSON.parse(raw);
+   if(!userKeys.has(name)||!['color','bold','underline','clear'].includes(mode))throw Error('请在正文中选择需要处理的文字。');
+   const [obj,key]=at(name),value=obj[key];
+   if(!(Number.isInteger(start)&&Number.isInteger(end)&&start>=0&&start<end&&end<=value.length))throw Error('请先选中文字。');
+   const list=textMarks.set(d.marks?.[name],start,end,mode,'C00000',name==='subject'&&(mode==='bold'||mode==='underline'));
+   const marks={...d.marks};
+   if(list.length)marks[name]=list;else delete marks[name];
+   textMarks.validate({...d,marks});
+   if(Object.keys(marks).length)d.marks=marks;else delete d.marks;
+   return '';
+  }
   if(op==='append'){
    if(d.daily){if(d.daily.firms.length>=30)throw Error('每份日报最多 30 家施工单位。');d.daily.firms.push(dailyReport.firm())}
    else if(d.sheet?.entries){if(d.sheet.entries.length>=100)throw Error('请分批填报。');d.sheet.entries.push(workForms.entry(workForms.records.get(d.kind)))}
    fields();return '';
   }
   if(op==='preview'){draw(modelFor(d,false));return ''}
+  if(op==='print'){draw(modelFor(d,true));return ''}
   if(op==='review')return JSON.stringify(dispatchRules.extract(d,modelFor(d,true)));
   if(op==='draft')return JSON.stringify(d);
   if(op==='docx')return writer(modelFor(d,true));

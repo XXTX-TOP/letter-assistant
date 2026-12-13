@@ -64,7 +64,9 @@ struct Book {
     std::vector<Page> pages;
     Text title,status,warning;
 };
+struct StyleRun {int begin,end,bits;Text color;};
 struct Paragraph {
+    std::vector<StyleRun> marks;
     Text text,align;
     int size=280,leading=520,indent=0,before=0,after=0,left=0,face=0;
     bool bold=false,keep=false,underline=false;
@@ -76,6 +78,16 @@ struct Paragraph {
         before=number(a.at(6));after=number(a.at(7));left=number(a.at(8));
         bold=a.at(9)==L"1";face=number(a.at(10));color=rgbValue(a.at(11));
         keep=a.at(12)==L"1";underline=a.at(13)==L"1";
+        if(a.size()>14&&!a[14].empty()){
+            std::wistringstream all(a[14]);
+            Text piece;
+            while(std::getline(all,piece,L';')){
+                std::wistringstream in(piece);StyleRun r{};
+                if(!(in>>r.begin>>r.end>>r.bits>>r.color)||r.begin<0||r.end<=r.begin||size_t(r.end)>text.size())
+                    throw std::runtime_error("文字格式越界，请重新选择。");
+                marks.push_back(std::move(r));
+            }
+        }
     }
 };
 struct Cell {
@@ -113,9 +125,13 @@ class PaperLayout {
         if(!h)throw std::runtime_error("无法获取排版设备。");
         HGDIOBJ old=SelectObject(h,fonts.get(p.size,p.face,p.bold));
         auto advance=[&](int n){if(table)*top+=n;else y+=n;};
-        if(!table)reserve(p.before+p.leading+(p.keep?p.leading:0));
+        if(!table){
+            const auto expected=std::count(p.text.begin(),p.text.end(),L'\n')+1;
+            const int block=p.before+p.leading*(int(expected)+(p.keep?1:0));
+            reserve(block<=bottom-t?block:p.before+p.leading);
+        }
         advance(p.before);
-        size_t at=0;
+        size_t at=0,style=0;
         do{
             int inset=p.left+(at?0:p.indent);
             int room=std::max(p.size,width-inset);
@@ -143,8 +159,26 @@ class PaperLayout {
             if(fit){
                 auto& target=table?*table:current();
                 int baseline=yy+(p.leading-p.size)/2+integer(.86*p.size);
-                target.push_back({Content::TextLine,xx,baseline,int(extent.cx),p.size,Text(start,fit),p.face,p.bold,p.color});
-                if(p.underline)stroke(target,xx,baseline+p.size/9,extent.cx,0,p.color);
+                int pos=int(at),last=pos+fit,used=0;
+                while(pos<last){
+                    while(style<p.marks.size()&&p.marks[style].end<=pos)++style;
+                    int until=last,bits=0;COLORREF color=p.color;
+                    if(style<p.marks.size()){
+                        const auto& run=p.marks[style];
+                        if(pos<run.begin)until=std::min(until,run.begin);
+                        else{
+                            until=std::min(until,run.end);bits=run.bits;
+                            if(run.color!=L"-")color=rgbValue(run.color);
+                        }
+                    }
+                    SIZE edge=extent;
+                    if(until!=last)GetTextExtentPoint32W(h,start,until-int(at),&edge);
+                    const bool bold=bool(bits&1)||(p.bold&&!(bits&4));
+                    const int advance=int(edge.cx)-used;
+                    target.push_back({Content::TextLine,xx+used,baseline,advance,p.size,p.text.substr(pos,until-pos),p.face,bold,color});
+                    if(bits&2||(p.underline&&!(bits&8)))stroke(target,xx+used,baseline+p.size/9,advance,0,color);
+                    used=edge.cx;pos=until;
+                }
             }
             advance(p.leading);at+=fit;
             if(at==end&&at<p.text.size()&&p.text[at]==L'\n')++at;

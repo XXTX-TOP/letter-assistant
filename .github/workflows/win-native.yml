@@ -58,6 +58,18 @@ jobs:
         run: |
           python -m pip install --only-binary=:all: pypdf==5.9.0
           python windows-native/check.py
+      - name: Open the actual Windows UI and exercise the export worker
+        working-directory: dist/windows-native
+        run: |
+          if ((Get-Content -Raw imports.txt) -match 'WebView|mshtml|Chrome|VCRUNTIME|MSVCP|ucrtbase|node\.dll|python\d+') {
+            throw 'Unexpected runtime dependency'
+          }
+          $process = Start-Process .\LetterNative.exe -ArgumentList '--self-check' -PassThru
+          if (-not $process.WaitForExit(50000)) { $process.Kill(); throw 'Window timed out' }
+          if (Test-Path ui-proof/failure.txt) { Get-Content ui-proof/failure.txt; throw 'Window failed' }
+          if ($process.ExitCode -ne 0) { throw "Window exit $($process.ExitCode)" }
+          Get-Content ui-proof/success.txt
+          python ../../windows-native/check_ui.py
       - name: Render and inspect PDF output
         if: matrix.arch == 'x64'
         run: |
@@ -70,5 +82,7 @@ jobs:
           path: |
             dist/windows-native/*.pdf
             dist/windows-native/*.png
+            dist/windows-native/ui-proof/*.png
+            dist/windows-native/ui-proof/*.pdf
           retention-days: 5
           if-no-files-found: ignore

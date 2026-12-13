@@ -1,0 +1,686 @@
+#include "Controls.hpp"
+#include <unordered_map>
+
+namespace {
+enum Action {
+    NEW_DOC=101,OPEN_DOC,SAVE_DOC,WORD_DOC,PDF_DOC,ARCHIVE,ABOUT,EXIT_APP,CHOOSER,APPEND_ROW,
+    EMBED,BOLD_MARK,LINE_MARK,RED_MARK,CLEAR_MARK,CHECK_DOC,ZOOM_OUT,ZOOM_IN,ZOOM_FIT,
+    PRINT_VIEW,OPEN_HISTORY,COLLABORATE,RECENT_DOC,UNDO_EDIT,PASTE_EDIT,CUT_EDIT,COPY_EDIT,SELECT_ALL,
+    FORM_PANEL=201,PREVIEW,BRAND,FORM_INFO,PROOF,STATUS,AUTHOR,FIELD_START=1000
+};
+constexpr UINT_PTR LAYOUT_TIMER=71,DRAFT_TIMER=72;
+constexpr UINT FOCUS_MOVE=WM_APP+3,SELF_CHECK=WM_APP+4;
+constexpr wchar_t CLASS_NAME[]=L"XXTX.Letter.Windows";
+constexpr wchar_t DRAFT_TYPE[]=L"可编辑文稿 (*.json)\0*.json\0\0";
+constexpr wchar_t WORD_TYPE[]=L"可编辑 Word 文档 (*.docx)\0*.docx\0\0";
+constexpr wchar_t PDF_TYPE[]=L"PDF 文档 (*.pdf)\0*.pdf\0\0";
+struct Field {
+    HWND label=nullptr,edit=nullptr;
+    Text path;
+    int top=0,height=0,rows=0;
+    bool changed=false;
+};
+class Workspace {
+    HWND win=nullptr,panel=nullptr,view=nullptr,combo=nullptr,active=nullptr;
+    Theme ui;
+    Canvas canvas;
+    Engine model;
+    LayoutWorker layout;
+    Exports exports;
+    Path root;
+    std::vector<Text> kinds;
+    Text kind;
+    std::vector<Field> fields;
+    std::unordered_map<HWND,size_t> lookup;
+    Scroll form;
+    bool restoring=false,unsaved=false,checkMode=false,fullPage=false,ending=false;
+    bool inComposition=false;
+    size_t revision=0;
+    int hot=-1,formWidth=450;
+    int px(int x)const{return ui.px(x);}
+    HWND get(int id)const{return GetDlgItem(win,id);}
+    void status(const Text& label){SetWindowTextW(get(STATUS),label.c_str());}
+    void alert(const Text& msg){
+        if(checkMode){storage::put(root/L"failure.txt",utf8(msg));PostQuitMessage(2);}
+        else MessageBoxW(win,msg.c_str(),L"项目文书助手",MB_ICONWARNING|MB_OK);
+    }
+    void menu(){
+        auto bar=CreateMenu();
+        auto group=[&](const wchar_t* title,std::initializer_list<std::pair<int,const wchar_t*>> entries){
+            auto m=CreatePopupMenu();
+            for(auto [key,name]:entries)AppendMenuW(m,key?MF_STRING:MF_SEPARATOR,key,name);
+            AppendMenuW(bar,MF_POPUP,(UINT_PTR)m,title);
+        };
+        group(L"文件(&F)",{{NEW_DOC,L"新建当前文种\tCtrl+N"},{OPEN_DOC,L"打开草稿…\tCtrl+O"},
+          {SAVE_DOC,L"另存草稿…\tCtrl+S"},{RECENT_DOC,L"本机草稿文件夹"},{0,L""},{CHECK_DOC,L"检查填写"},
+          {WORD_DOC,L"导出 Word…\tCtrl+Shift+S"},{PDF_DOC,L"导出 PDF…\tCtrl+P"},{ARCHIVE,L"导出存档"},
+          {0,L""},{EXIT_APP,L"退出\tAlt+F4"}});
+        group(L"编辑(&E)",{{UNDO_EDIT,L"撤销输入\tCtrl+Z"},{CUT_EDIT,L"剪切\tCtrl+X"},{COPY_EDIT,L"复制\tCtrl+C"},
+          {PASTE_EDIT,L"粘贴\tCtrl+V"},{SELECT_ALL,L"全选\tCtrl+A"},{0,L""},{BOLD_MARK,L"加粗\tCtrl+B"},
+          {LINE_MARK,L"下划线\tCtrl+U"},{RED_MARK,L"标红"},{CLEAR_MARK,L"清除格式"},{0,L""},{APPEND_ROW,L"添加明细"}});
+        group(L"视图(&V)",{{ZOOM_FIT,L"适合宽度\tCtrl+0"},{ZOOM_OUT,L"缩小"},{ZOOM_IN,L"放大"},
+          {PRINT_VIEW,L"切换整页预览\tF6"}});
+        group(L"帮助(&H)",{{ABOUT,L"使用说明和版本\tF1"}});
+        SetMenu(win,bar);
+    }
+    HWND label(int id,const Text& title,HFONT f){
+        return ui.add(win,L"STATIC",title,id,SS_LEFT|SS_CENTERIMAGE|SS_ENDELLIPSIS|SS_NOPREFIX,f);
+    }
+    HWND button(int id,const Text& title){
+        return ui.add(win,L"BUTTON",title,id,BS_OWNERDRAW|WS_TABSTOP,ui.strong);
+    }
+    static LRESULT CALLBACK pane(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR id,DWORD_PTR data){
+        Workspace& app=*(Workspace*)data;
+        try{
+            if(msg==WM_VSCROLL){
+                const Scroll& s=id==FORM_PANEL?app.form:app.canvas.scroll;
+                app.scroll(id,s.to(h,LOWORD(w),app.px(40)));return 0;
+            }
+            if(msg==WM_MOUSEWHEEL)return SendMessageW(app.win,msg,w,l);
+            if(id==FORM_PANEL){
+                if(msg==WM_COMMAND||msg==WM_CTLCOLOREDIT||msg==WM_CTLCOLORSTATIC||msg==WM_DRAWITEM)
+                    return SendMessageW(app.win,msg,w,l);
+                if(msg==WM_ERASEBKGND){
+                    auto r=client(h);FillRect((HDC)w,&r,app.ui.paper);return 1;
+                }
+                if(msg==WM_PAINT){
+                    PAINTSTRUCT ps{};auto dc=BeginPaint(h,&ps);FillRect(dc,&ps.rcPaint,app.ui.paper);EndPaint(h,&ps);return 0;
+                }
+            }else{
+                if(msg==WM_ERASEBKGND)return 1;
+                if(msg==WM_PAINT){
+                    PAINTSTRUCT ps{};auto dc=BeginPaint(h,&ps);
+                    try{app.canvas.paint(h,dc);}catch(...){EndPaint(h,&ps);throw;}
+                    EndPaint(h,&ps);return 0;
+                }
+                if(msg==WM_PRINTCLIENT){app.canvas.paint(h,(HDC)w);return 0;}
+            }
+            if(msg==WM_NCDESTROY)RemoveWindowSubclass(h,pane,id);
+        }catch(const std::exception& e){app.alert(wide(e.what()));return 0;}
+        return DefSubclassProc(h,msg,w,l);
+    }
+    static LRESULT CALLBACK writing(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR id,DWORD_PTR data){
+        Workspace& app=*(Workspace*)data;
+        if(msg==WM_IME_STARTCOMPOSITION)app.inComposition=true;
+        if(msg==WM_IME_ENDCOMPOSITION){
+            app.inComposition=false;
+            if(app.unsaved)app.schedule();
+        }
+        if(msg==WM_MOUSEWHEEL){
+            SCROLLINFO info{sizeof(info),SIF_ALL};
+            if(!GetScrollInfo(h,SB_VERT,&info)||info.nMax+1<=int(info.nPage)||
+               (GET_WHEEL_DELTA_WPARAM(w)>0&&info.nPos<=0)||
+               (GET_WHEEL_DELTA_WPARAM(w)<0&&info.nPos+int(info.nPage)>info.nMax))
+                return SendMessageW(app.win,msg,w,l);
+        }
+        if(msg==WM_NCDESTROY)RemoveWindowSubclass(h,writing,id);
+        return DefSubclassProc(h,msg,w,l);
+    }
+    void create(){
+        menu();
+        label(BRAND,L"项目文书助手",ui.heading);
+        combo=ui.add(win,L"COMBOBOX",L"",CHOOSER,CBS_DROPDOWNLIST|CBS_HASSTRINGS|WS_VSCROLL|WS_TABSTOP,ui.strong);
+        model.call("list");
+        for(const auto& a:model.commands){
+            kinds.push_back(a.at(1));SendMessageW(combo,CB_ADDSTRING,0,(LPARAM)a[1].c_str());
+        }
+        SendMessageW(combo,CB_SETDROPPEDWIDTH,px(350),0);
+        for(auto [key,title]:std::initializer_list<std::pair<int,const wchar_t*>>{
+               {NEW_DOC,L"新建"},{OPEN_DOC,L"打开"},{SAVE_DOC,L"存草稿"},{ARCHIVE,L"存档"},{WORD_DOC,L"导出 Word"},
+               {PDF_DOC,L"导出 PDF"},{BOLD_MARK,L"加粗"},{LINE_MARK,L"下划线"},{RED_MARK,L"标红"},
+               {CLEAR_MARK,L"清除格式"},{CHECK_DOC,L"检查"},{ZOOM_OUT,L"−"},{ZOOM_IN,L"＋"},{ZOOM_FIT,L"适宽"}})
+            button(key,title);
+        ui.add(win,L"BUTTON",L"嵌入字体",EMBED,WS_TABSTOP|BS_AUTOCHECKBOX,ui.caption);
+        label(PROOF,L"实时预览",ui.strong);
+        label(STATUS,L"就绪",ui.caption);
+        label(AUTHOR,L"熊世洁    xxtxtop@gmail.com    v" LA_VERSION,ui.caption);
+        panel=control(win,L"STATIC",L"",FORM_PANEL,WS_CLIPCHILDREN|WS_VSCROLL,WS_EX_CONTROLPARENT);
+        view=control(win,L"STATIC",L"",PREVIEW,WS_VSCROLL);
+        SetWindowSubclass(panel,pane,FORM_PANEL,(DWORD_PTR)this);
+        SetWindowSubclass(view,pane,PREVIEW,(DWORD_PTR)this);
+        std::filesystem::create_directories(root/L"Drafts");
+        std::filesystem::create_directories(root/L"Records");
+        std::filesystem::create_directories(root/L"History");
+        resize();
+        Text last=kinds.front();
+        const Path lastPath=root/L"active.txt";
+        if(std::filesystem::exists(lastPath)){
+            try{
+                auto k=wide(storage::read(lastPath,512));
+                if(std::find(kinds.begin(),kinds.end(),k)!=kinds.end())last=k;
+            }catch(...){}
+        }
+        chooseKind(last,false);
+    }
+    void resize(){
+        if(!panel)return;
+        auto r=client(win);if(!r.right||!r.bottom)return;
+        int width=r.right,height=r.bottom;
+        int gutter=px(16),step=px(7),top=px(11),h=px(34);
+        int left=gutter;
+        auto place=[&](int id,int logical,int dy=0){
+            moveControl(get(id),left,top+px(dy),px(logical),id==CHOOSER?px(480):h);
+            left+=px(logical)+step;
+        };
+        place(BRAND,134);place(CHOOSER,width<px(1110)?187:256,4);
+        left=width-gutter-px(68+68+80+68+105+105)-5*step;
+        for(int key:{NEW_DOC,OPEN_DOC,SAVE_DOC,ARCHIVE,PDF_DOC,WORD_DOC})place(key,key==SAVE_DOC?80:key>=WORD_DOC&&key<=PDF_DOC?105:68);
+        formWidth=fullPage?0:std::clamp(integer(width*0.39),px(424),px(624));
+        top=px(62);left=gutter;h=px(29);
+        for(int id:{BOLD_MARK,LINE_MARK,RED_MARK,CLEAR_MARK,EMBED}){
+            ShowWindow(get(id),fullPage?SW_HIDE:SW_SHOWNA);
+            if(!fullPage)place(id,id==EMBED?92:id==LINE_MARK?70:id==CLEAR_MARK?82:56);
+        }
+        left=formWidth+gutter;
+        place(CHECK_DOC,66);
+        moveControl(get(PROOF),left,top,width-left-px(184),h);
+        left=width-px(163);place(ZOOM_OUT,36);place(ZOOM_IN,36);place(ZOOM_FIT,60);
+        int y=px(101),body=height-y-px(37);
+        ShowWindow(panel,fullPage?SW_HIDE:SW_SHOWNA);
+        if(!fullPage)moveControl(panel,0,y,formWidth-1,body);
+        moveControl(view,formWidth,y,width-formWidth,body);
+        moveControl(get(STATUS),gutter,height-px(34),width-px(376),px(30));
+        moveControl(get(AUTHOR),width-px(325),height-px(34),px(315),px(30));
+        if(!fullPage)arrangeFields(form.offset);
+        canvas.arrange(view,ui);
+        updateProof();
+        InvalidateRect(win,nullptr,TRUE);
+    }
+    void updateProof(){
+        auto& b=canvas.book;
+        Text label=L"实时预览    A4  ·  "+std::to_wstring(b.pages.size())+L" 页    "+
+            std::to_wstring(integer(canvas.scale*144000./ui.dpi))+L"%";
+        if(!b.warning.empty())label=b.warning;
+        SetWindowTextW(get(PROOF),label.c_str());
+    }
+    void arrangeFields(int pos){
+        if(!panel||fullPage)return;
+        auto bounds=client(panel);
+        int top=px(18);
+        for(auto& f:fields){
+            bool button=!f.label;
+            f.top=top;f.height=button?px(38):f.edit?px(27+12+f.rows*23):px(32);
+            top+=f.height+px(button?20:14);
+        }
+        form.adjust(panel,top+px(16),bounds.bottom,pos);
+        int w=client(panel).right-2*px(19);
+        HDWP batch=BeginDeferWindowPos(int(fields.size()*2+1));
+        for(auto& f:fields){
+            const int y=f.top-form.offset;
+            auto set=[&](HWND h,int start,int height){
+                const bool visible=start+height>=-px(60)&&start<bounds.bottom+px(60);
+                const int flags=SWP_NOZORDER|SWP_NOACTIVATE|(visible?SWP_SHOWWINDOW:SWP_HIDEWINDOW);
+                if(!visible&&!IsWindowVisible(h))return;
+                if(batch)batch=DeferWindowPos(batch,h,nullptr,px(19),std::clamp(start,-20000,20000),w,height,flags);
+                else SetWindowPos(h,nullptr,px(19),std::clamp(start,-20000,20000),w,height,flags);
+            };
+            if(f.label)set(f.label,y,px(24));
+            if(f.edit){int before=f.label?px(27):0;set(f.edit,y+before,f.height-before);}
+        }
+        if(batch)EndDeferWindowPos(batch);
+        InvalidateRect(panel,nullptr,TRUE);
+    }
+    void scroll(int id,int pos){
+        if(id==FORM_PANEL)arrangeFields(pos);
+        else{
+            auto& s=canvas.scroll;s.adjust(view,s.extent,s.height,pos);
+            InvalidateRect(view,nullptr,FALSE);
+        }
+    }
+    void populate(int at=0){
+        restoring=true;active=nullptr;inComposition=false;
+        SendMessageW(panel,WM_SETREDRAW,FALSE,0);
+        lookup.clear();
+        for(auto& f:fields){
+            if(f.edit)DestroyWindow(f.edit);
+            if(f.label)DestroyWindow(f.label);
+        }
+        fields.clear();
+        for(const auto& a:model.commands){
+            if(a[0]==L"kind"){
+                kind=a.at(1);
+                int i=int(std::find(kinds.begin(),kinds.end(),kind)-kinds.begin());
+                SendMessageW(combo,CB_SETCURSEL,i,0);
+                CheckDlgButton(win,EMBED,a.at(2)==L"1"?BST_CHECKED:BST_UNCHECKED);
+                SetWindowTextW(win,(kind+L"  —  项目文书助手").c_str());
+                continue;
+            }
+            Field f;
+            if(a[0]==L"field"||a[0]==L"section"){
+                bool header=a[0]==L"section";
+                f.label=ui.add(panel,L"STATIC",a.at(header?1:2),-1,SS_LEFT|SS_NOPREFIX|SS_CENTERIMAGE|SS_ENDELLIPSIS,
+                               header?ui.heading:ui.strong);
+                if(!header){
+                    f.path=a.at(1);f.rows=std::clamp(number(a.at(4)),1,20);
+                    auto flags=WS_TABSTOP|ES_NOHIDESEL|(f.rows>1?(ES_MULTILINE|ES_WANTRETURN|ES_AUTOVSCROLL|WS_VSCROLL):ES_AUTOHSCROLL);
+                    f.edit=ui.add(panel,L"EDIT",windowsLines(a.at(3)),FIELD_START+int(fields.size()),flags,ui.normal,WS_EX_CLIENTEDGE);
+                    auto maxChars=number(a.at(5));
+                    SendMessageW(f.edit,EM_SETLIMITTEXT,maxChars?maxChars*(f.rows>1?2:1):50000,0);
+                    SendMessageW(f.edit,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,MAKELPARAM(px(8),px(8)));
+                    SetWindowSubclass(f.edit,writing,1,(DWORD_PTR)this);
+                    lookup[f.edit]=fields.size();
+                }
+            }else if(a[0]==L"repeat"){
+                f.edit=ui.add(panel,L"BUTTON",L"＋ "+a.at(1),APPEND_ROW,WS_TABSTOP|BS_OWNERDRAW,ui.strong);
+            }else continue;
+            fields.push_back(std::move(f));
+        }
+        SendMessageW(panel,WM_SETREDRAW,TRUE,0);
+        if(fullPage)ShowWindow(panel,SW_HIDE);
+        arrangeFields(at);
+        restoring=false;
+    }
+    Path autoPath(const Text& name)const{return root/L"Drafts"/(storage::safeName(name)+L".json");}
+    void flush(){
+        std::string changed="{\"embed\":\"";
+        changed+=IsDlgButtonChecked(win,EMBED)==BST_CHECKED?"1\"":"0\"";
+        for(auto& f:fields)if(f.changed)changed+=","+quote(f.path)+":"+quote(contents(f.edit));
+        model.call("set",changed+"}");
+        for(auto& f:fields)f.changed=false;
+    }
+    void saveLast(){
+        KillTimer(win,DRAFT_TIMER);
+        if(!unsaved||kind.empty())return;
+        flush();
+        storage::put(autoPath(kind),model.call("draft"));
+        storage::put(root/L"active.txt",utf8(kind));
+        unsaved=false;
+        status(L"草稿已自动保存    "+canvas.book.status);
+    }
+    void keepPrevious(const Text& docKind){
+        Path path=autoPath(docKind);
+        if(!std::filesystem::exists(path))return;
+        auto other=root/L"History"/(storage::stamp()+L" "+storage::safeName(docKind)+L" "+storage::id()+L".json");
+        if(!CopyFileW(path.c_str(),other.c_str(),TRUE))throw std::runtime_error("无法保留原草稿，请检查磁盘空间。");
+    }
+    void chooseKind(const Text& choice,bool fresh){
+        KillTimer(win,LAYOUT_TIMER);saveLast();
+        if(fresh)keepPrevious(choice);
+        auto file=autoPath(choice);
+        bool existed=!fresh&&std::filesystem::exists(file);
+        Text info;
+        if(existed){
+            try{model.call("load",storage::read(file));}
+            catch(const std::exception&){
+                keepPrevious(choice);
+                info=L"上份草稿无法打开，原件已保留在 History 文件夹。";
+                existed=false;
+            }
+        }
+        if(!existed)model.call("init",utf8(choice));
+        populate();unsaved=fresh;
+        storage::put(root/L"active.txt",utf8(kind));
+        if(fresh)saveLast();
+        canvas.scroll.offset=0;
+        preview();
+        if(!info.empty())alert(info);
+        status((existed?L"已恢复    ":L"已新建    ")+kind);
+    }
+    void loadDraft(const Path& file){
+        saveLast();
+        std::string raw=storage::read(file);
+        Engine verify;
+        verify.call("load",raw);
+        const Text dest=verify.commands.at(0).at(1);
+        if(autoPath(dest)!=file)keepPrevious(dest);
+        model.call("load",raw);
+        populate();unsaved=true;saveLast();
+        canvas.scroll.offset=0;
+        preview();
+        status(L"已打开草稿。后续自动保存到本机，原文件保持不变。");
+    }
+    void schedule(){
+        ++revision;
+        if(!inComposition){
+            SetTimer(win,LAYOUT_TIMER,55,nullptr);
+            SetTimer(win,DRAFT_TIMER,950,nullptr);
+        }
+    }
+    void preview(){
+        KillTimer(win,LAYOUT_TIMER);
+        ++revision;
+        flush();model.call("preview");
+        layout.submit(win,revision,std::move(model.commands));
+    }
+    void onLayout(){
+        auto done=layout.take();
+        if(!done||done->revision!=revision)return;
+        if(!done->error.empty()){status(L"预览暂停    "+done->error);return;}
+        canvas.book=std::move(done->book);
+        canvas.arrange(view,ui);updateProof();
+        if(!exports.busy())status(canvas.book.status+(unsaved?L"    正在编辑":L""));
+    }
+    void exportDocument(bool pdf){
+        if(exports.busy())return;
+        flush();model.call("review");
+        auto draft=model.call("draft");
+        const auto ext=pdf?L"pdf":L"docx";
+        auto title=storage::safeName(canvas.book.title.empty()?kind:canvas.book.title)+L"."+ext;
+        auto file=storage::choose(win,true,title,ext,pdf?PDF_TYPE:WORD_TYPE);
+        if(file.empty())return;
+        if(_wcsicmp(file.extension().c_str(),(Text(L".")+ext).c_str())!=0)
+            throw std::runtime_error("扩展名与导出类型不一致。");
+        exports.begin(win,root,file,draft,pdf);
+        EnableWindow(get(WORD_DOC),FALSE);EnableWindow(get(PDF_DOC),FALSE);
+        status(L"正在后台导出当前版本，可继续编辑…");
+    }
+    void format(int mode){
+        if(!active||!lookup.count(active))throw std::runtime_error("请在填写区选中文字。");
+        flush();
+        DWORD a=0,b=0;SendMessageW(active,EM_GETSEL,(WPARAM)&a,(LPARAM)&b);
+        Text s=contents(active);
+        if(a>=b||b>s.size())throw std::runtime_error("请先选择需要设置格式的文字。");
+        auto off=[&](DWORD where){return size_t(where)-std::count(s.begin(),s.begin()+where,L'\r');};
+        std::string action=mode==LINE_MARK?"underline":mode==RED_MARK?"color":mode==BOLD_MARK?"bold":"clear";
+        model.call("mark","["+quote(fields[lookup.at(active)].path)+","+std::to_string(off(a))+","+std::to_string(off(b))+
+            ",\""+action+"\"]");
+        unsaved=true;SetFocus(active);
+        SendMessageW(active,EM_SETSEL,a,b);
+        preview();SetTimer(win,DRAFT_TIMER,750,nullptr);
+        status(L"格式已应用到右侧预览和导出文稿");
+    }
+    void focusField(size_t index){
+        if(index>=fields.size()||fullPage)return;
+        auto& f=fields[index];
+        if(!f.edit)return;
+        int y=f.top-form.offset;
+        if(y<0)arrangeFields(f.top-px(16));
+        else if(y+f.height>form.height)arrangeFields(f.top+f.height-form.height+px(15));
+        SetFocus(f.edit);
+    }
+    void action(int id,int code,HWND from){
+        if(restoring)return;
+        if(from&&lookup.count(from)){
+            if(code==EN_SETFOCUS)active=from;
+            if(code==EN_CHANGE){
+                fields[lookup[from]].changed=true;unsaved=true;schedule();
+            }
+            return;
+        }
+        switch(id){
+        case CHOOSER:
+            if(code==CBN_SELCHANGE){
+                int i=int(SendMessageW(combo,CB_GETCURSEL,0,0));
+                if(i>=0&&i<int(kinds.size())){
+                    try{chooseKind(kinds[i],false);}
+                    catch(...){
+                        SendMessageW(combo,CB_SETCURSEL,std::find(kinds.begin(),kinds.end(),kind)-kinds.begin(),0);
+                        throw;
+                    }
+                }
+            }
+            break;
+        case NEW_DOC:chooseKind(kind,true);break;
+        case OPEN_DOC:{
+            auto f=storage::choose(win,false,L"",L"json",DRAFT_TYPE);
+            if(!f.empty())loadDraft(f);break;
+        }
+        case SAVE_DOC:{
+            flush();
+            auto path=storage::choose(win,true,storage::safeName(kind)+L" 草稿.json",L"json",DRAFT_TYPE);
+            if(!path.empty()){
+                if(_wcsicmp(path.extension().c_str(),L".json")!=0)throw std::runtime_error("请保存为 .json 草稿。");
+                storage::put(path,model.call("draft"));status(L"草稿已另存    "+path.filename().wstring());
+            }
+            break;
+        }
+        case WORD_DOC:case PDF_DOC:exportDocument(id==PDF_DOC);break;
+        case EXIT_APP:PostMessageW(win,WM_CLOSE,0,0);break;
+        case RECENT_DOC:case ARCHIVE:case OPEN_HISTORY:{
+            auto p=root/(id==RECENT_DOC?L"Drafts":id==ARCHIVE?L"Records":L"History");
+            if((INT_PTR)ShellExecuteW(win,L"open",p.c_str(),nullptr,nullptr,SW_SHOW)<33)
+                throw std::runtime_error("无法打开本地目录。");
+            break;
+        }
+        case EMBED:unsaved=true;schedule();break;
+        case APPEND_ROW:{
+            if(!GetDlgItem(panel,APPEND_ROW))break;
+            flush();size_t n=fields.size();
+            model.call("append");populate(form.offset);
+            unsaved=true;schedule();
+            for(size_t i=n-1;i<fields.size();i++)if(fields[i].edit){focusField(i);break;}
+            break;
+        }
+        case UNDO_EDIT:case PASTE_EDIT:case COPY_EDIT:case CUT_EDIT:case SELECT_ALL:{
+            if(active){
+                SetFocus(active);
+                if(id==SELECT_ALL)SendMessageW(active,EM_SETSEL,0,-1);
+                else SendMessageW(active,id==UNDO_EDIT?EM_UNDO:id==PASTE_EDIT?WM_PASTE:id==CUT_EDIT?WM_CUT:WM_COPY,0,0);
+            }break;
+        }
+        case BOLD_MARK:case RED_MARK:case LINE_MARK:case CLEAR_MARK:format(id);break;
+        case CHECK_DOC:{
+            flush();model.call("review");model.call("print");
+            auto book=PaperLayout().build(model.commands);
+            if(!book.warning.empty())alert(book.warning);
+            else status(L"字段与页面检查通过    "+std::to_wstring(book.pages.size())+L" 页    发出前请核对事实、日期和收件人。");
+            break;
+        }
+        case PRINT_VIEW:fullPage=!fullPage;resize();break;
+        case ZOOM_FIT:case ZOOM_OUT:case ZOOM_IN:{
+            int z=integer(canvas.scale*144000./ui.dpi);
+            canvas.fit=id==ZOOM_FIT;canvas.zoom=std::clamp(z+(id==ZOOM_IN?10:-10),25,200);
+            canvas.arrange(view,ui);updateProof();break;
+        }
+        case ABOUT:
+            MessageBoxW(win,L"项目文书助手   v" LA_VERSION L"   ·   Windows 原生版\n\n"
+                L"在左侧选择文种和填写内容，右侧同步排版。选中文字后使用加粗、下划线或标红。\n\n"
+                L"每个文种有独立的本机草稿。新建会把原稿保留在 History。打开可读入兼容的 .json 草稿，"
+                L"需要与同事交换时请选择另存草稿。\n\n"
+                L"导出 Word 或 PDF 会保存本次成品和文稿副本。保存不会自动登记为发出、送达或复查完成。"
+                L"文件中可能包含个人信息，请妥善保管。\n\n"
+                L"F6 切换整页预览    Ctrl+S 另存草稿    Ctrl+P 导出 PDF\n\n"
+                L"作者  熊世洁    xxtxtop@gmail.com",L"使用说明",MB_OK|MB_ICONINFORMATION);break;
+        }
+    }
+    LRESULT dispatch(UINT msg,WPARAM w,LPARAM l){
+        switch(msg){
+        case WM_CREATE:create();return 0;
+        case WM_GETMINMAXINFO:{
+            auto mm=(MINMAXINFO*)l;mm->ptMinTrackSize={px(918),px(585)};return 0;
+        }
+        case WM_SIZE:resize();return 0;
+        case WM_COMMAND:action(LOWORD(w),HIWORD(w),(HWND)l);return 0;
+        case WM_DRAWITEM:{
+            auto& b=*(DRAWITEMSTRUCT*)l;
+            ui.button(b,b.CtlID==WORD_DOC);return TRUE;
+        }
+        case WM_CTLCOLOREDIT:
+            SetBkColor((HDC)w,RGB(248,250,252));SetTextColor((HDC)w,Theme::ink);return (LRESULT)ui.entry;
+        case WM_CTLCOLORBTN:case WM_CTLCOLORSTATIC:{
+            bool field=GetParent((HWND)l)==panel;
+            int id=GetDlgCtrlID((HWND)l);
+            SetTextColor((HDC)w,id==BRAND?Theme::blue:id==AUTHOR||id==STATUS?Theme::muted:Theme::ink);
+            SetBkMode((HDC)w,TRANSPARENT);
+            return (LRESULT)(field?ui.paper:ui.toolbar);
+        }
+        case WM_ERASEBKGND:{
+            auto r=client(win);FillRect((HDC)w,&r,ui.toolbar);
+            for(int top:{px(54),px(100),int(r.bottom)-px(38)})
+                fillRect((HDC)w,{0,top,r.right,top+1},RGB(209,217,228));
+            return 1;
+        }
+        case WM_MOUSEWHEEL:{
+            POINT location{GET_X_LPARAM(l),GET_Y_LPARAM(l)};ScreenToClient(win,&location);
+            int notches=GET_WHEEL_DELTA_WPARAM(w);
+            if(LOWORD(w)&MK_CONTROL)action(notches>0?ZOOM_IN:ZOOM_OUT,0,nullptr);
+            else if(location.x<formWidth)scroll(FORM_PANEL,form.offset-MulDiv(px(88),notches,WHEEL_DELTA));
+            else scroll(PREVIEW,canvas.scroll.offset-MulDiv(px(100),notches,WHEEL_DELTA));
+            return 0;
+        }
+        case WM_TIMER:
+            if(w==LAYOUT_TIMER||w==DRAFT_TIMER){
+                KillTimer(win,w);
+                if(!inComposition){
+                    if(w==LAYOUT_TIMER)preview();
+                    else saveLast();
+                }
+                return 0;
+            }
+            break;
+        case LAYOUT_DONE:onLayout();return 0;
+        case EXPORT_DONE:{
+            auto result=exports.finish();
+            EnableWindow(get(WORD_DOC),TRUE);EnableWindow(get(PDF_DOC),TRUE);
+            if(!result.error.empty()){status(L"导出遇到问题");alert(result.error);}
+            else status(L"已保存并存档    "+result.file.filename().wstring());
+            return 0;
+        }
+        case SELF_CHECK:selfCheck();return 0;
+        case WM_QUERYENDSESSION:saveLast();return TRUE;
+        case WM_CLOSE:
+            if(exports.busy()){
+                status(L"正在写入成品和存档，完成后即可退出。");return 0;
+            }
+            saveLast();ending=true;DestroyWindow(win);return 0;
+        case WM_DESTROY:PostQuitMessage(0);return 0;
+        }
+        return DefWindowProcW(win,msg,w,l);
+    }
+    static LRESULT CALLBACK window(HWND h,UINT msg,WPARAM w,LPARAM l){
+        auto self=(Workspace*)GetWindowLongPtrW(h,GWLP_USERDATA);
+        if(msg==WM_NCCREATE){
+            self=(Workspace*)((CREATESTRUCTW*)l)->lpCreateParams;
+            self->win=h;SetWindowLongPtrW(h,GWLP_USERDATA,(LONG_PTR)self);
+        }
+        if(!self)return DefWindowProcW(h,msg,w,l);
+        try{return self->dispatch(msg,w,l);}
+        catch(const std::exception& e){
+            if(msg==WM_TIMER&&w==LAYOUT_TIMER){self->status(L"预览暂停    "+wide(e.what()));return 0;}
+            self->alert(wide(e.what()));
+            return msg==WM_CREATE?-1:0;
+        }
+    }
+    bool shortcut(MSG& msg){
+        if(msg.message!=WM_KEYDOWN||inComposition)return false;
+        int command=0;
+        bool shift=GetKeyState(VK_SHIFT)<0;
+        if(GetKeyState(VK_CONTROL)<0){
+            switch(msg.wParam){
+            case 'S':command=shift?WORD_DOC:SAVE_DOC;break;
+            case 'O':command=OPEN_DOC;break;
+            case 'N':command=NEW_DOC;break;
+            case 'P':command=PDF_DOC;break;
+            case '0':command=ZOOM_FIT;break;
+            case 'B':command=BOLD_MARK;break;
+            case 'U':command=LINE_MARK;break;
+            case 'A':command=SELECT_ALL;break;
+            }
+        }else if(msg.wParam==VK_F1)command=ABOUT;
+        else if(msg.wParam==VK_F6)command=PRINT_VIEW;
+        else if(msg.wParam==VK_TAB&&lookup.count(msg.hwnd)){
+            int step=shift?-1:1;
+            for(int i=int(lookup[msg.hwnd])+step;i>=0&&i<int(fields.size());i+=step){
+                if(fields[i].edit){focusField(i);return true;}
+            }
+        }
+        if(command){SendMessageW(win,WM_COMMAND,command,0);return true;}
+        return false;
+    }
+    void screenshot(const Path& dest){
+        RECT r=client(win);
+        HDC screen=GetDC(win);
+        DeviceContext pixels;
+        auto image=CreateCompatibleBitmap(screen,r.right,r.bottom);
+        auto old=SelectObject(pixels.dc,image);
+        RedrawWindow(win,nullptr,nullptr,RDW_ALLCHILDREN|RDW_ERASE|RDW_INVALIDATE|RDW_UPDATENOW);
+        // Render our own client area only. Never capture the desktop.
+        SendMessageW(win,WM_PRINT,(WPARAM)pixels.dc,PRF_CLIENT|PRF_ERASEBKGND|PRF_CHILDREN);
+        SelectObject(pixels.dc,old);ReleaseDC(win,screen);
+        const CLSID png={0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0x00,0x00,0xf8,0x1e,0xf3,0x2e}};
+        {
+            Gdiplus::Bitmap picture(image,nullptr);
+            if(picture.Save(dest.c_str(),&png,nullptr)!=Gdiplus::Ok)throw std::runtime_error("Screenshot error");
+        }
+        DeleteObject(image);
+    }
+    void selfCheck(){
+        if(!checkMode)return;
+        auto field=[&](const wchar_t* key){
+            for(auto& f:fields)if(f.path==key)return f.edit;
+            throw std::runtime_error("Missing edit control: "+utf8(key));
+        };
+        auto fill=[&](const wchar_t* key,const wchar_t* text){SetWindowTextW(field(key),text);};
+        auto sync=[&]{
+            KillTimer(win,LAYOUT_TIMER);
+            flush();model.call("preview");
+            canvas.book=PaperLayout().build(model.commands);
+            canvas.arrange(view,ui);updateProof();
+            status(canvas.book.status);
+        };
+        chooseKind(L"工作联系函",true);
+        fill(L"subject",L"关于示例花园公共区域复查的函");
+        fill(L"to",L"示例项目管理中心");fill(L"date",L"2026-12-01");fill(L"seq",L"016");
+        fill(L"body",L"请安排现场复查，并于本周内反馈。\r\n一、复查范围\r\n请核对一号楼大堂照明及门窗情况。");
+        fill(L"closing",L"特此函告。");
+        CheckDlgButton(win,EMBED,BST_UNCHECKED);
+        active=field(L"body");
+        SendMessageW(active,EM_SETSEL,3,7);
+        for(auto id:{BOLD_MARK,RED_MARK,LINE_MARK})format(id);
+        saveLast();sync();
+        bool red=false;
+        for(const auto& s:canvas.book.pages.at(0))
+            if(s.type==Content::TextLine&&s.text==L"现场复查"&&s.color==RGB(192,0,0)&&s.bold)red=true;
+        if(!red)throw std::runtime_error("No marked text in preview");
+        screenshot(root/L"editor.png");
+        for(bool pdf:{false,true}){
+            exports.begin(win,root,root/(pdf?L"marked.pdf":L"marked.docx"),model.call("draft"),pdf);
+            auto result=exports.finish();
+            if(!result.error.empty())throw std::runtime_error(utf8(result.error));
+        }
+        chooseKind(L"户内整改日报",true);
+        fill(L"daily.total",L"12331");fill(L"daily.closed",L"123");fill(L"daily.project",L"示例花园");
+        sync();
+        if(canvas.book.status.find(L"12208")==Text::npos)throw std::runtime_error("Outstanding total missing");
+        screenshot(root/L"daily.png");
+        chooseKind(L"工作联系函",false);sync();
+        if(contents(field(L"seq"))!=L"016"||model.call("draft").find("C00000")==std::string::npos)
+            throw std::runtime_error("Draft restore failure");
+        storage::put(root/L"success.txt","Native UI, marks, worker export, archive, daily, switch and restore verified.");
+        PostQuitMessage(0);
+    }
+public:
+    Workspace(Path base,bool testing):root(std::move(base)),checkMode(testing){}
+    int run(HINSTANCE instance,int how){
+        WNDCLASSEXW wc{sizeof(wc)};
+        wc.hInstance=instance;wc.lpfnWndProc=window;wc.lpszClassName=CLASS_NAME;
+        wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));wc.hIconSm=wc.hIcon;
+        wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);
+        wc.hbrBackground=ui.toolbar;
+        if(!RegisterClassExW(&wc))throw std::runtime_error("无法注册窗口。");
+        const int w=checkMode?1280:std::min(px(1420),GetSystemMetrics(SM_CXSCREEN)-px(40));
+        const int h=checkMode?896:std::min(px(960),GetSystemMetrics(SM_CYSCREEN)-px(88));
+        win=CreateWindowExW(WS_EX_CONTROLPARENT,CLASS_NAME,L"项目文书助手",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,
+            CW_USEDEFAULT,CW_USEDEFAULT,w,h,nullptr,nullptr,instance,this);
+        if(!win)return 2;
+        ShowWindow(win,checkMode?SW_SHOWNOACTIVATE:how);UpdateWindow(win);
+        if(checkMode)PostMessageW(win,SELF_CHECK,0,0);
+        MSG msg{};
+        while(GetMessageW(&msg,nullptr,0,0)>0){
+            if(shortcut(msg)||IsDialogMessageW(win,&msg))continue;
+            TranslateMessage(&msg);DispatchMessageW(&msg);
+        }
+        if(IsWindow(win))DestroyWindow(win);
+        UnregisterClassW(CLASS_NAME,instance);
+        return int(msg.wParam);
+    }
+};
+}
+int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR cmd,int show){
+    const bool testing=cmd&&Text(cmd)==L"--self-check";
+    Path base;
+    try{
+        INITCOMMONCONTROLSEX common{sizeof(common),ICC_STANDARD_CLASSES|ICC_WIN95_CLASSES};
+        InitCommonControlsEx(&common);
+        base=testing?std::filesystem::current_path()/L"ui-proof":storage::folder();
+        if(testing&&!std::filesystem::create_directory(base))return 3;
+        Imaging imaging;
+        Fonts fonts;
+        Workspace app(base,testing);
+        return app.run(instance,show);
+    }catch(const std::exception& e){
+        if(testing){try{storage::put(base/L"failure.txt",e.what());}catch(...){}}
+        else MessageBoxW(nullptr,wide(e.what()).c_str(),L"项目文书助手",MB_OK|MB_ICONERROR);
+        return 1;
+    }
+}

@@ -1,0 +1,146 @@
+#pragma once
+#include "Workers.hpp"
+#include <commctrl.h>
+#include <windowsx.h>
+
+inline Text contents(HWND h){
+    int n=GetWindowTextLengthW(h);
+    Text s(n+1,L'\0');int used=GetWindowTextW(h,s.data(),n+1);
+    s.resize(used);return s;
+}
+inline Text windowsLines(const Text& text){
+    Text out;out.reserve(text.size()+16);
+    for(auto ch:text){
+        if(ch==L'\r')continue;
+        if(ch==L'\n')out+=L'\r';
+        out+=ch;
+    }
+    return out;
+}
+inline void moveControl(HWND h,int left,int top,int w,int height){
+    if(h)SetWindowPos(h,nullptr,left,top,std::max(1,w),std::max(1,height),SWP_NOZORDER|SWP_NOACTIVATE);
+}
+inline RECT client(HWND h){RECT r{};GetClientRect(h,&r);return r;}
+inline HWND control(HWND parent,const wchar_t* klass,const Text& label,int id,DWORD style=0,DWORD extra=0){
+    HWND h=CreateWindowExW(extra,klass,label.c_str(),WS_VISIBLE|WS_CHILD|style,0,0,1,1,parent,
+        (HMENU)(INT_PTR)id,GetModuleHandleW(nullptr),nullptr);
+    if(!h)throw std::runtime_error("无法创建原生控件。");
+    return h;
+}
+struct Theme {
+    int dpi=96;
+    HFONT normal=nullptr,strong=nullptr,heading=nullptr,caption=nullptr;
+    HBRUSH paper=CreateSolidBrush(RGB(255,255,255));
+    HBRUSH toolbar=CreateSolidBrush(RGB(246,248,251));
+    HBRUSH entry=CreateSolidBrush(RGB(248,250,252));
+    static constexpr COLORREF ink=RGB(30,46,67),blue=RGB(13,85,167),muted=RGB(79,97,119),sky=RGB(232,237,244);
+    int px(int logical)const{return MulDiv(logical,dpi,96);}
+    static int CALLBACK detect(const LOGFONTW*,const TEXTMETRICW*,DWORD,LPARAM item){
+        *(bool*)item=true;return 0;
+    }
+    Theme(){
+        DeviceContext measure;
+        dpi=GetDeviceCaps(measure.dc,LOGPIXELSY);
+        if(dpi<72||dpi>768)dpi=96;
+        LOGFONTW f{};f.lfCharSet=DEFAULT_CHARSET;wcscpy_s(f.lfFaceName,L"Microsoft YaHei UI");
+        bool found=false;
+        EnumFontFamiliesExW(measure.dc,&f,detect,(LPARAM)&found,0);
+        auto face=[&](int size,int weight){
+            return CreateFontW(-px(size),0,0,0,weight,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,
+                CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,found?L"Microsoft YaHei UI":L"Letter Song");
+        };
+        normal=face(15,FW_NORMAL);strong=face(14,FW_SEMIBOLD);
+        heading=face(18,FW_BOLD);caption=face(13,FW_NORMAL);
+    }
+    ~Theme(){
+        for(auto f:{normal,strong,heading,caption})DeleteObject(f);
+        for(auto brush:{paper,toolbar,entry})DeleteObject(brush);
+    }
+    HWND add(HWND parent,const wchar_t* cls,const Text& name,int id,DWORD style=0,HFONT font=nullptr,DWORD extra=0){
+        HWND h=control(parent,cls,name,id,style,extra);
+        SendMessageW(h,WM_SETFONT,(WPARAM)(font?font:normal),TRUE);return h;
+    }
+    void button(DRAWITEMSTRUCT& b,bool main=false){
+        bool selected=(b.itemState&ODS_SELECTED)!=0,disabled=(b.itemState&ODS_DISABLED)!=0;
+        COLORREF line=main?blue:RGB(202,211,223),bg=main?(selected?RGB(9,64,126):blue):(selected?RGB(218,230,247):RGB(255,255,255));
+        if(disabled){bg=RGB(231,235,240);line=RGB(209,215,221);}
+        auto dc=b.hDC;
+        int saved=SaveDC(dc);auto pen=CreatePen(PS_SOLID,1,line);auto brush=CreateSolidBrush(bg);
+        SelectObject(dc,pen);SelectObject(dc,brush);auto r=b.rcItem;
+        RoundRect(dc,r.left,r.top,r.right,r.bottom,px(10),px(10));
+        SelectObject(dc,strong);SetTextColor(dc,disabled?muted:main?RGB(255,255,255):ink);SetBkMode(dc,TRANSPARENT);
+        Text title=contents(b.hwndItem);
+        DrawTextW(dc,title.c_str(),int(title.size()),&r,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX);
+        if(b.itemState&ODS_FOCUS){InflateRect(&r,-3,-3);DrawFocusRect(dc,&r);}
+        RestoreDC(dc,saved);DeleteObject(pen);DeleteObject(brush);
+    }
+};
+struct Scroll {
+    int offset=0,extent=0,height=0;
+    int limit()const{return std::max(0,extent-height);}
+    void adjust(HWND h,int total,int visible,int pos){
+        extent=total;height=std::max(1,visible);offset=std::clamp(pos,0,limit());
+        SCROLLINFO s{sizeof(s),SIF_PAGE|SIF_RANGE|SIF_POS,0,std::max(total-1,0),UINT(height),offset,0};
+        SetScrollInfo(h,SB_VERT,&s,TRUE);
+    }
+    int to(HWND h,int code,int unit)const{
+        switch(code){
+        case SB_TOP:return 0;
+        case SB_BOTTOM:return limit();
+        case SB_LINEUP:return offset-unit;
+        case SB_LINEDOWN:return offset+unit;
+        case SB_PAGEUP:return offset-height;
+        case SB_PAGEDOWN:return offset+height;
+        case SB_THUMBTRACK:
+        case SB_THUMBPOSITION:{
+            SCROLLINFO s{sizeof(s),SIF_TRACKPOS};
+            GetScrollInfo(h,SB_VERT,&s);return s.nTrackPos;
+        }}
+        return offset;
+    }
+};
+struct Canvas {
+    PaperPainter painter;
+    Book book;
+    Scroll scroll;
+    int zoom=100;
+    bool fit=true;
+    double scale=1;
+    int w=1,h=1,gap=1;
+    void arrange(HWND hwnd,const Theme& ui,int anchor=-1){
+        auto r=client(hwnd);
+        if(!r.right||!r.bottom||book.pages.empty())return;
+        const auto prev=h+gap;
+        gap=ui.px(22);
+        double available=std::max(1,int(r.right)-2*gap);
+        scale=std::min(available/book.width,ui.dpi/1440.*(fit?1.4:zoom/100.));
+        w=integer(scale*book.width);h=integer(scale*book.height);
+        int position=anchor>=0?anchor:integer(scroll.offset*double(h+gap)/prev);
+        scroll.adjust(hwnd,gap+int(book.pages.size())*(h+gap),r.bottom,position);
+        InvalidateRect(hwnd,nullptr,FALSE);
+    }
+    void paint(HWND hwnd,HDC target){
+        auto r=client(hwnd);
+        if(!r.right||!r.bottom)return;
+        DeviceContext buffer;auto dc=buffer.dc;
+        HBITMAP surface=CreateCompatibleBitmap(target,r.right,r.bottom);
+        if(!surface)return;
+        auto old=SelectObject(dc,surface);
+        fillRect(dc,r,Theme::sky);
+        const int x=(r.right-w)/2;
+        int i=scroll.offset/(h+gap);
+        for(;i<int(book.pages.size());i++){
+            int y=gap+i*(h+gap)-scroll.offset;
+            if(y>=r.bottom)break;
+            if(y+h<=0)continue;
+            fillRect(dc,{x+1,y+2,x+w+2,y+h+3},RGB(197,204,213));
+            fillRect(dc,{x,y,x+w,y+h},RGB(255,255,255));
+            int saved=SaveDC(dc);
+            IntersectClipRect(dc,x,y,x+w,y+h);
+            painter.draw(dc,book.pages[i],x,y,scale);
+            RestoreDC(dc,saved);
+        }
+        BitBlt(target,0,0,r.right,r.bottom,dc,0,0,SRCCOPY);
+        SelectObject(dc,old);DeleteObject(surface);
+    }
+};
