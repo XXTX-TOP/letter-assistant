@@ -540,6 +540,7 @@ $('printPdf').onclick=async()=>{
    if(problems.length)return notify(problems[0]);
    if(!documentCheck.inspect(getDraft(),m,true))return;
   }
+  document.body.classList.add('preparingPrint');
   const pictures=Array.from($('sheets').querySelectorAll('img'));
   for(const img of pictures)img.loading='eager';
   await Promise.all(pictures.map(img=>img.decode()));
@@ -547,7 +548,7 @@ $('printPdf').onclick=async()=>{
   if(bridge)bridge.postMessage(m.subject);
   else window.print();
  }catch(_){notify('无法准备打印，请检查预览中的图片，或在导出 Word 后再打印。')}
- finally{btn.disabled=false}
+ finally{document.body.classList.remove('preparingPrint');btn.disabled=false}
 };
 window.addEventListener('keydown',e=>{
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='p'){

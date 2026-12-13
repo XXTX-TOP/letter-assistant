@@ -11,7 +11,7 @@ native = '--macos' in sys.argv
 if native:
     dist = dist/'macos'
 dist.mkdir(parents=True,exist_ok=True)
-parts = ('header.html','layout.js','font-library.js','marks.js','letter.js','rectification.js','maintenance.js','request.js','daily.js','contract-text.js','contract.js','contract-print.js','resident.js','forms.js','forms-layout.js','catalog.js','project.js','project-docx.js','preview.js','project-preview.js','docx.js','song-face.js','personal-fonts.js','song.js',
+parts = ('header.html','layout.js','font-library.js','marks.js','letter.js','rectification.js','maintenance.js','request.js','daily.js','contract-text.js','contract.js','contract-print.js','resident.js','forms.js','forms-layout.js','catalog.js','project.js','project-docx.js','preview.js','project-preview.js','docx.js','song-face.js','personal-fonts.js','song.js','export-client.js',
          'vendor/inflate.js','word-archive.js','word-style.js','word-forms.js','word-source.js','word-letter.js',
          'word-review.js','word-view.js','preview-selection.js','marks-ui.js','workspace.js','draft-shelf.js','preflight.js','editor.js','word-editor.js','daily-ui.js','contract-ui.js','forms-ui.js','notice-editor.js','team-editor.js','project-special.js','project-editor.js')
 if native:
@@ -19,6 +19,10 @@ if native:
 html='\n'.join((src/p).read_text(encoding='utf-8') for p in parts)+'\n</script>\n</body>\n</html>\n'
 version=json.loads((root/'.codex-plugin/plugin.json').read_text(encoding='utf-8'))['version']
 html=html.replace('%%VERSION%%',version)
+thread=('layout.js','font-library.js','marks.js','letter.js','project-docx.js','docx.js','export-thread.js')
+worker="'use strict';\n"+'\n'.join((src/p).read_text(encoding='utf-8') for p in thread)
+assert '</script' not in worker.lower()
+html=html.replace('%%EXPORT_THREAD%%',worker)
 html=html.replace('%%FACES%%',json.dumps(json.loads((src/'faces.json').read_text(encoding='utf-8')),ensure_ascii=False,separators=(',',':')))
 for token,name in [('WORKSPACE_CSS','workspace.css'),('WORKSPACE_NAV','workspace-nav.html'),('WORKSPACE_ICONS','workspace-icons.svg')]:
     html=html.replace('%%'+token+'%%',(src/name).read_text(encoding='utf-8'))

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src letterfont:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; worker-src blob:; connect-src letterfont:; base-uri 'none'; form-action 'none'">
 <link rel="icon" type="image/png" href="data:image/png;base64,%%BRAND%%">
 <title>工作联系函助手 · 北方物业</title>
 <style>
@@ -310,6 +310,8 @@ if(!document.documentElement.dataset.theme)document.documentElement.dataset.them
 </div>
 <div id="measure" class="flow" aria-hidden="true"></div>
 <div id="flash" role="status" hidden></div>
+<div hidden id="wordBuilding" role="status">正在后台生成 Word<button type="button" id="cancelWordBuild" class="link">取消导出</button></div>
+<script type="text/plain" id="exportWorkerSource">%%EXPORT_THREAD%%</script>
 <script type="application/octet-stream" id="liftArtPng">%%LIFTPAPER%%</script>
 %%VECTOR_ART%%
 <script>

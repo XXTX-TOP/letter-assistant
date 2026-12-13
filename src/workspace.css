@@ -267,6 +267,11 @@ body.reading #shelfButton,body.pdfCapture #shelfButton{display:none}
 #report .reviewLink{display:block;width:100%;text-align:left;white-space:normal;height:auto;line-height:1.45;color:var(--wine);padding:3px 0}
 #report .reviewLink:hover{text-decoration:underline}
 
+#wordBuilding:not([hidden]){display:flex;position:fixed;bottom:60px;left:50%;transform:translateX(-50%);align-items:center;gap:15px;z-index:1000;border-radius:12px;background:var(--pane);border:1px solid var(--line);box-shadow:var(--drop);padding:8px 14px}
+@media screen{
+ body:not(.pdfCapture):not(.preparingPrint) #sheets>.frame{content-visibility:auto}
+}
+@media print{#wordBuilding{display:none!important}}
 .teamCard{border:1px solid var(--line);border-radius:9px;padding:12px;background:var(--subtle)}
 #teamParts .labelrow{margin:0}
 #teamParts output{overflow-wrap:anywhere}

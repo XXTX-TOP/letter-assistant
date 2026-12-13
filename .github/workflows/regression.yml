@@ -48,6 +48,7 @@ jobs:
           npm install --no-save --ignore-scripts playwright-core@1.55.0
           mkdir -p notice-proof
           NOTICE_PROOF=notice-proof node tests/notice-ui.cjs dist/LetterAssistant.html chrome
+          node tests/export-time.cjs dist/LetterAssistant.html
           node tests/editor.cjs dist/LetterAssistant.html chrome
           node tests/marks-ui.cjs dist/LetterAssistant.html chrome
           node tests/fonts-ui.cjs dist/LetterAssistant.html chrome
