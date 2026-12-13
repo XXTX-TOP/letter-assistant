@@ -10,9 +10,9 @@
 
 | 电脑 | 下载文件 | 运行环境 |
 | --- | --- | --- |
-| Mac M1、M2、M3、M4 | `LetterAssistant-1.0.1-macOS-arm64.pkg` | macOS 11 起，安装后从“应用程序”打开，使用系统 WebKit |
-| Windows 10 / 11 | `LetterAssistant-1.0.1-Win10-11-Setup.exe` | 优先使用本机 Edge 或 Chrome 的应用窗口，也可使用 Firefox |
-| Windows 7 / 8 / 8.1 | `LetterAssistant-1.0.1-Win7-8-Setup.exe` | 兼容目标为 32 / 64 位系统和 [Firefox 115 ESR](https://support.mozilla.org/en-US/kb/firefox-users-windows-7-8-and-81-moving-extended-support)，请先装好浏览器 |
+| Mac M1、M2、M3、M4 | `LetterAssistant-1.0.2-macOS-arm64.pkg` | macOS 11 起，安装后从“应用程序”打开，使用系统 WebKit |
+| Windows 10 / 11 | `LetterAssistant-1.0.2-Win10-11-Setup.exe` | 优先使用本机 Edge 或 Chrome 的应用窗口，也可使用 Firefox |
+| Windows 7 / 8 / 8.1 | `LetterAssistant-1.0.2-Win7-8-Setup.exe` | 兼容目标为 32 / 64 位系统和 [Firefox 115 ESR](https://support.mozilla.org/en-US/kb/firefox-users-windows-7-8-and-81-moving-extended-support)，请先装好浏览器 |
 
 Windows 安装到当前用户的程序目录，建立桌面和开始菜单入口。两个 Windows 包共用安装位置，选其一即可。浏览器不随安装程序分发。Windows 7、8、8.1 尚未做对应版本的实机测试。两个 Windows 安装包未做 Authenticode 签名，Mac 应用使用本机临时签名，安装包没有 Developer ID 签名或 Apple 公证。系统可能提示未知发布者或阻止安装。请从本仓库核对 SHA-256，受管理电脑遵守单位安装规定。也可在允许的浏览器里打开同版 LetterAssistant.html。
 
@@ -23,6 +23,10 @@ Windows 安装到当前用户的程序目录，建立桌面和开始菜单入口
 3. 在“发文部门、经办人、落款与字体”里可以更改单位、落款日期和字体嵌入选项。签发、签收保留空白。公司、分公司和日期组成同一个居中落款块，放在正文右下方。
 4. 预览可缩放和跟随输入。导出后在 Word 或 WPS 里核对实际换行、分页与签发信息。应用参考了五份函件，用统一的字号和行距消除原件差异。原有 Logo 仅用于公文，新金钥匙图标用于软件。
 5. 自动暂存一份当前草稿，图片过大或浏览器限制可能导致暂存失败。请在换机、卸载或清理浏览器前点“保存草稿”，把包含图片的 `.草稿.json` 文件复制到另一台电脑，点“打开草稿”。草稿为明文，请妥善保管。
+
+## 页脚
+
+默认与 11 月原件对齐。中文为 9 磅宋体，数字为 9 磅 Calibri，页脚距底端设置为 25.5 磅，沿用原有浮动页码框。页码与总页数均为动态域。可在“发文部门、经办人、落款、页脚与字体”切换 8 月高位页脚或 4、6 月灰色加粗页脚。预览不显示 Word 的编辑标记。
 
 ## 字体与数据
 

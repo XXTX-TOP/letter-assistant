@@ -42,6 +42,7 @@ function restore(d){
 function validDraft(s){
  const d=JSON.parse(s);
  if(d?.version!==1||typeof d.sync!=='boolean'||!levels.includes(d.level)||!['both','one'].includes(d.mode)||!['auto','colon','zhi'].includes(d.salute)||!Array.isArray(d.blocks)||d.blocks.length>80)throw Error();
+ if(d.footerMode==null)d.footerMode='standard';
  for(const k of ids){if(typeof d[k]!=='string'||d[k].length>($(k).maxLength>0?$(k).maxLength:50000))throw Error()}
  for(const b of d.blocks){
   if(!['photo','point'].includes(b.kind)||!Array.isArray(b.pics)||b.pics.length>2)throw Error();
@@ -50,6 +51,7 @@ function validDraft(s){
    if(!Number.isInteger(p.w)||!Number.isInteger(p.h)||p.w<=0||p.h<=0||p.w>60000||p.h>60000||typeof p.url!=='string'||!/^data:image\/(png;base64,iVBORw0KGgo|jpeg;base64,\/9j\/)[a-zA-Z0-9+/]+={0,2}$/.test(p.url))throw Error();
   }
  }
+ if(!['standard','high','classic'].includes(d.footerMode))d.footerMode='standard';
  return d;
 }
 function canReplace(){

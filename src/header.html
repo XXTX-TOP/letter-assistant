@@ -82,7 +82,10 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 .offices td,.issue td{border:.5pt solid black;padding:1.5pt 3pt;vertical-align:middle}.offices tr{height:40.65pt}
 .subject{font-size:14pt;line-height:26pt;font-weight:bold;text-decoration:underline;text-underline-offset:.16em;padding-top:5pt;padding-bottom:3pt}
 .para{text-align:justify;text-indent:2em;white-space:pre-wrap}.para.head{text-indent:0}.dim{color:#9b9ea3}.sign{max-width:100%;text-align:center;margin-left:auto;padding-top:26pt;line-height:24pt}.sigline{display:block;width:100%;padding:0;margin:0;text-align:center;text-indent:0;letter-spacing:normal}
-.pagenum{position:absolute;left:0;right:0;text-align:center;bottom:20pt;line-height:14pt;font-size:9pt}
+.pagenum{position:absolute;left:0;right:0;text-align:center;line-height:12pt;font-size:9pt;white-space:pre;color:#101010;font-weight:400;letter-spacing:normal}
+.pagenum .latin{font:inherit;font-family:"Letter Calibri",Calibri,Carlito,Arial,sans-serif}
+.pagenum.classic{font:700 8pt/11.5pt "Arial Unicode MS",Arial,sans-serif;color:#606060}
+.pagenum.classic .latin{font-family:"Helvetica Neue",Arial,sans-serif}
 .issue{font-size:12pt;line-height:19pt}.issue td{padding:4pt}.issue .desc{text-align:left;white-space:pre-wrap}
 .picblock{padding-top:9pt;text-align:center}.pics{display:flex;align-items:center;justify-content:center;gap:5pt}.pics img{object-fit:contain;max-width:100%;display:block}
 .caption{font-size:12pt;line-height:20pt;white-space:pre-wrap}
@@ -149,7 +152,7 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 <div class="row"><button type="button" id="addPic" class="add"><svg><use href="#pic"/></svg>添加图片</button><button type="button" id="addPoint" class="add"><svg><use href="#grid"/></svg>添加问题建议表</button></div>
 <div class="hint">图片和问题建议表排在正文后、结语前。支持 JPG、PNG，可添加多组。</div>
 </div></details>
-<details id="more"><summary><svg><use href="#pen"/></svg>发文部门、经办人、落款与字体</summary>
+<details id="more"><summary><svg><use href="#pen"/></svg>发文部门、经办人、落款、页脚与字体</summary>
 <div class="group">
 <label class="field"><span>公司名称</span><input id="org" maxlength="70" required></label>
 <div class="row"><label class="field"><span>分公司 / 部门</span><input id="branch" maxlength="50"></label><label class="field"><span>编号前缀</span><input id="stem" maxlength="12" required></label></div>
@@ -157,6 +160,7 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 <label class="field"><span>主送称谓</span><select id="salute"><option value="auto">随表头自动设置</option><option value="colon">收文单位＋冒号</option><option value="zhi">致＋收文单位</option></select></label>
 <label class="check"><input id="sync" type="checkbox" checked>落款日期与发文日期一致</label>
 <label class="field" id="ownDate" hidden><span>落款日期</span><input id="signDate" type="date" min="1900-01-01" max="9999-12-31"></label>
+<label class="field"><span>页脚版式</span><select id="footerMode"><option value="standard">标准 · 11 月原稿</option><option value="high">高位 · 8 月原稿</option><option value="classic">灰色加粗 · 4、6 月原稿</option></select></label>
 <label class="check"><input type="checkbox" id="embed" checked>将仿宋_GB2312 和宋体嵌入 Word</label><div class="hint">正文使用仿宋_GB2312，标题和表头使用宋体。可选用本机可嵌入的 SimSun 原文件，未加载时附带备用宋体。关闭嵌入可缩小文件。</div><button type="button" id="songPick">选择本机宋体文件（SimSun）</button><input id="songFile" type="file" accept=".ttc,.ttf" hidden><div class="hint">签发、签收栏保留空白。公司和部门同步用于表头及文末署名。</div>
 </div></details>
 </form>

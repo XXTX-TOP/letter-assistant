@@ -31,6 +31,11 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
                 break
             }
         }
+        let latin="/Applications/Microsoft Word.app/Contents/Resources/DFonts/Calibri.ttf"
+        if let file=try? Data(contentsOf:URL(fileURLWithPath:latin)),file.count<5000000 {
+            let js="new FontFace('Letter Calibri','url(data:font/ttf;base64,"+file.base64EncodedString()+")').load().then(f=>document.fonts.add(f)).catch(()=>{});"
+            config.userContentController.addUserScript(WKUserScript(source:js,injectionTime:.atDocumentEnd,forMainFrameOnly:true))
+        }
         config.userContentController.add(self,name:"saveFile")
         web=WKWebView(frame:.zero,configuration:config)
         web.uiDelegate=self

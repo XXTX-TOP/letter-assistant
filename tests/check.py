@@ -22,6 +22,14 @@ for fn in sys.argv[1:]:
         assert len(list(sig.iter(w+'br')))>=1
         footer=z.read('word/footer1.xml')
         assert b' PAGE ' in footer and b' NUMPAGES ' in footer
+        footer_xml=fromstring(footer)
+        boxes=list(footer_xml.iter(w+'txbxContent'))
+        assert len(boxes)==2
+        for box in boxes:
+            assert [i.text.strip().split()[0] for i in box.iter(w+'instrText')]==['PAGE','NUMPAGES']
+        assert all(f.get(w+'ascii')=='Calibri' and f.get(w+'eastAsia')=='宋体' for f in footer_xml.iter(w+'rFonts'))
+        assert all(n.get(w+'val')=='18' for n in footer_xml.iter(w+'sz'))
+        assert t.find('.//'+w+'pgMar').get(w+'footer')=='510'
         table=fromstring(z.read('word/fontTable.xml'))
         table=[f for f in table if f.find(w+'embedRegular') is not None]
         assert len(table)==2

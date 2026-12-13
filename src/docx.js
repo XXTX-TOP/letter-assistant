@@ -32,7 +32,7 @@ const rels=rs=>xml+'<Relationships xmlns="http://schemas.openxmlformats.org/pack
 function font(name,size,extra=''){
  return `<w:rPr><w:rFonts w:ascii="${name}" w:hAnsi="${name}" w:eastAsia="${name}" w:cs="${name}" w:hint="eastAsia"/>${extra.includes('b')?'<w:b/>':''}<w:color w:val="000000"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/>${extra.includes('u')?'<w:u w:val="single"/>':''}<w:lang w:val="en-US" w:eastAsia="zh-CN"/></w:rPr>`;
 }
-const fbody=font('仿宋',28),ftable=font('宋体',21),fissue=font('仿宋',24),ffoot=font('宋体',18);
+const fbody=font('仿宋',28),ftable=font('宋体',21),fissue=font('仿宋',24);
 const supplement=new Set(%%EXTRA%%);
 const baseRun=(s,f=fbody)=>'<w:r>'+f+'<w:t xml:space="preserve">'+esc(s).replace(/\n/g,'</w:t><w:br/><w:t xml:space="preserve">')+'</w:t></w:r>';
 function run(s,f=fbody){
@@ -126,12 +126,20 @@ function docx(m){
  for(const s of m.attachments)parts.push(body(s,true));
  // One centered paragraph keeps company, branch and date on the same axis and page.
  parts.push(textP(m.sign.join('\n'),{line:480,align:'center',left:Math.max(0,g.width-Math.round(280*m.signWidth)),together:true,before:520}));
- const sect=`<w:sectPr><w:footerReference w:type="default" r:id="rId2"/><w:pgSz w:w="${g.w}" w:h="${g.h}"/><w:pgMar w:top="${g.t}" w:right="${g.r}" w:bottom="${g.b}" w:left="${g.l}" w:header="720" w:footer="400" w:gutter="0"/></w:sectPr>`;
+ const sect=`<w:sectPr><w:footerReference w:type="default" r:id="rId2"/><w:pgSz w:w="${g.w}" w:h="${g.h}"/><w:pgMar w:top="${g.t}" w:right="${g.r}" w:bottom="${g.b}" w:left="${g.l}" w:header="720" w:footer="${g.footer}" w:gutter="0"/></w:sectPr>`;
  files.push(['word/document.xml',xml+`<w:document xmlns:w="${wns}" xmlns:r="${rns}" xmlns:wp="${dns}wordprocessingDrawing" xmlns:a="${dns}main" xmlns:pic="${dns}picture"><w:body>${parts.join('')}${sect}</w:body></w:document>`]);
- const field=name=>`<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${name} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${run('1',ffoot)}<w:r><w:fldChar w:fldCharType="end"/></w:r>`;
+ const classic=m.footerMode==='classic';
+ const western=classic?'Helvetica Neue':'Calibri',eastern=classic?'Arial Unicode MS':'宋体',fs=classic?16:18;
+ const ffoot=`<w:rPr><w:rFonts w:ascii="${western}" w:hAnsi="${western}" w:eastAsia="${eastern}" w:cs="Times New Roman"/>${classic?'<w:b/><w:bCs/>':''}<w:color w:val="${classic?'606060':'000000'}"/><w:sz w:val="${fs}"/><w:szCs w:val="${fs}"/><w:lang w:val="en-US" w:eastAsia="zh-CN"/></w:rPr>`;
+ const fieldRun=inner=>'<w:r>'+ffoot+inner+'</w:r>';
+ const field=name=>fieldRun('<w:fldChar w:fldCharType="begin"/>')+
+  fieldRun('<w:instrText xml:space="preserve"> '+name+'  \\* MERGEFORMAT </w:instrText>')+
+  fieldRun('<w:fldChar w:fldCharType="separate"/>')+run('1',ffoot)+fieldRun('<w:fldChar w:fldCharType="end"/>');
  const footer=run('第 ',ffoot)+field('PAGE')+run(' 页 共 ',ffoot)+field('NUMPAGES')+run(' 页',ffoot);
- files.push(['word/footer1.xml',xml+`<w:ftr xmlns:w="${wns}">${p(footer,{align:'center',line:280,f:ffoot})}</w:ftr>`]);
- files.push(['word/styles.xml',xml+`<w:styles xmlns:w="${wns}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${fbody}</w:style></w:styles>`]);
+ // Keep both the original DrawingML page-number box and its VML fallback.
+ const footerXml=%%FOOTER%%;
+ files.push(['word/footer1.xml',xml+footerXml.split('%%FIELDS%%').join(footer)]);
+ files.push(['word/styles.xml',xml+`<w:styles xmlns:w="${wns}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${fbody}</w:style><w:style w:type="paragraph" w:styleId="Footer"><w:name w:val="footer"/><w:basedOn w:val="Normal"/><w:pPr><w:snapToGrid w:val="0"/><w:jc w:val="left"/></w:pPr>${ffoot}</w:style></w:styles>`]);
  files.push(['word/settings.xml',xml+`<w:settings xmlns:w="${wns}"><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`]);
  if(!m.embed){
   for(const file of files)if(typeof file[1]==='string')file[1]=file[1].replace(/<w:rFonts [^>]*\/>/g,t=>t.replace(/"仿宋"/g,'"仿宋_GB2312"'));
