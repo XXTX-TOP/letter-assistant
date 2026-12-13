@@ -68,7 +68,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
    assert.deepEqual(result,{calls:[2,2],members:[[1,2],[1,2],[1,9],[1,7],[1,7],[1,2]],unchanged:true});
   }
   await p.fill('#subject','联系函仍在本机');
-  assert.equal(await p.locator('#quickTypes button').count(),17);
+  assert.equal(await p.locator('#quickTypes button').count(),19);
   for(const label of ['项目合同','突发事件处理记录表','工作报事单'])assert.equal(await p.locator('#quickTypes').getByRole('button',{name:label,exact:true}).count(),1);
   assert.equal(await p.innerText('footer .version'),'v'+require('../.codex-plugin/plugin.json').version);
   await select('温馨提示');

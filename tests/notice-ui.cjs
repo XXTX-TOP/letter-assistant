@@ -146,6 +146,16 @@ const fs=require('node:fs/promises'),os=require('node:os');
   assert.match(await p.innerText('#teamStatus'),/待反馈 1 人/);
   await open(await data());assert.equal(await p.inputValue('#team-pending1'),'尚未实测，待核。');
   await shot('team');console.log('Assignment reorder and plan to work report with no assumed outcomes passed.');
+  await choose('每周电梯安全排查报告');
+  assert.equal(await p.inputValue('[data-sheet=evaluation]'),'');
+  await p.fill('[data-sheet=project]','示例公司');await p.fill('[data-sheet=risks]','记录甲');await p.selectOption('[data-sheet=evaluation]','2');await ready();
+  assert.equal(await p.locator('.paper .workTable tr').count(),6);assert.equal(await p.locator('.paper').count(),1);
+  assert.match(await p.innerText('#sheets'),/☑ 存在安全/);
+  await shot('weekly');await choose('每月安全调度会议纪要');
+  await p.fill('[data-sheet=year]','2024');await p.fill('[data-sheet=month]','2');await p.fill('[data-sheet=decisions]','后续分工待核。');await ready();
+  assert.equal(await p.locator('.paper .workTable tr').count(),5);assert.equal(await p.locator('.paper').count(),1);
+  assert.match(await p.innerText('#sheets'),/6\.会议研究采取的措施：后续分工待核/);
+  await shot('monthly');console.log('Elevator weekly and monthly form geometry and no default safety evaluation passed.');
   assert.deepEqual(errors,[]);
  }catch(e){console.error('Failure in offline task flow',e);throw e}
  finally{await browser.close();await fs.rm(dir,{recursive:true,force:true})}

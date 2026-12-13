@@ -84,6 +84,17 @@ def verify_sheet(d, doc, contents, require):
         header = "".join(ET.fromstring(doc.read("word/header1.xml")).itertext())
         require(d["recordCode"] in header and kind in header, "表单名称或编号不符")
         require(bool(list(root.iter(w+"tbl"))), "缺少原生 Word 表格")
+    elif kind in ("每周电梯安全排查报告", "每月安全调度会议纪要", "电梯月度维保安排表"):
+        tables = list(root.iter(w+"tbl"))
+        require(bool(tables), "电梯表单缺少原生 Word 表格")
+        if kind == "每周电梯安全排查报告":
+            require(kind in contents and len(list(root.iter(w+"tr"))) == 6, "周排查表缺行")
+            require(contents.count("签名") == 2 and contents.count("☑") == int(bool(q["evaluation"])), "评价或手签栏不符")
+        elif kind == "每月安全调度会议纪要":
+            require(kind in contents and len(list(root.iter(w+"tr"))) == 5 and "附件材料" in contents, "月调度表缺行")
+            require(all(str(i)+"." in contents for i in range(1,7)), "六项会议议题不完整")
+        else:
+            require(all(k in contents for k in ["工作时间","维保电梯区域","保养人","本月维保次数","备注"]), "维保表头不完整")
     elif kind == "工作报事单":
         require(all(s in contents for s in [kind, "一、现场情况及报事原因", "二、拟实施内容", "三、现场核实及报价", "四、完工检查"]), "报事单标题或小节不完整")
     else:

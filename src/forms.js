@@ -15,6 +15,17 @@ const workForms=(()=>{
   const code=id?'RC-'+(id===12?'ZW':'GW')+'-'+id:'';
   records.set(kind,{id,code,kind,labels,guide:[code,...Object.values(labels)].join(' '),...config});
  }
+ const elevator=['每周电梯安全排查报告','每月安全调度会议纪要'];
+ const riskOptions=['安全风险可控，无较大安全风险隐患','存在安全风险隐患，需尽快采取防范措施'];
+ const monthlyTopics={problems:'本月巡查主要问题',measures:'本月整改方案落实情况',pending:'本月还未解决的问题',
+   changes:'月调度相关内容（如制度修订、人员岗位职责变化等）',other:'其他安全事项',decisions:'会议研究采取的措施'};
+ // IDs only select the internal renderer. Neither source form carries an RC code.
+ define(21,elevator[0],{day:'排查日期',project:'公司',week:'第几周',previous:'上周安全风险隐患问题整改核实情况',risks:'本周主要安全风险隐患和整改情况',
+   evaluation:'本周安全管理情况评价',next:'下周工作重点',officer:'安全员意见',officerDate:'安全员签署日期',director:'安全总监意见',directorDate:'安全总监签署日期'},
+   {elevator:true,code:'',multi:['previous','risks','next','officer','director'],guide:'电梯周排查 报告 安全风险隐患 现场核实 安全员 安全总监'});
+ define(22,elevator[1],{year:'年份',month:'月份',meetingTime:'会议时间',venue:'会议地点',host:'会议主持人',recorder:'会议记录人',attendees:'参会人员',
+   ...monthlyTopics,remark:'备注',attachment:'附件材料'},
+   {elevator:true,code:'',multi:['attendees',...Object.keys(monthlyTopics),'remark','attachment'],guide:'每月电梯安全调度会议纪要 巡查 整改落实 六项议题 附件材料'});
  define(12,incident,{day:'发生日期',time:'发生时间',place:'发生地点',
   ...Object.fromEntries(Object.entries(sections).flatMap(([k,v],i)=>[[k,v],[k+'Sign',i?'签名/日期':'综述人/日期']])),
   recorder:'记录人',leader:'负责人',remark:'备注'},
@@ -45,7 +56,7 @@ const workForms=(()=>{
   {multi:['scope','content','requirements','inspect'],guide:'工作报事单 资金来源 缓急程度 情况描述 报事原因 现场核实及报价 完工检查'});
  for(const [kind,def] of resident.defs)define(0,kind,def.labels,def);
  const engineering=[...records.values()].filter(x=>x.id>=45);
- const dates=new Set([...resident.dayFields,'day','applicationDate','acceptanceDate','leaderDate','contractorDate']);
+ const dates=new Set([...resident.dayFields,'day','applicationDate','acceptanceDate','leaderDate','contractorDate','officerDate','directorDate']);
  const empty=labels=>Object.fromEntries(Object.keys(labels).map(k=>[k,'']));
  function blank(kind,paper=false){
   const def=records.get(kind);
@@ -88,6 +99,13 @@ const workForms=(()=>{
    }
    if(q.applicationDate&&q.acceptanceDate&&q.applicationDate<q.acceptanceDate)notes.push('申请日期早于验收日期，请核对。');
   }
+  if(def.id===21){
+   if(q.week&&!/^(?:0?[1-9]|[1-4]\d|5[0-3])$/.test(q.week))problems.push('请核对周次，填写 1 至 53。');
+   if(!['','1','2'].includes(q.evaluation))problems.push('请选择一项安全管理评价或留空。');
+   if(!q.evaluation)notes.push('尚未勾选本周评价，打印后可手填。');
+  }else if(def.id===22){
+   if(q.month&&!/^(?:0?[1-9]|1[012])$/.test(q.month)||q.year&&!/^[1-9]\d{3}$/.test(q.year))problems.push('年份用四位数字，月份填写 1 至 12。');
+  }
   if(def.id===12&&(!q.day!==!q.time))notes.push('请核对事件发生日期和时分。');
   if(def.id===59&&!q.photos.length&&q.description.trim())notes.push('请核对现场图片是否另附。');
   return {problems,notes};
@@ -129,6 +147,10 @@ const workForms=(()=>{
  function style(kind){
   const {id,landscape}=records.get(kind);
   const w=landscape?16838:11906,h=landscape?11906:16838;
+  if(id===21||id===22){
+   const width=id===21?8691:8595,l=(w-width)/2|0;
+   return {geo:{w,h,l,r:w-l-width,t:1440,b:1440,header:851,footer:992,width,safeBottom:1440,printTop:1440},size:12,line:385,family:'宋体',indent:0};
+  }
   const l=id===48?1058:landscape?1300:1418;
   const width=({12:9254,45:14586,46:9378,48:10080,50:9571,57:9378,58:9378,59:9378})[id]||9354;
   const top=id?2000:1418;
@@ -137,6 +159,7 @@ const workForms=(()=>{
  }
  function fileName(d){
   const def=records.get(d.kind),q=d.sheet;
+  if(def.elevator)return [q.day||[q.year,q.month].filter(Boolean).join('-'),d.kind].filter(Boolean).join('-');
   if(def.resident)return [q.workDate||q.firstDay||q.issued,q.room||q.place||q.holiday,d.kind].filter(Boolean).join('-');
   return [def.code,def.id===12?q.day.replace(/-/g,''):def.id?q.project.trim():q.subject.trim(),d.kind].filter(Boolean).join('-');
  }
@@ -149,6 +172,6 @@ const workForms=(()=>{
    ['h1',ticketHeadings[1]],['scope','拟实施范围：'+v('scope')+'。'],['content','主要工作内容：'+v('content')+'。'],['requirements','材料、设备及施工要求：'+v('requirements')+'。'],
    ['h2',ticketHeadings[2]],['quote',ticketQuote],['h3',ticketHeadings[3]],['inspect','完工后按确认的方案核对实际完成范围及工程量，重点检查'+v('inspect')+'，确认'+v('verify')+'符合使用要求。']];
  }
- return {records,resident,engineering,incident,ticket,sections,ticketHeadings,ticketText,ticketQuote,notice,blank,entry,limit,dates,normalize,style,issues,refund,photoCount,photoBytes,picture,fileName};
+ return {records,resident,elevator,riskOptions,monthlyTopics,engineering,incident,ticket,sections,ticketHeadings,ticketText,ticketQuote,notice,blank,entry,limit,dates,normalize,style,issues,refund,photoCount,photoBytes,picture,fileName};
 })();
 if(typeof module!=='undefined')module.exports=workForms;

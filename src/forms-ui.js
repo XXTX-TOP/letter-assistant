@@ -265,6 +265,13 @@ function makeSheetFields({input,changedDoc,choose}){
     rule(labels[1])+field('scope')+field('content')+field('requirements')+rule(labels[2])+hint(api.ticketQuote)+rule(labels[3])+field('inspect')+field('verify')+
     '<textarea id="wfCopied" readonly hidden aria-label="完整报事单文字"></textarea>';
   }
+  if(id===21)return pair('day','week')+field('project')+field('previous')+field('risks')+
+   '<label class="field"><span>本周安全管理情况评价</span><select data-sheet="evaluation"><option value="">未评价，保留两个空框</option>'+
+   api.riskOptions.map((s,i)=>'<option value="'+(i+1)+'">'+s+'</option>').join('')+'</select></label>'+
+   field('next')+rule('意见与签名')+hint('意见及日期按实际情况填写，签名位置留给本人签署。')+
+   field('officer')+field('officerDate')+field('director')+field('directorDate');
+  if(id===22)return pair('year','month')+pair('meetingTime','venue')+pair('host','recorder')+field('attendees')+
+   rule('会议内容')+Object.keys(api.monthlyTopics).map(k=>field(k)).join('')+field('remark')+field('attachment','按实际随附材料逐项填写');
   if(id===12)return pair('day','time')+field('place')+hint('按实际发生时间填写。综述人及签名日期留空时，打印后手签。')+
    Object.keys(api.sections).map(k=>'<div class="wfSection group">'+field(k)+(k==='summary'?picturePanel():'')+field(k+'Sign','姓名 / 日期，留空手签')+'</div>').join('')+
    pair('recorder','leader')+field('remark')+hint(api.notice);
@@ -300,9 +307,9 @@ function makeSheetFields({input,changedDoc,choose}){
   if(!q)return;
   root.classList.toggle('noticeForm',!!def.resident);
   root.innerHTML=(def.resident?'<label class="field"><span>业主通知与提示</span><select id="residentKind"></select></label>':def.id>=45?'<label class="field"><span>工程管理表单</span><select id="sheetChoose"></select></label>':'')+
-   (def.id?'<div class="wfCode"><b>'+def.code+'</b><span>'+(def.landscape?'横向 A4':'纵向 A4')+(def.id===46?' · 2024 修改版':'')+'</span></div>':'')+
+   (def.id?'<div class="wfCode"><b>'+(def.elevator?'电梯安全管理':def.code)+'</b><span>'+(def.landscape?'横向 A4':'纵向 A4')+(def.id===46?' · 2024 修改版':'')+'</span></div>':'')+
    '<div id="wfNotes" hidden role="alert"></div>'+blocks()+
-   '<div class="wfChecks">'+(def.id?'<label class="check"><input type="checkbox" id="wfLogo">页眉使用北方物业标识</label>':'')+
+   '<div class="wfChecks">'+(def.id&&!def.elevator?'<label class="check"><input type="checkbox" id="wfLogo">页眉使用北方物业标识</label>':'')+
    '<label class="check"><input type="checkbox" id="wfEmbed">Word 内嵌字体</label></div>';
   if(def.id>=45){
    const chooseBox=$('sheetChoose');

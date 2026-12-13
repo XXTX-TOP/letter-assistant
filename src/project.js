@@ -403,8 +403,8 @@ const projectDocs=(()=>{
   if(src.typography)d.typography=src.typography;
   if(team.is(d.kind)){
    const q=team.initial(d.kind,d.kind===team.plan?7:2);
-   d.body=team.compose(d.kind,q);
-   return {d,m:model(d)};
+   d.body='';
+   return {d,m:model({...d,body:team.compose(d.kind,q)})};
   }
   if(d.kind===meetingNotice.kind){
    const q=meetingNotice.defaults();q.early='____';d.body='';

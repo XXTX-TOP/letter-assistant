@@ -22,12 +22,13 @@ function buildWorkForm(d,api,{items,text,cnDate}){
   return base;
  }
  const widths={
+  21:[2068,6623],22:[1222,315,2484,1540,3034],
   12:[965,277,1378,965,1193,696,546,463,2771],45:[709,1276,3260,2127,2126,1984,1985,1119],
   46:[1080,900,2709,12,1934,2743],48:[1778,3118,104,1597,8,3475],50:[2235,2599,1795,425,2517],
   57:[2198,2491,5,1941,2743],58:[2198,2491,1946,2743],59:[2198,2491,1946,2743]
  }[id];
  const head=[],data=[],foot=[],margin=84;
- const room=geo.h-geo.printTop-geo.b-330-(def.note?700:0);
+ const room=geo.h-geo.printTop-geo.b-330-(def.note?700:0)-(def.elevator?1540:0);
  const value=s=>s.trim();
  const para=(s,k='',align='center',opts={})=>({text:s,key:k,path:path(k),align,size,line:308,before:0,after:0,...opts});
  const cell=(p,span=1,top=false)=>({paras:Array.isArray(p)?p:[p],span,top});
@@ -131,7 +132,34 @@ function buildWorkForm(d,api,{items,text,cnDate}){
   if(sample)foot.push(pair('contractor','center',1964,[1,2,1,1]),row(1441,[label(labels.engineer),field('engineer',4)],1120),row(1432,[label(labels.quality),field('quality',4)],1120));
   else if(!log)foot.push(pair('contractor','center',1152),pair('engineer','quality',1174));
  }
- if(id===12){
+ function elevatorRows(){
+  const wk=id===21;
+  const heading=(s,key,align,opts={})=>text(s,key,{font:'宋体',size:14,line:560,indent:0,align,keep:true,together:true,...opts});
+  heading(d.kind,'title','center',{role:'title',bold:true,size:22,before:0,after:wk?300:0});
+  const p=(s,k,align='left',opts={})=>para(s,k,align,{line:385,...opts});
+  if(wk){
+   heading('日期：'+(q.day?cnDate(q.day):'　　年　月　日')+'　 公司：'+(q.project.trim()||'　　　　　　')+'　 第 '+(q.week||'　')+' 周',
+    'wfday','center',{size:12,after:80});
+   const answer=(k,h)=>row(h,[cell(p(labels[k],'','center',{line:560})),cell(p(q[k],k))]);
+   data.push(answer('previous',2476),answer('risks',2452));
+   const options=api.riskOptions.map((s,i)=>p((q.evaluation===String(i+1)?'☑':'☐')+' '+s,'evaluation','left',{line:560}));
+   data.push(row(1892,[cell(p(labels.evaluation,'','center',{line:560})),cell(options)]),answer('next',1459));
+   for(const k of ['officer','director']){
+    const date=q[k+'Date'];
+    const sig=p('签名：　　　　　　　　　'+(date?cnDate(date):'　　 年　 月　 日'),k+'Date','right',{bottom:true});
+    foot.push(row(k==='officer'?1584:1288,[cell([p(labels[k]+'：'+q[k],k),sig],2,true)]));
+   }
+  }else{
+   heading((q.year||'　　　')+'年（'+(q.month||'　')+'）月','wfyear','center',{size:15,after:280});
+   head.push(pair('meetingTime','venue',488,[2,1,1,1]),pair('host','recorder',523,[2,1,1,1]));
+   data.push(row(1690,[cell(p('参会人员：'+q.attendees,'attendees'),5,true)]));
+   const topics=Object.entries(api.monthlyTopics).map(([k,label],i)=>p((i+1)+'.'+label+'：'+q[k],k,'left',{after:720}));
+   data.push(row(7499,[cell([p('会议内容：','','left',{after:105}),...topics],5,true)]));
+   foot.push(row(728,[label('备 注'),cell(p(q.remark,'remark'),4)]));
+  }
+ }
+ if(def.elevator)elevatorRows();
+ else if(id===12){
   const date=q.day?cnDate(q.day):'　　年　月　日',time=q.time?q.time.slice(0,2)+'时'+q.time.slice(3)+'分':'　时　分';
   const when=para(date+' '+time,'day','center',{paths:[path('day'),path('time')]});
   head.push(row(643,[label('发生时间',2),cell(when,3),label('发生地点',2),field('place',2)]));
@@ -181,7 +209,24 @@ function buildWorkForm(d,api,{items,text,cnDate}){
    return {...r,height,cells};
   });
   if(sum(rows)>room)throw Error('某一行内容超过整页，请分行或拆分记录。');
-  items.push({type:'sheetPage',field:'wfpage',rows,widths,margin,note:def.note||'',pageBefore:!!items.length});
+  items.push({type:'sheetPage',field:'wfpage',rows,widths,margin,note:def.note||'',pageBefore:!def.elevator&&!!items.length});
+ }
+ if(def.elevator){
+  // Source geometry is retained for ordinary entries. A longer weekly or
+  // monthly record can use another page, never a clipped exact-height row.
+  if(sum(all,'min')>room){
+   const index=data.findIndex(r=>r.min>room);
+   if(index>=0)throw Error('单行内容过长，请移入附件材料，原文仍在编辑区。');
+   const pages=[];let batch=[];
+   for(const r of all){
+    if(batch.length&&sum(batch,'min')+r.min>room){pages.push(batch);batch=[]}
+    batch.push(r);
+   }
+   if(batch.length)pages.push(batch);
+   pages.forEach((part,i)=>{put(part);items[items.length-1].pageBefore=i>0});
+  }else put(all);
+  if(id===22)text('附件材料：'+q.attachment,'wfattachment',{font:'宋体',size:12,line:385,indent:0,align:'left',before:75});
+  return base;
  }
  if(sum(all,'min')<=room&&(!def.capacity||data.length<=def.capacity))put(all);
  else{

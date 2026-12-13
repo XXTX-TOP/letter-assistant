@@ -49,6 +49,6 @@ if '--daily' in sys.argv and not native:
 if '--contract' in sys.argv and not native:
     (dist/'Contract.html').write_text(html.replace('<body>', '<body data-start="项目合同">', 1), encoding='utf-8')
 if '--forms' in sys.argv and not native:
-    for file,kind in [('Engineering','工程进度记录表'),('Incident','突发事件处理记录表'),('Ticket','工作报事单'),('Notices','电梯保养通知'),('Meeting','会议通知'),('Duties','人员分工'),('WorkDaily','工作日报')]:
+    for file,kind in [('Engineering','工程进度记录表'),('Incident','突发事件处理记录表'),('Ticket','工作报事单'),('Notices','电梯保养通知'),('Meeting','会议通知'),('Duties','人员分工'),('WorkDaily','工作日报'),('LiftWeekly','每周电梯安全排查报告'),('LiftMonthly','每月安全调度会议纪要')]:
         (dist/(file+'.html')).write_text(html.replace('<body>', f'<body data-start="{kind}">', 1), encoding='utf-8')
 print('Built',len(html),'characters')

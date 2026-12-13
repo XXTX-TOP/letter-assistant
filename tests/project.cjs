@@ -9,8 +9,8 @@ const req=require('../src/request.js');
 const {prepare,render}=require('../src/engine.cjs');
 const {groups,items,standards,layouts}=p.catalog;
 assert.equal(groups.size,10);
-assert.equal(items.size,139);
-assert.equal(p.catalog.pins.length,45);
+assert.equal(items.size,141);
+assert.equal(p.catalog.pins.length,47);
 assert.equal(groups.get('标准公文').length,15);
 assert.equal(new Set([...groups.values()].flat()).size,items.size);
 const base={title:'项目文件 & 校验 <样本>',issuer:'示例项目服务中心',dept:'项目部',to:'示例单位',
