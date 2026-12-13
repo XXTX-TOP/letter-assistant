@@ -13,3 +13,29 @@ for(const [name,spec] of items){
  }else docs.push(d);
 }
 fs.writeFileSync(path.join(process.env.RUNNER_TEMP,'peer-templates.json'),JSON.stringify(docs));
+
+// The same ES module is embedded in the standalone Win32 and macOS editors.
+// Replay real serialized UI messages through the Go helper on every runner.
+const peer=require('../src/peer-state.js'),assert=require('node:assert/strict');
+const stream=peer.editStream();
+const d={format:'project-document/v1',kind:'报告',body:'合成点位待复验。\n'.repeat(3250)+'🌿旧记录',
+ title:'模拟月报',date:'2026-12-03',rows:[['甲','初始'],['乙','待复核']],meta:{contact:'示例',calendar:'',note:null}};
+const fixture=[];
+function step(f,ack=fixture.length){
+ f(d);
+ const msg=stream.packet(d,'',fixture.length+1,ack);
+ const raw=JSON.stringify(msg),expected=JSON.stringify(d);
+ fixture.push({msg:JSON.parse(raw),expected:JSON.parse(expected)});
+ return msg;
+}
+assert(step(()=>{}).draft);
+assert(step(v=>{v.body=v.body.slice(0,-5)+'🌲新记录'}).patch[0].t.i==='🌲新');
+assert(step(v=>{v.rows[1][1]='有变化';v.meta.note=null;delete v.meta.contact;v.meta.flag=true}).patch.length===3);
+assert(step(v=>{v.rows.push(['丙','新增']);v.meta.note='';v.body='🌐'+v.body}).patch);
+assert(step(v=>{v.title='未确认前需要完整快照'},0).draft);
+assert(step(v=>{v.body=v.body.slice(2);v.meta={note:null};v.rows.pop()}).patch);
+stream.reset();
+assert(step(v=>{v.title='断线重连'}).draft);
+assert(step(v=>{v.body=v.body.replace('🌲','🛠️')}).patch);
+fs.writeFileSync(path.join(process.env.RUNNER_TEMP,'peer-editor.json'),JSON.stringify(fixture));
+console.log('UI handoff change',Buffer.byteLength(JSON.stringify(fixture[1].msg)),'bytes for',Buffer.byteLength(JSON.stringify(d)),'byte fixture');

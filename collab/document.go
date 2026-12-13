@@ -365,7 +365,38 @@ func (t *edits) put(path []string, v any, exists bool) bool {
 	}
 	return false
 }
+
+// Convert offsets at the editor boundary only. The LAN protocol always
+// uses checked UTF-8 byte offsets irrespective of the originating platform.
+func (s splice) fromEditor(a string) (splice, bool) {
+	if s.Start < 0 || s.End < s.Start || s.End > len(a) {
+		return splice{}, false
+	}
+	pos, units := 0, 0
+	advance := func(want int) bool {
+		for units < want && pos < len(a) {
+			r, n := utf8.DecodeRuneInString(a[pos:])
+			pos += n
+			units++
+			if r >= 0x10000 {
+				units++
+			}
+		}
+		return units == want
+	}
+	if !advance(s.Start) {
+		return splice{}, false
+	}
+	start := pos
+	if !advance(s.End) {
+		return splice{}, false
+	}
+	return splice{start, pos, s.Insert}, true
+}
 func applyPatch(base *document, raw json.RawMessage) (*document, error) {
+	return applyChanges(base, raw, false)
+}
+func applyChanges(base *document, raw json.RawMessage, editor bool) (*document, error) {
 	var changes []change
 	if base == nil || len(raw) > maxDocument+256*1024 || json.Unmarshal(raw, &changes) != nil || len(changes) == 0 || len(changes) > maxChanges {
 		return nil, errProtocol
@@ -390,7 +421,14 @@ func applyPatch(base *document, raw json.RawMessage) (*document, error) {
 			if cost > maxDocument*2 {
 				return nil, errProtocol
 			}
-			v, ok = p.Text.apply(s)
+			text := *p.Text
+			if editor {
+				text, ok = text.fromEditor(s)
+				if !ok {
+					return nil, errProtocol
+				}
+			}
+			v, ok = text.apply(s)
 			if !ok {
 				return nil, errProtocol
 			}

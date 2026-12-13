@@ -39,6 +39,7 @@ window.letterPeers=(()=>{
  let current=null,joined=false,starting=false,closing=false,applying=false,ime=false,serial=0,seen='',template='';
  let pendingEdit=false,sendTimer,focusTimer,lastField='',deferred=null,showTimer,showHistory=false,historyTimer,entries=[];
  let drawing=0,lastSummary='',lastView='',latest='',invalid='';
+ const stream=peer.editStream();
  const documentNow=()=>projectUI.active?projectUI.get():getDraft();
  const running=()=>!!current||starting||closing;
  const printing=()=>!!pdfPosition||document.body.classList.contains('preparingPrint')||$('export').disabled||$('printPdf').disabled;
@@ -52,7 +53,7 @@ window.letterPeers=(()=>{
   clearTimeout(sendTimer);clearTimeout(showTimer);clearTimeout(historyTimer);historyTimer=0;clearTimeout(focusTimer);
   media?.close();media=null;transferLabel='';preparing=false;
   current=deferred=null;pendingEdit=joined=closing=starting=showHistory=false;
-  serial=0;latest=template=lastView=invalid=seen=lastField='';entries=[];redraw();
+  stream.reset();serial=0;latest=template=lastView=invalid=seen=lastField='';entries=[];redraw();
  }
  const post=data=>Promise.resolve(bridge.postMessage(JSON.stringify(data)));
  function send(data){
@@ -217,7 +218,8 @@ window.letterPeers=(()=>{
    const draft=peer.match(media.wire(documentNow()),template);
    if(invalid){invalid='';trouble('')}
    pendingEdit=false;deferred=null;
-   send({cmd:'edit',draft,serial:++serial,seen});
+   const command=stream.packet(draft,seen,serial+1,current?.serial);
+   serial++;send(command);
   }catch(e){
    const reason=e.message||'当前填写内容暂时无法同步，请检查草稿。';
    if(reason!==invalid){invalid=reason;trouble(reason)}
@@ -263,7 +265,7 @@ window.letterPeers=(()=>{
     if(!accept(d))return stop(true);
     template=peer.heading(d);joined=true;
    }
-   seen=e.seen;send({cmd:'seen',seen,serial});redraw();
+   stream.reset();seen=e.seen;send({cmd:'seen',seen,serial});redraw();
   }catch(err){
    trouble(err.message||'对方的文稿无法核验。当前内容已保留。');stop(true);
   }finally{applying=false}

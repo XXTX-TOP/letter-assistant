@@ -111,7 +111,25 @@ func (s *session) edit(cmd command) error {
 	if cmd.Serial == 0 || cmd.Serial <= s.serial {
 		return nil
 	}
-	next, e := readDoc(cmd.Draft)
+	var base, next *document
+	var e error
+	if len(cmd.Patch) > 0 {
+		// Only the first view was acknowledged by this editor. A newer view
+		// can already be queued while a local IME session is finishing.
+		if len(cmd.Draft) > 0 || s.serial == 0 || cmd.Serial != s.serial+1 || len(s.views) == 0 || s.views[0].id != cmd.Seen {
+			return errProtocol
+		}
+		base = s.views[0].draft
+		next, e = applyChanges(base, cmd.Patch, true)
+	} else {
+		next, e = readDoc(cmd.Draft)
+		for i := len(s.views) - 1; i >= 0; i-- {
+			if s.views[i].id == cmd.Seen {
+				base = s.views[i].draft
+				break
+			}
+		}
+	}
 	if e != nil {
 		return e
 	}
@@ -120,13 +138,6 @@ func (s *session) edit(cmd command) error {
 	}
 	if next.kind != s.working.kind {
 		return errTemplate
-	}
-	var base *document
-	for i := len(s.views) - 1; i >= 0; i-- {
-		if s.views[i].id == cmd.Seen {
-			base = s.views[i].draft
-			break
-		}
 	}
 	if base == nil {
 		return errors.New("当前视图已过期，已暂停同步。请先保存本机草稿，再重新加入。")

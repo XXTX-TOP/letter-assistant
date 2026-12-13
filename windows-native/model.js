@@ -1,7 +1,7 @@
 // UI-neutral adapter. All rates, grouping, checks, typography, serial numbers,
 // seal positions, headers and OOXML originate in the shared application files.
 const windowsModel=(()=>{
- const letter='工作联系函';
+ const letter='工作联系函',peerEdits=peerPresentation.editStream();
  const names={service:'项目合同 · 年度清掏',sump:'项目合同 · 集水井清掏',pump:'项目合同 · 水泵采购安装'};
  const activeName=doc=>doc.contract?names[doc.contract.type]:doc.kind||letter;
  const order=[letter,dailyReport.kind,workForms.elevator[2],...workForms.elevator.slice(0,2),
@@ -344,7 +344,15 @@ const windowsModel=(()=>{
   if(op==='print'){draw(strictModel());return ''}
   if(op==='review')return JSON.stringify(dispatchRules.extract(d,strictModel()));
   if(op==='peerWire')return JSON.stringify(peerPresentation.wire(d));
-  if(op==='peerEvent')return desktopPeerEvent(raw,emit,activeName,available);
+  if(op==='peerEvent'){
+   const next=desktopPeerEvent(raw,emit,activeName,available);
+   if(next)peerEdits.reset();
+   return next;
+  }
+  if(op==='peerEdit'){
+   const [seen,seq,ack]=JSON.parse(raw);
+   return JSON.stringify(peerEdits.packet(peerPresentation.wire(d),seen,seq,ack));
+  }
   if(op==='draft')return JSON.stringify(d);
   if(op==='docx')return writer(strictModel());
   throw Error('无效操作');

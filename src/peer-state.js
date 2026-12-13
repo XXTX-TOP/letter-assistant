@@ -69,21 +69,85 @@ const peerPresentation=(()=>{
   if(heading(d)!==template)throw Error('文稿类型已变化，已保留当前草稿。');
   return d;
  }
- // The editor and Win32 EM_GETSEL both use UTF-16 offsets.
+ // Inputs and Win32 EM_GETSEL use UTF-16. Never split a pair of surrogates
+ // when two different symbols happen to share their leading code unit.
+ function sharedEnds(old,value){
+  const n=Math.min(old.length,value.length),lo=c=>c>=0xdc00&&c<=0xdfff;
+  let p=0,r=0;
+  while(p+256<=n&&old.slice(p,p+256)===value.slice(p,p+256))p+=256;
+  while(p<n&&old.charCodeAt(p)===value.charCodeAt(p))p++;
+  if(p&&(lo(old.charCodeAt(p))||lo(value.charCodeAt(p))))p--;
+  while(r+256<=n-p&&old.slice(old.length-r-256,old.length-r)===value.slice(value.length-r-256,value.length-r))r+=256;
+  while(r<n-p&&old.charCodeAt(old.length-1-r)===value.charCodeAt(value.length-1-r))r++;
+  if(r&&lo(old.charCodeAt(old.length-r)))r--;
+  return [p,r];
+ }
  function move(old,value,start,end){
   if(old===value)return [start,end];
-  let p=0,r=0;
-  const n=Math.min(old.length,value.length);
-  while(p<n&&old.charCodeAt(p)===value.charCodeAt(p))p++;
-  while(r<n-p&&old.charCodeAt(old.length-1-r)===value.charCodeAt(value.length-1-r))r++;
+  const [p,r]=sharedEnds(old,value);
   const offset=i=>i<=p?i:i>=old.length-r?i+value.length-old.length:Math.min(i,value.length-r);
   return [offset(start),offset(end)];
+ }
+ // The local bridge is distinct from the network protocol. Only send a
+ // sparse edit against an acknowledged snapshot of this exact editor. Keep
+ // a private copy of mutable rows; a subsequent in-place input must not
+ // modify the reference we're diffing against. Reuse untouched subtrees.
+ function editStream(){
+  let previous=null;
+  const reset=()=>{previous=null};
+  function packet(draft,seen,serial,ack){
+   const prior=previous?.seen===seen&&previous.serial===ack&&serial===ack+1?previous.data:null;
+   const changes=[],path=[];
+   function capture(old,v,track){
+    if(old===v)return v;
+    const array=Array.isArray(v);
+    if(v&&typeof v==='object'){
+     const comparable=old&&typeof old==='object'&&Array.isArray(old)===array&&(!array||old.length===v.length);
+     let copy=comparable?null:array?[]:Object.create(null);
+     const write=()=>copy||(copy=array?old.slice():Object.assign(Object.create(null),old));
+     for(const k of Object.keys(v)){
+      if(!array&&v[k]===undefined)continue;
+      path.push(k);
+      const before=comparable?old[k]:undefined;
+      const next=capture(before,v[k]===undefined?null:v[k],track&&comparable);
+      if(!comparable||next!==before)write()[k]=next;
+      path.pop();
+     }
+     if(comparable&&!array)for(const k of Object.keys(old)){
+      if(!Object.prototype.hasOwnProperty.call(v,k)||v[k]===undefined){
+       if(track)changes.push({p:[...path,k],d:true});
+       delete write()[k];
+      }
+     }
+     if(!comparable&&track)changes.push({p:path.slice(),v:copy});
+     return copy||old;
+    }
+    if(track){
+     if(typeof v==='string'&&typeof old==='string'&&old.length>256){
+      const [s,r]=sharedEnds(old,v);
+      if(s+r>40){
+       changes.push({p:path.slice(),t:{s,e:old.length-r,i:v.slice(s,v.length-r)}});
+       return v;
+      }
+     }
+     changes.push({p:path.slice(),v});
+    }
+    return v;
+   }
+   const data=capture(prior,draft,!!prior);
+   previous={seen,serial,data};
+   const meta={cmd:'edit',seen,serial};
+   if(prior&&changes.length&&changes.length<=64&&JSON.stringify(changes).length<=65536)
+    return {...meta,patch:changes};
+   return {...meta,draft:data};
+  }
+  return {packet,reset};
  }
  const heading=doc=>(doc.kind||'工作联系函')+(doc.contract?' · '+doc.contract.type:'');
  function description(s){
   const up=(s.out/1024).toFixed(1),down=(s.in/1024).toFixed(1);
   return '版本 '+s.rev+'   ·   已发 '+up+' KB   ·   收到 '+down+' KB';
  }
- return {name,member,status,compact,decision,summary,revision,check,wire,mapPictures,match,move,heading,description};
+ return {name,member,status,compact,editStream,decision,summary,revision,check,wire,mapPictures,match,move,heading,description};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=peerPresentation;

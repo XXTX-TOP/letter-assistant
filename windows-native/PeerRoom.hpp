@@ -159,11 +159,14 @@ public:
             if(lastField!=field){wire->send("{\"cmd\":\"focus\",\"field\":"+quote(field)+"}");lastField=field;}
         }else if(dirty&&!composing){
             std::string doc;
-            try{collect();doc=model.call("peerWire");}
+            try{
+                collect();
+                doc=model.call("peerEdit","["+quote(seen)+","+std::to_string(sent+1)+","+std::to_string(ack)+"]");
+            }
             catch(const std::exception& e){
                 summary=L"暂停同步，请核对填写内容  ·  "+wide(e.what());show();return true;
             }
-            wire->send("{\"cmd\":\"edit\",\"seen\":"+quote(seen)+",\"serial\":"+std::to_string(sent+1)+",\"draft\":"+doc+"}");
+            wire->send(std::move(doc));
             ++sent;dirty=false;deferred.clear();show();
         }
         return true;

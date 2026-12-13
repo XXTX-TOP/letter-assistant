@@ -20,6 +20,7 @@ type command struct {
 	Code   string          `json:"code"`
 	Field  string          `json:"field"`
 	Draft  json.RawMessage `json:"draft"`
+	Patch  json.RawMessage `json:"patch"`
 	Seen   string          `json:"seen"`
 	Serial uint64          `json:"serial"`
 	Choice string          `json:"choice"`
