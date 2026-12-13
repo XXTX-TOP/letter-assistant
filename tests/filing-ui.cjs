@@ -103,7 +103,10 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
    await filing.append(id,{...details,action:'inspect'},2);
    await filing.append(id,{...details,action:'failed'},3);
    await filing.append(id,{...details,action:'rework'},4);
-   if((await filing.history(id)).length!==5)throw Error('lost history');
+   const timeline=await filing.history(id);
+   const chain=timeline.map(x=>x.event?.action||x.original.mode).join(',');
+   if(chain!=='manual,dispatch,received,inspect,failed,rework'||timeline.some((x,i)=>x.step!==i))
+    throw Error('lost history '+chain);
   },id);
   await p.click('[data-scope="rect"]');
   await p.fill('#archiveRoom','2栋901');await p.waitForSelector('.archiveRow');
@@ -119,6 +122,8 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
   await p.fill('#archive-proof','销项依据');await p.fill('#archive-actor','乙');await p.click('#archiveConfirm');
   await p.waitForFunction(()=>document.querySelector('.archiveRow em')?.textContent.includes('已销项'));
   await p.click('#archiveClose');
+  const logs=await p.evaluate(id=>filing.history(id),id);
+  assert.deepEqual(logs.slice(-2).map(r=>r.event.action),['passed','close']);
   await p.evaluate(async id=>{
    const before=await filing.summary();
    const output=before.find(r=>r.sha);
