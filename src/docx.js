@@ -1,0 +1,146 @@
+// Create a standard OOXML package locally. ZIP store mode keeps photos as supplied.
+const encoder=new TextEncoder();
+const from64=url=>Uint8Array.from(atob(url.slice(url.indexOf(',')+1)),c=>c.charCodeAt(0));
+const crcTable=Uint32Array.from({length:256},(_,i)=>{let v=i;for(let j=0;j<8;j++)v=v&1?0xedb88320^(v>>>1):v>>>1;return v>>>0});
+async function zip(files){
+ const parts=[],dir=[];let offset=0,dirSize=0;
+ const now=new Date(),dt=((Math.max(1980,now.getFullYear())-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate(),tm=(now.getHours()<<11)|(now.getMinutes()<<5)|(now.getSeconds()>>1);
+ function pack(...fields){
+  const a=new Uint8Array(fields.reduce((s,v)=>s+(Array.isArray(v)?4:2),0)),v=new DataView(a.buffer);let p=0;
+  for(const f of fields){if(Array.isArray(f)){v.setUint32(p,f[0],true);p+=4}else{v.setUint16(p,f,true);p+=2}}return a;
+ }
+ for(const [path,src] of files){
+  const name=encoder.encode(path),data=typeof src==='string'?encoder.encode(src):src;
+  let c=-1;for(let i=0;i<data.length;i++)c=crcTable[(c^data[i])&255]^(c>>>8);
+  let method=0,packed=data;
+  if(path.endsWith('.odttf')&&typeof CompressionStream!=='undefined'){
+   try{
+    const stream=new Blob([data]).stream().pipeThrough(new CompressionStream('deflate'));
+    const encoded=new Uint8Array(await new Response(stream).arrayBuffer());
+    packed=encoded.subarray(2,encoded.length-4);method=8;
+   }catch(_){}
+  }
+  const common=[20,2048,method,tm,dt,[~c],[packed.length],[data.length],name.length,0];
+  const local=pack([0x04034b50],...common),central=pack([0x02014b50],20,...common,0,0,0,[0],[offset]);
+  parts.push(local,name,packed);dir.push(central,name);offset+=local.length+name.length+packed.length;dirSize+=central.length+name.length;
+ }
+ return new Blob([...parts,...dir,pack([0x06054b50],0,0,files.length,files.length,[dirSize],[offset],0)],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+}
+const xml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+const wns='http://schemas.openxmlformats.org/wordprocessingml/2006/main',rns='http://schemas.openxmlformats.org/officeDocument/2006/relationships',dns='http://schemas.openxmlformats.org/drawingml/2006/';
+const rels=rs=>xml+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+rs.map(([id,t,path])=>`<Relationship Id="rId${id}" Type="${rns}/${t}" Target="${path}"/>`).join('')+'</Relationships>';
+function font(name,size,extra=''){
+ return `<w:rPr><w:rFonts w:ascii="${name}" w:hAnsi="${name}" w:eastAsia="${name}" w:cs="${name}" w:hint="eastAsia"/>${extra.includes('b')?'<w:b/>':''}<w:color w:val="000000"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/>${extra.includes('u')?'<w:u w:val="single"/>':''}<w:lang w:val="en-US" w:eastAsia="zh-CN"/></w:rPr>`;
+}
+const fbody=font('仿宋',28),ftable=font('宋体',21),fissue=font('仿宋',24),ffoot=font('宋体',18);
+const supplement=new Set(%%EXTRA%%);
+const baseRun=(s,f=fbody)=>'<w:r>'+f+'<w:t xml:space="preserve">'+esc(s).replace(/\n/g,'</w:t><w:br/><w:t xml:space="preserve">')+'</w:t></w:r>';
+function run(s,f=fbody){
+ if(!f.includes('仿宋')||!Array.from(s).some(c=>supplement.has(c)))return baseRun(s,f);
+ let prev=false,part='',out='';
+ for(const ch of s){
+  const fallback=supplement.has(ch);
+  if(fallback!==prev&&part){out+=baseRun(part,prev?f.replace(/仿宋/g,'宋体'):f);part=''}
+  prev=fallback;part+=ch;
+ }
+ return out+baseRun(part,prev?f.replace(/仿宋/g,'宋体'):f)
+}
+function p(inner,{line=520,indent=0,left=0,align='left',before=0,after=0,keep=false,together=false,auto=false,border='',f=fbody}={}){
+ return `<w:p><w:pPr>${keep?'<w:keepNext/>':''}${together?'<w:keepLines/>':''}<w:widowControl/>${border}<w:kinsoku/><w:wordWrap/><w:autoSpaceDE w:val="0"/><w:autoSpaceDN w:val="0"/><w:snapToGrid w:val="0"/><w:spacing w:before="${before}" w:after="${after}" w:line="${line}" w:lineRule="${auto?'atLeast':'exact'}"/><w:ind w:left="${left}" w:firstLine="${indent}"/><w:jc w:val="${align}"/>${f}</w:pPr>${inner}</w:p>`;
+}
+const textP=(s,opts={})=>p(run(s,opts.f),opts);
+function table(widths,rows,height=0,margin=60){
+ const W=widths.reduce((n,v)=>n+v,0);
+ const border=['top','left','bottom','right','insideH','insideV'].map(k=>`<w:${k} w:val="single" w:sz="4" w:space="0" w:color="000000"/>`).join('');
+ const props=`<w:tblPr><w:tblW w:w="${W}" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders>${border}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="30" w:type="dxa"/><w:left w:w="${margin}" w:type="dxa"/><w:bottom w:w="30" w:type="dxa"/><w:right w:w="${margin}" w:type="dxa"/></w:tblCellMar></w:tblPr>`;
+ const grid='<w:tblGrid>'+widths.map(x=>`<w:gridCol w:w="${x}"/>`).join('')+'</w:tblGrid>';
+ return '<w:tbl>'+props+grid+rows.map(row=>{
+  let i=0;
+  return `<w:tr><w:trPr>${row.split?'':'<w:cantSplit/>'}<w:trHeight w:val="${height}" w:hRule="atLeast"/></w:trPr>`+row.map(([contents,span=1])=>{
+   const cw=widths.slice(i,i+span).reduce((v,n)=>v+n,0);i+=span;
+   return `<w:tc><w:tcPr><w:tcW w:w="${cw}" w:type="dxa"/>${span>1?'<w:gridSpan w:val="'+span+'"/>':''}<w:vAlign w:val="center"/></w:tcPr>${contents}</w:tc>`;
+  }).join('')+'</w:tr>';
+ }).join('')+'</w:tbl>';
+}
+const fontCache=[];
+function addFonts(files,links){
+ const table=[],rs=[];
+ const fonts=[['Letter FangSong','仿宋','1E66E4F0-2C57-43A5-BFEC-6071388A3391'],['Letter Song','宋体','AC0D6E30-42BC-4016-BCBA-39401825992E']];
+ fonts.forEach(([name,alt,guid],i)=>{
+  const id=i+1,path='fonts/font'+id+'.odttf';
+  if(!fontCache[i]){
+   const rule=document.styleSheets[0].cssRules[i];
+   const encoded=rule.style.getPropertyValue('src').match(/base64,([A-Za-z0-9+/=]+)/)[1];
+   const bytes=atob(encoded),data=new Uint8Array(bytes.length);
+   for(let n=0;n<bytes.length;n++)data[n]=bytes.charCodeAt(n);
+   const key=guid.replace(/-/g,'').match(/../g).reverse().map(h=>parseInt(h,16));
+   for(let j=0;j<32;j++)data[j]^=key[j%16];
+   fontCache[i]=data;
+  }
+  files.push(['word/'+path,fontCache[i]]);rs.push([id,'font',path]);
+  table.push('<w:font w:name="'+name+'"><w:altName w:val="'+alt+'"/><w:family w:val="roman"/><w:embedRegular r:id="rId'+id+'" w:fontKey="{'+guid+'}" w:subsetted="0"/></w:font>');
+ });
+ links.push([links.length+1,'fontTable','fontTable.xml']);
+ files.push(['word/fontTable.xml',xml+'<w:fonts xmlns:w="'+wns+'" xmlns:r="'+rns+'">'+table.join('')+'</w:fonts>'],['word/_rels/fontTable.xml.rels',rels(rs)]);
+}
+function docx(m){
+ const files=[],links=[[1,'styles','styles.xml'],[2,'footer','footer1.xml'],[3,'settings','settings.xml']];
+ const g=m.geo,parts=[];
+ function imageRun(url,w,h){
+  const id=links.length+1,ext=url.startsWith('data:image/png;')?'png':'jpeg',path='media/image'+id+'.'+ext;
+  const x=Math.round(w*12700),y=Math.round(h*12700);
+  files.push(['word/'+path,from64(url)]);links.push([id,'image',path]);
+  return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${x}" cy="${y}"/><wp:docPr id="${id}" name="图片 ${id}" descr="${id===4?'北方物业':'函件插图'}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="${dns}picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="Image ${id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${x}" cy="${y}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+ }
+ const fsmall=font('宋体',10);
+ parts.push(p(imageRun(logo,1027430/12700,295910/12700),{line:680,auto:true,keep:true,f:fsmall,border:'<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="6" w:color="000000"/></w:pBdr>'}));
+ parts.push(textP('工作联系函',{f:font('宋体',44),align:'center',line:700,before:160,keep:true}));
+ const meta=run('文件编号:',ftable)+run(m.no,font('宋体',20))+run('  紧急程度：',ftable)+levels.map(l=>run(l===m.level?'☑':'□',font('Segoe UI Symbol',21))+run(l+' ',ftable)).join('')+run('         发文时间'+m.stamp,ftable);
+ parts.push(p(meta,{line:460,keep:true,f:ftable,align:'left'}));
+ parts.push(table(col,m.rows.map(row=>row.map(s=>[s.split('\n').map(t=>textP(t,{f:ftable,align:'center',line:340})).join('')])),813));
+ parts.push(textP('主题：'+m.subject,{f:font('宋体',28,'bu'),keep:true,together:true,before:100,after:60}),textP(m.greeting,{keep:true,together:true}));
+ const body=(s,keep=false)=>textP(s,{indent:isHeading(s)?0:560,align:'both',keep:keep||isHeading(s),together:isHeading(s)});
+ m.body.forEach((s,i)=>parts.push(body(s,i===m.body.length-1&&!m.blocks.length)));
+ for(const block of m.blocks){
+  const b=block;
+  const pictures=b.pics.map(pic=>imageRun(pic.url,...picDimensions(b,pic,g))).join(run('  ',fsmall));
+  const photo=p(pictures,{f:fsmall,align:'center',line:110,auto:true,before:50,after:40,keep:!!b.caption});
+  if(b.kind==='photo'){
+   parts.push(photo);
+   if(b.caption)parts.push(textP(b.caption,{f:fissue,align:'center',line:400}));
+  }else{
+   const cell=(s,n=1,left=false,keep=false)=>[textP(s,{f:fissue,align:left?'left':'center',line:380,keep}),n];
+   const rows=[[cell('专业：',1,false,true),cell(b.trade,3,false,true)],[cell('图纸名称：',1,false,true),cell(b.drawing,1,false,true),cell('图纸点位',1,false,true),cell(b.place,1,false,true)]];
+   if(pictures)rows.push([[photo,4]]);
+   for(const [label,value] of [['问题：',b.problem],['建议：',b.advice]]){
+    const row=[cell(label+value,4,true)];
+    row.split=true;rows.push(row);
+   }
+   parts.push(p('',{line:175,keep:true,f:fsmall}),table([1750,2870,1750,g.width-6370],rows,500,90));
+  }
+ }
+ if(m.closing)parts.push(body(m.closing,true));
+ for(const s of m.attachments)parts.push(body(s,true));
+ // One centered paragraph keeps company, branch and date on the same axis and page.
+ parts.push(textP(m.sign.join('\n'),{line:480,align:'center',left:Math.max(0,g.width-Math.round(280*m.signWidth)),together:true,before:520}));
+ const sect=`<w:sectPr><w:footerReference w:type="default" r:id="rId2"/><w:pgSz w:w="${g.w}" w:h="${g.h}"/><w:pgMar w:top="${g.t}" w:right="${g.r}" w:bottom="${g.b}" w:left="${g.l}" w:header="720" w:footer="400" w:gutter="0"/></w:sectPr>`;
+ files.push(['word/document.xml',xml+`<w:document xmlns:w="${wns}" xmlns:r="${rns}" xmlns:wp="${dns}wordprocessingDrawing" xmlns:a="${dns}main" xmlns:pic="${dns}picture"><w:body>${parts.join('')}${sect}</w:body></w:document>`]);
+ const field=name=>`<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${name} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${run('1',ffoot)}<w:r><w:fldChar w:fldCharType="end"/></w:r>`;
+ const footer=run('第 ',ffoot)+field('PAGE')+run(' 页 共 ',ffoot)+field('NUMPAGES')+run(' 页',ffoot);
+ files.push(['word/footer1.xml',xml+`<w:ftr xmlns:w="${wns}">${p(footer,{align:'center',line:280,f:ffoot})}</w:ftr>`]);
+ files.push(['word/styles.xml',xml+`<w:styles xmlns:w="${wns}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${fbody}</w:style></w:styles>`]);
+ files.push(['word/settings.xml',xml+`<w:settings xmlns:w="${wns}"><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`]);
+ if(m.embed){
+  for(const file of files){
+   if(typeof file[1]!=='string')continue;
+   file[1]=file[1].replace(/<w:rFonts [^>]*\/>/g,t=>t.replace(/"仿宋"/g,'"Letter FangSong"').replace(/"宋体"/g,'"Letter Song"'));
+   if(file[0]==='word/settings.xml')file[1]=file[1].replace('<w:compat>','<w:embedTrueTypeFonts/><w:compat>');
+  }
+  addFonts(files,links);
+ }
+ files.push(['_rels/.rels',rels([[1,'officeDocument','word/document.xml']])],['word/_rels/document.xml.rels',rels(links)]);
+ const types=[['document','document.main'],['styles','styles'],['footer1','footer'],['settings','settings']];
+ if(m.embed)types.push(['fontTable','fontTable']);
+ files.unshift(['[Content_Types].xml',xml+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="odttf" ContentType="application/vnd.openxmlformats-officedocument.obfuscatedFont"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/>'+types.map(([name,type])=>`<Override PartName="/word/${name}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${type}+xml"/>`).join('')+'</Types>']);
+ return zip(files);
+}

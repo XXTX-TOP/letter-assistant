@@ -1,0 +1,34 @@
+from pathlib import Path
+from zipfile import ZipFile
+from xml.etree.ElementTree import fromstring
+import sys
+w='{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+root=Path(__file__).resolve().parent.parent
+for fn in sys.argv[1:]:
+    with ZipFile(fn) as z:
+        assert z.testzip() is None
+        for name in z.namelist():
+            if name.endswith(('.rels','.xml')):
+                x=fromstring(z.read(name))
+                if name.endswith('.rels'):
+                    assert all(r.get('TargetMode')!='External' for r in x)
+        t=fromstring(z.read('word/document.xml'))
+        assert '工作联系函' in ''.join(t.itertext())
+        assert len(t.find('.//'+w+'tbl').findall('.//'+w+'tr')[0].findall(w+'tc'))==6
+        assert z.read('word/media/image4.jpeg')==(root/'src/logo.jpg').read_bytes()
+        sig=t.find(w+'body').findall(w+'p')[-1]
+        assert sig.find(w+'pPr/'+w+'jc').get(w+'val')=='center'
+        assert sig.find(w+'pPr/'+w+'keepLines') is not None
+        assert len(list(sig.iter(w+'br')))>=1
+        footer=z.read('word/footer1.xml')
+        assert b' PAGE ' in footer and b' NUMPAGES ' in footer
+        table=fromstring(z.read('word/fontTable.xml'))
+        assert len(table)==2
+        for i,f in enumerate(table):
+            guid=f.find(w+'embedRegular').get(w+'fontKey').strip('{}').replace('-','')
+            key=bytes.fromhex(guid)[::-1]
+            data=bytearray(z.read('word/fonts/font%d.odttf'%(i+1)))
+            for j in range(32):
+                data[j]^=key[j%16]
+            assert data==(root/'fonts'/('Fang.ttf','Song.ttf')[i]).read_bytes()
+    print(fn,'OOXML and both complete font files verified')

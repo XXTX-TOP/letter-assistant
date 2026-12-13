@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="icon" type="image/png" href="data:image/png;base64,%%BRAND%%">
+<title>工作联系函助手 · 北方物业</title>
+<style>
+@font-face{font-family:"Letter FangSong";src:url("data:font/ttf;base64,%%FANG%%") format("truetype")}
+@font-face{font-family:"Letter Song";src:url("data:font/ttf;base64,%%SONG%%") format("truetype")}
+:root{--wine:#103954;--text:#232730;--sub:#68707d;--line:#e4e5e8;--soft:#edf4f8;--accent:#08283d;--paper:#fff;--ring:#10395420}
+*{box-sizing:border-box}
+body{margin:0;color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:#fff;min-width:320px}
+button,input,textarea,select{color:inherit;font:inherit}
+button,select,label[for],summary,input[type=date]{cursor:pointer}
+button{background:#fff;border:1px solid #dcdfe3;border-radius:8px;display:inline-flex;gap:7px;align-items:center;justify-content:center;padding:0 14px;white-space:nowrap;height:37px;font-weight:500;transition:background .15s}
+button:hover{background:#f5f5f6}button:active{transform:translateY(1px)}button:disabled{cursor:default;opacity:.48}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--wine);outline-offset:2px}
+svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.75;fill:none;stroke-linejoin:round;stroke-linecap:round;flex-shrink:0}
+.primary{background:var(--wine);border-color:var(--wine);color:white;font-weight:600;padding:0 19px;box-shadow:0 2px 3px #1331491a}
+.primary:hover{background:var(--accent)}.quiet{background:none;border-color:transparent;padding:0 9px}.link{color:var(--wine);background:transparent;border:none;padding:0 5px;height:27px;font-size:13px}
+.link:hover{background:var(--soft)}.link svg{width:15px;height:15px}
+.top{height:70px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line);padding:0 26px;z-index:5;position:relative;background:white}
+.brand{display:flex;align-items:center;gap:12px;white-space:nowrap}.mark{display:grid;place-items:center;height:37px;width:37px;object-fit:contain}.mark svg{height:25px;width:25px;stroke-width:1.55}
+h1,h2,h3,p{margin:0}h1{font-size:19px;letter-spacing:.5px;font-weight:650}
+#saved{font-size:12px;color:var(--sub);line-height:1.3;display:flex;align-items:center;gap:5px;margin-left:6px}#saved svg{width:15px;height:15px;color:#50806a}
+.actions{margin-left:auto;display:flex;align-items:center;gap:9px}
+main{display:grid;grid-template-columns:clamp(435px,38vw,580px) 1fr;height:calc(100vh - 70px);height:calc(100dvh - 70px)}
+.editor{overflow:auto;background:#fff;padding:22px clamp(24px,2.3vw,39px) 38px;border-right:1px solid #dcdfe1}
+h2{font-weight:650;font-size:18px;letter-spacing:.3px}
+.heading,.row,.labelrow,.tool,.navs{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.heading{margin-bottom:19px}
+select,input:not([type=checkbox]),textarea{width:100%;height:39px;border:1px solid #dcdfe3;border-radius:7px;background:white;padding:0 11px;min-width:0;outline:none}
+select:focus,input:not([type=checkbox]):focus,textarea:focus{border-color:var(--wine);box-shadow:0 0 0 3px var(--ring)}
+select:hover,input:not([type=checkbox]):hover,textarea:hover{border-color:#adb2bc}
+textarea{display:block;padding:9px 11px;line-height:1.75;resize:vertical;min-height:72px}
+input::placeholder,textarea::placeholder{color:#9297a1}
+input[type=checkbox],input[type=radio]{accent-color:var(--wine)}
+#mode{width:auto;font-size:13px;height:33px;background-color:#f8f8fa;border-color:var(--line);padding:0 7px}
+.field{display:block;min-width:0;flex:1}.field>span:first-child,.labelrow>label,.label{display:block;font-weight:550;font-size:13px;margin:0 0 6px}
+small,.hint{color:var(--sub);font-weight:400;font-size:12px}
+.req{color:var(--accent);font-weight:600;padding-left:3px}
+.row{gap:14px;align-items:flex-start}.group{display:grid;gap:15px}
+#subject{resize:vertical;min-height:42px;height:42px;line-height:22px;max-height:130px}
+#body{height:clamp(156px,23vh,330px);min-height:130px;line-height:1.9;font-size:15px}
+.numrow{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(148px,1fr);gap:14px}
+.number{display:flex;align-items:center;border:1px solid #dcdfe3;border-radius:7px;overflow:hidden;height:39px;font-variant-numeric:tabular-nums}
+.number>span{background:#f7f8fa;color:#545966;white-space:nowrap;padding:10px 8px;font-size:13px;border-right:1px solid var(--line)}
+.number input:not([type=checkbox]){border:none;text-align:center;min-width:42px;padding:0 4px;box-shadow:none;font-size:15px}
+.number:focus-within{border-color:var(--wine);box-shadow:0 0 0 3px var(--ring)}
+.priority{display:flex;align-items:center;gap:14px}.priority>.label{margin:0}.seg{display:flex;flex:1;gap:3px;border:1px solid #e5e6e8;background:#f5f6f7;border-radius:8px;padding:3px}
+.seg label{flex:1;position:relative;cursor:pointer}.seg input{position:absolute;opacity:0;width:1px;height:1px}
+.seg span{display:block;font-size:13px;line-height:28px;border-radius:5px;color:#626975;text-align:center}
+.seg input:checked+span{color:var(--wine);box-shadow:0 1px 4px #1b20261f;background:white;font-weight:600}
+.seg input:focus-visible+span{outline:2px solid var(--wine)}
+.labelrow{margin-bottom:5px}.labelrow>label{margin:0}.sublabel{font-size:12px;color:var(--sub);display:flex;align-items:center;gap:6px;margin:6px 0 0;justify-content:space-between}
+.actions2{display:flex;gap:6px;align-items:center}
+details{border-top:1px solid var(--line);margin-top:17px;padding-top:13px}details+details{margin-top:12px}
+summary{display:flex;align-items:center;gap:8px;list-style:none;font-size:14px;font-weight:600;min-height:30px}summary::-webkit-details-marker{display:none}summary svg{color:var(--sub)}
+summary:after{content:'';width:7px;height:7px;transform:rotate(45deg);border:solid #818894;border-width:0 1.5px 1.5px 0;margin:-3px 4px 0 auto}
+details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.group{padding-top:14px}
+.check{display:flex;align-items:center;gap:6px;cursor:pointer}.check input{margin:0;height:15px;width:15px}
+#materials{display:grid;gap:12px}.item{padding:13px;border:1px solid var(--line);border-radius:9px;background:#fbfbfc;display:grid;gap:10px}.item .row{gap:8px}.item .row .field{flex:1}
+.thumbs{display:flex;flex-wrap:wrap;gap:10px}.thumb{position:relative}.thumb img{height:74px;width:88px;border-radius:5px;object-fit:cover;display:block}.thumb button{position:absolute;top:2px;right:2px;width:21px;height:21px;color:white;background:#232730d0;padding:0;border:0}
+#materials:empty{display:none}.add{flex:1;font-size:13px;border-style:dashed;height:40px;padding:0 3px}
+.view{min-width:0;background:#ebedf0;display:flex;flex-direction:column;overflow:hidden}
+.tool{padding:0 25px;height:57px;flex-shrink:0}.tool b{font-weight:600;font-size:14px}
+.tool button{width:27px;height:27px;padding:0;background:transparent;border:0;border-radius:5px}.tool button:hover{background:#fff}.tool button svg{height:16px;width:16px}
+.navs{gap:5px}#zoom{font-size:12px;font-variant-numeric:tabular-nums;width:44px;text-align:center}
+.tool .vert{height:15px;border-left:1px solid #cdd1d6;margin:0 7px}
+.tool .fit{width:auto;gap:4px;padding:0 6px;font-size:12px}.tool span{color:#555e69;font-size:12px}
+#desk{overflow:auto;flex:1;padding:3px 22px 28px;overscroll-behavior:contain}
+#sheets{width:max-content;margin:0 auto}#measure{position:fixed;top:0;left:-9999px;visibility:hidden;pointer-events:none}
+.frame{position:relative;background:white;box-shadow:0 2px 5px #25314415,0 0 0 1px #131c290e;margin-bottom:22px}
+.paper{background:white;position:absolute;top:0;left:0;transform-origin:0 0;color:#101010;overflow:hidden}
+.paper,.flow{font-family:"Letter FangSong","Letter Song","仿宋",FangSong,"仿宋_GB2312",STFangsong,"华文仿宋","Songti SC",SimSun,serif;font-size:14pt;line-height:26pt;overflow-wrap:anywhere;line-break:strict;word-break:normal}
+.song,.lettername,.code,.offices,.subject,.pagenum{font-family:"Letter Song","宋体",SimSun,"Songti SC",STSong,"华文宋体",serif}
+.headrule{height:42pt;border-bottom:.75pt solid #111;display:flex;align-items:flex-start}.headrule img{width:80.9pt;height:23.3pt}
+.lettername{font-size:22pt;text-align:center;line-height:35pt}.code{display:flex;align-items:baseline;justify-content:space-between;line-height:23pt;font-size:10.5pt;white-space:nowrap}.code .n{font-size:10pt}.code i{font-style:normal;font-family:"Segoe UI Symbol","Apple Symbols","DejaVu Sans",sans-serif}
+.offices,.issue{border:0.5pt solid black;border-collapse:collapse;table-layout:fixed;width:100%;text-align:center;font-size:10.5pt;line-height:17pt}
+.offices td,.issue td{border:.5pt solid black;padding:1.5pt 3pt;vertical-align:middle}.offices tr{height:40.65pt}
+.subject{font-size:14pt;line-height:26pt;font-weight:bold;text-decoration:underline;text-underline-offset:.16em;padding-top:5pt;padding-bottom:3pt}
+.para{text-align:justify;text-indent:2em;white-space:pre-wrap}.para.head{text-indent:0}.dim{color:#9b9ea3}.sign{max-width:100%;text-align:center;margin-left:auto;padding-top:26pt;line-height:24pt}.sigline{display:block;width:100%;padding:0;margin:0;text-align:center;text-indent:0;letter-spacing:normal}
+.pagenum{position:absolute;left:0;right:0;text-align:center;bottom:20pt;line-height:14pt;font-size:9pt}
+.issue{font-size:12pt;line-height:19pt}.issue td{padding:4pt}.issue .desc{text-align:left;white-space:pre-wrap}
+.picblock{padding-top:9pt;text-align:center}.pics{display:flex;align-items:center;justify-content:center;gap:5pt}.pics img{object-fit:contain;max-width:100%;display:block}
+.caption{font-size:12pt;line-height:20pt;white-space:pre-wrap}
+.status{padding:10px 18px 12px;text-align:center;font-size:12px;color:#666f7c;line-height:18px;border-top:1px solid #dce0e5}
+#flash{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);max-width:90%;width:max-content;padding:12px 18px;border-radius:9px;background:#262b34;color:white;box-shadow:0 3px 12px #0002;z-index:22;font-size:14px}
+[hidden]{display:none!important}.phone{display:none}
+@media(max-width:1120px){.top{padding:0 18px}.editor{padding:20px}.tool{padding:0 15px}#desk{padding-left:12px;padding-right:12px}}
+@media(max-width:760px){.top{height:auto;min-height:60px;gap:8px;flex-wrap:wrap;padding:10px 14px}.brand{gap:8px}.mark{width:31px;height:31px}h1{font-size:17px}.actions{gap:3px}.actions button{padding:0 8px;font-size:13px}#saved{display:none}main{grid-template-columns:1fr;height:auto}.editor{overflow:visible;padding:18px 20px 30px}.view{height:95vh}.phone{display:inline-flex}#mode{max-width:185px}.top{position:sticky;top:0}.actions .primary{padding:0 13px}}
+@media(max-width:600px){.actions{width:100%;justify-content:space-between}.actions svg{width:15px;height:15px}#saved{display:flex;margin-left:auto;max-width:46%;font-size:11px}.numrow{grid-template-columns:1fr;gap:11px}.tool .fit{font-size:0;gap:0}.editor{padding:16px}.tool{gap:3px;padding:0 8px}.navs{gap:1px}.row{gap:8px}.actions button{padding:0 6px}.actions .primary{padding:0 9px}.heading{margin-bottom:14px}}
+.live{display:flex;align-items:center;gap:7px}.live:before{content:"";background:#338463;border-radius:50%;width:7px;height:7px;box-shadow:0 0 0 3px #33846314}.follow{font-size:12px;color:#535a66;margin:0 9px}.follow input{width:14px;height:14px}
+@media(max-width:1050px){.tool .fit{font-size:0;gap:0}.tool{padding:0 10px}.follow{margin:0}.tool .vert{margin:0 2px}}
+@media(max-width:760px){.follow{display:none}}
+@media(min-width:761px) and (max-width:900px){main{grid-template-columns:380px 1fr}.tool .navs{gap:0}.tool{padding:0 6px}.editor{padding:16px}.numrow{gap:8px}.number>span{padding:10px 4px;font-size:12px}.tool b{font-size:13px}}
+</style>
+</head>
+<body>
+<svg style="display:none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="doc" viewBox="0 0 24 24"><path d="M14 2H5a1 1 0 0 0-1 1v18a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8zM14 2v6h6M8 12h8m-8 4h5"/></symbol>
+<symbol id="add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+<symbol id="safe" viewBox="0 0 24 24"><path d="M12 22c4.8-2 8-5.4 8-11V5l-8-3-8 3v6c0 5.6 3.2 9 8 11ZM8.5 11.5l2.4 2.4 4.7-5"/></symbol>
+<symbol id="icon-save" viewBox="0 0 24 24"><path d="M4 3h12l5 5v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM7 3v6h9V3M7 21v-8h10v8"/></symbol>
+<symbol id="folder" viewBox="0 0 24 24"><path d="M3 19h16l3-10H7L3 19V5a1 1 0 0 1 1-1h6l2 2h7a1 1 0 0 1 1 1v2"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 16v4h16v-4"/></symbol>
+<symbol id="attach" viewBox="0 0 24 24"><path d="M20 11 11 20a6 6 0 1 1-8-9l8-8a4.3 4.3 0 0 1 6 6l-8 8a2 2 0 1 1-3-3l8-8"/></symbol>
+<symbol id="pen" viewBox="0 0 24 24"><path d="M4 15 16 3a2 2 0 0 1 3 0l2 2a2 2 0 0 1 0 3L9 20l-6 1ZM14 6l5 5M14 21h7"/></symbol>
+<symbol id="icon-fit" viewBox="0 0 24 24"><path d="M2 4v16M22 4v16M5 12h14m-4-4 4 4-4 4M9 8l-4 4 4 4"/></symbol>
+<symbol id="pic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="2"/><path d="m4 19 6-6 3 3 3-4 5 6"/></symbol>
+<symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 10h18M3 15h18M10 4v16"/></symbol>
+</defs></svg>
+<header class="top">
+<div class="brand"><img class="mark" alt="" src="data:image/png;base64,%%BRAND%%"><h1>工作联系函助手</h1></div>
+<div id="saved"><svg><use href="#safe"/></svg><span id="state">本机离线处理</span></div>
+<div class="actions">
+<button class="quiet" id="fresh"><svg><use href="#add"/></svg>新建</button>
+<button class="quiet" id="open"><svg><use href="#folder"/></svg>打开草稿</button><input type="file" id="load" accept=".json" hidden>
+<button id="save"><svg><use href="#icon-save"/></svg>保存草稿</button>
+<button class="primary" id="export"><svg><use href="#down"/></svg>导出 Word</button>
+</div>
+</header>
+<main>
+<section class="editor" aria-label="填写函件">
+<div class="heading"><h2>填写函件</h2><button class="link phone" id="look">查看预览</button><select id="mode" aria-label="函件版式"><option value="both">双行表头 · 收发文</option><option value="one">单行表头 · 仅发文</option></select></div>
+<form id="entry" autocomplete="off">
+<div class="group">
+<label class="field"><span>函件主题<b class="req">*</b></span><textarea id="subject" rows="1" maxlength="180" placeholder="关于……的函" required></textarea></label>
+<label class="field"><span>收文单位<b class="req">*</b></span><input id="to" required maxlength="90"></label>
+<div class="numrow">
+<div class="field"><label class="label" for="seq">文件编号</label><div class="number"><span id="prefix"></span><input id="seq" maxlength="3" inputmode="numeric" placeholder="流水号" pattern="[0-9]{0,3}" title="请填写 1 至 3 位数字，留空则预留手写位置"></div></div>
+<label class="field"><span>发文日期</span><input type="date" id="date" required min="1900-01-01" max="9999-12-31"></label>
+</div>
+<div class="priority"><span class="label">紧急程度</span><div class="seg" role="radiogroup" aria-label="紧急程度">
+<label><input name="level" type="radio" value="普通" checked><span>普通</span></label><label><input name="level" type="radio" value="紧急"><span>紧急</span></label><label><input name="level" type="radio" value="加急"><span>加急</span></label>
+</div></div>
+<div><div class="labelrow"><label for="body">正文<b class="req">*</b></label><div class="actions2"><button type="button" class="link" id="section">＋ 一级标题</button><button type="button" class="link" id="subsection">＋ 分项</button></div></div>
+<textarea id="body" required maxlength="50000" placeholder="在这里输入或粘贴正文。&#10;按回车分段，每段自动首行缩进两字。"></textarea>
+<div class="sublabel"><span>主送称谓和落款自动排版</span><span id="count">0 字</span></div></div>
+<div class="field"><div class="labelrow"><label for="closing">结语 <small>选填</small></label><button class="link" type="button" id="close1">特此函达。</button><button class="link" type="button" id="close2">特此函达，敬请批复！</button></div><input id="closing" maxlength="300" placeholder="正文已有结语时可留空"></div>
+</div>
+<details id="attachdetails"><summary><svg><use href="#attach"/></svg>附件与现场图片 <small id="itemcount">选填</small></summary>
+<div class="group">
+<label class="field"><span>附件名称</span><textarea id="attachment" rows="2" placeholder="每行一个名称，仅列名称。另附文件请随函发送。"></textarea></label>
+<div id="materials"></div>
+<div class="row"><button type="button" id="addPic" class="add"><svg><use href="#pic"/></svg>添加图片</button><button type="button" id="addPoint" class="add"><svg><use href="#grid"/></svg>添加问题建议表</button></div>
+<div class="hint">图片和问题建议表排在正文后、结语前。支持 JPG、PNG，可添加多组。</div>
+</div></details>
+<details id="more"><summary><svg><use href="#pen"/></svg>发文部门、经办人、落款与字体</summary>
+<div class="group">
+<label class="field"><span>公司名称</span><input id="org" maxlength="70" required></label>
+<div class="row"><label class="field"><span>分公司 / 部门</span><input id="branch" maxlength="50"></label><label class="field"><span>编号前缀</span><input id="stem" maxlength="12" required></label></div>
+<div class="row"><label class="field"><span>发文经办人</span><input id="agent" maxlength="20" placeholder="留空供手签"></label><label id="receive" class="field"><span>收文经办人</span><input id="receiver" maxlength="20" placeholder="留空供手签"></label></div>
+<label class="field"><span>主送称谓</span><select id="salute"><option value="auto">随表头自动设置</option><option value="colon">收文单位＋冒号</option><option value="zhi">致＋收文单位</option></select></label>
+<label class="check"><input id="sync" type="checkbox" checked>落款日期与发文日期一致</label>
+<label class="field" id="ownDate" hidden><span>落款日期</span><input id="signDate" type="date" min="1900-01-01" max="9999-12-31"></label>
+<label class="check"><input type="checkbox" id="embed" checked>将内置字体嵌入 Word</label><div class="hint">嵌入两套完整字库方便跨电脑编辑，文件会增大。取消勾选时 Word 使用系统仿宋、宋体，适合发送小文件。</div><div class="hint">签发、签收栏保留空白。公司和部门同步用于表头及文末署名。</div>
+</div></details>
+</form>
+</section>
+<section class="view" aria-label="函件预览">
+<div class="tool"><div class="navs"><b class="live">实时预览</b><span class="vert"></span><span id="pages">A4 · 1 页</span></div>
+<div class="navs"><button class="phone link" id="edit">填写</button><label class="check follow"><input type="checkbox" id="follow" checked>跟随输入</label><button id="less" title="缩小" aria-label="缩小"><svg><use href="#minus"/></svg></button><span id="zoom"></span><button id="plus" title="放大" aria-label="放大"><svg><use href="#add"/></svg></button><span class="vert"></span><button class="fit" id="fit" title="适应宽度"><svg><use href="#icon-fit"/></svg>适应宽度</button></div></div>
+<div id="desk"><div id="sheets"></div></div>
+<div class="status">内置仿宋与宋体 · 浅灰提示不导出 · 分页以 Word 或 WPS 为准</div>
+</section>
+</main>
+<div id="measure" class="flow" aria-hidden="true"></div>
+<div id="flash" role="status" hidden></div>
+<script>
+'use strict';
+const logo='data:image/jpeg;base64,%%LOGO%%';

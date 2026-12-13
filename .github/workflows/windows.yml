@@ -1,0 +1,41 @@
+name: Windows installer and offline editor
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch released installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v1.0.0 -p '*-Setup.exe' -p 'SHA256SUMS.txt'
+      - name: Verify both installers on Windows
+        run: |
+          npm install --no-save --ignore-scripts playwright-core@1.55.0
+          $dir = "$env:LOCALAPPDATA\Programs\XXTXLetterAssistant"
+          $packages = @(Get-ChildItem -Filter '*-Setup.exe')
+          if ($packages.Count -ne 2) { throw 'Expected two installers' }
+          foreach ($package in $packages) {
+            $hash = (Get-FileHash $package.FullName -Algorithm SHA256).Hash.ToLower()
+            if (-not ((Get-Content SHA256SUMS.txt) -contains "$hash  $($package.Name)")) { throw 'Bad SHA256' }
+            $proc = Start-Process $package.FullName -ArgumentList '/S' -PassThru -Wait
+            if ($proc.ExitCode -ne 0) { throw 'Installation failed' }
+            if (!(Test-Path "$dir\LetterAssistant.exe")) { throw 'Missing launcher' }
+            if (!(Test-Path "$dir\LetterAssistant.html")) { throw 'Missing editor' }
+            $shortcut = Join-Path ([Environment]::GetFolderPath('Desktop')) '工作联系函助手.lnk'
+            if (!(Test-Path $shortcut)) { throw 'Desktop shortcut missing' }
+            node tests/windows.cjs "$dir\LetterAssistant.html"
+            if ($LASTEXITCODE) { throw 'Browser smoke test failed' }
+            python tests/check.py test.docx
+            if ($LASTEXITCODE) { throw 'OOXML test failed' }
+            Start-Process "$dir\Uninstall.exe" -ArgumentList '/S' -Wait
+            Start-Sleep -Seconds 2
+            if ((Test-Path "$dir\LetterAssistant.html") -or (Test-Path $shortcut)) { throw 'Uninstall failed' }
+            Write-Host "$($package.Name) OK"
+          }
