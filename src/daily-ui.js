@@ -169,7 +169,11 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
  }
  async function copy(){
   let value;
-  try{value=api.plain(projectDocs.prepare(getDocument()).d.daily)}catch(e){return notify(e.message)}
+  try{
+   const {d}=projectDocs.prepare(getDocument());$('report').textContent='';
+   if(!documentCheck.inspect(d,null,true))return;
+   value=api.plain(d.daily);
+  }catch(e){return notify(e.message)}
   const box=$('dailyText');
   try{
    await navigator.clipboard.writeText(value);

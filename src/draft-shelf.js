@@ -1,0 +1,102 @@
+// Bounded local recovery for explicitly saved drafts and replacement actions.
+// Never store a partial draft or silently drop attachments. Regular autosave
+// still owns its original slot and does not serialize this history on input.
+const draftShelf=(()=>{
+ const key='bfwy.draft.recent.1',limit=12,capacity=550000;
+ const panel=$('draftShelf'),search=$('shelfFind'),list=$('shelfList'),note=$('shelfNote');
+ const text=s=>typeof s==='string'?s.trim():'';
+ function load(){
+  const raw=localStorage.getItem(key);
+  if(!raw)return [];
+  const records=JSON.parse(raw);
+  if(!Array.isArray(records)||records.length>limit||!records.every(r=>r&&typeof r.raw==='string'&&typeof r.label==='string'&&Number.isFinite(r.time)))throw Error();
+  return records;
+ }
+ function title(d){
+  const label=text(d.kind)||'工作联系函';
+  const names=[d.sheet?.headline,d.title,d.subject,d.daily?.project,d.request?.project,d.rect?.room,d.contract?.project,
+   d.sheet?.room,d.sheet?.project,d.sheet?.place,d.sheet?.site,d.job?.project,d.sheet?.issuer,d.issuer,d.org];
+  return [...new Set([label,...names.map(text).filter(Boolean)])].join(' · ').slice(0,220);
+ }
+ function keep(d,reason,nextDraft){
+  try{
+   // Skip oversized photo payloads before allocating another full JSON string.
+   let sizeHint=0;
+   for(const b of d.blocks||[])for(const p of b.pics||[])sizeHint+=p.url?.length||0;
+   for(const p of d.sheet?.photos||[])sizeHint+=p.url?.length||0;
+   if(sizeHint>capacity)return false;
+   const raw=JSON.stringify(d);
+   if(nextDraft&&raw===JSON.stringify(nextDraft))return true;
+   if(!raw||raw.length>capacity)return false;
+   const records=load().filter(item=>item.raw!==raw);
+   records.unshift({raw,label:title(d),time:Date.now(),reason});
+   let size=0;
+   const next=records.slice(0,limit).filter(r=>(size+=r.raw.length)<=capacity);
+   localStorage.setItem(key,JSON.stringify(next));return true;
+  }catch(_){return false}
+ }
+ function before(d,nextDraft){
+  if(!d)return true;
+  if(keep(d,'替换前',nextDraft))return true;
+  return confirm('本机空间不足或草稿太大，无法留存替换前的版本。需要保留请取消并另存草稿文件，仍要继续替换吗？');
+ }
+ function save(){
+  if(!ready())return;
+  try{
+   const d=projectUI.active?projectDocs.normalize(projectUI.get()):validDraft(getDraft());
+   if(!keep(d,'手动保存'))throw Error('草稿太大或本机空间不足，请使用工具栏保存草稿文件。');
+   search.value='';show();note.textContent='已保存当前版本。';
+  }catch(e){note.textContent=e.message||'无法保存，请检查填写内容。'}
+ }
+ function close(){panel.hidden=true;$('shelfButton').setAttribute('aria-expanded','false');$('shelfButton').focus()}
+ function openRecord(r){
+  try{
+   if(!ready())return;
+   const d=JSON.parse(r.raw);
+   if(d.format===projectDocs.format){
+    if(!projectUI.openDraft(d))return;
+   }else{
+    const letter=validDraft(d);
+    if(!canReplace()||!projectUI.choose('工作联系函'))return;
+    restore(letter);revision++;remember();
+   }
+   close();notify('已恢复所选版本，请核对项目、日期和编号。');
+  }catch(_){note.textContent='暂时无法恢复此版本，请先另存文件。'}
+ }
+ function show(){
+  list.replaceChildren();
+  let records;
+  try{records=load()}catch(_){note.textContent='草稿箱不可用，仍可另存草稿文件。';return}
+  const q=search.value.trim().toLowerCase();
+  const button=(s,action)=>{const b=document.createElement('button');b.type='button';b.className='link';b.textContent=s;b.onclick=action;return b};
+  for(const r of records){
+   const date=new Date(r.time),stamp=[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+   if(q&&!(r.label+' '+stamp).toLowerCase().includes(q))continue;
+   const row=document.createElement('li'),label=document.createElement('b'),meta=document.createElement('span'),tools=document.createElement('div');
+   label.textContent=r.label;meta.textContent=(r.reason||'本机')+' · '+stamp+' '+date.toTimeString().slice(0,5);
+   tools.append(button('恢复',()=>openRecord(r)),button('另存文件',()=>download(new Blob([r.raw],{type:'application/json'}),r.label.slice(0,50).replace(/[\\/:*?"<>|\x00-\x1f]/g,'_')+'-'+stamp+'.草稿.json')),
+    button('删除',()=>{
+     if(!confirm('只从本机草稿箱删除这一版？当前编辑内容和已另存的文件不变。'))return;
+     try{localStorage.setItem(key,JSON.stringify(load().filter(x=>x.raw!==r.raw||x.time!==r.time)));show()}
+     catch(_){note.textContent='操作未完成，请检查本机存储。'}
+    }));
+   row.append(label,meta,tools);list.append(row);
+  }
+  note.textContent=list.childElementCount?'共 '+list.childElementCount+' 份':q?'没有找到匹配的草稿。':'暂无记录。新建替换前会自动保留最近版本。';
+ }
+ $('shelfButton').onclick=()=>{
+  if(!panel.hidden)return close();
+  panel.hidden=false;$('shelfButton').setAttribute('aria-expanded','true');
+  search.value='';show();search.focus();
+ };
+ $('shelfSave').onclick=save;$('shelfClose').onclick=close;search.oninput=show;
+ panel.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){e.stopPropagation();close()}
+  if(e.key!=='Tab')return;
+  const focus=Array.from(panel.querySelectorAll('input,button'));
+  const edge=e.shiftKey?0:focus.length-1;
+  if(e.target===focus[edge]){e.preventDefault();focus[e.shiftKey?focus.length-1:0].focus()}
+ });
+ panel.onmousedown=e=>{if(e.target===panel)close()};
+ return {before,keep};
+})();

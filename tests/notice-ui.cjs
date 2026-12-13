@@ -45,6 +45,7 @@ const fs=require('node:fs/promises'),os=require('node:os');
   };
   const shot=async label=>{if(process.env.NOTICE_PROOF)await p.screenshot({path:path.join(process.env.NOTICE_PROOF,label+'.png')})};
   await p.goto(pathToFileURL(process.argv[2]).href);await ready();
+  assert(await p.evaluate(async()=>getComputedStyle(document.body).fontFamily.includes('Letter Song')&&(await document.fonts.load('16px "Letter Song"','通知')).length>0));
   await p.fill('#subject','关于例行巡查的函');await p.fill('#to','示例部门');await p.fill('#body','请核对现场，核对现场后反馈。');await ready();
   await drag('#sheets .para','核对现场',1);await mark('bold');await mark('color');await mark('underline');
   assert.deepEqual((await data()).marks.body,[[6,10,3,'FF0000']]);await shot('letter-selection');
@@ -55,7 +56,8 @@ const fs=require('node:fs/promises'),os=require('node:os');
   assert.notDeepEqual(await fs.readFile(doc),await fs.readFile(copy));
   await p.evaluate(()=>{const input=document.createElement('input');input.type='file';input.id='inspectDoc';input.hidden=true;document.body.append(input)});
   await p.setInputFiles('#inspectDoc',copy);
-  assert(await p.evaluate(async()=>(await wordSource.open($('inspectDoc').files[0])).fields.some(t=>t.units.some(u=>u.original.includes('核对现场')&&u.style.color==='FF0000'))));
+  assert.equal(await p.evaluate(async()=>(await wordSource.open($('inspectDoc').files[0])).fields.flatMap(t=>t.units)
+    .filter(u=>u.style.color==='FF0000').map(u=>u.original).join('').split('核对现场').length-1),2);
   console.log('Preview drag, repeated text, combined styles, original DOCX and revised copy verified.');
   await p.reload();await ready();
   for(const kind of ['对外通知','公告']){
@@ -105,7 +107,32 @@ const fs=require('node:fs/promises'),os=require('node:os');
   const preserved=await data();await open(preserved);assert.equal(await p.innerText('#sheets .textMark'),'12208');
   await p.fill('[data-daily=closed]','124');await ready();assert.equal(await p.textContent('#dailyOpen'),'12207');
   assert.equal(await p.locator('#sheets .textMark').count(),0);
-  assert.deepEqual(errors,[]);console.log('Rectification, generated mixed runs, calculated and changed daily values passed.');
+  console.log('Rectification, generated mixed runs, calculated and changed daily values passed.');
+  await choose('对外通知');
+  await open({...await data(),title:'关于版本甲的通知',body:'示例园区的现稿',issuer:'示例中心',marks:undefined});
+  await p.click('#shelfButton');await p.click('#shelfSave');await p.click('#shelfClose');
+  await p.click('#fresh');await p.fill('#topicName','版本乙');await p.fill('#docBody','第二份通知');
+  await p.click('#shelfButton');await p.fill('#shelfFind','版本甲');await shot('shelf');
+  await p.locator('#shelfList li').first().getByRole('button',{name:'恢复'}).click();await ready();
+  assert.equal((await data()).body,'示例园区的现稿');
+  await p.click('#shelfButton');await p.fill('#shelfFind','版本乙');
+  assert.equal(await p.locator('#shelfList li').count(),1);await p.click('#shelfClose');
+  const checks=await p.evaluate(()=>{
+   const d=projectDocs.blank('会议通知'),meet=projectDocs.meetingNotice;
+   d.body=meet.compose({...meet.defaults(),when:'2024年2月29日（星期三）13:00',venue:'会议室',attendees:'各部门'});
+   const labels=(doc,m)=>documentCheck.review(doc,m).map(x=>x.label).join('|');
+   documentCheck.record({no:'SYNTHETIC-001',subject:'文件一'});
+   return [labels(d),labels({issuer:'紫境雅苑客户服务中心',body:'融泽府测试'}),
+    labels({issuer:'紫境雅苑客户服务中心',body:'紫樾府测试'}),
+    labels({},{no:'SYNTHETIC-001',subject:'文件二'}),labels({},{no:'SYNTHETIC-001',subject:'文件一'})];
+  });
+  assert.match(checks[0],/星期不一致/);assert.match(checks[1],/不同项目/);
+  assert(!checks[2]);assert.match(checks[3],/编号/);assert(!checks[4]);
+  await p.fill('#docBody','融泽府测试');await p.fill('#docIssuer','紫境雅苑客户服务中心');await ready();
+  await p.click('#review');await p.locator('#report .reviewLink').filter({hasText:'不同项目'}).click();
+  assert.equal(await p.evaluate(()=>document.activeElement.id),'docIssuer');
+  console.log('Version recovery, preflight alerts, focus routing, same-project alias and repeated numbers passed.');
+  assert.deepEqual(errors,[]);
  }catch(e){console.error('Failure in offline task flow',e);throw e}
  finally{await browser.close();await fs.rm(dir,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exitCode=1});

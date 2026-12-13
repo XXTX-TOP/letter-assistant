@@ -202,6 +202,18 @@ projectUI=(()=>{
     catch(_){notify('该文种的本机草稿读取失败，请打开已保存的文件。');return false}
    }else{d=api.blank(name);if(type)d.contract=projectContract.blank(type)}
   }
+  if(supplied){
+   const dest=draftKey(name,d.contract?.type),saved=read(dest);
+   const current=kind===name&&(name!==projectContract.kind||get().contract?.type===d.contract?.type);
+   let older;
+   try{
+    if(current&&(saved||unwritten))older=api.normalize(get());
+    else if(saved)older=api.normalize(JSON.parse(saved));
+   }catch(_){
+    if(!confirm('原草稿暂时无法读取，替换后无法找回。仍然继续吗？'))return false;
+   }
+   if(older&&!draftShelf.before(older,d))return false;
+  }
   cancelAnimationFrame(renderTimer);clearTimeout(saveTimer);
   workspace.leave();stamp++;kind=name;unwritten=!!supplied;resetMetrics();refreshPicker();
   $('report').hidden=true;$('state').textContent=recovered?'已恢复 · '+kind:'本机离线处理';
@@ -235,7 +247,7 @@ projectUI=(()=>{
   if(!mayReplace(kind,type))return;
   const d=api.blank(kind);
   if(type)d.contract=projectContract.blank(type);
-  choose(kind,d,true);
+  if(!choose(kind,d,true))return;
   try{localStorage.removeItem(draftKey(kind,type))}catch(_){}
   $('state').textContent='本机离线处理';
   (d.sheet?$('sheetFields').querySelector('[data-sheet]'):type?$('contractFields').querySelector('[data-ct="project"]'):d.daily?$('dailyFields').querySelector('[data-daily="month"]'):$('docTitle').hidden?$('topicName'):$('docTitle')).focus();
@@ -248,7 +260,7 @@ projectUI=(()=>{
   visible('recordOptions',record);visible('docNumber',!record);
   visible('mastheadField',['red','letter','order','brief'].includes(d.layout));
   visible('columnNames',d.grid==='custom');
-  visible('publicInfo',!meeting&&(c.publicNotice||!!d.scope||!!d.period));
+  visible('publicInfo',!meeting&&(c.publicNotice&&kind!==api.meetingNotice.kind||!!d.scope||!!d.period));
   const warnings=[];
   if(d.standard==='official')warnings.push('参照 GB/T 9704—2012 的 A4 版心和三号仿宋。标题使用宋体，发文前请核对单位规范。');
   if(c.group==='法律及合同')warnings.push('此处提供排版和写作提纲。签署前请另行审查条款、授权和签署信息。');
@@ -379,6 +391,8 @@ projectUI=(()=>{
   out.body=a.map((s,i)=>d.kind!==api.meetingNotice.kind&&items.get(d.kind).publicNotice&&i&&s.length<=28&&!/[。！？：:；]$/.test(s)&&
    /^[\u3400-\u9fff]{2,8}：/.test(a[i+1]||'')&&/^[\u3400-\u9fff]{2,8}：/.test(a[i+2]||'')&&!/^#/.test(s)?'## '+s:s).join('\n');
   if(d.kind===api.meetingNotice.kind){
+   // A pasted meeting replaces the old date and scope as well as the body.
+   out.period='';out.scope='';
    const parsed=api.meetingNotice.read(out.body);
    if(parsed)out.body=api.meetingNotice.compose(parsed);
   }
@@ -393,7 +407,8 @@ projectUI=(()=>{
  $('fillText').onclick=()=>{
   try{
    const d=get(),raw=$('pasteText').value,out=parseExternal(raw,d);
-   if((d.title||d.body||d.to||d.closing)&&!confirm(d.daily||d.job||d.rect||d.request?'用粘贴内容替换本稿并按对应专用版式重排？请先保存需要保留的草稿。':'用粘贴内容替换标题和正文等文字栏？已有明细表将保留。'))return;
+   if((d.title||d.body||d.to||d.closing||d.period||d.scope)&&!confirm(d.kind===api.meetingNotice.kind?'用粘贴的会议内容替换现稿？原来的时间安排与涉及范围将一并替换。':d.daily||d.job||d.rect||d.request?'用粘贴内容替换本稿并按对应专用版式重排？请先保存需要保留的草稿。':'用粘贴内容替换标题和正文等文字栏？已有明细表将保留。'))return;
+   if((unwritten||read(draftKey(kind,d.contract?.type)))&&!draftShelf.before(d))return;
    write(out);$('pasteText').value=raw;changedDoc('title');
    notify(d.daily?'已按六个部分提取，请核对日期、数量与协调事项。':'已提取，请核对标题、正文、署名和日期。再次点击“粘贴全文”可查看原始文字。');
   }catch(e){say(e)}
@@ -467,15 +482,17 @@ projectUI=(()=>{
   try{
    const d=api.normalize(get());
    download(new Blob([JSON.stringify(d)],{type:'application/json'}),nameFor(d)+'.草稿.json');flush();
+   draftShelf.keep(d,'另存时');
    notify('已生成草稿文件，可在“打开草稿”中继续填写。');
   }catch(e){say(e)}
  }
- function check(){
+ function check(output=false){
   try{
-   const {m}=api.prepare(get());
+   const {d,m}=api.prepare(get());
    const problems=projectPreview.review(m,projectPreview.render(m));
    if(problems.length)throw Error(problems[0]);
-   if(m.contract)$('report').textContent+=' 仅检查排版和可计算项，签约信息及条款须另行核对。';
+   if(!documentCheck.inspect(d,m,output))return null;
+   if(m.contract)$('report').append(' 仅检查排版和可计算项，签约信息及条款须另行核对。');
    return m;
   }catch(e){$('report').hidden=false;$('report').textContent=e.message;say(e);return null}
  }
@@ -486,15 +503,14 @@ projectUI=(()=>{
   try{
    await songReady;if(!await personalFonts.ready(false,get()))return;
    if(version!==stamp)return notify('内容已变动，请重新导出。');
-   const m=empty?api.emptyForm(get()).m:check();if(!m)return;
-   if(!empty&&kind===api.meetingNotice.kind&&/____/.test(get().body)&&!confirm('会议通知还有空白项，要保留下划线导出吗？'))return;
+   const m=empty?api.emptyForm(get()).m:check(true);if(!m)return;
    if(m.embed&&!nativeSong&&!allowFallback){
     if(!confirm('未加载可嵌入的 SimSun 宋体，是否用内置备用宋体 Letter Song？'))return;
     allowFallback=true;
    }
    const name=(empty?(m.formCode?m.formCode+'-'+kind:m.contract?projectContract.types[m.contract].title:kind)+'-空白模板':nameFor(get()))+'.docx',blob=await docx(m);
    if(version!==stamp)return notify('内容已变动，请重新导出。');
-   download(blob,name);flush();notify(empty?'已生成空白模板，本稿内容已保留。':m.formCode?'已生成 '+m.formCode+'，请核对填报内容与签字栏。':m.contract?'已生成合同。请核对空白项、金额、验收条件与签署权限。':kind===dailyReport.kind?'已生成日报，未填项目保留下划线，请核对数据。':'已生成 Word，请核对日期、署名与实际分页。');
+   download(blob,name);if(!empty)documentCheck.record(m);flush();notify(empty?'已生成空白模板，本稿内容已保留。':m.formCode?'已生成 '+m.formCode+'，请核对填报内容与签字栏。':m.contract?'已生成合同。请核对空白项、金额、验收条件与签署权限。':kind===dailyReport.kind?'已生成日报，未填项目保留下划线，请核对数据。':'已生成 Word，请核对日期、署名与实际分页。');
   }catch(e){say(e)}finally{btn.disabled=false;btn.innerHTML=label}
  }
  function start(){
@@ -512,11 +528,12 @@ $('printPdf').onclick=async()=>{
  try{
   await songReady;if(!await personalFonts.ready(true,projectUI.active?projectUI.get():getDraft()))return;
   let m;
-  if(projectUI.active){m=projectUI.check();if(!m)return}
+  if(projectUI.active){m=projectUI.check(true);if(!m)return}
   else{
    m=model();render('',m);
    const problems=reviewLayout(m);
    if(problems.length)return notify(problems[0]);
+   if(!documentCheck.inspect(getDraft(),m,true))return;
   }
   const pictures=Array.from($('sheets').querySelectorAll('img'));
   for(const img of pictures)img.loading='eager';

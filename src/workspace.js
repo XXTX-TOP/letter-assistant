@@ -152,6 +152,7 @@ const workspace=(()=>{
   const fields=inspect();if(!fields)return;
   const d=getDraft(),before=d.marks||{},marks={...before};
   if((d.body||d.subject||d.closing||d.to&&d.to!==defaults().to)&&!confirm('用已核对的内容更新对应文字栏吗？替换文字的局部格式将重置，编号、图片和附件仍保留。'))return;
+  if((d.body||d.subject||d.closing)&&!draftShelf.before(d))return;
   for(const k of Object.keys(fields))if(fields[k]!==d[k])delete marks[k];
   delete d.marks;if(Object.keys(marks).length)d.marks=marks;
   if(fields.signDate)d.sync=fields.signDate===d.date;

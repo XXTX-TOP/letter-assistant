@@ -319,8 +319,8 @@ function makeSheetFields({input,changedDoc,choose}){
     const {problems}=api.issues(def,q);
     if(problems.length)return notify(problems[0]);
     const msg=api.resident.message(def.kind,q);
-    if(msg.includes('__')&&!confirm('消息里还有待填项，仍要复制为文字模板吗？'))return;
-    if(q.issued!==today()&&!confirm('本稿不是今天发布的通知，确认复制这个日期吗？'))return;
+    $('report').textContent='';
+    if(!documentCheck.inspect({kind:def.kind,sheet:q},null,true))return;
     area.value=msg;
    }else area.value=api.ticketText(q).map(x=>x[1]).join('\n');
    const wasOpen=panel?.open;

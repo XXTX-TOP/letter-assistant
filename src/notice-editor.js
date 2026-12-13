@@ -102,7 +102,7 @@ function makeNoticeEditor({changedDoc,kind}){
   $('meetingNotice').hidden=kind()!==m.kind;$('meetParts').hidden=!detail;$('plainBody').hidden=detail;
   switcher.textContent=detail?'编辑全文':'分项填写';
   if(!detail)return;
-  for(const [k,id] of Object.entries(inputs))$(id).value=parts[k];
+  for(const [k,id] of Object.entries(inputs))$(id).value=k==='early'&&parts[k]==='____'?'':parts[k];
   $('meetCalendar').value='';rows('agenda');rows('rules');
  }
  switcher.onclick=()=>{

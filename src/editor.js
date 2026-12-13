@@ -77,7 +77,7 @@ function validDraft(s){
 }
 function canReplace(){
  const d=getDraft(),df=defaults();
- return !(blocks.length||ids.some(k=>d[k]!==df[k])||!d.sync||d.level!=='普通')||confirm('这会替换当前草稿。需要保留时，请先取消并点“保存草稿”。继续吗？');
+ return !(blocks.length||ids.some(k=>d[k]!==df[k])||!d.sync||d.level!=='普通')||confirm('这会替换当前草稿。需要保留时，请先取消并点“保存草稿”。继续吗？')&&draftShelf.before(d);
 }
 $('fresh').onclick=()=>{
  if(projectUI?.active)return projectUI.fresh();
@@ -86,7 +86,7 @@ $('fresh').onclick=()=>{
  try{localStorage.removeItem(KEY)}catch(_){}
  restore({});$('state').textContent='本机离线处理';$('subject').focus()
 };
-$('save').onclick=()=>{if(!ready())return;if(projectUI?.active)return projectUI.save();download(new Blob([JSON.stringify(getDraft())],{type:'application/json'}),fileName()+'.草稿.json');notify('草稿已生成。把 .json 文件带到另一台电脑，用“打开草稿”继续填写。')};
+$('save').onclick=()=>{if(!ready())return;if(projectUI?.active)return projectUI.save();const d=getDraft();draftShelf.keep(d,'另存时');download(new Blob([JSON.stringify(d)],{type:'application/json'}),fileName()+'.草稿.json');notify('草稿已生成。把 .json 文件带到另一台电脑，用“打开草稿”继续填写。')};
 $('open').onclick=()=>{if(ready())$('load').click()};
 $('load').onchange=async e=>{
  const f=e.target.files[0];e.target.value='';if(!f)return;
@@ -164,7 +164,7 @@ $('entry').onsubmit=e=>e.preventDefault();
 $('review').onclick=async()=>{
  await songReady;await document.fonts.ready;
  if(projectUI?.active)return projectUI.check();
- render();reviewLayout(model());
+ render();const m=model();if(!reviewLayout(m).length)documentCheck.inspect(getDraft(),m);
 };
 let allowFallback=false;
 $('export').onclick=async()=>{
@@ -190,12 +190,13 @@ $('export').onclick=async()=>{
   cancelAnimationFrame(renderTimer);render('',m);
   const issues=reviewLayout(m);
   if(issues.length)return notify(issues[0]+'，请检查排版后再导出。');
+  if(!documentCheck.inspect(getDraft(),m,true))return;
   if(m.embed&&!nativeSong&&!allowFallback){
    if(!confirm('未加载可嵌入的 SimSun 宋体。使用内置备用宋体 Letter Song 导出吗？取消后可选择本机宋体。'))return;
    allowFallback=true;
   }
   const blob=await docx(m);if(snapshot!==revision||projectUI.active)return notify('内容已变动，请重新导出。');
-  download(blob,name);remember();notify(m.seq?'已生成 Word 文件，请核对签发信息与分页。':'已生成 Word 文件，流水号留空供补填。')}
+  download(blob,name);documentCheck.record(m);remember();notify(m.seq?'已生成 Word 文件，请核对签发信息与分页。':'已生成 Word 文件，流水号留空供补填。')}
  catch(err){notify('生成失败，请先保存草稿，并检查图片是否完整。');console.error(err)}finally{btn.disabled=false;btn.innerHTML=html}
 };
 window.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();$(document.body.classList.contains('reading')?'saveWord':'save').click()}});

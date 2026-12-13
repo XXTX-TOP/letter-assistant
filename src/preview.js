@@ -44,7 +44,31 @@ function previewBlock(b,geo,marks){
 let heights=new Map(),measuredWidth=0,bodyPlan=null,projectUI;
 function resetMetrics(){heights=new Map();measuredWidth=0;bodyPlan=null}
 const frameMarkup=new WeakMap(),frameCursors=new WeakMap();
-function updateSheets(pp,m,px,skip){
+// A body-only edit can replace the text of a single measured paragraph.
+// Only use this path when all its neighbours, offsets, page count and styles
+// are unchanged. A split, rich run or entity uses normal page rendering.
+function patchPlainParagraph(frame,before,after){
+ if(!before||before.length!==after.length)return false;
+ let at=-1;
+ for(let i=0;i<after.length;i++)if(before[i]!==after[i]){
+  if(at>=0)return false;
+  at=i;
+ }
+ if(at<0)return false;
+ const simple=/^<div data-offset="(\d+)" class="para( head)?">([^<&]+)<\/div>$/;
+ const prev=simple.exec(before[at]),next=simple.exec(after[at]);
+ if(!prev||!next||prev[1]!==next[1]||prev[2]!==next[2])return false;
+ const nodes=frameCursors.get(frame);
+ if(!nodes)return false;
+ for(let i=nodes.length-1;i>=0;i--){
+  const el=nodes[i];
+  if(el.dataset.offset!==prev[1])continue;
+  if(el.childNodes.length!==1||el.firstChild.nodeType!==3||el.firstChild.data!==prev[3])return false;
+  el.firstChild.data=next[3];return true;
+ }
+ return false;
+}
+function updateSheets(pp,m,px,skip,prior){
  const root=$('sheets'),g=m.geo;
  const css=`width:${g.w*px}px;height:${g.h*px}px;padding:${(g.printTop||g.t)*px}px ${g.r*px}px ${g.b*px}px ${g.l*px}px`;
  const header=m.header&&m.project?projectPreview.header(m):'';
@@ -58,8 +82,11 @@ function updateSheets(pp,m,px,skip){
   let frame=root.children[i];
   if(!frame){frame=document.createElement('div');frame.className='frame';root.appendChild(frame)}
   if(frameMarkup.get(frame)!==markup){
-   frame.innerHTML=markup;frameMarkup.set(frame,markup);
-   frameCursors.set(frame,frame.querySelectorAll('[data-offset]'));
+   if(!prior||!patchPlainParagraph(frame,prior[i],parts)){
+    frame.innerHTML=markup;
+    frameCursors.set(frame,frame.querySelectorAll('[data-offset]'));
+   }
+   frameMarkup.set(frame,markup);
   }
  });
 }
@@ -193,7 +220,8 @@ function render(target,m){
  measure.replaceChildren();
  heights=nextHeights;
  // A change in the total page count also invalidates every preceding footer.
- updateSheets(pp,m,px,point&&prior.pp.length===pp.length?point.page:0);
+ const unchangedPages=point&&prior.pp.length===pp.length;
+ updateSheets(pp,m,px,unchangedPages?point.page:0,unchangedPages?prior.pp:null);
  bodyPlan=track?{format,header,source,lines:m.body,pp,points,base:point?prior.base:nextHeights}:null;
  zoom();desk.scrollTop=oldY;desk.scrollLeft=oldX;followInput(target);countPages();
 }

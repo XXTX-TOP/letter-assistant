@@ -1,0 +1,93 @@
+// Check actual output fields. Warnings let users keep intentional exceptions
+// (including blank forms) and never claim that a file has been sent or signed.
+const documentCheck=(()=>{
+ const numbering='bfwy.document.numbers.1';
+ function read(){
+  try{
+   const rows=JSON.parse(localStorage.getItem(numbering));
+   if(Array.isArray(rows))return rows.filter(r=>Array.isArray(r)&&r.length===2&&r.every(x=>typeof x==='string'));
+  }catch(_){}
+  return [];
+ }
+ function identity(m){
+  if(!m?.no||m.no.includes('_')||!m.subject)return;
+  return [m.no.replace(/\s+/g,''),m.subject.trim()];
+ }
+ function record(m){
+  const key=identity(m);if(!key)return;
+  try{localStorage.setItem(numbering,JSON.stringify([key,...read().filter(r=>r[0]!==key[0])].slice(0,150)))}catch(_){}
+ }
+ function review(d,m){
+  const issues=[],add=(label,control)=>issues.push({label,control});
+  const id=identity(m);
+  if(id&&read().some(([no,s])=>no===id[0]&&s!==id[1]))add('该编号曾用于其他标题，请核对本机导出记录。',d.rect?'[data-rect=serial]':d.request?'#requestSerial':d.kind?'[data-doc=number]':'#seq');
+  const q=d.sheet,unit=q?.issuer||d.request?.project||d.issuer||d.org||'';
+  const subject=[d.title,d.subject,d.to,d.body,d.scope,d.period,q?.salutation,q?.headline,q?.place,q?.site,q?.intro,
+   ...Object.keys(q||{}).filter(workForms.resident.itemKey).map(k=>q[k])].filter(Boolean).join(' ');
+  if(unit.includes('融泽府')&&/紫境雅苑|紫樾府/.test(subject)||/紫境雅苑|紫樾府/.test(unit)&&subject.includes('融泽府')){
+   add('署名和正文涉及不同项目，请核对项目、楼栋和联系电话。',q?'[data-sheet=issuer]':d.kind?'#docIssuer':'#org');
+  }
+  if(d.kind===projectDocs.meetingNotice.kind){
+   const full=$('meetParts').hidden,field=key=>full?'#docBody':'#meet'+key;
+   const parsed=projectDocs.meetingNotice.read(d.body);
+   const when=parsed?.when||d.body.match(/会议时间[：:]([^\n]*)/)?.[1]||'';
+   if(when&&d.period.trim())add('“时间安排”和“会议时间”同时有内容，请合并为一处。','[data-doc=period]');
+   if(!when||/____/.test(when)||!/(?:^|\D)(?:(?:[01]?\d|2[0-3])[:：][0-5]\d|[一二三四五六七八九十\d]{1,3}[时点])/.test(when))add('会议时间需要具体日期和时刻。',field('When'));
+   else if(!/\d{1,2}月\d{1,2}日|\d{1,4}[-./]\d{1,2}[-./]\d{1,2}/.test(when))add('请核对会议日期。',field('When'));
+   const parts=/(\d{4})[年./-](\d{1,2})[月./-](\d{1,2})日?/.exec(when);
+   if(parts){
+    const day=parts[1]+'-'+parts[2].padStart(2,'0')+'-'+parts[3].padStart(2,'0');
+    const week=/(?:周|星期|礼拜)([一二三四五六日天])/.exec(when);
+    if(!letterTools.dateOK(day))add('会议日期不存在，请核对。',field('When'));
+    else{
+     if(week&&week[1].replace('天','日')!==projectDocs.cnDate(day,true).slice(-1))add('会议日期与星期不一致。',field('When'));
+     if(d.showDate&&d.date>day)add('发文日期晚于会议日期。','#docDate');
+    }
+   }
+   if(parsed){
+    if(!parsed.venue)add('请补充会议地点。',field('Venue'));
+    if(!parsed.attendees)add('请补充参会人员或参会范围。',field('Attendees'));
+   }
+   if(d.body.includes('____')||d.title.includes('____'))add('会议信息仍有待填的空白线。',full?'#docBody':'#meetWhen');
+  }else if(q&&workForms.records.get(d.kind)?.resident){
+   const content=workForms.resident.lines(d.kind,q);
+   const blank=content.find(r=>/_{2,}/.test(r.text));
+   if(blank){
+    const k=(blank.pattern.match(/\{(\w+)\}/)||[])[1];
+    add('这份业主通知还有待填的时间、地点或内容。',k?'[data-sheet="'+k+'"]':'#residentKind');
+   }
+   if(q.issued&&q.issued!==letterTools.today())add('发布日期不是今天，请核对是否沿用了旧稿。','[data-sheet=issued]');
+   const day=q.workDate||q.firstDay;
+   if(day&&q.issued&&day<q.issued&&q.phase!=='done')add('通知日期晚于计划开始日，可能沿用了旧安排。',q.workDate?'[data-sheet=workDate]':'[data-sheet=firstDay]');
+  }else if(d.daily){
+   const {notes}=dailyReport.reconcile(d.daily);
+   for(const v of notes)if(!v.includes('累计问题为 0'))add(v,'[data-daily=total]');
+  }else if(d.rect){
+   if(/_{3,}|待填/.test(d.body+'\n'+d.rect.due))add('现场情况或整改期限仍有待填项。',d.rect.due.includes('_')?'[data-rect=due]':'#docBody');
+  }
+  return issues;
+ }
+ function locate(selector){
+  const el=document.querySelector(selector);if(!el)return;
+  for(let parent=el.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;
+  el.scrollIntoView({block:'center'});el.focus({preventScroll:true});
+ }
+ function inspect(d,m,output=false){
+  const rows=review(d,m),box=$('report');
+  // Copy can be repeated without rerunning the page check first.
+  if(!m){box.replaceChildren();box.hidden=true}
+  if(!rows.length)return true;
+  const pages=m?box.textContent.replace(/^(预览)?检查通过[ ·]*/,''):'';
+  box.textContent=(m?'排版通过，':'')+'有 '+rows.length+' 项内容待核对。'+pages;
+  box.hidden=false;
+  for(const {label,control} of rows){
+   const b=document.createElement('button');b.type='button';b.className='reviewLink';b.textContent=label;
+   b.onclick=()=>locate(control);box.append(b);
+  }
+  if(!output)return true;
+  const text=rows.slice(0,4).map(({label})=>'· '+label).join('\n');
+  if(confirm('发文前请核对（'+rows.length+' 处）\n'+text+'\n\n确认按当前内容继续吗？'))return true;
+  locate(rows[0].control);return false;
+ }
+ return {inspect,review,record};
+})();
