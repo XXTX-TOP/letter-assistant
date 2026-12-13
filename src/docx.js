@@ -1,4 +1,4 @@
-// Create a standard OOXML package locally. ZIP store mode keeps photos as supplied.
+// OOXML and ZIP. Keep source images in their original formats.
 const encoder=new TextEncoder();
 function from64(url){
  const base64=url.slice(url.indexOf(',')+1);
@@ -30,18 +30,31 @@ function documentCRC(data){
  for(;j<data.length;j++)c=t[(c^data[j])&255]^(c>>>8);
  return c;
 }
+// ZIP method 8 requires the raw stream. Probe once per runtime. Older
+// implementations can only emit a zlib wrapper. If unavailable use STORE.
+let documentCompression;
+async function documentDeflate(data){
+ if(documentCompression===false||typeof CompressionStream==='undefined')return;
+ try{
+  let codec;
+  if(!documentCompression){
+   try{codec=new CompressionStream('deflate-raw');documentCompression='deflate-raw'}
+   catch(_){
+    try{codec=new CompressionStream('deflate');documentCompression='deflate'}
+    catch(_){documentCompression=false;return}
+   }
+  }else codec=new CompressionStream(documentCompression);
+  const stream=new Blob([data]).stream().pipeThrough(codec);
+  const bytes=new Uint8Array(await new Response(stream).arrayBuffer());
+  const result=documentCompression==='deflate'?bytes.subarray(2,bytes.length-4):bytes;
+  if(result.length>0&&result.length<data.length)return result;
+ }catch(_){/* Preserve the uncompressed part. */}
+}
 function makeDocx({esc,col,isHeading,picDimensions,levels},{logo,brandVectors,liftPaper,extra,footerXml,readFont,readExtraFont,hasOriginalFang,projectWriter,requestLogo,recordLogos,contractImages,packageWriter,packedFont}){
 async function zipPayload(data,compress){
- const size=data.length;
- const c=documentCRC(data);
- if(compress&&typeof CompressionStream!=='undefined'){
-  try{
-   const stream=new Blob([data]).stream().pipeThrough(new CompressionStream('deflate'));
-   const bytes=new Uint8Array(await new Response(stream).arrayBuffer());
-   return {c,method:8,size,packed:bytes.subarray(2,bytes.length-4)};
-  }catch(_){}
- }
- return {c,method:0,size,packed:data};
+ const size=data.length,c=documentCRC(data);
+ const packed=compress&&await documentDeflate(data);
+ return packed?{c,method:8,size,packed}:{c,method:0,size,packed:data};
 }
 async function zip(files){
  const parts=[],dir=[];let offset=0,dirSize=0;
@@ -52,7 +65,8 @@ async function zip(files){
  }
  for(const [path,src] of files){
   const name=encoder.encode(path);
-  const {c,method,packed,size}=path.endsWith('.odttf')?src:await zipPayload(typeof src==='string'?encoder.encode(src):src,false);
+  const data=typeof src==='string'?encoder.encode(src):src;
+  const {c,method,packed,size}=path.endsWith('.odttf')?src:await zipPayload(data,typeof src==='string'&&data.length>=32768);
   const common=[20,2048,method,tm,dt,[~c],[packed.length],[size],name.length,0];
   const local=pack([0x04034b50],...common),central=pack([0x02014b50],20,...common,0,0,0,[0],[offset]);
   parts.push(local,name,packed);dir.push(central,name);offset+=local.length+name.length+packed.length;dirSize+=central.length+name.length;
@@ -170,23 +184,34 @@ return async function docx(m,nativeSong=null){
  const g=m.geo,parts=[],hasFooter=!m.project||m.pageStyle!=='none';
  if(!hasFooter){links.splice(1,1);links[1][0]=2}
  const ns=`xmlns:w="${wns}" xmlns:r="${rns}" xmlns:wp="${dns}wordprocessingDrawing" xmlns:a="${dns}main" xmlns:pic="${dns}picture"`;
+ // A repeated photo needs a distinct drawing for every point, but only
+ // one media part and relationship. Keep brand art separate from field photos.
+ const photoIDs=new Map();
+ let drawing=0;
  function imageRun(url,w,h,owner=links,description=''){
-  const id=owner.length+1,ext=url.startsWith('data:image/png;')?'png':'jpeg',path='media/image'+id+'.'+ext;
+  const photo=owner===links&&(m.project||owner.length>3);
+  let ref=photo&&photoIDs.get(url);
+  if(!ref){
+   ref=owner.length+1;
+   const ext=url.startsWith('data:image/png;')?'png':'jpeg',path='media/image'+ref+'.'+ext;
+   files.push(['word/'+path,from64(url)]);owner.push([ref,'image',path]);
+   if(photo)photoIDs.set(url,ref);
+  }
+  const id=drawing=Math.max(drawing+1,ref);
   const x=Math.round(w*12700),y=Math.round(h*12700);
-  files.push(['word/'+path,from64(url)]);owner.push([id,'image',path]);
   // Every supported Office reader keeps its baseline PNG/JPEG. Newer
   // renderers can select the vector through the standard SVG extension.
   const variant=description==='维保通知底图'?'paper':description==='金钥匙标识'?'seal':
-   description==='北方物业'?(m.record?'gold':'color'):!description&&url===logo&&id===4?'color':'';
-  let blip='<a:blip r:embed="rId'+id+'"/>';
+   description==='北方物业'?(m.record?'gold':'color'):!photo&&!description&&url===logo&&ref===4?'color':'';
+  let blip='<a:blip r:embed="rId'+ref+'"/>';
   if(variant&&brandVectors?.[variant]){
    const sid=owner.length+1,svg='media/'+variant+'.svg';
    files.push(['word/'+svg,brandVectors[variant]]);owner.push([sid,'image',svg]);
-   blip='<a:blip r:embed="rId'+id+'"><a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}">'+
+   blip='<a:blip r:embed="rId'+ref+'"><a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}">'+
     '<asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="rId'+sid+'"/>'+
     '</a:ext></a:extLst></a:blip>';
   }
-  return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${x}" cy="${y}"/><wp:docPr id="${id}" name="图片 ${id}" descr="${description||(id===4?'北方物业':'函件插图')}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="${dns}picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="Image ${id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill>${blip}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${x}" cy="${y}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+  return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${x}" cy="${y}"/><wp:docPr id="${id}" name="图片 ${id}" descr="${description||(photo?'函件插图':'北方物业')}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="${dns}picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="Image ${id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill>${blip}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${x}" cy="${y}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
  }
  if(m.project){
   for(const part of projectWriter(m,{fmt,p,textP,run,font,table,imageRun,liftPaper:m.liftPaper?liftPaper():null,requestLogo,recordLogos,contractImages,rels,files,links,xml,ns}))parts.push(part);

@@ -200,14 +200,7 @@ const wordArchive=(()=>{
    if(text===source)return file;
    verify(parseXML(text));
    const edited=encoder.encode(text.replace(/^(<\?xml[^>]*encoding\s*=\s*["'])utf-16(?:le|be)?/i,'$1UTF-8'));
-   let compressed;
-   if(edited.length>32768&&typeof CompressionStream!=='undefined'){
-    try{
-     const stream=new Blob([edited]).stream().pipeThrough(new CompressionStream('deflate'));
-     const deflated=new Uint8Array(await new Response(stream).arrayBuffer());
-     if(deflated.length<edited.length)compressed=deflated.subarray(2,deflated.length-4);
-    }catch(_){/* Older WebKit and Firefox can store the edited part. */}
-   }
+   const compressed=edited.length>32768&&await documentDeflate(edited);
    const f=members.get(part),head=f.head.slice(),body=compressed||edited;
    const directory=dir.slice(),tail=footer.slice(),delta=f.data+body.length-f.after;
    const a=new DataView(head.buffer),b=new DataView(directory.buffer);

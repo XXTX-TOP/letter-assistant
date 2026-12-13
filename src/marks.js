@@ -60,23 +60,32 @@ const textMarks=(()=>{
   }
   return out;
  }
+ // Ranges are sorted, validated and never overlap. Read the window directly
+ // when painting text. Only materialize the ranges retained in a new model.
+ function firstAfter(list,at){
+  let lo=0,hi=list.length;
+  while(lo<hi){const mid=(lo+hi)>>>1;if(list[mid][1]<=at)lo=mid+1;else hi=mid}
+  return lo;
+ }
  function clip(list,a,b,shift=-a){
   if(!list?.length||b<=a)return [];
   const result=[];
-  let lo=0,hi=list.length;
-  while(lo<hi){const mid=(lo+hi)>>>1;if(list[mid][1]<=a)lo=mid+1;else hi=mid}
-  for(let i=lo;i<list.length;i++){
+  for(let i=firstAfter(list,a);i<list.length;i++){
    const [start,end,f,c,id]=list[i];
    if(start>=b)break;
-   if(end>a)result.push(range(Math.max(a,start)+shift,Math.min(b,end)+shift,f,c,id));
+   result.push(range(Math.max(a,start)+shift,Math.min(b,end)+shift,f,c,id));
   }
   return result;
  }
  function visit(list,from,to,cb){
+  if(to<=from)return;
   let pos=from;
-  for(const [a,b,f,c,id] of clip(list,from,to,0)){
+  if(list?.length)for(let i=firstAfter(list,from);i<list.length;i++){
+   const [a,b,f,c,id]=list[i];
+   if(a>=to)break;
    if(pos<a)cb(pos,a,0,'');
-   cb(a,b,f,c,id);pos=b;
+   pos=Math.min(b,to);
+   cb(Math.max(a,from),pos,f,c,id);
   }
   if(pos<to)cb(pos,to,0,'');
  }
@@ -212,15 +221,29 @@ const textMarks=(()=>{
  // its attributes without replacing the formatting of unrelated runs.
  function overlay(list,extra){
   if(!list?.length)return extra;
-  let result=list;
-  for(const [start,end,flags,color,face] of extra){
-   const next=clip(result,0,start,0);
-   visit(result,start,end,(a,b,f,c,id)=>{
-    if(flags&5)f&=~5;
-    if(flags&10)f&=~10;
-    next.push(range(a,b,f|flags,color||c,face||id));
-   });
-   result=compact(next.concat(clip(result,end,Infinity,0)));
+  if(!extra?.length)return list;
+  // Sweep the two ordered sets once, advancing at each boundary. Only
+  // flags explicitly supplied by the preview override a field's styles.
+  const result=[];
+  let i=0,j=0,at=Math.min(list[0][0],extra[0][0]);
+  while(i<list.length||j<extra.length){
+   const base=list[i],top=extra[j];
+   const a=base&&base[0]<=at?base:null,b=top&&top[0]<=at?top:null;
+   const end=Math.min(a?a[1]:base?.[0]??Infinity,b?b[1]:top?.[0]??Infinity);
+   if(a||b){
+    let f=a?.[2]||0;
+    if(b){
+     if(b[2]&5)f&=~5;
+     if(b[2]&10)f&=~10;
+     f|=b[2];
+    }
+    const c=b?.[3]||a?.[3]||'',face=b?.[4]||a?.[4],last=result[result.length-1];
+    if(last&&last[1]===at&&last[2]===f&&last[3]===c&&last[4]===face)last[1]=end;
+    else result.push(range(at,end,f,c,face));
+   }
+   if(a&&a[1]===end)i++;
+   if(b&&b[1]===end)j++;
+   at=end;
   }
   return result;
  }
@@ -305,6 +328,6 @@ const textMarks=(()=>{
   }
   return m;
  }
- return {faces,validate,normalize,lookup,clip,edit,set,on,format,html,styledFont,subject,bind,join,letter,project,css};
+ return {faces,validate,normalize,lookup,clip,edit,set,on,overlay,format,html,styledFont,subject,bind,join,letter,project,css};
 })();
 if(typeof module!=='undefined')module.exports=textMarks;

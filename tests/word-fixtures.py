@@ -38,6 +38,16 @@ def write(name, entries):
 def make():
     with ZipFile(root / 'letter.docx') as doc:
         items = {n: doc.read(n) for n in doc.namelist()}
+    # The sample intentionally reuses one image at three points. The
+    # independent letterhead carries its own vector alternative.
+    rels = {v.get('Id'): v.get('Target') for v in xml.fromstring(items['word/_rels/document.xml.rels'])}
+    tree=xml.fromstring(items[part])
+    draws=list(tree.iter(w+'drawing'))
+    targets=[rels[v.get('{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed')]
+             for v in tree.iter('{http://schemas.openxmlformats.org/drawingml/2006/main}blip')]
+    assert len(draws)==len(targets)==4 and len(set(targets))==2 and len(set(targets[1:]))==1
+    assert len({e.get('id') for e in tree.iter('{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}docPr')})==4
+    assert len([k for k in items if k.endswith('.jpeg')])==2
     raw = items[part].decode()
     # Keep the real drawing, styles, footer and relationship part. Split text over three runs.
     p = '<w:p><w:pPr><w:spacing w:line="360" w:lineRule="auto"/></w:pPr>' \
@@ -69,7 +79,12 @@ def make():
     write('unsafe-path.docx', {**items, '../test': b'marker'})
     rels = 'word/_rels/document.xml.rels'
     write('external.docx', {**items, rels: items[rels].replace(b'Target="media/', b'TargetMode="External" Target="https://example.org/images/')})
-    broken=bytearray((root/'letter.docx').read_bytes())
+    # Corrupt a stored member explicitly. The application may compress XML.
+    data=BytesIO()
+    with ZipFile(data,'w',ZIP_STORED) as z:
+        for name,body in items.items():
+            z.writestr(name,body)
+    broken=bytearray(data.getvalue())
     broken[broken.index(b'<w:body>')+3]=ord('B')
     (root/'crc.docx').write_bytes(broken)
     (root/'short.docx').write_bytes(broken[:100])

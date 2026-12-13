@@ -149,6 +149,9 @@ const wordLetter=(()=>{
    before.flatMap(b=>b.pictures()).length<=1,'表头存在额外内容，请使用原稿编辑。');
   const content=m.content.slice(m.content.indexOf(m.salute)+1);
   const rows=[],attachments=[];
+  // Retain the per-occurrence byte limit for the serialized draft. Decode
+  // shared image parts just once, leaving each editable point independent.
+  const converted=new Map();
   let bytes=0,lastPhoto=null;
   for(const block of content){
    if(lastPhoto&&block.kind==='p'&&block.style.align==='center'&&block.style.size===12&&
@@ -162,9 +165,12 @@ const wordLetter=(()=>{
     const img=await image(m,pic);
     ensure(img,'含无法转换的图片，请使用原稿编辑保留原图。');
     ensure((bytes+=img.blob.size)<=75*1024*1024,'图片超过模板限额，原稿仍可另存。');
-    const url=await mediaData(img.blob);
-    const verify=new Image();verify.src=url;await verify.decode();
-    pics.push({url,w:verify.naturalWidth,h:verify.naturalHeight});
+    if(!converted.has(img)){
+     const url=await mediaData(img.blob);
+     const verify=new Image();verify.src=url;await verify.decode();
+     converted.set(img,{url,w:verify.naturalWidth,h:verify.naturalHeight});
+    }
+    pics.push({...converted.get(img)});
    }
    if(item){item.pics=pics.splice(0,2);d.blocks.push(item)}
    while(pics.length){

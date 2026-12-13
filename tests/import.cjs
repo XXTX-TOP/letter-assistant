@@ -229,7 +229,9 @@ const {render}=require('../src/engine.cjs');
     return [created,urls.size,Math.round(performance.now()-started)];
    }finally{URL.createObjectURL=create;URL.revokeObjectURL=revoke}
   },original.toString('base64'));
-  assert.deepEqual(release.slice(0,2),[400,0]);
+  // Four placements. One independent logo and three photos sharing the
+  // same source. Opening a file must create and release exactly two URLs.
+  assert.deepEqual(release.slice(0,2),[200,0]);
   console.log('100 opens and closes',release[2],'ms, released',release[0],'image URLs');
   assert.deepEqual(network,[]);assert.deepEqual(errors,[]);
   fixtures('check');
