@@ -5,6 +5,10 @@ function buildWorkForm(d,api,{items,text,cnDate}){
  const {geo,size,line,family}=api.style(d.kind),subject=api.fileName(d);
  const base={project:true,kind:d.kind,subject,embed:d.embed,geo,size,line,family,items,no:def.code,record:false,header:null,pageStyle:'none',date:''};
  const path=k=>k?'sheet.'+k:'';
+ if(def.resident){
+  api.resident.write(d.kind,q,{text,geo,items});
+  return {...base,resident:true};
+ }
  if(!id){
   const fields=['subject','place','urgency','funds','contact','phone'];
   for(const [key,value] of api.ticketText(q)){

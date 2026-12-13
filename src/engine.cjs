@@ -8,6 +8,20 @@ const makeDocx = require('./docx.js');
 const songFace = require('./song-face.js');
 
 const prepare=input=>input?.format==='project-document/v1'?require('./project.js').prepare(input):tools.prepare(input);
+function personalFont(row){
+  if(!row||!require('./font-library.js').editable(row))return null;
+  const support=process.platform==='darwin'?path.join(os.homedir(),'Library/Application Support'):
+    process.platform==='win32'?process.env.LOCALAPPDATA:path.join(os.homedir(),'.local/share');
+  if(!support)return null;
+  const file=path.join(support,'com.xxtx.letter-assistant','Fonts.noindex',row.sha);
+  try{
+    const stat=fs.lstatSync(file);
+    if(!stat.isFile()||stat.size!==row.bytes)return null;
+    const bytes=fs.readFileSync(file);
+    if(require('node:crypto').createHash('sha256').update(bytes).digest('hex')!==row.sha)return null;
+    return row.source==='simsun.ttc'?songFace(new Uint8Array(bytes),row.part):new Uint8Array(bytes);
+  }catch{return null}
+}
 function localSong() {
   const candidates = [
     '/Applications/Microsoft Word.app/Contents/Resources/DFonts/Simsun.ttc',
@@ -31,6 +45,7 @@ async function render(input,dir,{portable=false,blankForm=false}={}) {
     recordLogos:m.record?['brand','key'].map(key=>'data:image/png;base64,'+read('assets/record-'+key+'.png').toString('base64')):null,
     logo:'data:image/jpeg;base64,'+read('logo.jpg').toString('base64'),
     extra:require('./extra.json'),footerXml:read('footer.xml').toString('utf8'),
+    readExtraFont:portable?undefined:personalFont,
     readFont:i=>new Uint8Array(read(i?'../fonts/Song.ttf':'../fonts/Fang.ttf')),
   });
   const song=d.embed&&!portable?localSong():null;

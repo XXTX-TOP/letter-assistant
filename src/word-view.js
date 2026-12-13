@@ -7,7 +7,10 @@ const wordView=(()=>{
  const pt=n=>n+'pt';
  function font(el,s){
   const css=el.style,name=s.font||'';
-  if(/仿宋|fangsong/i.test(name))css.fontFamily='"FangSong_GB2312","仿宋","Letter Song",serif';
+  const face=officeFaces.fromName(name);
+  if(face&&face.id!=='sun'&&face.id!=='fang'){
+   personalFonts.source(face.id);css.fontFamily=officeFaces.css(face.id);
+  }else if(/仿宋|fangsong/i.test(name))css.fontFamily='"FangSong_GB2312","仿宋","Letter Song",serif';
   else if(/宋体|simsun/i.test(name))css.fontFamily='"OriginalSong","宋体",SimSun,"Letter Song",serif';
   else if(/楷体|kaiti/i.test(name))css.fontFamily='"楷体",KaiTi,"STKaiti",serif';
   else if(/黑体|hei/i.test(name))css.fontFamily='"黑体","PingFang SC",sans-serif';
@@ -43,10 +46,11 @@ const wordView=(()=>{
   t.el.replaceChildren();t.hadMarks=marked;
   let offset=0;
   for(let i=0;i<pieces.length;i++){
-   const add=(s,flags=0,color='')=>{
-    const el=make('span',flags||color?'textMark':'',s);
+   const add=(s,flags=0,color='',id)=>{
+    if(id)personalFonts.source(id);
+    const el=make('span',flags||color||id?'textMark':'',s);
     font(el,{...t.units[i]?.style,...t.p.override});
-    if(flags||color)el.style.cssText+=textMarks.css(flags,color);
+    if(flags||color||id)el.style.cssText+=textMarks.css(flags,color,id);
     t.el.appendChild(el);return '';
    };
    textMarks.format(pieces[i],t.marks,add,add,offset);

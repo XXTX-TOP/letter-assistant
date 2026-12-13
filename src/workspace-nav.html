@@ -1,0 +1,19 @@
+<button class="drawerShade" id="railShade" type="button" tabindex="-1" aria-label="收起模板"></button>
+<nav class="catalog" id="catalog" aria-label="模板库">
+ <div class="catalogHead">
+  <svg aria-hidden="true"><use href="#tiles"/></svg><strong>模板库</strong>
+  <button id="railHide" type="button" title="收起模板库" aria-label="收起模板库"><svg><use href="#foldLeft"/></svg></button>
+ </div>
+ <label class="templateSearch">
+  <svg aria-hidden="true"><use href="#searchIcon"/></svg><input type="search" id="typeFilter" placeholder="搜索模板" aria-label="搜索模板" aria-keyshortcuts="Meta+K Control+K" title="搜索模板（⌘ / Ctrl + K）">
+ </label>
+ <div id="quickTypes" aria-label="常用文书"></div>
+ <div id="browseTypes" hidden>
+  <div id="typeGroups"></div>
+  <div id="typeList"></div><div class="hint" id="typeCount" role="status"></div>
+ </div>
+ <span id="categoryName" hidden></span>
+ <button type="button" id="chooseType" aria-expanded="false" aria-controls="browseTypes">
+  <svg><use href="#stackIcon"/></svg><span>全部模板</span><svg class="next"><use href="#rightIcon"/></svg>
+ </button>
+</nav>

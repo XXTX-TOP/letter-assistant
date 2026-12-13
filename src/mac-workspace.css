@@ -1,0 +1,26 @@
+/* The native split controller supplies the sidebar and all file commands. */
+.macOffice .top,.macOffice #catalog,.macOffice .drawerShade{display:none!important}
+.macOffice{--top-height:0px;--inset:clamp(16px,1.9vw,27px);--edit-width:clamp(396px,43.5vw,640px)}
+.macOffice body main,.macOffice.narrowRail body main{grid-template-columns:0 var(--edit-width) minmax(0,1fr)}
+.macOffice .editor>.heading{min-height:59px}
+.macOffice .editor>.heading h2{font-size:20px}
+.macOffice #formatBar button,.macOffice #formatBar label.picker{font-size:13px}
+.macOffice .tool{height:49px}
+.macOffice .editor,.macOffice .byline{border-left:0}
+.macOffice .byline{min-height:44px}
+.macOffice .footerTools button{font-size:13px}
+.macOffice #draftFooter #printPdf{display:none}
+.macOffice.macPaperOnly .editor,.macOffice.macPaperOnly .byline{display:none}
+.macOffice.macPaperOnly body main{display:flex}
+.macOffice.macPaperOnly #edit{display:inline-flex;white-space:nowrap;color:var(--primary);font-weight:600}
+.macOffice.macPaperOnly .view{flex:1;height:100%}
+.macOffice .status{min-height:44px;padding-block:5px}
+@media(max-width:930px){
+ .macOffice #formatClear span,.macOffice .tool .follow{display:none}
+ .macOffice .editor>.heading h2{font-size:18px}
+ .macOffice .editor>.heading .actions2{gap:4px}
+ .macOffice .numrow{gap:8px}
+}
+@media(max-width:760px){
+ .macOffice body main,.macOffice.narrowRail body main{grid-template-columns:minmax(0,1fr)}
+}

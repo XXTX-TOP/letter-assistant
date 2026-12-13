@@ -122,10 +122,15 @@ const wordStyle=(()=>{
   const set=(el,key,value)=>el.setAttributeNS(ns,(p.prefix||'w')+':'+key,String(value));
   return {ensure,set};
  }
- function inline(run,flags,color){
+ function inline(run,flags,color,id){
   const {ensure,set}=helpers(run),rp=ensure(run,'rPr','*');
   const tail='effect bdr shd fitText vertAlign rtl cs em lang eastAsianLayout specVanish oMath rPrChange';
   const afterColor='spacing w kern position sz szCs highlight u '+tail;
+  if(officeFaces.valid(id)){
+   const fonts=ensure(rp,'rFonts','b bCs i iCs caps smallCaps strike dstrike outline shadow emboss imprint noProof snapToGrid vanish webHidden color '+afterColor);
+   for(const k of ['asciiTheme','hAnsiTheme','eastAsiaTheme','cstheme','csTheme'])fonts.removeAttributeNS(fonts.namespaceURI,k);
+   for(const k of ['ascii','hAnsi','eastAsia','cs'])set(fonts,k,officeFaces.name(id));
+  }
   if(flags&5){
    const b=ensure(rp,'b','bCs i iCs caps smallCaps strike dstrike outline shadow emboss imprint noProof snapToGrid vanish webHidden color '+afterColor);
    set(b,'val',flags&1?'1':'0');

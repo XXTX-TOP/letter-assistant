@@ -62,7 +62,7 @@ try {
   if ($LASTEXITCODE) { throw 'Windows offline editor failed' }
   python tests/check.py test.docx
   if ($LASTEXITCODE) { throw 'Check Word file failed' }
-  foreach ($suite in @('marks-ui','project-ui','import')) {
+  foreach ($suite in @('marks-ui','project-ui','import','workspace','resident-ui','fonts-ui')) {
     node "tests/$suite.cjs" $editor msedge
     if ($LASTEXITCODE) { throw "Failed UI suite $suite" }
   }

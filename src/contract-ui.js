@@ -12,7 +12,7 @@ function makeContractFields({input,changedDoc,choose}){
  const field=(k,label,hint='',multi=api.long.has(k))=>{
   const numeric=api.integers.includes(k)?'numeric':api.priceKeys.includes(k)||api.percentKeys.includes(k)?'decimal':'';
   const date=api.dates.includes(k);
-  const a=`data-ct="${k}" placeholder="${hint}"${numeric?' inputmode="'+numeric+'"':''}`;
+  const a=`${k==='project'?'list="siteNames" ':''}data-ct="${k}" placeholder="${hint}"${numeric?' inputmode="'+numeric+'"':''}`;
   return '<label class="field"><span>'+label+'</span>'+(multi?'<textarea '+a+' rows="3"></textarea>':'<input '+a+(date?' type="date"':'')+'>')+'</label>';
  };
  function bind(box,obj,limits,where){

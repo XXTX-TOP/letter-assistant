@@ -83,7 +83,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   assert.deepEqual((await marks()).body.at(-1),[body.length,body.length+4,2,'']);
   await p.keyboard.press('Control+u');await p.keyboard.insertText('。');
   assert.deepEqual((await marks()).body.at(-1),[body.length,body.length+4,2,'']);
-  const choose=async name=>{await p.locator('#quickTypes').getByRole('button',{name,exact:true}).click();await ready()};
+  const choose=async name=>{if(await p.isVisible('#railShow'))await p.click('#railShow');await p.locator('#quickTypes').getByRole('button',{name,exact:true}).click();await ready()};
   await choose('公告');assert.equal(await marks(),undefined);await p.fill('#docBody',body);
   await select('#docBody',6,10);await p.keyboard.press('Meta+u');await p.click('#formatBold');await red();
   assert.deepEqual(await render(),[expected]);

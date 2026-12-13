@@ -15,7 +15,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   p.setDefaultTimeout(10000);
   await p.goto(pathToFileURL(process.argv[2]).href);
   const ready=()=>p.evaluate(async()=>{await songReady;await document.fonts.ready;await new Promise(requestAnimationFrame)});
-  const select=async name=>{await p.locator('#quickTypes').getByRole('button',{name,exact:true}).click();await ready()};
+  const select=async name=>{if(await p.isVisible('#railShow'))await p.click('#railShow');await p.locator('#quickTypes').getByRole('button',{name,exact:true}).click();await ready()};
   const draft=()=>p.evaluate(()=>projectUI.get());
   const text=()=>p.textContent('#sheets');
   const check=async()=>{
@@ -66,7 +66,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
    assert.deepEqual(result,{calls:[2,2],members:[[1,2],[1,2],[1,9],[1,7],[1,7],[1,2]],unchanged:true});
   }
   await p.fill('#subject','联系函仍在本机');
-  assert.equal(await p.locator('#quickTypes button').count(),13);
+  assert.equal(await p.locator('#quickTypes button').count(),14);
   for(const label of ['项目合同','突发事件处理记录表','工作报事单'])assert.equal(await p.locator('#quickTypes').getByRole('button',{name:label,exact:true}).count(),1);
   assert.equal(await p.innerText('footer .version'),'v'+require('../.codex-plugin/plugin.json').version);
   await select('温馨提示');

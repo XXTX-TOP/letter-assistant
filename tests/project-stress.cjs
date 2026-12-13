@@ -1,4 +1,4 @@
-// Offline, synthetic editing. Optional duration in minutes, e.g. node tests/project-stress.cjs dist/LetterAssistant.html msedge 120
+// Offline synthetic editing on GitHub-hosted runners. Start long tests via soak.yml.
 'use strict';
 const {chromium}=require('playwright-core');
 const {pathToFileURL}=require('node:url');
@@ -6,6 +6,7 @@ const {setTimeout:wait}=require('node:timers/promises');
 const assert=require('node:assert/strict');
 (async()=>{
  const minutes=Number(process.argv[4]||0);assert(Number.isFinite(minutes)&&minutes>=0&&minutes<=1440);
+ if(minutes&&!process.env.GITHUB_ACTIONS)throw Error("请在 GitHub Actions 的 Offline document endurance 中启动长测。");
  const browser=await chromium.launch({channel:process.argv[3]||'msedge',headless:true});
  try{
   const page=await browser.newPage({offline:true,viewport:{width:1300,height:910}}),errors=[];
@@ -36,7 +37,7 @@ const assert=require('node:assert/strict');
     window.cases.push(make(projectContract.kind,{contract,marks:{'contract.a.name':ranges}}));
    }
    for(const [kind,def] of workForms.records){
-    const d=projectDocs.blank(kind),k=!def.id?'subject':def.id===12?'summary':'project';
+    const d=projectDocs.blank(kind),k=def.resident?'issuer':!def.id?'subject':def.id===12?'summary':'project';
     d.sheet[k]='示例';
     if(def.photo)d.sheet.photos=[{url:requestLogo,w:247,h:71}];
     if(def.columns)d.sheet.entries=Array.from({length:27},(_,j)=>({...workForms.entry(def),[def.id===45?'content':'name']:row(j)}));

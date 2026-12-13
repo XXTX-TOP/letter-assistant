@@ -66,6 +66,38 @@ def verify_daily(q, doc):
         raise ValueError("日报末尾出现额外内容")
 
 
+def verify_sheet(d, doc, contents, require):
+    """Verify visible text, photo count and placement of resident signatures."""
+    q, kind = d["sheet"], d["kind"]
+    w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    root = ET.fromstring(doc.read("word/document.xml"))
+    photos = list(root.iter(w+"drawing"))
+    require(len(photos) == len(q.get("photos", [])), "表单现场照片数量不符")
+    if d["recordCode"]:
+        header = "".join(ET.fromstring(doc.read("word/header1.xml")).itertext())
+        require(d["recordCode"] in header and kind in header, "表单名称或编号不符")
+        require(bool(list(root.iter(w+"tbl"))), "缺少原生 Word 表格")
+    elif kind == "工作报事单":
+        require(all(s in contents for s in [kind, "一、现场情况及报事原因", "二、拟实施内容", "三、现场核实及报价", "四、完工检查"]), "报事单标题或小节不完整")
+    else:
+        titles = {"电梯保养通知": "关于电梯例行保养的通知", "节假日装修停工通知": "假期禁止施工温馨通知"}
+        paragraphs = list(root.iter(w+"p"))
+        require(titles.get(kind, kind) in "".join(paragraphs[0].itertext()), "业主通知标题不符")
+        require(paragraphs[-2].find(w+"pPr/"+w+"keepNext") is not None, "通知落款未绑定日期")
+        require("".join(paragraphs[-2].itertext()) == (q["issuer"].strip() or "________"), "通知署名不符")
+        stamp = "{}年{}月{}日".format(*map(int, q["issued"].split("-"))) if q["issued"] else "____年__月__日"
+        require("".join(paragraphs[-1].itertext()) == stamp, "通知发布日期不符")
+        if "reserve" in q:
+            require(("每单元保留一部" in contents) == (q["reserve"] == "one" or "每单元保留一部" in q["access"]), "电梯通行安排不符")
+        if "bait" in q:
+            require(("园区隐蔽点位已投放" in contents) == (q["bait"] == "yes" and q["phase"] == "done"), "消杀投放状态不符")
+        for k, v in q.items():
+            if k.startswith("item") and q.get("show"+k[4:]) == "no":
+                continue
+            if k in ("issuer", "salutation", "place", "company", "phone", "range", "site", "room", "start", "end", "intro", "thanks", "blessing", "access", "cooperate", "cleanup") or k.startswith("item"):
+                require(re.sub(r"\s+", "", v) in contents, "业主通知缺少字段 " + k)
+
+
 def verify_project(d, doc, text):
     def require(condition, reason):
         if not condition:
@@ -76,7 +108,9 @@ def verify_project(d, doc, text):
 
     contents = compact(text)
     job = d.get("job")
-    fields = [("" if d.get("sheet") and d["recordCode"] else d["title"]), d["body"], d["afterTable"], d["confirmation"]]
+    fields = [("" if d.get("sheet") else d["title"]), d["body"], d["afterTable"], d["confirmation"]]
+    if d.get("sheet"):
+        verify_sheet(d, doc, contents, require)
     if d["layout"] in ("minutes", "brief"):
         fields += [d[k] for k in ("host", "recorder", "venue", "attendees", "excused", "theme")]
         if d["box"] != "none":
@@ -148,6 +182,55 @@ def verify_project(d, doc, text):
     return d["kind"]
 
 
+def verify_fonts(d, doc):
+    """Verify the font bindings and editable embedding bits in the saved copy."""
+    w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    r = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+    paths = {part for part in doc.namelist() if part.endswith(".odttf")}
+    if not d["embed"]:
+        if paths:
+            raise ValueError("关闭嵌入后仍包含字体")
+        return
+    optional = {"fzQi": "方正启体简体", "kai": "楷体_GB2312", "zhong": "华文中宋", "nsun": "新宋体"}
+    requested = set(d.get("typography", {}).values())
+    requested.update(mark[4] for spans in d.get("marks", {}).values() for mark in spans if len(mark) == 5)
+    allowed = {"仿宋_GB2312", "宋体", "Letter Song"} | {optional[k] for k in requested if k in optional}
+    rels = ET.fromstring(doc.read("word/_rels/fontTable.xml.rels"))
+    bindings = {item.get("Id"): "word/" + item.get("Target", "") for item in rels
+                if item.get("Type") == r[1:-1] + "/font" and not item.get("TargetMode")}
+    used, names = set(), set()
+    for font in ET.fromstring(doc.read("word/fontTable.xml")):
+        entry = font.find(w+"embedRegular")
+        if entry is None:
+            continue
+        name = font.get(w+"name")
+        part = bindings.get(entry.get(r+"id"))
+        if part not in paths or part in used or not re.fullmatch(r"word/fonts/font\d+\.odttf", part):
+            raise ValueError("字体关系或文件不符")
+        if name not in allowed or name in names:
+            raise ValueError("嵌入字体与草稿不符")
+        names.add(name)
+        used.add(part)
+        key = bytes.fromhex(entry.get(w+"fontKey", "").strip("{}").replace("-", ""))[::-1]
+        data = bytearray(doc.read(part))
+        if len(key) != 16 or len(data) < 32:
+            raise ValueError("内嵌字体数据不完整")
+        for i in range(32):
+            data[i] ^= key[i % 16]
+        count = int.from_bytes(data[4:6], "big")
+        if data[:4] != b"\x00\x01\x00\x00" or not 0 < count <= 1024 or 12+16*count > len(data):
+            raise ValueError("无效的 TrueType 字体")
+        tables = [i for i in range(12, 12+16*count, 16) if data[i:i+4] == b"OS/2"]
+        if len(tables) != 1:
+            raise ValueError("缺少字体嵌入属性")
+        start = int.from_bytes(data[tables[0]+8:tables[0]+12], "big")
+        size = int.from_bytes(data[tables[0]+12:tables[0]+16], "big")
+        if size < 10 or start+size > len(data) or int.from_bytes(data[start+8:start+10], "big") & 0x206:
+            raise ValueError("所选字体不支持可编辑嵌入")
+    if used != paths or "仿宋_GB2312" not in names or not names.intersection({"宋体", "Letter Song"}):
+        raise ValueError("缺少基础字体或包含无引用的字体")
+
+
 def verify(folder):
     d = json.loads((folder / "draft.json").read_text(encoding="utf-8"))
     with ZipFile(folder / "letter.docx") as doc:
@@ -157,8 +240,7 @@ def verify(folder):
             if part.endswith((".xml", ".rels")):
                 ET.fromstring(doc.read(part))
         text = "".join(ET.fromstring(doc.read("word/document.xml")).itertext())
-        if len([n for n in doc.namelist() if n.endswith(".odttf")]) != 2 * int(d["embed"]):
-            raise ValueError("内嵌字体数量不符")
+        verify_fonts(d, doc)
         if d.get("format") == "project-document/v1":
             return verify_project(d, doc, text)
         number = "-".join([d["stem"].rstrip("-"), d["numberYear"] or d["date"][:4],

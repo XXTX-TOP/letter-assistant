@@ -7,7 +7,7 @@ function from64(url){
  for(let i=0;i<raw.length;i++)data[i]=raw.charCodeAt(i);
  return data;
 }
-function makeDocx({esc,col,isHeading,picDimensions,levels},{logo,extra,footerXml,readFont,projectWriter,requestLogo,recordLogos,contractImages}){
+function makeDocx({esc,col,isHeading,picDimensions,levels},{logo,extra,footerXml,readFont,readExtraFont,projectWriter,requestLogo,recordLogos,contractImages}){
 const crcTable=Uint32Array.from({length:256},(_,i)=>{let v=i;for(let j=0;j<8;j++)v=v&1?0xedb88320^(v>>>1):v>>>1;return v>>>0});
 async function zipPayload(data,compress){
  const size=data.length;
@@ -49,8 +49,8 @@ const supplement=new Set(extra);
 const baseRun=(s,f=fbody)=>'<w:r>'+f+'<w:t xml:space="preserve">'+esc(s).replace(/\n/g,'</w:t><w:br/><w:t xml:space="preserve">')+'</w:t></w:r>';
 const fmt=typeof module!=='undefined'?require('./marks.js'):textMarks;
 function run(s,f=fbody,ranges){
- if(ranges?.length)return fmt.format(s,ranges,v=>run(v,f),(v,flags,color)=>run(v,fmt.styledFont(f,flags,color)));
- if(!f.includes('仿宋')||!Array.from(s).some(c=>supplement.has(c)))return baseRun(s,f);
+ if(ranges?.length)return fmt.format(s,ranges,v=>run(v,f),(v,flags,color,id)=>run(v,fmt.styledFont(f,flags,color,id)));
+ if(!f.includes('仿宋_GB2312')||!Array.from(s).some(c=>supplement.has(c)))return baseRun(s,f);
  let prev=false,part='',out='';
  for(const ch of s){
   const fallback=supplement.has(ch);
@@ -79,8 +79,8 @@ function table(widths,rows,height=0,margin=60,borderless=false){
 // Only the final ZIP entry needs to survive an export. Share in-flight work per face
 // and discard failed reads so a later export can retry.
 const fontCache=[];
-function embeddedFace(i,guid,source){
- const entry=fontCache[i];
+function embeddedFace(i,guid,source,cache){
+ const entry=cache&&fontCache[i];
  if(entry&&entry.source===source)return entry.ready;
  const ready=(async()=>{
   const data=source?new Uint8Array(source):await readFont(i);
@@ -88,18 +88,32 @@ function embeddedFace(i,guid,source){
   for(let j=0;j<32;j++)data[j]^=key[j%16];
   return zipPayload(data,true);
  })();
+ if(!cache)return ready;
  fontCache[i]={source,ready};
  ready.catch(()=>{if(fontCache[i]?.ready===ready)fontCache[i]=null});
  return ready;
 }
-async function addFonts(files,links,nativeSong){
+async function addFonts(files,links,nativeSong,m){
  const table=[],rs=[];
+ // Private faces are already verified against the bundled catalog. Never
+ // embed a preview-only or restricted font in an editable document.
+ const picked=(m.faceIDs||fmt.faces.used(m)).map(fmt.faces.get).filter(fmt.faces.editable);
+ const selected=readExtraFont&&picked.find(r=>r.cn==='宋体');
+ const ownSong=selected&&await readExtraFont(selected);
+ if(ownSong)nativeSong=ownSong;
  const fonts=[['仿宋_GB2312','FangSong_GB2312','1E66E4F0-2C57-43A5-BFEC-6071388A3391'],['Letter Song','宋体','AC0D6E30-42BC-4016-BCBA-39401825992E']];
  if(nativeSong)fonts[1]=['宋体','SimSun',fonts[1][2]];
  else table.push('<w:font w:name="宋体"><w:altName w:val="Letter Song"/><w:family w:val="roman"/></w:font>');
- for(const [i,[name,alt,guid]] of fonts.entries()){
+ if(readExtraFont)for(const row of picked){
+  if(row.id==='fang'||row.cn==='宋体'||fonts.some(f=>f[0]===row.cn))continue;
+  const guid=row.sha.slice(0,32).toUpperCase().replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/,'$1-$2-$3-$4-$5');
+  fonts.push([row.cn,row.en,guid,row]);
+ }
+ for(const [i,[name,alt,guid,row]] of fonts.entries()){
+  const source=row?await readExtraFont(row):i===1?nativeSong:null;
+  if(row&&!source)continue;
   const id=i+1,path='fonts/font'+id+'.odttf';
-  files.push(['word/'+path,await embeddedFace(i,guid,i===1?nativeSong:null)]);rs.push([id,'font',path]);
+  files.push(['word/'+path,await embeddedFace(i,guid,source,!row&&!(i===1&&ownSong))]);rs.push([id,'font',path]);
   table.push('<w:font w:name="'+name+'"><w:altName w:val="'+alt+'"/><w:family w:val="roman"/><w:embedRegular r:id="rId'+id+'" w:fontKey="{'+guid+'}" w:subsetted="0"/></w:font>');
  }
  links.push([links.length+1,'fontTable','fontTable.xml']);
@@ -107,6 +121,8 @@ async function addFonts(files,links,nativeSong){
 }
 return async function docx(m,nativeSong=null){
  const files=[],links=[[1,'styles','styles.xml'],[2,'footer','footer1.xml'],[3,'settings','settings.xml']];
+ const titleFont=fmt.faces.name(m.typography?.title,'宋体');
+ const bodyFont=fmt.faces.props(fbody,m.typography?.body),issueFont=fmt.faces.props(fissue,m.typography?.body);
  const g=m.geo,parts=[],hasFooter=!m.project||m.pageStyle!=='none';
  if(!hasFooter){links.splice(1,1);links[1][0]=2}
  const ns=`xmlns:w="${wns}" xmlns:r="${rns}" xmlns:wp="${dns}wordprocessingDrawing" xmlns:a="${dns}main" xmlns:pic="${dns}picture"`;
@@ -121,14 +137,14 @@ return async function docx(m,nativeSong=null){
  }else{
  const fsmall=font('宋体',10);
  parts.push(p(imageRun(logo,1027430/12700,295910/12700),{line:680,auto:true,keep:true,f:fsmall,border:'<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="6" w:color="000000"/></w:pBdr>'}));
- parts.push(textP('工作联系函',{f:font('宋体',44),align:'center',line:700,before:160,keep:true}));
+ parts.push(textP('工作联系函',{f:font(titleFont,44),align:'center',line:700,before:160,keep:true}));
  const tabs='<w:tabs><w:tab w:val="center" w:pos="'+Math.round(g.width/2)+'"/><w:tab w:val="right" w:pos="'+g.width+'"/></w:tabs>';
  const tab='<w:r><w:tab/></w:r>';
  const meta=run('文件编号:',ftable)+run(m.no,font('宋体',20))+tab+run('紧急程度：',ftable)+levels.map(l=>run(l===m.level?'☑':'□',font('Segoe UI Symbol',21))+run(l+' ',ftable)).join('')+tab+run('发文时间'+m.stamp,ftable);
  parts.push(p(meta,{line:460,keep:true,f:ftable,tabs}));
  parts.push(table(col,m.rows.map((row,i)=>row.map((s,j)=>[s.split('\n').map((t,k)=>textP(t,{marks:m.rich?.rows[i][j][k],f:ftable,align:'center',line:340})).join('')])),813));
- parts.push(p(m.subjectLines.map((s,i)=>run(s,font('宋体',28,'bu'),m.rich?.title[i])).join('<w:r><w:br/></w:r>'),{f:font('宋体',28,'bu'),keep:true,together:true,before:100,after:60}),textP(m.greeting,{marks:m.rich?.greeting,keep:true,together:true}));
- const body=(s,keep=false,marks)=>textP(s,{marks,indent:isHeading(s)?0:560,align:'both',keep:keep||isHeading(s),together:isHeading(s)});
+ parts.push(p(m.subjectLines.map((s,i)=>run(s,font(titleFont,28,'bu'),m.rich?.title[i])).join('<w:r><w:br/></w:r>'),{f:font(titleFont,28,'bu'),keep:true,together:true,before:100,after:60}),textP(m.greeting,{f:bodyFont,marks:m.rich?.greeting,keep:true,together:true}));
+ const body=(s,keep=false,marks)=>textP(s,{f:bodyFont,marks,indent:isHeading(s)?0:560,align:'both',keep:keep||isHeading(s),together:isHeading(s)});
  m.body.forEach((s,i)=>parts.push(body(s,i===m.body.length-1&&!m.blocks.length,m.rich?.body[i])));
  for(const [index,b] of m.blocks.entries()){
   const marks=m.rich?.blocks[index];
@@ -136,9 +152,9 @@ return async function docx(m,nativeSong=null){
   const photo=p(pictures,{f:fsmall,align:'center',line:110,auto:true,before:50,after:40,keep:!!b.caption});
   if(b.kind==='photo'){
    parts.push(photo);
-   if(b.caption)parts.push(textP(b.caption,{marks:marks?.caption,f:fissue,align:'center',line:400}));
+   if(b.caption)parts.push(textP(b.caption,{marks:marks?.caption,f:issueFont,align:'center',line:400}));
   }else{
-   const cell=(s,n=1,left=false,keep=false,ranges)=>[textP(s,{marks:ranges,f:fissue,align:left?'left':'center',line:380,keep}),n];
+   const cell=(s,n=1,left=false,keep=false,ranges)=>[textP(s,{marks:ranges,f:issueFont,align:left?'left':'center',line:380,keep}),n];
    const rows=[[cell('专业：',1,false,true),cell(b.trade,3,false,true,marks?.trade)],[cell('图纸名称：',1,false,true),cell(b.drawing,1,false,true,marks?.drawing),cell('图纸点位',1,false,true),cell(b.place,1,false,true,marks?.place)]];
    if(pictures)rows.push([[photo,4]]);
    for(const [label,value] of [['问题：',b.problem],['建议：',b.advice]]){
@@ -151,7 +167,7 @@ return async function docx(m,nativeSong=null){
  if(m.closing)parts.push(body(m.closing,true,m.rich?.closing));
  m.attachments.forEach((s,i)=>parts.push(body(s,true,m.rich?.attachments[i])));
  // One centered paragraph keeps company, branch and date on the same axis and page.
- parts.push(textP(m.sign.join('\n'),{marks:fmt.join(m.sign,m.rich?.sign),line:480,align:'center',left:Math.max(0,g.width-Math.round(280*m.signWidth)),together:true,before:520}));
+ parts.push(textP(m.sign.join('\n'),{f:bodyFont,marks:fmt.join(m.sign,m.rich?.sign),line:480,align:'center',left:Math.max(0,g.width-Math.round(280*m.signWidth)),together:true,before:520}));
  }
  const id=links.find(r=>r[1]==='header')?.[0];
  const hdr=id?'<w:headerReference w:type="default" r:id="rId'+id+'"/>':'';
@@ -169,10 +185,10 @@ return async function docx(m,nativeSong=null){
  // Keep both the original DrawingML page-number box and its VML fallback.
  if(hasFooter)files.push(['word/footer1.xml',xml+(m.project?'<w:ftr '+ns+'>'+p(footer,{align:'center',line:300,f:ffoot})+'</w:ftr>':footerXml.split('%%FIELDS%%').join(footer))]);
  const styles=m.project?['Title','Heading1','Heading2'].map((id,i)=>`<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${i?'heading '+i:'Title'}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/>${i?'<w:outlineLvl w:val="'+(i-1)+'"/>':''}</w:pPr></w:style>`).join(''):'';
- const base=m.project?font(m.family,m.size*2):fbody;
+ const base=m.project?font(fmt.faces.name(m.typography?.body,m.family),m.size*2):bodyFont;
  files.push(['word/styles.xml',xml+`<w:styles xmlns:w="${wns}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${base}</w:style>${styles}<w:style w:type="paragraph" w:styleId="Footer"><w:name w:val="footer"/><w:basedOn w:val="Normal"/><w:pPr><w:snapToGrid w:val="0"/><w:jc w:val="left"/></w:pPr>${ffoot}</w:style></w:styles>`]);
  files.push(['word/settings.xml',xml+`<w:settings xmlns:w="${wns}">${m.embed?'<w:embedTrueTypeFonts/>':''}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`]);
- if(m.embed)await addFonts(files,links,nativeSong);
+ if(m.embed)await addFonts(files,links,nativeSong,m);
  files.push(['_rels/.rels',rels([[1,'officeDocument','word/document.xml']])],['word/_rels/document.xml.rels',rels(links)]);
  const types=[['document','document.main'],['styles','styles'],['footer1','footer'],['settings','settings']];
  if(!hasFooter)types.splice(2,1);

@@ -1,7 +1,7 @@
 /* Original-file view, with the normal form kept intact underneath. */
 #importWord{font-weight:600;color:var(--wine)}
-#importWord svg{color:#174e74}
-body.dragWord:after{content:'松开导入 Word · 原件保留';position:fixed;inset:12px;background:rgba(244,249,252,.94);border:2px dashed var(--wine);color:var(--wine);font-weight:600;font-size:20px;display:grid;place-items:center;pointer-events:none;z-index:30;border-radius:12px}
+#importWord svg{color:var(--wine)}
+body.dragWord:after{content:'松开导入 Word · 原件保留';position:fixed;inset:12px;background:var(--pane);border:2px dashed var(--wine);color:var(--wine);font-weight:600;font-size:20px;display:grid;place-items:center;pointer-events:none;z-index:30;border-radius:12px}
 body.reading #entry,body.reading #draftHeading,body.reading #open,body.reading #save,body.reading #export,body.reading #fresh,body.reading #sheets,body.reading #draftFooter,body.reading #pages,body.reading #saved{display:none}
 body:not(.reading) .original{display:none}
 #wordPanel>.heading{margin:0 0 12px}#wordPanel .heading h2{white-space:nowrap}
@@ -15,11 +15,11 @@ body:not(.reading) .original{display:none}
 #inspection{margin:0;padding:9px 0;border-bottom:1px solid var(--line)}
 #issueCount{font-size:12px;color:var(--sub);font-weight:400}
 #detailsBody{padding:5px 0 6px;font-size:13px;line-height:1.7}
-#diagnostics{color:#8d5227;margin:5px 0}#diagnostics p{margin:4px 0}
+#diagnostics{color:var(--warning);margin:5px 0}#diagnostics p{margin:4px 0}
 #styleSummary{margin:7px 0}
-#markExamples{font-size:12px;overflow-wrap:anywhere;line-height:1.65;color:#384958}
-#markExamples p{margin:0 0 6px}#markExamples ins{text-decoration:none;color:#216649;background:#def5e7}#markExamples del{color:#994122}
-.wordTools{display:flex;align-items:center;gap:8px;position:sticky;top:-1px;padding:11px 0;background:#fff;z-index:2}
+#markExamples{font-size:12px;overflow-wrap:anywhere;line-height:1.65;color:var(--sub)}
+#markExamples p{margin:0 0 6px}#markExamples ins{text-decoration:none;color:#216649;background:#def5e7}#markExamples del{color:var(--danger)}
+.wordTools{display:flex;align-items:center;gap:8px;position:sticky;top:43px;padding:11px 0;background:var(--pane);z-index:2}
 #wordSearch{flex:1;height:34px;padding:0 9px;font-size:13px;-webkit-appearance:none}
 #changedOnly{font-size:12px;padding:0 10px;height:34px}
 #changedOnly[aria-pressed="true"]{border-color:var(--wine);color:var(--wine);background:var(--soft)}
@@ -43,15 +43,15 @@ body:not(.reading) .original{display:none}
 #wordPaper td{border:.5pt solid #333;padding:3pt;vertical-align:middle}
 #wordPaper img{display:inline-block;max-width:100%;height:auto;vertical-align:middle;object-fit:contain}
 #wordPaper .noImage{font:10pt sans-serif;color:#59636e}
-#sourceNotice{color:#536070}
-#wordLabel{font-size:12px;color:#616972;white-space:nowrap}
+#sourceNotice{color:var(--sub)}
+#wordLabel{font-size:12px;color:var(--sub);white-space:nowrap}
 @media(max-width:1100px){.actions{gap:4px}.actions button{padding:0 9px}#saved{margin-left:0}}
 @media(max-width:973px){#saved{display:none}.actions svg{display:none}.actions{gap:2px}.actions button{font-size:13px}.brand{gap:8px}}
 @media(max-width:760px){#wordLabel{display:none}.top .actions{flex-wrap:wrap}.wordTools{position:static}#sourceNotice{font-size:11px}.actions button{padding:0 7px}.actions .primary{padding:0 10px}}
 @media(max-width:480px){.actions button{font-size:12px;padding:0 5px}.actions .primary{padding:0 7px}.top{padding:8px 10px;gap:5px}.actions{gap:2px}.wordTools{gap:6px}}
-#wordTabs{display:flex;gap:3px;padding:3px;margin:15px 0 2px;background:#f2f4f6;border-radius:8px}
-#wordTabs button{background:transparent;color:#536170;height:31px;border:0;border-radius:6px;padding:0 6px;font-size:13px;flex:1}
-#wordTabs button[aria-pressed=true]{background:#fff;box-shadow:0 1px 3px #14324d20;color:var(--wine);font-weight:600}
+#wordTabs{display:flex;gap:3px;padding:3px;margin:15px 0 2px;background:var(--subtle);border-radius:8px}
+#wordTabs button{background:transparent;color:var(--sub);height:31px;border:0;border-radius:6px;padding:0 6px;font-size:13px;flex:1}
+#wordTabs button[aria-pressed=true]{background:var(--soft);box-shadow:0 1px 3px #14324d20;color:var(--wine);font-weight:600}
 #wordPaper table.wordHeader td{padding:2pt 1pt}
 #wordPaper table.wordHeader tr{height:40pt}
 #wordPaper .letterMeta{letter-spacing:-.08pt}

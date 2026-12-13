@@ -35,7 +35,7 @@ const projectPreview=(()=>{
   let value=label?'<b>'+part(label[0])+'</b>'+part(s.slice(label[0].length),label[0].length):part(s);
   if(b.handLines)value=value.replace(/_{4,}/g,'<span class="song">$&</span>');
   const seq=b.list&&!continued?' data-seq="'+b.list.n+'."':'';
-  return `<div class="docP${b.bold?' docBold':''}${b.font==='宋体'?' song':''}${b.rule?' docRule':''}${b.role==='receipt'?' docReceipt':''}" data-field="${b.field}"${tag}${seq} style="${style}">${value}</div>`;
+  return `<div class="docP${b.role==='title'?' docMainTitle':''}${b.bold?' docBold':''}${b.font==='宋体'?' song':''}${b.rule?' docRule':''}${b.role==='receipt'?' docReceipt':''}" data-field="${b.field}"${tag}${seq} style="${style}">${value}</div>`;
  }
  function tableOpen(b){
   const sum=b.widths.reduce((a,x)=>a+x,0);
@@ -67,6 +67,7 @@ const projectPreview=(()=>{
   return '<table class="workTable song"><colgroup>'+cols+'</colgroup>'+rows.join('')+'</table>'+(b.note?'<div class="workNote song">'+esc(b.note)+'</div>':'');
  }
  function single(b){
+  if(b.type==='photoLine')return '<div data-field="wfphotos" style="text-align:center;line-height:0;height:'+b.line/20+'pt">'+b.pics.map(({photo,w,h})=>'<img alt="现场照片" src="'+photoURL(photo)+'" style="vertical-align:middle;width:'+w/20+'pt;height:'+h/20+'pt">').join(' ')+'</div>';
   if(b.type==='sheetPage')return workTable(b);
   if(b.type==='form')return tableOpen(b)+b.rows.map((_,i)=>row(b,i)).join('')+'</table>';
   if(b.type==='contractSign')return '<div class="contractSign song" data-field="ctsign">'+b.signature.map(side=>'<div>'+side.map(s=>'<div>'+esc(s)+'</div>').join('')+'</div>').join('')+'</div>';
@@ -74,6 +75,7 @@ const projectPreview=(()=>{
   return paragraph(b);
  }
  function render(m,target){
+  personalFonts.apply(m);
   const desk=$('desk'),oldY=desk.scrollTop,oldX=desk.scrollLeft,g=m.geo,px=layout.units.px(1);
   const room=(g.h-g.printTop-g.safeBottom)*px-2,measure=$('measure');
   measure.style.width=g.width*px+'px';

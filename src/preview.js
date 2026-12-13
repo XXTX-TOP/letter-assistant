@@ -77,6 +77,7 @@ function resumePoint(plan,source,length){
 function render(target,m){
  if(projectUI?.active)return projectUI.render(target);
  if(!m)m=model();
+ personalFonts.apply(m);
  releasePhotos();
  const desk=$('desk'),oldY=desk.scrollTop,oldX=desk.scrollLeft;
  const g=m.geo,px=layout.units.px(1),room=(g.h-g.t-g.safeBottom)*px-.5,measure=$('measure');

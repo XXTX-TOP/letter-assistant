@@ -9,12 +9,17 @@ native = '--macos' in sys.argv
 if native:
     dist = dist/'macos'
 dist.mkdir(parents=True,exist_ok=True)
-parts = ('header.html','layout.js','marks.js','letter.js','rectification.js','maintenance.js','request.js','daily.js','contract-text.js','contract.js','contract-print.js','forms.js','forms-layout.js','catalog.js','project.js','project-docx.js','preview.js','project-preview.js','docx.js','song-face.js','song.js',
+parts = ('header.html','layout.js','font-library.js','marks.js','letter.js','rectification.js','maintenance.js','request.js','daily.js','contract-text.js','contract.js','contract-print.js','resident.js','forms.js','forms-layout.js','catalog.js','project.js','project-docx.js','preview.js','project-preview.js','docx.js','song-face.js','personal-fonts.js','song.js',
          'vendor/inflate.js','word-archive.js','word-style.js','word-forms.js','word-source.js','word-letter.js',
-         'word-review.js','word-view.js','marks-ui.js','editor.js','word-editor.js','daily-ui.js','contract-ui.js','forms-ui.js','project-special.js','project-editor.js')
+         'word-review.js','word-view.js','marks-ui.js','workspace.js','editor.js','word-editor.js','daily-ui.js','contract-ui.js','forms-ui.js','project-special.js','project-editor.js')
+if native:
+    parts += ('mac-workspace.js',)
 html='\n'.join((src/p).read_text(encoding='utf-8') for p in parts)+'\n</script>\n</body>\n</html>\n'
 version=json.loads((root/'.codex-plugin/plugin.json').read_text(encoding='utf-8'))['version']
 html=html.replace('%%VERSION%%',version)
+html=html.replace('%%FACES%%',json.dumps(json.loads((src/'faces.json').read_text(encoding='utf-8')),ensure_ascii=False,separators=(',',':')))
+for token,name in [('WORKSPACE_CSS','workspace.css'),('WORKSPACE_NAV','workspace-nav.html'),('WORKSPACE_ICONS','workspace-icons.svg')]:
+    html=html.replace('%%'+token+'%%',(src/name).read_text(encoding='utf-8'))
 html=html.replace('%%WORD_CSS%%',(src/'word-panel.css').read_text(encoding='utf-8'))
 html=html.replace('%%WORD_PANEL%%',(src/'word-panel.html').read_text(encoding='utf-8'))
 html=html.replace('%%PROJECT_UI%%',(src/'project-panel.html').read_text(encoding='utf-8'))
@@ -27,6 +32,7 @@ for name,path in [('CTANNUAL',src/'assets/contract-service.jpg'),('CTJOB',src/'a
     else:
         html=html.replace(token,b64encode(path.read_bytes()).decode('ascii'))
 if native:
+    html=html.replace('</style>',(src/'mac-workspace.css').read_text(encoding='utf-8')+'\n</style>',1)
     html=html.replace('font-src data:;', 'font-src letterfont:;')
     assert 'data:font/' not in html
     assert all('letterfont://local/'+key in html for key in ('Song','Fang'))
@@ -41,6 +47,6 @@ if '--daily' in sys.argv and not native:
 if '--contract' in sys.argv and not native:
     (dist/'Contract.html').write_text(html.replace('<body>', '<body data-start="项目合同">', 1), encoding='utf-8')
 if '--forms' in sys.argv and not native:
-    for file,kind in [('Engineering','工程进度记录表'),('Incident','突发事件处理记录表'),('Ticket','工作报事单')]:
+    for file,kind in [('Engineering','工程进度记录表'),('Incident','突发事件处理记录表'),('Ticket','工作报事单'),('Notices','电梯保养通知')]:
         (dist/(file+'.html')).write_text(html.replace('<body>', f'<body data-start="{kind}">', 1), encoding='utf-8')
 print('Built',len(html),'characters')

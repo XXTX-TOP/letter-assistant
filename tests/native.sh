@@ -6,10 +6,12 @@ trap 'rm -rf "$base"' EXIT
 python3 tests/native.py "$base"
 swiftc -parse-as-library -O -target "$(uname -m)-apple-macos11.0" \
   -module-cache-path "$base/cache" -framework Cocoa -framework WebKit \
-  "$base/main.swift" packaging/Updates.swift -o "$base/NativeQA"
+  "$base/main.swift" packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/Updates.swift -o "$base/NativeQA"
 node - "$base" <<'JS'
 const p=require('./src/project.js'),fs=require('fs'),path=require('path');
-for(const [key,kind] of Object.entries({ticket:'工作报事单',contract:'项目合同',incident:'突发事件处理记录表',progress:'工程进度记录表'})){
+const {kinds,codes}=require('./src/resident.js');
+const notices=Object.fromEntries(kinds.map((kind,i)=>[codes[i],kind]));
+for(const [key,kind] of Object.entries({...notices,ticket:'工作报事单',contract:'项目合同',incident:'突发事件处理记录表',progress:'工程进度记录表'})){
   const d=p.blank(kind);
   if(key==='ticket'){
     Object.assign(d.sheet,{subject:'示例报事单',place:'示例地点',issue:'核对现场，核对现场',impact:'使用体验'});
@@ -18,7 +20,7 @@ for(const [key,kind] of Object.entries({ticket:'工作报事单',contract:'项�
   fs.writeFileSync(path.join(process.argv[2],'input-'+key+'.json'),JSON.stringify(d));
 }
 JS
-(cd "$base" && for key in ticket contract incident progress; do ./NativeQA "$key"; done)
+(cd "$base" && for key in ticket contract incident progress Lift Pest Pause Water Decor; do ./NativeQA "$key"; done)
 python3 - "$base" <<'PY'
 import sys
 from pathlib import Path
@@ -26,7 +28,7 @@ from zipfile import ZipFile
 from xml.etree import ElementTree as ET
 w='{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
 docs=list(Path(sys.argv[1]).glob('test-*.docx'))
-assert len(docs)==4
+assert len(docs)==9
 for d in docs:
     with ZipFile(d) as z:
         assert z.testzip() is None
@@ -35,5 +37,5 @@ for d in docs:
             colored=[r for r in doc.iter(w+'r') if r.find(f'./{w}rPr/{w}color[@{w}val="FF0000"]') is not None]
             assert len(colored)==1 and ''.join(colored[0].itertext())=='核对现场'
             assert all(colored[0].find(w+'rPr/'+w+name) is not None for name in ('b','u'))
-print('Native WebKit DOCX/PDF integration passed on four templates')
+print('Native WebKit DOCX/PDF integration passed on nine templates')
 PY

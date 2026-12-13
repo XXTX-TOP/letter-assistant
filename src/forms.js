@@ -4,6 +4,7 @@ const workForms=(()=>{
  const node=typeof module!=='undefined'&&module.exports;
  const {clean,dateOK}=node?require('./letter.js'):letterTools;
  const currency=node?require('./contract.js'):projectContract;
+ const resident=node?require('./resident.js'):residentNotices;
  const incident='突发事件处理记录表',ticket='工作报事单';
  const sections={summary:'事件综述',actions:'采取措施',result:'处理结果',conclusion:'结论'};
  const notice='备注：本表所称突发事件指辖区内的治安刑事案件、交通事故、意外事件、紧急事件、大面积非计划停水停电事件、车辆非正常受损、煤气泄漏等事件。';
@@ -42,11 +43,13 @@ const workForms=(()=>{
   area:'区域',current:'现有设施或现状',issue:'存在问题',impact:'影响',purpose:'申请目的',target:'实施对象',action:'作业方式',
   scope:'拟实施范围',content:'主要工作内容',requirements:'材料、设备及施工要求',inspect:'重点检查',verify:'需确认符合使用要求的对象'},
   {multi:['scope','content','requirements','inspect'],guide:'工作报事单 资金来源 缓急程度 情况描述 报事原因 现场核实及报价 完工检查'});
+ for(const [kind,def] of resident.defs)define(0,kind,def.labels,def);
  const engineering=[...records.values()].filter(x=>x.id>=45);
- const dates=new Set(['day','applicationDate','acceptanceDate','leaderDate','contractorDate']);
+ const dates=new Set([...resident.dayFields,'day','applicationDate','acceptanceDate','leaderDate','contractorDate']);
  const empty=labels=>Object.fromEntries(Object.keys(labels).map(k=>[k,'']));
- function blank(kind){
+ function blank(kind,paper=false){
   const def=records.get(kind);
+  if(def.resident)return resident.blank(kind,paper);
   const row={...empty(def.labels)};
   if(def.columns)row.entries=[];
   if(def.photo)row.photos=[];
@@ -55,7 +58,7 @@ const workForms=(()=>{
  const entry=def=>empty(def.columns);
  const check=(ok,s)=>{if(!ok)throw Error(s)};
  const own=(o,k)=>Object.hasOwnProperty.call(o,k);
- const limit=(def,key,row=false)=>row?key==='content'?400:100:def.multi?.includes(key)?12000:dates.has(key)?10:key==='time'?5:['paid','due'].includes(key)?15:140;
+ const limit=(def,key,row=false)=>def.resident?resident.dayFields.has(key)?10:resident.times.has(key)?5:/^(?:item\d|intro|thanks|cleanup|access|cooperate|blessing)$/.test(key)?480:96:row?key==='content'?400:100:def.multi?.includes(key)?12000:dates.has(key)?10:key==='time'?5:['paid','due'].includes(key)?15:140;
  const photoCount=12,photoBytes=70*1024*1024;
  const checkedPictures=new WeakSet();
  function picture(pic){
@@ -74,6 +77,7 @@ const workForms=(()=>{
   return {digits:currency.cash(n),upper:currency.uppercase(n),n};
  }
  function issues(def,q){
+  if(def.resident)return resident.issues(def.kind,q);
   const problems=[],notes=[];
   if(def.id===50){
    const due=refund(q.due),paid=refund(q.paid);
@@ -101,7 +105,8 @@ const workForms=(()=>{
     const value=clean(s).replace(/\t/g,' ');
     check((!row&&def.multi?.includes(k))||!value.includes('\n'),'请在单行栏中填写一行文字。');
     if(!row&&dates.has(k))check(!value||dateOK(value),'请核对表内日期。');
-    if(k==='time')check(!value||/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value),'请使用 24 小时制时分。');
+    if(def.resident&&resident.choices[k])check(own(resident.choices[k],value),'通知选项无效。');
+    if(k==='time'||def.resident&&resident.times.has(k))check(!value||/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value),'请使用 24 小时制时分。');
     target[k]=value;
    }
    return target;
@@ -130,6 +135,7 @@ const workForms=(()=>{
  }
  function fileName(d){
   const def=records.get(d.kind),q=d.sheet;
+  if(def.resident)return [q.workDate||q.firstDay||q.issued,q.room||q.place||q.holiday,d.kind].filter(Boolean).join('-');
   return [def.code,def.id===12?q.day.replace(/-/g,''):def.id?q.project.trim():q.subject.trim(),d.kind].filter(Boolean).join('-');
  }
  const show=(s,n=8)=>s.trim()||'_'.repeat(n);
@@ -141,6 +147,6 @@ const workForms=(()=>{
    ['h1',ticketHeadings[1]],['scope','拟实施范围：'+v('scope')+'。'],['content','主要工作内容：'+v('content')+'。'],['requirements','材料、设备及施工要求：'+v('requirements')+'。'],
    ['h2',ticketHeadings[2]],['quote',ticketQuote],['h3',ticketHeadings[3]],['inspect','完工后按确认的方案核对实际完成范围及工程量，重点检查'+v('inspect')+'，确认'+v('verify')+'符合使用要求。']];
  }
- return {records,engineering,incident,ticket,sections,ticketHeadings,ticketText,ticketQuote,notice,blank,entry,limit,dates,normalize,style,issues,refund,photoCount,photoBytes,picture,fileName};
+ return {records,resident,engineering,incident,ticket,sections,ticketHeadings,ticketText,ticketQuote,notice,blank,entry,limit,dates,normalize,style,issues,refund,photoCount,photoBytes,picture,fileName};
 })();
 if(typeof module!=='undefined')module.exports=workForms;

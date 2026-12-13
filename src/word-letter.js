@@ -52,6 +52,32 @@ const wordLetter=(()=>{
   ensure(subject||body,'没有可导入的主题或正文。');
   return validateDraft({...defaults(),version:1,level:'普通',sync:true,embed:true,subject,to,body,blocks:[]});
  }
+ // Unlike importing a file, pasting should not silently change the number,
+ // replace images, invent a recipient or treat a signature date as the issue date.
+ function parsePastedLetter(raw){
+  const a=lines(raw.replace(/^\uFEFF/,'')).map(s=>s.replace(/^#\s+/,'')),out={};
+  const banner=a[0]==='工作联系函';
+  if(banner)a.shift();
+  ensure(a.length,'请补充函件正文。');
+  if(banner||/^(?:主题\s*[:：]|关于.+(?:函|建议|事宜|通知|申请)$)/.test(a[0]))out.subject=stripSubject(a.shift());
+  if(a.length>1&&(/^致\s*[:：]/.test(a[0])||/^(?:尊敬的|各位|.{1,60}(?:公司|中心|管理处|项目部|部门|办公室|委员会|集团|领导|单位|先生|女士)).*[：:]$/.test(a[0])))out.to=stripTo(a.shift());
+  if(a.length>1&&/^\d{4}\s*[年./-]\s*\d{1,2}\s*[月./-]\s*\d{1,2}\s*日?$/.test(a.at(-1))){
+   out.signDate=date(a.pop());ensure(out.signDate,'请核对落款日期。');
+  }
+  if(a.length>1&&/^[\u3400-\u9fffA-Za-z\d·（）() —-]{1,64}(?:有限公司|分公司|服务中心|办公室|物业管理处|项目部|业主委员会)$/.test(a.at(-1))){
+   const unit=a.pop();
+   if(/分公司$/.test(unit)&&a.length>1&&/公司$/.test(a.at(-1))){out.branch=unit;out.org=a.pop()}
+   else if(/服务中心$/.test(unit)&&a.length>2&&/分公司$/.test(a.at(-1))&&/公司$/.test(a.at(-2))){
+    throw Error('识别到公司、分公司和服务中心三行落款。请去掉落款后粘贴正文，再在“发文与落款”中选择发文单位，或导入 Word 保留原稿。');
+   }else{out.org=unit;out.branch=''}
+  }
+  if(a.length>1&&/^(?:特此(?:函达|致函|函告|通知)|此致|敬请|请予协调|感谢配合|顺颂)[^！。]{0,45}[！。!]*$/.test(a.at(-1)))out.closing=a.pop();
+  ensure(a.length,'未识别到正文，请把正文单独放在下一行。');
+  out.body=a.join('\n');
+  for(const [k,max] of Object.entries({subject:180,to:90,body:50000,org:70,branch:50,closing:300}))
+   ensure(!(k in out)||out[k].length<=max,'识别到的内容超长，请核对标题、单位与正文的换行。');
+  return out;
+ }
  function metadata(m){
   const d={...defaults(),version:1,level:'普通',embed:true,sync:true,to:'',blocks:[]};
   const meta=m.meta.text(),rows=m.header.rows;
@@ -206,5 +232,5 @@ const wordLetter=(()=>{
   d.body=before.join('\n');d.afterTable=after.join('\n');d.confirmation=confirm.join('\n');
   return projectDocs.normalize(d);
  }
- return {image,release,parseText,convert,dateNotes,requestDraft};
+ return {image,release,parseText,parsePastedLetter,convert,dateNotes,requestDraft};
 })();

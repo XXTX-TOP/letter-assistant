@@ -23,8 +23,23 @@ function remember(){
   if(!$('state').dataset.warned){$('state').dataset.warned=1;notify('浏览器存储受限或图片较大，自动恢复时可能仍是旧稿。请点“保存草稿”保留完整内容。')}
  }
 }
+const letterCenter=$('letterCenter');
+for(const {center} of residentNotices.centers)letterCenter.add(new Option(center,center));
+function syncLetterCenter(){
+ const org=$('org').value,dept=$('branch').value;
+ letterCenter.value=org===defaults().org&&dept===defaults().branch?'company':
+  !dept&&residentNotices.centers.some(row=>row.center===org)?org:'';
+}
 function changed(e){
  const field=e&&e.target;
+ if(field===letterCenter){
+  if(!letterCenter.value){$('org').focus();return}
+  const original=letterCenter.value==='company';
+  $('org').value=original?defaults().org:letterCenter.value;
+  $('branch').value=original?defaults().branch:'';
+  notify('已切换发文单位，请核对编号前缀和经办人。');
+ }
+ if(field===$('org')||field===$('branch'))syncLetterCenter();
  $('report').hidden=true;
  if(field?.id==='template'){
   const profile=layout.profiles[field.value];
@@ -44,11 +59,13 @@ $('follow').onchange=()=>followInput('body');
 window.addEventListener('pagehide',()=>{if(revision)remember()});
 function ready(){if(pending){notify('图片正在载入，请稍候。');return false}return true}
 function restore(d){
+ workspace.resetPaste();
  formatUI.load(d,false);
  $('report').hidden=true;
  savedRevision=-1;failedPhotoBytes=0;resetMetrics();
  const def=defaults();
  for(const k of ids)$(k).value=d[k]??def[k];
+ syncLetterCenter();
  $('sync').checked=d.sync!==false;$('embed').checked=d.embed!==false;
  for(const el of document.querySelectorAll('[name=level]'))el.checked=el.value===(d.level||'普通');
  blocks=d.blocks||[];$('attachdetails').open=!!(blocks.length||d.attachment);$('more').open=!$('sync').checked;
@@ -168,7 +185,7 @@ $('export').onclick=async()=>{
  btn.disabled=true;btn.textContent='正在生成…';
  try{
   const snapshot=revision;
-  await songReady;await document.fonts.ready;
+  await songReady;if(!await personalFonts.ready(false,m))return;
   if(snapshot!==revision)return notify('内容已变动，请重新导出。');
   cancelAnimationFrame(renderTimer);render('',m);
   const issues=reviewLayout(m);
@@ -177,7 +194,8 @@ $('export').onclick=async()=>{
    if(!confirm('未加载可嵌入的 SimSun 宋体。使用内置备用宋体 Letter Song 导出吗？取消后可选择本机宋体。'))return;
    allowFallback=true;
   }
-  const blob=await docx(m);download(blob,name);remember();notify(m.seq?'已生成 Word 文件，请核对签发信息与分页。':'已生成 Word 文件，流水号留空供补填。')}
+  const blob=await docx(m);if(snapshot!==revision||projectUI.active)return notify('内容已变动，请重新导出。');
+  download(blob,name);remember();notify(m.seq?'已生成 Word 文件，请核对签发信息与分页。':'已生成 Word 文件，流水号留空供补填。')}
  catch(err){notify('生成失败，请先保存草稿，并检查图片是否完整。');console.error(err)}finally{btn.disabled=false;btn.innerHTML=html}
 };
 window.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();$(document.body.classList.contains('reading')?'saveWord':'save').click()}});

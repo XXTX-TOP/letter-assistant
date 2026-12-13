@@ -47,31 +47,102 @@ projectUI=(()=>{
   for(const name of names)button(name,name===kind,results,()=>choose(name)).title=items.get(name).guide;
   $('typeCount').textContent=names.length?'显示 '+names.length+' 种，共 '+items.size+' 种。切换文种会保留各自草稿。':'没有匹配的文种。试试“通知”或“报告”。';
  }
- function browse(show){
-  $('chooseType').setAttribute('aria-expanded',String(show));visible('browseTypes',show);
-  if(show){group=items.get(kind).group;$('typeFilter').value='';list();$('typeFilter').focus()}
+ function browse(show,search=false){
+  $('chooseType').setAttribute('aria-expanded',String(show));visible('browseTypes',show);visible('quickTypes',!show);
+  $('chooseType').querySelector('span').textContent=show?'常用模板':'全部模板';
+  if(!search)$('typeFilter').value='';
+  if(show){
+   group=items.get(kind).group;list();$('browseTypes').scrollTop=0;
+   if(!search)$('typeFilter').focus();
+  }
  }
  $('chooseType').onclick=()=>browse($('browseTypes').hidden);
- $('typeFilter').oninput=list;
+ $('typeFilter').oninput=()=>browse(!!$('typeFilter').value.trim(),true);
  $('typeFilter').onkeydown=e=>{
-  if(e.key==='Escape'){browse(false);$('chooseType').focus()}
-  else if(e.key==='Enter')$('typeList').querySelector('button')?.click();
+  if(e.isComposing)return;
+  if(e.key==='Escape'&&!$('browseTypes').hidden){e.preventDefault();browse(false)}
+  else if(!$('browseTypes').hidden){
+   if(e.key==='Enter')$('typeList').querySelector('button')?.click();
+   else if(e.key==='ArrowDown'){e.preventDefault();$('typeList').querySelector('button')?.focus()}
+  }
  };
  $('projectLook').onclick=()=>$('look').click();
+ // Built-in sites are not part of the user's writable profile list. Only a
+ // deliberate selection edits the current draft. Existing files open unchanged.
+ const notices=workForms.resident,centers=notices.centers,siteSelect=$('centerChoice');
+ for(const {project,center} of centers){
+  siteSelect.add(new Option(center,center));
+  $('centerNames').append(new Option(center,center));
+  $('siteNames').append(new Option(project,project));
+ }
+ function reflectCenter(d){
+  const resident=notices.kinds.includes(d.kind);
+  const available=resident||(!d.sheet&&!d.contract&&!d.daily&&!api.isMeeting(d));
+  visible('centerPicker',available);
+  if(!available)return;
+  const unit=resident?d.sheet.issuer:d.request?projectRequest.center(d.request):d.issuer;
+  const next=centers.some(v=>v.center===unit)?unit:'';
+  if(next!==siteSelect.value)siteSelect.value=next;
+ }
+ siteSelect.onchange=()=>{
+  const selected=centers.find(row=>row.center===siteSelect.value),d=get();
+  const resident=notices.kinds.includes(d.kind);
+  if(!selected){
+   (resident?form.querySelector('[data-sheet="issuer"]'):d.request?$('requestCenter'):$('docIssuer')).focus();
+   return;
+  }
+  const {project,center}=selected;
+  const previous=resident?d.sheet.issuer:d.request?projectRequest.center(d.request):d.issuer;
+  const change=previous&&previous!==center&&!previous.includes(project);
+  const custom=previous&&!centers.some(v=>[v.center,v.project+'物业服务中心'].includes(previous))&&previous!=='深圳市北方物业管理有限公司';
+  if(resident){
+   const changes=notices.applyCenter(d.kind,d.sheet,selected);
+   if((custom||changes.warnings.length)&&!confirm('将落款改为“'+center+'”。'+changes.warnings.join('')+'继续吗？'))return reflectCenter(d);
+   for(const [key,value] of Object.entries(changes.values)){
+    const el=form.querySelector('[data-sheet="'+key+'"]');
+    if(el&&el.value!==value){el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}))}
+   }
+   if(change&&d.sheet.photos?.length)notify('已切换落款，请逐张核对现场照片。');
+  }else if(d.request){
+   if((custom||d.request.project&&d.request.project!==project)&&(d.number||d.request.serial||custom)){
+    if(!confirm('将更改项目及项目署名，并清除旧的自定文号和流水号。原有公司、分公司、正文及金额均保留，请核对。继续吗？'))return reflectCenter(d);
+    input('number').value='';$('requestSerial').value='';
+   }
+   $('requestCenter').value=center;$('requestProject').value=project;
+   $('requestProject').dispatchEvent(new Event('input'));
+  }else{
+   const standard=input('dept').value==='湖南分公司'&&d.issuer==='深圳市北方物业管理有限公司';
+   if((custom||change&&[d.contact,d.number,d.rect?.room,d.rect?.phone].some(Boolean))&&
+    !confirm('将替换署名单位，原有正文、房号、电话和文号均保留，请逐项核对。继续吗？'))return reflectCenter(d);
+   input('issuer').value=center;
+   if(standard)input('dept').value='';
+   if(!d.rect)input('to').value=notices.greeting(d.to,project);
+   changedDoc('issuer');
+  }
+  if(change)notify('已切换为'+center+'，请核对楼栋、日期、电话和正文。');
+ };
  function refreshPicker(){
   $('quickTypes').replaceChildren();
   const eng=workForms.engineering.some(f=>f.kind===kind);
   for(const name of pins){
-   if(items.get(name).group==='工程管理表单')continue;
+   if(items.get(name).group==='工程管理表单'||items.get(name).group===workForms.resident.group)continue;
    const b=button(name===workForms.incident?'突发事件':name,kind===name,$('quickTypes'),()=>choose(name));
    if(name===workForms.incident){b.title=name;b.setAttribute('aria-label',name)}
   }
+  const notices=workForms.resident,resident=notices.kinds.includes(kind);
+  const residentButton=button(notices.group,resident,$('quickTypes'),()=>{
+   if(resident){workspace.leave();return $('residentKind').focus()}
+   const recent=read(prefix+'lastResident');
+   choose(notices.kinds.includes(recent)?recent:notices.lift);
+  });
+  residentButton.id='residentButton';residentButton.setAttribute('aria-label',notices.group);
   const engineeringButton=button('工程管理表单',eng,$('quickTypes'),()=>{
-   if(eng)return $('sheetChoose').focus();
+   if(eng){workspace.leave();return $('sheetChoose').focus()}
    const recent=read(prefix+'lastEngineering');
    choose(workForms.engineering.find(f=>f.kind===recent)?.kind||workForms.engineering[0].kind);
   });
   engineeringButton.id='engineeringButton';engineeringButton.setAttribute('aria-label','工程管理表单');
+  workspace.arrange();
   $('categoryName').textContent=items.get(kind).group+'　/　'+kind;
   $('docName').textContent=kind;
   visible('blankForm',pins.includes(kind)&&active());
@@ -120,7 +191,7 @@ projectUI=(()=>{
  }
  function choose(name,supplied=null,discard=false,variant=''){
   if(!items.has(name))return false;
-  if(name===kind&&!supplied&&!variant){browse(false);return true}
+  if(name===kind&&!supplied&&!variant){browse(false);workspace.leave();return true}
   if(!discard&&!canSwitch())return false;
   let d=supplied,recovered=false;
   if(name!==original&&!d){
@@ -133,8 +204,9 @@ projectUI=(()=>{
    }else{d=api.blank(name);if(type)d.contract=projectContract.blank(type)}
   }
   cancelAnimationFrame(renderTimer);clearTimeout(saveTimer);
-  stamp++;kind=name;unwritten=!!supplied;resetMetrics();refreshPicker();
+  workspace.leave();stamp++;kind=name;unwritten=!!supplied;resetMetrics();refreshPicker();
   $('report').hidden=true;$('state').textContent=recovered?'已恢复 · '+kind:'本机离线处理';
+  if(workForms.resident.kinds.includes(kind))persist(prefix+'lastResident',kind);
   if(items.get(kind).group==='工程管理表单')persist(prefix+'lastEngineering',kind);
   if(d?.contract)persist(contractKey,d.contract.type);
   if(active())write(d);
@@ -200,16 +272,15 @@ projectUI=(()=>{
   $('quickClose').textContent=c.ends;visible('quickClose',!!c.ends);
   $('docDate').disabled=!d.showDate;
   $('dayText').textContent=d.weekday&&d.date?api.cnDate(d.date,true).slice(-3):'';
-  special.sync(d);
+  special.sync(d);reflectCenter(d);
  }
  function renderDoc(target){
   if(!active()||document.body.classList.contains('reading'))return;
   try{
    const d=api.normalize(get()),m=api.model(d);
-   special.update(d);
-   $('docCount').textContent=Array.from(d.body.replace(/\s+/g,'')).length+' 字';
-   $('bodyFont').textContent=m.family+' '+m.size+' 磅';
-   $('rowCount').textContent=d.rows.length?d.rows.length+' 行':'选填';
+   reflectCenter(d);special.update(d);
+   $('docCount').textContent=Array.from((m.resident?m.items.map(i=>i.text).join(''):d.body).replace(/\s+/g,'')).length+' 字';
+    $('rowCount').textContent=d.rows.length?d.rows.length+' 行':'选填';
    if(warned){$('report').hidden=true;warned=false}
    return projectPreview.render(m,target);
   }catch(e){
@@ -308,6 +379,10 @@ projectUI=(()=>{
   // A standalone short line followed by several labelled material lines is a subheading.
   out.body=a.map((s,i)=>items.get(d.kind).publicNotice&&i&&s.length<=28&&!/[。！？：:；]$/.test(s)&&
    /^[\u3400-\u9fff]{2,8}：/.test(a[i+1]||'')&&/^[\u3400-\u9fff]{2,8}：/.test(a[i+2]||'')&&!/^#/.test(s)?'## '+s:s).join('\n');
+  if(d.marks){
+   const marks=Object.fromEntries(Object.entries(d.marks).filter(([key])=>textMarks.lookup(out,key)===textMarks.lookup(d,key)));
+   if(Object.keys(marks).length)out.marks=marks;else delete out.marks;
+  }
   return api.normalize(out);
  }
  $('parseDraft').onclick=()=>{visible('paster',true);$('pasteText').focus()};
@@ -317,7 +392,7 @@ projectUI=(()=>{
    const d=get(),raw=$('pasteText').value,out=parseExternal(raw,d);
    if((d.title||d.body||d.to||d.closing)&&!confirm(d.daily||d.job||d.rect||d.request?'用粘贴内容替换本稿并按对应专用版式重排？请先保存需要保留的草稿。':'用粘贴内容替换标题和正文等文字栏？已有明细表将保留。'))return;
    write(out);$('pasteText').value=raw;changedDoc('title');
-   notify(d.daily?'已按六个部分提取，请核对日期、数量与协调事项。':'已提取，请核对标题、正文、署名和日期。再次点击“粘贴整篇”可查看原始文字。');
+   notify(d.daily?'已按六个部分提取，请核对日期、数量与协调事项。':'已提取，请核对标题、正文、署名和日期。再次点击“粘贴全文”可查看原始文字。');
   }catch(e){say(e)}
  };
  let profiles=[];
@@ -406,7 +481,7 @@ projectUI=(()=>{
   const btn=$(empty?'blankForm':'export'),label=btn.innerHTML,version=stamp;
   btn.disabled=true;btn.textContent='正在生成…';
   try{
-   await songReady;await document.fonts.ready;
+   await songReady;if(!await personalFonts.ready(false,get()))return;
    if(version!==stamp)return notify('内容已变动，请重新导出。');
    const m=empty?api.emptyForm(get()).m:check();if(!m)return;
    if(m.embed&&!nativeSong&&!allowFallback){
@@ -431,7 +506,7 @@ $('printPdf').onclick=async()=>{
  if(!ready()||document.body.classList.contains('reading'))return;
  const btn=$('printPdf');btn.disabled=true;
  try{
-  await songReady;await document.fonts.ready;
+  await songReady;if(!await personalFonts.ready(true,projectUI.active?projectUI.get():getDraft()))return;
   let m;
   if(projectUI.active){m=projectUI.check();if(!m)return}
   else{

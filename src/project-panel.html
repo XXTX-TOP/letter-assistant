@@ -1,26 +1,11 @@
-<section class="catalog" id="catalog" aria-label="选择文种">
- <div class="catalogHead">
-  <button type="button" id="chooseType" aria-expanded="false" aria-controls="browseTypes"><svg><use href="#grid"/></svg><span>模板库</span><i></i></button>
-  <button type="button" class="link phone" id="projectLook">查看预览</button>
-  <span id="categoryName"></span>
- </div>
- <div id="quickTypes" aria-label="常用文书"></div>
- <div id="browseTypes" hidden>
-  <input type="search" id="typeFilter" placeholder="搜索文种，如请示、整改、移交" aria-label="搜索文书模板">
-  <div id="typeGroups"></div>
-  <div id="typeList"></div><div class="hint" id="typeCount"></div>
- </div>
-</section>
 <form id="docEditor" autocomplete="off" hidden>
- <div class="heading">
-  <h2 id="docName">会议纪要</h2>
-  <div class="actions2"><button type="button" class="link" id="blankForm" title="沿用当前项目、板块名称、发文单位或会议表头。正文与数据留空。">空白 Word</button><button type="button" class="link" id="parseDraft">粘贴整篇</button></div>
- </div>
  <div id="paster" hidden>
   <label class="field"><span>粘贴已有文字</span><textarea rows="7" id="pasteText" maxlength="54000" placeholder="第一行写标题，可带称谓、正文、结语、署名单位和日期。"></textarea></label>
   <div class="hint" id="parseHint">提取后请核对各栏，原文仍在这里。</div>
   <div class="actions2"><button type="button" class="link" id="cancelPaste">收起</button><button type="button" id="fillText">提取到表单</button></div>
  </div>
+ <label id="centerPicker" class="field" hidden><span>内置客户服务中心</span><select id="centerChoice"><option value="">自填或沿用原稿落款</option></select></label>
+ <datalist id="centerNames"></datalist><datalist id="siteNames"></datalist>
  <div id="sheetFields" class="group" hidden></div>
  <div id="contractFields" class="group" hidden></div>
  <div id="dailyFields" class="group" hidden></div>
@@ -46,7 +31,7 @@
     <label class="field"><span>纸张</span><select data-request="paper" id="requestPaper"><option value="original">原稿 · 182 × 228 mm</option><option value="a4">A4 · 210 × 297 mm</option></select></label>
    </div>
    <div class="row requestIdentity">
-    <label class="field"><span>项目简称<b class="req">*</b></span><input data-request="project" id="requestProject" maxlength="48" placeholder="用于文号和落款"></label>
+    <label class="field"><span>项目简称<b class="req">*</b></span><input data-request="project" id="requestProject" list="siteNames" maxlength="48" placeholder="用于文号和落款"></label>
     <label class="field"><span>文号年份</span><input data-request="year" id="requestYear" inputmode="numeric" maxlength="4" placeholder="跟随日期"></label>
     <label class="field"><span>流水号</span><input data-request="serial" id="requestSerial" inputmode="numeric" maxlength="3" placeholder="可手写"></label>
    </div>
@@ -54,7 +39,7 @@
   </div>
   <div class="group" id="jobFields" hidden>
    <div class="row">
-    <label class="field"><span>项目名称<b class="req">*</b></span><input id="jobProject" maxlength="80" placeholder="填写项目简称"></label>
+    <label class="field"><span>项目名称<b class="req">*</b></span><input id="jobProject" list="siteNames" maxlength="80" placeholder="填写项目简称"></label>
     <label class="field"><span>统计截止日<b class="req">*</b></span><input type="date" min="1900-01-01" max="9999-12-31" id="jobDate"></label>
    </div>
   </div>
@@ -185,7 +170,7 @@
     <label class="field" id="contactField"><span id="contactLabel">联系方式</span><input data-doc="contact"></label>
    </div>
    <label class="field"><span>页码</span><select data-doc="pageStyle"><option value="none">不显示</option><option value="total">第 1 页 共 2 页</option><option value="dash">— 1 —</option></select></label>
-   <label class="check"><input type="checkbox" data-doc="embed">嵌入仿宋_GB2312 和宋体</label>
+   <label class="check"><input type="checkbox" data-doc="embed">将允许嵌入的字体保存到 Word</label>
    <button type="button" id="docSong">选择本机宋体文件（SimSun）</button>
   </div>
  </details>

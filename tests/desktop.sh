@@ -1,0 +1,31 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [[ "$(sw_vers -productVersion | cut -d. -f1)" -lt 26 ]]; then
+  echo 'Native inspector needs macOS 26 or newer'
+  exit 0
+fi
+base=$(mktemp -d "${TMPDIR:-/tmp}/letter-desktop.XXXXXXXX")
+trap 'rm -rf "$base"' EXIT
+python3 build.py --macos
+python3 tests/native.py "$base" desktop
+swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
+  -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
+  "$base/main.swift" packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/Updates.swift -o "$base/DesktopQA"
+(cd "$base" && ./DesktopQA desktop)
+python3 - "$base" <<'PY'
+import json,sys
+from pathlib import Path
+from zipfile import ZipFile
+from xml.etree import ElementTree as ET
+base=Path(sys.argv[1])
+assert (base/'desktop.pdf').read_bytes().startswith(b'%PDF')
+d=json.loads((base/'desktop.json').read_text())
+assert d['marks']['body'][0][:4]==[1,5,3,'FF0000'] and d['footerMode']=='high'
+for name,here,other in [('desktop','复核现场','查验现场'),('edited','查验现场','复核现场')]:
+    with ZipFile(base/(name+'.docx')) as z:
+        assert z.testzip() is None
+        text=''.join(ET.fromstring(z.read('word/document.xml')).itertext())
+        assert here in text and other not in text
+print('Original file and modified copy verified independently')
+PY

@@ -5,12 +5,20 @@ const wordForms=(()=>{
  const dense=s=>s.replace(/[\s\u200b]/g,'');
  const simple=s=>dense(s).replace(/[：:]$/,'');
  const keep='表内存在无法对应的内容，请使用“另存 Word”保留原稿。';
+ function paragraphKey(p){
+  return wordStyle.all(p.node,'bookmarkStart').map(n=>wordStyle.attr(n,'name')).find(s=>/^LA_[a-zA-Z]+_[a-zA-Z0-9]+$/.test(s))||'';
+ }
  function detect(m){
   const top=m.body.slice(0,4).map(p=>dense(p.text()));
   m.contractType=projectContract.variants.find(key=>top.includes(dense(projectContract.types[key].title)));
   if(m.contractType)return;
   if(!m.tables.length){
    if(top[0]===api.ticket)m.sheetKind=api.ticket;
+   const marker=m.body.length&&paragraphKey(m.body[0]);
+   if(marker){
+    const index=api.resident.codes.indexOf(marker.split('_')[1]);
+    if(index>=0)m.sheetKind=api.resident.kinds[index];
+   }
    return;
   }
   const first=m.tables[0].rows[0]?.map(c=>simple(c.text()));
@@ -130,7 +138,18 @@ const wordForms=(()=>{
  }
  async function convert(m,{image,mediaData}){
   const d=projectDocs.blank(m.sheetKind),def=api.records.get(d.kind);
-  if(!def.id)ticket(m,d);
+  if(def.resident){
+   ensure(!m.tables.length&&(!m.media.length||def.photo&&m.media.length<=api.photoCount),keep);
+   const rows=[];
+   for(const p of m.body){
+    const key=paragraphKey(p),s=p.text().trim();
+    if(!key&&!s)continue;
+    ensure(key.startsWith('LA_'+api.resident.codes[api.resident.kinds.indexOf(d.kind)]+'_'),keep);
+    rows.push([key.split('_')[2],s]);
+   }
+   const photos=await readImages(m,def,image,mediaData);
+   d.sheet=api.resident.read(d.kind,rows,photos);
+  }else if(!def.id)ticket(m,d);
   else{
    for(const p of m.body){
     const s=dense(p.text());
@@ -138,14 +157,20 @@ const wordForms=(()=>{
     ensure(!s||s===def.kind||s===dense(def.note||'')||oldRefundNote,keep);
    }
    readRows(m,d,def);
-   ensure(!m.media.length||def.photo&&m.media.length<=api.photoCount,keep);
-   for(const pic of m.media){
-    const item=image(m,pic);ensure(item,'图片无法完整提取，请使用原稿编辑。');
-    const {blob,w,h}=item;
-    d.sheet.photos.push(api.picture({url:await mediaData(blob),w,h}));
-   }
+   const photos=await readImages(m,def,image,mediaData);
+   if(def.photo)d.sheet.photos=photos;
   }
   return projectDocs.normalize(d,true);
+ }
+ async function readImages(m,def,image,mediaData){
+  ensure(!m.media.length||def.photo&&m.media.length<=api.photoCount,keep);
+  const photos=[];
+  for(const pic of m.media){
+   const item=image(m,pic);ensure(item,'图片无法完整提取，请使用原稿编辑。');
+   const {blob,w,h}=item;
+   photos.push(api.picture({url:await mediaData(blob),w,h}));
+  }
+  return photos;
  }
  return {detect,convert};
 })();

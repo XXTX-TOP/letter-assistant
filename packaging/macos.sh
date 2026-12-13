@@ -14,7 +14,7 @@ app="$tmpdir/工作联系函助手.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp dist/macos/LetterAssistant.html fonts/Fang.ttf fonts/Song.ttf fonts/*-OFL.txt fonts/Font-notice.txt packaging/Letter.icns packaging/update-ed25519.pub "$app/Contents/Resources/"
 chmod 644 "$app/Contents/Resources/"*
-swiftc -parse-as-library -O -target "$arch-apple-macos11.0" -module-cache-path "$tmpdir/cache" -framework Cocoa -framework WebKit packaging/main.swift packaging/Updates.swift -o "$app/Contents/MacOS/LetterAssistant"
+swiftc -parse-as-library -O -target "$arch-apple-macos11.0" -module-cache-path "$tmpdir/cache" -framework Cocoa -framework WebKit packaging/main.swift packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/Updates.swift -o "$app/Contents/MacOS/LetterAssistant"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -36,9 +36,18 @@ PLIST
 chmod 755 "$app" "$app/Contents" "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/MacOS/LetterAssistant"
 chmod 644 "$app/Contents/Info.plist"
 test "$(lipo -archs "$app/Contents/MacOS/LetterAssistant")" = "$arch"
+if [[ "${LETTER_PREVIEW:-0}" == 1 ]]; then
+  # A separate development identity keeps installed drafts and updates isolated.
+  plutil -replace CFBundleIdentifier -string com.xxtx.letter-assistant.preview "$app/Contents/Info.plist"
+  plutil -replace CFBundleExecutable -string LetterPreview "$app/Contents/Info.plist"
+  plutil -replace CFBundleDisplayName -string "工作联系函助手预览" "$app/Contents/Info.plist"
+  mv "$app/Contents/MacOS/LetterAssistant" "$app/Contents/MacOS/LetterPreview"
+  mv "$app/Contents/Resources/update-ed25519.pub" "$tmpdir/unused.pub"
+fi
 plutil -lint "$app/Contents/Info.plist"
 codesign --force --sign - --options runtime "$app"
 codesign --verify --strict --deep "$app"
+if [[ "${LETTER_PREVIEW:-0}" == 1 ]]; then echo "$app";exit 0;fi
 pkgbuild --component "$app" --install-location /Applications --identifier com.xxtx.letter-assistant --version "$version" "dist/LetterAssistant-$version-macOS-$arch.pkg"
 echo "$app"
 done

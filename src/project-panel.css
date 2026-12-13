@@ -1,26 +1,9 @@
 /* Common picker for daily document types. */
-body.reading #catalog,body.reading #docEditor,body.composing #entry,body.composing #draftHeading,body:not(.composing) #projectLook{display:none}
-.catalog{border-bottom:1px solid var(--line);margin-bottom:17px;padding-bottom:15px}
-.catalogHead,#quickTypes{display:flex;align-items:center;gap:7px}
-.catalogHead{margin-bottom:10px}
-#categoryName{margin-left:auto;color:var(--sub);font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-#chooseType{font-weight:650;font-size:15px;border:0;height:26px;padding:0 4px 0 0;color:var(--wine)}
-#chooseType i{border:solid currentColor;border-width:0 1.5px 1.5px 0;width:6px;height:6px;transform:rotate(45deg);margin:0 5px 3px 3px}
-#chooseType[aria-expanded=true] i{transform:rotate(225deg);margin-top:5px}
-#quickTypes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:9px;gap:1px;padding:3px;background:#f2f4f6}
-#quickTypes button:nth-child(8),#quickTypes button:last-child{font-size:12px;padding:0 1px;white-space:normal;line-height:1.25}
-#quickTypes button{border:1px solid transparent;background:transparent;font-size:13px;height:33px;border-radius:7px;padding:0 4px;color:#4e5964;flex:1}
-#quickTypes button:hover{background:#e7edf2}
-#quickTypes button[aria-pressed=true]{background:#fff;border-color:#dbe1e5;box-shadow:0 1px 3px #0a273913;color:var(--wine);font-weight:640}
-#browseTypes,#paster,#customStyle{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fafbfc}
+body.reading #docEditor,body.composing #entry,body.composing #draftHeading,body:not(.composing) #projectLook{display:none}
+#paster,#customStyle{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--subtle)}
 #paster{margin:0 0 14px}#pasteText{height:155px}#paster .actions2{margin-top:8px;justify-content:flex-end}
 #customStyle{margin:0;gap:9px}#customStyle .row{gap:6px}#customStyle input,#customStyle select{padding:0 5px;font-size:13px}
-#typeGroups,#typeList{display:flex;align-items:flex-start;flex-wrap:wrap;margin:9px 0;gap:5px}
-#typeList{border-top:1px solid var(--line);padding-top:10px;max-height:205px;overflow:auto}
-#browseTypes button{height:31px;padding:0 9px;font-size:13px;border-radius:6px}
-#typeGroups button{background:none;color:var(--sub);border:0}
-#browseTypes button[aria-pressed=true]{background:var(--wine);color:white}
-#docEditor .heading{margin-bottom:12px}#docEditor details{margin-top:12px}
+#docEditor details{margin-top:12px}
 #meetingFields details{margin-top:0;padding-top:5px;border:0}
 #meetingFields details:not([open]){margin-bottom:-4px}
 #docBody{min-height:156px;height:clamp(156px,22vh,314px);line-height:1.8;font-size:15px}
@@ -38,13 +21,13 @@ body.reading #catalog,body.reading #docEditor,body.composing #entry,body.composi
 #requestNumber{font-size:13px;color:var(--wine);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 #anotherRequest{flex-shrink:0}
 #docEditor #requestMain textarea{line-height:1.7;height:auto;min-height:82px}
-#docEditor #requestChecks{margin:0;line-height:1.65;color:#88531a}
+#docEditor #requestChecks{margin:0;line-height:1.65;color:var(--warning)}
 #docEditor #jobAreas textarea{height:102px;min-height:80px;line-height:1.65}
-#jobStats{font-size:13px;font-weight:600;border-left:3px solid var(--wine);background:#f6f4f3;padding:9px 12px;line-height:1.8}
+#jobStats{font-size:13px;font-weight:600;border-left:3px solid var(--wine);background:var(--subtle);padding:9px 12px;line-height:1.8}
 #jobAreas{display:grid;gap:12px;min-width:0}
 #docEditor .jobArea{padding:12px 13px;gap:9px;border:1px solid var(--line);border-radius:9px}
 .jobArea output{font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
-#jobSource,#rectChecks{line-height:1.7;color:#88531a}
+#jobSource,#rectChecks{line-height:1.7;color:var(--warning)}
 #docEditor #jobMain .hint,#docEditor #rectMain .hint{margin:0}
 #docEditor :disabled{cursor:default}
 #docEditor .jobArea .link{font-size:12px;height:20px}
@@ -54,7 +37,7 @@ body.reading #catalog,body.reading #docEditor,body.composing #entry,body.composi
 #gridRows{display:grid;gap:6px}#gridRows:empty{display:none}
 .gridLine{display:grid;grid-template-columns:18px minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr) 24px;gap:5px;align-items:center;font-size:12px;color:var(--sub)}
 .gridLine input:not([type=checkbox]){color:var(--text);padding:3px 6px;font-size:13px;height:35px}
-.gridLine button{padding:0;width:24px}.gridLine .link{font-size:19px;color:#86605b}
+.gridLine button{padding:0;width:24px}.gridLine .link{font-size:19px;color:var(--danger)}
 #docEditor .sublabel{flex-wrap:wrap}#columnNames{gap:5px}
 #columnNames input{padding:0 6px;font-size:13px}
 #draftFooter .link{font-size:12px;height:auto}
@@ -83,10 +66,7 @@ body.reading #catalog,body.reading #docEditor,body.composing #entry,body.composi
 .nativePDF .docBold,.nativePDF .docP b,.nativePDF .docGrid.grid tr:first-child,
 .nativePDF .recordHead,.nativePDF .recordHead b,.nativePDF .subject{font-weight:400;-webkit-text-stroke-width:.03em}
 .docSignBox{padding-top:3pt;font-size:12pt;line-height:17pt}.docSignBox>div{border:.5pt solid #111}
-@media(max-width:1040px){#quickTypes button{font-size:12px;padding:0 2px}}
 @media(max-width:420px){
- #quickTypes button{font-size:12px;padding:0 3px}
- .row{flex-wrap:wrap}#docEditor .row>.field{min-width:115px}.catalogHead{gap:3px}
  #docEditor .requestIdentity{grid-template-columns:repeat(2,minmax(0,1fr))}
  #docEditor .requestIdentity .field:first-child{grid-column:1/-1}
 }
@@ -116,7 +96,7 @@ html.pdfCapture{height:auto!important;overflow:visible!important}
 #dailyFields section>.hint{margin:-5px 0 10px}
 #dailyFields .field{min-width:0}
 #dailyFields .field>span:first-child{font-size:12px;line-height:1.35}
-#dailyRate{height:37px;display:flex;align-items:center;padding:0 10px;font-variant-numeric:tabular-nums;color:var(--wine);font-weight:650;background:#f2f4f6;border-radius:8px}
+#dailyRate{height:37px;display:flex;align-items:center;padding:0 10px;font-variant-numeric:tabular-nums;color:var(--wine);font-weight:650;background:var(--subtle);border-radius:8px}
 .dailyGrid,.dailyIdentity,.dailyIssue,.dailyIssues{display:grid;gap:10px;min-width:0}
 .dailyGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
 .dailyGrid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -133,8 +113,8 @@ html.pdfCapture{height:auto!important;overflow:visible!important}
 .dailyActions button:last-child:not(.link){margin-left:auto}
 #dailyFields .link{font-size:13px}
 #dailyHint{margin-top:-6px}
-#dailyReview{font-size:13px;padding:9px 11px;background:#fff7e6;color:#784b12;border-left:3px solid #bc842e;line-height:1.7;white-space:pre-line}
-#dailyFirms .dailyCard{padding:12px;border-radius:9px;border:1px solid var(--line);margin:12px 0 4px;background:#fafbfc;gap:10px}
+#dailyReview{font-size:13px;padding:9px 11px;background:var(--warning-bg);color:var(--warning);border-left:3px solid #bc842e;line-height:1.7;white-space:pre-line}
+#dailyFirms .dailyCard{padding:12px;border-radius:9px;border:1px solid var(--line);margin:12px 0 4px;background:var(--subtle);gap:10px}
 #dailyFirms .labelrow{margin:0}
 #dailyFields details{margin:0}
 #dailyFields #dailyEnd{border-top:1px solid var(--line);padding-top:10px}
@@ -148,7 +128,6 @@ html.pdfCapture{height:auto!important;overflow:visible!important}
 }
 
 /* Project contracts */
-#quickTypes button:nth-child(9){font-size:12px;padding:0 1px;white-space:normal;line-height:1.25}
 #contractFields .ctGroup{padding:12px 0 0;border-top:1px solid var(--line);margin:0}
 #contractFields .ctGroup>summary{font-size:14px;font-weight:640;color:var(--wine);line-height:1.6}
 #contractFields .ctGroup>div{margin-top:12px}
@@ -160,19 +139,19 @@ html.pdfCapture{height:auto!important;overflow:visible!important}
 #contractFields [data-ct-box=terms] textarea[data-ct]{height:150px}
 #ctTypes,.ctCols{display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:8px}
 #ctTypes button{border-radius:8px;min-width:0;font-size:13px;line-height:1.3;padding:0 3px;white-space:normal}
-#ctTypes button[aria-pressed=true]{background:var(--wine);border-color:var(--wine);font-weight:650;color:#fff}
+#ctTypes button[aria-pressed=true]{background:var(--primary);border-color:var(--primary);font-weight:650;color:#fff}
 .ctSummary{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:5px 12px;margin:4px 0 -6px}
 .ctSummary b{font-weight:650;font-size:15px}.ctSummary span,.ctLine,.ctResult>span{font-size:12px;color:var(--sub)}
 .ctSummary output,.ctLine output,.ctResult output{font-size:14px;font-weight:620;color:var(--wine);overflow-wrap:anywhere}
 .ctLine{text-align:right}
-#contractFields .ctCard{padding:11px;border:1px solid #dce1e6;border-radius:9px;background:#fafbfc;gap:9px}
+#contractFields .ctCard{padding:11px;border:1px solid var(--edge);border-radius:9px;background:var(--subtle);gap:9px}
 #contractFields .ctCard .labelrow{margin:0}
-#contractFields .ctCard button{height:20px;color:#8d3734}
-#contractFields .ctTotals{display:grid;gap:9px;border-radius:8px;padding:12px;background:#f3f5f7}
+#contractFields .ctCard button{height:20px;color:var(--danger)}
+#contractFields .ctTotals{display:grid;gap:9px;border-radius:8px;padding:12px;background:var(--subtle)}
 .ctResult{display:grid;gap:3px}
 .ctTotals>.ctResult:first-child output{font-size:18px}
-#ctReview{padding:10px 12px;background:#f3f5f7;border-radius:8px;color:#495664}
-#ctErrors{font-size:13px;background:#fff3e6;color:#893f17;padding:8px 11px;border-left:3px solid #b56026}
+#ctReview{padding:10px 12px;background:var(--subtle);border-radius:8px;color:var(--sub)}
+#ctErrors{font-size:13px;background:var(--warning-bg);color:var(--warning);padding:8px 11px;border-left:3px solid #b56026}
 .ctChecks{display:grid;gap:12px}
 .contractWater{position:absolute;z-index:-1;left:50%;transform:translate(-50%,-50%);width:415.30pt;height:576.85pt;opacity:.16;pointer-events:none}
 .contractHead{position:absolute;display:flex;align-items:flex-end;justify-content:flex-end;height:28pt;color:#0000cc;font-size:10.5pt;line-height:1.25;text-decoration:underline}
@@ -191,8 +170,6 @@ html.pdfCapture{height:auto!important;overflow:visible!important}
 }
 
 /* Numbered forms share the same physical page plan in preview and PDF. */
-#engineeringButton{grid-column:1/-1;gap:10px}
-#quickTypes #engineeringButton::after{content:"RC-GW · 进度、验收、整改、退款、材料、维改";font-size:11px;font-weight:400;color:#596673}
 #sheetFields .hint,#wfNotes{line-height:1.6;white-space:pre-line}
 #sheetFields label>span:first-child{line-height:1.35}
 #sheetFields h3{font-size:14px;color:var(--wine);margin:3px 0 0;padding-top:14px;border-top:1px solid var(--line)}
@@ -204,16 +181,16 @@ html.pdfCapture{height:auto!important;overflow:visible!important}
 .wfCols,.wfChecks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .wfSection{border-top:1px solid var(--line);padding-top:12px}
 .wfChecks{display:flex;flex-wrap:wrap}
-#sheetFields .wfRow{padding:12px;border-radius:9px;border:1px solid var(--line);background:#fafbfc;gap:10px}
+#sheetFields .wfRow{padding:12px;border-radius:9px;border:1px solid var(--line);background:var(--subtle);gap:10px}
 #sheetFields .labelrow{margin:0}
-#sheetFields .wfRow .link{height:20px;color:#92322a}
-#sheetFields .wfAmount{background:#f2f4f6;border-radius:6px;padding:10px;color:var(--wine);font-weight:600}
-#wfNotes{font-size:13px;padding:9px 11px;background:#fff7e6;color:#784b12;border-left:3px solid #bc842e}
+#sheetFields .wfRow .link{height:20px;color:var(--danger)}
+#sheetFields .wfAmount{background:var(--subtle);border-radius:6px;padding:10px;color:var(--wine);font-weight:600}
+#wfNotes{font-size:13px;padding:9px 11px;background:var(--warning-bg);color:var(--warning);border-left:3px solid #bc842e}
 #wfBulk summary{font-weight:550;font-size:13px}
 #wfImages .wfPhotos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 #wfImages .wfPhotos:empty{display:none}
 .wfPhoto{border-radius:8px;border:1px solid var(--line);overflow:hidden;text-align:center}
-.wfPhoto img{display:block;width:100%;height:94px;object-fit:contain;background:#f4f6f8}
+.wfPhoto img{display:block;width:100%;height:94px;object-fit:contain;background:var(--subtle)}
 .wfPhoto button{font-size:12px}
 .workFormHead{position:absolute;display:flex;justify-content:flex-end;align-items:flex-end;height:46pt;padding-bottom:3pt;border-bottom:.75pt solid #000;font-size:10pt;white-space:nowrap;font-weight:700}
 .workFormHead img{width:99pt;height:22.5pt;margin-right:auto}
@@ -232,7 +209,15 @@ html.pdfCapture{height:auto!important;overflow:visible!important}
 }
 body.landscapePaper.pdfCapture .frame{width:842px!important;height:595px!important}
 @media(max-width:460px){
- #quickTypes #engineeringButton::after{content:"RC-GW · 7 张常用表单"}
  .wfPhoto img{height:64px}
  #sheetFields #sheetChoose{font-size:12px}
 }
+/* Resident notices use the same toolbar and draft controls as other documents. */
+#sheetFields.noticeForm textarea[data-sheet]{height:88px;min-height:64px;line-height:1.6}
+.noticeTopics{display:flex;gap:9px 12px;flex-wrap:wrap;padding:3px 0}
+.noticeTopics label{display:flex;align-items:center;gap:5px;font-size:13px;cursor:pointer}
+.noticeTopics input{accent-color:var(--wine);margin:0}
+.noticeDate{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:14px}
+.noticeDate .link{height:38px}
+#sheetFields .noticeBody .group{padding-top:12px}
+#sheetFields #wfChat textarea{height:300px;line-height:1.65;margin-top:10px}

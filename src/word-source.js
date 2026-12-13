@@ -227,11 +227,11 @@ const wordSource=(()=>{
   let part,last='';
   for(const n of [...run.childNodes]){
    if(n===props)continue;
-   const [flags,color]=styles.get(n)||[0,''],key=flags+'/'+color;
+   const [flags,color,id]=styles.get(n)||[0,''],key=flags+'/'+color+'/'+(id||'');
    if(!part||last!==key){
     part=run.cloneNode(false);last=key;
     if(props)part.appendChild(props.cloneNode(true));
-    if(flags||color)wordStyle.inline(part,flags,color);
+    if(flags||color||id)wordStyle.inline(part,flags,color,id);
     fragment.appendChild(part);
    }
    part.appendChild(n);
@@ -255,7 +255,7 @@ const wordSource=(()=>{
     ensure(!target||literal(target)===old.original,'原段落已变化，请重新打开后编辑。');
     const frag=doc.createDocumentFragment();
     const run=target?target.parentNode:make('r');
-    const add=(piece,flags=0,color='')=>{
+    const add=(piece,flags=0,color='',id)=>{
      for(const s of piece.split(/([\n\t])/)){
       if(s==='\n'||s==='\t'){frag.appendChild(make(s==='\n'?'br':'tab'));continue}
       if(!s&&piece)continue;
@@ -264,7 +264,7 @@ const wordSource=(()=>{
        text.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');
        text.textContent=s;
       }
-      if(flags||color){styled.set(text,[flags,color]);runs.add(run)}
+      if(flags||color||id){styled.set(text,[flags,color,id]);runs.add(run)}
       frag.appendChild(text);
      }
      return '';

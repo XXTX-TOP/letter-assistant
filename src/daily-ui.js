@@ -8,7 +8,7 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   if(k==='rate')return '<div class="field"><span id="dailyRateLabel">销项率（自动）</span><output id="dailyRate" aria-labelledby="dailyRateLabel" title="累计正式销项 ÷ 累计问题 × 100%"></output></div>';
   const numeric=!!unit;
   return `<label class="field"><span>${label}</span><span class="dailyValue">
-   <input data-daily="${k}" maxlength="${api.limits[k]||8}" ${numeric?'inputmode="numeric"':''} placeholder="${hint||(numeric?'—':'')}">${unit?'<small>'+unit+'</small>':''}
+   <input ${k==='project'?'list="siteNames" ':''}data-daily="${k}" maxlength="${api.limits[k]||8}" ${numeric?'inputmode="numeric"':''} placeholder="${hint||(numeric?'—':'')}">${unit?'<small>'+unit+'</small>':''}
   </span></label>`;
  };
  const units={homes:'户',full:'户',partial:'户',returnedFirms:'家',urgentHomes:'户',affected:'户'};

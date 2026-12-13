@@ -76,7 +76,7 @@ function prepare(input) {
     input={...input};delete input.format;
   }
   const base = {...defaults(),version:1,level:'普通',embed:true,sync:true,blocks:[]};
-  known(input,{...base,marks:{}});
+  known(input,{...base,marks:{},typography:{}});
   // The editor's suggested recipient is never a safe default for another project.
   check(typeof input.to === 'string' && input.to.trim(), '请明确收文单位 to');
   const d = {...base,...input};

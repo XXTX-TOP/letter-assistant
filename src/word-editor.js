@@ -193,7 +193,7 @@ const wordSession=(()=>{
   }catch(e){fail(e)}finally{busy=false}
  };
  function clear(){
-  formatUI.forget();
+  formatUI.forget();personalFonts.close();
   clearTimeout(timer);wordLetter.release(active);
   edits.clear();unsaved.clear();
   if(active?.wasDirty)window.webkit?.messageHandlers?.wordDirty?.postMessage(false);
@@ -209,7 +209,7 @@ const wordSession=(()=>{
   scale=oldScale;render();editor.scrollTop=oldScroll;$('desk').scrollTop=oldTop;
  }
  function show(model,files,index){
-  formatUI.forget();
+  formatUI.forget();personalFonts.close();
   if(!active){oldScale=scale;oldScroll=editor.scrollTop;oldTop=$('desk').scrollTop;if(revision)remember()}
   clear();active=model;position=index;scale=0;
   section=model.recognized||model.meeting?'text':'all';$('wordTabs').hidden=!model.recognized&&!model.meeting;
@@ -227,7 +227,7 @@ const wordSession=(()=>{
   $('toForm').hidden=!!(model.contractType||model.unsupported||model.box.sections>1||!model.sheetKind&&!model.recognized&&!model.meeting&&(model.tables.length||model.media.length));
   $('ownStyle').disabled=!wordReview.compatible(model.sample?.style);
   $('reference').value=$('ownStyle').disabled?'letter':'own';
-  $('wordPanel').hidden=false;document.body.classList.add('reading');
+  workspace.leave();$('wordPanel').hidden=false;document.body.classList.add('reading');
   wordView.preview(model);facts(model);fields();updateDirty();refreshReview();editor.scrollTop=0;
   if((model.meeting||model.publicKind||model.contractType||model.sheetKind)&&$('diagnostics').childElementCount)$('inspection').open=true;
   notify('已打开原稿。可点击右侧文字定位，另存副本不会替换草稿。');

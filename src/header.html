@@ -9,38 +9,37 @@
 <style>
 @font-face{font-family:"FangSong_GB2312";src:url("data:font/ttf;base64,%%FANG%%") format("truetype")}
 @font-face{font-family:"Letter Song";src:url("data:font/ttf;base64,%%SONG%%") format("truetype")}
-:root{--wine:#103954;--text:#232730;--sub:#68707d;--line:#e4e5e8;--soft:#edf4f8;--accent:#08283d;--paper:#fff;--ring:#10395420}
 *{box-sizing:border-box}
 body{margin:0;color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:#fff;min-width:320px}
 button,input,textarea,select{color:inherit;font:inherit}
 button,select,label[for],summary,input[type=date]{cursor:pointer}
-button{background:#fff;border:1px solid #dcdfe3;border-radius:8px;display:inline-flex;gap:7px;align-items:center;justify-content:center;padding:0 14px;white-space:nowrap;height:37px;font-weight:500;transition:background .15s}
-button:hover{background:#f5f5f6}button:active{transform:translateY(1px)}button:disabled{cursor:default;opacity:.48}
+button{background:var(--control);border:1px solid var(--edge);border-radius:8px;display:inline-flex;gap:7px;align-items:center;justify-content:center;padding:0 14px;white-space:nowrap;height:37px;font-weight:500;transition:background .15s}
+button:hover{background:var(--hover)}button:active{transform:translateY(1px)}button:disabled{cursor:default;opacity:.48}
 button:focus-visible,summary:focus-visible{outline:2px solid var(--wine);outline-offset:2px}
 svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.75;fill:none;stroke-linejoin:round;stroke-linecap:round;flex-shrink:0}
-.primary{background:var(--wine);border-color:var(--wine);color:white;font-weight:600;padding:0 19px;box-shadow:0 2px 3px #1331491a}
-.primary:hover{background:var(--accent)}.quiet{background:none;border-color:transparent;padding:0 9px}.link{color:var(--wine);background:transparent;border:none;padding:0 5px;height:27px;font-size:13px}
+.primary{background:var(--primary);border-color:var(--primary);color:white;font-weight:600;padding:0 19px;box-shadow:0 2px 3px #1331491a}
+.primary:hover{background:var(--pressed)}.quiet{background:none;border-color:transparent;padding:0 9px}.link{color:var(--wine);background:transparent;border:none;padding:0 5px;height:27px;font-size:13px}
 .link:hover{background:var(--soft)}.link svg{width:15px;height:15px}
-.top{height:70px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line);padding:0 26px;z-index:5;position:relative;background:white}
+.top{height:var(--top-height);display:flex;align-items:center;gap:14px;border-bottom:1px solid var(--line);padding:0 16px;z-index:12;position:relative;background:var(--pane)}
 .brand{display:flex;align-items:center;gap:12px;white-space:nowrap}.mark{display:grid;place-items:center;height:37px;width:37px;object-fit:contain}
 h1,h2,h3,p{margin:0}h1{font-size:19px;letter-spacing:.5px;font-weight:650}
 #saved{font-size:12px;color:var(--sub);line-height:1.3;display:flex;align-items:center;gap:5px;margin-left:6px}#saved svg{width:15px;height:15px;color:#50806a}
 .actions{margin-left:auto;display:flex;align-items:center;gap:9px}
-main{display:grid;grid-template-columns:clamp(435px,38vw,580px) 1fr;height:calc(100vh - 70px);height:calc(100dvh - 70px)}
-.editor{overflow:auto;background:#fff;padding:22px clamp(24px,2.3vw,39px) 38px;border-right:1px solid #dcdfe1}
+main{display:grid;height:calc(100vh - var(--top-height));height:calc(100dvh - var(--top-height))}
+.editor{overflow:auto;min-width:0;min-height:0;background:var(--pane);padding:0 var(--inset) 22px;border-right:1px solid var(--line)}
 h2{font-weight:650;font-size:18px;letter-spacing:.3px}
 .heading,.row,.labelrow,.tool,.navs{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .heading{margin-bottom:19px}
-select,input:not([type=checkbox]),textarea{width:100%;height:39px;border:1px solid #dcdfe3;border-radius:7px;background:white;padding:0 11px;min-width:0;outline:none}
+select,input:not([type=checkbox]),textarea{width:100%;height:39px;border:1px solid var(--edge);border-radius:7px;background:var(--control);padding:0 11px;min-width:0;outline:none}
 select:focus,input:not([type=checkbox]):focus,textarea:focus{border-color:var(--wine);box-shadow:0 0 0 3px var(--ring)}
-select:hover,input:not([type=checkbox]):hover,textarea:hover{border-color:#adb2bc}
+select:hover,input:not([type=checkbox]):hover,textarea:hover{border-color:var(--edge-hover)}
 textarea{display:block;padding:9px 11px;line-height:1.75;resize:vertical;min-height:72px}
-input::placeholder,textarea::placeholder{color:#9297a1}
-input[type=checkbox],input[type=radio]{accent-color:var(--wine)}
-#mode{width:auto;font-size:13px;height:33px;background-color:#f8f8fa;border-color:var(--line);padding:0 7px}
+input::placeholder,textarea::placeholder{color:var(--placeholder)}
+input[type=checkbox],input[type=radio]{accent-color:var(--primary)}
+#mode{width:auto;font-size:13px;height:33px;background-color:var(--control);border-color:var(--line);padding:0 7px}
 .field{display:block;min-width:0;flex:1}.field>span:first-child,.labelrow>label,.label{display:block;font-weight:550;font-size:13px;margin:0 0 6px}
 small,.hint{color:var(--sub);font-weight:400;font-size:12px}
-.req{color:var(--accent);font-weight:600;padding-left:3px}
+.req{color:var(--danger);font-weight:600;padding-left:3px}
 .row{gap:14px;align-items:flex-start}.group{display:grid;gap:15px}
 #subject{resize:vertical;min-height:42px;height:42px;line-height:22px;max-height:130px}
 #body{height:clamp(156px,23vh,330px);min-height:130px;line-height:1.9;font-size:15px}
@@ -48,19 +47,19 @@ small,.hint{color:var(--sub);font-weight:400;font-size:12px}
 .numlabel{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:13px;font-weight:550;line-height:20px}
 .numlabel button{font-size:12px;height:20px;border:0;padding:0 2px;background:transparent;color:var(--accent)}
 .numlabel button:hover{text-decoration:underline}.numlabel button:disabled{opacity:1;color:var(--sub);text-decoration:none;cursor:default}
-.number{display:flex;align-items:center;border:1px solid #dcdfe3;border-radius:7px;overflow:hidden;height:39px;font-variant-numeric:tabular-nums}
-#prefix{padding:0 6px;background:#f7f8fa;line-height:37px;color:#545966;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:34px;font-size:13px;border-right:1px solid var(--line)}
+.number{display:flex;align-items:center;border:1px solid var(--edge);border-radius:7px;overflow:hidden;height:39px;font-variant-numeric:tabular-nums}
+#prefix{padding:0 6px;background:var(--control);line-height:37px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:34px;font-size:13px;border-right:1px solid var(--line)}
 .number input:not([type=checkbox]){flex:1;min-width:42px;padding:0 1px;border:none;text-align:center;box-shadow:none;font-size:14px;border-radius:3px;height:31px}
 .number #numberYear{min-width:41px;max-width:59px}.number #numberMonth{min-width:23px;max-width:38px}
-.number input.period::placeholder{color:#353d47;opacity:1}
-.number input:not([type=checkbox]):focus{box-shadow:inset 0 0 0 1px #537389;background:#f0f5f9}
+.number input.period::placeholder{color:var(--text);opacity:1}
+.number input:not([type=checkbox]):focus{box-shadow:inset 0 0 0 1px #537389;background:var(--soft)}
 .number i{font-style:normal;font-size:13px;color:#858e97}
 .number:focus-within{border-color:var(--wine);box-shadow:0 0 0 3px var(--ring)}
 .numrow #date{padding:0 6px;font-size:14px}
-.priority{display:flex;align-items:center;gap:14px}.priority>.label{margin:0}.seg{display:flex;flex:1;gap:3px;border:1px solid #e5e6e8;background:#f5f6f7;border-radius:8px;padding:3px}
+.seg{display:flex;border:1px solid var(--edge);background:var(--control);border-radius:7px}
 .seg label{flex:1;position:relative;cursor:pointer}.seg input{position:absolute;opacity:0;width:1px;height:1px}
-.seg span{display:block;font-size:13px;line-height:28px;border-radius:5px;color:#626975;text-align:center}
-.seg input:checked+span{color:var(--wine);box-shadow:0 1px 4px #1b20261f;background:white;font-weight:600}
+.seg span{display:block;font-size:14px;line-height:34px;color:var(--text);text-align:center}
+.seg input:checked+span{color:white;background:var(--primary);font-weight:600}
 .seg input:focus-visible+span{outline:2px solid var(--wine)}
 .labelrow{margin-bottom:5px}.labelrow>label{margin:0}.sublabel{font-size:12px;color:var(--sub);display:flex;align-items:center;gap:6px;margin:6px 0 0;justify-content:space-between}
 .actions2{display:flex;gap:6px;align-items:center}
@@ -69,16 +68,16 @@ summary{display:flex;align-items:center;gap:8px;list-style:none;font-size:14px;f
 summary:after{content:'';width:7px;height:7px;transform:rotate(45deg);border:solid #818894;border-width:0 1.5px 1.5px 0;margin:-3px 4px 0 auto}
 details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.group{padding-top:14px}
 .check{display:flex;align-items:center;gap:6px;cursor:pointer}.check input{margin:0;height:15px;width:15px}
-#materials{display:grid;gap:12px}.item{padding:13px;border:1px solid var(--line);border-radius:9px;background:#fbfbfc;display:grid;gap:10px}.item .row{gap:8px}.item .row .field{flex:1}
+#materials{display:grid;gap:12px}.item{padding:13px;border:1px solid var(--line);border-radius:9px;background:var(--subtle);display:grid;gap:10px}.item .row{gap:8px}.item .row .field{flex:1}
 .thumbs{display:flex;flex-wrap:wrap;gap:10px}.thumb{position:relative}.thumb img{height:74px;width:88px;border-radius:5px;object-fit:cover;display:block}.thumb button{position:absolute;top:2px;right:2px;width:21px;height:21px;color:white;background:#232730d0;padding:0;border:0}
 #materials:empty{display:none}.add{flex:1;font-size:13px;border-style:dashed;height:40px;padding:0 3px}
-.view{min-width:0;background:#ebedf0;display:flex;flex-direction:column;overflow:hidden}
-.tool{padding:0 25px;height:57px;flex-shrink:0}.tool b{font-weight:600;font-size:14px}
-.tool button{width:27px;height:27px;padding:0;background:transparent;border:0;border-radius:5px}.tool button:hover{background:#fff}.tool button svg{height:16px;width:16px}
+.view{min-width:0;background:var(--desk);display:flex;flex-direction:column;overflow:hidden}
+.tool{padding:0 18px;height:55px;flex-shrink:0}.tool b{font-weight:600;font-size:14px}
+.tool button{width:27px;height:27px;padding:0;background:transparent;border:0;border-radius:5px}.tool button:hover{background:var(--hover)}.tool button svg{height:16px;width:16px}
 .navs{gap:5px}#zoom{font-size:12px;font-variant-numeric:tabular-nums;width:44px;text-align:center}
-.tool .vert{height:15px;border-left:1px solid #cdd1d6;margin:0 7px}
-.tool .fit{width:auto;gap:4px;padding:0 6px;font-size:12px}.tool span{color:#555e69;font-size:12px}
-#desk{overflow:auto;flex:1;padding:3px 22px 28px;overscroll-behavior:contain}
+.tool .vert{height:15px;border-left:1px solid var(--line);margin:0 7px}
+.tool .fit{width:auto;gap:4px;padding:0 6px;font-size:12px}.tool span{color:var(--text);font-size:12px}
+#desk{overflow:auto;flex:1;padding:0 15px 28px;overscroll-behavior:contain}
 #sheets{width:max-content;margin:0 auto}#measure{position:fixed;top:0;left:-9999px;visibility:hidden;pointer-events:none}
 .frame{width:var(--paper-width);height:var(--paper-height);position:relative;background:white;box-shadow:0 2px 5px #25314415,0 0 0 1px #131c290e;margin-bottom:22px}
 .paper{transform:scale(var(--paper-scale,1));background:white;position:absolute;top:0;left:0;transform-origin:0 0;color:#101010;overflow:hidden}
@@ -97,48 +96,55 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 .issue{font-size:12pt;line-height:19pt}.issue td{padding:4pt}.issue .desc{text-align:left;white-space:pre-wrap}
 .picblock{padding-top:9pt;text-align:center}.pics{display:flex;align-items:center;justify-content:center;gap:5pt}.pics img{object-fit:contain;max-width:100%;display:block}
 .caption{font-size:12pt;line-height:20pt;white-space:pre-wrap}
-#report{margin-top:5px;color:#25364b}#review{font-size:12px;height:auto}.status{padding:10px 18px 12px;text-align:center;font-size:12px;color:#666f7c;line-height:18px;border-top:1px solid #dce0e5}
+#report{margin-top:5px;color:var(--text)}#review{font-size:12px;height:auto}.status{padding:10px 18px 12px;text-align:center;font-size:12px;color:var(--sub);line-height:18px;border-top:1px solid var(--line)}
 #flash{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);max-width:90%;width:max-content;padding:12px 18px;border-radius:9px;background:#262b34;color:white;box-shadow:0 3px 12px #0002;z-index:22;font-size:14px}
 [hidden]{display:none!important}.phone{display:none}
-@media(max-width:1120px){.top{padding:0 18px}.editor{padding:20px}.tool{padding:0 15px}#desk{padding-left:12px;padding-right:12px}}
-@media(max-width:760px){.top{height:auto;min-height:60px;gap:8px;flex-wrap:wrap;padding:10px 14px}.brand{gap:8px}.mark{width:31px;height:31px}h1{font-size:17px}.actions{gap:3px}.actions button{padding:0 8px;font-size:13px}#saved{display:none}main{grid-template-columns:1fr;height:auto}.editor{overflow:visible;padding:18px 20px 30px}.view{height:95vh}.phone{display:inline-flex}#mode{max-width:185px}.top{position:sticky;top:0}.actions .primary{padding:0 13px}}
-@media(max-width:600px){.actions{width:100%;justify-content:space-between}.actions svg{width:15px;height:15px}#saved{display:flex;margin-left:auto;max-width:46%;font-size:11px}.numrow{grid-template-columns:1fr;gap:11px}.tool .fit{font-size:0;gap:0}.editor{padding:16px}.tool{gap:3px;padding:0 8px}.navs{gap:1px}.row{gap:8px}.actions button{padding:0 6px}.actions .primary{padding:0 9px}.heading{margin-bottom:14px}}
-.live{display:flex;align-items:center;gap:7px}.live:before{content:"";background:#338463;border-radius:50%;width:7px;height:7px;box-shadow:0 0 0 3px #33846314}.follow{font-size:12px;color:#535a66;margin:0 9px}.follow input{width:14px;height:14px}
-@media(max-width:1050px){.tool .fit{font-size:0;gap:0}.tool{padding:0 10px}.follow{margin:0}.tool .vert{margin:0 2px}}
-@media(max-width:760px){.follow{display:none}}
-@media(min-width:761px) and (max-width:900px){main{grid-template-columns:380px 1fr}.tool .navs{gap:0}.tool{padding:0 6px}.editor{padding:16px}.numrow{gap:8px}#prefix{padding:0 3px;font-size:12px}.tool b{font-size:13px}}
-@media(min-width:761px){main{grid-template-rows:minmax(0,1fr) auto}.view{grid-column:2;grid-row:1/3}.byline{grid-column:1;grid-row:2}}
-.byline{min-height:41px;border-top:1px solid #e3e5e7;border-right:1px solid #dcdfe1;display:flex;align-items:center;justify-content:center;gap:12px;background:#fafbfc;color:#475464;font-size:12px;line-height:18px;padding:8px 12px;user-select:text;-webkit-user-select:text}
-.byline strong{font-weight:600;color:#183850}.byline .email{border-left:1px solid #d1d5da;padding-left:12px}.byline .version{font-size:11px;color:#6a7683;margin-left:4px}
-@media(max-width:850px){.byline .version{display:none}.byline{gap:7px}.byline .email{padding-left:7px}}
+.live{display:flex;align-items:center;gap:7px}.live:before{content:"";background:#338463;border-radius:50%;width:7px;height:7px;box-shadow:0 0 0 3px #33846314}.follow{font-size:12px;color:var(--text);margin:0 9px}.follow input{width:14px;height:14px}
 %%WORD_CSS%%
 %%PROJECT_CSS%%
 /* Native text fields keep plain text. Selection formatting lives above the form. */
 .editor{padding-top:0;scroll-padding-top:65px}
-#formatBar{display:flex;flex-wrap:wrap;align-items:center;gap:1px;position:sticky;top:0;z-index:6;padding:11px 0 10px;background:#fff;border-bottom:1px solid var(--line);margin-bottom:14px}
-#formatBar button,#formatBar label{height:29px;min-width:26px;padding:0 6px;gap:5px;color:#344454;border:1px solid transparent;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;line-height:18px}
-#formatBar button:hover,#formatBar label:hover{background:#f3f5f7}
-#formatBar button[aria-pressed=true]{background:#e8f0f5;color:var(--wine);border-color:#bacbd6}
+#formatBar{display:flex;align-items:center;gap:1px;position:sticky;top:0;z-index:6;padding:6px 0;background:var(--pane);border-block:1px solid var(--line);margin-bottom:18px}
+#formatBar button,#formatBar label{height:29px;min-width:26px;padding:0 6px;gap:5px;color:var(--text);border:1px solid transparent;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;line-height:18px}
+#formatBar button:hover,#formatBar label:hover{background:var(--hover)}
+#formatBar button[aria-pressed=true]{background:var(--soft);color:var(--wine);border-color:var(--edge)}
 #formatBar b,#formatBar u{font:700 15px Georgia,serif}#formatBar u{font-weight:500;text-underline-offset:2px}
-#formatBar i{height:15px;border-left:1px solid #d9dfe4;margin:0 4px}
-#formatBar button span{width:12px;height:12px;border-radius:50%}
-#formatBar #formatRed{color:#b21d27}
+#formatBar i{height:15px;border-left:1px solid var(--line);margin:0 4px}
+#formatBar button[data-color] span{width:12px;height:12px;border-radius:50%}
+#formatBar #formatRed{color:var(--danger)}
 #formatBar button[aria-label],#formatBar label{padding:0 4px}
 #formatBar label.picker{position:relative;cursor:pointer}
 #formatBar label.picker:before{content:"";width:14px;height:14px;border-radius:50%;background:conic-gradient(#f05d57,#ebcb32,#56c868,#3391d9,#9e61dc,#f05d57)}
 #formatBar label.picker:focus-within{outline:2px solid var(--wine)}
 #formatBar input{position:absolute;inset:0;width:100%;min-height:0;height:100%;border:none;cursor:pointer;opacity:0;padding:0}
-#formatHint{font-size:11px;line-height:17px;color:var(--sub);margin-left:auto}
+#formatBar #fontToggle{font-weight:650;color:var(--wine);padding:0 5px}
+#formatBar #fontPanel{position:absolute;top:calc(100% - 1px);left:0;width:min(390px,100%);background:var(--pane);border:1px solid var(--edge);box-shadow:0 8px 26px #112b4321;border-radius:10px;padding:14px 15px;max-height:min(500px,61vh);overflow:auto;color:var(--text);font-size:14px}
+#fontPanel .fontHeading,#fontPanel .fontActions,#fontPanel .fontRow{display:flex;align-items:center;gap:8px}
+#fontPanel #fontCount{color:var(--sub);margin-right:auto;font-size:12px}
+#fontPanel #fontDocument{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:2px 0 10px}
+#formatBar #fontPanel label{padding:0;height:24px;justify-content:start;color:var(--sub);display:flex}
+#fontPanel select{min-width:0;width:100%;font-size:13px;height:36px;padding:0 6px;border:1px solid var(--line)}
+#fontPanel .fontRow label{flex-shrink:0}
+#fontPanel #fontSample{font-size:20px;line-height:1.55;padding:10px 4px;text-align:center;background:var(--hover);border-radius:6px;margin:12px 0 8px}
+#fontPanel #fontStatus{color:var(--sub);font-size:12px;display:block;line-height:1.6;white-space:pre-line}
+#fontPanel .fontActions{justify-content:space-between;margin-top:8px}
+#formatBar #fontPick{color:var(--wine);font-weight:600}
+.fontHeadingActive .lettername,.fontHeadingActive .subject,.fontHeadingActive .docMainTitle,
+.fontHeadingActive .workFormHead b,.fontHeadingActive .recordLine b{font-family:var(--font-heading)}
+.fontBodyActive .para,.fontBodyActive .sign,.fontBodyActive .subject+div,.fontBodyActive .picblock,
+.fontBodyActive .docP:not(.docMainTitle),.fontBodyActive .docGrid,.fontBodyActive .docGrid tr,
+.fontBodyActive .workTable,.fontBodyActive .workNote,.fontBodyActive .docSignBox,.fontBodyActive .contractSign{font-family:var(--font-body)}
+.reading #fontDocument,.reading #fontReset{display:none!important}
 .nativePDF .markedBold{font-weight:400!important;-webkit-text-stroke-width:.03em}
 .nativePDF .markedPlain{-webkit-text-stroke-width:0}
 .subject.richTitle{text-decoration:none}
 .subject.richTitle .inheritLine{text-decoration:underline;text-underline-offset:.16em}
-@media(max-width:1160px){#formatHint{display:none}#formatBar button{padding:0 4px;font-size:12px}#formatBar i{margin:0 2px}}
-@media(max-width:760px){#formatBar{top:60px;z-index:4}.editor{scroll-padding-top:115px}
-#formatBar{margin-top:0}.editor{overflow:visible;padding-top:0}#formatBar i{display:none}}
-@media(max-width:600px){#formatBar{top:102px}.editor{scroll-padding-top:150px}}
-@media(max-width:410px){#formatBar button{padding:0 3px;gap:3px}#formatBar b,#formatBar u{font-size:14px}}
+%%WORKSPACE_CSS%%
 </style>
+<script>
+try{const t=localStorage.getItem('bfwy.ui.theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(_){}
+if(!document.documentElement.dataset.theme)document.documentElement.dataset.theme=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';
+</script>
 </head>
 <body>
 <svg style="display:none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -154,24 +160,51 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 <symbol id="icon-fit" viewBox="0 0 24 24"><path d="M2 4v16M22 4v16M5 12h14m-4-4 4 4-4 4M9 8l-4 4 4 4"/></symbol>
 <symbol id="pic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="2"/><path d="m4 19 6-6 3 3 3-4 5 6"/></symbol>
 <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 10h18M3 15h18M10 4v16"/></symbol>
+%%WORKSPACE_ICONS%%
 </defs></svg>
 <header class="top">
+<button id="railShow" aria-controls="catalog" title="打开模板库（⌘ / Ctrl + K）" aria-label="打开模板库"><svg><use href="#sideIcon"/></svg></button>
 <div class="brand"><img class="mark" alt="" src="data:image/png;base64,%%BRAND%%"><h1>工作联系函助手</h1></div>
 <div id="saved"><svg><use href="#safe"/></svg><span id="state">本机离线处理</span></div>
+<div class="appearance">
+ <button id="appearance" type="button" title="切换外观" aria-label="切换外观" aria-haspopup="menu" aria-controls="themeMenu" aria-expanded="false">
+  <svg><use id="themeIcon" href="#systemIcon"/></svg><svg class="caret"><use href="#downIcon"/></svg>
+ </button>
+ <div id="themeMenu" role="menu" aria-label="软件外观" hidden>
+  <button role="menuitemradio" data-theme="system"><svg><use href="#systemIcon"/></svg>跟随系统<svg class="tick"><use href="#okIcon"/></svg></button>
+  <button role="menuitemradio" data-theme="light"><svg><use href="#sunIcon"/></svg>浅色<svg class="tick"><use href="#okIcon"/></svg></button>
+  <button role="menuitemradio" data-theme="dark"><svg><use href="#moonIcon"/></svg>深色<svg class="tick"><use href="#okIcon"/></svg></button>
+ </div>
+</div>
 <div class="actions">
 <button class="quiet" id="fresh"><svg><use href="#add"/></svg>新建</button>
 <button class="quiet original" id="backDraft"><svg><use href="#folder"/></svg>返回草稿</button>
+<button class="quiet" id="open"><svg><use href="#folder"/></svg>打开草稿</button><input type="file" id="load" accept=".json,.docx" hidden>
 <button id="importWord" title="选择或拖入 .docx，可多选。也可导入一份 UTF-8 文本或 Markdown"><svg><use href="#doc"/></svg>导入 Word</button>
 <input type="file" id="pickWord" accept=".docx,.md,.txt" multiple hidden>
-<button class="quiet" id="open"><svg><use href="#folder"/></svg>打开草稿</button><input type="file" id="load" accept=".json,.docx" hidden>
 <button id="save"><svg><use href="#icon-save"/></svg>保存草稿</button>
 <button class="primary original" id="saveWord"><svg><use href="#down"/></svg>另存 Word</button>
 <button class="primary" id="export"><svg><use href="#down"/></svg>导出 Word</button>
 </div>
 </header>
 <main>
+%%WORKSPACE_NAV%%
 <section class="editor" aria-label="填写文书">
+<div class="heading" id="draftHeading">
+ <h2>工作联系函</h2>
+ <div class="actions2">
+  <button class="link phone" id="look">预览</button>
+  <button type="button" class="link" id="letterPaste" aria-controls="letterPaster" aria-expanded="false"><svg><use href="#pasteIcon"/></svg>粘贴全文</button>
+  <select id="mode" aria-label="函件版式"><option value="both" title="双行表头 · 收发文">双行表头</option><option value="one" title="单行表头 · 仅发文">单行表头</option></select>
+ </div>
+</div>
+ <div class="heading" id="projectHeading">
+  <h2 id="docName">会议纪要</h2>
+  <div class="actions2"><button type="button" class="link phone" id="projectLook">预览</button><button type="button" class="link" id="blankForm" title="沿用当前项目、板块名称、发文单位或会议表头。正文与数据留空。">空白 Word</button><button type="button" class="link" id="parseDraft"><svg><use href="#pasteIcon"/></svg>粘贴全文</button></div>
+ </div>
+
 <div id="formatBar" role="group" aria-label="文字格式">
+ <button type="button" id="fontToggle" aria-controls="fontPanel" aria-expanded="false" title="选择标题、正文或选中文字的字体">字体<svg class="caret"><use href="#downIcon"/></svg></button>
  <button type="button" id="formatBold" data-cmd="bold" aria-pressed="false" aria-keyshortcuts="Control+B Meta+B" title="加粗（Ctrl / ⌘ B）"><b>B</b> 加粗</button>
  <button type="button" id="formatUnderline" data-cmd="underline" aria-pressed="false" aria-keyshortcuts="Control+U Meta+U" title="下划线（Ctrl / ⌘ U）"><u>U</u> 下划线</button>
  <i></i>
@@ -180,12 +213,30 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
  <button type="button" data-color="0000FF" aria-pressed="false" title="蓝色" aria-label="蓝色"><span style="background:#0000ff"></span></button>
  <label class="picker" title="自选文字颜色"><input type="color" id="formatColor" aria-label="自选文字颜色" value="#157851"></label>
  <i></i>
- <button type="button" id="formatClear" data-cmd="clear" title="恢复模板或原稿的文字格式">清除格式</button>
- <small id="formatHint">选中文字后设置格式</small>
+ <button type="button" id="formatClear" aria-label="清除格式" data-cmd="clear" title="恢复模板或原稿的文字格式"><svg><use href="#eraseIcon"/></svg><span>清除格式</span></button>
+ <button type="button" id="jumpToggle" aria-controls="jumpMenu" aria-label="定位到表单分节" aria-expanded="false" title="定位到表单分节"><svg><use href="#jumpIcon"/></svg></button>
+ <div id="jumpMenu" hidden></div>
+ <small id="formatHint" role="status">选中文字后设置格式</small>
+ <section id="fontPanel" hidden aria-label="个人字体">
+  <div class="fontHeading"><strong>文书字体</strong><small id="fontCount"></small><button type="button" id="fontDismiss" aria-label="关闭字体设置">✕</button></div>
+  <div id="fontDocument">
+   <div><label for="fontTitle">标题</label><select id="fontTitle"></select></div>
+   <div><label for="fontBody">正文</label><select id="fontBody"></select></div>
+  </div>
+  <div class="fontRow"><label for="fontRange">选中文字</label><select id="fontRange"></select></div>
+  <p id="fontSample">工作联系函　通知与提示</p>
+  <small id="fontStatus" aria-live="polite">可先选择文字，再更换字体。标题和正文设置跟随本稿保存。</small>
+  <div class="fontActions"><button id="fontPick" type="button">导入本地字体</button><button type="button" id="fontReset">恢复模板字体</button></div>
+  <input type="file" multiple id="fontFiles" hidden accept=".ttf,.ttc">
+ </section>
 </div>
 %%WORD_PANEL%%
 %%PROJECT_UI%%
-<div class="heading" id="draftHeading"><h2>填写函件</h2><button class="link phone" id="look">查看预览</button><select id="mode" aria-label="函件版式"><option value="both">双行表头 · 收发文</option><option value="one">单行表头 · 仅发文</option></select></div>
+<section id="letterPaster" hidden aria-label="粘贴函件全文">
+ <label class="field"><span>粘贴函件全文</span><textarea id="rawLetter" maxlength="54000" placeholder="关于……的函&#10;致：收文单位&#10;正文内容……&#10;特此函达。"></textarea></label>
+ <p class="hint" id="parsedLetter" aria-live="polite"></p>
+ <div class="actions2"><button type="button" class="link" id="cancelLetter">收起</button><button type="button" id="fillLetter" class="primary">填入表单</button></div>
+</section>
 <form id="entry" autocomplete="off">
 <div class="group">
 <label class="field"><span>函件主题<b class="req">*</b></span><textarea id="subject" rows="1" maxlength="180" placeholder="关于……的函" required></textarea></label>
@@ -207,7 +258,7 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 </div></div>
 <div><div class="labelrow"><label for="body">正文<b class="req">*</b></label><div class="actions2"><button type="button" class="link" id="section">＋ 一级标题</button><button type="button" class="link" id="subsection">＋ 分项</button></div></div>
 <textarea id="body" required maxlength="50000" placeholder="在这里输入或粘贴正文。&#10;按回车分段，每段自动首行缩进两字。"></textarea>
-<div class="sublabel"><span>主送称谓和落款自动排版</span><span id="count">0 字</span></div></div>
+<div class="sublabel"><span>称谓和落款自动排版</span><span id="count">0 字</span></div></div>
 <div class="field"><div class="labelrow"><label for="closing">结语 <small>选填</small></label><button class="link" type="button" id="close1">特此函达。</button><button class="link" type="button" id="close2">特此函达，敬请批复！</button></div><input id="closing" maxlength="300" placeholder="正文已有结语时可留空"></div>
 </div>
 <details id="attachdetails"><summary><svg><use href="#attach"/></svg>附件与现场图片 <small id="itemcount">选填</small></summary>
@@ -217,9 +268,10 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 <div class="row"><button type="button" id="addPic" class="add"><svg><use href="#pic"/></svg>添加图片</button><button type="button" id="addPoint" class="add"><svg><use href="#grid"/></svg>添加问题建议表</button></div>
 <div class="hint">图片和问题建议表排在正文后、结语前。支持 JPG、PNG，可添加多组。</div>
 </div></details>
-<details id="more"><summary><svg><use href="#pen"/></svg>原稿版式、发文部门、经办人、落款与字体</summary>
+<details id="more"><summary><svg><use href="#layoutIcon"/></svg>版式、发文与落款</summary>
 <div class="group">
 <label class="field"><span>页面与表头</span><select id="template"><option value="legacy">通用 · 可单独调表头和页脚</option><option value="spring">4、6 月原稿 · 单行表头</option><option value="august">8 月原稿 · 双行高页脚</option><option value="november">11 月原稿 · 双行标准页脚</option></select></label>
+<label class="field"><span>内置发文单位</span><select id="letterCenter"><option value="">沿用原稿或手动填写</option><option value="company">深圳市北方物业管理有限公司 · 湖南分公司</option></select></label>
 <label class="field"><span>公司名称</span><input id="org" maxlength="70" required></label>
 <div class="row"><label class="field"><span>分公司 / 部门</span><input id="branch" maxlength="50"></label><label class="field"><span>编号前缀</span><input id="stem" maxlength="12" required></label></div>
 <div class="row"><label class="field"><span>发文经办人</span><input id="agent" maxlength="20" placeholder="留空供手签"></label><label id="receive" class="field"><span>收文经办人</span><input id="receiver" maxlength="20" placeholder="留空供手签"></label></div>
@@ -227,7 +279,7 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 <label class="check"><input id="sync" type="checkbox" checked>落款日期与发文日期一致</label>
 <label class="field" id="ownDate" hidden><span>落款日期</span><input id="signDate" type="date" min="1900-01-01" max="9999-12-31"></label>
 <label class="field"><span>页脚版式</span><select id="footerMode"><option value="standard">标准 · 11 月原稿</option><option value="high">高位 · 8 月原稿</option><option value="classic">灰色加粗 · 4、6 月原稿</option></select></label>
-<label class="check"><input type="checkbox" id="embed" checked>将仿宋_GB2312 和宋体嵌入 Word</label><div class="hint">正文使用仿宋_GB2312，标题和表头使用宋体。可选用本机可嵌入的 SimSun 原文件，未加载时附带备用宋体。关闭嵌入可缩小文件。</div><button type="button" id="songPick">选择本机宋体文件（SimSun）</button><input id="songFile" type="file" accept=".ttc,.ttf" hidden><div class="hint">签发、签收栏保留空白。公司和部门同步用于表头及文末署名。</div>
+<label class="check"><input type="checkbox" id="embed" checked>将允许嵌入的字体保存到 Word</label><div class="hint">模板默认正文使用仿宋_GB2312，标题和表头使用宋体。可选用本机可嵌入的 SimSun 原文件，未加载时附带备用宋体。关闭嵌入可缩小文件。</div><button type="button" id="songPick">选择本机宋体文件（SimSun）</button><input id="songFile" type="file" accept=".ttc,.ttf" hidden><div class="hint">签发、签收栏保留空白。公司和部门同步用于表头及文末署名。</div>
 </div></details>
 </form>
 </section>
@@ -236,7 +288,15 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 <div class="navs"><button class="phone link" id="edit">填写</button><label class="check follow"><input type="checkbox" id="follow" checked>跟随输入</label><button id="less" title="缩小" aria-label="缩小"><svg><use href="#minus"/></svg></button><span id="zoom"></span><button id="plus" title="放大" aria-label="放大"><svg><use href="#add"/></svg></button><span class="vert"></span><button class="fit" id="fit" title="适应宽度"><svg><use href="#icon-fit"/></svg>适应宽度</button></div></div>
 <div id="desk"><div id="sheets"></div><div class="original" id="wordFrame"><div id="wordPaper"></div></div></div>
 <div class="status original" id="sourceNotice">点击预览文字定位修改。连续预览仅供核对，原页眉页脚随副本保留，分页以 Word / WPS 为准。</div>
-<div class="status" id="draftFooter"><span id="songInfo">正在检查宋体</span> · <span id="bodyFont">仿宋_GB2312 14 磅</span> · <button id="review" class="link" type="button">检查排版</button> <button id="printPdf" class="link" type="button">打印 / PDF</button><div id="report" role="status" hidden></div></div>
+<div class="status" id="draftFooter">
+ <div class="footerTools">
+  <button id="bodyFontMenu" type="button" title="设置字体"><span id="bodyFont">仿宋_GB2312 14 磅</span><svg class="caret"><use href="#downIcon"/></svg></button>
+  <span id="songInfo">正在检查宋体</span>
+  <button id="review" class="link" type="button"><svg><use href="#reviewIcon"/></svg>检查排版</button>
+  <button id="printPdf" class="link" type="button"><svg><use href="#doc"/></svg><span>打印 / PDF</span></button>
+ </div>
+ <div id="report" role="status" hidden></div>
+</div>
 </section>
 <footer class="byline" aria-label="软件作者"><span>作者：<strong>熊世洁</strong></span><span class="email">邮箱：xxtxtop@gmail.com</span><span class="version">v%%VERSION%%</span></footer>
 </main>
@@ -246,7 +306,7 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 'use strict';
 if(window.webkit?.messageHandlers?.printDoc){
  document.documentElement.classList.add('nativePDF');
- document.getElementById('printPdf').textContent='导出 PDF';
+ document.querySelector('#printPdf span').textContent='导出 PDF';
 }
 const logo='data:image/jpeg;base64,%%LOGO%%';
 const contractImages={service:'data:image/jpeg;base64,%%CTANNUAL%%',job:'data:image/jpeg;base64,%%CTJOB%%',watermark:'data:image/jpeg;base64,%%CTWATER%%'};

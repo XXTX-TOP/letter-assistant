@@ -1,0 +1,160 @@
+    // Included only in the isolated native UI test. Each interaction goes
+    // through the real target/action and message bridge, including menu items.
+    var openURLs:[URL] = []
+    var opened=0
+    var saved=[String]()
+    var pdfDone=false
+    func webView(_ w:WKWebView,didFinish navigation:WKNavigation!) {
+#if compiler(>=6.2)
+        guard #available(macOS 26, *) else {exit(3)}
+        Task { @MainActor in
+            func require(_ ok: Bool,_ label:String) {
+                if !ok {print("FAIL",label);fflush(stdout);exit(4)}
+            }
+            @MainActor func js(_ text:String) async throws -> String {
+                try await withCheckedThrowingContinuation { cont in
+                    web.callAsyncJavaScript(text,arguments:[:], in:nil,in:.page) { response in
+                        cont.resume(with: response.map{String(describing:$0)})
+                    }
+                }
+            }
+            @MainActor func check(_ text:String) async throws {
+                let body = "for(let i=0;i<100;i++){if("+text+")return 'ok';await new Promise(resolve=>setTimeout(resolve,35))}return 'failed '+$('flash').textContent;"
+                let result=try await js(body)
+                require(result == "ok",text+" "+result)
+            }
+            @MainActor func waitFor(_ label:String,_ ok:()->Bool) async throws {
+                for _ in 0..<200 {
+                    if ok(){return}
+                    try await Task.sleep(nanoseconds:25_000_000)
+                }
+                print("Timeout",label)
+                print(try await js("return $('flash').textContent+' / '+$('report').textContent"))
+                exit(5)
+            }
+            @MainActor func toolbar(_ key:String)->NSToolbarItem {
+                window.toolbar!.items.first{$0.itemIdentifier.rawValue==key}!
+            }
+            @MainActor func press(_ key:String){
+                let button=toolbar(key)
+                require(button.isEnabled && NSApp.sendAction(button.action!,to:button.target,from:button),key)
+            }
+            @MainActor func control(_ c:NSControl){
+                let name=c.identifier?.rawValue ?? String(describing:type(of:c))
+                require(c.isEnabled && NSApp.sendAction(c.action!,to:c.target,from:c),name)
+            }
+            @MainActor func descendants(_ v:NSView)->[NSView] {
+                var children=[v]
+                for child in v.subviews {children += descendants(child)}
+                return children
+            }
+            do {
+                let split=window.contentViewController as! NSSplitViewController
+                let nav=split.splitViewItems[0],inspector=split.splitViewItems[2]
+                try await check("document.documentElement.classList.contains('macOffice')")
+                let menu=(toolbar("appearance") as! NSMenuToolbarItem).menu
+                for key in ["dark","light","system"] {
+                    let entry=menu.items.first{$0.identifier?.rawValue==key}!
+                    require(NSApp.sendAction(entry.action!,to:entry.target,from:entry),"theme action")
+                    try await check("$('themeMenu').querySelector('[aria-checked=true]').dataset.theme==='\(key)'")
+                    try await waitFor("theme "+key){entry.state == .on}
+                    require(menu.items.filter{$0.state == .on}.count==1,"multiple themes")
+                }
+                print("AppKit toolbar and three appearances passed")
+                let side=descendants(nav.viewController.view)
+                let search=side.compactMap{$0 as? NSSearchField}.first!
+                let table=side.compactMap{$0 as? NSTableView}.first!
+                search.stringValue="电梯保养通知"
+                search.delegate?.controlTextDidChange?(Notification(name:NSControl.textDidChangeNotification,object:search))
+                require(table.numberOfRows==1,"search")
+                table.selectRowIndexes([0],byExtendingSelection:false)
+                control(table)
+                try await check("projectUI.kind==='电梯保养通知'")
+                table.selectRowIndexes([1],byExtendingSelection:false)
+                control(table)
+                try await check("projectUI.kind==='工作联系函'")
+                _=try await js(#"""
+                  await songReady;
+                  $('subject').value='关于巡查的函';$('to').value='示例项目部';
+                  $('body').value='请复核现场并反馈。';$('seq').value='007';changed('body');
+                  $('body').focus();$('body').setSelectionRange(1,5);
+                  $('body').dispatchEvent(new Event('select'));return 'filled'
+                """#)
+                let normal=web.frame.width
+                press("format")
+                try await waitFor("inspector"){!inspector.isCollapsed}
+                let views=descendants(inspector.viewController.view)
+                let menus=views.compactMap{$0 as? NSPopUpButton}
+                let emphasis=views.compactMap{$0 as? NSSegmentedControl}.first{$0.segmentCount==2}!
+                let colors=views.compactMap{$0 as? NSSegmentedControl}.first{$0.segmentCount==4}!
+                try await waitFor("enabled"){emphasis.isEnabled}
+                try await check("$('formatHint').textContent.includes('4')")
+                try await Task.sleep(nanoseconds:250_000_000)
+                if window.frame.width>=1340 {require(web.frame.width<normal-200,"inspector overlaps preview")}
+                for i in 0...1 {
+                    emphasis.setSelected(true,forSegment:i)
+                    control(emphasis)
+                    try await check("getDraft().marks?.body?.[0][2]==\(i==0 ? 1 : 3)")
+                    try await Task.sleep(nanoseconds:120_000_000)
+                }
+                colors.selectedSegment=0
+                require(colors.selectedSegment==0,"red selection")
+                control(colors)
+                try await check("getDraft().marks?.body?.[0][3]==='FF0000'")
+                let titles=menus.first{$0.identifier?.rawValue=="title"}!
+                titles.selectItem(at:titles.itemArray.firstIndex{$0.representedObject as? String == "fang"}!)
+                control(titles)
+                try await check("getDraft().typography?.title==='fang'")
+                press("document")
+                let only=views.compactMap{$0 as? NSButton}.first{$0.identifier?.rawValue=="toggle"}!
+                only.state = .on
+                control(only)
+                try await check("!document.querySelector('.editor').offsetWidth && $('edit').offsetWidth>0")
+                _=try await js("$('edit').click()")
+                try await check("document.querySelector('.editor').offsetWidth>0")
+                let page=menus.first{$0.itemArray.contains{$0.representedObject as? String == "high"}}!
+                page.selectItem(at:page.itemArray.firstIndex{$0.representedObject as? String=="high"}!)
+                control(page)
+                try await check("getDraft().footerMode==='high'")
+                press("document")
+                try await waitFor("close inspector"){inspector.isCollapsed}
+                print("AppKit search, template selection, font, bold, underline, red, paper and footer passed")
+                press("save")
+                try await waitFor("save draft"){self.saved.contains("json")}
+                press("export")
+                try await waitFor("Word"){self.saved.contains("docx")}
+                press("printPdf")
+                try await waitFor("PDF"){self.pdfDone}
+                press("fresh")
+                try await check("$('body').value===''")
+                openURLs=[URL(fileURLWithPath:"desktop.json")]
+                press("open")
+                try await waitFor("open draft panel"){self.opened==1}
+                try await check("$('body').value==='请复核现场并反馈。' && getDraft().marks?.body?.[0][2]===3")
+                openURLs=[URL(fileURLWithPath:"desktop.docx")]
+                press("importWord")
+                try await waitFor("Word import panel"){self.opened==2}
+                try await check("document.body.classList.contains('reading')")
+                try await waitFor("Word toolbar"){toolbar("export").label=="另存 Word" && toolbar("export").isEnabled}
+                require(!toolbar("save").isEnabled && !toolbar("fresh").isEnabled && !toolbar("printPdf").isEnabled,"source actions")
+                _=try await js(#"""
+                  const field=Array.from(document.querySelectorAll('#wordPanel textarea')).find(el=>el.value.includes('复核现场'));
+                  if(!field)throw Error('missing source input');
+                  field.value=field.value.replace('复核现场','查验现场');field.oninput()
+                """#)
+                try await waitFor("source edited"){self.wordDirty}
+                press("export")
+                try await waitFor("save copy"){self.saved.count==3 && !self.wordDirty}
+                press("open")
+                try await check("!document.body.classList.contains('reading') && $('body').value==='请复核现场并反馈。'")
+                print("Native save, PDF, reopen, Word import, edit, save copy and return to draft passed")
+                exit(0)
+            } catch {
+                print("Desktop action failed",(error as NSError).userInfo)
+                exit(6)
+            }
+        }
+#else
+        exit(3)
+#endif
+    }

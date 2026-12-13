@@ -1,6 +1,8 @@
 // Store formatting separately from plain text. Ranges use textarea UTF-16 offsets,
-// [start, end, flags, RGB]. Bits 1/2 turn bold/underline on, 4/8 turn them off.
+// [start, end, flags, RGB, optional family key]. Bits 1/2 turn bold/underline on, 4/8 turn them off.
 const textMarks=(()=>{
+ const faces=typeof module!=='undefined'&&module.exports?require('./font-library.js'):officeFaces;
+ const range=(a,b,f,c,id)=>id?[a,b,f,c,id]:[a,b,f,c];
  const validColor=s=>typeof s==='string'&&/^(?:[0-9A-F]{6})?$/.test(s);
  const own=(o,k)=>Object.hasOwnProperty.call(o,k);
  function lookup(doc,key){
@@ -13,6 +15,7 @@ const textMarks=(()=>{
   return typeof value==='string'?value:undefined;
  }
  function validate(doc){
+  faces.validate(doc);
   if(doc.marks===undefined)return;
   const fail=()=>{throw Error('文字格式与内容不符，请核对草稿中的选区和颜色。')};
   if(!doc.marks||typeof doc.marks!=='object'||Array.isArray(doc.marks))fail();
@@ -22,22 +25,38 @@ const textMarks=(()=>{
    if(typeof s!=='string'||!Array.isArray(list)||!list.length)fail();
    let end=0;
    for(const r of list){
-    if(!Array.isArray(r)||r.length!==4)fail();
+    if(!Array.isArray(r)||r.length!==4&&(r.length!==5||!faces.valid(r[4])))fail();
     const [a,b,flags,color]=r;
     if(!Number.isInteger(a)||!Number.isInteger(b)||a<end||a>=b||b>s.length||!Number.isInteger(flags)||flags<0||flags>15||
-     (flags&5)===5||(flags&10)===10||!validColor(color)||(!flags&&!color)||++count>10000||
+     (flags&5)===5||(flags&10)===10||!validColor(color)||(!flags&&!color&&!r[4])||++count>10000||
      /[\udc00-\udfff]/.test(s.charAt(a)+s.charAt(b)))fail();
     end=b;
    }
   }
  }
+ // Form normalization may trim both ends of a field. Validate the original
+ // offsets first and map the surviving text without mutating the caller's draft.
+ function normalize(original,d){
+  if(!original.marks){validate(d);return}
+  validate(original);
+  const out={};
+  for(const [key,list] of Object.entries(original.marks)){
+   const before=lookup(original,key),after=lookup(d,key);
+   if(before===after){out[key]=list;continue}
+   if(before.trim()!==after)throw Error('文字格式与规范化后的内容不符，请核对 '+key+'。');
+   const start=before.length-before.trimStart().length;
+   const ranges=clip(list,start,start+after.length);
+   if(ranges.length)out[key]=ranges;
+  }
+  if(Object.keys(out).length)d.marks=out;else delete d.marks;
+ }
  function compact(list){
   const out=[];
-  for(const [a,b,f,c] of list){
-   if(b<=a||(!f&&!c))continue;
+  for(const [a,b,f,c,id] of list){
+   if(b<=a||(!f&&!c&&!id))continue;
    const last=out[out.length-1];
-   if(last&&last[1]===a&&last[2]===f&&last[3]===c)last[1]=b;
-   else out.push([a,b,f,c]);
+   if(last&&last[1]===a&&last[2]===f&&last[3]===c&&last[4]===id)last[1]=b;
+   else out.push(range(a,b,f,c,id));
   }
   return out;
  }
@@ -47,17 +66,17 @@ const textMarks=(()=>{
   let lo=0,hi=list.length;
   while(lo<hi){const mid=(lo+hi)>>>1;if(list[mid][1]<=a)lo=mid+1;else hi=mid}
   for(let i=lo;i<list.length;i++){
-   const [start,end,f,c]=list[i];
+   const [start,end,f,c,id]=list[i];
    if(start>=b)break;
-   if(end>a)result.push([Math.max(a,start)+shift,Math.min(b,end)+shift,f,c]);
+   if(end>a)result.push(range(Math.max(a,start)+shift,Math.min(b,end)+shift,f,c,id));
   }
   return result;
  }
  function visit(list,from,to,cb){
   let pos=from;
-  for(const [a,b,f,c] of clip(list,from,to,0)){
+  for(const [a,b,f,c,id] of clip(list,from,to,0)){
    if(pos<a)cb(pos,a,0,'');
-   cb(a,b,f,c);pos=b;
+   cb(a,b,f,c,id);pos=b;
   }
   if(pos<to)cb(pos,to,0,'');
  }
@@ -70,11 +89,12 @@ const textMarks=(()=>{
   const out=clip(list,0,a,0);
   const bit=cmd==='bold'?1:cmd==='underline'?2:0;
   const remove=bit&&on(list,a,b,bit,base);
-  visit(list,a,b,(i,j,f,c)=>{
+  visit(list,a,b,(i,j,f,c,id)=>{
    if(bit)f=(f&~(bit|(bit<<2)))|(remove?(base?bit<<2:0):bit);
    else if(cmd==='color'&&validColor(value))c=value;
-   else if(cmd==='clear'){f=0;c=''}
-   out.push([i,j,f,c]);
+   else if(cmd==='font'&&(value===''||faces.valid(value)))id=value||undefined;
+   else if(cmd==='clear'){f=0;c='';id=undefined}
+   out.push(range(i,j,f,c,id));
   });
   return compact(out.concat(clip(list,b,Infinity,0)));
  }
@@ -92,30 +112,31 @@ const textMarks=(()=>{
   if(tail&&/[\udc00-\udfff]/.test(next[next.length-tail]))tail--;
   const out=clip(list,0,at,0),end=next.length-tail;
   const style=typing||list?.find(([a,b])=>a<=at&&b>=old.length-tail&&(at>a||old.length-tail>at));
-  if(style&&end>at)out.push([at,end,style[2],style[3]]);
+  if(style&&end>at)out.push(range(at,end,style[2],style[3],style[4]));
   return compact(out.concat(clip(list,old.length-tail,Infinity,next.length-old.length)));
  }
  function format(s,list,plain,styled,offset=0){
   if(!list?.length)return plain(s);
   let html='';
-  visit(list,offset,offset+s.length,(a,b,f,c)=>{
+  visit(list,offset,offset+s.length,(a,b,f,c,id)=>{
    const value=s.slice(a-offset,b-offset);
-   html+=f||c?styled(value,f,c):plain(value);
+   html+=f||c||id?styled(value,f,c,id):plain(value);
   });
   return html;
  }
- const css=(f,c)=>(f&1?'font-weight:700;':f&4?'font-weight:400;':'')+
-  (f&2?'text-decoration:underline;text-underline-offset:.12em;':f&8?'text-decoration:none;':'')+(c?'color:#'+c+';':'');
+ const css=(f,c,id)=>(faces.valid(id)?'font-family:var(--face-'+id+',LA_'+id+'),OriginalSong,Letter Song,serif;':'')+(f&1?'font-weight:700;':f&4?'font-weight:400;':'')+
+  (f&2?'text-decoration:underline;text-underline-offset:.12em;':f&8?'text-decoration:none;':'')+(c&&validColor(c)?'color:#'+c+';':'');
  function html(s,list,escape,offset=0){
-  return format(s,list,escape,(v,f,c)=>'<span class="textMark'+(f&1?' markedBold':f&4?' markedPlain':'')+'" style="'+css(f,c)+'">'+escape(v)+'</span>',offset);
+  return format(s,list,escape,(v,f,c,id)=>'<span class="textMark'+(f&1?' markedBold':f&4?' markedPlain':'')+'" style="'+css(f,c,id)+'">'+escape(v)+'</span>',offset);
  }
  function subject(s,list,escape){
   const line=v=>'<span class="inheritLine">'+v+'</span>';
-  return format(s,list,v=>line(escape(v)),(v,f,c)=>{
-   const part=html(v,[[0,v.length,f,c]],escape);return f&10?part:line(part);
+  return format(s,list,v=>line(escape(v)),(v,f,c,id)=>{
+   const part=html(v,[range(0,v.length,f,c,id)],escape);return f&10?part:line(part);
   });
  }
- function styledFont(f,flags,color){
+ function styledFont(f,flags,color,id){
+  f=faces.props(f,id);
   if(flags&5){
    f=f.replace(/<w:b(?:Cs)?(?: w:val="[^"]*")?\/>/g,'');
    f=f.replace(/<w:rFonts [^>]*\/>/,s=>s+(flags&1?'<w:b/>':'<w:b w:val="0"/>'));
@@ -123,7 +144,7 @@ const textMarks=(()=>{
   if(flags&10){
    f=f.replace(/<w:u [^>]*\/>/g,'').replace('<w:lang ','<w:u w:val="'+(flags&2?'single':'none')+'"/><w:lang ');
   }
-  if(color)f=f.replace(/<w:color w:val="[0-9a-fA-F]+"\/>/,'<w:color w:val="'+color+'"/>');
+  if(color&&validColor(color))f=f.replace(/<w:color w:val="[0-9a-fA-F]+"\/>/,'<w:color w:val="'+color+'"/>');
   return f;
  }
  // Locate a literal input within a generated label, trimming only surrounding
@@ -187,6 +208,8 @@ const textMarks=(()=>{
    blocks:d.blocks.map((b,i)=>Object.fromEntries(['trade','drawing','place','problem','advice','caption'].map(k=>[k,ranges['blocks.'+i+'.'+k]])))};
  }
  function project(doc,m){
+  if(doc.typography)m.typography=doc.typography;
+  if(doc.typography||doc.marks)m.faceIDs=faces.used(doc);
   if(!doc.marks||!Object.keys(doc.marks).length)return m;
   const cursor={};
   for(const b of m.items){
@@ -205,7 +228,11 @@ const textMarks=(()=>{
     const source=doc.job&&/^progress\d+$/.test(key)?'job.areas.'+key.slice(8)+'.progress':
      doc.request&&['terms','decision'].includes(key)?'request.'+key:
      doc.rect&&typeof doc.rect[key]==='string'?'rect.'+key:key;
-    if(b.offset!=null&&doc.marks[source])b.marks=clip(doc.marks[source],b.offset,b.offset+b.text.length);
+    if(b.sourceSpans)b.marks=b.sourceSpans.flatMap(([k,start,len])=>{
+     const raw=doc.sheet[k],at=raw.length-raw.trimStart().length;
+     return clip(doc.marks['sheet.'+k],at,at+len,start-at);
+    });
+    else if(b.offset!=null&&doc.marks[source])b.marks=clip(doc.marks[source],b.offset,b.offset+b.text.length);
     else if(b.paths)b.marks=bind(doc,b.text,b.paths,{},b.text.indexOf('：')<0||b.field==='wfarea'?0:b.text.indexOf('：')+1);
     else if(doc.contract){
      const k=key.slice(2),party=/^([ab])(name|code|address|rep|phone|contact|bank|account)$/.exec(k);
@@ -253,6 +280,6 @@ const textMarks=(()=>{
   }
   return m;
  }
- return {validate,lookup,clip,edit,set,on,format,html,styledFont,subject,bind,join,letter,project,css};
+ return {faces,validate,normalize,lookup,clip,edit,set,on,format,html,styledFont,subject,bind,join,letter,project,css};
 })();
 if(typeof module!=='undefined')module.exports=textMarks;

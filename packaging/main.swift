@@ -1,6 +1,7 @@
 import Cocoa
 import PDFKit
 import UniformTypeIdentifiers
+import CryptoKit
 import WebKit
 
 @MainActor
@@ -8,6 +9,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     var window: NSWindow!
     var web: WKWebView!
     var wordDirty=false
+#if compiler(>=6.2)
+    private var desktop: AnyObject?
+#endif
     private let updates = UpdateMenu()
     let page = Bundle.main.url(forResource:"LetterAssistant",withExtension:"html")!
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -30,6 +34,11 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         config.userContentController.add(self,name:"saveFile")
         config.userContentController.add(self,name:"wordDirty")
         config.userContentController.add(self,name:"printDoc")
+#if compiler(>=6.2)
+        if #available(macOS 26, *) {
+            config.userContentController.add(self,name:"letterDesktop")
+        }
+#endif
         web=WKWebView(frame:.zero,configuration:config)
         web.uiDelegate=self
         web.navigationDelegate=self
@@ -39,7 +48,15 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         window.title="工作联系函助手"
         window.delegate=self
         window.minSize=NSSize(width:860,height:590)
+#if compiler(>=6.2)
+        if #available(macOS 26, *) {
+            desktop=MacWorkspace(window:window,web:web,menu:menu)
+        } else {
+            window.contentView=web
+        }
+#else
         window.contentView=web
+#endif
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps:true)
@@ -48,7 +65,32 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     // Only these local resources are exposed. Never interpret the request as a file path.
     func webView(_ webView:WKWebView, start task:WKURLSchemeTask) {
         guard let url=task.request.url else {task.didFailWithError(URLError(.badURL));return}
+        let personal=FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/com.xxtx.letter-assistant/Fonts.noindex")
         let resources="/Applications/Microsoft Word.app/Contents/Resources/DFonts/"
+        func serve(_ data:Data, type:String) {
+            let headers=["Access-Control-Allow-Origin":"null","Content-Type":type,"Cache-Control":"no-store"]
+            task.didReceive(HTTPURLResponse(url:url,statusCode:200,httpVersion:nil,headerFields:headers)!)
+            task.didReceive(data)
+            task.didFinish()
+        }
+        if url.absoluteString == "letterfont://local/catalog" {
+            let list=(try? FileManager.default.contentsOfDirectory(atPath:personal.path)) ?? []
+            let ids=list.filter { $0.utf8.count==64 && $0.allSatisfy(\.isHexDigit) }.prefix(100)
+            serve(Data(ids.joined(separator:"\n").utf8),type:"text/plain")
+            return
+        }
+        let key=url.lastPathComponent
+        if key.utf8.count==64 && key.allSatisfy(\.isHexDigit) && url.absoluteString=="letterfont://local/"+key {
+            let file=personal.appendingPathComponent(key)
+            guard personal.standardizedFileURL.path==personal.resolvingSymlinksInPath().path,
+                  let data=try? MacRelease.data(file, maximum: 20_000_000),
+                  SHA256.hash(data:data).map({String(format:"%02x",$0)}).joined()==key else {
+                task.didFailWithError(URLError(.cannotDecodeContentData));return
+            }
+            serve(data,type:"application/octet-stream")
+            return
+        }
         let paths:[String],limit:Int
         switch url.absoluteString {
         case "letterfont://local/Fang", "letterfont://local/Song":
@@ -67,10 +109,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             let file=URL(fileURLWithPath:path)
             guard let size=try? file.resourceValues(forKeys:[.fileSizeKey]).fileSize, size<limit,
                   let data=try? Data(contentsOf:file,options:.mappedIfSafe),data.count<limit else {continue}
-            let headers=["Access-Control-Allow-Origin":"null","Content-Type":"application/octet-stream","Cache-Control":"no-store"]
-            task.didReceive(HTTPURLResponse(url:url,statusCode:200,httpVersion:nil,headerFields:headers)!)
-            task.didReceive(data)
-            task.didFinish()
+            serve(data,type:"application/octet-stream")
             return
         }
         task.didFailWithError(URLError(.fileDoesNotExist))
@@ -156,6 +195,12 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage) {
         guard message.frameInfo.isMainFrame,web.url?.resolvingSymlinksInPath()==page.resolvingSymlinksInPath() else { return }
+#if compiler(>=6.2)
+        if #available(macOS 26, *), message.name=="letterDesktop" {
+            if let payload=message.body as? [String:Any] { (desktop as? MacWorkspace)?.receive(payload) }
+            return
+        }
+#endif
         if message.name=="printDoc",let name=message.body as? String {
             printDocument(name)
             return

@@ -25,7 +25,7 @@ const formatUI=(()=>{
   current=typing=before=null;undo=[];redo=[];paint();
  }
  function load(d,other){
-  const v=make();
+  const v=make();v.typography={...d.typography};personalFonts.close();
   for(const [k,ranges] of Object.entries(d.marks||{})){
    v.ranges[k]=ranges;v.text.set(k,textMarks.lookup(d,k));
   }
@@ -35,6 +35,7 @@ const formatUI=(()=>{
  // Includes edits from the heading/outline buttons and directory autofill.
  function collect(d,other){
   const v=state(other);
+  if(v.typography&&Object.keys(v.typography).length)d.typography={...v.typography};
   if(!v.text.size)return d;
   const marks={};
   for(const [k,old] of v.text){
@@ -109,7 +110,7 @@ const formatUI=(()=>{
   }
   if(a===b){
    const prev=typing?.range||list(f)?.find(r=>r[0]<a&&a<=r[1]);
-   const sample=prev?[[0,1,prev[2],prev[3]]]:[];
+   const sample=prev?[[0,1,...prev.slice(2)]]:[];
    typing={at:a,range:textMarks.set(sample,0,1,cmd,value)[0]||[0,1,0,'']};
    paint();el.focus({preventScroll:true});return;
   }
@@ -152,10 +153,22 @@ const formatUI=(()=>{
   const cmd=key==='b'?'bold':key==='u'?'underline':(key==='z'&&e.shiftKey||key==='y')&&redo.length?'redo':key==='z'&&!e.shiftKey&&undo.length?'undo':'';
   if(cmd){e.preventDefault();command(cmd)}
  });
- for(const el of bar.querySelectorAll('button')){
+ for(const el of bar.querySelectorAll('button[data-cmd],button[data-color]')){
   el.onmousedown=e=>e.preventDefault();
   el.onclick=()=>command(el.dataset.cmd||'color',el.dataset.color);
  }
  picker.onchange=()=>command('color',picker.value.slice(1).toUpperCase());
- return {collect,load,reindex,forget};
+ function setTypography(title,body){
+  const other=!!projectUI?.active,v=state(other),next={};
+  if(officeFaces.valid(title))next.title=title;
+  if(officeFaces.valid(body))next.body=body;
+  v.typography=next;
+  if(other)projectUI.changeStyle('');else changed('');
+ }
+ function selectionFace(){
+  if(!current||!valid(current.el))return '';
+  const {selectionStart:a,selectionEnd:b}=current.el;
+  return (a===b&&typing?typing.range:list(current)?.find(r=>r[0]<=a&&r[1]>=b))?.[4]||'';
+ }
+ return {collect,load,reindex,forget,command,selectionFace,setTypography,typography:other=>state(other).typography||{}};
 })();

@@ -67,4 +67,35 @@ p=p[:p.index('        let panel=NSSavePanel()')]+r'''
             }
         }
     }'''+p[p.index('\n}\n@main'):]
+if len(__import__('sys').argv)>2 and __import__('sys').argv[2]=='desktop':
+ # Replace only panel responses in a temporary copy. Test the real commands and
+ # generated files without interacting with a user's existing documents.
+ # A hidden WebKit view suspends animation frames. Show the test window
+ # without activating the app or claiming keyboard focus.
+ p=p.replace('app.setActivationPolicy(.prohibited)','app.setActivationPolicy(.accessory)')
+ p=p.replace('window.center()', 'window.center(); window.orderFront(nil)')
+ p=p.replace('if message.contains("Letter Song")','if message.contains("Letter Song") || message.contains("替换当前草稿")')
+ p=p[:p.index('        let panel=NSOpenPanel()')]+"""
+        opened+=1
+        completionHandler(openURLs)
+        openURLs=[]
+    }
+"""+p[p.index('    func webView(_ webView:WKWebView,runJavaScriptConfirmPanelWithMessage'):]
+ p=p[:p.index('        self.createPDF(URL(')]+"""
+        createPDF(URL(fileURLWithPath:"desktop.pdf"))
+    }
+    private func finishPDF(_ ok:Bool){
+        guard ok else{print("desktop PDF export failed");exit(9)}
+        web.evaluateJavaScript("finishPDF(true)",completionHandler:nil)
+        exportingPDF=false;pdfDone=true
+    }
+"""+p[p.index('    private func createPDF'):]
+ p=p[:p.index('        let dest=URL(fileURLWithPath:')]+"""
+        let ext=(name as NSString).pathExtension
+        let dest=URL(fileURLWithPath:(request==nil ? "desktop." : "edited.")+ext)
+        do {try data.write(to:dest,options:.atomic)}catch{print(error);exit(10)}
+        saved.append(ext)
+        completed(true)
+    }
+"""+Path('tests/NativeDesktop.swift.inc').read_text()+p[p.index('\n}\n@main'):]
 (base/'main.swift').write_text(p)

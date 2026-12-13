@@ -1,7 +1,9 @@
-function songFace(bytes){
+function songFace(bytes,faceIndex=0){
  const d=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
  const U=o=>d.getUint32(o),S=o=>d.getUint16(o);
- const at=U(0)===0x74746366?U(12):0;
+ const collection=U(0)===0x74746366;
+ if(faceIndex!==0&&(faceIndex!==1||!collection||U(8)<2))throw Error('Invalid font index');
+ const at=collection?U(12+faceIndex*4):0;
  if(U(at)!==0x10000||S(at+4)>256)throw Error('Only TrueType is supported');
  const n=S(at+4),header=12+16*n,tags={};let len=header;
  for(let i=0;i<n;i++){
@@ -16,7 +18,7 @@ function songFace(bytes){
   const r=names+6+12*i;if(S(r+6)!==1||S(r)!==3)continue;
   const start=names+S(names+4)+S(r+10);
   const family=new TextDecoder('utf-16be').decode(bytes.slice(start,start+S(r+8)));
-  if(family==='宋体'||family==='SimSun')simsun=true;
+  if((faceIndex?['新宋体','NSimSun']:['宋体','SimSun']).includes(family))simsun=true;
  }
  if(!simsun)throw Error('Expected SimSun');
  if(!at)return bytes;
