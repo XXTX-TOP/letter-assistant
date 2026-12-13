@@ -90,9 +90,51 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         if alert.runModal() == .alertSecondButtonReturn {wordDirty=false;return true}
         return false
     }
-    func windowShouldClose(_ sender:NSWindow) -> Bool { confirmClose() }
+    private var closeCheck: UUID?
+    private var approvedClose=false
+    private var closeTimeout: Timer?
+    func windowShouldClose(_ sender:NSWindow) -> Bool {
+        if approvedClose {return true}
+        if closeCheck == nil {DispatchQueue.main.async {NSApp.terminate(nil)}}
+        return false
+    }
     func applicationShouldTerminate(_ sender:NSApplication) -> NSApplication.TerminateReply {
-        confirmClose() ? .terminateNow : .terminateCancel
+        if approvedClose {return .terminateNow}
+        if closeCheck != nil {return .terminateLater}
+        guard let web,web.url != nil else {return confirmClose() ? .terminateNow : .terminateCancel}
+        let token=UUID()
+        closeCheck=token
+        // terminateLater runs a modal event loop. Its timeout cannot depend
+        // on a normal-mode timer or a reply from a stalled WebContent process.
+        let timer=Timer(timeInterval:12,target:self,selector:#selector(quitTimedOut(_:)),userInfo:token,repeats:false)
+        closeTimeout=timer
+        RunLoop.main.add(timer,forMode:.modalPanel)
+        RunLoop.main.add(timer,forMode:.default)
+        web.callAsyncJavaScript("return await window.letterFinishWrites()",arguments:[:],in:nil,in:.page) { [weak self] result in
+            guard let self,self.closeCheck == token else {return}
+            let message=(try? result.get() as? String) ?? "未能确认最后一次保存。请返回文稿检查。"
+            self.completeClose(message)
+        }
+        return .terminateLater
+    }
+    @objc private func quitTimedOut(_ timer:Timer) {
+        guard let token=timer.userInfo as? UUID,closeCheck==token else {return}
+        completeClose("等候保存超过十二秒。当前文稿可能尚未写入，请返回编辑检查。")
+    }
+    private func completeClose(_ message:String) {
+        closeTimeout?.invalidate();closeTimeout=nil
+        closeCheck=nil
+        var allowed=message.isEmpty
+        if !allowed {
+            let prompt=NSAlert()
+            prompt.messageText="退出可能丢失未完成的内容"
+            prompt.informativeText=message
+            prompt.addButton(withTitle:"返回编辑")
+            prompt.addButton(withTitle:"仍然退出")
+            allowed=prompt.runModal() == .alertSecondButtonReturn
+        }
+        approvedClose=allowed && confirmClose()
+        NSApp.reply(toApplicationShouldTerminate:approvedClose)
     }
     func applicationDidBecomeActive(_ notification: Notification) { updates.activated() }
     func applicationWillTerminate(_ notification: Notification) { peers.finish();vault.stopWatching();updates.applyOnExit() }

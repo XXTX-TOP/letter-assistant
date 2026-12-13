@@ -18,7 +18,7 @@ const {execFileSync}=require('node:child_process');
   page.on('dialog',async d=>{prompts.push(d.message());await d.accept()});
   await page.goto(pathToFileURL(process.argv[2]).href);
   await page.evaluate(async()=>{await songReady;await document.fonts.ready});
-  await page.evaluate(()=>{
+  await page.evaluate(async()=>{
    function check(ok,label){if(!ok)throw Error(label)}
    const data={subject:'关于进一步加强项目公共区域设施设备运行维护管理工作及开展现场检查的通知',
     date:'2026-12-13',signDate:'2025-09-10',sync:false,numberYear:'2024',numberMonth:'7',
@@ -104,7 +104,8 @@ const {execFileSync}=require('node:child_process');
    blocks=[row];showBlocks();render();revision++;remember();
    check(photoURLs.size===2&&document.querySelector('.pics img').src.startsWith('blob:'),'thumbnail');
    check(photoSources.size===1&&photoURLs.get(row.pics[0])===photoURLs.get(row.pics[1]),'same source decoded twice');
-   check(localStorage.getItem(KEY)===small&&$('state').textContent.includes('未缓存'),'quota recovery');
+   await photoDrafts.flush();
+   check(localStorage.getItem(KEY)===small&&$('state').textContent.includes('带图草稿已存本机')&&photoDrafts.active('工作联系函'),'quota recovery');
    check(validDraft(JSON.stringify(getDraft())).blocks[0].pics[1].url===jpeg,'photo loss');
   });
   async function save(button,file){

@@ -372,6 +372,6 @@ const wordSession=(()=>{
   if(!acceptsFiles(e))return;
   e.preventDefault();open(Array.from(e.dataTransfer.files));
  });
- return {open,saved,inputForIndex:i=>inputFor(active?.fields[i])};
+ return {open,saved,get busy(){return !!(busy||waiting)},inputForIndex:i=>inputFor(active?.fields[i])};
 })();
 function importFiles(files){if(window.letterPeers?.guard())return;return wordSession.open(files)}

@@ -173,20 +173,39 @@ projectUI=(()=>{
   special.write(d);noticeEditor.write(d);teamEditor.write(d);
   redrawRows();sync();
  }
+ let largeJob=null;
  function flush(){
   clearTimeout(saveTimer);
   if(!active()||!unwritten)return true;
   try{
    const d=api.normalize(get());
+   if(photoDrafts.large(d)){
+    if(largeJob?.stamp===stamp)return false;
+    const job=largeJob={stamp};
+    $('state').textContent='正在保存带图草稿…';
+    photoDrafts.save(d,draftShelf.title(d)).then(saved=>{
+     if(largeJob!==job||stamp!==job.stamp||!saved)return;
+     unwritten=false;$('state').textContent='带图草稿已存本机 · '+kind;
+    }).catch(e=>{
+     if(largeJob!==job||stamp!==job.stamp)return;
+     $('state').textContent='未暂存，请保存草稿';say(e);
+    }).finally(()=>{if(largeJob===job)largeJob=null});
+    return false;
+   }
+   photoDrafts.checkWriter(kind);
    if(!persist(draftKey(kind,d.contract?.type),JSON.stringify(d)))throw Error();
+   photoDrafts.clear(kind);
    unwritten=false;$('state').textContent='本机已暂存 · '+kind;return true;
   }catch(_){$('state').textContent='未暂存，请保存草稿';return false}
  }
  function canSwitch(){
-  if(!ready())return false;
+  if(!ready(true))return false;
   if(active()){
-   if(!flush()&&!confirm('本稿未能暂存。切换会丢失未保存内容，仍然切换吗？'))return false;
-  }else if(revision)remember();
+   if(!flush()&&(!ready(true)||!confirm('本稿未能暂存。切换会丢失未保存内容，仍然切换吗？')))return false;
+  }else if(revision){
+   remember();if(!ready(true))return false;
+   if(savedRevision!==revision&&!confirm('联系函未暂存，仍然切换吗？'))return false;
+  }
   return true;
  }
  function choose(name,supplied=null,discard=false,variant=''){
@@ -198,7 +217,7 @@ projectUI=(()=>{
   if(name!==original&&!d){
    const type=name===projectContract.kind?variant||savedType():'';
    if(type&&!projectContract.variants.includes(type))return false;
-   const s=read(draftKey(name,type));
+   const s=photoDrafts.observe(name)?null:read(draftKey(name,type));
    if(s){
     try{d=api.normalize(JSON.parse(s));if(d.kind!==name||type&&d.contract.type!==type)throw Error();recovered=true}
     catch(_){notify('该文种的本机草稿读取失败，请打开已保存的文件。');return false}
@@ -209,12 +228,13 @@ projectUI=(()=>{
    const current=kind===name&&(name!==projectContract.kind||get().contract?.type===d.contract?.type);
    let older;
    try{
-    if(current&&(saved||unwritten))older=api.normalize(get());
-    else if(saved)older=api.normalize(JSON.parse(saved));
+    if(current&&(saved||unwritten||photoDrafts.active(name)))older=api.normalize(get());
+    else if(saved&&!photoDrafts.active(name))older=api.normalize(JSON.parse(saved));
    }catch(_){
     if(!confirm('原草稿暂时无法读取，替换后无法找回。仍然继续吗？'))return false;
    }
    if(older&&!draftShelf.before(older,d))return false;
+   if(!current&&photoDrafts.active(name)&&!confirm('此文种有一份本机带图草稿。打开新稿后可以从最近草稿中找回上份带图稿，下一次带图暂存会将它替换。继续吗？'))return false;
   }
   cancelAnimationFrame(renderTimer);clearTimeout(saveTimer);
   workspace.leave();filing.reset();stamp++;kind=name;unwritten=!!supplied;resetMetrics();refreshPicker();
@@ -226,10 +246,16 @@ projectUI=(()=>{
   else{formatUI.forget();special?.write({})}
   persist(lastKey,kind);render();editor.scrollTop=0;$('desk').scrollTop=0;
   if(supplied)flush();
+  else if(active()){
+   const at=stamp;
+   photoDrafts.resume(kind,()=>stamp===at&&name===kind,saved=>{
+    write(saved);resetMetrics();render();unwritten=false;
+   });
+  }else resumeLetter();
   return true;
  }
  function mayReplace(name,type){
-  if(!read(draftKey(name,type))&&!(name===kind&&unwritten&&(!type||type===get().contract?.type)))return true;
+  if(!photoDrafts.active(name)&&!read(draftKey(name,type))&&!(name===kind&&unwritten&&(!type||type===get().contract?.type)))return true;
   if(type)name=projectContract.types[type].name+'合同';
   return confirm('将替换本机暂存的“'+name+'”草稿。需要保留时请先取消并保存草稿。');
  }
@@ -245,12 +271,13 @@ projectUI=(()=>{
   }catch(e){say(e);return false}
  }
  function fresh(){
-  if(window.letterPeers?.guard())return;
+  if(window.letterPeers?.guard()||!ready(true))return;
   const type=get().contract?.type;
   if(!mayReplace(kind,type))return;
   const d=api.blank(kind);
   if(type)d.contract=projectContract.blank(type);
   if(!choose(kind,d,true))return;
+  if(unwritten)return;
   try{localStorage.removeItem(draftKey(kind,type))}catch(_){}
   $('state').textContent='本机离线处理';
   (d.sheet?$('sheetFields').querySelector('[data-sheet]'):type?$('contractFields').querySelector('[data-ct="project"]'):d.daily?$('dailyFields').querySelector('[data-daily="month"]'):$('docTitle').hidden?$('topicName'):$('docTitle')).focus();
@@ -557,9 +584,9 @@ projectUI=(()=>{
  function start(){
   listProfiles();refreshPicker();
   const name=document.body.dataset.start||read(lastKey);
-  if(name&&items.has(name)&&name!==original)choose(name);
+  if(name&&items.has(name)&&name!==original)choose(name);else resumeLetter();
  }
- return {get active(){return active()},get kind(){return kind},choose,mayReplace,get,openDraft,receiveEdit,check,fresh,save,exportWord,render:renderDoc,changeStyle:changedDoc,start,parseExternal};
+ return {get active(){return active()},get kind(){return kind},get stamp(){return stamp},get unwritten(){return unwritten},flush,choose,mayReplace,get,openDraft,receiveEdit,check,fresh,save,exportWord,render:renderDoc,changeStyle:changedDoc,start,parseExternal};
 })();
 projectUI.start();
 // A PDF renders the measured sheets, never the editor controls.

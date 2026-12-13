@@ -128,5 +128,5 @@ const backupUI=(()=>{
   clear();reset();filtered=[];panel.hidden=true;home.hidden=false;
   $('archiveBackup').focus();
  }
- return {open,close,get visible(){return !!panel&&!panel.hidden}};
+ return {open,close,get busy(){return busy},get visible(){return !!panel&&!panel.hidden}};
 })();

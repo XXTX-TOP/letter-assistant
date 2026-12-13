@@ -54,6 +54,7 @@ jobs:
           NOTICE_PROOF=notice-proof node tests/filing-ui.cjs dist/LetterAssistant.html chrome
           node tests/vault-ui.cjs dist/macos/LetterAssistant.html
           node tests/editor.cjs dist/LetterAssistant.html chrome
+          node tests/photo-drafts.cjs dist/LetterAssistant.html chrome
           node tests/marks-ui.cjs dist/LetterAssistant.html chrome
           node tests/fonts-ui.cjs dist/LetterAssistant.html chrome
           node tests/resident-ui.cjs dist/LetterAssistant.html chrome

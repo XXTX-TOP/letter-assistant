@@ -33,8 +33,8 @@ const filing=(()=>{
   }).catch(error=>{connection=null;throw error});
   return connection;
  }
- async function transaction(keys,body,mode='readonly'){
-  const d=await db();
+ async function transaction(keys,body,mode='readonly',open=db){
+  const d=await open();
   return new Promise((ok,fail)=>{
    const tx=d.transaction(keys,mode);
    const get=key=>tx.objectStore(key);
@@ -141,12 +141,17 @@ const filing=(()=>{
    if(!known.has(hash))known.set(hash,await url(await checked(hash)));
    photos.push(known.get(hash));
   }
+  return unpack(raw,photos);
+ }
+ function unpack(raw,photos){
+  let position=0;
   const d=JSON.parse(raw,(k,v)=>{
    if(k==='url'&&v&&typeof v==='object'){
-    ensure(Number.isInteger(v.image)&&photos[v.image],'原图引用不完整。');return photos[v.image];
+    ensure(v.image===position++&&photos[v.image],'原图引用不完整。');return photos[v.image];
    }
    return v;
   });
+  ensure(photos.length===position,'文稿照片数量不符。');
   return d?.format===projectDocs.format?projectDocs.normalize(d):validDraft(d);
  }
  function reset(){session=null}
@@ -256,6 +261,6 @@ const filing=(()=>{
   return commit({meta:clean,name:'',output:'历史补录',family:uuid()},null,'manual');
  }
  return {summary,history,read,checked,digest,photoDigest,draft,prepare,reset,resume,capture,saved,message,beginPDF,pdfData,finishPDF,manual,append,
-   transaction,dbName,stores,updateSignal,failures,retry:id=>queue(failures.get(id)),flush:()=>serial,
+   transaction,snapshot,unpack,url,dbName,stores,updateSignal,failures,retry:id=>queue(failures.get(id)),flush:()=>serial,
    get pending(){return waiting.size},get database(){return connection}};
 })();

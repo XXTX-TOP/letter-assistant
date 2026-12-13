@@ -1,7 +1,11 @@
+let activeSaves=0;
 function download(blob,name,request="",archive=null){
  const bridge=window.webkit?.messageHandlers?.fileStream;
  if(archive)request=filing.capture(blob,name,request,archive);
- if(bridge)return saveInChunks(bridge,blob,name,request);
+ if(bridge){
+  activeSaves++;
+  return saveInChunks(bridge,blob,name,request).finally(()=>{activeSaves--});
+ }
  if(window.webkit?.messageHandlers?.saveFile){
   const reader=new FileReader();
   reader.onload=()=>window.webkit.messageHandlers.saveFile.postMessage({name,request,data:reader.result.split(',')[1]});
@@ -11,20 +15,40 @@ function download(blob,name,request="",archive=null){
  setTimeout(()=>URL.revokeObjectURL(a.href),60000);
 }
 function fileName(m=model()){return m.date.replace(/-/g,'')+(m.seq?'-'+m.seq.padStart(3,'0'):'')+'-'+Array.from(m.subject||'工作联系函').slice(0,64).join('').replace(/[\\/:*?"<>|]/g,'_').replace(/[. ]+$/,'')}
-let savedRevision=-1,failedPhotoBytes=0;
+let savedRevision=-1,letterWrite=null;
 function remember(){
  clearTimeout(storeTimer);
- if(savedRevision===revision)return;
- const photoBytes=blocks.reduce((s,b)=>s+b.pics.reduce((n,p)=>n+p.url.length,0),0);
- if(failedPhotoBytes&&photoBytes>=failedPhotoBytes){
-  $('state').textContent='未缓存，请保存草稿';return;
+ if(savedRevision===revision||letterWrite?.revision===revision)return;
+ const d=getDraft();
+ if(photoDrafts.large(d)){
+  const job=letterWrite={revision};
+  if(!projectUI?.active)$('state').textContent='正在保存带图草稿…';
+  photoDrafts.save(d,draftShelf.title(d)).then(saved=>{
+   if(letterWrite!==job||revision!==job.revision||!saved)return;
+   savedRevision=revision;
+   if(!projectUI?.active)$('state').textContent='带图草稿已存本机';
+  }).catch(err=>{
+   if(letterWrite!==job||revision!==job.revision)return;
+   if(!projectUI?.active)$('state').textContent='未缓存，请保存草稿';
+   notify(err.message||'带图草稿暂存失败，请另存草稿文件。');
+  }).finally(()=>{if(letterWrite===job)letterWrite=null});
+  return;
  }
- try{localStorage.setItem(KEY,JSON.stringify(getDraft()));savedRevision=revision;failedPhotoBytes=0;$('state').textContent='草稿已存本机'}
- catch(e){
-  if(e.name==='QuotaExceededError'&&photoBytes>1024*1024)failedPhotoBytes=photoBytes;
+ try{
+  photoDrafts.checkWriter('工作联系函');
+  localStorage.setItem(KEY,JSON.stringify(d));photoDrafts.clear('工作联系函');
+  savedRevision=revision;
+  if(!projectUI?.active)$('state').textContent='草稿已存本机';
+ }catch(_){
   $('state').textContent='未缓存，请保存草稿';
-  if(!$('state').dataset.warned){$('state').dataset.warned=1;notify('浏览器存储受限或图片较大，自动恢复时可能仍是旧稿。请点“保存草稿”保留完整内容。')}
+  if(!$('state').dataset.warned){$('state').dataset.warned=1;notify('本机存储空间不足，请另存草稿文件。')}
  }
+}
+function resumeLetter(){
+ if(revision)return;
+ photoDrafts.resume('工作联系函',()=>!projectUI.active&&!revision,d=>{
+  restore(d);revision++;savedRevision=revision;
+ });
 }
 const letterCenter=$('letterCenter');
 for(const {center} of residentNotices.centers)letterCenter.add(new Option(center,center));
@@ -61,7 +85,11 @@ $('entry').addEventListener('input',changed);$('mode').onchange=changed;
 for(const ev of ['click','keyup'])$('body').addEventListener(ev,()=>followInput('body'));
 $('follow').onchange=()=>followInput('body');
 window.addEventListener('pagehide',()=>{if(revision)remember()});
-function ready(){if(pending){notify('图片正在载入，请稍候。');return false}return true}
+function ready(switching=false){
+ if(pending){notify('图片或草稿正在载入，请稍候。');return false}
+ if(switching&&photoDrafts.busy){notify('正在保存带图草稿，请稍候。');return false}
+ return true;
+}
 function receiveLetterEdit(d){
  const prior=getDraft();
  if(blocks.length!==d.blocks.length)throw Error('附页结构有变化，请重新共享。');
@@ -84,7 +112,7 @@ function restore(d){
  workspace.resetPaste();
  formatUI.load(d,false);
  $('report').hidden=true;
- savedRevision=-1;failedPhotoBytes=0;resetMetrics();
+ savedRevision=-1;letterWrite=null;resetMetrics();
  const def=defaults();
  for(const k of ids)$(k).value=d[k]??def[k];
  syncLetterCenter();
@@ -104,10 +132,10 @@ function canReplace(){
 $('fresh').onclick=()=>{
  if(window.letterPeers?.guard())return;
  if(projectUI?.active)return projectUI.fresh();
- if(!ready()||!canReplace())return;
- clearTimeout(storeTimer);revision=0;
- try{localStorage.removeItem(KEY)}catch(_){}
- restore({});$('state').textContent='本机离线处理';$('subject').focus()
+ if(!ready(true)||!canReplace())return;
+ clearTimeout(storeTimer);
+ try{photoDrafts.clear('工作联系函');localStorage.removeItem(KEY)}catch(e){notify(e.message);return}
+ revision=0;restore({});$('state').textContent='本机离线处理';$('subject').focus()
 };
 $('save').onclick=()=>{if(!ready())return;if(projectUI?.active)return projectUI.save();const d=getDraft();draftShelf.keep(d,'另存时');download(new Blob([JSON.stringify(d)],{type:'application/json'}),fileName()+'.草稿.json');notify('草稿已生成。把 .json 文件带到另一台电脑，用“打开草稿”继续填写。')};
 $('open').onclick=()=>{if(ready())$('load').click()};
@@ -120,7 +148,7 @@ $('load').onchange=async e=>{
   if(doc?.format===projectDocs.format)return projectUI.openDraft(doc,false,f.name);
   const d=validDraft(doc);
   for(const b of d.blocks)for(const p of b.pics){const im=new Image();im.src=p.url;await im.decode();p.w=im.naturalWidth;p.h=im.naturalHeight}
-  if(!ready()||!canReplace()||!projectUI.choose('工作联系函'))return;restore(d);revision++;remember();notify('已打开草稿');
+  if(!ready(true)||!canReplace()||!projectUI.choose('工作联系函'))return;restore(d);revision++;remember();notify('已打开草稿');
  }catch(_){notify('无法读取此文件，请选择本助手保存的 .草稿.json 文件。')}
 };
 function addBlock(kind){
@@ -226,7 +254,7 @@ $('export').onclick=async()=>{
 };
 window.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();$(document.body.classList.contains('reading')?'saveWord':'save').click()}});
 let initial={};
-try{const data=localStorage.getItem(KEY);if(data){initial=validDraft(data);$('state').textContent='已恢复本机草稿'}}catch(_){$('state').textContent='请手动保存草稿'}
+try{const data=localStorage.getItem(KEY);if(!photoDrafts.observe('工作联系函')&&data){initial=validDraft(data);$('state').textContent='已恢复本机草稿'}}catch(_){$('state').textContent='请手动保存草稿'}
 restore(initial);
 const songReady=Promise.all([loadSong(),personalFonts.activateBase()]);
 if(document.fonts){
