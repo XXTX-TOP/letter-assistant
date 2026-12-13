@@ -53,6 +53,8 @@
                 let split=window.contentViewController as! NSSplitViewController
                 let nav=split.splitViewItems[0],inspector=split.splitViewItems[2]
                 try await check("document.documentElement.classList.contains('macOffice')")
+                try await check("!$('officeBaseFonts').textContent.includes('.macOffice')")
+                try await check("Math.abs(document.querySelector('.view').getBoundingClientRect().bottom-innerHeight)<=1")
                 let startRect=window.frame
                 window.setFrame(NSRect(origin:startRect.origin,size:NSSize(width:1160,height:870)),display:true)
                 nav.isCollapsed=false

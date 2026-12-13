@@ -31,6 +31,16 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   const call=cmd=>p.evaluate(c=>out.filter(e=>e.cmd===c),cmd);
   await p.goto(pathToFileURL(path.resolve('dist/macos/LetterAssistant.html')).href);
   assert.deepEqual(await call('host'),[]);
+  await p.click('#peerButton');
+  assert.equal(await p.getAttribute('#peerButton','aria-expanded'),'true');
+  assert(await p.evaluate(()=>{
+   const paper=$('desk').getBoundingClientRect(),dock=$('peerPanel').getBoundingClientRect();
+   return dock.top>=paper.bottom-1&&paper.height>160&&dock.bottom<=innerHeight+1;
+  }));
+  await p.keyboard.press('Escape');
+  assert.equal(await p.getAttribute('#peerButton','aria-expanded'),'false');
+  assert(await p.isHidden('#peerPanel'));
+  assert(await p.evaluate(()=>document.activeElement===$('peerButton')));
   await p.click('#peerButton');await p.fill('#peerName','示例甲');await p.click('#peerHost');
   const host=(await call('host'))[0];
   assert.equal(host.draft.version,1);assert.equal(host.draft.blocks.length,0);

@@ -47,7 +47,10 @@ for name,path in [('LIFTPAPER',src/'assets/lift-paper.png'),('CTANNUAL',src/'ass
     else:
         html=html.replace(token,b64encode(path.read_bytes()).decode('ascii'))
 if native:
-    html=html.replace('</style>',(src/'mac-workspace.css').read_text(encoding='utf-8')+(src/'peer.css').read_text(encoding='utf-8')+'\n</style>',1)
+    # Native overrides must follow the responsive workspace rules. The first
+    # style tag is reserved for the two font URLs, never the app chrome.
+    html=html.replace('</style>\n<script>',(src/'mac-workspace.css').read_text(encoding='utf-8')+(src/'peer.css').read_text(encoding='utf-8')+'\n</style>\n<script>',1)
+    assert html.index('.macOffice .top')>html.index('--top-height:60px')
     html=html.replace('font-src data:;', 'font-src letterfont:;')
     html=html.replace('connect-src letterfont:;', 'connect-src letterfont: letterfile:;')
     assert 'data:font/' not in html

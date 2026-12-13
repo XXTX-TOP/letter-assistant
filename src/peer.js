@@ -22,7 +22,8 @@ window.letterPeers=(()=>{
  const heading=element('div','','peerRow peerHead'),title=element('h2','同网协作');
  const hide=action('收起',()=>toggle(false),'link');
  heading.append(title,hide);section.append(messages,setup,room,activity);panel.append(heading,section,foot);
- $('desk').before(bar);document.body.append(panel);
+ $('desk').before(bar);$('desk').after(panel);
+ bar.setAttribute('aria-controls','peerPanel');bar.setAttribute('aria-expanded','false');
  const person=element('input'),label=element('label','我的显示名');
  person.id='peerName';label.htmlFor=person.id;person.autocomplete='off';person.maxLength=24;person.placeholder='填入同事认识的姓名';
  const nameKey='letter.peer.alias.1';
@@ -30,8 +31,8 @@ window.letterPeers=(()=>{
  const note=t=>element('p',t,'peerSub');
  const share=action('共享当前文稿',()=>start('host'),'primary'),browse=action('查找同网邀请',()=>start('browse'));
  share.id='peerHost';browse.id='peerBrowse';
- setup.append(label,person,note('双方接入同一局域网，核对设备和数字后共同编辑。只共享这一份文稿，不公开草稿箱、原件或台账。'),
-              share,browse,note('支持文字、表格与已有照片。共享期间可编辑图注和问题，调整照片或附页顺序请先结束共享。参与者可在本机保留副本。'));
+ setup.append(label,person,note('连接同一局域网后核对设备和数字。仅共享当前文稿，草稿箱、原件和发文台账保持私有。'),
+              share,browse,note('Mac 与 Windows 可合写文字和表格。带图协作仅限支持照片的 Mac。加入者可以在本机保留副本。'));
  const refresh=action('刷新网络',()=>send({cmd:'refresh'}),'link');
  const leave=action('结束共享',()=>stop(false),'peerDanger');leave.id='peerLeave';
  foot.append(refresh,leave);foot.hidden=true;
@@ -103,15 +104,34 @@ window.letterPeers=(()=>{
   if(applying||!running())return false;
   notify(message);return true;
  }
+ let returnFocus=null;
+ function dock(open){
+  const desk=$('desk'),sheet=$('sheets').firstElementChild;
+  const position=sheet&&desk.scrollTop/(sheet.offsetHeight+22);
+  if(open&&!panel.contains(document.activeElement))returnFocus=document.activeElement;
+  panel.hidden=!open;
+  for(const b of [entry,bar])b.setAttribute('aria-expanded',String(open));
+  document.documentElement.classList.toggle('peerOpen',open);
+  requestAnimationFrame(()=>{
+   if(document.body.classList.contains('reading')||pdfPosition)return;
+   zoom();
+   if(sheet?.isConnected&&position)desk.scrollTop=position*(sheet.offsetHeight+22);
+  });
+ }
  function toggle(open=panel.hidden){
-  panel.hidden=!open;entry.setAttribute('aria-expanded',String(open));
+  const inside=panel.contains(document.activeElement);
+  dock(open);
   if(open){
    lastView='';draw();
    if(!running())person.focus();else hide.focus({preventScroll:true});
    if(showHistory)askHistory();
-  }else if(panel.contains(document.activeElement))entry.focus({preventScroll:true});
+  }else if(inside){
+   const target=returnFocus?.isConnected&&returnFocus.getClientRects().length&&returnFocus!==document.body?
+    returnFocus:!bar.hidden?bar:entry.offsetWidth?entry:($('docBody').offsetWidth?$('docBody'):$('body'));
+   target.focus({preventScroll:true});returnFocus=null;
+  }
  }
- panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();toggle(false)}});
+ panel.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.isComposing){e.stopPropagation();toggle(false)}});
  function redraw(){if(!drawing)drawing=requestAnimationFrame(draw)}
  function draw(){
   cancelAnimationFrame(drawing);drawing=0;
@@ -294,7 +314,7 @@ window.letterPeers=(()=>{
     }
     media.status(e);
     if(alert&&panel.hidden){
-     panel.hidden=false;entry.setAttribute('aria-expanded','true');lastView='';
+     dock(true);lastView='';
     }
     redraw();
    }else if(e.event==='change'){
