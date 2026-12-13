@@ -1,6 +1,7 @@
 // Create a standard OOXML package locally. ZIP store mode keeps photos as supplied.
 const encoder=new TextEncoder();
 const from64=url=>Uint8Array.from(atob(url.slice(url.indexOf(',')+1)),c=>c.charCodeAt(0));
+function makeDocx({esc,col,isHeading,picDimensions,levels},{logo,extra,footerXml,readFont}){
 const crcTable=Uint32Array.from({length:256},(_,i)=>{let v=i;for(let j=0;j<8;j++)v=v&1?0xedb88320^(v>>>1):v>>>1;return v>>>0});
 async function zip(files){
  const parts=[],dir=[];let offset=0,dirSize=0;
@@ -33,7 +34,7 @@ function font(name,size,extra=''){
  return `<w:rPr><w:rFonts w:ascii="${name}" w:hAnsi="${name}" w:eastAsia="${name}" w:cs="${name}" w:hint="eastAsia"/>${extra.includes('b')?'<w:b/>':''}<w:color w:val="000000"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/>${extra.includes('u')?'<w:u w:val="single"/>':''}<w:lang w:val="en-US" w:eastAsia="zh-CN"/></w:rPr>`;
 }
 const fbody=font('仿宋',28),ftable=font('宋体',21),fissue=font('仿宋',24);
-const supplement=new Set(%%EXTRA%%);
+const supplement=new Set(extra);
 const baseRun=(s,f=fbody)=>'<w:r>'+f+'<w:t xml:space="preserve">'+esc(s).replace(/\n/g,'</w:t><w:br/><w:t xml:space="preserve">')+'</w:t></w:r>';
 function run(s,f=fbody){
  if(!f.includes('仿宋')||!Array.from(s).some(c=>supplement.has(c)))return baseRun(s,f);
@@ -63,7 +64,9 @@ function table(widths,rows,height=0,margin=60){
  }).join('')+'</w:tbl>';
 }
 const fontCache=[];
-function addFonts(files,links){
+let cachedSong=null;
+function addFonts(files,links,nativeSong){
+ if(cachedSong!==nativeSong){fontCache[1]=null;cachedSong=nativeSong}
  const table=[],rs=[];
  const fonts=[['仿宋_GB2312','FangSong_GB2312','1E66E4F0-2C57-43A5-BFEC-6071388A3391'],['Letter Song','宋体','AC0D6E30-42BC-4016-BCBA-39401825992E']];
  if(nativeSong)fonts[1]=['宋体','SimSun',fonts[1][2]];
@@ -71,11 +74,7 @@ function addFonts(files,links){
  fonts.forEach(([name,alt,guid],i)=>{
   const id=i+1,path='fonts/font'+id+'.odttf';
   if(!fontCache[i]){
-   let data; if(i===1&&nativeSong){data=nativeSong.slice()}else{
-   const rule=document.styleSheets[0].cssRules[i];
-   const encoded=rule.style.getPropertyValue('src').match(/base64,([A-Za-z0-9+/=]+)/)[1];
-   const bytes=atob(encoded);data=new Uint8Array(bytes.length);
-   for(let n=0;n<bytes.length;n++)data[n]=bytes.charCodeAt(n);}
+   const data=i===1&&nativeSong?nativeSong.slice():readFont(i);
    const key=guid.replace(/-/g,'').match(/../g).reverse().map(h=>parseInt(h,16));
    for(let j=0;j<32;j++)data[j]^=key[j%16];
    fontCache[i]=data;
@@ -86,7 +85,7 @@ function addFonts(files,links){
  links.push([links.length+1,'fontTable','fontTable.xml']);
  files.push(['word/fontTable.xml',xml+'<w:fonts xmlns:w="'+wns+'" xmlns:r="'+rns+'">'+table.join('')+'</w:fonts>'],['word/_rels/fontTable.xml.rels',rels(rs)]);
 }
-function docx(m){
+return function docx(m,nativeSong=null){
  const files=[],links=[[1,'styles','styles.xml'],[2,'footer','footer1.xml'],[3,'settings','settings.xml']];
  const g=m.geo,parts=[];
  function imageRun(url,w,h){
@@ -137,7 +136,6 @@ function docx(m){
   fieldRun('<w:fldChar w:fldCharType="separate"/>')+run('1',ffoot)+fieldRun('<w:fldChar w:fldCharType="end"/>');
  const footer=run('第 ',ffoot)+field('PAGE')+run(' 页 共 ',ffoot)+field('NUMPAGES')+run(' 页',ffoot);
  // Keep both the original DrawingML page-number box and its VML fallback.
- const footerXml=%%FOOTER%%;
  files.push(['word/footer1.xml',xml+footerXml.split('%%FIELDS%%').join(footer)]);
  files.push(['word/styles.xml',xml+`<w:styles xmlns:w="${wns}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${fbody}</w:style><w:style w:type="paragraph" w:styleId="Footer"><w:name w:val="footer"/><w:basedOn w:val="Normal"/><w:pPr><w:snapToGrid w:val="0"/><w:jc w:val="left"/></w:pPr>${ffoot}</w:style></w:styles>`]);
  files.push(['word/settings.xml',xml+`<w:settings xmlns:w="${wns}"><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`]);
@@ -150,7 +148,7 @@ function docx(m){
    file[1]=file[1].replace(/<w:rFonts [^>]*\/>/g,t=>t.replace(/"仿宋"/g,'"仿宋_GB2312"'));
    if(file[0]==='word/settings.xml')file[1]=file[1].replace('<w:compat>','<w:embedTrueTypeFonts/><w:compat>');
   }
-  addFonts(files,links);
+  addFonts(files,links,nativeSong);
  }
  files.push(['_rels/.rels',rels([[1,'officeDocument','word/document.xml']])],['word/_rels/document.xml.rels',rels(links)]);
  const types=[['document','document.main'],['styles','styles'],['footer1','footer'],['settings','settings']];
@@ -158,3 +156,5 @@ function docx(m){
  files.unshift(['[Content_Types].xml',xml+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="odttf" ContentType="application/vnd.openxmlformats-officedocument.obfuscatedFont"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/>'+types.map(([name,type])=>`<Override PartName="/word/${name}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${type}+xml"/>`).join('')+'</Types>']);
  return zip(files);
 }
+}
+if(typeof module!=='undefined')module.exports=makeDocx;

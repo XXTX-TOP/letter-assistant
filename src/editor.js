@@ -21,6 +21,7 @@ function changed(e){
  const field=e&&e.target;
  const item=field&&field.closest('.item');
  const target=typeof e==='string'?e:item?'block:'+Array.from($('materials').children).indexOf(item):field?(field.id||field.name):'';
+ if((target==='date'||target==='sync')&&$('sync').checked)$('signDate').value=$('date').value;
  $('flash').hidden=true;
  revision++;
  cancelAnimationFrame(renderTimer);renderTimer=requestAnimationFrame(()=>render(target));
@@ -41,18 +42,7 @@ function restore(d){
 }
 function validDraft(s){
  const d=JSON.parse(s);
- if(d?.version!==1||typeof d.sync!=='boolean'||!levels.includes(d.level)||!['both','one'].includes(d.mode)||!['auto','colon','zhi'].includes(d.salute)||!Array.isArray(d.blocks)||d.blocks.length>80)throw Error();
- if(d.footerMode==null)d.footerMode='standard';
- for(const k of ids){if(typeof d[k]!=='string'||d[k].length>($(k).maxLength>0?$(k).maxLength:50000))throw Error()}
- for(const b of d.blocks){
-  if(!['photo','point'].includes(b.kind)||!Array.isArray(b.pics)||b.pics.length>2)throw Error();
-  for(const k of ['caption','trade','drawing','place','problem','advice'])if(typeof b[k]!=='string'||b[k].length>5000)throw Error();
-  for(const p of b.pics){
-   if(!Number.isInteger(p.w)||!Number.isInteger(p.h)||p.w<=0||p.h<=0||p.w>60000||p.h>60000||typeof p.url!=='string'||!/^data:image\/(png;base64,iVBORw0KGgo|jpeg;base64,\/9j\/)[a-zA-Z0-9+/]+={0,2}$/.test(p.url))throw Error();
-  }
- }
- if(!['standard','high','classic'].includes(d.footerMode))d.footerMode='standard';
- return d;
+ return d?.format==='letter-assistant/v1'?prepare(d).d:validateDraft(d);
 }
 function canReplace(){
  const d=getDraft(),df=defaults();
@@ -128,6 +118,11 @@ function insertHeading(sub){
 }
 $('section').onclick=()=>insertHeading(false);$('subsection').onclick=()=>insertHeading(true);
 for(const k of ['close1','close2'])$(k).onclick=()=>{$('closing').value=$(k).textContent;changed('closing')};
+$('numberMonth').onblur=()=>{if(/^[1-9]$/.test($('numberMonth').value)){$('numberMonth').value='0'+$('numberMonth').value;changed('numberMonth')}};
+$('resetNumber').onclick=()=>{
+ $('numberYear').value='';$('numberMonth').value='';changed('numberYear');
+};
+$('useToday').onclick=()=>{$('date').value=today();changed('date')};
 $('seq').onblur=()=>{if(/^\d{1,2}$/.test($('seq').value)){$('seq').value=$('seq').value.padStart(3,'0');changed()}};
 $('subject').addEventListener('input',()=>{$('subject').style.height='42px';$('subject').style.height=Math.min(130,$('subject').scrollHeight+2)+'px'});
 $('entry').onsubmit=e=>e.preventDefault();

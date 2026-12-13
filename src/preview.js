@@ -1,51 +1,13 @@
 const $=id=>document.getElementById(id);
-const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
-const defaults=()=>({mode:'both',footerMode:'standard',subject:'',to:'鑫远集团长沙项目开发管理中心',seq:'',date:today(),body:'',closing:'',attachment:'',org:'深圳市北方物业管理有限公司',branch:'湖南分公司',stem:'BFWY/HN',agent:'',receiver:'',salute:'auto',signDate:today()});
 const ids=Object.keys(defaults()),KEY='bfwy.letter.draft.1';
 let blocks=[],scale=0,flashTimeout,renderTimer,storeTimer,revision=0,pending=0;
-const clean=s=>String(s??'').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g,'').replace(/\r\n?/g,'\n');
-const one=s=>clean(s).replace(/[\t\n]+/g,' ').trim();
-const stripSubject=s=>one(s).replace(/^主题\s*[:：]\s*/,'');
-const stripTo=s=>one(s).replace(/^致\s*[:：]\s*/,'').replace(/[：:]\s*$/,'').trim();
-const lines=s=>clean(s).split('\n').map(p=>p.trim()).filter(Boolean);
-const symbols={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'};
-const esc=s=>clean(s).replace(/[&<>"']/g,c=>symbols[c]);
 function notify(s){$('flash').textContent=s;$('flash').hidden=false;clearTimeout(flashTimeout);flashTimeout=setTimeout(()=>$('flash').hidden=true,4300)}
 function getDraft(){
  const d={version:1,embed:$('embed').checked,level:document.querySelector('[name=level]:checked').value,sync:$('sync').checked,blocks};
  for(const k of ids)d[k]=$(k).value;
  return d;
 }
-function model(){
- const d=getDraft(),two=d.mode==='both';
- const [y,m,day]=(d.date||today()).split('-'),[yy,mm,dd]=((d.sync?d.date:d.signDate)||d.date||today()).split('-');
- const prefix=one(d.stem).replace(/-+$/,'')+'-'+y+'-'+m+'-';
- const no=prefix+(d.seq?d.seq.padStart(3,'0'):'___');
- const to=stripTo(d.to),subject=stripSubject(d.subject);
- const greeting=(d.salute==='zhi'||(d.salute==='auto'&&!two))?'致：'+to:to+'：';
- const issuer=[one(d.org),one(d.branch)].filter(Boolean);
- const rows=[['发文部门',issuer.join('\n'),'经办人',one(d.agent),'签发','']];
- if(two)rows.push(['收文部门',to,'经办人',one(d.receiver),'签收','']);
- const body=lines(d.body);
- const closing=one(d.closing);
- const attachments=lines(d.attachment).map((s,i,a)=>(i===0?'附件：':'')+(a.length>1?(i+1)+'、':'')+s.replace(/^附件[：:]\s*/,'').replace(a.length>1?/^\d+[、.．]\s*/:/^$/,''));
- const sign=[...issuer,yy+'年'+Number(mm)+'月'+Number(dd)+'日'];
- // All lines use the company name's horizontal center, even for single-digit months.
- const signWidth=Math.min(31,Math.max(10,Array.from(issuer[0]||'').length)+0.25);
- const geo=two?{w:11906,h:16838,l:1247,r:1247,t:851,b:850}:{w:11900,h:16840,l:1247,r:1247,t:851,b:816};
- geo.width=geo.w-geo.l-geo.r;
- geo.footer=({standard:510,high:992,classic:799})[d.footerMode]||510;
- geo.b=d.footerMode==='classic'?816:709;
- geo.safeBottom=Math.max(geo.b,geo.footer+535);
- return {...d,subject,two,geo,to,prefix,no,greeting,rows,body,closing:body[body.length-1]===closing?'':closing,attachments,sign,signWidth,stamp:y+'.'+Number(m)+'.'+Number(day)};
-}
-const col=[1199,3196,990,1278,993,1700],levels=['加急','紧急','普通'];
-const isHeading=s=>/^[一二三四五六七八九十百]+[、.．]/.test(s)&&s.length<=42;
-const imageFit=(pic,W,H)=>{const ratio=Math.min(W/pic.w,H/pic.h);return [pic.w*ratio,pic.h*ratio]};
-function picDimensions(b,pic,geo){
- const pair=b.pics.length===2,cell=b.kind==='point';
- return imageFit(pic,((geo.width/20-(cell?16:0))-(pair?6:0))/(pair?2:1),cell?188:(pair?244:345));
-}
+const model=()=>letterModel(getDraft());
 function head(m){
  const boxes=levels.map(l=>'<i>'+(m.level===l?'☑':'□')+'</i>'+l).join(' ');
  return `<div class="headrule"><img alt="北方物业" src="${logo}"></div><div class="lettername">工作联系函</div>
@@ -65,7 +27,12 @@ function previewBlock(b,geo){
 function render(target){
  const desk=$('desk'),oldY=desk.scrollTop,oldX=desk.scrollLeft;
  const m=model(),g=m.geo,px=1/15,room=(g.h-g.t-g.safeBottom)*px-.5,measure=$('measure');
- $('prefix').textContent=m.prefix;$('receive').hidden=!m.two;$('ownDate').hidden=m.sync;
+ $('prefix').textContent=m.stem;$('prefix').title=m.stem;
+ const [year,month]=(m.date||today()).split('-');
+ $('numberYear').placeholder=year;$('numberMonth').placeholder=month;
+ const manual=!!(m.numberYear||m.numberMonth);
+ $('resetNumber').disabled=!manual;$('resetNumber').textContent=manual?'恢复跟随':'随发文日期';
+ $('receive').hidden=!m.two;$('ownDate').hidden=m.sync;
  $('signDate').required=!m.sync;$('signDate').disabled=m.sync;
  if(m.sync)$('signDate').value=m.date;
  $('count').textContent=Array.from(m.body.join('').replace(/\s/g,'')).length+' 字';
@@ -155,7 +122,7 @@ function followInput(target){
   if(e)rect=e.getBoundingClientRect();
  }else if(['closing','attachment','signDate','sync'].includes(target)){
   const e=s.querySelector('.sign');if(e)rect=e.getBoundingClientRect();
- }else if(['subject','to','seq','date','stem','agent','receiver','level','salute','mode','org','branch'].includes(target)){
+ }else if(['subject','to','seq','numberYear','numberMonth','date','stem','agent','receiver','level','salute','mode','org','branch'].includes(target)){
   const e=s.querySelector(['subject','to','salute'].includes(target)?'.subject':'.code');
   if(e)rect=e.getBoundingClientRect();
  }

@@ -1,0 +1,46 @@
+// Offline entrypoint for Project Office. The caller supplies data only, never executable template paths.
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const tools = require('./letter.js');
+const makeDocx = require('./docx.js');
+const songFace = require('./song-face.js');
+
+const {prepare}=tools;
+function localSong() {
+  const candidates = [
+    '/Applications/Microsoft Word.app/Contents/Resources/DFonts/Simsun.ttc',
+    path.join(os.homedir(),'Library/Fonts/simsun.ttc'), '/Library/Fonts/simsun.ttc'
+  ];
+  if (process.platform==='win32') candidates.unshift(path.join(process.env.WINDIR || 'C:/Windows','Fonts/simsun.ttc'));
+  for (const file of candidates) {
+    try {
+      if (fs.statSync(file).size<=50000000) return songFace(new Uint8Array(fs.readFileSync(file)));
+    } catch { /* Absent or embedding not permitted. Try the next font. */ }
+  }
+  return null;
+}
+async function render(input,dir,{portable=false}={}) {
+  const {d,m}=prepare(input);
+  const read=file=>fs.readFileSync(path.join(__dirname,file));
+  const write=makeDocx(tools,{
+    logo:'data:image/jpeg;base64,'+read('logo.jpg').toString('base64'),
+    extra:require('./extra.json'),footerXml:read('footer.xml').toString('utf8'),
+    readFont:i=>new Uint8Array(read(i?'../fonts/Song.ttf':'../fonts/Fang.ttf')),
+  });
+  const song=d.embed&&!portable?localSong():null;
+  const blob=await write(m,song);
+  const save=(name,bytes)=>fs.writeFileSync(path.join(dir,name),bytes,{flag:'wx',mode:0o600});
+  save('letter.docx',new Uint8Array(await blob.arrayBuffer()));
+  save('draft.json',JSON.stringify(d));
+  return {number:m.no,date:d.date,signDate:d.signDate,embedded:d.embed,secondFont:d.embed?(song?'SimSun':'Letter Song'):null};
+}
+if(require.main===module) {
+  (async()=>{
+    if(process.argv.length!==3)throw Error('用法 node src/engine.cjs 空目录 < 内容.json');
+    const report=await render(JSON.parse(fs.readFileSync(0,'utf8')),process.argv[2]);
+    console.log(JSON.stringify(report));
+  })().catch(e=>{console.error(e.message || '无效的函件草稿');process.exitCode=1});
+}
+module.exports={prepare,render};

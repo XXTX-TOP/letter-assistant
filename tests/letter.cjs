@@ -1,0 +1,20 @@
+const assert = require('node:assert/strict');
+const {prepare}=require('../src/engine.cjs');
+const {today}=require('../src/letter.js');
+const input={to:'示例单位',subject:'主题：测试',body:'正文',seq:'12'};
+const issued={...input,date:'2026-12-13'};
+const manual={...issued,numberYear:'2025',numberMonth:'7'};
+assert.equal(prepare(input).d.date,today());
+assert.deepEqual(prepare({...input,format:'letter-assistant/v1'}).d,prepare(input).d);
+assert.equal(prepare(issued).m.no,'BFWY/HN-2026-12-012');
+assert.equal(prepare(manual).m.no,'BFWY/HN-2025-07-012');
+assert.equal(prepare(manual).m.stamp,'2026.12.13');
+assert.equal(prepare(manual).m.sign.at(-1),'2026年12月13日');
+assert.equal(prepare({...manual,signDate:'2026-12-15'}).m.sign.at(-1),'2026年12月15日');
+assert.equal(prepare({...issued,numberYear:'2024'}).m.no,'BFWY/HN-2024-12-012');
+assert.equal(prepare({...manual,seq:''}).m.no,'BFWY/HN-2025-07-___');
+for(const override of [{numberYear:'20'},{numberMonth:'00'},{numberMonth:'13'},{date:'2026-02-29'},{seq:'x'},{to:''},{to:undefined},{signDate:'2024-13-01'},{blocks:[{problem:'问题'}]},{other:1}])
+ assert.throws(()=>prepare({...issued,...override}));
+const original=prepare(manual).d;
+assert.deepEqual(prepare(original).d,original);
+console.log('Offline engine numbering, dates, validation and round-trip OK');

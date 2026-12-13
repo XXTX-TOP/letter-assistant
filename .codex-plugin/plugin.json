@@ -1,0 +1,13 @@
+{
+  "name": "work-contact-letter",
+  "version": "1.1.0",
+  "description": "按工作联系函助手的固定版式生成可编辑 Word 与可重开草稿，支持云端独立生成。",
+  "author": {"name": "熊世洁"},
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "工作联系函助手",
+    "shortDescription": "工作联系函起草、编号和 Word 排版",
+    "category": "Productivity",
+    "defaultPrompt": ["按工作联系函版式起草一封函，交付 Word 和草稿。"]
+  }
+}

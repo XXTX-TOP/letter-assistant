@@ -12,15 +12,15 @@
 
 | 电脑 | 下载文件 | 运行环境 |
 | --- | --- | --- |
-| Mac M1、M2、M3、M4 | `LetterAssistant-1.0.2-macOS-arm64.pkg` | macOS 11 起，安装后从“应用程序”打开，使用系统 WebKit |
-| Windows 10 / 11 | `LetterAssistant-1.0.2-Win10-11-Setup.exe` | 优先使用本机 Edge 或 Chrome 的应用窗口，也可使用 Firefox |
-| Windows 7 / 8 / 8.1 | `LetterAssistant-1.0.2-Win7-8-Setup.exe` | 兼容目标为 32 / 64 位系统和 [Firefox 115 ESR](https://support.mozilla.org/en-US/kb/firefox-users-windows-7-8-and-81-moving-extended-support)，请先装好浏览器 |
+| Mac M1、M2、M3、M4 | `LetterAssistant-1.1.0-macOS-arm64.pkg` | macOS 11 起，安装后从“应用程序”打开，使用系统 WebKit |
+| Windows 10 / 11 | `LetterAssistant-1.1.0-Win10-11-Setup.exe` | 优先使用本机 Edge 或 Chrome 的应用窗口，也可使用 Firefox |
+| Windows 7 / 8 / 8.1 | `LetterAssistant-1.1.0-Win7-8-Setup.exe` | 兼容目标为 32 / 64 位系统和 [Firefox 115 ESR](https://support.mozilla.org/en-US/kb/firefox-users-windows-7-8-and-81-moving-extended-support)，请先装好浏览器 |
 
 Windows 安装到当前用户的程序目录，建立桌面和开始菜单入口。两个 Windows 包共用安装位置，选其一即可。浏览器不随安装程序分发。Windows 7、8、8.1 尚未做对应版本的实机测试。两个 Windows 安装包未做 Authenticode 签名，Mac 应用使用本机临时签名，安装包没有 Developer ID 签名或 Apple 公证。系统可能提示未知发布者或阻止安装。请从本仓库核对 SHA-256，受管理电脑遵守单位安装规定。也可在允许的浏览器里打开同版 LetterAssistant.html。
 
 ## 写一封函
 
-1. 填主题、收文单位和正文。选用收发文双行表头或仅发文单行表头。日期默认为电脑当天，紧急程度默认普通。编号年份和月份跟随发文日期，流水号手填，留空时保留手写位置。
+1. 填主题、收文单位和正文。选用收发文双行表头或仅发文单行表头。新建时发文日期取电脑当天，打开旧稿保留原日期，点“今天”即可更新。落款默认同步。编号年、月可分别直接输入，留空的部分跟随发文日期，点“恢复跟随”清除两项覆盖。流水号单独填写，留空时保留手写位置。紧急程度默认普通。
 2. 正文按回车分段，可添加标题、分项、结语、附件名称、图纸点位及问题建议表。照片支持 PNG 和 JPG，每组最多两张。附件清单只列名称，附件文件需另附。
 3. 在“发文部门、经办人、落款与字体”里可以更改单位、落款日期和字体嵌入选项。签发、签收保留空白。公司、分公司和日期组成同一个居中落款块，放在正文右下方。
 4. 预览可缩放和跟随输入。导出后在 Word 或 WPS 里核对实际换行、分页与签发信息。应用参考了五份函件，用统一的字号和行距消除原件差异。原有 Logo 仅用于公文，新金钥匙图标用于软件。
@@ -42,3 +42,19 @@ Windows 安装到当前用户的程序目录，建立桌面和开始菜单入口
 - `sh packaging/windows.sh` 用 Unicode NSIS 3 编译两种 Windows 安装包。
 - `bash packaging/macos.sh` 在有 Xcode 命令行工具的 Mac 上编译 arm64 应用并生成 PKG。
 - `python3 tests/check.py 示例.docx` 检查默认导出的关系、六列表头、落款、页码和两套内嵌字库。Windows 工作流在 Windows Server 2022 验证发行附件，浏览器测试使用 Edge。
+
+## 对话里起草工作联系函
+
+「项目 Office 工作助手」1.2.0 起可用本仓库的 `src/engine.cjs` 直接生成可编辑 Word 和桌面版草稿。引擎和软件共用 `src/letter.js`、`src/docx.js`、原页脚、标识及字库。桌面版依赖不变。只有插件端需要 Node.js 20 以上、Python 3 和 OfficeCLI，无需浏览器或 npm 安装。保留本仓库在 `~/Documents/letter-assistant` 或设置 `PROJECT_OFFICE_LETTER_HOME` 指向可信仓库根目录。
+
+前往插件技能目录，用 `python3 scripts/letter.py --data 内容.json --out 新函.docx`，也可以在对话中直接说“起草一份工作联系函”。调用方要明确主送、主题和正文，未给流水号时留空。重开草稿可在桌面编辑器的“打开草稿”中选择同名的 `.草稿.json` 文件。草稿和图像数据均留在本机。输出内容和签认状态应分别核实。
+
+执行 `node tests/letter.cjs` 可复核日期、编号、输入校验和草稿往返。
+
+## 给小熊的云端包
+
+`python3 build_cloud.py` 生成私用 `dist/LetterAssistant-1.1.0-Dot.zip`。按白名单打包公司标识、原版页脚、项目仿宋、备用宋体和两套执行入口，无需连接个人电脑。仅供授权的个人账号使用，勿公开分发。上传资料后由所在平台处理，未附的本机材料不会自动传入。
+
+- 有个人插件导入权限时可尝试在 ChatGPT 网页插件页添加 ZIP，安装可用性以实际账号为准。也可把 ZIP 作为附件交给能在云端解压并运行脚本的助手，按包内 `skills/work-contact-letter/SKILL.md` 生成 Word 与草稿。
+- Node 版支持照片和问题建议表。仅有 Python 3.9 以上时，备用版用标准库处理普通双行表头文字函件、附件清单、发文与落款日期、紧急程度和独立文号。云端按北京时间取当天日期，正文使用内置仿宋，标题和表格嵌入备用字库。
+- `python3 tests/cloud.py dist/*-Dot.zip` 在独立目录解包并检查两条路径的样本输出，逐项比对 Word 内部结构。此测试不等于某个云端账号已安装。

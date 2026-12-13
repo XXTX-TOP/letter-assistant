@@ -1,0 +1,33 @@
+"""Make a private portable plugin from an explicit resource list. No history or drafts."""
+import json
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile, ZIP_DEFLATED
+
+root = Path(__file__).resolve().parent
+dist = root / "dist"
+dist.mkdir(exist_ok=True)
+skill = Path("skills/work-contact-letter")
+manifest = Path(".codex-plugin/plugin.json")
+version = json.loads((root/manifest).read_text())["version"]
+target = dist / f"LetterAssistant-{version}-Dot.zip"
+with ZipFile(target,"w",ZIP_DEFLATED) as out:
+    out.write(root/manifest, str(manifest))
+    for name in ("SKILL.md", "agents/openai.yaml", "scripts/render.cjs", "scripts/verify.py", "scripts/plain.py"):
+        out.write(root/skill/name, str(skill/name))
+    for name in ("src/engine.cjs", "src/letter.js", "src/docx.js", "src/song-face.js", "src/logo.jpg", "src/footer.xml",
+                 "src/extra.json", "fonts/Fang.ttf", "fonts/Song.ttf", "fonts/Font-notice.txt", "fonts/Noto-OFL.txt"):
+        out.write(root/name, str(skill/"engine"/name))
+    # Derive the fallback from the same writer. Ship XML only. The portable font files above are reused.
+    with TemporaryDirectory() as tmp:
+        fields = dict(subject="TOKEN_SUBJECT", to="TOKEN_TO", body="TOKEN_FIRST\nTOKEN_LAST", closing="TOKEN_CLOSE",
+                      date="2000-01-02", seq="001", agent="TOKEN_AGENT", receiver="TOKEN_RECEIVER")
+        subprocess.run(["node","-e","require('./src/engine.cjs').render(JSON.parse(process.argv[1]),process.argv[2],{portable:true})",
+                        json.dumps(fields),tmp],cwd=root,check=True)
+        with ZipFile(Path(tmp)/"letter.docx") as doc, ZipFile(Path(tmp)/"base.zip","w",ZIP_DEFLATED) as base:
+            for name in doc.namelist():
+                if name.endswith((".xml",".rels")):
+                    base.writestr(name,doc.read(name))
+        out.write(Path(tmp)/"base.zip",str(skill/"engine/base.zip"))
+print(target)
