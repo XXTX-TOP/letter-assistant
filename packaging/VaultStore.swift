@@ -24,7 +24,13 @@ enum VaultFailure:Error {
 }
 
 private extension Data {
-    var vaultHex:String { map { String(format:"%02x",$0) }.joined() }
+    var vaultHex:String {
+        let digits=Array("0123456789abcdef".utf8)
+        var out=[UInt8]()
+        out.reserveCapacity(count*2)
+        for byte in self {out.append(digits[Int(byte>>4)]);out.append(digits[Int(byte&15)])}
+        return String(decoding:out,as:UTF8.self)
+    }
 }
 private func fingerprint(_ url:URL,folder:Bool=false)throws->String {
     var info=stat()
@@ -177,6 +183,10 @@ actor VaultStore {
     private var transfer:VaultTransfer?
     private var verified=[String:String]()
     private var markerIdentity=""
+    private var folderStamp="",cursor="",lastNames=Set<String>()
+    struct Inventory:Sendable {
+        let cursor:String,reset:Bool,added:[String],removed:[String]
+    }
     struct Target:Sendable {
         let folder:URL,existing:Bool
     }
@@ -254,6 +264,7 @@ actor VaultStore {
             prefs.set(["id":id,"path":bookmark] as [String:Any],forKey:Self.preference);persist=true
         }
         self.location=folder;key=secret;identity=dir;self.marker=marker;markerIdentity=""
+        cursor="";folderStamp="";lastNames.removeAll()
         return Access(url:folder,cloud:FileManager.default.isUbiquitousItem(at:folder),remembered:persist,id:id)
     }
     func connect(_ target:Target,password:String,remember:Bool)throws->Access {
@@ -295,6 +306,7 @@ actor VaultStore {
     }
     func forget()->Bool {
         transfer=nil;location=nil;key=nil;identity="";marker=Data();verified.removeAll()
+        cursor="";folderStamp="";lastNames.removeAll()
         let id=prefs.dictionary(forKey:Self.preference)?["id"] as? String
         prefs.removeObject(forKey:Self.preference);markerIdentity=""
         if let id=id {return SyncKey.forget(id)}
@@ -324,6 +336,30 @@ actor VaultStore {
             if f.hasSuffix(".lar"){records.append(String(f.dropLast(4)))}
         }
         return records
+    }
+    // Folder dates are only a hint to avoid re-enumerating unchanged names.
+    // A manual check or a filesystem event always requests a real listing.
+    // Generation mismatch (including a reloaded editor) returns a full set.
+    private func stamp(_ folder:URL)throws->String {
+        var s=stat()
+        guard lstat(folder.path,&s)==0,s.st_mode&S_IFMT==S_IFDIR else {throw VaultFailure.changed}
+        return "\(s.st_mtimespec.tv_sec).\(s.st_mtimespec.tv_nsec).\(s.st_ctimespec.tv_sec).\(s.st_ctimespec.tv_nsec)"
+    }
+    func inventory(after previous:String,force:Bool)throws->Inventory {
+        let (folder,_)=try current()
+        let before=try stamp(folder)
+        let reset=cursor.isEmpty || previous != cursor
+        if !reset && !force && before==folderStamp {
+            return Inventory(cursor:cursor,reset:false,added:[],removed:[])
+        }
+        let names=Set(try listing())
+        let after=try stamp(folder)
+        folderStamp=after==before ? after:""
+        let added=reset ? Array(names):Array(names.subtracting(lastNames))
+        let lost=reset ? []:Array(lastNames.subtracting(names))
+        if reset || !added.isEmpty || !lost.isEmpty {cursor=UUID().uuidString}
+        lastNames=names
+        return Inventory(cursor:cursor,reset:reset,added:added,removed:lost)
     }
     // Return a count only if the system currently reports upload status.
     // This is not evidence of import, review or approval by another device.

@@ -97,22 +97,34 @@ const archivePack=(()=>{
   await A.flush();
   const histories=await collect(ids);
   const {refs}=references(histories);
-  const data=[],parts=[];
+  // Ask IndexedDB for small batches of handles. Hash one Blob at a time
+  // after the transaction closes so large files never share a read buffer.
+  const data=[],parts=[],queue=[...refs];
   let size=0;
-  for(const [sha,ref] of refs){
-   const file=manifestOnly?await A.read('payload',sha):await A.checked(sha);
-   ensure(file instanceof Blob&&file.size>0&&(!ref.size||file.size===ref.size),'本机留档缺少文件或长度不符。');
-   const type=ref.type==='photo'?file.type:ref.type;
-   ensure(ref.type!=='photo'||['image/png','image/jpeg'].includes(type),bad);
-   data.push({sha,type,size:file.size});size+=file.size;
-   if(!manifestOnly)parts.push(file);
-   report(data.length,refs.size);
+  for(let i=0;i<queue.length;i+=16){
+   const batch=queue.slice(i,i+16);
+   const files=await A.transaction(['payload'],(s,next,done)=>{
+    const out=new Array(batch.length);
+    batch.forEach(([sha],k)=>next(s('payload').get(sha),b=>{out[k]=b}));
+    done(out);
+   });
+   for(const [k,[sha,ref]] of batch.entries()){
+    const file=files[k];
+    ensure(file instanceof Blob&&file.size>0&&(!ref.size||file.size===ref.size),'本机留档缺少文件或长度不符。');
+    const type=ref.type==='photo'?file.type:ref.type;
+    ensure(ref.type!=='photo'||['image/png','image/jpeg'].includes(type),bad);
+    if(!manifestOnly)ensure(await A.digest(file)===sha,'档案文件校验不符，请先核对备份。');
+    data.push({sha,type,size:file.size});size+=file.size;
+    ensure(size<=limit,'备份过大，请筛选后分批备份。');
+    parts.push(file);
+    report(data.length,refs.size);
+   }
   }
   const index=new Blob([JSON.stringify({version:1,histories,data})]);
   ensure(index.size<=16*MB&&index.size+size+76<=limit,'备份过大，请按日期或项目筛选后分批备份。');
   const len=new Uint8Array(4);new DataView(len.buffer).setUint32(0,index.size,true);
   const prefix=new Blob([signature,len,await A.digest(index),index]);
-  return {file:manifestOnly?prefix:new Blob([prefix,...parts]),data,count:histories.length};
+  return {file:manifestOnly?prefix:new Blob([prefix,...parts]),data,files:manifestOnly?parts:null,count:histories.length};
  }
  // The password never travels with the pack. Authenticate the version,
  // source length and chunk number. A fresh key and IV prefix per export.
@@ -163,7 +175,7 @@ const archivePack=(()=>{
   ensure(await A.digest(index)===reader.decode(header.slice(12)),'备份清单校验不符。未更改台账。');
   const manifest=JSON.parse(reader.decode(await index.arrayBuffer()));
   ensure(keys(manifest,['version','histories','data'])&&manifest.version===1&&Array.isArray(manifest.data),bad);
-  const {records,refs}=references(manifest.histories),payload=new Map();
+  const {records,refs}=references(manifest.histories),payload=new Map(),repair=new Set();
   ensure(manifest.data.length===refs.size,bad);
   let at=76+len,bytes=at;
   for(const item of manifest.data){
@@ -172,9 +184,20 @@ const archivePack=(()=>{
    ensure(ref&&!payload.has(sha)&&Number.isSafeInteger(size)&&size>0&&size<=300*MB&&(!ref.size||ref.size===size)&&
     (ref.type==='photo'?['image/jpeg','image/png'].includes(type)&&size<=21*MB:type===ref.type)&&
     (type!=='application/json'||size<=16*MB)&&(bytes+=size)<=limit,bad);
-   const data=external?await external(item):blob.slice(at,at+size,type);
-   if(!external)at+=size;
-   ensure(data instanceof Blob&&data.size===size&&await A.digest(data)===sha,'成品、文稿或原图校验不符。未更改台账。');
+   let data;
+   const valid=async b=>b instanceof Blob&&b.size===size&&await A.digest(b)===sha;
+   if(external){
+    const local=await A.read('payload',sha);
+    if(await valid(local))data=local;
+    else{
+     data=await external(item);
+     ensure(await valid(data),'同步原件缺失或校验不符，已保留本机记录。');
+     if(local!==undefined)repair.add(sha);
+    }
+   }else{
+    data=blob.slice(at,at+size,type);at+=size;
+    ensure(await valid(data),'成品、文稿或原图校验不符。未更改台账。');
+   }
    const typed=data.slice(0,size,type);
    if(ref.type==='photo'){
     const magic=new Uint8Array(await typed.slice(0,8).arrayBuffer());
@@ -185,7 +208,7 @@ const archivePack=(()=>{
   }
   ensure(at===blob.size,bad);
   await validateDrafts(records,payload);
-  return inspect(records,payload,external?'自动同步':'备份恢复');
+  return inspect(records,payload,external?'自动同步':'备份恢复',repair);
  }
 
  async function validateDrafts(records,payload){
@@ -216,8 +239,8 @@ const archivePack=(()=>{
  }
  // Read once for the preview, repeat inside the write transaction. An
  // overlapping edit in any window aborts the entire restore before commit.
- async function inspect(records,payload,source){
-  const expected=new Map(),repair=new Set();
+ async function inspect(records,payload,source,repair=new Set()){
+  const expected=new Map();
   // A matching index alone does not prove a healthy stored file. Manual
   // restores can also replace missing or damaged bytes from a checked copy.
   if(source!=='自动同步')for(const [h,b] of payload){

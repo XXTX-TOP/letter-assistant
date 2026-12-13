@@ -13,15 +13,21 @@ const sha=d=>createHash('sha256').update(d).digest('hex');
  const chunk=240;
  async function createPage(){
   const tab=await browser.newPage({offline:true});
+  let catalog=new Set(),generation=0;
   tab.setDefaultTimeout(12000);
   tab.on('pageerror',e=>errors.push(e.message));
   tab.on('request',r=>{if(/^https?:/i.test(r.url()))errors.push('network request')});
-  await tab.exposeFunction('simulatedDrive',async({op,token,index,size,id,part,data,last})=>{
+  await tab.exposeFunction('simulatedDrive',async({op,token,index,size,id,part,data,last,cursor})=>{
    const name=token+(index?'.lar':'.lad');
    if(op==='status')return {connected:false};
    if(op==='connect')return {id:'a'.repeat(64),connected:true,cloud:false,remembered:false};
    if(op==='disconnect')return {connected:false,forgot:true};
-   if(op==='list')return [...objects.keys()].filter(k=>k.endsWith('.lar')).map(k=>k.slice(0,64));
+   if(op==='list'){
+    const found=new Set([...objects.keys()].filter(k=>k.endsWith('.lar')).map(k=>k.slice(0,64)));
+    const reset=cursor!==String(generation),added=[...found].filter(k=>reset||!catalog.has(k)),removed=[...catalog].filter(k=>!found.has(k));
+    catalog=found;
+    return {reset,added,removed,cursor:String(++generation)};
+   }
    if(op==='write'||op==='open'){
     const write=op==='write';
     if(write&&objects.has(name))return {name,id:'',size,chunk};
@@ -69,6 +75,16 @@ const sha=d=>createHash('sha256').update(d).digest('hex');
   await connect(right);
   const [r]=await read(right);
   assert.equal(r.mode,'copied');assert.equal(r.sent,undefined);
+  // An equal event count and an old receipt cannot suppress a manual
+  // verification. Rebuild a damaged local copy from valid remote bytes.
+  await right.evaluate(async row=>{
+   await filing.transaction(['payload'],s=>s('payload').put(new Blob(['fault']),row.sha),'readwrite');
+   await letterVault.sync(true);
+  },r);
+  assert.equal(await right.evaluate(async h=>(await filing.checked(h)).text(),r.sha),'现场联系');
+  await right.evaluate(async()=>{
+   if(Object.keys(localStorage).some(k=>k.startsWith('bfwy.vault.')))throw Error('receipt in text quota');
+  });
   const event=async(tab,note)=>{
    await tab.evaluate(async note=>{
     const row=(await filing.summary())[0];

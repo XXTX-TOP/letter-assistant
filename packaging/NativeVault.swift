@@ -10,18 +10,25 @@ final class NativeVault:NSObject,WKScriptMessageHandlerWithReply {
     private var started=false
     private var busy=false
     private var watch:DispatchSourceFileSystemObject?
+    private var changeNotice:DispatchWorkItem?
     private var timeout:Task<Void,Never>?
     private weak var view:WKWebView?
     init(_ page:URL){self.page=page}
 
     private func observe(_ url:URL){
-        watch?.cancel()
+        watch?.cancel();changeNotice?.cancel();changeNotice=nil
         let fd=open(url.path,O_EVTONLY|O_CLOEXEC|O_NOFOLLOW)
         guard fd>=0 else {return}
         let signal=DispatchSource.makeFileSystemObjectSource(fileDescriptor:fd,eventMask:[.write,.rename,.delete,.revoke],queue:.main)
         signal.setCancelHandler {Darwin.close(fd)}
         signal.setEventHandler { [weak self] in
-            self?.view?.evaluateJavaScript("window.letterVault?.changed()",completionHandler:nil)
+            guard let self,self.changeNotice==nil else {return}
+            let signal=DispatchWorkItem { [weak self] in
+                self?.changeNotice=nil
+                self?.view?.evaluateJavaScript("window.letterVault?.changed()",completionHandler:nil)
+            }
+            self.changeNotice=signal
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.35,execute:signal)
         }
         signal.resume()
         watch=signal
@@ -40,7 +47,7 @@ final class NativeVault:NSObject,WKScriptMessageHandlerWithReply {
         let session=store
         Task {await session.cancel()}
     }
-    func stopWatching(){watch?.cancel();watch=nil;suspendTransfer()}
+    func stopWatching(){watch?.cancel();watch=nil;changeNotice?.cancel();changeNotice=nil;suspendTransfer()}
     private func info()->[String:Any] {
         guard let a=access else {return ["connected":false]}
         return ["connected":true,"id":a.id,"cloud":a.cloud,"remembered":a.remembered]
@@ -115,7 +122,9 @@ final class NativeVault:NSObject,WKScriptMessageHandlerWithReply {
         let id=args["id"] as? String ?? "",part=args["part"] as? Int ?? -1
         let token=args["token"] as? String ?? "",index=args["index"] as? Bool ?? false
         switch op {
-        case "list":return try await store.listing()
+        case "list":
+            let delta=try await store.inventory(after:args["cursor"] as? String ?? "",force:args["force"] as? Bool ?? false)
+            return ["cursor":delta.cursor,"reset":delta.reset,"added":delta.added,"removed":delta.removed] as [String:Any]
         case "upload":return try await store.uploadState(args["names"] as? [String] ?? [])
         case "write":return ticket(try await store.begin(sha:token,index:index,size:args["size"] as? Int ?? 0))
         case "open":return ticket(try await store.openFile(token,index:index))

@@ -24,21 +24,71 @@ function attachVault(bridge){
   if(out?.error)throw Object.assign(Error(out.error),{waiting:out.waiting});
   return out;
  };
- const cacheKey=()=> 'bfwy.vault.1.'+session.id;
- const remember=()=>{
-  // An expendable, non-authoritative watermark. Losing it only causes
-  // another checked pass over the directory. No passwords or titles.
-  try{localStorage.setItem(cacheKey(),JSON.stringify([[...seen].slice(-6000),[...incoming].slice(-12000)]))}catch(_){}
- };
- function connected(s){
+ // Keep synchronization hints away from the text draft quota. Each newly
+ // checked revision updates one non-authoritative receipt. No password,
+ // project name, history text or payload enters this disposable database.
+ const remote=new Set(),changes=new Map();
+ let cursor='',scan=false,retries=0,cache=null;
+ const receiptRange=id=>IDBKeyRange.bound([id,''],[id,'\uffff']);
+ function openReceipts(){
+  if(cache)return cache;
+  cache=new Promise((ok,fail)=>{
+   const r=indexedDB.open('bfwy.vault.hints.1',1);
+   r.onupgradeneeded=()=>r.result.createObjectStore('checked');
+   r.onerror=r.onblocked=()=>fail(Error());
+   r.onsuccess=()=>{
+    const db=r.result;
+    db.onversionchange=()=>{db.close();cache=null};
+    db.onclose=()=>{cache=null};
+    ok(db);
+   };
+  }).catch(e=>{cache=null;throw e});
+  return cache;
+ }
+ const receipts=(body,mode)=>A.transaction(['checked'],body,mode,openReceipts);
+ function acknowledge(token,id,n){
+  incoming.set(token,[id,n]);
+  changes.set(token,{token,id,n});
+ }
+ async function remember(){
+  if(!changes.size)return;
+  try{
+   await receipts(s=>{
+    for(const [token,r] of changes){
+     const key=[session.id,token];
+     if(r)s('checked').put(r,key);else s('checked').delete(key);
+    }
+   },'readwrite');
+  }catch(_){}
+  changes.clear();
+ }
+ async function connected(s){
   seen.clear();incoming.clear();dirty.clear();uploaded.clear();conflicts=[];
-  session=s;latest=null;
+  session=s;latest=null;remote.clear();changes.clear();cursor='';retries=0;
   if(!s.connected){note('自动同步关闭。留档保存在本机。');return}
   try{
-   const [ours,theirs]=JSON.parse(localStorage.getItem(cacheKey())||'[[],[]]');
-   seen=new Map(ours);incoming=new Map(theirs);
+   const rows=await receipts((stores,next)=>next(stores('checked').getAll(receiptRange(s.id))));
+   for(const {id,n,token} of rows){
+    if(!/^[a-f0-9]{32}$/.test(id)||!/^[a-f0-9]{64}$/.test(token)||!Number.isSafeInteger(n)||n<0)continue;
+    incoming.set(token,[id,n]);
+    if(n>(seen.get(id)?.[0]??-1))seen.set(id,[n,token]);
+   }
   }catch(_){}
   note('正在核对同步目录…');schedule(50);
+ }
+ async function reconcile(manual){
+  const force=scan||manual;scan=false;
+  const delta=await request('list',{cursor,force});
+  const reset=delta.reset||!cursor;
+  if(reset)remote.clear();
+  for(const token of delta.removed){
+   const prior=incoming.get(token);
+   if(prior&&seen.get(prior[0])?.[1]===token)dirty.add(prior[0]);
+   remote.delete(token);incoming.delete(token);changes.set(token,null);
+  }
+  for(const token of delta.added)remote.add(token);
+  cursor=delta.cursor;
+  return reset||manual||!latest||attention?null:delta.added;
  }
  const encoded=part=>new Promise((ok,fail)=>{
   const reader=new FileReader();
@@ -74,23 +124,20 @@ function attachVault(bridge){
   }catch(e){await request('cancel',{id}).catch(()=>{});throw e}
  }
  async function publish(id){
-  const {file,data}=await archivePack.manifest(id);
-  for(const {sha,size} of data)await send(sha,size,false,()=>A.read('payload',sha));
+  const {file,data,files}=await archivePack.manifest(id);
+  for(const [i,{sha,size}] of data.entries())await send(sha,size,false,()=>files[i]);
   return send(await A.digest(file),file.size,true,()=>file);
  }
  async function pull(token){
   const file=await read(token,true);
-  const plan=await archivePack.parse(file,'',undefined,async({sha})=>{
-   const local=await A.read('payload',sha);
-   return local||read(sha);
-  });
+  const plan=await archivePack.parse(file,'',undefined,({sha})=>read(sha));
   if(plan.keys.length!==1)throw Error('同步清单包含多个版本组，已拒绝导入。');
   if(plan.preview.conflicts.length){conflicts.push(...plan.preview.conflicts);return 0}
   const [id,n]=plan.keys[0];
   const changed=plan.preview.added||plan.preview.extended||plan.preview.repair;
   if(changed)await plan.restore();
   if(latest)latest.set(id,Math.max(n,latest.get(id)??-1));
-  incoming.set(token,[id,n]);
+  acknowledge(token,id,n);
   if(!plan.preview.newer)seen.set(id,[n,token]);
   return changed?1:0;
  }
@@ -110,17 +157,19 @@ function attachVault(bridge){
   };
   try{
    await A.flush();
-   const remote=new Set(await request('list'));
+   const added=await reconcile(manual);
+   if(manual)retries=0;
    // The ledger is read once on connect and on explicit verification.
    // Save notifications then advance a small revision map in memory.
    if(manual||!latest)latest=new Map((await A.summary()).map(r=>[r.id,r.events]));
    const current=latest;
    const tasks=new Set(dirty);dirty.clear();conflicts=[];
-   for(const [id,n] of current){
+   if(!added)for(const [id,n] of current){
     const prev=seen.get(id);
     if(manual||!prev||prev[0]!==n||!remote.has(prev[1]))tasks.add(id);
    }
-   const newKeys=[...remote].filter(token=>{
+   const newKeys=(added||[...remote]).filter(token=>{
+    if(manual)return true;
     const prev=incoming.get(token);
     return !prev||!(current.get(prev[0])>=prev[1]);
    });
@@ -128,6 +177,7 @@ function attachVault(bridge){
     if(drop)break;
     note('核对同步记录　'+(i+1)+' / '+newKeys.length);
     try{restored+=await pull(token)}catch(e){failed(e)}
+    if(changes.size>=256)await remember();
    }
    for(const id of tasks){
     if(drop)break;
@@ -141,12 +191,13 @@ function attachVault(bridge){
     note('核对本机留档　'+(writes+1)+' / '+tasks.size);
     try{
      const token=await publish(id);
-     seen.set(id,[row.events,token]);incoming.set(token,[id,row.events]);
+     seen.set(id,[row.events,token]);acknowledge(token,id,row.events);
+     if(changes.size>=256)await remember();
      if(!remote.has(token))writes++;
     }catch(e){failed(e)}
    }
    if(drop)return;
-   remember();
+   await remember();
    let state=session.cloud?'iCloud 上传状态待核':'系统未确认此目录使用 iCloud';
    if(session.cloud&&uploaded.size){
     const names=[...uploaded].slice(0,1024);
@@ -154,7 +205,7 @@ function attachVault(bridge){
     if(!pending){
      for(const name of names)uploaded.delete(name);
      if(!uploaded.size)state='系统报告本次文件已上传';
-    }else if(pending>0)state=pending+' 个文件等待 iCloud 上传';
+    }else if(pending>0)state=(pending+uploaded.size-names.length)+' 个文件等待 iCloud 上传';
    }
    const totals=['写入目录 '+writes+' 份','更新台账 '+restored+' 份',state];
    if(delayed)totals.push(delayed+' 份待下载');
@@ -165,7 +216,10 @@ function attachVault(bridge){
   finally{
    running=false;
    if(drop)await disconnect();
-   else if(dirty.size)schedule();
+   else if(dirty.size||scan)schedule();
+   else if(delayed||uploaded.size&&session.cloud){
+    if(retries<4)schedule([4000,15000,45000,120000][retries++]);
+   }else retries=0;
    paint();
   }
  }
@@ -174,16 +228,16 @@ function attachVault(bridge){
   if(running){drop=true;note('正在停止传输…');return}
   connecting=true;paint();
   try{
-   const previous=cacheKey(),result=await request('disconnect');
-   try{localStorage.removeItem(previous)}catch(_){}
-   connected(result);
+   const previous=session.id,result=await request('disconnect');
+   try{await receipts(s=>s('checked').delete(receiptRange(previous)),'readwrite')}catch(_){}
+   await connected(result);
    note(result.forgot?'已断开，原目录中的文件均保留。':'已断开。请在钥匙串访问中检查本机保存的密钥。',!result.forgot);
   }catch(e){note(e.message,true)}finally{drop=false;connecting=false;paint()}
  }
  async function connect(auto=false){
   if(running||connecting||session.connected)return;
   connecting=true;paint();
-  try{connected(await request(auto?'status':'connect'))}
+  try{await connected(await request(auto?'status':'connect'))}
   catch(e){note(e.message,true);if(auto)session.stale=true}
   finally{connecting=false;paint()}
  }
@@ -238,7 +292,7 @@ function attachVault(bridge){
  window.addEventListener('pageshow',e=>{if(e.persisted)schedule()});
  // A disabled installation does not open the ledger at startup.
  requestAnimationFrame(()=>requestAnimationFrame(()=>connect(true)));
- return {show,changed:()=>schedule(),sync,get active(){return !!session.connected},
+ return {show,changed:()=>{scan=true;retries=0;schedule()},sync,get active(){return !!session.connected},
   get issue(){return attention},get busy(){return running||connecting}};
 }
 window.letterVault=attachVault(window.webkit?.messageHandlers?.letterVault);

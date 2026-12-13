@@ -34,6 +34,8 @@ import CryptoKit
         }catch VaultFailure.invalid {}
         await host.cancel(first.id)
         let before=try await host.listing();precondition(before.isEmpty)
+        let empty=try await peer.inventory(after:"",force:false)
+        precondition(empty.reset && empty.added.isEmpty)
         let ticket=try await host.begin(sha:sha,index:true,size:payload.count)
         for i in 0..<3 {
             let slice=payload[i*ticket.chunk..<min((i+1)*ticket.chunk,payload.count)]
@@ -44,6 +46,12 @@ import CryptoKit
         let repeatTicket=try await host.begin(sha:sha,index:true,size:payload.count)
         precondition(repeatTicket.id=="" && !ticket.name.contains(sha))
         let list=try await peer.listing();precondition(list.count==1)
+        let difference=try await peer.inventory(after:empty.cursor,force:true)
+        precondition(!difference.reset && difference.added==list && difference.removed.isEmpty)
+        let same=try await peer.inventory(after:difference.cursor,force:false)
+        precondition(!same.reset && same.cursor==difference.cursor && same.added.isEmpty)
+        let full=try await peer.inventory(after:empty.cursor,force:false)
+        precondition(full.reset && full.added==list)
         let address=access.url.appendingPathComponent(ticket.name)
         let encrypted=try Data(contentsOf:address)
         precondition(encrypted.count==payload.count+28*3 && encrypted.range(of:payload.prefix(100))==nil)
