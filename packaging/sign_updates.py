@@ -1,4 +1,4 @@
-"""Sign checksums of the two locally built Mac packages. No key belongs in the repository."""
+"""Sign checksums of the two verified Mac packages. No key belongs in the repository."""
 from base64 import b64encode, b64decode
 from hashlib import sha256
 import argparse

@@ -5,16 +5,17 @@ const {pathToFileURL}=require('node:url');
 const {setTimeout:wait}=require('node:timers/promises');
 const assert=require('node:assert/strict');
 (async()=>{
- const hours=Number(process.argv[4]||2);
- assert(hours>0&&hours<=24);
+ const minutes=Number(process.argv[4]||120);
+ assert([30,60,120,240].includes(minutes));
  const browser=await chromium.launch({channel:process.argv[3]||'msedge'});
  try{
   const page=await browser.newPage({offline:true});
   const cdp=await page.context().newCDPSession(page);
+  page.on('request',r=>{if(/^https?:/.test(r.url()))process.exitCode=1});
   page.on('pageerror',e=>{console.error(e);process.exitCode=1});
   await page.goto(pathToFileURL(process.argv[2]).href);
   await page.evaluate(async()=>{await songReady;await document.fonts.ready});
-  const start=Date.now(),end=start+hours*3600000;
+  const start=Date.now(),end=start+minutes*60000;
   let pass=0,initial=0,high=0;
   do{
    const result=await page.evaluate(async n=>{
@@ -35,5 +36,6 @@ const assert=require('node:assert/strict');
    assert.ok(high<5,'JS heap investigation required');
    await wait(Math.max(0,Math.min(60000,end-Date.now())));
   }while(Date.now()<end);
+  console.log(JSON.stringify({complete:true,elapsed:Date.now()-start,pass,docs:10*pass,word:pass}));
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

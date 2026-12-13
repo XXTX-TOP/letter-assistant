@@ -1,8 +1,18 @@
 name: Offline document endurance
-run-name: ${{ inputs.minutes || '120' }} min offline editing · ${{ github.ref_name }}
+run-name: ${{ inputs.minutes || '120' }} min offline editing · ${{ inputs.scenario || 'projects' }} · ${{ github.ref_name }}
 on:
   workflow_dispatch:
     inputs:
+      scenario:
+        description: '测试场景'
+        type: choice
+        options: ['projects', 'letters']
+        default: 'projects'
+        required: true
+      release_file:
+        description: '下载并校验与当前源码同版本的正式离线编辑器'
+        type: boolean
+        default: false
       minutes:
         description: '连续编辑时长（分钟）'
         type: choice
@@ -14,13 +24,14 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: endurance-${{ github.ref }}
+  group: endurance-${{ github.ref }}-${{ inputs.scenario || 'projects' }}
   cancel-in-progress: false
 jobs:
   offline:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
+      SCENARIO: ${{ inputs.scenario || 'projects' }}
       MINUTES: ${{ inputs.minutes || '120' }}
     steps:
       - uses: actions/checkout@v4
@@ -33,15 +44,33 @@ jobs:
           python3 build.py
           npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.55.0
           git rev-parse HEAD > metrics/revision.txt
-          sha256sum dist/LetterAssistant.html tests/project-stress.cjs > metrics/files.sha256
+          sha256sum dist/LetterAssistant.html tests/hosted-only.cjs tests/soak.cjs tests/project-stress.cjs > metrics/files.sha256
           google-chrome --version | tee metrics/browser.txt
+      - name: Confirm the published editor matches this commit byte for byte
+        if: inputs.release_file
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./.codex-plugin/plugin.json').version")
+          name="LetterAssistant-$version-Offline.html"
+          gh release download "v$version" -p "$name" -p 'SHA256SUMS.txt'
+          grep -F -- "  $name" SHA256SUMS.txt | sha256sum -c -
+          cmp "$name" dist/LetterAssistant.html
+          sha256sum "$name" > metrics/release.sha256
+          echo "已比对发布版 $name 与当前构建。" >> "$GITHUB_STEP_SUMMARY"
       - name: Replay editing without network access in the browser
         shell: bash
         run: |
           set -euo pipefail
-          node tests/project-stress.cjs dist/LetterAssistant.html chrome "$MINUTES" | tee metrics/edits.jsonl
+          echo "提交 ${GITHUB_SHA}，场景 $SCENARIO，目标 $MINUTES 分钟。" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$SCENARIO" == letters ]]; then
+            node tests/soak.cjs dist/LetterAssistant.html chrome "$MINUTES" | tee metrics/edits.jsonl
+          else
+            node tests/project-stress.cjs dist/LetterAssistant.html chrome "$MINUTES" | tee metrics/edits.jsonl
+          fi
           sha256sum -c metrics/files.sha256
-          python3 tests/endurance.py metrics/edits.jsonl "$MINUTES" >> "$GITHUB_STEP_SUMMARY"
+          python3 tests/endurance.py metrics/edits.jsonl "$MINUTES" "$SCENARIO" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

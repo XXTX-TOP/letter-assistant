@@ -1,5 +1,7 @@
 name: macOS and Windows on Arm
 on:
+  release:
+    types: [published]
   push:
     branches: ['codex/letter16-platforms']
     paths:
@@ -23,7 +25,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: platform-${{ github.ref }}-${{ inputs.tag }}
+  group: platform-${{ github.ref }}-${{ github.event.release.tag_name || inputs.tag || '' }}
   cancel-in-progress: true
 jobs:
   apple-silicon:
@@ -35,7 +37,7 @@ jobs:
           persist-credentials: false
       - name: Build or fetch the Apple Silicon package
         env:
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag || '' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -43,7 +45,7 @@ jobs:
           if [[ -z "$TAG" ]]; then
             bash packaging/macos.sh arm64
           else
-            gh release download "$TAG" -p '*-macOS-arm64.pkg' -p 'SHA256SUMS.txt' -D dist
+            gh release download "$TAG" -p '*-macOS-arm64.pkg' -p 'LetterAssistant-Updates.json' -p 'SHA256SUMS.txt' -D dist
             (cd dist && grep -F -- '-macOS-arm64.pkg' SHA256SUMS.txt | shasum -a 256 -c -)
             python3 build.py --macos
           fi
@@ -64,9 +66,13 @@ jobs:
           bash tests/desktop.sh
           bash tests/native.sh
           swiftc -parse-as-library -target arm64-apple-macos11.0 -framework Cocoa -framework WebKit packaging/Updates.swift tests/UpdateTest.swift -o "$RUNNER_TEMP/update-qa"
-          "$RUNNER_TEMP/update-qa" dist/*-macOS-arm64.pkg
+          if [[ -f dist/LetterAssistant-Updates.json ]]; then
+            "$RUNNER_TEMP/update-qa" dist/*-macOS-arm64.pkg --release
+          else
+            "$RUNNER_TEMP/update-qa" dist/*-macOS-arm64.pkg
+          fi
       - uses: actions/upload-artifact@v4
-        if: inputs.tag == ''
+        if: github.event_name != 'release' && inputs.tag == ''
         with:
           name: apple-installer
           path: dist/*-macOS-arm64.pkg
@@ -101,7 +107,7 @@ jobs:
           test "${sdk%%.*}" -ge 26
       - name: Build or fetch Intel package
         env:
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag || '' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -109,7 +115,7 @@ jobs:
           if [[ -z "$TAG" ]]; then
             bash packaging/macos.sh x86_64
           else
-            gh release download "$TAG" -p '*-macOS-x86_64.pkg' -p 'SHA256SUMS.txt' -D dist
+            gh release download "$TAG" -p '*-macOS-x86_64.pkg' -p 'LetterAssistant-Updates.json' -p 'SHA256SUMS.txt' -D dist
             (cd dist && grep -F -- '-macOS-x86_64.pkg' SHA256SUMS.txt | shasum -a 256 -c -)
             python3 build.py --macos
           fi
@@ -129,9 +135,13 @@ jobs:
           osascript -e 'tell application id "com.xxtx.letter-assistant" to quit'
           bash tests/native.sh
           swiftc -parse-as-library -target x86_64-apple-macos11.0 -framework Cocoa -framework WebKit packaging/Updates.swift tests/UpdateTest.swift -o "$RUNNER_TEMP/update-qa"
-          "$RUNNER_TEMP/update-qa" dist/*-macOS-x86_64.pkg
+          if [[ -f dist/LetterAssistant-Updates.json ]]; then
+            "$RUNNER_TEMP/update-qa" dist/*-macOS-x86_64.pkg --release
+          else
+            "$RUNNER_TEMP/update-qa" dist/*-macOS-x86_64.pkg
+          fi
       - uses: actions/upload-artifact@v4
-        if: inputs.tag == ''
+        if: github.event_name != 'release' && inputs.tag == ''
         with:
           name: intel-installer
           path: dist/*-macOS-x86_64.pkg
@@ -145,13 +155,13 @@ jobs:
         with:
           persist-credentials: false
       - name: Build native ARM64 launcher and MSI
-        if: inputs.tag == ''
+        if: github.event_name != 'release' && inputs.tag == ''
         shell: cmd
         run: call packaging\windows-arm64.cmd
       - name: Fetch released MSI
-        if: inputs.tag != ''
+        if: github.event_name == 'release' || inputs.tag != ''
         env:
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag || '' }}
           GH_TOKEN: ${{ github.token }}
         run: gh release download "$env:TAG" -p '*-ARM64.msi' -p 'SHA256SUMS.txt' -D dist
       - uses: actions/upload-artifact@v4

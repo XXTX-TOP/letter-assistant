@@ -1,5 +1,26 @@
 # 工作联系函助手性能与版式核验
 
+## 1.6.0 托管复检
+
+[首次性能检查](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49118115658)发现 100 页末段编辑 P95 比同机旧版增加 24.4%。长函现复用未变化段落、累计字数和已排页面。新增空行、删除末段、重复句子及 Unicode 边界测试，把增量结果与清空缓存后的完整排版逐页核对。[第一次复测](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49118731516)通过，空闲 JavaScript 堆增幅为 12.3%。随后改为按需加载合同、会议页眉和专用编辑控件，[再次复测](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49119689874)增幅降至 4.1%。
+
+[ff6acba 的三轮配对结果](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49120095010)如下。两版在同一 GitHub 托管 Chrome 环境交替运行，每列取三轮的中位数。不同运行器速度有差异，请只比较同一批次的两个版本。
+
+| 指标 | v1.5.0 | 1.6.0 候选版 | 相对变化 |
+| --- | ---: | ---: | ---: |
+| 页面和字体就绪 | 1,676 ms | 1,696 ms | +1.2% |
+| 空闲 JS 堆 | 2.53 MB | 2.63 MB | +4.1% |
+| 首次导出 10 页 Word | 975 ms | 998 ms | +2.4% |
+| 100 页末段同步排版 P95 | 4.4 ms | 1.9 ms | −56.8% |
+| 单文件离线编辑器 | 25.70 MB | 26.07 MB | +1.4% |
+
+这项就绪时间包括打开本地网页和等待字体。它超过 1.5 秒参考值，不能换算成特定 Mac 的冷启动。排版 P95 仅计同步计算。脚本另记键入处理及到下一帧的延时。JS 堆仅反映脚本对象，完整进程还包括 WebKit、字库、图像、原生控件及缓冲区。
+
+- [双架构 Mac 与 Windows ARM64](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49119689888) 验证 7c66094 的实际安装包、架构、快捷方式、原生菜单、回退路径及 Word 编辑。该提交与 ff6acba 的桌面源码一致。
+- 托管回归检查 55 个窗口用例、草稿重开、字体和样式、Word 转换和离线操作。另用 LibreOffice 两次渲染四种工作联系函，核对页码、文字、页边界及三行落款中线。云端包重开 23 份合成项目文书并校验新旧生成入口。
+- 已有桌面复核样本中，15 份业主通知测试稿在 Word、WPS、Mac 预览和 Edge 均为一页。合同与业务表的 36 份空白、填报、长文样本中，35 份页数相同。年度清掏超长明细样本在 Word 为 11 页，其他三个渲染端为 12 页，内容检查未发现缺项。正式发出前按目标阅读器核对最后一页。源码库不保存业务原件。
+- 模板 25 场景长测、独立函件长测分别记录实际时长、编辑次数、导出轮次和内存。保留失败和未完成状态，只依据已完成的工作流汇总取数。
+
 ## 1.5.0 户内整改日报
 
 - 测试共生成并重开 135 份合成 DOCX。日报另作输入与 Word 复核，独立使用十进制运算校验实时销项率。覆盖空值、零分母、销项超出累计、全角数字、四舍五入、加急不重复累计和原稿比例不一致。
@@ -81,7 +102,7 @@ Edge 通过 CDP 在各阶段强制回收后读取 `backingStorageSize`，以最�
 | 首次生成 10 页 Word | 454 ms | 465 ms |
 | 编辑 100 页文档的同步排版 P95 | 3.3 ms | 3.1 ms |
 
-- 新增 `node tests/import.cjs dist/LetterAssistant.html msedge`。使用合成文档、内置测试图，断网验证源稿与自动草稿隔离、合并单元格、特殊字符、样稿、正文和附件保护、批量检查、拖放和坏包拒绝。一次本机打包测试中，2,800 段简单文字导入到编辑器用时 75 ms，末段的输入处理 P95 为 0.60 ms，不计浏览器绘制。100 次开关带图文档共 665 ms，创建的 400 个预览图片 URL 全部释放。这项计数不覆盖浏览器全部进程内存。
+- 新增 Word 导入测试。使用合成文档、内置测试图，断网验证源稿与自动草稿隔离、合并单元格、特殊字符、样稿、正文和附件保护、批量检查、拖放和坏包拒绝。一次本机打包测试中，2,800 段简单文字导入到编辑器用时 75 ms，末段的输入处理 P95 为 0.60 ms，不计浏览器绘制。100 次开关带图文档共 665 ms，创建的 400 个预览图片 URL 全部释放。这项计数不覆盖浏览器全部进程内存。
 - 另对五份本机旧函和一份内嵌字库的输出样稿，用 Edge 和独立、非持久化的 macOS WebKit 测试进程分别导入、修改、保存并重新解包。对照各部件内容，压缩方法的差异不计入正文差异。测试进程使用打包的 HTML 和字体，文件选择与保存用内存输入和临时路径代替，覆盖页面到原生保存的消息和回调。
 - 五份本机旧函改动主题后，Microsoft Word 只读打开核对页数与表格数量，逐份和原稿相同。LibreOffice 另行核对正文、图片和逐页页码。两个阅读器的实际分页有差异，不将连续预览当作正式分页结果。
 - 原稿修订只重写被修改的段落，四份旧函原有的 OfficeCLI 结构报错保留，修订副本未新增报错。五份转为函件模板后均通过结构检查，各图的内容校验一致，图文顺序和分页可能变化。测试文稿、图片、快照、原始路径不纳入仓库。
@@ -147,23 +168,15 @@ Edge 初始回收后 JS 堆 2.73 → 2.76 MB，测试结束回收后为 3.12 →
 
 ## 复现和持续复检
 
-执行 `python3 build.py` 和 `node tests/letter.cjs`。仅开发机需要 Node 20 以上、Python 3 和测试工具。可运行以下命令。
+大型测试使用 [GitHub Actions](https://github.com/XXTX-TOP/letter-assistant/actions) 的托管运行器。以下命令只提交云端作业，不在本机启动浏览器、压力测试或安装验证。替换版本时选择实际存在的分支或标签。
 
 ```sh
-python3 tests/templates.py
-python3 build_cloud.py
-python3 tests/cloud.py dist/LetterAssistant-1.5.0-Dot.zip
-node tests/project.cjs
-npm install --no-save --ignore-scripts playwright-core@1.55.0
-node tests/editor.cjs dist/LetterAssistant.html msedge
-node tests/import.cjs dist/LetterAssistant.html msedge
-node tests/project-ui.cjs dist/LetterAssistant.html msedge
-node tests/project-stress.cjs dist/LetterAssistant.html msedge 120
-node tests/perf.cjs dist/LetterAssistant.html msedge
-python3 tests/visual.py
-node tests/soak.cjs dist/LetterAssistant.html msedge 24
+gh workflow run regression.yml --ref main
+gh workflow run soak.yml --ref main -f scenario=projects -f minutes=120
+gh workflow run soak.yml --ref v1.6.0 -f scenario=letters -f minutes=30 -f release_file=true
+gh workflow run platforms.yml --ref v1.6.0 -f tag=v1.6.0
+gh workflow run windows.yml --ref v1.6.0
+gh workflow run cloud.yml --ref v1.6.0
 ```
 
-tests/templates.py 可在本机追加原件文件路径，只使用尺寸、长度及数量生成替代样本。tests/visual.py 另需 LibreOffice 和 PyMuPDF。24 小时测试为单独启动的隔离浏览器测试，按分钟记录回收后的 JS 堆和页面完整性，持续超限会报错。结束前不作长稳结论。
-
-主分支提交、PR、每周一北京时间 10 时 17 分及手动触发的回归检查比较同一运行器上的三轮中位数。空闲 JS 堆、页面就绪、编辑器体积、百页排版增长超过 15% 或首次 Word 生成增长超过 10% 时任务失败，增长超过 5% 时标注注意。结构或内容不符会直接失败。检查结果保存 30 天。是否强制阻止合并取决于仓库规则，未调整分支保护。
+发布后安装包与便携包验证自动触发，无须重复启动。下载任务摘要和测量附件时记录提交与运行编号。对比以同一运行器上的三次配对测试为准。超过门限先排查启动、字体、布局、文档打包或环境波动，再在同一工作流复测。遇到私有材料只做必要的单份核对，另用合成件在云端复现。

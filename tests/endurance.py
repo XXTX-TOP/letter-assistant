@@ -8,6 +8,14 @@ minutes = int(sys.argv[2])
 last = rows[-1]
 if not last.get("complete") or last["elapsed"] < (minutes * 60 - 1) * 1000:
     sys.exit("未完成指定时长")
+if sys.argv[3:] == ["letters"]:
+    passes = last["pass"]
+    if passes != len(rows) - 1 or passes < 1 or last["docs"] != 10 * passes or last["word"] != passes:
+        sys.exit("函件轮次或数量不符")
+    print("## 工作联系函断网长测结果")
+    print(f'持续 {last["elapsed"]/60000:.2f} 分钟，打开并重置 {last["docs"]:,} 份函件，生成 {last["word"]:,} 份 Word。')
+    print(f'回收后 JS 堆峰值 {max(r["usedSize"] for r in rows[:-1])/1048576:.2f} MiB。')
+    sys.exit(0)
 kinds = len(rows[0]["pages"])
 passes = last["pass"]
 if kinds < 25 or passes != minutes * 6 or last["docs"] != kinds * passes or last["edits"] != last["docs"] * 6:
