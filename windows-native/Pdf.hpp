@@ -119,11 +119,11 @@ class Writer {
         const int mapId=stream("/Filter /FlateDecode",flate(mapping.data(),mapping.size()));
         Resource source(101+index);
         ids.push_back(0);
-        const Bytes small=subset(source,ids);
-        const uint8_t* data=small.empty()?source.data:small.data();
-        const size_t n=small.empty()?source.size:small.size();
+        const Bytes compactFont=subset(source,ids);
+        const uint8_t* data=compactFont.empty()?source.data:compactFont.data();
+        const size_t n=compactFont.empty()?source.size:compactFont.size();
         int program=stream("/Length1 "+to_string(n)+" /Filter /FlateDecode",flate(data,n));
-        String name=small.empty()?"/":(index?"/XXTXSN+":"/XXTXFS+");
+        String name=compactFont.empty()?"/":(index?"/XXTXSN+":"/XXTXFS+");
         name+=index?"LetterSong-Regular":"LetterFang-Regular";
         String metrics=index?"/FontBBox [-997 -1049 2929 1809] /Ascent 1151 /Descent -286":"/FontBBox [-211 -293 1235 962] /Ascent 1050 /Descent -150";
         const int desc=object("<< /Type /FontDescriptor /FontName "+name+" /Flags 6 "+metrics+

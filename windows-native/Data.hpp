@@ -1,0 +1,148 @@
+#pragma once
+#include "Engine.hpp"
+#include <shlobj.h>
+#include <commdlg.h>
+#include <shellapi.h>
+#include <bcrypt.h>
+
+namespace storage {
+inline Path folder(){
+    wchar_t buf[MAX_PATH+2]{};
+    if(FAILED(SHGetFolderPathW(nullptr,CSIDL_LOCAL_APPDATA|CSIDL_FLAG_CREATE,nullptr,SHGFP_TYPE_CURRENT,buf)))
+        throw std::runtime_error("无法读取本机应用数据目录。");
+    return Path(buf)/L"XXTX-Letter-Native";
+}
+inline Text id(){
+    GUID guid{};wchar_t text[48]{};
+    if(CoCreateGuid(&guid)!=S_OK||StringFromGUID2(guid,text,48)!=39)throw std::runtime_error("无法生成本地记录号。");
+    return Text(text+1,36);
+}
+inline Text stamp(){
+    SYSTEMTIME t{};GetLocalTime(&t);
+    wchar_t fmt[48]{};swprintf_s(fmt,L"%04d-%02d-%02d %02d-%02d-%02d",t.wYear,t.wMonth,t.wDay,t.wHour,t.wMinute,t.wSecond);
+    return fmt;
+}
+inline Text safeName(const Text& title){
+    Text clean;
+    for(auto ch:title){
+        if(ch>=32&&!wcschr(L"\\/:*?\"<>|",ch))clean+=ch;
+        if(clean.size()>=70&&!IS_HIGH_SURROGATE(ch))break;
+    }
+    if(clean.empty())clean=L"文书";
+    return clean;
+}
+inline std::string sha256(const void* data,size_t n){
+    BCRYPT_ALG_HANDLE alg=nullptr;BCRYPT_HASH_HANDLE hash=nullptr;
+    uint8_t digest[32]{};
+    bool ok=BCryptOpenAlgorithmProvider(&alg,BCRYPT_SHA256_ALGORITHM,nullptr,0)==0&&
+        BCryptCreateHash(alg,&hash,nullptr,0,nullptr,0,0)==0&&
+        BCryptHashData(hash,(PUCHAR)data,ULONG(n),0)==0&&
+        BCryptFinishHash(hash,digest,32,0)==0;
+    if(hash)BCryptDestroyHash(hash);
+    if(alg)BCryptCloseAlgorithmProvider(alg,0);
+    if(!ok)throw std::runtime_error("无法校验文稿摘要。");
+    std::string result;const char* hex="0123456789abcdef";
+    for(auto b:digest){result+=hex[b>>4];result+=hex[b&15];}
+    return result;
+}
+inline std::string read(const Path& file,size_t cap=16*1024*1024){
+    std::ifstream input(file,std::ios::binary|std::ios::ate);
+    if(!input)throw std::runtime_error("无法打开文件。");
+    auto n=input.tellg();
+    if(n<=0||size_t(n)>cap)throw std::runtime_error("文件为空或超出容量。");
+    input.seekg(0);std::string body(size_t(n),0);
+    input.read(body.data(),body.size());
+    if(!input)throw std::runtime_error("文件读取不完整。");
+    if(body.starts_with("\xef\xbb\xbf"))body.erase(0,3);
+    return body;
+}
+struct State {
+    bool exists=false;
+    DWORD high=0,low=0,vol=0,length=0,top=0;
+    FILETIME write{};
+    explicit State(const Path& path){
+        HANDLE f=CreateFileW(path.c_str(),FILE_READ_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+                             nullptr,OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
+        if(f==INVALID_HANDLE_VALUE){
+            if(GetLastError()==ERROR_FILE_NOT_FOUND||GetLastError()==ERROR_PATH_NOT_FOUND)return;
+            throw std::runtime_error("无法检查目标文件。请检查权限或另存。");
+        }
+        BY_HANDLE_FILE_INFORMATION info{};BOOL ok=GetFileInformationByHandle(f,&info);CloseHandle(f);
+        if(!ok||(info.dwFileAttributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT)))
+            throw std::runtime_error("请选择普通文件。");
+        exists=true;high=info.nFileIndexHigh;low=info.nFileIndexLow;vol=info.dwVolumeSerialNumber;
+        length=info.nFileSizeLow;top=info.nFileSizeHigh;write=info.ftLastWriteTime;
+    }
+    bool same(const State& s)const{
+        return exists==s.exists&&high==s.high&&low==s.low&&vol==s.vol&&length==s.length&&top==s.top&&
+               CompareFileTime(&write,&s.write)==0;
+    }
+};
+inline void atomic(const Path& file,const void* data,size_t size,const State& original){
+    const auto tmp=file.parent_path()/(L".letter-"+id()+L".tmp");
+    auto handle=CreateFileW(tmp.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+    if(handle==INVALID_HANDLE_VALUE)throw std::runtime_error("无法新建临时文件，请检查目录权限。");
+    size_t total=0;
+    while(total<size){
+        DWORD wrote=0;
+        if(!WriteFile(handle,(const uint8_t*)data+total,DWORD(std::min<size_t>(size-total,1024*1024)),&wrote,nullptr)||!wrote)break;
+        total+=wrote;
+    }
+    const bool ok=total==size&&FlushFileBuffers(handle);
+    CloseHandle(handle);
+    try{
+        if(!ok)throw std::runtime_error("写入未完成。请检查磁盘空间。");
+        if(!original.same(State(file)))throw std::runtime_error("保存期间目标文件发生变化，请另存一份。");
+        if(!MoveFileExW(tmp.c_str(),file.c_str(),MOVEFILE_WRITE_THROUGH|(original.exists?MOVEFILE_REPLACE_EXISTING:0)))
+            throw std::runtime_error("无法保存。文件可能正在使用，请另存。");
+    }catch(...){DeleteFileW(tmp.c_str());throw;}
+}
+inline void put(const Path& file,const std::string& body){
+    atomic(file,body.data(),body.size(),State(file));
+}
+inline Path choose(HWND parent,bool save,const Text& preferred,const wchar_t* ext,const wchar_t* types,Path initial={}){
+    std::vector<wchar_t> name(32768,0);
+    if(preferred.size()<name.size())std::copy(preferred.begin(),preferred.end(),name.begin());
+    OPENFILENAMEW ofn{};ofn.lStructSize=sizeof(ofn);ofn.hwndOwner=parent;
+    ofn.lpstrFilter=types;ofn.lpstrFile=name.data();ofn.nMaxFile=DWORD(name.size());
+    ofn.lpstrDefExt=ext;ofn.lpstrInitialDir=initial.empty()?nullptr:initial.c_str();
+    ofn.Flags=OFN_PATHMUSTEXIST|OFN_EXPLORER|OFN_NOCHANGEDIR|OFN_HIDEREADONLY|
+        (save?OFN_OVERWRITEPROMPT:OFN_FILEMUSTEXIST);
+    if(save?GetSaveFileNameW(&ofn):GetOpenFileNameW(&ofn))return Path(name.data());
+    if(CommDlgExtendedError())throw std::runtime_error("无法打开系统文件窗口。");
+    return {};
+}
+
+// Archive the exact output bytes and a restorable draft together. Publish
+// the record only when the user's selected destination has been written.
+inline Path commit(const Path& root,const Path& file,const State& state,const std::string& draft,
+                   const std::string& metadata,const uint8_t* data,size_t n,bool pdf){
+    const Path records=root/L"Records",pending=root/L"Staging";
+    std::filesystem::create_directories(records);std::filesystem::create_directories(pending);
+    const auto key=stamp()+L" "+id();const Path stage=pending/key;
+    if(!std::filesystem::create_directory(stage))throw std::runtime_error("无法暂存本次导出。");
+    bool saved=false;
+    try{
+        const auto payload=stage/(pdf?L"输出.pdf":L"输出.docx");
+        const auto hash=sha256(data,n);
+        const auto draftHash=sha256(draft.data(),draft.size());
+        atomic(payload,data,n,State(payload));
+        put(stage/L"文稿.json",draft);
+        put(stage/L"登记.json","{\"schema\":1,\"key\":"+quote(key)+",\"status\":\"saved\",\"format\":\""+
+            (pdf?"pdf":"docx")+"\",\"sha256\":\""+hash+"\",\"draftHash\":\""+draftHash+
+            "\",\"bytes\":"+std::to_string(n)+",\"meta\":"+metadata+"}");
+        atomic(file,data,n,state);saved=true;
+        if(!MoveFileExW(stage.c_str(),(records/key).c_str(),MOVEFILE_WRITE_THROUGH))
+            throw std::runtime_error("文件已保存，归档登记未完成。暂存副本仍在 Staging 目录。");
+        return records/key;
+    }catch(...){
+        if(!saved){
+            std::error_code ignore;
+            for(const auto* name:{L"登记.json",L"文稿.json",L"输出.pdf",L"输出.docx"})
+                std::filesystem::remove(stage/name,ignore);
+            std::filesystem::remove(stage,ignore);
+        }
+        throw;
+    }
+}
+}

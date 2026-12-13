@@ -1,4 +1,5 @@
 #include "Pdf.hpp"
+#include "Data.hpp"
 static void save(const Path& file,const std::string& s){
     std::ofstream f(file,std::ios::binary);f.write(s.data(),s.size());
     if(!f)throw std::runtime_error("Test output error");
@@ -29,6 +30,24 @@ int main(){
             save(std::string(s.key)+".docx",std::string((const char*)file.data(),file.size()));
             std::printf("Native DOCX %s: %zu bytes, %llu ms\n",s.key,file.size(),GetTickCount64()-start);
         }
+        auto path=std::filesystem::current_path()/L"records-test";
+        std::filesystem::create_directories(path);
+        const auto out=path/L"target.pdf";
+        storage::put(out,"prior");
+        auto expected=storage::State(out);
+        storage::put(out,"another editor");
+        bool conflict=false;
+        auto body=storage::read(L"daily.pdf");
+        auto draft=storage::read(L"daily.json");
+        try{storage::commit(path,out,expected,draft,"{}",(const uint8_t*)body.data(),body.size(),true);}
+        catch(const std::exception&){conflict=true;}
+        if(!conflict||storage::read(out)!="another editor"||!std::filesystem::is_empty(path/L"Records"))
+            throw std::runtime_error("Changed file overwritten");
+        auto record=storage::commit(path,out,storage::State(out),draft,"{}",(const uint8_t*)body.data(),body.size(),true);
+        if(storage::read(record/L"输出.pdf")!=body||storage::read(out)!=body||storage::read(record/L"文稿.json")!=draft||
+           storage::read(record/L"登记.json").find(storage::sha256(body.data(),body.size()))==std::string::npos)
+            throw std::runtime_error("Archiving failure");
+        std::printf("Archive integrity and changed-destination checks passed\n");
         return 0;
     }catch(const std::exception& e){std::fprintf(stderr,"Native test: %s\n",e.what());return 1;}
 }
