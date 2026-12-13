@@ -1,6 +1,27 @@
 # 工作联系函助手性能与版式核验
 
+## 1.4.0 项目请示
+
+- `tests/project.cjs` 和 `tests/project-files.py` 重开 130 份合成 DOCX，含 103 个用途入口、24 种版式与标准的组合及三个补充样本。项目请示检查原稿尺寸与 A4、页眉右对齐制表位、可选标识、四行同段居中、结语与落款同页设置。运行时沿用已有排版和字体缓存。
+- `tests/project-ui.cjs` 在离线浏览器检查项目和类别切换、自定标题、独立年份、空流水号、Word 回读、重复文号、PDF 页宽和另起一份。界面在 360 至 1000 像素的六个宽度复检。`tests/project-stress.cjs` 每轮打开七种合成文书，输入 42 次，轮流生成一份内嵌字库的 Word，再切回联系函。
+- 六份历史请示分别按原稿和 A4 重排，Microsoft Word 和 LibreOffice 均为一页。另测四页长稿，页眉逐页重复，结语与落款保留在末页。Mac WebKit 核对导出尺寸和实际页数。通过可见字符边界检查落款居中，排除页眉、页脚、换行及空格。原件、生成稿和业务数据均不进入仓库。
+
+- 在 Microsoft Word、LibreOffice、Mac WebKit 和 Edge 分别导出六份请示的原稿版和 A4 版。48 份 PDF 均为一页，忽略排版空白后文号和全文与来源一致。四行落款中心最大差约 0.38 磅。A4 保持原版心宽度，改用左对齐，避免测试中部分两端对齐的段落在 LibreOffice 丢失行尾标点。
+- 本机 WebKit 曾将同一粗体标题在 PDF 文本层绘制四次。Mac 版改用常规字重配合字形描边，预览测量与导出共用样式。使用 PDFKit 和独立的 PDF 文本工具检查两种纸型，标题各出现一次。
+
+同一台 Apple M5 Pro 上的离线 Edge 159，旧版和候选版交替运行三轮，取各轮中位数。页面就绪不含浏览器进程启动。合成联系函用于前后对照，毫秒级差异会随系统负载波动。
+
+| 测试项 | 1.3.1 | 1.4.0 |
+| --- | ---: | ---: |
+| 页面和字体就绪 | 426 ms | 432 ms |
+| 首次 10 页 Word 生成 | 445 ms | 443 ms |
+| 100 页局部同步排版 P95 | 1.1 ms | 1.0 ms |
+
+另外将 13 份新草稿和 27 份旧草稿分别打开、填写或保留旧内容、导出并重载，未检测到意外字段变化。旧模板生成的 27 份 Word 与上一版本按部件比较，314 个部件内容相同。
+
 ## 1.3.1 Word 字体缓存
+
+1.3.0、1.3.1 各完成两小时离线连续编辑。每版打开 4,320 份次、输入 25,920 次，在内存中生成 720 份 Word。1.3.1 各轮输入到下一动画帧的 P95 最高为 19.1 ms，回收后的 JavaScript 堆从 2.33 MiB 到峰值 2.96 MiB。该测试不含文件写盘或整个应用进程的占用。
 
 1.3.0 导出后同时保留了两套字体的未压缩副本和压缩结果。1.3.1 只缓存写入 Word 所需的 ZIP 部件、校验值和原始长度。相同字库的并发导出共用任务，读取失败可以重试，切换宋体来源时分别处理。没有压缩接口时仍可写入未压缩字体。
 
@@ -124,7 +145,7 @@ Edge 初始回收后 JS 堆 2.73 → 2.76 MB，测试结束回收后为 3.12 →
 ```sh
 python3 tests/templates.py
 python3 build_cloud.py
-python3 tests/cloud.py dist/LetterAssistant-1.3.1-Dot.zip
+python3 tests/cloud.py dist/LetterAssistant-1.4.0-Dot.zip
 node tests/project.cjs
 npm install --no-save --ignore-scripts playwright-core@1.55.0
 node tests/editor.cjs dist/LetterAssistant.html msedge

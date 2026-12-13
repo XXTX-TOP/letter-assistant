@@ -3,6 +3,10 @@ const projectPreview=(()=>{
  function header(m){
   const g=m.geo,{effective,code,branding}=m.header;
   const h=`top:${g.header/20}pt;left:${g.l/20}pt;right:${g.r/20}pt`;
+  if(m.request){
+   const mark=branding?'<img src="'+requestLogo+'" alt="北方物业">':'';
+   return `<div class="requestHead${branding?'':' noBrand'}" style="${h};font-size:${m.header.pt}pt" data-field="number">${mark}<span>${esc(code)}</span></div>`;
+  }
   return `<div class="recordHead song" style="${h}"><div class="recordDate" data-field="effective">${effective?'生效时间：'+esc(effective):''}</div>
    <div class="recordLine">${branding?'<i class="recordMark"></i>':''}<b>会议内容记录</b>
     <span data-field="recordCode">${code?'文件编号：'+esc(code):''}</span>${branding?'<i class="recordKey"></i>':''}</div></div>`;
@@ -14,12 +18,12 @@ const projectPreview=(()=>{
  }
  function paragraph(b,s=b.text,offset=b.offset,continued=false,last=true){
   const tag=b.field==='body'&&offset!=null?' data-offset="'+offset+'"':'';
-  const adjust=b.reportSpacing?(originalFace?';letter-spacing:-.025em':";font-feature-settings:'palt'"):'';
-  const style=`font-size:${b.size}pt;line-height:${b.line/20}pt;font-weight:${b.bold?700:400};color:#${b.color||'111111'};text-align:${b.align==='both'?'justify':b.align};text-indent:${continued?0:b.indent}em;padding-top:${continued?0:b.before/20}pt;padding-bottom:${last?b.after/20:0}pt;margin-left:${(b.left||0)/20}pt${adjust}`;
+  const adjust=b.tracking?';letter-spacing:'+b.tracking/20+'pt':b.reportSpacing?(originalFace?';letter-spacing:-.025em':";font-feature-settings:'palt'"):'';
+  const style=`font-size:${b.size}pt;line-height:${b.line/20}pt;color:#${b.color||'111111'};text-align:${b.align==='both'?'justify':b.align};text-indent:${continued?0:b.indent}em;padding-top:${continued?0:b.before/20}pt;padding-bottom:${last?b.after/20:0}pt;margin-left:${(b.left||0)/20}pt${adjust}`;
   const label=b.strong&&!continued&&/^[^：；。\n]{1,48}[：；]/.exec(s);
   const value=label?'<b>'+esc(label[0])+'</b>'+esc(s.slice(label[0].length)):esc(s);
   const seq=b.list&&!continued?' data-seq="'+b.list.n+'."':'';
-  return `<div class="docP${b.font==='宋体'?' song':''}${b.rule?' docRule':''}${b.role==='receipt'?' docReceipt':''}" data-field="${b.field}"${tag}${seq} style="${style}">${value}</div>`;
+  return `<div class="docP${b.bold?' docBold':''}${b.font==='宋体'?' song':''}${b.rule?' docRule':''}${b.role==='receipt'?' docReceipt':''}" data-field="${b.field}"${tag}${seq} style="${style}">${value}</div>`;
  }
  function tableOpen(b){
   const sum=b.widths.reduce((a,x)=>a+x,0);
@@ -118,8 +122,9 @@ const projectPreview=(()=>{
   if(visible!==m.items.filter(i=>i.type==='p').map(i=>i.text).join(''))result.push('正文不完整，请核对预览');
   const pages=Array.from(root.querySelectorAll('.paper'));
   pages.forEach((page,i)=>{
-   const header=page.querySelector('.recordHead'),foot=page.querySelector('.pagenum'),bottom=foot?.previousElementSibling||page.lastElementChild;
+   const header=page.querySelector('.recordHead,.requestHead'),foot=page.querySelector('.pagenum'),bottom=foot?.previousElementSibling||page.lastElementChild;
    const top=header?.nextElementSibling;
+   if(m.request&&m.header.wide)result.push('页眉文号过长，请缩短项目简称或自定文号');
    if(page.scrollWidth>page.clientWidth+1||page.scrollHeight>page.clientHeight+1||header&&header.scrollWidth>header.clientWidth+1)result.push('第 '+(i+1)+' 页超出版面');
    if(top&&top.getBoundingClientRect().top<header.getBoundingClientRect().bottom-1)result.push('请缩短页眉编号或日期');
    if(foot&&bottom&&foot.getBoundingClientRect().top+1<bottom.getBoundingClientRect().bottom)result.push('请检查第 '+(i+1)+' 页页脚');

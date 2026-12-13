@@ -83,10 +83,18 @@ const wordLetter=(()=>{
   return {kind:'point',trade:row[0][1].text(),drawing:row[1][1].text(),place:row[1][3].text(),
    problem:problem.replace(/^问题\s*[:：]\s*/,''),advice:advice.replace(/^建议\s*[:：]\s*/,''),pics:[]};
  }
+ function requestDraft(m){
+  ensure(m.requestHead,'请示页眉包含多个版头、域或复杂内容，请保留原稿编辑。');
+  const d=projectRequest.parse(m.body.map(p=>p.text()).join('\n'),projectDocs.blank(projectRequest.kind),m.requestHead.code);
+  d.branding=m.requestHead.branding;
+  if(Math.abs(m.box.w-11906)<=20&&Math.abs(m.box.h-16838)<=20)d.request.paper='a4';
+  return projectDocs.normalize(d);
+ }
  async function convert(m){
   ensure(!m.unsupported&&m.box.sections<=1,'含修订、分节、域或复杂对象，请使用原稿编辑保留这些内容。');
   if(m.meeting)return meetingDraft(m);
   if(m.publicKind&&!m.media.length&&!m.tables.length){
+   if(m.publicKind===projectRequest.kind)return requestDraft(m);
    const raw=m.body.map(marked).filter(Boolean).join('\n');
    return projectUI.parseExternal(raw,projectDocs.blank(m.publicKind));
   }
@@ -195,5 +203,5 @@ const wordLetter=(()=>{
   d.body=before.join('\n');d.afterTable=after.join('\n');d.confirmation=confirm.join('\n');
   return projectDocs.normalize(d);
  }
- return {image,release,parseText,convert,dateNotes};
+ return {image,release,parseText,convert,dateNotes,requestDraft};
 })();

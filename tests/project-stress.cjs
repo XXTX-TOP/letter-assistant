@@ -24,7 +24,9 @@ const assert=require('node:assert/strict');
      name:'分区'+(i+1),total:'200',closed:'108',progress:Array.from({length:70},(_,k)=>row(k)).join('\n')}))}}),
     make('温馨提示',{title:'现场通行温馨提示',issuer:'示例客户服务中心',body:'请核对资料。',showDate:false}),
     make('对外通知',{title:'关于现场检查的通知',issuer:'示例服务中心',body:'时间：待确认。'}),
-    make('公告',{title:'协作公告',issuer:'测试项目',body:Array.from({length:400},(_,i)=>row(i)).join('\n')})
+    make('公告',{title:'协作公告',issuer:'测试项目',body:Array.from({length:400},(_,i)=>row(i)).join('\n')}),
+    make('项目请示',{title:'关于示例园区采购固定资产的请示',body:'请核对拟购品类和既有库存。',
+     request:{project:'示例园区',category:'固定资产采购',serial:'7',terms:'请核对报价及交付要求。',decision:'请审定本次采购方案。'}})
    ];
   });
   async function heap(){
@@ -40,6 +42,7 @@ const assert=require('node:assert/strict');
     const frame=()=>new Promise(requestAnimationFrame);
     const times=[],counts=[];let wordBytes=0;
     for(const [i,d] of window.cases.entries()){
+     if(d.request)d.request.paper=round%2?'a4':'original';
      if(!projectUI.openDraft(d,true))throw Error('template load');
      const field=$('docBody');
      for(let k=0;k<6;k++){
@@ -53,11 +56,17 @@ const assert=require('node:assert/strict');
      counts.push($('sheets').childElementCount);
      if(i===0&&$('sheets').querySelectorAll('.grid tr:not(:first-child)').length!==200)throw Error('missing grid rows');
      if(i===2&&$('sheets').querySelectorAll('[data-seq]').length!==211)throw Error('missing list items');
+     if(d.request){
+      if(m.geo.width!==8620||document.body.classList.contains('requestPaper')!==(d.request.paper==='original'))throw Error('request paper');
+      const stamp=$('sheets').querySelector('.docP[data-field=issuer]');
+      if(!stamp||stamp.style.textAlign!=='center'||stamp.textContent.split('\n').length!==4||
+       !$('sheets').querySelector('.requestHead')?.textContent.endsWith('007号'))throw Error('request signature or number');
+     }
      if(i===round%window.cases.length)wordBytes=(await docx(m)).size;
     }
     if(wordBytes<1000000)throw Error('missing font');
     projectUI.choose('工作联系函');await frame();
-    if($('sheets').childElementCount!==1||photoURLs.size)throw Error('unexpected residue');
+    if($('sheets').childElementCount!==1||photoURLs.size||document.body.classList.contains('requestPaper')||$('sheets').querySelector('.requestHead'))throw Error('unexpected residue');
     times.sort((a,b)=>a-b);
     return {edits:times.length,p95:+times[Math.ceil(times.length*.95)-1].toFixed(2),pages:counts,wordBytes};
    },pass);

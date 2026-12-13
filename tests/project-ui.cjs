@@ -66,7 +66,8 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
    assert.deepEqual(result,{calls:[2,2],members:[[1,2],[1,2],[1,9],[1,7],[1,7],[1,2]],unchanged:true});
   }
   await p.fill('#subject','联系函仍在本机');
-  assert.equal(await p.locator('#quickTypes button').count(),7);
+  assert.equal(await p.locator('#quickTypes button').count(),8);
+  assert.equal(await p.innerText('footer .version'),'v'+require('../.codex-plugin/plugin.json').version);
   await select('温馨提示');
   await p.click('#parseDraft');
   await p.fill('#pasteText','关于外窗的温馨提示\n尊敬的各位业主：\n请核对设计文件。\n材料要求\n型材：示例 1.8mm。\n玻璃：示例 6+12A+6 Low-E。\n感谢您的理解！\n示例客户服务中心');
@@ -148,12 +149,75 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   assert.equal(d.job.project,'样本');assert(!d.body&&!d.job.source);
   await p.click('#addArea');assert.equal((await draft()).job.areas.length,4);
   await p.locator('.jobArea button').last().click();assert.equal((await draft()).job.areas.length,3);
+  await select('项目请示');
+  assert.equal(await p.locator('#requestCategory option').count(),7);
+  await p.selectOption('#requestCategory','固定资产采购');await p.fill('#requestProject','样本花园');
+  assert.equal((await draft()).title,'关于样本花园采购固定资产的请示');
+  await p.fill('#docTitle','关于样本花园服务方案的请示');await p.selectOption('#requestCategory','消杀服务合同');
+  assert.equal((await draft()).title,'关于样本花园服务方案的请示');
+  await p.fill('#docDate','2024-02-29');await p.fill('#requestSerial','7');await ready();
+  assert.equal(await p.innerText('#requestNumber'),'湖南分公司样本花园[2024]007号');
+  await p.fill('#requestYear','2023');await p.fill('#docBody','拟组织复核。');await p.fill('#requestTerms','单价和次数请核对。');
+  assert.equal(await p.evaluate(()=>projectUI.check()),null);
+  await p.fill('#requestDecision','申请核定方案。');await ready();await check();
+  assert.match(await p.innerText('#requestChecks'),/年份/);
+  assert.equal(await p.textContent('.paper .requestHead'),'湖南分公司样本花园[2023]007号');
+  const sig=p.locator('.docP[data-field=issuer]');
+  assert(await p.evaluate(()=>{
+   const title=document.querySelector('.docP[data-field=title]');
+   if(getComputedStyle(title).fontWeight!=='700')return false;
+   document.documentElement.classList.add('nativePDF');
+   try{
+    const style=getComputedStyle(title);
+    return style.fontWeight==='400'&&parseFloat(style.webkitTextStrokeWidth)>0;
+   }finally{document.documentElement.classList.remove('nativePDF')}
+  }),'native PDF title must use a single stroke instead of synthesized bold');
+  assert.deepEqual((await sig.textContent()).split('\n'),['深圳市北方物业管理有限公司','湖南分公司','样本花园客户服务中心','2024年2月29日']);
+  assert.equal(await sig.evaluate(el=>getComputedStyle(el).textAlign),'center');
+  const bounds=()=>p.evaluate(async()=>{try{return await beginPDF(true)}finally{finishPDF(true)}});
+  assert.deepEqual(await bounds(),[1,516,647]);
+  await noEmbed();await p.fill('[data-doc=number]','测试编号');await ready();
+  assert(await p.isDisabled('#requestYear'));assert(await p.isDisabled('#requestSerial'));
+  assert.equal(await p.textContent('.paper .requestHead'),'测试编号');
+  await p.fill('[data-doc=number]','');await ready();assert(!await p.isDisabled('#requestSerial'));
+  const requestFile=await save('#export','公文-008-样本.docx'),other=path.join(dir,'公文-007-另存.docx');
+  // WPS may insert a transparent, empty VML box in the sign-off. Only this
+  // empty decoration may pass through. Never drop a populated or visible box.
+  const boxes=await p.evaluate(async encoded=>{
+   const open=blob=>wordSource.open(new File([blob],'示例.docx'));
+   const {pkg}=await open(from64(encoded));
+   const insert=async (inner,fill='f')=>{
+    const box=`<w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml" type="#_x0000_t202" filled="${fill}" stroked="f"><v:fill on="f"/><v:stroke on="f"/><v:textbox><w:txbxContent><w:p>${inner}</w:p></w:txbxContent></v:textbox></v:shape></w:pict></w:r>`;
+    const pos=pkg.source.lastIndexOf('</w:p>');
+    return open(await pkg.write(pkg.source.slice(0,pos)+box+pkg.source.slice(pos),()=>{}));
+   };
+   const empty=await insert(''),full=await insert('<w:r><w:t>签名</w:t></w:r>'),visible=await insert('','t');
+   empty.body.at(-1).parts.find(x=>x.kind==='text').value='样本公司';
+   const edited=await open(await wordSource.save(empty));
+   return [empty.publicKind,full.unsupported,visible.unsupported,
+    edited.pkg.doc.getElementsByTagNameNS('*','txbxContent').length,edited.body.at(-1).text().startsWith('样本公司')];
+  },(await fs.readFile(requestFile)).toString('base64'));
+  assert.deepEqual(boxes,['项目请示',1,1,1,true]);
+  await fs.copyFile(requestFile,other);
+  await loadDoc([requestFile,other]);assert.match(await p.innerText('#diagnostics'),/文件名序号/);
+  await p.click('#batchCheck');await p.waitForFunction(()=>!$('batchCheck').disabled);
+  assert.match(await p.innerText('#batchResults'),/相同编号/);
+  await toForm('项目请示');d=await draft();
+  assert.equal(d.date,'2024-02-29');assert.equal(d.request.year,'2023');assert.equal(d.request.serial,'007');
+  assert.equal(d.request.terms,'单价和次数请核对。');assert.equal(d.request.decision,'申请核定方案。');
+  await p.selectOption('#requestPaper','a4');await ready();await check();assert.deepEqual(await bounds(),[1,595,842]);
+  await p.click('#anotherRequest');d=await draft();
+  assert.equal(d.request.project,'样本花园');assert.equal(d.request.paper,'a4');
+  assert(!d.request.year&&!d.request.serial&&!d.request.terms&&!d.request.decision&&!d.body&&!d.number);
+  assert.equal(d.date,await p.evaluate(()=>letterTools.today()));
+  assert.equal(await p.evaluate(()=>projectUI.openDraft({...projectUI.get(),date:''},true)),true);
+  assert.equal((await draft()).date,d.date);
   await loadDoc(warm);await toForm('温馨提示');assert.equal((await draft()).showDate,false);
   await p.fill('#docBody','保留此草稿');await p.reload();await ready();
   assert.equal((await draft()).body,'保留此草稿');
-  for(const width of [1000,860,768,390]){
+  for(const width of [1000,860,768,420,390,360]){
    await p.setViewportSize({width,height:830});
-   for(const name of ['会议纪要','温馨提示','整改通知书','工程维改工作报告']){
+   for(const name of ['会议纪要','温馨提示','整改通知书','工程维改工作报告','项目请示']){
     await select(name);
     assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll('#quickTypes button,#docEditor,.editor')].filter(n=>n.scrollWidth>n.clientWidth+2).map(n=>n.id||n.className)),[],width+' '+name);
    }

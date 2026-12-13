@@ -126,22 +126,23 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         exportingPDF=false
     }
     private func createPDF(_ target:URL) {
-        web.callAsyncJavaScript("return await beginPDF()",arguments:[:],in:nil,in:.page){[weak self] result in
+        web.callAsyncJavaScript("return await beginPDF(true)",arguments:[:],in:nil,in:.page){[weak self] result in
             guard let self=self else {return}
-            guard case .success(let value)=result,let count=value as? Int,count>0 else {self.finishPDF(false);return}
-            self.capturePage(0,count:count,output:PDFDocument(),to:target)
+            guard case .success(let value)=result,let dims=value as? [Int],dims.count==3,dims[0]>0,
+                  (dims[1]==595 && dims[2]==842) || (dims[1]==516 && dims[2]==647) else {self.finishPDF(false);return}
+            self.capturePage(0,count:dims[0],size:CGSize(width:dims[1],height:dims[2]),output:PDFDocument(),to:target)
         }
     }
-    private func capturePage(_ index:Int,count:Int,output:PDFDocument,to target:URL) {
+    private func capturePage(_ index:Int,count:Int,size:CGSize,output:PDFDocument,to target:URL) {
         let config=WKPDFConfiguration()
-        config.rect=CGRect(x:0,y:index*842,width:595,height:842)
+        config.rect=CGRect(origin:CGPoint(x:0,y:CGFloat(index)*size.height),size:size)
         web.createPDF(configuration:config){[weak self] result in
             guard let self=self else{return}
             guard case .success(let data)=result,let doc=PDFDocument(data:data),doc.pageCount==1,let page=doc.page(at:0) else {
                 self.finishPDF(false);return
             }
             output.insert(page,at:index)
-            if index+1<count {self.capturePage(index+1,count:count,output:output,to:target);return}
+            if index+1<count {self.capturePage(index+1,count:count,size:size,output:output,to:target);return}
             guard output.pageCount==count,let bytes=output.dataRepresentation(),PDFDocument(data:bytes)?.pageCount==count else {
                 self.finishPDF(false);return
             }

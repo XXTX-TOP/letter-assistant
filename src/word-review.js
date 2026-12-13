@@ -39,6 +39,12 @@ const wordReview=(()=>{
   if(m.box.sections>1)notes.push('文档含多节，各节页眉、页脚和页面设置保留在副本中。');
   if(m.hiddenImages)notes.push(m.hiddenImages+' 张图片无法预览，原图随副本保留。');
   if(m.meeting)notes.push(...wordLetter.dateNotes(m));
+  if(m.publicKind===projectRequest.kind){
+   try{
+    const d=wordLetter.requestDraft(m);
+    notes.push(...projectRequest.notes(d,m.file.name));
+   }catch(e){notes.push(e.message)}
+  }
   if(m.publicKind===rectification.kind)notes.push(...rectification.notes(m.body.map(p=>p.text()).join('\n')));
   if(m.publicKind===maintenance.kind)notes.push(...maintenance.notes(m.body.map(p=>p.text()).join('\n'),m.file.name));
   if(m.recognized){

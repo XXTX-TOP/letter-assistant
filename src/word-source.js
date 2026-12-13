@@ -45,8 +45,19 @@ const wordSource=(()=>{
   const path=pkg.rels.get(key);
   return {kind:'image',path,width:Number(ext?.getAttribute('cx'))/12700,height:Number(ext?.getAttribute('cy'))/12700};
  }
+ // Some WPS sign-offs contain a transparent text box with an empty paragraph.
+ // Keep its XML on source edits. Text, media and other objects must stay protected.
+ function emptyBox(box){
+  const shape=box.parentNode?.parentNode,pict=shape?.parentNode;
+  if(pict?.localName!=='pict'||pict.children.length!==1||shape.getAttribute('type')!=='#_x0000_t202'||pict.textContent.trim())return false;
+  if(shape.getAttribute('filled')!=='f'||shape.getAttribute('stroked')!=='f'||
+   ['fill','stroke'].some(k=>child(shape,k)?.getAttribute('on')!=='f'))return false;
+  const allowed=/^(?:shape|path|fill|stroke|imagedata|lock|textbox|txbxContent|p|pPr|rPr|rFonts|spacing|ind|sz|szCs)$/;
+  return descendants(pict).every(n=>allowed.test(n.localName)&&!Array.from(n.attributes).some(a=>['id','href','src','relid'].includes(a.localName)&&n!==shape));
+ }
  function parseParagraph(node,cell,style,pkg){
-  const list=descendants(node),parts=[],editable=!list.some(n=>widget.test(n.localName));
+  const list=descendants(node),parts=[];
+  const editable=!list.some(n=>widget.test(n.localName)&&!(n.localName==='txbxContent'&&emptyBox(n)));
   const p={node,parts,style,cell,editable,label:'',role:'',prose:false,
    text:()=>parts.map(t=>t.kind==='image'?'':t.value).join(''),
    pictures:()=>parts.filter(t=>t.kind==='image')};
@@ -64,7 +75,7 @@ const wordSource=(()=>{
     current.units.push({at:i,original:value,style:style.face(n.parentNode)});
     current.base+=value;current.value=current.base;
    }else if(n.localName==='drawing'||n.localName==='pict'){
-    separator(picture(n,pkg));
+    if(!(n.localName==='pict'&&editable&&all(n,'txbxContent').length))separator(picture(n,pkg));
     i+=n.getElementsByTagName('*').length;
    }else if(['br','cr','tab','noBreakHyphen','softHyphen'].includes(n.localName)){
     separator({kind:'control',value:({tab:'\t',noBreakHyphen:'‑',softHyphen:'\u00ad'})[n.localName]||'\n'});
@@ -72,6 +83,20 @@ const wordSource=(()=>{
   }
   if(!parts.length&&cell&&editable&&!child(child(node,'pPr'),'sectPr'))parts.push({p,kind:'text',base:'',value:'',units:[],editable});
   return p;
+ }
+ function requestHead(pkg){
+  const refs=all(pkg.doc,'headerReference');
+  if(!refs.length)return {code:'',branding:false};
+  if(refs.length!==1)return null;
+  const id=Array.from(refs[0].attributes).find(a=>a.localName==='id')?.value;
+  const part=pkg.headers.get(id);
+  if(!part)return null;
+  let head;
+  try{head=pkg.xml(part,1024*1024)}catch(_){return null}
+  if(!head||all(head,'fldChar').length||all(head,'fldSimple').length)return null;
+  const lines=all(head,'p').map(p=>all(p,'t').map(t=>t.textContent).join('').trim()).filter(Boolean);
+  if(lines.length!==1||lines[0].length>68)return null;
+  return {code:lines[0],branding:!!all(head,'drawing').length};
  }
  function labelDocument(model){
   const {content,paras,fields}=model,body=content.filter(b=>b.kind==='p'),tables=content.filter(b=>b.kind==='table');
@@ -83,8 +108,11 @@ const wordSource=(()=>{
   const cell=(r,c)=>table?.rows[r]?.[c]?.text().replace(/\s/g,'');
   const meeting=!!(table&&cell(0,0)==='会议名称'&&cell(0,2)==='会议地点'&&cell(1,0)==='会议时间'&&cell(2,0)==='主持人'&&cell(2,2)==='记录人');
   const title=first?.text().trim()||'';
+  const request=projectRequest.isTitle(title)&&body.slice(-6).some(p=>
+   /(?:服务中心|项目部|管理处|办公室)\s*$/m.test(p.text())||p.text().split('\n').filter(s=>s.trim()).length>=4&&signDate.test(p.text().trim().split('\n').pop()));
+  if(request)model.requestHead=requestHead(model.pkg);
   const publicKind=!recognized&&!meeting&&!tables.length&&!model.unsupported&&title.length<96&&
-   (rectification.isTitle(title)?rectification.kind:maintenance.isTitle(title)?maintenance.kind:
+   (request?projectRequest.kind:rectification.isTitle(title)?rectification.kind:maintenance.isTitle(title)?maintenance.kind:
      ['温馨提示','公告','通告','公示','通知'].find(k=>title.endsWith(k))||'');
   const header=recognized?table:null;
   const nonempty=body.filter(p=>p.text().trim());

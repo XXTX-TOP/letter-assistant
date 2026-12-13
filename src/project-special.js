@@ -1,6 +1,33 @@
-// The two project templates share the general editor's draft lifecycle and output actions.
-function makeProjectSections({form,visible,input,changedDoc,choose,kind}){
+// Special templates share the general editor's draft lifecycle and output actions.
+function makeProjectSections({form,visible,input,changedDoc,choose,getDocument,kind}){
  const rectControls=[...form.querySelectorAll('[data-rect]')];
+ const requestFields=Array.from(form.querySelectorAll('[data-request]'));
+ const getRequest=()=>Object.fromEntries(requestFields.map(el=>[el.dataset.request,el.value]));
+ for(const name of Object.keys(projectRequest.presets))$('requestCategory').add(new Option(name,name));
+ let suggestedTitle='';
+ function requestGuide(q){
+  const [,body,terms]=projectRequest.presets[q.category];
+  $('docBody').placeholder=body;
+  $('requestTerms').placeholder=terms;
+  $('termsLabel').textContent=({消杀服务合同:'服务周期、频次、价款与结算',物业责任险:'保险期限、责任范围、限额与保费',保安服务外包:'服务期限、人员配置、费用与结算'})[q.category]||'费用及主要条件';
+ }
+ for(const el of requestFields)el.oninput=()=>{
+  const field=el.dataset.request;
+  if(field==='serial'||field==='year')el.value=el.value.replace(/\D/g,'');
+  if(field==='project'||field==='category'){
+   const q=getRequest(),title=input('title');
+   const next=projectRequest.title(q);
+   if(!title.value||title.value===suggestedTitle)title.value=next;
+   suggestedTitle=next;
+   requestGuide(q);
+  }
+  changedDoc(({center:'issuer',year:'number',serial:'number',project:'title',category:'title'})[field]||field);
+ };
+ $('anotherRequest').onclick=()=>{
+  if(!confirm('另起一份会保留项目、单位、类别和纸型，清空文号、正文、金额和附件。请先保存需要留存的草稿。继续吗？'))return;
+  const d=projectDocs.nextRequest(getDocument());
+  choose(d.kind,d,true);$('requestSerial').focus();notify('已另起请示，请核对新文号、主送和日期。');
+ };
  const rinput=name=>rectControls.find(el=>el.dataset.rect===name);
  const isRect=()=>kind()===rectification.kind,isJob=()=>kind()===maintenance.kind;
  const tip=(id,message)=>{if($(id).textContent!==message)$(id).textContent=message;visible(id,!!message)};
@@ -40,8 +67,13 @@ function makeProjectSections({form,visible,input,changedDoc,choose,kind}){
    d.rect=r;
   }
   if(isJob())d.job=job;
+  if(kind()===projectRequest.kind)d.request=getRequest();
  }
  function write(d){
+  if(d.request){
+   for(const el of requestFields)el.value=d.request[el.dataset.request];
+   suggestedTitle=projectRequest.title(d.request);
+  }
   if(d.rect){
    for(const el of rectControls){
     if(el.type==='checkbox')el.checked=d.rect[el.dataset.rect];
@@ -59,13 +91,19 @@ function makeProjectSections({form,visible,input,changedDoc,choose,kind}){
   }else{job=null;$('jobAreas').replaceChildren()}
  }
  function sync(d){
-  const rect=!!d.rect,work=!!d.job;
+  const rect=!!d.rect,work=!!d.job,request=!!d.request;
+  for(const id of ['requestFields','requestMain','requestCenterField'])visible(id,request);
+  visible('layoutFields',!request);
+  form.classList.toggle('requestForm',request);
+  if(request)$('recordOptions').before($('brandField'));
+  else $('recordOptions').append($('brandField'));
+  $('brandLabel').textContent=request?'页眉使用北方物业标识':'使用原表的北方物业和金钥匙标识';
   for(const id of ['rectFields','rectPreset','rectMain','rectSign'])visible(id,rect);
   for(const id of ['jobFields','jobMain'])visible(id,work);
   form.classList.toggle('rectForm',rect);
   form.classList.toggle('jobForm',work);
-  input('layout').disabled=rect||work;
-  visible('dateField',!work);visible('outline',!work);visible('docHeading',!work);
+  input('layout').disabled=rect||work||request;
+  visible('dateField',!work);visible('outline',!work&&!request);visible('docHeading',!work&&!request);
   $('dateText').textContent=rect?'打印落款日期':work?'落款显示统计日':'显示日期';
   $('contactLabel').textContent=rect?'发文单位联系电话':'联系方式';
   $('bodyTip').textContent=work?'每行一项，按顺序自动编号。':'每行一段，行首加 ## 和空格可加粗小标题';
@@ -81,7 +119,16 @@ function makeProjectSections({form,visible,input,changedDoc,choose,kind}){
    $('recordOptions').before($('docNumber'));$('attachmentOptions').append($('contactField'));
    input('number').placeholder='填写完整编号，留空不显示';
   }
-  if(work){
+  if(request){
+   visible('gridDetails',false);
+   $('bodyLabel').textContent='请示缘由与拟办方案 *';
+   $('bodyTip').textContent='按回车分段。下面两栏会接在正文后。';
+   $('docIssuer').placeholder='公司全称';
+   $('docTitle').placeholder='关于……的请示';
+   input('number').placeholder='留空自动组合，填写后覆盖页眉文号';
+   $('optionsTitle').textContent='自定文号、标识、附件与字体';
+   requestGuide(d.request);
+  }else if(work){
    visible('publicFields',false);visible('docNumber',false);visible('closingField',false);visible('gridDetails',false);
    $('bodyLabel').textContent='三、需重点协调及督办事项 *';
    $('docBody').placeholder='事项名称：需要谁协调、尚存困难、下一步安排和目标时间。';
@@ -97,6 +144,17 @@ function makeProjectSections({form,visible,input,changedDoc,choose,kind}){
   rinput('serial').placeholder=d.number.trim()?'使用自定编号':'留空可手写';
  }
  function update(d){
+  if(d.request){
+   const q=d.request,custom=!!d.number.trim();
+   $('requestNumber').textContent=projectRequest.number(d);
+   $('requestCenter').placeholder=q.project.trim()?q.project.trim()+'客户服务中心':'留空按项目简称生成';
+   $('requestYear').disabled=$('requestSerial').disabled=custom;
+   $('requestYear').placeholder=custom?'自定文号':d.date.slice(0,4)||'随日期';
+   $('requestSerial').placeholder=custom?'自定文号':'可手写';
+   const notes=projectRequest.notes(d);
+   if(custom)notes.unshift('当前页眉使用自定文号。如需自动组合，请先清空下方自定文号。');
+   tip('requestChecks',notes.join(' '));
+  }
   if(d.rect){
    syncNumber(d);
    const notes=rectification.notes('编号：'+rectification.number(d)+'\n'+[d.body,...rectification.extra.map(k=>d.rect[k])].join('\n'));

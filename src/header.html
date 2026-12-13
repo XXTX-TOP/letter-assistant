@@ -201,11 +201,16 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 <div class="status original" id="sourceNotice">点击预览文字定位修改。连续预览仅供核对，原页眉页脚随副本保留，分页以 Word / WPS 为准。</div>
 <div class="status" id="draftFooter"><span id="songInfo">正在检查宋体</span> · <span id="bodyFont">仿宋_GB2312 14 磅</span> · <button id="review" class="link" type="button">检查排版</button> <button id="printPdf" class="link" type="button">打印 / PDF</button><div id="report" role="status" hidden></div></div>
 </section>
-<footer class="byline" aria-label="软件作者"><span>作者：<strong>熊世洁</strong></span><span class="email">邮箱：xxtxtop@gmail.com</span><span class="version">v1.3.0</span></footer>
+<footer class="byline" aria-label="软件作者"><span>作者：<strong>熊世洁</strong></span><span class="email">邮箱：xxtxtop@gmail.com</span><span class="version">v%%VERSION%%</span></footer>
 </main>
 <div id="measure" class="flow" aria-hidden="true"></div>
 <div id="flash" role="status" hidden></div>
 <script>
 'use strict';
+if(window.webkit?.messageHandlers?.printDoc){
+ document.documentElement.classList.add('nativePDF');
+ document.getElementById('printPdf').textContent='导出 PDF';
+}
 const logo='data:image/jpeg;base64,%%LOGO%%';
+const requestLogo='data:image/jpeg;base64,%%REQUESTMARK%%';
 const recordLogos=['data:image/png;base64,%%RECORDMARK%%','data:image/png;base64,%%RECORDKEY%%'];

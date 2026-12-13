@@ -21,7 +21,7 @@ projectUI=(()=>{
   for(const [value,label] of Object.entries(options))input(key).add(new Option(label,value));
  }
  const controls=Array.from(form.querySelectorAll('[data-doc]'));
- const special=makeProjectSections({form,visible,input,changedDoc,choose,kind:()=>kind});
+ const special=makeProjectSections({form,visible,input,changedDoc,choose,getDocument:get,kind:()=>kind});
  for(const el of controls)if(api.schema[el.dataset.doc]&&el.type!=='date')el.maxLength=api.schema[el.dataset.doc];
  const names=[];
  for(let i=0;i<3;i++){
@@ -40,7 +40,7 @@ projectUI=(()=>{
   const q=$('typeFilter').value.trim().toLowerCase(),results=$('typeList');
   results.replaceChildren();$('typeGroups').replaceChildren();
   for(const [name] of groups)button(name,!q&&group===name,$('typeGroups'),()=>{group=name;$('typeFilter').value='';list()});
-  const names=q?[...items.keys()].filter(k=>(k+items.get(k).group+items.get(k).guide+(k===rectification.kind?rectification.titles.join(' '):'')).toLowerCase().includes(q)):groups.get(group);
+  const names=q?[...items.keys()].filter(k=>(k+items.get(k).group+items.get(k).guide+(k===rectification.kind?rectification.titles.join(' '):k===projectRequest.kind?Object.keys(projectRequest.presets).join(' '):'')).toLowerCase().includes(q)):groups.get(group);
   for(const name of names)button(name,name===kind,results,()=>choose(name)).title=items.get(name).guide;
   $('typeCount').textContent=names.length?'显示 '+names.length+' 种，共 '+items.size+' 种。切换文种会保留各自草稿。':'没有匹配的文种。试试“通知”或“报告”。';
  }
@@ -131,8 +131,9 @@ projectUI=(()=>{
   try{
    const d=api.normalize(raw);
    if(!cleared&&!mayReplace(d.kind))return false;
+   if(d.request&&d.showDate&&!d.date&&!d.body&&!d.number&&!d.request.serial&&!d.request.terms&&!d.request.decision)d.date=letterTools.today();
    if(!choose(d.kind,d))return false;
-   const warning=api.isMeeting(d)?api.filenameWarning(name,d.date):d.job?maintenance.dateWarning(name,d.date):'';
+   const warning=api.isMeeting(d)?api.filenameWarning(name,d.date):d.job?maintenance.dateWarning(name,d.date):d.request?projectRequest.filenameWarning(name,projectRequest.number(d)):'';
    if(warning){$('report').hidden=false;$('report').textContent=warning}
    notify(warning||'已打开'+d.kind+'草稿，请核对日期和填写内容。');return true;
   }catch(e){say(e);return false}
@@ -161,6 +162,7 @@ projectUI=(()=>{
   if(kind==='报告')warnings.push('报告用于汇报情况，需要批示的事项请另行请示。');
   if(d.layout==='table'&&!d.rows.length)warnings.push('未填明细时表格预留四行手写位置。');
   if(d.rect)warnings.push('楼栋和房号自动带入标题与收件人。留空的流水号供手写，请以发文台账为准。');
+  if(d.request)warnings.push('一文一事。文号年份留空时跟随落款日期，金额、预算及合同条件请根据实际填写。');
   if(d.job)warnings.push('沿用原报告的三段结构。已闭环数按台账填写，统计日可独立修改。');
   $('styleHelp').textContent=warnings.join(' ');visible('styleHelp',warnings.length>0);
   $('optionsTitle').textContent=record?'原表页眉、页码与字体':meeting?'版头、期号与字体':'版头、附件、页码与字体';
@@ -259,6 +261,7 @@ projectUI=(()=>{
  };
  function parseExternal(raw,d){
   if(d.rect)return api.normalize(rectification.parse(raw,api.blank(rectification.kind)));
+  if(d.request)return api.normalize(projectRequest.parse(raw,api.blank(projectRequest.kind)));
   if(d.job)return api.normalize(maintenance.parse(raw,api.blank(maintenance.kind)));
   const a=lines(raw);
   if(a.length<2)throw Error('请至少粘贴标题和正文两行。');
@@ -285,7 +288,7 @@ projectUI=(()=>{
  $('fillText').onclick=()=>{
   try{
    const d=get(),raw=$('pasteText').value,out=parseExternal(raw,d);
-   if((d.title||d.body||d.to||d.closing)&&!confirm(d.job||d.rect?'用粘贴内容替换本稿并按对应专用版式重排？请先保存需要保留的草稿。':'用粘贴内容替换标题和正文等文字栏？已有明细表将保留。'))return;
+   if((d.title||d.body||d.to||d.closing)&&!confirm(d.job||d.rect||d.request?'用粘贴内容替换本稿并按对应专用版式重排？请先保存需要保留的草稿。':'用粘贴内容替换标题和正文等文字栏？已有明细表将保留。'))return;
    write(out);$('pasteText').value=raw;changedDoc('title');
    notify('已提取，请核对标题、正文、署名和日期。再次点击“粘贴整篇”可查看原始文字。');
   }catch(e){say(e)}
@@ -325,7 +328,17 @@ projectUI=(()=>{
  $('useProfile').onclick=()=>{
   const r=findProfile();
   if(!r)return notify('请先选一组已保存的资料。');
-  if(kind===maintenance.kind){
+  if(kind===projectRequest.kind){
+   const current=get();
+   const changed=r[0]!==current.request.project||r[1]!==current.issuer||r[2]!==current.dept;
+   if(changed&&(current.number||current.request.center||current.request.serial)){
+    if(!confirm('切换项目将清除本稿的自定文号、流水号和项目署名。正文和金额会保留，请核对后再导出。继续吗？'))return;
+    $('requestCenter').value='';input('number').value='';$('requestSerial').value='';
+   }
+   input('issuer').value=r[1];input('dept').value=r[2];
+   $('requestProject').value=r[0];
+   $('requestProject').dispatchEvent(new Event('input'));
+  }else if(kind===maintenance.kind){
    $('jobProject').value=r[0];$('jobProject').dispatchEvent(new Event('input'));
   }else if(api.isMeeting(get())){
    if(r[3])input('venue').value=r[3];
@@ -339,7 +352,8 @@ projectUI=(()=>{
  function nameFor(d){
   const date=d.showDate||api.isMeeting(d)||d.job?d.date.replace(/-/g,''):'';
   const title=d.rect?rectification.label(d):d.title.trim();
-  return [date,Array.from((title||d.kind).replace(/[\\/:*?"<>|\x00-\x1f]/g,'_')).slice(0,65).join('')].filter(Boolean).join('-');
+  const serial=d.request?.serial?d.request.serial.padStart(3,'0'):'';
+  return [date,serial,Array.from((title||d.kind).replace(/[\\/:*?"<>|\x00-\x1f]/g,'_')).slice(0,65).join('')].filter(Boolean).join('-');
  }
  function save(){
   try{
@@ -381,7 +395,7 @@ projectUI=(()=>{
  return {get active(){return active()},get kind(){return kind},choose,mayReplace,get,openDraft,check,fresh,save,exportWord,render:renderDoc,start,parseExternal};
 })();
 projectUI.start();
-// Use the OS print sheet. A PDF renders the measured A4 sheets, never the editor controls.
+// A PDF renders the measured sheets, never the editor controls.
 $('printPdf').onclick=async()=>{
  if(!ready()||document.body.classList.contains('reading'))return;
  const btn=$('printPdf');btn.disabled=true;
@@ -410,9 +424,8 @@ window.addEventListener('keydown',e=>{
   $('printPdf').click();
  }
 });
-if(window.webkit?.messageHandlers?.printDoc)$('printPdf').textContent='导出 PDF';
 let pdfPosition;
-async function beginPDF(){
+async function beginPDF(withDimensions=false){
  if(document.body.classList.contains('reading')||pdfPosition)return 0;
  const desk=$('desk'),editor=document.querySelector('.editor');
  pdfPosition=[desk.scrollLeft,desk.scrollTop,editor.scrollTop,scrollY];
@@ -420,11 +433,12 @@ async function beginPDF(){
  window.scrollTo(0,0);
  await document.fonts.ready;
  const pages=$('sheets').children;
+ const [width,height]=document.body.classList.contains('requestPaper')?[516,647]:[595,842];
  for(let i=0;i<pages.length;i++){
   const r=pages[i].getBoundingClientRect();
-  if(Math.abs(r.top+scrollY-i*842)>1||Math.abs(r.left+scrollX)>1||r.width!==595||r.height!==842)return 0;
+  if(Math.abs(r.top+scrollY-i*height)>1||Math.abs(r.left+scrollX)>1||r.width!==width||r.height!==height)return 0;
  }
- return pages.length;
+ return withDimensions?[pages.length,width,height]:pages.length;
 }
 function finishPDF(ok){
  if(pdfPosition){

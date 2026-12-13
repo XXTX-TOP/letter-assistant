@@ -22,7 +22,7 @@
   <div class="actions2"><button type="button" class="link" id="cancelPaste">收起</button><button type="button" id="fillText">提取到表单</button></div>
  </div>
  <div class="group">
-  <div class="row">
+  <div class="row" id="layoutFields">
    <label class="field"><span>排版标准</span><select data-doc="standard" id="docStandard"></select></label>
    <label class="field"><span>版式类型</span><select data-doc="layout" id="docLayout"></select></label>
   </div>
@@ -35,6 +35,18 @@
     <label class="field"><span>缩进（字）</span><input type="number" min="0" max="4" step="0.5" data-doc="indent"></label>
    </div>
    <div class="row" id="marginControls"></div>
+  </div>
+  <div class="group" id="requestFields" hidden>
+   <div class="row">
+    <label class="field"><span>请示类别</span><select data-request="category" id="requestCategory"></select></label>
+    <label class="field"><span>纸张</span><select data-request="paper" id="requestPaper"><option value="original">原稿 · 182 × 228 mm</option><option value="a4">A4 · 210 × 297 mm</option></select></label>
+   </div>
+   <div class="row requestIdentity">
+    <label class="field"><span>项目简称<b class="req">*</b></span><input data-request="project" id="requestProject" maxlength="48" placeholder="用于文号和落款"></label>
+    <label class="field"><span>文号年份</span><input data-request="year" id="requestYear" inputmode="numeric" maxlength="4" placeholder="跟随日期"></label>
+    <label class="field"><span>流水号</span><input data-request="serial" id="requestSerial" inputmode="numeric" maxlength="3" placeholder="可手写"></label>
+   </div>
+   <div class="labelrow"><output id="requestNumber" for="requestProject requestYear requestSerial"></output><button type="button" class="link" id="anotherRequest">另起一份</button></div>
   </div>
   <div class="group" id="jobFields" hidden>
    <div class="row">
@@ -97,6 +109,11 @@
    <textarea data-doc="body" id="docBody" rows="8"></textarea>
    <div class="sublabel"><span id="bodyTip">每行一段，行首加 ## 和空格可加粗小标题</span><span id="docCount"></span></div>
   </div>
+  <div class="group" id="requestMain" hidden>
+   <label class="field"><span id="termsLabel">费用及主要条件</span><textarea data-request="terms" id="requestTerms" rows="5" maxlength="30000"></textarea></label>
+   <label class="field"><span>费用来源与请示事项<b class="req">*</b></span><textarea data-request="decision" id="requestDecision" rows="3" maxlength="8000" placeholder="按实际写明费用来源、本次请领导决定的事项。"></textarea></label>
+   <div class="hint" id="requestChecks" role="status" hidden></div>
+  </div>
   <div class="group" id="rectMain" hidden>
    <label class="check"><input type="checkbox" id="rectWhole">正文已包含整改要求与期限，按整篇排版</label>
    <div class="group" id="rectSections">
@@ -136,6 +153,7 @@
  <div class="group" id="signFields">
   <label class="field"><span>署名单位 / 签署人</span><input data-doc="issuer" id="docIssuer" placeholder="如 项目客户服务中心"></label>
   <label class="field"><span>分公司 / 部门 <small>选填</small></span><input data-doc="dept"></label>
+  <label class="field" id="requestCenterField" hidden><span>客户服务中心 / 项目署名</span><input data-request="center" id="requestCenter" maxlength="80" placeholder="留空按项目简称生成"></label>
   <div class="row"><label class="field" id="dateField"><span>落款日期</span><input data-doc="date" id="docDate" type="date" min="1900-01-01" max="9999-12-31"></label>
    <label class="check"><input type="checkbox" data-doc="showDate"><span id="dateText">显示日期</span></label></div>
   <div class="group" id="rectSign" hidden>
@@ -156,7 +174,7 @@
      <label class="field"><span>表单生效时间</span><input data-doc="effective"></label>
      <label class="field"><span>表单文件编号</span><input data-doc="recordCode"></label>
     </div>
-    <label class="check"><input type="checkbox" data-doc="branding">使用原表的北方物业和金钥匙标识</label>
+    <label class="check" id="brandField"><input type="checkbox" data-doc="branding"><span id="brandLabel">使用原表的北方物业和金钥匙标识</span></label>
    </div>
    <div id="attachmentOptions" class="group">
     <label class="field"><span>附件名称</span><textarea data-doc="attachments" rows="2" placeholder="每行一个名称，文件另附"></textarea></label>

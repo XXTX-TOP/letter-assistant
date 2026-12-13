@@ -245,6 +245,7 @@ const wordSession=(()=>{
    const d=await wordLetter.convert(model);
    ensure(signature.every(([v,s],i)=>v===model.fields[i].value&&s===model.fields[i].p.override),'内容已变动，请重新提取。');
    const note=model.meeting?[...wordLetter.dateNotes(model),'将保留表内会议日期并按会议记录表重新排版，星期按日期计算。请核对编号、人员、正文、事项与签到区。'].join('\n'):
+    d.request?[...projectRequest.notes(d,model.file.name),'将按项目请示排版，保留识别到的文号与正文，使用模板页眉和居中落款。原件的图形和页眉页脚将替换，请核对金额、单位与附件。'].join('\n'):
     d.rect?[...rectification.notes(model.body.map(p=>p.text()).join('\n')),'将按整改通知书排版，统一空白签收栏和盖章位置。请核对主送、编号、时限与依据。'].join('\n'):
     d.job?[...maintenance.notes(model.body.map(p=>p.text()).join('\n'),model.file.name),'将保留原稿的统计日、汇总数据及原比例，按板块重新编号。请逐项核对台账。'].join('\n'):
     model.publicKind?'按标题识别为“'+model.publicKind+'”，将重新排版。请核对称谓、署名和日期。':
@@ -301,12 +302,13 @@ const wordSession=(()=>{
     try{
      const m=await wordSource.open(f);
      const info=wordReview.inspect(m,wordReview.compatible(m.sample?.style)?m.sample.style:wordReview.standard);
-     if(m.publicKind===rectification.kind){
-      const no=rectification.serialKey(m.body.map(p=>p.text()).join('\n'));
-      if(no&&seen.has(no)){
-       const first=seen.get(no);duplicates.add(first);duplicates.add(index);
-       info.notes.push('整改通知书编号重复');
-      }else if(no)seen.set(no,index);
+     if(m.publicKind===rectification.kind||m.publicKind===projectRequest.kind){
+      const no=m.publicKind===projectRequest.kind?projectRequest.serialKey(m.requestHead?.code||''):rectification.serialKey(m.body.map(p=>p.text()).join('\n'));
+      const key=m.publicKind+':'+no;
+      if(no&&!no.includes('_')&&seen.has(key)){
+       const first=seen.get(key);duplicates.add(first);duplicates.add(index);
+       info.notes.push(m.publicKind+'编号重复');
+      }else if(no)seen.set(key,index);
      }
      result=info.format.length+' 段格式、'+info.punct.length+' 段标点、'+info.notes.length+' 项提醒';
      if(!m.fields.length)result='未找到可编辑文字';

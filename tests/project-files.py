@@ -28,7 +28,22 @@ for i in range(int(sys.argv[2])):
         if data.get('format') != 'project-document/v1':
             continue
         size = xml.find('.//'+w+'pgSz')
-        assert size.get(w+'w') == '11906' and size.get(w+'h') == '16838'
+        original = data.get('request', {}).get('paper') == 'original'
+        assert (size.get(w+'w'), size.get(w+'h')) == (('10320', '12940') if original else ('11906', '16838'))
+        if 'request' in data:
+            margins = xml.find('.//'+w+'pgMar')
+            assert margins.get(w+'left') == margins.get(w+'right')
+            assert int(size.get(w+'w'))-2*int(margins.get(w+'left')) == 8620
+            head = ET.fromstring(doc.read('word/header1.xml'))
+            assert head.find('.//'+w+'pBdr/'+w+'bottom') is not None
+            assert head.find('.//'+w+'tabs/'+w+'tab').get(w+'val') == 'right'
+            assert ('word/_rels/header1.xml.rels' in members) == data['branding']
+            paras = list(xml.iter(w+'p'))
+            assert paras[2].find('.//'+w+'jc').get(w+'val') == ('both' if original else 'left')
+            assert paras[-2].find('.//'+w+'keepNext') is not None
+            assert paras[-3].find('.//'+w+'keepNext') is not None
+            assert len(list(paras[-1].iter(w+'br'))) == 3
+            assert int(paras[-1].find('.//'+w+'ind').get(w+'left')) > 0
         if data['layout'] == 'minutes':
             assert xml.find('.//'+w+'tbl') is not None
             assert next(xml.iter(w+'gridSpan')).get(w+'val') == '3'

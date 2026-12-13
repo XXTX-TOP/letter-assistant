@@ -4,10 +4,12 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {execFileSync}=require('node:child_process');
 const p=require('../src/project.js'),rect=require('../src/rectification.js'),work=require('../src/maintenance.js');
+const req=require('../src/request.js');
 const {prepare,render}=require('../src/engine.cjs');
 const {groups,items,standards,layouts}=p.catalog;
 assert.equal(groups.size,8);
-assert.equal(items.size,102);
+assert.equal(items.size,103);
+assert.equal(p.catalog.pins.length,8);
 assert.equal(groups.get('标准公文').length,15);
 assert.equal(new Set([...groups.values()].flat()).size,items.size);
 const base={title:'项目文件 & 校验 <样本>',issuer:'示例项目服务中心',dept:'项目部',to:'示例单位',
@@ -16,6 +18,8 @@ function sample(kind){
  const d={...p.blank(kind),...base};
  if(p.isMeeting(d))Object.assign(d,{venue:'一楼',attendees:'甲\n乙',host:'甲',recorder:'乙',confirmation:'请另行签名。',box:'normal',rows:[['核对资料','例会小组','另行安排']]});
  if(d.rect)Object.assign(d.rect,{room:'1-101',actions:'核对记录',due:'约定时间内',serial:'8',receipt:'both',log:true});
+ if(d.request)Object.assign(d,{title:'关于示例园区采购固定资产的请示',number:'',dept:'示例分公司',issuer:'示例公司',body:'请复核现场需求。',
+  request:{...d.request,category:'固定资产采购',project:'示例园区',serial:'7',terms:'费用待核。',decision:'申请核定采购事项。'}});
  if(d.job)Object.assign(d,{title:'样本'+kind,to:'',number:'',issuer:'',dept:'',body:'核对：请核对。',job:{project:'样本',areas:[
   {name:'分区甲',range:'甲楼',total:'8',closed:'2',progress:'示例：检查\n> 次项\n复查：计划'},
   {name:'分区乙',total:'0',closed:'0',progress:'本期未登记'}]}});
@@ -68,6 +72,55 @@ for(const n of ['9','-1','1.0','','NaN']){imported.job.areas[0].closed=n;assert.
 assert.throws(()=>prepare({...job,job:{...job.job,areas:[job.job.areas[0],job.job.areas[0]]}}));
 assert.throws(()=>prepare({...job,job:{...job.job,areas:[]}}));
 assert.equal(work.stats({areas:[{total:'16',closed:'1'}],precision:'1'}).rate,'6.3%');
+const q=sample(req.kind),form=prepare(q).m;
+assert.equal(form.no,'示例分公司示例园区[2024]007号');
+assert.equal(form.subject,req.title(q.request));
+assert.equal(form.items.at(-1).text,'示例公司\n示例分公司\n示例园区客户服务中心\n2024年2月29日');
+assert.equal(form.items.at(-1).align,'center');
+assert.equal(form.items.at(-1).together,true);
+assert(form.items.at(-2).keep&&form.items.at(-3).keep);
+assert.deepEqual([form.geo.w,form.geo.h],[10320,12940]);
+const custom={...q,number:'自定字〔09〕',branding:false,request:{...q.request,paper:'a4',center:'示例项目部'}};
+assert.equal(prepare(custom).m.no,custom.number);
+assert.deepEqual([prepare(custom).m.geo.w,prepare(custom).m.geo.h],[11906,16838]);
+assert.equal(prepare(custom).m.geo.width,form.geo.width);
+assert.equal(prepare(custom).m.geo.l,prepare(custom).m.geo.r);
+assert.equal(form.items.find(i=>i.field==='body').align,'both');
+assert.equal(prepare(custom).m.items.find(i=>i.field==='body').align,'left');
+const retitled=category=>req.title({...q.request,category,project:'青松花园项目'});
+assert.equal(retitled('定制物料采购'),'关于青松花园项目定制物料采购的请示');
+assert.equal(retitled('其他事项'),'');
+assert.equal(Object.keys(req.presets).length,7);
+for(const category of Object.keys(req.presets)){
+ const item={...q,request:{...q.request,category,serial:'007',year:'2023'}};
+ item.title=req.title(item.request)||'关于示例园区现场复核的请示';
+ const m=prepare(item).m,round=req.parse(m.items.map(i=>i.text).join('\n'),p.blank(req.kind),m.no);
+ assert.equal(round.title,item.title);assert.equal(round.date,item.date);assert.equal(round.body,item.body);
+ assert.deepEqual(round.request,item.request);
+ assert.equal(round.closing,item.closing);
+ assert(req.notes(round).some(t=>t.includes('年份')));
+ const clean=p.nextRequest({...item,contact:'甲',number:'旧号',attachments:'旧附件',to:'原主送'});
+ assert.deepEqual(clean.request,{...req.blank(),project:item.request.project,category});
+ assert(!clean.number&&!clean.body&&!clean.contact&&!clean.attachments);
+ assert.equal(clean.to,'分公司领导');
+ assert.equal(clean.date,p.blank(req.kind).date);
+}
+const noSerial=req.parse(form.items.map(i=>i.text).join('\n'),p.blank(req.kind),form.no.replace('007','___'));
+assert(!noSerial.request.serial&&!noSerial.number);
+assert.equal(req.number(noSerial),'示例分公司示例园区[2024]___号');
+assert(req.notes(noSerial).some(t=>t.includes('文号留空')));
+assert.equal(req.filenameWarning('公文-007-示例.docx',form.no),'');
+assert(req.filenameWarning('公文-009-示例.docx',form.no));
+assert.equal(req.serialKey(' 〔2026〕 004号'),'[2026]004号');
+assert.equal(req.notes({...q,body:'该项该项费用（见附件。'}).length,3);
+assert.throws(()=>req.parse(form.items.map(i=>i.text).join('\n').replace('2月29日','2月30日'),p.blank(req.kind)));
+for(const invalid of [{project:''},{decision:''},{category:'无效'},{paper:'A3'},{serial:'09x'},{serial:'0012'},{year:'2'},
+ {project:'项目'.repeat(21)},{terms:33},{center:'中心\n落款'},{unknown:1}]){
+ assert.throws(()=>prepare({...q,request:{...q.request,...invalid}}));
+}
+for(const invalid of [{layout:'red'},{standard:'official'},{to:''},{rows:[['明细','','']]},{body:''},{request:null}]){
+ assert.throws(()=>prepare({...q,...invalid}));
+}
 for(const kind of p.catalog.pins.slice(1)){
  const input=sample(kind),before=JSON.stringify(input);
  const {d,m}=p.emptyForm(input);
@@ -76,6 +129,12 @@ for(const kind of p.catalog.pins.slice(1)){
  assert(!JSON.stringify(m).match(/1-101|2024|第 2 号|项目文件|工序 A|样本例会|核对记录|示例：检查/));
  if(m.record)assert(m.items.find(b=>b.type==='grid').rows.slice(1).every(row=>row.slice(1).every(x=>x==='')));
  if(d.job)assert(d.job.areas.every(g=>!g.total&&!g.closed&&!g.progress));
+ if(d.request){
+  assert(!d.request.terms&&!d.request.decision&&!d.request.serial&&!d.request.year);
+  assert(!JSON.stringify(m).match(/费用待核|现场需求|申请核定/));
+  assert.equal(m.header.code,'示例分公司示例园区[____]___号');
+  assert(m.items.at(-1).text.endsWith('______年____月____日'));
+ }
 }
 (async()=>{
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'doc-catalog-'));
@@ -94,7 +153,7 @@ for(const kind of p.catalog.pins.slice(1)){
    if(standard==='official'){assert.equal(s.geo.width,Math.round(156*1440/25.4));assert.equal(s.size,16)}
    await generate(d);
   }
-  await generate(warm);await generate(rectDraft);
+  await generate(warm);await generate(rectDraft);await generate(custom);
   execFileSync(process.platform==='win32'?'python':'python3',['-B',path.join(__dirname,'project-files.py'),tmp,String(index)],{stdio:'inherit'});
  }finally{fs.rmSync(tmp,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exitCode=1});

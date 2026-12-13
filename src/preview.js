@@ -47,7 +47,8 @@ const frameMarkup=new WeakMap(),frameCursors=new WeakMap();
 function updateSheets(pp,m,px,skip){
  const root=$('sheets'),g=m.geo;
  const css=`width:${g.w*px}px;height:${g.h*px}px;padding:${(g.printTop||g.t)*px}px ${g.r*px}px ${g.b*px}px ${g.l*px}px`;
- const header=m.record?projectPreview.header(m):'';
+ const header=m.header&&m.project?projectPreview.header(m):'';
+ document.body.classList.toggle('requestPaper',!!g.original);
  while(root.childElementCount>pp.length)root.lastElementChild.remove();
  pp.forEach((parts,i)=>{
   if(i<skip)return;
@@ -179,7 +180,7 @@ function countPages(){
  const desk=$('desk'),frames=$('sheets').children;if(!frames.length)return;
  const step=frames[0].offsetHeight+22;
  const current=Math.min(frames.length,1+Math.floor((desk.scrollTop+desk.clientHeight*.5)/step));
- const label='A4 · '+(frames.length>1?current+' / ':'')+frames.length+' 页';
+ const label=(document.body.classList.contains('requestPaper')?'原稿 · ':'A4 · ')+(frames.length>1?current+' / ':'')+frames.length+' 页';
  if($('pages').textContent!==label)$('pages').textContent=label;
 }
 $('desk').addEventListener('scroll',countPages,{passive:true});

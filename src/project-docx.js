@@ -1,8 +1,11 @@
 // A project document shares the archive, fonts and OOXML primitives with the original letter.
 function writeProject(m,kit){
- const {p,textP,run,font,table,imageRun,recordLogos,rels,files,links,xml,ns}=kit;
+ const {p,textP,run,font,table,imageRun,requestLogo,recordLogos,rels,files,links,xml,ns}=kit;
  const parts=[],width=m.geo.width;
- const face=(name,size,bold=false,color)=>font(name,Math.round(size*2),bold?'b':'').replace('000000',color||'000000');
+ const face=(name,size,bold=false,color,tracking=0)=>{
+  const props=font(name,Math.round(size*2),bold?'b':'').replace('000000',color||'000000');
+  return tracking?props.replace('<w:sz ','<w:spacing w:val="'+tracking+'"/><w:sz '):props;
+ };
  const song=(size,bold=false)=>face('宋体',size,bold);
  const empty=(keep=false)=>p('',{line:20,keep,f:song(1)});
  const body=(s,f,opts={})=>textP(s,{f,align:'center',line:340,...opts});
@@ -20,7 +23,17 @@ function writeProject(m,kit){
   files.push(['word/numbering.xml',xml+'<w:numbering '+ns+'>'+level+defs.join('')+'</w:numbering>']);
   links.push([links.length+1,'numbering','numbering.xml']);
  }
- if(m.record){
+ if(m.request){
+  const {branding,code,pt}=m.header,rs=[];
+  const mark=branding?imageRun(requestLogo,97.5,24.5,rs,'北方物业'):'';
+  const f=face(m.family,pt,false,'808070',-12);
+  const tabs='<w:tabs><w:tab w:val="right" w:pos="'+(width-12)+'"/></w:tabs>';
+  const border='<w:pBdr><w:bottom w:val="single" w:sz="8" w:space="1" w:color="111111"/></w:pBdr>';
+  const block=p(mark+'<w:r><w:tab/></w:r>'+run(code,f),{indent:branding?300:0,line:560,f,border,tabs});
+  files.push(['word/header1.xml',xml+'<w:hdr '+ns+'>'+block+'</w:hdr>']);
+  if(rs.length)files.push(['word/_rels/header1.xml.rels',rels(rs)]);
+  links.push([links.length+1,'header','header1.xml']);
+ }else if(m.record){
   const {branding,code,effective}=m.header,rs=[];
   const small=song(10.5,true),label=song(18,true);
   const mark=branding?imageRun(recordLogos[0],70.2,15.8,rs,'北方物业'):'';
@@ -56,7 +69,7 @@ function writeProject(m,kit){
    parts.push(body(item.label,song(12),{line:340,align:'left',keep:true,before:60}));
    parts.push(table([width],[[[empty()]]],item.height),empty());
   }else{
-   const f=face(item.font,item.size,item.bold,item.color);
+   const f=face(item.font,item.size,item.bold,item.color,item.tracking);
    const label=item.strong&&/^[^：；。\n]{1,48}[：；]/.exec(item.text);
    const content=label?run(label[0],face(item.font,item.size,true))+run(item.text.slice(label[0].length),f):run(item.text,f);
    const border=item.role==='receipt'?'<w:pBdr><w:top w:val="single" w:sz="4" w:space="4" w:color="444444"/></w:pBdr>':

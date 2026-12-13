@@ -22,7 +22,7 @@ with TemporaryDirectory() as tmp:
     assert not header
     fields = dict(line.split(": ", 1) for line in metadata.strip().splitlines())
     assert fields["name"] == plugin["name"]
-    for label in ("工作联系函", "会议纪要", "整改通知书", "工程维改工作报告"):
+    for label in ("工作联系函", "会议纪要", "整改通知书", "工程维改工作报告", "项目请示"):
         assert label in fields["description"] and label in guide
     assert all(s in guide for s in ("letter-assistant/v1", "project-document/v1", "scripts/verify.py"))
     env = dict(PATH=os.environ["PATH"], HOME=tmp, TZ="UTC")
@@ -50,6 +50,8 @@ with TemporaryDirectory() as tmp:
         assert "TOKEN_" not in body
     print("All Word parts identical. No Mac, desktop editor or locally installed Office font required.")
     projects = [
+        dict(kind="项目请示", title="关于样本项目采购固定资产的请示", body="请核对设施现状和拟购数量。",
+             request=dict(project="样本项目", category="固定资产采购", serial="8", terms="合同条件待核。", decision="请审定拟购方案。")),
         dict(kind="会议纪要", title="样本例会", venue="第一会议室", body="核对工程资料。", rows=[["复查", "示例组", "另行通知"]]),
         dict(kind="温馨提示", title="现场通行温馨提示", to="各位业主", body="## 注意事项\n请按标识通行。", issuer="示例服务中心", showDate=False),
         dict(kind="整改通知书", title="装修整改通知书", body="资料尚未补充。", issuer="示例服务中心",

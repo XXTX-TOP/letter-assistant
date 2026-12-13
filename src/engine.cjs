@@ -26,6 +26,7 @@ async function render(input,dir,{portable=false,blankForm=false}={}) {
   const read=file=>fs.readFileSync(path.join(__dirname,file));
   const write=makeDocx(tools,{
     projectWriter:m.project?require('./project-docx.js'):null,
+    requestLogo:m.request&&m.header.branding?'data:image/jpeg;base64,'+read('assets/request-brand.jpg').toString('base64'):null,
     recordLogos:m.record?['brand','key'].map(key=>'data:image/png;base64,'+read('assets/record-'+key+'.png').toString('base64')):null,
     logo:'data:image/jpeg;base64,'+read('logo.jpg').toString('base64'),
     extra:require('./extra.json'),footerXml:read('footer.xml').toString('utf8'),
