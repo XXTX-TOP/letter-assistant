@@ -24,7 +24,15 @@ struct MacRelease {
         case package = "安装包与本机或当前应用不匹配，已保留现有版本。"
         case path = "请将助手放在“应用程序”目录并确认当前用户可以更新它。"
         case changed = "应用已被其他进程更新，请重新打开后检查。"
+        case rollback = "更新后的校验或回退未完成。两个版本均已保留，请核对应用目录并重新安装已验证的正式版。"
         var errorDescription: String? { rawValue }
+    }
+    struct InstallFailure:LocalizedError {
+        let step:String,code:Int32
+        init(_ step:String,_ code:Int32){self.step=step;self.code=code}
+        var errorDescription:String? {
+            "\(step)失败（系统错误 \(code)）。原版本仍保留，请检查应用程序目录的写入权限或使用正式安装包。"
+        }
     }
     struct Envelope: Decodable { let payload: Data; let signature: Data }
     struct Asset: Decodable { let bytes: Int; let sha256: String }
@@ -148,29 +156,52 @@ struct MacRelease {
         try Self.run("/usr/bin/codesign",["--verify","--deep","--strict",installed.path])
         let work = parent.appendingPathComponent(".letter-install-"+UUID().uuidString+".noindex")
         try fs.createDirectory(at: work, withIntermediateDirectories: false, attributes: [.posixPermissions:0o700])
-        var keep = false
-        defer { if !keep { try? fs.removeItem(at: work) } }
+        defer {try? fs.removeItem(at:work)}
+        // Recheck the private staged copy. The selected download may be on
+        // an independently managed volume and can change during preparation.
+        for name in [Self.manifest,index.package] {
+            try fs.copyItem(at:folder.appendingPathComponent(name),to:work.appendingPathComponent(name))
+        }
+        guard try verified(work).version==index.version else {throw Problem.signature}
         let expanded = work.appendingPathComponent("expanded")
-        try Self.run("/usr/sbin/pkgutil",["--expand-full",folder.appendingPathComponent(index.package).path,expanded.path])
-        let next = expanded.appendingPathComponent("Payload/"+Self.name)
-        try Self.inspect(next,version:index.version)
-        var staged = stat()
-        guard lstat(installed.path, &staged) == 0, staged.st_dev == liveInfo.st_dev,
-              staged.st_ino == liveInfo.st_ino, try Self.metadata(installed) == current else { throw Problem.changed }
-        guard renamex_np(next.path,installed.path,UInt32(RENAME_SWAP)) == 0 else { throw Problem.path }
+        try Self.run("/usr/sbin/pkgutil",["--expand-full",work.appendingPathComponent(index.package).path,expanded.path])
+        let unpacked=expanded.appendingPathComponent("Payload/"+Self.name)
+        try Self.inspect(unpacked,version:index.version)
+        // A .pkg installed by Finder may belong to root. Exchanging bundles
+        // across parent directories then requires changing its ".." link.
+        // Move only our new tree and perform the swap between two siblings.
+        // No change to the old owner's permissions or the parent ACL.
+        let nonce=UUID().uuidString
+        let next=parent.appendingPathComponent(".LetterAssistant-"+current+"-"+nonce+".backup")
+        var fresh=stat()
+        guard lstat(unpacked.path,&fresh)==0,fresh.st_mode&S_IFMT==S_IFDIR else {throw Problem.package}
+        guard renamex_np(unpacked.path,next.path,UInt32(RENAME_EXCL))==0 else {throw InstallFailure("准备同目录更新",errno)}
+        func matches(_ path:URL,_ info:stat)->Bool {
+            var check=stat()
+            return lstat(path.path,&check)==0 && check.st_dev==info.st_dev && check.st_ino==info.st_ino
+        }
+        // A failed swap leaves our own candidate in the staging position.
+        // Once the old app occupies that path it must never be removed here.
+        defer {if matches(next,fresh){try? fs.removeItem(at:next)}}
+        guard matches(installed,liveInfo),matches(next,fresh),try Self.metadata(installed)==current else {throw Problem.changed}
+        guard renamex_np(next.path,installed.path,UInt32(RENAME_SWAP))==0 else {throw InstallFailure("交换应用版本",errno)}
         do {
-            guard try Self.metadata(installed) == index.version else { throw Problem.package }
+            guard matches(installed,fresh),matches(next,liveInfo),
+                  try Self.metadata(installed)==index.version else {throw Problem.package}
             try Self.run("/usr/bin/codesign",["--verify","--deep","--strict",installed.path])
         } catch {
-            if renamex_np(next.path,installed.path,UInt32(RENAME_SWAP)) != 0 { keep = true }
+            guard matches(installed,fresh),matches(next,liveInfo),
+                  renamex_np(next.path,installed.path,UInt32(RENAME_SWAP))==0 else {throw Problem.rollback}
             throw error
         }
-        let backup = backupDirectory ?? fs.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/"+Self.bundleID+"/Previous.noindex")
+        let backup=backupDirectory ?? fs.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/"+Self.bundleID+"/Previous.noindex")
         do {
-            try fs.createDirectory(at: backup, withIntermediateDirectories: true, attributes: [.posixPermissions:0o700])
-            guard backup.standardizedFileURL.path == backup.resolvingSymlinksInPath().path else { throw Problem.path }
-            let old = backup.appendingPathComponent("LetterAssistant-"+current+"-"+UUID().uuidString+".backup")
-            try fs.moveItem(at: next, to: old)
+            try fs.createDirectory(at:backup,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
+            guard backup.standardizedFileURL.path==backup.resolvingSymlinksInPath().path,matches(next,liveInfo) else {throw Problem.path}
+            let old=backup.appendingPathComponent("LetterAssistant-"+current+"-"+nonce+".backup")
+            // A read-only predecessor remains intact as a sibling rollback.
+            // Never delete a bundle we cannot move into the user directory.
+            guard renamex_np(next.path,old.path,UInt32(RENAME_EXCL))==0 else {return}
             // Retain one eligible rollback copy, leave unrelated files untouched.
             for f in try fs.contentsOfDirectory(at: backup, includingPropertiesForKeys: nil)
               where f.lastPathComponent != old.lastPathComponent && f.lastPathComponent.hasPrefix("LetterAssistant-") && f.pathExtension == "backup" {
@@ -181,7 +212,7 @@ struct MacRelease {
                 guard file.hasPrefix(prefix), UUID(uuidString:String(file.dropFirst(prefix.count))) != nil else {continue}
                 try? fs.removeItem(at: f)
             }
-        } catch { keep = true }
+        } catch { return }
     }
 }
 
