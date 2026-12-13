@@ -1,0 +1,67 @@
+"""Check TrueType directories, sparse glyph indices, and original outline bytes."""
+from functools import lru_cache
+from pathlib import Path
+from struct import unpack_from,iter_unpack
+
+def u32(data,at):
+    return unpack_from('>I',data,at)[0]
+
+def u16(data,at):
+    return unpack_from('>H',data,at)[0]
+
+def checksum(data):
+    return sum(n for n, in iter_unpack('>I',data+b'\0'*(-len(data)%4))) & 0xffffffff
+
+def read(data,check=False):
+    result={}
+    for i in range(u16(data,4)):
+        name,expected,start,length=unpack_from('>4sIII',data,12+i*16)
+        assert start%4==0 and start+length<=len(data)
+        table=data[start:start+length]
+        if name==b'head':
+            table=table[:8]+b'\0'*4+table[12:]
+        if check:
+            assert checksum(table)==expected,name
+        result[name]=table
+    return result
+
+@lru_cache(2)
+def original(song):
+    file=Path(__file__).resolve().parent.parent/'fonts'/('Song.ttf' if song else 'LetterFang.ttf')
+    return read(file.read_bytes())
+
+def verify(cid):
+    font=cid['/FontDescriptor']['/FontFile2'].get_data()
+    assert checksum(font)==0xb1b0afba
+    base=original('Song' in str(cid['/BaseFont']))
+    actual=read(font,True)
+    assert set(actual)==set(base)
+    for key,table in actual.items():
+        if key not in (b'glyf',b'loca'):
+            assert table==base[key],key
+    offsets=actual[b'loca']
+    old=base[b'loca']
+    assert u16(actual[b'head'],50)==1
+    assert len(offsets)==len(old)==4*(u16(actual[b'maxp'],4)+1)
+    assert u32(offsets,len(offsets)-4)==len(actual[b'glyf'])
+    references={gid for gid, in iter_unpack('>H',cid['/CIDToGIDMap'].get_data()) if gid}
+    keep=set()
+    dependencies=set()
+    for i in range(len(offsets)//4-1):
+        a,b=u32(offsets,i*4),u32(offsets,(i+1)*4)
+        assert a<=b<=len(actual[b'glyf'])
+        raw=base[b'glyf'][u32(old,i*4):u32(old,(i+1)*4)]
+        if i in references and raw:
+            assert a!=b,('missing glyph',i)
+        if a==b:continue
+        keep.add(i)
+        assert actual[b'glyf'][a:b]==raw+b'\0'*(-len(raw)%4),('outline mismatch',i)
+        if u16(raw,0)==65535:
+            pos=10
+            while True:
+                flags,child=unpack_from('>HH',raw,pos)
+                dependencies.add(child)
+                if not flags&32:break
+                pos+=4+(4 if flags&1 else 2)+(2 if flags&8 else 4 if flags&64 else 8 if flags&128 else 0)
+    assert dependencies<=keep and len(keep)<len(offsets)//4
+    print(cid['/BaseFont'],len(keep),'outlines match; composites and checksums verified')

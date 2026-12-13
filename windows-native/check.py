@@ -1,5 +1,6 @@
 """Cross-platform semantic comparison against the Node Office engine."""
 from pathlib import Path
+from verify_font import verify
 import json,sys,subprocess,tempfile,zipfile
 from xml.etree import ElementTree as ET
 here=Path(__file__).resolve().parent
@@ -35,5 +36,6 @@ for case in ('letter','daily','lift'):
         assert term in full,(case,term,full[:180])
     for font in pdf.pages[0]['/Resources']['/Font'].values():
         cid=font.get_object()['/DescendantFonts'][0].get_object()
+        verify(cid)
         assert cid['/FontDescriptor']['/FontFile2'].get_data()[:4]==b'\0\1\0\0'
     print(case,'PDF has searchable Chinese text and embedded glyphs')

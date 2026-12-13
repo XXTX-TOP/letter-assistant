@@ -1,7 +1,6 @@
 #pragma once
 #include "Layout.hpp"
 #include "Data.hpp"
-#include <fontsub.h>
 #include <iomanip>
 
 // Export the geometry used by the preview. The only raster objects are the
@@ -22,23 +21,91 @@ inline String flate(const uint8_t* p,size_t n){
         throw std::runtime_error("无法压缩 PDF。");
     out.resize(cap);return out;
 }
+// Only the two digest-verified TrueType faces supplied with the application
+// enter here. Keep glyph IDs, metrics and cmap unchanged. Strip unused outlines,
+// follow composite references and rebuild the long loca table and checksums.
+// This is intentionally not a general purpose font importer or DOCX subsetter.
 inline Bytes subset(const Bytes& source,const std::vector<WORD>& glyphs){
-    if(glyphs.empty()||glyphs.size()>65535)return {};
-    wchar_t folder[MAX_PATH+1]{};
-    const UINT n=GetSystemDirectoryW(folder,MAX_PATH);
-    if(!n||n>=MAX_PATH)return {};
-    const auto dll=LoadLibraryW((Text(folder)+L"\\FontSub.dll").c_str());
-    if(!dll)return {};
-    const auto fn=reinterpret_cast<decltype(&CreateFontPackage)>(GetProcAddress(dll,"CreateFontPackage"));
-    unsigned char* data=nullptr;
-    unsigned long capacity=0,written=0;
-    const bool ok=fn&&fn(source.data(),DWORD(source.size()),&data,&capacity,&written,
-        TTFCFP_FLAGS_SUBSET|TTFCFP_FLAGS_GLYPHLIST,0,TTFCFP_SUBSET,0,3,1,
-        glyphs.data(),WORD(glyphs.size()),malloc,realloc,free,nullptr)==0;
-    FreeLibrary(dll);
-    std::unique_ptr<unsigned char,decltype(&free)> released(data,&free);
-    if(!ok||!data||written<12||written>capacity||written>=source.size())return {};
-    return Bytes(data,data+written);
+    auto u16=[&](size_t n)->uint16_t{
+        return uint16_t((uint16_t(source.at(n))<<8)|source.at(n+1));
+    };
+    auto u32=[&](size_t n){
+        return (uint32_t(u16(n))<<16)|uint32_t(u16(n+2));
+    };
+    auto put=[](Bytes& dst,size_t n,uint32_t value){
+        for(int i=3;i>=0;i--){dst.at(n+i)=uint8_t(value);value>>=8;}
+    };
+    auto sum=[](const Bytes& buf,size_t start){
+        uint32_t result=0;
+        for(size_t p=start;p<buf.size();p+=4){
+            result+=(uint32_t(buf[p])<<24)|(uint32_t(buf[p+1])<<16)|(uint32_t(buf[p+2])<<8)|buf[p+3];
+        }
+        return result;
+    };
+    const size_t count=u16(4),header=12+count*16;
+    if(!count||count>40||header>=source.size()||u32(0)!=0x00010000)return {};
+    struct Table {uint32_t start=0,length=0;};
+    std::map<String,Table> tables;
+    for(size_t i=12;i<header;i+=16){
+        auto begin=u32(i+8),length=u32(i+12);
+        if(begin<header||size_t(begin)+length>source.size())return {};
+        tables[String((const char*)source.data()+i,4)]={begin,length};
+    }
+    const auto head=tables.at("head"),loca=tables.at("loca"),glyf=tables.at("glyf");
+    if(head.length<54||u16(head.start+50)!=1)return {};
+    const size_t total=u16(tables.at("maxp").start+4);
+    if(loca.length!=4*(total+1))return {};
+    auto offset=[&](size_t glyph)->size_t{
+        if(glyph>total)throw std::runtime_error("无效的字形索引。");
+        size_t pos=u32(loca.start+glyph*4);
+        if(pos>glyf.length)throw std::runtime_error("无效的字形范围。");
+        return glyf.start+pos;
+    };
+    std::vector<bool> retained(total,false);
+    std::vector<WORD> queue=glyphs;
+    for(size_t i=0;i<queue.size();i++){
+        WORD id=queue[i];
+        if(retained.at(id))continue;
+        retained[id]=true;
+        auto first=offset(id),end=offset(id+1);
+        if(first==end)continue;
+        if(end<first+10)return {};
+        if(u16(first)!=0xffff)continue;
+        size_t at=first+10;
+        uint16_t flags=0;
+        do{
+            if(at+4>end)return {};
+            flags=u16(at);queue.push_back(u16(at+2));
+            at+=4+((flags&1)?4:2)+((flags&8)?2:(flags&64)?4:(flags&128)?8:0);
+            if(at>end)return {};
+        }while(flags&32);
+    }
+    Bytes outlines,positions(loca.length);
+    for(size_t i=0;i<total;i++){
+        put(positions,i*4,uint32_t(outlines.size()));
+        if(!retained[i])continue;
+        const auto first=offset(i),end=offset(i+1);
+        outlines.insert(outlines.end(),source.begin()+first,source.begin()+end);
+        while(outlines.size()%4)outlines.push_back(0);
+    }
+    put(positions,total*4,uint32_t(outlines.size()));
+    Bytes output(source.begin(),source.begin()+header);
+    output.reserve(outlines.size()+source.size()-glyf.length+128);
+    size_t adjustment=0;
+    for(size_t d=12;d<header;d+=16){
+        const String tag((const char*)source.data()+d,4);
+        const auto tab=tables.at(tag);
+        size_t start=output.size();put(output,d+8,uint32_t(start));
+        if(tag=="glyf")output.insert(output.end(),outlines.begin(),outlines.end());
+        else if(tag=="loca")output.insert(output.end(),positions.begin(),positions.end());
+        else output.insert(output.end(),source.begin()+tab.start,source.begin()+tab.start+tab.length);
+        if(tag=="head"){adjustment=start+8;put(output,adjustment,0);}
+        put(output,d+12,uint32_t(output.size()-start));
+        while(output.size()%4)output.push_back(0);
+        put(output,d+4,sum(output,start));
+    }
+    put(output,adjustment,0xB1B0AFBAu-sum(output,0));
+    return output;
 }
 
 struct Face {
