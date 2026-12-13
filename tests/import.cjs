@@ -60,6 +60,12 @@ const {render}=require('../src/engine.cjs');
     }};
    const m=await wordSource.open(input);
    const open={...m.pkg.stats};
+   // Same package without the maximum-length comment. The initial directory
+   // probe should fit in one small read, including the normal EOCD.
+   const normal=new File([source.slice(0,source.size-65537),new Uint8Array(2)],'ordinary.docx');
+   const standard=await wordArchive.open(normal);
+   if(!standard.stats.partial||standard.stats.bytes>=open.bytes-45000||standard.source!==m.pkg.source)
+    throw Error('ordinary ZIP overread or different contents: '+JSON.stringify(standard.stats));
    const pic=m.media.find(e=>e.path);
    const [a,b]=await Promise.all([wordLetter.image(m,pic),wordLetter.image(m,pic)]);
    if(!a||a!==b)throw Error('image load was not shared');

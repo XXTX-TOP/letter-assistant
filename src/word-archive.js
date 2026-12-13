@@ -22,8 +22,10 @@ const wordArchive=(()=>{
   const resident=disk?null:new Uint8Array(await file.arrayBuffer());
   const stats={size:length,bytes:disk?0:length,reads:disk?0:1,partial:disk};
   const changed='原文件已变动或无法继续读取。请保留当前内容，从未改动的原件重新打开。';
-  let tail;
-  const near=Math.max(0,length-65557);
+  // A normal Word file ends at the EOCD. Fetch just one 4 KiB window
+  // first. A comment can extend the search to 65535+22 bytes.
+  const earliest=Math.max(0,length-65557);
+  let tail,near=disk?length-4096:earliest;
   async function get(first,last,again=false){
    ensure(first>=0&&last>=first&&last<=length);
    if(resident)return resident.subarray(first,last);
@@ -54,10 +56,21 @@ const wordArchive=(()=>{
    await Promise.all(Array.from({length:Math.min(resident?1:3,groups.length)},load));
   }
   const view=bytes=>new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  function findEnd(bytes){
+   const v=view(bytes);
+   for(let i=bytes.length-22;i>=0;i--){
+    if(v.getUint32(i,true)===0x06054b50&&i+22+v.getUint16(i+20,true)===bytes.length)return i;
+   }
+   return -1;
+  }
   tail=await get(near,length);
+  let offset=findEnd(tail);
+  if(offset<0&&near>earliest){
+   const expanded=new Uint8Array(length-earliest);
+   expanded.set(await get(earliest,near));expanded.set(tail,near-earliest);
+   tail=expanded;near=earliest;offset=findEnd(tail);
+  }
   const t=view(tail);
-  let offset=tail.length-22;
-  while(offset>=0&&(t.getUint32(offset,true)!==0x06054b50||offset+22+t.getUint16(offset+20,true)!==tail.length))offset--;
   if(offset<0){
    const first=await get(0,4);
    ensure(view(first).getUint32(0,true)!==0xe011cfd0,'文件已加密或采用旧版格式，请先用 Word 或 WPS 打开并另存为未加密的 .docx。');
@@ -90,7 +103,16 @@ const wordArchive=(()=>{
   await batch(entries.map((f,i)=>{
    const a=f.offset,b=a+30+f.nameLen,limit=entries[i+1]?.offset??start;
    ensure(b+f.packed<=limit);
-   return range(a,b,head=>{
+   const required=!resident&&(f.name==='[Content_Types].xml'||f.name.endsWith('.rels')||
+    /^word\/(?:document|numbering|settings|styles|fontTable|header\d*)\.xml$/.test(f.name));
+   if(required)ensure(f.len<=(f.name.endsWith('.rels')||f.name==='[Content_Types].xml'?MB:12*MB),
+      '单个文档部件过大，请拆分或压缩后重试。');
+   // Small XML normally follows its header directly. Include it in this
+   // read. If the header carries extras, resolve the true payload below.
+   // Never speculate through media, embedded fonts or large member data.
+   const inline=required&&f.packed<=65536;
+   return range(a,inline?b+f.packed:b,bytes=>{
+    const head=bytes.subarray(0,b-a);
     const h=view(head),word=k=>h.getUint16(k,true),long=k=>h.getUint32(k,true);
     ensure(long(0)===0x04034b50&&word(6)===f.flags&&word(8)===f.method&&word(26)===f.nameLen);
     ensure(decode.decode(head.subarray(30))===f.name);
@@ -113,11 +135,8 @@ const wordArchive=(()=>{
     }
     // XML needed by recognition and numbering is available synchronously
     // once open resolves. Media is read separately on first use.
-    if(!resident&&(f.name==='[Content_Types].xml'||f.name.endsWith('.rels')||
-       /^word\/(?:document|numbering|settings|styles|fontTable|header\d*)\.xml$/.test(f.name))){
-     ensure(f.len<=(f.name.endsWith('.rels')||f.name==='[Content_Types].xml'?MB:12*MB),'单个文档部件过大，请拆分或压缩后重试。');
-     regions.push(range(f.data,f.after,data=>{f.raw=data}));
-    }
+    if(inline&&b===f.data)f.raw=bytes.subarray(b-a);
+    else if(required)regions.push(range(f.data,f.data+f.packed,data=>{f.raw=data}));
    });
   }));
   await batch(regions);
