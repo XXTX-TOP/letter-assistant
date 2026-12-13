@@ -50,12 +50,7 @@ Function .onInit
     ${EndIf}
   !endif
   !if "${ARCH}" == "arm64"
-    System::Alloc 64
-    Pop $0
-    System::Call 'kernel32::GetNativeSystemInfo(p r0)'
-    System::Call '*$0(&i2 .r1)'
-    System::Free $0
-    ${If} $1 != 12
+    ${IfNot} ${IsNativeARM64}
       MessageBox MB_ICONSTOP "这是 ARM64 安装包，请按电脑架构选择 x64 或 x86 版本。" /SD IDOK
       Abort
     ${EndIf}

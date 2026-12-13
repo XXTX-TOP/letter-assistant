@@ -10,9 +10,10 @@ const windowsModel=(()=>{
  const data=(n,png=false)=>(png?'data:image/png;base64,@':'data:image/jpeg;base64,@')+n;
  const writer=makeDocx(letterTools,{logo:data(103),brandVectors:%%ART%%,liftPaper:()=>data(104,true),projectWriter:writeProject,
   requestLogo:data(105),recordLogos:[data(106,true),data(107,true)],contractImages:{service:data(108),job:data(109),watermark:data(110)},
-  extra:%%EXTRA%%,footerXml:%%FOOTER%%,readFont:i=>binaryResource(i?102:101),hasOriginalFang:()=>false,
+  extra:%%EXTRA%%,footerXml:%%FOOTER%%,packedFont:(i,guid)=>({face:i,guid}),hasOriginalFang:()=>false,
   packageWriter:files=>{
    for(const [name,value] of files){
+    if(Number.isInteger(value.face)){__fontpart(name,value.face,value.guid);continue}
     const bytes=typeof value==='string'?encoder.encode(value):value;
     __part(name,bytes.buffer,bytes.byteOffset,bytes.byteLength);
    }

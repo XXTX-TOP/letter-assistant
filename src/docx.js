@@ -30,7 +30,7 @@ function documentCRC(data){
  for(;j<data.length;j++)c=t[(c^data[j])&255]^(c>>>8);
  return c;
 }
-function makeDocx({esc,col,isHeading,picDimensions,levels},{logo,brandVectors,liftPaper,extra,footerXml,readFont,readExtraFont,hasOriginalFang,projectWriter,requestLogo,recordLogos,contractImages,packageWriter}){
+function makeDocx({esc,col,isHeading,picDimensions,levels},{logo,brandVectors,liftPaper,extra,footerXml,readFont,readExtraFont,hasOriginalFang,projectWriter,requestLogo,recordLogos,contractImages,packageWriter,packedFont}){
 async function zipPayload(data,compress){
  const size=data.length;
  const c=documentCRC(data);
@@ -106,8 +106,18 @@ function embeddedFace(i,guid,source,cache,personal=false){
  const ready=(async()=>{
   const raw=personal?await readExtraFont(fmt.faces.get('fang')):source;
   if(personal&&!raw)throw Error('个人仿宋文件不可用，请重新导入并核对。');
+  if(!raw&&packedFont)return packedFont(i,guid);
   const data=raw?new Uint8Array(raw):await readFont(i);
   const key=guid.replace(/-/g,'').match(/../g).reverse().map(h=>parseInt(h,16));
+  // A signed desktop package can supply the final ZIP member directly.
+  // Never apply this shortcut to a font selected by the user.
+  if(!raw&&!packageWriter&&data.length>32&&data[0]===70&&data[1]===68&&data[2]===70&&data[3]===49){
+   const header=new DataView(data.buffer,data.byteOffset,32),size=header.getUint32(4,true);
+   const packed=data.subarray(32);
+   if(!size||size>20000000||key.some((b,j)=>b!==data[16+j])||
+      (~documentCRC(packed)>>>0)!==header.getUint32(12,true))throw Error('内置字体校验失败，请检查软件安装。');
+   return {c:~header.getUint32(8,true),method:8,size,packed};
+  }
   for(let j=0;j<32;j++)data[j]^=key[j%16];
   return packageWriter?data:zipPayload(data,true);
  })();

@@ -72,6 +72,27 @@ struct Resource {
         if(!data)throw std::runtime_error("Cannot read resource");
     }
 };
+struct PackedFace:Resource {
+    uint32_t length=0,crc=0,packedCRC=0;
+    explicit PackedFace(int i):Resource(101+i){
+        if(i<0||i>1||size<=32||memcmp(data,"FDF1",4))throw std::runtime_error("内置字体头错误。");
+        memcpy(&length,data+4,4);memcpy(&crc,data+8,4);memcpy(&packedCRC,data+12,4);
+        if(length<32||length>20000000)throw std::runtime_error("内置字体大小错误。");
+    }
+    void verifyKey(std::string key)const{
+        key.erase(std::remove(key.begin(),key.end(),'-'),key.end());
+        if(key.size()!=32)throw std::runtime_error("无效的字体标识。");
+        for(int i=0;i<16;i++)if(std::stoul(key.substr((15-i)*2,2),nullptr,16)!=data[16+i])
+            throw std::runtime_error("文档与内置字体版本不一致。");
+    }
+    Bytes decode()const{
+        Bytes out(length);
+        if(tinfl_decompress_mem_to_mem(out.data(),out.size(),data+32,size-32,0)!=length||
+           mz_crc32(0,out.data(),length)!=crc)throw std::runtime_error("内置字体校验失败。");
+        for(int k=0;k<32;k++)out[k]^=data[16+k%16];
+        return out;
+    }
+};
 struct ZipBuilder {
     mz_zip_archive zip{};
     ZipBuilder(){
@@ -83,6 +104,12 @@ struct ZipBuilder {
         const auto ext=dot==std::string::npos?"":name.substr(dot+1);
         const int compression=ext=="odttf"?2:(ext=="xml"||ext=="rels"||ext=="svg")?4:0;
         if(!mz_zip_writer_add_mem(&zip,name.c_str(),ptr,n,compression))throw std::runtime_error("DOCX part");
+    }
+    void fontPart(const std::string& name,int index,const std::string& guid){
+        const PackedFace face(index);face.verifyKey(guid);
+        if(name!="word/fonts/font"+std::to_string(index+1)+".odttf"||
+           !mz_zip_writer_add_mem_ex(&zip,name.c_str(),face.data+32,face.size-32,nullptr,0,
+              MZ_ZIP_FLAG_COMPRESSED_DATA,face.length,face.crc))throw std::runtime_error("无法嵌入字体。");
     }
     Bytes finish(){
         void* ptr=nullptr;size_t n=0;
@@ -123,7 +150,7 @@ class Engine {
             }
             if(command==2&&count==1){
                 int id=index(c,a[0]);
-                if(id<101||id>110)throw std::runtime_error("Unknown asset");
+                if(id<103||id>110)throw std::runtime_error("Unknown asset");
                 Resource resource(id);return JS_NewArrayBufferCopy(c,resource.data,resource.size);
             }
             if(command==3&&count==1){
@@ -145,6 +172,9 @@ class Engine {
                 Command row;row.reserve(count);
                 for(int i=0;i<count;i++)row.push_back(wide(str(c,a[i])));
                 me.commands.emplace_back(std::move(row));return JS_UNDEFINED;
+            }
+            if(command==6&&count==3&&me.output){
+                me.output->fontPart(str(c,a[0]),index(c,a[1]),str(c,a[2]));return JS_UNDEFINED;
             }
             throw std::runtime_error("Unexpected native callback");
         }catch(const std::exception& e){return JS_ThrowInternalError(c,"%s",e.what());}
@@ -177,7 +207,7 @@ public:
             JS_SetContextOpaque(context,this);
             Value global(context,JS_GetGlobalObject(context));
             int number=0;
-            for(const char* name:{"__encode","__resource","__decode","__part","__emit"}){
+            for(const char* name:{"__encode","__resource","__decode","__part","__emit","__fontpart"}){
                 JS_SetPropertyStr(context,global.v,name,JS_NewCFunctionMagic(context,invoke,name,0,JS_CFUNC_generic_magic,++number));
             }
             Resource bundle(100);

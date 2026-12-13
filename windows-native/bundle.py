@@ -6,14 +6,16 @@ import json
 import shutil
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from distribution_fonts import check_distribution, LICENSES
+from distribution_fonts import LICENSES
 
 root=Path(__file__).resolve().parent.parent
 here=root/'windows-native'
 src=root/'src'
 out=root/'dist/windows-native'
 out.mkdir(exist_ok=True,parents=True)
-check_distribution()
+sys.path.insert(0, str(root/'packaging'))
+import font_payload
+font_payload.build(out)
 read=lambda f:f.read_text(encoding='utf-8')
 source=(here/'prefix.js').read_text(encoding='utf-8')+'\n'
 for part in ('layout','font-library','marks','letter','rectification','maintenance','request','daily',
@@ -32,7 +34,7 @@ assert '%%FACES%%' not in source
 (out/'shared.js').write_text(source,encoding='utf-8')
 version=json.loads(read(root/'.codex-plugin/plugin.json'))['version']
 (out/'version.h').write_text('#define LA_VERSION L"'+version+'"\n',encoding='utf-8')
-resources={100:out/'shared.js',101:root/'fonts/LetterFang.ttf',102:root/'fonts/Song.ttf',103:src/'logo.jpg',
+resources={100:out/'shared.js',101:out/'LetterFang.deflate',102:out/'Song.deflate',103:src/'logo.jpg',
  104:src/'assets/lift-paper.png',105:src/'assets/request-brand.jpg',106:src/'assets/record-brand.png',
  107:src/'assets/record-key.png',108:src/'assets/contract-service.jpg',109:src/'assets/contract-job.jpg',
  110:src/'assets/contract-watermark.jpg'}

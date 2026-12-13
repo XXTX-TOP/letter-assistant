@@ -21,7 +21,7 @@ inline String flate(const uint8_t* p,size_t n){
         throw std::runtime_error("无法压缩 PDF。");
     out.resize(cap);return out;
 }
-inline Bytes subset(Resource source,const std::vector<WORD>& glyphs){
+inline Bytes subset(const Bytes& source,const std::vector<WORD>& glyphs){
     if(glyphs.empty()||glyphs.size()>65535)return {};
     wchar_t folder[MAX_PATH+1]{};
     const UINT n=GetSystemDirectoryW(folder,MAX_PATH);
@@ -31,12 +31,12 @@ inline Bytes subset(Resource source,const std::vector<WORD>& glyphs){
     const auto fn=reinterpret_cast<decltype(&CreateFontPackage)>(GetProcAddress(dll,"CreateFontPackage"));
     unsigned char* data=nullptr;
     unsigned long capacity=0,written=0;
-    const bool ok=fn&&fn(source.data,source.size,&data,&capacity,&written,
+    const bool ok=fn&&fn(source.data(),DWORD(source.size()),&data,&capacity,&written,
         TTFCFP_FLAGS_SUBSET|TTFCFP_FLAGS_GLYPHLIST,0,TTFCFP_SUBSET,0,3,1,
         glyphs.data(),WORD(glyphs.size()),malloc,realloc,free,nullptr)==0;
     FreeLibrary(dll);
     std::unique_ptr<unsigned char,decltype(&free)> released(data,&free);
-    if(!ok||!data||written<12||written>capacity||written>=source.size)return {};
+    if(!ok||!data||written<12||written>capacity||written>=source.size())return {};
     return Bytes(data,data+written);
 }
 
@@ -117,11 +117,11 @@ class Writer {
         cmap+="endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend";
         const int uni=stream("",cmap);
         const int mapId=stream("/Filter /FlateDecode",flate(mapping.data(),mapping.size()));
-        Resource source(101+index);
+        auto source=PackedFace(index).decode();
         ids.push_back(0);
         const Bytes compactFont=subset(source,ids);
-        const uint8_t* data=compactFont.empty()?source.data:compactFont.data();
-        const size_t n=compactFont.empty()?source.size:compactFont.size();
+        const uint8_t* data=compactFont.empty()?source.data():compactFont.data();
+        const size_t n=compactFont.empty()?source.size():compactFont.size();
         int program=stream("/Length1 "+to_string(n)+" /Filter /FlateDecode",flate(data,n));
         String name=compactFont.empty()?"/":(index?"/XXTXSN+":"/XXTXFS+");
         name+=index?"LetterSong-Regular":"LetterFang-Regular";

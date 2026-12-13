@@ -19,8 +19,8 @@ struct Fonts {
     HANDLE installed[2]{};
     Fonts(){
         for(int i=0;i<2;i++){
-            const Resource asset(i+101);DWORD count=0;
-            installed[i]=AddFontMemResourceEx((void*)asset.data,asset.size,nullptr,&count);
+            auto asset=PackedFace(i).decode();DWORD count=0;
+            installed[i]=AddFontMemResourceEx(asset.data(),DWORD(asset.size()),nullptr,&count);
             if(!installed[i]||!count)throw std::runtime_error("无法加载内置字体。");
         }
     }
