@@ -94,18 +94,43 @@ const textMarks=(()=>{
   visit(list,a,b,(_i,_j,f)=>{if(!(f&bit)&&(!base||f&(bit<<2)))enabled=false});
   return b>a&&enabled;
  }
+ // Copy the interval list, not every preceding range. An earlier draft,
+ // undo entry or in-flight worker snapshot may still point at those ranges.
+ function rewrite(list,a,b,delta,insert){
+  list=list||[];
+  const first=firstAfter(list,a),out=list.slice(0,first);
+  function append(i,j,f,c,id,unchanged){
+   if(i>=j||!f&&!c&&!id)return;
+   const n=out.length-1,prev=out[n];
+   if(prev&&prev[1]===i&&prev[2]===f&&prev[3]===c&&prev[4]===id){
+    out[n]=range(prev[0],j,f,c,id);
+   }else out.push(unchanged||range(i,j,f,c,id));
+  }
+  const left=list[first];
+  if(left&&left[0]<a)append(left[0],a,left[2],left[3],left[4]);
+  insert(append);
+  const next=a===b?first:firstAfter(list,b);
+  for(let k=next;k<list.length;k++){
+   const r=list[k],i=Math.max(r[0],b);
+   append(i+delta,r[1]+delta,r[2],r[3],r[4],!delta&&r[0]===i?r:null);
+   if(!delta&&k===next){
+    // Only the first untouched suffix interval can join the replacement.
+    for(let j=k+1;j<list.length;j++)out.push(list[j]);
+    break;
+   }
+  }
+  return out;
+ }
  function set(list,a,b,cmd,value,base=false){
-  const out=clip(list,0,a,0);
   const bit=cmd==='bold'?1:cmd==='underline'?2:0;
   const remove=bit&&on(list,a,b,bit,base);
-  visit(list,a,b,(i,j,f,c,id)=>{
+  return rewrite(list,a,b,0,add=>visit(list,a,b,(i,j,f,c,id)=>{
    if(bit)f=(f&~(bit|(bit<<2)))|(remove?(base?bit<<2:0):bit);
    else if(cmd==='color'&&validColor(value))c=value;
    else if(cmd==='font'&&(value===''||faces.valid(value)))id=value||undefined;
    else if(cmd==='clear'){f=0;c='';id=undefined}
-   out.push(range(i,j,f,c,id));
-  });
-  return compact(out.concat(clip(list,b,Infinity,0)));
+   add(i,j,f,c,id);
+  }));
  }
  function edit(list,old,next,typing=null,selection=null){
   if(old===next||!list?.length&&!typing)return list||[];
@@ -119,10 +144,16 @@ const textMarks=(()=>{
   }
   if(at&&/[\ud800-\udbff]/.test(next[at-1]))at--;
   if(tail&&/[\udc00-\udfff]/.test(next[next.length-tail]))tail--;
-  const out=clip(list,0,at,0),end=next.length-tail;
-  const style=typing||list?.find(([a,b])=>a<=at&&b>=old.length-tail&&(at>a||old.length-tail>at));
-  if(style&&end>at)out.push(range(at,end,style[2],style[3],style[4]));
-  return compact(out.concat(clip(list,old.length-tail,Infinity,next.length-old.length)));
+  const stop=old.length-tail,end=next.length-tail;
+  if(!typing&&at>list[list.length-1][1])return list;
+  // Insertions inherit the range on the left. A replacement must lie
+  // inside a single existing range to inherit its formatting.
+  const r=!typing&&list[firstAfter(list,stop===at?at-1:at)];
+  const style=typing||(r&&r[0]<=at&&r[1]>=stop&&(at>r[0]||stop>at)?r:null);
+  if(!typing&&style&&stop===end)return list;
+  return rewrite(list,at,stop,next.length-old.length,add=>{
+   if(style&&end>at)add(at,end,style[2],style[3],style[4]);
+  });
  }
  function format(s,list,plain,styled,offset=0){
   if(!list?.length)return plain(s);
