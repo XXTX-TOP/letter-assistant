@@ -72,7 +72,7 @@ function makeSheetFields({input,changedDoc,choose}){
   add.onclick=()=>{if(!window.letterPeers?.guard('协作时暂不添加现场照片。请先保留本机草稿并结束协作。'))picker.click()};
   picker.onchange=async()=>{
    const files=Array.from(picker.files);picker.value='';
-   if(!files.length||pending)return;
+   if(!files.length||pending||window.letterPeers?.guard('请结束协作后再更换图片。'))return;
    if(files.length+q.photos.length>api.photoCount)return notify('最多添加 '+api.photoCount+' 张图片。');
    if(files.some(f=>f.size>20*1024*1024)||files.reduce((n,f)=>n+f.size,0)+q.photos.reduce((n,f)=>n+f.url.length*.75,0)>api.photoBytes-400)
     return notify('单张照片请控制在 20 MB 内，合计不超过 70 MB。');

@@ -68,11 +68,15 @@ private final class PeerProcess: @unchecked Sendable {
         var buffer=Data()
         do {
             while let packet=try file.read(upToCount:64*1024), !packet.isEmpty {
+                // Scan only newly read bytes. A large message split across pipe
+                // reads used to scan every intermediate prefix again.
+                var scan=buffer.endIndex
                 buffer.append(packet)
-                while let newline=buffer.firstIndex(of:10) {
+                while let newline=buffer[scan...].firstIndex(of:10) {
                     guard buffer.distance(from:buffer.startIndex,to:newline) <= Self.largest,
                           let line=String(data:buffer[..<newline],encoding:.utf8) else {return}
                     buffer.removeSubrange(buffer.startIndex...newline)
+                    scan=buffer.startIndex
                     guard capacity.wait(timeout:.now()+12) == .success else {return}
                     deliver(line,{[capacity] in capacity.signal()})
                 }

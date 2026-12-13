@@ -31,30 +31,33 @@ window.letterPeers=(()=>{
  const share=action('共享当前文稿',()=>start('host'),'primary'),browse=action('查找同网邀请',()=>start('browse'));
  share.id='peerHost';browse.id='peerBrowse';
  setup.append(label,person,note('双方接入同一局域网，核对设备和数字后共同编辑。只共享这一份文稿，不公开草稿箱、原件或台账。'),
-              share,browse,note('仅支持文字与表格。请先保存重要资料，结束协作后再添加照片。参与者可在本机保留副本。'));
+              share,browse,note('支持文字、表格与已有照片。共享期间可编辑图注和问题，调整照片或附页顺序请先结束共享。参与者可在本机保留副本。'));
  const refresh=action('刷新网络',()=>send({cmd:'refresh'}),'link');
  const leave=action('结束共享',()=>stop(false),'peerDanger');leave.id='peerLeave';
  foot.append(refresh,leave);foot.hidden=true;
+ let media=null,transferLabel='',preparing=false;
  let current=null,joined=false,starting=false,closing=false,applying=false,ime=false,serial=0,seen='',template='';
  let pendingEdit=false,sendTimer,focusTimer,lastField='',deferred=null,showTimer,showHistory=false,historyTimer,entries=[];
  let drawing=0,lastSummary='',lastView='',latest='',invalid='';
  const documentNow=()=>projectUI.active?projectUI.get():getDraft();
  const running=()=>!!current||starting||closing;
  const printing=()=>!!pdfPosition||document.body.classList.contains('preparingPrint')||$('export').disabled||$('printPdf').disabled;
- const unsettled=()=>ime||pendingEdit||current?.dirty||current?.conflicts.length||serial>(current?.serial||0)||deferred;
- const summary=()=>closing?'正在退出协作':starting?'正在连接':current?(invalid?'请检查填写内容':pendingEdit?'正在同步':peer.status(current)):'';
+ const unsettled=()=>preparing||media?.busy||ime||pendingEdit||current?.dirty||current?.conflicts.length||serial>(current?.serial||0)||deferred;
+ const summary=()=>closing?'正在退出协作':transferLabel?transferLabel:starting?'正在连接':current?(invalid?'请检查填写内容':pendingEdit?'正在同步':peer.status(current)):'';
  function trouble(t){
   messages.textContent=t;messages.hidden=!t;
   if(t&&panel.hidden)notify(t);
  }
  function reset(){
   clearTimeout(sendTimer);clearTimeout(showTimer);clearTimeout(historyTimer);historyTimer=0;clearTimeout(focusTimer);
+  media?.close();media=null;transferLabel='';preparing=false;
   current=deferred=null;pendingEdit=joined=closing=starting=showHistory=false;
   serial=0;latest=template=lastView=invalid=seen=lastField='';entries=[];redraw();
  }
+ const post=data=>Promise.resolve(bridge.postMessage(JSON.stringify(data)));
  function send(data){
   try{
-   Promise.resolve(bridge.postMessage(JSON.stringify(data))).catch(e=>failed(e,data.cmd));
+   post(data).catch(e=>failed(e,data.cmd));
   }catch(e){failed(e,data.cmd)}
  }
  function failed(e,cmd){
@@ -67,15 +70,25 @@ window.letterPeers=(()=>{
   if(running()||document.body.classList.contains('reading')||!ready()||printing())return;
   const name=person.value.trim();if(!name){person.focus();return trouble('请填写本次协作使用的显示名。')}
   try{
-   const draft=cmd==='host'?peer.wire(documentNow()):undefined;
+   const draft=cmd==='host'?peer.check(documentNow(),true):undefined;
+   const attached=roomPhotos(post,t=>{if(media===attached){transferLabel=t;redraw()}},receiveDraft,
+    t=>{if(media===attached&&!closing){trouble(t||'照片传输中断，已保留本机稿。');stop(true)}});
    if(draft){
     template=peer.heading(draft);
-    if(!confirm('共享当前“'+peer.heading(draft).split(' · ')[0]+'”的全部文字和表格？你将逐台确认加入的电脑。'))return;
-    joined=true;
+    const scope=attached.notice(draft);
+    if(!confirm('共享当前“'+template.split(' · ')[0]+'”的全部文字和表格？'+scope+'你将逐台确认加入的电脑。'))return;
+    preparing=true;
    }
+   media=attached;
    try{localStorage.setItem(nameKey,name)}catch{}
-   starting=true;trouble('');redraw();send({cmd,name,draft});
-  }catch(e){trouble(e.message||'请检查草稿中的内容和格式。')}
+   starting=true;trouble('');redraw();
+   const command={cmd,name,media:true};
+   if(draft)media.host(command,draft).catch(err=>{
+    if(media!==attached||closing)return;
+    trouble(err.message||'共享准备失败，文稿保留在本机。');stop(true);
+   });
+   else send(command);
+  }catch(e){if(starting)reset();trouble(e.message||'请检查草稿中的内容和格式。')}
  }
  function stop(force){
   if(!running()||closing)return;
@@ -83,7 +96,7 @@ window.letterPeers=(()=>{
    if(!confirm(unsettled()?'还有未同步的修改或冲突。退出会保留当前本机内容，其他人可能看不到这些修改。继续退出吗？':
       current?.mode==='host'?'结束所有人的共享？本次修改记录将关闭，各自保留本机草稿。':'退出协作并保留本机草稿？本次修改记录将关闭。'))return;
   }
-  closing=true;redraw();send({cmd:'stop'});
+  media?.close();closing=true;redraw();send({cmd:'stop'});
  }
  function guard(message='协作期间请先保存本机草稿，再结束协作并切换文稿。'){
   if(applying||!running())return false;
@@ -113,8 +126,8 @@ window.letterPeers=(()=>{
    bar.title=str;bar.classList.toggle('warning',!!(s?.conflicts.length||invalid||s?.pending.length||s?.phase==='offline'));
   }
   if(panel.hidden)return;
-  setup.hidden=running();foot.hidden=!running();leave.disabled=refresh.disabled=closing||starting;
-  if(!s){room.replaceChildren();activity.replaceChildren();title.textContent=caption||'同网协作';return}
+  setup.hidden=running();foot.hidden=!running();refresh.disabled=closing||starting||!!transferLabel;leave.disabled=closing;
+  if(!s){leave.textContent='取消';room.replaceChildren();activity.replaceChildren();title.textContent=caption||'同网协作';return}
   title.textContent=s.mode==='browse'?'附近的邀请':s.mode==='host'?'我发起的共享':'已选文稿';
   leave.textContent=s.mode==='host'?'结束共享':s.mode==='browse'?'停止查找':'退出协作';
   // Preserve keyboard focus and scrolling during routine transfer counters.
@@ -185,7 +198,9 @@ window.letterPeers=(()=>{
   activity.replaceChildren(...list);
  }
  function changed(){
-  if(!joined||applying||closing)return;
+  if(applying||closing)return;
+  if(preparing){pendingEdit=true;return}
+  if(!joined)return;
   pendingEdit=true;clearTimeout(sendTimer);
   if(!ime)sendTimer=setTimeout(flush,100);
   redraw();
@@ -193,7 +208,7 @@ window.letterPeers=(()=>{
  function flush(){
   if(!pendingEdit||ime||!joined||closing)return;
   try{
-   const draft=peer.match(peer.wire(documentNow()),template);
+   const draft=peer.match(media.wire(documentNow()),template);
    if(invalid){invalid='';trouble('')}
    pendingEdit=false;deferred=null;
    send({cmd:'edit',draft,serial:++serial,seen});
@@ -235,7 +250,7 @@ window.letterPeers=(()=>{
   }
   applying=true;
   try{
-   const d=peer.check(e.draft);
+   const d=media.unpack(e.draft);
    if(joined){
     peer.match(d,template);peer.match(documentNow(),template);applyEdit(d);
    }else{
@@ -257,10 +272,19 @@ window.letterPeers=(()=>{
   if(closing)return;
   try{
    const e=JSON.parse(line);
-   if(e.event==='draft'){receiveDraft(e);return}
+   if(e.event==='chunk'){media.chunk(e);return}
+   if(e.event==='draft'){
+    if(!joined&&!preparing&&media.receive(e))return;
+    receiveDraft(e);return;
+   }
    if(e.event==='status'){
     const alert=(e.pending.length&&!current?.pending.length)||(e.conflicts.length&&!current?.conflicts.length);
     starting=false;current=e;
+    if(preparing&&e.mode==='host'){
+     preparing=false;joined=true;
+     if(pendingEdit)changed();
+    }
+    media.status(e);
     if(alert&&panel.hidden){
      panel.hidden=false;entry.setAttribute('aria-expanded','true');lastView='';
     }
@@ -304,7 +328,9 @@ window.letterPeers=(()=>{
   if(!running()||applying)return;
   const b=e.target.closest('button');
   if(!b)return;
-  if(b.matches('#export,#printPdf,#blankForm')&&joined&&unsettled()){
+  if(b.matches('#materials button,#wfPhotos button,#wfAddPic')){
+   notify('协作中照片与点位已锁定。可以修改说明和整改要求，结束协作后可调整照片。');
+  }else if(b.matches('#export,#printPdf,#blankForm')&&(joined||preparing)&&unsettled()){
    notify('请等待同步完成或先处理冲突。仍可保存本机草稿。');
   }else if(!b.matches('#fresh,#open,#importWord,#shelfButton,#filingButton,#dailyNext,#dailyRoll,#wfFresh,#anotherRequest')||!guard())return;
   e.preventDefault();e.stopImmediatePropagation();

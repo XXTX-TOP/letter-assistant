@@ -20,6 +20,11 @@ const wordLetter=(()=>{
  async function extract(model,pic){
   const bin=await model.pkg.resource(pic.path,20*1024*1024);
   if(model.released)return null;
+  const info=pictureInfo(bin);if(!info)return null;
+  const {type,w,h}=info,blob=new Blob([bin],{type:'image/'+type});
+  const item={blob,w,h};model.images.set(pic.path,item);return item;
+ }
+ function pictureInfo(bin){
   const png=bin.length>=24&&[137,80,78,71,13,10,26,10].every((x,i)=>x===bin[i]);
   const jpg=bin[0]===255&&bin[1]===216&&bin[2]===255;
   if(!png&&!jpg)return null;
@@ -39,8 +44,7 @@ const wordLetter=(()=>{
    }
   }
   if(!w||!h||w*h>45000000||Math.max(w,h)>30000)return null;
-  const blob=new Blob([bin],{type:png?'image/png':'image/jpeg'});
-  const item={blob,w,h};model.images.set(pic.path,item);return item;
+  return {type:png?'png':'jpeg',w,h};
  }
  function release(m){
   if(!m)return;
@@ -248,5 +252,5 @@ const wordLetter=(()=>{
   d.body=before.join('\n');d.afterTable=after.join('\n');d.confirmation=confirm.join('\n');
   return projectDocs.normalize(d);
  }
- return {image,release,parseText,parsePastedLetter,convert,dateNotes,requestDraft};
+ return {image,pictureInfo,release,parseText,parsePastedLetter,convert,dateNotes,requestDraft};
 })();

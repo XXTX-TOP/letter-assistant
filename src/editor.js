@@ -64,6 +64,14 @@ window.addEventListener('pagehide',()=>{if(revision)remember()});
 function ready(){if(pending){notify('图片正在载入，请稍候。');return false}return true}
 function receiveLetterEdit(d){
  const prior=getDraft();
+ if(blocks.length!==d.blocks.length)throw Error('附页结构有变化，请重新共享。');
+ for(let i=0;i<blocks.length;i++){
+  const item=blocks[i],next=d.blocks[i],el=$('materials').children[i];
+  for(const key of ['trade','place','drawing','problem','advice','caption'])if(item[key]!==next[key]){
+   item[key]=next[key];
+   const input=el?.querySelector('[data-k="'+key+'"]');if(input)input.value=item[key];
+  }
+ }
  if(JSON.stringify(d.marks)!==JSON.stringify(prior.marks)||JSON.stringify(d.typography)!==JSON.stringify(prior.typography)||
     Object.keys(prior.marks||{}).some(k=>textMarks.lookup(d,k)!==textMarks.lookup(prior,k)))formatUI.load(d,false);
  for(const k of ids)if(d[k]!==prior[k])$(k).value=d[k];
@@ -141,6 +149,7 @@ function showBlocks(){
   const picker=el.querySelector('[type=file]');
   el.querySelector('.pick').onclick=()=>picker.click();
   picker.onchange=async()=>{
+   if(window.letterPeers?.guard('请结束协作后再更换图片。')){picker.value='';return}
    if(picker.files.length>2-b.pics.length){picker.value='';return notify('每组最多两张，请分组添加。')}
    const list=Array.from(picker.files);picker.value='';
    let sum=blocks.flatMap(x=>x.pics).reduce((a,p)=>a+p.url.length*.75,0);

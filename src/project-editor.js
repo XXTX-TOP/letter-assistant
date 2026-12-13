@@ -527,7 +527,10 @@ projectUI=(()=>{
   if(!active()||d.kind!==kind)throw Error('当前文种已变更。');
   const prior=get();
   const complex=['contract','request','job','rect','daily','sheet','rows','headers'];
-  const layoutChanged=complex.some(k=>JSON.stringify(d[k])!==JSON.stringify(prior[k]));
+  // Picture slots are immutable for the room. Keep megabytes of data URLs
+  // out of the text comparison and preserve existing preview object URLs.
+  const comparable=(value,k)=>k==='sheet'&&value?.photos?{...value,photos:undefined}:value;
+  const layoutChanged=complex.some(k=>JSON.stringify(comparable(d[k],k))!==JSON.stringify(comparable(prior[k],k)));
   if(layoutChanged){
    const folded=[...form.querySelectorAll('details')].map(el=>el.open);
    const paste=$('pasteText').value,hidden=$('paster').hidden;

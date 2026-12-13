@@ -22,9 +22,9 @@ const peerPresentation=(()=>{
   return busy?busy.name+' · '+busy.field:s.people.length+' 人在线';
  };
  const compact=({before,after,name})=>name+'　'+before+' → '+after;
- function check(doc){
+ function check(doc,media=false){
   if(!doc||typeof doc!=='object')throw Error('请先打开文书。');
-  if(doc.blocks?.length||doc.sheet?.photos?.length)throw Error('本次协作限纯文字与表格。照片及附页请用原稿单独保存。');
+  if(!media&&(doc.blocks?.length||doc.sheet?.photos?.length))throw Error('当前客户端不支持共享附页和现场照片。');
   if(doc.format===docs.format)return docs.normalize(doc);
   const accepted=new Set([...Object.keys(letter.defaults()),'level','blocks','version','sync','embed','marks','typography']);
   if(Object.keys(doc).some(k=>!accepted.has(k))||typeof doc.embed!=='boolean')throw Error('当前版本不支持共享此函件字段。');
@@ -32,8 +32,13 @@ const peerPresentation=(()=>{
  }
  // Do not synchronize derived values. Concurrent changes to a total and
  // its numerator would invent conflicts (and a spurious imported balance).
- function wire(raw){
-  const d=check(raw);
+ function mapPictures(doc,transform){
+  if(doc.blocks?.length)return {...doc,blocks:doc.blocks.map(b=>({...b,pics:b.pics.map(transform)}))};
+  if(doc.sheet?.photos?.length)return {...doc,sheet:{...doc.sheet,photos:doc.sheet.photos.map(transform)}};
+  return doc;
+ }
+ function wire(raw,transform){
+  const d=transform?mapPictures(check(raw,true),transform):check(raw);
   if(d.daily){
    const q={...d.daily};
    for(const k of ['rate','open','partial','urgentOpen'])delete q[k];
@@ -61,6 +66,6 @@ const peerPresentation=(()=>{
   const up=(s.out/1024).toFixed(1),down=(s.in/1024).toFixed(1);
   return '版本 '+s.rev+'   ·   已发 '+up+' KB   ·   收到 '+down+' KB';
  }
- return {name,member,status,compact,check,wire,match,move,heading,description};
+ return {name,member,status,compact,check,wire,mapPictures,match,move,heading,description};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=peerPresentation;

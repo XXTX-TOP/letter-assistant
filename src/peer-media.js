@@ -1,0 +1,127 @@
+// One instance per explicit room. Neither the lookup tables nor uncommitted
+// downloads outlive the session. Decouple data-URL and native network framing.
+function roomPhotos(post,progress,accept,fail){
+ const step=192*1024,encoded=step/3*4;
+ const byHash=new Map(),byURL=new Map(),refs=new Map();
+ const pictures=d=>d.blocks?.flatMap(b=>b.pics)||d.sheet?.photos||[];
+ const mb=n=>(n/1048576).toFixed(2)+' MB';
+ let online=false,transfer=null,alive=true,timer=0;
+ const ensure=ok=>{if(!ok)throw Error('照片尺寸、内容或顺序无法核验。当前本机文稿已保留。')};
+ const shape=(a,b)=>a?.type===b.type&&(a.w===b.w&&a.h===b.h||a.w===b.h&&a.h===b.w);
+ const matches=(a,b)=>a?.sha===b.sha&&a.w===b.w&&a.h===b.h&&a.type===b.type&&a.size===b.size;
+ function notice(d){
+  const all=pictures(d),urls=new Set(all.map(p=>p.url));
+  const sum=[...urls].reduce((n,s)=>n+Math.floor((s.length-s.indexOf(',')-1)*.75),0);
+  return all.length?'含 '+all.length+' 处照片，约 '+mb(sum)+'。将发送原图，可能含拍摄时间和位置信息。请确认可以共享。':
+   d.blocks?.length?'将同时共享 '+d.blocks.length+' 组附页。':'';
+ }
+ function wire(d){
+  return peerPresentation.wire(d,p=>{
+   const r=byURL.get(p.url);
+   ensure(r&&p.w===r.w&&p.h===r.h);
+   return r;
+  });
+ }
+ function unpack(d){
+  const draft=peerPresentation.mapPictures(d,r=>{
+   ensure(matches(refs.get(r.sha),r)&&byHash.has(r.sha));return byHash.get(r.sha);
+  });
+  return peerPresentation.check(draft,true);
+ }
+ // Compute each content digest once and feed the native pipe with backpressure.
+ // Never put original bytes in a draft change or the revision history.
+ async function host(command,d){
+  const all=pictures(d);
+  for(const [index,p] of all.entries()){
+   if(!alive)return;
+   if(byURL.has(p.url))continue;
+   progress('校验原图 '+(index+1)+' / '+all.length);
+   const bin=from64(p.url),type=p.url.startsWith('data:image/png;')?'png':'jpeg';
+   ensure(bin.length<=20*1024*1024&&shape(wordLetter.pictureInfo(bin),{...p,type}));
+   const sha=await filing.digest(new Blob([bin]));
+   if(!alive)return;
+   const r={sha,type,size:bin.length,w:p.w,h:p.h};
+   ensure(!refs.has(sha)||matches(refs.get(sha),r));
+   byURL.set(p.url,r);refs.set(sha,r);byHash.set(sha,p);
+  }
+  if(!alive)return;
+  await post({...command,draft:wire(d)});
+  let count=0;
+  for(const [sha,p] of byHash){
+   const s=p.url.slice(p.url.indexOf(',')+1);
+   progress('准备共享照片 '+(++count)+' / '+byHash.size);
+   for(let i=0,offset=0;i<s.length;i+=encoded,offset+=step){
+    if(!alive)return;
+    await post({cmd:'attach',key:sha,offset,bytes:s.slice(i,i+encoded)});
+   }
+  }
+  if(alive)progress('');
+ }
+ function receive(e){
+  const all=pictures(e.draft);
+  if(!all.length)return false;
+  ensure(!transfer&&!byHash.size&&all.length<=160);
+  let total=0;
+  for(const r of all){
+   ensure(/^[0-9a-f]{64}$/.test(r.sha)&&['jpeg','png'].includes(r.type)&&Number.isInteger(r.size)&&
+    r.size>0&&r.size<=20*1024*1024&&Number.isInteger(r.w)&&Number.isInteger(r.h)&&r.w>0&&r.h>0&&
+    Math.max(r.w,r.h)<=30000&&r.w*r.h<=45000000);
+   if(refs.has(r.sha))ensure(matches(refs.get(r.sha),r));
+   else{refs.set(r.sha,r);total+=r.size}
+  }
+  ensure(total<=75*1024*1024);
+  if(!confirm('这份共享文稿包含 '+refs.size+' 张原图，共 '+mb(total)+'。接收并核验照片？核验完成后再确认打开文稿。')){
+   fail('已取消接收，当前文稿未更改。');return true;
+  }
+  transfer={e,images:[...refs.values()],i:0,parts:[],offset:0,complete:0,total,waiting:false,checking:false};
+  request();
+  return true;
+ }
+ function status(s){
+  online=s.mode==='guest'&&s.phase==='online';
+  if(!transfer)return;
+  if(!online){
+   transfer.waiting=false;
+   if(s.phase==='ended'){fail('共享已结束，未接收完整文稿。');return}
+   progress('照片传输暂停 · 等待重连');
+  }else request();
+ }
+ function request(){
+  const t=transfer;
+  if(!alive||!t||!online||t.waiting||t.checking||timer)return;
+  t.waiting=true;
+  progress('接收照片 '+Math.floor(100*(t.complete+t.offset)/t.total)+'%');
+  post({cmd:'fetch',key:t.images[t.i].sha,offset:t.offset}).catch(err=>{if(alive)fail(err.message)});
+ }
+ async function chunk(e){
+  try{
+   const t=transfer;ensure(t&&t.waiting);
+   const r=t.images[t.i],length=Math.min(step,r.size-t.offset);
+   ensure(e.key===r.sha&&e.offset===t.offset&&typeof e.bytes==='string'&&e.bytes.length===Math.ceil(length/3)*4);
+   t.parts.push(e.bytes);t.offset+=length;t.waiting=false;
+   if(t.offset===r.size){
+    t.checking=true;
+    const url='data:image/'+r.type+';base64,'+t.parts.join('');
+    t.parts.length=0;
+    const data=from64(url);
+    ensure(data.length===r.size&&shape(wordLetter.pictureInfo(data),r));
+    ensure(await filing.digest(new Blob([data]))===r.sha);
+    if(!alive)return;
+    const img=new Image();img.src=url;await img.decode();
+    if(!alive)return;
+    ensure(img.naturalWidth===r.w&&img.naturalHeight===r.h);
+    byHash.set(r.sha,{url,w:r.w,h:r.h});byURL.set(url,r);
+    t.complete+=t.offset;t.offset=0;t.i++;t.checking=false;
+    if(t.i===t.images.length){
+     transfer=null;progress('');accept(t.e);return;
+    }
+   }
+   // Keep enough control-frame budget for typing, presence and reconnects.
+   timer=setTimeout(()=>{timer=0;request()},6);
+  }catch(err){if(alive)fail(err.message)}
+ }
+ function close(){
+  alive=false;clearTimeout(timer);byHash.clear();byURL.clear();refs.clear();transfer=null;
+ }
+ return {notice,host,wire,unpack,receive,status,chunk,close,get busy(){return !!transfer}};
+}

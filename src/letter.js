@@ -37,6 +37,9 @@ function picDimensions(b,pic,geo){
  const pair=b.pics.length===2,cell=b.kind==='point';
  return imageFit(pic,((geo.width/20-(cell?16:0))-(pair?6:0))/(pair?2:1),cell?188:(pair?244:345));
 }
+// A letter can be validated on every synchronized text change. Cache only
+// the immutable data URL, and recheck it whenever the property is replaced.
+const checkedLetterImages=new WeakMap();
 function validateDraft(d){
  letterMarks.validate(d);
  if(d?.version!==1||typeof d.sync!=='boolean'||!levels.includes(d.level)||!['both','one'].includes(d.mode)||!['auto','colon','zhi'].includes(d.salute)||!Array.isArray(d.blocks)||d.blocks.length>80)throw Error();
@@ -53,7 +56,8 @@ function validateDraft(d){
   if(!['photo','point'].includes(b.kind)||!Array.isArray(b.pics)||b.pics.length>2)throw Error();
   for(const k of ['caption','trade','drawing','place','problem','advice'])if(typeof b[k]!=='string'||b[k].length>5000)throw Error();
   for(const p of b.pics){
-   if(!Number.isInteger(p.w)||!Number.isInteger(p.h)||p.w<=0||p.h<=0||p.w>60000||p.h>60000||typeof p.url!=='string'||!/^data:image\/(png;base64,iVBORw0KGgo|jpeg;base64,\/9j\/)[a-zA-Z0-9+/]+={0,2}$/.test(p.url))throw Error();
+   if(!Number.isInteger(p.w)||!Number.isInteger(p.h)||p.w<=0||p.h<=0||p.w>60000||p.h>60000||typeof p.url!=='string'||checkedLetterImages.get(p)!==p.url&&!/^data:image\/(png;base64,iVBORw0KGgo|jpeg;base64,\/9j\/)[a-zA-Z0-9+/]+={0,2}$/.test(p.url))throw Error();
+   checkedLetterImages.set(p,p.url);
   }
  }
  if(!['standard','high','classic'].includes(d.footerMode))d.footerMode='standard';

@@ -143,7 +143,7 @@ func TestPictureValidation(t *testing.T) {
 		}
 	}
 }
-func BenchmarkBinaryPhotoPiece(b *testing.B) {
+func BenchmarkSharedBinaryPhotoPiece(b *testing.B) {
 	m := packet{Type: "chunk", Hash: strings.Repeat("a", 64), Binary: bytes.Repeat([]byte{1}, pieceSize)}
 	b.SetBytes(pieceSize)
 	b.ReportAllocs()
