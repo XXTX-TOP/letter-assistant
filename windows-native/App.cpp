@@ -16,7 +16,8 @@ constexpr wchar_t WORD_TYPE[]=L"可编辑 Word 文档 (*.docx)\0*.docx\0\0";
 constexpr wchar_t PDF_TYPE[]=L"PDF 文档 (*.pdf)\0*.pdf\0\0";
 struct Field {
     HWND label=nullptr,edit=nullptr;
-    Text path;
+    Text path,append;
+    std::vector<Text> choices;
     int top=0,height=0,rows=0;
     bool changed=false;
 };
@@ -52,7 +53,7 @@ class Workspace {
             AppendMenuW(bar,MF_POPUP,(UINT_PTR)m,title);
         };
         group(L"文件(&F)",{{NEW_DOC,L"新建当前文种\tCtrl+N"},{OPEN_DOC,L"打开草稿…\tCtrl+O"},
-          {SAVE_DOC,L"另存草稿…\tCtrl+S"},{RECENT_DOC,L"本机草稿文件夹"},{0,L""},{CHECK_DOC,L"检查填写"},
+          {SAVE_DOC,L"另存草稿…\tCtrl+S"},{RECENT_DOC,L"本机草稿文件夹"},{OPEN_HISTORY,L"历史草稿文件夹"},{0,L""},{CHECK_DOC,L"检查填写"},
           {WORD_DOC,L"导出 Word…\tCtrl+Shift+S"},{PDF_DOC,L"导出 PDF…\tCtrl+P"},{ARCHIVE,L"导出存档"},
           {0,L""},{EXIT_APP,L"退出\tAlt+F4"}});
         group(L"编辑(&E)",{{UNDO_EDIT,L"撤销输入\tCtrl+Z"},{CUT_EDIT,L"剪切\tCtrl+X"},{COPY_EDIT,L"复制\tCtrl+C"},
@@ -82,6 +83,9 @@ class Workspace {
                     return SendMessageW(app.win,msg,w,l);
                 if(msg==WM_ERASEBKGND){
                     auto r=client(h);FillRect((HDC)w,&r,app.ui.paper);return 1;
+                }
+                if(msg==WM_PRINTCLIENT){
+                    auto r=client(h);FillRect((HDC)w,&r,app.ui.paper);return 0;
                 }
                 if(msg==WM_PAINT){
                     PAINTSTRUCT ps{};auto dc=BeginPaint(h,&ps);FillRect(dc,&ps.rcPaint,app.ui.paper);EndPaint(h,&ps);return 0;
@@ -140,7 +144,7 @@ class Workspace {
         ui.add(win,L"BUTTON",L"嵌入字体",EMBED,WS_TABSTOP|BS_AUTOCHECKBOX,ui.caption);
         label(PROOF,L"实时预览",ui.strong);
         label(STATUS,L"就绪",ui.caption);
-        label(AUTHOR,L"熊世洁    xxtxtop@gmail.com    v" LA_VERSION,ui.caption);
+        label(AUTHOR,L"作者  熊世洁    xxtxtop@gmail.com    v" LA_VERSION,ui.caption);
         panel=control(win,L"STATIC",L"",FORM_PANEL,WS_CLIPCHILDREN|WS_VSCROLL,WS_EX_CONTROLPARENT);
         view=control(win,L"STATIC",L"",PREVIEW,WS_VSCROLL);
         SetWindowSubclass(panel,pane,FORM_PANEL,(DWORD_PTR)this);
@@ -195,7 +199,8 @@ class Workspace {
     }
     void updateProof(){
         auto& b=canvas.book;
-        Text label=L"实时预览    A4  ·  "+std::to_wstring(b.pages.size())+L" 页    "+
+        Text sheet=std::abs(std::min(b.width,b.height)-11906)<10?L"A4":L"原稿";
+        Text label=L"实时预览    "+sheet+L"  ·  "+std::to_wstring(b.pages.size())+L" 页    "+
             std::to_wstring(integer(canvas.scale*144000./ui.dpi))+L"%";
         if(!b.warning.empty())label=b.warning;
         SetWindowTextW(get(PROOF),label.c_str());
@@ -222,7 +227,10 @@ class Workspace {
                 else SetWindowPos(h,nullptr,px(19),std::clamp(start,-20000,20000),w,height,flags);
             };
             if(f.label)set(f.label,y,px(24));
-            if(f.edit){int before=f.label?px(27):0;set(f.edit,y+before,f.height-before);}
+            if(f.edit){
+                int before=f.label?px(27):0;
+                set(f.edit,y+before,f.choices.empty()?f.height-before:px(350));
+            }
         }
         if(batch)EndDeferWindowPos(batch);
         InvalidateRect(panel,nullptr,TRUE);
@@ -259,15 +267,29 @@ class Workspace {
                                header?ui.heading:ui.strong);
                 if(!header){
                     f.path=a.at(1);f.rows=std::clamp(number(a.at(4)),1,20);
+                    if(a.size()>7){
+                        f.edit=ui.add(panel,L"COMBOBOX",L"",FIELD_START+int(fields.size()),
+                             CBS_DROPDOWNLIST|CBS_HASSTRINGS|WS_TABSTOP|WS_VSCROLL,ui.normal);
+                        std::wistringstream keys(a.at(6)),labels(a.at(7));Text key,title;
+                        int initial=-1;
+                        while(std::getline(keys,key,L'\n')&&std::getline(labels,title,L'\n')){
+                            if(key==a.at(3))initial=int(f.choices.size());
+                            SendMessageW(f.edit,CB_ADDSTRING,0,(LPARAM)title.c_str());
+                            f.choices.push_back(key);
+                        }
+                        SendMessageW(f.edit,CB_SETCURSEL,initial,0);
+                    }else{
                     auto flags=WS_TABSTOP|ES_NOHIDESEL|(f.rows>1?(ES_MULTILINE|ES_WANTRETURN|ES_AUTOVSCROLL|WS_VSCROLL):ES_AUTOHSCROLL);
                     f.edit=ui.add(panel,L"EDIT",windowsLines(a.at(3)),FIELD_START+int(fields.size()),flags,ui.normal,WS_EX_CLIENTEDGE);
                     auto maxChars=number(a.at(5));
                     SendMessageW(f.edit,EM_SETLIMITTEXT,maxChars?maxChars*(f.rows>1?2:1):50000,0);
                     SendMessageW(f.edit,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,MAKELPARAM(px(8),px(8)));
                     SetWindowSubclass(f.edit,writing,1,(DWORD_PTR)this);
+                    }
                     lookup[f.edit]=fields.size();
                 }
             }else if(a[0]==L"repeat"){
+                f.append=a.size()>2?a.at(2):L"";
                 f.edit=ui.add(panel,L"BUTTON",L"＋ "+a.at(1),APPEND_ROW,WS_TABSTOP|BS_OWNERDRAW,ui.strong);
             }else continue;
             fields.push_back(std::move(f));
@@ -281,7 +303,10 @@ class Workspace {
     void flush(){
         std::string changed="{\"embed\":\"";
         changed+=IsDlgButtonChecked(win,EMBED)==BST_CHECKED?"1\"":"0\"";
-        for(auto& f:fields)if(f.changed)changed+=","+quote(f.path)+":"+quote(contents(f.edit));
+        for(auto& f:fields)if(f.changed){
+            const Text value=f.choices.empty()?contents(f.edit):f.choices.at(SendMessageW(f.edit,CB_GETCURSEL,0,0));
+            changed+=","+quote(f.path)+":"+quote(value);
+        }
         model.call("set",changed+"}");
         for(auto& f:fields)f.changed=false;
     }
@@ -398,7 +423,9 @@ class Workspace {
     void action(int id,int code,HWND from){
         if(restoring)return;
         if(from&&lookup.count(from)){
-            if(code==EN_SETFOCUS)active=from;
+            const auto& current=fields[lookup.at(from)];
+            if(code==EN_SETFOCUS&&current.choices.empty())active=from;
+            if(!current.choices.empty()&&code==CBN_SELCHANGE){fields[lookup.at(from)].changed=true;unsaved=true;schedule();return;}
             if(code==EN_CHANGE){
                 fields[lookup[from]].changed=true;unsaved=true;schedule();
             }
@@ -443,7 +470,11 @@ class Workspace {
         case APPEND_ROW:{
             if(!GetDlgItem(panel,APPEND_ROW))break;
             flush();size_t n=fields.size();
-            model.call("append");populate(form.offset);
+            const auto source=from?from:GetDlgItem(panel,APPEND_ROW);
+            Text cmd;size_t before=n;
+            for(size_t i=0;i<n;i++)if(fields[i].edit==source){cmd=fields[i].append;before=i;break;}
+            model.call("append",utf8(cmd));populate(form.offset);
+            n=std::max<size_t>(before+1,1);
             unsaved=true;schedule();
             for(size_t i=n-1;i<fields.size();i++)if(fields[i].edit){focusField(i);break;}
             break;
@@ -592,7 +623,12 @@ class Workspace {
         auto old=SelectObject(pixels.dc,image);
         RedrawWindow(win,nullptr,nullptr,RDW_ALLCHILDREN|RDW_ERASE|RDW_INVALIDATE|RDW_UPDATENOW);
         // Render our own client area only. Never capture the desktop.
+        RECT windowRect{};GetWindowRect(win,&windowRect);
+        POINT start{0,0};ClientToScreen(win,&start);
+        const int saved=SaveDC(pixels.dc);
+        SetViewportOrgEx(pixels.dc,windowRect.left-start.x,windowRect.top-start.y,nullptr);
         SendMessageW(win,WM_PRINT,(WPARAM)pixels.dc,PRF_CLIENT|PRF_ERASEBKGND|PRF_CHILDREN);
+        RestoreDC(pixels.dc,saved);
         SelectObject(pixels.dc,old);ReleaseDC(win,screen);
         const CLSID png={0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0x00,0x00,0xf8,0x1e,0xf3,0x2e}};
         {

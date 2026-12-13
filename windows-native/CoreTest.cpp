@@ -9,10 +9,42 @@ static const struct Sample{const char* key;const char* kind;const char* fields;}
  {"daily","户内整改日报",R"json({"daily.project":"示例项目","daily.homes":"1111","daily.total":"12331","daily.closed":"123","daily.full":"50","daily.month":"12","daily.day":"13","embed":"0"})json"},
  {"lift","电梯月度维保安排表",R"json({"sheet.year":"2026","sheet.month":"12","sheet.entries.0.days":"28,14","sheet.entries.0.area":"1栋4台","sheet.entries.0.workers":"测试人员","sheet.company":"示例维保单位","sheet.scope":"园区电梯","sheet.issuer":"示例服务中心","sheet.day":"2026-11-25","sheet.access":"通行情况另行通知。","embed":"0"})json"}
 };
-int main(){
+static void testCatalog(Engine& engine){
+    engine.call("list");
+    const auto catalog=engine.commands;
+    if(catalog.size()<140)throw std::runtime_error("Template catalog unexpectedly small");
+    size_t issues=0,count=0;
+    PaperLayout layout;
+    for(const auto& item:catalog){
+        const auto key=utf8(item.at(1));
+        try{
+            engine.call("init",key);
+            if(engine.commands.size()<2||engine.commands[0].at(1)!=item[1])throw std::runtime_error("No form controls");
+            const auto draft=engine.call("draft");
+            engine.call("load",draft);
+            if(engine.commands[0].at(1)!=item[1])throw std::runtime_error("Template changed after restore");
+            engine.call("preview");
+            auto book=layout.build(engine.commands);
+            if(book.pages.empty())throw std::runtime_error("No native A4 sheet");
+            if(!book.warning.empty())throw std::runtime_error(utf8(book.warning));
+            for(auto& page:book.pages)for(auto& line:page){
+                if(line.type!=Content::TextLine)continue;
+                if(line.x<0||line.y<=0||line.y>book.height||line.x+line.w>book.width)
+                    throw std::runtime_error("Text crosses the page boundary");
+            }
+            count++;
+        }catch(const std::exception& e){
+            issues++;std::fprintf(stderr,"Catalog %s: %s\n",key.c_str(),e.what());
+        }
+    }
+    std::printf("Native catalog restore + layout %zu/%zu\n",count,catalog.size());
+    if(issues)throw std::runtime_error("Catalog errors");
+}
+int main(int argc,char** argv){
     SetConsoleOutputCP(CP_UTF8);
     try{
         Imaging imaging;Fonts fonts;Engine engine;engine.call("list");
+        if(argc==2&&std::string(argv[1])=="--catalog"){testCatalog(engine);return 0;}
         std::printf("Available native forms %zu\n",engine.commands.size());
         for(const auto& s:samples){
             auto start=GetTickCount64();

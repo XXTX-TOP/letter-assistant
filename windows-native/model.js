@@ -2,10 +2,13 @@
 // seal positions, headers and OOXML originate in the shared application files.
 const windowsModel=(()=>{
  const letter='工作联系函';
+ const names={service:'项目合同 · 年度清掏',sump:'项目合同 · 集水井清掏',pump:'项目合同 · 水泵采购安装'};
+ const activeName=doc=>doc.contract?names[doc.contract.type]:doc.kind||letter;
  const order=[letter,dailyReport.kind,workForms.elevator[2],...workForms.elevator.slice(0,2),
   '对外通知','公告','温馨提示','会议通知','会议纪要',projectDocs.team.plan,projectDocs.team.report,
-  rectification.kind,...workForms.records.keys()];
- const available=Array.from(new Set(order.filter(k=>k===letter||documentCatalog.items.has(k))));
+  rectification.kind,...documentCatalog.pins,...documentCatalog.items.keys()];
+ const available=Array.from(new Set(order.filter(k=>k===letter||documentCatalog.items.has(k))
+  .flatMap(k=>k===projectContract.kind?Object.values(names):[k])));
  const emit=(...v)=>__emit(...v.map(x=>String(x??'')));
  const data=(n,png=false)=>(png?'data:image/png;base64,@':'data:image/jpeg;base64,@')+n;
  const writer=makeDocx(letterTools,{logo:data(103),brandVectors:%%ART%%,liftPaper:()=>data(104,true),projectWriter:writeProject,
@@ -22,6 +25,8 @@ const windowsModel=(()=>{
  let d,userKeys=new Set();
  const blank=kind=>{
   if(!available.includes(kind))throw Error('此版本暂未开放该文种。');
+  const type=Object.keys(names).find(k=>names[k]===kind);
+  if(type)return {...projectDocs.blank(projectContract.kind),contract:projectContract.blank(type)};
   const item=kind===letter?{...defaults(),version:1,sync:true,level:'普通',embed:true,blocks:[]}:projectDocs.blank(kind);
   if(item.sheet?.entries)item.sheet.entries.push(workForms.entry(workForms.records.get(kind)));
   if(kind===workForms.elevator[2])item.sheet.headline='电梯维保进行中';
@@ -47,14 +52,90 @@ const windowsModel=(()=>{
   }
   const section=name=>emit('section',name);
   const date=(k,label)=>field(k,label+'  YYYY-MM-DD',1,10);
-  emit('kind',d.kind||letter,d.embed?'1':'0');
+  function select(path,label,map){
+   const [obj,key]=at(path);
+   userKeys.add(path);
+   const choices=Object.entries(map);
+   emit('field',path,label,obj[key],1,100,choices.map(x=>x[0]).join('\n'),choices.map(x=>x[1]).join('\n'));
+  }
+  emit('kind',activeName(d),d.embed?'1':'0');
+  if(d.contract){
+   const q=d.contract,api=projectContract,limits=api.fields(q.type),def=api.types[q.type];
+   section(def.title);
+   const titles={project:'项目名称',address:'履约地点',number:'合同编号',tax:'税率（%）',invoice:'发票类型',payment:'付款要求',
+    dispute:'争议解决',effective:'生效条件',copiesA:'甲方持有份数',copiesB:'乙方持有份数',extra:'补充条款',attachments:'附件清单',
+    start:'服务开始日期',end:'服务结束日期',sumpScope:'是否包含集水井',sumpPrice:'集水井计价',sumpDetail:'集水井服务范围与频次',
+    sumpFee:'集水井含税年费（元）',instalments:'付款期数',cycle:'结算周期',billContact:'开票联系人',billAddress:'开票地址',
+    conditions:'结算条件',workTime:'作业时间',annex:'清掏频次及补充要求',job:'项目内容',term:'履约期限',qty:'数量',unit:'单价（元）',
+    basis:'单价口径',equipment:'设备型号及参数',gross:'含税总价（元）',firstName:'首款名称',firstRate:'首款比例（%）',
+    paidTo:'验收累计支付比例（%）',firstWhen:'首款条件',release:'余款条件',warranty:'质保期',exceptions:'质保例外',acceptRule:'验收要求'};
+   function part(key){
+    const path='contract.'+key;
+    if(key==='sumpScope')select(path,titles[key],{'':'待确认',no:'不含',yes:'包含'});
+    else if(key==='sumpPrice')select(path,titles[key],{'':'待确认',included:'已含在报价中',extra:'单独计费'});
+    else if(key==='basis')select(path,titles[key],{'':'待确认',net:'不含税',gross:'含税'});
+    else if(api.dates.includes(key))date(path,titles[key]);
+    else field(path,titles[key],api.long.has(key)?3:1,limits[key]);
+   }
+   ['number','project','address'].forEach(part);
+   for(const side of ['a','b']){
+    section(side==='a'?'甲方资料':'乙方资料');
+    const labels={name:'单位全称',code:'统一社会信用代码',address:'地址',rep:'法定代表人 / 授权代表',phone:'联系电话',
+     contact:'经办人',bank:'开户行',account:'银行账号',signDate:'签订日期  YYYY-MM-DD'};
+    for(const [k,label] of Object.entries(labels)){
+     if(side==='a'&&q.type!=='service'&&['bank','account'].includes(k))continue;
+     field('contract.'+side+'.'+k,label,1,api.party[k]);
+    }
+   }
+   section('价款和履约');
+   for(const k of Object.keys(limits))if(!['number','project','address','extra','attachments'].includes(k))part(k);
+   q.quotes?.forEach((v,i)=>{
+    section('报价明细 '+(i+1));const base='contract.quotes.'+i+'.';
+    field(base+'label','项目名称',1,48);
+    select(base+'mode','计价方式',{unit:'按数量计价',flat:'综合包干'});
+    for(const [k,label] of Object.entries({count:'数量',times:'年频次',price:'价格（元）'}))field(base+k,label,1,api.quoteKeys[k]);
+   });
+   q.points?.forEach((v,i)=>{
+    section('清掏点位 '+(i+1));const base='contract.points.'+i+'.';
+    for(const [k,label] of Object.entries({count:'数量',capacity:'容积或编号',where:'位置'}))field(base+k,label,1,api.pointKeys[k]);
+   });
+   section('合同条款');
+   for(const [k,term] of Object.entries(def.terms))field('contract.terms.'+k,term.label,3,4000);
+   part('extra');part('attachments');
+   if(q.quotes){emit('repeat','添加报价行','quote');emit('repeat','添加点位','point')}
+   return;
+  }
+  if(d.job){
+   field('job.project','项目名称',1,70);field('title','标题',1,180);date('date','统计截止日');
+   d.job.areas.forEach((a,i)=>{
+    section('板块 '+(i+1));
+    for(const [k,label] of Object.entries({name:'板块名称',range:'覆盖区域',total:'累计问题（项）',closed:'已销项（项）',progress:'分项进度'}))
+     field('job.areas.'+i+'.'+k,label,k==='progress'?4:1,k==='progress'?15000:100);
+   });
+   emit('repeat','添加板块','area');field('body','重点协调与督办事项',5,30000);
+   return;
+  }
+  if(d.request){
+   field('request.project','项目简称',1,48);
+   select('request.category','请示类别',Object.fromEntries(Object.keys(projectRequest.presets).map(v=>[v,v])));
+   field('title','请示标题 · 留空可按类别拟定',2,180);
+   field('to','主送单位',1,150);
+   field('body','项目背景及理由',5,18000);
+   field('request.terms','采购方式、费用及履约条件',5,30000);field('request.decision','请示事项',3,8000);
+   field('closing','结语',2,300);field('attachments','附件清单',3,3000);
+   section('文号、纸型与落款');
+   field('request.serial','流水号',1,3);field('request.year','编号年份 · 留空跟随日期',1,4);field('number','自定文号',1,68);
+   select('request.paper','纸型',{original:'原稿尺寸',a4:'A4'});
+   field('issuer','公司',1,95);field('dept','分公司',1,80);field('request.center','客户服务中心 · 可按项目生成',1,80);date('date','落款日期');
+   return;
+  }
   if(!d.kind){
    field('subject','函件主题',1,180);field('to','收文单位',1,90);
    field('body','正文',10,50000);field('closing','结语',2,300);
    section('编号与日期');
    date('date','发文日期');field('seq','流水号',1,3);field('numberYear','编号年份 · 留空跟随发文日期',1,4);
    field('numberMonth','编号月份 · 留空跟随发文日期',1,2);
-   field('level','紧急程度 · 普通 / 紧急 / 加急',1,2);field('attachment','附件名称 · 每行一项',3,4000);
+   select('level','紧急程度',{普通:'普通',紧急:'紧急',加急:'加急'});field('attachment','附件名称 · 每行一项',3,4000);
    section('发文单位与经办人');
    for(const [k,n] of Object.entries({org:'公司名称',branch:'分公司',stem:'编号前缀',agent:'经办人',receiver:'收文经办人'}))field(k,n);
    if(!d.sync)date('signDate','落款日期');
@@ -115,6 +196,20 @@ const windowsModel=(()=>{
   if(d.showDate||projectDocs.isMeeting(d))date('date','日期');
   if(!d.rect)field('number','文件编号');
   field('attachments','附件清单',3,3000);
+  if(!d.rect&&!projectDocs.team.is(d.kind)){
+   field('contact','联系人与联系方式',2,240);
+   if(d.layout==='red')field('masthead','红头单位名称',1,100);
+   if(d.layout==='minutes'){field('theme','会议主题',2,400);field('effective','生效日期 / 版次',1,25)}
+   if(!projectDocs.isMeeting(d)){field('scope','适用范围',2,500);field('period','统计期间',1,250)}
+   field('tableTitle','明细表标题',1,100);
+   const columns=d.grid==='custom'?d.headers:projectDocs.grids[d.grid].slice(1);
+   d.rows.forEach((row,i)=>{
+    section('明细 '+(i+1));columns.forEach((label,j)=>field('rows.'+i+'.'+j,label,1,200));
+   });
+   emit('repeat','添加表格明细','grid');
+   field('afterTable','表后说明',3,10000);
+   if(d.layout==='minutes')field('confirmation','签认说明',2,900);
+  }
  }
  function inputs(values){
   for(const [path,value] of Object.entries(values)){
@@ -132,6 +227,7 @@ const windowsModel=(()=>{
   if(!d.kind&&d.sync)d.signDate=d.date;
  }
  function modelFor(doc,strict){
+  if(doc.request&&!doc.title.trim())doc={...doc,title:projectRequest.title(doc.request)};
   if(!doc.kind){
    if(strict){
     if(!doc.org.trim()||!doc.subject.trim()||!doc.body.trim())throw Error('请填写发文单位、函件主题和正文。');
@@ -144,8 +240,13 @@ const windowsModel=(()=>{
  }
  function draw(m){
   const g=m.geo;
-  emit('page',g.w,g.h,g.l,g.printTop||g.t,g.width,g.h-g.safeBottom,m.liftPaper?104:!m.project?103:m.record?106:0,
-   m.project&&m.pageStyle==='none'?0:1,m.subject||d.kind||letter);
+  emit('page',g.w,g.h,g.l,g.printTop||g.t,g.width,g.h-g.safeBottom,m.liftPaper?104:!m.project?103:0,
+   m.project&&m.pageStyle==='none'?0:m.pageStyle==='single'?2:1,m.subject||d.kind||letter);
+  if(m.header&&!m.liftPaper){
+   const h=m.header,v=m.request?'request':m.contract?'contract':m.formCode?'form':'record';
+   const resource=!h.branding?0:m.contract?m.contract==='service'?108:109:m.request?105:m.formCode?103:106;
+   emit('head',v,g.header||720,resource,h.code||'',h.title||(m.record?m.kind:''),h.pt||0,h.watermark?1:0,h.effective||'');
+  }
   function paragraph(p){
    emit('p',p.text,p.size,p.line,p.align,p.indent||0,p.before||0,p.after||0,p.left||0,p.bold?1:0,p.font==='宋体'?1:0,
     p.color||'161616',p.keep?1:0,p.underline?1:0,
@@ -178,7 +279,7 @@ const windowsModel=(()=>{
    m.attachments.forEach((s,i)=>put(s,14,{indent:2,marks:m.rich?.attachments[i]}));
    put(m.sign.join('\n'),14,{align:'center',left:Math.max(0,g.width-Math.round(280*m.signWidth)),before:520,line:480,marks:textMarks.join(m.sign,m.rich?.sign)});
   }else{
-   if(m.record)put(m.kind,16,{font:'宋体',align:'center',bold:true,before:20,after:150});
+   if(m.record&&!m.header)put(m.kind,16,{font:'宋体',align:'center',bold:true,before:20,after:150});
    for(const b of m.items){
     if(b.pageBefore)emit('break');
     if(b.type==='p')paragraph(b);
@@ -189,10 +290,13 @@ const windowsModel=(()=>{
      const form=b.type==='form';
      table(b.widths,b.rows.map((row,i)=>({height:b.heights?.[i]||420,
       cells:row.map((s,j)=>({span:form&&i===1&&j===1?3:1,paras:[{text:s,size:11,line:310,align:'center'}]}))})),38);
+    }else if(b.type==='contractSign'){
+     emit('columns',b.signature[0].join('\n'),b.signature[1].join('\n'));
     }else if(b.type==='signBox')put(b.label,12,{after:b.height});
    }
   }
   const q=d.daily;
+  if(d.contract){const {totals,errors}=projectContract.calculate(d.contract);emit('status',errors[0]||'含税总价 '+(totals.gross||'—')+' 元    不含税 '+(totals.net||'—')+' 元    税额 '+(totals.tax||'—')+' 元');return}
   emit('status',q?'未销项 '+(q.open||'—')+' 条    销项率 '+(q.rate||'—')+'    未整户销项 '+(q.partial||'—')+' 户    加急未销项 '+(q.urgentOpen||'—')+' 条':
    m.liftPaper?'本月维保 '+workForms.visits(d.sheet).rows.length+' 次 · 已按区域和日期排序':m.no||d.kind||letter);
  }
@@ -202,7 +306,7 @@ const windowsModel=(()=>{
   if(op==='load'){
    const saved=JSON.parse(raw);
    const next=saved.format===projectDocs.format?projectDocs.normalize(saved):validateDraft(saved);
-   if(!available.includes(next.kind||letter))throw Error('该文种请用完整编辑器打开。');
+   if(!available.includes(activeName(next)))throw Error('该文种请用完整编辑器打开。');
    if(next.blocks?.length||next.sheet?.photos?.length)throw Error('带现场图片的草稿请用完整编辑器打开，避免遗漏附件。');
    d=next;fields();return '';
   }
@@ -220,7 +324,11 @@ const windowsModel=(()=>{
    return '';
   }
   if(op==='append'){
-   if(d.daily){if(d.daily.firms.length>=30)throw Error('每份日报最多 30 家施工单位。');d.daily.firms.push(dailyReport.firm())}
+   if(raw==='grid'&&d.rows){if(d.rows.length>=200)throw Error('最多 200 行');d.rows.push(['','',''])}
+   else if(raw==='quote'&&d.contract?.quotes)d.contract.quotes.push(projectContract.quote());
+   else if(raw==='point'&&d.contract?.points)d.contract.points.push(projectContract.point());
+   else if(raw==='area'&&d.job){if(d.job.areas.length>=12)throw Error('最多 12 个板块');d.job.areas.push(maintenance.area())}
+   else if(d.daily){if(d.daily.firms.length>=30)throw Error('每份日报最多 30 家施工单位。');d.daily.firms.push(dailyReport.firm())}
    else if(d.sheet?.entries){if(d.sheet.entries.length>=100)throw Error('请分批填报。');d.sheet.entries.push(workForms.entry(workForms.records.get(d.kind)))}
    fields();return '';
   }

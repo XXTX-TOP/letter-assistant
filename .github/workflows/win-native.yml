@@ -63,6 +63,9 @@ jobs:
       - name: Export using statically linked native code
         working-directory: dist/windows-native
         run: .\CoreTest.exe
+      - name: Check every native template for form and layout round trip
+        working-directory: dist/windows-native
+        run: .\CoreTest.exe --catalog
       - name: Compare native, desktop and Office package contents
         run: |
           python -m pip install --only-binary=:all: pypdf==5.9.0

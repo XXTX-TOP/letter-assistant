@@ -107,13 +107,14 @@ class PaperLayout {
     TypefaceCache fonts;
     DeviceContext dc;
     int l=0,t=0,w=0,bottom=0,y=0,art=0;
-    bool footer=true;
+    int footer=1;
+    Page heading;
     Page& current(){return book.pages.back();}
     void newPage(){
         if(book.pages.size()>=320)throw std::runtime_error("超过 320 页，请分册处理。");
-        book.pages.emplace_back();y=t;
+        book.pages.emplace_back(heading);y=t;
         if(art==104)current().push_back({Content::Photo,0,0,book.width,book.height,{},104});
-        if(art==106)current().push_back({Content::Photo,l,std::max(0,t-810),1760,464,{},106});
+
     }
     void reserve(int h){
         if(y>t&&y+h>bottom)newPage();
@@ -190,6 +191,51 @@ class PaperLayout {
         }while(at<p.text.size());
         advance(p.after);SelectObject(h,old);
     }
+    void fixedText(const Text& text,int x,int baseline,int room,int size,int align,bool bold=false){
+        if(text.empty()||room<=0)return;
+        auto original=SelectObject(dc.dc,fonts.get(size,1,bold));
+        SIZE measure{};GetTextExtentPoint32W(dc.dc,text.c_str(),int(text.size()),&measure);
+        SelectObject(dc.dc,original);
+        const int span=std::min(room,int(measure.cx));
+        int start=x+(align==1?(room-span)/2:align==2?room-span:0);
+        current().push_back({Content::TextLine,start,baseline,span,size,text,1,bold});
+    }
+    void header(const Command& a){
+        const auto& type=a.at(1);const int top=number(a.at(2)),logo=number(a.at(3));
+        if(a.at(7)==L"1"){
+            int width=std::min(w,8306),height=integer(width*1.389);
+            current().push_back({Content::Photo,(book.width-width)/2,(book.height-height)/2,width,height,{},110});
+        }
+        int base=std::min(t-175,top+(type==L"form"?810:type==L"record"?660:520));
+        int side=logo?(type==L"contract"?1670:1930):0;
+        if(logo)current().push_back({Content::Photo,l,base-440,side,466,{},logo});
+        int size=std::max(180,integer(_wtof(a.at(6).c_str())*20));
+        if(type==L"form"){
+            fixedText(a.at(5),l+side+50,base,w-2*side-580,size,1,true);
+            fixedText(L"文件编号："+a.at(4),l+w-2690,base,2690,196,2);
+        }else if(type==L"record"){
+            if(logo)current().push_back({Content::Photo,l+w-700,base-570,660,660,{},107});
+            fixedText(a.at(5),l+side+70,base,w-side-3180,342,1,true);
+            fixedText(a.at(4),l+w-2980,base-248,2180,195,2);
+            fixedText(a.at(8),l+w-2980,base+12,2180,185,2);
+        }else fixedText(a.at(4),l+side+75,base,w-side-75,size,2);
+        if(type!=L"record")stroke(current(),l,base+92,w,0);
+        heading=current();
+    }
+    void columns(const Command& a){
+        std::array<std::vector<Text>,2> lines;
+        for(int i=0;i<2;i++){
+            std::wistringstream input(a.at(i+1));Text line;
+            while(std::getline(input,line,L'\n'))lines[i].push_back(line);
+        }
+        int height=int(std::max(lines[0].size(),lines[1].size()))*520+120;
+        reserve(height);
+        for(int i=0;i<2;i++){
+            int line=0;
+            for(auto& s:lines[i])fixedText(s,l+i*w/2,y+420+line++*520,w/2-120,240,0);
+        }
+        y+=height;
+    }
     void table(const Commands& parts,size_t& index){
         std::vector<int> stops{0};
         std::wistringstream values(parts.at(index).at(1));Text word;
@@ -245,16 +291,18 @@ class PaperLayout {
     }
 public:
     Book build(const Commands& parts){
-        book={};
+        book={};heading.clear();
         for(size_t i=0;i<parts.size();i++){
             const auto& a=parts[i];const auto& op=a.at(0);
             if(op==L"page"){
                 book.width=number(a.at(1));book.height=number(a.at(2));
                 l=number(a.at(3));t=number(a.at(4));w=number(a.at(5));bottom=number(a.at(6));art=number(a.at(7));
-                footer=a.at(8)==L"1";book.title=a.at(9);
+                footer=number(a.at(8));book.title=a.at(9);
                 if(w<1000||bottom-t<1000||book.height>30000)throw std::runtime_error("页面尺寸无效。");
                 newPage();
-            }else if(op==L"logo"){
+            }else if(op==L"head")header(a);
+            else if(op==L"columns")columns(a);
+            else if(op==L"logo"){
                 current().push_back({Content::Photo,l,y,1510,434,{},103});
                 y+=792;stroke(current(),l,y,w,0);
             }else if(op==L"p")paragraph(Paragraph(a),l,w);
@@ -264,7 +312,7 @@ public:
         }
         if(footer){
             for(size_t i=0;i<book.pages.size();i++){
-                Text label=L"第 "+std::to_wstring(i+1)+L" 页 共 "+std::to_wstring(book.pages.size())+L" 页";
+                Text label=footer==2?std::to_wstring(i+1):L"第 "+std::to_wstring(i+1)+L" 页 共 "+std::to_wstring(book.pages.size())+L" 页";
                 HGDIOBJ old=SelectObject(dc.dc,fonts.get(180,1));SIZE dim{};
                 GetTextExtentPoint32W(dc.dc,label.c_str(),int(label.size()),&dim);SelectObject(dc.dc,old);
                 book.pages[i].push_back({Content::TextLine,integer((book.width-dim.cx)*.5),book.height-520,
@@ -287,6 +335,13 @@ struct Illustration {
         image.reset(Gdiplus::Bitmap::FromStream(stream));
         if(!image||image->GetLastStatus()!=Gdiplus::Ok){
             image.reset();stream->Release();throw std::runtime_error("Image decode error");
+        }
+        if(resource==110){
+            int w=image->GetWidth(),h=image->GetHeight();
+            auto toned=std::make_unique<Gdiplus::Bitmap>(w,h,PixelFormat24bppRGB);
+            Gdiplus::Graphics g(toned.get());g.DrawImage(image.get(),0,0,w,h);
+            Gdiplus::SolidBrush pale(Gdiplus::Color(214,255,255,255));
+            g.FillRectangle(&pale,0,0,w,h);image=std::move(toned);
         }
     }
     ~Illustration(){image.reset();stream->Release();}
