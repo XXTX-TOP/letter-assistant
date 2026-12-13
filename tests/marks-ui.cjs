@@ -1,5 +1,6 @@
 // Offline, an isolated browser profile. All data here is synthetic.
 'use strict';
+require('./hosted-only.cjs');
 const {chromium}=require('playwright-core');
 const {pathToFileURL}=require('node:url'),assert=require('node:assert/strict');
 const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');

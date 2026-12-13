@@ -1,4 +1,7 @@
 'use strict';
+// The portable package is used for these projects in China, including when
+// the cloud host defaults to UTC. Keep local-calendar checks consistent too.
+process.env.TZ='Asia/Shanghai';
 const fs=require('node:fs');
 const path=require('node:path');
 const {render}=require('../engine/src/engine.cjs');

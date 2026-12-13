@@ -1,3 +1,4 @@
+require('./hosted-only.cjs');
 const {chromium}=require('playwright-core');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');

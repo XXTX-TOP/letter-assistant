@@ -1,5 +1,9 @@
 #!/bin/bash
 set -euo pipefail
+if [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_ENVIRONMENT:-}" != github-hosted ]]; then
+  echo '请在 GitHub Actions 的 macOS and Windows on Arm 工作流执行平台测试。' >&2
+  exit 2
+fi
 cd "$(dirname "$0")/.."
 base=$(mktemp -d "${TMPDIR:-/tmp}/letter-native.XXXXXXXX")
 trap 'rm -rf "$base"' EXIT

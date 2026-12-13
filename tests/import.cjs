@@ -1,5 +1,6 @@
 // Real browser, offline. Build every input from synthetic text and the bundled logo.
 // node tests/import.cjs dist/LetterAssistant.html msedge
+require('./hosted-only.cjs');
 const {chromium}=require('playwright-core');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');

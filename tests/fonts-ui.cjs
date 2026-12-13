@@ -1,6 +1,7 @@
 // Only the optional local run uses a private directory. CI exercises the base
 // fonts and validates how the offline editor handles an unavailable family.
 'use strict';
+require('./hosted-only.cjs');
 const {chromium}=require('playwright-core');
 const assert=require('node:assert/strict');
 const path=require('node:path'),os=require('node:os'),fs=require('node:fs/promises');

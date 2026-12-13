@@ -1,4 +1,7 @@
-"""Optional visual test. Use the same local LibreOffice and fonts for both renders."""
+"""Repeat the visual check on a clean GitHub runner using synthetic documents."""
+import os
+if os.getenv("GITHUB_ACTIONS") != "true" or os.getenv("RUNNER_ENVIRONMENT") != "github-hosted":
+    raise SystemExit("请在 GitHub Actions 上复核批量渲染。")
 import json
 from pathlib import Path
 import shutil

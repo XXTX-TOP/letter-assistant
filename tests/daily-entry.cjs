@@ -1,5 +1,6 @@
 // The standalone file opens the daily editor even with no network, Office or pre-existing draft.
 'use strict';
+require('./hosted-only.cjs');
 const {chromium}=require('playwright-core');
 const assert=require('node:assert/strict'),{pathToFileURL}=require('node:url');
 (async()=>{

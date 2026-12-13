@@ -17,6 +17,11 @@ const projectPreview=(()=>{
    const mark=branding?'<img src="'+requestLogo+'" alt="北方物业">':'';
    return `<div class="requestHead${branding?'':' noBrand'}" style="${h};font-size:${m.header.pt}pt" data-field="number">${mark}<span>${esc(code)}</span></div>`;
   }
+  const style=document.documentElement.style;
+  if(branding&&!style.getPropertyValue('--record-mark')){
+   style.setProperty('--record-mark','url("'+recordLogos[0]+'")');
+   style.setProperty('--record-key','url("'+recordLogos[1]+'")');
+  }
   return `<div class="recordHead song" style="${h}"><div class="recordDate" data-field="effective">${effective?'生效时间：'+esc(effective):''}</div>
    <div class="recordLine">${branding?'<i class="recordMark"></i>':''}<b>会议内容记录</b>
     <span data-field="recordCode">${code?'文件编号：'+esc(code):''}</span>${branding?'<i class="recordKey"></i>':''}</div></div>`;

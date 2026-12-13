@@ -24,7 +24,7 @@ projectUI=(()=>{
   for(const [value,label] of Object.entries(options))input(key).add(new Option(label,value));
  }
  const controls=Array.from(form.querySelectorAll('[data-doc]'));
- const special=makeProjectSections({form,visible,input,changedDoc,choose,getDocument:get,kind:()=>kind});
+ let special;
  for(const el of controls)if(api.schema[el.dataset.doc]&&el.type!=='date')el.maxLength=api.schema[el.dataset.doc];
  const names=[];
  for(let i=0;i<3;i++){
@@ -32,9 +32,6 @@ projectUI=(()=>{
   el.dataset.richPath='headers.'+i;el.maxLength=28;el.setAttribute('aria-label','列名 '+(i+1));names.push(el);$('columnNames').appendChild(el);
   el.oninput=()=>{redrawRows();changedDoc('rows')};
  }
- const propertyLogo=document.documentElement.style;
- propertyLogo.setProperty('--record-mark','url("'+recordLogos[0]+'")');
- propertyLogo.setProperty('--record-key','url("'+recordLogos[1]+'")');
  function button(name,on,parent,action){
   const el=document.createElement('button');el.type='button';el.textContent=name;
   el.setAttribute('aria-pressed',String(on));el.onclick=action;parent.appendChild(el);return el;
@@ -153,7 +150,7 @@ projectUI=(()=>{
  function get(){
   const d={format:api.format,kind,rows,headers:names.map(el=>el.value)};
   for(const el of controls)d[el.dataset.doc]=el.type==='checkbox'?el.checked:el.type==='number'?el.valueAsNumber:el.value;
-  special.get(d);
+  special?.get(d);
   return formatUI.collect(d,true);
  }
  function write(d){
@@ -170,6 +167,7 @@ projectUI=(()=>{
   $('attendance').open=!!(d.attendees||d.theme||d.excused);
   $('meetingEnd').open=!!d.confirmation;
   $('projectOptions').open=!!(!d.rect&&(d.number||d.contact)||d.attachments||d.masthead);
+  if(!special)special=makeProjectSections({form,visible,input,changedDoc,choose,getDocument:get,kind:()=>kind});
   special.write(d);
   redrawRows();sync();
  }
@@ -210,7 +208,7 @@ projectUI=(()=>{
   if(items.get(kind).group==='工程管理表单')persist(prefix+'lastEngineering',kind);
   if(d?.contract)persist(contractKey,d.contract.type);
   if(active())write(d);
-  else{formatUI.forget();special.write({});$('bodyFont').textContent='仿宋_GB2312 14 磅'}
+  else{formatUI.forget();special?.write({});$('bodyFont').textContent='仿宋_GB2312 14 磅'}
   persist(lastKey,kind);render();editor.scrollTop=0;$('desk').scrollTop=0;
   if(supplied)flush();
   return true;

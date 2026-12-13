@@ -1,5 +1,6 @@
 // All fixtures here are synthetic. Do not commit local documents or screenshots.
 'use strict';
+require('./hosted-only.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {execFileSync}=require('node:child_process');

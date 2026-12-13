@@ -7,6 +7,9 @@ import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
+if os.getenv("GITHUB_ACTIONS") != "true" or os.getenv("RUNNER_ENVIRONMENT") != "github-hosted":
+    raise SystemExit("请在 GitHub Actions 上复核云端包。")
+
 archive = Path(sys.argv[1]).resolve()
 repo = Path(__file__).resolve().parents[1]
 with TemporaryDirectory() as tmp:

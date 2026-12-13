@@ -2,6 +2,18 @@ name: macOS and Windows on Arm
 on:
   push:
     branches: ['codex/letter16-platforms']
+    paths:
+      - 'src/**'
+      - 'fonts/**'
+      - 'packaging/**'
+      - 'build.py'
+      - 'tests/native*'
+      - 'tests/NativeDesktop*'
+      - 'tests/desktop*'
+      - 'tests/windows*'
+      - 'tests/hosted-only.cjs'
+      - 'tests/UpdateTest.swift'
+      - '.github/workflows/platforms.yml'
   workflow_dispatch:
     inputs:
       tag:

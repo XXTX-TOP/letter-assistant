@@ -1,10 +1,10 @@
 // Optional long test in an isolated, offline browser. No file downloads or private inputs.
+require('./hosted-only.cjs');
 const {chromium}=require('playwright-core');
 const {pathToFileURL}=require('node:url');
 const {setTimeout:wait}=require('node:timers/promises');
 const assert=require('node:assert/strict');
 (async()=>{
- if(!process.env.GITHUB_ACTIONS)throw Error("长测仅在 GitHub Actions 中运行。");
  const hours=Number(process.argv[4]||2);
  assert(hours>0&&hours<=24);
  const browser=await chromium.launch({channel:process.argv[3]||'msedge'});

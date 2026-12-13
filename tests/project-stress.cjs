@@ -1,12 +1,12 @@
 // Offline synthetic editing on GitHub-hosted runners. Start long tests via soak.yml.
 'use strict';
+require('./hosted-only.cjs');
 const {chromium}=require('playwright-core');
 const {pathToFileURL}=require('node:url');
 const {setTimeout:wait}=require('node:timers/promises');
 const assert=require('node:assert/strict');
 (async()=>{
  const minutes=Number(process.argv[4]||0);assert(Number.isFinite(minutes)&&minutes>=0&&minutes<=1440);
- if(minutes&&!process.env.GITHUB_ACTIONS)throw Error("请在 GitHub Actions 的 Offline document endurance 中启动长测。");
  const browser=await chromium.launch({channel:process.argv[3]||'msedge',headless:true});
  try{
   const page=await browser.newPage({offline:true,viewport:{width:1300,height:910}}),errors=[];

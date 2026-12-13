@@ -309,6 +309,15 @@ if(window.webkit?.messageHandlers?.printDoc){
  document.querySelector('#printPdf span').textContent='导出 PDF';
 }
 const logo='data:image/jpeg;base64,%%LOGO%%';
-const contractImages={service:'data:image/jpeg;base64,%%CTANNUAL%%',job:'data:image/jpeg;base64,%%CTJOB%%',watermark:'data:image/jpeg;base64,%%CTWATER%%'};
+// The first letter needs no contract stationery or meeting logos. Keep the
+// embedded bytes in the source until the relevant preview or export requests them.
+const contractImages={
+ get service(){return 'data:image/jpeg;base64,%%CTANNUAL%%'},
+ get job(){return 'data:image/jpeg;base64,%%CTJOB%%'},
+ get watermark(){return 'data:image/jpeg;base64,%%CTWATER%%'}
+};
 const requestLogo='data:image/jpeg;base64,%%REQUESTMARK%%';
-const recordLogos=['data:image/png;base64,%%RECORDMARK%%','data:image/png;base64,%%RECORDKEY%%'];
+const recordLogos={
+ get 0(){return 'data:image/png;base64,%%RECORDMARK%%'},
+ get 1(){return 'data:image/png;base64,%%RECORDKEY%%'}
+};

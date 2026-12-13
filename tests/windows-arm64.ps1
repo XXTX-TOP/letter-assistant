@@ -1,5 +1,6 @@
 # Test the built MSI and the native executable on a real Windows on Arm runner.
 $ErrorActionPreference = 'Stop'
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Use the GitHub-hosted platform workflow' }
 if (-not ((Get-CimInstance Win32_Processor).Architecture -contains 12)) { throw 'Native ARM64 runner required' }
 $files = @(Get-ChildItem 'dist\*-Win10-11-ARM64.msi')
 if ($files.Count -ne 1) { throw 'Expected one ARM64 MSI' }

@@ -1,5 +1,9 @@
 #!/bin/bash
 set -euo pipefail
+if [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_ENVIRONMENT:-}" != github-hosted ]]; then
+  echo '请在 GitHub Actions 的 macOS and Windows on Arm 工作流执行平台测试。' >&2
+  exit 2
+fi
 cd "$(dirname "$0")/.."
 if [[ "$(sw_vers -productVersion | cut -d. -f1)" -lt 26 ]]; then
   echo 'Native inspector needs macOS 26 or newer'

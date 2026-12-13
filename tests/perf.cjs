@@ -1,5 +1,6 @@
-// node tests/perf.cjs dist/LetterAssistant.html msedge > metrics.json
+// Use the Letter layout and performance workflow on GitHub.
 // One browser, fresh offline contexts, synthetic data. No network, no user profile.
+require('./hosted-only.cjs');
 const {chromium}=require('playwright-core');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');

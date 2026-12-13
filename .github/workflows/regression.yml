@@ -9,6 +9,21 @@ on:
 permissions:
   contents: read
 jobs:
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check repeated Word to PDF renders and signature positions
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install --no-install-recommends -y libreoffice-writer fonts-noto-cjk python3-venv
+          python3 -m venv "$RUNNER_TEMP/visual"
+          "$RUNNER_TEMP/visual/bin/pip" install pymupdf==1.26.5
+          "$RUNNER_TEMP/visual/bin/python" tests/visual.py | tee -a "$GITHUB_STEP_SUMMARY"
   regression:
     runs-on: ubuntu-latest
     timeout-minutes: 20
