@@ -56,7 +56,7 @@ const workspace=(()=>{
   else if(!e.shiftKey&&e.target===nodes.at(-1)){e.preventDefault();nodes[0].focus()}
  });
  const grouping=[
-  ['常用文书',[['工作联系函','mailIcon'],['会议纪要','pasteIcon'],['项目请示','pen'],['项目合同','doc']]],
+  ['常用文书',[['工作联系函','mailIcon'],['会议纪要','pasteIcon'],['会议通知','dateIcon'],['项目请示','pen'],['项目合同','doc']]],
   ['通知与提示',[['对外通知','newsIcon'],['公告','soundIcon'],['温馨提示','infoIcon'],['业主通知与提示','peopleIcon'],['整改通知书','doc']]],
   ['工程与报事',[['户内整改日报','dateIcon'],['工程维改工作报告','repairIcon'],['工程管理表单','grid'],['工作报事单','pasteIcon'],['突发事件','boltIcon']]]
  ];

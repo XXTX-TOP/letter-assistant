@@ -77,6 +77,13 @@ jobs:
             "$RUNNER_TEMP/update-qa" dist/*-macOS-arm64.pkg
           fi
       - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-sidebar
+          path: ${{ runner.temp }}/sidebar-dark.png
+          retention-days: 5
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
         if: github.event_name != 'release' && inputs.tag == ''
         with:
           name: apple-installer

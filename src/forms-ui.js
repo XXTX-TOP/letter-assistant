@@ -9,7 +9,7 @@ function makeSheetFields({input,changedDoc,choose}){
  const focusKey=k=>'wf'+(def.id===0?({current:'area',issue:'area',impact:'area',purpose:'area',target:'area',action:'area',verify:'inspect'}[k]||k):k==='time'?'day':k);
  function field(k,hint='',row=false){
   const label=(row?def.columns:def.labels)[k];
-  const multi=!row&&(def.multi?.includes(k)||def.resident&&/^(?:item\d|intro|cleanup|cooperate|thanks|access|blessing)$/.test(k));
+  const multi=!row&&(def.multi?.includes(k)||def.resident&&/^(?:intro|cleanup|cooperate|thanks|access|blessing)$/.test(k));
   const type=!row&&dateFields.has(k)?'date':k==='time'||def.resident&&api.resident.times.has(k)?'time':'text';
   const cash=k==='due'||k==='paid';
   const dataList=(!row&&k==='project')?' list="siteNames"':(!row&&k==='center')?' list="centerNames"':'';
@@ -28,6 +28,7 @@ function makeSheetFields({input,changedDoc,choose}){
      if(!/^(?:\d{1,12}(?:\.\d{0,2})?)?$/.test(v)){el.value=obj[k];return notify('金额请填非负数，最多两位小数。')}
      if(el.value!==v)el.value=v;
     }
+    if(def.resident&&el.value.includes('\n'))el.value=el.value.replace(/\n+/g,' ');
     if(obj[k]===el.value)return;
     if(def.resident&&k==='reserve'&&el.value!=='custom'&&q.access){
      if(!confirm('切换通行安排将清空自填说明，继续吗？')){el.value=q.reserve;return}
@@ -137,30 +138,72 @@ function makeSheetFields({input,changedDoc,choose}){
    hint(Object.values(def.columns).join(' / '))+'<textarea id="wfPaste" aria-label="Excel 明细"></textarea>'+button('wfApplyRows','追加明细')+'</div></details>'+
    '<div id="wfList" class="group"></div>'+button('wfAddRow','＋ 添加一行');
  }
+ function noticeItems(){
+  const n=api.resident,host=$('noticeItems');
+  if(!host)return;
+  const title=def.kind===n.lift?'保养内容':def.kind===n.decor?'提醒事项':'注意事项';
+  const ids=n.order(def.kind,q),shown=n.visibleItems(def.kind,q);
+  host.innerHTML=ids.map(k=>{
+   const index=shown.indexOf(k),base=def.kind===n.decor&&def.labels['show'+k.slice(4)];
+   const action=(op,label,off)=>'<button type="button" class="link" data-move="'+op+'" aria-label="'+label+title+' '+(index+1)+'"'+(off?' disabled':'')+'>'+label+'</button>';
+   return '<div data-item="'+k+'"'+(index<0?' hidden':'')+'><div class="labelrow"><label for="notice-'+k+'">'+title+' '+(index+1)+'</label><span class="actions2">'+
+    action('up','上移',index<=0)+action('down','下移',index===shown.length-1)+action('remove',base?'收起':'删除',shown.length===1&&def.kind!==n.pause)+'</span></div>'+
+    '<textarea id="notice-'+k+'" data-sheet="'+k+'" rows="3" maxlength="'+api.limit(def,k)+'" placeholder="填写内容，序号自动生成"></textarea></div>';
+  }).join('')+'<button type="button" id="wfAddItem" class="link">＋ 新增'+title+'</button>';
+  bind(host,q);
+  const render=k=>{
+   q.itemOrder=ids.join(',');
+   noticeItems();changedDoc('wf'+(k||'intro'));
+   const el=k&&$('notice-'+k)||$('wfAddItem');el.focus({preventScroll:true});el.scrollIntoView({block:'nearest'});
+  };
+  $('wfAddItem').onclick=()=>{
+   if(ids.length>=200)return notify('一份通知最多 200 条，请分开编写。');
+   const used=new Set([...ids,...Object.keys(def.labels)]);
+   let num=1;while(used.has('item'+num))num++;
+   const key='item'+num;
+   q[key]='';ids.push(key);render(key);
+  };
+  for(const btn of host.querySelectorAll('[data-move]'))btn.onclick=()=>{
+   const k=btn.closest('[data-item]').dataset.item,at=ids.indexOf(k),index=shown.indexOf(k);
+   if(at<0||index<0)return;
+   if(btn.dataset.move==='remove'){
+    const toggle=def.kind===n.decor&&root.querySelector('[data-remind="'+k.slice(4)+'"]');
+    if(toggle){toggle.click();return}
+    if(def.kind===n.pest&&k==='item2'&&q.bait==='yes')return notify('请先核对药剂投放选项，再删除已投放的提醒。');
+    if(q[k].trim()&&!confirm('删除第 '+(index+1)+' 条'+title+'？其余内容会自动重新编号。'))return;
+    ids.splice(at,1);delete q[k];render(shown[index+1]||shown[index-1]);return;
+   }
+   const pos=ids.indexOf(shown[index+(btn.dataset.move==='up'?-1:1)]);
+   if(pos<0)return;
+   [ids[at],ids[pos]]=[ids[pos],ids[at]];render(k);
+  };
+ }
  function noticeFields(){
   const n=api.resident,kind=def.kind;
   const status=k=>'<label class="field"><span>'+def.labels[k]+'</span><select data-sheet="'+k+'">'+
    Object.entries(n.choices[k]).map(([value,label])=>'<option value="'+value+'">'+label+'</option>').join('')+'</select></label>';
   const any=k=>n.choices[k]?status(k):field(k);
-  const fields=ks=>ks.map(any).join('');
+  const fields=ks=>ks.map(k=>k==='items'?'<div id="noticeItems" class="group"></div>':any(k)).join('');
   const group=(name,items)=>'<details class="noticeBody"><summary>'+name+'</summary><div class="group">'+fields(items)+'</div></details>';
   let main='',content='';
   if(kind===n.lift){
    main=field('place')+field('workDate')+cols(field('start'),field('end'))+field('company')+status('reserve')+field('access');
-   content=group('称呼、五项保养内容及结束语',['salutation','item1','item2','item3','item4','item5','thanks']);
+   content=group('称呼、保养内容及结束语',['salutation','items','thanks']);
   }else if(kind===n.pest){
    main=status('phase')+field('workDate')+field('site')+status('bait');
-   content=group('称呼、三项提醒及结束语',['salutation','item1','item2','item3','thanks']);
+   content=group('称呼、注意事项及结束语',['salutation','items','thanks']);
   }else if(kind===n.pause){
    main=field('holiday','如国庆、春节')+cols(field('firstDay'),field('lastDay'))+field('range')+field('phone','请核对本项目公开热线')+status('staffed');
-   content=group('称呼、节前安排及祝福语',['salutation','cleanup','cooperate','blessing']);
+   content=group('称呼、节前安排及祝福语',['salutation','cleanup','cooperate','items','blessing']);
   }else if(kind===n.water){
-   main=fields(['salutation','intro','item1','item2','item3','thanks']);
+   main=fields(['salutation','intro','items','thanks']);
   }else if(kind===n.decor){
    main=field('room')+field('salutation')+field('intro')+rule('本户提醒事项')+
     '<div class="noticeTopics">'+[1,2,3,4,5].map(i=>'<label><input type="checkbox" data-remind="'+i+'">'+def.labels['show'+i]+'</label>').join('')+'</div>'+
-    [1,2,3,4,5].map(i=>field('item'+i)).join('')+field('thanks')+picturePanel();
+    fields(['items','thanks'])+picturePanel();
    content=hint('群消息仅复制文字。涉及单户房号和现场图时请私发，图片需另行附上。');
+  }else if(def.standardNotice){
+   main=fields(['headline',...(def.when?['schedule','site']:[]),'salutation','intro','items','phone','thanks']);
   }
   return '<div class="labelrow">'+button('wfCopy',kind===n.decor?'复制业主私信':'复制业主群消息')+
    button('wfFresh','另起一份')+'</div>'+main+content+rule('落款及发布日期')+field('issuer')+
@@ -176,20 +219,28 @@ function makeSheetFields({input,changedDoc,choose}){
   if(def.kind===n.pest)setVisible('bait',q.phase==='done');
   if(def.kind===n.decor)for(const box of root.querySelectorAll('[data-remind]')){
    const i=box.dataset.remind;
-   box.checked=q['show'+i]==='yes';setVisible('item'+i,box.checked);
+   box.checked=q['show'+i]==='yes';
   }
  }
  function noticeActions(){
   const list=$('residentKind');
-  for(const name of api.resident.kinds)list.add(new Option(name,name));
+  const groups=new Map(),n=api.resident;
+  for(const name of n.kinds){
+   const category=n.defs.get(name).category||'常用通知';
+   if(!groups.has(category)){
+    const group=document.createElement('optgroup');group.label=category;groups.set(category,group);list.append(group);
+   }
+   groups.get(category).append(new Option(name,name));
+  }
+  noticeItems();
   list.value=def.kind;
   list.onchange=()=>{if(!choose(list.value))list.value=def.kind};
   for(const box of root.querySelectorAll('[data-remind]'))box.onchange=()=>{
    const i=box.dataset.remind;
-   if(!box.checked&&!root.querySelector('[data-remind]:checked')){
+   if(!box.checked&&n.visibleItems(def.kind,q).length===1){
     box.checked=true;notify('请至少选择一项提示。');return;
    }
-   q['show'+i]=box.checked?'yes':'no';noticeState();changedDoc('wfitem'+i);
+   q['show'+i]=box.checked?'yes':'no';noticeItems();noticeState();changedDoc('wfitem'+i);
   };
   $('wfToday').onclick=()=>{
    q.issued=root.querySelector('[data-sheet="issued"]').value=today();changedDoc('wfissued');

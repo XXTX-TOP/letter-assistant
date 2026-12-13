@@ -13,7 +13,7 @@ function head(m){
  return `<div class="headrule"><img alt="北方物业" src="${logo}"></div><div class="lettername">工作联系函</div>
  <div class="code"><span>文件编号:<span class="n">${esc(m.no)}</span></span><span>紧急程度：${boxes}</span><span>发文时间${m.stamp}</span></div>
  <table class="offices"><colgroup>${col.map(n=>'<col style="width:'+n/93.56+'%">').join('')}</colgroup>${m.rows.map((row,i)=>'<tr>'+row.map((s,j)=>'<td>'+s.split('\n').map((t,k)=>textMarks.html(t,m.rich?.rows[i][j][k],esc)).join('<br>')+'</td>').join('')+'</tr>').join('')}</table>
- <div class="subject${m.marks?.subject?' richTitle':''}">${m.subject?m.subjectLines.map((s,i)=>m.marks?.subject?textMarks.subject(s,m.rich.title[i],esc):esc(s)).join('<br>'):'主题：<span class="dim">关于……的函</span>'}</div><div>${textMarks.html(m.greeting,m.rich?.greeting,esc)}</div>`;
+ <div class="subject${m.marks?.subject?' richTitle':''}">${m.subject?m.subjectLines.map((s,i)=>m.marks?.subject?textMarks.subject(s,m.rich.title[i],esc):esc(s)).join('<br>'):'主题：<span class="dim">关于……的函</span>'}</div><div class="greeting">${textMarks.html(m.greeting,m.rich?.greeting,esc)}</div>`;
 }
 // Keep the full image only in the draft. Short object URLs keep the preview HTML small.
 const photoURLs=new Map();
@@ -164,7 +164,7 @@ function render(target,m){
  const sig='<div class="sign" style="width:'+m.signWidth+'em">'+m.sign.map((t,i)=>'<div class="sigline"><span>'+textMarks.html(t,m.rich?.sign[i],esc)+'</span></div>').join('')+'</div>';
  const tail=[m.closing,...m.attachments].filter(Boolean);
  const tailMarks=m.rich?[...(m.closing?[m.rich.closing]:[]),...m.rich.attachments]:[];
- const end=tail.map((t,i)=>'<div class="para">'+textMarks.html(t,tailMarks[i],esc)+'</div>').join('')+sig;
+ const end=tail.map((t,i)=>'<div class="para" data-source="'+(i||!m.closing?'attachment':'closing')+'">'+textMarks.html(t,tailMarks[i],esc)+'</div>').join('')+sig;
  if(!m.body.length)put('<div class="para dim" data-offset="0">在左侧填写正文，内容将在这里自动排版。</div>');
  const endSize=size(end);
  let searchAt=point?.searchAt??0,characters=point?.characters??0;

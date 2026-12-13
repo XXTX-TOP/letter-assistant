@@ -32,6 +32,7 @@ const projectPreview=(()=>{
   return `<div data-field="pageStyle" class="pagenum" style="bottom:${m.geo.footer/20}pt">${label}</div>`;
  }
  function paragraph(b,s=b.text,offset=b.offset,continued=false,last=true){
+  const anchor=' data-block="'+b.previewIndex+'" data-shift="'+((offset||0)-(b.offset||0))+'"';
   const tag=b.field==='body'&&offset!=null?' data-offset="'+offset+'"':'';
   const adjust=b.tracking?';letter-spacing:'+b.tracking/20+'pt':b.reportSpacing?(originalFace?';letter-spacing:-.025em':";font-feature-settings:'palt'"):'';
   const style=`font-size:${b.size}pt;line-height:${b.line/20}pt;color:#${b.color||'111111'};text-align:${b.align==='both'?'justify':b.align};text-indent:${continued?0:b.indent}em;padding-top:${continued?0:b.before/20}pt;padding-bottom:${last?b.after/20:0}pt;margin-left:${(b.left||0)/20}pt${adjust}`;
@@ -40,7 +41,7 @@ const projectPreview=(()=>{
   let value=label?'<b>'+part(label[0])+'</b>'+part(s.slice(label[0].length),label[0].length):part(s);
   if(b.handLines)value=value.replace(/_{4,}/g,'<span class="song">$&</span>');
   const seq=b.list&&!continued?' data-seq="'+b.list.n+'."':'';
-  return `<div class="docP${b.role==='title'?' docMainTitle':''}${b.bold?' docBold':''}${b.font==='宋体'?' song':''}${b.rule?' docRule':''}${b.role==='receipt'?' docReceipt':''}" data-field="${b.field}"${tag}${seq} style="${style}">${value}</div>`;
+  return `<div class="docP${b.role==='title'?' docMainTitle':''}${b.bold?' docBold':''}${b.font==='宋体'?' song':''}${b.rule?' docRule':''}${b.role==='receipt'?' docReceipt':''}" data-field="${b.field}"${tag}${seq}${anchor} style="${style}">${value}</div>`;
  }
  function tableOpen(b){
   const sum=b.widths.reduce((a,x)=>a+x,0);
@@ -63,7 +64,7 @@ const projectPreview=(()=>{
    const cells=r.cells.map(c=>{
     const ps=c.paras.map(p=>{
      const v=p.pics?p.pics.map(({photo,w,h})=>'<img alt="现场照片" src="'+photoURL(photo)+'" style="width:'+w/20+'pt;height:'+h/20+'pt">').join(' '):textMarks.html(p.text,p.marks,esc)||'&#8203;';
-     return `<div data-field="wf${p.key}" style="font-size:${p.size}pt;line-height:${p.line/20}pt;text-align:${p.align};margin-left:${(p.left||0)/20}pt;padding:${p.before/20}pt 0 ${p.after/20}pt">${v}</div>`;
+     return `<div data-field="wf${p.key}" data-origin="${esc(p.path||'')}" data-start="${p.offset??''}" data-prefix="${p.prefix||0}" style="font-size:${p.size}pt;line-height:${p.line/20}pt;text-align:${p.align};margin-left:${(p.left||0)/20}pt;padding:${p.before/20}pt 0 ${p.after/20}pt">${v}</div>`;
     }).join('');
     return '<td colspan="'+c.span+'" style="vertical-align:'+(c.top?'top':'middle')+'">'+ps+'</td>';
    }).join('');
@@ -88,7 +89,7 @@ const projectPreview=(()=>{
   const pp=[[]],nextHeights=new Map(),issues=[];
   let used=0;
   function size(s){
-   const key=s.replace(/ data-offset="\d+"/,'');
+   const key=s.replace(/ data-offset="\d+"| data-block="\d+" data-shift="\d+"/g,'');
    let h=nextHeights.get(key)??heights.get(key);
    if(h===undefined){measure.innerHTML=s;h=measure.getBoundingClientRect().height}
    nextHeights.set(key,h);return h;
@@ -132,6 +133,7 @@ const projectPreview=(()=>{
     const s=at(lo);put(s);offset+=chars.slice(index,index+lo).join('').length;index+=lo;next();
    }
   }
+  m.items.forEach((b,i)=>{b.previewIndex=i});
   m.items.forEach((b,i)=>{
    if(b.pageBefore)next();
    if(b.type==='grid'){grid(b);return}

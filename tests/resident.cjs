@@ -10,12 +10,14 @@ const notices=[
  [n.water,{issued:'2020-07-23'},'渗漏'],
  [n.decor,{issued:'',show2:'no',show4:'no'},'设备平台']
 ];
+for(const kind of n.kinds.slice(5))notices.push([kind,{item4:'新增内容',phone:'000'},'新增内容']);
+assert.equal(n.kinds.length,23);assert.equal(new Set(n.codes).size,n.kinds.length);
 for(const [kind,fields,keyword] of notices){
  const d=p.blank(kind);
  assert.equal(d.sheet.issued,today());
  const paper=p.emptyForm(d).d;
  assert.equal(paper.sheet.issued,'');assert.equal(paper.sheet.issuer,'');
- const sample={...d.sheet,...fields};
+ const sample=p.normalize({...d,sheet:{...d.sheet,...fields}}).sheet;
  for(const q of [paper.sheet,d.sheet,sample]){
   const rows=n.lines(kind,q).map(l=>[l.id,l.text]);
   const parsed=n.read(kind,rows,[]);
@@ -43,4 +45,9 @@ assert.equal(n.applyCenter(n.pest,state(n.pest,{phase:'done'}),other).values.pha
 assert(!n.message(n.lift,n.blank(n.lift)).includes('每单元保留一部'));
 assert(!n.message(n.pest,n.blank(n.pest)).includes('已投放'));
 assert(!n.message(n.pause,n.blank(n.pause)).includes('已确认'));
-console.log('Five resident notices, content roundtrip, explicit confirmation, center changes and date guards passed');
+invalid(n.water,{itemOrder:'item1,item2,item3,item1'});
+invalid(n.water,{itemOrder:'item1,constructor'});
+const list=state(n.water,{item4:'末尾事项',itemOrder:'item3,item4,item1'});delete list.item2;
+assert.deepEqual(n.read(n.water,n.lines(n.water,list).map(x=>[x.id,x.text]),[]).itemOrder,list.itemOrder);
+assert.equal(n.message(n.water,list).includes('2. 末尾事项'),true);
+console.log('23 resident notices, content roundtrip, explicit confirmation, center changes and date guards passed');

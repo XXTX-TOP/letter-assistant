@@ -24,6 +24,7 @@ projectUI=(()=>{
   for(const [value,label] of Object.entries(options))input(key).add(new Option(label,value));
  }
  const controls=Array.from(form.querySelectorAll('[data-doc]'));
+ const noticeEditor=makeNoticeEditor({changedDoc,kind:()=>kind});
  let special;
  for(const el of controls)if(api.schema[el.dataset.doc]&&el.type!=='date')el.maxLength=api.schema[el.dataset.doc];
  const names=[];
@@ -168,7 +169,7 @@ projectUI=(()=>{
   $('meetingEnd').open=!!d.confirmation;
   $('projectOptions').open=!!(!d.rect&&(d.number||d.contact)||d.attachments||d.masthead);
   if(!special)special=makeProjectSections({form,visible,input,changedDoc,choose,getDocument:get,kind:()=>kind});
-  special.write(d);
+  special.write(d);noticeEditor.write(d);
   redrawRows();sync();
  }
  function flush(){
@@ -237,7 +238,7 @@ projectUI=(()=>{
   choose(kind,d,true);
   try{localStorage.removeItem(draftKey(kind,type))}catch(_){}
   $('state').textContent='本机离线处理';
-  (d.sheet?$('sheetFields').querySelector('[data-sheet]'):type?$('contractFields').querySelector('[data-ct="project"]'):d.daily?$('dailyFields').querySelector('[data-daily="month"]'):$('docTitle')).focus();
+  (d.sheet?$('sheetFields').querySelector('[data-sheet]'):type?$('contractFields').querySelector('[data-ct="project"]'):d.daily?$('dailyFields').querySelector('[data-daily="month"]'):$('docTitle').hidden?$('topicName'):$('docTitle')).focus();
  }
  function sync(){
   const d=get(),meeting=api.isMeeting(d),record=d.layout==='minutes',c=items.get(kind);
@@ -261,7 +262,7 @@ projectUI=(()=>{
   $('styleHelp').textContent=warnings.join(' ');visible('styleHelp',warnings.length>0);
   $('optionsTitle').textContent=record?'原表页眉、页码与字体':meeting?'版头、期号与字体':'版头、附件、页码与字体';
   $('titleLabel').textContent=meeting?'会议名称':'文书标题';
-  $('docTitle').placeholder=meeting?'如 项目工程部会议纪要':'关于……的'+(kind==='对外通知'?'通知':kind);
+  $('docTitle').placeholder=meeting?'如 项目工程部会议纪要':kind===api.meetingNotice.kind?'如 事业部5月份月度会议通知':'关于……的'+(kind==='对外通知'?'通知':kind);
   $('toLabel').textContent=c.recipient?'主送对象 *':'称谓 / 主送（选填）';
   $('docTo').placeholder=c.publicNotice?'如 尊敬的各位业主':c.recipient?'请填写主送单位':'没有主送可留空';
   $('bodyLabel').textContent=meeting?'会议内容':'正文';
@@ -367,7 +368,7 @@ projectUI=(()=>{
    if(/^(尊敬的|各位|亲爱的|致[:：])/.test(a[0])||a[0].length<=38&&/[：:]$/.test(a[0]))out.to=a.shift();
    const day=/^(\d{4})[年./-]\s*(\d{1,2})[月./-]\s*(\d{1,2})日?$/.exec(a[a.length-1]);
    if(day){out.date=day[1]+'-'+day[2].padStart(2,'0')+'-'+day[3].padStart(2,'0');out.showDate=true;a.pop()}
-   if(a.length>1&&a[a.length-1].length<=90&&/(?:中心|公司|项目部|办公室|管理处|服务处|委员会|物业|工作组)$/.test(a[a.length-1])){
+   if(a.length>1&&a[a.length-1].length<=90&&/(?:中心|公司|项目部|事业部|办公室|管理处|服务处|委员会|物业|工作组)$/.test(a[a.length-1])){
     out.issuer=a.pop();
     if(a.length>1&&/公司$/.test(a[a.length-1])&&/分公司$/.test(out.issuer)){out.dept=out.issuer;out.issuer=a.pop()}
    }
@@ -375,8 +376,12 @@ projectUI=(()=>{
   }
   if(!a.length)throw Error('请补充正文。');
   // A standalone short line followed by several labelled material lines is a subheading.
-  out.body=a.map((s,i)=>items.get(d.kind).publicNotice&&i&&s.length<=28&&!/[。！？：:；]$/.test(s)&&
+  out.body=a.map((s,i)=>d.kind!==api.meetingNotice.kind&&items.get(d.kind).publicNotice&&i&&s.length<=28&&!/[。！？：:；]$/.test(s)&&
    /^[\u3400-\u9fff]{2,8}：/.test(a[i+1]||'')&&/^[\u3400-\u9fff]{2,8}：/.test(a[i+2]||'')&&!/^#/.test(s)?'## '+s:s).join('\n');
+  if(d.kind===api.meetingNotice.kind){
+   const parsed=api.meetingNotice.read(out.body);
+   if(parsed)out.body=api.meetingNotice.compose(parsed);
+  }
   if(d.marks){
    const marks=Object.fromEntries(Object.entries(d.marks).filter(([key])=>textMarks.lookup(out,key)===textMarks.lookup(d,key)));
    if(Object.keys(marks).length)out.marks=marks;else delete out.marks;
@@ -482,6 +487,7 @@ projectUI=(()=>{
    await songReady;if(!await personalFonts.ready(false,get()))return;
    if(version!==stamp)return notify('内容已变动，请重新导出。');
    const m=empty?api.emptyForm(get()).m:check();if(!m)return;
+   if(!empty&&kind===api.meetingNotice.kind&&/____/.test(get().body)&&!confirm('会议通知还有空白项，要保留下划线导出吗？'))return;
    if(m.embed&&!nativeSong&&!allowFallback){
     if(!confirm('未加载可嵌入的 SimSun 宋体，是否用内置备用宋体 Letter Song？'))return;
     allowFallback=true;

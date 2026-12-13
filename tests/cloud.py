@@ -84,6 +84,7 @@ with TemporaryDirectory() as tmp:
         ("施工材料进场确认表", dict(entries=[dict(name="模拟进场材料", model="型号甲")]), "模拟进场材料"),
         ("维改工程需求申请表", dict(description="模拟现场勘查", photos=[photo]), "模拟现场勘查"),
         ("工作报事单", dict(subject="示例庭院报事", contact="示例人员", area="示例区", target="门禁"), "示例庭院报事"),
+        ("计划停水通知", dict(schedule="示例时段", site="示例区域", item4="自定事项", issued="2024-02-29"), "自定事项"),
         ("电梯保养通知", dict(workDate="2024-03-01", issued="2024-02-29", place="示例楼", reserve="one"), "每单元保留一部"),
         ("全域消杀温馨提示", dict(phase="done", bait="yes", workDate="2024-02-29", issued="2024-02-29"), "园区隐蔽点位已投放"),
         ("节假日装修停工通知", dict(holiday="示例节", firstDay="2024-03-01", lastDay="2024-03-02", issued="2024-02-29"), "示例节"),
@@ -99,7 +100,7 @@ with TemporaryDirectory() as tmp:
     ]
     expected_forms = {k: text for k, _, text in forms}
     expected_contracts = {q["type"]: values for q, values in contracts}
-    assert len(expected_forms) == 14 and len(expected_contracts) == 3
+    assert len(expected_forms) == 15 and len(expected_contracts) == 3
     projects.extend(dict(kind=k, sheet=q) for k, q, _ in forms)
     projects.extend(dict(kind="项目合同", contract=dict(project="示例区", a=dict(name="示例委托方"), b=dict(name="示例施工方"), **q)) for q, _ in contracts)
     incident = next(p for p in projects if p["kind"] == "突发事件处理记录表")

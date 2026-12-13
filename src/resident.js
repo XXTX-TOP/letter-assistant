@@ -31,7 +31,8 @@ const residentNotices=(()=>{
     if(q.reserve==='one')values.reserve='pending';
     warnings.push('请重新核对保养楼栋、时段和通行安排。');
    }
-   if(kind===pause&&q.phone.trim()){values.phone='';warnings.push('将清空另一项目的热线，请填写本项目的公开号码。')}
+   if(defs.get(kind).standardNotice&&(q.site||q.schedule))warnings.push('原有通知时间及范围将保留，请核对新项目的安排。');
+   if(q.phone?.trim()){values.phone='';warnings.push('将清空另一项目的热线，请填写本项目的公开号码。')}
    if(kind===pause&&q.staffed==='yes'){values.staffed='pending';warnings.push('请重新确认值守安排。')}
    if(kind===pest&&q.phase==='done'){values.phase='planned';warnings.push('消杀状态将恢复为作业前通知，请重新确认。')}
    if(kind===decor&&(q.room||q.photos.length))warnings.push('原有房号和照片将保留，请核对是否属于同一项目。');
@@ -87,6 +88,56 @@ const residentNotices=(()=>{
    ...Object.fromEntries(Object.keys(switches).map(k=>[k,'yes'])),thanks:'感谢您的理解与配合！'},
   '单户装修提醒 飘窗 企口 设备平台 厨卫防水 闭水试验 空调外机 存水弯 检修口');
  defs.get(decor).photo='photos';
+ // One source of truth for the picker, editor, chat, DOCX and Word re-import.
+ const scenarios=[
+  ["Supply","设施维护","计划停水通知","计划停水","因供水设施检修需要，以下区域拟暂停供水。","请根据家庭需要提前安排用水。","停水期间请留意家中用水设备的状态，外出前确认水龙头已关闭。","恢复供水后如发现水压或水质异常，请及时联系客户服务中心。"],
+  ["Power","设施维护","计划停电通知","计划停电","因供电设施检修需要，以下区域拟暂停供电。","请提前保存电子设备中的工作资料，合理安排用电。","如家中有需要持续供电的设备，请提前做好安排，必要时联系管家。","电梯及门禁的通行安排请以现场指引为准。"],
+  ["Tank","设施维护","二次供水水箱清洗通知","二次供水水箱清洗","为维护二次供水设施，拟分区开展水箱清洗作业。","作业期间供水可能受到影响，请提前安排生活用水。","请留意本楼栋供水调整信息，具体恢复时间以现场通知为准。","如有用水异常，请告知管家所在楼栋、楼层和具体情况。"],
+  ["Drain","设施维护","排水管道疏通通知","排水管道疏通","为保持公共排水管道畅通，拟开展管道检查及疏通作业。","作业区域周边请勿堆放杂物或停放车辆。","如需入户配合，管家将另行联系，请先核实上门人员身份。","如发现排水不畅或返水，请及时反馈具体位置。"],
+  ["Access","设施维护","门禁系统维护通知","门禁系统维护","为改善通行体验，拟对门禁系统进行维护。","维护期间部分出入口可能短时无法使用，请按现场指引通行。","请勿替陌生人员刷卡开门。","如维护结束后仍无法通行，请联系管家协助处理。"],
+  ["Alarm","设施维护","消防设施检测通知","消防设施检测","拟对园区消防设施开展例行检测，部分区域可能出现短时测试声响。","请留意现场工作人员和广播的指引，保持疏散通道畅通。","如发现烟雾、明火等异常情况，请立即报警并及时疏散，切勿自行认定为测试。"],
+  ["Garage","车辆与通行","地下车库清洗通知","地下车库清洗及车辆临时移位","为便于清洗车库地面，拟分区安排清洗作业。","请在作业开始前将涉及区域的车辆临时移至允许停放的位置。","请避开正在清洗的区域，慢行并留意地面湿滑。","如车辆暂时无法移动，请提前与管家联系。"],
+  ["Road","车辆与通行","道路临时封闭通知","园区道路临时封闭","因园区道路施工作业需要，拟对以下路段实施临时通行调整。","请提前规划出行路线，按现场指引绕行。","请勿将车辆停放在临时通道、转弯处和施工围挡旁。","如有搬家、送货等需求，请提前联系管家协调通行。"],
+  ["Bike","车辆与通行","电动自行车停放充电温馨提示","电动自行车规范停放及充电","为保障公共通行和用电安全，温馨提醒大家：","请将电动自行车停放在指定区域，保持楼梯间、疏散通道和安全出口畅通。","请使用配套充电设施，勿私拉电线充电。","请勿将电动自行车或其蓄电池带入电梯或住宅内充电。"],
+  ["Trees","环境与秩序","园区绿化修剪通知","园区绿化修剪","为维护园区绿化环境，拟开展树木及绿篱修剪作业。","请提前移走作业区域内的车辆和个人物品。","请勿进入作业围挡内，经过附近时请照看好儿童及宠物。","作业期间可能产生短时噪声，敬请谅解。"],
+  ["Bulk","环境与秩序","大件垃圾集中清运通知","大件垃圾集中清运","为方便住户处置废旧家具等大件物品，拟安排集中清运。","有清运需求的住户，请提前联系管家确认可接收的物品和投放地点。","请在约定时段送至指定位置，勿将大件物品堆放在楼道或电梯厅。","装修垃圾请按装修管理要求另行办理清运。"],
+  ["Passage","环境与秩序","公共通道杂物清理通知","公共通道杂物清理","为保持楼道及公共区域整洁、畅通，请各位住户配合清理个人物品。","请检查自家门前、电梯厅及楼梯间，及时收回鞋柜、纸箱、童车等个人物品。","请勿在疏散通道、安全出口及消防设施前堆放物品。","如大件物品搬运有困难，请提前联系管家协调。"],
+  ["Pet","环境与秩序","文明养宠温馨提示","文明养宠","为维护整洁、安静的居住环境，温馨提醒各位养宠家人：","携犬外出请使用牵引绳，主动避让老人、儿童和其他行人。","请随身携带清洁用品，及时清理宠物排泄物。","请照看好宠物，避免持续吠叫影响邻里休息。"],
+  ["Noise","装修与服务","装修施工时段通知","装修施工时段及噪声管理","为减少装修作业对邻里休息的影响，请装修业主和施工人员共同遵守本项目施工安排。","请提前告知施工单位允许作业的日期和时段，合理安排工序。","涉及敲击、切割、钻孔等噪声较大的作业，请遵守本项目规定的作业时段。","如需核对特殊日期的施工安排，请在施工前咨询客户服务中心。"],
+  ["Window","装修与服务","设备平台封窗温馨提示","规范设备平台封窗样式","为维护建筑外立面整体风貌，请有设备平台封窗需求的业主先核对本项目要求。","施工前请向客户服务中心咨询允许封闭的范围，按要求提交图纸并办理相关手续。","型材、颜色、玻璃、五金件及开启方式请以本项目确认的样式和技术要求为准。","请勿擅自拆改原有窗框、窗台及外立面。"],
+  ["Visit","装修与服务","入户查验预约通知","入户查验预约","为便于核对户内待跟进事项，现征集方便入户查验的时间。","请私信专属管家预约时段，并说明拟查验的部位和问题。","请勿在业主群公开房号、电话号码或门锁密码。","入户前请核实工作人员身份。如需改约，请提前联系管家。"],
+  ["Cold","天气提醒","低温雨雪冰冻温馨提示","低温雨雪冰冻天气防范","如遇低温、雨雪或道路结冰，请大家关注当地气象预警，提前做好出行和居家安排。","出行请留意台阶、坡道及地库出入口的湿滑路面。","请检查门窗和室外用水设施，如发现漏水或结冰，请及时联系管家。","请留意园区临时通行提示，照看好老人和儿童。"],
+  ["Rain","天气提醒","强降雨防范温馨提示","强降雨天气防范","雨季来临，请关注当地气象预警，提前检查门窗及阳台排水情况。","请收好窗台和阳台外侧容易掉落的物品。","请留意地库出入口、低洼路段的积水及临时管控提示。","发现公共区域积水或排水异常时，请向管家反馈位置。"]
+ ];
+ const timeless=new Set(['Bike','Pet','Cold','Rain','Window']);
+ const reminder=new Set([...timeless,'Passage']);
+ for(const [code,category,kind,topic,intro,...points] of scenarios){
+  const when=!timeless.has(code),title='关于'+topic+(kind.endsWith('提示')?'的温馨提示':'的通知');
+  kinds.push(kind);codes.push(code);
+  add(kind,{headline:'通知标题',salutation:'称呼',intro:'通知事由',...(when?{schedule:code==='Passage'?'清理时限':'时间安排',site:'涉及范围或地点'}:{}),
+    ...numbered(points.length,'注意事项'),phone:'服务中心热线（选填）',thanks:'结束语'},
+   {headline:title,salutation:hello,intro,...(when?{schedule:'',site:''}:{}),
+    ...Object.fromEntries(points.map((s,i)=>['item'+(i+1),s])),phone:'',thanks:reminder.has(code)?'感谢您的理解与配合！':'由此给您带来不便，敬请谅解。'},
+   [category,topic,...points].join(' '));
+  Object.assign(defs.get(kind),{category,when,standardNotice:true});
+ }
+ const itemKey=k=>/^item[1-9]\d{0,5}$/.test(k);
+ const standardItems=kind=>Object.keys(defs.get(kind).labels).filter(itemKey);
+ // Stable field ids keep formatting attached when rows move. Old drafts have
+ // neither a sequence nor extra keys, so continue to use the original order.
+ const order=(kind,q)=>q.itemOrder==null?standardItems(kind):q.itemOrder?q.itemOrder.split(','):[];
+ const visibleItems=(kind,q)=>order(kind,q).filter(k=>q['show'+k.slice(4)]!=='no');
+ function prepareList(kind,target,raw){
+  if(!raw||typeof raw!=='object')return;
+  const standard=standardItems(kind),names=Object.keys(raw).filter(itemKey);
+  if(!Object.hasOwn(raw,'itemOrder')&&!names.some(k=>!standard.includes(k)))return;
+  if(raw.itemOrder!==undefined&&(typeof raw.itemOrder!=='string'||raw.itemOrder.length>2200))throw Error('事项顺序格式错误。');
+  const ids=raw.itemOrder===undefined?[...new Set([...standard,...names])]:order(kind,raw);
+  if(ids.length>200||!ids.every(itemKey)||new Set(ids).size!==ids.length||names.some(k=>!ids.includes(k)))throw Error('请核对通知事项编号与顺序。');
+  for(const k of standard)if(!ids.includes(k))delete target[k];
+  for(const k of ids)if(!Object.hasOwn(target,k))target[k]='';
+  target.itemOrder=ids.join(',');
+ }
  function blank(kind,paper=false){
   const q={...defs.get(kind).initial,issued:paper?'':today()};
   if(kind===decor)q.photos=[];
@@ -105,7 +156,12 @@ const residentNotices=(()=>{
    if(dayFields.has(k)&&q[k]&&!dateOK(q[k]))problems.push('请核对日期。');
    if(times.has(k)&&q[k]&&!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(q[k]))problems.push('请使用 24 小时制时分。');
   }
-  if(kind===decor&&!Object.keys(switches).some(k=>q[k]==='yes'))problems.push('请至少选一项需要向本户业主说明的内容。');
+  if(kind!==pause&&!visibleItems(kind,q).length)problems.push('请至少保留一条提示。');
+  if(kind===pest&&q.bait==='yes'&&!visibleItems(kind,q).includes('item2'))problems.push('删除药剂提醒前请先取消已投放选项。');
+  if(defs.get(kind).standardNotice){
+   if(!q.headline.trim())problems.push('请填写通知标题。');
+   if(defs.get(kind).when&&(!q.schedule.trim()||!q.site.trim()))notes.push('请补充本次时间和范围，未填会保留空白线。');
+  }
   if(kind===lift){
    if(q.start&&q.end&&q.end<=q.start)problems.push('保养结束时间须晚于开始时间。');
    if(q.reserve!=='custom'&&q.access.trim())problems.push('请核对自填通行安排。');
@@ -145,7 +201,11 @@ const residentNotices=(()=>{
    out.push({id,pattern,text,role,ranges});
   }
   const salute=()=>add('salutation','{salutation}','hello');
-  const list=n=>{for(let i=1;i<=n;i++)add('item'+i,((kind===lift&&chat)?i+'️⃣ ':i+'. ')+'{item'+i+'}','item')};
+  const list=()=>visibleItems(kind,q).forEach((k,i)=>{
+   const emoji=chat&&[lift,decor].includes(kind)&&i<9;
+   const extra=kind===pest&&k==='item2'&&q.bait==='yes'&&q.phase==='done'?'园区隐蔽点位已投放灭鼠防虫药剂。':'';
+   add(k,(emoji?(i+1)+'️⃣ ':(i+1)+'. ')+extra+'{'+k+'}','item');
+  });
   if(kind===lift){
    add('title','关于电梯例行保养的通知','title');salute();
    add('company','{company}将开展电梯例行保养工作。具体安排如下：');
@@ -153,7 +213,7 @@ const residentNotices=(()=>{
    add('workDate','日期：{workDate}','label');
    add('start','时间：{start}—{end}','label');
    add('place','地点：{place}','label');
-   add('tasksHead',chat?'🔧 维护内容':'二、维护内容','head');list(5);
+   add('tasksHead',chat?'🔧 维护内容':'二、维护内容','head');list();
    const reserve=q.reserve==='one'?'物业已协调各单元电梯轮流维保，期间每单元保留一部电梯正常通行。':
     q.reserve==='custom'?'{access}':'保养期间请留意现场提示，提前安排出行。';
    add('reserve',(chat?'🚧 ':'')+reserve,'body');
@@ -165,15 +225,13 @@ const residentNotices=(()=>{
    const when=q.workDate&&q.workDate===q.issued?'今日':'{workDate}';
    add('site','为改善园区居住环境，减少蚊虫等害虫滋生，'+(q.phase==='done'?when+'已对{site}开展专业消杀作业。':'计划于'+when+'对{site}开展专业消杀作业。'));
    add('reminders',chat?'🎀 温馨提醒各位家人：':'请各位业主、住户注意以下事项：','head');
-   add('item1','1. {item1}','item');
-   add('item2','2. '+(q.bait==='yes'&&q.phase==='done'?'园区隐蔽点位已投放灭鼠防虫药剂。':'')+'{item2}','item');
-   add('item3','3. {item3}','item');
+   list();
    add('thanks','{thanks}'+(chat?'✨':''),'close');
   }else if(kind===pause){
    add('holiday','{holiday}假期禁止施工温馨通知','title');salute();
    add('intro','您好！{holiday}假期将至，为保障各位业主和住户假期休息，营造安静舒适的居住环境，现将装修停工安排通知如下：');
    add('firstDay','{firstDay}至{lastDay}，全面暂停{range}。','strong');
-   add('cleanup','{cleanup}');add('cooperate','{cooperate}');
+   add('cleanup','{cleanup}');add('cooperate','{cooperate}');list();
    add('phone',(q.staffed==='yes'?'假期物业各部门在岗值守，园区物业服务正常运行。':'')+
     '如需帮助，请联系专属管家'+(q.phone.trim()?'或拨打服务中心热线：{phone}':'')+'。');
    add('blessing',q.blessing.trim()?'{blessing}':'预祝各位业主及家人{holiday}喜乐，阖家安康，万事顺遂！','close');
@@ -181,17 +239,22 @@ const residentNotices=(()=>{
    if(!chat)add('title',decor,'title');
    if(q.room.trim())add('room','房号：{room}','label');
    salute();add('intro','{intro}');
-   let n=0;
-   for(let i=1;i<=5;i++){
-    if(q['show'+i]!=='yes')continue;
-    n++;
-    add('item'+i,(chat?n+'️⃣ ':n+'. ')+'{item'+i+'}','item');
-   }
+   list();
    if(q.photos?.length)add('photos','现场位置见附图。','photo');
    add('thanks','{thanks}'+(chat?'[愉快]':''),'close');
-  }else{
+  }else if(kind===water){
    if(!chat)add('title',water,'title');
-   salute();add('intro','{intro}');list(3);add('thanks','{thanks}','close');
+   salute();add('intro','{intro}');list();add('thanks','{thanks}','close');
+  }else{
+   add('headline','{headline}','title');salute();add('intro','{intro}');
+   const def=defs.get(kind);
+   if(def.when){
+    add('schedule',def.labels.schedule+'：{schedule}','strong');
+    add('site','涉及范围：{site}','label');
+   }
+   list();
+   if(q.phone.trim())add('phone','服务中心热线：{phone}','label');
+   add('thanks','{thanks}','close');
   }
   if(!chat||kind!==decor){add('issuer','{issuer}','issuer');add('issued','{issued}','date')}
   return out;
@@ -231,8 +294,12 @@ const residentNotices=(()=>{
  function read(kind,rows,photos){
   const check=ok=>{if(!ok)throw Error('通知内容或段落已变化，请使用“另存 Word”保留原稿。')};
   const raw=new Map(rows);
-  check(raw.size===rows.length&&rows.length<=35);
+  check(raw.size===rows.length&&rows.length<=225);
   const q=blank(kind,true),seen=new Map();
+  const ids=rows.map(([id])=>id).filter(itemKey);
+  if(kind===decor)for(const k of standardItems(kind))if(!ids.includes(k))ids.push(k);
+  if(ids.join(',')!==standardItems(kind).join(','))prepareList(kind,q,{itemOrder:ids.join(',')});
+  if(defs.get(kind).standardNotice&&raw.has('phone'))q.phone='?';
   function decode(k,v){
    if(dayFields.has(k)){
     if(v==='____年__月__日')return '';
@@ -255,7 +322,7 @@ const residentNotices=(()=>{
    const message=raw.get('site')||'';
    q.phase=message.includes('，计划于')?'planned':'done';
    if(message.includes('今日')&&message.indexOf('今日')<message.indexOf('对'))q.workDate=q.issued;
-   q.bait=raw.get('item2')?.startsWith('2. 园区隐蔽点位已投放灭鼠防虫药剂。')?'yes':'pending';
+   q.bait=/^\d+\. 园区隐蔽点位已投放灭鼠防虫药剂。/.test(raw.get('item2')||'')?'yes':'pending';
   }else if(kind===pause){
    q.phone=raw.get('phone')?.includes('或拨打服务中心热线：')?'?':'';
    q.staffed=raw.get('phone')?.startsWith('假期物业各部门在岗值守')?'yes':'pending';
@@ -280,6 +347,6 @@ const residentNotices=(()=>{
   check(lines(kind,q).every((line,i)=>line.text===rows[i][1]));
   return q;
  }
- return {read,codes,centers,greeting,applyCenter,kinds,group,lift,pest,pause,water,decor,defs,blank,issues,choices,dayFields,times,lines,message,write};
+ return {read,codes,itemKey,order,visibleItems,prepareList,centers,greeting,applyCenter,kinds,group,lift,pest,pause,water,decor,defs,blank,issues,choices,dayFields,times,lines,message,write};
 })();
 if(typeof module!=='undefined')module.exports=residentNotices;

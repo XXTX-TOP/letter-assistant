@@ -103,7 +103,7 @@ const documentCatalog=(()=>{
   ['巡检标准 服务标准 技术标准','report','适用范围、检查项目、判定依据、记录与复核'],
   ['移交清单 移交确认书 签收单 交接记录 档案目录','table','交接双方、移交范围、明细、遗留问题、签收']
  ]);
- const pins=['工作联系函','会议纪要','对外通知','公告','温馨提示','整改通知书','项目请示','工程维改工作报告','户内整改日报','项目合同',forms.incident,forms.ticket,...forms.resident.kinds,...forms.engineering.map(def=>def.kind)];
+ const pins=['工作联系函','会议纪要','会议通知','对外通知','公告','温馨提示','整改通知书','项目请示','工程维改工作报告','户内整改日报','项目合同',forms.incident,forms.ticket,...forms.resident.kinds,...forms.engineering.map(def=>def.kind)];
  return {groups,items,layouts,standards,pins};
 })();
 if(typeof module!=='undefined')module.exports=documentCatalog;

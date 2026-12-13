@@ -58,7 +58,7 @@ const workForms=(()=>{
  const entry=def=>empty(def.columns);
  const check=(ok,s)=>{if(!ok)throw Error(s)};
  const own=(o,k)=>Object.hasOwnProperty.call(o,k);
- const limit=(def,key,row=false)=>def.resident?resident.dayFields.has(key)?10:resident.times.has(key)?5:/^(?:item\d|intro|thanks|cleanup|access|cooperate|blessing)$/.test(key)?480:96:row?key==='content'?400:100:def.multi?.includes(key)?12000:dates.has(key)?10:key==='time'?5:['paid','due'].includes(key)?15:140;
+ const limit=(def,key,row=false)=>def.resident?key==='itemOrder'?2200:key==='headline'?180:resident.dayFields.has(key)?10:resident.times.has(key)?5:/^(?:item\d+|intro|thanks|cleanup|access|cooperate|blessing)$/.test(key)?480:96:row?key==='content'?400:100:def.multi?.includes(key)?12000:dates.has(key)?10:key==='time'?5:['paid','due'].includes(key)?15:140;
  const photoCount=12,photoBytes=70*1024*1024;
  const checkedPictures=new WeakSet();
  function picture(pic){
@@ -102,7 +102,8 @@ const workForms=(()=>{
     check(own(target,k),'本表没有字段 '+k);
     if(!row&&(k==='entries'||k==='photos'))continue;
     check(typeof s==='string'&&s.length<=limit(def,k,row),'表单文字格式错误或过长 '+k);
-    const value=clean(s).replace(/\t/g,' ');
+    let value=clean(s).replace(/\t/g,' ');
+    if(def.resident)value=value.replace(/\n+/g,' ');
     check((!row&&def.multi?.includes(k))||!value.includes('\n'),'请在单行栏中填写一行文字。');
     if(!row&&dates.has(k))check(!value||dateOK(value),'请核对表内日期。');
     if(def.resident&&resident.choices[k])check(own(resident.choices[k],value),'通知选项无效。');
@@ -111,6 +112,7 @@ const workForms=(()=>{
    }
    return target;
   }
+  if(def.resident)resident.prepareList(d.kind,base,input);
   read(input,base);
   if(def.columns&&input.entries!==undefined){
    check(Array.isArray(input.entries)&&input.entries.length<=200,'明细最多 200 行。');

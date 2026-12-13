@@ -135,13 +135,19 @@ const wordSession=(()=>{
  for(const [id,delta] of [['previousFields',-1],['nextFields',1]])$(id).onclick=()=>{
   offset=Math.max(0,offset+delta*group);fields();editor.scrollTop=0;
  };
- $('wordPaper').onclick=e=>{
-  const entry=e.target.closest('[data-ref]'),para=e.target.closest('[data-pid]');
-  const t=entry?active.fields[Number(entry.dataset.ref)]:para?active.paras[Number(para.dataset.pid)].parts.find(x=>x.index!=null):null;
+ function inputFor(t){
   if(!t)return;
   const id='original-'+t.index;
   if(!$(id)){resetFilter();section=t.p.group;offset=Math.floor(selected().indexOf(t)/group)*group;fields()}
-  $(id).focus({preventScroll:true});$(id).scrollIntoView({block:'center'});
+  return $(id);
+ }
+ $('wordPaper').onclick=e=>{
+  const selection=window.getSelection();
+  if(selection&&!selection.isCollapsed&&$('wordPaper').contains(selection.anchorNode))return;
+  const entry=e.target.closest('[data-ref]'),para=e.target.closest('[data-pid]');
+  const t=entry?active.fields[Number(entry.dataset.ref)]:para?active.paras[Number(para.dataset.pid)].parts.find(x=>x.index!=null):null;
+  const el=inputFor(t);if(!el)return;
+  el.focus({preventScroll:true});el.scrollIntoView({block:'center'});
  };
  $('revertDoc').onclick=()=>{
   if(!confirm('还原本次导入时的文字和样式？已另存的副本不受影响。'))return;
@@ -365,6 +371,6 @@ const wordSession=(()=>{
   if(!acceptsFiles(e))return;
   e.preventDefault();open(Array.from(e.dataTransfer.files));
  });
- return {open,saved};
+ return {open,saved,inputForIndex:i=>inputFor(active?.fields[i])};
 })();
 function importFiles(files){return wordSession.open(files)}

@@ -40,8 +40,18 @@ const n=require('../src/resident.js');
     await field('room').fill('示例房');await p.uncheck('[data-remind="2"]');
     await p.setInputFiles('#wfPicker',path.resolve('src/assets/contract-job.jpg'));
     await p.waitForFunction(()=>projectUI.get().sheet.photos.length===1);
-   }else{
+   }else if(kind===n.water){
     await p.selectOption('#centerChoice',issuer);assert((await sheet()).salutation.includes('紫境雅苑'));
+    await p.click('#wfAddItem');await field('item4').fill('自定义事项');
+    await p.click('[data-item=item4] [data-move=up]');
+    await p.click('[data-item=item1] [data-move=remove]');await ready();
+    assert.equal((await sheet()).itemOrder,'item2,item4,item3');
+    assert.match(await p.innerText('#sheets'),/2\. 自定义事项/);
+   }else{
+    await field('phone').fill('000');await p.selectOption('#centerChoice',issuer);
+    assert.equal((await sheet()).phone,'');
+    if(n.defs.get(kind).when){await field('schedule').fill('示例时段');await field('site').fill('示例区域')}
+    await p.click('#wfAddItem');await p.locator('#noticeItems textarea').last().fill('示例末项');
    }
    await field('issued').fill('2020-10-02');await ready();
    const d=await sheet();await p.click('#wfCopy');await ready();

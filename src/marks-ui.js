@@ -15,6 +15,24 @@ const formatUI=(()=>{
   if(!path)return;
   return {el,path,other,state:state(other)};
  }
+ const preview=makePreviewSelection({accept,reset:forget,command});
+ function accept({el,path,value,a,b}){
+  let f;
+  if(path){
+   el=document.createElement('textarea');el.value=value;
+   f={el,path,other:true,state:project,virtual:true};
+   if(project.text.has(path)&&project.text.get(path)!==value)put(f,[]);
+  }else f=field(el);
+  if(!f||el.disabled||el.readOnly||b>el.value.length||a<0||/[\udc00-\udfff]/.test(el.value.charAt(a)+el.value.charAt(b)))return false;
+  if(current?.el!==el)forget();
+  typing=before=null;current={...f,preview:true,original:el.value};
+  el.setSelectionRange(a,b);paint();return true;
+ }
+ function usable(f){
+  if(!f)return false;
+  if(!f.preview)return valid(f.el);
+  return (f.virtual||f.el.isConnected)&&f.el.value===f.original&&(!f.other||state(true)===f.state);
+ }
  const list=f=>f.source?f.source.marks:f.state.ranges[f.path];
  function put(f,v){
   if(f.source){f.source.marks=v?.length?v:undefined;return}
@@ -22,7 +40,7 @@ const formatUI=(()=>{
   else{delete f.state.ranges[f.path];f.state.text.delete(f.path)}
  }
  function forget(){
-  current=typing=before=null;undo=[];redo=[];paint();
+  current=typing=before=null;undo=[];redo=[];preview.dismiss();paint();
  }
  function load(d,other){
   const v=make();v.typography={...d.typography};personalFonts.close();
@@ -39,6 +57,9 @@ const formatUI=(()=>{
   if(!v.text.size)return d;
   const marks={};
   for(const [k,old] of v.text){
+   if(other&&k.startsWith('generated.')){
+    d.generated??={};d.generated[k.slice(10)]=old;
+   }
    const next=textMarks.lookup(d,k);
    const r=next===undefined?[]:old===next?v.ranges[k]:textMarks.edit(v.ranges[k],old,next);
    if(r?.length){marks[k]=v.ranges[k]=r;v.text.set(k,next)}
@@ -86,18 +107,24 @@ const formatUI=(()=>{
   const color=style?.[3]||f&&list(f)?.find(r=>r[0]<=a&&b<=r[1])?.[3]||'';
   for(const el of bar.querySelectorAll('[data-color]'))el.setAttribute('aria-pressed',String(!!color&&color===el.dataset.color));
   if(color&&picker.value.toUpperCase()!=='#'+color)picker.value='#'+color;
-  const next=!f?'选中文字后设置格式':a===b?(typing?'将用于接下来输入的文字':'选中文字，或先设置再输入'):'已选择 '+(b-a)+' 个字符';
+  if(f?.preview){
+   for(const el of preview.panel.children){
+    const cmd=el.dataset.action;
+    el.setAttribute('aria-pressed',String(cmd==='color'?color==='FF0000':cmd==='bold'?on(1):cmd==='underline'&&on(2)));
+   }
+  }
+  const next=!f?'在表单或预览中选中文字':a===b?(typing?'将用于接下来输入的文字':'选中文字，或先设置再输入'):'已选择 '+(b-a)+' 个字符';
   if(hint.textContent!==next)hint.textContent=next;
  }
  function refresh(f){
   if(f.source)f.el.oninput();
-  else if(f.other)projectUI.changeStyle(f.path==='body'?'docBody':f.el.dataset.doc||'');
-  else changed(f.el.id);
+  else if(f.other)projectUI.changeStyle(f.preview?'':f.path==='body'?'docBody':f.el.dataset.doc||'');
+  else changed(f.preview?'':f.el.id);
   paint();
  }
  function command(cmd,value){
-  if(!current||!valid(current.el)){
-   forget();notify('先在左侧输入框选中文字，或点入要继续输入的位置。');return;
+  if(!usable(current)){
+   forget();notify('请在左侧输入框或右侧预览中选中文字。');return;
   }
   const f=current,el=f.el,a=el.selectionStart,b=el.selectionEnd;
   if(cmd==='color'&&!/^[0-9A-F]{6}$/.test(value))return;
@@ -120,12 +147,13 @@ const formatUI=(()=>{
   if(JSON.stringify(from||[])===JSON.stringify(to))return;
   if(to.length>10000)return notify('格式片段过多，请分段整理。');
   put(f,to);undo.push({from,to,a,b});if(undo.length>80)undo.shift();redo=[];typing=null;
-  el.focus({preventScroll:true});el.setSelectionRange(a,b);
+  if(!f.preview)el.focus({preventScroll:true});
+  el.setSelectionRange(a,b);
   refresh(f);
  }
  const editor=document.querySelector('.editor');
  editor.addEventListener('focusin',e=>{
-  if(bar.contains(e.target)||current?.el===e.target)return;
+  if(bar.contains(e.target)||!current?.preview&&current?.el===e.target)return;
   if(!e.target.matches('textarea,input,select'))return;
   forget();current=field(e.target);paint();
  });
@@ -147,8 +175,9 @@ const formatUI=(()=>{
   }
   before=null;if(f===current){undo=[];redo=[];paint()}
  },true);
- editor.addEventListener('keydown',e=>{
-  if(current?.el!==e.target||e.isComposing||e.altKey||!(e.ctrlKey||e.metaKey))return;
+ document.addEventListener('keydown',e=>{
+  if(current?.preview&&e.key==='Escape'){forget();return}
+  if(!current||!current.preview&&current.el!==e.target||e.isComposing||e.altKey||!(e.ctrlKey||e.metaKey))return;
   const key=e.key.toLowerCase();
   const cmd=key==='b'?'bold':key==='u'?'underline':(key==='z'&&e.shiftKey||key==='y')&&redo.length?'redo':key==='z'&&!e.shiftKey&&undo.length?'undo':'';
   if(cmd){e.preventDefault();command(cmd)}
@@ -166,7 +195,7 @@ const formatUI=(()=>{
   if(other)projectUI.changeStyle('');else changed('');
  }
  function selectionFace(){
-  if(!current||!valid(current.el))return '';
+  if(!usable(current))return '';
   const {selectionStart:a,selectionEnd:b}=current.el;
   return (a===b&&typing?typing.range:list(current)?.find(r=>r[0]<=a&&r[1]>=b))?.[4]||'';
  }

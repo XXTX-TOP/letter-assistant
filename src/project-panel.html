@@ -43,11 +43,21 @@
     <label class="field"><span>统计截止日<b class="req">*</b></span><input type="date" min="1900-01-01" max="9999-12-31" id="jobDate"></label>
    </div>
   </div>
-  <div class="field"><span class="labelrow"><label for="docTitle"><span id="titleLabel">标题</span><b class="req">*</b></label><select id="rectPreset" aria-label="选择标题" hidden></select></span><input data-doc="title" id="docTitle" required></div>
+  <div class="field"><span class="labelrow"><label for="docTitle"><span id="titleLabel">标题</span><b class="req">*</b></label><button id="titleMode" class="link" type="button" hidden>编辑完整标题</button><select id="rectPreset" aria-label="选择标题" hidden></select></span><input data-doc="title" id="docTitle" required><div id="topicWrap" hidden><span>关于</span><input id="topicName" aria-label="通知事项" placeholder="填写事项" maxlength="180"><span id="topicEnd">的通知</span></div></div>
   <div class="group" id="rectFields" hidden>
    <div class="row">
     <label class="field"><span>楼栋与房号</span><input data-rect="room" placeholder="如 1-101，自动带入标题和主送"></label>
     <label class="field"><span>流水号</span><input data-rect="serial" inputmode="numeric" placeholder="留空可手写"></label>
+   </div>
+   <label class="field"><span>常见违规事项与整改话术</span><select id="rectCase"><option value="">选择事项，可连续添加多项</option></select></label>
+   <div id="rectLibrary" class="group" hidden>
+    <label class="field"><span>具体部位（选填）</span><input id="rectPlace" maxlength="50" placeholder="如 客厅东侧墙面"></label>
+    <div id="rectSample"></div>
+    <div class="labelrow"><button class="link" type="button" id="rectAddCase">＋ 追加到通知书</button><button class="link" type="button" id="rectClearCase">取消</button></div>
+    <div class="hint">只追加现场情况、整改要求和复查内容。请按实修改，另填期限及已核实的依据。</div>
+    <label class="field"><span>管家沟通话术</span><select id="rectTone"><option value="message">首次提醒</option><option value="revisit">跟进复查</option></select></label>
+    <textarea id="rectScript" rows="4" aria-label="可编辑的沟通话术"></textarea>
+    <button type="button" id="rectCopy" class="link">复制沟通话术</button>
    </div>
    <details id="rectDetails"><summary>自定编号与收件人电话</summary><div id="rectNumber" class="group">
     <label class="field"><span>收件人联系电话</span><input data-rect="phone" placeholder="不填此栏不显示"></label>
@@ -93,7 +103,21 @@
     <label class="field"><span>时间安排</span><input data-doc="period" placeholder="正文已写可留空"></label>
    </div>
   </div>
-  <div>
+  <div id="meetingNotice" class="group" hidden>
+   <div class="labelrow"><b>会议通知</b><button type="button" id="meetEdit" class="link">编辑全文</button></div>
+   <div class="group" id="meetParts">
+    <label class="field"><span>会议事由</span><textarea id="meetIntro" rows="3"></textarea></label>
+    <label class="field"><span>会议时间</span><input id="meetWhen" placeholder="如 5月13日（星期三）下午4:00"></label>
+    <div class="row">
+     <label class="field"><span>选日期带出星期（选填）</span><input id="meetCalendar" type="date" min="1900-01-01" max="9999-12-31"></label>
+     <label class="field"><span>提前签到（分钟）</span><input id="meetEarly" inputmode="numeric" maxlength="3" placeholder="留空不显示"></label>
+    </div>
+    <label class="field"><span>会议地点</span><input id="meetVenue" placeholder="楼栋、会议室或线上会址"></label>
+    <label class="field"><span>参会人员</span><input id="meetAttendees" placeholder="用顿号分隔姓名，或填写参会范围"></label>
+    <div class="group" id="meetAgenda"></div><div class="group" id="meetRules"></div>
+   </div>
+  </div>
+  <div id="plainBody">
    <div class="labelrow"><label for="docBody" id="bodyLabel">正文</label><div class="actions2"><button type="button" id="outline" class="link">插入提纲</button><button type="button" id="docHeading" class="link">＋ 小标题</button></div></div>
    <textarea data-doc="body" id="docBody" rows="8"></textarea>
    <div class="sublabel"><span id="bodyTip">每行一段，行首加 ## 和空格可加粗小标题</span><span id="docCount"></span></div>

@@ -1,11 +1,24 @@
-// Mount the 40 daily inputs only while this kind is active. All interpolated markup
+// Mount the daily inputs only while this kind is active. All interpolated markup
 // comes from the template. User values, including imported firm names, use .value.
 function makeDailyFields({input,changedDoc,choose,getDocument}){
  const api=dailyReport,root=$('dailyFields');
  let q=null;
  const button=(id,s,cls='link')=>`<button id="${id}" class="${cls}" type="button">${s}</button>`;
+ const outputs=[...api.balances,['rate','total','closed']];
+ function showResults(data){
+  for(const [k,a,b] of outputs){
+   const out=root.querySelector('[data-result="'+k+'"]');
+   const value=data[k]||(+data[b]>+data[a]&&data[a]!==''?'请核对':'待计算');
+   if(out.textContent!==value)out.textContent=value;
+  }
+ }
  const field=(k,label,unit='',hint='')=>{
-  if(k==='rate')return '<div class="field"><span id="dailyRateLabel">销项率（自动）</span><output id="dailyRate" aria-labelledby="dailyRateLabel" title="累计正式销项 ÷ 累计问题 × 100%"></output></div>';
+  const calc=outputs.find(r=>r[0]===k);
+  if(calc){
+   const id='daily'+k[0].toUpperCase()+k.slice(1);
+   const desc=({open:'累计问题 − 累计正式销项',partial:'累计涉及户数 − 整户销项',urgentOpen:'加急问题 − 加急累计正式销项',rate:'累计正式销项 ÷ 累计问题 × 100%'})[k];
+   return `<div class="field"><span id="${id}Label">${label}（自动）</span><span class="dailyValue"><output class="dailyResult" data-result="${k}" id="${id}" aria-labelledby="${id}Label" title="${desc}"></output>${k==='rate'?'':'<small>'+unit+'</small>'}</span></div>`;
+  }
   const numeric=!!unit;
   return `<label class="field"><span>${label}</span><span class="dailyValue">
    <input ${k==='project'?'list="siteNames" ':''}data-daily="${k}" maxlength="${api.limits[k]||8}" ${numeric?'inputmode="numeric"':''} placeholder="${hint||(numeric?'—':'')}">${unit?'<small>'+unit+'</small>':''}
@@ -25,9 +38,7 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
     }
     if(el.value!==v)el.value=v;
     obj[k]=v;
-    if(obj===q&&(k==='total'||k==='closed')){
-     q.rate=api.rate(q);$('dailyRate').textContent=q.rate||'待计算';
-    }
+    if(obj===q&&outputs.some(([,a,b])=>k===a||k===b))showResults(api.calculate(q));
     changedDoc(field);
    };
    el.oninput=e=>{if(!e.isComposing)commit()};
@@ -89,11 +100,11 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   q=d.daily||null;
   root.replaceChildren();
   if(!q)return;
-  const notes=['销项率按累计正式销项 ÷ 累计问题自动计算。','','每条未销项问题只计入一种当前状态。','加急已计入总体，切勿重复累加。','',''];
+  const notes=['填总数和已销项数，自动计算未销项、销项率和未整户销项。','','每条未销项问题只计入一种当前状态。','加急未销项自动计算。加急已计入总体，不重复累加。','',''];
   root.innerHTML=`<div class="dailyIdentity">${field('project','项目名称')}${field('month','汇报月','月')}${field('day','汇报日','日')}</div>
    <div class="dailyActions">${button('dailyToday','填入今天')}${button('dailyNext','另起一天')}${button('dailyFill','补齐合计')}${button('dailyCopy','复制日报','')}</div>
    <textarea aria-label="日报纯文字" id="dailyText" readonly hidden></textarea>
-   <div class="hint" id="dailyHint">留空显示下划线，已核实为零请填 0。“补齐合计”只补空格，保留手填值。</div>
+   <div class="hint" id="dailyHint">留空显示下划线，已核实为零请填 0。“补齐合计”只补空白的复查合计和单位问题合计。</div>
    <div id="dailyReview" role="status" hidden></div>
    ${api.sections.map(([title,fields],i)=>`<section aria-labelledby="dailyHeading${i}"><h3 id="dailyHeading${i}">${title}</h3>
     ${notes[i]?'<div class="hint">'+notes[i]+'</div>':''}
@@ -106,7 +117,7 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
      <label class="check"><input type="checkbox" id="dailyEmbed">嵌入允许的仿宋和宋体</label>
      <label class="field"><span>页码</span><select id="dailyPage"><option value="none">不显示</option><option value="total">第 1 页 共 2 页</option><option value="dash">— 1 —</option></select></label>
     </div></details></div>`;
-  $('dailyRate').textContent=api.rate(q)||'待计算';
+  showResults(api.calculate(q));
   bind(root.firstElementChild,q,'dailyTitle');
   root.querySelectorAll('section').forEach((el,i)=>bind(el,q,'daily'+i));
   firms();
@@ -147,7 +158,7 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   write(getDocument());document.querySelector('.editor').scrollTop=top;changedDoc(target);
  }
  function update(d){
-  $('dailyRate').textContent=d.daily.rate||'待计算';
+  showResults(d.daily);
   const {notes}=api.reconcile(d.daily);
   const out=$('dailyReview'),summary=$('dailySummary');
   const message=notes.join('\n');

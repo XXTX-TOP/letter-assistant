@@ -53,6 +53,9 @@
                 let split=window.contentViewController as! NSSplitViewController
                 let nav=split.splitViewItems[0],inspector=split.splitViewItems[2]
                 try await check("document.documentElement.classList.contains('macOffice')")
+                let startRect=window.frame
+                window.setFrame(NSRect(origin:startRect.origin,size:NSSize(width:1160,height:870)),display:true)
+                nav.isCollapsed=false
                 let menu=(toolbar("appearance") as! NSMenuToolbarItem).menu
                 for key in ["dark","light","system"] {
                     let entry=menu.items.first{$0.identifier?.rawValue==key}!
@@ -60,11 +63,32 @@
                     try await check("$('themeMenu').querySelector('[aria-checked=true]').dataset.theme==='\(key)'")
                     try await waitFor("theme "+key){entry.state == .on}
                     require(menu.items.filter{$0.state == .on}.count==1,"multiple themes")
+                    let pane=nav.viewController.view
+                    try await waitFor("visible template sidebar"){
+                        !nav.isCollapsed && !pane.isHiddenOrHasHiddenAncestor && pane.visibleRect.width >= 180
+                    }
+                    window.contentView?.layoutSubtreeIfNeeded()
+                    let sidebarFrame=pane.convert(pane.bounds,to:nil)
+                    let webFrame=web.convert(web.bounds,to:nil)
+                    require(sidebarFrame.maxX <= webFrame.minX+1,"editor covers template sidebar")
+                    require(!descendants(split.splitViewItems[1].viewController.view).contains{$0 is NSBackgroundExtensionView},"mirrored form background")
+                    if key=="dark" {
+                        let rect=pane.bounds
+                        guard let image=pane.bitmapImageRepForCachingDisplay(in:rect) else {exit(12)}
+                        pane.cacheDisplay(in:rect,to:image)
+                        try image.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"sidebar-dark.png"))
+                    }
                 }
                 print("AppKit toolbar and three appearances passed")
                 let side=descendants(nav.viewController.view)
                 let search=side.compactMap{$0 as? NSSearchField}.first!
                 let table=side.compactMap{$0 as? NSTableView}.first!
+                require(table.numberOfRows>6 && search.visibleRect.width>100,"visible sidebar controls")
+                nav.isCollapsed=true
+                try await waitFor("release sidebar width"){self.web.convert(self.web.bounds,to:nil).minX < 5}
+                nav.isCollapsed=false
+                try await waitFor("restore sidebar"){!search.isHiddenOrHasHiddenAncestor && self.web.convert(self.web.bounds,to:nil).minX > 175}
+                window.setFrame(startRect,display:true)
                 search.stringValue="电梯保养通知"
                 search.delegate?.controlTextDidChange?(Notification(name:NSControl.textDidChangeNotification,object:search))
                 require(table.numberOfRows==1,"search")

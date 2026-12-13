@@ -149,7 +149,7 @@ const textMarks=(()=>{
  }
  // Locate a literal input within a generated label, trimming only surrounding
  // whitespace. Never style repeated words by global replacement.
- function bind(doc,s,keys,cursors={},after=0){
+ function bind(doc,s,keys,cursors={},after=0,spans=null){
   if(!doc.marks)return [];
   const out=[];
   for(const key of keys){
@@ -163,6 +163,7 @@ const textMarks=(()=>{
    if(pos<0&&!after&&s.trim()&&raw.indexOf(s,at)>=0){needle=s;pos=0}
    if(pos<0)continue;
    at=raw.indexOf(needle,at);
+   if(spans)spans.push([key,pos,needle.length,at]);
    out.push(...clip(list,at,at+needle.length,pos-at));after=pos+needle.length;
    cursors[key]=at+needle.length;
   }
@@ -207,12 +208,29 @@ const textMarks=(()=>{
    body:pieces(d.body,m.body,ranges.body),
    blocks:d.blocks.map((b,i)=>Object.fromEntries(['trade','drawing','place','problem','advice','caption'].map(k=>[k,ranges['blocks.'+i+'.'+k]])))};
  }
- function project(doc,m){
+ // A selection can span both a literal field and generated words. Layer
+ // its attributes without replacing the formatting of unrelated runs.
+ function overlay(list,extra){
+  if(!list?.length)return extra;
+  let result=list;
+  for(const [start,end,flags,color,face] of extra){
+   const next=clip(result,0,start,0);
+   visit(result,start,end,(a,b,f,c,id)=>{
+    if(flags&5)f&=~5;
+    if(flags&10)f&=~10;
+    next.push(range(a,b,f|flags,color||c,face||id));
+   });
+   result=compact(next.concat(clip(result,end,Infinity,0)));
+  }
+  return result;
+ }
+ function project(doc,m,trace=false){
   if(doc.typography)m.typography=doc.typography;
   if(doc.typography||doc.marks)m.faceIDs=faces.used(doc);
-  if(!doc.marks||!Object.keys(doc.marks).length)return m;
+  if(!trace&&(!doc.marks||!Object.keys(doc.marks).length))return m;
+  if(trace&&!doc.marks)doc={...doc,marks:{}};
   const cursor={};
-  for(const b of m.items){
+  for(const [index,b] of m.items.entries()){
    if(b.type==='sheetPage'){
     for(const row of b.rows)for(const cell of row.cells)for(const p of cell.paras){
      if(!p.path)continue;
@@ -224,16 +242,21 @@ const textMarks=(()=>{
      }else p.marks=bind(doc,p.text,p.paths||[p.path]);
     }
    }else if(b.type==='p'){
-    const key=b.field;
+    const key=b.field,refs=trace?b.links=[]:null;
+    const link=(keys,cursors,at)=>bind(doc,b.text,keys,cursors,at,refs);
     const source=doc.job&&/^progress\d+$/.test(key)?'job.areas.'+key.slice(8)+'.progress':
      doc.request&&['terms','decision'].includes(key)?'request.'+key:
      doc.rect&&typeof doc.rect[key]==='string'?'rect.'+key:key;
     if(b.sourceSpans)b.marks=b.sourceSpans.flatMap(([k,start,len])=>{
      const raw=doc.sheet[k],at=raw.length-raw.trimStart().length;
+     if(refs)refs.push(['sheet.'+k,start,len,at]);
      return clip(doc.marks['sheet.'+k],at,at+len,start-at);
     });
-    else if(b.offset!=null&&doc.marks[source])b.marks=clip(doc.marks[source],b.offset,b.offset+b.text.length);
-    else if(b.paths)b.marks=bind(doc,b.text,b.paths,{},b.text.indexOf('：')<0||b.field==='wfarea'?0:b.text.indexOf('：')+1);
+    else if(b.offset!=null&&(doc.marks[source]||trace&&lookup(doc,source)?.slice(b.offset,b.offset+b.text.length)===b.text)){
+     if(refs)refs.push([source,0,b.text.length,b.offset]);
+     b.marks=clip(doc.marks[source],b.offset,b.offset+b.text.length);
+    }
+    else if(b.paths)b.marks=link(b.paths,{},b.text.indexOf('：')<0||b.field==='wfarea'?0:b.text.indexOf('：')+1);
     else if(doc.contract){
      const k=key.slice(2),party=/^([ab])(name|code|address|rep|phone|contact|bank|account)$/.exec(k);
      const keys=party?['contract.'+party[1]+'.'+party[2]]:['contract.'+k,'contract.terms.'+k];
@@ -244,16 +267,16 @@ const textMarks=(()=>{
      if(k==='paidTo')keys.push('contract.payment');
      if(k==='payment'){keys.unshift('contract.cycle');keys.push('contract.invoice')}
      if(k==='sumpScope')keys.push('contract.sumpDetail');
-     b.marks=bind(doc,b.text,[...new Set(keys)],doc.contract.terms[k]!==undefined||['extra','attachments'].includes(k)?cursor:{});
+     b.marks=link([...new Set(keys)],doc.contract.terms[k]!==undefined||['extra','attachments'].includes(k)?cursor:{});
     }else if(doc.daily){
-     if(key==='dailyTitle')b.marks=bind(doc,b.text,['daily.project']);
+     if(key==='dailyTitle')b.marks=link(['daily.project']);
      const firm=/^dailyFirm(\d+)/.exec(key);
      if(firm){
       const prefix='daily.firms.'+firm[1]+'.';
       const entries=['施工单位：','涉及范围（楼栋、单元或房号）：','具体问题及数量：','需协调原因：','请地产协调事项：'];
       const i=entries.findIndex(s=>b.text.startsWith(s));
       const keys=i===2?doc.daily.firms[Number(firm[1])].issues.map((_,j)=>prefix+'issues.'+j+'.label'):[prefix+['name','range','','reason','request'][i]];
-      if(i>=0)b.marks=bind(doc,b.text,keys,{},entries[i].length);
+      if(i>=0)b.marks=link(keys,{},entries[i].length);
      }
     }
     else{
@@ -262,8 +285,10 @@ const textMarks=(()=>{
      if(key==='to'&&doc.rect)keys.unshift('rect.room');
      if(key==='date')keys.push('clock');
      if(key.startsWith('area'))keys.push('job.areas.'+key.slice(4)+'.name','job.areas.'+key.slice(4)+'.range');
-     b.marks=bind(doc,b.text,keys,key.startsWith('area')?{}:cursor);
+     b.marks=link(keys,key.startsWith('area')?{}:cursor);
     }
+    const id='p'+index;
+    if(doc.generated?.[id]===b.text&&doc.marks['generated.'+id])b.marks=overlay(b.marks,doc.marks['generated.'+id]);
    }else if(b.type==='grid'||b.type==='form'){
     b.marks=b.rows.map((row,i)=>row.map((s,j)=>{
      if(b.type==='form')return bind(doc,s,[['','title','','venue'],['','clock'],['','host','','recorder']][i].slice(j,j+1));

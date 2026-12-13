@@ -68,7 +68,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
    assert.deepEqual(result,{calls:[2,2],members:[[1,2],[1,2],[1,9],[1,7],[1,7],[1,2]],unchanged:true});
   }
   await p.fill('#subject','联系函仍在本机');
-  assert.equal(await p.locator('#quickTypes button').count(),14);
+  assert.equal(await p.locator('#quickTypes button').count(),15);
   for(const label of ['项目合同','突发事件处理记录表','工作报事单'])assert.equal(await p.locator('#quickTypes').getByRole('button',{name:label,exact:true}).count(),1);
   assert.equal(await p.innerText('footer .version'),'v'+require('../.codex-plugin/plugin.json').version);
   await select('温馨提示');
@@ -80,14 +80,14 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   assert.equal(d.closing,'感谢您的理解！');assert.equal(d.issuer,'示例客户服务中心');
   assert.ok(!(await text()).includes('##'));assert.match(await text(),/6\+12A\+6 Low-E/);
   await check();await noEmbed();const warm=await save('#export','warm.docx');
-  await select('公告');await p.fill('#docTitle','关于保养的公告');await p.fill('#docBody','甲 & 乙 <测试>');await p.fill('#docIssuer','示例中心');
+  await select('公告');await p.fill('#topicName','关于保养的公告');assert.equal((await draft()).title,'关于保养的公告');await p.fill('#docBody','甲 & 乙 <测试>');await p.fill('#docIssuer','示例中心');
   await p.selectOption('#docStandard','official');await check();
   await p.selectOption('#docStandard','custom');await p.fill('[data-doc=leading]','14');
   assert.equal(await p.evaluate(()=>projectUI.check()),null);
   await p.fill('[data-doc=leading]','25');await check();
   await p.click('#profiles summary');await p.fill('#projectAlias','示例');await p.fill('#projectOrg','测试服务中心');
   await p.click('#saveProfile');await p.click('#useProfile');assert.equal((await draft()).issuer,'测试服务中心');
-  await select('对外通知');await p.fill('#docTitle','通知');await p.fill('#docBody','现场信息');
+  await select('对外通知');await p.fill('#topicName','车库清洗');assert.equal((await draft()).title,'关于车库清洗的通知');await p.fill('#docBody','现场信息');
   await p.click('#chooseType');await p.fill('#typeFilter','授权委托书');await p.click('#typeList button');
   assert.equal((await draft()).kind,'授权委托书');
   await select('工作联系函');assert.equal(await p.inputValue('#subject'),'联系函仍在本机');
@@ -223,7 +223,8 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
    assert((await text()).includes('销项率'+printed+'。'));
   };
   assert.equal(await p.locator('[data-daily="rate"]').count(),0);
-  assert.equal(await p.locator('#dailyFields input[data-daily]').count(),40); // project + 39 blanks
+  assert.equal(await p.locator('#dailyFields input[data-daily]').count(),37);
+  assert.equal(await p.locator('#dailyFields .dailyResult').count(),4);
   assert.match(await text(),/｜____月____日户内整改进度汇报/);
   assert.deepEqual(await bounds(),[1,595,842]);
   await p.click('#dailyToday');
@@ -231,6 +232,12 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   await p.fill(daily('project'),'样本花园一期');
   await p.fill(daily('month'),'２');await p.fill(daily('day'),'29');
   for(const r of [['4','','待计算','____%'],['4','0','0%'],['4','4','100%'],['4','5','—'],['0','0','—'],['32','1','3.13%'],['３','２','66.67%']])await rate(...r);
+  await rate('12331','123','1%');
+  assert.equal(await p.innerText('#dailyOpen'),'12208');
+  assert((await text()).includes('尚未销项12208条'));
+  await rate('','','待计算','____%');
+  assert.equal(await p.innerText('#dailyOpen'),'待计算');
+  await rate('3','2','66.67%');
   await p.fill(daily('homes'),'2');await p.fill(daily('full'),'1');
   await p.fill(daily('passed'),'1');await p.fill(daily('failed'),'0');
   await p.fill(daily('urgentTotal'),'1');await p.fill(daily('urgentClosed'),'0');
@@ -246,11 +253,11 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   await p.click('#dailyFill');await ready();
   const summary=(await draft()).daily;
   assert.deepEqual([summary.open,summary.partial,summary.checked,summary.urgentOpen,summary.firms[0].total],['1','1','1','1','3']);
-  await p.fill(daily('open'),'9');await p.click('#dailyFillEnd');await ready();
-  assert.equal((await draft()).daily.open,'9');
-  assert.match(await p.innerText('#dailyReview'),/未销项不符/);
-  assert.doesNotMatch(await text(),/复算为/);
-  await p.fill(daily('open'),'1');await p.click('#dailyAddFirm');
+  for(const k of ['open','partial','urgentOpen'])assert.equal(await p.locator(daily(k)).count(),0);
+  await p.fill(daily('full'),'2');await p.fill(daily('urgentClosed'),'1');
+  await p.waitForFunction(()=>$('dailyPartial').textContent==='0'&&$('dailyUrgentOpen').textContent==='0');
+  await p.fill(daily('full'),'1');await p.fill(daily('urgentClosed'),'0');
+  await p.click('#dailyAddFirm');
   await p.fill('#dailyFirms .dailyCard:last-child [data-daily=name]','第二家单位');
   await p.fill(daily('planCheck'),'0');await ready();await check();
   const originalDaily=(await draft()).daily;

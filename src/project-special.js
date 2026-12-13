@@ -50,6 +50,44 @@ function makeProjectSections({form,visible,input,changedDoc,choose,getDocument,k
   if(v){input('title').value=v;changedDoc('title')}
   $('rectPreset').value='';
  };
+ const library=$('rectCase'),place=$('rectPlace'),message=$('rectScript');
+ let group;
+ rectification.cases.forEach(({category,label},i)=>{
+  if(group?.label!==category){group=document.createElement('optgroup');group.label=category;library.append(group)}
+  group.append(new Option(label,String(i)));
+ });
+ function previewCase(){
+  const item=rectification.draftCase(library.value,place.value);
+  visible('rectLibrary',!!item);message.value=item?.[$('rectTone').value]||'';
+  if(item)$('rectSample').textContent='现场情况　'+item.body+'\n整改要求　'+item.actions+'\n复查资料　'+item.review;
+ }
+ function clearCase(){library.value='';place.value='';$('rectTone').value='message';previewCase()}
+ library.onchange=()=>{place.value='';previewCase()};
+ $('rectTone').onchange=place.oninput=previewCase;
+ $('rectClearCase').onclick=clearCase;
+ $('rectAddCase').onclick=()=>{
+  if(!isRect()||library.value==='')return;
+  if($('rectWhole').checked)return notify('当前为整篇排版。切换为分项填写后可追加，完整原文会保留。');
+  const item=rectification.draftCase(library.value,place.value),updates=[];
+  for(const key of ['body','actions','review']){
+   const el=key==='body'?$('docBody'):rinput(key);
+   if(el.value.split('\n').some(s=>s.trim()===item[key]))continue;
+   const next=[el.value.trimEnd(),item[key]].filter(Boolean).join('\n');
+   if(next.length>(key==='body'?projectDocs.schema.body:rectification.schema[key]))return notify('文字过长，请先精简已有内容。');
+   updates.push([el,next]);
+  }
+  if(!updates.length)return notify('本项已有相同内容，未重复添加。');
+  for(const [el,next] of updates)el.value=next;
+  changedDoc('docBody');notify('已追加，请核对现场情况，并按实际填写时限。');
+ };
+ $('rectCopy').onclick=async()=>{
+  const s=message.value.trim();if(!s)return notify('请先填写沟通内容。');
+  try{
+   if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(s);
+   else{message.select();if(!document.execCommand('copy'))throw Error()}
+   notify('已复制沟通话术，未发送。');
+  }catch(_){message.select();notify('已选中文字，请使用复制快捷键。')}
+ };
  $('rectWhole').onchange=()=>{
   if($('rectWhole').checked&&rectification.extra.some(k=>rinput(k).value.trim())){
    $('rectWhole').checked=false;
@@ -59,6 +97,7 @@ function makeProjectSections({form,visible,input,changedDoc,choose,getDocument,k
  };
  function syncMode(){
   const whole=$('rectWhole').checked;
+  $('rectAddCase').disabled=whole;
   visible('rectSections',!whole);visible('outline',whole);
   $('bodyLabel').textContent=whole?'完整正文 *':'现场情况 *';
   $('docBody').placeholder=whole?'正文包含整改要求、期限和复查等内容。':'按巡查记录填写时间、位置、发现的情况及证据。不要把待核事项写成结论。';
@@ -76,7 +115,7 @@ function makeProjectSections({form,visible,input,changedDoc,choose,getDocument,k
   if(kind()===projectRequest.kind)d.request=getRequest();
  }
  function write(d){
-  sheetFields.write(d);
+  clearCase();sheetFields.write(d);
   contractFields.write(d);
   dailyFields.write(d);
   if(d.request){

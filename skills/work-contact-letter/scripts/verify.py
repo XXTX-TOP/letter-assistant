@@ -28,6 +28,13 @@ def verify_daily(q, doc):
     if percent != q["rate"]:
         raise ValueError("日报销项率与累计正式销项和问题数不符")
 
+    for name, total, done in (("open","total","closed"), ("partial","homes","full"), ("urgentOpen","urgentTotal","urgentClosed")):
+        balance = ""
+        if q[total] and q[done] and int(q[done]) <= int(q[total]):
+            balance = str(int(q[total])-int(q[done]))
+        if q[name] != balance:
+            raise ValueError("日报未销项数量不符合总数减已销项数 " + name)
+
     def show(obj, key, size=4):
         if key == "rate":
             return percent or "____%"
@@ -82,7 +89,7 @@ def verify_sheet(d, doc, contents, require):
     else:
         titles = {"电梯保养通知": "关于电梯例行保养的通知", "节假日装修停工通知": "假期禁止施工温馨通知"}
         paragraphs = list(root.iter(w+"p"))
-        require(titles.get(kind, kind) in "".join(paragraphs[0].itertext()), "业主通知标题不符")
+        require((q.get("headline", "").strip() or titles.get(kind, kind)) in "".join(paragraphs[0].itertext()), "业主通知标题不符")
         require(paragraphs[-2].find(w+"pPr/"+w+"keepNext") is not None, "通知落款未绑定日期")
         require("".join(paragraphs[-2].itertext()) == (q["issuer"].strip() or "________"), "通知署名不符")
         stamp = "{}年{}月{}日".format(*map(int, q["issued"].split("-"))) if q["issued"] else "____年__月__日"
@@ -92,9 +99,9 @@ def verify_sheet(d, doc, contents, require):
         if "bait" in q:
             require(("园区隐蔽点位已投放" in contents) == (q["bait"] == "yes" and q["phase"] == "done"), "消杀投放状态不符")
         for k, v in q.items():
-            if k.startswith("item") and q.get("show"+k[4:]) == "no":
+            if k == "itemOrder" or (k.startswith("item") and q.get("show"+k[4:]) == "no"):
                 continue
-            if k in ("issuer", "salutation", "place", "company", "phone", "range", "site", "room", "start", "end", "intro", "thanks", "blessing", "access", "cooperate", "cleanup") or k.startswith("item"):
+            if k in ("schedule", "issuer", "salutation", "place", "company", "phone", "range", "site", "room", "start", "end", "intro", "thanks", "blessing", "access", "cooperate", "cleanup") or k.startswith("item"):
                 require(re.sub(r"\s+", "", v) in contents, "业主通知缺少字段 " + k)
 
 

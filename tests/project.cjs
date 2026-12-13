@@ -9,8 +9,8 @@ const req=require('../src/request.js');
 const {prepare,render}=require('../src/engine.cjs');
 const {groups,items,standards,layouts}=p.catalog;
 assert.equal(groups.size,10);
-assert.equal(items.size,119);
-assert.equal(p.catalog.pins.length,24);
+assert.equal(items.size,137);
+assert.equal(p.catalog.pins.length,43);
 assert.equal(groups.get('标准公文').length,15);
 assert.equal(new Set([...groups.values()].flat()).size,items.size);
 const base={title:'项目文件 & 校验 <样本>',issuer:'示例项目服务中心',dept:'项目部',to:'示例单位',
@@ -175,13 +175,23 @@ assert(daily.reconcile(mismatch).notes.some(n=>n.includes('86%')));
 assert.deepEqual(p.prepare(daily.parse(checkedText,paper)).d.daily,demo.daily);
 assert.deepEqual(p.emptyForm(demo).d.daily,paper.daily);
 assert(!JSON.stringify(p.emptyForm(demo)).includes('示例甲'));
-const inconsistent={...demo.daily,open:'10',partial:'',checked:'',urgentOpen:'',day:'30',urgentToday:'5'};
+const inconsistent=report({...demo.daily,open:'10',partial:'',checked:'',urgentOpen:'',day:'30',urgentToday:'5',waiting:'1'}).d.daily;
 const suggested=daily.reconcile(inconsistent,true);
-assert.equal(suggested.filled,5);
-assert.equal(inconsistent.open,'10');
+assert.equal(suggested.filled,3);
+assert.equal(inconsistent.open,'2');
+assert.equal(inconsistent.sourceOpen,'10');
 assert.equal(inconsistent.partial,'1');assert.equal(inconsistent.checked,'1');assert.equal(inconsistent.urgentOpen,'2');
 assert.deepEqual(inconsistent.firms.map(f=>f.total),['0','3']);
-for(const s of ['月、日','四种','累计问题减','加急销项'])assert(suggested.notes.some(n=>n.includes(s)));
+for(const s of ['月、日','四种','原稿未销项条数','加急销项'])assert(suggested.notes.some(n=>n.includes(s)));
+const migrated=report({total:12331,closed:123,open:123,homes:200,full:199,partial:3,urgentTotal:50,urgentClosed:10,urgentOpen:9}).d;
+assert.deepEqual([migrated.daily.open,migrated.daily.partial,migrated.daily.urgentOpen,migrated.daily.rate],['12208','1','40','1%']);
+assert.deepEqual([migrated.daily.sourceOpen,migrated.daily.sourcePartial,migrated.daily.sourceUrgentOpen],['123','3','9']);
+assert.deepEqual(p.prepare(migrated).d,migrated);
+assert(!daily.plain(migrated.daily).includes('尚未销项123条'));
+for(const [a,b,expected] of [['','',''],['','1',''],['4','',''],['8','9',''],['0','0','0'],['３','２','1'],['99999999','0','99999999']]){
+ const result=report({total:a,closed:b,homes:a,full:b,urgentTotal:a,urgentClosed:b}).d.daily;
+ assert.deepEqual([result.open,result.partial,result.urgentOpen],Array(3).fill(expected));
+}
 const zero=report({total:0,closed:0,firms:[]}).d;
 assert.match(daily.plain(zero.daily),/销项率—。/);
 assert.match(daily.plain(zero.daily),/今日无须地产协调。/);

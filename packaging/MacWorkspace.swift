@@ -46,23 +46,23 @@ final class MacWorkspace: NSObject, NSToolbarDelegate {
         nav.preferredThicknessFraction = 0.162
         nav.canCollapse = true
         nav.canCollapseFromWindowResize = true
-        let background = NSBackgroundExtensionView()
-        background.contentView = web
-        // Only extend across the side edges. Mirroring the first line of a
-        // letter into the title bar would repeat text behind toolbar buttons.
+        // Text and form fields must never be mirrored under the template list.
+        // AppKit still supplies the sidebar material and native toolbar.
+        nav.collapseBehavior = .preferResizingSiblingsWithFixedSplitView
         let editor = NSViewController()
         let root = NSView(frame:web.frame)
         editor.view = root
-        root.addSubview(background)
-        background.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(web)
+        web.translatesAutoresizingMaskIntoConstraints = false
+        let guide = root.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
-            background.leadingAnchor.constraint(equalTo:root.leadingAnchor),
-            background.trailingAnchor.constraint(equalTo:root.safeAreaLayoutGuide.trailingAnchor),
-            background.bottomAnchor.constraint(equalTo:root.bottomAnchor),
-            background.topAnchor.constraint(equalTo:root.safeAreaLayoutGuide.topAnchor)
+            web.leadingAnchor.constraint(equalTo:guide.leadingAnchor),
+            web.trailingAnchor.constraint(equalTo:guide.trailingAnchor),
+            web.bottomAnchor.constraint(equalTo:guide.bottomAnchor),
+            web.topAnchor.constraint(equalTo:guide.topAnchor)
         ])
         let content = NSSplitViewItem(viewController: editor)
-        content.automaticallyAdjustsSafeAreaInsets = true
+        content.automaticallyAdjustsSafeAreaInsets = false
         content.minimumThickness = 765
         split.splitView.isVertical = true
         split.minimumThicknessForInlineSidebars = 1070
@@ -292,7 +292,7 @@ private final class TemplateSidebar: NSViewController, NSTableViewDelegate, NSTa
         let action:String, title:String, detail:String
         var isGroup:Bool {action=="group"}
     }
-    private let icons = ["工作联系函":"envelope","会议纪要":"list.clipboard","项目请示":"square.and.pencil",
+    private let icons = ["工作联系函":"envelope","会议纪要":"list.clipboard","会议通知":"calendar.badge.clock","项目请示":"square.and.pencil",
         "项目合同":"doc.text","对外通知":"megaphone","公告":"speaker.wave.2","温馨提示":"info.circle",
         "业主通知与提示":"person.2","整改通知书":"doc.badge.ellipsis","户内整改日报":"calendar",
         "工程维改工作报告":"wrench.and.screwdriver","工程管理表单":"tablecells","工作报事单":"text.badge.plus","突发事件":"bolt"]

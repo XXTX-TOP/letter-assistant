@@ -135,7 +135,7 @@ function writeProject(m,kit){
    const style=({title:'Title',heading:'Heading1',subheading:'Heading2'})[item.role];
    const seq=parts.length+1;
    const block=item.noticeKey?'<w:bookmarkStart w:id="'+seq+'" w:name="'+item.noticeKey+'"/>'+content+'<w:bookmarkEnd w:id="'+seq+'"/>':content;
-   parts.push(p(block,{...item,style,f,border,indent:Math.round(item.size*20*item.indent),hanging:item.list?Math.round(item.size*30):0}));
+   parts.push(p(block,{...item,style,f,border,indent:Math.round(item.size*20*item.indent),hanging:item.list?Math.round(item.size*30):item.indent<0?Math.round(-item.indent*item.size*20):0}));
   }
  }
  return parts;
