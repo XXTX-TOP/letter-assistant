@@ -12,13 +12,15 @@
 
 | 电脑 | 下载文件 | 运行环境 |
 | --- | --- | --- |
-| Mac M1、M2、M3、M4、M5 | `LetterAssistant-1.3.0-macOS-arm64.pkg` | macOS 11 起，安装后从“应用程序”打开，使用系统 WebKit |
-| Windows 10 / 11 | `LetterAssistant-1.3.0-Win10-11-Setup.exe` | 优先使用本机 Edge 或 Chrome 的应用窗口，也可使用 Firefox |
-| Windows 7 / 8 / 8.1 | `LetterAssistant-1.3.0-Win7-8-Setup.exe` | 兼容目标为 32 / 64 位系统和 [Firefox 115 ESR](https://support.mozilla.org/en-US/kb/firefox-users-windows-7-8-and-81-moving-extended-support)，请先装好浏览器 |
+| Mac M1、M2、M3、M4、M5 | `LetterAssistant-1.3.1-macOS-arm64.pkg` | macOS 11 起，安装后从“应用程序”打开，使用系统 WebKit |
+| Windows 10 / 11 | `LetterAssistant-1.3.1-Win10-11-Setup.exe` | 优先使用本机 Edge 或 Chrome 的应用窗口，也可使用 Firefox |
+| Windows 7 / 8 / 8.1 | `LetterAssistant-1.3.1-Win7-8-Setup.exe` | 兼容目标为 32 / 64 位系统和 [Firefox 115 ESR](https://support.mozilla.org/en-US/kb/firefox-users-windows-7-8-and-81-moving-extended-support)，请先装好浏览器 |
 
 Windows 安装到当前用户的程序目录，建立桌面和开始菜单入口。两个 Windows 包共用安装位置，选其一即可。浏览器不随安装程序分发。Windows 7、8、8.1 尚未做对应版本的实机测试。两个 Windows 安装包未做 Authenticode 签名，Mac 应用使用本机临时签名，安装包没有 Developer ID 签名或 Apple 公证。系统可能提示未知发布者或阻止安装。请从本仓库核对 SHA-256，受管理电脑遵守单位安装规定。也可在允许的浏览器里打开同版 LetterAssistant.html。
 
-## 1.3.0 项目模板
+## 1.3 系列项目模板
+
+1.3.1 优化重复导出时的字体内存占用。1.3.0 的项目模板和草稿可直接打开，无需重新录入。
 
 顶部可直接选 **工作联系函、会议纪要、对外通知、公告、温馨提示、整改通知书、工程维改工作报告**。点 **模板库** 搜索更多文种。8 个分类共 102 个用途入口，共用 8 类版式和 3 套排版设置，原工作联系函保留专用表头。各文种分别在本机暂存一份，长期留存请用 **保存草稿**。
 
@@ -75,13 +77,13 @@ Windows 安装到当前用户的程序目录，建立桌面和开始菜单入口
 
 ## 给小熊的云端包
 
-小熊版 1.3.0 新增项目文书生成。使用旧版的账号需更新工具包才能使用新增文种。桌面版的原稿编辑、批量检查和 PDF 生成在本机执行。
+小熊版自 1.3.0 起支持项目文书生成。1.3.1 同步改进字体缓存。桌面版的原稿编辑、批量检查和 PDF 生成在本机执行。
 
-`python3 build_cloud.py` 生成私用 `dist/LetterAssistant-1.3.0-Dot.zip`。按白名单打包公司标识、原版页脚、项目仿宋、备用宋体和两套执行入口，无需连接个人电脑。仅供授权的个人账号使用，勿公开分发。上传资料后由所在平台处理，未附的本机材料不会自动传入。
+`python3 build_cloud.py` 生成私用 `dist/LetterAssistant-1.3.1-Dot.zip`。按白名单打包公司标识、原版页脚、项目仿宋、备用宋体和两套执行入口，无需连接个人电脑。仅供授权的个人账号使用，勿公开分发。上传资料后由所在平台处理，未附的本机材料不会自动传入。
 
 - 有个人插件导入权限时可尝试在 ChatGPT 网页插件页添加 ZIP，安装可用性以实际账号为准。也可把 ZIP 作为附件交给能在云端解压并运行脚本的助手，按包内 `skills/work-contact-letter/SKILL.md` 生成 Word 与草稿。
 - Node.js 20 以上可生成项目文书和带照片、问题建议表的工作联系函。仅有 Python 3.9 以上时，备用版用标准库处理普通双行表头文字函件、附件清单、发文与落款日期、紧急程度和独立文号。未指定日期时按北京时间取当天，会议日期和统计截止日请按实际提供。
-- `python3 tests/cloud.py dist/LetterAssistant-1.3.0-Dot.zip` 在独立目录解包，检查技能入口、四种项目示例和两种函件生成器，逐项比对工作联系函内部结构。具体账号是否已安装须在该账号内验证。
+- `python3 tests/cloud.py dist/LetterAssistant-1.3.1-Dot.zip` 在独立目录解包，检查技能入口、四种项目示例和两种函件生成器，逐项比对工作联系函内部结构。具体账号是否已安装须在该账号内验证。
 
 ## 1.1.3 版式与性能复检
 

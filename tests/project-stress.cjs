@@ -27,13 +27,18 @@ const assert=require('node:assert/strict');
     make('公告',{title:'协作公告',issuer:'测试项目',body:Array.from({length:400},(_,i)=>row(i)).join('\n')})
    ];
   });
-  const time=Date.now(),end=time+minutes*60000;
+  async function heap(){
+   await cdp.send('HeapProfiler.collectGarbage');
+   return cdp.send('Runtime.getHeapUsage');
+  }
+  const before=await heap(),time=Date.now(),end=time+minutes*60000;
+  let maxBacking=0,maxP95=0;
   let pass=0,high=0,base=0,edits=0,docs=0,peak=0;
   do{
    const start=Date.now();
    const sample=await page.evaluate(async round=>{
     const frame=()=>new Promise(requestAnimationFrame);
-    const times=[],counts=[];
+    const times=[],counts=[];let wordBytes=0;
     for(const [i,d] of window.cases.entries()){
      if(!projectUI.openDraft(d,true))throw Error('template load');
      const field=$('docBody');
@@ -48,22 +53,30 @@ const assert=require('node:assert/strict');
      counts.push($('sheets').childElementCount);
      if(i===0&&$('sheets').querySelectorAll('.grid tr:not(:first-child)').length!==200)throw Error('missing grid rows');
      if(i===2&&$('sheets').querySelectorAll('[data-seq]').length!==211)throw Error('missing list items');
-     if(i===round%window.cases.length&&(await docx(m)).size<1000000)throw Error('missing font');
+     if(i===round%window.cases.length)wordBytes=(await docx(m)).size;
     }
+    if(wordBytes<1000000)throw Error('missing font');
     projectUI.choose('工作联系函');await frame();
     if($('sheets').childElementCount!==1||photoURLs.size)throw Error('unexpected residue');
     times.sort((a,b)=>a-b);
-    return {edits:times.length,p95:+times[Math.ceil(times.length*.95)-1].toFixed(2),pages:counts};
+    return {edits:times.length,p95:+times[Math.ceil(times.length*.95)-1].toFixed(2),pages:counts,wordBytes};
    },pass);
    edits+=sample.edits;docs+=sample.pages.length;pass++;
-   await cdp.send('HeapProfiler.collectGarbage');
-   const {usedSize}=await cdp.send('Runtime.getHeapUsage');
+   const {usedSize,backingStorageSize}=await heap();
+   // The JS heap alone misses ArrayBuffers. Allow the compressed ZIP members
+   // plus small fixtures, but not another full copy of both uncompressed faces.
+   if(Number.isFinite(before.backingStorageSize)&&Number.isFinite(backingStorageSize)){
+    sample.extraBacking=backingStorageSize-before.backingStorageSize;
+    maxBacking=Math.max(maxBacking,sample.extraBacking);
+    assert(sample.extraBacking<=sample.wordBytes+4*1024*1024,'unexpected extra backing storage after Word export');
+   }
+   maxP95=Math.max(maxP95,sample.p95);
    if(pass===1)base=usedSize;
    peak=Math.max(peak,usedSize);high=usedSize>base+8*1024*1024?high+1:0;
    assert(high<5,'repeated large heap increase');assert.deepEqual(errors,[]);
    if(pass<=3||!(pass%10)||minutes===0)console.log(JSON.stringify({pass,elapsed:Date.now()-time,docs,usedSize,...sample,editsTotal:edits}));
    if(minutes)await wait(Math.max(0,Math.min(end-Date.now(),start+10000-Date.now())));
   }while(minutes?Date.now()<end:pass<3);
-  console.log(JSON.stringify({complete:true,elapsed:Date.now()-time,pass,edits,docs,base,peak}));
+  console.log(JSON.stringify({complete:true,elapsed:Date.now()-time,pass,edits,docs,base,peak,maxBacking,maxP95}));
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

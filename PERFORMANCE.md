@@ -1,5 +1,25 @@
 # 工作联系函助手性能与版式核验
 
+## 1.3.1 Word 字体缓存
+
+1.3.0 导出后同时保留了两套字体的未压缩副本和压缩结果。1.3.1 只缓存写入 Word 所需的 ZIP 部件、校验值和原始长度。相同字库的并发导出共用任务，读取失败可以重试，切换宋体来源时分别处理。没有压缩接口时仍可写入未压缩字体。
+
+2026-12-13，同一台 Apple Silicon Mac，每组交替运行两版各三轮，取中位数。每轮先生成一次内嵌字体的维改报告，再连续生成 30 次。时间只包含生成内存文件，不含保存对话框和磁盘写入。
+
+| 观察项 | 1.3.0 | 1.3.1 |
+| --- | ---: | ---: |
+| 离线 Edge 回收后新增的缓冲区等外部存储 | 29,851,884 字节 | 11,000,288 字节 |
+| 离线 Edge 首次生成 | 427.9 ms | 432.4 ms |
+| 离线 Edge 重复生成 | 1.1 ms | 1.1 ms |
+| Mac WebKit 两页样本首次生成 | 513 ms | 504 ms |
+| Mac WebKit 两页样本重复生成 | 3 ms | 3 ms |
+| Mac 导出后四进程物理内存占用合计 | 224.05 MiB | 198.47 MiB |
+
+Edge 通过 CDP 在各阶段强制回收后读取 `backingStorageSize`，以最后一次回收和首次生成前的差值计，降幅约 63%。这个数不包含完整浏览器。Mac 用随包页面和系统宋体，在测试宿主中测量应用、网页内容、GPU 和网络进程的 `ri_phys_footprint` 之和，下降 25.58 MiB，约 11.4%。两版导出后七秒内的空闲 CPU 中位数均约为单核的 0.28%。内存仍高于 150 MB 的参考目标。两组使用的字体和运行环境不同，仅在组内比较。
+
+- 复查 27 份草稿。两版生成的 Word 解包后 314 个部件逐字节一致，其中 54 个内嵌字体部件。Mac 重印 16 份样本，共 46 页，全部为 A4 且与预览页数一致。
+- `tests/project-ui.cjs` 覆盖并发导出、首次读取失败后重试、切换字体和无压缩接口的情形。`tests/project-stress.cjs` 除 JS 堆外，还会在浏览器支持时核对缓冲区增量。超过当次 Word 字节数加 4 MiB 时中止，防止另存一整套未压缩字体。
+
 ## 1.3.0 项目文书
 
 100 页工作联系函的排版从改动前的分页检查点恢复。文档达到 128 段后每 32 段保留一个检查点，影响版心与字体度量的条件改变时重新排版。原稿编辑单独追踪已修改段落。模板与草稿按文种加载，新增文种共用预览和 Word 生成器。
@@ -104,7 +124,7 @@ Edge 初始回收后 JS 堆 2.73 → 2.76 MB，测试结束回收后为 3.12 →
 ```sh
 python3 tests/templates.py
 python3 build_cloud.py
-python3 tests/cloud.py dist/LetterAssistant-1.3.0-Dot.zip
+python3 tests/cloud.py dist/LetterAssistant-1.3.1-Dot.zip
 node tests/project.cjs
 npm install --no-save --ignore-scripts playwright-core@1.55.0
 node tests/editor.cjs dist/LetterAssistant.html msedge

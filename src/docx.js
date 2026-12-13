@@ -9,19 +9,18 @@ function from64(url){
 }
 function makeDocx({esc,col,isHeading,picDimensions,levels},{logo,extra,footerXml,readFont,projectWriter,recordLogos}){
 const crcTable=Uint32Array.from({length:256},(_,i)=>{let v=i;for(let j=0;j<8;j++)v=v&1?0xedb88320^(v>>>1):v>>>1;return v>>>0});
-// Embedded faces are immutable after obfuscation. New faces get a new key.
-const packedFonts=new WeakMap();
 async function zipPayload(data,compress){
+ const size=data.length;
  let c=-1;
  for(let i=0;i<data.length;i++)c=crcTable[(c^data[i])&255]^(c>>>8);
  if(compress&&typeof CompressionStream!=='undefined'){
   try{
    const stream=new Blob([data]).stream().pipeThrough(new CompressionStream('deflate'));
    const bytes=new Uint8Array(await new Response(stream).arrayBuffer());
-   return {c,method:8,packed:bytes.subarray(2,bytes.length-4)};
+   return {c,method:8,size,packed:bytes.subarray(2,bytes.length-4)};
   }catch(_){}
  }
- return {c,method:0,packed:data};
+ return {c,method:0,size,packed:data};
 }
 async function zip(files){
  const parts=[],dir=[];let offset=0,dirSize=0;
@@ -31,15 +30,9 @@ async function zip(files){
   for(const f of fields){if(Array.isArray(f)){v.setUint32(p,f[0],true);p+=4}else{v.setUint16(p,f,true);p+=2}}return a;
  }
  for(const [path,src] of files){
-  const name=encoder.encode(path),data=typeof src==='string'?encoder.encode(src):src;
-  const fontFile=path.endsWith('.odttf');
-  let payload=fontFile&&packedFonts.get(data);
-  if(!payload){
-   payload=await zipPayload(data,fontFile);
-   if(fontFile)packedFonts.set(data,payload);
-  }
-  const {c,method,packed}=payload;
-  const common=[20,2048,method,tm,dt,[~c],[packed.length],[data.length],name.length,0];
+  const name=encoder.encode(path);
+  const {c,method,packed,size}=path.endsWith('.odttf')?src:await zipPayload(typeof src==='string'?encoder.encode(src):src,false);
+  const common=[20,2048,method,tm,dt,[~c],[packed.length],[size],name.length,0];
   const local=pack([0x04034b50],...common),central=pack([0x02014b50],20,...common,0,0,0,[0],[offset]);
   parts.push(local,name,packed);dir.push(central,name);offset+=local.length+name.length+packed.length;dirSize+=central.length+name.length;
  }
@@ -81,23 +74,30 @@ function table(widths,rows,height=0,margin=60){
   }).join('')+'</w:tr>';
  }).join('')+'</w:tbl>';
 }
+// Only the final ZIP entry needs to survive an export. Share in-flight work per face
+// and discard failed reads so a later export can retry.
 const fontCache=[];
-let cachedSong=null;
+function embeddedFace(i,guid,source){
+ const entry=fontCache[i];
+ if(entry&&entry.source===source)return entry.ready;
+ const ready=(async()=>{
+  const data=source?new Uint8Array(source):await readFont(i);
+  const key=guid.replace(/-/g,'').match(/../g).reverse().map(h=>parseInt(h,16));
+  for(let j=0;j<32;j++)data[j]^=key[j%16];
+  return zipPayload(data,true);
+ })();
+ fontCache[i]={source,ready};
+ ready.catch(()=>{if(fontCache[i]?.ready===ready)fontCache[i]=null});
+ return ready;
+}
 async function addFonts(files,links,nativeSong){
- if(cachedSong!==nativeSong){fontCache[1]=null;cachedSong=nativeSong}
  const table=[],rs=[];
  const fonts=[['仿宋_GB2312','FangSong_GB2312','1E66E4F0-2C57-43A5-BFEC-6071388A3391'],['Letter Song','宋体','AC0D6E30-42BC-4016-BCBA-39401825992E']];
  if(nativeSong)fonts[1]=['宋体','SimSun',fonts[1][2]];
  else table.push('<w:font w:name="宋体"><w:altName w:val="Letter Song"/><w:family w:val="roman"/></w:font>');
  for(const [i,[name,alt,guid]] of fonts.entries()){
   const id=i+1,path='fonts/font'+id+'.odttf';
-  if(!fontCache[i]){
-   const data=i===1&&nativeSong?nativeSong.slice():await readFont(i);
-   const key=guid.replace(/-/g,'').match(/../g).reverse().map(h=>parseInt(h,16));
-   for(let j=0;j<32;j++)data[j]^=key[j%16];
-   fontCache[i]=data;
-  }
-  files.push(['word/'+path,fontCache[i]]);rs.push([id,'font',path]);
+  files.push(['word/'+path,await embeddedFace(i,guid,i===1?nativeSong:null)]);rs.push([id,'font',path]);
   table.push('<w:font w:name="'+name+'"><w:altName w:val="'+alt+'"/><w:family w:val="roman"/><w:embedRegular r:id="rId'+id+'" w:fontKey="{'+guid+'}" w:subsetted="0"/></w:font>');
  }
  links.push([links.length+1,'fontTable','fontTable.xml']);

@@ -38,6 +38,33 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   };
   const noEmbed=async()=>{if(!await p.locator('#projectOptions').evaluate(n=>n.open))await p.click('#projectOptions summary');await p.uncheck('[data-doc=embed]')};
   await ready();
+  // Tiny fixtures expose a wrong face without depending on any installed fonts.
+  // Exercise retries and concurrent exports both with and without deflate support.
+  for(const stored of [false,true]){
+   const result=await p.evaluate(async stored=>{
+    const previous=window.CompressionStream;
+    if(stored)window.CompressionStream=undefined;
+    try{
+     const calls=[0,0],face=n=>new Uint8Array(128).fill(n);
+     const writer=makeDocx(letterTools,{extra:[],projectWriter:writeProject,readFont:async i=>{
+      if(++calls[i]===1&&i===0)throw Error('test read failure');
+      return face(i+1);
+     }});
+     const {m}=projectDocs.prepare({...projectDocs.blank('公告'),issuer:'单位',title:'公告',body:'测试'});
+     try{await writer(m);throw Error('expected failure')}catch(e){if(e.message!=='test read failure')throw e}
+     const inspect=async source=>{
+      const file=new File([await writer(m,source)],'font.docx');
+      const pkg=await wordArchive.open(file);
+      return [1,2].map(i=>pkg.read('word/fonts/font'+i+'.odttf')[40]);
+     };
+     const a=face(9),b=face(7);
+     const members=await Promise.all([null,null,a,b].map(inspect));
+     members.push(await inspect(b),await inspect(null));
+     return {calls,members,unchanged:a.every(x=>x===9)&&b.every(x=>x===7)};
+    }finally{window.CompressionStream=previous}
+   },stored);
+   assert.deepEqual(result,{calls:[2,2],members:[[1,2],[1,2],[1,9],[1,7],[1,7],[1,2]],unchanged:true});
+  }
   await p.fill('#subject','联系函仍在本机');
   assert.equal(await p.locator('#quickTypes button').count(),7);
   await select('温馨提示');
