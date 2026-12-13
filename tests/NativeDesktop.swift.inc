@@ -160,6 +160,13 @@
                 press("printPdf")
                 try await waitFor("PDF"){self.pdfDone}
                 require(self.fangPrompts==3,"explicit fallback for PDF")
+                let diskSHA=SHA256.hash(data:try Data(contentsOf:URL(fileURLWithPath:"desktop.pdf"))).map{String(format:"%02x",$0)}.joined()
+                let stored=try await js("""
+                    await filing.flush();
+                    const latest=(await filing.summary()).find(r=>r.output==='PDF'&&r.mode==='saved');
+                    return latest ? await filing.digest(await filing.checked(latest.sha)) : 'missing';
+                """)
+                require(stored==diskSHA,"Saved PDF and the archived original differ")
                 print("Cancelled unavailable font once, then confirmed Word and PDF with OFL fallbacks")
                 press("fresh")
                 try await check("$('body').value===''")

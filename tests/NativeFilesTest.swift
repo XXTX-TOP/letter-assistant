@@ -53,6 +53,27 @@ import CryptoKit
         let expected=SHA256.hash(data:bytes).map{String(format:"%02x",$0)}.joined()
         precondition(got==expected)
         try assertRetained(bytes)
+        let expectedBefore=try NativeWriter.identity(target)
+        let changed=Data("another edit while rendering a PDF".utf8)
+        try changed.write(to:target,options:.atomic)
+        do {
+            _=try await writer.save(target,bytes:bytes,expecting:expectedBefore)
+            fatalError("PDF destination changed")
+        }catch NativeWriter.Failure.changed {}
+        try assertRetained(changed)
+        let result=try await writer.save(target,bytes:bytes,expecting:NativeWriter.identity(target))
+        precondition(result==expected)
+        try assertRetained(bytes)
+        let retirement=try await writer.begin(target,count:1)
+        let progress=try await writer.resumeText(retirement)
+        precondition(progress["index"]==0 && progress["size"]==0)
+        do {
+            _=try await writer.append(retirement,index:0,bytes:Data([7]))
+            fatalError("late request appended")
+        } catch NativeWriter.Failure.invalid {}
+        _=try await writer.append(retirement,index:0,encoded:"YQ==")
+        _=try await writer.commit(retirement)
+        try assertRetained(Data([97]))
         print("Chunk boundaries, cancel, truncation, duplicate chunks, changed destination and atomic replacement passed")
     }
 }

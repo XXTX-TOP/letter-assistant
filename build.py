@@ -49,6 +49,7 @@ for name,path in [('LIFTPAPER',src/'assets/lift-paper.png'),('CTANNUAL',src/'ass
 if native:
     html=html.replace('</style>',(src/'mac-workspace.css').read_text(encoding='utf-8')+(src/'peer.css').read_text(encoding='utf-8')+'\n</style>',1)
     html=html.replace('font-src data:;', 'font-src letterfont:;')
+    html=html.replace('connect-src letterfont:;', 'connect-src letterfont: letterfile:;')
     assert 'data:font/' not in html
     assert all('letterfont://local/'+key in html for key in ('Song','LetterFang'))
 html=html.replace('%%EXTRA%%',json.dumps(json.loads((src/'extra.json').read_text(encoding='utf-8'))))

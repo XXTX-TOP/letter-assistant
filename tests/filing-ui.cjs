@@ -164,7 +164,12 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
    const msg=filing.message('通知正文',d);
    await msg();
    if((await filing.summary())[0].mode!=='copied')throw Error('copy status');
-   filing.beginPDF(d,model());filing.finishPDF(false);
+   filing.beginPDF(d,model());
+   if(!filing.printing||filing.printChanged)throw Error('PDF revision start');
+   revision++;
+   if(!filing.printChanged||await beginPDF(true)!==0)throw Error('PDF mixed revisions');
+   filing.finishPDF(false);
+   if(filing.printing)throw Error('still printing after cancel');
    filing.beginPDF(d,model());filing.pdfData(btoa('%PDF'),0);filing.pdfData(btoa('-end'),1);
    filing.finishPDF(true,'保存.pdf',8);await filing.flush();
    const pdf=(await filing.summary())[0];

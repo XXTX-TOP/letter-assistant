@@ -592,9 +592,11 @@ projectUI.start();
 // A PDF renders the measured sheets, never the editor controls.
 $('printPdf').onclick=async()=>{
  if(!ready()||document.body.classList.contains('reading'))return;
+ if(filing.printing||pdfPosition)return;
  const btn=$('printPdf');btn.disabled=true;
  try{
   await songReady;if(!await personalFonts.ready(true,projectUI.active?projectUI.get():getDraft()))return;
+  const version=revision,stamp=projectUI.stamp;
   let m;
   if(projectUI.active){m=projectUI.check(true);if(!m)return}
   else{
@@ -607,13 +609,14 @@ $('printPdf').onclick=async()=>{
   const pictures=Array.from($('sheets').querySelectorAll('img'));
   for(const img of pictures)img.loading='eager';
   await Promise.all(pictures.map(img=>img.decode()));
+  if(version!==revision||stamp!==projectUI.stamp)return notify('准备打印期间文稿有改动，请核对后重新导出。');
   const bridge=window.webkit?.messageHandlers?.printDoc;
   if(bridge){
    filing.beginPDF(projectUI.active?projectUI.get():getDraft(),m);
    bridge.postMessage(m.subject);
   }
   else window.print();
- }catch(_){notify('无法准备打印，请检查预览中的图片，或在导出 Word 后再打印。')}
+ }catch(_){filing.finishPDF(false);notify('无法准备打印，请检查预览中的图片，或在导出 Word 后再打印。')}
  finally{if(!pdfPosition)printPhotos(false);document.body.classList.remove('preparingPrint');btn.disabled=false}
 };
 window.addEventListener('keydown',e=>{
@@ -625,13 +628,14 @@ window.addEventListener('keydown',e=>{
 });
 let pdfPosition;
 async function beginPDF(withDimensions=false){
- if(document.body.classList.contains('reading')||pdfPosition)return 0;
+ if(document.body.classList.contains('reading')||pdfPosition||filing.printChanged)return 0;
  const desk=$('desk'),editor=document.querySelector('.editor');
  pdfPosition=[desk.scrollLeft,desk.scrollTop,editor.scrollTop,scrollY];
  document.body.classList.add('pdfCapture');document.documentElement.classList.add('pdfCapture');
  window.scrollTo(0,0);
  printPhotos(true);
  await Promise.all([document.fonts.ready,...Array.from($('sheets').querySelectorAll('img'),img=>img.decode())]);
+ if(filing.printChanged)return 0;
  const pages=$('sheets').children;
  const [width,height]=document.body.classList.contains('requestPaper')?[516,647]:document.body.classList.contains('landscapePaper')?[842,595]:[595,842];
  for(let i=0;i<pages.length;i++){

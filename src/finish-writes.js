@@ -1,7 +1,7 @@
 // AppKit can defer an exit decision. Browsers cannot await pagehide, so start
 // committing on backgrounding and warn only while uncommitted data remains.
 (()=>{
- const writing=()=>pending||activeSaves||wordSession.busy||filing.pending||backupUI.busy||
+ const writing=()=>pending||activeSaves||wordSession.busy||filing.printing||filing.pending||backupUI.busy||
   window.letterVault?.busy||pdfPosition||document.body.classList.contains('preparingPrint')||
   $('export').disabled||$('printPdf').disabled;
  const dirty=()=>revision&&revision!==savedRevision||projectUI.unwritten;

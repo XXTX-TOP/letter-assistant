@@ -19,11 +19,13 @@ actor NativeWriter {
         let destination:URL
         let identifier=UUID().uuidString
         let handle:FileHandle
+        let device:dev_t, inode:ino_t
         let expected:Int
         var size=0
         var next=0
         var hash=SHA256()
         var committed=false
+        var allowBinary=true
         let fingerprint:String
         static func identity(_ file:URL)throws->String {
             var info=stat()
@@ -41,16 +43,33 @@ actor NativeWriter {
             item=url.deletingLastPathComponent().appendingPathComponent(".letter-"+identifier+".partial")
             let fd=open(item.path,O_CREAT|O_EXCL|O_RDWR|O_NOFOLLOW|O_CLOEXEC,0o600)
             guard fd>=0 else {throw Failure.io}
+            var st=stat()
+            guard fstat(fd,&st)==0 else {close(fd);throw Failure.io}
+            device=st.st_dev;inode=st.st_ino
             handle=FileHandle(fileDescriptor:fd,closeOnDealloc:true)
         }
         deinit {
             if !committed {
                 try? handle.close()
-                try? FileManager.default.removeItem(at:item)
+                var st=stat()
+                if lstat(item.path,&st)==0,st.st_dev==device,st.st_ino==inode {unlink(item.path)}
             }
         }
     }
     private var current:Stage?
+    nonisolated static func identity(_ url:URL)throws->String {try Stage.identity(url)}
+    // A PDF is already a native Data. Use slices of the existing allocation,
+    // and apply the same durability and destination checks as a Word save.
+    func save(_ url:URL,bytes:Data,expecting:String)throws->String {
+        let id=try begin(url,count:bytes.count)
+        defer {cancel(id)}
+        guard current?.fingerprint==expecting else {throw Failure.changed}
+        for (index,start) in stride(from:bytes.startIndex,to:bytes.endIndex,by:Self.maxChunk).enumerated() {
+            let end=min(start+Self.maxChunk,bytes.endIndex)
+            _=try append(id,index:index,bytes:bytes[start..<end])
+        }
+        return try commit(id)
+    }
     func begin(_ url:URL,count:Int)throws->String {
         guard current==nil else {throw Failure.busy}
         guard count>0 && count<=Self.allowed(url.lastPathComponent) else {throw Failure.invalid}
@@ -58,15 +77,27 @@ actor NativeWriter {
         current=stage
         return stage.identifier
     }
-    func append(_ id:String,index:Int,encoded:String)throws->Int {
+    // The same actor serializes native data and the older text bridge. Once
+    // text recovery starts, no delayed binary request may append to this stage.
+    func resumeText(_ id:String)throws->[String:Int] {
         guard let stage=current,stage.identifier==id else {throw Failure.invalid}
+        stage.allowBinary=false
+        return ["size":stage.size,"index":stage.next]
+    }
+    func append(_ id:String,index:Int,encoded:String)throws->Int {
+        guard encoded.utf8.count<=Self.maxChunk*4/3,let data=Data(base64Encoded:encoded) else {
+            cancel(id);throw Failure.invalid
+        }
+        return try append(id,index:index,bytes:data,binary:false)
+    }
+    func append(_ id:String,index:Int,bytes:Data,binary:Bool=true)throws->Int {
+        guard let stage=current,stage.identifier==id,!binary || stage.allowBinary else {throw Failure.invalid}
         do {
-            guard stage.next==index,encoded.utf8.count<=Self.maxChunk*4/3,
-                  let data=Data(base64Encoded:encoded),!data.isEmpty,
-                  data.count<=Self.maxChunk,stage.size+data.count<=stage.expected else {throw Failure.invalid}
-            try stage.handle.write(contentsOf:data)
-            stage.hash.update(data:data)
-            stage.next+=1;stage.size+=data.count
+            guard stage.next==index,!bytes.isEmpty,
+                  bytes.count<=Self.maxChunk,stage.size+bytes.count<=stage.expected else {throw Failure.invalid}
+            try stage.handle.write(contentsOf:bytes)
+            stage.hash.update(data:bytes)
+            stage.next+=1;stage.size+=bytes.count
             return stage.size
         } catch { current=nil;throw error }
     }
@@ -83,9 +114,16 @@ actor NativeWriter {
         }
         let digest=stage.hash.finalize()
         guard total==stage.expected,digest==readback.finalize() else {throw Failure.incomplete}
+        var opened=stat(),named=stat()
+        guard fstat(stage.handle.fileDescriptor,&opened)==0,lstat(stage.item.path,&named)==0,
+              opened.st_ino==named.st_ino,opened.st_dev==named.st_dev,named.st_size==total,
+              try Stage.identity(stage.destination)==stage.fingerprint else {throw Failure.changed}
         try stage.handle.close()
-        guard try Stage.identity(stage.destination)==stage.fingerprint else {throw Failure.changed}
-        guard rename(stage.item.path,stage.destination.path)==0 else {throw Failure.io}
+        // A newly chosen name must still be vacant at the instant of rename.
+        let moved=stage.fingerprint=="new" ?
+            renamex_np(stage.item.path,stage.destination.path,UInt32(RENAME_EXCL)):
+            rename(stage.item.path,stage.destination.path)
+        guard moved==0 else {throw Failure.io}
         stage.committed=true
         return digest.map{String(format:"%02x",$0)}.joined()
     }
@@ -93,14 +131,70 @@ actor NativeWriter {
 }
 
 @MainActor
-final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply {
+final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHandler {
     private let page:URL
     private let writer=NativeWriter()
     private var active=false
     private var expires:Task<Void,Never>?
     private var identifier=""
     private var name=""
-    init(_ page:URL){self.page=page}
+    typealias Choose = @MainActor (String,NSWindow) async -> URL?
+    private let destination:Choose
+    init(_ page:URL,choose:Choose?=nil){self.page=page;destination=choose ?? Self.requestDestination}
+    // Capabilities exist only for the active native panel or the PDF just
+    // written. There is no location on disk or LAN address in the request.
+    private var requests=[ObjectIdentifier:Task<Void,Never>]()
+    private var receipt:(String,Data)?
+    func offer(_ data:Data)->String {
+        let token=UUID().uuidString
+        receipt=(token,data)
+        return token
+    }
+    func release(_ token:String){
+        if receipt?.0==token {receipt=nil}
+    }
+    func webView(_ view:WKWebView,stop task:WKURLSchemeTask){
+        requests.removeValue(forKey:ObjectIdentifier(task as AnyObject))?.cancel()
+    }
+    func webView(_ view:WKWebView,start task:WKURLSchemeTask){
+        let request=task.request
+        guard let url=request.url,view.url?.resolvingSymlinksInPath()==page.resolvingSymlinksInPath() else {
+            task.didFailWithError(URLError(.badURL));return
+        }
+        func send(_ data:Data,_ type:String){
+            let headers=["Access-Control-Allow-Origin":"null","Cache-Control":"no-store","Content-Type":type,
+                         "Content-Length":String(data.count)]
+            task.didReceive(HTTPURLResponse(url:url,statusCode:200,httpVersion:nil,headerFields:headers)!)
+            task.didReceive(data)
+            task.didFinish()
+        }
+        if request.httpMethod=="GET",let (token,pdf)=receipt,
+           url.absoluteString=="letterfile://local/pdf/"+token {
+            receipt=nil
+            send(pdf,"application/pdf")
+            return
+        }
+        let id=identifier
+        guard request.httpMethod=="POST",active,!id.isEmpty,let n=Int(url.lastPathComponent),n>=0,
+              url.absoluteString=="letterfile://local/write/"+id+"/"+String(n),
+              let data=request.httpBody,!data.isEmpty,data.count<=NativeWriter.maxChunk else {
+            task.didFailWithError(URLError(.badURL));return
+        }
+        let key=ObjectIdentifier(task as AnyObject)
+        requests[key]=Task { @MainActor [weak self] in
+            guard let self=self else {return}
+            do {
+                let wrote=try await self.writer.append(id,index:n,bytes:data)
+                guard !Task.isCancelled,self.requests.removeValue(forKey:key) != nil else {return}
+                guard self.identifier==id else {task.didFailWithError(URLError(.cancelled));return}
+                self.idle(id)
+                send(Data(String(wrote).utf8),"text/plain")
+            } catch {
+                guard !Task.isCancelled,self.requests.removeValue(forKey:key) != nil else {return}
+                task.didFailWithError(URLError(.cannotWriteToFile))
+            }
+        }
+    }
     private func finished(){
         expires?.cancel();expires=nil
         identifier="";name="";active=false
@@ -114,7 +208,7 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply {
             self.finished()
         }
     }
-    private func destination(_ name:String,window:NSWindow)async->URL? {
+    private static func requestDestination(_ name:String,window:NSWindow)async->URL? {
         let panel=NSSavePanel()
         panel.nameFieldStringValue=name;panel.isExtensionHidden=false;panel.canCreateDirectories=true
         let ext=(name as NSString).pathExtension
@@ -138,14 +232,14 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply {
                     replyHandler(nil,"请检查文件名、文件大小或其他保存任务。");return
                 }
                 active=true
-                guard let target=await destination(filename,window:window) else {
+                guard let target=await destination(filename,window) else {
                     finished();replyHandler(["cancelled":true],nil);return
                 }
                 do {
                     identifier=try await writer.begin(target,count:size)
                     name=target.lastPathComponent
                     idle(identifier)
-                    replyHandler(["id":identifier,"chunk":NativeWriter.maxChunk],nil)
+                    replyHandler(["id":identifier,"chunk":NativeWriter.maxChunk,"binary":true],nil)
                 }catch {finished();replyHandler(nil,"无法在所选位置创建文件。")}
                 return
             }
@@ -155,6 +249,9 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply {
             expires?.cancel()
             do {
                 switch op {
+                case "resumeText":
+                    let state=try await writer.resumeText(id)
+                    idle(id);replyHandler(state,nil)
                 case "part":
                     guard let index=args["index"] as? Int,let data=args["data"] as? String else {throw NativeWriter.Failure.invalid}
                     let n=try await writer.append(id,index:index,encoded:data)

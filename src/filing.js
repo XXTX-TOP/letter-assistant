@@ -228,18 +228,33 @@ const filing=(()=>{
  }
  function beginPDF(d,m){
   const name=(m.subject||d.kind||'文稿').slice(0,70).replace(/[\\/:*?"<>|\x00-\x1f]/g,'-')+'.pdf';
-  activePDF={p:prepare(d,m,name,'PDF'),parts:[],size:0};
+  activePDF={p:prepare(d,m,name,'PDF'),parts:[],size:0,version:revision,stamp:projectUI.stamp};
  }
  function pdfData(payload,index){
   ensure(activePDF&&index===activePDF.parts.length,'PDF 分块顺序错误。');
   const bytes=from64('data:,'+payload);
   activePDF.parts.push(bytes);activePDF.size+=bytes.length;return bytes.length;
  }
- function finishPDF(success,name,bytes){
+ async function receivePDF(token,name,bytes,diskSha){
+  const item=activePDF;
+  if(!item)return true;
+  if(!/^[0-9a-f-]{36}$/i.test(token)||!/^[a-f0-9]{64}$/.test(diskSha))return false;
+  try{
+   const response=await fetch('letterfile://local/pdf/'+token,{credentials:'omit'});
+   if(!response.ok)return false;
+   const file=await response.blob();
+   if(file.type!=='application/pdf'||!bytes||bytes!==file.size)return false;
+   if(activePDF!==item)return true;
+   activePDF=null;
+   commit({...item.p,name:name||item.p.name,diskSha},file,'saved');
+   return true;
+  }catch(_){return false}
+ }
+ function finishPDF(success,name,bytes,diskSha){
   const item=activePDF;activePDF=null;
   if(!success||!item)return;
   if(bytes<=0||item.size!==bytes){notify('PDF 已保存，归档数据不完整。请保留已保存的文件。');return}
-  commit({...item.p,name:name||item.p.name},new Blob(item.parts,{type:'application/pdf'}),'saved');
+  commit({...item.p,name:name||item.p.name,diskSha},new Blob(item.parts,{type:'application/pdf'}),'saved');
  }
  async function append(id,values,expected){
   const updated=await transaction(['rows','log'],(s,next,done)=>{
@@ -260,7 +275,9 @@ const filing=(()=>{
   ensure(rules.str(meta.kind)&&rules.str(meta.title),'请填写文种和标题。');
   return commit({meta:clean,name:'',output:'历史补录',family:uuid()},null,'manual');
  }
- return {summary,history,read,checked,digest,photoDigest,draft,prepare,reset,resume,capture,saved,message,beginPDF,pdfData,finishPDF,manual,append,
+ return {summary,history,read,checked,digest,photoDigest,draft,prepare,reset,resume,capture,saved,message,beginPDF,pdfData,receivePDF,finishPDF,manual,append,
    transaction,snapshot,unpack,url,dbName,stores,updateSignal,failures,retry:id=>queue(failures.get(id)),flush:()=>serial,
+   get printing(){return !!activePDF},
+   get printChanged(){return !!activePDF&&(activePDF.version!==revision||activePDF.stamp!==projectUI.stamp)},
    get pending(){return waiting.size},get database(){return connection}};
 })();

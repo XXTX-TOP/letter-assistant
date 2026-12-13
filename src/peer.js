@@ -42,7 +42,7 @@ window.letterPeers=(()=>{
  const stream=peer.editStream();
  const documentNow=()=>projectUI.active?projectUI.get():getDraft();
  const running=()=>!!current||starting||closing;
- const printing=()=>!!pdfPosition||document.body.classList.contains('preparingPrint')||$('export').disabled||$('printPdf').disabled;
+ const printing=()=>filing.printing||!!pdfPosition||document.body.classList.contains('preparingPrint')||$('export').disabled||$('printPdf').disabled;
  const unsettled=()=>preparing||media?.busy||ime||pendingEdit||current?.dirty||current?.conflicts.length||serial>(current?.serial||0)||deferred;
  const summary=()=>closing?'正在退出协作':transferLabel?transferLabel:starting?'正在连接':current?(invalid?'请检查填写内容':pendingEdit?'正在同步':peer.status(current)):'';
  function trouble(t){
