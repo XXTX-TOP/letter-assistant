@@ -8,6 +8,7 @@
 #include <wincrypt.h>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <memory>
 #include <algorithm>
@@ -33,10 +34,20 @@ using Bytes=std::vector<uint8_t>;
 using Path=std::filesystem::path;
 using Command=std::vector<Text>;
 using Commands=std::vector<Command>;
+using DraftSnapshot=std::shared_ptr<const std::string>;
 inline int number(const Text& s){return _wtoi(s.c_str());}
 inline int integer(double x){return static_cast<int>(std::lround(x));}
-inline Text wide(const std::string& s){
+inline Text wide(std::string_view s){
     if(s.empty())return {};
+    // Most drawing commands are ASCII tags, coordinates or short labels.
+    // Avoid size queries and intermediate heap strings in these cases.
+    if(s.size()<=128){
+        if(std::all_of(s.begin(),s.end(),[](unsigned char c){return c<128;}))return Text(s.begin(),s.end());
+        wchar_t buf[128];
+        int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,s.data(),int(s.size()),buf,128);
+        if(n<=0)throw std::runtime_error("Invalid UTF-8");
+        return Text(buf,n);
+    }
     int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,s.data(),int(s.size()),nullptr,0);
     if(n<=0)throw std::runtime_error("Invalid UTF-8");
     Text w(n,0);
@@ -53,7 +64,7 @@ inline std::string utf8(const Text& w){
 }
 inline std::string quote(const Text& w){
     const auto s=utf8(w);
-    std::string q="\"";
+    std::string q="\"";q.reserve(s.size()+2);
     for(unsigned char c:s){
         if(c=='"'||c=='\\'){q+='\\';q+=char(c);}
         else if(c<32){char a[7];sprintf_s(a,"\\u%04x",c);q+=a;}
@@ -122,6 +133,7 @@ class Engine {
     JSRuntime* runtime=nullptr;
     JSContext* context=nullptr;
     std::unique_ptr<ZipBuilder> output;
+    DraftSnapshot frozen;
     ULONGLONG limit=0;
     struct Value {
         JSContext* c;
@@ -134,6 +146,15 @@ class Engine {
         size_t n=0;const char* ptr=JS_ToCStringLen(c,&n,v);
         if(!ptr)return "Missing value";
         std::string text(ptr,n);JS_FreeCString(c,ptr);return text;
+    }
+    static Text display(JSContext* c,JSValueConst v){
+        size_t length=0;
+        const char* ptr=JS_ToCStringLen(c,&length,v);
+        if(!ptr)throw std::runtime_error("Missing drawing value");
+        try{
+            Text result=wide(std::string_view(ptr,length));
+            JS_FreeCString(c,ptr);return result;
+        }catch(...){JS_FreeCString(c,ptr);throw;}
     }
     static int index(JSContext* c,JSValueConst arg){
         int32_t n=0;
@@ -170,7 +191,7 @@ class Engine {
             }
             if(command==5&&count>0&&count<24&&me.commands.size()<64000){
                 Command row;row.reserve(count);
-                for(int i=0;i<count;i++)row.push_back(wide(str(c,a[i])));
+                for(int i=0;i<count;i++)row.push_back(display(c,a[i]));
                 me.commands.emplace_back(std::move(row));return JS_UNDEFINED;
             }
             if(command==6&&count==3&&me.output){
@@ -218,7 +239,15 @@ public:
         }catch(...){destroy();throw;}
     }
     ~Engine(){destroy();}
+    // A snapshot is owned by the UI interpreter. Background jobs get only
+    // immutable UTF-8, never JS values or pointers into a mutable document.
+    DraftSnapshot snapshot(){
+        if(!frozen)frozen=std::make_shared<const std::string>(call("draft"));
+        return frozen;
+    }
     std::string call(const std::string& action,const std::string& raw={}){
+        if(action=="set"||action=="mark"||action=="load"||action=="init"||action=="append"||action=="compose"||action=="prepareFile")
+            frozen.reset();
         limit=GetTickCount64()+(action=="docx"?45000:8000);
         commands.clear();
         Value global(context,JS_GetGlobalObject(context));
@@ -227,6 +256,7 @@ public:
         JSValueConst args[2]={a.v,b.v};
         Value promise(context,JS_Call(context,fn.v,JS_UNDEFINED,2,args));
         check(promise.v);
+        if(JS_IsString(promise.v))return str(context,promise.v);
         while(JS_PromiseState(context,promise.v)==JS_PROMISE_PENDING){
             JSContext* job=nullptr;
             if(JS_ExecutePendingJob(runtime,&job)<=0)throw std::runtime_error("Offline operation did not finish");

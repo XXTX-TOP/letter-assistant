@@ -15,6 +15,7 @@ static const struct Sample{const char* key;const char* kind;const char* fields;}
  {"daily","户内整改日报",R"json({"daily.project":"示例项目","daily.homes":"1111","daily.total":"12331","daily.closed":"123","daily.full":"50","daily.month":"12","daily.day":"13","embed":"0"})json"},
  {"lift","电梯月度维保安排表",R"json({"sheet.year":"2026","sheet.month":"12","sheet.entries.0.days":"28,14","sheet.entries.0.area":"1栋4台","sheet.entries.0.workers":"测试人员","sheet.company":"示例维保单位","sheet.scope":"园区电梯","sheet.issuer":"示例服务中心","sheet.day":"2026-11-25","sheet.access":"通行情况另行通知。","embed":"0"})json"}
 };
+#include "DisplayTest.hpp"
 static void verifyMetrics(){
     DeviceContext context;
     TypefaceCache fonts;
@@ -49,6 +50,8 @@ static void verifyMetrics(){
 }
 static void testCatalog(Engine& engine){
     verifyMetrics();
+    testRedraw();testWorkers(engine);
+    Engine background;
     engine.call("list");
     const auto catalog=engine.commands;
     if(catalog.size()<140)throw std::runtime_error("Template catalog unexpectedly small");
@@ -62,7 +65,10 @@ static void testCatalog(Engine& engine){
             const auto draft=engine.call("draft");
             engine.call("load",draft);
             if(engine.commands[0].at(1)!=item[1])throw std::runtime_error("Template changed after restore");
+            auto visible=engine.snapshot();
             engine.call("preview");
+            background.call("compose",*visible);
+            if(engine.commands!=background.commands)throw std::runtime_error("Background composition drift");
             auto book=layout.build(engine.commands);
             if(book.pages.empty())throw std::runtime_error("No native A4 sheet");
             if(!book.warning.empty())throw std::runtime_error(utf8(book.warning));

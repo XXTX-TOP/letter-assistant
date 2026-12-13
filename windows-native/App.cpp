@@ -30,6 +30,8 @@ class Workspace {
     peers::Room room{model};
     Text lastPeerStatus;
     LayoutWorker layout;
+    DraftWriter drafts;
+    Text lastKind;
     Exports exports;
     Path root;
     std::vector<Text> kinds;
@@ -38,6 +40,7 @@ class Workspace {
     std::unordered_map<HWND,size_t> lookup;
     Scroll form;
     bool restoring=false,unsaved=false,checkMode=false,fullPage=false,ending=false;
+    int flushedEmbed=-1;
     bool inComposition=false;
     size_t revision=0;
     int hot=-1,formWidth=450;
@@ -177,7 +180,7 @@ class Workspace {
         else{
             restoring=true;
             try{
-                CheckDlgButton(win,EMBED,items.at(0).at(2)==L"1"?BST_CHECKED:BST_UNCHECKED);
+                flushedEmbed=-1;CheckDlgButton(win,EMBED,items.at(0).at(2)==L"1"?BST_CHECKED:BST_UNCHECKED);
                 for(size_t i=0;i<fields.size();i++){
                     auto& f=fields[i];if(f.path.empty())continue;
                     const auto& value=items.at(i+1).at(3);
@@ -251,7 +254,7 @@ class Workspace {
         if(std::filesystem::exists(lastPath)){
             try{
                 auto k=wide(storage::read(lastPath,512));
-                if(std::find(kinds.begin(),kinds.end(),k)!=kinds.end())last=k;
+                if(std::find(kinds.begin(),kinds.end(),k)!=kinds.end())last=lastKind=k;
             }catch(...){}
         }
         chooseKind(last,false);
@@ -331,8 +334,10 @@ class Workspace {
     void scroll(int id,int pos){
         if(id==FORM_PANEL)arrangeFields(pos);
         else{
-            auto& s=canvas.scroll;s.adjust(view,s.extent,s.height,pos);
-            InvalidateRect(view,nullptr,FALSE);
+            auto& s=canvas.scroll;
+            if(s.offset!=std::clamp(pos,0,s.limit())){
+                s.adjust(view,s.extent,s.height,pos);InvalidateRect(view,nullptr,FALSE);
+            }
         }
     }
     void populate(int at=0){
@@ -349,7 +354,7 @@ class Workspace {
                 kind=a.at(1);
                 int i=int(std::find(kinds.begin(),kinds.end(),kind)-kinds.begin());
                 SendMessageW(combo,CB_SETCURSEL,i,0);
-                CheckDlgButton(win,EMBED,a.at(2)==L"1"?BST_CHECKED:BST_UNCHECKED);
+                flushedEmbed=-1;CheckDlgButton(win,EMBED,a.at(2)==L"1"?BST_CHECKED:BST_UNCHECKED);
                 SetWindowTextW(win,(kind+L"  —  项目文书助手").c_str());
                 continue;
             }
@@ -395,25 +400,50 @@ class Workspace {
     }
     Path autoPath(const Text& name)const{return root/L"Drafts"/(storage::safeName(name)+L".json");}
     void flush(){
+        const int embed=IsDlgButtonChecked(win,EMBED);
+        if(flushedEmbed==embed&&std::none_of(fields.begin(),fields.end(),[](const Field& f){return f.changed;}))return;
         std::string changed="{\"embed\":\"";
-        changed+=IsDlgButtonChecked(win,EMBED)==BST_CHECKED?"1\"":"0\"";
+        changed+=embed==BST_CHECKED?"1\"":"0\"";
         for(auto& f:fields)if(f.changed){
             const Text value=f.choices.empty()?contents(f.edit):f.choices.at(SendMessageW(f.edit,CB_GETCURSEL,0,0));
             f.value=value;
             f.value.erase(std::remove(f.value.begin(),f.value.end(),L'\r'),f.value.end());
             changed+=","+quote(f.path)+":"+quote(value);
         }
-        model.call("set",changed+"}");
+        model.call("set",changed+"}");flushedEmbed=embed;
         for(auto& f:fields)f.changed=false;
     }
-    void saveLast(){
+    void rememberKind(){
+        if(kind==lastKind)return;
+        storage::put(root/L"active.txt",utf8(kind));
+        lastKind=kind;
+    }
+    void saved(){
+        rememberKind();unsaved=false;
+        if(!exports.busy())status(L"草稿已自动保存    "+canvas.book.status);
+    }
+    void onDraft(){
+        auto done=drafts.take(false);
+        if(!done||!unsaved)return;
+        if(!done->error.empty()){
+            status(L"草稿未保存，请另存    "+done->error);return;
+        }
+        // An old save can finish between a keystroke and the next preview.
+        if(inComposition||flushedEmbed!=int(IsDlgButtonChecked(win,EMBED))||
+           std::any_of(fields.begin(),fields.end(),[](const Field& f){return f.changed;}))return;
+        if(done->draft==model.snapshot())saved();
+    }
+    void saveLast(bool background=false){
         KillTimer(win,DRAFT_TIMER);
         if(!unsaved||kind.empty())return;
         flush();
-        storage::put(autoPath(kind),model.call("draft"));
-        storage::put(root/L"active.txt",utf8(kind));
-        unsaved=false;
-        status(L"草稿已自动保存    "+canvas.book.status);
+        auto snapshot=model.snapshot();
+        if(background){drafts.submit(win,autoPath(kind),std::move(snapshot));return;}
+        // Drain once before the UI can load another document or exit. Retry
+        // a failed autosave synchronously and surface any error to the user.
+        auto prior=drafts.take(true);
+        if(!prior||prior->draft!=snapshot||!prior->error.empty())storage::put(autoPath(kind),*snapshot);
+        saved();
     }
     void keepPrevious(const Text& docKind){
         Path path=autoPath(docKind);
@@ -438,7 +468,7 @@ class Workspace {
         }
         if(!existed)model.call("init",utf8(choice));
         populate();unsaved=fresh;
-        storage::put(root/L"active.txt",utf8(kind));
+        rememberKind();
         if(fresh)saveLast();
         canvas.scroll.offset=0;
         preview();
@@ -469,24 +499,23 @@ class Workspace {
     void preview(){
         KillTimer(win,LAYOUT_TIMER);
         ++revision;
-        flush();model.call("preview");
-        layout.submit(win,revision,std::move(model.commands));
+        flush();layout.submit(win,revision,model.snapshot());
     }
     void onLayout(){
         auto done=layout.take();
         if(!done||done->revision!=revision)return;
         if(!done->error.empty()){status(L"预览暂停    "+done->error);return;}
-        canvas.book=std::move(done->book);
-        canvas.arrange(view,ui);updateProof();
+        canvas.replace(view,ui,std::move(done->book));updateProof();
         if(!exports.busy())status(canvas.book.status+(unsaved?L"    正在编辑":L""));
     }
     void exportDocument(bool pdf){
         if(exports.busy())return;
         if(room.busy())throw std::runtime_error("请等待同步完成或先解决冲突。仍可另存本机草稿。");
-        flush();model.call("review");
-        auto draft=model.call("draft");
+        flush();
+        const auto label=wide(model.call("reviewName"));
+        const auto draft=model.snapshot();
         const auto ext=pdf?L"pdf":L"docx";
-        auto title=storage::safeName(canvas.book.title.empty()?kind:canvas.book.title)+L"."+ext;
+        auto title=storage::safeName(label.empty()?kind:label)+L"."+ext;
         auto file=storage::choose(win,true,title,ext,pdf?PDF_TYPE:WORD_TYPE);
         if(file.empty())return;
         if(_wcsicmp(file.extension().c_str(),(Text(L".")+ext).c_str())!=0)
@@ -559,7 +588,7 @@ class Workspace {
             auto path=storage::choose(win,true,storage::safeName(kind)+L" 草稿.json",L"json",DRAFT_TYPE);
             if(!path.empty()){
                 if(_wcsicmp(path.extension().c_str(),L".json")!=0)throw std::runtime_error("请保存为 .json 草稿。");
-                storage::put(path,model.call("draft"));status(L"草稿已另存    "+path.filename().wstring());
+                storage::put(path,*model.snapshot());status(L"草稿已另存    "+path.filename().wstring());
             }
             break;
         }
@@ -623,7 +652,10 @@ class Workspace {
         case WM_GETMINMAXINFO:{
             auto mm=(MINMAXINFO*)l;mm->ptMinTrackSize={px(918),px(585)};return 0;
         }
-        case WM_SIZE:resize();return 0;
+        case WM_SIZE:
+            if(w==SIZE_MINIMIZED)canvas.frame.release();else resize();
+            return 0;
+        case WM_DISPLAYCHANGE:canvas.frame.release();resize();return 0;
         case WM_COMMAND:action(LOWORD(w),HIWORD(w),(HWND)l);return 0;
         case WM_DRAWITEM:{
             auto& b=*(DRAWITEMSTRUCT*)l;
@@ -659,12 +691,13 @@ class Workspace {
                 KillTimer(win,w);
                 if(!inComposition){
                     if(w==LAYOUT_TIMER)preview();
-                    else saveLast();
+                    else saveLast(true);
                 }
                 return 0;
             }
             break;
         case LAYOUT_DONE:onLayout();return 0;
+        case DRAFT_DONE:onDraft();return 0;
         case EXPORT_DONE:{
             auto result=exports.finish();
             EnableWindow(get(WORD_DOC),TRUE);EnableWindow(get(PDF_DOC),TRUE);
@@ -800,7 +833,7 @@ class Workspace {
         if(!red)throw std::runtime_error("No marked text in preview");
         screenshot(root/L"editor.png");
         for(bool pdf:{false,true}){
-            exports.begin(win,root,root/(pdf?L"marked.pdf":L"marked.docx"),model.call("draft"),pdf);
+            exports.begin(win,root,root/(pdf?L"marked.pdf":L"marked.docx"),model.snapshot(),pdf);
             auto result=exports.finish();
             if(!result.error.empty())throw std::runtime_error(utf8(result.error));
         }

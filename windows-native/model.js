@@ -22,7 +22,7 @@ const windowsModel=(()=>{
    }
    return 'OK';
   }});
- let d,userKeys=new Set();
+ let d,prepared=null,userKeys=new Set();
  const blank=kind=>{
   if(!available.includes(kind))throw Error('此版本暂未开放该文种。');
   const type=Object.keys(names).find(k=>names[k]===kind);
@@ -300,16 +300,24 @@ const windowsModel=(()=>{
   emit('status',q?'未销项 '+(q.open||'—')+' 条    销项率 '+(q.rate||'—')+'    未整户销项 '+(q.partial||'—')+' 户    加急未销项 '+(q.urgentOpen||'—')+' 条':
    m.liftPaper?'本月维保 '+workForms.visits(d.sheet).rows.length+' 次 · 已按区域和日期排序':m.no||d.kind||letter);
  }
- return async(op,raw)=>{
+ const strictModel=()=>prepared||(prepared=modelFor(d,true));
+ function readDraft(raw){
+  const saved=JSON.parse(raw);
+  const next=saved.format===projectDocs.format?projectDocs.normalize(saved):validateDraft(saved);
+  if(!available.includes(activeName(next)))throw Error('该文种请用完整编辑器打开。');
+  if(next.blocks?.length||next.sheet?.photos?.length)throw Error('带现场图片的草稿请用完整编辑器打开，避免遗漏附件。');
+  return next;
+ }
+ return (op,raw)=>{
+  if(['init','set','load','mark','append','compose','prepareFile'].includes(op))prepared=null;
+  // This runtime belongs to one worker. Compose only trusted snapshots
+  // produced by the native editor. Files and peer input are validated first.
+  if(op==='compose'){d=JSON.parse(raw);draw(modelFor(d,false));return ''}
+  if(op==='prepareFile'){d=readDraft(raw);return JSON.stringify(dispatchRules.extract(d,strictModel()))}
+  if(op==='reviewName')return strictModel().subject||d.kind||letter;
   if(op==='list'){available.forEach(k=>emit('menu',k));return ''}
   if(op==='init'){d=blank(raw);fields();return ''}
-  if(op==='load'){
-   const saved=JSON.parse(raw);
-   const next=saved.format===projectDocs.format?projectDocs.normalize(saved):validateDraft(saved);
-   if(!available.includes(activeName(next)))throw Error('该文种请用完整编辑器打开。');
-   if(next.blocks?.length||next.sheet?.photos?.length)throw Error('带现场图片的草稿请用完整编辑器打开，避免遗漏附件。');
-   d=next;fields();return '';
-  }
+  if(op==='load'){d=readDraft(raw);fields();return ''}
   if(op==='set'){inputs(JSON.parse(raw));return ''}
   if(op==='mark'){
    const [name,start,end,mode]=JSON.parse(raw);
@@ -333,13 +341,13 @@ const windowsModel=(()=>{
    fields();return '';
   }
   if(op==='preview'){draw(modelFor(d,false));return ''}
-  if(op==='print'){draw(modelFor(d,true));return ''}
-  if(op==='review')return JSON.stringify(dispatchRules.extract(d,modelFor(d,true)));
+  if(op==='print'){draw(strictModel());return ''}
+  if(op==='review')return JSON.stringify(dispatchRules.extract(d,strictModel()));
   if(op==='peerWire')return JSON.stringify(peerPresentation.wire(d));
   if(op==='peerEvent')return desktopPeerEvent(raw,emit,activeName,available);
   if(op==='draft')return JSON.stringify(d);
-  if(op==='docx')return writer(modelFor(d,true));
+  if(op==='docx')return writer(strictModel());
   throw Error('无效操作');
  };
 })();
-async function nativeRequest(action,raw){return await windowsModel(action,raw)}
+function nativeRequest(action,raw){return windowsModel(action,raw)}

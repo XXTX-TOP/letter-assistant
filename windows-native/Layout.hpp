@@ -57,6 +57,7 @@ struct DeviceContext {
 };
 enum class Content{TextLine,Stroke,Box,Photo};
 struct Shape {
+    bool operator==(const Shape&)const=default;
     Content type=Content::TextLine;
     int x=0,y=0,w=0,h=0;
     Text text;
@@ -140,21 +141,29 @@ class PaperLayout {
             reserve(block<=bottom-t?block:p.before+p.leading);
         }
         advance(p.before);
-        size_t at=0,style=0;
+        size_t at=0,style=0,lf=0;
         do{
             int inset=p.left+(at?0:p.indent);
             int room=std::max(p.size,width-inset);
-            auto end=std::min(p.text.size(),at+size_t(2048));
-            const auto lf=std::find(p.text.begin()+at,p.text.begin()+end,L'\n');
-            end=size_t(lf-p.text.begin());
-            int count=int(std::min<size_t>(end-at,2048)),fit=0;
+            if(!at||at>lf){
+                lf=p.text.find(L'\n',at);
+                if(lf==Text::npos)lf=p.text.size();
+            }
+            const auto end=std::min(lf,at+edges.size());
+            int count=int(end-at),fit=0;
             SIZE extent{};
             const auto start=p.text.data()+at;
             if(count){
                 if(!face.line(start,count,p.size,room,edges.data(),fit)){
                     if(!old)old=SelectObject(h,fonts.get(p.size,p.face,p.bold));
-                    if(!GetTextExtentExPointW(h,start,count,room,&fit,edges.data(),&extent)){
-                        SelectObject(h,old);throw std::runtime_error("无法测量正文。");
+                    // The fallback needs just the next line and one lookahead.
+                    // Avoid shaping 2,048 UTF-16 units again on every short line.
+                    for(int span=std::min(count,96);;span=std::min(count,span*2)){
+                        if(span<count&&IS_HIGH_SURROGATE(start[span-1])&&IS_LOW_SURROGATE(start[span]))++span;
+                        if(!GetTextExtentExPointW(h,start,span,room,&fit,edges.data(),&extent)){
+                            SelectObject(h,old);throw std::runtime_error("无法测量正文。");
+                        }
+                        if(span==count||fit<span)break;
                     }
                     // A single UTF-16 surrogate pair may exceed the measure.
                     if(fit<2){
@@ -367,15 +376,24 @@ inline void fillRect(HDC dc,RECT r,COLORREF color){
 struct PaperPainter {
     TypefaceCache fonts;
     std::map<int,std::unique_ptr<Illustration>> art;
+    std::vector<int> dx;
     void draw(HDC dc,const Page& page,int left,int top,double scale){
         if(fonts.handles.size()>80)fonts.clear();
+        RECT clip{};
+        const int region=GetClipBox(dc,&clip);
+        if(region==NULLREGION)return;
         const int saved=SaveDC(dc);
         SetBkMode(dc,TRANSPARENT);SetTextAlign(dc,TA_LEFT|TA_BASELINE);
         for(const auto& s:page){
             int x=left+integer(scale*s.x),y=top+integer(scale*s.y),h=integer(scale*s.h),w=integer(scale*s.w);
+            if(region!=ERROR){
+                const int extra=s.type==Content::TextLine?2*std::abs(h)+6:5;
+                if(std::max(y,y+h)+extra<clip.top||std::min(y,y+h)-extra>clip.bottom)continue;
+            }
             if(s.type==Content::Photo){
                 if(!art.count(s.font))art[s.font]=std::make_unique<Illustration>(s.font);
                 Gdiplus::Graphics g(dc);
+                if(region!=ERROR)g.SetClip(Gdiplus::Rect(clip.left,clip.top,clip.right-clip.left,clip.bottom-clip.top));
                 g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
                 g.DrawImage(art[s.font]->image.get(),x,y,w,h);
             }else if(s.type==Content::Stroke){
@@ -385,7 +403,7 @@ struct PaperPainter {
             else{
                 SelectObject(dc,fonts.get(h,s.font,s.bold));SetTextColor(dc,s.color);
                 const int n=int(s.text.size());
-                std::vector<int> dx(n);SIZE extent{};
+                dx.resize(n);SIZE extent{};
                 int fit=0;
                 if(n&&NominalMetrics::at(s.font).line(s.text.c_str(),n,1000,INT_MAX,dx.data(),fit))extent.cx=dx.back();
                 else GetTextExtentExPointW(dc,s.text.c_str(),n,INT_MAX,nullptr,dx.data(),&extent);

@@ -99,7 +99,34 @@ struct Scroll {
         return offset;
     }
 };
+// Cache only the screen-sized viewport. Scrolling reuses overlapping
+// pixels. No per-page bitmap pool grows with the number of pages.
+struct Viewport {
+    HDC dc=nullptr;
+    HBITMAP surface=nullptr;
+    HGDIOBJ prior=nullptr;
+    int width=0,height=0,offset=-1;
+    Viewport()=default;
+    Viewport(const Viewport&)=delete;
+    void release(){
+        if(prior&&prior!=HGDI_ERROR)SelectObject(dc,prior);
+        if(surface)DeleteObject(surface);
+        if(dc)DeleteDC(dc);
+        prior=nullptr;surface=nullptr;dc=nullptr;offset=-1;
+    }
+    ~Viewport(){release();}
+    bool size(HDC target,int w,int h){
+        if(dc&&width==w&&height==h)return true;
+        release();
+        if(w<=0||h<=0||int64_t(w)*h>6*1024*1024)return false;
+        dc=CreateCompatibleDC(target);
+        if(dc)surface=CreateCompatibleBitmap(target,w,h);
+        if(!surface||!(prior=SelectObject(dc,surface))||prior==HGDI_ERROR){release();return false;}
+        width=w;height=h;return true;
+    }
+};
 struct Canvas {
+    Viewport frame;
     PaperPainter painter;
     Book book;
     Scroll scroll;
@@ -107,40 +134,77 @@ struct Canvas {
     bool fit=true;
     double scale=1;
     int w=1,h=1,gap=1;
-    void arrange(HWND hwnd,const Theme& ui,int anchor=-1){
+    void replace(HWND hwnd,const Theme& ui,Book next){
+        bool reuse=frame.offset>=0&&next.width==book.width&&next.height==book.height;
+        const int stride=h+gap;
+        if(reuse){
+            int first=std::max(0,(frame.offset-3)/stride);
+            const int end=(frame.offset+frame.height)/stride+1;
+            for(int i=first;i<end;i++){
+                if(i>=int(next.pages.size())&&i>=int(book.pages.size()))break;
+                if(i>=int(next.pages.size())||i>=int(book.pages.size())||next.pages[i]!=book.pages[i]){reuse=false;break;}
+            }
+        }
+        book=std::move(next);
+        arrange(hwnd,ui,-1,reuse);
+    }
+    void arrange(HWND hwnd,const Theme& ui,int anchor=-1,bool reuse=false){
+        if(!reuse)frame.offset=-1;
         auto r=client(hwnd);
         if(!r.right||!r.bottom||book.pages.empty())return;
         const auto prev=h+gap;
         gap=ui.px(22);
         double available=std::max(1,int(r.right)-2*gap);
-        scale=std::min(available/book.width,ui.dpi/1440.*(fit?1.4:zoom/100.));
+        const double next=std::min(available/book.width,ui.dpi/1440.*(fit?1.4:zoom/100.));
+        if(scale!=next)frame.offset=-1;
+        scale=next;
         w=integer(scale*book.width);h=integer(scale*book.height);
         int position=anchor>=0?anchor:integer(scroll.offset*double(h+gap)/prev);
         scroll.adjust(hwnd,gap+int(book.pages.size())*(h+gap),r.bottom,position);
         InvalidateRect(hwnd,nullptr,FALSE);
     }
-    void paint(HWND hwnd,HDC target){
-        auto r=client(hwnd);
-        if(!r.right||!r.bottom)return;
-        DeviceContext buffer;auto dc=buffer.dc;
-        HBITMAP surface=CreateCompatibleBitmap(target,r.right,r.bottom);
-        if(!surface)return;
-        auto old=SelectObject(dc,surface);
+    void render(HDC dc,const RECT& r){
         fillRect(dc,r,Theme::sky);
         const int x=(r.right-w)/2;
-        int i=scroll.offset/(h+gap);
-        for(;i<int(book.pages.size());i++){
+        for(int i=std::max(0,(scroll.offset+int(r.top)-3)/(h+gap));i<int(book.pages.size());i++){
             int y=gap+i*(h+gap)-scroll.offset;
             if(y>=r.bottom)break;
-            if(y+h<=0)continue;
+            if(y+h+3<=r.top)continue;
             fillRect(dc,{x+1,y+2,x+w+2,y+h+3},RGB(197,204,213));
             fillRect(dc,{x,y,x+w,y+h},RGB(255,255,255));
             int saved=SaveDC(dc);
+            if(!saved)throw std::runtime_error("预览资源不足，请缩小窗口。");
             IntersectClipRect(dc,x,y,x+w,y+h);
-            painter.draw(dc,book.pages[i],x,y,scale);
+            try{painter.draw(dc,book.pages[i],x,y,scale);}
+            catch(...){RestoreDC(dc,saved);throw;}
             RestoreDC(dc,saved);
         }
-        BitBlt(target,0,0,r.right,r.bottom,dc,0,0,SRCCOPY);
-        SelectObject(dc,old);DeleteObject(surface);
+    }
+    void paint(HWND hwnd,HDC target){
+        const RECT r=client(hwnd);
+        if(!r.right||!r.bottom)return;
+        if(!frame.size(target,r.right,r.bottom)){render(target,r);return;}
+        const int dy=scroll.offset-frame.offset;
+        auto dc=frame.dc;
+        RECT strip=r;
+        if(frame.offset!=scroll.offset){
+            if(frame.offset>=0&&std::abs(dy)<r.bottom){
+                const int overlap=r.bottom-std::abs(dy);
+                if(BitBlt(dc,0,std::max(0,-dy),r.right,overlap,dc,0,std::max(0,dy),SRCCOPY)){
+                    if(dy>0)strip.top=overlap;
+                    else strip.bottom=-dy;
+                }
+            }
+            frame.offset=-1;
+            const int saved=SaveDC(dc);
+            if(!saved){frame.release();render(target,r);return;}
+            IntersectClipRect(dc,0,strip.top,r.right,strip.bottom);
+            try{render(dc,strip);}
+            catch(...){RestoreDC(dc,saved);frame.release();throw;}
+            RestoreDC(dc,saved);frame.offset=scroll.offset;
+        }
+        if(!BitBlt(target,0,0,r.right,r.bottom,dc,0,0,SRCCOPY)){
+            frame.release();render(target,r);
+        }
     }
 };
