@@ -55,4 +55,20 @@ jobs:
         working-directory: dist/windows-native
         run: .\CoreTest.exe
       - name: Compare native, desktop and Office package contents
-        run: python windows-native/check.py
+        run: |
+          python -m pip install --only-binary=:all: pypdf==5.9.0
+          python windows-native/check.py
+      - name: Render and inspect PDF output
+        if: matrix.arch == 'x64'
+        run: |
+          python -m pip install --only-binary=:all: pymupdf==1.26.5
+          python windows-native/render.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: win-evidence-${{ matrix.arch }}
+          path: |
+            dist/windows-native/*.pdf
+            dist/windows-native/*.png
+          retention-days: 5
+          if-no-files-found: ignore

@@ -27,3 +27,13 @@ for case in ('letter','daily','lift'):
                 assert text.index('14日')<text.index('28日')
                 assert any(name.endswith('.svg') for name in native.namelist())
             print(case, len(native.namelist()),'parts are byte-identical after extraction, including applicable media and fonts')
+    from pypdf import PdfReader
+    pdf=PdfReader(folder/(case+'.pdf'),strict=True)
+    assert len(pdf.pages)==1,(case,len(pdf.pages))
+    full=''.join(page.extract_text() for page in pdf.pages).replace('\n','').replace(' ','')
+    for term in {'letter':['工作联系函','示例花园','复核并提供记录','第1页共1页'],'daily':['12208','1061','1%'],'lift':['1栋4台','测试人员','第一次维保','第二次维保']}[case]:
+        assert term in full,(case,term,full[:180])
+    for font in pdf.pages[0]['/Resources']['/Font'].values():
+        cid=font.get_object()['/DescendantFonts'][0].get_object()
+        assert cid['/FontDescriptor']['/FontFile2'].get_data()[:4]==b'\0\1\0\0'
+    print(case,'PDF has searchable Chinese text and embedded glyphs')

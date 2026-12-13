@@ -1,4 +1,4 @@
-#include "Engine.hpp"
+#include "Pdf.hpp"
 static void save(const Path& file,const std::string& s){
     std::ofstream f(file,std::ios::binary);f.write(s.data(),s.size());
     if(!f)throw std::runtime_error("Test output error");
@@ -11,13 +11,18 @@ static const struct Sample{const char* key;const char* kind;const char* fields;}
 int main(){
     SetConsoleOutputCP(CP_UTF8);
     try{
-        Engine engine;engine.call("list");
+        Imaging imaging;Fonts fonts;Engine engine;engine.call("list");
         std::printf("Available native forms %zu\n",engine.commands.size());
         for(const auto& s:samples){
             auto start=GetTickCount64();
             engine.call("init",s.kind);engine.call("set",s.fields);
             engine.call("preview");
             if(engine.commands.empty()||engine.commands.front()[0]!=L"page")throw std::runtime_error("missing preview");
+            const auto book=PaperLayout().build(engine.commands);
+            auto pdf=paperpdf::Writer().render(book);
+            save(std::string(s.key)+".pdf",pdf);
+            std::printf("Native PDF %s: %zu bytes, %zu pages, %llu ms\n",s.key,pdf.size(),book.pages.size(),GetTickCount64()-start);
+            start=GetTickCount64();
             std::string title=engine.call("review");
             save(std::string(s.key)+".json",engine.call("draft"));
             auto file=engine.docx();
