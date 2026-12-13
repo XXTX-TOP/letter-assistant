@@ -15,8 +15,8 @@
  --wine:#92baff;--accent:#92baff;--soft:#304267;--primary:#3169e5;--pressed:#2458c2;--ring:#90baff28;
  --warning:#ffcd8c;--warning-bg:#413528;--danger:#ff9288;--drop:0 10px 34px #06091266;
 }
-body{background:var(--pane);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","Segoe UI",Arial,"Letter Song","Letter Fang",sans-serif}
-body.uiReady{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","Segoe UI",Arial,"Letter Fang","Letter Song",sans-serif}
+body{background:var(--pane);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","Segoe UI","Letter Song","Letter Fang",Arial,sans-serif}
+body.uiReady{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","Segoe UI","Letter Song","Letter Fang",Arial,sans-serif}
 body.uiReady button,body.uiReady select,body.uiReady input,body.uiReady textarea{font-family:inherit}
 .paper,.flow,.frame,#wordPaper{color-scheme:light;color:#111}
 #sheets,.view,#measure,#wordPaper{-webkit-text-size-adjust:100%}

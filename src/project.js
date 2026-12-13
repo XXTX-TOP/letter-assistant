@@ -80,6 +80,7 @@ const projectDocs=(()=>{
    q.when=tasks.when;q.rows=tasks.rows.map(v=>({...row(),name:v.name,plan:v.plan}));
    next.title=d.title.endsWith(plan)?d.title.slice(0,-plan.length)+report:d.title+' · '+report;
    next.body=compose(report,q);next.embed=d.embed;next.pageStyle=d.pageStyle;
+   if(d.standard==='custom')for(const key of ['standard','size','leading','indent','family','left','right','top','bottom'])next[key]=d[key];
    if(d.typography)next.typography=d.typography;
    return normalize(next);
   }
@@ -152,7 +153,7 @@ const projectDocs=(()=>{
    box:record?'normal':'none',branding:true,grid,tableTitle:record?'重点工作完成节点':'',rows:[],headers:taskHeaders.slice(1),
    pageStyle:record||publicView?'none':'total',embed:true,family:fontBody,size:record?12:14,leading:record?16:26,indent:record?0:2,
    top:25,right:20,bottom:20,left:25,
-   ...(team.is(kind)?{issuer:'',dept:'',showDate:false,indent:0,title:'____月____日｜________'+kind,body:team.compose(kind,team.initial(kind))}:{}),
+   ...(team.is(kind)?{issuer:'',dept:'',date:'',showDate:false,indent:0,size:kind===team.plan?13:12,leading:kind===team.plan?21:17,left:20,right:20,top:19,bottom:19,title:'____月____日｜________'+kind,body:team.compose(kind,team.initial(kind))}:{}),
    ...(kind===meetingNotice.kind?{to:'各位参会人员',showDate:false,body:meetingNotice.compose(meetingNotice.defaults())}:{}),
    ...(kind===fix.kind?{rect:fix.blank(),title:fix.titles[0],to:'业主/房屋使用人',issuer:'',dept:'',closing:c.ends,size:12,leading:20,top:20,left:20}:{}),
    ...(kind===request.kind?{request:request.blank(),to:'分公司领导',closing:c.ends,pageStyle:'none',size:12,leading:22.5}:{}),
@@ -233,6 +234,10 @@ const projectDocs=(()=>{
   const header=record?851:720,footer=d.pageStyle==='none'?0:Math.min(720,b-320);
   const geo={w:11906,h:16838,l,r,t,b,header,footer,width:11906-l-r,safeBottom:b};
   if(!custom&&!official&&!d.rect){geo.l=1418;geo.t=1418;geo.width=geo.w-geo.l-geo.r}
+  if(!custom&&!official&&team.is(d.kind)){
+   const side=mm(20),end=mm(19);
+   return {geo:{...geo,l:side,r:side,t:end,b:end,printTop:end,safeBottom:end,width:geo.w-2*side},size:d.kind===team.plan?13:12,line:d.kind===team.plan?420:340,family:fontBody,indent:0};
+  }
   if(!custom&&!official&&d.job){
    Object.assign(geo,{t:1440,b:1440,safeBottom:1440,l:1800,r:1800,width:geo.w-3600});
    return {geo:{...geo,printTop:geo.t},size:12,line:468,family:fontTitle,indent:2};
@@ -314,6 +319,7 @@ const projectDocs=(()=>{
   }else{
    for(const [label,k] of [['涉及范围','scope'],['时间安排','period']])if(one(d[k]))text(label+'：'+one(d[k]),k,{strong:true,indent});
   }
+  const teamRows=team.read(d.kind,d.body);
   function paragraphs(raw,field){
    let search=0;
    for(const s of lines(raw)){
@@ -327,6 +333,16 @@ const projectDocs=(()=>{
      const strong=/^[\u3400-\u9fff]{2,8}：\S/.test(s)&&c.publicNotice;
      const list=/^(?:\d{1,3}[、．.）)](?!\d)|[（(]\d{1,3}[）)]|[•●])/.test(s);
      const notice=d.kind===meetingNotice.kind||team.is(d.kind),numbered=notice&&list;
+     if(field==='body'&&teamRows){
+      const summary=/^(?:\d\d:\d\d|____:____)汇总：/.test(s),group=d.kind===team.report;
+      const next=s.startsWith(team.labels.next+'：');
+      const last=raw.indexOf('\n',search)===raw.lastIndexOf('\n');
+      const written=group&&!list&&/：________$/.test(s)?s+'________________________':s;
+      text(written,field,{indent:0,left:group&&!summary&&!list?size*30:0,handLines:s.includes('____'),offset,
+       strong:!group||!list,bold:group&&list,before:summary?100:group&&list?80:0,
+       keep:!summary&&(group&&!next||last),together:s.length<340});
+      continue;
+     }
      text(s,field,{indent:numbered?-1.5:list?0:indent,left:numbered?size*30:0,handLines:notice&&s.includes('____'),strong,offset});
     }
    }

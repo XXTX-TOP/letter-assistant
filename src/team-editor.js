@@ -20,7 +20,10 @@ function makeTeamEditor({changedDoc,get,openDraft}){
  function count(){
   const status=$('teamStatus');if(!status)return;
   const missing=q.rows.filter(v=>kind===api.plan?!v.plan.trim():![v.done,v.pending,v.impact].some(s=>s.trim()));
-  status.textContent=q.rows.length+' 人 · '+(missing.length?(kind===api.plan?'待安排 ':'待反馈 ')+missing.length+' 人　'+missing.map(r=>r.name||'未填姓名').join('、'):kind===api.plan?'任务已填写':'已有反馈，请核实结果');
+  const names=q.rows.map(v=>v.name.trim()).filter(Boolean);
+  const same=[...new Set(names.filter((n,i)=>names.indexOf(n)!==i))];
+  const extra=same.length?'　同名人员按序号分开保留，建议补充班组或岗位（'+same.join('、')+'）':'';
+  status.textContent=q.rows.length+' 人 · '+(missing.length?(kind===api.plan?'待安排 ':'待反馈 ')+missing.length+' 人　'+missing.map(r=>r.name||'未填姓名').join('、'):kind===api.plan?'任务已填写':'已有反馈，请核实结果')+extra;
  }
  function field(host,caption,id,obj,key,rows=0){
   const label=document.createElement('label'),name=document.createElement('span'),el=document.createElement(rows?'textarea':'input');
@@ -29,7 +32,8 @@ function makeTeamEditor({changedDoc,get,openDraft}){
   if(key==='when')el.type='time';
   el.oninput=el.oncompositionend=e=>{
    if(e.isComposing)return;
-   const s=el.value.replace(/[\r\n]+/g,'；').replace(key==='name'?/[：:]/g:/$^/,'');
+   const value=el.value.replace(/[\r\n]+/g,'；');
+   const s=key==='name'?value.replace(/[：:]/g,''):value;
    if(el.value!==s)el.value=s;obj[key]=s;commit();
   };
   label.append(name,el);host.append(label);

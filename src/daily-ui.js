@@ -96,6 +96,45 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
    };
   });
  }
+ function rolling(){
+  const from=$('dailyRollYear');
+  const guessed=q.previous?api.plusDay(q.previous.date):letterTools.today();
+  from.value=guessed.slice(0,4);
+  $('dailyRoll').onclick=()=>{
+   try{
+    const src=projectDocs.normalize(getDocument());
+    const iso=[from.value,q.month.padStart(2,'0'),q.day.padStart(2,'0')].join('-');
+    const firms=$('dailyRetain').checked;
+    const fresh=projectDocs.blank(api.kind);
+    fresh.daily=api.nextDay(src.daily,iso,firms);
+    fresh.title=api.title(fresh.daily);fresh.embed=src.embed;fresh.pageStyle=src.pageStyle;
+    if(src.typography)fresh.typography=src.typography;
+    const issues=api.reconcile(src.daily).notes;
+    if(!confirm(iso+' → '+api.plusDay(iso)+'，项目为“'+fresh.daily.project+'”。\n仅带入累计数据'+(firms?'、单位名称、范围与问题类别':'')+'。当日实绩、时限、状态分布均待填。'+(issues.length?'\n上日仍有提示：'+issues.slice(0,2).join(''):'')+'\n请核对年份，确认另起一份？'))return;
+    if(choose(api.kind,fresh,true))root.querySelector('[data-daily="added"]').focus();
+   }catch(e){notify(e.message)}
+  };
+  $('dailyDiff').hidden=!q.previous;
+  $('dailyUnlink').onclick=()=>{
+   if(!confirm('仅解除上日关联，保留当前已填写的内容。继续吗？'))return;
+   q.previous=null;refresh('dailyTitle');
+  };
+  $('dailyApply').onclick=()=>{
+   const {changes}=api.comparison(q);
+   if(!changes.length)return notify('暂无可复算的变更。');
+   const list=changes.map(r=>r.label+'　'+(q[r.key]||'空白')+' → '+r.expected).join('\n');
+   if(!confirm('仅按上日累计加今日已填增量计算，若存在历史补录或重新开单，请取消并手填。\n'+list+'\n应用以上结果？'))return;
+   for(const {key,expected} of changes)q[key]=expected;
+   api.calculate(q);refresh('daily0');
+  };
+  difference(q);
+ }
+ function difference(q){
+  if(!q.previous)return;
+  const field=$('dailyDelta'),s=api.difference(q);
+  if(field.textContent!==s)field.textContent=s;
+  $('dailyApply').disabled=!api.comparison(q).changes.length;
+ }
  function write(d){
   q=d.daily||null;
   root.replaceChildren();
@@ -103,6 +142,14 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   const notes=['填总数和已销项数，自动计算未销项、销项率和未整户销项。','','每条未销项问题只计入一种当前状态。','加急未销项自动计算。加急已计入总体，不重复累加。','',''];
   root.innerHTML=`<div class="dailyIdentity">${field('project','项目名称')}${field('month','汇报月','月')}${field('day','汇报日','日')}</div>
    <div class="dailyActions">${button('dailyToday','填入今天')}${button('dailyNext','另起一天')}${button('dailyFill','补齐合计')}${button('dailyCopy','复制日报','')}</div>
+   <details class="dailyCarry"><summary>沿用本日累计，生成次日日报</summary>
+    <div class="group"><label class="field"><span>这份日报的年份（用于校验跨年和闰日）</span>
+    <input id="dailyRollYear" inputmode="numeric" maxlength="4"></label>
+    <label class="check"><input type="checkbox" id="dailyRetain">沿用施工单位、范围及问题类别，数量与期限留空</label>
+    <div class="hint">保留累计数据。今日进度、状态分布和计划需要重新填写。年份只用于核对，不印在标题上。</div>
+    ${button('dailyRoll','按本日累计另起次日','primary')}</div></details>
+   <div id="dailyDiff" class="dailyCarry" hidden><p id="dailyDelta" class="hint" role="status"></p><div class="dailyActions">
+   ${button('dailyApply','按上日和今日增量复算') }${button('dailyUnlink','解除关联')}</div></div>
    <textarea aria-label="日报纯文字" id="dailyText" readonly hidden></textarea>
    <div class="hint" id="dailyHint">留空显示下划线，已核实为零请填 0。“补齐合计”只补空白的复查合计和单位问题合计。</div>
    <div id="dailyReview" role="status" hidden></div>
@@ -121,6 +168,7 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   bind(root.firstElementChild,q,'dailyTitle');
   root.querySelectorAll('section').forEach((el,i)=>bind(el,q,'daily'+i));
   firms();
+  rolling();
   root.oninput=()=>{$('dailyText').hidden=true};
   $('dailyEmbed').checked=d.embed;$('dailyPage').value=d.pageStyle;
   $('dailyEmbed').onchange=()=>{input('embed').checked=$('dailyEmbed').checked;changedDoc('embed')};
@@ -158,7 +206,7 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   write(getDocument());document.querySelector('.editor').scrollTop=top;changedDoc(target);
  }
  function update(d){
-  showResults(d.daily);
+  showResults(d.daily);difference(d.daily);
   const {notes}=api.reconcile(d.daily);
   const out=$('dailyReview'),summary=$('dailySummary');
   const message=notes.join('\n');

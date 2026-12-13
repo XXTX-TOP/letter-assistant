@@ -143,6 +143,22 @@ for(const kind of p.catalog.pins.slice(1)){
 }
 // Exercise the original text with missing blanks, auto-derived rates and multiple contractors.
 const daily=require('../src/daily.js');
+{
+ const a=Object.assign(daily.blank(),{month:'12',day:'31',project:'示例园区',closed:'1',total:'9',full:'1',homes:'4',urgentTotal:'4',urgentClosed:'0',added:'2',checked:'2',waiting:'1'});
+ a.firms[0].name='保留单位';a.firms[0].total='3';a.firms[0].dueDay='3';
+ const b=daily.nextDay(a,'2024-12-31',true);
+ assert.deepEqual([b.month,b.day,b.total,b.closed,b.open,b.partial,b.urgentOpen,b.added,b.checked,b.waiting],['1','1','9','1','8','3','4','','','']);
+ assert.equal(b.firms[0].name,'保留单位');assert.equal(b.firms[0].total,'');assert.equal(b.firms[0].dueDay,'');
+ assert.equal(daily.comparison(b).changes.length,0);b.added='0';b.passed='1';b.urgentToday='1';
+ assert.deepEqual(daily.comparison(b).changes.map(r=>[r.key,r.expected]),[['closed','2'],['urgentClosed','1']]);
+ assert.equal(daily.comparison({...b,project:'其它园区'}).blocked,true);
+ assert.equal(daily.plusDay('2024-02-29'),'2024-03-01');
+ assert.throws(()=>daily.plusDay('2025-02-29'));
+ assert.throws(()=>daily.nextDay(a,'2025-02-28'));
+ assert.equal(a.added,'2');
+ assert.equal(p.prepare({...p.blank(daily.kind),daily:b}).d.daily.previous.date,'2024-12-31');
+ assert(!daily.plain(b).includes('2024-12-31'));
+}
 const paper=p.blank(daily.kind);
 paper.embed=false;paper.daily.project='示例一期';
 const blankText=daily.plain(paper.daily);

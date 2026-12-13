@@ -90,6 +90,10 @@ body.requestPaper.pdfCapture .paper{transform:scale(.75)!important}
 html.pdfCapture{height:auto!important;overflow:visible!important}
 
 /* Daily report. Numerals keep their units at narrow widths. */
+.dailyCarry{background:var(--subtle);border:1px solid var(--line);border-radius:9px;padding:10px 12px;font-size:13px}
+.dailyCarry summary{cursor:pointer;font-weight:600;color:var(--wine)}
+.dailyCarry .group{padding-top:10px}
+.dailyCarry p{margin:0}
 #dailyFields section{border-top:1px solid var(--line);padding:14px 0 2px}
 #dailyFields h3{font-size:15px;font-weight:650;color:var(--wine);line-height:1.4;margin:0 0 11px}
 #dailyFields .hint{white-space:pre-line;line-height:1.65}

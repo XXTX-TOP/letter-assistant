@@ -310,18 +310,21 @@ if(!document.documentElement.dataset.theme)document.documentElement.dataset.them
 </div>
 <div id="measure" class="flow" aria-hidden="true"></div>
 <div id="flash" role="status" hidden></div>
+<script type="application/octet-stream" id="liftArtPng">%%LIFTPAPER%%</script>
+%%VECTOR_ART%%
 <script>
 'use strict';
 if(window.webkit?.messageHandlers?.printDoc){
  document.documentElement.classList.add('nativePDF');
  document.querySelector('#printPdf span').textContent='导出 PDF';
 }
-const brandVectors=%%VECTOR_ART%%;
-const liftPaper='data:image/png;base64,%%LIFTPAPER%%';
+const brandVectors=Object.defineProperties({},Object.fromEntries(['color','gold','seal','paper'].map(name=>[name,{get:()=>document.getElementById('art-'+name).textContent}])));
+const liftPaper=()=>'data:image/png;base64,'+document.getElementById('liftArtPng').textContent;
 const vectorData=(()=>{
  const cache=new Map();
  return name=>{
-  if(!cache.has(name))cache.set(name,'data:image/svg+xml;charset=UTF-8,'+encodeURIComponent(brandVectors[name]).replace(/'/g,'%27'));
+  // URLs are scoped to this editor, with at most one per fixed graphic.
+  if(!cache.has(name))cache.set(name,URL.createObjectURL(new Blob([brandVectors[name]],{type:'image/svg+xml'})));
   return cache.get(name);
  };
 })();
