@@ -422,17 +422,22 @@ func (s *session) handlePacket(p *link, m packet) error {
 	}
 	return s.guestPacket(p, m)
 }
-func (s *session) historyJSON() []event {
-	out := make([]event, 0)
+
+// Every replica has one fixed viewer. A typing burst only changes the newest
+// group, so keep immutable previews as encoded JSON within the response budget.
+func (s *session) historyJSON() []json.RawMessage {
+	out := make([]json.RawMessage, 0, len(s.history.items))
 	size := 0
 	for i := len(s.history.items) - 1; i >= 0; i-- {
-		e := s.history.items[i].display(s.me.ID)
-		b, _ := json.Marshal(e)
-		size += len(b)
+		e := &s.history.items[i]
+		if e.encoded == nil {
+			e.encoded, _ = json.Marshal(e.display(s.me.ID))
+		}
+		size += len(e.encoded)
 		if size > 400000 {
 			break
 		}
-		out = append(out, e)
+		out = append(out, e.encoded)
 	}
 	return out
 }
