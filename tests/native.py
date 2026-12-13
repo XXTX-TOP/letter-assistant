@@ -6,6 +6,9 @@ base.mkdir(exist_ok=True)
 for f in ['fonts/LetterFang.ttf','fonts/Song.ttf','dist/macos/LetterAssistant.html']:
  shutil.copyfile(f,base/Path(f).name)
 p=Path('packaging/main.swift').read_text()
+# The prompt-substitution harness below observes the classic save callback.
+# NativeFiles' real stream protocol is exercised independently in NativeFilesTest.
+p=p.replace('        config.userContentController.addScriptMessageHandler(NativeFiles(page),contentWorld:.page,name:"fileStream")','')
 # An isolated runner has no Office installation. Accept only the built-in font prompt.
 first=p.index('        let alert=NSAlert()',p.index('runJavaScriptConfirmPanelWithMessage'))
 p=p[:first]+"""        if message.contains("Letter Song") {completionHandler(true);return}
@@ -104,7 +107,7 @@ if len(__import__('sys').argv)>2 and __import__('sys').argv[2]=='desktop':
 """+p[p.index('    private func createPDF'):]
  p=p[:p.index('        let dest=URL(fileURLWithPath:')]+"""
         let ext=(name as NSString).pathExtension
-        let dest=URL(fileURLWithPath:(request==nil ? "desktop." : "edited.")+ext)
+        let dest=URL(fileURLWithPath:((request ?? 0)<=0 ? "desktop." : "edited.")+ext)
         do {try data.write(to:dest,options:.atomic)}catch{print(error);exit(10)}
         saved.append(ext)
         completed(true)

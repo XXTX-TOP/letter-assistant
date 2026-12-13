@@ -289,7 +289,7 @@ const wordSession=(()=>{
    }
    if(!mayLeave())return;
    const skipped=files!==queue&&index>0;
-   show(m,files,index);
+   filing.reset();show(m,files,index);
    if(skipped)notify('已跳过前 '+index+' 份无法编辑的文件。点“批量检查”查看每份结果。');
   }catch(e){fail(e)}finally{
    if(active)$('batchFile').value=String(position);
@@ -334,7 +334,8 @@ const wordSession=(()=>{
     (duplicates.size?'第 '+[...duplicates].map(i=>i+1).join('、')+' 份有相同编号，请核对发文台账。':'')+'展开上方列表查看。';
   }finally{busy=false;$('batchCheck').disabled=false}
  };
- function saved(id,success){
+ function saved(id,success,out){
+  filing.saved(id,success,out);
   const item=waiting;
   if(!item||id!==item.id)return;
   waiting=null;$('saveWord').disabled=false;
@@ -349,7 +350,7 @@ const wordSession=(()=>{
    waiting={id,snapshot:active.fields.map(t=>[t,t.value,t.p.override,t.marks])};$('saveWord').disabled=true;
    const blob=await wordSource.save(active);
    const name=Array.from(active.file.name.replace(/\.docx$/i,'').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_')).slice(0,70).join('')+'-修订稿.docx';
-   download(blob,name,id);
+   download(blob,name,id,filing.prepare(null,{publicKind:active.publicKind||(active.recognized?'工作联系函':''),sheetKind:active.sheetKind},name,'Word 修订稿'));
    if(!window.webkit?.messageHandlers?.saveFile){
     saved(id,true);notify('已生成修订稿，请在下载位置核对副本。');
    }

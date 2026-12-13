@@ -1,4 +1,7 @@
-function download(blob,name,request=""){
+function download(blob,name,request="",archive=null){
+ const bridge=window.webkit?.messageHandlers?.fileStream;
+ if(archive)request=filing.capture(blob,name,request,archive);
+ if(bridge)return saveInChunks(bridge,blob,name,request);
  if(window.webkit?.messageHandlers?.saveFile){
   const reader=new FileReader();
   reader.onload=()=>window.webkit.messageHandlers.saveFile.postMessage({name,request,data:reader.result.split(',')[1]});
@@ -59,6 +62,7 @@ $('follow').onchange=()=>followInput('body');
 window.addEventListener('pagehide',()=>{if(revision)remember()});
 function ready(){if(pending){notify('图片正在载入，请稍候。');return false}return true}
 function restore(d){
+ filing.reset();
  workspace.resetPaste();
  formatUI.load(d,false);
  $('report').hidden=true;
@@ -196,7 +200,7 @@ $('export').onclick=async()=>{
    allowFallback=true;
   }
   const blob=await docx(m);if(snapshot!==revision||projectUI.active)return notify('内容已变动，请重新导出。');
-  download(blob,name);documentCheck.record(m);remember();notify(m.seq?'已生成 Word 文件，请核对签发信息与分页。':'已生成 Word 文件，流水号留空供补填。')}
+  download(blob,name,'',filing.prepare(getDraft(),m,name,'Word'));if(!window.webkit?.messageHandlers?.saveFile)documentCheck.record(m);remember();notify(m.seq?'已生成 Word 文件，请核对签发信息与分页。':'已生成 Word 文件，流水号留空供补填。')}
  catch(err){if(err.name==='AbortError')return notify(err.message);notify('生成失败，请先保存草稿，并检查图片是否完整。');console.error(err)}finally{btn.disabled=false;btn.innerHTML=html}
 };
 window.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();$(document.body.classList.contains('reading')?'saveWord':'save').click()}});

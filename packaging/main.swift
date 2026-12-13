@@ -34,6 +34,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         config.setURLSchemeHandler(media,forURLScheme:"letterfont")
         config.userContentController.addScriptMessageHandler(media,contentWorld:.page,name:"photoThumbnail")
         config.userContentController.add(self,name:"saveFile")
+        config.userContentController.addScriptMessageHandler(NativeFiles(page),contentWorld:.page,name:"fileStream")
         config.userContentController.add(self,name:"wordDirty")
         config.userContentController.add(self,name:"printDoc")
 #if compiler(>=6.2)
@@ -110,10 +111,14 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         panel.beginSheetModal(for:window) { [weak self] response in
             guard let self=self else {return}
             if response == .OK, let target=panel.url { self.createPDF(target) }
-            else { self.exportingPDF=false }
+            else {
+                self.web.evaluateJavaScript("filing.finishPDF(false)",completionHandler:nil)
+                self.exportingPDF=false
+            }
         }
     }
     private func finishPDF(_ ok:Bool) {
+        if !ok {web.evaluateJavaScript("filing.finishPDF(false)",completionHandler:nil)}
         web.evaluateJavaScript(ok ? "finishPDF(true)" : "finishPDF(false)",completionHandler:nil)
         exportingPDF=false
     }
@@ -138,9 +143,35 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             guard output.pageCount==count,let bytes=output.dataRepresentation(),PDFDocument(data:bytes)?.pageCount==count else {
                 self.finishPDF(false);return
             }
-            do {try bytes.write(to:target,options:.atomic);self.finishPDF(true)}
-            catch {self.finishPDF(false);NSAlert(error:error).beginSheetModal(for:self.window,completionHandler:nil)}
+            Task {
+                do {
+                    try await Task.detached(priority:.userInitiated) {try bytes.write(to:target,options:.atomic)}.value
+                    await self.archivePDF(bytes,name:target.lastPathComponent)
+                    self.finishPDF(true)
+                } catch {self.finishPDF(false);NSAlert(error:error).beginSheetModal(for:self.window,completionHandler:nil)}
+            }
         }
+    }
+    private func archivePDF(_ bytes:Data,name:String)async {
+        // Only confirmed saves enter the ledger. Keep the document in print
+        // state until every chunk has been accepted.
+        func transfer(_ text:String,_ args:[String:Any])async->Bool {
+            await withCheckedContinuation { continuation in
+                web.callAsyncJavaScript(text,arguments:args,in:nil,in:.page) { result in
+                    if case .success(let answer)=result,answer as? Bool == true {continuation.resume(returning:true)}
+                    else {continuation.resume(returning:false)}
+                }
+            }
+        }
+        var valid=true
+        for (index,offset) in stride(from:0,to:bytes.count,by:NativeWriter.maxChunk).enumerated() {
+            let limit=min(offset+NativeWriter.maxChunk,bytes.count)
+            let raw=bytes[offset..<limit].base64EncodedString()
+            if !(await transfer("return filing.pdfData(data,index)===length",["data":raw,"index":index,"length":limit-offset])) {
+                valid=false;break
+            }
+        }
+        _=await transfer("filing.finishPDF(true,name,count);return true",["name":name,"count":valid ? bytes.count:0])
     }
     func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage) {
         guard message.frameInfo.isMainFrame,web.url?.resolvingSymlinksInPath()==page.resolvingSymlinksInPath() else { return }

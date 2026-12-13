@@ -335,9 +335,10 @@ function makeSheetFields({input,changedDoc,choose}){
    const wasOpen=panel?.open;
    if(panel)panel.open=true;area.hidden=false;area.select();
    try{
+    const copied=filing.message(area.value,projectUI.get());
     if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(area.value);
     else if(!document.execCommand('copy'))throw Error();
-    if(!area.isConnected)return;
+    copied();if(!area.isConnected)return;
     if(panel)panel.open=wasOpen;else area.hidden=true;
     notify(current.resident?q.photos?.length?'已复制文字，请另附现场照片。':'通知文字已复制，未发送。':'已复制工作报事单。');
    }catch(_){notify('文字已选中，可按复制快捷键。')}

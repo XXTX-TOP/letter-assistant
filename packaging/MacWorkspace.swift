@@ -27,7 +27,8 @@ final class MacWorkspace: NSObject, NSToolbarDelegate {
         ("importWord", "导入 Word", "doc.badge.arrow.up", "i"),
         ("save", "保存草稿", "square.and.arrow.down", "s"),
         ("printPdf", "导出 PDF", "doc.richtext", "p"),
-        ("export", "导出 Word", "arrow.down.doc", "e")
+        ("export", "导出 Word", "arrow.down.doc", "e"),
+        ("filingButton", "发文台账", "tray.full", "l"), ("shelfButton", "最近草稿", "clock.arrow.circlepath", "r")
     ]
     private static let themes = [("system","跟随系统","desktopcomputer"),("light","浅色","sun.max"),("dark","深色","moon")]
     private let fileMenu = NSMenu(title: "文件")
@@ -94,7 +95,7 @@ final class MacWorkspace: NSObject, NSToolbarDelegate {
         menu.insertItem(file, at: 1)
         file.submenu = fileMenu
         for (key,label,icon,shortcut) in Self.commands {
-            if ["importWord","printPdf"].contains(key) { fileMenu.addItem(.separator()) }
+            if ["importWord","printPdf","filingButton"].contains(key) { fileMenu.addItem(.separator()) }
             let item = fileMenu.addItem(withTitle:label, action:#selector(fileAction(_:)), keyEquivalent:shortcut)
             item.target = self
             item.identifier = .init(key)
@@ -179,7 +180,7 @@ final class MacWorkspace: NSObject, NSToolbarDelegate {
         return ["open":"backDraft","export":"saveWord"][key] ?? key
     }
     private func enabled(_ key:String) -> Bool {
-        ready && (!reading || ["open","importWord","export"].contains(key)) && !disabled.contains(mapped(key))
+        ready && (!reading || ["open","importWord","export","filingButton"].contains(key)) && !disabled.contains(mapped(key))
     }
     private func updateCommands() {
         for (key,label,_,shortcut) in Self.commands {

@@ -14,7 +14,7 @@ app="$tmpdir/工作联系函助手.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp dist/macos/LetterAssistant.html fonts/LetterFang.ttf fonts/Song.ttf fonts/*-OFL.txt fonts/Font-notice.txt packaging/Letter.icns packaging/update-ed25519.pub "$app/Contents/Resources/"
 chmod 644 "$app/Contents/Resources/"*
-swiftc -parse-as-library -O -target "$arch-apple-macos11.0" -module-cache-path "$tmpdir/cache" -framework Cocoa -framework WebKit packaging/main.swift packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/Updates.swift packaging/NativeMedia.swift -o "$app/Contents/MacOS/LetterAssistant"
+swiftc -parse-as-library -O -target "$arch-apple-macos11.0" -module-cache-path "$tmpdir/cache" -framework Cocoa -framework WebKit packaging/main.swift packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift -o "$app/Contents/MacOS/LetterAssistant"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

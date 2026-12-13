@@ -1,0 +1,300 @@
+// Build this secondary workspace only when opened. Never interpolate
+// imported text, filenames or journal fields into HTML.
+const dispatchHub=(()=>{
+ const R=dispatchRules,archive=filing;
+ let pane,body,list,detail,summary,note,rows=[],filtered=[],selected='',section='all',shown=60,requestToken=0,editing=false,focusBefore;
+ const fields=['Search','Kind','Project','Room','State','By','From','To'];
+ function el(tag,cls='',text){
+  const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;
+ }
+ function message(s,error=false){note.textContent=s;note.classList.toggle('error',error)}
+ const fail=error=>message(error?.message&&/[\u3400-\u9fff]/.test(error.message)?error.message:'本机档案不可用，请检查窗口权限和存储空间。文件仍可单独保存。',true);
+ const control=(label,fn,css='link',id)=>{
+  const b=el('button',css,label);b.type='button';b.onclick=async()=>{
+   if(b.disabled)return;
+   b.disabled=true;try{await fn()}catch(e){fail(e)}finally{b.disabled=false}
+  };
+  if(id)b.id=id;return b;
+ };
+ const warning=text=>el('div','archiveWarn',text);
+ function options(select,items){
+  select.replaceChildren(...items.map(row=>typeof row==='string'?new Option(row,row):new Option(row[1],row[0])));
+ }
+ const stamp=s=>(s||'').replace('T',' ');
+ function build(){
+  pane=el('div');pane.id='dispatchDialog';pane.hidden=true;
+  pane.innerHTML=`<section class="archivePane" role="dialog" aria-modal="true" aria-labelledby="archiveHeading">
+   <div class="archiveTitle"><h2 id="archiveHeading">发文台账</h2>
+   <button type="button" id="archiveReload" class="link">刷新</button>
+   <button type="button" id="archiveManual">补录历史文书</button>
+   <button type="button" id="archiveExport">导出筛选结果</button>
+   <button type="button" id="archiveClose" class="link">关闭</button></div>
+   <nav class="archiveActions" aria-label="台账视图">
+   <button data-scope="all">全部成品</button><button data-scope="letters">工作联系函</button>
+   <button data-scope="notice">通知与公告</button><button data-scope="rect">装修整改</button>
+   <button data-scope="pending">待跟进</button><button data-scope="late">逾期</button></nav>
+   <div class="archiveFilters">
+    <input id="archiveSearch" type="search" aria-label="搜索标题、编号、单位" placeholder="搜索标题、编号、单位">
+    <select id="archiveKind" aria-label="文种"></select>
+    <input id="archiveProject" aria-label="项目" placeholder="全部项目" list="archiveProjects"><datalist id="archiveProjects"></datalist>
+    <input id="archiveRoom" aria-label="房号" placeholder="房号">
+    <select id="archiveState" aria-label="状态"></select>
+    <select id="archiveBy" aria-label="时间口径"><option value="created">归档时间</option><option value="dispatch">发出时间</option></select>
+    <input id="archiveFrom" type="date" aria-label="开始日期"><input id="archiveTo" type="date" aria-label="结束日期">
+    <button type="button" class="link" id="archiveClear">清除</button>
+   </div>
+   <div id="archiveFailures" hidden></div><div class="archiveSummary" aria-live="polite"></div>
+   <div class="archiveBody">
+    <section class="archiveList" aria-label="成品清单"></section>
+    <section class="archiveDetail" aria-label="版本与操作记录"></section>
+   </div>
+   <p class="archiveNote" role="status"></p>
+  </section>`;
+  document.body.appendChild(pane);
+  body=pane.querySelector('.archiveBody');list=pane.querySelector('.archiveList');detail=pane.querySelector('.archiveDetail');
+  note=pane.querySelector('.archiveNote');summary=pane.querySelector('.archiveSummary');
+  options($('archiveState'),[['','全部状态'],'未发出','有发出记录','已发出','已送达','已签收','已回复','待跟进','逾期',
+   '待复查','待返修','返修中','复查通过','已销项','已复发','已撤回','已复制','已保存','已生成','已补录']);
+  for(const field of fields)$('archive'+field).oninput=()=>{if(discard()){shown=60;render(true)}};
+  $('archiveClear').onclick=()=>{if(discard()){clear();render(true)}};
+  $('archiveClose').onclick=close;
+  $('archiveReload').onclick=()=>{if(discard())refresh()};
+  $('archiveManual').onclick=()=>{if(discard())form(null)};
+  $('archiveExport').onclick=()=>{
+   if(!filtered.length)return message('当前筛选没有可导出的记录。',true);
+   const file=new Blob([R.csv(filtered)],{type:'text/csv;charset=utf-8'});
+   download(file,'发文登记-'+R.local().slice(0,10)+'.csv');
+   message('已生成 '+filtered.length+' 条登记，未附原稿、经办人、接收方及跟进依据。');
+  };
+  for(const btn of pane.querySelectorAll('[data-scope]'))btn.onclick=()=>{
+   if(!discard())return;
+   section=btn.dataset.scope;clear();render(true);
+  };
+  document.addEventListener('filingchange',()=>{if(!pane.hidden&&!editing)refresh()});
+  document.dispatchEvent(new CustomEvent('registerready'));
+ }
+ function discard(){
+  if(editing&&!confirm('放弃尚未登记的内容？'))return false;
+  editing=false;return true;
+ }
+ function clear(){
+  for(const key of fields)$('archive'+key).value=key==='By'?'created':'';
+  selected='';shown=60;
+ }
+ function close(){
+  if(!pane||pane.hidden||!discard())return;
+  pane.hidden=true;requestToken++;rows=[];filtered=[];detail.replaceChildren();list.replaceChildren();
+  $('filingButton').setAttribute('aria-expanded','false');
+  (focusBefore?.isConnected?focusBefore:$('filingButton')).focus();
+ }
+ async function open(scope='all'){
+  if(!pane)build();
+  if(!pane.hidden)return;
+  if(document.body.classList.contains('pdfCapture'))return;
+  focusBefore=document.activeElement;section=scope;clear();pane.hidden=false;
+  $('filingButton').setAttribute('aria-expanded','true');$('archiveSearch').focus();
+  message('正在读取本机台账…');
+  await refresh();
+ }
+ function recovery(){
+  const box=$('archiveFailures');box.replaceChildren();box.hidden=!archive.failures.size;
+  for(const [id,bundle] of archive.failures){
+   const line=el('div');
+   line.append(el('span','',bundle.name||bundle.meta.title),control('重试存档',async()=>{await archive.retry(id);await refresh()}));
+   if(bundle.file)line.append(control('另存文件',()=>download(bundle.file,bundle.name)));
+   box.append(line);
+  }
+ }
+ async function refresh(){
+  if(!pane||pane.hidden)return;
+  const token=++requestToken;recovery();
+  try{
+   await archive.flush();const found=await archive.summary();
+   if(token!==requestToken||pane.hidden||editing)return;
+   rows=found;
+   const kind=$('archiveKind'),prior=kind.value;
+   options(kind,[['','全部文种'],...new Set(rows.map(r=>r.kind))]);
+   if(prior&&rows.some(r=>r.kind===prior))kind.value=prior;
+   options($('archiveProjects'),[...new Set(rows.map(r=>r.project).filter(Boolean))]);
+   render();
+  }catch(e){fail(e)}
+ }
+ function render(top=false){
+  const today=R.local().slice(0,10);
+  const val=k=>$('archive'+k).value;
+  const from=val('From'),to=val('To');
+  for(const t of pane.querySelectorAll('[data-scope]'))t.setAttribute('aria-pressed',String(t.dataset.scope===section));
+  const source=rows.filter(r=>section==='letters'?r.kind==='工作联系函':section==='rect'?R.isRect(r):
+   section==='pending'?R.pending(r):section==='late'?R.overdue(r,today):section==='notice'?/通知|公告|提示|播报/.test(r.kind)&&!R.isRect(r):true);
+  filtered=R.list(source,{q:val('Search'),project:val('Project'),room:val('Room'),kind:val('Kind'),state:val('State'),by:val('By'),from,to},today);
+  const s=R.stats(filtered,today);
+  summary.replaceChildren();
+  for(const [k,v] of [['成品',s.output],['有效发出',s.sent],['整改户数',s.households],['待跟进',s.waiting],['逾期',s.past],['已销项',s.closed]]){
+   const line=el('span',k==='逾期'&&v?'late':'',k);line.append(el('b','',v));summary.append(line);
+  }
+  if(s.unknown)summary.append(el('span','late',s.unknown+' 份缺项目或房号，未计户数'));
+  message(from&&to&&from>to?'起始日期不得晚于结束日期。':
+   '仅保存在本机。生成、复制和保存均不自动登记发出。户数按已发出的项目与房号去重，撤回另列。',!!(from&&to&&from>to));
+  list.replaceChildren();
+  const target=filtered.find(r=>r.id===selected)||filtered[0];
+  if(target&&filtered.indexOf(target)>=shown)shown=filtered.indexOf(target)+1;
+  for(const r of filtered.slice(0,shown)){
+   const b=el('button','archiveRow');b.type='button';b.dataset.id=r.id;
+   const late=R.overdue(r,today);
+   b.append(el('strong','',r.title),el('em',late?'late':'',(late?'逾期 · ':'')+R.state(r)),
+    el('span','',[r.kind,r.project,r.room,r.number,r.output+' '+r.version].filter(Boolean).join(' · ')),
+    el('time','',stamp(val('By')==='dispatch'?r.sent:r.created)));
+   b.title=[r.title,r.number,r.room].filter(Boolean).join(' ');
+   b.onclick=()=>{if(discard())show(r,true)};list.append(b);
+  }
+  if(filtered.length>shown)list.append(control('再显示 '+Math.min(60,filtered.length-shown)+' 条',()=>{if(discard()){shown+=60;render()}}));
+  if(top)list.scrollTop=body.scrollTop=0;
+  if(!target){
+   const empty=el('div','archiveBlank');
+   empty.append(el('strong','',rows.length?'没有符合条件的文书':'还没有本机留档'),
+    el('span','',rows.length?'清除筛选条件，或切换到全部成品。':'首次导出 Word、保存 Mac PDF 或复制业主群消息后，会在这里留下对应版本。'));
+   list.append(empty);detail.replaceChildren(el('p','archiveBlank','选择左侧成品，查看原件和跟进历史。'));
+   return;
+  }
+  show(target);
+ }
+ function focusDetail(){
+  detail.scrollTop=0;
+  if(matchMedia('(max-width:840px)').matches)body.scrollTop=detail.offsetTop-list.offsetTop;
+ }
+ async function restoreDraft(r){
+  if(document.body.classList.contains('reading'))return message('请先退出原 Word 编辑，保留需要的修订副本。',true);
+  const d=await archive.draft(r);
+  if(!ready())return;
+  if(d.format===projectDocs.format){if(!projectUI.openDraft(d))return}
+  else{if(!canReplace()||!projectUI.choose('工作联系函'))return;restore(d);revision++;remember()}
+  archive.resume(r);close();notify('已从归档恢复可编辑副本。原成品保持不变。');
+ }
+ async function show(r,move=false){
+  editing=false;selected=r.id;
+  for(const b of list.querySelectorAll('button[data-id]'))b.setAttribute('aria-current',String(b.dataset.id===r.id));
+  detail.replaceChildren(el('h3','',r.title));
+  const tags=el('div','archiveTags');
+  const versions=rows.filter(item=>item.family===r.family);
+  for(const value of [r.kind,r.project||'项目待核',r.room,r.number,r.output+' · 第 '+r.version+' 版',R.state(r),
+   r.due?'跟进至 '+r.due:r.limit?'时限 '+r.limit:''])if(value)tags.append(el('i','',value));
+  detail.append(tags);
+  const tools=el('div','archiveHead');
+  if(r.sha)tools.append(control('取回成品',async()=>{
+   const blob=await archive.checked(r.sha);
+   download(blob,r.name);message('已核对 SHA-256。取回副本不会增加发出记录。');
+  },'','archiveOriginal'));
+  if(r.draft)tools.append(control('恢复编辑',()=>restoreDraft(r),'','archiveEdit'));
+  else if(r.sha&&r.output==='Word 修订稿')tools.append(control('打开修订稿',async()=>{
+   const file=new File([await archive.checked(r.sha)],r.name);close();await importFiles([file]);
+  }));
+  tools.append(control(!r.sent&&!r.withdrawn?'登记发出':'登记跟进',()=>form(r),'primary','archiveAction'));
+  detail.append(tools);
+  if(versions.length>1){
+   const version=el('select');version.id='archiveVersion';version.setAttribute('aria-label','查看同稿版本');
+   options(version,versions.map(u=>[u.id,'第 '+u.version+' 版 · '+u.output+' · '+stamp(u.created)+' · '+R.state(u)]));
+   version.value=r.id;version.onchange=()=>{const t=versions.find(u=>u.id===version.value);if(t)show(t,true)};
+   detail.append(version);
+  }
+  if(r.number&&rows.some(x=>x.id!==r.id&&x.family!==r.family&&x.number===r.number&&x.kind===r.kind))
+   detail.append(warning('同文种有其他稿件使用此编号，请核对版本、项目和房号。'));
+  if(r.mode==='copied')detail.append(warning('这里只记录已复制到剪贴板的文字。请另行核对发送情况和附件。'));
+  const meta=el('div','archiveTime');
+  for(const [k,v] of [['接收方',r.recipient],['渠道',r.channel],['经办人',r.sender],['署名',r.issuer],['整改要求',r.requirement],['文件',r.name]]){
+   if(v)meta.append(el('p','',k+'  '+v));
+  }
+  if(r.sha)meta.append(el('code','',r.sha));detail.append(meta);
+  if(move)focusDetail();
+  const timeline=el('section');detail.append(timeline);
+  try{
+   const events=await archive.history(r.id);if(!timeline.isConnected)return;
+   for(const record of events.reverse()){
+    const e=record.event,x=record.original;
+    const line=el('div','archiveTime');
+    line.append(el('time','',stamp(e?.when||x.created)),el('b','',e?R.actionLabels[e.action]:R.modes[x.mode]));
+    const entries=e?[e.actor,e.channel,e.recipient,e.proof&&'依据  '+e.proof,e.note,e.due&&'期限  '+e.due,e.requirement,
+     e.action==='correct'&&[e.project,e.room,e.number,e.title].filter(Boolean).join(' · ')]:
+     [[x.title,x.project,x.room,x.number].filter(Boolean).join(' · ')];
+    for(const v of entries.filter(Boolean))line.append(el('p','',v));
+    timeline.append(line);
+   }
+  }catch(e){fail(e)}
+ }
+ function form(r){
+  editing=true;
+  const manual=!r;
+  const title=el('h3','',manual?'补录历史文书':r.title);
+  const info=el('p','archiveTags',manual?'补录后可另行登记实际发出时间和凭据。':
+   [r.output+' · 第 '+r.version+' 版',r.number,r.project,r.room].filter(Boolean).join(' · '));
+  detail.replaceChildren(title,info);
+  const f=el('form','archiveForm');f.id='archiveForm';detail.append(f);
+  const names={action:'操作',when:'实际时间',actor:'经办人',recipient:'接收方',channel:'发出渠道',due:'跟进期限',
+   proof:'依据或凭据位置',note:'说明',kind:'文种',title:'标题',project:'项目',room:'房号',number:'文号',date:'落款日期',requirement:'跟进要求'};
+  const limits={kind:100,title:300,project:100,room:80,number:140,actor:80,recipient:250,channel:100,proof:800,note:1200,requirement:600};
+  function field(k,value='',type='text',required=false,wide=false){
+   const label=el('label',wide?'wide':'',names[k]+(required?' *':''));
+   const c=el(type==='multi'?'textarea':type==='list'?'select':'input');c.name=k;c.id='archive-'+k;
+   if(c.tagName==='INPUT')c.type=type;
+   if(k==='action')options(c,R.actions(r).map(key=>[key,R.actionLabels[key]]));
+   if(limits[k])c.maxLength=limits[k];
+   c.required=required;c.value=value||'';label.append(c);f.append(label);return c;
+  }
+  function draw(key){
+   f.replaceChildren();
+   if(manual){
+    field('kind',section==='rect'?'整改通知书':section==='letters'?'工作联系函':'','text',true).setAttribute('list','archiveKinds');
+    const kinds=el('datalist');kinds.id='archiveKinds';options(kinds,[...projectDocs.catalog.items.keys()]);f.append(kinds);
+    field('date','','date');field('title','','text',true,true);field('number');field('project').setAttribute('list','archiveProjects');
+    field('room');field('recipient');field('due','','date');field('requirement','','multi',false,true);
+   }else{
+    const select=field('action',key,'list',true);
+    select.onchange=()=>{draw(select.value);$('archive-action').focus()};
+    field('when',R.local(),'datetime-local',true);field('actor','','text',true);
+    const dispatch=key==='dispatch',correct=key==='correct';
+    if(correct){
+     field('title',r.title,'text',true,true);field('number',r.number);field('project',r.project).setAttribute('list','archiveProjects');
+     field('room',r.room);
+    }
+    if(dispatch||correct){
+     field('recipient',r.recipient,'text',dispatch);
+     field('channel',r.channel,'text',dispatch).placeholder='如当面、邮件、企业微信';
+    }
+    if(['correct','dispatch','follow','failed','reopen','rework'].includes(key)){
+     field('due',r.due,'date');
+     field('requirement',r.requirement,'multi',false,true);
+    }
+    const proof=['dispatch','withdraw','delivered','received','reply','failed','passed','close','reopen'].includes(key);
+    if(proof)field('proof','','multi',true,true).placeholder='例如回执编号、签收单或复查记录的存放位置';
+    field('note','','multi',key==='memo'||correct,true);
+   }
+   const tools=el('div','archiveTags wide');
+   tools.append(control('返回',()=>{editing=false;if(r)show(r,true);else render()}));
+   const b=el('button','primary',manual?'保存补录':'确认登记');b.id='archiveConfirm';b.type='submit';
+   tools.append(b);f.append(tools);
+  }
+  draw(manual?'':R.actions(r)[0]);
+  f.onsubmit=async event=>{
+   event.preventDefault();const b=$('archiveConfirm');if(b.disabled)return;
+   b.disabled=true;
+   try{
+    const values=Object.fromEntries(new FormData(f));
+    const saved=manual?await archive.manual(values):await archive.append(r.id,values,r.events);
+    editing=false;clear();section='all';selected=saved.id;await refresh();
+    message(manual?'已补录，尚未登记发出。':'已保存该版本的登记。原始文稿和既往记录保持不变。');
+   }catch(e){fail(e)}finally{b.disabled=false}
+  };
+  focusDetail();f.querySelector('input,select').focus();
+  message('本操作只记录已经发生的情况，不会替你给他人发消息。');
+ }
+ $('filingButton').onclick=()=>open();
+ window.addEventListener('keydown',e=>{
+  if(!pane||pane.hidden)return;
+  if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();close();return}
+  if((e.ctrlKey||e.metaKey)&&/^[spk]$/i.test(e.key)){e.preventDefault();e.stopImmediatePropagation();return}
+  if(e.key!=='Tab')return;
+  const focus=[...pane.querySelectorAll('button,input,select,textarea')].filter(n=>!n.disabled&&n.getClientRects().length);
+  const start=e.shiftKey?focus.at(-1):focus[0],end=e.shiftKey?focus[0]:focus.at(-1);
+  if(document.activeElement===end||!pane.contains(document.activeElement)){e.preventDefault();start?.focus()}
+ },true);
+ return {open,close,refresh,get active(){return !!pane&&!pane.hidden}};
+})();

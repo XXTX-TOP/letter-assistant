@@ -1,0 +1,69 @@
+/* File history opens on demand. No payload is loaded by the list. */
+#filingButton{padding:0;font-size:12px}
+#filingButton.hasError{color:var(--danger)}
+#dispatchDialog{position:fixed;inset:0;display:grid;place-items:center;background:#10192363;z-index:1400;padding:clamp(10px,3vw,48px)}
+#dispatchDialog[hidden],#dispatchDialog [hidden]{display:none!important}
+#dispatchDialog .archivePane{display:flex;flex-direction:column;min-height:0;width:min(1190px,100%);height:min(880px,100%);border-radius:17px;overflow:hidden;background:var(--pane);box-shadow:0 16px 96px #030c1f50;border:1px solid var(--line);color:var(--text);font-size:14px}
+#dispatchDialog h2,#dispatchDialog h3,#dispatchDialog p{margin:0}
+#dispatchDialog button{height:32px;font-size:13px;flex:0 0 auto;padding:0 10px;line-height:1.35}
+#dispatchDialog button.link{padding:0 5px}
+.archiveTitle,.archiveActions,.archiveHead,.archiveSummary,.archiveRow,.archiveTags{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.archiveTitle{padding:15px 21px 12px;border-bottom:1px solid var(--line)}
+#dispatchDialog .archiveTitle h2{font-size:19px;margin-right:auto;white-space:nowrap}
+.archiveTitle .link{font-weight:600}
+.archiveActions{padding:12px 21px 0}
+#dispatchDialog .archiveActions button{height:29px;color:var(--sub);border:0;background:transparent;border-radius:7px;font-weight:500}
+#dispatchDialog .archiveActions button[aria-pressed=true],#dispatchDialog .archiveActions button:hover{color:var(--accent);background:var(--soft)}
+#dispatchDialog .archiveFilters{display:flex;flex-wrap:wrap;gap:7px;padding:12px 21px}
+#dispatchDialog :is(input,select,textarea){width:100%;min-width:0;min-height:32px;height:34px;font-weight:400;background:var(--control);font-size:13px;border:1px solid var(--edge);border-radius:7px;padding:6px 9px;color:var(--text)}
+#dispatchDialog textarea{height:68px;line-height:1.45;resize:vertical}
+#dispatchDialog .archiveFilters>*{flex:1 0 95px;width:110px}
+#dispatchDialog .archiveFilters #archiveSearch{flex:2 0 180px}
+#dispatchDialog .archiveFilters #archiveKind{max-width:178px}
+#dispatchDialog .archiveFilters #archiveBy{flex:0 0 101px}
+#dispatchDialog .archiveFilters input[type=date]{flex:1 0 139px}
+#dispatchDialog .archiveFilters button{flex:0 0 50px;width:50px}
+.archiveSummary{background:var(--subtle);padding:9px 22px;color:var(--sub);font-size:12px;border-block:1px solid var(--line);gap:6px 20px;font-variant-numeric:tabular-nums}
+.archiveSummary b{color:var(--text);font-size:14px;margin-left:5px}
+.archiveSummary .late b,.archiveTags .late{color:var(--danger)}
+.archiveBody{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(345px,1fr);min-height:0;flex:1}
+.archiveList,.archiveDetail{overflow:auto;overscroll-behavior:contain;min-height:0}
+.archiveList{padding:0 9px 10px}
+.archiveDetail{background:var(--rail);border-left:1px solid var(--line);padding:19px 21px;overflow-wrap:anywhere}
+#dispatchDialog .archiveDetail h3{font-size:17px;line-height:1.45;margin-bottom:7px}
+#dispatchDialog .archiveRow{display:grid;grid-template-columns:minmax(0,1fr) auto;text-align:left;gap:5px 16px;height:auto;width:100%;border:1px solid transparent;border-bottom-color:var(--line);border-radius:0;padding:13px 12px;background:transparent}
+#dispatchDialog .archiveRow:is(:focus-visible,:hover){background:var(--hover)}
+#dispatchDialog .archiveRow[aria-current=true]{background:var(--soft);border-radius:8px;border-color:transparent}
+#dispatchDialog .archiveRow strong{font-size:14px;color:var(--text);font-weight:600}
+#dispatchDialog .archiveRow>span,#dispatchDialog .archiveRow strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#dispatchDialog .archiveRow span{color:var(--sub);font-size:12px}
+#dispatchDialog .archiveRow time{color:var(--sub);font-size:12px;font-variant-numeric:tabular-nums;justify-self:end}
+.archiveRow em{font-size:12px;font-style:normal;color:var(--accent);justify-self:end}
+.archiveRow em.late{color:var(--danger)}
+#dispatchDialog .archiveHead{justify-content:space-between;margin:13px 0}
+#dispatchDialog .archiveTags{gap:6px 12px;color:var(--sub);font-size:13px;line-height:1.65}
+#dispatchDialog .archiveTags i{font-style:normal}
+#dispatchDialog .archiveNote{padding:11px 21px;color:var(--sub);font-size:12px;line-height:1.5;border-top:1px solid var(--line)}
+#dispatchDialog .archiveNote.error{background:var(--warning-bg);color:var(--warning)}
+#dispatchDialog .archiveBlank{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:30px 16px;font-size:14px;line-height:1.7;color:var(--sub)}
+#dispatchDialog .archiveTime{padding:11px 0;border-top:1px solid var(--line);font-size:13px}
+#dispatchDialog .archiveTime p{margin-top:4px;line-height:1.55;color:var(--sub);white-space:pre-wrap}
+#dispatchDialog .archiveTime time{color:var(--sub);font-size:12px;float:right}
+#dispatchDialog .archiveTime code{user-select:all;font-size:11px;white-space:normal}
+#dispatchDialog .archiveForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 13px;padding:13px 0 17px}
+#dispatchDialog .archiveForm label{display:grid;align-content:start;gap:4px;font-weight:500;font-size:12px;color:var(--sub);min-width:0}
+#dispatchDialog .wide{grid-column:1/-1}
+#dispatchDialog .archiveForm .archiveTags{justify-content:flex-end}
+#dispatchDialog .archiveWarn{color:var(--warning);background:var(--warning-bg);border-radius:8px;padding:9px 12px;margin-top:12px;line-height:1.6;font-size:13px}
+#archiveFailures{max-height:100px;overflow:auto}
+#archiveFailures div{display:flex;gap:8px;align-items:center;padding:5px 18px;font-size:13px;background:var(--warning-bg);color:var(--warning)}
+#archiveFailures div span{flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+@media (max-width:840px){
+ .archiveBody{display:block;overflow:auto}.archiveDetail{border-left:none;border-top:1px solid var(--line)}
+ #dispatchDialog .archiveFilters{padding:8px 13px;gap:5px}
+ .archiveTitle{padding:10px 13px}.archiveActions{padding:7px 13px 0;gap:3px}
+ #dispatchDialog .archiveRow{padding:10px 7px}
+ .archiveSummary{padding:7px 14px;gap:4px 14px}
+}
+@media(max-height:630px){.archiveTitle{padding-block:8px}.archiveActions{padding-top:5px}#dispatchDialog .archiveFilters{padding-block:6px}}
+@media print{#dispatchDialog,#filingButton{display:none!important}}

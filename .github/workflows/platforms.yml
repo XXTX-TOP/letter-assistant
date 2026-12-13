@@ -12,6 +12,8 @@ on:
       - 'distribution_fonts.py'
       - 'tests/native*'
       - 'tests/NativeDesktop*'
+      - 'tests/NativeFiles*'
+      - 'tests/NativeMedia*'
       - 'tests/desktop*'
       - 'tests/windows*'
       - 'tests/hosted-only.cjs'

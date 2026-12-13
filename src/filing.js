@@ -1,0 +1,213 @@
+// Archive only completed outputs. Startup, typing and draft autosave never
+// open this database. One transaction makes a snapshot and all its references
+// visible together. The event stream retains the original dispatch evidence.
+const filing=(()=>{
+ const rules=dispatchRules,{ensure,local}=rules;
+ const schema=1,dbName='bfwy.outputs',stores=['rows','log','payload'];
+ const uuid=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+ const waiting=new Map(),failures=new Map();
+ let connection,sequence=0,serial=Promise.resolve(),session=null,activePDF=null;
+ const supported=()=>!!(window.indexedDB&&window.crypto?.subtle);
+ function db(){
+  if(connection)return connection;
+  connection=new Promise((ok,fail)=>{
+   if(!supported()){fail(Error('此窗口的本机档案存储不可用，请另存文稿。'));return}
+   const req=indexedDB.open(dbName,schema);
+   req.onupgradeneeded=()=>{
+    const d=req.result;
+    const rows=d.createObjectStore('rows',{keyPath:'id'});
+    rows.createIndex('family','family');
+    rows.createIndex('archived','stamp');
+    rows.createIndex('number','number');
+    d.createObjectStore('log',{keyPath:['item','step']});
+    d.createObjectStore('payload');
+   };
+   req.onerror=()=>fail(req.error);
+   req.onblocked=()=>fail(Error('请先关闭旧版窗口，再读取本机档案。'));
+   req.onsuccess=()=>{
+    const d=req.result;
+    d.onversionchange=()=>{d.close();connection=null};
+    d.onclose=()=>{connection=null};
+    ok(d);
+   };
+  }).catch(error=>{connection=null;throw error});
+  return connection;
+ }
+ async function transaction(keys,body,mode='readonly'){
+  const d=await db();
+  return new Promise((ok,fail)=>{
+   const tx=d.transaction(keys,mode);
+   const get=key=>tx.objectStore(key);
+   let value,reason;
+   const abort=e=>{reason=e;try{tx.abort()}catch(_){fail(e)}};
+   const then=(request,callback=x=>{value=x})=>{
+    request.onsuccess=()=>{try{callback(request.result)}catch(e){abort(e)}};
+   };
+   tx.oncomplete=()=>ok(value);
+   tx.onabort=()=>fail(reason||tx.error||Error('本机存储事务中止。'));
+   try{body(get,then,x=>{value=x})}catch(e){abort(e)}
+  });
+ }
+ const read=(store,key)=>transaction([store],(s,next)=>next(s(store).get(key)));
+ const summary=async()=>{const rows=await transaction(['rows'],(s,n)=>n(s('rows').index('archived').getAll()));return rows.reverse()};
+ const history=id=>transaction(['log'],(s,n)=>n(s('log').getAll(IDBKeyRange.bound([id,0],[id,Number.MAX_SAFE_INTEGER]))));
+ async function digest(blob){
+  const bytes=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());
+  return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+ }
+ async function checked(sha){
+  const blob=await read('payload',sha);
+  ensure(blob instanceof Blob&&await digest(blob)===sha,'档案文件不完整或校验不符。请核对备份。');
+  return blob;
+ }
+ // Keep large data URLs out of JSON and save each original only once.
+ function snapshot(d){
+  const pictures=[];
+  if(!d)return null;
+  const raw=JSON.stringify(d,(k,v)=>{
+   if(k!=='url'||typeof v!=='string'||!/^data:image\/(jpeg|png);base64,/.test(v))return v;
+   return {image:pictures.push(v)-1};
+  });
+  return {raw,pictures};
+ }
+ async function pack(bundle){
+  const pieces=new Map();
+  async function add(blob){
+   const id=await digest(blob);pieces.set(id,blob);return id;
+  }
+  const sha=bundle.file?await add(bundle.file):'';
+  if(bundle.diskSha)ensure(sha===bundle.diskSha,'磁盘副本与归档文件摘要不符。');
+  const draft=bundle.snapshot?await add(new Blob([bundle.snapshot.raw],{type:'application/json'})):'';
+  const photos=[];
+  for(const url of bundle.snapshot?.pictures||[]){
+   const type=url.slice(5,url.indexOf(';'));
+   photos.push(await add(new Blob([from64(url)],{type})));
+  }
+  return {sha,draft,photos,pieces};
+ }
+ function url(blob){
+  return new Promise((ok,fail)=>{
+   const reader=new FileReader();
+   reader.onload=()=>ok(reader.result);reader.onerror=()=>fail(reader.error);reader.readAsDataURL(blob);
+  });
+ }
+ async function draft(r){
+  const raw=await (await checked(r.draft)).text(),photos=[];
+  for(const hash of r.photos)photos.push(await url(await checked(hash)));
+  const d=JSON.parse(raw,(k,v)=>{
+   if(k==='url'&&v&&typeof v==='object'){
+    ensure(Number.isInteger(v.image)&&photos[v.image],'原图引用不完整。');return photos[v.image];
+   }
+   return v;
+  });
+  return d?.format===projectDocs.format?projectDocs.normalize(d):validDraft(d);
+ }
+ function reset(){session=null}
+ function resume(r){session={key:rules.identity(r),family:r.family}}
+ function prepare(d,m,name,output){
+  const meta=rules.extract(d||{},m||{},name);
+  const key=rules.identity(meta);
+  if(!session||session.key!==key)session={key,family:uuid()};
+  return {meta,name,output,snapshot:snapshot(d),family:session.family};
+ }
+ function broadcast(r){
+  document.dispatchEvent(new CustomEvent('filingchange',{detail:r}));
+ }
+ function updateSignal(){
+  const el=$('filingButton');if(!el)return;
+  const error=failures.size;
+  el.classList.toggle('hasError',!!error);
+  el.textContent=error?'存档失败 '+error:'发文台账';
+  el.title=error?'打开后可重试或取回未存档的文件':'本机留存的成品、发文与跟进记录';
+ }
+ async function persist(bundle){
+  const {meta,name,output,file,family,mode,id,stamp}=bundle;
+  const {sha,draft,photos,pieces}=await pack(bundle);
+  const r={...meta,id,stamp,created:local(new Date(stamp)),mode,output,family,name,sha,bytes:file?.size||0,draft,photos,events:0};
+  const saved=await transaction(stores,(s,next,done)=>{
+   const rows=s('rows'),payload=s('payload');
+   for(const [key,blob] of pieces)next(payload.getKey(key),found=>{if(found===undefined)payload.add(blob,key)});
+   next(rows.index('family').count(family),count=>{
+    r.version=count+1;
+    rows.add(r);
+    s('log').add({item:id,step:0,at:stamp,original:r});
+    done(r);
+   });
+  },'readwrite');
+  failures.delete(id);updateSignal();broadcast(saved);return saved;
+ }
+ function queue(bundle){
+  const work=serial.then(()=>persist(bundle));
+  serial=work.catch(error=>{
+   // Keep failed outputs accessible while this window stays open.
+   failures.set(bundle.id,bundle);
+   updateSignal();
+   notify('成品已生成，但本机存档失败。请在发文台账中另存或重试。');
+   broadcast(null);
+  });
+  return work;
+ }
+ function commit(p,file,mode){
+  return queue({...p,file,mode,id:uuid(),stamp:Date.now()});
+ }
+ function capture(file,name,request,p){
+  if(!p)return request;
+  if(!window.webkit?.messageHandlers?.saveFile){
+   commit(p,file,'generated');
+   return request;
+  }
+  const id=request||String(--sequence);
+  waiting.set(id,{p,file});return id;
+ }
+ function saved(id,ok,out={}){
+  const w=waiting.get(id);if(!w)return;
+  waiting.delete(id);
+  if(ok){
+   documentCheck.record({no:w.p.meta.number,subject:w.p.meta.title});
+   commit({...w.p,name:out.name||w.p.name,diskSha:out.sha},w.file,'saved');
+  }
+ }
+ function message(text,d,m={}){
+  const title=(d.title||d.kind||'群消息').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,68);
+  const p=prepare(d,m,title+'.txt','文字');
+  const blob=new Blob([text],{type:'text/plain;charset=utf-8'});
+  return ()=>commit(p,blob,'copied');
+ }
+ function beginPDF(d,m){
+  const name=(m.subject||d.kind||'文稿').slice(0,70).replace(/[\\/:*?"<>|\x00-\x1f]/g,'-')+'.pdf';
+  activePDF={p:prepare(d,m,name,'PDF'),parts:[],size:0};
+ }
+ function pdfData(payload,index){
+  ensure(activePDF&&index===activePDF.parts.length,'PDF 分块顺序错误。');
+  const bytes=from64('data:,'+payload);
+  activePDF.parts.push(bytes);activePDF.size+=bytes.length;return bytes.length;
+ }
+ function finishPDF(success,name,bytes){
+  const item=activePDF;activePDF=null;
+  if(!success||!item)return;
+  if(bytes<=0||item.size!==bytes){notify('PDF 已保存，归档数据不完整。请保留已保存的文件。');return}
+  commit({...item.p,name:name||item.p.name},new Blob(item.parts,{type:'application/pdf'}),'saved');
+ }
+ async function append(id,values,expected){
+  const updated=await transaction(['rows','log'],(s,next,done)=>{
+   const rows=s('rows');
+   next(rows.get(id),r=>{
+    ensure(r&&r.events===expected,'另一窗口已更新记录，请刷新后再登记。');
+    const e=rules.event(r,values);
+    const row=rules.reduce(r,e);
+    s('log').add({item:id,step:row.events,at:Date.now(),event:e});
+    rows.put(row);done(row);
+   });
+  },'readwrite');
+  broadcast(updated);return updated;
+ }
+ async function manual(meta){
+  const clean=rules.extract({kind:meta.kind,title:meta.title,number:meta.number,to:meta.recipient,date:meta.date,
+   job:{project:meta.project},rect:{room:meta.room,due:meta.due,actions:meta.requirement}});
+  ensure(rules.str(meta.kind)&&rules.str(meta.title),'请填写文种和标题。');
+  return commit({meta:clean,name:'',output:'历史补录',family:uuid()},null,'manual');
+ }
+ return {summary,history,read,checked,digest,draft,prepare,reset,resume,capture,saved,message,beginPDF,pdfData,finishPDF,manual,append,
+   transaction,dbName,stores,updateSignal,failures,retry:id=>queue(failures.get(id)),flush:()=>serial,
+   get pending(){return waiting.size},get database(){return connection}};
+})();

@@ -216,7 +216,7 @@ projectUI=(()=>{
    if(older&&!draftShelf.before(older,d))return false;
   }
   cancelAnimationFrame(renderTimer);clearTimeout(saveTimer);
-  workspace.leave();stamp++;kind=name;unwritten=!!supplied;resetMetrics();refreshPicker();
+  workspace.leave();filing.reset();stamp++;kind=name;unwritten=!!supplied;resetMetrics();refreshPicker();
   $('report').hidden=true;$('state').textContent=recovered?'已恢复 · '+kind:'本机离线处理';
   if(workForms.resident.kinds.includes(kind))persist(prefix+'lastResident',kind);
   if(items.get(kind).group==='工程管理表单')persist(prefix+'lastEngineering',kind);
@@ -515,7 +515,7 @@ projectUI=(()=>{
    }
    const name=(empty?(m.formCode?m.formCode+'-'+kind:m.contract?projectContract.types[m.contract].title:kind)+'-空白模板':nameFor(get()))+'.docx',blob=await docx(m);
    if(version!==stamp)return notify('内容已变动，请重新导出。');
-   download(blob,name);if(!empty)documentCheck.record(m);flush();notify(empty?'已生成空白模板，本稿内容已保留。':m.formCode?'已生成 '+m.formCode+'，请核对填报内容与签字栏。':m.contract?'已生成合同。请核对空白项、金额、验收条件与签署权限。':kind===dailyReport.kind?'已生成日报，未填项目保留下划线，请核对数据。':'已生成 Word，请核对日期、署名与实际分页。');
+   download(blob,name,'',empty?null:filing.prepare(get(),m,name,'Word'));if(!empty&&!window.webkit?.messageHandlers?.saveFile)documentCheck.record(m);flush();notify(empty?'已生成空白模板，本稿内容已保留。':m.formCode?'已生成 '+m.formCode+'，请核对填报内容与签字栏。':m.contract?'已生成合同。请核对空白项、金额、验收条件与签署权限。':kind===dailyReport.kind?'已生成日报，未填项目保留下划线，请核对数据。':'已生成 Word，请核对日期、署名与实际分页。');
   }catch(e){say(e)}finally{btn.disabled=false;btn.innerHTML=label}
  }
  function start(){
@@ -545,7 +545,10 @@ $('printPdf').onclick=async()=>{
   for(const img of pictures)img.loading='eager';
   await Promise.all(pictures.map(img=>img.decode()));
   const bridge=window.webkit?.messageHandlers?.printDoc;
-  if(bridge)bridge.postMessage(m.subject);
+  if(bridge){
+   filing.beginPDF(projectUI.active?projectUI.get():getDraft(),m);
+   bridge.postMessage(m.subject);
+  }
   else window.print();
  }catch(_){notify('无法准备打印，请检查预览中的图片，或在导出 Word 后再打印。')}
  finally{if(!pdfPosition)printPhotos(false);document.body.classList.remove('preparingPrint');btn.disabled=false}

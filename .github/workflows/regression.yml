@@ -34,6 +34,7 @@ jobs:
           persist-credentials: false
       - name: Build editor, check templates and cloud renderers
         run: |
+          node tests/register.cjs
           node tests/letter.cjs
           node tests/project.cjs
           node tests/templates160.cjs
@@ -49,6 +50,7 @@ jobs:
           mkdir -p notice-proof
           NOTICE_PROOF=notice-proof node tests/notice-ui.cjs dist/LetterAssistant.html chrome
           node tests/export-time.cjs dist/LetterAssistant.html
+          NOTICE_PROOF=notice-proof node tests/filing-ui.cjs dist/LetterAssistant.html chrome
           node tests/editor.cjs dist/LetterAssistant.html chrome
           node tests/marks-ui.cjs dist/LetterAssistant.html chrome
           node tests/fonts-ui.cjs dist/LetterAssistant.html chrome

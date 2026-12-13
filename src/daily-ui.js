@@ -216,11 +216,11 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   summary.textContent=(n?'还有 '+n+' 个空格，导出后可继续填写。':'各栏已填。')+(notes.length?'\n'+message:'');
  }
  async function copy(){
-  let value;
+  let value,copied;
   try{
    const {d}=projectDocs.prepare(getDocument());$('report').textContent='';
    if(!documentCheck.inspect(d,null,true))return;
-   value=api.plain(d.daily);
+   value=api.plain(d.daily);copied=filing.message(value,d);
   }catch(e){return notify(e.message)}
   const box=$('dailyText');
   try{
@@ -231,7 +231,7 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
    try{if(!document.execCommand('copy'))throw Error();box.hidden=true}
    catch(_){return notify('日报文字已选中，请按系统的复制快捷键。')}
   }
-  notify('已复制日报正文，可粘贴到微信或其他文档。');
+  copied();notify('已复制日报正文，可粘贴到微信或其他文档。');
  }
  return {get:()=>q,write,update};
 }

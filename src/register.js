@@ -1,0 +1,159 @@
+// Local export ledger. Output, dispatch and verification are separate facts.
+// Pure functions so CI and both desktop editions share the same test cases.
+const dispatchRules=(()=>{
+ const str=s=>typeof s==='string'?s.trim():'';
+ const clip=(v,n=250)=>str(v).slice(0,n);
+ const ensure=(ok,msg)=>{if(!ok)throw Error(msg)};
+ const normalize=s=>str(s).normalize('NFKC').replace(/\s+/g,'').toLowerCase();
+ const projectKey=s=>normalize(s).replace(/紫樾府/g,'紫境雅苑');
+ const unit=s=>normalize(s).replace(/幢|栋|号楼|单元|[~～—－#]/g,'-').replace(/-+/g,'-').replace(/室$/,'');
+ function day(s){
+  const v=String(s||'');
+  if(!/^\d{4}-\d\d-\d\d$/.test(v))return false;
+  const date=new Date(v+'T12:00:00Z');
+  return Number.isFinite(+date)&&date.toISOString().slice(0,10)===v;
+ }
+ function local(at=new Date()){
+  return new Date(at.getTime()-at.getTimezoneOffset()*60000).toISOString().slice(0,16);
+ }
+ function dateHint(text){
+  const m=/^(\d{4})[年./-](\d{1,2})[月./-](\d{1,2})日?(?:前)?$/.exec(str(text));
+  const stamp=m&&[m[1],m[2].padStart(2,'0'),m[3].padStart(2,'0')].join('-');
+  return day(stamp)?stamp:'';
+ }
+ function extract(d={},m={},name=''){
+  const q=d.sheet||{},r=d.rect||{};
+  const issuer=clip(q.issuer||d.issuer||d.org),room=clip(r.room||q.room,80);
+  const title=clip(m.subject||d.title||d.subject||q.headline||name.replace(/\.[^.]+$/,'')||d.kind||'原稿',300);
+  const matches=[...new Set([issuer,title,d.dept,q.salutation].flatMap(x=>str(x).match(/紫境雅苑|融泽府|紫樾府/g)||[]))];
+  const explicit=clip(d.daily?.project||d.job?.project||q.project||d.request?.project||d.contract?.project,100);
+  const project=explicit||(matches.length&&new Set(matches.map(projectKey)).size===1?matches[0]:'');
+  const num=clip(m.no||d.number||q.number||r.serial||d.request?.serial,140);
+  const date=d.showDate===false?'':d.date;
+  return {kind:clip(d.kind||m.publicKind||m.sheetKind||(d.org?'工作联系函':'Word 原稿'),100),
+   title,number:num.includes('_')?'':num,project,room,issuer,recipient:clip(d.to||q.salutation),
+   date:day(date)?date:'',due:dateHint(r.due),requirement:clip(r.actions||r.caseName||d.reason,600),limit:clip(r.due)};
+ }
+ function identity(meta){
+  return JSON.stringify([meta.kind,projectKey(meta.project),unit(meta.room),normalize(meta.number),
+   normalize(meta.title),normalize(meta.issuer),normalize(meta.recipient),meta.date]);
+ }
+ const modes={generated:'已生成',saved:'已保存',copied:'已复制',manual:'已补录'};
+ const actionLabels={dispatch:'登记发出',delivered:'送达',received:'签收',follow:'催办',reply:'已回复',
+  inspect:'申请复查',failed:'复查未通过',rework:'返修中',passed:'复查通过',close:'销项',reopen:'复发',
+  withdraw:'撤回',correct:'更正登记',memo:'补充记录'};
+ const isRect=r=>/整改通知/.test(r.kind);
+ function actions(r){
+  const keys=['memo','correct'];
+  if(!r.sent)return (r.withdrawn?[]:['dispatch']).concat(keys);
+  if(r.closed)return ['reopen',...keys];
+  if(!r.delivered&&!r.received)keys.unshift('delivered');
+  if(!r.received)keys.unshift('received');
+  if(isRect(r)){
+   if(r.step==='passed')keys.unshift('close');
+   if(r.step==='failed'||r.step==='reopen')keys.unshift('rework');
+   if(r.step!=='inspect')keys.unshift('inspect');
+   keys.unshift('failed','passed');
+  }
+  return ['follow','reply',...keys,'withdraw'];
+ }
+ function state(r){
+  if(r.withdrawn)return '已撤回';
+  if(!r.sent)return modes[r.mode];
+  if(r.closed)return '已销项';
+  if(isRect(r)&&r.step)return ({failed:'待返修',rework:'返修中',inspect:'待复查',passed:'复查通过',reopen:'已复发'})[r.step]||'待跟进';
+  if(r.replied)return '已回复';
+  return r.received?'已签收':r.delivered?'已送达':'已发出';
+ }
+ function pending(r){return !!r.sent&&!r.withdrawn&&(isRect(r)?!r.closed:!r.replied)}
+ function overdue(r,day){return !!(pending(r)&&r.due&&r.due<day)}
+ const limits={project:100,room:80,title:300,number:140,recipient:250,channel:100,actor:80,
+   proof:800,note:1200,requirement:600,due:10,when:16,action:20};
+ function event(r,source,now=local()){
+  ensure(source&&typeof source==='object'&&actions(r).includes(source.action),'该记录状态已变化，请重新选择操作。');
+  const e={};
+  for(const [k,max] of Object.entries(limits)){
+   if(!Object.hasOwnProperty.call(source,k))continue;
+   const text=str(source[k]);
+   ensure(text.length<=max,'填写内容过长，请精简或填写凭据的存放位置。');
+   e[k]=text;
+  }
+  ensure(e.when&&day(e.when.slice(0,10))&&/T([01]\d|2[0-3]):[0-5]\d$/.test(e.when),'请填写实际日期和时间。');
+  ensure(e.when<=now,'不能将未来的计划登记为已经发生。');
+  ensure(!e.due||day(e.due),'请核对跟进期限。');
+  ensure(e.actor,'请填写经办人。');
+  if(e.action==='dispatch')ensure(e.recipient&&e.channel,'请填写实际接收方和发出渠道。');
+  if(['correct','memo'].includes(e.action))ensure(e.note,'请说明补充内容或更正原因。');
+  if(['dispatch','withdraw','delivered','received','reply','failed','passed','close','reopen'].includes(e.action))
+   ensure(e.proof,'请填写对应依据，例如回执、签收单或复查记录的位置。');
+  if(e.action==='correct'&&'title' in e)ensure(e.title,'标题不能为空。');
+  if(e.action==='close')ensure(r.step==='passed','尚未登记复查通过，不能销项。');
+  if(['failed','passed','rework','inspect','reopen','close'].includes(e.action)&&r.stepTime)
+   ensure(e.when>=r.stepTime,'本次时间早于上一项整改记录，请核对。');
+  if(r.sent&&e.action!=='correct'&&e.action!=='memo')ensure(e.when>=r.sent,'请核对发出时间和本次时间。');
+  return e;
+ }
+ function reduce(record,e){
+  const r={...record,events:(record.events||0)+1,last:e.action,latest:e.when};
+  switch(e.action){
+   case 'dispatch':r.sent=e.when;r.channel=e.channel;r.recipient=e.recipient;r.sender=e.actor;break;
+   case 'delivered':r.delivered=e.when;break;
+   case 'received':r.received=e.when;break;
+   case 'reply':r.replied=e.when;break;
+   case 'follow':r.reminders=(r.reminders||0)+1;break;
+   case 'failed':case 'rework':case 'passed':case 'inspect':
+    r.step=e.action;r.stepTime=e.when;break;
+   case 'close':r.closed=e.when;r.stepTime=e.when;break;
+   case 'reopen':r.closed='';r.step='reopen';r.stepTime=e.when;r.returns=(r.returns||0)+1;break;
+   case 'withdraw':r.withdrawn=e.when;r.sent='';break;
+   case 'correct':
+    for(const key of ['project','room','title','number','recipient','channel'])if(key in e)r[key]=e[key];
+    break;
+  }
+  if(['correct','dispatch','follow','failed','reopen','rework'].includes(e.action)){
+   for(const key of ['due','requirement'])if(key in e)r[key]=e[key];
+  }
+  return r;
+ }
+ function list(rows,f={},now=local().slice(0,10)){
+  const q=projectKey(f.q),p=projectKey(f.project),u=unit(f.room);
+  return rows.filter(r=>{
+   if(f.kind&&r.kind!==f.kind||f.rect&&!isRect(r))return false;
+   if(p&&!projectKey(r.project).includes(p)||u&&!unit(r.room).includes(u))return false;
+   const when=(f.by==='dispatch'?r.sent:r.created)?.slice(0,10);
+   if(!when||f.from&&when<f.from||f.to&&when>f.to)return false;
+   if(f.state){
+    const ok=f.state==='逾期'?overdue(r,now):f.state==='待跟进'?pending(r):f.state==='有发出记录'?!!r.sent:
+     f.state==='未发出'?!r.sent&&!r.withdrawn:state(r)===f.state;
+    if(!ok)return false;
+   }
+   return !q||[r.title,r.number,r.project,r.kind,r.room,r.recipient,r.channel,r.issuer,r.name,r.sender,r.sha].some(x=>projectKey(x).includes(q));
+  });
+ }
+ function stats(rows,now=local().slice(0,10)){
+  const households=new Set(),families=new Set();
+  let output=0,sent=0,past=0,closed=0,unknown=0,waiting=0;
+  for(const r of rows){
+   if(r.mode!=='manual'){output++;families.add(r.family)}
+   if(!r.sent||r.withdrawn)continue;
+   sent++;if(overdue(r,now))past++;if(pending(r))waiting++;
+   if(isRect(r)){
+    if(r.closed)closed++;
+    if(r.project&&r.room)households.add(JSON.stringify([projectKey(r.project),unit(r.room)]));
+    else unknown++;
+   }
+  }
+  return {output,families:families.size,sent,households:households.size,unknown,past,closed,waiting};
+ }
+ function csv(rows,now=local().slice(0,10)){
+  const lines=[['归档时间','类型','项目','房号','编号','标题','版本','成品','状态','发出时间','渠道','跟进期限','逾期','销项时间','文件 SHA-256']];
+  for(const r of rows)lines.push([r.created,r.kind,r.project,r.room,r.number,r.title,r.version,r.output,state(r),r.sent,r.channel,r.due,overdue(r,now)?'是':'',r.closed,r.sha]);
+  return '\ufeff'+lines.map(row=>row.map(value=>{
+   let s=String(value??'').replace(/[\r\n\t\0]/g,' ');
+   if(/^[=+\-@]/.test(s.normalize('NFKC').trimStart()))s="'"+s;
+   return '"'+s.replace(/"/g,'""')+'"';
+  }).join(',')).join('\r\n')+'\r\n';
+ }
+ return {str,clip,ensure,day,local,extract,identity,modes,actionLabels,isRect,actions,state,pending,overdue,event,reduce,list,stats,csv,projectKey,unit};
+})();
+if(typeof module!=='undefined')module.exports=dispatchRules;
