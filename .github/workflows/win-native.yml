@@ -23,6 +23,15 @@ jobs:
           persist-credentials: false
       - run: windows-native\build.cmd ${{ matrix.arch }}
         shell: cmd
+      - name: Package a per-user setup with only the compiled app and licenses
+        run: |
+          $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (-not (Test-Path $nsis)) {
+            choco install nsis --version=3.11 --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Failed to acquire installer compiler' }
+          }
+          $ver = (Get-Content .codex-plugin/plugin.json -Raw | ConvertFrom-Json).version
+          & $nsis /V2 /INPUTCHARSET UTF8 "/DARCH=${{ matrix.arch }}" "/DRELEASE=$ver" windows-native\installer.nsi
       - uses: actions/upload-artifact@v4
         with:
           name: win-native-${{ matrix.arch }}
@@ -58,18 +67,36 @@ jobs:
         run: |
           python -m pip install --only-binary=:all: pypdf==5.9.0
           python windows-native/check.py
+      - name: Install into a clean user profile and verify the binary
+        working-directory: dist/windows-native
+        run: |
+          $path = Join-Path $env:LOCALAPPDATA "Programs\XXTX-Letter-Native"
+          if (Test-Path $path) { throw 'Expected clean profile' }
+          $installer = (Get-Item '*-Setup.exe').FullName
+          $p = Start-Process $installer -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer failed: $($p.ExitCode)" }
+          if ((Get-FileHash "$path\LetterNative.exe").Hash -ne (Get-FileHash '.\LetterNative.exe').Hash) { throw 'Installed binary differs' }
+          Get-ChildItem $path | Select-Object Name,Length
       - name: Open the actual Windows UI and exercise the export worker
         working-directory: dist/windows-native
         run: |
           if ((Get-Content -Raw imports.txt) -match 'WebView|mshtml|Chrome|VCRUNTIME|MSVCP|ucrtbase|node\.dll|python\d+') {
             throw 'Unexpected runtime dependency'
           }
-          $process = Start-Process .\LetterNative.exe -ArgumentList '--self-check' -PassThru
+          $app = Join-Path $env:LOCALAPPDATA "Programs\XXTX-Letter-Native\LetterNative.exe"
+          $process = Start-Process $app -WorkingDirectory $PWD.Path -ArgumentList '--self-check' -PassThru
           if (-not $process.WaitForExit(50000)) { $process.Kill(); throw 'Window timed out' }
           if (Test-Path ui-proof/failure.txt) { Get-Content ui-proof/failure.txt; throw 'Window failed' }
           if ($process.ExitCode -ne 0) { throw "Window exit $($process.ExitCode)" }
           Get-Content ui-proof/success.txt
           python ../../windows-native/check_ui.py
+      - name: Uninstall without touching documents
+        working-directory: dist/windows-native
+        run: |
+          $path = Join-Path $env:LOCALAPPDATA "Programs\XXTX-Letter-Native"
+          $p = Start-Process "$path\Uninstall.exe" -ArgumentList "/S _?=$path" -PassThru -Wait
+          if ($p.ExitCode -ne 0 -or (Test-Path "$path\LetterNative.exe")) { throw 'Uninstall failed' }
+          if (-not (Test-Path 'ui-proof\marked.docx')) { throw 'User output was lost' }
       - name: Render and inspect PDF output
         if: matrix.arch == 'x64'
         run: |

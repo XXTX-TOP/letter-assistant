@@ -101,6 +101,13 @@ class Workspace {
     }
     static LRESULT CALLBACK writing(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR id,DWORD_PTR data){
         Workspace& app=*(Workspace*)data;
+        // Multiline EDIT does not send EN_CHANGE for WM_SETTEXT. Mark it
+        // explicitly for programmatic replacements and assistive input.
+        if(msg==WM_SETTEXT&&!app.restoring&&app.lookup.count(h)){
+            auto ok=DefSubclassProc(h,msg,w,l);
+            if(ok){app.fields[app.lookup.at(h)].changed=true;app.unsaved=true;app.schedule();}
+            return ok;
+        }
         if(msg==WM_IME_STARTCOMPOSITION)app.inComposition=true;
         if(msg==WM_IME_ENDCOMPOSITION){
             app.inComposition=false;
@@ -612,7 +619,13 @@ class Workspace {
         fill(L"subject",L"关于示例花园公共区域复查的函");
         fill(L"to",L"示例项目管理中心");fill(L"date",L"2026-12-01");fill(L"seq",L"016");
         fill(L"body",L"请安排现场复查，并于本周内反馈。\r\n一、复查范围\r\n请核对一号楼大堂照明及门窗情况。");
-        fill(L"closing",L"特此函告。");
+        HWND closeField=field(L"closing");
+        SendMessageW(closeField,EM_SETSEL,0,-1);
+        SendMessageW(closeField,EM_REPLACESEL,TRUE,(LPARAM)L"特此函告。");
+        flush();
+        auto initial=model.call("draft");
+        if(initial.find("现场复查")==std::string::npos||initial.find("特此函告")==std::string::npos)
+            throw std::runtime_error("Control text missing from model");
         CheckDlgButton(win,EMBED,BST_UNCHECKED);
         active=field(L"body");
         SendMessageW(active,EM_SETSEL,3,7);

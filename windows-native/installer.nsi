@@ -1,0 +1,91 @@
+Unicode true
+RequestExecutionLevel user
+ManifestSupportedOS all
+SetCompressor /SOLID lzma
+!include "MUI2.nsh"
+!include "x64.nsh"
+!include "LogicLib.nsh"
+!include "WinVer.nsh"
+!ifndef ARCH
+ !error "Specify ARCH"
+!endif
+!ifndef RELEASE
+ !error "Specify RELEASE"
+!endif
+!define PRODUCT "项目文书助手 · Windows 原生版"
+!define OUTDIR "..\dist\windows-native"
+!define REMOVEKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\XXTXLetterNative"
+!define MUI_ICON "..\packaging\Letter.ico"
+!define MUI_UNICON "..\packaging\Letter.ico"
+Name "${PRODUCT}"
+Caption "安装 ${PRODUCT}  ${RELEASE}"
+InstallDir "$LOCALAPPDATA\Programs\XXTX-Letter-Native"
+OutFile "${OUTDIR}\LetterAssistant-${RELEASE}-Native-Windows-${ARCH}-Setup.exe"
+VIProductVersion "${RELEASE}.0"
+VIAddVersionKey "ProductName" "${PRODUCT}"
+VIAddVersionKey "CompanyName" "熊世洁"
+VIAddVersionKey "LegalCopyright" "熊世洁   xxtxtop@gmail.com"
+VIAddVersionKey "FileDescription" "${PRODUCT}  ${ARCH}"
+VIAddVersionKey "FileVersion" "${RELEASE}"
+!define MUI_ABORTWARNING
+!define MUI_WELCOMEPAGE_TITLE "安装项目文书助手"
+!define MUI_WELCOMEPAGE_TEXT "Windows 原生版  ${ARCH}   ·   ${RELEASE}$\r$\n$\r$\n仅安装到当前用户。本地填写、预览和导出 Word / PDF 无需额外安装浏览器、Office、运行库或字体。$\r$\n$\r$\n草稿和导出存档与程序分开保存。卸载不会删除个人文稿。$\r$\n$\r$\n作者  熊世洁    xxtxtop@gmail.com"
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_INSTFILES
+!define MUI_FINISHPAGE_RUN "$INSTDIR\LetterNative.exe"
+!define MUI_FINISHPAGE_RUN_TEXT "启动项目文书助手"
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "SimpChinese"
+Function .onInit
+  ${IfNot} ${AtLeastWin7}
+    MessageBox MB_ICONSTOP "需要 Windows 7 或更高版本。" /SD IDOK
+    Abort
+  ${EndIf}
+  !if "${ARCH}" == "x64"
+    ${IfNot} ${RunningX64}
+      MessageBox MB_ICONSTOP "请在 32 位 Windows 上选择 x86 安装包。" /SD IDOK
+      Abort
+    ${EndIf}
+  !endif
+  !if "${ARCH}" == "arm64"
+    System::Alloc 64
+    Pop $0
+    System::Call 'kernel32::GetNativeSystemInfo(p r0)'
+    System::Call '*$0(&i2 .r1)'
+    System::Free $0
+    ${If} $1 != 12
+      MessageBox MB_ICONSTOP "这是 ARM64 安装包，请按电脑架构选择 x64 或 x86 版本。" /SD IDOK
+      Abort
+    ${EndIf}
+  !endif
+FunctionEnd
+Section
+  SetShellVarContext current
+  SetOutPath "$INSTDIR"
+  SetOverwrite on
+  File "${OUTDIR}\LetterNative.exe"
+  File "${OUTDIR}\Licenses.txt"
+  WriteUninstaller "$INSTDIR\Uninstall.exe"
+  CreateShortCut "$SMPROGRAMS\${PRODUCT}.lnk" "$INSTDIR\LetterNative.exe" "" "$INSTDIR\LetterNative.exe" 0
+  CreateShortCut "$DESKTOP\${PRODUCT}.lnk" "$INSTDIR\LetterNative.exe" "" "$INSTDIR\LetterNative.exe" 0
+  WriteRegStr HKCU "${REMOVEKEY}" "DisplayName" "${PRODUCT}  (${ARCH})"
+  WriteRegStr HKCU "${REMOVEKEY}" "DisplayVersion" "${RELEASE}"
+  WriteRegStr HKCU "${REMOVEKEY}" "DisplayIcon" "$INSTDIR\LetterNative.exe"
+  WriteRegStr HKCU "${REMOVEKEY}" "Publisher" "熊世洁"
+  WriteRegStr HKCU "${REMOVEKEY}" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKCU "${REMOVEKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  WriteRegDWORD HKCU "${REMOVEKEY}" "NoModify" 1
+  WriteRegDWORD HKCU "${REMOVEKEY}" "NoRepair" 1
+SectionEnd
+Section "Uninstall"
+  SetShellVarContext current
+  Delete "$SMPROGRAMS\${PRODUCT}.lnk"
+  Delete "$DESKTOP\${PRODUCT}.lnk"
+  Delete "$INSTDIR\LetterNative.exe"
+  Delete "$INSTDIR\Licenses.txt"
+  Delete "$INSTDIR\Uninstall.exe"
+  DeleteRegKey HKCU "${REMOVEKEY}"
+  RMDir "$INSTDIR"
+SectionEnd
