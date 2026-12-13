@@ -25,6 +25,8 @@ jobs:
         with:
           go-version: '1.26.12'
           cache: false
+      - name: Build anonymous draft shapes from the shared template model
+        run: node tests/peer-fixtures.cjs
       - name: Validate the peer with disposable keys and loopback connections
         working-directory: collab
         env:

@@ -45,6 +45,8 @@ type packet struct {
 	Rev    uint64          `json:"rev,omitempty"`
 	Base   uint64          `json:"base,omitempty"`
 	Hash   string          `json:"hash,omitempty"`
+	Result string          `json:"result,omitempty"`
+	Time   int64           `json:"time,omitempty"`
 	Actor  *person         `json:"actor,omitempty"`
 	People []person        `json:"people,omitempty"`
 	Data   json.RawMessage `json:"data,omitempty"`
@@ -126,6 +128,7 @@ type link struct {
 	code                        string
 	born                        time.Time
 	conn                        *tls.Conn
+	ready, received, resuming   bool
 	approveLocal, approveRemote bool // session actor only
 	active                      atomic.Bool
 	bytesIn, bytesOut           atomic.Uint64
@@ -166,6 +169,18 @@ func (c *link) enqueue(b []byte) error {
 		return errClosed
 	}
 }
+func (c *link) end() {
+	if !c.active.Load() {
+		c.close()
+		return
+	}
+	// Finish on the existing writer. Pending edits must precede the end marker.
+	select {
+	case c.outgoing <- nil:
+	default:
+		c.close()
+	}
+}
 func (c *link) writeLoop() {
 	defer c.close()
 	ticker := time.NewTicker(keepAlive)
@@ -177,6 +192,12 @@ func (c *link) writeLoop() {
 		case <-c.done:
 			return
 		case frame = <-c.outgoing:
+			if frame == nil {
+				b, _ := encode(packet{Type: "end"})
+				_ = c.conn.SetWriteDeadline(time.Now().Add(240 * time.Millisecond))
+				_, _ = c.conn.Write(b)
+				return
+			}
 			c.backlog.Add(-int64(len(frame)))
 		case <-ticker.C:
 			frame = heartbeat
