@@ -271,18 +271,18 @@ function render(target,m){
   let first=true;
   const isH=isHeading(s);
   let positions=null,index=0;
-  function split(){positions=northLayout.positions(s)}
+  function split(){positions=northLayout.cursor(s)}
   const wrap=text=>letterPara(text,offset,!first||isH,marks,start);
-  const prefix=n=>wrap(s.slice(positions[index],positions[index+n]));
+  const prefix=n=>wrap(s.slice(positions.at(index),positions.at(index+n)));
   if(s.length>1200)split();
-  while(!positions||index<positions.length-1){
-   const left=positions?positions.length-index-1:0;
+  while(!positions||index<positions.count){
+   const left=positions?positions.count-index:0;
    const whole=!positions||left<=1200;
    const chunk=positions?prefix(Math.min(left,1200)):wrap(s),h=size(chunk);
    if(whole&&h+used+reserve<=room){put(chunk,h);return}
    if(isH||(whole&&h+reserve<=room&&h<=74)){next();put(chunk,h);return}
    if(!positions)split();
-   const remaining=positions.length-index-1;
+   const remaining=positions.count-index;
    if(room-used<70){next();continue}
    let a=0,b=Math.min(remaining,1200);
    while(a<b){const n=Math.ceil((a+b)/2);if(size(prefix(n))<=room-used)a=n;else b=n-1}
@@ -291,11 +291,11 @@ function render(target,m){
     let lo=0,hi=a,h0=size(prefix(a));
     while(lo<hi){const mid=(lo+hi)>>1;if(size(prefix(mid))>=h0)hi=mid;else lo=mid+1}
     if(remaining-a<19&&lo>1)a=lo-1;
-    while(a>1&&/[，。！？）】、；：”》]/.test(s[positions[index+a]]))a--;
+    while(a>1&&/[，。！？）】、；：”》]/.test(s[positions.at(index+a)]))a--;
    }
    if(!a&&used){next();continue}
    if(!a){put(chunk,h);return}
-   put(prefix(a));const length=positions[index+a]-positions[index];
+   put(prefix(a));const length=positions.at(index+a)-positions.at(index);
    if(offset>=0)offset+=length;else start+=length;index+=a;first=false;next();
   }
  }

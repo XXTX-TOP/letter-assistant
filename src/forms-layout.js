@@ -17,7 +17,14 @@ function buildWorkForm(d,api,{items,text,cnDate}){
   const note=val('access','通行安排：________________________________________________________');
   const reminder=val('remark','维保内容：');
   const times=n=>n?'第'+(n<=10?' 一二三四五六七八九十'[n]:n)+'次维保':'';
-  const lines=(s,n)=>s.split('\n').reduce((sum,t)=>sum+Math.max(1,Math.ceil(Array.from(t).reduce((v,ch)=>v+(ch.charCodeAt(0)<128 ? .55 : 1),0)/n)),0);
+  function lines(s,n){
+   let rows=0,width=0;
+   for(const ch of s){
+    if(ch==='\n'){rows+=Math.max(1,Math.ceil(width/n));width=0}
+    else width+=ch.charCodeAt(0)<128 ? .55 : 1;
+   }
+   return rows+Math.max(1,Math.ceil(width/n));
+  }
   const plan=api.visits(q).rows;
   if(!plan.length)for(let i=0;i<def.capacity;i++)plan.push({i,day:'',area:'',workers:'',n:0});
   const printRow=r=>{
