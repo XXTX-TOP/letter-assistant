@@ -49,13 +49,14 @@ const dispatchRules=(()=>{
   if(r.closed)return ['reopen',...keys];
   if(!r.delivered&&!r.received)keys.unshift('delivered');
   if(!r.received)keys.unshift('received');
+  const next=[];
   if(isRect(r)){
-   if(r.step==='passed')keys.unshift('close');
-   if(r.step==='failed'||r.step==='reopen')keys.unshift('rework');
-   if(r.step!=='inspect')keys.unshift('inspect');
-   keys.unshift('failed','passed');
+   if(r.step==='passed')next.push('close');
+   if(r.step==='failed'||r.step==='reopen')next.push('rework');
+   if(r.step!=='inspect')next.push('inspect');
+   next.push('failed','passed');
   }
-  return ['follow','reply',...keys,'withdraw'];
+  return [...next,'follow','reply',...keys,'withdraw'];
  }
  function state(r){
   if(r.withdrawn)return '已撤回';
