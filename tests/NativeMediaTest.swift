@@ -3,15 +3,18 @@ import ImageIO
 import CoreGraphics
 @main struct MediaChecks {
     static func main() async throws {
-        let page=URL(fileURLWithPath:FileManager.default.currentDirectoryPath).appendingPathComponent("dist/macos/LetterAssistant.html")
-        for face in ["LetterFang","Song"] {
+        let page=URL(fileURLWithPath:FileManager.default.currentDirectoryPath).appendingPathComponent("fonts/test")
+        for (face,key) in [("LetterFang","1E66E4F02C5743A5BFEC6071388A3391"),("Song","AC0D6E3042BC4016BCBA39401825992E")] {
             let start=Date()
-            let raw=try NativeMedia.bundledFace(face,page:page,word:false)
-            let ms=Int(-start.timeIntervalSinceNow*1000)
-            let packed=try NativeMedia.bundledFace(face,page:page,word:true)
-            let expected=try Data(contentsOf:URL(fileURLWithPath:"fonts/"+face+".ttf"))
-            precondition(raw==expected && packed.count<raw.count && packed.starts(with:Data("FDF1".utf8)))
-            print("Verified \(face) for layout and ZIP, \(packed.count) vs \(raw.count) bytes; decode \(ms) ms")
+            let raw=try NativeMedia.load(URL(string:"letterfont://local/"+face)!,page:page).0
+            let url=URL(string:"letterfont://local/word-"+key+"-"+face)!
+            let packed=try NativeMedia.load(url,page:page).0
+            let elapsed=Int(-start.timeIntervalSinceNow*1000)
+            let check=Date()
+            let warm=try NativeMedia.load(url,page:page).0
+            let cached=Int(-check.timeIntervalSinceNow*1000)
+            precondition(warm==packed && packed.count<raw.count && packed.starts(with:Data("FDF1".utf8)))
+            print("Native Word payload \(face) \(packed.count)/\(raw.count) bytes, first \(elapsed) ms, cached \(cached) ms")
         }
         let surface=CGContext(data:nil,width:3000,height:1000,bitsPerComponent:8,bytesPerRow:0,
             space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!

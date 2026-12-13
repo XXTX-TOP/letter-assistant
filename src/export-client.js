@@ -19,7 +19,7 @@ const exportThread=(()=>{
   if(!job||target!==thread||data.job!==job.id)return;
   if(data.token){
    try{
-    const bytes=data.type==='bundled'?await fontResource(data.key):await personalFonts.data(officeFaces.get(data.key));
+    const bytes=data.type==='bundled'?await fontResource(data.key):await personalFonts.forWord(officeFaces.get(data.key));
     // Native bundled resources are fresh response buffers. Other faces
     // may refer to the current preview and must not be detached.
     if(target===thread&&job?.id===data.job)target.postMessage({token:data.token,bytes},

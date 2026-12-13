@@ -111,7 +111,7 @@ function embeddedFace(i,guid,source,cache,personal=false){
   const key=guid.replace(/-/g,'').match(/../g).reverse().map(h=>parseInt(h,16));
   // A signed desktop package can supply the final ZIP member directly.
   // Never apply this shortcut to a font selected by the user.
-  if(!raw&&!packageWriter&&data.length>32&&data[0]===70&&data[1]===68&&data[2]===70&&data[3]===49){
+  if(!packageWriter&&data.length>32&&data[0]===70&&data[1]===68&&data[2]===70&&data[3]===49){
    const header=new DataView(data.buffer,data.byteOffset,32),size=header.getUint32(4,true);
    const packed=data.subarray(32);
    if(!size||size>20000000||key.some((b,j)=>b!==data[16+j])||

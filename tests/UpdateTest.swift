@@ -27,7 +27,7 @@ import CryptoKit
         try fs.moveItem(at:expanded.appendingPathComponent("Payload/"+MacRelease.name),to:app)
         let target = try MacRelease.metadata(app)
         try MacRelease.inspect(app,version:target)
-        let initial = "0.9.9"
+        let initial = "1.6.0"
         try MacRelease.run("/usr/bin/plutil",["-replace","CFBundleShortVersionString","-string",initial,app.appendingPathComponent("Contents/Info.plist").path])
         try MacRelease.run("/usr/bin/codesign",["--force","--sign","-",app.path])
         let package = root.appendingPathComponent(file.lastPathComponent)

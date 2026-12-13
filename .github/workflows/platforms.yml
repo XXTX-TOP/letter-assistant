@@ -61,8 +61,7 @@ jobs:
           codesign --verify --strict --deep "$app"
           test "$(lipo -archs "$app/Contents/MacOS/LetterAssistant")" = arm64
           cmp "$app/Contents/Resources/LetterAssistant.html" dist/macos/LetterAssistant.html
-          python3 packaging/font_payload.py "$app/Contents/Resources" --verify
-          for file in Noto-OFL.txt Zhuque-OFL.txt Font-notice.txt; do
+          for file in LetterFang.ttf Song.ttf Noto-OFL.txt Zhuque-OFL.txt Font-notice.txt; do
             cmp "$app/Contents/Resources/$file" "fonts/$file"
           done
           test ! -e "$app/Contents/Resources/Fang.ttf"
@@ -143,8 +142,7 @@ jobs:
           codesign --verify --strict --deep "$app"
           test "$(lipo -archs "$app/Contents/MacOS/LetterAssistant")" = x86_64
           cmp "$app/Contents/Resources/LetterAssistant.html" dist/macos/LetterAssistant.html
-          python3 packaging/font_payload.py "$app/Contents/Resources" --verify
-          for file in Noto-OFL.txt Zhuque-OFL.txt Font-notice.txt; do
+          for file in LetterFang.ttf Song.ttf Noto-OFL.txt Zhuque-OFL.txt Font-notice.txt; do
             cmp "$app/Contents/Resources/$file" "fonts/$file"
           done
           test ! -e "$app/Contents/Resources/Fang.ttf"

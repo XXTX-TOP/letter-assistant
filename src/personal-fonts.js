@@ -61,6 +61,15 @@ const personalFonts=(()=>{
   if(!raw||raw.length!==row.bytes)return;
   return row.source==='simsun.ttc'?songFace(raw,row.part):raw;
  }
+ async function forWord(row){
+  if(get(row.id)!==row||!officeFaces.editable(row))return;
+  await catalog();
+  if(native.has(row.sha)&&!temporary.has(row.sha)&&row.source!=='simsun.ttc'){
+   const key=row.id==='fang'?wordFaceKeys[0]:row.cn==='宋体'?wordFaceKeys[1]:row.sha.slice(0,32).toUpperCase();
+   try{return await fontBytes('word-'+key+'-'+row.sha)}catch(_){}
+  }
+  return data(row);
+ }
  function evict(){
   if(loaded.size<=4)return;
   for(const [id,face] of loaded){
@@ -240,5 +249,5 @@ const personalFonts=(()=>{
   }catch(_){status.textContent='无法核对字体，请在本机应用或支持安全摘要的浏览器打开。'}
   finally{button.disabled=false}
  };
- return {apply,source,ready,data,catalog,ensure,has,close,activateBase,hasOriginalFang};
+ return {apply,source,ready,data,forWord,catalog,ensure,has,close,activateBase,hasOriginalFang};
 })();

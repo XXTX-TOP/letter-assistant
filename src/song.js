@@ -36,6 +36,7 @@ $('songFile').onchange=async e=>{
 };
 $('songPick').onclick=()=>$('songFile').click();
 
+const wordFaceKeys=['1E66E4F02C5743A5BFEC6071388A3391','AC0D6E3042BC4016BCBA39401825992E'];
 function fontResource(i){
  // Read the inert style text once per face. CSSOM serialization of a 20 MB
  // font URL can otherwise block input while the worker waits.
@@ -44,7 +45,7 @@ function fontResource(i){
  if(at<0)throw Error('缺少字体配置');
  const url=source.indexOf('url("',at)+5,end=source.indexOf('"',url);
  if(url<5||end<=url)throw Error('无法读取内置字体');
- if(source.startsWith('letterfont:',url))return fontBytes(i?'word-Song':'word-LetterFang');
+ if(source.startsWith('letterfont:',url))return fontBytes('word-'+wordFaceKeys[i]+'-'+(i?'Song':'LetterFang')).catch(()=>fontBytes(i?'Song':'LetterFang'));
  if(!source.startsWith('data:',url)||!source.startsWith('font/ttf;base64,',url+5))throw Error('内置字体格式无效');
  return source.slice(url,end);
 }
@@ -52,4 +53,4 @@ async function readFont(i){
  const raw=await fontResource(i);
  return typeof raw==='string'?from64(raw):raw;
 }
-const writeLetter=makeDocx(letterTools,{logo,brandVectors,liftPaper,projectWriter:writeProject,requestLogo,recordLogos,contractImages,extra:%%EXTRA%%,footerXml:%%FOOTER%%,readFont,readExtraFont:personalFonts.data,hasOriginalFang:personalFonts.hasOriginalFang});
+const writeLetter=makeDocx(letterTools,{logo,brandVectors,liftPaper,projectWriter:writeProject,requestLogo,recordLogos,contractImages,extra:%%EXTRA%%,footerXml:%%FOOTER%%,readFont,readExtraFont:personalFonts.forWord,hasOriginalFang:personalFonts.hasOriginalFang});
