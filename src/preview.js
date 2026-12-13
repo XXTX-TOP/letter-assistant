@@ -13,10 +13,26 @@ function head(m){
  return `<div class="headrule"><img alt="北方物业" src="${logo}"></div><div class="lettername">工作联系函</div>
  <div class="code"><span>文件编号:<span class="n">${esc(m.no)}</span></span><span>紧急程度：${boxes}</span><span>发文时间${m.stamp}</span></div>
  <table class="offices"><colgroup>${col.map(n=>'<col style="width:'+n/93.56+'%">').join('')}</colgroup>${m.rows.map(row=>'<tr>'+row.map(s=>'<td>'+esc(s).replace(/\n/g,'<br>')+'</td>').join('')+'</tr>').join('')}</table>
- <div class="subject">主题：${esc(m.subject)||'<span class="dim">关于……的函</span>'}</div><div>${esc(m.greeting)}</div>`;
+ <div class="subject">${m.subject?m.subjectLines.map(esc).join('<br>'):'主题：<span class="dim">关于……的函</span>'}</div><div>${esc(m.greeting)}</div>`;
+}
+// Keep the full image only in the draft. Short object URLs keep the preview HTML small.
+const photoURLs=new Map();
+function photoURL(pic){
+ if(!photoURLs.has(pic)){
+  const type=pic.url.startsWith('data:image/png;')?'image/png':'image/jpeg';
+  photoURLs.set(pic,URL.createObjectURL(new Blob([from64(pic.url)],{type})));
+ }
+ return photoURLs.get(pic);
+}
+function releasePhotos(){
+ if(!photoURLs.size)return;
+ const used=new Set(blocks.flatMap(b=>b.pics));
+ for(const [pic,url] of photoURLs)if(!used.has(pic)){
+  URL.revokeObjectURL(url);photoURLs.delete(pic);
+ }
 }
 function previewBlock(b,geo){
- const pics=b.pics.map(pic=>{const [w,h]=picDimensions(b,pic,geo);return `<img alt="插图" src="${pic.url}" style="width:${w}pt;height:${h}pt">`}).join('');
+ const pics=b.pics.map(pic=>{const [w,h]=picDimensions(b,pic,geo);return `<img alt="插图" decoding="async" loading="lazy" src="${photoURL(pic)}" style="width:${w}pt;height:${h}pt">`}).join('');
  const row=pics?'<div class="pics">'+pics+'</div>':'';
  if(b.kind==='photo')return `<div class="picblock">${row}<div class="caption">${esc(b.caption)}</div></div>`;
  return `<div class="picblock"><table class="issue"><tr><td style="width:19%">专业：</td><td colspan="3">${esc(b.trade)}</td></tr>
@@ -24,9 +40,27 @@ function previewBlock(b,geo){
  ${pics?'<tr><td colspan="4">'+row+'</td></tr>':''}
  <tr><td colspan="4" class="desc">问题：${esc(b.problem)}</td></tr><tr><td colspan="4" class="desc">建议：${esc(b.advice)}</td></tr></table></div>`;
 }
-function render(target){
+// Only the most recent layout is retained. Fonts can settle after the initial render.
+let heights=new Map(),measuredWidth=0;
+function resetMetrics(){heights.clear();measuredWidth=0}
+const frameMarkup=new WeakMap();
+function updateSheets(pp,m,px){
+ const root=$('sheets'),g=m.geo;
+ const css=`width:${g.w*px}px;height:${g.h*px}px;padding:${g.t*px}px ${g.r*px}px ${g.b*px}px ${g.l*px}px`;
+ while(root.childElementCount>pp.length)root.lastElementChild.remove();
+ pp.forEach((parts,i)=>{
+  const markup=`<article class="paper" style="${css}">${parts.join('')}<div class="pagenum ${m.footerMode}" style="bottom:${g.footer/20+13.1}pt">第<span class="latin"> ${i+1} </span>页<span class="latin"> </span>共<span class="latin"> ${pp.length} </span>页</div></article>`;
+  let frame=root.children[i];
+  if(!frame){frame=document.createElement('div');frame.className='frame';root.appendChild(frame)}
+  if(frameMarkup.get(frame)!==markup){
+   frame.innerHTML=markup;frameMarkup.set(frame,markup);
+  }
+ });
+}
+function render(target,m=model()){
+ releasePhotos();
  const desk=$('desk'),oldY=desk.scrollTop,oldX=desk.scrollLeft;
- const m=model(),g=m.geo,px=1/15,room=(g.h-g.t-g.safeBottom)*px-.5,measure=$('measure');
+ const g=m.geo,px=layout.units.px(1),room=(g.h-g.t-g.safeBottom)*px-.5,measure=$('measure');
  $('prefix').textContent=m.stem;$('prefix').title=m.stem;
  const [year,month]=(m.date||today()).split('-');
  $('numberYear').placeholder=year;$('numberMonth').placeholder=month;
@@ -39,7 +73,15 @@ function render(target){
  $('itemcount').textContent=blocks.length?blocks.length+' 组':m.attachments.length?m.attachments.length+' 项':'选填';
  measure.style.width=g.width*px+'px';
  const pp=[[]];let used=0;
- function size(s){measure.innerHTML=s;return measure.getBoundingClientRect().height}
+ if(measuredWidth!==g.width){resetMetrics();measuredWidth=g.width}
+ const nextHeights=new Map();
+ function size(s){
+  // Offsets identify the cursor, not the geometry. Insertion earlier in the letter can change every offset.
+  const key=s.startsWith('<div data-offset=')?s.slice(s.indexOf('class=')):s;
+  let h=nextHeights.get(key)??heights.get(key);
+  if(h===undefined){measure.innerHTML=s;h=measure.getBoundingClientRect().height}
+  nextHeights.set(key,h);return h;
+ }
  function next(){if(used){pp.push([]);used=0}}
  function put(s,h=size(s)){
   if(used+h>room)next();
@@ -47,24 +89,29 @@ function render(target){
  }
  function para(s,reserve=0,offset=-1){
   let first=true;
-  const isH=isHeading(s),chars=Array.from(s);
-  const wrap=n=>'<div '+(offset>=0?'data-offset="'+offset+'" ':'')+'class="para'+(!first||isH?' head':'')+'">'+esc(chars.slice(0,n).join(''))+'</div>';
-  while(chars.length){
-   const chunk=wrap(Math.min(1200,chars.length)),h=size(chunk);
-   if(h+used+reserve<=room&&chars.length<=1200){put(chunk,h);return}
-   if(isH||(h+reserve<=room&&h<=74&&chars.length<=1200)){next();put(chunk,h);return}
+  const isH=isHeading(s);
+  let chars;
+  const wrap=text=>'<div '+(offset>=0?'data-offset="'+offset+'" ':'')+'class="para'+(!first||isH?' head':'')+'">'+esc(text)+'</div>';
+  const prefix=n=>wrap(chars.slice(0,n).join(''));
+  while(!chars||chars.length){
+   if(!chars&&s.length>1200)chars=Array.from(s);
+   const whole=!chars||chars.length<=1200;
+   const chunk=chars?prefix(1200):wrap(s),h=size(chunk);
+   if(whole&&h+used+reserve<=room){put(chunk,h);return}
+   if(isH||(whole&&h+reserve<=room&&h<=74)){next();put(chunk,h);return}
+   if(!chars)chars=Array.from(s);
    if(room-used<70){next();continue}
    let a=0,b=Math.min(chars.length,1200);
-   while(a<b){const n=Math.ceil((a+b)/2);if(size(wrap(n))<=room-used)a=n;else b=n-1}
+   while(a<b){const n=Math.ceil((a+b)/2);if(size(prefix(n))<=room-used)a=n;else b=n-1}
    if(a===chars.length&&reserve){if(h+reserve<=room&&h<180){next();continue}a=Math.max(0,a-32)}
    if(a>0&&a<chars.length){
-    let lo=0,hi=a,h0=size(wrap(a));
-    while(lo<hi){const mid=(lo+hi)>>1;if(size(wrap(mid))>=h0)hi=mid;else lo=mid+1}
+    let lo=0,hi=a,h0=size(prefix(a));
+    while(lo<hi){const mid=(lo+hi)>>1;if(size(prefix(mid))>=h0)hi=mid;else lo=mid+1}
     if(chars.length-a<19&&lo>1)a=lo-1;
     while(a>1&&/[，。！？）】、；：”》]/.test(chars[a]))a--;
    }
    if(a===0){next();continue}
-   put(wrap(a));if(offset>=0)offset+=chars.slice(0,a).join("").length;chars.splice(0,a);first=false;next();
+   put(prefix(a));if(offset>=0)offset+=chars.slice(0,a).join("").length;chars.splice(0,a);first=false;next();
   }
  }
  put(head(m));
@@ -80,7 +127,7 @@ function render(target){
  });
  for(const b of blocks){
   const html=previewBlock(b,g);
-  if(size(html)<=room)put(html);
+  const h=size(html);if(h<=room)put(html,h);
   else if(b.kind==='point'){
    put(previewBlock({...b,problem:'',advice:''},g).replace(/<tr><td colspan="4" class="desc">.*/s,'</table></div>'));
    para('问题：'+b.problem);para('建议：'+b.advice)
@@ -89,14 +136,16 @@ function render(target){
  if(endSize<room*.65)put(end,endSize);
  else{tail.forEach((s,i)=>para(s,i===tail.length-1?size(sig):0));put(sig)}
  measure.replaceChildren();
- $('sheets').innerHTML=pp.map((parts,i)=>`<div class="frame"><article class="paper" style="width:${g.w*px}px;height:${g.h*px}px;padding:${g.t*px}px ${g.r*px}px ${g.b*px}px ${g.l*px}px">${parts.join('')}<div class="pagenum ${m.footerMode}" style="bottom:${g.footer/20+13.1}pt">第<span class="latin"> ${i+1} </span>页<span class="latin"> </span>共<span class="latin"> ${pp.length} </span>页</div></article></div>`).join('');
+ heights=nextHeights;
+ updateSheets(pp,m,px);
  zoom();desk.scrollTop=oldY;desk.scrollLeft=oldX;followInput(target);countPages();
 }
 function countPages(){
  const desk=$('desk'),frames=$('sheets').children;if(!frames.length)return;
  const step=frames[0].offsetHeight+22;
  const current=Math.min(frames.length,1+Math.floor((desk.scrollTop+desk.clientHeight*.5)/step));
- $('pages').textContent='A4 · '+(frames.length>1?current+' / ':'')+frames.length+' 页';
+ const label='A4 · '+(frames.length>1?current+' / ':'')+frames.length+' 页';
+ if($('pages').textContent!==label)$('pages').textContent=label;
 }
 $('desk').addEventListener('scroll',countPages,{passive:true});
 function followInput(target){
@@ -136,8 +185,12 @@ function followInput(target){
 function zoom(){
  const page=document.querySelector('.paper');if(!page)return;
  const avail=$('desk').clientWidth-parseFloat(getComputedStyle($('desk')).paddingLeft)*2-2;
- const factor=scale||Math.min(1.14,avail/page.offsetWidth);
- document.querySelectorAll('.frame').forEach(f=>{f.style.width=page.offsetWidth*factor+'px';f.style.height=page.offsetHeight*factor+'px';f.firstChild.style.transform='scale('+factor+')'});
+ const w=page.offsetWidth,h=page.offsetHeight;
+ const factor=scale||Math.min(1.14,avail/w);
+ const root=$('sheets');
+ root.style.setProperty('--paper-width',w*factor+'px');
+ root.style.setProperty('--paper-height',h*factor+'px');
+ root.style.setProperty('--paper-scale',String(factor));
  $('zoom').textContent=Math.round(factor*100)+'%';countPages();
 }
 $('less').onclick=()=>{scale=Math.max(.25,parseInt($('zoom').textContent)/100-.1);zoom()};
@@ -146,3 +199,28 @@ $('fit').onclick=()=>{scale=0;zoom()};
 window.addEventListener('resize',zoom);
 $('look').onclick=()=>document.querySelector('.view').scrollIntoView();
 $('edit').onclick=()=>window.scrollTo(0,0);
+
+// A full check is reserved for explicit review and export, never the typing path.
+function reviewLayout(m){
+ const pages=[...document.querySelectorAll('.paper')],issues=[];
+ const text=[...$('sheets').querySelectorAll('[data-offset]')].map(n=>n.textContent).join('');
+ if(!m.subject||!m.to||!m.body.length)issues.push('请填写主题、收文单位和正文');
+ else if(text!==m.body.join(''))issues.push('正文与预览不一致');
+ if($('sheets').querySelectorAll('.offices tr').length!==m.rows.length)issues.push('表头行数有误');
+ const sign=$('sheets').querySelector('.sign');
+ if(!sign||sign.textContent!==m.sign.join('')||!pages[pages.length-1]?.contains(sign))issues.push('落款或日期不完整');
+ const g=m.geo;
+ pages.forEach((p,i)=>{
+  const footer=p.querySelector('.pagenum');
+  if(footer?.textContent.replace(/\s/g,'')!=='第'+(i+1)+'页共'+pages.length+'页')issues.push('第 '+(i+1)+' 页页码异常');
+  if(Math.abs(p.offsetWidth-layout.units.px(g.w))>1||Math.abs(p.offsetHeight-layout.units.px(g.h))>1)issues.push('页面尺寸异常');
+  if(p.scrollWidth>p.clientWidth+1||p.querySelector('.code')?.scrollWidth>layout.units.px(g.width)+1)issues.push('第 '+(i+1)+' 页内容过宽');
+  const last=footer?.previousElementSibling;
+  if(last&&last.getBoundingClientRect().bottom>footer.getBoundingClientRect().top+1)issues.push('第 '+(i+1)+' 页正文接近页码');
+ });
+ const report=$('report');
+ const fmt=v=>layout.units.mm(v).toFixed(2);
+ report.textContent=issues.length?[...new Set(issues)].slice(0,3).join('。'):'预览检查通过 · '+pages.length+' 页 · 版心宽 '+fmt(g.width)+' mm · 左右页边距 '+fmt(g.l)+' / '+fmt(g.r)+' mm。实际分页以 Word 或 WPS 为准。';
+ report.hidden=false;
+ return issues;
+}

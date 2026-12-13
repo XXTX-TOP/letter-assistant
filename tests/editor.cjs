@@ -1,0 +1,85 @@
+// Browser checks use an isolated offline context. No user drafts or real photos.
+const {chromium}=require('playwright-core');
+const {pathToFileURL}=require('node:url');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const os=require('node:os');
+const {execFileSync}=require('node:child_process');
+
+(async()=>{
+ const tmp=await fs.mkdtemp(path.join(os.tmpdir(),'letter-qa-'));
+ const browser=await chromium.launch({channel:process.argv[3]||'msedge'});
+ try{
+  const page=await browser.newPage({offline:true,viewport:{width:1420,height:950}});
+  const errors=[],prompts=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('dialog',async d=>{prompts.push(d.message());await d.accept()});
+  await page.goto(pathToFileURL(process.argv[2]).href);
+  await page.evaluate(async()=>{await songReady;await document.fonts.ready});
+  await page.evaluate(()=>{
+   function check(ok,label){if(!ok)throw Error(label)}
+   const data={subject:'关于进一步加强项目公共区域设施设备运行维护管理工作及开展现场检查的通知',
+    date:'2026-12-13',signDate:'2025-09-10',sync:false,numberYear:'2024',numberMonth:'7',
+    seq:'5',to:'示例单位',body:'一、情况\nA & B <示例>\n'+'核对标点、文字和图片。'.repeat(230)+'🌿\n末段内容。'};
+   restore(data);
+   for(const name of ['spring','november','august']){
+    $('template').value=name;$('template').dispatchEvent(new Event('input',{bubbles:true}));
+    render();const m=model();
+    check(m.no==='BFWY/HN-2024-07-005'&&m.sign.slice(-1)[0]==='2025年9月10日','date');
+    check($('sheets').querySelector('.subject').textContent==='主题：'+data.subject,'title');
+    check($('sheets').querySelector('.pagenum.'+m.footerMode),'footer');
+    const problems=reviewLayout(m);check(!problems.length,problems.join(','));
+    for(const index of [0,1100,$('body').value.length]){
+     $('body').setRangeText('新增',index,index);
+     render('body');
+     const snapshot=() => [...document.querySelectorAll('.paper')].map(p=>p.innerHTML).join('|');
+     const cached=snapshot();restore(getDraft());
+     check(snapshot()===cached,'incremental vs fresh render');
+     for(const n of document.querySelectorAll('.paper [data-offset]')){
+      check($('body').value.startsWith(n.textContent,+n.dataset.offset),'offset');
+     }
+    }
+   }
+   restore({...data,to:''});$('export').click();
+   check($('flash').textContent.includes('收文单位'),'required field');
+   restore({...data,body:'第一段\n复检正文和字库。',subject:'测试 & 复检'});
+   revision++;remember();const small=localStorage.getItem(KEY);
+   const jpeg='data:image/jpeg;base64,'+btoa(atob(logo.split(',')[1])+'x'.repeat(3300000));
+   const row={kind:'photo',caption:'大图',trade:'',drawing:'',place:'',advice:'',problem:'',
+    pics:[{url:jpeg,w:247,h:71},{url:jpeg,w:247,h:71}]};
+   blocks=[row];showBlocks();render();revision++;remember();
+   check(photoURLs.size===2&&document.querySelector('.pics img').src.startsWith('blob:'),'thumbnail');
+   check(localStorage.getItem(KEY)===small&&$('state').textContent.includes('未缓存'),'quota recovery');
+   check(validDraft(JSON.stringify(getDraft())).blocks[0].pics[1].url===jpeg,'photo loss');
+  });
+  async function save(button,file){
+   const download=page.waitForEvent('download',{timeout:15000});
+   await page.click(button);
+   await (await download).saveAs(path.join(tmp,file));
+  }
+  await save('#save','photo.json');
+  await page.evaluate(()=>{restore({});if(photoURLs.size)throw Error('photo cache leaked')});
+  await page.setInputFiles('#load',path.join(tmp,'photo.json'));
+  await page.waitForFunction(()=>document.querySelectorAll('.pics img').length===2);
+  await page.evaluate(()=>{
+   if(blocks[0].pics.some(pic=>pic.url.length<4400000))throw Error('incomplete');
+   document.querySelector('.remove').click();
+  });
+  await page.waitForFunction(()=>!photoURLs.size&&$('state').textContent==='草稿已存本机');
+  await page.reload();await page.waitForSelector('.paper');
+  assert.equal(await page.inputValue('#subject'),'测试 & 复检');
+  await page.click('#review');
+  await page.waitForFunction(()=>$('report').textContent.includes('检查通过'));
+  await save('#export','first.docx');await save('#export','repeat.docx');
+  assert.equal(prompts.filter(s=>s.includes('Letter Song')).length,1);
+  execFileSync('python3',['tests/check.py',path.join(tmp,'first.docx'),path.join(tmp,'repeat.docx')]);
+  execFileSync('python3',['-c',`from zipfile import ZipFile
+with ZipFile('first.docx') as a, ZipFile('repeat.docx') as b:
+ assert a.namelist()==b.namelist() and all(a.read(n)==b.read(n) for n in a.namelist())`],{cwd:tmp});
+  assert.deepEqual(errors,[]);
+  console.log('Templates, cursor, pagination, draft quota, photos, reload, fonts and repeated exports OK');
+ }finally{
+  await browser.close();await fs.rm(tmp,{recursive:true,force:true});
+ }
+})().catch(e=>{console.error(e);process.exitCode=1});

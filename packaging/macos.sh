@@ -17,8 +17,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>工作联系函助手</string>
 <key>CFBundleDisplayName</key><string>工作联系函助手</string>
 <key>CFBundleIdentifier</key><string>com.xxtx.letter-assistant</string>
-<key>CFBundleShortVersionString</key><string>1.1.0</string>
-<key>CFBundleVersion</key><string>4</string>
+<key>CFBundleShortVersionString</key><string>1.1.2</string>
+<key>CFBundleVersion</key><string>6</string>
 <key>CFBundleIconFile</key><string>Letter.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
@@ -29,5 +29,5 @@ PLIST
 plutil -lint "$app/Contents/Info.plist"
 codesign --force --sign - --options runtime "$app"
 codesign --verify --strict --deep "$app"
-pkgbuild --component "$app" --install-location /Applications --identifier com.xxtx.letter-assistant --version 1.1.0 dist/LetterAssistant-1.1.0-macOS-arm64.pkg
+pkgbuild --component "$app" --install-location /Applications --identifier com.xxtx.letter-assistant --version 1.1.2 dist/LetterAssistant-1.1.2-macOS-arm64.pkg
 echo "$app"

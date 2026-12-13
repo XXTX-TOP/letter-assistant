@@ -18,3 +18,17 @@ for(const override of [{numberYear:'20'},{numberMonth:'00'},{numberMonth:'13'},{
 const original=prepare(manual).d;
 assert.deepEqual(prepare(original).d,original);
 console.log('Offline engine numbering, dates, validation and round-trip OK');
+const layout=require('../src/layout.js');
+assert.equal(layout.units.emu(1440),914400);
+assert.equal(layout.units.mm(1440),25.4);
+assert.equal(layout.units.px(1440),96);
+assert.throws(()=>prepare({...issued,template:'invalid'}));
+for(const template of Object.keys(layout.profiles)){
+ for(let n=25;n<=176;n++){
+  const subject='关于'+'复'.repeat(n)+'的函';
+  const m=prepare({...issued,template,subject}).m;
+  assert.equal(m.subjectLines.join(''),'主题：'+subject);
+  assert.ok(m.subjectLines.every(t=>t.length>=3&&t.length*280<=m.geo.width));
+ }
+}
+console.log('Page dimensions and title integrity OK');

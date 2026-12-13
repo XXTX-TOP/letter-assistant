@@ -25,4 +25,5 @@ description: 为北方物业起草工作联系函、协调函、整改联系函�
 
 - 必填字符串为 subject、to、body。未指定发文日期时不填 date。手工日期格式为 YYYY-MM-DD。单独落款时用 signDate 和布尔值 sync=false。编号年份 numberYear、月份 numberMonth 和流水号 seq 均为数字字符串。例子 `"numberYear":"2025","numberMonth":"12","seq":"012"` 只改编号，未填部分跟随发文日期，流水号未填则保留手写位。
 - level 取普通、紧急、加急。attachment 每行一个附件名称，附件原件另附。经办人 agent 和 receiver 没有依据时留空。
+- Node 版可指定 template 为 spring（4、6 月）、august（8 月）、november（11 月）以采用原稿页面尺寸和对应表头页脚。沿用原软件排版时省略或用 legacy。
 - Node 版还支持 mode 取 both、one，footerMode 取 standard、high、classic。blocks 中的每组可为 `{"kind":"photo","caption":"说明","pics":[]}` 或 `{"kind":"point","trade":"专业","drawing":"图名","place":"点位","problem":"情况","advice":"建议","pics":[]}`。每组最多两张图片，使用 `{"url":"data:image/jpeg;base64,...","w":宽度,"h":高度}` 或 PNG。用程序处理用户实际提交的图片，禁止凭空编造图像或读取未授权文件。

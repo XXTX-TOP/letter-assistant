@@ -1,5 +1,6 @@
+const layout=typeof module!=='undefined'?require('./layout.js'):northLayout;
 const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
-const defaults=()=>({mode:'both',footerMode:'standard',subject:'',to:'鑫远集团长沙项目开发管理中心',numberYear:'',numberMonth:'',seq:'',date:today(),body:'',closing:'',attachment:'',org:'深圳市北方物业管理有限公司',branch:'湖南分公司',stem:'BFWY/HN',agent:'',receiver:'',salute:'auto',signDate:today()});
+const defaults=()=>({template:'legacy',mode:'both',footerMode:'standard',subject:'',to:'鑫远集团长沙项目开发管理中心',numberYear:'',numberMonth:'',seq:'',date:today(),body:'',closing:'',attachment:'',org:'深圳市北方物业管理有限公司',branch:'湖南分公司',stem:'BFWY/HN',agent:'',receiver:'',salute:'auto',signDate:today()});
 const clean=s=>String(s??'').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g,'').replace(/\r\n?/g,'\n');
 const one=s=>clean(s).replace(/[\t\n]+/g,' ').trim();
 const stripSubject=s=>one(s).replace(/^主题\s*[:：]\s*/,'');
@@ -24,12 +25,9 @@ function letterModel(d){
  const sign=[...issuer,yy+'年'+Number(mm)+'月'+Number(dd)+'日'];
  // All lines use the company name's horizontal center, even for single-digit months.
  const signWidth=Math.min(31,Math.max(10,Array.from(issuer[0]||'').length)+0.25);
- const geo=two?{w:11906,h:16838,l:1247,r:1247,t:851,b:850}:{w:11900,h:16840,l:1247,r:1247,t:851,b:816};
- geo.width=geo.w-geo.l-geo.r;
- geo.footer=({standard:510,high:992,classic:799})[d.footerMode]||510;
- geo.b=d.footerMode==='classic'?816:709;
- geo.safeBottom=Math.max(geo.b,geo.footer+535);
- return {...d,subject,two,geo,to,stem,prefix,no,greeting,rows,body,closing:body[body.length-1]===closing?'':closing,attachments,sign,signWidth,stamp:y+'.'+Number(m)+'.'+Number(day)};
+ const geo=layout.page(d);
+ const subjectLines=d.template==='legacy'?['主题：'+subject]:layout.title(subject,geo);
+ return {...d,subject,subjectLines,two,geo,to,stem,prefix,no,greeting,rows,body,closing:body[body.length-1]===closing?'':closing,attachments,sign,signWidth,stamp:y+'.'+Number(m)+'.'+Number(day)};
 }
 const col=[1199,3196,990,1278,993,1700],levels=['加急','紧急','普通'];
 const isHeading=s=>/^[一二三四五六七八九十百]+[、.．]/.test(s)&&s.length<=42;
@@ -40,6 +38,7 @@ function picDimensions(b,pic,geo){
 }
 function validateDraft(d){
  if(d?.version!==1||typeof d.sync!=='boolean'||!levels.includes(d.level)||!['both','one'].includes(d.mode)||!['auto','colon','zhi'].includes(d.salute)||!Array.isArray(d.blocks)||d.blocks.length>80)throw Error();
+ layout.apply(d);
  // v1.0.x drafts always took the number from the issue date.
  if(d.numberYear==null)d.numberYear='';
  if(d.numberMonth==null)d.numberMonth='';

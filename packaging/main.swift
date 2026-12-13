@@ -2,7 +2,7 @@ import Cocoa
 import WebKit
 
 @MainActor
-final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler {
+final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKURLSchemeHandler {
     var window: NSWindow!
     var web: WKWebView!
     let page = Bundle.main.url(forResource:"LetterAssistant",withExtension:"html")!
@@ -21,21 +21,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         let editItem = NSMenuItem();menu.addItem(editItem);editItem.submenu=edit
         NSApp.mainMenu = menu
         let config = WKWebViewConfiguration()
-        // Installed fonts stay local to this computer. No copy is included in the installer.
-        let candidates = ["/Applications/Microsoft Word.app/Contents/Resources/DFonts/Simsun.ttc",
-                          NSHomeDirectory()+"/Library/Fonts/simsun.ttc","/Library/Fonts/simsun.ttc"]
-        for path in candidates {
-            if let font=try? Data(contentsOf: URL(fileURLWithPath:path)),font.count<50000000 {
-                let js="window.letterSongData='"+font.base64EncodedString()+"';"
-                config.userContentController.addUserScript(WKUserScript(source:js,injectionTime:.atDocumentStart,forMainFrameOnly:true))
-                break
-            }
-        }
-        let latin="/Applications/Microsoft Word.app/Contents/Resources/DFonts/Calibri.ttf"
-        if let file=try? Data(contentsOf:URL(fileURLWithPath:latin)),file.count<5000000 {
-            let js="new FontFace('Letter Calibri','url(data:font/ttf;base64,"+file.base64EncodedString()+")').load().then(f=>document.fonts.add(f)).catch(()=>{});"
-            config.userContentController.addUserScript(WKUserScript(source:js,injectionTime:.atDocumentEnd,forMainFrameOnly:true))
-        }
+        config.setURLSchemeHandler(self,forURLScheme:"letterfont")
         config.userContentController.add(self,name:"saveFile")
         web=WKWebView(frame:.zero,configuration:config)
         web.uiDelegate=self
@@ -51,6 +37,33 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         NSApp.activate(ignoringOtherApps:true)
         web.loadFileURL(page,allowingReadAccessTo:page)
     }
+    // Only these two local resources are exposed. Never interpret the request as a file path.
+    func webView(_ webView:WKWebView, start task:WKURLSchemeTask) {
+        guard let url=task.request.url else {task.didFailWithError(URLError(.badURL));return}
+        let resources="/Applications/Microsoft Word.app/Contents/Resources/DFonts/"
+        let paths:[String],limit:Int
+        switch url.absoluteString {
+        case "letterfont://local/song":
+            paths=[resources+"Simsun.ttc",NSHomeDirectory()+"/Library/Fonts/simsun.ttc","/Library/Fonts/simsun.ttc"]
+            limit=50000000
+        case "letterfont://local/calibri":
+            paths=[resources+"Calibri.ttf"]
+            limit=5000000
+        default: task.didFailWithError(URLError(.unsupportedURL));return
+        }
+        for path in paths {
+            let file=URL(fileURLWithPath:path)
+            guard let size=try? file.resourceValues(forKeys:[.fileSizeKey]).fileSize, size<limit,
+                  let data=try? Data(contentsOf:file,options:.mappedIfSafe),data.count<limit else {continue}
+            let headers=["Access-Control-Allow-Origin":"null","Content-Type":"application/octet-stream","Cache-Control":"no-store"]
+            task.didReceive(HTTPURLResponse(url:url,statusCode:200,httpVersion:nil,headerFields:headers)!)
+            task.didReceive(data)
+            task.didFinish()
+            return
+        }
+        task.didFailWithError(URLError(.fileDoesNotExist))
+    }
+    func webView(_ webView:WKWebView, stop task:WKURLSchemeTask) {}
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
     func webView(_ webView:WKWebView, decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping (WKNavigationActionPolicy)->Void) {
         decisionHandler(action.request.url?.resolvingSymlinksInPath() == page.resolvingSymlinksInPath() ? .allow : .cancel)

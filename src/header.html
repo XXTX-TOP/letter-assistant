@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src letterfont:; base-uri 'none'; form-action 'none'">
 <link rel="icon" type="image/png" href="data:image/png;base64,%%BRAND%%">
 <title>工作联系函助手 · 北方物业</title>
 <style>
@@ -22,7 +22,7 @@ svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.75;fill:none;strok
 .primary:hover{background:var(--accent)}.quiet{background:none;border-color:transparent;padding:0 9px}.link{color:var(--wine);background:transparent;border:none;padding:0 5px;height:27px;font-size:13px}
 .link:hover{background:var(--soft)}.link svg{width:15px;height:15px}
 .top{height:70px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line);padding:0 26px;z-index:5;position:relative;background:white}
-.brand{display:flex;align-items:center;gap:12px;white-space:nowrap}.mark{display:grid;place-items:center;height:37px;width:37px;object-fit:contain}.mark svg{height:25px;width:25px;stroke-width:1.55}
+.brand{display:flex;align-items:center;gap:12px;white-space:nowrap}.mark{display:grid;place-items:center;height:37px;width:37px;object-fit:contain}
 h1,h2,h3,p{margin:0}h1{font-size:19px;letter-spacing:.5px;font-weight:650}
 #saved{font-size:12px;color:var(--sub);line-height:1.3;display:flex;align-items:center;gap:5px;margin-left:6px}#saved svg{width:15px;height:15px;color:#50806a}
 .actions{margin-left:auto;display:flex;align-items:center;gap:9px}
@@ -80,8 +80,8 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 .tool .fit{width:auto;gap:4px;padding:0 6px;font-size:12px}.tool span{color:#555e69;font-size:12px}
 #desk{overflow:auto;flex:1;padding:3px 22px 28px;overscroll-behavior:contain}
 #sheets{width:max-content;margin:0 auto}#measure{position:fixed;top:0;left:-9999px;visibility:hidden;pointer-events:none}
-.frame{position:relative;background:white;box-shadow:0 2px 5px #25314415,0 0 0 1px #131c290e;margin-bottom:22px}
-.paper{background:white;position:absolute;top:0;left:0;transform-origin:0 0;color:#101010;overflow:hidden}
+.frame{width:var(--paper-width);height:var(--paper-height);position:relative;background:white;box-shadow:0 2px 5px #25314415,0 0 0 1px #131c290e;margin-bottom:22px}
+.paper{transform:scale(var(--paper-scale,1));background:white;position:absolute;top:0;left:0;transform-origin:0 0;color:#101010;overflow:hidden}
 .paper,.flow{font-family:"FangSong_GB2312","OriginalSong","Letter Song","仿宋",FangSong,"仿宋_GB2312",STFangsong,"华文仿宋","Songti SC",SimSun,serif;font-size:14pt;line-height:26pt;overflow-wrap:anywhere;line-break:strict;word-break:normal}
 .song,.lettername,.code,.offices,.subject,.pagenum{font-family:"OriginalSong","宋体",SimSun,"Letter Song","Songti SC",STSong,"华文宋体",serif}
 .headrule{height:42pt;border-bottom:.75pt solid #111;display:flex;align-items:flex-start}.headrule img{width:80.9pt;height:23.3pt}
@@ -97,7 +97,7 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 .issue{font-size:12pt;line-height:19pt}.issue td{padding:4pt}.issue .desc{text-align:left;white-space:pre-wrap}
 .picblock{padding-top:9pt;text-align:center}.pics{display:flex;align-items:center;justify-content:center;gap:5pt}.pics img{object-fit:contain;max-width:100%;display:block}
 .caption{font-size:12pt;line-height:20pt;white-space:pre-wrap}
-.status{padding:10px 18px 12px;text-align:center;font-size:12px;color:#666f7c;line-height:18px;border-top:1px solid #dce0e5}
+#report{margin-top:5px;color:#25364b}#review{font-size:12px;height:auto}.status{padding:10px 18px 12px;text-align:center;font-size:12px;color:#666f7c;line-height:18px;border-top:1px solid #dce0e5}
 #flash{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);max-width:90%;width:max-content;padding:12px 18px;border-radius:9px;background:#262b34;color:white;box-shadow:0 3px 12px #0002;z-index:22;font-size:14px}
 [hidden]{display:none!important}.phone{display:none}
 @media(max-width:1120px){.top{padding:0 18px}.editor{padding:20px}.tool{padding:0 15px}#desk{padding-left:12px;padding-right:12px}}
@@ -172,8 +172,9 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 <div class="row"><button type="button" id="addPic" class="add"><svg><use href="#pic"/></svg>添加图片</button><button type="button" id="addPoint" class="add"><svg><use href="#grid"/></svg>添加问题建议表</button></div>
 <div class="hint">图片和问题建议表排在正文后、结语前。支持 JPG、PNG，可添加多组。</div>
 </div></details>
-<details id="more"><summary><svg><use href="#pen"/></svg>发文部门、经办人、落款、页脚与字体</summary>
+<details id="more"><summary><svg><use href="#pen"/></svg>原稿版式、发文部门、经办人、落款与字体</summary>
 <div class="group">
+<label class="field"><span>页面与表头</span><select id="template"><option value="legacy">通用 · 可单独调表头和页脚</option><option value="spring">4、6 月原稿 · 单行表头</option><option value="august">8 月原稿 · 双行高页脚</option><option value="november">11 月原稿 · 双行标准页脚</option></select></label>
 <label class="field"><span>公司名称</span><input id="org" maxlength="70" required></label>
 <div class="row"><label class="field"><span>分公司 / 部门</span><input id="branch" maxlength="50"></label><label class="field"><span>编号前缀</span><input id="stem" maxlength="12" required></label></div>
 <div class="row"><label class="field"><span>发文经办人</span><input id="agent" maxlength="20" placeholder="留空供手签"></label><label id="receive" class="field"><span>收文经办人</span><input id="receiver" maxlength="20" placeholder="留空供手签"></label></div>
@@ -189,9 +190,9 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 <div class="tool"><div class="navs"><b class="live">实时预览</b><span class="vert"></span><span id="pages">A4 · 1 页</span></div>
 <div class="navs"><button class="phone link" id="edit">填写</button><label class="check follow"><input type="checkbox" id="follow" checked>跟随输入</label><button id="less" title="缩小" aria-label="缩小"><svg><use href="#minus"/></svg></button><span id="zoom"></span><button id="plus" title="放大" aria-label="放大"><svg><use href="#add"/></svg></button><span class="vert"></span><button class="fit" id="fit" title="适应宽度"><svg><use href="#icon-fit"/></svg>适应宽度</button></div></div>
 <div id="desk"><div id="sheets"></div></div>
-<div class="status"><span id="songInfo">正在检查宋体</span> · 仿宋_GB2312 14 磅 · 分页以 Word 或 WPS 为准</div>
+<div class="status"><span id="songInfo">正在检查宋体</span> · 仿宋_GB2312 14 磅 · <button id="review" class="link" type="button">检查排版</button><div id="report" role="status" hidden></div></div>
 </section>
-<footer class="byline" aria-label="软件作者"><span>作者：<strong>熊世洁</strong></span><span class="email">邮箱：xxtxtop@gmail.com</span><span class="version">v1.1.0</span></footer>
+<footer class="byline" aria-label="软件作者"><span>作者：<strong>熊世洁</strong></span><span class="email">邮箱：xxtxtop@gmail.com</span><span class="version">v1.1.2</span></footer>
 </main>
 <div id="measure" class="flow" aria-hidden="true"></div>
 <div id="flash" role="status" hidden></div>

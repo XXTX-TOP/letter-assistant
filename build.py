@@ -5,7 +5,7 @@ root=Path(__file__).resolve().parent
 src=root/'src'
 dist=root/'dist'
 dist.mkdir(exist_ok=True)
-html='\n'.join((src/p).read_text(encoding='utf-8') for p in ('header.html','letter.js','preview.js','docx.js','song-face.js','song.js','editor.js'))+'\n</script>\n</body>\n</html>\n'
+html='\n'.join((src/p).read_text(encoding='utf-8') for p in ('header.html','layout.js','letter.js','preview.js','docx.js','song-face.js','song.js','editor.js'))+'\n</script>\n</body>\n</html>\n'
 for name,path in [('LOGO',src/'logo.jpg'),('BRAND',root/'packaging/brand.png'),('SONG',root/'fonts/Song.ttf'),('FANG',root/'fonts/Fang.ttf')]:
     html=html.replace('%%'+name+'%%',b64encode(path.read_bytes()).decode('ascii'))
 html=html.replace('%%EXTRA%%',json.dumps(json.loads((src/'extra.json').read_text(encoding='utf-8'))))

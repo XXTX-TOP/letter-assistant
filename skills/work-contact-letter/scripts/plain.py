@@ -19,13 +19,13 @@ def plain(source, folder):
     data = json.loads(source.read_text(encoding="utf-8-sig"))
     data.pop("format", None)
     d = dict(version=1, to="", subject="", body="", date=today, signDate="", sync=True,
-             mode="both", footerMode="standard", numberYear="", numberMonth="", seq="", level="普通",
+             template="legacy", mode="both", footerMode="standard", numberYear="", numberMonth="", seq="", level="普通",
              closing="", attachment="", org="深圳市北方物业管理有限公司", branch="湖南分公司",
              stem="BFWY/HN", agent="", receiver="", salute="auto", blocks=[], embed=True)
     for k in data:
         if k not in d or type(d[k]) is not type(data[k]):
             raise ValueError("无效字段 "+k)
-        if k in ("version","mode","footerMode","salute","blocks","embed","org","branch","stem") and data[k]!=d[k]:
+        if k in ("version","template","mode","footerMode","salute","blocks","embed","org","branch","stem") and data[k]!=d[k]:
             raise ValueError("该设置需使用 Node 版 "+k)
     d.update(data)
     if "signDate" in data and "sync" not in data:

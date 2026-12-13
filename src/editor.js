@@ -7,18 +7,29 @@ function download(blob,name){
  const a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(blob);document.body.appendChild(a);a.click();a.remove();
  setTimeout(()=>URL.revokeObjectURL(a.href),60000);
 }
-function fileName(){const m=model();return m.date.replace(/-/g,'')+(m.seq?'-'+m.seq.padStart(3,'0'):'')+'-'+Array.from(m.subject||'工作联系函').slice(0,64).join('').replace(/[\\/:*?"<>|]/g,'_').replace(/[. ]+$/,'')}
+function fileName(m=model()){return m.date.replace(/-/g,'')+(m.seq?'-'+m.seq.padStart(3,'0'):'')+'-'+Array.from(m.subject||'工作联系函').slice(0,64).join('').replace(/[\\/:*?"<>|]/g,'_').replace(/[. ]+$/,'')}
+let savedRevision=-1,failedPhotoBytes=0;
 function remember(){
  clearTimeout(storeTimer);
- try{localStorage.setItem(KEY,JSON.stringify(getDraft()));$('state').textContent='草稿已存本机'}
+ if(savedRevision===revision)return;
+ const photoBytes=blocks.reduce((s,b)=>s+b.pics.reduce((n,p)=>n+p.url.length,0),0);
+ if(failedPhotoBytes&&photoBytes>=failedPhotoBytes){
+  $('state').textContent='未缓存，请保存草稿';return;
+ }
+ try{localStorage.setItem(KEY,JSON.stringify(getDraft()));savedRevision=revision;failedPhotoBytes=0;$('state').textContent='草稿已存本机'}
  catch(e){
-  try{localStorage.removeItem(KEY)}catch(_){}
+  if(e.name==='QuotaExceededError'&&photoBytes>1024*1024)failedPhotoBytes=photoBytes;
   $('state').textContent='未缓存，请保存草稿';
-  if(!$('state').dataset.warned){$('state').dataset.warned=1;notify('浏览器存储受限或图片较大，请点“保存草稿”保留完整内容。')}
+  if(!$('state').dataset.warned){$('state').dataset.warned=1;notify('浏览器存储受限或图片较大，自动恢复时可能仍是旧稿。请点“保存草稿”保留完整内容。')}
  }
 }
 function changed(e){
  const field=e&&e.target;
+ $('report').hidden=true;
+ if(field?.id==='template'){
+  const profile=layout.profiles[field.value];
+  if(profile){$('mode').value=profile.mode;$('footerMode').value=profile.footerMode}
+ }else if(field?.id==='mode'||field?.id==='footerMode')$('template').value='legacy';
  const item=field&&field.closest('.item');
  const target=typeof e==='string'?e:item?'block:'+Array.from($('materials').children).indexOf(item):field?(field.id||field.name):'';
  if((target==='date'||target==='sync')&&$('sync').checked)$('signDate').value=$('date').value;
@@ -33,12 +44,14 @@ $('follow').onchange=()=>followInput('body');
 window.addEventListener('pagehide',()=>{if(revision)remember()});
 function ready(){if(pending){notify('图片正在载入，请稍候。');return false}return true}
 function restore(d){
+ $('report').hidden=true;
+ savedRevision=-1;failedPhotoBytes=0;resetMetrics();
  const def=defaults();
  for(const k of ids)$(k).value=d[k]??def[k];
  $('sync').checked=d.sync!==false;$('embed').checked=d.embed!==false;
  for(const el of document.querySelectorAll('[name=level]'))el.checked=el.value===(d.level||'普通');
  blocks=d.blocks||[];$('attachdetails').open=!!(blocks.length||d.attachment);$('more').open=!$('sync').checked;
- showBlocks();render();$('desk').scrollTop=0;document.querySelector('.editor').scrollTop=0;
+ cancelAnimationFrame(renderTimer);showBlocks();render();$('desk').scrollTop=0;document.querySelector('.editor').scrollTop=0;
 }
 function validDraft(s){
  const d=JSON.parse(s);
@@ -62,7 +75,7 @@ $('load').onchange=async e=>{
  try{
   const d=validDraft(await f.text());
   for(const b of d.blocks)for(const p of b.pics){const im=new Image();im.src=p.url;await im.decode();p.w=im.naturalWidth;p.h=im.naturalHeight}
-  if(!ready()||!canReplace())return;restore(d);changed();notify('已打开草稿');
+  if(!ready()||!canReplace())return;restore(d);revision++;remember();notify('已打开草稿');
  }catch(_){notify('无法读取此文件，请选择本助手保存的 .草稿.json 文件。')}
 };
 function addBlock(kind){
@@ -82,7 +95,7 @@ function showBlocks(){
   const el=document.createElement('div');el.className='item';
   const fs=b.kind==='point'?`<div class="row">${field('专业','trade',b.trade)}${field('图纸点位','place',b.place)}</div>${field('图纸名称','drawing',b.drawing)}${field('问题','problem',b.problem,true)}${field('建议','advice',b.advice,true)}`:field('图片说明（选填）','caption',b.caption);
   el.innerHTML=`<div class="labelrow"><strong>${i+1} · ${b.kind==='point'?'问题建议表':'现场图片'}</strong><div class="actions2">${i?'<button type="button" class="link up">上移</button>':''}<button type="button" class="link remove">移除</button></div></div>${fs}
-  <div class="thumbs">${b.pics.map((p,j)=>`<div class="thumb"><img alt="图片 ${j+1}" src="${p.url}"><button type="button" data-index="${j}" aria-label="移除第${j+1}张图">×</button></div>`).join('')}</div><input type="file" hidden accept="image/jpeg,image/png" multiple><button class="pick" type="button" ${b.pics.length===2?'hidden':''}>选择图片（本组最多两张）</button>`;
+  <div class="thumbs">${b.pics.map((p,j)=>`<div class="thumb"><img alt="图片 ${j+1}" decoding="async" loading="lazy" src="${photoURL(p)}"><button type="button" data-index="${j}" aria-label="移除第${j+1}张图">×</button></div>`).join('')}</div><input type="file" hidden accept="image/jpeg,image/png" multiple><button class="pick" type="button" ${b.pics.length===2?'hidden':''}>选择图片（本组最多两张）</button>`;
   el.querySelectorAll('[data-k]').forEach(input=>input.oninput=()=>{b[input.dataset.k]=input.value});
   el.querySelector('.remove').onclick=()=>{if((b.pics.length||b.problem||b.advice||b.caption||b.trade||b.place||b.drawing)&&!confirm('移除这一组和组内图片吗？'))return;blocks.splice(i,1);showBlocks();changed()};
   if(i)el.querySelector('.up').onclick=()=>{blocks.splice(i,1);blocks.splice(i-1,0,b);showBlocks();changed()};
@@ -126,9 +139,14 @@ $('useToday').onclick=()=>{$('date').value=today();changed('date')};
 $('seq').onblur=()=>{if(/^\d{1,2}$/.test($('seq').value)){$('seq').value=$('seq').value.padStart(3,'0');changed()}};
 $('subject').addEventListener('input',()=>{$('subject').style.height='42px';$('subject').style.height=Math.min(130,$('subject').scrollHeight+2)+'px'});
 $('entry').onsubmit=e=>e.preventDefault();
+$('review').onclick=async()=>{
+ await songReady;await document.fonts.ready;
+ render();reviewLayout(model());
+};
+let allowFallback=false;
 $('export').onclick=async()=>{
  if(!ready())return;
- render();const m=model();
+ const m=model();
  const req=[['subject',m.subject],['to',m.to],['body',m.body.length],['org',one(m.org)],['stem',one(m.stem).replace(/-+$/,'')]];
  for(const [k,ok] of req)if(!ok){if($('more').contains($(k)))$('more').open=true;$(k).focus();notify('请先填写'+({subject:'函件主题',to:'收文单位',body:'正文',org:'公司名称',stem:'编号前缀'})[k]+'。');return}
  if($('more').querySelector(':invalid'))$('more').open=true;
@@ -139,14 +157,28 @@ $('export').onclick=async()=>{
    $('attachdetails').open=true;$('materials').children[i].scrollIntoView({block:'center'});notify('请补全第 '+(i+1)+' 组的图片或问题与建议，也可以移除该组。');return
   }
  }
- const name=fileName()+'.docx',btn=$('export'),html=btn.innerHTML;
+ const name=fileName(m)+'.docx',btn=$('export'),html=btn.innerHTML;
  btn.disabled=true;btn.textContent='正在生成…';
- try{const blob=await docx(m);download(blob,name);remember();notify(m.seq?'已生成 Word 文件，请核对签发信息与分页。':'已生成 Word 文件，流水号留空供补填。')}
+ try{
+  const snapshot=revision;
+  await songReady;await document.fonts.ready;
+  if(snapshot!==revision)return notify('内容已变动，请重新导出。');
+  cancelAnimationFrame(renderTimer);render('',m);
+  const issues=reviewLayout(m);
+  if(issues.length)return notify(issues[0]+'，请检查排版后再导出。');
+  if(m.embed&&!nativeSong&&!allowFallback){
+   if(!confirm('未加载可嵌入的 SimSun 宋体。使用内置备用宋体 Letter Song 导出吗？取消后可选择本机宋体。'))return;
+   allowFallback=true;
+  }
+  const blob=await docx(m);download(blob,name);remember();notify(m.seq?'已生成 Word 文件，请核对签发信息与分页。':'已生成 Word 文件，流水号留空供补填。')}
  catch(err){notify('生成失败，请先保存草稿，并检查图片是否完整。');console.error(err)}finally{btn.disabled=false;btn.innerHTML=html}
 };
 window.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();$('save').click()}});
 let initial={};
 try{const data=localStorage.getItem(KEY);if(data){initial=validDraft(data);$('state').textContent='已恢复本机草稿'}}catch(_){$('state').textContent='请手动保存草稿'}
 restore(initial);
-loadSong();
-if(document.fonts)document.fonts.ready.then(()=>render());
+const songReady=loadSong();
+if(document.fonts){
+ const fontsChanged=()=>{resetMetrics();render()};
+ document.fonts.addEventListener('loadingdone',fontsChanged);
+}

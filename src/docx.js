@@ -1,8 +1,28 @@
 // Create a standard OOXML package locally. ZIP store mode keeps photos as supplied.
 const encoder=new TextEncoder();
-const from64=url=>Uint8Array.from(atob(url.slice(url.indexOf(',')+1)),c=>c.charCodeAt(0));
+function from64(url){
+ const base64=url.slice(url.indexOf(',')+1);
+ if(typeof Uint8Array.fromBase64==='function')return Uint8Array.fromBase64(base64);
+ const raw=atob(base64),data=new Uint8Array(raw.length);
+ for(let i=0;i<raw.length;i++)data[i]=raw.charCodeAt(i);
+ return data;
+}
 function makeDocx({esc,col,isHeading,picDimensions,levels},{logo,extra,footerXml,readFont}){
 const crcTable=Uint32Array.from({length:256},(_,i)=>{let v=i;for(let j=0;j<8;j++)v=v&1?0xedb88320^(v>>>1):v>>>1;return v>>>0});
+// Embedded faces are immutable after obfuscation. New faces get a new key.
+const packedFonts=new WeakMap();
+async function zipPayload(data,compress){
+ let c=-1;
+ for(let i=0;i<data.length;i++)c=crcTable[(c^data[i])&255]^(c>>>8);
+ if(compress&&typeof CompressionStream!=='undefined'){
+  try{
+   const stream=new Blob([data]).stream().pipeThrough(new CompressionStream('deflate'));
+   const bytes=new Uint8Array(await new Response(stream).arrayBuffer());
+   return {c,method:8,packed:bytes.subarray(2,bytes.length-4)};
+  }catch(_){}
+ }
+ return {c,method:0,packed:data};
+}
 async function zip(files){
  const parts=[],dir=[];let offset=0,dirSize=0;
  const now=new Date(),dt=((Math.max(1980,now.getFullYear())-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate(),tm=(now.getHours()<<11)|(now.getMinutes()<<5)|(now.getSeconds()>>1);
@@ -12,15 +32,13 @@ async function zip(files){
  }
  for(const [path,src] of files){
   const name=encoder.encode(path),data=typeof src==='string'?encoder.encode(src):src;
-  let c=-1;for(let i=0;i<data.length;i++)c=crcTable[(c^data[i])&255]^(c>>>8);
-  let method=0,packed=data;
-  if(path.endsWith('.odttf')&&typeof CompressionStream!=='undefined'){
-   try{
-    const stream=new Blob([data]).stream().pipeThrough(new CompressionStream('deflate'));
-    const encoded=new Uint8Array(await new Response(stream).arrayBuffer());
-    packed=encoded.subarray(2,encoded.length-4);method=8;
-   }catch(_){}
+  const fontFile=path.endsWith('.odttf');
+  let payload=fontFile&&packedFonts.get(data);
+  if(!payload){
+   payload=await zipPayload(data,fontFile);
+   if(fontFile)packedFonts.set(data,payload);
   }
+  const {c,method,packed}=payload;
   const common=[20,2048,method,tm,dt,[~c],[packed.length],[data.length],name.length,0];
   const local=pack([0x04034b50],...common),central=pack([0x02014b50],20,...common,0,0,0,[0],[offset]);
   parts.push(local,name,packed);dir.push(central,name);offset+=local.length+name.length+packed.length;dirSize+=central.length+name.length;
@@ -33,7 +51,7 @@ const rels=rs=>xml+'<Relationships xmlns="http://schemas.openxmlformats.org/pack
 function font(name,size,extra=''){
  return `<w:rPr><w:rFonts w:ascii="${name}" w:hAnsi="${name}" w:eastAsia="${name}" w:cs="${name}" w:hint="eastAsia"/>${extra.includes('b')?'<w:b/>':''}<w:color w:val="000000"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/>${extra.includes('u')?'<w:u w:val="single"/>':''}<w:lang w:val="en-US" w:eastAsia="zh-CN"/></w:rPr>`;
 }
-const fbody=font('仿宋',28),ftable=font('宋体',21),fissue=font('仿宋',24);
+const fbody=font('仿宋_GB2312',28),ftable=font('宋体',21),fissue=font('仿宋_GB2312',24);
 const supplement=new Set(extra);
 const baseRun=(s,f=fbody)=>'<w:r>'+f+'<w:t xml:space="preserve">'+esc(s).replace(/\n/g,'</w:t><w:br/><w:t xml:space="preserve">')+'</w:t></w:r>';
 function run(s,f=fbody){
@@ -41,13 +59,13 @@ function run(s,f=fbody){
  let prev=false,part='',out='';
  for(const ch of s){
   const fallback=supplement.has(ch);
-  if(fallback!==prev&&part){out+=baseRun(part,prev?f.replace(/仿宋/g,'宋体'):f);part=''}
+  if(fallback!==prev&&part){out+=baseRun(part,prev?f.replace(/仿宋_GB2312/g,'宋体'):f);part=''}
   prev=fallback;part+=ch;
  }
- return out+baseRun(part,prev?f.replace(/仿宋/g,'宋体'):f)
+ return out+baseRun(part,prev?f.replace(/仿宋_GB2312/g,'宋体'):f)
 }
-function p(inner,{line=520,indent=0,left=0,align='left',before=0,after=0,keep=false,together=false,auto=false,border='',f=fbody}={}){
- return `<w:p><w:pPr>${keep?'<w:keepNext/>':''}${together?'<w:keepLines/>':''}<w:widowControl/>${border}<w:kinsoku/><w:wordWrap/><w:autoSpaceDE w:val="0"/><w:autoSpaceDN w:val="0"/><w:snapToGrid w:val="0"/><w:spacing w:before="${before}" w:after="${after}" w:line="${line}" w:lineRule="${auto?'atLeast':'exact'}"/><w:ind w:left="${left}" w:firstLine="${indent}"/><w:jc w:val="${align}"/>${f}</w:pPr>${inner}</w:p>`;
+function p(inner,{line=520,indent=0,left=0,align='left',before=0,after=0,keep=false,together=false,auto=false,tabs='',border='',f=fbody}={}){
+ return `<w:p><w:pPr>${keep?'<w:keepNext/>':''}${together?'<w:keepLines/>':''}<w:widowControl/>${border}${tabs}<w:kinsoku/><w:wordWrap/><w:autoSpaceDE w:val="0"/><w:autoSpaceDN w:val="0"/><w:snapToGrid w:val="0"/><w:spacing w:before="${before}" w:after="${after}" w:line="${line}" w:lineRule="${auto?'atLeast':'exact'}"/><w:ind w:left="${left}" w:firstLine="${indent}"/><w:jc w:val="${align}"/>${f}</w:pPr>${inner}</w:p>`;
 }
 const textP=(s,opts={})=>p(run(s,opts.f),opts);
 function table(widths,rows,height=0,margin=60){
@@ -97,10 +115,12 @@ return function docx(m,nativeSong=null){
  const fsmall=font('宋体',10);
  parts.push(p(imageRun(logo,1027430/12700,295910/12700),{line:680,auto:true,keep:true,f:fsmall,border:'<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="6" w:color="000000"/></w:pBdr>'}));
  parts.push(textP('工作联系函',{f:font('宋体',44),align:'center',line:700,before:160,keep:true}));
- const meta=run('文件编号:',ftable)+run(m.no,font('宋体',20))+run('  紧急程度：',ftable)+levels.map(l=>run(l===m.level?'☑':'□',font('Segoe UI Symbol',21))+run(l+' ',ftable)).join('')+run('         发文时间'+m.stamp,ftable);
- parts.push(p(meta,{line:460,keep:true,f:ftable,align:'left'}));
+ const tabs='<w:tabs><w:tab w:val="center" w:pos="'+Math.round(g.width/2)+'"/><w:tab w:val="right" w:pos="'+g.width+'"/></w:tabs>';
+ const tab='<w:r><w:tab/></w:r>';
+ const meta=run('文件编号:',ftable)+run(m.no,font('宋体',20))+tab+run('紧急程度：',ftable)+levels.map(l=>run(l===m.level?'☑':'□',font('Segoe UI Symbol',21))+run(l+' ',ftable)).join('')+tab+run('发文时间'+m.stamp,ftable);
+ parts.push(p(meta,{line:460,keep:true,f:ftable,tabs}));
  parts.push(table(col,m.rows.map(row=>row.map(s=>[s.split('\n').map(t=>textP(t,{f:ftable,align:'center',line:340})).join('')])),813));
- parts.push(textP('主题：'+m.subject,{f:font('宋体',28,'bu'),keep:true,together:true,before:100,after:60}),textP(m.greeting,{keep:true,together:true}));
+ parts.push(p(m.subjectLines.map(s=>run(s,font('宋体',28,'bu'))).join('<w:r><w:br/></w:r>'),{f:font('宋体',28,'bu'),keep:true,together:true,before:100,after:60}),textP(m.greeting,{keep:true,together:true}));
  const body=(s,keep=false)=>textP(s,{indent:isHeading(s)?0:560,align:'both',keep:keep||isHeading(s),together:isHeading(s)});
  m.body.forEach((s,i)=>parts.push(body(s,i===m.body.length-1&&!m.blocks.length)));
  for(const block of m.blocks){
@@ -125,7 +145,7 @@ return function docx(m,nativeSong=null){
  for(const s of m.attachments)parts.push(body(s,true));
  // One centered paragraph keeps company, branch and date on the same axis and page.
  parts.push(textP(m.sign.join('\n'),{line:480,align:'center',left:Math.max(0,g.width-Math.round(280*m.signWidth)),together:true,before:520}));
- const sect=`<w:sectPr><w:footerReference w:type="default" r:id="rId2"/><w:pgSz w:w="${g.w}" w:h="${g.h}"/><w:pgMar w:top="${g.t}" w:right="${g.r}" w:bottom="${g.b}" w:left="${g.l}" w:header="720" w:footer="${g.footer}" w:gutter="0"/></w:sectPr>`;
+ const sect=`<w:sectPr><w:footerReference w:type="default" r:id="rId2"/><w:pgSz w:w="${g.w}" w:h="${g.h}"/><w:pgMar w:top="${g.t}" w:right="${g.r}" w:bottom="${g.b}" w:left="${g.l}" w:header="${g.header}" w:footer="${g.footer}" w:gutter="0"/></w:sectPr>`;
  files.push(['word/document.xml',xml+`<w:document xmlns:w="${wns}" xmlns:r="${rns}" xmlns:wp="${dns}wordprocessingDrawing" xmlns:a="${dns}main" xmlns:pic="${dns}picture"><w:body>${parts.join('')}${sect}</w:body></w:document>`]);
  const classic=m.footerMode==='classic';
  const western=classic?'Helvetica Neue':'Calibri',eastern=classic?'Arial Unicode MS':'宋体',fs=classic?16:18;
@@ -138,18 +158,8 @@ return function docx(m,nativeSong=null){
  // Keep both the original DrawingML page-number box and its VML fallback.
  files.push(['word/footer1.xml',xml+footerXml.split('%%FIELDS%%').join(footer)]);
  files.push(['word/styles.xml',xml+`<w:styles xmlns:w="${wns}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${fbody}</w:style><w:style w:type="paragraph" w:styleId="Footer"><w:name w:val="footer"/><w:basedOn w:val="Normal"/><w:pPr><w:snapToGrid w:val="0"/><w:jc w:val="left"/></w:pPr>${ffoot}</w:style></w:styles>`]);
- files.push(['word/settings.xml',xml+`<w:settings xmlns:w="${wns}"><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`]);
- if(!m.embed){
-  for(const file of files)if(typeof file[1]==='string')file[1]=file[1].replace(/<w:rFonts [^>]*\/>/g,t=>t.replace(/"仿宋"/g,'"仿宋_GB2312"'));
- }
- if(m.embed){
-  for(const file of files){
-   if(typeof file[1]!=='string')continue;
-   file[1]=file[1].replace(/<w:rFonts [^>]*\/>/g,t=>t.replace(/"仿宋"/g,'"仿宋_GB2312"'));
-   if(file[0]==='word/settings.xml')file[1]=file[1].replace('<w:compat>','<w:embedTrueTypeFonts/><w:compat>');
-  }
-  addFonts(files,links,nativeSong);
- }
+ files.push(['word/settings.xml',xml+`<w:settings xmlns:w="${wns}">${m.embed?'<w:embedTrueTypeFonts/>':''}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`]);
+ if(m.embed)addFonts(files,links,nativeSong);
  files.push(['_rels/.rels',rels([[1,'officeDocument','word/document.xml']])],['word/_rels/document.xml.rels',rels(links)]);
  const types=[['document','document.main'],['styles','styles'],['footer1','footer'],['settings','settings']];
  if(m.embed)types.push(['fontTable','fontTable']);
