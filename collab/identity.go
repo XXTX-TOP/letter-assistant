@@ -39,11 +39,16 @@ func randomHex(n int) string {
 	return hex.EncodeToString(b)
 }
 func validHex(s string, length int) bool {
-	if len(s) != length || s != strings.ToLower(s) {
+	if len(s) != length || length%2 != 0 {
 		return false
 	}
-	_, err := hex.DecodeString(s)
-	return err == nil
+	for i := 0; i < len(s); i++ {
+		b := s[i]
+		if (b < '0' || b > '9') && (b < 'a' || b > 'f') {
+			return false
+		}
+	}
+	return true
 }
 func digest(b []byte) string     { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
 func tag(room, id string) string { return digest([]byte(protocol + "|" + room + "|" + id)) }

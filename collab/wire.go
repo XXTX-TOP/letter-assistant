@@ -37,6 +37,8 @@ type person struct {
 	Host  bool   `json:"host,omitempty"`
 }
 type packet struct {
+	Media  bool            `json:"media,omitempty"`
+	Binary []byte          `json:"-"`
 	Type   string          `json:"type"`
 	Room   string          `json:"room,omitempty"`
 	Name   string          `json:"name,omitempty"`
@@ -76,13 +78,16 @@ func deflatePacket(buf *bytes.Buffer, raw []byte) error {
 	return nil
 }
 func encode(msg packet) ([]byte, error) {
+	if msg.Type == "chunk" {
+		return encodePiece(msg)
+	}
 	raw, err := json.Marshal(msg)
 	if err != nil || len(raw) > maxPlain {
 		return nil, errProtocol
 	}
 	flags := byte(0)
 	body := raw
-	if len(raw) >= 2048 && msg.Type != "chunk" {
+	if len(raw) >= 2048 {
 		var buf bytes.Buffer
 		if err = deflatePacket(&buf, raw); err != nil {
 			return nil, err
@@ -110,12 +115,15 @@ func readPacket(r io.Reader, paired func() bool) (packet, int, error) {
 		return packet{}, 0, err
 	}
 	n := binary.BigEndian.Uint32(head[1:])
-	if n < 2 || n > maxPacket || head[0] > 1 || (!paired() && (n > 1024 || head[0] != 0)) {
+	if n < 2 || n > maxPacket || head[0] > 2 || head[0] == 2 && (n <= pieceHeader || n > pieceHeader+pieceSize) || (!paired() && (n > 1024 || head[0] != 0)) {
 		return packet{}, 0, errProtocol
 	}
 	raw := make([]byte, n)
 	if _, err := io.ReadFull(r, raw); err != nil {
 		return packet{}, 0, err
+	}
+	if head[0] == 2 {
+		return decodePiece(raw)
 	}
 	if head[0] == 1 {
 		src := bytes.NewReader(raw)
@@ -128,7 +136,7 @@ func readPacket(r io.Reader, paired func() bool) (packet, int, error) {
 		}
 	}
 	var m packet
-	if err := json.Unmarshal(raw, &m); err != nil || m.Type == "" {
+	if err := json.Unmarshal(raw, &m); err != nil || m.Type == "" || m.Type == "chunk" {
 		return packet{}, 0, errProtocol
 	}
 	return m, int(n) + len(head), nil
@@ -137,6 +145,8 @@ func readPacket(r io.Reader, paired func() bool) (packet, int, error) {
 // Each socket owns one writer and one reader. A bounded queue isolates
 // slow participants. Receivers use a revision hash to resume after a drop.
 type link struct {
+	requested                   string
+	offset                      uint64
 	session                     string
 	id                          string
 	peer                        person
@@ -250,7 +260,9 @@ func (c *link) readLoop(ctx context.Context, receiver chan<- incoming) {
 			count = 0
 			volume = 0
 		}
-		volume += n
+		if msg.Type != "chunk" {
+			volume += n
+		}
 		count++
 		if count > 256 || volume > 16<<20 {
 			err = errProtocol

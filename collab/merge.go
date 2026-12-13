@@ -209,6 +209,9 @@ func merge(base, local, remote *document) (*document, []conflict, error) {
 	if base == nil || local == nil || remote == nil || base.kind != local.kind || base.kind != remote.kind {
 		return nil, nil, errTemplate
 	}
+	if base.attach.layout != local.attach.layout || base.attach.layout != remote.attach.layout {
+		return nil, nil, errAttachment
+	}
 	if same(local, remote) || same(base, local) {
 		return remote, nil, nil
 	}

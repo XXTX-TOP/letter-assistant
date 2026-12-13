@@ -22,7 +22,7 @@ const maxChanges = 2048
 const maxDepth = 13
 
 var errDraft = errors.New("协作文稿格式不符或超过 2 MB，请保留本机草稿。")
-var errAttachment = errors.New("当前协作仅支持文字和表格。带现场图片或附页的文稿请保存到本机。")
+var errAttachment = errors.New("协作附图信息不完整或发生变化，已保留本机稿。请核对格式、大小和点位后重新共享。")
 var errTemplate = errors.New("协作期间不能换文种或合同类型，请先结束协作。")
 
 type document struct {
@@ -30,6 +30,7 @@ type document struct {
 	raw    json.RawMessage
 	hash   string
 	kind   string
+	attach manifest
 }
 
 func parseJSON(b []byte) (any, error) {
@@ -52,7 +53,7 @@ func readDoc(raw []byte) (*document, error) {
 	data, _ := tree.(map[string]any)
 	return sealDoc(data)
 }
-func checkTree(x any, depth int, n *int) error {
+func checkTree(x any, depth int, n *int, parent string) error {
 	*n++
 	if depth > maxDepth || *n > 70000 {
 		return errDraft
@@ -66,12 +67,10 @@ func checkTree(x any, depth int, n *int) error {
 			if len(k) > 144 || k == "" || label(k, 144) != k || strings.ContainsAny(k, "/\\") || k == "__proto__" || k == "constructor" || k == "prototype" || k == "url" || k == "path" {
 				return errDraft
 			}
-			if k == "blocks" || k == "photos" || k == "pics" {
-				if a, ok := v.([]any); !ok || len(a) > 0 {
-					return errAttachment
-				}
+			if k == "blocks" && depth != 0 || k == "photos" && (depth != 1 || parent != "sheet") || k == "pics" && (depth != 2 || parent != "blocks") {
+				return errAttachment
 			}
-			if e := checkTree(v, depth+1, n); e != nil {
+			if e := checkTree(v, depth+1, n, k); e != nil {
 				return e
 			}
 		}
@@ -80,7 +79,7 @@ func checkTree(x any, depth int, n *int) error {
 			return errDraft
 		}
 		for _, v := range q {
-			if e := checkTree(v, depth+1, n); e != nil {
+			if e := checkTree(v, depth+1, n, parent); e != nil {
 				return e
 			}
 		}
@@ -103,7 +102,7 @@ func sealDoc(data map[string]any) (*document, error) {
 		return nil, errDraft
 	}
 	count := 0
-	if e := checkTree(data, 0, &count); e != nil {
+	if e := checkTree(data, 0, &count, ""); e != nil {
 		return nil, e
 	}
 	kind := ""
@@ -131,11 +130,15 @@ func sealDoc(data map[string]any) (*document, error) {
 	default:
 		return nil, errDraft
 	}
+	att, e := inspectAttachments(data)
+	if e != nil {
+		return nil, e
+	}
 	b, e := json.Marshal(data)
 	if e != nil || len(b) > maxDocument {
 		return nil, errDraft
 	}
-	return &document{data, b, digest(b), kind}, nil
+	return &document{data, b, digest(b), kind, att}, nil
 }
 func same(a, b *document) bool { return a != nil && b != nil && a.hash == b.hash }
 
@@ -407,12 +410,18 @@ func applyPatch(base *document, raw json.RawMessage) (*document, error) {
 	if e != nil {
 		return nil, e
 	}
+	if next.attach.layout != base.attach.layout {
+		return nil, errAttachment
+	}
 	if next.kind != base.kind {
 		return nil, errTemplate
 	}
 	return next, nil
 }
 func delta(from, to *document) (json.RawMessage, error) {
+	if from.attach.layout != to.attach.layout {
+		return nil, errAttachment
+	}
 	if from.kind != to.kind {
 		return nil, errTemplate
 	}

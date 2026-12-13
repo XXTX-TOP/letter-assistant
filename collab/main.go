@@ -71,6 +71,8 @@ func (s *session) status() {
 }
 func (s *session) do(c command) error {
 	switch c.Cmd {
+	case "fetch":
+		return s.fetch(c)
 	case "join":
 		return s.join(c.Key)
 	case "confirm":
@@ -220,7 +222,9 @@ func run(folder string, in io.Reader, out io.Writer) {
 	s := newSession(ctx, device, emit)
 	defer s.close()
 	if e = s.begin(first); e == nil {
-		e = s.connectNetwork(primaryNetworks())
+		if e = s.seed(lines); e == nil {
+			e = s.connectNetwork(primaryNetworks())
+		}
 	}
 	if e != nil {
 		s.warn(e)

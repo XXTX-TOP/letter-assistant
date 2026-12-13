@@ -92,6 +92,9 @@ func (s *session) edit(cmd command) error {
 	if e != nil {
 		return e
 	}
+	if next.attach.layout != s.working.attach.layout {
+		return errAttachment
+	}
 	if next.kind != s.working.kind {
 		return errTemplate
 	}
@@ -226,6 +229,9 @@ func (s *session) serve(p *link, m packet) error {
 	if p.ready {
 		return errProtocol
 	}
+	if s.confirmed.attach.layout != "" && !m.Media {
+		return p.send(packet{Type: "media-required"})
+	}
 	sent := false
 	if m.Base > 0 && validHex(m.Hash, 64) && s.grants[p.peer.ID] == p.peer.Name && p.resuming {
 		if recent, ok := s.history.since(m.Base, m.Hash, s.rev, s.confirmed.hash); ok {
@@ -257,6 +263,8 @@ func (s *session) hostPacket(p *link, m packet) error {
 		return errProtocol
 	}
 	switch m.Type {
+	case "want":
+		return s.offerPiece(p, m)
 	case "focus":
 		if m.Field != "" && label(m.Field, 60) != m.Field {
 			return errProtocol
@@ -295,6 +303,9 @@ func (s *session) acceptSnapshot(m packet) error {
 	if e != nil || next.hash != m.Hash {
 		return errProtocol
 	}
+	if next.attach.layout != "" && !s.media || s.confirmed != nil && s.confirmed.attach.layout != next.attach.layout {
+		return errAttachment
+	}
 	if s.confirmed == nil {
 		s.startDocument(next, m.Rev)
 		return nil
@@ -324,6 +335,15 @@ func (s *session) guestPacket(p *link, m packet) error {
 		return errProtocol
 	}
 	switch m.Type {
+	case "media-required":
+		if p.ready || p.received || s.media {
+			return errProtocol
+		}
+		s.drop(p, true)
+		s.warn(errors.New("此文稿含附页或照片，本机版本暂不支持，未接收共享内容。"))
+		return nil
+	case "chunk":
+		return s.takePiece(p, m)
 	case "snapshot":
 		if p.ready || p.received {
 			return errProtocol

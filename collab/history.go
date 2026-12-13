@@ -92,6 +92,7 @@ func (j *journal) undo(token, own string, current *document) (*document, []confl
 }
 
 var fieldNames = map[string]string{
+	"blocks": "附页", "caption": "照片说明", "trade": "专业", "drawing": "图纸名称", "problem": "问题", "advice": "建议",
 	"body": "正文", "subject": "主题", "title": "标题", "to": "收文对象", "host": "主持人", "date": "日期", "theme": "议题", "signDate": "落款日期",
 	"venue": "会议地点", "seq": "编号", "number": "文件编号", "level": "紧急程度", "attendees": "参会人员", "excused": "请假人员", "clock": "时间",
 	"agent": "经办人", "receiver": "收件人", "org": "公司", "branch": "分公司", "dept": "部门", "closing": "结语", "issuer": "署名单位",

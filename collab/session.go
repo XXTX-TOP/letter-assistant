@@ -11,6 +11,9 @@ import (
 )
 
 type command struct {
+	Media  bool            `json:"media"`
+	Offset uint64          `json:"offset"`
+	Body   []byte          `json:"bytes"`
 	Cmd    string          `json:"cmd"`
 	Name   string          `json:"name"`
 	Key    string          `json:"key"`
@@ -28,6 +31,8 @@ type connected struct {
 }
 
 type session struct {
+	media             bool
+	assets            map[string][]byte
 	ctx               context.Context
 	cancel            context.CancelFunc
 	emit              func(event)
@@ -73,12 +78,16 @@ func (s *session) begin(cmd command) error {
 	if label(cmd.Name, 24) == "" || cmd.Name != label(cmd.Name, 24) {
 		return errors.New("请填入 1 至 24 个字的协作显示名。")
 	}
+	s.media = cmd.Media
 	s.me = person{ID: s.device.id, Name: cmd.Name, Host: cmd.Cmd == "host"}
 	switch cmd.Cmd {
 	case "host":
 		d, e := readDoc(cmd.Draft)
 		if e != nil {
 			return e
+		}
+		if d.attach.layout != "" && !s.media {
+			return errAttachment
 		}
 		s.mode = "host"
 		s.room = randomHex(16)
@@ -314,7 +323,7 @@ func (s *session) activate(p *link) {
 	p.active.Store(true)
 	if !s.me.Host {
 		s.remoteName = p.peer.Name
-		msg := packet{Type: "sync"}
+		msg := packet{Type: "sync", Media: s.media}
 		if s.confirmed != nil {
 			msg.Base = s.rev
 			msg.Hash = s.confirmed.hash
