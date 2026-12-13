@@ -44,7 +44,8 @@ private func fingerprint(_ url:URL,folder:Bool=false)throws->String {
 }
 
 private enum SyncKey {
-    static let service="com.xxtx.letter-assistant.drive.v1"
+    static let service=Bundle.main.bundleIdentifier=="com.xxtx.letter-assistant.preview"
+        ? "com.xxtx.letter-assistant.preview.drive.v1" : "com.xxtx.letter-assistant.drive.v1"
     static func code(_ key:SymmetricKey,_ tag:String)->Data {
         Data(HMAC<SHA256>.authenticationCode(for:Data(tag.utf8),using:key))
     }

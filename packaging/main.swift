@@ -23,7 +23,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         menu.addItem(first)
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "关于工作联系函助手", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
-        updates.add(to: appMenu)
+        let preview=Bundle.main.bundleIdentifier=="com.xxtx.letter-assistant.preview"
+        if !preview {updates.add(to: appMenu)}
         appMenu.addItem(withTitle: "退出工作联系函助手", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         first.submenu = appMenu
         let edit = NSMenu(title:"编辑")
@@ -56,7 +57,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         let screen=NSScreen.main?.visibleFrame.size ?? NSSize(width:1280,height:800)
         let rect=NSRect(x:0,y:0,width:min(1460,screen.width*0.95),height:min(1010,screen.height*0.91))
         window=NSWindow(contentRect:rect,styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
-        window.title="工作联系函助手"
+        window.title=preview ? "工作联系函助手 · 预览版" : "工作联系函助手"
         window.delegate=self
         window.minSize=NSSize(width:860,height:590)
 #if compiler(>=6.2)
