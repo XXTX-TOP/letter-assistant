@@ -21,6 +21,16 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         let editItem = NSMenuItem();menu.addItem(editItem);editItem.submenu=edit
         NSApp.mainMenu = menu
         let config = WKWebViewConfiguration()
+        // Installed fonts stay local to this computer. No copy is included in the installer.
+        let candidates = ["/Applications/Microsoft Word.app/Contents/Resources/DFonts/Simsun.ttc",
+                          NSHomeDirectory()+"/Library/Fonts/simsun.ttc","/Library/Fonts/simsun.ttc"]
+        for path in candidates {
+            if let font=try? Data(contentsOf: URL(fileURLWithPath:path)),font.count<50000000 {
+                let js="window.letterSongData='"+font.base64EncodedString()+"';"
+                config.userContentController.addUserScript(WKUserScript(source:js,injectionTime:.atDocumentStart,forMainFrameOnly:true))
+                break
+            }
+        }
         config.userContentController.add(self,name:"saveFile")
         web=WKWebView(frame:.zero,configuration:config)
         web.uiDelegate=self

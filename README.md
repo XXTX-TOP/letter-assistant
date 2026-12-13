@@ -10,9 +10,9 @@
 
 | 电脑 | 下载文件 | 运行环境 |
 | --- | --- | --- |
-| Mac M1、M2、M3、M4 | `LetterAssistant-1.0.0-macOS-arm64.pkg` | macOS 11 起，安装后从“应用程序”打开，使用系统 WebKit |
-| Windows 10 / 11 | `LetterAssistant-1.0.0-Win10-11-Setup.exe` | 优先使用本机 Edge 或 Chrome 的应用窗口，也可使用 Firefox |
-| Windows 7 / 8 / 8.1 | `LetterAssistant-1.0.0-Win7-8-Setup.exe` | 兼容目标为 32 / 64 位系统和 [Firefox 115 ESR](https://support.mozilla.org/en-US/kb/firefox-users-windows-7-8-and-81-moving-extended-support)，请先装好浏览器 |
+| Mac M1、M2、M3、M4 | `LetterAssistant-1.0.1-macOS-arm64.pkg` | macOS 11 起，安装后从“应用程序”打开，使用系统 WebKit |
+| Windows 10 / 11 | `LetterAssistant-1.0.1-Win10-11-Setup.exe` | 优先使用本机 Edge 或 Chrome 的应用窗口，也可使用 Firefox |
+| Windows 7 / 8 / 8.1 | `LetterAssistant-1.0.1-Win7-8-Setup.exe` | 兼容目标为 32 / 64 位系统和 [Firefox 115 ESR](https://support.mozilla.org/en-US/kb/firefox-users-windows-7-8-and-81-moving-extended-support)，请先装好浏览器 |
 
 Windows 安装到当前用户的程序目录，建立桌面和开始菜单入口。两个 Windows 包共用安装位置，选其一即可。浏览器不随安装程序分发。Windows 7、8、8.1 尚未做对应版本的实机测试。两个 Windows 安装包未做 Authenticode 签名，Mac 应用使用本机临时签名，安装包没有 Developer ID 签名或 Apple 公证。系统可能提示未知发布者或阻止安装。请从本仓库核对 SHA-256，受管理电脑遵守单位安装规定。也可在允许的浏览器里打开同版 LetterAssistant.html。
 
@@ -26,8 +26,8 @@ Windows 安装到当前用户的程序目录，建立桌面和开始菜单入口
 
 ## 字体与数据
 
-- 预览离线使用 Letter FangSong 和 Letter Song。前者由 [朱雀仿宋 v0.212](https://github.com/TrionesType/zhuque/releases/tag/v0.212) 重命名，后者由 [Noto Serif SC](https://github.com/google/fonts/tree/main/ofl/notoserifsc) 取 400 字重静态实例并重命名。两者遵循 SIL OFL 1.1，许可见 fonts 目录。两款字库与原系统仿宋、宋体字形存在差别。
-- 默认在 Word 内嵌两套完整字库，不改电脑的系统字体。文件会增加约 14 至 23 MB。需要小文件可关闭字体嵌入，此时 Word 使用本机仿宋、宋体。部分阅读器可能替换字体。
+- 正文、称谓、落款和日期内置项目提供的仿宋_GB2312 原文件。标题与表头指定宋体 SimSun。Mac 自动查找本机 Word 的宋体，其他电脑可在“落款与字体”里选择本机可嵌入的 simsun.ttc。本机缺少原字库时附带备用字库 Letter Song，由 [Noto Serif SC](https://github.com/google/fonts/tree/main/ofl/notoserifsc) 取 400 字重并重命名。仿宋_GB2312 缺少的生僻汉字由宋体补足。许可信息见 fonts 目录。内部使用的字体文件不代表获得公开再分发授权。
+- 默认在 Word 内嵌两套完整字库，不改电脑的系统字体。文件会变大，体积随字体版本和压缩方式变化。需要小文件可关闭字体嵌入，此时 Word 使用本机仿宋_GB2312、宋体。部分阅读器可能替换字体。
 - 编辑器离线运行，文稿和图片不上传。仓库包含定制程序和版式所需的公司标识与默认单位。请勿提交客户原件、个人草稿、现场照片或发文材料。
 
 ## 构建和测试

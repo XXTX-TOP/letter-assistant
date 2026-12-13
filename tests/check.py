@@ -23,12 +23,19 @@ for fn in sys.argv[1:]:
         footer=z.read('word/footer1.xml')
         assert b' PAGE ' in footer and b' NUMPAGES ' in footer
         table=fromstring(z.read('word/fontTable.xml'))
+        table=[f for f in table if f.find(w+'embedRegular') is not None]
         assert len(table)==2
+        assert '宋体' in [r.get(w+'eastAsia') for r in t.iter(w+'rFonts')]
+        assert table[0].get(w+'name')=='仿宋_GB2312'
+        assert sig.find('.//'+w+'rFonts').get(w+'eastAsia')=='仿宋_GB2312'
         for i,f in enumerate(table):
             guid=f.find(w+'embedRegular').get(w+'fontKey').strip('{}').replace('-','')
             key=bytes.fromhex(guid)[::-1]
             data=bytearray(z.read('word/fonts/font%d.odttf'%(i+1)))
             for j in range(32):
                 data[j]^=key[j%16]
-            assert data==(root/'fonts'/('Fang.ttf','Song.ttf')[i]).read_bytes()
+            if i==1 and f.get(w+'name')=='宋体':
+                assert data[:4]==bytes([0,1,0,0]) and b'SimSun'.decode().encode('utf-16-be') in data
+            else:
+                assert data==(root/'fonts'/('Fang.ttf','Song.ttf')[i]).read_bytes()
     print(fn,'OOXML and both complete font files verified')

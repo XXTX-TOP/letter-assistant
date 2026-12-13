@@ -65,14 +65,17 @@ function table(widths,rows,height=0,margin=60){
 const fontCache=[];
 function addFonts(files,links){
  const table=[],rs=[];
- const fonts=[['Letter FangSong','仿宋','1E66E4F0-2C57-43A5-BFEC-6071388A3391'],['Letter Song','宋体','AC0D6E30-42BC-4016-BCBA-39401825992E']];
+ const fonts=[['仿宋_GB2312','FangSong_GB2312','1E66E4F0-2C57-43A5-BFEC-6071388A3391'],['Letter Song','宋体','AC0D6E30-42BC-4016-BCBA-39401825992E']];
+ if(nativeSong)fonts[1]=['宋体','SimSun',fonts[1][2]];
+ else table.push('<w:font w:name="宋体"><w:altName w:val="Letter Song"/><w:family w:val="roman"/></w:font>');
  fonts.forEach(([name,alt,guid],i)=>{
   const id=i+1,path='fonts/font'+id+'.odttf';
   if(!fontCache[i]){
+   let data; if(i===1&&nativeSong){data=nativeSong.slice()}else{
    const rule=document.styleSheets[0].cssRules[i];
    const encoded=rule.style.getPropertyValue('src').match(/base64,([A-Za-z0-9+/=]+)/)[1];
-   const bytes=atob(encoded),data=new Uint8Array(bytes.length);
-   for(let n=0;n<bytes.length;n++)data[n]=bytes.charCodeAt(n);
+   const bytes=atob(encoded);data=new Uint8Array(bytes.length);
+   for(let n=0;n<bytes.length;n++)data[n]=bytes.charCodeAt(n);}
    const key=guid.replace(/-/g,'').match(/../g).reverse().map(h=>parseInt(h,16));
    for(let j=0;j<32;j++)data[j]^=key[j%16];
    fontCache[i]=data;
@@ -130,10 +133,13 @@ function docx(m){
  files.push(['word/footer1.xml',xml+`<w:ftr xmlns:w="${wns}">${p(footer,{align:'center',line:280,f:ffoot})}</w:ftr>`]);
  files.push(['word/styles.xml',xml+`<w:styles xmlns:w="${wns}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${fbody}</w:style></w:styles>`]);
  files.push(['word/settings.xml',xml+`<w:settings xmlns:w="${wns}"><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`]);
+ if(!m.embed){
+  for(const file of files)if(typeof file[1]==='string')file[1]=file[1].replace(/<w:rFonts [^>]*\/>/g,t=>t.replace(/"仿宋"/g,'"仿宋_GB2312"'));
+ }
  if(m.embed){
   for(const file of files){
    if(typeof file[1]!=='string')continue;
-   file[1]=file[1].replace(/<w:rFonts [^>]*\/>/g,t=>t.replace(/"仿宋"/g,'"Letter FangSong"').replace(/"宋体"/g,'"Letter Song"'));
+   file[1]=file[1].replace(/<w:rFonts [^>]*\/>/g,t=>t.replace(/"仿宋"/g,'"仿宋_GB2312"'));
    if(file[0]==='word/settings.xml')file[1]=file[1].replace('<w:compat>','<w:embedTrueTypeFonts/><w:compat>');
   }
   addFonts(files,links);

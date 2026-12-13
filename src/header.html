@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="data:image/png;base64,%%BRAND%%">
 <title>工作联系函助手 · 北方物业</title>
 <style>
-@font-face{font-family:"Letter FangSong";src:url("data:font/ttf;base64,%%FANG%%") format("truetype")}
+@font-face{font-family:"FangSong_GB2312";src:url("data:font/ttf;base64,%%FANG%%") format("truetype")}
 @font-face{font-family:"Letter Song";src:url("data:font/ttf;base64,%%SONG%%") format("truetype")}
 :root{--wine:#103954;--text:#232730;--sub:#68707d;--line:#e4e5e8;--soft:#edf4f8;--accent:#08283d;--paper:#fff;--ring:#10395420}
 *{box-sizing:border-box}
@@ -74,8 +74,8 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 #sheets{width:max-content;margin:0 auto}#measure{position:fixed;top:0;left:-9999px;visibility:hidden;pointer-events:none}
 .frame{position:relative;background:white;box-shadow:0 2px 5px #25314415,0 0 0 1px #131c290e;margin-bottom:22px}
 .paper{background:white;position:absolute;top:0;left:0;transform-origin:0 0;color:#101010;overflow:hidden}
-.paper,.flow{font-family:"Letter FangSong","Letter Song","仿宋",FangSong,"仿宋_GB2312",STFangsong,"华文仿宋","Songti SC",SimSun,serif;font-size:14pt;line-height:26pt;overflow-wrap:anywhere;line-break:strict;word-break:normal}
-.song,.lettername,.code,.offices,.subject,.pagenum{font-family:"Letter Song","宋体",SimSun,"Songti SC",STSong,"华文宋体",serif}
+.paper,.flow{font-family:"FangSong_GB2312","OriginalSong","Letter Song","仿宋",FangSong,"仿宋_GB2312",STFangsong,"华文仿宋","Songti SC",SimSun,serif;font-size:14pt;line-height:26pt;overflow-wrap:anywhere;line-break:strict;word-break:normal}
+.song,.lettername,.code,.offices,.subject,.pagenum{font-family:"OriginalSong","宋体",SimSun,"Letter Song","Songti SC",STSong,"华文宋体",serif}
 .headrule{height:42pt;border-bottom:.75pt solid #111;display:flex;align-items:flex-start}.headrule img{width:80.9pt;height:23.3pt}
 .lettername{font-size:22pt;text-align:center;line-height:35pt}.code{display:flex;align-items:baseline;justify-content:space-between;line-height:23pt;font-size:10.5pt;white-space:nowrap}.code .n{font-size:10pt}.code i{font-style:normal;font-family:"Segoe UI Symbol","Apple Symbols","DejaVu Sans",sans-serif}
 .offices,.issue{border:0.5pt solid black;border-collapse:collapse;table-layout:fixed;width:100%;text-align:center;font-size:10.5pt;line-height:17pt}
@@ -157,7 +157,7 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 <label class="field"><span>主送称谓</span><select id="salute"><option value="auto">随表头自动设置</option><option value="colon">收文单位＋冒号</option><option value="zhi">致＋收文单位</option></select></label>
 <label class="check"><input id="sync" type="checkbox" checked>落款日期与发文日期一致</label>
 <label class="field" id="ownDate" hidden><span>落款日期</span><input id="signDate" type="date" min="1900-01-01" max="9999-12-31"></label>
-<label class="check"><input type="checkbox" id="embed" checked>将内置字体嵌入 Word</label><div class="hint">嵌入两套完整字库方便跨电脑编辑，文件会增大。取消勾选时 Word 使用系统仿宋、宋体，适合发送小文件。</div><div class="hint">签发、签收栏保留空白。公司和部门同步用于表头及文末署名。</div>
+<label class="check"><input type="checkbox" id="embed" checked>将仿宋_GB2312 和宋体嵌入 Word</label><div class="hint">正文使用仿宋_GB2312，标题和表头使用宋体。可选用本机可嵌入的 SimSun 原文件，未加载时附带备用宋体。关闭嵌入可缩小文件。</div><button type="button" id="songPick">选择本机宋体文件（SimSun）</button><input id="songFile" type="file" accept=".ttc,.ttf" hidden><div class="hint">签发、签收栏保留空白。公司和部门同步用于表头及文末署名。</div>
 </div></details>
 </form>
 </section>
@@ -165,7 +165,7 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 <div class="tool"><div class="navs"><b class="live">实时预览</b><span class="vert"></span><span id="pages">A4 · 1 页</span></div>
 <div class="navs"><button class="phone link" id="edit">填写</button><label class="check follow"><input type="checkbox" id="follow" checked>跟随输入</label><button id="less" title="缩小" aria-label="缩小"><svg><use href="#minus"/></svg></button><span id="zoom"></span><button id="plus" title="放大" aria-label="放大"><svg><use href="#add"/></svg></button><span class="vert"></span><button class="fit" id="fit" title="适应宽度"><svg><use href="#icon-fit"/></svg>适应宽度</button></div></div>
 <div id="desk"><div id="sheets"></div></div>
-<div class="status">内置仿宋与宋体 · 浅灰提示不导出 · 分页以 Word 或 WPS 为准</div>
+<div class="status"><span id="songInfo">正在检查宋体</span> · 仿宋_GB2312 14 磅 · 分页以 Word 或 WPS 为准</div>
 </section>
 </main>
 <div id="measure" class="flow" aria-hidden="true"></div>

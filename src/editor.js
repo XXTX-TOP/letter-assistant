@@ -151,4 +151,5 @@ window.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCa
 let initial={};
 try{const data=localStorage.getItem(KEY);if(data){initial=validDraft(data);$('state').textContent='已恢复本机草稿'}}catch(_){$('state').textContent='请手动保存草稿'}
 restore(initial);
+loadSong();
 if(document.fonts)document.fonts.ready.then(()=>render());
