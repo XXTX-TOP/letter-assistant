@@ -1,0 +1,58 @@
+name: Windows native editor
+on:
+  workflow_dispatch:
+  push:
+    branches: ['codex/letter-win-core']
+    paths: ['windows-native/**','src/**','.github/workflows/win-native.yml']
+permissions:
+  contents: read
+concurrency:
+  group: win-core-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86,x64,arm64]
+    runs-on: windows-2022
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: windows-native\build.cmd ${{ matrix.arch }}
+        shell: cmd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win-native-${{ matrix.arch }}
+          path: |
+            dist/windows-native/*.exe
+            dist/windows-native/Licenses.txt
+            dist/windows-native/imports.txt
+          if-no-files-found: error
+          retention-days: 7
+  verify:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: x86, runner: windows-2022}
+          - {arch: x64, runner: windows-2025}
+          - {arch: arm64, runner: windows-11-arm}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: win-native-${{ matrix.arch }}
+          path: dist/windows-native
+      - name: Export using statically linked native code
+        working-directory: dist/windows-native
+        run: .\CoreTest.exe
+      - name: Compare native, desktop and Office package contents
+        run: python windows-native/check.py

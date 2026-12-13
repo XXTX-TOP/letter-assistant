@@ -1,0 +1,29 @@
+#include "Engine.hpp"
+static void save(const Path& file,const std::string& s){
+    std::ofstream f(file,std::ios::binary);f.write(s.data(),s.size());
+    if(!f)throw std::runtime_error("Test output error");
+}
+static const struct Sample{const char* key;const char* kind;const char* fields;} samples[]={
+ {"letter","工作联系函",R"json({"subject":"关于示例花园公共设施检查的函","to":"示例中心","date":"2026-10-08","seq":"012","body":"请核对现场情况。\n一、检查事项\n请安排复核并提供记录。","embed":"1"})json"},
+ {"daily","户内整改日报",R"json({"daily.project":"示例项目","daily.homes":"1111","daily.total":"12331","daily.closed":"123","daily.full":"50","daily.month":"12","daily.day":"13","embed":"0"})json"},
+ {"lift","电梯月度维保安排表",R"json({"sheet.year":"2026","sheet.month":"12","sheet.entries.0.days":"28,14","sheet.entries.0.area":"1栋4台","sheet.entries.0.workers":"测试人员","sheet.company":"示例维保单位","sheet.scope":"园区电梯","sheet.issuer":"示例服务中心","sheet.day":"2026-11-25","sheet.access":"通行情况另行通知。","embed":"0"})json"}
+};
+int main(){
+    SetConsoleOutputCP(CP_UTF8);
+    try{
+        Engine engine;engine.call("list");
+        std::printf("Available native forms %zu\n",engine.commands.size());
+        for(const auto& s:samples){
+            auto start=GetTickCount64();
+            engine.call("init",s.kind);engine.call("set",s.fields);
+            engine.call("preview");
+            if(engine.commands.empty()||engine.commands.front()[0]!=L"page")throw std::runtime_error("missing preview");
+            std::string title=engine.call("review");
+            save(std::string(s.key)+".json",engine.call("draft"));
+            auto file=engine.docx();
+            save(std::string(s.key)+".docx",std::string((const char*)file.data(),file.size()));
+            std::printf("Native DOCX %s: %zu bytes, %llu ms\n",s.key,file.size(),GetTickCount64()-start);
+        }
+        return 0;
+    }catch(const std::exception& e){std::fprintf(stderr,"Native test: %s\n",e.what());return 1;}
+}

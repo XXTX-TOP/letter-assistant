@@ -1,0 +1,60 @@
+"""Generate a single Win32 resource table and the view-independent rules.
+No browser, HTML, DOM, JIT, font installer or network service is needed.
+"""
+from pathlib import Path
+import json
+import shutil
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from distribution_fonts import check_distribution, LICENSES
+
+root=Path(__file__).resolve().parent.parent
+here=root/'windows-native'
+src=root/'src'
+out=root/'dist/windows-native'
+out.mkdir(exist_ok=True,parents=True)
+check_distribution()
+read=lambda f:f.read_text(encoding='utf-8')
+source=(here/'prefix.js').read_text(encoding='utf-8')+'\n'
+for part in ('layout','font-library','marks','letter','rectification','maintenance','request','daily',
+             'contract-text','contract','contract-print','resident','forms','forms-layout','catalog',
+             'project','project-docx','register','docx'):
+    source+=read(src/(part+'.js'))+'\n'
+source+=read(here/'model.js')
+for key,value in {
+    'FACES':json.loads(read(src/'faces.json')),
+    'ART':json.loads(read(src/'assets/brand-vectors.json')),
+    'EXTRA':json.loads(read(src/'extra.json')),
+    'FOOTER':read(src/'footer.xml'),
+}.items():
+    source=source.replace('%%'+key+'%%',json.dumps(value,ensure_ascii=False,separators=(',',':')))
+assert '%%FACES%%' not in source
+(out/'shared.js').write_text(source,encoding='utf-8')
+version=json.loads(read(root/'.codex-plugin/plugin.json'))['version']
+(out/'version.h').write_text('#define LA_VERSION L"'+version+'"\n',encoding='utf-8')
+resources={100:out/'shared.js',101:root/'fonts/LetterFang.ttf',102:root/'fonts/Song.ttf',103:src/'logo.jpg',
+ 104:src/'assets/lift-paper.png',105:src/'assets/request-brand.jpg',106:src/'assets/record-brand.png',
+ 107:src/'assets/record-key.png',108:src/'assets/contract-service.jpg',109:src/'assets/contract-job.jpg',
+ 110:src/'assets/contract-watermark.jpg'}
+for i,path in resources.items():
+    if i!=100:
+        shutil.copyfile(path,out/('resource'+str(i)+'.bin'))
+shutil.copyfile(root/'packaging/Letter.ico',out/'app.ico')
+numbers=version.replace('.',',')+',0'
+lines=['#pragma code_page(65001)','1 ICON "app.ico"','1 24 "application.manifest"','100 RCDATA "shared.js"']
+lines += [str(k)+' RCDATA "resource'+str(k)+'.bin"' for k in resources if k!=100]
+lines+=['1 VERSIONINFO','FILEVERSION '+numbers,'PRODUCTVERSION '+numbers,'FILEOS 0x40004','FILETYPE 1','BEGIN',
+        ' BLOCK "StringFileInfo"',' BEGIN','  BLOCK "080404b0"','  BEGIN',
+        '   VALUE "FileDescription", "项目文书助手 · Windows 原生版\\0"',
+        '   VALUE "FileVersion", "'+version+'\\0"','   VALUE "ProductVersion", "'+version+'\\0"',
+        '   VALUE "CompanyName", "熊世洁\\0"','  END',' END',' BLOCK "VarFileInfo"',' BEGIN',
+        '  VALUE "Translation", 0x0804, 1200',' END','END']
+(out/'native.rc').write_text('\n'.join(lines)+'\n',encoding='utf-8')
+shutil.copyfile(here/'application.manifest',out/'application.manifest')
+notes=['项目文书助手 · Windows 原生版 '+version,'作者 熊世洁   xxtxtop@gmail.com','']
+for f in LICENSES:
+    notes += [f,read(root/'fonts'/f)]
+for folder in ('qjs','miniz'):
+    path=out/folder/'LICENSE'
+    if path.exists():notes += [folder,read(path)]
+(out/'Licenses.txt').write_text('\n'.join(notes),encoding='utf-8-sig')

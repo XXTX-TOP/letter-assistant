@@ -30,7 +30,7 @@ function documentCRC(data){
  for(;j<data.length;j++)c=t[(c^data[j])&255]^(c>>>8);
  return c;
 }
-function makeDocx({esc,col,isHeading,picDimensions,levels},{logo,brandVectors,liftPaper,extra,footerXml,readFont,readExtraFont,hasOriginalFang,projectWriter,requestLogo,recordLogos,contractImages}){
+function makeDocx({esc,col,isHeading,picDimensions,levels},{logo,brandVectors,liftPaper,extra,footerXml,readFont,readExtraFont,hasOriginalFang,projectWriter,requestLogo,recordLogos,contractImages,packageWriter}){
 async function zipPayload(data,compress){
  const size=data.length;
  const c=documentCRC(data);
@@ -109,7 +109,7 @@ function embeddedFace(i,guid,source,cache,personal=false){
   const data=raw?new Uint8Array(raw):await readFont(i);
   const key=guid.replace(/-/g,'').match(/../g).reverse().map(h=>parseInt(h,16));
   for(let j=0;j<32;j++)data[j]^=key[j%16];
-  return zipPayload(data,true);
+  return packageWriter?data:zipPayload(data,true);
  })();
  if(!cache)return ready;
  fontCache[i]={source,personal,ready};
@@ -242,7 +242,7 @@ return async function docx(m,nativeSong=null){
  if(m.listCount)types.push(['numbering','numbering']);
  if(m.embed)types.push(['fontTable','fontTable']);
  files.unshift(['[Content_Types].xml',xml+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="svg" ContentType="image/svg+xml"/><Default Extension="odttf" ContentType="application/vnd.openxmlformats-officedocument.obfuscatedFont"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/>'+types.map(([name,type])=>`<Override PartName="/word/${name}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${type}+xml"/>`).join('')+'</Types>']);
- return zip(files);
+ return packageWriter?packageWriter(files):zip(files);
 }
 }
 if(typeof module!=='undefined'){module.exports=makeDocx;module.exports.crc=documentCRC}
