@@ -25,6 +25,7 @@ projectUI=(()=>{
  }
  const controls=Array.from(form.querySelectorAll('[data-doc]'));
  const noticeEditor=makeNoticeEditor({changedDoc,kind:()=>kind});
+ const teamEditor=makeTeamEditor({changedDoc,get,choose,openDraft});
  let special;
  for(const el of controls)if(api.schema[el.dataset.doc]&&el.type!=='date')el.maxLength=api.schema[el.dataset.doc];
  const names=[];
@@ -169,7 +170,7 @@ projectUI=(()=>{
   $('meetingEnd').open=!!d.confirmation;
   $('projectOptions').open=!!(!d.rect&&(d.number||d.contact)||d.attachments||d.masthead);
   if(!special)special=makeProjectSections({form,visible,input,changedDoc,choose,getDocument:get,kind:()=>kind});
-  special.write(d);noticeEditor.write(d);
+  special.write(d);noticeEditor.write(d);teamEditor.write(d);
   redrawRows();sync();
  }
  function flush(){
@@ -375,6 +376,10 @@ projectUI=(()=>{
   const a=lines(raw);
   if(a.length<2)throw Error('请至少粘贴标题和正文两行。');
   const out={...d,title:a.shift().replace(/^#\s+/,''),body:''};
+  if(api.team.is(d.kind)){
+   const next=api.blank(d.kind);
+   return api.normalize({...next,embed:d.embed,title:out.title,body:a.join('\n')});
+  }
   if(!api.isMeeting(d)){
    out.to='';out.closing='';out.issuer='';out.dept='';out.showDate=false;
    if(/^(尊敬的|各位|亲爱的|致[:：])/.test(a[0])||a[0].length<=38&&/[：:]$/.test(a[0]))out.to=a.shift();

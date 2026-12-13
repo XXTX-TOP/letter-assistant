@@ -9,6 +9,13 @@ p=Path('packaging/main.swift').read_text()
 # An isolated runner has no Office installation. Accept only the built-in font prompt.
 first=p.index('        let alert=NSAlert()',p.index('runJavaScriptConfirmPanelWithMessage'))
 p=p[:first]+"""        if message.contains("Letter Song") {completionHandler(true);return}
+        // Only these fixtures intentionally export an empty resident form.
+        if ["Lift","Pest","Pause","Water","Decor"].contains(sample),
+           message.hasPrefix("发文前请核对（1 处）"),
+           message.contains("这份业主通知还有待填的时间、地点或内容。") {
+            print("Confirmed the explicit blank-form warning for",sample)
+            completionHandler(true);return
+        }
         print("Unexpected dialog",message)
         exit(8)
     }

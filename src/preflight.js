@@ -27,7 +27,19 @@ const documentCheck=(()=>{
   if(unit.includes('融泽府')&&/紫境雅苑|紫樾府/.test(subject)||/紫境雅苑|紫樾府/.test(unit)&&subject.includes('融泽府')){
    add('署名和正文涉及不同项目，请核对项目、楼栋和联系电话。',q?'[data-sheet=issuer]':d.kind?'#docIssuer':'#org');
   }
-  if(d.kind===projectDocs.meetingNotice.kind){
+  if(projectDocs.team.is(d.kind)){
+   const q=projectDocs.team.read(d.kind,d.body);
+   if(/____/.test(d.title))add('标题的日期或项目仍有空白。','#docTitle');
+   if(q){
+    const at=q.rows.findIndex(r=>!r.name||!r.plan);
+    if(at>=0)add('请核对姓名和任务。',$('teamParts').hidden?'#docBody':'#teamName'+at);
+    if(d.kind===projectDocs.team.report){
+     const n=q.rows.findIndex(r=>!r.done&&!r.pending&&!r.impact);
+     if(n>=0)add('日报还有人员未反馈，请勿把分工当作已完成。',$('teamParts').hidden?'#docBody':'#team-done'+n);
+    }
+    if(!q.when||!q.summary)add('汇总时间或汇总内容尚未填写。',$('teamParts').hidden?'#docBody':'#teamSummary');
+   }
+  }else if(d.kind===projectDocs.meetingNotice.kind){
    const full=$('meetParts').hidden,field=key=>full?'#docBody':'#meet'+key;
    const parsed=projectDocs.meetingNotice.read(d.body);
    const when=parsed?.when||d.body.match(/会议时间[：:]([^\n]*)/)?.[1]||'';

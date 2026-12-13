@@ -82,7 +82,7 @@ const formatUI=(()=>{
    });
   };
   const before=parts(previous),after=parts(next),start=before.findIndex(line=>line.text===heading)+1;
-  if(!start)return;
+  if(!start&&heading!==null)return;
   const result=[];
   after.forEach((line,i)=>{
    const index=i<start?i:i<start+order.length?start+order[i-start]:i+before.length-after.length;

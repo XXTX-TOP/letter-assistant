@@ -132,6 +132,20 @@ const fs=require('node:fs/promises'),os=require('node:os');
   await p.click('#review');await p.locator('#report .reviewLink').filter({hasText:'不同项目'}).click();
   assert.equal(await p.evaluate(()=>document.activeElement.id),'docIssuer');
   console.log('Version recovery, preflight alerts, focus routing, same-project alias and repeated numbers passed.');
+  await choose('人员分工');
+  await p.fill('#docTitle','11月26日｜示例工程组人员分工');
+  await p.fill('#teamName0','甲');await p.fill('#team-plan0','核实设备记录');
+  await p.click('#teamAdd');await p.fill('#teamName1','乙');await p.fill('#team-plan1','整理交接清单');
+  await p.locator('#teamParts .teamCard').last().getByRole('button',{name:'上移'}).click();
+  assert.match((await data()).body,/^1\. 乙：整理交接清单/);
+  await p.click('#teamToReport');await ready();
+  assert.equal((await data()).title,'11月26日｜示例工程组工作日报');
+  assert.equal(await p.inputValue('#team-plan1'),'核实设备记录');
+  assert.equal(await p.inputValue('#team-done1'),'');
+  await p.fill('#team-pending1','尚未实测，待核。');
+  assert.match(await p.innerText('#teamStatus'),/待反馈 1 人/);
+  await open(await data());assert.equal(await p.inputValue('#team-pending1'),'尚未实测，待核。');
+  await shot('team');console.log('Assignment reorder and plan to work report with no assumed outcomes passed.');
   assert.deepEqual(errors,[]);
  }catch(e){console.error('Failure in offline task flow',e);throw e}
  finally{await browser.close();await fs.rm(dir,{recursive:true,force:true})}
