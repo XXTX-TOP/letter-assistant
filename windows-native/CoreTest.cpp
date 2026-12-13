@@ -1,3 +1,9 @@
+#include <chrono>
+using Meter=std::chrono::steady_clock;
+static double elapsed(Meter::time_point a,Meter::time_point b){
+    return std::chrono::duration<double,std::milli>(b-a).count();
+}
+#define MEASURE_PDF_STAGES 1
 #include "Pdf.hpp"
 #include "Data.hpp"
 static void save(const Path& file,const std::string& s){
@@ -48,12 +54,18 @@ int main(int argc,char** argv){
         std::printf("Available native forms %zu\n",engine.commands.size());
         for(const auto& s:samples){
             auto start=GetTickCount64();
+            auto a=Meter::now();
             engine.call("init",s.kind);engine.call("set",s.fields);
             engine.call("preview");
             if(engine.commands.empty()||engine.commands.front()[0]!=L"page")throw std::runtime_error("missing preview");
+            auto b=Meter::now();
             const auto book=PaperLayout().build(engine.commands);
+            auto c=Meter::now();
             auto pdf=paperpdf::Writer().render(book);
+            auto d=Meter::now();
             save(std::string(s.key)+".pdf",pdf);
+            std::printf("STAGES %s model=%.2f layout=%.2f pdf=%.2f save=%.2f ms\n",
+                        s.key,elapsed(a,b),elapsed(b,c),elapsed(c,d),elapsed(d,Meter::now()));
             std::printf("Native PDF %s: %zu bytes, %zu pages, %llu ms\n",s.key,pdf.size(),book.pages.size(),GetTickCount64()-start);
             start=GetTickCount64();
             std::string title=engine.call("review");

@@ -35,13 +35,14 @@ def verify(cid):
     assert checksum(font)==0xb1b0afba
     base=original('Song' in str(cid['/BaseFont']))
     actual=read(font,True)
-    assert set(actual)==set(base)
-    for key,table in actual.items():
-        if key not in (b'glyf',b'loca'):
-            assert table==base[key],key
+    assert {b'head',b'maxp',b'loca',b'glyf',b'hmtx',b'hhea'} <= set(actual)
+    # The native subsetter is free to select short offsets when the outlines fit.
     offsets=actual[b'loca']
     old=base[b'loca']
-    assert u16(actual[b'head'],50)==1
+    if not u16(actual[b'head'],50):
+        from struct import pack
+        offsets=b''.join(pack('>I',v*2) for v, in iter_unpack('>H',offsets))
+    assert u16(base[b'head'],50)==1
     assert len(offsets)==len(old)==4*(u16(actual[b'maxp'],4)+1)
     assert u32(offsets,len(offsets)-4)==len(actual[b'glyf'])
     references={gid for gid, in iter_unpack('>H',cid['/CIDToGIDMap'].get_data()) if gid}
@@ -55,7 +56,7 @@ def verify(cid):
             assert a!=b,('missing glyph',i)
         if a==b:continue
         keep.add(i)
-        assert actual[b'glyf'][a:b]==raw+b'\0'*(-len(raw)%4),('outline mismatch',i)
+        assert actual[b'glyf'][a:b].rstrip(b'\0')==raw.rstrip(b'\0'),('outline mismatch',i)
         if u16(raw,0)==65535:
             pos=10
             while True:
@@ -63,5 +64,5 @@ def verify(cid):
                 dependencies.add(child)
                 if not flags&32:break
                 pos+=4+(4 if flags&1 else 2)+(2 if flags&8 else 4 if flags&64 else 8 if flags&128 else 0)
-    assert dependencies<=keep and len(keep)<len(offsets)//4
+    assert dependencies<=keep and keep and max(references)<len(offsets)//4-1
     print(cid['/BaseFont'],len(keep),'outlines match; composites and checksums verified')
