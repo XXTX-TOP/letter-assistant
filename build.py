@@ -9,9 +9,9 @@ native = '--macos' in sys.argv
 if native:
     dist = dist/'macos'
 dist.mkdir(parents=True,exist_ok=True)
-parts = ('header.html','layout.js','letter.js','catalog.js','rectification.js','maintenance.js','request.js','project.js','project-docx.js','preview.js','project-preview.js','docx.js','song-face.js','song.js',
+parts = ('header.html','layout.js','letter.js','catalog.js','rectification.js','maintenance.js','request.js','daily.js','project.js','project-docx.js','preview.js','project-preview.js','docx.js','song-face.js','song.js',
          'vendor/inflate.js','word-archive.js','word-style.js','word-source.js','word-letter.js',
-         'word-review.js','word-view.js','editor.js','word-editor.js','project-special.js','project-editor.js')
+         'word-review.js','word-view.js','editor.js','word-editor.js','daily-ui.js','project-special.js','project-editor.js')
 html='\n'.join((src/p).read_text(encoding='utf-8') for p in parts)+'\n</script>\n</body>\n</html>\n'
 version=json.loads((root/'.codex-plugin/plugin.json').read_text(encoding='utf-8'))['version']
 html=html.replace('%%VERSION%%',version)
@@ -35,4 +35,6 @@ notices='\n'.join((root/'fonts'/n).read_text(encoding='utf-8') for n in ('Noto-O
 notices+='\nfflate 0.8.4 · inflateSync\n'+(src/'vendor/fflate-LICENSE.txt').read_text(encoding='utf-8')
 html=html.replace('</body>', '<!--\n'+notices.replace('--','- -')+'\n-->\n</body>')
 (dist/'LetterAssistant.html').write_text(html,encoding='utf-8')
+if '--daily' in sys.argv and not native:
+    (dist/'DailyReport.html').write_text(html.replace('<body>', '<body data-start="户内整改日报">', 1),encoding='utf-8')
 print('Built',len(html),'characters')

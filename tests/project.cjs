@@ -8,14 +8,15 @@ const req=require('../src/request.js');
 const {prepare,render}=require('../src/engine.cjs');
 const {groups,items,standards,layouts}=p.catalog;
 assert.equal(groups.size,8);
-assert.equal(items.size,103);
-assert.equal(p.catalog.pins.length,8);
+assert.equal(items.size,104);
+assert.equal(p.catalog.pins.length,9);
 assert.equal(groups.get('标准公文').length,15);
 assert.equal(new Set([...groups.values()].flat()).size,items.size);
 const base={title:'项目文件 & 校验 <样本>',issuer:'示例项目服务中心',dept:'项目部',to:'示例单位',
  date:'2024-02-29',body:'一、事项\n## 第二层\n工序 A & B <测试> 请核对。\n1.25 倍。',number:'第 2 号',embed:false};
 function sample(kind){
  const d={...p.blank(kind),...base};
+ if(d.daily){const raw=p.blank(kind);raw.embed=false;Object.assign(raw.daily,{project:'样本',month:'2',day:'29',total:'9',closed:'0'});return raw}
  if(p.isMeeting(d))Object.assign(d,{venue:'一楼',attendees:'甲\n乙',host:'甲',recorder:'乙',confirmation:'请另行签名。',box:'normal',rows:[['核对资料','例会小组','另行安排']]});
  if(d.rect)Object.assign(d.rect,{room:'1-101',actions:'核对记录',due:'约定时间内',serial:'8',receipt:'both',log:true});
  if(d.request)Object.assign(d,{title:'关于示例园区采购固定资产的请示',number:'',dept:'示例分公司',issuer:'示例公司',body:'请复核现场需求。',
@@ -136,6 +137,56 @@ for(const kind of p.catalog.pins.slice(1)){
   assert(m.items.at(-1).text.endsWith('______年____月____日'));
  }
 }
+// Exercise the original text with missing blanks, auto-derived rates and multiple contractors.
+const daily=require('../src/daily.js');
+const paper=p.blank(daily.kind);
+paper.embed=false;paper.daily.project='示例一期';
+const blankText=daily.plain(paper.daily);
+const raw=blankText.replace('、____条','、条').replace('率____%','率%')
+ .replace('________，____条；________，____条','_，条；，条').replace('涉及户数：____户；问题合计：____条','涉及户数：户；问题合计：条');
+assert.deepEqual(p.prepare(daily.parse(raw,paper)).d.daily,paper.daily);
+function report(fields){
+ return p.prepare({...paper,daily:{...paper.daily,...fields}});
+}
+for(const [total,closed,expected] of [
+ ['','',''],['',0,''],[3,'',''],[3,0,'0%'],[0,0,'—'],[1,5,'—'],[10,10,'100%'],[3,1,'33.33%'],
+ [3,2,'66.67%'],['３２','１','3.13%'],[100,53,'53%'],[99999999,50000000,'50%']
+]){
+ const {d,m}=report({total,closed,rate:'99.999%'});
+ assert.equal(d.daily.rate,expected);
+ assert.equal(m.items.map(b=>b.text).join('\n'),daily.plain(d.daily).replace(/\n\n/g,'\n'));
+ assert.ok(m.items[2].text.includes('销项率'+(expected||'____%')+'。'));
+ assert.deepEqual(p.prepare(daily.parse(daily.plain(d.daily),paper)).d.daily,d.daily);
+}
+const demo=report({total:3,closed:1,open:2,homes:'2',full:'1',partial:'1',month:'2',day:'29',
+ returned:100,passed:1,failed:0,checked:1,assigned:1,unassigned:0,waiting:0,rework:1,
+ urgentTotal:2,urgentOpen:2,urgentClosed:0,urgentToday:0,sourceRate:'',
+ firms:[{name:'示例甲',issues:[{label:'示例问题；待查',count:0}],homes:'1',reason:'示例原因',request:'核实进度',dueHour:0},
+  {name:'示例乙',range:'示例楼栋',issues:[{label:'甲，内容',count:1},{label:'乙',count:2}]}]}).d;
+const checkedText=daily.plain(demo.daily);
+assert.equal(demo.daily.rate,'33.33%'); // neither returned nor urgent is added to the numerator
+assert.deepEqual(daily.reconcile(demo.daily),{notes:[],filled:0});
+const mismatch=p.prepare(daily.parse(checkedText.replace('33.33%','86%'),paper)).d.daily;
+assert.equal(mismatch.rate,'33.33%');assert.equal(mismatch.sourceRate,'86%');
+assert(daily.reconcile(mismatch).notes.some(n=>n.includes('86%')));
+assert.deepEqual(p.prepare(daily.parse(checkedText,paper)).d.daily,demo.daily);
+assert.deepEqual(p.emptyForm(demo).d.daily,paper.daily);
+assert(!JSON.stringify(p.emptyForm(demo)).includes('示例甲'));
+const inconsistent={...demo.daily,open:'10',partial:'',checked:'',urgentOpen:'',day:'30',urgentToday:'5'};
+const suggested=daily.reconcile(inconsistent,true);
+assert.equal(suggested.filled,5);
+assert.equal(inconsistent.open,'10');
+assert.equal(inconsistent.partial,'1');assert.equal(inconsistent.checked,'1');assert.equal(inconsistent.urgentOpen,'2');
+assert.deepEqual(inconsistent.firms.map(f=>f.total),['0','3']);
+for(const s of ['月、日','四种','累计问题减','加急销项'])assert(suggested.notes.some(n=>n.includes(s)));
+const zero=report({total:0,closed:0,firms:[]}).d;
+assert.match(daily.plain(zero.daily),/销项率—。/);
+assert.match(daily.plain(zero.daily),/今日无须地产协调。/);
+for(const s of ['标题',raw+'\n额外内容',raw.replace('三、',''),raw.replace('加急','紧急')])assert.throws(()=>daily.parse(s,paper));
+for(const data of [{day:'1a'},{total:-1},{closed:'1%'},{plan:'3.1'},{firms:null},{firms:[{issues:[]}]},
+ {firms:Array(31).fill({})},{firms:[{request:'换\n行'}]},{bad:1}]){
+ assert.throws(()=>report(data));
+}
 (async()=>{
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'doc-catalog-'));
  try{
@@ -154,6 +205,7 @@ for(const kind of p.catalog.pins.slice(1)){
    await generate(d);
   }
   await generate(warm);await generate(rectDraft);await generate(custom);
+  for(const d of [demo,paper,zero,report({total:32,closed:1}).d])await generate(d);
   execFileSync(process.platform==='win32'?'python':'python3',['-B',path.join(__dirname,'project-files.py'),tmp,String(index)],{stdio:'inherit'});
  }finally{fs.rmSync(tmp,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exitCode=1});

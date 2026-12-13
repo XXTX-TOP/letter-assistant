@@ -22,7 +22,7 @@ with TemporaryDirectory() as tmp:
     assert not header
     fields = dict(line.split(": ", 1) for line in metadata.strip().splitlines())
     assert fields["name"] == plugin["name"]
-    for label in ("工作联系函", "会议纪要", "整改通知书", "工程维改工作报告", "项目请示"):
+    for label in ("工作联系函", "会议纪要", "整改通知书", "工程维改工作报告", "项目请示", "户内整改日报"):
         assert label in fields["description"] and label in guide
     assert all(s in guide for s in ("letter-assistant/v1", "project-document/v1", "scripts/verify.py"))
     env = dict(PATH=os.environ["PATH"], HOME=tmp, TZ="UTC")
@@ -50,6 +50,8 @@ with TemporaryDirectory() as tmp:
         assert "TOKEN_" not in body
     print("All Word parts identical. No Mac, desktop editor or locally installed Office font required.")
     projects = [
+        dict(kind="户内整改日报", daily=dict(project="示例园区", month="2", day="29", homes="2", total="4", closed="0",
+            firms=[dict(name="示例单位", issues=[dict(label="例项", count="2")], dueHour="0")])),
         dict(kind="项目请示", title="关于样本项目采购固定资产的请示", body="请核对设施现状和拟购数量。",
              request=dict(project="样本项目", category="固定资产采购", serial="8", terms="合同条件待核。", decision="请审定拟购方案。")),
         dict(kind="会议纪要", title="样本例会", venue="第一会议室", body="核对工程资料。", rows=[["复查", "示例组", "另行通知"]]),
@@ -60,11 +62,15 @@ with TemporaryDirectory() as tmp:
              job=dict(project="样本", areas=[dict(name="公区", total="11", closed="3", progress="公区：复核中。")]))
     ]
     for i, fields in enumerate(projects):
-        item = dict(format="project-document/v1", date="2024-02-29", **fields)
+        item = dict(format="project-document/v1", **fields)
+        if fields["kind"] != "户内整改日报":
+            item["date"] = "2024-02-29"
         sample.write_text(json.dumps(item), encoding="utf-8")
         out = folder / f"project{i}"
         run("node", "scripts/render.cjs", sample, out)
         run(sys.executable, "-I", "-S", "scripts/verify.py", out)
         draft=json.loads((out/"draft.json").read_text(encoding="utf-8"))
-        assert draft["date"] == item["date"] and draft["kind"] == item["kind"]
+        assert draft["date"] == item.get("date", "") and draft["kind"] == item["kind"]
         assert not list(out.glob("*.ttf"))
+        if fields["kind"] == "户内整改日报":
+            assert draft["daily"]["rate"] == "0%" and not draft["daily"]["month"] == ""

@@ -66,7 +66,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
    assert.deepEqual(result,{calls:[2,2],members:[[1,2],[1,2],[1,9],[1,7],[1,7],[1,2]],unchanged:true});
   }
   await p.fill('#subject','联系函仍在本机');
-  assert.equal(await p.locator('#quickTypes button').count(),8);
+  assert.equal(await p.locator('#quickTypes button').count(),9);
   assert.equal(await p.innerText('footer .version'),'v'+require('../.codex-plugin/plugin.json').version);
   await select('温馨提示');
   await p.click('#parseDraft');
@@ -212,17 +212,89 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   assert.equal(d.date,await p.evaluate(()=>letterTools.today()));
   assert.equal(await p.evaluate(()=>projectUI.openDraft({...projectUI.get(),date:''},true)),true);
   assert.equal((await draft()).date,d.date);
+  await select('户内整改日报');
+  const daily=k=>'#dailyFields [data-daily="'+k+'"]';
+  const rate=async (total,closed,label,printed=label)=>{
+   await p.fill(daily('total'),total);await p.fill(daily('closed'),closed);await ready();
+   assert.equal(await p.innerText('#dailyRate'),label);
+   assert((await text()).includes('销项率'+printed+'。'));
+  };
+  assert.equal(await p.locator('[data-daily="rate"]').count(),0);
+  assert.equal(await p.locator('#dailyFields input[data-daily]').count(),40); // project + 39 blanks
+  assert.match(await text(),/｜____月____日户内整改进度汇报/);
+  assert.deepEqual(await bounds(),[1,595,842]);
+  await p.click('#dailyToday');
+  assert.deepEqual(await p.evaluate(()=>[projectUI.get().daily.month,projectUI.get().daily.day]),(await p.evaluate(()=>letterTools.today())).split('-').slice(1).map(x=>String(+x)));
+  await p.fill(daily('project'),'样本花园一期');
+  await p.fill(daily('month'),'２');await p.fill(daily('day'),'29');
+  for(const r of [['4','','待计算','____%'],['4','0','0%'],['4','4','100%'],['4','5','—'],['0','0','—'],['32','1','3.13%'],['３','２','66.67%']])await rate(...r);
+  await p.fill(daily('homes'),'2');await p.fill(daily('full'),'1');
+  await p.fill(daily('passed'),'1');await p.fill(daily('failed'),'0');
+  await p.fill(daily('urgentTotal'),'1');await p.fill(daily('urgentClosed'),'0');
+  const firstFirm='#dailyFirms .dailyCard:first-child ';
+  await p.fill(firstFirm+'[data-daily=name]','示例 & 单位 <甲>');
+  await p.fill(firstFirm+'[data-daily=range]','示例单元');
+  await p.fill(firstFirm+'[data-daily=dueHour]','0');
+  await p.click('#dailyFirm0Add');
+  for(let i=0;i<3;i++){
+   await p.locator(firstFirm+'[data-daily=label]').nth(i).fill('问题 '+(i+1));
+   await p.locator(firstFirm+'[data-daily=count]').nth(i).fill(String(i));
+  }
+  await p.click('#dailyFill');await ready();
+  const summary=(await draft()).daily;
+  assert.deepEqual([summary.open,summary.partial,summary.checked,summary.urgentOpen,summary.firms[0].total],['1','1','1','1','3']);
+  await p.fill(daily('open'),'9');await p.click('#dailyFillEnd');await ready();
+  assert.equal((await draft()).daily.open,'9');
+  assert.match(await p.innerText('#dailyReview'),/未销项不符/);
+  assert.doesNotMatch(await text(),/复算为/);
+  await p.fill(daily('open'),'1');await p.click('#dailyAddFirm');
+  await p.fill('#dailyFirms .dailyCard:last-child [data-daily=name]','第二家单位');
+  await p.fill(daily('planCheck'),'0');await ready();await check();
+  const originalDaily=(await draft()).daily;
+  assert.equal(originalDaily.firms.length,2);
+  assert.equal(originalDaily.rate,'66.67%');
+  // Stub the clipboard to avoid touching the user's pasteboard.
+  const copied=await p.evaluate(async()=>{
+   Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:t=>{window.dailyCopyQA=t}}});
+   await $('dailyCopy').onclick();delete navigator.clipboard;
+   return window.dailyCopyQA;
+  });
+  assert.match(copied,/销项率66.67%/);assert.match(copied,/今日新增问题____条/);
+  assert.match(copied,/第二家单位/);
+  const reportDoc=await save('#export','daily.docx'),reportDraft=await save('#save','daily.json');
+  const emptyDaily=await save('#blankForm','daily-blank.docx');
+  assert.deepEqual((await draft()).daily,originalDaily);
+  await p.click('#dailyNext');await ready();
+  const cleanDaily=(await draft()).daily;
+  assert.equal(cleanDaily.project,originalDaily.project);
+  assert.equal(cleanDaily.firms.length,1);
+  assert.doesNotMatch(await text(),/第二家单位|66\.67%|问题 1/);
+  await p.click('#parseDraft');await p.fill('#pasteText',copied);await p.click('#fillText');await ready();
+  assert.deepEqual((await draft()).daily,originalDaily);
+  await p.click('#parseDraft');await p.fill('#pasteText',copied+'\n不能丢失');await p.click('#fillText');
+  assert.deepEqual((await draft()).daily,originalDaily);await p.click('#cancelPaste');
+  await p.click('#dailyNone');await ready();
+  assert.match(await text(),/今日无须地产协调/);assert.equal((await draft()).daily.firms.length,0);
+  await p.setInputFiles('#load',reportDraft);await p.waitForFunction(()=>projectUI.get().daily?.firms.length===2);
+  assert.deepEqual((await draft()).daily,originalDaily);
+  await select('项目请示');await select('户内整改日报');assert.deepEqual((await draft()).daily,originalDaily);
+  await p.reload();await ready();assert.deepEqual((await draft()).daily,originalDaily);
+  await loadDoc(emptyDaily);await toForm('户内整改日报');assert.deepEqual((await draft()).daily,cleanDaily);
+  await loadDoc(reportDoc);await toForm('户内整改日报');assert.deepEqual((await draft()).daily,originalDaily);
+  await p.click('#dailyFirm0Delete2');await p.click('#dailyFirm1Remove');
+  assert.equal((await draft()).daily.firms[0].issues.length,2);
+  assert.equal((await draft()).daily.firms.length,1);
   await loadDoc(warm);await toForm('温馨提示');assert.equal((await draft()).showDate,false);
   await p.fill('#docBody','保留此草稿');await p.reload();await ready();
   assert.equal((await draft()).body,'保留此草稿');
   for(const width of [1000,860,768,420,390,360]){
    await p.setViewportSize({width,height:830});
-   for(const name of ['会议纪要','温馨提示','整改通知书','工程维改工作报告','项目请示']){
+   for(const name of ['会议纪要','温馨提示','整改通知书','工程维改工作报告','项目请示','户内整改日报']){
     await select(name);
     assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll('#quickTypes button,#docEditor,.editor')].filter(n=>n.scrollWidth>n.clientWidth+2).map(n=>n.id||n.className)),[],width+' '+name);
    }
   }
   assert.deepEqual(errors,[]);assert.deepEqual(network,[]);
-  console.log('Offline template switching, profiles, DOCX round-trip, printable A4, signatures, batch and progress controls OK');
+  console.log('Offline template switching, profiles, DOCX round-trip, printable A4, signatures, daily automatic rates, coordination, batch and progress controls OK');
  }finally{await browser.close();await fs.rm(dir,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exitCode=1});

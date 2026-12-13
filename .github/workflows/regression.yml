@@ -22,7 +22,7 @@ jobs:
           node tests/letter.cjs
           node tests/project.cjs
           python3 tests/templates.py
-          python3 build.py
+          python3 build.py --daily
           python3 build.py --macos
           python3 build_cloud.py
           python3 tests/cloud.py dist/*-Dot.zip
@@ -32,6 +32,7 @@ jobs:
           node tests/editor.cjs dist/LetterAssistant.html chrome
           node tests/import.cjs dist/LetterAssistant.html chrome
           node tests/project-ui.cjs dist/LetterAssistant.html chrome
+          node tests/daily-entry.cjs dist/DailyReport.html chrome
           node tests/project-stress.cjs dist/LetterAssistant.html chrome
       - name: Compare three paired runs to the previous release
         shell: bash

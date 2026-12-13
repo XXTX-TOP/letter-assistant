@@ -7,7 +7,7 @@ async function run(){
   if (!file || !dir) throw Error('用法 node scripts/render.cjs 内容.json 新输出目录');
   if(fs.statSync(file).size>120*1024*1024)throw Error('草稿超过 120 MB');
   const input=JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,''));
-  if(input.date===undefined)input.date=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
+  if(input.date===undefined&&input.kind!=='户内整改日报')input.date=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
   fs.mkdirSync(dir,{recursive:true});
   for(const name of ['letter.docx','draft.json'])if(fs.existsSync(path.join(dir,name)))throw Error('请使用新输出目录');
   const report=await render(input,dir,{portable:true});

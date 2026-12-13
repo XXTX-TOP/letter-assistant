@@ -4,6 +4,7 @@ const projectDocs=(()=>{
  const catalog=node?require('./catalog.js'):documentCatalog;
  const fix=node?require('./rectification.js'):rectification;
  const request=node?require('./request.js'):projectRequest;
+ const daily=node?require('./daily.js'):dailyReport;
  const work=node?require('./maintenance.js'):maintenance;
  const {today,clean,dateOK,one,lines}=node?require('./letter.js'):{today:()=>letterTools.today(),clean:letterTools.clean,dateOK:letterTools.dateOK,one:letterTools.one,lines:letterTools.lines};
  const format='project-document/v1',fontBody='仿宋_GB2312',fontTitle='宋体';
@@ -37,6 +38,7 @@ const projectDocs=(()=>{
    top:25,right:20,bottom:20,left:25,
    ...(kind===fix.kind?{rect:fix.blank(),title:fix.titles[0],to:'业主/房屋使用人',issuer:'',dept:'',closing:c.ends,size:12,leading:20,top:20,left:20}:{}),
    ...(kind===request.kind?{request:request.blank(),to:'分公司领导',closing:c.ends,pageStyle:'none',size:12,leading:22.5}:{}),
+   ...(kind===daily.kind?{daily:daily.blank(),date:'',showDate:false,issuer:'',dept:'',pageStyle:'none',branding:false,size:13,leading:24,top:22,bottom:19,left:22,right:22}:{}),
    ...(kind===work.kind?{job:work.blank(),title:kind,issuer:'',dept:'',pageStyle:'none',showDate:false,family:fontTitle,size:12,leading:23.5,left:32,right:32,top:25.5,bottom:25.5}:{})};
  }
  function normalize(input,strict=false){
@@ -59,7 +61,8 @@ const projectDocs=(()=>{
   check(row(d.headers,28)&&d.headers.every(s=>s.trim()),'请填写三列表头。');
   check(Array.isArray(d.rows)&&d.rows.length<=200&&d.rows.every(r=>row(r,200)),'最多 200 行，每个单元格最多 200 字。');
   if(d.kind===request.kind)d.request=request.normalize(d,strict);
-  if(strict){
+  if(d.kind===daily.kind){d.daily=daily.normalize(d);d.title=daily.title(d.daily)}
+  if(strict&&!d.daily){
    check(d.title.trim(),'请填写文书标题或会议名称。');
    check(lines(d.body).length||d.rows.some(r=>r[0].trim()),'请填写正文或工作事项。');
    check(!d.rows.some(r=>r.some(s=>s.trim())&&!r[0].trim()),'请补全明细表第一栏的内容。');
@@ -76,6 +79,10 @@ const projectDocs=(()=>{
  }
  function style(d){
   if(d.request)return request.style(d);
+  if(d.daily){
+   const side=mm(22),top=mm(22),end=mm(19);
+   return {geo:{w:11906,h:16838,l:side,r:side,t:top,b:end,header:720,footer:560,width:11906-2*side,safeBottom:end,printTop:top},size:13,line:480,family:fontBody,indent:2};
+  }
   const record=d.layout==='minutes',custom=d.standard==='custom',official=d.standard==='official';
   const [t,r,b,l]=(custom?[d.top,d.right,d.bottom,d.left]:official?officialMargins:d.rect?[20,20,20,20]:standardMargins).map(mm);
   const header=record?851:720,footer=d.pageStyle==='none'?0:Math.min(720,b-320);
@@ -107,6 +114,10 @@ const projectDocs=(()=>{
   const text=(s,field,opts={})=>{
    if(s)items.push({type:'p',text:s,field,size,line,font:family,align:'both',indent:0,before:0,after:0,...opts});
   };
+  if(d.daily){
+   daily.write(d.daily,text);
+   return {project:true,kind:d.kind,subject:daily.title(d.daily),embed:d.embed,geo:g,size,line,family,items,no:'',record:false,header:null,pageStyle:d.pageStyle,date:''};
+  }
   if(d.request){
    const header=request.header(d,g);
    request.write(d,{text,items,g,line,cnDate});
@@ -238,6 +249,10 @@ const projectDocs=(()=>{
   const src=normalize(input),d=src.request?nextRequest(src):blank(src.kind);
   check(catalog.pins.includes(d.kind),'此文种请使用普通导出。');
   d.date='';d.embed=src.embed;
+  if(d.daily){
+   d.daily.project=src.daily.project;d.pageStyle=src.pageStyle;d.title=daily.title(d.daily);
+   return {d,m:model(d)};
+  }
   if(d.request){
    const f=normalize(d),fill=n=>Array(n).fill('＿'.repeat(f.request.paper==='original'?30:31)).join('\n');
    f.title=d.title||'关于'+(d.request.project||'________')+'________的请示';

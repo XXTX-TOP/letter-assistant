@@ -21,7 +21,8 @@ const projectPreview=(()=>{
   const adjust=b.tracking?';letter-spacing:'+b.tracking/20+'pt':b.reportSpacing?(originalFace?';letter-spacing:-.025em':";font-feature-settings:'palt'"):'';
   const style=`font-size:${b.size}pt;line-height:${b.line/20}pt;color:#${b.color||'111111'};text-align:${b.align==='both'?'justify':b.align};text-indent:${continued?0:b.indent}em;padding-top:${continued?0:b.before/20}pt;padding-bottom:${last?b.after/20:0}pt;margin-left:${(b.left||0)/20}pt${adjust}`;
   const label=b.strong&&!continued&&/^[^：；。\n]{1,48}[：；]/.exec(s);
-  const value=label?'<b>'+esc(label[0])+'</b>'+esc(s.slice(label[0].length)):esc(s);
+  let value=label?'<b>'+esc(label[0])+'</b>'+esc(s.slice(label[0].length)):esc(s);
+  if(b.handLines)value=value.replace(/_{4,}/g,'<span class="song">$&</span>');
   const seq=b.list&&!continued?' data-seq="'+b.list.n+'."':'';
   return `<div class="docP${b.bold?' docBold':''}${b.font==='宋体'?' song':''}${b.rule?' docRule':''}${b.role==='receipt'?' docReceipt':''}" data-field="${b.field}"${tag}${seq} style="${style}">${value}</div>`;
  }
@@ -106,7 +107,7 @@ const projectPreview=(()=>{
     reserve+=after.type==='grid'?size(tableOpen(after)+row(after,0)+row(after,1)+'</table>'):
      after.type==='p'&&!after.together?Math.min(size(single(after)),after.line*px*2):size(single(after));
    }
-   if(used&&h+reserve<=room&&used+h+reserve>room)next();
+   if(used&&h+reserve<=room&&used+h+reserve>room&&(!b.flow||b.keep||b.together||h<=b.line*px*2.25))next();
    if(b.type==='p'&&!b.together&&h>b.line*px*2.25&&used+h>room)split(b);
    else put(html,h);
   });

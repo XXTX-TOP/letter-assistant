@@ -30,6 +30,12 @@ for i in range(int(sys.argv[2])):
         size = xml.find('.//'+w+'pgSz')
         original = data.get('request', {}).get('paper') == 'original'
         assert (size.get(w+'w'), size.get(w+'h')) == (('10320', '12940') if original else ('11906', '16838'))
+        if 'daily' in data:
+            paras = list(xml.iter(w+'p'))
+            heads = [p for p in paras if p.find(w+'pPr/'+w+'pStyle[@'+w+'val="Heading1"]') is not None]
+            assert len(heads) == 6 and all(h.find(w+'pPr/'+w+'keepNext') is not None for h in heads)
+            assert all(p.find('.//'+w+'tbl') is None for p in paras)
+            assert 'word/header1.xml' not in members
         if 'request' in data:
             margins = xml.find('.//'+w+'pgMar')
             assert margins.get(w+'left') == margins.get(w+'right')

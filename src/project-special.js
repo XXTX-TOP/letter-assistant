@@ -1,5 +1,6 @@
 // Special templates share the general editor's draft lifecycle and output actions.
 function makeProjectSections({form,visible,input,changedDoc,choose,getDocument,kind}){
+ const dailyFields=makeDailyFields({input,changedDoc,choose,getDocument});
  const rectControls=[...form.querySelectorAll('[data-rect]')];
  const requestFields=Array.from(form.querySelectorAll('[data-request]'));
  const getRequest=()=>Object.fromEntries(requestFields.map(el=>[el.dataset.request,el.value]));
@@ -67,9 +68,11 @@ function makeProjectSections({form,visible,input,changedDoc,choose,getDocument,k
    d.rect=r;
   }
   if(isJob())d.job=job;
+  if(kind()===dailyReport.kind){d.daily=dailyFields.get();d.title=dailyReport.title(d.daily)}
   if(kind()===projectRequest.kind)d.request=getRequest();
  }
  function write(d){
+  dailyFields.write(d);
   if(d.request){
    for(const el of requestFields)el.value=d.request[el.dataset.request];
    suggestedTitle=projectRequest.title(d.request);
@@ -91,6 +94,7 @@ function makeProjectSections({form,visible,input,changedDoc,choose,getDocument,k
   }else{job=null;$('jobAreas').replaceChildren()}
  }
  function sync(d){
+  visible('dailyFields',!!d.daily);visible('generalFields',!d.daily);
   const rect=!!d.rect,work=!!d.job,request=!!d.request;
   for(const id of ['requestFields','requestMain','requestCenterField'])visible(id,request);
   visible('layoutFields',!request);
@@ -144,6 +148,7 @@ function makeProjectSections({form,visible,input,changedDoc,choose,getDocument,k
   rinput('serial').placeholder=d.number.trim()?'使用自定编号':'留空可手写';
  }
  function update(d){
+  if(d.daily)return dailyFields.update(d);
   if(d.request){
    const q=d.request,custom=!!d.number.trim();
    $('requestNumber').textContent=projectRequest.number(d);

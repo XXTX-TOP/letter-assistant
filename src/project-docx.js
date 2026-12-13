@@ -71,7 +71,9 @@ function writeProject(m,kit){
   }else{
    const f=face(item.font,item.size,item.bold,item.color,item.tracking);
    const label=item.strong&&/^[^：；。\n]{1,48}[：；]/.exec(item.text);
-   const content=label?run(label[0],face(item.font,item.size,true))+run(item.text.slice(label[0].length),f):run(item.text,f);
+   const rest=label?item.text.slice(label[0].length):item.text;
+   const value=item.handLines?rest.split(/(_{4,})/).map((s,i)=>s?run(s,i%2?song(item.size):f):'').join(''):run(rest,f);
+   const content=label?run(label[0],face(item.font,item.size,true))+value:value;
    const border=item.role==='receipt'?'<w:pBdr><w:top w:val="single" w:sz="4" w:space="4" w:color="444444"/></w:pBdr>':
     item.rule?'<w:pBdr><w:bottom w:val="single" w:sz="10" w:space="5" w:color="B02024"/></w:pBdr>':'';
    const style=({title:'Title',heading:'Heading1',subheading:'Heading2'})[item.role];

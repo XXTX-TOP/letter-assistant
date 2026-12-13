@@ -1,5 +1,12 @@
 # 工作联系函助手性能与版式核验
 
+## 1.5.0 户内整改日报
+
+- 测试共生成并重开 135 份合成 DOCX。日报另作输入与 Word 复核，独立使用十进制运算校验实时销项率。覆盖空值、零分母、销项超出累计、全角数字、四舍五入、加急不重复累计和原稿比例不一致。
+- 离线浏览器验证增减施工单位与问题、切换文种、重开草稿、导入 Word、替换前保护、复制文字、独立月日和 A4 打印。剪贴板测试用隔离替身，不会发出消息。
+- 在 Apple Silicon 上对空表、单家短稿、七家单位、无协调项、超长说明各生成一份并对照 Word、LibreOffice、Mac WebKit 和 Edge 输出。五个样本各为 1、1、3、1、5 页，去除空白后全部正文匹配。重排后行尾和各页分界可能不同。
+- 每轮持续测试覆盖八种项目文书、48 次输入和一次轮换导出，日报在每次输入时更新比例。120 分钟配置运行 720 轮，避免电脑休眠导致提前结束。使用独立数据、离线环境，不读取工作台账。
+
 ## 1.4.0 项目请示
 
 - `tests/project.cjs` 和 `tests/project-files.py` 重开 130 份合成 DOCX，含 103 个用途入口、24 种版式与标准的组合及三个补充样本。项目请示检查原稿尺寸与 A4、页眉右对齐制表位、可选标识、四行同段居中、结语与落款同页设置。运行时沿用已有排版和字体缓存。
@@ -145,7 +152,7 @@ Edge 初始回收后 JS 堆 2.73 → 2.76 MB，测试结束回收后为 3.12 →
 ```sh
 python3 tests/templates.py
 python3 build_cloud.py
-python3 tests/cloud.py dist/LetterAssistant-1.4.0-Dot.zip
+python3 tests/cloud.py dist/LetterAssistant-1.5.0-Dot.zip
 node tests/project.cjs
 npm install --no-save --ignore-scripts playwright-core@1.55.0
 node tests/editor.cjs dist/LetterAssistant.html msedge

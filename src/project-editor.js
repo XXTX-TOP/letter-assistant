@@ -135,7 +135,7 @@ projectUI=(()=>{
    if(!choose(d.kind,d))return false;
    const warning=api.isMeeting(d)?api.filenameWarning(name,d.date):d.job?maintenance.dateWarning(name,d.date):d.request?projectRequest.filenameWarning(name,projectRequest.number(d)):'';
    if(warning){$('report').hidden=false;$('report').textContent=warning}
-   notify(warning||'已打开'+d.kind+'草稿，请核对日期和填写内容。');return true;
+   notify(warning||(d.daily?'已打开日报，销项率随累计条数自动计算。':'已打开'+d.kind+'草稿，请核对日期和填写内容。'));return true;
   }catch(e){say(e);return false}
  }
  function fresh(){
@@ -143,7 +143,8 @@ projectUI=(()=>{
   const d=api.blank(kind);
   choose(kind,d,true);
   try{localStorage.removeItem(prefix+kind)}catch(_){}
-  $('state').textContent='本机离线处理';$('docTitle').focus();
+  $('state').textContent='本机离线处理';
+  (d.daily?$('dailyFields').querySelector('[data-daily="month"]'):$('docTitle')).focus();
  }
  function sync(){
   const d=get(),meeting=api.isMeeting(d),record=d.layout==='minutes',c=items.get(kind);
@@ -260,6 +261,7 @@ projectUI=(()=>{
   rows.push(['','','']);redrawRows();changedDoc('rows');$('gridRows').lastElementChild.querySelector('input').focus();
  };
  function parseExternal(raw,d){
+  if(d.daily)return api.normalize(dailyReport.parse(raw,api.blank(dailyReport.kind)));
   if(d.rect)return api.normalize(rectification.parse(raw,api.blank(rectification.kind)));
   if(d.request)return api.normalize(projectRequest.parse(raw,api.blank(projectRequest.kind)));
   if(d.job)return api.normalize(maintenance.parse(raw,api.blank(maintenance.kind)));
@@ -288,9 +290,9 @@ projectUI=(()=>{
  $('fillText').onclick=()=>{
   try{
    const d=get(),raw=$('pasteText').value,out=parseExternal(raw,d);
-   if((d.title||d.body||d.to||d.closing)&&!confirm(d.job||d.rect||d.request?'用粘贴内容替换本稿并按对应专用版式重排？请先保存需要保留的草稿。':'用粘贴内容替换标题和正文等文字栏？已有明细表将保留。'))return;
+   if((d.title||d.body||d.to||d.closing)&&!confirm(d.daily||d.job||d.rect||d.request?'用粘贴内容替换本稿并按对应专用版式重排？请先保存需要保留的草稿。':'用粘贴内容替换标题和正文等文字栏？已有明细表将保留。'))return;
    write(out);$('pasteText').value=raw;changedDoc('title');
-   notify('已提取，请核对标题、正文、署名和日期。再次点击“粘贴整篇”可查看原始文字。');
+   notify(d.daily?'已按六个部分提取，请核对日期、数量与协调事项。':'已提取，请核对标题、正文、署名和日期。再次点击“粘贴整篇”可查看原始文字。');
   }catch(e){say(e)}
  };
  let profiles=[];
@@ -338,6 +340,9 @@ projectUI=(()=>{
    input('issuer').value=r[1];input('dept').value=r[2];
    $('requestProject').value=r[0];
    $('requestProject').dispatchEvent(new Event('input'));
+  }else if(kind===dailyReport.kind){
+   const project=$('dailyFields').querySelector('[data-daily="project"]');
+   project.value=r[0];project.dispatchEvent(new Event('input'));
   }else if(kind===maintenance.kind){
    $('jobProject').value=r[0];$('jobProject').dispatchEvent(new Event('input'));
   }else if(api.isMeeting(get())){
@@ -384,12 +389,12 @@ projectUI=(()=>{
    }
    const name=(empty?kind+'-空白模板':nameFor(get()))+'.docx',blob=await docx(m);
    if(version!==stamp)return notify('内容已变动，请重新导出。');
-   download(blob,name);flush();notify(empty?'已生成空白模板，本稿内容已保留。':'已生成 Word，请核对日期、署名与实际分页。');
+   download(blob,name);flush();notify(empty?'已生成空白模板，本稿内容已保留。':kind===dailyReport.kind?'已生成日报，未填项目保留下划线，请核对数据。':'已生成 Word，请核对日期、署名与实际分页。');
   }catch(e){say(e)}finally{btn.disabled=false;btn.innerHTML=label}
  }
  function start(){
   listProfiles();refreshPicker();
-  const name=read(lastKey);
+  const name=document.body.dataset.start||read(lastKey);
   if(name&&items.has(name)&&name!==original)choose(name);
  }
  return {get active(){return active()},get kind(){return kind},choose,mayReplace,get,openDraft,check,fresh,save,exportWord,render:renderDoc,start,parseExternal};

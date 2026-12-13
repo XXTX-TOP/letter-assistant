@@ -94,6 +94,7 @@ const wordLetter=(()=>{
   ensure(!m.unsupported&&m.box.sections<=1,'含修订、分节、域或复杂对象，请使用原稿编辑保留这些内容。');
   if(m.meeting)return meetingDraft(m);
   if(m.publicKind&&!m.media.length&&!m.tables.length){
+   if(m.publicKind===dailyReport.kind)return projectUI.parseExternal(m.body.map(p=>p.text()).join('\n'),projectDocs.blank(m.publicKind));
    if(m.publicKind===projectRequest.kind)return requestDraft(m);
    const raw=m.body.map(marked).filter(Boolean).join('\n');
    return projectUI.parseExternal(raw,projectDocs.blank(m.publicKind));

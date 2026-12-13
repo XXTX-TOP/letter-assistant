@@ -1,6 +1,6 @@
 ---
 name: work-contact-letter
-description: 为物业项目起草工作联系函、协调函、会议纪要、对外通知、公告、温馨提示、整改通知书、项目请示和工程维改工作报告，按工作联系函助手版式生成可编辑 Word 和可重开草稿。适用于小熊在云端独立出函，也适用于本地新建函件。其他单位的信笺、仅润色文字或指定原稿修订时遵从当次要求。
+description: 为物业项目起草工作联系函、协调函、会议纪要、对外通知、公告、温馨提示、整改通知书、项目请示、工程维改工作报告和户内整改日报，按工作联系函助手版式生成可编辑 Word 和可重开草稿。适用于小熊在云端独立出函，也适用于本地新建函件。其他单位的信笺、仅润色文字或指定原稿修订时遵从当次要求。
 ---
 
 # 工作联系函助手
@@ -30,7 +30,7 @@ description: 为物业项目起草工作联系函、协调函、会议纪要、�
 
 ## 项目文书
 
-项目请示草稿使用桌面 1.4.0 及以上版本打开。其余项目文书可用 1.3.0 及以上版本。项目文书使用 Node.js 执行同一条 `node scripts/render.cjs 输入.json 新输出目录` 命令。Python 备用生成器仅处理工作联系函。对所有输出均运行 `python3 scripts/verify.py 新输出目录`，通过后再按业务内容命名 Word 和草稿。下列字段只示范输入结构。使用当次提供的事实，未知的会议地点、统计日和数量要先核对。未提供落款日期的提示可设 `showDate:false`。
+户内整改日报草稿使用 1.5.0 及以上版本，项目请示草稿使用桌面 1.4.0 及以上版本打开。其余项目文书可用 1.3.0 及以上版本。项目文书使用 Node.js 执行同一条 `node scripts/render.cjs 输入.json 新输出目录` 命令。Python 备用生成器仅处理工作联系函。对所有输出均运行 `python3 scripts/verify.py 新输出目录`，通过后再按业务内容命名 Word 和草稿。下列字段只示范输入结构。使用当次提供的事实，未知的会议地点、统计日和数量要先核对。未提供落款日期的提示可设 `showDate:false`。
 
 ```json
 {"format":"project-document/v1","kind":"温馨提示","title":"关于现场通行安排的温馨提示","to":"尊敬的各位业主","body":"请留意现场通行指引。","closing":"感谢您的理解与配合！","issuer":"示例项目客户服务中心","showDate":false}
@@ -40,6 +40,26 @@ description: 为物业项目起草工作联系函、协调函、会议纪要、�
 - 会议纪要的 `title` 为会议名称，`date` 为会议日，`venue` 为地点，`host`、`recorder`、`attendees` 分别为主持、记录和参会人。`body` 填会议内容。`rows` 每行按事项、责任主体、完成时限填写三个字符串。`confirmation` 为参会确认文字，`box` 取 normal、large 或 none。非本公司表格用 `branding:false` 并明确替换或清空 `recordCode` 和 `effective`。
 - 整改通知书的 `title` 填不含房号的标题，`to` 填收件对象，`body` 只填现场情况，`issuer` 为发文单位。`rect` 内可用 `room`、`serial`、`basis`、`actions`、`reply`、`due`、`review`、`late`、`service` 分别传房号、流水号、依据、要求、反馈时限、完成时限、复查、逾期处理和送达说明。必须填整改要求、完成时限。正文已包含全文时可将 `rect.mode` 设为 `whole`。签收栏 `receipt` 取 single、contact、both 或 none。签收、拒签、送达、生效、责任和验收均不得推定。
 - 工程维改工作报告的 `date` 必须使用本期统计截止日，`title` 为报告全名，`body` 每行一项督办事项。`job.project` 为项目简称，`job.areas` 每个板块提供 `{"name":"板块名称","range":"楼栋范围","total":"10","closed":"3","progress":"事项名称：本期进度"}`。两项数量用十进制整数字符串。仅统计明确核实的闭环数量。不要把上期数据、计划、已发函或待复核事项直接写成本期销项。
+
+### 户内整改日报
+
+桌面及便携包 1.5.0 起使用 `kind` 为“户内整改日报”。汇报日期在 `daily.month` 和 `daily.day`，无需顶层 `date`。以下是空白结构，按本次指定项目替换 `project`。除项目名外，缺少字段时默认留空。数量可用非负整数或数字字符串。没有数据与已核实为零要分开。
+
+```json
+{"format":"project-document/v1","kind":"户内整改日报","daily":{
+  "project":"示例园区一期","month":"","day":"",
+  "homes":"","total":"","closed":"","open":"","full":"","partial":"",
+  "added":"","returnedFirms":"","returned":"","checked":"","passed":"","failed":"",
+  "unassigned":"","assigned":"","waiting":"","rework":"",
+  "urgentHomes":"","urgentTotal":"","urgentClosed":"","urgentOpen":"","urgentToday":"","affected":"",
+  "firms":[{"name":"","range":"","issues":[{"label":"","count":""},{"label":"","count":""}],"homes":"","total":"","reason":"","request":"","dueMonth":"","dueDay":"","dueHour":""}],
+  "plan":"","planCheck":""
+}}
+```
+
+- 总体填累计涉及户数、问题、正式销项、未销项、整户销项及未整户销项。销项率自动按 `closed ÷ total` 换算百分比，最多两位小数，不能要求用户手填比例。分母为零或销项大于问题数显示“—”。未提供条数时不要倒推。
+- 当日新增、返单单位、返单数、现场复查、通过并销项、退回必须分别统计。分布四栏依次为未安排、已安排未返单、已返单待复查、复查未通过。加急六栏为户、条、销项、未销项、当日销项、仍受影响户数，已含在总体内。返单和复查不等于正式销项。发现数字矛盾时保留用户的统计值并在回复中提示核实。
+- `firms` 每个对象对应一家，列明范围、各项问题和数量、涉及户数、合计、原因、请求和反馈月日时。明确没有协调事项时才传空数组。最后两栏填次日跟进整改及复查数。正式 Word 中不插入核对意见。
 
 ### 分公司项目请示
 

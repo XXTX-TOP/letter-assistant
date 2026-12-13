@@ -1,4 +1,4 @@
 interface:
   display_name: "工作联系函助手"
-  short_description: "从函件、纪要、整改通知、项目请示、提示和维改报告生成 Word 与草稿"
+  short_description: "从函件、纪要、整改通知、项目请示、提示、维改报告和户内整改日报生成 Word 与草稿"
   default_prompt: "用 $work-contact-letter 起草工作联系函，按既有版式交付 Word 和草稿。"

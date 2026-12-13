@@ -26,14 +26,16 @@ const assert=require('node:assert/strict');
     make('对外通知',{title:'关于现场检查的通知',issuer:'示例服务中心',body:'时间：待确认。'}),
     make('公告',{title:'协作公告',issuer:'测试项目',body:Array.from({length:400},(_,i)=>row(i)).join('\n')}),
     make('项目请示',{title:'关于示例园区采购固定资产的请示',body:'请核对拟购品类和既有库存。',
-     request:{project:'示例园区',category:'固定资产采购',serial:'7',terms:'请核对报价及交付要求。',decision:'请审定本次采购方案。'}})
+     request:{project:'示例园区',category:'固定资产采购',serial:'7',terms:'请核对报价及交付要求。',decision:'请审定本次采购方案。'}}),
+    make('户内整改日报',{daily:{...dailyReport.blank(),project:'样本',total:'30',closed:'10',open:'20',firms:[dailyReport.firm(),dailyReport.firm()]}})
    ];
   });
   async function heap(){
    await cdp.send('HeapProfiler.collectGarbage');
    return cdp.send('Runtime.getHeapUsage');
   }
-  const before=await heap(),time=Date.now(),end=time+minutes*60000;
+  // Run a full six iterations per requested minute even if the host goes to sleep.
+  const before=await heap(),time=Date.now(),cycles=minutes?Math.ceil(minutes*6):3;
   let maxBacking=0,maxP95=0;
   let pass=0,high=0,base=0,edits=0,docs=0,peak=0;
   do{
@@ -44,18 +46,19 @@ const assert=require('node:assert/strict');
     for(const [i,d] of window.cases.entries()){
      if(d.request)d.request.paper=round%2?'a4':'original';
      if(!projectUI.openDraft(d,true))throw Error('template load');
-     const field=$('docBody');
+     const field=d.daily?document.querySelector('[data-daily="closed"]'):$('docBody');
      for(let k=0;k<6;k++){
       const at=performance.now();
-      field.value=d.body+'第'+round+'轮校核'+String(k);
+      field.value=d.daily?String(k+5):d.body+'第'+round+'轮校核'+String(k);
       field.dispatchEvent(new Event('input',{bubbles:true}));
       await frame();times.push(performance.now()-at);
      }
      const m=projectUI.check();
-     if(!m||!$('sheets').textContent.includes('第'+round+'轮校核5'))throw Error(d.kind+' '+$('report').textContent);
+     if(!m||!$('sheets').textContent.includes(d.daily?'销项率33.33%':'第'+round+'轮校核5'))throw Error(d.kind+' '+$('report').textContent);
      counts.push($('sheets').childElementCount);
      if(i===0&&$('sheets').querySelectorAll('.grid tr:not(:first-child)').length!==200)throw Error('missing grid rows');
      if(i===2&&$('sheets').querySelectorAll('[data-seq]').length!==211)throw Error('missing list items');
+     if(d.daily&&($('dailyRate').textContent!=='33.33%'||!m.items.some(r=>r.text.includes('尚未销项20条'))||m.items.filter(r=>r.role==='heading').length!==6))throw Error('daily report');
      if(d.request){
       if(m.geo.width!==8620||document.body.classList.contains('requestPaper')!==(d.request.paper==='original'))throw Error('request paper');
       const stamp=$('sheets').querySelector('.docP[data-field=issuer]');
@@ -84,8 +87,8 @@ const assert=require('node:assert/strict');
    peak=Math.max(peak,usedSize);high=usedSize>base+8*1024*1024?high+1:0;
    assert(high<5,'repeated large heap increase');assert.deepEqual(errors,[]);
    if(pass<=3||!(pass%10)||minutes===0)console.log(JSON.stringify({pass,elapsed:Date.now()-time,docs,usedSize,...sample,editsTotal:edits}));
-   if(minutes)await wait(Math.max(0,Math.min(end-Date.now(),start+10000-Date.now())));
-  }while(minutes?Date.now()<end:pass<3);
+   if(minutes)await wait(Math.max(0,start+Math.min(10000,minutes*60000-(pass-1)*10000)-Date.now()));
+  }while(pass<cycles);
   console.log(JSON.stringify({complete:true,elapsed:Date.now()-time,pass,edits,docs,base,peak,maxBacking,maxP95}));
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

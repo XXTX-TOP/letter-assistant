@@ -7,6 +7,65 @@ from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
 
+def verify_daily(q, doc):
+    """Check actual paragraph order, placeholders and every business value against the saved draft."""
+    w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    paragraphs = list(ET.fromstring(doc.read("word/document.xml")).iter(w+"p"))
+    lines = ["".join(t.text or "" for t in p.iter(w+"t")) for p in paragraphs]
+
+    def number_tokens(s):
+        return re.findall(r"(?:[0-9]+(?:\.[0-9]+)?|_+)%?|—", s)
+
+    from decimal import Decimal, ROUND_HALF_UP
+    percent = ""
+    if q["total"]:
+        total = int(q["total"])
+        if not total or (q["closed"] and int(q["closed"]) > total):
+            percent = "—"
+        elif q["closed"]:
+            value = Decimal(q["closed"])*100/total
+            percent = format(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), "f").rstrip("0").rstrip(".")+"%"
+    if percent != q["rate"]:
+        raise ValueError("日报销项率与累计正式销项和问题数不符")
+
+    def show(obj, key, size=4):
+        if key == "rate":
+            return percent or "____%"
+        return obj[key] or "_" * size
+
+    def take(expected):
+        if not lines or lines.pop(0) != expected:
+            raise ValueError("日报文字、日期或施工单位明细不符")
+
+    take(f"{show(q,'project',8)}｜{show(q,'month')}月{show(q,'day')}日户内整改进度汇报")
+    groups = [
+        ("一、总体整改进度", "homes total closed open rate full partial"),
+        ("二、今日整改及复查", "added returnedFirms returned checked passed failed"),
+        ("三、未销项问题分布", "unassigned assigned waiting rework"),
+        ("四、加急整改进度", "urgentHomes urgentTotal urgentClosed urgentOpen urgentToday affected"),
+        ("五、需地产协调的施工单位及原因", ""),
+        ("六、下一步安排", "plan planCheck")
+    ]
+    for heading, keys in groups:
+        take(heading)
+        if keys:
+            if not lines or number_tokens(lines.pop(0)) != [show(q, k) for k in keys.split()]:
+                raise ValueError("日报数量、比例或空白栏与草稿不符")
+            continue
+        if not q["firms"]:
+            take("今日无须地产协调。")
+        for f in q["firms"]:
+            take("施工单位："+show(f,"name",32))
+            take("涉及范围（楼栋、单元或房号）："+show(f,"range",32))
+            take("具体问题及数量："+"；".join(show(r,"label",8)+"，"+show(r,"count")+"条" for r in f["issues"])+"。")
+            take(f"涉及户数：{show(f,'homes')}户；问题合计：{show(f,'total')}条。")
+            take("需协调原因："+show(f,"reason",48))
+            take("请地产协调事项："+show(f,"request",48))
+            take(f"需反馈时间：{show(f,'dueMonth')}月{show(f,'dueDay')}日{show(f,'dueHour')}时前。")
+    if lines:
+        raise ValueError("日报末尾出现额外内容")
+
+
 def verify_project(d, doc, text):
     def require(condition, reason):
         if not condition:
@@ -28,6 +87,8 @@ def verify_project(d, doc, text):
         header = "".join(ET.fromstring(doc.read("word/header1.xml")).itertext())
         require("会议内容记录" in header and d["recordCode"].strip() in header, "会议表页眉错误")
         require(sum(n.startswith("word/media/") for n in doc.namelist()) == 2 * d["branding"], "会议标识数目错误")
+    if d.get("kind") == "户内整改日报":
+        verify_daily(d["daily"], doc)
     if d.get("rect"):
         r = d["rect"]
         fields += [r[k] for k in ("basis", "actions", "reply", "due", "review", "late", "service")]
