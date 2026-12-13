@@ -57,17 +57,59 @@ const wordView=(()=>{
    offset+=pieces[i].length;
   }
  }
+ // The inspector reads XML only. Request the bytes of a photo at most
+ // once while it approaches the desk, and cancel queued work on close.
+ function mediaQueue(m,onFailure){
+  const wait=new Map(),targets=new WeakMap();
+  let active=0,frame=0,stopped=false;
+  const observer=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(changes=>{
+   for(const {target,isIntersecting} of changes){
+    if(isIntersecting)wait.set(target,targets.get(target));
+    else wait.delete(target);
+   }
+   pump();
+  },{root:$('desk'),rootMargin:'560px 0px'});
+  function failed(img){
+   if(stopped||!img.parentNode)return;
+   img.replaceWith(make('span','noImage','〔原图保留〕'));m.hiddenImages++;
+   if(!frame&&onFailure)frame=requestAnimationFrame(()=>{frame=0;if(!stopped)onFailure()});
+  }
+  async function load(img,pic){
+   try{
+    const item=await wordLetter.image(m,pic);
+    if(stopped||!img.parentNode)return;
+    if(!item)return failed(img);
+    if(!item.url)item.url=URL.createObjectURL(item.blob);
+    img.style.width=pt(clamp(pic.width||item.w*.75,5,720));
+    img.style.aspectRatio=item.w+' / '+item.h;
+    img.onerror=()=>failed(img);img.src=item.url;
+   }catch(_){failed(img)}
+   finally{active--;pump()}
+  }
+  function pump(){
+   while(!stopped&&active<2&&wait.size){
+    const [img,pic]=wait.entries().next().value;
+    wait.delete(img);observer?.unobserve(img);active++;
+    load(img,pic);
+   }
+  }
+  m.stopImages=()=>{
+   stopped=true;observer?.disconnect();wait.clear();cancelAnimationFrame(frame);
+   m.queueImage=m.stopImages=null;
+  };
+  m.queueImage=(img,pic)=>{
+   if(observer){targets.set(img,pic);observer.observe(img)}
+   else{wait.set(img,pic);pump()}
+  };
+ }
  function photo(m,pic){
-  let item;
-  try{item=wordLetter.image(m,pic)}catch(_){}
-  if(!item){m.hiddenImages++;return make('span','noImage','〔原图保留〕')}
-  if(!item.url)item.url=URL.createObjectURL(item.blob);
+  if(!pic.path){m.hiddenImages++;return make('span','noImage','〔原图保留〕')}
   const img=make('img');
   img.alt='原文图片';img.loading='lazy';img.decoding='async';
-  img.style.width=pt(clamp(pic.width||item.w*.75,5,720));
-  img.style.aspectRatio=item.w+' / '+item.h;
-  img.onerror=()=>{img.replaceWith(make('span','noImage','〔原图保留〕'));m.hiddenImages++};
-  img.src=item.url;return img;
+  const width=clamp(pic.width||140,5,720),height=clamp(pic.height||Math.min(width*.7,160),5,1400);
+  img.style.width=pt(width);img.style.aspectRatio=width+' / '+height;
+  m.queueImage(img,pic);
+  return img;
  }
  function paragraph(m,p){
   const el=p.el=make('div','wp');el.dataset.pid=p.index;
@@ -110,13 +152,14 @@ const wordView=(()=>{
   }
   return el;
  }
- function preview(m){
+ function preview(m,onFailure){
   const root=$('wordPaper'),frag=document.createDocumentFragment(),b=m.box;
   const width=clamp(b.w/20,200,1240);
   root.style.width=pt(width);
   root.style.minHeight=pt(clamp(b.h/20,200,1450));
   root.style.padding=[b.t,b.r,b.b,b.l].map(n=>pt(clamp(n/20,0,width*.31))).join(' ');
-  m.hiddenImages=0;
+  m.stopImages?.();m.hiddenImages=0;
+  if(m.media.length)mediaQueue(m,onFailure);
   for(const x of m.content){
    const el=x.kind==='p'?paragraph(m,x):table(m,x);
    // Word merges identical adjacent paragraph borders.

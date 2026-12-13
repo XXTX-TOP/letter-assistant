@@ -40,6 +40,44 @@ const {render}=require('../src/engine.cjs');
    assert.match(d.suggestedFilename(),/-修订稿\.docx$/);
    await d.saveAs(file(name));
   };
+  // An unopened media part is never fetched by the reader. The saved
+  // document must nevertheless retain every unchanged local ZIP record.
+  await p.evaluate(()=>{
+   const node=document.createElement('input');node.type='file';node.id='rangesSource';node.hidden=true;
+   document.body.append(node);
+  });
+  await p.setInputFiles('#rangesSource',file('ranges.docx'));
+  const originalDownload=p.waitForEvent('download');
+  const stats=await p.evaluate(async()=>{
+   const source=$('rangesSource').files[0];
+   let touched=0,stale=false;
+   const input={name:source.name,size:source.size,arrayBuffer(){throw Error('read whole file')},
+    slice(a,b){
+     const part=source.slice(a,b);
+     if(stale)return new Blob([new Uint8Array(b-a)]);
+     if(part.size<source.size/2)touched+=part.size;
+     return part;
+    }};
+   const m=await wordSource.open(input);
+   const open={...m.pkg.stats};
+   const pic=m.media.find(e=>e.path);
+   const [a,b]=await Promise.all([wordLetter.image(m,pic),wordLetter.image(m,pic)]);
+   if(!a||a!==b)throw Error('image load was not shared');
+   m.fields[0].value='分段读取后的修订';
+   const revised=await wordSource.save(m);
+   const again=await wordSource.open(new File([revised],'reopened.docx'));
+   if(!again.fields.some(f=>f.base.includes('分段读取后的修订')))throw Error('reopen');
+   stale=true;
+   let stopped=false;
+   try{await wordSource.save(m)}catch(e){stopped=/原文件/.test(e.message)}
+   if(!stopped)throw Error('source change not detected');
+   download(revised,'ranges-revised.docx');
+   wordLetter.release(m);wordLetter.release(again);
+   return {open,touched};
+  });
+  await (await originalDownload).saveAs(file('ranges-revised.docx'));
+  assert.ok(stats.open.partial&&stats.open.bytes<stats.open.size*.1&&stats.touched<stats.open.size*.2);
+  console.log('DOCX initial range reads',stats.open.reads,stats.open.bytes,'of',stats.open.size);
   await p.fill('#subject','保留原草稿');
   await p.fill('#body','保留旧正文');
   await open('sample.docx');
@@ -175,9 +213,19 @@ const {render}=require('../src/engine.cjs');
     for(let i=0;i<100;i++){
      await importFiles([doc]);
      if($('wordPanel').hidden||!$('wordPaper').querySelector('img'))throw Error('open cycle '+i);
+     for(const img of $('wordPaper').querySelectorAll('img')){
+      if(img.hasAttribute('src'))continue;
+      img.scrollIntoView({block:'center'});
+      for(let f=0;!img.hasAttribute('src')&&f<60;f++)await new Promise(requestAnimationFrame);
+      if(!img.hasAttribute('src'))throw Error('missing deferred image '+i);
+     }
      $('backDraft').click();
      if(urls.size||$('wordPaper').children.length||$('sourceList').children.length)throw Error('released resources expected');
     }
+    // Close before the next IntersectionObserver notification.
+    await importFiles([doc]);$('backDraft').click();
+    await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+    if(urls.size)throw Error('deferred image survived close');
     return [created,urls.size,Math.round(performance.now()-started)];
    }finally{URL.createObjectURL=create;URL.revokeObjectURL=revoke}
   },original.toString('base64'));

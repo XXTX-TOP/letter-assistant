@@ -7,11 +7,19 @@ const wordLetter=(()=>{
   if(!found)return '';
   const s=pairedDate(...found.slice(1));return dateOK(s)?s:'';
  }
- function image(model,pic){
-  if(!pic.path)return null;
+ async function image(model,pic){
+  if(model.released||!pic.path)return null;
   if(!model.images)model.images=new Map();
   if(model.images.has(pic.path))return model.images.get(pic.path);
-  const bin=model.pkg.read(pic.path,20*1024*1024);
+  if(!model.loading)model.loading=new Map();
+  if(model.loading.has(pic.path))return model.loading.get(pic.path);
+  const task=extract(model,pic);
+  model.loading.set(pic.path,task);
+  try{return await task}finally{model.loading.delete(pic.path)}
+ }
+ async function extract(model,pic){
+  const bin=await model.pkg.resource(pic.path,20*1024*1024);
+  if(model.released)return null;
   const png=bin.length>=24&&[137,80,78,71,13,10,26,10].every((x,i)=>x===bin[i]);
   const jpg=bin[0]===255&&bin[1]===216&&bin[2]===255;
   if(!png&&!jpg)return null;
@@ -35,6 +43,8 @@ const wordLetter=(()=>{
   const item={blob,w,h};model.images.set(pic.path,item);return item;
  }
  function release(m){
+  if(!m)return;
+  m.released=true;m.stopImages?.();m.loading?.clear();
   if(m?.images){for(const {url} of m.images.values())if(url)URL.revokeObjectURL(url);m.images.clear()}
  }
  const marked=p=>(p.style.prefix+p.text().trim()).trim();
@@ -149,7 +159,7 @@ const wordLetter=(()=>{
    const item=block.kind==='table'?point(block):null;
    const pics=[];
    for(const pic of block.pictures()){
-    const img=image(m,pic);
+    const img=await image(m,pic);
     ensure(img,'含无法转换的图片，请使用原稿编辑保留原图。');
     ensure((bytes+=img.blob.size)<=75*1024*1024,'图片超过模板限额，原稿仍可另存。');
     const url=await mediaData(img.blob);

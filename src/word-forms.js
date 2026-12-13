@@ -166,7 +166,7 @@ const wordForms=(()=>{
   ensure(!m.media.length||def.photo&&m.media.length<=api.photoCount,keep);
   const photos=[];
   for(const pic of m.media){
-   const item=image(m,pic);ensure(item,'图片无法完整提取，请使用原稿编辑。');
+   const item=await image(m,pic);ensure(item,'图片无法完整提取，请使用原稿编辑。');
    const {blob,w,h}=item;
    photos.push(api.picture({url:await mediaData(blob),w,h}));
   }

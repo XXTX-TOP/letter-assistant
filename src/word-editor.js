@@ -234,7 +234,7 @@ const wordSession=(()=>{
   $('ownStyle').disabled=!wordReview.compatible(model.sample?.style);
   $('reference').value=$('ownStyle').disabled?'letter':'own';
   workspace.leave();$('wordPanel').hidden=false;document.body.classList.add('reading');
-  wordView.preview(model);facts(model);fields();updateDirty();refreshReview();editor.scrollTop=0;
+  wordView.preview(model,()=>{if(active===model)refreshReview()});facts(model);fields();updateDirty();refreshReview();editor.scrollTop=0;
   if((model.meeting||model.publicKind||model.contractType||model.sheetKind)&&$('diagnostics').childElementCount)$('inspection').open=true;
   notify('已打开原稿。可点击右侧文字定位，另存副本不会替换草稿。');
  }

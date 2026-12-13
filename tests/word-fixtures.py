@@ -4,7 +4,7 @@ from pathlib import Path
 from posixpath import dirname, join, normpath
 import sys
 from xml.etree import ElementTree as xml
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZipFile, ZIP_DEFLATED, ZIP_STORED, ZipInfo
 
 root = Path(sys.argv[1])
 part = 'word/document.xml'
@@ -21,9 +21,17 @@ def write(name, entries):
 
     buf = Stream()
     with ZipFile(buf, 'w', ZIP_DEFLATED) as z:
-        z.comment = b'test'
+        z.comment = b'z'*65535 if name=='ranges.docx' else b'test'
         for key, value in entries.items():
-            z.writestr(key, value)
+            if name=='ranges.docx' and key==part:
+                # An untouched large member before the document, extra data on
+                # the document itself and data descriptors on both members.
+                z.writestr('word/media/spare.jpeg',b'x'*(3*1024*1024),compress_type=ZIP_STORED)
+                meta=ZipInfo(key)
+                meta.extra=bytes.fromhex('fe ca 02 00 77 77')
+                z.writestr(meta,value,compress_type=ZIP_DEFLATED)
+            else:
+                z.writestr(key, value)
     (root / name).write_bytes(buf.getvalue())
 
 
@@ -52,6 +60,7 @@ def make():
     original = original.replace('xmlns:w=', 'xmlns:x=').replace('<w:', '<x:').replace('</w:', '</x:').replace(' w:', ' x:')
     write('sample.docx', {**items, part: original})
     write('compressed.docx', items)
+    write('ranges.docx', items)
     write('blocked.docx', {**items, 'word/vbaProject.bin': b'test marker'})
     write('locked.docx', {**items, 'word/settings.xml': '<w:settings xmlns:w="'+w[1:-1]+'"><w:documentProtection w:enforcement="1"/></w:settings>'})
     write('invalid.docx', {**items, part: '<doc>'})
@@ -96,6 +105,8 @@ def compare(before, after):
 
 
 def verify():
+    partial=compare('ranges.docx','ranges-revised.docx')
+    assert '分段读取后的修订' in ''.join(partial.itertext())
     doc = compare('sample.docx','edited.docx')
     ps=list(doc.find(w+'body').findall(w+'p'))
     assert len(ps)==6
