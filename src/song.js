@@ -53,4 +53,10 @@ async function readFont(i){
  const raw=await fontResource(i);
  return typeof raw==='string'?from64(raw):raw;
 }
-const writeLetter=makeDocx(letterTools,{logo,brandVectors,liftPaper,projectWriter:writeProject,requestLogo,recordLogos,contractImages,extra:%%EXTRA%%,footerXml:%%FOOTER%%,readFont,readExtraFont:personalFonts.forWord,hasOriginalFang:personalFonts.hasOriginalFang});
+const editorArt={
+ logo,get request(){return requestLogo},get record(){return recordLogos[0]},get key(){return recordLogos[1]},
+ get service(){return contractImages.service},get job(){return contractImages.job},get watermark(){return contractImages.watermark},
+ get backdrop(){return liftPaper()},get color(){return brandVectors.color},get gold(){return brandVectors.gold},
+ get seal(){return brandVectors.seal},get paper(){return brandVectors.paper}
+};
+const writeLetter=makeDocx(letterTools,{art:editorArt,projectWriter:writeProject,extra:%%EXTRA%%,footerXml:%%FOOTER%%,readFont,readExtraFont:personalFonts.forWord,hasOriginalFang:personalFonts.hasOriginalFang});

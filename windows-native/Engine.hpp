@@ -191,10 +191,15 @@ class Engine {
                 const auto text=str(c,a[0]);
                 return JS_NewArrayBufferCopy(c,(const uint8_t*)text.data(),text.size());
             }
-            if(command==2&&count==1){
-                int id=index(c,a[0]);
-                if(id<103||id>110)throw std::runtime_error("Unknown asset");
-                Resource resource(id);return JS_NewArrayBufferCopy(c,resource.data,resource.size);
+            if(command==2&&count==2&&me.output){
+                const int id=index(c,a[1]);
+                const auto name=str(c,a[0]);
+                if(id<103||id>110||name.rfind("word/media/image",0)!=0)throw std::runtime_error("Unknown asset");
+                // The PE loader owns the artwork for the lifetime of the process.
+                // Hand that immutable view to miniz, without copying it into QuickJS.
+                const Resource resource(id);
+                me.output->add(name,resource.data,resource.size);
+                return JS_UNDEFINED;
             }
             if(command==3&&count==1){
                 const auto src=str(c,a[0]);DWORD n=0;
@@ -264,7 +269,7 @@ public:
             JS_SetContextOpaque(context,this);
             Value global(context,JS_GetGlobalObject(context));
             int number=0;
-            for(const char* name:{"__encode","__resource","__decode","__part","__emit","__fontpart","__beginZip"}){
+            for(const char* name:{"__encode","__imagepart","__decode","__part","__emit","__fontpart","__beginZip"}){
                 JS_SetPropertyStr(context,global.v,name,JS_NewCFunctionMagic(context,invoke,name,0,JS_CFUNC_generic_magic,++number));
             }
             Resource bundle(100);

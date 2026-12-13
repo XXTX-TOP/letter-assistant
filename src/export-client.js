@@ -2,9 +2,10 @@
 // can reuse the already-obfuscated, compressed base faces for a short batch.
 const exportThread=(()=>{
  let thread=null,job=null,counter=0,idle=0,priorSong=null;
+ const sentArt=new Set();
  const direct=m=>writeLetter(m,nativeSong);
  function stop(){
-  clearTimeout(idle);thread?.terminate();thread=null;priorSong=null;
+  clearTimeout(idle);thread?.terminate();thread=null;priorSong=null;sentArt.clear();
  }
  function cancel(){
   if(!job)return;
@@ -58,12 +59,10 @@ const exportThread=(()=>{
      try{thread=new Worker(url,{name:'Office DOCX'})}finally{URL.revokeObjectURL(url)}
      thread.onmessage=receive;
      thread.onmessageerror=thread.onerror=e=>{if(thread===e.target){e.preventDefault();failed()}};
-     task.init={logo,brandVectors:{color:brandVectors.color,gold:brandVectors.gold,seal:brandVectors.seal,paper:brandVectors.paper},
-      paper:liftPaper(),requestLogo,recordLogos:[recordLogos[0],recordLogos[1]],contractImages:{...contractImages}};
     }
+    task.art=documentArtwork(model,k=>editorArt[k],sentArt);
     if(model.embed&&priorSong!==nativeSong){task.song=nativeSong;priorSong=nativeSong}
     thread.postMessage(task);
-    delete task.init;
    }catch(_){failed()}
   });
  }

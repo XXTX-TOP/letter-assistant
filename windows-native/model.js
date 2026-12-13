@@ -10,14 +10,16 @@ const windowsModel=(()=>{
  const available=Array.from(new Set(order.filter(k=>k===letter||documentCatalog.items.has(k))
   .flatMap(k=>k===projectContract.kind?Object.values(names):[k])));
  const emit=__emit;
- const data=(n,png=false)=>(png?'data:image/png;base64,@':'data:image/jpeg;base64,@')+n;
- const writer=makeDocx(letterTools,{logo:data(103),brandVectors:%%ART%%,liftPaper:()=>data(104,true),projectWriter:writeProject,
-  requestLogo:data(105),recordLogos:[data(106,true),data(107,true)],contractImages:{service:data(108),job:data(109),watermark:data(110)},
+ const data=(resource,png=false)=>({resource,type:png?'image/png':'image/jpeg'});
+ const art={...%%ART%%,logo:data(103),backdrop:data(104,true),request:data(105),record:data(106,true),key:data(107,true),
+  service:data(108),job:data(109),watermark:data(110)};
+ const writer=makeDocx(letterTools,{art,projectWriter:writeProject,
   extra:%%EXTRA%%,footerXml:%%FOOTER%%,packedFont:(i,guid)=>({face:i,guid}),hasOriginalFang:()=>false,
   packageWriter:files=>{
    __beginZip(files.some(([,v])=>v.face===0)?1:0);
    for(const [name,value] of files){
     if(Number.isInteger(value.face)){__fontpart(name,value.face,value.guid);continue}
+    if(Number.isInteger(value.resource)){__imagepart(name,value.resource);continue}
     if(typeof value==='string')__part(name,value);
     else __part(name,value.buffer,value.byteOffset,value.byteLength);
    }

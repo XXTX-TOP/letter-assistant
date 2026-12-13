@@ -68,7 +68,25 @@ async function documentDeflate(data){
   if(result.length>0&&result.length<data.length)return result;
  }catch(_){/* Preserve the uncompressed part. */}
 }
-function makeDocx({esc,col,isHeading,picDimensions,levels},{logo,brandVectors,liftPaper,extra,footerXml,readFont,readExtraFont,hasOriginalFang,projectWriter,requestLogo,recordLogos,contractImages,packageWriter,packedFont}){
+// Select only the stationery this document can reference. A desktop worker
+// keeps its received set until shutdown. No user images enter this cache.
+function documentArtwork(m,read,known){
+ const data={};
+ function load(...names){
+  for(const name of names)if(!known?.has(name)){
+   data[name]=read(name);known?.add(name);
+  }
+ }
+ if(!m.project)load('logo','color');
+ else if(m.liftPaper)load('backdrop','paper');
+ else if(m.formCode||m.request){if(m.header.branding)load('request','color')}
+ else if(m.contract){
+  if(m.header.branding)load(m.contract==='service'?'service':'job','color');
+  if(m.header.watermark)load('watermark');
+ }else if(m.record&&m.header.branding)load('record','key','gold','seal');
+ return data;
+}
+function makeDocx({esc,col,isHeading,picDimensions,levels},{art={},extra,footerXml,readFont,readExtraFont,hasOriginalFang,projectWriter,packageWriter,packedFont}){
 async function zipPayload(data,compress){
  // A worker receives the immutable preview Blob. Keep the image in its
  // original backing store and bound CRC scratch space to one MiB.
@@ -86,22 +104,35 @@ async function zipPayload(data,compress){
  return packed?{c,method:8,size,packed}:{c,method:0,size,packed:data};
 }
 async function zip(files){
- const parts=[],dir=[];let offset=0,dirSize=0;
- const now=new Date(),dt=((Math.max(1980,now.getFullYear())-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate(),tm=(now.getHours()<<11)|(now.getMinutes()<<5)|(now.getSeconds()>>1);
- function pack(...fields){
-  const a=new Uint8Array(fields.reduce((s,v)=>s+(Array.isArray(v)?4:2),0)),v=new DataView(a.buffer);let p=0;
-  for(const f of fields){if(Array.isArray(f)){v.setUint32(p,f[0],true);p+=4}else{v.setUint16(p,f,true);p+=2}}return a;
- }
- for(const [path,src] of files){
-  const name=encoder.encode(path);
-  const data=typeof src==='string'?encoder.encode(src):src;
+ // Generate one contiguous central directory and one header per member.
+ // Fixed assets, user photos and cached font Blobs keep their own storage.
+ const keys=files.map(([path])=>encoder.encode(path));
+ const count=keys.length,dirSize=keys.reduce((n,key)=>n+46+key.length,0);
+ if(count>65535||dirSize>0xffffffff)throw Error('文档部件过多，请分批导出。');
+ const directory=new Uint8Array(dirSize+22),dv=new DataView(directory.buffer);
+ const parts=[],now=new Date();
+ const dt=((Math.min(2107,Math.max(1980,now.getFullYear()))-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate();
+ const tm=(now.getHours()<<11)|(now.getMinutes()<<5)|(now.getSeconds()>>1);
+ let offset=0,pos=0;
+ for(let i=0;i<count;i++){
+  const [path,src]=files[i],key=keys[i],data=typeof src==='string'?encoder.encode(src):src;
   const {c,method,packed,size}=path.endsWith('.odttf')?src:await zipPayload(data,typeof src==='string'&&data.length>=32768);
   const stored=packed.size??packed.length;
-  const common=[20,2048,method,tm,dt,[~c],[stored],[size],name.length,0];
-  const local=pack([0x04034b50],...common),central=pack([0x02014b50],20,...common,0,0,0,[0],[offset]);
-  parts.push(local,name,packed);dir.push(central,name);offset+=local.length+name.length+stored;dirSize+=central.length+name.length;
+  const end=offset+30+key.length+stored;
+  if(key.length>65535||size>0xffffffff||end>0xffffffff)throw Error('文档过大，请分批导出。');
+  const local=new Uint8Array(30+key.length),v=new DataView(local.buffer);
+  v.setUint32(0,0x04034b50,true);v.setUint16(4,20,true);v.setUint16(6,2048,true);
+  v.setUint16(8,method,true);v.setUint16(10,tm,true);v.setUint16(12,dt,true);
+  v.setUint32(14,~c,true);v.setUint32(18,stored,true);v.setUint32(22,size,true);
+  v.setUint16(26,key.length,true);local.set(key,30);
+  dv.setUint32(pos,0x02014b50,true);dv.setUint16(pos+4,20,true);
+  directory.set(local.subarray(4,30),pos+6);dv.setUint32(pos+42,offset,true);directory.set(key,pos+46);
+  parts.push(local,packed);pos+=46+key.length;offset=end;
  }
- return new Blob([...parts,...dir,pack([0x06054b50],0,0,files.length,files.length,[dirSize],[offset],0)],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+ dv.setUint32(pos,0x06054b50,true);dv.setUint16(pos+8,count,true);dv.setUint16(pos+10,count,true);
+ dv.setUint32(pos+12,dirSize,true);dv.setUint32(pos+16,offset,true);
+ parts.push(directory);
+ return new Blob(parts,{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
 }
 const xml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const wns='http://schemas.openxmlformats.org/wordprocessingml/2006/main',rns='http://schemas.openxmlformats.org/officeDocument/2006/relationships',dns='http://schemas.openxmlformats.org/drawingml/2006/';
@@ -158,7 +189,8 @@ function embeddedFace(i,guid,source,cache,personal=false){
   const raw=personal?await readExtraFont(fmt.faces.get('fang')):source;
   if(personal&&!raw)throw Error('个人仿宋文件不可用，请重新导入并核对。');
   if(!raw&&packedFont)return packedFont(i,guid);
-  const data=raw?new Uint8Array(raw):await readFont(i);
+  const bytes=raw||await readFont(i);
+  const data=bytes instanceof Uint8Array?bytes:new Uint8Array(bytes);
   const key=guid.replace(/-/g,'').match(/../g).reverse().map(h=>parseInt(h,16));
   // A signed desktop package can supply the final ZIP member directly.
   // Never apply this shortcut to a font selected by the user.
@@ -169,9 +201,17 @@ function embeddedFace(i,guid,source,cache,personal=false){
       (~documentCRC(packed)>>>0)!==header.getUint32(12,true))throw Error('内置字体校验失败，请检查软件安装。');
    return {c:~header.getUint32(8,true),method:8,size,packed};
   }
-  for(let j=0;j<32;j++)data[j]^=key[j%16];
-  return packageWriter?data:zipPayload(data,true);
- })();
+  // Only the raw case needs a private, writable copy. A packaged member
+  // is already obfuscated. Never alter user-selected or shared preview data.
+  const writable=raw?new Uint8Array(data):data;
+  for(let j=0;j<32;j++)writable[j]^=key[j%16];
+  return packageWriter?writable:zipPayload(writable,true);
+ })().then(member=>{
+  // Reuse immutable compressed bytes across a batch. Repeated ZIP assembly
+  // can then reference this Blob rather than snapshotting megabytes per file.
+  if(cache&&!packageWriter&&member.packed.length>=65536)member.packed=new Blob([member.packed]);
+  return member;
+ });
  if(!cache)return ready;
  fontCache[i]={source,personal,ready};
  ready.catch(()=>{if(fontCache[i]?.ready===ready)fontCache[i]=null});
@@ -230,10 +270,10 @@ return async function docx(m,nativeSong=null){
   let ref=photo&&photoIDs.get(url);
   if(!ref){
    ref=owner.length+1;
-   const binary=typeof Blob!=='undefined'&&url instanceof Blob;
+   const binary=typeof url!=='string';
    const png=binary?url.type==='image/png':url.startsWith('data:image/png;');
    const path='media/image'+ref+(png?'.png':'.jpeg');
-   files.push(['word/'+path,binary?url:from64(url)]);owner.push([ref,'image',path]);
+   files.push(['word/'+path,binary?(url.bytes instanceof Uint8Array?url.bytes:url):from64(url)]);owner.push([ref,'image',path]);
    if(photo)photoIDs.set(url,ref);
   }
   const id=drawing=Math.max(drawing+1,ref);
@@ -241,11 +281,11 @@ return async function docx(m,nativeSong=null){
   // Every supported Office reader keeps its baseline PNG/JPEG. Newer
   // renderers can select the vector through the standard SVG extension.
   const variant=description==='维保通知底图'?'paper':description==='金钥匙标识'?'seal':
-   description==='北方物业'?(m.record?'gold':'color'):!photo&&!description&&url===logo&&ref===4?'color':'';
+   description==='北方物业'?(m.record?'gold':'color'):!photo&&!description&&url===art.logo&&ref===4?'color':'';
   let blip='<a:blip r:embed="rId'+ref+'"/>';
-  if(variant&&brandVectors?.[variant]){
+  if(variant&&art[variant]){
    const sid=owner.length+1,svg='media/'+variant+'.svg';
-   files.push(['word/'+svg,brandVectors[variant]]);owner.push([sid,'image',svg]);
+   files.push(['word/'+svg,art[variant]]);owner.push([sid,'image',svg]);
    blip='<a:blip r:embed="rId'+ref+'"><a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}">'+
     '<asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="rId'+sid+'"/>'+
     '</a:ext></a:extLst></a:blip>';
@@ -253,10 +293,10 @@ return async function docx(m,nativeSong=null){
   return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${x}" cy="${y}"/><wp:docPr id="${id}" name="图片 ${id}" descr="${description||(photo?'函件插图':'北方物业')}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="${dns}picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="Image ${id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill>${blip}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${x}" cy="${y}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
  }
  if(m.project){
-  for(const part of projectWriter(m,{fmt,p,textP,run,font,table,imageRun,liftPaper:m.liftPaper?liftPaper():null,requestLogo,recordLogos,contractImages,rels,files,links,xml,ns}))parts.push(part);
+  for(const part of projectWriter(m,{fmt,p,textP,run,font,table,imageRun,art,rels,files,links,xml,ns}))parts.push(part);
  }else{
  const fsmall=font('宋体',10);
- parts.push(p(imageRun(logo,1027430/12700,295910/12700),{line:680,auto:true,keep:true,f:fsmall,border:'<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="6" w:color="000000"/></w:pBdr>'}));
+ parts.push(p(imageRun(art.logo,1027430/12700,295910/12700),{line:680,auto:true,keep:true,f:fsmall,border:'<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="6" w:color="000000"/></w:pBdr>'}));
  parts.push(textP('工作联系函',{f:font(titleFont,44),align:'center',line:700,before:160,keep:true}));
  const tabs='<w:tabs><w:tab w:val="center" w:pos="'+Math.round(g.width/2)+'"/><w:tab w:val="right" w:pos="'+g.width+'"/></w:tabs>';
  const tab='<w:r><w:tab/></w:r>';
@@ -322,4 +362,4 @@ return async function docx(m,nativeSong=null){
  return packageWriter?packageWriter(files):zip(files);
 }
 }
-if(typeof module!=='undefined'){module.exports=makeDocx;module.exports.crc=documentCRC;module.exports.coverage=documentCoverage}
+if(typeof module!=='undefined'){module.exports=makeDocx;module.exports.crc=documentCRC;module.exports.coverage=documentCoverage;module.exports.artwork=documentArtwork}
