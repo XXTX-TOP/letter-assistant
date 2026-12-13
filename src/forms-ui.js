@@ -12,7 +12,7 @@ function makeSheetFields({input,changedDoc,choose}){
   const multi=!row&&(def.multi?.includes(k)||def.resident&&/^(?:intro|cleanup|cooperate|thanks|access|blessing)$/.test(k));
   const type=!row&&dateFields.has(k)?'date':k==='time'||def.resident&&api.resident.times.has(k)?'time':'text';
   const cash=k==='due'||k==='paid';
-  const dataList=(!row&&k==='project')?' list="siteNames"':(!row&&k==='center')?' list="centerNames"':'';
+  const dataList=(!row&&k==='project')?' list="siteNames"':(!row&&(k==='center'||def.schedule&&k==='issuer'))?' list="centerNames"':'';
   const attrs=dataList+' data-sheet="'+k+'" maxlength="'+api.limit(def,k,row)+'" placeholder="'+(hint||(/签字|签名|综述人\/日期|审批人/.test(label)?'可留空手签':''))+'"';
   return '<label class="field"><span>'+label+(cash?'（元）':'')+'</span>'+
    (multi?'<textarea '+attrs+' rows="4"></textarea>':'<input '+attrs+' type="'+type+'"'+(cash?' inputmode="decimal"':'')+(k==='match'?' list="wfMatch"':'')+'>')+'</label>';
@@ -98,7 +98,7 @@ function makeSheetFields({input,changedDoc,choose}){
    const card=document.createElement('div');card.className='wfRow group';
    const pair=(a,b)=>cols(field(a,'',true),field(b,'',true));
    card.innerHTML='<div class="labelrow"><b>第 '+(i+1)+' 行</b>'+button('wfDelete'+i,'移除')+'</div>'+
-    (def.id===45?pair('day','company')+field('content','',true)+pair('worker','engineer')+pair('leader','remark'):pair('name','model')+pair('quantity','match'));
+    (def.schedule?field('area','多处用顿号分隔',true)+cols(field('days','如 1、15、29',true),field('workers','按实际排班',true)):def.id===45?pair('day','company')+field('content','',true)+pair('worker','engineer')+pair('leader','remark'):pair('name','model')+pair('quantity','match'));
    el.appendChild(card);bind(card,r,i);
    const del=$('wfDelete'+i);
    del.onclick=()=>{
@@ -131,8 +131,8 @@ function makeSheetFields({input,changedDoc,choose}){
   };
  }
  function rowsPanel(){
-  return rule(def.id===45?'每日施工记录':'材料明细')+
-   hint('原表预留 '+def.capacity+' 行，超出后自动续页。')+
+  return rule(def.schedule?'维保排班':def.id===45?'每日施工记录':'材料明细')+
+   hint(def.schedule?'同一组电梯可填多个日期。换人时新增一行，区域填相同文字。按日期自动排序、合并区域、计算次数。':'原表预留 '+def.capacity+' 行，超出后自动续页。')+
    '<datalist id="wfMatch"><option value="相符"><option value="不相符"><option value="待核"></datalist>'+
    '<details id="wfBulk"><summary>粘贴 Excel 明细</summary><div class="group">'+hint('按以下顺序复制，不含序号，空列请保留。')+
    hint(Object.values(def.columns).join(' / '))+'<textarea id="wfPaste" aria-label="Excel 明细"></textarea>'+button('wfApplyRows','追加明细')+'</div></details>'+
@@ -265,6 +265,8 @@ function makeSheetFields({input,changedDoc,choose}){
     rule(labels[1])+field('scope')+field('content')+field('requirements')+rule(labels[2])+hint(api.ticketQuote)+rule(labels[3])+field('inspect')+field('verify')+
     '<textarea id="wfCopied" readonly hidden aria-label="完整报事单文字"></textarea>';
   }
+  if(id===23)return field('headline','电梯维保进行中')+field('salutation','尊敬的各位业主：')+field('company')+pair('year','month')+
+   field('scope','小区内所有电梯')+rowsPanel()+field('remark','每行填写一项')+field('access','请根据确认后的实际情况填写')+field('issuer')+field('day');
   if(id===21)return pair('day','week')+field('project')+field('previous')+field('risks')+
    '<label class="field"><span>本周安全管理情况评价</span><select data-sheet="evaluation"><option value="">未评价，保留两个空框</option>'+
    api.riskOptions.map((s,i)=>'<option value="'+(i+1)+'">'+s+'</option>').join('')+'</select></label>'+

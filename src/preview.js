@@ -10,7 +10,7 @@ function getDraft(){
 const model=()=>letterModel(getDraft());
 function head(m){
  const boxes=levels.map(l=>'<i>'+(m.level===l?'☑':'□')+'</i>'+l).join(' ');
- return `<div class="headrule"><img alt="北方物业" src="${logo}"></div><div class="lettername">工作联系函</div>
+ return `<div class="headrule"><img alt="北方物业" src="${vectorData('color')}"></div><div class="lettername">工作联系函</div>
  <div class="code"><span>文件编号:<span class="n">${esc(m.no)}</span></span><span>紧急程度：${boxes}</span><span>发文时间${m.stamp}</span></div>
  <table class="offices"><colgroup>${col.map(n=>'<col style="width:'+n/93.56+'%">').join('')}</colgroup>${m.rows.map((row,i)=>'<tr>'+row.map((s,j)=>'<td>'+s.split('\n').map((t,k)=>textMarks.html(t,m.rich?.rows[i][j][k],esc)).join('<br>')+'</td>').join('')+'</tr>').join('')}</table>
  <div class="subject${m.marks?.subject?' richTitle':''}">${m.subject?m.subjectLines.map((s,i)=>m.marks?.subject?textMarks.subject(s,m.rich.title[i],esc):esc(s)).join('<br>'):'主题：<span class="dim">关于……的函</span>'}</div><div class="greeting">${textMarks.html(m.greeting,m.rich?.greeting,esc)}</div>`;

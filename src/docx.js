@@ -7,7 +7,7 @@ function from64(url){
  for(let i=0;i<raw.length;i++)data[i]=raw.charCodeAt(i);
  return data;
 }
-function makeDocx({esc,col,isHeading,picDimensions,levels},{logo,extra,footerXml,readFont,readExtraFont,hasOriginalFang,projectWriter,requestLogo,recordLogos,contractImages}){
+function makeDocx({esc,col,isHeading,picDimensions,levels},{logo,brandVectors,liftPaper,extra,footerXml,readFont,readExtraFont,hasOriginalFang,projectWriter,requestLogo,recordLogos,contractImages}){
 const crcTable=Uint32Array.from({length:256},(_,i)=>{let v=i;for(let j=0;j<8;j++)v=v&1?0xedb88320^(v>>>1):v>>>1;return v>>>0});
 async function zipPayload(data,compress){
  const size=data.length;
@@ -70,9 +70,9 @@ function table(widths,rows,height=0,margin=60,borderless=false){
  const grid='<w:tblGrid>'+widths.map(x=>`<w:gridCol w:w="${x}"/>`).join('')+'</w:tblGrid>';
  return '<w:tbl>'+props+grid+rows.map(row=>{
   let i=0;
-  return `<w:tr><w:trPr>${row.split?'':'<w:cantSplit/>'}<w:trHeight w:val="${row.height||height}" w:hRule="atLeast"/>${row.repeat?'<w:tblHeader/>':''}</w:trPr>`+row.map(([contents,span=1,top=false])=>{
+  return `<w:tr><w:trPr>${row.split?'':'<w:cantSplit/>'}<w:trHeight w:val="${row.height||height}" w:hRule="atLeast"/>${row.repeat?'<w:tblHeader/>':''}</w:trPr>`+row.map(([contents,span=1,top=false,merge,fill])=>{
    const cw=widths.slice(i,i+span).reduce((v,n)=>v+n,0);i+=span;
-   return `<w:tc><w:tcPr><w:tcW w:w="${cw}" w:type="dxa"/>${span>1?'<w:gridSpan w:val="'+span+'"/>':''}<w:vAlign w:val="${top?'top':'center'}"/></w:tcPr>${contents}</w:tc>`;
+   return `<w:tc><w:tcPr><w:tcW w:w="${cw}" w:type="dxa"/>${span>1?'<w:gridSpan w:val="'+span+'"/>':''}${merge?'<w:vMerge w:val="'+merge+'"/>':''}${fill?'<w:shd w:val="clear" w:fill="'+fill+'"/>':''}<w:vAlign w:val="${top?'top':'center'}"/></w:tcPr>${contents}</w:tc>`;
   }).join('')+'</w:tr>';
  }).join('')+'</w:tbl>';
 }
@@ -139,10 +139,22 @@ return async function docx(m,nativeSong=null){
   const id=owner.length+1,ext=url.startsWith('data:image/png;')?'png':'jpeg',path='media/image'+id+'.'+ext;
   const x=Math.round(w*12700),y=Math.round(h*12700);
   files.push(['word/'+path,from64(url)]);owner.push([id,'image',path]);
-  return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${x}" cy="${y}"/><wp:docPr id="${id}" name="图片 ${id}" descr="${description||(id===4?'北方物业':'函件插图')}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="${dns}picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="Image ${id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${x}" cy="${y}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+  // Every supported Office reader keeps its baseline PNG/JPEG. Newer
+  // renderers can select the vector through the standard SVG extension.
+  const variant=description==='维保通知底图'?'paper':description==='金钥匙标识'?'seal':
+   description==='北方物业'?(m.record?'gold':'color'):!description&&url===logo&&id===4?'color':'';
+  let blip='<a:blip r:embed="rId'+id+'"/>';
+  if(variant&&brandVectors?.[variant]){
+   const sid=owner.length+1,svg='media/'+variant+'.svg';
+   files.push(['word/'+svg,brandVectors[variant]]);owner.push([sid,'image',svg]);
+   blip='<a:blip r:embed="rId'+id+'"><a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}">'+
+    '<asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="rId'+sid+'"/>'+
+    '</a:ext></a:extLst></a:blip>';
+  }
+  return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${x}" cy="${y}"/><wp:docPr id="${id}" name="图片 ${id}" descr="${description||(id===4?'北方物业':'函件插图')}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="${dns}picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="Image ${id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill>${blip}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${x}" cy="${y}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
  }
  if(m.project){
-  for(const part of projectWriter(m,{fmt,p,textP,run,font,table,imageRun,requestLogo,recordLogos,contractImages,rels,files,links,xml,ns}))parts.push(part);
+  for(const part of projectWriter(m,{fmt,p,textP,run,font,table,imageRun,liftPaper,requestLogo,recordLogos,contractImages,rels,files,links,xml,ns}))parts.push(part);
  }else{
  const fsmall=font('宋体',10);
  parts.push(p(imageRun(logo,1027430/12700,295910/12700),{line:680,auto:true,keep:true,f:fsmall,border:'<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="6" w:color="000000"/></w:pBdr>'}));
@@ -204,7 +216,7 @@ return async function docx(m,nativeSong=null){
  if(id)types.push(['header1','header']);
  if(m.listCount)types.push(['numbering','numbering']);
  if(m.embed)types.push(['fontTable','fontTable']);
- files.unshift(['[Content_Types].xml',xml+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="odttf" ContentType="application/vnd.openxmlformats-officedocument.obfuscatedFont"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/>'+types.map(([name,type])=>`<Override PartName="/word/${name}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${type}+xml"/>`).join('')+'</Types>']);
+ files.unshift(['[Content_Types].xml',xml+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="svg" ContentType="image/svg+xml"/><Default Extension="odttf" ContentType="application/vnd.openxmlformats-officedocument.obfuscatedFont"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/>'+types.map(([name,type])=>`<Override PartName="/word/${name}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${type}+xml"/>`).join('')+'</Types>']);
  return zip(files);
 }
 }

@@ -5,6 +5,73 @@ function buildWorkForm(d,api,{items,text,cnDate}){
  const {geo,size,line,family}=api.style(d.kind),subject=api.fileName(d);
  const base={project:true,kind:d.kind,subject,embed:d.embed,geo,size,line,family,items,no:def.code,record:false,header:null,pageStyle:'none',date:''};
  const path=k=>k?'sheet.'+k:'';
+ if(def.schedule){
+  const widths=[2128,2128,2128,2128,geo.width-8512],margin=36;
+  const month=(q.year||'____')+'年'+(q.month||'__')+'月',title=q.headline.trim()||'电梯维保进行中';
+  const para=(s,k='',opts={})=>({text:s,key:k,path:path(k),size:11.5,line:288,before:0,after:0,align:'center',...opts});
+  const cell=(s,k,opts)=>({span:1,paras:[para(s,k,opts)]});
+  const heading=()=>({height:398,cells:['工作时间','维保电梯区域','保养人','本月维保次数','备注'].map(name=>({...cell(name,'',{color:'FFFFFF',bold:true}),fill:'946F5B'}))});
+  const val=(k,placeholder)=>q[k].trim()||placeholder;
+  const content=(s,k,opts={})=>text(s,'wf'+k,{font:'宋体',size:11.5,line:440,indent:0,align:'left',paths:[path(k)],...opts});
+  const intro='您好！为了确保小区的电梯良好运行，便于业主出行，'+val('company','________________')+'将在'+month+'份对'+val('scope','________')+'进行维保，具体安排如下：';
+  const note=val('access','通行安排：________________________________________________________');
+  const reminder=val('remark','维保内容：');
+  const times=n=>n?'第'+(n<=10?' 一二三四五六七八九十'[n]:n)+'次维保':'';
+  const lines=(s,n)=>s.split('\n').reduce((sum,t)=>sum+Math.max(1,Math.ceil(Array.from(t).reduce((v,ch)=>v+(ch.charCodeAt(0)<128 ? .55 : 1),0)/n)),0);
+  const plan=api.visits(q).rows;
+  if(!plan.length)for(let i=0;i<def.capacity;i++)plan.push({i,day:'',area:'',workers:'',n:0});
+  const printRow=r=>{
+   const key='entries.'+r.i+'.';
+   return {height:Math.max(392,80+288*lines(r.workers,8)),area:r.area,cells:[
+    cell(r.day?month+String(Number(r.day)).padStart(2,'0')+'日':'',key+'days'),
+    cell(r.area.replace(/[、，]/g,'\n'),key+'area'),cell(r.workers,key+'workers'),cell(times(r.n)),cell('')]};
+  };
+  const merge=(rows,col,start,end)=>{
+   if(end-start<2)return;
+   const c=rows[start].cells[col];
+   c.down=end-start;c.merge='restart';
+   for(let j=start+1;j<end;j++)rows[j].cells[col]={...cell(''),merge:'continue'};
+  };
+  function pageRows(part){
+   const rows=part.map(printRow);
+   for(let i=0;i<rows.length;){
+    let j=i+1;
+    while(j<rows.length&&rows[i].area&&rows[j].area===rows[i].area)j++;
+    const needed=80+288*lines(rows[i].cells[1].paras[0].text,8);
+    const spare=needed-rows.slice(i,j).reduce((t,r)=>t+r.height,0);
+    if(spare>0)rows[j-1].height+=spare;
+    merge(rows,1,i,j);i=j;
+   }
+   rows[0].cells[4]=cell(reminder,'remark',{line:420});
+   merge(rows,4,0,rows.length);
+   const extra=80+420*lines(reminder,8)-rows.reduce((s,r)=>s+r.height,0);
+   if(extra>0)for(const r of rows)r.height+=Math.ceil(extra/rows.length);
+   return [heading(),...rows];
+  }
+  const pages=[];
+  for(let at=0;at<plan.length;){
+   let n=Math.min(def.capacity,plan.length-at),batch;
+   for(;n;n--){
+    batch=pageRows(plan.slice(at,at+n));
+    if(batch.reduce((v,r)=>v+r.height,0)<=8420)break;
+   }
+   if(!n)throw Error('单条维保信息或备注过长，请将详细内容另附。');
+   pages.push(batch);at+=n;
+  }
+  pages.forEach((rows,i)=>{
+   content(title+(i?'（续）':''),'headline',{role:'title',size:17.5,bold:true,line:550,indent:3,align:'left',after:170,color:'946F5B',keep:true,together:true,pageBefore:!!i});
+   if(!i){
+    content(val('salutation','尊敬的________：'),'salutation',{left:375,keep:true});
+    content(intro,'company',{indent:2,left:375,after:145,paths:['company','year','month','scope'].map(path),keep:true});
+   }
+   items.push({type:'sheetPage',lift:true,rows,widths,margin,note:'',field:'wfpage',pageBefore:false});
+  });
+  content(note,'access',{before:130,line:405,left:170,keep:true});
+  const left=Math.max(0,geo.width-3000);
+  content(val('issuer','________________'),'issuer',{left,line:385,align:'center',keep:true});
+  content(cnDate(q.day)||'____年__月__日','day',{left,line:385,align:'center'});
+  return {...base,liftPaper:true,header:{branding:true},date:q.day};
+ }
  if(def.resident){
   api.resident.write(d.kind,q,{text,geo,items});
   return {...base,resident:true};

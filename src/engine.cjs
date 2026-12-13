@@ -41,6 +41,8 @@ async function render(input,dir,{portable=false,blankForm=false}={}) {
   const fang=d.embed&&!portable?personalFont(require('./font-library.js').get('fang')):null;
   const write=makeDocx(tools,{
     hasOriginalFang:()=>!!fang,
+    brandVectors:require('./assets/brand-vectors.json'),
+    liftPaper:m.liftPaper?'data:image/png;base64,'+read('assets/lift-paper.png').toString('base64'):null,
     projectWriter:m.project?require('./project-docx.js'):null,
     contractImages:m.contract?Object.fromEntries(['service','job','watermark'].filter(k=>k==='watermark'?m.header.watermark:m.header.branding&&(k==='service')===(m.contract==='service')).map(k=>[k,'data:image/jpeg;base64,'+read('assets/contract-'+k+'.jpg').toString('base64')])):null,
     requestLogo:(m.request||m.formCode)&&m.header.branding?'data:image/jpeg;base64,'+read('assets/request-brand.jpg').toString('base64'):null,

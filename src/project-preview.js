@@ -3,24 +3,25 @@ const projectPreview=(()=>{
  function header(m){
   const g=m.geo,{effective,code,branding}=m.header;
   const h=`top:${g.header/20}pt;left:${g.l/20}pt;right:${g.r/20}pt`;
+  if(m.liftPaper)return '<img class="liftBackdrop" alt="北方物业电梯维保底图" src="'+vectorData('paper')+'">';
   if(m.formCode){
-   const mark=branding?'<img src="'+requestLogo+'" alt="北方物业">':'';
+   const mark=branding?'<img src="'+vectorData('color')+'" alt="北方物业">':'';
    return '<div class="workFormHead song" style="'+h+'">'+mark+'<b style="font-size:'+m.header.pt+'pt">'+esc(m.header.title)+'</b><span>文件编号：'+esc(code)+'</span></div>';
   }
   if(m.contract){
    const annual=m.contract==='service';
    const background=m.header.watermark?'<img class="contractWater" alt="" style="top:'+((g.h+g.t-g.b)/40)+'pt" src="'+contractImages.watermark+'">':'';
-   const mark=branding?'<img alt="北方物业" src="'+(annual?contractImages.service:contractImages.job)+'">':'';
+   const mark=branding?'<img alt="北方物业" src="'+vectorData('color')+'">':'';
    return background+'<div class="contractHead song'+(annual?' annual':'')+'" style="'+h+'">'+mark+'<span>'+esc(code)+'</span></div>';
   }
   if(m.request){
-   const mark=branding?'<img src="'+requestLogo+'" alt="北方物业">':'';
+   const mark=branding?'<img src="'+vectorData('color')+'" alt="北方物业">':'';
    return `<div class="requestHead${branding?'':' noBrand'}" style="${h};font-size:${m.header.pt}pt" data-field="number">${mark}<span>${esc(code)}</span></div>`;
   }
   const style=document.documentElement.style;
   if(branding&&!style.getPropertyValue('--record-mark')){
-   style.setProperty('--record-mark','url("'+recordLogos[0]+'")');
-   style.setProperty('--record-key','url("'+recordLogos[1]+'")');
+   style.setProperty('--record-mark','url("'+vectorData('gold')+'")');
+   style.setProperty('--record-key','url("'+vectorData('seal')+'")');
   }
   return `<div class="recordHead song" style="${h}"><div class="recordDate" data-field="effective">${effective?'生效时间：'+esc(effective):''}</div>
    <div class="recordLine">${branding?'<i class="recordMark"></i>':''}<b>会议内容记录</b>
@@ -63,11 +64,12 @@ const projectPreview=(()=>{
   const cols=b.widths.map(w=>'<col style="width:'+100*w/total+'%">').join('');
   const rows=b.rows.map(r=>{
    const cells=r.cells.map(c=>{
+    if(c.merge==='continue')return '';
     const ps=c.paras.map(p=>{
      const v=p.pics?p.pics.map(({photo,w,h})=>'<img alt="现场照片" src="'+photoURL(photo)+'" style="width:'+w/20+'pt;height:'+h/20+'pt">').join(' '):textMarks.html(p.text,p.marks,esc)||'&#8203;';
-     return `<div data-field="wf${p.key}" data-origin="${esc(p.path||'')}" data-start="${p.offset??''}" data-prefix="${p.prefix||0}" style="font-size:${p.size}pt;line-height:${p.line/20}pt;text-align:${p.align};margin-left:${(p.left||0)/20}pt;padding:${p.before/20}pt 0 ${p.after/20}pt">${v}</div>`;
+     return `<div data-field="wf${p.key}" data-origin="${esc(p.path||'')}" data-start="${p.offset??''}" data-prefix="${p.prefix||0}" style="${p.color?'color:#'+p.color+';':''}${p.bold?'font-weight:bold;':''}font-size:${p.size}pt;line-height:${p.line/20}pt;text-align:${p.align};margin-left:${(p.left||0)/20}pt;padding:${p.before/20}pt 0 ${p.after/20}pt">${v}</div>`;
     }).join('');
-    return '<td colspan="'+c.span+'" style="vertical-align:'+(c.top?'top':'middle')+'">'+ps+'</td>';
+    return '<td colspan="'+c.span+'"'+(c.down?' rowspan="'+c.down+'"':'')+' style="'+(c.fill?'background:#'+c.fill+';':'')+(b.lift?'padding:1.5pt 1.8pt;':'')+'vertical-align:'+(c.top?'top':'middle')+'">'+ps+'</td>';
    }).join('');
    return '<tr class="'+(r.plain?'plain':'')+'" style="height:'+r.height/20+'pt">'+cells+'</tr>';
   });

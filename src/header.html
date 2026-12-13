@@ -316,6 +316,15 @@ if(window.webkit?.messageHandlers?.printDoc){
  document.documentElement.classList.add('nativePDF');
  document.querySelector('#printPdf span').textContent='导出 PDF';
 }
+const brandVectors=%%VECTOR_ART%%;
+const liftPaper='data:image/png;base64,%%LIFTPAPER%%';
+const vectorData=(()=>{
+ const cache=new Map();
+ return name=>{
+  if(!cache.has(name))cache.set(name,'data:image/svg+xml;charset=UTF-8,'+encodeURIComponent(brandVectors[name]).replace(/'/g,'%27'));
+  return cache.get(name);
+ };
+})();
 const logo='data:image/jpeg;base64,%%LOGO%%';
 // The first letter needs no contract stationery or meeting logos. Keep the
 // embedded bytes in the source until the relevant preview or export requests them.

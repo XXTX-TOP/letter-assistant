@@ -1,6 +1,6 @@
 // A project document shares the archive, fonts and OOXML primitives with the original letter.
 function writeProject(m,kit){
- const {fmt,p,textP,run,font,table,imageRun,requestLogo,recordLogos,contractImages,rels,files,links,xml,ns}=kit;
+ const {fmt,p,textP,run,font,table,imageRun,liftPaper,requestLogo,recordLogos,contractImages,rels,files,links,xml,ns}=kit;
  const parts=[],width=m.geo.width;
  const face=(name,size,bold=false,color,tracking=0)=>{
   const props=font(name,Math.round(size*2),bold?'b':'').replace('000000',color||'000000');
@@ -24,7 +24,14 @@ function writeProject(m,kit){
   files.push(['word/numbering.xml',xml+'<w:numbering '+ns+'>'+level+defs.join('')+'</w:numbering>']);
   links.push([links.length+1,'numbering','numbering.xml']);
  }
- if(m.formCode){
+ if(m.liftPaper){
+  const rs=[];
+  const backdrop=imageRun(liftPaper,m.geo.w/20,m.geo.h/20,rs,'维保通知底图')
+   .replace(/<wp:inline [^>]*>/,'<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="0" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV>')
+   .replace('<wp:docPr','<wp:wrapNone/><wp:docPr').replace('</wp:inline>','</wp:anchor>');
+  files.push(['word/header1.xml',xml+'<w:hdr '+ns+'>'+p(backdrop,{line:20,f:song(1)})+'</w:hdr>'],['word/_rels/header1.xml.rels',rels(rs)]);
+  links.push([links.length+1,'header','header1.xml']);
+ }else if(m.formCode){
   const {branding,title,pt,code}=m.header,rs=[];
   const logo=branding?imageRun(requestLogo,99,22.5,rs,'北方物业'):'';
   const small=song(10,true),tab='<w:r><w:tab/></w:r>';
@@ -85,10 +92,10 @@ function writeProject(m,kit){
    const rows=item.rows.map((row,i)=>{
     const cells=row.cells.map(c=>{
      const blocks=c.paras.map(b=>{
-      const f=bodyFont(song(b.size)),value=b.pics?b.pics.map(({photo,w,h})=>imageRun(photo.url,w/20,h/20,undefined,'现场照片')).join(run(' ',song(10))):run(b.text,f,b.marks);
+      const f=bodyFont(face('宋体',b.size,b.bold,b.color)),value=b.pics?b.pics.map(({photo,w,h})=>imageRun(photo.url,w/20,h/20,undefined,'现场照片')).join(run(' ',song(10))):run(b.text,f,b.marks);
       return p(value,{f,align:b.align,line:b.line,before:b.before,after:b.after,left:b.left||0});
      });
-     return [blocks.join(''),c.span,c.top];
+     return [blocks.join(''),c.span,c.top,c.merge,c.fill];
     });
     // Word adds 1.5 pt cell padding above and below its minimum row height.
     cells.height=row.height-60;cells.repeat=i===0;return cells;
