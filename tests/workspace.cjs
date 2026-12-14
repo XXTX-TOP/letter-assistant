@@ -54,5 +54,26 @@ const {pathToFileURL}=require('node:url');
   }
   await p.keyboard.press('Control+k');await p.fill('#typeFilter','会议纪要');await p.keyboard.press('Escape');
   assert.deepEqual(errors,[]);console.log('Offline desktop, theme persistence, keyboard search, paste, project identity, 55 viewport checks passed');
+  // An AppKit runner can clamp its window to the virtual display. Exercise
+  // the actual packaged stylesheet on both sides of the 810px breakpoint.
+  if(process.argv[4]){
+   const mac=await browser.newPage({offline:true,colorScheme:'dark'});
+   mac.on('pageerror',e=>errors.push(e.message));
+   await mac.addInitScript(()=>{window.webkit={messageHandlers:{letterDesktop:{postMessage(){}}}}});
+   await mac.goto(pathToFileURL(process.argv[4]).href);
+   await mac.evaluate(()=>{projectUI.choose('工程维改工作报告')});
+   for(const height of [625,796,810,811,960]){
+    await mac.setViewportSize({width:1198,height});
+    const state=await mac.evaluate(async()=>{
+     await new Promise(requestAnimationFrame);
+     await new Promise(requestAnimationFrame);
+     const box=s=>document.querySelector(s).getBoundingClientRect();
+     return [projectUI.kind,innerHeight,box('.top').height,...['main','.byline','.view','#draftFooter'].map(s=>Math.round(innerHeight-box(s).bottom))];
+    });
+    assert.deepEqual(state,['工程维改工作报告',height,0,0,0,0,0],'Mac viewport '+JSON.stringify(state));
+    console.log('Mac compiled layout, height and gaps',state.join(' '));
+   }
+   assert.deepEqual(errors,[]);
+  }
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

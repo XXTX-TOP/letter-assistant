@@ -10,22 +10,26 @@
 
 ## 安装
 
-**初次使用建议先选一个版本。** Mac 用户在“关于本机”查看芯片，Windows 用户在“设置 → 系统 → 系统信息”查看系统类型。以下为 1.6.2 的下载入口。
+**初次使用建议先选一个版本。** Mac 用户在“关于本机”查看芯片，Windows 用户在“设置 → 系统 → 系统信息”查看系统类型。以下为 1.6.3 的下载入口。
 
 | 设备 | 安装包 | 适用场景 |
 | --- | --- | --- |
-| Mac，Apple 芯片 | [Apple Silicon · arm64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.2/LetterAssistant-1.6.2-macOS-arm64.pkg) | M 系列，macOS 11 及以上 |
-| Mac，Intel 芯片 | [Intel · x86_64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.2/LetterAssistant-1.6.2-macOS-x86_64.pkg) | macOS 11 及以上 |
-| Windows 10 / 11 | [原生版 · x64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.2/LetterAssistant-1.6.2-Native-Windows-x64-Setup.exe)　[ARM64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.2/LetterAssistant-1.6.2-Native-Windows-arm64-Setup.exe)　[x86](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.2/LetterAssistant-1.6.2-Native-Windows-x86-Setup.exe) | 直接使用桌面程序，常见的 64 位 Intel 和 AMD 电脑选 x64 |
-| Windows 完整编辑器 | [Windows 10 / 11](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.2/LetterAssistant-1.6.2-Win10-11-Setup.exe)　[Windows 11 ARM64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.2/LetterAssistant-1.6.2-Win10-11-ARM64.msi) | 需要修改已有 DOCX、附照片或管理发文台账 |
-| Windows 7 / 8 / 8.1 | [旧系统兼容包](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.2/LetterAssistant-1.6.2-Win7-8-Setup.exe) | 需要兼容浏览器，尚未在旧系统实机验证 |
-| 免安装 | [完整离线编辑器](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.2/LetterAssistant-1.6.2-Offline.html)　[直接打开整改日报](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.2/LetterAssistant-1.6.2-Daily.html) | 先保存到本机，再用兼容浏览器打开 |
+| Mac，Apple 芯片 | [Apple Silicon · arm64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.3/LetterAssistant-1.6.3-macOS-arm64.pkg) | M 系列，macOS 11 及以上 |
+| Mac，Intel 芯片 | [Intel · x86_64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.3/LetterAssistant-1.6.3-macOS-x86_64.pkg) | macOS 11 及以上 |
+| Windows 10 / 11 | [原生版 · x64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.3/LetterAssistant-1.6.3-Native-Windows-x64-Setup.exe)　[ARM64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.3/LetterAssistant-1.6.3-Native-Windows-arm64-Setup.exe)　[x86](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.3/LetterAssistant-1.6.3-Native-Windows-x86-Setup.exe) | 直接使用桌面程序，常见的 64 位 Intel 和 AMD 电脑选 x64 |
+| Windows 完整编辑器 | [Windows 10 / 11](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.3/LetterAssistant-1.6.3-Win10-11-Setup.exe)　[Windows 11 ARM64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.3/LetterAssistant-1.6.3-Win10-11-ARM64.msi) | 需要修改已有 DOCX、附照片或管理发文台账 |
+| Windows 7 / 8 / 8.1 | [旧系统兼容包](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.3/LetterAssistant-1.6.3-Win7-8-Setup.exe) | 需要兼容浏览器，尚未在旧系统实机验证 |
+| 免安装 | [完整离线编辑器](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.3/LetterAssistant-1.6.3-Offline.html)　[直接打开整改日报](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.3/LetterAssistant-1.6.3-Daily.html) | 先保存到本机，再用兼容浏览器打开 |
 
 模板填写和 Word 导出可离线完成，无需安装 Office、WPS、Python 或 Node.js。Mac 应用使用系统 WebKit。Windows 原生版无需浏览器，完整编辑器使用本机兼容的 Edge、Chrome 或 Firefox。
 
-安装前可对照 [SHA256SUMS.txt](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.2/SHA256SUMS.txt) 核对文件。Mac 应用使用临时签名，安装包尚未做 Developer ID 签名和公证。Windows 安装包尚未做 Authenticode 签名。请从本仓库的 [Releases](https://github.com/XXTX-TOP/letter-assistant/releases) 下载，遵循所在单位的安装要求。
+安装前可对照 [SHA256SUMS.txt](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.3/SHA256SUMS.txt) 核对文件。Mac 应用使用临时签名，安装包尚未做 Developer ID 签名和公证。Windows 安装包尚未做 Authenticode 签名。请从本仓库的 [Releases](https://github.com/XXTX-TOP/letter-assistant/releases) 下载，遵循所在单位的安装要求。
 
 ## 第一次使用
+
+![工程维改工作报告示例。左侧录入各批次数据，右侧实时显示汇总和分项进度。](docs/maintenance-editor.png)
+
+*Mac 深色模式中的编辑与预览区。图中项目及数字为演示数据。*
 
 1. **选模板。** 从工作联系函、会议通知、纪要、请示、公告、合同、工程表单或日报开始。新建后先核对项目、称呼与落款单位。
 2. **填内容。** 预览会随输入更新。写函时可单独修改文号的年月和流水号，选择正文文字可加粗、标红或加下划线。

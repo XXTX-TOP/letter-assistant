@@ -55,7 +55,8 @@ jobs:
           node tests/marks-ui.cjs dist/LetterAssistant.html chrome
           node tests/fonts-ui.cjs dist/LetterAssistant.html chrome
           node tests/resident-ui.cjs dist/LetterAssistant.html chrome
-          node tests/workspace.cjs dist/LetterAssistant.html chrome
+          python3 build.py --macos
+          node tests/workspace.cjs dist/LetterAssistant.html chrome dist/macos/LetterAssistant.html
           node tests/import.cjs dist/LetterAssistant.html chrome
           node tests/project-ui.cjs dist/LetterAssistant.html chrome
           node tests/daily-entry.cjs dist/DailyReport.html chrome

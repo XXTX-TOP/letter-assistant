@@ -2,9 +2,10 @@
 
 ## 版本与证据
 
-- [正式版 1.6.2](https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.2) 的应用代码来自 [08a003d](https://github.com/XXTX-TOP/letter-assistant/commit/08a003dbb2f5b60ff41f7603ac271ecd8b43b043)。后续仅修正 Windows 发布附件的筛选规则、更新说明文档。两个 Mac 架构分别核验签名清单和安装包。
+- [正式版 1.6.3](https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.3) 的应用代码来自 [7214ba0](https://github.com/XXTX-TOP/letter-assistant/commit/7214ba0b3ce1130898eff96545c68f75da75fa27)。修复 Mac 底部留白。工程维改报告的署名栏和预览状态栏应都贴近窗口底边，检查应同时覆盖 810 像素及以下和 811 像素及以上。测试记录见 [Mac 与 Windows ARM](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49200230679)、[Windows 原生版](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49200234816)、[文档与性能](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49200239199)。
+- [正式版 1.6.2](https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.2) 的应用代码来自 [08a003d](https://github.com/XXTX-TOP/letter-assistant/commit/08a003dbb2f5b60ff41f7603ac271ecd8b43b043)。发版前修正了 Windows 附件筛选规则，在插件包加入非商业许可并更新说明文档。两个 Mac 架构分别核验签名清单和安装包。
 - 托管验证记录包括 [Mac 与 Windows ARM](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49198242895)、[三种 Windows 原生架构](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49198248591)和[离线编辑与排版](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49198253124)。
-- [开发快照 f9453f0](https://github.com/XXTX-TOP/letter-assistant/tree/f9453f075b4f140ae2177f625190f1b30bf7e03f) 包含同网协作、目录同步和新版存储。该快照曾使用相同的预览版本号，应用标识独立，上述功能未进入稳定版。
+- [开发快照 f9453f0](https://github.com/XXTX-TOP/letter-assistant/tree/f9453f075b4f140ae2177f625190f1b30bf7e03f) 包含同网协作、目录同步和新版存储。该快照曾使用 1.6.2 预览版本号，应用标识独立，上述功能未进入稳定版。
 - [性能与版式核验](PERFORMANCE.md)按提交写明测试环境、成功项和未运行项。使用 GitHub 托管运行器执行全量回归、离线长测、多架构安装及跨版本比较。不要在工作电脑上改跑整套任务。
 - 发布仓库仅放合成样本。个人原件、带户号和照片的文稿、使用日志、私有字体、私钥和 Token 留在本机。真实问题先缩成一份最小合成样例。保留能暴露问题的段落、换行、合并区域和字符组合。
 
