@@ -71,6 +71,28 @@ static void testCatalog(Engine& engine){
     Engine background;
     engine.call("list");
     const auto catalog=engine.commands;
+    engine.call("init","户内整改日报");
+    engine.call("append","paste:urgentUnits\n1.A-601（3条）：示例甲。\n2、B-701（1条）：示例乙。");
+    engine.call("append","commonTrades");
+    engine.call("set",R"json({"daily.trades.0.area":"B1","daily.trades.0.pending":"表面待复查","daily.trades.0.count":"2"})json");
+    engine.call("mark",R"json(["daily.urgentUnits.1.pending",0,2,"bold"])json");
+    const auto dailyDraft=engine.call("draft");
+    engine.call("load",dailyDraft);
+    engine.call("preview");
+    auto contains=[&](const Text& part){
+        for(const auto& c:engine.commands)if(c.size()>1&&c[0]==L"p"&&c[1].find(part)!=Text::npos)return true;
+        return false;
+    };
+    if(!contains(L"共2户、4条")||!contains(L"地坪漆（2条）｜B1")||!contains(L"七、下一步安排"))
+        throw std::runtime_error("Daily detail preview lost a section");
+    engine.call("append","remove:urgentUnits:0");
+    const auto dailyChanged=engine.call("draft");
+    if(dailyChanged.find("daily.urgentUnits.0.pending")==std::string::npos||dailyChanged.find("A-601")!=std::string::npos)
+        throw std::runtime_error("Daily detail formatting was not moved");
+    engine.call("load",dailyChanged);
+    engine.call("preview");
+    if(!contains(L"共1户、1条"))throw std::runtime_error("Daily subtotal did not change");
+
     if(catalog.size()<140)throw std::runtime_error("Template catalog unexpectedly small");
     size_t issues=0,count=0;
     PaperLayout layout;

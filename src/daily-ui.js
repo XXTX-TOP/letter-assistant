@@ -32,7 +32,7 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
    const field=typeof target==='function'?target(k):target;
    el.value=obj[k];
    const commit=()=>{
-    const v=el.inputMode?api.digits(el.value.trim()):el.value;
+    const v=el.inputMode?api.digits(el.value.trim()):el.tagName==='TEXTAREA'?el.value.replace(/\n/g,'；'):el.value;
     if(el.inputMode&&!api.valid(k,v)){
      el.value=obj[k];return notify('请只填整数，未核实的数字可以留空。');
     }
@@ -45,6 +45,148 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
    el.oncompositionend=commit;
    el.onfocus=()=>followInput(field);
   }
+ }
+ function detailsBox(pro){
+  const base=pro?'dailyTrades':'dailyUnits';
+  const starter=pro?'地坪漆（2条）｜车库：主要未整改内容':'1. 2-601（3条）：主要未整改内容';
+  return `<div id="${base}" class="dailyDetails" role="group" aria-labelledby="${base}Title">
+   <div class="labelrow"><b id="${base}Title">${pro?'分专业整改进度':'加急户主要未整改内容'}</b>
+    <output id="${base}Stats" aria-live="polite"></output></div>
+   <div class="hint">${pro?'分专业列明点位和进展，仅选用的专业进入汇报，不重复计入总体。':'一户一行，几项问题可用分号隔开。按房号去重，仅汇总本次明细。'}</div>
+   ${pro?`<div class="dailyPresets">${api.trades.slice(0,5).map((s,i)=>button(base+'Preset'+i,'＋ '+s)).join('')}${button(base+'Common','加入五个常用专业')}</div>
+    <datalist id="dailyTradeNames">${api.trades.map(s=>'<option value="'+s+'"></option>').join('')}</datalist>`:''}
+   <div id="${base}List"></div>
+   <div class="dailyActions">${button(base+'Add',pro?'＋ 添加专业':'＋ 添加加急户')}${button(base+'Paste','粘贴明细')}</div>
+   <div class="dailyPaste group" id="${base}Box" hidden>
+    <label class="field"><span>每行一项，支持常用编号和中英文括号</span>
+    <textarea id="${base}Text" rows="4" maxlength="50000" placeholder="${starter}"></textarea></label>
+    <div class="hint" id="${base}Status" role="status"></div>
+    <div class="dailyActions">${button(base+'Append','追加到明细','primary')}${button(base+'Replace','替换现有明细')}${button(base+'Close','取消')}</div>
+   </div>
+   ${pro?'':'<label class="check"><input type="checkbox" id="dailyNoUnits">已核实当前无加急户待整改</label>'}
+  </div>`;
+ }
+ function updateDetails(data){
+  for(const pro of [false,true]){
+   const base=pro?'dailyTrades':'dailyUnits',rows=pro?data.trades:data.urgentUnits;
+   const stats=$(base+'Stats');
+   if(!stats)continue;
+   const count=pro||!rows?null:api.unitStats(rows);
+   const summary=pro?(rows?.length?rows.length+' 项':'选填'):!rows?'待填写':
+    (count.homes?count.homes+' 户':'待补房号')+' · '+(count.total?count.total+' 条':'条数待核');
+   if(stats.textContent!==summary)stats.textContent=summary;
+   $(base+'Add').disabled=(rows?.length||0)>=api.maxRows;
+   $(base+'Replace').hidden=!rows?.length;
+  }
+  $('dailyNoUnits').checked=data.urgentUnits?.length===0;
+  for(const i of [4,5]){
+   const heading=$('dailyHeading'+i),name=api.label(i,data);
+   if(heading.textContent!==name)heading.textContent=name;
+  }
+  const title=data.trades?.length?api.tradeTitle:'分专业整改进度';
+  if($('dailyTradesTitle').textContent!==title)$('dailyTradesTitle').textContent=title;
+  $('dailyCarryDetailsLabel').hidden=!(data.trades?.length||data.urgentUnits?.length);
+ }
+ function mountDetails(pro){
+  const base=pro?'dailyTrades':'dailyUnits',key=pro?'trades':'urgentUnits';
+  const path='daily.'+key,list=$(base+'List'),box=$(base+'Box'),paste=$(base+'Text');
+  const item=pro?'专业':'加急户';
+  const area=(k,caption,placeholder)=>`<label class="field"><span>${caption}</span>
+   <textarea rows="2" maxlength="${api.limits[k]}" data-daily="${k}" placeholder="${placeholder}"></textarea></label>`;
+  function card(r,i){
+   const panel=document.createElement('div'),id=(pro?'dailyTrade':'dailyUnit')+i;
+   panel.className='dailyCard group';
+   panel.innerHTML=`<div class="labelrow"><b>${item} ${i+1}</b>${button(id+'Remove','移除')}</div>
+    <div class="dailyDetailPair">${pro?field('trade','专业','','选择或填写专业'):field('room','楼栋 / 单元 / 房号','','例 2-601')}${field('count','未整改条数','条')}</div>
+    ${pro?field('area','涉及范围或点位','','楼栋、楼层或区域'):''}
+    ${area('pending','主要未整改内容','简述现场问题，优先事项写在前面')}
+    ${pro?area('progress','进展及下一步（选填）','当前进展、负责单位或下次复查时间'):''}`;
+   list.append(panel);
+   if(pro)panel.querySelector('[data-daily="trade"]').setAttribute('list','dailyTradeNames');
+   bind(panel,r,k=>id+(k==='progress'?'Next':''),path+'.'+i);
+   const remove=$(id+'Remove');
+   remove.setAttribute('aria-label','移除'+item+' '+(i+1));
+   remove.onclick=()=>{
+    if(Object.values(r).some(Boolean)&&!confirm('移除第 '+(i+1)+' 条'+item+'明细？不会更改累计数据。'))return;
+    formatUI.reindex(path,i);q[key].splice(i,1);
+    if(!q[key].length)delete q[key];
+    redraw();notifyChange();
+    (list.children[i]?.querySelector('input')||$(base+'Add')).focus();
+   };
+  }
+  function redraw(){
+   list.replaceChildren();
+   (q[key]||[]).forEach(card);
+  }
+  function notifyChange(){
+   $('dailyText').hidden=true;
+   updateDetails(q);changedDoc(base);
+  }
+  function apply(rows,replace=false,focus=true){
+   const old=q[key]||[],start=replace?0:old.length;
+   if(start+rows.length>api.maxRows)throw Error('每组最多 '+api.maxRows+' 行，请分批整理。');
+   if(replace&&old.length&&!confirm('将替换这 '+old.length+' 行'+item+'明细，累计数量保持原值。继续吗？'))return false;
+   if(replace&&old.length)formatUI.reindex(path,0,old.length,rows.length);
+   q[key]=replace?rows:old.concat(rows);
+   if(replace)redraw();else rows.forEach((r,i)=>card(r,start+i));
+   notifyChange();
+   if(focus){
+    const el=list.children[start];
+    el?.querySelector(pro&&rows[0]?.trade?'[data-daily="area"]':'input')?.focus();
+   }
+   return true;
+  }
+  function add(rows){
+   try{apply(rows)}catch(e){notify(e.message)}
+  }
+  if(pro){
+   const common=api.trades.slice(0,5);
+   common.forEach((s,i)=>$(base+'Preset'+i).onclick=()=>add([api.trade(s)]));
+   $(base+'Common').onclick=()=>{
+    const missing=api.missingTrades(q.trades);
+    if(!missing.length)return notify('五个常用专业都已添加。');
+    add(missing);
+   };
+  }else $('dailyNoUnits').onchange=e=>{
+   if(!e.target.checked)delete q.urgentUnits;
+   else if(q.urgentUnits?.length&&!confirm('清空本稿加急户明细并注明当前无加急户待整改？')){
+    e.target.checked=false;return;
+   }else{
+    formatUI.reindex(path,0,q.urgentUnits?.length||0);
+    q.urgentUnits=[];
+   }
+   redraw();notifyChange();
+  };
+  $(base+'Add').onclick=()=>add([pro?api.trade():api.urgentUnit()]);
+  const status=$(base+'Status'),toggle=$(base+'Paste');
+  function visible(on){
+   toggle.setAttribute('aria-expanded',String(on));box.hidden=!on;
+   if(on)paste.focus();else toggle.focus();
+  }
+  toggle.setAttribute('aria-controls',box.id);toggle.setAttribute('aria-expanded','false');
+  toggle.onclick=()=>visible(box.hidden);
+  $(base+'Close').onclick=()=>{paste.value=status.textContent='';visible(false)};
+  function importRows(replace){
+   try{
+    const rows=api.parseDetails(paste.value,pro);
+    if(!rows.length&&!replace&&q[key]?.length)throw Error('请先核对现有加急户，不能把“无待整改”追加到现有明细。');
+    if(!apply(rows,replace,false))return;
+    paste.value=status.textContent='';visible(false);
+    notify('已录入 '+rows.length+' 行'+item+'明细，请核对后再导出。');
+   }catch(e){status.textContent=e.message;paste.focus()}
+  }
+  paste.oninput=()=>{
+   status.textContent='';
+   if(!paste.value.trim())return;
+   try{
+    const rows=api.parseDetails(paste.value,pro);
+    if(pro){status.textContent='已识别 '+rows.length+' 项。';return}
+    const info=api.unitStats(rows);
+    status.textContent='已识别 '+rows.length+' 行'+(info.homes?'、'+info.homes+' 户':'')+(info.total?'、'+info.total+' 条':'')+'。'+(info.notes[0]||'');
+   }catch(e){status.textContent=e.message}
+  };
+  $(base+'Append').onclick=()=>importRows(false);$(base+'Replace').onclick=()=>importRows(true);
+  redraw();
  }
  function firms(){
   const list=$('dailyFirms');
@@ -104,13 +246,13 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
    try{
     const src=projectDocs.normalize(getDocument());
     const iso=[from.value,q.month.padStart(2,'0'),q.day.padStart(2,'0')].join('-');
-    const firms=$('dailyRetain').checked;
+    const firms=$('dailyRetain').checked,details=$('dailyCarryDetails').checked;
     const fresh=projectDocs.blank(api.kind);
-    fresh.daily=api.nextDay(src.daily,iso,firms);
+    fresh.daily=api.nextDay(src.daily,iso,firms,details);
     fresh.title=api.title(fresh.daily);fresh.embed=src.embed;fresh.pageStyle=src.pageStyle;
     if(src.typography)fresh.typography=src.typography;
     const issues=api.reconcile(src.daily).notes;
-    if(!confirm(iso+' → '+api.plusDay(iso)+'，项目为“'+fresh.daily.project+'”。\n仅带入累计数据'+(firms?'、单位名称、范围与问题类别':'')+'。当日实绩、时限、状态分布均待填。'+(issues.length?'\n上日仍有提示：'+issues.slice(0,2).join(''):'')+'\n请核对年份，确认另起一份？'))return;
+    if(!confirm(iso+' → '+api.plusDay(iso)+'，项目为“'+fresh.daily.project+'”。\n仅带入累计数据'+(firms?'、单位名称、范围与问题类别':'')+(details?'、待复核的房号与专业问题描述（条数和进展留空）':'')+'。当日实绩、时限、状态分布均待填。'+(issues.length?'\n上日仍有提示：'+issues.slice(0,2).join(''):'')+'\n请核对年份，确认另起一份？'))return;
     if(choose(api.kind,fresh,true))root.querySelector('[data-daily="added"]').focus();
    }catch(e){notify(e.message)}
   };
@@ -142,10 +284,12 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   const notes=['填总数和已销项数，自动计算未销项、销项率和未整户销项。','','每条未销项问题只计入一种当前状态。','加急未销项自动计算。加急已计入总体，不重复累加。','',''];
   root.innerHTML=`<div class="dailyIdentity">${field('project','项目名称')}${field('month','汇报月','月')}${field('day','汇报日','日')}</div>
    <div class="dailyActions">${button('dailyToday','填入今天')}${button('dailyNext','另起一天')}${button('dailyFill','补齐合计')}${button('dailyCopy','复制日报','')}</div>
+   <nav class="dailyActions dailyJump" aria-label="快速定位">${button('dailyGoUnits','加急户明细')}${button('dailyGoTrades','分专业整改')}${button('dailyGoFirms','地产协调')}${button('dailyGoNext','下一步安排')}</nav>
    <details class="dailyCarry"><summary>沿用本日累计，生成次日日报</summary>
     <div class="group"><label class="field"><span>这份日报的年份（用于校验跨年和闰日）</span>
     <input id="dailyRollYear" inputmode="numeric" maxlength="4"></label>
     <label class="check"><input type="checkbox" id="dailyRetain">沿用施工单位、范围及问题类别，数量与期限留空</label>
+    <label id="dailyCarryDetailsLabel" class="check"><input type="checkbox" id="dailyCarryDetails">沿用加急户与专业问题，条数和进展重新核对</label>
     <div class="hint">保留累计数据。今日进度、状态分布和计划需要重新填写。年份只用于核对，不印在标题上。</div>
     ${button('dailyRoll','按本日累计另起次日','primary')}</div></details>
    <div id="dailyDiff" class="dailyCarry" hidden><p id="dailyDelta" class="hint" role="status"></p><div class="dailyActions">
@@ -157,6 +301,7 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
     ${notes[i]?'<div class="hint">'+notes[i]+'</div>':''}
     ${i===4?`<label class="check"><input type="checkbox" id="dailyNone">今日无须地产协调</label><div id="dailyFirms"></div>${button('dailyAddFirm','＋ 添加施工单位')}`:
      `<div class="dailyGrid ${i===0?'overview':[2,5].includes(i)?'two':''}">${Object.entries(fields).map(([k,label])=>field(k,label,units[k]||'条')).join('')}</div>`}
+    ${i===3?detailsBox(false)+detailsBox(true):''}
    </section>`).join('')}
    <div id="dailyEnd" class="group"><output id="dailySummary" class="hint"></output>
     <div class="dailyActions">${button('dailyFillEnd','补齐合计')}${button('dailyCopyEnd','复制日报','')}</div>
@@ -167,6 +312,12 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   showResults(api.calculate(q));
   bind(root.firstElementChild,q,'dailyTitle');
   root.querySelectorAll('section').forEach((el,i)=>bind(el,q,'daily'+i));
+  mountDetails(false);mountDetails(true);updateDetails(q);
+  for(const [from,to] of [['Units','dailyUnits'],['Trades','dailyTrades'],['Firms','dailyHeading4'],['Next','dailyHeading5']]){
+   const jump=$('dailyGo'+from),target=$(to);
+   jump.setAttribute('aria-controls',to);target.tabIndex=-1;
+   jump.onclick=()=>{target.scrollIntoView({block:'start'});target.focus({preventScroll:true})};
+  }
   firms();
   rolling();
   root.oninput=()=>{$('dailyText').hidden=true};
@@ -178,7 +329,7 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
    q.month=String(+m);q.day=String(+day);refresh('dailyTitle');
   };
   $('dailyNext').onclick=()=>{
-   if(!confirm('只保留项目名称、字体与页码设置，清空日期、数量、施工单位和协调内容。请先保存需要留存的日报。继续吗？'))return;
+   if(!confirm('只保留项目名称、字体与页码设置，清空日期、数量、加急户、专业明细、施工单位和协调内容。请先保存需要留存的日报。继续吗？'))return;
    const fresh=projectDocs.blank(api.kind);
    fresh.daily.project=q.project;fresh.embed=input('embed').checked;fresh.pageStyle=input('pageStyle').value;
    if(choose(api.kind,fresh,true))$('dailyFields').querySelector('[data-daily="month"]').focus();
@@ -206,13 +357,13 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   write(getDocument());document.querySelector('.editor').scrollTop=top;changedDoc(target);
  }
  function update(d){
-  showResults(d.daily);difference(d.daily);
+  showResults(d.daily);difference(d.daily);updateDetails(d.daily);
   const {notes}=api.reconcile(d.daily);
   const out=$('dailyReview'),summary=$('dailySummary');
-  const message=notes.join('\n');
+  const message=notes.slice(0,4).join('\n')+(notes.length>4?'\n另有 '+(notes.length-4)+' 项待核对，请点击“检查排版”逐项查看。':'');
   if(out.textContent!==message)out.textContent=message;
   out.hidden=!message;
-  const fields=root.querySelectorAll('[data-daily]'),n=Array.from(fields).filter(el=>!el.value.trim()).length;
+  const fields=root.querySelectorAll('[data-daily]'),n=Array.from(fields).filter(el=>!el.value.trim()&&!['area','progress'].includes(el.dataset.daily)).length;
   summary.textContent=(n?'还有 '+n+' 个空格，导出后可继续填写。':'各栏已填。')+(notes.length?'\n'+message:'');
  }
  async function copy(){

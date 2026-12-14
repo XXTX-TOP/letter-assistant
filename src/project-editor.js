@@ -447,7 +447,7 @@ projectUI=(()=>{
    if((d.title||d.body||d.to||d.closing||d.period||d.scope)&&!confirm(d.kind===api.meetingNotice.kind?'用粘贴的会议内容替换现稿？原来的时间安排与涉及范围将一并替换。':d.daily||d.job||d.rect||d.request?'用粘贴内容替换本稿并按对应专用版式重排？请先保存需要保留的草稿。':'用粘贴内容替换标题和正文等文字栏？已有明细表将保留。'))return;
    if((unwritten||read(draftKey(kind,d.contract?.type)))&&!draftShelf.before(d))return;
    write(out);$('pasteText').value=raw;changedDoc('title');
-   notify(d.daily?'已按六个部分提取，请核对日期、数量与协调事项。':'已提取，请核对标题、正文、署名和日期。再次点击“粘贴全文”可查看原始文字。');
+   notify(d.daily?'已提取日报，请核对日期、加急户、专业问题和协调事项。':'已提取，请核对标题、正文、署名和日期。再次点击“粘贴全文”可查看原始文字。');
   }catch(e){say(e)}
  };
  let profiles=[];

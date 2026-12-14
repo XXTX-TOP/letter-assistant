@@ -440,6 +440,9 @@ const projectDocs=(()=>{
   }
   if(d.daily){
    d.daily.project=src.daily.project;d.pageStyle=src.pageStyle;d.title=daily.title(d.daily);
+   // Retain the requested amount of writing space. Never copy rooms, points, counts or free text.
+   if(src.daily.urgentUnits?.length)d.daily.urgentUnits=src.daily.urgentUnits.map(()=>daily.urgentUnit());
+   if(src.daily.trades?.length)d.daily.trades=src.daily.trades.map(r=>daily.trade(daily.trades.includes(r.trade)?r.trade:''));
    return {d,m:model(d)};
   }
   if(d.request){

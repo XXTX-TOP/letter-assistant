@@ -197,6 +197,53 @@ const daily=require('../src/daily.js');
 }
 const paper=p.blank(daily.kind);
 paper.embed=false;paper.daily.project='示例一期';
+// Synthetic mixed numbering. Current detail counts are independent of cumulative totals.
+{
+ const urgentUnits=daily.parseDetails('1. A-601（3条）：门窗。\n2.B-701 (１条):待复查。\n3、Ｃ栋802室 （2条）：收口。');
+ const trades=daily.parseDetails('地坪漆（2条）｜B1：局部起皮。\n进展及下一步：待复查。\n弱电（____条）：按点位复核。',true);
+ assert.equal(urgentUnits[1].room,'B-701');
+ assert.deepEqual(daily.unitStats(urgentUnits),{homes:'3',total:'6',notes:[]});
+ assert.equal(trades[1].count,'');
+ assert.equal(trades[0].progress,'待复查。');
+ assert.deepEqual(daily.missingTrades(trades).map(r=>r.trade),['燃气','消防','强电']);
+ const {d,m}=report({month:'2',day:'29',urgentUnits,trades,total:30,closed:5,urgentHomes:9,urgentTotal:12,urgentClosed:3});
+ const printed=daily.plain(d.daily);
+ assert.equal(m.items.map(b=>b.text).join('\n'),printed.replace(/\n\n/g,'\n'));
+ assert.match(printed,/共3户、6条/);
+ assert.match(printed,/五、分专业整改进度\n1\. 地坪漆（2条）｜B1：局部起皮。\n进展及下一步：待复查。/);
+ assert.match(printed,/六、需地产协调的施工单位及原因[\s\S]*七、下一步安排/);
+ assert.deepEqual(p.prepare(daily.parse(printed,paper)).d.daily,d.daily);
+ assert.throws(()=>daily.parse(printed.replace('共3户、6条','共4户、6条'),paper));
+ assert.throws(()=>daily.parse(printed.replace('1. A-601','无效明细\n1. A-601'),paper));
+ assert.equal(d.daily.urgentHomes,'9');assert.equal(d.daily.urgentOpen,'9');assert.equal(d.daily.open,'25');assert.equal(d.daily.affected,'');
+ assert.deepEqual(daily.reconcile(d.daily,true),{filled:0,notes:[]});
+ const next=daily.nextDay(d.daily,'2024-02-29',false,true);
+ assert.equal(next.urgentUnits[1].count,'');assert.equal(next.trades[0].area,'B1');
+ assert.equal(next.trades[0].progress,'');assert.equal(next.trades[0].count,'');
+ assert.equal(daily.nextDay(d.daily,'2024-02-29').urgentUnits,undefined);
+ const blank=p.emptyForm(d).d.daily;
+ assert(blank.urgentUnits.every(r=>!r.room&&!r.pending&&!r.count));assert.deepEqual(blank.trades,[daily.trade('地坪漆'),daily.trade('弱电')]);
+ assert.deepEqual(p.prepare(daily.parse(daily.plain(blank),paper)).d.daily,blank);
+ const dup=urgentUnits.concat({room:'C-802',count:'2',pending:'同户'});
+ const stats=daily.unitStats(dup);
+ assert.equal(stats.homes,'3');assert.equal(stats.total,'');assert.match(stats.notes.join(''),/同一户/);
+ const partial=report({urgentUnits:[{room:'D-100',pending:'问题'}]}).d.daily;
+ assert.match(daily.plain(partial),/共1户、____条/);
+ assert.equal(partial.urgentHomes,'');assert.equal(partial.urgentTotal,'');
+ assert(!daily.plain(paper.daily).includes('当前无加急户待整改'));
+ const none=report({urgentUnits:[]}).d.daily;
+ assert.match(daily.plain(none),/当前无加急户待整改。/);
+ assert.deepEqual(p.prepare(daily.parse(daily.plain(none),paper)).d.daily,none);
+ assert.equal(daily.unitStats([{room:'D-100',count:'0',pending:'核对'}]).total,'0');
+ assert.throws(()=>report({urgentUnits:[{room:'Z',count:-1}]}));
+ assert.throws(()=>report({trades:[{trade:'自填',count:'1.5'}]}));
+ assert.throws(()=>report({trades:[{trade:'自填',note:'未识别的字段'}]}));
+ assert.throws(()=>report({urgentUnits:Array.from({length:daily.maxRows+1},daily.urgentUnit)}));
+ const markDoc=report({trades:[{trade:'自定义',area:'2',pending:'2',count:2}]}).d;
+ markDoc.marks={'daily.trades.0.pending':[[0,1,1,'C00000']]};
+ const entry=p.model(markDoc).items.find(item=>item.field==='dailyTrade0');
+ assert.equal(entry.marks[0][0],entry.text.lastIndexOf('2'));
+}
 const blankText=daily.plain(paper.daily);
 const raw=blankText.replace('、____条','、条').replace('率____%','率%')
  .replace('________，____条；________，____条','_，条；，条').replace('涉及户数：____户；问题合计：____条','涉及户数：户；问题合计：条');

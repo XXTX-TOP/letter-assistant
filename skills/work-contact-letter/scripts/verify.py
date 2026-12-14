@@ -54,11 +54,45 @@ def verify_daily(q, doc):
         ("五、需地产协调的施工单位及原因", ""),
         ("六、下一步安排", "plan planCheck")
     ]
+    def details():
+        import unicodedata
+        units = q.get("urgentUnits")
+        if units == []:
+            take("当前无加急户待整改。")
+        elif units:
+            ids, identified = set(), True
+            for row in units:
+                key = re.sub(r"\s+", "", unicodedata.normalize("NFKC", row["room"])).lower()
+                key = re.sub(r"-+", "-", re.sub(r"幢|栋|号楼|单元|[~～—－#]", "-", key)).removesuffix("室")
+                if key.strip("-_"):
+                    ids.add(key)
+                else:
+                    identified = False
+            homes = str(len(ids)) if identified else "____"
+            total = "____"
+            if homes != "____" and len(ids) == len(units) and all(r["count"] for r in units):
+                total = str(sum(int(r["count"]) for r in units))
+            take(f"加急户主要未整改内容（共{homes}户、{total}条）：")
+            for i, r in enumerate(units, 1):
+                take(f"{i}. {show(r,'room',8)}（{show(r,'count')}条）：{show(r,'pending',34)}")
+        if q.get("trades"):
+            take("五、分专业整改进度")
+            for i, r in enumerate(q["trades"], 1):
+                empty = not any(r[k] for k in ("area", "pending", "progress", "count"))
+                area = "｜"+show(r,"area",12) if empty or r["area"] else ""
+                take(f"{i}. {show(r,'trade',8)}（{show(r,'count')}条）{area}：{show(r,'pending',30)}")
+                if empty or r["progress"]:
+                    take("进展及下一步："+show(r,"progress",44))
+
+    if q.get("trades"):
+        groups[4:] = [("六、需地产协调的施工单位及原因", ""), ("七、下一步安排", "plan planCheck")]
     for heading, keys in groups:
         take(heading)
         if keys:
             if not lines or number_tokens(lines.pop(0)) != [show(q, k) for k in keys.split()]:
                 raise ValueError("日报数量、比例或空白栏与草稿不符")
+            if heading.startswith("四、"):
+                details()
             continue
         if not q["firms"]:
             take("今日无须地产协调。")
