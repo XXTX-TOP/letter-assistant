@@ -168,8 +168,16 @@
                 try await waitFor("PDF"){self.pdfDone}
                 require(self.fangPrompts==3,"explicit fallback for PDF")
                 let diskSHA=SHA256.hash(data:try Data(contentsOf:URL(fileURLWithPath:"desktop.pdf"))).map{String(format:"%02x",$0)}.joined()
-                let failures=try await js("await filing.flush();return filing.failures.size")
-                require(failures=="0","Archive failed before PDF readback")
+                let failures=try await js("""
+                    const slow=new Promise(done=>setTimeout(()=>done('timeout'),12000));
+                    const stage=await Promise.race([filing.flush().then(()=>'done'),slow]);
+                    if(stage==='timeout'){
+                      const marks=performance.getEntriesByType('mark').map(x=>x.name).filter(x=>x.startsWith('archive-'));
+                      return marks.join(',')+' / pending '+filing.pending+' / db '+!!filing.database+' / failed '+filing.failures.size;
+                    }
+                    return filing.failures.size;
+                """)
+                require(failures=="0","Archive failed before PDF readback: \(failures)")
                 print("Archive writes completed",ms());fflush(stdout)
                 let stored=try await js("""
                     const latest=(await filing.summary()).find(r=>r.output==='PDF'&&r.mode==='saved');

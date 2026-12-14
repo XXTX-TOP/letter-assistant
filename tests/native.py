@@ -78,6 +78,23 @@ p=p[:p.index('        let panel=NSSavePanel()')]+r'''
         }
     }'''+p[p.index('\n}\n@main'):]
 if len(__import__('sys').argv)>2 and __import__('sys').argv[2]=='desktop':
+ # Diagnostic markers in the disposable hosted fixture contain no document text.
+ html=base/'LetterAssistant.html'
+ text=html.read_text()
+ for fragment,event in [
+  ('const {sha,draft,photos,pieces}=await pack(bundle);','packed'),
+  ('const {meta,name,output,file,family,mode,id,stamp}=bundle;','start'),
+  ('const req=indexedDB.open(dbName,schema);','opening'),
+  ('const rows=s(\'rows\'),payload=s(\'payload\');','transaction'),
+  ('done(r);','row'),
+  ('failures.delete(id);','complete'),
+  ('const result=digestChain.then(()=>streamedDigest(blob));','worker'),
+  ('const bytes=await crypto.subtle.digest(\'SHA-256\',await blob.arrayBuffer());','webcrypto'),
+  ('const work=serial.then(()=>persist(bundle));','queued')
+ ]:
+  assert fragment in text,fragment
+  text=text.replace(fragment,fragment+'performance.mark("archive-'+event+'");',1)
+ html.write_text(text)
  # Replace only panel responses in a temporary copy. Test the real commands and
  # generated files without interacting with a user's existing documents.
  # A hidden WebKit view suspends animation frames. Show the test window
