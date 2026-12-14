@@ -5,7 +5,15 @@ import CryptoKit
     static func digest(_ b:Data)->String {SHA256.hash(data:b).map{String(format:"%02x",$0)}.joined()}
     static func main() async throws {
         let env=ProcessInfo.processInfo.environment
-        precondition(env["GITHUB_ACTIONS"]=="true" && env["RUNNER_ENVIRONMENT"]=="github-hosted")
+        let hosted = env["GITHUB_ACTIONS"]=="true" && env["RUNNER_ENVIRONMENT"]=="github-hosted"
+        #if os(macOS) && arch(arm64)
+        let root = env["LETTER_APPLE_TEMP"] ?? ""
+        let isolated = !root.isEmpty && env["LETTER_APPLE_LOCAL"]=="1" && env["CI"]==nil &&
+            env["HOME"]==root+"/home" && env["CFFIXED_USER_HOME"]==root+"/home" && env["TMPDIR"]==root+"/tmp"
+        precondition(hosted || isolated)
+        #else
+        precondition(hosted)
+        #endif
         let fm=FileManager.default
         let place=fm.temporaryDirectory.appendingPathComponent("DriveTests-"+UUID().uuidString,isDirectory:true)
         try fm.createDirectory(at:place,withIntermediateDirectories:true)
