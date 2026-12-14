@@ -20,7 +20,7 @@ jobs:
         run: |
           $version = (Get-Content .codex-plugin/plugin.json -Raw -Encoding UTF8 | ConvertFrom-Json).version
           if ($env:TAG -and $env:TAG -ne "v$version") { throw 'Tag mismatch' }
-          gh release download "v$version" -p '*-Setup.exe' -p '*-Daily.html' -p 'SHA256SUMS.txt'
+          gh release download "v$version" -p "LetterAssistant-$version-Win10-11-Setup.exe" -p "LetterAssistant-$version-Win7-8-Setup.exe" -p "LetterAssistant-$version-Daily.html" -p 'SHA256SUMS.txt'
       - name: Verify both installers on Windows
         run: |
           python build.py
@@ -35,7 +35,7 @@ jobs:
           node tests/daily-entry.cjs $daily.FullName msedge
           if ($LASTEXITCODE) { throw 'Daily entry failed' }
           $dir = "$env:LOCALAPPDATA\Programs\XXTXLetterAssistant"
-          $packages = @(Get-ChildItem -Filter '*-Setup.exe')
+          $packages = @(Get-ChildItem -Filter "LetterAssistant-$version-Win*-Setup.exe")
           if ($packages.Count -ne 2) { throw 'Expected two installers' }
           foreach ($package in $packages) {
             $hash = (Get-FileHash $package.FullName -Algorithm SHA256).Hash.ToLower()
