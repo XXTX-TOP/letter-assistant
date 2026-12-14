@@ -215,6 +215,14 @@ paper.embed=false;paper.daily.project='示例一期';
  for(const invalid of ['甲\t强电\t-1\t1','甲\t强电\t3','甲\t\t3\t1','甲\t电气\t1.5\t0'])assert.throws(()=>daily.parseWork(invalid));
  assert.throws(()=>report({workRates:[{subtotal:3}]}));
  assert.throws(()=>report({workRates:Array.from({length:daily.maxRows+1},()=>({}))}));
+ for(const special of [false,true]){
+  const extra=special?{trades:[daily.trade('弱电')],urgentUnits:[daily.urgentUnit()]}:{};
+  const brief=report({...extra,...seed,omitCoordination:true}).d.daily;
+  const body=daily.plain(brief);
+  assert(!body.includes('地产协调'));assert(body.includes((special?'六':'五')+'、下一步安排'));
+  assert.deepEqual(p.prepare(daily.parse(body,paper)).d.daily,brief);
+ }
+ assert.throws(()=>report({omitCoordination:true,firms:[{name:'保留单位'}]}));
  const wiped=p.emptyForm({...paper,daily:q}).d.daily;
  assert.deepEqual(wiped.workRates,workRates.map(()=>daily.workRate()));
  assert(!JSON.stringify(wiped).includes('施工单位甲'));

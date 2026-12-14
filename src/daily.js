@@ -115,7 +115,7 @@ const dailyReport=(()=>{
  }
  function rateLines(q){
   const out=[],opts={indent:0,together:true};
-  if(hasSales(q)){
+  if(hasSales(q)||q.workRates?.length){
    for(const [i,k]of sales.entries())out.push([salesNames[i]+'：'+fill(rateText,split(q,k)),'dailySales'+i,{...opts,keep:!i}]);
   }
   if(q.workRates?.length){
@@ -125,7 +125,7 @@ const dailyReport=(()=>{
   }
   return out;
  }
- const blank=()=>({previous:null,salesAuto:false,...Object.fromEntries(balances.map(([,,,k])=>[k,''])),project:'紫境雅苑一期',month:'',day:'',...Object.fromEntries([...Object.keys(labels),...salesInput,...derived].map(k=>[k,''])),sourceRate:'',firms:[firm()]});
+ const blank=()=>({previous:null,salesAuto:false,omitCoordination:false,...Object.fromEntries(balances.map(([,,,k])=>[k,''])),project:'紫境雅苑一期',month:'',day:'',...Object.fromEntries([...Object.keys(labels),...salesInput,...derived].map(k=>[k,''])),sourceRate:'',firms:[firm()]});
  const limits={company:100,room:60,trade:48,area:160,count:8,pending:1000,progress:600,project:48,name:100,range:400,label:120,reason:1000,request:1000,month:2,day:2,dueMonth:2,dueDay:2,dueHour:2};
  const digits=v=>v.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/．/g,'.');
  function valid(k,v){
@@ -143,8 +143,8 @@ const dailyReport=(()=>{
    for(const k of Object.keys(defaults)){
     const v=source[k]===undefined?defaults[k]:source[k];
     if(ratios.some(([key])=>k===key))continue; // No saved percentage is authoritative.
-    if(k==='salesAuto'){
-     check(typeof v==='boolean','请核对按已售和未售汇总的选项。');defaults[k]=v;continue;
+    if(k==='salesAuto'||k==='omitCoordination'){
+     check(typeof v==='boolean','请核对日报汇总和协调选项。');defaults[k]=v;continue;
     }
     if(k==='workRates'){
      check(Array.isArray(v)&&v.length<=maxRows,'最多登记 '+maxRows+' 条单位工种。');
@@ -181,6 +181,7 @@ const dailyReport=(()=>{
   const defaults=blank();
   for(const k of ['urgentUnits','trades','workRates'])if(d.daily&&Object.prototype.hasOwnProperty.call(d.daily,k))defaults[k]=[];
   const q=row(d.daily,defaults);
+  check(!q.omitCoordination||!q.firms.length,'仍有地产协调栏，无法略去。请先核对已填内容。');
   if(!q.trades?.length)delete q.trades;
   if(!q.workRates?.length)delete q.workRates;
   calculate(q,true);
@@ -233,6 +234,7 @@ const dailyReport=(()=>{
   for(const k of previousKeys)next[k]=previous[k]=q[k];
   next.project=previous.project;next.month=String(+date.slice(5,7));next.day=String(+date.slice(8));next.previous=previous;
   next.salesAuto=!!q.salesAuto;
+  if(q.omitCoordination){next.omitCoordination=true;next.firms=[]}
   if(q.workRates?.length)next.workRates=q.workRates.map(r=>({...r}));
   if(carryDetails){
    if(q.urgentUnits?.length)next.urgentUnits=q.urgentUnits.map(r=>({...r,count:''}));
@@ -323,7 +325,12 @@ const dailyReport=(()=>{
   return {homes:identified?String(seen.size):'',total:complete&&identified?String(amount):'',notes};
  }
  const overview=(stats)=>urgentTitle+'（共'+show(stats.homes)+'户、'+show(stats.total)+'条）：';
- const label=(i,q)=>q.trades?.length&&i>=4?(i===4?'六、':'七、')+sections[i][0].slice(2):sections[i][0];
+ const nextHeading=q=>(q.trades?.length?'六、':'五、')+sections[5][0].slice(2);
+ function label(i,q){
+  if(i<4)return sections[i][0];
+  if(q.omitCoordination)return i===4?'地产协调（本次不列出）':nextHeading(q);
+  return q.trades?.length?(i===4?'六、':'七、')+sections[i][0].slice(2):sections[i][0];
+ }
  const blankTrade=r=>!r.area&&!r.count&&!r.pending&&!r.progress;
  function itemText(r,i,professional){
   const name=professional?r.trade:r.room;
@@ -384,6 +391,7 @@ const dailyReport=(()=>{
   const out=[];
   for(const [i] of sections.entries()){
    if(i===4&&q.trades?.length)out.push([tradeTitle,'dailyTrades',detailLines(q.trades,true)]);
+   if(i===4&&q.omitCoordination)continue;
    const body=lines(q,i);
    if(i===3&&q.urgentUnits)body.push(...detailLines(q.urgentUnits,false));
    out.push([label(i,q),'daily'+i,body]);
@@ -394,7 +402,7 @@ const dailyReport=(()=>{
   if(index!==4){
    const result=[[fill(sections[index][2],q)+(index===0&&q.salesAuto?bySales:''),'daily'+index]];
    if(index===0)result.push(...rateLines(q));
-   if(index===3&&hasUrgent(q))result.push([fill(urgentProgress,q),'dailyUrgentRates',{indent:2,together:true}]);
+   if(index===3&&(hasUrgent(q)||q.workRates?.length))result.push([fill(urgentProgress,q),'dailyUrgentRates',{indent:2,together:true}]);
    return result;
   }
   if(!q.firms.length)return [[noFirms,'daily4']];
@@ -576,9 +584,10 @@ const dailyReport=(()=>{
   for(const [i,[,,template]] of sections.entries()){
    if(i===4&&rows[pos]===tradeTitle){
     const start=pos++;
-    while(pos<rows.length&&rows[pos]!=='六、'+sections[4][0].slice(2))pos++;
+    while(pos<rows.length&&!['六、'+sections[4][0].slice(2),'六、'+sections[5][0].slice(2)].includes(rows[pos]))pos++;
     q.trades=parseDetails(rows.slice(start,pos).join('\n'),true);
    }
+   if(i===4&&rows[pos]===nextHeading(q)){q.omitCoordination=true;continue}
    const expected=label(i,q);
    check(rows[pos++]===expected,'日报缺少“'+expected+'”或前面有多余文字。');
    if(i!==4){
@@ -597,7 +606,7 @@ const dailyReport=(()=>{
     }
     if(i===3&&(rows[pos]?.startsWith(urgentTitle)||rows[pos]===noUrgent)){
      const start=pos++;
-     while(pos<rows.length&&rows[pos]!==tradeTitle&&rows[pos]!==sections[4][0])pos++;
+     while(pos<rows.length&&rows[pos]!==tradeTitle&&rows[pos]!==sections[4][0]&&rows[pos]!==nextHeading(q))pos++;
      q.urgentUnits=parseDetails(rows.slice(start,pos).join('\n'));
     }
     continue;

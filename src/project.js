@@ -437,6 +437,8 @@ const projectDocs=(()=>{
    d.daily.project=src.daily.project;d.pageStyle=src.pageStyle;d.title=daily.title(d.daily);
    // Retain the requested amount of writing space. Never copy rooms, points, counts or free text.
    if(src.daily.workRates?.length)d.daily.workRates=src.daily.workRates.map(()=>daily.workRate());
+   else if(daily.salesInput.some(k=>src.daily[k])||src.daily.urgentFull)d.daily.workRates=[daily.workRate()];
+   if(src.daily.omitCoordination){d.daily.omitCoordination=true;d.daily.firms=[]}
    if(src.daily.urgentUnits?.length)d.daily.urgentUnits=src.daily.urgentUnits.map(()=>daily.urgentUnit());
    if(src.daily.trades?.length)d.daily.trades=src.daily.trades.map(r=>daily.trade(daily.trades.includes(r.trade)?r.trade:''));
    return {d,m:model(d)};

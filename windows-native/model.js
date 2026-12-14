@@ -194,6 +194,7 @@ const windowsModel=(()=>{
     }
     if(index===3)details(false);
     if(index!==4)continue;
+    emit('repeat',d.daily.omitCoordination?'恢复地产协调栏':'本稿不列空白协调栏','omitCoordination');
     d.daily.firms.forEach((firm,i)=>{
      const prefix='daily.firms.'+i+'.';
      field(prefix+'name','施工单位 '+(i+1));field(prefix+'range','涉及范围',2,400);
@@ -276,12 +277,16 @@ const windowsModel=(()=>{
   const q=d.daily,api=dailyReport;
   if(!raw){
    if(q.firms.length>=30)throw Error('每份日报最多 30 家施工单位。');
-   q.firms.push(api.firm());return;
+   q.omitCoordination=false;q.firms.push(api.firm());return;
   }
   if(raw==='noUnits'){
    if(q.urgentUnits?.length)throw Error('请先核对已有加急户明细。');
    if(q.urgentUnits)delete q.urgentUnits;else q.urgentUnits=[];
    return;
+  }
+  if(raw==='omitCoordination'){
+   if(q.firms.length&&JSON.stringify(q.firms)!==JSON.stringify([api.firm()]))throw Error('请先核对已填内容和自定义行。已保留原文。');
+   q.omitCoordination=!q.omitCoordination;q.firms=q.omitCoordination?[]:[api.firm()];return;
   }
   if(raw==='workRates'||raw.startsWith('paste:workRates\n')){
    const list=(q.workRates||[]).concat(raw==='workRates'?[api.workRate()]:api.parseWork(raw.slice(raw.indexOf('\n')+1)));

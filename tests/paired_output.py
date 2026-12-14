@@ -170,7 +170,8 @@ def exercise(cwd, env, folder):
     assert [draft['daily'][k] for k in ('rate','soldRate','unsoldRate','urgentRate','urgentHomeRate')]==['65%','75%','50%','60%','40%']
     shutil.copyfile(report/'draft.json',changed/'draft.json')
     report_parts=parts_of(report)
-    for old,new in [('加急销户率40%','加急销户率70%'),('销项率80%','销项率81%'),('已售房源','未售房源'),('施工单位甲：','施工单位乙：')]:
+    for old,new in [('加急销户率40%','加急销户率70%'),('销项率80%','销项率81%'),('已售房源','未售房源'),('施工单位甲：','施工单位乙：'),
+                    ('已返单待复查','待返单复查'),('整户销项','整栋销项')]:
         # The subtotal separator and company may be in different Word runs.
         assert old.encode() in report_parts[body], old
         rejected({**report_parts,body:report_parts[body].replace(old.encode(),new.encode(),1)},'日报')
@@ -184,4 +185,8 @@ def exercise(cwd, env, folder):
             pass
         else:
             raise AssertionError('accepted mismatched daily field '+key)
+    data['daily']['omitCoordination']=True
+    render(data,'daily-without-coordination')
+    data['daily']={'workRates':[{'trade':'强电'},{}]}
+    render(data,'daily-with-placeholders')
     print('Daily report independently verified by scope, including contractor subtotals')

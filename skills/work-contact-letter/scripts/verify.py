@@ -13,8 +13,23 @@ def verify_daily(q, doc):
     paragraphs = list(ET.fromstring(doc.read("word/document.xml")).iter(w+"p"))
     lines = ["".join(t.text or "" for t in p.iter(w+"t")) for p in paragraphs]
 
-    def number_tokens(s):
-        return re.findall(r"(?:[0-9]+(?:\.[0-9]+)?|_+)%?|—", s)
+    def paragraph(i, keys):
+        # Read all runs of each paragraph. A renamed category must not pass
+        # merely because the sequence of numbers happened to stay the same.
+        forms={
+            "一": "户内问题累计涉及{}户、{}条，累计正式销项{}条，尚未销项{}条，整体销项率{}。按户统计，已整户销项{}户，未整户销项{}户。",
+            "二": "今日新增问题{}条，收到{}家施工单位返单，共{}条。物业现场复查{}条，其中通过并销项{}条，未通过退回返修{}条。",
+            "三": "尚未销项的事项中，未安排整改{}条，已安排但未返单{}条，已返单待复查{}条，复查未通过待返修{}条。按每条问题的当前状态统计，不重复计入。",
+            "四": "加急整改涉及{}户、{}条，累计正式销项{}条，尚未销项{}条，其中今日销项{}条。目前仍有{}户因整改影响收房、装修或入住。加急事项已计入总体数据，不另行累加。",
+            "next": "下一工作日计划跟进整改{}条、现场复查{}条。请施工单位负责人及地产专业工程师签字返单，物业按原点位复查，通过后销项，并向业主反馈进度。"
+        }
+        line = forms.get(i,forms["next"]).format(*(show(q,k) for k in keys.split()))
+        if i=="一":
+            if "salesAuto" not in q:
+                line=line.replace("整体销项率","销项率")
+            elif q["salesAuto"]:
+                line+="总体按已售和未售合计。"
+        take(line)
 
     from decimal import Decimal, ROUND_HALF_UP
     def measure(total, done):
@@ -46,7 +61,7 @@ def verify_daily(q, doc):
                 counts = [q.get(prefix+suffix,"") for prefix,_ in groups]
                 if all(counts) and q[key] != str(sum(map(int,counts))):
                     raise ValueError("日报已售和未售数据与自动合计不符")
-        if any(q.get(prefix+part) for prefix,_ in groups for part in ("Total","Closed")):
+        if q.get("workRates") or any(q.get(prefix+part) for prefix,_ in groups for part in ("Total","Closed")):
             for prefix,name in groups:
                 check_rate(name,prefix+"Total",prefix+"Closed",prefix+"Open",prefix+"Rate")
                 take(name+"："+tally(q[prefix+"Total"],q[prefix+"Closed"]))
@@ -68,7 +83,7 @@ def verify_daily(q, doc):
             take("单位小计｜"+rows[0]["company"]+"："+tally(*amounts))
 
     def urgent_rates():
-        if not any(q.get(k) for k in ("urgentTotal","urgentClosed","urgentHomes","urgentFull")):
+        if not q.get("workRates") and not any(q.get(k) for k in ("urgentTotal","urgentClosed","urgentHomes","urgentFull")):
             return
         if "urgentRate" not in q and "urgentHomeRate" not in q:
             return  # Earlier saved reports have no additional rate paragraph.
@@ -134,11 +149,14 @@ def verify_daily(q, doc):
 
     if q.get("trades"):
         groups[4:] = [("六、需地产协调的施工单位及原因", ""), ("七、下一步安排", "plan planCheck")]
+    if q.get("omitCoordination"):
+        if q["firms"]:
+            raise ValueError("已填的地产协调事项未列入日报")
+        groups[4:] = [(("六" if q.get("trades") else "五")+"、下一步安排","plan planCheck")]
     for heading, keys in groups:
         take(heading)
         if keys:
-            if not lines or number_tokens(lines.pop(0)) != [show(q, k) for k in keys.split()]:
-                raise ValueError("日报数量、比例或空白栏与草稿不符")
+            paragraph(heading[0],keys)
             if heading.startswith("一、"):
                 breakdown()
             if heading.startswith("四、"):

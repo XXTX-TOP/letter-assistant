@@ -123,7 +123,7 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
     ${field('trade','工种','','可选择或填写')}
     <div class="dailyGrid two">${field('total','累计问题','条')}${field('closed','正式销项','条')}</div>
     <output aria-label="本工种未销项和销项率"></output>
-    <div class="dailyActions">${button(id+'Same','＋ 同单位加工种')}</div>`;
+    <div class="dailyActions">${button(id+'Same','＋ 同单位添加工种')}</div>`;
    list.append(el);el.querySelector('[data-daily=trade]').setAttribute('list','dailyTradeNames');
    bind(el,item,id,'daily.workRates.'+i);
    $(id+'Remove').setAttribute('aria-label','移除第 '+(i+1)+' 行单位工种');
@@ -296,7 +296,8 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
  function firms(){
   const list=$('dailyFirms');
   list.replaceChildren();
-  $('dailyNone').checked=!q.firms.length;
+  $('dailyOmit').checked=q.omitCoordination;
+  $('dailyNone').checked=!q.firms.length&&!q.omitCoordination;
   $('dailyAddFirm').hidden=!q.firms.length;
   q.firms.forEach((f,i)=>{
    const id='dailyFirm'+i,el=document.createElement('div');
@@ -416,7 +417,8 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
    <div id="dailyReview" role="status" hidden></div>
    ${api.sections.map(([title,fields],i)=>`<section aria-labelledby="dailyHeading${i}"><h3 id="dailyHeading${i}">${title}</h3>
     ${notes[i]?'<div class="hint">'+notes[i]+'</div>':''}
-    ${i===4?`<label class="check"><input type="checkbox" id="dailyNone">今日无须地产协调</label><div id="dailyFirms"></div>${button('dailyAddFirm','＋ 添加施工单位')}`:
+    ${i===4?`<label class="check"><input type="checkbox" id="dailyOmit">本稿不列空白协调栏</label>
+      <label class="check"><input type="checkbox" id="dailyNone">已核实今日无须地产协调</label><div id="dailyFirms"></div>${button('dailyAddFirm','＋ 添加施工单位')}`:
      `<div class="dailyGrid ${i===0?'overview':[2,5].includes(i)?'two':''}">${Object.entries(fields).map(([k,label])=>field(k,label,units[k]||'条')).join('')}</div>`}
     ${i===0?rateFields():i===3?detailsBox(false)+detailsBox(true):''}
    </section>`).join('')}
@@ -451,11 +453,20 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
    fresh.daily.project=q.project;fresh.embed=input('embed').checked;fresh.pageStyle=input('pageStyle').value;
    if(choose(api.kind,fresh,true))$('dailyFields').querySelector('[data-daily="month"]').focus();
   };
+  $('dailyOmit').onchange=()=>{
+   const omit=$('dailyOmit').checked;
+   if(omit&&q.firms.length&&JSON.stringify(q.firms)!==JSON.stringify([api.firm()])){
+    $('dailyOmit').checked=false;
+    return notify('本栏含已填内容或自定义行，请先核对。已保留原文。');
+   }
+   q.omitCoordination=omit;q.firms=omit?[]:[api.firm()];firms();changedDoc('daily4');
+  };
   $('dailyNone').onchange=()=>{
-   if($('dailyNone').checked&&JSON.stringify(q.firms)!==JSON.stringify([api.firm()])&&!confirm('清空本稿的施工单位及所有协调明细，标记为今日无须协调？')){
+   if($('dailyNone').checked&&q.firms.length&&JSON.stringify(q.firms)!==JSON.stringify([api.firm()])&&!confirm('清空本稿的施工单位及所有协调明细，标记为今日无须协调？')){
     $('dailyNone').checked=false;return;
    }
-   q.firms=$('dailyNone').checked?[]:[api.firm()];firms();changedDoc('daily4');
+   if(q.firms.length)formatUI.reindex('daily.firms',0,q.firms.length);
+   q.omitCoordination=false;q.firms=$('dailyNone').checked?[]:[api.firm()];firms();changedDoc('daily4');
   };
   $('dailyAddFirm').onclick=()=>{
    if(q.firms.length>=30)return notify('最多可登记 30 家施工单位。');
