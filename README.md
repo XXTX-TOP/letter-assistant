@@ -10,20 +10,20 @@
 
 ## 安装
 
-**初次使用建议先选一个版本。** Mac 用户在“关于本机”查看芯片，Windows 用户在“设置 → 系统 → 系统信息”查看系统类型。以下为 1.6.4 的下载入口。
+**初次使用建议先选一个版本。** Mac 用户在“关于本机”查看芯片，Windows 用户在“设置 → 系统 → 系统信息”查看系统类型。以下为 1.6.5 的下载入口。
 
 | 设备 | 安装包 | 适用场景 |
 | --- | --- | --- |
-| Mac，Apple 芯片 | [Apple Silicon · arm64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.4/LetterAssistant-1.6.4-macOS-arm64.pkg) | M 系列，macOS 11 及以上 |
-| Mac，Intel 芯片 | [Intel · x86_64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.4/LetterAssistant-1.6.4-macOS-x86_64.pkg) | macOS 11 及以上 |
-| Windows 10 / 11 | [原生版 · x64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.4/LetterAssistant-1.6.4-Native-Windows-x64-Setup.exe)　[ARM64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.4/LetterAssistant-1.6.4-Native-Windows-arm64-Setup.exe)　[x86](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.4/LetterAssistant-1.6.4-Native-Windows-x86-Setup.exe) | 直接使用桌面程序，常见的 64 位 Intel 和 AMD 电脑选 x64 |
-| Windows 完整编辑器 | [Windows 10 / 11](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.4/LetterAssistant-1.6.4-Win10-11-Setup.exe)　[Windows 11 ARM64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.4/LetterAssistant-1.6.4-Win10-11-ARM64.msi) | 需要修改已有 DOCX、附照片或管理发文台账 |
-| Windows 7 / 8 / 8.1 | [旧系统兼容包](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.4/LetterAssistant-1.6.4-Win7-8-Setup.exe) | 需要兼容浏览器，尚未在旧系统实机验证 |
-| 免安装 | [完整离线编辑器](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.4/LetterAssistant-1.6.4-Offline.html)　[直接打开整改日报](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.4/LetterAssistant-1.6.4-Daily.html) | 先保存到本机，再用兼容浏览器打开 |
+| Mac，Apple 芯片 | [Apple Silicon · arm64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.5/LetterAssistant-1.6.5-macOS-arm64.pkg) | M 系列，macOS 11 及以上 |
+| Mac，Intel 芯片 | [Intel · x86_64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.5/LetterAssistant-1.6.5-macOS-x86_64.pkg) | macOS 11 及以上 |
+| Windows 10 / 11 | [原生版 · x64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.5/LetterAssistant-1.6.5-Native-Windows-x64-Setup.exe)　[ARM64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.5/LetterAssistant-1.6.5-Native-Windows-arm64-Setup.exe)　[x86](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.5/LetterAssistant-1.6.5-Native-Windows-x86-Setup.exe) | 直接使用桌面程序，常见的 64 位 Intel 和 AMD 电脑选 x64 |
+| Windows 完整编辑器 | [Windows 10 / 11](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.5/LetterAssistant-1.6.5-Win10-11-Setup.exe)　[Windows 11 ARM64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.5/LetterAssistant-1.6.5-Win10-11-ARM64.msi) | 需要修改已有 DOCX、附照片或管理发文台账 |
+| Windows 7 / 8 / 8.1 | [旧系统兼容包](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.5/LetterAssistant-1.6.5-Win7-8-Setup.exe) | 需要兼容浏览器，尚未在旧系统实机验证 |
+| 免安装 | [完整离线编辑器](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.5/LetterAssistant-1.6.5-Offline.html)　[直接打开整改日报](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.5/LetterAssistant-1.6.5-Daily.html) | 先保存到本机，再用兼容浏览器打开 |
 
 模板填写和 Word 导出可离线完成，无需安装 Office、WPS、Python 或 Node.js。Mac 应用使用系统 WebKit。Windows 原生版无需浏览器，完整编辑器使用本机兼容的 Edge、Chrome 或 Firefox。
 
-安装前可对照 [SHA256SUMS.txt](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.4/SHA256SUMS.txt) 核对文件。Mac 应用使用临时签名，安装包尚未做 Developer ID 签名和公证。Windows 安装包尚未做 Authenticode 签名。请从本仓库的 [Releases](https://github.com/XXTX-TOP/letter-assistant/releases) 下载，遵循所在单位的安装要求。
+安装前可对照 [SHA256SUMS.txt](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.5/SHA256SUMS.txt) 核对文件。Mac 应用使用临时签名，安装包尚未做 Developer ID 签名和公证。Windows 安装包尚未做 Authenticode 签名。请从本仓库的 [Releases](https://github.com/XXTX-TOP/letter-assistant/releases) 下载，遵循所在单位的安装要求。
 
 ## 第一次使用
 
@@ -42,8 +42,8 @@
 | --- | --- |
 | 写函、发通知、出整改通知书 | [模板填写指南](TEMPLATES.md)提供事由、正文、签收与复查的填法。发文台账可按项目、日期和状态筛选。 |
 | 约谈服务单位 | [约谈记录表](TEMPLATES.md#约谈记录表)提供保安、电梯和垃圾清运三种提纲。逐项填写事实、对方说明、整改要求、责任人和时限，末页留双方签字区。 |
-| 汇总今日整改 | [户内整改日报](TEMPLATES.md#户内整改日报)自动计算未销项与销项率。可按行粘贴加急户、条数和主要问题，另列地坪漆、燃气、消防、弱电、强电等专业整改进度。各专业明细不重复计入总数。 |
-| 修改原有文档 | [导入 Word](WORD-IMPORT.md)可打开普通 DOCX、修改原稿并另存副本。旧版 DOC、WPS 格式或加密文档请先转换。 |
+| 汇总今日整改 | [户内整改日报](TEMPLATES.md#户内整改日报)按整体、已售、未售和加急分别计算销项率，另算加急户的整户销户率。从 Excel 粘贴单位与工种数据，导出可编辑明细表和单位小计。 |
+| 修改原有文档 | [导入 Word](WORD-IMPORT.md)打开普通 DOCX，在预览中选中文字，点击“只改选中内容”并另存副本。旧版 DOC、WPS 格式或加密文档请先转换。 |
 | 归档、查找和复用 | [使用手册](GUIDE.md)说明草稿恢复、发文登记、成品备份和常用快捷键。 |
 
 导入已有 DOCX、附照片和发文台账适用于 Mac 与完整离线编辑器。Windows 原生版通过“文件 → 导出存档”查看本机成品。

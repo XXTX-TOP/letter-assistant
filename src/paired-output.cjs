@@ -17,7 +17,7 @@ function requireValue(ok,field){
 function inspect(entries,m){
   const files=new Map(entries),xml=files.get('word/document.xml');
   requireValue(files.size===entries.length&&xml&&xml.endsWith('</w:document>')&&files.has('_rels/.rels'),'Word 部件');
-  if(m.project)return;
+  if(m.project&&m.kind!=='户内整改日报')return;
   const paragraphs=xml.matchAll(/<w:p>([\s\S]*?)<\/w:p>/g);
   function expect(value,field){
     const next=paragraphs.next();
@@ -26,6 +26,18 @@ function inspect(entries,m){
     let actual='';
     for(const [,text,sep]of tokens)actual+=sep?(sep==='br'?'\n':'\t'):text;
     requireValue(actual===esc(value),field);
+  }
+  if(m.project){
+    for(const block of m.items){
+      if(block.type==='p')expect(block.text,'日报正文与统计');
+      else{
+        requireValue(block.rateGrid&&block.type==='grid','单位工种表');
+        for(const row of block.rows)for(const cell of row)expect(cell,'单位工种表格和小计');
+        expect('','表格间距');
+      }
+    }
+    requireValue(paragraphs.next().done,'日报末尾多余内容');
+    return;
   }
   expect('','标识位置');
   expect('工作联系函','标题');
