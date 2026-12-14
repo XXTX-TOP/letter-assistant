@@ -170,8 +170,9 @@ def exercise(cwd, env, folder):
     assert [draft['daily'][k] for k in ('rate','soldRate','unsoldRate','urgentRate','urgentHomeRate')]==['65%','75%','50%','60%','40%']
     shutil.copyfile(report/'draft.json',changed/'draft.json')
     report_parts=parts_of(report)
-    for old,new in [('加急销户率40%','加急销户率70%'),('销项率80%','销项率81%'),('已售房源','未售房源'),('单位小计｜施工单位甲','单位小计｜施工单位乙')]:
-        assert old.encode() in report_parts[body]
+    for old,new in [('加急销户率40%','加急销户率70%'),('销项率80%','销项率81%'),('已售房源','未售房源'),('施工单位甲：','施工单位乙：')]:
+        # The subtotal separator and company may be in different Word runs.
+        assert old.encode() in report_parts[body], old
         rejected({**report_parts,body:report_parts[body].replace(old.encode(),new.encode(),1)},'日报')
     shutil.copyfile(report/'letter.docx',changed/'letter.docx')
     for key in ('soldRate','unsoldRate','urgentHomeRate','urgentPartial','urgentRate','rate'):
