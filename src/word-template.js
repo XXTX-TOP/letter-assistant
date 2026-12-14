@@ -129,6 +129,16 @@ const wordTemplate=(()=>{
   const name=key||(!left&&right?rules.bySuffix[right]:left.length<=16&&namePattern.test(left)?left:t.columnName||'');
   return namePattern.test(name)?name:'';
  }
+ // A tab splits an editable paragraph into several blocks, but does not
+ // separate a signature label from its hand-written blank.
+ function signContext(s,prior){
+  for(const part of s.split(/[，。；、！？\t\n_＿]+| {2,}|　{2,}/)){
+   const text=part.trim();
+   if(signed(text))prior=true;
+   else if(/[：:]/.test(text)||rules.labels.includes(text))prior=false;
+  }
+  return prior;
+ }
  function suggest(model){
   const list=[];
   const add=(t,a,b,name)=>{
@@ -157,7 +167,23 @@ const wordTemplate=(()=>{
    }
   }
   let heading='';
+  const hand=new Set(),linked=new Set();
   for(const p of model.paras){
+   let prior=false,previous;
+   if(p.parts.length>1)for(const t of p.parts){
+    if(t.kind!=='text'){
+     if(t.value!=='\t'){prior=false;previous=null}
+     continue;
+    }
+    if(prior)hand.add(t);
+    prior=signContext(t.value,prior);
+    // For "工号：<tab>____", suggest the actual blank only.
+    if(previous&&/^\s*[_＿]{2}/.test(t.value)&&/[:：]\s*$/.test(previous.value)){
+     const name=tidy(previous.value);
+     if(rules.labels.includes(name)){linked.add(previous);t.columnName=name}
+    }
+    previous=t;
+   }
    const s=p.text().trim();
    if(p.cell||!p.editable){heading='';continue}
    if(/^[_＿]+$/.test(s)){
@@ -172,15 +198,21 @@ const wordTemplate=(()=>{
   const pattern=new RegExp(rules.blankPattern,'g');
   for(const t of model.fields){
    const s=t.value;
-   if(has(s)||s.length>5000||signed(t.columnName||''))continue;
+   if(linked.has(t)||has(s)||s.length>5000||signed(t.columnName||''))continue;
    const blanks=[...s.matchAll(pattern)];
    if(blanks.length){
+    let blocked=hand.has(t),pos=0;
     for(const m of blanks){
-     const inferred=label(t,m.index,m.index+m[0].length);
+     blocked=signContext(s.slice(pos,m.index),blocked);pos=m.index+m[0].length;
+     if(blocked)continue;
+     const inferred=label(t,m.index,pos);
      if(!inferred&&signed(s))continue;
      add(t,m.index,m.index+m[0].length,inferred||('填写项'+(list.length+1)));
     }
-   }else if(t.columnName&&(!s.trim()||rules.labels.includes(t.columnName))){
+    continue;
+   }
+   if(hand.has(t)&&signContext(s,true))continue;
+   if(t.columnName&&(!s.trim()||rules.labels.includes(t.columnName))){
     // Adjacent headings (e.g. 姓名 | 工号) are not old values.
     if(!rules.labels.includes(tidy(s))&&!signed(s))add(t,0,s.length,t.columnName);
    }else if(!signed(s)){

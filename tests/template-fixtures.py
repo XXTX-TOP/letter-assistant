@@ -35,6 +35,7 @@ def run(*args, ok=True):
     if ok:
         return json.loads(r.stdout)
     assert "Traceback" not in r.stderr
+    return r.stderr
 
 
 def data(name, x):
@@ -51,7 +52,7 @@ if mode == "make":
 <w:p><w:r><w:t>固定参考：样例园区</w:t></w:r></w:p>
 <w:p><w:r><w:t>内容：____</w:t></w:r></w:p>
 <w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2200"/><w:gridCol w:w="2200"/><w:gridCol w:w="2200"/></w:tblGrid>
-<w:tr><w:tc><w:p><w:r><w:t>编号</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p/></w:tc></w:tr>
+<w:tr><w:tc><w:p><w:r><w:t>编号</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p><w:r><w:rPr><w:rFonts w:eastAsia="仿宋"/><w:b/><w:u w:val="single"/></w:rPr></w:r></w:p></w:tc></w:tr>
 <w:tr><w:tc><w:p><w:r><w:t>审批签字</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl>"""
     original = parts[body].decode("utf-8")
     parts[body] = re.sub(r"(<w:body\b[^>]*>)", r"\1"+prefix, original, count=1).encode("utf-8")
@@ -74,6 +75,23 @@ if mode == "make":
     mixed_map = data("confirmed.json", chosen)
     made = run("make", "mixed.docx", "--map", mixed_map, "--out", "mixed.dotx")
     assert made["positions"] == 3 and "签字：____" in read("mixed.dotx")[body].decode()
+    # Tabs separate editable regions of a single paragraph. A fresh label
+    # resumes suggestions, while a merge continuation is never a field.
+    protected = """<w:p><w:r><w:t>姓名：示例，员工签名：</w:t><w:tab/><w:t>____</w:t><w:tab/><w:t>工号：</w:t><w:tab/><w:t>____</w:t></w:r></w:p>
+<w:p><w:r><w:t>签字：</w:t><w:tab/><w:tab/></w:r><w:r><w:t>____　房号：____</w:t></w:r></w:p>
+<w:tbl><w:tblGrid><w:gridCol w:w="2200"/></w:tblGrid>
+<w:tr><w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr><w:p><w:r><w:t>部门：____</w:t></w:r></w:p></w:tc></w:tr>
+<w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p><w:r><w:t>续格：____</w:t></w:r></w:p></w:tc></w:tr>
+<w:tr><w:tc><w:tcPr><w:vMerge w:val="continue"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl>"""
+    fixed = original.replace("<w:body>", "<w:body>"+protected, 1)
+    put("protected.docx", {**parts, body: fixed.encode()})
+    info = run("inspect", "protected.docx", "--blocks", "--suggest")
+    assert not any(x["id"].startswith(("4.", "5.")) for x in info["source"])
+    labels = [x["name"] for x in info["suggestions"] if int(x["id"].split(".")[0]) <= 5]
+    assert labels == ["工号", "房号", "部门"], labels
+    assert info["suggestions"][0]["id"] == "1.4" and info["suggestions"][1]["occurrence"] == 2
+    put("merged-slot.docx", {**parts, body: fixed.replace("续格：____", "{{姓名}}").encode()})
+    assert "合并首格" in run("inspect", "merged-slot.docx", ok=False)
     rules_out = run("inspect", "raw.docx", "--suggest")["suggestions"]
     assert any(x["name"] == "编号" and x.get("blank") for x in rules_out)
     assert not any("签字" in x["name"] for x in rules_out)
@@ -125,6 +143,11 @@ elif mode == "check":
         paragraphs = list(doc.iter(w+"p"))
         lines = ["".join(t.text or "" for t in p.iter(w+"t")) for p in paragraphs]
         assert lines[2] == "固定参考：样例园区"
+        # The blank contained only a styled run, without a w:t element.
+        number_run, = list(paragraphs[5].iter(w+"r"))
+        assert number_run.find(w+"rPr/"+w+"rFonts").get(w+"eastAsia") == "仿宋"
+        assert number_run.find(w+"rPr/"+w+"b") is not None
+        assert number_run.find(w+"rPr/"+w+"u").get(w+"val") == "single"
         assert not lines[7] and lines[6] == "审批签字"
         assert next(doc.iter(w+"gridSpan")).get(w+"val") == "2"
         template = name.endswith(".dotx")

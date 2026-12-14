@@ -81,7 +81,15 @@ const wordSource=(()=>{
     separator({kind:'control',value:({tab:'\t',noBreakHyphen:'‑',softHyphen:'\u00ad'})[n.localName]||'\n'});
    }
   }
-  if(!parts.length&&cell&&editable&&!child(child(node,'pPr'),'sectPr'))parts.push({p,kind:'text',base:'',value:'',units:[],editable});
+  if(!parts.length&&cell&&editable&&!child(child(node,'pPr'),'sectPr')){
+   // Word may leave just an empty formatted run in a blank cell. Use it
+   // both for the preview and the first insertion, never an object or field.
+   const runs=kids(node,'r'),run=runs[0];
+   const plain=runs.length===1&&Array.from(run.children).every(n=>n.namespaceURI===node.namespaceURI&&n.localName==='rPr')&&
+    !list.some(n=>['vanish','webHidden','specVanish'].includes(n.localName));
+   const units=plain?[{runAt:list.indexOf(run),original:'',style:style.face(run)}]:[];
+   parts.push({p,kind:'text',base:'',value:'',units,editable});
+  }
   return p;
  }
  function requestHead(pkg){
@@ -140,7 +148,13 @@ const wordSource=(()=>{
   tables.forEach((t,k)=>t.rows.forEach((row,ri)=>row.forEach((cell,ci)=>{
    const h=['部门栏','单位','经办人栏','经办人',ri?'签收栏':'签发栏',ri?'签收':'签发'];
    for(const p of cell.ps){
-    if(cell.merge==='continue'&&!cell.text()&&!p.pictures().length)p.omitted=true;
+    if(cell.merge==='continue'){
+     ensure(!wordTemplate.has(p.node.textContent),'纵向合并单元格的续行有填写标记，请先在 Word 中把标记移到合并首格。');
+     p.editable=false;
+     for(const t of p.parts)if(t.kind==='text')t.editable=false;
+     if(!cell.text()&&!p.pictures().length)p.omitted=true;
+     else model.unsupported++;
+    }
     p.header=t===header||meeting&&t===table;
     const name=ci===1&&cell.ps.length===2?(p===cell.ps[0]?'单位':'部门'):h[ci]||'表格';
     p.label=t===header?(ri?'收文':'发文')+' · '+name:'表 '+(k+1)+' · 第 '+(ri+1)+' 行 '+(ci+1)+' 列';
@@ -184,7 +198,7 @@ const wordSource=(()=>{
     const rows=kids(node,'tr').map(tr=>kids(tr,'tc').map(tc=>{
      const prop=child(tc,'tcPr'),span=+attr(child(prop,'gridSpan'))||1,v=child(prop,'vMerge');
      const ps=kids(tc,'p').map(n=>add(n,true));
-     return {ps,span,merge:v?attr(v)||'continue':'',text:()=>ps.map(p=>p.text()).join('\n').trim()};
+     return {ps,span,merge:v?(attr(v)==='restart'?'restart':'continue'):'',text:()=>ps.map(p=>p.text()).join('\n').trim()};
     }));
     const count=rows.reduce((n,row)=>n+row.reduce((s,c)=>s+c.ps.length,0),0);
     if(count!==all(node,'p').length)model.unsupported++;
@@ -267,10 +281,10 @@ const wordSource=(()=>{
     const old=t.units[i],value=values[i];
     const ranges=textMarks.clip(t.marks,offset,offset+value.length);offset+=value.length;
     if(old&&old.original===value&&!ranges.length)continue;
-    const target=old?elements[old.at]:null;
+    const target=old?.at!=null?elements[old.at]:null;
     ensure(!target||literal(target)===old.original,'原段落已变化，请重新打开后编辑。');
     const frag=doc.createDocumentFragment();
-    const run=target?target.parentNode:make('r');
+    const run=target?target.parentNode:old?.runAt!=null?elements[old.runAt]:make('r');
     const add=(piece,flags=0,color='',id)=>{
      for(const s of piece.split(/([\n\t])/)){
       if(s==='\n'||s==='\t'){frag.appendChild(make(s==='\n'?'br':'tab'));continue}
@@ -287,7 +301,7 @@ const wordSource=(()=>{
     };
     textMarks.format(value,ranges,add,add);
     if(target)run.replaceChild(frag,target);
-    else{run.appendChild(frag);node.appendChild(run)}
+    else{run.appendChild(frag);if(!run.parentNode)node.appendChild(run)}
    }
   }
   if(p.override)wordStyle.apply(node,p.override);

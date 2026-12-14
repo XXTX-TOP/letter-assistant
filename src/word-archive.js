@@ -158,7 +158,9 @@ const wordArchive=(()=>{
    ensure(blob.size<=120*MB,'生成的文件超过 120 MB，请先压缩图片或拆分。');
    return blob;
   }
-  return {doc,source,write,xml,read,rels,headers,footers,template,paths:[...members.keys()]};
+  // A saved original must be exactly the bytes inspected here, even if
+  // the source file changes while the user is confirming library import.
+  return {doc,source,write,xml,read,rels,headers,footers,template,original:bytes.buffer,paths:[...members.keys()]};
  }
  return {open,ensure};
 })();

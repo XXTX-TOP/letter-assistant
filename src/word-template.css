@@ -49,6 +49,9 @@
 @media(max-width:520px){.tplBox[open]{padding:14px}.libraryRow,.slotRow{gap:8px;flex-wrap:wrap}.libraryRow>div:first-child{flex-basis:100%}}
 @media print{#wordLibrary,.tplBox{display:none!important}}
 #presetCommands{margin-top:12px}
+#libraryStatus:not([hidden]){display:block;background:var(--subtle);border-radius:8px;padding:8px 11px;font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+#libraryStatus.error{color:var(--wine)}
+#libraryStatus:empty{display:none}
 #presetName{font-size:14px;height:38px}
 #presetNote{padding:9px 12px;background:var(--subtle);border-radius:8px}
 #templateLibrary .tplButtons button{white-space:nowrap}

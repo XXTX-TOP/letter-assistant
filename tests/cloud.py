@@ -63,7 +63,53 @@ with TemporaryDirectory() as tmp:
     meta = json.loads(subprocess.check_output(["node","scripts/preset.cjs","list","--details"], cwd=cwd, env=env))
     assert len(meta) >= 145 and len({x["name"] for x in meta}) == len(meta)
     info = {row["name"]: row for row in meta}
-    assert len(info["户内整改日报"]["ratios"]) == 5
+    # Public descriptions must point to real slots in fresh drafts. A nested
+    # form may not accept ordinary body fields, even if it has a title on paper.
+    for row in meta:
+        assert row["fields"] and row["fieldTypes"].keys() == row["fields"].keys(), row["name"]
+        assert all(isinstance(v, str) and v.strip() for v in row["fields"].values())
+    subprocess.run(["node","-e",r"""
+        const assert = require('node:assert/strict');
+        const preset = require('./engine/src/template-preset.js');
+        const forms = require('./engine/src/forms.js');
+        const get = (obj,key) => key.split('.').reduce((v,k) => v?.[k],obj);
+        for (const row of JSON.parse(require('node:fs').readFileSync(0,'utf8'))) {
+            const fresh = preset.fresh(row.name);
+            const data = row.fieldScope ? get(fresh,row.fieldScope) : fresh;
+            for (const key of Object.keys(row.fields))
+                assert.notEqual(get(data,key),undefined,row.name+' '+key);
+            if (!row.columns) continue;
+            const rows = get(fresh,row.columnPath);
+            assert(Array.isArray(rows),row.name);
+            if (row.columnPath==='rows') {
+                assert.deepEqual(Object.keys(row.columns),['0','1','2']);
+                continue;
+            }
+            const sample = row.columnPath==='sheet.entries' ? forms.entry(forms.records.get(row.name)) : rows[0];
+            assert.deepEqual(Object.keys(row.columns).sort(),Object.keys(sample).sort(),row.name);
+        }
+    """], cwd=cwd, env=env, input=json.dumps(meta).encode(), check=True)
+    daily = info["户内整改日报"]
+    assert daily == json.loads(subprocess.check_output(
+        ["node","scripts/preset.cjs","describe","户内整改日报"], cwd=cwd, env=env))
+    assert daily["fieldScope"] == "daily" and len(daily["ratios"]) == 5 and len(daily["balances"]) == 6
+    for item in daily["ratios"] + daily["balances"]:
+        key = item["key"]
+        assert daily["fields"][key] == item["label"] and daily["fieldTypes"][key] == "computed"
+        for source in ("total", "closed"):
+            assert daily["fields"][item[source]] and daily["fieldTypes"][item[source]] == "digits"
+    for prefix, label in (("sold", "已售"), ("unsold", "未售"), ("urgent", "加急")):
+        assert all(label in daily["fields"][prefix+suffix] for suffix in ("Closed","Total","Open","Rate"))
+    assert list(daily["workRateFields"]) == daily["workRates"]
+    assert list(daily["workRateFields"].values()) == ["施工单位","工种","累计问题","正式销项"]
+    assert info["工作联系函"]["fields"]["subject"] == "主题"
+    assert "title" not in info["工作联系函"]["fields"]
+    assert list(info["会议纪要"]["columns"].values()) == ["工作事项","责任主体","完成时限"]
+    assert info["会议纪要"]["fieldTypes"]["date"] == "date"
+    assert "attendees" not in info["会议通知"]["fields"] and "参会人员" in info["会议通知"]["bodySections"]
+    assert info["工作报事单"]["fieldScope"] == "sheet" and "body" not in info["工作报事单"]["fields"]
+    assert info["工程维改工作报告"]["columnPath"] == "job.areas"
+    assert info["项目合同"]["fieldScope"] == "contract" and len(info["项目合同"]["variants"]) == 3
     assert info["考核单"]["copies"] == ["存根", "回执"]
     assert "施工内容" in info["工程进度记录表"]["columns"].values()
     run("node", "scripts/preset.cjs", "new", "会议纪要", folder/"minute.json")

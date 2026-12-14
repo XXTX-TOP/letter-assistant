@@ -54,16 +54,19 @@ function makePersonalPresets({store,guard}){
   }else if(!projectUI.openDraft(draft))return;
   notify('已从“'+data.name+'”新建'+templatePreset.kind(draft)+'，请核对项目、日期和固定文字。');
  }
+ async function readFile(file){
+  if(file.size>2*1024*1024)throw Error('模板文件过大，请选择 2 MB 以内的 .模板.json。');
+  let data;
+  try{data=JSON.parse(await file.text())}
+  catch(_){throw Error('模板文件读取失败，请核对格式。')}
+  if(data?.format!==templatePreset.format)throw Error('请选择 .模板.json 文件。普通草稿请用“打开草稿”。');
+  return data;
+ }
  async function load(file){
   if(!guard())return;
-  try{
-   if(file.size>2*1024*1024)throw Error('模板文件过大，请选择 .模板.json。');
-   const data=JSON.parse(await file.text());
-   if(data.format!==templatePreset.format)throw Error('请选择 .模板.json 文件。普通草稿请用“打开草稿”。');
-   open(data);
-  }catch(e){notify(e instanceof SyntaxError?'模板文件读取失败，请核对格式。':e.message)}
+  try{open(await readFile(file))}catch(e){notify(e.message)}
  }
  $('loadPreset').onclick=()=>{hide();$('presetFile').click()};
  $('presetFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)load(f)};
- return {load,open};
+ return {load,open,readFile};
 }

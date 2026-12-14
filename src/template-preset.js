@@ -25,7 +25,8 @@ const templatePreset=(()=>{
   }
   return d;
  }
- const normalize=d=>d.version===1?letter.validateDraft(d):docs.normalize(d);
+ // Legacy letter validation fills in missing defaults in place.
+ const normalize=d=>d.version===1?letter.validateDraft({...d}):docs.normalize(d);
  function settings(src,opt){
   const family=kind(src);
   const d=fresh(family),{organization:org,rows,wording}=opt;
@@ -45,6 +46,8 @@ const templatePreset=(()=>{
     q.omitCoordination=from.omitCoordination;
     q.firms=q.omitCoordination?[]:q.firms;
     if(rows){
+     // A previous "no coordination today" is not a statement about the next day.
+     if(from.firms.length)q.firms=from.firms.map(f=>({...daily.firm(),name:org?f.name:'',issues:f.issues.map(()=>daily.issue())}));
      if(from.workRates?.length)q.workRates=from.workRates.map(r=>({...daily.workRate(),company:org?r.company:'',trade:r.trade}));
      if(from.trades?.length)q.trades=from.trades.map(r=>daily.trade(r.trade));
      if(from.urgentUnits?.length)q.urgentUnits=from.urgentUnits.map(()=>daily.urgentUnit());
@@ -55,18 +58,29 @@ const templatePreset=(()=>{
     if(rows)d.job.areas=src.job.areas.map(r=>jobs.area(r.name));
    }else if(d.sheet){
     const def=forms.records.get(family);
-    if(org)pick(d.sheet,src.sheet,['issuer','project','organizer','department','center','venue']);
+    // RC-GW-57/58 use sheet.center for a confirmation, not an organization.
+    if(org)pick(d.sheet,src.sheet,['issuer','project','organizer','department','company','venue']);
     if(def.assessment)pick(d.sheet,src.sheet,['effectiveOn','formNumber']);
     if(rows&&def.columns)d.sheet.entries=src.sheet.entries.map(()=>forms.entry(def));
     if(wording&&def.resident){
      for(const key of Object.keys(d.sheet))if(/^item\d+$/.test(key))delete d.sheet[key];
-     pick(d.sheet,src.sheet,['intro','thanks','headline','salutation','blessing','cooperate','cleanup','itemOrder',
-      ...Object.keys(src.sheet).filter(k=>/^item\d+$/.test(k))]);
+     pick(d.sheet,src.sheet,['intro','thanks','headline','salutation','blessing','cooperate','cleanup','itemOrder']);
+     for(const key of Object.keys(src.sheet).filter(k=>/^item\d+$/.test(k))){
+      const show='show'+key.slice(4);
+      // Hidden household-specific text must not become visible on reuse.
+      if(src.sheet[show]==='no')d.sheet[show]='no';
+      else d.sheet[key]=src.sheet[key];
+     }
     }
    }else if(d.contract){
     d.contract=contracts.blank(src.contract.type);
     d.contract.watermark=src.contract.watermark;
     if(org)pick(d.contract,src.contract,['project']);
+    if(rows&&d.contract.quotes){
+     const initial=d.contract.quotes;
+     d.contract.quotes=src.contract.quotes.map((q,i)=>q.label===initial[i]?.label?initial[i]:contracts.quote());
+     d.contract.points=src.contract.points.map(()=>contracts.point());
+    }
    }else if(d.rect){
     pick(d.rect,src.rect,['receipt','log','seal','tone']);
     if(wording)pick(d.rect,src.rect,['basis','actions','reply','late']);
@@ -77,19 +91,31 @@ const templatePreset=(()=>{
     const v=docs.team.read(family,src.body);
     if(rows&&v)d.body=docs.team.compose(family,docs.team.initial(family,v.rows.length));
    }else if(wording)pick(d,src,['title','body','closing']);
+   else if(org&&family===docs.meetingNotice.kind){
+    // The structured notice stores its venue inside the full body.
+    const m=docs.meetingNotice,parts=m.read(src.body);
+    if(parts&&m.compose(parts)===src.body)d.body=m.compose({...m.defaults(),venue:parts.venue});
+   }
   }
+  // A caller can edit several drafts made from the same in-memory template.
+  if(d.headers)d.headers=d.headers.slice();
+  if(d.typography)d.typography={...d.typography};
   if(src.marks){
    const get=(d,k)=>k.split('.').reduce((a,b)=>a&&Object.hasOwnProperty.call(a,b)?a[b]:undefined,d);
    const keep=Object.entries(src.marks).filter(([k])=>typeof get(d,k)==='string'&&get(d,k)===get(src,k));
-   if(keep.length)d.marks=Object.fromEntries(keep);
+   if(keep.length)d.marks=Object.fromEntries(keep.map(([key,ranges])=>[key,ranges.map(r=>r.slice())]));
   }
   return normalize(d);
  }
  function allowsText(d){
   return !d.daily&&!d.request&&!d.contract&&!d.job&&(!d.sheet||forms.records.get(d.kind).resident)&&!docs.team.is(d.kind);
  }
- function create(raw,name,options={}){
+ function validateName(name){
   ensure(typeof name==='string'&&name.length<=52&&name&&name===name.trim()&&!/^[.]|[\\/:*?"<>|\x00-\x1f]|[. ]$/.test(name),'请填写不超过 52 个字符的模板名称，不含特殊符号。');
+  return name;
+ }
+ function create(raw,name,options={}){
+  validateName(name);
   ensure(options&&typeof options==='object'&&!Array.isArray(options)&&Object.keys(options).every(k=>flags.includes(k)&&typeof options[k]==='boolean'));
   const src=normalize(raw),opt={organization:false,rows:true,wording:false,...options};
   if(!allowsText(src))opt.wording=false;
@@ -102,6 +128,6 @@ const templatePreset=(()=>{
   // defaults, while event dates and real decisions always start unconfirmed.
   return create(file.draft,file.name,file.options).draft;
  }
- return {format,kind,fresh,allowsText,allKinds,create,start};
+ return {format,kind,fresh,allowsText,allKinds,validateName,create,start};
 })();
 if(typeof module!=='undefined')module.exports=templatePreset;

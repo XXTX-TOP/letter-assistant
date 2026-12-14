@@ -102,6 +102,17 @@ def read_doc(package, suffix):
     return doc, types, main[0]
 
 
+def direct(node, tag):
+    return [n for n in node.childNodes if n.nodeType == n.ELEMENT_NODE
+            and n.namespaceURI == node.namespaceURI and n.localName == tag]
+
+
+def continuation(cell):
+    props = direct(cell, "tcPr")
+    merge = direct(props[0], "vMerge") if props else []
+    return bool(merge) and merge[0].getAttributeNS(cell.namespaceURI, "val") != "restart"
+
+
 def blocks(doc):
     """Use paragraphs in the body and in non-nested table cells only."""
     ns = doc.documentElement.namespaceURI
@@ -114,14 +125,13 @@ def blocks(doc):
             parent = parent.parentNode
         children = p.getElementsByTagName("*")
         editable = ancestry in (["body"], ["tc", "tr", "tbl", "body"]) and not any(n.localName in READONLY for n in children)
-        if editable and ancestry[0] == "tc":
-            merge = p.parentNode.getElementsByTagNameNS(ns, "vMerge")
-            if merge and merge[0].getAttributeNS(ns, "val") != "restart":
-                editable = False
+        if ancestry and ancestry[0] == "tc" and continuation(p.parentNode):
+            check(not marker(joined(p)), "纵向合并单元格的续行有填写标记，请先在 Word 中把标记移到合并首格。")
+            continue
         if not editable:
             check(not marker(joined(p)), "只读位置有标记，请将它放入普通段落或表格。")
             continue
-        groups, group = [], []
+        groups, group, tabbed = [], [], False
         for n in children:
             if n.namespaceURI != ns or n.parentNode.localName != "r" or n.parentNode.parentNode != p:
                 continue
@@ -129,15 +139,16 @@ def blocks(doc):
                 group.append(n)
             elif n.localName in BREAKS:
                 if group:
-                    groups.append(group)
+                    groups.append((group, tabbed))
+                tabbed = n.localName == "tab" and bool(group or tabbed)
                 group = []
         if group:
-            groups.append(group)
+            groups.append((group, tabbed))
         if not groups and ancestry[0] == "tc" and not any(n.localName in BREAKS for n in children):
-            groups.append([])
-        for k, nodes in enumerate(groups, 1):
+            groups.append(([], False))
+        for k, (nodes, tabbed) in enumerate(groups, 1):
             result.append({"id": str(index)+"."+str(k), "text": "".join(map(content, nodes)),
-                           "nodes": nodes, "p": p, "cell": ancestry[0] == "tc"})
+                           "nodes": nodes, "p": p, "cell": ancestry[0] == "tc", "tabbed": tabbed})
     return result
 
 
@@ -154,6 +165,16 @@ def suggestions(rows):
     def signed(value):
         return any(k in value for k in schema["protected"])
 
+    def sign_context(s, prior):
+        # Tabs split the text blocks but leave the most recent label active.
+        for part in re.split(r"[，。；、！？\t\n_＿]+| {2,}|　{2,}", s):
+            text = part.strip()
+            if signed(text):
+                prior = True
+            elif ":" in text or "：" in text or text in schema["labels"]:
+                prior = False
+        return prior
+
     def tidy(value):
         return " ".join(value.strip().rstrip(":：").split())
 
@@ -165,17 +186,14 @@ def suggestions(rows):
         sequence[name] += 1
         return name+" "+str(sequence[name])
 
-    def children(node, tag):
-        return [x for x in node.childNodes if x.nodeType == x.ELEMENT_NODE and x.localName == tag]
-
     def neighbor(r):
         tc = r["p"].parentNode
         tbl = tc.parentNode.parentNode
         if tbl not in seen:
             seen.add(tbl)
             heads = []
-            for tr in children(tbl, "tr"):
-                row = children(tr, "tc")
+            for tr in direct(tbl, "tr"):
+                row = direct(tr, "tc")
                 titles = [tidy(joined(c)) for c in row]
                 if len(row) >= 3 and titles[0] in schema["numbered"] and all(titles[1:]):
                     heads = titles
@@ -183,19 +201,28 @@ def suggestions(rows):
                 line = heads and len(heads) == len(row) and re.fullmatch(r"[0-9]{1,4}[.、]?", titles[0])
                 for i, cell in enumerate(row[1:], 1):
                     value = heads[i] if line else titles[i-1]
-                    if (len(children(cell, "p")) == 1 and len(value) <= 20
+                    if (len(direct(cell, "p")) == 1 and not continuation(cell) and len(value) <= 20
                             and NAME.fullmatch(value) and not value.isdecimal()):
                         table_labels[cell] = numbered(value) if line else value
         return table_labels.get(tc, "")
 
     heading = ""
-    for r in rows:
+    prior = False
+    tab_label = ""
+    for i, r in enumerate(rows):
         text = r["text"]
+        blocked = prior and r["tabbed"]
+        next_tab = i+1 < len(rows) and rows[i+1]["tabbed"]
+        prior = next_tab and sign_context(text, blocked)
+        linked, tab_label = tab_label, ""
         if marker(text) or len(text) > 5000:
             heading = ""
             continue
         left = ""
-        if r["cell"]:
+        if linked:
+            left = linked
+            heading = ""
+        elif r["cell"]:
             left = neighbor(r)
             heading = ""
         elif re.fullmatch("[_＿]+", text.strip()):
@@ -205,14 +232,22 @@ def suggestions(rows):
             matched = re.match(r"^(?:[一二三四五六七八九十]+、|\d+[、.])\s*(.*)$", title)
             key = tidy(matched[1] if matched else title if title.endswith(("：", ":")) else "")
             heading = key if len(key) <= 16 and NAME.fullmatch(key) else ""
-        if signed(left):
+        if signed(left) or (blocked and not pattern.search(text) and sign_context(text, True)):
             continue
         if not text.strip() and left:
             candidates.append({"name": left, "id": r["id"], "blank": True})
         elif text.rstrip().endswith(("：", ":")) and tidy(text) in schema["labels"] and not signed(text):
-            candidates.append({"name": tidy(text), "id": r["id"], "afterLabel": text.rstrip()})
+            if next_tab and re.match(r"^\s*[_＿]{2}", rows[i+1]["text"]):
+                tab_label = tidy(text)
+            else:
+                candidates.append({"name": tidy(text), "id": r["id"], "afterLabel": text.rstrip()})
         elif text:
+            pos = 0
             for found in pattern.finditer(text):
+                blocked = sign_context(text[pos:found.start()], blocked)
+                pos = found.end()
+                if blocked:
+                    continue
                 before = re.split(r"[，。；、！？\t\n_＿]| {2,}|　{2,}", text[:found.start()])[-1]
                 label = tidy(before)
                 if signed(label):
@@ -335,10 +370,21 @@ def replace(edits):
     for row, selections in by_id.values():
         nodes = row["nodes"]
         if not nodes:
-            run = wnode(row["p"], "r")
+            # A single empty formatted run carries the intended font of
+            # the cell. Avoid borrowing controls, hidden runs or drawings.
+            p = row["p"]
+            runs = direct(p, "r")
+            if (len(runs) == 1 and all(n.nodeType != n.ELEMENT_NODE or
+                                      (n.namespaceURI == p.namespaceURI and n.localName == "rPr")
+                                      for n in runs[0].childNodes)
+                    and not any(n.localName in ("vanish", "webHidden", "specVanish")
+                                for n in p.getElementsByTagName("*"))):
+                run = runs[0]
+            else:
+                run = wnode(p, "r")
+                p.appendChild(run)
             nodes.append(wnode(run, "t"))
             run.appendChild(nodes[0])
-            row["p"].appendChild(run)
         pieces = list(map(content, nodes))
         expect = row["text"]
         limit = len(expect)
