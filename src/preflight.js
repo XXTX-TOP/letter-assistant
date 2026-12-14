@@ -61,6 +61,10 @@ const documentCheck=(()=>{
     if(!parsed.attendees)add('请补充参会人员或参会范围。',field('Attendees'));
    }
    if(d.body.includes('____')||d.title.includes('____'))add('会议信息仍有待填的空白线。',full?'#docBody':'#meetWhen');
+  }else if(q&&workForms.records.get(d.kind)?.assessment){
+   const def=workForms.records.get(d.kind);
+   for(const k of ['day','employee','detail','basis'])if(!q[k].trim())add(def.labels[k]+'未填写，打印手填可保留空白。','[data-sheet="'+k+'"]');
+   if(def.warning&&!!q.level!==!!q.times)add('警告等级和次数只填了一项，请核对。',q.level?'[data-sheet=times]':'[data-sheet=level]');
   }else if(q&&d.kind===workForms.interview.kind){
    const field=k=>'[data-sheet="'+k+'"]';
    for(const k of ['day','subject','venue','target'])if(!q[k].trim())add('请核对'+workForms.interview.labels[k]+'。',field(k));

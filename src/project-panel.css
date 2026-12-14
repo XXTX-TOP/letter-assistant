@@ -258,6 +258,8 @@ html.pdfCapture{height:auto!important;overflow:visible!important}
 .workFormHead{position:absolute;display:flex;justify-content:flex-end;align-items:flex-end;height:46pt;padding-bottom:3pt;border-bottom:.75pt solid #000;font-size:10pt;white-space:nowrap;font-weight:700}
 .workFormHead img{width:99pt;height:22.5pt;margin-right:auto}
 .workFormHead b{position:absolute;left:50%;transform:translateX(-50%);bottom:2pt}
+.workFormHead.assessmentHead{font-size:10.5pt;text-align:right;line-height:21.5pt;height:44pt;padding-bottom:0}
+.workFormHead.assessmentHead img{width:92pt;height:20pt;margin-bottom:2pt}
 .workFormHead.interviewHead{align-items:flex-start;height:47pt;font-size:10.5pt}
 .workFormHead.interviewHead img{width:92pt;height:20pt}
 .workFormHead.interviewHead b{font-size:18pt;line-height:23pt;bottom:0}

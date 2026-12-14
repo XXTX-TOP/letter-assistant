@@ -24,6 +24,18 @@ def render(folder):
         target=folder/(template+'.docx')
         shutil.copyfile(dest/'letter.docx',target)
         docs.append(target)
+    for key,kind in [("assessment-regular","考核单"), ("assessment-warning","警告通知书"), ("assessment-long","考核单")]:
+        dest=folder/key
+        dest.mkdir()
+        sheet=dict(day="2024-02-29",department="工程管理部",employee="示例甲",employeeId="000231",position="示例岗",
+                   detail="模拟事项\n仅供测试",basis="示例记录",maker="示例乙")
+        if key.endswith("long"):
+            sheet["detail"]="长段落分行核对。\n"*11+"模拟事项"
+        data=dict(format="project-document/v1",kind=kind,embed=False,sheet=sheet)
+        subprocess.run(['node',ROOT/'src/engine.cjs',dest],input=json.dumps(data),text=True,check=True,stdout=subprocess.DEVNULL)
+        target=folder/(key+'.docx')
+        shutil.copyfile(dest/'letter.docx',target)
+        docs.append(target)
     for key,count in [('interview-blank',0),('interview-long',6)]:
         dest=folder/key
         dest.mkdir()
@@ -64,6 +76,19 @@ def render(folder):
 
 def pixels(file):
     with fitz.open(file) as pdf:
+        if file.stem.startswith("assessment-"):
+            pages=[''.join(page.get_text().split()) for page in pdf]
+            assert len(pages)==(2 if file.stem.endswith("long") else 1), (file.stem,pages)
+            text="".join(pages)
+            assert text.count("（存根）")==text.count("（回执）")==1 and text.index("存根")<text.index("回执")
+            for term in ("2024年2月29日","示例甲","000231","模拟事项","员工签名","制表","审批"):
+                assert text.count(term)==2,(term,text)
+            assert all("员工签名" in s and "审批" in s for s in pages)
+            if file.stem.endswith("warning"):
+                assert "JL-RS-50" in text and text.count("处罚结果")>=2 and "√" not in text
+            else:
+                assert "警告" not in text and text.count("员工意见")==2
+            return [page.get_pixmap().samples for page in pdf]
         if file.stem.startswith("interview-"):
             blank=file.stem=="interview-blank"
             assert len(pdf)==1 if blank else len(pdf)>1

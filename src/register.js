@@ -30,9 +30,10 @@ const dispatchRules=(()=>{
   const project=explicit||(matches.length&&new Set(matches.map(projectKey)).size===1?matches[0]:'');
   const num=clip(m.no||d.number||q.number||r.serial||d.request?.serial,140);
   const interview=d.kind==='约谈记录表';
-  const date=interview?q.day:d.showDate===false?'':d.date;
+  const assessment=d.kind==='考核单'||d.kind==='警告通知书';
+  const date=interview||assessment?q.day:d.showDate===false?'':d.date;
   return {kind:clip(d.kind||m.publicKind||m.sheetKind||(d.org?'工作联系函':'Word 原稿'),100),
-   title,number:num.includes('_')?'':num,project,room,issuer:interview?clip(q.organizer):issuer,recipient:clip(interview?q.target:d.to||q.salutation),
+   title,number:num.includes('_')?'':num,project,room,issuer:interview?clip(q.organizer):issuer,recipient:clip(assessment?q.employee:interview?q.target:d.to||q.salutation),
    date:day(date)?date:'',due:dateHint(interview?q.feedbackBy:r.due),requirement:clip(interview?q.feedback:r.actions||r.caseName||d.reason,600),limit:clip(interview?q.feedbackBy:r.due)};
  }
  function identity(meta){

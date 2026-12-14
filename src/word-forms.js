@@ -22,6 +22,9 @@ const wordForms=(()=>{
    return;
   }
   const first=m.tables[0].rows[0]?.map(c=>simple(c.text()));
+  if(first?.[0]==='部门'&&first[2]==='员工姓名'&&api.assessment.kinds.includes(top[0])){
+   m.sheetKind=top[0];return;
+  }
   if(first?.[0]==='会议时间'&&first[2]==='会议地点'&&
      m.tables[0].rows[3]?.[0]?.ps.some(p=>paragraphKey(p).startsWith('LA_talk_'))){
    m.sheetKind=api.interview.kind;return;
@@ -63,6 +66,74 @@ const wordForms=(()=>{
   const [,y,mo,day,h,min]=match,pad=x=>x.padStart(2,'0');
   ensure(!!y===!!mo&&!!mo===!!day&&!!h===!!min,keep);
   return [y?y+'-'+pad(mo)+'-'+pad(day):'',h?pad(h)+':'+pad(min):''];
+ }
+ function readAssessment(m,d,def){
+  const forms=api.assessment,all=wordStyle.all;
+  const mismatch='存根与回执内容不一致，请先在 Word 原稿中核对两联。';
+  const signed='签名或签批栏已有内容，请使用“另存 Word”保留原稿。';
+  ensure(!m.media.length&&m.tables.length===2&&m.pkg.headers.size===1&&!all(m.pkg.doc,'footerReference').length,keep);
+  const header=m.pkg.xml([...m.pkg.headers.values()][0],1024*1024);
+  const fields=all(header,'p').map(p=>all(p,'t').map(n=>n.textContent).join('').trim());
+  const logos=all(header,'drawing').length;
+  ensure(fields.length===2&&logos<=1&&!all(header,'fldChar').length&&!all(header,'fldSimple').length&&
+    fields[0].startsWith('生效时间：')&&fields[1].startsWith('文件编号：'),keep);
+  d.branding=!!logos;
+  if(def.warning)ensure(fields[0]==='生效时间：25-07-01'&&fields[1]==='文件编号：'+def.code,keep);
+  else{
+   d.sheet.effectiveOn=blank(fields[0].slice(5));
+   d.sheet.formNumber=blank(fields[1].slice(5));
+  }
+  const blocks=m.content.filter(b=>b.kind==='table'||b.text().trim());
+  const take=()=>{const b=blocks.shift();ensure(b?.kind==='p',keep);return b.text().trim()};
+  function readCopy(i){
+   ensure(dense(take())===def.kind,keep);
+   const stamp=dense(take()),prefix='（'+forms.copies[i]+'）日期：';
+   ensure(stamp.startsWith(prefix),keep);
+   const time=stamp.slice(prefix.length),day=/^(\d{4})年(\d{1,2})月(\d{1,2})日$/.exec(time);
+   ensure(day||time==='年月日',keep);
+   const result={day:day?[day[1],day[2].padStart(2,'0'),day[3].padStart(2,'0')].join('-'):''};
+   const table=blocks.shift();ensure(table===m.tables[i],keep);
+   const rows=table.rows.map(row=>row.map(c=>c.text()));
+   // The earlier paper template has merged handwriting lines and a separate
+   // signature row. Never discard values someone has placed in those cells.
+   if(rows.length===10){
+    ensure([2,6,8].every(n=>rows[n].every(v=>!v))&&!rows[5][0]&&rows[5].length===2&&
+      rows[7].length===1&&!(rows[4][1]&&rows[5][1]),keep);
+    ensure(dense(rows[9].join(''))==='员工签名：',signed);
+    rows[4][1]=rows[4][1]||rows[5][1];
+    rows.splice(5,5,[rows[7][0]+'\n员工签名：']);rows.splice(2,1);
+   }
+   ensure(rows.map(r=>r.length).join(',')==='8,2,2,2,1',keep);
+   forms.identity.forEach((key,j)=>{
+    ensure(simple(rows[0][2*j])===def.labels[key],keep);
+    result[key]=rows[0][2*j+1];
+   });
+   for(const [n,k]of [[1,'detail'],[2,'basis']]){
+    ensure(simple(rows[n][0])===def.labels[k],keep);result[k]=rows[n][1];
+   }
+   const response=rows[4][0];
+   ensure(/\n员工签名：\s*$/.test(response),signed);
+   const note=response.replace(/\n员工签名：\s*$/,'');
+   if(def.warning){
+    ensure(simple(rows[3][0])==='处罚结果'&&dense(note)===forms.statement,keep);
+    const found=/^首次（(√?)）严重（(√?)）最后（(√?)）警告(_*|[1-9]\d{0,2})次$/.exec(dense(rows[3][1]));
+    ensure(found&&found.slice(1,4).filter(Boolean).length<=1,keep);
+    result.level=Object.keys(forms.levels)[found.indexOf('√')]||'';
+    result.times=blank(found[4]);
+   }else{
+    ensure(simple(rows[3][0])==='考核结果'&&note.startsWith('员工意见：'),keep);
+    result.result=rows[3][1];result.comment=note.slice(5);
+   }
+   const maker=/^制表：\s*(.*?)\s*考核：\s*审批：$/.exec(take());
+   ensure(maker,signed);result.maker=maker[1];
+   return result;
+  }
+  const first=readCopy(0);
+  if(blocks[0]?.kind==='p'&&/^…{30,44}$/.test(blocks[0].text().trim()))take();
+  const second=readCopy(1);
+  ensure(!blocks.length,keep);
+  ensure(Object.keys(first).every(k=>first[k]===second[k]),mismatch);
+  Object.assign(d.sheet,first);
  }
  function readInterview(m,d,def){
   const {all}=wordStyle,q=d.sheet;
@@ -224,7 +295,8 @@ const wordForms=(()=>{
    }
    const photos=await readImages(m,def,image,mediaData);
    d.sheet=api.resident.read(d.kind,rows,photos);
-  }else if(def.interview)readInterview(m,d,def);
+  }else if(def.assessment)readAssessment(m,d,def);
+  else if(def.interview)readInterview(m,d,def);
   else if(!def.id)ticket(m,d);
   else{
    for(const p of m.body){

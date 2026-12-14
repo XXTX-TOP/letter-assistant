@@ -17,7 +17,7 @@ function requireValue(ok,field){
 function inspect(entries,m){
   const files=new Map(entries),xml=files.get('word/document.xml');
   requireValue(files.size===entries.length&&xml&&xml.endsWith('</w:document>')&&files.has('_rels/.rels'),'Word 部件');
-  if(m.project&&m.kind!=='户内整改日报')return;
+  if(m.project&&!m.assessment&&m.kind!=='户内整改日报')return;
   const paragraphs=xml.matchAll(/<w:p>([\s\S]*?)<\/w:p>/g);
   function expect(value,field){
     const next=paragraphs.next();
@@ -26,6 +26,17 @@ function inspect(entries,m){
     let actual='';
     for(const [,text,sep]of tokens)actual+=sep?(sep==='br'?'\n':'\t'):text;
     requireValue(actual===esc(value),field);
+  }
+  if(m.assessment){
+    requireValue((xml.match(/<w:tbl>/g)||[]).length===2,'考核单存根和回执');
+    const head=files.get('word/header1.xml')||'';
+    requireValue(head.includes(esc('文件编号：'+m.header.code))&&head.includes(esc('生效时间：'+m.header.effective)),'考核单页眉');
+    for(const block of m.items){
+      if(block.type==='p')expect(block.text,'双联标题、日期和签批');
+      else for(const row of block.rows)for(const cell of row.cells)for(const line of cell.paras)expect(line.text,'双联表格内容');
+    }
+    requireValue(paragraphs.next().done,'双联表末尾多余内容');
+    return;
   }
   if(m.project){
     for(const block of m.items){

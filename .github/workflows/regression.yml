@@ -36,6 +36,7 @@ jobs:
         run: |
           node tests/register.cjs
           node tests/interview.cjs
+          node tests/assessment.cjs
           node tests/letter.cjs
           node tests/project.cjs
           node tests/daily-ledger.cjs
@@ -61,6 +62,7 @@ jobs:
           node tests/workspace.cjs dist/LetterAssistant.html chrome dist/macos/LetterAssistant.html
           node tests/import.cjs dist/LetterAssistant.html chrome
           node tests/interview-ui.cjs dist/Interview.html chrome
+          NOTICE_PROOF=notice-proof node tests/assessment-ui.cjs dist/Assessment.html chrome
           node tests/project-ui.cjs dist/LetterAssistant.html chrome
           NOTICE_PROOF=notice-proof node tests/daily-entry.cjs dist/DailyReport.html chrome
           node tests/project-stress.cjs dist/LetterAssistant.html chrome

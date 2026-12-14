@@ -18,10 +18,11 @@ const p=require('../src/project.js'),rect=require('../src/rectification.js'),wor
 const req=require('../src/request.js');
 const {prepare,render}=require('../src/engine.cjs');
 const {groups,items,standards,layouts}=p.catalog;
-assert.equal(groups.size,11);
+assert.equal(groups.size,12);
+assert.deepEqual(groups.get('员工考核'),['考核单','警告通知书']);
 assert.deepEqual(groups.get('电梯安全管理'),require('../src/forms.js').elevator);
-assert.equal(items.size,143);
-assert.equal(p.catalog.pins.length,49);
+assert.equal(items.size,145);
+assert.equal(p.catalog.pins.length,51);
 assert.equal(groups.get('标准公文').length,15);
 assert.equal(new Set([...groups.values()].flat()).size,items.size);
 const base={title:'项目文件 & 校验 <样本>',issuer:'示例项目服务中心',dept:'项目部',to:'示例单位',

@@ -32,7 +32,7 @@ with TemporaryDirectory() as tmp:
     assert not header
     fields = dict(line.split(": ", 1) for line in metadata.strip().splitlines())
     assert fields["name"] == plugin["name"]
-    for label in ("工作联系函", "会议纪要", "约谈记录表", "整改通知书", "工程维改工作报告", "项目请示", "户内整改日报", "项目合同", "突发事件处理记录表", "工程管理表单", "工作报事单", "业主通知"):
+    for label in ("工作联系函", "会议纪要", "约谈记录表", "考核单", "警告通知书", "整改通知书", "工程维改工作报告", "项目请示", "户内整改日报", "项目合同", "突发事件处理记录表", "工程管理表单", "工作报事单", "业主通知"):
         assert label in fields["description"] and label in guide
     assert all(s in guide for s in ("letter-assistant/v1", "project-document/v1", "scripts/verify.py"))
     env = dict(PATH=os.environ["PATH"], HOME=tmp, TZ="UTC")
@@ -78,6 +78,8 @@ with TemporaryDirectory() as tmp:
     # All inputs below are synthetic, including the one-pixel site photo.
     photo = dict(url="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", w=1, h=1)
     forms = [
+        ("考核单", dict(day="2024-02-29", employeeId="000136", detail="模拟事项\n待复核", formNumber="TEST-01", comment="模拟说明"), "000136"),
+        ("警告通知书", dict(day="2024-02-29", employeeId="000137", level="首次", times="1", basis="模拟条款"), "首次（√）"),
         ("突发事件处理记录表", dict(day="2024-02-29", time="09:48", place="示例楼", summary="模拟现场记录", photos=[photo]), "模拟现场记录"),
         ("工程进度记录表", dict(project="示例区", entries=[dict(day="2024-02-29", content="模拟施工内容")]), "模拟施工内容"),
         ("对外委托项目（工程）验收表", dict(project="示例区", content="核对委托内容"), "核对委托内容"),
@@ -106,7 +108,7 @@ with TemporaryDirectory() as tmp:
     ]
     expected_forms = {k: text for k, _, text in forms}
     expected_contracts = {q["type"]: values for q, values in contracts}
-    assert len(expected_forms) == 16 and len(expected_contracts) == 3
+    assert len(expected_forms) == 18 and len(expected_contracts) == 3
     projects.extend(dict(kind=k, sheet=q) for k, q, _ in forms)
     projects.extend(dict(kind="项目合同", contract=dict(project="示例区", a=dict(name="示例委托方"), b=dict(name="示例施工方"), **q)) for q, _ in contracts)
     incident = next(p for p in projects if p["kind"] == "突发事件处理记录表")

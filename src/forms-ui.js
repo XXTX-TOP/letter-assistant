@@ -15,7 +15,7 @@ function makeSheetFields({input,changedDoc,choose}){
   const dataList=(!row&&k==='project')?' list="siteNames"':(!row&&(k==='center'||def.schedule&&k==='issuer'))?' list="centerNames"':'';
   const attrs=dataList+' data-sheet="'+k+'" maxlength="'+api.limit(def,k,row)+'" placeholder="'+(hint||(/签字|签名|综述人\/日期|审批人/.test(label)?'可留空手签':''))+'"';
   return '<label class="field"><span>'+label+(cash?'（元）':'')+'</span>'+
-   (multi?'<textarea '+attrs+' rows="'+(row?2:def.interview?3:4)+'"></textarea>':'<input '+attrs+' type="'+type+'"'+(cash?' inputmode="decimal"':'')+(k==='match'?' list="wfMatch"':'')+'>')+'</label>';
+   (multi?'<textarea '+attrs+' rows="'+(row?2:def.interview||def.assessment?3:4)+'"></textarea>':'<input '+attrs+' type="'+type+'"'+(cash?' inputmode="decimal"':'')+(k==='match'?' list="wfMatch"':'')+'>')+'</label>';
  }
  function bind(box,obj,index=null){
   for(const el of box.querySelectorAll('[data-sheet]')){
@@ -256,6 +256,19 @@ function makeSheetFields({input,changedDoc,choose}){
   };
   noticeState();
  }
+ function assessmentFields(pair){
+  const level='<label class="field"><span>警告等级</span><select data-sheet="level">'+
+   Object.entries(api.assessment.levels).map(([v,s])=>'<option value="'+v+'">'+s+'</option>').join('')+'</select></label>';
+  return '<div class="labelrow"><b>员工信息</b>'+button('wfToday','日期填今天')+'</div>'+
+   pair('day','department')+pair('employee','employeeId')+pair('position','maker')+
+   rule(def.warning?'事项与处理':'考核记录')+
+   field('detail','填写时间、地点、事项和可核实的记录')+field('basis','填写已确认的制度名称、条款或考核标准')+
+   (def.warning?cols(level,field('times','未确认可留空'))+
+    hint('原表含员工同意处罚结果的印刷声明。请核对适用范围，留给员工本人签署。'):
+    field('result','按实际考核结果填写，可留空手写')+field('comment','由员工本人填写或按其原意记录，可留空')+
+    '<details><summary>表单编号与生效时间（选填）</summary>'+pair('formNumber','effectiveOn')+'</details>')+
+   hint('存根和回执同步打印，员工签名、考核、审批均留空。请按内部人事资料保管。');
+ }
  function interviewFields(pair){
   return '<div class="wfOutline"><label class="field"><span>常用约谈提纲</span><select id="wfOutline">'+
    '<option value="">通用记录</option>'+Object.keys(api.interview.outlines).map(s=>'<option>'+s+'</option>').join('')+
@@ -291,6 +304,7 @@ function makeSheetFields({input,changedDoc,choose}){
     rule(labels[1])+field('scope')+field('content')+field('requirements')+rule(labels[2])+hint(api.ticketQuote)+rule(labels[3])+field('inspect')+field('verify')+
     '<textarea id="wfCopied" readonly hidden aria-label="完整报事单文字"></textarea>';
   }
+  if(def.assessment)return assessmentFields(pair);
   if(def.interview)return interviewFields(pair);
   if(id===23)return field('headline','电梯维保进行中')+field('salutation','尊敬的各位业主：')+field('company')+pair('year','month')+
    field('scope','小区内所有电梯')+rowsPanel()+field('remark','每行填写一项')+field('access','请根据确认后的实际情况填写')+field('issuer')+field('day');
@@ -335,8 +349,8 @@ function makeSheetFields({input,changedDoc,choose}){
   releasePhotos(q?.photos||[]);
   if(!q)return;
   root.classList.toggle('noticeForm',!!def.resident);
-  root.innerHTML=(def.resident?'<label class="field"><span>业主通知与提示</span><select id="residentKind"></select></label>':def.id>=45?'<label class="field"><span>工程管理表单</span><select id="sheetChoose"></select></label>':'')+
-   (def.id?'<div class="wfCode"><b>'+(def.interview?'约谈记录':def.elevator?'电梯安全管理':def.code)+'</b><span>'+(def.landscape?'横向 A4':'纵向 A4')+(def.id===46?' · 2024 修改版':'')+'</span></div>':'')+
+  root.innerHTML=(def.assessment?'<label class="field"><span>员工考核</span><select id="wfAssessment"></select></label>':def.resident?'<label class="field"><span>业主通知与提示</span><select id="residentKind"></select></label>':def.id>=45?'<label class="field"><span>工程管理表单</span><select id="sheetChoose"></select></label>':'')+
+   (def.id?'<div class="wfCode"><b>'+(def.assessment?def.code||'日常考核':def.interview?'约谈记录':def.elevator?'电梯安全管理':def.code)+'</b><span>'+(def.landscape?'横向 A4':'纵向 A4')+(def.assessment?' · 存根和回执':def.id===46?' · 2024 修改版':'')+'</span></div>':'')+
    '<div id="wfNotes" hidden role="alert"></div>'+blocks()+
    '<div class="wfChecks">'+(def.id&&!def.elevator?'<label class="check"><input type="checkbox" id="wfLogo">页眉使用北方物业标识</label>':'')+
    '<label class="check"><input type="checkbox" id="wfEmbed">Word 内嵌字体</label></div>';
@@ -347,6 +361,14 @@ function makeSheetFields({input,changedDoc,choose}){
   }
   bind(root,q);
   if(def.resident)noticeActions();
+  if(def.assessment){
+   const list=$('wfAssessment');
+   for(const name of api.assessment.kinds)list.add(new Option(name,name));
+   list.value=d.kind;list.onchange=()=>{if(!choose(list.value))list.value=def.kind};
+   $('wfToday').onclick=()=>{
+    q.day=root.querySelector('[data-sheet=day]').value=letterTools.today();changedDoc('wfday');
+   };
+  }
   if(def.interview)interviewActions();
   if(def.columns)tableRows();
   if(def.photo)pictures();

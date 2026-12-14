@@ -37,7 +37,7 @@ const assert=require('node:assert/strict');
     window.cases.push(make(projectContract.kind,{contract,marks:{'contract.a.name':ranges}}));
    }
    for(const [kind,def] of workForms.records){
-    const d=projectDocs.blank(kind),k=def.resident?'issuer':!def.id?'subject':def.id===12?'summary':def.schedule?'issuer':def.elevator?def.id===21?'risks':'venue':'project';
+    const d=projectDocs.blank(kind),k=def.assessment?'detail':def.resident?'issuer':!def.id?'subject':def.id===12?'summary':def.schedule?'issuer':def.elevator?def.id===21?'risks':'venue':'project';
     d.sheet[k]='示例';
     if(def.photo)d.sheet.photos=[{url:requestLogo,w:247,h:71}];
     if(def.columns){

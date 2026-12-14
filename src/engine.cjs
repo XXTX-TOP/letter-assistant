@@ -47,7 +47,7 @@ async function render(input,dir,{portable=false,blankForm=false}={}) {
     liftPaper:()=>'data:image/png;base64,'+read('assets/lift-paper.png').toString('base64'),
     projectWriter:m.project?require('./project-docx.js'):null,
     contractImages:m.contract?Object.fromEntries(['service','job','watermark'].filter(k=>k==='watermark'?m.header.watermark:m.header.branding&&(k==='service')===(m.contract==='service')).map(k=>[k,'data:image/jpeg;base64,'+read('assets/contract-'+k+'.jpg').toString('base64')])):null,
-    requestLogo:(m.request||m.formCode||m.interview)&&m.header.branding?'data:image/jpeg;base64,'+read('assets/request-brand.jpg').toString('base64'):null,
+    requestLogo:(m.request||m.formCode||m.interview||m.assessment)&&m.header.branding?'data:image/jpeg;base64,'+read('assets/request-brand.jpg').toString('base64'):null,
     recordLogos:m.record?['brand','key'].map(key=>'data:image/png;base64,'+read('assets/record-'+key+'.png').toString('base64')):null,
     logo:'data:image/jpeg;base64,'+read('logo.jpg').toString('base64'),
     extra:require('./extra.json'),footerXml:read('footer.xml').toString('utf8'),
@@ -57,7 +57,7 @@ async function render(input,dir,{portable=false,blankForm=false}={}) {
   const song=d.embed&&!portable?localSong():null;
   const blob=await write(m,song);
   pair.publish(dir,Buffer.from(await blob.arrayBuffer()),Buffer.from(JSON.stringify(d)));
-  return {number:m.no,date:d.date,signDate:d.signDate,embedded:d.embed,secondFont:d.embed?(song?'SimSun':'Letter Song'):null};
+  return {number:m.no,date:m.assessment?m.date:d.date,signDate:d.signDate,embedded:d.embed,secondFont:d.embed?(song?'SimSun':'Letter Song'):null};
 }
 if(require.main===module) {
   (async()=>{

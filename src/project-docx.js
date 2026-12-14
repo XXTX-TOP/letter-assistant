@@ -36,6 +36,16 @@ function writeProject(m,kit){
    .replace('<wp:docPr','<wp:wrapNone/><wp:docPr').replace('</wp:inline>','</wp:anchor>');
   files.push(['word/header1.xml',xml+'<w:hdr '+ns+'>'+p(backdrop,{line:20,f:song(1)})+'</w:hdr>'],['word/_rels/header1.xml.rels',rels(rs)]);
   links.push([links.length+1,'header','header1.xml']);
+ }else if(m.assessment){
+  const {branding,effective,code}=m.header,rs=[],small=song(10.5,true);
+  const mark=branding?imageRun(requestLogo,92,20,rs,'北方物业'):'';
+  const tab='<w:r><w:tab/></w:r>',tabs='<w:tabs><w:tab w:val="right" w:pos="'+(width-18)+'"/></w:tabs>';
+  const border='<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="000000"/></w:pBdr>';
+  const date=p(run('生效时间：'+effective,small),{align:'right',line:400,f:small});
+  const number=p(mark+tab+run('文件编号：'+code,small),{line:465,border,tabs,f:small});
+  files.push(['word/header1.xml',xml+'<w:hdr '+ns+'>'+date+number+'</w:hdr>']);
+  if(rs.length)files.push(['word/_rels/header1.xml.rels',rels(rs)]);
+  links.push([links.length+1,'header','header1.xml']);
  }else if(m.interview){
   const {branding,effective,title,custom,pt}=m.header,rs=[],small=song(10.5,true),large=titleFont(song(pt,true));
   const mark=branding?imageRun(requestLogo,92,20,rs,'北方物业'):'';
@@ -145,7 +155,7 @@ function writeProject(m,kit){
    parts.push(table([width],[[[empty()]]],item.height),empty());
   }else{
    const family=item.role==='title'?titleFont:bodyFont;
-   const f=family(face(item.font,item.size,item.bold,item.color,item.tracking));
+   const f=family(item.underline?font(item.font,Math.round(item.size*2),'u'):face(item.font,item.size,item.bold,item.color,item.tracking));
    const label=item.strong&&/^[^：；。\n]{1,48}[：；]/.exec(item.text);
    const rest=label?item.text.slice(label[0].length):item.text;
    let from=label?label[0].length:0;

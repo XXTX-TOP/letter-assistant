@@ -202,6 +202,14 @@ class PaperLayout {
     }
     void header(const Command& a){
         const auto& type=a.at(1);const int top=number(a.at(2)),logo=number(a.at(3));
+        if(type==L"assessment"){
+            if(logo)current().push_back({Content::Photo,l,top+405,1840,400,{},logo});
+            fixedText(L"生效时间："+a.at(8),l+w/3,top+325,w-w/3,210,2,true);
+            fixedText(L"文件编号："+a.at(4),l+w/3,top+770,w-w/3,210,2,true);
+            stroke(current(),l,top+880,w,0);
+            heading=current();
+            return;
+        }
         if(type==L"interview"){
             if(logo)current().push_back({Content::Photo,l,top,1840,400,{},logo});
             if(!a.at(8).empty())fixedText(L"生效时间："+a.at(8),l+w/2,top+310,w/2,210,2,true);

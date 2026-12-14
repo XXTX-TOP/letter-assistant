@@ -11,7 +11,7 @@ native = '--macos' in sys.argv
 if native:
     dist = dist/'macos'
 dist.mkdir(parents=True,exist_ok=True)
-parts = ('header.html','layout.js','font-library.js','marks.js','letter.js','rectification.js','maintenance.js','request.js','daily.js','contract-text.js','contract.js','contract-print.js','resident.js','interview.js','forms.js','forms-layout.js','catalog.js','project.js','project-docx.js','preview.js','project-preview.js','docx.js','song-face.js','personal-fonts.js','song.js','export-client.js',
+parts = ('header.html','layout.js','font-library.js','marks.js','letter.js','rectification.js','maintenance.js','request.js','daily.js','contract-text.js','contract.js','contract-print.js','resident.js','interview.js','assessment.js','forms.js','forms-layout.js','catalog.js','project.js','project-docx.js','preview.js','project-preview.js','docx.js','song-face.js','personal-fonts.js','song.js','export-client.js',
          'vendor/inflate.js','word-archive.js','word-style.js','word-forms.js','word-source.js','word-letter.js',
          'word-review.js','word-view.js','preview-selection.js','marks-ui.js','workspace.js','draft-shelf.js','preflight.js','register.js','filing.js','save-client.js','editor.js','word-replacement.js','word-editor.js','daily-ledger.js','daily-ledger-ui.js','daily-ui.js','contract-ui.js','forms-ui.js','notice-editor.js','team-editor.js','project-special.js','project-editor.js','register-ui.js')
 if native:
@@ -61,6 +61,6 @@ if '--daily' in sys.argv and not native:
 if '--contract' in sys.argv and not native:
     (dist/'Contract.html').write_text(html.replace('<body>', '<body data-start="项目合同">', 1), encoding='utf-8')
 if '--forms' in sys.argv and not native:
-    for file,kind in [('Engineering','工程进度记录表'),('Incident','突发事件处理记录表'),('Ticket','工作报事单'),('Notices','电梯保养通知'),('Meeting','会议通知'),('Interview','约谈记录表'),('Duties','人员分工'),('WorkDaily','工作日报'),('LiftWeekly','每周电梯安全排查报告'),('LiftMonthly','每月安全调度会议纪要')]:
+    for file,kind in [('Engineering','工程进度记录表'),('Incident','突发事件处理记录表'),('Ticket','工作报事单'),('Notices','电梯保养通知'),('Meeting','会议通知'),('Interview','约谈记录表'),('Assessment','考核单'),('Warning','警告通知书'),('Duties','人员分工'),('WorkDaily','工作日报'),('LiftWeekly','每周电梯安全排查报告'),('LiftMonthly','每月安全调度会议纪要')]:
         (dist/(file+'.html')).write_text(html.replace('<body>', f'<body data-start="{kind}">', 1), encoding='utf-8')
 print('Built',len(html),'characters')

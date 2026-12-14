@@ -65,6 +65,17 @@ static void testCatalog(Engine& engine){
     if(!contains(L"整体销项率66.67%")||!contains(L"加急销项率100%")||!contains(L"加急销户率50%")||!contains(L"甲公司"))
         throw std::runtime_error("Daily ledger grouping failed");
 
+    engine.call("init","考核单");
+    engine.call("set",R"json({"sheet.employeeId":"000231","sheet.department":"工程管理部","sheet.detail":"模拟核对"})json");
+    engine.call("preview");
+    if(!contains(L"000231")||!contains(L"（存根）")||!contains(L"（回执）")||contains(L"警告")||
+       PaperLayout().build(engine.commands).pages.size()!=1)throw std::runtime_error("Assessment copies or placement");
+    engine.call("init","警告通知书");
+    engine.call("set",R"json({"sheet.level":"严重","sheet.times":"2"})json");
+    engine.call("preview");
+    if(!contains(L"严重（√）")||!contains(L"警告 2 次")||contains(L"000231"))
+        throw std::runtime_error("Warning selection or identity leaked");
+
     if(catalog.size()<140)throw std::runtime_error("Template catalog unexpectedly small");
     size_t issues=0,count=0;
     PaperLayout layout;

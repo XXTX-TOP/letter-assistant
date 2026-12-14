@@ -6,6 +6,7 @@ const workForms=(()=>{
  const currency=node?require('./contract.js'):projectContract;
  const resident=node?require('./resident.js'):residentNotices;
  const interview=node?require('./interview.js'):interviewRecord;
+ const assessment=node?require('./assessment.js'):staffAssessment;
  const incident='突发事件处理记录表',ticket='工作报事单';
  const sections={summary:'事件综述',actions:'采取措施',result:'处理结果',conclusion:'结论'};
  const notice='备注：本表所称突发事件指辖区内的治安刑事案件、交通事故、意外事件、紧急事件、大面积非计划停水停电事件、车辆非正常受损、煤气泄漏等事件。';
@@ -31,6 +32,7 @@ const workForms=(()=>{
    {code:'',elevator:true,schedule:true,capacity:20,columns:{area:'维保电梯区域',days:'维保日',workers:'保养人'},
     multi:['remark','access'],guide:'电梯维保进行中 维保计划 维保公示 电梯保养 维保安排表 底图 区域'});
  define(24,interview.kind,interview.labels,interview.definition);
+ assessment.definitions.forEach((def,i)=>define(25+i,def.kind,def.labels,def));
  define(12,incident,{day:'发生日期',time:'发生时间',place:'发生地点',
   ...Object.fromEntries(Object.entries(sections).flatMap(([k,v],i)=>[[k,v],[k+'Sign',i?'签名/日期':'综述人/日期']])),
   recorder:'记录人',leader:'负责人',remark:'备注'},
@@ -74,7 +76,7 @@ const workForms=(()=>{
  const entry=def=>empty(def.columns);
  const check=(ok,s)=>{if(!ok)throw Error(s)};
  const own=(o,k)=>Object.hasOwnProperty.call(o,k);
- const limit=(def,key,row=false)=>def.interview?interview.limits(key,row):def.resident?key==='itemOrder'?2200:key==='headline'?180:resident.dayFields.has(key)?10:resident.times.has(key)?5:/^(?:item\d+|intro|thanks|cleanup|access|cooperate|blessing)$/.test(key)?480:96:row?key==='content'?400:100:def.multi?.includes(key)?12000:dates.has(key)?10:key==='time'?5:['paid','due'].includes(key)?15:140;
+ const limit=(def,key,row=false)=>def.assessment?assessment.limits[key]:def.interview?interview.limits(key,row):def.resident?key==='itemOrder'?2200:key==='headline'?180:resident.dayFields.has(key)?10:resident.times.has(key)?5:/^(?:item\d+|intro|thanks|cleanup|access|cooperate|blessing)$/.test(key)?480:96:row?key==='content'?400:100:def.multi?.includes(key)?12000:dates.has(key)?10:key==='time'?5:['paid','due'].includes(key)?15:140;
  const photoCount=12,photoBytes=70*1024*1024;
  const checkedPictures=new WeakSet();
  function picture(pic){
@@ -130,6 +132,7 @@ const workForms=(()=>{
   return {rows,notes,problems};
  }
  function issues(def,q){
+  if(def.assessment)return assessment.issues(def,q);
   if(def.interview)return interview.issues(q);
   if(def.resident)return resident.issues(def.kind,q);
   const problems=[],notes=[];
@@ -195,6 +198,7 @@ const workForms=(()=>{
  function style(kind){
   const {id,landscape}=records.get(kind);
   const w=landscape?16838:11906,h=landscape?11906:16838;
+  if(records.get(kind).assessment)return {geo:{w,h,l:1040,r:1039,t:1290,b:825,header:284,footer:665,width:9827,safeBottom:825,printTop:1290},size:12,line:314,family:'宋体',indent:0};
   if(id===24)return {geo:{w,h,l:1418,r:1090,t:1900,b:1134,header:851,footer:0,width:9398,safeBottom:1134,printTop:1900},size:15,line:400,family:'宋体',indent:0};
   if(id===23)return {geo:{w,h,l:727,r:560,t:3295,b:1110,header:0,footer:600,width:w-1287,safeBottom:1110,printTop:3295},size:11.5,line:440,family:'宋体',indent:0};
   if(id===21||id===22){
@@ -209,6 +213,7 @@ const workForms=(()=>{
  }
  function fileName(d){
   const def=records.get(d.kind),q=d.sheet;
+  if(def.assessment)return [q.day,def.code,d.kind].filter(Boolean).join('-');
   if(def.interview)return [q.day,q.project,q.subject||q.target,d.kind].map(s=>s.trim()).filter(Boolean).join('-');
   if(def.schedule)return [[q.year,q.month].filter(Boolean).join('-'),q.issuer,d.kind].filter(Boolean).join('-');
   if(def.elevator)return [q.day||[q.year,q.month].filter(Boolean).join('-'),d.kind].filter(Boolean).join('-');
@@ -224,6 +229,6 @@ const workForms=(()=>{
    ['h1',ticketHeadings[1]],['scope','拟实施范围：'+v('scope')+'。'],['content','主要工作内容：'+v('content')+'。'],['requirements','材料、设备及施工要求：'+v('requirements')+'。'],
    ['h2',ticketHeadings[2]],['quote',ticketQuote],['h3',ticketHeadings[3]],['inspect','完工后按确认的方案核对实际完成范围及工程量，重点检查'+v('inspect')+'，确认'+v('verify')+'符合使用要求。']];
  }
- return {records,visits,resident,interview,elevator,riskOptions,monthlyTopics,engineering,incident,ticket,sections,ticketHeadings,ticketText,ticketQuote,notice,blank,entry,limit,dates,normalize,style,issues,refund,photoCount,photoBytes,picture,fileName};
+ return {records,visits,resident,interview,assessment,elevator,riskOptions,monthlyTopics,engineering,incident,ticket,sections,ticketHeadings,ticketText,ticketQuote,notice,blank,entry,limit,dates,normalize,style,issues,refund,photoCount,photoBytes,picture,fileName};
 })();
 if(typeof module!=='undefined')module.exports=workForms;

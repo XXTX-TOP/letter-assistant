@@ -4,6 +4,12 @@ const projectPreview=(()=>{
   const g=m.geo,{effective,code,branding}=m.header;
   const h=`top:${g.header/20}pt;left:${g.l/20}pt;right:${g.r/20}pt`;
   if(m.liftPaper)return '<img class="liftBackdrop" alt="北方物业电梯维保底图" src="'+vectorData('paper')+'">';
+  if(m.assessment){
+   const mark=branding?'<img src="'+vectorData('color')+'" alt="北方物业">':'';
+   return '<div class="workFormHead assessmentHead song" style="'+h+'">'+mark+
+    '<span><span data-field="wfeffectiveOn">生效时间：'+esc(effective)+'</span><br>'+
+    '<span data-field="wfformNumber">文件编号：'+esc(code)+'</span></span></div>';
+  }
   if(m.interview){
    const mark=branding?'<img src="'+vectorData('color')+'" alt="北方物业">':'';
    return '<div class="workFormHead interviewHead song" style="'+h+'">'+mark+'<span data-field="wfeffectiveOn">'+
@@ -40,7 +46,7 @@ const projectPreview=(()=>{
  function paragraph(b,s=b.text,offset=b.offset,continued=false,last=true){
   const anchor=' data-block="'+b.previewIndex+'" data-shift="'+((offset||0)-(b.offset||0))+'"';
   const tag=b.field==='body'&&offset!=null?' data-offset="'+offset+'"':'';
-  const adjust=b.tracking?';letter-spacing:'+b.tracking/20+'pt':b.reportSpacing?(originalFace?';letter-spacing:-.025em':";font-feature-settings:'palt'"):'';
+  const adjust=b.underline?';text-decoration:underline':b.tracking?';letter-spacing:'+b.tracking/20+'pt':b.reportSpacing?(originalFace?';letter-spacing:-.025em':";font-feature-settings:'palt'"):'';
   const style=`font-size:${b.size}pt;line-height:${b.line/20}pt;color:#${b.color||'111111'};text-align:${b.align==='both'?'justify':b.align};text-indent:${continued?0:b.indent}em;padding-top:${continued?0:b.before/20}pt;padding-bottom:${last?b.after/20:0}pt;margin-left:${(b.left||0)/20}pt${adjust}`;
   const label=b.strong&&!continued&&/^[^：；。\n]{1,48}[：；]/.exec(s);
   const part=(v,at=0)=>textMarks.html(v,b.marks,esc,(offset||0)-(b.offset||0)+at);

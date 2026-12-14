@@ -5,7 +5,7 @@ const windowsModel=(()=>{
  const names={service:'项目合同 · 年度清掏',sump:'项目合同 · 集水井清掏',pump:'项目合同 · 水泵采购安装'};
  const activeName=doc=>doc.contract?names[doc.contract.type]:doc.kind||letter;
  const order=[letter,dailyReport.kind,workForms.elevator[2],...workForms.elevator.slice(0,2),
-  '对外通知','公告','温馨提示','会议通知','会议纪要',workForms.interview.kind,projectDocs.team.plan,projectDocs.team.report,
+  '对外通知','公告','温馨提示','会议通知','会议纪要',workForms.interview.kind,...workForms.assessment.kinds,projectDocs.team.plan,projectDocs.team.report,
   rectification.kind,...documentCatalog.pins,...documentCatalog.items.keys()];
  const available=Array.from(new Set(order.filter(k=>k===letter||documentCatalog.items.has(k))
   .flatMap(k=>k===projectContract.kind?Object.values(names):[k])));
@@ -210,6 +210,7 @@ const windowsModel=(()=>{
   }
   if(d.sheet){
    const def=workForms.records.get(d.kind);
+   if(def.assessment)section((def.code?def.code+' · ':'')+'填写一次，同步存根和回执。签字栏留空。');
    if(def.interview){
     section('常用提纲 · 只追加待核议题');
     for(const name of Object.keys(workForms.interview.outlines))emit('repeat','加入'+name+'提纲','interview:'+name);
@@ -217,7 +218,8 @@ const windowsModel=(()=>{
    for(const [key,label] of Object.entries(def.labels)){
     if(key==='itemOrder')continue;
     const multi=def.multi?.includes(key)||/^(?:item\d+|access|remark|intro|thanks|review|message|advice|cooperate|blessing)$/.test(key);
-    if(workForms.dates.has(key))date('sheet.'+key,label);
+    if(def.warning&&key==='level')select('sheet.level',label,workForms.assessment.levels);
+    else if(workForms.dates.has(key))date('sheet.'+key,label);
     else field('sheet.'+key,def.interview&&key==='time'?label+'  HH:mm':label,multi?3:1,workForms.limit(def,key));
    }
    if(def.columns){
@@ -357,8 +359,8 @@ const windowsModel=(()=>{
   emit('page',g.w,g.h,g.l,g.printTop||g.t,g.width,g.h-g.safeBottom,m.liftPaper?104:!m.project?103:0,
    m.project&&m.pageStyle==='none'?0:m.pageStyle==='single'?2:1,m.subject||d.kind||letter);
   if(m.header&&!m.liftPaper){
-   const h=m.header,v=m.interview?'interview':m.request?'request':m.contract?'contract':m.formCode?'form':'record';
-   const resource=!h.branding?0:m.contract?m.contract==='service'?108:109:m.request||m.interview?105:m.formCode?103:106;
+   const h=m.header,v=m.assessment?'assessment':m.interview?'interview':m.request?'request':m.contract?'contract':m.formCode?'form':'record';
+   const resource=!h.branding?0:m.contract?m.contract==='service'?108:109:m.request||m.interview||m.assessment?105:m.formCode?103:106;
    emit('head',v,g.header||720,resource,h.code||'',h.title||(m.record?m.kind:''),h.pt||0,h.watermark?1:0,h.effective||'');
   }
   function paragraph(p){
@@ -411,6 +413,10 @@ const windowsModel=(()=>{
   }
   const q=d.daily;
   if(d.contract){const {totals,errors}=projectContract.calculate(d.contract);emit('status',errors[0]||'含税总价 '+(totals.gross||'—')+' 元    不含税 '+(totals.net||'—')+' 元    税额 '+(totals.tax||'—')+' 元');return}
+  if(m.assessment){
+   const {problems,notes}=workForms.issues(workForms.records.get(d.kind),d.sheet);
+   emit('status',problems[0]||notes[0]||'A4 双联 · 仅按核实内容填写，签名、考核和审批留空');return;
+  }
   const list=q?.urgentUnits&&dailyReport.unitStats(q.urgentUnits);
   const summary=list?'    加急明细 '+(list.homes||'—')+' 户、'+(list.total||'—')+' 条':'';
   if(q){

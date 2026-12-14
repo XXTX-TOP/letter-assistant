@@ -227,6 +227,7 @@ function buildWorkForm(d,api,{items,text,cnDate}){
    foot.push(row(728,[label('备 注'),cell(p(q.remark,'remark'),4)]));
   }
  }
+ if(def.assessment)return api.assessment.build(d,def,base,{text,items,cnDate,para,cell,label,row,field});
  if(def.interview){
   const pages=api.interview.build(q,{para,cell,row,label,field,measure,room,margin,widths,cnDate,units,lineCount});
   pages.forEach((rows,i)=>items.push({type:'sheetPage',field:'wfpage',rows,widths,margin,pageBefore:i>0}));

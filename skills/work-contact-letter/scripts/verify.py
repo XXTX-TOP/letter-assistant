@@ -195,6 +195,50 @@ def verify_daily(q, doc):
         raise ValueError("日报末尾出现额外内容")
 
 
+def verify_assessment(d, doc, root, require, compact):
+    """Compare each printed copy against the draft, including the blank signing space."""
+    w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    kind, q = d["kind"], d["sheet"]
+    warning = kind == "警告通知书"
+    def visible(p):
+        return "".join(("\n" if t.tag == w+"br" else t.text or "") for t in p.iter() if t.tag in (w+"t",w+"br"))
+    head = ET.fromstring(doc.read("word/header1.xml"))
+    effective = "25-07-01" if warning else q["effectiveOn"] or "_"*12
+    code = "JL-RS-50" if warning else q["formNumber"].strip() or "_"*12
+    require(d["recordCode"] == ("JL-RS-50" if warning else ""), "表号与模板不符")
+    require([visible(p) for p in head.iter(w+"p")] == ["生效时间："+effective, "文件编号："+code], "表单页眉不符")
+    require(len(list(head.iter(w+"drawing"))) == int(d["branding"]), "表单标识数量不符")
+    day = "{}年{}月{}日".format(*map(int,q["day"].split("-"))) if q["day"] else "年月日"
+    info = ["部门",q["department"].strip(),"员工姓名",q["employee"].strip(),
+            "职位",q["position"].strip(),"工号",q["employeeId"].strip()]
+    if warning:
+        options = ("首次","严重","最后")
+        require(q["level"] in ("",*options) and re.fullmatch(r"(?:[1-9]\d{0,2})?",q["times"]), "警告等级或次数无效")
+        result = "　".join(name+"（"+("√" if q["level"] == name else "　")+"）" for name in options)
+        result += "　警告 "+(q["times"] or "______")+" 次"
+        note = "本人同意以上的处罚结果，对此无疑义，并将在日后工作中自觉遵守公司的各项管理规定。"
+    else:
+        result, note = q["result"], "员工意见："+q["comment"]
+    expected = [info, ["违纪行为详述" if warning else "考核事项详述", q["detail"]],
+                ["处罚依据" if warning else "考核依据", q["basis"]],
+                ["处罚结果" if warning else "考核结果", result], [note+"\n员工签名："]]
+    blocks = [e for e in root.find(w+"body") if e.tag != w+"sectPr"]
+    def take(tag):
+        require(blocks and blocks[0].tag == w+tag, "存根、回执结构或联次错误")
+        return blocks.pop(0)
+    for i, label in enumerate(("存根","回执")):
+        if i and len(blocks) == 5:
+            require(visible(take("p")) == "…"*39, "裁切线已变更")
+        require(compact(visible(take("p"))) == kind, label+"标题不符")
+        require(compact(visible(take("p"))) == "（"+label+"）日期："+day, label+"日期不符")
+        table = take("tbl")
+        actual = [["\n".join(visible(p) for p in cell.findall(w+"p")) for cell in row.findall(w+"tc")]
+                  for row in table.findall(w+"tr")]
+        require(actual == expected, label+"的人员、事项、依据、结果或签字区与草稿不符")
+        require(compact(visible(take("p"))) == "制表："+compact(q["maker"])+"考核：审批：", label+"签批栏与草稿不符")
+    require(not blocks, "双联表存在多余内容")
+
+
 def verify_sheet(d, doc, contents, require, compact):
     """Verify visible text, photo count and placement of resident signatures."""
     q, kind = d["sheet"], d["kind"]
@@ -202,6 +246,8 @@ def verify_sheet(d, doc, contents, require, compact):
     root = ET.fromstring(doc.read("word/document.xml"))
     photos = list(root.iter(w+"drawing"))
     require(len(photos) == len(q.get("photos", [])), "表单现场照片数量不符")
+    if kind in ("考核单", "警告通知书"):
+        return verify_assessment(d, doc, root, require, compact)
     if d["recordCode"]:
         header = "".join(ET.fromstring(doc.read("word/header1.xml")).itertext())
         require(d["recordCode"] in header and kind in header, "表单名称或编号不符")
