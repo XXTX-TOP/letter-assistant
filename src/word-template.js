@@ -119,11 +119,14 @@ const wordTemplate=(()=>{
  const rules='%%WORD_FIELDS%%';
  const signed=s=>rules.protected.some(k=>s.includes(k));
  const tidy=s=>s.trim().replace(/\s*[:：]\s*$/,'').replace(/\s+/g,' ');
- function label(t,a){
+ function label(t,a,b=a){
   const left=tidy(t.value.slice(0,a).split(/[，。；、！？\t\n_＿]| {2,}|　{2,}/).pop()||'');
   if(signed(left))return left;
+  if(Object.prototype.hasOwnProperty.call(rules.byPrefix,left))return rules.byPrefix[left];
   const key=rules.labels.find(k=>left===k||left.endsWith(' '+k)||left.endsWith('）'+k));
-  const name=key||(left.length<=16&&namePattern.test(left)?left:t.columnName||'');
+  const after=t.value.slice(b).trimStart();
+  const right=Object.keys(rules.bySuffix).find(k=>after.startsWith(k));
+  const name=key||(!left&&right?rules.bySuffix[right]:left.length<=16&&namePattern.test(left)?left:t.columnName||'');
   return namePattern.test(name)?name:'';
  }
  function suggest(model){
@@ -133,11 +136,38 @@ const wordTemplate=(()=>{
    list.push({t,a,b,name,old:t.value});
   };
   for(const t of model.fields)delete t.columnName;
-  for(const tbl of model.tables)for(const row of tbl.rows)for(let i=1;i<row.length;i++){
-   const cell=row[i],name=tidy(row[i-1].text());
-   if(cell.ps.length!==1||cell.merge==='continue'||name.length>15||!namePattern.test(name)||has(name))continue;
-   const p=cell.ps[0],t=p.parts[0];
-   if(p.parts.length===1&&t?.index!=null)t.columnName=name;
+  const sequence=new Map();
+  const next=name=>{const n=1+(sequence.get(name)||0);sequence.set(name,n);return name+' '+n};
+  // Label numbered rows vertically. Never link separate rows just because
+  // both have an empty cell below the same heading.
+  for(const tbl of model.tables){
+   let heads;
+   for(const row of tbl.rows){
+    const first=tidy(row[0]?.text()||'');
+    if(rules.numbered.includes(first)&&row.length>=3&&row.slice(1).every(c=>c.text().trim())){
+     heads=row.map(c=>tidy(c.text()));continue;
+    }
+    const line=heads&&row.length===heads.length&&/^[0-9]{1,4}[.、]?$/.test(first);
+    for(let i=1;i<row.length;i++){
+     const cell=row[i],name=line?heads[i]:tidy(row[i-1].text());
+     if(cell.ps.length!==1||cell.merge==='continue'||name.length>20||!namePattern.test(name)||/^\d+$/.test(name)||has(name))continue;
+     const p=cell.ps[0],t=p.parts[0];
+     if(p.parts.length===1&&t?.index!=null)t.columnName=line?next(name):name;
+    }
+   }
+  }
+  let heading='';
+  for(const p of model.paras){
+   const s=p.text().trim();
+   if(p.cell||!p.editable){heading='';continue}
+   if(/^[_＿]+$/.test(s)){
+    const t=p.parts[0];
+    if(heading&&t?.index!=null&&p.parts.length===1)t.columnName=next(heading);
+   }else if(s){
+    const m=/^(?:[一二三四五六七八九十]+、|\d+[、.])\s*(.*)$/.exec(s);
+    const title=tidy(m?m[1]:/[:：]$/.test(s)?s:'');
+    heading=title.length<=16&&namePattern.test(title)?title:'';
+   }
   }
   const pattern=new RegExp(rules.blankPattern,'g');
   for(const t of model.fields){
@@ -146,7 +176,7 @@ const wordTemplate=(()=>{
    const blanks=[...s.matchAll(pattern)];
    if(blanks.length){
     for(const m of blanks){
-     const inferred=label(t,m.index);
+     const inferred=label(t,m.index,m.index+m[0].length);
      if(!inferred&&signed(s))continue;
      add(t,m.index,m.index+m[0].length,inferred||('填写项'+(list.length+1)));
     }

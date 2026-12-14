@@ -157,27 +157,54 @@ def suggestions(rows):
     def tidy(value):
         return " ".join(value.strip().rstrip(":：").split())
 
-    def neighbor(r):
-        if not r["cell"]:
-            return ""
-        tc = r["p"].parentNode
-        ps = tc.getElementsByTagNameNS(tc.namespaceURI, "p")
-        if len(ps) != 1:
-            return ""
-        cell = tc.previousSibling
-        while cell and cell.nodeType != cell.ELEMENT_NODE:
-            cell = cell.previousSibling
-        if cell and cell.localName == "tc":
-            value = tidy(joined(cell))
-            if len(value) <= 15 and NAME.fullmatch(value):
-                return value
-        return ""
+    sequence = Counter()
+    table_labels = {}
+    seen = set()
 
+    def numbered(name):
+        sequence[name] += 1
+        return name+" "+str(sequence[name])
+
+    def children(node, tag):
+        return [x for x in node.childNodes if x.nodeType == x.ELEMENT_NODE and x.localName == tag]
+
+    def neighbor(r):
+        tc = r["p"].parentNode
+        tbl = tc.parentNode.parentNode
+        if tbl not in seen:
+            seen.add(tbl)
+            heads = []
+            for tr in children(tbl, "tr"):
+                row = children(tr, "tc")
+                titles = [tidy(joined(c)) for c in row]
+                if len(row) >= 3 and titles[0] in schema["numbered"] and all(titles[1:]):
+                    heads = titles
+                    continue
+                line = heads and len(heads) == len(row) and re.fullmatch(r"[0-9]{1,4}[.、]?", titles[0])
+                for i, cell in enumerate(row[1:], 1):
+                    value = heads[i] if line else titles[i-1]
+                    if (len(children(cell, "p")) == 1 and len(value) <= 20
+                            and NAME.fullmatch(value) and not value.isdecimal()):
+                        table_labels[cell] = numbered(value) if line else value
+        return table_labels.get(tc, "")
+
+    heading = ""
     for r in rows:
         text = r["text"]
         if marker(text) or len(text) > 5000:
+            heading = ""
             continue
-        left = neighbor(r)
+        left = ""
+        if r["cell"]:
+            left = neighbor(r)
+            heading = ""
+        elif re.fullmatch("[_＿]+", text.strip()):
+            left = numbered(heading) if heading else ""
+        elif text.strip():
+            title = text.strip()
+            matched = re.match(r"^(?:[一二三四五六七八九十]+、|\d+[、.])\s*(.*)$", title)
+            key = tidy(matched[1] if matched else title if title.endswith(("：", ":")) else "")
+            heading = key if len(key) <= 16 and NAME.fullmatch(key) else ""
         if signed(left):
             continue
         if not text.strip() and left:
@@ -191,7 +218,9 @@ def suggestions(rows):
                 if signed(label):
                     continue
                 name = next((k for k in schema["labels"] if label == k or label.endswith((" "+k, "）"+k))), "")
-                name = name or (label if len(label) <= 16 and NAME.fullmatch(label) else left)
+                suffix = text[found.end():].lstrip()
+                right = next((v for k, v in schema["bySuffix"].items() if not label and suffix.startswith(k)), "")
+                name = schema["byPrefix"].get(label) or name or right or (label if len(label) <= 16 and NAME.fullmatch(label) else left)
                 if not name and signed(text):
                     continue
                 raw = found[0]

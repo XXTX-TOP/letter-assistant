@@ -82,6 +82,21 @@ if mode == "make":
                              [{"find": "样例园区", "name": "错项", "occurrence": 0}])):
         run("make", "raw.docx", "--map", data("bad.json", bad), "--out", "bad.dotx", ok=False)
         assert not (root/"bad.dotx").exists(), n
+    def tr(values):
+        cells = "".join("<w:tc><w:p><w:r><w:t>"+v+"</w:t></w:r></w:p></w:tc>" for v in values)
+        return "<w:tr>"+cells+"</w:tr>"
+    grid = ('<w:tbl><w:tblGrid>'+'<w:gridCol w:w="1820"/>'*4+'</w:tblGrid>'
+            +tr(["序号", "工作事项", "完成时限", "负责人签名"])+tr(["1", "", "", ""])+tr(["2", "", "", ""])+'</w:tbl>')
+    words = ["一、会议内容", "＿＿＿＿", "＿＿＿＿", "____区域现有____，目前存在____问题，影响____。为____，现申请对____进行维修。"]
+    heads = "".join("<w:p><w:r><w:t>"+s+"</w:t></w:r></w:p>" for s in words)
+    numbered = original.replace("<w:body>", "<w:body>"+heads+grid, 1)
+    put("numbered.docx", {**parts, body: numbered.encode()})
+    guessed = run("inspect", "numbered.docx", "--suggest")["suggestions"]
+    expected = ["会议内容 1", "会议内容 2", "所在区域", "现有情况", "存在问题", "影响范围", "申请目的", "申请对象",
+                "工作事项 1", "完成时限 1", "工作事项 2", "完成时限 2"]
+    assert [rule["name"] for rule in guessed[:12]] == expected
+    assert not any("签名" in rule["name"] for rule in guessed)
+    data("expected.json", expected)
     put("fake.dotx", parts)
     put("malformed.docx", {**parts, body: split.replace("目}}", "目}").encode()})
     footer = next(k for k in parts if re.match(r"word/footer.*\.xml", k))
