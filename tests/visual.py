@@ -94,7 +94,27 @@ with TemporaryDirectory() as tmp:
     with fitz.open(before) as old, fitz.open(after) as new:
         assert len(old)==len(new)
         for i,(page,other) in enumerate(zip(old,new)):
-            assert page.get_text().replace('2024年2月28日','2024年2月29日')==other.get_text()
+            a,b=page.get_text(),other.get_text()
             if i+1<len(old):
-                assert page.get_pixmap().samples==other.get_pixmap().samples
+                assert a==b and page.get_pixmap().samples==other.get_pixmap().samples
+                continue
+            # PDF font runs sometimes insert spaces between CJK and digits.
+            # Allow only that one digit to differ, keeping every separator.
+            import re
+            a,n=re.subn(r'(2024\s*年\s*2\s*月\s*2\s*)8(\s*日)',r'\g<1>9\2',a)
+            assert n==1 and a==b, (a[-130:],b[-130:])
+            # A changed glyph may have a different outline. Compare every
+            # pixel outside the signature date line, including the footer.
+            slots=[]
+            for sheet in (page,other):
+                for block in sheet.get_text('dict',flags=0)['blocks']:
+                    for line in block.get('lines',[]):
+                        label=''.join(span['text'] for span in line['spans'])
+                        if re.fullmatch(r'2024年2月2[89]日',''.join(label.split())):
+                            slots.append(fitz.Rect(line['bbox']))
+            assert len(slots)==2,slots
+            rect=(slots[0]|slots[1])+(-2,-2,2,2)
+            for sheet in (page,other):
+                sheet.draw_rect(rect,color=None,fill=(1,1,1))
+            assert page.get_pixmap().samples==other.get_pixmap().samples
         print('Only signing date changed. Verified page numbers and closing on',len(old),'rendered pages')
