@@ -51,7 +51,7 @@ const projectPreview=(()=>{
  }
  function tableOpen(b){
   const sum=b.widths.reduce((a,x)=>a+x,0);
-  return '<table class="docGrid '+b.type+(b.contract?' song':'')+'" data-field="'+b.field+'"><colgroup>'+b.widths.map(w=>'<col style="width:'+100*w/sum+'%">').join('')+'</colgroup>';
+  return '<table class="docGrid '+b.type+(b.rateGrid?' rateGrid':'')+(b.contract?' song':'')+'" data-field="'+b.field+'"><colgroup>'+b.widths.map(w=>'<col style="width:'+100*w/sum+'%">').join('')+'</colgroup>';
  }
  function row(b,i){
   const form=b.type==='form';
@@ -59,10 +59,10 @@ const projectPreview=(()=>{
    const name=form?[['','title','','venue'],['','date'],['','host','','recorder']][i][j]:b.field;
    const cls=form&&j%2===0?'spread':form&&i===1||!form&&i&&j===1?'left':'';
    const span=form&&i===1&&j===1?3:1;
-   const path=form||!j||b.contract?'':i?'rows.'+b.indices[i-1]+'.'+(j-1):'headers.'+(j-1);
+   const path=b.rateGrid?b.origins[i]?.[j]||'':form||!j||b.contract?'':i?'rows.'+b.indices[i-1]+'.'+(j-1):'headers.'+(j-1);
    return `<td data-field="${name}" data-origin="${path}" data-start="" class="${cls}" colspan="${span}">${textMarks.html(s,b.marks?.[i]?.[j],esc)}</td>`;
   });
-  return `<tr class="${form||i===0?'song':''}" style="height:${b.heights[i]/20}pt">${cells.join('')}</tr>`;
+  return `<tr class="${form||i===0?'song':b.rateGrid&&i>=b.subtotal?'docBold':''}" style="height:${b.heights[i]/20}pt">${cells.join('')}</tr>`;
  }
  function workTable(b){
   const total=b.widths.reduce((a,n)=>a+n,0);

@@ -127,9 +127,9 @@ function writeProject(m,kit){
    const rows=item.rows.map((cells,i)=>{
     const row=cells.map((s,j)=>{
      const label=form&&j%2===0;
-     const f=bodyFont(item.contract?song(12,!i):form?song(12):i?face('仿宋_GB2312',12):song(12,true));
+     const f=bodyFont(item.rateGrid?i&&i<item.subtotal?face('仿宋_GB2312',11):song(11,true):item.contract?song(12,!i):form?song(12):i?face('仿宋_GB2312',12):song(12,true));
      const span=form&&i===1&&j===1?3:1;
-     const align=label?'distribute':form&&i===1||!form&&i&&j===1?'left':'center';
+     const align=label?'distribute':form&&i===1||!item.rateGrid&&!form&&i&&j===1?'left':'center';
      return [body(s,f,{marks:item.marks?.[i]?.[j],align,line:form?440:340,keep:form||!i}),span];
     });
     row.height=item.heights[i];row.repeat=!form&&i===0;

@@ -284,11 +284,6 @@ const textMarks=(()=>{
       parts.push(...link([prefix+(row[3]?'progress':'pending')],{},b.text.indexOf('：')+1));
       b.marks=parts;
      }
-     const work=/^dailyWork(\d+)$/.exec(key);
-     if(work){
-      const prefix='daily.workRates.'+work[1]+'.';
-      b.marks=[...link([prefix+'company'],{},b.text.indexOf('. ')+2),...link([prefix+'trade'],{},b.text.indexOf('｜')+1)];
-     }
      const firm=/^dailyFirm(\d+)/.exec(key);
      if(firm){
       const prefix='daily.firms.'+firm[1]+'.';
@@ -310,6 +305,7 @@ const textMarks=(()=>{
     if(doc.generated?.[id]===b.text&&doc.marks['generated.'+id])b.marks=overlay(b.marks,doc.marks['generated.'+id]);
    }else if(b.type==='grid'||b.type==='form'){
     b.marks=b.rows.map((row,i)=>row.map((s,j)=>{
+     if(b.rateGrid)return b.origins[i]?.[j]?bind(doc,s,[b.origins[i][j]]):[];
      if(b.type==='form')return bind(doc,s,[['','title','','venue'],['','clock'],['','host','','recorder']][i].slice(j,j+1));
      if(doc.contract){
       if(!i)return [];

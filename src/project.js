@@ -268,7 +268,7 @@ const projectDocs=(()=>{
   if(d.sheet)return formPrint(d,forms,{text,items,cnDate});
   if(d.contract)return contractPrint(d,contract,{text,items,cnDate});
   if(d.daily){
-   daily.write(d.daily,text);
+   daily.write(d.daily,text,item=>items.push(item));
    return {project:true,kind:d.kind,subject:daily.title(d.daily),embed:d.embed,geo:g,size,line,family,items,no:'',record:false,header:null,pageStyle:d.pageStyle,date:''};
   }
   if(d.request){

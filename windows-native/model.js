@@ -402,7 +402,7 @@ const windowsModel=(()=>{
     }else if(b.type==='grid'||b.type==='form'){
      const form=b.type==='form';
      table(b.widths,b.rows.map((row,i)=>({height:b.heights?.[i]||420,
-      cells:row.map((s,j)=>({span:form&&i===1&&j===1?3:1,paras:[{text:s,size:11,line:310,align:'center'}]}))})),38);
+      cells:row.map((s,j)=>({span:form&&i===1&&j===1?3:1,paras:[{text:s,size:11,line:310,align:'center',...(b.rateGrid?{marks:b.marks?.[i]?.[j],bold:!i||i>=b.subtotal}:{})}]}))})),38);
     }else if(b.type==='contractSign'){
      emit('columns',b.signature[0].join('\n'),b.signature[1].join('\n'));
     }else if(b.type==='signBox')put(b.label,12,{after:b.height});

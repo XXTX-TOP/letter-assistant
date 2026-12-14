@@ -46,7 +46,7 @@ const dailyReport=(()=>{
  const derived=new Set([...ratios,...balances].map(([key])=>key));
  const bySales='总体按已售和未售合计。';
  const urgentProgress='加急销项率{urgentRate}。按加急户统计，已整户销项{urgentFull}户，未整户销项{urgentPartial}户，加急销户率{urgentHomeRate}。';
- const workTitle='各施工单位及工种销项情况（不重复计入总体）';
+ const workTitle='各施工单位及工种销项情况（单位为条，不重复计入总体）';
  const rateText='累计{total}条，正式销项{closed}条，未销项{open}条，销项率{rate}。';
  const hasSales=q=>salesInput.some(k=>present(q[k]));
  const hasUrgent=q=>['urgentTotal','urgentClosed','urgentHomes','urgentFull'].some(k=>present(q[k]));
@@ -113,13 +113,54 @@ const dailyReport=(()=>{
   }
   return {sums,notes};
  }
- function rateLines(q){
+ const workHeader=['序号','施工单位','工种','累计问题','正式销项','未销项','销项率'];
+ const workColumns=r=>[show(r.total),show(r.closed),show(r.open),r.rate||'____%'];
+ function workGrid(items){
+  const rows=[workHeader.slice()],origins=[[]];
+  for(const [i,r] of items.entries()){
+   rows.push([String(i+1),show(r.company,8),show(r.trade,6),...workColumns(tally(r.total,r.closed))]);
+   origins.push(['','daily.workRates.'+i+'.company','daily.workRates.'+i+'.trade']);
+  }
+  const totals=workStats(items).sums;
+  for(const r of totals)rows.push(['小计',r.name,'—',...workColumns(r)]);
+  return {type:'grid',field:'dailyWorkRates',rateGrid:true,origins,rows,subtotal:items.length+1,
+   widths:[720,2240,1500,1260,1260,1160,1270],heights:rows.map((_,i)=>i?452:440)};
+ }
+ function isWorkGrid(table){
+  const header=table.rows[0]||[];
+  return header.length===workHeader.length&&header.every((cell,j)=>cell.text()===workHeader[j])&&
+   table.rows.every(row=>row.length===workHeader.length&&row.every(cell=>cell.span===1&&!cell.merge&&cell.ps.length===1));
+ }
+ // Restore the same checked plain-text representation used for clipboard
+ // imports. Require the full schema and row order to avoid dropping data.
+ function tableReport(content){
+  const lines=[];
+  for(const block of content){
+   if(block.kind==='p'){lines.push(block.text());continue}
+   check(lines[lines.length-1]===workTitle&&isWorkGrid(block)&&block.rows.length>1,'单位工种表的列或位置已变化，请使用原稿编辑。');
+   for(const row of block.rows.slice(1)){
+    const [index,name,trade,total,closed,open,rate]=row.map(c=>c.text());
+    check(!row.some(c=>/[\t\n\r]/.test(c.text())),'单位工种表中有多行内容，请使用原稿编辑。');
+    const numbers='累计'+show(total)+'条，正式销项'+show(closed)+'条，未销项'+show(open)+'条，销项率'+(rate||'____%')+'。';
+    if(index==='小计'){
+     check(trade==='—','小计行包含其他工种，请核对原稿。');
+     lines.push('单位小计｜'+name+'：'+numbers);
+    }else{
+     check(/^[1-9]\d*$/.test(index),'请核对单位工种表的行号。');
+     lines.push(index+'. '+show(name,8)+'｜'+show(trade,6)+'：'+numbers);
+    }
+   }
+  }
+  return lines.join('\n');
+ }
+ function rateLines(q,asGrid){
   const out=[],opts={indent:0,together:true};
   if(hasSales(q)||q.workRates?.length){
    for(const [i,k]of sales.entries())out.push([salesNames[i]+'：'+fill(rateText,split(q,k)),'dailySales'+i,{...opts,keep:!i}]);
   }
   if(q.workRates?.length){
    out.push([workTitle,'dailyWorkRates',{strong:true,indent:0,keep:true,together:true,before:100}]);
+   if(asGrid)return out;
    q.workRates.forEach((r,i)=>out.push([(i+1)+'. '+show(r.company,8)+'｜'+show(r.trade,6)+'：'+fill(rateText,tally(r.total,r.closed)),'dailyWork'+i,opts]));
    for(const s of workStats(q.workRates).sums)out.push(['单位小计｜'+s.name+'：'+fill(rateText,s),'dailyWorkSum',{...opts,strong:true}]);
   }
@@ -387,22 +428,25 @@ const dailyReport=(()=>{
   }
   return out;
  }
- function reportGroups(q){
+ function reportGroups(q,asGrid=false){
   const out=[];
   for(const [i] of sections.entries()){
    if(i===4&&q.trades?.length)out.push([tradeTitle,'dailyTrades',detailLines(q.trades,true)]);
    if(i===4&&q.omitCoordination)continue;
-   const body=lines(q,i);
+   const body=lines(q,i,asGrid);
    if(i===3&&q.urgentUnits)body.push(...detailLines(q.urgentUnits,false));
    out.push([label(i,q),'daily'+i,body]);
   }
   return out;
  }
- function lines(q,index){
+ function lines(q,index,asGrid){
   if(index!==4){
    const result=[[fill(sections[index][2],q)+(index===0&&q.salesAuto?bySales:''),'daily'+index]];
-   if(index===0)result.push(...rateLines(q));
-   if(index===3&&(hasUrgent(q)||q.workRates?.length))result.push([fill(urgentProgress,q),'dailyUrgentRates',{indent:2,together:true}]);
+   if(index===0)result.push(...rateLines(q,asGrid));
+   if(index===3&&(hasUrgent(q)||q.workRates?.length)){
+    result[0][2]={keep:true};
+    result.push([fill(urgentProgress,q),'dailyUrgentRates',{indent:2,together:true}]);
+   }
    return result;
   }
   if(!q.firms.length)return [[noFirms,'daily4']];
@@ -428,13 +472,14 @@ const dailyReport=(()=>{
   q=calculate({...q});
   return [title(q),...reportGroups(q).map(([name,,body])=>[name,...body.map(([s])=>s)].join('\n'))].join('\n\n');
  }
- function write(q,text){
+ function write(q,text,insert){
   q=calculate({...q});
   text(title(q),'dailyTitle',{role:'title',font:'宋体',bold:true,size:18,line:580,align:'center',after:90,keep:true,together:true});
-  reportGroups(q).forEach(([s,section,body])=>{
+  reportGroups(q,!!insert).forEach(([s,section,body])=>{
    text(s,section,{role:'heading',font:'宋体',bold:true,size:14,line:500,before:150,after:35,keep:true,together:true,align:'left'});
    const firm=section==='daily4';
    for(const [value,field,opts] of body)text(value,field,{flow:firm,indent:firm?0:2,align:'left',handLines:value.includes('____'),together:!firm,...opts});
+   if(insert&&section==='daily0'&&q.workRates?.length)insert(workGrid(q.workRates));
   });
  }
  // Suggest only uniquely determined quantities. No inference from receipt to inspection or closure.
@@ -632,6 +677,6 @@ const dailyReport=(()=>{
   if(imported&&imported!==q.rate&&parseFloat(imported)!==parseFloat(q.rate))q.sourceRate=imported;
   return {...d,title:title(q),daily:q};
  }
- return {kind,sections,blank,ratios,sales,salesInput,salesNames,salesSum,tally,workRate,workStats,parseWork,urgentUnit,trade,trades,missingTrades,unitStats,parseDetails,tradeTitle,label,maxRows,comparison,difference,plusDay,nextDay,balances,calculate,firm,issue,limits,digits,valid,normalize,title,rate,write,plain,reconcile,parse,isTitle};
+ return {kind,sections,blank,ratios,sales,salesInput,salesNames,salesSum,tally,isWorkGrid,tableReport,workRate,workStats,parseWork,urgentUnit,trade,trades,missingTrades,unitStats,parseDetails,tradeTitle,label,maxRows,comparison,difference,plusDay,nextDay,balances,calculate,firm,issue,limits,digits,valid,normalize,title,rate,write,plain,reconcile,parse,isTitle};
 })();
 if(typeof module!=='undefined')module.exports=dailyReport;

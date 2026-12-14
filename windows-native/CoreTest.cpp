@@ -35,7 +35,7 @@ static void testCatalog(Engine& engine){
     if(!contains(L"共2户、4条")||!contains(L"地坪漆（2条）｜B1")||!contains(L"七、下一步安排"))
         throw std::runtime_error("Daily detail preview lost a section");
     if(!contains(L"整体销项率65%")||!contains(L"加急销项率60%")||!contains(L"加急销户率40%")||
-       !contains(L"单位小计｜施工单位甲")||!contains(L"已售房源：累计12条")||!contains(L"未售房源：累计8条"))
+       !contains(L"小计")||!contains(L"施工单位甲")||!contains(L"80%")||!contains(L"75%")||!contains(L"已售房源：累计12条")||!contains(L"未售房源：累计8条"))
         throw std::runtime_error("Daily rate groups or subtotal were not rendered");
     engine.call("append","remove:workRates:1");
     engine.call("append","remove:urgentUnits:0");

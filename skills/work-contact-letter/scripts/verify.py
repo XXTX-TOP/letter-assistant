@@ -10,7 +10,11 @@ from zipfile import ZipFile
 def verify_daily(q, doc):
     """Check actual paragraph order, placeholders and every business value against the saved draft."""
     w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
-    paragraphs = list(ET.fromstring(doc.read("word/document.xml")).iter(w+"p"))
+    root = ET.fromstring(doc.read("word/document.xml"))
+    tables = list(root.iter(w+"tbl"))
+    if len(tables)!=int(bool(q.get("workRates"))):
+        raise ValueError("日报单位工种表缺失或多余")
+    paragraphs = list(root.iter(w+"p"))
     lines = ["".join(t.text or "" for t in p.iter(w+"t")) for p in paragraphs]
 
     def paragraph(i, keys):
@@ -67,12 +71,18 @@ def verify_daily(q, doc):
                 take(name+"："+tally(q[prefix+"Total"],q[prefix+"Closed"]))
         if not q.get("workRates"):
             return
-        take("各施工单位及工种销项情况（不重复计入总体）")
+        # A multi-row table repeats its header on later pages. Check both
+        # the order in the report and the row/column boundaries in Word.
+        take("各施工单位及工种销项情况（单位为条，不重复计入总体）")
+        expected = [["序号","施工单位","工种","累计问题","正式销项","未销项","销项率"]]
+        def row(index,company,trade,total,closed):
+            rest, percent = measure(total,closed)
+            expected.append([index,company,trade,total or "____",closed or "____",rest or "____",percent or "____%"])
         def key(s):
             return "".join(unicodedata.normalize("NFKC",s).lower().split())
         companies = {}
         for i,r in enumerate(q["workRates"],1):
-            take(f"{i}. {show(r,'company',8)}｜{show(r,'trade',6)}："+tally(r["total"],r["closed"]))
+            row(str(i),show(r,"company",8),show(r,"trade",6),r["total"],r["closed"])
             if key(r["company"]):
                 companies.setdefault(key(r["company"]),[]).append(r)
         for rows in companies.values():
@@ -80,7 +90,15 @@ def verify_daily(q, doc):
             if len(rows)<2 or "" in trades or len(trades)!=len(rows) or not all(measure(r["total"],r["closed"])[0] for r in rows):
                 continue
             amounts = [str(sum(int(r[k]) for r in rows)) for k in ("total","closed")]
-            take("单位小计｜"+rows[0]["company"]+"："+tally(*amounts))
+            row("小计",rows[0]["company"],"—",*amounts)
+        actual=[["".join(t.text or "" for t in c.iter(w+"t")) for c in tr.findall(w+"tc")]
+                for tr in tables[0].findall(w+"tr")]
+        if actual!=expected or tables[0].find("./"+w+"tr/"+w+"trPr/"+w+"tblHeader") is None:
+            raise ValueError("日报单位工种、销项率、小计或重复表头不符")
+        for cells in expected:
+            for cell in cells:
+                take(cell)
+        take("")  # Spacing paragraph emitted after a Word grid.
 
     def urgent_rates():
         if not q.get("workRates") and not any(q.get(k) for k in ("urgentTotal","urgentClosed","urgentHomes","urgentFull")):

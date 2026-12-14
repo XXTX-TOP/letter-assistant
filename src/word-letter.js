@@ -121,8 +121,10 @@ const wordLetter=(()=>{
   if(m.sheetKind)return wordForms.convert(m,{image,mediaData});
   ensure(!m.contractType,'合同请使用原稿编辑并另存副本，避免改变原约定。');
   if(m.meeting)return meetingDraft(m);
+  if(m.publicKind===dailyReport.kind&&!m.media.length){
+   return projectUI.parseExternal(dailyReport.tableReport(m.content),projectDocs.blank(m.publicKind));
+  }
   if(m.publicKind&&!m.media.length&&!m.tables.length){
-   if(m.publicKind===dailyReport.kind)return projectUI.parseExternal(m.body.map(p=>p.text()).join('\n'),projectDocs.blank(m.publicKind));
    if(m.publicKind===projectRequest.kind)return requestDraft(m);
    const raw=m.body.map(marked).filter(Boolean).join('\n');
    return projectUI.parseExternal(raw,projectDocs.blank(m.publicKind));
