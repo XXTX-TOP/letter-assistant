@@ -3,6 +3,7 @@
     var openURLs:[URL] = []
     var opened=0
     var saved=[String]()
+    var outputStem="desktop"
     var pdfDone=false
     var fangPrompts=0
     func webView(_ w:WKWebView,didFinish navigation:WKNavigation!) {
@@ -23,6 +24,41 @@
                 let body = "for(let i=0;i<100;i++){if("+text+")return 'ok';await new Promise(resolve=>setTimeout(resolve,35))}return 'failed '+$('flash').textContent;"
                 let result=try await js(body)
                 require(result == "ok",text+" "+result)
+            }
+            // Use an independently computed disk digest. A successful save panel
+            // alone cannot tell us that a restorable archive was committed.
+            @MainActor func verifyArchive(_ format:String,_ ext:String) async throws {
+                let file=URL(fileURLWithPath:outputStem+"."+ext)
+                let bytes=try Data(contentsOf:file)
+                let hash=SHA256.hash(data:bytes).map{String(format:"%02x",$0)}.joined()
+                try await check("filing.pending===0")
+                let result=try await js("""
+                  await filing.flush();
+                  if(filing.failures.size)return 'failed archive write';
+                  const matches=(await filing.summary()).filter(r=>r.output==='\(format)' && r.sha==='\(hash)' && r.mode==='saved');
+                  if(matches.length!==1)return 'missing or repeated output';
+                  const item=matches[0];
+                  if(item.events!==0 || (await filing.history(item.id)).length!==1)return 'unexpected dispatch';
+                  if(item.bytes!==\(bytes.count) || (await filing.checked(item.sha)).size!==item.bytes)return 'byte count mismatch';
+                  const copy=await filing.draft(item);
+                  if('\(outputStem)'==='interview'){
+                    const fields={kind:'约谈记录表',project:'示范项目',issuer:'样例单位甲',recipient:'样例单位乙',
+                      date:'2024-02-29',due:'2024-03-01',requirement:'提交复查资料'};
+                    for(const [key,value] of Object.entries(fields)){
+                      if(item[key]!==value)return 'wrong metadata '+key;
+                    }
+                    const q=copy.sheet, row=q?.entries?.[0];
+                    if(copy.kind!==item.kind || q?.project!==item.project || q.day!==item.date || q.time!=='09:20' ||
+                       q.organizer!==item.issuer || q.target!==item.recipient || q.feedbackBy!==item.due ||
+                       q.feedback!==item.requirement || q.subject!=='服务记录核对' || q.entries.length!==1 ||
+                       row.issue!=='核对巡查记录单' || row.reply!=='' || row.action!=='提交记录单供核对' ||
+                       row.owner!=='样例单位乙' || row.deadline!=='2024-03-01')return 'wrong restored interview';
+                  }else if(copy.body!=='请复核现场并反馈。')return 'wrong restored letter';
+                  return 'ok';
+                """)
+                require(result=="ok",outputStem+" "+format+" archive "+result)
+                print("Verified archive bytes, metadata, initial event and restored draft",outputStem,format)
+                fflush(stdout)
             }
             @MainActor func waitFor(_ label:String,_ ok:()->Bool) async throws {
                 for _ in 0..<200 {
@@ -181,6 +217,8 @@
                 press("printPdf")
                 try await waitFor("PDF"){self.pdfDone}
                 require(self.fangPrompts==3,"explicit fallback for PDF")
+                try await verifyArchive("Word","docx")
+                try await verifyArchive("PDF","pdf")
                 print("Cancelled unavailable font once, then confirmed Word and PDF with OFL fallbacks")
                 press("fresh")
                 try await check("$('body').value===''")
@@ -205,6 +243,28 @@
                 press("open")
                 try await check("!document.body.classList.contains('reading') && $('body').value==='请复核现场并反馈。'")
                 print("Native save, PDF, reopen, Word import, edit, save copy and return to draft passed")
+                outputStem="interview"
+                pdfDone=false
+                let applied=try await js(#"""
+                  const d=projectDocs.blank('约谈记录表');
+                  Object.assign(d.sheet,{project:'示范项目',subject:'服务记录核对',day:'2024-02-29',time:'09:20',
+                    venue:'会议室',mode:'现场',host:'主持人甲',recorder:'记录人甲',attendees:'代表甲、代表乙',
+                    organizer:'样例单位甲',target:'样例单位乙',feedback:'提交复查资料',feedbackBy:'2024-03-01'});
+                  if(!projectUI.openDraft(d,true))return 'failed to open interview';
+                  $('wfPaste').value='问题及依据\t被约谈方说明\t整改要求\t责任单位或责任人\t完成时限\n核对巡查记录单\t\t提交记录单供核对\t样例单位乙\t2024-03-01';
+                  $('wfApplyRows').click();
+                  return projectUI.get().sheet.entries[0]?.issue;
+                """#)
+                require(applied=="核对巡查记录单","paste interview with empty response")
+                try await check("$('sheets').textContent.includes('核对巡查记录单')")
+                try await waitFor("interview toolbar"){toolbar("export").isEnabled}
+                press("export")
+                try await waitFor("interview Word"){self.saved.count==4}
+                try await verifyArchive("Word","docx")
+                try await waitFor("interview PDF toolbar"){toolbar("printPdf").isEnabled}
+                press("printPdf")
+                try await waitFor("interview PDF"){self.pdfDone}
+                try await verifyArchive("PDF","pdf")
                 exit(0)
             } catch {
                 print("Desktop action failed",(error as NSError).userInfo)

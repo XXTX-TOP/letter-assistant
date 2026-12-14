@@ -1,4 +1,4 @@
-"""Create a throwaway WebKit test executable. Substitute only UI prompts and window presentation. No persistent session or input from local documents."""
+"""Create a throwaway WebKit test executable. Substitute only UI prompts and window presentation. Isolated profiles and synthetic input only."""
 from pathlib import Path
 import shutil
 base=Path(__import__('sys').argv[1])
@@ -78,6 +78,9 @@ p=p[:p.index('        let panel=NSSavePanel()')]+r'''
         }
     }'''+p[p.index('\n}\n@main'):]
 if len(__import__('sys').argv)>2 and __import__('sys').argv[2]=='desktop':
+ # Archive checks use real disk-backed IndexedDB in a unique test profile.
+ # This variant is only run on GitHub-hosted macOS 26 or newer.
+ p=p.replace('config.websiteDataStore = .nonPersistent()', 'if #available(macOS 14, *) {config.websiteDataStore = WKWebsiteDataStore(forIdentifier: UUID())} else {exit(3)}')
  # Replace only panel responses in a temporary copy. Test the real commands and
  # generated files without interacting with a user's existing documents.
  # A hidden WebKit view suspends animation frames. Show the test window
@@ -97,7 +100,7 @@ if len(__import__('sys').argv)>2 and __import__('sys').argv[2]=='desktop':
     }
 """+p[p.index('    func webView(_ webView:WKWebView,runJavaScriptConfirmPanelWithMessage'):]
  p=p[:p.index('        self.createPDF(URL(')]+"""
-        createPDF(URL(fileURLWithPath:"desktop.pdf"))
+        createPDF(URL(fileURLWithPath:outputStem+".pdf"))
     }
     private func finishPDF(_ ok:Bool){
         guard ok else{print("desktop PDF export failed");exit(9)}
@@ -107,7 +110,7 @@ if len(__import__('sys').argv)>2 and __import__('sys').argv[2]=='desktop':
 """+p[p.index('    private func createPDF'):]
  p=p[:p.index('        let dest=URL(fileURLWithPath:')]+"""
         let ext=(name as NSString).pathExtension
-        let dest=URL(fileURLWithPath:((request ?? 0)<=0 ? "desktop." : "edited.")+ext)
+        let dest=URL(fileURLWithPath:((request ?? 0)<=0 ? outputStem+"." : "edited.")+ext)
         do {try data.write(to:dest,options:.atomic)}catch{print(error);exit(10)}
         saved.append(ext)
         completed(true)

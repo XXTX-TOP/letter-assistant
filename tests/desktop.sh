@@ -45,4 +45,15 @@ for name,here,other in [('desktop','复核现场','查验现场'),('edited','查
         assert data==Path('fonts/LetterFang.ttf').read_bytes()
 print('Verified the embedded OFL fallback in the saved Word and edited copy')
 print('Original file and modified copy verified independently')
+assert (base/'interview.pdf').read_bytes().startswith(b'%PDF')
+with ZipFile(base/'interview.docx') as z:
+    assert z.testzip() is None
+    root=ET.fromstring(z.read('word/document.xml'))
+    text=''.join(root.itertext())
+    for expected in ('约谈记录表','示范项目','服务记录核对','样例单位甲','样例单位乙',
+                     '核对巡查记录单','提交记录单供核对','提交复查资料','09:20'):
+        assert expected in text, expected
+    assert text.count('被约谈方（签字或盖章）')==1
+    assert '请复核现场并反馈' not in text
+print('Verified the exported interview DOCX independently of stored draft metadata')
 PY
