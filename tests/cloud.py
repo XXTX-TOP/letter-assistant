@@ -59,6 +59,8 @@ with TemporaryDirectory() as tmp:
             assert text in body
         assert "TOKEN_" not in body
     print("All Word parts identical. No Mac, desktop editor or locally installed Office font required.")
+    from paired_output import exercise
+    exercise(cwd, env, folder)
     projects = [
         dict(kind="户内整改日报", daily=dict(project="示例园区", month="2", day="29", homes="2", total="4", closed="0",
             firms=[dict(name="示例单位", issues=[dict(label="例项", count="2")], dueHour="0")])),

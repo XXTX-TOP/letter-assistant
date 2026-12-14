@@ -6,6 +6,7 @@ const os = require('node:os');
 const tools = require('./letter.js');
 const makeDocx = require('./docx.js');
 const songFace = require('./song-face.js');
+const pair = require('./paired-output.cjs');
 
 const prepare=input=>input?.format==='project-document/v1'?require('./project.js').prepare(input):tools.prepare(input);
 function personalFont(row){
@@ -40,6 +41,7 @@ async function render(input,dir,{portable=false,blankForm=false}={}) {
   const read=file=>fs.readFileSync(path.join(__dirname,file));
   const fang=d.embed&&!portable?personalFont(require('./font-library.js').get('fang')):null;
   const write=makeDocx(tools,{
+    inspect:entries=>pair.inspect(entries,m),
     hasOriginalFang:()=>!!fang,
     brandVectors:require('./assets/brand-vectors.json'),
     liftPaper:()=>'data:image/png;base64,'+read('assets/lift-paper.png').toString('base64'),
@@ -54,9 +56,7 @@ async function render(input,dir,{portable=false,blankForm=false}={}) {
   });
   const song=d.embed&&!portable?localSong():null;
   const blob=await write(m,song);
-  const save=(name,bytes)=>fs.writeFileSync(path.join(dir,name),bytes,{flag:'wx',mode:0o600});
-  save('letter.docx',new Uint8Array(await blob.arrayBuffer()));
-  save('draft.json',JSON.stringify(d));
+  pair.publish(dir,Buffer.from(await blob.arrayBuffer()),Buffer.from(JSON.stringify(d)));
   return {number:m.no,date:d.date,signDate:d.signDate,embedded:d.embed,secondFont:d.embed?(song?'SimSun':'Letter Song'):null};
 }
 if(require.main===module) {

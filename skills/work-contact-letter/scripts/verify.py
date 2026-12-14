@@ -412,15 +412,162 @@ def verify_fonts(d, doc):
         raise ValueError("缺少基础字体或包含无引用的字体")
 
 
+def verify_letter(d, doc, root):
+    """Compare the actual Word field positions, including repeated text and drawings."""
+    from base64 import b64decode
+    from datetime import date
+    from hashlib import sha256
+    w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    r = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+    a = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    svg = "{http://schemas.microsoft.com/office/drawing/2016/SVG/main}"
+    body = root.find(w+"body")
+    parts = iter(body)
+    rels = ET.fromstring(doc.read("word/_rels/document.xml.rels"))
+    links = {rel.get("Id"): rel for rel in rels}
+    used = set()
+
+    def require(ok, name):
+        if not ok:
+            raise ValueError("工作联系函与草稿不符 · "+name)
+
+    def one(s):
+        return re.sub(r"[\t\n]+", " ", clean(s)).strip()
+
+    def clean(s):
+        return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]", "", s).replace("\r\n", "\n").replace("\r", "\n")
+
+    def lines(s):
+        return [line.strip() for line in clean(s).split("\n") if line.strip()]
+
+    def take(tag, name):
+        el = next(parts, None)
+        require(el is not None and el.tag == w+tag, name)
+        return el
+
+    def text(p):
+        # Tabs in the tab-stop definition are not characters in the paragraph.
+        return "".join((e.text or "") if e.tag == w+"t" else "\n" if e.tag == w+"br" else "\t"
+                       for run in p.findall(w+"r") for e in run if e.tag in (w+"t", w+"br", w+"tab"))
+
+    def paragraph(expected, name, wrap=False):
+        p = take("p", name)
+        actual = text(p)
+        require((actual.replace("\n", "") if wrap else actual) == expected, name)
+        return p
+
+    def table(expected, name):
+        rows = take("tbl", name).findall(w+"tr")
+        actual = [[cell.findall(w+"p") for cell in row.findall(w+"tc")] for row in rows]
+        require([[[text(p) for p in cell] for cell in row] for row in actual] ==
+                [[value.split("\n") if isinstance(value, str) else value for value in row] for row in expected], name)
+        return actual
+
+    def target(ref, kind, name):
+        rel = links.get(ref)
+        require(rel is not None and rel.get("Type") == r[1:-1]+"/"+kind and not rel.get("TargetMode"), name)
+        return "word/"+rel.get("Target", "")
+
+    def pictures(p, photos, name):
+        drawings = list(p.iter(a+"blip"))
+        require(len(drawings) == len(photos), name+"数量")
+        for blip, photo in zip(drawings, photos):
+            part = target(blip.get(r+"embed"), "image", name)
+            require(re.fullmatch(r"word/media/image[0-9]+\.(jpeg|png)", part), name+"引用")
+            used.add(part)
+            data = doc.read(part)
+            if photo is None:
+                require(sha256(data).hexdigest() == "f096dc16457033158944c5273b18d36364ec569a3075b1095d595bb82885c8ef", "页首标识")
+                vector = list(blip.iter(svg+"svgBlip"))
+                require(len(vector) == 1, "矢量标识")
+                path = target(vector[0].get(r+"embed"), "image", "矢量标识")
+                used.add(path)
+                require(sha256(doc.read(path)).hexdigest() == "9b5a4459ebb95c732ac9156462347ecf832ee95117ac2f6c2c98d761382c790a", "矢量标识")
+            else:
+                prefix, encoded = photo["url"].split(",", 1)
+                require(prefix == "data:image/"+part.rsplit(".", 1)[1]+";base64" and
+                        not list(blip.iter(svg+"svgBlip")) and data == b64decode(encoded+"="*(-len(encoded)%4), validate=True),
+                        name+"原图或顺序")
+
+    require(len(links) == len(rels), "重复的部件关系")
+    require(all(c.tag in (w+"pPr",w+"r") for p in body.iter(w+"p") for c in p), "段落结构")
+    issue = date.fromisoformat(d["date"])
+    signed = date.fromisoformat(d["signDate"])
+    require(not d["sync"] or issue == signed, "落款日期同步")
+    number = "-".join([one(d["stem"]).rstrip("-"), d["numberYear"] or d["date"][:4],
+                       (d["numberMonth"] or d["date"][5:7]).zfill(2), d["seq"].zfill(3) if d["seq"] else "___"])
+    pictures(paragraph("", "标识位置"), [None], "页首标识")
+    paragraph("工作联系函", "标题")
+    level = "".join(("☑" if item == d["level"] else "□")+item+" " for item in ("加急","紧急","普通"))
+    paragraph(f"文件编号:{number}\t紧急程度：{level}\t发文时间{issue.year}.{issue.month}.{issue.day}",
+              "编号、紧急程度或发文时间")
+    issuer = [one(d[k]) for k in ("org","branch") if one(d[k])]
+    to = re.sub(r"[：:]$", "", re.sub(r"^致\s*[:：]\s*", "", one(d["to"]))).strip()
+    both = d["mode"] == "both"
+    rows = [["发文部门", issuer, "经办人", one(d["agent"]), "签发", ""]]
+    if both:
+        rows.append(["收文部门", to, "经办人", one(d["receiver"]), "签收", ""])
+    table(rows, "发文、收文部门或经办人")
+    subject = re.sub(r"^主题\s*[:：]\s*", "", one(d["subject"]))
+    paragraph("主题："+subject, "主题", wrap=True)
+    zhi = d["salute"] == "zhi" or (d["salute"] == "auto" and not both)
+    paragraph("致："+to if zhi else to+"：", "主送称谓")
+    content = lines(d["body"])
+    require(bool(content), "缺少正文")
+    for i, line in enumerate(content, 1):
+        paragraph(line, f"正文第{i}段或段落顺序")
+
+    for idx, block in enumerate(d["blocks"], 1):
+        name = f"第{idx}组"
+        pics = block["pics"]
+        spacer = "  " * max(0,len(pics)-1)
+        if block["kind"] == "photo":
+            pictures(paragraph(spacer, name+"照片位置"), pics, name)
+            if block["caption"]:
+                paragraph(clean(block["caption"]), name+"图注")
+        else:
+            paragraph("", name+"点位表前空段")
+            rows = [["专业：", [clean(block["trade"])]],
+                    ["图纸名称：", [clean(block["drawing"])], "图纸点位", [clean(block["place"])]]]
+            if pics:
+                rows.append([spacer])
+            rows.extend([[["问题："+clean(block["problem"])]],[["建议："+clean(block["advice"])]]])
+            grid = table(rows, name+"点位表")
+            if pics:
+                pictures(grid[2][0][0], pics, name)
+    require(used == {n for n in doc.namelist() if n.startswith("word/media/")} and
+            len(list(body.iter(a+"blip"))) == 1+sum(len(b["pics"]) for b in d["blocks"]), "图片资源或位置")
+    closing = one(d["closing"])
+    if closing and content[-1] != closing:
+        paragraph(closing, "结语")
+    attachments = lines(d["attachment"])
+    for i, value in enumerate(attachments, 1):
+        value = re.sub(r"^附件[：:]\s*", "", value)
+        if len(attachments)>1:
+            value = str(i)+"、"+re.sub(r"^[0-9]+[、.．]\s*", "", value)
+        paragraph(("附件：" if i == 1 else "")+value, f"附件第{i}项")
+    sign = paragraph("\n".join(issuer+[f"{signed.year}年{signed.month}月{signed.day}日"]), "落款或签署日期")
+    align = sign.find(w+"pPr/"+w+"jc")
+    require(align is not None and align.get(w+"val") == "center" and
+            sign.find(w+"pPr/"+w+"keepLines") is not None, "落款居中与同页保护")
+    section = take("sectPr", "落款后出现多余内容")
+    require(next(parts, None) is None, "文末出现多余内容")
+    foot = section.find(w+"footerReference")
+    require(foot is not None and target(foot.get(r+"id"),"footer","页脚") == "word/footer1.xml", "页脚引用")
+    fields = [s.text.strip().split()[0] for s in ET.fromstring(doc.read("word/footer1.xml")).iter(w+"instrText") if s.text and s.text.strip()]
+    require(fields in (["PAGE", "NUMPAGES"], ["PAGE","NUMPAGES"]*2), "页码域")
+    return number
+
+
 def verify(folder):
     d = json.loads((folder / "draft.json").read_text(encoding="utf-8"))
     with ZipFile(folder / "letter.docx") as doc:
-        if doc.testzip():
+        if len(set(doc.namelist())) != len(doc.namelist()) or doc.testzip():
             raise ValueError("DOCX 校验失败")
+        root = ET.fromstring(doc.read("word/document.xml"))
         for part in doc.namelist():
-            if part.endswith((".xml", ".rels")):
+            if part != "word/document.xml" and part.endswith((".xml", ".rels")):
                 ET.fromstring(doc.read(part))
-        text = "".join(ET.fromstring(doc.read("word/document.xml")).itertext())
         # SVG is the second representation of an existing drawing, never an extra photo.
         for part in doc.namelist():
             if part.endswith(".svg"):
@@ -429,18 +576,12 @@ def verify(folder):
                     raise ValueError("矢量底图格式异常")
         verify_fonts(d, doc)
         if d.get("format") == "project-document/v1":
-            return verify_project(d, doc, text)
-        number = "-".join([d["stem"].rstrip("-"), d["numberYear"] or d["date"][:4],
-                           (d["numberMonth"] or d["date"][5:7]).zfill(2), d["seq"].zfill(3) if d["seq"] else "___"])
-        for fragment in [number, d["to"].strip().removeprefix("致：").rstrip("：:"), *d["body"].splitlines()]:
-            if fragment.strip() not in text:
-                raise ValueError("正文或表头与草稿不符")
-        if not all(tag in doc.read("word/footer1.xml") for tag in [b" PAGE ", b" NUMPAGES "]):
-            raise ValueError("缺失页码")
-        if len([name for name in doc.namelist() if name.startswith("word/media/") and not name.endswith(".svg")]) != 1+sum(len(b["pics"]) for b in d["blocks"]):
-            raise ValueError("图片数量不符")
-    return number
+            return verify_project(d, doc, "".join(root.itertext()))
+        return verify_letter(d, doc, root)
 
 
 if __name__ == "__main__":
-    print(verify(Path(sys.argv[1])))
+    try:
+        print(verify(Path(sys.argv[1])))
+    except (ValueError, KeyError, TypeError, IndexError, ET.ParseError, OSError) as e:
+        raise SystemExit(f"复核失败：{e}") from None

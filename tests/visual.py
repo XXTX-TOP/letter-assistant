@@ -33,6 +33,18 @@ def render(folder):
         target=folder/(key+'.docx')
         shutil.copyfile(dest/'letter.docx',target)
         docs.append(target)
+    # A single signing-date edit must not repaginate a multi-page letter,
+    # change its issue date or detach the closing from the signature.
+    for day in ("28","29"):
+        data = dict(subject="关于核对检查记录的函", to="示例项目组", date="2024-02-27",
+                    signDate="2024-02-"+day, sync=False, seq="028", closing="特此函达。",
+                    body="\n".join(f"检查记录第{i}项，请核对原始资料。" for i in range(1,34)))
+        dest=folder/("signed-"+day)
+        subprocess.run(['node', ROOT/'src/engine.cjs', dest], input=json.dumps(data),
+                       text=True, check=True, stdout=subprocess.DEVNULL)
+        target=folder/(dest.name+".docx")
+        shutil.copyfile(dest/'letter.docx',target)
+        docs.append(target)
     subprocess.run(['soffice','-env:UserInstallation='+(folder/'profile').as_uri(),
                     '--headless','--convert-to','pdf','--outdir',folder,*docs],check=True,timeout=90)
     return [f.with_suffix('.pdf') for f in docs]
@@ -51,6 +63,16 @@ def pixels(file):
                 assert all("".join(pages).count(f"测试事项{i}")==1 for i in range(6))
                 assert "".join(pages).count("第二段说明")==6
             return [page.get_pixmap().samples for page in pdf]
+        if file.stem.startswith("signed-"):
+            texts=[''.join(page.get_text().split()) for page in pdf]
+            assert len(texts)>1
+            assert '2024.2.27' in texts[0] and 'BFWY/HN-2024-02-028' in texts[0]
+            for n, text in enumerate(texts, 1):
+                assert f'第{n}页共{len(texts)}页' in text, (n, text[-60:])
+            sign='2024年2月'+file.stem[-2:]+'日'
+            assert all(value in texts[-1] for value in ('特此函达。','湖南分公司',sign))
+            assert all('特此函达。' not in value for value in texts[:-1])
+            return [page.get_pixmap().samples for page in pdf]
         assert len(pdf)==1
         p=pdf[0]
         lines=[b for b in p.get_text('blocks') if b[4].strip()]
@@ -68,3 +90,11 @@ with TemporaryDirectory() as tmp:
     for left,right in zip(first,repeat):
         assert pixels(left)==pixels(right),left.stem
         print(left.stem,'visible text, signature centers and repeat render OK')
+    before,after=[f for f in first if f.stem.startswith('signed-')]
+    with fitz.open(before) as old, fitz.open(after) as new:
+        assert len(old)==len(new)
+        for i,(page,other) in enumerate(zip(old,new)):
+            assert page.get_text().replace('2024年2月28日','2024年2月29日')==other.get_text()
+            if i+1<len(old):
+                assert page.get_pixmap().samples==other.get_pixmap().samples
+        print('Only signing date changed. Verified page numbers and closing on',len(old),'rendered pages')

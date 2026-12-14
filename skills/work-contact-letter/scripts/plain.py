@@ -1,6 +1,8 @@
 """Text-only fallback for a Python 3.9+ cloud computer without Node."""
 import datetime as dt
 import json
+import os
+from tempfile import TemporaryDirectory
 from pathlib import Path
 import re
 import sys
@@ -12,6 +14,40 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from verify import verify
 
 ENGINE = Path(__file__).resolve().parents[1] / "engine"
+
+
+def publish(folder, parts, draft):
+    folder = folder.absolute()
+    if folder.parent == folder or folder == Path.cwd():
+        raise ValueError("请指定新的输出子目录")
+    folder.parent.mkdir(parents=True, exist_ok=True)
+
+    def checked_empty():
+        if folder.is_symlink() or folder.exists() and (not folder.is_dir() or any(folder.iterdir())):
+            raise FileExistsError("请使用新输出目录，原有文件已保留")
+        return folder.exists()
+
+    checked_empty()
+    with TemporaryDirectory(prefix=".letter-pair-", dir=folder.parent) as name:
+        stage = Path(name)
+        with ZipFile(stage/"letter.docx", "x", ZIP_DEFLATED) as z:
+            for key, body in parts.items():
+                z.writestr(key, body)
+        with (stage/"draft.json").open("x", encoding="utf-8") as f:
+            json.dump(draft, f, ensure_ascii=False)
+        number = verify(stage)
+        # Replacing only an empty directory is atomic on POSIX. Windows
+        # requires the destination to be absent when moving a directory.
+        removed = checked_empty() and os.name == "nt"
+        if removed:
+            folder.rmdir()
+        try:
+            stage.rename(folder)
+        except OSError:
+            if removed and not folder.exists():
+                folder.mkdir(mode=0o700, exist_ok=True)
+            raise
+        return number
 
 
 def plain(source, folder):
@@ -28,6 +64,8 @@ def plain(source, folder):
         if k in ("version","template","mode","footerMode","salute","blocks","embed","org","branch","stem") and data[k]!=d[k]:
             raise ValueError("该设置需使用 Node 版 "+k)
     d.update(data)
+    for key in ("subject","to","closing","agent","receiver"):
+        d[key]=re.sub(r"[\t\r\n]+", " ", d[key]).strip()
     if "signDate" in data and "sync" not in data:
         d["sync"]=False
     if d["sync"]:
@@ -37,6 +75,8 @@ def plain(source, folder):
         raise ValueError("日期或紧急程度无效")
     d["subject"]=re.sub("^主题\\s*[:：]","",d["subject"].strip()).strip()
     d["to"]=re.sub("^致\\s*[:：]","",d["to"].strip()).rstrip("：:").strip()
+    if not d["to"] or not d["subject"]:
+        raise ValueError("请明确收文单位和主题")
     for k,limit in dict(to=90,subject=180,body=50000,closing=300,agent=20,receiver=20,attachment=50000).items():
         if len(d[k])>limit or (k in ("to","subject","body") and not d[k].strip()):
             raise ValueError("请检查 "+k)
@@ -84,15 +124,7 @@ def plain(source, folder):
         for j in range(32):
             raw[j]^=key[j%16]
         parts[f"word/fonts/font{n}.odttf"]=raw
-    folder.mkdir(parents=True,exist_ok=True)
-    if (folder/"draft.json").exists():
-        raise FileExistsError("请选择空目录")
-    with ZipFile(folder/"letter.docx","x",ZIP_DEFLATED) as z:
-        for name,body in parts.items():
-            z.writestr(name,body)
-    with (folder/"draft.json").open("x",encoding="utf-8") as f:
-        json.dump(d,f,ensure_ascii=False)
-    print(verify(folder))
+    print(publish(folder, parts, d))
 
 
 if __name__=="__main__":
