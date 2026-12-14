@@ -94,6 +94,7 @@ function openDailyLedger(getDocument,accept){
   homes=result.urgent;page=0;
   const detail=$('ledgerHomes');
   detail.hidden=!homes.length;
+  if(homes.length)showRooms();
   detail.querySelector('summary').textContent='逐户核对加急问题和销户状态（'+homes.length+' 户，仅本次查看）';
   $('ledgerStart').hidden=check.hidden=true;
   review.hidden=use.hidden=$('ledgerAgain').hidden=false;
@@ -141,7 +142,6 @@ function openDailyLedger(getDocument,accept){
    catch(_){message('表头已选中，请用复制快捷键。')}
   }
  };
- $('ledgerHomes').ontoggle=()=>{if($('ledgerHomes')?.open&&homes.length)showRooms()};
  $('ledgerPrev').onclick=()=>{page--;showRooms()};
  $('ledgerMore').onclick=()=>{page++;showRooms()};
  $('ledgerCancel').onclick=close;
