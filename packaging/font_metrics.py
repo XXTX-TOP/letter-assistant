@@ -1,10 +1,10 @@
 """Build a small immutable glyph/advance index for the two verified OFL fonts.
 
 The editor needs nominal horizontal advances, not hinted device extents. The
-index covers only the fonts' common BMP format 4 subtable. Never use this for
-user fonts, shaping, missing glyphs or valid surrogate pairs.
+index uses a flat BMP table followed by sparse records for supplementary
+characters. It is not a shaper or a parser for external fonts.
 """
-from struct import unpack_from, pack_into
+from struct import unpack_from, pack_into, pack
 from hashlib import sha256
 from distribution_fonts import ALLOWED, ROOT
 
@@ -26,12 +26,15 @@ def index(name):
     if em != 1000 or not 0 < limit <= count:
         raise ValueError('Check typeface metrics before using a new font')
     cmap = tables[b'cmap']
+    sub = wide = None
     for i in range(u16(cmap+2)):
         platform, enc, start = unpack_from('>HHI', data, cmap+4+i*8)
-        sub = cmap+start
-        if (platform, enc, u16(sub)) == (3, 1, 4):
-            break
-    else:
+        record = (platform, enc, u16(cmap+start))
+        if record == (3, 1, 4):
+            sub = cmap+start
+        elif record == (3, 10, 12):
+            wide = cmap+start
+    if sub is None:
         raise ValueError('No BMP mapping')
     size = u16(sub+6)
     result = bytearray(65536*4)
@@ -53,6 +56,23 @@ def index(name):
             if glyph:
                 width = u16(tables[b'hmtx'] + 4*min(glyph, limit-1))
                 pack_into('<HH', result, char*4, glyph, width)
+    # The bundled Song face also has non-BMP characters in format 12.
+    # Only these need a binary search. Preserve four-byte direct BMP lookups.
+    if wide is not None:
+        length, _, groups = unpack_from('>III', data, wide+4)
+        if length != 16+12*groups or wide+length > len(data):
+            raise ValueError('Bad format 12 length')
+        previous = -1
+        for i in range(groups):
+            start, end, first = unpack_from('>III', data, wide+16+12*i)
+            if not previous < start <= end <= 0x10ffff or first+end-start >= count:
+                raise ValueError('Bad format 12 character group')
+            previous = end
+            for char in range(max(start, 0x10000), end+1):
+                glyph = first+char-start
+                if glyph:
+                    width = u16(tables[b'hmtx'] + 4*min(glyph, limit-1))
+                    result.extend(pack('<IHH', char, glyph, width))
     return result
 
 

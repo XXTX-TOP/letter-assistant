@@ -39,3 +39,22 @@ for case in ('letter','daily','lift'):
         verify(cid)
         assert cid['/FontDescriptor']['/FontFile2'].get_data()[:4]==b'\0\1\0\0'
     print(case,'PDF has searchable Chinese text and embedded glyphs')
+
+# A two-unit UTF-16 character must produce one CID, an intact ToUnicode
+# mapping and exactly its original Song outline in the embedded font.
+pdf=PdfReader(folder/'extended.pdf',strict=True)
+assert len(pdf.pages)==1
+full=''.join(pdf.pages[0].extract_text().split())
+assert full=='甲爨乙', repr(full)
+fonts=pdf.pages[0]['/Resources']['/Font']
+assert len(fonts)==2
+for ref in fonts.values():
+    face=ref.get_object()
+    cid=face['/DescendantFonts'][0].get_object()
+    verify(cid)
+    mapping=cid['/CIDToGIDMap'].get_data()
+    assert len(mapping)<=6
+    if 'Song' in str(cid['/BaseFont']):
+        assert mapping==b'\0\0'+(17985).to_bytes(2,'big')
+        assert b'<0001> <'+ '爨'.encode('utf-16-be').hex().upper().encode('ascii') + b'>' in face['/ToUnicode'].get_data()
+print('Extended character search, compact CIDs and original glyph verified')
