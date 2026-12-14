@@ -145,10 +145,36 @@ const windowsModel=(()=>{
    field('daily.project','项目',1,48);
    field('daily.month','月',1,2);field('daily.day','日',1,2);
    const computed=new Set(['open','rate','partial','urgentOpen']);
-   for(const [title,group] of dailyReport.sections){
-    section(title);
+   function details(pro){
+    const q=d.daily,key=pro?'trades':'urgentUnits',rows=q[key]||[],api=dailyReport;
+    if(pro){
+     section(rows.length?api.tradeTitle:'分专业整改进度（选填）');
+     emit('repeat','加入地坪漆、燃气、消防、弱电、强电','commonTrades');
+    }else{
+     const stats=q.urgentUnits&&api.unitStats(rows);
+     section('加急户主要未整改内容'+(stats?' · '+(stats.homes||'待核')+' 户、'+(stats.total||'待核')+' 条':''));
+    }
+    rows.forEach((_,i)=>{
+     const prefix='daily.'+key+'.'+i+'.';
+     field(prefix+(pro?'trade':'room'),(pro?'专业 ':'房号 ')+(i+1),1,pro?api.limits.trade:api.limits.room);
+     field(prefix+'count','未整改条数',1,8);
+     if(pro)field(prefix+'area','涉及范围或点位',1,api.limits.area);
+     field(prefix+'pending','主要未整改内容',3,api.limits.pending);
+     if(pro)field(prefix+'progress','进展及下一步',2,api.limits.progress);
+     emit('repeat','移除第 '+(i+1)+' 条'+(pro?'专业':'加急户')+'明细','remove:'+key+':'+i);
+    });
+    if(rows.length<api.maxRows){
+     emit('repeat',pro?'添加专业':'添加加急户',key);
+     emit('repeat',pro?'从剪贴板追加专业明细':'从剪贴板追加加急户明细','paste:'+key);
+    }
+    if(!pro&&!rows.length)emit('repeat',q.urgentUnits?'取消无待整改标记':'已核实当前无加急户待整改','noUnits');
+   }
+   for(const [index,[,group]] of dailyReport.sections.entries()){
+    if(index===4)details(true);
+    section(dailyReport.label(index,d.daily));
     for(const [k,label] of Object.entries(group))if(!computed.has(k))field('daily.'+k,label,1,8);
-    if(!title.startsWith('五、'))continue;
+    if(index===3)details(false);
+    if(index!==4)continue;
     d.daily.firms.forEach((firm,i)=>{
      const prefix='daily.firms.'+i+'.';
      field(prefix+'name','施工单位 '+(i+1));field(prefix+'range','涉及范围',2,400);
@@ -211,11 +237,60 @@ const windowsModel=(()=>{
    if(d.layout==='minutes')field('confirmation','签认说明',2,900);
   }
  }
+ function changeReport(raw){
+  const q=d.daily,api=dailyReport;
+  if(!raw){
+   if(q.firms.length>=30)throw Error('每份日报最多 30 家施工单位。');
+   q.firms.push(api.firm());return;
+  }
+  if(raw==='noUnits'){
+   if(q.urgentUnits?.length)throw Error('请先核对已有加急户明细。');
+   if(q.urgentUnits)delete q.urgentUnits;else q.urgentUnits=[];
+   return;
+  }
+  const del=/^remove:(urgentUnits|trades):(\d+)$/.exec(raw);
+  if(del){
+   const key=del[1],idx=Number(del[2]),prefix='daily.'+key+'.';
+   if(!q[key]?.[idx])throw Error('没有这条明细。');
+   q[key].splice(idx,1);
+   if(!q[key].length)delete q[key];
+   if(d.marks){
+    const result={};
+    for(const [path,marks] of Object.entries(d.marks)){
+     if(!path.startsWith(prefix)){result[path]=marks;continue}
+     const [number,field]=path.slice(prefix.length).split('.');
+     if(+number!==idx)result[prefix+(+number>idx?+number-1:number)+'.'+field]=marks;
+    }
+    if(Object.keys(result).length)d.marks=result;else delete d.marks;
+   }
+   return;
+  }
+  const i=raw.indexOf('\n'),action=i===-1?raw:raw.slice(0,i);
+  const pro=['trades','commonTrades','paste:trades'].includes(action);
+  if(!pro&&!['urgentUnits','paste:urgentUnits'].includes(action))throw Error('无效的日报操作。');
+  const key=pro?'trades':'urgentUnits',prior=q[key]||[];
+  let rows;
+  if(action==='commonTrades'){
+   rows=api.missingTrades(prior);
+   if(!rows.length)throw Error('五个常用专业都已添加。');
+  }else if(action.startsWith('paste:')){
+   rows=api.parseDetails(raw.slice(i+1),pro);
+   if(!rows.length&&prior.length)throw Error('请先核对已有加急户明细。');
+  }else rows=[pro?api.trade():api.urgentUnit()];
+  if(prior.length+rows.length>api.maxRows)throw Error('每组最多 '+api.maxRows+' 条，请分批整理。');
+  if(action.startsWith('paste:'))api.normalize({...d,daily:{...q,[key]:prior.concat(rows)}});
+  q[key]=prior.concat(rows);
+ }
  function inputs(values){
   for(const [path,value] of Object.entries(values)){
    if(path==='embed'){d.embed=value==='1';continue}
    if(!userKeys.has(path)||typeof value!=='string')throw Error('字段格式错误');
-   const [obj,key]=at(path),old=obj[key],v=value.replace(/\r\n?/g,'\n');
+   const [obj,key]=at(path),old=obj[key];
+   let v=value.replace(/\r\n?/g,'\n');
+   if(d.daily&&/^daily\.(urgentUnits|trades)\./.test(path)){
+    if(key==='count')v=dailyReport.digits(v.trim());
+    else v=v.replace(/\n/g,'；');
+   }
    if(v===old)continue;
    if(d.marks?.[path]){
     const next=textMarks.edit(d.marks[path],old,v);
@@ -297,7 +372,9 @@ const windowsModel=(()=>{
   }
   const q=d.daily;
   if(d.contract){const {totals,errors}=projectContract.calculate(d.contract);emit('status',errors[0]||'含税总价 '+(totals.gross||'—')+' 元    不含税 '+(totals.net||'—')+' 元    税额 '+(totals.tax||'—')+' 元');return}
-  emit('status',q?'未销项 '+(q.open||'—')+' 条    销项率 '+(q.rate||'—')+'    未整户销项 '+(q.partial||'—')+' 户    加急未销项 '+(q.urgentOpen||'—')+' 条':
+  const list=q?.urgentUnits&&dailyReport.unitStats(q.urgentUnits);
+  const summary=list?'    加急明细 '+(list.homes||'—')+' 户、'+(list.total||'—')+' 条':'';
+  emit('status',q?'未销项 '+(q.open||'—')+' 条    销项率 '+(q.rate||'—')+'    未整户销项 '+(q.partial||'—')+' 户    加急未销项 '+(q.urgentOpen||'—')+' 条'+summary:
    m.liftPaper?'本月维保 '+workForms.visits(d.sheet).rows.length+' 次 · 已按区域和日期排序':m.no||d.kind||letter);
  }
  return async(op,raw)=>{
@@ -328,7 +405,7 @@ const windowsModel=(()=>{
    else if(raw==='quote'&&d.contract?.quotes)d.contract.quotes.push(projectContract.quote());
    else if(raw==='point'&&d.contract?.points)d.contract.points.push(projectContract.point());
    else if(raw==='area'&&d.job){if(d.job.areas.length>=12)throw Error('最多 12 个板块');d.job.areas.push(maintenance.area())}
-   else if(d.daily){if(d.daily.firms.length>=30)throw Error('每份日报最多 30 家施工单位。');d.daily.firms.push(dailyReport.firm())}
+   else if(d.daily)changeReport(raw);
    else if(d.sheet?.entries){if(d.sheet.entries.length>=100)throw Error('请分批填报。');d.sheet.entries.push(workForms.entry(workForms.records.get(d.kind)))}
    fields();return '';
   }

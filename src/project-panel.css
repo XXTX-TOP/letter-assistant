@@ -119,8 +119,26 @@ html.pdfCapture{height:auto!important;overflow:visible!important}
 #dailyFields .link{font-size:13px}
 #dailyHint{margin-top:-6px}
 #dailyReview{font-size:13px;padding:9px 11px;background:var(--warning-bg);color:var(--warning);border-left:3px solid #bc842e;line-height:1.7;white-space:pre-line}
-#dailyFirms .dailyCard{padding:12px;border-radius:9px;border:1px solid var(--line);margin:12px 0 4px;background:var(--subtle);gap:10px}
-#dailyFirms .labelrow{margin:0}
+#dailyFields .dailyCard{padding:12px;border-radius:9px;border:1px solid var(--line);margin:12px 0 4px;background:var(--subtle);gap:10px}
+#dailyFields .dailyCard .labelrow{margin:0}
+.dailyDetails{border-top:1px solid var(--line);padding-top:13px;margin-top:16px}
+#dailyFields .dailyJump{margin-top:-4px;padding:7px 10px;border-radius:7px;background:var(--subtle);gap:6px 14px}
+#dailyFields .dailyDetails,#dailyFields h3{scroll-margin-top:56px}
+#dailyFields .dailyDetails:focus{outline:none}
+.dailyDetails>.labelrow{align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:5px}
+.dailyDetails>.labelrow b{font-size:14px}
+.dailyDetails>.labelrow output{color:var(--wine);font-weight:650;font-size:13px;font-variant-numeric:tabular-nums}
+.dailyDetails>.dailyActions{margin-top:10px;justify-content:flex-start}
+.dailyDetailPair{display:grid;gap:10px;grid-template-columns:minmax(0,1fr) minmax(100px,30%)}
+.dailyDetails .dailyCard textarea{height:74px;min-height:62px;font-size:14px;line-height:1.65}
+.dailyDetails>.check{margin-top:12px}
+.dailyPresets{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+.dailyPresets button{font-size:13px;color:var(--wine);border-radius:7px;line-height:1.5;padding:5px 9px;background:var(--subtle);border:1px solid var(--line)}
+.dailyPresets button:hover{border-color:currentColor}
+.dailyPaste{padding:10px 0;gap:8px}
+.dailyPaste textarea{height:125px;font-size:14px}
+.dailyPaste .hint:empty{display:none}
+.dailyDetails .dailyPaste[hidden],#dailyFields [hidden].check{display:none}
 #dailyFields details{margin:0}
 #dailyFields #dailyEnd{border-top:1px solid var(--line);padding-top:10px}
 #dailyFields #dailyText{height:150px}

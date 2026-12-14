@@ -290,7 +290,8 @@ class Workspace {
                 }
             }else if(a[0]==L"repeat"){
                 f.append=a.size()>2?a.at(2):L"";
-                f.edit=ui.add(panel,L"BUTTON",L"＋ "+a.at(1),APPEND_ROW,WS_TABSTOP|BS_OWNERDRAW,ui.strong);
+                const bool add=f.append.rfind(L"remove:",0)!=0&&f.append.rfind(L"paste:",0)!=0&&f.append!=L"noUnits";
+                f.edit=ui.add(panel,L"BUTTON",add?L"＋ "+a.at(1):a.at(1),APPEND_ROW,WS_TABSTOP|BS_OWNERDRAW,ui.strong);
             }else continue;
             fields.push_back(std::move(f));
         }
@@ -411,6 +412,20 @@ class Workspace {
         preview();SetTimer(win,DRAFT_TIMER,750,nullptr);
         status(L"格式已应用到右侧预览和导出文稿");
     }
+    Text reportClipboard(){
+        if(!OpenClipboard(win))throw std::runtime_error("剪贴板正忙，请重试。");
+        struct Close { ~Close(){ CloseClipboard(); } } close;
+        HANDLE data=GetClipboardData(CF_UNICODETEXT);
+        if(!data)throw std::runtime_error("请先复制要追加的文字明细，每行一项。");
+        const auto n=GlobalSize(data)/sizeof(wchar_t);
+        auto begin=static_cast<const wchar_t*>(GlobalLock(data));
+        if(!begin)throw std::runtime_error("无法读取剪贴板文字。");
+        struct Unlock { HANDLE data; ~Unlock(){ GlobalUnlock(data); } } unlock{data};
+        auto end=begin+std::min<size_t>(n,50001);
+        const auto stop=std::find(begin,end,L'\0');
+        if(stop==end)throw std::runtime_error("请分批复制，每次最多 50000 个字。");
+        return Text(begin,stop);
+    }
     void focusField(size_t index){
         if(index>=fields.size()||fullPage)return;
         auto& f=fields[index];
@@ -473,6 +488,8 @@ class Workspace {
             const auto source=from?from:GetDlgItem(panel,APPEND_ROW);
             Text cmd;size_t before=n;
             for(size_t i=0;i<n;i++)if(fields[i].edit==source){cmd=fields[i].append;before=i;break;}
+            if(cmd.rfind(L"remove:",0)==0&&MessageBoxW(win,L"是否移除这条明细？累计数量保持不变。",L"户内整改日报",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES)break;
+            if(cmd.rfind(L"paste:",0)==0)cmd+=L"\n"+reportClipboard();
             model.call("append",utf8(cmd));populate(form.offset);
             n=std::max<size_t>(before+1,1);
             unsaved=true;schedule();

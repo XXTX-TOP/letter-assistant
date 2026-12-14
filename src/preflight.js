@@ -73,7 +73,15 @@ const documentCheck=(()=>{
    if(day&&q.issued&&day<q.issued&&q.phase!=='done')add('通知日期晚于计划开始日，可能沿用了旧安排。',q.workDate?'[data-sheet=workDate]':'[data-sheet=firstDay]');
   }else if(d.daily){
    const {notes}=dailyReport.reconcile(d.daily);
-   for(const v of notes)if(!v.includes('累计问题为 0'))add(v,'[data-daily=total]');
+   for(const v of notes){
+    if(v.includes('累计问题为 0'))continue;
+    const match=/^(加急|专业)明细第 (\d+) 行/.exec(v);
+    if(match){
+     const pro=match[1]==='专业',row=(pro?d.daily.trades:d.daily.urgentUnits)[Number(match[2])-1];
+     const key=pro?row.trade?'pending':'trade':v.includes('未填条数')?'count':v.includes('未填主要')?'pending':'room';
+     add(v,(pro?'#dailyTradesList':'#dailyUnitsList')+' > :nth-child('+match[2]+') [data-daily="'+key+'"]');
+    }else add(v,v.startsWith('加急明细')?'#dailyUnitsAdd':'[data-daily=total]');
+   }
   }else if(d.rect){
    if(/_{3,}|待填/.test(d.body+'\n'+d.rect.due))add('现场情况或整改期限仍有待填项。',d.rect.due.includes('_')?'[data-rect=due]':'#docBody');
   }

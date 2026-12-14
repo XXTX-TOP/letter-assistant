@@ -270,6 +270,20 @@ const textMarks=(()=>{
      b.marks=link([...new Set(keys)],doc.contract.terms[k]!==undefined||['extra','attachments'].includes(k)?cursor:{});
     }else if(doc.daily){
      if(key==='dailyTitle')b.marks=link(['daily.project']);
+     const row=/^daily(Unit|Trade)(\d+)(Next)?$/.exec(key);
+     if(row){
+      const pro=row[1]==='Trade',prefix='daily.'+(pro?'trades':'urgentUnits')+'.'+row[2]+'.';
+      // A room, quantity, area and issue can contain the same digits.
+      // Match each editable field only within its own part of the line.
+      const parts=[];
+      if(!row[3]){
+       parts.push(...link([prefix+(pro?'trade':'room')],{},b.text.indexOf('. ')+2));
+       const area=b.text.indexOf('｜');
+       if(pro&&area>=0&&area<b.text.indexOf('：'))parts.push(...link([prefix+'area'],{},area+1));
+      }
+      parts.push(...link([prefix+(row[3]?'progress':'pending')],{},b.text.indexOf('：')+1));
+      b.marks=parts;
+     }
      const firm=/^dailyFirm(\d+)/.exec(key);
      if(firm){
       const prefix='daily.firms.'+firm[1]+'.';

@@ -4,6 +4,10 @@ const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+
 const defaults=()=>({template:'legacy',mode:'both',footerMode:'standard',subject:'',to:'鑫远集团长沙项目开发管理中心',numberYear:'',numberMonth:'',seq:'',date:today(),body:'',closing:'',attachment:'',org:'深圳市北方物业管理有限公司',branch:'湖南分公司',stem:'BFWY/HN',agent:'',receiver:'',salute:'auto',signDate:today()});
 const clean=s=>String(s??'').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g,'').replace(/\r\n?/g,'\n');
 const one=s=>clean(s).replace(/[\t\n]+/g,' ').trim();
+// One household key for both the dispatch ledger and urgent daily rows.
+// Keep the original spelling and leading zeroes in the saved document.
+const roomKey=s=>String(s??'').normalize('NFKC').replace(/\s+/g,'').toLowerCase()
+ .replace(/幢|栋|号楼|单元|[~～—－#]/g,'-').replace(/-+/g,'-').replace(/室$/,'');
 const stripSubject=s=>one(s).replace(/^主题\s*[:：]\s*/,'');
 const stripTo=s=>one(s).replace(/^致\s*[:：]\s*/,'').replace(/[：:]\s*$/,'').trim();
 const lines=s=>clean(s).split('\n').map(p=>p.trim()).filter(Boolean);
@@ -110,5 +114,5 @@ function prepare(input) {
   check(m.subject && m.to && m.body.length && m.org.trim() && m.stem,'请填写主题、主送、正文、公司与编号前缀');
   return {d,m};
 }
-const letterTools={clean,dateOK,one,lines,prepare,validateDraft,defaults,today,letterModel,esc,col,levels,isHeading,picDimensions};
+const letterTools={roomKey,clean,dateOK,one,lines,prepare,validateDraft,defaults,today,letterModel,esc,col,levels,isHeading,picDimensions};
 if(typeof module!=='undefined')module.exports=letterTools;

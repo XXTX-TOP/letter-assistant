@@ -6,7 +6,7 @@ const dispatchRules=(()=>{
  const ensure=(ok,msg)=>{if(!ok)throw Error(msg)};
  const normalize=s=>str(s).normalize('NFKC').replace(/\s+/g,'').toLowerCase();
  const projectKey=s=>normalize(s).replace(/紫樾府/g,'紫境雅苑');
- const unit=s=>normalize(s).replace(/幢|栋|号楼|单元|[~～—－#]/g,'-').replace(/-+/g,'-').replace(/室$/,'');
+ const unit=(typeof module!=='undefined'?require('./letter.js'):letterTools).roomKey;
  function day(s){
   const v=String(s||'');
   if(!/^\d{4}-\d\d-\d\d$/.test(v))return false;
