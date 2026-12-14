@@ -1,5 +1,43 @@
 # 工作联系函助手性能与版式核验
 
+## 1.6.1 发行与 1.6.2 预览的测量范围
+
+### 正式版和发布前对照
+
+[Windows 原生正式提交 155d153](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49142018504)完成 x86、x64、ARM64 构建、安装、启动、导出与卸载检查。三个目标分别覆盖 144 项空白表单及变体的初始化、保存、重开和分页，这个数字包含合同变体。三份合成样稿为联系函、户内整改日报及电梯月度维保安排。逐部件对照同一引擎生成的 DOCX，核对 PDF 字形、文本和页面。没有对每个用途逐份填写全部业务数据，也没有在 Windows 7、8、8.1 实机验证。
+
+[Mac 双架构、更新演练与 Windows ARM 兼容版](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49140639110)及[编辑器对照](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49140639036)对应 bc0c266。此后到 155d153 的修改限于 Windows 原生代码与其工作流。下表是托管 Chrome 在同一运行器上的结果，页面就绪时间与原生应用冷启动应分别测量。
+
+| 项目 | 1.6.0 | bc0c266 | 变化 |
+| --- | ---: | ---: | ---: |
+| 页面和字体就绪 | 1,680 ms | 1,630 ms | −3.0% |
+| 首次导出 10 页 Word | 1,021 ms | 685 ms | −32.9% |
+| 100 页排版 P95 | 2.1 ms | 1.5 ms | −28.6% |
+| 空闲 JS 堆 | 2.66 MB | 2.76 MB | +3.5% |
+| 离线 HTML | 27.04 MB | 27.72 MB | +2.5% |
+
+Windows 原生版有两次发布前独立对照，基线均为 8e93107。每组先预热一轮，再交替六轮取中位数。时间单位为毫秒。Word 和 PDF 为同一份合成函件，进程总耗时还包含另外两份文稿和存档检查。不同轮次使用了不同托管机器，比较同一行的前后值。
+
+| 运行 | 架构 | Word 旧 → 新 | PDF 旧 → 新 | 进程总耗时旧 → 新 |
+| --- | --- | ---: | ---: | ---: |
+| [7ce8d48](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49140906127) | ARM64 | 492 → 16 | 375 → 390.5 | 1,572.25 → 1,122 |
+| 同上 | x64 | 406 → 16 | 390 → 398.5 | 1,459.35 → 1,143.45 |
+| 同上 | x86 | 578 → 15.5 | 734 → 734 | 2,594.8 → 2,066.55 |
+| [d35c92c](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49141532076) | ARM64 | 453 → 15.5 | 281.5 → 296.5 | 1,290.1 → 879.9 |
+| 同上 | x64 | 547 → 15 | 562 → 578 | 2,101.65 → 1,661.05 |
+| 同上 | x86 | 640 → 23.5 | 734.5 → 757.5 | 2,689.15 → 2,144.75 |
+
+两轮对照中，解包后的 Word 部件都保持一致。旧计时器的毫秒步进较粗，15–16 ms 附近的数据不足以区分更细的差异。第二轮 PDF 中位耗时增加约 2.8% 至 5.3%。[155d153 的一次 x64 记录](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49142018504/job/151169277485)中，联系函排版 286.64 ms、生成 PDF 281.07 ms、写盘 0.59 ms。宋体准备线程在选择字体等初始化阶段记录 241.49 ms。并发线程时间不可与总耗时相加。后续应对照字体准备、字形收集、子集生成、页面编码和落盘，保留未改善的指标。
+
+### 预览快照 f9453f0
+
+- 一份合成函件有 11,777,125 字节，打开时应用请求 6 段合计 30,135 字节。修改后另存、重开，13 个部件中除正文 XML 外的 12 个部件完全一致。这是应用请求的范围，操作系统可能预读更多数据。
+- 单份函件用到两项固定图案，共 17,731 字节，整套 12 项图案共 518,263 字节。只统计图案传输量。两款可分发字体从文档内恢复后，SHA-256 与发行输入一致。
+- 6 页合成函件首段插入文字后，自第 3 页起复用后续页面。重新核对了 UTF-16 选区偏移和整份重排的结果。
+- [早期协作传输层 7be9bcd](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49142121486)在五个托管目标完成检查。该验证范围不包含最新桌面端的跨机共同编辑。
+
+预览快照的[平台任务](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49157753207)、[Windows 原生](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49157772415)、[排版与性能](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49157753213)、[协作](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49157753219)均未进入执行步骤。仍需验证跨电脑协作、跨设备同步、持续编辑、安装升级和退回。验收顺序详见[开发与验收](ENGINEERING.md)。
+
 ## 1.6.0 托管复检
 
 [首次性能检查](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49118115658)发现 100 页末段编辑 P95 比同机旧版增加 24.4%。长函现复用未变化段落、累计字数和已排页面。新增空行、删除末段、重复句子及 Unicode 边界测试，把增量结果与清空缓存后的完整排版逐页核对。[第一次复测](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49118731516)通过，空闲 JavaScript 堆增幅为 12.3%。随后改为按需加载合同、会议页眉和专用编辑控件，[再次复测](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49119689874)增幅降至 4.1%。
