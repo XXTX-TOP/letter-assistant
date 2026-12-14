@@ -50,8 +50,17 @@ with ZipFile(base/'interview.docx') as z:
     assert z.testzip() is None
     root=ET.fromstring(z.read('word/document.xml'))
     text=''.join(root.itertext())
-    for expected in ('约谈记录表','示范项目','服务记录核对','样例单位甲','样例单位乙',
-                     '核对巡查记录单','提交记录单供核对','提交复查资料','09:20'):
+    # The running title repeats through the default header, outside the body.
+    ns='{http://schemas.openxmlformats.org/officeDocument/2006/relationships}'
+    header=root.find('.//'+w+'headerReference[@'+w+'type="default"]')
+    assert header is not None
+    rels=ET.fromstring(z.read('word/_rels/document.xml.rels'))
+    assert any(r.get('Id')==header.get(ns+'id') and r.get('Target')=='header1.xml'
+               and r.get('Type','').endswith('/header') for r in rels)
+    title=''.join(ET.fromstring(z.read('word/header1.xml')).itertext())
+    assert '示范项目约谈记录表' in title
+    for expected in ('示范项目','服务记录核对','样例单位甲','样例单位乙','2024年2月29日','09:20',
+                     '核对巡查记录单','提交记录单供核对','提交复查资料','2024年3月1日'):
         assert expected in text, expected
     assert text.count('被约谈方（签字或盖章）')==1
     assert '请复核现场并反馈' not in text
