@@ -1,5 +1,12 @@
 # 工作联系函助手性能与版式核验
 
+## 双联表和台账核验
+
+[1.6.6 候选代码 dcfd339](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49263550247) 在 GitHub 托管的 Linux 和 Chrome 里跑了三轮，每轮 49 份合成文稿、每份 6 次输入。合计打开 147 次，输入 882 次。各轮从输入到下一帧回调的 P95 分别为 18.2、18.0、17.4 毫秒。该数据只涵盖这个环境的输入路径，不能推断桌面冷启动或真实业务档案的表现。
+
+- 双联表用合成信息检查短表同页、长文整联换页、工号前导零、手签空位、两联不一致时保留原稿。LibreOffice 重复渲染后核对分页、签字位置及正文。另见[三架构 Windows 原生核验](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49263574825)。
+- [台账录入回归](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49261032868)检查 2,500 户脱敏模拟问题、分页、重复编号、预览后取消、加急与同户普通问题交叉。查看逐户明细时只生成当前页的 40 行。
+
 ## 1.6.4 约谈记录表与编辑回归
 
 [1.6.4 发布前核验 e5cb1fd](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49206666555) 在 GitHub 托管的 Linux 和 Chrome 中运行。每轮打开 47 份合成文稿，每份模拟输入 6 次，三轮共 141 次打开、846 次输入。输入到下一帧回调的各轮 P95 最大值为 17.6 毫秒。约谈样稿包含 27 条事项，单独的离线交互测试还检查了增删、下载 Word 后重新导入。三组配对比较中，当前构建首次导出 10 页 Word 用时 558 毫秒，100 页同步排版 P95 为 1.5 毫秒。

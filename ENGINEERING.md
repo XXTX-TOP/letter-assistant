@@ -2,6 +2,8 @@
 
 ## 版本与证据
 
+- [正式版 1.6.5](https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.5) 来自 [5345df5](https://github.com/XXTX-TOP/letter-assistant/commit/5345df53e7b038345da5986b7e1c2996b8cd2ac5)。核验记录见[回归与版式](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49257312697)、[Mac 和 Windows ARM](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49257532472)、[Windows 完整编辑器](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49257532530)和[云端工具包](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49257532445)。
+
 - [正式版 1.6.4](https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.4) 的应用代码来自 [cab8382](https://github.com/XXTX-TOP/letter-assistant/commit/cab83820914d0561a4e03ed21a8f46feca343adb)，后续校验补充了第 21 个侧栏入口和 27 条约谈事项的跨页编辑。约谈测试使用合成记录，覆盖单页空白、跨页明细、手签区、导入回填和发文台账。测试记录见 [Mac 与 Windows ARM](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49206230722)、[Windows 原生版](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49202886034)、[排版与性能](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49206666555)。
 
 - [正式版 1.6.3](https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.3) 的应用代码来自 [7214ba0](https://github.com/XXTX-TOP/letter-assistant/commit/7214ba0b3ce1130898eff96545c68f75da75fa27)。修复 Mac 底部留白。工程维改报告的署名栏和预览状态栏应都贴近窗口底边，检查应同时覆盖 810 像素及以下和 811 像素及以上。测试记录见 [Mac 与 Windows ARM](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49200230679)、[Windows 原生版](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49200234816)、[文档与性能](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49200239199)。
@@ -18,6 +20,7 @@
 | 目标 | 命令 | 输出或要求 |
 | --- | --- | --- |
 | 完整编辑器和独立日报 | `python3 build.py --daily` | `dist/LetterAssistant.html`、`dist/DailyReport.html`，使用 Python 3.11 或更新版本 |
+| 直接打开考核单 | `python3 build.py --forms` | `dist/Assessment.html` 和 `dist/Warning.html`，分别从考核单和警告通知书进入 |
 | macOS | `bash packaging/macos.sh arm64` 或 `bash packaging/macos.sh x86_64` | 在 Mac 上使用 Xcode 命令行工具，生成对应芯片的 PKG |
 | Windows 完整编辑器 | `bash packaging/windows.sh` | 使用 NSIS 的 `makensis`，生成两种安装包 |
 | Windows ARM64 完整编辑器 | `packaging\windows-arm64.cmd` | 在 Windows 构建 ARM64 启动器和 MSI |
@@ -33,6 +36,8 @@
 | 模板名、入口、项目默认值 | [目录](src/catalog.js)、[项目模型](src/project.js)、[表单](src/forms.js) | 名称也是旧草稿的标识。更名前要验证旧标识仍能打开。核对新建、恢复、导出和空白表。 |
 | 发函与固定页面 | [函件](src/letter.js)、[版式](src/layout.js)、[预览](src/preview.js) | 页眉、编号独立年月、最后两页、签字位和动态页码。 |
 | 文字选区与颜色 | [样式范围](src/marks.js)、[预览选区](src/preview-selection.js) | UTF-16 偏移、增补字符、跨行选择、撤销、旧草稿。 |
+| 员工考核 | [两联布局](src/assessment.js)、[表单导入](src/word-forms.js) | 一份输入两份输出，保留工号前导零。字号不随内容缩小。额外签字和两联差异禁止静默合并。 |
+| 台账汇总 | [逐条归类](src/daily-ledger.js)、[复核写入](src/daily-ledger-ui.js) | 加急按条计数，销户核对全户问题。先预览确认，不保存粘贴原文。 |
 | 日报、整改、合同 | [日报](src/daily.js)、[整改](src/rectification.js)、[合同](src/contract.js) | 未知与零分开，开项与销项互斥，加急数据不重复计数，金额核对舍入。 |
 | 导出 Word | [通用 DOCX](src/docx.js)、[项目文种](src/project-docx.js)、[离线引擎](src/engine.cjs) | 解包后核对关系、部件、文本、页脚域及确切字体。相同输入在不同端解包后逐部件比较。 |
 | 修改原稿 | [ZIP 读取](src/word-archive.js)、[原稿编辑](src/word-editor.js) | 另存后重开，核对只读部件、图片、原文件未改写及异常退出恢复。 |

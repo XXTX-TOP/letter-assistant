@@ -71,7 +71,18 @@ const wordForms=(()=>{
   const forms=api.assessment,all=wordStyle.all;
   const mismatch='存根与回执内容不一致，请先在 Word 原稿中核对两联。';
   const signed='签名或签批栏已有内容，请使用“另存 Word”保留原稿。';
-  ensure(!m.media.length&&m.tables.length===2&&m.pkg.headers.size===1&&!all(m.pkg.doc,'footerReference').length,keep);
+  ensure(!m.media.length&&m.tables.length===2&&m.pkg.headers.size===1,keep);
+  // Some older DOC converters attach a styled, completely empty footer.
+  // Only tolerate that inert structure. Preserve fields, stamps and text.
+  const refs=all(m.pkg.doc,'footerReference');
+  ensure(refs.length<=1,keep);
+  for(const ref of refs){
+   const id=Array.from(ref.attributes).find(a=>a.localName==='id')?.value;
+   const part=m.pkg.footers.get(id);
+   const foot=part&&m.pkg.xml(part,1024*1024)?.documentElement;
+   ensure(foot?.localName==='ftr'&&!foot.textContent.trim()&&Array.from(foot.getElementsByTagName('*')).every(
+    n=>n.namespaceURI===foot.namespaceURI&&['p','pPr','pStyle','r','rPr','t'].includes(n.localName)),keep);
+  }
   const header=m.pkg.xml([...m.pkg.headers.values()][0],1024*1024);
   const fields=all(header,'p').map(p=>all(p,'t').map(n=>n.textContent).join('').trim());
   const logos=all(header,'drawing').length;

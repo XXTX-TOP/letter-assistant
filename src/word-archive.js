@@ -83,7 +83,7 @@ const wordArchive=(()=>{
   ensure(!/macroenabled|vbaproject|oleobject|activex|digital-signature/i.test(typeSource),
    '请选择没有宏、数字签名和嵌入对象的普通 .docx。');
   let main=false;
-  const rels=new Map(),headers=new Map();
+  const rels=new Map(),headers=new Map(),footers=new Map();
   for(const path of members.keys()){
    if(!path.endsWith('.rels'))continue;
    for(const rel of xml(path,MB).getElementsByTagNameNS('*','Relationship')){
@@ -95,11 +95,13 @@ const wordArchive=(()=>{
     if(path==='_rels/.rels'&&kind.endsWith('/officeDocument')){
      ensure(!main&&target.replace(/^\//,'')===part);main=true;
     }
-    if(path==='word/_rels/document.xml.rels'&&(kind.endsWith('/image')||kind.endsWith('/header'))){
+    if(path==='word/_rels/document.xml.rels'&&(kind.endsWith('/image')||kind.endsWith('/header')||kind.endsWith('/footer'))){
      const resolved=target.startsWith('/')?target.slice(1):'word/'+target.replace(/^\.\//,'');
      if(!members.has(resolved))continue;
      if(kind.endsWith('/header')){
       if(/^word\/header\d*\.xml$/.test(resolved))headers.set(rel.getAttribute('Id'),resolved);
+     }else if(kind.endsWith('/footer')){
+      if(/^word\/footer\d*\.xml$/.test(resolved))footers.set(rel.getAttribute('Id'),resolved);
      }else if(resolved.startsWith('word/media/'))rels.set(rel.getAttribute('Id'),resolved);
     }
    }
@@ -141,7 +143,7 @@ const wordArchive=(()=>{
    new DataView(tail.buffer).setUint32(16,start+delta,true);
    return new Blob([bytes.subarray(0,f.offset),head,body,bytes.subarray(f.after,start),directory,tail],{type});
   }
-  return {doc,source,write,xml,read,rels,headers};
+  return {doc,source,write,xml,read,rels,headers,footers};
  }
  return {open,ensure};
 })();

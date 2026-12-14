@@ -19,6 +19,8 @@ const staffAssessment=(()=>{
  const limits={day:10,department:24,employee:24,position:24,employeeId:24,level:2,times:3,maker:8,
    effectiveOn:10,formNumber:20,detail:1600,basis:1200,result:1200,comment:720};
  const widths=[1834,1186,1342,1101,953,1230,719,1462],margin=84;
+ const wideDepartment=[1834,1422,1182,1101,877,1230,719,1462];
+ const columns=q=>q.department.trim().length>4?wideDepartment:widths;
  const identity=['department','employee','position','employeeId'];
  const cut='…'.repeat(39);
  const width=(v)=>v.codePointAt(0)<128?(/[MW@]/.test(v)?.95:/[A-Z]/.test(v)?.76:.56):1;
@@ -35,7 +37,8 @@ const staffAssessment=(()=>{
  // Allow the complete second copy to move to another sheet before any
  // signature can be separated. Never shrink or clip the statement to fit.
  function plan(def,q){
-  const info=Math.max(...identity.map((k,i)=>lines(q[k],(widths[i*2+1]-margin*2)/240-.18)));
+  const grid=columns(q);
+  const info=Math.max(...identity.map((k,i)=>lines(q[k],(grid[i*2+1]-margin*2)/240-.18)));
   const grow=(k,n=30)=>lines(q[k],n)*314+92;
   const heights=[Math.max(556,info*314+92),Math.max(1196,grow('detail')),Math.max(1010,grow('basis')),
     def.warning?990:Math.max(990,grow('result')),def.warning?1530:Math.max(1530,grow('comment',37)+710)];
@@ -96,7 +99,7 @@ const staffAssessment=(()=>{
    if(i&&!separate)text(cut,'wfcut',{...center,size:12,line:350});
    text(Array.from(def.kind).join(' '),'title',{...center,bold:true,role:'title',size:18,line:565,keep:true,pageBefore:i===1&&separate});
    text('（'+name+'）　　日期：'+day,'wfday',{...fang,line:455,after:90,keep:true,underline:true});
-   items.push({type:'sheetPage',field:'wfpage',rows:rows(),widths,margin,keep:true});
+   items.push({type:'sheetPage',field:'wfpage',rows:rows(),widths:columns(q),margin,keep:true});
    text(signature(q),'wfmaker',{...fang,line:564,align:'left',left:1120,paths:['sheet.maker']});
   }
   return {...base,no:'',assessment:true,date:q.day,header:{branding:d.branding,effective,code},separate};

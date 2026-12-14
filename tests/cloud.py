@@ -138,6 +138,20 @@ with TemporaryDirectory() as tmp:
                     marked = [r for r in root.iter(w + "r") if "".join(r.itertext()) == "模拟"]
                     assert any(r.find(".//" + w + "b") is not None and r.find(".//" + w + "u") is not None
                                and r.find(".//" + w + "color").get(w + "val") == "FF0000" for r in marked)
+            if item["kind"] in ("考核单", "警告通知书"):
+                code = item["sheet"]["employeeId"].encode("ascii")
+                xml = z.read("word/document.xml")
+                assert xml.count(code) == 2
+                # Change only the receipt, leaving the retained copy and the draft unchanged.
+                dest = folder / (out.name + "-mismatch")
+                dest.mkdir()
+                (dest/"draft.json").write_bytes((out/"draft.json").read_bytes())
+                with ZipFile(dest/"letter.docx", "w") as changed:
+                    for part in z.namelist():
+                        changed.writestr(part, b"000999".join(xml.rsplit(code, 1)) if part == "word/document.xml" else z.read(part))
+                result = subprocess.run([sys.executable, "-I", "-S", "scripts/verify.py", dest], cwd=cwd, env=env,
+                                        capture_output=True, encoding="utf-8")
+                assert result.returncode and "回执" in result.stderr
             if "contract" in item:
                 assert all(s in text for s in expected_contracts[item["contract"]["type"]]), item["contract"]["type"]
                 # A modified saved draft must not certify a mismatched Word file.
