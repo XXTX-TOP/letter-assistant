@@ -2,6 +2,8 @@
 
 # 工作联系函助手
 
+**源码公开 · 限非商业使用 · 允许插件二次开发**　[查看许可](LICENSE)
+
 面向物业、工程和项目团队的离线文书工具。选一个模板，在左侧填写内容，右侧实时查看分页和落款，再导出可编辑的 Word 文档。
 
 **[下载最新稳定版](https://github.com/XXTX-TOP/letter-assistant/releases/latest)**　·　[使用手册](GUIDE.md)　·　[模板目录](TEMPLATES.md)　·　[修改已有 Word](WORD-IMPORT.md)　·　[反馈问题](https://github.com/XXTX-TOP/letter-assistant/issues)
@@ -51,6 +53,14 @@
 
 [从源码构建](ENGINEERING.md)　·　[性能与版式记录](PERFORMANCE.md)　·　[托管测试](https://github.com/XXTX-TOP/letter-assistant/actions)　·　[版本历史](https://github.com/XXTX-TOP/letter-assistant/releases)
 
-仓库公开可查。原创代码当前未指定开源许可证。需要在授权范围外使用、修改或再分发时，请先联系作者。随附的两套基础字体遵循 [SIL Open Font License 1.1](fonts/Font-notice.txt)。第三方组件、企业标识及模板素材的权利分别归相应权利人，使用前请确认适用范围。
+本项目采用[非商业使用与插件开发许可](LICENSE)。商业使用不在本许可范围内。
+
+| 可以做什么 | 适用条件 |
+| --- | --- |
+| 学习源码、修改程序、开发插件 | 可在非商业场景下使用、测试和二次开发。插件独立编写的部分无需因本许可而公开源码。 |
+| 免费分享插件 | 插件包含项目代码时，请保留署名与版权说明，附上许可全文并说明修改。分享完整软件请使用官方发布链接。 |
+| 收费插件、付费部署、商业集成、企业经营性办公 | 本许可不允许。免费向终端用户提供软件也不自动构成非商业使用。 |
+
+两套随附基础字体按 [SIL Open Font License 1.1](fonts/Font-notice.txt) 分发。[文档解压组件](src/vendor/README.md)、其他第三方代码、企业标识、图片和模板素材按各自许可或授权使用。用户独立创作的文稿权利归属不因使用本软件而改变。
 
 作者　熊世洁　·　[联系作者](mailto:xxtxtop@gmail.com)

@@ -18,6 +18,7 @@ with TemporaryDirectory() as tmp:
     folder = Path(tmp)
     with ZipFile(archive) as z:
         assert z.testzip() is None
+        assert z.read("LICENSE.txt") == (repo/"LICENSE").read_bytes(), "Plugin must carry the project license"
         assert not any(n.lower().endswith((".doc",".docx",".pdf",".草稿.json")) for n in z.namelist())
         fonts = [n for n in z.namelist() if n.lower().endswith((".ttf",".ttc",".otf",".woff",".woff2"))]
         assert len(fonts)==2 and {Path(f).name for f in fonts}=={"LetterFang.ttf","Song.ttf"}

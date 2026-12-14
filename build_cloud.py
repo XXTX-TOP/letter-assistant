@@ -1,4 +1,4 @@
-"""Make a private portable plugin from an explicit resource list. No history or drafts."""
+"""Make a portable plugin from an explicit resource list. No history or drafts."""
 import json
 from distribution_fonts import check_distribution
 check_distribution()
@@ -16,6 +16,7 @@ version = json.loads((root/manifest).read_text())["version"]
 target = dist / f"LetterAssistant-{version}-Dot.zip"
 with ZipFile(target,"w",ZIP_DEFLATED) as out:
     out.write(root/manifest, str(manifest))
+    out.write(root/"LICENSE", "LICENSE.txt")
     out.write(root/"packaging/brand.png","assets/brand.png")
     for name in ("SKILL.md", "agents/openai.yaml", "scripts/render.cjs", "scripts/verify.py", "scripts/plain.py"):
         out.write(root/skill/name, str(skill/name))
