@@ -15,6 +15,10 @@ import CryptoKit
         precondition(dotx.issue("会议 通知.docx") != nil)
         precondition(dotx.issue(String(repeating:"甲",count:53)+".dotx") != nil)
         precondition(NativeSaveName("填报件.docx").issue("会议 通知.dotx") != nil)
+        let backup=NativeSaveName("档案.letterpack")
+        precondition(backup.issue("备份 甲.letterpack")==nil && backup.issue("备份 甲.模板.json") != nil)
+        precondition(NativeWriter.allowed("备份.letterpack")==NativeWriter.backupMaximum)
+        precondition(NativeWriter.allowed("备份.dotx")==NativeWriter.maximum)
         let fm=FileManager.default
         let folder=fm.temporaryDirectory.appendingPathComponent("writer-"+UUID().uuidString)
         try fm.createDirectory(at:folder,withIntermediateDirectories:true)
@@ -75,6 +79,27 @@ import CryptoKit
         let expected=SHA256.hash(data:bytes).map{String(format:"%02x",$0)}.joined()
         precondition(got==expected)
         try assertRetained(bytes)
+        let expectedBefore=try NativeWriter.identity(target)
+        let changed=Data("another edit while rendering a PDF".utf8)
+        try changed.write(to:target,options:.atomic)
+        do {
+            _=try await writer.save(target,bytes:bytes,expecting:expectedBefore)
+            fatalError("PDF destination changed")
+        }catch NativeWriter.Failure.changed {}
+        try assertRetained(changed)
+        let result=try await writer.save(target,bytes:bytes,expecting:NativeWriter.identity(target))
+        precondition(result==expected)
+        try assertRetained(bytes)
+        let retirement=try await writer.begin(target,count:1)
+        let progress=try await writer.resumeText(retirement)
+        precondition(progress["index"]==0 && progress["size"]==0)
+        do {
+            _=try await writer.append(retirement,index:0,bytes:Data([7]))
+            fatalError("late request appended")
+        } catch NativeWriter.Failure.invalid {}
+        _=try await writer.append(retirement,index:0,encoded:"YQ==")
+        _=try await writer.commit(retirement)
+        try assertRetained(Data([97]))
         let page=folder.appendingPathComponent("工作 页面.html")
         let link=folder.appendingPathComponent("编辑器.html")
         let other=folder.appendingPathComponent("其他页面.html")

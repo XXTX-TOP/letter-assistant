@@ -1,5 +1,6 @@
 #pragma once
 #include "Engine.hpp"
+#include "Metrics.hpp"
 #include <objidl.h>
 using std::min;
 using std::max;
@@ -56,6 +57,7 @@ struct DeviceContext {
 };
 enum class Content{TextLine,Stroke,Box,Photo};
 struct Shape {
+    bool operator==(const Shape&)const=default;
     Content type=Content::TextLine;
     int x=0,y=0,w=0,h=0;
     Text text;
@@ -106,6 +108,8 @@ class PaperLayout {
     Book book;
     TypefaceCache fonts;
     DeviceContext dc;
+    std::array<int,2048> edges;
+    std::array<uint8_t,2048> selected;
     int l=0,t=0,w=0,bottom=0,y=0,art=0;
     int footer=1;
     Page heading;
@@ -129,7 +133,8 @@ class PaperLayout {
     void paragraph(const Paragraph& p,int x,int width,Page* table=nullptr,int* top=nullptr){
         const auto h=dc.dc;
         if(!h)throw std::runtime_error("无法获取排版设备。");
-        HGDIOBJ old=SelectObject(h,fonts.get(p.size,p.face,p.bold));
+        HGDIOBJ old=nullptr;
+        const auto& face=NominalMetrics::at(p.face);
         auto advance=[&](int n){if(table)*top+=n;else y+=n;};
         if(!table){
             const auto expected=std::count(p.text.begin(),p.text.end(),L'\n')+1;
@@ -137,19 +142,40 @@ class PaperLayout {
             reserve(block<=bottom-t?block:p.before+p.leading);
         }
         advance(p.before);
-        size_t at=0,style=0;
+        size_t at=0,style=0,lf=0;
         do{
             int inset=p.left+(at?0:p.indent);
             int room=std::max(p.size,width-inset);
-            auto end=std::min(p.text.size(),at+size_t(2048));
-            const auto lf=std::find(p.text.begin()+at,p.text.begin()+end,L'\n');
-            end=size_t(lf-p.text.begin());
-            int count=int(std::min<size_t>(end-at,2048)),fit=0;
+            if(!at||at>lf){
+                lf=p.text.find(L'\n',at);
+                if(lf==Text::npos)lf=p.text.size();
+            }
+            auto end=std::min(lf,at+edges.size());
+            if(end<lf&&IS_HIGH_SURROGATE(p.text[end-1])&&IS_LOW_SURROGATE(p.text[end]))--end;
+            int count=int(end-at),fit=0;
             SIZE extent{};
             const auto start=p.text.data()+at;
             if(count){
-                if(!GetTextExtentExPointW(h,start,count,room,&fit,nullptr,&extent)){
-                    SelectObject(h,old);throw std::runtime_error("无法测量正文。");
+                if(!face.line(start,count,p.size,room,edges.data(),fit,selected.data())){
+                    if(!old)old=SelectObject(h,fonts.get(p.size,p.face,p.bold));
+                    // The fallback needs just the next line and one lookahead.
+                    // Avoid shaping 2,048 UTF-16 units again on every short line.
+                    for(int span=std::min(count,96);;span=std::min(count,span*2)){
+                        if(span<count&&IS_HIGH_SURROGATE(start[span-1])&&IS_LOW_SURROGATE(start[span]))++span;
+                        if(!GetTextExtentExPointW(h,start,span,room,&fit,edges.data(),&extent)){
+                            SelectObject(h,old);throw std::runtime_error("无法测量正文。");
+                        }
+                        if(span==count||fit<span)break;
+                    }
+                    // A single UTF-16 surrogate pair may exceed the measure.
+                    if(fit<2){
+                        int span=(count>1&&IS_HIGH_SURROGATE(start[0])&&IS_LOW_SURROGATE(start[1]))?2:1;
+                        if(!GetTextExtentExPointW(h,start,span,INT_MAX,nullptr,edges.data(),&extent)){
+                            SelectObject(h,old);throw std::runtime_error("无法测量字形。");
+                        }
+                    }
+                    // The device measured this span as one shaped string.
+                    std::fill_n(selected.data(),std::min(count,std::max(2,fit)),uint8_t(p.face));
                 }
                 fit=std::clamp(fit,1,count);
                 if(at+fit<p.text.size()&&p.text[at+fit]!=L'\n'){
@@ -157,7 +183,7 @@ class PaperLayout {
                     if(fit>1&&opening(start[fit-1]))--fit;
                     if(IS_HIGH_SURROGATE(start[fit-1])&&IS_LOW_SURROGATE(start[fit]))fit+=fit==1?1:-1;
                 }
-                GetTextExtentPoint32W(h,start,fit,&extent);
+                extent.cx=edges[fit-1];
             }
             if(!table)reserve(p.leading);
             int yy=table?*top:y;
@@ -177,11 +203,16 @@ class PaperLayout {
                             if(run.color!=L"-")color=rgbValue(run.color);
                         }
                     }
+                    const int selectedFace=selected[pos-int(at)];
+                    int boundary=pos+1;
+                    while(boundary<until&&selected[boundary-int(at)]==selectedFace)++boundary;
+                    until=boundary;
+                    if(until<last&&IS_LOW_SURROGATE(p.text[until])&&IS_HIGH_SURROGATE(p.text[until-1]))++until;
                     SIZE edge=extent;
-                    if(until!=last)GetTextExtentPoint32W(h,start,until-int(at),&edge);
+                    if(until!=last)edge.cx=edges[until-int(at)-1];
                     const bool bold=bool(bits&1)||(p.bold&&!(bits&4));
                     const int advance=int(edge.cx)-used;
-                    target.push_back({Content::TextLine,xx+used,baseline,advance,p.size,p.text.substr(pos,until-pos),p.face,bold,color});
+                    target.push_back({Content::TextLine,xx+used,baseline,advance,p.size,p.text.substr(pos,until-pos),selectedFace,bold,color});
                     if(bits&2||(p.underline&&!(bits&8)))stroke(target,xx+used,baseline+p.size/9,advance,0,color);
                     used=edge.cx;pos=until;
                 }
@@ -189,14 +220,17 @@ class PaperLayout {
             advance(p.leading);at+=fit;
             if(at==end&&at<p.text.size()&&p.text[at]==L'\n')++at;
         }while(at<p.text.size());
-        advance(p.after);SelectObject(h,old);
+        advance(p.after);if(old)SelectObject(h,old);
     }
     void fixedText(const Text& text,int x,int baseline,int room,int size,int align,bool bold=false){
         if(text.empty()||room<=0)return;
-        auto original=SelectObject(dc.dc,fonts.get(size,1,bold));
-        SIZE measure{};GetTextExtentPoint32W(dc.dc,text.c_str(),int(text.size()),&measure);
-        SelectObject(dc.dc,original);
-        const int span=std::min(room,int(measure.cx));
+        auto measured=NominalMetrics::at(1).measure(text,size);
+        if(measured<0){
+            auto original=SelectObject(dc.dc,fonts.get(size,1,bold));
+            SIZE measure{};GetTextExtentPoint32W(dc.dc,text.c_str(),int(text.size()),&measure);
+            SelectObject(dc.dc,original);measured=measure.cx;
+        }
+        const int span=std::min(room,measured);
         int start=x+(align==1?(room-span)/2:align==2?room-span:0);
         current().push_back({Content::TextLine,start,baseline,span,size,text,1,bold});
     }
@@ -329,8 +363,7 @@ public:
         if(footer){
             for(size_t i=0;i<book.pages.size();i++){
                 Text label=footer==2?std::to_wstring(i+1):L"第 "+std::to_wstring(i+1)+L" 页 共 "+std::to_wstring(book.pages.size())+L" 页";
-                HGDIOBJ old=SelectObject(dc.dc,fonts.get(180,1));SIZE dim{};
-                GetTextExtentPoint32W(dc.dc,label.c_str(),int(label.size()),&dim);SelectObject(dc.dc,old);
+                SIZE dim{NominalMetrics::at(1).measure(label,180),180};
                 book.pages[i].push_back({Content::TextLine,integer((book.width-dim.cx)*.5),book.height-520,
                     int(dim.cx),180,label,1,false,RGB(75,75,75)});
             }
@@ -341,6 +374,25 @@ public:
 struct Illustration {
     IStream* stream=nullptr;
     std::unique_ptr<Gdiplus::Bitmap> image;
+    // Render a small asset once at a fixed origin. Interpolating directly
+    // into a moving clip can change rounding during incremental scrolling.
+    std::unique_ptr<Gdiplus::Bitmap> scaled;
+    void paint(Gdiplus::Graphics& out,int x,int y,int w,int h){
+        if(w<=0||h<=0)return;
+        if(scaled&&(int(scaled->GetWidth())!=w||int(scaled->GetHeight())!=h))scaled.reset();
+        if(!scaled&&w<=1024*1024/h){
+            auto raster=std::make_unique<Gdiplus::Bitmap>(w,h,PixelFormat32bppPARGB);
+            if(raster->GetLastStatus()==Gdiplus::Ok){
+                Gdiplus::Graphics target(raster.get());
+                if(target.Clear(Gdiplus::Color(0,0,0,0))==Gdiplus::Ok&&
+                   target.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic)==Gdiplus::Ok&&
+                   target.DrawImage(image.get(),0,0,w,h)==Gdiplus::Ok)scaled=std::move(raster);
+            }
+        }
+        if(scaled&&out.DrawImage(scaled.get(),x,y,0,0,w,h,Gdiplus::UnitPixel)==Gdiplus::Ok)return;
+        out.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+        out.DrawImage(image.get(),x,y,w,h);
+    }
     explicit Illustration(int resource){
         Resource a(resource);
         if(FAILED(CreateStreamOnHGlobal(nullptr,TRUE,&stream)))throw std::runtime_error("Image stream");
@@ -368,17 +420,26 @@ inline void fillRect(HDC dc,RECT r,COLORREF color){
 struct PaperPainter {
     TypefaceCache fonts;
     std::map<int,std::unique_ptr<Illustration>> art;
+    std::vector<int> dx;
+    Text glyphs;
     void draw(HDC dc,const Page& page,int left,int top,double scale){
         if(fonts.handles.size()>80)fonts.clear();
+        RECT clip{};
+        const int region=GetClipBox(dc,&clip);
+        if(region==NULLREGION)return;
         const int saved=SaveDC(dc);
         SetBkMode(dc,TRANSPARENT);SetTextAlign(dc,TA_LEFT|TA_BASELINE);
         for(const auto& s:page){
             int x=left+integer(scale*s.x),y=top+integer(scale*s.y),h=integer(scale*s.h),w=integer(scale*s.w);
+            if(region!=ERROR){
+                const int extra=s.type==Content::TextLine?2*std::abs(h)+6:5;
+                if(std::max(y,y+h)+extra<clip.top||std::min(y,y+h)-extra>clip.bottom)continue;
+            }
             if(s.type==Content::Photo){
                 if(!art.count(s.font))art[s.font]=std::make_unique<Illustration>(s.font);
                 Gdiplus::Graphics g(dc);
-                g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
-                g.DrawImage(art[s.font]->image.get(),x,y,w,h);
+                if(region!=ERROR)g.SetClip(Gdiplus::Rect(clip.left,clip.top,clip.right-clip.left,clip.bottom-clip.top));
+                art[s.font]->paint(g,x,y,w,h);
             }else if(s.type==Content::Stroke){
                 auto pen=CreatePen(PS_SOLID,std::max(1,integer(scale*9)),s.color);
                 auto old=SelectObject(dc,pen);MoveToEx(dc,x,y,nullptr);LineTo(dc,x+w,y+h);SelectObject(dc,old);DeleteObject(pen);
@@ -386,15 +447,34 @@ struct PaperPainter {
             else{
                 SelectObject(dc,fonts.get(h,s.font,s.bold));SetTextColor(dc,s.color);
                 const int n=int(s.text.size());
-                std::vector<int> dx(n);SIZE extent{};
-                GetTextExtentExPointW(dc,s.text.c_str(),n,INT_MAX,nullptr,dx.data(),&extent);
+                dx.resize(n);SIZE extent{};
+                int fit=0;bool paired=false;
+                const auto& metrics=NominalMetrics::at(s.font);
+                if(n&&metrics.line(s.text.c_str(),n,1000,INT_MAX,dx.data(),fit,nullptr,&paired)){
+                    extent.cx=dx.back();
+                    if(paired){
+                        // GDI expects one dx per glyph with ETO_GLYPH_INDEX.
+                        glyphs.clear();
+                        for(int i=0;i<n;){
+                            const auto code=paperScalar(s.text.data()+i,n-i);
+                            i+=code>65535?2:1;
+                            dx[glyphs.size()]=dx[i-1];
+                            glyphs+=wchar_t(metrics.read(code).glyph);
+                        }
+                        dx.resize(glyphs.size());
+                    }
+                }else{
+                    paired=false;
+                    GetTextExtentExPointW(dc,s.text.c_str(),n,INT_MAX,nullptr,dx.data(),&extent);
+                }
                 if(extent.cx){
                     int start=0;
                     for(auto& stop:dx){
                         int edge=integer(double(w)*stop/extent.cx);stop=edge-start;start=edge;
                     }
                 }
-                ExtTextOutW(dc,x,y,0,nullptr,s.text.c_str(),n,extent.cx?dx.data():nullptr);
+                if(paired)ExtTextOutW(dc,x,y,ETO_GLYPH_INDEX,nullptr,glyphs.data(),UINT(glyphs.size()),dx.data());
+                else ExtTextOutW(dc,x,y,0,nullptr,s.text.c_str(),n,extent.cx?dx.data():nullptr);
             }
         }
         RestoreDC(dc,saved);

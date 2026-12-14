@@ -18,6 +18,20 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
   };
   const datafile=pathToFileURL(path.resolve(process.argv[2])).href;
   await p.goto(datafile);await p.waitForSelector('.paper');await p.evaluate(()=>document.fonts.ready);
+  const workerCheck=await p.evaluate(async()=>{
+   const real=window.Worker;let starts=0;
+   window.Worker=class extends real{constructor(...args){super(...args);starts++}};
+   try{
+    const one=new Uint8Array(1024*1024).fill(59);
+    const first=await filing.digest(new Blob([one.subarray(0,65)]));
+    const before=starts;
+    const big=new Blob([...Array(17).fill(one),one.subarray(0,65)]);
+    Object.defineProperty(big,'arrayBuffer',{value(){throw Error('whole-file read')}});
+    const second=await filing.digest(big);
+    return {first,second,before,starts};
+   }finally{window.Worker=real}
+  });
+  assert.deepEqual(workerCheck,{first:hash(Buffer.alloc(65,59)),second:hash(Buffer.alloc(17*1024*1024+65,59)),before:0,starts:1});
   assert.equal(await p.evaluate(()=>!!filing.database),false,'startup should not touch the archive');
   await p.fill('#subject','关于示例项目进度的函');await p.fill('#seq','8');
   await p.fill('#body','请协助核对进度。');
@@ -46,6 +60,81 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
   let versions=await list();
   assert.equal(versions.length,3);assert(versions[1].sent&&!versions[0].sent&&!versions[2].sent);
   await shot('letter');
+  // Synthetic authenticated migration. Inspect-only must be side-effect-free.
+  await p.click('#archiveBackup');
+  await p.fill('#packPass','synthetic-fixture-2026');await p.fill('#packAgain','synthetic-fixture-2026');
+  const savePack=p.waitForEvent('download');await p.click('#packSave');
+  const packed=await savePack;
+  const packFile=path.join(dir,'three.letterpack');await packed.saveAs(packFile);
+  const bytes=await fs.readFile(packFile);
+  assert.equal(bytes.subarray(0,8).toString(),'LA-ENC1\n');
+  assert.ok(!bytes.includes(Buffer.from('测试'))&&!bytes.includes(Buffer.from('示例项目')));
+  await p.fill('#packPass','incorrect-key');await p.setInputFiles('#packFile',packFile);
+  await p.waitForFunction(()=>$('packInfo').textContent.includes('口令不符'));
+  await p.fill('#packPass','synthetic-fixture-2026');await p.setInputFiles('#packFile',packFile);
+  await p.waitForFunction(()=>$('packInfo').textContent.includes('重复 3'));
+  assert.equal(await p.isVisible('#packRestore'),false);
+  await shot('backup');await p.click('#packBack');
+  assert.equal((await list()).length,3);
+  const isolated=await browser.newContext({offline:true});
+  const q=await isolated.newPage();
+  q.on('pageerror',e=>errors.push(e.message));
+  q.on('dialog',d=>d.accept());
+  await q.goto(datafile);await q.waitForSelector('.paper');
+  await q.click('#filingButton');await q.click('#archiveBackup');
+  await q.fill('#packPass','synthetic-fixture-2026');await q.setInputFiles('#packFile',packFile);
+  await q.waitForSelector('#packRestore');
+  assert.equal(await q.evaluate(async()=>(await filing.summary()).length),0);
+  await q.click('#packRestore');await q.waitForFunction(()=>$('packInfo').textContent.includes('已恢复'));
+  await q.evaluate(async id=>{
+   const r=await filing.read('rows',id),all=await filing.summary();
+   if(!r.sent||r.events!==1||all.length!==3||all.filter(x=>x.sent).length!==1)throw Error('event replay');
+   if((await filing.draft(r)).body!=='请协助核对进度及交付时间。')throw Error('missing draft');
+   const one=(await archivePack.pack([id])).file;
+   const wrong=new Uint8Array(await one.arrayBuffer());wrong[wrong.length-1]^=1;
+   const reject=async(p,label)=>{try{await p}catch(_){return}throw Error(label)};
+   await reject(archivePack.parse(new Blob([wrong])),'tampered payload');
+   await reject(archivePack.parse(one.slice(0,-1)),'truncated file');
+   // Forge a correct digest over an invalid status field. The importer
+   // must still revalidate all original facts and event prerequisites.
+   const n=new DataView(await one.slice(0,12).arrayBuffer()).getUint32(8,true);
+   const manifest=JSON.parse(await one.slice(76,76+n).text());
+   manifest.histories[0][0].original.closed='2020-12-01T11:57';
+   const index=new Blob([JSON.stringify(manifest)]);
+   const len=new Uint8Array(4);new DataView(len.buffer).setUint32(0,index.size,true);
+   await reject(archivePack.parse(new Blob([one.slice(0,8),len,await filing.digest(index),index,one.slice(76+n)])),'forged event');
+   const staged=await archivePack.parse(one);
+   const memo=note=>({action:'memo',actor:'经办',note,when:dispatchRules.local()});
+   const after=await filing.append(id,memo('first'),1);
+   await reject(staged.restore(),'stale post-preview transaction');
+   if((await archivePack.parse(one)).preview.newer!==1)throw Error('regression');
+   const longer=(await archivePack.pack([id])).file;
+   async function rollbackFixture(){
+    await filing.transaction(['rows','log'],s=>{s('rows').put(r);s('log').delete([id,2])},'readwrite');
+   }
+   await rollbackFixture();
+   const newer=await archivePack.parse(longer);
+   if(newer.preview.extended!==1||(await newer.restore()).extended!==1||(await filing.history(id)).length!==3)throw Error('prefix merge');
+   await rollbackFixture();await filing.append(id,memo('branch'),1);
+   const conflict=await archivePack.parse(longer);
+   if(conflict.preview.conflicts.length!==1)throw Error('conflict skipped');
+   await conflict.restore();
+   if((await filing.history(id))[2].event.note!=='branch')throw Error('branch overwritten');
+   await filing.transaction(['payload'],s=>s('payload').put(new Blob(['corrupt']),r.sha),'readwrite');
+   const repair=await archivePack.parse(one);
+   if(repair.preview.repair!==1||(await repair.restore()).repair!==1)throw Error('immutable repair');
+   await filing.checked(r.sha);
+   const draft=new File([JSON.stringify(await filing.draft(r))],'文稿.json');
+   const file=new File([await filing.checked(r.sha)],'输出.docx');
+   const meta={schema:1,key:'2025-01-01 15-04-20 12345678-1234-4012-a456-123456789ABC',status:'saved',format:'docx',
+    bytes:file.size,sha256:r.sha,draftHash:await filing.digest(draft),meta:dispatchRules.extract(await filing.draft(r))};
+   const winFiles=[file,draft,new File([JSON.stringify(meta)],'登记.json')];
+   const incoming=await archivePack.windows(winFiles);
+   if(incoming.preview.added!==1||(await incoming.restore()).added!==1)throw Error('windows record migration');
+   if((await archivePack.windows(winFiles)).preview.duplicate!==1)throw Error('windows idempotence');
+   await reject(archivePack.windows(winFiles.slice(1)),'incomplete folder');
+  },rows[1].id);
+  await isolated.close();
   assert.equal(await p.evaluate(async id=>(await filing.draft(await filing.read('rows',id))).body,rows[1].id),'请协助核对进度及交付时间。');
   await p.click('#archiveEdit');
   await p.waitForSelector('#dispatchDialog',{state:'hidden'});
@@ -80,7 +169,12 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
    const msg=filing.message('通知正文',d);
    await msg();
    if((await filing.summary())[0].mode!=='copied')throw Error('copy status');
-   filing.beginPDF(d,model());filing.finishPDF(false);
+   filing.beginPDF(d,model());
+   if(!filing.printing||filing.printChanged)throw Error('PDF revision start');
+   revision++;
+   if(!filing.printChanged||await beginPDF(true)!==0)throw Error('PDF mixed revisions');
+   filing.finishPDF(false);
+   if(filing.printing)throw Error('still printing after cancel');
    filing.beginPDF(d,model());filing.pdfData(btoa('%PDF'),0);filing.pdfData(btoa('-end'),1);
    filing.finishPDF(true,'保存.pdf',8);await filing.flush();
    const pdf=(await filing.summary())[0];
@@ -148,6 +242,25 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
    try{await filing.transaction(['rows'],s=>{s('rows').delete(id);throw Error('disk full')},'readwrite')}catch(e){failed=true}
    if(!failed||(await filing.summary()).length!==before.length)throw Error('transaction not rolled back');
   },id);
+  // The viewport has a hard row bound. Backup and CSV still operate on
+  // the complete selection, even on a one-item final page.
+  await p.evaluate(async()=>{
+   const rows=Array.from({length:121},(_,i)=>({id:'page-'+i,family:i===120?'page-0':'page-'+i,version:i===120?1:2,
+    mode:'manual',kind:'工作联系函',title:'分页专用名称'+i,created:'2026-07-15T09:00',project:'示例项目',output:'补录'}));
+   filing.summary=async()=>rows;
+   await dispatchHub.open();
+  });
+  assert.equal(await p.locator('.archiveRow').count(),60);
+  await p.selectOption('#archiveVersion','page-120');
+  assert.equal(await p.locator('.archiveRow').count(),1);
+  assert.equal(await p.locator('.archiveRow[aria-current=true]').getAttribute('data-id'),'page-120');
+  const event=p.waitForEvent('download');await p.click('#archiveExport');
+  const csv=await fs.readFile(await (await event).path(),'utf8');
+  assert.equal(csv.trim().split('\r\n').length,122);
+  await p.click('#archivePrev');assert.equal(await p.locator('.archiveRow').count(),60);
+  await p.fill('#archiveSearch','分页专用名称120');
+  assert.equal(await p.locator('.archiveRow').count(),1);
+  await p.click('#archiveClose');
   assert.deepEqual(errors,[]);
   console.log('3 versions, one exact sent file, native cancel, retry, PDF, copies, manual ledger, scoped status, conflict and rollback passed');
  }finally{await browser.close();await fs.rm(dir,{recursive:true,force:true})}

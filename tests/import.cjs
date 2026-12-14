@@ -40,6 +40,69 @@ const {render}=require('../src/engine.cjs');
    assert.match(d.suggestedFilename(),/-修订稿\.docx$/);
    await d.saveAs(file(name));
   };
+  // An unopened media part is never fetched by the reader. The saved
+  // document must nevertheless retain every unchanged local ZIP record.
+  await p.evaluate(()=>{
+   const node=document.createElement('input');node.type='file';node.id='rangesSource';node.hidden=true;
+   document.body.append(node);
+  });
+  await p.setInputFiles('#rangesSource',file('ranges.docx'));
+  const originalDownload=p.waitForEvent('download');
+  const stats=await p.evaluate(async()=>{
+   const source=$('rangesSource').files[0];
+   let touched=0,stale=false;
+   const input={name:source.name,size:source.size,arrayBuffer(){throw Error('read whole file')},
+    slice(a,b){
+     const part=source.slice(a,b);
+     if(stale)return new Blob([new Uint8Array(b-a)]);
+     if(part.size<source.size/2)touched+=part.size;
+     return part;
+    }};
+   const m=await wordSource.open(input);
+   const open={...m.pkg.stats};
+   // Same package without the maximum-length comment. The initial directory
+   // probe should fit in one small read, including the normal EOCD.
+   const normal=new File([source.slice(0,source.size-65537),new Uint8Array(2)],'ordinary.docx');
+   const standard=await wordArchive.open(normal);
+   if(!standard.stats.partial||standard.stats.bytes>=open.bytes-45000||standard.source!==m.pkg.source)
+    throw Error('ordinary ZIP overread or different contents: '+JSON.stringify(standard.stats));
+   const pic=m.media.find(e=>e.path);
+   const [a,b]=await Promise.all([wordLetter.image(m,pic),wordLetter.image(m,pic)]);
+   if(!a||a!==b)throw Error('image load was not shared');
+   m.fields[0].value='分段读取后的修订';
+   const revised=await wordSource.save(m);
+   const again=await wordSource.open(new File([revised],'reopened.docx'));
+   const field=again.fields.find(f=>f.base==='分段读取后的修订');
+   if(!field||again.pkg.original)throw Error('reopen should use ranges');
+   // Converting a large original patches two non-adjacent ZIP members.
+   // Filling must restore the document type and preserve the rest of the ZIP.
+   wordTemplate.mark(again,[{t:field,a:0,b:field.value.length,name:'区域',old:field.value}]);
+   const dotx=new File([await wordSource.save(again,{template:true})],'复核.dotx');
+   const design=await wordSource.open(dotx),plan=wordTemplate.inspect(design);
+   if(!design.pkg.template||!design.pkg.stats.partial||plan.names.get('区域')?.length!==1)throw Error('partial DOTX');
+   wordTemplate.fill(plan,new Map([['区域','复核区域']]));
+   const copy=await wordSource.open(new File([await wordSource.save(design)],'复核.docx'));
+   if(copy.pkg.template||!copy.fields.some(f=>f.base==='复核区域')||wordTemplate.inspect(copy).count)throw Error('filled DOCX');
+   if((await copy.pkg.resource('word/media/spare.jpeg')).length!==3*1024*1024)throw Error('lost media');
+   // Opting into library storage validates the very same buffer delivered
+   // to IndexedDB. Any second read could load a newer file after confirmation.
+   let original;
+   const stored=await wordSource.open({name:dotx.name,size:dotx.size,
+    slice(){throw Error('library read should be atomic')},
+    async arrayBuffer(){if(original)throw Error('library read twice');return original=await dotx.arrayBuffer()}
+   },{snapshot:true});
+   if(!original||stored.pkg.original!==original||wordTemplate.inspect(stored).count!==1)throw Error('stored original');
+   stale=true;
+   let stopped=false;
+   try{await wordSource.save(m)}catch(e){stopped=/原文件/.test(e.message)}
+   if(!stopped)throw Error('source change not detected');
+   download(revised,'ranges-revised.docx');
+   for(const model of [m,again,design,copy,stored])wordLetter.release(model);
+   return {open,touched};
+  });
+  await (await originalDownload).saveAs(file('ranges-revised.docx'));
+  assert.ok(stats.open.partial&&stats.open.bytes<stats.open.size*.1&&stats.touched<stats.open.size*.2);
+  console.log('DOCX initial range reads',stats.open.reads,stats.open.bytes,'of',stats.open.size);
   await p.fill('#subject','保留原草稿');
   await p.fill('#body','保留旧正文');
   // Remove exactly the first of two identical strings with different fonts.
@@ -197,13 +260,25 @@ const {render}=require('../src/engine.cjs');
     for(let i=0;i<100;i++){
      await importFiles([doc]);
      if($('wordPanel').hidden||!$('wordPaper').querySelector('img'))throw Error('open cycle '+i);
+     for(const img of $('wordPaper').querySelectorAll('img')){
+      if(img.hasAttribute('src'))continue;
+      img.scrollIntoView({block:'center'});
+      for(let f=0;!img.hasAttribute('src')&&f<60;f++)await new Promise(requestAnimationFrame);
+      if(!img.hasAttribute('src'))throw Error('missing deferred image '+i);
+     }
      $('backDraft').click();
      if(urls.size||$('wordPaper').children.length||$('sourceList').children.length)throw Error('released resources expected');
     }
+    // Close before the next IntersectionObserver notification.
+    await importFiles([doc]);$('backDraft').click();
+    await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+    if(urls.size)throw Error('deferred image survived close');
     return [created,urls.size,Math.round(performance.now()-started)];
    }finally{URL.createObjectURL=create;URL.revokeObjectURL=revoke}
   },original.toString('base64'));
-  assert.deepEqual(release.slice(0,2),[400,0]);
+  // Four placements. One independent logo and three photos sharing the
+  // same source. Opening a file must create and release exactly two URLs.
+  assert.deepEqual(release.slice(0,2),[200,0]);
   console.log('100 opens and closes',release[2],'ms, released',release[0],'image URLs');
   assert.deepEqual(network,[]);assert.deepEqual(errors,[]);
   fixtures('check');

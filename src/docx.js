@@ -1,4 +1,4 @@
-// Create a standard OOXML package locally. ZIP store mode keeps photos as supplied.
+// OOXML and ZIP. Keep source images in their original formats.
 const encoder=new TextEncoder();
 function from64(url){
  const base64=url.slice(url.indexOf(',')+1);
@@ -7,10 +7,28 @@ function from64(url){
  for(let i=0;i<raw.length;i++)data[i]=raw.charCodeAt(i);
  return data;
 }
+// The table is decoded only when a FangSong run is actually written. The
+// layout and collaboration runtimes never need to materialize 22,480 strings.
+function documentCoverage(extra){
+ if(!extra||!extra.length&&!extra.pages)return ()=>false;
+ if(typeof extra==='string'||Array.isArray(extra)){
+  const legacy=new Set(extra);
+  return cp=>legacy.has(String.fromCodePoint(cp));
+ }
+ const {pages,masks}=extra;
+ let bytes;
+ return cp=>{
+  const page=cp>>>8;
+  if(page>=pages)return false;
+  if(!bytes)bytes=from64(masks);
+  const group=bytes[page];
+  return !!(group&&(bytes[pages+((group-1)<<5)+((cp>>>3)&31)]&(1<<(cp&7))));
+ };
+}
 // One lazy slicing-by-eight CRC for both new DOCX output and imported ZIP members.
 // Retain the internal (uncomplemented) state until the ZIP header is written.
 let documentCrcTable;
-function documentCRC(data){
+function documentCRC(data,c=-1){
  let t=documentCrcTable;
  if(!t){
   documentCrcTable=t=new Int32Array(2048);
@@ -22,7 +40,7 @@ function documentCRC(data){
    }
   }
  }
- let c=-1,j=0;
+ let j=0;
  for(;j+8<=data.length;j+=8){
   c=t[1792+((c^data[j])&255)]^t[1536+(((c>>>8)^data[j+1])&255)]^t[1280+(((c>>>16)^data[j+2])&255)]^
    t[1024+((c>>>24)^data[j+3])]^t[768+data[j+4]]^t[512+data[j+5]]^t[256+data[j+6]]^t[data[j+7]];
@@ -30,34 +48,91 @@ function documentCRC(data){
  for(;j<data.length;j++)c=t[(c^data[j])&255]^(c>>>8);
  return c;
 }
-function makeDocx({esc,col,isHeading,picDimensions,levels},{logo,brandVectors,liftPaper,extra,footerXml,readFont,readExtraFont,hasOriginalFang,projectWriter,requestLogo,recordLogos,contractImages,packageWriter,packedFont,inspect}){
-async function zipPayload(data,compress){
- const size=data.length;
- const c=documentCRC(data);
- if(compress&&typeof CompressionStream!=='undefined'){
-  try{
-   const stream=new Blob([data]).stream().pipeThrough(new CompressionStream('deflate'));
-   const bytes=new Uint8Array(await new Response(stream).arrayBuffer());
-   return {c,method:8,size,packed:bytes.subarray(2,bytes.length-4)};
-  }catch(_){}
+// ZIP method 8 requires the raw stream. Probe once per runtime. Older
+// implementations can only emit a zlib wrapper. If unavailable use STORE.
+let documentCompression;
+async function documentDeflate(data){
+ if(documentCompression===false||typeof CompressionStream==='undefined')return;
+ try{
+  let codec;
+  if(!documentCompression){
+   try{codec=new CompressionStream('deflate-raw');documentCompression='deflate-raw'}
+   catch(_){
+    try{codec=new CompressionStream('deflate');documentCompression='deflate'}
+    catch(_){documentCompression=false;return}
+   }
+  }else codec=new CompressionStream(documentCompression);
+  const stream=new Blob([data]).stream().pipeThrough(codec);
+  const bytes=new Uint8Array(await new Response(stream).arrayBuffer());
+  const result=documentCompression==='deflate'?bytes.subarray(2,bytes.length-4):bytes;
+  if(result.length>0&&result.length<data.length)return result;
+ }catch(_){/* Preserve the uncompressed part. */}
+}
+// Select only the stationery this document can reference. A desktop worker
+// keeps its received set until shutdown. No user images enter this cache.
+function documentArtwork(m,read,known){
+ const data={};
+ function load(...names){
+  for(const name of names)if(!known?.has(name)){
+   data[name]=read(name);known?.add(name);
+  }
  }
- return {c,method:0,size,packed:data};
+ if(!m.project)load('logo','color');
+ else if(m.liftPaper)load('backdrop','paper');
+ else if(m.formCode||m.request||m.assessment||m.interview){if(m.header.branding)load('request','color')}
+ else if(m.contract){
+  if(m.header.branding)load(m.contract==='service'?'service':'job','color');
+  if(m.header.watermark)load('watermark');
+ }else if(m.record&&m.header.branding)load('record','key','gold','seal');
+ return data;
+}
+function makeDocx({esc,col,isHeading,picDimensions,levels},{art={},extra,footerXml,readFont,readExtraFont,hasOriginalFang,projectWriter,packageWriter,packedFont,inspect}){
+async function zipPayload(data,compress){
+ // A worker receives the immutable preview Blob. Keep the image in its
+ // original backing store and bound CRC scratch space to one MiB.
+ if(typeof Blob!=='undefined'&&data instanceof Blob){
+  let c=-1;
+  const step=1<<20;
+  for(let i=0;i<data.size;i+=step){
+   const chunk=await data.slice(i,i+step).arrayBuffer();
+   c=documentCRC(new Uint8Array(chunk),c);
+  }
+  return {c,method:0,size:data.size,packed:data};
+ }
+ const size=data.length,c=documentCRC(data);
+ const packed=compress&&await documentDeflate(data);
+ return packed?{c,method:8,size,packed}:{c,method:0,size,packed:data};
 }
 async function zip(files){
- const parts=[],dir=[];let offset=0,dirSize=0;
- const now=new Date(),dt=((Math.max(1980,now.getFullYear())-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate(),tm=(now.getHours()<<11)|(now.getMinutes()<<5)|(now.getSeconds()>>1);
- function pack(...fields){
-  const a=new Uint8Array(fields.reduce((s,v)=>s+(Array.isArray(v)?4:2),0)),v=new DataView(a.buffer);let p=0;
-  for(const f of fields){if(Array.isArray(f)){v.setUint32(p,f[0],true);p+=4}else{v.setUint16(p,f,true);p+=2}}return a;
+ // Generate one contiguous central directory and one header per member.
+ // Fixed assets, user photos and cached font Blobs keep their own storage.
+ const keys=files.map(([path])=>encoder.encode(path));
+ const count=keys.length,dirSize=keys.reduce((n,key)=>n+46+key.length,0);
+ if(count>65535||dirSize>0xffffffff)throw Error('文档部件过多，请分批导出。');
+ const directory=new Uint8Array(dirSize+22),dv=new DataView(directory.buffer);
+ const parts=[],now=new Date();
+ const dt=((Math.min(2107,Math.max(1980,now.getFullYear()))-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate();
+ const tm=(now.getHours()<<11)|(now.getMinutes()<<5)|(now.getSeconds()>>1);
+ let offset=0,pos=0;
+ for(let i=0;i<count;i++){
+  const [path,src]=files[i],key=keys[i],data=typeof src==='string'?encoder.encode(src):src;
+  const {c,method,packed,size}=path.endsWith('.odttf')?src:await zipPayload(data,typeof src==='string'&&data.length>=32768);
+  const stored=packed.size??packed.length;
+  const end=offset+30+key.length+stored;
+  if(key.length>65535||size>0xffffffff||end>0xffffffff)throw Error('文档过大，请分批导出。');
+  const local=new Uint8Array(30+key.length),v=new DataView(local.buffer);
+  v.setUint32(0,0x04034b50,true);v.setUint16(4,20,true);v.setUint16(6,2048,true);
+  v.setUint16(8,method,true);v.setUint16(10,tm,true);v.setUint16(12,dt,true);
+  v.setUint32(14,~c,true);v.setUint32(18,stored,true);v.setUint32(22,size,true);
+  v.setUint16(26,key.length,true);local.set(key,30);
+  dv.setUint32(pos,0x02014b50,true);dv.setUint16(pos+4,20,true);
+  directory.set(local.subarray(4,30),pos+6);dv.setUint32(pos+42,offset,true);directory.set(key,pos+46);
+  parts.push(local,packed);pos+=46+key.length;offset=end;
  }
- for(const [path,src] of files){
-  const name=encoder.encode(path);
-  const {c,method,packed,size}=path.endsWith('.odttf')?src:await zipPayload(typeof src==='string'?encoder.encode(src):src,false);
-  const common=[20,2048,method,tm,dt,[~c],[packed.length],[size],name.length,0];
-  const local=pack([0x04034b50],...common),central=pack([0x02014b50],20,...common,0,0,0,[0],[offset]);
-  parts.push(local,name,packed);dir.push(central,name);offset+=local.length+name.length+packed.length;dirSize+=central.length+name.length;
- }
- return new Blob([...parts,...dir,pack([0x06054b50],0,0,files.length,files.length,[dirSize],[offset],0)],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+ dv.setUint32(pos,0x06054b50,true);dv.setUint16(pos+8,count,true);dv.setUint16(pos+10,count,true);
+ dv.setUint32(pos+12,dirSize,true);dv.setUint32(pos+16,offset,true);
+ parts.push(directory);
+ return new Blob(parts,{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
 }
 const xml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const wns='http://schemas.openxmlformats.org/wordprocessingml/2006/main',rns='http://schemas.openxmlformats.org/officeDocument/2006/relationships',dns='http://schemas.openxmlformats.org/drawingml/2006/';
@@ -66,19 +141,26 @@ function font(name,size,extra=''){
  return `<w:rPr><w:rFonts w:ascii="${name}" w:hAnsi="${name}" w:eastAsia="${name}" w:cs="${name}" w:hint="eastAsia"/>${extra.includes('b')?'<w:b/>':''}<w:color w:val="000000"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/>${extra.includes('u')?'<w:u w:val="single"/>':''}<w:lang w:val="en-US" w:eastAsia="zh-CN"/></w:rPr>`;
 }
 const fbody=font('仿宋_GB2312',28),ftable=font('宋体',21),fissue=font('仿宋_GB2312',24);
-const supplement=new Set(extra);
+const supplement=documentCoverage(extra);
 const baseRun=(s,f=fbody)=>'<w:r>'+f+'<w:t xml:space="preserve">'+esc(s).replace(/\n/g,'</w:t><w:br/><w:t xml:space="preserve">')+'</w:t></w:r>';
 const fmt=typeof module!=='undefined'?require('./marks.js'):textMarks;
 function run(s,f=fbody,ranges){
  if(ranges?.length)return fmt.format(s,ranges,v=>run(v,f),(v,flags,color,id)=>run(v,fmt.styledFont(f,flags,color,id)));
- if(!f.includes('仿宋_GB2312')||!Array.from(s).some(c=>supplement.has(c)))return baseRun(s,f);
- let prev=false,part='',out='';
- for(const ch of s){
-  const fallback=supplement.has(ch);
-  if(fallback!==prev&&part){out+=baseRun(part,prev?f.replace(/仿宋_GB2312/g,'宋体'):f);part=''}
-  prev=fallback;part+=ch;
+ if(!f.includes('仿宋_GB2312'))return baseRun(s,f);
+ let first=0,alternate=false,song,out='';
+ // The cursor and marks use UTF-16 offsets. Never split a pair or construct
+ // an intermediate array of characters. Slice only at actual face changes.
+ for(let i=0;i<s.length;){
+  const cp=s.codePointAt(i),fallback=supplement(cp);
+  if(fallback!==alternate){
+   if(first<i)out+=baseRun(s.slice(first,i),alternate?song:f);
+   if(!song)song=f.replace(/仿宋_GB2312/g,'宋体');
+   alternate=fallback;first=i;
+  }
+  i+=cp>65535?2:1;
  }
- return out+baseRun(part,prev?f.replace(/仿宋_GB2312/g,'宋体'):f)
+ if(!song)return baseRun(s,f);
+ return out+baseRun(s.slice(first),alternate?song:f);
 }
 function p(inner,{line=520,indent=0,left=0,align='left',before=0,after=0,keep=false,together=false,pageBefore=false,auto=false,tabs='',border='',style='',list=null,hanging=0,f=fbody}={}){
  return `<w:p><w:pPr>${style?'<w:pStyle w:val="'+style+'"/>':''}${keep?'<w:keepNext/>':''}${together?'<w:keepLines/>':''}${pageBefore?'<w:pageBreakBefore/>':''}<w:widowControl/>${list?'<w:numPr><w:ilvl w:val="0"/><w:numId w:val="'+list.id+'"/></w:numPr>':''}${border}${tabs}<w:kinsoku/><w:wordWrap/><w:autoSpaceDE w:val="0"/><w:autoSpaceDN w:val="0"/><w:snapToGrid w:val="0"/><w:spacing w:before="${before}" w:after="${after}" w:line="${line}" w:lineRule="${auto?'atLeast':'exact'}"/><w:ind w:left="${left}" ${hanging?'w:hanging="'+hanging+'"':'w:firstLine="'+indent+'"'}/><w:jc w:val="${align}"/>${f}</w:pPr>${inner}</w:p>`;
@@ -107,7 +189,8 @@ function embeddedFace(i,guid,source,cache,personal=false){
   const raw=personal?await readExtraFont(fmt.faces.get('fang')):source;
   if(personal&&!raw)throw Error('个人仿宋文件不可用，请重新导入并核对。');
   if(!raw&&packedFont)return packedFont(i,guid);
-  const data=raw instanceof Uint8Array?raw:raw?new Uint8Array(raw):await readFont(i);
+  const bytes=raw||await readFont(i);
+  const data=bytes instanceof Uint8Array?bytes:new Uint8Array(bytes);
   const key=guid.replace(/-/g,'').match(/../g).reverse().map(h=>parseInt(h,16));
   // A signed desktop package can supply the final ZIP member directly.
   // Check packaged members in place. Raw preview faces are shared and must stay unmodified.
@@ -118,10 +201,17 @@ function embeddedFace(i,guid,source,cache,personal=false){
       (~documentCRC(packed)>>>0)!==header.getUint32(12,true))throw Error('内置字体校验失败，请检查软件安装。');
    return {c:~header.getUint32(8,true),method:8,size,packed};
   }
+  // Only the raw case needs a private, writable copy. A packaged member
+  // is already obfuscated. Never alter user-selected or shared preview data.
   const writable=raw?new Uint8Array(data):data;
   for(let j=0;j<32;j++)writable[j]^=key[j%16];
   return packageWriter?writable:zipPayload(writable,true);
- })();
+ })().then(member=>{
+  // Reuse immutable compressed bytes across a batch. Repeated ZIP assembly
+  // can then reference this Blob rather than snapshotting megabytes per file.
+  if(cache&&!packageWriter&&member.packed.length>=65536)member.packed=new Blob([member.packed]);
+  return member;
+ });
  if(!cache)return ready;
  fontCache[i]={source,personal,ready};
  ready.catch(()=>{if(fontCache[i]?.ready===ready)fontCache[i]=null});
@@ -179,9 +269,10 @@ return async function docx(m,nativeSong=null){
   let ref=photo&&photoIDs.get(url);
   if(!ref){
    ref=owner.length+1;
-   const png=url.startsWith('data:image/png;');
+   const binary=typeof url!=='string';
+   const png=binary?url.type==='image/png':url.startsWith('data:image/png;');
    const path='media/image'+ref+(png?'.png':'.jpeg');
-   files.push(['word/'+path,from64(url)]);owner.push([ref,'image',path]);
+   files.push(['word/'+path,binary?(url.bytes instanceof Uint8Array?url.bytes:url):from64(url)]);owner.push([ref,'image',path]);
    if(photo)photoIDs.set(url,ref);
   }
   const id=drawing=Math.max(drawing+1,ref);
@@ -189,11 +280,11 @@ return async function docx(m,nativeSong=null){
   // Every supported Office reader keeps its baseline PNG/JPEG. Newer
   // renderers can select the vector through the standard SVG extension.
   const variant=description==='维保通知底图'?'paper':description==='金钥匙标识'?'seal':
-   description==='北方物业'?(m.record?'gold':'color'):!photo&&!description&&url===logo&&ref===4?'color':'';
+   description==='北方物业'?(m.record?'gold':'color'):!photo&&!description&&url===art.logo&&ref===4?'color':'';
   let blip='<a:blip r:embed="rId'+ref+'"/>';
-  if(variant&&brandVectors?.[variant]){
+  if(variant&&art[variant]){
    const sid=owner.length+1,svg='media/'+variant+'.svg';
-   files.push(['word/'+svg,brandVectors[variant]]);owner.push([sid,'image',svg]);
+   files.push(['word/'+svg,art[variant]]);owner.push([sid,'image',svg]);
    blip='<a:blip r:embed="rId'+ref+'"><a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}">'+
     '<asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="rId'+sid+'"/>'+
     '</a:ext></a:extLst></a:blip>';
@@ -201,10 +292,10 @@ return async function docx(m,nativeSong=null){
   return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${x}" cy="${y}"/><wp:docPr id="${id}" name="图片 ${id}" descr="${description||(photo?'函件插图':'北方物业')}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="${dns}picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="Image ${id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill>${blip}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${x}" cy="${y}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
  }
  if(m.project){
-  for(const part of projectWriter(m,{fmt,p,textP,run,font,table,imageRun,liftPaper:m.liftPaper?liftPaper():null,requestLogo,recordLogos,contractImages,rels,files,links,xml,ns}))parts.push(part);
+  for(const part of projectWriter(m,{fmt,p,textP,run,font,table,imageRun,art,rels,files,links,xml,ns}))parts.push(part);
  }else{
  const fsmall=font('宋体',10);
- parts.push(p(imageRun(logo,1027430/12700,295910/12700),{line:680,auto:true,keep:true,f:fsmall,border:'<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="6" w:color="000000"/></w:pBdr>'}));
+ parts.push(p(imageRun(art.logo,1027430/12700,295910/12700),{line:680,auto:true,keep:true,f:fsmall,border:'<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="6" w:color="000000"/></w:pBdr>'}));
  parts.push(textP('工作联系函',{f:font(titleFont,44),align:'center',line:700,before:160,keep:true}));
  const tabs='<w:tabs><w:tab w:val="center" w:pos="'+Math.round(g.width/2)+'"/><w:tab w:val="right" w:pos="'+g.width+'"/></w:tabs>';
  const tab='<w:r><w:tab/></w:r>';
@@ -212,7 +303,10 @@ return async function docx(m,nativeSong=null){
  parts.push(p(meta,{line:460,keep:true,f:ftable,tabs}));
  parts.push(table(col,m.rows.map((row,i)=>row.map((s,j)=>[s.split('\n').map((t,k)=>textP(t,{marks:m.rich?.rows[i][j][k],f:ftable,align:'center',line:340})).join('')])),813));
  parts.push(p(m.subjectLines.map((s,i)=>run(s,font(titleFont,28,'bu'),m.rich?.title[i])).join('<w:r><w:br/></w:r>'),{f:font(titleFont,28,'bu'),keep:true,together:true,before:100,after:60}),textP(m.greeting,{f:bodyFont,marks:m.rich?.greeting,keep:true,together:true}));
- const body=(s,keep=false,marks)=>textP(s,{f:bodyFont,marks,indent:isHeading(s)?0:560,align:'both',keep:keep||isHeading(s),together:isHeading(s)});
+ const body=(s,keep=false,marks)=>{
+  const heading=isHeading(s);
+  return textP(s,{f:bodyFont,marks,indent:heading?0:560,align:'both',keep:keep||heading,together:heading});
+ };
  m.body.forEach((s,i)=>parts.push(body(s,i===m.body.length-1&&!m.blocks.length,m.rich?.body[i])));
  for(const [index,b] of m.blocks.entries()){
   const marks=m.rich?.blocks[index];
@@ -268,4 +362,4 @@ return async function docx(m,nativeSong=null){
  return packageWriter?packageWriter(files):zip(files);
 }
 }
-if(typeof module!=='undefined'){module.exports=makeDocx;module.exports.crc=documentCRC}
+if(typeof module!=='undefined'){module.exports=makeDocx;module.exports.crc=documentCRC;module.exports.coverage=documentCoverage;module.exports.artwork=documentArtwork}

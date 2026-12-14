@@ -1,15 +1,23 @@
 // A project document shares the archive, fonts and OOXML primitives with the original letter.
 function writeProject(m,kit){
- const {fmt,p,textP,run,font,table,imageRun,liftPaper,requestLogo,recordLogos,contractImages,rels,files,links,xml,ns}=kit;
+ const {fmt,p,textP,run,font,table,imageRun,art,rels,files,links,xml,ns}=kit;
  const parts=[],width=m.geo.width;
  let bookmarkId=10000;
  function interviewField(name,value){
   const id=++bookmarkId;
   return '<w:bookmarkStart w:id="'+id+'" w:name="LA_talk_'+name+'"/>'+value+'<w:bookmarkEnd w:id="'+id+'"/>';
  }
+ // Only properties from the current document live here. Repeated form cells
+ // and table rows usually share two or three complete Word run styles.
+ const faces=new Map();
  const face=(name,size,bold=false,color,tracking=0)=>{
-  const props=font(name,Math.round(size*2),bold?'b':'').replace('000000',color||'000000');
-  return tracking?props.replace('<w:sz ','<w:spacing w:val="'+tracking+'"/><w:sz '):props;
+  const key=name+'|'+size+'|'+(bold?1:0)+'|'+(color||'')+'|'+tracking;
+  let props=faces.get(key);if(props)return props;
+  props=font(name,Math.round(size*2),bold?'b':'');
+  if(color)props=props.replace('000000',color);
+  if(tracking)props=props.replace('<w:sz ','<w:spacing w:val="'+tracking+'"/><w:sz ');
+  if(faces.size<64)faces.set(key,props);
+  return props;
  };
  const song=(size,bold=false)=>face('宋体',size,bold);
  const titleFont=f=>fmt.faces.props(f,m.typography?.title),bodyFont=f=>fmt.faces.props(f,m.typography?.body);
@@ -31,14 +39,14 @@ function writeProject(m,kit){
  }
  if(m.liftPaper){
   const rs=[];
-  const backdrop=imageRun(liftPaper,m.geo.w/20,m.geo.h/20,rs,'维保通知底图')
+  const backdrop=imageRun(art.backdrop,m.geo.w/20,m.geo.h/20,rs,'维保通知底图')
    .replace(/<wp:inline [^>]*>/,'<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="0" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV>')
    .replace('<wp:docPr','<wp:wrapNone/><wp:docPr').replace('</wp:inline>','</wp:anchor>');
   files.push(['word/header1.xml',xml+'<w:hdr '+ns+'>'+p(backdrop,{line:20,f:song(1)})+'</w:hdr>'],['word/_rels/header1.xml.rels',rels(rs)]);
   links.push([links.length+1,'header','header1.xml']);
  }else if(m.assessment){
   const {branding,effective,code}=m.header,rs=[],small=song(10.5,true);
-  const mark=branding?imageRun(requestLogo,92,20,rs,'北方物业'):'';
+  const mark=branding?imageRun(art.request,92,20,rs,'北方物业'):'';
   const tab='<w:r><w:tab/></w:r>',tabs='<w:tabs><w:tab w:val="right" w:pos="'+(width-18)+'"/></w:tabs>';
   const border='<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="000000"/></w:pBdr>';
   const date=p(run('生效时间：'+effective,small),{align:'right',line:400,f:small});
@@ -48,7 +56,7 @@ function writeProject(m,kit){
   links.push([links.length+1,'header','header1.xml']);
  }else if(m.interview){
   const {branding,effective,title,custom,pt}=m.header,rs=[],small=song(10.5,true),large=titleFont(song(pt,true));
-  const mark=branding?imageRun(requestLogo,92,20,rs,'北方物业'):'';
+  const mark=branding?imageRun(art.request,92,20,rs,'北方物业'):'';
   const tabs='<w:tabs><w:tab w:val="right" w:pos="'+(width-18)+'"/></w:tabs>';
   const date=effective?'<w:r><w:tab/></w:r>'+interviewField('date',run('生效时间：'+effective,small)):'';
   const border='<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="2" w:color="000000"/></w:pBdr>';
@@ -59,7 +67,7 @@ function writeProject(m,kit){
   links.push([links.length+1,'header','header1.xml']);
  }else if(m.formCode){
   const {branding,title,pt,code}=m.header,rs=[];
-  const logo=branding?imageRun(requestLogo,99,22.5,rs,'北方物业'):'';
+  const logo=branding?imageRun(art.request,99,22.5,rs,'北方物业'):'';
   const small=song(10,true),tab='<w:r><w:tab/></w:r>';
   const tabs='<w:tabs><w:tab w:val="center" w:pos="'+Math.round(width/2)+'"/><w:tab w:val="right" w:pos="'+(width-14)+'"/></w:tabs>';
   const border='<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="2" w:color="000000"/></w:pBdr>';
@@ -69,10 +77,10 @@ function writeProject(m,kit){
   links.push([links.length+1,'header','header1.xml']);
  }else if(m.contract){
   const {branding,watermark,code}=m.header,rs=[],annual=m.contract==='service';
-  const mark=branding?imageRun(annual?contractImages.service:contractImages.job,annual?81:86,annual?25.5:26.25,rs,'北方物业'):'';
+  const mark=branding?imageRun(annual?art.service:art.job,annual?81:86,annual?25.5:26.25,rs,'北方物业'):'';
   // Use one floating drawing behind text in the repeating header. A normal inline picture
   // would displace the body, and adding it once per page would duplicate the image bytes.
-  const background=watermark?imageRun(contractImages.watermark,5274310/12700,7325995/12700,rs,'北方物业底纹')
+  const background=watermark?imageRun(art.watermark,5274310/12700,7325995/12700,rs,'北方物业底纹')
    .replace(/<wp:inline [^>]*>/,'<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="0" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="margin"><wp:align>center</wp:align></wp:positionH><wp:positionV relativeFrom="margin"><wp:align>center</wp:align></wp:positionV>')
    .replace('<wp:docPr','<wp:wrapNone/><wp:docPr').replace('</wp:inline>','</wp:anchor>')
    .replace(/(<a:blip r:embed="[^"]+")\/>/,'$1><a:lum bright="69998" contrast="-70001"/></a:blip>'):'';
@@ -85,7 +93,7 @@ function writeProject(m,kit){
   links.push([links.length+1,'header','header1.xml']);
  }else if(m.request){
   const {branding,code,pt}=m.header,rs=[];
-  const mark=branding?imageRun(requestLogo,97.5,24.5,rs,'北方物业'):'';
+  const mark=branding?imageRun(art.request,97.5,24.5,rs,'北方物业'):'';
   const f=face(m.family,pt,false,'808070',-12);
   const tabs='<w:tabs><w:tab w:val="right" w:pos="'+(width-12)+'"/></w:tabs>';
   const border='<w:pBdr><w:bottom w:val="single" w:sz="8" w:space="1" w:color="111111"/></w:pBdr>';
@@ -96,8 +104,8 @@ function writeProject(m,kit){
  }else if(m.record){
   const {branding,code,effective}=m.header,rs=[];
   const small=song(10.5,true),label=titleFont(song(18,true));
-  const mark=branding?imageRun(recordLogos[0],70.2,15.8,rs,'北方物业'):'';
-  const seal=branding?imageRun(recordLogos[1],15.7,15.7,rs,'金钥匙标识'):'';
+  const mark=branding?imageRun(art.record,70.2,15.8,rs,'北方物业'):'';
+  const seal=branding?imageRun(art.key,15.7,15.7,rs,'金钥匙标识'):'';
   const info=effective?body('生效时间：'+effective,small,{align:'right',line:300}):'';
   const tab='<w:r><w:tab/></w:r>';
   const name=run('会议内容记录',label);

@@ -27,7 +27,7 @@ import CryptoKit
         try fs.moveItem(at:expanded.appendingPathComponent("Payload/"+MacRelease.name),to:app)
         let target = try MacRelease.metadata(app)
         try MacRelease.inspect(app,version:target)
-        let initial = "1.6.0"
+        let initial = "1.6.1"
         try MacRelease.run("/usr/bin/plutil",["-replace","CFBundleShortVersionString","-string",initial,app.appendingPathComponent("Contents/Info.plist").path])
         try MacRelease.run("/usr/bin/codesign",["--force","--sign","-",app.path])
         let package = root.appendingPathComponent(file.lastPathComponent)
@@ -80,6 +80,35 @@ import CryptoKit
         let kept = try fs.contentsOfDirectory(at:backups,includingPropertiesForKeys:nil)
         try require(kept.count == 2 && fs.fileExists(atPath:untouched.path),"backup")
         for old in kept { try require(try MacRelease.metadata(old) == initial,"retained old") }
+        // A system installer can leave an app read-only while its parent
+        // allows replacement. A sibling fallback must survive staging cleanup.
+        let parent = root.appendingPathComponent("Shared Applications")
+        let protected = parent.appendingPathComponent(MacRelease.name)
+        let privateCopies = root.appendingPathComponent("Private backups")
+        try fs.createDirectory(at:parent,withIntermediateDirectories:false)
+        try fs.copyItem(at:untouched,to:protected)
+        try fs.setAttributes([.posixPermissions:0o555],ofItemAtPath:protected.path)
+        var retained: URL? = protected
+        defer {
+            if let old = retained {
+                try? fs.setAttributes([.posixPermissions:0o755],ofItemAtPath:old.path)
+            }
+        }
+        let protectedClient = MacRelease(installed:protected,current:initial,publicKey:publicKey)
+        try protectedClient.install(root,backupDirectory:privateCopies)
+        retained = nil
+        try MacRelease.inspect(protected,version:target)
+        let candidates = try [parent,privateCopies].flatMap {
+            try fs.contentsOfDirectory(at:$0,includingPropertiesForKeys:nil)
+        }.filter { $0.pathExtension == "backup" }
+        try require(candidates.count == 1,"retained a single protected rollback")
+        retained = candidates.first
+        try require(try MacRelease.metadata(candidates[0]) == initial,"protected rollback version")
+        let rights = try fs.attributesOfItem(atPath:candidates[0].path)[.posixPermissions] as? NSNumber
+        try require(rights?.intValue == 0o555,"preserved predecessor permissions")
+        try require(try fs.contentsOfDirectory(atPath:parent.path).allSatisfy {
+            $0 == MacRelease.name || $0.hasSuffix(".backup")
+        },"removed staging")
         print("Checked replacement \(initial) -> \(target) \(MacRelease.cpu), backup, version ordering and rejection of damaged packages.")
         if args.contains("--release") || args.contains("--online") {
             let keyURL = app.appendingPathComponent("Contents/Resources/update-ed25519.pub")

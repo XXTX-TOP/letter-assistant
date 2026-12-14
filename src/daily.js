@@ -1,7 +1,7 @@
 // One source of wording for the editable report, clipboard, Word and print preview.
 // A blank string is unknown. In particular it must never enter an arithmetic sum as zero.
 const dailyReport=(()=>{
- const {clean,dateOK,roomKey}=typeof module!=='undefined'&&module.exports?require('./letter.js'):letterTools;
+ const {clean,one,dateOK,roomKey,pastedRows}=typeof module!=='undefined'&&module.exports?require('./letter.js'):letterTools;
  const kind='户内整改日报',suffix='户内整改进度汇报';
  const sections=[
   ['一、总体整改进度',{
@@ -77,15 +77,23 @@ const dailyReport=(()=>{
  }
  function parseWork(raw){
   check(typeof raw==='string'&&raw.length<=50000,'请分批粘贴单位及工种。');
-  const lines=clean(raw).split('\n').filter(s=>s.trim()).map(s=>s.split('\t').map(v=>v.trim()));
-  if(/^(施工单位|单位)$/.test(lines[0]?.[0])&&lines[0]?.[1]==='工种'&&lines[0]?.length===4&&
-     /^(累计问题|累计|总数|问题总数)(（条）)?$/.test(lines[0][2])&&/^(累计正式销项|正式销项|已销项)(（条）)?$/.test(lines[0][3]))lines.shift();
-  check(lines.length&&lines.length<=maxRows,'请粘贴 1 至 '+maxRows+' 行单位工种数据。');
-  return lines.map((cells,i)=>{
-   const [company,trade,total,closed]=cells;
-   check(cells.length===4&&company&&trade,'第 '+(i+1)+' 行需包含单位、工种、累计问题、正式销项四列，前两列必填。');
-   return workRate({company,trade,total,closed});
-  });
+  const rows=[],limit='请粘贴 1 至 '+maxRows+' 行单位工种数据。';
+  let first=true;
+  for(const {row,at} of pastedRows(clean(raw))){
+   const [company,trade,total,closed]=row;
+   if(first){
+    first=false;
+    if(row.length===4&&/^(施工单位|单位)$/.test(company)&&trade==='工种'&&
+       /^(累计问题|累计|总数|问题总数)(（条）)?$/.test(total)&&/^(累计正式销项|正式销项|已销项)(（条）)?$/.test(closed))continue;
+   }
+   check(rows.length<maxRows,limit);
+   check(row.length===4&&company&&trade,'第 '+at+' 行需包含单位、工种、累计问题、正式销项四列，前两列必填。');
+   // Preserve the single-line fields without folding a multi-line count into a number.
+   try{rows.push(workRate({company:one(company),trade:one(trade),total,closed}))}
+   catch(e){throw Error('第 '+at+' 行'+e.message)}
+  }
+  check(rows.length,limit);
+  return rows;
  }
  // Subtotals use sums of the two counts. Never add contractor rows, urgent
  // counts or inspection events to the overall ledger.

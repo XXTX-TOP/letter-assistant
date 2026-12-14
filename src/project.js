@@ -191,7 +191,7 @@ const projectDocs=(()=>{
   }
   if(strict&&!d.daily&&!d.contract&&!d.sheet){
    check(d.title.trim(),'请填写文书标题或会议名称。');
-   check(lines(d.body).length||d.rows.some(r=>r[0].trim()),'请填写正文或工作事项。');
+   check(d.body.trim()||d.rows.some(r=>r[0].trim()),'请填写正文或工作事项。');
    check(!d.rows.some(r=>r.some(s=>s.trim())&&!r[0].trim()),'请补全明细表第一栏的内容。');
    if(isMeeting(d)||d.showDate)check(dateOK(d.date),'请填写有效日期。');
    if(isMeeting(d))check(d.venue.trim(),'请填写会议地点。');
@@ -261,7 +261,7 @@ const projectDocs=(()=>{
  function model(d,trace=false){return marks.project(d,buildModel(d),trace)}
  function buildModel(d){
   const c=config(d.kind),{geo:g,size,line,family,indent}=style(d);
-  const meeting=isMeeting(d),record=d.layout==='minutes',items=[],values=lines(d.body);
+  const meeting=isMeeting(d),record=d.layout==='minutes',items=[];
   const text=(s,field,opts={})=>{
    if(s)items.push({type:'p',text:s,field,size,line,font:family,align:'both',indent:0,before:0,after:0,...opts});
   };
@@ -320,6 +320,7 @@ const projectDocs=(()=>{
    for(const [label,k] of [['涉及范围','scope'],['时间安排','period']])if(one(d[k]))text(label+'：'+one(d[k]),k,{strong:true,indent});
   }
   const teamRows=team.read(d.kind,d.body);
+  const lastBreak=teamRows?d.body.lastIndexOf('\n'):-1;
   function paragraphs(raw,field){
    let search=0;
    for(const s of lines(raw)){
@@ -336,7 +337,7 @@ const projectDocs=(()=>{
      if(field==='body'&&teamRows){
       const summary=/^(?:\d\d:\d\d|____:____)汇总：/.test(s),group=d.kind===team.report;
       const next=s.startsWith(team.labels.next+'：');
-      const last=raw.indexOf('\n',search)===raw.lastIndexOf('\n');
+      const last=raw.indexOf('\n',search)===lastBreak;
       const written=group&&!list&&/：________$/.test(s)?s+'________________________':s;
       text(written,field,{indent:0,left:group&&!summary&&!list?size*30:0,handLines:s.includes('____'),offset,
        strong:!group||!list,bold:group&&list,before:summary?100:group&&list?80:0,
@@ -382,7 +383,11 @@ const projectDocs=(()=>{
     if(items.slice(last).reduce((n,b)=>n+b.text.length,0)>350)last=end;
     for(let j=last;j<=end;j++)items[j].keep=true;
    }
-   if(one(d.closing)&&values[values.length-1]!==one(d.closing))text(one(d.closing),'closing',{indent,keep:true,together:true});
+   const closing=one(d.closing);
+   if(closing){
+    const raw=d.body.trimEnd();
+    if(raw.slice(raw.lastIndexOf('\n')+1).trim()!==closing)text(closing,'closing',{indent,keep:true,together:true});
+   }
    const attached=lines(d.attachments);
    attached.forEach((s,i)=>text((i?'':'附件：')+(attached.length>1?(i+1)+'、':'')+s.replace(/^附件[：:]\s*/,''),'attachments',{indent,keep:i===attached.length-1}));
    if(!r&&one(d.contact))text('联系方式：'+one(d.contact),'contact',{indent,keep:true});

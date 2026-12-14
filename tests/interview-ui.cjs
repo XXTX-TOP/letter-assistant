@@ -43,6 +43,18 @@ const {pathToFileURL}=require('node:url'),path=require('node:path');
   await p.click('#toForm');await p.waitForSelector('#wordPanel',{state:'hidden'});
   saved.entries.pop(); // the unused, trailing blank card is not a recorded issue
   assert.deepEqual(await data(),saved);
+  await p.click('#wfBulk summary');
+  const header='问题及依据\t被约谈方说明\t整改要求\t责任单位或责任人\t完成时限';
+  const detail='"问题一\n问题二"\t"说明 ""甲""\n续行"\t"核对\t整改"\t"甲\n班组"\t';
+  const broken=[header,detail,'"未结束'].join('\n');
+  await p.fill('#wfPaste',broken);await p.click('#wfApplyRows');
+  assert.match(await p.innerText('#flash'),/第 6 行.*引号/);
+  assert.equal(await p.inputValue('#wfPaste'),broken);
+  assert.deepEqual(await data(),saved);
+  await p.fill('#wfPaste',[header,detail].join('\n'));await p.click('#wfApplyRows');
+  assert.deepEqual((await data()).entries,[...saved.entries,{
+   issue:'问题一\n问题二',reply:'说明 "甲"\n续行',action:'核对 整改',owner:'甲 班组',deadline:''
+  }]);
   assert.deepEqual(errors,[]);
   console.log('Offline interview entry, add/remove, Word download and editable re-import passed');
  }finally{await browser.close()}

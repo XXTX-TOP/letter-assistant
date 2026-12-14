@@ -1,42 +1,95 @@
-"""Paired, offline runs. Never open a real letter or invoke the desktop app."""
-import hashlib,json,os,platform,re,statistics,subprocess,time,zipfile
+"""Alternating runs of the native engine on synthetic documents, no desktop input."""
+import hashlib
+import json
+import os
 from pathlib import Path
+import platform
+import re
+import statistics
+import subprocess
+import time
+import zipfile
 
-if os.getenv('GITHUB_ACTIONS')!='true' or os.getenv('RUNNER_ENVIRONMENT')!='github-hosted':
+if os.getenv('GITHUB_ACTIONS') != 'true' or os.getenv('RUNNER_ENVIRONMENT') != 'github-hosted':
     raise SystemExit('Requires GitHub-hosted runners')
-folder=Path('pair').resolve()
-variants=['baseline','candidate']
-ref={}
-results=[]
+
+folder = Path('pair').resolve()
+variants = ['baseline', 'candidate']
+cases = ('letter', 'daily', 'lift')
+ref = {}
+results = []
+
+
+def timing(output):
+    # F0 and F1 can finish on separate threads, in either order. They overlap.
+    # Only top-level intervals are summed to obtain the end-to-end PDF cost.
+    stages, fonts, pdf = {}, {}, {}
+    for name, details in re.findall(r'^STAGES (\w+) ([^\r\n]+)', output, re.M):
+        fields = {key: float(v) for key, v in re.findall(r'(\w+)=([\d.]+)', details)}
+        if name in ('F0', 'F1'):
+            fonts[name] = fields
+        elif name == 'PDF':
+            pdf = fields
+        elif name in cases:
+            assert all(k in fields for k in ('model', 'layout', 'pdf', 'save'))
+            stages[name] = {**fields, 'toDisk': round(sum(fields[k] for k in ('model', 'layout', 'pdf', 'save')), 2),
+                            'fonts': fonts, 'pdfBreakdown': pdf}
+            fonts, pdf = {}, {}
+    assert set(stages) == set(cases), output[-240:]
+    return stages
+
+
 for turn in range(7):
-    for name in variants[::1 if turn%2==0 else -1]:
-        run=folder/(name+str(turn))
+    for name in variants[::1 if turn % 2 == 0 else -1]:
+        run = folder / (name + str(turn))
         run.mkdir()
-        binary=folder/(name+'.exe')
-        start=time.perf_counter()
-        process=subprocess.run([binary],cwd=run,capture_output=True,check=True,timeout=60)
-        ms=round((time.perf_counter()-start)*1000,1)
-        output=process.stdout.decode('utf8')
+        binary = folder / (name + '.exe')
+        start = time.perf_counter()
+        process = subprocess.run([binary], cwd=run, capture_output=True, check=True, timeout=60)
+        ms = round((time.perf_counter()-start)*1000, 2)
+        output = process.stdout.decode('utf8')
         assert 'Archive integrity and changed-destination checks passed' in output
-        row={'turn':turn,'variant':name,'endToEnd':ms,'exeBytes':binary.stat().st_size}
-        for typ,case,size,elapsed in re.findall(r'Native (PDF|DOCX) (\w+): (\d+) bytes, (?:\d+ pages, )?(\d+) ms',output):
-            row[case+typ]=int(elapsed)
-            row[case+typ+'Bytes']=int(size)
-        assert all(c+t in row for c in ('daily','letter','lift') for t in ('DOCX','PDF'))
-        for k in ['letter','lift','daily']:
+        row = {'turn': turn, 'variant': name, 'endToEnd': ms, 'exeBytes': binary.stat().st_size}
+        for typ, case, size, elapsed in re.findall(r'Native (PDF|DOCX) (\w+): (\d+) bytes, (?:\d+ pages, )?(\d+) ms', output):
+            row[case+typ] = int(elapsed)
+            row[case+typ+'Bytes'] = int(size)
+        assert all(c+t in row for c in cases for t in ('DOCX', 'PDF'))
+        row['stages'] = timing(output)
+        for k in cases:
+            stage = row['stages'][k]
+            if name == 'candidate':
+                assert set(stage['pdfBreakdown']) == {'collect', 'embed', 'pages'}
+                assert stage['fonts'] and all('compress' in v for v in stage['fonts'].values())
+            for metric in ('model', 'layout', 'pdf', 'save', 'toDisk'):
+                row[k+'.'+metric] = stage[metric]
             with zipfile.ZipFile(run/(k+'.docx')) as z:
-                items={part:hashlib.sha256(z.read(part)).hexdigest() for part in z.namelist()}
-                assert ref.setdefault(k,items)==items,(k,'changed Word part',name,turn)
-        print(row,flush=True)
-        if turn:results.append(row)
-stats={}
-for k in ['letterDOCX','letterPDF','endToEnd','letterDOCXBytes','exeBytes']:
-    stats[k]=[statistics.median(item[k] for item in results if item['variant']==v) for v in variants]
-    print("MEDIAN",k,*stats[k],flush=True)
-report={'platform':platform.platform(),'runner':os.getenv('RUNNER_ARCH'),'commit':os.getenv('GITHUB_SHA'),
-        'baseline':'8e9310727b8b7d75f5a0d78b5c255072557699ab','samples':results,'median':stats}
-Path('measurements.json').write_text(json.dumps(report,indent=2))
-with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as out:
-    print('6 pairs after 1 warm-up. Every DOCX part is byte-identical after extraction. Times are milliseconds.\n',file=out)
-    print('|Metric|Baseline|Candidate|\n|---|---:|---:|',file=out)
-    for key,(before,after) in stats.items():print(f'|{key}|{before}|{after}|',file=out)
+                items = {part: hashlib.sha256(z.read(part)).hexdigest() for part in z.namelist()}
+                assert ref.setdefault(k, items) == items, (k, 'changed Word part', name, turn)
+        print(row, flush=True)
+        if turn:
+            results.append(row)
+
+keys = [k+'.'+m for k in cases for m in ('model', 'layout', 'pdf', 'save', 'toDisk')]
+keys.extend(['endToEnd', 'letterDOCX', 'letterPDFBytes', 'dailyPDFBytes', 'liftPDFBytes',
+             'letterDOCXBytes', 'exeBytes'])
+stats, changes = {}, {}
+for k in keys:
+    old, new = [round(statistics.median(item[k] for item in results if item['variant'] == v), 3)
+                for v in variants]
+    stats[k] = [old, new]
+    changes[k] = None if not old else round(100*(new-old)/old, 2)
+    if k.endswith('.toDisk') and old and new > old*1.05 and new-old > 2:
+        print(f'::warning::{k} median grew from {old} to {new} ms. Inspect the paired stage timings.')
+    print('MEDIAN', k, old, new, flush=True)
+
+report = {'platform': platform.platform(), 'runner': os.getenv('RUNNER_ARCH'), 'commit': os.getenv('GITHUB_SHA'),
+          'baseline': os.environ['PAIR_BASE'], 'samples': results, 'median': stats, 'changePercent': changes}
+Path('measurements.json').write_text(json.dumps(report, indent=2))
+with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as out:
+    print('6 alternating pairs after 1 warm-up pair. Every extracted DOCX part matched.', file=out)
+    print('PDF toDisk includes model, layout, PDF generation and save. Font worker times overlap.', file=out)
+    print('Times in milliseconds. DOCX uses the older low-resolution timer. Sizes in bytes.\n', file=out)
+    print('|Metric|Baseline|Candidate|Change|\n|---|---:|---:|---:|', file=out)
+    for k, (before, after) in stats.items():
+        delta = '—' if changes[k] is None else f'{changes[k]:+.2f}%'
+        print(f'|{k}|{before}|{after}|{delta}|', file=out)

@@ -19,6 +19,12 @@ const original=prepare(manual).d;
 assert.deepEqual(prepare(original).d,original);
 console.log('Offline engine numbering, dates, validation and round-trip OK');
 const layout=require('../src/layout.js');
+assert.equal(layout.characters('甲🌲\t🌲 乙　\n'),4);
+for(const s of ['','项目整改记录','甲🌲乙爨丙','\uD83D甲\uDD00']){
+ const cursor=layout.cursor(s),chars=Array.from(s);
+ assert.equal(cursor.count,chars.length);
+ assert.deepEqual(chars.map((_,i)=>s.slice(cursor.at(i),cursor.at(i+1))),chars);
+}
 assert.equal(layout.units.emu(1440),914400);
 assert.equal(layout.units.mm(1440),25.4);
 assert.equal(layout.units.px(1440),96);

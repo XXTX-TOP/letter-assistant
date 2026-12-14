@@ -40,19 +40,20 @@ async function render(input,dir,{portable=false,blankForm=false}={}) {
   const {d,m}=blankForm?require('./project.js').emptyForm(input):prepare(input);
   const read=file=>fs.readFileSync(path.join(__dirname,file));
   const fang=d.embed&&!portable?personalFont(require('./font-library.js').get('fang')):null;
+  const fixed={logo:'logo.jpg',backdrop:'assets/lift-paper.png',request:'assets/request-brand.jpg',
+    record:'assets/record-brand.png',key:'assets/record-key.png',job:'assets/contract-job.jpg',
+    service:'assets/contract-service.jpg',watermark:'assets/contract-watermark.jpg'};
+  const art=makeDocx.artwork(m,name=>{
+    const path=fixed[name];
+    return path?{type:path.endsWith('.png')?'image/png':'image/jpeg',bytes:read(path)}:require('./assets/brand-vectors.json')[name];
+  });
   const write=makeDocx(tools,{
     inspect:entries=>pair.inspect(entries,m),
-    hasOriginalFang:()=>!!fang,
-    brandVectors:require('./assets/brand-vectors.json'),
-    liftPaper:()=>'data:image/png;base64,'+read('assets/lift-paper.png').toString('base64'),
+    art,hasOriginalFang:()=>!!fang,
     projectWriter:m.project?require('./project-docx.js'):null,
-    contractImages:m.contract?Object.fromEntries(['service','job','watermark'].filter(k=>k==='watermark'?m.header.watermark:m.header.branding&&(k==='service')===(m.contract==='service')).map(k=>[k,'data:image/jpeg;base64,'+read('assets/contract-'+k+'.jpg').toString('base64')])):null,
-    requestLogo:(m.request||m.formCode||m.interview||m.assessment)&&m.header.branding?'data:image/jpeg;base64,'+read('assets/request-brand.jpg').toString('base64'):null,
-    recordLogos:m.record?['brand','key'].map(key=>'data:image/png;base64,'+read('assets/record-'+key+'.png').toString('base64')):null,
-    logo:'data:image/jpeg;base64,'+read('logo.jpg').toString('base64'),
     extra:require('./extra.json'),footerXml:read('footer.xml').toString('utf8'),
     readExtraFont:portable?undefined:row=>row.id==='fang'?fang:personalFont(row),
-    readFont:i=>new Uint8Array(read(i?'../fonts/Song.ttf':'../fonts/LetterFang.ttf')),
+    readFont:i=>read(i?'../fonts/Song.ttf':'../fonts/LetterFang.ttf'),
   });
   const song=d.embed&&!portable?localSong():null;
   const blob=await write(m,song);

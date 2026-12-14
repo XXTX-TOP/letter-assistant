@@ -23,6 +23,11 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
     const frame=()=>new Promise(requestAnimationFrame);
     await frame();let last=performance.now(),max=0,turns=0;
     const timer=setInterval(()=>{const n=performance.now();max=Math.max(max,n-last);turns++;last=n},8);
+    const art=[],original=Worker.prototype.postMessage;
+    if(mode==='worker')Worker.prototype.postMessage=function(task,...args){
+     if(task.model)art.push(Object.keys(task.art).join(','));
+     return original.call(this,task,...args);
+    };
     const start=performance.now();
     const b=mode==='worker'?await docx(m):await writeLetter(m,null);
     const elapsed=performance.now()-start;
@@ -33,6 +38,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
      let cancelled=false;try{await pending}catch(e){cancelled=e.name==='AbortError'}
      if(!cancelled||exportThread.running)throw Error('worker did not stop');
      m.embed=false;const saved=await docx(m);if(!saved.size)throw Error('restart');
+     if(art.join('|')!=='logo,color||logo,color')throw Error('unexpected worker artwork '+art.join('|'));
+     Worker.prototype.postMessage=original;
     }
     return {mode,elapsed,max,turns,size:b.size};
    },mode);

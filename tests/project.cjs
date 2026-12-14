@@ -8,6 +8,9 @@ require('./hosted-only.cjs');
   let check=-1;
   for(const byte of data){check^=byte;for(let i=0;i<8;i++)check=(check&1?0xedb88320:0)^(check>>>1)}
   if(crc(data)!==check)throw Error('DOCX checksum mismatch '+count);
+  let partial=-1;
+  for(let i=0;i<data.length;i+=733)partial=crc(data.subarray(i,i+733),partial);
+  if(partial!==check)throw Error('DOCX incremental checksum mismatch '+count);
  }
  if((~crc(Buffer.from('123456789'))>>>0)!==0xcbf43926)throw Error('CRC32 vector mismatch');
 }
@@ -17,6 +20,29 @@ const {execFileSync}=require('node:child_process');
 const p=require('../src/project.js'),rect=require('../src/rectification.js'),work=require('../src/maintenance.js');
 const req=require('../src/request.js');
 const {prepare,render}=require('../src/engine.cjs');
+// Overlay touches each range a bounded number of times, even if two
+// heavily marked sets interleave. No timing assertion depends on the runner.
+{
+ const {overlay,format}=require('../src/marks');
+ const base=[[0,8,1,'','fang'],[10,12,2,'112233']];
+ const top=[[0,2,2,'FF0000'],[3,6,4,''],[6,11,9,'001122'],[12,14,2,'112233']];
+ const before=JSON.stringify([base,top]);
+ assert.deepEqual(overlay(base,top),[
+  [0,2,3,'FF0000','fang'],[2,3,1,'','fang'],[3,6,4,'','fang'],[6,8,9,'001122','fang'],
+  [8,11,9,'001122'],[11,14,2,'112233']
+ ]);
+ assert.equal(format('甲乙丙丁',base,s=>s,v=>'['+v+']',7),'[甲]乙丙[丁]');
+ assert.equal(JSON.stringify([base,top]),before);
+ const size=4000;
+ let touches=0;
+ const runs=(delta,flag)=>new Proxy(Array.from({length:size},(_,i)=>[3*i+delta,3*i+delta+2,flag,'']),{
+  get(a,k){if(k!=='length')touches++;return a[k]}
+ });
+ const combined=overlay(runs(0,1),runs(1,2));
+ assert.equal(combined.length,3*size);
+ assert.ok(touches<=size*8,'formatting should stay linear in range count');
+ assert.deepEqual(combined.at(-2),[3*size-2,3*size-1,3,'']);
+}
 const {groups,items,standards,layouts}=p.catalog;
 assert.equal(groups.size,12);
 assert.deepEqual(groups.get('员工考核'),['考核单','警告通知书']);

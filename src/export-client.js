@@ -2,9 +2,10 @@
 // can reuse the already-obfuscated, compressed base faces for a short batch.
 const exportThread=(()=>{
  let thread=null,job=null,counter=0,idle=0,priorSong=null;
+ const sentArt=new Set();
  const direct=m=>writeLetter(m,nativeSong);
  function stop(){
-  clearTimeout(idle);thread?.terminate();thread=null;priorSong=null;
+  clearTimeout(idle);thread?.terminate();thread=null;priorSong=null;sentArt.clear();
  }
  function cancel(){
   if(!job)return;
@@ -32,10 +33,23 @@ const exportThread=(()=>{
   if(data.error)current.reject(Error(data.error));
   else current.resolve(data.file);
  }
+ // Replace just the photo leaves for structured clone. Do not walk or copy
+ // the body, marks or other immutable model data on the editor thread.
+ function binaryPhotos(m){
+  if(!photoSources.size||typeof Blob.prototype.arrayBuffer!=='function')return m;
+  const asBinary=pic=>{
+   const blob=photoSources.get(pic.url)?.source;
+   return blob?{...pic,url:blob}:pic;
+  };
+  if(!m.project)return m.blocks?.length?{...m,blocks:m.blocks.map(b=>({...b,pics:b.pics.map(asBinary)}))}:m;
+  const line=b=>b.pics?{...b,pics:b.pics.map(p=>({...p,photo:asBinary(p.photo)}))}:b;
+  const page=b=>b.type==='sheetPage'?{...b,rows:b.rows.map(r=>({...r,cells:r.cells.map(c=>({...c,paras:c.paras.map(line)}))}))}:line(b);
+  return {...m,items:m.items.map(page)};
+ }
  function send(model){
   if(job)return Promise.reject(Error('另一份文稿正在生成，请稍候。'));
   if(typeof Worker==='undefined')return direct(model);
-  const id=++counter,task={job:id,model,originalFang:personalFonts.hasOriginalFang()};
+  const id=++counter,task={job:id,model:binaryPhotos(model),originalFang:personalFonts.hasOriginalFang()};
   return new Promise((resolve,reject)=>{
    job={id,model,resolve,reject};clearTimeout(idle);
    try{
@@ -45,12 +59,10 @@ const exportThread=(()=>{
      try{thread=new Worker(url,{name:'Office DOCX'})}finally{URL.revokeObjectURL(url)}
      thread.onmessage=receive;
      thread.onmessageerror=thread.onerror=e=>{if(thread===e.target){e.preventDefault();failed()}};
-     task.init={logo,brandVectors:{color:brandVectors.color,gold:brandVectors.gold,seal:brandVectors.seal,paper:brandVectors.paper},
-      paper:liftPaper(),requestLogo,recordLogos:[recordLogos[0],recordLogos[1]],contractImages:{...contractImages}};
     }
+    task.art=documentArtwork(model,k=>editorArt[k],sentArt);
     if(model.embed&&priorSong!==nativeSong){task.song=nativeSong;priorSong=nativeSong}
     thread.postMessage(task);
-    delete task.init;
    }catch(_){failed()}
   });
  }

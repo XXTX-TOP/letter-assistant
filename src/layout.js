@@ -55,6 +55,19 @@ const northLayout=(()=>{
   }
   return indices.subarray(0,n+1);
  }
- return Object.freeze({units,profiles,apply,page,title,positions});
+ // Most Chinese paragraphs map code points to UTF-16 offsets directly.
+ // Reuse one code path for the letter and all other template splitters.
+ function cursor(text){
+  if(!/[\ud800-\udbff][\udc00-\udfff]/.test(text))return {count:text.length,at:identity};
+  const index=positions(text);
+  return {count:index.length-1,at:i=>index[i]};
+ }
+ function identity(i){return i}
+ // Count Unicode characters without allocating an array for every glyph.
+ // The editor measures ranges in UTF-16, but displays one unit per scalar.
+ function characters(s){
+  return s.replace(/\s|[\ud800-\udbff](?=[\udc00-\udfff])/g,'').length;
+ }
+ return Object.freeze({units,profiles,apply,page,title,positions,cursor,characters});
 })();
 if(typeof module!=='undefined')module.exports=northLayout;

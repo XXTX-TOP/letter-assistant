@@ -10,15 +10,24 @@ trap 'rm -rf "$base"' EXIT
 swiftc -parse-as-library -O -target "$(uname -m)-apple-macos11.0" \
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
   packaging/Updates.swift packaging/NativeMedia.swift tests/NativeMediaTest.swift -o "$base/MediaChecks"
-"$base/MediaChecks"
+"$base/MediaChecks" "$base"
+python3 packaging/font_payload.py "$base" --verify
 swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
   packaging/NativeFiles.swift tests/NativeFilesTest.swift -o "$base/WriteChecks"
 "$base/WriteChecks"
+swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
+  -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
+  packaging/NativeFiles.swift tests/NativeTransferTest.swift -o "$base/TransferChecks"
+"$base/TransferChecks"
+swiftc -parse-as-library -O -target "$(uname -m)-apple-macos11.0" \
+  -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" \
+  packaging/VaultStore.swift tests/VaultStoreTest.swift -o "$base/VaultChecks"
+"$base/VaultChecks"
 python3 tests/native.py "$base"
 swiftc -parse-as-library -O -target "$(uname -m)-apple-macos11.0" \
   -module-cache-path "$base/cache" -framework Cocoa -framework WebKit \
-  "$base/main.swift" packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift -o "$base/NativeQA"
+  "$base/main.swift" packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift packaging/NativePeer.swift packaging/VaultStore.swift packaging/NativeVault.swift -o "$base/NativeQA"
 node - "$base" <<'JS'
 const p=require('./src/project.js'),fs=require('fs'),path=require('path');
 const {kinds,codes}=require('./src/resident.js');

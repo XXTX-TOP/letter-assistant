@@ -1,10 +1,12 @@
-name: Native Word paired comparison
+name: Native Word and PDF paired comparison
 on:
   workflow_dispatch:
   push:
     branches: ['codex/letter-win-benchmark']
 permissions:
   contents: read
+env:
+  PAIR_BASE: '74d4fe55a12e0ca1c3541ae171d3781bcece9146'
 concurrency:
   group: windows-pairs-${{ github.ref }}
   cancel-in-progress: false
@@ -22,9 +24,14 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 8e9310727b8b7d75f5a0d78b5c255072557699ab
+          ref: ${{ env.PAIR_BASE }}
           path: prior
           persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.12'
+          cache: false
+
       - name: Compile both revisions on the same build host
         run: |
           foreach ($dir in @('prior','.')) {

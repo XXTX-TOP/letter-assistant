@@ -8,6 +8,43 @@ const one=s=>clean(s).replace(/[\t\n]+/g,' ').trim();
 // Keep the original spelling and leading zeroes in the saved document.
 const roomKey=s=>String(s??'').normalize('NFKC').replace(/\s+/g,'').toLowerCase()
  .replace(/幢|栋|号楼|单元|[~～—－#]/g,'-').replace(/-+/g,'-').replace(/室$/,'');
+// Excel and WPS delimit rows with a newline but can also quote a cell
+// containing tabs, line breaks or double quotes. Keep the first physical
+// line for error messages. The ledger worker serializes this function alone.
+function* pastedRows(raw,{trim=true,keepBlank=false}={}){
+ const text=raw.replace(/^\ufeff/,'').replace(/\r\n?/g,'\n');
+ function need(ok,why){if(!ok)throw Error(why)}
+ let i=0,line=1;
+ while(i<text.length){
+  const at=line,row=[];
+  for(;;){
+   need(row.length<64,'第 '+at+' 行超过 64 列，请只复制所需列。');
+   let v='';
+   if(text[i]==='"'){
+    ++i;
+    for(;;){
+     const end=text.indexOf('"',i);
+     need(end>=0,'第 '+at+' 行有未配对的引号。');
+     const part=text.slice(i,end);
+     line+=(part.match(/\n/g)||[]).length;
+     v+=part;i=end+1;
+     if(text[i]!=='"')break;
+     ++i;v+='"';
+    }
+    need(i===text.length||text[i]==='\t'||text[i]==='\n','第 '+at+' 行的引号后有未识别的内容。');
+   }else{
+    const start=i;
+    while(i<text.length&&text[i]!=='\t'&&text[i]!=='\n')++i;
+    v=text.slice(start,i);
+   }
+   row.push(trim?v.trim():v);
+   if(text[i]!=='\t')break;
+   ++i;
+  }
+  if(keepBlank||row.some(Boolean))yield {row,at};
+  ++line;++i;
+ }
+}
 const stripSubject=s=>one(s).replace(/^主题\s*[:：]\s*/,'');
 const stripTo=s=>one(s).replace(/^致\s*[:：]\s*/,'').replace(/[：:]\s*$/,'').trim();
 const lines=s=>clean(s).split('\n').map(p=>p.trim()).filter(Boolean);
@@ -41,6 +78,9 @@ function picDimensions(b,pic,geo){
  const pair=b.pics.length===2,cell=b.kind==='point';
  return imageFit(pic,((geo.width/20-(cell?16:0))-(pair?6:0))/(pair?2:1),cell?188:(pair?244:345));
 }
+// A letter can be validated on every synchronized text change. Cache only
+// the immutable data URL, and recheck it whenever the property is replaced.
+const checkedLetterImages=new WeakMap();
 function validateDraft(d){
  letterMarks.validate(d);
  if(d?.version!==1||typeof d.sync!=='boolean'||!levels.includes(d.level)||!['both','one'].includes(d.mode)||!['auto','colon','zhi'].includes(d.salute)||!Array.isArray(d.blocks)||d.blocks.length>80)throw Error();
@@ -57,7 +97,8 @@ function validateDraft(d){
   if(!['photo','point'].includes(b.kind)||!Array.isArray(b.pics)||b.pics.length>2)throw Error();
   for(const k of ['caption','trade','drawing','place','problem','advice'])if(typeof b[k]!=='string'||b[k].length>5000)throw Error();
   for(const p of b.pics){
-   if(!Number.isInteger(p.w)||!Number.isInteger(p.h)||p.w<=0||p.h<=0||p.w>60000||p.h>60000||typeof p.url!=='string'||!/^data:image\/(png;base64,iVBORw0KGgo|jpeg;base64,\/9j\/)[a-zA-Z0-9+/]+={0,2}$/.test(p.url))throw Error();
+   if(!Number.isInteger(p.w)||!Number.isInteger(p.h)||p.w<=0||p.h<=0||p.w>60000||p.h>60000||typeof p.url!=='string'||checkedLetterImages.get(p)!==p.url&&!/^data:image\/(png;base64,iVBORw0KGgo|jpeg;base64,\/9j\/)[a-zA-Z0-9+/]+={0,2}$/.test(p.url))throw Error();
+   checkedLetterImages.set(p,p.url);
   }
  }
  if(!['standard','high','classic'].includes(d.footerMode))d.footerMode='standard';
@@ -114,5 +155,5 @@ function prepare(input) {
   check(m.subject && m.to && m.body.length && m.org.trim() && m.stem,'请填写主题、主送、正文、公司与编号前缀');
   return {d,m};
 }
-const letterTools={roomKey,clean,dateOK,one,lines,prepare,validateDraft,defaults,today,letterModel,esc,col,levels,isHeading,picDimensions};
+const letterTools={roomKey,pastedRows,clean,dateOK,one,lines,prepare,validateDraft,defaults,today,letterModel,esc,col,levels,isHeading,picDimensions};
 if(typeof module!=='undefined')module.exports=letterTools;

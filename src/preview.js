@@ -15,43 +15,89 @@ function head(m){
  <table class="offices"><colgroup>${col.map(n=>'<col style="width:'+n/93.56+'%">').join('')}</colgroup>${m.rows.map((row,i)=>'<tr>'+row.map((s,j)=>'<td>'+s.split('\n').map((t,k)=>textMarks.html(t,m.rich?.rows[i][j][k],esc)).join('<br>')+'</td>').join('')+'</tr>').join('')}</table>
  <div class="subject${m.marks?.subject?' richTitle':''}">${m.subject?m.subjectLines.map((s,i)=>m.marks?.subject?textMarks.subject(s,m.rich.title[i],esc):esc(s)).join('<br>'):'主题：<span class="dim">关于……的函</span>'}</div><div class="greeting">${textMarks.html(m.greeting,m.rich?.greeting,esc)}</div>`;
 }
-// The raw URL remains available for print. Serialize large image decodes so
-// a batch of site photographs cannot occupy all cores and memory at once.
-const photoURLs=new Map();
-let thumbnails=Promise.resolve(),usingOriginals=false;
+// A draft reload can replace every picture object while keeping the originals.
+// Share both the backing Blob and in-flight work by the exact image URL.
+const photoURLs=new Map(),photoSources=new Map(),thumbnailJobs=new Map(),thumbnailQueue=[];
+let thumbnails=Promise.resolve(),usingOriginals=false,finishThumbnails,activeThumbnails=0,exclusiveThumbnail=false;
+function photoSource(url){
+ return photoSources.get(url)?.source||thumbnailJobs.get(url)?.source||
+  new Blob([from64(url)],{type:url.startsWith('data:image/png;')?'image/png':'image/jpeg'});
+}
+function dropPhoto(pic,entry){
+ photoURLs.delete(pic);
+ if(--entry.refs)return;
+ photoSources.delete(entry.url);
+ URL.revokeObjectURL(entry.original);
+ if(entry.small)URL.revokeObjectURL(entry.small);
+ // An ongoing decode may still serve a reopened draft. Do not retain a
+ // queued original after its last consumer has gone away.
+ const at=thumbnailQueue.indexOf(thumbnailJobs.get(entry.url));
+ if(at>=0){thumbnailQueue.splice(at,1);thumbnailJobs.delete(entry.url)}
+}
+async function makeThumbnail(job){
+ const {url,source,w,h,bridge}=job,type=source.type;
+ let blob,backend,retry=false;
+ try{
+  if(bridge){
+   const answer=await bridge.postMessage({content:url.slice(url.indexOf(',')+1),png:type==='image/png',compact:job.pair});
+   if(!photoSources.has(url))return;
+   blob=new Blob([from64(answer.content)],{type});backend=answer.backend;
+  }else if(typeof createImageBitmap==='function'){
+   const ratio=1152/Math.max(w,h);
+   const width=Math.max(1,Math.round(w*ratio)),height=Math.max(1,Math.round(h*ratio));
+   const image=await createImageBitmap(source,{resizeWidth:width,resizeHeight:height,resizeQuality:'high'});
+   try{
+    if(!photoSources.has(url))return;
+    const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+    canvas.getContext('2d').drawImage(image,0,0,width,height);
+    blob=await new Promise(resolve=>canvas.toBlob(resolve,type,.84));
+    canvas.width=canvas.height=1;backend='bitmap';
+   }finally{image.close()}
+  }
+  const entry=photoSources.get(url);
+  if(!blob?.size||!entry?.refs||entry.source!==source||entry.small)return;
+  entry.small=URL.createObjectURL(blob);entry.backend=backend;
+  if(!usingOriginals)for(const img of document.images)if(img.src===entry.original)img.src=entry.small;
+ }catch(_){
+  // Even when both native requests fail, bitmap decodes stay serial.
+  retry=bridge&&photoSources.has(url);
+ }finally{
+  activeThumbnails--;exclusiveThumbnail=false;
+  if(retry){job.bridge=null;job.pair=false;thumbnailQueue.unshift(job)}
+  else thumbnailJobs.delete(url);
+  drainThumbnails();
+ }
+}
+function drainThumbnails(){
+ while(thumbnailQueue.length&&!exclusiveThumbnail&&activeThumbnails<2){
+  if(activeThumbnails&&!thumbnailQueue[0].pair)break;
+  const job=thumbnailQueue.shift();
+  activeThumbnails++;exclusiveThumbnail=!job.pair;
+  makeThumbnail(job);
+ }
+ if(!activeThumbnails&&finishThumbnails){finishThumbnails();finishThumbnails=null}
+}
 function photoURL(pic){
  let entry=photoURLs.get(pic);
+ if(entry&&entry.url!==pic.url){dropPhoto(pic,entry);entry=null}
  if(!entry){
-  const type=pic.url.startsWith('data:image/png;')?'image/png':'image/jpeg';
-  const source=new Blob([from64(pic.url)],{type});
-  entry={original:URL.createObjectURL(source),small:'',backend:''};photoURLs.set(pic,entry);
-  if(Math.max(pic.w,pic.h)>2048){
-   thumbnails=thumbnails.then(async()=>{
-    if(photoURLs.get(pic)!==entry)return;
-    const bridge=window.webkit?.messageHandlers?.photoThumbnail;
-    let blob;
-    if(bridge&&source.size<=9*1024*1024){
-     try{
-      const answer=await bridge.postMessage({content:pic.url.slice(pic.url.indexOf(',')+1),png:type==='image/png'});
-      blob=new Blob([from64('data:,'+answer.content)],{type});
-      entry.backend=answer.backend;
-     }catch(_){}
-    }
-    if(!blob&&typeof createImageBitmap==='function'&&photoURLs.get(pic)===entry){
-     const ratio=1152/Math.max(pic.w,pic.h);
-     const w=Math.max(1,Math.round(pic.w*ratio)),h=Math.max(1,Math.round(pic.h*ratio));
-     const image=await createImageBitmap(source,{resizeWidth:w,resizeHeight:h,resizeQuality:'high'});
-     try{
-      const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
-      canvas.getContext('2d').drawImage(image,0,0,w,h);
-      blob=await new Promise(resolve=>canvas.toBlob(resolve,type,.84));
-      canvas.width=canvas.height=1;entry.backend='bitmap';
-     }finally{image.close()}
-    }
-    if(!blob||!blob.size||photoURLs.get(pic)!==entry)return;
-    entry.small=URL.createObjectURL(blob);
-    if(!usingOriginals)for(const img of document.images)if(img.src===entry.original)img.src=entry.small;
-   }).catch(()=>{}); // A thumbnail is optional. Leave the original intact.
+  const {url,w,h}=pic;
+  entry=photoSources.get(url);
+  if(!entry){
+   const source=photoSource(url);
+   entry={url,source,refs:0,original:URL.createObjectURL(source),small:'',backend:''};
+   photoSources.set(url,entry);
+  }
+  entry.refs++;photoURLs.set(pic,entry);
+  if(Math.max(w,h)>2048&&!entry.small&&!thumbnailJobs.has(url)){
+   const source=entry.source,bridge=source.size<=9*1024*1024&&window.webkit?.messageHandlers?.photoThumbnail;
+   // Only offer modest JPEGs in pairs. NativeMedia rechecks hardware,
+   // encoded size and real dimensions before allowing two decoders.
+   const pair=!!bridge&&source.type==='image/jpeg'&&source.size<=4*1024*1024&&w*h<=13000000;
+   const job={url,source,w,h,bridge,pair};
+   thumbnailJobs.set(url,job);thumbnailQueue.push(job);
+   if(!finishThumbnails)thumbnails=new Promise(resolve=>{finishThumbnails=resolve});
+   drainThumbnails();
   }
  }
  return usingOriginals?entry.original:entry.small||entry.original;
@@ -60,7 +106,7 @@ function printPhotos(enabled){
  usingOriginals=enabled;
  if(!photoURLs.size)return;
  const replace=new Map();
- for(const {small,original} of photoURLs.values())if(small)replace.set(enabled?small:original,enabled?original:small);
+ for(const {small,original} of photoSources.values())if(small)replace.set(enabled?small:original,enabled?original:small);
  for(const img of $('sheets').querySelectorAll('img')){
   const src=replace.get(img.src);
   if(src)img.src=src;
@@ -71,10 +117,9 @@ window.addEventListener('afterprint',()=>printPhotos(false));
 function releasePhotos(extra=[]){
  if(!photoURLs.size)return;
  const used=new Set([...blocks.flatMap(b=>b.pics),...extra]);
- for(const [pic,entry] of photoURLs)if(!used.has(pic)){
-  URL.revokeObjectURL(entry.original);if(entry.small)URL.revokeObjectURL(entry.small);
-  photoURLs.delete(pic);
- }
+ // Adopt surviving originals before dropping their former object identities.
+ for(const pic of used)if(!photoURLs.has(pic)&&photoSources.has(pic.url))photoURL(pic);
+ for(const [pic,entry] of photoURLs)if(!used.has(pic))dropPhoto(pic,entry);
 }
 function previewBlock(b,geo,marks){
  const pics=b.pics.map(pic=>{const [w,h]=picDimensions(b,pic,geo);return `<img alt="插图" decoding="async" loading="lazy" src="${photoURL(pic)}" style="width:${w}pt;height:${h}pt">`}).join('');
@@ -88,6 +133,27 @@ function previewBlock(b,geo,marks){
 // Retain one full measurement table and the current suffix, never an edit history.
 let heights=new Map(),measuredWidth=0,bodyPlan=null,projectUI;
 function resetMetrics(){heights=new Map();measuredWidth=0;bodyPlan=null}
+// Measure independent single-root paragraphs in bounded groups. Reading the
+// first box flushes the group's layout. No height is estimated, and headings,
+// tables, pictures and page breaks are still placed by the ordinary paginator.
+function measureParagraphs(measure,known,collect){
+ let batch=new Map();
+ function finish(){
+  if(!batch.size)return;
+  measure.innerHTML=Array.from(batch.values()).join('');
+  const nodes=measure.children;
+  if(nodes.length===batch.size){
+   let index=0;
+   for(const key of batch.keys())known.set(key,nodes[index++].getBoundingClientRect().height);
+  }
+  batch.clear();
+ }
+ collect((key,value)=>{
+  if(!known.has(key)&&!heights.has(key))batch.set(key,value);
+  if(batch.size>=96)finish();
+ });
+ finish();
+}
 const frameMarkup=new WeakMap(),frameCursors=new WeakMap();
 // A body-only edit can replace the text of a single measured paragraph.
 // Only use this path when all its neighbours, offsets, page count and styles
@@ -113,7 +179,15 @@ function patchPlainParagraph(frame,before,after){
  }
  return false;
 }
-function updateSheets(pp,m,px,skip,prior,until=pp.length){
+// A length-changing insertion can converge on the old page boundary. The
+// remaining characters are identical but all their selection offsets moved.
+// Retain the actual DOM and update only its cursor positions.
+function shiftedParts(parts,by){
+ if(!by)return parts;
+ return parts.map(s=>s.startsWith('<div data-offset="')?
+  s.replace(/^<div data-offset="(\d+)"/,(_,n)=>'<div data-offset="'+(Number(n)+by)+'"'):s);
+}
+function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0){
  const root=$('sheets'),g=m.geo;
  const css=`width:${g.w*px}px;height:${g.h*px}px;padding:${(g.printTop||g.t)*px}px ${g.r*px}px ${g.b*px}px ${g.l*px}px`;
  const header=m.header&&m.project?projectPreview.header(m):'';
@@ -121,7 +195,16 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length){
  document.body.classList.toggle('landscapePaper',!!g.landscape);
  while(root.childElementCount>pp.length)root.lastElementChild.remove();
  pp.forEach((parts,i)=>{
-  if(i<skip||i>=until)return;
+  if(i<skip)return;
+  if(i>=until){
+   if(!move)return;
+   const frame=root.children[i],nodes=frameCursors.get(frame),markup=frameMarkup.get(frame);
+   if(nodes&&markup){
+    for(const node of nodes)node.dataset.offset=String(Number(node.dataset.offset)+move);
+    frameMarkup.set(frame,markup.replace(/<div data-offset="(\d+)"/g,(_,n)=>'<div data-offset="'+(Number(n)+move)+'"'));
+    return;
+   }
+  }
   const footer=m.project?projectPreview.footer(m,i+1,pp.length):`<div class="pagenum ${m.footerMode}" style="bottom:${g.footer/20+13.1}pt">第<span class="latin"> ${i+1} </span>页<span class="latin"> </span>共<span class="latin"> ${pp.length} </span>页</div>`;
   const markup=`<article class="paper" style="${css}">${header}${parts.join('')}${footer}</article>`;
   let frame=root.children[i];
@@ -203,23 +286,34 @@ function render(target,m){
   if(used+h>room)next();
   pp[pp.length-1].push(s);used+=h;
  }
+ const letterPara=(text,offset,head,marks,at=0)=>'<div '+(offset>=0?'data-offset="'+offset+'" ':'')+'class="para'+(head?' head':'')+'">'+textMarks.html(text,offset>=0?m.marks?.body:marks,esc,offset>=0?offset:at)+'</div>';
+ // Prime cold runs only. Local updates retain the checkpoints and measure
+ // just the short suffix, including its potentially fragmented last paragraph.
+ if(!prior&&m.body.length>=24&&m.body.length>heights.size&&!m.marks?.body?.length){
+  measureParagraphs(measure,nextHeights,add=>{
+   for(const s of m.body)if(s.length<=1200){
+    const html=letterPara(s,0,isHeading(s));
+    add(html.slice(html.indexOf('class=')),html);
+   }
+  });
+ }
  function para(s,reserve=0,offset=-1,marks=null){
   let start=0;
   let first=true;
   const isH=isHeading(s);
   let positions=null,index=0;
-  function split(){positions=northLayout.positions(s)}
-  const wrap=text=>'<div '+(offset>=0?'data-offset="'+offset+'" ':'')+'class="para'+(!first||isH?' head':'')+'">'+textMarks.html(text,offset>=0?m.marks?.body:marks,esc,offset>=0?offset:start)+'</div>';
-  const prefix=n=>wrap(s.slice(positions[index],positions[index+n]));
+  function split(){positions=northLayout.cursor(s)}
+  const wrap=text=>letterPara(text,offset,!first||isH,marks,start);
+  const prefix=n=>wrap(s.slice(positions.at(index),positions.at(index+n)));
   if(s.length>1200)split();
-  while(!positions||index<positions.length-1){
-   const left=positions?positions.length-index-1:0;
+  while(!positions||index<positions.count){
+   const left=positions?positions.count-index:0;
    const whole=!positions||left<=1200;
    const chunk=positions?prefix(Math.min(left,1200)):wrap(s),h=size(chunk);
    if(whole&&h+used+reserve<=room){put(chunk,h);return}
    if(isH||(whole&&h+reserve<=room&&h<=74)){next();put(chunk,h);return}
    if(!positions)split();
-   const remaining=positions.length-index-1;
+   const remaining=positions.count-index;
    if(room-used<70){next();continue}
    let a=0,b=Math.min(remaining,1200);
    while(a<b){const n=Math.ceil((a+b)/2);if(size(prefix(n))<=room-used)a=n;else b=n-1}
@@ -228,11 +322,11 @@ function render(target,m){
     let lo=0,hi=a,h0=size(prefix(a));
     while(lo<hi){const mid=(lo+hi)>>1;if(size(prefix(mid))>=h0)hi=mid;else lo=mid+1}
     if(remaining-a<19&&lo>1)a=lo-1;
-    while(a>1&&/[，。！？）】、；：”》]/.test(s[positions[index+a]]))a--;
+    while(a>1&&/[，。！？）】、；：”》]/.test(s[positions.at(index+a)]))a--;
    }
    if(!a&&used){next();continue}
    if(!a){put(chunk,h);return}
-   put(prefix(a));const length=positions[index+a]-positions[index];
+   put(prefix(a));const length=positions.at(index+a)-positions.at(index);
    if(offset>=0)offset+=length;else start+=length;index+=a;first=false;next();
   }
  }
@@ -243,28 +337,30 @@ function render(target,m){
  const end=tail.map((t,i)=>'<div class="para" data-source="'+(i||!m.closing?'attachment':'closing')+'">'+textMarks.html(t,tailMarks[i],esc)+'</div>').join('')+sig;
  if(!m.body.length)put('<div class="para dim" data-offset="0">在左侧填写正文，内容将在这里自动排版。</div>');
  const endSize=size(end);
- // Rejoin the previous pagination only when text offsets, line index, page
- // position and all layout inputs agree. Do not depend on hash equality.
+ // Rejoin only at a verified common suffix with the same line, page,
+ // vertical position and styling. Offset shifts never reuse marked text.
  let sameFrom=Infinity,reusedFrom=null;
- if(prior&&prior.noBlocks&&!blocks.length&&end===prior.end&&source.length===prior.source.length&&
+ const move=prior?source.length-prior.source.length:0;
+ if(prior&&prior.noBlocks&&!blocks.length&&end===prior.end&&(!move||!m.marks?.body?.length)&&
   m.body.length===prior.lines.length&&prior.points.length>points.length+1){
   sameFrom=source.length;
   const from=point?.offset||0;
-  while(sameFrom>from&&source.charCodeAt(sameFrom-1)===prior.source.charCodeAt(sameFrom-1))sameFrom--;
+  while(sameFrom>from&&sameFrom>move&&source.charCodeAt(sameFrom-1)===prior.source.charCodeAt(sameFrom-1-move))sameFrom--;
  }
  let searchAt=point?.searchAt??0,characters=point?.characters??0;
  for(let i=point?.index??0;i<m.body.length;i++){
   const s=m.body[i],offset=source.indexOf(s,searchAt);
   if(track&&i&&i%32===0){
    const old=searchAt>=sameFrom&&prior.points[points.length];
-   if(old&&old.index===i&&old.offset===offset&&old.searchAt===searchAt&&old.page===pp.length-1&&old.used===used){
+   if(old&&old.index===i&&old.offset+move===offset&&old.searchAt+move===searchAt&&old.page===pp.length-1&&old.used===used){
     const current=pp[old.page],delta=characters-old.characters,shift=current.length-old.count;
-    pp[old.page]=current.concat(prior.pp[old.page].slice(old.count));
+    pp[old.page]=current.concat(shiftedParts(prior.pp[old.page].slice(old.count),move));
     reusedFrom=old.page+1;
-    pp=pp.concat(prior.pp.slice(reusedFrom));
+    const tailPages=prior.pp.slice(reusedFrom);
+    pp=pp.concat(move?tailPages.map(page=>shiftedParts(page,move)):tailPages);
     for(let j=old.slot;j<prior.points.length;j++){
      const p=prior.points[j];
-     points.push({...p,characters:p.characters+delta,count:p.count+(p.page===old.page?shift:0)});
+     points.push({...p,offset:p.offset+move,searchAt:p.searchAt+move,characters:p.characters+delta,count:p.count+(p.page===old.page?shift:0)});
     }
     characters=prior.characters+delta;
     break;
@@ -272,7 +368,7 @@ function render(target,m){
    points.push({index:i,slot:points.length,offset,searchAt,characters,page:pp.length-1,count:pp[pp.length-1].length,used});
   }
   // Match the previous Array.from count, including astral characters.
-  characters+=s.replace(/\s|[\ud800-\udbff](?=[\udc00-\udfff])/g,'').length;
+  characters+=layout.characters(s);
   searchAt=offset+s.length;
   para(s,isHeading(s)?36:i===m.body.length-1&&!blocks.length&&endSize<room*.65?endSize:0,offset);
  }
@@ -294,7 +390,7 @@ function render(target,m){
  heights=nextHeights;
  // A change in the total page count also invalidates every preceding footer.
  const unchangedPages=prior&&prior.pp.length===pp.length;
- updateSheets(pp,m,px,unchangedPages&&point?point.page:0,unchangedPages?prior.pp:null,reusedFrom??pp.length);
+ updateSheets(pp,m,px,unchangedPages&&point?point.page:0,unchangedPages?prior.pp:null,reusedFrom??pp.length,move);
  bodyPlan=track?{format,header,source,lines:m.body,pp,points,characters,end,noBlocks:!blocks.length,reusedFrom,base:point||reusedFrom?prior.base:nextHeights}:null;
  zoom();desk.scrollTop=oldY;desk.scrollLeft=oldX;followInput(target);countPages();
 }

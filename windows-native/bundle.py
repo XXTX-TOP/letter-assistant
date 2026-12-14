@@ -15,14 +15,17 @@ out=root/'dist/windows-native'
 out.mkdir(exist_ok=True,parents=True)
 sys.path.insert(0, str(root/'packaging'))
 import font_payload
+import handbook
 font_payload.build(out)
+import font_metrics
+font_metrics.build(out)
 read=lambda f:f.read_text(encoding='utf-8')
 source=(here/'prefix.js').read_text(encoding='utf-8')+'\n'
 for part in ('layout','font-library','marks','letter','rectification','maintenance','request','daily','daily-ledger',
              'contract-text','contract','contract-print','resident','interview','assessment','forms','forms-layout','catalog',
-             'project','template-preset','project-docx','register','docx'):
+             'project','template-preset','project-docx','register','docx','peer-state'):
     source+=read(src/(part+'.js'))+'\n'
-source+=read(here/'model.js')
+source+=read(here/'peer.js')+'\n'+read(here/'model.js')
 for key,value in {
     'FACES':json.loads(read(src/'faces.json')),
     'ART':json.loads(read(src/'assets/brand-vectors.json')),
@@ -34,17 +37,20 @@ assert '%%FACES%%' not in source
 (out/'shared.js').write_text(source,encoding='utf-8')
 version=json.loads(read(root/'.codex-plugin/plugin.json'))['version']
 (out/'version.h').write_text('#define LA_VERSION L"'+version+'"\n',encoding='utf-8')
-resources={100:out/'shared.js',101:out/'LetterFang.deflate',102:out/'Song.deflate',103:src/'logo.jpg',
+# JS_Eval expects a terminator beyond the supplied length. Keep it inside
+# the memory-mapped RCDATA instead of copying the source in every engine.
+(out/'resource100.bin').write_bytes(source.encode('utf-8')+b'\0')
+(out/'help.txt').write_bytes(handbook.windows())
+resources={101:out/'LetterFang.deflate',102:out/'Song.deflate',103:src/'logo.jpg',
  104:src/'assets/lift-paper.png',105:src/'assets/request-brand.jpg',106:src/'assets/record-brand.png',
  107:src/'assets/record-key.png',108:src/'assets/contract-service.jpg',109:src/'assets/contract-job.jpg',
- 110:src/'assets/contract-watermark.jpg'}
+ 110:src/'assets/contract-watermark.jpg',111:out/'LetterFang.ttf.metrics',112:out/'Song.ttf.metrics',113:out/'help.txt'}
 for i,path in resources.items():
-    if i!=100:
-        shutil.copyfile(path,out/('resource'+str(i)+'.bin'))
+    shutil.copyfile(path,out/('resource'+str(i)+'.bin'))
 shutil.copyfile(root/'packaging/Letter.ico',out/'app.ico')
 numbers=version.replace('.',',')+',0'
-lines=['#pragma code_page(65001)','1 ICON "app.ico"','1 24 "application.manifest"','100 RCDATA "shared.js"']
-lines += [str(k)+' RCDATA "resource'+str(k)+'.bin"' for k in resources if k!=100]
+lines=['#pragma code_page(65001)',read(here/'peer.rc'),'1 ICON "app.ico"','1 24 "application.manifest"','100 RCDATA "resource100.bin"']
+lines += [str(k)+' RCDATA "resource'+str(k)+'.bin"' for k in resources]
 lines+=['1 VERSIONINFO','FILEVERSION '+numbers,'PRODUCTVERSION '+numbers,'FILEOS 0x40004','FILETYPE 1','BEGIN',
         ' BLOCK "StringFileInfo"',' BEGIN','  BLOCK "080404b0"','  BEGIN',
         '   VALUE "FileDescription", "项目文书助手 · Windows 原生版\\0"',

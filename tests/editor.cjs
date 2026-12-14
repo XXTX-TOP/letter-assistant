@@ -18,7 +18,7 @@ const {execFileSync}=require('node:child_process');
   page.on('dialog',async d=>{prompts.push(d.message());await d.accept()});
   await page.goto(pathToFileURL(process.argv[2]).href);
   await page.evaluate(async()=>{await songReady;await document.fonts.ready});
-  await page.evaluate(()=>{
+  await page.evaluate(async()=>{
    function check(ok,label){if(!ok)throw Error(label)}
    const data={subject:'关于进一步加强项目公共区域设施设备运行维护管理工作及开展现场检查的通知',
     date:'2026-12-13',signDate:'2025-09-10',sync:false,numberYear:'2024',numberMonth:'7',
@@ -63,6 +63,12 @@ const {execFileSync}=require('node:child_process');
    edit(change,change+2,'查验');
    check(bodyPlan.reusedFrom>0&&bodyPlan.pp.at(-1)===lastPage,'same-width edit repaginated end');
    edit(change+2,change+4,'范围');compare('rejoin first page');
+   const suffix=Array.from(sheets.querySelectorAll('.paper [data-offset]')).at(-1),initialOffset=+suffix.dataset.offset;
+   edit(change,change,'增');
+   check(bodyPlan.reusedFrom>0&&suffix.isConnected&&+suffix.dataset.offset===initialOffset+1,'insert invalidated suffix');
+   edit(change,change+1,'');
+   check(suffix.isConnected&&+suffix.dataset.offset===initialOffset,'delete invalidated suffix');
+   compare('length-changing insertion and deletion');
    const first=sheets.querySelector('.paper'),total=sheets.childElementCount;
    const base=bodyPlan.base;
    for(let i=0;i<8;i++)edit(input.value.length-1,input.value.length,i%2?'乙':'甲');
@@ -103,7 +109,9 @@ const {execFileSync}=require('node:child_process');
     pics:[{url:jpeg,w:247,h:71},{url:jpeg,w:247,h:71}]};
    blocks=[row];showBlocks();render();revision++;remember();
    check(photoURLs.size===2&&document.querySelector('.pics img').src.startsWith('blob:'),'thumbnail');
-   check(localStorage.getItem(KEY)===small&&$('state').textContent.includes('未缓存'),'quota recovery');
+   check(photoSources.size===1&&photoURLs.get(row.pics[0])===photoURLs.get(row.pics[1]),'same source decoded twice');
+   await photoDrafts.flush();
+   check(localStorage.getItem(KEY)===small&&$('state').textContent.includes('带图草稿已存本机')&&photoDrafts.active('工作联系函'),'quota recovery');
    check(validDraft(JSON.stringify(getDraft())).blocks[0].pics[1].url===jpeg,'photo loss');
   });
   async function save(button,file){
@@ -115,7 +123,12 @@ const {execFileSync}=require('node:child_process');
   await page.evaluate(async()=>{
    const canvas=document.createElement('canvas');canvas.width=2450;canvas.height=920;
    const photo={url:canvas.toDataURL('image/png'),w:canvas.width,h:canvas.height};
+   const duplicate={...photo};
+   restore({...getDraft(),blocks:[{kind:'photo',caption:'图',pics:[duplicate,photo]}]});
+   const initial=photoURLs.get(duplicate);
+   if(initial.refs!==2||photoSources.size!==1)throw Error('duplicate backing store');
    restore({...getDraft(),blocks:[{kind:'photo',caption:'图',pics:[photo]}]});
+   if(initial!==photoURLs.get(photo)||initial.refs!==1)throw Error('surviving source revoked');
    await thumbnails;
    const entry=photoURLs.get(photo),img=document.querySelector('.pics img');
    if(!entry.small||img.src!==entry.small)throw Error('missing screen thumbnail');
@@ -125,7 +138,45 @@ const {execFileSync}=require('node:child_process');
    printPhotos(false);
    if(img.src!==entry.small)throw Error('thumbnail not restored');
   });
-  await page.evaluate(()=>{restore({});if(photoURLs.size)throw Error('photo cache leaked')});
+  await page.evaluate(()=>{restore({});if(photoURLs.size||photoSources.size)throw Error('photo cache leaked')});
+  await page.evaluate(async()=>{
+   // Hold native replies to exercise release, reopening and replacement in flight.
+   const canvas=document.createElement('canvas');canvas.width=2200;canvas.height=100;
+   const ctx=canvas.getContext('2d');
+   const make=color=>{
+    ctx.fillStyle=color;ctx.fillRect(0,0,canvas.width,canvas.height);
+    return {url:canvas.toDataURL('image/jpeg'),w:canvas.width,h:canvas.height};
+   };
+   const pending=[],tick=()=>new Promise(done=>setTimeout(done,0));
+   const previous=window.webkit;
+   window.webkit={messageHandlers:{photoThumbnail:{postMessage:({content,compact})=>new Promise((done,fail)=>{
+    pending.push({compact,finish:()=>done({content,backend:'fixture'}),fail});
+   })}}};
+   try{
+    const a=make('red'),b=make('green'),c=make('blue'),large={...make('black'),w:5000,h:4000};
+    photoURL(a);
+    const source=photoURLs.get(a).source;
+    releasePhotos();
+    const again={...a};photoURL(again);
+    if(pending.length!==1||photoURLs.get(again).source!==source)throw Error('reopened source decoded twice');
+    photoURL(b);photoURL(c);photoURL(large);
+    if(pending.length!==2||pending.some(x=>!x.compact))throw Error('expected two compact jobs');
+    const old=photoURLs.get(b);
+    b.url=c.url;photoURL(b);
+    pending[1].finish();await tick();
+    if(pending.length!==3||old.small||photoURLs.get(b).small)throw Error('late reply changed replacement');
+    pending[0].finish();await tick();
+    if(pending.length!==3||!photoURLs.get(again).small)throw Error('large photo overlapped an active decode');
+    pending[2].finish();await tick();
+    if(pending.length!==4||pending[3].compact||photoURLs.get(b)!==photoURLs.get(c))throw Error('exclusive job or reuse');
+    pending[3].fail(Error('no native decoder'));await thumbnails;
+    if(photoURLs.get(large).backend!=='bitmap'||thumbnailJobs.size)throw Error('serial bitmap recovery');
+   }finally{
+    if(previous)window.webkit=previous;else delete window.webkit;
+    releasePhotos();
+   }
+   if(photoURLs.size||photoSources.size||thumbnailJobs.size)throw Error('retained sources');
+  });
   await page.setInputFiles('#load',path.join(tmp,'photo.json'));
   await page.waitForFunction(()=>document.querySelectorAll('.pics img').length===2);
   await page.evaluate(()=>{

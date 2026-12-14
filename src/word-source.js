@@ -176,8 +176,8 @@ const wordSource=(()=>{
   Object.assign(model,{tables,body,header,meta,label,salute,recognized,meeting,publicKind,sample:wordStyle.sample(paras)});
   wordForms.detect(model);
  }
- async function open(file){
-  const pkg=await wordArchive.open(file),doc=pkg.doc;
+ async function open(file,options){
+  const pkg=await wordArchive.open(file,options),doc=pkg.doc;
   const root=doc.documentElement,body=child(root,'body');
   ensure(isWord(root)&&root.localName==='document'&&body,'未找到 Word 文档正文。');
   const size=body.getElementsByTagName('*').length;

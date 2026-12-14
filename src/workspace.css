@@ -276,3 +276,25 @@ body.reading #shelfButton,body.pdfCapture #shelfButton{display:none}
 #teamParts .labelrow{margin:0}
 #teamParts output{overflow-wrap:anywhere}
 #teamParts .dailyActions .link{white-space:normal;height:auto;text-align:left}
+/* Match the controls to the writing column, including the Mac split view. */
+#docEditor #centerPicker:not([hidden]){margin-bottom:14px}
+#formatBar button[data-color] span,#formatBar label.picker:before{flex:none}
+#formatBar>button,#formatBar label.picker{white-space:nowrap}
+.byline .byAuthor{display:inline-flex;gap:10px;white-space:nowrap;font-size:12px}
+@media screen and (min-width:761px){
+ .editor{container:writing / inline-size}
+ .byline{container:credits / inline-size}
+}
+@container writing (max-width:429px){
+ #formatBar #formatClear span{display:none}
+ #formatBar>button,#formatBar label.picker{gap:4px;padding-inline:3px}
+}
+@container writing (max-width:350px){
+ #formatBar #formatBold span,#formatBar #formatUnderline span{display:none}
+}
+@container credits (max-width:494px){
+ .byline .byAuthor{order:4;flex-basis:100%;font-size:11px}
+}
+@media(max-width:760px){
+ .byline .byAuthor{order:4;justify-content:center;flex-basis:100%;font-size:11px}
+}

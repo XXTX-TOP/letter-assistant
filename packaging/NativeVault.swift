@@ -1,0 +1,159 @@
+import Cocoa
+import WebKit
+import Darwin
+
+@MainActor
+final class NativeVault:NSObject,WKScriptMessageHandlerWithReply {
+    private let page:URL
+    private let store=VaultStore()
+    private var access:VaultStore.Access?
+    private var started=false
+    private var busy=false
+    private var watch:DispatchSourceFileSystemObject?
+    private var changeNotice:DispatchWorkItem?
+    private var timeout:Task<Void,Never>?
+    private weak var view:WKWebView?
+    init(_ page:URL){self.page=page}
+
+    private func observe(_ url:URL){
+        watch?.cancel();changeNotice?.cancel();changeNotice=nil
+        let fd=open(url.path,O_EVTONLY|O_CLOEXEC|O_NOFOLLOW)
+        guard fd>=0 else {return}
+        let signal=DispatchSource.makeFileSystemObjectSource(fileDescriptor:fd,eventMask:[.write,.rename,.delete,.revoke],queue:.main)
+        signal.setCancelHandler {Darwin.close(fd)}
+        signal.setEventHandler { [weak self] in
+            guard let self,self.changeNotice==nil else {return}
+            let signal=DispatchWorkItem { [weak self] in
+                self?.changeNotice=nil
+                self?.view?.evaluateJavaScript("window.letterVault?.changed()",completionHandler:nil)
+            }
+            self.changeNotice=signal
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.35,execute:signal)
+        }
+        signal.resume()
+        watch=signal
+    }
+    private func idle(_ id:String=""){
+        timeout?.cancel();timeout=nil
+        guard !id.isEmpty else {return}
+        let session=store
+        timeout=Task {
+            try? await Task.sleep(nanoseconds:120_000_000_000)
+            if !Task.isCancelled {await session.cancel(id)}
+        }
+    }
+    func suspendTransfer(){
+        idle()
+        let session=store
+        Task {await session.cancel()}
+    }
+    func stopWatching(){watch?.cancel();watch=nil;changeNotice?.cancel();changeNotice=nil;suspendTransfer()}
+    private func info()->[String:Any] {
+        guard let a=access else {return ["connected":false]}
+        return ["connected":true,"id":a.id,"cloud":a.cloud,"remembered":a.remembered]
+    }
+    private func set(_ value:VaultStore.Access?)->[String:Any] {
+        access=value
+        if let a=value {observe(a.url)}
+        return info()
+    }
+    private func connect(_ window:NSWindow)async throws->[String:Any]{
+        guard access==nil else {throw VaultFailure.invalid}
+        let picker=NSOpenPanel()
+        picker.title="选择同步位置"
+        picker.message="选择本人的 iCloud Drive 文件夹，或已有的“工作联系函助手同步”目录。将同步全部留档及跟进依据，未留档草稿仅保存在本机。"
+        picker.prompt="选择";picker.canChooseDirectories=true;picker.canChooseFiles=false
+        picker.canCreateDirectories=true;picker.allowsMultipleSelection=false
+        let result=await withCheckedContinuation {continuation in
+            picker.beginSheetModal(for:window){continuation.resume(returning:$0)}
+        }
+        guard result == .OK,let url=picker.url else {return info()}
+        let target=try await Task.detached(priority:.userInitiated){try VaultStore.target(url)}.value
+        let alert=NSAlert()
+        alert.messageText=target.existing ? "连接已有的同步目录":"创建加密同步目录"
+        alert.informativeText=(target.existing ? "输入首次创建时设置的口令。":"请设置至少 10 个字符的口令，在其他 Mac 上通过同一口令连接。遗失后无法找回。") +
+            "\n将自动合并没有冲突的登记。任何知道口令且能写入此目录的人均可添加台账内容。仅连接自己信任的目录。\n"+target.folder.path
+        let password=NSSecureTextField(frame:.zero)
+        password.placeholderString="同步口令"
+        password.setAccessibilityLabel("同步口令")
+        let repeatPassword=NSSecureTextField(frame:.zero)
+        repeatPassword.placeholderString="再次输入口令"
+        repeatPassword.setAccessibilityLabel("再次输入口令")
+        let remember=NSButton(checkboxWithTitle:"使用本机钥匙串，启动时自动连接",target:nil,action:nil)
+        remember.state = .on
+        let view=NSView(frame:NSRect(x:0,y:0,width:330,height:target.existing ? 62:96))
+        remember.frame=NSRect(x:0,y:0,width:330,height:24)
+        password.frame=NSRect(x:0,y:view.frame.height-28,width:330,height:26)
+        view.addSubview(password)
+        if !target.existing {
+            repeatPassword.frame=NSRect(x:0,y:34,width:330,height:26)
+            view.addSubview(repeatPassword)
+        }
+        view.addSubview(remember)
+        alert.accessoryView=view
+        alert.addButton(withTitle:target.existing ? "连接并同步":"创建并同步")
+        alert.addButton(withTitle:"取消")
+        alert.window.initialFirstResponder=password
+        defer {password.stringValue="";repeatPassword.stringValue=""}
+        let response=await withCheckedContinuation {continuation in
+            alert.beginSheetModal(for:window){continuation.resume(returning:$0)}
+        }
+        guard response == .alertFirstButtonReturn else {return info()}
+        guard password.stringValue.count>=10,password.stringValue.utf8.count<=1024,
+              target.existing || password.stringValue==repeatPassword.stringValue else {throw VaultFailure.password}
+        let joined=try await store.connect(target,password:password.stringValue,remember:remember.state == .on)
+        return set(joined)
+    }
+    private func ticket(_ t:VaultStore.Ticket)->[String:Any] {
+        idle(t.id)
+        return ["id":t.id,"name":t.name,"size":t.size,"chunk":t.chunk]
+    }
+    private func perform(_ op:String,_ args:[String:Any],_ window:NSWindow)async throws->Any {
+        if op=="status" {
+            if !started {started=true;return set(try await store.resume())}
+            return info()
+        }
+        if op=="connect" {started=true;return try await connect(window)}
+        if op=="disconnect" {
+            stopWatching();access=nil
+            return ["connected":false,"forgot":await store.forget()]
+        }
+        guard access != nil else {throw VaultFailure.unavailable}
+        let id=args["id"] as? String ?? "",part=args["part"] as? Int ?? -1
+        let token=args["token"] as? String ?? "",index=args["index"] as? Bool ?? false
+        switch op {
+        case "list":
+            let delta=try await store.inventory(after:args["cursor"] as? String ?? "",force:args["force"] as? Bool ?? false)
+            return ["cursor":delta.cursor,"reset":delta.reset,"added":delta.added,"removed":delta.removed] as [String:Any]
+        case "upload":return try await store.uploadState(args["names"] as? [String] ?? [])
+        case "write":return ticket(try await store.begin(sha:token,index:index,size:args["size"] as? Int ?? 0))
+        case "open":return ticket(try await store.openFile(token,index:index))
+        case "push":
+            guard let data=args["data"] as? String else {throw VaultFailure.invalid}
+            let count=try await store.append(id,part:part,encoded:data)
+            idle(id);return count
+        case "pull":
+            let data=try await store.read(id,part:part)
+            idle((args["last"] as? Bool)==true ? "":id);return data
+        case "commit":try await store.commit(id);idle();return true
+        case "cancel":await store.cancel(id);idle();return true
+        default:throw VaultFailure.invalid
+        }
+    }
+    func userContentController(_ userContentController:WKUserContentController,
+            didReceive message:WKScriptMessage,replyHandler:@escaping (Any?,String?)->Void){
+        guard message.frameInfo.isMainFrame,let web=message.webView,let window=web.window,
+              web.url?.resolvingSymlinksInPath()==page.resolvingSymlinksInPath(),
+              let args=message.body as? [String:Any],let op=args["op"] as? String else {
+            replyHandler(nil,"Invalid source");return
+        }
+        guard !busy else {replyHandler(nil,"同步任务进行中，请稍候。");return}
+        busy=true;view=web
+        Task {
+            defer {busy=false}
+            do {replyHandler(try await perform(op,args,window),nil)}
+            catch let e as VaultFailure {replyHandler(["error":e.message,"waiting":e == .waiting],nil)}
+            catch {replyHandler(["error":"同步未完成，请检查目录权限、可用空间和云端状态。"],nil)}
+        }
+    }
+}

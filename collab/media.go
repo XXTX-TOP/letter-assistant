@@ -1,0 +1,259 @@
+package main
+
+import (
+	"bytes"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"image"
+	_ "image/jpeg"
+	_ "image/png"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// The document contains only immutable, room-local references. Never read a
+// filesystem path or fetch an arbitrary URI on behalf of another participant.
+// A 192 KiB piece maps to an integral number of unpadded base64 groups at
+// the UI boundary. The TLS socket carries only the binary payload.
+const pieceSize = 192 << 10
+const pieceHeader = 32 + 4
+const maxPhoto = 20 << 20
+
+type asset struct {
+	SHA  string `json:"sha"`
+	Size int    `json:"size"`
+	Kind string `json:"type"`
+	W    int    `json:"w"`
+	H    int    `json:"h"`
+}
+
+type manifest struct {
+	layout string
+	order  []string
+	files  map[string]asset
+}
+
+// Preserve occurrence order including empty points. Two equal pictures are
+// charged twice to the draft budget but only once to network and storage.
+func inspectAttachments(data map[string]any) (manifest, error) {
+	var result manifest
+	blocks, hasBlocks := data["blocks"]
+	sheet, _ := data["sheet"].(map[string]any)
+	photos, hasPhotos := sheet["photos"]
+	if !hasBlocks && !hasPhotos {
+		return result, nil
+	}
+	letter := data["version"] != nil
+	if hasBlocks && !letter || hasPhotos && letter {
+		return result, errAttachment
+	}
+	limit := 75 << 20
+	var layout strings.Builder
+	number := func(x any) int {
+		v, ok := x.(json.Number)
+		if !ok {
+			return -1
+		}
+		i, e := strconv.Atoi(string(v))
+		if e != nil {
+			return -1
+		}
+		return i
+	}
+	add := func(kind string, v any, count int) error {
+		pics, ok := v.([]any)
+		if !ok || len(pics) > count {
+			return errAttachment
+		}
+		layout.WriteString(kind)
+		layout.WriteByte(0)
+		for _, raw := range pics {
+			fields, ok := raw.(map[string]any)
+			if !ok || len(fields) != 5 {
+				return errAttachment
+			}
+			a := asset{Size: number(fields["size"]), W: number(fields["w"]), H: number(fields["h"])}
+			a.SHA, _ = fields["sha"].(string)
+			a.Kind, _ = fields["type"].(string)
+			if !validHex(a.SHA, 64) || a.Size < 1 || a.Size > maxPhoto || a.W < 1 || a.H < 1 || a.W > 30000 || a.H > 30000 || a.W*a.H > 45000000 || a.Kind != "jpeg" && a.Kind != "png" {
+				return errAttachment
+			}
+			// The layout fingerprint binds both the digest and its declared metadata.
+			for _, v := range []string{a.SHA, a.Kind, strconv.Itoa(a.Size), strconv.Itoa(a.W), strconv.Itoa(a.H)} {
+				layout.WriteString(v)
+				layout.WriteByte(0)
+			}
+			limit -= a.Size
+			if limit < 0 {
+				return errAttachment
+			}
+			if result.files == nil {
+				result.files = make(map[string]asset)
+			}
+			if prev, exists := result.files[a.SHA]; exists {
+				if prev != a {
+					return errAttachment
+				}
+			} else {
+				result.order = append(result.order, a.SHA)
+				result.files[a.SHA] = a
+			}
+		}
+		layout.WriteByte(1)
+		return nil
+	}
+	if hasBlocks {
+		group, ok := blocks.([]any)
+		if !ok || len(group) > 80 {
+			return result, errAttachment
+		}
+		for _, item := range group {
+			fields, ok := item.(map[string]any)
+			if !ok || len(fields) != 8 {
+				return result, errAttachment
+			}
+			kind, _ := fields["kind"].(string)
+			if kind != "point" && kind != "photo" {
+				return result, errAttachment
+			}
+			for _, field := range []string{"caption", "place", "problem", "advice", "trade", "drawing"} {
+				v, ok := fields[field].(string)
+				if !ok || len(v) > 20000 {
+					return result, errAttachment
+				}
+			}
+			if e := add(kind, fields["pics"], 2); e != nil {
+				return result, e
+			}
+		}
+	}
+	if hasPhotos {
+		limit = 70 << 20
+		if e := add("sheet", photos, 12); e != nil {
+			return result, e
+		}
+		if len(result.order) == 0 {
+			return result, nil
+		}
+	}
+	if layout.Len() > 0 {
+		result.layout = digest([]byte(layout.String()))
+	}
+	return result, nil
+}
+
+func (s *session) seed(lines <-chan command) error {
+	if !s.me.Host || s.working == nil || len(s.working.attach.order) == 0 {
+		return nil
+	}
+	timer := time.NewTimer(2 * time.Minute)
+	defer timer.Stop()
+	files := make(map[string][]byte)
+	for _, id := range s.working.attach.order {
+		a := s.working.attach.files[id]
+		data := make([]byte, a.Size)
+		for offset := 0; offset < a.Size; {
+			select {
+			case <-timer.C:
+				return errAttachment
+			case <-s.ctx.Done():
+				return errClosed
+			case c, ok := <-lines:
+				if !ok || c.Cmd == "stop" {
+					return errClosed
+				}
+				if c.Cmd != "attach" || c.Key != id || c.Offset != uint64(offset) || len(c.Body) != min(pieceSize, a.Size-offset) {
+					return errAttachment
+				}
+				offset += copy(data[offset:], c.Body)
+			}
+		}
+		if digest(data) != id {
+			return errAttachment
+		}
+		cfg, kind, e := image.DecodeConfig(bytes.NewReader(data))
+		if e != nil || kind != a.Kind || !(cfg.Width == a.W && cfg.Height == a.H || cfg.Width == a.H && cfg.Height == a.W) {
+			return errAttachment
+		}
+		files[id] = data
+	}
+	// Publish only when every declared image has arrived and was verified.
+	s.assets = files
+	return nil
+}
+
+func encodePiece(m packet) ([]byte, error) {
+	if len(m.Binary) == 0 || len(m.Binary) > pieceSize || !validHex(m.Hash, 64) || m.Base >= maxPhoto || m.Base%pieceSize != 0 {
+		return nil, errProtocol
+	}
+	n := pieceHeader + len(m.Binary)
+	frame := make([]byte, 5+n)
+	frame[0] = 2
+	binary.BigEndian.PutUint32(frame[1:], uint32(n))
+	if _, e := hex.Decode(frame[5:37], []byte(m.Hash)); e != nil {
+		return nil, errProtocol
+	}
+	binary.BigEndian.PutUint32(frame[37:], uint32(m.Base))
+	copy(frame[41:], m.Binary)
+	return frame, nil
+}
+func decodePiece(raw []byte) (packet, int, error) {
+	if len(raw) <= pieceHeader || len(raw) > pieceHeader+pieceSize {
+		return packet{}, 0, errProtocol
+	}
+	offset := uint64(binary.BigEndian.Uint32(raw[32:]))
+	if offset >= maxPhoto || offset%pieceSize != 0 {
+		return packet{}, 0, errProtocol
+	}
+	return packet{Type: "chunk", Hash: hex.EncodeToString(raw[:32]), Base: offset, Binary: raw[pieceHeader:]}, len(raw) + 5, nil
+}
+
+func (s *session) offerPiece(p *link, m packet) error {
+	b := s.assets[m.Hash]
+	if len(b) == 0 || m.Base >= uint64(len(b)) || m.Base%pieceSize != 0 {
+		return errProtocol
+	}
+	i := int(m.Base)
+	return p.send(packet{Type: "chunk", Hash: m.Hash, Base: m.Base, Binary: b[i:min(i+pieceSize, len(b))]})
+}
+func (s *session) fetch(c command) error {
+	if !s.media || s.me.Host || s.confirmed == nil {
+		return errProtocol
+	}
+	a, ok := s.confirmed.attach.files[c.Key]
+	if !ok || c.Offset >= uint64(a.Size) || c.Offset%pieceSize != 0 {
+		return errProtocol
+	}
+	p := s.activeHost()
+	if p == nil {
+		s.status()
+		return nil
+	}
+	// No read-ahead into the native view. One outstanding piece per link.
+	if p.requested != "" {
+		if p.requested == c.Key && p.offset == c.Offset {
+			return nil
+		}
+		return errProtocol
+	}
+	p.requested = c.Key
+	p.offset = c.Offset
+	if e := p.send(packet{Type: "want", Hash: c.Key, Base: c.Offset}); e != nil {
+		s.drop(p, false)
+	}
+	return nil
+}
+func (s *session) takePiece(p *link, m packet) error {
+	if !p.ready || p.requested == "" || m.Hash != p.requested || m.Base != p.offset || s.confirmed == nil {
+		return errProtocol
+	}
+	a, ok := s.confirmed.attach.files[m.Hash]
+	if !ok || m.Base >= uint64(a.Size) || len(m.Binary) != min(pieceSize, a.Size-int(m.Base)) {
+		return errProtocol
+	}
+	p.requested = ""
+	s.emit(event{"event": "chunk", "key": m.Hash, "offset": m.Base, "bytes": m.Binary})
+	return nil
+}

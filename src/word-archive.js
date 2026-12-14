@@ -13,65 +13,165 @@ const wordArchive=(()=>{
   ensure(doc.documentElement&&!doc.getElementsByTagNameNS('*','parsererror').length);
   return doc;
  }
- async function open(file){
-  const template=/\.dotx$/i.test(file.name);
-  ensure(/\.do[ct]x$/i.test(file.name),'请在 Word 或 WPS 中将 .doc、.wps 或含宏文档另存为普通 .docx 后再导入。');
-  ensure(file.size<=120*MB,'Word 文件超过 120 MB，请先压缩图片或拆分。');
-  const bytes=new Uint8Array(await file.arrayBuffer()),v=new DataView(bytes.buffer);
-  const u16=i=>v.getUint16(i,true),u32=i=>v.getUint32(i,true);
-  ensure(bytes.length>=22);
-  ensure(u32(0)!==0xe011cfd0,'文件已加密或采用旧版格式，请先用 Word 或 WPS 打开并另存为未加密的 .docx。');
-  let end=bytes.length-22;
-  for(;end>=Math.max(0,bytes.length-65557);end--){
-   if(u32(end)===0x06054b50&&end+22+u16(end+20)===bytes.length)break;
+ // Most large documents only need adjacent reads of headers and XML parts.
+ // A library import instead needs a single immutable buffer from validation
+ // through confirmation and storage. Never reopen the path for that copy.
+ async function index(file,snapshot){
+  const length=file.size;
+  ensure(length>=22);
+  const disk=!snapshot&&length>MB&&typeof file.slice==='function';
+  const resident=disk?null:new Uint8Array(await file.arrayBuffer());
+  const stats={size:length,bytes:disk?0:length,reads:disk?0:1,partial:disk};
+  const changed='原文件已变动或无法继续读取。请保留当前内容，从未改动的原件重新打开。';
+  if(resident)ensure(resident.length===length,changed);
+  // A normal Word file ends at the EOCD. Fetch just one 4 KiB window
+  // first. A comment can extend the search to 65535+22 bytes.
+  const earliest=Math.max(0,length-65557);
+  let tail,near=disk?length-4096:earliest;
+  async function get(first,last,again=false){
+   ensure(first>=0&&last>=first&&last<=length);
+   if(resident)return resident.subarray(first,last);
+   if(!again&&tail&&first>=near)return tail.subarray(first-near,last-near);
+   let data;
+   try{data=new Uint8Array(await file.slice(first,last).arrayBuffer())}catch(_){throw Error(changed)}
+   ensure(data.length===last-first,changed);
+   stats.bytes+=data.length;stats.reads++;
+   return data;
   }
-  ensure(end>=0&&u32(end)===0x06054b50);
-  const size=u16(end+10),start=u32(end+16),members=new Map(),seen=new Set();
-  ensure(!u32(end+4)&&size===u16(end+8)&&size>0&&size<=3000,unsupported);
-  ensure(start+u32(end+12)===end);
-  let pos=start,total=0;
+  const range=(first,last,visit)=>({first,last,visit});
+  async function batch(parts){
+   const groups=[];
+   for(const piece of parts.sort((a,b)=>a.first-b.first)){
+    let prev=groups[groups.length-1];
+    if(!prev||piece.first-prev.last>192||piece.last-prev.first>256*1024){
+     prev={first:piece.first,last:piece.last,pieces:[]};groups.push(prev);
+    }
+    prev.last=Math.max(prev.last,piece.last);prev.pieces.push(piece);
+   }
+   let i=0;
+   async function load(){
+    while(i<groups.length){
+     const g=groups[i++],bytes=await get(g.first,g.last);
+     for(const p of g.pieces)p.visit(bytes.subarray(p.first-g.first,p.last-g.first));
+    }
+   }
+   await Promise.all(Array.from({length:Math.min(resident?1:3,groups.length)},load));
+  }
+  const view=bytes=>new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  function findEnd(bytes){
+   const v=view(bytes);
+   for(let i=bytes.length-22;i>=0;i--){
+    if(v.getUint32(i,true)===0x06054b50&&i+22+v.getUint16(i+20,true)===bytes.length)return i;
+   }
+   return -1;
+  }
+  tail=await get(near,length);
+  let offset=findEnd(tail);
+  if(offset<0&&near>earliest){
+   const expanded=new Uint8Array(length-earliest);
+   expanded.set(await get(earliest,near));expanded.set(tail,near-earliest);
+   tail=expanded;near=earliest;offset=findEnd(tail);
+  }
+  const t=view(tail);
+  const rejectLegacy=async()=>ensure(view(await get(0,4)).getUint32(0,true)!==0xe011cfd0,
+   '文件已加密或采用旧版格式，请先用 Word 或 WPS 打开并另存为未加密的 .docx。');
+  if(offset<0){await rejectLegacy();throw Error(bad)}
+  const end=near+offset,footer=tail.subarray(offset);
+  const size=t.getUint16(offset+10,true),start=t.getUint32(offset+16,true),members=new Map(),seen=new Set();
+  ensure(!t.getUint32(offset+4,true)&&size===t.getUint16(offset+8,true)&&size>0&&size<=3000,unsupported);
+  ensure(start+t.getUint32(offset+12,true)===end);
+  const dir=await get(start,end),v=view(dir),u16=p=>v.getUint16(p,true),u32=p=>v.getUint32(p,true);
+  let pos=0,total=0;
   for(let i=0;i<size;i++){
-   ensure(pos+46<=end&&u32(pos)===0x02014b50);
+   ensure(pos+46<=dir.length&&u32(pos)===0x02014b50);
    const offset=u32(pos+42),flags=u16(pos+8),method=u16(pos+10),len=u32(pos+24),packed=u32(pos+20);
    const nameLen=u16(pos+28),next=pos+46+nameLen+u16(pos+30)+u16(pos+32);
-   ensure(next<=end&&nameLen>0&&nameLen<=2048&&offset+30<=start&&u32(offset)===0x04034b50);
-   const name=decode.decode(bytes.subarray(pos+46,pos+46+nameLen)),key=name.toLowerCase();
+   ensure(next<=dir.length&&nameLen>0&&nameLen<=2048&&offset+30+nameLen+packed<=start);
+   const name=decode.decode(dir.subarray(pos+46,pos+46+nameLen)),key=name.toLowerCase();
    ensure(!seen.has(key)&&!/(^\/|[\\:\0]|(?:^|\/)\.\.?(?:\/|$))/.test(name));
    seen.add(key);
    ensure(!(flags&0x41)&&(method===8||method===0)&&!u16(pos+34),unsupported);
-   ensure(u16(offset+6)===flags&&u16(offset+8)===method&&u16(offset+26)===nameLen);
-   const data=offset+30+nameLen+u16(offset+28);
-   ensure(data+packed<=start&&(method||len===packed)&&decode.decode(bytes.subarray(offset+30,offset+30+nameLen))===name);
    ensure((total+=len)<=200*MB&&len<=120*MB,'解压后的文档过大，请拆分后再导入。');
+   ensure(method===8||len===packed);
    ensure(!/(^|\/)(vbaproject(?:signature)?\.bin|activex\/|embeddings\/|_xmlsignatures\/)/.test(key),
     '为保留签名和嵌入对象的完整性，请用 Word 或 WPS 处理含宏、数字签名或嵌入对象的文档。');
-   members.set(name,{offset,pos,next,data,packed,method,len,crc:u32(pos+16)});
+   members.set(name,{name,offset,pos,flags,nameLen,packed,method,len,crc:u32(pos+16)});
    pos=next;
   }
-  ensure(pos===end&&members.has(part)&&members.has('[Content_Types].xml')&&members.has('_rels/.rels'));
-  let last=0;
-  for(const f of [...members.values()].sort((a,b)=>a.offset-b.offset)){
-   ensure(f.offset>=last);
-   last=f.data+f.packed;
-   // A streaming ZIP may append a descriptor, with or without the optional
-   // marker. A real CRC can equal that marker, so verify both forms.
-   if(u16(f.pos+8)&8){
-    const matches=i=>i+12<=start&&u32(i)===f.crc&&u32(i+4)===f.packed&&u32(i+8)===f.len;
-    if(last+16<=start&&u32(last)===0x08074b50&&matches(last+4))last+=16;
-    else{ensure(matches(last));last+=12}
-   }else ensure(u32(f.offset+14)===f.crc&&u32(f.offset+18)===f.packed&&u32(f.offset+22)===f.len);
-   f.after=last;
+  ensure(pos===dir.length&&members.has(part)&&members.has('[Content_Types].xml')&&members.has('_rels/.rels'));
+  const entries=[...members.values()].sort((a,b)=>a.offset-b.offset),regions=[];
+  if(entries[0].offset)await rejectLegacy();
+  await batch(entries.map((f,i)=>{
+   const a=f.offset,b=a+30+f.nameLen,limit=entries[i+1]?.offset??start;
+   ensure(b+f.packed<=limit);
+   // Protected positions are also inspected synchronously by wordTemplate.
+   const required=!resident&&(f.name==='[Content_Types].xml'||f.name.endsWith('.rels')||
+    /^word\/(?:document|numbering|settings|styles|fontTable|(?:header|footer|comments|footnotes|endnotes)[^/]*)\.xml$/i.test(f.name));
+   if(required)ensure(f.len<=(f.name.endsWith('.rels')||f.name==='[Content_Types].xml'?MB:12*MB),
+      '单个文档部件过大，请拆分或压缩后重试。');
+   // Small XML normally follows its header directly. Include it in this
+   // read. If the header carries extras, resolve the true payload below.
+   // Never speculate through media, embedded fonts or large member data.
+   const inline=required&&f.packed<=65536;
+   return range(a,inline?b+f.packed:b,bytes=>{
+    const head=bytes.subarray(0,b-a);
+    const h=view(head),word=k=>h.getUint16(k,true),long=k=>h.getUint32(k,true);
+    ensure(long(0)===0x04034b50&&word(6)===f.flags&&word(8)===f.method&&word(26)===f.nameLen);
+    ensure(decode.decode(head.subarray(30))===f.name);
+    f.data=b+word(28);f.after=f.data+f.packed;
+    ensure(f.after<=limit);
+    if(f.flags&8){
+     const from=f.after;
+     ensure(from+12<=limit);
+     regions.push(range(from,Math.min(from+16,limit),bytes=>{
+      const v=view(bytes),u=i=>v.getUint32(i,true);
+      const matches=i=>u(i)===f.crc&&u(i+4)===f.packed&&u(i+8)===f.len;
+      // CRC itself may equal the optional marker.
+      if(bytes.length>=16&&u(0)===0x08074b50&&matches(4))f.after=from+16;
+      else{ensure(matches(0));f.after=from+12}
+     }));
+    }else ensure(long(14)===f.crc&&long(18)===f.packed&&long(22)===f.len);
+    if(f.name===part||f.name==='[Content_Types].xml'){
+     if(b===f.data)f.head=head;
+     else regions.push(range(a,f.data,data=>{f.head=data}));
+    }
+    // XML needed by recognition and numbering is available synchronously
+    // once open resolves. Media is read separately on first use.
+    if(inline&&b===f.data)f.raw=bytes.subarray(b-a);
+    else if(required)regions.push(range(f.data,f.data+f.packed,data=>{f.raw=data}));
+   });
+  }));
+  await batch(regions);
+  async function verifySource(){
+   if(!disk)return;
+   const again=await get(start,length,true);
+   ensure(dir.every((v,i)=>again[i]===v)&&footer.every((v,i)=>again[i+dir.length]===v),changed);
   }
-  function read(path,limit=12*MB){
-   const f=members.get(path);
-   ensure(f);
-   ensure(f.len<=limit,'单个文档部件过大，请拆分或压缩后重试。');
-   const raw=bytes.subarray(f.data,f.data+f.packed);
-   // One extra byte catches truncated output when the stated size is too small.
+  const slice=(first,last)=>resident?resident.subarray(first,last):file.slice(first,last);
+  function unpack(f,raw){
    const out=f.method===0?raw:LetterInflate.inflateSync(raw,{out:new Uint8Array(f.len+1)});
    ensure(out.length===f.len&&crc(out)===f.crc);
    return out;
   }
+  function entry(path,limit){
+   const f=members.get(path);ensure(f);
+   ensure(f.len<=limit,'单个文档部件过大，请拆分或压缩后重试。');return f;
+  }
+  function read(path,limit=12*MB){
+   const f=entry(path,limit),bytes=f.raw||resident?.subarray(f.data,f.data+f.packed);
+   ensure(bytes);return unpack(f,bytes);
+  }
+  async function resource(path,limit=12*MB){
+   const f=entry(path,limit);
+   return unpack(f,f.raw||await get(f.data,f.data+f.packed));
+  }
+  return {members,entries,total,read,resource,slice,stats,verifySource,dir,footer,start,original:resident?.buffer};
+ }
+ async function open(file,{snapshot=false}={}){
+  const template=/\.dotx$/i.test(file.name);
+  ensure(/\.do[ct]x$/i.test(file.name),'请在 Word 或 WPS 中将 .doc、.wps 或含宏文档另存为普通 .docx 后再导入。');
+  ensure(file.size<=120*MB,'Word 文件超过 120 MB，请先压缩图片或拆分。');
+  const {members,entries,total,read,resource,slice,stats,verifySource,dir,footer,start,original}=await index(file,snapshot);
   function xmlText(path,limit){
    const bin=read(path,limit);
    if(bin[0]===255&&bin[1]===254||bin[0]===254&&bin[1]===255)
@@ -120,7 +220,7 @@ const wordArchive=(()=>{
   // Use original offsets to copy untouched members verbatim, including data
   // descriptors. Template conversion also changes the main content type.
   async function write(text,verify,asTemplate=false){
-   if(text===source&&template===asTemplate)return file;
+   if(text===source&&template===asTemplate){await verifySource();return file}
    const updates=new Map();
    if(text!==source){verify(parseXML(text));updates.set(part,text)}
    const output=asTemplate?dot:type;
@@ -130,37 +230,35 @@ const wordArchive=(()=>{
     target.setAttribute('ContentType',output+'.main+xml');
     updates.set('[Content_Types].xml',new XMLSerializer().serializeToString(copy));
    }
-   const directory=bytes.slice(start,end),tail=bytes.slice(end),b=new DataView(directory.buffer),chunks=[];
-   let cursor=0,delta=0;
-   for(const [path,f] of [...members].sort((l,r)=>l[1].offset-r[1].offset)){
-    if(delta)b.setUint32(f.pos-start+42,f.offset+delta,true);
-    if(!updates.has(path))continue;
-    const edited=encoder.encode(updates.get(path).replace(/^(<\?xml[^>]*encoding\s*=\s*["'])utf-16(?:le|be)?/i,'$1UTF-8'));
-    ensure(edited.length<=12*MB&&total+edited.length-f.len<=200*MB,'修改后的文档过大，请缩短填写内容。');
-    let compressed;
-    if(edited.length>32768&&typeof CompressionStream!=='undefined'){
-     try{
-      const stream=new Blob([edited]).stream().pipeThrough(new CompressionStream('deflate'));
-      const deflated=new Uint8Array(await new Response(stream).arrayBuffer());
-      if(deflated.length<edited.length)compressed=deflated.subarray(2,deflated.length-4);
-     }catch(_){/* Older WebKit and Firefox can store the edited part. */}
-    }
-    const head=bytes.slice(f.offset,f.data),body=compressed||edited,a=new DataView(head.buffer);
-    for(const [at,n] of [[6,u16(f.pos+8)&~14],[8,compressed?8:0],[14,crc(edited)],[18,body.length],[22,edited.length]]){
+   const directory=dir.slice(),tail=footer.slice(),b=new DataView(directory.buffer),chunks=[];
+   let cursor=0,delta=0,expanded=total;
+   for(const f of entries){
+    // f.pos is relative to the central directory. Member offsets are absolute.
+    if(delta)b.setUint32(f.pos+42,f.offset+delta,true);
+    if(!updates.has(f.name))continue;
+    const edited=encoder.encode(updates.get(f.name).replace(/^(<\?xml[^>]*encoding\s*=\s*["'])utf-16(?:le|be)?/i,'$1UTF-8'));
+    expanded+=edited.length-f.len;
+    ensure(edited.length<=(f.name===part?12*MB:MB),'修改后的文档过大，请缩短填写内容。');
+    const compressed=edited.length>32768&&await documentDeflate(edited);
+    const head=f.head.slice(),body=compressed||edited,a=new DataView(head.buffer);
+    for(const [at,n] of [[6,f.flags&~14],[8,compressed?8:0],[14,crc(edited)],[18,body.length],[22,edited.length]]){
      const set=at<14?'setUint16':'setUint32';
-     a[set](at,n,true);b[set](f.pos-start+at+2,n,true);
+     a[set](at,n,true);b[set](f.pos+at+2,n,true);
     }
-    chunks.push(bytes.subarray(cursor,f.offset),head,body);
+    if(compressed&&a.getUint16(4,true)<20){
+     a.setUint16(4,20,true);b.setUint16(f.pos+6,20,true);
+    }
+    chunks.push(slice(cursor,f.offset),head,body);
     cursor=f.after;delta+=f.data+body.length-f.after;
    }
+   ensure(expanded<=200*MB,'修改后的文档过大，请缩短填写内容。');
+   await verifySource();
    new DataView(tail.buffer).setUint32(16,start+delta,true);
-   const blob=new Blob([...chunks,bytes.subarray(cursor,start),directory,tail],{type:output});
+   const blob=new Blob([...chunks,slice(cursor,start),directory,tail],{type:output});
    ensure(blob.size<=120*MB,'生成的文件超过 120 MB，请先压缩图片或拆分。');
    return blob;
   }
-  // A saved original must be exactly the bytes inspected here, even if
-  // the source file changes while the user is confirming library import.
-  return {doc,source,write,xml,read,rels,headers,footers,template,original:bytes.buffer,paths:[...members.keys()]};
+  return {doc,source,write,xml,read,resource,rels,headers,footers,template,original,stats,paths:[...members.keys()]};
  }
  return {open,ensure};
 })();

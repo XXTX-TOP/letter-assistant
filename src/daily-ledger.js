@@ -4,52 +4,17 @@ const dailyLedger=(()=>{
  const node=typeof module!=='undefined'&&module.exports;
  const report=node?require('./daily.js'):dailyReport;
  const marks=node?require('./marks.js'):textMarks;
- const {roomKey}=node?require('./letter.js'):letterTools;
+ const {roomKey,pastedRows}=node?require('./letter.js'):letterTools;
  const headings=['问题编号','房号','销售状态','是否加急','施工单位','工种','销项状态'];
  const limit=4000000;
  // Self-contained for the offline worker. Code is fixed at build time; the
  // pasted data is passed as a message, never evaluated as source.
- function scan(raw,project,keyForRoom,required,maxLength,maxRows){
+ function scan(raw,project,keyForRoom,required,maxLength,maxRows,records=pastedRows){
   function need(ok,why){if(!ok)throw Error(why)}
   need(typeof raw==='string'&&raw.length<=maxLength,'完整台账最多 400 万字。请仅复制需要的列，勿拆成多次覆盖。');
   const key=v=>v.normalize('NFKC').replace(/\s+/g,'').toLowerCase();
   const ident=key(project);
   need(ident,'请先填写日报项目名称。');
-  const text=raw.replace(/^\ufeff/,'').replace(/\r\n?/g,'\n');
-  // Excel can quote a cell containing a newline, a literal quote or a tab.
-  // Reject broken records before producing any counts.
-  function* records(){
-   let i=0,line=1;
-   while(i<text.length){
-    const at=line,row=[];
-    for(;;){
-     need(row.length<64,'第 '+at+' 行超过 64 列，请只复制所需列。');
-     let v='';
-     if(text[i]==='"'){
-      ++i;
-      for(;;){
-       const end=text.indexOf('"',i);
-       need(end>=0,'第 '+at+' 行有未配对的引号。');
-       const part=text.slice(i,end);
-       line+=(part.match(/\n/g)||[]).length;
-       v+=part;i=end+1;
-       if(text[i]!=='"')break;
-       ++i;v+='"';
-      }
-      need(i===text.length||text[i]==='\t'||text[i]==='\n','第 '+at+' 行的引号后有未识别的内容。');
-     }else{
-      const start=i;
-      while(i<text.length&&text[i]!=='\t'&&text[i]!=='\n')++i;
-      v=text.slice(start,i);
-     }
-     row.push(v.trim());
-     if(text[i]!=='\t')break;
-     ++i;
-    }
-    if(row.some(Boolean))yield {row,at};
-    ++line;++i;
-   }
-  }
   const cols={
    id:['问题编号','问题序号','问题id','编号','报事编号','工单编号','工单号','问题单号'],
    room:['房号','户号','完整房号','楼栋房号','房间号','房屋编号','房间编号','楼栋单元房号'],
@@ -62,7 +27,7 @@ const dailyLedger=(()=>{
   };
   const byName=new Map();
   for(const [k,names]of Object.entries(cols))for(const n of names)byName.set(n,k);
-  const rows=records(),head=rows.next().value?.row.map(key),index={};
+  const rows=records(raw),head=rows.next().value?.row.map(key),index={};
   need(head,'请从 Excel 复制表头和问题明细。');
   for(const [j,name]of head.entries()){
    const k=byName.get(name);

@@ -120,7 +120,8 @@ function openDailyLedger(getDocument,accept){
   if(source.length<32000||typeof Worker==='undefined')return local();
   try{
    const code='const scan='+api.scan.toString()+';\nconst key='+letterTools.roomKey.toString()+
-    ';\nonmessage=({data:[s,p,h,n,r]})=>{try{postMessage({result:scan(s,p,key,h,n,r)})}catch(e){postMessage({error:e.message})}}';
+    ';\nconst records='+letterTools.pastedRows.toString()+
+    ';\nonmessage=({data:[s,p,h,n,r]})=>{try{postMessage({result:scan(s,p,key,h,n,r,records)})}catch(e){postMessage({error:e.message})}}';
    const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
    try{worker=new Worker(url,{name:'Daily register'})}finally{URL.revokeObjectURL(url)}
    const current=worker;

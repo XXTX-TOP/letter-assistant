@@ -33,8 +33,8 @@ const filing=(()=>{
   }).catch(error=>{connection=null;throw error});
   return connection;
  }
- async function transaction(keys,body,mode='readonly'){
-  const d=await db();
+ async function transaction(keys,body,mode='readonly',open=db){
+  const d=await open();
   return new Promise((ok,fail)=>{
    const tx=d.transaction(keys,mode);
    const get=key=>tx.objectStore(key);
@@ -51,9 +51,48 @@ const filing=(()=>{
  const read=(store,key)=>transaction([store],(s,next)=>next(s(store).get(key)));
  const summary=async()=>{const rows=await transaction(['rows'],(s,n)=>n(s('rows').index('archived').getAll()));return rows.reverse()};
  const history=id=>transaction(['log'],(s,n)=>n(s('log').getAll(IDBKeyRange.bound([id,0],[id,Number.MAX_SAFE_INTEGER]))));
- async function digest(source){
-  const bytes=await crypto.subtle.digest('SHA-256',source instanceof Uint8Array?source:await source.arrayBuffer());
+ // Small outputs stay on native Web Crypto. Serialize large digest jobs on
+ // one idle-expiring worker so that concurrent saves don't multiply buffers.
+ let hasher=null,digestChain=Promise.resolve(),digestTimer=0;
+ function stopHasher(){clearTimeout(digestTimer);hasher?.terminate();hasher=null}
+ async function smallDigest(blob){
+  const bytes=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());
   return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+ }
+ async function streamedDigest(blob){
+  clearTimeout(digestTimer);
+  if(!hasher){
+   const url=URL.createObjectURL(new Blob([$('ledgerDigestSource').textContent],{type:'text/javascript'}));
+   try{hasher=new Worker(url,{name:'存档校验'})}
+   catch(_){return smallDigest(blob)}
+   finally{URL.revokeObjectURL(url)}
+  }
+  const worker=hasher;
+  try{
+   const hex=await new Promise((ok,fail)=>{
+    worker.onmessage=e=>ok(e.data);worker.onerror=worker.onmessageerror=()=>fail(Error('校验任务未完成。'));
+    digestTimer=setTimeout(()=>fail(Error('校验超时，请检查磁盘。')),180000);
+    worker.postMessage(blob);
+   });
+   ensure(/^[0-9a-f]{64}$/.test(hex),'读取文件时发生变化，请重新选择原文件。');
+   clearTimeout(digestTimer);digestTimer=setTimeout(stopHasher,15000);
+   return hex;
+  }catch(e){stopHasher();throw e}
+  finally{worker.onmessage=worker.onerror=worker.onmessageerror=null}
+ }
+ async function digest(blob){
+  if(blob.size<=16*1024*1024||typeof Worker==='undefined')return smallDigest(blob);
+  const result=digestChain.then(()=>streamedDigest(blob));
+  digestChain=result.then(()=>undefined,()=>undefined);
+  return result;
+ }
+ // Cache only immutable preview Blobs. Always rehash persistent objects
+ // retrieved from the archive, even if their metadata matches.
+ const photoHashes=new WeakMap();
+ async function photoDigest(blob){
+  if(photoHashes.has(blob))return photoHashes.get(blob);
+  const result=digest(blob);photoHashes.set(blob,result);
+  try{return await result}catch(e){photoHashes.delete(blob);throw e}
  }
  async function checked(sha){
   const blob=await read('payload',sha);
@@ -83,10 +122,8 @@ const filing=(()=>{
   for(const url of bundle.snapshot?.pictures||[]){
    let id=seen.get(url);
    if(!id){
-    const data=from64(url);
-    id=await digest(data);
-    if(!pieces.has(id))pieces.set(id,new Blob([data],{type:url.slice(5,url.indexOf(';'))}));
-    seen.set(url,id);
+    const source=photoSource(url);
+    id=await photoDigest(source);pieces.set(id,source);seen.set(url,id);
    }
    photos.push(id);
   }
@@ -99,17 +136,23 @@ const filing=(()=>{
   });
  }
  async function draft(r){
-  const raw=await (await checked(r.draft)).text(),photos=[],seen=new Map();
+  const raw=await (await checked(r.draft)).text(),photos=[];
+  const known=new Map();
   for(const hash of r.photos){
-   if(!seen.has(hash))seen.set(hash,await url(await checked(hash)));
-   photos.push(seen.get(hash));
+   if(!known.has(hash))known.set(hash,await url(await checked(hash)));
+   photos.push(known.get(hash));
   }
+  return unpack(raw,photos);
+ }
+ function unpack(raw,photos){
+  let position=0;
   const d=JSON.parse(raw,(k,v)=>{
    if(k==='url'&&v&&typeof v==='object'){
-    ensure(Number.isInteger(v.image)&&photos[v.image],'原图引用不完整。');return photos[v.image];
+    ensure(v.image===position++&&photos[v.image],'原图引用不完整。');return photos[v.image];
    }
    return v;
   });
+  ensure(photos.length===position,'文稿照片数量不符。');
   return d?.format===projectDocs.format?projectDocs.normalize(d):validDraft(d);
  }
  function reset(){session=null}
@@ -137,8 +180,9 @@ const filing=(()=>{
   const saved=await transaction(stores,(s,next,done)=>{
    const rows=s('rows'),payload=s('payload');
    for(const [key,blob] of pieces)next(payload.getKey(key),found=>{if(found===undefined)payload.add(blob,key)});
-   next(rows.index('family').count(family),count=>{
-    r.version=count+1;
+   next(rows.index('family').getAll(family),versions=>{
+    // Restoring one archived revision can leave deliberate gaps.
+    r.version=versions.reduce((n,v)=>Math.max(n,v.version),0)+1;
     rows.add(r);
     s('log').add({item:id,step:0,at:stamp,original:r});
     done(r);
@@ -185,18 +229,33 @@ const filing=(()=>{
  }
  function beginPDF(d,m){
   const name=(m.subject||d.kind||'文稿').slice(0,70).replace(/[\\/:*?"<>|\x00-\x1f]/g,'-')+'.pdf';
-  activePDF={p:prepare(d,m,name,'PDF'),parts:[],size:0};
+  activePDF={p:prepare(d,m,name,'PDF'),parts:[],size:0,version:revision,stamp:projectUI.stamp};
  }
  function pdfData(payload,index){
   ensure(activePDF&&index===activePDF.parts.length,'PDF 分块顺序错误。');
   const bytes=from64('data:,'+payload);
   activePDF.parts.push(bytes);activePDF.size+=bytes.length;return bytes.length;
  }
- function finishPDF(success,name,bytes){
+ async function receivePDF(token,name,bytes,diskSha){
+  const item=activePDF;
+  if(!item)return true;
+  if(!/^[0-9a-f-]{36}$/i.test(token)||!/^[a-f0-9]{64}$/.test(diskSha))return false;
+  try{
+   const response=await fetch('letterfile://local/pdf/'+token,{credentials:'omit'});
+   if(!response.ok)return false;
+   const file=await response.blob();
+   if(file.type!=='application/pdf'||!bytes||bytes!==file.size)return false;
+   if(activePDF!==item)return true;
+   activePDF=null;
+   commit({...item.p,name:name||item.p.name,diskSha},file,'saved');
+   return true;
+  }catch(_){return false}
+ }
+ function finishPDF(success,name,bytes,diskSha){
   const item=activePDF;activePDF=null;
   if(!success||!item)return;
   if(bytes<=0||item.size!==bytes){notify('PDF 已保存，归档数据不完整。请保留已保存的文件。');return}
-  commit({...item.p,name:name||item.p.name},new Blob(item.parts,{type:'application/pdf'}),'saved');
+  commit({...item.p,name:name||item.p.name,diskSha},new Blob(item.parts,{type:'application/pdf'}),'saved');
  }
  async function append(id,values,expected){
   const updated=await transaction(['rows','log'],(s,next,done)=>{
@@ -217,7 +276,9 @@ const filing=(()=>{
   ensure(rules.str(meta.kind)&&rules.str(meta.title),'请填写文种和标题。');
   return commit({meta:clean,name:'',output:'历史补录',family:uuid()},null,'manual');
  }
- return {summary,history,read,checked,digest,draft,prepare,reset,resume,capture,saved,message,beginPDF,pdfData,finishPDF,manual,append,
-   transaction,dbName,stores,updateSignal,failures,retry:id=>queue(failures.get(id)),flush:()=>serial,
+ return {summary,history,read,checked,digest,photoDigest,draft,prepare,reset,resume,capture,saved,message,beginPDF,pdfData,receivePDF,finishPDF,manual,append,
+   transaction,snapshot,unpack,url,dbName,stores,updateSignal,failures,retry:id=>queue(failures.get(id)),flush:()=>serial,
+   get printing(){return !!activePDF},
+   get printChanged(){return !!activePDF&&(activePDF.version!==revision||activePDF.stamp!==projectUI.stamp)},
    get pending(){return waiting.size},get database(){return connection}};
 })();

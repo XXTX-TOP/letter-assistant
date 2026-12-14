@@ -69,10 +69,10 @@ function makeSheetFields({input,changedDoc,choose}){
  function pictures(){
   const picker=$('wfPicker'),add=$('wfAddPic');
   showPhotos();
-  add.onclick=()=>picker.click();
+  add.onclick=()=>{if(!window.letterPeers?.guard('协作时暂不添加现场照片。请先保留本机草稿并结束协作。'))picker.click()};
   picker.onchange=async()=>{
    const files=Array.from(picker.files);picker.value='';
-   if(!files.length||pending)return;
+   if(!files.length||pending||window.letterPeers?.guard('请结束协作后再更换图片。'))return;
    if(files.length+q.photos.length>api.photoCount)return notify('最多添加 '+api.photoCount+' 张图片。');
    if(files.some(f=>f.size>20*1024*1024)||files.reduce((n,f)=>n+f.size,0)+q.photos.reduce((n,f)=>n+f.url.length*.75,0)>api.photoBytes-400)
     return notify('单张照片请控制在 20 MB 内，合计不超过 70 MB。');
@@ -115,18 +115,30 @@ function makeSheetFields({input,changedDoc,choose}){
   };
   $('wfApplyRows').onclick=()=>{
    try{
-    const raw=$('wfPaste').value.replace(/\r\n?/g,'\n').split('\n').filter(s=>s.trim());
-    if(!raw.length)return notify('请粘贴制表符分隔的明细。');
-    const values=raw.map(s=>s.split('\t').map(t=>t.trim()));
-    if(values[0].join('')===Object.values(def.columns).join(''))values.shift();
-    const rows=values.map((r,i)=>{
-     if(r.length!==fields.length||r.some((s,j)=>s.length>api.limit(def,fields[j],true)))throw Error('请核对第 '+(i+1)+' 行，应有 '+fields.length+' 列且每栏在长度限制内。');
-     return Object.fromEntries(fields.map((k,j)=>[k,r[j]]));
-    });
-    const base=q.entries.slice();
+    const base=q.entries.slice(),rows=[];
     while(base.length&&!Object.values(base[base.length-1]).some(s=>s.trim()))base.pop();
-    if(!rows.length||base.length+rows.length>200)throw Error('请核对明细数量，整表最多 200 行。');
-    q.entries=base.concat(rows);
+    let first=true;
+    for(const {row,at} of letterTools.pastedRows($('wfPaste').value)){
+     if(row.length!==fields.length)throw Error('请核对第 '+at+' 行，应有 '+fields.length+' 列。');
+     if(first){
+      first=false;
+      if(fields.every((key,j)=>row[j]===def.columns[key]))continue;
+     }
+     if(base.length+rows.length>=200)throw Error('请核对明细数量，整表最多 200 行。');
+     const entry=api.entry(def);
+     fields.forEach((key,j)=>{
+      const s=def.entryMulti?.includes(key)?letterTools.clean(row[j]).replace(/\t/g,' '):letterTools.one(row[j]);
+      if(s.length>api.limit(def,key,true))throw Error('第 '+at+' 行的“'+def.columns[key]+'”超过长度限制。');
+      entry[key]=s;
+     });
+     rows.push(entry);
+    }
+    if(!rows.length)return notify('请粘贴制表符分隔的明细。');
+    // Validate the combined form (including the interview text budget) before
+    // replacing any card or discarding the user's clipboard text.
+    const entries=base.concat(rows);
+    api.normalize({...projectDocs.blank(def.kind),sheet:{entries}});
+    q.entries=entries;
     $('wfPaste').value='';$('wfBulk').open=false;tableRows();changedDoc('wfpage');notify('已追加 '+rows.length+' 行，原有内容保留。');
    }catch(e){notify(e.message)}
   };

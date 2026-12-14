@@ -173,23 +173,43 @@ projectUI=(()=>{
   special.write(d);noticeEditor.write(d);teamEditor.write(d);
   redrawRows();sync();
  }
+ let largeJob=null;
  function flush(){
   clearTimeout(saveTimer);
   if(!active()||!unwritten)return true;
   try{
    const d=api.normalize(get());
+   if(photoDrafts.large(d)){
+    if(largeJob?.stamp===stamp)return false;
+    const job=largeJob={stamp};
+    $('state').textContent='正在保存带图草稿…';
+    photoDrafts.save(d,draftShelf.title(d)).then(saved=>{
+     if(largeJob!==job||stamp!==job.stamp||!saved)return;
+     unwritten=false;$('state').textContent='带图草稿已存本机 · '+kind;
+    }).catch(e=>{
+     if(largeJob!==job||stamp!==job.stamp)return;
+     $('state').textContent='未暂存，请保存草稿';say(e);
+    }).finally(()=>{if(largeJob===job)largeJob=null});
+    return false;
+   }
+   photoDrafts.checkWriter(kind);
    if(!persist(draftKey(kind,d.contract?.type),JSON.stringify(d)))throw Error();
+   photoDrafts.clear(kind);
    unwritten=false;$('state').textContent='本机已暂存 · '+kind;return true;
   }catch(_){$('state').textContent='未暂存，请保存草稿';return false}
  }
  function canSwitch(){
-  if(!ready())return false;
+  if(!ready(true))return false;
   if(active()){
-   if(!flush()&&!confirm('本稿未能暂存。切换会丢失未保存内容，仍然切换吗？'))return false;
-  }else if(revision)remember();
+   if(!flush()&&(!ready(true)||!confirm('本稿未能暂存。切换会丢失未保存内容，仍然切换吗？')))return false;
+  }else if(revision){
+   remember();if(!ready(true))return false;
+   if(savedRevision!==revision&&!confirm('联系函未暂存，仍然切换吗？'))return false;
+  }
   return true;
  }
  function choose(name,supplied=null,discard=false,variant=''){
+  if(window.letterPeers?.guard())return false;
   if(!items.has(name))return false;
   if(name===kind&&!supplied&&!variant){browse(false);workspace.leave();return true}
   if(!discard&&!canSwitch())return false;
@@ -197,7 +217,7 @@ projectUI=(()=>{
   if(name!==original&&!d){
    const type=name===projectContract.kind?variant||savedType():'';
    if(type&&!projectContract.variants.includes(type))return false;
-   const s=read(draftKey(name,type));
+   const s=photoDrafts.observe(name)?null:read(draftKey(name,type));
    if(s){
     try{d=api.normalize(JSON.parse(s));if(d.kind!==name||type&&d.contract.type!==type)throw Error();recovered=true}
     catch(_){notify('该文种的本机草稿读取失败，请打开已保存的文件。');return false}
@@ -208,12 +228,13 @@ projectUI=(()=>{
    const current=kind===name&&(name!==projectContract.kind||get().contract?.type===d.contract?.type);
    let older;
    try{
-    if(current&&(saved||unwritten))older=api.normalize(get());
-    else if(saved)older=api.normalize(JSON.parse(saved));
+    if(current&&(saved||unwritten||photoDrafts.active(name)))older=api.normalize(get());
+    else if(saved&&!photoDrafts.active(name))older=api.normalize(JSON.parse(saved));
    }catch(_){
     if(!confirm('原草稿暂时无法读取，替换后无法找回。仍然继续吗？'))return false;
    }
    if(older&&!draftShelf.before(older,d))return false;
+   if(!current&&photoDrafts.active(name)&&!confirm('此文种有一份本机带图草稿。打开新稿后可以从最近草稿中找回上份带图稿，下一次带图暂存会将它替换。继续吗？'))return false;
   }
   cancelAnimationFrame(renderTimer);clearTimeout(saveTimer);
   workspace.leave();filing.reset();stamp++;kind=name;unwritten=!!supplied;resetMetrics();refreshPicker();
@@ -225,10 +246,16 @@ projectUI=(()=>{
   else{formatUI.forget();special?.write({})}
   persist(lastKey,kind);render();editor.scrollTop=0;$('desk').scrollTop=0;
   if(supplied)flush();
+  else if(active()){
+   const at=stamp;
+   photoDrafts.resume(kind,()=>stamp===at&&name===kind,saved=>{
+    write(saved);resetMetrics();render();unwritten=false;
+   });
+  }else resumeLetter();
   return true;
  }
  function mayReplace(name,type){
-  if(!read(draftKey(name,type))&&!(name===kind&&unwritten&&(!type||type===get().contract?.type)))return true;
+  if(!photoDrafts.active(name)&&!read(draftKey(name,type))&&!(name===kind&&unwritten&&(!type||type===get().contract?.type)))return true;
   if(type)name=projectContract.types[type].name+'合同';
   return confirm('将替换本机暂存的“'+name+'”草稿。需要保留时请先取消并保存草稿。');
  }
@@ -244,11 +271,13 @@ projectUI=(()=>{
   }catch(e){say(e);return false}
  }
  function fresh(){
+  if(window.letterPeers?.guard()||!ready(true))return;
   const type=get().contract?.type;
   if(!mayReplace(kind,type))return;
   const d=api.blank(kind);
   if(type)d.contract=projectContract.blank(type);
   if(!choose(kind,d,true))return;
+  if(unwritten)return;
   try{localStorage.removeItem(draftKey(kind,type))}catch(_){}
   $('state').textContent='本机离线处理';
   (d.sheet?$('sheetFields').querySelector('[data-sheet]'):type?$('contractFields').querySelector('[data-ct="project"]'):d.daily?$('dailyFields').querySelector('[data-daily="month"]'):$('docTitle').hidden?$('topicName'):$('docTitle')).focus();
@@ -291,8 +320,10 @@ projectUI=(()=>{
   try{
    const d=api.normalize(get()),m=api.model(d);
    reflectCenter(d);special.update(d);
-   $('docCount').textContent=Array.from((m.resident?m.items.map(i=>i.text).join(''):d.body).replace(/\s+/g,'')).length+' 字';
-    $('rowCount').textContent=d.rows.length?d.rows.length+' 行':'选填';
+   const count=layout.characters(m.resident?m.items.map(i=>i.text).join(''):d.body)+' 字';
+   const rows=d.rows.length?d.rows.length+' 行':'选填';
+   if($('docCount').textContent!==count)$('docCount').textContent=count;
+   if($('rowCount').textContent!==rows)$('rowCount').textContent=rows;
    if(warned){$('report').hidden=true;warned=false}
    return projectPreview.render(m,target);
   }catch(e){
@@ -300,6 +331,7 @@ projectUI=(()=>{
   }
  }
  function changedDoc(target){
+  window.letterPeers?.changed();
   stamp++;unwritten=true;$('report').hidden=true;$('state').textContent='正在暂存…';
   cancelAnimationFrame(renderTimer);renderTimer=requestAnimationFrame(()=>renderDoc(target));
   clearTimeout(saveTimer);saveTimer=setTimeout(flush,350);
@@ -346,10 +378,17 @@ projectUI=(()=>{
      const data=e.clipboardData?.getData('text/plain')||'';
      if(j||!data.includes('\t'))return;
      e.preventDefault();
-     const added=data.replace(/\r\n?/g,'\n').replace(/\n+$/,'').split('\n').map(s=>s.split('\t'));
-     if(added.some(a=>a.length!==3||a.some(x=>x.length>200)))return notify('请选择三个单元格列，每格最多 200 字。');
-     const replace=r.some(s=>s.trim())?0:1;
-     if(rows.length+added.length-replace>200)return notify('明细表最多 200 行。');
+     const added=[],replace=r.some(s=>s.trim())?0:1;
+     try{
+      for(const {row,at} of letterTools.pastedRows(data.replace(/[\r\n]+$/,''),{trim:false,keepBlank:true})){
+       // The three-column editor stores single-line cells, including empty ones.
+       const cells=row.map(v=>letterTools.clean(v).replace(/[\t\n]+/g,' '));
+       if(cells.length!==3||cells.some(x=>x.length>200))return notify('请核对第 '+at+' 行，需三列，每格最多 200 字。');
+       if(rows.length+added.length-replace>=200)return notify('明细表最多 200 行。');
+       added.push(cells);
+      }
+     }catch(err){return say(err)}
+     if(!added.length)return;
      formatUI.reindex('rows',i,replace,added.length);rows.splice(i,replace,...added);redrawRows();changedDoc('rows');
     };
     row.appendChild(el);
@@ -518,20 +557,55 @@ projectUI=(()=>{
    download(blob,name,'',empty?null:filing.prepare(get(),m,name,'Word'));if(!empty&&!window.webkit?.messageHandlers?.saveFile)documentCheck.record(m);flush();notify(empty?'已生成空白模板，本稿内容已保留。':m.assessment?'已生成存根和回执，请核对内容并留存签字件。':m.formCode?'已生成 '+m.formCode+'，请核对填报内容与签字栏。':m.contract?'已生成合同。请核对空白项、金额、验收条件与签署权限。':kind===dailyReport.kind?'已生成日报，未填项目保留下划线，请核对数据。':'已生成 Word，请核对日期、署名与实际分页。');
   }catch(e){say(e)}finally{btn.disabled=false;btn.innerHTML=label}
  }
+ // Remote revisions are edits of the current draft, not file imports.
+ // Keep the archive association, open sections and unfinished paste buffer.
+ function receiveEdit(d){
+  if(!active()||d.kind!==kind)throw Error('当前文种已变更。');
+  const prior=get();
+  const complex=['contract','request','job','rect','daily','sheet','rows','headers'];
+  // Picture slots are immutable for the room. Keep megabytes of data URLs
+  // out of the text comparison and preserve existing preview object URLs.
+  const comparable=(value,k)=>k==='sheet'&&value?.photos?{...value,photos:undefined}:value;
+  const layoutChanged=complex.some(k=>JSON.stringify(comparable(d[k],k))!==JSON.stringify(comparable(prior[k],k)));
+  if(layoutChanged){
+   const folded=[...form.querySelectorAll('details')].map(el=>el.open);
+   const paste=$('pasteText').value,hidden=$('paster').hidden;
+   write(d);
+   [...form.querySelectorAll('details')].forEach((el,i)=>{if(i<folded.length)el.open=folded[i]});
+   $('pasteText').value=paste;$('paster').hidden=hidden;
+  }else{
+   if(JSON.stringify(d.marks)!==JSON.stringify(prior.marks)||JSON.stringify(d.typography)!==JSON.stringify(prior.typography)||
+     Object.keys(prior.marks||{}).some(k=>textMarks.lookup(d,k)!==textMarks.lookup(prior,k)))formatUI.load(d,true);
+   for(const el of controls){
+    const k=el.dataset.doc;
+    if(d[k]===prior[k])continue;
+    if(el.type==='checkbox')el.checked=d[k];else el.value=d[k];
+   }
+   if(d.date!==prior.date)$('meetDate').value=d.date;
+   if(d.body!==prior.body||d.title!==prior.title){
+    if(api.team.is(kind))teamEditor.write(d);
+    if(kind===api.meetingNotice.kind||items.get(kind).publicNotice)noticeEditor.write(d);
+   }
+   sync();
+  }
+  changedDoc('');
+ }
  function start(){
   listProfiles();refreshPicker();
   const name=document.body.dataset.start||read(lastKey);
-  if(name&&items.has(name)&&name!==original)choose(name);
+  if(name&&items.has(name)&&name!==original)choose(name);else resumeLetter();
  }
- return {get active(){return active()},get kind(){return kind},choose,mayReplace,get,openDraft,check,fresh,save,exportWord,render:renderDoc,changeStyle:changedDoc,start,parseExternal};
+ return {get active(){return active()},get kind(){return kind},get stamp(){return stamp},get unwritten(){return unwritten},flush,choose,mayReplace,get,openDraft,receiveEdit,check,fresh,save,exportWord,render:renderDoc,changeStyle:changedDoc,start,parseExternal};
 })();
 projectUI.start();
 // A PDF renders the measured sheets, never the editor controls.
 $('printPdf').onclick=async()=>{
  if(!ready()||document.body.classList.contains('reading'))return;
+ if(filing.printing||pdfPosition)return;
  const btn=$('printPdf');btn.disabled=true;
  try{
   await songReady;if(!await personalFonts.ready(true,projectUI.active?projectUI.get():getDraft()))return;
+  const version=revision,stamp=projectUI.stamp;
   let m;
   if(projectUI.active){m=projectUI.check(true);if(!m)return}
   else{
@@ -544,13 +618,14 @@ $('printPdf').onclick=async()=>{
   const pictures=Array.from($('sheets').querySelectorAll('img'));
   for(const img of pictures)img.loading='eager';
   await Promise.all(pictures.map(img=>img.decode()));
+  if(version!==revision||stamp!==projectUI.stamp)return notify('准备打印期间文稿有改动，请核对后重新导出。');
   const bridge=window.webkit?.messageHandlers?.printDoc;
   if(bridge){
    filing.beginPDF(projectUI.active?projectUI.get():getDraft(),m);
    bridge.postMessage(m.subject);
   }
   else window.print();
- }catch(_){notify('无法准备打印，请检查预览中的图片，或在导出 Word 后再打印。')}
+ }catch(_){filing.finishPDF(false);notify('无法准备打印，请检查预览中的图片，或在导出 Word 后再打印。')}
  finally{if(!pdfPosition)printPhotos(false);document.body.classList.remove('preparingPrint');btn.disabled=false}
 };
 window.addEventListener('keydown',e=>{
@@ -562,13 +637,14 @@ window.addEventListener('keydown',e=>{
 });
 let pdfPosition;
 async function beginPDF(withDimensions=false){
- if(document.body.classList.contains('reading')||pdfPosition)return 0;
+ if(document.body.classList.contains('reading')||pdfPosition||filing.printChanged)return 0;
  const desk=$('desk'),editor=document.querySelector('.editor');
  pdfPosition=[desk.scrollLeft,desk.scrollTop,editor.scrollTop,scrollY];
  document.body.classList.add('pdfCapture');document.documentElement.classList.add('pdfCapture');
  window.scrollTo(0,0);
  printPhotos(true);
  await Promise.all([document.fonts.ready,...Array.from($('sheets').querySelectorAll('img'),img=>img.decode())]);
+ if(filing.printChanged)return 0;
  const pages=$('sheets').children;
  const [width,height]=document.body.classList.contains('requestPaper')?[516,647]:document.body.classList.contains('landscapePaper')?[842,595]:[595,842];
  for(let i=0;i<pages.length;i++){

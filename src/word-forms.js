@@ -323,11 +323,12 @@ const wordForms=(()=>{
  }
  async function readImages(m,def,image,mediaData){
   ensure(!m.media.length||def.photo&&m.media.length<=api.photoCount,keep);
-  const photos=[];
+  const photos=[],urls=new Map();
   for(const pic of m.media){
-   const item=image(m,pic);ensure(item,'图片无法完整提取，请使用原稿编辑。');
+   const item=await image(m,pic);ensure(item,'图片无法完整提取，请使用原稿编辑。');
    const {blob,w,h}=item;
-   photos.push(api.picture({url:await mediaData(blob),w,h}));
+   if(!urls.has(blob))urls.set(blob,await mediaData(blob));
+   photos.push(api.picture({url:urls.get(blob),w,h}));
   }
   return photos;
  }

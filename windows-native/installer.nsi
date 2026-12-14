@@ -61,6 +61,8 @@ Section
   SetOutPath "$INSTDIR"
   SetOverwrite on
   File "${OUTDIR}\LetterNative.exe"
+  File "${OUTDIR}\LetterPeer.exe"
+  File "${OUTDIR}\Go-LICENSE.txt"
   File "${OUTDIR}\Licenses.txt"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortCut "$SMPROGRAMS\${PRODUCT}.lnk" "$INSTDIR\LetterNative.exe" "" "$INSTDIR\LetterNative.exe" 0
@@ -79,6 +81,8 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\${PRODUCT}.lnk"
   Delete "$DESKTOP\${PRODUCT}.lnk"
   Delete "$INSTDIR\LetterNative.exe"
+  Delete "$INSTDIR\LetterPeer.exe"
+  Delete "$INSTDIR\Go-LICENSE.txt"
   Delete "$INSTDIR\Licenses.txt"
   Delete "$INSTDIR\Uninstall.exe"
   DeleteRegKey HKCU "${REMOVEKEY}"

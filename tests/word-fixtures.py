@@ -4,7 +4,7 @@ from pathlib import Path
 from posixpath import dirname, join, normpath
 import sys
 from xml.etree import ElementTree as xml
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZipFile, ZIP_DEFLATED, ZIP_STORED, ZipInfo
 
 root = Path(sys.argv[1])
 part = 'word/document.xml'
@@ -21,15 +21,34 @@ def write(name, entries):
 
     buf = Stream()
     with ZipFile(buf, 'w', ZIP_DEFLATED) as z:
-        z.comment = b'test'
+        z.comment = b'z'*65535 if name=='ranges.docx' else b'test'
         for key, value in entries.items():
-            z.writestr(key, value)
+            if name=='ranges.docx' and key in (part, '[Content_Types].xml'):
+                # Both members edited during template conversion have extra
+                # fields and data descriptors. Keep a large image unopened.
+                if key==part:
+                    z.writestr('word/media/spare.jpeg',b'x'*(3*1024*1024),compress_type=ZIP_STORED)
+                meta=ZipInfo(key)
+                meta.extra=bytes.fromhex('fe ca 02 00 77 77')
+                z.writestr(meta,value,compress_type=ZIP_DEFLATED)
+            else:
+                z.writestr(key, value)
     (root / name).write_bytes(buf.getvalue())
 
 
 def make():
     with ZipFile(root / 'letter.docx') as doc:
         items = {n: doc.read(n) for n in doc.namelist()}
+    # The sample intentionally reuses one image at three points. The
+    # independent letterhead carries its own vector alternative.
+    rels = {v.get('Id'): v.get('Target') for v in xml.fromstring(items['word/_rels/document.xml.rels'])}
+    tree=xml.fromstring(items[part])
+    draws=list(tree.iter(w+'drawing'))
+    targets=[rels[v.get('{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed')]
+             for v in tree.iter('{http://schemas.openxmlformats.org/drawingml/2006/main}blip')]
+    assert len(draws)==len(targets)==4 and len(set(targets))==2 and len(set(targets[1:]))==1
+    assert len({e.get('id') for e in tree.iter('{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}docPr')})==4
+    assert len([k for k in items if k.endswith('.jpeg')])==2
     raw = items[part].decode()
     # Keep the real drawing, styles, footer and relationship part. Split text over three runs.
     p = '<w:p><w:pPr><w:spacing w:line="360" w:lineRule="auto"/></w:pPr>' \
@@ -55,6 +74,7 @@ def make():
         '<w:r><w:rPr><w:u w:val="single"/></w:rPr><w:t>处理</w:t></w:r><w:r><w:t>✅</w:t></w:r></w:p>'
     write('selection.docx',{**items,part:raw.replace('<w:body>','<w:body>'+selection,1)})
     write('compressed.docx', items)
+    write('ranges.docx', items)
     write('blocked.docx', {**items, 'word/vbaProject.bin': b'test marker'})
     write('locked.docx', {**items, 'word/settings.xml': '<w:settings xmlns:w="'+w[1:-1]+'"><w:documentProtection w:enforcement="1"/></w:settings>'})
     write('invalid.docx', {**items, part: '<doc>'})
@@ -63,7 +83,12 @@ def make():
     write('unsafe-path.docx', {**items, '../test': b'marker'})
     rels = 'word/_rels/document.xml.rels'
     write('external.docx', {**items, rels: items[rels].replace(b'Target="media/', b'TargetMode="External" Target="https://example.org/images/')})
-    broken=bytearray((root/'letter.docx').read_bytes())
+    # Corrupt a stored member explicitly. The application may compress XML.
+    data=BytesIO()
+    with ZipFile(data,'w',ZIP_STORED) as z:
+        for name,body in items.items():
+            z.writestr(name,body)
+    broken=bytearray(data.getvalue())
     broken[broken.index(b'<w:body>')+3]=ord('B')
     (root/'crc.docx').write_bytes(broken)
     (root/'short.docx').write_bytes(broken[:100])
@@ -118,6 +143,8 @@ def verify():
         assert ''.join(a.itertext()).replace('21日','22日')==''.join(b.itertext())
         assert '2025年11月22日' in ''.join(b.itertext())
         assert [xml.tostring(r) for r in a.iter(w+'rPr')]==[xml.tostring(r) for r in b.iter(w+'rPr')]
+    partial=compare('ranges.docx','ranges-revised.docx')
+    assert '分段读取后的修订' in ''.join(partial.itertext())
     doc = compare('sample.docx','edited.docx')
     ps=list(doc.find(w+'body').findall(w+'p'))
     assert len(ps)==6

@@ -12,3 +12,11 @@ shasum -a 256 inflate.js
 ```
 
 本次产物的 SHA-256 为 `7b01278e7df0c7d92d226c40713435d45bfd245b547b7e6a472f8b8a14ae45c8`。
+
+## 大文件摘要
+
+在隔离工作线程里按需加载 [js-sha256 1.1.0](https://github.com/emn178/js-sha256)，作者 Chen, Yi-Cyuan，随附 [MIT 许可](sha256-LICENSE.txt)。直接取 npm 发行包中的 `package/build/sha256.min.js` 和 `package/LICENSE.txt`，没有执行任何安装脚本。编辑器运行时无需联网。重新获取时先核对包的完整性，再核对构建脚本中的文件摘要。
+
+- `js-sha256-1.1.0.tgz` 的 SRI 为 `sha512-1RbCPZbbTi4BuTGrbREOz/AvAuLFcKowsALy9LhBrRMmlTMiNSwA1MwcqYbCFfVg6rvbFwJ/qqJlw8aBz3S9oA==`。
+- 对应上游提交为 `0f3bc529d45a5b9580462506f4bdd5d3eb84942e`。
+- 组件只用于流式文件校验。设备身份、传输加密及更新验签各自使用系统或平台标准库。

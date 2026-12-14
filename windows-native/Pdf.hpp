@@ -14,6 +14,11 @@ inline String hex(WORD v){
     static const char digits[]="0123456789ABCDEF";
     return String{digits[v>>12],digits[(v>>8)&15],digits[(v>>4)&15],digits[v&15]};
 }
+inline String unicodeHex(uint32_t code){
+    if(code<65536)return hex(WORD(code));
+    code-=65536;
+    return hex(WORD(0xd800+(code>>10)))+hex(WORD(0xdc00+(code&1023)));
+}
 inline String ref(int id){return to_string(id)+" 0 R";}
 inline String flate(const uint8_t* p,size_t n){
     mz_ulong cap=mz_compressBound(mz_ulong(n));
@@ -42,7 +47,8 @@ inline Bytes subset(const Bytes& source,const std::vector<WORD>& glyphs){
 }
 
 struct Face {
-    std::map<wchar_t,int> width;
+    struct Symbol{ WORD cid=0,advance=0; };
+    std::map<uint32_t,Symbol> chars;
     int id=0;
 };
 class Writer {
@@ -61,7 +67,11 @@ class Writer {
     }
     int object(const String& part){int id=allocate();put(id,part);return id;}
     int stream(const String& fields,const String& body){
-        return object("<< "+fields+" /Length "+to_string(body.size())+" >>\nstream\n"+body+"\nendstream");
+        // Append the binary payload directly, including a full-face fallback.
+        const int id=allocate();offsets[id]=bytes.size();
+        bytes+=to_string(id)+" 0 obj\n<< "+fields+" /Length "+to_string(body.size())+" >>\nstream\n";
+        bytes+=body;bytes+="\nendstream\nendobj\n";
+        return id;
     }
     int image(int key){
         Illustration original(key);
@@ -89,56 +99,50 @@ class Writer {
     }
     Program prepare(int index){
         Face& f=faces[index];
-        if(f.width.empty())return {};
+        if(f.chars.empty())return {};
+        if(f.chars.size()>65535)throw std::runtime_error("此字体使用的字符过多，请分册导出。");
 #ifdef MEASURE_PDF_STAGES
         auto start=Meter::now();
 #endif
-        TypefaceCache fonts;
-        DeviceContext context;
-        auto dc=context.dc;
-        auto old=SelectObject(dc,fonts.get(1000,index));
-        Text chars;
-        for(auto [ch,_]:f.width)chars+=ch;
-        std::vector<WORD> ids(chars.size());
-        if(GetGlyphIndicesW(dc,chars.data(),int(chars.size()),ids.data(),GGI_MARK_NONEXISTING_GLYPHS)==GDI_ERROR)
-            throw std::runtime_error("无法读取字体字形。");
-        std::vector<int> edges(chars.size());SIZE size{};
-        if(!GetTextExtentExPointW(dc,chars.data(),int(chars.size()),INT_MAX,nullptr,edges.data(),&size))
-            throw std::runtime_error("无法读取字体字宽。");
-        // The preview registered the original TTF with Windows. Reuse it
-        // only after comparing its digest with the approved bundled face.
+        // Read the same packaged face as the layout index, without creating
+        // a second GDI font or asking the OS to reconstruct a full TTF.
         static constexpr const char* expected[]={
             "f65fc45e6ac03f1bb846f5b11ddb2c6b5c5d4f3ccbeefe9e60eef11c5b58d39e",
             "bcbe047f44c0b3bce2a129e4f515072e1e91e563d3a84e3c6b208a1ac54beaef"
         };
+        const Bytes source=PackedFace(index).decode();
+        if(storage::sha256(source.data(),source.size())!=expected[index])
+            throw std::runtime_error("PDF 内置字体与打包清单不符。");
 #ifdef MEASURE_PDF_STAGES
-        auto first=Meter::now();
+        auto loaded=Meter::now();
 #endif
-        const PackedFace asset(index);
-        Bytes source(asset.length);
-        const bool matches=GetFontData(dc,0,0,source.data(),asset.length)==asset.length&&
-            storage::sha256(source.data(),source.size())==expected[index];
-        SelectObject(dc,old);
-        if(!matches)source=asset.decode();
-#ifdef MEASURE_PDF_STAGES
-        auto second=Meter::now();
-#endif
-        Bytes mapping(size_t(chars.back()+1)*2,0);
-        String widths="[";
+        const auto& metrics=NominalMetrics::at(index);
+        std::vector<WORD> ids;ids.reserve(f.chars.size()+1);
+        Bytes mapping((f.chars.size()+1)*2,0);
+        String widths="[1 [";
         String cmap="/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n"
             "/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n"
             "/CMapName /OfficeIdentity def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n";
-        for(size_t k=0;k<chars.size();k++){
-            const wchar_t ch=chars[k];WORD gid=ids[k];
-            if(gid==0xffff||!gid)throw std::runtime_error("PDF 内置字体缺少字形 U+"+hex(ch)+"，请更换该字符或导出 Word。");
-            mapping[2*ch]=uint8_t(gid>>8);mapping[2*ch+1]=uint8_t(gid);
-            int advance=edges[k]-(k?edges[k-1]:0);
-            f.width[ch]=advance;
-            widths+=to_string(ch)+" ["+to_string(advance)+"] ";
-            if(k%100==0)cmap+=to_string(std::min<size_t>(100,chars.size()-k))+" beginbfchar\n";
-            cmap+="<"+hex(ch)+"> <"+hex(ch)+">\n";
-            if(k%100==99||k+1==chars.size())cmap+="endbfchar\n";
+        size_t k=0;
+        for(auto& [code,symbol]:f.chars){
+            const auto metric=metrics.read(code);
+            const WORD gid=metric.glyph;
+            if(!gid||gid==0xffff){
+                std::ostringstream msg;
+                msg<<"PDF 内置字体缺少字形 U+"<<std::hex<<std::uppercase<<std::setw(4)<<std::setfill('0')<<code<<"，请更换该字符或导出 Word。";
+                throw std::runtime_error(msg.str());
+            }
+            // CIDs are dense, nonzero and independent of UTF-16 code units.
+            const auto cid=WORD(k+1);symbol={cid,metric.advance};
+            ids.push_back(gid);
+            mapping[2*cid]=uint8_t(gid>>8);mapping[2*cid+1]=uint8_t(gid);
+            widths+=to_string(metric.advance)+" ";
+            if(k%100==0)cmap+=to_string(std::min<size_t>(100,f.chars.size()-k))+" beginbfchar\n";
+            cmap+="<"+hex(cid)+"> <"+unicodeHex(code)+">\n";
+            if(k%100==99||k+1==f.chars.size())cmap+="endbfchar\n";
+            ++k;
         }
+        widths+="]";
         cmap+="endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend";
         ids.push_back(0);
         const Bytes compactFont=subset(source,ids);
@@ -147,9 +151,13 @@ class Writer {
         String name=compactFont.empty()?"/":(index?"/XXTXSN+":"/XXTXFS+");
         name+=index?"LetterSong-Regular":"LetterFang-Regular";
 #ifdef MEASURE_PDF_STAGES
-        std::printf("STAGES F%d GDI=%.2f load=%.2f subset=%.2f same=%d\n",index,elapsed(start,first),elapsed(first,second),elapsed(second,Meter::now()),matches);
+        auto subsetDone=Meter::now();
 #endif
-        return {std::move(cmap),std::move(widths),flate(mapping.data(),mapping.size()),flate(data,n),std::move(name),n};
+        Program result{std::move(cmap),std::move(widths),flate(mapping.data(),mapping.size()),flate(data,n),std::move(name),n};
+#ifdef MEASURE_PDF_STAGES
+        std::printf("STAGES F%d load=%.2f subset=%.2f compress=%.2f glyphs=%zu full=%d\n",index,elapsed(start,loaded),elapsed(loaded,subsetDone),elapsed(subsetDone,Meter::now()),f.chars.size(),int(compactFont.empty()));
+#endif
+        return result;
     }
     void font(int index,Program item){
         if(!item.rawLength)return;
@@ -169,6 +177,7 @@ class Writer {
     }
     String content(const Page& page,int height){
         std::ostringstream out;
+        String encoded;
         out<<std::fixed<<std::setprecision(3);
         for(const auto& s:page){
             const auto x=s.x/20.,y=(height-s.y)/20.,w=s.w/20.,h=s.h/20.;
@@ -183,12 +192,16 @@ class Writer {
             else{
                 int advance=0;
                 const auto& f=faces[s.font];
-                for(auto c:s.text)advance+=f.width.at(c);
+                encoded.clear();encoded.reserve(4*s.text.size());
+                for(size_t i=0;i<s.text.size();){
+                    const auto c=paperScalar(s.text.data()+i,s.text.size()-i);
+                    const auto sym=f.chars.at(c);
+                    advance+=sym.advance;encoded+=hex(sym.cid);i+=c>65535?2:1;
+                }
                 double scale=advance?100000.*w/(h*advance):100;
                 out<<"0.32 w BT /F"<<s.font<<" "<<h<<" Tf "<<scale<<" Tz "<<(s.bold?2:0)<<" Tr "
                    <<x<<" "<<y<<" Td <";
-                for(auto c:s.text)out<<hex(c);
-                out<<"> Tj ET";
+                out<<encoded<<"> Tj ET";
             }
             out<<" Q\n";
         }
@@ -198,11 +211,23 @@ public:
     Writer()=default;
     String render(const Book& book){
         if(book.pages.empty()||!book.warning.empty())throw std::runtime_error("请先修正页面溢出再导出 PDF。");
+#ifdef MEASURE_PDF_STAGES
+        auto started=Meter::now();
+#endif
         for(auto& page:book.pages)for(auto& s:page){
-            if(s.type==Content::TextLine)for(wchar_t ch:s.text)faces[s.font].width[ch]=0;
+            if(s.type==Content::TextLine){
+                for(size_t i=0;i<s.text.size();){
+                    const auto code=paperScalar(s.text.data()+i,s.text.size()-i);
+                    faces[s.font].chars.try_emplace(code);i+=code>65535?2:1;
+                }
+            }
             else if(s.type==Content::Photo)images[s.font]=0;
         }
-        auto policy=std::thread::hardware_concurrency()>1?std::launch::async:std::launch::deferred;
+#ifdef MEASURE_PDF_STAGES
+        auto collected=Meter::now();
+#endif
+        const bool parallel=!faces[0].chars.empty()&&!faces[1].chars.empty()&&std::thread::hardware_concurrency()>1;
+        auto policy=parallel?std::launch::async:std::launch::deferred;
         auto song=std::async(policy,[this]{return prepare(1);});
         auto fang=prepare(0);
         for(auto& [key,id]:images)id=image(key);
@@ -214,6 +239,9 @@ public:
         resources+=">> /XObject << ";
         for(auto [key,id]:images)resources+="/I"+to_string(key)+" "+ref(id)+" ";
         int resourceId=object(resources+">> >>");
+#ifdef MEASURE_PDF_STAGES
+        auto embedded=Meter::now();
+#endif
         String kids;
         for(const auto& page:book.pages){
             const auto body=content(page,book.height);
@@ -230,6 +258,10 @@ public:
             char tmp[40]{};sprintf_s(tmp,"%010zu 00000 n \n",offsets[i]);bytes+=tmp;
         }
         bytes+="trailer\n<< /Size "+to_string(offsets.size())+" /Root 1 0 R >>\nstartxref\n"+to_string(start)+"\n%%EOF\n";
+#ifdef MEASURE_PDF_STAGES
+        std::printf("STAGES PDF collect=%.2f embed=%.2f pages=%.2f\n",elapsed(started,collected),
+                    elapsed(collected,embedded),elapsed(embedded,Meter::now()));
+#endif
         return std::move(bytes);
     }
 };

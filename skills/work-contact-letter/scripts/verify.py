@@ -1,4 +1,5 @@
 """Verify a directory produced by the cloud letter skill without needing Office."""
+from base64 import b64decode
 import json
 import re
 import sys
@@ -195,6 +196,24 @@ def verify_daily(q, doc):
         raise ValueError("日报末尾出现额外内容")
 
 
+def verify_photos(doc, root, pictures, letterhead=False):
+    """Check each drawing against its own original, including shared media."""
+    ids = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed"
+    rels = {e.get("Id"): e.get("Target") for e in ET.fromstring(doc.read("word/_rels/document.xml.rels"))
+            if e.get("Type", "").endswith("/image") and e.get("TargetMode", "Internal") == "Internal"}
+    targets = [rels.get(v.get(ids), "") for v in root.iter("{http://schemas.openxmlformats.org/drawingml/2006/main}blip")]
+    if len(targets) != len(pictures) + int(letterhead):
+        raise ValueError("图片数量不符")
+    for i, path in enumerate(targets):
+        if not re.fullmatch(r"media/image\d+\.(?:png|jpeg)", path) or "word/"+path not in doc.namelist():
+            raise ValueError("缺少图片原件")
+        if i == 0 and letterhead:
+            continue
+        image = pictures[i - int(letterhead)]["url"].partition(",")[2]
+        if doc.read("word/"+path) != b64decode(image, validate=True):
+            raise ValueError("照片内容或排列顺序不符")
+
+
 def verify_assessment(d, doc, root, require, compact):
     """Compare each printed copy against the draft, including the blank signing space."""
     w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -244,8 +263,7 @@ def verify_sheet(d, doc, contents, require, compact):
     q, kind = d["sheet"], d["kind"]
     w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
     root = ET.fromstring(doc.read("word/document.xml"))
-    photos = list(root.iter(w+"drawing"))
-    require(len(photos) == len(q.get("photos", [])), "表单现场照片数量不符")
+    verify_photos(doc, root, q.get("photos", []))
     if kind in ("考核单", "警告通知书"):
         return verify_assessment(d, doc, root, require, compact)
     if d["recordCode"]:

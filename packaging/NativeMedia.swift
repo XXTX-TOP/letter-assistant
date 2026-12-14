@@ -16,14 +16,15 @@ actor PhotoRenderer {
         return CIContext(mtlDevice:device,options:[.cacheIntermediates:false])
     }()
     init(allowGPU:Bool=true){ self.allowGPU=allowGPU }
-    func thumbnail(_ encoded:String,png:Bool) -> (String,String)? {
+    func thumbnail(_ encoded:String,png:Bool,compact:Bool=false) -> (String,String)? {
         autoreleasepool {
             guard encoded.utf8.count<=28_000_000,let raw=Data(base64Encoded:encoded),
                   let src=CGImageSourceCreateWithData(raw as CFData,[kCGImageSourceShouldCache:false] as CFDictionary),
                   let type=CGImageSourceGetType(src) as String?,type == (png ? "public.png" : "public.jpeg"),
                   let p=CGImageSourceCopyPropertiesAtIndex(src,0,nil) as? [CFString:Any],
                   let w=p[kCGImagePropertyPixelWidth] as? Int,let h=p[kCGImagePropertyPixelHeight] as? Int,
-                  w>0,h>0,w<=60000,h<=60000,w*h<=120_000_000 else {return nil}
+                  w>0,h>0,w<=60000,h<=60000,w*h<=120_000_000,
+                  !compact || (!png && raw.count<=4*1024*1024 && w*h<=13_000_000) else {return nil}
             let side=1152
             func scaled(_ size:Int)->CGImage? {
                 let options:[CFString:Any]=[kCGImageSourceThumbnailMaxPixelSize:size,
@@ -50,11 +51,42 @@ actor PhotoRenderer {
     }
 }
 
+// Only retain work until its last decoder call finishes. Never put private
+// photos in the persistent font cache. Each decoder owns its own lazy context.
+actor PhotoQueue {
+    typealias Job=Task<(String,String)?,Never>
+    private var slots:[(input:String,png:Bool,paired:Bool,job:Job)?]=[nil,nil]
+    private let first=PhotoRenderer()
+    private lazy var second=PhotoRenderer()
+    private let hardware=ProcessInfo.processInfo
+    static func supportsPairs(cores:Int,memory:UInt64)->Bool {
+        cores>=4 && memory>=16*1024*1024*1024
+    }
+    func request(_ input:String,png:Bool,compact:Bool)->Job? {
+        guard input.utf8.count<=28_000_000 else {return nil}
+        for case let item? in slots where item.png==png && item.input==input {return item.job}
+        guard let index=slots.firstIndex(where:{$0==nil}) else {return nil}
+        let paired=compact && !png && input.utf8.count<=5_592_408 &&
+            Self.supportsPairs(cores:hardware.activeProcessorCount,memory:hardware.physicalMemory) &&
+            hardware.thermalState == .nominal
+        let previous=slots[1-index]
+        let wait=paired && previous?.paired==true ? nil : previous?.job
+        let decoder=paired && index==1 ? second:first
+        let job=Job {
+            defer {slots[index]=nil}
+            if let wait {_=await wait.value}
+            return await decoder.thumbnail(input,png:png,compact:paired)
+        }
+        slots[index]=(input,png,paired,job)
+        return job
+    }
+}
+
 @MainActor
 final class NativeMedia:NSObject,WKURLSchemeHandler,WKScriptMessageHandlerWithReply {
     let page:URL
     private var active=[ObjectIdentifier:Task<Void,Never>]()
-    private let renderer=PhotoRenderer()
+    private let renderer=PhotoQueue()
     init(_ page:URL){ self.page=page }
     func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage,
                                replyHandler:@escaping @MainActor @Sendable (Any?,String?)->Void) {
@@ -62,8 +94,10 @@ final class NativeMedia:NSObject,WKURLSchemeHandler,WKScriptMessageHandlerWithRe
               let args=message.body as? [String:Any],let raw=args["content"] as? String,let png=args["png"] as? Bool else {
             replyHandler(nil,"Invalid thumbnail");return
         }
+        let compact=args["compact"] as? Bool ?? false
         Task {
-            if let (preview,backend)=await renderer.thumbnail(raw,png:png) {
+            if let job=await renderer.request(raw,png:png,compact:compact),
+               let (preview,backend)=await job.value {
                 replyHandler(["content":preview,"backend":backend],nil)
             } else {replyHandler(nil,"No thumbnail")}
         }
@@ -100,37 +134,70 @@ final class NativeMedia:NSObject,WKURLSchemeHandler,WKScriptMessageHandlerWithRe
         guard data.count>=32,data.count<20_000_000,key.count==32,key.allSatisfy(\.isHexDigit) else {
             throw URLError(.cannotDecodeContentData)
         }
-        var raw=data,header=Data("FDF1".utf8)
+        // DOCX obfuscates only the first 32 bytes. Never touch the remainder of
+        // the mapped font or make a second writable copy of the entire face.
+        var prefix=Array(data.prefix(32))
         let keyBytes=try stride(from:30,through:0,by:-2).map { n -> UInt8 in
             let start=key.index(key.startIndex,offsetBy:n)
             guard let byte=UInt8(key[start..<key.index(start,offsetBy:2)],radix:16) else {throw URLError(.badURL)}
             return byte
         }
-        for i in 0..<32 {raw[i] ^= keyBytes[i%16]}
-        let maxBytes=raw.count+raw.count/16+1024
-        var result=Data(count:maxBytes)
-        let used=result.withUnsafeMutableBytes { (out:UnsafeMutableRawBufferPointer) in
-            raw.withUnsafeBytes { (input:UnsafeRawBufferPointer) in
-                compression_encode_buffer(out.bindMemory(to:UInt8.self).baseAddress!,maxBytes,
-                    input.bindMemory(to:UInt8.self).baseAddress!,input.count,nil,COMPRESSION_ZLIB)
+        for i in prefix.indices {prefix[i] ^= keyBytes[i%16]}
+        let stream=UnsafeMutablePointer<compression_stream>.allocate(capacity:1)
+        defer {stream.deallocate()}
+        guard compression_stream_init(stream,COMPRESSION_STREAM_ENCODE,COMPRESSION_ZLIB)==COMPRESSION_STATUS_OK
+        else {throw URLError(.cannotDecodeContentData)}
+        defer {compression_stream_destroy(stream)}
+        let capacity=128*1024
+        let chunk=UnsafeMutablePointer<UInt8>.allocate(capacity:capacity)
+        defer {chunk.deallocate()}
+        var output=Data(count:32)
+        output.reserveCapacity(max(1024,data.count*3/4))
+        var sourceCRC:uLong=0,packedCRC:uLong=0
+        func write(_ ptr:UnsafePointer<UInt8>,_ count:Int,final:Bool)throws {
+            sourceCRC=crc32(sourceCRC,ptr,UInt32(count))
+            stream.pointee.src_ptr=ptr;stream.pointee.src_size=count
+            let flags=final ? Int32(COMPRESSION_STREAM_FINALIZE.rawValue) : 0
+            while true {
+                let remaining=stream.pointee.src_size
+                stream.pointee.dst_ptr=chunk;stream.pointee.dst_size=capacity
+                let status=compression_stream_process(stream,flags)
+                let used=capacity-stream.pointee.dst_size
+                guard status != COMPRESSION_STATUS_ERROR,used>=0,
+                      output.count+used<=data.count+data.count/16+1056 else {throw URLError(.cannotDecodeContentData)}
+                if used>0 {
+                    packedCRC=crc32(packedCRC,chunk,UInt32(used))
+                    output.append(chunk,count:used)
+                }
+                if status==COMPRESSION_STATUS_END {
+                    guard final && stream.pointee.src_size==0 else {throw URLError(.cannotDecodeContentData)}
+                    return
+                }
+                if !final && stream.pointee.src_size==0 {return}
+                guard used>0 || remaining>stream.pointee.src_size else {throw URLError(.cannotDecodeContentData)}
             }
         }
-        guard used>0 else {throw URLError(.cannotDecodeContentData)}
-        result.count=used
-        func crc(_ d:Data)->UInt32 {
-            d.withUnsafeBytes { (buf:UnsafeRawBufferPointer) in
-                UInt32(crc32(0,buf.bindMemory(to:UInt8.self).baseAddress!,UInt32(buf.count)))
+        try prefix.withUnsafeBufferPointer {try write($0.baseAddress!,32,final:data.count==32)}
+        if data.count>32 {
+            try data.withUnsafeBytes { (raw:UnsafeRawBufferPointer) in
+                try write(raw.bindMemory(to:UInt8.self).baseAddress!.advanced(by:32),raw.count-32,final:true)
             }
         }
-        for value in [UInt32(raw.count),crc(raw),crc(result)] {
+        var header=Data("FDF1".utf8)
+        for value in [UInt32(data.count),UInt32(sourceCRC),UInt32(packedCRC)] {
             withUnsafeBytes(of:value.littleEndian){header.append(contentsOf:$0)}
         }
         header.append(contentsOf:keyBytes)
-        header.append(result)
-        return header
+        output.replaceSubrange(0..<32,with:header)
+        return output
     }
     // Only these local resources are exposed. Never interpret a request as a file path.
     nonisolated static func load(_ url:URL,page:URL)throws->(Data,String) {
+        #if LETTER_TEST_FIXTURES
+        // Make fallback tests deterministic even if the operator has private fonts.
+        if url.absoluteString=="letterfont://local/catalog" {return (Data(),"text/plain")}
+        if ["simsun","calibri"].contains(url.lastPathComponent) {throw URLError(.fileDoesNotExist)}
+        #endif
         let personal=FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/com.xxtx.letter-assistant/Fonts.noindex")
         let resources="/Applications/Microsoft Word.app/Contents/Resources/DFonts/"

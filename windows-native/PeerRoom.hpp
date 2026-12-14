@@ -1,0 +1,182 @@
+#pragma once
+#include "PeerPanel.hpp"
+
+namespace peers {
+constexpr UINT_PTR EDIT_TIMER=73,LOG_TIMER=74,FIELD_TIMER=75;
+class Room {
+    HWND owner=nullptr;
+    Engine& model;
+    Panel panel;
+    std::unique_ptr<Channel> wire;
+    Path home;
+    Text name,seen,lastField,field,summary,latest;
+    std::string deferred;
+    std::function<void()> collect,show;
+    std::function<bool(const Text&,const std::string&,bool)> load;
+    uint64_t sent=0,ack=0;
+    bool joined=false,dirty=false,pending=false,closing=false,receiving=false;
+    bool composing=false;
+    bool confirm(const Text& message)const{
+        return MessageBoxW(owner,message.c_str(),L"同网协作",MB_ICONQUESTION|MB_YESNO|MB_DEFBUTTON2)==IDYES;
+    }
+    void clear(){
+        for(UINT_PTR id:{EDIT_TIMER,LOG_TIMER,FIELD_TIMER})KillTimer(owner,id);
+        wire.reset();joined=dirty=pending=closing=false;sent=ack=0;
+        name.clear();seen.clear();summary.clear();latest.clear();field.clear();lastField.clear();deferred.clear();
+        panel.offline();
+        if(show)show();
+    }
+    void stop(bool ask){
+        if(!wire||closing)return;
+        if(ask&&joined&&!confirm(busy()?L"仍有未同步的修改或冲突。退出后内容仅保留在本机，仍要继续吗？":
+            L"结束本次协作？各自保留本机草稿，本次修改记录将关闭。"))return;
+        closing=true;summary=L"正在退出协作";show();
+        wire->send("{\"cmd\":\"stop\"}");
+    }
+    void action(int id,Text text){
+        if(id==SHARE||id==BROWSE){
+            if(wire||composing)return;
+            auto i=text.find_first_not_of(L" \t");
+            if(i==Text::npos)throw std::runtime_error("请先填写显示名。");
+            text=text.substr(i,text.find_last_not_of(L" \t")-i+1);
+            std::string start=id==SHARE?"{\"cmd\":\"host\"":"{\"cmd\":\"browse\"";
+            start+=",\"name\":"+quote(text);
+            if(id==SHARE){
+                collect();
+                start+=",\"draft\":"+model.call("peerWire");
+                if(!confirm(L"将当前文稿的全部文字和表格共享给你确认过的同事？其他参与者可以保存副本。"))return;
+            }
+            start+="}";
+            auto c=std::make_unique<Channel>(owner,home);
+            c->send(std::move(start));wire=std::move(c);
+            joined=id==SHARE;summary=L"正在连接";panel.connecting();show();return;
+        }
+        if(!wire||closing)return;
+        if(id==STOP)stop(true);
+        else if(id==REFRESH)wire->send("{\"cmd\":\"refresh\"}");
+        else if(id==HISTORY)wire->send("{\"cmd\":\"history\"}");
+        else if(id==PRIMARY||id==SECONDARY){
+            if((dirty||sent!=ack||composing||!deferred.empty())&&
+               (text.find(L"\"resolve\"")!=Text::npos||text.find(L"\"restore\"")!=Text::npos))
+                throw std::runtime_error("请先等本机输入同步后再处理。");
+            wire->send(utf8(text));
+        }
+    }
+    void receive(const std::string& line){
+        auto draft=model.call("peerEvent",line);
+        const auto first=model.commands.at(0);
+        auto& tag=first.at(0);
+        if(tag==L"draft"){
+            if(std::stoull(first.at(1))!=sent)return;
+            if(dirty||composing){deferred=line;return;}
+            if(joined&&!name.empty()&&name!=first.at(3))throw std::runtime_error("共享的文种已改变，请保留本机草稿。");
+            if(!joined&&!confirm(L"打开对方共享的“"+first.at(3)+L"”？将保留被替换草稿的历史版本。当前文稿不会发送。")){
+                stop(false);return;
+            }
+            if(!load(first.at(3),draft,!joined)){stop(false);return;}
+            joined=true;name=first.at(3);seen=first.at(2);
+            wire->send("{\"cmd\":\"seen\",\"seen\":"+quote(seen)+",\"serial\":"+std::to_string(sent)+"}");
+        }else if(tag==L"status"){
+            summary=first.at(1);ack=std::stoull(first.at(5));pending=first.at(6)==L"1";
+            panel.update(model.commands,joined);
+        }else if(tag==L"history")panel.setHistory(std::move(model.commands));
+        else if(tag==L"change"){
+            if(!first.at(1).empty())latest=first.at(1);
+            if(panel.historyVisible())SetTimer(owner,LOG_TIMER,200,nullptr);
+        }else if(tag==L"error"){
+            const auto& error=first.at(1);
+            MessageBoxW(owner,error.c_str(),L"同网协作",MB_ICONWARNING|MB_OK);
+        }else if(tag==L"closed"){closing=true;summary=L"已退出协作";}
+        show();
+    }
+    void pump(){
+        // A modal confirmation runs its own message loop. Never reenter the
+        // editor with a partially applied draft or persist an unconfirmed one.
+        if(!wire||receiving)return;
+        receiving=true;
+        try{
+            if(!deferred.empty()&&!dirty&&!composing&&!closing){
+                auto last=std::move(deferred);deferred.clear();receive(last);
+            }
+            std::string line;
+            for(int i=0;wire&&i<8;i++){
+                if(!wire->take(line))break;
+                if(line.empty()){
+                    bool unexpected=!closing;
+                    clear();
+                    if(unexpected)MessageBoxW(owner,L"协作连接已结束，请保留本机草稿。",L"同网协作",MB_OK|MB_ICONWARNING);
+                    break;
+                }
+                if(!closing)receive(line);
+                if(i==7)PostMessageW(owner,READY,0,0);
+            }
+        }catch(...){clear();receiving=false;throw;}
+        receiving=false;
+    }
+public:
+    explicit Room(Engine& engine):model(engine){}
+    void setup(HWND parent,const Path& path,std::function<void()> read,std::function<void()> update,
+               std::function<bool(const Text&,const std::string&,bool)> acceptDraft){
+        owner=parent;home=path;collect=std::move(read);show=std::move(update);load=std::move(acceptDraft);
+    }
+    bool active()const{return !!wire;}
+    bool busy()const{return joined&&(composing||pending||dirty||sent!=ack||!deferred.empty());}
+    Text status()const{
+        return (dirty&&!summary.starts_with(L"暂停同步")?L"正在同步":summary)+(latest.empty()?Text{}:L"  ·  "+latest);
+    }
+    void open(){
+        if(!IsWindows10OrGreater())throw std::runtime_error("同网协作支持 Windows 10/11，当前系统可继续离线编辑。");
+        panel.open(owner,[this](int id,const Text& s){action(id,s);});
+    }
+    void inspectPanel(){
+        open();
+        if(wire||!panel.visible())throw std::runtime_error("Opening the collaboration panel must be offline");
+        panel.hide();
+    }
+    void changed(){
+        if(!joined||closing)return;
+        dirty=true;if(!composing)SetTimer(owner,EDIT_TIMER,110,nullptr);
+    }
+    void composition(bool value){
+        composing=value;
+        if(!value&&wire){
+            if(dirty)changed();
+            else if(!deferred.empty())PostMessageW(owner,READY,0,0);
+        }
+    }
+    void focused(const Text& label){
+        if(!joined||closing)return;
+        field=label;SetTimer(owner,FIELD_TIMER,85,nullptr);
+    }
+    bool handle(MSG& m){return panel.handle(m);}
+    bool timer(UINT_PTR id){
+        if(id!=EDIT_TIMER&&id!=FIELD_TIMER&&id!=LOG_TIMER)return false;
+        KillTimer(owner,id);
+        if(!wire||closing)return true;
+        if(id==LOG_TIMER){
+            if(panel.historyVisible())action(HISTORY,L"");
+        }else if(id==FIELD_TIMER){
+            if(lastField!=field){wire->send("{\"cmd\":\"focus\",\"field\":"+quote(field)+"}");lastField=field;}
+        }else if(dirty&&!composing){
+            std::string doc;
+            try{
+                collect();
+                doc=model.call("peerEdit","["+quote(seen)+","+std::to_string(sent+1)+","+std::to_string(ack)+"]");
+            }
+            catch(const std::exception& e){
+                summary=L"暂停同步，请核对填写内容  ·  "+wide(e.what());show();return true;
+            }
+            wire->send(std::move(doc));
+            ++sent;dirty=false;deferred.clear();show();
+        }
+        return true;
+    }
+    void ready(){pump();}
+    bool leave(){
+        if(!wire)return true;
+        if(receiving)return false;
+        if(!closing&&!confirm(L"退出同网协作并关闭窗口？未同步的修改将仅保留在本机。"))return false;
+        clear();return true;
+    }
+};
+}

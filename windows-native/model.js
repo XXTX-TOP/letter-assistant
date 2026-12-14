@@ -1,7 +1,7 @@
 // UI-neutral adapter. All rates, grouping, checks, typography, serial numbers,
 // seal positions, headers and OOXML originate in the shared application files.
 const windowsModel=(()=>{
- const letter='工作联系函';
+ const letter='工作联系函',peerEdits=peerPresentation.editStream();
  const names={service:'项目合同 · 年度清掏',sump:'项目合同 · 集水井清掏',pump:'项目合同 · 水泵采购安装'};
  const activeName=doc=>doc.contract?names[doc.contract.type]:doc.kind||letter;
  const order=[letter,dailyReport.kind,workForms.elevator[2],...workForms.elevator.slice(0,2),
@@ -9,20 +9,23 @@ const windowsModel=(()=>{
   rectification.kind,...documentCatalog.pins,...documentCatalog.items.keys()];
  const available=Array.from(new Set(order.filter(k=>k===letter||documentCatalog.items.has(k))
   .flatMap(k=>k===projectContract.kind?Object.values(names):[k])));
- const emit=(...v)=>__emit(...v.map(x=>String(x??'')));
- const data=(n,png=false)=>(png?'data:image/png;base64,@':'data:image/jpeg;base64,@')+n;
- const writer=makeDocx(letterTools,{logo:data(103),brandVectors:%%ART%%,liftPaper:()=>data(104,true),projectWriter:writeProject,
-  requestLogo:data(105),recordLogos:[data(106,true),data(107,true)],contractImages:{service:data(108),job:data(109),watermark:data(110)},
+ const emit=__emit;
+ const data=(resource,png=false)=>({resource,type:png?'image/png':'image/jpeg'});
+ const art={...%%ART%%,logo:data(103),backdrop:data(104,true),request:data(105),record:data(106,true),key:data(107,true),
+  service:data(108),job:data(109),watermark:data(110)};
+ const writer=makeDocx(letterTools,{art,projectWriter:writeProject,
   extra:%%EXTRA%%,footerXml:%%FOOTER%%,packedFont:(i,guid)=>({face:i,guid}),hasOriginalFang:()=>false,
   packageWriter:files=>{
+   __beginZip(files.some(([,v])=>v.face===0)?1:0);
    for(const [name,value] of files){
     if(Number.isInteger(value.face)){__fontpart(name,value.face,value.guid);continue}
-    const bytes=typeof value==='string'?encoder.encode(value):value;
-    __part(name,bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    if(Number.isInteger(value.resource)){__imagepart(name,value.resource);continue}
+    if(typeof value==='string')__part(name,value);
+    else __part(name,value.buffer,value.byteOffset,value.byteLength);
    }
    return 'OK';
   }});
- let d,userKeys=new Set();
+ let d,prepared=null,userKeys=new Set();
  const blank=kind=>{
   if(!available.includes(kind))throw Error('此版本暂未开放该文种。');
   const type=Object.keys(names).find(k=>names[k]===kind);
@@ -352,7 +355,7 @@ const windowsModel=(()=>{
    return letterModel(doc);
   }
   if(projectDocs.noticeEnding(doc.kind))doc={...doc,title:projectDocs.completeTitle(doc.kind,doc.title)};
-  return strict?projectDocs.prepare(doc).m:projectDocs.model(projectDocs.normalize(doc),true);
+  return strict?projectDocs.prepare(doc).m:projectDocs.model(projectDocs.normalize(doc));
  }
  function draw(m){
   const g=m.geo;
@@ -390,7 +393,10 @@ const windowsModel=(()=>{
     ({text:value,size:10.5,line:340,align:'center',marks:m.rich?.rows[i][j][k]}))}))})),35);
    put(m.subjectLines.join('\n'),14,{marks:textMarks.join(m.subjectLines,m.rich?.title),before:100,after:60,bold:true,underline:true,font:'宋体',keep:true});
    put(m.greeting,14,{keep:true,marks:m.rich?.greeting});
-   m.body.forEach((p,i)=>put(p,14,{indent:isHeading(p)?0:2,keep:isHeading(p),marks:m.rich?.body[i]}));
+   m.body.forEach((p,i)=>{
+    const heading=isHeading(p);
+    put(p,14,{indent:heading?0:2,keep:heading,marks:m.rich?.body[i]});
+   });
    put(m.closing,14,{indent:2,marks:m.rich?.closing});
    m.attachments.forEach((s,i)=>put(s,14,{indent:2,marks:m.rich?.attachments[i]}));
    put(m.sign.join('\n'),14,{align:'center',left:Math.max(0,g.width-Math.round(280*m.signWidth)),before:520,line:480,marks:textMarks.join(m.sign,m.rich?.sign)});
@@ -405,7 +411,7 @@ const windowsModel=(()=>{
     }else if(b.type==='grid'||b.type==='form'){
      const form=b.type==='form';
      table(b.widths,b.rows.map((row,i)=>({height:b.heights?.[i]||420,
-      cells:row.map((s,j)=>({span:form&&i===1&&j===1?3:1,paras:[{text:s,size:11,line:310,align:'center',...(b.rateGrid?{marks:b.marks?.[i]?.[j],bold:!i||i>=b.subtotal}:{})}]}))})),38);
+      cells:row.map((s,j)=>({span:form&&i===1&&j===1?3:1,paras:[{text:s,size:11,line:310,align:'center',marks:b.marks?.[i]?.[j],bold:b.rateGrid&&(!i||i>=b.subtotal)}]}))})),38);
     }else if(b.type==='contractSign'){
      emit('columns',b.signature[0].join('\n'),b.signature[1].join('\n'));
     }else if(b.type==='signBox')put(b.label,12,{after:b.height});
@@ -426,8 +432,24 @@ const windowsModel=(()=>{
   emit('status',q?'未销项 '+(q.open||'—')+' 条    销项率 '+(q.rate||'—')+'    未整户销项 '+(q.partial||'—')+' 户    加急未销项 '+(q.urgentOpen||'—')+' 条'+summary:
    m.liftPaper?'本月维保 '+workForms.visits(d.sheet).rows.length+' 次 · 已按区域和日期排序':m.no||d.kind||letter);
  }
+ const strictModel=()=>prepared||(prepared=modelFor(d,true));
+ function readDraft(raw,requireTemplate=false){
+  const input=JSON.parse(raw),preset=input?.format===templatePreset.format;
+  if(requireTemplate&&!preset)throw Error('请选择本软件导出的 .模板.json，普通草稿请使用 .json 文件名。');
+  const saved=preset?templatePreset.start(input):input;
+  const next=saved.format===projectDocs.format?projectDocs.normalize(saved):validateDraft(saved);
+  if(!available.includes(activeName(next)))throw Error('该文种请用完整编辑器打开。');
+  if(next.blocks?.length||next.sheet?.photos?.length)throw Error('带现场图片的草稿请用完整编辑器打开，避免遗漏附件。');
+  return {next,preset};
+ }
  let ledgerPlan=null;
- return async(op,raw)=>{
+ return (op,raw)=>{
+  if(['init','set','load','loadTemplate','mark','append','compose','prepareFile','ledgerApply'].includes(op))prepared=null;
+  // This runtime belongs to one worker. Compose only trusted snapshots
+  // produced by the native editor. Files and peer input are validated first.
+  if(op==='compose'){d=JSON.parse(raw);draw(modelFor(d,false));return ''}
+  if(op==='prepareFile'){d=readDraft(raw).next;return JSON.stringify(dispatchRules.extract(d,strictModel()))}
+  if(op==='reviewName')return strictModel().subject||d.kind||letter;
   if(op==='ledgerReview'){
    ledgerPlan=null;
    if(!d.daily)throw Error('请先选择户内整改日报。');
@@ -445,12 +467,7 @@ const windowsModel=(()=>{
   if(op==='list'){available.forEach(k=>emit('menu',k));return ''}
   if(op==='init'){ledgerPlan=null;d=blank(raw);fields();return ''}
   if(op==='load'||op==='loadTemplate'){
-   const input=JSON.parse(raw),preset=input?.format===templatePreset.format;
-   if(op==='loadTemplate'&&!preset)throw Error('请选择本软件导出的 .模板.json，普通草稿请使用 .json 文件名。');
-   const saved=preset?templatePreset.start(input):input;
-   const next=saved.format===projectDocs.format?projectDocs.normalize(saved):validateDraft(saved);
-   if(!available.includes(activeName(next)))throw Error('该文种请用完整编辑器打开。');
-   if(next.blocks?.length||next.sheet?.photos?.length)throw Error('带现场图片的草稿请用完整编辑器打开，避免遗漏附件。');
+   const {next,preset}=readDraft(raw,op==='loadTemplate');
    ledgerPlan=null;d=next;fields();return preset?'preset':'';
   }
   if(op==='set'){inputs(JSON.parse(raw));return ''}
@@ -484,20 +501,25 @@ const windowsModel=(()=>{
    fields();return '';
   }
   if(op==='preview'){draw(modelFor(d,false));return ''}
-  if(op==='print'||op==='review'||op==='docx'){
-   // Derive the archive metadata and the output from one validated model.
-   const model=modelFor(d,true);
-   const metadata=JSON.stringify(dispatchRules.extract(d,model));
-   if(op==='print')draw(model);
-   if(op==='docx')await writer(model);
-   return metadata;
-  }
   if(op==='preset'){
    const {name=activeName(d),organization=false}=raw?JSON.parse(raw):{};
    return JSON.stringify(templatePreset.create(d,name,{organization}));
   }
+  if(op==='print'){draw(strictModel());return ''}
+  if(op==='review')return JSON.stringify(dispatchRules.extract(d,strictModel()));
+  if(op==='peerWire')return JSON.stringify(peerPresentation.wire(d));
+  if(op==='peerEvent'){
+   const next=desktopPeerEvent(raw,emit,activeName,available);
+   if(next)peerEdits.reset();
+   return next;
+  }
+  if(op==='peerEdit'){
+   const [seen,seq,ack]=JSON.parse(raw);
+   return JSON.stringify(peerEdits.packet(peerPresentation.wire(d),seen,seq,ack));
+  }
   if(op==='draft')return JSON.stringify(d);
+  if(op==='docx')return writer(strictModel());
   throw Error('无效操作');
  };
 })();
-async function nativeRequest(action,raw){return await windowsModel(action,raw)}
+function nativeRequest(action,raw){return windowsModel(action,raw)}

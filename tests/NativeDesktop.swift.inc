@@ -62,7 +62,7 @@
             }
             @MainActor func waitFor(_ label:String,_ ok:()->Bool) async throws {
                 for _ in 0..<200 {
-                    if ok(){return}
+                    if ok(){print("Verified",label,ms());fflush(stdout);return}
                     try await Task.sleep(nanoseconds:25_000_000)
                 }
                 print("Timeout",label)
@@ -89,9 +89,13 @@
                 let split=window.contentViewController as! NSSplitViewController
                 let nav=split.splitViewItems[0],inspector=split.splitViewItems[2]
                 try await check("document.documentElement.classList.contains('macOffice')")
-                let templatesItem=NSApp.mainMenu?.items.compactMap{$0.submenu}.flatMap{$0.items}.first{$0.identifier?.rawValue=="wordLibrary"}
-                guard let templatesItem=templatesItem else {throw NSError(domain:"Missing template menu",code:2)}
+                let items=NSApp.mainMenu?.items.compactMap{$0.submenu}.flatMap{$0.items} ?? []
+                guard let templatesItem=items.first(where:{$0.identifier?.rawValue=="wordLibrary"}),
+                      let manual=items.first(where:{$0.identifier?.rawValue=="guideButton"}),
+                      let collaboration=items.first(where:{$0.identifier?.rawValue=="peerButton"})
+                else {throw NSError(domain:"Missing template, guide or collaboration menu",code:2)}
                 try await waitFor("我的模板 menu ready"){templatesItem.isEnabled}
+                require(collaboration.keyEquivalent=="j" && collaboration.isEnabled && !peers.running,"协作入口应不自动联网")
                 require(templatesItem.keyEquivalent=="t" && NSApp.sendAction(templatesItem.action!,to:templatesItem.target,from:templatesItem),"我的模板")
                 try await check("$('templateLibrary').open && !$('presetCommands').hidden")
                 _=try await js("$('presetStart').click();$('presetName').value='合成模板-'+Date.now();$('presetStore').click();return true")
@@ -100,6 +104,13 @@
                 try await check("$('templateLibrary').open && $('libraryRows').textContent.includes('合成模板-')")
                 _=try await js("$('libraryClose').click();return true")
                 print("Native template menu, isolated editor library write and read verified")
+                try await check("!$('officeBaseFonts').textContent.includes('.macOffice')")
+                try await check("Math.abs(document.querySelector('.view').getBoundingClientRect().bottom-innerHeight)<=1")
+                require(manual.title=="使用手册" && manual.keyEquivalent=="/","使用手册")
+                require(NSApp.sendAction(manual.action!,to:manual.target,from:manual),"show guide")
+                try await check("letterGuide.active&&$('guideData').textContent.includes('同网协作')")
+                _=try await js("letterGuide.close()")
+                try await check("!letterGuide.active")
                 let startRect=window.frame
                 let fullHeight = #"""
                   getComputedStyle(document.documentElement).getPropertyValue('--top-height').trim()==='0px' &&
@@ -242,6 +253,7 @@
                 try await waitFor("Word import panel"){self.opened==2}
                 try await check("document.body.classList.contains('reading')")
                 try await waitFor("Word toolbar"){toolbar("export").label=="另存 Word" && toolbar("export").isEnabled}
+                require(templatesItem.isEnabled && !collaboration.isEnabled,"Word reading commands")
                 require(!toolbar("save").isEnabled && !toolbar("fresh").isEnabled && !toolbar("printPdf").isEnabled,"source actions")
                 _=try await js(#"""
                   const field=Array.from(document.querySelectorAll('#wordPanel textarea')).find(el=>el.value.includes('复核现场'));
@@ -276,6 +288,8 @@
                 press("printPdf")
                 try await waitFor("interview PDF"){self.pdfDone}
                 try await verifyArchive("PDF","pdf")
+                try await check("typeof window.letterFinishWrites==='function' && (await window.letterFinishWrites())===''")
+                require(!peers.running,"No collaboration helper before opt-in")
                 exit(0)
             } catch {
                 print("Desktop action failed",(error as NSError).userInfo)

@@ -17,6 +17,7 @@ const wordSession=(()=>{
  const target=()=>({letter:wordReview.standard,other:sample?.style,saved:favorite,own:active.sample?.style})[$('reference').value];
  const fail=e=>notify(e?.message&&/[\u3400-\u9fff]/.test(e.message)?e.message:'无法读取或生成此文档，请用 Word 或 WPS 另存为普通 .docx 后重试。');
  function guard(){
+  if(window.letterPeers?.guard())return false;
   if(busy||waiting){notify('正在处理文档，请稍候。');return false}
   return ready();
  }
@@ -255,7 +256,7 @@ const wordSession=(()=>{
   $('ownStyle').disabled=!wordReview.compatible(model.sample?.style);
   $('reference').value=$('ownStyle').disabled?'letter':'own';
   workspace.leave();$('wordPanel').hidden=false;document.body.classList.add('reading');
-  wordView.preview(model);facts(model);fields();updateDirty();refreshReview();editor.scrollTop=0;
+  wordView.preview(model,()=>{if(active===model)refreshReview()});facts(model);fields();updateDirty();refreshReview();editor.scrollTop=0;
   if((model.meeting||model.publicKind||model.contractType||model.sheetKind)&&$('diagnostics').childElementCount)$('inspection').open=true;
   notify(templates.loaded()||'已打开原稿。可点击右侧文字定位，另存副本不会替换草稿。');
  }
@@ -382,7 +383,7 @@ const wordSession=(()=>{
    const stem=templates.fileTitle(active.file.name);
    const name=template?template.name+'.dotx':filled?stem+'-填报件.docx':stem+'-修订稿.docx';
    if(template){
-    const parsed=await wordSource.open(new File([blob],name));
+    const parsed=await wordSource.open(new File([blob],name),{snapshot:template.mode==='library'});
     const check=wordTemplate.inspect(parsed);
     ensure(check.count===template.count&&JSON.stringify([...check.names.keys()])===JSON.stringify(template.keys),
      '另存后填写项不一致，未保存模板。');
@@ -415,6 +416,7 @@ const wordSession=(()=>{
   if(!acceptsFiles(e))return;
   e.preventDefault();open(Array.from(e.dataTransfer.files));
  });
- return {open,saved,presets:templates.presets,slot:templates.propose,replace:replacement.open,inputForIndex:i=>inputFor(active?.fields[i])};
+ return {open,saved,presets:templates.presets,slot:templates.propose,replace:replacement.open,
+  get busy(){return !!(busy||waiting)},inputForIndex:i=>inputFor(active?.fields[i])};
 })();
 function importFiles(files){return wordSession.open(files)}

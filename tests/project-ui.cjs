@@ -98,11 +98,12 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   await p.click('#gridDetails summary');await p.click('#newRow');
   await p.locator('#gridRows input').first().evaluate(el=>{
    const cb=new DataTransfer();
-   cb.setData('text/plain', Array.from({length:56},(_,i)=>'事项'+(i+1)+'\t部门甲\t待确认').join('\r\n'));
+   cb.setData('text/plain', Array.from({length:56},(_,i)=>i===0?'"事项\n编号 1"\t"部门""甲"""\t':'事项'+(i+1)+'\t部门甲\t待确认').join('\r\n'));
    el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:cb,bubbles:true,cancelable:true}));
   });
   await ready();await check();d=await draft();
   assert.equal(d.rows.length,56);assert.equal(d.date,'2024-02-29');
+  assert.deepEqual(d.rows[0],['事项 编号 1','部门"甲"','']);
   assert.match(await text(),/星期四/);
   const count=await p.locator('.paper').count();assert(count>=3);
   assert.equal(await p.locator('.recordHead').count(),count);
@@ -117,6 +118,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   await p.setInputFiles('#load',json);await p.waitForFunction(()=>$('report').textContent.includes('会议日期'));
   await loadDoc(mFile);assert.match(await p.innerText('#diagnostics'),/文件名日期/);
   await toForm('纪要');d=await draft();assert.equal(d.rows.length,56);assert.equal(d.box,'large');
+  assert.deepEqual(d.rows[0],['事项 编号 1','部门"甲"','']);
   assert.equal(d.confirmation,'请现场核对。');assert.equal(d.date,'2024-02-29');
   await select('整改通知书');await p.fill('[data-rect=room]','2-305');await p.fill('[data-rect=serial]','24');
   await p.fill('#docIssuer','示例物业服务中心');await p.fill('#docBody','检查记录所列现场情况。');

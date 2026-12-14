@@ -36,6 +36,21 @@ assert.deepEqual(marks.edit(color,txt,'重复行。',null,[0,4]),[[0,3,0,'FF0000
 assert.deepEqual(marks.edit(color,txt,'重复行。',null,[4,8]),[]);
 assert.throws(()=>marks.validate({body:'💬消息',marks:{body:[[1,2,1,'']]}}));
 assert.throws(()=>marks.validate({body:'文字',marks:{body:[[0,2,1,'','unknown']]}}));
+// Edits can share untouched ranges, but must not mutate an undo snapshot.
+{
+ const old='甲乙丙丁戊己庚辛壬癸';
+ const keep=Object.freeze([[0,2,1,''],[3,5,2,''],[5,7,3,'C00000'],[8,9,1,'']].map(r=>Object.freeze(r)));
+ const moved=marks.edit(keep,old,old.slice(0,5)+'🌿'+old.slice(5),null,[5,5]);
+ assert.deepEqual(moved,[[0,2,1,''],[3,7,2,''],[7,9,3,'C00000'],[10,11,1,'']]);
+ assert.equal(moved[0],keep[0]);
+ assert.equal(marks.edit(keep,old,old+'新'),keep);
+ const merged=marks.set(keep,2,3,'bold');
+ assert.deepEqual(merged[0],[0,3,1,'']);
+ assert.equal(merged.at(-1),keep.at(-1));
+ assert.deepEqual(marks.edit(keep,old,old.slice(0,3)+'改'+old.slice(6),null,[3,6]),
+  [[0,2,1,''],[4,5,3,'C00000'],[6,7,1,'']]);
+ assert.deepEqual(marks.edit([],old,'新'+old,[0,1,1,'C00000'],[0,0]),[[0,1,1,'C00000']]);
+}
 // Fixed-seed edit sequence compared to a simple per-character representation.
 let seed=1909,spans=[],plain=new Array(80).fill(0);
 const next=()=>{seed=(1664525*seed+1013904223)>>>0;return seed};

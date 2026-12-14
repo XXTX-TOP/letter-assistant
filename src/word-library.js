@@ -86,7 +86,7 @@ function makeWordLibrary({open,guard}){
  };
  async function prepare(file,name){
   if(/\.dotx$/i.test(file.name)){
-   const m=await wordSource.open(file);
+   const m=await wordSource.open(file,{snapshot:true});
    const {names}=wordTemplate.inspect(m);
    if(!names.size)throw Error('没有填写项，请先用“导入 Word → 制作模板”标记。');
    return {name,keys:[...names.keys()],mode:'word',data:m.pkg.original};

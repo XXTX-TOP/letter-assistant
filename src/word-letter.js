@@ -7,11 +7,24 @@ const wordLetter=(()=>{
   if(!found)return '';
   const s=pairedDate(...found.slice(1));return dateOK(s)?s:'';
  }
- function image(model,pic){
-  if(!pic.path)return null;
+ async function image(model,pic){
+  if(model.released||!pic.path)return null;
   if(!model.images)model.images=new Map();
   if(model.images.has(pic.path))return model.images.get(pic.path);
-  const bin=model.pkg.read(pic.path,20*1024*1024);
+  if(!model.loading)model.loading=new Map();
+  if(model.loading.has(pic.path))return model.loading.get(pic.path);
+  const task=extract(model,pic);
+  model.loading.set(pic.path,task);
+  try{return await task}finally{model.loading.delete(pic.path)}
+ }
+ async function extract(model,pic){
+  const bin=await model.pkg.resource(pic.path,20*1024*1024);
+  if(model.released)return null;
+  const info=pictureInfo(bin);if(!info)return null;
+  const {type,w,h}=info,blob=new Blob([bin],{type:'image/'+type});
+  const item={blob,w,h};model.images.set(pic.path,item);return item;
+ }
+ function pictureInfo(bin){
   const png=bin.length>=24&&[137,80,78,71,13,10,26,10].every((x,i)=>x===bin[i]);
   const jpg=bin[0]===255&&bin[1]===216&&bin[2]===255;
   if(!png&&!jpg)return null;
@@ -31,10 +44,11 @@ const wordLetter=(()=>{
    }
   }
   if(!w||!h||w*h>45000000||Math.max(w,h)>30000)return null;
-  const blob=new Blob([bin],{type:png?'image/png':'image/jpeg'});
-  const item={blob,w,h};model.images.set(pic.path,item);return item;
+  return {type:png?'png':'jpeg',w,h};
  }
  function release(m){
+  if(!m)return;
+  m.released=true;m.stopImages?.();m.loading?.clear();
   if(m?.images){for(const {url} of m.images.values())if(url)URL.revokeObjectURL(url);m.images.clear()}
  }
  const marked=p=>(p.style.prefix+p.text().trim()).trim();
@@ -141,6 +155,9 @@ const wordLetter=(()=>{
    before.flatMap(b=>b.pictures()).length<=1,'表头存在额外内容，请使用原稿编辑。');
   const content=m.content.slice(m.content.indexOf(m.salute)+1);
   const rows=[],attachments=[];
+  // Retain the per-occurrence byte limit for the serialized draft. Decode
+  // shared image parts just once, leaving each editable point independent.
+  const converted=new Map();
   let bytes=0,lastPhoto=null;
   for(const block of content){
    if(lastPhoto&&block.kind==='p'&&block.style.align==='center'&&block.style.size===12&&
@@ -151,12 +168,15 @@ const wordLetter=(()=>{
    const item=block.kind==='table'?point(block):null;
    const pics=[];
    for(const pic of block.pictures()){
-    const img=image(m,pic);
+    const img=await image(m,pic);
     ensure(img,'含无法转换的图片，请使用原稿编辑保留原图。');
     ensure((bytes+=img.blob.size)<=75*1024*1024,'图片超过模板限额，原稿仍可另存。');
-    const url=await mediaData(img.blob);
-    const verify=new Image();verify.src=url;await verify.decode();
-    pics.push({url,w:verify.naturalWidth,h:verify.naturalHeight});
+    if(!converted.has(img)){
+     const url=await mediaData(img.blob);
+     const verify=new Image();verify.src=url;await verify.decode();
+     converted.set(img,{url,w:verify.naturalWidth,h:verify.naturalHeight});
+    }
+    pics.push({...converted.get(img)});
    }
    if(item){item.pics=pics.splice(0,2);d.blocks.push(item)}
    while(pics.length){
@@ -234,5 +254,5 @@ const wordLetter=(()=>{
   d.body=before.join('\n');d.afterTable=after.join('\n');d.confirmation=confirm.join('\n');
   return projectDocs.normalize(d);
  }
- return {image,release,parseText,parsePastedLetter,convert,dateNotes,requestDraft};
+ return {image,pictureInfo,release,parseText,parsePastedLetter,convert,dateNotes,requestDraft};
 })();

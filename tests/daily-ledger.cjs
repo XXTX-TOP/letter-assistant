@@ -31,6 +31,11 @@ const reordered=['楼栋\t单元\t问题ID\t房号\t项目\t销售情况\t是否
  '01栋\t1单元\tA\t0101室\t测试区\t已售\t是\t强电\t甲\t是\t"第一行\n""第二行"""',
  '01\t1\tB\t0101\t测试区\t已售\t是\t强电\t甲\t否\t备注'].join('\r\n');
 const b=api.parse(reordered,project);
+assert.deepEqual(daily.parseWork('\ufeff"施工""甲""\n一部"\t"门\t窗"\t１０\t\r\n'),[
+ {company:'施工"甲" 一部',trade:'门 窗',total:'10',closed:''}
+]);
+assert.throws(()=>daily.parseWork('甲\t强电\t"1\n2"\t1'),/第 1 行/);
+assert.throws(()=>daily.parseWork('"甲\n公司"\t强电\t3\t1\n"坏记录'),/第 3 行.*引号/);
 assert.equal(b.counts.homes,'1');assert.equal(b.checkedProject,true);
 assert.equal(b.unknown,1);assert.equal(b.counts.waiting,undefined);
 assert.equal(api.propose(d,b).next.daily.unsoldRate,'—');

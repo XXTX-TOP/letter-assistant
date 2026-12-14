@@ -15,7 +15,94 @@ static const struct Sample{const char* key;const char* kind;const char* fields;}
  {"daily","户内整改日报",R"json({"daily.project":"示例项目","daily.homes":"1111","daily.total":"12331","daily.closed":"123","daily.full":"50","daily.month":"12","daily.day":"13","embed":"0"})json"},
  {"lift","电梯月度维保安排表",R"json({"sheet.year":"2026","sheet.month":"12","sheet.entries.0.days":"28,14","sheet.entries.0.area":"1栋4台","sheet.entries.0.workers":"测试人员","sheet.company":"示例维保单位","sheet.scope":"园区电梯","sheet.issuer":"示例服务中心","sheet.day":"2026-11-25","sheet.access":"通行情况另行通知。","embed":"0"})json"}
 };
+#include "DisplayTest.hpp"
+static void verifyMetrics(){
+    DeviceContext context;
+    TypefaceCache fonts;
+    for(int face=0;face<2;face++){
+        auto dc=context.dc;
+        auto old=SelectObject(dc,fonts.get(1000,face));
+        const auto& metrics=NominalMetrics::at(face);
+        Text chars;
+        for(int i=32;i<65535;i++){
+            if(i>=0xd800&&i<=0xdfff)continue;
+            if(metrics.read(wchar_t(i)).glyph)chars.push_back(wchar_t(i));
+        }
+        if(chars.size()<7000)throw std::runtime_error("Too few glyphs");
+        std::vector<WORD> result(chars.size());
+        if(GetGlyphIndicesW(dc,chars.data(),int(chars.size()),result.data(),GGI_MARK_NONEXISTING_GLYPHS)==GDI_ERROR)
+            throw std::runtime_error("No GDI reference");
+        size_t checked=0;
+        for(size_t i=0;i<chars.size();++i){
+            auto code=chars[i];
+            auto record=metrics.read(code);
+            if(result[i]!=record.glyph)throw std::runtime_error("Nominal glyph mismatch at "+std::to_string(code));
+            if(i%337==0||(code>0x4e00&&code<0x4e40)){
+                int width=0;
+                if(!GetCharWidthI(dc,record.glyph,1,nullptr,&width)||abs(width-record.advance)>1)
+                    throw std::runtime_error("Advance mismatch at "+std::to_string(code));
+                checked++;
+            }
+        }
+        SelectObject(dc,old);
+        std::printf("Font %d: verified %zu glyph identities and %zu advances against Windows\n",face,chars.size(),checked);
+    }
+}
+// The synthetic character is in the bundled Song format-12 subtable only.
+static void testExtendedText(){
+    const auto& fang=NominalMetrics::at(0);
+    const auto& song=NominalMetrics::at(1);
+    if(fang.read(0x2f920).glyph||song.read(0x2f920).glyph!=17985||song.measure(L"甲爨乙",280)!=840)
+        throw std::runtime_error("Unexpected supplementary metrics");
+    const Text text=L"甲爨乙";
+    int fit=0,edges[4]{};uint8_t face[4]{};
+    if(!fang.line(text.data(),4,280,559,edges,fit,face)||fit!=1||
+       !fang.line(text.data(),4,280,560,edges,fit,face)||fit!=3||edges[2]!=560||
+       face[0]!=0||face[1]!=1||face[2]!=1)
+        throw std::runtime_error("Split UTF-16 pair at line boundary");
+    const Commands parts={
+        {L"page",L"11906",L"16838",L"1200",L"1200",L"9506",L"15638",L"0",L"0",L"Extended"},
+        {L"p",text,L"14",L"520",L"left",L"0",L"0",L"0",L"0",L"0",L"0",L"161616",L"0",L"0",L"1 3 1 C00000"}};
+    auto book=PaperLayout().build(parts);
+    auto& rows=book.pages.at(0);
+    if(rows.size()!=3||rows[0].font||rows[1].font!=1||rows[2].font||
+       rows[1].text!=L"爨"||rows[1].w!=280||!rows[1].bold||rows[1].color!=RGB(192,0,0)||
+       rows[0].text+rows[1].text+rows[2].text!=text||rows[2].x!=rows[0].x+560)
+        throw std::runtime_error("Wrong fallback face, color or advance");
+    TestSurface target;
+    PaperPainter painter;
+    painter.draw(target.memory.dc,rows,0,0,.056);
+    if(painter.glyphs.size()!=1||painter.glyphs[0]!=17985)throw std::runtime_error("GDI received UTF-16 halves");
+    save(L"extended.pdf",paperpdf::Writer().render(book));
+    rows[1].text=L"🌲";
+    try{paperpdf::Writer().render(book);}
+    catch(const std::exception& e){
+        if(std::string(e.what()).find("U+1F332")!=std::string::npos)return;
+        throw;
+    }
+    throw std::runtime_error("Missing glyph was not reported");
+}
 static void testCatalog(Engine& engine){
+    verifyMetrics();testExtendedText();
+    testRedraw();testWorkers(engine);
+    engine.call("init",samples[0].kind);
+    engine.call("set",samples[0].fields);
+    engine.call("set",R"json({"body":"甲〇爨乙🌲<&收尾","embed":"0"})json");
+    engine.call("mark",R"json(["body",1,4,"color"])json");
+    engine.call("preview");
+    const auto exact=std::find_if(engine.commands.begin(),engine.commands.end(),[](const Command& row){
+        return row.size()==15 && row[0]==L"p" && row[1]==L"甲〇爨乙🌲<&收尾" && row[2]==L"14" &&
+               row[3]==L"520" && row[14]==L"1 4 0 C00000";
+    });
+    if(exact==engine.commands.end())throw std::runtime_error("UTF-16 command or mark offset mismatch");
+    auto owned=engine.docx();
+    const auto hash=storage::sha256(owned.data(),owned.size());
+    engine.call("set",R"json({"body":"另一个版本"})json");
+    auto newer=engine.docx();
+    if(storage::sha256(owned.data(),owned.size())!=hash || storage::sha256(newer.data(),newer.size())==hash)
+        throw std::runtime_error("ZIP borrowed memory was mutated");
+
+    Engine background;
     engine.call("list");
     const auto catalog=engine.commands;
     engine.call("init","户内整改日报");
@@ -51,14 +138,16 @@ static void testCatalog(Engine& engine){
         "issue-1\tA-01\t已售\t是\t甲公司\t弱电\t正式销项\n"
         "issue-2\tA栋01室\t已售\t否\t甲公司\t强电\t已返单待复查\n"
         "issue-3\tB-02\t未售\t是\t乙公司\t门窗\t已销项";
-    const auto beforeLedger=engine.call("draft");
+    const auto beforeLedger=engine.snapshot();
     const auto plan=engine.call("ledgerReview",ledger);
-    if(plan.find("销户率 50%")==std::string::npos||engine.call("draft")!=beforeLedger)
+    if(plan.find("销户率 50%")==std::string::npos||engine.snapshot()!=beforeLedger||engine.call("draft")!=*beforeLedger)
         throw std::runtime_error("Review changed the report or counted a partly closed home");
     engine.call("ledgerCancel");
-    if(engine.call("draft")!=beforeLedger)throw std::runtime_error("Cancel changed the report");
+    if(engine.snapshot()!=beforeLedger||engine.call("draft")!=*beforeLedger)throw std::runtime_error("Cancel changed the report");
     engine.call("ledgerReview",ledger);engine.call("ledgerApply");
     const auto grouped=engine.call("draft");
+    if(engine.snapshot()==beforeLedger||*engine.snapshot()!=grouped)
+        throw std::runtime_error("Stale daily report snapshot after ledger import");
     if(grouped.find("issue-1")!=std::string::npos||grouped.find("A-01")!=std::string::npos)
         throw std::runtime_error("Raw ledger data leaked into saved totals");
     engine.call("load",grouped);engine.call("preview");
@@ -82,10 +171,14 @@ static void testCatalog(Engine& engine){
     if(staffTemplate.find("000231")!=std::string::npos||staffTemplate.find("模拟核对")!=std::string::npos||
        staffTemplate.find("工程管理部")==std::string::npos)throw std::runtime_error("Shared template privacy");
     const auto filled=engine.call("draft");
+    const auto priorStaff=engine.snapshot();
     bool rejected=false;
     try{engine.call("loadTemplate",filled);}catch(const std::exception&){rejected=true;}
     if(!rejected||engine.call("draft")!=filled)throw std::runtime_error("Draft accepted as a template");
     if(engine.call("loadTemplate",staffTemplate)!="preset")throw std::runtime_error("Shared template format");
+    if(engine.snapshot()==priorStaff||*engine.snapshot()!=engine.call("draft")||
+       engine.snapshot()->find("000231")!=std::string::npos)
+        throw std::runtime_error("Stale personal data in the template snapshot");
     engine.call("preview");
     if(contains(L"000231")||!contains(L"工程管理部"))throw std::runtime_error("New assessment leaked old values");
     engine.call("init","警告通知书");
@@ -107,6 +200,11 @@ static void testCatalog(Engine& engine){
         if(contact.find(v)!=std::string::npos||opened.find(v)!=std::string::npos)
             throw std::runtime_error("Shared template sender, recipient contact or number leaked");
 
+    engine.call("loadTemplate",neutral);
+    const auto clean=engine.snapshot();
+    for(auto v:{"\"org\":\"\"","\"branch\":\"\"","\"to\":\"\"","\"stem\":\"\""})
+        if(clean->find(v)==std::string::npos)throw std::runtime_error("Neutral template restored old signing details");
+
     if(catalog.size()<140)throw std::runtime_error("Template catalog unexpectedly small");
     size_t issues=0,count=0;
     PaperLayout layout;
@@ -120,7 +218,10 @@ static void testCatalog(Engine& engine){
             if(engine.commands[0].at(1)!=item[1])throw std::runtime_error("Template changed after opening shared preset");
             engine.call("load",draft);
             if(engine.commands[0].at(1)!=item[1])throw std::runtime_error("Template changed after restore");
+            auto visible=engine.snapshot();
             engine.call("preview");
+            background.call("compose",*visible);
+            if(engine.commands!=background.commands)throw std::runtime_error("Background composition drift");
             auto book=layout.build(engine.commands);
             if(book.pages.empty())throw std::runtime_error("No native A4 sheet");
             if(!book.warning.empty())throw std::runtime_error(utf8(book.warning));
@@ -164,12 +265,14 @@ int main(int argc,char** argv){
             const auto encodeStart=Meter::now();
             const auto file=engine.docx();
             const auto encodeEnd=Meter::now();
-            if(file.metadata!=metadata||file.size()<4||memcmp(file.data(),"PK\003\004",4))
-                throw std::runtime_error("Detached DOCX buffer or metadata mismatch");
+            static_assert(!std::is_copy_constructible_v<CompletedZip>);
+            if(file.size()<22||memcmp(file.data(),"PK\003\004",4))
+                throw std::runtime_error("Detached DOCX buffer");
             save(std::string(s.key)+".docx",{(const char*)file.data(),file.size()});
             std::printf("STAGES DOCX %s build=%.2f save=%.2f ms\n",s.key,elapsed(encodeStart,encodeEnd),elapsed(encodeEnd,Meter::now()));
             std::printf("Native DOCX %s: %zu bytes, %llu ms\n",s.key,file.size(),GetTickCount64()-start);
-            if(engine.call("print")!=metadata)throw std::runtime_error("Print metadata mismatch");
+            const auto copy=engine.snapshot();
+            if(engine.call("prepareFile",*copy)!=metadata)throw std::runtime_error("Export metadata mismatch");
         }
         auto path=std::filesystem::current_path()/L"records-test";
         std::filesystem::create_directories(path);

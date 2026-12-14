@@ -9,9 +9,9 @@ function face(type,key){
   postMessage({job:activeJob,token,type,key});
  });
 }
-function start({paper,...options}){
- return makeDocx(letterTools,{...options,projectWriter:writeProject,
-  liftPaper:()=>paper,extra:%%EXTRA%%,footerXml:%%FOOTER%%,
+const stationery={};
+function start(){
+ return makeDocx(letterTools,{art:stationery,projectWriter:writeProject,extra:%%EXTRA%%,footerXml:%%FOOTER%%,
   hasOriginalFang:()=>originalFang,readFont:i=>face('bundled',i),readExtraFont:row=>face('extra',row.id)});
 }
 self.onmessage=async({data})=>{
@@ -25,7 +25,8 @@ self.onmessage=async({data})=>{
  }
  activeJob=data.job;
  try{
-  if(data.init)writer=start(data.init);
+  Object.assign(stationery,data.art);
+  if(!writer)writer=start();
   if('song' in data)systemSong=data.song;
   originalFang=data.originalFang;
   const file=await writer(data.model,systemSong);

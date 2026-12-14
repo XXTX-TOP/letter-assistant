@@ -2,7 +2,9 @@
 // imported text, filenames or journal fields into HTML.
 const dispatchHub=(()=>{
  const R=dispatchRules,archive=filing;
- let pane,body,list,detail,summary,note,rows=[],filtered=[],selected='',section='all',shown=60,requestToken=0,editing=false,focusBefore;
+ let pane,body,list,detail,summary,note,rows=[],filtered=[],selected='',section='all',requestToken=0,editing=false,focusBefore;
+ let index=R.catalog([]),pager,currentPage=0,viewing=null;
+ const pageSize=60,lastFilter={};
  const fields=['Search','Kind','Project','Room','State','By','From','To'];
  function el(tag,cls='',text){
   const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;
@@ -28,6 +30,7 @@ const dispatchHub=(()=>{
    <button type="button" id="archiveReload" class="link">刷新</button>
    <button type="button" id="archiveManual">补录历史文书</button>
    <button type="button" id="archiveExport">导出筛选结果</button>
+   <button type="button" id="archiveBackup">备份与同步</button>
    <button type="button" id="archiveClose" class="link">关闭</button></div>
    <nav class="archiveActions" aria-label="台账视图">
    <button data-scope="all">全部成品</button><button data-scope="letters">工作联系函</button>
@@ -45,19 +48,27 @@ const dispatchHub=(()=>{
    </div>
    <div id="archiveFailures" hidden></div><div class="archiveSummary" aria-live="polite"></div>
    <div class="archiveBody">
-    <section class="archiveList" aria-label="成品清单"></section>
+    <div class="archiveColumn">
+     <nav id="archivePages" aria-label="清单翻页" hidden></nav>
+     <section class="archiveList" aria-label="成品清单"></section>
+    </div>
     <section class="archiveDetail" aria-label="版本与操作记录"></section>
    </div>
    <p class="archiveNote" role="status"></p>
   </section>`;
   document.body.appendChild(pane);
-  body=pane.querySelector('.archiveBody');list=pane.querySelector('.archiveList');detail=pane.querySelector('.archiveDetail');
+  pager=$('archivePages');body=pane.querySelector('.archiveBody');list=pane.querySelector('.archiveList');detail=pane.querySelector('.archiveDetail');
   note=pane.querySelector('.archiveNote');summary=pane.querySelector('.archiveSummary');
   options($('archiveState'),[['','全部状态'],'未发出','有发出记录','已发出','已送达','已签收','已回复','待跟进','逾期',
    '待复查','待返修','返修中','复查通过','已销项','已复发','已撤回','已复制','已保存','已生成','已补录']);
-  for(const field of fields)$('archive'+field).oninput=()=>{if(discard()){shown=60;render(true)}};
+  for(const field of fields)$('archive'+field).oninput=e=>{
+   if(e.isComposing)return;
+   if(!discard()){e.target.value=lastFilter[field]??'';return}
+   selected='';render(true);
+  };
   $('archiveClear').onclick=()=>{if(discard()){clear();render(true)}};
   $('archiveClose').onclick=close;
+  $('archiveBackup').onclick=()=>{if(discard())backupUI.open(pane,filtered.map(r=>r.id))};
   $('archiveReload').onclick=()=>{if(discard())refresh()};
   $('archiveManual').onclick=()=>{if(discard())form(null)};
   $('archiveExport').onclick=()=>{
@@ -79,11 +90,13 @@ const dispatchHub=(()=>{
  }
  function clear(){
   for(const key of fields)$('archive'+key).value=key==='By'?'created':'';
-  selected='';shown=60;
+  selected='';currentPage=0;
  }
  function close(){
   if(!pane||pane.hidden||!discard())return;
-  pane.hidden=true;requestToken++;rows=[];filtered=[];detail.replaceChildren();list.replaceChildren();
+  if(backupUI.visible){backupUI.close();return}
+  pane.hidden=true;requestToken++;rows=[];filtered=[];viewing=null;index=R.catalog([]);
+  detail.replaceChildren();list.replaceChildren();pager.replaceChildren();pager.hidden=true;
   $('filingButton').setAttribute('aria-expanded','false');
   (focusBefore?.isConnected?focusBefore:$('filingButton')).focus();
  }
@@ -111,7 +124,7 @@ const dispatchHub=(()=>{
   try{
    await archive.flush();const found=await archive.summary();
    if(token!==requestToken||pane.hidden||editing)return;
-   rows=found;
+   rows=found;index=R.catalog(found);
    const kind=$('archiveKind'),prior=kind.value;
    options(kind,[['','全部文种'],...new Set(rows.map(r=>r.kind))]);
    if(prior&&rows.some(r=>r.kind===prior))kind.value=prior;
@@ -124,32 +137,52 @@ const dispatchHub=(()=>{
   const val=k=>$('archive'+k).value;
   const from=val('From'),to=val('To');
   for(const t of pane.querySelectorAll('[data-scope]'))t.setAttribute('aria-pressed',String(t.dataset.scope===section));
-  const source=rows.filter(r=>section==='letters'?r.kind==='工作联系函':section==='rect'?R.isRect(r):
-   section==='pending'?R.pending(r):section==='late'?R.overdue(r,today):section==='notice'?/通知|公告|提示|播报/.test(r.kind)&&!R.isRect(r):true);
-  filtered=R.list(source,{q:val('Search'),project:val('Project'),room:val('Room'),kind:val('Kind'),state:val('State'),by:val('By'),from,to},today);
-  const s=R.stats(filtered,today);
+  for(const field of fields)lastFilter[field]=val(field);
+  filtered=index.list({scope:section,q:val('Search'),project:val('Project'),room:val('Room'),kind:val('Kind'),
+   state:val('State'),by:val('By'),from,to},today);
+  const s=index.stats(filtered,today);
   summary.replaceChildren();
   for(const [k,v] of [['成品',s.output],['有效发出',s.sent],['整改户数',s.households],['待跟进',s.waiting],['逾期',s.past],['已销项',s.closed]]){
    const line=el('span',k==='逾期'&&v?'late':'',k);line.append(el('b','',v));summary.append(line);
   }
   if(s.unknown)summary.append(el('span','late',s.unknown+' 份缺项目或房号，未计户数'));
   message(from&&to&&from>to?'起始日期不得晚于结束日期。':
-   '仅保存在本机。生成、复制和保存均不自动登记发出。户数按已发出的项目与房号去重，撤回另列。',!!(from&&to&&from>to));
-  list.replaceChildren();
-  const target=filtered.find(r=>r.id===selected)||filtered[0];
-  if(target&&filtered.indexOf(target)>=shown)shown=filtered.indexOf(target)+1;
-  for(const r of filtered.slice(0,shown)){
+   (window.letterVault?.active?'已连接同步目录。':'保存在本机。')+'生成、复制和保存均不自动登记发出。整改户数按项目与房号去重，撤回另列。',!!(from&&to&&from>to));
+  const position=selected?filtered.findIndex(r=>r.id===selected):-1;
+  drawPage(Math.max(0,position),top);
+ }
+ function drawPage(position,top=true){
+  const today=R.local().slice(0,10),dispatch=$('archiveBy').value==='dispatch';
+  const target=filtered[position];
+  currentPage=Math.floor(position/pageSize);
+  const first=currentPage*pageSize,last=Math.min(first+pageSize,filtered.length);
+  const turn=by=>{
+   if(!discard())return;
+   drawPage(first+by*pageSize);
+   list.querySelector('button[aria-current=true]')?.focus({preventScroll:true});
+  };
+  pager.hidden=filtered.length<=pageSize;pager.replaceChildren();
+  if(!pager.hidden){
+   const prev=control('上一页',()=>turn(-1),'link','archivePrev');
+   const next=control('下一页',()=>turn(1),'link','archiveNext');
+   prev.disabled=first===0;next.disabled=last===filtered.length;
+   pager.append(prev,el('span','',[first+1,last].join('–')+' / '+filtered.length+' 条'),next);
+  }
+  const fragment=document.createDocumentFragment();
+  for(let pos=first;pos<last;pos++){
+   const r=filtered[pos];
    const b=el('button','archiveRow');b.type='button';b.dataset.id=r.id;
    const late=R.overdue(r,today);
    b.append(el('strong','',r.title),el('em',late?'late':'',(late?'逾期 · ':'')+R.state(r)),
     el('span','',[r.kind,r.project,r.room,r.number,r.output+' '+r.version].filter(Boolean).join(' · ')),
-    el('time','',stamp(val('By')==='dispatch'?r.sent:r.created)));
+    el('time','',stamp(dispatch?r.sent:r.created)));
    b.title=[r.title,r.number,r.room].filter(Boolean).join(' ');
-   b.onclick=()=>{if(discard())show(r,true)};list.append(b);
+   b.onclick=()=>{if(discard())show(r,true)};fragment.append(b);
   }
-  if(filtered.length>shown)list.append(control('再显示 '+Math.min(60,filtered.length-shown)+' 条',()=>{if(discard()){shown+=60;render()}}));
+  list.replaceChildren(fragment);
   if(top)list.scrollTop=body.scrollTop=0;
   if(!target){
+   viewing=null;
    const empty=el('div','archiveBlank');
    empty.append(el('strong','',rows.length?'没有符合条件的文书':'还没有本机留档'),
     el('span','',rows.length?'清除筛选条件，或切换到全部成品。':'首次导出 Word、保存 Mac PDF 或复制业主群消息后，会在这里留下对应版本。'));
@@ -157,6 +190,10 @@ const dispatchHub=(()=>{
    return;
   }
   show(target);
+  if(position>first&&list.clientHeight<list.scrollHeight){
+   const b=list.children[position-first],offset=b.offsetTop-list.children[0].offsetTop;
+   if(offset<list.scrollTop||offset+b.offsetHeight>list.scrollTop+list.clientHeight)list.scrollTop=offset;
+  }
  }
  function focusDetail(){
   detail.scrollTop=0;
@@ -173,31 +210,38 @@ const dispatchHub=(()=>{
  async function show(r,move=false){
   editing=false;selected=r.id;
   for(const b of list.querySelectorAll('button[data-id]'))b.setAttribute('aria-current',String(b.dataset.id===r.id));
-  detail.replaceChildren(el('h3','',r.title));
+  if(viewing===r){if(move)focusDetail();return}
+  viewing=r;detail.replaceChildren(el('h3','',r.title));
   const tags=el('div','archiveTags');
-  const versions=rows.filter(item=>item.family===r.family);
+  const versions=index.versions(r);
   for(const value of [r.kind,r.project||'项目待核',r.room,r.number,r.output+' · 第 '+r.version+' 版',R.state(r),
    r.due?'跟进至 '+r.due:r.limit?'时限 '+r.limit:''])if(value)tags.append(el('i','',value));
   detail.append(tags);
   const tools=el('div','archiveHead');
   if(r.sha)tools.append(control('取回成品',async()=>{
    const blob=await archive.checked(r.sha);
-   download(blob,r.name);message('已核对 SHA-256。取回副本不会增加发出记录。');
+   download(blob,archivePack.fileName(r));message('已核对 SHA-256。取回副本不会增加发出记录。');
   },'','archiveOriginal'));
   if(r.draft)tools.append(control('恢复编辑',()=>restoreDraft(r),'','archiveEdit'));
   else if(r.sha&&r.output==='Word 修订稿')tools.append(control('打开修订稿',async()=>{
-   const file=new File([await archive.checked(r.sha)],r.name);close();await importFiles([file]);
+   const file=new File([await archive.checked(r.sha)],archivePack.fileName(r));close();await importFiles([file]);
   }));
   tools.append(control(!r.sent&&!r.withdrawn?'登记发出':'登记跟进',()=>form(r),'primary','archiveAction'));
   detail.append(tools);
   if(versions.length>1){
    const version=el('select');version.id='archiveVersion';version.setAttribute('aria-label','查看同稿版本');
    options(version,versions.map(u=>[u.id,'第 '+u.version+' 版 · '+u.output+' · '+stamp(u.created)+' · '+R.state(u)]));
-   version.value=r.id;version.onchange=()=>{const t=versions.find(u=>u.id===version.value);if(t)show(t,true)};
+   version.value=r.id;version.onchange=()=>{
+    const t=versions.find(u=>u.id===version.value);if(!t)return;
+    const at=filtered.indexOf(t);
+    if(at>=0&&Math.floor(at/pageSize)!==currentPage)drawPage(at);else show(t,true);
+    if(at<0)message('此版本在当前筛选范围之外，汇总和导出仍只包含筛选结果。');
+   };
    detail.append(version);
   }
-  if(r.number&&rows.some(x=>x.id!==r.id&&x.family!==r.family&&x.number===r.number&&x.kind===r.kind))
+  if(index.duplicate(r))
    detail.append(warning('同文种有其他稿件使用此编号，请核对版本、项目和房号。'));
+  if(r.imported)detail.append(warning('来源为'+r.imported+'。发出、签收和复查等依据请结合原始凭据核实。'));
   if(r.mode==='copied')detail.append(warning('这里只记录已复制到剪贴板的文字。请另行核对发送情况和附件。'));
   const meta=el('div','archiveTime');
   for(const [k,v] of [['接收方',r.recipient],['渠道',r.channel],['经办人',r.sender],['署名',r.issuer],['整改要求',r.requirement],['文件',r.name]]){
@@ -221,7 +265,7 @@ const dispatchHub=(()=>{
   }catch(e){fail(e)}
  }
  function form(r){
-  editing=true;
+  viewing=null;editing=true;
   const manual=!r;
   const title=el('h3','',manual?'补录历史文书':r.title);
   const info=el('p','archiveTags',manual?'补录后可另行登记实际发出时间和凭据。':
@@ -288,7 +332,7 @@ const dispatchHub=(()=>{
  }
  $('filingButton').onclick=()=>open();
  window.addEventListener('keydown',e=>{
-  if(!pane||pane.hidden)return;
+  if(!pane||pane.hidden||letterGuide.active)return;
   if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();close();return}
   if((e.ctrlKey||e.metaKey)&&/^[spk]$/i.test(e.key)){e.preventDefault();e.stopImmediatePropagation();return}
   if(e.key!=='Tab')return;
