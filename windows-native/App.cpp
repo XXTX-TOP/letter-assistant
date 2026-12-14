@@ -412,7 +412,7 @@ class Workspace {
         preview();SetTimer(win,DRAFT_TIMER,750,nullptr);
         status(L"格式已应用到右侧预览和导出文稿");
     }
-    Text reportClipboard(){
+    Text reportClipboard(bool ledger=false){
         if(!OpenClipboard(win))throw std::runtime_error("剪贴板正忙，请重试。");
         struct Close { ~Close(){ CloseClipboard(); } } close;
         HANDLE data=GetClipboardData(CF_UNICODETEXT);
@@ -421,9 +421,9 @@ class Workspace {
         auto begin=static_cast<const wchar_t*>(GlobalLock(data));
         if(!begin)throw std::runtime_error("无法读取剪贴板文字。");
         struct Unlock { HANDLE data; ~Unlock(){ GlobalUnlock(data); } } unlock{data};
-        auto end=begin+std::min<size_t>(n,50001);
+        auto end=begin+std::min<size_t>(n,ledger?4000001:50001);
         const auto stop=std::find(begin,end,L'\0');
-        if(stop==end)throw std::runtime_error("请分批复制，每次最多 50000 个字。");
+        if(stop==end)throw std::runtime_error(ledger?"完整台账最多 400 万字，请只复制需要的列。":"请分批复制，每次最多 50000 个字。");
         return Text(begin,stop);
     }
     void focusField(size_t index){
@@ -491,8 +491,20 @@ class Workspace {
             if(cmd.rfind(L"remove:interview:",0)==0){
                 if(MessageBoxW(win,L"是否移除这条约谈事项及其说明、整改要求和时限？",L"约谈记录表",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES)break;
             }else if(cmd.rfind(L"remove:",0)==0&&MessageBoxW(win,L"是否移除这条明细？累计数量保持不变。",L"户内整改日报",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES)break;
-            if(cmd.rfind(L"paste:",0)==0)cmd+=L"\n"+reportClipboard();
-            model.call("append",utf8(cmd));populate(form.offset);
+            if(cmd==L"paste:issueLedger"){
+                Text note=wide(model.call("ledgerReview",utf8(reportClipboard(true))));
+                note+=L"\n\n请确认这是本项目包含已销项和未销项的完整台账。保留原草稿并写入日报？";
+                if(MessageBoxW(win,note.c_str(),L"从问题台账汇总",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES){
+                    model.call("ledgerCancel");break;
+                }
+                // The original draft is durable before the reviewed totals replace it.
+                saveLast();keepPrevious(kind);
+                model.call("ledgerApply");
+            }else{
+                if(cmd.rfind(L"paste:",0)==0)cmd+=L"\n"+reportClipboard();
+                model.call("append",utf8(cmd));
+            }
+            populate(form.offset);
             n=std::max<size_t>(before+1,1);
             unsaved=true;schedule();
             for(size_t i=n-1;i<fields.size();i++)if(fields[i].edit){focusField(i);break;}

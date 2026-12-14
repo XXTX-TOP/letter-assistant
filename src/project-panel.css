@@ -1,3 +1,33 @@
+/* Review the summary before any issue counts enter a draft. */
+#ledgerDialog:not([open]){display:none}
+#ledgerDialog[open]{position:fixed;inset:0;margin:auto;width:min(620px,94vw);height:fit-content;max-height:92vh;overflow:auto;padding:20px 24px;background:var(--pane);color:var(--text);border:1px solid var(--edge);border-radius:16px;box-shadow:var(--drop);z-index:1200;line-height:1.65}
+#ledgerDialog::backdrop{background:#12182166}
+#ledgerDialog h2{font-size:19px;margin:0;font-weight:650}
+#ledgerDialog p{margin:9px 0;overflow-wrap:anywhere}
+#ledgerProject{color:var(--wine);font-weight:600;font-size:14px}
+#ledgerHead{padding:10px 12px;margin:4px 0 12px;line-height:1.8;background:var(--subtle);border-radius:8px;font-size:13px}
+#ledgerRaw{resize:vertical;width:100%;min-height:105px;height:122px;white-space:pre;overflow:auto;font-size:13px;tab-size:6}
+#ledgerDialog .hint{line-height:1.65}
+#ledgerDialog details{border-top:1px solid var(--line);padding:8px 0}
+#ledgerDialog summary{color:var(--wine);font-weight:550}
+#ledgerSummary,#ledgerRates,#ledgerRooms{overflow:auto;margin-top:8px}
+#ledgerRates,#ledgerRooms{max-height:240px}
+#ledgerDialog table{width:100%;border-collapse:separate;border-spacing:0;table-layout:auto;font-size:13px;line-height:1.55;font-variant-numeric:tabular-nums}
+#ledgerDialog th,#ledgerDialog td{border:none;border-bottom:1px solid var(--line);padding:6px 8px;text-align:right;white-space:nowrap;vertical-align:middle}
+#ledgerDialog th{font-weight:550}
+#ledgerDialog tr:first-child th{position:sticky;top:0;color:var(--sub);background:var(--subtle);font-size:12px}
+#ledgerDialog th:first-child,#ledgerRates td:nth-child(2),#ledgerRates td:nth-child(3){text-align:left}
+#ledgerSummary td:last-child{font-weight:650;color:var(--wine)}
+#ledgerNotes:empty{display:none}
+#ledgerStatus,#ledgerNotes{padding:8px 10px;white-space:pre-line;border-radius:7px;background:var(--warning-bg);color:var(--warning);font-size:13px}
+#ledgerDialog .check{font-size:13px;margin-top:12px;white-space:normal}
+#ledgerDialog .check input{flex:none}
+#ledgerDialog .ledgerFoot,.ledgerPage{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px;margin-top:14px}
+.ledgerPage{justify-content:center;font-size:12px}
+.ledgerPage button{height:29px}
+@media(max-width:520px){#ledgerDialog[open]{padding:14px}#ledgerDialog td,#ledgerDialog th{padding:5px}}
+@media print{#ledgerDialog[open]{display:none!important}}
+
 /* Common picker for daily document types. */
 body.reading #docEditor,body.composing #entry,body.composing #draftHeading,body:not(.composing) #projectLook{display:none}
 #paster,#customStyle{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--subtle)}

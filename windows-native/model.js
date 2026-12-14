@@ -144,6 +144,7 @@ const windowsModel=(()=>{
   if(d.daily){
    field('daily.project','项目',1,48);
    field('daily.month','月',1,2);field('daily.day','日',1,2);
+   emit('repeat','从剪贴板汇总问题台账','paste:issueLedger');
    const computed=new Set([...dailyReport.balances,...dailyReport.ratios].map(row=>row[0]));
    function details(pro){
     const q=d.daily,key=pro?'trades':'urgentUnits',rows=q[key]||[],api=dailyReport;
@@ -419,15 +420,30 @@ const windowsModel=(()=>{
   emit('status',q?'未销项 '+(q.open||'—')+' 条    销项率 '+(q.rate||'—')+'    未整户销项 '+(q.partial||'—')+' 户    加急未销项 '+(q.urgentOpen||'—')+' 条'+summary:
    m.liftPaper?'本月维保 '+workForms.visits(d.sheet).rows.length+' 次 · 已按区域和日期排序':m.no||d.kind||letter);
  }
+ let ledgerPlan=null;
  return async(op,raw)=>{
+  if(op==='ledgerReview'){
+   ledgerPlan=null;
+   if(!d.daily)throw Error('请先选择户内整改日报。');
+   const plan=dailyLedger.propose(d,dailyLedger.parse(raw,d.daily.project));
+   ledgerPlan={source:JSON.stringify(d),next:projectDocs.normalize(plan.next)};
+   return dailyLedger.describe(plan);
+  }
+  if(op==='ledgerCancel'){ledgerPlan=null;return ''}
+  if(op==='ledgerApply'){
+   const plan=ledgerPlan;
+   ledgerPlan=null;
+   if(!plan||plan.source!==JSON.stringify(d))throw Error('原稿已变化，请重新核对台账。');
+   d=plan.next;fields();return '';
+  }
   if(op==='list'){available.forEach(k=>emit('menu',k));return ''}
-  if(op==='init'){d=blank(raw);fields();return ''}
+  if(op==='init'){ledgerPlan=null;d=blank(raw);fields();return ''}
   if(op==='load'){
    const saved=JSON.parse(raw);
    const next=saved.format===projectDocs.format?projectDocs.normalize(saved):validateDraft(saved);
    if(!available.includes(activeName(next)))throw Error('该文种请用完整编辑器打开。');
    if(next.blocks?.length||next.sheet?.photos?.length)throw Error('带现场图片的草稿请用完整编辑器打开，避免遗漏附件。');
-   d=next;fields();return '';
+   ledgerPlan=null;d=next;fields();return '';
   }
   if(op==='set'){inputs(JSON.parse(raw));return ''}
   if(op==='mark'){

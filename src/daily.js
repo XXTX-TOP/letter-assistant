@@ -677,6 +677,6 @@ const dailyReport=(()=>{
   if(imported&&imported!==q.rate&&parseFloat(imported)!==parseFloat(q.rate))q.sourceRate=imported;
   return {...d,title:title(q),daily:q};
  }
- return {kind,sections,blank,ratios,sales,salesInput,salesNames,salesSum,tally,isWorkGrid,tableReport,workRate,workStats,parseWork,urgentUnit,trade,trades,missingTrades,unitStats,parseDetails,tradeTitle,label,maxRows,comparison,difference,plusDay,nextDay,balances,calculate,firm,issue,limits,digits,valid,normalize,title,rate,write,plain,reconcile,parse,isTitle};
+ return {kind,sections,blank,ratios,sales,salesInput,salesNames,salesSum,tally,workGrid,isWorkGrid,tableReport,workRate,workStats,parseWork,urgentUnit,trade,trades,missingTrades,unitStats,parseDetails,tradeTitle,label,maxRows,comparison,difference,plusDay,nextDay,balances,calculate,firm,issue,limits,digits,valid,normalize,title,rate,write,plain,reconcile,parse,isTitle};
 })();
 if(typeof module!=='undefined')module.exports=dailyReport;

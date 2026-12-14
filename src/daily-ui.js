@@ -401,7 +401,7 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   if(!q)return;
   const notes=['填总数和已销项数，自动计算未销项、销项率和未整户销项。','','每条未销项问题只计入一种当前状态。','加急销项按条算，销户按整户算。只填已复查通过并正式销项的数据，加急不与总体相加。','',''];
   root.innerHTML=`<div class="dailyIdentity">${field('project','项目名称')}${field('month','汇报月','月')}${field('day','汇报日','日')}</div>
-   <div class="dailyActions">${button('dailyToday','填入今天')}${button('dailyNext','新建空白日报')}${button('dailyContinue','沿用上日报表，只更新日期和数字')}${button('dailyFill','补齐合计')}${button('dailyCopy','复制日报','')}</div>
+   <div class="dailyActions">${button('dailyReadLedger','从问题台账汇总')}${button('dailyToday','填入今天')}${button('dailyNext','新建空白日报')}${button('dailyContinue','沿用上日报表，只更新日期和数字')}${button('dailyFill','补齐合计')}${button('dailyCopy','复制日报','')}</div>
    <nav class="dailyActions dailyJump" aria-label="快速定位">${button('dailyGoSales','已售 / 未售')}${button('dailyGoWork','单位工种')}${button('dailyGoUnits','加急户明细')}${button('dailyGoTrades','分专业整改')}${button('dailyGoFirms','地产协调')}${button('dailyGoNext','下一步安排')}</nav>
    <details class="dailyCarry" id="dailyCarryOptions"><summary>沿用范围与上日年份</summary>
     <div class="group"><label class="field"><span>这份日报的年份（用于校验跨年和闰日）</span>
@@ -443,6 +443,7 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   $('dailyEmbed').checked=d.embed;$('dailyPage').value=d.pageStyle;
   $('dailyEmbed').onchange=()=>{input('embed').checked=$('dailyEmbed').checked;changedDoc('embed')};
   $('dailyPage').onchange=()=>{input('pageStyle').value=$('dailyPage').value;changedDoc('pageStyle')};
+  $('dailyReadLedger').onclick=()=>openDailyLedger(getDocument,draft=>choose(api.kind,draft,true));
   $('dailyToday').onclick=()=>{
    const [,m,day]=letterTools.today().split('-');
    q.month=String(+m);q.day=String(+day);refresh('dailyTitle');

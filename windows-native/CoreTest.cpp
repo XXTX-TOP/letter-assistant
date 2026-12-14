@@ -46,6 +46,25 @@ static void testCatalog(Engine& engine){
     engine.call("preview");
     if(!contains(L"共1户、1条"))throw std::runtime_error("Daily subtotal did not change");
 
+    engine.call("init","户内整改日报");
+    const std::string ledger="问题编号\t房号\t销售状态\t是否加急\t施工单位\t工种\t销项状态\n"
+        "issue-1\tA-01\t已售\t是\t甲公司\t弱电\t正式销项\n"
+        "issue-2\tA栋01室\t已售\t否\t甲公司\t强电\t已返单待复查\n"
+        "issue-3\tB-02\t未售\t是\t乙公司\t门窗\t已销项";
+    const auto beforeLedger=engine.call("draft");
+    const auto plan=engine.call("ledgerReview",ledger);
+    if(plan.find("销户率 50%")==std::string::npos||engine.call("draft")!=beforeLedger)
+        throw std::runtime_error("Review changed the report or counted a partly closed home");
+    engine.call("ledgerCancel");
+    if(engine.call("draft")!=beforeLedger)throw std::runtime_error("Cancel changed the report");
+    engine.call("ledgerReview",ledger);engine.call("ledgerApply");
+    const auto grouped=engine.call("draft");
+    if(grouped.find("issue-1")!=std::string::npos||grouped.find("A-01")!=std::string::npos)
+        throw std::runtime_error("Raw ledger data leaked into saved totals");
+    engine.call("load",grouped);engine.call("preview");
+    if(!contains(L"整体销项率66.67%")||!contains(L"加急销项率100%")||!contains(L"加急销户率50%")||!contains(L"甲公司"))
+        throw std::runtime_error("Daily ledger grouping failed");
+
     if(catalog.size()<140)throw std::runtime_error("Template catalog unexpectedly small");
     size_t issues=0,count=0;
     PaperLayout layout;
