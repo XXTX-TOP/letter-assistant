@@ -60,6 +60,7 @@ const assert=require('node:assert/strict'),{pathToFileURL}=require('node:url');
   await p.waitForFunction(()=>$('sheets').textContent.includes('小计甲')&&$('sheets').textContent.includes('加急销户率40%'));
   assert.equal(await p.locator('#sheets .rateGrid tr').count(),5);
   assert.deepEqual(await p.locator('#sheets .rateGrid tr').last().locator('td').allTextContents(),['小计','甲','—','12','9','3','75%']);
+  if(process.env.NOTICE_PROOF)await p.screenshot({path:require('node:path').join(process.env.NOTICE_PROOF,'daily-work-grid.png')});
   await p.check('#dailyOmit');
   await p.waitForFunction(()=>$('sheets').textContent.includes('五、下一步安排'));
   assert.doesNotMatch(await p.textContent('#sheets'),/地产协调/);

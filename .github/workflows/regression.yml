@@ -61,7 +61,7 @@ jobs:
           node tests/import.cjs dist/LetterAssistant.html chrome
           node tests/interview-ui.cjs dist/Interview.html chrome
           node tests/project-ui.cjs dist/LetterAssistant.html chrome
-          node tests/daily-entry.cjs dist/DailyReport.html chrome
+          NOTICE_PROOF=notice-proof node tests/daily-entry.cjs dist/DailyReport.html chrome
           node tests/project-stress.cjs dist/LetterAssistant.html chrome
       - uses: actions/upload-artifact@v4
         if: always()

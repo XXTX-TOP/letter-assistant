@@ -28,7 +28,7 @@ const assert=require('node:assert/strict');
     make('公告',{title:'协作公告',issuer:'测试项目',body:Array.from({length:400},(_,i)=>row(i)).join('\n')}),
     make('项目请示',{title:'关于示例园区采购固定资产的请示',body:'请核对拟购品类和既有库存。',
      request:{project:'示例园区',category:'固定资产采购',serial:'7',terms:'请核对报价及交付要求。',decision:'请审定本次采购方案。'}}),
-    make('户内整改日报',{daily:{...dailyReport.blank(),project:'样本',total:'30',closed:'10',open:'20',firms:[dailyReport.firm(),dailyReport.firm()]}})
+    make('户内整改日报',{daily:{...dailyReport.blank(),project:'样本',total:'30',closed:'10',open:'20',soldTotal:'18',soldClosed:'6',unsoldTotal:'12',unsoldClosed:'4',urgentTotal:'6',urgentClosed:'2',urgentHomes:'3',urgentFull:'1',workRates:[{company:'示例甲',trade:'强电',total:'18',closed:'6'},{company:'示例甲',trade:'门窗',total:'12',closed:'4'}],firms:[dailyReport.firm(),dailyReport.firm()]}})
    ];
    const ranges=[[0,2,3,'FF0000']];
    for(const type of projectContract.variants){
@@ -85,7 +85,7 @@ const assert=require('node:assert/strict');
      counts.push($('sheets').childElementCount);
      if(i===0&&$('sheets').querySelectorAll('.grid tr:not(:first-child)').length!==200)throw Error('missing grid rows');
      if(i===2&&$('sheets').querySelectorAll('[data-seq]').length!==211)throw Error('missing list items');
-     if(d.daily&&($('dailyRate').textContent!=='33.33%'||!m.items.some(r=>r.text.includes('尚未销项20条'))||m.items.filter(r=>r.role==='heading').length!==6))throw Error('daily report');
+     if(d.daily&&($('dailyRate').textContent!=='33.33%'||!m.items.some(r=>r.text?.includes('尚未销项20条'))||!m.items.some(r=>r.rateGrid&&r.rows[3][6]==='33.33%')||m.items.filter(r=>r.role==='heading').length!==6))throw Error('daily report');
      if(d.request){
       if(m.geo.width!==8620||document.body.classList.contains('requestPaper')!==(d.request.paper==='original'))throw Error('request paper');
       const stamp=$('sheets').querySelector('.docP[data-field=issuer]');

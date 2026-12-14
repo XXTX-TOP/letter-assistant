@@ -227,7 +227,7 @@ const projectDocs=(()=>{
   if(d.request)return request.style(d);
   if(d.daily){
    const side=mm(22),top=mm(22),end=mm(19);
-   return {geo:{w:11906,h:16838,l:side,r:side,t:top,b:end,header:720,footer:560,width:11906-2*side,safeBottom:end,printTop:top},size:13,line:480,family:fontBody,indent:2};
+   return {geo:{w:11906,h:16838,l:side,r:side,t:top,b:end,header:720,footer:560,width:11906-2*side,safeBottom:end,printTop:top},size:13,line:d.daily.workRates?.length?420:480,family:fontBody,indent:2};
   }
   const record=d.layout==='minutes',custom=d.standard==='custom',official=d.standard==='official';
   const [t,r,b,l]=(custom?[d.top,d.right,d.bottom,d.left]:official?officialMargins:d.rect?[20,20,20,20]:standardMargins).map(mm);

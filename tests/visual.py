@@ -33,6 +33,18 @@ def render(folder):
         target=folder/(key+'.docx')
         shutil.copyfile(dest/'letter.docx',target)
         docs.append(target)
+    for count in (3,60):
+        rates=[dict(company='施工甲',trade='工种%03d'%i,total=2,closed=1) for i in range(1,count+1)]
+        data=dict(format='project-document/v1',kind='户内整改日报',embed=False,pageStyle='total',
+                  daily=dict(project='示例项目',month=12,day=31,homes=5,full=2,urgentHomes=3,urgentFull=1,
+                             urgentClosed=2,urgentTotal=5,soldTotal=count,soldClosed=count*2//3,
+                             unsoldTotal=count,unsoldClosed=count//3,workRates=rates,firms=[],omitCoordination=True))
+        dest=folder/('daily-'+str(count))
+        subprocess.run(['node', ROOT/'src/engine.cjs', dest], input=json.dumps(data),
+                       text=True, check=True, stdout=subprocess.DEVNULL)
+        target=folder/(dest.name+'.docx')
+        shutil.copyfile(dest/'letter.docx',target)
+        docs.append(target)
     # A single signing-date edit must not repaginate a multi-page letter,
     # change its issue date or detach the closing from the signature.
     for day in ("28","29"):
@@ -63,6 +75,23 @@ def pixels(file):
                 assert all("".join(pages).count(f"测试事项{i}")==1 for i in range(6))
                 assert "".join(pages).count("第二段说明")==6
             return [page.get_pixmap().samples for page in pdf]
+        if file.stem.startswith("daily-"):
+            count=int(file.stem.split('-')[1])
+            pages=[''.join(page.get_text().split()) for page in pdf]
+            text=''.join(pages)
+            for key in ('整体销项率50%', '加急销户率33.33%', '加急销项率40%', '已售房源', '未售房源',
+                        '销项率66.67%', '销项率33.33%', '小计施工甲', '五、下一步安排'):
+                assert key in text, (file.stem,key)
+            assert '地产协调' not in text
+            for i in range(1,count+1):
+                assert text.count('工种%03d'%i)==1, (file.stem,i)
+            has_rows=[s for s in pages if '施工甲' in s]
+            assert has_rows and all('序号施工单位工种累计问题正式销项未销项销项率' in s for s in has_rows)
+            if count>3:
+                assert len(has_rows)>=2
+            for n,s in enumerate(pages,1):
+                assert f'第{n}页共{len(pages)}页' in s
+            return [page.get_pixmap().samples for page in pdf]
         if file.stem.startswith("signed-"):
             texts=[''.join(page.get_text().split()) for page in pdf]
             assert len(texts)>1
@@ -89,7 +118,7 @@ with TemporaryDirectory() as tmp:
     first,repeat=(render(Path(tmp)/d) for d in ('first','repeat'))
     for left,right in zip(first,repeat):
         assert pixels(left)==pixels(right),left.stem
-        print(left.stem,'visible text, signature centers and repeat render OK')
+        print(left.stem,'visible text, placement and repeat render OK')
     before,after=[f for f in first if f.stem.startswith('signed-')]
     with fitz.open(before) as old, fitz.open(after) as new:
         assert len(old)==len(new)
