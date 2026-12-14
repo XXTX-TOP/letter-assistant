@@ -196,14 +196,18 @@ const {render}=require('../src/engine.cjs');
    try{
     for(let i=0;i<100;i++){
      await importFiles([doc]);
-     if($('wordPanel').hidden||!$('wordPaper').querySelector('img'))throw Error('open cycle '+i);
+     const images=[...$('wordPaper').querySelectorAll('img')].map(img=>img.src);
+     if($('wordPanel').hidden||images.length!==4||urls.size!==2||images[0]===images[1]||
+        !images.every(src=>urls.has(src))||images.slice(1).some(src=>src!==images[1]))throw Error('missing or mislinked photo in cycle '+i);
      $('backDraft').click();
      if(urls.size||$('wordPaper').children.length||$('sourceList').children.length)throw Error('released resources expected');
     }
     return [created,urls.size,Math.round(performance.now()-started)];
    }finally{URL.createObjectURL=create;URL.revokeObjectURL=revoke}
   },original.toString('base64'));
-  assert.deepEqual(release.slice(0,2),[400,0]);
+  // Each pass paints the logo and all three photo placements but owns only
+  // two backing URLs. Each URL must be released before the next pass.
+  assert.deepEqual(release.slice(0,2),[200,0]);
   console.log('100 opens and closes',release[2],'ms, released',release[0],'image URLs');
   assert.deepEqual(network,[]);assert.deepEqual(errors,[]);
   fixtures('check');
