@@ -4,6 +4,7 @@
 #include <commdlg.h>
 #include <shellapi.h>
 #include <bcrypt.h>
+#include <iterator>
 
 namespace storage {
 inline Path folder(){
@@ -100,14 +101,30 @@ inline void atomic(const Path& file,const void* data,size_t size,const State& or
 inline void put(const Path& file,const std::string& body){
     atomic(file,body.data(),body.size(),State(file));
 }
-inline Path choose(HWND parent,bool save,const Text& preferred,const wchar_t* ext,const wchar_t* types,Path initial={}){
+inline constexpr wchar_t templateSuffix[]=L".模板.json";
+inline bool isTemplateFile(const Path& file){
+    const Text name=file.filename().wstring();
+    constexpr size_t len=std::size(templateSuffix)-1;
+    return name.size()>=len&&_wcsicmp(name.c_str()+(name.size()-len),templateSuffix)==0;
+}
+inline Path templateFile(Path file){
+    // The Windows dialog may append only .json when the suggested name is edited.
+    if(_wcsicmp(file.extension().c_str(),L".json")==0)file.replace_extension();
+    if(_wcsicmp(file.extension().c_str(),L".模板")==0)file.replace_extension();
+    file+=templateSuffix;
+    return file;
+}
+inline std::string templateOptions(const Path& path,bool organization){
+    return "{\"name\":"+quote(path.stem().stem().wstring())+",\"organization\":"+(organization?"true}":"false}");
+}
+inline Path choose(HWND parent,bool save,const Text& preferred,const wchar_t* ext,const wchar_t* types,Path initial={},bool confirmOverwrite=true){
     std::vector<wchar_t> name(32768,0);
     if(preferred.size()<name.size())std::copy(preferred.begin(),preferred.end(),name.begin());
     OPENFILENAMEW ofn{};ofn.lStructSize=sizeof(ofn);ofn.hwndOwner=parent;
     ofn.lpstrFilter=types;ofn.lpstrFile=name.data();ofn.nMaxFile=DWORD(name.size());
     ofn.lpstrDefExt=ext;ofn.lpstrInitialDir=initial.empty()?nullptr:initial.c_str();
     ofn.Flags=OFN_PATHMUSTEXIST|OFN_EXPLORER|OFN_NOCHANGEDIR|OFN_HIDEREADONLY|
-        (save?OFN_OVERWRITEPROMPT:OFN_FILEMUSTEXIST);
+        (save?(confirmOverwrite?OFN_OVERWRITEPROMPT:0):OFN_FILEMUSTEXIST);
     if(save?GetSaveFileNameW(&ofn):GetOpenFileNameW(&ofn))return Path(name.data());
     if(CommDlgExtendedError())throw std::runtime_error("无法打开系统文件窗口。");
     return {};

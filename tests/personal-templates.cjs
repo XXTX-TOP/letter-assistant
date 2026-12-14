@@ -27,7 +27,11 @@ letter.attachment='上一份附件';
 letter.blocks[0].pics.push({url:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',w:1,h:1});
 const a=restore(letter);assert(!JSON.stringify(a).match(/甲单位|034|甲某|2020|固定文字|示例内容|专业|1栋|问题甲|建议甲/));
 assert.equal(a.draft.template,'august');assert.equal(a.draft.blocks[0].kind,'point');
+for(const field of ['org','branch','stem','to']){
+ assert.equal(a.draft[field],'');assert.equal(presets.start(a)[field],'');
+}
 const portable=restore(letter,full);
+for(const field of ['org','branch','stem','to'])assert.equal(presets.start(portable)[field],letter[field]);
 assert(!JSON.stringify(portable).match(/上一份附件|data:image/));
 const b=presets.start(portable);assert.equal(b.to,'甲单位');assert.deepEqual(b.marks,letter.marks);
 assert.equal(letter.blocks[0].pics.length,1);assert.deepEqual(b.blocks[0].pics,[]);

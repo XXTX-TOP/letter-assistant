@@ -89,8 +89,15 @@ const {render}=require('../src/engine.cjs');
   assert.equal(await p.locator('#slotRows input:not([type=checkbox])').evaluateAll(a=>a.some(x=>/签字/.test(x.value))),false);
   await shot('slots');await p.click('#slotApply');
   await p.waitForFunction(()=>$('templateCount').textContent.includes('3 项 · 4 处'));
-  await p.fill('#templateName','现场复核样表');await p.click('#keepTemplate');
+  await p.fill('#templateName','现场复核样表');
+  await p.evaluate(()=>{
+   const read=Blob.prototype.arrayBuffer;let n=0;
+   Blob.prototype.arrayBuffer=function(){n++;return read.call(this)};
+   window.finishCounting=()=>{Blob.prototype.arrayBuffer=read;return n};
+  });
+  await p.click('#keepTemplate');
   await p.waitForFunction(()=>$('flash').textContent.includes('已存入'));
+  assert.equal(await p.evaluate(()=>window.finishCounting()),1,'one verified DOTX buffer for storage');
   await p.click('#keepTemplate');await p.waitForFunction(()=>$('flash').textContent.includes('同名'));
   await download('#sendTemplate','editor.dotx');
   await p.click('#wordLibrary');await click('填写 现场复核样表');await form();

@@ -56,21 +56,21 @@ class Exports {
     ExportResult result;
 public:
     bool busy()const{return worker.joinable();}
-    void begin(HWND target,const Path& root,const Path& file,const std::string& draft,bool pdf){
+    void begin(HWND target,const Path& root,const Path& file,std::string draft,bool pdf){
         if(busy())throw std::runtime_error("上一份文稿仍在导出，请稍候。");
         storage::State previous(file);
         result={};
-        worker=std::thread([this,target,root,file,draft,pdf,previous]{
+        worker=std::thread([this,target,root,file,draft=std::move(draft),pdf,previous]{
             try{
                 Engine engine;
-                engine.call("load",draft);auto meta=engine.call("review");
+                engine.call("load",draft);
                 if(pdf){
-                    engine.call("print");
+                    const auto meta=engine.call("print");
                     const auto output=paperpdf::Writer().render(PaperLayout().build(engine.commands));
                     result.record=storage::commit(root,file,previous,draft,meta,(const uint8_t*)output.data(),output.size(),true);
                 }else{
                     const auto output=engine.docx();
-                    result.record=storage::commit(root,file,previous,draft,meta,output.data(),output.size(),false);
+                    result.record=storage::commit(root,file,previous,draft,output.metadata,output.data(),output.size(),false);
                 }
                 result.file=file;
             }catch(const std::exception& e){result.error=wide(e.what());}

@@ -84,6 +84,28 @@ const {render}=require('../src/engine.cjs'),preset=require('../src/template-pres
   const [download]=await Promise.all([p.waitForEvent('download'),click('导出 工程进度')]);
   assert.equal(download.suggestedFilename(),'工程进度.模板.json');
   checkDaily(JSON.parse(await fs.readFile(await download.path(),'utf8')).draft.daily);
+  // The previous release could store a signature when "keep organization"
+  // was selected. Simulate the old on-disk record, then export without opening.
+  const stale=preset.create(preset.fresh('施工材料样本确认表'),'旧版留存',{organization:true});
+  Object.assign(stale.draft.sheet,{project:'保留项目',center:'上次签字',engineer:'先前经办人'});
+  await p.evaluate(old=>new Promise((ok,fail)=>{
+   const req=indexedDB.open('bfwy.wordTemplates',1);
+   req.onerror=()=>fail(req.error);
+   req.onsuccess=()=>{
+    const db=req.result,tx=db.transaction(['index','files'],'readwrite');
+    tx.objectStore('index').add({name:old.name,keys:[old.draft.kind],mode:'preset',time:1});
+    tx.objectStore('files').add(new TextEncoder().encode(JSON.stringify(old)).buffer,old.name);
+    tx.oncomplete=()=>{db.close();ok()};tx.onabort=()=>{db.close();fail(tx.error)};
+   };
+  }),stale);
+  await library();
+  const [fromLegacy]=await Promise.all([p.waitForEvent('download'),click('导出 旧版留存')]);
+  const clean=JSON.parse(await fs.readFile(await fromLegacy.path(),'utf8'));
+  assert.equal(clean.draft.sheet.project,'保留项目');
+  assert.doesNotMatch(JSON.stringify(clean),/上次签字|先前经办人/);
+  await library();
+  const [fromOriginal]=await Promise.all([p.waitForEvent('download'),click('导出 复查记录')]);
+  assert((await fs.readFile(await fromOriginal.path())).equals(word.buffer));
   await library();await click('填写 工程进度');
   await p.waitForFunction(()=>projectUI.kind==='户内整改日报');
   checkDaily(await p.evaluate(()=>projectUI.get().daily));

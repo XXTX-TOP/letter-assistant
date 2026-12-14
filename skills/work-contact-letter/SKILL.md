@@ -32,7 +32,7 @@ python3 -I -S scripts/word_template.py fill 空白.dotx --values 本次.json --o
 
 ### 复用有业务规则的文种
 
-先运行 `node scripts/preset.cjs list` 或 `node scripts/preset.cjs describe 文种名` 读取目录、用途、适用的字段和自动计算项目。使用 `list --details` 可输出完整目录。需要调整行数、自动销项率、双联考核、合同条款或会议明细时优先使用相应内置文种。
+先运行 `node scripts/preset.cjs list` 或 `node scripts/preset.cjs describe 文种名` 读取目录、用途、适用的字段和自动计算项目。使用 `list --details` 可输出完整目录。已有模板应先运行 `node scripts/preset.cjs inspect 文件.模板.json`，按实际版式和列名填写。未选保留单位的联系函要补填发文单位和编号前缀。需要调整行数、自动销项率、双联考核、合同条款或会议明细时优先使用相应内置文种。
 
 ```sh
 node scripts/preset.cjs new 户内整改日报 初始草稿.json

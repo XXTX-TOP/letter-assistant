@@ -12,6 +12,7 @@ constexpr UINT_PTR LAYOUT_TIMER=71,DRAFT_TIMER=72;
 constexpr UINT FOCUS_MOVE=WM_APP+3,SELF_CHECK=WM_APP+4;
 constexpr wchar_t CLASS_NAME[]=L"XXTX.Letter.Windows";
 constexpr wchar_t DRAFT_TYPE[]=L"可编辑文稿 (*.json)\0*.json\0\0";
+constexpr wchar_t TEMPLATE_TYPE[]=L"文书模板 (*.模板.json)\0*.模板.json\0\0";
 constexpr wchar_t WORD_TYPE[]=L"可编辑 Word 文档 (*.docx)\0*.docx\0\0";
 constexpr wchar_t PDF_TYPE[]=L"PDF 文档 (*.pdf)\0*.pdf\0\0";
 struct Field {
@@ -351,16 +352,18 @@ class Workspace {
     }
     void loadDraft(const Path& file){
         saveLast();
-        std::string raw=storage::read(file);
+        const bool namedTemplate=storage::isTemplateFile(file);
+        std::string raw=namedTemplate?storage::read(file,2*1024*1024):storage::read(file);
         Engine verify;
-        verify.call("load",raw);
+        const bool fromTemplate=verify.call(namedTemplate?"loadTemplate":"load",raw)=="preset";
         const Text dest=verify.commands.at(0).at(1);
         if(autoPath(dest)!=file)keepPrevious(dest);
         model.call("load",raw);
         populate();unsaved=true;saveLast();
         canvas.scroll.offset=0;
         preview();
-        status(L"已打开草稿。后续自动保存到本机，原文件保持不变。");
+        status(fromTemplate?L"已从模板新建草稿。原模板保持不变，请核对项目和落款。":
+                            L"已打开草稿。后续自动保存到本机，原文件保持不变。");
     }
     void schedule(){
         ++revision;
@@ -393,7 +396,7 @@ class Workspace {
         if(file.empty())return;
         if(_wcsicmp(file.extension().c_str(),(Text(L".")+ext).c_str())!=0)
             throw std::runtime_error("扩展名与导出类型不一致。");
-        exports.begin(win,root,file,draft,pdf);
+        exports.begin(win,root,file,std::move(draft),pdf);
         EnableWindow(get(WORD_DOC),FALSE);EnableWindow(get(PDF_DOC),FALSE);
         status(L"正在后台导出当前版本，可继续编辑…");
     }
@@ -470,11 +473,17 @@ class Workspace {
                 L"版式和适用的空白行会保留，旧正文、员工信息、金额、签批和图片不带入。",
                 L"另存模板",MB_YESNOCANCEL|MB_DEFBUTTON2|MB_ICONQUESTION);
             if(answer!=IDYES&&answer!=IDNO)break;
-            auto data=model.call("preset",answer==IDYES?"org":"");
-            auto path=storage::choose(win,true,storage::safeName(kind)+L".模板.json",L"json",DRAFT_TYPE);
-            if(path.empty())break;
-            if(_wcsicmp(path.extension().c_str(),L".json")!=0)throw std::runtime_error("请保存为 .模板.json。");
-            storage::put(path,data);status(L"模板已另存    "+path.filename().wstring());
+            const auto chosen=storage::choose(win,true,storage::safeName(kind)+storage::templateSuffix,L"json",TEMPLATE_TYPE,{},false);
+            if(chosen.empty())break;
+            const auto path=storage::templateFile(chosen);
+            const auto data=model.call("preset",storage::templateOptions(path,answer==IDYES));
+            if(data.size()>2*1024*1024)throw std::runtime_error("模板超过 2 MB，请减少空白行或缩短文字。");
+            // Confirm the normalized destination, never a different dialog-proposed name.
+            const storage::State before(path);
+            if(before.exists&&MessageBoxW(win,(L"确认替换已存在的模板？\n"+path.wstring()).c_str(),
+                L"另存模板",MB_YESNO|MB_DEFBUTTON2|MB_ICONWARNING)!=IDYES)break;
+            storage::atomic(path,data.data(),data.size(),before);
+            status(L"模板已另存    "+path.filename().wstring());
             break;
         }
         case SAVE_DOC:{
@@ -482,6 +491,7 @@ class Workspace {
             auto path=storage::choose(win,true,storage::safeName(kind)+L" 草稿.json",L"json",DRAFT_TYPE);
             if(!path.empty()){
                 if(_wcsicmp(path.extension().c_str(),L".json")!=0)throw std::runtime_error("请保存为 .json 草稿。");
+                if(storage::isTemplateFile(path))throw std::runtime_error("草稿不能覆盖模板，请另选 .json 文件名。");
                 storage::put(path,model.call("draft"));status(L"草稿已另存    "+path.filename().wstring());
             }
             break;
@@ -532,7 +542,7 @@ class Workspace {
         }
         case BOLD_MARK:case RED_MARK:case LINE_MARK:case CLEAR_MARK:format(id);break;
         case CHECK_DOC:{
-            flush();model.call("review");model.call("print");
+            flush();model.call("print");
             auto book=PaperLayout().build(model.commands);
             if(!book.warning.empty())alert(book.warning);
             else status(L"字段与页面检查通过    "+std::to_wstring(book.pages.size())+L" 页    发出前请核对事实、日期和收件人。");

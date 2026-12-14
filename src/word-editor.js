@@ -382,11 +382,12 @@ const wordSession=(()=>{
    const stem=templates.fileTitle(active.file.name);
    const name=template?template.name+'.dotx':filled?stem+'-填报件.docx':stem+'-修订稿.docx';
    if(template){
-    const check=wordTemplate.inspect(await wordSource.open(new File([blob],name)));
+    const parsed=await wordSource.open(new File([blob],name));
+    const check=wordTemplate.inspect(parsed);
     ensure(check.count===template.count&&JSON.stringify([...check.names.keys()])===JSON.stringify(template.keys),
      '另存后填写项不一致，未保存模板。');
     if(template.mode==='library'){
-     await templates.store(template.name,blob,template.keys);
+     await templates.store(template.name,parsed.pkg.original,template.keys);
      saved(id,true);notify('已存入“我的模板”。可随时打开填写，也可以导出 DOTX。');return;
     }
    }

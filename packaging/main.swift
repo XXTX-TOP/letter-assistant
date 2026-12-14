@@ -201,12 +201,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             }
         }
         let panel=NSSavePanel()
-        panel.nameFieldStringValue=name
-        panel.canCreateDirectories=true
-        panel.isExtensionHidden=false
-        panel.beginSheetModal(for:window) { [weak self] response in
+        NativeSaveName(name).begin(panel,for:window) { [weak self] destination in
             guard let self=self else{return}
-            guard response == .OK,let url=panel.url else {
+            guard let url=destination else {
                 completed(false)
                 self.web.evaluateJavaScript("notify('已取消保存')", completionHandler:nil);return
             }

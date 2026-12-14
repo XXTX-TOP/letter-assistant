@@ -107,10 +107,10 @@ function embeddedFace(i,guid,source,cache,personal=false){
   const raw=personal?await readExtraFont(fmt.faces.get('fang')):source;
   if(personal&&!raw)throw Error('个人仿宋文件不可用，请重新导入并核对。');
   if(!raw&&packedFont)return packedFont(i,guid);
-  const data=raw?new Uint8Array(raw):await readFont(i);
+  const data=raw instanceof Uint8Array?raw:raw?new Uint8Array(raw):await readFont(i);
   const key=guid.replace(/-/g,'').match(/../g).reverse().map(h=>parseInt(h,16));
   // A signed desktop package can supply the final ZIP member directly.
-  // Never apply this shortcut to a font selected by the user.
+  // Check packaged members in place. Raw preview faces are shared and must stay unmodified.
   if(!packageWriter&&data.length>32&&data[0]===70&&data[1]===68&&data[2]===70&&data[3]===49){
    const header=new DataView(data.buffer,data.byteOffset,32),size=header.getUint32(4,true);
    const packed=data.subarray(32);
@@ -118,8 +118,9 @@ function embeddedFace(i,guid,source,cache,personal=false){
       (~documentCRC(packed)>>>0)!==header.getUint32(12,true))throw Error('内置字体校验失败，请检查软件安装。');
    return {c:~header.getUint32(8,true),method:8,size,packed};
   }
-  for(let j=0;j<32;j++)data[j]^=key[j%16];
-  return packageWriter?data:zipPayload(data,true);
+  const writable=raw?new Uint8Array(data):data;
+  for(let j=0;j<32;j++)writable[j]^=key[j%16];
+  return packageWriter?writable:zipPayload(writable,true);
  })();
  if(!cache)return ready;
  fontCache[i]={source,personal,ready};
@@ -170,23 +171,34 @@ return async function docx(m,nativeSong=null){
  const g=m.geo,parts=[],hasFooter=!m.project||m.pageStyle!=='none';
  if(!hasFooter){links.splice(1,1);links[1][0]=2}
  const ns=`xmlns:w="${wns}" xmlns:r="${rns}" xmlns:wp="${dns}wordprocessingDrawing" xmlns:a="${dns}main" xmlns:pic="${dns}picture"`;
+ // Relationship IDs are per part. Drawing IDs are per placement.
+ const photoIDs=new Map();
+ let drawing=0;
  function imageRun(url,w,h,owner=links,description=''){
-  const id=owner.length+1,ext=url.startsWith('data:image/png;')?'png':'jpeg',path='media/image'+id+'.'+ext;
+  const photo=owner===links&&(m.project||owner.length>3);
+  let ref=photo&&photoIDs.get(url);
+  if(!ref){
+   ref=owner.length+1;
+   const png=url.startsWith('data:image/png;');
+   const path='media/image'+ref+(png?'.png':'.jpeg');
+   files.push(['word/'+path,from64(url)]);owner.push([ref,'image',path]);
+   if(photo)photoIDs.set(url,ref);
+  }
+  const id=drawing=Math.max(drawing+1,ref);
   const x=Math.round(w*12700),y=Math.round(h*12700);
-  files.push(['word/'+path,from64(url)]);owner.push([id,'image',path]);
   // Every supported Office reader keeps its baseline PNG/JPEG. Newer
   // renderers can select the vector through the standard SVG extension.
   const variant=description==='维保通知底图'?'paper':description==='金钥匙标识'?'seal':
-   description==='北方物业'?(m.record?'gold':'color'):!description&&url===logo&&id===4?'color':'';
-  let blip='<a:blip r:embed="rId'+id+'"/>';
+   description==='北方物业'?(m.record?'gold':'color'):!photo&&!description&&url===logo&&ref===4?'color':'';
+  let blip='<a:blip r:embed="rId'+ref+'"/>';
   if(variant&&brandVectors?.[variant]){
    const sid=owner.length+1,svg='media/'+variant+'.svg';
    files.push(['word/'+svg,brandVectors[variant]]);owner.push([sid,'image',svg]);
-   blip='<a:blip r:embed="rId'+id+'"><a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}">'+
+   blip='<a:blip r:embed="rId'+ref+'"><a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}">'+
     '<asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="rId'+sid+'"/>'+
     '</a:ext></a:extLst></a:blip>';
   }
-  return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${x}" cy="${y}"/><wp:docPr id="${id}" name="图片 ${id}" descr="${description||(id===4?'北方物业':'函件插图')}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="${dns}picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="Image ${id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill>${blip}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${x}" cy="${y}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+  return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${x}" cy="${y}"/><wp:docPr id="${id}" name="图片 ${id}" descr="${description||(photo?'函件插图':'北方物业')}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="${dns}picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="Image ${id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill>${blip}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${x}" cy="${y}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
  }
  if(m.project){
   for(const part of projectWriter(m,{fmt,p,textP,run,font,table,imageRun,liftPaper:m.liftPaper?liftPaper():null,requestLogo,recordLogos,contractImages,rels,files,links,xml,ns}))parts.push(part);

@@ -88,15 +88,65 @@ actor NativeWriter {
     func cancel(_ id:String){if current?.identifier==id {current=nil}}
 }
 
+// A UTType alone cannot distinguish a template from another JSON document.
+// Validate the chosen URL in the panel. Never rewrite it after overwrite approval.
+@MainActor
+final class NativeSaveName:NSObject,NSOpenSavePanelDelegate {
+    private let name:String
+    private let suffix:String
+    init(_ name:String) {
+        self.name=name
+        suffix=name.lowercased().hasSuffix(".模板.json") ? ".模板.json" : "."+(name as NSString).pathExtension.lowercased()
+    }
+    func issue(_ filename:String)->String? {
+        guard [".模板.json",".json",".dotx",".docx"].contains(suffix) else {return nil}
+        let lower=filename.lowercased()
+        if suffix==".json" && lower.hasSuffix(".模板.json") {return "普通文件不能使用 .模板.json 后缀，请换一个文件名。"}
+        guard lower.hasSuffix(suffix) else {return "请保留文件名末尾的 \(suffix)。"}
+        let stem=String(filename.dropLast(suffix.count)).precomposedStringWithCanonicalMapping
+        guard !stem.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else {return "请填写文件名。"}
+        if suffix==".模板.json" || suffix==".dotx" {
+            // Keep renamed files importable by templatePreset.validateName.
+            guard stem.utf16.count<=52,stem==stem.trimmingCharacters(in:.whitespacesAndNewlines),
+                  !stem.hasPrefix("."),!stem.hasSuffix("."),
+                  !stem.unicodeScalars.contains(where:{$0.value<32 || "\\/:*?\"<>|".unicodeScalars.contains($0)})
+            else {return "模板名称限 52 个字符，不能含特殊符号或以空格、句点开头或结尾。"}
+        }
+        return nil
+    }
+    func panel(_ sender:Any,validate url:URL)throws {
+        if let message=issue(url.lastPathComponent) {
+            throw NSError(domain:"NativeSaveName",code:1,userInfo:[NSLocalizedDescriptionKey:message])
+        }
+    }
+    func begin(_ panel:NSSavePanel,for window:NSWindow,completion:@escaping (URL?)->Void) {
+        panel.nameFieldStringValue=name;panel.isExtensionHidden=false;panel.canCreateDirectories=true
+        if let type=UTType(filenameExtension:(name as NSString).pathExtension){panel.allowedContentTypes=[type]}
+        if suffix==".模板.json" {panel.message="改名时请保留 .模板.json 后缀，方便再次导入。"}
+        panel.delegate=self
+        // The panel's delegate is weak. Keep it alive through the final check.
+        panel.beginSheetModal(for:window){ [self] result in
+            guard result == .OK,let url=panel.url,issue(url.lastPathComponent)==nil else {completion(nil);return}
+            completion(url)
+        }
+    }
+}
+
 @MainActor
 final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply {
-    private let page:URL
+    private let trustedPage:URL
     private let writer=NativeWriter()
     private var active=false
     private var expires:Task<Void,Never>?
     private var identifier=""
     private var name=""
-    init(_ page:URL){self.page=page}
+    // Pin only the app page. Resolve the live WebView URL on every message,
+    // including each chunk, so a redirected link cannot inherit permission.
+    init(_ page:URL){trustedPage=page.resolvingSymlinksInPath()}
+    func acceptsPage(_ url:URL?)->Bool {
+        guard let url=url,url.isFileURL else {return false}
+        return url.resolvingSymlinksInPath()==trustedPage
+    }
     private func finished(){
         expires?.cancel();expires=nil
         identifier="";name="";active=false
@@ -112,16 +162,13 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply {
     }
     private func destination(_ name:String,window:NSWindow)async->URL? {
         let panel=NSSavePanel()
-        panel.nameFieldStringValue=name;panel.isExtensionHidden=false;panel.canCreateDirectories=true
-        let ext=(name as NSString).pathExtension
-        if let type=UTType(filenameExtension:ext){panel.allowedContentTypes=[type]}
         return await withCheckedContinuation { continuation in
-            panel.beginSheetModal(for:window){result in continuation.resume(returning:result == .OK ? panel.url:nil)}
+            NativeSaveName(name).begin(panel,for:window){continuation.resume(returning:$0)}
         }
     }
     func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage,
                                replyHandler:@escaping @MainActor @Sendable (Any?,String?)->Void) {
-        guard message.frameInfo.isMainFrame,message.webView?.url?.resolvingSymlinksInPath()==page.resolvingSymlinksInPath(),
+        guard message.frameInfo.isMainFrame,acceptsPage(message.webView?.url),
               let window=message.webView?.window,let args=message.body as? [String:Any],let op=args["op"] as? String else {
             replyHandler(nil,"Invalid source");return
         }

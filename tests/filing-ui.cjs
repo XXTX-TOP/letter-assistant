@@ -52,7 +52,8 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
   assert.equal(await p.inputValue('#body'),'请协助核对进度及交付时间。');
   await p.reload();await p.waitForSelector('.paper');assert.equal((await list()).length,3);
   await p.evaluate(async()=>{
-   const d=getDraft(),file=new Blob(['example']),name='核验.docx';
+   const sample='A'.repeat(2048)+'B'.repeat(2048)+'C';
+   const d=getDraft(),file=new Blob([sample]),name='核验.docx';
    window.webkit={messageHandlers:{saveFile:{postMessage:()=>{}}}};
    const p=filing.prepare(d,model(),name,'Word');
    const id=filing.capture(file,name,'',p);
@@ -63,15 +64,19 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
    const chunks=[];
    const stream={postMessage:async v=>{
     if(v.op==='begin')return {id:'file',chunk:2048};
-    if(v.op==='part'){chunks.push(atob(v.data));return chunks.join('').length}
+    if(v.op==='part'){
+     if(v.index!==chunks.length||v.id!=='file')throw Error('chunk order');
+     chunks.push(atob(v.data));return chunks.join('').length;
+    }
     if(v.op==='commit')return {name:'重新命名.docx',sha:await filing.digest(file)};
    }};
    await saveInChunks(stream,file,name,next);await filing.flush();
    const row=(await filing.summary())[0];
-   if(row.mode!=='saved'||row.name!=='重新命名.docx'||(await (await filing.checked(row.sha)).text())!=='example')throw Error('save result');
+   if(row.mode!=='saved'||row.name!=='重新命名.docx'||(await (await filing.checked(row.sha)).text())!==sample||chunks.length!==3||chunks.join('')!==sample)throw Error('save result');
    const failed=filing.capture(file,name,'',p);
-   await saveInChunks({postMessage:async v=>v.op==='begin'?{id:'f',chunk:2048}:0},file,name,failed);
-   if(filing.pending)throw Error('unreleased failed request');
+   const steps=[];
+   await saveInChunks({postMessage:async v=>{steps.push(v.op);return v.op==='begin'?{id:'f',chunk:2048}:0}},file,name,failed);
+   if(filing.pending||steps.join()!=='begin,part,cancel')throw Error('unreleased failed request');
    const msg=filing.message('通知正文',d);
    await msg();
    if((await filing.summary())[0].mode!=='copied')throw Error('copy status');
@@ -82,9 +87,17 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
    if(pdf.output!=='PDF'||pdf.bytes!==8||(await (await filing.checked(pdf.sha)).text())!=='%PDF-end')throw Error('PDF archive');
    delete window.webkit;
    d.blocks=[{kind:'photo',caption:'演示',trade:'',drawing:'',place:'',problem:'',advice:'',pics:[{url:logo,w:247,h:71},{url:logo,w:247,h:71}]}];
-   const copied=await filing.message('演示群消息',d)();
-   if(copied.photos.length!==2||copied.photos[0]!==copied.photos[1])throw Error('duplicate image');
-   if((await filing.draft(copied)).blocks[0].pics[0].url!==logo)throw Error('lost image');
+   const original=crypto.subtle.digest;
+   let hashes=0;
+   crypto.subtle.digest=function(...args){hashes++;return original.apply(this,args)};
+   try{
+    const copied=await filing.message('演示群消息',d)();
+    if(copied.photos.length!==2||copied.photos[0]!==copied.photos[1])throw Error('duplicate image');
+    if(hashes!==3)throw Error('expected only message, draft and one photo digest, got '+hashes);
+    hashes=0;
+    const restored=(await filing.draft(copied)).blocks[0].pics;
+    if(hashes!==2||restored.length!==2||restored.some(p=>p.url!==logo))throw Error('lost or reread image');
+   }finally{crypto.subtle.digest=original}
   });
   assert.equal((await list()).length,7);
   await p.click('#filingButton');await p.click('[data-scope="rect"]');await p.click('#archiveManual');

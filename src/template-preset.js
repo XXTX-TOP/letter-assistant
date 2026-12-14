@@ -33,6 +33,7 @@ const templatePreset=(()=>{
   if(family===contact){
    pick(d,src,['template','mode','salute','footerMode','embed','typography']);
    if(org)pick(d,src,['org','branch','stem','to']);
+   else d.org=d.branch=d.stem=''; // Do not reintroduce a company via letter.defaults().
    if(wording)pick(d,src,['subject','body','closing']);
    if(rows)d.blocks=src.blocks.map(b=>({kind:b.kind,trade:'',place:'',drawing:'',problem:'',advice:'',caption:'',pics:[]}));
   }else{

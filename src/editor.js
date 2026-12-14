@@ -40,6 +40,7 @@ function changed(e){
   const original=letterCenter.value==='company';
   $('org').value=original?defaults().org:letterCenter.value;
   $('branch').value=original?defaults().branch:'';
+  if(original&&!$('stem').value.trim())$('stem').value=defaults().stem;
   notify('已切换发文单位，请核对编号前缀和经办人。');
  }
  if(field===$('org')||field===$('branch'))syncLetterCenter();

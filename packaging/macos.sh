@@ -26,7 +26,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleDisplayName</key><string>工作联系函助手</string>
 <key>CFBundleIdentifier</key><string>com.xxtx.letter-assistant</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
-<key>CFBundleVersion</key><string>15</string>
+<key>CFBundleVersion</key><string>17</string>
+<key>CFBundleSupportedPlatforms</key><array><string>MacOSX</string></array>
 <key>CFBundleIconFile</key><string>Letter.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
@@ -46,6 +47,11 @@ if [[ "${LETTER_PREVIEW:-0}" == 1 ]]; then
   mv "$app/Contents/Resources/update-ed25519.pub" "$tmpdir/unused.pub"
 fi
 plutil -lint "$app/Contents/Info.plist"
+# An arm64-only executable also needs the macOS platform in the bundle.
+# Check both the native binary and the metadata before signing.
+test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$app/Contents/Info.plist")" = MacOSX
+executable=$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")
+xcrun vtool -show-build "$app/Contents/MacOS/$executable" | grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$'
 codesign --force --sign - --options runtime "$app"
 codesign --verify --strict --deep "$app"
 if [[ "${LETTER_PREVIEW:-0}" == 1 ]]; then echo "$app";exit 0;fi

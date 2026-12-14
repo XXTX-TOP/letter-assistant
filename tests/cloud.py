@@ -113,10 +113,24 @@ with TemporaryDirectory() as tmp:
     assert info["考核单"]["copies"] == ["存根", "回执"]
     assert "施工内容" in info["工程进度记录表"]["columns"].values()
     run("node", "scripts/preset.cjs", "new", "会议纪要", folder/"minute.json")
-    run("node", "scripts/preset.cjs", "make", folder/"minute.json", folder/"sample.模板.json", "示例会议")
+    minute = json.loads((folder/"minute.json").read_text(encoding="utf-8"))
+    minute.update(layout="brief", grid="custom", headers=["材料","数量","型号"],
+                  rows=[["模拟材料", "130", "模拟型号"]], body="模拟保留文字", venue="模拟地点")
+    (folder/"minute.json").write_text(json.dumps(minute), encoding="utf-8")
+    run("node", "scripts/preset.cjs", "make", folder/"minute.json", folder/"sample.模板.json", "示例会议",
+        "--organization", "--wording")
+    inspection = json.loads(subprocess.check_output(
+        ["node","scripts/preset.cjs","inspect",folder/"sample.模板.json"], cwd=cwd, env=env))
+    assert inspection["options"] == {"rows": True, "organization": True, "wording": True}
+    details = inspection["details"]
+    assert details["layout"] == "纪要式" and "masthead" in details["fields"] and "recordCode" not in details["fields"]
+    assert details["columnPath"] == "rows" and list(details["columns"].values()) == minute["headers"]
+    assert "模拟" not in json.dumps(inspection, ensure_ascii=False)
     run("node", "scripts/preset.cjs", "open", folder/"sample.模板.json", folder/"other.json")
     new = json.loads((folder/"other.json").read_text(encoding="utf-8"))
     assert new["kind"] == "会议纪要" and not new["attendees"]
+    assert new["venue"] == minute["venue"] and new["body"] == minute["body"]
+    assert new["headers"] == minute["headers"] and new["rows"] == [["","",""]]
     maps = [{"name":"主题","find":data["subject"]}]
     (folder/"map.json").write_text(json.dumps(maps), encoding="utf-8")
     (folder/"values.json").write_text(json.dumps({"主题":"全新标题，带引号 “A & B”"}), encoding="utf-8")
@@ -146,6 +160,21 @@ with TemporaryDirectory() as tmp:
     today = datetime.now(china).date().isoformat()
     # All inputs below are synthetic, including the one-pixel site photo.
     photo = dict(url="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", w=1, h=1)
+    repeated = folder/"repeated.json"
+    repeated.write_text(json.dumps(dict(data, embed=False, blocks=[
+        dict(kind="photo", caption="本项目现场", pics=[photo, photo]),
+        dict(kind="photo", caption="复核照片", pics=[photo]),
+    ])), encoding="utf-8")
+    repeated_out = folder/"repeated"
+    run("node","scripts/render.cjs",repeated,repeated_out)
+    run(sys.executable,"-I","-S","scripts/verify.py",repeated_out)
+    with ZipFile(repeated_out/"letter.docx") as doc:
+        assert doc.testzip() is None
+        assert len([n for n in doc.namelist() if n.startswith("word/media/") and n.endswith(".png")]) == 1
+        root=ET.fromstring(doc.read("word/document.xml"))
+        drawings=[n.attrib["id"] for n in root.iter() if n.tag.endswith("}docPr")]
+        assert len(drawings)==len(set(drawings))==4
+        assert "本项目现场" in "".join(root.itertext()) and "复核照片" in "".join(root.itertext())
     forms = [
         ("考核单", dict(day="2024-02-29", employeeId="000136", detail="模拟事项\n待复核", formNumber="TEST-01", comment="模拟说明"), "000136"),
         ("警告通知书", dict(day="2024-02-29", employeeId="000137", level="首次", times="1", basis="模拟条款"), "首次（√）"),

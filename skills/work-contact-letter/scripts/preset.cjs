@@ -107,15 +107,16 @@ function documentFields(result,raw){
   if(raw.kind===docs.meetingNotice.kind)result.bodySections=['会议时间','会议地点','参会人员','会议议程','会议要求'];
  }
  // Other layouts can optionally add a grid but don't use one by default.
- if(!docs.isMeeting(raw)&&raw.layout!=='table')return;
+ if(!docs.isMeeting(raw)&&raw.layout!=='table'&&!raw.rows.length&&raw.grid!=='custom')return;
  Object.assign(result.fields,{tableTitle:'明细表标题',afterTable:'表后补充说明'});
  result.columnPath='rows';
  // The first printed column is an automatic serial number, not part of a row.
- result.columns=Object.fromEntries(docs.grids[raw.grid].slice(1).entries());
+ const headers=raw.grid==='custom'?raw.headers:docs.grids[raw.grid].slice(1);
+ result.columns=Object.fromEntries(headers.entries());
 }
-function describe(name){
- const raw=preset.fresh(name),info=docs.catalog.items.get(name);
- const result={name,group:info.group,layout:docs.catalog.layouts[info.layout]||info.layout,guide:info.guide,
+function describeDraft(raw){
+ const name=preset.kind(raw),info=docs.catalog.items.get(name),layout=raw.layout||info.layout;
+ const result={name,group:info.group,layout:docs.catalog.layouts[layout]||layout,guide:info.guide,
   keepWording:!!preset.allowsText(raw),fieldScope:'',fieldTypes:{}};
  if(raw.sheet)sheetFields(result);
  else if(raw.daily)dailyFields(result);
@@ -127,6 +128,7 @@ function describe(name){
  }
  return result;
 }
+const describe=name=>describeDraft(preset.fresh(name));
 function read(file){
  if(!file||fs.statSync(file).size>120*1024*1024)throw Error('请输入 120 MB 以内的草稿或模板。');
  return JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,''));
@@ -146,18 +148,29 @@ function publish(data,file){
   fs.rmdirSync(folder);
  }
 }
+// Older tools reject this prefix before dispatch, so they cannot silently
+// write an incomplete draft for a caller relying on the shared library.
+const shared=process.argv[2]==='--require-library';
 function run(){
- const [task,source,file,name,...args]=process.argv.slice(2);
+ if(shared&&typeof preset.validateName!=='function')throw Error('请同步更新文书助手的模板引擎和命令行工具。');
+ const [task,source,file,name,...args]=process.argv.slice(shared?3:2);
  if(task==='list'&&!file&&(!source||source==='--details')){
   const names=preset.allKinds();console.log(JSON.stringify(source?names.map(describe):names));return;
  }
  if(task==='describe'&&source&&!file){console.log(JSON.stringify(describe(source),null,2));return}
+ if(task==='inspect'&&source&&!file){
+  const data=read(source),draft=preset.start(data);
+  // Only the schema and validated switches leave this process. In particular
+  // never echo the original rows, saved wording or organization.
+  console.log(JSON.stringify({details:describeDraft(draft),options:data.options},null,2));return;
+ }
  if(task==='make'&&name&&args.every(k=>['--organization','--wording','--no-rows'].includes(k))){
   const data=preset.create(read(source),name,{rows:!args.includes('--no-rows'),organization:args.includes('--organization'),wording:args.includes('--wording')});
   preset.start(data);publish(data,file);return;
  }
  if(task==='new'&&source&&file&&!name){publish(preset.fresh(source),file);return}
  if(task==='open'&&source&&file&&!name){publish(preset.start(read(source)),file);return}
- throw Error('用法　list [--details]  /  describe 文种  /  new 文种 新草稿.json  /  make 草稿.json 输出.模板.json 名称 [--organization] [--wording] [--no-rows]  /  open 文件.模板.json 新草稿.json');
+ throw Error('用法　list [--details]  /  describe 文种  /  inspect 文件.模板.json  /  new 文种 新草稿.json  /  make 草稿.json 输出.模板.json 名称 [--organization] [--wording] [--no-rows]  /  open 文件.模板.json 新草稿.json');
 }
-try{run()}catch(e){console.error(e.code==='EEXIST'?'输出已存在，请另起文件名。':e.message);process.exitCode=1}
+// In shared mode reserve exit 1 for an older tool rejecting the prefix.
+try{run()}catch(e){console.error(e.code==='EEXIST'?'输出已存在，请另起文件名。':e.message);process.exitCode=shared?2:1}

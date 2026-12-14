@@ -6,7 +6,7 @@ static double elapsed(Meter::time_point a,Meter::time_point b){
 #define MEASURE_PDF_STAGES 1
 #include "Pdf.hpp"
 #include "Data.hpp"
-static void save(const Path& file,const std::string& s){
+static void save(const Path& file,std::string_view s){
     std::ofstream f(file,std::ios::binary);f.write(s.data(),s.size());
     if(!f)throw std::runtime_error("Test output error");
 }
@@ -70,10 +70,22 @@ static void testCatalog(Engine& engine){
     engine.call("preview");
     if(!contains(L"000231")||!contains(L"（存根）")||!contains(L"（回执）")||contains(L"警告")||
        PaperLayout().build(engine.commands).pages.size()!=1)throw std::runtime_error("Assessment copies or placement");
-    const auto staffTemplate=engine.call("preset","org");
+    const auto file=storage::templateFile(L"示例 甲组.json");
+    if(file!=Path(L"示例 甲组.模板.json")||file!=storage::templateFile(L"示例 甲组")||
+       file!=storage::templateFile(L"示例 甲组.模板")||file!=storage::templateFile(file)||
+       !storage::isTemplateFile(L"示例 甲组.模板.JSON")||storage::isTemplateFile(L"示例 甲组.json"))
+        throw std::runtime_error("Shared template filename");
+    const auto staffTemplate=engine.call("preset",storage::templateOptions(file,true));
+    if(staffTemplate.find("示例 甲组")==std::string::npos||
+       engine.call("preset",storage::templateOptions(file,false)).find("工程管理部")!=std::string::npos)
+        throw std::runtime_error("Template name or department option");
     if(staffTemplate.find("000231")!=std::string::npos||staffTemplate.find("模拟核对")!=std::string::npos||
        staffTemplate.find("工程管理部")==std::string::npos)throw std::runtime_error("Shared template privacy");
-    engine.call("load",staffTemplate);
+    const auto filled=engine.call("draft");
+    bool rejected=false;
+    try{engine.call("loadTemplate",filled);}catch(const std::exception&){rejected=true;}
+    if(!rejected||engine.call("draft")!=filled)throw std::runtime_error("Draft accepted as a template");
+    if(engine.call("loadTemplate",staffTemplate)!="preset")throw std::runtime_error("Shared template format");
     engine.call("preview");
     if(contains(L"000231")||!contains(L"工程管理部"))throw std::runtime_error("New assessment leaked old values");
     engine.call("init","警告通知书");
@@ -81,6 +93,19 @@ static void testCatalog(Engine& engine){
     engine.call("preview");
     if(!contains(L"严重（√）")||!contains(L"警告 2 次")||contains(L"000231"))
         throw std::runtime_error("Warning selection or identity leaked");
+
+    engine.call("init","工作联系函");
+    engine.call("set",R"json({"org":"示例总公司","branch":"示例分支","to":"示例主送","agent":"示例甲","receiver":"示例乙","seq":"246"})json");
+    const auto contact=engine.call("preset",storage::templateOptions(file,true));
+    const auto neutral=engine.call("preset",storage::templateOptions(file,false));
+    if(engine.call("load",contact)!="preset")throw std::runtime_error("Legacy JSON template detection");
+    const auto opened=engine.call("draft");
+    for(auto v:{"示例总公司","示例分支","示例主送"})
+        if(opened.find(v)==std::string::npos||neutral.find(v)!=std::string::npos)
+            throw std::runtime_error("Shared template recipient or signature");
+    for(auto v:{"示例甲","示例乙","\"seq\":\"246\""})
+        if(contact.find(v)!=std::string::npos||opened.find(v)!=std::string::npos)
+            throw std::runtime_error("Shared template sender, recipient contact or number leaked");
 
     if(catalog.size()<140)throw std::runtime_error("Template catalog unexpectedly small");
     size_t issues=0,count=0;
@@ -134,11 +159,17 @@ int main(int argc,char** argv){
                         s.key,elapsed(a,b),elapsed(b,c),elapsed(c,d),elapsed(d,Meter::now()));
             std::printf("Native PDF %s: %zu bytes, %zu pages, %llu ms\n",s.key,pdf.size(),book.pages.size(),GetTickCount64()-start);
             start=GetTickCount64();
-            std::string title=engine.call("review");
+            const auto metadata=engine.call("review");
             save(std::string(s.key)+".json",engine.call("draft"));
-            auto file=engine.docx();
-            save(std::string(s.key)+".docx",std::string((const char*)file.data(),file.size()));
+            const auto encodeStart=Meter::now();
+            const auto file=engine.docx();
+            const auto encodeEnd=Meter::now();
+            if(file.metadata!=metadata||file.size()<4||memcmp(file.data(),"PK\003\004",4))
+                throw std::runtime_error("Detached DOCX buffer or metadata mismatch");
+            save(std::string(s.key)+".docx",{(const char*)file.data(),file.size()});
+            std::printf("STAGES DOCX %s build=%.2f save=%.2f ms\n",s.key,elapsed(encodeStart,encodeEnd),elapsed(encodeEnd,Meter::now()));
             std::printf("Native DOCX %s: %zu bytes, %llu ms\n",s.key,file.size(),GetTickCount64()-start);
+            if(engine.call("print")!=metadata)throw std::runtime_error("Print metadata mismatch");
         }
         auto path=std::filesystem::current_path()/L"records-test";
         std::filesystem::create_directories(path);

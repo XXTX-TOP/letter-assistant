@@ -70,7 +70,7 @@ function makeWordLibrary({open,guard}){
   }
  }
  async function store(name,blob,keys,mode='word'){
-  await storeAll([{name,keys,mode,data:await blob.arrayBuffer()}]);
+  await storeAll([{name,keys,mode,data:blob instanceof ArrayBuffer?blob:await blob.arrayBuffer()}]);
  }
  const preset=makePersonalPresets({store,guard});
  const add=$('libraryImport'),picker=$('libraryFiles'),status=$('libraryStatus');
@@ -173,15 +173,20 @@ function makeWordLibrary({open,guard}){
       if(!dialog.open||!btn.isConnected)return;
       if(!(bytes instanceof ArrayBuffer))throw Error();
       if(regular){
-       dialog.close();
        const saved=new File([bytes],name+'.模板.json',{type:'application/json'});
-       if(text==='填写')await preset.load(saved);else download(saved,saved.name);
+       if(text==='填写'){dialog.close();await preset.load(saved);return}
+       // A record stored by an older build can still contain a confirmation
+       // or hidden text. Rebuild it before sharing. DOTX bytes stay untouched.
+       const clean=await prepare(saved,name);
+       if(!dialog.open||!btn.isConnected||!guard())return;
+       dialog.close();
+       download(new Blob([clean.data],{type:saved.type}),saved.name);
        return;
       }
       const file=new File([bytes],name+'.dotx',{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.template'});
       dialog.close();
       if(text==='填写')await open([file]);else download(file,file.name);
-     }catch(_){note.textContent='模板可能已变化，请关闭再打开模板库，或导入另存的 DOTX。'}
+     }catch(_){note.textContent='未完成操作。请重新打开模板库核对，或导入另存的模板文件。'}
      finally{btn.disabled=false}
     };
     actions.append(btn);

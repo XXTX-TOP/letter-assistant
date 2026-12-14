@@ -2,6 +2,19 @@ import Foundation
 import CryptoKit
 @main struct NativeFilesTest {
     static func main() async throws {
+        let preset=NativeSaveName("原稿.模板.json")
+        precondition(preset.issue("月度 会议通知.模板.JSON")==nil)
+        for name in ["会议通知.json","会议通知.草稿.json",".模板.json","   .模板.json","通知*.模板.json"] {
+            precondition(preset.issue(name) != nil)
+        }
+        let draft=NativeSaveName("原稿.草稿.json")
+        precondition(draft.issue("月度 草稿.json")==nil)
+        precondition(draft.issue("月度 通知.模板.JSON") != nil)
+        let dotx=NativeSaveName("原稿.dotx")
+        precondition(dotx.issue("会议 通知.DOTX")==nil)
+        precondition(dotx.issue("会议 通知.docx") != nil)
+        precondition(dotx.issue(String(repeating:"甲",count:53)+".dotx") != nil)
+        precondition(NativeSaveName("填报件.docx").issue("会议 通知.dotx") != nil)
         let fm=FileManager.default
         let folder=fm.temporaryDirectory.appendingPathComponent("writer-"+UUID().uuidString)
         try fm.createDirectory(at:folder,withIntermediateDirectories:true)
@@ -18,6 +31,15 @@ import CryptoKit
             let entries=try fm.contentsOfDirectory(atPath:folder.path)
             precondition(entries==[target.lastPathComponent])
         }
+        // Exercise the panel delegate without presenting a window or writing a file.
+        try preset.panel(preset,validate:folder.appendingPathComponent("中文 模板.模板.json"))
+        do {
+            try dotx.panel(dotx,validate:target)
+            preconditionFailure("A DOTX must not overwrite the existing DOCX")
+        } catch let error as NSError {
+            precondition(error.domain=="NativeSaveName" && error.localizedDescription.contains(".dotx"))
+        }
+        try assertRetained(old)
         for action in ["cancel","wrong-index","short","duplicate","changed"] {
             let id=try await writer.begin(target,count:bytes.count)
             do {
@@ -53,6 +75,21 @@ import CryptoKit
         let expected=SHA256.hash(data:bytes).map{String(format:"%02x",$0)}.joined()
         precondition(got==expected)
         try assertRetained(bytes)
+        let page=folder.appendingPathComponent("工作 页面.html")
+        let link=folder.appendingPathComponent("编辑器.html")
+        let other=folder.appendingPathComponent("其他页面.html")
+        try Data("editor".utf8).write(to:page)
+        try Data("other".utf8).write(to:other)
+        try fm.createSymbolicLink(at:link,withDestinationURL:page)
+        let bridge=NativeFiles(link)
+        precondition(bridge.acceptsPage(link) && bridge.acceptsPage(page))
+        precondition(!bridge.acceptsPage(nil) && !bridge.acceptsPage(other))
+        precondition(!bridge.acceptsPage(URL(string:"https://example.invalid/editor.html")))
+        // Reusing the same path must not authorize a new target between chunks.
+        try fm.removeItem(at:link)
+        try fm.createSymbolicLink(at:link,withDestinationURL:other)
+        precondition(!bridge.acceptsPage(link) && !bridge.acceptsPage(other))
+        precondition(bridge.acceptsPage(page))
         print("Chunk boundaries, cancel, truncation, duplicate chunks, changed destination and atomic replacement passed")
     }
 }

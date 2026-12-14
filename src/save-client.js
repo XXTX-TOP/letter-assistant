@@ -14,7 +14,8 @@ async function saveInChunks(bridge,blob,name,request){
    const end=Math.min(blob.size,at+chunk);
    const raw=await new Promise((ok,fail)=>{
     const r=new FileReader();
-    r.onload=()=>ok(r.result.slice(r.result.indexOf(',')+1));r.onerror=()=>fail(r.error);
+    r.onload=()=>{const value=r.result;ok(value.slice(value.indexOf(',')+1))};
+    r.onerror=()=>fail(r.error);
     r.readAsDataURL(blob.slice(at,end));
    });
    const wrote=await bridge.postMessage({op:'part',id,index:index++,data:raw});

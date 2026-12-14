@@ -8,6 +8,7 @@
 #include <wincrypt.h>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <memory>
 #include <algorithm>
@@ -35,7 +36,7 @@ using Command=std::vector<Text>;
 using Commands=std::vector<Command>;
 inline int number(const Text& s){return _wtoi(s.c_str());}
 inline int integer(double x){return static_cast<int>(std::lround(x));}
-inline Text wide(const std::string& s){
+inline Text wide(std::string_view s){
     if(s.empty())return {};
     int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,s.data(),int(s.size()),nullptr,0);
     if(n<=0)throw std::runtime_error("Invalid UTF-8");
@@ -93,6 +94,14 @@ struct PackedFace:Resource {
         return out;
     }
 };
+// The finalized heap belongs to the caller, independent of the ZIP writer.
+struct DocxFile {
+    std::unique_ptr<void,decltype(&mz_free)> bytes;
+    size_t length;
+    std::string metadata;
+    const uint8_t* data()const noexcept{return static_cast<const uint8_t*>(bytes.get());}
+    size_t size()const noexcept{return length;}
+};
 struct ZipBuilder {
     mz_zip_archive zip{};
     ZipBuilder(){
@@ -111,11 +120,11 @@ struct ZipBuilder {
            !mz_zip_writer_add_mem_ex(&zip,name.c_str(),face.data+32,face.size-32,nullptr,0,
               MZ_ZIP_FLAG_COMPRESSED_DATA,face.length,face.crc))throw std::runtime_error("无法嵌入字体。");
     }
-    Bytes finish(){
+    DocxFile finish(std::string metadata){
         void* ptr=nullptr;size_t n=0;
         if(!mz_zip_writer_finalize_heap_archive(&zip,&ptr,&n)||!ptr)throw std::runtime_error("DOCX directory");
         std::unique_ptr<void,decltype(&mz_free)> p(ptr,mz_free);
-        return Bytes((const uint8_t*)ptr,(const uint8_t*)ptr+n);
+        return {std::move(p),n,std::move(metadata)};
     }
 };
 class Engine {
@@ -130,10 +139,18 @@ class Engine {
         Value(const Value&)=delete;
         ~Value(){JS_FreeValue(c,v);}
     };
+    // Keep QuickJS storage alive until the synchronous conversion completes.
+    struct Utf8 {
+        JSContext* c;
+        size_t n=0;
+        const char* ptr;
+        Utf8(JSContext* ctx,JSValueConst v):c(ctx),ptr(JS_ToCStringLen(ctx,&n,v)){}
+        Utf8(const Utf8&)=delete;
+        ~Utf8(){if(ptr)JS_FreeCString(c,ptr);}
+    };
     static std::string str(JSContext* c,JSValueConst v){
-        size_t n=0;const char* ptr=JS_ToCStringLen(c,&n,v);
-        if(!ptr)return "Missing value";
-        std::string text(ptr,n);JS_FreeCString(c,ptr);return text;
+        const Utf8 text(c,v);
+        return text.ptr?std::string(text.ptr,text.n):"Missing value";
     }
     static int index(JSContext* c,JSValueConst arg){
         int32_t n=0;
@@ -145,8 +162,9 @@ class Engine {
         try{
             auto& me=self(c);
             if(command==1&&count==1){
-                const auto text=str(c,a[0]);
-                return JS_NewArrayBufferCopy(c,(const uint8_t*)text.data(),text.size());
+                const Utf8 text(c,a[0]);
+                if(!text.ptr)return JS_EXCEPTION;
+                return JS_NewArrayBufferCopy(c,(const uint8_t*)text.ptr,text.n);
             }
             if(command==2&&count==1){
                 int id=index(c,a[0]);
@@ -170,7 +188,11 @@ class Engine {
             }
             if(command==5&&count>0&&count<24&&me.commands.size()<64000){
                 Command row;row.reserve(count);
-                for(int i=0;i<count;i++)row.push_back(wide(str(c,a[i])));
+                for(int i=0;i<count;i++){
+                    const Utf8 text(c,a[i]);
+                    if(!text.ptr)return JS_EXCEPTION;
+                    row.push_back(wide({text.ptr,text.n}));
+                }
                 me.commands.emplace_back(std::move(row));return JS_UNDEFINED;
             }
             if(command==6&&count==3&&me.output){
@@ -236,11 +258,11 @@ public:
         if(JS_PromiseState(context,promise.v)!=JS_PROMISE_FULFILLED)throw std::runtime_error(result);
         return result;
     }
-    Bytes docx(){
+    DocxFile docx(){
         output=std::make_unique<ZipBuilder>();
         try{
-            call("docx");
-            auto bytes=output->finish();output.reset();return bytes;
+            auto metadata=call("docx");
+            auto file=output->finish(std::move(metadata));output.reset();return file;
         }catch(...){output.reset();throw;}
     }
 };

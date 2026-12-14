@@ -59,6 +59,8 @@ jobs:
           test ! -e "$app"
           sudo installer -pkg dist/*-macOS-arm64.pkg -target /
           codesign --verify --strict --deep "$app"
+          test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$app/Contents/Info.plist")" = MacOSX
+          xcrun vtool -show-build "$app/Contents/MacOS/LetterAssistant" | grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$'
           test "$(lipo -archs "$app/Contents/MacOS/LetterAssistant")" = arm64
           cmp "$app/Contents/Resources/LetterAssistant.html" dist/macos/LetterAssistant.html
           cmp "$app/Contents/Resources/LICENSE.txt" LICENSE
@@ -141,6 +143,8 @@ jobs:
           test ! -e "$app"
           sudo installer -pkg dist/*-macOS-x86_64.pkg -target /
           codesign --verify --strict --deep "$app"
+          test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$app/Contents/Info.plist")" = MacOSX
+          xcrun vtool -show-build "$app/Contents/MacOS/LetterAssistant" | grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$'
           test "$(lipo -archs "$app/Contents/MacOS/LetterAssistant")" = x86_64
           cmp "$app/Contents/Resources/LetterAssistant.html" dist/macos/LetterAssistant.html
           cmp "$app/Contents/Resources/LICENSE.txt" LICENSE
