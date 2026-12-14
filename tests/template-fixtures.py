@@ -65,6 +65,18 @@ if mode == "make":
     split = parts[body].decode("utf-8").replace("样例</w:t>", "{{项</w:t>", 1).replace("园区</w:t>", "目}}</w:t>", 1)
     put("split.docx", {**parts, body: split.encode()})
     assert run("inspect", "split.docx")["fields"] == {"项目": 1}
+    multiple = "姓名：____　房号：____　填表日期：____年__月__日　签字：____"
+    mixed = parts[body].decode().replace("内容：____", multiple)
+    put("mixed.docx", {**parts, body: mixed.encode()})
+    proposals = run("inspect", "mixed.docx", "--suggest")["suggestions"]
+    chosen = [rule for rule in proposals if rule["id"] == "4.1"]
+    assert [rule["name"] for rule in chosen] == ["姓名", "房号", "填表日期"], chosen
+    mixed_map = data("confirmed.json", chosen)
+    made = run("make", "mixed.docx", "--map", mixed_map, "--out", "mixed.dotx")
+    assert made["positions"] == 3 and "签字：____" in read("mixed.dotx")[body].decode()
+    rules_out = run("inspect", "raw.docx", "--suggest")["suggestions"]
+    assert any(x["name"] == "编号" and x.get("blank") for x in rules_out)
+    assert not any("签字" in x["name"] for x in rules_out)
     for n, bad in enumerate(([{"find": "样例园区", "name": "项目"}],
                              [{"find": "不存在", "name": "误写"}], rules+rules[:1],
                              [{"find": "样例园区", "name": "错项", "occurrence": 0}])):

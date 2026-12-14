@@ -114,6 +114,10 @@ def blocks(doc):
             parent = parent.parentNode
         children = p.getElementsByTagName("*")
         editable = ancestry in (["body"], ["tc", "tr", "tbl", "body"]) and not any(n.localName in READONLY for n in children)
+        if editable and ancestry[0] == "tc":
+            merge = p.parentNode.getElementsByTagNameNS(ns, "vMerge")
+            if merge and merge[0].getAttributeNS(ns, "val") != "restart":
+                editable = False
         if not editable:
             check(not marker(joined(p)), "只读位置有标记，请将它放入普通段落或表格。")
             continue
@@ -137,6 +141,72 @@ def blocks(doc):
     return result
 
 
+def suggestions(rows):
+    """Offer blank *locations*. A human chooses which rules to pass to make."""
+    here = Path(__file__).resolve()
+    rules = here.parents[1]/"engine/src/word-fields.json"
+    if not rules.is_file():
+        rules = here.parents[3]/"src/word-fields.json"
+    schema = json.loads(rules.read_text(encoding="utf-8"))
+    pattern = re.compile(schema["blankPattern"])
+    candidates = []
+
+    def signed(value):
+        return any(k in value for k in schema["protected"])
+
+    def tidy(value):
+        return " ".join(value.strip().rstrip(":：").split())
+
+    def neighbor(r):
+        if not r["cell"]:
+            return ""
+        tc = r["p"].parentNode
+        ps = tc.getElementsByTagNameNS(tc.namespaceURI, "p")
+        if len(ps) != 1:
+            return ""
+        cell = tc.previousSibling
+        while cell and cell.nodeType != cell.ELEMENT_NODE:
+            cell = cell.previousSibling
+        if cell and cell.localName == "tc":
+            value = tidy(joined(cell))
+            if len(value) <= 15 and NAME.fullmatch(value):
+                return value
+        return ""
+
+    for r in rows:
+        text = r["text"]
+        if marker(text) or len(text) > 5000:
+            continue
+        left = neighbor(r)
+        if signed(left):
+            continue
+        if not text.strip() and left:
+            candidates.append({"name": left, "id": r["id"], "blank": True})
+        elif text.rstrip().endswith(("：", ":")) and tidy(text) in schema["labels"] and not signed(text):
+            candidates.append({"name": tidy(text), "id": r["id"], "afterLabel": text.rstrip()})
+        elif text:
+            for found in pattern.finditer(text):
+                before = re.split(r"[，。；、！？\t\n_＿]| {2,}|　{2,}", text[:found.start()])[-1]
+                label = tidy(before)
+                if signed(label):
+                    continue
+                name = next((k for k in schema["labels"] if label == k or label.endswith((" "+k, "）"+k))), "")
+                name = name or (label if len(label) <= 16 and NAME.fullmatch(label) else left)
+                if not name and signed(text):
+                    continue
+                raw = found[0]
+                # Non-overlapping occurrence is local to the paragraph, not
+                # global to the document. Never guess which repeat was intended.
+                nth = text[:found.start()].count(raw)+1
+                candidates.append({"name": name or "填写项"+str(len(candidates)+1), "id": r["id"],
+                                   "find": raw, "occurrence": nth})
+                if len(candidates) >= 500:
+                    break
+        if len(candidates) >= 500:
+            break
+    return candidates
+
+
 def slots(rows):
     entries = []
     for r in rows:
@@ -155,11 +225,20 @@ def mapping(rows, rules):
     check(isinstance(rules, list) and len(rules) <= 500, "请使用字段定位数组。")
     by_id = {r["id"]: r for r in rows}
     for rule in rules:
-        check(isinstance(rule, dict) and set(rule) <= {"id", "find", "name", "occurrence", "all", "blank"})
+        check(isinstance(rule, dict) and set(rule) <= {"id", "find", "name", "occurrence", "all", "blank", "afterLabel"})
+        check(all(rule[k] is True for k in ("all", "blank") if k in rule),
+              "all 和 blank 仅在明确全部替换或填写空白时设为 true。")
         key = token(rule.get("name"))
         local = rule.get("id")
         check(local is None or isinstance(local, str) and local in by_id, "找不到指定位置。")
         candidates = rows if local is None else [by_id[local]]
+        if "afterLabel" in rule:
+            label = rule["afterLabel"]
+            check(local and set(rule) == {"id", "afterLabel", "name"} and isinstance(label, str)
+                  and label.endswith(("：", ":")) and label == by_id[local]["text"].rstrip(),
+                  "标签后已有内容或名称不符，请重新检查。")
+            yield by_id[local], len(label), len(by_id[local]["text"]), key
+            continue
         if rule.get("blank") is True:
             check(local and not by_id[local]["text"].strip() and set(rule) == {"id", "blank", "name"},
                   "空白定位必须指定一个实际为空的位置。")
@@ -293,6 +372,7 @@ def main():
         p.add_argument("source", type=Path)
         if mode == "inspect":
             p.add_argument("--blocks", action="store_true", help="显示本机原文，用于按位置标记")
+            p.add_argument("--suggest", action="store_true", help="列出空白位置的候选规则，核对后再交给 make")
         else:
             p.add_argument("--out", type=Path, required=True)
             if mode == "make":
@@ -309,6 +389,8 @@ def main():
         entries = slots(source)
         if args.action == "inspect":
             result = {"fields": names(entries), "positions": len(entries), "blocks": len(source)}
+            if args.suggest:
+                result["suggestions"] = suggestions(source)
             if args.blocks:
                 result["source"] = [{k: row[k] for k in ("id", "text", "cell")} for row in source]
             return result

@@ -27,6 +27,9 @@ html=html.replace('%%FACES%%',json.dumps(json.loads((src/'faces.json').read_text
 for token,name in [('WORKSPACE_CSS','workspace.css'),('REGISTER_CSS','register.css'),('WORKSPACE_NAV','workspace-nav.html'),('WORKSPACE_ICONS','workspace-icons.svg')]:
     html=html.replace('%%'+token+'%%',(src/name).read_text(encoding='utf-8'))
 html=html.replace('%%WORD_CSS%%','\n'.join((src/name).read_text(encoding='utf-8') for name in ('word-panel.css','word-template.css')))
+rules=json.dumps(json.loads((src/'word-fields.json').read_text(encoding='utf-8')),ensure_ascii=False,separators=(',',':'))
+assert '</script' not in rules.lower()
+html=html.replace("'%%WORD_FIELDS%%'",rules)
 html=html.replace('%%WORD_PANEL%%',(src/'word-panel.html').read_text(encoding='utf-8'))
 html=html.replace('%%TEMPLATE_UI%%',(src/'word-template.html').read_text(encoding='utf-8'))
 html=html.replace('%%PROJECT_UI%%',(src/'project-panel.html').read_text(encoding='utf-8'))

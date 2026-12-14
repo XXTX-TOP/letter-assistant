@@ -60,6 +60,12 @@ with TemporaryDirectory() as tmp:
         assert "TOKEN_" not in body
     # Desktop and portable tools share one schema. Run the actual shipped
     # commands outside the repository, with only a throwaway home directory.
+    meta = json.loads(subprocess.check_output(["node","scripts/preset.cjs","list","--details"], cwd=cwd, env=env))
+    assert len(meta) >= 145 and len({x["name"] for x in meta}) == len(meta)
+    info = {row["name"]: row for row in meta}
+    assert len(info["户内整改日报"]["ratios"]) == 5
+    assert info["考核单"]["copies"] == ["存根", "回执"]
+    assert "施工内容" in info["工程进度记录表"]["columns"].values()
     run("node", "scripts/preset.cjs", "new", "会议纪要", folder/"minute.json")
     run("node", "scripts/preset.cjs", "make", folder/"minute.json", folder/"sample.模板.json", "示例会议")
     run("node", "scripts/preset.cjs", "open", folder/"sample.模板.json", folder/"other.json")
@@ -69,6 +75,7 @@ with TemporaryDirectory() as tmp:
     (folder/"map.json").write_text(json.dumps(maps), encoding="utf-8")
     (folder/"values.json").write_text(json.dumps({"主题":"全新标题，带引号 “A & B”"}), encoding="utf-8")
     cli = [sys.executable, "-I", "-S", "scripts/word_template.py"]
+    run(*cli, "inspect", a/"letter.docx", "--suggest")
     run(*cli, "make", a/"letter.docx", "--map", folder/"map.json", "--out", folder/"test.dotx")
     run(*cli, "fill", folder/"test.dotx", "--values", folder/"values.json", "--out", folder/"copy.docx")
     with ZipFile(folder/"copy.docx") as result:

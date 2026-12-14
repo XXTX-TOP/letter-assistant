@@ -114,42 +114,59 @@ const wordTemplate=(()=>{
   for(const [t,s] of next)Object.assign(t,s);
   return [...next.keys()];
  }
- const signed=/(签名|签字|签章|签收|审批|盖章|签发|手签|审核人|复核人|签批)/;
+ // The desktop and Python tools share labels, date blanks and protected
+ // sign-off names. Text already present is always an opt-in suggestion.
+ const rules='%%WORD_FIELDS%%';
+ const signed=s=>rules.protected.some(k=>s.includes(k));
  const tidy=s=>s.trim().replace(/\s*[:：]\s*$/,'').replace(/\s+/g,' ');
  function label(t,a){
-  const left=tidy(t.value.slice(0,a).split(/[，。；、。！？\t\n]| {2,}/).pop()||'');
-  const name=left.length>0&&left.length<=16&&namePattern.test(left)?left:t.columnName||'';
+  const left=tidy(t.value.slice(0,a).split(/[，。；、！？\t\n_＿]| {2,}|　{2,}/).pop()||'');
+  if(signed(left))return left;
+  const key=rules.labels.find(k=>left===k||left.endsWith(' '+k)||left.endsWith('）'+k));
+  const name=key||(left.length<=16&&namePattern.test(left)?left:t.columnName||'');
   return namePattern.test(name)?name:'';
  }
  function suggest(model){
   const list=[];
-  for(const t of model.fields)delete t.columnName;
   const add=(t,a,b,name)=>{
-   if(!name||signed.test(name)||list.length>=500)return;
+   if(!name||signed(name)||list.length>=500)return;
    list.push({t,a,b,name,old:t.value});
   };
+  for(const t of model.fields)delete t.columnName;
   for(const tbl of model.tables)for(const row of tbl.rows)for(let i=1;i<row.length;i++){
    const cell=row[i],name=tidy(row[i-1].text());
-   if(cell.ps.length!==1||cell.merge==='continue'||name.length>15||!namePattern.test(name)||signed.test(name)||has(name))continue;
+   if(cell.ps.length!==1||cell.merge==='continue'||name.length>15||!namePattern.test(name)||has(name))continue;
    const p=cell.ps[0],t=p.parts[0];
    if(p.parts.length===1&&t?.index!=null)t.columnName=name;
   }
+  const pattern=new RegExp(rules.blankPattern,'g');
   for(const t of model.fields){
    const s=t.value;
-   if(has(s)||s.length>5000||signed.test(s))continue;
-   const date=/(填表日期|会议日期|考核日期|检查日期|发文日期|会议时间|日期|时间)\s*[:：]([\s_＿]+年[\s_＿]+月[\s_＿]+日)/.exec(s);
-   if(date){
-    const end=date.index+date[0].length;
-    add(t,end-date[2].length,end,date[1]);continue;
-   }
-   const blanks=[...s.matchAll(/[_＿]{2,}\s*年\s*[_＿]{1,}\s*月\s*[_＿]{1,}\s*日|[_＿]{2,}/g)];
+   if(has(s)||s.length>5000||signed(t.columnName||''))continue;
+   const blanks=[...s.matchAll(pattern)];
    if(blanks.length){
-    for(const m of blanks)add(t,m.index,m.index+m[0].length,label(t,m.index)||('填写项'+(list.length+1)));
-   }else if(t.columnName&&(!s.trim()||/^(?:项目名称|单位名称|部门|岗位|职位|员工姓名|姓名|工号|房号|会议时间|会议地点|记录人|主持人|考核事项详述|考核依据|考核结果)$/.test(t.columnName))){
-    add(t,0,s.length,t.columnName);
-   }else{
-    const line=/^(\s*(?:项目名称|房号|联系人|电话|地点|时间|日期|会议时间|会议地点|单位|姓名|员工姓名|员工意见|部门|工号|编号|收文单位|发文单位)\s*[:：]\s*)([^，；。\n]{0,80})$/.exec(s);
-    if(line)add(t,line[1].length,s.length,tidy(line[1]));
+    for(const m of blanks){
+     const inferred=label(t,m.index);
+     if(!inferred&&signed(s))continue;
+     add(t,m.index,m.index+m[0].length,inferred||('填写项'+(list.length+1)));
+    }
+   }else if(t.columnName&&(!s.trim()||rules.labels.includes(t.columnName))){
+    // Adjacent headings (e.g. 姓名 | 工号) are not old values.
+    if(!rules.labels.includes(tidy(s))&&!signed(s))add(t,0,s.length,t.columnName);
+   }else if(!signed(s)){
+    const line=/^(\s*([^：:\n]{1,18})\s*[:：])([^\n，；。]{0,80})$/.exec(s);
+    if(line&&rules.labels.includes(tidy(line[2]))){
+     const value=line[3],indent=value.trim()?value.length-value.trimStart().length:0;
+     add(t,line[1].length+indent,s.length,tidy(line[2]));
+    }else if(s===t.base){
+     // Word forms often draw the blank with an underline on a space-only run.
+     let a=0;
+     for(const u of t.units){
+      const b=a+u.original.length;
+      if(u.style?.underline&&/^[ \u3000\u00a0]{2,}$/.test(u.original)&&label(t,a))add(t,a,b,label(t,a));
+      a=b;
+     }
+    }
    }
   }
   return list;
