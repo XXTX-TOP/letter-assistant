@@ -4,6 +4,11 @@ const projectPreview=(()=>{
   const g=m.geo,{effective,code,branding}=m.header;
   const h=`top:${g.header/20}pt;left:${g.l/20}pt;right:${g.r/20}pt`;
   if(m.liftPaper)return '<img class="liftBackdrop" alt="北方物业电梯维保底图" src="'+vectorData('paper')+'">';
+  if(m.interview){
+   const mark=branding?'<img src="'+vectorData('color')+'" alt="北方物业">':'';
+   return '<div class="workFormHead interviewHead song" style="'+h+'">'+mark+'<span data-field="wfeffectiveOn">'+
+    (effective?'生效时间：'+esc(effective):'')+'</span><b data-field="wfheadline">'+esc(m.header.title)+'</b></div>';
+  }
   if(m.formCode){
    const mark=branding?'<img src="'+vectorData('color')+'" alt="北方物业">':'';
    return '<div class="workFormHead song" style="'+h+'">'+mark+'<b style="font-size:'+m.header.pt+'pt">'+esc(m.header.title)+'</b><span>文件编号：'+esc(code)+'</span></div>';

@@ -9,13 +9,13 @@ function makeSheetFields({input,changedDoc,choose}){
  const focusKey=k=>'wf'+(def.id===0?({current:'area',issue:'area',impact:'area',purpose:'area',target:'area',action:'area',verify:'inspect'}[k]||k):k==='time'?'day':k);
  function field(k,hint='',row=false){
   const label=(row?def.columns:def.labels)[k];
-  const multi=!row&&(def.multi?.includes(k)||def.resident&&/^(?:intro|cleanup|cooperate|thanks|access|blessing)$/.test(k));
+  const multi=row?def.entryMulti?.includes(k):(def.multi?.includes(k)||def.resident&&/^(?:intro|cleanup|cooperate|thanks|access|blessing)$/.test(k));
   const type=!row&&dateFields.has(k)?'date':k==='time'||def.resident&&api.resident.times.has(k)?'time':'text';
   const cash=k==='due'||k==='paid';
   const dataList=(!row&&k==='project')?' list="siteNames"':(!row&&(k==='center'||def.schedule&&k==='issuer'))?' list="centerNames"':'';
   const attrs=dataList+' data-sheet="'+k+'" maxlength="'+api.limit(def,k,row)+'" placeholder="'+(hint||(/签字|签名|综述人\/日期|审批人/.test(label)?'可留空手签':''))+'"';
   return '<label class="field"><span>'+label+(cash?'（元）':'')+'</span>'+
-   (multi?'<textarea '+attrs+' rows="4"></textarea>':'<input '+attrs+' type="'+type+'"'+(cash?' inputmode="decimal"':'')+(k==='match'?' list="wfMatch"':'')+'>')+'</label>';
+   (multi?'<textarea '+attrs+' rows="'+(row?2:def.interview?3:4)+'"></textarea>':'<input '+attrs+' type="'+type+'"'+(cash?' inputmode="decimal"':'')+(k==='match'?' list="wfMatch"':'')+'>')+'</label>';
  }
  function bind(box,obj,index=null){
   for(const el of box.querySelectorAll('[data-sheet]')){
@@ -97,8 +97,9 @@ function makeSheetFields({input,changedDoc,choose}){
   q.entries.forEach((r,i)=>{
    const card=document.createElement('div');card.className='wfRow group';
    const pair=(a,b)=>cols(field(a,'',true),field(b,'',true));
-   card.innerHTML='<div class="labelrow"><b>第 '+(i+1)+' 行</b>'+button('wfDelete'+i,'移除')+'</div>'+
-    (def.schedule?field('area','多处用顿号分隔',true)+cols(field('days','如 1、15、29',true),field('workers','按实际排班',true)):def.id===45?pair('day','company')+field('content','',true)+pair('worker','engineer')+pair('leader','remark'):pair('name','model')+pair('quantity','match'));
+   card.innerHTML='<div class="labelrow"><b>'+(def.interview?'约谈事项 '+(i+1):'第 '+(i+1)+' 行')+'</b>'+button('wfDelete'+i,'移除')+'</div>'+
+    (def.interview?field('issue','记录事实、时间、点位和证据来源',true)+field('reply','按现场陈述记录，可留空',true)+
+     field('action','写明要求和核对标准',true)+pair('owner','deadline'):def.schedule?field('area','多处用顿号分隔',true)+cols(field('days','如 1、15、29',true),field('workers','按实际排班',true)):def.id===45?pair('day','company')+field('content','',true)+pair('worker','engineer')+pair('leader','remark'):pair('name','model')+pair('quantity','match'));
    el.appendChild(card);bind(card,r,i);
    const del=$('wfDelete'+i);
    del.onclick=()=>{
@@ -110,7 +111,7 @@ function makeSheetFields({input,changedDoc,choose}){
   $('wfAddRow').onclick=()=>{
    if(q.entries.length>=200)return;
    q.entries.push(api.entry(def));tableRows();changedDoc('wfpage');
-   el.lastElementChild.querySelector('input').focus();
+   el.lastElementChild.querySelector('[data-sheet]').focus();
   };
   $('wfApplyRows').onclick=()=>{
    try{
@@ -131,12 +132,12 @@ function makeSheetFields({input,changedDoc,choose}){
   };
  }
  function rowsPanel(){
-  return rule(def.schedule?'维保排班':def.id===45?'每日施工记录':'材料明细')+
-   hint(def.schedule?'同一组电梯可填多个日期。换人时新增一行，区域填相同文字。按日期自动排序、合并区域、计算次数。':'原表预留 '+def.capacity+' 行，超出后自动续页。')+
+  return rule(def.interview?'二、问题与整改要求':def.schedule?'维保排班':def.id===45?'每日施工记录':'材料明细')+
+   hint(def.interview?'每个问题单独记录，序号随内容自动调整。没有核实的说明、要求和时限可留空。':def.schedule?'同一组电梯可填多个日期。换人时新增一行，区域填相同文字。按日期自动排序、合并区域、计算次数。':'原表预留 '+def.capacity+' 行，超出后自动续页。')+
    '<datalist id="wfMatch"><option value="相符"><option value="不相符"><option value="待核"></datalist>'+
    '<details id="wfBulk"><summary>粘贴 Excel 明细</summary><div class="group">'+hint('按以下顺序复制，不含序号，空列请保留。')+
    hint(Object.values(def.columns).join(' / '))+'<textarea id="wfPaste" aria-label="Excel 明细"></textarea>'+button('wfApplyRows','追加明细')+'</div></details>'+
-   '<div id="wfList" class="group"></div>'+button('wfAddRow','＋ 添加一行');
+   '<div id="wfList" class="group"></div>'+button('wfAddRow',def.interview?'＋ 新增约谈事项':'＋ 添加一行');
  }
  function noticeItems(){
   const n=api.resident,host=$('noticeItems');
@@ -255,6 +256,31 @@ function makeSheetFields({input,changedDoc,choose}){
   };
   noticeState();
  }
+ function interviewFields(pair){
+  return '<div class="wfOutline"><label class="field"><span>常用约谈提纲</span><select id="wfOutline">'+
+   '<option value="">通用记录</option>'+Object.keys(api.interview.outlines).map(s=>'<option>'+s+'</option>').join('')+
+   '</select></label>'+button('wfAppend','加入提纲')+'</div>'+
+   hint('提纲只提供可编辑的议题，保留已填内容。签字和签署日期由双方现场填写。')+
+   field('project','填写后自动生成页眉标题')+field('subject','本次具体约谈事由')+pair('day','time')+pair('venue','mode')+pair('host','recorder')+
+   '<details class="wfSection"><summary>自定义页眉与表单生效日期</summary><div class="group">'+field('headline','留空按项目名称生成')+field('effectiveOn')+
+   hint('按已启用的表单版本填写，可留空。会议时间单独记录。')+'</div></details>'+
+   rule('一、参与方与约谈背景')+field('organizer')+field('target')+field('attendees','可注明单位、姓名和职务')+field('background','简述起因、时间范围及可核对的资料')+
+   rowsPanel()+rule('三、处理意见与跟进')+field('disposition','记录现场提出的处理意见，待核事项单列')+field('feedback','明确反馈方式、材料及复查安排')+
+   pair('feedbackBy','reviewer')+field('notes','可记录双方对事实或期限的不同意见')+field('attachment','可填写照片、工单、签到表或附件编号');
+ }
+ function interviewActions(){
+  const select=$('wfOutline'),add=$('wfAppend');
+  add.disabled=true;
+  select.onchange=()=>{add.disabled=!select.value};
+  add.onclick=()=>{
+   let count;
+   try{count=api.interview.append(q,select.value)}catch(e){return notify(e.message)}
+   if(!count)return notify('这些议题已经在表中。');
+   root.querySelector('[data-sheet=subject]').value=q.subject;
+   tableRows();changedDoc('wfpage');
+   notify('已加入 '+count+' 个议题，请补充本次约谈的事实和要求。');
+  };
+ }
  function blocks(){
   if(def.resident)return noticeFields();
   const pair=(a,b)=>cols(field(a),field(b)),id=def.id;
@@ -265,6 +291,7 @@ function makeSheetFields({input,changedDoc,choose}){
     rule(labels[1])+field('scope')+field('content')+field('requirements')+rule(labels[2])+hint(api.ticketQuote)+rule(labels[3])+field('inspect')+field('verify')+
     '<textarea id="wfCopied" readonly hidden aria-label="完整报事单文字"></textarea>';
   }
+  if(def.interview)return interviewFields(pair);
   if(id===23)return field('headline','电梯维保进行中')+field('salutation','尊敬的各位业主：')+field('company')+pair('year','month')+
    field('scope','小区内所有电梯')+rowsPanel()+field('remark','每行填写一项')+field('access','请根据确认后的实际情况填写')+field('issuer')+field('day');
   if(id===21)return pair('day','week')+field('project')+field('previous')+field('risks')+
@@ -309,7 +336,7 @@ function makeSheetFields({input,changedDoc,choose}){
   if(!q)return;
   root.classList.toggle('noticeForm',!!def.resident);
   root.innerHTML=(def.resident?'<label class="field"><span>业主通知与提示</span><select id="residentKind"></select></label>':def.id>=45?'<label class="field"><span>工程管理表单</span><select id="sheetChoose"></select></label>':'')+
-   (def.id?'<div class="wfCode"><b>'+(def.elevator?'电梯安全管理':def.code)+'</b><span>'+(def.landscape?'横向 A4':'纵向 A4')+(def.id===46?' · 2024 修改版':'')+'</span></div>':'')+
+   (def.id?'<div class="wfCode"><b>'+(def.interview?'约谈记录':def.elevator?'电梯安全管理':def.code)+'</b><span>'+(def.landscape?'横向 A4':'纵向 A4')+(def.id===46?' · 2024 修改版':'')+'</span></div>':'')+
    '<div id="wfNotes" hidden role="alert"></div>'+blocks()+
    '<div class="wfChecks">'+(def.id&&!def.elevator?'<label class="check"><input type="checkbox" id="wfLogo">页眉使用北方物业标识</label>':'')+
    '<label class="check"><input type="checkbox" id="wfEmbed">Word 内嵌字体</label></div>';
@@ -320,6 +347,7 @@ function makeSheetFields({input,changedDoc,choose}){
   }
   bind(root,q);
   if(def.resident)noticeActions();
+  if(def.interview)interviewActions();
   if(def.columns)tableRows();
   if(def.photo)pictures();
   if(!def.id)$('wfCopy').onclick=async()=>{

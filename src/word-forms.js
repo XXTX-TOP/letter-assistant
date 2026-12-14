@@ -22,6 +22,10 @@ const wordForms=(()=>{
    return;
   }
   const first=m.tables[0].rows[0]?.map(c=>simple(c.text()));
+  if(first?.[0]==='会议时间'&&first[2]==='会议地点'&&
+     m.tables[0].rows[3]?.[0]?.ps.some(p=>paragraphKey(p).startsWith('LA_talk_'))){
+   m.sheetKind=api.interview.kind;return;
+  }
   if(first?.[0]==='发生时间'&&first[2]==='发生地点'){m.sheetKind=api.incident;return}
   if(first?.[0]&&!first[0].startsWith('项目'))return;
   for(const path of m.pkg.headers.values()){
@@ -59,6 +63,77 @@ const wordForms=(()=>{
   const [,y,mo,day,h,min]=match,pad=x=>x.padStart(2,'0');
   ensure(!!y===!!mo&&!!mo===!!day&&!!h===!!min,keep);
   return [y?y+'-'+pad(mo)+'-'+pad(day):'',h?pad(h)+':'+pad(min):''];
+ }
+ function readInterview(m,d,def){
+  const {all}=wordStyle,q=d.sheet;
+  // Read visible Word values. Never restore an invisible saved copy over a
+  // subsequent edit, handwritten signature, stamp, or additional comment.
+  ensure(!m.media.length&&m.body.every(p=>!p.text().trim())&&m.pkg.headers.size===1&&!all(m.pkg.doc,'footerReference').length,keep);
+  const xml=m.pkg.xml([...m.pkg.headers.values()][0],1024*1024);
+  const header=all(xml,'p'),value=p=>all(p,'t').map(t=>t.textContent).join('').trim();
+  ensure(header.length===2&&!all(xml,'fldChar').length&&!all(xml,'fldSimple').length&&all(xml,'drawing').length<=1,keep);
+  d.branding=!!all(xml,'drawing').length;
+  const stamp=value(header[0]),name=paragraphKey({node:header[1]});
+  if(stamp){
+   ensure(/^生效时间：\d{4}-\d\d-\d\d$/.test(stamp),keep);
+   q.effectiveOn=stamp.slice(5);
+  }
+  ensure(name==='LA_talk_name'||name==='LA_talk_auto',keep);
+  const seen=new Set(),index=new Map();
+  const date=s=>{
+   const a=/^(\d{4})年(\d\d?)月(\d\d?)日$/.exec(s);
+   ensure(a,keep);
+   return [a[1],a[2].padStart(2,'0'),a[3].padStart(2,'0')].join('-');
+  };
+  let previous='',top;
+  for(const [page,t] of m.tables.entries()){
+   const last=page===m.tables.length-1;
+   ensure(t.rows.length===(last?5:4),keep);
+   const rows=t.rows.slice(0,3).map(row=>row.map(c=>c.text()));
+   ensure(rows.every(r=>r.length===4)&&rows[0][0]==='会议时间'&&rows[0][2]==='会议地点'&&
+    rows[1][0]==='会议名称'&&rows[1][2]==='会议形式'&&rows[2][0]==='主持人'&&rows[2][2]==='记录人',keep);
+   if(!top){
+    top=JSON.stringify(rows);
+    const when=/^(.*?年.*?月.*?日)(\d\d:\d\d)?$/.exec(dense(rows[0][1]));
+    ensure(when,keep);
+    Object.assign(q,{day:when[1]==='年月日'?'':date(when[1]),time:when[2]||'',venue:rows[0][3],subject:rows[1][1],
+     mode:rows[1][3],host:rows[2][1],recorder:rows[2][3]});
+   }else ensure(top===JSON.stringify(rows),'续页表头与首页不一致。'+keep);
+   const cells=t.rows[3],ps=cells[0]?.ps;
+   ensure(cells.length===1&&ps?.[0]?.text()===(page?'会议内容（续）：':'会议内容：'),keep);
+   for(const p of ps.slice(1)){
+    const mark=/^LA_talk_n\d+([FC])([a-z][a-zA-Z0-9]*)$/.exec(paragraphKey(p));
+    ensure(mark,keep);
+    const [,type,key]=mark,more=type==='C',row=/^r(\d{1,3})([a-z]+)$/.exec(key);
+    ensure(more?previous===key:!seen.has(key),keep);
+    let dst=q,field=key,prefix='';
+    if(row){
+     const id=Number(row[1]);field=row[2];
+     ensure(id<200&&Object.hasOwnProperty.call(def.columns,field),keep);
+     if(!index.has(id)){index.set(id,q.entries.length);q.entries.push(api.entry(def))}
+     dst=q.entries[index.get(id)];
+     prefix=(field==='issue'?(index.get(id)+1)+'．':'')+def.columns[field];
+    }else{
+     ensure(['project','organizer','target','attendees','background','disposition','feedback','feedbackBy','reviewer','notes','attachment'].includes(field),keep);
+     prefix=def.labels[field];
+    }
+    prefix+=(more?'（续）':'')+'：';
+    ensure(p.text().startsWith(prefix),keep);
+    const s=p.text().slice(prefix.length);
+    dst[field]+=(field==='feedbackBy'&&s?date(s):s);
+    seen.add(key);previous=key;
+   }
+   if(last){
+    const sign=t.rows[4].map(c=>dense(c.text()));
+    ensure(sign.length===2&&sign[0]==='被约谈方（签字或盖章）日期：年月日'&&sign[1]==='约谈方（签字或盖章）日期：年月日',
+     '签署区已有内容或格式变化，请使用“另存 Word”保留原稿。');
+   }
+  }
+  ensure(['organizer','target','attendees','background','disposition','feedback','feedbackBy','reviewer','notes'].every(k=>seen.has(k))&&index.size,keep);
+  for(const id of index.keys())ensure(Object.keys(def.columns).every(k=>seen.has('r'+id+k)),keep);
+  if(name==='LA_talk_name'||value(header[1])!==api.interview.title(q))q.headline=value(header[1]);
+  ensure(value(header[1]),keep);
+  if(q.entries.length===1&&!api.interview.filled(q.entries[0]))q.entries=[];
  }
  function readRows(m,d,def){
   const q=d.sheet,seen=new Set(),labels=Object.entries(def.labels);
@@ -149,7 +224,8 @@ const wordForms=(()=>{
    }
    const photos=await readImages(m,def,image,mediaData);
    d.sheet=api.resident.read(d.kind,rows,photos);
-  }else if(!def.id)ticket(m,d);
+  }else if(def.interview)readInterview(m,d,def);
+  else if(!def.id)ticket(m,d);
   else{
    for(const p of m.body){
     const s=dense(p.text());

@@ -91,7 +91,7 @@ function buildWorkForm(d,api,{items,text,cnDate}){
   return base;
  }
  const widths={
-  21:[2068,6623],22:[1222,315,2484,1540,3034],
+  24:[1567,3250,1511,3070],21:[2068,6623],22:[1222,315,2484,1540,3034],
   12:[965,277,1378,965,1193,696,546,463,2771],45:[709,1276,3260,2127,2126,1984,1985,1119],
   46:[1080,900,2709,12,1934,2743],48:[1778,3118,104,1597,8,3475],50:[2235,2599,1795,425,2517],
   57:[2198,2491,5,1941,2743],58:[2198,2491,1946,2743],59:[2198,2491,1946,2743]
@@ -226,6 +226,12 @@ function buildWorkForm(d,api,{items,text,cnDate}){
    data.push(row(7499,[cell([p('会议内容：','','left',{after:105}),...topics],5,true)]));
    foot.push(row(728,[label('备 注'),cell(p(q.remark,'remark'),4)]));
   }
+ }
+ if(def.interview){
+  const pages=api.interview.build(q,{para,cell,row,label,field,measure,room,margin,widths,cnDate,units,lineCount});
+  pages.forEach((rows,i)=>items.push({type:'sheetPage',field:'wfpage',rows,widths,margin,pageBefore:i>0}));
+  const header={branding:d.branding,title:api.interview.title(q),effective:q.effectiveOn,custom:!!q.headline.trim(),pt:18};
+  return {...base,interview:true,header,date:q.day};
  }
  if(def.elevator)elevatorRows();
  else if(id===12){

@@ -1,0 +1,67 @@
+'use strict';
+require('./hosted-only.cjs');
+const assert=require('node:assert/strict');
+const p=require('../src/project.js'),forms=require('../src/forms.js'),ledger=require('../src/register.js');
+const {interview:api}=forms;
+const draft=p.blank(api.kind),q=draft.sheet;
+const first=p.prepare(draft).m;
+assert.equal(first.items.length,1);
+assert.equal(first.header.title,api.kind);
+assert.equal(first.no,'');
+assert.equal(first.pageStyle,'none');
+assert.equal(first.size,15);
+assert.deepEqual(first.items[0].widths,[1567,3250,1511,3070]);
+assert.deepEqual(first.items[0].rows.map(r=>r.cells.length),[4,4,4,1,2]);
+assert.equal(first.items[0].rows[3].cells[0].span,4);
+assert(!JSON.stringify(first).includes('已确认'));
+assert.equal(api.append(q,'保安服务'),4);
+assert.equal(api.append(q,'保安服务'),0);
+const earlier=q.subject;
+q.entries[0].reply='现场说明';
+assert.equal(api.append(q,'垃圾清运'),4);
+assert.equal(api.append(q,'电梯服务'),4);
+assert.equal(q.entries[0].reply,'现场说明');
+assert.equal(q.subject,earlier);
+assert(q.entries.every(r=>!r.action&&!r.owner&&!r.deadline));
+assert.throws(()=>api.append(q,'toString'));
+Object.assign(q,{project:'示范项目',day:'2024-02-29',time:'08:09',venue:'会议室',target:'示例服务单位',organizer:'示例管理处',
+ feedback:'提交复查资料',feedbackBy:'2024-02-28',effectiveOn:'2024-01-02'});
+assert.throws(()=>p.prepare(draft),/截止日期/);
+q.feedbackBy='2024-03-01';
+q.entries[0].action='补充依据';
+assert(api.issues(q).notes.some(x=>x.includes('责任人')));
+q.entries[0].owner='示例单位';q.entries[0].deadline='三日内';
+assert.deepEqual(api.issues(q),{problems:[],notes:[]});
+q.entries[1].issue='复查范围：\n'+('完整内容混合测试 🌲 ABC\n').repeat(80)+'核对完毕';
+q.background='长段落测试🌲。'.repeat(400);
+draft.marks={'sheet.entries.1.issue':[[0,q.entries[1].issue.length,3,'FF0000']]};
+const {d,m}=p.prepare(draft),meta=ledger.extract(d,m);
+assert.equal(meta.date,q.day);assert.equal(meta.due,q.feedbackBy);
+assert.equal(meta.recipient,q.target);assert.equal(meta.issuer,q.organizer);assert.equal(meta.requirement,q.feedback);
+assert.equal(meta.project,q.project);assert(!meta.sent);
+assert.equal(m.header.title,'示范项目约谈记录表');
+assert(m.items.length>3);
+const collected=new Map();
+for(const [i,page] of m.items.entries()){
+ assert.equal(page.rows.length,i===m.items.length-1?5:4);
+ assert.equal(page.pageBefore,i>0);
+ assert(page.rows.reduce((n,r)=>n+r.height,0)<m.geo.h-m.geo.printTop-m.geo.safeBottom);
+ assert(page.rows[3].cells[0].paras.length>=2);
+ const tags=new Set();
+ for(const para of page.rows[3].cells[0].paras)if(para.tag){
+  assert(!tags.has(para.tag));tags.add(para.tag);
+  assert(!/[\ud800-\udbff]$/.test(para.text));
+  const raw=para.text.slice(para.prefix);
+  if(para.tag==='entries.1.issue')assert.deepEqual(para.marks,[[para.prefix,para.text.length,3,'FF0000']]);
+  collected.set(para.tag,(collected.get(para.tag)||'')+raw);
+ }
+}
+assert.equal(collected.get('entries.1.issue'),q.entries[1].issue);
+assert.equal(collected.get('background'),q.background);
+const blank=p.emptyForm(draft);
+assert.deepEqual(blank.d.sheet,forms.blank(api.kind));
+assert.equal(blank.m.items.length,1);
+assert(!JSON.stringify(blank.m).includes('示例管理处'));
+assert.throws(()=>p.prepare({...draft,sheet:{...q,entries:[{owner:'越\n行'}]}}));
+assert.throws(()=>p.prepare({...draft,sheet:{...q,day:'2024-02-30'}}));
+console.log('Interview form, outlines, dates, continuation, marks, ledger and signing space passed');

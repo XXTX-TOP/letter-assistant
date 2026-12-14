@@ -2,6 +2,11 @@
 function writeProject(m,kit){
  const {fmt,p,textP,run,font,table,imageRun,liftPaper,requestLogo,recordLogos,contractImages,rels,files,links,xml,ns}=kit;
  const parts=[],width=m.geo.width;
+ let bookmarkId=10000;
+ function interviewField(name,value){
+  const id=++bookmarkId;
+  return '<w:bookmarkStart w:id="'+id+'" w:name="LA_talk_'+name+'"/>'+value+'<w:bookmarkEnd w:id="'+id+'"/>';
+ }
  const face=(name,size,bold=false,color,tracking=0)=>{
   const props=font(name,Math.round(size*2),bold?'b':'').replace('000000',color||'000000');
   return tracking?props.replace('<w:sz ','<w:spacing w:val="'+tracking+'"/><w:sz '):props;
@@ -30,6 +35,17 @@ function writeProject(m,kit){
    .replace(/<wp:inline [^>]*>/,'<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="0" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV>')
    .replace('<wp:docPr','<wp:wrapNone/><wp:docPr').replace('</wp:inline>','</wp:anchor>');
   files.push(['word/header1.xml',xml+'<w:hdr '+ns+'>'+p(backdrop,{line:20,f:song(1)})+'</w:hdr>'],['word/_rels/header1.xml.rels',rels(rs)]);
+  links.push([links.length+1,'header','header1.xml']);
+ }else if(m.interview){
+  const {branding,effective,title,custom,pt}=m.header,rs=[],small=song(10.5,true),large=titleFont(song(pt,true));
+  const mark=branding?imageRun(requestLogo,92,20,rs,'北方物业'):'';
+  const tabs='<w:tabs><w:tab w:val="right" w:pos="'+(width-18)+'"/></w:tabs>';
+  const date=effective?'<w:r><w:tab/></w:r>'+interviewField('date',run('生效时间：'+effective,small)):'';
+  const border='<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="2" w:color="000000"/></w:pBdr>';
+  const first=p(mark+date,{line:466,tabs,f:small});
+  const second=p(interviewField(custom?'name':'auto',run(title,large)),{line:465,align:'center',border,f:large});
+  files.push(['word/header1.xml',xml+'<w:hdr '+ns+'>'+first+second+'</w:hdr>']);
+  if(rs.length)files.push(['word/_rels/header1.xml.rels',rels(rs)]);
   links.push([links.length+1,'header','header1.xml']);
  }else if(m.formCode){
   const {branding,title,pt,code}=m.header,rs=[];
@@ -93,7 +109,9 @@ function writeProject(m,kit){
     const cells=row.cells.map(c=>{
      const blocks=c.paras.map(b=>{
       const f=bodyFont(face('宋体',b.size,b.bold,b.color)),value=b.pics?b.pics.map(({photo,w,h})=>imageRun(photo.url,w/20,h/20,undefined,'现场照片')).join(run(' ',song(10))):run(b.text,f,b.marks);
-      return p(value,{f,align:b.align,line:b.line,before:b.before,after:b.after,left:b.left||0});
+      const tag=b.tag&&b.tag.replace(/^entries\.(\d+)\./,'r$1');
+      const content=tag?interviewField('n'+bookmarkId+(b.more?'C':'F')+tag,value):value;
+      return p(content,{f,align:b.align,line:b.line,before:b.before,after:b.after,left:b.left||0});
      });
      return [blocks.join(''),c.span,c.top,c.merge,c.fill];
     });

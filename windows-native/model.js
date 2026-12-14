@@ -5,7 +5,7 @@ const windowsModel=(()=>{
  const names={service:'项目合同 · 年度清掏',sump:'项目合同 · 集水井清掏',pump:'项目合同 · 水泵采购安装'};
  const activeName=doc=>doc.contract?names[doc.contract.type]:doc.kind||letter;
  const order=[letter,dailyReport.kind,workForms.elevator[2],...workForms.elevator.slice(0,2),
-  '对外通知','公告','温馨提示','会议通知','会议纪要',projectDocs.team.plan,projectDocs.team.report,
+  '对外通知','公告','温馨提示','会议通知','会议纪要',workForms.interview.kind,projectDocs.team.plan,projectDocs.team.report,
   rectification.kind,...documentCatalog.pins,...documentCatalog.items.keys()];
  const available=Array.from(new Set(order.filter(k=>k===letter||documentCatalog.items.has(k))
   .flatMap(k=>k===projectContract.kind?Object.values(names):[k])));
@@ -189,20 +189,25 @@ const windowsModel=(()=>{
   }
   if(d.sheet){
    const def=workForms.records.get(d.kind);
+   if(def.interview){
+    section('常用提纲 · 只追加待核议题');
+    for(const name of Object.keys(workForms.interview.outlines))emit('repeat','加入'+name+'提纲','interview:'+name);
+   }
    for(const [key,label] of Object.entries(def.labels)){
     if(key==='itemOrder')continue;
     const multi=def.multi?.includes(key)||/^(?:item\d+|access|remark|intro|thanks|review|message|advice|cooperate|blessing)$/.test(key);
     if(workForms.dates.has(key))date('sheet.'+key,label);
-    else field('sheet.'+key,label,multi?3:1,workForms.limit(def,key));
+    else field('sheet.'+key,def.interview&&key==='time'?label+'  HH:mm':label,multi?3:1,workForms.limit(def,key));
    }
    if(def.columns){
     d.sheet.entries.forEach((row,i)=>{
-     section((def.schedule?'维保区域 ':'明细 ')+(i+1));
+     section((def.interview?'约谈事项 ':def.schedule?'维保区域 ':'明细 ')+(i+1));
      for(const [k,label] of Object.entries(def.columns)){
-      field('sheet.entries.'+i+'.'+k,label+(k==='days'?' · 多个日期用逗号分隔':''),k==='area'||k==='content'?2:1,workForms.limit(def,k,true));
+      field('sheet.entries.'+i+'.'+k,label+(k==='days'?' · 多个日期用逗号分隔':''),def.entryMulti?.includes(k)||k==='area'||k==='content'?2:1,workForms.limit(def,k,true));
      }
+     if(def.interview)emit('repeat','移除第 '+(i+1)+' 项','remove:interview:'+i);
     });
-    emit('repeat',def.schedule?'添加维保区域':'添加明细');
+    emit('repeat',def.interview?'添加约谈事项':def.schedule?'添加维保区域':'添加明细');
    }
    return;
   }
@@ -237,6 +242,17 @@ const windowsModel=(()=>{
    if(d.layout==='minutes')field('confirmation','签认说明',2,900);
   }
  }
+ function reindex(prefix,idx){
+   if(d.marks){
+    const result={};
+    for(const [path,marks] of Object.entries(d.marks)){
+     if(!path.startsWith(prefix)){result[path]=marks;continue}
+     const [number,field]=path.slice(prefix.length).split('.');
+     if(+number!==idx)result[prefix+(+number>idx?+number-1:number)+'.'+field]=marks;
+    }
+    if(Object.keys(result).length)d.marks=result;else delete d.marks;
+   }
+ }
  function changeReport(raw){
   const q=d.daily,api=dailyReport;
   if(!raw){
@@ -254,15 +270,7 @@ const windowsModel=(()=>{
    if(!q[key]?.[idx])throw Error('没有这条明细。');
    q[key].splice(idx,1);
    if(!q[key].length)delete q[key];
-   if(d.marks){
-    const result={};
-    for(const [path,marks] of Object.entries(d.marks)){
-     if(!path.startsWith(prefix)){result[path]=marks;continue}
-     const [number,field]=path.slice(prefix.length).split('.');
-     if(+number!==idx)result[prefix+(+number>idx?+number-1:number)+'.'+field]=marks;
-    }
-    if(Object.keys(result).length)d.marks=result;else delete d.marks;
-   }
+   reindex(prefix,idx);
    return;
   }
   const i=raw.indexOf('\n'),action=i===-1?raw:raw.slice(0,i);
@@ -318,8 +326,8 @@ const windowsModel=(()=>{
   emit('page',g.w,g.h,g.l,g.printTop||g.t,g.width,g.h-g.safeBottom,m.liftPaper?104:!m.project?103:0,
    m.project&&m.pageStyle==='none'?0:m.pageStyle==='single'?2:1,m.subject||d.kind||letter);
   if(m.header&&!m.liftPaper){
-   const h=m.header,v=m.request?'request':m.contract?'contract':m.formCode?'form':'record';
-   const resource=!h.branding?0:m.contract?m.contract==='service'?108:109:m.request?105:m.formCode?103:106;
+   const h=m.header,v=m.interview?'interview':m.request?'request':m.contract?'contract':m.formCode?'form':'record';
+   const resource=!h.branding?0:m.contract?m.contract==='service'?108:109:m.request||m.interview?105:m.formCode?103:106;
    emit('head',v,g.header||720,resource,h.code||'',h.title||(m.record?m.kind:''),h.pt||0,h.watermark?1:0,h.effective||'');
   }
   function paragraph(p){
@@ -405,8 +413,16 @@ const windowsModel=(()=>{
    else if(raw==='quote'&&d.contract?.quotes)d.contract.quotes.push(projectContract.quote());
    else if(raw==='point'&&d.contract?.points)d.contract.points.push(projectContract.point());
    else if(raw==='area'&&d.job){if(d.job.areas.length>=12)throw Error('最多 12 个板块');d.job.areas.push(maintenance.area())}
+   else if(d.kind===workForms.interview.kind&&raw.startsWith('interview:')){
+    if(!workForms.interview.append(d.sheet,raw.slice(10)))throw Error('这些议题已经在表中。');
+   }else if(d.kind===workForms.interview.kind&&raw.startsWith('remove:interview:')){
+    const i=Number(raw.slice(17));
+    if(!Number.isInteger(i)||!d.sheet.entries[i])throw Error('未找到约谈事项。');
+    d.sheet.entries.splice(i,1);
+    reindex('sheet.entries.',i);
+   }
    else if(d.daily)changeReport(raw);
-   else if(d.sheet?.entries){if(d.sheet.entries.length>=100)throw Error('请分批填报。');d.sheet.entries.push(workForms.entry(workForms.records.get(d.kind)))}
+   else if(d.sheet?.entries){if(d.sheet.entries.length>=(d.kind===workForms.interview.kind?200:100))throw Error('请分批填报。');d.sheet.entries.push(workForms.entry(workForms.records.get(d.kind)))}
    fields();return '';
   }
   if(op==='preview'){draw(modelFor(d,false));return ''}

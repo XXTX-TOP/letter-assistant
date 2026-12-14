@@ -32,7 +32,7 @@ with TemporaryDirectory() as tmp:
     assert not header
     fields = dict(line.split(": ", 1) for line in metadata.strip().splitlines())
     assert fields["name"] == plugin["name"]
-    for label in ("工作联系函", "会议纪要", "整改通知书", "工程维改工作报告", "项目请示", "户内整改日报", "项目合同", "突发事件处理记录表", "工程管理表单", "工作报事单", "业主通知"):
+    for label in ("工作联系函", "会议纪要", "约谈记录表", "整改通知书", "工程维改工作报告", "项目请示", "户内整改日报", "项目合同", "突发事件处理记录表", "工程管理表单", "工作报事单", "业主通知"):
         assert label in fields["description"] and label in guide
     assert all(s in guide for s in ("letter-assistant/v1", "project-document/v1", "scripts/verify.py"))
     env = dict(PATH=os.environ["PATH"], HOME=tmp, TZ="UTC")
@@ -84,6 +84,9 @@ with TemporaryDirectory() as tmp:
         ("施工材料样本确认表", dict(entries=[dict(name="模拟样本", quantity="2")]), "模拟样本"),
         ("施工材料进场确认表", dict(entries=[dict(name="模拟进场材料", model="型号甲")]), "模拟进场材料"),
         ("维改工程需求申请表", dict(description="模拟现场勘查", photos=[photo]), "模拟现场勘查"),
+        ("约谈记录表", dict(day="2024-02-29", time="09:03", subject="服务专题", target="示例服务商",
+                     entries=[dict(issue="模拟事项", reply="待核", action="提交记录", owner="示例单位", deadline="按约谈记录")],
+                     feedbackBy="2024-03-01", effectiveOn="2024-01-01"), "模拟事项"),
         ("工作报事单", dict(subject="示例庭院报事", contact="示例人员", area="示例区", target="门禁"), "示例庭院报事"),
         ("计划停水通知", dict(schedule="示例时段", site="示例区域", item4="自定事项", issued="2024-02-29"), "自定事项"),
         ("电梯保养通知", dict(workDate="2024-03-01", issued="2024-02-29", place="示例楼", reserve="one"), "每单元保留一部"),
@@ -101,7 +104,7 @@ with TemporaryDirectory() as tmp:
     ]
     expected_forms = {k: text for k, _, text in forms}
     expected_contracts = {q["type"]: values for q, values in contracts}
-    assert len(expected_forms) == 15 and len(expected_contracts) == 3
+    assert len(expected_forms) == 16 and len(expected_contracts) == 3
     projects.extend(dict(kind=k, sheet=q) for k, q, _ in forms)
     projects.extend(dict(kind="项目合同", contract=dict(project="示例区", a=dict(name="示例委托方"), b=dict(name="示例施工方"), **q)) for q, _ in contracts)
     incident = next(p for p in projects if p["kind"] == "突发事件处理记录表")

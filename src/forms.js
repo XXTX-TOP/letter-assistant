@@ -5,6 +5,7 @@ const workForms=(()=>{
  const {clean,dateOK}=node?require('./letter.js'):letterTools;
  const currency=node?require('./contract.js'):projectContract;
  const resident=node?require('./resident.js'):residentNotices;
+ const interview=node?require('./interview.js'):interviewRecord;
  const incident='突发事件处理记录表',ticket='工作报事单';
  const sections={summary:'事件综述',actions:'采取措施',result:'处理结果',conclusion:'结论'};
  const notice='备注：本表所称突发事件指辖区内的治安刑事案件、交通事故、意外事件、紧急事件、大面积非计划停水停电事件、车辆非正常受损、煤气泄漏等事件。';
@@ -29,6 +30,7 @@ const workForms=(()=>{
  define(23,elevator[2],{headline:'标题',salutation:'称呼',company:'维保单位',year:'年份',month:'月份',scope:'维保范围',remark:'维保内容',access:'轮流维保与通行安排',issuer:'署名单位',day:'落款日期'},
    {code:'',elevator:true,schedule:true,capacity:20,columns:{area:'维保电梯区域',days:'维保日',workers:'保养人'},
     multi:['remark','access'],guide:'电梯维保进行中 维保计划 维保公示 电梯保养 维保安排表 底图 区域'});
+ define(24,interview.kind,interview.labels,interview.definition);
  define(12,incident,{day:'发生日期',time:'发生时间',place:'发生地点',
   ...Object.fromEntries(Object.entries(sections).flatMap(([k,v],i)=>[[k,v],[k+'Sign',i?'签名/日期':'综述人/日期']])),
   recorder:'记录人',leader:'负责人',remark:'备注'},
@@ -59,7 +61,7 @@ const workForms=(()=>{
   {multi:['scope','content','requirements','inspect'],guide:'工作报事单 资金来源 缓急程度 情况描述 报事原因 现场核实及报价 完工检查'});
  for(const [kind,def] of resident.defs)define(0,kind,def.labels,def);
  const engineering=[...records.values()].filter(x=>x.id>=45);
- const dates=new Set([...resident.dayFields,'day','applicationDate','acceptanceDate','leaderDate','contractorDate','officerDate','directorDate']);
+ const dates=new Set([...resident.dayFields,'effectiveOn','feedbackBy','day','applicationDate','acceptanceDate','leaderDate','contractorDate','officerDate','directorDate']);
  const empty=labels=>Object.fromEntries(Object.keys(labels).map(k=>[k,'']));
  function blank(kind,paper=false){
   const def=records.get(kind);
@@ -72,7 +74,7 @@ const workForms=(()=>{
  const entry=def=>empty(def.columns);
  const check=(ok,s)=>{if(!ok)throw Error(s)};
  const own=(o,k)=>Object.hasOwnProperty.call(o,k);
- const limit=(def,key,row=false)=>def.resident?key==='itemOrder'?2200:key==='headline'?180:resident.dayFields.has(key)?10:resident.times.has(key)?5:/^(?:item\d+|intro|thanks|cleanup|access|cooperate|blessing)$/.test(key)?480:96:row?key==='content'?400:100:def.multi?.includes(key)?12000:dates.has(key)?10:key==='time'?5:['paid','due'].includes(key)?15:140;
+ const limit=(def,key,row=false)=>def.interview?interview.limits(key,row):def.resident?key==='itemOrder'?2200:key==='headline'?180:resident.dayFields.has(key)?10:resident.times.has(key)?5:/^(?:item\d+|intro|thanks|cleanup|access|cooperate|blessing)$/.test(key)?480:96:row?key==='content'?400:100:def.multi?.includes(key)?12000:dates.has(key)?10:key==='time'?5:['paid','due'].includes(key)?15:140;
  const photoCount=12,photoBytes=70*1024*1024;
  const checkedPictures=new WeakSet();
  function picture(pic){
@@ -128,6 +130,7 @@ const workForms=(()=>{
   return {rows,notes,problems};
  }
  function issues(def,q){
+  if(def.interview)return interview.issues(q);
   if(def.resident)return resident.issues(def.kind,q);
   const problems=[],notes=[];
   if(def.id===50){
@@ -166,7 +169,7 @@ const workForms=(()=>{
     check(typeof s==='string'&&s.length<=limit(def,k,row),'表单文字格式错误或过长 '+k);
     let value=clean(s).replace(/\t/g,' ');
     if(def.resident)value=value.replace(/\n+/g,' ');
-    check((!row&&def.multi?.includes(k))||!value.includes('\n'),'请在单行栏中填写一行文字。');
+    check((row?def.entryMulti:def.multi)?.includes(k)||!value.includes('\n'),'请在单行栏中填写一行文字。');
     if(!row&&dates.has(k))check(!value||dateOK(value),'请核对表内日期。');
     if(def.resident&&resident.choices[k])check(own(resident.choices[k],value),'通知选项无效。');
     if(k==='time'||def.resident&&resident.times.has(k))check(!value||/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value),'请使用 24 小时制时分。');
@@ -179,6 +182,7 @@ const workForms=(()=>{
   if(def.columns&&input.entries!==undefined){
    check(Array.isArray(input.entries)&&input.entries.length<=200,'明细最多 200 行。');
    base.entries=input.entries.map(row=>read(row,entry(def),true));
+   if(def.interview)check(base.entries.reduce((n,r)=>n+Object.values(r).reduce((t,s)=>t+s.length,0),0)<=50000,'单份约谈明细超过 5 万字，请拆分记录。');
   }
   if(def.photo&&input.photos!==undefined){
    check(Array.isArray(input.photos)&&input.photos.length<=photoCount,'一份表单最多附 '+photoCount+' 张现场图片。');
@@ -191,6 +195,7 @@ const workForms=(()=>{
  function style(kind){
   const {id,landscape}=records.get(kind);
   const w=landscape?16838:11906,h=landscape?11906:16838;
+  if(id===24)return {geo:{w,h,l:1418,r:1090,t:1900,b:1134,header:851,footer:0,width:9398,safeBottom:1134,printTop:1900},size:15,line:400,family:'宋体',indent:0};
   if(id===23)return {geo:{w,h,l:727,r:560,t:3295,b:1110,header:0,footer:600,width:w-1287,safeBottom:1110,printTop:3295},size:11.5,line:440,family:'宋体',indent:0};
   if(id===21||id===22){
    const width=id===21?8691:8595,l=(w-width)/2|0;
@@ -204,6 +209,7 @@ const workForms=(()=>{
  }
  function fileName(d){
   const def=records.get(d.kind),q=d.sheet;
+  if(def.interview)return [q.day,q.project,q.subject||q.target,d.kind].map(s=>s.trim()).filter(Boolean).join('-');
   if(def.schedule)return [[q.year,q.month].filter(Boolean).join('-'),q.issuer,d.kind].filter(Boolean).join('-');
   if(def.elevator)return [q.day||[q.year,q.month].filter(Boolean).join('-'),d.kind].filter(Boolean).join('-');
   if(def.resident)return [q.workDate||q.firstDay||q.issued,q.room||q.place||q.holiday,d.kind].filter(Boolean).join('-');
@@ -218,6 +224,6 @@ const workForms=(()=>{
    ['h1',ticketHeadings[1]],['scope','拟实施范围：'+v('scope')+'。'],['content','主要工作内容：'+v('content')+'。'],['requirements','材料、设备及施工要求：'+v('requirements')+'。'],
    ['h2',ticketHeadings[2]],['quote',ticketQuote],['h3',ticketHeadings[3]],['inspect','完工后按确认的方案核对实际完成范围及工程量，重点检查'+v('inspect')+'，确认'+v('verify')+'符合使用要求。']];
  }
- return {records,visits,resident,elevator,riskOptions,monthlyTopics,engineering,incident,ticket,sections,ticketHeadings,ticketText,ticketQuote,notice,blank,entry,limit,dates,normalize,style,issues,refund,photoCount,photoBytes,picture,fileName};
+ return {records,visits,resident,interview,elevator,riskOptions,monthlyTopics,engineering,incident,ticket,sections,ticketHeadings,ticketText,ticketQuote,notice,blank,entry,limit,dates,normalize,style,issues,refund,photoCount,photoBytes,picture,fileName};
 })();
 if(typeof module!=='undefined')module.exports=workForms;

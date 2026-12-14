@@ -24,6 +24,15 @@ def render(folder):
         target=folder/(template+'.docx')
         shutil.copyfile(dest/'letter.docx',target)
         docs.append(target)
+    for key,count in [('interview-blank',0),('interview-long',6)]:
+        dest=folder/key
+        dest.mkdir()
+        rows=[dict(issue=f"测试事项{i}",reply="第一段说明\n第二段说明",action="请逐项复核记录",owner="示例组",deadline="待协调") for i in range(count)]
+        data=dict(format="project-document/v1",kind="约谈记录表",embed=False,sheet=dict(entries=rows))
+        subprocess.run(['node',ROOT/'src/engine.cjs',dest],input=json.dumps(data),text=True,check=True,stdout=subprocess.DEVNULL)
+        target=folder/(key+'.docx')
+        shutil.copyfile(dest/'letter.docx',target)
+        docs.append(target)
     subprocess.run(['soffice','-env:UserInstallation='+(folder/'profile').as_uri(),
                     '--headless','--convert-to','pdf','--outdir',folder,*docs],check=True,timeout=90)
     return [f.with_suffix('.pdf') for f in docs]
@@ -31,6 +40,17 @@ def render(folder):
 
 def pixels(file):
     with fitz.open(file) as pdf:
+        if file.stem.startswith("interview-"):
+            blank=file.stem=="interview-blank"
+            assert len(pdf)==1 if blank else len(pdf)>1
+            pages=[''.join(page.get_text().split()) for page in pdf]
+            assert all("约谈记录表" in text and "主持人" in text and "会议内容" in text for text in pages),pages
+            assert ["被约谈方（签字或盖章）" in s for s in pages]==[False]*(len(pdf)-1)+[True],pages
+            assert "约谈方（签字或盖章）" in pages[-1]
+            if not blank:
+                assert all("".join(pages).count(f"测试事项{i}")==1 for i in range(6))
+                assert "".join(pages).count("第二段说明")==6
+            return [page.get_pixmap().samples for page in pdf]
         assert len(pdf)==1
         p=pdf[0]
         lines=[b for b in p.get_text('blocks') if b[4].strip()]

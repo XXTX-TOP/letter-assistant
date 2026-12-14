@@ -202,6 +202,14 @@ class PaperLayout {
     }
     void header(const Command& a){
         const auto& type=a.at(1);const int top=number(a.at(2)),logo=number(a.at(3));
+        if(type==L"interview"){
+            if(logo)current().push_back({Content::Photo,l,top,1840,400,{},logo});
+            if(!a.at(8).empty())fixedText(L"生效时间："+a.at(8),l+w/2,top+310,w/2,210,2,true);
+            fixedText(a.at(5),l,top+842,w,360,1,true);
+            stroke(current(),l,top+931,w,0);
+            heading=current();
+            return;
+        }
         if(a.at(7)==L"1"){
             int width=std::min(w,8306),height=integer(width*1.389);
             current().push_back({Content::Photo,(book.width-width)/2,(book.height-height)/2,width,height,{},110});

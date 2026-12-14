@@ -19,7 +19,7 @@ font_payload.build(out)
 read=lambda f:f.read_text(encoding='utf-8')
 source=(here/'prefix.js').read_text(encoding='utf-8')+'\n'
 for part in ('layout','font-library','marks','letter','rectification','maintenance','request','daily',
-             'contract-text','contract','contract-print','resident','forms','forms-layout','catalog',
+             'contract-text','contract','contract-print','resident','interview','forms','forms-layout','catalog',
              'project','project-docx','register','docx'):
     source+=read(src/(part+'.js'))+'\n'
 source+=read(here/'model.js')

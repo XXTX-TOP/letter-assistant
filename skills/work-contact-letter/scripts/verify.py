@@ -107,7 +107,7 @@ def verify_daily(q, doc):
         raise ValueError("日报末尾出现额外内容")
 
 
-def verify_sheet(d, doc, contents, require):
+def verify_sheet(d, doc, contents, require, compact):
     """Verify visible text, photo count and placement of resident signatures."""
     q, kind = d["sheet"], d["kind"]
     w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -118,6 +118,46 @@ def verify_sheet(d, doc, contents, require):
         header = "".join(ET.fromstring(doc.read("word/header1.xml")).itertext())
         require(d["recordCode"] in header and kind in header, "表单名称或编号不符")
         require(bool(list(root.iter(w+"tbl"))), "缺少原生 Word 表格")
+    elif kind == "约谈记录表":
+        header = ET.fromstring(doc.read("word/header1.xml"))
+        title = q["headline"].strip() or q["project"].strip() + kind
+        require(title in "".join(header.itertext()), "约谈页眉标题与草稿不符")
+        require(bool(list(header.iter(w+"drawing"))) == d["branding"], "约谈标识选项不符")
+        if q["effectiveOn"]:
+            require("生效时间：" + q["effectiveOn"] in "".join(header.itertext()), "表单生效日期不符")
+        tables = list(root.iter(w+"tbl"))
+        require(bool(tables), "约谈缺少 Word 表格")
+        for n, table in enumerate(tables):
+            rows = table.findall(w+"tr")
+            last = n == len(tables)-1
+            require(len(rows) == 4 + int(last), "约谈表格或签字栏行数不符")
+            names = [compact("".join(c.itertext())) for r in rows[:3] for c in r.findall(w+"tc")[::2]]
+            require(names == ["会议时间", "会议地点", "会议名称", "会议形式", "主持人", "记录人"], "约谈表头不完整")
+            require(len(rows[3].findall(w+"tc")) == 1, "会议内容应为通栏")
+            if last:
+                sign = [compact("".join(c.itertext())) for c in rows[4].findall(w+"tc")]
+                require(sign == ["被约谈方（签字或盖章）日期：年月日", "约谈方（签字或盖章）日期：年月日"], "签署区与空白手签栏不符")
+        fields = {}
+        for paragraph in root.iter(w+"p"):
+            start = paragraph.find(w+"bookmarkStart")
+            if start is None:
+                continue
+            part = re.fullmatch(r"LA_talk_n\d+([CF])([a-zA-Z0-9]+)", start.get(w+"name", ""))
+            if part:
+                value = "".join(paragraph.itertext()).partition("：")[2]
+                k = part.group(2)
+                require((part.group(1) == "C") == (k in fields), "约谈续页不完整")
+                fields[k] = fields.get(k, "") + compact(value)
+        for k in ("project", "organizer", "target", "attendees", "background", "disposition", "feedback", "reviewer", "notes", "attachment"):
+            require(fields.get(k, "") == compact(q[k]), "约谈字段与草稿不符 " + k)
+        for i, item in enumerate(q["entries"]):
+            for k, value in item.items():
+                require(fields.get(f"r{i}{k}", "") == compact(value), "逐项约谈记录不完整")
+        for k in ("day", "feedbackBy"):
+            if q[k]:
+                require("{}年{}月{}日".format(*map(int, q[k].split("-"))) in contents, "会议或反馈日期不符")
+        for k in ("time", "venue", "subject", "mode", "host", "recorder"):
+            require(compact(q[k]) in contents, "会议表头与草稿不符")
     elif kind in ("每周电梯安全排查报告", "每月安全调度会议纪要", "电梯月度维保安排表"):
         tables = list(root.iter(w+"tbl"))
         require(bool(tables), "电梯表单缺少原生 Word 表格")
@@ -245,7 +285,7 @@ def verify_project(d, doc, text):
     if d.get("contract"):
         verify_contract(d, doc, contents, require)
     if d.get("sheet"):
-        verify_sheet(d, doc, contents, require)
+        verify_sheet(d, doc, contents, require, compact)
     if d["layout"] in ("minutes", "brief"):
         fields += [d[k] for k in ("host", "recorder", "venue", "attendees", "excused", "theme")]
         if d["box"] != "none":

@@ -488,7 +488,9 @@ class Workspace {
             const auto source=from?from:GetDlgItem(panel,APPEND_ROW);
             Text cmd;size_t before=n;
             for(size_t i=0;i<n;i++)if(fields[i].edit==source){cmd=fields[i].append;before=i;break;}
-            if(cmd.rfind(L"remove:",0)==0&&MessageBoxW(win,L"是否移除这条明细？累计数量保持不变。",L"户内整改日报",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES)break;
+            if(cmd.rfind(L"remove:interview:",0)==0){
+                if(MessageBoxW(win,L"是否移除这条约谈事项及其说明、整改要求和时限？",L"约谈记录表",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES)break;
+            }else if(cmd.rfind(L"remove:",0)==0&&MessageBoxW(win,L"是否移除这条明细？累计数量保持不变。",L"户内整改日报",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES)break;
             if(cmd.rfind(L"paste:",0)==0)cmd+=L"\n"+reportClipboard();
             model.call("append",utf8(cmd));populate(form.offset);
             n=std::max<size_t>(before+1,1);

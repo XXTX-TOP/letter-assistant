@@ -1,6 +1,6 @@
 ---
 name: work-contact-letter
-description: 为物业项目起草工作联系函、协调函、会议纪要、对外通知、公告、温馨提示、整改通知书、项目请示、工程维改工作报告、户内整改日报、项目合同、突发事件处理记录表、工程管理表单、工作报事单和业主通知，按工作联系函助手版式生成可编辑 Word 和可重开草稿。适用于小熊在云端独立出函，也适用于本地新建函件。其他单位的信笺、仅润色文字或指定原稿修订时遵从当次要求。
+description: 为物业项目起草工作联系函、协调函、会议纪要、约谈记录表、对外通知、公告、温馨提示、整改通知书、项目请示、工程维改工作报告、户内整改日报、项目合同、突发事件处理记录表、工程管理表单、工作报事单和业主通知，按工作联系函助手版式生成可编辑 Word 和可重开草稿。适用于小熊在云端独立出函，也适用于本地新建函件。其他单位的信笺、仅润色文字或指定原稿修订时遵从当次要求。
 ---
 
 # 工作联系函助手
@@ -40,6 +40,18 @@ description: 为物业项目起草工作联系函、协调函、会议纪要、�
 - 会议纪要的 `title` 为会议名称，`date` 为会议日，`venue` 为地点，`host`、`recorder`、`attendees` 分别为主持、记录和参会人。`body` 填会议内容。`rows` 每行按事项、责任主体、完成时限填写三个字符串。`confirmation` 为参会确认文字，`box` 取 normal、large 或 none。非本公司表格用 `branding:false` 并明确替换或清空 `recordCode` 和 `effective`。
 - 整改通知书的 `title` 填不含房号的标题，`to` 填收件对象，`body` 只填现场情况，`issuer` 为发文单位。`rect` 内可用 `room`、`serial`、`basis`、`actions`、`reply`、`due`、`review`、`late`、`service` 分别传房号、流水号、依据、要求、反馈时限、完成时限、复查、逾期处理和送达说明。必须填整改要求、完成时限。正文已包含全文时可将 `rect.mode` 设为 `whole`。签收栏 `receipt` 取 single、contact、both 或 none。签收、拒签、送达、生效、责任和验收均不得推定。
 - 工程维改工作报告的 `date` 必须使用本期统计截止日，`title` 为报告全名，`body` 每行一项督办事项。`job.project` 为项目简称，`job.areas` 每个板块提供 `{"name":"板块名称","range":"楼栋范围","total":"10","closed":"3","progress":"事项名称：本期进度"}`。两项数量用十进制整数字符串。仅统计明确核实的闭环数量。不要把上期数据、计划、已发函或待复核事项直接写成本期销项。
+
+### 约谈记录表
+
+用户要做外委单位、供应商或服务单位的约谈纪要时，使用 `kind` 为 `约谈记录表` 的项目文书，数据放在 `sheet` 内。先对照 Word 页眉、表内会议时间和会议名称。如果与文件名不一致，说明差异，分别核对，勿将一份原稿的事项归入另一份。
+
+```json
+{"format":"project-document/v1","kind":"约谈记录表","sheet":{"project":"","day":"","time":"","venue":"","subject":"","mode":"","host":"","recorder":"","organizer":"","target":"","attendees":"","background":"","entries":[{"issue":"","reply":"","action":"","owner":"","deadline":""}],"disposition":"","feedback":"","feedbackBy":"","reviewer":"","notes":"","attachment":"","effectiveOn":"","headline":""}}
+```
+
+- `day` 是会议日期，`feedbackBy` 是书面反馈截止日期，`effectiveOn` 是表单生效日期，使用 YYYY-MM-DD 或留空。时间用 HH:mm。留空的 `headline` 由项目名称和文种组成。
+- 一项问题对应一条明细，依次写事实及依据、对方说明、整改要求、责任单位或责任人、完成时限。保安、电梯、垃圾清运提纲只供准备议题。未核实的陈述、处罚和整改结果均不预设。
+- 处理意见、反馈复查要求、复查人、双方补充意见及附件单列。核对签字区只出现在末页，签字与签署日期留空。Word 另存时同时保留草稿。
 
 ### 户内整改日报
 

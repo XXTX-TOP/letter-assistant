@@ -61,6 +61,11 @@ const documentCheck=(()=>{
     if(!parsed.attendees)add('请补充参会人员或参会范围。',field('Attendees'));
    }
    if(d.body.includes('____')||d.title.includes('____'))add('会议信息仍有待填的空白线。',full?'#docBody':'#meetWhen');
+  }else if(q&&d.kind===workForms.interview.kind){
+   const field=k=>'[data-sheet="'+k+'"]';
+   for(const k of ['day','subject','venue','target'])if(!q[k].trim())add('请核对'+workForms.interview.labels[k]+'。',field(k));
+   for(const note of workForms.interview.issues(q).notes)add(note,field(note.includes('日期')?'day':'issue'));
+   if(!q.entries.some(r=>r.issue.trim())&&!q.background.trim())add('约谈内容仍为空白。',field('background'));
   }else if(q&&workForms.records.get(d.kind)?.resident){
    const content=workForms.resident.lines(d.kind,q);
    const blank=content.find(r=>/_{2,}/.test(r.text));

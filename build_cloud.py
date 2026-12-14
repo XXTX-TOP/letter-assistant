@@ -22,7 +22,7 @@ with ZipFile(target,"w",ZIP_DEFLATED) as out:
         out.write(root/skill/name, str(skill/name))
     for name in ("src/engine.cjs", "src/layout.js", "src/font-library.js", "src/faces.json", "src/marks.js", "src/letter.js", "src/docx.js", "src/song-face.js", "src/logo.jpg", "src/footer.xml",
                  "src/catalog.js", "src/rectification.js", "src/maintenance.js", "src/request.js", "src/daily.js",
-                 "src/contract-text.js", "src/contract.js", "src/contract-print.js", "src/resident.js", "src/forms.js", "src/forms-layout.js", "src/project.js", "src/project-docx.js",
+                 "src/contract-text.js", "src/contract.js", "src/contract-print.js", "src/resident.js", "src/interview.js", "src/forms.js", "src/forms-layout.js", "src/project.js", "src/project-docx.js",
                  "src/assets/contract-service.jpg", "src/assets/contract-job.jpg", "src/assets/contract-watermark.jpg",
                  "src/assets/brand-vectors.json", "src/assets/lift-paper.png",
                  "src/assets/request-brand.jpg", "src/assets/record-brand.png", "src/assets/record-key.png",
