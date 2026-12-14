@@ -2,10 +2,26 @@
 
 ## 版本与证据
 
-- 已发布的[正式版 1.6.1](https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.1)以 [155d153](https://github.com/XXTX-TOP/letter-assistant/commit/155d1536c89646f57f569c2d2241094517db5cd3) 为准。源码、签名更新清单和实际附件分别核验。文档更新不改变旧版附件。
-- [1.6.2 预览快照 f9453f0](https://github.com/XXTX-TOP/letter-assistant/tree/f9453f075b4f140ae2177f625190f1b30bf7e03f) 有独立的 Apple Silicon 体验包。该快照包含协作、目录同步和新版存储，尚未获准进入正式更新通道。后续开发提交与这份快照分开记录。
+- [正式版 1.6.2](https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.2) 的应用代码来自 [08a003d](https://github.com/XXTX-TOP/letter-assistant/commit/08a003dbb2f5b60ff41f7603ac271ecd8b43b043)。后续仅修正 Windows 发布附件的筛选规则、更新说明文档。两个 Mac 架构分别核验签名清单和安装包。
+- 托管验证记录包括 [Mac 与 Windows ARM](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49198242895)、[三种 Windows 原生架构](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49198248591)和[离线编辑与排版](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49198253124)。
+- [开发快照 f9453f0](https://github.com/XXTX-TOP/letter-assistant/tree/f9453f075b4f140ae2177f625190f1b30bf7e03f) 包含同网协作、目录同步和新版存储。该快照曾使用相同的预览版本号，应用标识独立，上述功能未进入稳定版。
 - [性能与版式核验](PERFORMANCE.md)按提交写明测试环境、成功项和未运行项。使用 GitHub 托管运行器执行全量回归、离线长测、多架构安装及跨版本比较。不要在工作电脑上改跑整套任务。
 - 发布仓库仅放合成样本。个人原件、带户号和照片的文稿、使用日志、私有字体、私钥和 Token 留在本机。真实问题先缩成一份最小合成样例。保留能暴露问题的段落、换行、合并区域和字符组合。
+
+## 从源码构建
+
+以下命令在仓库根目录执行。开发工具仅用于构建。
+
+| 目标 | 命令 | 输出或要求 |
+| --- | --- | --- |
+| 完整编辑器和独立日报 | `python3 build.py --daily` | `dist/LetterAssistant.html`、`dist/DailyReport.html`，使用 Python 3.11 或更新版本 |
+| macOS | `bash packaging/macos.sh arm64` 或 `bash packaging/macos.sh x86_64` | 在 Mac 上使用 Xcode 命令行工具，生成对应芯片的 PKG |
+| Windows 完整编辑器 | `bash packaging/windows.sh` | 使用 NSIS 的 `makensis`，生成两种安装包 |
+| Windows ARM64 完整编辑器 | `packaging\windows-arm64.cmd` | 在 Windows 构建 ARM64 启动器和 MSI |
+| Windows 原生程序 | `windows-native\build.cmd x64` | 在 Windows 使用 Visual Studio C++ 工具链，目标也可选 `arm64` 或 `x86`。安装包流程见 [win-native.yml](.github/workflows/win-native.yml) |
+| 脚本调用包 | `python3 build_cloud.py` | 生成带模板和离线引擎的 ZIP，需要能运行脚本的环境 |
+
+只使用仓库中列明的两套可分发字体。请勿将密钥、签名材料或业务数据提交到仓库。正式更新清单由发布者在本机签发。
 
 ## 从需求找源码
 

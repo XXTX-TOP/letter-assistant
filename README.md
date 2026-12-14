@@ -1,131 +1,56 @@
-<img align="left" width="78" height="78" src="packaging/brand.png" alt="飞燕与朝阳">
+<img align="left" width="72" height="72" src="packaging/brand.png" alt="工作联系函助手">
 
 # 工作联系函助手
 
-作者：熊世洁　邮箱：xxtxtop@gmail.com
+面向物业、工程和项目团队的离线文书工具。选一个模板，在左侧填写内容，右侧实时查看分页和落款，再导出可编辑的 Word 文档。
 
-在左侧填写，在右侧看实时排版。新稿选项目模板，导出可继续编辑的 Word。Mac 和完整离线编辑器还能导入原有 DOCX，按原稿修改后另存。写函、预览和导出均可离线进行。
-
-[下载 1.6.1](https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.1) · [选版本和常用操作](GUIDE.md) · [按模板填写](TEMPLATES.md) · [导入 Word](WORD-IMPORT.md) · [性能实测](PERFORMANCE.md) · [开发与验收](ENGINEERING.md)
+**[下载最新稳定版](https://github.com/XXTX-TOP/letter-assistant/releases/latest)**　·　[使用手册](GUIDE.md)　·　[模板目录](TEMPLATES.md)　·　[修改已有 Word](WORD-IMPORT.md)　·　[反馈问题](https://github.com/XXTX-TOP/letter-assistant/issues)
 
 ## 安装
 
-| 使用场景 | 1.6.1 发行文件 | 运行环境 |
+**初次使用建议先选一个版本。** Mac 用户在“关于本机”查看芯片，Windows 用户在“设置 → 系统 → 系统信息”查看系统类型。以下为 1.6.2 的下载入口。
+
+| 设备 | 安装包 | 适用场景 |
 | --- | --- | --- |
-| Apple Silicon Mac | `LetterAssistant-1.6.1-macOS-arm64.pkg` | M 系列芯片，macOS 11 起，使用系统 WebKit |
-| Intel Mac | `LetterAssistant-1.6.1-macOS-x86_64.pkg` | macOS 11 起，原生 x86_64 |
-| Windows 原生，64 位 Intel 或 AMD | `LetterAssistant-1.6.1-Native-Windows-x64-Setup.exe` | 普通 Windows 10 / 11 电脑优先选用 |
-| Windows 原生，ARM64 | `LetterAssistant-1.6.1-Native-Windows-arm64-Setup.exe` | Windows ARM 电脑 |
-| Windows 原生，32 位 | `LetterAssistant-1.6.1-Native-Windows-x86-Setup.exe` | 32 位系统或需要 32 位程序时 |
-| Windows 10 / 11 完整编辑器 | `LetterAssistant-1.6.1-Win10-11-Setup.exe` | 使用本机兼容的 Edge、Chrome 或 Firefox |
-| Windows 11 ARM64 完整编辑器 | `LetterAssistant-1.6.1-Win10-11-ARM64.msi` | ARM64 启动器，使用本机兼容浏览器 |
-| Windows 7 / 8 / 8.1 | `LetterAssistant-1.6.1-Win7-8-Setup.exe` | 兼容目标为 32 / 64 位系统和 [Firefox 115 ESR](https://support.mozilla.org/en-US/kb/firefox-users-windows-7-8-and-81-moving-extended-support)，未在旧系统实机验证 |
-| 免安装完整编辑器 | `LetterAssistant-1.6.1-Offline.html` | 保存到固定目录，用兼容浏览器打开 |
+| Mac，Apple 芯片 | [Apple Silicon · arm64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.2/LetterAssistant-1.6.2-macOS-arm64.pkg) | M 系列，macOS 11 及以上 |
+| Mac，Intel 芯片 | [Intel · x86_64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.2/LetterAssistant-1.6.2-macOS-x86_64.pkg) | macOS 11 及以上 |
+| Windows 10 / 11 | [原生版 · x64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.2/LetterAssistant-1.6.2-Native-Windows-x64-Setup.exe)　[ARM64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.2/LetterAssistant-1.6.2-Native-Windows-arm64-Setup.exe)　[x86](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.2/LetterAssistant-1.6.2-Native-Windows-x86-Setup.exe) | 直接使用桌面程序，常见的 64 位 Intel 和 AMD 电脑选 x64 |
+| Windows 完整编辑器 | [Windows 10 / 11](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.2/LetterAssistant-1.6.2-Win10-11-Setup.exe)　[Windows 11 ARM64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.2/LetterAssistant-1.6.2-Win10-11-ARM64.msi) | 需要修改已有 DOCX、附照片或管理发文台账 |
+| Windows 7 / 8 / 8.1 | [旧系统兼容包](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.2/LetterAssistant-1.6.2-Win7-8-Setup.exe) | 需要兼容浏览器，尚未在旧系统实机验证 |
+| 免安装 | [完整离线编辑器](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.2/LetterAssistant-1.6.2-Offline.html)　[直接打开整改日报](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.2/LetterAssistant-1.6.2-Daily.html) | 先保存到本机，再用兼容浏览器打开 |
 
-同一台电脑先选一个版本。**Windows 原生版**自带脚本、排版和文件生成组件，无需浏览器，能填写模板、保存草稿、导出 Word 与 PDF 并在本机保留成品。**Mac 与完整编辑器**可导入旧 Word、添加现场照片、使用发文台账。需要这些功能的 Windows 用户可选完整编辑器。浏览器版 PDF 用打印功能另存。
+模板填写和 Word 导出可离线完成，无需安装 Office、WPS、Python 或 Node.js。Mac 应用使用系统 WebKit。Windows 原生版无需浏览器，完整编辑器使用本机兼容的 Edge、Chrome 或 Firefox。
 
-正式版无需另装 Node、Python、Word、WPS 或基础字体。Mac 应用采用临时签名，PKG 未做 Developer ID 签名和公证。Windows 包未做 Authenticode 签名。安装前请核对本仓库发行页和 `SHA256SUMS.txt`。Windows 7 / 8 / 8.1 兼容包尚需旧系统实机验收。同事电脑的系统策略可能限制未签名程序运行。
+安装前可对照 [SHA256SUMS.txt](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.2/SHA256SUMS.txt) 核对文件。Mac 应用使用临时签名，安装包尚未做 Developer ID 签名和公证。Windows 安装包尚未做 Authenticode 签名。请从本仓库的 [Releases](https://github.com/XXTX-TOP/letter-assistant/releases) 下载，遵循所在单位的安装要求。
 
-**个人 Mac 自动更新** 仅给这台已登录 GitHub CLI 并能读取私有仓库的 Mac 启用。其他用户默认关闭。应用菜单提供“检查更新”和“自动更新”。启用后，启动或再次激活时检查正式版，运行期间自动检查间隔至少 4 小时。更新器校验签名、版本、哈希、应用标识和架构，正常退出时才替换，并保留上一版。更新需要联网、可写的应用程序目录和已授权的 `gh`。离线时可以继续编辑。更新签名不能替代 Apple 公证。
+## 第一次使用
 
-## 填写与预览
+1. **选模板。** 从工作联系函、会议通知、纪要、请示、公告、合同、工程表单或日报开始。新建后先核对项目、称呼与落款单位。
+2. **填内容。** 预览会随输入更新。写函时可单独修改文号的年月和流水号，选择正文文字可加粗、标红或加下划线。
+3. **存草稿，再导出。** 保存 JSON 草稿便于继续填写，导出 DOCX 便于交给同事修改。Mac 与 Windows 原生版可直接导出 PDF，完整离线编辑器可通过打印另存 PDF。
+4. **核对成品。** 用目标 Word 或 WPS 查看页码、图片、签字位置和落款。实际发出后再登记发送对象、时间与凭据。
 
-下列步骤以 Mac 或完整编辑器为例。Windows 原生菜单和快捷键见[操作手册](GUIDE.md)。
+## 常用工作
 
-- macOS 26 及以上使用原生 AppKit 工具栏、模板边栏和格式、文稿检查器。表单与实时预览共用 WebKit。旧版 Mac 与 Windows 提供常规界面。可跟随系统，也可选浅色或深色。预览、打印和 PDF 保持白纸原色。
-- Mac 原生工作区用 **⌘K** 找模板，**⌘0** 收起或展开模板库，**⌘1** 切换格式，**⌘2** 切换文稿，**⌘3** 查看整页。**⌘I** 导入 Word，**⌘S** 保存草稿，**⌘E** 导出 Word，**⌘P** 导出 PDF。 **⌘L** 打开发文台账，**⌘R** 查看最近草稿。
-- 选中正文或预览中对应的文字，可加粗、标红、调整颜色、加下划线或清除标记。加粗和下划线支持 ⌘B、⌘U，Windows 使用 Ctrl。固定表头和自动计算的数字请在对应字段处理。
-- 11 个分类包含 142 个用途入口，部分共用版式。按名称、用途或表号检索。最近草稿最多保留 12 份，超大图片稿可能跳过。重要文稿请单独保存。
+| 想完成的事 | 从这里开始 |
+| --- | --- |
+| 写函、发通知、出整改通知书 | [模板填写指南](TEMPLATES.md)提供事由、正文、签收与复查的填法。发文台账可按项目、日期和状态筛选。 |
+| 汇总今日整改 | [户内整改日报](TEMPLATES.md#户内整改日报)自动计算未销项与销项率。可按行粘贴加急户、条数和主要问题，另列地坪漆、燃气、消防、弱电、强电等专业整改进度。各专业明细不重复计入总数。 |
+| 修改原有文档 | [导入 Word](WORD-IMPORT.md)可打开普通 DOCX、修改原稿并另存副本。旧版 DOC、WPS 格式或加密文档请先转换。 |
+| 归档、查找和复用 | [使用手册](GUIDE.md)说明草稿恢复、发文登记、成品备份和常用快捷键。 |
 
-## 常用项目模板
+导入已有 DOCX、附照片和发文台账适用于 Mac 与完整离线编辑器。Windows 原生版通过“文件 → 导出存档”查看本机成品。
 
-- 三类合同分别核算年度清掏报价与分期、集水井含税或未税单价、水泵首款及质保金。保留待签栏，签约条件和结算金额须以已核对的文件为准。
-- 突发事件记录、七张工程表和工作报事单均有专用字段。按原表选择明细、现场照片、复验和手签区域。点 **空白 Word** 可生成手写表。
-- **业主通知与提示** 内置 23 个场景。可选紫境雅苑客户服务中心、融泽府客户服务中心，也可自填。选中具体事项后可补充注意事项。复制群消息后仍需到群聊核对对象并发送。
-- **人员分工** 可按分工生成工作日报。人员、计划与实际完成分开填写。**会议通知** 填会议时间、地点、参会人员、议程和要求，**会议纪要** 登记实际情况。
-- **电梯安全管理** 下有周排查报告、月度调度会议纪要、月度维保安排表。单次维保通知可在业主通知里填写。
+## 数据与更新
 
-选择 **户内整改日报**，填写总数和已销项数后，总体未销项、未整户销项、加急未销项和销项率自动计算。来源不齐时等待填写，销项超过对应总数时提示核对。旧稿有差异时保留来源值供对照，预览、复制文字和导出使用重算结果。未填栏保留下划线，0 单独显示。每家施工单位可列多项问题、需协调事项和反馈期限。**另起一天** 清除历史日期和数据。如要接用已核实的累计值，先保存当天草稿，再展开 **沿用本日累计，生成次日日报**。
+- 日常填写、预览和导出在本机完成。不同版本与浏览器的暂存区相互独立。换设备、清理浏览器数据或卸载前，请分别备份草稿、附件和成品。
+- 手动更新可从 [最新版本](https://github.com/XXTX-TOP/letter-assistant/releases/latest) 下载对应安装包。Mac 的可选自动更新需要已登录的 GitHub CLI，常规编辑和手动更新无需配置它。
+- 提交 [Issue](https://github.com/XXTX-TOP/letter-assistant/issues/new) 时请写明系统、芯片、软件版本、复现步骤和预期效果。公开示例请用虚构项目和数据，移除姓名、房号、签字、联系方式和现场照片。
 
-- 写项目请示时，先选事项类别和原稿纸型或 A4，再填项目、文号、事由、费用条件、具体请示事项。公司、分公司、项目署名和日期在右侧共用一条中线。**另起一份** 保留项目资料和版式，清空之前的文号、金额和正文。
-- 写维改报告时，填项目名称、统计截止日、分区数量和进度。可点 **另起一期** 沿用项目与各板块，清空上期数据。闭环率按累计数和已闭环数合计复算。打开历史报告时可保留原稿汇总及比例。
-- 整改通知书可选 18 种常见事项，按户核实现场描述、依据、要求和期限，再选择沟通或复查文字。签收栏可选择业主与施工方分签。对外通知、公告填事由可生成“关于……的通知”“关于……的公告”。
-- 除工作联系函外的常用文种可用 **空白 Word** 制作手写表，带数据请选 **导出 Word**。Mac 和 Windows 原生版可直接导出 PDF。请在签发前核对换页、签收位置、附件与发文权限。
+## 开发与授权
 
-需要直接填日报时，从发布页下载 `LetterAssistant-1.6.1-Daily.html`，双击即可离线使用。也可以从源码运行 `python3 build.py --daily`，打开 `dist/DailyReport.html`。常规版仍按上次文种打开。手机和电脑之间转移请保存草稿文件，浏览器本机暂存不会跨设备同步。
+[从源码构建](ENGINEERING.md)　·　[性能与版式记录](PERFORMANCE.md)　·　[托管测试](https://github.com/XXTX-TOP/letter-assistant/actions)　·　[版本历史](https://github.com/XXTX-TOP/letter-assistant/releases)
 
-[填写指南、往期报告复用和数据口径](TEMPLATES.md)
+仓库公开可查。原创代码当前未指定开源许可证。需要在授权范围外使用、修改或再分发时，请先联系作者。随附的两套基础字体遵循 [SIL Open Font License 1.1](fonts/Font-notice.txt)。第三方组件、企业标识及模板素材的权利分别归相应权利人，使用前请确认适用范围。
 
-## 发文台账
-
-Mac 或完整编辑器中，模板导出 Word、保存 Mac PDF、复制业主群消息后，请到 **发文台账** 查看对应版本。用“归档时间”查成品，用“发出时间”统计实际发送。实际发出后再登记对象、渠道和凭据。已发出整改通知按项目和房号去重，复查通过后才可登记销项。**导出筛选结果** 得到 CSV 明细，另存重要成品和草稿用于备份。
-
-Windows 原生版从 **文件 → 导出存档** 打开本地文件夹。不同编辑器的数据区独立，跨电脑请先保存草稿和成品副本。
-
-## 打开已有 Word
-
-在 Mac 或完整编辑器中，点 **导入 Word**，或将一份或多份 `.docx` 拖入窗口。默认编辑原稿，点击预览中的文字可定位到输入框。点 **另存 Word** 生成修订副本，原有表格、照片、编号、字体、页眉页脚留在文档中。原稿编辑保存在内存中，离开前请另存。**返回草稿** 可回到此前填写的内容。
-
-- **格式检查与样式** 可查看提示、提取样稿常用正文样式、保存一组本机参数、单独处理标点或按需统一正文。支持多份 Word 的只读检查。
-- **套用函件模板** 会把识别到的旧函重新排成助手的固定格式，图片位置和分页可能变化。普通纯文字 Word、UTF-8 文本和简单 Markdown 也可以提取到表单。
-- 原稿使用连续预览，模板按所选纸张分页。请用目标 Word 或 WPS 确认实际页数。旧版 `.doc`、`.wps` 和加密文件请先另存为常规 `.docx`。
-
-[完整使用说明、支持边界与设计参考](WORD-IMPORT.md) · [导入与性能复核](PERFORMANCE.md)
-
-## 写一封函
-
-1. 填主题、收文单位和正文。选用收发文双行表头或仅发文单行表头。新建时发文日期取电脑当天，打开旧稿保留原日期，点“今天”即可更新。落款默认同步。编号年、月可分别直接输入，留空的部分跟随发文日期，点“恢复跟随”清除两项覆盖。流水号单独填写，留空时保留手写位置。紧急程度默认普通。
-2. 正文按回车分段，可添加标题、分项、结语、附件名称、图纸点位及问题建议表。照片支持 PNG 和 JPG，每组最多两张。附件清单只列名称，附件文件需另附。
-3. 在“版式、发文与落款”里可以更改单位、落款日期和字体嵌入选项。签发、签收保留空白。公司、分公司和日期组成同一个居中落款块，放在正文右下方。
-4. 预览可缩放和跟随输入。导出后在 Word 或 WPS 里核对实际换行、分页与签发信息。应用参考了五份函件，用统一的字号和行距消除原件差异。原有 Logo 仅用于公文，飞燕图标仅用于软件。
-5. 软件会在本机暂存。图片过大或存储空间不足可能导致暂存失败。请在换机、卸载或清理浏览器前用“保存草稿”单独保存包含图片的 `.草稿.json`，在目标设备上重新打开并核对。草稿为明文，请妥善保管。
-
-## 页脚
-
-默认与 11 月原件对齐。中文为 9 磅宋体，数字为 9 磅 Calibri，页脚距底端设置为 25.5 磅，沿用原有浮动页码框。页码与总页数均为动态域。可在“版式、发文与落款”切换 8 月高位页脚或 4、6 月灰色加粗页脚。预览不显示 Word 的编辑标记。
-
-## 字体与数据
-
-1.6 版支持 14 份指定字体文件，共 15 个可选字形，包括两种小标宋简体和宋体集合里的新宋体。在本机字体库导入匹配的文件，不修改系统字库。浏览器版本按当前电脑和浏览器保存，离线编辑器、安装包和便携包均不另行分发这批个人字库。草稿保存字体标识，换机时需有对应字库。
-
-- 15 个字形中 7 个允许写入可编辑文档，其余按字体文件中的嵌入标志处理。受限字形在 Word 中记录字名，阅读器缺少该字体时会替换。打印与 PDF 遇到禁止嵌入的字体时会提示并回退。参考 [OpenType 字体嵌入标记](https://learn.microsoft.com/en-us/typography/opentype/spec/os2#fstype)。请同时遵守实际授权。
-- 正文、称谓、落款和日期优先使用本机已导入的仿宋_GB2312。未导入时使用随包的 Letter Fang，取自 [朱雀仿宋 v0.212](https://github.com/TrionesType/zhuque/releases/tag/v0.212) 并按 SIL OFL 1.1 精简和改名。标题与表头指定宋体 SimSun。Mac 自动查找本机 Word 的宋体，其他电脑可在字体设置里选择本机可嵌入的 simsun.ttc。本机缺少原字库时附带备用字库 Letter Song，由 [Noto Serif SC](https://github.com/google/fonts/tree/main/ofl/notoserifsc) 取 400 字重并重命名。仿宋_GB2312 缺少的生僻汉字由宋体补足。两套开源字库须通过发行白名单和 SHA-256 校验。许可信息见 fonts 目录。个人字库保存在本机，使用个人字库生成文档时请按授权范围决定是否嵌入和转发。
-- 默认在新生成的 Word 内嵌两套基础字库，不改电脑的系统字体。文件会变大，体积随字体版本和压缩方式变化。需要小文件可关闭字体嵌入，此时 Word 使用本机仿宋_GB2312、宋体。部分阅读器可能替换字体。维改报告按历史样稿使用宋体正文，其他文种依版式设置。
-- 编辑器离线运行，文稿和图片不上传。仓库包含定制程序和版式所需的公司标识与默认单位。请勿提交客户原件、个人草稿、现场照片或发文材料。
-
-## 构建和测试
-
-大型测试一律用 GitHub 托管运行器。个人电脑只做必要的轻量检查、私有原件复核、打包签名及更新。请用合成或脱敏样本复现问题。不要把个人电脑注册成自托管运行器，也不要提交原稿、住户资料、字体文件、访问令牌或签名私钥。
-
-- [Windows 原生](https://github.com/XXTX-TOP/letter-assistant/actions/workflows/win-native.yml) 覆盖 x86、x64 和 ARM64。提交、样本、已验证范围及候选版限制见[开发与验收](ENGINEERING.md)。
-- [模板、PDF 版式、Word 导入和性能](https://github.com/XXTX-TOP/letter-assistant/actions/workflows/regression.yml) 随主分支提交、拉取请求和原有的每周复检运行。对照同一运行器上的上一正式版，实测结果在任务摘要及附件。
-- [断网长测](https://github.com/XXTX-TOP/letter-assistant/actions/workflows/soak.yml) 可选工作联系函或项目文书，支持 30、60、120 和 240 分钟。勾选发行文件比对时，所选源码须与对应正式版一致。运行器先联网获取依赖，再用离线浏览器执行。
-- 发布后从 GitHub Release 下载实际附件并核对哈希，分别运行 [Mac 双架构和 Windows ARM64](https://github.com/XXTX-TOP/letter-assistant/actions/workflows/platforms.yml)、[Windows 安装卸载](https://github.com/XXTX-TOP/letter-assistant/actions/workflows/windows.yml) 和 [云端文书包检查](https://github.com/XXTX-TOP/letter-assistant/actions/workflows/cloud.yml)。失败时在 GitHub 修复复跑。
-- 开发构建可用 `python3 build.py --daily --forms --contract` 生成完整编辑器及独立入口。`python3 build.py --macos` 生成 Mac 专用页面。Mac 安装包用 `bash packaging/macos.sh arm64` 或 `bash packaging/macos.sh x86_64`。两个普通 Windows 包使用 `bash packaging/windows.sh`，原生 ARM64 包用 `packaging/windows-arm64.cmd`。
-- 私有更新清单由保管密钥的 Mac 在核对两种已构建的 PKG 后执行 `python3 packaging/sign_updates.py`，再用 `--verify` 检查。只上传 `LetterAssistant-Updates.json` 和对应发行文件。私钥仅在本机使用，不提交至仓库或 CI。
-
-## 对话里起草工作联系函
-
-「项目 Office 工作助手」1.2.0 起可用本仓库的 `src/engine.cjs` 直接生成可编辑 Word 和桌面版草稿。引擎和软件共用 `src/letter.js`、`src/docx.js`、原页脚、标识及字库。桌面版依赖不变。只有插件端需要 Node.js 20 以上、Python 3 和 OfficeCLI，无需浏览器或 npm 安装。保留本仓库在 `~/Documents/letter-assistant` 或设置 `PROJECT_OFFICE_LETTER_HOME` 指向可信仓库根目录。
-
-前往插件技能目录，用 `python3 scripts/letter.py --data 内容.json --out 新函.docx`，也可以在对话中直接说“起草一份工作联系函”。调用方要明确主送、主题和正文，未给流水号时留空。重开草稿可在桌面编辑器的“打开草稿”中选择同名的 `.草稿.json` 文件。草稿和图像数据均留在本机。输出内容和签认状态应分别核实。
-
-引擎日期、编号、输入校验和草稿往返见 [tests/letter.cjs](tests/letter.cjs)，随托管回归执行。
-
-## 给小熊的云端包
-
-小熊版自 1.3.0 起支持项目文书生成。1.4.0 增加项目请示及其文号、纸型和落款检查。1.5.0 增加户内整改日报与销项率复核。1.6.0 增加合同、工程管理、单户装修、报事及突发记录等表单，可用项目 Office 工作助手 1.4.0 调用。桌面版的原稿编辑、批量检查和 PDF 生成在本机执行。
-
-`python3 build_cloud.py` 生成 `dist/LetterAssistant-1.6.1-Dot.zip`。包内有公司标识、页脚、可分发基础字体和两套执行入口，仅供授权账号使用。随包资源可在支持运行脚本的云端独立使用。完成打包仅证明文件可供转交，常驻安装与电脑关机后生成需在目标账号单独验证。
-
-- 有个人插件导入权限时可尝试在 ChatGPT 网页插件页添加 ZIP，安装可用性以实际账号为准。也可把 ZIP 作为附件交给能在云端解压并运行脚本的助手，按包内 `skills/work-contact-letter/SKILL.md` 生成 Word 与草稿。
-- Node.js 20 以上可生成项目文书和带照片、问题建议表的工作联系函。仅有 Python 3.9 以上时，备用版用标准库处理普通双行表头文字函件、附件清单、发文与落款日期、紧急程度和独立文号。未指定日期时按北京时间取当天，会议日期和统计截止日请按实际提供。
-- 发布后的托管任务下载实际 ZIP，比对哈希并在独立目录解包，检查技能入口、23 份项目示例和两种函件生成器。云端运行器通过验证后，小熊账号是否已持久安装仍须在该账号内确认。
-
-## 1.1.3 版式与性能复检
-
-在“版式、发文与落款”里选择 4、6 月、8 月或 11 月的原稿页面。旧稿和新建默认沿用通用版。手动切换表头、页脚时回到通用参数。原稿模式锁定页面、页边距、表头行数、六列宽度与页脚距离，较长的纯中文主题可按词组换行。编号、紧急程度与发文时间使用制表位定位。软件图标不会写入函件。
-
-点“检查排版”可以查看版心宽度和页边距，导出时自动复查。未加载可嵌入的宋体时，桌面版会在首次使用备用字库前确认。大图超过浏览器暂存配额后，旧缓存可能仍在，请手动保存完整 JSON 草稿。
-
-参阅[性能与版式核验记录](PERFORMANCE.md)和[自动回归](https://github.com/XXTX-TOP/letter-assistant/actions/workflows/regression.yml)。仅开发测试需要 playwright-core、浏览器或渲染工具。用 sharp 和 macOS iconutil 运行 `node packaging/icons.cjs` 可从矢量源重建飞燕图标。
+作者　熊世洁　·　[联系作者](mailto:xxtxtop@gmail.com)
