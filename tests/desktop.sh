@@ -1,9 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-if [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_ENVIRONMENT:-}" != github-hosted ]]; then
-  echo '请在 GitHub Actions 的 macOS and Windows on Arm 工作流执行平台测试。' >&2
-  exit 2
-fi
+source "$(dirname "$0")/mac-test-env.sh"
 cd "$(dirname "$0")/.."
 if [[ "$(sw_vers -productVersion | cut -d. -f1)" -lt 26 ]]; then
   echo 'Native inspector needs macOS 26 or newer'
@@ -14,7 +11,7 @@ trap 'rm -rf "$base"' EXIT
 python3 build.py --macos
 python3 tests/native.py "$base" desktop
 swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
-  -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
+  -D LETTER_TEST_FIXTURES -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
   "$base/main.swift" packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift packaging/NativePeer.swift packaging/VaultStore.swift packaging/NativeVault.swift -o "$base/DesktopQA"
 (cd "$base" && ./DesktopQA desktop)
 cp "$base/sidebar-dark.png" "$RUNNER_TEMP/sidebar-dark.png"

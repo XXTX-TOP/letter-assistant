@@ -1,7 +1,7 @@
 name: Compare document engines
 on:
   push:
-    branches: [codex/letter-zip-bench]
+    branches: ['codex/desktop-reconcile-169',codex/letter-zip-bench]
   workflow_dispatch:
 permissions:
   contents: read

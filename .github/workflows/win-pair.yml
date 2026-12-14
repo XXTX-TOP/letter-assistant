@@ -2,11 +2,11 @@ name: Native Word and PDF paired comparison
 on:
   workflow_dispatch:
   push:
-    branches: ['codex/letter-win-benchmark']
+    branches: ['codex/desktop-reconcile-169','codex/letter-win-benchmark']
 permissions:
   contents: read
 env:
-  PAIR_BASE: '74d4fe55a12e0ca1c3541ae171d3781bcece9146'
+  PAIR_BASE: '7de48fb8957ffb71ccc5e905f37d9055f30a14bd'
 concurrency:
   group: windows-pairs-${{ github.ref }}
   cancel-in-progress: false

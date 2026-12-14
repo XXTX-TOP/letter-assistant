@@ -2,7 +2,7 @@ name: Desktop collaboration
 on:
   workflow_dispatch:
   push:
-    branches: ['codex/letter-peers','codex/letter16-platforms']
+    branches: ['codex/desktop-reconcile-169','codex/letter-peers','codex/letter16-platforms']
     paths: ['collab/**','tests/peer*','src/peer*','.github/workflows/peer.yml']
 permissions:
   contents: read

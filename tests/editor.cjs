@@ -154,12 +154,12 @@ const {execFileSync}=require('node:child_process');
    })}}};
    try{
     const a=make('red'),b=make('green'),c=make('blue'),large={...make('black'),w:5000,h:4000};
-    photoURL(a);
+    photoURL(a);await tick();
     const source=photoURLs.get(a).source;
     releasePhotos();
     const again={...a};photoURL(again);
     if(pending.length!==1||photoURLs.get(again).source!==source)throw Error('reopened source decoded twice');
-    photoURL(b);photoURL(c);photoURL(large);
+    photoURL(b);photoURL(c);photoURL(large);await tick();
     if(pending.length!==2||pending.some(x=>!x.compact))throw Error('expected two compact jobs');
     const old=photoURLs.get(b);
     b.url=c.url;photoURL(b);

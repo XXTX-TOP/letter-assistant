@@ -19,6 +19,7 @@ function head(m){
 // Share both the backing Blob and in-flight work by the exact image URL.
 const photoURLs=new Map(),photoSources=new Map(),thumbnailJobs=new Map(),thumbnailQueue=[];
 let thumbnails=Promise.resolve(),usingOriginals=false,finishThumbnails,activeThumbnails=0,exclusiveThumbnail=false;
+let thumbnailScheduled=false;
 function photoSource(url){
  return photoSources.get(url)?.source||thumbnailJobs.get(url)?.source||
   new Blob([from64(url)],{type:url.startsWith('data:image/png;')?'image/png':'image/jpeg'});
@@ -97,7 +98,12 @@ function photoURL(pic){
    const job={url,source,w,h,bridge,pair};
    thumbnailJobs.set(url,job);thumbnailQueue.push(job);
    if(!finishThumbnails)thumbnails=new Promise(resolve=>{finishThumbnails=resolve});
-   drainThumbnails();
+   // Keep bridge serialization out of the synchronous layout pass. A picture
+   // removed during the same render will never be sent for decoding.
+   if(!thumbnailScheduled){
+    thumbnailScheduled=true;
+    Promise.resolve().then(()=>{thumbnailScheduled=false;drainThumbnails()});
+   }
   }
  }
  return usingOriginals?entry.original:entry.small||entry.original;
@@ -107,7 +113,7 @@ function printPhotos(enabled){
  if(!photoURLs.size)return;
  const replace=new Map();
  for(const {small,original} of photoSources.values())if(small)replace.set(enabled?small:original,enabled?original:small);
- for(const img of $('sheets').querySelectorAll('img')){
+ for(const img of enabled?$('sheets').querySelectorAll('img'):document.images){
   const src=replace.get(img.src);
   if(src)img.src=src;
  }

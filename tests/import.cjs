@@ -266,6 +266,9 @@ const {render}=require('../src/engine.cjs');
       for(let f=0;!img.hasAttribute('src')&&f<60;f++)await new Promise(requestAnimationFrame);
       if(!img.hasAttribute('src'))throw Error('missing deferred image '+i);
      }
+     const images=[...$('wordPaper').querySelectorAll('img')].map(img=>img.src);
+     if($('wordPanel').hidden||images.length!==4||urls.size!==2||images[0]===images[1]||
+        !images.every(src=>urls.has(src))||images.slice(1).some(src=>src!==images[1]))throw Error('missing or mislinked photo in cycle '+i);
      $('backDraft').click();
      if(urls.size||$('wordPaper').children.length||$('sourceList').children.length)throw Error('released resources expected');
     }
