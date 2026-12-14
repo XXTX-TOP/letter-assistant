@@ -1,0 +1,62 @@
+<div id="templateTools">
+ <div class="tplButtons" id="templateStart">
+  <button type="button" id="designTemplate" aria-expanded="false" aria-controls="templateDesign">制作模板</button>
+  <button type="button" id="fillTemplate" hidden>填写模板</button>
+  <span class="hint" id="templateCount"></span>
+ </div>
+ <div id="templateDesign" hidden>
+  <p class="hint">选中文字或空白单元格，点“设为填写项”。同名位置同步填写。也可直接输入 {{项目名称}}。</p>
+  <div class="tplButtons">
+   <button type="button" id="suggestSlots">识别填写项</button>
+   <button type="button" class="link" id="undoSlots" hidden>撤销上次设置</button>
+  </div>
+  <label class="field"><span>模板名称</span><input id="templateName" maxlength="52" placeholder="例　工程检查记录" autocomplete="off"></label>
+  <div class="tplButtons">
+   <button type="button" class="primary" id="keepTemplate">存入我的模板</button>
+   <button type="button" id="sendTemplate">导出模板</button>
+  </div>
+  <div id="templateHint" class="hint" role="status"></div>
+ </div>
+ <section id="templateForm" hidden aria-label="填写模板">
+  <div class="tplButtons">
+   <button type="button" class="primary" id="saveFilled">导出 Word</button>
+   <button type="button" id="clearFilled">另填一份</button>
+   <button type="button" id="returnTemplate" class="link">修改模板</button>
+  </div>
+  <p id="fillCount" class="hint" role="status"></p>
+  <div id="fillList"></div>
+  <label class="tplCheck"><input type="checkbox" id="allowBlanks">未填项目确认留空</label>
+  <div class="hint">导出的是本次填写的副本。空白模板不会写入本次数据。签字、审批请据实办理。</div>
+ </section>
+</div>
+<dialog class="tplBox" id="slotBox" aria-labelledby="slotHeading">
+ <div class="labelrow"><h2 id="slotHeading">设为填写项</h2><button class="link" id="slotCancel" type="button">取消</button></div>
+ <p class="hint" id="slotInstructions"></p>
+ <label class="field" id="slotLabel"><span>填写项名称</span><input type="text" id="slotName" list="knownSlots" maxlength="40" autocomplete="off" placeholder="例　项目名称"><datalist id="knownSlots"></datalist></label>
+ <div id="slotRows"></div>
+ <div class="hint" id="slotNote" role="status"></div>
+ <div class="tplButtons tplEnd"><button class="link" type="button" id="slotClear">取消全选</button><button type="button" class="primary" id="slotApply">确认设置</button></div>
+</dialog>
+<dialog class="tplBox" id="templateLibrary" aria-labelledby="libraryHeading">
+ <div class="labelrow"><h2 id="libraryHeading">我的模板</h2><button class="link" id="libraryClose" type="button">关闭</button></div>
+ <div class="tplButtons"><input type="search" id="libraryFind" aria-label="查找本机模板" placeholder="搜索模板名称或填写项"><button type="button" id="libraryOpen">导入 Word</button></div>
+ <div id="presetCommands" class="tplButtons">
+  <button id="presetStart" type="button" class="primary">将当前文书存为模板</button>
+  <button type="button" id="loadPreset">打开模板文件</button>
+  <input type="file" id="presetFile" accept=".json" hidden>
+ </div>
+ <p id="libraryNote" class="hint" role="status"></p>
+ <div id="libraryRows"></div>
+ <p class="hint">本机模板可导出后在其他电脑使用。外部 Word 选“导入 Word”，内置文种的 .模板.json 选“打开模板文件”。</p>
+</dialog>
+<dialog class="tplBox" id="presetDialog" aria-labelledby="presetHeading">
+ <div class="labelrow"><h2 id="presetHeading">将当前文书存为模板</h2><button type="button" class="link" id="presetCancel">取消</button></div>
+ <p>当前文种　<strong id="presetKind"></strong></p>
+ <label class="field"><span>模板名称</span><input type="text" id="presetName" maxlength="52" autocomplete="off"></label>
+ <label class="tplCheck"><input type="checkbox" id="presetRows">保留表格行数、工种及板块名称</label>
+ <label class="tplCheck"><input type="checkbox" id="presetOrg">保留项目、主送、署名单位和常用地点</label>
+ <label class="tplCheck"><input type="checkbox" id="presetText"><span id="presetTextLabel"></span></label>
+ <p class="hint">不带入照片、附件、流水号、金额栏、已填写的签批和员工记录。模板沿用所属文种的自动计算、明细增减和导出规则。</p>
+ <p class="hint" id="presetNote" role="status"></p>
+ <div class="tplButtons tplEnd"><button type="button" id="presetExport">导出模板文件</button><button type="button" id="presetStore" class="primary">存入我的模板</button></div>
+</dialog>

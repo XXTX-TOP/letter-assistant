@@ -294,9 +294,9 @@ const wordSource=(()=>{
   for(const run of runs)splitRun(run,styled);
   return new XMLSerializer().serializeToString(node);
  }
- function save(model){
+ function save(model,{template=false}={}){
   const changed=model.paras.filter(p=>p.override||p.parts.some(x=>x.kind==='text'&&(x.value!==x.base||x.marks?.length)));
-  if(!changed.length)return model.file;
+  if(!changed.length)return model.pkg.write(model.pkg.source,null,template);
   const spans=model.spans(),source=model.pkg.source,chunks=[];
   let last=0;
   for(const p of changed){
@@ -315,7 +315,7 @@ const wordSource=(()=>{
     ensure(p.text()===copy.text()&&p.pictures().length===copy.pictures().length,
      '第 '+(p.index+1)+' 段文字或图片不一致，已停止另存。');
    }
-  });
+  },template);
  }
  return {open,save,distribute,editText,titleLevel,signDate,closing};
 })();

@@ -1,6 +1,7 @@
-// DOCX only. Keep untouched members compressed, including fonts and original photos.
+// DOCX and DOTX only. Keep untouched members compressed, including fonts and original photos.
 const wordArchive=(()=>{
  const MB=1024*1024,part='word/document.xml',type='application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+ const dot='application/vnd.openxmlformats-officedocument.wordprocessingml.template';
  const bad='文件损坏或不是标准 Word 文档，请用 Word 或 WPS 另存为 .docx。';
  const unsupported='不支持加密、多卷或 ZIP64 文档，请使用普通 .docx 副本。';
  const ensure=(ok,reason=bad)=>{if(!ok)throw new Error(reason)};
@@ -13,7 +14,8 @@ const wordArchive=(()=>{
   return doc;
  }
  async function open(file){
-  ensure(/\.docx$/i.test(file.name),'请在 Word 或 WPS 中将 .doc、.wps 或含宏文档另存为普通 .docx 后再导入。');
+  const template=/\.dotx$/i.test(file.name);
+  ensure(/\.do[ct]x$/i.test(file.name),'请在 Word 或 WPS 中将 .doc、.wps 或含宏文档另存为普通 .docx 后再导入。');
   ensure(file.size<=120*MB,'Word 文件超过 120 MB，请先压缩图片或拆分。');
   const bytes=new Uint8Array(await file.arrayBuffer()),v=new DataView(bytes.buffer);
   const u16=i=>v.getUint16(i,true),u32=i=>v.getUint32(i,true);
@@ -79,7 +81,8 @@ const wordArchive=(()=>{
   const xml=(path,limit)=>members.has(path)?parseXML(xmlText(path,limit)):null;
   const typeSource=xmlText('[Content_Types].xml',MB),types=parseXML(typeSource);
   const overrides=Array.from(types.getElementsByTagNameNS('*','Override'));
-  ensure(overrides.some(n=>n.getAttribute('PartName')==='/'+part&&n.getAttribute('ContentType')===type+'.main+xml'));
+  const primary=overrides.filter(n=>n.getAttribute('PartName')==='/'+part);
+  ensure(primary.length===1&&primary[0].getAttribute('ContentType')===(template?dot:type)+'.main+xml','Word 内部文档类型与扩展名不符，请用 Word 另存为 DOCX 或 DOTX，不能直接改后缀。');
   ensure(!/macroenabled|vbaproject|oleobject|activex|digital-signature/i.test(typeSource),
    '请选择没有宏、数字签名和嵌入对象的普通 .docx。');
   let main=false;
@@ -114,36 +117,48 @@ const wordArchive=(()=>{
   }
   const source=xmlText(part);
   const doc=parseXML(source);
-  // Patch the edited member only. Preserve even the optional descriptors, extra
-  // fields and padding on every other part. Read from the opened snapshot so a
-  // replacement at the original path cannot mix two revisions.
-  async function write(text,verify){
-   if(text===source)return file;
-   verify(parseXML(text));
-   const edited=encoder.encode(text.replace(/^(<\?xml[^>]*encoding\s*=\s*["'])utf-16(?:le|be)?/i,'$1UTF-8'));
-   let compressed;
-   if(edited.length>32768&&typeof CompressionStream!=='undefined'){
-    try{
-     const stream=new Blob([edited]).stream().pipeThrough(new CompressionStream('deflate'));
-     const deflated=new Uint8Array(await new Response(stream).arrayBuffer());
-     if(deflated.length<edited.length)compressed=deflated.subarray(2,deflated.length-4);
-    }catch(_){/* Older WebKit and Firefox can store the edited part. */}
+  // Use original offsets to copy untouched members verbatim, including data
+  // descriptors. Template conversion also changes the main content type.
+  async function write(text,verify,asTemplate=false){
+   if(text===source&&template===asTemplate)return file;
+   const updates=new Map();
+   if(text!==source){verify(parseXML(text));updates.set(part,text)}
+   const output=asTemplate?dot:type;
+   if(template!==asTemplate){
+    const copy=types.cloneNode(true);
+    const target=Array.from(copy.getElementsByTagNameNS('*','Override')).find(n=>n.getAttribute('PartName')==='/'+part);
+    target.setAttribute('ContentType',output+'.main+xml');
+    updates.set('[Content_Types].xml',new XMLSerializer().serializeToString(copy));
    }
-   const f=members.get(part),head=bytes.slice(f.offset,f.data),body=compressed||edited;
-   const directory=bytes.slice(start,end),tail=bytes.slice(end),delta=f.data+body.length-f.after;
-   const a=new DataView(head.buffer),b=new DataView(directory.buffer);
-   const fields=[[6,u16(f.pos+8)&~14],[8,compressed?8:0],[14,crc(edited)],[18,body.length],[22,edited.length]];
-   for(const [at,n] of fields){
-    const set=at<14?'setUint16':'setUint32';
-    a[set](at,n,true);b[set](f.pos-start+at+2,n,true);
-   }
-   if(delta)for(const other of members.values()){
-    if(other.offset>f.offset)b.setUint32(other.pos-start+42,other.offset+delta,true);
+   const directory=bytes.slice(start,end),tail=bytes.slice(end),b=new DataView(directory.buffer),chunks=[];
+   let cursor=0,delta=0;
+   for(const [path,f] of [...members].sort((l,r)=>l[1].offset-r[1].offset)){
+    if(delta)b.setUint32(f.pos-start+42,f.offset+delta,true);
+    if(!updates.has(path))continue;
+    const edited=encoder.encode(updates.get(path).replace(/^(<\?xml[^>]*encoding\s*=\s*["'])utf-16(?:le|be)?/i,'$1UTF-8'));
+    ensure(edited.length<=12*MB&&total+edited.length-f.len<=200*MB,'修改后的文档过大，请缩短填写内容。');
+    let compressed;
+    if(edited.length>32768&&typeof CompressionStream!=='undefined'){
+     try{
+      const stream=new Blob([edited]).stream().pipeThrough(new CompressionStream('deflate'));
+      const deflated=new Uint8Array(await new Response(stream).arrayBuffer());
+      if(deflated.length<edited.length)compressed=deflated.subarray(2,deflated.length-4);
+     }catch(_){/* Older WebKit and Firefox can store the edited part. */}
+    }
+    const head=bytes.slice(f.offset,f.data),body=compressed||edited,a=new DataView(head.buffer);
+    for(const [at,n] of [[6,u16(f.pos+8)&~14],[8,compressed?8:0],[14,crc(edited)],[18,body.length],[22,edited.length]]){
+     const set=at<14?'setUint16':'setUint32';
+     a[set](at,n,true);b[set](f.pos-start+at+2,n,true);
+    }
+    chunks.push(bytes.subarray(cursor,f.offset),head,body);
+    cursor=f.after;delta+=f.data+body.length-f.after;
    }
    new DataView(tail.buffer).setUint32(16,start+delta,true);
-   return new Blob([bytes.subarray(0,f.offset),head,body,bytes.subarray(f.after,start),directory,tail],{type});
+   const blob=new Blob([...chunks,bytes.subarray(cursor,start),directory,tail],{type:output});
+   ensure(blob.size<=120*MB,'生成的文件超过 120 MB，请先压缩图片或拆分。');
+   return blob;
   }
-  return {doc,source,write,xml,read,rels,headers,footers};
+  return {doc,source,write,xml,read,rels,headers,footers,template,paths:[...members.keys()]};
  }
  return {open,ensure};
 })();

@@ -1,0 +1,107 @@
+// Reconstruct a fresh typed draft. Never use the current filled document as
+// a template with a few private keys deleted. Unknown future fields stay out.
+const templatePreset=(()=>{
+ const node=typeof module!=='undefined'&&module.exports;
+ const docs=node?require('./project.js'):projectDocs;
+ const letter=node?require('./letter.js'):letterTools;
+ const forms=node?require('./forms.js'):workForms;
+ const contracts=node?require('./contract.js'):projectContract;
+ const daily=node?require('./daily.js'):dailyReport;
+ const jobs=node?require('./maintenance.js'):maintenance;
+ const format='project-template/v1',contact='工作联系函';
+ const ensure=(ok,s)=>{if(!ok)throw Error(s||'模板格式不正确，请重新导出。')};
+ const pick=(to,from,keys)=>{for(const k of keys)if(Object.hasOwnProperty.call(from,k))to[k]=from[k]};
+ const flags=['organization','rows','wording'];
+ const allKinds=()=>[...docs.catalog.items.keys()];
+ const kind=d=>d.version===1?contact:d.kind;
+ function fresh(name){
+  if(name===contact)return {version:1,...letter.defaults(),to:'',sync:true,embed:true,blocks:[],level:'普通'};
+  const d=docs.blank(name);
+  if(d.daily)d.daily.project='';
+  if(d.sheet&&forms.records.get(name).resident){
+   const issued=d.sheet.issued;
+   d.sheet=forms.blank(name,true);
+   if(issued)d.sheet.issued=issued;
+  }
+  return d;
+ }
+ const normalize=d=>d.version===1?letter.validateDraft(d):docs.normalize(d);
+ function settings(src,opt){
+  const family=kind(src);
+  const d=fresh(family),{organization:org,rows,wording}=opt;
+  if(family===contact){
+   pick(d,src,['template','mode','salute','footerMode','embed','typography']);
+   if(org)pick(d,src,['org','branch','stem','to']);
+   if(wording)pick(d,src,['subject','body','closing']);
+   if(rows)d.blocks=src.blocks.map(b=>({kind:b.kind,trade:'',place:'',drawing:'',problem:'',advice:'',caption:'',pics:[]}));
+  }else{
+   pick(d,src,[...Object.keys(docs.choices),...Object.keys(docs.ranges),
+    'weekday','embed','branding','showDate','typography','headers','recordCode','effective','tableTitle']);
+   if(org)pick(d,src,['issuer','dept','to','venue','masthead']);
+   if(rows)d.rows=src.rows.map(()=>['','','']);
+   if(d.daily){
+    const q=d.daily,from=src.daily;
+    if(org)q.project=from.project;
+    q.omitCoordination=from.omitCoordination;
+    q.firms=q.omitCoordination?[]:q.firms;
+    if(rows){
+     if(from.workRates?.length)q.workRates=from.workRates.map(r=>({...daily.workRate(),company:org?r.company:'',trade:r.trade}));
+     if(from.trades?.length)q.trades=from.trades.map(r=>daily.trade(r.trade));
+     if(from.urgentUnits?.length)q.urgentUnits=from.urgentUnits.map(()=>daily.urgentUnit());
+    }
+   }else if(d.job){
+    if(org)d.job.project=src.job.project;
+    d.job.precision=src.job.precision;
+    if(rows)d.job.areas=src.job.areas.map(r=>jobs.area(r.name));
+   }else if(d.sheet){
+    const def=forms.records.get(family);
+    if(org)pick(d.sheet,src.sheet,['issuer','project','organizer','department','center','venue']);
+    if(def.assessment)pick(d.sheet,src.sheet,['effectiveOn','formNumber']);
+    if(rows&&def.columns)d.sheet.entries=src.sheet.entries.map(()=>forms.entry(def));
+    if(wording&&def.resident){
+     for(const key of Object.keys(d.sheet))if(/^item\d+$/.test(key))delete d.sheet[key];
+     pick(d.sheet,src.sheet,['intro','thanks','headline','salutation','blessing','cooperate','cleanup','itemOrder',
+      ...Object.keys(src.sheet).filter(k=>/^item\d+$/.test(k))]);
+    }
+   }else if(d.contract){
+    d.contract=contracts.blank(src.contract.type);
+    d.contract.watermark=src.contract.watermark;
+    if(org)pick(d.contract,src.contract,['project']);
+   }else if(d.rect){
+    pick(d.rect,src.rect,['receipt','log','seal','tone']);
+    if(wording)pick(d.rect,src.rect,['basis','actions','reply','late']);
+   }else if(d.request){
+    pick(d.request,src.request,['category','paper']);
+    if(org)pick(d.request,src.request,['project','center']);
+   }else if(docs.team.is(family)){
+    const v=docs.team.read(family,src.body);
+    if(rows&&v)d.body=docs.team.compose(family,docs.team.initial(family,v.rows.length));
+   }else if(wording)pick(d,src,['title','body','closing']);
+  }
+  if(src.marks){
+   const get=(d,k)=>k.split('.').reduce((a,b)=>a&&Object.hasOwnProperty.call(a,b)?a[b]:undefined,d);
+   const keep=Object.entries(src.marks).filter(([k])=>typeof get(d,k)==='string'&&get(d,k)===get(src,k));
+   if(keep.length)d.marks=Object.fromEntries(keep);
+  }
+  return normalize(d);
+ }
+ function allowsText(d){
+  return !d.daily&&!d.request&&!d.contract&&!d.job&&(!d.sheet||forms.records.get(d.kind).resident)&&!docs.team.is(d.kind);
+ }
+ function create(raw,name,options={}){
+  ensure(typeof name==='string'&&name.length<=52&&name&&name===name.trim()&&!/^[.]|[\\/:*?"<>|\x00-\x1f]|[. ]$/.test(name),'请填写不超过 52 个字符的模板名称，不含特殊符号。');
+  ensure(options&&typeof options==='object'&&!Array.isArray(options)&&Object.keys(options).every(k=>flags.includes(k)&&typeof options[k]==='boolean'));
+  const src=normalize(raw),opt={organization:false,rows:true,wording:false,...options};
+  if(!allowsText(src))opt.wording=false;
+  const draft=settings(src,opt);
+  return {format,name,options:opt,draft};
+ }
+ function start(file){
+  ensure(file?.format===format&&file.draft&&file.options,'请选择本软件导出的通用模板文件。');
+  // Reapply the allowlist on every open. Issuance dates follow today's
+  // defaults, while event dates and real decisions always start unconfirmed.
+  return create(file.draft,file.name,file.options).draft;
+ }
+ return {format,kind,fresh,allowsText,allKinds,create,start};
+})();
+if(typeof module!=='undefined')module.exports=templatePreset;

@@ -192,7 +192,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         }
         guard message.name=="saveFile",
               let args=message.body as? [String:String],let name=args["name"],let raw=args["data"],
-              (name.hasSuffix(".docx") || name.hasSuffix(".json")),name==(name as NSString).lastPathComponent,
+              (name.hasSuffix(".docx") || name.hasSuffix(".dotx") || name.hasSuffix(".json")),name==(name as NSString).lastPathComponent,
               let data=Data(base64Encoded:raw) else { return }
         let request=Int(args["request"] ?? "")
         func completed(_ saved:Bool) {

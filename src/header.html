@@ -182,9 +182,9 @@ if(!document.documentElement.dataset.theme)document.documentElement.dataset.them
 <div class="actions">
 <button class="quiet" id="fresh"><svg><use href="#add"/></svg>新建</button>
 <button class="quiet original" id="backDraft"><svg><use href="#folder"/></svg>返回草稿</button>
-<button class="quiet" id="open"><svg><use href="#folder"/></svg>打开草稿</button><input type="file" id="load" accept=".json,.docx" hidden>
-<button id="importWord" title="选择或拖入 .docx，可多选。也可导入一份 UTF-8 文本或 Markdown"><svg><use href="#doc"/></svg>导入 Word</button>
-<input type="file" id="pickWord" accept=".docx,.md,.txt" multiple hidden>
+<button class="quiet" id="open"><svg><use href="#folder"/></svg>打开草稿</button><input type="file" id="load" accept=".json,.docx,.dotx" hidden>
+<button id="importWord" title="选择或拖入 .docx、.dotx，可多选。也可导入一份 UTF-8 文本或 Markdown"><svg><use href="#doc"/></svg>导入 Word</button>
+<input type="file" id="pickWord" accept=".docx,.dotx,.md,.txt" multiple hidden>
 <button id="save"><svg><use href="#icon-save"/></svg>保存草稿</button>
 <button class="primary original" id="saveWord"><svg><use href="#down"/></svg>另存 Word</button>
 <button class="primary" id="export"><svg><use href="#down"/></svg>导出 Word</button>
@@ -301,7 +301,7 @@ if(!document.documentElement.dataset.theme)document.documentElement.dataset.them
  <div id="report" role="status" hidden></div>
 </div>
 </section>
-<footer class="byline" aria-label="版本与草稿"><button type="button" class="link" id="filingButton" aria-haspopup="dialog">发文台账</button><button type="button" class="link" id="shelfButton" aria-haspopup="dialog" aria-controls="draftShelf" aria-expanded="false">最近草稿</button><span>作者：<strong>熊世洁</strong></span><span class="email">邮箱：xxtxtop@gmail.com</span><span class="version">v%%VERSION%%</span></footer>
+<footer class="byline" aria-label="版本与草稿"><button type="button" class="link" id="wordLibrary" aria-haspopup="dialog">我的模板</button><button type="button" class="link" id="filingButton" aria-haspopup="dialog">发文台账</button><button type="button" class="link" id="shelfButton" aria-haspopup="dialog" aria-controls="draftShelf" aria-expanded="false">最近草稿</button><span>作者：<strong>熊世洁</strong></span><span class="email">邮箱：xxtxtop@gmail.com</span><span class="version">v%%VERSION%%</span></footer>
 </main>
 <div id="draftShelf" hidden>
  <section role="dialog" aria-modal="true" aria-label="最近草稿">

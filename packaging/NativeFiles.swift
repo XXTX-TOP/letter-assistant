@@ -129,7 +129,7 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply {
             if op=="begin" {
                 guard !active,let filename=args["name"] as? String,filename==(filename as NSString).lastPathComponent,
                       filename.utf8.count<=255,!filename.hasPrefix("."),!filename.contains(":"),
-                      ["json","docx","pdf","csv","txt","zip"].contains((filename as NSString).pathExtension.lowercased()),
+                      ["json","docx","dotx","pdf","csv","txt","zip"].contains((filename as NSString).pathExtension.lowercased()),
                       let size=args["size"] as? Int,size>0,size<=NativeWriter.maximum else {
                     replyHandler(nil,"请检查文件名、文件大小或其他保存任务。");return
                 }

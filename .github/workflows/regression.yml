@@ -34,6 +34,7 @@ jobs:
           persist-credentials: false
       - name: Build editor, check templates and cloud renderers
         run: |
+          node tests/personal-templates.cjs
           node tests/register.cjs
           node tests/interview.cjs
           node tests/assessment.cjs

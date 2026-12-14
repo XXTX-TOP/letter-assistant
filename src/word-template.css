@@ -1,0 +1,55 @@
+#wordLibrary{font-size:12px;padding:0;white-space:nowrap}
+.byline .link{flex-shrink:0}
+#templateTools{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:10px 0}
+#templateTools .hint,.tplBox .hint{line-height:1.65;overflow-wrap:anywhere}
+#templateHint:not(:empty){margin-top:10px}
+.tplButtons{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.tplButtons button:not(.link){font-size:13px;height:33px;padding-inline:11px}
+#templateStart #designTemplate[aria-expanded=true]{color:var(--wine);border-color:var(--wine);background:var(--soft)}
+#templateStart #fillTemplate{color:var(--wine);font-weight:600}
+#templateCount{margin-left:auto}
+#templateDesign .field,.tplBox .field{margin:10px 0 12px}
+#templateDesign .field span,.tplBox .field span{font-size:13px}
+#templateName,#slotName,#libraryFind,.slotRow input:not([type=checkbox]){font-size:14px;height:36px}
+#wordPanel .slotSelect{flex:none;margin-inline:0;white-space:nowrap;font-weight:600}
+#wordPanel.designing .replaceSelected,#wordPanel:not(.designing) .slotSelect{display:none}
+#wordPanel.designing .sourceField>div>label{margin-right:auto}
+#wordPanel.designing .sourceField .slotSelect+.link{margin-left:0;flex:none}
+#wordPanel.designing .sourceField.withSlot textarea{border-left:3px solid var(--wine)}
+.tplBox[open]{position:fixed;inset:0;margin:auto;width:min(610px,93vw);padding:22px;max-height:88vh;overflow:auto;z-index:1100;background:var(--pane);color:var(--text);border:1px solid var(--edge);border-radius:16px;box-shadow:0 16px 60px #0003}
+.tplBox:not([open]){display:none}
+.tplBox::backdrop{background:#15202c66}
+.tplBox h2{font-size:19px;margin:0}
+.tplBox .labelrow{margin:0 0 15px}
+#slotRows,#libraryRows{max-height:43vh;overflow:auto;overscroll-behavior:contain;scroll-padding-block:8px}
+.tplCheck,.slotRow,.libraryRow{display:flex;gap:12px;align-items:center;font-size:14px}
+.slotRow,.libraryRow{padding:12px 4px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.tplCheck{margin:15px 0 6px;gap:8px}
+.slotRow>div,.libraryRow>div:first-child{min-width:0;flex:1}
+.slotRow .hint,.libraryRow p{display:block;margin:2px 0}
+.slotRow input:not([type=checkbox]){width:38%;padding:6px 9px}
+.tplCheck input[type=checkbox],.slotRow input[type=checkbox]{width:16px;height:16px;flex:none;margin:0}
+.tplEnd{justify-content:flex-end;margin-top:12px}
+#slotNote{margin:8px 0;color:var(--wine)}
+#libraryFind{flex:1;min-width:120px}
+#templateForm>#fillCount{margin:8px 0 12px}
+#templateDesign p.hint{margin:9px 0}
+#fillList{display:grid;gap:14px;min-width:0}
+#fillList .field{margin:0;min-width:0}
+#fillList .labelrow{gap:8px;margin-bottom:4px;overflow-wrap:anywhere}
+#fillList label{font-weight:600}
+#fillList textarea{height:auto;line-height:1.65;padding:7px 10px;min-height:40px;max-height:32vh}
+#fillList button{flex:none}
+.tplFilling #formatBar,.tplFilling #wordPanel>:not(.heading):not(.fileSummary):not(#batch):not(#templateTools),
+.tplFilling #templateStart,.tplFilling #templateDesign,.tplFilling #toForm{display:none!important}
+.tplFilling #wordPaper [data-ref].tplTarget{background:rgba(69,136,191,.1)}
+.tplFilling #wordPaper .tplTarget:empty,.tplFilling #wordPaper .tplTarget.blank{display:inline-block;min-height:1em;min-width:3em;border-bottom:1px dashed #6495bc}
+#previewTools [data-action="slot"]{color:var(--wine);font-weight:600}
+@media(max-width:520px){.tplBox[open]{padding:14px}.libraryRow,.slotRow{gap:8px;flex-wrap:wrap}.libraryRow>div:first-child{flex-basis:100%}}
+@media print{#wordLibrary,.tplBox{display:none!important}}
+#presetCommands{margin-top:12px}
+#presetName{font-size:14px;height:38px}
+#presetNote{padding:9px 12px;background:var(--subtle);border-radius:8px}
+#templateLibrary .tplButtons button{white-space:nowrap}
+#templateLibrary .libraryRow .tplButtons{flex-shrink:0}
+@media(max-width:500px){#templateLibrary .tplButtons button{padding-inline:6px}}

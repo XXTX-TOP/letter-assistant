@@ -94,10 +94,11 @@ $('save').onclick=()=>{if(!ready())return;if(projectUI?.active)return projectUI.
 $('open').onclick=()=>{if(ready())$('load').click()};
 $('load').onchange=async e=>{
  const f=e.target.files[0];e.target.value='';if(!f)return;
- if(/\.(?:docx?|wps|docm)$/i.test(f.name))return importFiles([f]);
+ if(/\.(?:docx?|dotx|wps|docm)$/i.test(f.name))return importFiles([f]);
  if(f.size>120*1024*1024)return notify('草稿超过 120 MB，无法读取。');
  try{
   const doc=JSON.parse(await f.text());
+  if(doc?.format===templatePreset.format)return wordSession.presets.open(doc);
   if(doc?.format===projectDocs.format)return projectUI.openDraft(doc,false,f.name);
   const d=validDraft(doc);
   for(const b of d.blocks)for(const p of b.pics){const im=new Image();im.src=p.url;await im.decode();p.w=im.naturalWidth;p.h=im.naturalHeight}
