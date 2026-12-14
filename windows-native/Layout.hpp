@@ -358,6 +358,25 @@ public:
 struct Illustration {
     IStream* stream=nullptr;
     std::unique_ptr<Gdiplus::Bitmap> image;
+    // Render a small asset once at a fixed origin. Interpolating directly
+    // into a moving clip can change rounding during incremental scrolling.
+    std::unique_ptr<Gdiplus::Bitmap> scaled;
+    void paint(Gdiplus::Graphics& out,int x,int y,int w,int h){
+        if(w<=0||h<=0)return;
+        if(scaled&&(int(scaled->GetWidth())!=w||int(scaled->GetHeight())!=h))scaled.reset();
+        if(!scaled&&w<=1024*1024/h){
+            auto raster=std::make_unique<Gdiplus::Bitmap>(w,h,PixelFormat32bppPARGB);
+            if(raster->GetLastStatus()==Gdiplus::Ok){
+                Gdiplus::Graphics target(raster.get());
+                if(target.Clear(Gdiplus::Color(0,0,0,0))==Gdiplus::Ok&&
+                   target.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic)==Gdiplus::Ok&&
+                   target.DrawImage(image.get(),0,0,w,h)==Gdiplus::Ok)scaled=std::move(raster);
+            }
+        }
+        if(scaled&&out.DrawImage(scaled.get(),x,y,0,0,w,h,Gdiplus::UnitPixel)==Gdiplus::Ok)return;
+        out.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+        out.DrawImage(image.get(),x,y,w,h);
+    }
     explicit Illustration(int resource){
         Resource a(resource);
         if(FAILED(CreateStreamOnHGlobal(nullptr,TRUE,&stream)))throw std::runtime_error("Image stream");
@@ -404,8 +423,7 @@ struct PaperPainter {
                 if(!art.count(s.font))art[s.font]=std::make_unique<Illustration>(s.font);
                 Gdiplus::Graphics g(dc);
                 if(region!=ERROR)g.SetClip(Gdiplus::Rect(clip.left,clip.top,clip.right-clip.left,clip.bottom-clip.top));
-                g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
-                g.DrawImage(art[s.font]->image.get(),x,y,w,h);
+                art[s.font]->paint(g,x,y,w,h);
             }else if(s.type==Content::Stroke){
                 auto pen=CreatePen(PS_SOLID,std::max(1,integer(scale*9)),s.color);
                 auto old=SelectObject(dc,pen);MoveToEx(dc,x,y,nullptr);LineTo(dc,x+w,y+h);SelectObject(dc,old);DeleteObject(pen);

@@ -71,7 +71,17 @@ static void testRedraw(){
         }
     };
     for(int y:{0,11,27,310,540,914,946,947,1050,2500,2430,2010,1997,1501,0})check(y);
-    canvas.arrange(target.hwnd,theme);check(0);
+    auto logoSize=[&](){
+        const auto& logo=canvas.painter.art.at(103)->scaled;
+        if(!logo||int(logo->GetWidth())!=integer(1500*canvas.scale)||
+           int(logo->GetHeight())!=integer(420*canvas.scale))throw std::runtime_error("Stale logo size");
+    };
+    logoSize();
+    canvas.fit=false;canvas.zoom=62;
+    canvas.arrange(target.hwnd,theme);check(0);logoSize();
+    for(int y:{8,23,47,12,0})check(y);
+    canvas.fit=true;
+    canvas.arrange(target.hwnd,theme);check(0);logoSize();
     auto changed=canvas.book;changed.pages.back().at(1).text=L"不可见";
     canvas.replace(target.hwnd,theme,std::move(changed));
     if(canvas.frame.offset!=0)throw std::runtime_error("Unchanged page redrawn");

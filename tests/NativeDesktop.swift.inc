@@ -26,7 +26,7 @@
             }
             @MainActor func waitFor(_ label:String,_ ok:()->Bool) async throws {
                 for _ in 0..<200 {
-                    if ok(){return}
+                    if ok(){print("Verified",label,ms());fflush(stdout);return}
                     try await Task.sleep(nanoseconds:25_000_000)
                 }
                 print("Timeout",label)
@@ -168,12 +168,17 @@
                 try await waitFor("PDF"){self.pdfDone}
                 require(self.fangPrompts==3,"explicit fallback for PDF")
                 let diskSHA=SHA256.hash(data:try Data(contentsOf:URL(fileURLWithPath:"desktop.pdf"))).map{String(format:"%02x",$0)}.joined()
+                let failures=try await js("await filing.flush();return filing.failures.size")
+                require(failures=="0","Archive failed before PDF readback")
+                print("Archive writes completed",ms());fflush(stdout)
                 let stored=try await js("""
-                    await filing.flush();
                     const latest=(await filing.summary()).find(r=>r.output==='PDF'&&r.mode==='saved');
-                    return latest ? await filing.digest(await filing.checked(latest.sha)) : 'missing';
+                    return latest?.sha || 'missing';
                 """)
                 require(stored==diskSHA,"Saved PDF and the archived original differ")
+                // Read the actual stored bytes too. checked recomputes SHA-256.
+                try await check("(await filing.checked('\(diskSHA)')).size>0")
+                print("PDF read back and hashed",ms());fflush(stdout)
                 print("Cancelled unavailable font once, then confirmed Word and PDF with OFL fallbacks")
                 press("fresh")
                 try await check("$('body').value===''")
