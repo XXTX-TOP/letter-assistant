@@ -70,6 +70,12 @@ static void testCatalog(Engine& engine){
     engine.call("preview");
     if(!contains(L"000231")||!contains(L"（存根）")||!contains(L"（回执）")||contains(L"警告")||
        PaperLayout().build(engine.commands).pages.size()!=1)throw std::runtime_error("Assessment copies or placement");
+    const auto staffTemplate=engine.call("preset","org");
+    if(staffTemplate.find("000231")!=std::string::npos||staffTemplate.find("模拟核对")!=std::string::npos||
+       staffTemplate.find("工程管理部")==std::string::npos)throw std::runtime_error("Shared template privacy");
+    engine.call("load",staffTemplate);
+    engine.call("preview");
+    if(contains(L"000231")||!contains(L"工程管理部"))throw std::runtime_error("New assessment leaked old values");
     engine.call("init","警告通知书");
     engine.call("set",R"json({"sheet.level":"严重","sheet.times":"2"})json");
     engine.call("preview");
@@ -85,6 +91,8 @@ static void testCatalog(Engine& engine){
             engine.call("init",key);
             if(engine.commands.size()<2||engine.commands[0].at(1)!=item[1])throw std::runtime_error("No form controls");
             const auto draft=engine.call("draft");
+            engine.call("load",engine.call("preset"));
+            if(engine.commands[0].at(1)!=item[1])throw std::runtime_error("Template changed after opening shared preset");
             engine.call("load",draft);
             if(engine.commands[0].at(1)!=item[1])throw std::runtime_error("Template changed after restore");
             engine.call("preview");

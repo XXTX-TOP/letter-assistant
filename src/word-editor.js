@@ -22,7 +22,7 @@ const wordSession=(()=>{
  }
  const mayLeave=()=>!dirty()||confirm(templates.filling?'模板或本次填写有未保存的更改。继续将丢弃这些更改，确定离开吗？':'原稿有尚未另存的修改。继续会丢弃这些修改，需要保留时请取消并点“另存 Word”。');
  function updateDirty(edited){
-  for(const p of edited?[edited]:active.paras){
+  for(const p of edited instanceof Set?edited:edited?[edited]:active.paras){
    if(changedParagraph(p))edits.add(p);else edits.delete(p);
    if(p.parts.some(t=>t.index!=null&&(t.value!==(t.saved??t.base)||p.override!==t.savedStyle||t.marks!==t.savedMarks&&JSON.stringify(t.marks)!==JSON.stringify(t.savedMarks))))unsaved.add(p);
    else unsaved.delete(p);
@@ -30,8 +30,9 @@ const wordSession=(()=>{
   const count='已改 '+edits.size;
   if($('changedOnly').textContent!==count)$('changedOnly').textContent=count;
   $('revertDoc').disabled=!edits.size;
-  if(active.wasDirty===dirty())return;
-  active.wasDirty=dirty();
+  const pending=dirty();
+  if(active.wasDirty===pending)return;
+  active.wasDirty=pending;
   $('wordLabel').textContent=active.wasDirty?'原稿 · 未另存':'原稿 · 连续';
   const message=window.webkit?.messageHandlers?.wordDirty;
   if(message)message.postMessage(active.wasDirty);
@@ -90,7 +91,7 @@ const wordSession=(()=>{
    for(const p of new Set(items.map(t=>t.p)))redraw(p);
    fields();updateDirty();refreshReview();
   },
-  update(items){for(const p of new Set(items.map(t=>t.p)))updateDirty(p)}
+  update(items){updateDirty(new Set(items.map(t=>t.p)))}
  });
  const selected=()=>{
   const q=$('wordSearch').value.trim().toLowerCase();
@@ -372,7 +373,7 @@ const wordSession=(()=>{
   if(!guard())return;
   try{
    const filled=templates.beforeSave();
-   if(!template&&!filled&&active.fields.some(t=>wordTemplate.has(t.value))){
+   if(!template&&!filled&&templates.designing&&active.fields.some(t=>wordTemplate.has(t.value))){
     templates.request('file');return;
    }
    const id=String(++saveNumber);

@@ -5,7 +5,7 @@ namespace {
 enum Action {
     NEW_DOC=101,OPEN_DOC,SAVE_DOC,WORD_DOC,PDF_DOC,ARCHIVE,ABOUT,EXIT_APP,CHOOSER,APPEND_ROW,
     EMBED,BOLD_MARK,LINE_MARK,RED_MARK,CLEAR_MARK,CHECK_DOC,ZOOM_OUT,ZOOM_IN,ZOOM_FIT,
-    PRINT_VIEW,OPEN_HISTORY,COLLABORATE,RECENT_DOC,UNDO_EDIT,PASTE_EDIT,CUT_EDIT,COPY_EDIT,SELECT_ALL,
+    PRINT_VIEW,OPEN_HISTORY,COLLABORATE,RECENT_DOC,UNDO_EDIT,PASTE_EDIT,CUT_EDIT,COPY_EDIT,SELECT_ALL,SAVE_TEMPLATE,
     FORM_PANEL=201,PREVIEW,BRAND,FORM_INFO,PROOF,STATUS,AUTHOR,FIELD_START=1000
 };
 constexpr UINT_PTR LAYOUT_TIMER=71,DRAFT_TIMER=72;
@@ -52,8 +52,8 @@ class Workspace {
             for(auto [key,name]:entries)AppendMenuW(m,key?MF_STRING:MF_SEPARATOR,key,name);
             AppendMenuW(bar,MF_POPUP,(UINT_PTR)m,title);
         };
-        group(L"文件(&F)",{{NEW_DOC,L"新建当前文种\tCtrl+N"},{OPEN_DOC,L"打开草稿…\tCtrl+O"},
-          {SAVE_DOC,L"另存草稿…\tCtrl+S"},{RECENT_DOC,L"本机草稿文件夹"},{OPEN_HISTORY,L"历史草稿文件夹"},{0,L""},{CHECK_DOC,L"检查填写"},
+        group(L"文件(&F)",{{NEW_DOC,L"新建当前文种\tCtrl+N"},{OPEN_DOC,L"打开草稿或模板…\tCtrl+O"},
+          {SAVE_DOC,L"另存草稿…\tCtrl+S"},{SAVE_TEMPLATE,L"另存当前文种为模板…"},{RECENT_DOC,L"本机草稿文件夹"},{OPEN_HISTORY,L"历史草稿文件夹"},{0,L""},{CHECK_DOC,L"检查填写"},
           {WORD_DOC,L"导出 Word…\tCtrl+Shift+S"},{PDF_DOC,L"导出 PDF…\tCtrl+P"},{ARCHIVE,L"导出存档"},
           {0,L""},{EXIT_APP,L"退出\tAlt+F4"}});
         group(L"编辑(&E)",{{UNDO_EDIT,L"撤销输入\tCtrl+Z"},{CUT_EDIT,L"剪切\tCtrl+X"},{COPY_EDIT,L"复制\tCtrl+C"},
@@ -464,6 +464,19 @@ class Workspace {
             auto f=storage::choose(win,false,L"",L"json",DRAFT_TYPE);
             if(!f.empty())loadDraft(f);break;
         }
+        case SAVE_TEMPLATE:{
+            flush();
+            int answer=MessageBoxW(win,L"是否保留项目、主送、署名单位和常用地点？\n"
+                L"版式和适用的空白行会保留，旧正文、员工信息、金额、签批和图片不带入。",
+                L"另存模板",MB_YESNOCANCEL|MB_DEFBUTTON2|MB_ICONQUESTION);
+            if(answer!=IDYES&&answer!=IDNO)break;
+            auto data=model.call("preset",answer==IDYES?"org":"");
+            auto path=storage::choose(win,true,storage::safeName(kind)+L".模板.json",L"json",DRAFT_TYPE);
+            if(path.empty())break;
+            if(_wcsicmp(path.extension().c_str(),L".json")!=0)throw std::runtime_error("请保存为 .模板.json。");
+            storage::put(path,data);status(L"模板已另存    "+path.filename().wstring());
+            break;
+        }
         case SAVE_DOC:{
             flush();
             auto path=storage::choose(win,true,storage::safeName(kind)+L" 草稿.json",L"json",DRAFT_TYPE);
@@ -535,7 +548,7 @@ class Workspace {
             MessageBoxW(win,L"项目文书助手   v" LA_VERSION L"   ·   Windows 原生版\n\n"
                 L"在左侧选择文种和填写内容，右侧同步排版。选中文字后使用加粗、下划线或标红。\n\n"
                 L"每个文种有独立的本机草稿。新建会把原稿保留在 History。打开可读入兼容的 .json 草稿，"
-                L"需要与同事交换时请选择另存草稿。\n\n"
+                L"“另存当前文种为模板”保存 .模板.json，供下次打开后重新填写。\n\n"
                 L"导出 Word 或 PDF 会保存本次成品和文稿副本。保存不会自动登记为发出、送达或复查完成。"
                 L"文件中可能包含个人信息，请妥善保管。\n\n"
                 L"F6 切换整页预览    Ctrl+S 另存草稿    Ctrl+P 导出 PDF\n\n"

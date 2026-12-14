@@ -19,7 +19,7 @@ with TemporaryDirectory() as tmp:
     with ZipFile(archive) as z:
         assert z.testzip() is None
         assert z.read("LICENSE.txt") == (repo/"LICENSE").read_bytes(), "Plugin must carry the project license"
-        assert not any(n.lower().endswith((".doc",".docx",".pdf",".草稿.json")) for n in z.namelist())
+        assert not any(n.lower().endswith((".doc",".docx",".dotx",".pdf",".草稿.json",".模板.json")) for n in z.namelist())
         fonts = [n for n in z.namelist() if n.lower().endswith((".ttf",".ttc",".otf",".woff",".woff2"))]
         assert len(fonts)==2 and {Path(f).name for f in fonts}=={"LetterFang.ttf","Song.ttf"}
         for name in fonts:
@@ -58,6 +58,22 @@ with TemporaryDirectory() as tmp:
         for text in ("2025-07-012","2026.12.13","2026年12月13日","A &amp; B &lt;测试&gt;"):
             assert text in body
         assert "TOKEN_" not in body
+    # Desktop and portable tools share one schema. Run the actual shipped
+    # commands outside the repository, with only a throwaway home directory.
+    run("node", "scripts/preset.cjs", "new", "会议纪要", folder/"minute.json")
+    run("node", "scripts/preset.cjs", "make", folder/"minute.json", folder/"sample.模板.json", "示例会议")
+    run("node", "scripts/preset.cjs", "open", folder/"sample.模板.json", folder/"other.json")
+    new = json.loads((folder/"other.json").read_text(encoding="utf-8"))
+    assert new["kind"] == "会议纪要" and not new["attendees"]
+    maps = [{"name":"主题","find":data["subject"]}]
+    (folder/"map.json").write_text(json.dumps(maps), encoding="utf-8")
+    (folder/"values.json").write_text(json.dumps({"主题":"全新标题，带引号 “A & B”"}), encoding="utf-8")
+    cli = [sys.executable, "-I", "-S", "scripts/word_template.py"]
+    run(*cli, "make", a/"letter.docx", "--map", folder/"map.json", "--out", folder/"test.dotx")
+    run(*cli, "fill", folder/"test.dotx", "--values", folder/"values.json", "--out", folder/"copy.docx")
+    with ZipFile(folder/"copy.docx") as result:
+        text = "".join(ET.fromstring(result.read("word/document.xml")).itertext())
+        assert "全新标题，带引号 “A & B”" in text and data["subject"] not in text and "{{" not in text
     print("All Word parts identical. No Mac, desktop editor or locally installed Office font required.")
     from paired_output import exercise
     exercise(cwd, env, folder)

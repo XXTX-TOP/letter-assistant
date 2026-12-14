@@ -445,7 +445,8 @@ const windowsModel=(()=>{
   if(op==='list'){available.forEach(k=>emit('menu',k));return ''}
   if(op==='init'){ledgerPlan=null;d=blank(raw);fields();return ''}
   if(op==='load'){
-   const saved=JSON.parse(raw);
+   const input=JSON.parse(raw);
+   const saved=input.format===templatePreset.format?templatePreset.start(input):input;
    const next=saved.format===projectDocs.format?projectDocs.normalize(saved):validateDraft(saved);
    if(!available.includes(activeName(next)))throw Error('该文种请用完整编辑器打开。');
    if(next.blocks?.length||next.sheet?.photos?.length)throw Error('带现场图片的草稿请用完整编辑器打开，避免遗漏附件。');
@@ -484,6 +485,7 @@ const windowsModel=(()=>{
   if(op==='preview'){draw(modelFor(d,false));return ''}
   if(op==='print'){draw(modelFor(d,true));return ''}
   if(op==='review')return JSON.stringify(dispatchRules.extract(d,modelFor(d,true)));
+  if(op==='preset')return JSON.stringify(templatePreset.create(d,activeName(d),{organization:raw==='org'}));
   if(op==='draft')return JSON.stringify(d);
   if(op==='docx')return writer(modelFor(d,true));
   throw Error('无效操作');

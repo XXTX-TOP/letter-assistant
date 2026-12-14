@@ -1,0 +1,115 @@
+"""Cross-check synthetic template files only, never use local user documents."""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile, ZIP_DEFLATED
+
+if os.getenv("GITHUB_ACTIONS") != "true" or os.getenv("RUNNER_ENVIRONMENT") != "github-hosted":
+    raise SystemExit("仅在 GitHub 托管运行器上使用模拟样稿。")
+root, mode = Path(sys.argv[1]), sys.argv[2]
+body = "word/document.xml"
+types = "[Content_Types].xml"
+w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+tool = Path(__file__).resolve().parents[1]/"skills/work-contact-letter/scripts/word_template.py"
+
+
+def read(file):
+    with ZipFile(root/file) as z:
+        assert z.testzip() is None
+        return {k: z.read(k) for k in z.namelist()}
+
+
+def put(name, parts):
+    with ZipFile(root/name, "x", ZIP_DEFLATED) as z:
+        for key, data in parts.items():
+            z.writestr(key, data)
+
+
+def run(*args, ok=True):
+    r = subprocess.run([sys.executable, "-I", "-S", tool, *args], cwd=root, text=True, capture_output=True)
+    assert (r.returncode == 0) == ok, (args, r.stderr)
+    if ok:
+        return json.loads(r.stdout)
+    assert "Traceback" not in r.stderr
+
+
+def data(name, x):
+    (root/name).write_text(json.dumps(x), encoding="utf-8")
+    return name
+
+
+values = {"项目": "示例甲 & 乙", "编号": "000031", "内容": "第一次复查\n第二次 <回查> 🏠"}
+fields = {"项目": 2, "编号": 1, "内容": 1}
+if mode == "make":
+    parts = read("letter.docx")
+    prefix = """<w:p><w:r><w:t>本次项目：</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>样例</w:t></w:r><w:r><w:t>园区</w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:t>（本次）</w:t></w:r></w:p>
+<w:p><w:r><w:t>落款：样例园区</w:t></w:r></w:p>
+<w:p><w:r><w:t>固定参考：样例园区</w:t></w:r></w:p>
+<w:p><w:r><w:t>内容：____</w:t></w:r></w:p>
+<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2200"/><w:gridCol w:w="2200"/><w:gridCol w:w="2200"/></w:tblGrid>
+<w:tr><w:tc><w:p><w:r><w:t>编号</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p/></w:tc></w:tr>
+<w:tr><w:tc><w:p><w:r><w:t>审批签字</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl>"""
+    original = parts[body].decode("utf-8")
+    parts[body] = re.sub(r"(<w:body\b[^>]*>)", r"\1"+prefix, original, count=1).encode("utf-8")
+    put("raw.docx", parts)
+    block = run("inspect", "raw.docx", "--blocks")["source"][5]
+    assert block["cell"] and not block["text"]
+    rules = [{"find": "样例园区", "name": "项目", "occurrence": i} for i in (1, 2)] + [
+        {"find": "____", "id": "4.1", "name": "内容"}, {"id": block["id"], "blank": True, "name": "编号"}]
+    output = run("make", "raw.docx", "--map", data("positions.json", rules), "--out", "python.dotx")
+    assert output["fields"] == fields and output["verified"]
+    split = parts[body].decode("utf-8").replace("样例</w:t>", "{{项</w:t>", 1).replace("园区</w:t>", "目}}</w:t>", 1)
+    put("split.docx", {**parts, body: split.encode()})
+    assert run("inspect", "split.docx")["fields"] == {"项目": 1}
+    for n, bad in enumerate(([{"find": "样例园区", "name": "项目"}],
+                             [{"find": "不存在", "name": "误写"}], rules+rules[:1],
+                             [{"find": "样例园区", "name": "错项", "occurrence": 0}])):
+        run("make", "raw.docx", "--map", data("bad.json", bad), "--out", "bad.dotx", ok=False)
+        assert not (root/"bad.dotx").exists(), n
+    put("fake.dotx", parts)
+    put("malformed.docx", {**parts, body: split.replace("目}}", "目}").encode()})
+    footer = next(k for k in parts if re.match(r"word/footer.*\.xml", k))
+    altered = parts[footer].decode("utf-8").replace("</w:ftr>", "<w:p><w:r><w:t>{{页尾}}</w:t></w:r></w:p></w:ftr>")
+    assert "{{页尾}}" in altered
+    put("footer.docx", {**parts, footer: altered.encode()})
+    for bad in ("fake.dotx", "malformed.docx", "footer.docx"):
+        run("inspect", bad, ok=False)
+    for bad in ({}, dict(values, 错项=""), dict(values, 内容="{{编号}}"), dict(values, 编号=31)):
+        run("fill", "python.dotx", "--values", data("bad.json", bad), "--out", "bad.docx", ok=False)
+        assert not (root/"bad.docx").exists()
+    data("values.json", values)
+elif mode == "check":
+    original = read("raw.docx")
+    assert run("inspect", "editor.dotx")["fields"] == fields
+    run("fill", "editor.dotx", "--values", "values.json", "--out", "python.docx")
+    run("fill", "editor.dotx", "--values", "values.json", "--out", "python.docx", ok=False)
+    for name in ("python.dotx", "editor.dotx", "editor.docx", "python.docx"):
+        parts = read(name)
+        assert parts.keys() == original.keys()
+        for key in parts:
+            if key not in (body, types):
+                assert parts[key] == original[key], key
+        assert any(k.startswith("word/media/") for k in parts)
+        doc = ET.fromstring(parts[body])
+        paragraphs = list(doc.iter(w+"p"))
+        lines = ["".join(t.text or "" for t in p.iter(w+"t")) for p in paragraphs]
+        assert lines[2] == "固定参考：样例园区"
+        assert not lines[7] and lines[6] == "审批签字"
+        assert next(doc.iter(w+"gridSpan")).get(w+"val") == "2"
+        template = name.endswith(".dotx")
+        assert (b"wordprocessingml.template.main+xml" in parts[types]) == template
+        value = "{{项目}}" if template else values["项目"]
+        assert lines[0] == "本次项目："+value+"（本次）" and lines[1] == "落款："+value
+        runs = list(paragraphs[0].iter(w+"r"))
+        assert any(r.find(w+"rPr/"+w+"b") is not None and value in "".join(r.itertext()) for r in runs)
+        assert any(r.find(w+"rPr/"+w+"i") is not None and "（本次）" in "".join(r.itertext()) for r in runs)
+        if not template:
+            assert lines[5] == "000031" and lines[3] == "内容："+values["内容"].replace("\n", "")
+            assert len(list(paragraphs[3].iter(w+"br"))) == 1
+            assert "{{" not in "".join(lines) and "}}" not in "".join(lines)
+else:
+    raise SystemExit(2)

@@ -20,7 +20,7 @@ read=lambda f:f.read_text(encoding='utf-8')
 source=(here/'prefix.js').read_text(encoding='utf-8')+'\n'
 for part in ('layout','font-library','marks','letter','rectification','maintenance','request','daily','daily-ledger',
              'contract-text','contract','contract-print','resident','interview','assessment','forms','forms-layout','catalog',
-             'project','project-docx','register','docx'):
+             'project','template-preset','project-docx','register','docx'):
     source+=read(src/(part+'.js'))+'\n'
 source+=read(here/'model.js')
 for key,value in {

@@ -6,7 +6,7 @@ function makeTemplateUI({current,guard,open,save,dirty,refresh,update,fail}){
  const panel=$('wordPanel'),dialog=$('slotBox'),title=panel.querySelector('h2');
  const buttons=[$('keepTemplate'),$('sendTemplate')];
  let plan,undo,candidates,session,timer,manual=false;
- document.body.append(dialog);
+ prepareTemplateDialog(dialog);
  const fileTitle=name=>Array.from(name.replace(/\.do[ct]x$/i,'').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').replace(/^\.+|[. ]+$/g,'')).slice(0,52).join('')||'文书';
  function design(on){
   panel.classList.toggle('designing',on);
@@ -50,7 +50,7 @@ function makeTemplateUI({current,guard,open,save,dirty,refresh,update,fail}){
   const m=current();
   $('templateName').value=m.pkg.template?fileTitle(m.file.name):'';
   if(count()?.count){start(plan);return '已打开模板。填写同名内容会同步更新，导出另存为 Word。'}
-  if(m.pkg.template||$('templateHint').textContent){
+  if(m.pkg.template||$('templateHint').textContent&&m.fields.some(t=>t.value.includes('{{'))){
    design(true);return '请选择要填写的位置，确认后另存为模板。';
   }
  }
@@ -239,6 +239,7 @@ function makeTemplateUI({current,guard,open,save,dirty,refresh,update,fail}){
  $('sendTemplate').onclick=()=>request('file');
  $('keepTemplate').onclick=()=>request('library');
  return {reset,loaded,changed,propose,locate,beforeSave,request,fileTitle,store:library.store,presets:library.preset,
+  get designing(){return panel.classList.contains('designing')||current()?.pkg.template||!!plan?.count},
   get filling(){return !!session},get dirty(){return !!session&&(session.priorDirty||stamp()!==session.saved)},
   saved:value=>{if(session)session.saved=value}};
 }

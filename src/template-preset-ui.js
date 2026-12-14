@@ -4,7 +4,7 @@ function makePersonalPresets({store,guard}){
  const opts={rows:$('presetRows'),organization:$('presetOrg'),wording:$('presetText')};
  const current=()=>projectUI.active?projectUI.get():getDraft();
  const read=()=>Object.fromEntries(Object.entries(opts).map(([k,x])=>[k,x.checked]));
- document.body.append(d);
+ prepareTemplateDialog(d);
  function hide(){lib.close();if(d.open)d.close()}
  function info(){
   const doc=current();

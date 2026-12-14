@@ -123,6 +123,7 @@ const wordTemplate=(()=>{
  }
  function suggest(model){
   const list=[];
+  for(const t of model.fields)delete t.columnName;
   const add=(t,a,b,name)=>{
    if(!name||signed.test(name)||list.length>=500)return;
    list.push({t,a,b,name,old:t.value});
@@ -136,7 +137,7 @@ const wordTemplate=(()=>{
   for(const t of model.fields){
    const s=t.value;
    if(has(s)||s.length>5000||signed.test(s))continue;
-   const date=/(日期|时间|填表日期|会议日期|考核日期|检查日期|发文日期)\s*[:：]([\s_＿]+年[\s_＿]+月[\s_＿]+日)/.exec(s);
+   const date=/(填表日期|会议日期|考核日期|检查日期|发文日期|会议时间|日期|时间)\s*[:：]([\s_＿]+年[\s_＿]+月[\s_＿]+日)/.exec(s);
    if(date){
     const end=date.index+date[0].length;
     add(t,end-date[2].length,end,date[1]);continue;

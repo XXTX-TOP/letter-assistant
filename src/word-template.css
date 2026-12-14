@@ -18,6 +18,7 @@
 #wordPanel.designing .sourceField.withSlot textarea{border-left:3px solid var(--wine)}
 .tplBox[open]{position:fixed;inset:0;margin:auto;width:min(610px,93vw);padding:22px;max-height:88vh;overflow:auto;z-index:1100;background:var(--pane);color:var(--text);border:1px solid var(--edge);border-radius:16px;box-shadow:0 16px 60px #0003}
 .tplBox:not([open]){display:none}
+.tplShade{position:fixed;inset:0;z-index:1099;background:#15202c66}
 .tplBox::backdrop{background:#15202c66}
 .tplBox h2{font-size:19px;margin:0}
 .tplBox .labelrow{margin:0 0 15px}

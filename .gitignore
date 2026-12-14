@@ -2,6 +2,9 @@ dist/
 node_modules/
 .DS_Store
 *.docx
+*.doc
+*.dotx
+*.模板.json
 *.pdf
 *.草稿.json
 __pycache__/

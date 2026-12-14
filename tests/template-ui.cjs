@@ -1,0 +1,123 @@
+'use strict';
+require('./hosted-only.cjs');
+const {chromium}=require('playwright-core'),assert=require('node:assert/strict');
+const {pathToFileURL}=require('node:url'),path=require('node:path'),fs=require('node:fs/promises'),os=require('node:os');
+const {execFileSync}=require('node:child_process');
+const {render}=require('../src/engine.cjs');
+(async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'word-template-'));
+ const file=name=>path.join(dir,name);
+ const fixture=action=>execFileSync(process.platform==='win32'?'python':'python3',['tests/template-fixtures.py',dir,action]);
+ const browser=await chromium.launch({headless:true,channel:process.argv[3]||'chrome'});
+ const p=await browser.newPage({offline:true,acceptDownloads:true,colorScheme:'light',viewport:{width:1330,height:938}});
+ const errors=[];
+ p.setDefaultTimeout(8000);
+ p.on('pageerror',e=>errors.push(e.message));
+ p.on('request',r=>{if(/^https?:/.test(r.url()))errors.push('unexpected network')});
+ p.on('dialog',d=>d.accept());
+ const shot=async name=>{if(process.env.NOTICE_PROOF)await p.screenshot({path:path.join(process.env.NOTICE_PROOF,'template-'+name+'.png')})};
+ const click=name=>p.getByRole('button',{name,exact:true}).click();
+ const read=async selector=>p.locator(selector).innerText();
+ const download=async(selector,name)=>{
+  const [d]=await Promise.all([p.waitForEvent('download'),p.click(selector)]);
+  assert(d.suggestedFilename().endsWith(path.extname(name)));
+  await d.saveAs(file(name));
+ };
+ const fromWord=async name=>{
+  await p.setInputFiles('#pickWord',file(name));
+  await p.waitForFunction(n=>$('sourceName').textContent===n&&!$('importWord').disabled,name);
+ };
+ const form=async()=>{
+  await p.waitForSelector('#templateForm:visible');
+  assert.equal(await p.locator('#fillList textarea').count(),3);
+  assert.match(await read('#fillCount'),/同步 4 处/);
+ };
+ const daily=()=>p.evaluate(()=>projectDocs.normalize(projectUI.get()).daily);
+ const field=k=>p.getByLabel(k,{exact:true});
+ const button=(name,el)=>p.locator(el).filter({hasText:name});
+ try{
+  await render({to:'收件方',subject:'模拟测试',body:'第一段\n第二段',embed:false,date:'2026-01-01',seq:'41',
+   blocks:[{kind:'photo',caption:'固定附图',pics:[{url:'data:image/jpeg;base64,'+(await fs.readFile('src/logo.jpg')).toString('base64'),w:247,h:71}]}]},dir);
+  fixture('make');
+  const url=pathToFileURL(path.resolve(process.argv[2])).href;
+  await p.goto(url);
+  await fromWord('raw.docx');
+  await p.click('#designTemplate');
+  await p.fill('#wordSearch','本次项目');
+  const area=p.locator('#sourceList textarea').first();
+  await area.evaluate(el=>{const i=el.value.indexOf('样例园区');el.focus();el.setSelectionRange(i,i+4)});
+  await p.click('#sourceList .slotSelect');
+  assert.equal(await p.locator('#slotRows input[type=checkbox]').count(),3);
+  assert.equal(await p.locator('#slotRows input:checked').count(),1);
+  await p.fill('#slotName','项目');
+  await p.check('#slotCheck1');await p.click('#slotApply');
+  await p.waitForSelector('#undoSlots:visible');await p.click('#undoSlots');
+  assert.equal(await area.inputValue(),'本次项目：样例园区（本次）');
+  await area.evaluate(el=>{const i=el.value.indexOf('样例园区');el.focus();el.setSelectionRange(i,i+4)});
+  await p.click('#sourceList .slotSelect');
+  await p.fill('#slotName','项目');await p.check('#slotCheck1');await p.click('#slotApply');
+  await p.click('#suggestSlots');await p.click('#slotClear');
+  for(const k of ['编号','内容']){
+   const row=p.locator('#slotRows .slotRow').filter({has:p.locator('input:not([type=checkbox])')});
+   const i=await row.locator('input:not([type=checkbox])').evaluateAll((a,k)=>a.findIndex(el=>el.value===k),k);
+   assert(i>=0,'Missing automatic suggestion '+k);
+   await row.nth(i).locator('input[type=checkbox]').check();
+  }
+  assert.equal(await p.locator('#slotRows input:checked').count(),2);
+  assert.equal(await p.locator('#slotRows input:not([type=checkbox])').evaluateAll(a=>a.some(x=>/签字/.test(x.value))),false);
+  await shot('slots');await p.click('#slotApply');
+  await p.waitForFunction(()=>$('templateCount').textContent.includes('3 项 · 4 处'));
+  await p.fill('#templateName','现场复核样表');await p.click('#keepTemplate');
+  await p.waitForFunction(()=>$('flash').textContent.includes('已存入'));
+  await p.click('#keepTemplate');await p.waitForFunction(()=>$('flash').textContent.includes('同名'));
+  await download('#sendTemplate','editor.dotx');
+  await p.click('#wordLibrary');await click('填写 现场复核样表');await form();
+  await field('项目').fill('临时数据');await p.click('#saveFilled');
+  await p.waitForFunction(()=>$('flash').textContent.includes('还未填写'));
+  await p.click('#clearFilled');assert.equal(await field('项目').inputValue(),'');
+  await p.click('#returnTemplate');assert.match(await read('#wordPaper'),/\{\{项目\}\}/);
+  await fromWord('python.dotx');await form();
+  for(const [k,v] of Object.entries(JSON.parse(await fs.readFile(file('values.json'),'utf8'))))await field(k).fill(v);
+  assert.equal((await read('#wordPaper')).split('示例甲 & 乙').length,3);
+  await shot('form');await download('#saveFilled','editor.docx');
+  fixture('check');
+  await fromWord('split.docx');await p.waitForSelector('#templateForm:visible');
+  assert.equal(await p.locator('#fillList textarea').count(),1);
+  await field('项目').fill('甲点位');assert.match(await read('#wordPaper'),/甲点位（本次）/);
+  await fromWord('malformed.docx');assert(await p.isHidden('#fillTemplate'));assert.match(await read('#templateHint'),/核对/);
+  await p.click('#backDraft');
+  assert(await p.evaluate(()=>{
+   const d=projectDocs.blank('户内整改日报');
+   Object.assign(d.daily,{project:'示例项目',total:'12',closed:'3',workRates:[{company:'甲单位',trade:'门窗',total:'12',closed:'3'}]});
+   return projectUI.openDraft(d,true);
+  }));
+  assert.equal((await daily()).closed,'3');
+  await p.click('#wordLibrary');await p.click('#presetStart');await p.fill('#presetName','门窗日报');
+  assert(!(await p.isChecked('#presetOrg')));await p.check('#presetOrg');await shot('preset');
+  await download('#presetExport','日报.模板.json');
+  const preset=JSON.parse(await fs.readFile(file('日报.模板.json'),'utf8'));
+  assert.equal(preset.draft.daily.total,'');assert.equal(preset.draft.daily.workRates[0].trade,'门窗');
+  await p.click('#wordLibrary');await p.click('#presetStart');await p.fill('#presetName','常用日报');
+  await p.check('#presetOrg');await p.click('#presetStore');await p.waitForSelector('#presetDialog',{state:'hidden'});
+  await p.reload();await p.click('#wordLibrary');await p.waitForSelector('#libraryRows .libraryRow');
+  assert.equal(await p.locator('#libraryRows .libraryRow').count(),2);
+  await shot('library');await p.fill('#libraryFind','户内整改');
+  assert.equal(await p.locator('#libraryRows .libraryRow').count(),1);
+  await click('填写 常用日报');
+  await p.waitForFunction(()=>projectUI.kind==='户内整改日报'&&!projectUI.get().daily.total);
+  const q=await daily();
+  assert.equal(q.project,'示例项目');assert.equal(q.closed,'');
+  assert.deepEqual(q.workRates,[{company:'甲单位',trade:'门窗',total:'',closed:''}]);
+  await p.click('#wordLibrary');await click('移除 常用日报');
+  await button('常用日报','#libraryRows .libraryRow').waitFor({state:'detached'});
+  await p.click('#libraryClose');await p.setInputFiles('#presetFile',file('日报.模板.json'));
+  await p.waitForFunction(()=>$('flash').textContent.includes('门窗日报'));
+  await p.click('#wordLibrary');await click('填写 现场复核样表');await form();
+  assert.equal(await field('项目').inputValue(),'');assert.equal(await field('编号').inputValue(),'');
+  assert.deepEqual(errors,[]);
+  console.log('Word and preset library: linked and selected fields, split runs, merged cells, images, portable round trip, original protection, duplicate names, reload, clearing and transfer verified.');
+ }catch(e){
+  console.error(errors,await p.locator('#flash').textContent({timeout:500}).catch(()=>''));
+  await shot('failure');throw e;
+ }finally{await browser.close();await fs.rm(dir,{recursive:true,force:true})}
+})().catch(e=>{console.error(e);process.exitCode=1});
