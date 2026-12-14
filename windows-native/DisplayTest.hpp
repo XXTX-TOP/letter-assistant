@@ -55,7 +55,20 @@ static void testRedraw(){
         const auto actual=target.pixels(canvas);
         if(canvas.frame.offset!=offset)throw std::runtime_error("Viewport not cached");
         canvas.frame.release();
-        if(actual!=target.pixels(canvas))throw std::runtime_error("Incremental paint mismatch at "+std::to_string(offset));
+        const auto expected=target.pixels(canvas);
+        if(actual!=expected){
+            int x0=TestSurface::width,y0=TestSurface::height,x1=0,y1=0,count=0,delta=0;
+            for(size_t n=0;n<actual.size();n+=4){
+                int difference=0;
+                for(int c=0;c<3;c++)difference=std::max(difference,std::abs(int(actual[n+c])-int(expected[n+c])));
+                if(!difference)continue;
+                ++count;delta=std::max(delta,difference);
+                int x=int(n/4%TestSurface::width),y=int(n/4/TestSurface::width);
+                x0=std::min(x0,x);x1=std::max(x1,x);y0=std::min(y0,y);y1=std::max(y1,y);
+            }
+            std::fprintf(stderr,"offset=%d, changed pixels=%d, region=(%d,%d)-(%d,%d), maximum channel delta=%d\n",offset,count,x0,y0,x1,y1,delta);
+            throw std::runtime_error("Incremental paint mismatch at "+std::to_string(offset));
+        }
     };
     for(int y:{0,11,27,310,540,914,946,947,1050,2500,2430,2010,1997,1501,0})check(y);
     canvas.arrange(target.hwnd,theme);check(0);

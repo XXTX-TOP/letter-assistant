@@ -274,6 +274,12 @@ func (d *desk) displayedFrom(seen string, serial uint64) {
 func TestSlowIMEKeepsTheVisibleBase(t *testing.T) {
 	v := synthetic(t, "对外通知", "原文", nil)
 	a := desktop(t, v)
+	// The host parses the initial JSON just like a real bridge. Track the
+	// exact instance retained by that session, not the fixture we encoded.
+	visible := a.working
+	if !same(visible, v) {
+		t.Fatal("unexpected initial document")
+	}
 	a.paused = true
 	// Simulate remote commits while the editor holds an unfinished IME input.
 	for i := 1; i <= 64; i++ {
@@ -282,8 +288,11 @@ func TestSlowIMEKeepsTheVisibleBase(t *testing.T) {
 		a.confirmed = next
 		a.display()
 	}
-	if a.paints != 1 || len(a.views) != 2 || a.views[0].draft != v {
-		t.Fatal("unbounded delivery", a.paints)
+	if a.paints != 1 || len(a.views) != 2 {
+		t.Fatalf("unbounded delivery: %d paints, %d views", a.paints, len(a.views))
+	}
+	if a.views[0].draft != visible || !same(a.views[0].draft, v) {
+		t.Fatal("the acknowledged IME base changed while delivery was paused")
 	}
 	first := a.latest
 	a.displayedFrom(first, 7)
