@@ -131,6 +131,11 @@ final class NativeMedia:NSObject,WKURLSchemeHandler,WKScriptMessageHandlerWithRe
     }
     // Only these local resources are exposed. Never interpret a request as a file path.
     nonisolated static func load(_ url:URL,page:URL)throws->(Data,String) {
+        #if LETTER_TEST_FIXTURES
+        // Make fallback tests deterministic even if the operator has private fonts.
+        if url.absoluteString=="letterfont://local/catalog" {return (Data(),"text/plain")}
+        if ["simsun","calibri"].contains(url.lastPathComponent) {throw URLError(.fileDoesNotExist)}
+        #endif
         let personal=FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/com.xxtx.letter-assistant/Fonts.noindex")
         let resources="/Applications/Microsoft Word.app/Contents/Resources/DFonts/"

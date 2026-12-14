@@ -16,6 +16,24 @@ import CoreGraphics
             precondition(warm==packed && packed.count<raw.count && packed.starts(with:Data("FDF1".utf8)))
             print("Native Word payload \(face) \(packed.count)/\(raw.count) bytes, first \(elapsed) ms, cached \(cached) ms")
         }
+        // Exercise the same detached jobs used for simultaneous DOCX font requests.
+        // The two measurements intentionally bypass the warm cache. Byte equality
+        // is required. Scheduling and CPU consumption vary with the host.
+        let fang=try Data(contentsOf:page.deletingLastPathComponent().appendingPathComponent("LetterFang.ttf"))
+        let song=try Data(contentsOf:page.deletingLastPathComponent().appendingPathComponent("Song.ttf"))
+        let fk="1E66E4F02C5743A5BFEC6071388A3391",sk="AC0D6E3042BC4016BCBA39401825992E"
+        let start=DispatchTime.now().uptimeNanoseconds
+        let first=try NativeMedia.wordFace(fang,key:fk)
+        let second=try NativeMedia.wordFace(song,key:sk)
+        let split=DispatchTime.now().uptimeNanoseconds
+        let cpu=clock()
+        let a=Task.detached(priority:.userInitiated){ try NativeMedia.wordFace(fang,key:fk) }
+        let b=Task.detached(priority:.userInitiated){ try NativeMedia.wordFace(song,key:sk) }
+        let results=try await (a.value,b.value)
+        let end=DispatchTime.now().uptimeNanoseconds
+        let used=Double(clock()-cpu)*1000/Double(CLOCKS_PER_SEC)
+        precondition(first==results.0 && second==results.1)
+        print("Font pair identical, serial ms",Double(split-start)/1e6,"parallel ms",Double(end-split)/1e6,"parallel CPU ms",used)
         let surface=CGContext(data:nil,width:3000,height:1000,bitsPerComponent:8,bytesPerRow:0,
             space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
         surface.setFillColor(red:0.32,green:0.76,blue:0.12,alpha:1)

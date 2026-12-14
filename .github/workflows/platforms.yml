@@ -21,6 +21,10 @@ on:
       - '.github/workflows/platforms.yml'
   workflow_dispatch:
     inputs:
+      apple_locally:
+        description: 'Apple 芯片验证由本机 tests/apple-local.py 独立执行'
+        type: boolean
+        default: false
       tag:
         description: '正式版标签，留空则构建并测试当前源码'
         type: string
@@ -32,6 +36,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   apple-silicon:
+    # Signed Apple packages are checked on the designated Apple silicon Mac.
+    # Dispatch manually with a tag for an additional hosted verification.
+    if: github.event_name != 'release' && !inputs.apple_locally
     runs-on: macos-26
     timeout-minutes: 18
     steps:

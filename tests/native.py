@@ -1,6 +1,7 @@
 """Create a throwaway WebKit test executable. Substitute only UI prompts and window presentation. Isolated profiles and synthetic input only."""
 from pathlib import Path
 import shutil
+import os
 base=Path(__import__('sys').argv[1])
 base.mkdir(exist_ok=True)
 for f in ['fonts/LetterFang.ttf','fonts/Song.ttf','dist/macos/LetterAssistant.html']:
@@ -79,14 +80,17 @@ p=p[:p.index('        let panel=NSSavePanel()')]+r'''
     }'''+p[p.index('\n}\n@main'):]
 if len(__import__('sys').argv)>2 and __import__('sys').argv[2]=='desktop':
  # Archive checks use real disk-backed IndexedDB in a unique test profile.
- # This variant is only run on GitHub-hosted macOS 26 or newer.
+ # Use a separate store on the hosted runner or the explicitly selected Apple silicon Mac.
  p=p.replace('config.websiteDataStore = .nonPersistent()', 'if #available(macOS 14, *) {config.websiteDataStore = WKWebsiteDataStore(forIdentifier: UUID())} else {exit(3)}')
  # Replace only panel responses in a temporary copy. Test the real commands and
  # generated files without interacting with a user's existing documents.
  # A hidden WebKit view suspends animation frames. Show the test window
  # without activating the app or claiming keyboard focus.
  p=p.replace('app.setActivationPolicy(.prohibited)','app.setActivationPolicy(.accessory)')
- p=p.replace('window.center()', 'window.center(); window.orderFront(nil)')
+ if os.environ.get("LETTER_APPLE_LOCAL")=="1":
+  p=p.replace('window.center()', 'window.center(); window.ignoresMouseEvents=true; window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow))-1); window.orderBack(nil)')
+ else:
+  p=p.replace('window.center()', 'window.center(); window.orderFront(nil)')
  p=p.replace('if message.contains("Letter Song")', r"""if message == "本机未能加载 仿宋_GB2312，预览将使用备用字体。\n继续导出吗？" {
             self.fangPrompts += 1
             completionHandler(self.fangPrompts > 1)
@@ -116,4 +120,7 @@ if len(__import__('sys').argv)>2 and __import__('sys').argv[2]=='desktop':
         completed(true)
     }
 """+Path('tests/NativeDesktop.swift.inc').read_text()+p[p.index('\n}\n@main'):]
+if os.environ.get("LETTER_APPLE_LOCAL")=="1":
+ p=p.replace('updates.activated()','').replace('updates.applyOnExit()','').replace('updates.add(to: appMenu)','')
+ assert "NSApp.activate(" not in p and "window.makeKeyAndOrderFront" not in p and "config.websiteDataStore" in p
 (base/'main.swift').write_text(p)

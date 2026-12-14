@@ -1,23 +1,20 @@
 #!/bin/bash
 set -euo pipefail
-if [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_ENVIRONMENT:-}" != github-hosted ]]; then
-  echo '请在 GitHub Actions 的 macOS and Windows on Arm 工作流执行平台测试。' >&2
-  exit 2
-fi
+source "$(dirname "$0")/mac-test-env.sh"
 cd "$(dirname "$0")/.."
 base=$(mktemp -d "${TMPDIR:-/tmp}/letter-native.XXXXXXXX")
 trap 'rm -rf "$base"' EXIT
 swiftc -parse-as-library -O -target "$(uname -m)-apple-macos11.0" \
-  -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
+  -D LETTER_TEST_FIXTURES -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
   packaging/Updates.swift packaging/NativeMedia.swift tests/NativeMediaTest.swift -o "$base/MediaChecks"
 "$base/MediaChecks"
 swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
-  -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
+  -D LETTER_TEST_FIXTURES -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
   packaging/NativeFiles.swift tests/NativeFilesTest.swift -o "$base/WriteChecks"
 "$base/WriteChecks"
 python3 tests/native.py "$base"
 swiftc -parse-as-library -O -target "$(uname -m)-apple-macos11.0" \
-  -module-cache-path "$base/cache" -framework Cocoa -framework WebKit \
+  -D LETTER_TEST_FIXTURES -module-cache-path "$base/cache" -framework Cocoa -framework WebKit \
   "$base/main.swift" packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift -o "$base/NativeQA"
 node - "$base" <<'JS'
 const p=require('./src/project.js'),fs=require('fs'),path=require('path');
