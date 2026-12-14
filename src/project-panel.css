@@ -100,8 +100,15 @@ html.pdfCapture{height:auto!important;overflow:visible!important}
 #dailyFields section>.hint{margin:-5px 0 10px}
 #dailyFields .field{min-width:0}
 #dailyFields .field>span:first-child{font-size:12px;line-height:1.35}
-.dailyResult:not(#dailyRate){padding-right:23px;font-size:13px}
+.dailyResult:not([data-result$="Rate"]):not(#dailyRate){padding-right:23px;font-size:13px}
 .dailyResult{min-height:37px;overflow-wrap:anywhere;display:flex;align-items:center;padding:0 10px;font-variant-numeric:tabular-nums;color:var(--wine);font-weight:650;background:var(--subtle);border-radius:8px}
+.dailySalesGrid{margin-top:10px}
+.dailySalesCol{padding:10px;border:1px solid var(--line);border-radius:9px;gap:9px}
+.dailySalesCol b,#dailyWorkList output,#dailyWorkTotals{font-size:13px;font-weight:600;color:var(--wine);font-variant-numeric:tabular-nums}
+#dailyWorkTotals{white-space:pre-line;overflow-wrap:anywhere;margin-top:10px}
+#dailyWorkTotals:empty{display:none}
+#dailySalesHint{margin-top:8px}
+#dailyFields .dailyActions [hidden]{display:none}
 .dailyGrid,.dailyIdentity,.dailyIssue,.dailyIssues{display:grid;gap:10px;min-width:0}
 .dailyGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
 .dailyGrid.two{grid-template-columns:repeat(2,minmax(0,1fr))}

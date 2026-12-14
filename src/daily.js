@@ -5,8 +5,8 @@ const dailyReport=(()=>{
  const kind='户内整改日报',suffix='户内整改进度汇报';
  const sections=[
   ['一、总体整改进度',{
-   homes:'累计涉及户数',total:'累计问题',closed:'累计正式销项',open:'尚未销项',rate:'销项率',full:'整户销项',partial:'未整户销项'
-  },'户内问题累计涉及{homes}户、{total}条，累计正式销项{closed}条，尚未销项{open}条，销项率{rate}。按户统计，已整户销项{full}户，未整户销项{partial}户。'],
+   homes:'累计涉及户数',total:'累计问题',closed:'累计正式销项',open:'尚未销项',rate:'整体销项率',full:'整户销项',partial:'未整户销项'
+  },'户内问题累计涉及{homes}户、{total}条，累计正式销项{closed}条，尚未销项{open}条，整体销项率{rate}。按户统计，已整户销项{full}户，未整户销项{partial}户。'],
   ['二、今日整改及复查',{
    added:'新增问题',returnedFirms:'返单单位',returned:'返单数量',checked:'现场复查',passed:'通过并销项',failed:'退回返修'
   },'今日新增问题{added}条，收到{returnedFirms}家施工单位返单，共{returned}条。物业现场复查{checked}条，其中通过并销项{passed}条，未通过退回返修{failed}条。'],
@@ -14,7 +14,7 @@ const dailyReport=(()=>{
    unassigned:'未安排整改',assigned:'已安排未返单',waiting:'已返单待复查',rework:'未通过待返修'
   },'尚未销项的事项中，未安排整改{unassigned}条，已安排但未返单{assigned}条，已返单待复查{waiting}条，复查未通过待返修{rework}条。按每条问题的当前状态统计，不重复计入。'],
   ['四、加急整改进度',{
-   urgentHomes:'累计加急户数',urgentTotal:'累计加急问题',urgentClosed:'累计正式销项',urgentOpen:'尚未销项',urgentToday:'今日销项',affected:'仍受影响户数'
+   urgentHomes:'累计加急户数',urgentTotal:'累计加急问题',urgentClosed:'累计正式销项',urgentOpen:'尚未销项',urgentToday:'今日销项',affected:'仍受影响户数',urgentFull:'加急已整户销项',urgentPartial:'加急未整户销项',urgentRate:'加急销项率',urgentHomeRate:'加急销户率'
   },'加急整改涉及{urgentHomes}户、{urgentTotal}条，累计正式销项{urgentClosed}条，尚未销项{urgentOpen}条，其中今日销项{urgentToday}条。目前仍有{affected}户因整改影响收房、装修或入住。加急事项已计入总体数据，不另行累加。'],
   ['五、需地产协调的施工单位及原因',{},''],
   ['六、下一步安排',{plan:'计划跟进整改',planCheck:'计划现场复查'},
@@ -28,10 +28,105 @@ const dailyReport=(()=>{
  const balances=[
   ['open','total','closed','sourceOpen','未销项条数'],
   ['partial','homes','full','sourcePartial','未整户销项户数'],
-  ['urgentOpen','urgentTotal','urgentClosed','sourceUrgentOpen','加急未销项条数']
+  ['urgentOpen','urgentTotal','urgentClosed','sourceUrgentOpen','加急未销项条数'],
+  ['urgentPartial','urgentHomes','urgentFull','sourceUrgentPartial','加急未整户销项户数'],
+  ['soldOpen','soldTotal','soldClosed','sourceSoldOpen','已售未销项条数'],
+  ['unsoldOpen','unsoldTotal','unsoldClosed','sourceUnsoldOpen','未售未销项条数']
  ];
- const blank=()=>({previous:null,sourceOpen:'',sourcePartial:'',sourceUrgentOpen:'',project:'紫境雅苑一期',month:'',day:'',...Object.fromEntries(Object.keys(labels).map(k=>[k,''])),sourceRate:'',firms:[firm()]});
- const limits={room:60,trade:48,area:160,count:8,pending:1000,progress:600,project:48,name:100,range:400,label:120,reason:1000,request:1000,month:2,day:2,dueMonth:2,dueDay:2,dueHour:2};
+ const sales=['sold','unsold'];
+ const salesNames=['已售房源','未售房源'];
+ const salesInput=sales.flatMap(k=>[k+'Total',k+'Closed']);
+ const ratios=[
+  ['rate','total','closed','整体销项率'],
+  ['urgentRate','urgentTotal','urgentClosed','加急销项率'],
+  ['urgentHomeRate','urgentHomes','urgentFull','加急销户率'],
+  ['soldRate','soldTotal','soldClosed','已售销项率'],
+  ['unsoldRate','unsoldTotal','unsoldClosed','未售销项率']
+ ];
+ const derived=new Set([...ratios,...balances].map(([key])=>key));
+ const bySales='总体按已售和未售合计。';
+ const urgentProgress='加急销项率{urgentRate}。按加急户统计，已整户销项{urgentFull}户，未整户销项{urgentPartial}户，加急销户率{urgentHomeRate}。';
+ const workTitle='各施工单位及工种销项情况（不重复计入总体）';
+ const rateText='累计{total}条，正式销项{closed}条，未销项{open}条，销项率{rate}。';
+ const hasSales=q=>salesInput.some(k=>present(q[k]));
+ const hasUrgent=q=>['urgentTotal','urgentClosed','urgentHomes','urgentFull'].some(k=>present(q[k]));
+ const remaining=(total,closed)=>present(total)&&present(closed)&&+closed<=+total?String(+total- +closed):'';
+ const tally=(total,closed)=>({total,closed,open:remaining(total,closed),rate:rate({total,closed})});
+ const split=(q,prefix)=>tally(q[prefix+'Total'],q[prefix+'Closed']);
+ function salesSum(q){
+  if(!salesInput.every(k=>present(q[k])&&valid(k,String(q[k])))||sales.some(k=>+q[k+'Closed']>+q[k+'Total']))return null;
+  const sum=tally(String(+q.soldTotal+ +q.unsoldTotal),String(+q.soldClosed+ +q.unsoldClosed));
+  return valid('total',sum.total)?sum:null;
+ }
+ function workRate(raw={}){
+  const row={company:'',trade:'',total:'',closed:''};
+  check(raw&&typeof raw==='object'&&!Array.isArray(raw)&&Object.keys(raw).every(k=>Object.hasOwnProperty.call(row,k)),'单位工种包含无法识别的字段。');
+  for(const k of Object.keys(row)){
+   const n=k==='total'||k==='closed',v=raw[k]===undefined?'':raw[k];
+   check(typeof v==='string'||(n&&Number.isFinite(v)),'单位工种的字段格式不正确。');
+   const s=String(v).trim();
+   if(n){
+    check(valid(k,digits(s)),'各工种数量仅填非负整数，未知请留空。');
+    row[k]=digits(s);
+   }else{
+    check(s.length<=limits[k]&&!/[：:｜|\r\n\t]/.test(s)&&!/^[_＿]+$/.test(s),'单位和工种请单行填写，不能仅填下划线或使用冒号、竖线。');
+    row[k]=clean(s);
+   }
+  }
+  return row;
+ }
+ function parseWork(raw){
+  check(typeof raw==='string'&&raw.length<=50000,'请分批粘贴单位及工种。');
+  const lines=clean(raw).split('\n').filter(s=>s.trim()).map(s=>s.split('\t').map(v=>v.trim()));
+  if(/^(施工单位|单位)$/.test(lines[0]?.[0])&&lines[0]?.[1]==='工种'&&lines[0]?.length===4&&
+     /^(累计问题|累计|总数|问题总数)(（条）)?$/.test(lines[0][2])&&/^(累计正式销项|正式销项|已销项)(（条）)?$/.test(lines[0][3]))lines.shift();
+  check(lines.length&&lines.length<=maxRows,'请粘贴 1 至 '+maxRows+' 行单位工种数据。');
+  return lines.map((cells,i)=>{
+   const [company,trade,total,closed]=cells;
+   check(cells.length===4&&company&&trade,'第 '+(i+1)+' 行需包含单位、工种、累计问题、正式销项四列，前两列必填。');
+   return workRate({company,trade,total,closed});
+  });
+ }
+ // Subtotals use sums of the two counts. Never add contractor rows, urgent
+ // counts or inspection events to the overall ledger.
+ function workStats(rows){
+  const companies=new Map(),notes=[];
+  const id=s=>s.normalize('NFKC').replace(/\s+/g,'').toLowerCase();
+  for(const [i,r] of rows.entries()){
+   const name=id(r.company),type=id(r.trade),label='单位工种第 '+(i+1)+' 行';
+   if(!name||!type)notes.push(label+'请补全单位和工种。');
+   if(present(r.total)&&present(r.closed)&&+r.closed>+r.total)notes.push(label+'销项超过该工种累计问题。');
+   if(!name)continue;
+   if(!companies.has(name))companies.set(name,{name:r.company,types:new Set(),rows:[],valid:true});
+   const company=companies.get(name);
+   if(type&&company.types.has(type)){
+    notes.push(label+'同一单位的工种重复，请核对后合并，不重复计入小计。');
+    company.valid=false;
+   }
+   if(!type||remaining(r.total,r.closed)==='')company.valid=false;
+   company.types.add(type);company.rows.push(r);
+  }
+  const sums=[];
+  for(const c of companies.values())if(c.valid&&c.rows.length>1){
+   const sum=k=>String(c.rows.reduce((a,r)=>a+Number(r[k]),0));
+   sums.push({name:c.name,...tally(sum('total'),sum('closed'))});
+  }
+  return {sums,notes};
+ }
+ function rateLines(q){
+  const out=[],opts={indent:0,together:true};
+  if(hasSales(q)){
+   for(const [i,k]of sales.entries())out.push([salesNames[i]+'：'+fill(rateText,split(q,k)),'dailySales'+i,{...opts,keep:!i}]);
+  }
+  if(q.workRates?.length){
+   out.push([workTitle,'dailyWorkRates',{strong:true,indent:0,keep:true,together:true,before:100}]);
+   q.workRates.forEach((r,i)=>out.push([(i+1)+'. '+show(r.company,8)+'｜'+show(r.trade,6)+'：'+fill(rateText,tally(r.total,r.closed)),'dailyWork'+i,opts]));
+   for(const s of workStats(q.workRates).sums)out.push(['单位小计｜'+s.name+'：'+fill(rateText,s),'dailyWorkSum',{...opts,strong:true}]);
+  }
+  return out;
+ }
+ const blank=()=>({previous:null,salesAuto:false,...Object.fromEntries(balances.map(([,,,k])=>[k,''])),project:'紫境雅苑一期',month:'',day:'',...Object.fromEntries([...Object.keys(labels),...salesInput,...derived].map(k=>[k,''])),sourceRate:'',firms:[firm()]});
+ const limits={company:100,room:60,trade:48,area:160,count:8,pending:1000,progress:600,project:48,name:100,range:400,label:120,reason:1000,request:1000,month:2,day:2,dueMonth:2,dueDay:2,dueHour:2};
  const digits=v=>v.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/．/g,'.');
  function valid(k,v){
   if(v==='')return true;
@@ -47,7 +142,14 @@ const dailyReport=(()=>{
     Object.keys(source).every(k=>Object.prototype.hasOwnProperty.call(defaults,k)),'日报含无法识别的字段。');
    for(const k of Object.keys(defaults)){
     const v=source[k]===undefined?defaults[k]:source[k];
-    if(k==='rate')continue; // Always recompute from the two counts, including when reopening JSON.
+    if(ratios.some(([key])=>k===key))continue; // No saved percentage is authoritative.
+    if(k==='salesAuto'){
+     check(typeof v==='boolean','请核对按已售和未售汇总的选项。');defaults[k]=v;continue;
+    }
+    if(k==='workRates'){
+     check(Array.isArray(v)&&v.length<=maxRows,'最多登记 '+maxRows+' 条单位工种。');
+     defaults[k]=v.map(workRate);continue;
+    }
     if(k==='previous'){
      if(v===null)continue;
      check(v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(part=>['date','project',...previousKeys].includes(part)),'上日记录字段无效。');
@@ -77,9 +179,10 @@ const dailyReport=(()=>{
    return defaults;
   }
   const defaults=blank();
-  for(const k of ['urgentUnits','trades'])if(d.daily&&Object.prototype.hasOwnProperty.call(d.daily,k))defaults[k]=[];
+  for(const k of ['urgentUnits','trades','workRates'])if(d.daily&&Object.prototype.hasOwnProperty.call(d.daily,k))defaults[k]=[];
   const q=row(d.daily,defaults);
   if(!q.trades?.length)delete q.trades;
+  if(!q.workRates?.length)delete q.workRates;
   calculate(q,true);
   check(JSON.stringify(q).length<50000,'日报内容过长，请分批整理。');
   return q;
@@ -98,10 +201,17 @@ const dailyReport=(()=>{
  // Keep conflicting imported values in the draft, never in a computed field.
  // Callers editing a total must not turn the last computed result into a source value.
  function calculate(q,importing=false){
-  q.rate=rate(q);
+  const combined=salesSum(q);
+  if(combined&&!present(q.total)&&!present(q.closed))q.salesAuto=true;
+  if(q.salesAuto){
+   // An explicit prior ledger always wins over an inconsistent imported flag.
+   const conflict=importing&&['total','closed'].some(k=>present(q[k])&&(!combined||+q[k]!==+combined[k]));
+   if(conflict)q.salesAuto=false;
+   else {q.total=combined?.total||'';q.closed=combined?.closed||''}
+  }
+  for(const [key,total,done] of ratios)q[key]=rate({total:q[total],closed:q[done]});
   for(const [key,total,done,source] of balances){
-   const enough=present(q[total])&&present(q[done]);
-   const next=enough&&+q[done]<=+q[total]?String(+q[total]-+q[done]):'';
+   const next=remaining(q[total],q[done]);
    if(importing&&!q[source]&&present(q[key])&&(!next||+q[key]!==+next))q[source]=String(q[key]);
    q[key]=next;
   }
@@ -109,7 +219,7 @@ const dailyReport=(()=>{
  }
  // The printed report deliberately remains month/day only. A carry-over
  // keeps an internal, explicitly confirmed ISO date, never a guessed year.
- const previousKeys=['total','closed','urgentClosed','homes','full','urgentTotal','urgentHomes'];
+ const previousKeys=['total','closed','urgentClosed','homes','full','urgentTotal','urgentHomes','urgentFull',...salesInput];
  const plusDay=iso=>{
   check(typeof iso==='string'&&dateOK(iso)&&iso!=='9999-12-31','请确认上报年份和有效日期。');
   return new Date(Date.parse(iso)+86400000).toISOString().slice(0,10);
@@ -122,6 +232,8 @@ const dailyReport=(()=>{
   const next=blank(),previous={date:iso,project:q.project.trim()};
   for(const k of previousKeys)next[k]=previous[k]=q[k];
   next.project=previous.project;next.month=String(+date.slice(5,7));next.day=String(+date.slice(8));next.previous=previous;
+  next.salesAuto=!!q.salesAuto;
+  if(q.workRates?.length)next.workRates=q.workRates.map(r=>({...r}));
   if(carryDetails){
    if(q.urgentUnits?.length)next.urgentUnits=q.urgentUnits.map(r=>({...r,count:''}));
    if(q.trades?.length)next.trades=q.trades.map(r=>({...r,count:'',progress:''}));
@@ -163,7 +275,7 @@ const dailyReport=(()=>{
   return '较 '+prior.date+'　累计问题 '+delta('total',prior.total)+' 条，销项 '+delta('closed',prior.closed)+' 条，未销项 '+delta('open',last.open)+' 条，整户销项 '+delta('full',prior.full)+' 户。';
  }
  const title=q=>show(q.project,8)+'｜'+show(q.month)+'月'+show(q.day)+'日'+suffix;
- const fill=(s,obj)=>s.replace(/\{(\w+)\}/g,(_,k)=>k==='rate'?rate(obj)||'____%':show(obj[k]));
+ const fill=(s,obj)=>s.replace(/\{(\w+)\}/g,(_,k)=>k==='rate'?rate(obj)||'____%':k.endsWith('Rate')?obj[k]||'____%':show(obj[k]));
  // Optional detail rows are distinct from cumulative issues and formal closures.
  // Missing, zero and a confirmed empty list must survive a round trip.
  const maxRows=100;
@@ -279,7 +391,12 @@ const dailyReport=(()=>{
   return out;
  }
  function lines(q,index){
-  if(index!==4)return [[fill(sections[index][2],q),'daily'+index]];
+  if(index!==4){
+   const result=[[fill(sections[index][2],q)+(index===0&&q.salesAuto?bySales:''),'daily'+index]];
+   if(index===0)result.push(...rateLines(q));
+   if(index===3&&hasUrgent(q))result.push([fill(urgentProgress,q),'dailyUrgentRates',{indent:2,together:true}]);
+   return result;
+  }
   if(!q.firms.length)return [[noFirms,'daily4']];
   return q.firms.flatMap((f,i)=>{
    const field='dailyFirm'+i;
@@ -349,10 +466,43 @@ const dailyReport=(()=>{
    ['urgentClosed','closed','加急销项超过总体销项'],['urgentOpen','open','加急未销项超过总体未销项'],['urgentToday','urgentClosed','今日加急销项超过累计加急销项'],
    ['urgentToday','passed','今日加急销项超过今日通过并销项'],['affected','urgentHomes','仍受影响户数超过加急户数'],['passed','closed','今日销项超过累计销项']
   ])subset(q[a],q[b],label);
+  subset(q.urgentFull,q.urgentHomes,'加急整户销项超过累计加急户数');
+  subset(q.urgentFull,q.full,'加急整户销项超过总体整户销项');
+  subset(q.urgentFull,q.urgentClosed,'加急整户销项超过加急已销项条数');
+  subset(q.urgentHomes,q.urgentTotal,'加急户数超过累计加急问题');
+  for(const [i,k] of sales.entries()){
+   const s=split(q,k);
+   subset(s.closed,s.total,salesNames[i]+'销项超过该组累计问题');
+   subset(s.total,q.total,salesNames[i]+'累计问题超过整体问题数');
+   subset(s.closed,q.closed,salesNames[i]+'销项超过整体销项');
+   subset(s.open,q.open,salesNames[i]+'未销项超过整体未销项');
+  }
+  for(const [k,part,name] of [['total','Total','累计问题'],['closed','Closed','正式销项']]){
+   const a=q['sold'+part],b=q['unsold'+part];
+   if(present(a)&&present(b)){
+    if(!valid(k,String(+a+ +b)))notes.push('已售与未售的'+name+'合计超出范围。');
+    else if(present(q[k])&&+q[k]!==+a+ +b)notes.push('已售与未售的'+name+'合计为 '+(+a+ +b)+'，与总体 '+q[k]+' 不符，请核对销售状态或统计日期。');
+   }
+  }
+  if(q.workRates?.length){
+   const stats=workStats(q.workRates);
+   notes.push(...stats.notes);
+   for(const [i,r]of q.workRates.entries()){
+    subset(r.total,q.total,'单位工种第 '+(i+1)+' 行累计问题超过总体');
+    subset(r.closed,q.closed,'单位工种第 '+(i+1)+' 行正式销项超过总体');
+   }
+   if(!stats.notes.length){
+    for(const [k,name] of [['total','累计问题'],['closed','正式销项']]){
+     const subtotal=sum(...q.workRates.filter(r=>present(r[k])).map(r=>+r[k]));
+     subset(subtotal,q[k],'各工种已填'+name+'合计超过总体，请核对有无重复归属');
+    }
+   }
+  }
   if(q.urgentUnits){
    const stats=unitStats(q.urgentUnits);
    notes.push(...stats.notes);
    subset(stats.homes,q.urgentHomes,'加急明细户数超过累计加急户数');
+   subset(stats.homes,q.urgentPartial,'加急待整改明细户数超过加急未整户销项户数');
    subset(stats.total,q.urgentOpen,'加急明细条数超过加急未销项数');
    subset(stats.total,q.urgentTotal,'加急明细条数超过累计加急问题');
   }
@@ -384,12 +534,39 @@ const dailyReport=(()=>{
   const read=s=>/^[_＿]*$/.test(s.trim())?'':s.trim();
   const q={...blank(),project:read(first[1]),month:read(first[2]),day:read(first[3]),firms:[]};
   let pos=0;
-  function extract(template,out){
+  function extract(template,out,raw=rows[pos++]||''){
    const keys=[];
-   const pattern=template.replace(/\{(\w+)\}/g,(_,k)=>{keys.push(k);return k==='rate'?'([0-9０-９.．_＿%—]*)':'([0-9０-９_＿]*)'});
-   const match=new RegExp('^'+pattern+'$').exec((rows[pos++]||'').replace(/\s/g,'').replace(/％/g,'%'));
+   const pattern=template.replace(/\{(\w+)\}/g,(_,k)=>{keys.push(k);return (k==='rate'||k.endsWith('Rate'))?'([0-9０-９.．_＿%—]*)':'([0-9０-９_＿]*)'});
+   const match=new RegExp('^'+pattern+'$').exec(raw.replace(/\s/g,'').replace(/％/g,'%'));
    check(match,'日报文字或数字格式与模板不一致，请检查第 '+(pos+1)+' 行，原稿未改动。');
    keys.forEach((k,j)=>out[k]=read(match[j+1]));
+  }
+  function extractRates(raw){
+   const values={};
+   extract(rateText,values,raw);
+   const t=tally(digits(values.total),digits(values.closed));
+   check(t.open===digits(values.open)&&t.rate===digits(values.rate).replace(/^[_＿]+%$/,''),'分组未销项或销项率与条数不一致，请核对原文。');
+   return t;
+  }
+  function breakdown(){
+   if(rows[pos]?.startsWith(salesNames[0]+'：')){
+    for(const [i,k]of sales.entries()){
+     const t=extractRates(after(salesNames[i]+'：'));
+     q[k+'Total']=t.total;q[k+'Closed']=t.closed;
+    }
+   }
+   if(rows[pos]!==workTitle)return;
+   pos++;
+   const list=[];
+   while(/^\d+\.\s/.test(rows[pos]||'')){
+    const match=/^(\d+)\.\s+([^｜]+)｜([^：]+)：(.+)$/.exec(rows[pos++]);
+    check(match&&Number(match[1])===list.length+1,'单位工种明细序号或格式有误，请核对原文。');
+    const {total,closed}=extractRates(match[4]);
+    list.push(workRate({company:read(match[2]),trade:read(match[3]),total,closed}));
+   }
+   check(list.length&&list.length<=maxRows,'单位工种明细不完整，请核对原文。');
+   q.workRates=list;
+   for(const s of workStats(list).sums)check(rows[pos++]==='单位小计｜'+s.name+'：'+fill(rateText,s),'单位小计与工种明细不符。');
   }
   function after(label){
    const line=rows[pos++]||'';
@@ -405,7 +582,19 @@ const dailyReport=(()=>{
    const expected=label(i,q);
    check(rows[pos++]===expected,'日报缺少“'+expected+'”或前面有多余文字。');
    if(i!==4){
-    extract(template,q);
+    if(i===0){
+     let raw=rows[pos++]||'';
+     if(raw.endsWith(bySales)){q.salesAuto=true;raw=raw.slice(0,-bySales.length)}
+     extract(raw.includes('整体销项率')?template:template.replace('整体销项率','销项率'),q,raw);
+     breakdown();
+    }else extract(template,q);
+    if(i===3&&rows[pos]?.startsWith('加急销项率')){
+     extract(urgentProgress,q);
+     for(const [num,done,key] of [['urgentTotal','urgentClosed','urgentRate'],['urgentHomes','urgentFull','urgentHomeRate']]){
+      const expected=rate({total:digits(q[num]),closed:digits(q[done])});
+      check(digits(q[key]).replace(/^[_＿]+%$/,'')===expected,'加急销项率或销户率与原稿数字不符，请核对。');
+     }
+    }
     if(i===3&&(rows[pos]?.startsWith(urgentTitle)||rows[pos]===noUrgent)){
      const start=pos++;
      while(pos<rows.length&&rows[pos]!==tradeTitle&&rows[pos]!==sections[4][0])pos++;
@@ -434,6 +623,6 @@ const dailyReport=(()=>{
   if(imported&&imported!==q.rate&&parseFloat(imported)!==parseFloat(q.rate))q.sourceRate=imported;
   return {...d,title:title(q),daily:q};
  }
- return {kind,sections,blank,urgentUnit,trade,trades,missingTrades,unitStats,parseDetails,tradeTitle,label,maxRows,comparison,difference,plusDay,nextDay,balances,calculate,firm,issue,limits,digits,valid,normalize,title,rate,write,plain,reconcile,parse,isTitle};
+ return {kind,sections,blank,ratios,sales,salesInput,salesNames,salesSum,tally,workRate,workStats,parseWork,urgentUnit,trade,trades,missingTrades,unitStats,parseDetails,tradeTitle,label,maxRows,comparison,difference,plusDay,nextDay,balances,calculate,firm,issue,limits,digits,valid,normalize,title,rate,write,plain,reconcile,parse,isTitle};
 })();
 if(typeof module!=='undefined')module.exports=dailyReport;

@@ -144,7 +144,7 @@ const windowsModel=(()=>{
   if(d.daily){
    field('daily.project','项目',1,48);
    field('daily.month','月',1,2);field('daily.day','日',1,2);
-   const computed=new Set(['open','rate','partial','urgentOpen']);
+   const computed=new Set([...dailyReport.balances,...dailyReport.ratios].map(row=>row[0]));
    function details(pro){
     const q=d.daily,key=pro?'trades':'urgentUnits',rows=q[key]||[],api=dailyReport;
     if(pro){
@@ -173,6 +173,25 @@ const windowsModel=(()=>{
     if(index===4)details(true);
     section(dailyReport.label(index,d.daily));
     for(const [k,label] of Object.entries(group))if(!computed.has(k))field('daily.'+k,label,1,8);
+    if(index===0){
+     for(const [i,k]of dailyReport.sales.entries()){
+      section(dailyReport.salesNames[i]+' · 按条数统计');
+      field('daily.'+k+'Total','累计问题',1,8);
+      field('daily.'+k+'Closed','正式销项',1,8);
+     }
+     section('单位与工种销项（选填）');
+     (d.daily.workRates||[]).forEach((r,i)=>{
+      const prefix='daily.workRates.'+i+'.';
+      field(prefix+'company','施工单位 '+(i+1),1,dailyReport.limits.company);
+      field(prefix+'trade','工种',1,dailyReport.limits.trade);
+      field(prefix+'total','累计问题',1,8);field(prefix+'closed','正式销项',1,8);
+      emit('repeat','移除第 '+(i+1)+' 行单位工种','remove:workRates:'+i);
+     });
+     if((d.daily.workRates?.length||0)<dailyReport.maxRows){
+      emit('repeat','添加单位工种','workRates');
+      emit('repeat','从剪贴板追加四列工种明细','paste:workRates');
+     }
+    }
     if(index===3)details(false);
     if(index!==4)continue;
     d.daily.firms.forEach((firm,i)=>{
@@ -264,7 +283,12 @@ const windowsModel=(()=>{
    if(q.urgentUnits)delete q.urgentUnits;else q.urgentUnits=[];
    return;
   }
-  const del=/^remove:(urgentUnits|trades):(\d+)$/.exec(raw);
+  if(raw==='workRates'||raw.startsWith('paste:workRates\n')){
+   const list=(q.workRates||[]).concat(raw==='workRates'?[api.workRate()]:api.parseWork(raw.slice(raw.indexOf('\n')+1)));
+   api.normalize({...d,daily:{...q,workRates:list}});
+   q.workRates=list;return;
+  }
+  const del=/^remove:(urgentUnits|trades|workRates):(\d+)$/.exec(raw);
   if(del){
    const key=del[1],idx=Number(del[2]),prefix='daily.'+key+'.';
    if(!q[key]?.[idx])throw Error('没有这条明细。');
@@ -295,11 +319,12 @@ const windowsModel=(()=>{
    if(!userKeys.has(path)||typeof value!=='string')throw Error('字段格式错误');
    const [obj,key]=at(path),old=obj[key];
    let v=value.replace(/\r\n?/g,'\n');
-   if(d.daily&&/^daily\.(urgentUnits|trades)\./.test(path)){
-    if(key==='count')v=dailyReport.digits(v.trim());
+   if(d.daily&&/^daily\.(urgentUnits|trades|workRates)\./.test(path)){
+    if(['count','total','closed'].includes(key))v=dailyReport.digits(v.trim());
     else v=v.replace(/\n/g,'；');
    }
    if(v===old)continue;
+   if(d.daily&&['daily.total','daily.closed'].includes(path))d.daily.salesAuto=false;
    if(d.marks?.[path]){
     const next=textMarks.edit(d.marks[path],old,v);
     if(next.length)d.marks[path]=next;else delete d.marks[path];
@@ -382,6 +407,10 @@ const windowsModel=(()=>{
   if(d.contract){const {totals,errors}=projectContract.calculate(d.contract);emit('status',errors[0]||'含税总价 '+(totals.gross||'—')+' 元    不含税 '+(totals.net||'—')+' 元    税额 '+(totals.tax||'—')+' 元');return}
   const list=q?.urgentUnits&&dailyReport.unitStats(q.urgentUnits);
   const summary=list?'    加急明细 '+(list.homes||'—')+' 户、'+(list.total||'—')+' 条':'';
+  if(q){
+   const notes=dailyReport.reconcile(q).notes;
+   if(notes.length){emit('status',notes[0]);return}
+  }
   emit('status',q?'未销项 '+(q.open||'—')+' 条    销项率 '+(q.rate||'—')+'    未整户销项 '+(q.partial||'—')+' 户    加急未销项 '+(q.urgentOpen||'—')+' 条'+summary:
    m.liftPaper?'本月维保 '+workForms.visits(d.sheet).rows.length+' 次 · 已按区域和日期排序':m.no||d.kind||letter);
  }

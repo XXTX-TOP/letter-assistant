@@ -163,3 +163,24 @@ def exercise(cwd, env, folder):
     """
     subprocess.run(['node','-e',node_test,folder/'node-pair'],cwd=cwd,env=env,check=True)
     print('Node and Python staged output failures cleaned up; pre-existing pairs preserved')
+
+    data = json.loads(r'''{"format":"project-document/v1","kind":"户内整改日报","daily":{"project":"示例园区","month":"2","day":"29","homes":"10","full":"4","soldTotal":"12","soldClosed":"9","unsoldTotal":"8","unsoldClosed":"4","urgentHomes":"5","urgentFull":"2","urgentTotal":"10","urgentClosed":"6","urgentToday":"1","affected":"1","added":"2","checked":"3","passed":"2","failed":"1","returnedFirms":"2","returned":"5","unassigned":"1","assigned":"2","waiting":"3","rework":"1","workRates":[{"company":"施工单位甲","trade":"强电","total":10,"closed":8},{"company":"施工单位甲","trade":"弱电","total":2,"closed":1},{"company":"施工单位乙","trade":"门窗","total":8,"closed":4}],"plan":"2","planCheck":"3","firms":[]},"embed":false}''')
+    report=render(data,'daily-rates')
+    draft=json.loads((report/'draft.json').read_text(encoding='utf-8'))
+    assert [draft['daily'][k] for k in ('rate','soldRate','unsoldRate','urgentRate','urgentHomeRate')]==['65%','75%','50%','60%','40%']
+    shutil.copyfile(report/'draft.json',changed/'draft.json')
+    report_parts=parts_of(report)
+    for old,new in [('加急销户率40%','加急销户率70%'),('销项率80%','销项率81%'),('已售房源','未售房源'),('单位小计｜施工单位甲','单位小计｜施工单位乙')]:
+        assert old.encode() in report_parts[body]
+        rejected({**report_parts,body:report_parts[body].replace(old.encode(),new.encode(),1)},'日报')
+    shutil.copyfile(report/'letter.docx',changed/'letter.docx')
+    for key in ('soldRate','unsoldRate','urgentHomeRate','urgentPartial','urgentRate','rate'):
+        wrong={**draft,'daily':{**draft['daily'],key:'99%'}}
+        (changed/'draft.json').write_text(json.dumps(wrong),encoding='utf-8')
+        try:
+            verify(changed)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('accepted mismatched daily field '+key)
+    print('Daily report independently verified by scope, including contractor subtotals')

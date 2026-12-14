@@ -284,6 +284,11 @@ const textMarks=(()=>{
       parts.push(...link([prefix+(row[3]?'progress':'pending')],{},b.text.indexOf('：')+1));
       b.marks=parts;
      }
+     const work=/^dailyWork(\d+)$/.exec(key);
+     if(work){
+      const prefix='daily.workRates.'+work[1]+'.';
+      b.marks=[...link([prefix+'company'],{},b.text.indexOf('. ')+2),...link([prefix+'trade'],{},b.text.indexOf('｜')+1)];
+     }
      const firm=/^dailyFirm(\d+)/.exec(key);
      if(firm){
       const prefix='daily.firms.'+firm[1]+'.';

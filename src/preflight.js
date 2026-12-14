@@ -85,7 +85,12 @@ const documentCheck=(()=>{
      const pro=match[1]==='专业',row=(pro?d.daily.trades:d.daily.urgentUnits)[Number(match[2])-1];
      const key=pro?row.trade?'pending':'trade':v.includes('未填条数')?'count':v.includes('未填主要')?'pending':'room';
      add(v,(pro?'#dailyTradesList':'#dailyUnitsList')+' > :nth-child('+match[2]+') [data-daily="'+key+'"]');
-    }else add(v,v.startsWith('加急明细')?'#dailyUnitsAdd':'[data-daily=total]');
+    }else if(v.startsWith('单位工种第 ')){
+     const row=/^单位工种第 (\d+) 行/.exec(v);
+     add(v,'#dailyWorkList > :nth-child('+row[1]+') [data-daily='+(v.includes('超过')?'closed':'company')+']');
+    }else if(v.includes('已售')||v.includes('未售'))add(v,'#dailySales input');
+    else if(v.includes('加急整户销项'))add(v,'[data-daily=urgentFull]');
+    else add(v,v.startsWith('加急明细')?'#dailyUnitsAdd':'[data-daily=total]');
    }
   }else if(d.rect){
    if(/_{3,}|待填/.test(d.body+'\n'+d.rect.due))add('现场情况或整改期限仍有待填项。',d.rect.due.includes('_')?'[data-rect=due]':'#docBody');

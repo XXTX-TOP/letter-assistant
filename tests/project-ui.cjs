@@ -223,8 +223,8 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
    assert((await text()).includes('销项率'+printed+'。'));
   };
   assert.equal(await p.locator('[data-daily="rate"]').count(),0);
-  assert.equal(await p.locator('#dailyFields input[data-daily]').count(),37);
-  assert.equal(await p.locator('#dailyFields .dailyResult').count(),4);
+  assert.equal(await p.locator('#dailyFields input[data-daily]').count(),42);
+  assert.equal(await p.locator('#dailyFields .dailyResult').count(),11);
   assert.match(await text(),/｜____月____日户内整改进度汇报/);
   assert.deepEqual(await bounds(),[1,595,842]);
   await p.click('#dailyToday');

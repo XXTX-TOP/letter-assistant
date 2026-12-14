@@ -171,6 +171,55 @@ const daily=require('../src/daily.js');
 }
 const paper=p.blank(daily.kind);
 paper.embed=false;paper.daily.project='示例一期';
+// A sales split partitions the ledger. Urgency and contractors are overlapping views.
+{
+ const workRates=daily.parseWork('施工单位\t工种\t累计问题\t正式销项\r\n施工单位甲\t强电\t１０\t８\r\n施工单位甲\t弱电\t2\t1\r\n施工单位乙\t门窗\t8\t4\r\n');
+ const seed={"project":"示例园区","month":"2","day":"29","homes":"10","full":"4","soldTotal":"12","soldClosed":"9","unsoldTotal":"8","unsoldClosed":"4","urgentHomes":"5","urgentFull":"2","urgentTotal":"10","urgentClosed":"6","urgentToday":"1","affected":"1","added":"2","checked":"3","passed":"2","failed":"1","returnedFirms":"2","returned":"5","unassigned":"1","assigned":"2","waiting":"3","rework":"1","plan":"2","planCheck":"3","firms":[]};
+ const q=report({...seed,workRates,urgentHomeRate:'92%',soldRate:'42%'}).d.daily;
+ assert.deepEqual([q.total,q.closed,q.open,q.rate,q.salesAuto],['20','13','7','65%',true]);
+ assert.deepEqual([q.soldOpen,q.soldRate,q.unsoldOpen,q.unsoldRate],['3','75%','4','50%']);
+ assert.deepEqual([q.urgentOpen,q.urgentRate,q.urgentPartial,q.urgentHomeRate],['4','60%','3','40%']);
+ assert.deepEqual(daily.workStats(q.workRates),{sums:[{name:'施工单位甲',total:'12',closed:'9',open:'3',rate:'75%'}],notes:[]});
+ assert.deepEqual(daily.reconcile(q,true),{notes:[],filled:0});
+ const text=daily.plain(q);
+ for(const s of ['整体销项率65%','加急销项率60%','加急销户率40%','已售房源：累计12条','未售房源：累计8条','单位小计｜施工单位甲：累计12条，正式销项9条，未销项3条，销项率75%'])assert(text.includes(s),s);
+ assert.deepEqual(p.prepare(daily.parse(text,paper)).d.daily,q);
+ for(const bad of ['销项率80%','加急销项率60%','加急销户率40%','销项率75%','销项率50%'])assert.throws(()=>daily.parse(text.replace(bad,'销项率21%'),paper));
+ assert.throws(()=>daily.parse(text.replace('单位小计｜施工单位甲','单位小计｜乙'),paper));
+ const next=daily.nextDay(q,'2024-02-29');
+ assert.equal(next.day,'1');assert.equal(next.month,'3');
+ assert.equal(next.urgentFull,'2');assert.equal(next.urgentToday,'');assert.equal(next.added,'');
+ assert.equal(next.affected,'');assert.equal(next.waiting,'');
+ assert.deepEqual(next.workRates,workRates);next.workRates[0].closed='7';assert.equal(q.workRates[0].closed,'8');
+ next.soldClosed='10';daily.calculate(next);assert.equal(next.rate,'70%');
+ next.soldClosed='';daily.calculate(next);assert.equal(next.rate,'');assert.equal(next.closed,'');
+ const old=report({total:20,closed:13,urgentHomes:5,affected:1,urgentTotal:10,urgentClosed:6}).d.daily;
+ assert.equal(old.urgentHomeRate,'');assert.equal(old.urgentPartial,'');
+ const legacy=daily.plain(old).replace('整体销项率','销项率').replace(/\n加急销项率[^\n]*/,'');
+ assert.deepEqual(p.prepare(daily.parse(legacy,paper)).d.daily,old);
+ const manual=report({...seed,total:22,closed:14,salesAuto:true}).d.daily;
+ assert.equal(manual.salesAuto,false);assert.equal(manual.rate,'63.64%');
+ assert(daily.reconcile(manual).notes.some(n=>n.includes('与总体')));
+ const zeros=report({soldTotal:0,soldClosed:0,unsoldTotal:3,unsoldClosed:0,urgentHomes:0,urgentFull:0,urgentTotal:0,urgentClosed:0}).d.daily;
+ assert.deepEqual([zeros.rate,zeros.soldRate,zeros.unsoldRate,zeros.urgentRate,zeros.urgentHomeRate],['0%','—','0%','—','—']);
+ assert.deepEqual(p.prepare(daily.parse(daily.plain(zeros),paper)).d.daily,zeros);
+ const unknown=report({soldTotal:3,soldClosed:'',urgentHomes:4,urgentFull:0,workRates:daily.parseWork('施工单位甲\t强电\t3\t')}).d.daily;
+ assert.deepEqual([unknown.rate,unknown.soldRate,unknown.soldOpen,unknown.urgentHomeRate],['','','','0%']);
+ assert.deepEqual(p.prepare(daily.parse(daily.plain(unknown),paper)).d.daily,unknown);
+ const dup=daily.workStats([...workRates,{...workRates[0],company:'施 工单位甲'}]);
+ assert.equal(dup.sums.length,0);assert(dup.notes.some(n=>n.includes('重复')));
+ assert.equal(daily.workStats([workRates[0],{...workRates[1],closed:''}]).sums.length,0);
+ const bad=report({...seed,urgentFull:6,soldClosed:13,workRates:[{company:'甲',trade:'弱电',total:2,closed:3}]}).d.daily;
+ assert.equal(bad.urgentHomeRate,'—');assert.equal(bad.soldRate,'—');
+ for(const phrase of ['整户销项超过累计加急','已售房源销项超过','销项超过该工种'])assert(daily.reconcile(bad).notes.some(n=>n.includes(phrase)));
+ for(const invalid of ['甲\t强电\t-1\t1','甲\t强电\t3','甲\t\t3\t1','甲\t电气\t1.5\t0'])assert.throws(()=>daily.parseWork(invalid));
+ assert.throws(()=>report({workRates:[{subtotal:3}]}));
+ assert.throws(()=>report({workRates:Array.from({length:daily.maxRows+1},()=>({}))}));
+ const wiped=p.emptyForm({...paper,daily:q}).d.daily;
+ assert.deepEqual(wiped.workRates,workRates.map(()=>daily.workRate()));
+ assert(!JSON.stringify(wiped).includes('施工单位甲'));
+ assert.deepEqual(p.prepare(daily.parse(daily.plain(wiped),paper)).d.daily,wiped);
+}
 // Synthetic mixed numbering. Current detail counts are independent of cumulative totals.
 {
  const urgentUnits=daily.parseDetails('1. A-601（3条）：门窗。\n2.B-701 (１条):待复查。\n3、Ｃ栋802室 （2条）：收口。');

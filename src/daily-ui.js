@@ -4,27 +4,37 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
  const api=dailyReport,root=$('dailyFields');
  let q=null;
  const button=(id,s,cls='link')=>`<button id="${id}" class="${cls}" type="button">${s}</button>`;
- const outputs=[...api.balances,['rate','total','closed']];
+ const outputs=[...api.balances,...api.ratios];
  function showResults(data){
   for(const [k,a,b] of outputs){
    const out=root.querySelector('[data-result="'+k+'"]');
    const value=data[k]||(+data[b]>+data[a]&&data[a]!==''?'请核对':'待计算');
    if(out.textContent!==value)out.textContent=value;
   }
+  const sum=api.salesSum(data),msg=$('dailySalesHint');
+  const hint=data.salesAuto?'总体随已售和未售自动汇总。修改总体任一数值可切回手填。':'两组按条统计。总体未填写时，填全四项可自动汇总。已有总体数据会保留。';
+  if(msg.textContent!==hint)msg.textContent=hint;
+  $('dailyUseSales').hidden=data.salesAuto||!sum;
+  if(data.salesAuto){
+   for(const k of ['total','closed']){
+    const el=root.querySelector('.overview [data-daily="'+k+'"]');
+    if(el.value!==data[k])el.value=data[k];
+   }
+  }
  }
  const field=(k,label,unit='',hint='')=>{
   const calc=outputs.find(r=>r[0]===k);
   if(calc){
    const id='daily'+k[0].toUpperCase()+k.slice(1);
-   const desc=({open:'累计问题 − 累计正式销项',partial:'累计涉及户数 − 整户销项',urgentOpen:'加急问题 − 加急累计正式销项',rate:'累计正式销项 ÷ 累计问题 × 100%'})[k];
-   return `<div class="field"><span id="${id}Label">${label}（自动）</span><span class="dailyValue"><output class="dailyResult" data-result="${k}" id="${id}" aria-labelledby="${id}Label" title="${desc}"></output>${k==='rate'?'':'<small>'+unit+'</small>'}</span></div>`;
+   const desc=({open:'累计问题 − 累计正式销项',partial:'累计涉及户数 − 整户销项',urgentOpen:'加急问题 − 加急累计正式销项',urgentPartial:'累计加急户数 − 加急已整户销项',urgentRate:'加急正式销项条数 ÷ 累计加急问题条数',urgentHomeRate:'加急整户销项户数 ÷ 累计加急户数',soldRate:'已售正式销项 ÷ 已售累计问题',unsoldRate:'未售正式销项 ÷ 未售累计问题',soldOpen:'已售累计问题 − 已售正式销项',unsoldOpen:'未售累计问题 − 未售正式销项',rate:'累计正式销项 ÷ 累计问题 × 100%'})[k];
+   return `<div class="field"><span id="${id}Label">${label}（自动）</span><span class="dailyValue"><output class="dailyResult" data-result="${k}" id="${id}" aria-labelledby="${id}Label" title="${desc}"></output>${!unit||k==='rate'||k.endsWith('Rate')?'':'<small>'+unit+'</small>'}</span></div>`;
   }
   const numeric=!!unit;
   return `<label class="field"><span>${label}</span><span class="dailyValue">
    <input ${k==='project'?'list="siteNames" ':''}data-daily="${k}" maxlength="${api.limits[k]||8}" ${numeric?'inputmode="numeric"':''} placeholder="${hint||(numeric?'—':'')}">${unit?'<small>'+unit+'</small>':''}
   </span></label>`;
  };
- const units={homes:'户',full:'户',partial:'户',returnedFirms:'家',urgentHomes:'户',affected:'户'};
+ const units={homes:'户',full:'户',partial:'户',returnedFirms:'家',urgentHomes:'户',urgentFull:'户',urgentPartial:'户',affected:'户'};
  function bind(box,obj,target,path='daily'){
   for(const el of box.querySelectorAll('[data-daily]')){
    const k=el.dataset.daily;
@@ -37,7 +47,9 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
      el.value=obj[k];return notify('请只填整数，未核实的数字可以留空。');
     }
     if(el.value!==v)el.value=v;
+    if(obj===q&&(k==='total'||k==='closed'))q.salesAuto=false;
     obj[k]=v;
+    if(path.startsWith('daily.workRates.'))workResults(q);
     if(obj===q&&outputs.some(([,a,b])=>k===a||k===b))showResults(api.calculate(q));
     changedDoc(field);
    };
@@ -45,6 +57,99 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
    el.oncompositionend=commit;
    el.onfocus=()=>followInput(field);
   }
+ }
+ function rateFields(){
+  return `<div class="dailyDetails" id="dailySales" role="group" aria-label="按销售状态统计">
+   <div class="labelrow"><b>按销售状态统计</b><span class="hint">按问题条数</span></div>
+   <div class="dailyGrid two dailySalesGrid">${api.sales.map((prefix,i)=>`<div class="group dailySalesCol">
+    <b>${api.salesNames[i]}</b>${field(prefix+'Total','累计问题','条')}${field(prefix+'Closed','正式销项','条')}
+    ${field(prefix+'Open','未销项','条')}${field(prefix+'Rate',i?'未售销项率':'已售销项率')}
+   </div>`).join('')}</div>
+   <p id="dailySalesHint" class="hint"></p>
+   <div class="dailyActions">${button('dailyUseSales','按已售和未售合计更新总体')}</div>
+  </div>
+  <div id="dailyWorkRates" class="dailyDetails" role="group" aria-labelledby="dailyWorkTitle">
+   <div class="labelrow"><b id="dailyWorkTitle">单位与工种销项</b><output id="dailyWorkCount"></output></div>
+   <div class="hint">同一单位每个工种填一行。工种数据单独展示，不会加到总体。需地产协调的事项请在下方另填。</div>
+   <div id="dailyWorkList"></div><div id="dailyWorkTotals" class="hint"></div>
+   <div class="dailyActions">${button('dailyWorkAdd','＋ 添加单位工种')}${button('dailyWorkPaste','从 Excel 粘贴')}</div>
+   <div class="dailyPaste group" id="dailyWorkBox" hidden>
+    <label class="field"><span>依次复制四列，保留空白单元格</span>
+     <textarea id="dailyWorkText" rows="4" maxlength="50000" placeholder="单位　工种　累计问题　正式销项"></textarea></label>
+    <div class="hint" id="dailyWorkStatus" role="status"></div>
+    <div class="dailyActions">${button('dailyWorkAppend','追加明细','primary')}${button('dailyWorkClose','取消')}</div>
+   </div>
+  </div>`;
+ }
+ function workResults(data){
+  const list=$('dailyWorkList'),rows=data.workRates||[];
+  if(!list)return;
+  const summary=entry=>{
+   const stats=api.tally(entry.total,entry.closed);
+   return (stats.open===''?'未销项待核':'未销项 '+stats.open+' 条')+'　销项率 '+(stats.rate||'待计算');
+  };
+  rows.forEach((r,i)=>{
+   const box=list.children[i]?.querySelector('output');
+   if(box&&box.textContent!==summary(r))box.textContent=summary(r);
+  });
+  const stats=api.workStats(rows),out=$('dailyWorkTotals');
+  const lines=stats.sums.map(r=>r.name+'小计　'+r.closed+' / '+r.total+' 条，销项率 '+r.rate).join('\n');
+  if(out.textContent!==lines)out.textContent=lines;
+  const n=rows.length?rows.length+' 行':'选填';
+  if($('dailyWorkCount').textContent!==n)$('dailyWorkCount').textContent=n;
+  $('dailyWorkAdd').disabled=rows.length>=api.maxRows;
+ }
+ function mountRates(){
+  const list=$('dailyWorkList'),box=$('dailyWorkBox'),paste=$('dailyWorkText'),info=$('dailyWorkStatus');
+  $('dailyUseSales').onclick=()=>{
+   const sum=api.salesSum(q);
+   if(!sum)return;
+   if((q.total||q.closed)&&!confirm('按已售与未售合计，更新总体为 '+sum.total+' 条、正式销项 '+sum.closed+' 条。原有的总体数将被替换，确认两类数据已覆盖全部问题？'))return;
+   q.salesAuto=true;showResults(api.calculate(q));changedDoc('daily0');
+  };
+  function append(items){
+   const old=q.workRates||[];
+   if(old.length+items.length>api.maxRows)throw Error('每份日报最多 '+api.maxRows+' 行单位工种。');
+   q.workRates=old.concat(items);
+   items.forEach((item,i)=>card(item,old.length+i));
+   workResults(q);changedDoc('dailyWorkRates');
+   return list.children[old.length];
+  }
+  function card(item,i){
+   const el=document.createElement('div'),id='dailyWork'+i;
+   el.className='dailyCard group';
+   el.innerHTML=`<div class="labelrow"><b>单位工种 ${i+1}</b>${button(id+'Remove','移除')}</div>
+    ${field('company','施工单位','','填写单位名称')}
+    ${field('trade','工种','','可选择或填写')}
+    <div class="dailyGrid two">${field('total','累计问题','条')}${field('closed','正式销项','条')}</div>
+    <output aria-label="本工种未销项和销项率"></output>
+    <div class="dailyActions">${button(id+'Same','＋ 同单位加工种')}</div>`;
+   list.append(el);el.querySelector('[data-daily=trade]').setAttribute('list','dailyTradeNames');
+   bind(el,item,id,'daily.workRates.'+i);
+   $(id+'Remove').setAttribute('aria-label','移除第 '+(i+1)+' 行单位工种');
+   $(id+'Remove').onclick=()=>{
+    if(Object.values(item).some(Boolean)&&!confirm('仅移除此工种统计，保留总体数字。继续吗？'))return;
+    formatUI.reindex('daily.workRates',i);
+    q.workRates.splice(i,1);
+    if(!q.workRates.length)delete q.workRates;
+    draw();changedDoc('dailyWorkRates');
+    (list.children[i]?.querySelector('input')||$('dailyWorkAdd')).focus();
+   };
+   $(id+'Same').onclick=()=>{
+    try{append([api.workRate({company:item.company})]).querySelector('[data-daily=trade]').focus()}catch(e){notify(e.message)}
+   };
+  }
+  function draw(){list.replaceChildren();(q.workRates||[]).forEach(card);workResults(q)}
+  $('dailyWorkAdd').onclick=()=>append([api.workRate()]).querySelector('input').focus();
+  $('dailyWorkPaste').onclick=()=>{box.hidden=false;info.textContent='';paste.focus()};
+  $('dailyWorkClose').onclick=()=>{box.hidden=true;paste.value=''};
+  $('dailyWorkAppend').onclick=()=>{
+   try{
+    const items=api.parseWork(paste.value);
+    append(items);box.hidden=true;paste.value='';notify('已追加 '+items.length+' 行。请核对各工种合计。');
+   }catch(e){info.textContent=e.message;paste.focus()}
+  };
+  draw();
  }
  function detailsBox(pro){
   const base=pro?'dailyTrades':'dailyUnits';
@@ -242,6 +347,13 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   const from=$('dailyRollYear');
   const guessed=q.previous?api.plusDay(q.previous.date):letterTools.today();
   from.value=guessed.slice(0,4);
+  $('dailyContinue').onclick=()=>{
+   if(!q.month||!q.day){
+    notify('请先打开上日草稿，核对项目、月份和日期。');
+    root.querySelector('[data-daily="month"]').focus();return;
+   }
+   $('dailyRoll').click();
+  };
   $('dailyRoll').onclick=()=>{
    try{
     const src=projectDocs.normalize(getDocument());
@@ -252,9 +364,11 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
     fresh.title=api.title(fresh.daily);fresh.embed=src.embed;fresh.pageStyle=src.pageStyle;
     if(src.typography)fresh.typography=src.typography;
     const issues=api.reconcile(src.daily).notes;
-    if(!confirm(iso+' → '+api.plusDay(iso)+'，项目为“'+fresh.daily.project+'”。\n仅带入累计数据'+(firms?'、单位名称、范围与问题类别':'')+(details?'、待复核的房号与专业问题描述（条数和进展留空）':'')+'。当日实绩、时限、状态分布均待填。'+(issues.length?'\n上日仍有提示：'+issues.slice(0,2).join(''):'')+'\n请核对年份，确认另起一份？'))return;
+    if(!confirm(iso+' → '+api.plusDay(iso)+'，项目为“'+fresh.daily.project+'”。\n仅带入累计数据'+(q.workRates?.length?'、单位与工种累计':'')+(firms?'、单位名称、范围与问题类别':'')+(details?'、待复核的房号与专业问题描述（条数和进展留空）':'')+'。当日实绩、时限、状态分布均待填。'+(issues.length?'\n上日仍有提示：'+issues.slice(0,2).join(''):'')+'\n请核对年份，确认另起一份？'))return;
     if(choose(api.kind,fresh,true))root.querySelector('[data-daily="added"]').focus();
-   }catch(e){notify(e.message)}
+   }catch(e){
+    $('dailyCarryOptions').open=true;from.focus();notify(e.message);
+   }
   };
   $('dailyDiff').hidden=!q.previous;
   $('dailyUnlink').onclick=()=>{
@@ -266,7 +380,10 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
    if(!changes.length)return notify('暂无可复算的变更。');
    const list=changes.map(r=>r.label+'　'+(q[r.key]||'空白')+' → '+r.expected).join('\n');
    if(!confirm('仅按上日累计加今日已填增量计算，若存在历史补录或重新开单，请取消并手填。\n'+list+'\n应用以上结果？'))return;
-   for(const {key,expected} of changes)q[key]=expected;
+   for(const {key,expected} of changes){
+    if(key==='total'||key==='closed')q.salesAuto=false;
+    q[key]=expected;
+   }
    api.calculate(q);refresh('daily0');
   };
   difference(q);
@@ -281,16 +398,16 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   q=d.daily||null;
   root.replaceChildren();
   if(!q)return;
-  const notes=['填总数和已销项数，自动计算未销项、销项率和未整户销项。','','每条未销项问题只计入一种当前状态。','加急未销项自动计算。加急已计入总体，不重复累加。','',''];
+  const notes=['填总数和已销项数，自动计算未销项、销项率和未整户销项。','','每条未销项问题只计入一种当前状态。','加急销项按条算，销户按整户算。只填已复查通过并正式销项的数据，加急不与总体相加。','',''];
   root.innerHTML=`<div class="dailyIdentity">${field('project','项目名称')}${field('month','汇报月','月')}${field('day','汇报日','日')}</div>
-   <div class="dailyActions">${button('dailyToday','填入今天')}${button('dailyNext','另起一天')}${button('dailyFill','补齐合计')}${button('dailyCopy','复制日报','')}</div>
-   <nav class="dailyActions dailyJump" aria-label="快速定位">${button('dailyGoUnits','加急户明细')}${button('dailyGoTrades','分专业整改')}${button('dailyGoFirms','地产协调')}${button('dailyGoNext','下一步安排')}</nav>
-   <details class="dailyCarry"><summary>沿用本日累计，生成次日日报</summary>
+   <div class="dailyActions">${button('dailyToday','填入今天')}${button('dailyNext','新建空白日报')}${button('dailyContinue','沿用上日报表，只更新日期和数字')}${button('dailyFill','补齐合计')}${button('dailyCopy','复制日报','')}</div>
+   <nav class="dailyActions dailyJump" aria-label="快速定位">${button('dailyGoSales','已售 / 未售')}${button('dailyGoWork','单位工种')}${button('dailyGoUnits','加急户明细')}${button('dailyGoTrades','分专业整改')}${button('dailyGoFirms','地产协调')}${button('dailyGoNext','下一步安排')}</nav>
+   <details class="dailyCarry" id="dailyCarryOptions"><summary>沿用范围与上日年份</summary>
     <div class="group"><label class="field"><span>这份日报的年份（用于校验跨年和闰日）</span>
     <input id="dailyRollYear" inputmode="numeric" maxlength="4"></label>
     <label class="check"><input type="checkbox" id="dailyRetain">沿用施工单位、范围及问题类别，数量与期限留空</label>
     <label id="dailyCarryDetailsLabel" class="check"><input type="checkbox" id="dailyCarryDetails">沿用加急户与专业问题，条数和进展重新核对</label>
-    <div class="hint">保留累计数据。今日进度、状态分布和计划需要重新填写。年份只用于核对，不印在标题上。</div>
+    <div class="hint">保留总体、加急、已售、未售和单位工种的累计数据。今日进度、状态分布和计划需要重新填写。年份只用于核对，不印在标题上。</div>
     ${button('dailyRoll','按本日累计另起次日','primary')}</div></details>
    <div id="dailyDiff" class="dailyCarry" hidden><p id="dailyDelta" class="hint" role="status"></p><div class="dailyActions">
    ${button('dailyApply','按上日和今日增量复算') }${button('dailyUnlink','解除关联')}</div></div>
@@ -301,7 +418,7 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
     ${notes[i]?'<div class="hint">'+notes[i]+'</div>':''}
     ${i===4?`<label class="check"><input type="checkbox" id="dailyNone">今日无须地产协调</label><div id="dailyFirms"></div>${button('dailyAddFirm','＋ 添加施工单位')}`:
      `<div class="dailyGrid ${i===0?'overview':[2,5].includes(i)?'two':''}">${Object.entries(fields).map(([k,label])=>field(k,label,units[k]||'条')).join('')}</div>`}
-    ${i===3?detailsBox(false)+detailsBox(true):''}
+    ${i===0?rateFields():i===3?detailsBox(false)+detailsBox(true):''}
    </section>`).join('')}
    <div id="dailyEnd" class="group"><output id="dailySummary" class="hint"></output>
     <div class="dailyActions">${button('dailyFillEnd','补齐合计')}${button('dailyCopyEnd','复制日报','')}</div>
@@ -312,8 +429,8 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   showResults(api.calculate(q));
   bind(root.firstElementChild,q,'dailyTitle');
   root.querySelectorAll('section').forEach((el,i)=>bind(el,q,'daily'+i));
-  mountDetails(false);mountDetails(true);updateDetails(q);
-  for(const [from,to] of [['Units','dailyUnits'],['Trades','dailyTrades'],['Firms','dailyHeading4'],['Next','dailyHeading5']]){
+  mountRates();mountDetails(false);mountDetails(true);updateDetails(q);
+  for(const [from,to] of [['Sales','dailySales'],['Work','dailyWorkRates'],['Units','dailyUnits'],['Trades','dailyTrades'],['Firms','dailyHeading4'],['Next','dailyHeading5']]){
    const jump=$('dailyGo'+from),target=$(to);
    jump.setAttribute('aria-controls',to);target.tabIndex=-1;
    jump.onclick=()=>{target.scrollIntoView({block:'start'});target.focus({preventScroll:true})};
@@ -357,13 +474,13 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   write(getDocument());document.querySelector('.editor').scrollTop=top;changedDoc(target);
  }
  function update(d){
-  showResults(d.daily);difference(d.daily);updateDetails(d.daily);
+  showResults(d.daily);difference(d.daily);updateDetails(d.daily);workResults(d.daily);
   const {notes}=api.reconcile(d.daily);
   const out=$('dailyReview'),summary=$('dailySummary');
   const message=notes.slice(0,4).join('\n')+(notes.length>4?'\n另有 '+(notes.length-4)+' 项待核对，请点击“检查排版”逐项查看。':'');
   if(out.textContent!==message)out.textContent=message;
   out.hidden=!message;
-  const fields=root.querySelectorAll('[data-daily]'),n=Array.from(fields).filter(el=>!el.value.trim()&&!['area','progress'].includes(el.dataset.daily)).length;
+  const fields=root.querySelectorAll('[data-daily]'),n=Array.from(fields).filter(el=>!el.value.trim()&&!['area','progress',...api.salesInput,'urgentFull'].includes(el.dataset.daily)&&!el.closest('#dailyFirms')).length;
   summary.textContent=(n?'还有 '+n+' 个空格，导出后可继续填写。':'各栏已填。')+(notes.length?'\n'+message:'');
  }
  async function copy(){

@@ -17,23 +17,72 @@ def verify_daily(q, doc):
         return re.findall(r"(?:[0-9]+(?:\.[0-9]+)?|_+)%?|—", s)
 
     from decimal import Decimal, ROUND_HALF_UP
-    percent = ""
-    if q["total"]:
-        total = int(q["total"])
-        if not total or (q["closed"] and int(q["closed"]) > total):
-            percent = "—"
-        elif q["closed"]:
-            value = Decimal(q["closed"])*100/total
-            percent = format(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), "f").rstrip("0").rstrip(".")+"%"
-    if percent != q["rate"]:
-        raise ValueError("日报销项率与累计正式销项和问题数不符")
+    def measure(total, done):
+        rest = percent = ""
+        if total:
+            n = int(total)
+            if not n or done and int(done) > n:
+                percent = "—"
+            elif done:
+                value = Decimal(done)*100/n
+                percent = format(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), "f").rstrip("0").rstrip(".")+"%"
+            if done and int(done) <= n:
+                rest = str(n-int(done))
+        return rest, percent
 
-    for name, total, done in (("open","total","closed"), ("partial","homes","full"), ("urgentOpen","urgentTotal","urgentClosed")):
-        balance = ""
-        if q[total] and q[done] and int(q[done]) <= int(q[total]):
-            balance = str(int(q[total])-int(q[done]))
-        if q[name] != balance:
-            raise ValueError("日报未销项数量不符合总数减已销项数 " + name)
+    def tally(total, done):
+        rest, percent = measure(total, done)
+        return f"累计{total or '____'}条，正式销项{done or '____'}条，未销项{rest or '____'}条，销项率{percent or '____%'}。"
+
+    def check_rate(prefix, total, closed, rest, rate):
+        if measure(q.get(total,""),q.get(closed,"")) != (q.get(rest,""),q.get(rate,"")):
+            raise ValueError(prefix+"未销项数或比率与原始数据不符")
+
+    def breakdown():
+        import unicodedata
+        groups = (("sold","已售房源"),("unsold","未售房源"))
+        if q.get("salesAuto") and all(q.get(p+k) for p,_ in groups for k in ("Total","Closed")):
+            for key, suffix in (("total","Total"),("closed","Closed")):
+                counts = [q.get(prefix+suffix,"") for prefix,_ in groups]
+                if all(counts) and q[key] != str(sum(map(int,counts))):
+                    raise ValueError("日报已售和未售数据与自动合计不符")
+        if any(q.get(prefix+part) for prefix,_ in groups for part in ("Total","Closed")):
+            for prefix,name in groups:
+                check_rate(name,prefix+"Total",prefix+"Closed",prefix+"Open",prefix+"Rate")
+                take(name+"："+tally(q[prefix+"Total"],q[prefix+"Closed"]))
+        if not q.get("workRates"):
+            return
+        take("各施工单位及工种销项情况（不重复计入总体）")
+        def key(s):
+            return "".join(unicodedata.normalize("NFKC",s).lower().split())
+        companies = {}
+        for i,r in enumerate(q["workRates"],1):
+            take(f"{i}. {show(r,'company',8)}｜{show(r,'trade',6)}："+tally(r["total"],r["closed"]))
+            if key(r["company"]):
+                companies.setdefault(key(r["company"]),[]).append(r)
+        for rows in companies.values():
+            trades = {key(r["trade"]) for r in rows}
+            if len(rows)<2 or "" in trades or len(trades)!=len(rows) or not all(measure(r["total"],r["closed"])[0] for r in rows):
+                continue
+            amounts = [str(sum(int(r[k]) for r in rows)) for k in ("total","closed")]
+            take("单位小计｜"+rows[0]["company"]+"："+tally(*amounts))
+
+    def urgent_rates():
+        if not any(q.get(k) for k in ("urgentTotal","urgentClosed","urgentHomes","urgentFull")):
+            return
+        if "urgentRate" not in q and "urgentHomeRate" not in q:
+            return  # Earlier saved reports have no additional rate paragraph.
+        check_rate("加急问题","urgentTotal","urgentClosed","urgentOpen","urgentRate")
+        check_rate("加急户","urgentHomes","urgentFull","urgentPartial","urgentHomeRate")
+        take(f"加急销项率{q['urgentRate'] or '____%'}。按加急户统计，已整户销项{show(q,'urgentFull')}户，"
+             f"未整户销项{show(q,'urgentPartial')}户，加急销户率{q['urgentHomeRate'] or '____%'}。")
+
+    percent = measure(q["total"],q["closed"])[1]
+    check_rate("整体","total","closed","open","rate")
+    if measure(q["homes"],q["full"])[0] != q["partial"]:
+        raise ValueError("日报未整户销项户数不符")
+    if measure(q["urgentTotal"],q["urgentClosed"])[0] != q["urgentOpen"]:
+        raise ValueError("日报加急未销项条数不符")
 
     def show(obj, key, size=4):
         if key == "rate":
@@ -90,7 +139,10 @@ def verify_daily(q, doc):
         if keys:
             if not lines or number_tokens(lines.pop(0)) != [show(q, k) for k in keys.split()]:
                 raise ValueError("日报数量、比例或空白栏与草稿不符")
+            if heading.startswith("一、"):
+                breakdown()
             if heading.startswith("四、"):
+                urgent_rates()
                 details()
             continue
         if not q["firms"]:

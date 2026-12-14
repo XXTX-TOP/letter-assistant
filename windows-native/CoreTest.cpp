@@ -21,6 +21,8 @@ static void testCatalog(Engine& engine){
     engine.call("init","户内整改日报");
     engine.call("append","paste:urgentUnits\n1.A-601（3条）：示例甲。\n2、B-701（1条）：示例乙。");
     engine.call("append","commonTrades");
+    engine.call("append","paste:workRates\n施工单位甲\t强电\t10\t8\n施工单位甲\t弱电\t2\t1");
+    engine.call("set",R"json({"daily.soldTotal":"12","daily.soldClosed":"9","daily.unsoldTotal":"8","daily.unsoldClosed":"4","daily.urgentHomes":"5","daily.urgentFull":"2","daily.urgentTotal":"10","daily.urgentClosed":"6"})json");
     engine.call("set",R"json({"daily.trades.0.area":"B1","daily.trades.0.pending":"表面待复查","daily.trades.0.count":"2"})json");
     engine.call("mark",R"json(["daily.urgentUnits.1.pending",0,2,"bold"])json");
     const auto dailyDraft=engine.call("draft");
@@ -32,6 +34,10 @@ static void testCatalog(Engine& engine){
     };
     if(!contains(L"共2户、4条")||!contains(L"地坪漆（2条）｜B1")||!contains(L"七、下一步安排"))
         throw std::runtime_error("Daily detail preview lost a section");
+    if(!contains(L"整体销项率65%")||!contains(L"加急销项率60%")||!contains(L"加急销户率40%")||
+       !contains(L"单位小计｜施工单位甲")||!contains(L"已售房源：累计12条")||!contains(L"未售房源：累计8条"))
+        throw std::runtime_error("Daily rate groups or subtotal were not rendered");
+    engine.call("append","remove:workRates:1");
     engine.call("append","remove:urgentUnits:0");
     const auto dailyChanged=engine.call("draft");
     if(dailyChanged.find("daily.urgentUnits.0.pending")==std::string::npos||dailyChanged.find("A-601")!=std::string::npos)
