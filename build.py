@@ -40,14 +40,19 @@ for name,path in [('LIFTPAPER',src/'assets/lift-paper.png'),('CTANNUAL',src/'ass
         html=html.replace('data:font/ttf;base64,'+token, 'letterfont://local/'+path.stem)
     else:
         html=html.replace(token,b64encode(path.read_bytes()).decode('ascii'))
+# The first style block belongs to the font loader. Native overrides must
+# follow all shared breakpoints, including the compact toolbar.
+assert html.count('%%PLATFORM_CSS%%') == 1
+platform_css = '\n' + (src/'mac-workspace.css').read_text(encoding='utf-8') if native else ''
+html=html.replace('%%PLATFORM_CSS%%',platform_css)
 if native:
-    html=html.replace('</style>',(src/'mac-workspace.css').read_text(encoding='utf-8')+'\n</style>',1)
     html=html.replace('font-src data:;', 'font-src letterfont:;')
     assert 'data:font/' not in html
     assert all('letterfont://local/'+key in html for key in ('Song','LetterFang'))
 html=html.replace('%%EXTRA%%',json.dumps(json.loads((src/'extra.json').read_text(encoding='utf-8'))))
 html=html.replace('%%FOOTER%%',json.dumps((src/'footer.xml').read_text(encoding='utf-8'),ensure_ascii=False))
-notices='\n'.join((root/'fonts'/n).read_text(encoding='utf-8') for n in LICENSES)
+notices=(root/'LICENSE').read_text(encoding='utf-8')+'\n'
+notices+='\n'.join((root/'fonts'/n).read_text(encoding='utf-8') for n in LICENSES)
 notices+='\nfflate 0.8.4 · inflateSync\n'+(src/'vendor/fflate-LICENSE.txt').read_text(encoding='utf-8')
 html=html.replace('</body>', '<!--\n'+notices.replace('--','- -')+'\n-->\n</body>')
 (dist/'LetterAssistant.html').write_bytes(html.encode('utf-8'))

@@ -1,6 +1,8 @@
 /* The native split controller supplies the sidebar and all file commands. */
 .macOffice .top,.macOffice #catalog,.macOffice .drawerShade{display:none!important}
-.macOffice{--top-height:0px;--inset:clamp(16px,1.9vw,27px);--edit-width:clamp(396px,43.5vw,640px)}
+/* AppKit already puts the web view below the toolbar. Keep the shared
+   column widths, but don't reserve another toolbar inside this viewport. */
+:root.macOffice{--top-height:0px}
 .macOffice body main,.macOffice.narrowRail body main{grid-template-columns:0 var(--edit-width) minmax(0,1fr)}
 .macOffice .editor>.heading{min-height:59px}
 .macOffice .editor>.heading h2{font-size:20px}

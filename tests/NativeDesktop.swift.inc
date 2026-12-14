@@ -54,6 +54,14 @@
                 let nav=split.splitViewItems[0],inspector=split.splitViewItems[2]
                 try await check("document.documentElement.classList.contains('macOffice')")
                 let startRect=window.frame
+                let fullHeight = #"""
+                  getComputedStyle(document.documentElement).getPropertyValue('--top-height').trim()==='0px' &&
+                  document.querySelector('.top').getBoundingClientRect().height===0 &&
+                  ['main','.byline','.view','#draftFooter'].every(selector=>{
+                    const r=document.querySelector(selector).getBoundingClientRect();
+                    return r.height>0 && Math.abs(r.bottom-innerHeight)<=1
+                  })
+                """#
                 window.setFrame(NSRect(origin:startRect.origin,size:NSSize(width:1160,height:870)),display:true)
                 nav.isCollapsed=false
                 let menu=(toolbar("appearance") as! NSMenuToolbarItem).menu
@@ -68,6 +76,7 @@
                         !nav.isCollapsed && !pane.isHiddenOrHasHiddenAncestor && pane.visibleRect.width >= 180
                     }
                     window.contentView?.layoutSubtreeIfNeeded()
+                    try await check(fullHeight)
                     let sidebarFrame=pane.convert(pane.bounds,to:nil)
                     let webFrame=web.convert(web.bounds,to:nil)
                     require(sidebarFrame.maxX <= webFrame.minX+1,"editor covers template sidebar")
@@ -79,6 +88,18 @@
                         try image.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"sidebar-dark.png"))
                     }
                 }
+                // Exercise both sides of the shared 810 px height breakpoint.
+                _=try await js("projectUI.choose('工程维改工作报告');return 'selected'")
+                for height in [720,960] {
+                    window.setFrame(NSRect(origin:startRect.origin,size:NSSize(width:1160,height:CGFloat(height))),display:true)
+                    window.contentView?.layoutSubtreeIfNeeded()
+                    let expected=Int(web.bounds.height.rounded())
+                    try await check("projectUI.kind==='工程维改工作报告' && Math.abs(innerHeight-\(expected))<=1 && (" + fullHeight + ")")
+                    let geometry=try await js("return [innerHeight,...['.byline','#draftFooter'].map(k=>innerHeight-document.querySelector(k).getBoundingClientRect().bottom)].join(',')")
+                    print("Report viewport height, editor gap, preview gap",geometry)
+                }
+                _=try await js("projectUI.choose('工作联系函');return 'restored'")
+                window.setFrame(NSRect(origin:startRect.origin,size:NSSize(width:1160,height:870)),display:true)
                 print("AppKit toolbar and three appearances passed")
                 let side=descendants(nav.viewController.view)
                 let search=side.compactMap{$0 as? NSSearchField}.first!
