@@ -8,7 +8,9 @@ RequestExecutionLevel user
 !define APP "工作联系函助手"
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\XXTXLetterAssistant"
 !define ROOT "Software\Microsoft\Windows\CurrentVersion\App Paths"
-!define VER "1.6.1"
+!ifndef VER
+  !error "Set VER via packaging/windows.sh"
+!endif
 !ifdef LEGACY
  !define FLAVOR "Win7-8"
 !else
@@ -17,7 +19,7 @@ RequestExecutionLevel user
 Name "${APP}"
 Icon "Letter.ico"
 ManifestSupportedOS all
-VIProductVersion "1.6.1.0"
+VIProductVersion "${VER}.0"
 VIAddVersionKey "ProductName" "${APP}"
 VIAddVersionKey "FileDescription" "${APP}"
 VIAddVersionKey "FileVersion" "${VER}"

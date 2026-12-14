@@ -2,8 +2,9 @@
 set -eu
 cd "$(dirname "$0")/.."
 python3 build.py
+version=$(python3 -c 'import json; print(json.load(open(".codex-plugin/plugin.json"))["version"])')
 for option in -DLEGACY -DMODERN; do
-  makensis -V2 "$option" -DLAUNCH packaging/windows.nsi
-  makensis -V2 "$option" packaging/windows.nsi
+  makensis -V2 "-DVER=$version" "$option" -DLAUNCH packaging/windows.nsi
+  makensis -V2 "-DVER=$version" "$option" packaging/windows.nsi
 done
 file dist/*-Setup.exe

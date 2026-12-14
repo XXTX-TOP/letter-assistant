@@ -18,8 +18,8 @@ struct MacRelease {
     #endif
 
     enum Problem: String, LocalizedError {
-        case cli = "请确认本机已安装 GitHub CLI，且登录的账号可以读取项目私有仓库。"
-        case download = "未能下载正式版。请检查网络、GitHub 登录和仓库权限，当前版本仍可离线使用。"
+        case cli = "自动更新需要已登录的 GitHub CLI。也可前往 GitHub 发布页下载对应芯片的安装包。"
+        case download = "未能下载正式版。请检查网络连接和 GitHub 登录状态，当前版本仍可离线使用。"
         case signature = "更新签名、版号或文件校验不符，已拒绝更新。"
         case package = "安装包与本机或当前应用不匹配，已保留现有版本。"
         case path = "请将助手放在“应用程序”目录并确认当前用户可以更新它。"
