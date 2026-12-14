@@ -40,7 +40,11 @@ const assert=require('node:assert/strict');
     const d=projectDocs.blank(kind),k=def.resident?'issuer':!def.id?'subject':def.id===12?'summary':def.schedule?'issuer':def.elevator?def.id===21?'risks':'venue':'project';
     d.sheet[k]='示例';
     if(def.photo)d.sheet.photos=[{url:requestLogo,w:247,h:71}];
-    if(def.columns)d.sheet.entries=Array.from({length:27},(_,j)=>({...workForms.entry(def),[def.schedule?'area':def.id===45?'content':'name']:row(j)}));
+    if(def.columns){
+     const key=def.interview?'issue':def.schedule?'area':def.id===45?'content':'name';
+     if(!Object.hasOwnProperty.call(def.columns,key))throw Error('missing test column '+kind+' '+key);
+     d.sheet.entries=Array.from({length:27},(_,j)=>({...workForms.entry(def),[key]:row(j)}));
+    }
     d.marks={['sheet.'+k]:ranges};
     window.cases.push(d);
    }
@@ -60,7 +64,7 @@ const assert=require('node:assert/strict');
     const times=[],counts=[];let wordBytes=0;
     for(const [i,d] of window.cases.entries()){
      if(d.request)d.request.paper=round%2?'a4':'original';
-     if(!projectUI.openDraft(d,true))throw Error('template load');
+     if(!projectUI.openDraft(d,true))throw Error('template load '+d.kind);
      const special=d.contract||d.sheet;
      const field=d.daily?document.querySelector('[data-daily="closed"]'):
       special?document.querySelector('[data-rich-path="'+Object.keys(d.marks)[0]+'"]'):$('docBody');
@@ -73,6 +77,10 @@ const assert=require('node:assert/strict');
      const m=projectUI.check();
      if(!m||!$('sheets').textContent.includes(d.daily?'销项率33.33%':'第'+round+'轮校核5'))throw Error(d.kind+' '+$('report').textContent);
      if(special&&![...$('sheets').querySelectorAll('.textMark')].some(s=>s.textContent.startsWith('示例')&&s.style.color==='rgb(255, 0, 0)'&&s.style.textDecorationLine==='underline'))throw Error('missing formatting '+d.kind);
+     if(d.kind===workForms.interview.kind){
+      if($('sheets').querySelectorAll('[data-origin^="sheet.entries."][data-origin$=".issue"]').length!==27||
+       !$('sheets').lastElementChild.textContent.includes('被约谈方（签字或盖章）'))throw Error('interview fields or signature');
+     }
      if(d.sheet?.photos&&(!$('sheets').querySelector('img')||!photoURLs.size))throw Error('missing photos');
      counts.push($('sheets').childElementCount);
      if(i===0&&$('sheets').querySelectorAll('.grid tr:not(:first-child)').length!==200)throw Error('missing grid rows');
