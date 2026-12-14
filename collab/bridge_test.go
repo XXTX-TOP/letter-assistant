@@ -20,6 +20,25 @@ func readSamples(t testing.TB) []editSample {
 	}
 	return data
 }
+func TestEditCommandWireChoice(t *testing.T) {
+	for _, original := range []command{
+		{Cmd: "edit", Draft: json.RawMessage(`{"field":"值"}`)},
+		{Cmd: "edit", Patch: json.RawMessage(`[{"p":["field"],"v":"值"}]`)},
+	} {
+		raw, err := json.Marshal(original)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got command
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatal(err)
+		}
+		if string(got.Patch) != string(original.Patch) || string(got.Draft) != string(original.Draft) {
+			t.Fatal("absent payload became a null payload")
+		}
+	}
+}
+
 func TestEditorBridge(t *testing.T) {
 	data := readSamples(t)
 	base, e := readDoc(data[0].Expected)
