@@ -25,6 +25,7 @@ final class MacWorkspace: NSObject, NSToolbarDelegate {
     private static let commands: [(String, String, String, String)] = [
         ("fresh", "新建", "plus", "n"), ("open", "打开草稿", "folder", "o"),
         ("importWord", "导入 Word", "doc.badge.arrow.up", "i"),
+        ("wordLibrary", "我的模板", "doc.on.doc", "t"),
         ("save", "保存草稿", "square.and.arrow.down", "s"),
         ("printPdf", "导出 PDF", "doc.richtext", "p"),
         ("export", "导出 Word", "arrow.down.doc", "e"),
@@ -180,7 +181,7 @@ final class MacWorkspace: NSObject, NSToolbarDelegate {
         return ["open":"backDraft","export":"saveWord"][key] ?? key
     }
     private func enabled(_ key:String) -> Bool {
-        ready && (!reading || ["open","importWord","export","filingButton"].contains(key)) && !disabled.contains(mapped(key))
+        ready && (!reading || ["open","importWord","export","filingButton","wordLibrary"].contains(key)) && !disabled.contains(mapped(key))
     }
     private func updateCommands() {
         for (key,label,_,shortcut) in Self.commands {

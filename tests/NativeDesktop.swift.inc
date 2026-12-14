@@ -89,6 +89,17 @@
                 let split=window.contentViewController as! NSSplitViewController
                 let nav=split.splitViewItems[0],inspector=split.splitViewItems[2]
                 try await check("document.documentElement.classList.contains('macOffice')")
+                let templatesItem=NSApp.mainMenu?.items.compactMap{$0.submenu}.flatMap{$0.items}.first{$0.identifier?.rawValue=="wordLibrary"}
+                guard let templatesItem=templatesItem else {throw NSError(domain:"Missing template menu",code:2)}
+                try await waitFor("我的模板 menu ready"){templatesItem.isEnabled}
+                require(templatesItem.keyEquivalent=="t" && NSApp.sendAction(templatesItem.action!,to:templatesItem.target,from:templatesItem),"我的模板")
+                try await check("$('templateLibrary').open && !$('presetCommands').hidden")
+                _=try await js("$('presetStart').click();$('presetName').value='合成模板-'+Date.now();$('presetStore').click();return true")
+                try await check("!$('presetDialog').open && $('flash').textContent.includes('已存入')")
+                require(NSApp.sendAction(templatesItem.action!,to:templatesItem.target,from:templatesItem),"reopen templates")
+                try await check("$('templateLibrary').open && $('libraryRows').textContent.includes('合成模板-')")
+                _=try await js("$('libraryClose').click();return true")
+                print("Native template menu, isolated editor library write and read verified")
                 let startRect=window.frame
                 let fullHeight = #"""
                   getComputedStyle(document.documentElement).getPropertyValue('--top-height').trim()==='0px' &&

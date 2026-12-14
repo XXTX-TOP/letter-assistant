@@ -56,7 +56,7 @@ const assert=require('node:assert/strict');
   // Run a full six iterations per requested minute even if the host goes to sleep.
   const before=await heap(),time=Date.now(),cycles=minutes?Math.ceil(minutes*6):3;
   let maxBacking=0,maxP95=0;
-  let pass=0,high=0,base=0,edits=0,docs=0,peak=0;
+  let pass=0,high=0,base=0,edits=0,docs=0,peak=0,presetChecks=0;
   do{
    const start=Date.now();
    const sample=await page.evaluate(async round=>{
@@ -65,6 +65,12 @@ const assert=require('node:assert/strict');
     for(const [i,d] of window.cases.entries()){
      if(d.request)d.request.paper=round%2?'a4':'original';
      if(!projectUI.openDraft(d,true))throw Error('template load '+d.kind);
+     if(i===round%window.cases.length){
+      const file=templatePreset.create(projectUI.get(),'复用示例',{rows:true,organization:true});
+      const fresh=templatePreset.start(JSON.parse(JSON.stringify(file)));
+      if(fresh.kind!==d.kind||fresh.sheet?.photos?.length||fresh.sheet?.employee||fresh.daily?.total||fresh.number||fresh.attendees)
+       throw Error('previous instance leaked into template '+d.kind);
+     }
      const special=d.contract||d.sheet;
      const field=d.daily?document.querySelector('[data-daily="closed"]'):
       special?document.querySelector('[data-rich-path="'+Object.keys(d.marks)[0]+'"]'):$('docBody');
@@ -100,7 +106,7 @@ const assert=require('node:assert/strict');
     times.sort((a,b)=>a-b);
     return {edits:times.length,p95:+times[Math.ceil(times.length*.95)-1].toFixed(2),pages:counts,wordBytes};
    },pass);
-   edits+=sample.edits;docs+=sample.pages.length;pass++;
+   edits+=sample.edits;docs+=sample.pages.length;pass++;presetChecks++;
    const {usedSize,backingStorageSize}=await heap();
    // The JS heap alone misses ArrayBuffers. Allow the compressed ZIP members
    // plus small fixtures, but not another full copy of both uncompressed faces.
@@ -116,6 +122,6 @@ const assert=require('node:assert/strict');
    if(pass<=3||!(pass%10)||minutes===0)console.log(JSON.stringify({pass,elapsed:Date.now()-time,docs,usedSize,...sample,editsTotal:edits}));
    if(minutes)await wait(Math.max(0,start+Math.min(10000,minutes*60000-(pass-1)*10000)-Date.now()));
   }while(pass<cycles);
-  console.log(JSON.stringify({complete:true,elapsed:Date.now()-time,pass,edits,docs,base,peak,maxBacking,maxP95}));
+  console.log(JSON.stringify({complete:true,elapsed:Date.now()-time,pass,edits,docs,presetChecks,base,peak,maxBacking,maxP95}));
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
