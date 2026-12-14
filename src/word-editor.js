@@ -80,9 +80,10 @@ const wordSession=(()=>{
  }
  function reset(p){
   delete p.override;
-  for(const t of p.parts)if(t.kind==='text'){t.value=t.base;delete t.marks}
+  for(const t of p.parts)if(t.kind==='text'){t.value=t.base;delete t.marks;delete t.allocation}
   redraw(p);
  }
+ const replacement=makeWordReplacement({guard,inputFor});
  const selected=()=>{
   const q=$('wordSearch').value.trim().toLowerCase();
   return active.fields.filter(t=>(q||onlyChanges||section==='all'||t.p.group===section)&&(!onlyChanges||changedParagraph(t.p))&&(!q||t.label.toLowerCase().includes(q)||t.value.toLowerCase().includes(q)));
@@ -101,7 +102,10 @@ const wordSession=(()=>{
    const tag=make('span','tag');tag.setAttribute('aria-hidden','true');
    const revert=make('button','link','还原这段');revert.type='button';
    revert.onclick=()=>{reset(p);fields();updateDirty(p);refreshReview();wordView.focus(p)};
-   title.append(label,tag,revert);
+   const replace=make('button','link replaceSelected','只改选中内容');
+   replace.type='button';replace.onmousedown=e=>e.preventDefault();
+   replace.onclick=()=>replacement.open(input);
+   title.append(label,tag,replace,revert);
    input.richSource=t;input.id=id;input.rows=Math.max(1,Math.min(7,Math.ceil(t.value.length/26)));
    input.spellcheck=false;input.value=t.value;input.placeholder=t.p.cell&&!t.base?'空白单元格':'输入文字';
    input.maxLength=Math.max(t.base.length+1000,50000);
@@ -111,8 +115,10 @@ const wordSession=(()=>{
     el.classList.toggle('modified',modified);p.el.classList.toggle('changed',modified);
    };
    input.onfocus=()=>wordView.focus(p);
+   let priorRange;
+   input.onbeforeinput=()=>{priorRange=[input.selectionStart,input.selectionEnd]};
    input.oninput=()=>{
-    t.value=clean(input.value);
+    wordSource.editText(t,clean(input.value),priorRange);priorRange=null;
     wordView.drawText(t,true);mark();upcoming(p);
     if(input.scrollHeight>input.clientHeight+4&&input.rows<10)input.rows++;
     if($('follow').checked)wordView.focus(p);
@@ -182,7 +188,7 @@ const wordSession=(()=>{
  $('applyMarks').onclick=()=>{
   const {punct}=refreshReview();
   if(!punct.length||!confirm('仅调整 '+punct.length+' 段中的中文逗号、冒号、分号、问号或叹号，保留数字、网址和编号。继续吗？'))return;
-  for(const {t,value} of punct){if(t.marks)t.marks=textMarks.edit(t.marks,t.value,value);t.value=value;redraw(t.p)}
+  for(const {t,value} of punct){if(t.marks)t.marks=textMarks.edit(t.marks,t.value,value);wordSource.editText(t,value);redraw(t.p)}
   fields();updateDirty();refreshReview();wordView.focus(punct[0].t.p);notify('标点已更新。点“已改”逐段查看。');
  };
  $('readSample').onclick=()=>{if(guard())$('sampleFile').click()};
@@ -200,7 +206,7 @@ const wordSession=(()=>{
  };
  function clear(){
   formatUI.forget();personalFonts.close();
-  clearTimeout(timer);wordLetter.release(active);
+  replacement.clear();clearTimeout(timer);wordLetter.release(active);
   edits.clear();unsaved.clear();
   if(active?.wasDirty)window.webkit?.messageHandlers?.wordDirty?.postMessage(false);
   active=null;sample=null;
@@ -372,6 +378,6 @@ const wordSession=(()=>{
   if(!acceptsFiles(e))return;
   e.preventDefault();open(Array.from(e.dataTransfer.files));
  });
- return {open,saved,inputForIndex:i=>inputFor(active?.fields[i])};
+ return {open,saved,replace:replacement.open,inputForIndex:i=>inputFor(active?.fields[i])};
 })();
 function importFiles(files){return wordSession.open(files)}

@@ -51,6 +51,9 @@ def make():
     # Alternate prefixes and data descriptors must work.
     original = original.replace('xmlns:w=', 'xmlns:x=').replace('<w:', '<x:').replace('</w:', '</x:').replace(' w:', ' x:')
     write('sample.docx', {**items, part: original})
+    selection = '<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>处理</w:t></w:r>' \
+        '<w:r><w:rPr><w:u w:val="single"/></w:rPr><w:t>处理</w:t></w:r><w:r><w:t>✅</w:t></w:r></w:p>'
+    write('selection.docx',{**items,part:raw.replace('<w:body>','<w:body>'+selection,1)})
     write('compressed.docx', items)
     write('blocked.docx', {**items, 'word/vbaProject.bin': b'test marker'})
     write('locked.docx', {**items, 'word/settings.xml': '<w:settings xmlns:w="'+w[1:-1]+'"><w:documentProtection w:enforcement="1"/></w:settings>'})
@@ -96,6 +99,25 @@ def compare(before, after):
 
 
 def verify():
+    doc = compare('selection.docx','selection-done.docx')
+    p=next(p for p in doc.iter(w+'p') if '处理🌱' in ''.join(p.itertext()))
+    runs=list(p.iter(w+'r'))
+    assert ''.join(runs[0].itertext())==''
+    assert ''.join(runs[1].itertext())=='处理' and runs[1].find('.//'+w+'u') is not None
+    assert ''.join(runs[2].itertext())=='🌱'
+    doc = compare('compressed.docx','date-only.docx')
+    assert len(list(doc.iter(w+'drawing')))==4
+    with ZipFile(root/'compressed.docx') as original:
+        old=xml.fromstring(original.read(part))
+        original_paras=list(old.iter(w+'p'))
+        edited_paras=list(doc.iter(w+'p'))
+        assert len(original_paras)==len(edited_paras)
+        changes=[(a,b) for a,b in zip(original_paras,edited_paras) if xml.tostring(a)!=xml.tostring(b)]
+        assert len(changes)==1
+        a,b=changes[0]
+        assert ''.join(a.itertext()).replace('21日','22日')==''.join(b.itertext())
+        assert '2025年11月22日' in ''.join(b.itertext())
+        assert [xml.tostring(r) for r in a.iter(w+'rPr')]==[xml.tostring(r) for r in b.iter(w+'rPr')]
     doc = compare('sample.docx','edited.docx')
     ps=list(doc.find(w+'body').findall(w+'p'))
     assert len(ps)==6

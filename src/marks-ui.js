@@ -136,7 +136,7 @@ const formatUI=(()=>{
   if(color&&picker.value.toUpperCase()!=='#'+color)picker.value='#'+color;
   if(f?.preview){
    for(const el of preview.panel.children){
-    const cmd=el.dataset.action;
+    const cmd=el.dataset.action;if(cmd==='replace')continue;
     el.setAttribute('aria-pressed',String(cmd==='color'?color==='FF0000':cmd==='bold'?on(1):cmd==='underline'&&on(2)));
    }
   }
@@ -154,6 +154,7 @@ const formatUI=(()=>{
    forget();notify('请在左侧输入框或右侧预览中选中文字。');return;
   }
   const f=current,el=f.el,a=el.selectionStart,b=el.selectionEnd;
+  if(cmd==='replace'&&f.source)return wordSession.replace(el);
   if(cmd==='color'&&!/^[0-9A-F]{6}$/.test(value))return;
   if(cmd==='undo'||cmd==='redo'){
    const isUndo=cmd==='undo',step=(isUndo?undo:redo).pop();

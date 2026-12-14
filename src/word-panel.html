@@ -45,6 +45,16 @@
   <button id="changedOnly" type="button" aria-pressed="false">已改 0</button>
   <button id="revertDoc" class="link" disabled>全部还原</button>
  </div>
+ <button id="wordReplaceUndo" class="link" type="button" hidden>撤销上次选区修改</button>
+ <dialog id="wordReplace" aria-labelledby="wordReplaceTitle" aria-describedby="wordReplaceWhere">
+  <h2 id="wordReplaceTitle">只改选中内容</h2>
+  <p class="hint" id="wordReplaceWhere"></p>
+  <div class="field"><b>原文</b><div id="wordBefore"></div></div>
+  <label class="field"><span>改为</span><textarea rows="4" id="wordAfter"></textarea></label>
+  <div id="wordReplaceDelta" class="hint" role="status"></div>
+  <div class="hint">只修改这一次选中的文字。其他同名文字、附图和落款保持原样。</div>
+  <div class="replaceActions"><button type="button" id="wordReplaceCancel">取消</button><button type="button" class="primary" id="wordReplaceApply" disabled>确认替换</button></div>
+ </dialog>
  <div id="sourceList"></div>
  <div class="labelrow" id="wordNav" hidden><button id="previousFields">上一组</button><span id="wordRange"></span><button id="nextFields">下一组</button></div>
 </section>

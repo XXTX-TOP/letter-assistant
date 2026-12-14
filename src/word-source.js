@@ -198,20 +198,35 @@ const wordSource=(()=>{
  // Keep common prefix and suffix on their original styled runs. For same-length edits
  // (including batch punctuation), each character stays on its own original run.
  function distribute(t){
-  const a=t.base,b=t.value;
-  if(!t.units.length)return [b];
-  if(a===b)return t.units.map(u=>u.original);
+  if(!t.units.length)return [t.value];
+  if(t.base===t.value)return t.units.map(u=>u.original);
+  if(t.allocation?.value===t.value)return t.allocation.pieces;
+  return partition(t.base,t.value,t.units.map(u=>u.original));
+ }
+ // A known selection is unambiguous even if the adjacent run contains the
+ // same words. Preserve its exact boundaries across successive edits.
+ function editText(t,value,range){
+  if(t.value===value)return;
+  if(value===t.base||t.units.length<2||!range&&!t.allocation)delete t.allocation;
+  else t.allocation={value,pieces:partition(t.value,value,distribute(t),range)};
+  t.value=value;
+ }
+ function partition(a,b,pieces,range){
   let start=0,tail=0;
   const len=Math.min(a.length,b.length);
-  while(start<len&&a[start]===b[start])start++;
-  while(tail<len-start&&a[a.length-tail-1]===b[b.length-tail-1])tail++;
+  if(range&&b.startsWith(a.slice(0,range[0]))&&b.endsWith(a.slice(range[1]))&&b.length>=a.length-(range[1]-range[0])){
+   start=range[0];tail=a.length-range[1];
+  }else{
+   while(start<len&&a[start]===b[start])start++;
+   while(tail<len-start&&a[a.length-tail-1]===b[b.length-tail-1])tail++;
+  }
   if(start&&/[\ud800-\udbff]/.test(a[start-1]))start--;
   if(tail&&/[\udc00-\udfff]/.test(a[a.length-tail]))tail--;
   let index=0,last=0;
-  return t.units.map((u,i)=>{
-   index+=u.original.length;
+  return pieces.map((piece,i)=>{
+   index+=piece.length;
    let end=index;
-   if(i===t.units.length-1)end=b.length;
+   if(i===pieces.length-1)end=b.length;
    else if(index<=start)end=index;
    else if(index>=a.length-tail)end=index+b.length-a.length;
    else end=Math.min(index,b.length-tail);
@@ -301,5 +316,5 @@ const wordSource=(()=>{
    }
   });
  }
- return {open,save,distribute,titleLevel,signDate,closing};
+ return {open,save,distribute,editText,titleLevel,signDate,closing};
 })();

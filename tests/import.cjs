@@ -42,6 +42,28 @@ const {render}=require('../src/engine.cjs');
   };
   await p.fill('#subject','保留原草稿');
   await p.fill('#body','保留旧正文');
+  // Remove exactly the first of two identical strings with different fonts.
+  await open('selection.docx');
+  const entry=p.locator('#sourceList .sourceField').filter({has:p.locator('textarea')}).first();
+  await p.fill('#wordSearch','处理处理');
+  const selectPart=async(start,end)=>{
+   await entry.locator('textarea').evaluate((el,[a,b])=>{el.focus();el.setSelectionRange(a,b)},[start,end]);
+   await entry.locator('.replaceSelected').click();
+   await p.waitForSelector('#wordReplace[open]');
+  };
+  await selectPart(0,2);await p.fill('#wordAfter','');await p.click('#wordReplaceApply');
+  assert.equal(await entry.locator('textarea').inputValue(),'处理✅');
+  await selectPart(2,3);await p.fill('#wordAfter','🌱');await p.click('#wordReplaceApply');
+  assert.equal(await entry.locator('textarea').inputValue(),'处理🌱');
+  await save('selection-done.docx');
+  await open('compressed.docx');
+  await p.fill('#wordSearch','2025年11月21日');
+  assert.equal(await p.locator('#sourceList textarea').count(),1);
+  const sign=await entry.locator('textarea').inputValue(),dateAt=sign.indexOf('21日');
+  assert(dateAt>=0);
+  await selectPart(dateAt,dateAt+2);await p.fill('#wordAfter','22');await p.click('#wordReplaceApply');
+  assert.equal(await p.innerText('#changedOnly'),'已改 1');
+  await save('date-only.docx');
   await open('sample.docx');
   assert.ok(await p.isVisible('#wordPanel'));
   assert.equal(await p.locator('#wordPaper img').count(),1);

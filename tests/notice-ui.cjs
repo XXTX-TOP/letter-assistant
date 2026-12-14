@@ -65,6 +65,28 @@ const fs=require('node:fs/promises'),os=require('node:os');
   await p.setInputFiles('#inspectDoc',copy);
   assert.equal(await p.evaluate(async()=>(await wordSource.open($('inspectDoc').files[0])).fields.flatMap(t=>t.units)
     .filter(u=>u.style.color==='FF0000').map(u=>u.original).join('').split('核对现场').length-1),2);
+  // The second occurrence already has its own original bold, underline and color.
+  await drag('#wordPaper [data-ref]','核对现场',1);await mark('replace');
+  assert.equal(await p.textContent('#wordBefore'),'核对现场');
+  assert.match(await p.textContent('#wordReplaceWhere'),/约在第 .+ 页/);
+  await p.fill('#wordAfter','先不开工');
+  await p.keyboard.press('Escape');
+  assert((await p.textContent('#wordPaper')).includes('请核对现场，核对现场后反馈。'));
+  await drag('#wordPaper [data-ref]','核对现场',1);await mark('replace');
+  await p.fill('#wordAfter','核对交付标准');await shot('only-selected');
+  await p.click('#wordReplaceApply');
+  assert((await p.textContent('#wordPaper')).includes('请核对现场，核对交付标准后反馈。'));
+  const revised=await save('#saveWord','one-word-selection.docx');
+  await p.setInputFiles('#inspectDoc',revised);
+  const checked=await p.evaluate(async()=>{
+   const m=await wordSource.open($('inspectDoc').files[0]);
+   const t=m.fields.find(t=>t.value.includes('核对交付标准'));
+   return [t.value,t.units.filter(u=>u.style.bold&&u.style.underline&&u.style.color==='FF0000').map(u=>u.original).join('')];
+  });
+  assert.deepEqual(checked,['请核对现场，核对交付标准后反馈。','核对交付标准']);
+  await p.click('#wordReplaceUndo');
+  assert((await p.textContent('#wordPaper')).includes('请核对现场，核对现场后反馈。'));
+  await p.click('#revertDoc');
   console.log('Preview drag, repeated text, combined styles, original DOCX and revised copy verified.');
   await p.reload();await ready();
   for(const kind of ['对外通知','公告']){

@@ -4,7 +4,7 @@ function makePreviewSelection({accept,reset,command}){
  const paper=$('sheets'),imported=$('wordPaper'),bar=$('formatBar');
  const panel=document.createElement('div');
  panel.id='previewTools';panel.setAttribute('role','toolbar');panel.setAttribute('aria-label','预览文字格式');panel.hidden=true;
- for(const [cmd,text] of [['bold','加粗'],['color','标红'],['underline','下划线'],['clear','清除']]){
+ for(const [cmd,text] of [['replace','只改选中内容'],['bold','加粗'],['color','标红'],['underline','下划线'],['clear','清除']]){
   const b=document.createElement('button');b.type='button';b.dataset.action=cmd;b.textContent=text;
   b.onmousedown=e=>e.preventDefault();
   b.onclick=()=>command(cmd,cmd==='color'?'FF0000':undefined);panel.append(b);
@@ -102,6 +102,7 @@ function makePreviewSelection({accept,reset,command}){
   if(!hit||hit.a>=hit.b||!accept(hit)){
    reset();notify('请在同一个可编辑段落或单元格内选择文字。');return;
   }
+  panel.querySelector('[data-action="replace"]').hidden=!hit.el?.richSource;
   show(rect);
  }
  function dismiss(){panel.hidden=true}

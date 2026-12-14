@@ -1,4 +1,21 @@
 /* Original-file view, with the normal form kept intact underneath. */
+#wordReplace:not([open]),#wordReplaceUndo[hidden],#previewTools [hidden]{display:none}
+#wordReplace[open]{position:fixed;inset:0;margin:auto;width:min(480px,92vw);max-height:90vh;padding:22px;background:var(--pane);color:var(--text);border:1px solid var(--edge);border-radius:15px;box-shadow:0 18px 80px #0003;z-index:1100;overflow:auto;text-align:left}
+#wordReplace::backdrop{background:rgba(20,24,32,.36)}
+#wordReplace h2{margin:0 0 8px;font-size:18px}
+#wordReplace .hint{line-height:1.65;overflow-wrap:anywhere}
+#wordReplace .field{margin:14px 0 6px}
+#wordBefore{border-left:3px solid var(--wine);padding:10px 12px;background:var(--subtle);max-height:18vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+#wordAfter,#wordBefore{font-size:15px;line-height:1.7}
+#wordAfter{min-height:80px;height:115px;max-height:28vh}
+.replaceActions{display:flex;gap:10px;justify-content:flex-end;margin-top:14px}
+#wordReplaceUndo{font-size:13px}
+.sourceField .replaceSelected{flex:none;white-space:nowrap}
+.sourceField .replaceSelected+.link{margin-left:0;flex:none}
+.sourceField>div>label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#previewTools:not([hidden]){flex-wrap:wrap;max-width:calc(100vw - 12px)}
+#previewTools [data-action=replace]{font-weight:600;color:var(--wine)}
+
 #importWord{font-weight:600;color:var(--wine)}
 #importWord svg{color:var(--wine)}
 body.dragWord:after{content:'松开导入 Word · 原件保留';position:fixed;inset:12px;background:var(--pane);border:2px dashed var(--wine);color:var(--wine);font-weight:600;font-size:20px;display:grid;place-items:center;pointer-events:none;z-index:30;border-radius:12px}
