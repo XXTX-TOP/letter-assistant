@@ -2,12 +2,13 @@ import Cocoa
 import CryptoKit
 import Darwin
 
-// The updater uses only signed release metadata and the local GitHub CLI. It never
-// reads a token, accepts a URL from a document or runs installer scripts.
+// Both public HTTPS and the optional private-repository CLI use the same signed
+// metadata. No document or release manifest can supply an arbitrary download URL.
 struct MacRelease {
     static let bundleID = "com.xxtx.letter-assistant"
     static let name = "工作联系函助手.app"
     static let manifest = "LetterAssistant-Updates.json"
+    static let manifestLimit = 8192
     static let repository = "github.com/XXTX-TOP/letter-assistant"
     #if arch(arm64)
     static let cpu = "arm64"
@@ -18,8 +19,7 @@ struct MacRelease {
     #endif
 
     enum Problem: String, LocalizedError {
-        case cli = "自动更新需要已登录的 GitHub CLI。也可前往 GitHub 发布页下载对应芯片的安装包。"
-        case download = "未能下载正式版。请检查网络连接和 GitHub 登录状态，当前版本仍可离线使用。"
+        case download = "未能从 GitHub 下载正式版。请检查网络连接，或稍后从发布页下载。当前版本仍可离线使用。"
         case signature = "更新签名、版号或文件校验不符，已拒绝更新。"
         case package = "安装包与本机或当前应用不匹配，已保留现有版本。"
         case path = "请将助手放在“应用程序”目录并确认当前用户可以更新它。"
@@ -75,7 +75,7 @@ struct MacRelease {
         return try Self.version(current).lexicographicallyPrecedes(Self.version(index.version)) ? index : nil
     }
     func verified(_ folder: URL) throws -> Index {
-        guard let index = try check(Self.data(folder.appendingPathComponent(Self.manifest), maximum: 8192)),
+        guard let index = try check(Self.data(folder.appendingPathComponent(Self.manifest), maximum: Self.manifestLimit)),
               let asset = index.files[Self.cpu] else { throw Problem.signature }
         let bytes = try Self.data(folder.appendingPathComponent(index.package), maximum: asset.bytes)
         guard bytes.count == asset.bytes,
@@ -102,20 +102,101 @@ struct MacRelease {
         }
         guard process.terminationStatus == 0 else { throw error }
     }
-    func fetch() throws -> (URL, String)? {
+    // One transfer per session. Only the serial delegate queue mutates the result.
+    // The background caller reads it after completion and never on timeout.
+    private final class PublicDownload: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+        let maximum: Int
+        private let done = DispatchSemaphore(value: 0)
+        private var bytes = Data()
+        private var failure: Problem?
+        private var redirects = 0
+        init(maximum: Int) { self.maximum = maximum }
+
+        static func get(_ url: URL, _ maximum: Int, _ timeout: TimeInterval) throws -> Data {
+            let config = URLSessionConfiguration.ephemeral
+            config.urlCache = nil
+            config.urlCredentialStorage = nil
+            config.httpCookieStorage = nil
+            config.waitsForConnectivity = false
+            config.timeoutIntervalForRequest = min(15, timeout)
+            config.timeoutIntervalForResource = timeout
+            let result = PublicDownload(maximum: maximum)
+            let session = URLSession(configuration: config, delegate: result, delegateQueue: nil)
+            defer { session.invalidateAndCancel() }
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData,
+                                     timeoutInterval: config.timeoutIntervalForRequest)
+            request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+            session.dataTask(with: request).resume()
+            guard result.done.wait(timeout: .now() + timeout + 1) == .success else { throw Problem.download }
+            if let failure = result.failure { throw failure }
+            return result.bytes
+        }
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+            redirects += 1
+            completionHandler(redirects <= 5 && MacRelease.allowsRedirect(request.url) ? request : nil)
+        }
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                        completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void) {
+            if (response as? HTTPURLResponse)?.statusCode != 200 { failure = .download }
+            else if response.expectedContentLength > maximum { failure = .signature }
+            completionHandler(failure == nil ? .allow : .cancel)
+        }
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            guard data.count <= maximum - bytes.count else {
+                failure = .signature
+                dataTask.cancel()
+                return
+            }
+            bytes.append(data)
+        }
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            if error != nil && failure == nil { failure = .download }
+            done.signal()
+        }
+    }
+    static func allowsRedirect(_ url: URL?) -> Bool {
+        guard let url = url, url.scheme == "https", url.user == nil, url.password == nil,
+              url.port == nil || url.port == 443, let host = url.host?.lowercased() else { return false }
+        return ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com",
+                "github-releases.githubusercontent.com"].contains(host)
+    }
+    private static func privateDownload(_ file: URL, _ tag: String?, _ timeout: TimeInterval) throws {
+        guard let gh = ["/opt/homebrew/bin/gh","/usr/local/bin/gh"].first(where: FileManager.default.isExecutableFile(atPath:))
+        else { throw Problem.download }
+        try run(gh, ["release","download"] + (tag.map { [$0] } ?? []) +
+            ["--repo",repository,"--pattern",file.lastPathComponent,"--dir",file.deletingLastPathComponent().path],
+            timeout: timeout, error: .download)
+    }
+    func fetch(download: (URL, Int, TimeInterval) throws -> Data = PublicDownload.get,
+               fallback: (URL, String?, TimeInterval) throws -> Void = MacRelease.privateDownload) throws -> (URL, String)? {
         let fs = FileManager.default
-        guard let gh = ["/opt/homebrew/bin/gh","/usr/local/bin/gh"].first(where: fs.isExecutableFile(atPath:)) else { throw Problem.cli }
         let folder = fs.temporaryDirectory.appendingPathComponent("letter-update-"+UUID().uuidString)
         try fs.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions:0o700])
         var keep = false
         defer { if !keep { try? fs.removeItem(at: folder) } }
-        func get(_ name: String, tag: [String]) throws {
-            try Self.run(gh,["release","download"] + tag + ["--repo",Self.repository,"--pattern",name,"--dir",folder.path],
-                         timeout: tag.isEmpty ? 35 : 240, error: .download)
+        var useCLI = false
+        func get(_ name: String, maximum: Int, tag: String? = nil) throws {
+            let file = folder.appendingPathComponent(name)
+            let timeout: TimeInterval = tag == nil ? 35 : 240
+            if !useCLI {
+                let path = tag.map { "download/" + $0 } ?? "latest/download"
+                guard let url = URL(string: "https://\(Self.repository)/releases/\(path)/\(name)") else { throw Problem.signature }
+                do {
+                    let bytes = try download(url, maximum, timeout)
+                    try bytes.write(to: file, options: .withoutOverwriting)
+                    return
+                } catch Problem.download {
+                    // Only transport failures can select the legacy path, never a rejected release.
+                    useCLI = true
+                }
+            }
+            try fallback(file, tag, timeout)
         }
-        try get(Self.manifest, tag: [])
-        guard let index = try check(Self.data(folder.appendingPathComponent(Self.manifest), maximum: 8192)) else { return nil }
-        try get(index.package, tag: ["v"+index.version])
+        try get(Self.manifest, maximum: Self.manifestLimit)
+        guard let index = try check(Self.data(folder.appendingPathComponent(Self.manifest), maximum: Self.manifestLimit)),
+              let asset = index.files[Self.cpu] else { return nil }
+        try get(index.package, maximum: asset.bytes, tag: "v"+index.version)
         _ = try verified(folder)
         keep = true
         return (folder,index.version)
@@ -287,6 +368,7 @@ final class UpdateMenu: NSObject {
             if manual {show("请先安装应用",MacRelease.Problem.path.rawValue)};return
         }
         lastCheck = Date()
+        let startedEnabled = enabled
         busy = true
         status.title = "正在检查更新…"
         DispatchQueue.global(qos:.utility).async {
@@ -294,7 +376,7 @@ final class UpdateMenu: NSObject {
             DispatchQueue.main.async {
                 self.busy = false
                 self.status.title = "检查更新…"
-                if !manual && !self.enabled {
+                if startedEnabled && !self.enabled {
                     if case .success(let info?) = outcome { try? FileManager.default.removeItem(at:info.0) }
                     return
                 }

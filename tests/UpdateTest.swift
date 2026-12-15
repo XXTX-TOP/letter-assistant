@@ -12,9 +12,92 @@ import CryptoKit
         do {try check()} catch {return}
         throw TestFailure.failed("Accepted: "+name)
     }
+    static func signedEnvelope(_ key: Curve25519.Signing.PrivateKey, _ asset: [String:Any], _ version: String,
+                               cpu: String = MacRelease.cpu, app: String = MacRelease.bundleID, damage: Bool = false) throws -> Data {
+        let info:[String:Any] = ["schema":1,"version":version,"app":app,"files":[cpu:asset]]
+        let bytes = try JSONSerialization.data(withJSONObject:info)
+        var sig = try key.signature(for:bytes)
+        if damage {sig[0] ^= 1}
+        return try JSONSerialization.data(withJSONObject:["signature":sig.base64EncodedString(),"payload":bytes.base64EncodedString()])
+    }
+    // --offline needs neither a package nor a GitHub account. Both transports are simulated.
+    static func testDownloads() throws {
+        let fs = FileManager.default
+        let key = Curve25519.Signing.PrivateKey()
+        let release = MacRelease(installed: fs.temporaryDirectory, current: "1.0.0", publicKey: key.publicKey.rawRepresentation)
+        let data = Data(repeating: 42, count: 1_000_000)
+        let asset:[String:Any] = ["bytes":data.count,"sha256":SHA256.hash(data:data).map{String(format:"%02x",$0)}.joined()]
+        let signed = try signedEnvelope(key, asset, "1.0.1")
+        let package = "LetterAssistant-1.0.1-macOS-\(MacRelease.cpu).pkg"
+        let base = "https://github.com/XXTX-TOP/letter-assistant/releases/"
+        let indexURL = base + "latest/download/LetterAssistant-Updates.json"
+        let packageURL = base + "download/v1.0.1/" + package
+        var calls = [String]()
+        func publicFile(_ url: URL, _ maximum: Int, _ timeout: TimeInterval) throws -> Data {
+            calls.append(url.absoluteString)
+            let index = url.absoluteString == indexURL
+            try require(maximum == (index ? 8192 : data.count) && timeout == (index ? 35 : 240), "public limits")
+            return index ? signed : data
+        }
+        func legacy(_ file: URL, _ tag: String?, _ timeout: TimeInterval) throws {
+            calls.append("gh " + (tag ?? "latest"))
+            try require(file.lastPathComponent == (tag == nil ? MacRelease.manifest : package), "CLI filename")
+            try (tag == nil ? signed : data).write(to: file, options: .withoutOverwriting)
+        }
+        func checkResult(_ pair: (URL,String)?, _ expected: [String]) throws {
+            guard let (folder, version) = pair else { throw TestFailure.failed("missing download") }
+            defer { try? fs.removeItem(at: folder) }
+            try require(version == "1.0.1" && calls == expected, "download sequence \(calls)")
+            try require(try release.verified(folder).version == version, "verified download")
+            calls.removeAll()
+        }
+        try checkResult(release.fetch(download: publicFile, fallback: legacy), [indexURL, packageURL])
+        try checkResult(release.fetch(download: { url,_,_ in
+            calls.append(url.absoluteString)
+            throw MacRelease.Problem.download
+        }, fallback: legacy), [indexURL, "gh latest", "gh v1.0.1"])
+        try checkResult(release.fetch(download: { url,limit,timeout in
+            let value = try publicFile(url,limit,timeout)
+            if url.absoluteString == packageURL { throw MacRelease.Problem.download }
+            return value
+        }, fallback: legacy), [indexURL, packageURL, "gh v1.0.1"])
+        for version in ["1.0.0", "0.9.9"] {
+            let old = try signedEnvelope(key, asset, version)
+            try require(try release.fetch(download: { _,_,_ in old }, fallback: legacy) == nil, "no upgrade")
+        }
+        for invalid in [try signedEnvelope(key, asset, "1.0.1", damage: true),
+                        try signedEnvelope(key, asset, "1.0.1/.."), Data(repeating: 0, count: 8193)] {
+            try reject("public metadata") { _ = try release.fetch(download: { _,_,_ in invalid }, fallback: legacy) }
+        }
+        try reject("transfer size limit") {
+            _ = try release.fetch(download: { _,_,_ in throw MacRelease.Problem.signature }, fallback: legacy)
+        }
+        try reject("public hash") {
+            _ = try release.fetch(download: { url,_,_ in
+                url.absoluteString == indexURL ? signed : Data(repeating: 0, count: data.count)
+            }, fallback: legacy)
+        }
+        try require(calls.isEmpty, "verification failures must not invoke gh")
+        var temporary: URL?
+        try reject("offline") {
+            _ = try release.fetch(download: { _,_,_ in throw MacRelease.Problem.download }, fallback: { file,_,_ in
+                temporary = file.deletingLastPathComponent()
+                try signed.write(to: file)
+                throw MacRelease.Problem.download
+            })
+        }
+        try require(temporary.map { !fs.fileExists(atPath: $0.path) } == true, "failed transfer cleanup")
+        try require(MacRelease.allowsRedirect(URL(string:"https://release-assets.githubusercontent.com/a")), "release CDN")
+        for bad in ["http://github.com/a","https://github.com.example.org/a","https://user@github.com/a","https://github.com:444/a"] {
+            try require(!MacRelease.allowsRedirect(URL(string:bad)), "rejected redirect " + bad)
+        }
+        print("Checked public downloads, private fallback, signed version pinning, redirects and offline cleanup.")
+    }
     static func main() throws {
         let fs = FileManager.default
         let args = Array(CommandLine.arguments.dropFirst())
+        try testDownloads()
+        if args == ["--offline"] { return }
         guard let filename = args.first else {throw TestFailure.failed("Give a package path")}
         let file = URL(fileURLWithPath:filename).resolvingSymlinksInPath()
         let root = fs.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("letter-test-"+UUID().uuidString)
@@ -37,11 +120,7 @@ import CryptoKit
         let publicKey = key.publicKey.rawRepresentation
         let asset:[String:Any] = ["bytes":data.count,"sha256":SHA256.hash(data:data).map{String(format:"%02x",$0)}.joined()]
         func envelope(_ cpu:String=MacRelease.cpu, _ version:String?=nil, _ app:String=MacRelease.bundleID, damage:Bool=false) throws -> Data {
-            let info:[String:Any] = ["schema":1,"version":version ?? target,"app":app,"files":[cpu:asset]]
-            let bytes = try JSONSerialization.data(withJSONObject:info)
-            var sig = try key.signature(for:bytes)
-            if damage {sig[0] ^= 1}
-            return try JSONSerialization.data(withJSONObject:["signature":sig.base64EncodedString(),"payload":bytes.base64EncodedString()])
+            try signedEnvelope(key, asset, version ?? target, cpu: cpu, app: app, damage: damage)
         }
         func client(_ v:String,_ pub:Data=publicKey) -> MacRelease {
             MacRelease(installed:app,current:v,publicKey:pub)
@@ -124,7 +203,7 @@ import CryptoKit
                 try require(v == target,"download")
                 try require(try Data(contentsOf:f.appendingPathComponent(tag.package)) == data,"download bytes")
                 try require(try client(target,pub).fetch() == nil,"already latest")
-                print("Private release found and downloaded, matches local file byte for byte. Current app skips download.")
+                print("Downloaded release matches local file byte for byte. Current app skips download.")
             }
         }
     }
