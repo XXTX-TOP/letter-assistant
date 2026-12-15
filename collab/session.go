@@ -32,6 +32,11 @@ type connected struct {
 	err  error
 }
 
+type grant struct {
+	name string
+	last packet // Most recent accepted proposal metadata only, without document data.
+}
+
 type session struct {
 	media             bool
 	assets            map[string][]byte
@@ -48,7 +53,7 @@ type session struct {
 	networks          []network
 	stops             []stopper
 	invitations       map[string]invitation
-	grants            map[string]string
+	grants            map[string]grant
 	blocked           map[string]bool
 	links             map[string]*link
 	found             chan invitation
@@ -58,7 +63,6 @@ type session struct {
 	dialing           bool
 	redial            time.Time
 	lastVersionNotice time.Time
-	firstConnection   bool
 	people            []person
 	notified          bool
 	dirtyPresence     bool
@@ -70,9 +74,9 @@ type session struct {
 func newSession(ctx context.Context, device *identity, out func(event)) *session {
 	child, cancel := context.WithCancel(ctx)
 	return &session{ctx: child, cancel: cancel, device: device, emit: out,
-		invitations: map[string]invitation{}, grants: map[string]string{}, blocked: map[string]bool{},
+		invitations: map[string]invitation{}, grants: map[string]grant{}, blocked: map[string]bool{},
 		links: map[string]*link{}, found: make(chan invitation, 32), joined: make(chan connected),
-		inbox: make(chan incoming, 4), slots: make(chan struct{}, maxPending), firstConnection: true}
+		inbox: make(chan incoming, 4), slots: make(chan struct{}, maxPending)}
 }
 func (s *session) begin(cmd command) error {
 	if s.mode != "" {
@@ -269,7 +273,7 @@ func (s *session) admit(result connected) {
 			// local changes untouched and let the participant choose to exit.
 			if s.mode == "guest" {
 				s.lookingFor = ""
-				if s.firstConnection {
+				if s.confirmed == nil {
 					s.mode = "browse"
 					s.room = ""
 				}
@@ -282,7 +286,7 @@ func (s *session) admit(result connected) {
 			return
 		}
 		if s.mode == "guest" && result.room == s.room {
-			if s.firstConnection {
+			if s.confirmed == nil {
 				s.mode = "browse"
 				s.room = ""
 				s.lookingFor = ""
@@ -307,7 +311,7 @@ func (s *session) admit(result connected) {
 	s.links[p.id] = p
 	go p.writeLoop()
 	go p.readLoop(s.ctx, s.inbox)
-	if s.grants[p.peer.ID] == p.peer.Name {
+	if s.grants[p.peer.ID].name == p.peer.Name {
 		p.resuming = true
 		if !s.confirm(p, p.code) {
 			s.drop(p, false)
@@ -345,7 +349,9 @@ func (s *session) activate(p *link) {
 			return
 		}
 	}
-	s.grants[p.peer.ID] = p.peer.Name
+	if !p.resuming {
+		s.grants[p.peer.ID] = grant{name: p.peer.Name}
+	}
 	p.active.Store(true)
 	if !s.me.Host {
 		s.remoteName = p.peer.Name
@@ -353,6 +359,9 @@ func (s *session) activate(p *link) {
 		if s.confirmed != nil {
 			msg.Base = s.rev
 			msg.Hash = s.confirmed.hash
+			if p.resuming && s.inFlight != nil {
+				msg.Token = s.inFlight.token
+			}
 		}
 		if p.send(msg) != nil {
 			p.close()
@@ -375,11 +384,11 @@ func (s *session) drop(p *link, revoke bool) {
 		s.presence()
 	} else {
 		s.people = nil
-		if s.firstConnection && s.working == nil {
+		if s.confirmed == nil {
 			s.mode = "browse"
 			s.lookingFor = ""
 			s.room = ""
-			s.grants = map[string]string{}
+			s.grants = map[string]grant{}
 		} else if revoke {
 			s.lookingFor = ""
 		}
@@ -475,7 +484,9 @@ func (s *session) tick(now time.Time) {
 			s.drop(p, false)
 		}
 	}
-	if s.mode == "guest" && s.lookingFor != "" && !s.firstConnection && len(s.links) == 0 && !s.dialing && !now.Before(s.redial) {
+	// A verified snapshot can arrive just before a disconnect loses "ready".
+	// It already pins this replica to its room, even before the first display.
+	if s.mode == "guest" && s.lookingFor != "" && s.confirmed != nil && len(s.links) == 0 && !s.dialing && !now.Before(s.redial) {
 		if i, ok := s.invitations[s.lookingFor]; ok {
 			s.dial(i)
 		}

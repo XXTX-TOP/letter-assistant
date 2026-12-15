@@ -229,6 +229,11 @@ func (s *session) flush() error {
 		return s.commit(msg, s.working, s.me)
 	}
 	if e := p.send(msg); e != nil {
+		if errors.Is(e, errClosed) {
+			// The reader will deliver any final acknowledgements and the drop.
+			// Keep this valid local edit for the next sync instead of ending the session.
+			return nil
+		}
 		return e
 	}
 	s.inFlight = &proposal{msg.Token, s.working}
@@ -270,6 +275,11 @@ func (s *session) commit(msg packet, next *document, actor person) error {
 	if e := s.record(next, m, actor.ID == s.me.ID); e != nil {
 		return e
 	}
+	if g, ok := s.grants[actor.ID]; ok && g.name == actor.Name {
+		g.last = m
+		g.last.Data = nil
+		s.grants[actor.ID] = g
+	}
 	s.broadcast(m)
 	if !same(s.working, before) {
 		s.display()
@@ -284,7 +294,9 @@ func (s *session) serve(p *link, m packet) error {
 		return p.send(packet{Type: "media-required"})
 	}
 	sent := false
-	if m.Base > 0 && validHex(m.Hash, 64) && s.grants[p.peer.ID] == p.peer.Name && p.resuming {
+	snapshot := packet{Type: "snapshot", Rev: s.rev, Hash: s.confirmed.hash, Data: s.confirmed.raw}
+	g := s.grants[p.peer.ID]
+	if m.Base > 0 && validHex(m.Hash, 64) && g.name == p.peer.Name && p.resuming {
 		if recent, ok := s.history.since(m.Base, m.Hash, s.rev, s.confirmed.hash); ok {
 			for _, diff := range recent {
 				if e := p.send(diff); e != nil {
@@ -292,10 +304,15 @@ func (s *session) serve(p *link, m packet) error {
 				}
 			}
 			sent = true
+		} else if last := g.last; m.Token != "" && m.Token == last.Token && m.Base == last.Base && m.Hash == last.Hash {
+			// The replay window has expired. Return only this authenticated
+			// device's missing receipt alongside the current full snapshot.
+			snapshot.Token, snapshot.Base, snapshot.Result = last.Token, last.Base, last.Result
+			snapshot.Actor, snapshot.Time = last.Actor, last.Time
 		}
 	}
 	if !sent {
-		if e := p.send(packet{Type: "snapshot", Rev: s.rev, Hash: s.confirmed.hash, Data: s.confirmed.raw}); e != nil {
+		if e := p.send(snapshot); e != nil {
 			return e
 		}
 	}
@@ -357,6 +374,24 @@ func (s *session) acceptSnapshot(m packet) error {
 	if next.attach.layout != "" && !s.media || s.confirmed != nil && s.confirmed.attach.layout != next.attach.layout {
 		return errAttachment
 	}
+	if m.Token != "" {
+		if s.confirmed == nil || s.inFlight == nil || m.Token != s.inFlight.token || m.Base != s.rev || m.Rev <= m.Base ||
+			m.Result != s.inFlight.sent.hash || m.Actor == nil || m.Actor.ID != s.me.ID || m.Actor.Name != s.me.Name || m.Actor.Host ||
+			next.kind != s.confirmed.kind || m.Rev == m.Base+1 && next.hash != m.Result {
+			return errProtocol
+		}
+		// The original delta was retained locally. Rebuild the missing change
+		// with its actual author and time, then merge only subsequent typing.
+		data, err := delta(s.confirmed, s.inFlight.sent)
+		if err != nil {
+			return err
+		}
+		ack := packet{Type: "change", Base: m.Base, Rev: m.Base + 1, Hash: s.confirmed.hash, Result: m.Result,
+			Actor: m.Actor, Time: m.Time, Token: m.Token, Data: data}
+		if err := s.record(s.inFlight.sent, ack, true); err != nil {
+			return err
+		}
+	}
 	if s.confirmed == nil {
 		s.startDocument(next, m.Rev)
 		return nil
@@ -406,7 +441,6 @@ func (s *session) guestPacket(p *link, m packet) error {
 			return errProtocol
 		}
 		p.ready = true
-		s.firstConnection = false
 		s.inFlight = nil
 		s.display()
 		s.status()

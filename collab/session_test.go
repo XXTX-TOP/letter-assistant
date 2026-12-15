@@ -237,6 +237,110 @@ func TestExpiredAndNearbyRooms(t *testing.T) {
 		t.Fatal("Arbitrary dialing")
 	}
 }
+
+func TestDisconnectBetweenSnapshotAndReady(t *testing.T) {
+	a := desktop(t, synthetic(t, "报告", "首次同步", nil))
+	b := desktop(t, nil)
+	x, y := linkUp(t, a, b)
+	if !a.confirm(x, x.code) || !b.confirm(y, y.code) {
+		t.Fatal("confirmation rejected")
+	}
+	drive(t, a, b, func() bool { return b.confirmed != nil })
+	if y.ready || b.displayed != nil {
+		t.Fatal("displayed an unfinished sync")
+	}
+	a.drop(x, false)
+	b.drop(y, false)
+	// Losing the first ready frame and a subsequent dial must not strand the
+	// guest or permit selecting a different room with this document as base.
+	b.admit(connected{room: b.room, err: errClosed})
+	if b.mode != "guest" || b.lookingFor != a.room+"."+tag(a.room, a.me.ID) || b.redial.IsZero() {
+		t.Fatal("lost the verified room after a failed redial")
+	}
+	u, v := linkUp(t, a, b)
+	drive(t, a, b, func() bool { return u.ready && v.ready && same(a.confirmed, b.displayed) })
+}
+
+func TestEditWhileSocketDropIsQueued(t *testing.T) {
+	a := desktop(t, synthetic(t, "报告", "原稿", nil))
+	b := desktop(t, nil)
+	_, y := paired(t, a, b)
+	y.close() // The writer has closed before the actor consumes the read error.
+	b.change(t, "body", "保留本机输入")
+	drive(t, a, b, func() bool { return len(a.links) == 0 && len(b.links) == 0 })
+	if b.inFlight != nil || b.working.fields["body"] != "保留本机输入" || same(b.working, b.confirmed) {
+		t.Fatal("unsent edit was discarded or treated as acknowledged")
+	}
+	u, v := linkUp(t, a, b)
+	drive(t, a, b, func() bool {
+		return u.ready && v.ready && a.rev == 2 && same(a.confirmed, b.confirmed) && b.inFlight == nil
+	})
+	if a.confirmed.fields["body"] != "保留本机输入" {
+		t.Fatal("lost the offline edit")
+	}
+}
+
+func TestSnapshotAfterUncertainProposal(t *testing.T) {
+	for _, accepted := range []bool{false, true} {
+		a := desktop(t, synthetic(t, "报告", "原稿", nil))
+		b := desktop(t, nil)
+		x, y := paired(t, a, b)
+		b.change(t, "body", "原稿甲")
+		token := b.inFlight.token
+		if accepted {
+			if next(t, a).Type != "proposal" || a.rev != 2 || a.grants[b.me.ID].last.Data != nil {
+				t.Fatal("missing commit or retained proposal body")
+			}
+		}
+		// Drop the connection before the guest can see an acknowledgement.
+		a.drop(x, false)
+		b.drop(y, false)
+		b.change(t, "body", "原稿甲乙")
+		for i := 1; i <= 65; i++ { // Exceed the incremental replay window.
+			a.change(t, "title", strings.Repeat("新", i))
+		}
+		rev := a.rev
+		u, v := linkUp(t, a, b)
+		drive(t, a, b, func() bool {
+			return u.ready && v.ready && a.rev == rev+1 && same(a.confirmed, b.confirmed) && b.inFlight == nil
+		})
+		if a.confirmed.fields["body"] != "原稿甲乙" || a.confirmed.fields["title"] != strings.Repeat("新", 65) || len(b.conflicts) != 0 {
+			t.Fatalf("duplicated or lost typing (accepted=%v): %s", accepted, a.confirmed.raw)
+		}
+		items := b.history.items
+		if accepted {
+			if len(items) != 2 || items[0].token != token || items[0].actor.ID != b.me.ID || items[0].last != 2 ||
+				!items[0].when.Equal(a.history.items[0].when) || items[1].first != rev+1 {
+				t.Fatal("the lost receipt did not restore the original author, time and revisions")
+			}
+		} else if len(items) != 1 || items[0].token == token || items[0].first != rev+1 {
+			t.Fatal("attributed an unaccepted proposal to the guest")
+		}
+	}
+}
+
+func TestSnapshotRejectsMismatchedReceipt(t *testing.T) {
+	b := desktop(t, nil)
+	base := synthetic(t, "报告", "初稿", nil)
+	sent := altered(t, base, "body", "初稿甲")
+	b.startDocument(base, 1)
+	b.working = sent
+	b.inFlight = &proposal{randomHex(16), sent}
+	other := person{ID: randomHex(32), Name: b.me.Name}
+	m := packet{Type: "snapshot", Rev: 66, Base: 1, Hash: sent.hash, Result: sent.hash, Data: sent.raw,
+		Actor: &other, Time: time.Now().UnixMilli(), Token: b.inFlight.token}
+	if b.acceptSnapshot(m) == nil {
+		t.Fatal("accepted another device's receipt")
+	}
+	m.Actor, m.Token = &b.me, randomHex(16)
+	if b.acceptSnapshot(m) == nil {
+		t.Fatal("accepted an unrelated proposal's receipt")
+	}
+	if b.rev != 1 || b.confirmed != base || b.working != sent || b.inFlight == nil || len(b.history.items) != 0 {
+		t.Fatal("a rejected receipt changed the local document or its history")
+	}
+}
+
 func TestPipelinedEditsAndLatency(t *testing.T) {
 	body := strings.Repeat("测试场地：完成数据复查。\n", 1800)
 	a := desktop(t, synthetic(t, "通知", body, nil))

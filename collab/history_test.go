@@ -71,6 +71,13 @@ func TestInverseHistoryGroupingAndGaps(t *testing.T) {
 		t.Fatal("snapshot discontinuity")
 	}
 	check(latest)
+	// Unobserved revisions can also have returned to exactly the same text.
+	// Do not claim the next edit was part of the earlier typing burst.
+	again := altered(t, latest, "date", "2026-02-03")
+	addAudit(t, &j, latest, again, "A", "after-revert", 93)
+	if len(j.items) != 4 || j.items[3].first != 94 {
+		t.Fatal("grouped edits across a gap with an identical snapshot hash")
+	}
 	j.items[0].reverse[0].Text.Insert = "损坏"
 	if _, _, e := j.undo("two", "A", latest); e == nil {
 		t.Fatal("accepted unverified inverse")

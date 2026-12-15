@@ -90,7 +90,7 @@ func (j *journal) add(from, to *document, msg packet, ts time.Time) historyItem 
 			extra := 3 * len(j.tail.raw)
 			prev.cost += extra
 			j.size += extra
-		} else if prev.actor.ID == item.actor.ID && len(prev.reverse) == 1 && len(paths) == 1 && slices.Equal(prev.reverse[0].Path, paths[0].Path) &&
+		} else if prev.last == msg.Base && prev.actor.ID == item.actor.ID && len(prev.reverse) == 1 && len(paths) == 1 && slices.Equal(prev.reverse[0].Path, paths[0].Path) &&
 			ts.Sub(prev.when) >= 0 && ts.Sub(prev.when) < 20*time.Second && ts.Sub(prev.at) < 2*time.Minute {
 			item.at = prev.at
 			item.first = prev.first
