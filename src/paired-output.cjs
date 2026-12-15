@@ -4,7 +4,8 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const {createHash}=require('node:crypto');
-const {esc,levels}=require('./letter.js');
+const {esc,levels,picDimensions}=require('./letter.js');
+const layout=require('./layout.js');
 
 function requireValue(ok,field){
   if(!ok)throw Error('成品复核失败，请核对'+field);
@@ -80,6 +81,29 @@ function inspectNotice(files,m,draft){
     }
   }
   check(links.size===used.size&&!unused.size);
+}
+
+// Check every placement, even when several drawings reuse one media part.
+// A correct PNG alone cannot prove that the photo is visible or at its intended size.
+function inspectLetterLayout(xml,d){
+  const g=layout.page(d);
+  const page='<w:pgSz w:w="'+g.w+'" w:h="'+g.h+'"/><w:pgMar w:top="'+g.t+'" w:right="'+g.r+
+    '" w:bottom="'+g.b+'" w:left="'+g.l+'" w:header="'+g.header+'" w:footer="'+g.footer+'" w:gutter="0"/>';
+  requireValue(xml.includes(page)&&['sectPr','pgSz','pgMar'].every(k=>xml.split('<w:'+k).length===2),'模板纸张和页边距');
+  const sizes=[[1027430,295910]];
+  for(const block of d.blocks)for(const pic of block.pics)
+    sizes.push(picDimensions(block,pic,g).map(v=>Math.round(v*12700)));
+  const drawings=xml.match(/<w:drawing>[\s\S]*?<\/w:drawing>/g)||[],ids=new Set();
+  requireValue(drawings.length===sizes.length&&!/<w:(?:vanish|webHidden)\b/.test(xml),'图片位置或隐藏内容');
+  for(const [i,block] of drawings.entries()){
+    const [x,y]=sizes[i],dims=' cx="'+x+'" cy="'+y+'"/>';
+    const id=block.match(/<wp:docPr id="(\d+)"/)?.[1];
+    requireValue(x>0&&y>0&&id&&!ids.has(id)&&block.startsWith('<w:drawing><wp:inline ')&&
+      block.includes('<wp:extent'+dims)&&block.includes('<a:ext'+dims)&&
+      !/\bhidden="(?:1|true|on)"|r:link=|<a:(?:srcRect|alpha\w*)\b/.test(block)&&
+      (i===0||!block.includes('<asvg:svgBlip')),'图片位置、尺寸或可见性');
+    ids.add(id);
+  }
 }
 
 // This gate consumes only the writer's own XML, never arbitrary imported XML.
@@ -166,6 +190,7 @@ function inspect(entries,m,draft){
   for(const line of m.attachments)expect(line,'附件顺序');
   expect(m.sign.join('\n'),'落款和日期');
   requireValue(paragraphs.next().done&&blips.next().done,'文末多余内容');
+  inspectLetterLayout(xml,draft||m);
 }
 
 function emptyTarget(dir){

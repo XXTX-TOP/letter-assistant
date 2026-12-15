@@ -998,6 +998,35 @@ def verify_fonts(d, doc):
             raise ValueError("精简字库与发行字库按实际文稿重建的结果不符")
 
 
+def _letter_width(d, body, w, require):
+    """Use the product's own page profiles, never a path supplied by a draft."""
+    sections = list(body.iter(w+"sectPr"))
+    require(len(sections) == 1 and len(sections[0].findall(w+"pgSz")) == 1
+            and len(sections[0].findall(w+"pgMar")) == 1, "模板分节或纸张")
+    size, margins = sections[0].find(w+"pgSz"), sections[0].find(w+"pgMar")
+    template = d.get("template", "legacy")
+    if template == "legacy":
+        # Older drafts do not identify a named template. Do not impose a newer profile.
+        width = int(size.get(w+"w", "0")) - int(margins.get(w+"left", "0")) - int(margins.get(w+"right", "0"))
+        require(0 < width <= 31680, "旧版正文宽度")
+        return width
+    script = Path(__file__).resolve()
+    cloud = script.parents[1] / "engine"
+    base = cloud if cloud.exists() else script.parents[3]
+    rules = json.loads((base/"src/print-rules.json").read_text(encoding="utf-8"))["page"]
+    require(isinstance(template, str) and template in rules, "模板名称")
+    profile = rules[template]
+    mode, footer = profile["mode"], profile["footerMode"]
+    require(d["mode"] == mode and d.get("footerMode") == footer, "模板收发文或页脚设置")
+    width, height = (11906, 16838) if mode == "both" else (11900, 16840)
+    expected = dict(top=851, bottom=816 if footer == "classic" else 709, gutter=0, header=profile["header"],
+                    left=profile["l"], right=profile["r"], footer={"standard":510,"high":992,"classic":799}[footer])
+    require(size.get(w+"w") == str(width) and size.get(w+"h") == str(height)
+            and size.get(w+"orient", "portrait") == "portrait"
+            and all(margins.get(w+k) == str(v) for k,v in expected.items()), "模板纸张和页边距")
+    return width - expected["left"] - expected["right"]
+
+
 def verify_letter(d, doc, root):
     """Compare the actual Word field positions, including repeated text and drawings."""
     from base64 import b64decode
@@ -1007,6 +1036,8 @@ def verify_letter(d, doc, root):
     r = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
     a = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
     svg = "{http://schemas.microsoft.com/office/drawing/2016/SVG/main}"
+    wp = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}"
+    pic = "{http://schemas.openxmlformats.org/drawingml/2006/picture}"
     body = root.find(w+"body")
     parts = iter(body)
     rels = ET.fromstring(doc.read("word/_rels/document.xml.rels"))
@@ -1054,10 +1085,32 @@ def verify_letter(d, doc, root):
         require(rel is not None and rel.get("Type") == r[1:-1]+"/"+kind and not rel.get("TargetMode"), name)
         return "word/"+rel.get("Target", "")
 
-    def pictures(p, photos, name):
-        drawings = list(p.iter(a+"blip"))
+    drawing_ids = set()
+
+    def pictures(p, photos, name, point=False):
+        drawings = p.findall(w+"r/"+w+"drawing/"+wp+"inline")
         require(len(drawings) == len(photos), name+"数量")
-        for blip, photo in zip(drawings, photos):
+        for drawing, photo in zip(drawings, photos):
+            props = drawing.find(wp+"docPr")
+            ident = props.get("id") if props is not None else None
+            require(ident and ident not in drawing_ids, name+"图片位置编号")
+            drawing_ids.add(ident)
+            payload = drawing.find(a+"graphic/"+a+"graphicData/"+pic+"pic")
+            require(payload is not None, name+"图片位置")
+            blip = payload.find(pic+"blipFill/"+a+"blip")
+            require(blip is not None and blip.get(r+"link") is None
+                    and not any(e.get("hidden") in ("1","true","on") or e.tag == a+"srcRect"
+                                or e.tag.startswith(a+"alpha") for e in drawing.iter()), name+"图片可见性")
+            x, y = 1027430, 295910
+            if photo is not None:
+                require(all(type(photo.get(k)) is int and 0 < photo[k] <= 60000 for k in ("w", "h")), name+"草稿图片尺寸")
+                pair = len(photos) == 2
+                available = (width/20 - (16 if point else 0) - (6 if pair else 0)) / len(photos)
+                scale = min(available/photo["w"], (188 if point else 244 if pair else 345)/photo["h"])
+                x,y = (int(photo[k]*scale*12700+0.5) for k in ("w","h"))
+            for extent in (drawing.find(wp+"extent"), payload.find(pic+"spPr/"+a+"xfrm/"+a+"ext")):
+                require(extent is not None and x > 0 and y > 0 and extent.get("cx") == str(x)
+                        and extent.get("cy") == str(y), name+"图片尺寸")
             part = target(blip.get(r+"embed"), "image", name)
             require(re.fullmatch(r"word/media/image[0-9]+\.(jpeg|png)", part), name+"引用")
             used.add(part)
@@ -1070,7 +1123,6 @@ def verify_letter(d, doc, root):
                 used.add(path)
                 require(sha256(doc.read(path)).hexdigest() == "9b5a4459ebb95c732ac9156462347ecf832ee95117ac2f6c2c98d761382c790a", "矢量标识")
             else:
-                require(all(type(photo.get(k)) is int and 0 < photo[k] <= 60000 for k in ("w", "h")), name+"草稿图片尺寸")
                 prefix, encoded = photo["url"].split(",", 1)
                 require(prefix == "data:image/"+part.rsplit(".", 1)[1]+";base64" and
                         not list(blip.iter(svg+"svgBlip")) and data == b64decode(encoded+"="*(-len(encoded)%4), validate=True),
@@ -1081,6 +1133,8 @@ def verify_letter(d, doc, root):
             d.get("mode") in ("both", "one") and d.get("salute") in ("auto", "zhi", "colon") and
             d.get("level") in ("加急", "紧急", "普通"), "草稿版本或函件选项")
     require(len(links) == len(rels), "重复的部件关系")
+    width = _letter_width(d, body, w, require)
+    require(not any(e.tag in (w+"vanish", w+"webHidden") for e in body.iter()), "隐藏内容")
     require(all(c.tag in (w+"pPr",w+"r") for p in body.iter(w+"p") for c in p), "段落结构")
     issue = date.fromisoformat(d["date"])
     signed = date.fromisoformat(d["signDate"])
@@ -1126,9 +1180,10 @@ def verify_letter(d, doc, root):
             rows.extend([[["问题："+clean(block["problem"])]],[["建议："+clean(block["advice"])]]])
             grid = table(rows, name+"点位表")
             if pics:
-                pictures(grid[2][0][0], pics, name)
+                pictures(grid[2][0][0], pics, name, point=True)
     require(used == {n for n in doc.namelist() if n.startswith("word/media/")} and
-            len(list(body.iter(a+"blip"))) == 1+sum(len(b["pics"]) for b in d["blocks"]), "图片资源或位置")
+            len(list(body.iter(w+"drawing"))) == len(list(body.iter(a+"blip"))) ==
+            1+sum(len(b["pics"]) for b in d["blocks"]), "图片资源或位置")
     closing = one(d["closing"])
     if closing and content[-1] != closing:
         paragraph(closing, "结语")
@@ -1152,7 +1207,23 @@ def verify_letter(d, doc, root):
 
 
 def verify(folder):
-    d = json.loads((folder / "draft.json").read_text(encoding="utf-8"))
+    # Silently selecting the last value would certify an ambiguous draft.
+    # Do not put user-supplied field names or values in error messages.
+    def unique(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            raise ValueError("草稿含重复字段，请重新保存")
+        return obj
+
+    def finite(value):
+        from math import isfinite
+        number = float(value)
+        if not isfinite(number):
+            raise ValueError("草稿含无效数字，请重新保存")
+        return number
+
+    d = json.loads((folder / "draft.json").read_text(encoding="utf-8"),
+                   object_pairs_hook=unique, parse_constant=finite, parse_float=finite)
     with ZipFile(folder / "letter.docx") as doc:
         if len(set(doc.namelist())) != len(doc.namelist()) or doc.testzip():
             raise ValueError("DOCX 校验失败")
