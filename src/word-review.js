@@ -1,24 +1,31 @@
 // Conservative rules for property letters. Diagnostics are read-only; any fix is explicit.
 const wordReview=(()=>{
- const standard={font:'仿宋_GB2312',size:14,line:520,rule:'exact',indent:560,chars:''};
+ const standard={font:'仿宋_GB2312',size:14,line:520,rule:'exact',indent:560,chars:'',align:'both',before:0,after:0,keepNext:false,keepLines:false,widow:true};
  function compatible(s){
   return !!(s&&typeof s.font==='string'&&typeof s.chars==='string'&&Number.isFinite(s.size)&&/^[\u3400-\u9fffA-Za-z0-9_ .()（）-]{1,64}$/.test(s.font)&&
    s.size>=5&&s.size<=48&&Number.isInteger(s.size*2)&&
    ['atLeast','exact','auto'].includes(s.rule)&&Number.isInteger(s.line)&&
    (s.line===0||s.line>=(s.rule==='auto'?120:s.size*20)&&s.line<=2000)&&
    Number.isInteger(s.indent)&&s.indent>=0&&s.indent<=2880&&
-   (s.chars===''||/^\d{1,4}$/.test(s.chars)&&+s.chars<=600));
+   (s.chars===''||/^\d{1,4}$/.test(s.chars)&&+s.chars<=600)&&
+   (!s.align||['left','right','center','both','distribute'].includes(s.align))&&
+   (!s.before||Number.isInteger(s.before)&&s.before>=0&&s.before<=6000)&&
+   (!s.after||Number.isInteger(s.after)&&s.after>=0&&s.after<=6000)&&
+   (s.keepNext==null||typeof s.keepNext==='boolean')&&(s.keepLines==null||typeof s.keepLines==='boolean')&&
+   (s.widow==null||typeof s.widow==='boolean'));
  }
  // Portable styles are data only. Never import markup, file paths, document
  // content, script or arbitrary keys from a Word inspector export.
  function styleSample(value){
   if(!compatible(value))return null;
-  const {font,size,line,rule,indent,chars}=value;
-  return {format:'letter-body-style/1',style:{font,size,line,rule,indent,chars}};
+  const {font,size,line,rule,indent,chars,align='left',before=0,after=0,keepNext=false,keepLines=false,widow=true}=value;
+  return {format:'letter-body-style/1',style:{font,size,line,rule,indent,chars,align,before,after,keepNext,keepLines,widow}};
  }
  function mismatch(a,b){
   const indent=s=>s.chars!==''?+s.chars:s.size?Math.round(s.indent*5/s.size):s.indent;
-  return a.font!==b.font||a.size!==b.size||b.line&&(a.line!==b.line||a.rule!==b.rule)||indent(a)!==indent(b);
+  return a.font!==b.font||a.size!==b.size||b.line&&(a.line!==b.line||a.rule!==b.rule)||indent(a)!==indent(b)||
+   (a.align||'left')!==(b.align||'left')||((a.before||0)!==(b.before||0))||((a.after||0)!==(b.after||0))||
+   !!a.keepNext!==!!(b.keepNext)||!!a.keepLines!==!!(b.keepLines)||!!a.widow!==!!(b.widow);
  }
  function punctuation(s){
   // Neither change Latin text nor reinterpret dots, ranges, URLs, number/time punctuation or identifiers.

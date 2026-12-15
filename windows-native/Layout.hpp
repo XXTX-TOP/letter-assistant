@@ -446,8 +446,17 @@ struct PaperPainter {
     std::map<int,std::unique_ptr<Illustration>> art;
     std::vector<int> dx;
     Text glyphs;
+    struct GlyphPlan {
+        std::vector<int> dx;
+        Text glyphs;
+        SIZE extent{};
+        bool nominal=false;
+        bool paired=false;
+    };
+    std::map<std::pair<int,Text>,GlyphPlan> plans;
     void draw(HDC dc,const Page& page,int left,int top,double scale,const std::map<int,Bytes>& images={}){
         if(fonts.handles.size()>80)fonts.clear();
+        if(plans.size()>512)plans.clear();
         RECT clip{};
         const int region=GetClipBox(dc,&clip);
         if(region==NULLREGION)return;
@@ -474,20 +483,39 @@ struct PaperPainter {
                 dx.resize(n);SIZE extent{};
                 int fit=0;bool paired=false;
                 const auto& metrics=NominalMetrics::at(s.font);
-                if(n&&metrics.line(s.text.c_str(),n,1000,INT_MAX,dx.data(),fit,nullptr,&paired)){
-                    extent.cx=dx.back();
-                    if(paired){
-                        // GDI expects one dx per glyph with ETO_GLYPH_INDEX.
-                        glyphs.clear();
-                        for(int i=0;i<n;){
-                            const auto code=paperScalar(s.text.data()+i,n-i);
-                            i+=code>65535?2:1;
-                            dx[glyphs.size()]=dx[i-1];
-                            glyphs+=wchar_t(metrics.read(code).glyph);
+                GlyphPlan* plan=nullptr;
+                if(n){
+                    const auto key=std::make_pair(s.font,s.text);
+                    auto found=plans.find(key);
+                    if(found==plans.end()){
+                        GlyphPlan next;
+                        next.dx.resize(n);
+                        if(metrics.line(s.text.c_str(),n,1000,INT_MAX,next.dx.data(),fit,nullptr,&next.paired)){
+                            next.nominal=true;next.extent.cx=next.dx.back();
+                            if(next.paired){
+                                next.glyphs.clear();
+                                std::vector<int> glyphEdges;
+                                glyphEdges.reserve(n);
+                                for(int i=0;i<n;){
+                                    const auto code=paperScalar(s.text.data()+i,n-i);
+                                    i+=code>65535?2:1;
+                                    glyphEdges.push_back(next.dx[i-1]);
+                                    next.glyphs+=wchar_t(metrics.read(code).glyph);
+                                }
+                                next.dx=std::move(glyphEdges);
+                            }
                         }
-                        dx.resize(glyphs.size());
+                        if(next.nominal||plans.size()<512)found=plans.emplace(key,std::move(next)).first;
                     }
-                }else{
+                    if(found!=plans.end()){
+                        plan=&found->second;
+                        if(plan->nominal){
+                            extent=plan->extent;paired=plan->paired;dx=plan->dx;
+                            if(paired)glyphs=plan->glyphs;
+                        }
+                    }
+                }
+                if(!plan||!plan->nominal){
                     paired=false;
                     GetTextExtentExPointW(dc,s.text.c_str(),n,INT_MAX,nullptr,dx.data(),&extent);
                 }
