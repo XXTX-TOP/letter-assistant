@@ -12,20 +12,21 @@ import (
 )
 
 type command struct {
-	Media  bool            `json:"media"`
-	Offset uint64          `json:"offset"`
-	Body   []byte          `json:"bytes"`
-	Cmd    string          `json:"cmd"`
-	Name   string          `json:"name"`
-	Key    string          `json:"key"`
-	Code   string          `json:"code"`
-	Field  string          `json:"field"`
-	Draft  json.RawMessage `json:"draft,omitempty"`
-	Patch  json.RawMessage `json:"patch,omitempty"`
-	Seen   string          `json:"seen"`
-	Serial uint64          `json:"serial"`
-	Choice string          `json:"choice"`
-	Index  *int            `json:"index,omitempty"`
+	Overlay bool            `json:"overlay"`
+	Media   bool            `json:"media"`
+	Offset  uint64          `json:"offset"`
+	Body    []byte          `json:"bytes"`
+	Cmd     string          `json:"cmd"`
+	Name    string          `json:"name"`
+	Key     string          `json:"key"`
+	Code    string          `json:"code"`
+	Field   string          `json:"field"`
+	Draft   json.RawMessage `json:"draft,omitempty"`
+	Patch   json.RawMessage `json:"patch,omitempty"`
+	Seen    string          `json:"seen"`
+	Serial  uint64          `json:"serial"`
+	Choice  string          `json:"choice"`
+	Index   *int            `json:"index,omitempty"`
 }
 type connected struct {
 	peer *link
@@ -39,6 +40,8 @@ type grant struct {
 }
 
 type session struct {
+	overlay           bool
+	manual            *directHint
 	media             bool
 	assets            map[string][]byte
 	ctx               context.Context
@@ -85,6 +88,7 @@ func (s *session) begin(cmd command) error {
 	if label(cmd.Name, 24) == "" || cmd.Name != label(cmd.Name, 24) {
 		return errors.New("请填入 1 至 24 个字的协作显示名。")
 	}
+	s.overlay = cmd.Overlay
 	s.media = cmd.Media
 	s.me = person{ID: s.device.id, Name: cmd.Name, Host: cmd.Cmd == "host"}
 	switch cmd.Cmd {
@@ -111,14 +115,53 @@ func (s *session) begin(cmd command) error {
 // Discovery sockets belong to one interface generation. Their failure or
 // replacement must not close established, authenticated editing streams.
 type discoveryBinding struct {
+	port   uint16
+	udp    *announcer
 	cancel context.CancelFunc
 	stops  []stopper
 	failed atomic.Bool
 }
 
+type announcer struct {
+	cancel context.CancelFunc
+	socket stopper
+	failed atomic.Bool
+}
+
+func (b *discoveryBinding) stopUDP() {
+	if a := b.udp; a != nil {
+		a.cancel()
+		if a.socket != nil {
+			a.socket.Close()
+		}
+		b.udp = nil
+	}
+}
+func (b *discoveryBinding) retryUDP() bool { return b.udp != nil && b.udp.failed.Load() }
+func (s *session) startUDP(n network, b *discoveryBinding) {
+	b.stopUDP()
+	if s.overlay {
+		return
+	}
+	ctx, cancel := context.WithCancel(s.ctx)
+	a := &announcer{cancel: cancel}
+	b.udp = a
+	failed := func() { a.failed.Store(true) }
+	var err error
+	if s.me.Host {
+		a.socket, err = advertise(ctx, n, s.room, s.device.id, int(b.port), failed)
+	} else {
+		a.socket, err = listenForRooms(ctx, n, s.device.id, s.found, failed)
+	}
+	if err != nil {
+		failed()
+		cancel()
+	}
+}
 func (b *discoveryBinding) fail() { b.failed.Store(true) }
 func (b *discoveryBinding) close() {
 	b.cancel()
+	b.stopUDP()
 	for _, socket := range b.stops {
 		socket.Close()
 	}
@@ -171,36 +214,42 @@ func (s *session) connectNetwork(items []network) error {
 		}
 	}
 	for _, n := range items {
-		if s.networks[n] != nil {
+		if (n.subnet == tailnet4) != s.overlay {
+			continue
+		}
+		if existing := s.networks[n]; existing != nil {
+			if existing.retryUDP() {
+				s.startUDP(n, existing)
+			}
 			continue
 		}
 		ctx, stop := context.WithCancel(s.ctx)
 		b := &discoveryBinding{cancel: stop}
 		if s.me.Host {
-			socket, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: n.ip()})
+			port := 0
+			if s.overlay {
+				port = tailnetPort
+			}
+			socket, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: n.ip(), Port: port})
 			if err != nil {
 				stop()
 				continue
 			}
-			ad, err := advertise(ctx, n, s.room, s.device.id, socket.Addr().(*net.TCPAddr).Port, b.fail)
-			if err != nil {
-				socket.Close()
-				stop()
-				continue
-			}
-			b.stops = []stopper{socket, ad}
-			go s.accept(ctx, n, socket, s.room, s.me.Name, b.fail)
-		} else {
-			socket, err := listenForRooms(ctx, n, s.device.id, s.found, b.fail)
-			if err != nil {
-				stop()
-				continue
-			}
+			b.port = socket.Addr().(*net.TCPAddr).AddrPort().Port()
 			b.stops = []stopper{socket}
+			go s.accept(ctx, n, socket, s.room, s.me.Name, b.fail)
 		}
 		s.networks[n] = b
+		// Losing discovery must not close an invitation's TCP listener.
+		s.startUDP(n, b)
 	}
 	if len(s.networks) == 0 {
+		if s.overlay {
+			if len(items) > 0 && s.me.Host {
+				return errors.New("无法在 Tailscale 上共享。请核对本机 TCP 41764 是否已在使用。")
+			}
+			return errors.New("未找到已连接的 Tailscale IPv4 网卡。请先连接，或取消此选项使用局域网。")
+		}
 		return errors.New("没有可用的同网连接。请核对 Wi-Fi、以太网和本地网络权限。离线编辑仍可使用。")
 	}
 	return nil
@@ -246,7 +295,7 @@ func (s *session) accept(ctx context.Context, n network, listener *net.TCPListen
 	}
 }
 func (s *session) see(i invitation) {
-	if i.last.Before(s.refreshed) {
+	if s.overlay || i.last.Before(s.refreshed) {
 		return
 	}
 	key := invitationKey(i)
@@ -259,24 +308,44 @@ func (s *session) see(i invitation) {
 		s.notified = true
 	}
 }
-func (s *session) dial(i invitation) {
-	if s.dialing || len(s.links) > 0 || time.Since(i.last) > expiration || invitationKey(i) != s.lookingFor {
+func (s *session) dial(options ...invitation) {
+	if s.dialing || len(s.links) > 0 || len(options) == 0 {
 		return
+	}
+	for _, i := range options {
+		if time.Since(i.last) > expiration || invitationKey(i) != s.lookingFor {
+			return
+		}
 	}
 	s.dialing = true
 	s.notified = true
 	go func(name string) {
-		dialer := net.Dialer{LocalAddr: &net.TCPAddr{IP: net.IP(i.local.AsSlice())}, Timeout: 4 * time.Second}
-		raw, err := dialer.DialContext(s.ctx, "tcp4", tcpAddress(i.addr.Addr(), int(i.addr.Port())))
+		ctx, cancel := context.WithTimeout(s.ctx, 14*time.Second)
+		defer cancel()
 		var c *link
-		if err == nil {
-			c, err = establish(s.ctx, raw, s.device, i.room, i.pin, name, false)
+		var err error
+		for _, i := range options {
+			timeout := 4 * time.Second
+			if len(options) > 1 {
+				timeout = 1500 * time.Millisecond
+			}
+			dialer := net.Dialer{LocalAddr: &net.TCPAddr{IP: net.IP(i.local.AsSlice())}, Timeout: timeout}
+			var raw net.Conn
+			raw, err = dialer.DialContext(ctx, "tcp4", i.addr.String())
 			if err != nil {
-				raw.Close()
+				continue
+			}
+			c, err = establish(ctx, raw, s.device, i.room, i.pin, name, false)
+			if err == nil {
+				break
+			}
+			raw.Close()
+			if errors.Is(err, errDraftProtocol) {
+				break
 			}
 		}
 		select {
-		case s.joined <- connected{c, i.room, err}:
+		case s.joined <- connected{c, options[0].room, err}:
 		case <-s.ctx.Done():
 			if c != nil {
 				c.close()
@@ -286,9 +355,10 @@ func (s *session) dial(i invitation) {
 }
 func (s *session) join(key string) error {
 	i, ok := s.invitations[key]
-	if !ok || s.mode != "browse" || time.Since(i.last) > expiration {
+	if s.overlay || !ok || s.mode != "browse" || time.Since(i.last) > expiration {
 		return errors.New("邀请已过期，请重新选择。")
 	}
+	s.manual = nil
 	s.mode = "guest"
 	s.lookingFor = key
 	s.room = i.room
@@ -327,7 +397,12 @@ func (s *session) admit(result connected) {
 				s.mode = "browse"
 				s.room = ""
 				s.lookingFor = ""
-				s.warn(errors.New("未能连接该邀请，请核对房间号和网络。"))
+				if s.overlay {
+					s.warn(errors.New("跨网连接未成功。请确认双方 Tailscale 在线、允许访问 TCP 41764，并重新复制本次邀请。"))
+				} else {
+					s.warn(errors.New("无法连接发起人。请确认仍在共享、同一网段且允许设备互访，再复制最新邀请。"))
+				}
+				s.manual = nil
 			} else {
 				s.redial = time.Now().Add(5 * time.Second)
 			}
@@ -529,10 +604,15 @@ func (s *session) tick(now time.Time) {
 	// A verified snapshot can arrive just before a disconnect loses "ready".
 	// It already pins this replica to its room, even before the first display.
 	if s.mode == "guest" && s.lookingFor != "" && s.confirmed != nil && len(s.links) == 0 && !s.dialing && !now.Before(s.redial) {
-		if i, ok := s.invitations[s.lookingFor]; ok {
+		if i, ok := s.invitations[s.lookingFor]; ok && !s.overlay {
 			s.dial(i)
+		} else if s.manual != nil {
+			s.dial(s.routes(s.manual)...)
 		}
 	}
+	s.flushStatus()
+}
+func (s *session) flushStatus() {
 	s.updateReceipt()
 	if s.dirtyPresence {
 		s.presence()
@@ -546,7 +626,7 @@ func (s *session) needsDiscovery(items []network) bool {
 		return true
 	}
 	for _, n := range items {
-		if b := s.networks[n]; b == nil || b.failed.Load() {
+		if b := s.networks[n]; b == nil || b.failed.Load() || b.retryUDP() {
 			return true
 		}
 	}
@@ -554,7 +634,12 @@ func (s *session) needsDiscovery(items []network) bool {
 }
 func (s *session) refreshNetworks(items []network, force bool) {
 	if force {
-		s.closeNetwork()
+		// Refresh discovery in place, so printed invitations stay valid.
+		for _, b := range s.networks {
+			if b.udp != nil {
+				b.udp.failed.Store(true)
+			}
+		}
 		clear(s.invitations)
 		s.refreshed = time.Now()
 		s.redial = time.Time{}

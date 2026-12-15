@@ -3,12 +3,19 @@
 #include "Controls.hpp"
 
 namespace peers {
-enum {ALIAS=301,SHARE,BROWSE,NOTE,LIST,DETAILS,PRIMARY,SECONDARY,HISTORY,REFRESH,STATS,STOP};
+enum {ALIAS=301,SHARE,BROWSE,NOTE,LIST,DETAILS,PRIMARY,SECONDARY,HISTORY,REFRESH,STATS,STOP,OVERLAY,INVITE,DIRECT};
 class Panel {
     HWND h=nullptr;
     Commands people,log,shown;
     Text hint;
-    bool logging=false;
+    bool logging=false,publishing=false;
+    void setupMode(){
+        caption(BROWSE,usesOverlay()?L"粘贴跨网邀请":L"查找同网邀请");
+        caption(NOTE,usesOverlay()?L"须已接入获准的 Tailscale 网络。":L"默认局域网，可查找或粘贴邀请。");
+        hint=usesOverlay()?L"双方须连接获准的 Tailscale 网络。发起人复制邀请，加入者点击“粘贴跨网邀请”，粘贴后申请加入。双方核对后才会传输文稿。":
+            L"仅共享指定文稿。请先核对设备与数字，再允许加入。若没有自动发现房间，也可粘贴发起人的邀请。";
+        choose();
+    }
     std::function<void(int,const Text&)> invoke;
     HWND el(int id)const{return GetDlgItem(h,id);}
     void caption(int id,const Text& label){SetWindowTextW(el(id),label.c_str());}
@@ -52,6 +59,21 @@ class Panel {
         if(id==IDCANCEL){ShowWindow(h,SW_HIDE);return;}
         if(id==LIST&&code==LBN_SELCHANGE){choose();return;}
         if(code!=BN_CLICKED)return;
+        if(id==OVERLAY){setupMode();return;}
+        if(id==DIRECT){
+            if(!IsWindowEnabled(el(DIRECT)))return;
+            if(publishing){
+                SetFocus(el(INVITE));
+                SendMessageW(el(INVITE),EM_SETSEL,0,-1);
+                SendMessageW(el(INVITE),WM_COPY,0,0);
+                caption(NOTE,L"仅向要加入的同事发送此邀请。");
+            }else{
+                auto text=contents(el(INVITE));
+                if(text.empty()){SetFocus(el(INVITE));caption(NOTE,L"请粘贴发起人的完整邀请。");return;}
+                invoke(DIRECT,text);
+            }
+            return;
+        }
         if(id==HISTORY){
             logging=!logging;
             caption(HISTORY,logging?L"返回参与者":L"修改记录");
@@ -78,6 +100,7 @@ class Panel {
             p=reinterpret_cast<Panel*>(b);p->h=w;
             SetWindowLongPtrW(w,DWLP_USER,b);
             SendDlgItemMessageW(w,ALIAS,EM_SETLIMITTEXT,24,0);
+            SendDlgItemMessageW(w,INVITE,EM_SETLIMITTEXT,160,0);
             p->offline();return TRUE;
         }
         if(!p)return FALSE;
@@ -91,6 +114,7 @@ class Panel {
         return FALSE;
     }
 public:
+    bool usesOverlay()const{return h&&IsDlgButtonChecked(h,OVERLAY)==BST_CHECKED;}
     bool handle(MSG& msg)const{return h&&IsWindowVisible(h)&&IsDialogMessageW(h,&msg);}
     bool historyVisible()const{return h&&IsWindowVisible(h)&&logging;}
     void hide(){if(h)ShowWindow(h,SW_HIDE);}
@@ -107,26 +131,38 @@ public:
     void offline(){
         people.clear();log.clear();logging=false;hint.clear();
         if(!h)return;
-        caption(NOTE,L"仅共享指定文稿。请先核对设备与数字，再允许加入。");caption(STATS,L"");
+        CheckDlgButton(h,OVERLAY,BST_UNCHECKED);
+        publishing=false;caption(INVITE,L"");caption(DIRECT,L"申请加入");caption(STATS,L"");
+        SendMessageW(el(INVITE),EM_SETREADONLY,FALSE,0);
         caption(STOP,L"退出协作");caption(HISTORY,L"修改记录");
-        for(int id:{ALIAS,SHARE,BROWSE})EnableWindow(el(id),TRUE);
-        for(int id:{STOP,HISTORY,REFRESH})EnableWindow(el(id),FALSE);
-        render();
+        for(int id:{ALIAS,SHARE,BROWSE,OVERLAY})EnableWindow(el(id),TRUE);
+        for(int id:{STOP,HISTORY,REFRESH,INVITE,DIRECT})EnableWindow(el(id),FALSE);
+        render();setupMode();
     }
     void connecting(){
         caption(NOTE,L"正在连接…");
-        for(int id:{ALIAS,SHARE,BROWSE})EnableWindow(el(id),FALSE);
+        for(int id:{ALIAS,SHARE,BROWSE,OVERLAY})EnableWindow(el(id),FALSE);
         EnableWindow(el(STOP),TRUE);
     }
     void joining(){
         people.clear();hint=L"正在申请加入。连接后请与发起人核对双方显示的数字。";
         caption(NOTE,L"正在申请加入");caption(STOP,L"取消申请");
-        EnableWindow(el(REFRESH),FALSE);render();
+        for(int id:{REFRESH,INVITE,DIRECT})EnableWindow(el(id),FALSE);
+        render();
     }
     bool update(const Commands& data,bool joined){
         const auto& s=data.at(0);
         hint.clear();
-        if(s.at(2)==L"browse")hint=L"请让同事先点“共享当前文稿”，并确认双方在同一局域网。\r\n未发现邀请时，请检查网络权限后点“刷新网络”。";
+        const bool overlay=s.at(10)==L"1";
+        const bool browse=s.at(2)==L"browse",resume=joined&&s.at(2)==L"guest"&&s.at(3)==L"offline";
+        publishing=s.at(2)==L"host"&&!s.at(9).empty();
+        CheckDlgButton(h,OVERLAY,overlay?BST_CHECKED:BST_UNCHECKED);
+        if(!browse&&!resume&&contents(el(INVITE))!=s.at(9))caption(INVITE,s.at(9));
+        SendMessageW(el(INVITE),EM_SETREADONLY,publishing,0);
+        caption(DIRECT,publishing?L"复制邀请":resume?L"重新连接":L"申请加入");
+        for(int id:{INVITE,DIRECT})EnableWindow(el(id),publishing||browse||resume);
+        if(browse)hint=overlay?L"请粘贴同事提供的跨网邀请，再申请加入。不会向局域网广播。":
+            L"请让同事共享文稿。未发现房间时，粘贴发起人的邀请后申请加入。";
         if(s.at(2)==L"guest"&&!joined)hint=s.at(3)==L"waiting"?L"本机已确认，请等待对方确认。":s.at(1);
         Text focus;
         bool urgent=false;

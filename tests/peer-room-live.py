@@ -1,4 +1,6 @@
 """Production LetterPeer children on disposable LANs without an uplink."""
+import base64
+import hashlib
 import json
 import os
 import queue
@@ -38,9 +40,10 @@ def network(stack, count=3):
 
 
 class Desktop:
-    def __init__(self, stack, work, ns, name, draft=None, *, display=None):
+    def __init__(self, stack, work, ns, name, draft=None, *, display=None, overlay=False):
         self.name = display or name
         self.history = None
+        self.last_error = None
         self.doc = draft
         self.seen = ""
         self.serial = 0
@@ -53,17 +56,19 @@ class Desktop:
             "--reuid", str(os.getuid()), "--regid", str(os.getgid()), "--clear-groups",
             "--no-new-privs", str(work / "LetterPeer"), "--storage",
             str(work / name / "Peers.noindex"),
-        ], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+        ], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
         stack.callback(self.cleanup)
         threading.Thread(target=self.read, daemon=True).start()
         if draft:
-            self.send("host", name=self.name, draft=draft)
+            self.send("host", name=self.name, draft=draft, overlay=overlay)
         else:
-            self.send("browse", name=self.name)
+            self.send("browse", name=self.name, overlay=overlay)
 
     def cleanup(self):
         self.proc.stdin.close()
         self.proc.wait(timeout=5)
+        # Never echo a captured diagnostic or a draft into runner logs.
+        assert not self.proc.stderr.read(), "peer wrote unexpected diagnostic output"
 
     def read(self):
         for line in self.proc.stdout:
@@ -73,7 +78,7 @@ class Desktop:
     def send(self, cmd, **data):
         print(json.dumps(dict(cmd=cmd, **data)), file=self.proc.stdin, flush=True)
 
-    def wait(self, description, condition, timeout=12, *, expected_conflict=None):
+    def wait(self, description, condition, timeout=12, *, expected_conflict=None, expected_error=None):
         deadline = time.monotonic() + timeout
         while not condition():
             try:
@@ -86,11 +91,17 @@ class Desktop:
             msg = json.loads(line)
             event = msg["event"]
             if event == "error":
-                raise RuntimeError(f"{self.name}: {msg['message']}")
+                if not expected_error or expected_error not in msg["message"]:
+                    raise RuntimeError(f"{self.name}: unexpected response during {description}")
+                self.last_error = expected_error
             if not self.authorized and event in ("draft", "change", "chunk"):
                 raise AssertionError("content before mutual confirmation")
             if event == "status":
                 self.state = msg
+                if msg["mode"] != "host":
+                    assert not msg.get("invite")
+                if msg.get("overlay"):
+                    assert not msg["rooms"]
                 if msg["conflicts"]:
                     assert msg["conflicts"] == [expected_conflict]
                     assert msg["self"]["applied"] == 0
@@ -121,11 +132,17 @@ class Desktop:
         self.authorized = False
 
 
-def join(host, guest):
-    guest.wait("multicast", lambda: guest.state.get("rooms"))
-    room, = guest.state["rooms"]
-    assert room["code"] == host.state["room"]
-    guest.send("join", key=room["key"])
+def join(host, guest, *, direct=False, refuse=False):
+    if direct:
+        guest.wait("ready for invitation", lambda: guest.state.get("phase") == "browse")
+        assert not guest.state["rooms"]
+        assert host.state["invite"].startswith("LA2-")
+        guest.send("direct", code=host.state["invite"])
+    else:
+        guest.wait("multicast", lambda: guest.state.get("rooms"))
+        room, = guest.state["rooms"]
+        assert room["code"] == host.state["room"]
+        guest.send("join", key=room["key"])
     host.wait("host challenge", lambda: any(p["peer"]["id"] == guest.state["self"]["id"] for p in host.state["pending"]))
     guest.wait("guest challenge", lambda: guest.state["pending"])
     h, = host.state["pending"]
@@ -137,6 +154,12 @@ def join(host, guest):
     guest.send("confirm", key=g["key"], code=g["code"])
     guest.wait("one-sided approval", lambda: guest.state["phase"] == "waiting")
     assert guest.doc is None and guest.state["rev"] == 0
+    if refuse:
+        host.send("deny", key=h["key"])
+        host.wait("refusal", lambda: not host.state["pending"])
+        guest.wait("not admitted", lambda: guest.state["phase"] == "browse")
+        assert guest.doc is None and guest.state["rev"] == 0
+        return
     guest.authorized = True
     host.send("confirm", key=h["key"], code=h["code"])
     guest.wait("initial snapshot", lambda: guest.doc == host.doc and guest.state["phase"] == "online")
@@ -158,6 +181,92 @@ def converge(peers, expected, rev):
     with ThreadPoolExecutor(max_workers=len(peers)) as editors:
         list(editors.map(check_peer, peers))
     print(f"{len(peers)} peers agree on membership, editor receipts and complete text at r{rev}")
+
+
+def rejected(peer, code, message):
+    peer.last_error = None
+    peer.send("direct", code=code)
+    peer.wait("invitation rejected", lambda: peer.last_error == message, expected_error=message)
+
+
+def different_session(code):
+    raw = bytearray(base64.urlsafe_b64decode(code[4:] + "=="))
+    raw[1] ^= 1
+    raw[-4:] = hashlib.sha256(raw[:-4]).digest()[:4]
+    return "LA2-" + base64.urlsafe_b64encode(raw).decode().strip("=")
+
+
+def pair_changes(host, guest):
+    baseline = host.state["rev"]
+    host.edit(subject="联测标题")
+    guest.edit(body="联测正文")
+    merged = host.doc | dict(body="联测正文")
+    converge([host, guest], merged, baseline + 2)
+
+    host.edit(body="甲的意见")
+    host.wait("host edit", lambda: host.state["rev"] == baseline + 3)
+    guest.edit(body="乙的意见")
+    conflict = dict(field="正文", local="乙的意见", remote="甲的意见")
+    guest.wait("conflict", lambda: guest.state["conflicts"], expected_conflict=conflict)
+    guest.send("resolve", key=guest.state["choiceKey"], choice="local")
+    guest.wait("resolved", lambda: not guest.state["conflicts"], expected_conflict=conflict)
+    final = merged | dict(body="乙的意见")
+    converge([host, guest], final, baseline + 4)
+    print("Two editors merged independent fields; overlapping replacements required a decision.")
+    return final
+
+
+def exercise_direct(stack, work, overlay):
+    switch, clients = network(stack)
+    suffix = "Overlay" if overlay else "LAN"
+    for i, ns in enumerate(clients, 1):
+        ip("-n", ns, "link", "set", "lan0", "multicast", "off")
+        if overlay:
+            ip("-n", ns, "link", "add", "tailscale0", "type", "dummy")
+            ip("-n", ns, "link", "set", "tailscale0", "up")
+            ip("-n", ns, "addr", "add", f"100.73.0.{i}/32", "dev", "tailscale0")
+            for j in range(1, len(clients) + 1):
+                if i != j:
+                    ip("-n", ns, "route", "add", f"100.73.0.{j}/32", "via", f"192.168.74.{j}",
+                       "dev", "lan0", "src", f"100.73.0.{i}")
+    seed = dict(version=1, subject="演示", body="仅供合成测试", to="测试组")
+    host = Desktop(stack, work, clients[0], "Host"+suffix, seed, overlay=overlay)
+    guest = Desktop(stack, work, clients[1], "Guest"+suffix, overlay=overlay)
+    denied = Desktop(stack, work, clients[2], "Denied"+suffix, overlay=overlay)
+    host.wait("ready", lambda: host.state.get("phase") == "host")
+    guest.wait("ready", lambda: guest.state.get("phase") == "browse")
+    code = host.state["invite"]
+    assert bool(host.state["overlay"]) == overlay
+    host.state = {}
+    host.send("refresh")
+    host.wait("refreshed", lambda: host.state.get("phase") == "host")
+    assert host.state["invite"] == code
+    rejected(guest, code[:-4], "邀请不完整")
+    rejected(guest, different_session(code), "跨网连接未成功" if overlay else "无法连接发起人")
+    guest.wait("retry", lambda: guest.state.get("phase") == "browse")
+    join(host, denied, direct=True, refuse=True)
+    denied.stop()
+    join(host, guest, direct=True)
+    converge([host, guest], seed, 1)
+    print("Invitation survived refresh. Corrupted, wrong-session and rejected requests received no document.")
+    final = pair_changes(host, guest)
+    if overlay:
+        ip("-n", switch, "link", "set", "port2", "down")
+        guest.wait("offline", lambda: guest.state["phase"] == "offline", timeout=40)
+        host.wait("guest offline", lambda: len(host.state["people"]) == 1, timeout=35)
+        rejected(guest, different_session(code), "邀请与当前文稿不匹配")
+        guest.edit(body="离线补记")
+        guest.wait("offline edit", lambda: guest.state["dirty"] and guest.state["serial"] == guest.serial)
+        host.edit(to="联测组")
+        converge([host], final | dict(to="联测组"), 6)
+        ip("-n", switch, "link", "set", "port2", "up")
+        final = final | dict(to="联测组", body="离线补记")
+        converge([host, guest], final, 7)
+        print("Pinned invitation resumed without multicast and retained offline changes (synthetic overlay).")
+    host.stop()
+    guest.ended(final)
+    guest.stop()
+    print(f"{suffix} synthetic invitation path passed, no discovery beacons or public route.")
 
 
 def exercise(stack, work):
@@ -294,3 +403,6 @@ if __name__ == "__main__":
         exercise(stack, Path(sys.argv[1]).resolve())
     with ExitStack() as stack:
         exercise_team(stack, Path(sys.argv[1]).resolve())
+    for overlay in (False, True):
+        with ExitStack() as stack:
+            exercise_direct(stack, Path(sys.argv[1]).resolve(), overlay)

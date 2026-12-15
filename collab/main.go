@@ -62,7 +62,7 @@ func (s *session) status() {
 		doc = s.working.kind
 	}
 	s.emit(event{"event": "status", "mode": s.mode, "phase": phase, "self": self, "people": persons, "pending": pending,
-		"rooms": rooms, "room": visibleCode(s.room), "kind": doc, "rev": s.rev,
+		"invite": s.shareCode(), "overlay": s.overlay, "rooms": rooms, "room": visibleCode(s.room), "kind": doc, "rev": s.rev,
 		"dirty": s.working != nil && (!same(s.working, s.confirmed) || s.inFlight != nil), "conflicts": problems, "choiceKey": s.conflictKey,
 		"in": received, "out": sent, "serial": s.serial})
 }
@@ -70,6 +70,8 @@ func (s *session) do(c command) error {
 	switch c.Cmd {
 	case "fetch":
 		return s.fetch(c)
+	case "direct":
+		return s.directJoin(c.Code)
 	case "join":
 		return s.join(c.Key)
 	case "confirm":
@@ -127,7 +129,7 @@ func (s *session) do(c command) error {
 	case "status":
 		s.status()
 	case "refresh":
-		s.refreshNetworks(primaryNetworks(), true)
+		s.refreshNetworks(primaryNetworks(s.overlay), true)
 	default:
 		return errProtocol
 	}
@@ -135,7 +137,10 @@ func (s *session) do(c command) error {
 }
 func (s *session) loop(commands <-chan command) {
 	defer s.close()
-	tick := time.NewTicker(300 * time.Millisecond)
+	// Coalesce receipts and presence after activity without polling an idle
+	// editor at typing frequency. A fixed start avoids starvation under load.
+	var flush <-chan time.Time
+	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	scan := time.NewTicker(15 * time.Second)
 	defer scan.Stop()
@@ -168,10 +173,18 @@ func (s *session) loop(commands <-chan command) {
 			s.receive(item)
 		case hit := <-s.found:
 			s.see(hit)
+		case <-flush:
+			flush = nil
+			s.flushStatus()
+			continue
 		case now := <-tick.C:
 			s.tick(now)
+			continue
 		case <-scan.C:
-			s.refreshNetworks(primaryNetworks(), false)
+			s.refreshNetworks(primaryNetworks(s.overlay), false)
+		}
+		if flush == nil {
+			flush = time.After(45 * time.Millisecond)
 		}
 	}
 }
@@ -219,7 +232,7 @@ func run(folder string, in io.Reader, out io.Writer) {
 	defer s.close()
 	if e = s.begin(first); e == nil {
 		if e = s.seed(lines); e == nil {
-			e = s.connectNetwork(primaryNetworks())
+			e = s.connectNetwork(primaryNetworks(s.overlay))
 		}
 	}
 	if e != nil {

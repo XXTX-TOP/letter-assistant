@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net"
 	"net/netip"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -34,42 +33,72 @@ type invitation struct {
 	last  time.Time
 }
 
-func primaryNetworks() []network {
+// Keep LAN and an existing Tailscale network mutually exclusive. Carrier NAT
+// addresses alone are never evidence of an overlay interface.
+var tailnet4 = netip.MustParsePrefix("100.64.0.0/10")
+var tailnet6 = netip.MustParsePrefix("fd7a:115c:a1e0::/48")
+var reservedChrome = netip.MustParsePrefix("100.115.92.0/23")
+var tailnetDNS = netip.MustParseAddr("100.100.100.100")
+
+const tailnetPort = 41764
+
+func tailAddress(ip netip.Addr) bool {
+	return tailnet4.Contains(ip) && ip != tailnetDNS && !reservedChrome.Contains(ip) &&
+		ip != tailnet4.Addr() && ip != netip.AddrFrom4([4]byte{100, 127, 255, 255})
+}
+
+func selectNetwork(iface net.Interface, addrs []net.Addr, overlay bool) (network, bool) {
+	if iface.Flags&net.FlagLoopback != 0 || iface.Flags&net.FlagUp == 0 {
+		return network{}, false
+	}
+	name := strings.ToLower(iface.Name)
+	if !overlay {
+		if iface.Flags&net.FlagPointToPoint != 0 {
+			return network{}, false
+		}
+		for _, prefix := range []string{"awdl", "utun", "p2p", "llw", "tailscale", "wireguard", "wg", "docker", "vbox", "virtualbox", "vmnet", "vethernet", "zerotier", "tun", "tap"} {
+			if strings.HasPrefix(name, prefix) {
+				return network{}, false
+			}
+		}
+	}
+	var tailIP netip.Addr
+	paired := false
+	for _, addr := range addrs {
+		block, err := netip.ParsePrefix(addr.String())
+		if err != nil || block.Bits() == 0 {
+			continue
+		}
+		local := block.Addr()
+		if overlay {
+			paired = paired || tailnet6.Contains(local)
+			if tailAddress(local) {
+				tailIP = local
+			}
+		} else if local.Is4() && (local.IsPrivate() || local.IsLinkLocalUnicast()) {
+			return network{iface.Index, local, block.Masked()}, true
+		}
+	}
+	if overlay && tailIP.IsValid() && (name == "tailscale" || name == "tailscale0" ||
+		strings.HasPrefix(name, "utun") && paired) {
+		return network{iface.Index, tailIP, tailnet4}, true
+	}
+	return network{}, false
+}
+
+func primaryNetworks(overlay bool) []network {
 	interfaces, err := net.Interfaces()
 	if err != nil {
 		return nil
 	}
 	var result []network
 	for _, iface := range interfaces {
-		if iface.Flags&(net.FlagLoopback|net.FlagPointToPoint) != 0 || iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagMulticast == 0 {
-			continue
-		}
-		name := strings.ToLower(iface.Name)
-		skip := false
-		for _, prefix := range []string{"awdl", "utun", "p2p", "llw", "tailscale", "wireguard", "wg", "docker", "vbox", "virtualbox", "vmnet", "vethernet", "zerotier", "tun", "tap"} {
-			if strings.HasPrefix(name, prefix) {
-				skip = true
-				break
-			}
-		}
-		if skip {
-			continue
-		}
 		addrs, e := iface.Addrs()
 		if e != nil {
 			continue
 		}
-		for _, addr := range addrs {
-			block, e := netip.ParsePrefix(addr.String())
-			if e != nil || block.Bits() == 0 {
-				continue
-			}
-			local := block.Addr()
-			if !local.Is4() || (!local.IsPrivate() && !local.IsLinkLocalUnicast()) {
-				continue
-			}
-			result = append(result, network{iface.Index, local, block.Masked()})
-			break
+		if n, ok := selectNetwork(iface, addrs, overlay); ok {
+			result = append(result, n)
 		}
 		if len(result) >= 8 {
 			break
@@ -78,8 +107,16 @@ func primaryNetworks() []network {
 	return result
 }
 func (n network) eligible(remote netip.Addr) bool {
-	return remote.Is4() && remote != n.host && n.subnet.Contains(remote) &&
-		(remote.IsPrivate() || remote.IsLinkLocalUnicast()) && remote.IsLoopback() == n.host.IsLoopback()
+	if !remote.Is4() || remote == n.host || !n.subnet.Contains(remote) {
+		return false
+	}
+	if n.subnet == tailnet4 {
+		return tailAddress(n.host) && tailAddress(remote)
+	}
+	if n.subnet.Bits() <= 30 && (remote == n.subnet.Addr() || !n.subnet.Contains(remote.Next())) {
+		return false
+	}
+	return remote.IsPrivate() || remote.IsLinkLocalUnicast()
 }
 func (n network) ip() net.IP { return net.IP(n.host.AsSlice()) }
 func encodeBeacon(room, deviceID string, port int) []byte {
@@ -93,7 +130,7 @@ func encodeBeacon(room, deviceID string, port int) []byte {
 	return msg
 }
 func readBeacon(data []byte, source netip.Addr, n network, ownID string) (invitation, bool) {
-	if len(data) != beaconSize || string(data[:4]) != "LAD1" || !n.eligible(source) {
+	if len(data) != beaconSize || string(data[:4]) != "LAD1" || n.subnet == tailnet4 || !n.eligible(source) {
 		return invitation{}, false
 	}
 	room, pin := hex.EncodeToString(data[4:20]), hex.EncodeToString(data[20:52])
@@ -120,6 +157,9 @@ func listenForRooms(ctx context.Context, n network, id string, found chan<- invi
 	iface, err := net.InterfaceByIndex(n.number)
 	if err != nil {
 		return nil, err
+	}
+	if n.subnet == tailnet4 || iface.Flags&net.FlagMulticast == 0 {
+		return nil, errors.New("当前连接仅支持粘贴邀请")
 	}
 	socket, err := net.ListenMulticastUDP("udp4", iface, group)
 	if err != nil {
@@ -164,6 +204,10 @@ func listenForRooms(ctx context.Context, n network, id string, found chan<- invi
 	return socket, nil
 }
 func advertise(ctx context.Context, n network, room, device string, port int, onFailure ...func()) (stopper, error) {
+	iface, e := net.InterfaceByIndex(n.number)
+	if e != nil || n.subnet == tailnet4 || iface.Flags&net.FlagMulticast == 0 {
+		return nil, errors.New("当前连接仅支持粘贴邀请")
+	}
 	if !n.host.Is4() || port < 1024 || port > 65535 {
 		return nil, errors.New("无效的局域网地址")
 	}
@@ -207,6 +251,3 @@ func visibleCode(room string) string {
 	return strings.ToUpper(room[:4] + "-" + room[4:8])
 }
 func invitationKey(i invitation) string { return i.room + "." + i.pin }
-func tcpAddress(ip netip.Addr, port int) string {
-	return net.JoinHostPort(ip.String(), strconv.Itoa(port))
-}

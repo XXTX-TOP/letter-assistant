@@ -37,9 +37,66 @@ window.letterPeers=(()=>{
  const note=t=>element('p',t,'peerSub');
  const share=action('共享当前文稿',()=>start('host'),'primary'),browse=action('查找同网邀请',()=>start('browse'));
  share.id='peerHost';browse.id='peerBrowse';
- setup.append(label,person,note('连接同一局域网后核对设备和数字。仅共享当前文稿，草稿箱、原件和发文台账保持私有。'),
+ const overlay=element('input'),networkChoice=element('label','','peerAuto'),networkHelp=note('');
+ overlay.id='peerOverlay';overlay.type='checkbox';networkHelp.id='peerNetworkHelp';
+ overlay.setAttribute('aria-describedby',networkHelp.id);
+ networkChoice.append(overlay,document.createTextNode('使用 Tailscale 跨网协作'));
+ function networkMode(){
+  browse.textContent=overlay.checked?'粘贴跨网邀请':'查找同网邀请';
+  findLabel.hidden=overlay.checked;
+  networkHelp.textContent=overlay.checked?
+   '双方需已连接获准的 Tailscale 网络。仅凭邀请加入，不在局域网广播。':
+   '默认使用局域网，自动查找附近房间。找不到时可粘贴邀请。';
+ }
+ overlay.onchange=networkMode;networkMode();
+ setup.append(label,person,networkChoice,networkHelp,
               share,browse,findLabel,note('请使用相同版本。Mac 与 Windows 可合写文字和表格，带图协作仅限支持照片的 Mac。加入者可以在本机保留副本。'));
- const refresh=action('刷新网络',()=>send({cmd:'refresh'}),'link');
+ // A stable container keeps focus, selection and unsubmitted text while
+ // incoming beacons update the nearby room list. Never read the clipboard.
+ const invitation=element('div','','peerInvitation'),inviteLabel=element('label'),inviteRow=element('div','','peerRow');
+ const code=element('input'),inviteHint=note(''),direct=action('申请加入',useInvite);
+ code.type='text';code.id='peerInvite';code.autocomplete='off';code.spellcheck=false;code.maxLength=160;
+ code.setAttribute('autocapitalize','off');code.setAttribute('autocorrect','off');
+ code.placeholder='粘贴完整邀请（LA2-…）';direct.id='peerDirect';inviteLabel.htmlFor=code.id;
+ code.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();if(!direct.disabled)useInvite()}};
+ code.oninput=()=>{if(!code.readOnly)direct.disabled=joining||closing||!code.value.trim()};
+ invitation.hidden=true;inviteRow.append(code,direct);invitation.append(inviteLabel,inviteRow,inviteHint);room.before(invitation);
+ let inviteMode='';
+ function clearInvite(){
+  inviteMode='';code.value='';invitation.hidden=true;inviteHint.textContent='';
+ }
+ function renderInvite(s){
+  const publish=s.mode==='host'&&!!s.invite;
+  const resume=s.mode==='guest'&&s.phase==='offline'&&joined;
+  if(!publish&&s.mode!=='browse'&&!resume)return clearInvite();
+  const mode=publish?'share':resume?'resume':'join';
+  if(inviteMode!==mode||publish&&code.value!==s.invite){
+   inviteMode=mode;code.readOnly=publish;code.value=publish?s.invite:'';
+   direct.textContent=publish?'复制邀请':'申请加入';
+   inviteLabel.textContent=publish?'分享本次邀请':resume?'使用原房间的新邀请重连':'通过邀请加入';
+   inviteHint.textContent=publish?'邀请含连接地址，请私发给同事。结束共享后失效。':
+    s.overlay?'请向发起人索取跨网邀请，双方核对后才能看到文稿。':'可直接粘贴同一网段内的邀请。';
+  }
+  direct.disabled=joining||closing||!code.value.trim();
+  invitation.hidden=false;
+ }
+ async function useInvite(){
+  if(!current||joining||closing||invitation.hidden)return;
+  const value=code.value.trim();
+  if(current.mode==='host'){
+   if(!value||value!==current.invite)return;
+   code.focus();code.select();
+   let copied=false;
+   try{copied=document.execCommand('copy')}catch{}
+   if(!copied&&navigator.clipboard?.writeText){
+    try{await navigator.clipboard.writeText(value);copied=true}catch{}
+   }
+   if(current?.invite===value)inviteHint.textContent=copied?'已复制，仅发给要加入的同事，结束共享后失效。':'已选中邀请，请按 ⌘C 复制。';
+  }else if(value&&(current.mode==='browse'||current.mode==='guest'&&current.phase==='offline'&&joined)){
+   joining=true;trouble('');redraw();send({cmd:'direct',code:value});
+  }
+ }
+ const refresh=action('刷新网络',()=>{trouble('');send({cmd:'refresh'})},'link');
  const leave=action('结束共享',()=>stop(false),'peerDanger');leave.id='peerLeave';
  foot.append(refresh,leave);foot.hidden=true;
  let media=null,transferLabel='',preparing=false,launched=false;
@@ -77,7 +134,7 @@ window.letterPeers=(()=>{
   trouble('本机暂存失败，请用“保存草稿”另存当前内容。');
  }
  function reset(){
-  saveLocal();
+  saveLocal();clearInvite();overlay.checked=false;networkMode();
   clearTimeout(sendTimer);clearTimeout(showTimer);clearTimeout(historyTimer);historyTimer=0;clearTimeout(focusTimer);
   media?.close();media=null;transferLabel='';preparing=launched=false;
   current=deferred=null;pendingEdit=joined=closing=starting=showHistory=joining=false;historyPerson='';
@@ -118,6 +175,7 @@ window.letterPeers=(()=>{
    try{localStorage.setItem(nameKey,name)}catch{}
    starting=true;trouble('');redraw();
    const command={cmd,name,media:true};
+   if(overlay.checked)command.overlay=true;
    if(!draft)return send(command);
    // A host stays in the same editor and bypasses the normal replacement
    // backup. Pin large originals before the first shared edit can replace them.
@@ -168,7 +226,7 @@ window.letterPeers=(()=>{
   dock(open);
   if(open){
    lastView='';draw();
-   if(!running()&&autoFind.checked&&person.value.trim())start('browse');
+   if(!running()&&!overlay.checked&&autoFind.checked&&person.value.trim())start('browse');
    if(!running())person.focus();else hide.focus({preventScroll:true});
    if(showHistory)askHistory();
   }else if(inside){
@@ -194,8 +252,9 @@ window.letterPeers=(()=>{
   }
   if(panel.hidden)return;
   setup.hidden=running();foot.hidden=!running();refresh.disabled=closing||starting||!!transferLabel&&!disconnected();leave.disabled=closing;
-  if(!s){leave.textContent='取消';room.replaceChildren();activity.replaceChildren();title.textContent=caption||'同网协作';return}
-  title.textContent=s.mode==='browse'?'附近的邀请':s.mode==='host'?'我发起的共享':'已选文稿';
+  if(!s){clearInvite();leave.textContent='取消';room.replaceChildren();activity.replaceChildren();title.textContent=caption||'同网协作';return}
+  title.textContent=(s.overlay?'Tailscale · ':'')+(s.mode==='browse'?(s.overlay?'跨网加入':'附近的邀请'):s.mode==='host'?'我发起的共享':'已选文稿');
+  renderInvite(s);
   leave.textContent=s.mode==='host'?'结束共享':s.mode==='browse'?'停止查找':'退出协作';
   // Preserve keyboard focus and scrolling during routine transfer counters.
   const key=JSON.stringify([s.mode,s.phase,s.room,s.pending,s.people.map(p=>[p.id,p.name,p.host,p.field]),s.rooms,s.choiceKey,s.dirty,showHistory,joined,joining]);
@@ -212,7 +271,7 @@ window.letterPeers=(()=>{
    nodes.push(box);
   }
   if(s.mode==='browse'){
-   nodes.push(note(s.rooms.length?'请选择对方展示的房间号。':'正在查找邀请。请确保连接同一网络，允许本地网络权限，路由器未开启设备隔离。'));
+   if(!s.overlay)nodes.push(note(s.rooms.length?'请选择对方展示的房间号。':'正在查找附近房间。若一直未显示，请向发起人索取邀请。'));
    for(const r of s.rooms){
     const join=action('加入房间 '+r.code,()=>{
      if(joining||closing||current?.mode!=='browse')return;
@@ -396,6 +455,7 @@ window.letterPeers=(()=>{
    if(e.event==='status'){
     const alert=(e.pending.length&&!current?.pending.length)||(e.conflicts.length&&!current?.conflicts.length);
     starting=false;current=e;if(e.mode!=='browse')joining=false;
+    if(e.mode==='guest'&&e.phase!=='offline'&&inviteMode)clearInvite();
     if(preparing&&e.mode==='host'){
      preparing=false;joined=true;
      if(pendingEdit)changed();

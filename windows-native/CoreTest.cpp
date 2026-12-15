@@ -36,10 +36,12 @@ static void testPeerState(Engine& engine){
     if(storage::folder().filename()!=(LA_LAN_PREVIEW?L"XXTX-Letter-Native-LAN":L"XXTX-Letter-Native"))
         throw std::runtime_error("Wrong application data folder");
     for(auto applied:{"",",\"applied\":4",",\"applied\":5"}){
-        const auto event=std::string(R"json({"event":"status","mode":"host","phase":"host","room":"111222",
+        const auto event=std::string(R"json({"event":"status","mode":"host","phase":"host","room":"111222","overlay":true,"invite":"LA2-fixture",
             "self":{"name":"甲","id":"a"},"people":[{"name":"甲","id":"a","host":true},{"name":"乙","id":"b")json")
             +applied+R"json(}],"rooms":[],"pending":[],"serial":0,"dirty":false,"rev":5,"in":0,"out":0,"conflicts":[]})json";
         engine.call("peerEvent",event);
+        if(engine.commands.at(0).at(9)!=L"LA2-fixture"||engine.commands.at(0).at(10)!=L"1")
+            throw std::runtime_error("Missing explicit host invitation");
         const bool waiting=engine.commands.at(0).at(8)==L"1";
         const peers::Progress host{L"host",L"host",waiting};
         if(waiting!=(std::string_view(applied)!=",\"applied\":5")||
@@ -54,7 +56,7 @@ static void testPeerState(Engine& engine){
         "self":{"name":"示例","id":"aabbccdd"},"people":[],"rooms":[],"pending":[],"dirty":true,"rev":5,"in":0,"out":0,
         "choiceKey":"review","conflicts":[{"field":"正文","local":"甲","remote":"乙"},{"field":"日期","local":"今","remote":"明"}]})json");
     const auto& state=engine.commands.at(0);
-    if(state.at(1).find(L"已离线")==Text::npos||state.at(3)!=L"offline"||state.at(5)!=L"3"||state.at(6)!=L"1"||
+    if(!state.at(9).empty()||state.at(10)!=L"0"||state.at(1).find(L"已离线")==Text::npos||state.at(3)!=L"offline"||state.at(5)!=L"3"||state.at(6)!=L"1"||
        engine.commands.at(2).at(7)!=LR"json({"cmd":"resolve","key":"review","choice":"remote","index":1})json")
         throw std::runtime_error("Offline conflict lost its revision or selected row");
     engine.call("peerEvent",R"json({"event":"change","entry":{"own":false,"actor":{"name":"示例","id":"1234abcd"},

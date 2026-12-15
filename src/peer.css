@@ -33,6 +33,12 @@
 #peerPanel .peerJoin{width:100%;margin:4px auto}
 #peerPanel .peerAuto{display:flex;align-items:center;gap:7px;margin-top:14px;font-weight:400}
 #peerPanel .peerAuto input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
+#peerPanel .peerInvitation{margin:4px 0 13px;padding:10px 12px 1px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
+#peerPanel .peerInvitation label{margin:0}
+#peerPanel .peerInvitation .peerRow{gap:8px}
+#peerPanel .peerInvitation input{flex:1;min-width:0;font:13px ui-monospace,monospace;user-select:text;-webkit-user-select:text}
+#peerPanel .peerInvitation button{flex:none;white-space:nowrap}
+#peerPanel #peerNetworkHelp{margin-left:23px}
 #peerPanel .peerMember{border-bottom:1px solid var(--line);padding-block:10px}
 #peerPanel .peerMember>div{min-width:0}
 #peerPanel .peerMember span{font-weight:600}

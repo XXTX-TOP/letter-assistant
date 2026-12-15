@@ -12,7 +12,7 @@ function desktopPeerEvent(raw,emit,nameOf,kinds){
  if(e.event==='status'){
   const s=e;
   const waiting=s.mode==='host'&&p.delivery(s).pending>0;
-  emit('status',p.status(s),s.mode,s.phase,s.room,s.serial,s.dirty||s.conflicts.length?'1':'0',p.description(s),waiting?'1':'0');
+  emit('status',p.status(s),s.mode,s.phase,s.room,s.serial,s.dirty||s.conflicts.length?'1':'0',p.description(s),waiting?'1':'0',s.mode==='host'?s.invite||'':'',s.overlay?'1':'0');
   for(const r of s.rooms)emit('row','room'+r.key,'房间 '+r.code,
    '请与同事确认房间号，再发出加入申请。','申请加入',cmd('join',r.key),'','');
   for(const r of s.pending)emit('row','pair'+r.key,'待核对　'+p.name(r.peer),
