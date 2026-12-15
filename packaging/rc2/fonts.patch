@@ -1,0 +1,231 @@
+diff --git a/src/docx.js b/src/docx.js
+--- a/src/docx.js
++++ b/src/docx.js
+@@ -248 +248,6 @@
+- if(!ownFang){
++ // Only the hosted legacy fixture and clients with an explicit font
++ // provider can fall back to packaged faces. Never create a dangling
++ // font relationship when just one of the two originals was supplied.
++ const fallback=!!(readFont||packedFont);
++ const available=[ownFang||fallback,!!nativeSong||fallback];
++ if(!ownFang&&fallback){
+@@ -255 +260 @@
+- else table.push('<w:font w:name="宋体"><w:altName w:val="Letter Song"/><w:family w:val="roman"/></w:font>');
++ else if(fallback)table.push('<w:font w:name="宋体"><w:altName w:val="Letter Song"/><w:family w:val="roman"/></w:font>');
+@@ -264 +269 @@
+-  embeddedFace(i,guid,i?nativeSong:null,i===0||!ownSong,i===0&&ownFang)));
++  available[i]&&embeddedFace(i,guid,i?nativeSong:null,i===0||!ownSong,i===0&&ownFang)));
+@@ -271,0 +277 @@
++  if(!row&&!available[i])continue;
+@@ -287,0 +294 @@
++ if(!rs.length)throw Error('未能读取已选字库，请重新导入或选择不嵌字。');
+diff --git a/src/editor.js b/src/editor.js
+--- a/src/editor.js
++++ b/src/editor.js
+@@ -115 +115 @@
+- $('sync').checked=d.sync!==false;$('embed').checked=d.embed!==false;
++ $('sync').checked=d.sync!==false;$('embed').checked=d.embed??officeFaces.embedDefault;
+@@ -128 +128 @@
+- $('sync').checked=d.sync!==false;$('embed').checked=d.embed!==false;
++ $('sync').checked=d.sync!==false;$('embed').checked=d.embed??officeFaces.embedDefault;
+@@ -241 +240,0 @@
+-let allowFallback=false;
+@@ -266,4 +265 @@
+-  if(m.embed&&!nativeSong&&!allowFallback){
+-   if(!confirm('未加载可嵌入的 SimSun 宋体。使用内置备用宋体 Letter Song 导出吗？取消后可选择本机宋体。'))return;
+-   allowFallback=true;
+-  }
++  if(!wordOutput.confirmFonts(m))return;
+diff --git a/src/export-thread.js b/src/export-thread.js
+--- a/src/export-thread.js
++++ b/src/export-thread.js
+@@ -15 +15 @@
+-  hasOriginalFang:()=>originalFang,readFont:(i,raw)=>face('bundled',i,raw),readExtraFont:(row,raw)=>face('extra',row.id,raw),
++  hasOriginalFang:()=>originalFang,readFont:packagedOfficeFonts?(i,raw)=>face('bundled',i,raw):null,readExtraFont:(row,raw)=>face('extra',row.id,raw),
+diff --git a/src/font-library.js b/src/font-library.js
+--- a/src/font-library.js
++++ b/src/font-library.js
+@@ -10 +10 @@
+- const css=id=>get(id)?'LA_'+id+',OriginalSong,"Letter Song",serif':'';
++ const css=id=>get(id)?'var(--face-'+id+',LA_'+id+'),OriginalSong,"Letter Song","Songti SC",SimSun,serif':'';
+@@ -32 +32,4 @@
+- return {list,get,css,name,fromName,editable,label,valid,validate,used,props};
++ // Standalone clients may supply their own assets. New desktop drafts use
++ // name-only output. An explicit choice carried by a draft still wins.
++ const embedDefault=typeof packagedOfficeFonts==='undefined'||packagedOfficeFonts;
++ return {list,get,css,name,fromName,editable,label,valid,validate,used,props,embedDefault};
+diff --git a/src/guide.js b/src/guide.js
+--- a/src/guide.js
++++ b/src/guide.js
+@@ -115,0 +116 @@
++  personalFonts.setSystemFang(known.get('仿宋_GB2312')==='system');
+@@ -123 +124 @@
+-   note.textContent='未检出'+mark+'。可继续使用内置备用字体，也可导入有权使用的原字库。';
++   note.textContent='未检出'+mark+'。预览将使用系统替代字体，换行和页数可能变化。可导入有权使用的原字库。';
+diff --git a/src/header.html b/src/header.html
+--- a/src/header.html
++++ b/src/header.html
+@@ -10,2 +10 @@
+-@font-face{font-family:"Letter Fang";src:url("data:font/ttf;base64,%%FANG%%") format("truetype")}
+-@font-face{font-family:"Letter Song";src:url("data:font/ttf;base64,%%SONG%%") format("truetype")}
++%%BASE_FONTS%%
+@@ -86,2 +85,2 @@
+-.paper,.flow{font-family:var(--face-fang,"Letter Fang"),"OriginalSong","Letter Song","仿宋",FangSong,"仿宋_GB2312",STFangsong,"华文仿宋","Songti SC",SimSun,serif;font-size:14pt;line-height:26pt;overflow-wrap:anywhere;line-break:strict;word-break:normal}
+-.song,.lettername,.code,.offices,.subject,.pagenum{font-family:"OriginalSong","宋体",SimSun,"Letter Song","Songti SC",STSong,"华文宋体",serif}
++.paper,.flow{font-family:var(--face-fang,"Letter Fang"),"OriginalSong","Letter Song","宋体",SimSun,"Songti SC",STSong,"Noto Serif CJK SC",serif;font-size:14pt;line-height:26pt;overflow-wrap:anywhere;line-break:strict;word-break:normal}
++.song,.lettername,.code,.offices,.subject,.pagenum{font-family:"OriginalSong","宋体",SimSun,"Letter Song","Songti SC",STSong,"华文宋体","Noto Serif CJK SC",serif}
+@@ -295 +294 @@
+-<label class="check"><input type="checkbox" id="embed" checked>将允许嵌入的字体保存到 Word</label><div class="hint">正文优先使用本机导入的仿宋_GB2312，缺少时用内置开源仿宋。标题和表头使用宋体。可选用本机可嵌入的 SimSun 原文件，未加载时附带备用宋体。关闭嵌入可缩小文件。</div><button type="button" id="songPick">选择本机宋体文件（SimSun）</button><input id="songFile" type="file" accept=".ttc,.ttf" hidden><div class="hint">签发、签收栏保留空白。公司和部门同步用于表头及文末署名。</div>
++<label class="check"><input type="checkbox" id="embed">将允许嵌入的字体保存到 Word</label><div class="hint">预览优先使用本机的仿宋_GB2312 和宋体。Word 默认只记录字体名称。如需嵌字，请导入有权嵌入的字体文件。缺字或换电脑打印时，请复核分页。</div><button type="button" id="songPick">选择本机宋体文件（SimSun）</button><input id="songFile" type="file" accept=".ttc,.ttf" hidden><div class="hint">签发、签收栏保留空白。公司和部门同步用于表头及文末署名。</div>
+@@ -308 +307 @@
+-  <button id="wordSize" class="link" type="button" aria-controls="sizeOptions" aria-haspopup="dialog" title="Word 大小"><span>Word 大小</span><span id="wordSizeLabel">完整嵌字</span><svg class="caret"><use href="#downIcon"/></svg></button>
++  <button id="wordSize" class="link" type="button" aria-controls="sizeOptions" aria-haspopup="dialog" title="Word 大小"><span>Word 大小</span><span id="wordSizeLabel">不嵌字</span><svg class="caret"><use href="#downIcon"/></svg></button>
+@@ -335,0 +335 @@
++const packagedOfficeFonts=%%BUNDLED_FONTS%%;
+diff --git a/src/layout-proof-ui.js b/src/layout-proof-ui.js
+--- a/src/layout-proof-ui.js
++++ b/src/layout-proof-ui.js
+@@ -456,3 +456 @@
+-   if(native&&m.embed&&!nativeSong&&!allowFallback){
+-    if(!confirm('没有加载可嵌入的 SimSun 宋体，使用内置备用宋体 Letter Song 生成本次副本吗？'))throw Error(cancelled);
+-   }
++   if(native&&!wordOutput.confirmFonts(m))throw Error(cancelled);
+diff --git a/src/letter.js b/src/letter.js
+--- a/src/letter.js
++++ b/src/letter.js
+@@ -126 +126 @@
+-  const base = {...defaults(),version:1,level:'普通',embed:true,sync:true,blocks:[]};
++  const base = {...defaults(),version:1,level:'普通',embed:letterMarks.faces.embedDefault,sync:true,blocks:[]};
+@@ -162 +162 @@
+-const letterTools={projectKey,uncertainRoom,roomKey,pastedRows,clean,dateOK,one,lines,prepare,validateDraft,defaults,today,letterModel,esc,col,levels,isHeading,picDimensions};
++const letterTools={embedDefault:letterMarks.faces.embedDefault,projectKey,uncertainRoom,roomKey,pastedRows,clean,dateOK,one,lines,prepare,validateDraft,defaults,today,letterModel,esc,col,levels,isHeading,picDimensions};
+diff --git a/src/personal-fonts.js b/src/personal-fonts.js
+--- a/src/personal-fonts.js
++++ b/src/personal-fonts.js
+@@ -156,2 +156,8 @@
+- style.textContent=':root{--face-fang:"Letter Fang"}body.pdfCapture{'+printRules+'}@media print{body{'+printRules+'}}';
+- const family=id=>'var(--face-'+id+',LA_'+id+'),OriginalSong,"Letter Song",serif';
++ const localRules=list.map(row=>'--face-'+row.id+':LA_'+row.id+',"'+row.cn+'","'+row.en+'";').join('');
++ const baseFang=packagedOfficeFonts?'"Letter Fang"':'"仿宋_GB2312",FangSong_GB2312,"仿宋",FangSong,STFangsong,"华文仿宋"';
++ style.textContent=':root{'+localRules+'--face-fang:'+baseFang+'}body.pdfCapture{'+printRules+'}@media print{body{'+printRules+'}}';
++ const family=id=>'var(--face-'+id+',LA_'+id+'),'+(id==='fang'?'"Letter Fang",':'')+'OriginalSong,"Letter Song",serif';
++ let systemFang=false;
++ function setSystemFang(installed){
++  if(systemFang!==installed){systemFang=installed;redraw()}
++ }
+@@ -162 +168,2 @@
+-  const label=(bodyName==='仿宋_GB2312'&&!hasOriginalFang()?'仿宋（开源备用）':bodyName)+' '+(m.size||14)+' 磅';
++  const label=(bodyName==='仿宋_GB2312'&&!hasOriginalFang()&&!systemFang?
++   (packagedOfficeFonts?'仿宋（开源备用）':'仿宋（系统替代）'):bodyName)+' '+(m.size||14)+' 磅';
+@@ -253 +260 @@
+- return {apply,source,ready,data,forWord,catalog,ensure,has,close,activateBase,hasOriginalFang};
++ return {apply,source,ready,data,forWord,catalog,ensure,has,close,activateBase,hasOriginalFang,setSystemFang};
+diff --git a/src/project-editor.js b/src/project-editor.js
+--- a/src/project-editor.js
++++ b/src/project-editor.js
+@@ -596,4 +596 @@
+-   if(m.embed&&!nativeSong&&!allowFallback){
+-    if(!confirm('未加载可嵌入的 SimSun 宋体，是否用内置备用宋体 Letter Song？'))return;
+-    allowFallback=true;
+-   }
++   if(!wordOutput.confirmFonts(m))return;
+diff --git a/src/project.js b/src/project.js
+--- a/src/project.js
++++ b/src/project.js
+@@ -201 +201 @@
+-   pageStyle:record||publicView?'none':'total',embed:true,family:fontBody,size:record?12:14,leading:record?16:26,indent:record?0:2,
++   pageStyle:record||publicView?'none':'total',embed:marks.faces.embedDefault,family:fontBody,size:record?12:14,leading:record?16:26,indent:record?0:2,
+diff --git a/src/song.js b/src/song.js
+--- a/src/song.js
++++ b/src/song.js
+@@ -1 +1 @@
+-// Use an installed SimSun when available. A TTC face must become an sfnt before DOCX embedding.
++// Render installed fonts by name. Only explicit imports supply font bytes.
+@@ -8 +8 @@
+-async function useSong(bytes,automatic=false){
++async function useSong(bytes){
+@@ -11 +10,0 @@
+- if(automatic&&originalFace)return;
+@@ -22,5 +20,0 @@
+- if(window.webkit?.messageHandlers?.saveFile){
+-  fontBytes('calibri').then(data=>new FontFace('Letter Calibri',data).load())
+-   .then(face=>{document.fonts.add(face);resetMetrics();render()}).catch(()=>{});
+-  try{await useSong(await fontBytes('simsun'),true);return}catch(_){}
+- }
+@@ -30 +24 @@
+- }catch(_){$('songInfo').textContent='宋体缺失 · 内置宋体替代'}
++ }catch(_){if(!originalFace)$('songInfo').textContent='未检出宋体 · 使用替代字体'}
+@@ -40 +34,2 @@
+-function fontResource(i,raw=false){
++function fontResource(i){
++ if(!packagedOfficeFonts)throw Error('请先导入允许嵌入的字库。');
+@@ -48,2 +42,0 @@
+- if(raw&&source.startsWith('letterfont:',url))return fontBytes(i?'Song':'LetterFang');
+- if(source.startsWith('letterfont:',url))return fontBytes('word-'+wordFaceKeys[i]+'-'+(i?'Song':'LetterFang')).catch(()=>fontBytes(i?'Song':'LetterFang'));
+@@ -64 +57 @@
+-const writeLetter=makeDocx(letterTools,{art:editorArt,projectWriter:writeProject,extra:%%EXTRA%%,footerXml:%%FOOTER%%,readFont,readSubsetProgram,readExtraFont:personalFonts.forWord,hasOriginalFang:personalFonts.hasOriginalFang});
++const writeLetter=makeDocx(letterTools,{art:editorArt,projectWriter:writeProject,extra:%%EXTRA%%,footerXml:%%FOOTER%%,readFont:packagedOfficeFonts?readFont:null,readSubsetProgram,readExtraFont:personalFonts.forWord,hasOriginalFang:personalFonts.hasOriginalFang});
+diff --git a/src/template-preset.js b/src/template-preset.js
+--- a/src/template-preset.js
++++ b/src/template-preset.js
+@@ -19 +19 @@
+-  if(name===contact)return {version:1,...letter.defaults(),to:'',sync:true,embed:true,blocks:[],level:'普通'};
++  if(name===contact)return {version:1,...letter.defaults(),to:'',sync:true,embed:letter.embedDefault,blocks:[],level:'普通'};
+diff --git a/src/word-size.css b/src/word-size.css
+--- a/src/word-size.css
++++ b/src/word-size.css
+@@ -3 +3 @@
+-#wordSize[data-mode=none]{color:var(--warning)}
++#wordSize[data-mode=none]{color:var(--sub)}
+diff --git a/src/word-size.html b/src/word-size.html
+--- a/src/word-size.html
++++ b/src/word-size.html
+@@ -3 +3 @@
+- <p>选择交给收件人的字库。正文、图片和附图保持原样。</p>
++ <p>新稿默认只记录字体名称。选择嵌字时，仅使用你已导入且允许嵌入的文件。系统字体不会自动复制到 Word。</p>
+diff --git a/src/word-size.js b/src/word-size.js
+--- a/src/word-size.js
++++ b/src/word-size.js
+@@ -19 +19,28 @@
+- function model(m){return m.embed&&compact?{...m,subsetFonts:true}:m}
++ // Preserve the saved choice in older drafts. Resolve against this
++ // computer only for the current export, before starting the worker.
++ function available(m){
++  const ids=m.faceIDs||officeFaces.used(m);
++  const usable=row=>officeFaces.editable(row)&&personalFonts.has(row);
++  const selected=ids.map(officeFaces.get).filter(usable);
++  const song=selected.find(row=>row.cn==='宋体')||(!nativeSong&&officeFaces.list.find(row=>row.cn==='宋体'&&usable(row)));
++  const missing=[];
++  if(!personalFonts.hasOriginalFang())missing.push('仿宋_GB2312');
++  if(!nativeSong&&!song)missing.push('宋体');
++  const extra=selected.some(row=>row.id!=='fang'&&row.cn!=='宋体');
++  return {missing,any:missing.length<2||extra,ids:song?[song.id,...ids.filter(id=>id!==song.id)]:ids};
++ }
++ function model(m){
++  if(!m.embed)return m;
++  if(!packagedOfficeFonts){
++   const {ids,any,missing}=available(m);
++   if(!any)return {...m,embed:false,subsetFonts:false};
++   m={...m,faceIDs:ids,partialFonts:missing.length>0};
++  }
++  return compact?{...m,subsetFonts:true}:m;
++ }
++ function confirmFonts(m){
++  if(!m.embed||packagedOfficeFonts)return true;
++  const {missing,any}=available(m);
++  if(!any)return confirm('未找到可嵌入的本机字体。此次仅保存字体名称，继续导出吗？');
++  return !missing.length||confirm(missing.join('、')+' 没有可嵌入的文件。此次只嵌入已导入且允许嵌入的字体，其余记录字体名称，继续导出吗？');
++ }
+@@ -22 +49 @@
+-  last=labels[m.embed?m.subsetFonts?'subset':'full':'none']+' · '+size;
++  last=labels[m.embed?m.subsetFonts?'subset':'full':'none']+(m.partialFonts?'（部分字库）':'')+' · '+size;
+@@ -65 +92 @@
+- return {show,sync,model,record,get active(){return opened()}};
++ return {show,sync,model,confirmFonts,record,get active(){return opened()}};
+diff --git a/src/workspace.js b/src/workspace.js
+--- a/src/workspace.js
++++ b/src/workspace.js
+@@ -60 +60,2 @@
+- Promise.all([document.fonts.load('14px "Letter Song"','文稿工作联系函'),document.fonts.load('14px "Letter Fang"','文稿工作联系函')])
++ if(!packagedOfficeFonts)document.body.classList.add('uiReady');
++ else Promise.all([document.fonts.load('14px "Letter Song"','文稿工作联系函'),document.fonts.load('14px "Letter Fang"','文稿工作联系函')])

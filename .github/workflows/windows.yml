@@ -53,10 +53,19 @@ jobs:
                 if (!$file.Length) { throw "Empty input: $inputPath" }
                 Write-Host "Build input $inputPath ($($file.Length) bytes)"
               }
-              & $nsis /NOCD /V3 /INPUTCHARSET UTF8 "/DVER=$version" /DLAUNCH windows.nsi
+              # NSIS on Windows splits File includes at a backslash. Keep the checked-out
+              # cross-host script intact and normalize only the two known source directories.
+              $source = Get-Content -LiteralPath 'windows.nsi' -Raw -Encoding UTF8
+              $script = Join-Path $env:RUNNER_TEMP 'windows-hosted.nsi'
+              $native = $source.Replace('"../dist/', '"..\dist\').Replace('"../fonts/', '"..\fonts\')
+              if ($native.Replace('"..\dist\', '"../dist/').Replace('"..\fonts\', '"../fonts/') -cne $source) {
+                throw 'Unexpected NSIS source directory mapping'
+              }
+              [IO.File]::WriteAllText($script, $native, [Text.UTF8Encoding]::new($false))
+              & $nsis /NOCD /V3 /INPUTCHARSET UTF8 "/DVER=$version" /DLAUNCH $script
               if ($LASTEXITCODE) { throw 'Launcher build failed' }
               if (!(Test-Path -LiteralPath '..\dist\Launch-Win10-11.exe' -PathType Leaf)) { throw 'Missing launcher' }
-              & $nsis /NOCD /V3 /INPUTCHARSET UTF8 "/DVER=$version" windows.nsi
+              & $nsis /NOCD /V3 /INPUTCHARSET UTF8 "/DVER=$version" $script
               if ($LASTEXITCODE) { throw 'Setup build failed' }
             } finally {
               Pop-Location
