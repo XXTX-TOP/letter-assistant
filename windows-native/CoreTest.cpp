@@ -16,6 +16,37 @@ static const struct Sample{const char* key;const char* kind;const char* fields;}
  {"lift","电梯月度维保安排表",R"json({"sheet.year":"2026","sheet.month":"12","sheet.entries.0.days":"28,14","sheet.entries.0.area":"1栋4台","sheet.entries.0.workers":"测试人员","sheet.company":"示例维保单位","sheet.scope":"园区电梯","sheet.issuer":"示例服务中心","sheet.day":"2026-11-25","sheet.access":"通行情况另行通知。","embed":"0"})json"}
 };
 #include "DisplayTest.hpp"
+#include "PeerRoom.hpp"
+static void testPeerState(Engine& engine){
+    for(const auto* phase:{L"connecting",L"waiting",L"confirm",L"offline",L"ended"}){
+        const peers::Progress guest{L"guest",phase};
+        if(!guest.exportIssue(false,false,false)||!guest.exportIssue(true,false,false))
+            throw std::runtime_error("Export permitted before the shared version was verified");
+    }
+    const peers::Progress ready{L"guest",L"online"};
+    if(!ready.exportIssue(false,false,false)||!ready.exportIssue(true,true,false)||
+       !ready.exportIssue(true,false,true)||ready.exportIssue(true,false,false)||
+       !peers::Progress{L"host",L"offline"}.exportIssue(true,false,false)||
+       peers::Progress{L"host",L"host"}.exportIssue(true,false,false)||
+       peers::Progress{L"browse",L"browse"}.exportIssue(false,false,false)||
+       peers::Progress{}.exportIssue(false,false,false))
+        throw std::runtime_error("Wrong export state after reconnect, local edits or exit");
+    engine.call("init",samples[0].kind);
+    engine.call("set",samples[0].fields);
+    const auto local=engine.snapshot();
+    engine.call("peerEvent",R"json({"event":"status","mode":"guest","phase":"offline","room":"111222","serial":3,
+        "self":{"name":"示例","id":"aabbccdd"},"people":[],"rooms":[],"pending":[],"dirty":true,"rev":5,"in":0,"out":0,
+        "choiceKey":"review","conflicts":[{"field":"正文","local":"甲","remote":"乙"},{"field":"日期","local":"今","remote":"明"}]})json");
+    const auto& state=engine.commands.at(0);
+    if(state.at(1).find(L"已离线")==Text::npos||state.at(3)!=L"offline"||state.at(5)!=L"3"||state.at(6)!=L"1"||
+       engine.commands.at(2).at(7)!=LR"json({"cmd":"resolve","key":"review","choice":"remote","index":1})json")
+        throw std::runtime_error("Offline conflict lost its revision or selected row");
+    engine.call("peerEvent",R"json({"event":"change","entry":{"own":false,"actor":{"name":"示例","id":"1234abcd"},
+        "first":5,"last":6,"changes":[{"name":"正文"}]}})json");
+    const auto& notice=engine.commands.at(0).at(1);
+    if(notice.find(L"1234ABCD")==Text::npos||notice.find(L"版本 5–6")==Text::npos||local!=engine.snapshot()||*local!=engine.call("draft"))
+        throw std::runtime_error("Change notice lost peer identity or changed the private draft");
+}
 static void verifyMetrics(){
     DeviceContext context;
     TypefaceCache fonts;
@@ -85,6 +116,7 @@ static void testExtendedText(){
 static void testCatalog(Engine& engine){
     verifyMetrics();testExtendedText();
     testRedraw();testWorkers(engine);
+    testPeerState(engine);
     engine.call("init",samples[0].kind);
     engine.call("set",samples[0].fields);
     engine.call("set",R"json({"body":"甲〇爨乙🌲<&收尾","embed":"0"})json");

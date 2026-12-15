@@ -223,8 +223,19 @@ class Workspace {
         catch(const std::exception& e){status(L"收到修改，预览暂缓    "+wide(e.what()));}
         return true;
     }
+    Path preservePeerDraft(bool history){
+        // A child can exit between a keystroke and the normal autosave.
+        // The IME end handler will schedule the committed text separately.
+        if(inComposition&&!history)return {};
+        saveLast();
+        if(!history)return {};
+        const auto file=historyPath(kind);
+        storage::put(file,*model.snapshot());
+        return file;
+    }
     void create(){
         room.setup(win,root,[this]{flush();},[this]{updateRoom();},
+                   [this](bool history){preservePeerDraft(history);},
                    [this](const Text& k,const std::string& s,bool first){return takePeerDraft(k,s,first);});
         menu();
         label(BRAND,L"项目文书助手",ui.heading);
@@ -357,7 +368,9 @@ class Workspace {
                 int i=int(std::find(kinds.begin(),kinds.end(),kind)-kinds.begin());
                 SendMessageW(combo,CB_SETCURSEL,i,0);
                 flushedEmbed=-1;CheckDlgButton(win,EMBED,a.at(2)==L"1"?BST_CHECKED:BST_UNCHECKED);
-                SetWindowTextW(win,(kind+L"  —  项目文书助手").c_str());
+                lastPeerStatus.clear();
+                if(room.active())updateRoom();
+                else SetWindowTextW(win,(kind+L"  —  项目文书助手").c_str());
                 continue;
             }
             Field f;
@@ -448,10 +461,13 @@ class Workspace {
         if(!prior||prior->draft!=snapshot||!prior->error.empty())storage::put(autoPath(kind),*snapshot);
         saved();
     }
+    Path historyPath(const Text& docKind)const{
+        return root/L"History"/(storage::stamp()+L" "+storage::safeName(docKind)+L" "+storage::id()+L".json");
+    }
     void keepPrevious(const Text& docKind){
         Path path=autoPath(docKind);
         if(!std::filesystem::exists(path))return;
-        auto other=root/L"History"/(storage::stamp()+L" "+storage::safeName(docKind)+L" "+storage::id()+L".json");
+        auto other=historyPath(docKind);
         if(!CopyFileW(path.c_str(),other.c_str(),TRUE))throw std::runtime_error("无法保留原草稿，请检查磁盘空间。");
     }
     void chooseKind(const Text& choice,bool fresh){
@@ -515,7 +531,7 @@ class Workspace {
     }
     void exportDocument(bool pdf){
         if(exports.busy())return;
-        if(room.busy())throw std::runtime_error("请等待同步完成或先解决冲突。仍可另存本机草稿。");
+        room.checkExport();
         flush();
         const auto label=wide(model.call("reviewName"));
         auto draft=model.snapshot();
@@ -523,6 +539,9 @@ class Workspace {
         auto title=storage::safeName(label.empty()?kind:label)+L"."+ext;
         auto file=storage::choose(win,true,title,ext,pdf?PDF_TYPE:WORD_TYPE);
         if(file.empty())return;
+        // A modal file dialog can dispatch a peer draft, conflict or disconnect.
+        room.checkExport();
+        if(draft!=model.snapshot())throw std::runtime_error("选择保存位置时文稿已更新，请核对后重新导出。");
         if(_wcsicmp(file.extension().c_str(),(Text(L".")+ext).c_str())!=0)
             throw std::runtime_error("扩展名与导出类型不一致。");
         exports.begin(win,root,file,std::move(draft),pdf);
@@ -626,11 +645,17 @@ class Workspace {
         }
         case SAVE_DOC:{
             flush();
+            const auto source=model.snapshot();
             auto path=storage::choose(win,true,storage::safeName(kind)+L" 草稿.json",L"json",DRAFT_TYPE);
             if(!path.empty()){
                 if(_wcsicmp(path.extension().c_str(),L".json")!=0)throw std::runtime_error("请保存为 .json 草稿。");
                 if(storage::isTemplateFile(path))throw std::runtime_error("草稿不能覆盖模板，请另选 .json 文件名。");
-                storage::put(path,*model.snapshot());status(L"草稿已另存    "+path.filename().wstring());
+                const bool changed=source!=model.snapshot();
+                std::error_code error;
+                if(changed&&std::filesystem::equivalent(path,autoPath(kind),error))
+                    throw std::runtime_error("本机草稿已有更新，请另选文件名保存副本。");
+                storage::put(path,*source);
+                status((changed?L"已另存打开对话框时的版本，当前文稿有更新    ":L"草稿已另存    ")+path.filename().wstring());
             }
             break;
         }
@@ -649,12 +674,16 @@ class Workspace {
             const auto source=from?from:GetDlgItem(panel,APPEND_ROW);
             Text cmd;size_t before=n;
             for(size_t i=0;i<n;i++)if(fields[i].edit==source){cmd=fields[i].append;before=i;break;}
-            if(cmd.rfind(L"remove:interview:",0)==0){
-                if(MessageBoxW(win,L"是否移除这条约谈事项及其说明、整改要求和时限？",L"约谈记录表",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES)break;
-            }else if(cmd.rfind(L"remove:",0)==0&&MessageBoxW(win,L"是否移除这条明细？累计数量保持不变。",L"户内整改日报",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES)break;
+            if(cmd.rfind(L"remove:",0)==0){
+                const auto reviewed=model.snapshot();
+                const bool interview=cmd.rfind(L"remove:interview:",0)==0;
+                if(MessageBoxW(win,interview?L"是否移除这条约谈事项及其说明、整改要求和时限？":L"是否移除这条明细？累计数量保持不变。",
+                    interview?L"约谈记录表":L"户内整改日报",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES)break;
+                if(reviewed!=model.snapshot())throw std::runtime_error("文稿已更新，请重新核对要移除的明细。");
+            }
             if(cmd==L"paste:issueLedger"){
                 Text note=wide(model.call("ledgerReview",utf8(reportClipboard(true))));
-                if(room.active())note+=L"\n汇总数据将同步给协作者。粘贴的原始问题台账仅在本机处理。";
+                if(room.sharing())note+=L"\n汇总数据将同步给协作者。粘贴的原始问题台账仅在本机处理。";
                 note+=L"\n\n请确认这是本项目包含已销项和未销项的完整台账。保留原草稿并写入日报？";
                 if(MessageBoxW(win,note.c_str(),L"从问题台账汇总",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES){
                     model.call("ledgerCancel");break;
@@ -859,6 +888,7 @@ class Workspace {
         // native panel resource, wire shape, selection and stable field HWNDs.
         room.inspectPanel();
         const auto base=model.call("peerWire");
+        const auto priorToSharing=preservePeerDraft(true);
         auto changed=base;
         const std::string before="示例项目管理中心",after="合成收文部门";
         auto pos=changed.find(before);
@@ -867,10 +897,16 @@ class Workspace {
         const auto body=field(L"body");SetFocus(body);SendMessageW(body,EM_SETSEL,2,5);
         auto incoming=model.call("peerEvent","{\"event\":\"draft\",\"serial\":0,\"seen\":\"test\",\"draft\":"+changed+"}");
         if(model.commands.at(0).at(3)!=kind)throw std::runtime_error("Wrong incoming kind");
+        if(*model.snapshot()!=initial||storage::read(autoPath(kind))!=initial)
+            throw std::runtime_error("Unaccepted peer draft replaced the local document");
         takePeerDraft(kind,incoming,false);
         DWORD a=0,b=0;SendMessageW(body,EM_GETSEL,(WPARAM)&a,(LPARAM)&b);
         if(field(L"body")!=body||a!=2||b!=5||contents(field(L"to"))!=wide(after))
             throw std::runtime_error("Remote field disturbed active input");
+        preservePeerDraft(false);
+        if(storage::read(autoPath(kind)).find(after)==std::string::npos)
+            throw std::runtime_error("The last remote update was not saved at exit");
+        if(storage::read(priorToSharing)!=initial)throw std::runtime_error("No restorable pre-share draft");
         takePeerDraft(kind,base,false);
         CheckDlgButton(win,EMBED,BST_UNCHECKED);
         active=field(L"body");

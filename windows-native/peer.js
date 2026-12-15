@@ -37,7 +37,7 @@ function desktopPeerEvent(raw,emit,nameOf,kinds){
   }
  }else if(e.event==='change'){
   const a=e.entry;
-  emit('change',a.own?'':a.actor.name+' 修改了'+(a.changes[0]?.name||'文稿'));
+  emit('change',a.own?'':p.name(a.actor)+' 修改了'+(a.changes[0]?.name||'文稿')+p.revision(a));
  }else if(e.event==='error')emit('error',e.message);
  else if(e.event==='closed')emit('closed');
  else throw Error('无法读取协作消息。');
