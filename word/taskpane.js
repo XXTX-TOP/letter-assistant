@@ -66,13 +66,15 @@
    id('stop').hidden=!value;id('stop').disabled=false;
   }
   busy(false);
-  if(window.letterWordPane){
-   try{letterWordPane.mount()}catch(_){status('未能打开填写界面，可继续核对分页。')}
+  function fontCheck(){
+   if(window.letterFontCheck)
+    letterFontCheck.mount('Word',cancelled=>wordSampler.inspectFonts(Office,Word,cancelled));
+   else id('fontMessage').textContent='未加载字体检查组件，请使用完整加载项。';
   }
-  if(id('modes').hidden)id('fontPanel').hidden=false;
-  if(window.letterFontCheck)
-   letterFontCheck.mount('Word',cancelled=>wordSampler.inspectFonts(Office,Word,cancelled));
-  else id('fontMessage').textContent='未加载字体检查组件，请使用完整加载项。';
+  if(window.letterWordPane){
+   try{letterWordPane.mount(fontCheck)}catch(_){status('未能打开填写界面，可继续核对分页。')}
+  }
+  if(id('modes').hidden){id('fontPanel').hidden=false;fontCheck()}
   id('read').onclick=async()=>{
    clear();stopped=false;busy(true);
    status(caps.pages?'正在读取文档结构和物理页…':'正在读取文档结构…');

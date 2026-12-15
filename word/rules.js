@@ -130,3 +130,4 @@ globalThis.letterPrintRules={"schema":"letter-print/1","unit":"twip","page":{"sp
 });
 
 globalThis.letterVersion="1.6.10";
+globalThis.letterBuild="cc699169b76f";

@@ -28,7 +28,7 @@ globalThis.letterWordPane=(()=>{
   if(window.letterWordTemplates)return Promise.resolve(letterWordTemplates);
   if(!loadEngine.task)loadEngine.task=new Promise((resolve,reject)=>{
    const script=document.createElement('script');
-   script.src='engine.js?v='+encodeURIComponent(window.letterVersion||'');
+   script.src='engine.js?v='+encodeURIComponent(window.letterBuild||window.letterVersion||'');
    const failed=()=>{loadEngine.task=null;script.remove();reject(Error('未能加载模板，请检查网络后重试。'))};
    script.onload=()=>window.letterWordTemplates?resolve(letterWordTemplates):failed();
    script.onerror=failed;
@@ -279,6 +279,11 @@ globalThis.letterWordPane=(()=>{
   id('importPanel').hidden=false;id('catalog').hidden=true;
   id('filename').textContent='支持 .docx、.dotx、.模板.json';tell('');
  }
+ let startFonts=null,mounted=false,requested=null;
+ function open(mode){
+  if(!mounted){requested=mode;return}
+  switchTo(mode);
+ }
  function switchTo(mode){
   const action=mode==='import'?'templates':mode;
   const key=['templates','edit','selection','layout','fonts'].includes(action)?action:'templates';
@@ -296,9 +301,13 @@ globalThis.letterWordPane=(()=>{
   for(const b of id('modes').children)b.setAttribute('aria-pressed',String(b.dataset.view===key));
   if(key==='templates')mode==='import'?fromFile():browse();
   if(key==='edit'&&!fieldDoc&&!busy)loadFields();
-  if(key==='fonts'&&!id('fontRetry').disabled)id('fontRetry').click();
+  if(key==='fonts'){
+   if(startFonts){startFonts();startFonts=null}
+   else if(!id('fontRetry').disabled)id('fontRetry').click();
+  }
  }
- function mount(){
+ function mount(fontCheck){
+  startFonts=fontCheck;
   id('release').textContent=window.letterVersion||'';
   id('modes').hidden=false;
   for(const b of id('modes').children)b.onclick=()=>switchTo(b.dataset.view);
@@ -326,7 +335,9 @@ globalThis.letterWordPane=(()=>{
    for(const link of links)link.detach();
    disconnect();
   });
-  switchTo(new URLSearchParams(location.search).get('view')||'templates');
+  mounted=true;
+  const query=new URLSearchParams(location.search);
+  if(query.get('host')!=='ribbon'||requested)open(requested||query.get('view')||'templates');
  }
- return {mount};
+ return {mount,open};
 })();

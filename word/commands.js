@@ -24,5 +24,18 @@
   window[name]=command;
   if(window.Office?.actions?.associate)Office.actions.associate(name,command);
  }
+ if(window.Office?.actions?.associate&&window.letterWordPane){
+  for(const view of ['templates','import','edit','selection','layout','fonts']){
+   const open=async event=>{
+    try{
+     await Office.onReady();
+     await Office.addin.showAsTaskpane();
+     letterWordPane.open(view);
+    }catch(_){console.warn('无法显示文书助手。请在 Word 中重新打开加载项。')}
+    finally{event.completed()}
+   };
+   Office.actions.associate('letter_'+view,open);
+  }
+ }
  if(window.Office?.onReady)Office.onReady(()=>{});
 })();
