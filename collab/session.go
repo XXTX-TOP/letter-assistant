@@ -65,6 +65,7 @@ type session struct {
 	slots             chan struct{}
 	dialing           bool
 	redial            time.Time
+	retryDelay        time.Duration
 	lastVersionNotice time.Time
 	people            []person
 	notified          bool
@@ -304,6 +305,10 @@ func (s *session) see(i invitation) {
 		return
 	}
 	s.invitations[key] = i
+	if s.mode == "guest" && s.lookingFor == key && !ok && s.confirmed != nil && len(s.links) == 0 {
+		s.retryDelay = 0
+		s.redial = time.Time{}
+	}
 	if !ok && s.mode == "browse" {
 		s.notified = true
 	}
@@ -366,6 +371,13 @@ func (s *session) join(key string) error {
 	s.status()
 	return nil
 }
+
+// Back off while a peer stays away. A fresh beacon after expiry, a change
+// of interface or an explicit refresh allows an immediate new attempt.
+func (s *session) retryLater(now time.Time) {
+	s.retryDelay = min(20*time.Second, max(2*time.Second, s.retryDelay*2))
+	s.redial = now.Add(s.retryDelay)
+}
 func (s *session) admit(result connected) {
 	p := result.peer
 	if s.mode == "guest" {
@@ -409,7 +421,7 @@ func (s *session) admit(result connected) {
 				}
 				s.destination = nil
 			} else {
-				s.redial = time.Now().Add(5 * time.Second)
+				s.retryLater(time.Now())
 			}
 			s.status()
 		}
@@ -472,6 +484,7 @@ func (s *session) activate(p *link) {
 	p.active.Store(true)
 	if !s.me.Host {
 		s.rememberRoute(p)
+		s.retryDelay = 0
 		s.remoteName = p.peer.Name
 		msg := packet{Type: "sync", Receipts: true, Media: s.media}
 		if s.confirmed != nil {
@@ -513,7 +526,7 @@ func (s *session) drop(p *link, revoke bool) {
 		if s.lookingFor == "" {
 			s.destination = nil
 		}
-		s.redial = time.Now().Add(2 * time.Second)
+		s.retryLater(time.Now())
 	}
 	s.status()
 }
@@ -526,7 +539,11 @@ func (s *session) receive(item incoming) {
 		return
 	}
 	if item.err != nil {
+		unconfirmed := !s.me.Host && s.confirmed == nil && !p.active.Load()
 		s.drop(p, false)
+		if unconfirmed {
+			s.warn(errors.New("未完成双方确认，尚未收到文稿。请与发起人核对是否拒绝或超时。"))
+		}
 		return
 	}
 	if !p.active.Load() {
@@ -647,7 +664,6 @@ func (s *session) refreshNetworks(items []network, force bool) {
 		}
 		clear(s.invitations)
 		s.refreshed = time.Now()
-		s.redial = time.Time{}
 	} else if !s.needsDiscovery(items) {
 		return
 	}
@@ -657,6 +673,10 @@ func (s *session) refreshNetworks(items []network, force bool) {
 	}
 	wasOffline := s.noNetwork
 	s.noNetwork = e != nil
+	if force || wasOffline && !s.noNetwork {
+		s.redial = time.Time{}
+		s.retryDelay = 0
+	}
 	if wasOffline != s.noNetwork {
 		if s.me.Host {
 			s.dirtyPresence = true

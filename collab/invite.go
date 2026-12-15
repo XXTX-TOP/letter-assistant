@@ -191,6 +191,7 @@ func (s *session) directJoin(code string) error {
 		return errScope
 	}
 	s.destination = h
+	s.retryDelay = 0
 	s.room = h.room
 	s.lookingFor = key
 	s.mode = "guest"

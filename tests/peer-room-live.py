@@ -51,11 +51,12 @@ class Desktop:
         self.authorized = draft is not None
         self.closed = False
         self.events = queue.Queue()
+        self.storage = work / name / "Peers.noindex"
         self.proc = subprocess.Popen([
             "sudo", "-n", "ip", "netns", "exec", ns, "setpriv",
             "--reuid", str(os.getuid()), "--regid", str(os.getgid()), "--clear-groups",
             "--no-new-privs", str(work / "LetterPeer"), "--storage",
-            str(work / name / "Peers.noindex"),
+            str(self.storage),
         ], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
         stack.callback(self.cleanup)
         threading.Thread(target=self.read, daemon=True).start()
@@ -69,6 +70,7 @@ class Desktop:
         self.proc.wait(timeout=5)
         # Never echo a captured diagnostic or a draft into runner logs.
         assert not self.proc.stderr.read(), "peer wrote unexpected diagnostic output"
+        assert [item.name for item in self.storage.iterdir()] == ["identity-v1"], "unexpected room file"
 
     def read(self):
         for line in self.proc.stdout:
@@ -157,7 +159,8 @@ def join(host, guest, *, direct=False, refuse=False):
     if refuse:
         host.send("deny", key=h["key"])
         host.wait("refusal", lambda: not host.state["pending"])
-        guest.wait("not admitted", lambda: guest.state["phase"] == "browse")
+        guest.wait("not admitted", lambda: guest.state["phase"] == "browse" and guest.last_error == "未完成双方确认",
+                   expected_error="未完成双方确认")
         assert guest.doc is None and guest.state["rev"] == 0
         return
     guest.authorized = True

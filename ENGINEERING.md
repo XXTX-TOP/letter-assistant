@@ -60,7 +60,7 @@
 
 | 功能 | 源码入口 | 核对要点 |
 | --- | --- | --- |
-| 同网邀请和传输 | [发现](collab/discovery.go)、[身份](collab/identity.go)、[会话](collab/session.go) | 用户主动共享或查找后才启用局域网发现。IPv4 组播邀请不含文稿、姓名和标题。文稿走 TLS 1.3，首次建立会话由双方核对数字和设备。 |
+| 协作发现和传输 | [发现](collab/discovery.go)、[邀请](collab/invite.go)、[身份](collab/identity.go)、[会话](collab/session.go) | 局域网默认自动发现，可改为粘贴邀请。已有 Tailscale 网络按会话选用，禁用组播。文稿走 TLS 1.3，首次加入由双方核对数字和设备。详见[协作集成说明](collab/NETWORK.md)。 |
 | 编辑与冲突 | [共享模型](src/peer-state.js)、[合并](collab/merge.go)、[历史](collab/history.go)、[Windows 会话](windows-native/PeerRoom.hpp) | Mac 与 Windows 10/11 原生版合写兼容的文字和表格。核对并发改同一字段、逐项选择、离线另存、原房间自动重连和共享结束时保留本机修改。 |
 | 照片与附页 | [Mac 协作](packaging/NativePeer.swift)、[原图核验](src/peer-media.js)、[分块传输](collab/media.go) | 仅支持照片的 Mac 之间共享带图稿。核对原图接收确认、断线续传、顺序与摘要，协作中锁定照片和点位。Windows 原生版应拒绝带附页或照片的协作稿。 |
 | 台账备份 | [留档](src/filing.js)、[备份包](src/archive-pack.js)、[恢复界面](src/backup-ui.js) | Mac 和浏览器版可导出明文或加密的 .letterpack，恢复前预览范围与冲突。Windows 原生版保留 Records 目录，由完整编辑器迁入。 |

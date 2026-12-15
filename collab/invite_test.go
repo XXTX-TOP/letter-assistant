@@ -168,3 +168,27 @@ func TestMultipleInterfacesAndLostBeacons(t *testing.T) {
 		t.Fatal("overlay accepted LAN discovery")
 	}
 }
+
+func TestReconnectBackoffAndRefresh(t *testing.T) {
+	s := &session{mode: "guest", lookingFor: "room.pin", replica: replica{confirmed: &document{}}, invitations: map[string]invitation{}}
+	now := time.Now()
+	for _, seconds := range []int{2, 4, 8, 16, 20, 20} {
+		s.retryLater(now)
+		if s.redial.Sub(now) != time.Duration(seconds)*time.Second {
+			t.Fatal("incorrect retry schedule")
+		}
+	}
+	s.see(invitation{room: "other", pin: "pin", last: now})
+	if s.redial.IsZero() {
+		t.Fatal("another room accelerated retries")
+	}
+	s.see(invitation{room: "room", pin: "pin", last: now})
+	if !s.redial.IsZero() || s.retryDelay != 0 {
+		t.Fatal("lost the returned host")
+	}
+	s.retryLater(now)
+	s.see(invitation{room: "room", pin: "pin", last: now})
+	if s.redial.IsZero() {
+		t.Fatal("repeated broadcasts disabled backoff")
+	}
+}
