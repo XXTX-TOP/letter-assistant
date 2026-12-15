@@ -44,6 +44,28 @@ def make(mode):
             put('word/embeddings/attachment.bin', b'opaque')
         if mode == 'partial':
             marks = '<w:p><w:r><w:drawing><a:blip r:link="missing"/></w:drawing></w:r></w:p>'
+        if mode == 'legacy':
+            marks = ('<w:p><w:r><w:pict>'
+                     '<v:shape style="position:absolute; visibility: hidden ;width:72pt;height:36pt">'
+                     '<v:imagedata r:id="photo" o:title="private-title"/></v:shape>'
+                     '<v:shape style="width:0.25pt;height:0.0cm"><v:imagedata o:relid="photo"/></v:shape>'
+                     '<v:shape style="margin-left:0pt;width:0.5pt;height:1pt"><v:imagedata o:title=""/></v:shape>'
+                     '</w:pict></w:r></w:p>')
+        if mode == 'compat':
+            marks = ('<w:p><w:r><mc:AlternateContent><mc:Choice Requires="wp">'
+                     '<w:drawing><wp:inline><wp:extent cx="0" cy="20"/><wp:docPr hidden="1"/>'
+                     '<a:blip r:embed="photo"/></wp:inline></w:drawing></mc:Choice>'
+                     '<mc:Fallback><w:pict><v:shape style="DISPLAY: none"><v:imagedata r:id="photo"/>'
+                     '</v:shape></w:pict></mc:Fallback></mc:AlternateContent></w:r></w:p>')
+        if mode == 'unknown':
+            marks = ('<w:p><w:r><w:pict><v:shape><v:imagedata src="https://example.invalid/private-image"/>'
+                     '</v:shape></w:pict></w:r></w:p>')
+        if mode == 'conflict':
+            marks = ('<w:p><mc:AlternateContent><mc:Choice Requires="w14">'
+                     '<w14:conflictIns w:id="7" w:author="private-author"><w:r><w:t>private-edit</w:t></w:r></w14:conflictIns>'
+                     '</mc:Choice><mc:Fallback><w:ins w:id="7"><w:r><w:t>private-edit</w:t></w:r></w:ins></mc:Fallback>'
+                     '</mc:AlternateContent><w14:conflictDel w:id="8" w:author="private-author">'
+                     '<w:r><w:delText>private-old</w:delText></w:r></w14:conflictDel></w:p>')
         put('word/_rels/document.xml.rels', relations(*links))
         put('word/_rels/fontTable.xml.rels', relations(rel('file', 'font', 'fonts/test.ttf')))
         put('word/fontTable.xml', f'<w:fonts xmlns:w="{w}" xmlns:r="{r}"><w:font w:name="private-font">'
@@ -57,7 +79,10 @@ def make(mode):
         put('word/settings.xml', '<!DOCTYPE bogus><bad/>' if mode == 'partial' else
             f'<w:settings xmlns:w="{w}"><w:trackRevisions/></w:settings>')
         text = '<w:p><w:r><w:t>private-body</w:t></w:r></w:p>' * 18
-        put('word/document.xml', f'<w:document xmlns:w="{w}" xmlns:r="{r}" xmlns:a="{a}" xmlns:o="urn:schemas-microsoft-com:office:office">'
+        put('word/document.xml', f'<w:document xmlns:w="{w}" xmlns:r="{r}" xmlns:a="{a}" xmlns:o="urn:schemas-microsoft-com:office:office" '
+            'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:v="urn:schemas-microsoft-com:vml" '
+            'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" '
+            'xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml">'
             f'<w:body>{text}{marks}<w:p><w:r><w:drawing><a:blip r:embed="photo"/></w:drawing></w:r></w:p>'
             '<w:sectPr><w:footerReference w:type="default" r:id="f"/>'
             '<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="851" w:right="1531" w:bottom="709" w:left="1417" w:header="851" w:footer="510"/>'
@@ -66,4 +91,4 @@ def make(mode):
 
 
 if __name__ == '__main__':
-    print(json.dumps({key: make(key) for key in ('clean', 'review', 'partial')}))
+    print(json.dumps({key: make(key) for key in ('clean', 'review', 'partial', 'legacy', 'compat', 'unknown', 'conflict')}))

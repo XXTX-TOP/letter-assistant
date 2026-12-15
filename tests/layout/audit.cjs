@@ -31,12 +31,21 @@ module.exports=async function(page,browser,command){
   check(flagged.source(16).paragraphs[0].index===17,'on demand properties');
   check(partial.evidence.state==='partial'&&partial.evidence.counts.broken>0,'do not treat partial as zero');
   check(partial.sections[0].rows.some(r=>r.label==='奇偶页不同'&&r.value==='待核'),'settings unknown');
+  const legacy=(await review('legacy')).evidence,compat=(await review('compat')).evidence;
+  const unknown=(await review('unknown')).evidence,conflict=(await review('conflict')).evidence;
+  check(legacy.state==='review'&&legacy.counts.obscured===2&&legacy.structure.pictures===3&&
+   legacy.structure.linkedPictures===1,'hidden and zero-size legacy pictures, excluding text-box placeholder');
+  check(compat.state==='review'&&compat.counts.obscured===1&&compat.structure.pictures===2&&
+   compat.structure.linkedPictures===1,'do not double-count drawing branches or hidden markers');
+  check(unknown.state==='partial'&&!unknown.counts.external&&!unknown.counts.broken,'unsupported source is unverified');
+  check(conflict.state==='review'&&conflict.counts.revisions===2,'coauthor edits and compatibility fallback');
+  check(!/private-|example\.invalid/.test(JSON.stringify([legacy,compat,unknown,conflict])),'legacy private data in counters');
   let rejected=false;
   try{await letterWordTemplates.prepare(new File([data('review')],'locked.docx'))}catch(_){rejected=true}
   check(rejected,'inventory-only objects must not be writable');
   // The production footer has both a DrawingML page counter and its VML fallback.
   const standard=await letterWordTemplates.prepare('工作联系函');
-  const live=await audit.inspect(standard.file);
+  const live=await audit.inspect(new File([standard.file],'standard.docx'));
   check(live.sections[0].rows.some(r=>r.label==='默认页脚'&&r.value==='本节指定，PAGE × 1、NUMPAGES × 1'),
    'native Word page counter and fallback '+JSON.stringify(live.sections[0].rows));
   const current=data('clean');

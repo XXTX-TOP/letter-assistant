@@ -4,6 +4,10 @@ const wordAudit=(()=>{
  const W=['http://schemas.openxmlformats.org/wordprocessingml/2006/main','http://purl.oclc.org/ooxml/wordprocessingml/main'];
  const R=['http://schemas.openxmlformats.org/officeDocument/2006/relationships','http://purl.oclc.org/ooxml/officeDocument/relationships'];
  const A=['http://schemas.openxmlformats.org/drawingml/2006/main','http://purl.oclc.org/ooxml/drawingml/main'];
+ const vml='urn:schemas-microsoft-com:vml',office='urn:schemas-microsoft-com:office:office';
+ const w14='http://schemas.microsoft.com/office/word/2010/wordml';
+ const mc='http://schemas.openxmlformats.org/markup-compatibility/2006';
+ const hiddenStyle=/(?:^|;)\s*(?:visibility\s*:\s*hidden|display\s*:\s*none|(?:width|height)\s*:\s*[+-]?(?:0+(?:\.0*)?|\.0+)(?:px|pt|cm|mm|in|pc|em|ex|%)?)\s*(?:!important\s*)?(?:;|$)/i;
  const relNS='http://schemas.openxmlformats.org/package/2006/relationships';
  const typeNS='http://schemas.openxmlformats.org/package/2006/content-types';
  const main='word/document.xml',root='_rels/.rels',types='[Content_Types].xml';
@@ -151,6 +155,43 @@ const wordAudit=(()=>{
   const track=/^(?:ins|del|delInstrText|moveFrom|moveTo|move(?:From|To)Range(?:Start|End)|(?:rPr|pPr|tblPr|tblGrid|tblPrEx|trPr|tcPr|sectPr|numbering)Change|cellIns|cellDel|cellMerge|customXml(?:Ins|Del|MoveFrom|MoveTo)Range(?:Start|End))$/;
   const theme=one(main,'theme');
   const scan=async(d,path)=>{
+   // Inspect every compatibility branch, but count alternate renditions
+   // of a drawing only once. Keep the largest count among the alternatives.
+   const alternatives=new WeakMap(),obscured=new WeakSet();
+   function count(node,bucket,key){
+    let depth=0;
+    for(let branch=node.parentElement;branch;branch=branch.parentElement){
+     if(++depth>80){missing('图形或修订嵌套过深，数量待核。');break}
+     if(branch.namespaceURI!==mc||!['Choice','Fallback'].includes(branch.localName))continue;
+     const group=branch.parentElement;
+     if(group?.namespaceURI!==mc||group.localName!=='AlternateContent')continue;
+     if(!alternatives.has(group))alternatives.set(group,new Map());
+     const byKind=alternatives.get(group);
+     if(!byKind.has(key))byKind.set(key,{max:0,branches:new WeakMap()});
+     const totals=byKind.get(key),next=(totals.branches.get(branch)||0)+1;
+     totals.branches.set(branch,next);
+     if(next<=totals.max)return;
+     totals.max=next;
+    }
+    bucket[key]++;
+   }
+   function legacyImage(n){
+    const ids=[];
+    for(const ns of R)if(n.hasAttributeNS(ns,'id'))ids.push(n.getAttributeNS(ns,'id'));
+    if(n.hasAttributeNS(office,'relid'))ids.push(n.getAttributeNS(office,'relid'));
+    // Word also puts an empty imagedata placeholder on VML text boxes.
+    const other=n.hasAttribute('src')||n.hasAttributeNS(office,'href')||
+     R.some(ns=>n.hasAttributeNS(ns,'href')||n.hasAttributeNS(ns,'pict'));
+    if(!ids.length&&!other)return;
+    count(n,info,'pictures');
+    if(other||new Set(ids).size!==1)missing('旧版图形含无法确认的图片来源，请在 Word 中核对。');
+    for(const id of new Set(ids)){
+     const item=rels.get(relationFile(path))?.get(id);
+     if(!typed(item,'image')||!item.out&&!/^image\//i.test(mime(item.target))){
+      counts.broken++;missing('旧版图片引用不完整。');
+     }else if(item.target)linked.add(item.target);
+    }
+   }
    const nodes=d.getElementsByTagName('*');
    for(let i=0;i<nodes.length;i++){
     if(i%4096===0)await pause();
@@ -158,7 +199,7 @@ const wordAudit=(()=>{
     if(W.includes(ns)){
      if(key==='comment')counts.comments++;
      if(key==='commentReference')counts.references++;
-     if(track.test(key))counts.revisions++;
+     if(track.test(key))count(n,counts,'revisions');
      if(['vanish','webHidden','specVanish'].includes(key)&&enabled(n))counts.hidden++;
      if(key==='tbl')info.tables++;
      if(key==='rFonts'){
@@ -179,10 +220,15 @@ const wordAudit=(()=>{
        else info.unresolved++;
       }
      }
-    }else if(ns==='urn:schemas-microsoft-com:office:office'&&key==='OLEObject')counts.objects++;
+    }else if(ns===w14&&(key==='conflictIns'||key==='conflictDel'))count(n,counts,'revisions');
+    else if(ns===vml){
+     if(/^(?:shape|rect|roundrect|oval|group|image)$/.test(key)&&hiddenStyle.test(n.getAttribute('style')||''))
+      count(n,counts,'obscured');
+     if(key==='imagedata'||key==='image')legacyImage(n);
+    }else if(ns===office&&key==='OLEObject')counts.objects++;
     else if(A.includes(ns)){
      if(key==='blip'){
-      info.pictures++;
+      count(n,info,'pictures');
       let references=0;
       for(const key of ['embed','link'])for(const ns of R){
        if(!n.hasAttributeNS(ns,key))continue;
@@ -200,7 +246,10 @@ const wordAudit=(()=>{
      }
     }else if(/(?:^|\/)wordprocessingDrawing$/.test(ns||'')){
      if(key==='docPr'&&/^(1|true|on)$/i.test(n.getAttribute('hidden'))||
-        key==='extent'&&['cx','cy'].some(k=>n.hasAttribute(k)&&Number(n.getAttribute(k))<=0))counts.obscured++;
+        key==='extent'&&['cx','cy'].some(k=>n.hasAttribute(k)&&Number(n.getAttribute(k))<=0)){
+      const shape=['anchor','inline'].includes(n.parentElement?.localName)?n.parentElement:n;
+      if(!obscured.has(shape)){obscured.add(shape);count(n,counts,'obscured')}
+     }
     }
    }
   };
