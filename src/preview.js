@@ -290,11 +290,22 @@ function render(target,m){
   used=point.used;
  }
  const nextHeights=new Map();
+ // Undo, redo and IME corrections often revisit an exact paragraph. Keep a
+ // small window of measurements within the same long letter and layout.
+ // Never retain images or whole-page HTML in this cache.
+ let recent=prior?.recent;
  function size(s){
   // Offsets identify the cursor, not the geometry. Insertion earlier in the letter can change every offset.
   const key=s.startsWith('<div data-offset=')?s.slice(s.indexOf('class=')):s;
-  let h=nextHeights.get(key)??heights.get(key)??bodyPlan?.base.get(key);
-  if(h===undefined){measure.innerHTML=s;h=measure.getBoundingClientRect().height}
+  let h=nextHeights.get(key)??heights.get(key)??bodyPlan?.base.get(key)??recent?.get(key);
+  if(h===undefined){
+   measure.innerHTML=s;h=measure.getBoundingClientRect().height;
+   if(point&&key.length<=768&&s.startsWith('<div data-offset=')){
+    if(!recent)recent=new Map();
+    if(recent.size===16)recent.delete(recent.keys().next().value);
+    recent.set(key,h);
+   }
+  }
   nextHeights.set(key,h);return h;
  }
  function next(){if(used){pp.push([]);used=0}}
@@ -414,7 +425,7 @@ function render(target,m){
  heights=nextHeights;
  // A change in the total page count also invalidates every preceding footer.
  updateSheets(pp,m,px,unchangedPages&&point?point.page:0,unchangedPages?prior.pp:null,reusedFrom??pp.length,move);
- bodyPlan=track?{format,header,source,lines:m.body,pp,points,characters,end,noBlocks:!blocks.length,reusedFrom,base:point||reusedFrom?prior.base:nextHeights}:null;
+ bodyPlan=track?{format,header,source,lines:m.body,pp,points,characters,end,recent,noBlocks:!blocks.length,reusedFrom,base:point||reusedFrom?prior.base:nextHeights}:null;
  if(!stableView){zoom(false);desk.scrollTop=oldY;desk.scrollLeft=oldX}
  followInput(target);countPages();
 }

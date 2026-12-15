@@ -20,6 +20,9 @@ const {execFileSync}=require('node:child_process');
   await page.evaluate(async()=>{await songReady;await document.fonts.ready});
   await page.evaluate(async()=>{
    function check(ok,label){if(!ok)throw Error(label)}
+   const manual=$('guideData').textContent;
+   for(const topic of ['约谈记录表','员工考核','加急销户率','我的模板','只改选中内容'])
+    check(manual.includes(topic),'missing offline guide topic '+topic);
    const data={subject:'关于进一步加强项目公共区域设施设备运行维护管理工作及开展现场检查的通知',
     date:'2026-12-13',signDate:'2025-09-10',sync:false,numberYear:'2024',numberMonth:'7',
     seq:'5',to:'示例单位',body:'一、情况\nA & B <示例>\n'+'核对标点、文字和图片。'.repeat(230)+'🌿\n末段内容。'};
@@ -71,7 +74,14 @@ const {execFileSync}=require('node:child_process');
    compare('length-changing insertion and deletion');
    const first=sheets.querySelector('.paper'),total=sheets.childElementCount;
    const base=bodyPlan.base;
+   const observed=new MutationObserver(()=>{});
+   observed.observe($('measure'),{childList:true});
    for(let i=0;i<8;i++)edit(input.value.length-1,input.value.length,i%2?'乙':'甲');
+   const measured=observed.takeRecords().flatMap(r=>[...r.addedNodes]).filter(n=>n.nodeType===1&&n.hasAttribute('data-offset'));
+   observed.disconnect();
+   check(measured.length===2,'undo/redo should measure only two distinct new paragraphs, got '+measured.length);
+   for(let i=0;i<20;i++)edit(input.value.length-1,input.value.length,String.fromCharCode(0x5000+i));
+   check(bodyPlan.recent.size===16&&[...bodyPlan.recent.keys()].every(k=>k.length<=768),'unbounded local measurements');
    check(bodyPlan.base===base&&heights.size<100,'tail triggered full reflow');
    check(bodyPlan.points.at(-1).index===bodyPlan.lines.length-1&&heights.size<=2,'tail recalculated earlier paragraphs');
    check(first===sheets.querySelector('.paper'),'lost first page');
@@ -101,10 +111,12 @@ const {execFileSync}=require('node:child_process');
    $('subject').value='修改主题';$('footerMode').value='high';
    edit(input.value.length,input.value.length,'新段');compare('header and page geometry');
    edit(0,0,'　\n头一段\n');compare('first page');
+   edit(input.value.length,input.value.length,'复查末段');
+   check(bodyPlan.recent?.size,'expected a recent measurement before changing font');
    const previousMetrics=bodyPlan.base;
    formatUI.load({...getDraft(),typography:{body:'fang'}},false);
    edit(input.value.length,input.value.length,'字体切换');
-   check(bodyPlan.base!==previousMetrics,'font change retained old measurements');
+   check(bodyPlan.base!==previousMetrics&&!bodyPlan.recent,'font change retained old measurements');
    compare('changed body font');
    const unbroken='管线🌿复查，跟进。'.repeat(3100);
    restore({...data,body:unbroken});
