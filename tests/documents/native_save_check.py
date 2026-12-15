@@ -45,6 +45,10 @@ def compile_probe(out, original):
     source = DOC / 'OfficeDocument.swift'
     flags = ['-D', 'DOCUMENT_SESSION_FIXTURE']
     if original:
+        if subprocess.run(['git', 'cat-file', '-e', BASE+'^{commit}'], cwd=ROOT,
+                          env=dict(os.environ,GIT_NO_LAZY_FETCH='1'),
+                          stderr=subprocess.DEVNULL).returncode:
+            raise SystemExit('Historical control source unavailable here. Use the current probe without --reproduce.')
         source = out / 'Original.swift'
         source.write_bytes(subprocess.check_output(
             ['git', 'show', BASE+':packaging/documents/OfficeDocument.swift'], cwd=ROOT))
@@ -85,6 +89,11 @@ def invoke(folder, label, mode, expected=0):
         for token in ('AppKit write op=4','main pulse at 250ms writes=1 receipts=0','WALL TIMEOUT 4s diskChanged=false'):
             require(token in log, 'missing baseline evidence '+token)
         require('AppKit receipt' not in log and 'completion in-place' not in log, 'baseline did complete')
+    elif expected == 87:
+        require('invalid snapshot rejected=true close=false lastIntact=true' in log and
+                'CUT after rejected snapshot before retry; last confirmed=1 NSApp=nil' in log and
+                log.count('AppKit write op=') == log.count('AppKit receipt op=') == 1,
+                'invalid snapshot failure or close preflight missing')
     elif expected:
         require('CUT ' in log, 'interruption marker absent')
     else:
@@ -133,7 +142,9 @@ def verify_word(folder):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--parent', type=Path, help='Existing private temporary folder outside the checkout')
-    p.add_argument('--reproduce', action='store_true', help='Require the historical four-second timeout')
+    modes = p.add_mutually_exclusive_group()
+    modes.add_argument('--reproduce', action='store_true', help='Require the historical four-second timeout')
+    modes.add_argument('--refusal', action='store_true', help='Interrupt one rejected save and reopen in a new process')
     args = p.parse_args()
     if sys.platform!='darwin':
         p.error('The native probe requires macOS and Swift.')
@@ -154,6 +165,13 @@ def main():
         initial = (case/'working.letterdoc').read_bytes()
         checks.append(invoke(case, 'original', 'first-only', 76))
         require((case/'working.letterdoc').read_bytes()==initial, 'baseline disk changed')
+    elif args.refusal:
+        case = evidence_folder(out)
+        expected = (case/'typed.letterdoc').read_bytes()
+        checks.append(invoke(case, 'cut-refusal', 'cut-refusal', 87))
+        checks.append(invoke(case, 'recover-refusal', 'recover-refusal'))
+        require((case/'working.letterdoc').read_bytes() == expected, 'unexpected draft after interrupted rejection')
+        summary['lastGood'] = dict(size=len(expected), sha256=hashlib.sha256(expected).hexdigest())
     else:
         # Two consecutive checks on one small fixture, not a soak or suite.
         for label in ('normal-1','normal-2'):

@@ -49,6 +49,17 @@ import AppKit
         if let editor {
             let version = content.generation
             let bytes = try await editor.capture(version: version)
+            // The transfer count only proves how many bytes arrived. Apply
+            // the same checks as reopen before replacing a recoverable file.
+            guard version == content.generation else { throw DocumentIssue.changed }
+            if bytes.count > DocumentData.block {
+                try await Task.detached(priority: .userInitiated) {
+                    try DocumentData.validate(bytes)
+                }.value
+            } else {
+                try DocumentData.validate(bytes)
+            }
+            // Validation may have yielded to a newer edit.
             try content.accept(bytes, for: version)
         }
         return try content.contents()

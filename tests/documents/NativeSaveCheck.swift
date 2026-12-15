@@ -205,8 +205,8 @@ private func verify(_ condition: Bool, _ message: String) {
         let a = try Draft(file)
         let mode = CommandLine.arguments.dropFirst().first ?? "--normal"
         let last = try modified(source, "第二次写入的变更。")
-        if mode == "--recover-before" || mode == "--recover-after" {
-            let expected = mode == "--recover-before" ? source : last
+        if mode == "--recover-before" || mode == "--recover-after" || mode == "--recover-refusal" {
+            let expected = mode == "--recover-after" ? last : source
             verify(a.editor.bytes == expected, "interrupted save lost last durable revision")
             try a.onDisk(expected)
             a.finish()
@@ -221,6 +221,27 @@ private func verify(_ condition: Bool, _ message: String) {
         if mode == "--first-only" {
             a.finish()
             return
+        }
+        if mode == "--cut-refusal" {
+            // A bridge can return a complete byte count for a draft that
+            // cannot be opened. Refuse it before it replaces the good file.
+            let request = CloseReply()
+            a.edit(Data(source.dropLast()))
+            a.editor.onCapture = { request.request(a.document) }
+            let failure = await a.save()
+            let approved = await request.wait()
+            let intact = try Data(contentsOf: file) == source
+            record("invalid snapshot rejected=\(failure != nil) close=\(approved) lastIntact=\(intact)")
+            guard case DocumentIssue.invalid? = failure as? DocumentIssue else {
+                stop("expected an invalid snapshot error")
+            }
+            verify(
+                !approved && intact &&
+                    a.document.saves.written == 1 && a.document.hasUnautosavedChanges &&
+                    WindowCheck.writes == 1 && WindowCheck.receipts == 1 && NSApp == nil,
+                "unreadable draft replaced the last valid version or allowed closing")
+            record("CUT after rejected snapshot before retry; last confirmed=1 NSApp=nil")
+            Darwin._exit(87)
         }
         if mode == "--cut-before" || mode == "--cut-after" {
             a.edit(last)
