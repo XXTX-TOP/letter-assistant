@@ -210,6 +210,9 @@ def verify():
     assert ps[2].find('.//'+w+'b') is not None
     assert ps[2].find('.//'+w+'u') is not None
     assert ps[2].find('.//'+w+'spacing').get(w+'line')=='520'
+    props=ps[2].find(w+'pPr')
+    assert [props.find(w+key).get(w+'val') for key in ('keepNext','keepLines','widowControl','jc')]==['0','0','1','both']
+    assert [props.find(w+'spacing').get(w+key) for key in ('before','after')]==['0','0']
     assert ps[2].find('.//'+w+'rFonts').get(w+'eastAsia')=='仿宋_GB2312'
     assert '附件：资料,保留' in ''.join(ps[4].itertext()) and '引用,保留' in ''.join(ps[5].itertext())
     assert ''.join(ps[3].itertext()).startswith('第二段正文需要检查；')

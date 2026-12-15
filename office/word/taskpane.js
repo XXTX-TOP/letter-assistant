@@ -6,7 +6,7 @@
  function clear(){
   id('results').hidden=true;
   id('stats').textContent='';
-  id('alerts').replaceChildren();
+  id('alerts').replaceChildren();id('signatures').replaceChildren();
   id('downloads').replaceChildren();
   for(const u of urls)URL.revokeObjectURL(u);
   urls.length=0;
@@ -24,15 +24,30 @@
   const spans=visible.filter(p=>p.pages.length>1);
   id('stats').textContent=(report.pageCount===null?'页数未取得':report.pageCount+' 页')+' · '+report.paragraphs.length+' 段'+(report.pageCount===null?'':' · '+spans.length+' 段跨页');
   if(report.pageCount!==null){
+   const checked=new Set();
+   const notes=[];
+   for(const {first,last,pages,state} of report.signatures||[]){
+    for(let i=first;i<=last;i++)checked.add(i-1);
+    const where=first===last?'第 '+first+' 段':'第 '+first+'–'+last+' 段';
+    const line=document.createElement('div');
+    line.dataset.signState=state;
+    if(state==='together')line.textContent='落款同页 · 第 '+pages[0]+' 页（'+where+'）';
+    else if(state==='split')line.textContent='落款跨第 '+pages[0]+'–'+pages.at(-1)+' 页，请核对'+where+'的署名和日期。';
+    else if(state==='isolated')line.textContent='第 '+pages[0]+' 页疑似只有落款，请核对前页余量及本页附图。';
+    else line.textContent=where+'的落款和页面文字不一致，请在 Word 中核对。';
+    notes.push(line);
+   }
+   id('signatures').replaceChildren(...notes);
+   if(!report.signatures?.length)findings.push('未识别到完整的署名和日期，落款位置待核对。');
    for(let i=0;i<visible.length-1;i++){
     const p=visible[i],next=visible[i+1];
     if(p.pages[p.pages.length-1]===next.pages[0])continue;
     if(/^(?:title|subject|heading[1-4])$/.test(p.role))findings.push('第 '+(p.index+1)+' 段疑似标题与下段分离。');
-    if(p.role==='signature'&&['signature','date'].includes(next.role))findings.push('第 '+(p.index+1)+' 段署名与下一行落款分离。');
+    if(!checked.has(p.index)&&p.role==='signature'&&['signature','date'].includes(next.role))findings.push('第 '+(p.index+1)+' 段署名与下一行落款分离。');
    }
-   for(const p of spans)if(['date','signature','title','subject'].includes(p.role))findings.push('请核对第 '+(p.index+1)+' 段的跨页位置。');
+   for(const p of spans)if(!checked.has(p.index)&&['date','signature','title','subject'].includes(p.role))findings.push('请核对第 '+(p.index+1)+' 段的跨页位置。');
   }
-  if(!findings.length)findings.push('未发现可识别的标题或署名分离。尚未与助手预览对照。');
+  if(report.pageCount===null&&!findings.length)findings.push('未取得可核对的分页信息。');
   id('alerts').replaceChildren(...findings.map(s=>{const li=document.createElement('li');li.textContent=s;return li}));
   const tag='Word-'+Date.now();
   save(report.includesText?'保存对照报告（含正文）':'保存结构报告（不含正文）',new Blob([JSON.stringify(report)],{type:'application/json'}),tag+'.json');
@@ -72,7 +87,9 @@
    else id('fontMessage').textContent='未加载字体检查组件，请使用完整加载项。';
   }
   if(window.letterWordPane){
-   try{letterWordPane.mount(fontCheck)}catch(_){status('未能打开填写界面，可继续核对分页。')}
+   try{letterWordPane.mount(fontCheck,()=>{
+    stopped=true;clear();resetOptions();status('回到排版检查后，请重新采集当前稿件。');
+   })}catch(_){status('未能打开填写界面，可继续核对分页。')}
   }
   if(!window.letterWordPane){id('layoutPanel').hidden=false;id('fontPanel').hidden=false;fontCheck()}
   id('read').onclick=async()=>{

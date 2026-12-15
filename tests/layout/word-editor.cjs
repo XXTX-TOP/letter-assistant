@@ -4,77 +4,16 @@ require('../hosted-only.cjs');
 // objects. A passing mock is not a live Word installation or rendering test.
 const {chromium}=require('playwright-core');
 const assert=require('node:assert/strict');
-const fs=require('node:fs'),path=require('node:path');
-const read=name=>fs.readFileSync(path.resolve(__dirname,'../../dist/word-site/word',name),'utf8');
-function fakeOffice(){
- const ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
- const para=s=>'<w:p><w:pPr><w:spacing w:line="520" w:lineRule="exact"/><w:ind w:firstLine="560"/></w:pPr><w:r><w:rPr><w:rFonts w:eastAsia="仿宋_GB2312"/><w:sz w:val="28"/></w:rPr><w:t>'+s+'</w:t></w:r></w:p>';
- const doc=s=>'<w:document xmlns:w="'+ns+'"><w:body>'+s+'<w:sectPr/></w:body></w:document>';
- const sample=window.mock={ns,doc,para,handlers:new Map(),controls:[],targets:[],starts:0,stops:0,writes:0,visible:0};
- const listeners=new Map();
- const actions=sample.handlers;
- const apis={WordApi:1.5,WordApiDesktop:1.2};
- window.Office={
-  HostType:{Word:'Word'},PlatformType:{Mac:'Mac'},EventType:{DocumentSelectionChanged:'sel'},
-  AsyncResultStatus:{Succeeded:'succeeded'},
-  context:{platform:'Mac',requirements:{isSetSupported:(k,v)=>(apis[k]||0)>=+v},
-   document:{url:'file:///synthetic.docx',
-    addHandlerAsync(k,fn,cb){sample.starts++;listeners.set(k,fn);cb({status:'succeeded'})},
-    removeHandlerAsync(k,{handler},cb){if(listeners.get(k)===handler)listeners.delete(k);sample.stops++;cb({status:'succeeded'})}}},
-  actions:{associate:(name,run)=>actions.set(name,run)},addin:{showAsTaskpane:async()=>{sample.visible++}},
-  onReady(fn){if(fn)fn({host:'Word',platform:'Mac'});return Promise.resolve()}
- };
- const selection=sample.selection={
-  load(){},getRange(){return selection},track(){},untrack(){},text:'当前段',font:{load(){},bold:false,italic:false,underline:'None',name:'仿宋_GB2312',size:14,color:'#000000'},
-  getOoxml:()=>({value:doc(para(selection.text))}),
-  pages:{load(){},items:[{index:2,height:842,width:595},{index:3,height:842,width:595}]},
-  paragraphs:{load(){},items:[{style:'正文',font:{size:14},alignment:'Justified',firstLineIndent:28,lineSpacing:26,spaceBefore:0,spaceAfter:0,leftIndent:0,rightIndent:0}]}
- };
- sample.move=()=>listeners.get('sel')?.();
- sample.set=(lines)=>{
-  sample.controls=[];
-  sample.targets=lines.map(text=>{
-   const node={text,tracked:false,track(){this.tracked=true},untrack(){this.tracked=false},load(){},getRange(){return node},
-    search(v){const start=node.text.indexOf(v);return {load(){},items:start<0?[]:[{text:v,insertText(s){node.text=node.text.replace(v,s);sample.writes++}}]}},
-    getOoxml:()=>({value:doc(para(node.text))}),insertText(s){sample.writes++;node.text=s}};
-   return node;
-  });
- };
- sample.set(['关于召开项目例会的通知','各位同事：','会议地点：会议室','请准时到场。']);
- const body={paragraphs:{get items(){return sample.targets},getFirstOrNullObject(){return sample.targets[0]},load(){},track(){},untrack(){}},
-  getOoxml(){return {value:doc(sample.targets.map(p=>para(p.text)).join(''))}},load(){},get text(){return sample.targets.map(p=>p.text).join('\r')}};
- sample.fields=()=>{
-  const tag='la1-11223344-';
-  sample.controls=['主题','收文单位','收文单位','正文','结语'].map((title,i)=>({
-   id:i,tag:tag+[0,1,1,2,3][i]+'~工作联系函',cannotEdit:false,title,text:'〔'+title+'〕',
-   insertText(s){sample.writes++;this.text=s},
-   insertOoxml(s){sample.writes++;sample.placed=s;const xml=new DOMParser().parseFromString(s,'application/xml');
-    this.text=Array.from(xml.getElementsByTagNameNS(ns,'p'),p=>p.textContent).join('\r')}
-  }));
- };
- const ctx={document:{body,getSelection(){return selection},contentControls:{load(){},get items(){return sample.controls},
-  getByTag(tag){return {load(){},items:sample.controls.filter(c=>c.tag===tag)}}},
-  insertFileFromBase64(){sample.inserted=true;sample.fields()}},sync:async()=>{
-   if(sample.pauseNext){
-    sample.pauseNext=false;
-    await new Promise(resolve=>{sample.releaseRead=()=>{delete sample.releaseRead;resolve()}});
-   }
-  }};
- window.Word={run:async(...args)=>args.at(-1)(ctx)};
-}
+const mount=require('./word-pane-host.cjs');
 async function run(){
  const browser=await chromium.launch({headless:true,channel:process.argv[2]||'chrome'});
  try{
   const page=await browser.newPage({offline:true,viewport:{width:316,height:740}});
   const errors=[];
   page.setDefaultTimeout(9000);
-  page.on('pageerror',e=>errors.push(e.message));
-  page.on('request',r=>{if(/^https?:/.test(r.url()))errors.push('unexpected request')});
-  const markup=read('taskpane.html').replace(/<script\b[^>]*><\/script>/g,'').replace(/<link\b[^>]*>/g,'');
-  await page.setContent(markup);await page.addStyleTag({content:read('taskpane.css')});
-  await page.evaluate(fakeOffice);
-  for(const file of ['rules','collector','engine','inspect','editing','commands','taskpane'])await page.addScriptTag({content:read(file+'.js')});
+  const command=await mount(page,errors);
   assert.deepEqual(errors,[],'packaged Word scripts must all load');
+  await require('./word-date.cjs').run(browser);
   await require('./provenance.cjs')(page);
   await require('./recognition.cjs')(page);
   await require('./word-sections.cjs')(page);
@@ -116,10 +55,8 @@ async function run(){
   await locationField.fill('东区会议室');
   await page.waitForFunction(()=>mock.targets[2].text==='会议地点：东区会议室');
   assert.equal(await page.evaluate(()=>mock.writes),1);
-  const command=name=>page.evaluate(async name=>{
-   let n=0;await mock.handlers.get(name)({completed(){n++}});if(n!==1)throw Error('incomplete command '+name);
-  },name);
-  await page.evaluate(()=>letterWordPane.open('selection'));
+  await command('letter_selection');
+  assert.equal(await page.evaluate(()=>mock.selectionWrites),0);
   await page.click('#connect');await page.waitForSelector('#selected:visible');
   await page.fill('#selected','第一行\n第二行');
   await page.click('#disconnect');
@@ -130,7 +67,10 @@ async function run(){
   // A pure selection remains editable. If a second style is applied in
   // Word while connected, replacing that same text must be refused.
   await page.evaluate(()=>{
-   mock.selection.insertText=function(value){this.text=value;return this};
+   mock.selection.insertText=function(value,mode){
+    if(mode!=='Replace')throw Error('unexpected insertion');
+    mock.selectionWrites++;this.text=value;return this;
+   };
    mock.plainSelection=mock.selection.getOoxml;
   });
   await page.click('#connect');await page.waitForSelector('#selected:visible');
@@ -139,7 +79,7 @@ async function run(){
    mock.selection.getOoxml=()=>({value:mock.doc('<w:p><w:r><w:t>保留</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>格式</w:t></w:r></w:p>')});
   });
   await page.fill('#selected','误覆盖');await page.waitForSelector('#selectionEditor .conflict');
-  assert.equal(await page.evaluate(()=>mock.selection.text),'保留格式');
+  assert.deepEqual(await page.evaluate(()=>[mock.selection.text,mock.selectionWrites,mock.writes]),['保留格式',1,1]);
   await page.click('#disconnect');await page.click('#disconnect');
   await page.waitForSelector('#selected',{state:'hidden'});
   await page.evaluate(()=>{mock.selection.getOoxml=mock.plainSelection;mock.selection.text='当前段'});
@@ -174,15 +114,44 @@ async function run(){
   await command('letterBold');await command('letterRed');await command('letter_indent2');await command('letter_spacing4');
   assert.deepEqual(await page.evaluate(()=>[mock.selection.font.bold,mock.selection.font.color,mock.selection.paragraphs.items[0].firstLineIndent,
    mock.selection.paragraphs.items[0].lineSpacing]),[true,'#C00000',28,28]);
-  await page.evaluate(()=>{mock.selection.getOoxml=()=>({value:mock.doc(mock.para(mock.selection.text)+'<w:p><w:pPr/></w:p>')})});
+  await page.evaluate(()=>{
+   Object.assign(mock.selection.paragraphs.items[0],{spaceBefore:6,spaceAfter:4});
+   const styled=mock.para(mock.selection.text).replace('<w:spacing ', '<w:keepNext/><w:keepLines/><w:widowControl w:val="0"/><w:spacing w:before="120" w:after="80" ');
+   mock.selection.getOoxml=()=>({value:mock.doc(styled+'<w:p><w:pPr/></w:p>')});
+  });
+  // Enter through the installed ribbon. No writer, including an identical
+  // text replacement, should run while inspecting or exporting the selection.
+  const state=()=>page.evaluate(()=>JSON.stringify({
+   text:mock.selection.text,font:mock.selection.font,para:mock.selection.paragraphs.items[0],
+   writes:mock.writes,selection:mock.selectionWrites,targets:mock.targets.map(p=>p.text),fields:mock.controls.map(c=>c.text)
+  }));
+  const beforeInspect=await state();
   await command('letter_inspect');await page.waitForSelector('#inspectSave:visible');
   assert.match(await page.innerText('#inspectPara'),/固定 26 磅/);
   assert.match(await page.innerText('#inspectPages'),/第 2–3 页/);
+  assert.match(await page.textContent('#inspectPara'),/与下段同页开启段中不分页开启孤行控制关闭/);
   const style=await page.evaluate(async()=>JSON.parse(await (await fetch(document.querySelector('#inspectSave').href)).text()));
-  assert.deepEqual(style,{format:'letter-body-style/1',style:{font:'仿宋_GB2312',size:14,indent:560,chars:'',line:520,rule:'exact'}});
+  assert.deepEqual(style,{format:'letter-body-style/1',style:{font:'仿宋_GB2312',size:14,indent:560,chars:'',line:520,rule:'exact',
+   align:'both',before:120,after:80,keepNext:true,keepLines:true,widow:false}});
+  assert.equal(await state(),beforeInspect);
+  await page.evaluate(()=>{
+   mock.selection.getOoxml=()=>({value:mock.doc(mock.para('段距').replace('<w:spacing ','<w:spacing w:afterLines="100" '))});
+   mock.move();
+  });
+  await page.waitForFunction(()=>document.querySelector('#styleStatus').textContent.includes('不能导出为固定磅值'));
+  assert.ok(await page.isHidden('#inspectSave'));
+  assert.equal(await page.getAttribute('#inspectSave','href'),null);
+  assert.equal(await state(),beforeInspect);
+  // A mixed pagination switch must block style export even at identical font/size.
+  await page.evaluate(()=>{
+   mock.selection.getOoxml=()=>({value:mock.doc(mock.para('甲')+mock.para('乙').replace('<w:spacing','<w:keepNext/><w:spacing'))});
+   mock.selection.paragraphs.items.push({...mock.selection.paragraphs.items[0]});mock.move();
+  });
+  await page.waitForFunction(()=>document.querySelector('#inspectXML').textContent.includes('乙'));
+  assert.ok(await page.isHidden('#inspectSave'));
   await page.evaluate(()=>{
    mock.selection.getOoxml=()=>({value:mock.doc(mock.para('第一段')+mock.para('第二段').replace(/520/,'600'))});
-   mock.selection.paragraphs.items.push({...mock.selection.paragraphs.items[0],lineSpacing:30});mock.move();
+   mock.selection.paragraphs.items[1].lineSpacing=30;mock.move();
   });
   await page.waitForFunction(()=>document.querySelector('#inspectPara').textContent.includes('混合'));
   assert.ok(await page.isHidden('#inspectSave'));
@@ -261,12 +230,13 @@ async function run(){
     mock.controls=mock[mode].map((title,i)=>({id:i,tag:'la1-1234abcd-'+i+'~户内整改日报',title,text:'____',cannotEdit:false,
      insertText(s){mock.writes++;this.text=s}}));
     mock.reportValue=t=>mock.controls.find(c=>c.title===t).text;
-    letterWordPane.open('edit');
    },mode);
+   await command('letter_edit');
    await page.waitForFunction(mode=>document.querySelector('#documentKind').textContent==='户内整改日报'&&
     document.querySelectorAll('#fields textarea').length===mock[mode].length,mode);
   };
-  await page.evaluate(()=>{mock.inserted=false;letterWordPane.open('new:户内整改日报')});
+  await page.evaluate(()=>{mock.inserted=false});
+  await command('letter_templates7');
   await page.waitForSelector('#dailyRows:visible');
   await page.waitForFunction(()=>!document.querySelector('#insert').disabled);
   assert.equal(await page.evaluate(()=>mock.inserted),false);

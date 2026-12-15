@@ -1,0 +1,15 @@
+{
+  "expected": {
+    "title": {
+      "eastAsia": "Letter Song"
+    },
+    "body": {
+      "eastAsia": "Letter Fang",
+      "ascii": "Letter Fang"
+    },
+    "footer": {
+      "eastAsia": "Letter Song",
+      "ascii": "Calibri"
+    }
+  }
+}

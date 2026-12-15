@@ -1,24 +1,34 @@
 // Conservative rules for property letters. Diagnostics are read-only; any fix is explicit.
 const wordReview=(()=>{
- const standard={font:'仿宋_GB2312',size:14,line:520,rule:'exact',indent:560,chars:''};
+ const standard={font:'仿宋_GB2312',size:14,line:520,rule:'exact',indent:560,chars:'',align:'both',before:0,after:0,keepNext:false,keepLines:false,widow:true};
+ const layoutKeys=['align','before','after','keepNext','keepLines','widow'];
  function compatible(s){
   return !!(s&&typeof s.font==='string'&&typeof s.chars==='string'&&Number.isFinite(s.size)&&/^[\u3400-\u9fffA-Za-z0-9_ .()（）-]{1,64}$/.test(s.font)&&
    s.size>=5&&s.size<=48&&Number.isInteger(s.size*2)&&
    ['atLeast','exact','auto'].includes(s.rule)&&Number.isInteger(s.line)&&
    (s.line===0||s.line>=(s.rule==='auto'?120:s.size*20)&&s.line<=2000)&&
    Number.isInteger(s.indent)&&s.indent>=0&&s.indent<=2880&&
-   (s.chars===''||/^\d{1,4}$/.test(s.chars)&&+s.chars<=600));
+   (s.chars===''||/^\d{1,4}$/.test(s.chars)&&+s.chars<=600)&&
+   (s.align===undefined||['left','right','center','both','distribute'].includes(s.align))&&
+   (s.before===undefined||Number.isInteger(s.before)&&s.before>=0&&s.before<=6000)&&
+   (s.after===undefined||Number.isInteger(s.after)&&s.after>=0&&s.after<=6000)&&
+   (s.keepNext===undefined||typeof s.keepNext==='boolean')&&(s.keepLines===undefined||typeof s.keepLines==='boolean')&&
+   (s.widow===undefined||typeof s.widow==='boolean'));
  }
  // Portable styles are data only. Never import markup, file paths, document
  // content, script or arbitrary keys from a Word inspector export.
  function styleSample(value){
   if(!compatible(value))return null;
   const {font,size,line,rule,indent,chars}=value;
-  return {format:'letter-body-style/1',style:{font,size,line,rule,indent,chars}};
+  const style={font,size,line,rule,indent,chars};
+  // The original six-field /1 files do not request paragraph changes.
+  for(const k of layoutKeys)if(value[k]!==undefined)style[k]=value[k];
+  return {format:'letter-body-style/1',style};
  }
  function mismatch(a,b){
   const indent=s=>s.chars!==''?+s.chars:s.size?Math.round(s.indent*5/s.size):s.indent;
-  return a.font!==b.font||a.size!==b.size||b.line&&(a.line!==b.line||a.rule!==b.rule)||indent(a)!==indent(b);
+  return a.font!==b.font||a.size!==b.size||b.line&&(a.line!==b.line||a.rule!==b.rule)||indent(a)!==indent(b)||
+   layoutKeys.some(k=>b[k]!==undefined&&a[k]!==b[k]);
  }
  function punctuation(s){
   // Neither change Latin text nor reinterpret dots, ranges, URLs, number/time punctuation or identifiers.
@@ -41,7 +51,7 @@ const wordReview=(()=>{
    const value=punctuation(t.value);
    if(value!==t.value)punct.push({t,value});
   }
-  if(style)for(const p of body)if(mismatch(p.override||p.style,style))format.push(p);
+  if(style)for(const p of body)if(mismatch(p.override?{...p.style,...p.override}:p.style,style))format.push(p);
   if(m.unsupported)notes.push('含 '+m.unsupported+' 处特殊结构，仅原样保留，预览可能省略。');
   if(m.box.sections>1)notes.push('文档含多节，各节页眉、页脚和页面设置保留在副本中。');
   if(m.hiddenImages)notes.push(m.hiddenImages+' 张图片无法预览，原图随副本保留。');

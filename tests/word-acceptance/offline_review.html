@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'self' file:; img-src 'self' file:; style-src 'unsafe-inline'; script-src %%CSP%%">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>原稿与分页核对 · 文书助手</title>
+<style>
+:root{color-scheme:light dark;--ink:#172b39;--sub:#52616c;--paper:#fff;--base:#f3f5f6;--line:#d6dfe3;--link:#225c83;--teal:#146452;--error:#9e3d16;--btn:#155d52}
+@media(prefers-color-scheme:dark){:root{--ink:#eef3f5;--sub:#b8c4ce;--paper:#1e262d;--base:#15191e;--line:#414d56;--link:#9fd6fd;--teal:#80d7bd;--error:#ffad8c;--btn:#196d60}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--base);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+main{width:min(1100px,94%);margin:22px auto 42px}
+h1,h2,p,figure,dl{margin:0}h1{font-size:clamp(24px,4vw,33px);letter-spacing:.02em}h2{font-size:19px}
+.top,.bar,figcaption{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.top{border-bottom:2px solid var(--teal);padding:10px 0 15px}
+small,.sub,figcaption{font-size:14px;color:var(--sub)}
+small{letter-spacing:.07em;font-weight:600}a{color:var(--link);text-underline-offset:3px}
+code,output{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+section{background:var(--paper);padding:clamp(14px,2.5vw,26px);border:1px solid var(--line);border-radius:12px;margin-top:18px}
+.fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:16px;align-items:end;margin:14px 0 8px}
+label{display:grid;gap:5px;font-weight:600}
+select,button{border:1px solid var(--line);border-radius:7px;font:inherit;color:inherit;background:var(--paper);padding:8px 11px;max-width:100%;min-height:42px}
+button,select,summary{cursor:pointer}button{font-weight:600}button:disabled,select:disabled{opacity:.65}
+#run{background:var(--btn);color:#fff;padding-inline:25px;border:1px solid var(--btn)}
+:focus-visible{outline:3px solid var(--link);outline-offset:3px}
+#state{margin-top:16px;padding:13px 16px;border-left:4px solid var(--line);background:var(--base);font-weight:600;display:block}
+#state[data-result=pass]{color:var(--teal);border-color:currentColor}
+#state[data-result=fail]{color:var(--error);border-color:currentColor}
+dl{display:grid;grid-template-columns:minmax(9em,28%) 1fr;margin-top:8px}
+dt,dd{margin:0;padding:6px 4px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+dt{color:var(--sub)}
+#files,.links{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px}
+details{margin-top:13px}summary{color:var(--link);font-weight:600}
+.sheet{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:14px}
+figcaption{margin-bottom:6px}
+.page{position:relative;background:#fff;border:1px solid var(--line)}
+img{display:block;width:100%;height:auto}
+mark{position:absolute;transform:translate(-50%,-50%);border:2px solid #b14f1e;width:3.6%;height:3.4%;background:transparent;pointer-events:none;border-radius:3px}
+#summary{margin:12px 0 6px;color:var(--teal);font-weight:600}
+#raw{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px}
+#rawView{margin:0;border:0;position:absolute;left:-10000px;top:0;width:680px;height:800px;pointer-events:none}
+footer{margin-top:18px}.notice{margin-top:8px}
+[hidden]{display:none!important}
+@media(max-width:730px){.fields,.sheet{grid-template-columns:1fr}.fields{gap:10px}dl{grid-template-columns:1fr}dt{border-bottom:0;padding-bottom:0}.links{gap:10px}}
+</style></head>
+<body>
+<main>
+<header class="top"><div><small>文书助手　/　离线检查</small><h1>原稿与分页核对</h1></div>
+<div class="sub">仅用合成样稿 · 本地离线<br>不启动 Word，不修改原稿</div></header>
+<noscript>复跑需要启用脚本。也可按《复跑说明》在 tools 中用独立工具检查样稿。</noscript>
+<section>
+<div class="bar"><h2>原稿对照</h2><a id="standalone" href="tools/02-candidate-0867b5f.html">打开所选独立工具</a></div>
+<div class="fields">
+<label>核对版本<select id="version">
+<option value="tag">旧正式标签重建 · 3b6aeb3</option>
+<option value="candidate" selected>当前候选 · 0867b5f</option>
+<option value="proposal">单独增强提案 · 未合入</option>
+</select></label>
+<label>样稿与改动<select id="case">
+<option value="one">普通函 · 只改落款日期</option>
+<option value="four">四图函 · 只改落款日期</option>
+<option value="swapped">反例 · 文号、换图、改图注</option>
+<option value="repeat">反例 · 重复用图</option>
+</select></label>
+<button id="run" type="button">复跑原稿对照</button>
+</div>
+<p class="sub" id="provenance"></p>
+<p id="expect" class="notice"></p>
+<div id="files"><a id="before" href="samples/one-original.docx" download>原稿 DOCX</a><a id="after" href="samples/one-edited.docx" download>核对稿 DOCX</a></div>
+<output id="state" data-result="idle" aria-live="polite">尚未复跑</output>
+<dl id="rows"></dl>
+<details id="detail" hidden><summary>查看工具原始输出</summary><div id="raw"></div></details>
+<details><summary>版本与校验值</summary>
+<p class="sub">两个工具均显示 1.6.11，请按提交和 SHA-256 区分。旧版由本地标签源码重建。增强提案只在打包临时副本中应用。</p>
+<dl id="hashes"></dl>
+<div class="links"><a href="versions.json">全部版本</a><a href="proposed-only/原稿对比-候选改动.patch" download>未合入的改动</a><a href="复跑说明.md">复跑说明</a></div>
+</details>
+</section>
+<section id="proof">
+<div class="bar"><h2>历史实测 · Word for Mac 16.115.3</h2><label>查看页码<select id="page"></select></label></div>
+<p class="sub">沿用当时 Word 导出的 PDF 与逐页记录。这里不重新排版，也未挂载加载项。</p>
+<p id="summary"></p><p id="pageNote"></p>
+<div class="sheet">
+<figure><figcaption>原稿 · 12 月 15 日<a id="oldPdf" href="word-pdf/one-original.pdf" download>下载 PDF</a></figcaption>
+<div class="page"><a id="oldLink" href="pages/one-original-1.png"><img id="oldImg" alt="原稿页面"></a><mark hidden></mark></div></figure>
+<figure><figcaption>核对稿 · 12 月 16 日<a id="newPdf" href="word-pdf/one-edited.pdf" download>下载 PDF</a></figcaption>
+<div class="page"><a id="newLink" href="pages/one-edited-1.png"><img id="newImg" alt="核对稿页面"></a><mark hidden></mark></div></figure>
+</div>
+<div class="links"><a id="metrics" href="word-pdf/one-evidence.json">PDF 对照数据</a>
+<a id="oldRange" href="baseline/one-original-word.json">原稿逐页文字</a><a id="newRange" href="baseline/one-edited-word.json">核对稿逐页文字</a></div>
+</section>
+<section id="negative" hidden><h2>反例只验证离线工具</h2>
+<p>此稿为专门注入的错误，未在 Word 或 WPS 实测分页。请切换到只改落款日期的样稿查看实测对照。</p></section>
+<footer class="sub">结果限本次工具和样稿。原稿对照不代替审批，历史分页记录也不能证明加载项已在真实 Word 内运行。</footer>
+</main>
+<script id="data" type="application/json">%%DATA%%</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const payload=JSON.parse($('data').textContent);
+const version=$('version'),choice=$('case'),page=$('page');
+const versionNotes={
+ tag:'v1.6.11 标签源码重建，未核对旧版下载资产。',
+ candidate:'当前分支的原稿核对工具，未合入增强提案。',
+ proposal:'单独试验日期、文号和图片来源提示。未写入正式工具。'
+};
+function rows(id,pairs){
+ const list=$(id); list.replaceChildren();
+ for(const [name,value] of pairs){
+  const dt=document.createElement('dt'),dd=document.createElement('dd');
+  dt.textContent=name;dd.textContent=value;list.append(dt,dd);
+ }
+}
+function status(kind,msg){
+ $('state').dataset.result=kind;$('state').textContent=msg;
+}
+function showPage(){
+ const key=choice.value,group=payload.proof[key];
+ if(!group)return;
+ const n=Number(page.value),pdf=group.pdf,box=pdf.changedPixelsBoundsPerPage[n-1];
+ $('summary').textContent=pdf.pdfPages.join(' 页 → ')+' 页　·　落款完整保留在第 '+group.ranges.signature[0]+' 页';
+ const captions=pdf.captionsByPage[n-1];
+ $('pageNote').textContent=(captions.length?captions.join('　')+'。':'')+
+   (box?'差异仅在日期末位，'+(box[2]-box[0])+' × '+(box[3]-box[1])+' 像素范围（'+pdf.dpi+' dpi）。橙框标出位置。':'本页前后像素一致。');
+ $('metrics').href='word-pdf/'+key+'-evidence.json';
+ for(const [prefix,kind] of [['old','original'],['new','edited']]){
+  const stem=key+'-'+kind, image=$(prefix+'Img'),marker=image.closest('.page').querySelector('mark');
+  $(prefix+'Pdf').href='word-pdf/'+stem+'.pdf';
+  $(prefix+'Range').href='baseline/'+stem+'-word.json';
+  const path='pages/'+stem+'-'+n+'.png';
+  $(prefix+'Link').href=path;
+  marker.hidden=true;
+  image.alt=(prefix==='old'?'原稿':'核对稿')+'第 '+n+' 页，点击查看原图';
+  image.onload=()=>{
+   if(box){
+    marker.style.left=50*(box[0]+box[2])/image.naturalWidth+'%';
+    marker.style.top=50*(box[1]+box[3])/image.naturalHeight+'%';
+    marker.hidden=false;
+   }
+  };
+  image.src=path;
+ }
+}
+function configure(){
+ const name=choice.value,proof=payload.proof[name],group=proof?name:'four',meta=payload.versions[version.value];
+ $('provenance').textContent=versionNotes[version.value];
+ $('standalone').href=meta.path;
+ $('before').href='samples/'+group+'-original.docx';
+ $('after').href=proof?'samples/'+name+'-edited.docx':'examples/'+name+'.docx';
+ $('expect').textContent=proof?'预期仅第 '+proof.ranges.changedParagraph+' 段改 15 日为 16 日，文号、发文时间、图片和图注不变。':
+   name==='swapped'?'预期 4 处变化。文号末位改为 8，图 1、2 互换，图 4 图注改变。':'预期 1 处图片变化。第一张改用第二张，不推断重复图的唯一来源。';
+ rows('hashes',[['基线提交',meta.base],['工具 SHA-256',meta.sha256],
+  ['独立补丁',meta.patchSHA256||'未应用'],['原稿 SHA-256',asset('before').sha256],['核对稿 SHA-256',asset('after').sha256]]);
+ $('proof').hidden=!proof;$('negative').hidden=!!proof;
+ page.replaceChildren();
+ if(proof){
+  for(let n=1;n<=proof.ranges.pageCount;n++)page.add(new Option('第 '+n+' 页',n));
+  page.value=String(proof.ranges.pageCount);showPage();
+ }
+ $('detail').hidden=true;$('detail').open=false;$('raw').textContent='';
+ rows('rows',[]);status('idle','尚未复跑当前组合');
+}
+function asset(id){return payload.assets[$(id).getAttribute('href')]}
+async function verified(item){
+ const buffer=Uint8Array.from(atob(item.data),ch=>ch.charCodeAt(0));
+ const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)),
+   v=>v.toString(16).padStart(2,'0')).join('');
+ if(hash!==item.sha256)throw Error('文件校验不符');
+ return buffer;
+}
+function upload(node,data,id){
+ const transfer=new DataTransfer();
+ const filename=$(id).getAttribute('href').split('/').pop();
+ transfer.items.add(new File([data],filename,{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}));
+ node.files=transfer.files;node.dispatchEvent(new Event('change',{bubbles:true}));
+}
+async function waitFor(frame,selector){
+ const stop=performance.now()+8000;
+ do{
+  const found=frame.contentDocument?.querySelector(selector);
+  if(found)return found;
+  await new Promise(resolve=>setTimeout(resolve,25));
+ }while(performance.now()<stop);
+ throw Error('未读到工具结果');
+}
+function expected(name,tool){
+ const specific=tool==='proposal',img='图片内容或顺序变化',text=tool==='tag'?'文字或换行不同':'文字、符号或换行不同';
+ if(name==='swapped')return [
+  ['第 3 段',specific?'文件编号变化':text],
+  ['第 1 组 · 第 1 张',specific?'原稿中为第 2 组 · 第 1 张':img],
+  ['第 2 组 · 第 1 张',specific?'原稿中为第 1 组 · 第 1 张':img],
+  ['第 4 组','第 27 段图注文字变化']];
+ if(name==='repeat')return [['第 1 组 · 第 1 张',img]];
+ return [['第 '+payload.proof[name].ranges.changedParagraph+' 段',specific?'末行日期文字变化':text]];
+}
+async function run(){
+ const name=choice.value,tool=version.value,frame=document.createElement('iframe');
+ const busy=flag=>{for(const control of [choice,version,$('run')])control.disabled=flag};
+ configure();busy(true);status('running','核对内置样稿和工具…');
+ try{
+  const [reader,after,before]=await Promise.all(['standalone','after','before'].map(id=>verified(asset(id))));
+  frame.id='rawView';frame.inert=true;frame.title='离线核对副本';
+  frame.srcdoc=new TextDecoder().decode(reader);document.body.append(frame);
+  upload(await waitFor(frame,'.auditInput'),after,'after');
+  const initial=await waitFor(frame,'.auditOriginal');
+  initial.closest('details').querySelector('summary').click();
+  upload(initial,before,'before');
+  const head=await waitFor(frame,'.auditDelta .auditCompare');
+  const report=head.closest('.auditDelta'),lists=report.querySelectorAll('dl');
+  $('raw').textContent=report.innerText;$('detail').hidden=false;
+  const pairs=list=>Array.from(list?.querySelectorAll('dt')||[],dt=>[dt.textContent,dt.nextElementSibling.textContent]);
+  const actual=pairs(lists[1]),needed=expected(name,tool);
+  const count=name==='one'?'0 → 0':'4 → 4',paragraphs=name==='one'?'21 → 21':'30 → 30';
+  const totals=[['段落',paragraphs],['正文标识','1 → 1'],['内嵌附图',count],['图组',count],['相邻图注',count]];
+  rows('rows',actual);
+  if(head.dataset.state!=='changed'||head.textContent!=='发现 '+needed.length+' 项变化'||
+    JSON.stringify(pairs(lists[0]))!==JSON.stringify(totals)||JSON.stringify(actual)!==JSON.stringify(needed)){
+   status('fail','输出与预期不一致，请展开工具原始输出。');return;
+  }
+  status('pass',head.textContent+'，与本组合预期一致');
+ }catch(error){
+  status('fail','未完成本次复跑。请打开所选独立工具，先选核对稿，再选原稿。');
+ }finally{frame.remove();busy(false)}
+}
+version.onchange=choice.onchange=configure;page.onchange=showPage;$('run').onclick=run;
+configure();
+</script>
+</body>
+</html>

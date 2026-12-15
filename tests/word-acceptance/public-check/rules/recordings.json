@@ -1,0 +1,1104 @@
+{
+  "schema": "la01-readback/1",
+  "manifest": "cfe4c5af07ff59c7f71586ec3140dfc477c482b6364515fd526bfe25752357c0",
+  "request": {
+    "profile": "official",
+    "kind": "请示",
+    "docxSHA256": "de8dde28d6517e7dba0d5a0b9f2f930980138da0d984cc732d64eb7f0b60291d",
+    "footer": {
+      "size": {
+        "w": "11906",
+        "h": "16838"
+      },
+      "margins": {
+        "top": "2098",
+        "right": "1475",
+        "bottom": "1984",
+        "left": "1587",
+        "header": "720",
+        "footer": "720",
+        "gutter": "0"
+      },
+      "footers": {
+        "default": {
+          "part": "word/footer1.xml",
+          "fields": [
+            "PAGE"
+          ],
+          "align": [
+            "center"
+          ],
+          "halfPoints": [
+            18
+          ]
+        }
+      },
+      "evenAndOdd": false
+    },
+    "fields": {
+      "number": {
+        "paragraph": 2,
+        "text": "示管请〔2026〕7号"
+      },
+      "title": {
+        "paragraph": 3,
+        "text": "关于增补交接图册的请示"
+      },
+      "recipient": {
+        "paragraph": 4,
+        "text": "示例主管局："
+      },
+      "closing": {
+        "paragraph": 9,
+        "text": "妥否，请批示。"
+      },
+      "issuer": {
+        "paragraph": 12,
+        "text": "示例资料处"
+      },
+      "date": {
+        "paragraph": 12,
+        "text": "2026年2月8日",
+        "line": 2
+      }
+    },
+    "body": [
+      {
+        "paragraph": 5,
+        "text": "一、现状"
+      },
+      {
+        "paragraph": 6,
+        "text": "现有资料缺少两处交接点位图。"
+      },
+      {
+        "paragraph": 7,
+        "text": "二、拟办事项"
+      },
+      {
+        "paragraph": 8,
+        "text": "申请补印一套交接图册。"
+      }
+    ],
+    "signers": [],
+    "annexes": {
+      "listed": [
+        {
+          "paragraph": 10,
+          "text": "附件：1、图册目录"
+        },
+        {
+          "paragraph": 11,
+          "text": "2、补印清单"
+        }
+      ]
+    },
+    "expected": {
+      "body": [
+        "一、现状",
+        "现有资料缺少两处交接点位图。",
+        "二、拟办事项",
+        "申请补印一套交接图册。"
+      ],
+      "fields": {
+        "number": "示管请〔2026〕7号",
+        "issuer": "示例资料处",
+        "title": "关于增补交接图册的请示",
+        "recipient": "示例主管局：",
+        "closing": "妥否，请批示。"
+      }
+    }
+  },
+  "long": {
+    "profile": "company",
+    "kind": "工作联系函",
+    "fields": {
+      "number": {
+        "paragraph": 3,
+        "text": "LAB-2026-12-018"
+      },
+      "issueDate": {
+        "paragraph": 3,
+        "text": "2026.12.16"
+      },
+      "recipient": {
+        "paragraph": 12,
+        "text": "模拟协作处"
+      },
+      "greeting": {
+        "paragraph": 18,
+        "text": "模拟协作处："
+      },
+      "title": {
+        "paragraph": 17,
+        "text": "主题：关于协助复核公共区域交接资料的函"
+      },
+      "issuer": {
+        "paragraph": 41,
+        "text": "示例物业管理有限公司\n示例分公司"
+      },
+      "date": {
+        "paragraph": 41,
+        "text": "2026年12月16日",
+        "line": 3
+      },
+      "closing": {
+        "paragraph": 39,
+        "text": "特此函达。"
+      }
+    },
+    "body": [
+      {
+        "paragraph": 19,
+        "text": "为便于对照公共区域交接记录和现场照片，我方对入口、中庭、连廊及出口四处资料进行了梳理。现将需要双方共同核实的事项函告贵处，请协助核对点位、使用范围和相关资料，并反馈复核安排。"
+      },
+      {
+        "paragraph": 20,
+        "text": "一、入口标识与现场位置"
+      },
+      {
+        "paragraph": 21,
+        "text": "登记表中两处入口沿用了同一名称，平面示意与照片拍摄方向尚未对应。请对照总平面图，在原有位置编号后补录朝向及临近通道，便于后续复查。原记录暂予保留，不将名称差异直接判定为现场缺项。"
+      },
+      {
+        "paragraph": 22,
+        "text": "二、中庭铺装与交接边界"
+      },
+      {
+        "paragraph": 23,
+        "text": "现有照片能反映局部铺装情况，未完整显示本次交接范围。请协助提供中庭铺装分区资料，在现场共同核对分界线和已登记的问题点位。若涉及不同施工单位，请分别列明负责范围及对接人员。"
+      },
+      {
+        "paragraph": 24,
+        "text": "三、连廊资料与现场复核"
+      },
+      {
+        "paragraph": 25,
+        "text": "部分照片只标明楼栋，缺少所在楼层及观察方向。请按楼栋、楼层、连廊起止点补充说明，在原照片后附对应的复拍记录。如暂时无法进入，请单列受限区域和后续可复查时间，不按已复查统计。"
+      },
+      {
+        "paragraph": 26,
+        "text": "四、出口资料与后续反馈"
+      },
+      {
+        "paragraph": 27,
+        "text": "出口点位的交接日期与资料登记日期不一致。请先核实两个日期各自代表的业务环节，再根据交接记录、现场照片和后续补充材料确认应采用的日期。尚无依据的事项仍按待核登记。"
+      },
+      {
+        "paragraph": 28,
+        "text": "五、需协调事项"
+      },
+      {
+        "paragraph": 29,
+        "text": "请贵处指定一名联络人，组织现场复核并汇总差异。各项资料均按原始编号对照，已有记录保持原样，补充内容另列。确需更改位置或范围的，请注明原因、确认人和对应凭证。"
+      },
+      {
+        "paragraph": 30,
+        "text": "请于十二月二十三日前反馈可安排现场复核的时间、参加人员和资料清单。本函所附图形仅用来说明核对顺序，不代表现场实测结果。"
+      }
+    ],
+    "photos": [
+      {
+        "paragraph": 31,
+        "captionParagraph": 32,
+        "caption": "图 1  入口示意图",
+        "sha256": "75942149984f8207e6a42d9c9fb7e7f6e397adb06e3adaaf33c4dca67340125f"
+      },
+      {
+        "paragraph": 33,
+        "captionParagraph": 34,
+        "caption": "图 2  中庭示意图",
+        "sha256": "9ad47faf0c5117d5260e399758ef433c9eb54d3007e03b446e743f3309459aac"
+      },
+      {
+        "paragraph": 35,
+        "captionParagraph": 36,
+        "caption": "图 3  连廊示意图",
+        "sha256": "80da9c513fa7938b8812b5b0b0a8aa55d5266fc381feb8b1c92360e4b1df5005"
+      },
+      {
+        "paragraph": 37,
+        "captionParagraph": 38,
+        "caption": "图 4  出口示意图",
+        "sha256": "9c44552e67fe7554a1c2b944cbaf077317f9eb324f5808071197639902054f23"
+      }
+    ],
+    "docxSHA256": "0d52f66f379e24428765d7c444a72482f0bd6cd6ab7e0c655f1b1af87ef45f14",
+    "footer": {
+      "size": {
+        "w": "11906",
+        "h": "16838"
+      },
+      "margins": {
+        "top": "851",
+        "right": "1531",
+        "bottom": "709",
+        "left": "1417",
+        "header": "851",
+        "footer": "510",
+        "gutter": "0"
+      },
+      "footers": {
+        "default": {
+          "part": "word/footer1.xml",
+          "fields": [
+            "NUMPAGES",
+            "PAGE"
+          ],
+          "align": [
+            "center",
+            "left"
+          ],
+          "halfPoints": [
+            18
+          ]
+        }
+      },
+      "evenAndOdd": false
+    },
+    "annexes": {
+      "listed": [
+        {
+          "paragraph": 40,
+          "text": "附件：现场示意图四幅"
+        }
+      ]
+    },
+    "expected": {
+      "photos": [
+        {
+          "caption": "图 1  入口示意图",
+          "sha256": "75942149984f8207e6a42d9c9fb7e7f6e397adb06e3adaaf33c4dca67340125f"
+        },
+        {
+          "caption": "图 2  中庭示意图",
+          "sha256": "9ad47faf0c5117d5260e399758ef433c9eb54d3007e03b446e743f3309459aac"
+        },
+        {
+          "caption": "图 3  连廊示意图",
+          "sha256": "80da9c513fa7938b8812b5b0b0a8aa55d5266fc381feb8b1c92360e4b1df5005"
+        },
+        {
+          "caption": "图 4  出口示意图",
+          "sha256": "9c44552e67fe7554a1c2b944cbaf077317f9eb324f5808071197639902054f23"
+        }
+      ],
+      "body": [
+        "为便于对照公共区域交接记录和现场照片，我方对入口、中庭、连廊及出口四处资料进行了梳理。现将需要双方共同核实的事项函告贵处，请协助核对点位、使用范围和相关资料，并反馈复核安排。",
+        "一、入口标识与现场位置",
+        "登记表中两处入口沿用了同一名称，平面示意与照片拍摄方向尚未对应。请对照总平面图，在原有位置编号后补录朝向及临近通道，便于后续复查。原记录暂予保留，不将名称差异直接判定为现场缺项。",
+        "二、中庭铺装与交接边界",
+        "现有照片能反映局部铺装情况，未完整显示本次交接范围。请协助提供中庭铺装分区资料，在现场共同核对分界线和已登记的问题点位。若涉及不同施工单位，请分别列明负责范围及对接人员。",
+        "三、连廊资料与现场复核",
+        "部分照片只标明楼栋，缺少所在楼层及观察方向。请按楼栋、楼层、连廊起止点补充说明，在原照片后附对应的复拍记录。如暂时无法进入，请单列受限区域和后续可复查时间，不按已复查统计。",
+        "四、出口资料与后续反馈",
+        "出口点位的交接日期与资料登记日期不一致。请先核实两个日期各自代表的业务环节，再根据交接记录、现场照片和后续补充材料确认应采用的日期。尚无依据的事项仍按待核登记。",
+        "五、需协调事项",
+        "请贵处指定一名联络人，组织现场复核并汇总差异。各项资料均按原始编号对照，已有记录保持原样，补充内容另列。确需更改位置或范围的，请注明原因、确认人和对应凭证。",
+        "请于十二月二十三日前反馈可安排现场复核的时间、参加人员和资料清单。本函所附图形仅用来说明核对顺序，不代表现场实测结果。"
+      ],
+      "fields": {
+        "number": "LAB-2026-12-018",
+        "recipient": "模拟协作处",
+        "title": "主题：关于协助复核公共区域交接资料的函",
+        "closing": "特此函达。"
+      }
+    },
+    "evidence": {
+      "source": "preview",
+      "version": "156.0.8078.4",
+      "count": 3,
+      "pdfSHA256": "d21c046f8704d060c3e21822c5ea780536b52e37a23d60a60583c075ea8188a3",
+      "docxSHA256": "0d52f66f379e24428765d7c444a72482f0bd6cd6ab7e0c655f1b1af87ef45f14",
+      "signature": {
+        "from": 3,
+        "to": 3,
+        "paragraph": 41
+      },
+      "labels": [
+        {
+          "page": 1,
+          "text": "第 1 页 共 3 页",
+          "align": null
+        },
+        {
+          "page": 2,
+          "text": "第 2 页 共 3 页",
+          "align": null
+        },
+        {
+          "page": 3,
+          "text": "第 3 页 共 3 页",
+          "align": null
+        }
+      ],
+      "photos": [
+        {
+          "image": 2,
+          "caption": 2
+        },
+        {
+          "image": 2,
+          "caption": 2
+        },
+        {
+          "image": 3,
+          "caption": 3
+        },
+        {
+          "image": 3,
+          "caption": 3
+        }
+      ]
+    }
+  },
+  "date": {
+    "profile": "company",
+    "kind": "工作联系函",
+    "fields": {
+      "number": {
+        "paragraph": 3,
+        "text": "LAB-2026-11-007"
+      },
+      "issueDate": {
+        "paragraph": 3,
+        "text": "2026.12.2"
+      },
+      "recipient": {
+        "paragraph": 12,
+        "text": "模拟协作处"
+      },
+      "greeting": {
+        "paragraph": 18,
+        "text": "模拟协作处："
+      },
+      "title": {
+        "paragraph": 17,
+        "text": "主题：关于现场复核记录的函"
+      },
+      "issuer": {
+        "paragraph": 30,
+        "text": "示例物业管理有限公司\n示例分公司"
+      },
+      "date": {
+        "paragraph": 30,
+        "text": "2026年12月16日",
+        "line": 3
+      },
+      "closing": {
+        "paragraph": 28,
+        "text": "特此函达。"
+      }
+    },
+    "body": [
+      {
+        "paragraph": 19,
+        "text": "本函为排版核对样稿，仅用于检查日期和版面。请核对现场记录。"
+      }
+    ],
+    "photos": [
+      {
+        "paragraph": 20,
+        "captionParagraph": 21,
+        "caption": "图 1  入口示意图",
+        "sha256": "75942149984f8207e6a42d9c9fb7e7f6e397adb06e3adaaf33c4dca67340125f"
+      },
+      {
+        "paragraph": 22,
+        "captionParagraph": 23,
+        "caption": "图 2  中庭示意图",
+        "sha256": "9ad47faf0c5117d5260e399758ef433c9eb54d3007e03b446e743f3309459aac"
+      },
+      {
+        "paragraph": 24,
+        "captionParagraph": 25,
+        "caption": "图 3  连廊示意图",
+        "sha256": "80da9c513fa7938b8812b5b0b0a8aa55d5266fc381feb8b1c92360e4b1df5005"
+      },
+      {
+        "paragraph": 26,
+        "captionParagraph": 27,
+        "caption": "图 4  出口示意图",
+        "sha256": "9c44552e67fe7554a1c2b944cbaf077317f9eb324f5808071197639902054f23"
+      }
+    ],
+    "docxSHA256": "7567b327b15e67ea3d11e5a51f2d6e4231d6abc1b755e40d6099b67b50c66c99",
+    "footer": {
+      "size": {
+        "w": "11906",
+        "h": "16838"
+      },
+      "margins": {
+        "top": "851",
+        "right": "1531",
+        "bottom": "709",
+        "left": "1417",
+        "header": "851",
+        "footer": "510",
+        "gutter": "0"
+      },
+      "footers": {
+        "default": {
+          "part": "word/footer1.xml",
+          "fields": [
+            "NUMPAGES",
+            "PAGE"
+          ],
+          "align": [
+            "center",
+            "left"
+          ],
+          "halfPoints": [
+            18
+          ]
+        }
+      },
+      "evenAndOdd": false
+    },
+    "annexes": {
+      "listed": [
+        {
+          "paragraph": 29,
+          "text": "附件：现场示意图四幅"
+        }
+      ]
+    },
+    "expected": {
+      "onlyDate": true,
+      "sourceSHA256": "1b2dcbce0f8603751bde3c086362686e24b6b4285856ca90c2b4c7c2522cb2a1",
+      "oldDate": "2026年12月15日",
+      "fields": {
+        "number": {
+          "paragraph": 3,
+          "text": "LAB-2026-11-007"
+        },
+        "issueDate": {
+          "paragraph": 3,
+          "text": "2026.12.2"
+        },
+        "recipient": {
+          "paragraph": 12,
+          "text": "模拟协作处"
+        },
+        "greeting": {
+          "paragraph": 18,
+          "text": "模拟协作处："
+        },
+        "title": {
+          "paragraph": 17,
+          "text": "主题：关于现场复核记录的函"
+        },
+        "issuer": {
+          "paragraph": 30,
+          "text": "示例物业管理有限公司\n示例分公司"
+        },
+        "date": "2026年12月16日",
+        "closing": {
+          "paragraph": 28,
+          "text": "特此函达。"
+        }
+      },
+      "body": [
+        {
+          "paragraph": 19,
+          "text": "本函为排版核对样稿，仅用于检查日期和版面。请核对现场记录。"
+        }
+      ],
+      "photos": [
+        {
+          "paragraph": 20,
+          "captionParagraph": 21,
+          "caption": "图 1  入口示意图",
+          "sha256": "75942149984f8207e6a42d9c9fb7e7f6e397adb06e3adaaf33c4dca67340125f"
+        },
+        {
+          "paragraph": 22,
+          "captionParagraph": 23,
+          "caption": "图 2  中庭示意图",
+          "sha256": "9ad47faf0c5117d5260e399758ef433c9eb54d3007e03b446e743f3309459aac"
+        },
+        {
+          "paragraph": 24,
+          "captionParagraph": 25,
+          "caption": "图 3  连廊示意图",
+          "sha256": "80da9c513fa7938b8812b5b0b0a8aa55d5266fc381feb8b1c92360e4b1df5005"
+        },
+        {
+          "paragraph": 26,
+          "captionParagraph": 27,
+          "caption": "图 4  出口示意图",
+          "sha256": "9c44552e67fe7554a1c2b944cbaf077317f9eb324f5808071197639902054f23"
+        }
+      ],
+      "annexes": [
+        {
+          "paragraph": 29,
+          "text": "附件：现场示意图四幅"
+        }
+      ]
+    },
+    "comparison": {
+      "beforeSHA256": "1b2dcbce0f8603751bde3c086362686e24b6b4285856ca90c2b4c7c2522cb2a1",
+      "afterSHA256": "7567b327b15e67ea3d11e5a51f2d6e4231d6abc1b755e40d6099b67b50c66c99",
+      "from": "2026年12月15日",
+      "to": "2026年12月16日",
+      "unchangedParts": 11,
+      "checked": "document-xml-and-other-parts",
+      "onlyDate": true
+    },
+    "evidence": {
+      "source": "word-pdf",
+      "version": "16.115.3",
+      "count": 2,
+      "docxSHA256": "7567b327b15e67ea3d11e5a51f2d6e4231d6abc1b755e40d6099b67b50c66c99",
+      "pdfSHA256": "db346e74f561bc3a6b0b90beec588e0eb89155b85eed38e0dc989a37e0859606",
+      "signature": {
+        "from": 2,
+        "to": 2,
+        "paragraph": 30
+      },
+      "labels": [
+        {
+          "page": 1,
+          "text": "第 1 页 共 2 页"
+        },
+        {
+          "page": 2,
+          "text": "第 2 页 共 2 页"
+        }
+      ],
+      "photos": [
+        {
+          "image": 1,
+          "caption": 1
+        },
+        {
+          "image": 1,
+          "caption": 1
+        },
+        {
+          "image": 2,
+          "caption": 2
+        },
+        {
+          "image": 2,
+          "caption": 2
+        }
+      ],
+      "before": {
+        "source": "word-pdf",
+        "version": "16.115.3",
+        "count": 2,
+        "docxSHA256": "1b2dcbce0f8603751bde3c086362686e24b6b4285856ca90c2b4c7c2522cb2a1",
+        "pdfSHA256": "a62bc17695b9504ddbb9248deb12ff7ed3b823ec013a346e9e58a7d99c40cb1a",
+        "signature": {
+          "from": 2,
+          "to": 2
+        },
+        "photos": [
+          {
+            "image": 1,
+            "caption": 1
+          },
+          {
+            "image": 1,
+            "caption": 1
+          },
+          {
+            "image": 2,
+            "caption": 2
+          },
+          {
+            "image": 2,
+            "caption": 2
+          }
+        ]
+      }
+    }
+  },
+  "one": {
+    "profile": "company",
+    "kind": "工作联系函",
+    "fields": {
+      "number": {
+        "paragraph": 3,
+        "text": "LAB-2026-11-007"
+      },
+      "issueDate": {
+        "paragraph": 3,
+        "text": "2026.12.2"
+      },
+      "recipient": {
+        "paragraph": 12,
+        "text": "模拟协作处"
+      },
+      "greeting": {
+        "paragraph": 18,
+        "text": "模拟协作处："
+      },
+      "title": {
+        "paragraph": 17,
+        "text": "主题：关于现场复核记录的函"
+      },
+      "issuer": {
+        "paragraph": 21,
+        "text": "示例物业管理有限公司\n示例分公司"
+      },
+      "date": {
+        "paragraph": 21,
+        "text": "2026年12月16日",
+        "line": 3
+      },
+      "closing": {
+        "paragraph": 20,
+        "text": "特此函达。"
+      }
+    },
+    "body": [
+      {
+        "paragraph": 19,
+        "text": "本函为排版核对样稿，仅用于检查日期和版面。请核对现场记录。"
+      }
+    ],
+    "photos": [],
+    "docxSHA256": "846b73800408e15b5a51e8f4c3ffbe961ac9242033d37ca2748f0bf5970f1ee7",
+    "footer": {
+      "size": {
+        "w": "11906",
+        "h": "16838"
+      },
+      "margins": {
+        "top": "851",
+        "right": "1531",
+        "bottom": "709",
+        "left": "1417",
+        "header": "851",
+        "footer": "510",
+        "gutter": "0"
+      },
+      "footers": {
+        "default": {
+          "part": "word/footer1.xml",
+          "fields": [
+            "NUMPAGES",
+            "PAGE"
+          ],
+          "align": [
+            "center",
+            "left"
+          ],
+          "halfPoints": [
+            18
+          ]
+        }
+      },
+      "evenAndOdd": false
+    },
+    "annexes": {
+      "listed": [],
+      "actual": [],
+      "complete": true
+    },
+    "expected": {
+      "onlyDate": true,
+      "sourceSHA256": "8caeca7e0503fee94075df36168e814791784120c1ad8618d82033b1c10934a5",
+      "oldDate": "2026年12月15日",
+      "fields": {
+        "number": {
+          "paragraph": 3,
+          "text": "LAB-2026-11-007"
+        },
+        "issueDate": {
+          "paragraph": 3,
+          "text": "2026.12.2"
+        },
+        "recipient": {
+          "paragraph": 12,
+          "text": "模拟协作处"
+        },
+        "greeting": {
+          "paragraph": 18,
+          "text": "模拟协作处："
+        },
+        "title": {
+          "paragraph": 17,
+          "text": "主题：关于现场复核记录的函"
+        },
+        "issuer": {
+          "paragraph": 21,
+          "text": "示例物业管理有限公司\n示例分公司"
+        },
+        "date": "2026年12月16日",
+        "closing": {
+          "paragraph": 20,
+          "text": "特此函达。"
+        }
+      },
+      "body": [
+        {
+          "paragraph": 19,
+          "text": "本函为排版核对样稿，仅用于检查日期和版面。请核对现场记录。"
+        }
+      ],
+      "photos": [],
+      "annexes": []
+    },
+    "comparison": {
+      "beforeSHA256": "8caeca7e0503fee94075df36168e814791784120c1ad8618d82033b1c10934a5",
+      "afterSHA256": "846b73800408e15b5a51e8f4c3ffbe961ac9242033d37ca2748f0bf5970f1ee7",
+      "from": "2026年12月15日",
+      "to": "2026年12月16日",
+      "unchangedParts": 7,
+      "checked": "document-xml-and-other-parts",
+      "onlyDate": true
+    },
+    "evidence": {
+      "source": "word-pdf",
+      "version": "16.115.3",
+      "count": 1,
+      "docxSHA256": "846b73800408e15b5a51e8f4c3ffbe961ac9242033d37ca2748f0bf5970f1ee7",
+      "pdfSHA256": "78d29c451592a77e19c9b38db62b4fa42dfcbefd83b27cec9644067e943b7242",
+      "signature": {
+        "from": 1,
+        "to": 1,
+        "paragraph": 21
+      },
+      "labels": [
+        {
+          "page": 1,
+          "text": "第 1 页 共 1 页"
+        }
+      ],
+      "photos": [],
+      "before": {
+        "source": "word-pdf",
+        "version": "16.115.3",
+        "count": 1,
+        "docxSHA256": "8caeca7e0503fee94075df36168e814791784120c1ad8618d82033b1c10934a5",
+        "pdfSHA256": "7801479c33ab56078a3fe1056b08147b2f588a11ce0f9e9cc19c436e2c09dedf",
+        "signature": {
+          "from": 1,
+          "to": 1
+        },
+        "photos": []
+      }
+    }
+  },
+  "notice": {
+    "profile": "official",
+    "kind": "通知",
+    "docxSHA256": "fa341c2243587d964771a400bbcf5b7aa9432c05ee533686ea07c374dba09a2f",
+    "footer": {
+      "size": {
+        "w": "11906",
+        "h": "16838"
+      },
+      "margins": {
+        "top": "2098",
+        "right": "1475",
+        "bottom": "1984",
+        "left": "1587",
+        "header": "720",
+        "footer": "720",
+        "gutter": "0"
+      },
+      "footers": {
+        "default": {
+          "part": "word/footer1.xml",
+          "fields": [
+            "PAGE"
+          ],
+          "align": [
+            "center"
+          ],
+          "halfPoints": [
+            18
+          ]
+        }
+      },
+      "evenAndOdd": false
+    },
+    "fields": {
+      "number": {
+        "paragraph": 2,
+        "text": "示管发〔2026〕7号"
+      },
+      "title": {
+        "paragraph": 3,
+        "text": "关于开展公共区域资料复核的通知"
+      },
+      "recipient": {
+        "paragraph": 4,
+        "text": "各示例项目服务站："
+      },
+      "closing": {
+        "paragraph": 22,
+        "text": "特此通知。"
+      },
+      "issuer": {
+        "paragraph": 23,
+        "text": "示例项目管理处"
+      },
+      "date": {
+        "paragraph": 23,
+        "text": "2026年12月16日",
+        "line": 2
+      }
+    },
+    "body": [
+      {
+        "paragraph": 5,
+        "text": "为核对公共区域现场记录与资料目录，请各站按片区清点图纸、照片和问题清单，记录缺失项目及补充安排。现将有关事项通知如下。"
+      },
+      {
+        "paragraph": 6,
+        "text": "一、明确复核范围"
+      },
+      {
+        "paragraph": 7,
+        "text": "（一）核对楼栋和位置"
+      },
+      {
+        "paragraph": 8,
+        "text": "以交接清单为基础，逐一核对入口、中庭、连廊和出口的点位名称。相同名称出现在不同楼栋时，分别标明楼栋、单元和所在楼层。"
+      },
+      {
+        "paragraph": 9,
+        "text": "（二）核对资料来源"
+      },
+      {
+        "paragraph": 10,
+        "text": "保留现场照片原件及拍摄时间。外部参考照片应单独标注来源，不作为本项目已经完成整改的依据。"
+      },
+      {
+        "paragraph": 11,
+        "text": "二、记录现场差异"
+      },
+      {
+        "paragraph": 12,
+        "text": "现场位置与清单不一致的，先记下差异，再由原登记人员复核。没有现场记录的项目列入待核清单，不能按已完成统计。"
+      },
+      {
+        "paragraph": 13,
+        "text": "同一位置涉及多个问题的，按问题分别编号。复核前保留原登记编号，新增照片与原问题逐项对应。"
+      },
+      {
+        "paragraph": 14,
+        "text": "三、整理补充资料"
+      },
+      {
+        "paragraph": 15,
+        "text": "（一）汇总缺项"
+      },
+      {
+        "paragraph": 16,
+        "text": "按楼栋列明缺少的图纸、照片和签收记录。暂未收到资料的，标明负责联系的岗位和预计反馈时间。"
+      },
+      {
+        "paragraph": 17,
+        "text": "（二）复核图文对应关系"
+      },
+      {
+        "paragraph": 18,
+        "text": "对照每张图片的说明，检查前后顺序和标注位置。发现图片重复或说明不清时，请向资料提供人核实后另存副本。"
+      },
+      {
+        "paragraph": 19,
+        "text": "四、报送要求"
+      },
+      {
+        "paragraph": 20,
+        "text": "各站于十二月二十二日前将复核记录交资料组。资料组核对清单和原件后汇总未决问题，反馈至对应服务站。"
+      },
+      {
+        "paragraph": 21,
+        "text": "本次只核对资料和现场记录。工程验收、整改销项仍以各项业务的正式确认记录为准。"
+      }
+    ],
+    "annexes": {
+      "listed": [],
+      "actual": [],
+      "complete": true
+    },
+    "expected": {
+      "body": [
+        "为核对公共区域现场记录与资料目录，请各站按片区清点图纸、照片和问题清单，记录缺失项目及补充安排。现将有关事项通知如下。",
+        "一、明确复核范围",
+        "（一）核对楼栋和位置",
+        "以交接清单为基础，逐一核对入口、中庭、连廊和出口的点位名称。相同名称出现在不同楼栋时，分别标明楼栋、单元和所在楼层。",
+        "（二）核对资料来源",
+        "保留现场照片原件及拍摄时间。外部参考照片应单独标注来源，不作为本项目已经完成整改的依据。",
+        "二、记录现场差异",
+        "现场位置与清单不一致的，先记下差异，再由原登记人员复核。没有现场记录的项目列入待核清单，不能按已完成统计。",
+        "同一位置涉及多个问题的，按问题分别编号。复核前保留原登记编号，新增照片与原问题逐项对应。",
+        "三、整理补充资料",
+        "（一）汇总缺项",
+        "按楼栋列明缺少的图纸、照片和签收记录。暂未收到资料的，标明负责联系的岗位和预计反馈时间。",
+        "（二）复核图文对应关系",
+        "对照每张图片的说明，检查前后顺序和标注位置。发现图片重复或说明不清时，请向资料提供人核实后另存副本。",
+        "四、报送要求",
+        "各站于十二月二十二日前将复核记录交资料组。资料组核对清单和原件后汇总未决问题，反馈至对应服务站。",
+        "本次只核对资料和现场记录。工程验收、整改销项仍以各项业务的正式确认记录为准。"
+      ],
+      "fields": {
+        "number": "示管发〔2026〕7号",
+        "title": "关于开展公共区域资料复核的通知",
+        "recipient": "各示例项目服务站：",
+        "closing": "特此通知。"
+      }
+    },
+    "evidence": {
+      "source": "preview",
+      "version": "156.0.8078.4",
+      "count": 2,
+      "pdfSHA256": "30bd468de44cce8a78cec350791e9898d1ccca3a0e42e41ff1bb5a6ea38d371e",
+      "docxSHA256": "fa341c2243587d964771a400bbcf5b7aa9432c05ee533686ea07c374dba09a2f",
+      "signature": {
+        "from": 2,
+        "to": 2,
+        "paragraph": 23
+      },
+      "labels": [
+        {
+          "page": 1,
+          "text": "— 1 —",
+          "align": "center"
+        },
+        {
+          "page": 2,
+          "text": "— 2 —",
+          "align": "center"
+        }
+      ],
+      "flow": [
+        {
+          "paragraph": 5,
+          "text": "为核对公共区域现场记录与资料目录，请各站按片区清点图纸、照片和问题清单，记录缺失项目及补充安排。现将有关事项通知如下。",
+          "keepNext": false,
+          "from": 1,
+          "to": 1
+        },
+        {
+          "paragraph": 6,
+          "text": "一、明确复核范围",
+          "keepNext": true,
+          "from": 1,
+          "to": 1
+        },
+        {
+          "paragraph": 7,
+          "text": "（一）核对楼栋和位置",
+          "keepNext": true,
+          "from": 1,
+          "to": 1
+        },
+        {
+          "paragraph": 8,
+          "text": "以交接清单为基础，逐一核对入口、中庭、连廊和出口的点位名称。相同名称出现在不同楼栋时，分别标明楼栋、单元和所在楼层。",
+          "keepNext": false,
+          "from": 1,
+          "to": 1
+        },
+        {
+          "paragraph": 9,
+          "text": "（二）核对资料来源",
+          "keepNext": true,
+          "from": 1,
+          "to": 1
+        },
+        {
+          "paragraph": 10,
+          "text": "保留现场照片原件及拍摄时间。外部参考照片应单独标注来源，不作为本项目已经完成整改的依据。",
+          "keepNext": false,
+          "from": 1,
+          "to": 1
+        },
+        {
+          "paragraph": 11,
+          "text": "二、记录现场差异",
+          "keepNext": true,
+          "from": 1,
+          "to": 1
+        },
+        {
+          "paragraph": 12,
+          "text": "现场位置与清单不一致的，先记下差异，再由原登记人员复核。没有现场记录的项目列入待核清单，不能按已完成统计。",
+          "keepNext": false,
+          "from": 2,
+          "to": 2
+        },
+        {
+          "paragraph": 13,
+          "text": "同一位置涉及多个问题的，按问题分别编号。复核前保留原登记编号，新增照片与原问题逐项对应。",
+          "keepNext": false,
+          "from": 2,
+          "to": 2
+        },
+        {
+          "paragraph": 14,
+          "text": "三、整理补充资料",
+          "keepNext": true,
+          "from": 2,
+          "to": 2
+        },
+        {
+          "paragraph": 15,
+          "text": "（一）汇总缺项",
+          "keepNext": true,
+          "from": 2,
+          "to": 2
+        },
+        {
+          "paragraph": 16,
+          "text": "按楼栋列明缺少的图纸、照片和签收记录。暂未收到资料的，标明负责联系的岗位和预计反馈时间。",
+          "keepNext": false,
+          "from": 2,
+          "to": 2
+        },
+        {
+          "paragraph": 17,
+          "text": "（二）复核图文对应关系",
+          "keepNext": true,
+          "from": 2,
+          "to": 2
+        },
+        {
+          "paragraph": 18,
+          "text": "对照每张图片的说明，检查前后顺序和标注位置。发现图片重复或说明不清时，请向资料提供人核实后另存副本。",
+          "keepNext": false,
+          "from": 2,
+          "to": 2
+        },
+        {
+          "paragraph": 19,
+          "text": "四、报送要求",
+          "keepNext": true,
+          "from": 2,
+          "to": 2
+        },
+        {
+          "paragraph": 20,
+          "text": "各站于十二月二十二日前将复核记录交资料组。资料组核对清单和原件后汇总未决问题，反馈至对应服务站。",
+          "keepNext": false,
+          "from": 2,
+          "to": 2
+        },
+        {
+          "paragraph": 21,
+          "text": "本次只核对资料和现场记录。工程验收、整改销项仍以各项业务的正式确认记录为准。",
+          "keepNext": false,
+          "from": 2,
+          "to": 2
+        },
+        {
+          "paragraph": 22,
+          "text": "特此通知。",
+          "keepNext": true,
+          "from": 2,
+          "to": 2
+        }
+      ],
+      "lastContentPage": 2
+    }
+  }
+}

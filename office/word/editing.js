@@ -202,7 +202,7 @@ globalThis.letterWordPane=(()=>{
    const validate=value=>{
     if(!value.trim())return '请继续输入，留空时保留 Word 原文。';
     if(value.includes('\u0007')||!body&&/[\r\n\v]/.test(value))return '此处只接受单段文字，请移除换行。';
-    return '';
+    return engine.validateOriginal(row,value);
    };
    let old=row.value;
    fieldLinks.push(wire(input,async value=>{
@@ -721,7 +721,7 @@ globalThis.letterWordPane=(()=>{
   id('importPanel').hidden=false;id('catalog').hidden=true;
   id('filename').textContent='支持 .docx、.dotx、.模板.json';tell('');
  }
- let startFonts=null,mounted=false,requested=null;
+ let startFonts=null,leaveLayout,mounted=false,requested=null;
  function open(mode){
   if(!mounted){requested=mode;return}
   checkUpdate();
@@ -751,6 +751,9 @@ globalThis.letterWordPane=(()=>{
    }
   }catch(_){if(request===auditNumber)root.textContent='检查工具未载入，请关闭本节并重新打开。'}
  }
+ function resetLayout(){
+  id('hostAudit').open=false;forgetAudit();leaveLayout?.();
+ }
  function switchTo(mode){
   const quick=mode.startsWith('new:')?mode.slice(4):'';
   const action=mode==='import'||quick?'templates':mode;
@@ -758,7 +761,7 @@ globalThis.letterWordPane=(()=>{
   if(view!==key){
    ++loadCatalog;
    if(view==='templates'){reset();source=null;id('file').value=''}
-   if(view==='layout'){id('hostAudit').open=false;forgetAudit()}
+   if(view==='layout')resetLayout();
    tell('');
   }
   view=key;
@@ -827,8 +830,8 @@ globalThis.letterWordPane=(()=>{
    };
   }catch(_){/* Offline edits are unaffected. */}
  }
- function mount(fontCheck){
-  startFonts=fontCheck;
+ function mount(fontCheck,onLeaveLayout){
+  startFonts=fontCheck;leaveLayout=onLeaveLayout;
   id('release').textContent=window.letterVersion||'';
   id('showInspector').hidden=!window.letterInspector;
   id('showInspector').onclick=()=>open('inspect');
@@ -895,7 +898,10 @@ globalThis.letterWordPane=(()=>{
   if(Office.addin?.onVisibilityModeChanged){
    Office.addin.onVisibilityModeChanged(event=>{
     window.letterInspector?.setVisible(event.visibilityMode==='Taskpane'&&view==='inspect',loadEngine);
-    if(event.visibilityMode!=='Taskpane')return;
+    if(event.visibilityMode!=='Taskpane'){
+     if(view==='layout')resetLayout();
+     return;
+    }
     checkUpdate();
     if(!view)open('edit');
    }).catch(()=>{});

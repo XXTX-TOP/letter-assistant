@@ -1,0 +1,15 @@
+{
+  "expected": {
+    "title": {
+      "eastAsia": "宋体"
+    },
+    "body": {
+      "eastAsia": "仿宋_GB2312",
+      "ascii": "仿宋_GB2312"
+    },
+    "footer": {
+      "eastAsia": "宋体",
+      "ascii": "Calibri"
+    }
+  }
+}

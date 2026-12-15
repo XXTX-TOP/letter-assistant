@@ -61,7 +61,19 @@ const wordStyle=(()=>{
    const property=key=>first(paragraphs,key);
    const num=property('numPr'),prefix=number(num);
    const styleName=attr(child(parents[0],'name'));
-   const spacing=property('spacing'),ind=property('ind');
+   // w:spacing attributes inherit independently. A local after value
+   // need not override the line height supplied by the paragraph style.
+   const spacing=paragraphs.map(n=>child(n,'spacing')).filter(Boolean),ind=property('ind');
+   const space=key=>{
+    for(const n of spacing){const v=attr(n,key);if(v!=='')return v}
+    return '';
+   };
+   // Auto and line-based spacing cannot be sampled as a fixed zero.
+   const fixedSpacing=key=>{
+    if(/^(?:1|true|on)$/i.test(space(key+'Autospacing'))||space(key+'Lines')!=='')return undefined;
+    const value=Number(space(key));
+    return Number.isInteger(value)?value:undefined;
+   };
    const direct=all(p,'r').filter(n=>child(n,'t')?.textContent.trim());
    const main=direct.reduce((a,n)=>!a||n.textContent.length>a.textContent.length?n:a,null);
    const face=r=>{
@@ -74,9 +86,11 @@ const wordStyle=(()=>{
    };
    const base=face(main);
    return {...base,face,cell,prefix,styleName,heading:/^(?:heading\s*\d|title|标题|副标题)/i.test(styleName)||!!property('outlineLvl'),
-    align:attr(property('jc')),left:+attr(ind,'left')||0,indent:+attr(ind,'firstLine')||0,
-    chars:attr(ind,'firstLineChars'),line:+attr(spacing,'line')||0,rule:attr(spacing,'lineRule')||'auto',
-    before:+attr(spacing,'before')||0,after:+attr(spacing,'after')||0,
+    align:attr(property('jc'))||'left',left:+attr(ind,'left')||0,indent:+attr(ind,'firstLine')||0,
+    chars:attr(ind,'firstLineChars'),line:+space('line')||0,rule:space('lineRule')||'auto',
+    before:fixedSpacing('before'),after:fixedSpacing('after'),
+    keepNext:!!enabled(property('keepNext')),keepLines:!!enabled(property('keepLines')),
+    widow:enabled(property('widowControl'))??true,
     border:!!enabled(child(property('pBdr'),'bottom'))};
   };
  }
@@ -95,9 +109,10 @@ const wordStyle=(()=>{
   const groups=new Map();
   for(const p of paras){
    if(!p.prose)continue;
-   const {font,size,line,rule,indent,chars}=p.style;
+   const {font,size,line,rule,indent,chars,align,before,after,keepNext,keepLines,widow}=p.style;
    if(!font||!size)continue;
-   const style={font,size,line,rule,indent,chars},key=JSON.stringify(style);
+   const style={font,size,line,rule,indent,chars,align,before,after,keepNext,keepLines,widow},
+    key=JSON.stringify(style);
    if(!groups.has(key))groups.set(key,{style,count:0,weight:0});
    const group=groups.get(key);
    group.count++;group.weight+=Math.min(p.text().length,120);
@@ -108,7 +123,13 @@ const wordStyle=(()=>{
  function description(s){
   const leading=s.line?(s.rule==='auto'?Number((s.line/240).toFixed(2))+' 倍行距':(s.rule==='atLeast'?'最小':'固定')+s.line/20+' 磅'):'继承行距';
   const ind=s.chars!==''?s.chars/100+' 字符':s.indent/20+' 磅';
-  return [fontName(s),s.size?s.size+' 磅':'继承字号',leading,'首行 '+ind].join(' · ');
+  const fields=[fontName(s),s.size?s.size+' 磅':'继承字号',leading,'首行 '+ind];
+  if(s.align)fields.push(({left:'左对齐',right:'右对齐',center:'居中',both:'两端对齐',distribute:'分散对齐'})[s.align]||'其他对齐');
+  if(s.before!==undefined)fields.push('段前 '+s.before/20+' 磅');
+  if(s.after!==undefined)fields.push('段后 '+s.after/20+' 磅');
+  for(const [key,label] of [['keepNext','与下段同页'],['keepLines','段中不分页'],['widow','孤行控制']])
+   if(typeof s[key]==='boolean')fields.push(label+(s[key]?'开启':'关闭'));
+  return fields.join(' · ');
  }
  // For user-selected formatting only. Insert properties in WordprocessingML order.
  function helpers(p){
@@ -146,15 +167,30 @@ const wordStyle=(()=>{
  function apply(p,style){
   const ns=p.namespaceURI,{ensure,set}=helpers(p);
   const pp=ensure(p,'pPr','*');
-  const tail='contextualSpacing mirrorIndents suppressOverlap jc textDirection textAlignment textboxTightWrap outlineLvl divId cnfStyle rPr sectPr pPrChange';
-  if(style.line){
+  const afterJc='textDirection textAlignment textboxTightWrap outlineLvl divId cnfStyle rPr sectPr pPrChange';
+  const tail='contextualSpacing mirrorIndents suppressOverlap jc '+afterJc;
+  const afterWidow='numPr suppressLineNumbers pBdr shd tabs suppressAutoHyphens kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE autoSpaceDN bidi adjustRightInd snapToGrid spacing ind '+tail;
+  // Explicit zero overrides a true inherited setting. Keep pStyle first.
+  for(const [key,value,later] of [
+   ['keepNext',style.keepNext,'keepLines pageBreakBefore framePr widowControl '+afterWidow],
+   ['keepLines',style.keepLines,'pageBreakBefore framePr widowControl '+afterWidow],
+   ['widowControl',style.widow,afterWidow]
+  ])if(typeof value==='boolean')set(ensure(pp,key,later),'val',value?1:0);
+  if(style.line||style.before!==undefined||style.after!==undefined){
    const spacing=ensure(pp,'spacing','ind '+tail);
-   set(spacing,'line',style.line);set(spacing,'lineRule',style.rule);
+   if(style.line){set(spacing,'line',style.line);set(spacing,'lineRule',style.rule)}
+   for(const key of ['before','after'])if(Number.isInteger(style[key])){
+    // Auto/line-based spacing takes precedence over explicit twips.
+    spacing.removeAttributeNS(ns,key+'Lines');
+    set(spacing,key+'Autospacing',0);
+    set(spacing,key,style[key]);
+   }
   }
   const ind=ensure(pp,'ind',tail);
   for(const k of ['firstLineChars','hanging','hangingChars'])ind.removeAttributeNS(ns,k);
   set(ind,'firstLine',style.indent);
   if(style.chars!=='')set(ind,'firstLineChars',style.chars);
+  if(style.align)set(ensure(pp,'jc',afterJc),'val',style.align);
   for(const r of kids(p,'r')){
    if(!child(r,'t'))continue;
    const rp=ensure(r,'rPr','*');

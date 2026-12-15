@@ -29,6 +29,30 @@ const {render}=require('../src/engine.cjs');
   p.on('dialog',d=>accept?d.accept():d.dismiss());
   await p.goto(pathToFileURL(process.argv[2]).href);
   await p.waitForSelector('.paper');await p.evaluate(()=>document.fonts.ready);
+  // The desktop owns the XML writer. The Word pane exposes only its public reader.
+  await p.evaluate(()=>{
+   const ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+   const xml=body=>new DOMParser().parseFromString('<w:root xmlns:w="'+ns+'">'+body+'</w:root>','application/xml');
+   const doc=xml('<w:p><w:pPr><w:pStyle w:val="N"/><w:keepNext w:val="0"/><w:pageBreakBefore/><w:spacing w:beforeLines="100" w:afterAutospacing="1"/><w:contextualSpacing/><w:rPr/></w:pPr><w:r><w:t>排版检查</w:t></w:r></w:p>');
+   const styles=xml('<w:style w:styleId="N"><w:pPr><w:keepLines/><w:spacing w:line="480" w:lineRule="exact"/></w:pPr></w:style>');
+   const resolve=wordStyle.styles(path=>path==='word/styles.xml'?styles:null);
+   const para=wordStyle.all(doc,'p')[0],pp=wordStyle.child(para,'pPr');
+   const legacy={font:'宋体',size:12,indent:480,chars:'',line:0,rule:'auto'};
+   const style={...legacy,align:'both',before:120,after:80,keepNext:true,keepLines:false,widow:false};
+   const original=resolve(para,false);
+   if(original.before!==undefined||original.after!==undefined||!original.keepLines||original.keepNext||!original.widow)throw Error('Paragraph style inheritance');
+   wordStyle.apply(para,style);
+   const order=[...pp.children].map(n=>n.localName).join(' ');
+   if(order!=='pStyle keepNext keepLines pageBreakBefore widowControl spacing ind contextualSpacing jc rPr')throw Error(order);
+   const spacing=wordStyle.child(pp,'spacing');
+   if(spacing.hasAttributeNS(ns,'beforeLines')||wordStyle.attr(spacing,'afterAutospacing')!=='0')throw Error('Spacing priority');
+   wordStyle.apply(para,wordReview.styleSample(legacy).style);
+   const again=resolve(wordStyle.all(new DOMParser().parseFromString(new XMLSerializer().serializeToString(doc),'application/xml'),'p')[0],false);
+   const expected={...style,line:480,rule:'exact'};
+   for(const k of Object.keys(expected))if(again[k]!==expected[k])throw Error('Paragraph style roundtrip: '+k);
+   for(const bad of [{before:false},{after:-1},{align:''},{widow:null},{keepLines:1},{keepNext:'0'}])
+    if(wordReview.styleSample({...legacy,...bad}))throw Error('Invalid paragraph property');
+  });
   const open=async(name,id='#pickWord')=>{
    await p.setInputFiles(id,Array.isArray(name)?name.map(file):file(name));
    await p.waitForFunction(()=>!$('importWord').disabled);
@@ -280,7 +304,7 @@ const {render}=require('../src/engine.cjs');
   await p.click('#rememberStyle');
   assert.equal(await p.inputValue('#reference'),'saved');
   const keys=await p.evaluate(()=>Object.keys(JSON.parse(localStorage.getItem('bfwy.letter.bodyStyle.1'))).sort());
-  assert.deepEqual(keys,['chars','font','indent','line','rule','size']);
+  assert.deepEqual(keys,['after','align','before','chars','font','indent','keepLines','keepNext','line','rule','size','widow']);
   assert.equal(await p.innerText('#changedOnly'),'已改 0');
   await p.selectOption('#batchFile','0');await p.waitForFunction(()=>$('sourceName').textContent==='compressed.docx');
   await p.locator('#sourceList textarea').first().fill('主题：修订后标题');

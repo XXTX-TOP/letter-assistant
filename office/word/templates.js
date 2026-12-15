@@ -237,6 +237,13 @@ globalThis.letterWordTemplates=(()=>{
   if(/^工作联系函$/.test(title))return contact;
   return kinds.filter(k=>title.endsWith(k)).sort((a,b)=>b.length-a.length)[0]||'文稿填写';
  }
+ // Never let a paused keystroke turn a recognised calendar date into
+ // an incomplete string. Preserve separately typed issue and signature dates.
+ function validateOriginal(row,value){
+  if(/^(?:发文日期|发文时间|落款日期)$/.test(row.label)&&wordSource.dateLine(row.value)&&!wordSource.dateLine(value))
+   return '请输入完整有效的年月日。日期未写入，原文已保留。';
+  return '';
+ }
  function selectionStyles(xml,count,parts){
   const {body,styles}=parts||wordSampler.parseParts(xml);
   const resolve=wordStyle.styles(path=>path==='word/styles.xml'?styles:null);
@@ -253,8 +260,10 @@ globalThis.letterWordTemplates=(()=>{
    const mixed=values.some(f=>f.font!==s.font||f.size!==s.size);
    const pPr=wordStyle.child(n,'pPr');
    const hanging=wordStyle.attr(wordStyle.child(pPr,'ind'),'hanging');
+   const variableSpacing=s.before===undefined||s.after===undefined;
    return {font:s.font,size:s.size,rule:s.rule,chars:s.chars,indent:s.indent,line:s.line,styleName:s.styleName,
-    mixed,unsafe:!!s.prefix||!!hanging||!!wordStyle.all(n,'drawing').length};
+    keepNext:s.keepNext,keepLines:s.keepLines,widow:s.widow,before:s.before,after:s.after,variableSpacing,
+    mixed,unsafe:variableSpacing||!!s.prefix||!!hanging||!!wordStyle.all(n,'drawing').length};
   });
   return {attrs,styleSample:wordReview.styleSample};
  }
@@ -264,5 +273,5 @@ globalThis.letterWordTemplates=(()=>{
   const model=d.version===1?letterTools.letterModel(d):p.model(d);
   return asFile(await createWord({...model,embed:false}),templatePreset.kind(d)+'.docx');
  }
- return {issueEditor,issueFile,provenance:wordProvenance,sections:wordSections,audit:wordAudit,auditView:wordAuditView,catalog,prepare,material,limit,letterBody,bodyLayout,originalFields,originalRangeSafe,kindFor,selectionStyles,forms:letterFormBindings};
+ return {issueEditor,issueFile,provenance:wordProvenance,sections:wordSections,audit:wordAudit,auditView:wordAuditView,catalog,prepare,material,limit,letterBody,bodyLayout,originalFields,originalRangeSafe,validateOriginal,kindFor,selectionStyles,forms:letterFormBindings};
 })();

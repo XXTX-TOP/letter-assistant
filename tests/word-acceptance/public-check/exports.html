@@ -1,0 +1,60 @@
+<!doctype html><html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' file:; base-uri 'none'; form-action 'none'">
+<title>Word 导出与分页 · 文书助手</title>
+<style>
+:root{color-scheme:light;--base:#f2f5f5;--paper:#fff;--ink:#182d38;--sub:#516570;--link:#14577a;--line:#cedadd;--ok:#146653;--warn:#9b430f}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--base:#11181d;--paper:#1c272e;--ink:#edf3f7;--sub:#bacad3;--link:#92d6fb;--line:#3f515e;--ok:#86d9c4;--warn:#ffc184}}
+*{box-sizing:border-box}body{background:var(--base);color:var(--ink);margin:0;font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+main{width:min(94%,1120px);margin:32px auto 52px}h1,h2,h3,p,figure{margin:0}
+h1{font-size:clamp(24px,4vw,34px);letter-spacing:.02em}h2{font-size:21px;margin:5px 0}h3{font-size:16px;margin-top:12px}a{color:var(--link);text-underline-offset:3px}
+p{margin-top:6px}small,.sub,figcaption{font-size:14px;color:var(--sub)}small{letter-spacing:.08em;font-weight:600}
+header,.links{display:flex;justify-content:space-between;align-items:center;gap:10px 18px;flex-wrap:wrap}
+header{border-bottom:2px solid var(--ok);padding-bottom:16px}.links{justify-content:flex-start;margin:12px 0}
+section{border:1px solid var(--line);border-radius:12px;background:var(--paper);padding:clamp(16px,2.3vw,26px);margin-top:18px}
+section.warn{border-top:3px solid var(--warn)}.warn b{color:var(--warn)}
+.sheets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.sheets.triple{grid-template-columns:repeat(3,minmax(0,1fr))}img{display:block;width:100%;border:1px solid var(--line);background:white}figcaption{margin-top:5px}
+summary{cursor:pointer;color:var(--link);font-weight:600;padding:9px 0}
+@media(max-width:680px){.sheets,.sheets.triple{grid-template-columns:1fr}main{margin-top:16px}}
+</style></head><body><main>
+<header><div><small>LA-01　/　合成文档　/　离线复核</small><h1>Word 导出与分页</h1></div>
+<div class="links"><a href="复跑说明.md">复跑与修复建议</a><a href="evidence.json">证据来源</a></div></header>
+<p class="sub">长函和通知使用应用网页预览。日期对照沿用 Word for Mac 的实测文件。真实加载项挂载与 WPS 复排待验。</p>
+<section class="warn">
+<small>01　通知　/　网页预览与导出文件</small><h2>第 1 页末的标题与正文分开了</h2>
+<p><b>待修复</b>　第 11 段“二、记录现场差异”在第一页底部，第 12 段正文移至第二页。导出的 DOCX 已声明标题与下段同页。</p>
+<p>两页均为 9 磅居中页码。按普通公文的国标参照设置，需复核四号页码及奇偶页位置。结语、署名和日期同在第二页。</p>
+<div class="links"><a download href="notice/notice.docx">通知 DOCX</a><a download href="notice/notice-preview.pdf">预览 PDF</a><a href="notice/report.json">逐页检查</a><a href="notice/structure.json">文件结构</a></div>
+<div class="sheets">
+<figure><a href="notice/page-1.png"><img alt="通知第 1 页，底部仅有第二节标题" src="notice/page-1.png"></a><figcaption>第 1 页 · 共 11 段</figcaption></figure>
+<figure><a href="notice/page-2.png"><img alt="通知第 2 页，正文在上方，结语与落款完整" src="notice/page-2.png"></a><figcaption>第 2 页 · 第 12 至 23 段</figcaption></figure>
+</div>
+</section>
+<section>
+<small>02　公区四图长函　/　网页预览与导出文件</small><h2>615 字正文，四图按顺序进入后两页</h2>
+<p>文号 LAB-2026-12-018。DOCX 共 41 段，1 张表，1 幅标识和 4 幅附图。图注在对应图下方，原图与预览 PDF 中的图片像素一致。</p>
+<div class="links"><a download href="long/long.docx">长函 DOCX</a><a download href="long/long-preview.pdf">预览 PDF</a><a href="long/report.json">逐图检查</a><a href="long/structure.json">文件结构</a></div>
+<div class="sheets triple">
+<figure><a href="long/page-1.png"><img alt="第 1 页正文" src="long/page-1.png"></a><figcaption>第 1 页 · 文号、主送与正文</figcaption></figure>
+<figure><a href="long/page-2.png"><img alt="第 2 页两幅示意图" src="long/page-2.png"></a><figcaption>第 2 页 · 入口、中庭</figcaption></figure>
+<figure><a href="long/page-3.png"><img alt="第 3 页两幅示意图和完整落款" src="long/page-3.png"></a><figcaption>第 3 页 · 连廊、出口和落款</figcaption></figure>
+</div>
+</section>
+<section>
+<small>03　只改落款日期　/　此前 Word for Mac 16.115.3 实测</small><h2>仅日期末位变化，页数与图注保持不变</h2>
+<p>两组文号均为 LAB-2026-11-007，发文时间仍为 2026.12.2。落款从 12 月 15 日改到 16 日。以 120 dpi 核对，变化均在末页 8 × 17 像素范围内。</p>
+<p class="sub">此前由 Word 分别打开参考副本并导出 PDF。没有在 Word 中挂载验证加载项。这组四图短函和上方长函不同。</p>
+<h3>普通函 · 1 页 → 1 页</h3>
+<div class="links"><a download href="samples/one-original.docx">原稿 DOCX</a><a download href="samples/one-edited.docx">改后 DOCX</a><a download href="word-pdf/one-original.pdf">原稿 PDF</a><a download href="word-pdf/one-edited.pdf">改后 PDF</a><a href="word-pdf/one-evidence.json">变化范围</a></div>
+<details><summary>展开逐页对照</summary><div class="sheets">
+<a href="pages/one-original-1.png"><img alt="普通函原稿" src="pages/one-original-1.png"></a>
+<a href="pages/one-edited-1.png"><img alt="普通函核对稿" src="pages/one-edited-1.png"></a></div></details>
+<h3>四图短函 · 2 页 → 2 页</h3>
+<div class="links"><a download href="samples/four-original.docx">原稿 DOCX</a><a download href="samples/four-edited.docx">改后 DOCX</a><a download href="word-pdf/four-original.pdf">原稿 PDF</a><a download href="word-pdf/four-edited.pdf">改后 PDF</a><a href="word-pdf/four-evidence.json">图序和页码</a></div>
+<details><summary>展开逐页对照</summary><div class="sheets">
+<a href="pages/four-original-1.png"><img alt="四图短函原稿第 1 页" src="pages/four-original-1.png"></a>
+<a href="pages/four-edited-1.png"><img alt="四图短函核对稿第 1 页" src="pages/four-edited-1.png"></a>
+<a href="pages/four-original-2.png"><img alt="四图短函原稿第 2 页" src="pages/four-original-2.png"></a>
+<a href="pages/four-edited-2.png"><img alt="四图短函核对稿第 2 页" src="pages/four-edited-2.png"></a></div></details>
+</section></main></body></html>

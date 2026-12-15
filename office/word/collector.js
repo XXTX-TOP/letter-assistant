@@ -5,13 +5,63 @@
  else root.wordSampler=make(root.letterPrintRules,root.letterFontCheck);
 })(globalThis,function makeSampler(rules,fontCheck){
  'use strict';
- const map=Object.entries(rules?.roles||{}).map(([role,regex])=>[role,new RegExp(regex)]);
- function classify(text){
-  const t=text.trim().replace(/[\r\n\u0007]+$/g,'');
+ const roles=new Map(Object.entries(rules?.roles||{}).map(([role,regex])=>[role,new RegExp(regex)]));
+ const compact=s=>s.replace(/[\s\u0007\u200b\ufeff]+/g,'');
+ function dateLine(text){
+  if(/[〇零一二三四五六七八九十廿]/.test(text))return !!roles.get('date')?.test(text);
+  const values=/^(\d{4})(?:年(\d{1,2})月(\d{1,2})日|([./-])(\d{1,2})\4(\d{1,2}))$/.exec(text);
+  if(!values)return false;
+  const y=+values[1],m=+(values[2]||values[5]),d=+(values[3]||values[6]);
+  return y>=1900&&m>=1&&m<=12&&d>=1&&d<=new Date(Date.UTC(y,m,0)).getUTCDate();
+ }
+ // A generated letter stores all signature lines in ONE paragraph. Word can
+ // expose the line breaks as VT, CR or LF. Do not count a date in prose,
+ // an addressee or an issue-number row as evidence of a signed block.
+ function identify(text){
+  const t=text.trim().replace(/\u0007+$/,'').trimEnd();
   if(!t)return 'empty';
   if(t.length>120)return 'body';
-  for(const [key,regex] of map)if(regex.test(t))return key;
+  const lines=t.split(/[\r\n\v\u2028]+/).map(compact).filter(Boolean);
+  const end=lines.at(-1);
+  const unit=s=>s.length<=60&&!/[。，：:；;！!？?、]/.test(s)&&roles.get('signature')?.test(s);
+  if(end&&dateLine(end)){
+   if(lines.length===1)return 'date';
+   if(lines.slice(0,-1).every(unit))return 'signed';
+  }
+  if(lines.length&&lines.every(unit))return 'signature';
+  for(const [key,regex] of roles)if(key!=='signature'&&key!=='date'&&regex.test(t))return key;
   return 'body';
+ }
+ const classify=text=>{const role=identify(text);return role==='signed'?'signature':role};
+ // Match the selected paragraph ranges against page text in memory. Report
+ // only positions, even when the user did not opt in to sharing content.
+ function signatureReader(pageTexts){
+  const signatures=[],cache=new Map();
+  const content=n=>{
+   if(!cache.has(n))cache.set(n,compact(pageTexts[n-1]));
+   return cache.get(n);
+  };
+  let block=[];
+  function add(tag,record,text){
+   if(tag==='empty')return;
+   if(!['signature','date','signed'].includes(tag)){block=[];return}
+   if(tag==='date'&&!block.length)return;
+   block.push({record,text:compact(text)});
+   if(tag==='signature')return;
+   const pages=[...new Set(block.flatMap(x=>x.record.pages))];
+   const first=block[0].record.index+1,last=record.index+1;
+   const label=block.map(x=>x.text).join('');
+   let state='unverified';
+   if(pages.length&&pages.every((n,i)=>!i||n===pages[i-1]+1)){
+    const parts=pages.map(content);
+    if(parts.length===1&&parts[0].includes(label))
+     state=pages[0]>1&&parts[0]===label?'isolated':'together';
+    else if(parts.length>1&&parts.join('').includes(label)&&!parts.some(s=>s.includes(label)))state='split';
+   }
+   signatures.push({first,last,pages,state});
+   block=[];
+  }
+  return {add,signatures};
  }
  const supported=(office,set,version)=>{
   try{return !!office.context.requirements.isSetSupported(set,version)}catch(_){return false}
@@ -302,7 +352,7 @@
  }
  async function read(office,word,{text=false,withPDF=false,withXML=false,progress=()=>{},cancelled=()=>false}={}){
   check(cancelled);
-  if(!map.length)throw Error('未加载共享排版规则，请打开完整的 Word 加载项。');
+  if(!roles.size)throw Error('未加载共享排版规则，请打开完整的 Word 加载项。');
   if(!desktop(office))throw Error('此加载项仅支持 Mac 和 Windows 桌面版 Word。');
   const available=capabilities(office);
   if(!available.read)throw Error('当前环境未提供 WordApi 1.3，无法读取。');
@@ -325,6 +375,7 @@
    const metadata=analyze(documentXML);
    if(!text)redact(metadata);
    const records=[],pageRecords=[],pageTexts=[],warnings=[];
+   const signs=signatureReader(pageTexts);
    const batch=64;
    async function pageBatch(collection,start){
     const group=collection.items.slice(start,start+batch).map(page=>{
@@ -365,7 +416,10 @@
       checkIndex(list);
       if(list[list.length-1]>pageRecords.length)throw Error('文档页数在采集中发生了变化。');
      }
-     records.push({index:records.length,role:classify(row.text),length:row.text.length,pages:list,...(text?{text:row.text}:{})});
+     const tag=identify(row.text);
+     const record={index:records.length,role:tag==='signed'?'signature':tag,length:row.text.length,pages:list,...(text?{text:row.text}:{})};
+     signs.add(tag,record,row.text);
+     records.push(record);
     }
     progress(records.length,count);
     check(cancelled);
@@ -395,7 +449,7 @@
    const report={format:'letter-layout/v1',engine:'Microsoft Word',source:'Office.js',version:host.version||null,
     platform:office.context.platform||null,rules:rules.schema,scope:'body',includesText:text,
     capturedAt:new Date().toISOString(),available,warnings,pagination:pages?'physical-pages':'paragraphs-only',
-    paragraphs:records,pages:pageRecords,pageCount:pages?pageRecords.length:null,metadata};
+    paragraphs:records,signatures:signs.signatures,pages:pageRecords,pageCount:pages?pageRecords.length:null,metadata};
    return {report,file,xml:withXML===true?documentXML:null};
   });
  }

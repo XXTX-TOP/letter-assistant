@@ -83,10 +83,12 @@ globalThis.letterInspector=(()=>{
    ['字号',fontsize?pts(fontsize):'混合或未取得'],['字形',flags.join('、')||([font.bold,font.italic,font.underline].some(s=>s==null)?'混合或未取得':'常规')],
    ['文字颜色',font.color||'混合或未取得']
   ]);
+  const toggle=key=>direct(key)===mixed?mixed:direct(key)===true?'开启':direct(key)===false?'关闭':missing;
   rows('inspectPara',[
    ['段落样式',prop('style')],['对齐',align[prop('alignment')]||prop('alignment')],['行距',spacing],
    ['首行缩进',firstLine],['左缩进',point('leftIndent')],['右缩进',point('rightIndent')],
-   ['段前',point('spaceBefore')],['段后',point('spaceAfter')]
+   ['段前',point('spaceBefore')],['段后',point('spaceAfter')],
+   ['与下段同页',toggle('keepNext')],['段中不分页',toggle('keepLines')],['孤行控制',toggle('widow')]
   ]);
   id('inspectData').hidden=false;
   if(parts){
@@ -97,14 +99,23 @@ globalThis.letterInspector=(()=>{
   // Use the desktop schema so re-import never requires a visual guess.
   const safe=length&&paras.length>0&&attrs.length===paras.length&&lineOK&&fontName&&fontName!==mixed&&fontsize&&
    !attrs.some(a=>a.unsafe||a.mixed||a.size&&a.size!==fontsize)&&number(indent)&&
-   chars!==mixed&&measured!==mixed&&direct('indent')!==mixed&&spacing!==mixed;
-  const sample=safe&&styleSample({font:fontName,size:fontsize,indent:Math.round(indent*20),chars:chars||'',line,rule});
+   chars!==mixed&&measured!==mixed&&direct('indent')!==mixed&&spacing!==mixed&&
+   ['before','after','keepNext','keepLines','widow'].every(key=>direct(key)!==mixed);
+  const alignment=({Left:'left',Centered:'center',Right:'right',Justified:'both',Distributed:'distribute'})[prop('alignment')];
+  const before=prop('spaceBefore'),after=prop('spaceAfter');
+  const sample=safe&&alignment&&number(before)&&number(after)&&styleSample({
+   font:fontName,size:fontsize,indent:Math.round(indent*20),chars:chars||'',line,rule,
+   align:alignment,before:Math.round(before*20),after:Math.round(after*20),
+   keepNext:direct('keepNext'),keepLines:direct('keepLines'),widow:direct('widow')
+  });
   const link=id('inspectSave');
   if(sample){
    url=URL.createObjectURL(new Blob([JSON.stringify(sample)],{type:'application/json'}));
    link.href=url;link.hidden=false;
-   id('styleStatus').textContent='仅保存字体、字号、行距和首行缩进。桌面版可从「从样稿或参数文件提取」载入。';
-  }else id('styleStatus').textContent='要导出样式，请选取字体、字号、行距和缩进一致的普通正文。';
+   id('styleStatus').textContent='仅保存字体、字号、行距、首行缩进、对齐、段前后间距及分页控制。桌面版可从「从样稿或参数文件提取」载入。';
+  }else id('styleStatus').textContent=attrs.some(a=>a.variableSpacing)?
+   '段前或段后使用自动、按行或无法确认的间距。仅供查看，不能导出为固定磅值。':
+   '要导出样式，请选取字体、字号、行距、缩进、对齐、段距和分页设置一致的普通正文。';
  }
  async function update(){
   if(!enabled)return;

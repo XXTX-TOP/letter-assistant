@@ -70,6 +70,7 @@
 <p id="host">正在读取当前文档…</p>
 <section id="inspectPanel" hidden>
  <h1>选区参数</h1>
+ <p>只读检查。查看和导出参数不会改动文稿。</p>
  <p id="inspectStatus" role="status" aria-live="polite">在文中选中文字，查看实际格式。</p>
  <div id="inspectData" hidden>
   <div id="inspectPages"></div>
@@ -107,7 +108,7 @@
 </section>
 <section id="results" hidden>
 <div id="stats"></div>
-<h2>分页检查</h2><ol id="alerts"></ol>
+<h2>分页检查</h2><div id="signatures" aria-live="polite"></div><ol id="alerts"></ol>
 <div id="downloads"></div>
 <p id="compare" hidden>在文书助手中载入这份含正文的 JSON，可与当前稿件逐页比较。</p>
 <button id="clear">清除本次结果</button>
