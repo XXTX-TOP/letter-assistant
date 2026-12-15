@@ -5,6 +5,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      pane_only:
+        type: boolean
+        description: '只复核 Word 窗格和内置填写模板'
+        default: false
       laboratory:
         type: boolean
         description: '另做 100 份合成文档的实际 PDF 版式检查'
@@ -30,6 +34,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.laboratory
     uses: ./.github/workflows/layout-lab.yml
   visual:
+    if: github.event_name != 'workflow_dispatch' || !inputs.pane_only
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -62,6 +67,7 @@ jobs:
             ${{ runner.temp }}/layout-samples/manifest.json
           if-no-files-found: error
   regression:
+    if: github.event_name != 'workflow_dispatch' || !inputs.pane_only
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
