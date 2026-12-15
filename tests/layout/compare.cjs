@@ -31,7 +31,13 @@ for(const list of [[title.replace('甲','乙'),recipient,next,...sig],[title,nex
  assert(!bad.sameText&&!bad.pagesMatch&&!bad.trial&&bad.firstPage===1);
 }
 const two={...preview,pages:[ref([title,recipient,next]),ref(sig)]};
+const isolated=compare(two,report([title,recipient,next],sig));
+assert(isolated.pagesMatch&&isolated.isolated&&!isolated.trial);
+assert.equal(isolated.firstPage,2);
+assert(isolated.results[1].notes.includes('仅检出落款'));
+assert(isolated.warnings.some(s=>s.includes('第 2 页仅检出落款文字')));
 const moved=compare(two,report([title,recipient],[next,...sig]));
+assert(!moved.isolated);
 assert(moved.countSame&&moved.sameText&&!moved.pagesMatch&&moved.firstPage===1);
 assert.equal(moved.results[0].difference.expected,next);
 const trial=check(report([title,recipient,next],sig));

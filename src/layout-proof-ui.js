@@ -289,7 +289,7 @@ const proofCenter=(()=>{
   const {report,result:r,engine,trial,preview}=value,actual=engine==='word'||engine==='wps';
   $('proofPageInfo').textContent='预览 '+preview.pages.length+' 页';
   const title=actual?report.engine+(report.version?' '+report.version:''):engine==='pdf'?'所选 PDF':'导入报告（'+report.engine+'）';
-  const label=r.sign?.split?'落款跨页需复核':r.pagesMatch?'逐页文字相符':r.sameText?'分页需复核':'文字需复核';
+  const label=r.sign?.split?'落款跨页需复核':r.isolated?'分页需复核 · 落款单独成页':r.pagesMatch?'逐页文字相符':r.sameText?'分页需复核':'文字需复核';
   const lead=trial?'已试排 1 次，落款段前距为 6 磅。':'';
   status(lead+title+' · '+r.total+' 页 · '+label+(r.firstPage?' · 请看第 '+r.firstPage+' 页':''),
    r.warnings.length?'warn':'good');

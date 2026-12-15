@@ -213,6 +213,7 @@ assert.doesNotMatch(native,/pdfLocation\(|wordOutput|WordProof\.noindex/);
   assert.match(await p.textContent('#proofResult details[open] summary'),/疑似空白尾页/);
   assert.equal(original,await p.evaluate(()=>JSON.stringify(getDraft())));
   assert.match(await run('trial','proofWps'),/WPS.*分页需复核/);
+  assert.match(await p.textContent('#proofResult'),/第 2 页仅检出落款文字/);
   assert(await p.isVisible('#proofTrial'));
   if(process.env.NOTICE_PROOF)await p.screenshot({path:path.join(process.env.NOTICE_PROOF,'proof-ui-dark-synthetic.png')});
   assert.match(await run('ok','proofTrial'),/已试排 1 次.*逐页文字相符/);

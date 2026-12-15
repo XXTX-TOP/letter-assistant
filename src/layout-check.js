@@ -173,9 +173,13 @@ const layoutCheck=(()=>{
   // Missing pages and image-only pages require different explanations.
   let tail=n;
   while(tail&&!observed[tail-1].content&&!observed[tail-1].lines.length)tail--;
+  // The preview and the finished document can agree and still leave the
+  // entire signature on its own page. Images are not part of this check.
+  const isolated=!!(tail>1&&sign?.page===tail&&observed[tail-1].content===snapshot.sign.map(clean).join(''));
   for(const row of results){
    row.notes=[];
    if(row.page>tail&&row.page<=n)row.notes.push('疑似空白尾页');
+   if(isolated&&row.page===tail)row.notes.push('仅检出落款');
    if(sign?.hits?.includes(row.page)){
     if(sign.split)row.notes.push('落款跨页');
     if(sign.split&&sign.dates.includes(row.page))row.notes.push(sign.dates.length>1?'日期跨页':'落款日期');
@@ -189,6 +193,7 @@ const layoutCheck=(()=>{
   if(!sameText)warnings.push('提取的文字或顺序有出入。请先核对标题、日期、表格顺序及稿件版本。');
   else if(!pagesMatch&&!unknown)warnings.push('文字总量和顺序相同，有内容移动到了相邻页。');
   if(tail<n)warnings.push('成品'+pageSpan(tail+1,n)+'未提取到正文文字，可能是空白尾页、图片页或文字无法识别，请查看原页。');
+  if(isolated)warnings.push('成品第 '+tail+' 页仅检出落款文字。请核对上一页结语、附件和本页图片，确认是否需要整组落款单独成页。');
   if(unknown&&countSame&&results.slice(0,tail).some(r=>r.empty))warnings.push('存在空页或仅含图片的页面，自动核对无法确认该页内容。');
   if(results.some(r=>r.size===false))warnings.push('纸张尺寸与预览相差超过 1 磅，请核对纸型和缩放。');
   if(results.some(r=>r.footer==='unknown'))warnings.push('有页码未能在页底准确识别。');
@@ -205,12 +210,11 @@ const layoutCheck=(()=>{
   if(sign?.drift>2)warnings.push('第 '+sign.page+' 页落款各行中心相差 '+sign.drift.toFixed(1)+' 磅，请检查缩进和字体。');
   if(substituted)warnings.push('正文有 '+substituted+' 行未检出指定的'+snapshot.font.label+'。PDF 记录了 '+Array.from(fonts).join('、')+'，请检查是否发生字体替换。');
   if(results.some(r=>r.breaks?.different))warnings.push('部分正文换行位置不同。请先核对字体和段落缩进。');
-  const final=observed[n-1]?.content;
   const srcFromWord=report.source==='local-ranges';
-  const trial=!!((physical||srcFromWord)&&sameText&&snapshot.trial&&sign?.page===n&&wanted.length+1===n&&
-    final===snapshot.sign.map(clean).join('')&&(srcFromWord||results.slice(0,-1).every(r=>r.size===true))&&
+  const trial=!!((physical||srcFromWord)&&sameText&&snapshot.trial&&isolated&&tail===n&&wanted.length+1===n&&
+    (srcFromWord||results.slice(0,-1).every(r=>r.size===true))&&
     results.every(r=>r.footer!=='unknown')&&!substituted);
-  return {pagesMatch,sameText,physical,countSame,results,warnings,sign,trial,fontLines,substituted,fonts:Array.from(fonts),
+  return {pagesMatch,sameText,physical,countSame,results,warnings,sign,isolated,trial,fontLines,substituted,fonts:Array.from(fonts),
    total:n,expected:wanted.length,firstPage:results.find(r=>r.notes.length||!r.same||r.empty||r.size===false||r.breaks?.different||r.footer==='unknown'||r.font?.alternate)?.page??null};
  }
  return Object.freeze({clean,parse,compare});
