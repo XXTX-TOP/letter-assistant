@@ -53,7 +53,7 @@ async function render(input,dir,{portable=false,blankForm=false,wordFonts='draft
     return path?{type:path.endsWith('.png')?'image/png':'image/jpeg',bytes:read(path)}:require('./assets/brand-vectors.json')[name];
   });
   const write=makeDocx(tools,{
-    inspect:entries=>pair.inspect(entries,m),
+    inspect:entries=>pair.inspect(entries,m,d),
     art,hasOriginalFang:()=>!!fang,
     projectWriter:m.project?require('./project-docx.js'):null,
     extra:require('./extra.json'),footerXml:read('footer.xml').toString('utf8'),

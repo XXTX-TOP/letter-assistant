@@ -190,3 +190,56 @@ def exercise(cwd, env, folder):
     data['daily']={'workRates':[{'trade':'强电'},{}]}
     render(data,'daily-with-placeholders')
     print('Daily report independently verified by scope, including contractor subtotals')
+
+    # Exercise the same broken pair through both the writer and the independent
+    # saved-file checker. Keep all paths and image bytes valid when swapping links.
+    notice=dict(format='project-document/v1',kind='公告',title='合成公告',body='示例正文',
+                issuer='示例单位',date='2025-01-02',embed=False)
+    builtin=render(notice,'notice-default')
+    swapped=render(dict(notice,noticeLogos=dict(left='key',right='north')),'notice-reversed')
+    picked=dict(notice,noticeLogos=dict(left=left,right=right))
+    custom=render(picked,'notice-custom')
+    hidden=render(dict(picked,branding=False),'notice-hidden')
+    render(dict(notice,noticeLogos=dict(left='none',right=left)),'notice-right')
+    render(dict(notice,noticeLogos=dict(left=right,right='key')),'notice-mixed')
+    render(dict(format='project-document/v1',kind='装修施工温馨提示',embed=False,branding=False,
+                sheet=dict(issued='2025-01-02',room='示例单户',photos=[left])),'notice-hidden-with-photo')
+    defects=[]
+
+    def bad_header(out, parts):
+        shutil.copyfile(out/'draft.json',changed/'draft.json')
+        rejected(parts,'通知页眉标识')
+        draft=json.loads((out/'draft.json').read_text(encoding='utf-8'))
+        defects.append([draft,[[k,base64.b64encode(v).decode()] for k,v in parts.items()]])
+
+    art, logos=parts_of(builtin),parts_of(custom)
+    head='word/header1.xml'
+    rel='word/_rels/header1.xml.rels'
+    bad_header(builtin,parts_of(swapped))
+    bad_header(builtin,{**art,'word/media/gold.svg':art['word/media/seal.svg']})
+    bad_header(builtin,{**art,'word/media/image1.png':art['word/media/image3.png']})
+    bad_header(custom,{**logos,'word/media/image1.png':logos['word/media/image2.png']})
+    links=logos[rel].replace(b'image1.png',b'tmp.png').replace(b'image2.png',b'image1.png').replace(b'tmp.png',b'image2.png')
+    bad_header(custom,{**logos,rel:links})
+    bad_header(custom,{**logos,head:logos[head].replace(b'>left<',b'>right<')})
+    bad_header(custom,{**logos,head:logos[head].replace(b'<wp:docPr ',b'<wp:docPr hidden="1" ',1)})
+    bad_header(custom,{**logos,body:logos[body].replace(b'</w:sectPr>',b'<w:titlePg/></w:sectPr>')})
+    bad_header(custom,{**logos,body:logos[body].replace(b'<w:headerReference w:type="default" r:id="',b'<w:headerReference w:type="default" r:id="missing')})
+    bad_header(custom,parts_of(hidden))
+    bad_header(hidden,logos)
+    bad_header(hidden,{**parts_of(hidden),'word/media/image1.png':logos['word/media/image1.png']})
+    gate=r"""
+    const fs=require('node:fs'),assert=require('node:assert/strict');
+    const {inspect}=require('./engine/src/paired-output.cjs');
+    const {prepare}=require('./engine/src/project.js');
+    for(const [draft,parts] of JSON.parse(fs.readFileSync(0,'utf8'))){
+      const {d,m}=prepare(draft);
+      const entries=parts.map(([name,b64])=>{
+        const bytes=Buffer.from(b64,'base64');
+        return [name,name.endsWith('.png')?bytes:bytes.toString('utf8')];
+      });
+      assert.throws(()=>inspect(entries,m,d),/通知页眉标识/);
+    }
+    """
+    subprocess.run(['node','-e',gate],cwd=cwd,env=env,input=json.dumps(defects).encode(),check=True)
+    print('Verified built-in, custom, reversed, one-sided, mixed and hidden notice marks in both gates')
