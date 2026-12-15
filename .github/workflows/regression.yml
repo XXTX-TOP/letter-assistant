@@ -46,6 +46,7 @@ jobs:
           node tests/templates160.cjs
           node tests/resident.cjs
           python3 tests/templates.py
+          python3 tests/release-assets.py
           python3 build.py --daily --contract --forms
           python3 build.py --macos
           python3 build_cloud.py

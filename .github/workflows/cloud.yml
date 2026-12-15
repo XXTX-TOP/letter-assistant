@@ -21,6 +21,7 @@ jobs:
           version=$(node -p "require('./.codex-plugin/plugin.json').version")
           [[ -z "$TAG" || "$TAG" == "v$version" ]]
           gh release download "v$version" -p '*-Dot.zip' -p 'SHA256SUMS.txt'
+          gh release view "v$version" --json tagName,assets | python3 packaging/release_assets.py --dir . --remote
           grep -F -- '-Dot.zip' SHA256SUMS.txt | sha256sum -c -
       - name: Check numbering and both cloud renderers without Office
         run: |
