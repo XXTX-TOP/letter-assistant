@@ -1,6 +1,15 @@
 #if MAC_APP_STORE && STORE_RUNTIME_TEST
     // Inserted in a disposable LetterApp only. No launch argument, user default
     // or WebKit message can enable these hooks in a distributed application.
+    // The hosted display can be only 677 points high. Let this test window
+    // lay out the requested App Store size, even below the visible screen.
+    // Capture its own views, never other windows, and never scale a cropped shot.
+    private final class StoreCaptureWindow:NSWindow {
+        override func constrainFrameRect(_ frameRect:NSRect,to screen:NSScreen?)->NSRect {
+            if frameRect.size==NSSize(width:1440,height:900) {return frameRect}
+            return super.constrainFrameRect(frameRect,to:screen)
+        }
+    }
     private static var smokeTarget:URL {
         URL(fileURLWithPath:NSHomeDirectory(),isDirectory:true).appendingPathComponent("StoreSmoke.docx")
     }
@@ -257,9 +266,9 @@
                       let split=window.contentViewController as? NSSplitViewController,
                       let sidebar=split.splitViewItems.first else {print("STORE_FAIL workspace");exit(8)}
                 press(light)
-                window.setFrame(NSRect(x:0,y:0,width:1440,height:900),display:true)
-                window.center()
+                let bounds=window.screen?.visibleFrame ?? window.frame
                 sidebar.isCollapsed=false
+                window.setFrame(NSRect(x:floor(bounds.midX-720),y:bounds.maxY-900,width:1440,height:900),display:true)
                 try await Task.sleep(nanoseconds:400_000_000)
                 stage="PDF and JSON only"
                 require(LayoutProof.Engine(rawValue:"pdf") != nil &&
@@ -322,7 +331,13 @@
                     return true;
                     """#)
                 require(readyForCapture,stage)
-                let png=try await captureWorkspace()
+                var png:Data?
+                do {png=try await captureWorkspace()}
+                catch {
+                    // Still check the document paths. Missing artwork remains
+                    // a hard failure at the end and can never be published.
+                    print("STORE_STAGE capture failure",(error as NSError).domain,(error as NSError).code)
+                }
                 stage="Word export"
                 for _ in 0..<80 {
                     if export.isEnabled {break}
@@ -419,6 +434,7 @@
                         print("STORE_NOTICE",notice.base64EncodedString())
                     } else {print("STORE_STAGE skipped incomplete notice preview")}
                 } catch {print("STORE_STAGE skipped notice snapshot",(error as NSError).code)}
+                guard let png else {print("STORE_FAIL missing letter snapshot");fflush(stdout);exit(20)}
                 print("STORE_PNG",png.base64EncodedString())
                 print("STORE_DOCX",bytes.base64EncodedString())
                 fflush(stdout);exit(0)

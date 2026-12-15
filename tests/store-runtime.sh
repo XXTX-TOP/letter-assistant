@@ -53,6 +53,7 @@ def stage(point, label):
 stage('let app=NSApplication.shared','app')
 stage('func applicationDidFinishLaunching(_ notification: Notification) {','launched')
 stage('window.makeKeyAndOrderFront(nil)','window')
+hook('window=NSWindow(contentRect:rect,','window=StoreCaptureWindow(contentRect:rect,')
 stage('web.loadFileURL(page,allowingReadAccessTo:page)','load')
 stage('func webView(_ webView:WKWebView,didCommit navigation:WKNavigation!) {','commit')
 term='func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {'
