@@ -261,6 +261,12 @@ func (s *session) record(next *document, msg packet, own bool) error {
 			return e
 		}
 	}
+	// A merged IME edit may have queued its exact visible result just before
+	// this actor committed it. Bind that in-flight delivery to the commit.
+	// Never transfer a receipt from an earlier connection or a different view.
+	if own && len(s.views) == 2 && s.views[1].rev != 0 && s.views[1].rev == msg.Base && same(s.views[1].draft, next) {
+		s.views[1].rev = msg.Rev
+	}
 	s.rev = msg.Rev
 	s.confirmed = next
 	s.working = working

@@ -251,6 +251,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   await p.waitForSelector('.peerJoin');
   await p.evaluate(()=>{const b=document.querySelector('.peerJoin');b.click();b.click()});
   assert.equal((await call('join')).length,1);
+  assert.deepEqual(await permitted(...outputs),['save']);
   await deliver({event:'error',message:'邀请已过期'});
   await p.waitForSelector('.peerJoin:enabled');
   await deliver(null);

@@ -418,6 +418,9 @@ func TestSlowIMEKeepsTheVisibleBase(t *testing.T) {
 	if len(a.views) != 1 || !same(a.views[0].draft, a.working) {
 		t.Fatal("unacknowledged")
 	}
+	if a.localApplied() != a.rev || a.paints != 2 {
+		t.Fatal("merged composition should need exactly one fresh delivery")
+	}
 }
 func TestSlowUIOnlyRendersTheLatestVersion(t *testing.T) {
 	a := desktop(t, synthetic(t, "对外通知", "原稿", nil))

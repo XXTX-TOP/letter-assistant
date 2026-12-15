@@ -463,7 +463,7 @@ window.letterPeers=(()=>{
   }else if(b.matches('#dailyReadLedger')){
    notify('请先结束协作，再从完整问题台账汇总。协作中仍可逐项填写。');
   }else if(b.matches('#export,#printPdf,#blankForm')){
-   if(!joined&&(current?.mode==='guest'||media?.busy||deferred))notify('共享文稿尚未打开，请等待接收和核验完成。当前显示的仍是本机文稿。');
+   if(!joined&&(joining||current?.mode==='guest'||media?.busy||deferred))notify('共享文稿尚未打开，请等待接收和核验完成。当前显示的仍是本机文稿。');
    else if(joined&&disconnected())notify('协作已断开。请先重连核对，或退出协作后导出本机文稿。');
    else if((joined||preparing)&&(closing||unsettled()))notify('请等待同步完成或先处理冲突。仍可保存本机草稿。');
    else return;

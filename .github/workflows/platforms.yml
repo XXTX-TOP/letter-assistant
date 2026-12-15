@@ -36,6 +36,26 @@ concurrency:
   group: platform-${{ github.ref }}-${{ github.event.release.tag_name || inputs.tag || '' }}
   cancel-in-progress: true
 jobs:
+  lan-mac:
+    if: github.event_name == 'release' && contains(github.event.release.tag_name, '-lan.')
+    runs-on: macos-26
+    timeout-minutes: 8
+    steps:
+      - name: Check public macOS collaboration installers and enclosed apps
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p '*-macOS-*.pkg' -p SHA256SUMS.txt
+          grep -F -- '-macOS-' SHA256SUMS.txt | shasum -a 256 -c -
+          for arch in arm64 x86_64; do
+            pkgutil --expand-full "LetterAssistant-${TAG#v}-macOS-$arch.pkg" "$arch"
+            app="$arch/Payload/工作联系函助手协作版.app"
+            test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = com.xxtx.letter-assistant.lan
+            codesign --verify --strict --deep "$app"
+            for exe in LetterLAN LetterPeer; do test "$(lipo -archs "$app/Contents/MacOS/$exe")" = "$arch"; done
+          done
   apple-silicon:
     # Signed Apple packages are checked on the designated Apple silicon Mac.
     # Dispatch manually with a tag for an additional hosted verification.
