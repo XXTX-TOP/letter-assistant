@@ -77,14 +77,6 @@ const exportThread=(()=>{
  window.addEventListener('pagehide',()=>{cancel();stop()});
  return {write,cancel,stop:()=>{if(!job)stop()},get running(){return !!thread}};
 })();
-const docx=async m=>{
- const selected=wordOutput.model(m);
- try{
-  const file=await exportThread.write(selected);
-  wordOutput.record(selected,file);
-  return file;
- }catch(e){
-  if(selected.subsetFonts&&e.name!=='AbortError')throw Error('精简嵌字未完成，请在“Word 大小”中选择完整嵌字后重试。');
-  throw e;
- }
-};
+// The toolbar, native menu, project forms and layout-check copies all pass
+// through the same guard. Original Word revision only preserves existing parts.
+const docx=(m,method=fontProof.mode(),empty=false)=>fontProof.write(m,method,empty);

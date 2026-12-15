@@ -21,7 +21,7 @@ const list=require('../src/faces.json');
   await p.goto(pathToFileURL(process.argv[2]).href);await ready();
   await p.click('#fontToggle');
   assert.equal(await p.locator('#fontTitle option').count(),16);
-  assert.equal(await p.locator('#fontCount').innerText(),'本机 0 / 15 款');
+  assert.equal(await p.locator('#fontCount').innerText(),'已核验 0 款');
   const upload=async(files,n)=>{
    const cho=p.waitForEvent('filechooser');await p.click('#fontPick');
    await (await cho).setFiles(files);
@@ -32,9 +32,9 @@ const list=require('../src/faces.json');
   assert.match(await upload([wrong],0),/跳过 1 个/);
   const all=new Set(list.map(x=>x.source));assert.equal(all.size,14);
   assert.equal(await p.evaluate(()=>personalFonts.hasOriginalFang()),false);
-  assert.match(await p.locator('#bodyFont').innerText(),/开源备用/);
+  assert.match(await p.locator('#bodyFont').innerText(),/备用 Letter Fang/);
   await p.selectOption('#fontBody','fzLi');
-  await p.waitForFunction(()=>$('fontStatus').textContent.includes('暂用备用字体'));
+  await p.waitForFunction(()=>$('fontStatus').textContent.includes('字库未确认'));
   await p.click('#fontReset');await p.click('#fontDismiss');
   await p.fill('#subject','关于样式复核的函');await p.fill('#body','核对文字样式。');
   const select=async(sel,a,b)=>p.locator(sel).evaluate((el,[a,b])=>{el.focus();el.setSelectionRange(a,b)},[a,b]);
@@ -84,31 +84,30 @@ with zipfile.ZipFile(sys.argv[1]) as a,zipfile.ZipFile(sys.argv[2]) as b:
     assert 'Letter Fang' in names and not ({'仿宋_GB2312','方正大标宋简体','楷体_GB2312'} & names)
 `,doc,copy,'楷体_GB2312']);
   assert.deepEqual(errors,[]);
-  // In this disposable test page only, register the licensed public font as
-  // the local fixture. Exercise import, default selection and persisted reload
-  // without placing an owner's font file on the runner.
+  // A digest match in a disposable catalog cannot override an internal
+  // family mismatch, including after reload from the local store.
   const fixture=await fs.readFile(path.join(__dirname,'../fonts/LetterFang.ttf'));
   const fingerprint=require('node:crypto').createHash('sha256').update(fixture).digest('hex');
   const current=list.find(row=>row.id==='fang');
   const original=await fs.readFile(process.argv[2],'utf8');
-  const changed=original.replaceAll(JSON.stringify(current),JSON.stringify({...current,sha:fingerprint,bytes:fixture.length}));
+  const changed=original.replaceAll(JSON.stringify(current),JSON.stringify({...current,sha:fingerprint,bytes:fixture.length,bits:8}));
   assert(changed!==original,'test catalog was not isolated');
   const target=path.join(root,'isolated-licensed-fixture.html');
   await fs.writeFile(target,changed);
   await p.goto(pathToFileURL(target).href);await ready();await p.click('#fontToggle');
   assert.equal(await p.evaluate(()=>personalFonts.hasOriginalFang()),false);
-  const note=await upload([{name:'fixture.ttf',mimeType:'font/ttf',buffer:fixture}],1);
-  assert.doesNotMatch(note,/本次窗口/);
+  const note=await upload([{name:'fixture.ttf',mimeType:'font/ttf',buffer:fixture}],0);
+  assert.match(note,/未能核验/);
   await p.reload();await ready();
-  assert.equal(await p.evaluate(()=>personalFonts.hasOriginalFang()),true);
-  assert.equal(await p.evaluate(()=>getComputedStyle(document.querySelector('.paper')).fontFamily.includes('LA_fang')),true);
+  assert.equal(await p.evaluate(()=>personalFonts.hasOriginalFang()),false);
+  assert.equal(await p.evaluate(()=>personalFonts.available(['仿宋_GB2312'])),false);
   const name=await p.evaluate(async()=>{
    const file=new File([await docx(model())],'fixture.docx');
    const data=await wordArchive.open(file);
    return new TextDecoder().decode(data.read('word/fontTable.xml'));
   });
-  assert(name.includes('仿宋_GB2312')&&!name.includes('Letter Fang'));
+  assert(name.includes('Letter Fang')&&!name.includes('<w:font w:name="仿宋_GB2312"><w:embedRegular'));
   assert.deepEqual(errors,[]);
-  console.log('Public fallback, missing files, source preservation and local selection with an OFL fixture passed');
+  console.log('Public fallback, missing files, source preservation and cached name mismatch passed');
  }finally{await browser.close();await fs.rm(root,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exitCode=1});

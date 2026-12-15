@@ -84,7 +84,7 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 .frame{width:var(--paper-width);height:var(--paper-height);position:relative;background:white;box-shadow:0 2px 5px #25314415,0 0 0 1px #131c290e;margin-bottom:22px}
 .paper{transform:scale(var(--paper-scale,1));background:white;position:absolute;top:0;left:0;transform-origin:0 0;color:#101010;overflow:hidden}
 .paper,.flow{font-family:var(--face-fang,"Letter Fang"),"OriginalSong","Letter Song","仿宋",FangSong,"仿宋_GB2312",STFangsong,"华文仿宋","Songti SC",SimSun,serif;font-size:14pt;line-height:26pt;overflow-wrap:anywhere;line-break:strict;word-break:normal}
-.song,.lettername,.code,.offices,.subject,.pagenum{font-family:"OriginalSong","宋体",SimSun,"Letter Song","Songti SC",STSong,"华文宋体",serif}
+.song,.lettername,.code,.offices,.subject,.pagenum{font-family:var(--proof-song,"Letter Song"),"Letter Song","宋体",SimSun,serif}
 .headrule{height:42pt;border-bottom:.75pt solid #111;display:flex;align-items:flex-start}.headrule img{width:80.9pt;height:23.3pt}
 .lettername{font-size:22pt;text-align:center;line-height:35pt}.code{display:flex;align-items:baseline;justify-content:space-between;line-height:23pt;font-size:10.5pt;white-space:nowrap}.code .n{font-size:10pt}.code i{font-style:normal;font-family:"Segoe UI Symbol","Apple Symbols","DejaVu Sans",sans-serif}
 .offices,.issue{border:0.5pt solid black;border-collapse:collapse;table-layout:fixed;width:100%;text-align:center;font-size:10.5pt;line-height:17pt}
@@ -203,6 +203,7 @@ if(!document.documentElement.dataset.theme)document.documentElement.dataset.them
  <p id="fontReminder" hidden></p>
  <button type="button" class="link" id="remindImport" hidden>管理字体</button>
 </aside>
+%%FONT_PROOF%%
 <div class="heading" id="draftHeading">
  <h2>工作联系函</h2>
  <div class="actions2">
@@ -237,7 +238,7 @@ if(!document.documentElement.dataset.theme)document.documentElement.dataset.them
    <div><label for="fontBody">正文</label><select id="fontBody"></select></div>
   </div>
   <div class="fontRow"><label for="fontRange">选中文字</label><select id="fontRange"></select></div>
-  <p id="fontSample">工作联系函　通知与提示</p>
+  <small id="proofMini"></small><p id="fontSample">工作联系函　通知与提示</p>
   <small id="fontStatus" aria-live="polite">可先选择文字，再更换字体。标题和正文设置跟随本稿保存。</small>
   <div class="fontActions"><button id="fontPick" type="button">导入本地字体</button><button type="button" id="fontReset">恢复模板字体</button></div>
   <input type="file" multiple id="fontFiles" hidden accept=".ttf,.ttc">
@@ -292,7 +293,7 @@ if(!document.documentElement.dataset.theme)document.documentElement.dataset.them
 <label class="check"><input id="sync" type="checkbox" checked>落款日期与发文日期一致</label>
 <label class="field" id="ownDate" hidden><span>落款日期</span><input id="signDate" type="date" min="1900-01-01" max="9999-12-31"></label>
 <label class="field"><span>页脚版式</span><select id="footerMode"><option value="standard">标准 · 11 月原稿</option><option value="high">高位 · 8 月原稿</option><option value="classic">灰色加粗 · 4、6 月原稿</option></select></label>
-<label class="check"><input type="checkbox" id="embed" checked>将允许嵌入的字体保存到 Word</label><div class="hint">正文优先使用本机导入的仿宋_GB2312，缺少时用内置开源仿宋。标题和表头使用宋体。可选用本机可嵌入的 SimSun 原文件，未加载时附带备用宋体。关闭嵌入可缩小文件。</div><button type="button" id="songPick">选择本机宋体文件（SimSun）</button><input id="songFile" type="file" accept=".ttc,.ttf" hidden><div class="hint">签发、签收栏保留空白。公司和部门同步用于表头及文末署名。</div>
+<label class="check"><input type="checkbox" id="embed" checked>将允许嵌入的字体保存到 Word</label><div class="hint">此模板默认标题和表头要求宋体，正文要求仿宋_GB2312。未确认文件时预览可能使用备用字库。请在「字体核对」查看实际用字和嵌入情况。</div><button type="button" id="songPick">选择本机宋体文件（SimSun）</button><input id="songFile" type="file" accept=".ttc,.ttf" hidden><div class="hint">签发、签收栏保留空白。公司和部门同步用于表头及文末署名。</div>
 </div></details>
 </form>
 </section>
@@ -303,7 +304,7 @@ if(!document.documentElement.dataset.theme)document.documentElement.dataset.them
 <div class="status original" id="sourceNotice">点击预览文字定位修改。连续预览仅供核对，原页眉页脚随副本保留，分页以 Word / WPS 为准。</div>
 <div class="status" id="draftFooter">
  <div class="footerTools">
-  <button id="bodyFontMenu" type="button" title="设置字体"><span id="bodyFont">仿宋_GB2312 14 磅</span><svg class="caret"><use href="#downIcon"/></svg></button>
+  <button id="bodyFontMenu" type="button" title="设置字体"><span id="bodyFont">正在核对字体</span><svg class="caret"><use href="#downIcon"/></svg></button>
   <span id="songInfo">正在检查宋体</span>
   <button id="wordSize" class="link" type="button" aria-controls="sizeOptions" aria-haspopup="dialog" title="Word 大小"><span>Word 大小</span><span id="wordSizeLabel">完整嵌字</span><svg class="caret"><use href="#downIcon"/></svg></button>
   <button id="review" class="link" type="button"><svg><use href="#reviewIcon"/></svg>检查排版</button>

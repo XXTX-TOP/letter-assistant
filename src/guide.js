@@ -94,7 +94,7 @@ const letterGuide=(()=>{
 // On the next version only new findings should interrupt the normal editor.
 (()=>{
  const news=$('officeNews'),note=$('fontReminder'),manage=$('remindImport');
- const version=$('changesButton').textContent,key='letter.notice.version',fontKey='letter.notice.fonts';
+ const version=$('changesButton').textContent,key='letter.notice.version',fontKey='letter.notice.fonts.2';
  const read=k=>{try{return localStorage.getItem(k)}catch(_){return null}};
  const remember=(k,v)=>{try{localStorage.setItem(k,v)}catch(_){}};
  const missing=['宋体','仿宋_GB2312'];
@@ -112,18 +112,18 @@ const letterGuide=(()=>{
  async function load(){
   await songReady;
   if(dismissed)return;
-  const known=await fontAvailability.check(missing);
-  if(dismissed)return;
-  const list=missing.filter(k=>known.get(k)==='unconfirmed'&&
-    !(k==='宋体'&&(nativeSong||originalFace))&&!(k==='仿宋_GB2312'&&personalFonts.hasOriginalFang()));
-  const mark=list.join('、'),warn=!!mark&&read(fontKey)!==mark;
+  const list=missing.filter(k=>k==='宋体'?!fontSources.current?.known:!personalFonts.hasOriginalFang());
+  if(!list.length){note.hidden=manage.hidden=true;if(seen)news.hidden=true}
+  const mark=list.join('、'),warn=!!mark&&(read(fontKey)!==mark||!note.hidden);
   remember(fontKey,mark);
   if(seen&&!warn)return;
   if(warn){
-   note.textContent='未检出'+mark+'。可继续使用内置备用字体，也可导入有权使用的原字库。';
+   note.textContent=mark+' 的字库版本未确认。'+(window.webkit?.messageHandlers?.saveFile?
+    '系统可用的字体也可能未用于本稿。':'浏览器可能无法访问已安装的字体。')+'请展开「字体核对」查看预览与 Word 用字。';
    note.hidden=manage.hidden=false;
   }
   news.hidden=false;remember(key,version);
  }
+ document.addEventListener('la-font-change',()=>load().catch(()=>{}));
  load().catch(()=>{if(!seen&&!dismissed)news.hidden=false});
 })();

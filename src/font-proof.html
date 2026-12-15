@@ -1,0 +1,31 @@
+<section id="proofPanel" aria-label="字体核对">
+ <button id="proofToggle" type="button" aria-controls="proofBody" aria-expanded="false">
+  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 15 7 3h1l5 12M4 11h7M12 15l2 2 4-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <strong>字体核对</strong><span id="proofBadge">查看预览与 Word 字体</span><span aria-hidden="true">⌄</span>
+ </button>
+ <div id="proofBody" hidden>
+  <p id="proofStatus" role="status">展开后核对当前稿件。</p>
+  <div id="proofRoles"></div>
+  <div class="proofActions">
+   <button type="button" id="proofPick">导入本地字库</button>
+   <button type="button" id="proofInspect">重新核对</button>
+   <button type="button" id="proofReopen">复核已导出文件</button>
+   <input type="file" id="proofFile" hidden accept=".docx">
+  </div>
+  <p id="proofImport" role="status"></p>
+  <label><input id="proofRights" type="checkbox">我有权将所选字体嵌入可编辑的 Word 文档</label>
+  <label><input id="proofStrict" type="checkbox">本窗口使用精确模式，强制完整嵌字</label>
+  <p id="proofHint">精确模式在未能确认字体、用字或嵌入授权时停止导出。</p>
+  <div class="proofActions">
+   <button type="button" id="proofExport" class="primary">启用精确模式并导出</button>
+   <button type="button" id="proofFallback">仅本次导出替代版（不嵌字）</button>
+  </div>
+  <p>替代版只写字名，收件端可能换字或重新分页。不会更改草稿设置。</p>
+  <details id="fontProofHelp">
+   <summary>为什么已安装的字体仍显示未确认？</summary>
+   <p>应用或浏览器能引用字名，也可能无法读取相应文件。可主动导入有权使用的宋体（SimSun）和仿宋_GB2312。精确模式仅支持字库清单中匹配的版本。</p>
+   <p>核对在本机完成。导入的字库保存在本地或当前窗口。请先备份草稿，再清理本地数据。嵌字文件会随文件传递字体，请确认有权使用。</p>
+   <p>核对标题和正文的字名、可用字形及常规字面。独立粗体、表格、页眉页脚和实际分页请在收件端 Word 中确认。请先打开对应草稿，再复核本助手导出的文件。</p>
+  </details>
+ </div>
+</section>

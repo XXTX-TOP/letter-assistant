@@ -1,10 +1,9 @@
 // Probe only font names from this document. Never request the user's full
 // font list, and never consider a CSS fallback evidence that a face exists.
 const fontAvailability=(()=>{
- const normalize=n=>String(n||'').trim().toLowerCase().replace(/[\s_-]+/g,'');
  function aliases(name){
-  const key=normalize(name);
-  const group=officeFaces.list.find(r=>[r.cn,r.en].some(n=>normalize(n)===key));
+  const family=letterSfnt.canonical(name);
+  const group=officeFaces.list.find(r=>r.cn===name||r.en===name||r.cn===family);
   if(!group)return [name];
   return [...new Set([name,group.cn,group.en,...(group.id==='fang'?['FangSong_GB2312','仿宋_GB2312']:[])])];
  }
@@ -28,12 +27,12 @@ const fontAvailability=(()=>{
   }catch(_){}
   for(const name of targets){
    const possible=aliases(name);
-   let installed=possible.some(n=>found.has(n));
+   const installed=possible.some(n=>found.has(n));let web=false;
    if(!installed)for(const n of possible){
-    if(await local(n)){installed=true;break}
+    if(await local(n)){web=true;break}
    }
-   const library=officeFaces.list.some(row=>possible.includes(row.cn)&&personalFonts.has(row));
-   result.set(name,installed?'system':library?'library':'unconfirmed');
+   const library=!installed&&await personalFonts.available(possible);
+   result.set(name,installed?'system':library?'library':web?'web':'unconfirmed');
   }
   return result;
  }

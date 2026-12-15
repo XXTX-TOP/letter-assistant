@@ -3,15 +3,18 @@ let nativeSong=null;
 let originalFace=null;
 function installSong(face){
  if(originalFace)document.fonts.delete(originalFace);
- document.fonts.add(face);originalFace=face;resetMetrics();
+ document.fonts.add(face);originalFace=face;fontSources.songChanged(face);resetMetrics();
 }
-async function useSong(bytes,automatic=false){
+async function useSong(bytes,automatic=false,row=null,token=automatic?fontSources.token:fontSources.begin()){
  const data=songFace(bytes);
  const face=await new FontFace('OriginalSong',data).load();
  if(automatic&&originalFace)return;
- installSong(face);nativeSong=data;
- $('songInfo').textContent='宋体 SimSun · 可嵌入';
- render();
+ if(!await fontSources.importedSong(bytes,data,face,row,token,automatic)||automatic&&originalFace)return false;
+ installSong(face);
+ // A name match alone can assist preview, never identify an embeddable file.
+ nativeSong=fontSources.current?.known?data:null;
+ fontSources.changed();
+ render();return true;
 }
 async function fontBytes(name){
  const response=await fetch('letterfont://local/'+name);
@@ -19,19 +22,24 @@ async function fontBytes(name){
  return new Uint8Array(await response.arrayBuffer());
 }
 async function loadSong(){
+ const token=fontSources.token;
  if(window.webkit?.messageHandlers?.saveFile){
   fontBytes('calibri').then(data=>new FontFace('Letter Calibri',data).load())
    .then(face=>{document.fonts.add(face);resetMetrics();render()}).catch(()=>{});
-  try{await useSong(await fontBytes('simsun'),true);return}catch(_){}
+  if(originalFace)return;
+  try{if(await useSong(await fontBytes('simsun'),true,null,token))return}catch(_){}
  }
+ if(originalFace||fontSources.token!==token)return;
  try{
   const face=await new FontFace('OriginalSong','local("SimSun"), local("宋体")').load();
-  if(originalFace)return;installSong(face);$('songInfo').textContent='本机宋体 SimSun';render()
- }catch(_){$('songInfo').textContent='宋体缺失 · 内置宋体替代'}
+  if(originalFace||fontSources.token!==token)return;
+  installSong(face);render();
+ }catch(_){if(!originalFace)$('songInfo').textContent='标题备用 Letter Song'}
 }
 $('songFile').onchange=async e=>{
  const f=e.target.files[0];if(!f)return;e.target.value='';
- try{if(f.size>50000000)throw Error();await useSong(new Uint8Array(await f.arrayBuffer()));notify('本次已加载宋体 SimSun，可嵌入 Word。')}
+ try{if(f.size>50000000)throw Error();const token=fontSources.begin();
+ if(await useSong(new Uint8Array(await f.arrayBuffer()),false,null,token))notify('已载入宋体，请展开「字体核对」确认字库版本。')}
  catch(_){notify('请选用允许嵌入的宋体 SimSun 字体文件。')}
 };
 $('songPick').onclick=()=>$('songFile').click();

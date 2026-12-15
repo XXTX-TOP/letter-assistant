@@ -21,7 +21,7 @@ const macWorkspace=(()=>{
   const fonts=formatUI.typography(projectUI.active);
   const allowPages=!reading&&!footer().closest('[hidden]')&&!footer().disabled;
   return {body:fonts.body||'',title:fonts.title||'',selection:formatUI.selectionFace()||'',
-   fontCount:$('fontCount').textContent,range:$('formatHint').textContent,
+   fontCount:$('fontCount').textContent+(reading?'':' · '+$('bodyFont').textContent),range:$('formatHint').textContent,
    bold:$('formatBold').getAttribute('aria-pressed')==='true',line:$('formatUnderline').getAttribute('aria-pressed')==='true',
    pages:reading?'原稿 · 连续预览':$('pages').textContent,zoom:$('zoom').textContent,follow:$('follow').checked,
    embed:embed().checked,pageOptions:allowPages?[...footer().options].map(o=>[o.value,o.text]):[],
@@ -49,10 +49,10 @@ const macWorkspace=(()=>{
    e.preventDefault();e.stopImmediatePropagation();host.postMessage({search:true});
   }
  },true);
- for(const id of ['pages','zoom','fontCount','formatHint'])watcher.observe($(id),{childList:true,subtree:true,characterData:true});
+ for(const id of ['pages','zoom','fontCount','bodyFont','formatHint'])watcher.observe($(id),{childList:true,subtree:true,characterData:true});
  for(const id of ['formatBold','formatUnderline'])watcher.observe($(id),{attributes:true,attributeFilter:['aria-pressed']});
  for(const event of ['change','focusin','select','pointerup'])document.addEventListener(event,()=>{if(inspecting)update()},true);
- const fonts=officeFaces.list.map(r=>[r.id,r.title,officeFaces.label(r.id)]);
+ const fonts=officeFaces.list.map(r=>[r.id,r.title,r.title+' · '+(officeFaces.editable(r)?'仅代表选择。实际预览与嵌字请看「字体核对」。':'仅写字名，不能嵌入可编辑的 Word。')]);
  host.postMessage({names,catalog,fonts});
  $('bodyFontMenu').onclick=()=>host.postMessage({inspector:'format'});
  document.documentElement.classList.add('macOffice');
