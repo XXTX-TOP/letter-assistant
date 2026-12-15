@@ -15,7 +15,7 @@ async function recovery(browser){
    const m=model();m.embed=true;
    const expect=(value,label)=>{if(!value)throw Error(label)};
    let worker,fail,late;
-   window.Worker=class extends Worker{constructor(...args){super(...args);worker=this}};
+   window.Worker=class extends Worker{constructor(...args){super(...args);if(args[1]?.name==='Office DOCX')worker=this}};
    const deadline=new Promise((_,reject)=>setTimeout(()=>reject(Error('export did not settle')),10000));
    const run=async input=>{
     try{return await Promise.race([docx(input),deadline])}catch(e){return e}
@@ -31,9 +31,13 @@ async function recovery(browser){
    const retry=run(m);
    late(stale);
    expect((await retry).size&&worker!==first&&stale.byteLength===128,'retry must ignore stale font');
-   const crashed=run(m);
-   worker.dispatchEvent(new Event('messageerror'));
-   expect((await crashed).name==='WordExportError'&&!exportThread.running,'worker crash');
+   for(const event of [new MessageEvent('messageerror'),new ErrorEvent('error',{cancelable:true})]){
+    const pending=run(m);
+    worker.dispatchEvent(event);
+    const result=await pending;
+    expect(result.name==='WordExportError'&&!exportThread.running,
+     'worker '+event.type+' returned '+(result.name||'file')+', active='+exportThread.running);
+   }
    const timer=window.setTimeout;
    let expire;
    window.setTimeout=(fn,ms,...args)=>{

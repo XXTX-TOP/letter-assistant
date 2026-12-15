@@ -7,7 +7,9 @@ const exportThread=(()=>{
  function stop(){
   clearTimeout(idle);clearTimeout(watchdog);
   if(thread){
-   thread.onmessage=thread.onmessageerror=thread.onerror=null;
+   thread.onmessage=null;
+   thread.removeEventListener('messageerror',onFailure);
+   thread.removeEventListener('error',onFailure);
    thread.terminate();thread=null;
   }
   priorSong=null;sentArt.clear();
@@ -20,6 +22,11 @@ const exportThread=(()=>{
  }
  function interrupted(message='Word 后台生成已中断，当前编辑内容保留，请重新导出。'){
   failed(new DOMException(message,'WordExportError'));
+ }
+ function onFailure(event){
+  if(event.currentTarget!==thread)return;
+  event.preventDefault();
+  interrupted();
  }
  function cancel(){
   if(job)failed(new DOMException('已取消导出，当前编辑内容保留。','AbortError'));
@@ -80,7 +87,9 @@ const exportThread=(()=>{
     try{thread=new Worker(url,{name:'Office DOCX'})}finally{URL.revokeObjectURL(url)}
    }catch(_){stop();return direct(model)}
    thread.onmessage=receive;
-   thread.onmessageerror=thread.onerror=e=>{if(thread===e.target){e.preventDefault();interrupted()}};
+   // Some hosts allow an onmessageerror property without dispatching to it.
+   thread.addEventListener('messageerror',onFailure);
+   thread.addEventListener('error',onFailure);
   }
   const id=++counter;
   return new Promise((resolve,reject)=>{
