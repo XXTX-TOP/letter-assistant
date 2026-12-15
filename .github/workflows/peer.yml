@@ -1,6 +1,11 @@
 name: Desktop collaboration
 on:
   workflow_dispatch:
+    inputs:
+      package:
+        description: Build and install both macOS LAN preview packages
+        type: boolean
+        default: false
   push:
     branches: ['codex/desktop-reconcile-169','codex/letter-peers','codex/letter16-platforms']
     paths:
@@ -53,6 +58,13 @@ jobs:
           npm install --no-save --ignore-scripts playwright-core@1.55.0
           python3 build.py --macos
           node tests/peer-ui.cjs
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux' && always()
+        with:
+          name: peer-screen
+          path: dist/peer-screen.png
+          if-no-files-found: ignore
+          retention-days: 5
       - name: Validate the peer with disposable keys and loopback connections
         working-directory: collab
         env:
@@ -69,3 +81,69 @@ jobs:
         if: runner.os == 'Linux'
         working-directory: collab
         run: go test -race -timeout 120s -count 2 ./...
+  mac-lan:
+    if: inputs.package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-26, arch: arm64 }
+          - { os: macos-15-intel, arch: x86_64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - name: Choose a stable Xcode for the AppKit toolbar
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import re
+          from pathlib import Path
+          versions = []
+          for path in Path("/Applications").glob("Xcode_*.app"):
+              m = re.fullmatch(r"Xcode_(\d+(?:\.\d+)*)\.app", path.name)
+              if m:
+                  versions.append((tuple(map(int,m[1].split("."))),path))
+          if versions:
+              print("DEVELOPER_DIR=" + str(max(versions)[1] / "Contents/Developer"))
+          PY
+      - name: Install, verify signatures and launch the isolated LAN edition
+        env:
+          LETTER_LAN_PREVIEW: '1'
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$ARCH"
+          sdk=$(xcrun --sdk macosx --show-sdk-version)
+          test "${sdk%%.*}" -ge 26
+          bash packaging/macos.sh "$ARCH"
+          app=/Applications/工作联系函助手协作版.app
+          test ! -e "$app"
+          sudo installer -pkg dist/*-lan.1-macOS-"$ARCH".pkg -target /
+          test ! -e /Applications/工作联系函助手.app
+          test ! -e "$app/Contents/Resources/update-ed25519.pub"
+          test ! -e "$app/Contents/Resources/LetterAssistant.xml"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = com.xxtx.letter-assistant.lan
+          test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$app/Contents/Info.plist")" = MacOSX
+          codesign --verify --strict --deep "$app"
+          codesign --verify --strict "$app/Contents/MacOS/LetterPeer"
+          for exe in LetterLAN LetterPeer; do test "$(lipo -archs "$app/Contents/MacOS/$exe")" = "$ARCH"; done
+          cmp "$app/Contents/Resources/LetterAssistant.html" dist/macos/LetterAssistant.html
+          python3 -B packaging/mac-installer.py --check-app "$app"
+          open -n "$app"
+          sleep 5
+          pgrep -x LetterLAN
+          if pgrep -x LetterPeer; then echo "Peer started before user opt-in"; exit 1; fi
+          osascript -e 'tell application id "com.xxtx.letter-assistant.lan" to quit'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lan-macos-${{ matrix.arch }}
+          path: dist/*-lan.1-macOS-*.pkg
+          retention-days: 7
+          if-no-files-found: error

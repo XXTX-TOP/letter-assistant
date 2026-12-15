@@ -1,6 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+lan=${LETTER_LAN_PREVIEW:-0}
+if [[ "$lan" == 1 && "${LETTER_PREVIEW:-0}" == 1 ]]; then echo "Choose only one preview channel" >&2; exit 2; fi
 python3 build.py --macos
 version=$(python3 -c 'import json; print(json.load(open(".codex-plugin/plugin.json"))["version"])')
 case "${1:-both}" in
@@ -14,6 +16,7 @@ tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/letter-package.XXXXXXXX")
 # uses /var or /tmp, both aliases on a standard macOS installation.
 tmpdir=$(cd "$tmpdir" && pwd -P)
 app="$tmpdir/工作联系函助手.app"
+if [[ "$lan" == 1 ]]; then app="$tmpdir/stage/工作联系函助手协作版.app"; fi
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp dist/macos/LetterAssistant.html packaging/Letter.icns packaging/update-ed25519.pub "$app/Contents/Resources/"
 cp LICENSE "$app/Contents/Resources/LICENSE.txt"
@@ -23,6 +26,7 @@ chmod 755 "$app/Contents/MacOS/LetterPeer"
 test "$(lipo -archs "$app/Contents/MacOS/LetterPeer")" = "$arch"
 peerID=com.xxtx.letter-assistant.peer
 if [[ "${LETTER_PREVIEW:-0}" == 1 ]]; then peerID=com.xxtx.letter-assistant.preview.peer;fi
+if [[ "$lan" == 1 ]]; then peerID=com.xxtx.letter-assistant.lan.peer;fi
 codesign --force --sign - --identifier "$peerID" --options runtime "$app/Contents/MacOS/LetterPeer"
 codesign --verify --strict "$app/Contents/MacOS/LetterPeer"
 chmod 644 "$app/Contents/Resources/"*
@@ -51,7 +55,17 @@ PLIST
 chmod 755 "$app" "$app/Contents" "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/MacOS/LetterAssistant"
 chmod 644 "$app/Contents/Info.plist"
 test "$(lipo -archs "$app/Contents/MacOS/LetterAssistant")" = "$arch"
-if [[ "${LETTER_PREVIEW:-0}" == 1 ]]; then
+if [[ "$lan" == 1 ]]; then
+  plist="$app/Contents/Info.plist"
+  plutil -replace CFBundleIdentifier -string com.xxtx.letter-assistant.lan "$plist"
+  plutil -replace CFBundleExecutable -string LetterLAN "$plist"
+  plutil -replace CFBundleName -string "工作联系函助手协作版" "$plist"
+  plutil -replace CFBundleDisplayName -string "工作联系函助手协作版" "$plist"
+  plutil -replace LSMinimumSystemVersion -string "12.0" "$plist"
+  mv "$app/Contents/MacOS/LetterAssistant" "$app/Contents/MacOS/LetterLAN"
+  mv "$app/Contents/Resources/update-ed25519.pub" "$tmpdir/unused.pub"
+  mv "$app/Contents/Resources/LetterAssistant.xml" "$tmpdir/unused.xml"
+elif [[ "${LETTER_PREVIEW:-0}" == 1 ]]; then
   # A separate development identity keeps installed drafts and updates isolated.
   plutil -replace CFBundleIdentifier -string com.xxtx.letter-assistant.preview "$app/Contents/Info.plist"
   plutil -replace CFBundleExecutable -string LetterPreview "$app/Contents/Info.plist"
@@ -69,6 +83,18 @@ executable=$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")
 xcrun vtool -show-build "$app/Contents/MacOS/$executable" | grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$'
 codesign --force --sign - --options runtime --entitlements packaging/word-events.plist "$app"
 codesign --verify --strict --deep "$app"
+if [[ "$lan" == 1 ]]; then
+  component="$PWD/dist/LetterAssistant-$version-lan.1-macOS-$arch.pkg"
+  pkgbuild --analyze --root "$tmpdir/stage" "$tmpdir/components.plist"
+  plutil -replace 0.BundleIsRelocatable -bool NO "$tmpdir/components.plist"
+  pkgbuild --root "$tmpdir/stage" --component-plist "$tmpdir/components.plist" \
+    --install-location /Applications --identifier com.xxtx.letter-assistant.lan --version "$version" "$component"
+  pkgutil --expand-full "$component" "$tmpdir/expanded"
+  diff -qr "$tmpdir/stage" "$tmpdir/expanded/Payload"
+  codesign --verify --strict --deep "$tmpdir/expanded/Payload/工作联系函助手协作版.app"
+  echo "$app"
+  continue
+fi
 if [[ "${LETTER_PREVIEW:-0}" == 1 ]]; then echo "$app";exit 0;fi
 # Keep the same flat Payload and package identity for in-place installations.
 component="dist/LetterAssistant-$version-macOS-$arch.pkg"
@@ -76,6 +102,6 @@ pkgbuild --component "$app" --install-location /Applications --identifier com.xx
 python3 packaging/mac-installer.py "$component"
 echo "$app"
 done
-if [[ ${#targets[@]} == 2 && -f "$HOME/.config/letter-assistant/update-ed25519.key" ]]; then
+if [[ "$lan" != 1 && ${#targets[@]} == 2 && -f "$HOME/.config/letter-assistant/update-ed25519.key" ]]; then
   python3 packaging/sign_updates.py
 fi

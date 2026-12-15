@@ -31,6 +31,18 @@
 #peerPanel .peerDanger{color:var(--danger)}
 #peerPanel article{padding:10px 0;border-top:1px solid var(--line)}
 #peerPanel .peerJoin{width:100%;margin:4px auto}
+#peerPanel .peerAuto{display:flex;align-items:center;gap:7px;margin-top:14px;font-weight:400}
+#peerPanel .peerAuto input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
+#peerPanel .peerMember{border-bottom:1px solid var(--line);padding-block:10px}
+#peerPanel .peerMember>div{min-width:0}
+#peerPanel .peerMember span{font-weight:600}
+#peerPanel .peerMember small{display:block;font-size:12px;color:var(--sub)}
+#peerPanel .peerMember .confirmed{color:var(--accent)}
+#peerPanel .peerMember .peerJump,#peerPanel .peerMember .peerFocus{padding:0;min-height:0;white-space:normal;color:var(--accent)}
+#peerPanel .peerMember .peerDanger{flex:none}
+#peerPanel #peerStats{font-variant-numeric:tabular-nums;white-space:normal}
+#peerPanel #peerAuthor{width:100%;margin-bottom:6px;font-size:13px}
+.peerLocated{outline:3px solid var(--accent)!important;outline-offset:2px}
 @media print{#peerPanel,#peerBar,#peerButton{display:none!important}}
 /* Leave both paper and form usable while discussing a change. */
 @media screen and (min-width:761px){

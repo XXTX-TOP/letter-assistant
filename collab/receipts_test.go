@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"testing"
 	"time"
 )
@@ -27,8 +28,11 @@ func relayReceiptFrames(t *testing.T, src, dst *link, to *session) {
 }
 func TestEditorReceipts(t *testing.T) {
 	doc, photo, b := sampleAttachment(t)
-	host := &session{me: person{ID: randomHex(32), Name: "甲", Host: true}, room: randomHex(16), emit: func(event) {}, media: true, replica: replica{editorReady: true}}
-	host.startDocument(doc, 1)
+	host := newSession(t.Context(), temporary(t), func(event) {})
+	defer host.cancel()
+	if err := host.begin(command{Cmd: "host", Name: "甲", Media: true, Draft: doc.raw}); err != nil {
+		t.Fatal(err)
+	}
 	if host.localApplied() != 0 {
 		t.Fatal("unverified host images")
 	}
@@ -130,13 +134,16 @@ func TestDiscoveryRefreshKeepsEditing(t *testing.T) {
 	if closed != 0 || s.needsDiscovery(items) {
 		t.Fatal("healthy interface restarted")
 	}
-	old.fail()
+	discoveryStopped(t.Context(), []func(){old.fail})
 	if !s.needsDiscovery(items) {
 		t.Fatal("dead socket ignored")
 	}
 	current := &discoveryBinding{cancel: func() { closed++ }}
 	s.networks[n] = current
-	old.fail()
+	discoveryStopped(t.Context(), []func(){old.fail})
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	discoveryStopped(cancelled, []func(){current.fail})
 	if s.needsDiscovery(items) {
 		t.Fatal("stale failure")
 	}

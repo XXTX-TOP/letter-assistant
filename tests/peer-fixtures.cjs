@@ -24,6 +24,14 @@ const peer=require('../src/peer-state.js'),assert=require('node:assert/strict');
  assert.equal(peer.status({...s,phase:'offline',dirty:true}),'已离线，本机修改未同步');
  assert.equal(peer.status({...s,phase:'offline',conflicts:[{}]}),'已离线，有 1 处冲突');
  assert.equal(peer.status({...s,phase:'ended',conflicts:[{},{}]}),'共享已结束，有 2 处冲突');
+ assert.equal(peer.receipt(other,4),'版本未确认');
+ assert.equal(peer.receipt({...other,applied:0},4),'等待应用');
+ assert.match(peer.member({...other,applied:1},self.id,4),/正在填写正文.*已应用第 1 版，待更新/);
+ const state={...s,mode:'host',rev:4,in:12,out:13,people:[self,other,{id:'3',applied:4},{id:'4',applied:0}]};
+ assert.deepEqual(peer.delivery(state),{total:3,applied:1,pending:2});
+ assert.match(peer.description(state),/对方已应用 1\/3/);
+ assert.doesNotMatch(peer.description({...state,phase:'offline'}),/已应用/);
+ assert.equal(peer.receipt({...other,applied:5},4),'版本未确认');
 }
 const stream=peer.editStream();
 const d={format:'project-document/v1',kind:'报告',body:'合成点位待复验。\n'.repeat(3250)+'🌿旧记录',
