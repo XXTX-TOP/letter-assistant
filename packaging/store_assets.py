@@ -171,7 +171,15 @@ FORBIDDEN = ('北方物业','金钥匙','融泽府','紫樾府','紫境雅苑','
              '%%LOGO%%','%%LIFTPAPER%%','%%REQUESTMARK%%','%%RECORD','%%CTANNUAL%%','%%CTJOB%%','%%CTWATER%%')
 
 
+# macOS 26 WebKit needs the App Sandbox client capability even to launch
+# a file-only page. Keep this editor restricted to inline assets, workers and
+# the native font/file handlers. Reject even a single broadened directive.
+OFFLINE_CSP = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data: blob:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob:; connect-src letterfont: letterfile:; base-uri 'none'; form-action 'none'\">"
+
+
 def verify(html):
+    if html.count(OFFLINE_CSP) != 1 or OFFLINE_CSP not in html[:768]:
+        raise ValueError('Store editor requires its local-only content security policy')
     for item in FORBIDDEN:
         if item in html:
             raise ValueError(f'Unexpected store content: {item}')

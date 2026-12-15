@@ -76,14 +76,6 @@
             print("STORE_FAIL container or startup");exit(3)
         }
         smokeStarted=true
-        if CommandLine.arguments.contains("--synthetic-minimal") {
-            w.evaluateJavaScript("document.title.includes('隐私政策')") { answer,error in
-                let ok=answer as? Bool == true && error==nil
-                print(ok ? "STORE_STAGE minimal-file-rendered":"STORE_FAIL minimal-file-load")
-                fflush(stdout);exit(ok ? 0:14)
-            }
-            return
-        }
         Task { @MainActor in
             var stage="WebKit" {
                 didSet {print("STORE_STAGE",stage);fflush(stdout)}
@@ -129,6 +121,7 @@
                 require(toolbar.contains{$0.itemIdentifier.rawValue=="export"} &&
                         toolbar.contains{$0.itemIdentifier.rawValue=="printPdf"},stage)
                 guard let manual=items.first(where:{$0.identifier?.rawValue=="guideButton"}),
+                      let pdf=items.first(where:{$0.identifier?.rawValue=="printPdf"}),
                       let export=items.first(where:{$0.identifier?.rawValue=="export"}) else {
                     print("STORE_FAIL missing native commands");exit(5)
                 }
@@ -229,6 +222,41 @@
                     }
                     return false;
                     """)
+                stage="PDF export"
+                let file=Self.smokeTarget.deletingPathExtension().appendingPathExtension("pdf")
+                require(!FileManager.default.fileExists(atPath:file.path),stage)
+                for _ in 0..<100 {
+                    if pdf.isEnabled {break}
+                    try await Task.sleep(nanoseconds:40_000_000)
+                }
+                press(pdf)
+                for _ in 0..<480 {
+                    if FileManager.default.fileExists(atPath:file.path) && !exportingPDF {break}
+                    try await Task.sleep(nanoseconds:50_000_000)
+                }
+                let printed=try Data(contentsOf:file)
+                guard !exportingPDF,!archiveFailed,let doc=PDFDocument(data:printed),
+                      doc.pageCount==1,let page=doc.page(at:0) else {
+                    print("STORE_FAIL invalid PDF export");exit(15)
+                }
+                let paper=page.bounds(for:.mediaBox)
+                require(abs(paper.width-595.28)<2 && abs(paper.height-841.89)<2,stage)
+                let digest=SHA256.hash(data:printed).map{String(format:"%02x",$0)}.joined()
+                stage="saved PDF and ledger"
+                try await verify("""
+                    for(let n=0;n<200;n++){
+                      await filing.flush();
+                      const rows=await filing.summary();
+                      const row=rows.find(r=>r.sha==='\(digest)'&&r.output==='PDF'&&r.mode==='saved');
+                      if(row)return row.bytes===\(printed.count)&&row.events===0&&
+                        (await filing.draft(row)).body===getDraft().body&&
+                        rows.some(r=>r.sha==='\(sha)'&&r.output==='Word') &&
+                        (await window.letterFinishWrites())==='';
+                      await new Promise(resolve=>setTimeout(resolve,50));
+                    }
+                    return false;
+                    """)
+                try FileManager.default.removeItem(at:file)
                 try FileManager.default.removeItem(at:Self.smokeTarget)
                 // The parent process consumes the synthetic output from its
                 // pipe directly. It never needs access to the app's container.
@@ -268,6 +296,9 @@
                 fflush(stdout);exit(0)
             } catch {
                 print("STORE_FAIL",stage,(error as NSError).domain,(error as NSError).code)
+                if let reason=(error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String {
+                    print("STORE_STAGE script",String(reason.prefix(120)))
+                }
                 fflush(stdout);exit(7)
             }
         }

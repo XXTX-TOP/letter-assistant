@@ -30,7 +30,9 @@ with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as temp:
     base = plistlib.loads(Path('packaging/store/Store.entitlements').read_bytes())
     sign(app,{'com.apple.security.files.user-selected.read-write':True})
     reject(app,'Sandbox not enabled')
-    sign(app,{**base,'com.apple.security.network.client':True})
+    sign(app,{k:v for k,v in base.items() if k!='com.apple.security.network.client'})
+    reject(app,'Sandbox not enabled')
+    sign(app,{**base,'com.apple.security.network.server':True})
     reject(app,'Unreviewed entitlement')
     framework = app/'Contents/Frameworks'
     framework.mkdir(exist_ok=True)
@@ -46,4 +48,4 @@ with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as temp:
     reject(app,'Release resource mismatch')
     (app/'Contents/MacOS/LetterPeer').write_bytes(b'placeholder')
     reject(app,'Unexpected helper')
-print('Blocked ad hoc release, missing sandbox, extra network access, unknown library, added font, policy drift and unexpected helper.')
+print('Blocked ad hoc release, missing sandbox, missing WebKit client, network server access, unknown library, added font, policy drift and unexpected helper.')

@@ -23,6 +23,7 @@ SOURCES = [ROOT / 'packaging' / (s + '.swift') for s in FILES]
 RESOURCES = {'LetterAssistant.html', 'Letter.icns', 'Privacy.html', 'Support.html', 'Notices.txt',
              'PrivacyInfo.xcprivacy'}
 DISTRIBUTION = { 'com.apple.security.app-sandbox': True,
+                 'com.apple.security.network.client': True,
                  'com.apple.security.files.user-selected.read-write': True }
 FORBIDDEN = ('/usr/bin/osascript', 'Library/Containers/com.microsoft.Word', 'com.microsoft.Word',
              'Library/Application Support/com.xxtx.letter-assistant/Previous', 'LetterPeer',

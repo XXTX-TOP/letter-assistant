@@ -9,11 +9,13 @@
 | 项目 | 商店目标的行为 |
 | --- | --- |
 | 安装和更新 | 由 Mac App Store 负责。应用不自更新，不向共享位置安装文件、字体或 Word 加载项。 |
-| 文件与隐私 | 启用 App Sandbox。允许对用户选中的文件读写。没有网络客户端、网络服务、Apple Events、无障碍控制或后台登录项授权。 |
+| 文件与隐私 | 启用 App Sandbox。允许对用户选中的文件读写。WebKit 使用出站客户端权限。编辑页面只允许本机资源及应用内部的文件、字体接口。没有网络服务、Apple Events、无障碍控制或后台登录项授权。 |
 | 编辑和校验 | 编辑器与排版引擎在包内。可导出 DOCX 和 PDF。核对成品时由用户选择 PDF 或逐页 JSON 报告，应用不唤起 Office 或 WPS。 |
 | 字体与标识 | 不附带字体文件或企业标识。文稿默认记录字体名，不同设备的字体会影响版式。通知可使用自己有权使用的图片。 |
 | 存档和同步 | 草稿和台账使用独立容器。连接加密目录需用户选择文件夹，并在本次会话输入口令。目录的跨设备传输由用户选用的存储服务管理。商店版不启用同网协作进程。 |
 | 历史表单 | 兼容同类工程和突发事件草稿的旧表号。新建时回到通用编号。涉及员工声明、签名或原版企业标识的旧文书应保留原文件逐项核对。 |
+
+在托管 macOS 26 上，去掉客户端权限的测试副本打开内置静态 HTML 时，WebKit 内容进程退出。启用客户端权限后，同一页面可以载入。为限制外部请求，应用仅允许导航至包内指定页面，构建脚本还会校验编辑页面的内容安全策略。
 
 这些是本项目的权限和功能取舍。依据为 [App Review Guidelines 2.4.5](https://developer.apple.com/app-store/review/guidelines/#hardware-compatibility) 与 [App Sandbox 配置](https://developer.apple.com/documentation/xcode/configuring-the-macos-app-sandbox)。
 

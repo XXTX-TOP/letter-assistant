@@ -16,6 +16,12 @@ import store_assets
 path=Path(sys.argv[1]) if len(sys.argv)>1 else root/'dist/mac-store/LetterAssistant.html'
 html=path.read_text(encoding='utf-8')
 store_assets.verify(html)
+try:
+    store_assets.verify(html.replace('connect-src letterfont: letterfile:;', 'connect-src https:;', 1))
+except ValueError as exc:
+    assert 'content security policy' in str(exc)
+else:
+    raise AssertionError('External connections allowed by the store editor')
 assert '工作联系函助手' in html and 'xxtxtop@gmail.com' in html
 assert 'id="upload-' in html and '自定义页眉标识' in html
 # The only large Base64 data permitted in either script is the pinned subset

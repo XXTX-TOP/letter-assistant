@@ -19,7 +19,7 @@ trap 'rm -rf "$base"' EXIT
 app="$base/StoreRuntime.app"
 python3 -IB - "$source_app" "$base" "$app" <<'PREPARE'
 from pathlib import Path
-import plistlib, shutil, sys, uuid
+import plistlib, shutil, subprocess, sys, uuid
 
 source, base, app = map(Path, sys.argv[1:])
 info = plistlib.loads((source/'Contents/Info.plist').read_bytes())
@@ -35,8 +35,10 @@ shutil.copytree(resources,app/'Contents/Resources')
 info.update(CFBundleIdentifier='com.xxtx.storecheck.a'+uuid.uuid4().hex[:12],CFBundleName='StoreRuntime',
             CFBundleDisplayName='StoreRuntime',CFBundleExecutable='StoreRuntime')
 (app/'Contents/Info.plist').write_bytes(plistlib.dumps(info))
-(base/'sandbox.plist').write_bytes(plistlib.dumps({'com.apple.security.app-sandbox':True,
-    'com.apple.security.files.user-selected.read-write':True}))
+entitlements = (Path('packaging/store')/'Store.entitlements').read_bytes()
+archive_ent = subprocess.check_output(['codesign','--display','--entitlements','-','--xml',source])
+assert plistlib.loads(entitlements) == plistlib.loads(archive_ent)
+(base/'sandbox.plist').write_bytes(entitlements)
 main = Path('packaging/main.swift').read_text()
 def hook(old,new):
     global main
@@ -55,10 +57,6 @@ stage('web.loadFileURL(page,allowingReadAccessTo:page)','load')
 stage('func webView(_ webView:WKWebView,didCommit navigation:WKNavigation!) {','commit')
 term='func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {'
 hook(term,term+'\n        print("STORE_FAIL web-content-terminated");fflush(stdout);exit(13)')
-hook('let page = Bundle.main.url(forResource:"LetterAssistant",withExtension:"html")!',
-     'let page = Bundle.main.url(forResource:CommandLine.arguments.contains("--synthetic-minimal") ? "Privacy":"LetterAssistant",withExtension:"html")!')
-hook('let config = WKWebViewConfiguration()', '''let config = WKWebViewConfiguration()
-        if CommandLine.arguments.contains("--synthetic-memory") {config.websiteDataStore = .nonPersistent()}''')
 nav='decisionHandler(action.request.url?.resolvingSymlinksInPath() == page.resolvingSymlinksInPath() ? .allow : .cancel)'
 hook(nav,'''if action.request.url?.resolvingSymlinksInPath() != page.resolvingSymlinksInPath() {
             print("STORE_STAGE navigation-declined");fflush(stdout)
@@ -72,11 +70,23 @@ for method in ('didFailProvisionalNavigation','didFail'):
 hook('private lazy var transfers = NativeFiles(page)', '''private lazy var transfers = NativeFiles(page,choose:{ name,_ in
         name.hasSuffix(".docx") ? LetterApp.smokeTarget:nil
     })''')
+# Use the sandbox container in place of the PDF save panel. No changes to
+# page capture, assembly, file persistence, archiving or receipt handling.
+start = main.index('        let panel=NSSavePanel()',main.index('private func printDocument('))
+finish = main.index('    private func finishPDF(',start)
+hook(main[start:finish],'''        self.createPDF(Self.smokeTarget.deletingPathExtension().appendingPathExtension("pdf"))
+    }
+''')
 hook('\n}\n@main','\n'+Path('tests/StoreRuntime.swift.inc').read_text()+'\n}\n@main')
 # Unexpected prompts must fail the job, never silently grant permission.
 begin = main.index('        let alert=NSAlert()',main.index('runJavaScriptConfirmPanelWithMessage'))
 end = main.index('    // Capture each measured page',begin)
-hook(main[begin:end],'''        completionHandler(false)
+hook(main[begin:end],r'''        if message == "本机未能加载 仿宋_GB2312，预览将使用备用字体。\n继续导出吗？" {
+            print("STORE_STAGE missing local font fallback")
+            completionHandler(true)
+            return
+        }
+        completionHandler(false)
         print("STORE_FAIL unexpected confirmation")
         exit(9)
     }
@@ -103,23 +113,6 @@ entitlements = subprocess.check_output(['codesign','--display','--entitlements',
 assert plistlib.loads(entitlements) == plistlib.loads((base/'sandbox.plist').read_bytes())
 # No credentials or document paths are passed to Launch Services.
 env = {k:os.environ[k] for k in ('PATH','HOME','TMPDIR','LANG','USER','LOGNAME','__CF_USER_TEXT_ENCODING') if k in os.environ}
-def diagnose(err):
-    import re
-    for entry in err.read_text(errors='replace').splitlines()[-32:]:
-        if not re.search('WebKit|WebContent|XPC|Sandbox|sandbox|GPUProcess|[Ee]rror',entry):continue
-        if re.search('secret|token|cookie|authorization|://|password|\\x',entry,re.I): continue
-        print("Probe:",re.sub(r'/Users/[^/ ]+', '<home>',entry)[:240])
-    import json
-    folder=Path.home()/'Library/Logs/DiagnosticReports'
-    for report in list(folder.glob('*WebContent*.ips'))[-3:]:
-        try:
-            j=json.loads(report.read_text().split('\n',1)[1]); t=j.get('termination',{})
-            if 'WebContent' not in j.get('procName',''):continue
-            print('WebContent termination', t.get('namespace'),t.get('code'),j.get('exception',{}).get('type'))
-            for v in j.get('threads',[]):
-                if v.get('triggered'):print('Top frames',[f.get('symbol','?')[:100] for f in v['frames'][:6]])
-        except (IndexError,KeyError,ValueError,OSError):pass
-
 def launch(title,app,flags):
     print('Sandbox case',title,flush=True)
     out,err=base/(title+'.out'),base/(title+'.err')
@@ -137,31 +130,10 @@ def launch(title,app,flags):
         if row.startswith((b'STORE_FAIL ',b'STORE_STAGE ')):
             print(row.decode(errors='replace')[:200],flush=True)
     ok=ok and not any(row.startswith(b'STORE_FAIL ') for row in lines)
-    if not ok:diagnose(err)
     return lines if ok else []
 lines=launch('editor',app,[])
 if not lines:
-    # Diagnostic comparisons run only on an isolated macOS hosted runner.
-    # Use the same binary, native configuration, signed bundle and file access.
-    # No changes to distribution entitlements or the archived application.
-    launch('minimal',app,['--synthetic-minimal'])
-    memory=launch('memory',app,['--synthetic-minimal','--synthetic-memory'])
-    if not memory:
-        # Probe one App Sandbox capability on a separate synthetic app. The
-        # probe loads the local privacy text, with file-only navigation.
-        import shutil, uuid
-        probe=base/'Diagnostic.app'
-        shutil.copytree(app,probe)
-        meta=probe/'Contents/Info.plist'
-        config=plistlib.loads(meta.read_bytes())
-        config['CFBundleIdentifier']='com.xxtx.storecheck.d'+uuid.uuid4().hex[:12]
-        meta.write_bytes(plistlib.dumps(config))
-        diagnostic=base/'diagnostic.plist'
-        diagnostic.write_bytes(plistlib.dumps({**plistlib.loads(entitlements),'com.apple.security.network.client':True}))
-        subprocess.run(['codesign','--force','--sign','-','--options','runtime','--timestamp=none',
-                        '--entitlements',diagnostic,probe],check=True)
-        launch('capability',probe,['--synthetic-minimal'])
-    raise SystemExit('Sandboxed editor failed. Checked a local HTML page in both data stores.')
+    raise SystemExit('Sandboxed editor did not complete')
 payloads = [line.split(b' ',1)[1] for line in lines if line.startswith(b'STORE_DOCX ')]
 assert len(payloads)==1, 'Missing or duplicate native output'
 data=base64.b64decode(payloads[0],validate=True)
@@ -223,5 +195,5 @@ notices=[line.split(b' ',1)[1] for line in lines if line.startswith(b'STORE_NOTI
 if notices:
     assert len(notices)==1, 'Duplicate notice snapshot'
     save_screen(notices[0],'2-notice.png')
-print('Store runtime passed: sandbox, AppKit, local information windows, PDF/JSON controls, DOCX and saved ledger.')
+print('Store runtime passed: sandbox, AppKit, local information windows, PDF/JSON controls, DOCX, single-page PDF and both saved ledger hashes.')
 CHECK
