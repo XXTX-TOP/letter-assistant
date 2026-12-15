@@ -97,6 +97,31 @@ Object.assign(lift.sheet,{company:'模拟维保方',reserve:'one',workDate:'2020
 const plan=presets.start(restore(lift,full)).sheet;
 assert.equal(plan.company,'模拟维保方');assert.equal(plan.reserve,'pending');assert(!plan.workDate&&!plan.place);
 assert.notEqual(restore(lift).draft.sheet.company,'模拟维保方');
+// Review only retained content. Never rewrite a project, address or signatory.
+const prior={...docs.blank('对外通知'),issuer:'紫境雅苑客户服务中心'};
+const red={...docs.blank('通知'),layout:'red',issuer:'紫樾府客户服务中心',masthead:'融 泽 府客户服务中心',
+ title:'关于巡查的通知',body:'联系电话：１３８ ００００ ００００，地址：示例路1号，签字：示例甲',closing:'融泽府提示'};
+const retained=presets.start(restore(red,full)),before=JSON.stringify(retained);
+const warning=presets.reuseWarning(retained,prior);
+assert.match(warning,/不同项目/);
+for(const word of ['紫樾府','融泽府','署名','版头','结语','联系电话','地址','签字'])assert(warning.includes(word),word);
+assert(!/示例甲|示例路|１３８|138/.test(warning));
+assert.equal(JSON.stringify(retained),before);
+for(const key of ['issuer','masthead','body','closing'])assert.equal(retained[key],red[key]);
+assert.equal(presets.reuseWarning(presets.start(restore(red)),prior),'');
+const shared=presets.start(restore(red,{wording:true}));
+assert(!shared.issuer&&!shared.masthead);
+assert.match(presets.reuseWarning(shared,prior),/当前稿.*紫境雅苑.*模板.*融泽府/);
+assert.match(presets.reuseWarning(shared,prior),/联系电话/);
+const note={...letter,branch:'紫樾府客户服务中心',body:'紫境雅苑巡查',to:'示例单位'};
+const reuseLetter=presets.start(restore(note,full));
+assert.equal(presets.reuseWarning(reuseLetter,prior),'');
+assert.match(presets.reuseWarning({...reuseLetter,closing:'融泽府提示'},prior),/不同项目.*分公司或部门.*结语/);
+const resident=docs.blank('装修施工温馨提示');
+Object.assign(resident.sheet,{issuer:'紫樾府物业服务中心',item2:'融泽府专用事项',show2:'no',thanks:'感谢紫境雅苑业主配合。'});
+assert.equal(presets.reuseWarning(resident,prior),'');
+resident.sheet.thanks='感谢融泽府业主配合。';
+assert.match(presets.reuseWarning(resident,prior),/不同项目.*结束语/);
 assert.equal(presets.validateName('材料确认'),'材料确认');
 assert.throws(()=>presets.validateName('目录/模板'));
 assert.throws(()=>restore({...letter,template:'missing'}));

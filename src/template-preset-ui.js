@@ -12,7 +12,7 @@ function makePersonalPresets({store,guard}){
   if(opts.rows.checked)text+=doc.daily?'保留工种及明细行数，数量和比例重算。':doc.job?'保留各板块名称，清空进度。':'保留适用的明细行数，行内记录清空。';
   if(doc.noticeLogos&&Object.values(doc.noticeLogos).some(v=>typeof v!=='string'))text+=opts.organization.checked?'自定义页眉图片将一同保留。':'自定义页眉图片不会保留，勾选单位信息后可沿用。';
   if(opts.organization.checked)text+='请核对项目和单位，避免跨项目沿用。';
-  if(opts.wording.checked)text+='原文中的人名、时间或数字会随文字保留，请逐一核对。';
+  if(opts.wording.checked)text+='即使未勾选单位信息，文字中的项目、签字、电话及地址仍会保留，请一并核对人名、时间和数字。';
   status.textContent=text;
  }
  $('presetStart').onclick=()=>{
@@ -49,6 +49,8 @@ function makePersonalPresets({store,guard}){
  function open(data){
   if(!guard()||document.body.classList.contains('reading'))return;
   const draft=templatePreset.start(data);
+  const warning=templatePreset.reuseWarning(draft,current());
+  if(warning&&!confirm(warning+'\n\n是否按模板原文新建？取消将保留当前稿。'))return;
   if(draft.version===1){
    if(!canReplace()||!projectUI.choose('工作联系函'))return;
    restore(draft);revision++;remember();render();

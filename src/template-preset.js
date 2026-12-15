@@ -123,6 +123,85 @@ const templatePreset=(()=>{
   }
   return normalize(d);
  }
+ // Review the reconstructed draft, never the original file or its name.
+ // Keep the user's spelling in the draft. Only the comparison key uses aliases.
+ function reviewFields(d){
+  const sites=new Map(),details=new Set(),q=d.sheet;
+  function field(label,...values){
+   for(const raw of values){
+    if(typeof raw!=='string'||!raw)continue;
+    const text=raw.normalize('NFKC').replace(/[ \t\u200b]+/g,'');
+    for(const [name] of text.matchAll(/紫樾府|紫境雅苑|融泽府/g)){
+     const key=name==='紫樾府'?'紫境雅苑':name;
+     if(!sites.has(key))sites.set(key,{name,labels:new Set()});
+     sites.get(key).labels.add(label);
+    }
+    if(/(?:^|\D)1[3-9]\d[-‐‑–—]?\d{4}[-‐‑–—]?\d{4}(?!\d)|(?:电话|热线|手机|联系方式)[:(]?\d/.test(text))details.add('联系电话');
+    if(/(?:地址|地点|住址):[^_\n]|\d+(?:栋|幢|单元|号楼|室)|[路街巷]\d+号/.test(text))details.add('地址或楼栋');
+    if(/(?:签字|签名|签发|签发人|经办人|审批人):[^_\n]/.test(text))details.add('签字或经办人');
+   }
+  }
+  if(q){
+   const def=forms.records.get(d.kind);
+   if(def?.resident){
+    // Hidden household items and conditional text must not trigger an alert.
+    for(const row of forms.resident.lines(d.kind,q))field(def.labels[row.id]||'通知内容',row.text);
+   }else{
+    for(const k of ['project','issuer','company','organizer','department','venue','headline','salutation','scope','address'])
+     if(q[k])field(def?.labels[k]||'表单',q[k]);
+   }
+  }else if(d.version===1||!d.kind&&d.org!=null){
+   field('发文单位',d.org);field('分公司或部门',d.branch);field('收文单位',d.to);field('编号前缀',d.stem);
+   field('主题',d.subject);field('正文',d.body);field('结语',d.closing);field('附件',d.attachment);
+   for(const b of d.blocks||[]){
+    if(b.kind==='point')field('图纸问题',b.trade,b.place,b.drawing,b.problem,b.advice);
+    else field('图片说明',b.caption);
+   }
+  }else if(d.daily||d.contract||d.job){
+   field('项目',d.daily?.project,d.contract?.project,d.job?.project);
+  }else{
+   const meeting=docs.isMeeting(d);
+   if(d.request){
+    field('项目简称',d.request.project);field('项目署名',d.request.center);
+    field('请示内容',d.request.terms,d.request.decision);
+   }
+   if(!meeting){
+    field('署名',d.issuer);field('分公司或部门',d.dept);field('主送',d.to);
+    field('结语',d.closing);field('附件',d.attachments);field('联系方式',d.contact);
+    if(!d.request){field('涉及范围',d.scope);field('时间安排',d.period)}
+   }else{
+    field('会议地点',d.venue);field('会议主题',d.theme);field('参会人员',d.attendees,d.excused);field('参会人员确认',d.confirmation);
+   }
+   if(!d.request&&!d.rect&&['red','letter','order','brief'].includes(d.layout))field('版头',d.masthead||d.issuer);
+   field('标题',d.title);
+   if(d.layout!=='minutes')field('文号',d.number);
+   if(d.rect){
+    field('房号',d.rect.room);
+    for(const [label,,value] of fix.sections(d))field(label||'正文',value);
+   }else field('正文',d.body);
+   if(!d.request)field('表后说明',d.afterTable);
+   if(!d.request&&(d.layout==='table'||d.rows?.some(r=>r.some(s=>s.trim())))){
+    field('表格标题',d.tableTitle);
+    if(d.grid==='custom')field('表头',...(d.headers||[]));
+    for(const row of d.rows||[])field('表格明细',...row);
+   }
+  }
+  const summary=Array.from(sites.values(),({name,labels})=>
+   name+'（'+[...labels].slice(0,3).join('、')+(labels.size>3?'等':'')+'）').join('、');
+  return {sites,summary,details:[...details]};
+ }
+ function reuseWarning(d,previous={}){
+  const {sites,summary,details}=reviewFields(d),warnings=[];
+  if(sites.size>1)warnings.push('模板涉及不同项目，请核对'+summary+'。');
+  else if(sites.size){
+   const prior=reviewFields(previous);
+   if(prior.sites.size===1&&!prior.sites.has(sites.keys().next().value))
+    warnings.push('当前稿涉及'+prior.summary+'，模板将带入'+summary+'。');
+   else if(prior.sites.size!==1)warnings.push('模板将带入'+summary+'，请确认适用于本次文稿。');
+  }
+  if(details.length)warnings.push('模板文字可能含有'+details.join('、')+'，请逐项核对。');
+  return warnings.join('\n');
+ }
  function allowsText(d){
   return !d.daily&&!d.request&&!d.contract&&!d.job&&(!d.sheet||forms.records.get(d.kind).resident)&&!docs.team.is(d.kind);
  }
@@ -144,6 +223,6 @@ const templatePreset=(()=>{
   // defaults, while event dates and real decisions always start unconfirmed.
   return create(file.draft,file.name,file.options).draft;
  }
- return {format,kind,fresh,allowsText,allKinds,validateName,create,start};
+ return {format,kind,fresh,allowsText,allKinds,validateName,create,start,reviewFields,reuseWarning};
 })();
 if(typeof module!=='undefined')module.exports=templatePreset;

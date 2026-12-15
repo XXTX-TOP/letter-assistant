@@ -170,7 +170,25 @@ const fs=require('node:fs/promises'),os=require('node:os');
   await p.fill('#docBody','融泽府测试');await p.fill('#docIssuer','紫境雅苑客户服务中心');await ready();
   await p.click('#review');await p.locator('#report .reviewLink').filter({hasText:'不同项目'}).click();
   assert.equal(await p.evaluate(()=>document.activeElement.id),'docIssuer');
-  console.log('Version recovery, preflight alerts, focus routing, same-project alias and repeated numbers passed.');
+  const review=await p.evaluate(()=>{
+   const d={...projectDocs.blank('通知'),layout:'red',issuer:'紫樾府客户服务中心',masthead:'融泽府客户服务中心',
+    title:'关于核对的通知',body:'地址：示例路1号，签字：示例甲',closing:'融泽府提示'};
+   const preset=templatePreset.create(d,'示例通知',{organization:true,wording:true});
+   const labels=d=>documentCheck.review(d).map(r=>r.label).join('|');
+   const before=JSON.stringify(projectUI.get()),ask=window.confirm,messages=[];
+   try{
+    window.confirm=message=>{messages.push(message);return false};
+    wordSession.presets.open(preset);
+   }finally{window.confirm=ask}
+   const letter={...templatePreset.fresh('工作联系函'),branch:'紫樾府物业服务中心',body:'融泽府提示'};
+   return {messages,same:before===JSON.stringify(projectUI.get()),red:labels(templatePreset.start(preset)),letter:labels(letter),
+    plain:labels({...d,layout:'plain',closing:''}),alias:labels({...letter,body:'紫境雅苑提示'})};
+  });
+  assert(review.same);assert.equal(review.messages.length,1);
+  assert.match(review.messages[0],/不同项目/);assert(!review.messages[0].includes('示例甲'));
+  assert.match(review.red,/不同项目.*版头/);assert.match(review.letter,/不同项目.*分公司或部门/);
+  assert(!review.plain&&!review.alias);
+  console.log('Version recovery, preflight alerts, focus routing, preset cancellation, same-project alias and repeated numbers passed.');
   await choose('人员分工');
   await p.fill('#docTitle','11月26日｜示例工程组人员分工');
   await p.fill('#teamName0','甲');await p.fill('#team-plan0','核实设备记录');

@@ -21,11 +21,16 @@ const documentCheck=(()=>{
   const issues=[],add=(label,control)=>issues.push({label,control});
   const id=identity(m);
   if(id&&read().some(([no,s])=>no===id[0]&&s!==id[1]))add('该编号曾用于其他标题，请核对本机导出记录。',d.rect?'[data-rect=serial]':d.request?'#requestSerial':d.kind?'[data-doc=number]':'#seq');
-  const q=d.sheet,unit=q?.issuer||d.request?.project||d.issuer||d.org||'';
-  const subject=[d.title,d.subject,d.to,d.body,d.scope,d.period,q?.salutation,q?.headline,q?.place,q?.site,q?.intro,
-   ...Object.keys(q||{}).filter(workForms.resident.itemKey).map(k=>q[k])].filter(Boolean).join(' ');
-  if(unit.includes('融泽府')&&/紫境雅苑|紫樾府/.test(subject)||/紫境雅苑|紫樾府/.test(unit)&&subject.includes('融泽府')){
-   add('署名和正文涉及不同项目，请核对项目、楼栋和联系电话。',q?'[data-sheet=issuer]':d.kind?'#docIssuer':'#org');
+  const q=d.sheet,projects=templatePreset.reviewFields(d);
+  if(projects.sites.size>1){
+   let control='#docIssuer';
+   if(q)control=q.issuer!=null?'[data-sheet=issuer]':q.project!=null?'[data-sheet=project]':'#sheetFields [data-sheet]';
+   else if(d.request)control='#requestProject';
+   else if(d.version===1||!d.kind&&d.org!=null){
+    const [first]=projects.sites.values();
+    control=first.labels.has('发文单位')?'#org':first.labels.has('分公司或部门')?'#branch':first.labels.has('收文单位')?'#to':'#body';
+   }else if(projectDocs.isMeeting(d))control='[data-doc=venue]';
+   add('涉及不同项目，请核对'+projects.summary+'，并复核楼栋和联系电话。',control);
   }
   if(projectDocs.team.is(d.kind)){
    const q=projectDocs.team.read(d.kind,d.body);
