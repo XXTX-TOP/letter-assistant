@@ -1,38 +1,59 @@
 // Allocate on demand and keep at most one export in flight. A warm worker
 // can reuse the already-obfuscated, compressed base faces for a short batch.
 const exportThread=(()=>{
- let thread=null,job=null,counter=0,idle=0,priorSong=null;
+ let thread=null,job=null,counter=0,idle=0,watchdog=0,priorSong=null;
  const sentArt=new Set();
  const direct=m=>writeLetter(m,nativeSong);
  function stop(){
-  clearTimeout(idle);thread?.terminate();thread=null;priorSong=null;sentArt.clear();
+  clearTimeout(idle);clearTimeout(watchdog);
+  if(thread){
+   thread.onmessage=thread.onmessageerror=thread.onerror=null;
+   thread.terminate();thread=null;
+  }
+  priorSong=null;sentArt.clear();
+ }
+ function failed(error){
+  // A failed parallel font read can leave its sibling pending in the
+  // worker's cache. Never reuse that worker or rerun its work on the UI.
+  const active=job;job=null;stop();
+  active?.reject(error);
+ }
+ function interrupted(message='Word 后台生成已中断，当前编辑内容保留，请重新导出。'){
+  failed(new DOMException(message,'WordExportError'));
  }
  function cancel(){
-  if(!job)return;
-  const active=job;stop();job=null;
-  active.reject(new DOMException('已取消导出，当前编辑内容保留。','AbortError'));
+  if(job)failed(new DOMException('已取消导出，当前编辑内容保留。','AbortError'));
  }
- function failed(){
-  const active=job;job=null;stop();
-  if(active)direct(active.model).then(active.resolve,active.reject);
+ function watch(id){
+  clearTimeout(watchdog);
+  watchdog=setTimeout(()=>{
+   if(job?.id===id)interrupted('Word 后台生成超时，当前编辑内容保留，请重新导出。');
+  },120000);
  }
  async function receive({target,data}){
-  if(!job||target!==thread||data.job!==job.id)return;
+  if(!job||target!==thread||data?.job!==job.id)return;
   if(data.token){
+   watch(data.job);
+   let bytes,error=false;
    try{
-    const bytes=data.type==='subset'?$('wordSubsetProgram').textContent:
+    bytes=data.type==='subset'?$('wordSubsetProgram').textContent:
      data.type==='bundled'?await fontResource(data.key,data.unpacked):await personalFonts.forWord(officeFaces.get(data.key),data.unpacked);
-    // Native bundled resources are fresh response buffers. Other faces
-    // may refer to the current preview and must not be detached.
-    if(target===thread&&job?.id===data.job)target.postMessage({token:data.token,bytes},
+   }catch(_){error=true}
+   if(target!==thread||job?.id!==data.job)return;
+   // Native bundled resources are fresh response buffers. Other faces
+   // may refer to the current preview and must not be detached.
+   try{
+    target.postMessage({token:data.token,bytes,error},
      data.type==='bundled'&&bytes instanceof Uint8Array?[bytes.buffer]:[]);
-   }catch(e){if(target===thread)target.postMessage({token:data.token,error:true})}
+    watch(data.job);
+   }catch(_){interrupted()}
    return;
   }
-  const current=job;job=null;clearTimeout(idle);
+  if(data.error)return interrupted(data.error);
+  if(!(data.file instanceof Blob)||!data.file.size)return interrupted();
+  const current=job;job=null;clearTimeout(watchdog);
   idle=setTimeout(stop,90000);
-  if(data.error)current.reject(Error(data.error));
-  else current.resolve(data.file);
+  current.resolve(data.file);
  }
  // Replace just the photo leaves for structured clone. Do not walk or copy
  // the body, marks or other immutable model data on the editor thread.
@@ -50,21 +71,27 @@ const exportThread=(()=>{
  function send(model){
   if(job)return Promise.reject(Error('另一份文稿正在生成，请稍候。'));
   if(typeof Worker==='undefined')return direct(model);
-  const id=++counter,task={job:id,model:binaryPhotos(model),originalFang:personalFonts.hasOriginalFang()};
-  return new Promise((resolve,reject)=>{
-   job={id,model,resolve,reject};clearTimeout(idle);
+  clearTimeout(idle);
+  if(!thread){
+   // A browser without Blob workers can still use the local writer.
    try{
-    if(!thread){
-     const code=$('exportWorkerSource').textContent;
-     const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
-     try{thread=new Worker(url,{name:'Office DOCX'})}finally{URL.revokeObjectURL(url)}
-     thread.onmessage=receive;
-     thread.onmessageerror=thread.onerror=e=>{if(thread===e.target){e.preventDefault();failed()}};
-    }
+    const code=$('exportWorkerSource').textContent;
+    const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+    try{thread=new Worker(url,{name:'Office DOCX'})}finally{URL.revokeObjectURL(url)}
+   }catch(_){stop();return direct(model)}
+   thread.onmessage=receive;
+   thread.onmessageerror=thread.onerror=e=>{if(thread===e.target){e.preventDefault();interrupted()}};
+  }
+  const id=++counter;
+  return new Promise((resolve,reject)=>{
+   job={id,resolve,reject};
+   try{
+    const task={job:id,model:binaryPhotos(model),originalFang:personalFonts.hasOriginalFang()};
     task.art=documentArtwork(model,k=>editorArt[k],sentArt);
     if(model.embed&&priorSong!==nativeSong){task.song=nativeSong;priorSong=nativeSong}
     thread.postMessage(task);
-   }catch(_){failed()}
+    watch(id);
+   }catch(_){interrupted()}
   });
  }
  async function write(model){
@@ -84,7 +111,7 @@ const docx=async m=>{
   wordOutput.record(selected,file);
   return file;
  }catch(e){
-  if(selected.subsetFonts&&e.name!=='AbortError')throw Error('精简嵌字未完成，请在“Word 大小”中选择完整嵌字后重试。');
+  if(selected.subsetFonts&&e.name!=='AbortError'&&e.name!=='WordExportError')throw Error('精简嵌字未完成，请在“Word 大小”中选择完整嵌字后重试。');
   throw e;
  }
 };

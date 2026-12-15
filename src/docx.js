@@ -62,10 +62,11 @@ async function documentDeflate(data){
     catch(_){documentCompression=false;return}
    }
   }else codec=new CompressionStream(documentCompression);
-  const stream=new Blob([data]).stream().pipeThrough(codec);
+  const input=data instanceof Blob?data:new Blob([data]);
+  const stream=input.stream().pipeThrough(codec);
   const bytes=new Uint8Array(await new Response(stream).arrayBuffer());
   const result=documentCompression==='deflate'?bytes.subarray(2,bytes.length-4):bytes;
-  if(result.length>0&&result.length<data.length)return result;
+  if(result.length>0&&result.length<input.size)return result;
  }catch(_){/* Preserve the uncompressed part. */}
 }
 // Select only the stationery this document can reference. A desktop worker
@@ -93,7 +94,7 @@ function documentArtwork(m,read,known){
  return data;
 }
 function makeDocx({esc,col,isHeading,picDimensions,levels},{art={},extra,footerXml,readFont,readExtraFont,hasOriginalFang,projectWriter,packageWriter,packedFont,inspect,readSubsetProgram}){
-async function zipPayload(data,compress){
+async function zipPayload(data,compress,prefix){
  // A worker receives the immutable preview Blob. Keep the image in its
  // original backing store and bound CRC scratch space to one MiB.
  if(typeof Blob!=='undefined'&&data instanceof Blob){
@@ -105,7 +106,15 @@ async function zipPayload(data,compress){
   }
   return {c,method:0,size:data.size,packed:data};
  }
- const size=data.length,c=documentCRC(data);
+ const size=data.length;
+ let c;
+ if(prefix){
+  // A shared font needs only its first 32 bytes replaced. Snapshot the
+  // two parts once for compression or STORE, without a full JS copy.
+  const rest=data.subarray(prefix.length);
+  c=documentCRC(rest,documentCRC(prefix));
+  data=new Blob([prefix,rest]);
+ }else c=documentCRC(data);
  const packed=compress&&await documentDeflate(data);
  return packed?{c,method:8,size,packed}:{c,method:0,size,packed:data};
 }
@@ -218,11 +227,12 @@ function embeddedFace(i,guid,source,cache,personal=false){
       (~documentCRC(packed)>>>0)!==header.getUint32(12,true))throw Error('内置字体校验失败，请检查软件安装。');
    return {c:~header.getUint32(8,true),method:8,size,packed};
   }
-  // Only the raw case needs a private, writable copy. A packaged member
-  // is already obfuscated. Never alter user-selected or shared preview data.
-  const writable=raw?new Uint8Array(data):data;
+  // Package writers need contiguous bytes. Never mutate shared input,
+  // including a Node Buffer whose slice() would alias the source.
+  const prefixOnly=raw&&!packageWriter;
+  const writable=prefixOnly?new Uint8Array(data.subarray(0,32)):raw?new Uint8Array(data):data;
   for(let j=0;j<32;j++)writable[j]^=key[j%16];
-  return packageWriter?writable:zipPayload(writable,true);
+  return packageWriter?writable:zipPayload(data,true,prefixOnly?writable:null);
  })().then(member=>{
   // Reuse immutable compressed bytes across a batch. Repeated ZIP assembly
   // can then reference this Blob rather than snapshotting megabytes per file.

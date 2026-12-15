@@ -57,7 +57,12 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
      const inspect=async source=>{
       const file=new File([await writer(m,source)],'font.docx');
       const pkg=await wordArchive.open(file);
-      return [1,2].map(i=>pkg.read('word/fonts/font'+i+'.odttf')[40]);
+      return [1,2].map(i=>{
+       const data=pkg.read('word/fonts/font'+i+'.odttf');
+       const key=wordFaceKeys[i-1].match(/../g).reverse().map(h=>parseInt(h,16));
+       if(data.length!==128||!data.every((b,n)=>b===(data[40]^(n<32?key[n%16]:0))))throw Error('font payload mismatch');
+       return data[40];
+      });
      };
      const a=face(9),b=face(7);
      const members=await Promise.all([null,null,a,b].map(inspect));

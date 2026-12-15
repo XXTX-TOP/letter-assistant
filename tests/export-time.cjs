@@ -3,6 +3,54 @@ require('./hosted-only.cjs');
 const {chromium}=require('playwright-core');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict'),fs=require('node:fs');
+// Keep fault injection out of the measured pages. Use the packaged worker
+// and two tiny synthetic faces, with the second reply deliberately delayed.
+async function recovery(browser){
+ const page=await browser.newPage({offline:true});
+ try{
+  await page.goto(pathToFileURL(process.argv[2]).href);
+  await page.waitForSelector('.paper');
+  await page.evaluate(async()=>{
+   await songReady;
+   const m=model();m.embed=true;
+   const expect=(value,label)=>{if(!value)throw Error(label)};
+   let worker,fail,late;
+   window.Worker=class extends Worker{constructor(...args){super(...args);worker=this}};
+   const deadline=new Promise((_,reject)=>setTimeout(()=>reject(Error('export did not settle')),10000));
+   const run=async input=>{
+    try{return await Promise.race([docx(input),deadline])}catch(e){return e}
+   };
+   window.fontResource=i=>new Promise((resolve,reject)=>{
+    if(!i)fail=reject;
+    else{late=resolve;fail(Error('synthetic read failure'))}
+   });
+   const failed=await run(m);
+   expect(failed.name==='WordExportError'&&failed.message?.includes('无法读取选定字体')&&!exportThread.running&&late,'failed font must discard worker');
+   const first=worker,stale=new Uint8Array(128);
+   window.fontResource=i=>new Uint8Array(128).fill(i+1);
+   const retry=run(m);
+   late(stale);
+   expect((await retry).size&&worker!==first&&stale.byteLength===128,'retry must ignore stale font');
+   const crashed=run(m);
+   worker.dispatchEvent(new Event('messageerror'));
+   expect((await crashed).name==='WordExportError'&&!exportThread.running,'worker crash');
+   const timer=window.setTimeout;
+   let expire;
+   window.setTimeout=(fn,ms,...args)=>{
+    if(ms===120000)expire=fn;
+    return timer(fn,ms,...args);
+   };
+   const stalled=run({...m,subsetFonts:true});
+   window.setTimeout=timer;
+   expire();
+   const timeout=await stalled;
+   expect(timeout.name==='WordExportError'&&timeout.message.includes('超时')&&!exportThread.running,'worker timeout');
+   expect((await run(m)).size&&exportThread.running&&$('wordBuilding').hidden,'restart after timeout');
+   exportThread.stop();
+  });
+  console.log('Word worker recovered from a late font, a message error and a simulated timeout.');
+ }finally{await page.close()}
+}
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true});
  try{
@@ -51,5 +99,6 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
    ...['ui','worker'].map(m=>'| '+m+' | '+med(m,'elapsed')+' | '+med(m,'max')+' |')].join('\n');
   console.log(summary);fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,summary+'\n');
   assert.equal(results.length,6);
+  await recovery(browser);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
