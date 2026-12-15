@@ -73,7 +73,7 @@ class Desktop:
     def send(self, cmd, **data):
         print(json.dumps(dict(cmd=cmd, **data)), file=self.proc.stdin, flush=True)
 
-    def wait(self, description, condition, timeout=12):
+    def wait(self, description, condition, timeout=12, *, expected_conflict=None):
         deadline = time.monotonic() + timeout
         while not condition():
             try:
@@ -91,7 +91,9 @@ class Desktop:
                 raise AssertionError("content before mutual confirmation")
             if event == "status":
                 self.state = msg
-                assert not msg["conflicts"]
+                if msg["conflicts"]:
+                    assert msg["conflicts"] == [expected_conflict]
+                    assert msg["self"]["applied"] == 0
             elif event == "history":
                 self.history = msg["entries"]
             elif event == "draft" and msg["serial"] == self.serial:
@@ -110,6 +112,13 @@ class Desktop:
         self.send("stop")
         self.wait("closed", lambda: self.closed)
         assert self.proc.wait(timeout=5) == 0
+
+    def ended(self, expected):
+        self.wait("sharing ended", lambda: self.state["phase"] == "ended")
+        assert self.doc == expected
+        notice = json.loads(self.events.get(timeout=3))
+        assert notice["event"] == "error" and "已结束共享" in notice["message"]
+        self.authorized = False
 
 
 def join(host, guest):
@@ -185,11 +194,7 @@ def exercise(stack, work):
     b.stop()
     converge([host, a], final, 5)
     host.stop()
-    a.wait("host ended", lambda: a.state["phase"] == "ended")
-    assert a.doc == final
-    # The production guest emits a user-facing notice immediately after ended.
-    notice = json.loads(a.events.get(timeout=3))
-    assert notice["event"] == "error" and "已结束共享" in notice["message"]
+    a.ended(final)
     a.stop()
     print("Guest departure and host termination preserved the final draft")
 
@@ -248,8 +253,34 @@ def exercise_team(stack, work):
     editor = peers[1]
     mine, = (e for e in editor.history if e["own"])
     editor.send("restore", key=mine["token"])
-    converge(peers, final | {"body": seed["body"]}, 14)
+    restored = final | {"body": seed["body"]}
+    converge(peers, restored, 14)
     print("All 12 histories have exact before/after values. Undo preserved the namesake's changes.")
+
+    # Let the host commit a replacement while another editor still sees r14.
+    # Neither the host nor the slow editor may mark a conflict as delivered.
+    host.edit(body="周一核对")
+    host.wait("first replacement", lambda: host.state["rev"] == 15)
+    editor.edit(body="周二复查")
+    expected = dict(field="正文", local="周二复查", remote="周一核对")
+    editor.wait("overlap", lambda: editor.state["conflicts"], expected_conflict=expected)
+    assert editor.doc["body"] == "周二复查"
+    editor.send("resolve", key=editor.state["choiceKey"], choice="local")
+    editor.wait("choice accepted", lambda: not editor.state["conflicts"], expected_conflict=expected)
+    resolved = restored | {"body": "周二复查"}
+    converge(peers, resolved, 16)
+    print("Same-field conflict withheld acknowledgement until the editor made a choice.")
+
+    # Removing one of two namesakes must leave the other able to edit.
+    removed = peers.pop(9)
+    host.send("remove", key=removed.state["self"]["id"])
+    removed.ended(resolved)
+    converge(peers, resolved, 16)
+    editor.edit(closing="请确认时间。")
+    converge(peers, resolved | {"closing": "请确认时间。"}, 17)
+    removed.stop()
+    assert removed.doc == resolved
+    print("Only the selected device left. It retained the prior draft but received no later edits.")
     for p in reversed(peers):
         p.stop()
 
