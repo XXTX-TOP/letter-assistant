@@ -1,0 +1,28 @@
+<section id="proofPanel" aria-label="网页字体核对">
+ <button id="proofToggle" type="button" aria-controls="proofBody" aria-expanded="false">
+  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 15 7 3h1l5 12M4 11h7M12 15l2 2 4-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <strong>字体核对</strong><span id="proofBadge">查看预览与 Word 字体</span><span aria-hidden="true">⌄</span>
+ </button>
+ <div id="proofBody" hidden>
+  <p id="proofStatus" role="status">展开后核对当前稿件。</p>
+  <div id="proofRoles"></div>
+  <div class="proofActions">
+   <button type="button" id="proofPick">导入本地字库</button>
+   <button type="button" id="proofInspect">重新核对</button>
+   <button type="button" id="proofReopen">复核已导出文件</button>
+   <input type="file" id="proofFile" hidden accept=".docx">
+  </div>
+  <p id="proofImport" role="status"></p>
+  <label><input id="proofRights" type="checkbox">我有权将所选字体嵌入可编辑的 Word 文档</label>
+  <label><input id="proofStrict" type="checkbox">启用精确导出，完整嵌入并核对同一字库</label>
+  <p id="proofHint">精确模式仅用于当前窗口的「导出 Word」。无法验证时会停止下载。</p>
+  <button type="button" id="proofFallback">仅本次导出替代版（不嵌字）</button>
+  <p>替代版只写入字名，收件端可能换字或重新分页。</p>
+  <details id="proofHelp">
+   <summary>浏览器找不到已安装的字体？</summary>
+   <p>Safari 等浏览器可能无法访问自行安装的字体。可选择有权使用的宋体（SimSun）和仿宋_GB2312 文件。仅支持字库清单中匹配的版本。导入后优先使用已核验的字款。</p>
+   <p>文件由本页处理，不上传。导入字库保存在当前浏览器的本地存储中，清除网站数据可能移除字库及未备份的草稿。导出嵌字文件会随文件传递字体。</p>
+   <p>核对标题和正文的字名、可用字形及常规字面。独立粗体、表格、页眉页脚和实际分页请在收件端 Word 中确认。请先打开对应草稿，再复核本助手导出的文件。</p>
+  </details>
+ </div>
+</section>
