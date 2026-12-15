@@ -306,36 +306,46 @@ function plainLetterKey(d){
  if(!d||!d.date||d.blocks.length||d.attachment||d.closing||d.marks||d.typography)return '';
  return JSON.stringify({...d,body:undefined});
 }
-// The caret is only a hint. Prove that the entire raw prefix and suffix
-// match, then find the exact unsplit paragraph within one checkpoint span.
+// resumePoint already proved the raw prefix up to point.offset. The
+// caret is a hint only: verify the rest of the prefix and the whole suffix.
 function editPlainLine(plan,point,source){
- const old=plan.source;
- if(source.length!==old.length||document.fonts?.status==='loading')return false;
- const caret=$('body').selectionEnd,start=source.lastIndexOf('\n',caret-1)+1,end=source.indexOf('\n',caret);
- if(start<point.offset||end<=start||end-start>768||
-    !source.startsWith(old.slice(0,start))||!source.endsWith(old.slice(end)))return false;
- const text=source.slice(start,end),before=old.slice(start,end);
- // The last paragraph reserves space for the signature. Leave headings,
- // whitespace, scalar-count changes and escaped or styled text to render().
+ if(document.fonts?.status==='loading')return false;
+ const old=plan.source,following=plan.points[point.slot+1];
+ const terminal=point.index===plan.lines.length-1;
+ // Only the final paragraph can change length without moving any later
+ // cursor or checkpoint. A new line or a removed paragraph must reflow.
+ if(!terminal&&(!following||source.length!==old.length))return false;
+ const caret=$('body').selectionEnd,start=source.lastIndexOf('\n',caret-1)+1;
+ const end=terminal?source.length:source.indexOf('\n',caret);
+ if(start<point.offset||end<=start||end-start>768)return false;
+ if(terminal){
+  if(start!==point.offset||old.length-start>768)return false;
+ }else if(!source.startsWith(old.slice(point.offset,start),point.offset)||!source.endsWith(old.slice(end)))return false;
+ const text=source.slice(start,end),before=old.slice(start,terminal?old.length:end);
+ // Keep whitespace, escaped characters, scalar pairs and headings on
+ // the ordinary path. Character deltas below are exact for this subset.
  if(before===text||/[\s\x00-\x1f\ud800-\udfff\ufffe\uffff<>&"']/.test(before+text)||
     isHeading(before)||isHeading(text))return false;
- const following=plan.points[point.slot+1];
- if(!following)return false;
  let row=point.index,at=point.searchAt;
- for(;row<following.index;row++){
+ const stop=following?.index??plan.lines.length;
+ for(;row<stop;row++){
   const line=plan.lines[row],offset=old.indexOf(line,at);
   if(offset===start&&line===before)break;
   if(offset<0||offset>=start)return false;
   at=offset+line.length;
  }
- if(row===following.index)return false;
+ if(row===stop)return false;
  const open='<div data-offset="'+start+'" class="para">',prev=open+before+'</div>';
  const key=prev.slice(prev.indexOf('class='));
  const height=heights.get(key)??plan.base.get(key)??plan.recent?.get(key);
  // Use the same atomic placement rule as para(). An equal height alone
  // cannot prove a long paragraph will break at the same character.
  if(!(height>0&&height<=74))return false;
- for(let i=point.page;i<=following.page;i++){
+ // plainLetterKey rules out closing text, attachments and blocks, so
+ // the final signature reservation is identical. Equal atomic height
+ // then guarantees the same placement even if it began on a fresh page.
+ const lastPage=following?.page??plan.pp.length-1;
+ for(let i=point.page;i<=lastPage;i++){
   const parts=plan.pp[i],index=parts.indexOf(prev);
   if(index<0)continue;
   const frame=$('sheets').children[i],markup=frameMarkup.get(frame);
@@ -349,6 +359,10 @@ function editPlainLine(plan,point,source){
   if(!node)return false;
   frameMarkup.set(frame,markup.replace(prev,()=>next));
   plan.pp[i]=changed;plan.lines[row]=text;plan.source=source;plan.reusedFrom=i+1;
+  if(text.length!==before.length){
+   plan.characters+=text.length-before.length;
+   $('count').textContent=plan.characters+' 字';
+  }
   heights=known;
   followInput('body',node);countPages();
   return true;
