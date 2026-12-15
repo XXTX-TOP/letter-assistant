@@ -61,6 +61,36 @@ import CryptoKit
             if url.absoluteString == packageURL { throw MacRelease.Problem.download }
             return value
         }, fallback: legacy), [indexURL, packageURL, "gh v1.0.1"])
+        // Off -> on during a check must neither revive the old download
+        // nor let its late completion clear the replacement attempt.
+        var session = UpdateSession()
+        guard let first = session.start() else { throw TestFailure.failed("start check") }
+        try require(session.start() == nil, "duplicate check")
+        guard let stale = try release.fetch(attempt: first, download: publicFile, fallback: legacy) else {
+            throw TestFailure.failed("late download")
+        }
+        session.cancel()
+        guard let second = session.start() else { throw TestFailure.failed("retry after cancel") }
+        try require(first.isCancelled && !session.finish(first, .success(stale)), "discard cancelled check")
+        try require(!fs.fileExists(atPath: stale.0.path) && session.active === second && session.ready == nil,
+                    "clean stale files without disrupting retry")
+        guard let pending = try release.fetch(attempt: second, download: publicFile, fallback: legacy) else {
+            throw TestFailure.failed("retry download")
+        }
+        try require(session.finish(second, .success(pending)) && session.start() == nil, "only one pending update")
+        session.cancel()
+        try require(session.takeReady() == nil && !fs.fileExists(atPath: pending.0.path), "cancel pending installation")
+        calls.removeAll()
+        guard let interrupted = session.start() else { throw TestFailure.failed("restart after cancellation") }
+        do {
+            _ = try release.fetch(attempt: interrupted, download: { _,_,_ in
+                session.cancel()
+                throw MacRelease.Problem.download
+            }, fallback: legacy)
+            throw TestFailure.failed("continued cancelled transfer")
+        } catch is CancellationError {}
+        try require(calls.isEmpty, "no CLI fallback after cancellation")
+
         for version in ["1.0.0", "0.9.9"] {
             let old = try signedEnvelope(key, asset, version)
             try require(try release.fetch(download: { _,_,_ in old }, fallback: legacy) == nil, "no upgrade")

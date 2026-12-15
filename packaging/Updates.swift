@@ -112,7 +112,7 @@ struct MacRelease {
         private var redirects = 0
         init(maximum: Int) { self.maximum = maximum }
 
-        static func get(_ url: URL, _ maximum: Int, _ timeout: TimeInterval) throws -> Data {
+        static func get(_ url: URL, _ maximum: Int, _ timeout: TimeInterval, attempt: Progress?) throws -> Data {
             let config = URLSessionConfiguration.ephemeral
             config.urlCache = nil
             config.urlCredentialStorage = nil
@@ -126,7 +126,11 @@ struct MacRelease {
             var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData,
                                      timeoutInterval: config.timeoutIntervalForRequest)
             request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
-            session.dataTask(with: request).resume()
+            let task = session.dataTask(with: request)
+            attempt?.cancellationHandler = { task.cancel() }
+            defer { attempt?.cancellationHandler = nil }
+            guard attempt?.isCancelled != true else { throw CancellationError() }
+            task.resume()
             guard result.done.wait(timeout: .now() + timeout + 1) == .success else { throw Problem.download }
             if let failure = result.failure { throw failure }
             return result.bytes
@@ -168,15 +172,21 @@ struct MacRelease {
             ["--repo",repository,"--pattern",file.lastPathComponent,"--dir",file.deletingLastPathComponent().path],
             timeout: timeout, error: .download)
     }
-    func fetch(download: (URL, Int, TimeInterval) throws -> Data = PublicDownload.get,
+    func fetch(attempt: Progress? = nil) throws -> (URL, String)? {
+        try fetch(attempt: attempt, download: { try PublicDownload.get($0, $1, $2, attempt: attempt) })
+    }
+    func fetch(attempt: Progress? = nil,
+               download: (URL, Int, TimeInterval) throws -> Data,
                fallback: (URL, String?, TimeInterval) throws -> Void = MacRelease.privateDownload) throws -> (URL, String)? {
         let fs = FileManager.default
+        guard attempt?.isCancelled != true else { throw CancellationError() }
         let folder = fs.temporaryDirectory.appendingPathComponent("letter-update-"+UUID().uuidString)
         try fs.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions:0o700])
         var keep = false
         defer { if !keep { try? fs.removeItem(at: folder) } }
         var useCLI = false
         func get(_ name: String, maximum: Int, tag: String? = nil) throws {
+            guard attempt?.isCancelled != true else { throw CancellationError() }
             let file = folder.appendingPathComponent(name)
             let timeout: TimeInterval = tag == nil ? 35 : 240
             if !useCLI {
@@ -184,6 +194,7 @@ struct MacRelease {
                 guard let url = URL(string: "https://\(Self.repository)/releases/\(path)/\(name)") else { throw Problem.signature }
                 do {
                     let bytes = try download(url, maximum, timeout)
+                    guard attempt?.isCancelled != true else { throw CancellationError() }
                     try bytes.write(to: file, options: .withoutOverwriting)
                     return
                 } catch Problem.download {
@@ -191,7 +202,9 @@ struct MacRelease {
                     useCLI = true
                 }
             }
+            guard attempt?.isCancelled != true else { throw CancellationError() }
             try fallback(file, tag, timeout)
+            guard attempt?.isCancelled != true else { throw CancellationError() }
         }
         try get(Self.manifest, maximum: Self.manifestLimit)
         guard let index = try check(Self.data(folder.appendingPathComponent(Self.manifest), maximum: Self.manifestLimit)),
@@ -297,16 +310,53 @@ struct MacRelease {
     }
 }
 
+// Owned by the main thread. Changing a preference twice must not revive a
+// cancelled attempt. Only the attempt's cancellation flag crosses queues.
+struct UpdateSession {
+    typealias Download = (URL, String)
+    private(set) var active: Progress?
+    private(set) var ready: Download?
+
+    mutating func start() -> Progress? {
+        guard active == nil, ready == nil else { return nil }
+        let attempt = Progress(totalUnitCount: 1)
+        active = attempt
+        return attempt
+    }
+
+    mutating func finish(_ attempt: Progress, _ outcome: Result<Download?, Error>) -> Bool {
+        guard active === attempt else {
+            if case .success(let pair?) = outcome { try? FileManager.default.removeItem(at: pair.0) }
+            return false
+        }
+        active = nil
+        if case .success(let pair?) = outcome { ready = pair }
+        return true
+    }
+
+    mutating func cancel() {
+        active?.cancel()
+        active = nil
+        if let pair = takeReady() { try? FileManager.default.removeItem(at: pair.0) }
+    }
+
+    mutating func takeReady() -> Download? {
+        defer { ready = nil }
+        return ready
+    }
+}
+
 @MainActor
 final class UpdateMenu: NSObject {
     static let enabledKey = "AutomaticPrivateUpdates"
     private let settings = UserDefaults.standard
     private let status = NSMenuItem(title:"检查更新…",action:nil,keyEquivalent:"")
+    private let cancelCheck = NSMenuItem(title:"取消本次检查",action:nil,keyEquivalent:"")
     private let automatic = NSMenuItem(title:"自动更新",action:nil,keyEquivalent:"")
     private var lastCheck: Date?
     private var client: MacRelease?
-    private var busy = false
-    private var ready: (URL,String)?
+    private var session = UpdateSession()
+    private let downloads = DispatchQueue(label:"com.xxtx.letter-assistant.updates", qos:.utility)
     private var enabled: Bool { settings.bool(forKey: Self.enabledKey) }
 
     func add(to menu: NSMenu) {
@@ -321,7 +371,11 @@ final class UpdateMenu: NSObject {
         automatic.target = self
         automatic.action = #selector(toggle)
         automatic.state = enabled ? .on : .off
+        cancelCheck.target = self
+        cancelCheck.action = #selector(cancelUpdate)
+        cancelCheck.isHidden = true
         menu.addItem(status)
+        menu.addItem(cancelCheck)
         menu.addItem(automatic)
         menu.addItem(.separator())
     }
@@ -339,11 +393,12 @@ final class UpdateMenu: NSObject {
         automatic.state = on ? .on : .off
         settings.set(on, forKey:Self.enabledKey)
         if on { check(manual:true) }
-        else {
-            if let (folder,_) = ready { try? FileManager.default.removeItem(at:folder) }
-            ready = nil
-            status.title = "检查更新…"
-        }
+        else { cancelUpdate() }
+    }
+    @objc private func cancelUpdate() {
+        session.cancel()
+        cancelCheck.isHidden = true
+        status.title = "检查更新…"
     }
     @objc private func manual() { check(manual:true) }
     private func show(_ title:String,_ details:String, offerExit:Bool=false) {
@@ -351,38 +406,40 @@ final class UpdateMenu: NSObject {
         alert.messageText = title
         alert.informativeText = details
         alert.addButton(withTitle:offerExit ? "继续使用" : "知道了")
-        if offerExit { alert.addButton(withTitle:"退出并更新") }
-        if alert.runModal() == .alertSecondButtonReturn && offerExit { NSApp.terminate(nil) }
+        if offerExit {
+            alert.addButton(withTitle:"退出并更新")
+            alert.addButton(withTitle:"取消本次更新")
+        }
+        let response = alert.runModal()
+        guard offerExit else { return }
+        if response == .alertSecondButtonReturn { NSApp.terminate(nil) }
+        if response == .alertThirdButtonReturn { cancelUpdate() }
     }
     private func announce(_ version:String) {
         show("已验证版本 "+version, "正常退出助手时将自动更新，下次打开生效。请先保存正在编辑的文书。",offerExit:true)
     }
     private func check(manual:Bool) {
         guard let client=client else {return}
-        if let (_,version) = ready { if manual {announce(version)};return }
-        guard !busy else { if manual {show("正在检查更新","完成后可在此菜单查看状态。")};return }
+        if let (_,version) = session.ready { if manual {announce(version)};return }
+        if session.active != nil { if manual {show("正在检查更新","完成后可在此菜单查看状态。")};return }
         let home = FileManager.default.homeDirectoryForCurrentUser
         let folders = [home.appendingPathComponent("Applications").path, "/Applications"]
         guard folders.contains(client.installed.deletingLastPathComponent().path),
               client.installed.lastPathComponent == MacRelease.name else {
             if manual {show("请先安装应用",MacRelease.Problem.path.rawValue)};return
         }
+        guard let attempt = session.start() else { return }
         lastCheck = Date()
-        let startedEnabled = enabled
-        busy = true
+        cancelCheck.isHidden = false
         status.title = "正在检查更新…"
-        DispatchQueue.global(qos:.utility).async {
-            let outcome = Result { try client.fetch() }
+        downloads.async {
+            let outcome = Result { try client.fetch(attempt: attempt) }
             DispatchQueue.main.async {
-                self.busy = false
+                guard self.session.finish(attempt, outcome) else { return }
+                self.cancelCheck.isHidden = true
                 self.status.title = "检查更新…"
-                if startedEnabled && !self.enabled {
-                    if case .success(let info?) = outcome { try? FileManager.default.removeItem(at:info.0) }
-                    return
-                }
                 switch outcome {
                 case .success(let pair?):
-                    self.ready = pair
                     self.status.title = "退出时更新至 \(pair.1)…"
                     if manual {self.announce(pair.1)}
                 case .success(nil):
@@ -395,7 +452,7 @@ final class UpdateMenu: NSObject {
         }
     }
     func applyOnExit() {
-        guard let client=client,let (folder,_) = ready else {return}
+        guard let client=client,let (folder,_) = session.takeReady() else {return}
         defer { try? FileManager.default.removeItem(at:folder) }
         do { try client.install(folder) }
         catch { settings.set(error.localizedDescription, forKey:"LastUpdateFailure") }
