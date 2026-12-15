@@ -37,7 +37,7 @@ globalThis.letterWordTemplates=(()=>{
   }else if(d.sheet||d.daily||d.contract||d.request||d.job||p.team.is(d.kind)){
    // The specialised print models already know the actual paper form,
    // merged cells, number of lines and where signatures must remain blank.
-   if(!original&&p.catalog.pins.includes(d.kind))return wordForms.builtIn(d,initial);
+   if(!original&&p.catalog.pins.includes(d.kind))return letterFormBindings.builtIn(d,initial);
    if(p.team.is(d.kind)&&!d.body)d.body=p.team.compose(d.kind,p.team.initial(d.kind,2));
   }else if(p.isMeeting(d)){
    d.title||='{{会议名称}}';d.venue='{{会议地点}}';d.clock||='{{会议时间}}';
@@ -115,7 +115,7 @@ globalThis.letterWordTemplates=(()=>{
      const ctrl=text(doc,'sdt'),props=text(doc,'sdtPr'),area=text(doc,'sdtContent'),mode=text(doc,'richText');
      while(ids.has(String(id)))id++;
      props.append(text(doc,'alias',name),text(doc,'tag','la1-'+salt+'-'+hit[1]+(kind?'~'+kind.slice(0,32):'')),text(doc,'id',id++),mode);
-     const value=initial?.get(name)||(kind===wordForms.dailyKind?'____':'〔'+name+'〕');
+     const value=initial?.get(name)||(kind===letterFormBindings.dailyKind?'____':'〔'+name+'〕');
      area.appendChild(copy(value));ctrl.append(props,area);fragment.appendChild(ctrl);
      count++;offset=hit.index+hit[0].length;
     }
@@ -242,5 +242,5 @@ globalThis.letterWordTemplates=(()=>{
   });
   return {attrs,styleSample:wordReview.styleSample};
  }
- return {catalog,prepare,material,limit,letterBody,bodyLayout,originalFields,kindFor,selectionStyles,forms:wordForms};
+ return {catalog,prepare,material,limit,letterBody,bodyLayout,originalFields,kindFor,selectionStyles,forms:letterFormBindings};
 })();

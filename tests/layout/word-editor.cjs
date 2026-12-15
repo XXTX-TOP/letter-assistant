@@ -69,6 +69,7 @@ async function run(){
   await page.setContent(markup);await page.addStyleTag({content:read('taskpane.css')});
   await page.evaluate(fakeOffice);
   for(const file of ['rules','collector','engine','inspect','editing','commands','taskpane'])await page.addScriptTag({content:read(file+'.js')});
+  assert.deepEqual(errors,[],'packaged Word scripts must all load');
   const check=await page.evaluate(()=>{
    const {doc,para}=mock;
    const ok=xml=>letterWordPane.checkBlank('\r',doc(xml))==='';

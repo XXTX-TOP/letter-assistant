@@ -1,7 +1,7 @@
 // These adapters bind desktop form models to named controls. The forms and
 // the mathematics still come from the desktop sources. No recognition on
 // an uploaded document implies permission to install or update controls.
-const wordForms=(()=>{
+const letterFormBindings=(()=>{
  const daily=dailyReport,project=projectDocs,token=wordTemplate.token;
  const names={project:'项目名称',month:'汇报月份',day:'汇报日期',...Object.assign({},...daily.sections.map(s=>s[1])),
   urgentClosed:'加急累计正式销项',urgentOpen:'加急尚未销项'};
