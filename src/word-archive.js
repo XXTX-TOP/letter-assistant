@@ -187,14 +187,36 @@ const wordArchive=(()=>{
    '请选择没有宏、数字签名和嵌入对象的普通 .docx。');
   let main=false;
   const rels=new Map(),headers=new Map(),footers=new Map();
+  // Count across the whole package, including headers, comments and drawings.
+  // Even an unrelated target with the same basename rules out an in-place swap.
+  const references=new Map(),ids=new Set();
+  let ambiguous=false;
+  const basename=path=>path.split('/').pop().toLowerCase();
+  function countReference(target){
+   try{
+    const decoded=decodeURIComponent(target.split(/[?#]/)[0]);
+    if(/[\\%?#]/.test(decoded))ambiguous=true;
+    const name=basename(decoded);
+    references.set(name,(references.get(name)||0)+1);
+   }catch(_){ambiguous=true}
+  }
   for(const path of members.keys()){
-   if(!path.endsWith('.rels'))continue;
+   if(!path.endsWith('.rels')){
+    if(/\.rels$/i.test(path))ambiguous=true;
+    continue;
+   }
    for(const rel of xml(path,MB).getElementsByTagNameNS('*','Relationship')){
     const kind=rel.getAttribute('Type')||'',target=rel.getAttribute('Target')||'';
+    if(path==='word/_rels/document.xml.rels'){
+     const id=rel.getAttribute('Id');
+     if(!id||ids.has(id))ambiguous=true;
+     ids.add(id);
+    }
     if((rel.getAttribute('TargetMode')||'').toLowerCase()==='external'||/^(?:[a-z]+:|[\\/]{2})/i.test(target)){
      ensure(kind.endsWith('/hyperlink'),'含外链图片、外部模板或链接对象，请先在 Word 中将其转为本地内容。');
      continue;
     }
+    countReference(target);
     if(path==='_rels/.rels'&&kind.endsWith('/officeDocument')){
      ensure(!main&&target.replace(/^\//,'')===part);main=true;
     }
@@ -217,11 +239,24 @@ const wordArchive=(()=>{
   }
   const source=xmlText(part);
   const doc=parseXML(source);
+  function photoType(path){
+   if(template||ambiguous||!/^word\/media\/[\w.-]+\.(?:jpe?g|png)$/i.test(path)||
+    !members.has(path)||references.get(basename(path))!==1)return;
+   const ext=path.split('.').pop().toLowerCase(),mime=ext==='png'?'image/png':'image/jpeg';
+   const match=overrides.filter(n=>n.getAttribute('PartName')?.toLowerCase()==='/'+path.toLowerCase());
+   const declarations=match.length?match:Array.from(types.getElementsByTagNameNS('*','Default')).filter(n=>n.getAttribute('Extension')?.toLowerCase()===ext);
+   if(declarations.length===1&&declarations[0].getAttribute('ContentType')===mime)return mime;
+  }
   // Use original offsets to copy untouched members verbatim, including data
   // descriptors. Template conversion also changes the main content type.
-  async function write(text,verify,asTemplate=false){
-   if(text===source&&template===asTemplate){await verifySource();return file}
+  async function write(text,verify,asTemplate=false,photos){
+   if(!photos?.size&&text===source&&template===asTemplate){await verifySource();return file}
    const updates=new Map();
+   for(const [path,image] of photos||[]){
+    ensure(!asTemplate&&image.type&&photoType(path)===image.type&&image.bytes instanceof Uint8Array&&image.bytes.length<=20*MB,
+     '附图类型或引用已变化，未生成副本。');
+    updates.set(path,image.bytes);
+   }
    if(text!==source){verify(parseXML(text));updates.set(part,text)}
    const output=asTemplate?dot:type;
    if(template!==asTemplate){
@@ -236,11 +271,15 @@ const wordArchive=(()=>{
     // f.pos is relative to the central directory. Member offsets are absolute.
     if(delta)b.setUint32(f.pos+42,f.offset+delta,true);
     if(!updates.has(f.name))continue;
-    const edited=encoder.encode(updates.get(f.name).replace(/^(<\?xml[^>]*encoding\s*=\s*["'])utf-16(?:le|be)?/i,'$1UTF-8'));
+    const value=updates.get(f.name),binary=value instanceof Uint8Array;
+    const edited=binary?value:encoder.encode(value.replace(/^(<\?xml[^>]*encoding\s*=\s*["'])utf-16(?:le|be)?/i,'$1UTF-8'));
     expanded+=edited.length-f.len;
-    ensure(edited.length<=(f.name===part?12*MB:MB),'修改后的文档过大，请缩短填写内容。');
-    const compressed=edited.length>32768&&await documentDeflate(edited);
-    const head=f.head.slice(),body=compressed||edited,a=new DataView(head.buffer);
+    ensure(binary||edited.length<=(f.name===part?12*MB:MB),'修改后的文档过大，请缩短填写内容。');
+    const compressed=!binary&&edited.length>32768&&await documentDeflate(edited);
+    // Load media headers only for confirmed replacements. Preserve ZIP extras,
+    // remove any prior descriptor and recalculate both copies of CRC and size.
+    const head=f.head?f.head.slice():new Uint8Array(await new Blob([slice(f.offset,f.data)]).arrayBuffer());
+    const body=compressed||edited,a=new DataView(head.buffer);
     for(const [at,n] of [[6,f.flags&~14],[8,compressed?8:0],[14,crc(edited)],[18,body.length],[22,edited.length]]){
      const set=at<14?'setUint16':'setUint32';
      a[set](at,n,true);b[set](f.pos+at+2,n,true);
@@ -258,7 +297,7 @@ const wordArchive=(()=>{
    ensure(blob.size<=120*MB,'生成的文件超过 120 MB，请先压缩图片或拆分。');
    return blob;
   }
-  return {doc,source,write,xml,read,resource,rels,headers,footers,template,original,stats,paths:[...members.keys()]};
+  return {doc,source,write,xml,read,resource,rels,headers,footers,photoType,template,original,stats,paths:[...members.keys()]};
  }
  return {open,ensure};
 })();

@@ -43,7 +43,7 @@ const wordSource=(()=>{
   const key=el&&Array.from(el.attributes).find(a=>a.localName==='embed'||a.localName==='id')?.value;
   const ext=node.getElementsByTagNameNS('*','extent')[0];
   const path=pkg.rels.get(key);
-  return {kind:'image',key,path,width:Number(ext?.getAttribute('cx'))/12700,height:Number(ext?.getAttribute('cy'))/12700};
+  return {kind:'image',drawing:node,key,path,width:Number(ext?.getAttribute('cx'))/12700,height:Number(ext?.getAttribute('cy'))/12700};
  }
  // Text alone cannot distinguish "date [photo]" from "[photo] date".
  // Measure offsets in the edited text so a longer replacement before a
@@ -357,9 +357,63 @@ const wordSource=(()=>{
   for(const run of runs)splitRun(run,styled);
   return new XMLSerializer().serializeToString(node);
  }
- function save(model,{template=false}={}){
+ // Only explicitly labelled, untransformed inline photos in body paragraphs.
+ // A single relationship may be referenced again in VML, a fallback branch or
+ // a protected paragraph not visible in our preview. Count the entire XML.
+ function attachments(m){
+  const result=new Map(),{pkg}=m;
+  if(pkg.template||!m.media.length||!pkg.photoType)return result;
+  const counts=new Map([...pkg.rels.keys()].map(key=>[key,0]));
+  for(const el of pkg.doc.getElementsByTagName('*')){
+   for(const attr of el.attributes)if(counts.has(attr.value))counts.set(attr.value,counts.get(attr.value)+1);
+  }
+  const one=(node,key)=>{
+   const list=node?.getElementsByTagNameNS('*',key);
+   if(list?.length===1)return list[0];
+  };
+  for(const p of m.body){
+   const pictures=p.pictures();
+   if(!pictures.length||!p.editable||p.header||p.role==='signature'||
+    ['vanish','webHidden','specVanish'].some(k=>all(p.node,k).length))continue;
+   const original=p.node.textContent;
+   for(const pic of pictures){
+    const {drawing,path,key}=pic;
+    if(!path||counts.get(key)!==1||drawing?.localName!=='drawing'||drawing.parentNode.parentNode!==p.node)continue;
+    const inline=one(drawing,'inline'),image=one(inline,'pic'),blip=one(image,'blip'),extent=one(inline,'extent');
+    const frame=one(image,'xfrm'),ext=one(frame,'ext'),rect=one(image,'fillRect'),shape=one(image,'prstGeom');
+    if(!blip||!frame||!ext||!rect||!extent||!one(image,'stretch')||shape?.getAttribute('prst')!=='rect'||
+     blip.children.length||blip.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','embed')!==key||
+     [...blip.attributes].some(a=>a.localName==='link')||['srcRect','tile','anchor','extLst','hlinkClick','hlinkHover','signatureLine'].some(k=>drawing.getElementsByTagNameNS('*',k).length))continue;
+    const origin=one(frame,'off');
+    if(!origin||+origin.getAttribute('x')!==0||+origin.getAttribute('y')!==0)continue;
+    if(['rot','flipH','flipV'].some(a=>frame.hasAttribute(a))||['t','b','l','r'].some(a=>+rect.getAttribute(a)!==0)||
+     !['cx','cy'].every(a=>Number.isSafeInteger(+ext.getAttribute(a))&&+ext.getAttribute(a)>0&&ext.getAttribute(a)===extent.getAttribute(a)))continue;
+    const properties=[one(inline,'docPr'),one(image,'cNvPr')];
+    if(properties.some(el=>!el||el.hasAttribute('hidden')))continue;
+    const info=properties.map(el=>['name','descr','title'].map(k=>el.getAttribute(k)).join(' ')).join(' ');
+    const label=info+' '+original;
+    if(!/插图|附图|现场照|现场图|附件照片|配图/.test(label)||/章|签|印鉴|标识|徽标|水印|logo|seal|sign|stamp/i.test(label+' '+path))continue;
+    const type=pkg.photoType(path);
+    if(type)result.set(pic,{p,type});
+   }
+  }
+  return result;
+ }
+ async function save(model,{template=false,photo=null}={}){
+  if(!photo)return write(model,template);
+  const {pic,bytes,type}=photo;
+  ensure(!template&&attachments(model).get(pic)?.type===type,'无法确认附图位置，请还原附图后再试。');
+  const blob=await write(model,false,new Map([[pic.path,photo]]));
+  // Verify the actual ZIP, not just the text supplied to the serializer.
+  const copy=await wordArchive.open(new File([blob],'副本.docx'));
+  const saved=await copy.resource(pic.path,20*1024*1024);
+  ensure(copy.rels.get(pic.key)===pic.path&&saved.length===bytes.length&&saved.every((v,i)=>v===bytes[i]),
+   '保存后附图与所选图片不一致，未生成副本。');
+  return blob;
+ }
+ function write(model,template,photos){
   const changed=model.paras.filter(p=>p.override||p.parts.some(x=>x.kind==='text'&&(x.value!==x.base||x.marks?.length)));
-  if(!changed.length)return model.pkg.write(model.pkg.source,null,template);
+  if(!changed.length)return model.pkg.write(model.pkg.source,null,template,photos);
   const spans=model.spans(),source=model.pkg.source,chunks=[];
   let last=0;
   for(const p of changed){
@@ -378,7 +432,7 @@ const wordSource=(()=>{
     ensure(p.text()===copy.text()&&picturePositions(p)===picturePositions(copy),
      '第 '+(p.index+1)+' 段文字或图片不一致，已停止另存。');
    }
-  },template);
+  },template,photos);
  }
- return {open,describe,identify,save,distribute,editText,titleLevel,signDate,closing};
+ return {open,describe,identify,save,attachments,distribute,editText,titleLevel,signDate,closing};
 })();

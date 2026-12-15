@@ -104,7 +104,7 @@ const wordView=(()=>{
  }
  function photo(m,pic){
   if(!pic.path){m.hiddenImages++;return make('span','noImage','〔原图保留〕')}
-  const img=make('img');
+  const img=pic.el=make('img');
   img.alt='原文图片';img.loading='lazy';img.decoding='async';
   const width=clamp(pic.width||140,5,720),height=clamp(pic.height||Math.min(width*.7,160),5,1400);
   img.style.width=pt(width);img.style.aspectRatio=width+' / '+height;

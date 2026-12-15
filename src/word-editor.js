@@ -14,24 +14,26 @@ const wordSession=(()=>{
  const changedParagraph=p=>!!p.override||p.parts.some(t=>t.kind==='text'&&(t.base!==t.value||t.marks?.length));
  // Original vs. last saved are distinct: undoing an already saved change needs another save.
  const edits=new Set(),unsaved=new Set();
- const dirty=()=>templates.filling?templates.dirty:unsaved.size!==0;
+ const dirty=()=>templates.filling?templates.dirty:unsaved.size!==0||photos.edit?.url!==active?.savedPhoto;
  const target=()=>({letter:wordReview.standard,other:sample?.style,saved:favorite,own:active.sample?.style})[$('reference').value];
  const fail=e=>notify(e?.message&&/[\u3400-\u9fff]/.test(e.message)?e.message:'无法读取或生成此文档，请用 Word 或 WPS 另存为普通 .docx 后重试。');
  function guard(){
   if(window.letterPeers?.guard())return false;
-  if(busy||waiting){notify('正在处理文档，请稍候。');return false}
+  if(busy||waiting||photos.busy){notify('正在处理文档，请稍候。');return false}
   return ready();
  }
  const mayLeave=()=>!dirty()||confirm(templates.filling?'模板或本次填写有未保存的更改。继续将丢弃这些更改，确定离开吗？':'原稿有尚未另存的修改。继续会丢弃这些修改，需要保留时请取消并点“另存 Word”。');
  function updateDirty(edited){
   for(const p of edited instanceof Set?edited:edited?[edited]:active.paras){
    if(changedParagraph(p))edits.add(p);else edits.delete(p);
-   if(p.parts.some(t=>t.index!=null&&(t.value!==(t.saved??t.base)||p.override!==t.savedStyle||t.marks!==t.savedMarks&&JSON.stringify(t.marks)!==JSON.stringify(t.savedMarks))))unsaved.add(p);
+   if(p.parts.some(t=>t.index!=null&&(t.value!==(t.saved??t.base)||p.override!==t.savedStyle||
+     t.allocation!==t.savedAllocation&&JSON.stringify(t.allocation)!==JSON.stringify(t.savedAllocation)||
+     t.marks!==t.savedMarks&&JSON.stringify(t.marks)!==JSON.stringify(t.savedMarks))))unsaved.add(p);
    else unsaved.delete(p);
   }
-  const count='已改 '+edits.size;
+  const count='已改 '+(edits.size+(photos.edit?1:0));
   if($('changedOnly').textContent!==count)$('changedOnly').textContent=count;
-  $('revertDoc').disabled=!edits.size;
+  $('revertDoc').disabled=!edits.size&&!photos.edit;
   const pending=dirty();
   if(active.wasDirty===pending)return;
   active.wasDirty=pending;
@@ -87,7 +89,14 @@ const wordSession=(()=>{
   redraw(p);
  }
  const replacement=makeWordReplacement({guard,inputFor});
- const templates=makeTemplateUI({current:()=>active,guard,open,save:saveDocument,dirty,fail,
+ const photos=makeWordPhoto({guard,current:()=>active,allowed:()=>!templates.filling&&!templates.designing,changed:()=>{updateDirty();fields()},fail});
+ function templateGuard(){
+  if(!guard())return false;
+  if(!photos.edit)return true;
+  notify('请先另存并重新导入修订稿，或还原附图后再使用模板。');
+  return false;
+ }
+ const templates=makeTemplateUI({current:()=>active,guard:templateGuard,open,save:saveDocument,dirty,fail,
   refresh(items){
    replacement.clear();formatUI.forget();
    for(const p of new Set(items.map(t=>t.p)))redraw(p);
@@ -108,7 +117,7 @@ const wordSession=(()=>{
    el.setAttribute('aria-pressed',String(!onlyChanges&&!$('wordSearch').value.trim()&&el.dataset.group===section));
   }
   if(offset>=found.length)offset=0;
-  if(!found.length)list.appendChild(make('p','hint',onlyChanges?'还没有符合条件的修改。':'未找到匹配文字。'));
+  if(!found.length)list.appendChild(make('p','hint',onlyChanges?photos.edit?'已替换的附图见上方说明。':'还没有符合条件的修改。':'未找到匹配文字。'));
   for(const t of found.slice(offset,offset+group)){
    const p=t.p,el=make('div','sourceField'),title=make('div'),input=make('textarea'),id='original-'+t.index;
    const label=make('label','',t.label);label.htmlFor=id;
@@ -173,7 +182,8 @@ const wordSession=(()=>{
   el.focus({preventScroll:true});el.scrollIntoView({block:'center'});
  };
  $('revertDoc').onclick=()=>{
-  if(!confirm('还原本次导入时的文字和样式？已另存的副本不受影响。'))return;
+  if(!guard()||!confirm('还原本次导入时的文字、样式和附图？已另存的副本不受影响。'))return;
+  photos.restore();
   for(const p of active.paras)if(changedParagraph(p))reset(p);
   resetFilter();fields();updateDirty();refreshReview();
  };
@@ -232,7 +242,7 @@ const wordSession=(()=>{
  function clear(){
   fontReview.clear();
   formatUI.forget();personalFonts.close();
-  templates.reset();replacement.clear();clearTimeout(timer);wordLetter.release(active);
+  templates.reset();photos.clear();replacement.clear();clearTimeout(timer);wordLetter.release(active);
   edits.clear();unsaved.clear();
   if(active?.wasDirty)window.webkit?.messageHandlers?.wordDirty?.postMessage(false);
   active=null;sample=null;
@@ -266,7 +276,7 @@ const wordSession=(()=>{
   $('ownStyle').disabled=!wordReview.compatible(model.sample?.style);
   $('reference').value=$('ownStyle').disabled?'letter':'own';
   workspace.leave();$('wordPanel').hidden=false;document.body.classList.add('reading');
-  wordView.preview(model,()=>{if(active===model)refreshReview()});facts(model);fields();updateDirty();refreshReview();editor.scrollTop=0;
+  wordView.preview(model,()=>{if(active===model)refreshReview()});photos.start(model);facts(model);fields();updateDirty();refreshReview();editor.scrollTop=0;
   fontReview.start();
   if((model.meeting||model.publicKind||model.contractType||model.sheetKind)&&$('diagnostics').childElementCount)$('inspection').open=true;
   notify(templates.loaded()||'已打开原稿。可点击右侧文字定位，另存副本不会替换草稿。');
@@ -279,7 +289,7 @@ const wordSession=(()=>{
   notify('已提取到表单。请核对编号、日期和附件位置，再导出 Word。');
  }
  $('toForm').onclick=async()=>{
-  if(!guard())return;
+  if(!templateGuard())return;
   busy=true;$('toForm').disabled=true;
   try{
    const model=active,signature=model.fields.map(t=>[t.value,t.p.override,t.marks]);
@@ -378,19 +388,23 @@ const wordSession=(()=>{
   waiting=null;$('saveWord').disabled=false;
   if(!success)return;
   if(item.filled){templates.saved(item.filled);updateDirty();return}
-  for(const [field,value,style,marks] of item.snapshot){field.saved=value;field.savedStyle=style;field.savedMarks=marks}
+  active.savedPhoto=item.photo;
+  // Deleting the first vs. second identical word may preserve different run formatting.
+  for(const [field,value,style,marks,allocation] of item.snapshot){
+   field.saved=value;field.savedStyle=style;field.savedMarks=marks;field.savedAllocation=allocation;
+  }
   updateDirty();
  }
  async function saveDocument(template){
   if(!guard())return;
   try{
    const filled=templates.beforeSave();
-   if(!template&&!filled&&templates.designing&&active.fields.some(t=>wordTemplate.has(t.value))){
+   if(!template&&!filled&&!photos.edit&&templates.designing&&active.fields.some(t=>wordTemplate.has(t.value))){
     templates.request('file');return;
    }
    const id=String(++saveNumber);
-   waiting={id,filled,snapshot:active.fields.map(t=>[t,t.value,t.p.override,t.marks])};$('saveWord').disabled=true;
-   const blob=await wordSource.save(active,{template:!!template});
+   waiting={id,filled,photo:photos.edit?.url,snapshot:active.fields.map(t=>[t,t.value,t.p.override,t.marks,t.allocation])};$('saveWord').disabled=true;
+   const blob=await wordSource.save(active,{template:!!template,photo:photos.edit});
    const stem=templates.fileTitle(active.file.name);
    const name=template?template.name+'.dotx':filled?stem+'-填报件.docx':stem+'-修订稿.docx';
    if(template){
@@ -428,6 +442,6 @@ const wordSession=(()=>{
   e.preventDefault();open(Array.from(e.dataTransfer.files));
  });
  return {open,saved,presets:templates.presets,slot:templates.propose,replace:replacement.open,
-  get busy(){return !!(busy||waiting)},inputForIndex:i=>inputFor(active?.fields[i])};
+  get busy(){return !!(busy||waiting||photos.busy)},inputForIndex:i=>inputFor(active?.fields[i])};
 })();
 function importFiles(files){return wordSession.open(files)}

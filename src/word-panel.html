@@ -70,6 +70,22 @@
   <div class="hint">只修改这一次选中的文字。其他同名文字、附图和落款保持原样。</div>
   <div class="replaceActions"><button type="button" id="wordReplaceCancel">取消</button><button type="button" class="primary" id="wordReplaceApply" disabled>确认替换</button></div>
  </dialog>
+ <div id="photoTools" hidden>
+  <span class="hint" id="photoHint"></span>
+  <button id="restorePhoto" class="link" type="button" hidden>还原附图</button>
+  <input id="pickAttachment" type="file" hidden>
+ </div>
+ <dialog id="photoCompare" class="tplBox" aria-labelledby="photoHeading" aria-describedby="photoInfo">
+  <h2 id="photoHeading">只替换选定附图</h2>
+  <p id="photoInfo" class="hint"></p>
+  <div class="photoPair">
+   <div>原图<img id="photoBefore" alt="原稿中的附图"></div>
+   <div>替换后<img id="photoAfter" alt="拟使用的新附图"></div>
+  </div>
+  <p class="hint">新图片原文件将写入副本，可能含拍摄地点等信息。请核对图片说明和隐私信息。</p>
+  <label class="tplCheck"><input id="photoConfirm" type="checkbox">确认所选位置是普通附图，不涉及签字、印章或标识。</label>
+  <div class="replaceActions"><button type="button" id="photoCancel">取消</button><button type="button" id="photoApply" class="primary" disabled>确认替换附图</button></div>
+ </dialog>
  <div id="sourceList"></div>
  <div class="labelrow" id="wordNav" hidden><button id="previousFields">上一组</button><span id="wordRange"></span><button id="nextFields">下一组</button></div>
 </section>

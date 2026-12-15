@@ -105,6 +105,37 @@ const {render}=require('../src/engine.cjs');
   console.log('DOCX initial range reads',stats.open.reads,stats.open.bytes,'of',stats.open.size);
   await p.fill('#subject','保留原草稿');
   await p.fill('#body','保留旧正文');
+  // Only one ordinary photo is independently replaceable. The letterhead,
+  // duplicate references (including a header alias), crop and seal stay inert.
+  await open('photos.docx');
+  const chosen=p.locator('#wordPaper .choosePhoto');
+  assert.equal(await chosen.count(),1);
+  await chosen.scrollIntoViewIfNeeded();
+  await p.waitForFunction(()=>$('wordPaper').querySelector('.choosePhoto')?.naturalWidth===80);
+  const choose=async name=>{
+   const chooser=p.waitForEvent('filechooser');
+   await chosen.click();await (await chooser).setFiles(file(name));
+   await p.waitForFunction(()=>!wordSession.busy||$('photoCompare').open);
+  };
+  await choose('portrait.png');
+  assert.match(await p.innerText('#flash'),/宽高比/);
+  assert.equal(await p.innerText('#changedOnly'),'已改 0');
+  await choose('replacement.png');
+  assert.ok(await p.isDisabled('#photoApply'));
+  await p.click('#photoCancel');
+  assert.equal(await p.innerText('#changedOnly'),'已改 0');
+  await choose('replacement.png');
+  await p.check('#photoConfirm');await p.click('#photoApply');
+  assert.equal(await p.innerText('#changedOnly'),'已改 1');
+  assert.equal(await p.innerText('#wordLabel'),'原稿 · 未另存');
+  await save('photo-only.docx');
+  assert.equal(await p.innerText('#wordLabel'),'原稿 · 连续');
+  await p.click('#restorePhoto');
+  assert.equal(await p.innerText('#wordLabel'),'原稿 · 未另存');
+  await save('photo-reverted.docx');
+  await open('photo-only.docx');
+  await chosen.scrollIntoViewIfNeeded();
+  await p.waitForFunction(()=>$('wordPaper').querySelector('.choosePhoto')?.naturalWidth===160);
   // Remove exactly the first of two identical strings with different fonts.
   await open('selection.docx');
   const entry=p.locator('#sourceList .sourceField').filter({has:p.locator('textarea')}).first();
@@ -116,6 +147,16 @@ const {render}=require('../src/engine.cjs');
   };
   await selectPart(0,2);await p.fill('#wordAfter','');await p.click('#wordReplaceApply');
   assert.equal(await entry.locator('textarea').inputValue(),'处理✅');
+  // Same text, different retained run. This must prompt before closing.
+  await save('selection-first.docx');
+  await entry.locator('button').filter({hasText:'还原这段'}).click();
+  await selectPart(2,4);await p.fill('#wordAfter','');await p.click('#wordReplaceApply');
+  assert.equal(await entry.locator('textarea').inputValue(),'处理✅');
+  assert.equal(await p.innerText('#wordLabel'),'原稿 · 未另存');
+  accept=false;await p.click('#backDraft');assert.ok(await p.isVisible('#wordPanel'));accept=true;
+  await p.click('#wordReplaceUndo');
+  await selectPart(0,2);await p.fill('#wordAfter','');await p.click('#wordReplaceApply');
+  assert.equal(await p.innerText('#wordLabel'),'原稿 · 连续');
   await selectPart(2,3);await p.fill('#wordAfter','🌱');await p.click('#wordReplaceApply');
   assert.equal(await entry.locator('textarea').inputValue(),'处理🌱');
   await save('selection-done.docx');

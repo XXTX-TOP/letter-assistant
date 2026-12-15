@@ -93,3 +93,10 @@ body:not(.reading) .original{display:none}
 #wordPanel #inspection summary span{white-space:normal}
 #wordFrame{overflow:hidden;box-shadow:0 1px 5px #26344920}
 #wordPaper{box-shadow:none}
+#photoTools{margin:8px 0;line-height:1.6}
+#photoTools[hidden],#restorePhoto[hidden],#wordPanel.designing #photoTools{display:none}
+#wordPaper img.choosePhoto{cursor:pointer}
+#wordPaper img.choosePhoto:hover,#wordPaper img.choosePhoto:focus-visible{outline:2px solid var(--wine);outline-offset:2px}
+#wordPaper img.swappedPhoto{outline:3px solid #438775;outline-offset:2px}
+.photoPair{display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:14px}
+.photoPair img{display:block;margin-top:6px;width:100%;height:min(32vh,260px);object-fit:contain;background:var(--subtle)}

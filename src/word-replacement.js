@@ -116,3 +116,97 @@ function makeWordReplacement({guard,inputFor}){
  };
  return {open,clear};
 }
+
+// Keep the source preview and source bytes available for undo. The pending
+// file is read just once, so confirmation and saving use identical bytes.
+function makeWordPhoto({guard,current,allowed,changed,fail}){
+ const {ensure}=wordArchive;
+ const box=$('photoCompare'),pick=$('pickAttachment'),check=$('photoConfirm'),apply=$('photoApply');
+ prepareTemplateDialog(box);
+ let selected,pending,edit,reading=false;
+ function discard(){
+  if(pending)URL.revokeObjectURL(pending.url);
+  pending=null;
+  $('photoBefore').removeAttribute('src');$('photoAfter').removeAttribute('src');
+  $('photoInfo').textContent='';check.checked=false;apply.disabled=true;
+ }
+ function clear(){
+  if(box.open)box.close();
+  discard();
+  selected=null;pick.value='';
+  if(edit)URL.revokeObjectURL(edit.url);
+  edit=null;
+ }
+ function restore(){
+  if(!edit)return;
+  const {img,original,url}=edit;
+  img.src=original;img.classList.remove('swappedPhoto');
+  URL.revokeObjectURL(url);edit=null;status();
+ }
+ function status(){
+  $('restorePhoto').hidden=!edit;
+  $('photoHint').textContent=edit?'已更换第 '+(edit.p.index+1)+' 段附图。另存后重新导入可更换下一幅。':
+   '点预览中可选的正文附图，用同格式、同比例的图片替换。每次只改一幅。';
+ }
+ function start(m){
+  const choices=wordSource.attachments(m);
+  $('photoTools').hidden=!choices.size;status();
+  for(const [pic,{p,type}] of choices){
+   const img=pic.el;
+   img.classList.add('choosePhoto');img.tabIndex=0;img.setAttribute('role','button');
+   img.title='替换第 '+(p.index+1)+' 段附图（'+type.slice(6).toUpperCase()+'）';
+   img.setAttribute('aria-label',img.title);
+   img.onclick=e=>{
+    e.stopPropagation();
+    if(!guard())return;
+    if(!allowed())return notify('请在普通原稿编辑模式下替换附图。');
+    if(edit)return notify('请先还原附图，或另存后重新导入修订稿。');
+    if(!img.complete||!img.naturalWidth)return notify('请等原图显示完整后再试。');
+    selected={m,p,pic,type,img,original:img.src};
+    pick.accept=type;pick.click();
+   };
+   img.onkeydown=e=>{
+    if(e.key==='Enter'||e.key===' '){e.preventDefault();img.click()}
+   };
+  }
+ }
+ pick.onchange=async()=>{
+  const file=pick.files[0],target=selected;pick.value='';selected=null;
+  if(!file||!target||target.m!==current()||!guard()||!allowed()||edit)return;
+  discard();reading=true;
+  try{
+   const {img,type,p,pic,original}=target;
+   ensure(file.size&&file.size<=20*1024*1024,'请选择不超过 20 MiB 的 JPG 或 PNG 图片。');
+   const old=await wordLetter.image(target.m,pic);
+   const bytes=new Uint8Array(await file.arrayBuffer()),info=wordLetter.pictureInfo(bytes);
+   ensure(info&&'image/'+info.type===type&&old?.blob.type===type,'图片内容或格式不匹配，请使用与原图相同的 '+type.slice(6).toUpperCase()+' 格式。');
+   ensure(old.w*info.h===info.w*old.h,'新图与原图宽高比不同。请按 '+old.w+' × '+old.h+' 的比例裁好后再选择。');
+   const url=URL.createObjectURL(new Blob([bytes],{type}));
+   pending={...target,url,bytes};
+   const next=$('photoAfter');
+   $('photoBefore').src=original;next.src=url;
+   try{await Promise.all([next.decode(),$('photoBefore').decode()])}
+   catch(_){throw Error('图片无法完整显示，已保留原图。请选择有效的 JPEG 或 PNG。')}
+   ensure(img.naturalWidth===old.w&&img.naturalHeight===old.h&&next.naturalWidth===info.w&&next.naturalHeight===info.h,
+    '图片方向或尺寸无法确认，请导出为正向的静态图片再试。');
+   $('photoInfo').textContent='第 '+(p.index+1)+' 段 · '+old.w+' × '+old.h+' → '+info.w+' × '+info.h+' 像素。原位置和显示尺寸保留。';
+   formatUI.forget();box.showModal();
+  }catch(e){discard();fail(e)}finally{reading=false}
+ };
+ check.onchange=()=>{apply.disabled=!check.checked};
+ box.onclose=()=>{if(!box.open&&!reading)discard()};
+ box.onkeydown=e=>e.stopPropagation();
+ $('photoCancel').onclick=()=>box.close();
+ apply.onclick=()=>{
+  if(!pending||!check.checked||!box.open)return;
+  const {img,m,original,url}=pending;
+  if(m!==current()||!img.isConnected||img.src!==original||!allowed()){
+   box.close();return notify('原稿已变化，请重新选择附图。');
+  }
+  edit=pending;pending=null;
+  img.src=url;img.classList.add('swappedPhoto');box.close();
+  status();changed();notify('已替换选定附图。请点“另存 Word”保存修订稿。');
+ };
+ $('restorePhoto').onclick=()=>{if(guard()&&edit){restore();changed()}};
+ return {start,clear,restore,get edit(){return edit},get busy(){return reading||box.open}};
+}

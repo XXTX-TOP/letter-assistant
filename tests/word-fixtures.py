@@ -50,6 +50,53 @@ def make():
     assert len({e.get('id') for e in tree.iter('{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}docPr')})==4
     assert len([k for k in items if k.endswith('.jpeg')])==2
     raw = items[part].decode()
+    # Normal inline photos, one header alias, a cropped photo and a protected
+    # signature. Keep the existing letterhead and reused drawing placements.
+    import re
+    import struct
+    import zlib
+
+    def png(width, height, rgb):
+        def chunk(kind, data):
+            return struct.pack('>I',len(data))+kind+data+struct.pack('>I',zlib.crc32(kind+data))
+        return (b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',width,height,8,2,0,0,0))+
+                chunk(b'IDAT',zlib.compress((b'\0'+bytes(rgb)*width)*height))+chunk(b'IEND',b''))
+
+    single = re.findall(r'<w:drawing>.*?</w:drawing>',raw,re.S)[1]
+    single = re.sub(r'cx="\d+" cy="\d+"','cx="1270000" cy="635000"',single)
+    extra = {}
+    paragraphs = ''
+    relpath = 'word/_rels/document.xml.rels'
+    links = items[relpath].decode()
+    ns = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+    for i, name in enumerate(['photo','shared','crop','seal','float'],100):
+        key = 'rId'+str(i)
+        drawing = re.sub(r' r:embed="[^"]+"',' r:embed="'+key+'"',single)
+        drawing = re.sub(r' id="\d+"',' id="'+str(i)+'"',drawing)
+        if name=='crop':
+            drawing = drawing.replace('<a:stretch>', '<a:srcRect l="500"/><a:stretch>')
+        if name=='seal':
+            drawing = drawing.replace('函件插图','签章附图')
+        if name=='float':
+            drawing = re.sub(r'<wp:inline [^>]*>', '<wp:anchor simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">'
+                             '<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="margin"><wp:align>center</wp:align></wp:positionH>'
+                             '<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>',drawing)
+            drawing = drawing.replace('<wp:docPr','<wp:wrapNone/><wp:docPr').replace('</wp:inline>','</wp:anchor>')
+        paragraphs += '<w:p><w:r>'+drawing+'</w:r></w:p>'
+        link = '<Relationship Id="'+key+'" Type="'+ns+'/image" Target="media/'+name+'.png"/>'
+        links = links.replace('</Relationships>',link+'</Relationships>')
+        extra['word/media/'+name+'.png'] = png(80,40,[i,70,10])
+    links = links.replace('</Relationships>','<Relationship Id="rId105" Type="'+ns+'/header" Target="header1.xml"/></Relationships>')
+    extra['[Content_Types].xml'] = items['[Content_Types].xml'].replace(b'</Types>',b'<Override PartName="/word/header1.xml" '
+        b'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>')
+    extra['word/header1.xml'] = '<w:hdr xmlns:w="'+w[1:-1]+'"><w:p><w:r><w:t>保留页眉</w:t></w:r></w:p></w:hdr>'
+    extra['word/_rels/header1.xml.rels'] = ('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+
+        '<Relationship Id="rId1" Type="'+ns+'/image" Target="/word/media/shared.png"/></Relationships>')
+    document = raw.replace('<w:body>','<w:body>'+paragraphs,1)
+    document = re.sub(r'(<w:sectPr[^>]*>)',r'\1<w:headerReference w:type="default" r:id="rId105"/>',document,count=1)
+    write('photos.docx',{**items, **extra, part:document, relpath:links})
+    (root/'replacement.png').write_bytes(png(160,80,[20,60,190]))
+    (root/'portrait.png').write_bytes(png(40,80,[20,60,190]))
     # Keep the real drawing, styles, footer and relationship part. Split text over three runs.
     p = '<w:p><w:pPr><w:spacing w:line="360" w:lineRule="auto"/></w:pPr>' \
         '<w:r><w:rPr><w:b/></w:rPr><w:t>第一段</w:t></w:r>' \
@@ -98,11 +145,11 @@ def make():
     (root/'text.md').write_text('# 新函标题\n致：示例机构\n## 一、检查\n请核对现场记录。',encoding='utf-8')
 
 
-def compare(before, after):
+def compare(before, after, changed=part):
     with ZipFile(root/before) as a, ZipFile(root/after) as b:
         assert not b.testzip()
         assert a.namelist()==b.namelist()
-        assert [n for n in a.namelist() if a.read(n)!=b.read(n)]==[part]
+        assert [n for n in a.namelist() if a.read(n)!=b.read(n)]==[changed]
         assert a.comment==b.comment
         # Stronger than comparing uncompressed content. Include every original
         # local header, compressed stream and optional data descriptor as well.
@@ -110,7 +157,7 @@ def compare(before, after):
             names=sorted(z.infolist(), key=lambda i:i.header_offset)
             end=[i.header_offset for i in names][1:]+[z.start_dir]
             data=Path(z.filename).read_bytes()
-            return {i.filename:data[i.header_offset:j] for i,j in zip(names,end) if i.filename!=part}
+            return {i.filename:data[i.header_offset:j] for i,j in zip(names,end) if i.filename!=changed}
         assert blocks(a)==blocks(b)
         for path in b.namelist():
             if not path.endswith('.rels'):
@@ -124,6 +171,10 @@ def compare(before, after):
 
 
 def verify():
+    compare('photos.docx','photo-only.docx','word/media/photo.png')
+    with ZipFile(root/'photo-only.docx') as saved:
+        assert saved.read('word/media/photo.png')==(root/'replacement.png').read_bytes()
+    assert (root/'photos.docx').read_bytes()==(root/'photo-reverted.docx').read_bytes()
     doc = compare('selection.docx','selection-done.docx')
     p=next(p for p in doc.iter(w+'p') if '处理🌱' in ''.join(p.itertext()))
     runs=list(p.iter(w+'r'))
