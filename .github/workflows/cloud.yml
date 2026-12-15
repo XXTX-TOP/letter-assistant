@@ -27,3 +27,81 @@ jobs:
         run: |
           node tests/letter.cjs
           python3 tests/cloud.py ./*-Dot.zip
+
+  word-site:
+    needs: offline
+    if: github.repository == 'XXTX-TOP/letter-assistant' && github.event_name == 'release' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: stable-word-site
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Rebuild and match the published add-in before changing the site
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./.codex-plugin/plugin.json').version")
+          [[ "$TAG" == "v$version" ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" == "$TAG" ]]
+          gh release download "$TAG" -p '*-LayoutLab.zip' -p SHA256SUMS.txt -D dist
+          (cd dist && grep -F -- '-LayoutLab.zip' SHA256SUMS.txt | sha256sum -c -)
+          python3 -B office/package.py --verify
+          python3 -B office/package.py --site "$RUNNER_TEMP/public"
+          node --check "$RUNNER_TEMP/public/word/engine.js"
+      - uses: actions/checkout@v4
+        with:
+          ref: codex/word-pages
+          path: published
+      - name: Update only the dedicated Word site and check the live manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          pages="repos/$GITHUB_REPOSITORY/pages"
+          [[ "$(gh api "$pages" --jq '[.build_type,.source.branch,.source.path]|join(" ")')" == 'legacy codex/word-pages /' ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" == "$TAG" ]]
+          cd published
+          test -z "$(git ls-files | grep -vE '^([.]nojekyll|word/)' || :)"
+          test -z "$(find word -type l -print -quit)"
+          rsync -a --delete "$RUNNER_TEMP/public/word/" word/
+          git add -A -- word
+          if ! git diff --cached --quiet; then
+            git -c user.name=github-actions -c 'user.email=41898282+github-actions[bot]@users.noreply.github.com' commit -m "Publish Word assets for $TAG"
+            git push origin HEAD:refs/heads/codex/word-pages
+          fi
+          expected=$(git rev-parse HEAD)
+          # A push using the workflow token does not by itself rebuild Pages.
+          if [[ "$(gh api "$pages/builds/latest" --jq '[.status,.commit]|join(" ")')" != "built $expected" ]]; then
+            gh api -X POST "$pages/builds" --silent
+          fi
+          for attempt in {1..30}; do
+            echo "Verifying Word site ($attempt of 30)"
+            if [[ "$(gh api "$pages/builds/latest" --jq '[.status,.commit]|join(" ")')" == "built $expected" ]]; then
+              url='https://xxtx-top.github.io/letter-assistant/word'
+              verified=yes
+              for file in manifest.xml version.json taskpane.html engine.js editing.js; do
+                if ! curl --fail --silent --show-error --max-time 18 "$url/$file?release=$expected" -o "$RUNNER_TEMP/live" ||
+                   ! cmp "word/$file" "$RUNNER_TEMP/live"; then
+                  verified=no
+                  break
+                fi
+              done
+              if [[ "$verified" == yes ]]; then
+                echo "Word $TAG: $expected verified" >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+            fi
+            sleep 8
+          done
+          echo 'Word site could not be verified.' >&2
+          exit 1

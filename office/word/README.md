@@ -1,20 +1,38 @@
-# Microsoft Word 排版采集加载项
+# Microsoft Word 文书助手
 
-在 Word 中打开样稿，读取正文段落、物理分页和原文档的版式属性。采集器不改变选区、文字、样式或文件，不上传文稿和报告。是否适合签发或归档仍需人工复核。
+使用 Word 顶部的“文书助手”处理当前文档。打开窗格识别原稿、查字体、看选区参数和采集分页时不写正文。**在窗格填写、应用格式、重算或载入模板会直接改动当前文档。** 请先另存副本，完成后由你决定是否保存或发送。
 
 ## 启用条件
 
 本版仅支持 Mac 和 Windows 桌面版 Word。在网页版和 iPad 上会提示改用桌面版，采集保持关闭。
 
-使用构建产物中的加载项清单和相配套的网页文件。将 `taskpane.html`、`taskpane.css`、`taskpane.js`、`collector.js` 以及包含共享排版规则和字体检查组件的 `rules.js` 放在同一个受信任的 HTTPS 目录，清单的任务窗格地址须与实际部署地址一致。按所在单位的 Word 加载项管理方式启用。代码和测试均不自动部署或安装。
+- **Mac**　先打开一次桌面版 Word。在工作联系函助手正式版中选“帮助 → 安装或更新 Word 文书助手…”。保存当前文档，完全退出 Word，再次打开。如果是首次使用，检查 Word 的“加载项”列表。此后桌面助手会检查由它管理的清单，保留其他加载项和更高的版本。自定义文件名或自托管地址需自行管理。
+- **Windows**　使用工具包中的 `word/manifest.xml`，按单位支持的方式部署。可参考微软的[集中部署说明](https://learn.microsoft.com/en-us/microsoft-365/admin/manage/centralized-deployment-of-add-ins)和[共享文件夹测试方法](https://learn.microsoft.com/en-us/office/dev/add-ins/testing/create-a-network-shared-folder-catalog-for-task-pane-and-content-add-ins)。独立的 Windows 编辑器安装包不会更改 Office 的信任设置。
+- **自托管**　完整保留打包后的 Word 页面、脚本、样式、图标和版本文件。用 `python3 office/package.py --origin https://example.org/word --site dist/word-site` 生成站点，把 `dist/word-site/word/` 放在指定 HTTPS 目录，注册对应清单。务必替换示例地址，保持站点与清单一致。仅上传静态文件。
 
-本加载项从 [Microsoft 官方 CDN 加载正式版 Office.js](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/understanding-the-javascript-api-for-office)，使用时须能访问托管站点和微软组件。安装时会请求 **读写文档** 权限。根据[微软的权限规定](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/requesting-permissions-for-api-use-in-content-and-task-pane-add-ins)，即使只读取正文和分页，调用 Word 专用 API 也必须声明 `ReadWriteDocument`。采集器代码只读当前文档。鉴于该授权允许代码写入文档，启用前请核实加载项来源及托管站点。
+本加载项从 [Microsoft 官方 CDN 加载正式版 Office.js](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/understanding-the-javascript-api-for-office)，使用时须能访问托管站点和微软组件。安装时会请求 **读写文档** 权限。根据[微软的权限规定](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/requesting-permissions-for-api-use-in-content-and-task-pane-add-ins)，即使只读取正文和分页，调用 Word 专用 API 也必须声明 `ReadWriteDocument`。输入和功能区命令会用到写入权限。鉴于该授权允许代码写入文档，启用前请核实加载项来源及托管站点。
+
+## 直接使用
+
+| 操作 | 结果与限制 |
+| --- | --- |
+| 新建 | 选择常用模板或全部模板。当前稿已有文字、表格、控件、修订或页眉页脚时，请另开新文档。 |
+| 导入 | 支持 DOCX、DOTX 和助手模板 JSON。保留源文件，填写控件来自明确标记。超过载入限制时可另存副本，移除嵌字须单独选择。 |
+| 填写 | 识别当前文种和可改字段，正文按回车分段。输入法选词后才同步。旧稿中含图片、域、签字或定位不确定的内容请用 Word 直接编辑。 |
+| 选区 | 只连接同一段内的普通文字。移动光标不会换掉连接位置。要换位置先停止同步。 |
+| 文字、段落 | 在功能区设字体、字号、颜色、对齐、缩进或行距，操作前先选中目标文字。 |
+| 选区参数 | 随选区查看段落、字体、行距和原始 XML。选中文本格式一致且能完整读取时，可导出正文样式 JSON，包含字体、字号、行距和首行缩进。 |
+| 排版 | 采集当前文档。物理页号以实际返回值为准，不支持的客户端仍可核对段落。 |
+
+日报按累计与正式销项计算差额和比例。分工种明细提供三行，更多行和按户汇总请使用桌面版。已售、未售、加急各自计算，总体取你填入的总账。加急事项不再累加。直接在 Word 里改数字后点“重新识别当前文档”，确认原数再按提示重算。考核单和警告通知书的同一字段联动两联，签字与审批保留手填。合同金额复核请在桌面版完成。
+
+文稿与照片由当前客户端处理。出现“已暂停”时，先复制需要保留的输入，核对 Word 已有改动，再重新识别。保留原稿时请另存。窗格提示有新版本时先处理未同步内容再更新。功能区按钮的增减需要更新清单并重启 Word。
 
 ## 收件人如何检查字体
 
-收件人需要先在自己的桌面 Word 中启用并打开这个加载项。窗格载入或恢复可见时，默认自动检查当前文档。可在窗格顶部取消「在此窗格内自动检查字体」，也可在安装字体或换稿后点击「复查字体」。相同结果不会反复弹窗。仅收到或打开一份 DOCX 不会启动此检查。
+收件人需要先在自己的桌面 Word 中启用并打开这个加载项。点击“查字体”进入字体窗格，默认自动检查当前文档。可在窗格顶部取消「在此窗格内自动检查字体」，也可在安装字体或换稿后点击「复查字体」。相同结果不会反复弹窗。仅收到或打开一份 DOCX 不会启动此检查。
 
-微软的 [OnDocumentOpened 全局事件](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/event-based-activation) 需要管理员部署。本版不注册该事件，不为文稿设置自动打开任务窗格，不写入宏或启动配置。若切换文档时窗格没有重新加载或恢复显示，请手动复查。
+微软的 [OnDocumentOpened 全局事件](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/event-based-activation) 需要管理员部署。本版不注册全局事件。支持的 Word 可在填写窗格勾选“下次打开本稿时显示填写窗格”，保存后生效。直接在空白稿载入内置模板时会尝试为本稿启用，可以取消。若切换文档时窗格没有重新加载或恢复显示，请手动复查。
 
 自动检查会在本机临时读取正文 XML，按实际用字、直接格式和样式继承识别字体。主题字体无法解析时留待核对。支持 [WordApiDesktop 1.4 的字体集合](https://learn.microsoft.com/en-us/javascript/api/word/word.fontnamecollection?view=word-js-preview) 时会与 Word 可用字体名比较。最多检查 20,000 个文字片段、128 个不同字体名。客户端列表不可用、不完整或超过 4,096 项时，窗格会说明无法确认。不会用网页字体测试来推断系统缺少字体。
 
@@ -37,4 +55,4 @@
 
 ## 托管测试
 
-只在 GitHub 托管运行器上执行 `node tests/layout/word-host.cjs chrome`，使用仓库既有的 Playwright Core 和 Chrome。脚本从项目 DOCX 生成器取得合成样稿的真实 XML 部件，在离线浏览器中注入模拟 Office 接口，核对批次、样式、分页变化、分片出错后的关闭请求、取消和下载内容。真实 Word 的权限、字体渲染、分页、PDF 质量与下载行为仍需在目标客户端验证。
+只在 GitHub 托管运行器上执行 `node tests/layout/word-host.cjs chrome` 和 `node tests/layout/word-editor.cjs chrome`，使用仓库既有的 Playwright Core 和 Chrome。脚本从项目 DOCX 生成器取得合成样稿的真实 XML 部件，在离线浏览器中注入模拟 Office 接口，核对批次、样式、分页变化、分片出错后的关闭请求、取消和下载内容。真实 Word 的权限、字体渲染、分页、PDF 质量与下载行为仍需在目标客户端验证。

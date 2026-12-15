@@ -7,6 +7,7 @@ import platform
 import plistlib
 import re
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
 
@@ -55,7 +56,10 @@ def main():
         assert (resources/"LICENSE.txt").read_bytes() == (root/"LICENSE").read_bytes()
         for name in ["Song.ttf","LetterFang.ttf","Font-notice.txt","Noto-OFL.txt","Zhuque-OFL.txt"]:
             assert (resources/name).read_bytes() == (root/"fonts"/name).read_bytes()
-        print("Verified Mach-O platform, bundle platform, signature and installed resources in staging", flush=True)
+        expected = base/"CandidateWord.xml"
+        run(sys.executable,"-B","office/package.py","--word-manifest",expected)
+        assert (resources/"LetterAssistant.xml").read_bytes() == expected.read_bytes()
+        print("Verified Mach-O platform, bundle platform, Word manifest, signature and installed resources in staging", flush=True)
         if not opt.updates_only:
             run("bash","tests/native.sh")
             run("bash","tests/desktop.sh")
