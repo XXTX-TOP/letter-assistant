@@ -235,7 +235,7 @@ const projectDocs=(()=>{
   if(d.kind===contract.kind){d.contract=contract.normalize(d,strict);d.title=contract.title(d.contract)}
   if(forms.records.has(d.kind)){
    d.sheet=forms.normalize(d,strict);d.title=d.kind;
-   check(d.recordCode===forms.records.get(d.kind).code,'表单编号与所选模板不符。');
+   check(d.recordCode===forms.definition(d).code,'表单编号与所选模板不符。');
    check(!d.recordCode||d.pageStyle==='none','编号表单沿用原表，不另加页脚。');
   }
   if(strict&&!d.daily&&!d.contract&&!d.sheet){

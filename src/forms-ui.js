@@ -357,7 +357,7 @@ function makeSheetFields({input,changedDoc,choose}){
   else if(!def.id)$('wfCopied').value=api.ticketText(data).map(r=>r[1]).join('\n');
  }
  function write(d){
-  root.replaceChildren();q=d.sheet||null;def=api.records.get(d.kind)||null;
+  root.replaceChildren();q=d.sheet||null;def=api.definition(d)||null;
   releasePhotos(q?.photos||[]);
   if(!q)return;
   root.classList.toggle('noticeForm',!!def.resident);
@@ -368,7 +368,7 @@ function makeSheetFields({input,changedDoc,choose}){
    '<label class="check"><input type="checkbox" id="wfEmbed">Word 内嵌字体</label></div>';
   if(def.id>=45){
    const chooseBox=$('sheetChoose');
-   for(const item of api.engineering)chooseBox.add(new Option(item.code+'　'+item.kind,item.kind));
+   for(const item of api.engineering)chooseBox.add(new Option((item.kind===d.kind?def.code:item.code)+'　'+item.kind,item.kind));
    chooseBox.value=d.kind;chooseBox.onchange=()=>{if(!choose(chooseBox.value))chooseBox.value=d.kind};
   }
   bind(root,q);

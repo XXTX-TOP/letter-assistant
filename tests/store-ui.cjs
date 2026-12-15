@@ -75,6 +75,27 @@ async function catalog(p){
   },[name,type]);
   assert.deepEqual(errors,[]);
  }
+ stage='preserve independent edition form IDs';
+ await p.evaluate(()=>{
+  for(const form of [...workForms.engineering,workForms.records.get(workForms.incident)]){
+   const draft=projectDocs.blank(form.kind);
+   const code='RC-'+(form.id===12?'ZW-':'GW-')+form.id;
+   draft.recordCode=code;
+   const source=JSON.stringify(draft);
+   const reopened=projectDocs.normalize(JSON.parse(source));
+   if(!projectUI.choose(form.kind,reopened))throw Error('cannot import '+form.kind);
+   const live=projectUI.get();
+   if(live.recordCode!==code||projectDocs.model(live).header?.code!==code||
+      !workForms.fileName(live).includes(code)||document.querySelector('.wfCode b')?.textContent!==code)
+    throw Error('legacy code lost in '+form.kind);
+   if(source!==JSON.stringify(draft)||projectDocs.blank(form.kind).recordCode!=='FORM-'+form.id)
+    throw Error('legacy number leaked into new form');
+   let rejected=false;
+   try{projectDocs.normalize({...draft,recordCode:form.id===45?'RC-GW-46':'RC-GW-45'})}
+   catch(e){rejected=/编号/.test(e.message)}
+   if(!rejected)throw Error('accepted mismatched code');
+  }
+ });
  console.log('Checked '+names.length+' catalog entries including '+variants.length+' contract variants.');
 }
 

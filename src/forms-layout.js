@@ -1,7 +1,7 @@
 // Make the physical row plan once in twips. Desktop, browser and Word share the
 // same spans, repeated identifiers, signature rows and attachment positions.
 function buildWorkForm(d,api,{items,text,cnDate}){
- const def=api.records.get(d.kind),q=d.sheet,{id,labels}=def;
+ const def=api.definition(d),q=d.sheet,{id,labels}=def;
  const {geo,size,line,family}=api.style(d.kind),subject=api.fileName(d);
  const base={project:true,kind:d.kind,subject,embed:d.embed,geo,size,line,family,items,no:def.code,record:false,header:null,pageStyle:'none',date:''};
  const path=k=>k?'sheet.'+k:'';

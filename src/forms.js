@@ -211,8 +211,17 @@ const workForms=(()=>{
   return {geo:{w,h,l,r:w-l-width,t:top,b:1134,header:851,footer:id?0:668,width,safeBottom:1134,printTop:top,landscape:!!landscape},
    size:id===45?11:id?12:14,line:id?308:500,family:id?'宋体':'仿宋_GB2312',indent:id?0:2};
  }
+ // Keep a saved engineering or incident form's exact identifier when opened
+ // in another edition. Other templates may have different printed statements.
+ function definition(d){
+  const def=records.get(d.kind);
+  if(!def?.code||def.code===d.recordCode||!(def.id===12||engineering.includes(def)))return def;
+  const legacy=['RC',def.id===12?'ZW':'GW',def.id].join('-');
+  const code=def.code===legacy?'FORM-'+def.id:legacy;
+  return code===d.recordCode?{...def,code}:def;
+ }
  function fileName(d){
-  const def=records.get(d.kind),q=d.sheet;
+  const def=definition(d),q=d.sheet;
   if(def.assessment)return [q.day,def.code,d.kind].filter(Boolean).join('-');
   if(def.interview)return [q.day,q.project,q.subject||q.target,d.kind].map(s=>s.trim()).filter(Boolean).join('-');
   if(def.schedule)return [[q.year,q.month].filter(Boolean).join('-'),q.issuer,d.kind].filter(Boolean).join('-');
@@ -229,6 +238,6 @@ const workForms=(()=>{
    ['h1',ticketHeadings[1]],['scope','拟实施范围：'+v('scope')+'。'],['content','主要工作内容：'+v('content')+'。'],['requirements','材料、设备及施工要求：'+v('requirements')+'。'],
    ['h2',ticketHeadings[2]],['quote',ticketQuote],['h3',ticketHeadings[3]],['inspect','完工后按确认的方案核对实际完成范围及工程量，重点检查'+v('inspect')+'，确认'+v('verify')+'符合使用要求。']];
  }
- return {records,visits,resident,interview,assessment,elevator,riskOptions,monthlyTopics,engineering,incident,ticket,sections,ticketHeadings,ticketText,ticketQuote,notice,blank,entry,limit,dates,normalize,style,issues,refund,photoCount,photoBytes,picture,fileName};
+ return {records,definition,visits,resident,interview,assessment,elevator,riskOptions,monthlyTopics,engineering,incident,ticket,sections,ticketHeadings,ticketText,ticketQuote,notice,blank,entry,limit,dates,normalize,style,issues,refund,photoCount,photoBytes,picture,fileName};
 })();
 if(typeof module!=='undefined')module.exports=workForms;

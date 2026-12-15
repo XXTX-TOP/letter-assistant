@@ -7,7 +7,7 @@ app="${1:?archive bundle required}"
 [[ "$(plutil -extract CFBundleIdentifier raw -o - "$app/Contents/Info.plist")" = com.xxtx.letter-assistant.store ]]
 codesign --verify --strict --deep "$app"
 open -n "$app"
-swift - "$app" <<'SWIFT'
+swift -module-cache-path "$RUNNER_TEMP/Store/DerivedData/ModuleCache.noindex" - "$app" <<'SWIFT'
 import AppKit
 import Foundation
 let url = URL(fileURLWithPath:CommandLine.arguments[1]).resolvingSymlinksInPath()

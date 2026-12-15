@@ -7,7 +7,7 @@
     // Capture this window's own views only. The native cache includes the
     // unified toolbar and sidebar. WebKit composites its page out of process,
     // so take its public snapshot and place it at the view's window coordinates.
-    @MainActor private func captureLetter() async throws -> Data {
+    @MainActor private func captureWorkspace() async throws -> Data {
         guard let frame=window.contentView?.superview,window.isVisible,window.attachedSheet==nil,
               NSApp.modalWindow==nil,web.window===window,window.toolbar?.isVisible==true
         else {throw CocoaError(.fileReadUnknown)}
@@ -16,7 +16,7 @@
         let size=frame.bounds.size,viewport=web.convert(web.bounds,to:nil)
         guard size==NSSize(width:1440,height:900),viewport.minX>=190,
               viewport.width>1000,viewport.height>730,viewport.maxY<=size.height-32
-        else {print("STORE_FAIL window geometry",size,viewport);exit(8)}
+        else {print("STORE_STAGE window geometry",size,viewport);throw CocoaError(.fileReadUnknown)}
         let config=WKSnapshotConfiguration()
         config.rect=web.bounds
         config.afterScreenUpdates=true
@@ -64,8 +64,11 @@
         }
         guard ink[0]>80,ink.dropFirst().allSatisfy({$0>500}),
               let png=rgb.representation(using:.png,properties:[:])
-        else {print("STORE_FAIL incomplete window snapshot",ink);exit(8)}
+        else {print("STORE_STAGE incomplete snapshot",ink);throw CocoaError(.fileReadUnknown)}
         return png
+    }
+    func webViewWebContentProcessDidTerminate(_ view:WKWebView) {
+        print("STORE_FAIL web content process terminated");fflush(stdout);exit(13)
     }
     private var smokeStarted=false
     func webView(_ w:WKWebView,didFinish navigation:WKNavigation!) {
@@ -84,13 +87,15 @@
             func require(_ ok:Bool,_ label:String) {
                 if !ok {print("STORE_FAIL",label);fflush(stdout);exit(4)}
             }
-            @MainActor func verify(_ script:String)async throws {
-                let valid:Bool=try await withCheckedThrowingContinuation { continuation in
+            @MainActor func passes(_ script:String)async throws -> Bool {
+                try await withCheckedThrowingContinuation { continuation in
                     web.callAsyncJavaScript(script,arguments:[:],in:nil,in:.page){result in
                         continuation.resume(with:result.map{$0 as? Bool == true})
                     }
                 }
-                require(valid,stage)
+            }
+            @MainActor func verify(_ script:String)async throws {
+                require(try await passes(script),stage)
             }
             @MainActor func press(_ item:NSMenuItem) {
                 guard let action=item.action,item.isEnabled,NSApp.sendAction(action,to:item.target,from:item)
@@ -193,7 +198,7 @@
                       !paper.querySelector('.headrule img') && paper.textContent.includes('LH/GC-2026-06-016') &&
                       paper.textContent.includes($('subject').value) && sign?.getBoundingClientRect().bottom<=desk.getBoundingClientRect().bottom;
                     """#)
-                let png=try await captureLetter()
+                let png=try await captureWorkspace()
                 stage="Word export"
                 for _ in 0..<80 {
                     if export.isEnabled {break}
@@ -222,6 +227,37 @@
                 try FileManager.default.removeItem(at:Self.smokeTarget)
                 // The parent process consumes the synthetic output from its
                 // pipe directly. It never needs access to the app's container.
+                stage="optional notice snapshot"
+                do {
+                    let ready=try await passes(#"""
+                        const notice=projectDocs.blank(workForms.resident.lift);
+                        Object.assign(notice.sheet,{
+                          place:'清溪里东区3号楼',company:'园区电梯维保组',issuer:'清溪里社区服务中心',
+                          issued:'2026-06-16',workDate:'2026-06-19',start:'09:30',end:'11:30',
+                          reserve:'custom',access:'保养期间，请按大堂指引乘坐另一部电梯，预留出行时间。',
+                          item1:'检查控制柜及井道内设备。',item2:'清洁轿厢、按钮和扶手。',
+                          item3:'检查轿门开合及感应装置。',item4:'检查电梯运行及平层情况。',
+                          item5:'检查紧急呼叫和应急照明装置。',thanks:'感谢您的理解与配合。'
+                        });
+                        if(!projectUI.choose(notice.kind,notice))return false;
+                        await document.fonts.ready;
+                        for(let n=0;n<110 && (pending||!$('flash').hidden);n++)await new Promise(r=>setTimeout(r,50));
+                        const desk=$('desk'),paper=$('sheets').querySelector('.paper');
+                        desk.scrollTop=0;
+                        await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+                        return !pending && !document.querySelector('dialog[open]') && $('flash').hidden &&
+                          $('report').hidden && !$('sheets').querySelector('img') &&
+                          $('sheets').querySelectorAll('.paper').length===1 &&
+                          ['关于电梯例行保养的通知',notice.sheet.place,notice.sheet.access,notice.sheet.issuer]
+                            .every(value=>paper.textContent.includes(value)) &&
+                          paper.querySelector('[data-field="wfissued"]')?.getBoundingClientRect().bottom<=desk.getBoundingClientRect().bottom;
+                        """#)
+                    if ready {
+                        try await Task.sleep(nanoseconds:350_000_000)
+                        let notice=try await captureWorkspace()
+                        print("STORE_NOTICE",notice.base64EncodedString())
+                    } else {print("STORE_STAGE skipped incomplete notice preview")}
+                } catch {print("STORE_STAGE skipped notice snapshot",(error as NSError).code)}
                 print("STORE_PNG",png.base64EncodedString())
                 print("STORE_DOCX",bytes.base64EncodedString())
                 fflush(stdout);exit(0)

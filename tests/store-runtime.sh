@@ -44,6 +44,18 @@ def hook(old,new):
         raise SystemExit('Store fixture needs the current LetterApp entry point')
     main = main.replace(old,new)
 
+# Match the archive's normal launch via Launch Services and report only
+# synthetic test stages and error codes. Nothing is logged from a user's app.
+def stage(point, label):
+    hook(point,point+'\n        print("STORE_STAGE '+label+'");fflush(stdout)')
+stage('let app=NSApplication.shared','app')
+stage('func applicationDidFinishLaunching(_ notification: Notification) {','launched')
+stage('window.makeKeyAndOrderFront(nil)','window')
+stage('web.loadFileURL(page,allowingReadAccessTo:page)','load')
+stage('func webView(_ webView:WKWebView,didCommit navigation:WKNavigation!) {','commit')
+for method in ('didFailProvisionalNavigation','didFail'):
+    point=method+' navigation:WKNavigation!,withError error:Error) {finishStartup(false)}'
+    hook(point,point[:-1]+';print("STORE_FAIL '+method+'",(error as NSError).domain,(error as NSError).code);fflush(stdout);exit(12)}')
 # Substitute the save panel decision only. The WebKit file stream, native writer,
 # checksum, local ledger and document exporter remain the shipping code.
 hook('private lazy var transfers = NativeFiles(page)', '''private lazy var transfers = NativeFiles(page,choose:{ name,_ in
@@ -61,7 +73,7 @@ hook(main[begin:end],'''        completionHandler(false)
 (base/'main.swift').write_text(main)
 PREPARE
 swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
-  -D MAC_APP_STORE -D STORE_RUNTIME_TEST -module-cache-path "$base/cache" \
+  -D MAC_APP_STORE -D STORE_RUNTIME_TEST -module-cache-path "$RUNNER_TEMP/Store/DerivedData/ModuleCache.noindex" \
   -framework Cocoa -framework WebKit "$base/main.swift" \
   packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/NativeHelp.swift \
   packaging/NativeMedia.swift packaging/NativeFiles.swift packaging/LayoutProof.swift \
@@ -78,21 +90,24 @@ from zipfile import ZipFile
 app, base = map(Path, sys.argv[1:])
 entitlements = subprocess.check_output(['codesign','--display','--entitlements','-','--xml',app])
 assert plistlib.loads(entitlements) == plistlib.loads((base/'sandbox.plist').read_bytes())
-# A bounded subprocess receives no secrets, credentials or document paths.
+# No credentials or document paths are passed to Launch Services.
 env = {k:os.environ[k] for k in ('PATH','HOME','TMPDIR','LANG','USER','LOGNAME','__CF_USER_TEXT_ENCODING') if k in os.environ}
 try:
-    run = subprocess.run([app/'Contents/MacOS/StoreRuntime'], cwd=base, env=env, stdin=subprocess.DEVNULL,
-                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=100)
-except subprocess.TimeoutExpired as exc:
-    stages=[line for line in (exc.stdout or b'').splitlines() if line.startswith(b'STORE_STAGE ')]
+    out,err=base/'stage.log',base/'stderr.log'
+    out.touch(mode=0o600)
+    err.touch(mode=0o600)
+    run = subprocess.run(['/usr/bin/open','-n','-W','--stdout',out,'--stderr',err,app],
+                         cwd=base,env=env,stdin=subprocess.DEVNULL,timeout=95)
+except subprocess.TimeoutExpired:
+    stages=[line for line in out.read_bytes().splitlines() if line.startswith(b'STORE_STAGE ')]
     last=stages[-1].decode(errors='replace') if stages else 'startup'
     raise SystemExit(f'Store runtime timed out during {last}')
-lines = run.stdout.splitlines()
+lines=out.read_bytes().splitlines()
 for line in lines:
     if line.startswith((b'STORE_FAIL ',b'STORE_STAGE ')):
         print(line.decode(errors='replace')[:200],flush=True)
-if run.returncode:
-    raise SystemExit(f'Store runtime exited with status {run.returncode}')
+if run.returncode or any(line.startswith(b'STORE_FAIL ') for line in lines):
+    raise SystemExit(f'Store runtime check failed (launcher status {run.returncode})')
 payloads = [line.split(b' ',1)[1] for line in lines if line.startswith(b'STORE_DOCX ')]
 assert len(payloads)==1, 'Missing or duplicate native output'
 data=base64.b64decode(payloads[0],validate=True)
@@ -118,34 +133,41 @@ with ZipFile(io.BytesIO(data)) as doc:
         assert value in text, f'Synthetic letter content missing {value}'
     assert any(el.get(w+'eastAsia') for el in word.iter(w+'rFonts'))
 # Only publish the image after confirming the very same letter was exported.
-images=[line.split(b' ',1)[1] for line in lines if line.startswith(b'STORE_PNG ')]
-assert len(images)==1, 'Missing or duplicate window snapshot'
-png=base64.b64decode(images[0],validate=True)
-assert png.startswith(b'\x89PNG\r\n\x1a\n')
-offset=8
-compressed=bytearray()
-while offset<len(png):
-    length,kind=struct.unpack_from('>I4s',png,offset)
-    end=offset+8+length
-    block=png[offset+8:end]
-    assert zlib.crc32(kind+block)==struct.unpack_from('>I',png,end)[0]
-    assert kind!=b'tRNS', 'Screenshot must have no transparency'
-    if offset==8:
-        assert kind==b'IHDR' and struct.unpack('>IIBBBBB',block)==(1440,900,8,2,0,0,0), 'Expected 1440x900, RGB without alpha'
-    elif kind==b'IDAT':
-        compressed.extend(block)
-    elif kind==b'IEND':
-        assert length==0 and end+4==len(png)
-        break
-    offset=end+4
-else:
-    raise SystemExit('Incomplete window snapshot')
-assert len(zlib.decompress(compressed))==900*(1+1440*3)
 screens=Path(os.environ['RUNNER_TEMP'])/'store-screens'
 screens.mkdir(exist_ok=True)
 assert not screens.is_symlink()
-with (screens/'1-letter.png').open('xb') as output:
-    output.write(png)
-print('Store screenshot saved: 1-letter.png (1440x900 RGB)')
+def save_screen(payload,filename):
+    png=base64.b64decode(payload,validate=True)
+    assert png.startswith(b'\x89PNG\r\n\x1a\n')
+    offset=8
+    compressed=bytearray()
+    while offset<len(png):
+        length,kind=struct.unpack_from('>I4s',png,offset)
+        end=offset+8+length
+        block=png[offset+8:end]
+        assert zlib.crc32(kind+block)==struct.unpack_from('>I',png,end)[0]
+        assert kind!=b'tRNS', 'Screenshot must have no transparency'
+        if offset==8:
+            assert kind==b'IHDR' and struct.unpack('>IIBBBBB',block)==(1440,900,8,2,0,0,0), 'Expected 1440x900, RGB without alpha'
+        elif kind==b'IDAT':
+            compressed.extend(block)
+        elif kind==b'IEND':
+            assert length==0 and end+4==len(png)
+            break
+        offset=end+4
+    else:
+        raise SystemExit('Incomplete window snapshot')
+    assert len(zlib.decompress(compressed))==900*(1+1440*3)
+    with (screens/filename).open('xb') as output:
+        output.write(png)
+    print(f'Store screenshot saved: {filename} (1440x900 RGB)')
+
+images=[line.split(b' ',1)[1] for line in lines if line.startswith(b'STORE_PNG ')]
+assert len(images)==1, 'Missing or duplicate window snapshot'
+save_screen(images[0],'1-letter.png')
+notices=[line.split(b' ',1)[1] for line in lines if line.startswith(b'STORE_NOTICE ')]
+if notices:
+    assert len(notices)==1, 'Duplicate notice snapshot'
+    save_screen(notices[0],'2-notice.png')
 print('Store runtime passed: sandbox, AppKit, local information windows, PDF/JSON controls, DOCX and saved ledger.')
 CHECK

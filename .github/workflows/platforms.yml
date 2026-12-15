@@ -85,11 +85,12 @@ jobs:
           app="$target/LetterStore.xcarchive/Products/Applications/工作联系函助手.app"
           echo "STORE_APP=$app" >> "$GITHUB_ENV"
           python3 -B tests/store-preflight.py "$app"
-      - name: Open the actual archive, verify termination and test the sandbox runtime
-        run: |
-          set -eo pipefail
-          bash tests/store-launch.sh "$STORE_APP"
-          bash tests/store-runtime.sh "$STORE_APP"
+      - name: Open the actual archive and verify termination
+        timeout-minutes: 3
+        run: bash tests/store-launch.sh "$STORE_APP"
+      - name: Check editor, help, document export and ledger in a fresh sandbox
+        timeout-minutes: 5
+        run: bash tests/store-runtime.sh "$STORE_APP"
       - name: Save validation evidence only
         if: success()
         run: |
