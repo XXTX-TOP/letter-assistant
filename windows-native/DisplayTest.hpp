@@ -97,15 +97,16 @@ static void testWorkers(Engine& model){
     LayoutWorker worker;
     DraftWriter writes;
     auto file=std::filesystem::current_path()/L"synthetic-draft.json";
+    auto target=std::make_shared<storage::DraftTarget>(file,file.parent_path());
     model.call("init",samples[0].kind);
     model.call("set",samples[0].fields);
     auto first=model.snapshot();
     if(first!=model.snapshot())throw std::runtime_error("Snapshot not reused");
-    worker.submit(window.hwnd,1,first);writes.submit(window.hwnd,file,first);
+    worker.submit(window.hwnd,1,first);writes.submit(window.hwnd,target,first);
     model.call("set","{\"subject\":\"最后的测试标题\"}");
     auto last=model.snapshot();
     if(first==last||*last==*first||model.call("reviewName")!="最后的测试标题")throw std::runtime_error("Stale title or snapshot");
-    worker.submit(window.hwnd,2,last);writes.submit(window.hwnd,file,last);
+    worker.submit(window.hwnd,2,last);writes.submit(window.hwnd,target,last);
     auto saved=writes.take(true);
     if(!saved||!saved->error.empty()||saved->draft!=last||storage::read(file)!=*last)throw std::runtime_error("Stale draft written");
     std::optional<LayoutResult> result;

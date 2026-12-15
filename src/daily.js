@@ -275,9 +275,25 @@ const dailyReport=(()=>{
   return new Date(Date.parse(iso)+86400000).toISOString().slice(0,10);
  };
  const rollFields=[['total','added','累计问题'],['closed','passed','累计正式销项'],['urgentClosed','urgentToday','加急累计销项']];
- function nextDay(q,iso,carryFirms=false,carryDetails=false){
+ function carryYear(q,today){
+  if(q.previous)return plusDay(q.previous.date).slice(0,4);
+  // Unlinked reports print no year. On January 1 the previous day
+  // belongs to the previous year. The preview still requires confirmation.
+  const yesterday=new Date(Date.parse(today)-86400000).toISOString().slice(0,10);
+  return (+q.month===+yesterday.slice(5,7)&&+q.day===+yesterday.slice(8)?yesterday:today).slice(0,4);
+ }
+ function carryDate(q,iso){
   const date=plusDay(iso);
   check(q.project.trim()&&Number(q.month)===Number(iso.slice(5,7))&&Number(q.day)===Number(iso.slice(8)),'请先核对本稿的项目、月份和日期。');
+  if(q.previous){
+   const expected=plusDay(q.previous.date);
+   check(q.project.trim()===q.previous.project&&iso===expected,
+    '本稿应为“'+q.previous.project+'”的 '+expected+' 日报。项目或日期不连续，请核对或解除关联后再沿用。');
+  }
+  return date;
+ }
+ function nextDay(q,iso,carryFirms=false,carryDetails=false){
+  const date=carryDate(q,iso);
   for(const [,a,b] of balances)check(!present(q[a])||!present(q[b])||+q[a]>=+q[b],'上日数据存在负差额，请核对后再沿用。');
   const next=blank(),previous={date:iso,project:q.project.trim()};
   for(const k of previousKeys)next[k]=previous[k]=q[k];
@@ -323,7 +339,10 @@ const dailyReport=(()=>{
    return (n>0?'+':'')+n;
   };
   const last=calculate({...prior});
-  return '较 '+prior.date+'　累计问题 '+delta('total',prior.total)+' 条，销项 '+delta('closed',prior.closed)+' 条，未销项 '+delta('open',last.open)+' 条，整户销项 '+delta('full',prior.full)+' 户。';
+  const lines=['较 '+prior.date+'　累计问题 '+delta('total',prior.total)+' 条，销项 '+delta('closed',prior.closed)+' 条，未销项 '+delta('open',last.open)+' 条，整户销项 '+delta('full',prior.full)+' 户。'];
+  if(hasSales(last)||hasSales(q))lines.push('已售未销项 '+delta('soldOpen',last.soldOpen)+' 条，未售未销项 '+delta('unsoldOpen',last.unsoldOpen)+' 条。');
+  if(hasUrgent(last)||hasUrgent(q))lines.push('加急未销项 '+delta('urgentOpen',last.urgentOpen)+' 条，加急未整户销项 '+delta('urgentPartial',last.urgentPartial)+' 户。');
+  return lines.join('\n');
  }
  const title=q=>show(q.project,8)+'｜'+show(q.month)+'月'+show(q.day)+'日'+suffix;
  const fill=(s,obj)=>s.replace(/\{(\w+)\}/g,(_,k)=>k==='rate'?rate(obj)||'____%':k.endsWith('Rate')?obj[k]||'____%':show(obj[k]));
@@ -702,6 +721,6 @@ const dailyReport=(()=>{
   if(imported&&imported!==q.rate&&parseFloat(imported)!==parseFloat(q.rate))q.sourceRate=imported;
   return {...d,title:title(q),daily:q};
  }
- return {kind,sections,urgentProgress,blank,ratios,sales,salesInput,salesNames,salesSum,tally,workGrid,isWorkGrid,tableReport,workRate,workStats,parseWork,urgentUnit,trade,trades,missingTrades,unitStats,parseDetails,tradeTitle,label,maxRows,comparison,difference,plusDay,nextDay,balances,calculate,firm,issue,limits,digits,valid,normalize,title,rate,write,plain,reconcile,parse,isTitle};
+ return {kind,sections,urgentProgress,blank,ratios,sales,salesInput,salesNames,salesSum,tally,workGrid,isWorkGrid,tableReport,workRate,workStats,parseWork,urgentUnit,trade,trades,missingTrades,unitStats,parseDetails,tradeTitle,label,maxRows,comparison,difference,plusDay,carryYear,carryDate,nextDay,balances,calculate,firm,issue,limits,digits,valid,normalize,title,rate,write,plain,reconcile,parse,isTitle};
 })();
 if(typeof module!=='undefined')module.exports=dailyReport;

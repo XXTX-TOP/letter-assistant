@@ -100,3 +100,19 @@ body:not(.reading) .original{display:none}
 #wordPaper img.swappedPhoto{outline:3px solid #438775;outline-offset:2px}
 .photoPair{display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:14px}
 .photoPair img{display:block;margin-top:6px;width:100%;height:min(32vh,260px);object-fit:contain;background:var(--subtle)}
+#wordCompare[hidden]{display:none}
+#wordCompare{color:var(--wine);font-size:13px;margin-right:12px;font-weight:600}
+#changeReview[open]{width:min(830px,95vw)}
+#changeReview #changeRows{padding:0;margin:0 0 12px;max-height:54vh;overflow:auto;list-style:none;overscroll-behavior:contain}
+#changeRows li{border-top:1px solid var(--line);padding:10px 0}
+.changeBar{display:flex;align-items:center;gap:9px;font-size:13px}
+.changeBar strong{flex:1;min-width:0;overflow-wrap:anywhere}
+.changeBar .link{flex:none;font-size:13px}
+.changePair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;font-size:14px}
+.changePair small{display:block;color:var(--sub);margin:4px 0}
+.changeValue{padding:8px 10px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;max-height:25vh;overflow:auto;background:#fff;color:#222;border:1px solid var(--line);border-radius:6px}
+.changeValue mark{background:#ffe7c4;color:#5c3706}
+.changePair>div+div mark{background:#cdeedf;color:#164932}
+.changeValue img{display:block;object-fit:contain;width:100%;height:min(21vh,180px)}
+#changeRange{font-size:13px}
+@media(max-width:580px){.changePair{grid-template-columns:1fr}.changeBar{flex-wrap:wrap}.changeBar strong{flex-basis:100%}}

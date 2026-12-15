@@ -64,7 +64,7 @@ public:
 // One pending immutable revision is sufficient. Exiting, opening a different
 // document and switching templates drain this writer before reusing its path.
 class DraftWriter {
-    struct Task {HWND win;Path path;DraftSnapshot draft;};
+    struct Task {HWND win;std::shared_ptr<storage::DraftTarget> target;DraftSnapshot draft;};
 public:
     struct Result {DraftSnapshot draft;Text error;};
 private:
@@ -82,7 +82,7 @@ private:
             auto item=std::move(*next);next.reset();writing=true;
             lock.unlock();
             Result done{item.draft,{}};
-            try{storage::put(item.path,*item.draft);}
+            try{item.target->save(*item.draft);}
             catch(const std::exception& e){done.error=wide(e.what());}
             lock.lock();writing=false;
             if(!next){
@@ -93,10 +93,10 @@ private:
         }
     }
 public:
-    void submit(HWND target,const Path& path,DraftSnapshot draft){
+    void submit(HWND win,std::shared_ptr<storage::DraftTarget> target,DraftSnapshot draft){
         std::lock_guard lock(mutex);
         if(!worker.joinable())worker=std::thread([this]{run();});
-        next=Task{target,path,std::move(draft)};result.reset();changed.notify_all();
+        next=Task{win,std::move(target),std::move(draft)};result.reset();changed.notify_all();
     }
     std::optional<Result> take(bool wait){
         std::unique_lock lock(mutex);

@@ -65,6 +65,17 @@ assert.throws(()=>api.parse(units.replace('2单元101室','2单元待核室'),pr
 assert.equal(daily.unitStats([{room:'1-2-待核',count:'1',pending:'门窗'}]).total,'');
 const carry=daily.nextDay({...unitDaily,project,month:'12',day:'31'},'2026-12-31');
 assert.deepEqual([carry.month,carry.day,carry.urgentFull,carry.waiting,carry.urgentToday,carry.workRates.length],['1','1','1','','',3]);
+assert.equal(daily.carryYear({...unitDaily,month:'12',day:'31'},'2027-01-01'),'2026');
+assert.equal(daily.carryYear(carry,'2029-06-15'),'2027');
+const beforeCarry=JSON.stringify(carry);
+assert.throws(()=>daily.nextDay({...carry,project:'项目乙'},'2027-01-01'),/不连续/);
+assert.throws(()=>daily.nextDay(carry,'2026-01-01'),/不连续/);
+assert.throws(()=>daily.nextDay({...carry,day:'2'},'2027-01-02'),/不连续/);
+assert.equal(daily.nextDay(carry,'2027-01-01').previous.date,'2027-01-01');
+assert.equal(JSON.stringify(carry),beforeCarry);
+const delta=daily.difference(daily.calculate({...carry,soldClosed:'2',unsoldClosed:'',urgentFull:'2'}));
+assert.match(delta,/已售未销项 -1 条，未售未销项 待核 条/);
+assert.match(delta,/加急未销项 0 条，加急未整户销项 -1 户/);
 const impossible=daily.reconcile({...daily.blank(),total:'10',closed:'9',waiting:'3',homes:'1',full:'1',
  urgentHomes:'1',urgentFull:'1',urgentTotal:'2',urgentClosed:'1',workRates:[{company:'甲',trade:'强电',total:'5',closed:'0'}]}).notes.join('');
 for(const msg of ['状态合计超过','涉及户全部计为','加急户全部计为','未销项超过总体'])assert.ok(impossible.includes(msg));

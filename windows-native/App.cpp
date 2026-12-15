@@ -35,6 +35,9 @@ class Workspace {
     Text lastPeerStatus;
     LayoutWorker layout;
     DraftWriter drafts;
+    using Target=std::shared_ptr<storage::DraftTarget>;
+    Target draftTarget;
+    Text parallelHint;
     Text lastKind;
     Exports exports;
     Path root;
@@ -50,7 +53,7 @@ class Workspace {
     int hot=-1,formWidth=450;
     int px(int x)const{return ui.px(x);}
     HWND get(int id)const{return GetDlgItem(win,id);}
-    void status(const Text& label){SetWindowTextW(get(STATUS),label.c_str());}
+    void status(const Text& label){SetWindowTextW(get(STATUS),(parallelHint+label).c_str());}
     void alert(const Text& msg){
         if(checkMode){storage::put(root/L"failure.txt",utf8(msg));PostQuitMessage(2);}
         else MessageBoxW(win,msg.c_str(),L"项目文书助手",MB_ICONWARNING|MB_OK);
@@ -214,11 +217,12 @@ class Workspace {
         }
     }
     bool takePeerDraft(const Text& dest,const std::string& draft,bool first){
-        if(first){saveLast();keepPrevious(dest);}
+        Target next;
+        if(first){saveLast();next=targetFor(dest);keepPrevious(dest);}
         else if(dest!=kind)throw std::runtime_error("文种不符，请重新加入。");
         KillTimer(win,LAYOUT_TIMER);
         model.call("load",draft);
-        if(first){populate();canvas.scroll.offset=0;}
+        if(first){useTarget(std::move(next));populate();canvas.scroll.offset=0;}
         else patchForm();
         unsaved=true;SetTimer(win,DRAFT_TIMER,850,nullptr);
         try{preview();}
@@ -441,6 +445,12 @@ class Workspace {
         restoring=false;
     }
     Path autoPath(const Text& name)const{return root/L"Drafts"/(storage::safeName(name)+L".json");}
+    Target targetFor(const Text& name)const{
+        return std::make_shared<storage::DraftTarget>(autoPath(name),root/L"History");
+    }
+    void useTarget(Target next){
+        draftTarget=std::move(next);parallelHint.clear();
+    }
     void flush(){
         const int embed=IsDlgButtonChecked(win,EMBED);
         if(flushedEmbed==embed&&std::none_of(fields.begin(),fields.end(),[](const Field& f){return f.changed;}))return;
@@ -462,7 +472,11 @@ class Workspace {
     }
     void saved(){
         rememberKind();unsaved=false;
-        if(!exports.busy())status(L"草稿已自动保存    "+canvas.book.status);
+        const auto& copy=draftTarget->copy();
+        if(!copy.empty()){
+            parallelHint=L"主稿已变化，本窗口另存到“历史草稿文件夹”    ";
+            status(copy.filename().wstring());
+        }else if(!exports.busy())status(L"草稿已自动保存    "+canvas.book.status);
     }
     void onDraft(){
         auto done=drafts.take(false);
@@ -480,11 +494,12 @@ class Workspace {
         if(!unsaved||kind.empty())return;
         flush();
         auto snapshot=model.snapshot();
-        if(background){drafts.submit(win,autoPath(kind),std::move(snapshot));return;}
+        if(!draftTarget)throw std::runtime_error("未确定本机草稿位置，请另存副本。");
+        if(background){drafts.submit(win,draftTarget,std::move(snapshot));return;}
         // Drain once before the UI can load another document or exit. Retry
         // a failed autosave synchronously and surface any error to the user.
         auto prior=drafts.take(true);
-        if(!prior||prior->draft!=snapshot||!prior->error.empty())storage::put(autoPath(kind),*snapshot);
+        if(!prior||prior->draft!=snapshot||!prior->error.empty())draftTarget->save(*snapshot);
         saved();
     }
     Path historyPath(const Text& docKind)const{
@@ -499,12 +514,16 @@ class Workspace {
     void chooseKind(const Text& choice,bool fresh){
         if(room.active())throw std::runtime_error("请先结束协作，再切换文稿。");
         KillTimer(win,LAYOUT_TIMER);saveLast();
+        auto next=targetFor(choice);
         if(fresh)keepPrevious(choice);
         auto file=autoPath(choice);
         bool existed=!fresh&&std::filesystem::exists(file);
         Text info;
         if(existed){
-            try{model.call("load",storage::read(file));}
+            try{
+                model.call("load",storage::read(file));
+                if(model.commands.at(0).at(1)!=choice)throw std::runtime_error("自动草稿文种不符。");
+            }
             catch(const std::exception&){
                 keepPrevious(choice);
                 info=L"上份草稿无法打开，原件已保留在 History 文件夹。";
@@ -512,7 +531,7 @@ class Workspace {
             }
         }
         if(!existed)model.call("init",utf8(choice));
-        populate();unsaved=fresh;
+        useTarget(std::move(next));populate();unsaved=fresh;
         rememberKind();
         if(fresh)saveLast();
         canvas.scroll.offset=0;
@@ -522,14 +541,19 @@ class Workspace {
     }
     void loadDraft(const Path& file){
         saveLast();
+        std::optional<storage::State> original;
+        std::error_code error;
+        if(std::filesystem::equivalent(file.parent_path(),root/L"Drafts",error))original.emplace(file);
         const bool namedTemplate=storage::isTemplateFile(file);
         std::string raw=namedTemplate?storage::read(file,2*1024*1024):storage::read(file);
         Engine verify;
         const bool fromTemplate=verify.call(namedTemplate?"loadTemplate":"load",raw)=="preset";
         const Text dest=verify.commands.at(0).at(1);
+        auto next=targetFor(dest);
+        if(original&&!original->same(storage::State(file)))throw std::runtime_error("草稿在打开时发生变化，请重新选择。");
         if(autoPath(dest)!=file)keepPrevious(dest);
         model.call("load",raw);
-        populate();unsaved=true;saveLast();
+        useTarget(std::move(next));populate();unsaved=true;saveLast();
         canvas.scroll.offset=0;
         preview();
         status(fromTemplate?L"已从模板新建草稿。原模板保持不变，请核对项目和落款。":
@@ -673,16 +697,20 @@ class Workspace {
         case SAVE_DOC:{
             flush();
             const auto source=model.snapshot();
-            auto path=storage::choose(win,true,storage::safeName(kind)+L" 草稿.json",L"json",DRAFT_TYPE);
+            auto path=storage::choose(win,true,storage::safeName(kind)+L" 草稿.json",L"json",DRAFT_TYPE,{},false);
             if(!path.empty()){
                 if(_wcsicmp(path.extension().c_str(),L".json")!=0)throw std::runtime_error("请保存为 .json 草稿。");
                 if(storage::isTemplateFile(path))throw std::runtime_error("草稿不能覆盖模板，请另选 .json 文件名。");
                 storage::checkUserPath(root,path);
+                // The confirmation can dispatch peer edits. Bind the decision
+                // to this exact file and never replace it with a stale draft.
+                const storage::State before(path);
+                if(before.exists&&MessageBoxW(win,(L"确认替换已存在的草稿？\n"+path.wstring()).c_str(),
+                    L"另存草稿",MB_YESNO|MB_DEFBUTTON2|MB_ICONWARNING)!=IDYES)break;
                 const bool changed=source!=model.snapshot();
-                std::error_code error;
-                if(changed&&std::filesystem::equivalent(path,autoPath(kind),error))
-                    throw std::runtime_error("本机草稿已有更新，请另选文件名保存副本。");
-                storage::put(path,*source);
+                if(changed&&before.exists)
+                    throw std::runtime_error("当前文稿已有更新，未覆盖原草稿。请核对后重新另存。");
+                storage::atomic(path,source->data(),source->size(),before);
                 status((changed?L"已另存打开对话框时的版本，当前文稿有更新    ":L"草稿已另存    ")+path.filename().wstring());
             }
             break;
@@ -739,7 +767,9 @@ class Workspace {
                     model.call("ledgerCancel");break;
                 }
                 // The original draft is durable before the reviewed totals replace it.
-                saveLast();keepPrevious(kind);
+                saveLast();
+                if(draftTarget->copy().empty())keepPrevious(kind);
+                else storage::put(historyPath(kind),*model.snapshot());
                 model.call("ledgerApply");
             }else{
                 if(cmd.rfind(L"paste:",0)==0)cmd+=L"\n"+reportClipboard();
@@ -1011,6 +1041,22 @@ class Workspace {
         chooseKind(L"工作联系函",false);sync();
         if(contents(field(L"seq"))!=L"016"||model.call("draft").find("C00000")==std::string::npos)
             throw std::runtime_error("Draft restore failure");
+        // Simulate a different window publishing after this one restored.
+        // Background autosave and exit drain must agree on one conflict copy.
+        const auto primaryFile=autoPath(kind);
+        auto other=targetFor(kind);
+        other->save(initial);
+        fill(L"subject",L"并行窗口第一版");saveLast(true);saveLast();
+        const auto branch=draftTarget->copy();
+        if(branch.empty()||parallelHint.empty()||storage::read(primaryFile)!=initial||
+           storage::read(branch).find("并行窗口第一版")==std::string::npos)
+            throw std::runtime_error("Another editor's draft was overwritten");
+        fill(L"subject",L"并行窗口最终版");saveLast();
+        if(draftTarget->copy()!=branch||storage::read(branch).find("并行窗口最终版")==std::string::npos)
+            throw std::runtime_error("Conflict copy did not track the latest edit");
+        chooseKind(L"工作联系函",false);
+        if(!parallelHint.empty()||storage::read(primaryFile)!=initial||contents(field(L"seq"))!=L"016")
+            throw std::runtime_error("An alternate save leaked into the main draft");
         storage::put(root/L"success.txt","Native UI, peer controls, stable remote updates, marks, worker export, archive, daily, switch and restore verified.");
         PostQuitMessage(0);
     }
