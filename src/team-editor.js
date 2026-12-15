@@ -46,7 +46,12 @@ function makeTeamEditor({changedDoc,get,openDraft}){
   toolbar.className='dailyActions';parts.append(toolbar);
   button(toolbar,'日期填今天',()=>{
    const [,m,d]=letterTools.today().split('-');
-   title.value=+m+'月'+(+d)+'日｜'+title.value.replace(/^[\d_]+月[\d_]+日[｜|]/,'');
+   const prior=/^(\d+)月(\d+)日[｜|]/.exec(title.value.normalize('NFKC'));
+   if(!plan&&prior&&(+prior[1]!==+m||+prior[2]!==+d)){
+    const filled=q.summary.trim()||q.rows.some(row=>api.keys.some(k=>k!=='plan'&&row[k].trim()));
+    if(filled&&!confirm('只将日期从'+prior[1]+'月'+prior[2]+'日改为'+(+m)+'月'+(+d)+'日，保留已填的完成情况、未完点位、异常、证据和汇总。若需清空旧进度，请取消并选择“沿用人员另起一份”。确认只改日期？'))return;
+   }
+   title.value=+m+'月'+(+d)+'日｜'+title.value.replace(/^[\d０-９_＿]+月[\d０-９_＿]+日[｜|]/,'');
    title.dispatchEvent(new Event('input',{bubbles:true}));
   },'teamToday');
   if(plan)button(toolbar,'按分工生成工作日报',()=>{

@@ -210,7 +210,9 @@ const dispatchRules=(()=>{
    }
    if(!q&&!p&&!u)return true;
    const index=keys(r,cache);
-   if(p&&!index.project.includes(p)||u&&!roomMatches(index.room,u))return false;
+   // A project filter also scopes the backup of snapshots and photos.
+   // Keep partial matches in the independent keyword search only.
+   if(p&&index.project!==p||u&&!roomMatches(index.room,u))return false;
    if(!q)return true;
    if(!index.text)index.text=[r.title,r.number,r.project,r.kind,r.room,r.recipient,r.channel,r.issuer,r.name,r.sender,r.sha].map(projectKey);
    return index.text.some(x=>x.includes(q));

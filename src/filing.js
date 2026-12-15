@@ -166,18 +166,19 @@ const filing=(()=>{
   ensure(photos.length===position,'文稿照片数量不符。');
   return d?.format===projectDocs.format?projectDocs.normalize(d):validDraft(d);
  }
- // Compare the original entries, never the corrected registration or the
- // open editor. Keep photographs as digests instead of expanding data URLs.
+ // Dispatch can replace the addressee with the person who received the
+ // document. Only the original entry identifies the saved draft and family.
+ async function original(id){
+  const [current,start]=await Promise.all([read('rows',id),read('log',[id,0])]);
+  const row=start?.original;
+  ensure(row&&current&&row.id===id&&row.sha&&Array.isArray(row.photos)&&
+   ['id','family','version','kind','sha','draft','output','stamp'].every(k=>row[k]===current[k])&&
+   JSON.stringify(row.photos)===JSON.stringify(current.photos),'缺少完整的归档记录。请刷新台账或核对备份。');
+  return row;
+ }
+ // Keep photographs as digests instead of expanding data URLs.
  async function compareVersions(first,second,allowSeparate=false){
   const missing='缺少完整的归档记录，无法比较。请刷新台账或核对备份。';
-  const original=async id=>{
-   const [current,start]=await Promise.all([read('rows',id),read('log',[id,0])]);
-   const row=start?.original;
-   ensure(row&&current&&row.id===id&&row.sha&&Array.isArray(row.photos)&&
-    ['id','family','version','kind','sha','draft','output','stamp'].every(k=>row[k]===current[k])&&
-    JSON.stringify(row.photos)===JSON.stringify(current.photos),missing);
-   return row;
-  };
   const a=await original(first),b=await original(second);
   const relation=archiveVersionDiff.relation(a,b);
   ensure(relation==='family'||allowSeparate&&relation==='possible','原始项目、房号或文书信息无法对应，无法比较这两份归档。');
@@ -419,7 +420,7 @@ const filing=(()=>{
   ensure(rules.str(meta.kind)&&rules.str(meta.title),'请填写文种和标题。');
   return commit({meta:clean,name:'',output:'历史补录',family:uuid()},null,'manual');
  }
- return {summary,history,read,checked,compareVersions,digest,photoDigest,draft,prepare,reset,resume,capture,saved,message,copyMessage,beginPDF,pdfData,receivePDF,finishPDF,manual,append,
+ return {summary,history,read,checked,original,compareVersions,digest,photoDigest,draft,prepare,reset,resume,capture,saved,message,copyMessage,beginPDF,pdfData,receivePDF,finishPDF,manual,append,
    transaction,snapshot,unpack,url,reusable,putVerified,dbName,stores,updateSignal,failures,retry,flush:()=>serial,
    get nativeSave(){return nativeSave()},
    get printing(){return !!activePDF},

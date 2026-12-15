@@ -38,9 +38,9 @@ const dispatchHub=(()=>{
    <button data-scope="notice">通知与公告</button><button data-scope="rect">装修整改</button>
    <button data-scope="today">今日跟进</button><button data-scope="pending">待跟进</button><button data-scope="late">逾期</button></nav>
    <div class="archiveFilters">
-    <input id="archiveSearch" type="search" aria-label="搜索标题、编号、单位" placeholder="搜索标题、编号、单位">
+    <input id="archiveSearch" type="search" aria-label="搜索项目、标题、编号、单位" placeholder="搜索项目、标题、编号、单位">
     <select id="archiveKind" aria-label="文种"></select>
-    <input id="archiveProject" aria-label="项目" placeholder="全部项目" list="archiveProjects"><datalist id="archiveProjects"></datalist>
+    <input id="archiveProject" aria-label="项目" placeholder="项目全名" list="archiveProjects" title="按项目全名筛选。查找项目名称中的部分文字，请使用左侧搜索框。"><datalist id="archiveProjects"></datalist>
     <input id="archiveRoom" aria-label="房号" placeholder="房号或楼栋" title="输入完整房号如 5-704，输入 5栋 查整栋，模糊匹配请用关键词搜索">
     <input id="archiveSender" placeholder="发出经办人" aria-label="发出经办人（全名）" title="按登记发出时的经办人全名筛选" list="archiveSenders"><datalist id="archiveSenders"></datalist>
     <select id="archiveState" aria-label="状态"></select>
@@ -70,10 +70,17 @@ const dispatchHub=(()=>{
   };
   $('archiveClear').onclick=()=>{if(discard()){clear();render(true)}};
   $('archiveClose').onclick=close;
-  $('archiveBackup').onclick=()=>{if(discard())backupUI.open(pane,filtered.map(r=>r.id))};
+  // Some input methods commit on blur without a final non-composing
+  // input event. Reconcile the visible selection before either export.
+  const syncScope=()=>{if(fields.some(k=>lastFilter[k]!==$('archive'+k).value))render()};
+  $('archiveBackup').onclick=()=>{
+   if(!discard())return;
+   syncScope();backupUI.open(pane,filtered.map(r=>r.id),$('archiveProject').value.trim());
+  };
   $('archiveReload').onclick=()=>{if(discard())refresh()};
   $('archiveManual').onclick=()=>{if(discard())form(null)};
   $('archiveExport').onclick=async()=>{
+   syncScope();
    if(!filtered.length)return message('当前筛选没有可导出的记录。',true);
    const follow=section==='today',count=filtered.length;
    const file=new Blob([follow?R.followCsv(filtered,viewDay):R.csv(filtered,viewDay)],{type:'text/csv;charset=utf-8'});
@@ -88,7 +95,8 @@ const dispatchHub=(()=>{
   };
   for(const btn of pane.querySelectorAll('[data-scope]'))btn.onclick=()=>{
    if(!discard())return;
-   section=btn.dataset.scope;clear();render(true);
+   const project=$('archiveProject').value;
+   section=btn.dataset.scope;clear();$('archiveProject').value=project;render(true);
   };
   document.addEventListener('filingchange',()=>{if(!pane.hidden&&!editing)refresh()});
   document.dispatchEvent(new CustomEvent('registerready'));
@@ -243,11 +251,11 @@ const dispatchHub=(()=>{
  }
  async function restoreDraft(r){
   if(document.body.classList.contains('reading'))return message('请先退出原 Word 编辑，保留需要的修订副本。',true);
-  const d=await archive.draft(r);
-  if(!ready())return;
+  const original=await archive.original(r.id),d=await archive.draft(original);
+  if(viewing!==r||pane.hidden||!ready())return;
   if(d.format===projectDocs.format){if(!projectUI.openDraft(d))return}
   else{if(!canReplace()||!projectUI.choose('工作联系函'))return;restore(d);revision++;remember()}
-  archive.resume(r);close();notify('已从归档恢复可编辑副本。原成品保持不变。');
+  archive.resume(original);close();notify('已从归档恢复可编辑副本。原成品保持不变。');
  }
  function comparePanel(r,versions){
   const box=el('details','archiveCompare'),title=el('summary','','比较归档版本');

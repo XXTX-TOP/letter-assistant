@@ -9,7 +9,12 @@ const archiveVersionDiff=(()=>{
   if(!a?.id||!b?.id||a.id===b.id||!a.sha||!b.sha||a.mode==='manual'||b.mode==='manual'||a.kind!==b.kind)return '';
   const project=R.projectKey(a.project),room=R.unit(a.room);
   if(project!==R.projectKey(b.project)||room!==R.unit(b.room))return '';
-  if(a.family&&a.family===b.family)return 'family';
+  const family=a.family&&a.family===b.family;
+  // A live dispatch row may name the receiving agent. Compare the immutable
+  // recipients again when the user opens a pair, including older families.
+  if(key(a.recipient)&&key(b.recipient)&&!same(a.recipient,b.recipient)&&
+   (!family||!a.events&&!b.events))return '';
+  if(family)return 'family';
   // Date and number are part of the archive identity. A separate family
   // is only a suggestion, never an inferred merge or a dispatch event.
   if((room&&(!known(room)||!known(project)))||(project&&!known(project)))return '';

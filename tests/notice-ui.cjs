@@ -189,6 +189,21 @@ const fs=require('node:fs/promises'),os=require('node:os');
   await p.fill('#team-pending1','尚未实测，待核。');
   assert.match(await p.innerText('#teamStatus'),/待反馈 1 人/);
   await open(await data());assert.equal(await p.inputValue('#team-pending1'),'尚未实测，待核。');
+  const dayGuard=await p.evaluate(()=>{
+   const today=letterTools.today,ask=window.confirm,prompts=[];
+   try{
+    letterTools.today=()=>'2026-11-27';
+    window.confirm=s=>{prompts.push(s);return prompts.length>1};
+    const before=projectUI.get();
+    $('teamToday').click();const cancelled=projectUI.get();
+    $('teamToday').click();$('teamToday').click();
+    return {prompts,before,cancelled,after:projectUI.get()};
+   }finally{letterTools.today=today;window.confirm=ask}
+  });
+  assert.deepEqual(dayGuard.cancelled,dayGuard.before);
+  assert.equal(dayGuard.prompts.length,2);assert.match(dayGuard.prompts[0],/保留.*证据/);
+  assert.equal(dayGuard.after.title,'11月27日｜示例工程组工作日报');
+  assert.equal(dayGuard.after.body,dayGuard.before.body);
   await shot('team');console.log('Assignment reorder and plan to work report with no assumed outcomes passed.');
   await choose('每周电梯安全排查报告');
   assert.equal(await p.inputValue('[data-sheet=evaluation]'),'');
