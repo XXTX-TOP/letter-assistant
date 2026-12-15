@@ -17,7 +17,7 @@ import (
 )
 
 func (s *session) invitesOnly() bool {
-	if s.overlay {
+	if s.internet || s.overlay {
 		return true
 	}
 	for _, b := range s.networks {
@@ -32,6 +32,7 @@ func (s *session) status() {
 	s.notified = false
 	rooms, pending, problems := []event{}, []event{}, []event{}
 	sent, received := s.bytesOut, s.bytesIn
+	awaitingPeer := false
 	if s.mode == "browse" {
 		for key, i := range s.invitations {
 			rooms = append(rooms, event{"key": key, "code": visibleCode(i.room)})
@@ -39,6 +40,9 @@ func (s *session) status() {
 		sort.Slice(rooms, func(i, j int) bool { return rooms[i]["key"].(string) < rooms[j]["key"].(string) })
 	}
 	for _, p := range s.links {
+		if s.internet && s.me.Host && p.approveLocal && !p.active.Load() {
+			awaitingPeer = true
+		}
 		if !p.active.Load() && !p.approveLocal {
 			pending = append(pending, event{"key": p.id, "code": p.code, "peer": p.peer})
 		}
@@ -54,6 +58,8 @@ func (s *session) status() {
 		phase = "offline"
 	} else if len(pending) > 0 {
 		phase = "confirm"
+	} else if awaitingPeer {
+		phase = "waiting"
 	} else if s.mode == "guest" {
 		switch {
 		case s.activeHost() != nil:
@@ -73,16 +79,27 @@ func (s *session) status() {
 	if s.working != nil {
 		doc = s.working.kind
 	}
-	s.emit(event{"event": "status", "mode": s.mode, "phase": phase, "self": self, "people": persons, "pending": pending,
+	state := event{"event": "status", "mode": s.mode, "phase": phase, "self": self, "people": persons, "pending": pending,
 		"invite": s.shareCode(), "inviteOnly": s.invitesOnly(), "overlay": s.overlay, "rooms": rooms, "room": visibleCode(s.room), "kind": doc, "rev": s.rev,
 		"dirty": s.working != nil && (!same(s.working, s.confirmed) || s.inFlight != nil), "conflicts": problems, "choiceKey": s.conflictKey,
-		"in": received, "out": sent, "serial": s.serial})
+		"in": received, "out": sent, "serial": s.serial}
+	if s.internet {
+		state["internet"] = true
+		if x := s.exchange; x != nil {
+			state["exchange"] = x.step
+			state["exchangeCode"] = x.code
+		}
+	}
+	s.emit(state)
 }
 func (s *session) do(c command) error {
 	switch c.Cmd {
 	case "fetch":
 		return s.fetch(c)
 	case "direct":
+		if s.internet {
+			return s.internetCode(c.Code)
+		}
 		return s.directJoin(c.Code)
 	case "join":
 		return s.join(c.Key)
@@ -141,6 +158,9 @@ func (s *session) do(c command) error {
 	case "status":
 		s.status()
 	case "refresh":
+		if s.internet {
+			return s.newOffer()
+		}
 		s.refreshNetworks(primaryNetworks(s.overlay), true)
 	default:
 		return errProtocol
@@ -154,8 +174,12 @@ func (s *session) loop(commands <-chan command) {
 	var flush <-chan time.Time
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
-	scan := time.NewTicker(15 * time.Second)
-	defer scan.Stop()
+	var networkChanges <-chan time.Time
+	if !s.internet {
+		scan := time.NewTicker(15 * time.Second)
+		defer scan.Stop()
+		networkChanges = scan.C
+	}
 	s.status()
 	for {
 		select {
@@ -179,6 +203,8 @@ func (s *session) loop(commands <-chan command) {
 			if s.notified {
 				s.status()
 			}
+		case m := <-s.internetEvents:
+			s.internetProgress(m)
 		case p := <-s.joined:
 			s.admit(p)
 		case item := <-s.inbox:
@@ -192,7 +218,7 @@ func (s *session) loop(commands <-chan command) {
 		case now := <-tick.C:
 			s.tick(now)
 			continue
-		case <-scan.C:
+		case <-networkChanges:
 			s.refreshNetworks(primaryNetworks(s.overlay), false)
 		}
 		if flush == nil {
@@ -244,7 +270,7 @@ func run(folder string, in io.Reader, out io.Writer) {
 	defer s.close()
 	if e = s.begin(first); e == nil {
 		if e = s.seed(lines); e == nil {
-			e = s.connectNetwork(primaryNetworks(s.overlay))
+			e = s.startNetwork()
 		}
 	}
 	if e != nil {
@@ -255,6 +281,12 @@ func run(folder string, in io.Reader, out io.Writer) {
 	emit(event{"event": "closed"})
 }
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--licenses" {
+		if printNotices(os.Stdout) != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) != 3 || os.Args[1] != "--storage" || !filepath.IsAbs(os.Args[2]) || filepath.Base(os.Args[2]) != "Peers.noindex" {
 		return
 	}

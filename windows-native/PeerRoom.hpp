@@ -79,8 +79,11 @@ class Room {
             if(i==Text::npos)throw std::runtime_error("请先填写显示名。");
             text=text.substr(i,text.find_last_not_of(L" \t")-i+1);
             std::string start=id==SHARE?"{\"cmd\":\"host\"":"{\"cmd\":\"browse\"";
-            start+=",\"name\":"+quote(text);
-            if(panel.usesOverlay())start+=",\"overlay\":true";
+            if(panel.usesInternet())start+=",\"internet\":true,\"directName\":"+quote(text);
+            else{
+                start+=",\"name\":"+quote(text);
+                if(panel.usesOverlay())start+=",\"overlay\":true";
+            }
             if(id==SHARE){
                 collect();
                 start+=",\"draft\":"+model.call("peerWire");
@@ -98,10 +101,11 @@ class Room {
         else if(id==REFRESH)wire->send("{\"cmd\":\"refresh\"}");
         else if(id==HISTORY)wire->send("{\"cmd\":\"history\"}");
         else if(id==DIRECT){
-            if(joining||(progress.mode!=L"browse"&&!(joined&&progress.mode==L"guest"&&progress.phase==L"offline")))return;
+            const bool reply=progress.mode==L"host"&&panel.usesInternet();
+            if(joining||(!reply&&progress.mode!=L"browse"&&!(joined&&progress.mode==L"guest"&&progress.phase==L"offline")))return;
             wire->send("{\"cmd\":\"direct\",\"code\":"+quote(text)+"}");
             joining=true;
-            summary=L"正在申请加入";panel.joining();show();
+            summary=reply?L"正在核对回码":L"正在申请加入";panel.joining();show();
         }
         else if(id==PRIMARY||id==SECONDARY){
             const bool restore=text.starts_with(L"{\"cmd\":\"restore\"");

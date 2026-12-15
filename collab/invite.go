@@ -31,10 +31,10 @@ type directHint struct {
 }
 
 var errInvite = errors.New("邀请不完整或格式不对，请重新复制发起人提供的整段邀请。")
-var errScope = errors.New("没有匹配的局域网连接。请连接相同网段，或双方改用 Tailscale。")
+var errScope = errors.New("没有匹配的局域网连接。请连接相同网段，或双方另选「跨网直连（内置）」。")
 
 func (s *session) shareCode() string {
-	if !s.me.Host || s.noNetwork || s.device == nil {
+	if s.internet || !s.me.Host || s.noNetwork || s.device == nil {
 		return ""
 	}
 	var addresses []netip.AddrPort
@@ -80,9 +80,9 @@ func readCode(code, ownID string, overlay bool) (*directHint, error) {
 	h := &directHint{room: hex.EncodeToString(raw[1:17]), pin: hex.EncodeToString(raw[17:49]), overlay: raw[0] == 1}
 	if h.overlay != overlay {
 		if h.overlay {
-			return nil, errors.New("这是跨网邀请。请退出查找，选中「使用 Tailscale」后再加入。")
+			return nil, errors.New("这是跨网邀请。请退出查找，选择「已有 Tailscale」后再加入。")
 		}
-		return nil, errors.New("这是局域网邀请。请退出查找，取消「使用 Tailscale」后再加入。")
+		return nil, errors.New("这是局域网邀请。请退出查找，选择「局域网」后再加入。")
 	}
 	if tag(h.room, ownID) == h.pin {
 		return nil, errors.New("不能加入自己发起的协作。")
@@ -171,6 +171,12 @@ func (s *session) reconnect() {
 }
 
 func (s *session) directJoin(code string) error {
+	if s.internet {
+		return errProtocol
+	}
+	if strings.HasPrefix(strings.TrimSpace(code), "LA3-") || strings.HasPrefix(strings.TrimSpace(code), "LR3-") {
+		return errors.New("这是内置直连的连接码。请双方选择「跨网直连（内置）」再连接。")
+	}
 	resuming := s.mode == "guest" && s.confirmed != nil && s.lookingFor != ""
 	if s.mode != "browse" && !resuming || s.dialing || len(s.links) > 0 {
 		return errors.New("已有连接在处理，请先完成核对或退出协作。")

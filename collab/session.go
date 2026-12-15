@@ -12,21 +12,23 @@ import (
 )
 
 type command struct {
-	Overlay bool            `json:"overlay"`
-	Media   bool            `json:"media"`
-	Offset  uint64          `json:"offset"`
-	Body    []byte          `json:"bytes"`
-	Cmd     string          `json:"cmd"`
-	Name    string          `json:"name"`
-	Key     string          `json:"key"`
-	Code    string          `json:"code"`
-	Field   string          `json:"field"`
-	Draft   json.RawMessage `json:"draft,omitempty"`
-	Patch   json.RawMessage `json:"patch,omitempty"`
-	Seen    string          `json:"seen"`
-	Serial  uint64          `json:"serial"`
-	Choice  string          `json:"choice"`
-	Index   *int            `json:"index,omitempty"`
+	Internet   bool            `json:"internet"`
+	DirectName string          `json:"directName"`
+	Overlay    bool            `json:"overlay"`
+	Media      bool            `json:"media"`
+	Offset     uint64          `json:"offset"`
+	Body       []byte          `json:"bytes"`
+	Cmd        string          `json:"cmd"`
+	Name       string          `json:"name"`
+	Key        string          `json:"key"`
+	Code       string          `json:"code"`
+	Field      string          `json:"field"`
+	Draft      json.RawMessage `json:"draft,omitempty"`
+	Patch      json.RawMessage `json:"patch,omitempty"`
+	Seen       string          `json:"seen"`
+	Serial     uint64          `json:"serial"`
+	Choice     string          `json:"choice"`
+	Index      *int            `json:"index,omitempty"`
 }
 type connected struct {
 	peer *link
@@ -40,6 +42,9 @@ type grant struct {
 }
 
 type session struct {
+	internet          bool
+	exchange          *exchange
+	internetEvents    chan progress
 	overlay           bool
 	destination       *directHint
 	media             bool
@@ -86,8 +91,22 @@ func (s *session) begin(cmd command) error {
 	if s.mode != "" {
 		return errors.New("请先退出当前协作。")
 	}
+	// Never put an internet session's name in the legacy start field.
+	// An older helper must refuse the command, not quietly advertise on LAN.
+	if cmd.Internet {
+		if cmd.Name != "" || cmd.Overlay {
+			return errors.New("每次协作只能选择一种连接方式。")
+		}
+		cmd.Name = cmd.DirectName
+	} else if cmd.DirectName != "" {
+		return errProtocol
+	}
 	if label(cmd.Name, 24) == "" || cmd.Name != label(cmd.Name, 24) {
 		return errors.New("请填入 1 至 24 个字的协作显示名。")
+	}
+	if cmd.Internet {
+		s.internet = true
+		s.internetEvents = make(chan progress)
 	}
 	s.overlay = cmd.Overlay
 	s.media = cmd.Media
@@ -200,6 +219,9 @@ func (s *session) close() {
 	}
 }
 func (s *session) connectNetwork(items []network) error {
+	if s.internet {
+		return errProtocol
+	}
 	if s.networks == nil {
 		s.networks = make(map[network]*discoveryBinding)
 	}
@@ -296,7 +318,7 @@ func (s *session) accept(ctx context.Context, n network, listener *net.TCPListen
 	}
 }
 func (s *session) see(i invitation) {
-	if s.overlay || i.last.Before(s.refreshed) {
+	if s.internet || s.overlay || i.last.Before(s.refreshed) {
 		return
 	}
 	key := invitationKey(i)
@@ -360,7 +382,7 @@ func (s *session) dial(options ...invitation) {
 }
 func (s *session) join(key string) error {
 	i, ok := s.invitations[key]
-	if s.overlay || !ok || s.mode != "browse" || time.Since(i.last) > expiration {
+	if s.internet || s.overlay || !ok || s.mode != "browse" || time.Since(i.last) > expiration {
 		return errors.New("邀请已过期，请重新选择。")
 	}
 	s.destination = nil
@@ -629,7 +651,7 @@ func (s *session) tick(now time.Time) {
 	}
 	// A verified snapshot can arrive just before a disconnect loses "ready".
 	// It already pins this replica to its room, even before the first display.
-	if s.mode == "guest" && s.lookingFor != "" && s.confirmed != nil && len(s.links) == 0 && !s.dialing && !now.Before(s.redial) {
+	if !s.internet && s.mode == "guest" && s.lookingFor != "" && s.confirmed != nil && len(s.links) == 0 && !s.dialing && !now.Before(s.redial) {
 		s.reconnect()
 	}
 	s.flushStatus()
@@ -655,6 +677,9 @@ func (s *session) needsDiscovery(items []network) bool {
 	return false
 }
 func (s *session) refreshNetworks(items []network, force bool) {
+	if s.internet {
+		return
+	}
 	if force {
 		// Refresh discovery in place, so printed invitations stay valid.
 		for _, b := range s.networks {

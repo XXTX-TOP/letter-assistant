@@ -83,3 +83,6 @@ console.log('UI handoff change',Buffer.byteLength(JSON.stringify(fixture[1].msg)
  assert.throws(()=>peer.check({...staff,sheet:{...staff.sheet,approval:'不应写入'}}));
  assert.equal(peer.check(peer.wire(staff)).sheet.employeeId,'');
 }
+
+// Exercise the same consent boundary and image slots on the existing runners.
+require('./peer-photo-checks.cjs');

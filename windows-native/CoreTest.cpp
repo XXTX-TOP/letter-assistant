@@ -49,6 +49,13 @@ static void testPeerState(Engine& engine){
            host.exitPrompt(true,true).find(L"继续等待")==Text::npos)
             throw std::runtime_error("Unconfirmed peer version lost at exit");
     }
+    engine.call("peerEvent",R"json({"event":"status","mode":"host","phase":"host","room":"111222","internet":true,
+        "exchange":"offer","exchangeCode":"LA3-example","self":{"name":"示例","id":"aaa"},"people":[],
+        "rooms":[],"pending":[],"serial":0,"dirty":false,"rev":1,"in":0,"out":0,"conflicts":[]})json");
+    const auto& direct=engine.commands.at(0);
+    if(!direct.at(9).empty()||direct.at(10)!=L"0"||direct.at(11)!=L"1"||direct.at(12)!=L"LA3-example"||
+       direct.at(14).find(L"LR3-")==Text::npos||direct.at(15)!=L"连接"||direct.at(17)!=L"更换邀请")
+        throw std::runtime_error("The host cannot send an invitation and receive a reply separately");
     engine.call("init",samples[0].kind);
     engine.call("set",samples[0].fields);
     const auto local=engine.snapshot();

@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 project=$PWD
 work=$(mktemp -d "$RUNNER_TEMP/letter-ts.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
-# Building the application remains offline and standard-library-only.
+# The application builds offline using the pinned modules in collab/vendor.
 export GOTOOLCHAIN=local
 (cd collab && GOPROXY=off go build -trimpath -o "$work/LetterPeer" .)
 test -c /dev/net/tun

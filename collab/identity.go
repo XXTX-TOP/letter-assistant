@@ -166,7 +166,8 @@ func (device *identity) config(room, pin string, host bool) *tls.Config {
 			if device.id == id {
 				return errors.New("不能连接本机身份")
 			}
-			if !host && subtle.ConstantTimeCompare([]byte(tag(room, id)), []byte(pin)) != 1 {
+			// Built-in internet signaling also binds the guest's identity to its reply.
+			if (!host || pin != "") && subtle.ConstantTimeCompare([]byte(tag(room, id)), []byte(pin)) != 1 {
 				return errPeerChanged
 			}
 			return nil

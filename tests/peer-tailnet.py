@@ -225,6 +225,8 @@ def exercise(stack, work):
         final = final | dict(to="直连复核")
         converge([host, guest], final, 6)
         print("The same room remained writable after Tailscale changed from relay to direct.")
+        prior_code = host.state["invite"]
+        identities = [p.state["self"]["id"] for p in (host, guest)]
         host.stop()
         guest.ended(final)
         guest.stop()
@@ -233,16 +235,26 @@ def exercise(stack, work):
     for ns in clients[:2]:
         devices = subprocess.check_output(["sudo", "-n", "ip", "-n", ns, "-br", "link"])
         assert b"tailscale0" not in devices
-    local = Desktop(stack, work, clients[0], "Owner", seed)
+    # The editor supplies the last confirmed draft, not the original seed.
+    # Network selection and consent must not carry over with the identities.
+    local = Desktop(stack, work, clients[0], "Owner", final)
     other = Desktop(stack, work, clients[1], "Member")
     local.wait("LAN ready", lambda: local.state.get("phase") == "host")
-    assert not local.state["overlay"]
+    other.wait("LAN browse", lambda: other.state.get("phase") == "browse")
+    assert not local.state["overlay"] and not other.state["overlay"]
+    assert [p.state["self"]["id"] for p in (local, other)] == identities
+    assert prior_code and local.state["invite"] and local.state["invite"] != prior_code
+    room["rejected"](other, prior_code, "这是跨网邀请")
+    assert other.doc is None and not other.state["rev"] and not other.state["pending"]
     join(local, other)
-    converge([local, other], seed, 1)
+    converge([local, other], final, 1)
+    other.edit(subject="同网继续复核")
+    continued = final | dict(subject="同网继续复核")
+    converge([local, other], continued, 2)
     local.stop()
-    other.ended(seed)
+    other.ended(continued)
     other.stop()
-    print("After all Tailscale clients stopped, ordinary local discovery and collaboration passed.")
+    print("Same identities re-approved the latest draft on a fresh LAN room and continued editing.")
 
 
 if __name__ == "__main__":

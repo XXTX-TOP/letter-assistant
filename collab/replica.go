@@ -475,6 +475,14 @@ func (s *session) guestPacket(p *link, m packet) error {
 		if s.confirmed == nil || (!p.ready && !p.resuming) || m.Actor == nil {
 			return errProtocol
 		}
+		if m.Rev <= s.rev && s.history.duplicate(m) {
+			return nil
+		}
+		// Reject gaps, forks and unknown replays before constructing a new
+		// document. receive will pause this connection, preserving both views.
+		if m.Rev != s.rev+1 || m.Base != s.rev || m.Hash != s.confirmed.hash {
+			return errProtocol
+		}
 		next, e := applyPatch(s.confirmed, m.Data)
 		if e != nil {
 			return e

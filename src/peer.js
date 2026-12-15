@@ -37,19 +37,25 @@ window.letterPeers=(()=>{
  const note=t=>element('p',t,'peerSub');
  const share=action('共享当前文稿',()=>start('host'),'primary'),browse=action('查找同网邀请',()=>start('browse'));
  share.id='peerHost';browse.id='peerBrowse';
- const overlay=element('input'),networkChoice=element('label','','peerAuto'),networkHelp=note('');
- overlay.id='peerOverlay';overlay.type='checkbox';networkHelp.id='peerNetworkHelp';
- overlay.setAttribute('aria-describedby',networkHelp.id);
- networkChoice.append(overlay,document.createTextNode('使用 Tailscale 跨网协作'));
+ const networkHelp=note(''),networks=element('fieldset','','peerNetworks');
+ networkHelp.id='peerNetworkHelp';networks.append(element('legend','连接方式'));
+ function option(id,text){
+  const radio=element('input'),choice=element('label','','peerAuto');
+  radio.id=id;radio.type='radio';radio.name='peerNetwork';radio.onchange=networkMode;
+  radio.setAttribute('aria-describedby',networkHelp.id);
+  choice.append(radio,document.createTextNode(text));networks.append(choice);return radio;
+ }
+ const lan=option('peerLAN','局域网'),internet=option('peerInternet','跨网直连（内置）'),overlay=option('peerOverlay','已有 Tailscale');
  function networkMode(){
-  browse.textContent=overlay.checked?'粘贴跨网邀请':'查找同网邀请';
-  findLabel.hidden=overlay.checked;
-  networkHelp.textContent=overlay.checked?
-   '双方需已连接获准的 Tailscale 网络。仅凭邀请加入，不在局域网广播。':
+  browse.textContent=internet.checked?'粘贴直连邀请':overlay.checked?'粘贴跨网邀请':'查找同网邀请';
+  findLabel.hidden=!lan.checked;
+  networkHelp.textContent=internet.checked?
+   '双方只需本软件。生成邀请或回码时，向 Cloudflare STUN 查询公网地址，文稿不经过该服务。部分网络无法直连。':
+   overlay.checked?'双方需已连接获准的 Tailscale 网络。仅凭邀请加入，不在局域网广播。':
    '默认使用局域网，自动查找附近房间。找不到时可粘贴邀请。';
  }
- overlay.onchange=networkMode;networkMode();
- setup.append(label,person,networkChoice,networkHelp,
+ lan.checked=true;networkMode();
+ setup.append(label,person,networks,networkHelp,
               share,browse,findLabel,note('请使用相同版本。Mac 与 Windows 可合写文字和表格，带图协作仅限支持照片的 Mac。加入者可以在本机保留副本。'));
  // A stable container keeps focus, selection and unsubmitted text while
  // incoming beacons update the nearby room list. Never read the clipboard.
@@ -60,12 +66,35 @@ window.letterPeers=(()=>{
  code.placeholder='粘贴完整邀请（LA2-…）';direct.id='peerDirect';inviteLabel.htmlFor=code.id;
  code.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();if(!direct.disabled)useInvite()}};
  code.oninput=()=>{if(!code.readOnly)direct.disabled=joining||closing||current?.phase==='connecting'||!code.value.trim()};
- invitation.hidden=true;inviteRow.append(code,direct);invitation.append(inviteLabel,inviteRow,inviteHint);room.before(invitation);
+ const replyRow=element('div','','peerRow'),outgoing=element('input'),copyCode=action('',()=>copyInvite(outgoing));
+ outgoing.id='peerExchange';outgoing.readOnly=true;outgoing.autocomplete='off';outgoing.spellcheck=false;
+ copyCode.id='peerCopyExchange';replyRow.hidden=true;replyRow.append(outgoing,copyCode);
+ invitation.hidden=true;inviteRow.append(code,direct);invitation.append(replyRow,inviteLabel,inviteRow,inviteHint);room.before(invitation);
  let inviteMode='';
  function clearInvite(){
-  inviteMode='';code.value='';invitation.hidden=true;inviteHint.textContent='';
+  inviteMode='';code.value=outgoing.value='';invitation.hidden=replyRow.hidden=true;inviteHint.textContent='';
  }
  function renderInvite(s){
+  const a=peer.access(s);
+  refresh.hidden=!!s.internet&&!a.renew;
+  refresh.textContent=s.internet?a.renew:'刷新网络';
+  refresh.disabled=refresh.disabled||!!s.internet&&joining;
+  if(s.internet){
+   if(!a.hint)return clearInvite();
+   const mode='direct-'+s.mode+'-'+(s.exchange||s.phase);
+   if(inviteMode!==mode||outgoing.value!==a.out){
+    inviteMode=mode;code.readOnly=false;code.value='';code.maxLength=256;
+    inviteLabel.hidden=inviteRow.hidden=!a.input;
+    inviteLabel.textContent=s.mode==='host'?'收到回码后':s.phase==='offline'?'重连原房间':'通过直连邀请加入';
+    code.placeholder=a.input;direct.textContent=a.submit;inviteHint.textContent=a.hint;
+    replyRow.hidden=!a.out;outgoing.value=a.out;copyCode.textContent=a.copy;
+    outgoing.setAttribute('aria-label',s.mode==='host'?'本次直连邀请':'发给对方的回码');
+   }
+   direct.disabled=joining||closing||!a.input||!code.value.trim();
+   copyCode.disabled=closing||!a.out;invitation.hidden=false;return;
+  }
+  replyRow.hidden=true;outgoing.value='';inviteLabel.hidden=inviteRow.hidden=false;
+  code.maxLength=160;code.placeholder='粘贴完整邀请（LA2-…）';
   const publish=s.mode==='host'&&!!s.invite;
   const resume=s.mode==='guest'&&['offline','connecting'].includes(s.phase)&&joined;
   if(!publish&&s.mode!=='browse'&&!resume)return clearInvite();
@@ -80,19 +109,25 @@ window.letterPeers=(()=>{
   direct.disabled=joining||closing||s.phase==='connecting'||!code.value.trim();
   invitation.hidden=false;
  }
- async function useInvite(){
-  if(!current||joining||closing||invitation.hidden)return;
+ async function copyInvite(field){
+  const value=field.value;
+  if(!current||closing||!value||value!==(field===code?current.invite:current.exchangeCode))return;
+  field.focus();field.select();
+  let copied=false;
+  try{copied=document.execCommand('copy')}catch{}
+  if(!copied&&navigator.clipboard?.writeText){
+   try{await navigator.clipboard.writeText(value);copied=true}catch{}
+  }
+  if(current&&field.value===value)inviteHint.textContent=copied?
+   current.internet?'已复制。'+peer.access(current).hint:'已复制，仅发给要加入的同事，结束共享后失效。':
+   '已选中，请按 ⌘C 复制。';
+ }
+ function useInvite(){
+  if(!current||joining||closing||invitation.hidden||inviteRow.hidden)return;
   const value=code.value.trim();
-  if(current.mode==='host'){
-   if(!value||value!==current.invite)return;
-   code.focus();code.select();
-   let copied=false;
-   try{copied=document.execCommand('copy')}catch{}
-   if(!copied&&navigator.clipboard?.writeText){
-    try{await navigator.clipboard.writeText(value);copied=true}catch{}
-   }
-   if(current?.invite===value)inviteHint.textContent=copied?'已复制，仅发给要加入的同事，结束共享后失效。':'已选中邀请，请按 ⌘C 复制。';
-  }else if(value&&(current.mode==='browse'||current.mode==='guest'&&current.phase==='offline'&&joined)){
+  if(!current.internet&&current.mode==='host')return copyInvite(code);
+  if(value&&(current.internet?!!peer.access(current).input:
+       current.mode==='browse'||current.mode==='guest'&&current.phase==='offline'&&joined)){
    joining=true;trouble('');redraw();send({cmd:'direct',code:value});
   }
  }
@@ -134,7 +169,7 @@ window.letterPeers=(()=>{
   trouble('本机暂存失败，请用“保存草稿”另存当前内容。');
  }
  function reset(){
-  saveLocal();clearInvite();overlay.checked=false;networkMode();
+  saveLocal();clearInvite();lan.checked=true;networkMode();
   clearTimeout(sendTimer);clearTimeout(showTimer);clearTimeout(historyTimer);historyTimer=0;clearTimeout(focusTimer);
   media?.close();media=null;transferLabel='';preparing=launched=false;
   current=deferred=null;pendingEdit=joined=closing=starting=showHistory=joining=false;historyPerson='';
@@ -174,7 +209,7 @@ window.letterPeers=(()=>{
    media=attached;
    try{localStorage.setItem(nameKey,name)}catch{}
    starting=true;trouble('');redraw();
-   const command={cmd,name,media:true};
+   const command=internet.checked?{cmd,internet:true,directName:name,media:true}:{cmd,name,media:true};
    if(overlay.checked)command.overlay=true;
    if(!draft)return send(command);
    // A host stays in the same editor and bypasses the normal replacement
@@ -226,7 +261,7 @@ window.letterPeers=(()=>{
   dock(open);
   if(open){
    lastView='';draw();
-   if(!running()&&!overlay.checked&&autoFind.checked&&person.value.trim())start('browse');
+   if(!running()&&lan.checked&&autoFind.checked&&person.value.trim())start('browse');
    if(!running())person.focus();else hide.focus({preventScroll:true});
    if(showHistory)askHistory();
   }else if(inside){
@@ -252,10 +287,10 @@ window.letterPeers=(()=>{
   }
   if(panel.hidden)return;
   setup.hidden=running();foot.hidden=!running();refresh.disabled=closing||starting||!!transferLabel&&!disconnected();leave.disabled=closing;
-  if(!s){clearInvite();leave.textContent='取消';room.replaceChildren();activity.replaceChildren();title.textContent=caption||'同网协作';return}
-  title.textContent=(s.overlay?'Tailscale · ':'')+(s.mode==='browse'?(s.overlay?'跨网加入':'附近的邀请'):s.mode==='host'?'我发起的共享':'已选文稿');
+  if(!s){clearInvite();refresh.hidden=true;leave.textContent='取消';room.replaceChildren();activity.replaceChildren();title.textContent=caption||'同网协作';return}
+  title.textContent=s.internet?'跨网直连 · '+(s.mode==='host'?'发起共享':'加入共享'):(s.overlay?'Tailscale · ':'')+(s.mode==='browse'?(s.overlay?'跨网加入':'附近的邀请'):s.mode==='host'?'我发起的共享':'已选文稿');
   renderInvite(s);
-  leave.textContent=s.mode==='host'?'结束共享':s.mode==='browse'?'停止查找':'退出协作';
+  leave.textContent=s.mode==='host'?'结束共享':s.mode==='browse'?(s.internet?'取消':'停止查找'):'退出协作';
   // Preserve keyboard focus and scrolling during routine transfer counters.
   const key=JSON.stringify([s.mode,s.phase,s.room,s.inviteOnly,s.pending,s.people.map(p=>[p.id,p.name,p.host,p.field]),s.rooms,s.choiceKey,s.dirty,showHistory,joined,joining]);
   if(lastView===key){updateReceipts(s);return}
@@ -271,7 +306,7 @@ window.letterPeers=(()=>{
    nodes.push(box);
   }
   if(s.mode==='browse'){
-   if(!s.overlay)nodes.push(note(s.inviteOnly?'当前网卡无法自动发现房间，请粘贴邀请加入。':s.rooms.length?'请选择对方展示的房间号。':'正在查找附近房间。若一直未显示，请向发起人索取邀请。'));
+   if(!s.internet&&!s.overlay)nodes.push(note(s.inviteOnly?'当前网卡无法自动发现房间，请粘贴邀请加入。':s.rooms.length?'请选择对方展示的房间号。':'正在查找附近房间。若一直未显示，请向发起人索取邀请。'));
    for(const r of s.rooms){
     const join=action('加入房间 '+r.code,()=>{
      if(joining||closing||current?.mode!=='browse')return;
@@ -283,7 +318,7 @@ window.letterPeers=(()=>{
    if(disconnected()||!joined)nodes.push(note(peer.status(s)));
    if(disconnected()&&joined)nodes.push(note('请用“保存草稿”另存当前内容。'+(s.phase==='ended'?'退出协作后可继续单机编辑。':'重连后再核对同步结果。')));
    if(s.conflicts.length){
-    nodes.push(note('请逐项选择要保留的内容。'+(disconnected()?'当前未连接，选择只在本机生效。':'全部核对后，未同步的修改将一起提交。')));
+    nodes.push(note('请逐项核对。采用对方内容前，如需保留本机版本，请先另存草稿。'+(disconnected()?'当前未连接，选择只在本机生效。':'全部核对后，未同步的修改将一起提交。')));
     s.conflicts.forEach((c,i)=>{
      const box=element('div','','peerVerify');
      box.append(element('b',(i+1)+' / '+s.conflicts.length+'　'+c.field),note('我的内容　'+c.local),note('对方内容　'+c.remote));
@@ -312,7 +347,7 @@ window.letterPeers=(()=>{
     },'link peerDanger'));
     nodes.push(row);
    }
-   if(s.people.length>1)nodes.push(note('“已应用”只表示该版本已载入编辑器。请各自保存，阅读和签收需另行确认。'));
+   if(s.people.length>1)nodes.push(note(peer.receiptNote));
    if(joined)nodes.push(action(showHistory?'收起修改记录':'查看修改记录',()=>{
     showHistory=!showHistory;if(showHistory)askHistory();redraw();drawHistory();
    },'link peerHistory'));
@@ -320,13 +355,13 @@ window.letterPeers=(()=>{
   room.replaceChildren(...nodes,stats);updateReceipts(s);drawHistory();
  }
  function updateReceipts(s){
-  const stats=$('peerStats'),text=peer.description(s);
+  const hold=!!unsettled(),stats=$('peerStats'),text=peer.description(s,hold);
   if(stats.textContent!==text)stats.textContent=text;
   for(const node of room.querySelectorAll('.peerReceipt')){
    const p=s.people[node.dataset.index];
-   const label=disconnected()?'连接已断开':p.id===s.self.id&&unsettled()?'等待同步':peer.receipt(p,s.rev);
+   const label=disconnected()?'连接已断开':p.id===s.self.id&&hold?'等待同步':peer.receipt(p,s.rev,hold);
    if(node.textContent!==label)node.textContent=label;
-   node.classList.toggle('confirmed',!!s.rev&&p.applied===s.rev&&!disconnected()&&!(p.id===s.self.id&&unsettled()));
+   node.classList.toggle('confirmed',!!s.rev&&p.applied===s.rev&&!disconnected()&&!hold);
   }
  }
  function askHistory(){
@@ -426,10 +461,14 @@ window.letterPeers=(()=>{
   try{
    const d=media.unpack(e.draft);
    if(joined){
-    peer.match(d,template);peer.match(documentNow(),template);applyEdit(d);
+    peer.match(d,template);
+    // The editor applies captions by position. A moved local picture must
+    // never inherit another group's text or produce a successful receipt.
+    media.verify(peer.match(documentNow(),template));applyEdit(d);
    }else{
     if(!accept(d))return stop(true);
     template=peer.heading(d);joined=true;
+    media.verify(peer.match(documentNow(),template));
    }
    stream.reset();seen=e.seen;send({cmd:'seen',seen,serial});redraw();
   }catch(err){
@@ -449,13 +488,17 @@ window.letterPeers=(()=>{
    if(e.event==='chunk'){media.chunk(e);return}
    if(e.event==='draft'){
     if(e.serial!==serial||media.busy)return;
-    if(!joined&&!preparing&&media.receive(e))return;
+    if(!joined&&!preparing){
+     try{if(media.receive(e))return}
+     catch(err){trouble(err.message||'附页无法核验，本机文稿未更改。');stop(true);return}
+    }
     receiveDraft(e);return;
    }
    if(e.event==='status'){
     const alert=(e.pending.length&&!current?.pending.length)||(e.conflicts.length&&!current?.conflicts.length);
     starting=false;current=e;if(e.mode!=='browse')joining=false;
-    if(e.mode==='guest'&&inviteMode&&!(joined&&['offline','connecting'].includes(e.phase)))clearInvite();
+    if(e.internet&&(!e.exchangeCode||outgoing.value!==e.exchangeCode)&&panel.hidden)clearInvite();
+    if(!e.internet&&e.mode==='guest'&&inviteMode&&!(joined&&['offline','connecting'].includes(e.phase)))clearInvite();
     if(preparing&&e.mode==='host'){
      preparing=false;joined=true;
      if(pendingEdit)changed();

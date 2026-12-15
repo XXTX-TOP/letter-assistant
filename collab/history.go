@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"slices"
 	"strconv"
@@ -126,6 +127,28 @@ func (j *journal) add(from, to *document, msg packet, ts time.Time) historyItem 
 	}
 	return item
 }
+
+// Only an exact retransmission of a retained, authenticated change is a
+// duplicate. A revision number on its own never proves a match. The bounded
+// journal is already in memory; the normal forward path does not scan it.
+func (j *journal) duplicate(m packet) bool {
+	if m.Actor == nil || m.Actor.Applied != nil {
+		return false
+	}
+	for i := len(j.recent) - 1; i >= 0; i-- {
+		old := j.recent[i]
+		if old.Rev == m.Rev {
+			return old.Actor != nil && *old.Actor == *m.Actor && old.Type == m.Type && old.Base == m.Base &&
+				old.Time == m.Time && old.Token == m.Token && old.Hash == m.Hash && old.Result == m.Result &&
+				bytes.Equal(old.Data, m.Data)
+		}
+		if old.Rev < m.Rev {
+			break
+		}
+	}
+	return false
+}
+
 func (j *journal) since(base uint64, hash string, rev uint64, now string) ([]packet, bool) {
 	if base == rev {
 		return nil, hash == now

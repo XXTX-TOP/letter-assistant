@@ -40,7 +40,10 @@ def network(stack, count=3):
 
 
 class Desktop:
-    def __init__(self, stack, work, ns, name, draft=None, *, display=None, overlay=False):
+    def __init__(self, stack, work, ns, name, draft=None, *, display=None, overlay=None, internet=False):
+        assert not (internet and overlay is not None)
+        self.internet = internet
+        self.overlay = bool(overlay)
         self.name = display or name
         self.history = None
         self.last_error = None
@@ -60,10 +63,16 @@ class Desktop:
         ], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
         stack.callback(self.cleanup)
         threading.Thread(target=self.read, daemon=True).start()
-        if draft:
-            self.send("host", name=self.name, draft=draft, overlay=overlay)
+        # Omit the option on the default path, as both real desktop clients do.
+        options = {} if overlay is None else {"overlay": overlay}
+        if internet:
+            options = {"internet": True, "directName": self.name}
         else:
-            self.send("browse", name=self.name, overlay=overlay)
+            options["name"] = self.name
+        if draft:
+            self.send("host", draft=draft, **options)
+        else:
+            self.send("browse", **options)
 
     def cleanup(self):
         self.proc.stdin.close()
@@ -96,16 +105,30 @@ class Desktop:
                 if not expected_error or expected_error not in msg["message"]:
                     raise RuntimeError(f"{self.name}: unexpected response during {description}")
                 self.last_error = expected_error
-            if not self.authorized and event in ("draft", "change", "chunk"):
+            if not self.authorized and (event in ("draft", "change", "chunk") or msg.get("entries")
+                                        or any(k in msg for k in ("draft", "entry", "bytes", "subject", "body"))):
                 raise AssertionError("content before mutual confirmation")
             if event == "status":
+                assert msg["overlay"] is self.overlay, "network scope changed during the session"
+                assert msg.get("internet", False) is self.internet, "network scope changed during the session"
+                if self.internet:
+                    assert not msg.get("rooms") and not msg.get("invite") and msg.get("inviteOnly")
+                    if msg.get("exchangeCode"):
+                        assert msg.get("exchange") in ("offer", "reply")
+                        assert msg["exchangeCode"].startswith("LA3-" if msg["mode"]=="host" else "LR3-")
+                else:
+                    assert not msg.get("exchangeCode") and not msg.get("exchange")
+                if not self.authorized and self.doc is None:
+                    assert not (msg["rev"] or msg["kind"] or msg["conflicts"]), "document metadata before consent"
                 self.state = msg
                 if msg["mode"] != "host":
                     assert not msg.get("invite")
                 if msg.get("overlay"):
                     assert not msg["rooms"]
                 if msg["conflicts"]:
-                    assert msg["conflicts"] == [expected_conflict]
+                    # During another edit, an older comparison can still be queued.
+                    allowed = expected_conflict if isinstance(expected_conflict, tuple) else (expected_conflict,)
+                    assert len(msg["conflicts"]) == 1 and msg["conflicts"][0] in allowed
                     assert msg["self"]["applied"] == 0
             elif event == "history":
                 self.history = msg["entries"]
@@ -145,6 +168,10 @@ def join(host, guest, *, direct=False, refuse=False):
         room, = guest.state["rooms"]
         assert room["code"] == host.state["room"]
         guest.send("join", key=room["key"])
+    authorize(host, guest, refuse=refuse)
+
+
+def authorize(host, guest, *, refuse=False):
     host.wait("host challenge", lambda: any(p["peer"]["id"] == guest.state["self"]["id"] for p in host.state["pending"]))
     guest.wait("guest challenge", lambda: guest.state["pending"])
     h, = host.state["pending"]
@@ -156,6 +183,11 @@ def join(host, guest, *, direct=False, refuse=False):
     guest.send("confirm", key=g["key"], code=g["code"])
     guest.wait("one-sided approval", lambda: guest.state["phase"] == "waiting")
     assert guest.doc is None and guest.state["rev"] == 0
+    # Drain the guest pipe up to this command before granting host consent.
+    guest.history = None
+    guest.send("history")
+    guest.wait("private history", lambda: guest.history is not None)
+    assert guest.history == [] and guest.state["phase"] == "waiting"
     if refuse:
         host.send("deny", key=h["key"])
         host.wait("refusal", lambda: not host.state["pending"])
@@ -211,12 +243,73 @@ def pair_changes(host, guest):
     guest.edit(body="乙的意见")
     conflict = dict(field="正文", local="乙的意见", remote="甲的意见")
     guest.wait("conflict", lambda: guest.state["conflicts"], expected_conflict=conflict)
-    guest.send("resolve", key=guest.state["choiceKey"], choice="local")
-    guest.wait("resolved", lambda: not guest.state["conflicts"], expected_conflict=conflict)
-    final = merged | dict(body="乙的意见")
+    previous = guest.state["choiceKey"]
+    revised = conflict | {"local": "乙的补充意见"}
+    guest.edit(body=revised["local"])
+    guest.wait("updated conflict", lambda: (guest.state["serial"] == guest.serial
+               and guest.state["conflicts"] == [revised]), expected_conflict=(conflict, revised))
+    current = guest.state["choiceKey"]
+    assert previous and current and previous != current
+    guest.last_error = None
+    guest.send("resolve", key=previous, choice="remote")
+    guest.wait("outdated decision", lambda: guest.last_error == "冲突已发生变化",
+               expected_conflict=revised, expected_error="冲突已发生变化")
+    # Ask for the resulting state instead of rechecking the cached pre-error view.
+    guest.state = {}
+    guest.send("status")
+    guest.wait("conflict still pending", lambda: bool(guest.state), expected_conflict=revised)
+    assert guest.state["rev"] == baseline + 3 and guest.state["conflicts"] == [revised]
+    assert guest.doc["body"] == revised["local"] and guest.state["choiceKey"] == current
+    guest.send("resolve", key=current, choice="local")
+    guest.wait("resolved", lambda: not guest.state["conflicts"], expected_conflict=revised)
+    final = merged | dict(body=revised["local"])
     converge([host, guest], final, baseline + 4)
-    print("Two editors merged independent fields; overlapping replacements required a decision.")
+    print("Independent fields merged. A stale conflict decision was rejected before resolving the latest text.")
     return final
+
+
+def unavailable_overlay(stack, work, clients, seed):
+    # A usable physical LAN must not silently take over a cross-network request.
+    for ns, name, draft in zip(clients, ("NoTunnelOwner", "NoTunnelGuest"), (seed, None), strict=True):
+        peer = Desktop(stack, work, ns, name, draft, overlay=True)
+        peer.wait("missing tunnel", lambda: peer.closed, expected_error="未找到已连接的 Tailscale")
+        assert peer.last_error and not peer.state and peer.proc.wait(timeout=5) == 0
+    # Now lose the virtual interface during a running session, leaving lan0
+    # intact. This dummy exists only in the test host's isolated namespace.
+    ns = clients[0]
+    ip("-n", ns, "link", "add", "tailscale0", "type", "dummy")
+    ip("-n", ns, "addr", "add", "100.73.0.1/32", "dev", "tailscale0")
+    ip("-n", ns, "link", "set", "tailscale0", "up")
+    owner = Desktop(stack, work, ns, "LostTunnel", seed, overlay=True)
+    owner.wait("overlay ready", lambda: owner.state.get("phase") == "host")
+    assert owner.state["invite"]
+    ip("-n", ns, "link", "del", "tailscale0")
+    owner.send("refresh")
+    owner.wait("overlay gone", lambda: owner.state["phase"] == "offline" and owner.last_error,
+               expected_error="未找到已连接的 Tailscale")
+    assert not owner.state["invite"] and owner.state["self"]["applied"] == 0
+    assert owner.doc == seed and owner.state["rev"] == 1
+    owner.stop()
+    print("Missing and disconnected overlays never offered a LAN room.")
+
+
+def check_scopes(stack, work, clients, host, guest, seed):
+    # The clients have both an ordinary LAN and a synthetic overlay. Omitting
+    # overlay keeps the room local, even while another room uses the tunnel.
+    local = Desktop(stack, work, clients[0], "ParallelLocalOwner", seed)
+    other = Desktop(stack, work, clients[1], "ParallelLocalGuest")
+    local.wait("parallel LAN ready", lambda: local.state.get("phase") == "host")
+    other.wait("parallel LAN browse", lambda: other.state.get("phase") == "browse")
+    rejected(other, host.state["invite"], "这是跨网邀请")
+    rejected(guest, local.state["invite"], "这是局域网邀请")
+    for p in (other, guest):
+        assert p.doc is None and not p.state["pending"] and p.state["phase"] == "browse"
+    join(local, other, direct=True)
+    converge([local, other], seed, 1)
+    local.stop()
+    other.ended(seed)
+    other.stop()
+    print("Parallel LAN and overlay rooms rejected each other's invitations. Default LAN remained usable.")
 
 
 def exercise_direct(stack, work, overlay):
@@ -233,6 +326,8 @@ def exercise_direct(stack, work, overlay):
                     ip("-n", ns, "route", "add", f"100.73.0.{j}/32", "via", f"192.168.74.{j}",
                        "dev", "lan0", "src", f"100.73.0.{i}")
     seed = dict(version=1, subject="演示", body="仅供合成测试", to="测试组", date="2026-01-02")
+    if not overlay:
+        unavailable_overlay(stack, work, clients[:2], seed)
     host = Desktop(stack, work, clients[0], "Host"+suffix, seed, overlay=overlay)
     guest = Desktop(stack, work, clients[1], "Guest"+suffix, overlay=overlay)
     denied = Desktop(stack, work, clients[2], "Denied"+suffix, overlay=overlay)
@@ -240,6 +335,8 @@ def exercise_direct(stack, work, overlay):
     guest.wait("ready", lambda: guest.state.get("phase") == "browse")
     code = host.state["invite"]
     assert bool(host.state["overlay"]) == overlay
+    if overlay:
+        check_scopes(stack, work, clients, host, guest, seed)
     assert guest.state["inviteOnly"] and host.state["inviteOnly"]
     host.state = {}
     host.send("refresh")

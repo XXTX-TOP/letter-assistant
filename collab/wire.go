@@ -153,6 +153,7 @@ func readPacket(r io.Reader, paired func() bool) (packet, int, error) {
 // Each socket owns one writer and one reader. A bounded queue isolates
 // slow participants. Receivers use a revision hash to resume after a drop.
 type link struct {
+	release                     func()
 	receipts                    bool
 	applied                     uint64 // last verified (host) or sent (guest), scoped to this connection
 	requested                   string
@@ -175,7 +176,13 @@ type link struct {
 }
 
 func (c *link) close() {
-	c.once.Do(func() { close(c.done); c.conn.NetConn().Close() })
+	c.once.Do(func() {
+		close(c.done)
+		if c.release != nil {
+			c.release()
+		}
+		c.conn.NetConn().Close()
+	})
 }
 func (c *link) send(msg packet) error {
 	if !c.active.Load() && msg.Type != "confirm" && msg.Type != "ping" && msg.Type != "refuse" {
@@ -230,8 +237,13 @@ func (c *link) writeLoop() {
 		case frame = <-c.outgoing:
 			if frame == nil {
 				b, _ := encode(packet{Type: "end"})
-				_ = c.conn.SetWriteDeadline(time.Now().Add(240 * time.Millisecond))
-				_, _ = c.conn.Write(b)
+				until := time.Now().Add(240 * time.Millisecond)
+				_ = c.conn.SetWriteDeadline(until)
+				if _, err := c.conn.Write(b); err == nil {
+					if stream, ok := c.conn.NetConn().(interface{ Drain(time.Time) }); ok {
+						stream.Drain(until)
+					}
+				}
 				return
 			}
 			c.backlog.Add(-int64(len(frame)))

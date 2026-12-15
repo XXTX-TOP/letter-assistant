@@ -98,6 +98,11 @@ type resultSocket struct {
 
 func connectPair(t *testing.T, owner, guest *identity, room, pin string, valid bool) (*link, *link) {
 	t.Helper()
+	return connectWithPins(t, owner, guest, room, "", pin, valid)
+}
+
+func connectWithPins(t *testing.T, owner, guest *identity, room, guestPin, pin string, valid bool) (*link, *link) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	listener, e := net.Listen("tcp4", "127.0.0.1:0")
@@ -112,7 +117,7 @@ func connectPair(t *testing.T, owner, guest *identity, room, pin string, valid b
 			served <- resultSocket{nil, e}
 			return
 		}
-		host, e := establish(ctx, raw, owner, room, "", "测试同事", true)
+		host, e := establish(ctx, raw, owner, room, guestPin, "测试同事", true)
 		if e != nil {
 			raw.Close()
 		}

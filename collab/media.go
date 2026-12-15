@@ -120,7 +120,10 @@ func inspectAttachments(data map[string]any) (manifest, error) {
 			}
 			for _, field := range []string{"caption", "place", "problem", "advice", "trade", "drawing"} {
 				v, ok := fields[field].(string)
-				if !ok || len(v) > 20000 {
+				// The editor shows a caption for photos and the five point
+				// fields for issues. Never relay invisible text from an old draft.
+				hidden := kind == "photo" && field != "caption" || kind == "point" && field == "caption"
+				if !ok || len(v) > 20000 || hidden && v != "" {
 					return result, errAttachment
 				}
 			}

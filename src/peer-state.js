@@ -10,21 +10,50 @@ const peerPresentation=(()=>{
  const name=person=>person.name+' · '+initials(person);
  // A current receipt concerns the editor only. A connected peer (or an
  // older client with no receipt field) is never counted as having applied it.
- function receipt(p,rev){
+ const receiptNote='“已应用”只表示该版本已载入编辑器，无法确认对方是否保存。请各自保存副本，阅读和签收需另行确认。';
+ const pendingView=(s,editing)=>!!(editing||s.dirty||s.conflicts?.length);
+ function receipt(p,rev,hold=false){
   if(!Number.isSafeInteger(rev)||rev<1)return '';
+  if(hold)return '待同步后核对';
   if(!Number.isSafeInteger(p.applied)||p.applied<0||p.applied>rev)return '版本未确认';
   if(!p.applied)return '等待应用';
   return '已应用第 '+p.applied+' 版'+(p.applied<rev?'，待更新':'');
  }
- function delivery(s){
+ function delivery(s,editing=false){
   if(!s||!Number.isSafeInteger(s.rev)||s.rev<1||s.mode!=='host'&&s.phase!=='online'||
      s.phase==='offline'||s.phase==='ended')return {total:0,applied:0,pending:0};
   const others=s.people.filter(p=>p.id!==s.self.id);
-  const applied=others.filter(p=>p.applied===s.rev).length;
+  const applied=pendingView(s,editing)?0:others.filter(p=>p.applied===s.rev).length;
   return {total:others.length,applied,pending:others.length-applied};
  }
- const member=(p,self,rev)=>name(p)+(p.id===self?'（我）':'')+(p.host?' · 发起人':'')+
-   (p.field?' · 正在填写'+p.field:'')+(rev?' · '+receipt(p,rev):'');
+ const member=(p,self,rev,hold)=>name(p)+(p.id===self?'（我）':'')+(p.host?' · 发起人':'')+
+   (p.field?' · 正在填写'+p.field:'')+(rev?' · '+receipt(p,rev,hold):'');
+ // Only an explicit choice in the setup panel can start a cross-network
+ // exchange. Keep codes out of summary(), edit history and draft storage.
+ function access(s){
+  const a={out:'',copy:'',input:'',submit:'',hint:'',renew:''};
+  if(!s?.internet||s.phase==='ended'||s.pending?.length)return a;
+  if(s.phase==='waiting')return {...a,hint:'本机已确认，请等待对方核对。'};
+  if(s.exchange==='gathering')a.hint='正在向 Cloudflare STUN 查询公网地址，文稿留在本机。';
+  else if(s.exchange==='checking')a.hint='正在建立加密直连，请稍候。';
+  else if(s.mode==='host'){
+   if(s.exchange==='offer'&&s.exchangeCode){
+    a.out=s.exchangeCode;a.copy='复制邀请';a.input='粘贴对方的回码（LR3-…）';a.submit='连接';
+    a.hint='邀请 2 分钟有效，含公网地址。请单独发给对方，收到回码后粘贴连接。';
+    a.renew='更换邀请';
+   }else if(!s.exchange){
+    a.renew=s.people.length>1?'邀请下一位':'生成新邀请';
+    a.hint='每次邀请仅供一台电脑使用。再次邀请或断线重连时，请生成新邀请。';
+   }
+  }else if(s.mode==='guest'&&s.exchange==='reply'&&s.exchangeCode){
+   a.out=s.exchangeCode;a.copy='复制回码';
+   a.hint='请立即将回码私发给发起人。回码含公网地址，等待连接最长 60 秒，邀请到期即失效。';
+  }else if(!s.exchange&&(s.mode==='browse'||s.phase==='offline')){
+   a.input='粘贴直连邀请（LA3-…）';a.submit='生成回码';
+   a.hint=s.phase==='offline'?'本机稿已保留，请粘贴原房间的新邀请。':'只粘贴熟悉的同事发来的邀请。生成回码时将查询公网地址。';
+  }
+  return a;
+ }
  const status=s=>{
   if(!s)return '同网协作';
   const conflict=s.conflicts.length?'有 '+s.conflicts.length+' 处冲突':'';
@@ -34,6 +63,15 @@ const peerPresentation=(()=>{
   }
   if(conflict)return conflict;
   if(s.pending.length)return '等待双方核对';
+  if(s.internet){
+   if(s.exchange==='gathering')return '正在查询直连地址';
+   if(s.exchange==='offer')return '等待对方回码';
+   if(s.exchange==='reply')return '请发送回码';
+   if(s.exchange==='checking')return '正在建立直连';
+   if(s.mode==='browse')return '等待直连邀请';
+   if(s.phase==='waiting')return '等待对方确认';
+   if(s.mode==='host'&&s.people.length===1)return '等待生成邀请';
+  }
   if(s.phase==='connecting')return '正在连接';
   if(s.phase==='waiting')return '等待对方确认';
   if(s.phase==='browse')return s.overlay?'等待跨网邀请':s.inviteOnly?'请粘贴同网邀请':'查找同网邀请';
@@ -61,9 +99,41 @@ const peerPresentation=(()=>{
   }
   return lines.join('\n');
  }
+ // A picture description belongs to one group. Reject richer shapes here,
+ // before replacing a picture by a reference could discard its extra fields.
+ const pointFields=['trade','drawing','place','problem','advice'];
+ const blockKeys=['kind','caption','pics',...pointFields];
+ const refKeys=['sha','type','size','w','h'],imageKeys=['url','w','h'];
+ const exactKeys=(item,keys)=>item&&typeof item==='object'&&!Array.isArray(item)&&
+  Object.keys(item).length===keys.length&&keys.every(k=>Object.hasOwnProperty.call(item,k));
+ function checkMedia(doc,refs=false){
+  if(doc.blocks===undefined&&doc.sheet?.photos===undefined)return;
+  const keys=refs?refKeys:imageKeys;
+  function pictures(list,where){
+   if(!Array.isArray(list)||list.some(p=>!exactKeys(p,keys)))
+    throw Error(where+'含不支持的图片信息或逐图图注。请保留原稿，在副本中'+
+     (doc.blocks?'将照片和说明按组整理':'将说明写入表单')+'后再共享。');
+  }
+  if(doc.blocks!==undefined){
+   if(!Array.isArray(doc.blocks)||doc.blocks.length>80||doc.sheet?.photos!==undefined)
+    throw Error('无法核对附页结构。请保留原稿，检查附页后再共享。');
+   for(const [i,b] of doc.blocks.entries()){
+    const where='第 '+(i+1)+' 组附页';
+    if(!exactKeys(b,blockKeys)||!['point','photo'].includes(b.kind)||
+       (b.kind==='photo'?pointFields.some(k=>b[k]):b.caption))
+     throw Error(where+'含本版本无法显示的内容。请保留原稿，在副本中整理后再共享。');
+    if(b.pics?.length>2)throw Error(where+'超过两张照片。请保留原稿，在副本中分组，每组最多两张照片、共用一条说明。');
+    pictures(b.pics,where);
+   }
+  }else if(doc.sheet?.photos!==undefined){
+   if(doc.sheet.photos?.length>12)throw Error('表单协作最多支持 12 张照片，请保留原稿，另存副本后整理。');
+   pictures(doc.sheet.photos,'表单');
+  }
+ }
  function check(doc,media=false){
   if(!doc||typeof doc!=='object')throw Error('请先打开文书。');
-  if(!media&&(doc.blocks?.length||doc.sheet?.photos?.length))throw Error('当前客户端不支持共享附页和现场照片。');
+  if(!media&&(doc.blocks?.length||doc.sheet?.photos?.length))throw Error('此版本仅支持文字和表格，无法共享带附页或照片的文稿。本机原稿未更改，请使用支持照片的 Mac 版协作。');
+  checkMedia(doc);
   if(doc.format===docs.format){
    if(!docs.catalog.items.has(doc.kind))throw Error('当前版本不支持该协作文种，请双方更新到相同版本。');
    const draft=docs.normalize(doc);
@@ -179,11 +249,12 @@ const peerPresentation=(()=>{
   return {packet,reset};
  }
  const heading=doc=>(doc.kind||'工作联系函')+(doc.contract?' · '+doc.contract.type:'');
- function description(s){
+ function description(s,editing=false){
   const up=(s.out/1024).toFixed(1),down=(s.in/1024).toFixed(1);
-  const {total,applied}=delivery(s);
-  return '版本 '+s.rev+(total?'   ·   对方已应用 '+applied+'/'+total:'')+'   ·   已发 '+up+' KB   ·   收到 '+down+' KB';
+  const {total,applied}=delivery(s,editing);
+  const result=!total?'':pendingView(s,editing)?'同步后核对回执':'对方已应用 '+applied+'/'+total;
+  return '版本 '+s.rev+(result?'   ·   '+result:'')+'   ·   发送 '+up+' KB   ·   接收 '+down+' KB';
  }
- return {name,member,receipt,delivery,status,compact,editStream,decision,summary,revision,check,wire,mapPictures,match,move,heading,description};
+ return {name,member,receipt,receiptNote,delivery,access,status,compact,editStream,decision,summary,revision,check,checkMedia,wire,mapPictures,match,move,heading,description};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=peerPresentation;

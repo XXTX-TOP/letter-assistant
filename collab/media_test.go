@@ -115,6 +115,7 @@ func TestNoPartialPhotoDocument(t *testing.T) {
 func TestPictureValidation(t *testing.T) {
 	d, r, b := sampleAttachment(t)
 	edits := []string{
+		`[{"p":["blocks","0","caption"],"v":"不可见"}]`,
 		`[{"p":["blocks","0","pics"],"v":[]}]`,
 		`[{"p":["blocks","0","kind"],"v":"photo"}]`,
 		`[{"p":["blocks","0","pics","0","w"],"v":123}]`,
@@ -143,6 +144,86 @@ func TestPictureValidation(t *testing.T) {
 		}
 	}
 }
+
+// The JS component checks actual pixels. This test models four distinct
+// verified references, without sockets, and exercises the real merge/receipt
+// path when a guest edits a caption offline and the host also edits it.
+func TestFourPhotoCaptionConflict(t *testing.T) {
+	refs := make([]asset, 4)
+	for i := range refs {
+		refs[i] = asset{SHA: digest([]byte{byte(i)}), Kind: "png", Size: 70, W: 1, H: 1}
+	}
+	group := func(label string, photos []asset) map[string]any {
+		return map[string]any{"kind": "photo", "caption": label, "place": "", "drawing": "", "trade": "", "problem": "", "advice": "", "pics": photos}
+	}
+	raw, err := json.Marshal(map[string]any{"version": 1, "body": "合成", "subject": "表述", "date": "", "to": "演示",
+		"blocks": []any{group("原甲", refs[:2]), group("原乙", refs[2:])}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := readDoc(raw)
+	if err != nil || len(d.attach.order) != 4 {
+		t.Fatal("four distinct photo positions required", err)
+	}
+	if _, err := applyPatch(d, []byte(`[{"p":["blocks","0","problem"],"v":"不可见"}]`)); err == nil {
+		t.Fatal("hidden issue text relayed with photo")
+	}
+	mine := altered(t, d, "blocks.0.caption", "本机甲")
+	remote := altered(t, altered(t, d, "blocks.0.caption", "对方甲"), "blocks.1.caption", "对方乙")
+	for _, choice := range []string{"local", "remote"} {
+		t.Run(choice, func(t *testing.T) {
+			s := &session{mode: "guest", media: true, room: randomHex(16), me: person{ID: randomHex(32), Name: "乙"}, emit: func(event) {}}
+			s.startDocument(d, 1)
+			s.editorReady = true
+			if err := s.edit(command{Serial: 1, Draft: mine.raw}); err != nil || s.inFlight != nil || s.localApplied() != 0 {
+				t.Fatal("offline caption promoted", err)
+			}
+			s.display()
+			stale := command{Seen: s.views[1].id, Serial: 1}
+			p := receiptLink(person{ID: randomHex(32), Name: "甲", Host: true})
+			p.pin = tag(s.room, p.peer.ID)
+			s.links = map[string]*link{p.id: p}
+			for _, m := range []packet{
+				{Type: "snapshot", Rev: 2, Hash: remote.hash, Data: remote.raw},
+				{Type: "ready", Rev: 2, Hash: remote.hash, Receipts: true},
+			} {
+				if err := s.guestPacket(p, m); err != nil {
+					t.Fatal(err)
+				}
+			}
+			s.displayed(stale)
+			s.displayed(stale)
+			if len(s.views) != 2 || s.views[1].id == stale.Seen || s.editorReady || s.localApplied() != 0 {
+				t.Fatal("old view acknowledged a different delivery")
+			}
+			s.displayed(command{Seen: s.views[1].id, Serial: 1})
+			if len(s.conflicts) != 1 || strings.Join(s.conflicts[0].path, ".") != "blocks.0.caption" ||
+				s.localApplied() != 0 || s.inFlight != nil || !same(s.confirmed, remote) {
+				t.Fatal("wrong conflict or premature receipt")
+			}
+			decision := command{Key: s.conflictKey, Choice: choice}
+			if err := s.resolve(decision); err != nil || s.resolve(decision) == nil {
+				t.Fatal("choice must be applied exactly once", err)
+			}
+			want := remote
+			if choice == "local" {
+				want = altered(t, remote, "blocks.0.caption", "本机甲")
+			}
+			if !same(s.working, want) || s.working.attach.layout != d.attach.layout || s.localApplied() != 0 {
+				t.Fatal("image, caption, or receipt drift before fresh acknowledgement")
+			}
+			if choice == "remote" {
+				s.displayed(command{Seen: s.views[1].id, Serial: 1})
+				if s.localApplied() != 2 {
+					t.Fatal("chosen host view not acknowledged")
+				}
+			} else if s.inFlight == nil || !same(s.inFlight.sent, want) {
+				t.Fatal("selected local caption missing from proposal")
+			}
+		})
+	}
+}
+
 func BenchmarkSharedBinaryPhotoPiece(b *testing.B) {
 	m := packet{Type: "chunk", Hash: strings.Repeat("a", 64), Binary: bytes.Repeat([]byte{1}, pieceSize)}
 	b.SetBytes(pieceSize)

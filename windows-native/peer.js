@@ -10,9 +10,11 @@ function desktopPeerEvent(raw,emit,nameOf,kinds){
  }
  const cmd=(cmd,key,more)=>JSON.stringify({cmd,key,...more});
  if(e.event==='status'){
-  const s=e;
+  const s=e,hold=!!(s.dirty||s.conflicts.length);
   const waiting=s.mode==='host'&&p.delivery(s).pending>0;
-  emit('status',p.status(s),s.mode,s.phase,s.room,s.serial,s.dirty||s.conflicts.length?'1':'0',p.description(s),waiting?'1':'0',s.mode==='host'?s.invite||'':'',s.overlay?'1':'0');
+  const a=p.access(s);
+  emit('status',p.status(s),s.mode,s.phase,s.room,s.serial,hold?'1':'0',p.description(s),waiting?'1':'0',
+   !s.internet&&s.mode==='host'?s.invite||'':'',s.overlay?'1':'0',s.internet?'1':'0',a.out,a.copy,a.input,a.submit,a.hint,a.renew);
   for(const r of s.rooms)emit('row','room'+r.key,'房间 '+r.code,
    '请与同事确认房间号，再发出加入申请。','申请加入',cmd('join',r.key),'','');
   for(const r of s.pending)emit('row','pair'+r.key,'待核对　'+p.name(r.peer),
@@ -24,8 +26,8 @@ function desktopPeerEvent(raw,emit,nameOf,kinds){
   if(s.mode==='host'||s.mode==='guest'&&s.phase==='online'){
    for(const a of s.people){
     const remove=s.mode==='host'&&a.id!==s.self.id;
-    const label=p.member(a,s.self.id,s.rev);
-    emit('row','member'+a.id,label,label+'\n设备标识　'+a.id,
+    const label=p.member(a,s.self.id,s.rev,hold);
+    emit('row','member'+a.id,label,label+'\n设备标识　'+a.id+'\n'+p.receiptNote,
      remove?'移出本次共享':'',remove?cmd('remove',a.id):'','','');
    }
   }

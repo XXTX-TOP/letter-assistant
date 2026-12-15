@@ -17,7 +17,7 @@
 #peerPanel .peerHead,.peerFoot{padding:9px 17px;flex:none}
 #peerPanel .peerHead{border-bottom:1px solid var(--line)}
 #peerPanel .peerFoot{border-top:1px solid var(--line)}
-#peerPanel [hidden]{display:none}
+#peerPanel [hidden]{display:none!important}
 #peerPanel h2,#peerPanel h3{margin:0;font-size:16px;letter-spacing:0}
 #peerPanel h3{margin-top:16px;font-size:13px;color:var(--sub)}
 #peerPanel label{font-size:13px;font-weight:600;display:block;margin-bottom:6px}
@@ -32,6 +32,9 @@
 #peerPanel article{padding:10px 0;border-top:1px solid var(--line)}
 #peerPanel .peerJoin{width:100%;margin:4px auto}
 #peerPanel .peerAuto{display:flex;align-items:center;gap:7px;margin-top:14px;font-weight:400}
+#peerPanel .peerNetworks{display:flex;flex-wrap:wrap;gap:6px 14px;min-width:0;border:none;padding:0;margin:14px 0 8px}
+#peerPanel .peerNetworks legend{padding:0;font-weight:600;margin-bottom:6px}
+#peerPanel .peerNetworks .peerAuto{margin:0;cursor:pointer;font-size:13px}
 #peerPanel .peerAuto input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
 #peerPanel .peerInvitation{margin:4px 0 13px;padding:10px 12px 1px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
 #peerPanel .peerInvitation label{margin:0}
