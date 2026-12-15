@@ -50,6 +50,22 @@ jobs:
           python3 -B build.py --daily
           python3 -B tests/release-assets.py
           node tests/filing-ui.cjs dist/LetterAssistant.html chrome
+          python3 -IB tests/windows-receipt-trace.py .
+  draft-receipts:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/desk2-integration'
+    runs-on: macos-15-intel
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exercise the four offline photo receipt cases with a sandboxed headless shell
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          npm install --no-save --ignore-scripts playwright-core@1.55.0
+          python3 -B build.py
           export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/desk2-browsers"
           node node_modules/playwright-core/cli.js install --only-shell chromium
           LETTER_HEADLESS_SHELL="$(find "$PLAYWRIGHT_BROWSERS_PATH" -type f \( -name headless_shell -o -name chrome-headless-shell \) -print -quit)"
