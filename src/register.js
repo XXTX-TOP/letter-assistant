@@ -20,12 +20,15 @@ const dispatchRules=(()=>{
   const stamp=m&&[m[1],m[2].padStart(2,'0'),m[3].padStart(2,'0')].join('-');
   return day(stamp)?stamp:'';
  }
+ function explicitProject(d){
+  return clip(d.daily?.project||d.job?.project||d.sheet?.project||d.request?.project||d.contract?.project,100);
+ }
  function extract(d={},m={},name=''){
   const q=d.sheet||{},r=d.rect||{};
   const issuer=clip(q.issuer||d.issuer||d.org),room=clip(r.room||q.room,80);
   const title=clip(m.subject||d.title||d.subject||q.headline||name.replace(/\.[^.]+$/,'')||d.kind||'原稿',300);
   const matches=[...new Set([issuer,title,d.dept,q.salutation].flatMap(x=>str(x).match(/紫境雅苑|融泽府|紫樾府/g)||[]))];
-  const explicit=clip(d.daily?.project||d.job?.project||q.project||d.request?.project||d.contract?.project,100);
+  const explicit=explicitProject(d);
   const project=explicit||(matches.length&&new Set(matches.map(projectKey)).size===1?matches[0]:'');
   const num=clip(m.no||d.number||q.number||r.serial||d.request?.serial,140);
   const interview=d.kind==='约谈记录表';
@@ -34,6 +37,22 @@ const dispatchRules=(()=>{
   return {kind:clip(d.kind||m.publicKind||m.sheetKind||(d.org?'工作联系函':'Word 原稿'),100),
    title,number:num.includes('_')?'':num,project,room,issuer:interview?clip(q.organizer):issuer,recipient:clip(assessment?q.employee:interview?q.target:d.to||q.salutation),
    date:day(date)?date:'',due:dateHint(interview?q.feedbackBy:r.due),requirement:clip(interview?q.feedback:r.actions||r.caseName||d.reason,600),limit:clip(interview?q.feedbackBy:r.due)};
+ }
+ // Compare only facts present in the saved draft. Inferred project names,
+ // output numbers and signature dates are not reliable pairing evidence.
+ function snapshotFacts(d,project){
+  if(!project)return {kind:'工作联系函',project:'',room:'',recipient:clip(d.to)};
+  const {kind,room,recipient}=extract(d);
+  return {kind,project:explicitProject(d),room,recipient};
+ }
+ function checkSnapshot(first,facts){
+  const error='可编辑文稿与首次归档的文种、项目、房号或收文方不符，请保留原文件并核对备份。';
+  ensure(first&&first.kind===facts.kind,error);
+  for(const [field,key] of [['project',projectKey],['room',unit],['recipient',normalize]]){
+   const a=key(first[field]),b=key(facts[field]);
+   // Older records may have no explicit values. Reject definite conflicts only.
+   if(!uncertainRoom(a)&&!uncertainRoom(b))ensure(a===b,error);
+  }
  }
  function identity(meta){
   return JSON.stringify([meta.kind,projectKey(meta.project),unit(meta.room),normalize(meta.number),
@@ -257,6 +276,6 @@ const dispatchRules=(()=>{
    return '"'+s.replace(/"/g,'""')+'"';
   }).join(',')).join('\r\n')+'\r\n';
  }
- return {str,clip,ensure,day,local,extract,identity,modes,actionLabels,wordCopies,isWordCopy,isRect,actions,state,pending,overdue,event,reduce,list,stats,csv,periods,period,followList,followCsv,projectKey,numberKey:normalize,unit,catalog};
+ return {str,clip,ensure,day,local,extract,snapshotFacts,checkSnapshot,identity,modes,actionLabels,wordCopies,isWordCopy,isRect,actions,state,pending,overdue,event,reduce,list,stats,csv,periods,period,followList,followCsv,projectKey,numberKey:normalize,unit,catalog};
 })();
 if(typeof module!=='undefined')module.exports=dispatchRules;

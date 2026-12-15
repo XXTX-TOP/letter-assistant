@@ -110,6 +110,16 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
    // must still revalidate all original facts and event prerequisites.
    const n=new DataView(await one.slice(0,12).arrayBuffer()).getUint32(8,true);
    const manifest=JSON.parse(await one.slice(76,76+n).text());
+   // A second record can reference the same bytes with a valid SHA-256,
+   // but it cannot claim a different original recipient for that snapshot.
+   const copy=structuredClone(manifest.histories[0][0]);
+   copy.item=copy.original.id='b'.repeat(32);
+   copy.original.recipient='合成错配收文单位';
+   manifest.histories.push([copy]);
+   const mismatch=new Blob([JSON.stringify(manifest)]),size=new Uint8Array(4);
+   new DataView(size.buffer).setUint32(0,mismatch.size,true);
+   await reject(archivePack.parse(new Blob([one.slice(0,8),size,await filing.digest(mismatch),mismatch,one.slice(76+n)])),'wrong recipient for shared snapshot');
+   manifest.histories.pop();
    manifest.histories[0][0].original.closed='2020-12-01T11:57';
    const index=new Blob([JSON.stringify(manifest)]);
    const len=new Uint8Array(4);new DataView(len.buffer).setUint32(0,index.size,true);

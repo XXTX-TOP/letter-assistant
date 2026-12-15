@@ -341,10 +341,13 @@ const wordSession=(()=>{
   notify(templates.loaded()||'已打开原稿。可点击右侧文字定位，另存副本不会替换草稿。');
  }
  function goForm(d,name=''){
+  const project=d.format===projectDocs.format;
+  const opened=project?projectUI.openDraft(d,true,name):projectUI.openLetter(d);
+  if(!opened)return;
+  // Keep the original Word session intact if any replacement check fails.
   if(active)close();
-  if(d.format===projectDocs.format)return projectUI.openDraft(d,true,name);
-  if(!projectUI.choose('工作联系函'))return;
-  restore(d);revision++;remember();$('subject').focus();
+  if(project)return;
+  $('subject').focus();
   notify('已提取到表单。请核对编号、日期和附件位置，再导出 Word。');
  }
  $('toForm').onclick=async()=>{
@@ -363,7 +366,7 @@ const wordSession=(()=>{
     model.recognized?'将按助手模板重排。编号会转为文字，表格和图片排到正文后，每组最多两张，多出的图另起一组。原页眉页脚和其他样式将由模板替换。':
     '仅将标题和文字提取到工作联系函表单，使用默认发文部门和今天的日期。请自行核对主送、落款和正文。';
    if(!confirm(note+'\n\n将退出原稿编辑。若需要保留原版修改，请先取消并另存 Word。继续吗？'))return;
-   if(d.format===projectDocs.format?!projectUI.mayReplace(d.kind):!canReplace())return;
+   if(d.format===projectDocs.format&&!projectUI.mayReplace(d.kind))return;
    goForm(d,model.file.name);
   }catch(e){fail(e)}finally{busy=false;$('toForm').disabled=false}
  };
@@ -382,7 +385,7 @@ const wordSession=(()=>{
     const s=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
     ensure(!s.includes('\0'),'请选择 UTF-8 编码的纯文本。');
     const d=wordLetter.parseText(s,/\.md$/i.test(file.name));
-    if(mayLeave()&&canReplace())goForm(d);return;
+    if(mayLeave())goForm(d);return;
    }
    let m;
    const last=files!==queue?files.length:index+1;

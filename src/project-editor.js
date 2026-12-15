@@ -212,6 +212,13 @@ projectUI=(()=>{
   return true;
  }
  function choose(name,supplied=null,discard=false,variant=''){
+  return switchDocument(name,{supplied,discard,variant});
+ }
+ function openLetter(d,confirmed=false){
+  if(!canReplace(d,confirmed)||!switchDocument(original,{replacingLetter:true}))return false;
+  photoDrafts.willReplace(original);restore(d);revision++;remember();return true;
+ }
+ function switchDocument(name,{supplied,discard,variant,replacingLetter}){
   if(window.letterPeers?.guard())return false;
   if(!items.has(name))return false;
   if(name===kind&&!supplied&&!variant){browse(false);workspace.leave();return true}
@@ -240,8 +247,9 @@ projectUI=(()=>{
     if(!confirm('原草稿暂时无法读取，替换后无法找回。仍然继续吗？'))return false;
    }
    if(older&&!draftShelf.before(older,d))return false;
-   if(!current&&photoDrafts.active(name)&&!confirm('此文种有一份本机带图草稿。打开新稿后可以从最近草稿中找回上份带图稿，下一次带图暂存会将它替换。继续吗？'))return false;
+   if(!current&&photoDrafts.active(name)&&!confirm('此文种有一份本机带图草稿。换稿后可从“最近草稿”找回上次暂存。同类文书只留最近一次替换记录。继续吗？'))return false;
   }
+  if(supplied)photoDrafts.willReplace(name);
   cancelAnimationFrame(renderTimer);clearTimeout(saveTimer);
   workspace.leave();filing.reset();stamp++;kind=name;unwritten=!!supplied;resetMetrics();refreshPicker();
   $('report').hidden=true;$('state').textContent=recovered?'已恢复 · '+kind:'本机离线处理';
@@ -253,7 +261,11 @@ projectUI=(()=>{
    write(d);
   }
   else{formatUI.forget();special?.write({})}
-  persist(lastKey,kind);render();editor.scrollTop=0;$('desk').scrollTop=0;
+  persist(lastKey,kind);
+  // openLetter installs the checked replacement immediately. Do not render
+  // the empty form or race it against an asynchronous recovery of the old draft.
+  if(replacingLetter)return true;
+  render();editor.scrollTop=0;$('desk').scrollTop=0;
   if(supplied)flush();
   else if(active()){
    const at=stamp;
@@ -628,7 +640,7 @@ projectUI=(()=>{
   const name=document.body.dataset.start||read(lastKey);
   if(name&&items.has(name)&&name!==original)choose(name);else resumeLetter();
  }
- return {readyLogos,get active(){return active()},get kind(){return kind},get stamp(){return stamp},get unwritten(){return unwritten},markUnwritten(){unwritten=true},flush,choose,mayReplace,get,openDraft,receiveEdit,check,fresh,save,exportWord,render:renderDoc,changeStyle:changedDoc,start,parseExternal};
+ return {readyLogos,get active(){return active()},get kind(){return kind},get stamp(){return stamp},get unwritten(){return unwritten},markUnwritten(){unwritten=true},flush,choose,mayReplace,get,openLetter,openDraft,receiveEdit,check,fresh,save,exportWord,render:renderDoc,changeStyle:changedDoc,start,parseExternal};
 })();
 projectUI.start();
 // A PDF renders the measured sheets, never the editor controls.

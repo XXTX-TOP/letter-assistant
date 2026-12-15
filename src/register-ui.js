@@ -251,10 +251,13 @@ const dispatchHub=(()=>{
  }
  async function restoreDraft(r){
   if(document.body.classList.contains('reading'))return message('请先退出原 Word 编辑，保留需要的修订副本。',true);
+  const rev=revision,stamp=projectUI.stamp;
   const original=await archive.original(r.id),d=await archive.draft(original);
-  if(viewing!==r||pane.hidden||!ready())return;
+  if(viewing!==r||pane.hidden||!ready(true))return;
+  if(rev!==revision||stamp!==projectUI.stamp||document.body.classList.contains('reading'))
+   return message('当前文稿已变动，请核对后重新选择归档版本。',true);
   if(d.format===projectDocs.format){if(!projectUI.openDraft(d))return}
-  else{if(!canReplace()||!projectUI.choose('工作联系函'))return;restore(d);revision++;remember()}
+  else if(!projectUI.openLetter(d))return;
   archive.resume(original);close();notify('已从归档恢复可编辑副本。原成品保持不变。');
  }
  function comparePanel(r,versions){

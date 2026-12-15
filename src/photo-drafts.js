@@ -6,7 +6,13 @@ const photoDrafts=(()=>{
  const name='bfwy.photo-drafts.1',prefix=name+'.active.';
  const working=kind=>'work:'+kind;
  let connection,chain=Promise.resolve(),waiting=0;
- const tasks=new Map(),seen=new Map();
+ const tasks=new Map(),seen=new Map(),replacing=new Map();
+ // Mark deliberate handoffs, not ordinary typing or attachments. Keep the
+ // marker until the new working slot has committed, even after a retry.
+ function willReplace(kind){
+  const id=working(kind),rev=active(kind);
+  if(rev)replacing.set(id,rev);
+ }
  function open(){
   if(connection)return connection;
   connection=new Promise((ok,fail)=>{
@@ -118,19 +124,33 @@ const photoDrafts=(()=>{
   await tx(stores,(s,next)=>{
    next(s('heads').getAll(),headers=>{
     const old=headers.find(h=>h.id===id);
-    if(pinned)ensure(headers.filter(h=>h.pinned).length<12,'带图手动版本已满，请先另存并删除不再需要的版本。');
+    if(pinned)ensure(headers.filter(h=>h.pinned&&!h.previous).length<12,'带图手动版本已满，请先另存并删除不再需要的版本。');
     if(!pinned){
      checkWriter(kind);
      if(seen.get(id))ensure(old?.revision===seen.get(id),'其他窗口已更新这份带图草稿，请先另存文件。');
     }
     A.putVerified(s('pictures'),next,blobs,reuse||new Set(headers.flatMap(h=>h.photos)));
-    if(old)collect(s,headers,old,photos);
+    // One previous working draft per document type. Keep image pointers
+    // instead of copying large blobs. Read the old text before queuing its
+    // overwrite. Both heads, text and photo collection share one transaction.
+    // A text-only replacement clears the active pointer but leaves its old
+    // photo record intact until another large document is written.
+    if(old&&!pinned&&old.revision!==revision&&
+       (replacing.get(id)===old.revision||!seen.get(id))){
+     const key='previous:'+kind,previous=headers.find(h=>h.id===key);
+     if(previous)collect(s,headers,previous,photos);
+     next(s('text').get(id),prior=>{
+      ensure(typeof prior==='string','旧稿无法完整保留，本次未替换带图暂存。请另存当前稿。');
+      s('text').put(prior,key);
+     });
+     s('heads').put({...old,id:key,pinned:true,previous:true},key);
+    }else if(old)collect(s,headers,old,photos);
     s('text').put(raw,id);s('heads').put(head,id);
    });
   },'readwrite');
   if(!current())return false;
   if(!pinned){
-   try{localStorage.setItem(prefix+kind,revision);seen.set(id,revision)}
+   try{localStorage.setItem(prefix+kind,revision);seen.set(id,revision);replacing.delete(id)}
    catch{throw Error('带图草稿已存入最近草稿，无法标记为启动时恢复。')}
   }
   return true;
@@ -189,7 +209,7 @@ const photoDrafts=(()=>{
   }),'readwrite');
   if(!h.pinned&&active(h.kind)===h.revision){
    localStorage.removeItem(prefix+h.kind);
-   seen.set(h.id,'');
+   seen.set(h.id,'');replacing.delete(h.id);
   }
  }
  function resume(kind,unchanged,apply){
@@ -204,5 +224,5 @@ const photoDrafts=(()=>{
    notify(err.message||'请从最近草稿中核对带图版本。');
   }).finally(()=>{pending--});
  }
- return {large:d=>size(d)>384*1024,observe,watchText,saveText,otherWrite,checkWriter,save,clear,list,read,remove,resume,active,working,flush:()=>chain,get busy(){return waiting>0}};
+ return {large:d=>size(d)>384*1024,observe,watchText,saveText,otherWrite,checkWriter,willReplace,save,clear,list,read,remove,resume,active,working,flush:()=>chain,get busy(){return waiting>0}};
 })();

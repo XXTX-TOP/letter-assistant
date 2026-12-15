@@ -81,6 +81,46 @@ const {chromium}=require('playwright-core');
     sha:r.photos[0],one:r.photos[0]===r.photos[1],all:(await filing.summary()).length};
   });
   assert.deepEqual({...ref,sha:0},{msg:'',prev:true,photoCount:2,headCount:1,sha:0,one:true,all:0});
+  // A startup in a different form has a blank hidden letter and a live
+  // working photo slot. Cancelling must preserve both sides of the switch.
+  assert.ok(await p.evaluate(()=>projectUI.choose('对外通知')));
+  await p.reload();await p.waitForFunction(()=>!pending&&projectUI.kind==='对外通知');
+  const replacement=await p.evaluate(async()=>{
+   const kind='工作联系函',id=photoDrafts.working(kind),rev=photoDrafts.active(kind);
+   const prior=await photoDrafts.read(id,rev),stamp=projectUI.stamp;
+   const original=window.confirm,resume=photoDrafts.resume;
+   let warning='',resumes=0;
+   try{
+    window.confirm=msg=>{warning=msg;return false};
+    photoDrafts.resume=(...args)=>{resumes++;return resume(...args)};
+    const refused=!projectUI.openLetter({...prior,body:'另一份带图稿'});
+    await photoDrafts.flush();
+    const kept=projectUI.kind==='对外通知'&&projectUI.stamp===stamp&&!revision&&!blocks.length&&
+     photoDrafts.active(kind)===rev&&(await photoDrafts.read(id,rev)).body===prior.body;
+    window.confirm=()=>true;
+    const photo=document.createElement('canvas');
+    photo.width=410;photo.height=260;
+    const ctx=photo.getContext('2d'),pixels=ctx.createImageData(photo.width,photo.height);
+    let seed=941;for(let i=0;i<pixels.data.length;i++)pixels.data[i]=i%4===3?255:((seed=Math.imul(seed,1664525)+1013904223|0)>>>24);
+    ctx.putImageData(pixels,0,0);
+    const replacement={...prior,body:'另一份带图稿',blocks:[{...prior.blocks[0],pics:[
+     {url:photo.toDataURL('image/png'),w:photo.width,h:photo.height}]}]};
+    const opened=projectUI.openLetter(replacement);
+    await photoDrafts.flush();
+    const old=(await photoDrafts.list()).find(r=>r.previous);
+    const restored=await photoDrafts.read(old.id,old.revision);
+    const message=restored.body===prior.body&&restored.blocks[0].pics[0].url===prior.blocks[0].pics[0].url;
+    $('body').value='仅改正文';revision++;remember();await photoDrafts.flush();
+    const untouched=(await photoDrafts.list()).find(r=>r.previous)?.revision===rev;
+    if(!projectUI.openLetter(restored))throw Error('cannot restore prior version');
+    await photoDrafts.flush();
+    const backups=(await photoDrafts.list()).filter(r=>r.previous);
+    const single=backups.length===1&&(await photoDrafts.read(backups[0].id,backups[0].revision)).body==='仅改正文';
+    await photoDrafts.remove(backups[0]);
+    return {refused,kept,warned:warning.includes('带图联系函'),opened,resumes,message,untouched,single,body:getDraft().body};
+   }finally{window.confirm=original;photoDrafts.resume=resume}
+  });
+  assert.deepEqual(replacement,{refused:true,kept:true,warned:true,opened:true,resumes:0,message:true,untouched:true,single:true,body:'本次改动'});
   await p.reload();await p.waitForFunction(()=>!pending&&blocks.length===1);
   const reloaded=await p.evaluate(async()=>{
    const data=getDraft();

@@ -134,9 +134,18 @@ function validDraft(s){
  const d=typeof s==='string'?JSON.parse(s):s;
  return d?.format==='letter-assistant/v1'?prepare(d).d:validateDraft(d);
 }
-function canReplace(){
+function canReplace(next,confirmed=false){
+ if(!ready(true))return false;
+ try{photoDrafts.checkWriter('工作联系函')}catch(e){notify(e.message);return false}
  const d=getDraft(),df=defaults();
- return !(blocks.length||ids.some(k=>d[k]!==df[k])||!d.sync||d.level!=='普通')||confirm('这会替换当前草稿。需要保留时，请先取消并点“保存草稿”。继续吗？')&&draftShelf.before(d);
+ // Starting in a project skips the letter's photo recovery. An empty hidden
+ // form cannot prove the working slot is empty. Check before leaving any form.
+ if(photoDrafts.active('工作联系函')&&!photoDrafts.large(d)&&
+    !confirm('本机还有一份尚未打开的带图联系函。换稿后可从“最近草稿”找回上次暂存。同类文书只留最近一次替换记录。继续吗？'))return false;
+ const edited=blocks.length||ids.some(k=>d[k]!==df[k])||!d.sync||!d.embed||d.level!=='普通'||d.typography||d.marks;
+ if(!edited)return true;
+ if(!confirmed&&!confirm('这会替换当前草稿。需要保留时，请先取消并点“保存草稿”。继续吗？'))return false;
+ return draftShelf.before(d,next);
 }
 $('fresh').onclick=()=>{
  if(window.letterPeers?.guard())return;
@@ -158,7 +167,7 @@ $('load').onchange=async e=>{
   if(doc?.format===projectDocs.format)return projectUI.openDraft(doc,false,f.name);
   const d=validDraft(doc);
   for(const b of d.blocks)for(const p of b.pics){const im=new Image();im.src=p.url;await im.decode();p.w=im.naturalWidth;p.h=im.naturalHeight}
-  if(!ready(true)||!canReplace()||!projectUI.choose('工作联系函'))return;restore(d);revision++;remember();notify('已打开草稿');
+  if(projectUI.openLetter(d))notify('已打开草稿');
  }catch(_){notify('无法读取此文件，请选择本助手保存的 .草稿.json 文件。')}
 };
 function addBlock(kind){

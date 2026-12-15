@@ -16,9 +16,7 @@ function makePersonalPresets({store,guard}){
    prepare(draft){
     if(!guard()||!projectUI.readyLogos()||!ready(true))return '请等当前文件处理完毕。';
     if(draft.version===1){
-     photoDrafts.checkWriter('工作联系函');
-     if(!canReplace()||!projectUI.choose('工作联系函'))return '已取消，保留当前文稿。';
-     restore(draft);revision++;remember();render();
+     if(!projectUI.openLetter(draft))return '已取消，保留当前文稿。';
     }else if(!projectUI.openDraft(draft))return '已取消，保留当前文稿。';
     issue.close();
     notify('已打开'+templatePreset.kind(draft)+'。请核对内容并另存，其他对象可回到“我的模板”继续起草。');
@@ -71,8 +69,7 @@ function makePersonalPresets({store,guard}){
   if(!guard()||document.body.classList.contains('reading'))return;
   const draft=templatePreset.start(data);
   if(draft.version===1){
-   if(!canReplace()||!projectUI.choose('工作联系函'))return;
-   restore(draft);revision++;remember();render();
+   if(!projectUI.openLetter(draft))return;
   }else if(!projectUI.openDraft(draft))return;
   notify('已从“'+data.name+'”新建'+templatePreset.kind(draft)+'，请核对项目、日期和固定文字。');
  }

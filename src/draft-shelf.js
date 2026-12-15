@@ -38,7 +38,7 @@ const draftShelf=(()=>{
  function before(d,nextDraft){
   if(!d)return true;
   if(photoDrafts.large(d)){
-   if(photoDrafts.active(d.kind||'工作联系函'))return confirm('此稿有本机带图暂存，下次同类带图暂存会覆盖它。要长期保留，请先取消并在「最近草稿」点「保留当前版本」，或另存文件。继续替换吗？');
+   if(photoDrafts.active(d.kind||'工作联系函'))return confirm('上次带图暂存会保留在「最近草稿」，同类文书只保留最近一次替换前的版本。长期保留请先另存。继续替换吗？');
   }else if(keep(d,'替换前',nextDraft))return true;
   return confirm('本机空间不足或草稿太大，无法留存替换前的版本。需要保留请取消并另存草稿文件，仍要继续替换吗？');
  }
@@ -62,8 +62,7 @@ const draftShelf=(()=>{
     if(!projectUI.openDraft(d))return;
    }else{
     const letter=validDraft(d);
-    if(!canReplace()||!projectUI.choose('工作联系函'))return;
-    restore(letter);revision++;remember();
+    if(!projectUI.openLetter(letter))return;
    }
    close();notify('已恢复所选版本，请核对项目、日期和编号。');
   }catch(e){note.textContent=e.message||'暂时无法恢复此版本，请先另存文件。'}
@@ -93,7 +92,7 @@ const draftShelf=(()=>{
   };
   for(const r of records){
    const date=new Date(r.time),stamp=[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
-   const reason=r.raw?r.reason||'本机':(r.pinned?'手动保存':'最近暂存')+' · '+r.photos.length+' 处照片';
+   const reason=r.raw?r.reason||'本机':(r.previous?'替换前':r.pinned?'手动保存':'最近暂存')+' · '+r.photos.length+' 处照片';
    if(q&&!(r.label+' '+stamp+' '+reason).toLowerCase().includes(q))continue;
    const row=document.createElement('li'),label=document.createElement('b'),meta=document.createElement('span'),tools=document.createElement('div');
    label.textContent=r.label;meta.textContent=reason+' · '+stamp+' '+date.toTimeString().slice(0,5);

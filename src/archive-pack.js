@@ -219,15 +219,18 @@ const archivePack=(()=>{
  }
 
  async function validateDrafts(records,payload){
-  const known=new Set();
-  for(const {row} of records.values()){
+  const known=new Map();
+  for(const {row,log} of records.values()){
    if(row.sha&&row.output!=='文字'){
     const expected=row.output==='PDF'?'%PDF-':'PK\u0003\u0004';
     ensure(await payload.get(row.sha).slice(0,expected.length).text()===expected,'成品内容和登记类型不符。');
    }
    if(!row.draft)continue;
    const identity=[row.draft,...row.photos].join(':');
-   if(known.has(identity))continue;
+   // A shared draft needs only one parse, but each immutable registration
+   // must match. Dispatch and corrections can alter the live summary.
+   const first=log[0].original;
+   if(known.has(identity)){R.checkSnapshot(first,known.get(identity));continue}
    // Validate editable fields without expanding every photograph into base64.
    const draft=payload.get(row.draft);
    let count=0,pictureBytes=0;
@@ -259,8 +262,11 @@ const archivePack=(()=>{
     if(!urls.has(img))urls.set(img,await A.url(img));
     owner.url=urls.get(img);
    }
-   if(obj?.format===projectDocs.format)projectDocs.normalize(obj);else validDraft(obj);
-   known.add(identity);
+   const project=obj?.format===projectDocs.format;
+   const facts=R.snapshotFacts(obj,project);
+   if(project)projectDocs.normalize(obj);else validDraft(obj);
+   R.checkSnapshot(first,facts);
+   known.set(identity,facts);
   }
  }
  // Read once for the preview, repeat inside the write transaction. An

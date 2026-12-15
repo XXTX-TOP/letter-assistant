@@ -287,12 +287,7 @@ window.letterPeers=(()=>{
  function accept(d){
   if(!ready(true)||!confirm('打开对方共享的“'+(d.kind||'工作联系函')+'”并在本机暂存？当前文稿不会发送。可取消并先保存本机草稿。'))return false;
   if(d.format===projectDocs.format)return projectUI.choose(d.kind,d);
-  // A startup in another document leaves the letter's large working slot
-  // unloaded. The hidden form cannot stand in for that older photo draft.
-  if(projectUI.active&&!revision&&photoDrafts.active('工作联系函')&&
-     !confirm('本机还有一份尚未打开的带图联系函。新的带图暂存会替换它。需要保留请先取消，从“最近草稿”另存旧稿。仍要打开共享文稿吗？'))return false;
-  if(!draftShelf.before(getDraft(),d)||!projectUI.choose('工作联系函'))return false;
-  restore(d);revision++;remember();return true;
+  return projectUI.openLetter(d,true);
  }
  function applyEdit(d){
   const form=document.querySelector('.editor'),desk=$('desk'),a=document.activeElement;
