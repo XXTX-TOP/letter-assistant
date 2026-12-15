@@ -135,8 +135,13 @@ const sha=d=>createHash('sha256').update(d).digest('hex');
   assert.equal((await read(right))[0].events,0,'disconnected before restore');
   assert.equal(pending.size,0);
   await right.click('#vaultConnect');
-  await right.waitForFunction(async()=>letterVault.active&&!letterVault.busy&&(await filing.summary())[0]?.events===1);
-  assert.equal((await read(right))[0].events,1);
+  // Reconnecting queues the first sync. A resolved connection alone does
+  // not mean that the ledger transaction has committed. Wait for this
+  // automatic pass to finish before independently reading IndexedDB.
+  await right.waitForFunction(()=>letterVault.active&&!letterVault.busy&&
+   $('vaultMessage').textContent.includes('更新台账'));
+  assert.equal((await read(right))[0].events,1,await right.innerText('#vaultMessage'));
+  assert.equal(await right.evaluate(async id=>(await filing.history(id)).at(-1).event.note,r.id),'修改说明甲');
   // Same revision, incompatible memo. The two independent versions must
   // survive, with no os- or wall-clock-based last-writer-wins.
   await event(left,'冲突甲');await event(right,'冲突乙');
