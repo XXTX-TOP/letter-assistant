@@ -113,10 +113,100 @@ globalThis.letterWordPane=(()=>{
   return items.map(c=>({id:c.id,tag:c.tag,title:c.title,text:plain(c.text),locked:c.cannotEdit})).sort((a,b)=>a.id-b.id);
  }
  let fieldLinks=[],connected=null,fieldDoc=false;
+ // Track only paragraphs that have actually been recognised. Revalidate
+ // their text and every matched range before queuing any write. No global
+ // find-and-replace, no save, no re-insertion of the user's document.
+ let originals=[];
+ async function releaseOriginals(){
+  const old=originals;originals=[];
+  if(old.length)await Word.run(old,async ctx=>{
+   for(const p of old)p.untrack();
+   await ctx.sync();
+  }).catch(()=>{});
+ }
+ const originalText=s=>plain(s).replace(/[\u0007\n]+$/,'');
+ async function readOriginals(){
+  const engine=await loadEngine();
+  const links=new Map();let report;
+  await Word.run(async ctx=>{
+   const doc=ctx.document.body,list=doc.paragraphs;
+   const part=doc.getOoxml();list.load('items/text');await ctx.sync();
+   report=engine.originalFields(part.value,list.items.map(item=>item.text));
+   if(closed||pending())return;
+   for(const row of report.fields)for(const target of row.targets){
+    if(links.has(target.index))continue;
+    const p=list.items[target.index];p.track();
+    links.set(target.index,{p,before:target.text});
+   }
+   await ctx.sync();
+  });
+  originals=[...links.values()].map(item=>item.p);
+  if(!report.fields.length||!originals.length){
+   id('fieldCount').textContent='未识别到可安全修改的文字。可选择模板，或在 Word 中选中普通文字后打开「选区编辑」。';
+   id('goTemplates').hidden=false;tell('');return;
+  }
+  id('fieldCount').textContent='已识别'+report.kind+' · '+report.fields.length+' 个可修改字段。保留原段落，附图及受保护内容不动。';
+  id('goTemplates').hidden=true;
+  const container=id('fields');
+  for(const [i,row] of report.fields.entries()){
+   const label=document.createElement('label'),input=document.createElement('textarea');
+   input.id=label.htmlFor='original-'+i;label.textContent=row.label;
+   if(row.targets.length>1){
+    const note=document.createElement('small');note.textContent='联动 '+row.targets.length+' 处';label.appendChild(note);
+   }
+   const nodes=row.targets.map(t=>links.get(t.index));
+   input.rows=row.value.length>45?4:row.value.length>22?2:1;input.value=row.value;
+   input.maxLength=row.targets.every(t=>t.full)?30000:240;
+   container.append(label,input);
+   let old=row.value;
+   fieldLinks.push(wire(input,async value=>{
+    if(value===old)return;
+    if(!value.trim()||/[\r\n\v\u0007]/.test(value))error('原稿只修改当前段文字。请保留单段内容，新增段落可在 Word 中操作。');
+    await Word.run(nodes.map(n=>n.p),async ctx=>{
+     const plans=row.targets.map((target,i)=>{
+      const where=nodes[i],p=where.p;
+      p.load('text');
+      const range=p.getRange('Content');
+      const xml=range.getOoxml();
+      let search;
+      if(!target.full){
+       if(old.includes('^')||old.length>240)error('无法唯一定位，请重新识别原稿。');
+       search=range.search(old,{matchCase:true,matchWildcards:false,ignoreSpace:false,ignorePunct:false});
+       search.load('items/text');
+      }else range.load('text');
+      return {target,range,where,xml,search};
+     });
+     await ctx.sync();
+     for(const item of plans){
+      const {where,range,xml,search}=item;
+      const body=wordSampler.parseParts(xml.value).body;
+      if(originalText(where.p.text)!==where.before||!body||
+       [...body.getElementsByTagName('*')].some(n=>/^(?:drawing|pict|object|fldSimple|fldChar|instrText|sdt|del|ins|hyperlink|commentRangeStart|oMath|footnoteReference|endnoteReference)$/.test(n.localName)))
+       error('原稿位置或内容已变动。请先保留输入再重新识别。');
+      if(search&&(search.items.length!==1||where.before.split(old).length!==2))error('没有找到唯一的目标文字，未改动原稿。');
+      item.hit=search?search.items[0]:range;
+      if(item.hit.text!==old)error('目标文字已变化，未改动原稿。');
+     }
+     for(const item of plans){
+      item.hit.insertText(value,'Replace');item.where.p.load('text');
+     }
+     await ctx.sync();
+     for(const {where,target} of plans){
+      const expected=target.full?value:where.before.replace(old,()=>value);
+      if(originalText(where.p.text)!==expected)error('Word 中的实际内容和填写不符，请检查该段。');
+      where.before=expected;
+     }
+     old=value;
+    });
+   }));
+  }
+  tell('输入后仅同步到对应原文。');
+ }
  function loadFields(){
   if(pending())return tell('请等待当前内容同步完成。',true);
   return enqueue(async()=>{
    const groups=new Map();
+   tell('正在识别文档…');
    await Word.run(async ctx=>{
     const all=ctx.document.contentControls;all.load(fieldQuery);await ctx.sync();
     const items=all.items.filter(c=>marked.test(c.tag));
@@ -129,6 +219,11 @@ globalThis.letterWordPane=(()=>{
    if(pending())return;
    fieldLinks.forEach(l=>l.detach());fieldLinks=[];
    const container=id('fields');container.replaceChildren();
+   await releaseOriginals();
+   if(!groups.size){
+    fieldDoc=true;
+    return readOriginals();
+   }
    let count=0;
    const families=new Map();
    for(const [tag,rows] of groups){
@@ -336,6 +431,7 @@ globalThis.letterWordPane=(()=>{
  let startFonts=null,mounted=false,requested=null;
  function open(mode){
   if(!mounted){requested=mode;return}
+  if(mode==='original'){fieldDoc=false;mode='edit'}
   switchTo(mode);
  }
  function switchTo(mode){
@@ -387,7 +483,7 @@ globalThis.letterWordPane=(()=>{
   window.addEventListener('pagehide',()=>{
    closed=true;reset();++loadCatalog;clearTimeout(searchTimer);
    for(const link of links)link.detach();
-   disconnect();
+   disconnect();releaseOriginals();
   });
   mounted=true;
   const query=new URLSearchParams(location.search);
