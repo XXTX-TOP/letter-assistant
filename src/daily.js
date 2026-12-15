@@ -527,6 +527,11 @@ const dailyReport=(()=>{
    ['urgentClosed','closed','加急销项超过总体销项'],['urgentOpen','open','加急未销项超过总体未销项'],['urgentToday','urgentClosed','今日加急销项超过累计加急销项'],
    ['urgentToday','passed','今日加急销项超过今日通过并销项'],['affected','urgentHomes','仍受影响户数超过加急户数'],['passed','closed','今日销项超过累计销项']
   ])subset(q[a],q[b],label);
+  // Each affected home has at least one issue. A fully closed home
+  // needs a formal closure, and each remaining home needs an open issue.
+  subset(q.full,q.closed,'整户销项户数超过累计正式销项条数');
+  subset(q.partial,q.open,'未整户销项户数超过尚未销项条数');
+  subset(q.urgentPartial,q.partial,'加急未整户销项户数超过总体未整户销项户数');
   subset(q.urgentFull,q.urgentHomes,'加急整户销项超过累计加急户数');
   subset(q.urgentFull,q.full,'加急整户销项超过总体整户销项');
   subset(q.urgentFull,q.urgentClosed,'加急整户销项超过加急已销项条数');

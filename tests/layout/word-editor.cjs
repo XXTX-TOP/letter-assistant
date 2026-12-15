@@ -179,13 +179,26 @@ async function run(){
   const field=name=>page.locator('#fields textarea[placeholder="'+name+'"]');
   const assertReport=async data=>page.waitForFunction(d=>Object.entries(d).every(([k,v])=>mock.reportValue(k)===v),data,{timeout:4800});
   const set=async values=>{for(const [k,v] of Object.entries(values))await field(k).fill(v)};
-  await set({'累计问题':'１２３３１','累计正式销项':'123','累计涉及户数':'11','整户销项':'3'});
+  const review=page.locator('#fields .dailyReview');
+  assert.equal(await review.isVisible(),false);
+  await set({'汇报月份':'2','汇报日期':'31','累计涉及户数':'15','整户销项':'11','累计正式销项':'5'});
+  await assertReport({'汇报日期':'31','未整户销项':'4','累计正式销项':'5'});
+  await review.waitFor();
+  assert.match(await review.textContent(),/汇报日期的月、日超出范围/);
+  assert.match(await review.textContent(),/整户销项户数超过累计正式销项条数/);
+  await set({'汇报日期':'29','累计问题':'１２３３１','累计正式销项':'123','累计涉及户数':'11','整户销项':'3'});
   await assertReport({'累计问题':'12331','尚未销项':'12208','整体销项率':'1%','未整户销项':'8'});
   await set({'累计加急户数':'3','加急已整户销项':'1','累计加急问题':'8','加急累计正式销项':'4'});
   await assertReport({'加急销户率':'33.33%','加急销项率':'50%','加急尚未销项':'4','加急未整户销项':'2','尚未销项':'12208'});
   await set({'已售累计问题':'0','已售正式销项':'0','未售累计问题':'8','未售正式销项':'0','明细1累计':'9','明细1销项':'2'});
   await assertReport({'已售销项率':'—','未售销项率':'0%','明细1未销项':'7','明细1销项率':'22.22%','明细2销项率':'____'});
   assert.ok(await page.locator('#fields textarea[readonly]').count()>=11);
+  assert.match(await review.textContent(),/已售与未售的累计问题合计为 8，与总体 12331 不符/);
+  assert.doesNotMatch(await review.textContent(),/月、日超出范围|单位工种第 2 行|户数超过累计正式销项条数/);
+  await set({'累计加急户数':'14','现场复查':'3','通过并销项':'2','退回返修':'2'});
+  await assertReport({'加急未整户销项':'13','退回返修':'2','累计问题':'12331'});
+  assert.match(await review.textContent(),/加急户数超过累计户数/);
+  assert.match(await review.textContent(),/今日通过与退回之和与现场复查不符/);
   const writes=await page.evaluate(()=>{
    mock.controls.find(c=>c.title==='整体销项率').text='0%';
    document.querySelector('#reloadFields').click();return mock.writes;
