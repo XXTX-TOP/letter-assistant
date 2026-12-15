@@ -55,13 +55,13 @@ def write_case(folder, source, changes, draft=None):
 def install_kit(folder):
     """Read only fixed release paths. Never run code from a caller-selected ZIP."""
     target = folder / SKILL
-    paths = ["src/font-subset.js", "src/vendor/harfbuzz-subset.wasm", "fonts/LetterFang.ttf", "fonts/Song.ttf"]
+    paths = ["src/print-rules.json", "src/font-subset.js", "src/vendor/harfbuzz-subset.wasm", "fonts/LetterFang.ttf", "fonts/Song.ttf"]
     files = {"scripts/verify.py": VERIFIER.read_bytes(), **{"engine/"+p: (ROOT/p).read_bytes() for p in paths}}
     if len(sys.argv) > 1:
         with ZipFile(sys.argv[1]) as z:
             for relative, original in files.items():
                 item = z.read((SKILL / relative).as_posix())
-                if relative.endswith((".js", ".py")):
+                if relative.endswith((".js", ".py", ".json")):
                     assert item.replace(b"\r\n", b"\n") == original.replace(b"\r\n", b"\n")
                 else:
                     assert item == original
@@ -142,6 +142,10 @@ def main(folder):
     reject("private-checksum", {TABLE: alias, FONT: xor(changed)}, "个人字体数据表")
 
     # Modify only the disposable installation copy, never checkout resources.
+    rules = engine / "src/print-rules.json"
+    rules.rename(engine / "missing.json")
+    check(full, script=script, error="排版规则缺失")
+    (engine / "missing.json").rename(rules)
     js = engine / "src/font-subset.js"
     saved = js.read_bytes()
     js.write_bytes(saved + b"\n// unexpected modification\n")

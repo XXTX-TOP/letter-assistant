@@ -1012,8 +1012,10 @@ def _letter_width(d, body, w, require):
         return width
     script = Path(__file__).resolve()
     cloud = script.parents[1] / "engine"
-    base = cloud if cloud.exists() else script.parents[3]
-    rules = json.loads((base/"src/print-rules.json").read_text(encoding="utf-8"))["page"]
+    base = cloud if cloud.exists() or cloud.is_symlink() else script.parents[3]
+    rules_file = base / "src/print-rules.json"
+    require(rules_file.resolve() == rules_file and rules_file.is_file(), "排版规则缺失或路径异常")
+    rules = json.loads(rules_file.read_text(encoding="utf-8"))["page"]
     require(isinstance(template, str) and template in rules, "模板名称")
     profile = rules[template]
     mode, footer = profile["mode"], profile["footerMode"]
