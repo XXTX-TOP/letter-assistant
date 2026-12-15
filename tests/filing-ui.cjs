@@ -51,6 +51,16 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
   assert.equal(rows.length,3);assert(rows.every(t=>t.family===rows[0].family&&t.mode==='generated'&&!t.sent));
   assert.deepEqual(rows.map(x=>x.version),[3,2,1]);assert.equal(rows[1].sha,digest2);
   await p.click('#filingButton');await p.waitForSelector('#archiveVersion');
+  const beforeCompare=await p.inputValue('#body');
+  await p.click('#archiveCompare summary');await p.selectOption('#archiveCompareWith',rows[2].id);
+  await p.click('#archiveCompareRun');
+  await p.waitForFunction(()=>$('archiveCompareResult').textContent.includes('正文'));
+  const differences=await p.innerText('#archiveCompareResult');
+  assert.match(differences,/请协助核对进度。/);assert.match(differences,/后续安排/);
+  assert.doesNotMatch(differences,/base64|仅日期字段变化/);
+  assert.equal(await p.inputValue('#body'),beforeCompare);
+  assert.deepEqual(await list(),rows);
+  assert.deepEqual(await p.evaluate(async id=>(await filing.history(id)).length,rows[0].id),1);
   await p.selectOption('#archiveVersion',rows[1].id);
   assert.equal(await output('#archiveOriginal','same.docx'),digest2);
   await p.click('#archiveAction');await p.fill('#archive-actor','甲');

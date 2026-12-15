@@ -249,6 +249,73 @@ const dispatchHub=(()=>{
   else{if(!canReplace()||!projectUI.choose('工作联系函'))return;restore(d);revision++;remember()}
   archive.resume(r);close();notify('已从归档恢复可编辑副本。原成品保持不变。');
  }
+ function comparePanel(r,versions){
+  const box=el('details','archiveCompare'),title=el('summary','','比较归档版本');
+  box.id='archiveCompare';box.append(title);
+  box.ontoggle=()=>{
+   if(!box.open)return;
+   box.ontoggle=null;
+   const diff=archiveVersionDiff;
+   const related=versions.filter(t=>diff.relation(r,t)==='family');
+   const others=[];
+   for(const t of filtered){
+    if(t.family!==r.family&&diff.relation(r,t)==='possible')others.push(t);
+    if(others.length>60)break;
+   }
+   const choices=[...related,...others.slice(0,60)];
+   if(!choices.length){
+    box.append(el('p','',!r.sha?'历史补录没有归档成品，无法比较。':'未找到另一份同稿版本或匹配的另存稿。可放宽筛选后再查看。'));
+    return;
+   }
+   const pick=el('select'),hint=el('p'),result=el('div');
+   pick.id='archiveCompareWith';pick.setAttribute('aria-label','选择另一份归档成品');
+   const describe=t=>'第 '+t.version+' 版 · '+t.output+' · 归档 '+stamp(t.created);
+   options(pick,choices.map(t=>[t.id,[t.family===r.family?'同稿':'可能的另存稿',describe(t),diff.excerpt(t.number||t.title)].join(' · ')]));
+   pick.value=(related.find(t=>t.version<r.version)||choices[0]).id;
+   const other=()=>choices.find(t=>t.id===pick.value);
+   const pair=()=>{
+    const t=other();
+    return t.stamp<r.stamp||t.stamp===r.stamp&&t.version<r.version?[t,r]:[r,t];
+   };
+   function update(){
+    const [a,b]=pair(),separate=r.family!==other().family;
+    const identify=t=>[t.title,t.project,t.room,t.recipient,t.number].filter(Boolean).map(v=>diff.excerpt(v)).join(' · ');
+    hint.textContent=(separate?'可能的另存稿，请先确认属于同一事项。前稿“'+identify(a)+'”，后稿“'+identify(b)+'”。':'同稿版本。')+
+     (!a.draft||!b.draft?'缺少可编辑快照，仅能核对原始登记和成品是否相同。':'')+
+     '比较归档时的内容，不包括后续登记。';
+    result.replaceChildren();
+   }
+   pick.onchange=update;update();
+   result.id='archiveCompareResult';result.setAttribute('aria-live','polite');
+   const run=control('查看差异',async()=>{
+    const [a,b]=pair(),separate=a.family!==b.family;
+    if(separate&&!confirm('这两份成品分属不同稿件。请核对项目、房号、标题和收文方，确认属于同一事项后再比较。继续吗？'))return;
+    pick.disabled=true;result.textContent='正在本机核对成品、快照和图片…';
+    try{
+     const report=await archive.compareVersions(a.id,b.id,separate);
+     if(!result.isConnected||viewing!==r)return;
+     const {missing,onlyDate,changes,count,groups,sameFile}=report;
+     const summary=missing?'缺少快照，无法判断正文、图片或排版变化。':onlyDate?'快照中仅日期字段变化。':
+      !count?'归档快照的字段一致。':groups['日期']&&count>groups['日期']?'除日期外，还有 '+(count-groups['日期'])+' 处差异。':'发现 '+count+' 处差异。';
+     result.replaceChildren(el('b','',summary),el('p','',describe(a)+' → '+describe(b)),
+      el('p','',(sameFile?'两份成品文件完全相同。':'成品文件不同。')+'归档时间单独列示。正文仅摘录首处变化附近的文字，未逐页核对版面。'));
+     if(count)result.append(el('p','',Object.entries(groups).map(([name,n])=>name+' '+n).join('　')));
+     for(const item of changes){
+      const row=el('div','archiveTime');
+      row.append(el('b','',item.group+' · '+item.name+(item.line?'（原文第 '+item.line+' 行）':'')+' · '+item.action));
+      if(item.before!=null)row.append(el('p','','前　'+item.before),el('p','','后　'+item.after));
+      result.append(row);
+     }
+     if(count>changes.length)result.append(el('p','','仅展示前 '+changes.length+' 处差异，请取回两份成品进一步核对。'));
+    }catch(_){
+     result.replaceChildren(warning('无法比较。请核对两份原始登记是否为同一事项，或检查归档成品、快照及图片是否完整。'));
+    }finally{pick.disabled=false}
+   },'','archiveCompareRun');
+   box.append(el('p','','当前选中　'+describe(r)),pick,hint,run,result);
+   if(others.length>60)box.append(el('p','','另存稿仅列当前筛选中的最近 60 份，请缩小筛选范围。'));
+  };
+  return box;
+ }
  async function show(r,move=false){
   editing=false;selected=r.id;
   for(const b of list.querySelectorAll('button[data-id]'))b.setAttribute('aria-current',String(b.dataset.id===r.id));
@@ -285,6 +352,7 @@ const dispatchHub=(()=>{
    };
    detail.append(version);
   }
+  detail.append(comparePanel(r,versions));
   if(index.duplicate(r))
    detail.append(warning('同文种有其他稿件使用此编号，请核对版本、项目和房号。'));
   if(r.imported)detail.append(warning('来源为'+r.imported+'。发出、签收和复查等依据请结合原始凭据核实。'));

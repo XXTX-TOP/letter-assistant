@@ -96,4 +96,33 @@ for(const text of ['隐私标题','文件摘要','经办甲','样本 001','示�
 // Existing dispatch summaries must stay byte-for-field equivalent to replay.
 assert.deepEqual(sent,{...row,events:1,last:'dispatch',latest:send.when,sent:send.when,
  channel:send.channel,recipient:send.recipient,sender:send.actor});
+{
+ const V=require('../src/version-diff.js');
+ const first={...row,id:'v1',sha:'doc1',output:'Word',version:1,number:'A-7',room:'5栋1单元704室'};
+ const next={...first,id:'v2',sha:'doc2',version:2,date:'2026-07-02'};
+ const a={date:first.date,signDate:first.date,body:'首段\n旧表述',blocks:[{caption:'旧图注',pics:[{url:'old-photo-ref'}]}],
+  noticeLogos:{left:'north',right:'key'},sheet:{token:'old-secret'}};
+ const b={...a,date:next.date,signDate:next.date};
+ const source=JSON.stringify(a);
+ assert.equal(V.compare(first,next,a,b).onlyDate,true);
+ assert.equal(V.compare(first,{...next,number:'A-8'},a,b).onlyDate,false);
+ assert.equal(V.compare(first,next,a,null).missing,true);
+ assert.equal(V.compare(first,next,a,null).onlyDate,false);
+ assert.equal(V.compare(first,next,a,a).onlyDate,false);
+ const changed=V.compare(first,{...next,number:'A-8'},a,{...b,body:'首段\n新表述',to:'接收方',
+  blocks:[{caption:'新图注',pics:[{url:'new-photo-ref'}]}],noticeLogos:{left:{url:'data:image/png;base64,example'},right:'key'},
+  sheet:{token:'new-secret'}});
+ for(const k of ['编号','图注','图片','正文','日期','字段','页眉'])assert(changed.groups[k],k);
+ assert.equal(changed.changes.find(c=>c.group==='正文').line,2);
+ assert.equal(changed.onlyDate,false);
+ assert.doesNotMatch(JSON.stringify(changed),/photo-ref|base64|secret|token/);
+ assert.doesNotMatch(V.excerpt('API_KEY=example-credential'),/credential/);
+ assert.equal(JSON.stringify(a),source);
+ const other={...next,family:'separate',project:'紫境雅苑',room:'5-1-704'};
+ assert.equal(V.relation(first,other),'possible');
+ assert.equal(V.relation(first,{...other,room:'5-2-704'}),'');
+ assert.equal(V.relation(first,{...other,project:'示例二期'}),'');
+ assert.equal(V.relation(first,{...other,mode:'manual'}),'');
+ assert.throws(()=>V.compare(first,first,a,a),/无法比较/);
+}
 console.log('Ledger issue, delivery, evidence, correction, return, dispatch date, project and household checks passed');
