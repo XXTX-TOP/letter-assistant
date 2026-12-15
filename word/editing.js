@@ -564,6 +564,8 @@ globalThis.letterWordPane=(()=>{
  function mount(fontCheck){
   startFonts=fontCheck;
   id('release').textContent=window.letterVersion||'';
+  id('showInspector').hidden=!window.letterInspector;
+  id('showInspector').onclick=()=>open('inspect');
   id('reloadFields').onclick=loadFields;
   id('connect').onclick=connect;
   id('disconnect').onclick=()=>{if(!pending())enqueue(async()=>{await disconnect();tell('已停止同步。')});else tell('请等待当前输入同步完成。')};

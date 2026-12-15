@@ -74,7 +74,7 @@
   if(window.letterWordPane){
    try{letterWordPane.mount(fontCheck)}catch(_){status('未能打开填写界面，可继续核对分页。')}
   }
-  if(!window.letterWordPane){id('fontPanel').hidden=false;fontCheck()}
+  if(!window.letterWordPane){id('layoutPanel').hidden=false;id('fontPanel').hidden=false;fontCheck()}
   id('read').onclick=async()=>{
    clear();stopped=false;busy(true);
    status(caps.pages?'正在读取文档结构和物理页…':'正在读取文档结构…');
