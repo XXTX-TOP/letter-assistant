@@ -200,15 +200,15 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0){
  document.body.classList.toggle('requestPaper',!!g.original);
  document.body.classList.toggle('landscapePaper',!!g.landscape);
  while(root.childElementCount>pp.length)root.lastElementChild.remove();
- pp.forEach((parts,i)=>{
-  if(i<skip)return;
+ const stop=move?pp.length:until;
+ for(let i=skip;i<stop;i++){
+  const parts=pp[i];
   if(i>=until){
-   if(!move)return;
    const frame=root.children[i],nodes=frameCursors.get(frame),markup=frameMarkup.get(frame);
    if(nodes&&markup){
     for(const node of nodes)node.dataset.offset=String(Number(node.dataset.offset)+move);
     frameMarkup.set(frame,markup.replace(/<div data-offset="(\d+)"/g,(_,n)=>'<div data-offset="'+(Number(n)+move)+'"'));
-    return;
+    continue;
    }
   }
   const footer=m.project?projectPreview.footer(m,i+1,pp.length):`<div class="pagenum ${m.footerMode}" style="bottom:${g.footer/20+13.1}pt">第<span class="latin"> ${i+1} </span>页<span class="latin"> </span>共<span class="latin"> ${pp.length} </span>页</div>`;
@@ -222,7 +222,7 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0){
    }
    frameMarkup.set(frame,markup);
   }
- });
+ }
 }
 // Compare raw text (including whitespace) so the stored UTF-16 cursor offsets stay valid.
 // Never reuse the final paragraph. Its pagination depends on the closing and signature.
@@ -242,15 +242,22 @@ function render(target,m){
  if(projectUI?.active)return projectUI.render(target);
  // The unchanged prefix has already been split and trimmed. Check the raw
  // string before reuse so identical paragraphs and whitespace keep their offsets.
- const source=$('body').value;
+ const draft=m?null:getDraft(),source=draft?.body??$('body').value;
  const candidate=!m&&target==='body'&&bodyPlan?resumePoint(bodyPlan,source):null;
+ const suffix=candidate?source.slice(candidate.searchAt):source;
  if(!m){
-  const body=candidate?bodyPlan.lines.slice(0,candidate.index).concat(lines(source.slice(candidate.searchAt))):undefined;
-  m=letterModel(getDraft(),body);
+  let body;
+  if(candidate){
+   const rest=lines(suffix);
+   // Keep the previous snapshot intact until pagination has finished.
+   body=bodyPlan.lines.slice(0,candidate.index+rest.length);
+   for(let j=0;j<rest.length;j++)body[candidate.index+j]=rest[j];
+  }
+  m=letterModel(draft,body);
  }
  personalFonts.apply(m);
  releasePhotos();
- const desk=$('desk'),oldY=desk.scrollTop,oldX=desk.scrollLeft;
+ const desk=$('desk');
  const g=m.geo,px=layout.units.px(1),room=(g.h-g.t-g.safeBottom)*px-.5,measure=$('measure');
  if($('prefix').textContent!==m.stem){$('prefix').textContent=m.stem;$('prefix').title=m.stem}
  const [year,month]=(m.date||today()).split('-');
@@ -260,8 +267,10 @@ function render(target,m){
  const resetLabel=manual?'恢复跟随':'随发文日期';
  if($('resetNumber').disabled===manual)$('resetNumber').disabled=!manual;
  if($('resetNumber').textContent!==resetLabel)$('resetNumber').textContent=resetLabel;
- $('receive').hidden=!m.two;$('ownDate').hidden=m.sync;
- $('signDate').required=!m.sync;$('signDate').disabled=m.sync;
+ if($('receive').hidden===m.two)$('receive').hidden=!m.two;
+ if($('ownDate').hidden!==m.sync)$('ownDate').hidden=m.sync;
+ if($('signDate').required===m.sync)$('signDate').required=!m.sync;
+ if($('signDate').disabled!==m.sync)$('signDate').disabled=m.sync;
  if(m.sync&&$('signDate').value!==m.date)$('signDate').value=m.date;
  const itemLabel=blocks.length?blocks.length+' 组':m.attachments.length?m.attachments.length+' 项':'选填';
  if($('itemcount').textContent!==itemLabel)$('itemcount').textContent=itemLabel;
@@ -269,7 +278,8 @@ function render(target,m){
  let pp=[[]],used=0;
  if(measuredWidth!==g.width){resetMetrics();measuredWidth=g.width}
  const header=head(m);
- const track=m.body.length>=128&&source===clean(source);
+ // resumePoint matched a raw prefix of an already clean source.
+ const track=m.body.length>=128&&suffix===clean(suffix);
  const format=track?JSON.stringify([g,m.footerMode,m.marks,m.typography]):'';
  const prior=track&&target==='body'&&bodyPlan?.format===format&&bodyPlan.header===header?bodyPlan:null;
  const point=prior&&(candidate&&candidate.index<m.body.length?candidate:resumePoint(prior,source,m.body.length));
@@ -356,7 +366,10 @@ function render(target,m){
  let searchAt=point?.searchAt??0,characters=point?.characters??0;
  for(let i=point?.index??0;i<m.body.length;i++){
   const s=m.body[i],offset=source.indexOf(s,searchAt);
-  if(track&&i&&i%32===0){
+  // Also checkpoint immediately before the last paragraph. On append the
+  // old terminal checkpoint is removed by slice(0, point.slot), so the old
+  // last paragraph is reflowed without its former signature reservation.
+  if(track&&i&&(i%32===0||i===m.body.length-1)){
    const old=searchAt>=sameFrom&&prior.points[points.length];
    if(old&&old.index===i&&old.offset+move===offset&&old.searchAt+move===searchAt&&old.page===pp.length-1&&old.used===used){
     const current=pp[old.page],delta=characters-old.characters,shift=current.length-old.count;
@@ -392,13 +405,18 @@ function render(target,m){
   if(endSize<room*.65)put(end,endSize);
   else{tail.forEach((s,i)=>para(s,i===tail.length-1?size(sig):0,-1,tailMarks[i]));put(sig)}
  }
- measure.replaceChildren();
+ const unchangedPages=prior&&prior.pp.length===pp.length;
+ // Partial updates beyond page one keep the same fixed-size frames. A
+ // window resize or a change of zoom already re-fits the paper separately.
+ const stableView=unchangedPages&&point?.page>0;
+ const oldY=stableView?0:desk.scrollTop,oldX=stableView?0:desk.scrollLeft;
+ if(measure.firstChild)measure.replaceChildren();
  heights=nextHeights;
  // A change in the total page count also invalidates every preceding footer.
- const unchangedPages=prior&&prior.pp.length===pp.length;
  updateSheets(pp,m,px,unchangedPages&&point?point.page:0,unchangedPages?prior.pp:null,reusedFrom??pp.length,move);
  bodyPlan=track?{format,header,source,lines:m.body,pp,points,characters,end,noBlocks:!blocks.length,reusedFrom,base:point||reusedFrom?prior.base:nextHeights}:null;
- zoom();desk.scrollTop=oldY;desk.scrollLeft=oldX;followInput(target);countPages();
+ if(!stableView){zoom(false);desk.scrollTop=oldY;desk.scrollLeft=oldX}
+ followInput(target);countPages();
 }
 function countPages(){
  if(document.body.classList.contains('reading'))return;
@@ -456,7 +474,7 @@ function followInput(target){
  }
  if(rect.width<bounds.width&& (rect.left<bounds.left+8||rect.right>bounds.right-8))desk.scrollLeft+=rect.left-bounds.left-bounds.width/2;
 }
-function zoom(){
+function zoom(recount=true){
  if(document.body.classList.contains('reading'))return wordView.zoom();
  const page=document.querySelector('.paper');if(!page)return;
  const avail=$('desk').clientWidth-parseFloat(getComputedStyle($('desk')).paddingLeft)*2-2;
@@ -468,7 +486,7 @@ function zoom(){
  root.style.setProperty('--paper-scale',String(factor));
  const label=Math.round(factor*100)+'%';
  if($('zoom').textContent!==label)$('zoom').textContent=label;
- countPages();
+ if(recount!==false)countPages();
 }
 $('less').onclick=()=>{scale=Math.max(.25,parseInt($('zoom').textContent)/100-.1);zoom()};
 $('plus').onclick=()=>{scale=Math.min(1.8,parseInt($('zoom').textContent)/100+.1);zoom()};
