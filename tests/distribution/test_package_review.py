@@ -129,6 +129,37 @@ class PackageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "independent build source"):
             review(self.args)
 
+    def test_internal_profile_separates_comments_from_installed_notices(self):
+        self.args.kind = "mac"
+        self.args.version = "2.0.0"
+        self.args.mac_preview = False
+        self.args.mac_rc2 = True
+        self.args.package = self.package.with_suffix(".pkg")
+        self.package.rename(self.args.package)
+        contents = self.root / "Example.app/Contents"
+        res = contents / "Resources"
+        res.mkdir(parents=True)
+        (contents / "MacOS").mkdir()
+        (self.root / "LetterAssistant.exe").rename(contents / "MacOS/LetterAssistantRC2")
+        (res / "Letter.icns").write_bytes(b"sample icon")
+        meta = {"CFBundleExecutable": "LetterAssistantRC2",
+                "CFBundleShortVersionString": self.args.version,
+                "LetterCandidateVersion": self.args.version + "-rc.2",
+                "CFBundleIdentifier": "com.xxtx.letter-assistant.rc2",
+                "CFBundlePackageType": "APPL", "CFBundleSupportedPlatforms": ["MacOSX"]}
+        (contents / "Info.plist").write_bytes(plistlib.dumps(meta))
+        self.editor.write_bytes(b"<!--" + self.notice.read_bytes() + b"-->")
+        self.args.editor_sha256 = digest(self.editor.read_bytes())
+        self.editor.rename(res / self.editor.name)
+        result = review(self.args)
+        self.assertIn("project", result["in_editor_comments"])
+        self.assertEqual(result["status"], "hold")
+        self.notice.rename(res / self.notice.name)
+        self.assertEqual(review(self.args)["status"], "manual-review")
+        (contents / "MacOS/LetterPeer").write_bytes(b"unexpected helper")
+        with self.assertRaisesRegex(ValueError, "Unexpected integration"):
+            review(self.args)
+
     def test_packed_font_is_not_trusted_by_name(self):
         path = self.root / "resource101.bin"
         plain = b"fixture" * 10

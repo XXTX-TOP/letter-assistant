@@ -156,6 +156,10 @@ def review(args):
 
     mac = args.kind == "mac"
     native = args.kind == "windows-native"
+    isolated = getattr(args, "mac_rc2", False)
+    require(mac or not (isolated or getattr(args, "mac_preview", False)),
+            "Mac profile requested for a different platform")
+    require(not (isolated and args.allow_ofl), "No bundled fonts for this internal profile")
     require(args.package.suffix.lower() in ((".pkg",) if mac else (".msi", ".exe")),
             "Unexpected package type")
     required = {"project": ROOT / "LICENSE"}
@@ -188,6 +192,13 @@ def review(args):
                     and info.get("CFBundleShortVersionString") == args.version, "Bundle version must match")
             launch = "LetterPreview" if args.mac_preview else "LetterAssistant"
             bundle_id = "com.xxtx.letter-assistant" + (".preview" if args.mac_preview else "")
+            if isolated:
+                launch = "LetterAssistantRC2"
+                bundle_id = "com.xxtx.letter-assistant.rc2"
+                require(info.get("LetterCandidateVersion") == args.version + "-rc.2",
+                        "Missing internal candidate identity")
+                require(not by_name["letterpeer"] and not by_name["letterassistant.xml"],
+                        "Unexpected integration in isolated application")
             require(info.get("CFBundleExecutable") == launch
                     and info.get("CFBundleIdentifier") == bundle_id
                     and info.get("CFBundlePackageType") == "APPL"
@@ -195,7 +206,7 @@ def review(args):
                     "Check app identity and platform")
             require(one(launch) == contents / "MacOS" / launch
                     and one("Letter.icns") == installed / "Letter.icns", "Unexpected app entry")
-            if args.mac_preview:
+            if args.mac_preview or isolated:
                 require(not by_name["update-ed25519.pub"], "Stable update reference in preview")
             else:
                 key = one("update-ed25519.pub")
@@ -203,7 +214,7 @@ def review(args):
                         "Changed updater public reference")
         else:
             require(one("LetterAssistant.exe").parent == installed, "Launcher outside editor folder")
-    if mac or native:
+    if (mac and not isolated) or native:
         peer = one("LetterPeer" if mac else "LetterPeer.exe")
         require(peer.parent == (installed.parent / "MacOS" if mac else installed),
                 "Helper outside application")
@@ -256,11 +267,19 @@ def review(args):
     if faces:
         required.update({f: ROOT / "fonts" / f for f in LICENSES})
     missing = missing_texts(notices, required)
+    in_comments = []
+    if not native and missing:
+        # Presence in source comments is distinct from separate installed copies.
+        text = normalized(read_file(editor))
+        comments = re.findall(r"<!--(.*?)-->", text, re.DOTALL)
+        in_comments = [key for key in missing if any(
+            normalized(read_file(required[key])) in comment for comment in comments)]
     require(sha(args.package) == args.expected.lower(), "Package changed during review")
     return {"status": "hold" if missing or blocks else "manual-review",
             "package_sha256": args.expected.lower(), "kind": args.kind, "entries": entries,
             "font_references": sorted(faces), "term_count": len(terms), "blocks": blocks,
-            "missing_texts": missing, "notice_sources": {k: sha(p) for k, p in required.items()}}
+            "missing_texts": missing, "in_editor_comments": in_comments,
+            "notice_sources": {k: sha(p) for k, p in required.items()}}
 
 
 def main():
@@ -271,7 +290,9 @@ def main():
     parser.add_argument("--expected", required=True, help="final installer SHA-256 from producer")
     parser.add_argument("--editor-sha256", help="reviewed HTML SHA-256 for Mac or Windows web editor")
     parser.add_argument("--version", help="expected Mac bundle version")
-    parser.add_argument("--mac-preview", action="store_true", help="expect isolated preview identity without stable updater")
+    profile = parser.add_mutually_exclusive_group()
+    profile.add_argument("--mac-preview", action="store_true", help="expect preview identity without stable updater")
+    profile.add_argument("--mac-rc2", action="store_true", help="expect isolated RC2 identity without bundled fonts or helper")
     parser.add_argument("--resources", type=Path, help="native resourceNNN.bin build directory")
     parser.add_argument("--go-notice", type=Path, help="license from the Go toolchain used for the helper")
     parser.add_argument("--quickjs-notice", type=Path)
