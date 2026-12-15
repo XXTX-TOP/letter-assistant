@@ -122,7 +122,7 @@ async function run(){
   await page.click('#disconnect');
   assert.match(await page.innerText('#disconnect'),/确认放弃/);
   assert.equal(await page.inputValue('#selected'),'第一行\n第二行');
-  await page.click('#disconnect');await page.waitForSelector('#selected:hidden');
+  await page.click('#disconnect');await page.waitForSelector('#selected',{state:'hidden'});
   assert.equal(await page.evaluate(()=>mock.selection.text),'当前段');
   await page.evaluate(()=>mock.fields());await command('letter_edit');
   await page.waitForFunction(()=>document.querySelector('#documentKind').textContent==='工作联系函');
