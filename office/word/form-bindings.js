@@ -1,0 +1,121 @@
+// These adapters bind desktop form models to named controls. The forms and
+// the mathematics still come from the desktop sources. No recognition on
+// an uploaded document implies permission to install or update controls.
+const wordForms=(()=>{
+ const daily=dailyReport,project=projectDocs,token=wordTemplate.token;
+ const names={project:'项目名称',month:'汇报月份',day:'汇报日期',...Object.assign({},...daily.sections.map(s=>s[1])),
+  urgentClosed:'加急累计正式销项',urgentOpen:'加急尚未销项'};
+ const rowCount=3;
+ for(const [i,key] of daily.sales.entries()){
+  for(const [k,label] of Object.entries({Total:'累计问题',Closed:'正式销项',Open:'未销项',Rate:'销项率'}))
+   names[key+k]=daily.salesNames[i].slice(0,2)+label;
+ }
+ const outputs=new Map(),numbers=new Map(),pairs=new Map();
+ function pair(total,done,open,rate,key='count'){
+  const spec={total,done,open,rate};
+  numbers.set(total,key);numbers.set(done,key);
+  pairs.set(total,spec);pairs.set(done,spec);
+  for(const k of [open,rate])if(k)outputs.set(k,spec);
+ }
+ for(const [key,total,done] of daily.balances){
+  const rate=daily.ratios.find(([,a,b])=>a===total&&b===done);
+  pair(names[total],names[done],names[key],rate?names[rate[0]]:'');
+ }
+ for(const key of Object.keys(names))if(key!=='project'&&!outputs.has(names[key]))numbers.set(names[key],key);
+ const work=Array.from({length:rowCount},(_,i)=>{
+  const row=['施工单位','工种','累计','销项','未销项','销项率'].map(s=>'明细'+(i+1)+s);
+  pair(...row.slice(2));return row;
+ });
+ const keys=s=>Array.from(s.matchAll(/\{(\w+)\}/g),m=>names[m[1]]);
+ const slots={dailyTitle:[names.project,names.month,names.day],dailyUrgentRates:keys(daily.urgentProgress),
+  dailyFirm0:['需协调施工单位','涉及范围'],dailyFirm0Issues:['问题一','问题一条数','问题二','问题二条数','协调涉及户数','协调问题合计'],
+  dailyFirm0Reason:['需协调原因'],dailyFirm0Request:['请地产协调事项','反馈月份','反馈日期','反馈时限']};
+ for(const [i,section] of daily.sections.entries())if(section[2])slots['daily'+i]=keys(section[2]);
+ for(const [i,key] of daily.sales.entries())slots['dailySales'+i]=['Total','Closed','Open','Rate'].map(k=>names[key+k]);
+ for(const [i,k] of slots.dailyFirm0Request.slice(1).entries())numbers.set(k,['dueMonth','dueDay','dueHour'][i]);
+ for(const k of slots.dailyFirm0Issues.slice(1).filter(k=>k!=='问题二'))numbers.set(k,'count');
+ function dailyModel(d){
+  d.daily.project='';d.daily.workRates=work.map(()=>daily.workRate());
+  const {m}=project.emptyForm(d),cursor={};
+  for(const item of m.items){
+   if(item.rateGrid){
+    work.forEach((row,i)=>item.rows[i+1]=[String(i+1),...row.map(token)]);
+    continue;
+   }
+   if(!slots[item.field]||item.role==='heading')continue;
+   item.text=item.text.replace(/_{2,}%?/g,()=>{
+    const i=cursor[item.field]||0;cursor[item.field]=i+1;
+    return token(slots[item.field][i]);
+   });
+  }
+  for(const [key,labels] of Object.entries(slots))
+   wordArchive.ensure(cursor[key]===labels.length,'日报字段与当前排版不匹配，请更新文书助手。');
+  return m;
+ }
+ function numeric(title,raw){
+  const key=numbers.get(title),value=daily.digits(raw.trim());
+  if(!key||!value)return value;
+  if(!daily.valid(key,value))return null;
+  if(['month','dueMonth'].includes(key)&&(+value<1||+value>12)||
+     ['day','dueDay'].includes(key)&&(+value<1||+value>31)||key==='dueHour'&&+value>23)return null;
+  return value;
+ }
+ function calculations(title,source){
+  const spec=pairs.get(title);
+  if(!spec)return;
+  const a=numeric(spec.total,source(spec.total)),b=numeric(spec.done,source(spec.done));
+  if(a===null||b===null)return {invalid:'请检查这组数值，仅填写非负整数。'};
+  const value=daily.tally(a,b),updates=new Map([[spec.open,value.open]]);
+  if(spec.rate)updates.set(spec.rate,value.rate);
+  return {updates,note:a&&b&&+b>+a?'销项数超过累计数。请核对原始数据。':''};
+ }
+ function teamModel(d){
+  const isPlan=d.kind===project.team.plan;
+  const q=project.team.initial(d.kind,isPlan?7:2);
+  q.rows.forEach((row,i)=>{
+   row.name=token('姓名 '+(i+1));
+   for(const k of project.team.keys)row[k]=token(project.team.labels[k]+' '+(i+1));
+  });
+  d.title=token('工作日期')+'｜'+token('项目及班组')+d.kind;
+  q.summary||=token('汇总情况');
+  d.body=project.team.compose(d.kind,q);
+  return project.model(d);
+ }
+ function residentModel(d,initial){
+  const {m,d:paper}=project.emptyForm(d);
+  const q=paper.sheet,labels=residentNotices.defs.get(d.kind).labels;
+  const source=residentNotices.lines(d.kind,q);
+  const fields=new Map(),used=new Set();
+  for(const item of m.items){
+   const row=source.find(r=>'wf'+r.id===item.field);
+   if(!row)continue;
+   item.text=row.pattern.replace(/\{(\w+)\}/g,(_,key)=>{
+    if(!fields.has(key)){
+     const name=(labels[key]||key).replace(/[^\u3400-\u9fff0-9a-zA-Z（）()· ._-]/g,'').trim().slice(0,35);
+     let title=name,index=1;
+     while(used.has(title))title=name+' '+(++index);
+     used.add(title);fields.set(key,title);
+     if(q[key]?.trim())initial.set(title,q[key].trim());
+    }
+    return token(fields.get(key));
+   });
+  }
+  return m;
+ }
+ function requestModel(d){
+  d.title='关于'+token('请示事项')+'的请示';
+  d.body=token('请示缘由');d.request.terms=token('主要内容及费用');
+  d.request.decision=token('提请审议事项');
+  d.request.center=token('项目服务中心');
+  d.issuer||=token('发文单位');
+  return project.model(d);
+ }
+ function builtIn(d,initial){
+  if(d.daily)return dailyModel(d);
+  if(d.request)return requestModel(d);
+  if(project.team.is(d.kind))return teamModel(d);
+  if(residentNotices.defs.has(d.kind))return residentModel(d,initial);
+  return project.emptyForm(d).m;
+ }
+ return {builtIn,dailyKind:daily.kind,calculations,numeric,outputs,numbers,pairs};
+})();

@@ -13,7 +13,7 @@ globalThis.letterWordTemplates=(()=>{
   if(kind===fix.advisory)fix.chooseTitle(d,kind);
   return d;
  }
- function render(source,original){
+ function render(source,original,initial){
   const d=JSON.parse(JSON.stringify(source));d.embed=false;
   if(d.version===1){
    if(!original)d.template='november';
@@ -37,7 +37,7 @@ globalThis.letterWordTemplates=(()=>{
   }else if(d.sheet||d.daily||d.contract||d.request||d.job||p.team.is(d.kind)){
    // The specialised print models already know the actual paper form,
    // merged cells, number of lines and where signatures must remain blank.
-   if(!original&&p.catalog.pins.includes(d.kind))return p.emptyForm(d).m;
+   if(!original&&p.catalog.pins.includes(d.kind))return wordForms.builtIn(d,initial);
    if(p.team.is(d.kind)&&!d.body)d.body=p.team.compose(d.kind,p.team.initial(d.kind,2));
   }else if(p.isMeeting(d)){
    d.title||='{{会议名称}}';d.venue='{{会议地点}}';d.clock||='{{会议时间}}';
@@ -51,8 +51,8 @@ globalThis.letterWordTemplates=(()=>{
   return p.model(d);
  }
  const asFile=(data,name='模板.docx')=>new File([data],name,{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
- function material(kind,src){
-  const m=render(src||draft(kind),!!src);
+ function material(kind,src,initial=new Map()){
+  const m=render(src||draft(kind),!!src,initial);
   return createWord({...m,embed:false});
  }
  // The Word host has a strict 4 MiB file insertion budget. Remove embedded
@@ -88,7 +88,7 @@ globalThis.letterWordTemplates=(()=>{
  // Put real Word controls around the marked ranges only. Preserve the
  // surrounding run properties, breaks, drawings and table structure.
  const styledKinds=new Set([contact,'通知','对外通知','公告','公示','通告','温馨提示','会议通知','会议纪要']);
- function controls(doc,names,salt,expected,letter,kind){
+ function controls(doc,names,salt,expected,letter,kind,initial){
   const marker=new RegExp('LATPL'+salt+'X([0-9]+)Z','g');
   const ids=new Set([...doc.getElementsByTagNameNS(ns,'id')].map(n=>n.getAttributeNS(ns,'val')));
   let id=1000000,count=0;
@@ -115,7 +115,8 @@ globalThis.letterWordTemplates=(()=>{
      const ctrl=text(doc,'sdt'),props=text(doc,'sdtPr'),area=text(doc,'sdtContent'),mode=text(doc,'richText');
      while(ids.has(String(id)))id++;
      props.append(text(doc,'alias',name),text(doc,'tag','la1-'+salt+'-'+hit[1]+(kind?'~'+kind.slice(0,32):'')),text(doc,'id',id++),mode);
-     area.appendChild(copy('〔'+name+'〕'));ctrl.append(props,area);fragment.appendChild(ctrl);
+     const value=initial?.get(name)||(kind===wordForms.dailyKind?'____':'〔'+name+'〕');
+     area.appendChild(copy(value));ctrl.append(props,area);fragment.appendChild(ctrl);
      count++;offset=hit.index+hit[0].length;
     }
     if(offset<content.length)fragment.appendChild(copy(content.slice(offset)));
@@ -138,13 +139,20 @@ globalThis.letterWordTemplates=(()=>{
   }
   assert(count===expected,'有填写项跨越了不能同步的文字块。请在助手中检查原模板。');
  }
- async function decorate(file,reduce=false,kind='',builtIn=false){
+ async function decorate(file,reduce=false,kind='',initial){
   const model=await wordSource.open(file,{snapshot:true});
   let plan=wordTemplate.inspect(model);
-  if(!plan.count&&builtIn){
+  if(!plan.count&&initial){
    // Only auto-mark blanks in our own generated stationery. Imported files
    // and drafts require explicit markers. Never bind filled-in values.
    const fields=wordTemplate.paperFields(model);
+   // The form and its return slip are for the same employee, unlike
+   // repeated rows in ordinary tables. Only link matching copies.
+   if(staffAssessment.kinds.includes(kind)){
+    const n=fields.length/2;
+    if(Number.isInteger(n)&&fields.slice(0,n).every((f,i)=>fields[n+i].name===f.name+' 2'))
+     for(let i=0;i<n;i++)fields[n+i].name=fields[i].name;
+   }
    if(fields.length){wordTemplate.mark(model,fields);plan=wordTemplate.inspect(model)}
   }
   const names=[...plan.names.keys()];
@@ -154,7 +162,7 @@ globalThis.letterWordTemplates=(()=>{
   let pkg=await wordArchive.open(asFile(raw),{snapshot:true});
   let docx=raw;
   if(names.length){
-   controls(pkg.doc,names,salt,plan.count,model.recognized,kind||model.purpose);
+   controls(pkg.doc,names,salt,plan.count,model.recognized,kind||model.purpose,initial);
    docx=await pkg.write(xml.serializeToString(pkg.doc),doc=>{
     assert(!doc.documentElement.textContent.includes('LATPL'+salt),'仍有未处理的模板标记。');
    });
@@ -169,7 +177,10 @@ globalThis.letterWordTemplates=(()=>{
   return {file:docx,names,count:plan.count,font,canInsert:docx.size<=limit};
  }
  async function prepare(value,reduce=false){
-  if(typeof value==='string')return decorate(asFile(await material(value)),false,value,true);
+  if(typeof value==='string'){
+   const initial=new Map();
+   return decorate(asFile(await material(value,null,initial)),false,value,initial);
+  }
   assert(value instanceof File&&value.size>0&&value.size<=32*1024*1024,'请选择 32 MB 以内的模板或 Word 文件。');
   if(/\.json$/i.test(value.name)){
    assert(value.size<=2*1024*1024,'软件模板文件不能超过 2 MB。');
@@ -231,5 +242,5 @@ globalThis.letterWordTemplates=(()=>{
   });
   return {attrs,styleSample:wordReview.styleSample};
  }
- return {catalog,prepare,material,limit,letterBody,bodyLayout,originalFields,kindFor,selectionStyles};
+ return {catalog,prepare,material,limit,letterBody,bodyLayout,originalFields,kindFor,selectionStyles,forms:wordForms};
 })();

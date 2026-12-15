@@ -44,7 +44,7 @@ def build():
         parts.append(code)
     meta = dump(dict(art=assets, extra=parsed("extra.json"), footerXml=read("footer.xml")))
     parts.append("const createWord=makeDocx(letterTools,{projectWriter:writeProject,..." + meta + "});")
-    for script in ("recognize.js", "templates.js"):
+    for script in ("recognize.js", "form-bindings.js", "templates.js"):
         parts.append((Path(__file__).parent / "word" / script).read_text(encoding="utf8"))
     parts.append("})(undefined);")
     return "\n".join(parts).encode("utf8")

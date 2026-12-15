@@ -144,6 +144,11 @@ async function run(){
      const result=await letterWordTemplates.prepare(item.name);
      if(!result.canInsert||!result.file.size||result.font)throw Error('invalid template size or font');
      if(!result.count)withoutControls.push(item.name);
+     if(item.name==='户内整改日报')mock.daily=result.names;
+     if(['考核单','警告通知书'].includes(item.name)&&(result.names.length*2!==result.count||
+       result.names.some(name=>/审批|签名|签字|签章/.test(name))))throw Error('paper copies were not safely linked');
+     if(item.name==='工作报事单'&&!['报事事项','现场联系人','重点检查'].every(t=>result.names.includes(t)))throw Error('job form');
+     if(item.name==='电梯保养通知'&&!['开始时间','结束时间','保养日期'].every(t=>result.names.includes(t)))throw Error('maintenance times');
      if(!result.names.every(name=>name.trim())||result.names.length>100)throw Error('invalid field names');
      if(['工作报事单','户内整改日报','项目请示','人员分工','考核单','电梯保养通知','项目合同'].includes(item.name))
       console.log('Synthetic fields',item.name,result.names.join('|'));
@@ -154,6 +159,33 @@ async function run(){
   });
   console.log('Built-in templates',report.count,'without explicit fields',report.withoutControls);
   assert.deepEqual(report.bad,[]);assert.ok(report.count>=140);assert.deepEqual(report.withoutControls,[]);
+  await page.evaluate(()=>{
+   mock.controls=mock.daily.map((title,i)=>({id:i,tag:'la1-1234abcd-'+i+'~户内整改日报',title,text:'____',cannotEdit:false,
+    insertText(s){mock.writes++;this.text=s}}));
+   mock.reportValue=t=>mock.controls.find(c=>c.title===t).text;
+   document.querySelector('#reloadFields').click();
+  });
+  await page.waitForFunction(()=>document.getElementById('documentKind').textContent==='户内整改日报');
+  const field=name=>page.locator('#fields textarea[placeholder="'+name+'"]');
+  const read=async data=>page.waitForFunction(d=>Object.entries(d).every(([k,v])=>mock.reportValue(k)===v),data,{timeout:4800});
+  const set=async values=>{for(const [k,v] of Object.entries(values))await field(k).fill(v)};
+  await set({'累计问题':'１２３３１','累计正式销项':'123','累计涉及户数':'11','整户销项':'3'});
+  await read({'累计问题':'12331','尚未销项':'12208','整体销项率':'1%','未整户销项':'8'});
+  await set({'累计加急户数':'3','加急已整户销项':'1','累计加急问题':'8','加急累计正式销项':'4'});
+  await read({'加急销户率':'33.33%','加急销项率':'50%','加急尚未销项':'4','加急未整户销项':'2','尚未销项':'12208'});
+  await set({'已售累计问题':'0','已售正式销项':'0','未售累计问题':'8','未售正式销项':'0','明细1累计':'9','明细1销项':'2'});
+  await read({'已售销项率':'—','未售销项率':'0%','明细1未销项':'7','明细1销项率':'22.22%','明细2销项率':'____'});
+  assert.ok(await page.locator('#fields textarea[readonly]').count()>=11);
+  await field('累计正式销项').fill('-1');
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(()=>mock.reportValue('累计正式销项')),'123');
+  await field('累计正式销项').fill('');
+  await read({'尚未销项':'____','整体销项率':'____'});
+  await page.evaluate(()=>{mock.controls.find(c=>c.title==='累计问题').text='100'});
+  await field('累计正式销项').fill('5');await page.waitForSelector('#fields .conflict');
+  await read({'累计问题':'100','累计正式销项':'____','尚未销项':'____'});
+  assert.deepEqual(errors,[]);
+  console.log('Word daily form: balances, ratios, urgent, sales, trades, zero, missing values and concurrent changes passed');
  }finally{await browser.close()}
 }
 run().catch(e=>{console.error(e);process.exitCode=1});
