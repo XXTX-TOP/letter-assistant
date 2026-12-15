@@ -1,0 +1,804 @@
+diff --git a/packaging/MacWorkspace.swift b/packaging/MacWorkspace.swift
+index 738a69f..98f6f39 100644
+--- a/packaging/MacWorkspace.swift
++++ b/packaging/MacWorkspace.swift
+@@ -14,4 +14,29 @@ final class MacWorkspace: NSObject, NSToolbarDelegate {
+     private let inspector = MacInspector()
+     private var inspectorKey = ""
++    private var suspendedPanels: (sidebar:Bool, inspector:Bool, width:CGFloat)?
++    func focusBody(_ active: Bool) {
++        let nav=split.splitViewItems[0], panel=split.splitViewItems[2]
++        let width=split.splitView.bounds.width
++        if active && suspendedPanels == nil {
++            suspendedPanels = (nav.isCollapsed,panel.isCollapsed,width)
++            panel.isCollapsed = true
++            nav.isCollapsed = true
++        } else if !active, let original = suspendedPanels {
++            suspendedPanels = nil
++            // A narrower window may no longer fit both panels. Preserve the
++            // editor's original minimum width and the user's window size.
++            let narrower=width+1<original.width
++            let divider=split.splitView.dividerThickness
++            let spare=width-split.splitViewItems[1].minimumThickness
++            let panelWidth=panel.minimumThickness+divider
++            let inspectorFits = !original.inspector && (!narrower || spare>=panelWidth)
++            let need=nav.minimumThickness+divider+(inspectorFits ? panelWidth:0)
++            nav.isCollapsed = original.sidebar || (narrower &&
++                (width<split.minimumThicknessForInlineSidebars || spare<need))
++            panel.isCollapsed = !inspectorFits
++            if !original.inspector && !inspectorFits { displayInspector("") }
++            if inspectorFits && !original.sidebar && nav.isCollapsed { restoreSide=true }
++        }
++    }
+     private var restoreSide = false
+     private let bar = NSToolbar(identifier: "LetterWorkspace")
+@@ -27,5 +52,5 @@ final class MacWorkspace: NSObject, NSToolbarDelegate {
+             ("fresh", "新建", "plus", "n"), ("open", "打开草稿", "folder", "o"),
+             ("importWord", "导入 Word", "doc.badge.arrow.up", "i"),
+-            ("wordLibrary", "我的模板", "doc.on.doc", "t"),
++            ("wordLibrary", "我的模板", "doc.on.doc", "T"),
+             ("save", "保存草稿", "square.and.arrow.down", "s")
+         ]
+@@ -34,5 +59,7 @@ final class MacWorkspace: NSObject, NSToolbarDelegate {
+ #endif
+         items.append(contentsOf:[
+-            ("printPdf", "导出 PDF", "doc.richtext", "p"),
++            ("systemPrint", "打印…", "printer", "p"),
++            ("printPdf", "导出 PDF", "doc.richtext", "P"),
++            ("textMetrics", "字形检查", "textformat.size", "g"),
+             ("export", "导出 Word", "arrow.down.doc", "e"),
+             ("filingButton", "发文台账", "tray.full", "l"), ("shelfButton", "最近草稿", "clock.arrow.circlepath", "r")
+@@ -93,6 +120,7 @@ final class MacWorkspace: NSObject, NSToolbarDelegate {
+         if rect.width < 1070 { nav.isCollapsed = true }
+         bar.displayMode = .iconOnly
+-        bar.autosavesConfiguration = false
+-        bar.allowsUserCustomization = false
++        bar.autosavesConfiguration = true
++        bar.allowsUserCustomization = true
++        bar.allowsDisplayModeCustomization = true
+         bar.delegate = self
+         installMenus(menu)
+@@ -139,5 +167,5 @@ final class MacWorkspace: NSObject, NSToolbarDelegate {
+
+     func toolbarAllowedItemIdentifiers(_ toolbar:NSToolbar) -> [ID] {
+-        toolbarDefaultItemIdentifiers(toolbar)
++        Array(Set(toolbarDefaultItemIdentifiers(toolbar) + Self.commands.map { ID($0.0) })).sorted { $0.rawValue < $1.rawValue }
+     }
+     func toolbarSelectableItemIdentifiers(_ toolbar: NSToolbar) -> [ID] {
+@@ -150,5 +178,5 @@ final class MacWorkspace: NSObject, NSToolbarDelegate {
+         ids.append(ID("peerButton"))
+ #endif
+-        return ids+[.space,ID("printPdf"),ID("export"),.space,ID("format"),ID("document")]
++        return ids+[.space,ID("systemPrint"),ID("printPdf"),ID("export"),.space,ID("format"),ID("document")]
+     }
+     func toolbar(_ toolbar:NSToolbar, itemForItemIdentifier id:ID, willBeInsertedIntoToolbar flag:Bool) -> NSToolbarItem? {
+@@ -193,5 +221,7 @@ final class MacWorkspace: NSObject, NSToolbarDelegate {
+     }
+     private func enabled(_ key:String) -> Bool {
+-        ready && (!reading || ["open","importWord","export","filingButton","wordLibrary"].contains(key)) && !disabled.contains(mapped(key))
++        if key=="systemPrint" { return ready && !reading && !disabled.contains("printPdf") }
++        if key=="textMetrics" { return ready && !disabled.contains("save") }
++        return ready && (!reading || ["open","importWord","export","filingButton","wordLibrary"].contains(key)) && !disabled.contains(mapped(key))
+     }
+     private func updateCommands() {
+@@ -240,5 +270,9 @@ final class MacWorkspace: NSObject, NSToolbarDelegate {
+         disabled=Set(actions)
+         if changed { updateCommands() }
+-        if let status=info["status"] as? String,window?.subtitle != status { window?.subtitle=String(status.prefix(48)) }
++        if suspendedPanels == nil, let status=info["status"] as? String {
++            let documentStatus = (window?.delegate as? DocumentWindow)?.saveStatus
++            let value = !mode ? documentStatus ?? status:status
++            if window?.subtitle != value { window?.subtitle=String(value.prefix(48)) }
++        }
+         setAppearance(theme)
+         sidebar.reflect(kind:active,pin:pin,reading:mode)
+@@ -252,5 +286,5 @@ final class MacWorkspace: NSObject, NSToolbarDelegate {
+     }
+     private func displayInspector(_ key:String) {
+-        guard ready else {return}
++        guard ready, suspendedPanels == nil else {return}
+         let nav=split.splitViewItems[0],panel=split.splitViewItems[2]
+         if !key.isEmpty {
+@@ -272,4 +306,5 @@ final class MacWorkspace: NSObject, NSToolbarDelegate {
+         let command = (sender as? NSToolbarItem)?.itemIdentifier.rawValue ?? (sender as? NSMenuItem)?.identifier?.rawValue
+         guard let key=command,enabled(key) else {return}
++        if let host=window?.delegate as? DocumentWindow,host.performCommand(mapped(key)) { return }
+         send("file",mapped(key))
+     }
+@@ -278,11 +313,11 @@ final class MacWorkspace: NSObject, NSToolbarDelegate {
+         send("theme",key)
+     }
+-    @objc private func togglePaper() { send("view","toggle") }
++    @objc private func togglePaper() { if suspendedPanels == nil { send("view","toggle") } }
+     @objc private func toggleTemplates() {
+-        guard !reading else {return}
++        guard !reading, suspendedPanels == nil else {return}
+         split.toggleSidebar(nil)
+     }
+     @objc private func searchTemplates() {
+-        guard !reading else {return}
++        guard !reading, suspendedPanels == nil else {return}
+         split.splitViewItems[0].isCollapsed=false
+         window?.makeFirstResponder(sidebar.search)
+diff --git a/packaging/main.swift b/packaging/main.swift
+index 9047896..03a9340 100644
+--- a/packaging/main.swift
++++ b/packaging/main.swift
+@@ -88,4 +88,17 @@ private actor PDFAssembly {
+ @MainActor
+ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, NSWindowDelegate {
++    weak var documentWindow: DocumentWindow?
++    func focusBody(_ active: Bool) {
++#if compiler(>=6.2)
++        if #available(macOS 26, *) { (desktop as? MacWorkspace)?.focusBody(active) }
++#endif
++    }
++    var transferBusy: Bool { exportingPDF || pendingFileWrites > 0 || transfers.proofInProgress }
++    func disposeEditor() {
++        cancelPDF(); transfers.cancelProof(); vault.stopWatching()
++        web.stopLoading()
++        web.configuration.userContentController.removeAllScriptMessageHandlers()
++        web.uiDelegate = nil; web.navigationDelegate = nil
++    }
+     var window: NSWindow!
+     var web: WKWebView!
+@@ -147,6 +160,6 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
+         }
+         let editItem = NSMenuItem();menu.addItem(editItem);editItem.submenu=edit
+-        NSApp.mainMenu = menu
+         let config = WKWebViewConfiguration()
++        documentWindow?.configure(config, menu: menu)
+         let media=NativeMedia(page)
+         config.setURLSchemeHandler(media,forURLScheme:"letterfont")
+@@ -174,5 +187,5 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
+         }
+ #endif
+-        web=WKWebView(frame:.zero,configuration:config)
++        web=DocumentWebView(frame:.zero,configuration:config)
+         web.uiDelegate=self
+         web.navigationDelegate=self
+@@ -181,5 +194,5 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
+         window=NSWindow(contentRect:rect,styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
+         window.title=preview ? "工作联系函助手 · 预览版" : "工作联系函助手"
+-        window.delegate=self
++        window.delegate=documentWindow
+         window.minSize=NSSize(width:860,height:590)
+ #if compiler(>=6.2)
+@@ -228,6 +241,5 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
+ #endif
+         window.center()
+-        window.makeKeyAndOrderFront(nil)
+-        NSApp.activate(ignoringOtherApps:true)
++        documentWindow?.attach(window)
+         web.loadFileURL(page,allowingReadAccessTo:page)
+     }
+@@ -470,12 +482,12 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
+         exportingPDF=false
+     }
+-    private func createPDF(_ target:URL) {
++    private func createPDF(_ target:URL?) {
+         #if MAC_APP_STORE
+-        let grant=StoreFileGrant(panelURL:target)
++        let grant=target.map { StoreFileGrant(panelURL:$0) }
+         #endif
+         guard pdfTask==nil else {return}
+         let total=NativeStage("PDFExport")
+         let before:String
+-        do {before=try NativeWriter.identity(target)}
++        do {before=try target.map { try NativeWriter.identity($0) } ?? ""}
+         catch {total.end(false);finishPDF(false);NSAlert(error:error).beginSheetModal(for:window,completionHandler:nil);return}
+         pdfTask=Task { @MainActor [weak self] in
+@@ -502,4 +514,14 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
+                 }
+                 try Task.checkCancellation()
++                guard let target else {
++                    let operation = try DocumentPrint.operation(bytes, pages:dims[0], name:self.window.title)
++                    guard await self.pdfReply("filing.finishPDF(false); finishPDF(null); return 1",[:])==1
++                        else { throw PDFRenderError.layout }
++                    self.pdfTask=nil
++                    self.exportingPDF=false
++                    total.end()
++                    operation.runModal(for:self.window, delegate:nil, didRun:nil, contextInfo:nil)
++                    return
++                }
+                 let sha=try await self.savePDF(target,bytes:bytes,expecting:before)
+                 try Task.checkCancellation()
+@@ -639,4 +661,10 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
+             return
+         }
++        if message.name=="printDoc",(message.body as? [String:Bool])?["systemPrint"] == true {
++            guard !exportingPDF else { return }
++            exportingPDF=true
++            createPDF(nil)
++            return
++        }
+         if message.name=="printDoc",let name=message.body as? String {
+             printDocument(name)
+@@ -645,5 +673,5 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
+         if message.name=="wordDirty" {
+             wordDirty=message.body as? Bool ?? false
+-            window.isDocumentEdited=wordDirty
++            window.isDocumentEdited=wordDirty || documentWindow?.documentIsEdited == true
+             return
+         }
+@@ -697,5 +725,4 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
+     }
+ }
+-@main
+ struct Launcher {
+     @MainActor static func main() {
+diff --git a/src/draft-shelf.js b/src/draft-shelf.js
+index 6213d55..22fe907 100644
+--- a/src/draft-shelf.js
++++ b/src/draft-shelf.js
+@@ -39,5 +39,13 @@ const draftShelf=(()=>{
+   if(!d)return true;
+   if(photoDrafts.large(d)){
+-   if(photoDrafts.active(d.kind||'工作联系函'))return confirm('此稿有本机带图暂存，下次同类带图暂存会覆盖它。要长期保留，请先取消并在「最近草稿」点「保留当前版本」，或另存文件。继续替换吗？');
++   const kind=d.kind||'工作联系函';
++   // Other synchronous imports must not replace a dirty photo version either.
++   if(kind==='工作联系函'&&revision&&savedRevision!==revision){
++    remember();notify('正在暂存最新修改，请稍后再替换。');return false;
++   }
++   if(kind===projectUI.kind&&projectUI.unwritten){
++    projectUI.flush();notify('正在暂存最新修改，请稍后再替换。');return false;
++   }
++   if(photoDrafts.active(kind))return confirm('换稿后可在“最近草稿”恢复此窗口上次暂存的带图稿。长期保留请先另存。继续替换吗？');
+   }else if(keep(d,'替换前',nextDraft))return true;
+   return confirm('本机空间不足或草稿太大，无法留存替换前的版本。需要保留请取消并另存草稿文件，仍要继续替换吗？');
+@@ -52,20 +60,29 @@ const draftShelf=(()=>{
+   }catch(e){note.textContent=e.message||'无法保存，请检查填写内容。'}
+  }
+- function close(){panel.hidden=true;$('shelfButton').setAttribute('aria-expanded','false');$('shelfButton').focus()}
++ function close(){request++;panel.hidden=true;$('shelfButton').setAttribute('aria-expanded','false');$('shelfButton').focus()}
+  async function openRecord(r){
++  const ticket=++request,owns=projectUI.beginRestore();
++  const current=()=>ticket===request&&!panel.hidden&&owns();
+   try{
+-   if(!ready(true))return;
+-   const rev=revision,stamp=projectUI.stamp;
++   if(!current()||!ready(true))return;
+    const d=r.raw?JSON.parse(r.raw):await photoDrafts.read(r.id,r.revision);
+-   if(panel.hidden||rev!==revision||stamp!==projectUI.stamp||!ready(true))return;
++   const stale=()=>!current()||!ready(true);
++   if(stale())return;
++   // A recover click can beat the idle timer. Flush this editor before
++   // rotating the two photo versions, then verify the exact edit again.
++   const dirty=()=>projectUI.active?projectUI.unwritten:revision&&savedRevision!==revision;
++   if(dirty()){
++    if(projectUI.active)projectUI.flush();else remember();
++    await photoDrafts.flush();
++    if(stale())return;
++    if(dirty())throw Error('最新修改尚未暂存，已保留当前稿。请另存后再恢复。');
++   }
+    if(d.format===projectDocs.format){
+     if(!projectUI.openDraft(d))return;
+    }else{
+-    const letter=validDraft(d);
+-    if(!canReplace()||!projectUI.choose('工作联系函'))return;
+-    restore(letter);revision++;remember();
++    if(!projectUI.openLetter(validDraft(d)))return;
+    }
+    close();notify('已恢复所选版本，请核对项目、日期和编号。');
+-  }catch(e){note.textContent=e.message||'暂时无法恢复此版本，请先另存文件。'}
++  }catch(e){if(current())note.textContent=e.message||'暂时无法恢复此版本，请先另存文件。'}
+  }
+  let request=0,photoList;
+@@ -94,5 +111,5 @@ const draftShelf=(()=>{
+   for(const r of records){
+    const date=new Date(r.time),stamp=[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+-   const reason=r.raw?r.reason||'本机':(r.pinned?'手动保存':'最近暂存')+' · '+r.photos.length+' 处照片';
++   const reason=r.raw?r.reason||'本机':(r.previous?'替换前版本':r.pinned?'手动保存':'最近暂存')+' · '+r.photos.length+' 处照片';
+    if(q&&!(r.label+' '+stamp+' '+reason).toLowerCase().includes(q))continue;
+    const row=document.createElement('li'),label=document.createElement('b'),meta=document.createElement('span'),tools=document.createElement('div');
+@@ -107,5 +124,5 @@ const draftShelf=(()=>{
+     else{
+      await photoDrafts.remove(r);
+-     if(!r.pinned&&r.kind===projectUI.kind)$('state').textContent='已移除暂存，请另存当前草稿';
++     if(r.id===photoDrafts.working(r.kind)&&r.kind===projectUI.kind)$('state').textContent='已移除暂存，请另存当前草稿';
+     }
+     show();
+diff --git a/src/editor.js b/src/editor.js
+index d5afbb2..d02c00a 100644
+--- a/src/editor.js
++++ b/src/editor.js
+@@ -25,4 +25,5 @@ let savedRevision=-1,letterWrite=null;
+ function remember(){
+  clearTimeout(storeTimer);
++ if(window.letterFocus?.deferBody($('body'),remember))return;
+  if(savedRevision===revision||letterWrite?.revision===revision)return;
+  const d=getDraft();
+@@ -56,5 +57,5 @@ function resumeLetter(){
+  if(revision)return;
+  photoDrafts.resume('工作联系函',()=>!projectUI.active&&!revision,d=>{
+-  restore(d);revision++;savedRevision=revision;
++  restore(d,false);revision++;savedRevision=revision;
+  });
+ }
+@@ -67,4 +68,5 @@ function syncLetterCenter(){
+ }
+ function changed(e){
++ if(window.letterFocus?.deferBody(e?.target))return;
+  window.letterPeers?.changed();
+  const field=e&&e.target;
+@@ -87,5 +89,5 @@ function changed(e){
+  if((target==='date'||target==='sync')&&$('sync').checked)$('signDate').value=$('date').value;
+  $('flash').hidden=true;
+- revision++;
++ revision++;window.letterDoc?.changed();
+  cancelAnimationFrame(renderTimer);renderTimer=requestAnimationFrame(()=>render(target));
+  $('state').textContent='正在暂存…';clearTimeout(storeTimer);storeTimer=setTimeout(remember,350);
+@@ -96,4 +98,5 @@ $('follow').onchange=()=>followInput('body');
+ window.addEventListener('pagehide',()=>{if(revision)remember()});
+ function ready(switching=false){
++ if(window.letterFocus&&!window.letterFocus.confirmed())return false;
+  if(pending){notify('图片或草稿正在载入，请稍候。');return false}
+  if(switching&&photoDrafts.busy){notify('正在保存带图草稿，请稍候。');return false}
+@@ -117,5 +120,7 @@ function receiveLetterEdit(d){
+  syncLetterCenter();changed();
+ }
+-function restore(d){
++function restore(d,handoff=true){
++ if(handoff)photoDrafts.willReplace('工作联系函');
++ window.letterDoc?.changed();
+  filing.reset();
+  workspace.resetPaste();
+@@ -135,7 +140,12 @@ function validDraft(s){
+  return d?.format==='letter-assistant/v1'?prepare(d).d:validateDraft(d);
+ }
+-function canReplace(){
++function canReplace(next,confirmed=false){
++ if(!ready(true))return false;
++ try{photoDrafts.checkWriter('工作联系函')}catch(e){notify(e.message);return false}
+  const d=getDraft(),df=defaults();
+- return !(blocks.length||ids.some(k=>d[k]!==df[k])||!d.sync||d.level!=='普通')||confirm('这会替换当前草稿。需要保留时，请先取消并点“保存草稿”。继续吗？')&&draftShelf.before(d);
++ if(photoDrafts.active('工作联系函')&&!photoDrafts.large(d)&&
++    !confirm('本窗口还有未显示的带图联系函，可从最近草稿恢复上一次替换前的版本。继续替换吗？'))return false;
++ if(!blocks.length&&!ids.some(k=>d[k]!==df[k])&&d.sync&&d.level==='普通'&&!d.marks&&!d.typography)return true;
++ return (confirmed||confirm('这会替换当前草稿。需要保留时，请先取消并点“保存草稿”。继续吗？'))&&draftShelf.before(d,next);
+ }
+ $('fresh').onclick=()=>{
+@@ -151,14 +161,16 @@ $('open').onclick=()=>{if(ready())$('load').click()};
+ $('load').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
++ const current=projectUI.beginRestore();
+  if(/\.(?:docx?|dotx|wps|docm)$/i.test(f.name))return importFiles([f]);
+  if(f.size>120*1024*1024)return notify('草稿超过 120 MB，无法读取。');
+  try{
+   const doc=JSON.parse(await f.text());
++  if(!current())return;
+   if(doc?.format===templatePreset.format)return wordSession.presets.open(doc);
+   if(doc?.format===projectDocs.format)return projectUI.openDraft(doc,false,f.name);
+   const d=validDraft(doc);
+   for(const b of d.blocks)for(const p of b.pics){const im=new Image();im.src=p.url;await im.decode();p.w=im.naturalWidth;p.h=im.naturalHeight}
+-  if(!ready(true)||!canReplace()||!projectUI.choose('工作联系函'))return;restore(d);revision++;remember();notify('已打开草稿');
+- }catch(_){notify('无法读取此文件，请选择本助手保存的 .草稿.json 文件。')}
++  if(current()&&projectUI.openLetter(d))notify('已打开草稿');
++ }catch(_){if(current())notify('无法读取此文件，请选择本助手保存的 .草稿.json 文件。')}
+ };
+ function addBlock(kind){
+@@ -209,9 +221,13 @@ function showBlocks(){
+ }
+ $('addPic').onclick=()=>addBlock('photo');$('addPoint').onclick=()=>addBlock('point');
+-function insertHeading(sub){
++function headingPrefix(sub){
+  const area=$('body'),v=area.value.slice(0,area.selectionStart),lead=v&&!v.endsWith('\n')?'\n':'';
+  const num=sub?lines(v.split(/(?:^|\n)\s*[一二三四五六七八九十百]+、/).pop()).filter(s=>/^\d+、/.test(s)).length+1:lines(v).filter(s=>isHeading(s)).length+1;
+  const zh='一二三四五六七八九',n=num<10?zh[num-1]:num<100?(num>=20?zh[Math.floor(num/10)-1]:'')+'十'+(zh[num%10-1]||''):num;
+- area.setRangeText(lead+(sub?num:n)+'、',area.selectionStart,area.selectionStart,'end');area.focus();changed('body')
++ return lead+(sub?num:n)+'、';
++}
++function insertHeading(sub){
++ const area=$('body');
++ area.setRangeText(headingPrefix(sub),area.selectionStart,area.selectionStart,'end');area.focus();changed('body')
+ }
+ $('section').onclick=()=>insertHeading(false);$('subsection').onclick=()=>insertHeading(true);
+@@ -264,6 +280,6 @@ $('export').onclick=async()=>{
+ window.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();$(document.body.classList.contains('reading')?'saveWord':'save').click()}});
+ let initial={};
+-try{const data=localStorage.getItem(KEY);photoDrafts.watchText('工作联系函',KEY,data);if(!photoDrafts.observe('工作联系函')&&data){initial=validDraft(data);$('state').textContent='已恢复本机草稿'}}catch(_){$('state').textContent='请手动保存草稿'}
+-restore(initial);
++try{const data=sessionStorage.getItem(KEY);photoDrafts.watchText('工作联系函',KEY,data);if(!photoDrafts.observe('工作联系函')&&data){initial=validDraft(data);$('state').textContent='已恢复本机草稿'}}catch(_){$('state').textContent='请手动保存草稿'}
++restore(initial,false);
+ const songReady=Promise.all([loadSong(),personalFonts.activateBase()]);
+ if(document.fonts){
+diff --git a/src/marks-ui.js b/src/marks-ui.js
+index cfe4a78..32d881a 100644
+--- a/src/marks-ui.js
++++ b/src/marks-ui.js
+@@ -54,4 +54,6 @@ const formatUI=(()=>{
+  function collect(d,other){
+   const v=state(other);
++  const base=window.letterFocus?.compositionBase(other);
++  if(base)d.body=base.text;
+   if(v.typography&&Object.keys(v.typography).length)d.typography={...v.typography};
+   if(!v.text.size)return d;
+@@ -124,13 +126,18 @@ const formatUI=(()=>{
+   return textMarks.on(r,a,b,bit,f.path==='subject');
+  }
++ // The character before a caret supplies the next insertion's style.
++ // An explicit clear has priority even when that character is coloured.
++ function checkCaret(a,b){if(typing&&(a!==typing.at||b!==a))typing=null}
++ const insertionStyle=(f,at)=>typing?.range||f&&list(f)?.find(r=>r[0]<at&&at<=r[1]);
+  function paint(){
+   const f=current,el=f?.el;
+   const a=el?.selectionStart||0,b=el?.selectionEnd||0;
+-  if(typing&&a!==typing.at)typing=null;
+-  const style=a===b?typing?.range||f&&list(f)?.find(r=>r[0]<a&&a<=r[1]):null;
++  if(!window.letterFocus?.composing)checkCaret(a,b);
++  const style=a===b?insertionStyle(f,a):null;
+   const on=bit=>!f?false:a===b?!!(style?.[2]&bit):active(f,a,b,bit);
+-  $('formatBold').setAttribute('aria-pressed',String(on(1)));
+-  $('formatUnderline').setAttribute('aria-pressed',String(on(2)));
+-  const color=style?.[3]||f&&list(f)?.find(r=>r[0]<=a&&b<=r[1])?.[3]||'';
++  const bold=on(1),underline=on(2);
++  $('formatBold').setAttribute('aria-pressed',String(bold));
++  $('formatUnderline').setAttribute('aria-pressed',String(underline));
++  const color=(a===b?style:f&&list(f)?.find(r=>r[0]<=a&&b<=r[1]))?.[3]||'';
+   for(const el of bar.querySelectorAll('[data-color]'))el.setAttribute('aria-pressed',String(!!color&&color===el.dataset.color));
+   if(color&&picker.value.toUpperCase()!=='#'+color)picker.value='#'+color;
+@@ -143,4 +150,9 @@ const formatUI=(()=>{
+   const next=!f?'在表单或预览中选中文字':a===b?(typing?'将用于接下来输入的文字':'选中文字，或先设置再输入'):'已选择 '+(b-a)+' 个字符';
+   if(hint.textContent!==next)hint.textContent=next;
++  if(window.letterFocus?.expanded&&!f?.preview&&el){
++   const result={bold,underline,color,face:selectionFace()};
++   window.letterFocus.reflect(el,result);
++   return result;
++  }
+  }
+  function refresh(f){
+@@ -162,9 +174,9 @@ const formatUI=(()=>{
+    if(!step)return;
+    (isUndo?redo:undo).push(step);
+-   put(f,isUndo?step.from:step.to);el.setSelectionRange(step.a,step.b);typing=null;
++   put(f,isUndo?step.from:step.to);el.setSelectionRange(step.a,step.b,step.direction);typing=null;
+    refresh(f);return;
+   }
+   if(a===b){
+-   const prev=typing?.range||list(f)?.find(r=>r[0]<a&&a<=r[1]);
++   const prev=insertionStyle(f,a);
+    const sample=prev?[[0,1,...prev.slice(2)]]:[];
+    typing={at:a,range:textMarks.set(sample,0,1,cmd,value)[0]||[0,1,0,'']};
+@@ -176,5 +188,5 @@ const formatUI=(()=>{
+   if(JSON.stringify(from||[])===JSON.stringify(to))return;
+   if(to.length>10000)return notify('格式片段过多，请分段整理。');
+-  put(f,to);undo.push({from,to,a,b});if(undo.length>80)undo.shift();redo=[];typing=null;
++  put(f,to);undo.push({from,to,a,b,direction:el.selectionDirection});if(undo.length>80)undo.shift();redo=[];typing=null;
+   if(!f.preview)el.focus({preventScroll:true});
+   el.setSelectionRange(a,b);
+@@ -194,7 +206,15 @@ const formatUI=(()=>{
+  },true);
+  editor.addEventListener('input',e=>{
+-  const el=e.target,f=current?.el===el?current:field(el);
++  const el=e.target,v=before?.el===el?before:null;
++  before=null;
++  // Compose without editing ranges or discarding the previous undo step.
++  if(!window.letterFocus?.deferBody(el))commitInput(el,v);
++ },true);
++ function commitInput(el,v){
++  const f=current?.el===el?current:field(el);
+   if(!f)return;
+-  const v=before?.el===el?before:null,old=v?.old??f.source?.value??f.state?.text.get(f.path);
++  const old=v?.old??f.source?.value??f.state?.text.get(f.path);
++  // A new selection can precede the asynchronous selectionchange event.
++  if(f===current&&v?.selection)checkCaret(...v.selection);
+   const pending=f===current&&typing;
+   if((list(f)?.length||pending)&&old!=null){
+@@ -203,9 +223,9 @@ const formatUI=(()=>{
+    if(pending)typing.at=el.selectionEnd;
+   }
+-  before=null;if(f===current){undo=[];redo=[];paint()}
+- },true);
++  if(f===current){undo=[];redo=[];paint()}
++ }
+  document.addEventListener('keydown',e=>{
+   if(current?.preview&&e.key==='Escape'){forget();return}
+-  if(!current||!current.preview&&current.el!==e.target||e.isComposing||e.altKey||!(e.ctrlKey||e.metaKey))return;
++  if(!current||!current.preview&&current.el!==e.target||e.isComposing||window.letterFocus?.composing||e.altKey||!(e.ctrlKey||e.metaKey))return;
+   const key=e.key.toLowerCase();
+   const cmd=key==='b'?'bold':key==='u'?'underline':(key==='z'&&e.shiftKey||key==='y')&&redo.length?'redo':key==='z'&&!e.shiftKey&&undo.length?'undo':'';
+@@ -227,6 +247,10 @@ const formatUI=(()=>{
+   if(!usable(current))return '';
+   const {selectionStart:a,selectionEnd:b}=current.el;
+-  return (a===b&&typing?typing.range:list(current)?.find(r=>r[0]<=a&&r[1]>=b))?.[4]||'';
++  return (a===b?insertionStyle(current,a):list(current)?.find(r=>r[0]<=a&&r[1]>=b))?.[4]||'';
++ }
++ function selectionStyle(el){
++  if(!current||current.el!==el||current.preview||!usable(current))return null;
++  return paint();
+  }
+- return {collect,load,arrangeLines,reindex,forget,command,selectionFace,setTypography,typography:other=>state(other).typography||{}};
++ return {collect,load,arrangeLines,reindex,forget,command,selectionFace,selectionStyle,commitInput,setTypography,typography:other=>state(other).typography||{}};
+ })();
+diff --git a/src/photo-drafts.js b/src/photo-drafts.js
+index 8315700..0126982 100644
+--- a/src/photo-drafts.js
++++ b/src/photo-drafts.js
+@@ -4,8 +4,24 @@
+ const photoDrafts=(()=>{
+  const A=filing,{ensure}=dispatchRules,stores=['heads','text','pictures'];
+- const name='bfwy.photo-drafts.1',prefix=name+'.active.';
+- const working=kind=>'work:'+kind;
++ const scope=window.letterDocumentID;
++ ensure(typeof scope==='string'&&/^[A-Za-z0-9-]{1,64}$/.test(scope),'文稿标识不可用，无法暂存。');
++ const scoped=kind=>scope+':'+kind;
++ const name='bfwy.photo-drafts.1',prefix=name+'.active.'+scope+':';
++ const localStorage=window.sessionStorage;
++ const working=kind=>'work:'+scoped(kind),previous=kind=>'previous:'+scoped(kind);
++ const owner=id=>/^(?:work|previous):([^:]+):/.exec(id)?.[1];
++ // Legacy versions and intentional pins remain recoverable. Never let a
++ // second live window replace or delete a sibling's private working copy.
++ async function checkOwner(id){
++  const peer=owner(id);
++  if(peer&&peer!==scope)ensure(!(await window.letterDoc.otherDraftSessions()).has(peer),
++   '该稿正在另一个窗口编辑，请回到原窗口处理。');
++ }
+  let connection,chain=Promise.resolve(),waiting=0;
+- const tasks=new Map(),seen=new Map(),unpublished=new Map();
++ const tasks=new Map(),seen=new Map(),unpublished=new Map(),replacing=new Map();
++ function willReplace(kind){
++  const id=working(kind),base=unpublished.get(id)||active(kind);
++  if(base)replacing.set(id,base);
++ }
+  function open(){
+   if(connection)return connection;
+@@ -43,5 +59,4 @@ const photoDrafts=(()=>{
+  function watchText(kind,key,raw){
+   textSlots.set(slotFor(kind),{kind,key,raw});
+-  unpublished.delete(working(kind));
+   seen.set(working(kind),active(kind));
+  }
+@@ -93,4 +108,5 @@ const photoDrafts=(()=>{
+   tasks.delete(id);
+   unpublished.delete(id);
++  replacing.delete(id);
+   if(active(kind))localStorage.removeItem(prefix+kind);
+   seen.set(id,'');
+@@ -122,12 +138,22 @@ const photoDrafts=(()=>{
+     if(!current())return;
+     const old=headers.find(h=>h.id===id);
+-    if(pinned)ensure(headers.filter(h=>h.pinned).length<12,'带图手动版本已满，请先另存并删除不再需要的版本。');
++    if(pinned)ensure(headers.filter(h=>h.pinned&&!h.previous).length<12,'带图手动版本已满，请先另存并删除不再需要的版本。');
++    const expected=unpublished.get(id)||seen.get(id);
+     if(!pinned){
+      checkWriter(kind);
+-     const expected=unpublished.get(id)||seen.get(id);
+      if(expected)ensure(old?.revision===expected,'其他窗口已更新这份带图草稿，请先另存文件。');
+     }
+     A.putVerified(s('pictures'),next,blobs,reuse||new Set(headers.flatMap(h=>h.photos)));
+-    if(old)collect(s,headers,old,photos);
++    // One prior version per native document and type, only on replacement.
++    // Rotating the text and both heads shares the photo write transaction.
++    if(old&&!pinned&&old.revision!==revision&&(!expected||replacing.get(id)===old.revision)){
++     const key=previous(kind),prior=headers.find(h=>h.id===key);
++     if(prior)collect(s,headers,prior,photos);
++     next(s('text').get(id),text=>{
++      ensure(typeof text==='string','上一版不完整，未替换当前暂存。请另存文稿。');
++      s('text').put(text,key);
++     });
++     s('heads').put({...old,id:key,pinned:true,previous:true},key);
++    }else if(old)collect(s,headers,old,photos);
+     s('text').put(raw,id);s('heads').put(head,id);
+     done(true);
+@@ -142,4 +168,5 @@ const photoDrafts=(()=>{
+    // Keep the two bases separate if publishing the startup marker fails.
+    // A retry still checks the stored head and the original marker.
++   replacing.delete(id);
+    unpublished.set(id,revision);
+    try{localStorage.setItem(prefix+kind,revision);seen.set(id,revision);unpublished.delete(id)}
+@@ -172,7 +199,9 @@ const photoDrafts=(()=>{
+   await chain;
+   const rows=await tx(['heads'],(s,next)=>next(s('heads').getAll()));
+-  return rows.sort((a,b)=>b.time-a.time);
++  const peers=await window.letterDoc.otherDraftSessions();
++  return rows.filter(h=>!peers.has(owner(h.id))).sort((a,b)=>b.time-a.time);
+  }
+  async function read(id,expected=''){
++  await checkOwner(id);
+   const all=await tx(stores,(s,next,done)=>{
+    next(s('heads').get(id),h=>{
+@@ -196,4 +225,5 @@ const photoDrafts=(()=>{
+  async function remove(h){
+   await chain;
++  await checkOwner(h.id);
+   await tx(stores,(s,next)=>next(s('heads').getAll(),rows=>{
+    const old=rows.find(r=>r.id===h.id);
+@@ -203,5 +233,6 @@ const photoDrafts=(()=>{
+   const marker=unpublished.get(h.id)===h.revision?seen.get(h.id):h.revision;
+   unpublished.delete(h.id);
+-  if(!h.pinned&&active(h.kind)===marker){
++  replacing.delete(h.id);
++  if(h.id===working(h.kind)&&active(h.kind)===marker){
+    localStorage.removeItem(prefix+h.kind);
+    seen.set(h.id,'');
+@@ -220,4 +251,4 @@ const photoDrafts=(()=>{
+   }).finally(()=>{pending--});
+  }
+- return {large:d=>size(d)>384*1024,observe,watchText,saveText,otherWrite,checkWriter,save,clear,list,read,remove,resume,active,working,flush:()=>chain,get busy(){return waiting>0}};
++ return {large:d=>size(d)>384*1024,observe,watchText,saveText,otherWrite,checkWriter,willReplace,save,clear,list,read,remove,resume,active,working,previous,flush:()=>chain,get busy(){return waiting>0}};
+ })();
+diff --git a/src/project-editor.js b/src/project-editor.js
+index a40e8dd..6a884d7 100644
+--- a/src/project-editor.js
++++ b/src/project-editor.js
+@@ -13,8 +13,8 @@ projectUI=(()=>{
+  const say=e=>notify(e?.message||'请检查填写内容。');
+  function read(key){
+-  try{return localStorage.getItem(key)}catch(_){return null}
++  try{return (key===directory?localStorage:sessionStorage).getItem(key)}catch(_){return null}
+  }
+  function persist(key,s){
+-  try{localStorage.setItem(key,s);return true}catch(_){return false}
++  try{(key===directory?localStorage:sessionStorage).setItem(key,s);return true}catch(_){return false}
+  }
+  for(const [k,label] of Object.entries({top:'上',right:'右',bottom:'下',left:'左'})){
+@@ -178,4 +178,5 @@ projectUI=(()=>{
+  function flush(){
+   clearTimeout(saveTimer);
++  if(window.letterFocus?.deferBody($('docBody'),flush))return false;
+   if(!active()||!unwritten)return true;
+   try{
+@@ -213,7 +214,37 @@ projectUI=(()=>{
+  }
+  function choose(name,supplied=null,discard=false,variant=''){
++  return switchDocument(name,{supplied,discard,variant});
++ }
++ // A second source wins even if the first read returns before the second.
++ // Revision and form stamp also reject replies after a local edit.
++ let restoreTicket=0;
++ function beginRestore(){
++  const ticket=++restoreTicket,rev=revision,at=stamp;
++  return ()=>ticket===restoreTicket&&rev===revision&&at===stamp&&!document.body.classList.contains('reading');
++ }
++ // A checked draft is a replacement in this editor, not a template request.
++ // Give it one handoff, one edit, and no asynchronous resume of a stale slot.
++ function openLetter(d,confirmed=false){
++  if(!switchDocument(original,{replacingLetter:true,letter:d,confirmed}))return false;
++  photoDrafts.willReplace(original);
++  restore(d,false);revision++;remember();
++  return true;
++ }
++ function switchDocument(name,{supplied,discard,variant,replacingLetter,letter,confirmed}){
+   if(window.letterPeers?.guard())return false;
+   if(!items.has(name))return false;
++  if(replacingLetter){
++   if(!ready(true))return false;
++   if(active()&&unwritten&&!flush())return false;
++   // canReplace checks the letter fields, which are hidden on a notice.
++   // A bound document may already have a file even at generation zero.
++   if(active()&&!confirmed&&window.letterDoc?.ownsDraft){
++    if(!confirm('将用工作联系函替换当前“'+kind+'”的内容，后续保存会写入当前文稿。如需保留原稿，请先取消并另存。继续替换吗？'))return false;
++    confirmed=true;
++   }
++   if(!canReplace(letter,confirmed))return false;
++  }
+   if(name===kind&&!supplied&&!variant){browse(false);workspace.leave();return true}
++  if(!replacingLetter&&!supplied&&!discard&&window.letterDoc?.openTemplate(name,variant))return false;
+   if(!discard&&!canSwitch())return false;
+   let d=supplied,recovered=false,baseline;
+@@ -241,8 +272,10 @@ projectUI=(()=>{
+    }
+    if(older&&!draftShelf.before(older,d))return false;
+-   if(!current&&photoDrafts.active(name)&&!confirm('此文种有一份本机带图草稿。打开新稿后可以从最近草稿中找回上份带图稿，下一次带图暂存会将它替换。继续吗？'))return false;
++   if(!current&&photoDrafts.active(name)&&!confirm('本窗口已有该文种的带图稿。替换后可在“最近草稿”恢复上一版。继续吗？'))return false;
+   }
++  if(supplied)photoDrafts.willReplace(name);
+   cancelAnimationFrame(renderTimer);clearTimeout(saveTimer);
+   workspace.leave();filing.reset();stamp++;kind=name;unwritten=!!supplied;resetMetrics();refreshPicker();
++  if(!replacingLetter)window.letterDoc?.changed();
+   $('report').hidden=true;$('state').textContent=recovered?'已恢复 · '+kind:'本机离线处理';
+   if(workForms.resident.kinds.includes(kind))persist(prefix+'lastResident',kind);
+@@ -254,5 +287,7 @@ projectUI=(()=>{
+   }
+   else{formatUI.forget();special?.write({})}
+-  persist(lastKey,kind);render();editor.scrollTop=0;$('desk').scrollTop=0;
++  persist(lastKey,kind);
++  if(replacingLetter)return true;
++  render();editor.scrollTop=0;$('desk').scrollTop=0;
+   if(supplied)flush();
+   else if(active()){
+@@ -342,5 +377,5 @@ projectUI=(()=>{
+  function changedDoc(target){
+   window.letterPeers?.changed();
+-  stamp++;unwritten=true;$('report').hidden=true;$('state').textContent='正在暂存…';
++  stamp++;window.letterDoc?.changed();unwritten=true;$('report').hidden=true;$('state').textContent='正在暂存…';
+   cancelAnimationFrame(renderTimer);renderTimer=requestAnimationFrame(()=>renderDoc(target));
+   clearTimeout(saveTimer);saveTimer=setTimeout(flush,350);
+@@ -349,4 +384,5 @@ projectUI=(()=>{
+  form.oninput=e=>{
+   const el=e.target,name=el.dataset.doc;
++  if(window.letterFocus?.deferBody(el))return;
+   if(el===$('meetDate')){$('docDate').value=el.value;sync();changedDoc('date');return}
+   if(!name)return;
+@@ -626,9 +662,9 @@ projectUI=(()=>{
+   if(name&&items.has(name)&&name!==original)choose(name);else resumeLetter();
+  }
+- return {readyLogos,get active(){return active()},get kind(){return kind},get stamp(){return stamp},get unwritten(){return unwritten},markUnwritten(){unwritten=true},flush,choose,mayReplace,get,openDraft,receiveEdit,check,fresh,save,exportWord,render:renderDoc,changeStyle:changedDoc,start,parseExternal};
++ return {readyLogos,get active(){return active()},get kind(){return kind},get stamp(){return stamp},get unwritten(){return unwritten},markUnwritten(){unwritten=true},flush,choose,openLetter,beginRestore,mayReplace,get,openDraft,receiveEdit,check,fresh,save,exportWord,render:renderDoc,changeStyle:changedDoc,start,parseExternal};
+ })();
+ projectUI.start();
+ // A PDF renders the measured sheets, never the editor controls.
+-$('printPdf').onclick=async()=>{
++async function prepareNativeOutput(paper=false){
+  if(!ready()||document.body.classList.contains('reading'))return;
+  if(filing.printing||pdfPosition)return;
+@@ -653,5 +689,5 @@ $('printPdf').onclick=async()=>{
+   if(bridge){
+    filing.beginPDF(projectUI.active?projectUI.get():getDraft(),m);
+-   bridge.postMessage(m.subject);
++   bridge.postMessage(paper?{systemPrint:true}:m.subject);
+   }
+   else window.print();
+@@ -659,9 +695,10 @@ $('printPdf').onclick=async()=>{
+  finally{if(!pdfPosition)printPhotos(false);document.body.classList.remove('preparingPrint');btn.disabled=false}
+ };
++$('printPdf').onclick=()=>prepareNativeOutput();
+ window.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='p'){
+   e.preventDefault();
+   if(document.body.classList.contains('reading'))return notify('请在 Word 或 WPS 中打印原稿，保留原页眉和分节。');
+-  $('printPdf').click();
++  prepareNativeOutput(!e.shiftKey);
+  }
+ });
+@@ -692,4 +729,4 @@ function finishPDF(ok){
+   $('desk').scrollLeft=x;$('desk').scrollTop=y;document.querySelector('.editor').scrollTop=top;window.scrollTo(0,scroll);
+  }
+- notify(ok?'PDF 已保存。':'PDF 生成失败，请检查排版后再试。');
++ if(ok!==null)notify(ok?'PDF 已保存。':'PDF 生成失败，请检查排版后再试。');
+ }
+diff --git a/src/register-ui.js b/src/register-ui.js
+index ecfc365..4dc6a4e 100644
+--- a/src/register-ui.js
++++ b/src/register-ui.js
+@@ -252,8 +252,15 @@ const dispatchHub=(()=>{
+  async function restoreDraft(r){
+   if(document.body.classList.contains('reading'))return message('请先退出原 Word 编辑，保留需要的修订副本。',true);
+-  const original=await archive.original(r.id),d=await archive.draft(original);
+-  if(viewing!==r||pane.hidden||!ready())return;
++  const token=requestToken,button=$('archiveEdit'),owns=projectUI.beginRestore();
++  const current=()=>token===requestToken&&button?.isConnected&&viewing===r&&!pane.hidden&&owns();
++  let original,d;
++  try{
++   original=await archive.original(r.id);
++   if(!current())return;
++   d=await archive.draft(original);
++  }catch(e){if(current())throw e;return}
++  if(!current()||!ready(true))return;
+   if(d.format===projectDocs.format){if(!projectUI.openDraft(d))return}
+-  else{if(!canReplace()||!projectUI.choose('工作联系函'))return;restore(d);revision++;remember()}
++  else if(!projectUI.openLetter(d))return;
+   archive.resume(original);close();notify('已从归档恢复可编辑副本。原成品保持不变。');
+  }
+diff --git a/src/template-preset-ui.js b/src/template-preset-ui.js
+index c21556d..0cc6d8f 100644
+--- a/src/template-preset-ui.js
++++ b/src/template-preset-ui.js
+@@ -17,7 +17,5 @@ function makePersonalPresets({store,guard}){
+     if(!guard()||!projectUI.readyLogos()||!ready(true))return '请等当前文件处理完毕。';
+     if(draft.version===1){
+-     photoDrafts.checkWriter('工作联系函');
+-     if(!canReplace()||!projectUI.choose('工作联系函'))return '已取消，保留当前文稿。';
+-     restore(draft);revision++;remember();render();
++     if(!projectUI.openLetter(draft))return '未切换，保留当前文稿。';
+     }else if(!projectUI.openDraft(draft))return '已取消，保留当前文稿。';
+     issue.close();
+@@ -74,6 +72,5 @@ function makePersonalPresets({store,guard}){
+   if(warning&&!confirm(warning+'\n\n是否按模板原文新建？取消将保留当前稿。'))return;
+   if(draft.version===1){
+-   if(!canReplace()||!projectUI.choose('工作联系函'))return;
+-   restore(draft);revision++;remember();render();
++   if(!projectUI.openLetter(draft))return;
+   }else if(!projectUI.openDraft(draft))return;
+   notify('已从“'+data.name+'”新建'+templatePreset.kind(draft)+'，请核对项目、日期和固定文字。');
+@@ -89,5 +86,9 @@ function makePersonalPresets({store,guard}){
+  async function load(file){
+   if(!guard())return;
+-  try{open(await readFile(file))}catch(e){notify(e.message)}
++  const current=projectUI.beginRestore();
++  try{
++   const data=await readFile(file);
++   if(current())open(data);
++  }catch(e){if(current())notify(e.message)}
+  }
+  $('loadPreset').onclick=()=>{hide();$('presetFile').click()};

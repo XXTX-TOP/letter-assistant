@@ -1,0 +1,12 @@
+diff --git a/src/export-client.js b/src/export-client.js
+index 0d49393..f92216d 100644
+--- a/src/export-client.js
++++ b/src/export-client.js
+@@ -66,4 +66,7 @@ const exportThread=(()=>{
+  // the body, marks or other immutable model data on the editor thread.
+  function binaryPhotos(m){
++  // File-backed WKWebView can clone a Blob into a worker that cannot
++  // subsequently read it. Retain the draft's original data URLs there.
++  if(window.letterDoc?.usePhotoURLs)return m;
+   if(!photoSources.size||typeof Blob.prototype.arrayBuffer!=='function')return m;
+   const asBinary=pic=>{

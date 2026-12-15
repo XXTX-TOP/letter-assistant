@@ -1,0 +1,28 @@
+/* Only the editing surface changes. The A4 tree retains its measured width
+   and never inherits these rules during print, proof or PDF capture. */
+button.la-expand {
+ display:inline-flex;align-items:center;gap:4px;white-space:nowrap;
+ font-weight:500;padding:2px 4px;border-radius:5px
+}
+button.la-expand svg{width:13px;height:13px;stroke-width:1.65}
+button.la-expand:hover{background:var(--hover)}
+button.la-expand:focus-visible{outline:2px solid var(--wine);outline-offset:2px}
+@media screen {
+ html.la-writing body:not(.pdfCapture):not(.preparingPrint) .la-muted {
+  visibility:hidden!important;pointer-events:none!important
+ }
+ html.la-writing body:not(.pdfCapture):not(.preparingPrint) .editor {
+  container-type:normal!important;contain:none!important;overflow:hidden;
+  scroll-padding:0
+ }
+ html.la-writing body:not(.pdfCapture):not(.preparingPrint) textarea.la-current {
+  position:fixed!important;inset:0!important;z-index:10;display:block!important;
+  height:100%!important;width:100%!important;min-height:0!important;max-height:none!important;
+  margin:0!important;box-sizing:border-box;resize:none!important;overscroll-behavior:contain;
+  padding:clamp(22px,4.8vh,54px) max(36px,calc((100vw - 51em)/2)) 68px!important;
+  border:none!important;border-radius:0;box-shadow:none!important;
+  background:var(--pane);color:var(--text);caret-color:var(--wine);scroll-padding-block:36px
+ }
+ html.la-writing #flash{z-index:35}
+}
+@media print{button.la-expand{display:none!important}}
