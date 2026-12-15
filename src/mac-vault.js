@@ -27,7 +27,7 @@ function attachVault(bridge){
  // Keep synchronization hints away from the text draft quota. Each newly
  // checked revision updates one non-authoritative receipt. No password,
  // project name, history text or payload enters this disposable database.
- const remote=new Set(),changes=new Map();
+ const remote=new Set(),changes=new Map(),retryWrites=new Set();
  let cursor='',scan=false,retries=0,cache=null;
  const receiptRange=id=>IDBKeyRange.bound([id,''],[id,'\uffff']);
  function openReceipts(){
@@ -50,6 +50,12 @@ function attachVault(bridge){
   incoming.set(token,[id,n]);
   changes.set(token,{token,id,n});
  }
+ function invalidate(token){
+  const previous=incoming.get(token);
+  if(!previous)return;
+  if(seen.get(previous[0])?.[1]===token)seen.delete(previous[0]);
+  incoming.delete(token);changes.set(token,null);
+ }
  async function remember(){
   if(!changes.size)return;
   try{
@@ -64,7 +70,7 @@ function attachVault(bridge){
  }
  async function connected(s){
   seen.clear();incoming.clear();dirty.clear();uploaded.clear();conflicts=[];
-  session=s;latest=null;remote.clear();changes.clear();cursor='';retries=0;
+  session=s;latest=null;remote.clear();changes.clear();retryWrites.clear();cursor='';retries=0;
   if(!s.connected){note('自动同步关闭。留档保存在本机。');return}
   try{
    const rows=await receipts((stores,next)=>next(stores('checked').getAll(receiptRange(s.id))));
@@ -84,7 +90,7 @@ function attachVault(bridge){
   for(const token of delta.removed){
    const prior=incoming.get(token);
    if(prior&&seen.get(prior[0])?.[1]===token)dirty.add(prior[0]);
-   remote.delete(token);incoming.delete(token);changes.set(token,null);
+   remote.delete(token);invalidate(token);
   }
   for(const token of delta.added)remote.add(token);
   cursor=delta.cursor;
@@ -130,9 +136,13 @@ function attachVault(bridge){
  }
  async function pull(token){
   const file=await read(token,true);
+  // Disconnect can arrive during the last native reply or while the local
+  // ledger is being checked. In either case no new restore may start.
+  if(drop)return 0;
   const plan=await archivePack.parse(file,'',undefined,({sha})=>read(sha));
+  if(drop)return 0;
   if(plan.keys.length!==1)throw Error('同步清单包含多个版本组，已拒绝导入。');
-  if(plan.preview.conflicts.length){conflicts.push(...plan.preview.conflicts);return 0}
+  if(plan.preview.conflicts.length){invalidate(token);conflicts.push(...plan.preview.conflicts);return 0}
   const [id,n]=plan.keys[0];
   const changed=plan.preview.added||plan.preview.extended||plan.preview.repair;
   if(changed)await plan.restore();
@@ -164,6 +174,9 @@ function attachVault(bridge){
    if(manual||!latest)latest=new Map((await A.summary()).map(r=>[r.id,r.events]));
    const current=latest;
    const tasks=new Set(dirty);dirty.clear();conflicts=[];
+   // A matching manifest does not clear a previous payload write failure.
+   // Retry on the next sync without scheduling an immediate error loop.
+   for(const id of retryWrites)tasks.add(id);
    if(!added)for(const [id,n] of current){
     const prev=seen.get(id);
     if(manual||!prev||prev[0]!==n||!remote.has(prev[1]))tasks.add(id);
@@ -176,7 +189,7 @@ function attachVault(bridge){
    for(const [i,token] of newKeys.entries()){
     if(drop)break;
     note('核对同步记录　'+(i+1)+' / '+newKeys.length);
-    try{restored+=await pull(token)}catch(e){failed(e)}
+    try{restored+=await pull(token)}catch(e){invalidate(token);failed(e)}
     if(changes.size>=256)await remember();
    }
    for(const id of tasks){
@@ -184,17 +197,18 @@ function attachVault(bridge){
     // Read the event count before taking the snapshot. An overlapping
     // edit schedules another pass; never acknowledge data we didn't send.
     const row=await A.read('rows',id);
-    if(!row)continue;
+    if(!row){retryWrites.delete(id);continue}
     if(latest)latest.set(id,row.events);
     const prev=seen.get(id);
-    if(!manual&&prev?.[0]===row.events&&remote.has(prev[1]))continue;
+    if(!manual&&!retryWrites.has(id)&&prev?.[0]===row.events&&remote.has(prev[1]))continue;
     note('核对本机留档　'+(writes+1)+' / '+tasks.size);
     try{
      const token=await publish(id);
+     retryWrites.delete(id);
      seen.set(id,[row.events,token]);acknowledge(token,id,row.events);
      if(changes.size>=256)await remember();
      if(!remote.has(token))writes++;
-    }catch(e){failed(e)}
+    }catch(e){retryWrites.add(id);failed(e)}
    }
    if(drop)return;
    await remember();

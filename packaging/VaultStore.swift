@@ -182,7 +182,7 @@ actor VaultStore {
     private let prefs:UserDefaults
     private var location:URL?,key:SymmetricKey?,identity="",marker=Data()
     private var transfer:VaultTransfer?
-    private var verified=[String:String]()
+    private var verified=[String:(mark:String,size:Int)]()
     private var markerIdentity=""
     private var folderStamp="",cursor="",lastNames=Set<String>()
     struct Inventory:Sendable {
@@ -383,7 +383,10 @@ actor VaultStore {
     }
     private func validated(_ path:URL,key:SymmetricKey,size:Int)throws {
         let mark=try fingerprint(path)
-        if verified[path.lastPathComponent]==mark {return}
+        if let previous=verified[path.lastPathComponent],previous.mark==mark {
+            guard previous.size==size else {throw VaultFailure.corrupt}
+            return
+        }
         try Self.coordinate(path){url in
             let check=try VaultTransfer(url:url,write:nil,key:key)
             guard check.size==size else {throw VaultFailure.corrupt}
@@ -391,7 +394,7 @@ actor VaultStore {
             try check.check()
         }
         guard try fingerprint(path)==mark else {throw VaultFailure.changed}
-        verified[path.lastPathComponent]=mark
+        verified[path.lastPathComponent]=(mark,size)
     }
     func begin(sha:String,index:Bool,size:Int)throws->Ticket {
         guard transfer==nil,Self.isDigest(sha),size>0,size<=(index ? 17*1024*1024:Self.maxObject)
@@ -430,7 +433,7 @@ actor VaultStore {
                 throw VaultFailure.unavailable
             }
         }
-        if try fingerprint(file.url)==before {verified[file.name]=before}
+        if try fingerprint(file.url)==before {verified[file.name]=(before,file.size)}
         else {try validated(file.url,key:key,size:file.size)}
     }
     func openFile(_ token:String,index:Bool)throws->Ticket {
@@ -450,6 +453,7 @@ actor VaultStore {
             let data=try file.read()
             if file.progress==file.size {
                 try file.check()
+                _=try current()
                 transfer=nil
             }
             return data.base64EncodedString()

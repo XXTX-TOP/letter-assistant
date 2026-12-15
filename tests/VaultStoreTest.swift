@@ -40,19 +40,34 @@ import CryptoKit
             _=try await host.append(first.id,part:1,encoded:"AA==")
             fatalError("out of order")
         }catch VaultFailure.invalid {}
+        _=try await host.append(first.id,part:0,encoded:payload.prefix(first.chunk).base64EncodedString())
         await host.cancel(first.id)
         let before=try await host.listing();precondition(before.isEmpty)
+        let leftovers=try fm.contentsOfDirectory(atPath:access.url.path)
+        precondition(!leftovers.contains(where:{$0.hasPrefix(".pending-")}))
         let empty=try await peer.inventory(after:"",force:false)
         precondition(empty.reset && empty.added.isEmpty)
         let ticket=try await host.begin(sha:sha,index:true,size:payload.count)
+        await host.cancel(first.id) // A late cancellation must not affect this new ticket.
+        let racing=try await peer.begin(sha:sha,index:true,size:payload.count)
         for i in 0..<3 {
             let slice=payload[i*ticket.chunk..<min((i+1)*ticket.chunk,payload.count)]
             let count=try await host.append(ticket.id,part:i,encoded:slice.base64EncodedString())
+            _=try await peer.append(racing.id,part:i,encoded:slice.base64EncodedString())
             precondition(count==slice.endIndex)
         }
         try await host.commit(ticket.id)
+        let address=access.url.appendingPathComponent(ticket.name)
+        let encrypted=try Data(contentsOf:address)
+        try await peer.commit(racing.id)
+        let kept=try Data(contentsOf:address)
+        precondition(kept==encrypted)
         let repeatTicket=try await host.begin(sha:sha,index:true,size:payload.count)
         precondition(repeatTicket.id=="" && !ticket.name.contains(sha))
+        do {
+            _=try await host.begin(sha:sha,index:true,size:payload.count+1)
+            fatalError("cached verification ignored the expected size")
+        }catch VaultFailure.corrupt {}
         let list=try await peer.listing();precondition(list.count==1)
         let difference=try await peer.inventory(after:empty.cursor,force:true)
         precondition(!difference.reset && difference.added==list && difference.removed.isEmpty)
@@ -60,8 +75,6 @@ import CryptoKit
         precondition(!same.reset && same.cursor==difference.cursor && same.added.isEmpty)
         let full=try await peer.inventory(after:empty.cursor,force:false)
         precondition(full.reset && full.added==list)
-        let address=access.url.appendingPathComponent(ticket.name)
-        let encrypted=try Data(contentsOf:address)
         precondition(encrypted.count==payload.count+28*3 && encrypted.range(of:payload.prefix(100))==nil)
         func fetch()async throws->Data {
             let job=try await peer.openFile(list[0],index:true)
@@ -85,8 +98,14 @@ import CryptoKit
         try encrypted.write(to:elsewhere)
         try fm.createSymbolicLink(at:address,withDestinationURL:elsewhere)
         do {_=try await fetch();fatalError("accepted link")}catch VaultFailure.changed {}
+        try fm.removeItem(at:address)
+        try encrypted.write(to:address)
+        let pending=try await peer.openFile(list[0],index:true)
+        _=try await peer.read(pending.id,part:0)
+        _=try await peer.read(pending.id,part:1)
         let initialMarker=access.url.appendingPathComponent(VaultStore.marker)
         try Data("changed marker".utf8).write(to:initialMarker,options:.atomic)
+        do {_=try await peer.read(pending.id,part:2);fatalError("continued after a marker change")}catch is VaultFailure {}
         do {_=try await host.listing();fatalError("changed folder")}catch is VaultFailure {}
         print("Offline native sync: independent unlock, ordered blocks, no duplicate upload, tamper and link rejection")
     }

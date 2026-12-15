@@ -77,15 +77,15 @@ const archivePack=(()=>{
    const rows=s('rows'),log=s('log');
    const pick=list=>{
     ensure(list.length>0,'当前范围没有可备份的记录。');
-    const result=new Array(list.length);
+    const histories=new Array(list.length),summaries=new Array(list.length);
     let left=list.length;
     list.forEach((id,i)=>{
      next(rows.get(id),r=>{
       ensure(r,'本机档案已变化，请刷新台账。');
       next(log.getAll(IDBKeyRange.bound([id,0],[id,Number.MAX_SAFE_INTEGER])),history=>{
        const {imported,...known}=r;
-       ensure(same(replay(history),known),'登记历史和本机摘要不符，请先核对。');
-       result[i]=history;if(!--left)done(result);
+       histories[i]=history;summaries[i]=known;
+       if(!--left)done({histories,summaries});
       });
      });
     });
@@ -95,8 +95,10 @@ const archivePack=(()=>{
  }
  async function build(ids,report=()=>{},manifestOnly=false){
   await A.flush();
-  const histories=await collect(ids);
-  const {refs}=references(histories);
+  const {histories,summaries}=await collect(ids);
+  // Replay each log once, then compare against the same transaction's rows.
+  const {refs,records}=references(histories);
+  for(const row of summaries)ensure(same(records.get(row.id)?.row,row),'登记历史和本机摘要不符，请先核对。');
   // Ask IndexedDB for small batches of handles. Hash one Blob at a time
   // after the transaction closes so large files never share a read buffer.
   const data=[],parts=[],queue=[...refs];
@@ -188,7 +190,12 @@ const archivePack=(()=>{
    const valid=async b=>b instanceof Blob&&b.size===size&&await A.digest(b)===sha;
    if(external){
     const local=await A.read('payload',sha);
-    if(await valid(local))data=local;
+    if(await valid(local)){
+     data=local;
+     // The digest covers bytes only. A lost image MIME type would make
+     // the stored photo unreadable as a draft data URL.
+     if(ref.type==='photo'&&local.type!==type)repair.add(sha);
+    }
     else{
      data=await external(item);
      ensure(await valid(data),'同步原件缺失或校验不符，已保留本机记录。');
@@ -245,7 +252,8 @@ const archivePack=(()=>{
   // restores can also replace missing or damaged bytes from a checked copy.
   if(source!=='自动同步')for(const [h,b] of payload){
    const local=await A.read('payload',h);
-   if(local!==undefined&&(!(local instanceof Blob)||local.size!==b.size||await A.digest(local)!==h))repair.add(h);
+   if(local!==undefined&&(!(local instanceof Blob)||local.size!==b.size||
+    (b.type.startsWith('image/')&&local.type!==b.type)||await A.digest(local)!==h))repair.add(h);
   }
   function compare(apply){
    return A.transaction(A.stores,(s,next,done)=>{

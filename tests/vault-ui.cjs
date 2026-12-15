@@ -30,7 +30,11 @@ const sha=d=>createHash('sha256').update(d).digest('hex');
    }
    if(op==='write'||op==='open'){
     const write=op==='write';
-    if(write&&objects.has(name))return {name,id:'',size,chunk};
+    if(write&&objects.has(name)){
+     const existing=objects.get(name);
+     if(existing.length!==size||sha(existing)!==token)return {error:'合成目录文件校验不符'};
+     return {name,id:'',size,chunk};
+    }
     if(!write&&!objects.has(name))return {error:'等待同步',waiting:true};
     const fd=randomUUID(),buf=write?Buffer.alloc(size):objects.get(name);
     pending.set(fd,{name,buf,at:0});
@@ -67,10 +71,14 @@ const sha=d=>createHash('sha256').update(d).digest('hex');
   const left=await createPage();
   await left.evaluate(async()=>{
    const d=getDraft();d.subject='检查';d.body='合成样本。';
+   const canvas=document.createElement('canvas');canvas.width=canvas.height=1;
+   const url=canvas.toDataURL('image/png');
+   d.blocks=[{kind:'photo',caption:'合成图片',trade:'',drawing:'',place:'',problem:'',advice:'',
+    pics:[{url,w:1,h:1},{url,w:1,h:1}]}];
    await filing.message('现场联系',d)();
   });
   await connect(left);
-  assert.equal(objects.size,3,await left.innerText('#vaultMessage'));
+  assert.equal(objects.size,4,await left.innerText('#vaultMessage'));
   const right=await createPage();
   await connect(right);
   const [r]=await read(right);
@@ -78,10 +86,27 @@ const sha=d=>createHash('sha256').update(d).digest('hex');
   // An equal event count and an old receipt cannot suppress a manual
   // verification. Rebuild a damaged local copy from valid remote bytes.
   await right.evaluate(async row=>{
-   await filing.transaction(['payload'],s=>s('payload').put(new Blob(['fault']),row.sha),'readwrite');
+   const photo=await filing.checked(row.photos[0]);
+   await filing.transaction(['payload'],s=>{
+    s('payload').put(new Blob(['fault']),row.sha);
+    s('payload').put(photo.slice(),row.photos[0]); // Same bytes, lost MIME type.
+   },'readwrite');
    await letterVault.sync(true);
   },r);
   assert.equal(await right.evaluate(async h=>(await filing.checked(h)).text(),r.sha),'现场联系');
+  assert.equal(await right.evaluate(async row=>(await filing.draft(row)).blocks[0].pics
+   .filter(p=>p.url.startsWith('data:image/png;base64,')).length,r),2);
+  // A stale success receipt must not mask the failure on the next pass.
+  const filename=r.sha+'.lad',original=objects.get(filename);
+  const damaged=Buffer.from(original);damaged[0]^=1;objects.set(filename,damaged);
+  await right.evaluate(()=>letterVault.sync(true));
+  assert.match(await right.innerText('#vaultMessage'),/合成目录文件校验不符/);
+  await right.evaluate(()=>letterVault.sync());
+  assert.match(await right.innerText('#vaultMessage'),/合成目录文件校验不符/);
+  assert.equal(objects.get(filename),damaged,'preserve the existing copy for inspection');
+  objects.set(filename,original);
+  await right.evaluate(()=>letterVault.sync());
+  assert.equal(await right.evaluate(()=>letterVault.issue),false);
   await right.evaluate(async()=>{
    if(Object.keys(localStorage).some(k=>k.startsWith('bfwy.vault.')))throw Error('receipt in text quota');
   });
@@ -93,8 +118,24 @@ const sha=d=>createHash('sha256').update(d).digest('hex');
   };
   await event(left,'修改说明甲');
   await left.evaluate(()=>letterVault.sync());
-  assert.equal(objects.size,4,'one more manifest only');
-  await right.evaluate(()=>letterVault.sync());
+  assert.equal(objects.size,5,'one more manifest only');
+  // The draft and output already exist locally. The last manifest reply
+  // can therefore be the last bridge call before an IndexedDB restore.
+  right.once('dialog',dialog=>dialog.accept());
+  await right.evaluate(async()=>{
+   const bridge=window.webkit.messageHandlers.letterVault,request=bridge.postMessage;
+   bridge.postMessage=async args=>{
+    const result=await request(args);
+    if(args.op==='pull'&&args.last)$('vaultForget').click();
+    return result;
+   };
+   try{await letterVault.sync()}finally{bridge.postMessage=request}
+  });
+  assert.equal(await right.evaluate(()=>letterVault.active),false);
+  assert.equal((await read(right))[0].events,0,'disconnected before restore');
+  assert.equal(pending.size,0);
+  await right.click('#vaultConnect');
+  await right.waitForFunction(async()=>letterVault.active&&!letterVault.busy&&(await filing.summary())[0]?.events===1);
   assert.equal((await read(right))[0].events,1);
   // Same revision, incompatible memo. The two independent versions must
   // survive, with no os- or wall-clock-based last-writer-wins.
@@ -106,7 +147,7 @@ const sha=d=>createHash('sha256').update(d).digest('hex');
    assert.match(await tab.innerText('#vaultDiff'),/冲突甲/);
    assert.match(await tab.innerText('#vaultDiff'),/冲突乙/);
   }
-  assert.equal(objects.size,6);assert.equal(pending.size,0);assert.deepEqual(errors,[]);
+  assert.equal(objects.size,7);assert.equal(pending.size,0);assert.deepEqual(errors,[]);
   console.log('Two synthetic ledgers, immutable deduplication, history extension and divergent concurrent edits confirmed.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
