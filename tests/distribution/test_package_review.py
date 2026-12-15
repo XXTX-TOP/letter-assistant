@@ -77,20 +77,56 @@ class PackageTests(unittest.TestCase):
     def test_macos_identity_and_go_notice(self):
         self.args.kind = "mac"
         self.args.version = "2.0.0"
+        self.args.mac_preview = True
         self.args.package = self.package.with_suffix(".pkg")
         self.package.rename(self.args.package)
-        (self.root / "LetterAssistant.exe").rename(self.root / "LetterAssistant")
-        (self.root / "Info.plist").write_bytes(plistlib.dumps({
-            "CFBundleExecutable": "LetterAssistant", "CFBundleShortVersionString": "2.0.0"}))
-        for name in ("LetterPeer", "Letter.icns"):
-            (self.root / name).write_bytes(b"synthetic component")
+        contents = self.root / "Example.app/Contents"
+        resources = contents / "Resources"
+        book = resources / "Example.help/Contents"
+        book.mkdir(parents=True)
+        (book / "Info.plist").write_bytes(plistlib.dumps({"CFBundlePackageType": "BNDL"}))
+        (contents / "MacOS").mkdir()
+        (self.root / "LetterAssistant.exe").rename(contents / "MacOS/LetterPreview")
+        self.editor.rename(resources / self.editor.name)
+        self.notice.rename(resources / self.notice.name)
+        (contents / "Info.plist").write_bytes(plistlib.dumps({
+            "CFBundleExecutable": "LetterPreview", "CFBundleShortVersionString": "2.0.0",
+            "CFBundleIdentifier": "com.xxtx.letter-assistant.preview", "CFBundlePackageType": "APPL",
+            "CFBundleSupportedPlatforms": ["MacOSX"]}))
+        (contents / "MacOS/LetterPeer").write_bytes(b"synthetic helper")
+        (resources / "Letter.icns").write_bytes(b"synthetic icon")
         self.args.go_notice = self.workspace / "build-notice"
         self.args.go_notice.write_bytes(b"example toolchain notice " * 8)
         self.assertEqual(review(self.args)["missing_texts"], ["go"])
         (self.root / "Go-LICENSE.txt").write_bytes(self.args.go_notice.read_bytes())
+        self.assertEqual(review(self.args)["missing_texts"], ["go"])
+        (self.root / "Go-LICENSE.txt").rename(resources / "Go-LICENSE.txt")
         self.assertEqual(review(self.args)["status"], "manual-review")
+        self.args.mac_preview = False
+        with self.assertRaisesRegex(ValueError, "identity"):
+            review(self.args)
+        self.args.mac_preview = True
+        (resources / "update-ed25519.pub").write_bytes(b"unexpected")
+        with self.assertRaisesRegex(ValueError, "Stable update"):
+            review(self.args)
         self.args.version = "1.0.0"
         with self.assertRaisesRegex(ValueError, "Bundle version"):
+            review(self.args)
+
+        self.args.version = "2.0.0"
+        self.args.mac_preview = False
+        (contents / "MacOS/LetterPreview").rename(contents / "MacOS/LetterAssistant")
+        plist = contents / "Info.plist"
+        info = plistlib.loads(plist.read_bytes())
+        info.update(CFBundleExecutable="LetterAssistant", CFBundleIdentifier="com.xxtx.letter-assistant")
+        plist.write_bytes(plistlib.dumps(info))
+        with self.assertRaisesRegex(ValueError, "updater public reference"):
+            review(self.args)
+        (resources / "update-ed25519.pub").write_bytes((ROOT / "packaging/update-ed25519.pub").read_bytes())
+        self.assertEqual(review(self.args)["status"], "manual-review")
+
+        self.args.go_notice = resources / "Go-LICENSE.txt"
+        with self.assertRaisesRegex(ValueError, "independent build source"):
             review(self.args)
 
     def test_packed_font_is_not_trusted_by_name(self):

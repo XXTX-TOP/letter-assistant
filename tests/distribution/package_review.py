@@ -161,6 +161,7 @@ def review(args):
     required = {"project": ROOT / "LICENSE"}
     if native:
         exe = one("LetterNative.exe")
+        installed = exe.parent
         resources = check_resources(args.resources, read_file(exe), args.allow_ofl)
         for name, path in resources.items():
             rel = "build-input/" + name
@@ -173,21 +174,45 @@ def review(args):
         require(args.editor_sha256 and sha(editor) == args.editor_sha256.lower(),
                 "Reviewed editor digest missing or changed")
         required.update({v: ROOT / "src/vendor" / (v + "-LICENSE.txt") for v in VENDORS})
+        installed = editor.parent
         if mac:
-            info = plistlib.loads(read_file(one("Info.plist")))
-            require(args.version and info.get("CFBundleShortVersionString") == args.version,
-                    "Bundle version must match")
-            launch = info.get("CFBundleExecutable")
-            require(launch in ("LetterAssistant", "LetterPreview"), "Unexpected app entry")
-            one(launch)
-            one("Letter.icns")
+            # Help books also carry an Info.plist. Follow the actual application
+            # editor, never resolve the first file with a matching basename.
+            contents = installed.parent
+            require(installed.name == "Resources" and contents.name == "Contents"
+                    and contents.parent.suffix == ".app", "Editor outside application resources")
+            plist = contents / "Info.plist"
+            require(plist in inventory.values(), "Missing application metadata")
+            info = plistlib.loads(read_file(plist))
+            require(isinstance(info, dict) and args.version
+                    and info.get("CFBundleShortVersionString") == args.version, "Bundle version must match")
+            launch = "LetterPreview" if args.mac_preview else "LetterAssistant"
+            bundle_id = "com.xxtx.letter-assistant" + (".preview" if args.mac_preview else "")
+            require(info.get("CFBundleExecutable") == launch
+                    and info.get("CFBundleIdentifier") == bundle_id
+                    and info.get("CFBundlePackageType") == "APPL"
+                    and info.get("CFBundleSupportedPlatforms") == ["MacOSX"],
+                    "Check app identity and platform")
+            require(one(launch) == contents / "MacOS" / launch
+                    and one("Letter.icns") == installed / "Letter.icns", "Unexpected app entry")
+            if args.mac_preview:
+                require(not by_name["update-ed25519.pub"], "Stable update reference in preview")
+            else:
+                key = one("update-ed25519.pub")
+                require(key.parent == installed and sha(key) == sha(ROOT / "packaging" / key.name),
+                        "Changed updater public reference")
         else:
-            one("LetterAssistant.exe")
+            require(one("LetterAssistant.exe").parent == installed, "Launcher outside editor folder")
     if mac or native:
-        one("LetterPeer" if mac else "LetterPeer.exe")
+        peer = one("LetterPeer" if mac else "LetterPeer.exe")
+        require(peer.parent == (installed.parent / "MacOS" if mac else installed),
+                "Helper outside application")
         require(args.go_notice, "Need actual build toolchain notice")
         required["go"] = args.go_notice
 
+    for path in required.values():
+        require(args.tree.resolve() not in path.resolve().parents,
+                "Use independent build source for notices")
     refs = references(args.reference)
     terms = read_terms(args.terms)
     known = embedded_references()
@@ -221,7 +246,8 @@ def review(args):
                     blocks.append([rel, "unreviewed encoded object"])
                 elif obj["kind"] in ALLOWED:
                     faces.add(obj["kind"])
-        if ext in (".txt", ".md") or path.name.casefold() in ("license", "notice", "copying"):
+        if path.parent == installed and (ext in (".txt", ".md")
+                                         or path.name.casefold() in ("license", "notice", "copying")):
             text = normalized(data)
             notices.append(text)
             for stated in re.findall(r"(?im)^Offline HTML SHA-256\s+([a-f0-9]{64})", text):
@@ -245,6 +271,7 @@ def main():
     parser.add_argument("--expected", required=True, help="final installer SHA-256 from producer")
     parser.add_argument("--editor-sha256", help="reviewed HTML SHA-256 for Mac or Windows web editor")
     parser.add_argument("--version", help="expected Mac bundle version")
+    parser.add_argument("--mac-preview", action="store_true", help="expect isolated preview identity without stable updater")
     parser.add_argument("--resources", type=Path, help="native resourceNNN.bin build directory")
     parser.add_argument("--go-notice", type=Path, help="license from the Go toolchain used for the helper")
     parser.add_argument("--quickjs-notice", type=Path)
