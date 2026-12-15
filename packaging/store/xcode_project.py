@@ -35,18 +35,18 @@ def create(project_dir, info, sources, resources, entitlements, team):
             children.append(ref)
             files.append(obj('PBXBuildFile',relative,fileRef=ref))
         return group(name,children), obj('PBX'+name+'BuildPhase',name,files=files,
-                                        buildActionMask=2147483647,runOnlyForDeploymentPostprocessing=0)
+                                        buildActionMask='2147483647',runOnlyForDeploymentPostprocessing='0')
 
     def config(name, settings):
         release = obj('XCBuildConfiguration',name,name='Release',buildSettings=settings)
         return obj('XCConfigurationList',name,buildConfigurations=[release],
-                   defaultConfigurationIsVisible=0,defaultConfigurationName='Release')
+                   defaultConfigurationIsVisible='0',defaultConfigurationName='Release')
 
     src_group, src_phase = phase('Sources','Sources',[p.name for p in sources])
     res_group, res_phase = phase('Resources','Resources',sorted(resources))
     bundle = info['CFBundleDisplayName']+'.app'
     app = obj('PBXFileReference','app',path=bundle,explicitFileType='wrapper.application',
-              includeInIndex=0,sourceTree='BUILT_PRODUCTS_DIR')
+              includeInIndex='0',sourceTree='BUILT_PRODUCTS_DIR')
     products = group('Products',[app])
     main = group('Store',[src_group,res_group,products])
     build = dict(ARCHS='arm64 x86_64', ONLY_ACTIVE_ARCH='NO', SDKROOT='macosx',
@@ -70,7 +70,8 @@ def create(project_dir, info, sources, resources, entitlements, team):
               buildConfigurationList=config('project',build),compatibilityVersion='Xcode 14.0',
               developmentRegion='zh-Hans',knownRegions=['zh-Hans','Base'],mainGroup=main,
               productRefGroup=products,projectDirPath='',projectRoot='',targets=[tid])
-    data = dict(archiveVersion=1,classes={},objectVersion=56,objects=objects,rootObject=pid)
+    # PBX expects string scalars even when property-list syntax permits integers.
+    data = dict(archiveVersion='1',classes={},objectVersion='56',objects=objects,rootObject=pid)
     (project/'project.pbxproj').write_bytes(plistlib.dumps(data))
     schemes = project/'xcshareddata/xcschemes'
     schemes.mkdir(parents=True)

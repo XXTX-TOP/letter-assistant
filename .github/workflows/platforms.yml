@@ -96,7 +96,7 @@ jobs:
           set -eu
           cd "$STORE_APP/Contents"
           /usr/bin/lipo -archs MacOS/LetterAssistant
-          /usr/bin/codesign --display --entitlements - "$STORE_APP" | /usr/bin/plutil -p -
+          /usr/bin/codesign --display --entitlements - --xml "$STORE_APP" | /usr/bin/plutil -p -
           shasum -a 256 MacOS/LetterAssistant Resources/* Info.plist
   apple-silicon:
     # Signed Apple packages are checked on the designated Apple silicon Mac.

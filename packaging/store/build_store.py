@@ -119,7 +119,7 @@ def check(app, bundle, signed=False, team=None, build=None, local_arch=None):
     target = {local_arch} if local_arch and not signed else {'arm64','x86_64'}
     require(set(arches)==target, 'Unexpected architecture set for this target')
     for arch in arches:
-        ent = plistlib.loads(read('/usr/bin/codesign','--display','--arch',arch,'--entitlements','-',app))
+        ent = plistlib.loads(read('/usr/bin/codesign','--display','--arch',arch,'--entitlements','-','--xml',app))
         require(all(ent.get(k) is True for k in DISTRIBUTION), 'Sandbox not enabled: '+arch)
         optional = {'com.apple.application-identifier', 'com.apple.developer.team-identifier',
                     'com.apple.security.get-task-allow', 'get-task-allow', 'keychain-access-groups'}
