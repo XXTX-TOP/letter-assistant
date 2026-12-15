@@ -15,14 +15,21 @@ const filename=path.join(dir,'packing.html');fs.writeFileSync(filename,test);
  const browser=await chromium.launch({channel:'chrome',headless:true});
  try{
  const page=await browser.newPage({offline:true,timezoneId:'UTC'});
- // Freeze the wall clock only. Runtime timings and the stall probe still
- // use performance.now(). A source rewrite silently missed new ZIP layouts.
- await page.clock.setFixedTime(new Date('2030-01-01T00:00:00Z'));
+ // Hold only the zero-argument Date constructor constant for ZIP headers.
+ // Browser clock emulators can move performance.now() backwards relative
+ // to the timer callback. Measure on the browser's real monotonic clock.
+ await page.addInitScript(()=>{
+  window.Date=new Proxy(Date,{
+   construct(target,args,newTarget){
+    return Reflect.construct(target,args.length?args:[1893456000000],newTarget);
+   }
+  });
+ });
  page.on('pageerror',e=>{console.error(e.message);process.exitCode=1});
  const cdp=await page.context().newCDPSession(page);
  await page.goto(pathToFileURL(filename).href);await page.waitForSelector('.paper');
  const crc=await page.evaluate(async bin=>{
-  if(Date.now()!==1893456000000)throw Error('Invalid benchmark setup');
+  if(new Date().getTime()!==1893456000000)throw Error('Invalid benchmark setup');
   await document.fonts.ready;await candidates(bin);
   const raw=Uint8Array.from({length:8*1024*1024},(_,i)=>i^i>>>4);
   const result={};
@@ -68,6 +75,7 @@ const filename=path.join(dir,'packing.html');fs.writeFileSync(filename,test);
     const doc=await writer(m);
     const end=performance.now();clearInterval(timer);
     times[key]=end-start;times[key+'Stall']=Math.max(stall,end-last);
+    if(times[key]<=0||last>end||times[key+'Stall']>times[key]+.001)throw Error('Invalid timing '+mode+' '+key);
     digests[key]=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await doc.arrayBuffer()))).join('-');
    }
    return {times,digests};
