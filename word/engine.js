@@ -4798,7 +4798,13 @@ async function docx(m,nativeSong=null){
  return packageWriter?packageWriter(files):zip(files);
 }
 // Use the same ZIP encoder for the explicit font-free Office import copy.
-return Object.assign(docx,{packParts:zip,letterParagraph});
+// Only the requested paragraphs go into a live Word field. No page
+// settings, logos, headers or ancillary parts should be copied into it.
+function projectParagraphs(model,items){
+ if(!items.length||items.some(item=>item.type!=='p'||item.list||item.noticeKey))throw Error('正文含特殊对象，不能直接替换。');
+ return projectWriter({items,geo:model.geo,typography:model.typography},{fmt,p,textP,run,font});
+}
+return Object.assign(docx,{packParts:zip,letterParagraph,projectParagraphs});
 }
 if(typeof module!=='undefined'){module.exports=makeDocx;module.exports.crc=documentCRC;module.exports.coverage=documentCoverage;module.exports.artwork=documentArtwork}
 
@@ -5921,6 +5927,37 @@ const wordSource=(()=>{
   if(lines.length!==1||lines[0].length>68)return null;
   return {code:lines[0],branding:!!all(head,'drawing').length};
  }
+ // Prefer a recognised form and table shape over a generic title suffix.
+ // This is a display hint. It never authorises converting or overwriting a draft.
+ function identify(m){
+  if(m.recognized)return '工作联系函';
+  if(m.contractType)return projectContract.kind;
+  if(m.sheetKind)return m.sheetKind;
+  if(m.meeting)return '会议纪要';
+  const top=m.body.filter(p=>p.text().trim()).slice(0,4).map(p=>p.text().replace(/\s/g,''));
+  if(top.includes('工作联系函')&&m.label&&m.salute)return '工作联系函';
+  // A red letterhead / a reference number is sometimes the first line.
+  let i=0;
+  while(i<2&&top[i+1]&&/(?:文件$|〔\d{4}〕.+号$|^(?:文件编号|编号|文号)[：:])/.test(top[i]))i++;
+  const a=(top[i]||'').replace(/[：:]+$/,'');
+  if(!a||a.length>120||/[。！？；]/.test(a))return m.publicKind||'Word 原稿';
+  if(a==='工作联系函'&&(m.label||m.meta))return '工作联系函';
+  if(rectification.isTitle(a))return a.includes('整改告知书')?rectification.advisory:rectification.kind;
+  if(dailyReport.isTitle(a)||a.endsWith('户内整改进度汇报'))return dailyReport.kind;
+  if(maintenance.isTitle(a))return maintenance.kind;
+  if(/(?:会议通知|召开.{1,60}会(?:议)?的通知)$/.test(a))return '会议通知';
+  if(/(?:人员分工|工作分工)$/.test(a))return '人员分工';
+  if(/(?:工作日报|工作日报表)$/.test(a))return '工作日报';
+  if(/约谈(?:记录表?|纪要)$/.test(a))return '约谈记录表';
+  if(/会议(?:纪要|记录表)$/.test(a))return '会议纪要';
+  if(typeof documentCatalog!=='undefined'){
+   const label=Array.from(documentCatalog.items.keys()).filter(k=>a===k||k.length>=2&&a.endsWith(k)).sort((u,v)=>v.length-u.length)[0];
+   if(label&&label.length>2)return label;
+   if(m.publicKind)return m.publicKind;
+   if(label)return label;
+  }
+  return m.publicKind||'Word 原稿';
+ }
  function labelDocument(model){
   const {content,paras,fields}=model,body=content.filter(b=>b.kind==='p'),tables=content.filter(b=>b.kind==='table');
   const table=tables[0];
@@ -5990,6 +6027,7 @@ const wordSource=(()=>{
   }
   Object.assign(model,{tables,body,header,meta,label,salute,recognized,meeting,publicKind,sample:wordStyle.sample(paras)});
   wordForms.detect(model);
+  model.purpose=identify(model);
  }
  async function open(file,options){
   return describe(await wordArchive.open(file,options),file);
@@ -6151,7 +6189,7 @@ const wordSource=(()=>{
    }
   },template);
  }
- return {open,describe,save,distribute,editText,titleLevel,signDate,closing};
+ return {open,describe,identify,save,distribute,editText,titleLevel,signDate,closing};
 })();
 
 // A template is a normal DOTX or DOCX with {{named}} text, never a copy of
@@ -6576,11 +6614,22 @@ function originalFields(source,host){
  const aligned=originals.length===hostText.length&&originals.every((v,i)=>v===hostText[i]);
  hostText.forEach((s,i)=>byText.set(s,byText.has(s)?null:i));
  for(const s of originals)seen.set(s,1+(seen.get(s)||0));
- const isLetter=m.recognized||!!(m.label&&m.salute&&m.body.some(p=>/^(工作)?联系函$/.test(p.text().trim())));
- const kind=isLetter?'工作联系函':m.meeting?'会议纪要':m.publicKind||m.sheetKind||'Word 原稿';
- const metadata=m.header?.rows;
+ const kind=m.purpose;
+ const isLetter=kind==='工作联系函';
+ const intro=m.body.filter(p=>p.text().trim()).slice(0,6);
+ const formHeader=m.meeting?m.tables[0]:m.header;
+ const isSalute=p=>!isLetter&&intro.includes(p)&&!p.cell&&p.role!=='title'&&
+   /^(?:尊敬的|亲爱的|各位|致[：:]|主送[：:]|各[\u3400-\u9fff]{1,20}[：:])[^。；]{0,65}[：:]$/.test(p.text().trim());
+ const columns=new Map();
+ if(m.sheetKind||m.contractType||m.meeting){
+  // Reuse the desktop template engine's table label and signature guards.
+  wordTemplate.suggest(m);
+  for(const t of m.fields)if(t.p.cell&&t.columnName&&!/签|章|审批|批准|审核|复核人/.test(t.columnName))
+   columns.set(t.p,t.columnName);
+ }
+ const metadata=formHeader?.rows;
  let skipped=0;
- const holder=(p,label,match,raw)=>{
+ const holder=(p,label,match)=>{
   const text=plain(p.text()),i=aligned?p.index:seen.get(text)===1?byText.get(text):null;
   if(!match?.trim()||i==null||!text||text.length>30000||fields.length>=200){skipped++;return}
   const start=text.indexOf(match);
@@ -6588,7 +6637,7 @@ function originalFields(source,host){
   // Word's Find syntax interprets ^ codes. Only use literal, unique short
   // fragments in composite paragraphs. Full paragraphs have their own range.
   if(start<0||(!full&&(match.length>240||match.includes('^')||text.indexOf(match,start+1)>=0))){skipped++;return}
-  fields.push({label,role:p.role,index:i,text,value:match,full,unit:raw});
+  fields.push({label,role:p.role,index:i,text,value:match,full});
  };
  for(const p of m.paras){
   const v=plain(p.text()),s=v.trim();
@@ -6597,16 +6646,19 @@ function originalFields(source,host){
    skipped++;continue;
   }
   if(p.cell){
-   if(!p.header)continue;
+   if(!p.header){
+    if(columns.has(p)&&p.parts.length===1)holder(p,columns.get(p),v);
+    continue;
+   }
    let found=false;
-   for(const [r,row] of (metadata||m.tables[0].rows).entries()){
+   for(const [r,row] of (metadata||[]).entries()){
     for(let c=1;c<row.length;c+=2){
      if(!row[c].ps.includes(p)||isLetter&&c>=5)continue;
      const who=r?'收文':'发文';
      const title=isLetter?who+(c===3?'经办人':row[c].ps.indexOf(p)>0?'部门':'单位'):p.label;
      if(/签发|签收|签名|签字|盖章/.test(title))continue;
      for(const [n,t] of p.parts.filter(t=>t.kind==='text').entries())
-      holder(p,isLetter&&c===1&&n?who+'部门':title,t.value.trim(),true);
+      holder(p,isLetter&&c===1&&n?who+'部门':title,t.value.trim());
      found=true;
     }
    }
@@ -6621,6 +6673,16 @@ function originalFields(source,host){
    continue;
   }
   if(p.role==='title'&&isLetter)continue;
+  if(isSalute(p)){holder(p,'称谓',s.replace(/[：:]$/,''));continue}
+  const labelled=/^(会议地点|会议时间|参会人员|会议主题|主持人|记录人|报事事项|报事地点|缓急程度|资金来源|现场联系人|联系方式|整改时限|整改要求|涉及范围|时间安排|发文单位|发文日期|落款日期)\s*[：:]\s*([^\n]+)$/.exec(s);
+  if(labelled){holder(p,labelled[1],labelled[2]);continue}
+  if(p.role==='title'&&!isLetter&&p.parts.length===1){holder(p,kind==='Word 原稿'?'标题':kind+'标题',v);continue}
+  // Legacy letters pasted with Shift+Enter can hold a whole body in
+  // one paragraph. Only group ordinary soft breaks, never page boundaries.
+  if(isLetter&&p.role==='body'&&v.includes('\n')&&!v.includes('\t')&&p.parts.every(t=>t.kind==='text'||t.value==='\n')&&
+    !wordStyle.all(p.node,'br').some(b=>['page','column'].includes(wordStyle.attr(b,'type')))){
+   holder(p,p.label,v);continue;
+  }
   if(/^(?:签发|签收|签名|签字|审批|盖章)[：:]/.test(s))continue;
   if(p.role==='subject'&&!s.includes('\n'))holder(p,'主题',s.replace(/^主题\s*[:：]\s*/,''));
   else if(p.role==='greeting')holder(p,'主送称谓',s.replace(/^致\s*[:：]\s*/,'').replace(/[：:]$/,''));
@@ -6634,7 +6696,8 @@ function originalFields(source,host){
   const pair=f===recipient&&greeting?.value===f.value?[f,greeting]:[f];
   out.push({label:f.label,value:f.value,targets:pair});
  }
- return {kind,fields:out,skipped,paragraphs:host.length};
+ const style=m.sample?.style;
+ return {kind,fields:out,skipped,paragraphs:host.length,style:style?wordStyle.description(style):''};
 }
 
 // Compiled with the same source readers, form models, vectors and DOCX
@@ -6726,7 +6789,8 @@ globalThis.letterWordTemplates=(()=>{
  };
  // Put real Word controls around the marked ranges only. Preserve the
  // surrounding run properties, breaks, drawings and table structure.
- function controls(doc,names,salt,expected,letter){
+ const styledKinds=new Set([contact,'通知','对外通知','公告','公示','通告','温馨提示','会议通知','会议纪要']);
+ function controls(doc,names,salt,expected,letter,kind){
   const marker=new RegExp('LATPL'+salt+'X([0-9]+)Z','g');
   const ids=new Set([...doc.getElementsByTagNameNS(ns,'id')].map(n=>n.getAttributeNS(ns,'val')));
   let id=1000000,count=0;
@@ -6752,7 +6816,7 @@ globalThis.letterWordTemplates=(()=>{
      if(hit.index>offset)fragment.appendChild(copy(content.slice(offset,hit.index)));
      const ctrl=text(doc,'sdt'),props=text(doc,'sdtPr'),area=text(doc,'sdtContent'),mode=text(doc,'richText');
      while(ids.has(String(id)))id++;
-     props.append(text(doc,'alias',name),text(doc,'tag','la1-'+salt+'-'+hit[1]),text(doc,'id',id++),mode);
+     props.append(text(doc,'alias',name),text(doc,'tag','la1-'+salt+'-'+hit[1]+(kind?'~'+kind.slice(0,32):'')),text(doc,'id',id++),mode);
      area.appendChild(copy('〔'+name+'〕'));ctrl.append(props,area);fragment.appendChild(ctrl);
      count++;offset=hit.index+hit[0].length;
     }
@@ -6762,7 +6826,7 @@ globalThis.letterWordTemplates=(()=>{
    run.replaceWith(fragment);
    // A whole-paragraph content control keeps several Word paragraphs in one
    // field. Inline fields (addresses, table cells and dates) stay inline.
-   if(letter&&paragraph.parentNode?.localName==='body'&&paragraph.textContent==='〔正文〕'){
+   if((letter||styledKinds.has(kind))&&paragraph.parentNode?.localName==='body'&&/^〔(?:正文|会议内容)〕$/.test(paragraph.textContent)){
     const control=Array.from(paragraph.children).find(n=>n.localName==='sdt');
     if(!control||paragraph.querySelector('drawing, pict, fldChar, bookmarkStart'))continue;
     const contents=control.getElementsByTagNameNS(ns,'sdtContent')[0];
@@ -6776,7 +6840,7 @@ globalThis.letterWordTemplates=(()=>{
   }
   assert(count===expected,'有填写项跨越了不能同步的文字块。请在助手中检查原模板。');
  }
- async function decorate(file,reduce=false){
+ async function decorate(file,reduce=false,kind=''){
   const model=await wordSource.open(file,{snapshot:true});
   const plan=wordTemplate.inspect(model),names=[...plan.names.keys()];
   const salt=crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8,'0');
@@ -6785,7 +6849,7 @@ globalThis.letterWordTemplates=(()=>{
   let pkg=await wordArchive.open(asFile(raw),{snapshot:true});
   let docx=raw;
   if(names.length){
-   controls(pkg.doc,names,salt,plan.count,model.recognized);
+   controls(pkg.doc,names,salt,plan.count,model.recognized,kind||model.purpose);
    docx=await pkg.write(xml.serializeToString(pkg.doc),doc=>{
     assert(!doc.documentElement.textContent.includes('LATPL'+salt),'仍有未处理的模板标记。');
    });
@@ -6800,20 +6864,17 @@ globalThis.letterWordTemplates=(()=>{
   return {file:docx,names,count:plan.count,font,canInsert:docx.size<=limit};
  }
  async function prepare(value,reduce=false){
-  if(typeof value==='string')return decorate(asFile(await material(value)),false);
+  if(typeof value==='string')return decorate(asFile(await material(value)),false,value);
   assert(value instanceof File&&value.size>0&&value.size<=32*1024*1024,'请选择 32 MB 以内的模板或 Word 文件。');
   if(/\.json$/i.test(value.name)){
    assert(value.size<=2*1024*1024,'软件模板文件不能超过 2 MB。');
    const d=templatePreset.start(JSON.parse(await value.text()));
-   return decorate(asFile(await material(d.kind||contact,d)),false);
+   return decorate(asFile(await material(d.kind||contact,d)),false,d.kind||contact);
   }
   assert(/\.do[ct]x$/i.test(value.name),'支持 DOCX、DOTX 和助手导出的 .模板.json。');
   return decorate(value,reduce);
  }
- function letterBody(value){
-  const rows=letterTools.lines(value);
-  if(!rows.length)rows.push('〔正文〕');
-  const paragraphs=rows.map((s,i)=>createWord.letterParagraph(s,i===rows.length-1));
+ function paragraphPackage(rows,paragraphs){
   const pack='http://schemas.microsoft.com/office/2006/xmlPackage';
   const rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
   const xml='<pkg:package xmlns:pkg="'+pack+'"><pkg:part pkg:name="/_rels/.rels" pkg:contentType="application/vnd.openxmlformats-package.relationships+xml"><pkg:xmlData>'+
@@ -6822,7 +6883,29 @@ globalThis.letterWordTemplates=(()=>{
    '<w:document xmlns:w="'+ns+'"><w:body>'+paragraphs.join('')+'</w:body></w:document></pkg:xmlData></pkg:part></pkg:package>';
   return {rows,xml};
  }
- return {catalog,prepare,material,limit,letterBody,originalFields};
+ function letterBody(value){
+  const rows=letterTools.lines(value);
+  if(!rows.length)rows.push('〔正文〕');
+  return {...paragraphPackage(rows,rows.map((s,i)=>createWord.letterParagraph(s,i===rows.length-1))),heading:rows.map(s=>letterTools.isHeading(s))};
+ }
+ function bodyLayout(kind,value){
+  if(!styledKinds.has(kind))return null;
+  if(kind===contact)return letterBody(value);
+  const d=draft(kind);
+  d.body=value.trim()||'〔正文〕';
+  const m=p.model(d);
+  const rows=m.items.filter(o=>o.field==='body'&&o.type==='p'&&Number.isInteger(o.offset));
+  if(!rows.length)return null;
+  return paragraphPackage(rows.map(r=>r.text),createWord.projectParagraphs(m,rows));
+ }
+ function kindFor(tags,headline){
+  const known=new Set(tags.map(t=>t.split('~')[1]).filter(t=>kinds.includes(t)));
+  if(known.size===1)return [...known][0];
+  const title=(headline||'').trim();
+  if(/^工作联系函$/.test(title))return contact;
+  return kinds.filter(k=>title.endsWith(k)).sort((a,b)=>b.length-a.length)[0]||'文稿填写';
+ }
+ return {catalog,prepare,material,limit,letterBody,bodyLayout,originalFields,kindFor};
 })();
 
 })(undefined);
