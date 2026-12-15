@@ -9,6 +9,23 @@ $version = (Get-Content .codex-plugin/plugin.json -Raw -Encoding UTF8 | ConvertF
 $installer = New-Object -ComObject WindowsInstaller.Installer
 $summary = $installer.SummaryInformation($file.FullName,0)
 if ($summary.Property(7) -notmatch '^Arm64;' -or $summary.Property(14) -lt 500) { throw 'Incorrect MSI platform' }
+# Read the compiled MSI UI tables before exercising /qn below.
+function Get-InstallerField([string]$query) {
+  $view = $database.OpenView($query)
+  try {
+    $view.Execute()
+    $record = $view.Fetch()
+    if (-not $record) { throw "MSI is missing an installation UI record" }
+    return $record.StringData(1)
+  } finally { $view.Close() }
+}
+$database = $installer.OpenDatabase($file.FullName, 0)
+$notice = Get-InstallerField 'SELECT `Text` FROM `Control` WHERE `Dialog_` = ''FontNoticeDlg'' AND `Control` = ''Optional'''
+$condition = Get-InstallerField 'SELECT `Condition` FROM `InstallUISequence` WHERE `Action` = ''FontNoticeDlg'''
+if ($notice -notlike '*SimSun*仿宋_GB2312*' -or $condition -ne 'UILevel = 5 AND NOT Installed AND NOT REMOVE') {
+  throw 'The MSI font notice or its interactive-only condition is missing'
+}
+[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($database)
 if (Test-Path 'dist\SHA256SUMS.txt') {
   $sha = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower()
   if (-not ((Get-Content 'dist\SHA256SUMS.txt') -contains "$sha  $($file.Name)")) { throw 'MSI checksum failed' }

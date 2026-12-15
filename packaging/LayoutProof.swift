@@ -55,10 +55,12 @@ final class LayoutProof:Sendable {
         SHA256.hash(data:bytes).map{String(format:"%02x",$0)}.joined()
     }
     private static func bytes(_ url:URL)throws->Data {
-        let v=try url.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey])
+        // NSURL resource values may cache a previous lookup for this path.
+        let fresh=URL(fileURLWithPath:url.path)
+        let v=try fresh.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey])
         guard v.isRegularFile==true,v.isSymbolicLink != true,let size=v.fileSize,size>0 else {throw Failure.invalid}
         guard size<=limit else {throw Failure.large}
-        let bytes=try Data(contentsOf:url)
+        let bytes=try Data(contentsOf:fresh)
         guard bytes.count==size else {throw Failure.changed}
         return bytes
     }
@@ -215,7 +217,9 @@ final class LayoutProof:Sendable {
         guard let provider=CGDataProvider(data:bytes as CFData),let document=CGPDFDocument(provider),
               number>0,number<=document.numberOfPages,let page=document.page(at:number) else {throw Failure.invalid}
         let box=page.getBoxRect(.cropBox)
-        guard !box.isEmpty,!box.isInfinite,box.width>0,box.height>0 else {throw Failure.invalid}
+        guard page.rotationAngle==0,!box.isEmpty,!box.isInfinite,
+              [box.origin.x,box.origin.y,box.width,box.height].allSatisfy(\.isFinite),
+              box.width>0,box.height>0 else {throw Failure.invalid}
         let scale=min(2.5,1800/max(box.width,box.height))
         let w=Int((box.width*scale).rounded()),h=Int((box.height*scale).rounded())
         guard w>0,h>0,w<=1800,h<=1800,let canvas=CGContext(data:nil,width:w,height:h,bitsPerComponent:8,
@@ -223,7 +227,11 @@ final class LayoutProof:Sendable {
               else {throw Failure.invalid}
         let area=CGRect(x:0,y:0,width:w,height:h)
         canvas.setFillColor(gray:1,alpha:1);canvas.fill(area)
-        canvas.concatenate(page.getDrawingTransform(.cropBox,rect:area,rotate:0,preserveAspectRatio:true))
+        // getDrawingTransform may leave a small sheet at 1:1 in a larger
+        // bitmap. Use the same unrotated crop coordinates as the report.
+        let ratio=min(area.width/box.width,area.height/box.height)
+        canvas.translateBy(x:area.midX-ratio*box.midX,y:area.midY-ratio*box.midY)
+        canvas.scaleBy(x:ratio,y:ratio)
         canvas.drawPDFPage(page)
         let pixels=NSMutableData()
         guard let image=canvas.makeImage(),let destination=CGImageDestinationCreateWithData(pixels,UTType.png.identifier as CFString,1,nil)

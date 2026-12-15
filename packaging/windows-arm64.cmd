@@ -20,5 +20,6 @@ set "DOTNET_ROLL_FORWARD=Major"
 if not exist "dist\tools\wix.exe" (
   dotnet tool install wix --version 5.0.2 --tool-path dist\tools || exit /b 1
 )
-dist\tools\wix.exe build -arch arm64 -d "AppVersion=%VERSION%" packaging\windows-arm64\package.wxs -o "dist\LetterAssistant-%VERSION%-Win10-11-ARM64.msi" || exit /b 1
+dist\tools\wix.exe extension add WixToolset.UI.wixext/5.0.2 || exit /b 1
+dist\tools\wix.exe build -ext WixToolset.UI.wixext/5.0.2 -culture zh-CN -arch arm64 -d "AppVersion=%VERSION%" packaging\windows-arm64\package.wxs -o "dist\LetterAssistant-%VERSION%-Win10-11-ARM64.msi" || exit /b 1
 endlocal

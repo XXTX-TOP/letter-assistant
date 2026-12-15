@@ -67,7 +67,10 @@ xcrun vtool -show-build "$app/Contents/MacOS/$executable" | grep -Eq 'platform[[
 codesign --force --sign - --options runtime --entitlements packaging/word-events.plist "$app"
 codesign --verify --strict --deep "$app"
 if [[ "${LETTER_PREVIEW:-0}" == 1 ]]; then echo "$app";exit 0;fi
-pkgbuild --component "$app" --install-location /Applications --identifier com.xxtx.letter-assistant --version "$version" "dist/LetterAssistant-$version-macOS-$arch.pkg"
+# Keep the signed-update component flat for clients that read Payload directly.
+component="dist/LetterAssistant-$version-macOS-$arch.pkg"
+pkgbuild --component "$app" --install-location /Applications --identifier com.xxtx.letter-assistant --version "$version" "$component"
+python3 packaging/mac-installer.py "$component"
 echo "$app"
 done
 if [[ ${#targets[@]} == 2 && -f "$HOME/.config/letter-assistant/update-ed25519.key" ]]; then

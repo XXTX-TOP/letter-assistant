@@ -60,8 +60,9 @@ jobs:
           if [[ -z "$TAG" ]]; then
             bash packaging/macos.sh arm64
           else
-            gh release download "$TAG" -p '*-macOS-arm64.pkg' -p 'LetterAssistant-Updates.json' -p 'SHA256SUMS.txt' -D dist
+            gh release download "$TAG" -p '*-macOS-arm64.pkg' -p '*-macOS-arm64-Setup.pkg' -p 'LetterAssistant-Updates.json' -p 'SHA256SUMS.txt' -D dist
             (cd dist && grep -F -- '-macOS-arm64.pkg' SHA256SUMS.txt | shasum -a 256 -c -)
+            (cd dist && grep -F -- '-macOS-arm64-Setup.pkg' SHA256SUMS.txt | shasum -a 256 -c -)
             python3 build.py --macos
           fi
       - name: Check the installed app, AppKit commands, DOCX, PDF and updates
@@ -69,7 +70,8 @@ jobs:
           set -euo pipefail
           app=/Applications/工作联系函助手.app
           test ! -e "$app"
-          sudo installer -pkg dist/*-macOS-arm64.pkg -target /
+          python3 packaging/mac-installer.py dist/*-macOS-arm64.pkg --verify
+          sudo installer -pkg dist/*-macOS-arm64-Setup.pkg -target /
           codesign --verify --strict --deep "$app"
           test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$app/Contents/Info.plist")" = MacOSX
           xcrun vtool -show-build "$app/Contents/MacOS/LetterAssistant" | grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$'
@@ -109,7 +111,9 @@ jobs:
         if: github.event_name != 'release' && inputs.tag == ''
         with:
           name: apple-installer
-          path: dist/*-macOS-arm64.pkg
+          path: |
+            dist/*-macOS-arm64.pkg
+            dist/*-macOS-arm64-Setup.pkg
           if-no-files-found: error
           retention-days: 5
   intel:
@@ -153,8 +157,9 @@ jobs:
           if [[ -z "$TAG" ]]; then
             bash packaging/macos.sh x86_64
           else
-            gh release download "$TAG" -p '*-macOS-x86_64.pkg' -p 'LetterAssistant-Updates.json' -p 'SHA256SUMS.txt' -D dist
+            gh release download "$TAG" -p '*-macOS-x86_64.pkg' -p '*-macOS-x86_64-Setup.pkg' -p 'LetterAssistant-Updates.json' -p 'SHA256SUMS.txt' -D dist
             (cd dist && grep -F -- '-macOS-x86_64.pkg' SHA256SUMS.txt | shasum -a 256 -c -)
+            (cd dist && grep -F -- '-macOS-x86_64-Setup.pkg' SHA256SUMS.txt | shasum -a 256 -c -)
             python3 build.py --macos
           fi
       - name: Install on the disposable Intel runner and exercise the native editor
@@ -162,7 +167,8 @@ jobs:
           set -euo pipefail
           app=/Applications/工作联系函助手.app
           test ! -e "$app"
-          sudo installer -pkg dist/*-macOS-x86_64.pkg -target /
+          python3 packaging/mac-installer.py dist/*-macOS-x86_64.pkg --verify
+          sudo installer -pkg dist/*-macOS-x86_64-Setup.pkg -target /
           codesign --verify --strict --deep "$app"
           test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$app/Contents/Info.plist")" = MacOSX
           xcrun vtool -show-build "$app/Contents/MacOS/LetterAssistant" | grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$'
@@ -194,7 +200,9 @@ jobs:
         if: github.event_name != 'release' && inputs.tag == ''
         with:
           name: intel-installer
-          path: dist/*-macOS-x86_64.pkg
+          path: |
+            dist/*-macOS-x86_64.pkg
+            dist/*-macOS-x86_64-Setup.pkg
           if-no-files-found: error
           retention-days: 5
   build-arm:

@@ -40,20 +40,40 @@ private func reject(_ failure:LayoutProof.Failure,_ operation:()throws->Void)thr
 }
 
 private func boundaries(_ folder:URL)throws {
+    print("Check invalid, rotated and large PDFs")
     try reject(.invalid){_=try LayoutProof.extract(Data("not a document".utf8))}
     try reject(.invalid){_=try LayoutProof.extract(fixture(rotation:90))}
     try reject(.large){_=try LayoutProof.extract(fixture(pages:251))}
+    print("Check actual page bitmap bounds")
     let sample=fixture()
+    // A valid PNG with a tiny page floating in the center isn't usable.
+    // At x=65/595, ProofAlpha should draw inside the first 20% of the page.
+    let view=try LayoutProof.thumbnail(sample,number:1)
+    guard let source=CGImageSourceCreateWithData(view as CFData,nil),
+          let raster=CGImageSourceCreateImageAtIndex(source,0,nil),
+          raster.height==1800 else {throw Check.layout}
+    var gray=[UInt8](repeating:255,count:595*842)
+    let inPlace=gray.withUnsafeMutableBytes{ pixels->Bool in
+        guard let ctx=CGContext(data:pixels.baseAddress,width:595,height:842,bitsPerComponent:8,bytesPerRow:595,
+                               space:CGColorSpaceCreateDeviceGray(),bitmapInfo:CGImageAlphaInfo.none.rawValue) else {return false}
+        ctx.draw(raster,in:CGRect(x:0,y:0,width:595,height:842))
+        return true
+    }
+    guard inPlace, (0..<842).contains(where:{ y in gray[(y*595+60)..<(y*595+118)].contains{$0<150} }) else {throw Check.layout}
+    try reject(.invalid){_=try LayoutProof.thumbnail(fixture(rotation:90),number:1)}
+    print("Check locked PDF")
     guard let locked=PDFDocument(data:sample)?.dataRepresentation(options:[
         PDFDocumentWriteOption.userPasswordOption:"fixture-open",PDFDocumentWriteOption.ownerPasswordOption:"fixture-owner"
     ]),PDFDocument(data:locked)?.isLocked==true else {throw Check.invalid}
     try reject(.invalid){_=try LayoutProof.extract(locked)}
     // A document can open without a password and still be encrypted.
+    print("Check encrypted PDF without an opening password")
     guard let restricted=PDFDocument(data:sample)?.dataRepresentation(options:[
-        PDFDocumentWriteOption.ownerPasswordOption:"fixture-owner"
+        PDFDocumentWriteOption.userPasswordOption:"",PDFDocumentWriteOption.ownerPasswordOption:"fixture-owner"
     ]),PDFDocument(data:restricted)?.isEncrypted==true else {throw Check.invalid}
     try reject(.invalid){_=try LayoutProof.extract(restricted)}
     let fm=FileManager.default
+    print("Check scratch folder")
     let outside=folder.appendingPathComponent("untouched.pdf")
     try sample.write(to:outside,options:.withoutOverwriting)
     let temporary=try autoreleasepool { ()throws->URL in
@@ -65,10 +85,12 @@ private func boundaries(_ folder:URL)throws {
         try sample.write(to:trial.input,options:.withoutOverwriting)
         try reject(.changed){_=try trial.run(expected:String(repeating:"0",count:64))}
         try fm.removeItem(at:trial.input)
+        print("Check replaced input")
         try fm.createSymbolicLink(at:trial.input,withDestinationURL:outside)
         try reject(.invalid){_=try trial.run(expected:digest(sample))}
         return path
     }
+    print("Check scratch cleanup")
     guard !fm.fileExists(atPath:temporary.path),try Data(contentsOf:outside)==sample else {throw Check.staging}
 }
 
@@ -99,6 +121,7 @@ private func verify(_ json:String,source:Data)throws {
     private func start()throws {
         guard sample.count>2*NativeWriter.maxChunk,sample.count<3*NativeWriter.maxChunk else {throw Check.invalid}
         try boundaries(folder)
+        print("Check bridge ownership")
         let source=try String(contentsOfFile:"src/save-client.js",encoding:.utf8)
         let html="""
         <!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy"
@@ -191,7 +214,10 @@ private func verify(_ json:String,source:Data)throws {
         let app=NSApplication.shared
         app.setActivationPolicy(.prohibited)
         let probe=SwiftProofTest()
-        do {try probe.start()}catch {print("Proof fixture or safety check failed");exit(4)}
+        do {try probe.start()}
+        catch let error as Check {print("Proof fixture failed",error);exit(4)}
+        catch let error as LayoutProof.Failure {print("Proof safeguard",error.rawValue);exit(4)}
+        catch {print("Proof fixture error",(error as NSError).domain,(error as NSError).code);exit(4)}
         DispatchQueue.main.asyncAfter(deadline:.now()+45){exit(3)}
         withExtendedLifetime(probe){app.run()}
     }

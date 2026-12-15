@@ -77,10 +77,11 @@ VIAddVersionKey "Comments" "xxtxtop@gmail.com"
  !define MUI_UNICON "Letter.ico"
  !define MUI_ABORTWARNING
  !define MUI_WELCOMEPAGE_TITLE "安装工作联系函助手"
+ !define FONT_NOTICE "已内置备用字体，首次启动会检查字体。$\r$\n$\r$\n如需与原稿一致，可自备有权使用的宋体（SimSun）和仿宋_GB2312。$\r$\n$\r$\n无需另装。安装程序不会联网下载字体，也不会写入系统字库。"
  !ifdef LEGACY
-  !define MUI_WELCOMEPAGE_TEXT "Windows 7 / 8 / 8.1 版（32 位和 64 位）$\r$\n$\r$\n程序使用本机浏览器离线运行，建议先安装 Firefox 115 ESR。$\r$\n$\r$\n包含两套中文字库，无需另装字体。"
+  !define MUI_WELCOMEPAGE_TEXT "Windows 7 / 8 / 8.1 版（32 位和 64 位）$\r$\n$\r$\n建议用本机 Firefox 115 ESR 离线运行。$\r$\n$\r$\n${FONT_NOTICE}"
  !else
-  !define MUI_WELCOMEPAGE_TEXT "Windows 10 / 11 版（32 位和 64 位）$\r$\n$\r$\n程序调用本机 Edge、Chrome 或 Firefox 离线运行。$\r$\n$\r$\n包含两套中文字库，无需另装字体。"
+  !define MUI_WELCOMEPAGE_TEXT "Windows 10 / 11 版（32 位和 64 位）$\r$\n$\r$\n使用本机 Edge、Chrome 或 Firefox 离线运行。$\r$\n$\r$\n${FONT_NOTICE}"
  !endif
  !insertmacro MUI_PAGE_WELCOME
  !insertmacro MUI_PAGE_INSTFILES

@@ -7,6 +7,40 @@
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
     <Icon Id="AppIcon" SourceFile="packaging\Letter.ico" />
     <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <!-- Full interactive installs only. No custom action or font installation. -->
+    <UIRef Id="WixUI_Common" />
+    <UI>
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Microsoft YaHei UI" Size="9" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Microsoft YaHei UI" Size="12" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Microsoft YaHei UI" Size="10" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="UserExit" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
+      <Dialog Id="FontNoticeDlg" Width="340" Height="170" Title="安装 [ProductName]">
+        <Control Id="Title" Type="Text" X="18" Y="15" Width="305" Height="18" Text="{\WixUI_Font_Title}字体提示" />
+        <Control Id="Fallback" Type="Text" X="18" Y="40" Width="305" Height="22"
+                 Text="已内置备用字体，首次启动会检查字体。" />
+        <Control Id="Optional" Type="Text" X="18" Y="65" Width="305" Height="30"
+                 Text="如需与原稿一致，可自备有权使用的宋体（SimSun）和仿宋_GB2312。" />
+        <Control Id="Offline" Type="Text" X="18" Y="98" Width="305" Height="26"
+                 Text="无需另装。安装程序不会联网下载字体，也不会写入系统字库。" />
+        <Control Id="Continue" Type="PushButton" X="187" Y="135" Width="65" Height="20" Default="yes" Text="安装(&amp;I)">
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="258" Y="135" Width="65" Height="20" Cancel="yes" Text="取消">
+          <Publish Event="EndDialog" Value="Exit" />
+        </Control>
+      </Dialog>
+      <InstallUISequence>
+        <Show Dialog="FontNoticeDlg" Before="ProgressDlg" Condition="UILevel = 5 AND NOT Installed AND NOT REMOVE" />
+      </InstallUISequence>
+    </UI>
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="UserPrograms" Name="Programs">
         <Directory Id="INSTALLDIR" Name="XXTXLetterAssistant-ARM64">
