@@ -131,7 +131,7 @@ globalThis.letterWordPane=(()=>{
  function snapshot(items){
   return items.map(c=>({id:c.id,tag:c.tag,title:c.title,text:plain(c.text),locked:c.cannotEdit})).sort((a,b)=>a.id-b.id);
  }
- let fieldLinks=[],connected=null,fieldDoc=false,reading=false;
+ let fieldLinks=[],connected=null,connecting=false,fieldDoc=false,reading=false;
  const unsent=()=>pending()||[...links].some(l=>l.stopped||l.invalid);
  // Track only paragraphs that have actually been recognised. Revalidate
  // their text and every matched range before queuing any write. No global
@@ -166,7 +166,7 @@ globalThis.letterWordPane=(()=>{
     links.set(target.index,{p,before:target.text});
    }
    await ctx.sync();
-  });
+  }).catch(async e=>{originals=[...links.values()];await releaseOriginals();throw e});
   originals=[...links.values()];
   if(closed){await releaseOriginals();return}
   if(report.empty){
@@ -194,10 +194,14 @@ globalThis.letterWordPane=(()=>{
    container.append(label,input);
    const body=report.kind==='工作联系函'&&row.targets.length===1&&row.targets[0].role==='body'&&row.targets[0].full;
    if(body)input.rows=Math.max(3,input.rows);
+   const validate=value=>{
+    if(!value.trim())return '请继续输入，留空时保留 Word 原文。';
+    if(value.includes('\u0007')||!body&&/[\r\n\v]/.test(value))return '此处只接受单段文字，请移除换行。';
+    return '';
+   };
    let old=row.value;
    fieldLinks.push(wire(input,async value=>{
     if(value===old)return;
-    if(!value.trim()||value.includes('\u0007')||!body&&/[\r\n\v]/.test(value))error('请保留该位置的非空文字，正文以外的多段内容请在 Word 中修改。');
     const layout=body?engine.letterBody(value):null;
     const expectedValue=layout?layout.rows.join('\n'):value;
     if(expectedValue===old)return;
@@ -249,7 +253,7 @@ globalThis.letterWordPane=(()=>{
      }
      old=expectedValue;
     });
-   }));
+   },validate));
   }
   tell('');
  }
@@ -293,6 +297,77 @@ globalThis.letterWordPane=(()=>{
     if(f.input.readOnly)f.input.value=expected===f.blank?'':expected;
    }
   });
+ }
+ // Group names and control identities are scoped to one embedded template.
+ // Users can edit the original in Word. Detect stale results on reread,
+ // but never change a file merely because it was opened for inspection.
+ function dailyChanges(forms,familyFields,title,next,watch){
+  const spec=forms.pairs.get(title),changes=new Map();
+  if(!spec)return {changes};
+  for(const key of [spec.total,spec.done,spec.open,spec.rate].filter(Boolean)){
+   const target=familyFields.get(key);
+   if(!target)error('这组日报字段缺失、重复或已锁定，请核对原稿后重新识别。');
+   watch.add(target);
+  }
+  const result=forms.calculations(title,key=>{
+   const target=familyFields.get(key);
+   const v=key===title&&next!=null?next:target.rows[0].text.replace(/\n$/,'');
+   return v===target.blank||v==='〔'+key+'〕'?'':v;
+  });
+  if(result.invalid)error(result.invalid);
+  for(const [key,v] of result.updates){
+   const target=familyFields.get(key);
+   if(target.rows[0].text.replace(/\n$/,'')!==(v||target.blank))
+    changes.set(target,{next:v||target.blank});
+  }
+  return {changes,note:result.note};
+ }
+ function dailyTools(forms,fields,container){
+  const menu=document.createElement('select');
+  menu.className='jump';menu.setAttribute('aria-label','跳至日报栏目');
+  menu.add(new Option('跳至日报栏目…',''));
+  for(const [title,label] of forms.sections){
+   const f=fields.get(title);if(!f)continue;
+   menu.add(new Option(label,f.input.id));
+  }
+  menu.onchange=()=>{
+   const field=id(menu.value);
+   if(field){field.scrollIntoView({block:'center'});field.focus({preventScroll:true})}
+   menu.selectedIndex=0;
+  };
+  if(menu.options.length>2)container.prepend(menu);
+  function compare(){
+   const watch=new Set(),changes=new Map(),alerts=[];
+   for(const spec of new Set(forms.pairs.values())){
+    if(!fields.has(spec.total))continue;
+    try{
+     const diff=dailyChanges(forms,fields,spec.total,null,watch);
+     if(diff.note)alerts.push('「'+spec.total+'」与销项数不符。');
+     for(const [f,n] of diff.changes)changes.set(f,n);
+    }catch(e){alerts.push(e.message)}
+   }
+   return {watch,changes,alerts};
+  }
+  const {changes,alerts}=compare();
+  if(alerts.length){
+   const note=document.createElement('p');
+   note.textContent=[...new Set(alerts)].join(' ');note.className='conflict';
+   container.prepend(note);
+  }
+  if(!changes.size)return;
+  const button=document.createElement('button');
+  button.textContent='按 Word 原数重算 '+changes.size+' 项差额或比例';
+  button.onclick=()=>{
+   if(unsent()||reading)return tell('请先处理尚未同步的输入。',true);
+   button.disabled=true;
+   enqueue(async()=>{
+    if(!button.isConnected)return;
+    const latest=compare();
+    await writeFields(latest.watch,latest.changes);
+    button.remove();tell('已按当前 Word 中的原数更新计算结果。');
+   }).finally(()=>{button.disabled=false});
+  };
+  container.prepend(button);
  }
  function loadFields(){
   if(pending())return tell('请等待当前内容同步完成。',true);
@@ -385,21 +460,9 @@ globalThis.letterWordPane=(()=>{
      const watch=new Set([state]);
      let note='';
      if(spec){
-      for(const key of [spec.total,spec.done,spec.open,spec.rate].filter(Boolean)){
-       const target=familyFields.get(key);
-       if(!target)error('这组日报字段缺失、重复或已锁定，请核对原稿后重新识别。');
-       watch.add(target);
-      }
-      const result=forms.calculations(title,key=>{
-       const target=familyFields.get(key);
-       const v=key===title?next:target.rows[0].text.replace(/\n$/,'');
-       return v===target.blank||v==='〔'+key+'〕'?'':v;
-      });
-      if(result.invalid)error(result.invalid);
-      note=result.note;
-      for(const [key,v] of result.updates){
-       const target=familyFields.get(key);changes.set(target,{next:v||target.blank});
-      }
+      const diff=dailyChanges(forms,familyFields,title,next,watch);
+      note=diff.note;
+      for(const [f,n] of diff.changes)changes.set(f,n);
      }
      await writeFields(watch,changes);
      if(numeric&&input.value===value)input.value=next===blank?'':next;
@@ -411,6 +474,8 @@ globalThis.letterWordPane=(()=>{
      input.setAttribute('aria-description','每行一段，首行自动缩进两字，一级标题顶格。');
     }
    }
+   if(fieldSets.size===1&&[...kinds.values()][0]===engine.forms?.dailyKind)
+    dailyTools(engine.forms,[...fieldSets.values()][0],container);
    fieldDoc=true;
    id('fieldCount').textContent=groups.size+' 项 · 输入后自动同步';
    id('documentKind').textContent=new Set(kinds.values()).size===1?[...kinds.values()][0]:'组合文稿';
@@ -425,7 +490,8 @@ globalThis.letterWordPane=(()=>{
   await Word.run(current.range,async ctx=>{current.range.untrack();await ctx.sync()}).catch(()=>{});
  }
  function connect(){
-  if(connected)return;
+  if(connected||connecting)return;
+  connecting=true;id('connect').disabled=true;
   enqueue(async()=>{
    let range,old;
    await Word.run(async ctx=>{
@@ -436,23 +502,27 @@ globalThis.letterWordPane=(()=>{
      error('请在同一段中选择普通文字，避开段落标记、域、控件、图片或表格。');
     range.track();await ctx.sync();
    });
+   if(closed){
+    await Word.run(range,async ctx=>{range.untrack();await ctx.sync()});return;
+   }
    const box=id('selected');
-   id('selectionEditor').hidden=false;id('connect').disabled=true;
+   id('selectionEditor').hidden=false;
    box.value=old;
    const live={range};
    live.link=wire(box,async value=>{
-    if(!value.trim()||/[\r\n\v\u0007]/.test(value))error('选区保留为单段非空文字。没有清除原文。');
     if(value===old)return;
     await Word.run(live.range,async ctx=>{
      const prev=live.range;
      prev.load('text');const part=prev.getOoxml();await ctx.sync();
      if(prev.text!==old||!onlyText(bodyOf(part.value)))error('原选区已发生变化，已暂停同步。');
-     const updated=prev.insertText(value,'Replace');updated.track();prev.untrack();
-     await ctx.sync();live.range=updated;old=value;
+     const updated=prev.insertText(value,'Replace');updated.track();prev.untrack();updated.load('text');
+     await ctx.sync();live.range=updated;
+     if(updated.text!==value)error('Word 回读与输入不一致，请核对原选区。');
+     old=value;
     });
-   });
-   connected=live;box.focus();tell('正在同步到原选区。');
-  });
+   },value=>!value.trim()||/[\r\n\v\u0007]/.test(value)?'选区保留为单段非空文字。请继续输入，原文已保留。':'');
+   connected=live;if(view==='selection'){box.focus();tell('正在同步到原选区。')}
+  }).finally(()=>{connecting=false;id('connect').disabled=!!connected});
  }
  let ready=null,source=null,seq=0,url=null,view='',catalog=null,loadCatalog=0;
  function reset(){
@@ -488,7 +558,8 @@ globalThis.letterWordPane=(()=>{
   }catch(e){if(ticket===seq)fail(e)}
  }
  function openTemplate(fresh){
-  if(!ready?.canInsert||pending())return;
+  if(!ready?.canInsert)return;
+  if(unsent()||connecting)return tell('请先处理尚未同步的输入，再载入模板。',true);
   const {file}=ready,created=typeof source==='string';
   busy++;
   id('insert').disabled=id('create').disabled=true;
@@ -643,7 +714,18 @@ globalThis.letterWordPane=(()=>{
   id('release').textContent=window.letterVersion||'';
   id('showInspector').hidden=!window.letterInspector;
   id('showInspector').onclick=()=>open('inspect');
-  id('reloadFields').onclick=loadFields;
+  let discard=false;
+  const reload=id('reloadFields');
+  const cancelDiscard=()=>{discard=false;reload.textContent='重新识别当前文档'};
+  id('fields').addEventListener('input',cancelDiscard);
+  reload.onclick=()=>{
+   if(!discard&&fieldLinks.some(l=>l.stopped)){
+    discard=true;reload.textContent='已保留输入，确认重新识别';
+    tell('存在尚未写入 Word 的内容。请先复制需要保留的输入。再点一次会按 Word 当前内容重新读取。',true);
+    return;
+   }
+   cancelDiscard();loadFields();
+  };
   id('connect').onclick=connect;
   id('disconnect').onclick=()=>{if(!pending())enqueue(async()=>{await disconnect();tell('已停止同步。')});else tell('请等待当前输入同步完成。')};
   id('browse').onclick=()=>browse();id('importFile').onclick=fromFile;
