@@ -1,5 +1,5 @@
-// Read-only comparison of two immutable export snapshots. Inputs have already
-// been verified by filing. Neither image digests nor raw field paths leave here.
+// Read-only comparison of verified archive snapshots or user-selected drafts.
+// Never expose raw field paths, image data or values from external files.
 const archiveVersionDiff=(()=>{
  const R=typeof module!=='undefined'&&module.exports?require('./register.js'):dispatchRules;
  const key=R.numberKey,hidden='敏感或编码内容已隐藏';
@@ -62,8 +62,15 @@ const archiveVersionDiff=(()=>{
  }
  function compare(a,b,left,right){
   if(!relation(a,b))throw Error('无法比较，请选择同一事项的两份归档成品。');
+  return differences(left,right,{a,b});
+ }
+ function compareDrafts(before,after){
+  if(!before?.raw||!after?.raw||!before.kind||before.kind!==after.kind)throw Error('请选择同一文种的两份草稿。');
+  return differences(before.raw,after.raw,null,before.number!==after.number);
+ }
+ function differences(left,right,archive,derivedNumber=false){
   const missing=!left||!right,groups={},changes=[];
-  let count=0,changedDate=false;
+  let count=0,changedDate=false,uncertainDate=false;
   function add(group,name,x,y,show=true){
    count++;groups[group]=(groups[group]||0)+1;
    if(changes.length>=100)return;
@@ -72,8 +79,10 @@ const archiveVersionDiff=(()=>{
    if(show&&!object(x)&&!object(y)){
     let at=0;
     if(typeof x==='string'&&typeof y==='string')while(at<x.length&&x[at]===y[at])at++;
-    item.before=excerpt(x,at);item.after=excerpt(y,at);
-    if(item.before===hidden||item.after===hidden)item.before=item.after=hidden;
+    if(archive){
+     item.before=excerpt(x,at);item.after=excerpt(y,at);
+     if(item.before===hidden||item.after===hidden)item.before=item.after=hidden;
+    }
     if(group==='正文')item.line=String(x??'').slice(0,at).split('\n').length;
    }
    changes.push(item);
@@ -102,11 +111,15 @@ const archiveVersionDiff=(()=>{
      if(x!==undefined&&y!==undefined)return;
     }
    }
-   const group=dates.has(full)?'日期':['number','numberYear','numberMonth','seq','stem','serial','recordCode'].includes(k)?'编号':
+   const group=dates.has(full)&&!path.some(s=>s.includes('.'))?'日期':['number','numberYear','numberMonth','seq','stem','serial','recordCode'].includes(k)?'编号':
     ['body','closing','afterTable','attachment','attachments','problem','advice'].includes(k)?'正文':k==='caption'?'图注':
     ['branding','masthead','effective','org','branch'].includes(k)?'页眉':
     ['template','pageStyle','footerMode','family','size','leading','indent','embed'].includes(k)?'格式':'字段';
-   if(group==='日期'&&x!==undefined&&y!==undefined)changedDate=true;
+   if(group==='日期'){
+    if(x!==undefined&&y!==undefined)changedDate=true;
+    if(!archive&&![x,y].every(v=>full==='daily.day'||full==='daily.month'?
+     /^\d{1,2}$/.test(String(v))&&+v>=1&&+v<=(full==='daily.day'?31:12):typeof v==='string'&&R.day(v)))uncertainDate=true;
+   }
    const cell=['rows','headers'].includes(path[0])&&/^\d+$/.test(k);
    const known=own(labels,k)||cell;
    const label=cell?'第 '+(+k+1)+' 列':known?labels[k]:own(areas,k)?areas[k]:'其他内容';
@@ -114,6 +127,11 @@ const archiveVersionDiff=(()=>{
    add(group,name,x,y,known&&!path.some(s=>/password|secret|token|key|url|credential|密钥/i.test(s)));
   }
   if(!missing)visit(left,right,[]);
+  if(!archive){
+   if(derivedNumber&&!groups['编号'])add('编号','联动生成的文号',null,null,false);
+   return {count,groups,changes,onlyDate:changedDate&&!uncertainDate&&count===groups['日期']};
+  }
+  const {a,b}=archive;
   // Also compare the effective output number, which can change when the
   // issue date changes even if there is no user-entered number.
   for(const k of ['date','number','title','issuer','recipient','project','room']){
@@ -125,6 +143,6 @@ const archiveVersionDiff=(()=>{
   const onlyDate=!missing&&changedDate&&a.output===b.output&&count===groups['日期'];
   return {missing,onlyDate,count,groups,changes,sameFile:a.sha===b.sha};
  }
- return {relation,compare,excerpt};
+ return {relation,compare,compareDrafts,excerpt};
 })();
 if(typeof module!=='undefined')module.exports=archiveVersionDiff;

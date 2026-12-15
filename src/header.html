@@ -317,10 +317,19 @@ if(!document.documentElement.dataset.theme)document.documentElement.dataset.them
 </main>
 <div id="draftShelf" hidden>
  <section role="dialog" aria-modal="true" aria-label="最近草稿">
-  <div class="labelrow"><h2>最近草稿</h2><button class="link" type="button" id="shelfClose">关闭</button></div>
+  <div class="labelrow"><h2>最近草稿</h2><button class="link" type="button" id="shelfCompare" aria-controls="draftFiles" aria-expanded="false">比较两份草稿</button><button class="link" type="button" id="shelfClose">关闭</button></div>
   <div class="hint">只存本机。普通草稿保留最近 12 版，大图草稿按文种保留最近一份，另可手动保留 12 份。重要文稿请另存文件。</div>
   <div class="shelfSearch"><input id="shelfFind" type="search" aria-label="搜索草稿" placeholder="按项目、标题、日期搜索"><button class="link" type="button" id="shelfSave">保留当前版本</button></div>
   <span id="shelfNote" class="hint" role="status"></span><ul id="shelfList"></ul>
+  <div id="draftFiles" hidden>
+   <p>选择同一文种的两份 .json 草稿，每份最多 32 MB。仅在本机核对，不打开编辑、不写入台账。</p>
+   <label>原稿<input type="file" id="draftBefore" accept=".json"></label>
+   <label>新稿<input type="file" id="draftAfter" accept=".json"></label>
+   <button type="button" id="draftCompareRun" disabled>开始比较</button>
+   <p id="draftCompareStatus" role="status"></p>
+   <div id="draftCompareResult"></div>
+   <p>按字段和列表顺序比较，隐藏原值。未核对实际排版，结果不能证明已发出、已签收或现场已整改。</p>
+  </div>
  </section>
 </div>
 <div id="measure" class="flow" aria-hidden="true"></div>

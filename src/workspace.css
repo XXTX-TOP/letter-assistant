@@ -255,6 +255,13 @@ body.reading #shelfButton,body.pdfCapture #shelfButton{display:none}
 #draftShelf h2{margin:0;font-size:19px}
 .shelfSearch{display:flex;gap:12px;align-items:center}
 #shelfFind{flex:1}
+#draftShelf.comparing section>:is(.hint,.shelfSearch,#shelfList){display:none}
+#draftFiles{overflow:auto;overscroll-behavior:contain;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+#draftFiles label{display:flex;align-items:center;gap:10px;margin:10px 0}
+#draftFiles input{flex:1;min-width:0}
+#draftFiles p{margin:6px 0;color:var(--sub)}
+#draftFiles #draftCompareStatus{color:var(--text);font-weight:600}
+#draftCompareResult div{border-top:1px solid var(--line);padding:6px 0}
 #shelfList{margin:0;padding:0;overflow-y:auto;overscroll-behavior:contain;list-style:none}
 #shelfList li{display:grid;min-width:0;grid-template-columns:minmax(0,1fr) auto;align-items:center;border-top:1px solid var(--line);padding:13px 2px;gap:4px 12px}
 #shelfList b{overflow-wrap:anywhere;font-size:14px}

@@ -33,6 +33,30 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
   });
   assert.deepEqual(workerCheck,{first:hash(Buffer.alloc(65,59)),second:hash(Buffer.alloc(17*1024*1024+65,59)),before:0,starts:1});
   assert.equal(await p.evaluate(()=>!!filing.database),false,'startup should not touch the archive');
+  // The recent-drafts comparison uses files only. It must not install either
+  // draft, publish a version, load a URL, or expose a body excerpt.
+  const readState=()=>p.evaluate(()=>[JSON.stringify(getDraft()),revision,localStorage.getItem(KEY),!!filing.database]);
+  const oldState=await readState();
+  const draft=await p.evaluate(()=>({...getDraft(),date:'2026-02-03',signDate:'2026-02-03',seq:'7',body:'首段\n原句'}));
+  const upload=(id,text)=>p.setInputFiles(id,{name:'合成.草稿.json',mimeType:'application/json',buffer:Buffer.from(text)});
+  await p.click('#shelfButton');await p.click('#shelfCompare');
+  await upload('#draftBefore',JSON.stringify(draft));
+  const inspect=async(text,expected)=>{
+   await upload('#draftAfter',text);await p.click('#draftCompareRun');
+   await p.waitForFunction(()=>!$('draftCompareRun').disabled);
+   assert.match(await p.textContent('#draftCompareStatus'),expected);
+   return p.textContent('#draftCompareResult');
+  };
+  await inspect(JSON.stringify({...draft,date:'2026-02-05'}),/仅日期字段变化/);
+  const diff=await inspect(JSON.stringify({...draft,date:'2026-03-05',body:'首段\n<img src="https://example.invalid/pic">'}),/除日期外，还有 2 处差异/);
+  assert.match(diff,/原稿第 2 行/);assert.match(diff,/联动生成的文号/);
+  assert.doesNotMatch(diff,/原句|example\.invalid/);
+  assert.equal(await p.locator('#draftFiles img').count(),0);
+  const duplicate='{"bo\\u0064y":"不可覆盖",'+JSON.stringify(draft).slice(1);
+  assert.equal(await inspect(duplicate,/新稿无法校验/),'');
+  await p.click('#shelfClose');
+  assert.equal(await p.evaluate(()=>$('draftBefore').files.length+$('draftAfter').files.length),0);
+  assert.deepEqual(await readState(),oldState);
   await p.fill('#subject','关于示例项目进度的函');await p.fill('#seq','8');
   await p.fill('#body','请协助核对进度。');
   await p.evaluate(()=>{$('embed').checked=false});
