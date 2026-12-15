@@ -37,6 +37,26 @@ CREATE TABLE IF NOT EXISTS characters(
 """
 
 
+def alignment_detail(text, start, body, after, indices, chars):
+    """One-based offsets within the normalized body or its following anchor. Never log PDF text."""
+    detail = dict(expectedBodyChars=len(body), charsBeforeAnchor=None, reason=None,
+                  segment=None, firstDifference=None, pdfPage=None)
+    if start < 0:
+        return dict(detail, reason="未定位主送称呼后的正文起点", segment="greeting")
+    expected = body+after
+    if text.startswith(expected, start):
+        return dict(detail, charsBeforeAnchor=len(body))
+    anchor = text.find(after, start)
+    if anchor >= 0:
+        detail["charsBeforeAnchor"] = anchor-start
+    offset = next(i for i, char in enumerate(expected) if start+i >= len(text) or text[start+i] != char)
+    pos = start+offset
+    in_body = offset < len(body)
+    return dict(detail, reason="PDF 正文与草稿未精确对齐" if in_body else "PDF 正文后的定位文字未精确对齐",
+                segment="body" if in_body else "afterBody", firstDifference=offset+1 if in_body else offset-len(body)+1,
+                pdfPage=chars[indices[pos]][0] if pos < len(indices) else None)
+
+
 def read_pdf(file, draft, v):
     # Keep the PDF's reading order and text-line boundaries. Record glyph origins in points.
     pages, lines, chars = [], [], []
@@ -72,7 +92,8 @@ def read_pdf(file, draft, v):
     if draft["blocks"]:
         block = draft["blocks"][0]
         after = "专业：" if block["kind"] == "point" else block["caption"]
-    aligned = start >= 0 and text.startswith(body+after, start)
+    alignment = alignment_detail(text, start, body, after, indices, chars)
+    aligned = alignment["reason"] is None
     offsets = {idx: i for i, idx in enumerate(indices[start:start+len(body)])} if aligned else {}
     # Only persist text that exactly matches the expected body, never unrelated PDF strings.
     rows, fonts = [], defaultdict(set)
@@ -94,7 +115,7 @@ def read_pdf(file, draft, v):
     sign = dict(closing=location(draft["closing"]), attachment=location("附件："+draft["attachment"]),
                 issuer=location(draft["org"]), branch=location(draft["branch"]), date=location("2026年4月6日"))
     missing = [key for key, value in sign.items() if value is None]
-    split = isolated = None
+    split = isolated = closing_after = signature_only = None
     notes = []
     if not aligned:
         notes.append("正文无法精确对齐，核对缺字、换行、页脚及文字层顺序，跳过位置比较")
@@ -104,6 +125,13 @@ def read_pdf(file, draft, v):
         split = len({p for key in ("issuer", "branch", "date") for p in sign[key][:2]}) > 1
         if split:
             notes.append("署名与日期跨页，检查落款段中不分页和剩余高度")
+        # Only the normalized PDF text layer is observable. Do not infer an empty
+        # page from missing body offsets, especially when there are pictures.
+        if aligned and not draft["blocks"]:
+            last_text = "".join(chars[i][-1] for i in indices if chars[i][0] == len(pages))
+            signature_only = len(pages) > 1 and last_text == draft["org"] + draft["branch"] + "2026年4月6日"
+    if offsets and not draft["blocks"] and sign["closing"]:
+        closing_after = sign["closing"][0] > chars[max(offsets)][0]
     if sign["closing"] and sign["date"]:
         isolated = sign["date"][1] != sign["closing"][0]
         if isolated:
@@ -117,6 +145,7 @@ def read_pdf(file, draft, v):
     if any(page[3] for page in pages):
         notes.append("页面带旋转标记，坐标为未旋转页面内的点值")
     summary = dict(pages=len(pages), lines=len(lines), characters=len(rows), matchedBodyChars=len(offsets),
+                   alignment=alignment, closingAfterBodyPage=closing_after, signatureOnlyLastPage=signature_only,
                    pageBoxes=[list(p[1:4]) for p in pages], bodyFonts={k: sorted(vals) for k, vals in fonts.items()},
                    signature=sign, signatureSplit=split, closingSeparated=isolated, missing=missing, notes=list(dict.fromkeys(notes)))
     return summary, pages, lines, rows
@@ -315,8 +344,11 @@ def draft_diagnostic(db, row, sample, preview):
         "".join(text) == draft["body"].replace("\n", "") and panels[-1]["signature"] == sign
         and all(p["footer"] == f"第{i}页共{len(panels)}页" for i, p in enumerate(panels, 1)))
     result = dict(inputSha256=sample["inputSha256"], draftPages=len(panels), complete=complete, comparable=False)
-    if not complete or not row.get("measurement", {}).get("matchedBodyChars"):
-        return result
+    if not complete:
+        return dict(result, reason="预览来源、正文、落款或页码不完整")
+    if not row.get("measurement", {}).get("matchedBodyChars"):
+        reason = row.get("measurement", {}).get("alignment", {}).get("reason")
+        return dict(result, reason=reason or "缺少可定位的 PDF 正文")
     measured = row["measurement"]
     actual = [[] for _ in range(measured["pages"])]
     for number, glyph in db.execute("SELECT page,glyph FROM characters WHERE measurement=? "
@@ -324,7 +356,12 @@ def draft_diagnostic(db, row, sample, preview):
         actual[number-1].append(glyph)
     actual = ["".join(letters) for letters in actual]
     first = next((i+1 for i in range(max(len(text), len(actual))) if text[i:i+1] != actual[i:i+1]), None)
+    if "".join(actual) != "".join(text):
+        return dict(result, reason="正文定位记录与预览不符")
+    preview_first = next(n for n, letters in enumerate(text, 1) if letters)
+    pdf_first = next(n for n, letters in enumerate(actual, 1) if letters)
     return dict(result, comparable=True, pageCountEqual=len(text) == len(actual), firstBodyDifferencePage=first,
+                previewFirstBodyPage=preview_first, pdfFirstBodyPage=pdf_first, bodyStartsLater=pdf_first > preview_first,
                 datePageEqual=measured["signature"]["date"][1] == len(text) if measured["signature"]["date"] else None)
 
 
@@ -383,9 +420,11 @@ def compare_original(db, item, sample, previews):
     diag = draft_diagnostic(db, item, sample, preview)
     if not item["stablePreview"]:
         diag["comparable"] = False
+        diag["reason"] = "同一输入的重复预览不稳定"
         item["advice"] = "同一输入的预览不稳定，先检查字体加载和重复排版"
     item["preview"] = diag
     if not diag["comparable"]:
+        item["reason"] = diag["reason"]
         return
     measured = item["measurement"]
     draft = samples.letter(sample["variables"])
@@ -416,9 +455,16 @@ def product_stats(rows, dataset):
     unique = [r for r in rows if r["dataset"] == dataset]
     measured = [r["measurement"] for r in unique if r.get("measurement")]
     pairs = [r for r in unique if r.get("preview", {}).get("comparable")]
+    reasons = Counter(r.get("preview", {}).get("reason", "无法读取或比较原件")
+                      for r in unique if not r.get("preview", {}).get("comparable"))
     tails = [r["tail"] for r in pairs if r["tail"]["sameSignature"] is not None]
     wraps = [r["lines"] for r in pairs if r["lines"]["observedWraps"]]
     return dict(selected=sum(len(r["variants"]) for r in unique), unique=len(unique), measured=len(measured),
+                incomparable=len(unique)-len(pairs), incomparableReasons=dict(reasons),
+                repeatedPreviews=sum(len(r["variants"]) > 1 for r in unique),
+                bodyStartsLater=sum(r["preview"]["bodyStartsLater"] for r in pairs),
+                closingAfterBodyPage=sum(m.get("closingAfterBodyPage") is True for m in measured),
+                signatureOnlyLastPage=sum(m.get("signatureOnlyLastPage") is True for m in measured),
                 comparable=len(pairs), unstable=sum(r.get("stablePreview") is False for r in unique),
                 equalPageCounts=sum(r["preview"]["pageCountEqual"] for r in pairs),
                 equalBodyPages=sum(r["preview"]["firstBodyDifferencePage"] is None for r in pairs),
