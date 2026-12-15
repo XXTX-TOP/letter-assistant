@@ -40,6 +40,17 @@ def run(*args):
 def read(*args):
     return subprocess.check_output(args, cwd=ROOT, stderr=subprocess.DEVNULL)
 
+def public_links():
+    # Prefer a single source of truth for the owner-facing and published links.
+    listing = (ROOT/'docs/mac-store/listing.md').read_text('utf-8')
+    fields = {}
+    for name in ('privacy', 'support'):
+        urls = re.findall(r'\((https://github\.com/XXTX-TOP/letter-assistant/blob/[a-zA-Z0-9._/-]+/docs/mac-store/'
+                          + name + r'\.md)\)', listing)
+        require(len(urls)==1 and '/..' not in urls[0], 'Check the public URL for '+name)
+        fields['Letter'+name.title()+'URL'] = urls[0]
+    return fields
+
 def policy(name):
     # One reviewed source for the in-app page and the public support/metadata URL.
     md = (ROOT / 'docs/mac-store' / (name.lower()+'.md')).read_text('utf-8')
@@ -80,6 +91,7 @@ def prepare(work, build, bundle):
                 NSHumanReadableCopyright='© 熊世洁', NSHighResolutionCapable=True,
                 LSApplicationCategoryType='public.app-category.productivity',
                 LSMinimumSystemVersion='11.0', NSPrincipalClass='NSApplication')
+    info.update(public_links())
     require(plistlib.loads(ENTITLEMENTS.read_bytes()) == DISTRIBUTION, 'Unexpected sandbox permissions')
     return info
 
@@ -118,6 +130,7 @@ def check(app, bundle, signed=False, team=None, build=None, local_arch=None):
                 'CFBundleSupportedPlatforms':['MacOSX'], 'CFBundleShortVersionString':VERSION,
                 'CFBundleDisplayName':NAME, 'CFBundleIconFile':'Letter.icns',
                 'LSApplicationCategoryType':'public.app-category.productivity'}
+    expected.update(public_links())
     require(all(info.get(k)==v for k,v in expected.items()), 'Store metadata mismatch')
     require(re.fullmatch('[1-9][0-9]{0,3}', info.get('CFBundleVersion','')) and
             (not build or info['CFBundleVersion']==build), 'Check build number')
@@ -167,7 +180,7 @@ def check(app, bundle, signed=False, team=None, build=None, local_arch=None):
         # identity. Check the actual chain and organizational unit on every slice.
         requirement = f'-R=anchor apple generic and certificate leaf[subject.OU] = "{team}"'
         run('/usr/bin/codesign','--verify','--strict','--all-architectures',requirement,app)
-    print(f'Checked {bundle} {VERSION} ({info["CFBundleVersion"]}) | macOS {sorted(arches)} | sandbox + selected files')
+    print(f'Checked {bundle} {VERSION} ({info["CFBundleVersion"]}) | macOS {sorted(arches)} | sandbox + selected files + WebKit client')
 
 def local(work, info):
     # For a local build from the Command Line Tools. This path can never export a store installer.

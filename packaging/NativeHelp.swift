@@ -1,8 +1,8 @@
 import AppKit
 #if MAC_APP_STORE
 
-// Read only signed bundle resources. A text view keeps addresses selectable
-// without resolving HTML links, requesting subresources or running scripts.
+// Render signed local text without loading subresources. Only the two explicit
+// links in signed metadata can open the browser, on a click in the native view.
 @MainActor final class StoreInformation {
     enum Topic:String,CaseIterable {
         case privacy,support,notices
@@ -51,7 +51,14 @@ import AppKit
         }
         panel?.title=topic.title
         view.setAccessibilityLabel(topic.title)
-        view.textStorage?.setAttributedString(Self.contents(source,html:ext=="html"))
+        let content=NSMutableAttributedString(attributedString:Self.contents(source,html:ext=="html"))
+        if topic != .notices,
+           let address=Bundle.main.object(forInfoDictionaryKey:"Letter"+topic.resource+"URL") as? String,
+           let url=URL(string:address),url.scheme=="https",url.host=="github.com",url.user==nil,url.password==nil {
+            content.append(NSAttributedString(string:"在浏览器查看"+topic.title+"（需联网）",attributes:[
+                .font:NSFont.systemFont(ofSize:14),.link:url,.underlineStyle:NSUnderlineStyle.single.rawValue]))
+        }
+        view.textStorage?.setAttributedString(content)
         view.setSelectedRange(NSRange(location:0,length:0))
         view.scrollToBeginningOfDocument(nil)
         panel?.makeKeyAndOrderFront(nil)

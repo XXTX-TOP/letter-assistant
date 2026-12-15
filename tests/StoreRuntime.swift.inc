@@ -142,6 +142,12 @@
                           !view.isEditable,view.isSelectable,view.string.count>20 else {
                         print("STORE_FAIL read-only information",key);exit(6)
                     }
+                    if key=="privacy" || key=="support" {
+                        let run=(view.string as NSString).range(of:"在浏览器查看"+title)
+                        guard run.location != NSNotFound,let link=view.textStorage?.attribute(.link,at:run.location,effectiveRange:nil) as? URL,
+                              link.scheme=="https",link.host=="github.com",link.lastPathComponent==key+".md"
+                        else {print("STORE_FAIL missing public link",key);exit(6)}
+                    }
                     panel.close()
                 }
                 window.makeKeyAndOrderFront(nil)

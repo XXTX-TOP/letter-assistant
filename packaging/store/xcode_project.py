@@ -66,7 +66,8 @@ def create(project_dir, info, sources, resources, entitlements, team):
                   CURRENT_PROJECT_VERSION=info['CFBundleVersion'], PRODUCT_BUNDLE_IDENTIFIER=info['CFBundleIdentifier'],
                   GENERATE_INFOPLIST_FILE='NO', SKIP_INSTALL='NO', INSTALL_PATH='/Applications',
                   ENABLE_APP_SANDBOX='YES', ENABLE_HARDENED_RUNTIME='YES',
-                  ENABLE_USER_SELECTED_FILES='readwrite', CODE_SIGN_STYLE='Automatic',
+                  ENABLE_USER_SELECTED_FILES='readwrite', ENABLE_OUTGOING_NETWORK_CONNECTIONS='YES',
+                  ENABLE_INCOMING_NETWORK_CONNECTIONS='NO', CODE_SIGN_STYLE='Automatic',
                   LD_RUNPATH_SEARCH_PATHS='$(inherited) @executable_path/../Frameworks',
                   SWIFT_ACTIVE_COMPILATION_CONDITIONS='MAC_APP_STORE', OTHER_SWIFT_FLAGS='-parse-as-library')
     if team:
@@ -91,6 +92,12 @@ def create(project_dir, info, sources, resources, entitlements, team):
      BlueprintName="LetterStore" ReferencedContainer="container:LetterStore.xcodeproj"/>
   </BuildActionEntry>
  </BuildActionEntries></BuildAction>
+ <LaunchAction buildConfiguration="Release" selectedDebuggerIdentifier="" selectedLauncherIdentifier="Xcode.IDEFoundation.Launcher.PosixSpawn" launchStyle="0" useCustomWorkingDirectory="NO" ignoresPersistentStateOnLaunch="NO">
+  <BuildableProductRunnable runnableDebuggingMode="0">
+   <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="{tid}" BuildableName="{bundle}"
+     BlueprintName="LetterStore" ReferencedContainer="container:LetterStore.xcodeproj"/>
+  </BuildableProductRunnable>
+ </LaunchAction>
  <ArchiveAction buildConfiguration="Release" revealArchiveInOrganizer="YES"/>
 </Scheme>
 ''',encoding='utf-8')
