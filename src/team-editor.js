@@ -67,7 +67,7 @@ function makeTeamEditor({changedDoc,get,openDraft}){
   },'teamAnother');
   const area=document.createElement('textarea');
   area.id='teamText';area.readOnly=true;area.hidden=true;area.setAttribute('aria-label','分工或日报群消息');
-  toolbar.after(area);parts.oninput=()=>{area.hidden=true};
+  toolbar.after(area);
   button(toolbar,'复制群消息',()=>{
    try{
     const {d}=projectDocs.prepare(get());
@@ -108,6 +108,7 @@ function makeTeamEditor({changedDoc,get,openDraft}){
   $('teamHeading').textContent=kind;
   q=api.read(kind,d.body);draw();
  }
+ parts.oninput=()=>{const area=$('teamText');if(area)area.hidden=true};
  $('teamMode').onclick=()=>{
   if(q){q=null;draw();body.focus();return}
   q=api.read(kind,body.value);

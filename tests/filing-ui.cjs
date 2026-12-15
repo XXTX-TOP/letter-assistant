@@ -167,6 +167,8 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
    clipboard(()=>new Promise((_,fail)=>{reject=fail}));
    const stale=$('wfCopy').onclick();
    open(rect);reject(Error('denied'));await stale;await check();
+   const covered=$('rectCopy').onclick();
+   filing.reset();reject(Error('denied'));await covered;await check();
    if(legacy||$('rectScript').value!==text)throw Error('stale fallback touched current draft');
    clipboard();await $('rectCopy').onclick();
    if(legacy!==1||output!==text)throw Error('legacy whitespace');

@@ -235,8 +235,7 @@ const filing=(()=>{
   if(!area.isConnected||projectUI.kind!==d.kind||copying.has(stamp))return false;
   if(!text.trim()){notify('请先填写要复制的文字。');return false}
   if(area.readOnly)area.value=text;
-  const current=()=>area.isConnected&&stamp===projectUI.stamp&&area.value===text;
-  if(!current())return false;
+  if(area.value!==text)return false;
   const panel=area.closest('details');
   function select(){
    if(panel)panel.open=true;
@@ -245,11 +244,13 @@ const filing=(()=>{
   let record;
   try{record=message(text,d)}
   catch(_){select();notify('无法准备存档，文字已选中，请手动复制。');return false}
+  const owner=session;
+  const current=()=>area.isConnected&&session===owner&&stamp===projectUI.stamp&&area.value===text;
   copying.add(stamp);
   try{
    let ok=false;
    try{
-    if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);ok=true}
+    if(navigator.clipboard?.writeText)ok=await navigator.clipboard.writeText(text)!==false;
    }catch(_){}
    if(!ok){
     if(!current())return false;
