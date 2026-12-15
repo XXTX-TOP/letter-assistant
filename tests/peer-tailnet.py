@@ -60,6 +60,10 @@ def cli(ns, work, *args, timeout=18):
     command = isolated(ns, folder, operator=True) + [str(work / "tailscale"),
                 "--socket=" + str(folder / "ts.sock"), *args]
     result = subprocess.run(command, cwd=folder, text=True, capture_output=True, timeout=timeout)
+    if args[0] == "netcheck":
+        markers = ("UDP test failure", "operation not permitted", "unreachable", "sent to",
+                   "received STUN", "HTTP-only", "UDP is blocked", "no IPv4")
+        print("Network test stages", [m for m in markers if m in result.stderr])
     if result.returncode:
         # Report a bounded category. Do not print client logs or enrollment material.
         detail = next((s for s in ("access denied", "permission denied", "failed to connect",
@@ -109,8 +113,8 @@ def enroll(tail, work, clients, coordinator):
 
 
 def behind_router(stack, router, n):
-    # The only simulated WAN is the test's isolated bridge. No interface in
-    # this topology has a default route or an attachment to the runner LAN.
+    # Only the inner client has a default route, ending at its closed router.
+    # The simulated WAN, both routers and the coordinator have no uplink.
     ns = router + "edge"
     ip("netns", "add", ns)
     stack.callback(ip, "netns", "del", ns)
@@ -122,7 +126,7 @@ def behind_router(stack, router, n):
     ip("-n", ns, "addr", "add", f"192.168.{n}.2/24", "dev", "desk")
     ip("-n", ns, "link", "set", "desk", "up")
     ip("-n", ns, "link", "set", "lo", "up")
-    ip("-n", ns, "route", "add", "192.168.74.0/24", "via", f"192.168.{n}.1")
+    ip("-n", ns, "route", "add", "default", "via", f"192.168.{n}.1")
     ip("netns", "exec", router, "sysctl", "-qw", "net.ipv4.ip_forward=1")
     ip("netns", "exec", router, "iptables", "-t", "nat", "-A", "POSTROUTING",
        "-o", "lan0", "-s", f"192.168.{n}.2/32", "-d", "192.168.74.0/24", "-j", "MASQUERADE")
@@ -133,29 +137,41 @@ def behind_router(stack, router, n):
     return ns
 
 
-def check_stun(ns, work, router):
+def check_stun(ns, work, router, control):
     expected = f"192.168.74.{router}:"
-    report = json.loads(cli(ns, work, "netcheck", "--format=json"))
+    port = int((work / control / "stun-port").read_text())
+    assert 1 <= port <= 65535
+    command = isolated(ns, work / ns) + [
+        "LETTER_TEST_NET=disposable", f"LETTER_TEST_PORT={port}", "LETTER_TEST_ADDRESS=" + expected[:-1],
+        str(work / "fixture"), "-test.run=^TestMappedAddress$", "-test.timeout=8s"]
+    probe = subprocess.run(command, cwd=work / ns, text=True, capture_output=True, timeout=10)
+    if probe.returncode:
+        stage = next((s for s in ("unreachable", "cannot send", "no response", "did not translate")
+                      if s in probe.stdout), "fixture failure")
+        raise RuntimeError(f"Isolated router {router} UDP: {stage}")
+    print("Translated endpoint independently verified for private router", router)
+    report = json.loads(cli(ns, work, "netcheck", "--verbose", "--format=json"))
+    print("Netcheck can send IPv4", bool(report.get("IPv4CanSend")))
     mapped = str(report.get("GlobalV4", "")).startswith(expected)
     print("Isolated network check", router, "UDP reply", bool(report.get("UDP")),
           "STUN observed the intended router", mapped)
-    assert mapped and report.get("UDP"), "no translated endpoint seen by test STUN"
     # Strip names, keys and addresses from all diagnostics.
     status = json.loads(cli(ns, work, "status", "--json"))
     addresses = status.get("Self", {}).get("Addrs") or []
     print("Client has advertised the translated endpoint", any(a.startswith(expected) for a in addresses))
+    assert mapped and report.get("UDP"), "no translated endpoint seen by test STUN"
 
 
 def exercise_nat(stack, work):
     switch, (left, right, control) = room["network"](stack)
     clients = [behind_router(stack, left, 21), behind_router(stack, right, 42)]
     ip("-n", control, "link", "set", "lo", "up")
-    for ns in [switch, left, right, control, *clients]:
+    for ns in [switch, left, right, control]:
         assert not subprocess.check_output(["sudo", "-n", "ip", "-n", ns, "route", "show", "default"])
     with ExitStack() as tail:
         peer = enroll(tail, work, clients, control)
         for i, ns in enumerate(clients, 1):
-            check_stun(ns, work, i)
+            check_stun(ns, work, i, control)
         # Only the two translated (outside) addresses are mutually routable.
         # A direct ping to the peer must name the translated router endpoint.
         await_path(clients[1], work, peer, relay=False, external="192.168.74.1:")
