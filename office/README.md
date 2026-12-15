@@ -11,7 +11,8 @@
 
 ## 部署范围
 
+- Word 桌面加载项使用 [微软应用专用接口](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/requesting-permissions-for-api-use-in-content-and-task-pane-add-ins)，微软要求声明读写文档权限。此采集器只读，不提供修改和保存原稿的操作。请先确认任务窗格的托管者可信。
 - Word 清单默认指向 `https://localhost:39331/word/taskpane.html`，仅作为受信任的本机 HTTPS 开发地址。压缩包不提供证书和托管服务。使用已有 HTTPS 目录时，可在仓库根目录运行 `python3 office/package.py --origin https://example.org/word` 后使用对应清单。亦可在解压目录中仅替换清单 `SourceLocation` 的目录，将任务窗格及相邻脚本和样式放在该目录。请使用自己管理的地址并按单位要求侧载。Word 还需访问微软官方 Office.js。
-- WPS 使用本地目录，由支持离线加载项的 WPS 客户端生成入口页。插件不要求联网或修改现有文稿。可用能力以任务窗格检测结果为准。
+- WPS 使用本地目录，由支持离线加载项的 WPS 客户端生成入口页。启用后采集不联网，不改现有文稿。首次部署或更新可能需要访问单位的 WPS 加载项发布站点。可用能力以任务窗格检测结果为准。
 - 两个加载项按同一份 `print-rules.json` 分类和导出 `letter-layout/v1`。字符、坐标和页号均有独立的缺测状态。仅有段落数据时，不推算物理页。
 - 发行包仅含两套加载项及规则和说明。合成文书、浏览器测试、PDF 分析和 SQLite 工具均在源代码仓库的 [tests/layout](https://github.com/XXTX-TOP/letter-assistant/tree/main/tests/layout)。

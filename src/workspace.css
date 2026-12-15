@@ -269,7 +269,7 @@ body.reading #shelfButton,body.pdfCapture #shelfButton{display:none}
 
 #wordBuilding:not([hidden]){display:flex;position:fixed;bottom:60px;left:50%;transform:translateX(-50%);align-items:center;gap:15px;z-index:1000;border-radius:12px;background:var(--pane);border:1px solid var(--line);box-shadow:var(--drop);padding:8px 14px}
 @media screen{
- body:not(.pdfCapture):not(.preparingPrint) #sheets>.frame:nth-child(n+3):nth-last-child(n+3){content-visibility:auto}
+ body:not(.pdfCapture):not(.preparingPrint) #sheets:not(.measuringProof)>.frame:nth-child(n+3):nth-last-child(n+3){content-visibility:auto}
 }
 @media print{#wordBuilding{display:none!important}}
 .teamCard{border:1px solid var(--line);border-radius:9px;padding:12px;background:var(--subtle)}

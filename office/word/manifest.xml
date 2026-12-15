@@ -13,5 +13,5 @@
     <Sets DefaultMinVersion="1.3"><Set Name="WordApi" MinVersion="1.3"/></Sets>
   </Requirements>
   <DefaultSettings><SourceLocation DefaultValue="%%ORIGIN%%/taskpane.html"/></DefaultSettings>
-  <Permissions>ReadAllDocument</Permissions>
+  <Permissions>ReadWriteDocument</Permissions>
 </OfficeApp>

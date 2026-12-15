@@ -16,11 +16,12 @@
  const supported=(office,set,version)=>{
   try{return !!office.context.requirements.isSetSupported(set,version)}catch(_){return false}
  };
+ const desktop=office=>[office?.PlatformType?.Mac,office?.PlatformType?.PC].filter(Boolean).includes(office?.context?.platform);
  function capabilities(office){
-  const read=supported(office,'WordApi','1.3');
+  const read=desktop(office)&&supported(office,'WordApi','1.3');
   return {read,pages:read&&supported(office,'WordApiDesktop','1.2'),
-   pdf:!!(read&&supported(office,'PdfFile','1.1')&&office?.FileType?.Pdf&&typeof office?.context?.document?.getFileAsync==='function'&&
-    [office.PlatformType?.Mac,office.PlatformType?.PC].filter(Boolean).includes(office.context.platform))};
+   pdf:!!(read&&supported(office,'File','1.1')&&supported(office,'PdfFile','1.1')&&
+    office?.FileType?.Pdf&&typeof office?.context?.document?.getFileAsync==='function')};
  }
  const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
  const PKG='http://schemas.microsoft.com/office/2006/xmlPackage';
@@ -160,6 +161,7 @@
  async function read(office,word,{text=false,withPDF=false,withXML=false,progress=()=>{},cancelled=()=>false}={}){
   check(cancelled);
   if(!map.length)throw Error('未加载共享排版规则，请打开完整的 Word 加载项。');
+  if(!desktop(office))throw Error('此加载项仅支持 Mac 和 Windows 桌面版 Word。');
   const available=capabilities(office);
   if(!available.read)throw Error('当前环境未提供 WordApi 1.3，无法读取。');
   if(withPDF===true&&!available.pdf)throw Error('本机未提供 Word PDF 读取接口，请取消 PDF 选项。');
@@ -254,5 +256,5 @@
    return {report,file,xml:withXML===true?documentXML:null};
   });
  }
- return {read,analyze,pdf,capabilities,classify};
+ return {read,analyze,pdf,capabilities,classify,desktop};
 });

@@ -1,13 +1,21 @@
 // Read line positions only on an explicit proof request. Binary subdivision
 // finds wrapped fragments without one layout call for each character.
 function proofSnapshot(m){
+ // Re-enable only while reading all pages. Hidden middle pages in long
+ // documents may otherwise return empty rectangles during a proof.
+ const sheets=$('sheets');
+ sheets.classList.add('measuringProof');
+ try{return measureProof(m)}
+ finally{sheets.classList.remove('measuringProof')}
+}
+function measureProof(m){
  const pages=[...$('sheets').querySelectorAll('.paper')];
  if(!pages.length||pages.length>250)throw Error('一次请核对 1 到 250 页。');
  const {clean}=layoutCheck,width=m.geo.w/20,height=m.geo.h/20;
  const range=document.createRange(),baseFont=m.project?m.family:layout.rules.letter.body.font;
  const face=officeFaces.get(m.typography?.body)||officeFaces.fromName(baseFont);
  const label=face?.cn||baseFont||'模板字体';
- const font={label,names:[face?.cn,face?.en,baseFont].filter(s=>s&&(!face||s===face.cn||s===face.en))};
+ const font={label,names:[...new Set([face?.cn,face?.en,baseFont].filter(s=>s&&(!face||s===face.cn||s===face.en)))]};
  let letters=0,drawn=0;
  const sign=m.project?m.items.find(b=>b.role==='signature')?.text?.split('\n').filter(Boolean)||[]:m.sign;
  const result={pageStyle:m.project?m.pageStyle:'standard',sign,font,trial:!m.project&&!m.blocks.length,images:0,pages:[]};
@@ -49,7 +57,7 @@ function proofSnapshot(m){
    text+=label+el.textContent;
    if(!inHeader)body+=label+el.textContent;
    if((letters+=el.textContent.length)>500000)throw Error('一次最多读取 50 万个字符，请分段核对。');
-   if(!inHeader)result.images+=el.matches('img')?0:el.querySelectorAll('img:not(.recordMark)').length;
+   if(!inHeader&&!el.matches('.headrule'))result.images+=el.querySelectorAll('.pics img, img[alt="现场照片"]').length;
    const part=el.dataset.block!=null?m.items?.[el.dataset.block]:null;
    const role=el.matches('.sign')||part?.role==='signature'?'signature':
     el.matches('.para,.docP[data-field="body"]')&&!el.matches('.head,.docMainTitle')?'body':inHeader?'header':'other';

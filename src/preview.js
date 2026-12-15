@@ -633,7 +633,19 @@ function reviewLayout(m){
   const footer=p.querySelector('.pagenum');
   if(footer?.textContent.replace(/\s/g,'')!=='第'+(i+1)+'页共'+pages.length+'页')issues.push('第 '+(i+1)+' 页页码异常');
   if(Math.abs(p.offsetWidth-layout.units.px(g.w))>1||Math.abs(p.offsetHeight-layout.units.px(g.h))>1)issues.push('页面尺寸异常');
-  if(p.scrollWidth>p.clientWidth+1||p.querySelector('.code')?.scrollWidth>layout.units.px(g.width)+1)issues.push('第 '+(i+1)+' 页内容过宽');
+  // Chromium includes the right padding after a wide centered table in
+  // scrollWidth. Measure actual ink containers before calling it overflow.
+  const grid=p.querySelector('.offices'),contentWidth=layout.units.px(g.width);
+  let wide=p.querySelector('.code')?.scrollWidth>contentWidth+1;
+  if(p.scrollWidth>p.clientWidth+1){
+   if(grid&&officeGrid>g.width){
+    const box=p.getBoundingClientRect(),table=grid.getBoundingClientRect();
+    wide=wide||table.left<box.left-1||table.right>box.right+1||
+     p.scrollWidth>p.clientWidth+layout.units.px(officeGrid-g.width)/2+2||
+     [...p.children].some(el=>el!==grid&&el.scrollWidth>el.clientWidth+1);
+   }else wide=true;
+  }
+  if(wide)issues.push('第 '+(i+1)+' 页内容过宽');
   const last=footer?.previousElementSibling;
   if(last&&last.getBoundingClientRect().bottom>footer.getBoundingClientRect().top+1)issues.push('第 '+(i+1)+' 页正文接近页码');
  });

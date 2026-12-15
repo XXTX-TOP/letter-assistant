@@ -23,9 +23,21 @@ const path=require('node:path');
    const preview=proofSnapshot(model());
    const t=document.querySelector('#sheets .offices'),paper=t.closest('.paper'),scale=paper.getBoundingClientRect().width/preview.pages[0].width;
    if(Math.abs(t.getBoundingClientRect().width/scale-467.8)>1)throw Error('fixed office grid disagrees with exported Word');
+   const issues=reviewLayout(model());
+   if(issues.length)throw Error('November width '+JSON.stringify({issues,wide:paper.scrollWidth,w:paper.clientWidth,
+    nodes:[...paper.children].map(n=>[n.className,n.scrollWidth,n.clientWidth])}));
    return preview;
   });
   assert.equal(snapshot.pages.length,1);
+  assert.equal(snapshot.images,0,'letterhead is not an attachment');
+  assert.equal(await p.evaluate(async()=>{
+   const chunk=new Blob([new Uint8Array(1024*1024).fill(39), 'test-data']);
+   const input=new Blob(['start',...Array(16).fill(chunk),'end']);
+   const expected=[...new Uint8Array(await crypto.subtle.digest('SHA-256',await input.arrayBuffer()))]
+    .map(n=>n.toString(16).padStart(2,'0')).join('');
+   const receipts=await Promise.all([filing.digest(input),filing.digest(input)]);
+   return receipts.every(x=>x===expected);
+  }),true,'composite blobs above 16 MiB have stable archive digests');
   assert.equal(snapshot.sign.at(-1),'2026年1月2日');
   const report={format:'letter-layout/v1',scope:'body',source:'Office.js',engine:'Microsoft Word',
    pageCount:1,pagination:'physical-pages',includesText:true,pages:[{number:1,text:snapshot.pages[0].body}]};

@@ -32,7 +32,7 @@ async function fixture(){
 }
 // Install in the browser realm, with deferred property loads. Missing sync()
 // calls must not pass simply because a mock assigned a property eagerly.
-function install({xml,body,rules}){
+function install({xml,body,rules,platform}){
  const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
  const dom=new DOMParser().parseFromString(body,'application/xml');
  const strings=Array.from(dom.getElementsByTagNameNS(W,'p'),p=>
@@ -104,8 +104,9 @@ function install({xml,body,rules}){
    return answer;
   }};
   const platform=options.platform||'Mac',failure=options.failure;
-  const sets={WordApi:'1.3',WordApiDesktop:'1.2',PdfFile:'1.1'};
-  const enabled={WordApi:options.read!==false,WordApiDesktop:options.pages!==false,PdfFile:options.pdf!==false};
+  const sets={WordApi:'1.3',WordApiDesktop:'1.2',File:'1.1',PdfFile:'1.1'};
+  const enabled={WordApi:options.read!==false,WordApiDesktop:options.pages!==false,
+   File:options.file!==false,PdfFile:options.pdf!==false};
   const respond=(fn,value,fail)=>queueMicrotask(()=>fn({status:fail?'failed':'ok',value}));
   const payload=new TextEncoder().encode((failure==='magic'?'wrong':'%PDF-')+'1.7\nmock\n%%EOF\n');
   const file={size:failure==='oversize'?128*1024*1024+1:payload.length,sliceCount:2,
@@ -120,15 +121,17 @@ function install({xml,body,rules}){
    closeAsync(fn){stats.closed++;respond(fn,undefined,['close','both'].includes(failure))}
   };
   const office={HostType:{Word:'Word'},onReady(fn){fn({host:'Word',platform})},
-   PlatformType:{Mac:'Mac',PC:'PC',OfficeOnline:'Web'},FileType:{Pdf:'pdf'},AsyncResultStatus:{Succeeded:'ok'},
+   PlatformType:{Mac:'Mac',PC:'PC',OfficeOnline:'Web',iOS:'iOS'},FileType:{Pdf:'pdf'},AsyncResultStatus:{Succeeded:'ok'},
    context:{platform,diagnostics:{version:'synthetic'},requirements:{isSetSupported:(key,version)=>enabled[key]&&sets[key]===version},
     document:{getFileAsync(type,args,fn){
      ensure(type==='pdf'&&args.sliceSize===256*1024,'Wrong PDF options');
      stats.opened++;respond(fn,file,failure==='open');
     }}}};
+  if(options.noMethod)delete office.context.document.getFileAsync;
+  if(options.noType)delete office.FileType.Pdf;
   return {word,office,stats};
  }
- const initial=host();
+ const initial=host({platform});
  const blobs=new Map(),create=URL.createObjectURL.bind(URL),revoke=URL.revokeObjectURL.bind(URL);
  URL.createObjectURL=blob=>{const url=create(blob);blobs.set(url,blob);return url};
  URL.revokeObjectURL=url=>{blobs.delete(url);revoke(url)};
@@ -230,12 +233,13 @@ async function guards(page){
    failures[failure]={msg,opened:stats.opened,closed:stats.closed,slices:stats.slices.length};
   }
   return {blocked,runs:disabled.stats.runs,warnings,failures,xmlErrors,
-   caps:[capabilities({platform:'PC'}),capabilities({platform:'Web',pages:false}),capabilities({pdf:false}),
+   caps:[capabilities({platform:'PC'}),capabilities({platform:'Web'}),capabilities({platform:'iOS'}),
+    capabilities({pdf:false}),capabilities({file:false}),capabilities({noMethod:true}),capabilities({noType:true}),
     capabilities({read:false}),wordSampler.capabilities(null)]};
  });
  const off={read:false,pages:false,pdf:false};
- assert.deepEqual(checks.caps,[{read:true,pages:true,pdf:true},{read:true,pages:false,pdf:false},
-  {read:true,pages:true,pdf:false},off,off]);
+ const noPDF={read:true,pages:true,pdf:false};
+ assert.deepEqual(checks.caps,[{read:true,pages:true,pdf:true},off,off,noPDF,noPDF,noPDF,noPDF,off,off]);
  assert.equal(checks.runs,0);assert.match(checks.blocked,/WordApi 1.3/);
  const w=checks.warnings;
  assert.match(w.badIndex,/不连续/);assert.match(w.badSpan,/不连续/);
@@ -315,6 +319,15 @@ async function taskPane(page){
   await exercise(page);
   await guards(page);
   await taskPane(page);
+  for(const platform of ['Web','iOS']){
+   await page.goto('about:blank');
+   await page.setContent(markup);
+   await page.evaluate(install,{...data,platform});
+   await page.addScriptTag({content:source('collector.js')});
+   await page.addScriptTag({content:source('taskpane.js')});
+   assert(await page.isDisabled('#read')&&await page.isDisabled('#pdf'));
+   assert.match(await page.innerText('#status'),/暂不支持/);
+  }
   assert.deepEqual(errors,[]);
   console.log('Offline synthetic Word host passed. Actual Word pagination and PDF rendering were not exercised.');
  }finally{await browser.close()}

@@ -3,6 +3,8 @@ import AppKit
 import PDFKit
 import CryptoKit
 import Security
+import ImageIO
+import UniformTypeIdentifiers
 
 // A disposable, native-only path. The web page can supply neither a filename
 // nor an executable. Never open an imported document or a user's active window.
@@ -32,7 +34,10 @@ final class LayoutProof:Sendable {
         let pageCount:Int, pages:[Page], version:String?, inputSHA256:String, pdfSHA256:String
         let includesText:Bool
     }
-    struct Result:Sendable {let report:String;let pdf:Data?}
+    struct Result:Sendable {
+        let report:String, bytes:Data, generated:Bool
+        var pdf:Data? { generated ? bytes:nil }
+    }
     static let limit=128*1024*1024
     let engine:Engine
     let input:URL
@@ -72,9 +77,19 @@ final class LayoutProof:Sendable {
           if exists document baseName then error "Duplicate"
           try
             open inputRef read only true add to recent files false confirm conversions false repair false
-            set d to document baseName
-            if (full name of d) as text is not originalPath then error "Unexpected path"
-            set ours to true
+            -- Some Word builds return from open before registering the
+            -- document. Retry only lookup, never the open or save.
+            repeat 50 times
+              try
+                set d to document baseName
+                if (full name of d) as text is not originalPath then error "Unexpected path"
+                set ours to true
+                exit repeat
+              on error number -1728
+                delay 0.1
+              end try
+            end repeat
+            if not ours then error "Document unavailable" number -1728
             repaginate d
             set n to compute statistics d statistic statistic pages
             save as d file name outPath file format format PDF add to recent files false
@@ -164,16 +179,26 @@ final class LayoutProof:Sendable {
                 guard total<=500000 else {throw Failure.large}
                 var rows=[Line]()
                 if n>0,let selection=page.selection(for:NSRange(location:0,length:n)){
+                    // Ask PDFKit for one attributed backing string per page. Slicing
+                    // by the line's ranges avoids allocating another rich string for
+                    // every visual fragment of a table.
+                    let rich=page.attributedString
                     for row in selection.selectionsByLine(){
                         guard let s=row.string,!s.isEmpty else {continue}
                         lineCount+=1
                         guard lineCount<=30000 else {throw Failure.large}
                         let r=row.bounds(for:page)
                         guard !r.isNull,!r.isInfinite else {continue}
-                        let rich=row.attributedString
                         var names=Set<String>()
-                        rich?.enumerateAttribute(.font,in:NSRange(location:0,length:rich?.length ?? 0),options:[]){font,_,_ in
-                            if let name=(font as? NSFont)?.fontName{names.insert(name)}
+                        if let rich {
+                            for j in 0..<row.numberOfTextRanges(on:page) {
+                                let span=row.range(at:j,on:page)
+                                guard span.location>=0,span.location<=rich.length,
+                                      span.length<=rich.length-span.location else {continue}
+                                rich.enumerateAttribute(.font,in:span,options:[]){font,_,_ in
+                                    if let name=(font as? NSFont)?.fontName{names.insert(name)}
+                                }
+                            }
                         }
                         rows.append(Line(text:s,x:r.minX-bounds.minX,y:bounds.maxY-r.maxY,width:r.width,height:r.height,fonts:names.sorted()))
                     }
@@ -183,6 +208,29 @@ final class LayoutProof:Sendable {
             pages.append(page)
         }
         return pages
+    }
+    // Rasterize only the page explicitly requested. No PDF links, scripts
+    // or attachments reach the web view. Bound the bitmap even on large paper.
+    static func thumbnail(_ bytes:Data, number:Int)throws->Data {
+        guard let provider=CGDataProvider(data:bytes as CFData),let document=CGPDFDocument(provider),
+              number>0,number<=document.numberOfPages,let page=document.page(at:number) else {throw Failure.invalid}
+        let box=page.getBoxRect(.cropBox)
+        guard !box.isEmpty,!box.isInfinite,box.width>0,box.height>0 else {throw Failure.invalid}
+        let scale=min(2.5,1800/max(box.width,box.height))
+        let w=Int((box.width*scale).rounded()),h=Int((box.height*scale).rounded())
+        guard w>0,h>0,w<=1800,h<=1800,let canvas=CGContext(data:nil,width:w,height:h,bitsPerComponent:8,
+               bytesPerRow:0,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue)
+              else {throw Failure.invalid}
+        let area=CGRect(x:0,y:0,width:w,height:h)
+        canvas.setFillColor(gray:1,alpha:1);canvas.fill(area)
+        canvas.concatenate(page.getDrawingTransform(.cropBox,rect:area,rotate:0,preserveAspectRatio:true))
+        canvas.drawPDFPage(page)
+        let pixels=NSMutableData()
+        guard let image=canvas.makeImage(),let destination=CGImageDestinationCreateWithData(pixels,UTType.png.identifier as CFString,1,nil)
+             else {throw Failure.invalid}
+        CGImageDestinationAddImage(destination,image,nil)
+        guard CGImageDestinationFinalize(destination) else {throw Failure.invalid}
+        return pixels as Data
     }
     // Called on a detached task only. An input change or page-count mismatch
     // invalidates the whole result. Nothing is ever registered as an outgoing file.
@@ -209,6 +257,6 @@ final class LayoutProof:Sendable {
                           inputSHA256:expected,pdfSHA256:pdfDigest,includesText:true)
         let json=try JSONEncoder().encode(result)
         guard json.count<=24*1024*1024,let report=String(data:json,encoding:.utf8) else {throw Failure.large}
-        return Result(report:report,pdf:engine == .pdf ? nil:data)
+        return Result(report:report,bytes:data,generated:engine != .pdf)
     }
 }

@@ -48,8 +48,14 @@
  window.addEventListener('pagehide',()=>{stopped=true;clear();resetOptions()});
  if(!window.Office?.onReady){id('host').textContent='请在 Word 中打开加载项，并确认可加载 Office.js。';return}
  Office.onReady(info=>{
-  if(info?.host!==Office.HostType.Word||!window.Word?.run){id('host').textContent='请在 Microsoft Word 中打开此加载项。';return}
+  if(info?.host!==Office.HostType.Word){id('host').textContent='请在 Microsoft Word 中打开此加载项。';return}
   if(!window.wordSampler||!window.letterPrintRules?.roles){status('加载项文件不完整，请检查排版规则和采集组件。');return}
+  if(!wordSampler.desktop(Office)){
+   id('host').textContent='此加载项仅支持 Mac 和 Windows 桌面版 Word。';
+   status('暂不支持 Word 网页版和 iPad 版。请使用桌面版打开文档。');
+   return;
+  }
+  if(!window.Word?.run){id('host').textContent='未能载入 Word 文档接口，请重新打开加载项。';return}
   const caps=wordSampler.capabilities(Office);
   id('host').textContent=['Word',Office.context.diagnostics?.version,info.platform,
    caps.pages?'支持物理页码':caps.read?'仅可读取文档结构':'无法读取文档',caps.pdf?'支持 PDF':'PDF 不可用'].filter(Boolean).join(' · ');

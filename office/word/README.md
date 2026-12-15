@@ -4,9 +4,11 @@
 
 ## 启用条件
 
+本版仅支持 Mac 和 Windows 桌面版 Word。在网页版和 iPad 上会提示改用桌面版，采集保持关闭。
+
 使用构建产物中的加载项清单和相配套的网页文件。将 `taskpane.html`、`taskpane.css`、`taskpane.js`、`collector.js` 以及由共享排版规则生成的 `rules.js` 放在同一个受信任的 HTTPS 目录，清单的任务窗格地址须与实际部署地址一致。按所在单位的 Word 加载项管理方式启用。代码和测试均不自动部署或安装。
 
-本加载项从 [Microsoft 官方 CDN 加载正式版 Office.js](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/understanding-the-javascript-api-for-office)，使用时须能访问托管站点和微软组件。清单采用 [ReadAllDocument 权限](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/requesting-permissions-for-api-use-in-content-and-task-pane-add-ins)，允许在当前文档中读取底层 XML 并请求完整文件。请核实加载项来源，避免将敏感文档交给未经审核的站点。
+本加载项从 [Microsoft 官方 CDN 加载正式版 Office.js](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/understanding-the-javascript-api-for-office)，使用时须能访问托管站点和微软组件。安装时会请求 **读写文档** 权限。根据[微软的权限规定](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/requesting-permissions-for-api-use-in-content-and-task-pane-add-ins)，即使只读取正文和分页，调用 Word 专用 API 也必须声明 `ReadWriteDocument`。采集器代码只读当前文档。鉴于该授权允许代码写入文档，启用前请核实加载项来源及托管站点。
 
 ## 使用和判读
 
@@ -18,10 +20,10 @@
 
 ## 数据范围
 
-- 基础采集要求 WordApi 1.3，读取 [Word 正文和段落](https://learn.microsoft.com/en-us/javascript/api/word/word.body?view=office-js)。[Word.Page](https://learn.microsoft.com/en-us/javascript/api/word/word.page?view=office-js) 和 [Word.Range.pages](https://learn.microsoft.com/en-us/javascript/api/word/word.range?view=office-js) 需要 WordApiDesktop 1.2。物理页从 1 起算，独立于印刷页码的起始设置。若缺少分页接口，报告会标注 `paragraphs-only`，`pageCount` 为 `null`，`pages` 为空，不能用来逐页核对。
+- 基础采集要求 WordApi 1.3，读取 [Word 正文和段落](https://learn.microsoft.com/en-us/javascript/api/word/word.body?view=office-js)。分页使用 [WordApiDesktop 1.2 的 Range.pages 和 Page.getRange](https://learn.microsoft.com/en-us/javascript/api/requirement-sets/word/word-api-desktop-1-2-requirement-set?view=word-js-preview)。[物理页索引](https://learn.microsoft.com/en-us/javascript/api/word/word.page?view=word-js-preview) 从 1 起算，独立于印刷页码的起始设置。若缺少分页接口，报告会标注 `paragraphs-only`，`pageCount` 为 `null`，`pages` 为空，不能用来逐页核对。
 - `letter-layout/v1` 的段落索引从 0 起算，页码从 1 起算。长度按 UTF-16 代码单元计。共享规则自动识别标题、署名等角色，疑似跨页或分离位置须人工检查。正文范围不涵盖页眉、页脚和浮动文本框。
 - `metadata` 分开保留正文直接格式、段落标记、文字片段、样式继承关系、文档默认值和分节参数。XML 中的版式属性沿用原始单位，例如页边距以缇计，字号以半磅计。缺失属性不推算为关闭。XML 和 Word 段落数量不一致时，保留两套索引并显示提示。
-- 单次处理上限为 12,000 段、1,500 页和 48 MiB XML。分页和段落范围按 64 个一批读取。支持 [PdfFile](https://learn.microsoft.com/en-us/javascript/api/requirement-sets/common/office-add-in-requirement-sets) 的 Mac 或 Windows 桌面客户端才启用 PDF 选项。每次请求 256 KiB 分片，最多 128 MiB 和 2,048 片，核对长度、顺序和文件头。取得文件后，无论成功、取消或中途出错都会请求 [关闭文件](https://learn.microsoft.com/en-us/javascript/api/office/office.file?view=common-js-preview)，未确认关闭时不提供下载。
+- 单次处理上限为 12,000 段、1,500 页和 48 MiB XML。分页和段落范围按 64 个一批读取。PDF 选项要求桌面 Word 同时具备 [File 和 PdfFile 接口集](https://learn.microsoft.com/en-us/javascript/api/requirement-sets/common/office-add-in-requirement-sets) 及 [getFileAsync 方法](https://learn.microsoft.com/en-us/javascript/api/office/office.document?view=common-js-preview)。每次请求 256 KiB 分片，单份 PDF 最多 128 MiB 和 2,048 片，核对长度、顺序和文件头。取得文件后，无论成功、取消或中途出错都会请求 [关闭文件](https://learn.microsoft.com/en-us/javascript/api/office/office.file?view=common-js-preview)，未确认关闭时不提供下载。
 
 ## 托管测试
 

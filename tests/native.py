@@ -24,7 +24,10 @@ p=p[:first]+"""        if message.contains("Letter Song") {completionHandler(tru
         exit(8)
     }
 """+p[p.index('    // Capture each measured page'):]
-p=p.replace('let config = WKWebViewConfiguration()', 'let config = WKWebViewConfiguration();config.websiteDataStore = .nonPersistent()')
+# The PDF result now waits for a committed Blob transaction. WebKit's
+# ephemeral store can suspend that transaction indefinitely. Match the desktop
+# profile in a unique directory, never the real application database.
+p=p.replace('let config = WKWebViewConfiguration()', 'let config = WKWebViewConfiguration();if #available(macOS 14, *) {config.websiteDataStore = WKWebsiteDataStore(forIdentifier: UUID())} else {exit(3)}')
 p=p.replace('var window: NSWindow!', '''let boot=Date()
     var pageCount = 0
     let sample=CommandLine.arguments[1]
@@ -37,6 +40,7 @@ p=p[:p.index("        let panel=NSSavePanel()")]+r'''
     private func finishPDF(_ ok:Bool) {
         let url=URL(fileURLWithPath:"test-"+sample+".pdf")
         guard ok,let pdf=CGPDFDocument(url as CFURL) else {print("no native PDF");exit(5)}
+        guard !archiveFailed else {print("native PDF missing its ledger receipt");exit(5)}
         print("PDF",pdf.numberOfPages,"expected",pageCount, "size",pdf.page(at:1)?.getBoxRect(.mediaBox).size as Any,"end(ms)",ms())
         self.web.evaluateJavaScript("finishPDF(true); document.body.classList.contains('pdfCapture')") { result,err in
             guard err==nil,(result as? Bool)==false else {exit(7)}
@@ -48,6 +52,7 @@ p=p[:p.index('        let panel=NSSavePanel()')]+r'''
         let dest=URL(fileURLWithPath:"test-"+sample+".docx")
         do {try data.write(to:dest,options:.atomic)} catch {print(error);exit(4)}
         print("saved",ms(),data.count)
+        completed(true)
         self.web.evaluateJavaScript("document.getElementById('printPdf').click()", completionHandler:nil)
     }
     func webView(_ w:WKWebView,didFinish navigation:WKNavigation!) {
@@ -79,9 +84,6 @@ p=p[:p.index('        let panel=NSSavePanel()')]+r'''
         }
     }'''+p[p.index('\n}\n@main'):]
 if len(__import__('sys').argv)>2 and __import__('sys').argv[2]=='desktop':
- # Archive checks use real disk-backed IndexedDB in a unique test profile.
- # Use a separate store on the hosted runner or the explicitly selected Apple silicon Mac.
- p=p.replace('config.websiteDataStore = .nonPersistent()', 'if #available(macOS 14, *) {config.websiteDataStore = WKWebsiteDataStore(forIdentifier: UUID())} else {exit(3)}')
  # Replace only panel responses in a temporary copy. Test the real commands and
  # generated files without interacting with a user's existing documents.
  # A hidden WebKit view suspends animation frames. Show the test window
@@ -107,7 +109,7 @@ if len(__import__('sys').argv)>2 and __import__('sys').argv[2]=='desktop':
         createPDF(URL(fileURLWithPath:outputStem+".pdf"))
     }
     private func finishPDF(_ ok:Bool){
-        guard ok else{print("desktop PDF export failed");exit(9)}
+        guard ok,!archiveFailed else{print("desktop PDF export or archive failed");exit(9)}
         web.evaluateJavaScript("finishPDF(true)",completionHandler:nil)
         exportingPDF=false;pdfDone=true
     }

@@ -1,17 +1,19 @@
-// The incremental implementation is bundled with the offline editor. Keep
-// only one slice per active digest. This is the same SHA-256 used on disk.
-const chunkBytes=1024*1024;
+// Transfer one buffer at a time. A Blob assembled by the export worker can
+// contain slices of other Blobs that WebKit cannot reopen in a second worker.
 const correct=self.sha256('abc')==='ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
-self.onmessage=async event=>{
+let hash=null,offset=0,total=0;
+self.onmessage=event=>{
  try{
-  const blob=event.data;
-  if(!correct||!(blob instanceof Blob))throw Error();
-  const hash=self.sha256.create();
-  for(let i=0;i<blob.size;i+=chunkBytes){
-   const data=await blob.slice(i,i+chunkBytes).arrayBuffer();
-   if(data.byteLength!==Math.min(chunkBytes,blob.size-i))throw Error();
-   hash.update(new Uint8Array(data));
-  }
-  self.postMessage(hash.hex());
- }catch(_){self.postMessage('')}
+  const {start,size,bytes}=event.data;
+  if(!correct||!Number.isSafeInteger(size)||!Number.isSafeInteger(start)||size<1||start!==offset||
+     !(bytes instanceof ArrayBuffer)||!bytes.byteLength||bytes.byteLength>1024*1024||
+     start+bytes.byteLength>size)throw Error();
+  if(!hash){hash=self.sha256.create();total=size}
+  if(size!==total)throw Error();
+  hash.update(new Uint8Array(bytes));offset+=bytes.byteLength;
+  if(offset<total){self.postMessage(offset);return}
+  const hex=hash.hex();
+  hash=null;offset=total=0;
+  self.postMessage(hex);
+ }catch(_){hash=null;offset=total=0;self.postMessage('')}
 };

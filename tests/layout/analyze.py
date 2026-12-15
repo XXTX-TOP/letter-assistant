@@ -118,7 +118,7 @@ def read_pdf(file, draft, v):
         notes.append("页面带旋转标记，坐标为未旋转页面内的点值")
     summary = dict(pages=len(pages), lines=len(lines), characters=len(rows), matchedBodyChars=len(offsets),
                    pageBoxes=[list(p[1:4]) for p in pages], bodyFonts={k: sorted(vals) for k, vals in fonts.items()},
-                   signature=sign, signatureSplit=split, closingSeparated=isolated, missing=missing, notes=notes)
+                   signature=sign, signatureSplit=split, closingSeparated=isolated, missing=missing, notes=list(dict.fromkeys(notes)))
     return summary, pages, lines, rows
 
 
@@ -223,12 +223,46 @@ const requests = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
         await new Promise(requestAnimationFrame);
         render();
         await new Promise(requestAnimationFrame);
-        return [...document.querySelectorAll('#sheets .paper')].map(sheet => ({
-          body:[...sheet.querySelectorAll('[data-offset]')].map(node => node.textContent).join(''),
-          signature:[...sheet.querySelectorAll('.sigline')].map(node => node.textContent),
-          closing:sheet.querySelector('[data-source="closing"]')?.textContent || '',
-          footer:sheet.querySelector('.pagenum')?.textContent.replace(/\\s/g,'') || ''
-        }));
+        // Pagination is complete. Materialize off-screen frames before measuring their text.
+        const frames = [...document.querySelectorAll('#sheets > .frame')];
+        const visibility = frames.map(frame => frame.style.contentVisibility);
+        frames.forEach(frame => {frame.style.contentVisibility='visible'});
+        await new Promise(requestAnimationFrame);
+        const captured = [...document.querySelectorAll('#sheets .paper')].map(sheet => {
+          // The synthetic corpus is BMP-only. Read actual glyph boxes without editing the text.
+          const range = document.createRange();
+          const scale = sheet.getBoundingClientRect().width / sheet.offsetWidth;
+          const lineEnds = [];
+          let body = '';
+          for (const para of sheet.querySelectorAll('[data-offset]')) {
+            let center = null;
+            const height = parseFloat(getComputedStyle(para).lineHeight) * scale;
+            const iter = document.createTreeWalker(para, NodeFilter.SHOW_TEXT);
+            for (let node; (node=iter.nextNode()); ) {
+              for (let i=0; i<node.length; ++i) {
+                range.setStart(node,i); range.setEnd(node,i+1);
+                const box = range.getBoundingClientRect();
+                if (!(box.height>0 && height>0)) throw Error('Body glyph has no layout box');
+                const middle = (box.top+box.bottom)/2;
+                if (center===null || Math.abs(middle-center)>height/2) {
+                  center = middle;
+                  lineEnds.push(body.length);
+                }
+                body += node.data[i];
+                lineEnds[lineEnds.length-1] = body.length;
+              }
+            }
+          }
+          return {
+            body,lineEnds,
+            signature:[...sheet.querySelectorAll('.sigline')].map(node => node.textContent),
+            closing:sheet.querySelector('[data-source="closing"]')?.textContent || '',
+            attachment:sheet.querySelector('[data-source="attachment"]')?.textContent || '',
+            footer:sheet.querySelector('.pagenum')?.textContent.replace(/\\s/g,'') || ''
+          };
+        });
+        frames.forEach((frame,i) => {frame.style.contentVisibility=visibility[i]});
+        return captured;
       }, prepare(data).d);
       records.push({id,inputSha256,pages});
     }
@@ -239,11 +273,19 @@ const requests = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
 """
 
 
-def render_lab(args, selected):
-    # Only export fresh, checked inputs. A run converts exactly one 100-document window.
+def convert_window(files, target):
+    require(0 < len(files) <= 100, "每组转换仅允许 1 至 100 份文件")
+    target.mkdir(parents=True, exist_ok=True)
+    require(not any(target.iterdir()), "托管实验需要新的 PDF 目录")
+    for i in range(0, len(files), 20):
+        with TemporaryDirectory(prefix="layout-lab-") as profile:
+            subprocess.run(["soffice", "-env:UserInstallation="+Path(profile).as_uri(), "--headless",
+                            "--convert-to", "pdf", "--outdir", str(target), *files[i:i+20]],
+                           check=True, stdout=subprocess.DEVNULL, timeout=70)
+
+
+def render_lab(args, selected, originals):
     folder = args.manifest.parent
-    args.pdf_dir.mkdir(parents=True, exist_ok=True)
-    require(not any(args.pdf_dir.iterdir()), "托管实验需要新的 PDF 目录")
     requests, files = [], []
     for row in selected:
         sid = row["id"]
@@ -251,11 +293,8 @@ def render_lab(args, selected):
         require(row == samples.record(int(sid[-5:]), folder, None), "转换前合成样本复核失败")
         files.append(folder/row["file"])
         requests.append([sid, row["inputSha256"], samples.letter(row["variables"])])
-    for i in range(0, len(files), 20):
-        with TemporaryDirectory(prefix="layout-lab-") as profile:
-            subprocess.run(["soffice", "-env:UserInstallation="+Path(profile).as_uri(), "--headless",
-                            "--convert-to", "pdf", "--outdir", str(args.pdf_dir), *files[i:i+20]],
-                           check=True, stdout=subprocess.DEVNULL, timeout=120)
+    convert_window(files, args.pdf_dir)
+    convert_window([folder/"originals"/item["file"] for item in originals], args.db.parent/"original-pdf")
     browser = subprocess.run(["node", "-e", PREVIEW], input=json.dumps(requests, ensure_ascii=False),
                              text=True, encoding="utf-8", stdout=subprocess.PIPE, check=True, timeout=180, cwd=samples.ROOT)
     preview = json.loads(browser.stdout)
@@ -302,6 +341,118 @@ def lab_statistics(rows, dataset):
                 equalDatePages=sum(p["datePageEqual"] is True for p in pairs),
                 missingTail=sum(bool(m["missing"]) for m in measured),
                 fontWarnings=sum(any("字体别名" in note for note in m["notes"]) for m in measured))
+
+
+def compare_lines(db, measurement, panels, body):
+    """End positions count body characters only. Never count explicit paragraph breaks as wraps."""
+    pdf = [[] for _ in range(measurement["pages"])]
+    last_page, baseline = None, None
+    chars = db.execute("SELECT page,y,body_offset FROM characters WHERE measurement=? AND body_offset IS NOT NULL "
+                       "ORDER BY body_offset", (measurement["measurementId"],))
+    for page, y, offset in chars:
+        # A single physical line can consist of multiple font runs or PDF text objects.
+        if page != last_page or abs(y-baseline) > 1:
+            last_page, baseline = page, y
+            pdf[page-1].append(offset+1)
+        else:
+            pdf[page-1][-1] = offset+1
+    preview, pos = [], 0
+    for sheet in panels:
+        ends = sheet["lineEnds"]
+        require(ends == sorted(set(ends)) and (ends[-1] if ends else 0) == len(sheet["body"]), "预览行尾异常")
+        preview.append([pos+n for n in ends])
+        pos += len(sheet["body"])
+    a = [n for sheet in preview for n in sheet]
+    b = [n for sheet in pdf for n in sheet]
+    require(a and b and a[-1] == b[-1] == pos, "正文行位置未对齐")
+    paragraph_ends, pos = set(), 0
+    for p in body.splitlines():
+        pos += len(p)
+        paragraph_ends.add(pos)
+    wraps_a, wraps_b = set(a)-paragraph_ends, set(b)-paragraph_ends
+    first = next((i+1 for i in range(max(len(a), len(b))) if a[i:i+1] != b[i:i+1]), None)
+    return dict(previewEndsByPage=preview, pdfEndsByPage=pdf, firstDifferentLine=first,
+                previewCount=len(a), pdfCount=len(b), sameCount=len(a) == len(b), sameBreaks=a == b,
+                commonWraps=len(wraps_a & wraps_b), observedWraps=len(wraps_a | wraps_b))
+
+
+def compare_original(db, item, sample, previews):
+    preview = previews[sample["id"]]
+    sheets = preview["pages"]
+    item["stablePreview"] = all(previews[sid]["pages"] == sheets for sid in item["variants"])
+    diag = draft_diagnostic(db, item, sample, preview)
+    if not item["stablePreview"]:
+        diag["comparable"] = False
+        item["advice"] = "同一输入的预览不稳定，先检查字体加载和重复排版"
+    item["preview"] = diag
+    if not diag["comparable"]:
+        return
+    measured = item["measurement"]
+    draft = samples.letter(sample["variables"])
+    item["lines"] = compare_lines(db, dict(measured, measurementId=item["measurementId"]), sheets, draft["body"])
+    positions = {}
+    for role, expected in (("closing", draft["closing"]), ("attachment", "附件："+draft["attachment"])):
+        numbers = [n for n, sheet in enumerate(sheets, 1) if sheet[role] == expected]
+        positions[role] = numbers[0] if len(numbers) == 1 else None
+    for role in ("issuer", "branch", "date"):
+        positions[role] = len(sheets)  # draft_diagnostic checked the three signature lines on the last page.
+    pdf_pages = {key: value[:2] if value else None for key, value in measured["signature"].items()}
+    matches = {key: pages == [positions[key]]*2 if pages and positions[key] else None
+               for key, pages in pdf_pages.items()}
+    sign = [matches[k] for k in ("issuer", "branch", "date")]
+    item["tail"] = dict(previewPages=positions, pdfPageRanges=pdf_pages, samePages=matches,
+                        sameSignature=all(sign) if None not in sign else None)
+    if measured["missing"] or None in matches.values():
+        item["advice"] = "先复核结语、附件、署名与日期缺项及 PDF 文字层"
+    elif measured["signatureSplit"] or measured["closingSeparated"] or not all(matches.values()):
+        item["advice"] = "按落款页检查末段留位、结语、附件和日期是否分离"
+    elif not item["lines"]["sameBreaks"]:
+        item["advice"] = "从首个不同正文行核对两端字体、首行缩进、标点和正文宽度"
+    elif diag["firstBodyDifferencePage"]:
+        item["advice"] = "换行位置相同，复核首差页的段间距、图表高度和末段预留"
+
+
+def product_stats(rows, dataset):
+    unique = [r for r in rows if r["dataset"] == dataset]
+    measured = [r["measurement"] for r in unique if r.get("measurement")]
+    pairs = [r for r in unique if r.get("preview", {}).get("comparable")]
+    tails = [r["tail"] for r in pairs if r["tail"]["sameSignature"] is not None]
+    wraps = [r["lines"] for r in pairs if r["lines"]["observedWraps"]]
+    return dict(selected=sum(len(r["variants"]) for r in unique), unique=len(unique), measured=len(measured),
+                comparable=len(pairs), unstable=sum(r.get("stablePreview") is False for r in unique),
+                equalPageCounts=sum(r["preview"]["pageCountEqual"] for r in pairs),
+                equalBodyPages=sum(r["preview"]["firstBodyDifferencePage"] is None for r in pairs),
+                equalLineCounts=sum(r["lines"]["sameCount"] for r in pairs),
+                equalLineBreaks=sum(r["lines"]["sameBreaks"] for r in pairs),
+                wrapsCompared=len(wraps), equalWraps=sum(w["commonWraps"] == w["observedWraps"] for w in wraps),
+                fontWarnings=sum(any("字体别名" in note for note in m["notes"]) for m in measured),
+                signaturesCompared=len(tails), equalSignatures=sum(t["sameSignature"] for t in tails),
+                missingTail=sum(bool(m["missing"]) for m in measured),
+                signatureSplit=sum(m["signatureSplit"] is True for m in measured),
+                closingSeparated=sum(m["closingSeparated"] is True for m in measured))
+
+
+def product_report(db, args, selected, originals, previews):
+    lookup = {row["id"]: row for row in selected}
+    records = []
+    for source in originals:
+        sid = source["id"]
+        sample = lookup[sid]
+        item = dict(source)
+        records.append(item)
+        pdf = args.db.parent/"original-pdf"/(sid+".pdf")
+        try:
+            require(pdf.is_file() and not pdf.is_symlink(), "缺少原始 DOCX 对应的 PDF")
+            # The real export may request different fonts from its laboratory variant.
+            native = dict(sample, id="original-"+sid, sha256=source["sha256"],
+                          variables=sample["variables"] | source["requested"])
+            mid, summary, digest = save(db, native, args.engine, args.version, pdf)
+            item.update(measurementId=mid, measurement=summary, pdfSha256=digest)
+            compare_original(db, item, sample, previews)
+        except (OSError, ValueError, RuntimeError) as error:
+            item.update(preview=dict(comparable=False), reason=str(error))
+    return dict(scope="unchanged-export-vs-same-draft", originals=records,
+                datasets={d: product_stats(records, d) for d in ("calibration", "holdout")})
 
 
 def statistics(rows, dataset):
@@ -416,7 +567,8 @@ def main():
         parser.error("批量采集仅限 GitHub 托管运行器。本机请使用 --id 指定一份")
     args.db.parent.mkdir(parents=True, exist_ok=True)
     if args.lab:
-        previews = render_lab(args, requested)
+        originals = samples.verify_originals(args.manifest.parent, manifest["samples"], args.pdf_offset)
+        previews = render_lab(args, requested, originals)
     db = sqlite3.connect(args.db)
     rows = []
     try:
@@ -433,6 +585,8 @@ def main():
                 rows.append(dict(id=sample["id"], dataset=sample["dataset"], reason=str(error), comparison=None))
             if args.lab:
                 rows[-1]["draftDiagnostic"] = draft_diagnostic(db, rows[-1], sample, previews[sample["id"]])
+        if args.lab:
+            product = product_report(db, args, requested, originals, previews)
     finally:
         db.close()
     measured = sum("measurement" in r for r in rows)
@@ -442,7 +596,7 @@ def main():
                   requested=len(rows), measured=measured, matched=compared,
                   datasets={d: statistics(rows, d) for d in ("calibration", "holdout")}, samples=rows)
     if args.lab:
-        report.update(structuralCount=manifest["count"], pdfOffset=args.pdf_offset,
+        report.update(product=product, structuralCount=manifest["count"], pdfOffset=args.pdf_offset,
                       draftDiagnostics={d: lab_statistics(rows, d) for d in ("calibration", "holdout")})
     output = json.dumps(report, ensure_ascii=False, indent=2)
     if args.report:
@@ -453,6 +607,9 @@ def main():
     if args.lab and (measured != len(requested) or not all(
             group["comparableDrafts"] and group["completeDrafts"] == report["datasets"][name]["requested"]
             for name, group in report["draftDiagnostics"].items())):
+        raise SystemExit(1)
+    if args.lab and not all(group["measured"] == group["unique"] and group["comparable"]
+                            and not group["unstable"] for group in product["datasets"].values()):
         raise SystemExit(1)
     if not measured or (args.smoke and not rows[0]["measurement"]["matchedBodyChars"]):
         raise SystemExit(1)

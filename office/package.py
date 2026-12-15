@@ -34,7 +34,7 @@ def manifest(origin):
     require(re.fullmatch(r'\d+\.\d+\.\d+', VERSION), '版本号不正确')
     data = src.replace('%%VERSION%%', VERSION).replace('%%ORIGIN%%', endpoint(origin)).encode('utf-8')
     xml = ET.fromstring(data)
-    require(xml.findtext('{*}Permissions') == 'ReadAllDocument' and
+    require(xml.findtext('{*}Permissions') == 'ReadWriteDocument' and
             xml.find('.//{*}Host').get('Name') == 'Document' and
             xml.find('.//{*}SourceLocation').get('DefaultValue') == endpoint(origin) + '/taskpane.html',
             '请检查 Word 清单权限与任务窗格地址')

@@ -1,7 +1,7 @@
 // A proof is private to this one dialog. An export becomes a filing only
 // through the same native save/readback acknowledgement as a regular Word.
 const proofCenter=(()=>{
- let panel,opener,pass=0,busy=false,current=null;
+ let panel,opener,pass=0,busy=false,current=null,imageURL='',drawing=false;
  const bridge=()=>window.webkit?.messageHandlers?.layoutProof;
  const open=()=>!!panel?.hasAttribute('open');
  const invalidated='校验期间文稿已修改或切换，旧结果已舍弃。请重新核对。';
@@ -25,7 +25,16 @@ const proofCenter=(()=>{
  function check(s,id){
   if(!open()||pass!==id||!unchanged(s))throw Error(invalidated);
  }
+ function release(viewID){
+  if(viewID)bridge()?.postMessage({op:'release',id:viewID}).catch(()=>{});
+ }
+ function hideImage(){
+  if(imageURL)URL.revokeObjectURL(imageURL);
+  imageURL='';$('proofImage').removeAttribute('src');$('proofViewer').hidden=true;
+ }
  function clear(){
+  release(current?.viewID);
+  hideImage();
   current=null;
   $('proofResult').replaceChildren();
   $('proofSaves').hidden=true;
@@ -54,7 +63,11 @@ const proofCenter=(()=>{
     '<button type="button" id="proofPdf">核对 PDF</button>'+
     '<button type="button" id="proofJson">导入校验报告</button>'+
     '<input id="proofInput" type="file" hidden></div>'+
-   '<p id="proofNote" class="hint"></p><div id="proofResult"></div>'+
+   '<p id="proofNote" class="hint"></p>'+
+   '<section id="proofViewer" hidden aria-label="PDF 实际页面"><div class="proofControls">'+
+    '<button id="proofPrevious" type="button">上一页</button><b id="proofPosition"></b>'+
+    '<button id="proofNext" type="button">下一页</button><button type="button" class="link" id="proofBack">返回差异</button></div>'+
+    '<div class="proofCanvas"><img id="proofImage" alt="实际成品页面"></div></section><div id="proofResult"></div>'+
    '<div id="proofSaves" class="proofBar" hidden>'+
     '<button id="proofTrial" type="button">试排一次</button>'+
     '<button id="proofSavePdf" type="button" class="primary">保存这份 PDF</button>'+
@@ -71,6 +84,12 @@ const proofCenter=(()=>{
   $('proofSaveDoc').onclick=()=>save('Word');
   $('proofSaveJson').onclick=()=>save('JSON');
   $('proofClose').onclick=close;
+  $('proofPrevious').onclick=()=>pageImage(current.number-1);
+  $('proofNext').onclick=()=>pageImage(current.number+1);
+  $('proofBack').onclick=()=>{
+   const button=current?.opener;
+   hideImage();button?.focus();
+  };
   panel.addEventListener('cancel',e=>{e.preventDefault();close()});
   window.addEventListener('pagehide',close);
   window.addEventListener('keydown',event=>{
@@ -111,6 +130,35 @@ const proofCenter=(()=>{
   panel.querySelector('.proofScroll').scrollTop=0;
   $(native?'proofWord':'proofJson').focus();
  }
+ async function pageImage(number,button){
+  if(drawing||!current?.viewID||number<1||number>current.result.total)return;
+  const v=current,id=pass;
+  drawing=true;
+  if(button)v.opener=button;
+  try{
+   check(v.s,id);
+   const reply=await bridge().postMessage({op:'page',id:v.viewID,number});
+   if(!/^[a-f0-9-]{36}$/i.test(reply?.token))throw Error();
+   const response=await fetch('letterfile://local/preview/'+reply.token,{credentials:'omit'});
+   if(!response.ok)throw Error();
+   const png=await response.blob();
+   check(v.s,id);
+   if(v!==current||png.type!=='image/png'||!png.size)throw Error();
+   hideImage();
+   imageURL=URL.createObjectURL(png);v.number=number;
+   $('proofImage').src=imageURL;$('proofImage').alt='实际成品第 '+number+' 页';
+   $('proofPosition').textContent='PDF 第 '+number+' / '+v.result.total+' 页';
+   $('proofPrevious').disabled=number===1;
+   $('proofNext').disabled=number===v.result.total;
+   $('proofViewer').hidden=false;
+   $('proofBack').focus();$('proofViewer').scrollIntoView({block:'start'});
+  }catch(e){
+   if(open()&&id===pass){
+    if(!unchanged(v.s)){clear();status(invalidated,'error')}
+    else status('无法显示此页。成品预览在闲置五分钟后释放，请重新校验。','warn');
+   }
+  }finally{drawing=false}
+ }
  function details(parent,r,name){
   const el=node('details',''),flags=[];
   if(!r.same)flags.push('文字或分页有差异');else if(r.empty)flags.push('文字不足');
@@ -132,6 +180,10 @@ const proofCenter=(()=>{
   if(r.font?.alternate)info('成品字体',r.font.names.join('、'));
   if(r.breaks&&!line)info('正文换行',r.breaks.expected+' 行相符');
   if(r.footer==='ok')info('页码','页底文字相符');
+  if(current?.viewID&&r.actual){
+   const b=node('button','查看成品第 '+r.page+' 页');
+   b.className='link';b.type='button';b.onclick=()=>pageImage(r.page,b);el.append(b);
+  }
   parent.append(el);return el;
  }
  function paint(value){
@@ -186,21 +238,25 @@ const proofCenter=(()=>{
   if(input.size>128*1024*1024)throw Error('本次文件超过 128 MiB，请分段核对。');
   const response=await streamNative(bridge(),input,{engine});
   if(response?.cancelled)throw Error('已取消，本次未生成校验结果。');
-  check(s,id);
+  const viewID=response?.viewID;
+  try{
+   check(s,id);
   const report=JSON.parse(response.report);
   if(report.engine!==({word:'Microsoft Word',wps:'WPS',pdf:'PDF'})[engine]||
      report.source!==(engine==='pdf'?'PDFKit':'local-pdf')||report.inputSHA256!==await filing.digest(input))
    throw Error('本次输入和实际排版的文件不一致，无法确认结果。');
   if(engine==='pdf'){
    if(report.inputSHA256!==report.pdfSHA256)throw Error('PDF 已发生变化。');
-   return {report};
+   return {report,viewID};
   }
   if(!/^[a-f0-9-]{36}$/i.test(response.token))throw Error('未获得可核验的成品。');
   const out=await fetch('letterfile://local/proof/'+response.token,{credentials:'omit'});
   if(!out.ok)throw Error('成品已过期，请重新核对。');
   const pdf=await out.blob();
   if(!pdf.size||await filing.digest(pdf)!==report.pdfSHA256)throw Error('PDF 与排版报告不一致，本次校验已作废。');
-  return {report,pdf};
+  check(s,id);
+  return {report,pdf,viewID};
+  }catch(e){release(viewID);throw e}
  }
  async function run(engine,file=null,prior=null){
   if(busy||!open()||!ready())return;
@@ -237,8 +293,10 @@ const proofCenter=(()=>{
    if(native)status('正在等待本机 '+(engine==='word'?'Word':'WPS')+' 完成排版…');
    const value=engine==='json'?{report:await readFile(file)}:await nativeResult(engine,doc||file,id,s);
    check(s,id);
-   const result=layoutCheck.compare(preview,value.report);
-   paint({...value,s,engine,m,doc,preview,result,trial});
+   try{
+    const result=layoutCheck.compare(preview,value.report);
+    paint({...value,s,engine,m,doc,preview,result,trial});
+   }catch(error){release(value.viewID);throw error}
   }catch(e){
    if(open()&&pass===id){
     clear();

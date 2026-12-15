@@ -321,7 +321,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         if !ok {script="filing.finishPDF(false);finishPDF(false)"}
         else if archiveFailed {
             script="filing.finishPDF(false);finishPDF(true);notify('PDF 已保存，未能确认归档。请保留文件并检查发文台账。')"
-        } else {script="finishPDF(true)"}
+        } else {script="finishPDF(true);notify('PDF 已保存并归档，可在发文台账中查看。')"}
         web.evaluateJavaScript(script,completionHandler:nil)
         exportingPDF=false
     }
@@ -370,12 +370,22 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     // Task.cancel() alone cannot resume a continuation when WebContent dies.
     // Finish the one outstanding request, ignoring a late reply after restart.
-    private func webPDF<T:Sendable>(_ start: (@escaping @MainActor @Sendable (Result<T,Error>)->Void)->Void)async throws->T {
+    private func webPDF<T:Sendable>(archiveTimeout:Bool=false,_ start: (@escaping @MainActor @Sendable (Result<T,Error>)->Void)->Void)async throws->T {
         try Task.checkCancellation()
         guard awaitingPDF==nil else {throw PDFRenderError.page}
         let id=UUID()
         return try await withCheckedThrowingContinuation { continuation in
             awaitingPDF=(id,{continuation.resume(throwing:CancellationError())})
+            if archiveTimeout {
+                // PDF is already on disk. A suspended storage request must not
+                // trap the editor in print mode or trigger a duplicate write.
+                DispatchQueue.main.asyncAfter(deadline:.now()+20){[weak self] in
+                    guard let self,self.awaitingPDF?.id==id else {return}
+                    let pending=self.awaitingPDF
+                    self.awaitingPDF=nil
+                    pending?.cancel()
+                }
+            }
             start { [weak self] result in
                 guard self?.awaitingPDF?.id==id else {return}
                 self?.awaitingPDF=nil
@@ -422,7 +432,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         return sha
     }
     private func pdfReply(_ text:String,_ args:[String:Any])async->Int? {
-        try? await webPDF { reply in
+        try? await webPDF(archiveTimeout:true) { reply in
             web.callAsyncJavaScript(text,arguments:args,in:nil,in:.page) { result in
                 reply(result.map {$0 as? Int})
             }

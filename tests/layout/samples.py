@@ -469,12 +469,64 @@ def review(folder, staged, start, count):
                 categories=dict(Counter(row["category"] for row in samples)), samples=samples)
 
 
+def original_index(folder, records, offset, staged=None):
+    """Keep one untouched exporter output per input. ZIP timestamps vary between calls."""
+    require(type(offset) is int and offset >= 0 and offset % 100 == 0
+            and len(records) in (1, 100, 1000) and offset+min(len(records), 100) <= len(records),
+            "原件范围须为一份单件或批内完整的 100 份窗口")
+    target = folder/"originals"
+    if staged is not None:
+        target.mkdir()
+    groups = {}
+    for row in records[offset:offset+100]:
+        key, sid = row["inputSha256"], row["id"]
+        require(key not in groups or groups[key]["dataset"] == row["dataset"], "同一草稿跨数据集")
+        if key not in groups:
+            groups[key] = dict(id=sid, file=sid+".docx", dataset=row["dataset"], inputSha256=key, variants=[])
+        group = groups[key]
+        group["variants"].append(sid)
+        path = target/group["file"]
+        if staged is not None and group["id"] == sid:
+            with path.open("xb") as dest:
+                dest.write((staged/sid/"letter.docx").read_bytes())
+        require(path.is_file() and not path.is_symlink(), "缺少普通原始 DOCX")
+        if staged is None and group["id"] != sid:
+            continue
+        source = staged/sid/"letter.docx" if staged is not None else path
+        digest = sha256()
+        with ZipFile(source) as z:
+            require(len(set(z.namelist())) == len(z.namelist()), "原件含重复部件")
+            for name in sorted(z.namelist()):
+                digest.update(name.encode()+b"\0"+sha256(z.read(name)).digest())
+            if group["id"] == sid:
+                doc = ET.fromstring(z.read("word/document.xml"))
+                draft = letter(row["variables"])
+                check_parts(z, doc, draft)
+                first = body_nodes(doc, draft)[0]
+                font = one(first, "w:pPr/w:rPr/w:rFonts")
+                group.update(sha256=sha256(path.read_bytes()).hexdigest(), partsSha256=digest.hexdigest(),
+                             requested=dict(font=font.attrib[W+"eastAsia"], latin=font.attrib[W+"ascii"]))
+        require(group["partsSha256"] == digest.hexdigest(), "同一草稿的导出内容不一致")
+    unique = list(groups.values())
+    require(len({item["partsSha256"] for item in unique}) == len(unique), "不同输入产生了重复原件")
+    require({p.name for p in target.glob("*.docx")} == {g["file"] for g in unique}, "原件目录与样本不符")
+    return dict(schema="letter-layout-originals/1", offset=offset, count=len(unique), originals=unique)
+
+
+def verify_originals(folder, records, offset):
+    index = original_index(folder, records, offset)
+    stored = json.loads((folder/"originals/index.json").read_text(encoding="utf-8"))
+    require(stored == index, "原件摘要或来源索引不一致")
+    return index["originals"]
+
+
 def main():
     parser = argparse.ArgumentParser(description="生成合成工作联系函并复核 OOXML")
     parser.add_argument("--out", type=Path, required=True, help="新的或空的输出目录，复核时指向原目录")
     parser.add_argument("--start", type=int, help="起始序号，从 1 开始")
     parser.add_argument("--count", type=int, help="本批数量，默认 100，本地仅 1")
     parser.add_argument("--verify", action="store_true", help="只复核清单及现有 DOCX")
+    parser.add_argument("--original-offset", type=int, help="额外保留该偏移开始的原始 DOCX，批内限 100 份")
     args = parser.parse_args()
     folder = args.out
     manifest = folder/"manifest.json"
@@ -485,9 +537,16 @@ def main():
         parser.error("每批 1 至 1000 份，序号 1 至 57000")
     if count != 1 and (os.getenv("GITHUB_ACTIONS") != "true" or os.getenv("RUNNER_ENVIRONMENT") != "github-hosted"):
         parser.error("批量生成与复核仅在 GitHub 托管运行器上执行。本机请指定 --count 1")
+    offset = args.original_offset
+    if offset is not None and (count not in (1, 100, 1000) or offset < 0 or offset % 100 or offset >= count):
+        parser.error("原件偏移应在指定范围内，按 100 递增")
     if args.verify:
         require(previous.get("count") == count and previous.get("start") == start, "复核范围与清单不一致")
         require(previous == review(folder, None, start, count), "文件 SHA、变量、结构或清单发生变化")
+        if offset is not None or (folder/"originals").exists():
+            if offset is None:
+                offset = json.loads((folder/"originals/index.json").read_text(encoding="utf-8"))["offset"]
+            verify_originals(folder, previous["samples"], offset)
     else:
         folder.mkdir(parents=True, exist_ok=True)
         require(not any(folder.iterdir()), "请使用空目录以免覆盖旧样本")
@@ -496,6 +555,11 @@ def main():
             subprocess.run(["node", "-e", NODE, tmp], cwd=ROOT, input=json.dumps(requests, ensure_ascii=False),
                            text=True, encoding="utf-8", check=True)
             result = review(folder, Path(tmp), start, count)
+            if offset is not None:
+                index = original_index(folder, result["samples"], offset, Path(tmp))
+                with (folder/"originals/index.json").open("x", encoding="utf-8") as stream:
+                    json.dump(index, stream, ensure_ascii=False, indent=2, sort_keys=True)
+                    stream.write("\n")
             with manifest.open("x", encoding="utf-8") as stream:
                 json.dump(result, stream, ensure_ascii=False, indent=2, sort_keys=True)
                 stream.write("\n")

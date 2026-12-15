@@ -161,6 +161,17 @@ private func verify(_ json:String,source:Data)throws {
             }};
             const result=await streamNative(bridge,new Blob([bytes],{type:'application/pdf'}),{engine:'pdf'});
             if(direct!==2||resume!==1||tail!==1||commits!==1||typeof result.report!=='string'||result.token)throw Error();
+            if(!result.viewID)throw Error('no temporary page viewer');
+            await reject(()=>wire.postMessage({op:'page',id:'not-current',number:1}));
+            await reject(()=>wire.postMessage({op:'page',id:result.viewID,number:3}));
+            const receipt=await wire.postMessage({op:'page',id:result.viewID,number:2});
+            const position='letterfile://local/preview/'+receipt.token;
+            const page=await send(position);
+            const image=new Uint8Array(await page.arrayBuffer());
+            if(!page.ok||image[0]!==137||image[1]!==80||image[2]!==78||image[3]!==71)throw Error('bad PNG');
+            await reject(()=>send(position));
+            await wire.postMessage({op:'release',id:result.viewID});
+            await reject(()=>wire.postMessage({op:'page',id:result.viewID,number:1}));
             return result.report;
             """#,arguments:["encoded":sample.base64EncodedString(),"limit":LayoutProof.limit],in:nil,in:.page){ result in
             do {

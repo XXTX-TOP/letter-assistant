@@ -2,9 +2,15 @@
 
 用本机 WPS 打开一份样稿，采集正文在当前字体、纸张和打印布局下的分页。采集器使用临时范围，不移动选区、不写回原稿、不联网。加载项不会自行安装，也不会注册启动项。
 
+## 部署边界
+
+发行包中的 `wps/` 是本地运行所需的文件目录。解压后仍需由支持离线加载项的 WPS 客户端按单位配置启用。按照[金山的发布部署说明](https://open.wps.cn/documents/app-integration-dev/wps365/client/wpsoffice/wps-integration-mode/wps-addin-development/wps-addin-development-instructions)，推荐的 `publish.xml` 模式在首次部署或更新时可能要访问发布站点和加载项压缩包。较早的 `jsplugins.xml` 模式从 12.1.0.16910 起受到限制。此工具包不提供发布站点或安装配置，也不会改写 WPS 的配置文件。
+
+当前入口只接受本机 `file:` 页面，启用后的采集和另存均在本机完成。在线调试服务或网页版 WPS 不适用于此入口。
+
 ## 使用
 
-1. 使用构建产物里的完整 WPS 目录。按本机允许的 [WPS 离线加载项部署方式](https://open.wps.cn/documents/app-integration-dev/wps365/client/wpsoffice/wps-integration-mode/wps-addin-development/wps-addin-development-instructions) 将它作为文字加载项启用。目录内应有 `ribbon.xml`、`main.js`、`taskpane.html`、`taskpane.css`、`taskpane.js`、`collector.js` 和构建时生成的 `rules.js`。入口 `index.html` 由 WPS 离线模式生成。只支持本地文件入口，单独用浏览器打开任务窗格无法访问文稿。
+1. 保持 `wps/` 目录完整，按本机允许的方式将其作为文字加载项启用。目录内应有 `ribbon.xml`、`main.js`、`taskpane.html`、`taskpane.css`、`taskpane.js`、`collector.js` 和构建时生成的 `rules.js`。入口 `index.html` 由 WPS 离线模式生成，单独用浏览器打开任务窗格无法访问文稿。
 2. 打开样稿，在「文书助手」选项卡中点击「核对实际分页」。展开「本机接口」查看可用项。[桌面端开发说明](https://open.wps.cn/documents/app-integration-dev/wps365/client/wpsoffice/wps-integration-mode/wps-client-dev-introduction) 和 [任务窗格接口](https://open.wps.cn/documents/app-integration-dev/wps365/client/wpsoffice/jsapi/addin-api/TaskPane/task-pane-overview) 不能保证每个 Mac 版本都已实现全部功能。需要以本机的检测和实际导出结果为准。
 3. 默认点击「采集当前文档」只会保留排版信息。段落识别和页边界核对会临时读取正文。若需在文书助手中逐页比对，先勾选「含正文，供助手逐页核对」。如需字符坐标，再指定起始字符与个数。一次最多 256 个字符，起点从 1 计。采集时暂停编辑，改动文字、字体或纸张后应重新采集。
 4. 填写文件名，再点击另存按钮并选择本机文件夹。每次只写入所选文件，取消选择会停止保存。同名或无法检查文件状态时停止，不会主动替换文件。WPS 提供的[文件接口](https://open.wps.cn/documents/app-integration-dev/wps365/client/wpsoffice/jsapi/addin-api/FileSystem/obj) 先检查再写入，请避免其他程序同时写同名文件。支持回读时会核对 JSON 或 XML 的内容。清除结果只清空窗格中的数据，磁盘文件仍保留。

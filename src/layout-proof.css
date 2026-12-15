@@ -32,3 +32,7 @@
 #layoutLab .proofHelp{margin-top:13px}
 #layoutLab [hidden]{display:none!important}
 @media print{#layoutLab,#layoutLab::backdrop{display:none!important}}
+#layoutLab #proofViewer{display:block;width:100%;padding-block:1px 14px;border-bottom:1px solid var(--line)}
+#layoutLab #proofBack{margin-left:auto}
+#layoutLab .proofCanvas{background:var(--desk);padding:12px;border-radius:8px}
+#layoutLab #proofImage{display:block;width:100%;height:auto;box-shadow:0 1px 4px #0002;margin:auto}

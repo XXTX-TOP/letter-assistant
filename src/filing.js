@@ -69,11 +69,20 @@ const filing=(()=>{
   }
   const worker=hasher;
   try{
-   const hex=await new Promise((ok,fail)=>{
-    worker.onmessage=e=>ok(e.data);worker.onerror=worker.onmessageerror=()=>fail(Error('校验任务未完成。'));
-    digestTimer=setTimeout(()=>fail(Error('校验超时，请检查磁盘。')),180000);
-    worker.postMessage(blob);
-   });
+   let hex='';
+   const chunk=1024*1024,size=blob.size;
+   for(let start=0;start<size;start+=chunk){
+    const end=Math.min(size,start+chunk),bytes=await blob.slice(start,end).arrayBuffer();
+    ensure(bytes.byteLength===end-start,'读取文件时发生变化，请重新选择原文件。');
+    const answer=await new Promise((ok,fail)=>{
+     worker.onmessage=e=>ok(e.data);worker.onerror=worker.onmessageerror=()=>fail(Error('校验任务未完成。'));
+     digestTimer=setTimeout(()=>fail(Error('校验超时，请检查磁盘。')),30000);
+     worker.postMessage({start,size,bytes},[bytes]);
+    });
+    clearTimeout(digestTimer);
+    if(end<size)ensure(answer===end,'校验分块位置不符，请重新选择原文件。');
+    else hex=answer;
+   }
    ensure(/^[0-9a-f]{64}$/.test(hex),'读取文件时发生变化，请重新选择原文件。');
    clearTimeout(digestTimer);digestTimer=setTimeout(stopHasher,15000);
    return hex;

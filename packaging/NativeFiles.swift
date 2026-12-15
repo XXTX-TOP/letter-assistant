@@ -181,6 +181,10 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
     private var active=false
     private var proof:LayoutProof?
     private var proofPDF:(String,Data)?
+    private var proofPages:(String,Data)?
+    private var pageImage:(String,Data)?
+    private var drawingPage=false
+    private var pageTimeout:Task<Void,Never>?
     private var expires:Task<Void,Never>?
     private var identifier=""
     private var name=""
@@ -228,6 +232,10 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
             receipt=nil
             send(pdf,"application/pdf")
             return
+        }
+        if request.httpMethod=="GET",let (token,png)=pageImage,
+           url.absoluteString=="letterfile://local/preview/"+token {
+            pageImage=nil;send(png,"image/png");return
         }
         if request.httpMethod=="GET",let (token,pdf)=proofPDF,
            url.absoluteString=="letterfile://local/proof/"+token {
@@ -283,9 +291,33 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
             panel.beginSheetModal(for:window){c.resume(returning:$0 == .OK ? panel.url:nil)}
         }
     }
+    private func forgetPages() {
+        pageTimeout?.cancel();pageTimeout=nil
+        proofPages=nil;pageImage=nil;proofPDF=nil
+    }
+    private func viewTimeout(_ id:String) {
+        pageTimeout?.cancel()
+        pageTimeout=Task { [weak self] in
+            try? await Task.sleep(nanoseconds:300_000_000_000)
+            if !Task.isCancelled,self?.proofPages?.0==id {self?.forgetPages()}
+        }
+    }
+    private func viewProof(_ args:[String:Any],release:Bool)async throws->[String:String] {
+        guard let id=args["id"] as? String,let (saved,data)=proofPages,id==saved else {throw LayoutProof.Failure.changed}
+        if release {forgetPages();return [:]}
+        guard let number=args["number"] as? Int,(1...250).contains(number),!drawingPage else {throw LayoutProof.Failure.invalid}
+        drawingPage=true;defer{drawingPage=false}
+        viewTimeout(id)
+        let png=try await Task.detached(priority:.userInitiated){try LayoutProof.thumbnail(data,number:number)}.value
+        guard proofPages?.0==id else {throw LayoutProof.Failure.changed}
+        let token=UUID().uuidString
+        pageImage=(token,png)
+        return ["token":token]
+    }
     private func beginProof(_ args:[String:Any],window:NSWindow)async throws->[String:Any] {
         guard let value=args["engine"] as? String,let engine=LayoutProof.Engine(rawValue:value),
               let size=args["size"] as? Int,size>4,size<=LayoutProof.limit else {throw LayoutProof.Failure.large}
+        forgetPages()
         active=true
         var root:URL?
         if engine == .wps {
@@ -301,7 +333,10 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
         // Retire the upload token before handing the staged file to Office.
         identifier=""
         let data=try await Task.detached(priority:.userInitiated){try session.run(expected:digest)}.value
-        var result=["report":data.report]
+        let viewID=UUID().uuidString
+        proofPages=(viewID,data.bytes)
+        viewTimeout(viewID)
+        var result=["report":data.report,"viewID":viewID]
         if let pdf=data.pdf {
             let token=UUID().uuidString
             proofPDF=(token,pdf)
@@ -321,6 +356,11 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
         }
         Task {
             let isProof=message.name=="layoutProof"
+            if isProof && (op=="page" || op=="release") {
+                do {replyHandler(try await viewProof(args,release:op=="release"),nil)}
+                catch {replyHandler(nil,"本页无法显示，或本次核对已过期。请重新校验。")}
+                return
+            }
             if isProof && op=="begin" {
                 guard !active else {replyHandler(nil,"正在保存或校验其他稿件，请稍后再试。");return}
                 do {replyHandler(try await beginProof(args,window:window),nil)}
