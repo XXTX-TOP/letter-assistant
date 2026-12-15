@@ -184,13 +184,39 @@ const filing=(()=>{
   el.textContent=error?'存档失败 '+error:'发文台账';
   el.title=error?'打开后可重试或取回未存档的文件':'本机留存的成品、发文与跟进记录';
  }
+ // Incoming blobs have already been hashed. Small objects can be restored
+ // directly at that same key. For larger originals, verify the persisted bytes
+ // before reusing them so a bad copy cannot poison a second, healthy export.
+ // Hash outside the write transaction and bound reads to one blob at a time.
+ async function reusable(pieces,store='payload',open=db){
+  const candidates=[...pieces].filter(([,b])=>b.size>=64*1024);
+  const good=new Set();
+  if(!candidates.length)return good;
+  const stored=await transaction([store],(s,next,done)=>{
+   const out=new Map();
+   for(const [key] of candidates)next(s(store).get(key),f=>{if(f)out.set(key,f)});
+   done(out);
+  },'readonly',open);
+  for(const [key,source] of candidates){
+   const old=stored.get(key);
+   if(old instanceof Blob&&old.size===source.size&&old.type===source.type&&await digest(old)===key)good.add(key);
+  }
+  return good;
+ }
+ function putVerified(store,next,pieces,reuse){
+  for(const [key,body] of pieces){
+   if(!reuse.has(key))store.put(body,key);
+   else next(store.getKey(key),found=>{if(found===undefined)store.put(body,key)});
+  }
+ }
  async function persist(bundle){
   const {meta,name,output,file,family,mode,id,stamp}=bundle;
   const {sha,draft,photos,pieces}=await pack(bundle);
+  const reuse=await reusable(pieces);
   const r={...meta,id,stamp,created:local(new Date(stamp)),mode,output,family,name,sha,bytes:file?.size||0,draft,photos,events:0};
   const saved=await transaction(stores,(s,next,done)=>{
    const rows=s('rows'),payload=s('payload');
-   for(const [key,blob] of pieces)next(payload.getKey(key),found=>{if(found===undefined)payload.add(blob,key)});
+   putVerified(payload,next,pieces,reuse);
    next(rows.index('family').getAll(family),versions=>{
     // Restoring one archived revision can leave deliberate gaps.
     r.version=versions.reduce((n,v)=>Math.max(n,v.version),0)+1;
@@ -344,7 +370,7 @@ const filing=(()=>{
   return commit({meta:clean,name:'',output:'历史补录',family:uuid()},null,'manual');
  }
  return {summary,history,read,checked,digest,photoDigest,draft,prepare,reset,resume,capture,saved,message,copyMessage,beginPDF,pdfData,receivePDF,finishPDF,manual,append,
-   transaction,snapshot,unpack,url,dbName,stores,updateSignal,failures,retry,flush:()=>serial,
+   transaction,snapshot,unpack,url,reusable,putVerified,dbName,stores,updateSignal,failures,retry,flush:()=>serial,
    get nativeSave(){return nativeSave()},
    get printing(){return !!activePDF},
    get printChanged(){return !!activePDF&&(activePDF.version!==revision||activePDF.stamp!==projectUI.stamp)},
