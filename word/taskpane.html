@@ -5,12 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>文书助手</title>
-<link rel="stylesheet" href="taskpane.css?v=47e54d442ae6">
+<link rel="stylesheet" href="taskpane.css?v=78e07ec48e07">
 <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
-<script defer src="rules.js?v=dc8f0859528f"></script>
+<script defer src="rules.js?v=feb1f16be102"></script>
 <script defer src="collector.js?v=2ece782dc937"></script>
-<script defer src="editing.js?v=1bf3f7c4d536"></script>
-<script defer src="commands.js?v=fa444ad16820"></script>
+<script defer src="inspect.js?v=5d9ec3575c53"></script>
+<script defer src="editing.js?v=d64b734c4ab7"></script>
+<script defer src="commands.js?v=6e7cff692e7d"></script>
 <script defer src="taskpane.js?v=dc52d054d381"></script>
 </head>
 <body>
@@ -58,6 +59,21 @@
  <p id="message" role="status" aria-live="polite"></p>
 </div>
 <p id="host">正在读取当前文档…</p>
+<section id="inspectPanel" hidden>
+ <h1>选区参数</h1>
+ <p id="inspectStatus" role="status" aria-live="polite">在文中选中文字，查看实际格式。</p>
+ <div id="inspectData" hidden>
+  <div id="inspectPages"></div>
+  <h2>文字</h2>
+  <dl id="inspectFont"></dl>
+  <h2>段落</h2>
+  <dl id="inspectPara"></dl>
+  <details id="markup"><summary>选区原始 OOXML</summary><pre id="inspectXML" tabindex="0"></pre></details>
+  <a id="inspectSave" hidden download="Word正文样式.json">导出正文样式</a>
+  <p id="styleStatus"></p>
+ </div>
+ <button id="inspectReload">重新读取选区</button>
+</section>
 <section class="fontCheck" id="fontPanel" hidden>
  <h1>字体检查</h1>
  <label><input id="fontAuto" type="checkbox" checked disabled> 在此窗格内自动检查字体</label>

@@ -1,41 +1,62 @@
 'use strict';
-// Ribbon commands target only a nonempty selection. Never change the typing
-// style at a caret. Complete every invocation, including read-only documents.
+// Generated bindings come from ribbon.json. Keep the three legacy commands
+// available to cached function files while a new manifest is being installed.
 (function(){
- const changes={
-  letterBold:font=>{font.bold=font.bold!==true},
-  letterRed:font=>{font.color='#C00000'},
-  letterUnderline:font=>{font.underline=font.underline==='Single'?'None':'Single'}
+ const bindings=window.letterRibbon||{
+  letterBold:['bold'],letterRed:['red'],letterUnderline:['underline']
  };
- for(const [name,change] of Object.entries(changes)){
-  const command=async event=>{
-   try{
-    await Word.run(async ctx=>{
-     const selection=ctx.document.getSelection();
-     selection.load('text');selection.font.load('bold,underline');
-     await ctx.sync();
-     if(!selection.text.trim())return;
-     change(selection.font);
-     await ctx.sync();
-    });
-   }catch(_){console.warn('当前选区无法更改格式。')}
-   finally{event.completed()}
-  };
-  window[name]=command;
-  if(window.Office?.actions?.associate)Office.actions.associate(name,command);
+ const textActions=new Set(['bold','red','underline','face','size','color']);
+ async function format(op,arg){
+  await Word.run(async ctx=>{
+   const sel=ctx.document.getSelection();
+   sel.load('text');
+   if(textActions.has(op)){
+    const f=sel.font;
+    f.load('bold,underline');await ctx.sync();
+    if(!sel.text.trim())return;
+    if(op==='bold')f.bold=f.bold!==true;
+    if(op==='red'||op==='color')f.color=op==='red'?'#C00000':arg;
+    if(op==='underline')f.underline=f.underline==='Single'?'None':'Single';
+    if(op==='face')f.name=arg;
+    if(op==='size')f.size=arg;
+   }else{
+    const ps=sel.paragraphs;
+    ps.load('items/font/size');await ctx.sync();
+    if(!sel.text.trim()||ps.items.length>500)return;
+    const rules=letterPrintRules.letter;
+    for(const p of ps.items){
+     if(op==='align')p.alignment=arg;
+     if(op==='spacing')p.lineSpacing=arg;
+     if(op==='indent'){
+      const size=p.font.size;
+      p.firstLineIndent=arg*(size>0&&size<=1638?size:rules.body.halfPoints/2);
+     }
+     if(op==='style'){
+      const normal=arg==='normal';
+      p.firstLineIndent=(normal?rules.body:rules.heading).firstLine/20;
+      p.lineSpacing=rules.body.line/20;p.spaceBefore=0;p.spaceAfter=0;
+      p.font.name=arg==='h1'?'黑体':arg==='h2'?'楷体_GB2312':rules.body.font;
+      p.font.size=rules.body.halfPoints/2;
+      p.font.bold=!normal;p.alignment='Justified';
+     }
+    }
+   }
+   await ctx.sync();
+  });
  }
- if(window.Office?.actions?.associate&&window.letterWordPane){
-  for(const view of ['templates','import','edit','selection','layout','fonts']){
-   const open=async event=>{
-    try{
+ for(const [name,[op,arg]] of Object.entries(bindings)){
+  const run=async event=>{
+   try{
+    if(op==='open'||op==='new'){
      await Office.onReady();
      await Office.addin.showAsTaskpane();
-     letterWordPane.open(view);
-    }catch(_){console.warn('无法显示文书助手。请在 Word 中重新打开加载项。')}
-    finally{event.completed()}
-   };
-   Office.actions.associate('letter_'+view,open);
-  }
+     letterWordPane.open(op==='new'?'new:'+arg:arg);
+    }else await format(op,arg);
+   }catch(_){console.warn('当前 Word 无法完成这项操作。')}
+   finally{event.completed()}
+  };
+  window[name]=run;
+  if(window.Office?.actions?.associate)Office.actions.associate(name,run);
  }
  if(window.Office?.onReady)Office.onReady(()=>{});
 })();

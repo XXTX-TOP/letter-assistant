@@ -489,7 +489,7 @@ globalThis.letterWordPane=(()=>{
  function switchTo(mode){
   const quick=mode.startsWith('new:')?mode.slice(4):'';
   const action=mode==='import'||quick?'templates':mode;
-  const key=['templates','edit','selection','layout','fonts'].includes(action)?action:'templates';
+  const key=['templates','edit','selection','inspect','layout','fonts'].includes(action)?action:'templates';
   if(view!==key){
    ++loadCatalog;
    if(view==='templates'){reset();source=null;id('file').value=''}
@@ -499,6 +499,8 @@ globalThis.letterWordPane=(()=>{
   const tools=['templates','edit','selection'].includes(key);
   id('host').hidden=id('layoutPanel').hidden=key!=='layout';
   id('fontPanel').hidden=key!=='fonts';
+  id('inspectPanel').hidden=key!=='inspect';
+  window.letterInspector?.setVisible(key==='inspect',loadEngine);
   id('workspace').hidden=!tools;
   for(const n of ['templates','edit','selection'])id(n+'Panel').hidden=key!==n;
   document.querySelector('footer').hidden=key==='edit';
@@ -581,6 +583,7 @@ globalThis.letterWordPane=(()=>{
    searchTimer=setTimeout(()=>{if(ticket===loadCatalog&&catalog)filter()},140);
   };
   window.addEventListener('pagehide',()=>{
+   window.letterInspector?.setVisible(false);
    closed=true;reset();++loadCatalog;clearTimeout(searchTimer);
    for(const link of links)link.detach();
    disconnect();releaseOriginals();
@@ -593,6 +596,7 @@ globalThis.letterWordPane=(()=>{
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate()});
   if(Office.addin?.onVisibilityModeChanged){
    Office.addin.onVisibilityModeChanged(event=>{
+    window.letterInspector?.setVisible(event.visibilityMode==='Taskpane'&&view==='inspect',loadEngine);
     if(event.visibilityMode!=='Taskpane')return;
     checkUpdate();
     if(!view)open('edit');
