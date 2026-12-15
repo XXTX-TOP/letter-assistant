@@ -253,11 +253,11 @@ globalThis.letterWordPane=(()=>{
     }
     const names=families.get(tag.slice(0,12));
     const letter=title==='正文'&&['主题','收文单位'].every(k=>names.has(k));
-    const send=async(value,force=false)=>{
+    const send=async value=>{
      const next=value||blank;
-     if(next===old&&!force)return;
+     if(next===old)return;
      const layout=letter?(await loadEngine()).letterBody(next):null;
-     if(layout&&!force&&layout.rows.join('\n')===old.replace(/\n$/,''))return;
+     if(layout&&layout.rows.join('\n')===old.replace(/\n$/,''))return;
      await Word.run(async ctx=>{
       const set=ctx.document.contentControls.getByTag(tag);
       set.load(fieldQuery);await ctx.sync();
@@ -277,20 +277,10 @@ globalThis.letterWordPane=(()=>{
       old=check[0].text;
      });
     };
-    const tracking=wire(input,send);fieldLinks.push(tracking);
+    fieldLinks.push(wire(input,send));
     if(letter){
      input.rows=7;
-     const format=document.createElement('button');format.className='formatBody';format.textContent='整理正文';
-     const hint=document.createElement('p');hint.textContent='每行一段，首行缩进两字。一级标题顶格。整理时使用联系函正文样式。';
-     format.onclick=()=>{
-      if(pending()||tracking.stopped)return tell('请先完成当前输入或重新读取 Word。',true);
-      format.disabled=true;
-      enqueue(async()=>{
-       try{await send(input.value,true);tell('已按联系函格式整理正文。')}
-       finally{format.disabled=false}
-      });
-     };
-     container.append(format,hint);
+     input.setAttribute('aria-description','每行一段，首行自动缩进两字，一级标题顶格。');
     }
    }
    fieldDoc=true;
