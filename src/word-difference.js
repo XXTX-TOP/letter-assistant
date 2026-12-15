@@ -17,10 +17,58 @@ async function wordDifference(before,after,cancelled){
   // Concatenate runs, but keep literal spaces, tabs and manual breaks.
   for(const n of p.getElementsByTagNameNS(w,'*')){
    if(n.localName==='t')t+=n.textContent;
+   if(n.localName==='sym'&&n.parentElement?.localName==='r'){
+    // Older Word checkboxes can be font-bound symbols, not text. Compare
+    // their declaration at the exact position, without guessing the glyph.
+    // NUL cannot occur in XML text. These tokens never leave the comparison.
+    const font=n.getAttributeNS(w,'font'),code=n.getAttributeNS(w,'char');
+    const valid=font?.trim()&&/^[0-9a-f]{4}$/i.test(code);
+    if(!valid)note('有符号的字体或字符编码不完整，请在 Word 中核对。');
+    t+='\u0000'+JSON.stringify([font,valid?code.toUpperCase():code])+'\u0000';
+   }
    if(n.localName==='tab'&&n.parentElement?.localName==='r')t+='\t';
-   if(n.localName==='br'||n.localName==='cr')t+='\n';
+   if(n.localName==='noBreakHyphen')t+='\u2011';
+   if(n.localName==='softHyphen')t+='\u00ad';
+   if(n.localName==='br'){
+    const type=n.getAttributeNS(w,'type');
+    t+=!type||type==='textWrapping'?'\n':'\u0000break:'+type+'\u0000';
+   }
+   if(n.localName==='cr')t+='\n';
   }
   return t;
+ }
+ // Direct declarations only. Do not treat a run split, an rsid or the order
+ // of XML attributes as a formatting change. Style definitions and fonts in
+ // the actual renderer still need an independent check.
+ const paragraphKeys=new Set(['pStyle','spacing','jc','ind','keepNext','keepLines','pageBreakBefore','widowControl','snapToGrid','textAlignment']);
+ const runKeys=new Set(['rStyle','rFonts','sz','szCs','b','bCs','i','iCs','u','strike','color','highlight','spacing','vertAlign','vanish']);
+ function properties(node,w,keys){
+  if(!node)return '';
+  const list=[];
+  for(const item of node.children){
+   if(item.namespaceURI!==w||!keys.has(item.localName))continue;
+   const values=Array.from(item.attributes).filter(a=>a.namespaceURI===w)
+    .map(a=>[a.localName,a.value]).sort();
+   list.push([item.localName,values]);
+  }
+  return list.length?JSON.stringify(list.sort()):'';
+ }
+ function marks(p,w){
+  const spans=[];
+  let offset=0;
+  for(const r of p.getElementsByTagNameNS(w,'r')){
+   let length=0;
+   for(const node of r.children){
+    if(node.namespaceURI!==w)continue;
+    if(node.localName==='t')length+=node.textContent.length;
+    else if(['sym','cr','br','tab','softHyphen','noBreakHyphen'].includes(node.localName))length++;
+   }
+   if(!length)continue;
+   const props=properties(direct(r,'rPr'),w,runKeys);
+   if(props!==(spans[spans.length-1]?.[1]||''))spans.push([offset,props]);
+   offset+=length;
+  }
+  return spans.length?JSON.stringify(spans):'';
  }
  function caption(next,w){
   if(!next||next.localName!=='p'||next.namespaceURI!==w||by(next,w,'drawing').length)return null;
@@ -81,7 +129,7 @@ async function wordDifference(before,after,cancelled){
     groups.push({index,images,label});
    }
   }
-  return {lines,groups,logos};
+  return {lines,groups,logos,paragraphs,w};
  }
  const left=await scan(before),right=await scan(after);
  check();
@@ -101,7 +149,34 @@ async function wordDifference(before,after,cancelled){
  if(a.length!==b.length){
   const range=n=>n===start?'无对应段':n===start+1?'第 '+n+' 段':'第 '+(start+1)+'–'+n+' 段';
   changed('文字范围',range(a.length-end)+' → '+range(b.length-end));
- }else for(let i=start;i<a.length-end;i++)if(a[i]!==b[i]&&!captions.has(i))changed('第 '+(i+1)+' 段','文字或换行不同');
+ }else for(let i=start;i<a.length-end;i++)if(a[i]!==b[i]&&!captions.has(i))changed('第 '+(i+1)+' 段','文字、符号或换行不同');
+ // Compare formatting only where the paragraph has the same content. A run
+ // inserted before a date must not make all subsequent text look restyled.
+ const joined=a.length===b.length;
+ for(let j=0;j<(joined?a.length:start+end);j++){
+  if(j%160===0){check();if(j)await new Promise(done=>setTimeout(done,0))}
+  const i=joined||j<start?j:a.length-end+j-start,k=joined||j<start?j:b.length-end+j-start;
+  if(a[i]===null||a[i]!==b[k])continue;
+  const p=left.paragraphs[i],q=right.paragraphs[k],at='第 '+(k+1)+' 段';
+  if(properties(direct(p,'pPr'),left.w,paragraphKeys)!==properties(direct(q,'pPr'),right.w,paragraphKeys))
+   changed(at,'段落样式、缩进、间距或分页设置变化');
+  if(marks(p,left.w)!==marks(q,right.w))changed(at,'文字格式或字体声明变化');
+ }
+ if(before.sections&&after.sections){
+  const one=before.sections,two=after.sections;
+  for(let i=0;i<Math.max(one.length,two.length);i++){
+   const p=one[i],q=two[i],at='第 '+(i+1)+' 节';
+   if(!p||!q)changed(at,p?'当前稿缺少对应节':'原稿缺少对应节');
+   else{
+    const labels={w:'纸宽',h:'纸高',l:'左边距',r:'右边距',t:'上边距',b:'下边距',header:'页眉距边界',footer:'页脚距边界'};
+    const diffs=Object.keys(labels).filter(key=>p.box[key]!==q.box[key]).map(key=>labels[key]);
+    const old=new Map(p.rows.map(row=>[row.label,row.value]));
+    for(const row of q.rows)if(old.get(row.label)!==row.value)diffs.push(row.label);
+    if(diffs.length)changed(at,diffs.join('、')+'变化');
+   }
+  }
+  if(!one.length||!two.length)note('分节设置未完整读取，请核对纸张和页边距。');
+ }
  function pictures(x,y,label){
   for(let i=0;i<Math.max(x.length,y.length);i++){
    const item=label+'第 '+(i+1)+' 张',p=x[i],q=y[i];

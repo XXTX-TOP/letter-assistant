@@ -306,7 +306,7 @@ const wordAudit=(()=>{
   // Lazy comparison never adds any text or hashes to the downloadable evidence.
   const result={evidence,sections,notes:[...notes],fonts:[...fontNames],themes:[...themeNames],first,source};
   if(body&&W.includes(body.namespaceURI)&&body.localName==='document'&&!stopped)
-   snapshots.set(result,{doc:mainDoc,w:body.namespaceURI,A,R,state,raster:pkg.raster,resolve:id=>{
+   snapshots.set(result,{doc:mainDoc,w:body.namespaceURI,A,R,state,sections,raster:pkg.raster,resolve:id=>{
     const path=target(main,id,'image');
     return path&&/^image\/(?:png|jpe?g)$/i.test(mime(path))?path:'';
    }});

@@ -120,7 +120,7 @@ function wordAuditView(root,{current,caption,save,waiting}={}){
     if(d.rows.length)report.append(pairs(d.rows));
     if(d.changes>d.rows.length)report.append(hint('只列出前 '+d.rows.length+' 项。'));
     for(const message of d.warnings)report.append(hint(message));
-    report.append(hint('按位置比较正文文字、换行、PNG 和 JPEG 原始字节、显示尺寸及可识别的相邻图注。增删可能引起后续位置变化。请另核样式、分页、页眉页脚与实际图像。'));
+    report.append(hint('比较正文、符号勾选框、换行、分节设置、内嵌 PNG 和 JPEG 及相邻图注。仅在同文段落比较常用直接格式。段落增删可能影响定位。请另核继承样式、页眉页脚内容、实际字体、图像和分页。'));
    }catch{
     if(!cancelled())report.textContent='无法完成比对。请确认两份文件均为 64 MiB 以内的普通 DOCX，正文不超过 12000 段、300 处图形。';
    }finally{if(!cancelled())pick.disabled=false}

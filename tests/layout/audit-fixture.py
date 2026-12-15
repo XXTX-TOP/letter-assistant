@@ -104,17 +104,30 @@ def make(mode):
         put('word/settings.xml', '<!DOCTYPE bogus><bad/>' if mode == 'partial' else
             f'<w:settings xmlns:w="{w}"><w:trackRevisions/></w:settings>')
         text = '<w:p><w:r><w:t>private-body</w:t></w:r></w:p>' * 18
+        if mode.startswith('pair'):
+            checked, blank = ('F0A3', 'F0FE') if mode == 'pair-urgent' else ('F0FE', 'F0A3')
+            if mode == 'pair-same':
+                checked = checked.lower()
+            text = (f'<w:p><w:r><w:sym w:font="private-face" w:char="{checked}"/><w:t>普通</w:t>'
+                    f'<w:sym w:font="private-face" w:char="{blank}"/><w:t>加急</w:t></w:r></w:p>'
+                    + text.split('</w:p>', 1)[1])
+            if mode == 'pair-format':
+                text = text.replace('<w:p><w:r><w:t>private-body', '<w:p><w:pPr><w:ind w:firstLineChars="0"/></w:pPr>'
+                                    '<w:r><w:rPr><w:b/><w:color w:val="FF0000"/></w:rPr><w:t>private-body', 1)
+            if mode == 'pair-same':
+                text = text.replace('private-body', 'private-</w:t></w:r><w:r><w:t>body', 1)
+        footer = 709 if mode == 'pair-format' else 510
         put('word/document.xml', f'<w:document xmlns:w="{w}" xmlns:r="{r}" xmlns:a="{a}" xmlns:o="urn:schemas-microsoft-com:office:office" '
             'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:v="urn:schemas-microsoft-com:vml" '
             'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" '
             'xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml">'
             f'<w:body>{text}{marks}{drawing}'
             '<w:sectPr><w:footerReference w:type="default" r:id="f"/>'
-            '<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="851" w:right="1531" w:bottom="709" w:left="1417" w:header="851" w:footer="510"/>'
+            f'<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="851" w:right="1531" w:bottom="709" w:left="1417" w:header="851" w:footer="{footer}"/>'
             '</w:sectPr></w:body></w:document>')
     return base64.b64encode(b.getvalue()).decode()
 
 
 if __name__ == '__main__':
     print(json.dumps({key: make(key) for key in ('clean', 'review', 'partial', 'legacy', 'compat', 'unknown', 'conflict',
-                                                'pair-before', 'pair-same', 'pair-swap')}))
+                                                'pair-before', 'pair-same', 'pair-swap', 'pair-urgent', 'pair-format')}))
