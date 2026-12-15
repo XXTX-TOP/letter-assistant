@@ -11,11 +11,11 @@ swiftc -parse-as-library -O -target "$(uname -m)-apple-macos11.0" \
 python3 packaging/font_payload.py "$base" --verify
 swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
   -D LETTER_TEST_FIXTURES -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
-  packaging/NativeFiles.swift tests/NativeFilesTest.swift -o "$base/WriteChecks"
+  packaging/NativeFiles.swift packaging/LayoutProof.swift tests/NativeFilesTest.swift -o "$base/WriteChecks"
 "$base/WriteChecks"
 swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
-  packaging/NativeFiles.swift tests/NativeTransferTest.swift -o "$base/TransferChecks"
+  packaging/NativeFiles.swift packaging/LayoutProof.swift tests/NativeTransferTest.swift -o "$base/TransferChecks"
 "$base/TransferChecks"
 swiftc -parse-as-library -O -target "$(uname -m)-apple-macos11.0" \
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" \
@@ -24,7 +24,7 @@ swiftc -parse-as-library -O -target "$(uname -m)-apple-macos11.0" \
 python3 tests/native.py "$base"
 swiftc -parse-as-library -O -target "$(uname -m)-apple-macos11.0" \
   -D LETTER_TEST_FIXTURES -module-cache-path "$base/cache" -framework Cocoa -framework WebKit \
-  "$base/main.swift" packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift packaging/NativePeer.swift packaging/VaultStore.swift packaging/NativeVault.swift -o "$base/NativeQA"
+  "$base/main.swift" packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift packaging/LayoutProof.swift packaging/NativePeer.swift packaging/VaultStore.swift packaging/NativeVault.swift -o "$base/NativeQA"
 node - "$base" <<'JS'
 const p=require('./src/project.js'),fs=require('fs'),path=require('path');
 const {kinds,codes}=require('./src/resident.js');

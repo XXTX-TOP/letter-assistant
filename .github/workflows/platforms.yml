@@ -91,6 +91,7 @@ jobs:
           osascript -e 'tell application id "com.xxtx.letter-assistant" to quit'
           bash tests/desktop.sh
           bash tests/native.sh
+          bash tests/layout/proof.sh
           swiftc -parse-as-library -target arm64-apple-macos11.0 -framework Cocoa -framework WebKit packaging/Updates.swift tests/UpdateTest.swift -o "$RUNNER_TEMP/update-qa"
           if [[ -f dist/LetterAssistant-Updates.json ]]; then
             "$RUNNER_TEMP/update-qa" dist/*-macOS-arm64.pkg --release
@@ -182,6 +183,7 @@ jobs:
           if pgrep -x LetterPeer; then echo 'Unexpected peer before opt-in'; exit 1; fi
           osascript -e 'tell application id "com.xxtx.letter-assistant" to quit'
           bash tests/native.sh
+          bash tests/layout/proof.sh
           swiftc -parse-as-library -target x86_64-apple-macos11.0 -framework Cocoa -framework WebKit packaging/Updates.swift tests/UpdateTest.swift -o "$RUNNER_TEMP/update-qa"
           if [[ -f dist/LetterAssistant-Updates.json ]]; then
             "$RUNNER_TEMP/update-qa" dist/*-macOS-x86_64.pkg --release

@@ -19,6 +19,8 @@ def names(version):
         "Dot.zip", "Native-Windows-x86-Setup.exe", "Native-Windows-x64-Setup.exe",
         "Native-Windows-arm64-Setup.exe", "Assessment.html",
     ]
+    if tuple(map(int, version.split("."))) >= (1, 6, 10):
+        packages.append("LayoutLab.zip")
     return [f"LetterAssistant-{version}-{s}" for s in packages] + ["LetterAssistant-Updates.json", "LICENSE.txt"]
 
 

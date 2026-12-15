@@ -7,7 +7,8 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "packaging"))
 from release_assets import SUMS, checksums, names, sha, verify_release
 
-version = "1.6.9"
+assert len(names("1.6.9")) == 14
+version = "1.6.10"
 with TemporaryDirectory() as tmp:
     root = Path(tmp)
     for name in names(version):
@@ -18,7 +19,7 @@ with TemporaryDirectory() as tmp:
     (root / SUMS).write_bytes(contents)
     assets = [{"name": n, "size": (root / n).stat().st_size, "digest": "sha256:" + sha(root / n),
                "state": "uploaded"} for n in names(version) + [SUMS]]
-    assert len(assets) == 15
+    assert len(assets) == 16 and any(a["name"].endswith("LayoutLab.zip") for a in assets)
     release = {"tagName": "v" + version, "assets": assets}
     verify_release(release, contents, version)
     for label in ("missing", "unexpected", "duplicate", "partial", "damaged", "stale", "extra-line", "wrong-tag"):
@@ -45,4 +46,4 @@ with TemporaryDirectory() as tmp:
         except ValueError:
             continue
         raise AssertionError(label)
-print("Release inventory checked with 15 files and 8 rejection cases")
+print("Release inventory checked with 16 files and 8 rejection cases")

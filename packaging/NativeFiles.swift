@@ -179,6 +179,8 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
     private let trustedPage:URL
     private let writer=NativeWriter()
     private var active=false
+    private var proof:LayoutProof?
+    private var proofPDF:(String,Data)?
     private var expires:Task<Void,Never>?
     private var identifier=""
     private var name=""
@@ -227,6 +229,10 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
             send(pdf,"application/pdf")
             return
         }
+        if request.httpMethod=="GET",let (token,pdf)=proofPDF,
+           url.absoluteString=="letterfile://local/proof/"+token {
+            proofPDF=nil;send(pdf,"application/pdf");return
+        }
         let id=identifier
         guard request.httpMethod=="POST",active,!id.isEmpty,let n=Int(url.lastPathComponent),n>=0,
               url.absoluteString=="letterfile://local/write/"+id+"/"+String(n),
@@ -250,7 +256,7 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
     }
     private func finished(){
         expires?.cancel();expires=nil
-        identifier="";name="";active=false
+        identifier="";name="";active=false;proof=nil
     }
     private func idle(_ id:String){
         expires?.cancel()
@@ -267,6 +273,46 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
             NativeSaveName(name).begin(panel,for:window){continuation.resume(returning:$0)}
         }
     }
+    private static func scratch(_ window:NSWindow)async->URL? {
+        let panel=NSOpenPanel()
+        panel.canChooseDirectories=true;panel.canChooseFiles=false
+        panel.allowsMultipleSelection=false;panel.prompt="使用此文件夹"
+        panel.directoryURL=FileManager.default.urls(for:.documentDirectory,in:.userDomainMask).first
+        panel.message="请选择 WPS 可读写的本地临时目录，避开同步盘。只在新建子目录中转换本次副本，核对后删除。"
+        return await withCheckedContinuation { c in
+            panel.beginSheetModal(for:window){c.resume(returning:$0 == .OK ? panel.url:nil)}
+        }
+    }
+    private func beginProof(_ args:[String:Any],window:NSWindow)async throws->[String:Any] {
+        guard let value=args["engine"] as? String,let engine=LayoutProof.Engine(rawValue:value),
+              let size=args["size"] as? Int,size>4,size<=LayoutProof.limit else {throw LayoutProof.Failure.large}
+        active=true
+        var root:URL?
+        if engine == .wps {
+            guard let dir=await Self.scratch(window) else{finished();return ["cancelled":true]}
+            root=dir
+        }
+        let trial=try LayoutProof(engine,workingRoot:root)
+        identifier=try await writer.begin(trial.input,count:size)
+        proof=trial;idle(identifier)
+        return ["id":identifier,"chunk":NativeWriter.maxChunk,"binary":true]
+    }
+    private func readProof(_ session:LayoutProof,_ digest:String)async throws->[String:Any] {
+        // Retire the upload token before handing the staged file to Office.
+        identifier=""
+        let data=try await Task.detached(priority:.userInitiated){try session.run(expected:digest)}.value
+        var result=["report":data.report]
+        if let pdf=data.pdf {
+            let token=UUID().uuidString
+            proofPDF=(token,pdf)
+            result["token"]=token
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds:30_000_000_000)
+                if self?.proofPDF?.0==token { self?.proofPDF=nil }
+            }
+        }
+        return result
+    }
     func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage,
                                replyHandler:@escaping @MainActor @Sendable (Any?,String?)->Void) {
         guard message.frameInfo.isMainFrame,acceptsPage(message.webView?.url),
@@ -274,6 +320,14 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
             replyHandler(nil,"Invalid source");return
         }
         Task {
+            let isProof=message.name=="layoutProof"
+            if isProof && op=="begin" {
+                guard !active else {replyHandler(nil,"正在保存或校验其他稿件，请稍后再试。");return}
+                do {replyHandler(try await beginProof(args,window:window),nil)}
+                catch let error as LayoutProof.Failure {finished();replyHandler(nil,error.rawValue)}
+                catch {finished();replyHandler(nil,"无法创建临时副本，请核对可用空间和目录权限。")}
+                return
+            }
             if op=="begin" {
                 guard !active,let filename=args["name"] as? String,filename==(filename as NSString).lastPathComponent,
                       filename.utf8.count<=255,!filename.hasPrefix("."),!filename.contains(":"),
@@ -293,7 +347,7 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
                 }catch {finished();replyHandler(nil,"无法在所选位置创建文件。")}
                 return
             }
-            guard active,let id=args["id"] as? String,!id.isEmpty,id==identifier else {
+            guard active,(proof != nil)==isProof,let id=args["id"] as? String,!id.isEmpty,id==identifier else {
                 replyHandler(nil,"当前保存任务已结束。");return
             }
             expires?.cancel()
@@ -308,13 +362,20 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
                     idle(id);replyHandler(n,nil)
                 case "commit":
                     let sha=try await writer.commit(id)
+                    if let trial=proof {
+                        let result=try await readProof(trial,sha)
+                        finished();replyHandler(result,nil);return
+                    }
                     let result=["sha":sha,"name":name];finished();replyHandler(result,nil)
                 case "cancel":
                     await writer.cancel(id);finished();replyHandler(true,nil)
                 default: throw NativeWriter.Failure.invalid
                 }
+            } catch let error as LayoutProof.Failure {
+                await writer.cancel(id);finished();replyHandler(nil,error.rawValue)
             } catch {
                 await writer.cancel(id);finished()
+                if isProof {replyHandler(nil,"未能读取办公软件生成的文件。请用该软件导出的 PDF 进行核对。");return}
                 replyHandler(nil,"保存中断，请检查可用空间和原文件状态，重新另存。")
             }
         }

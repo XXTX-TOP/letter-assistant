@@ -95,6 +95,7 @@ const assert=require('node:assert/strict');
   return out;
  },!!process.env.LETTER_BASELINE);
  result.endJsBytes=await heap();
+ result.pageEdit=await page.evaluate(require('./page-edit.cjs'));
  Object.assign(result,metrics);assert.equal(result.cycles.pages,1);
  console.log(JSON.stringify(result));
  if(!process.env.LETTER_BASELINE){

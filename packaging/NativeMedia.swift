@@ -11,14 +11,23 @@ import Metal
 // optional and only used for the preview. Never modify the source photograph.
 actor PhotoRenderer {
     private let allowGPU:Bool
-    private lazy var context:CIContext? = {
+    private var context:CIContext?
+    private func metal()->CIContext? {
+        if let context=context {return context}
         guard allowGPU,let device=MTLCreateSystemDefaultDevice() else {return nil}
-        return CIContext(mtlDevice:device,options:[.cacheIntermediates:false])
-    }()
+        context=CIContext(mtlDevice:device,options:[.cacheIntermediates:false])
+        return context
+    }
+    func trim(){context?.clearCaches();context=nil}
     init(allowGPU:Bool=true){ self.allowGPU=allowGPU }
     func thumbnail(_ encoded:String,png:Bool,compact:Bool=false) -> (String,String)? {
+        guard encoded.utf8.count<=28_000_000,let raw=Data(base64Encoded:encoded),
+              let (small,path)=thumbnail(raw,png:png,compact:compact) else {return nil}
+        return (small.base64EncodedString(),path)
+    }
+    func thumbnail(_ raw:Data,png:Bool,compact:Bool=false) -> (Data,String)? {
         autoreleasepool {
-            guard encoded.utf8.count<=28_000_000,let raw=Data(base64Encoded:encoded),
+            guard !Task.isCancelled,!raw.isEmpty,raw.count<=21_000_000,
                   let src=CGImageSourceCreateWithData(raw as CFData,[kCGImageSourceShouldCache:false] as CFDictionary),
                   let type=CGImageSourceGetType(src) as String?,type == (png ? "public.png" : "public.jpeg"),
                   let p=CGImageSourceCopyPropertiesAtIndex(src,0,nil) as? [CFString:Any],
@@ -34,7 +43,7 @@ actor PhotoRenderer {
             }
             var result:CGImage?
             var path="ImageIO"
-            if max(w,h)>side*2,let ci=context,let bounded=scaled(side*2) {
+            if max(w,h)>side*2,let ci=metal(),let bounded=scaled(side*2) {
                 let factor=CGFloat(side)/CGFloat(max(bounded.width,bounded.height))
                 let image=CIImage(cgImage:bounded).applyingFilter("CILanczosScaleTransform",
                     parameters:[kCIInputScaleKey:factor,kCIInputAspectRatioKey:1])
@@ -42,11 +51,11 @@ actor PhotoRenderer {
                 if result != nil {path="Metal"}
             }
             let output=NSMutableData()
-            guard let rendered=result ?? scaled(side),
+            guard !Task.isCancelled,let rendered=result ?? scaled(side),
                   let dst=CGImageDestinationCreateWithData(output,type as CFString,1,nil) else {return nil}
             CGImageDestinationAddImage(dst,rendered,[kCGImageDestinationLossyCompressionQuality:0.84] as CFDictionary)
             guard CGImageDestinationFinalize(dst) else {return nil}
-            return ((output as Data).base64EncodedString(),path)
+            return (output as Data,path)
         }
     }
 }
@@ -54,31 +63,72 @@ actor PhotoRenderer {
 // Only retain work until its last decoder call finishes. Never put private
 // photos in the persistent font cache. Each decoder owns its own lazy context.
 actor PhotoQueue {
-    typealias Job=Task<(String,String)?,Never>
-    private var slots:[(input:String,png:Bool,paired:Bool,job:Job)?]=[nil,nil]
+    typealias Job=Task<(Data,String)?,Never>
+    private var slots:[(input:Data,png:Bool,paired:Bool,job:Job)?]=[nil,nil]
     private let first=PhotoRenderer()
-    private lazy var second=PhotoRenderer()
+    private var second:PhotoRenderer?
     private let hardware=ProcessInfo.processInfo
     static func supportsPairs(cores:Int,memory:UInt64)->Bool {
         cores>=4 && memory>=16*1024*1024*1024
     }
     func request(_ input:String,png:Bool,compact:Bool)->Job? {
-        guard input.utf8.count<=28_000_000 else {return nil}
+        guard input.utf8.count<=28_000_000,let bytes=Data(base64Encoded:input) else {return nil}
+        return request(bytes,png:png,compact:compact)
+    }
+    func trim()async {
+        for case let item? in slots {item.job.cancel()}
+        await first.trim()
+        await second?.trim()
+    }
+    func request(_ input:Data,png:Bool,compact:Bool)->Job? {
+        guard !input.isEmpty,input.count<=21_000_000 else {return nil}
         for case let item? in slots where item.png==png && item.input==input {return item.job}
         guard let index=slots.firstIndex(where:{$0==nil}) else {return nil}
-        let paired=compact && !png && input.utf8.count<=5_592_408 &&
+        let paired=compact && !png && input.count<=4*1024*1024 &&
             Self.supportsPairs(cores:hardware.activeProcessorCount,memory:hardware.physicalMemory) &&
             hardware.thermalState == .nominal
         let previous=slots[1-index]
         let wait=paired && previous?.paired==true ? nil : previous?.job
-        let decoder=paired && index==1 ? second:first
+        if paired && index==1 && second==nil {second=PhotoRenderer()}
+        let decoder=paired && index==1 ? second ?? first:first
         let job=Job {
             defer {slots[index]=nil}
             if let wait {_=await wait.value}
+            guard !Task.isCancelled else {return nil}
             return await decoder.thumbnail(input,png:png,compact:paired)
         }
         slots[index]=(input,png,paired,job)
         return job
+    }
+}
+
+// Only a main-frame message can create this short-lived, write-only ticket.
+// Its final POST carries the thumbnail back to that request. Nothing is ever
+// addressable by GET and neither the original nor the preview touches disk.
+@MainActor
+final class PhotoUpload {
+    static let chunk=384*1024,maximum=9*1024*1024
+    static let prefix="letterfont://local/thumbnail/"
+    let id=UUID().uuidString
+    let size:Int,png:Bool,compact:Bool
+    weak var owner:WKWebView?
+    private var bytes=Data()
+    private(set) var index=0
+    var expiry:Task<Void,Never>?
+    init?(size:Int,png:Bool,compact:Bool,owner:WKWebView) {
+        guard size>0,size<=Self.maximum else {return nil}
+        self.size=size;self.png=png;self.owner=owner
+        self.compact=compact && !png && size<=4*1024*1024
+    }
+    func append(_ request:URLRequest,from view:WKWebView)throws->Data? {
+        guard owner===view,request.httpMethod=="POST",
+              request.url?.absoluteString==Self.prefix+id+"/"+String(index),
+              let part=request.httpBody,part.count==min(Self.chunk,size-bytes.count),!part.isEmpty
+        else {throw URLError(.badURL)}
+        if index==0 && size>Self.chunk {bytes.reserveCapacity(size)}
+        if size==part.count {bytes=part} else {bytes.append(part)}
+        index+=1
+        return bytes.count==size ? bytes:nil
     }
 }
 
@@ -87,23 +137,119 @@ final class NativeMedia:NSObject,WKURLSchemeHandler,WKScriptMessageHandlerWithRe
     let page:URL
     private var active=[ObjectIdentifier:Task<Void,Never>]()
     private let renderer=PhotoQueue()
-    init(_ page:URL){ self.page=page }
+    private var uploads=[String:PhotoUpload]()
+    private var decoding=0
+    private var paused=false
+    private let pressure=DispatchSource.makeMemoryPressureSource(eventMask:[.normal,.warning,.critical],queue:.main)
+    init(_ page:URL){
+        self.page=page.resolvingSymlinksInPath()
+        super.init()
+        pressure.setEventHandler { [weak self] in
+            guard let self=self else {return}
+            self.memoryPressure(!self.pressure.data.intersection([.warning,.critical]).isEmpty)
+        }
+        pressure.resume()
+    }
+    deinit {pressure.cancel()}
+    func memoryPressure(_ raised:Bool) {
+        paused=raised
+        guard raised else {return}
+        for item in uploads.values {item.expiry?.cancel()}
+        uploads.removeAll()
+        Self.faces.values.removeAllObjects()
+        Task {await renderer.trim()}
+    }
+    private func accepts(_ view:WKWebView)->Bool {
+        guard let url=view.url,url.isFileURL else {return false}
+        return url.resolvingSymlinksInPath()==page
+    }
+    private func retire(_ id:String) {
+        uploads.removeValue(forKey:id)?.expiry?.cancel()
+    }
     func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage,
                                replyHandler:@escaping @MainActor @Sendable (Any?,String?)->Void) {
-        guard message.frameInfo.isMainFrame,message.webView?.url?.resolvingSymlinksInPath()==page.resolvingSymlinksInPath(),
-              let args=message.body as? [String:Any],let raw=args["content"] as? String,let png=args["png"] as? Bool else {
+        guard message.frameInfo.isMainFrame,let view=message.webView,accepts(view),
+              let args=message.body as? [String:Any] else {
             replyHandler(nil,"Invalid thumbnail");return
         }
+        if args["op"] as? String=="cancel",let id=args["id"] as? String {
+            if uploads[id]?.owner===view {retire(id)}
+            replyHandler(true,nil);return
+        }
+        if paused {replyHandler(["paused":true],nil);return}
+        guard uploads.count+decoding<2,let png=args["png"] as? Bool else {
+            replyHandler(nil,"Thumbnail unavailable");return
+        }
         let compact=args["compact"] as? Bool ?? false
+        if args["op"] as? String=="begin" {
+            guard let size=args["size"] as? Int,
+                  let item=PhotoUpload(size:size,png:png,compact:compact,owner:view) else {
+                replyHandler(nil,"Invalid thumbnail size");return
+            }
+            let id=item.id
+            uploads[id]=item
+            item.expiry=Task { [weak self] in
+                try? await Task.sleep(nanoseconds:30_000_000_000)
+                if !Task.isCancelled {self?.retire(id)}
+            }
+            replyHandler(["id":id,"chunk":PhotoUpload.chunk],nil)
+            return
+        }
+        guard args["op"]==nil,let raw=args["content"] as? String else {
+            replyHandler(nil,"Invalid thumbnail");return
+        }
+        decoding+=1
         Task {
+            defer {decoding-=1}
             if let job=await renderer.request(raw,png:png,compact:compact),
                let (preview,backend)=await job.value {
-                replyHandler(["content":preview,"backend":backend],nil)
+                let text=await Task.detached(priority:.userInitiated){preview.base64EncodedString()}.value
+                guard accepts(view),!paused else {replyHandler(nil,"Thumbnail cancelled");return}
+                replyHandler(["content":text,"backend":backend],nil)
             } else {replyHandler(nil,"No thumbnail")}
+        }
+    }
+    private func receivePhoto(_ view:WKWebView,_ task:WKURLSchemeTask,_ url:URL) {
+        let id=url.deletingLastPathComponent().lastPathComponent
+        guard accepts(view),!paused,let item=uploads[id],item.owner===view else {
+            task.didFailWithError(URLError(.badURL));return
+        }
+        func send(_ data:Data,_ mime:String,_ backend:String="") {
+            let headers=["Access-Control-Allow-Origin":"null","Cache-Control":"no-store","Content-Type":mime,
+                         "Content-Length":String(data.count),"Access-Control-Expose-Headers":"X-Photo-Backend",
+                         "X-Photo-Backend":backend]
+            task.didReceive(HTTPURLResponse(url:url,statusCode:200,httpVersion:nil,headerFields:headers)!)
+            task.didReceive(data)
+            task.didFinish()
+        }
+        do {
+            guard let data=try item.append(task.request,from:view) else {
+                send(Data(String(item.index*PhotoUpload.chunk).utf8),"text/plain")
+                return
+            }
+            // Retire before suspending, so a lost final reply cannot be replayed.
+            retire(id)
+            decoding+=1
+            let key=ObjectIdentifier(task as AnyObject)
+            active[key]=Task { @MainActor in
+                defer {decoding-=1}
+                let job=await renderer.request(data,png:item.png,compact:item.compact)
+                let result=await job?.value
+                guard !Task.isCancelled,active.removeValue(forKey:key) != nil else {return}
+                guard accepts(view),!paused,let (preview,backend)=result else {
+                    task.didFailWithError(URLError(.cannotDecodeContentData));return
+                }
+                send(preview,item.png ? "image/png":"image/jpeg",backend)
+            }
+        }catch{
+            retire(id);task.didFailWithError(error)
         }
     }
     func webView(_ webView:WKWebView,start task:WKURLSchemeTask) {
         guard let url=task.request.url else {task.didFailWithError(URLError(.badURL));return}
+        if url.absoluteString.hasPrefix(PhotoUpload.prefix) {
+            receivePhoto(webView,task,url);return
+        }
         let key=ObjectIdentifier(task as AnyObject),page=self.page
         active[key]=Task { @MainActor [weak self] in
             let result=await Task.detached(priority:.userInitiated) {

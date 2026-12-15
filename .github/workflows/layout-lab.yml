@@ -1,0 +1,151 @@
+name: Synthetic layout laboratory
+run-name: 排版实验 · ${{ inputs.count }} 份结构检查 · 100 份 LibreOffice PDF
+on:
+  workflow_call:
+    inputs:
+      start:
+        type: string
+        default: '1'
+      count:
+        type: string
+        default: '100'
+      pdf_offset:
+        type: string
+        default: '0'
+  workflow_dispatch:
+    inputs:
+      start:
+        description: '首份编号，从 1 开始，末份不得超过 57000'
+        type: string
+        required: true
+        default: '1'
+      count:
+        description: '本批合成 DOCX 数量'
+        type: choice
+        options: ['100', '1000']
+        default: '100'
+        required: true
+      pdf_offset:
+        description: '批内 PDF 偏移，100 份批次请选 0'
+        type: choice
+        options: ['0', '100', '200', '300', '400', '500', '600', '700', '800', '900']
+        default: '0'
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: layout-lab-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  laboratory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FIRST: ${{ inputs.start }}
+      COUNT: ${{ inputs.count }}
+      OFFSET: ${{ inputs.pdf_offset }}
+    steps:
+      - name: Check hosted runner and batch limits before setup
+        run: |
+          python3 - <<'PY'
+          import os, re
+          if os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
+              raise SystemExit("仅限 GitHub 托管运行器")
+          first, count, offset = [os.environ[k] for k in ("FIRST", "COUNT", "OFFSET")]
+          if (not re.fullmatch("[1-9][0-9]{0,4}", first) or count not in ("100", "1000")
+              or not re.fullmatch("0|[1-9]00", offset) or int(first)+int(count)-1 > 57000
+              or int(offset)+100 > int(count)):
+              raise SystemExit("请检查编号、批量和 PDF 取样范围")
+          PY
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare the visual regression environment and offline preview
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install --no-install-recommends -y libreoffice-writer fonts-noto-cjk fontconfig python3-venv
+          python3 -m venv "$RUNNER_TEMP/lab-env"
+          "$RUNNER_TEMP/lab-env/bin/pip" install --only-binary=:all: pymupdf==1.26.5
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.55.0
+          python3 build.py
+          lab="$RUNNER_TEMP/layout-lab"
+          mkdir "$lab"
+          {
+            git rev-parse HEAD
+            node --version
+            python3 --version
+            google-chrome --version
+            soffice --version
+            sha256sum dist/LetterAssistant.html tests/layout/analyze.py tests/layout/samples.py
+            for face in 仿宋 仿宋_GB2312 宋体 黑体 楷体 'Times New Roman' Arial; do
+              printf '%s -> ' "$face"
+              fc-match -f '%{family}\n' "$face"
+              sha256sum "$(fc-match -f '%{file}' "$face")" | cut -d ' ' -f 1
+            done
+          } > "$lab/environment.txt"
+      - name: Generate and independently reopen all synthetic DOCX files
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          lab="$RUNNER_TEMP/layout-lab"
+          python3 tests/layout/samples.py --out "$lab/samples" --start "$FIRST" --count "$COUNT"
+          python3 tests/layout/samples.py --out "$lab/samples" --verify
+      - name: Render 100 PDFs, capture draft pages offline and collect measurements
+        timeout-minutes: 16
+        run: |
+          set -euo pipefail
+          lab="$RUNNER_TEMP/layout-lab"
+          "$RUNNER_TEMP/lab-env/bin/python" tests/layout/analyze.py \
+            --manifest "$lab/samples/manifest.json" --db "$lab/layout.sqlite" \
+            --pdf-dir "$lab/pdf" --engine libreoffice --version "$(soffice --version)" \
+            --lab --pdf-offset "$OFFSET" --report "$lab/results.json" > /dev/null
+      - name: Report structural, PDF, draft and holdout coverage separately
+        if: always()
+        run: |
+          set -euo pipefail
+          lab="$RUNNER_TEMP/layout-lab"
+          if [[ ! -f "$lab/results.json" ]]; then
+            echo "未生成完整采集报告，请核对失败步骤。已有文件只用于定位问题。" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cd "$lab"
+          python3 - <<'PY' | tee summary.md >> "$GITHUB_STEP_SUMMARY"
+          from collections import Counter
+          import json, os
+          from pathlib import Path
+          data = json.loads(Path("results.json").read_text())
+          manifest = json.loads(Path("samples/manifest.json").read_text())
+          print("# 合成工作联系函排版实验\n")
+          print(f"提交 {os.environ['GITHUB_SHA']}。从编号 {manifest['start']} 开始，已复读 {manifest['count']} 份 DOCX。")
+          print(f"本批偏移 {data['pdfOffset']}，已采集 {data['measured']}/{data['requested']} 份 LibreOffice PDF。")
+          print(f"同一文件的基准引擎配对数为 {data['matched']}。本工作流未启动 Word 或 WPS。\n")
+          print("| 数据集 | 选取 | PDF 采集 | 正文对齐 | 落款可核 | 跨页 | 尾部缺项 | 字体名待核 |")
+          print("|---|---:|---:|---:|---:|---:|---:|---:|")
+          for key, label in (("calibration", "校准"), ("holdout", "留出")):
+              d, p = data["datasets"][key], data["draftDiagnostics"][key]
+              print(f"| {label} | {d['requested']} | {d['measured']} | {p['exactPdfBodies']} | {d['signatureChecked']} | {d['signatureSplit']} | {p['missingTail']} | {p['fontWarnings']} |")
+          print("\n浏览器按原始草稿分页，实验 DOCX 另有格式变量。以下仅对照正文分页，不计入同文件跨宿主精度。\n")
+          for key, label in (("calibration", "校准"), ("holdout", "留出")):
+              p = data["draftDiagnostics"][key]
+              print(f"- {label}组有 {p['completeDrafts']} 份完整预览，涉及 {p['distinctInputs']} 种原始草稿，{p['comparableDrafts']} 份可对照，{p['equalPageCounts']} 份页数相同，{p['equalBodyPages']} 份逐页正文一致。")
+          hints = Counter(note for row in data["samples"] for note in row.get("measurement", {}).get("notes", []))
+          print("\n## 建议复查\n")
+          for note, count in hints.most_common(8):
+              print(f"- {note}。涉及 {count} 份。")
+          print("- 从 results.json 的首差页回查 PDF 与 draft-pages.json，再核对字体、行距、页边距和网格。空指标表示没有可比结果。")
+          print("- 先用校准集定位差异，冻结方案后再核对留出集。")
+          PY
+          find . -type f -print0 | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/layout-sums.txt"
+          mv "$RUNNER_TEMP/layout-sums.txt" SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layout-lab-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/layout-lab/
+          retention-days: 7
+          if-no-files-found: warn

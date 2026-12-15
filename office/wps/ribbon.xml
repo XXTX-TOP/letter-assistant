@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<customUI xmlns="http://schemas.microsoft.com/office/2006/01/customui" onLoad="OnAddInLoad">
+  <ribbon startFromScratch="false">
+    <tabs>
+      <tab id="LetterLayoutTab" label="文书助手">
+        <group id="LetterLayoutGroup" label="排版实验室">
+          <button id="LetterReadLayout" label="核对实际分页" onAction="OpenLetterLayout"
+                  screentip="只读采集当前文档的分页、段落和字符位置"/>
+        </group>
+      </tab>
+    </tabs>
+  </ribbon>
+</customUI>

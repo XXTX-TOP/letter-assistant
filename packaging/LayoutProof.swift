@@ -1,0 +1,214 @@
+import Foundation
+import AppKit
+import PDFKit
+import CryptoKit
+import Security
+
+// A disposable, native-only path. The web page can supply neither a filename
+// nor an executable. Never open an imported document or a user's active window.
+final class LayoutProof:Sendable {
+    enum Engine:String, Sendable {case word, wps, pdf}
+    enum Failure:String,Error {
+        case unavailable="没有找到受支持的本机办公软件。可改用该软件导出的 PDF 进行核对。"
+        case changed="临时稿发生变化，本次结果已舍弃。"
+        case timeout="本次排版超时。请检查办公软件的对话框，或手动导出 PDF 校验。"
+        case word="Word 未返回可核对的 PDF。请检查首次启动、自动化权限或文件访问提示。"
+        case wps="WPS 转换未完成。请确认本机 WPS 支持命令行导出，或手动选择 PDF。"
+        case denied="Word 自动化未获授权。可以在系统设置的隐私与安全性中管理，或改用 PDF。"
+        case invalid="无法读取完整页。请使用未加密的标准 PDF 或重新生成当前稿件。"
+        case large="单次支持 250 页、50 万个字符、128 MiB 以内的成品。请分段核对。"
+        case count="办公软件报告的页数和输出 PDF 不一致，请检查打印布局。"
+    }
+    struct Line:Codable {
+        let text:String, x:Double, y:Double, width:Double, height:Double
+        let fonts:[String]
+    }
+    struct Page:Codable {
+        let number:Int, width:Double, height:Double
+        let text:String, lines:[Line]
+    }
+    struct Report:Codable {
+        let format:String, engine:String, source:String, platform:String
+        let pageCount:Int, pages:[Page], version:String?, inputSHA256:String, pdfSHA256:String
+        let includesText:Bool
+    }
+    struct Result:Sendable {let report:String;let pdf:Data?}
+    static let limit=128*1024*1024
+    let engine:Engine
+    let input:URL
+    private let folder:URL
+    init(_ engine:Engine,workingRoot:URL?=nil)throws{
+        self.engine=engine
+        let dir=(workingRoot ?? FileManager.default.temporaryDirectory).resolvingSymlinksInPath()
+            .appendingPathComponent("letter-proof-"+UUID().uuidString+".noindex",isDirectory:true)
+        try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
+        folder=dir
+        input=dir.appendingPathComponent("LA-"+UUID().uuidString+(engine == .pdf ? ".pdf":".docx"))
+    }
+    deinit {try? FileManager.default.removeItem(at:folder)}
+    private static func digest(_ bytes:Data)->String {
+        SHA256.hash(data:bytes).map{String(format:"%02x",$0)}.joined()
+    }
+    private static func bytes(_ url:URL)throws->Data {
+        let v=try url.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey])
+        guard v.isRegularFile==true,v.isSymbolicLink != true,let size=v.fileSize,size>0 else {throw Failure.invalid}
+        guard size<=limit else {throw Failure.large}
+        let bytes=try Data(contentsOf:url)
+        guard bytes.count==size else {throw Failure.changed}
+        return bytes
+    }
+    // No script interpolation. Restrict open, export and close to the exact
+    // POSIX alias we created, even if a different window comes to the front.
+    private static let script="""
+    on run args
+      set dirRef to POSIX file (item 1 of args) as alias
+      set baseName to item 2 of args
+      set inputRef to POSIX file ((item 1 of args) & "/" & baseName) as alias
+      set originalPath to inputRef as text
+      set outPath to (dirRef as text) & "proof.pdf"
+      set ours to false
+      tell application id "com.microsoft.Word"
+        with timeout of 55 seconds
+          if exists document baseName then error "Duplicate"
+          try
+            open inputRef read only true add to recent files false confirm conversions false repair false
+            set d to document baseName
+            if (full name of d) as text is not originalPath then error "Unexpected path"
+            set ours to true
+            repaginate d
+            set n to compute statistics d statistic statistic pages
+            save as d file name outPath file format format PDF add to recent files false
+            if exists document baseName then
+              if ((full name of document baseName) as text) is originalPath then close document baseName saving no
+            end if
+            return n
+          on error messageText number errCode
+            if ours then
+              try
+                if ((full name of document baseName) as text) is originalPath then close document baseName saving no
+              end try
+            end if
+            error "Render failed" number errCode
+          end try
+        end timeout
+      end tell
+    end run
+    """
+    private static func signed(_ url:URL,team:String,identifier:String)->Bool {
+        var code:SecStaticCode?,requirement:SecRequirement?
+        // Store-signed binaries can carry Apple's issuing identity in the leaf.
+        // Read the verified TeamIdentifier from the signed CodeDirectory.
+        let rule="anchor apple generic and identifier \""+identifier+"\""
+        let flags=SecCSFlags(rawValue:0)
+        guard SecStaticCodeCreateWithPath(url as CFURL,flags,&code)==errSecSuccess,let code,
+              SecRequirementCreateWithString(rule as CFString,flags,&requirement)==errSecSuccess,let requirement else {return false}
+        var info:CFDictionary?
+        guard SecStaticCodeCheckValidity(code,SecCSFlags(rawValue:kSecCSDoNotValidateResources),requirement)==errSecSuccess,
+              SecCodeCopySigningInformation(code,SecCSFlags(rawValue:kSecCSSigningInformation),&info)==errSecSuccess,
+              let entry=info as? [String:Any] else {return false}
+        return entry[kSecCodeInfoTeamIdentifier as String] as? String == team
+    }
+    private func render(_ output:URL)throws->(Int?,String?) {
+        let app=URL(fileURLWithPath:engine == .word ? "/Applications/Microsoft Word.app":"/Applications/wpsoffice.app")
+        let proc=Process()
+        let failure:Failure=engine == .word ? .word:.wps
+        guard let bundle=Bundle(url:app) else {throw Failure.unavailable}
+        if engine == .word {
+            guard bundle.bundleIdentifier=="com.microsoft.Word",
+                  Self.signed(app,team:"UBF8T346G9",identifier:"com.microsoft.Word") else {throw Failure.unavailable}
+            proc.executableURL=URL(fileURLWithPath:"/usr/bin/osascript")
+            proc.arguments=["-e",Self.script,folder.path,input.lastPathComponent]
+        }else {
+            let exe=app.appendingPathComponent("Contents/MacOS/wpscli")
+            guard bundle.bundleIdentifier=="com.kingsoft.wpsoffice.mac",
+                  Self.signed(exe,team:"YK4WKE5WAM",identifier:"wpscli") else {throw Failure.unavailable}
+            proc.executableURL=exe
+            proc.arguments=["word2pdf",input.path,"-o",output.path]
+        }
+        // Never emit paths, document names or Office diagnostics to a log.
+        let log=folder.appendingPathComponent("reply")
+        guard FileManager.default.createFile(atPath:log.path,contents:nil,attributes:[.posixPermissions:0o600]) else {throw failure}
+        let handle=try FileHandle(forWritingTo:log)
+        defer {try? handle.close()}
+        proc.standardInput=FileHandle.nullDevice
+        proc.standardOutput=handle
+        proc.standardError=handle
+        let done=DispatchSemaphore(value:0)
+        proc.terminationHandler={_ in done.signal()}
+        do {try proc.run()}catch{throw failure}
+        if done.wait(timeout:.now()+70) == .timedOut {
+            if proc.isRunning {proc.terminate()}
+            throw Failure.timeout
+        }
+        let report=(try? String(contentsOf:log,encoding:.utf8)) ?? ""
+        guard proc.terminationStatus==0 else {
+            if engine == .word && report.contains("-1743"){throw Failure.denied}
+            throw failure
+        }
+        let pages=engine == .word ? Int(report.trimmingCharacters(in:.whitespacesAndNewlines)):nil
+        if engine == .word && pages==nil {throw Failure.word}
+        return (pages,bundle.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String)
+    }
+    static func extract(_ bytes:Data)throws->[Page]{
+        guard bytes.count<=limit,bytes.starts(with:Data("%PDF-".utf8)),
+              let pdf=PDFDocument(data:bytes),!pdf.isEncrypted,!pdf.isLocked,pdf.pageCount>0 else {throw Failure.invalid}
+        guard pdf.pageCount<=250 else {throw Failure.large}
+        var pages=[Page](),total=0,lineCount=0
+        for i in 0..<pdf.pageCount{
+            let page:Page=try autoreleasepool {
+                guard let page=pdf.page(at:i),page.rotation==0 else {throw Failure.invalid}
+                let bounds=page.bounds(for:.cropBox)
+                guard bounds.width>0,bounds.height>0 else {throw Failure.invalid}
+                let n=page.numberOfCharacters
+                total+=n
+                guard total<=500000 else {throw Failure.large}
+                var rows=[Line]()
+                if n>0,let selection=page.selection(for:NSRange(location:0,length:n)){
+                    for row in selection.selectionsByLine(){
+                        guard let s=row.string,!s.isEmpty else {continue}
+                        lineCount+=1
+                        guard lineCount<=30000 else {throw Failure.large}
+                        let r=row.bounds(for:page)
+                        guard !r.isNull,!r.isInfinite else {continue}
+                        let rich=row.attributedString
+                        var names=Set<String>()
+                        rich?.enumerateAttribute(.font,in:NSRange(location:0,length:rich?.length ?? 0),options:[]){font,_,_ in
+                            if let name=(font as? NSFont)?.fontName{names.insert(name)}
+                        }
+                        rows.append(Line(text:s,x:r.minX-bounds.minX,y:bounds.maxY-r.maxY,width:r.width,height:r.height,fonts:names.sorted()))
+                    }
+                }
+                return Page(number:i+1,width:bounds.width,height:bounds.height,text:page.string ?? "",lines:rows)
+            }
+            pages.append(page)
+        }
+        return pages
+    }
+    // Called on a detached task only. An input change or page-count mismatch
+    // invalidates the whole result. Nothing is ever registered as an outgoing file.
+    func run(expected:String)throws->Result {
+        let output=engine == .pdf ? input:folder.appendingPathComponent("proof.pdf")
+        let initial=try Self.bytes(input)
+        guard Self.digest(initial)==expected else {throw Failure.changed}
+        var count:Int?,version:String?
+        if engine != .pdf {
+            guard initial.starts(with:[0x50,0x4b,0x03,0x04]) else {throw Failure.invalid}
+            (count,version)=try render(output)
+            guard Self.digest(try Self.bytes(input))==expected else {throw Failure.changed}
+        }
+        let data=engine == .pdf ? initial:try Self.bytes(output)
+        let pages=try Self.extract(data)
+        let pdfDigest=Self.digest(data)
+        if engine == .pdf {
+            guard pdfDigest==expected,Self.digest(try Self.bytes(input))==expected else {throw Failure.changed}
+        }
+        if let count,count != pages.count{throw Failure.count}
+        let label=engine == .word ? "Microsoft Word":engine == .wps ? "WPS":"PDF"
+        let result=Report(format:"letter-layout/v1",engine:label,source:engine == .pdf ? "PDFKit":"local-pdf",
+                          platform:"macOS",pageCount:pages.count,pages:pages,version:version,
+                          inputSHA256:expected,pdfSHA256:pdfDigest,includesText:true)
+        let json=try JSONEncoder().encode(result)
+        guard json.count<=24*1024*1024,let report=String(data:json,encoding:.utf8) else {throw Failure.large}
+        return Result(report:report,pdf:engine == .pdf ? nil:data)
+    }
+}

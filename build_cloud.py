@@ -20,7 +20,7 @@ with ZipFile(target,"w",ZIP_DEFLATED) as out:
     out.write(root/"packaging/brand.png","assets/brand.png")
     for name in ("SKILL.md", "agents/openai.yaml", "scripts/render.cjs", "scripts/verify.py", "scripts/plain.py", "scripts/word_template.py", "scripts/preset.cjs"):
         out.write(root/skill/name, str(skill/name))
-    for name in ("src/engine.cjs", "src/paired-output.cjs", "src/layout.js", "src/font-library.js", "src/faces.json", "src/marks.js", "src/letter.js", "src/docx.js", "src/song-face.js", "src/logo.jpg", "src/footer.xml",
+    for name in ("src/engine.cjs", "src/paired-output.cjs", "src/layout.js", "src/print-rules.json", "src/font-library.js", "src/faces.json", "src/marks.js", "src/letter.js", "src/docx.js", "src/song-face.js", "src/logo.jpg", "src/footer.xml",
                  "src/catalog.js", "src/rectification.js", "src/maintenance.js", "src/request.js", "src/daily.js", "src/daily-ledger.js",
                  "src/contract-text.js", "src/contract.js", "src/contract-print.js", "src/resident.js", "src/interview.js", "src/assessment.js", "src/forms.js", "src/forms-layout.js", "src/project.js", "src/template-preset.js", "src/word-fields.json", "src/project-docx.js",
                  "src/assets/contract-service.jpg", "src/assets/contract-job.jpg", "src/assets/contract-watermark.jpg",

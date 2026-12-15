@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>文书助手 · WPS 排版采集</title>
+<link rel="stylesheet" href="taskpane.css">
+<script defer src="rules.js"></script>
+<script defer src="collector.js"></script>
+<script defer src="taskpane.js"></script>
+</head>
+<body>
+<main>
+<header>
+ <span>文书助手 / 排版实验室</span>
+ <h1>WPS 实际分页</h1>
+ <p id="host">正在检查 WPS 文字客户端…</p>
+ <details><summary>本机接口</summary><ul id="capabilities"></ul><button id="refresh">重新检测</button></details>
+</header>
+<section>
+ <label><input type="checkbox" id="include">含正文，供助手逐页核对</label>
+ <p>默认 JSON 只保存长度、位置和版式属性。开启后还会保存正文和所选样本的文字。</p>
+ <label><input type="checkbox" id="sample">采集指定范围的字符位置</label>
+ <div id="bounds" hidden>
+  <div class="fields">
+   <label for="start">起始字符<input type="number" id="start" min="1" step="1" value="1"></label>
+   <label for="count">采集个数<input type="number" id="count" min="1" max="256" step="1" value="32"></label>
+  </div>
+  <p>首字符编号为 1，每次最多 256 个。屏幕外坐标可能为空。</p>
+ </div>
+ <button id="read" disabled>采集当前文档</button>
+ <button id="stop" hidden>取消本次采集</button>
+ <p id="status" role="status" aria-live="polite">只读当前文档，不改变选区、正文和样式。</p>
+</section>
+<section id="results" hidden>
+ <div id="stats"></div>
+ <ul id="warnings"></ul>
+ <button id="json">另存排版 JSON</button>
+ <button id="clear">清除本次结果</button>
+</section>
+<section>
+ <h2>本机另存</h2>
+ <label class="base" for="name">文件名（不含扩展名）<input type="text" id="name" maxlength="100" autocomplete="off"></label>
+ <p>每次保存都要选择文件夹。同名文件会保留。</p>
+ <button id="pdf" disabled>导出当前文档的 PDF</button>
+ <details>
+  <summary>另存当前文档的 WordOpenXML</summary>
+  <p>原始 XML 可能含正文、图片、批注和文档属性。仅在确需检查底层格式时另存。</p>
+  <button id="xml" disabled>读取并另存完整 XML</button>
+ </details>
+ <p id="saved" role="status" aria-live="polite"></p>
+</section>
+<footer>采集和导出只在本机执行。请核对实际版面，采集结果不代表已审核或签发。</footer>
+</main>
+</body>
+</html>

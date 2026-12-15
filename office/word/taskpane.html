@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>文书助手 · Word 排版采集</title>
+<link rel="stylesheet" href="taskpane.css">
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<script defer src="rules.js"></script>
+<script defer src="collector.js"></script>
+<script defer src="taskpane.js"></script>
+</head>
+<body>
+<main>
+<header><span>文书助手 / 排版实验室</span><h1>Word 实际分页</h1></header>
+<p id="host">正在检测本机 Word 的排版接口…</p>
+<section>
+<label><input id="include" type="checkbox" disabled> JSON 含正文，供助手逐页核对</label>
+<p>默认只保留长度、段落位置和版式属性。逐页比较还需要 Word 支持读取实际分页。</p>
+<label><input id="pdf" type="checkbox" disabled> 同时获取 Word 生成的 PDF</label>
+<details>
+ <summary>原始 XML</summary>
+ <label><input id="xml" type="checkbox" disabled> 另提供原始 XML 下载</label>
+ <p>XML 可能含正文、图片、批注和文档属性。PDF 和 XML 独立于 JSON 的正文选项。</p>
+</details>
+<button id="read" disabled>采集当前文档</button>
+<button id="stop" hidden>取消本次采集</button>
+<p id="status" role="status" aria-live="polite">只读当前稿件，不改内容或样式。</p>
+</section>
+<section id="results" hidden>
+<div id="stats"></div>
+<h2>分页检查</h2><ol id="alerts"></ol>
+<div id="downloads"></div>
+<p id="compare" hidden>在文书助手中载入这份含正文的 JSON，可与当前稿件逐页比较。</p>
+<button id="clear">清除本次结果</button>
+</section>
+<footer>按需调用本机 Word。加载项需要联网加载微软组件。采集程序不上传文稿或报告。</footer>
+</main>
+</body></html>

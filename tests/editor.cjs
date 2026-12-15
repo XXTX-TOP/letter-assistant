@@ -49,7 +49,6 @@ const {execFileSync}=require('node:child_process');
    const long=Array.from({length:960},(_,i)=>i%97===0?'一、检查内容':i%51===0?'现场复核及跟进。'.repeat(55):
      i%5===0?'  相同段落🌿  \n':'第'+i+'项并请核实。').join('\n');
    const input=$('body'),sheets=$('sheets'),snapshot=()=>sheets.innerHTML;
-   restore({...data,body:long,closing:'特此函告。'});
    function edit(from,to,text){
     input.setRangeText(text,from,to,'end');render('body');
    }
@@ -62,6 +61,45 @@ const {execFileSync}=require('node:child_process');
     check(snapshot()===partial,label+' changed pages, offsets or footers');
     check(reviewLayout(model()).length===0,label+' review');
    }
+   // A short, unmarked line can be updated in isolation only after measuring
+   // it. Cache hits must refresh the recency of the exact formatted line.
+   const plain=Array.from({length:156},(_,i)=>i===96?'i'.repeat(70):'第'+i+'项现场复核。').join('\n');
+   restore({subject:'合成文稿',body:plain});
+   await document.fonts.ready;
+   const at=plain.indexOf('第83项')+4,oldNode=sheets.querySelector('[data-offset="'+(at-4)+'"]').firstChild;
+   const originalHTML=textMarks.html;
+   let calls=0;
+   try{
+    textMarks.html=(...args)=>{calls++;return originalHTML(...args)};
+    edit(at,at+1,'甲');
+   }finally{textMarks.html=originalHTML}
+   check(calls===1&&oldNode.isConnected&&oldNode.data[4]==='甲','one isolated paragraph expected');
+   for(let i=0;i<15;i++)edit(at,at+1,String.fromCharCode(0x5400+i));
+   const [hot,cold]=bodyPlan.recent.keys();
+   edit(at,at+1,'甲');
+   check([...bodyPlan.recent.keys()].at(-1)===hot,'cached height hit not refreshed');
+   edit(at,at+1,'乙');
+   check(bodyPlan.recent.size===16&&bodyPlan.recent.has(hot)&&!bodyPlan.recent.has(cold),'evicted a recently reused line');
+   compare('plain correction and cache reuse');
+   const narrow=plain.indexOf('i'.repeat(70));
+   edit(narrow,narrow+70,'宽'.repeat(70));compare('same UTF-16 length with a different measured height');
+   input.setRangeText('查',at+20,at+21);
+   edit(at,at+1,'核');compare('two paragraphs changed before render');
+   edit(at,at+2,'🌿');compare('same UTF-16 length with a new scalar count');
+   edit(at-4,at-3,' ');compare('new leading whitespace');
+   edit(at-5,at-4,'合');compare('replaced newline');
+   restore({subject:'合成文稿',body:plain});
+   formatUI.load({...getDraft(),marks:{body:[[at,at+1,1,'']]}},false);
+   edit(at,at+1,'甲');
+   check(sheets.querySelector('.para .markedBold')?.textContent==='甲','new style was ignored');
+   compare('marked correction');
+   restore({subject:'合成文稿',body:plain});
+   $('closing').value='特此函告。';$('attachment').value='复核清单';
+   edit(at,at+1,'乙');compare('changed closing and attachments');
+   restore({subject:'合成文稿',body:plain,blocks:[{kind:'point',trade:'示例',drawing:'',place:'',problem:'问题',advice:'请复核',pics:[]}]});
+   blocks[0].problem='更新后的问题';
+   edit(at,at+1,'丙');compare('changed issue table');
+   restore({...data,body:long,closing:'特此函告。'});
    const lastPage=bodyPlan.pp.at(-1),change=input.value.indexOf('检查内容');
    edit(change,change+2,'查验');
    check(bodyPlan.reusedFrom>0&&bodyPlan.pp.at(-1)===lastPage,'same-width edit repaginated end');

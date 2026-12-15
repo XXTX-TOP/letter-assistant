@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+ xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="TaskPaneApp">
+  <Id>78b37d2c-5f3b-4546-a8b8-d24cfdaa8523</Id>
+  <Version>%%VERSION%%.0</Version>
+  <ProviderName>熊世洁</ProviderName>
+  <DefaultLocale>zh-CN</DefaultLocale>
+  <DisplayName DefaultValue="文书助手 · 排版采集"/>
+  <Description DefaultValue="由您选择采集当前 Word 文档的段落、实际分页和版式，用于本机核对。"/>
+  <SupportUrl DefaultValue="https://github.com/XXTX-TOP/letter-assistant/tree/main/office/word"/>
+  <Hosts><Host Name="Document"/></Hosts>
+  <Requirements>
+    <Sets DefaultMinVersion="1.3"><Set Name="WordApi" MinVersion="1.3"/></Sets>
+  </Requirements>
+  <DefaultSettings><SourceLocation DefaultValue="%%ORIGIN%%/taskpane.html"/></DefaultSettings>
+  <Permissions>ReadAllDocument</Permissions>
+</OfficeApp>

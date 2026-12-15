@@ -1,0 +1,31 @@
+{
+  "schema": "letter-print/1",
+  "unit": "twip",
+  "page": {
+    "spring":   {"mode":"one",  "footerMode":"classic",  "l":1247, "r":1247, "header":720},
+    "august":   {"mode":"both", "footerMode":"high",     "l":1247, "r":1247, "header":851},
+    "november": {"mode":"both", "footerMode":"standard", "l":1417, "r":1531, "header":851}
+  },
+  "letter": {
+    "body": {"font":"仿宋_GB2312", "halfPoints":28, "line":520, "firstLine":560},
+    "heading": {"keepNext":true, "keepLines":true, "firstLine":0},
+    "sign": {"line":480, "before":520, "trialBefore":120, "keepLines":true},
+    "maxTrialCount":1
+  },
+  "paragraph": {
+    "widowControl":true, "kinsoku":true, "wordWrap":true, "overflowPunct":false,
+    "topLinePunct":false, "autoSpaceDE":false, "autoSpaceDN":false, "snapToGrid":false
+  },
+  "section": {"docGrid":"default", "compatibilityMode":15, "characterSpacingControl":"doNotCompress"},
+  "roles": {
+    "subject":"^主题[：:]",
+    "title":"^(?:工作联系函|.*(?:通知书|公告|通知|报告|纪要|请示|温馨提示))$",
+    "heading1":"^[一二三四五六七八九十百]+[、.．]",
+    "heading2":"^[（(][一二三四五六七八九十百]+[）)]",
+    "heading3":"^[0-9]{1,3}[、.．](?![0-9])",
+    "heading4":"^[（(][0-9]{1,3}[）)]",
+    "date":"^[0-9〇零一二三四五六七八九]{4}年[0-9一二三四五六七八九十]{1,3}月[0-9一二三四五六七八九十廿三]{1,3}日$",
+    "attachment":"^附件(?:[0-9一二三四五六七八九十]+)?[：:]",
+    "signature":"(?:公司|分公司|管理处|办公室|服务中心|事业部|项目部|工程部)$"
+  }
+}

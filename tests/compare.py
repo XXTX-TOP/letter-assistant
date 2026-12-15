@@ -34,5 +34,18 @@ for k in ['one','three','ten','hundred','photos','singleParagraph']:
     print('-',k,'同步排版 P95',median(x[k]['syncRenderMs']['p95'] for x in new),'ms')
 print('- 连续 100 份内存 Word',median(x['batch']['ms'] for x in new),'ms')
 print('- 1000 次草稿开关',median(x['cycles']['ms'] for x in new),'ms')
+for label, key in [('100 页第 80 页输入事件 P95', 'dispatched'), ('第 80 页同步排版 P95', 'render'),
+                   ('第 80 页输入到预览回调 P95', 'eventToPreview')]:
+    a,b=(median(row['pageEdit'][key]['p95'] for row in data) for data in (old,new))
+    print(f'- {label}，稳定版 {a:g} ms，本次 {b:g} ms')
+for label, key in [('重新格式化的段落', 'formatted'), ('复用页', 'retained'), ('正文节点改动', 'mutations'), ('重测段落', 'measures')]:
+    a,b=(median(row['pageEdit'][key] for row in data) for data in (old,new))
+    print(f'- 第 80 页等长替换，{label}，稳定版 {a:g}，本次 {b:g}')
+for row in new:
+    p = row['pageEdit']
+    if not (p['pages']==p['retained']==100 and p['mutations']==p['formatted']==1 and p['measures']<=1
+            and p['fullComparisons']==3 and p['eventToPreview']['p95']<=100):
+        failed.append('第 80 页局部重排或事件延迟')
+print('- 预览回调为浏览器帧内的应用测量，未计入屏幕扫描输出。')
 if failed:
     sys.exit('超过阈值，请复测 '+', '.join(failed))

@@ -140,7 +140,12 @@ const rels=rs=>xml+'<Relationships xmlns="http://schemas.openxmlformats.org/pack
 function font(name,size,extra=''){
  return `<w:rPr><w:rFonts w:ascii="${name}" w:hAnsi="${name}" w:eastAsia="${name}" w:cs="${name}" w:hint="eastAsia"/>${extra.includes('b')?'<w:b/>':''}<w:color w:val="000000"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/>${extra.includes('u')?'<w:u w:val="single"/>':''}<w:lang w:val="en-US" w:eastAsia="zh-CN"/></w:rPr>`;
 }
-const fbody=font('仿宋_GB2312',28),ftable=font('宋体',21),fissue=font('仿宋_GB2312',24);
+const printRules=(typeof module!=='undefined'?require('./layout.js'):northLayout).rules;
+const {letter,section}=printRules;
+const toggle=name=>printRules.paragraph[name]?'<w:'+name+'/>':'<w:'+name+' w:val="0"/>';
+const widow=toggle('widowControl');
+const wrapRules=['kinsoku','wordWrap','overflowPunct','topLinePunct','autoSpaceDE','autoSpaceDN','snapToGrid'].map(toggle).join('');
+const fbody=font(letter.body.font,letter.body.halfPoints),ftable=font('宋体',21),fissue=font('仿宋_GB2312',24);
 const supplement=documentCoverage(extra);
 const baseRun=(s,f=fbody)=>'<w:r>'+f+'<w:t xml:space="preserve">'+esc(s).replace(/\n/g,'</w:t><w:br/><w:t xml:space="preserve">')+'</w:t></w:r>';
 const fmt=typeof module!=='undefined'?require('./marks.js'):textMarks;
@@ -162,8 +167,8 @@ function run(s,f=fbody,ranges){
  if(!song)return baseRun(s,f);
  return out+baseRun(s.slice(first),alternate?song:f);
 }
-function p(inner,{line=520,indent=0,left=0,align='left',before=0,after=0,keep=false,together=false,pageBefore=false,auto=false,tabs='',border='',style='',list=null,hanging=0,f=fbody}={}){
- return `<w:p><w:pPr>${style?'<w:pStyle w:val="'+style+'"/>':''}${keep?'<w:keepNext/>':''}${together?'<w:keepLines/>':''}${pageBefore?'<w:pageBreakBefore/>':''}<w:widowControl/>${list?'<w:numPr><w:ilvl w:val="0"/><w:numId w:val="'+list.id+'"/></w:numPr>':''}${border}${tabs}<w:kinsoku/><w:wordWrap/><w:autoSpaceDE w:val="0"/><w:autoSpaceDN w:val="0"/><w:snapToGrid w:val="0"/><w:spacing w:before="${before}" w:after="${after}" w:line="${line}" w:lineRule="${auto?'atLeast':'exact'}"/><w:ind w:left="${left}" ${hanging?'w:hanging="'+hanging+'"':'w:firstLine="'+indent+'"'}/><w:jc w:val="${align}"/>${f}</w:pPr>${inner}</w:p>`;
+function p(inner,{line=letter.body.line,indent=0,left=0,align='left',before=0,after=0,keep=false,together=false,pageBefore=false,auto=false,tabs='',border='',style='',list=null,hanging=0,f=fbody}={}){
+ return `<w:p><w:pPr>${style?'<w:pStyle w:val="'+style+'"/>':''}${keep?'<w:keepNext/>':''}${together?'<w:keepLines/>':''}${pageBefore?'<w:pageBreakBefore/>':''}${widow}${list?'<w:numPr><w:ilvl w:val="0"/><w:numId w:val="'+list.id+'"/></w:numPr>':''}${border}${tabs}${wrapRules}<w:spacing w:before="${before}" w:after="${after}" w:line="${line}" w:lineRule="${auto?'atLeast':'exact'}"/><w:ind w:left="${left}" ${hanging?'w:hanging="'+hanging+'"':'w:firstLine="'+indent+'"'}/><w:jc w:val="${align}"/>${f}</w:pPr>${inner}</w:p>`;
 }
 const textP=(s,opts={})=>p(run(s,opts.f,opts.marks),opts);
 function table(widths,rows,height=0,margin=60,borderless=false){
@@ -305,7 +310,7 @@ return async function docx(m,nativeSong=null){
  parts.push(p(m.subjectLines.map((s,i)=>run(s,font(titleFont,28,'bu'),m.rich?.title[i])).join('<w:r><w:br/></w:r>'),{f:font(titleFont,28,'bu'),keep:true,together:true,before:100,after:60}),textP(m.greeting,{f:bodyFont,marks:m.rich?.greeting,keep:true,together:true}));
  const body=(s,keep=false,marks)=>{
   const heading=isHeading(s);
-  return textP(s,{f:bodyFont,marks,indent:heading?0:560,align:'both',keep:keep||heading,together:heading});
+  return textP(s,{f:bodyFont,marks,indent:heading?letter.heading.firstLine:letter.body.firstLine,align:'both',keep:keep||(heading&&letter.heading.keepNext),together:heading&&letter.heading.keepLines});
  };
  m.body.forEach((s,i)=>parts.push(body(s,i===m.body.length-1&&!m.blocks.length,m.rich?.body[i])));
  for(const [index,b] of m.blocks.entries()){
@@ -329,12 +334,12 @@ return async function docx(m,nativeSong=null){
  if(m.closing)parts.push(body(m.closing,true,m.rich?.closing));
  m.attachments.forEach((s,i)=>parts.push(body(s,true,m.rich?.attachments[i])));
  // One centered paragraph keeps company, branch and date on the same axis and page.
- parts.push(textP(m.sign.join('\n'),{f:bodyFont,marks:fmt.join(m.sign,m.rich?.sign),line:480,align:'center',left:Math.max(0,g.width-Math.round(280*m.signWidth)),together:true,before:520}));
+ parts.push(textP(m.sign.join('\n'),{f:bodyFont,marks:fmt.join(m.sign,m.rich?.sign),line:letter.sign.line,align:'center',left:Math.max(0,g.width-Math.round(280*m.signWidth)),together:letter.sign.keepLines,before:m.proofCompact===true?letter.sign.trialBefore:letter.sign.before}));
  }
  const id=links.find(r=>r[1]==='header')?.[0];
  const hdr=id?'<w:headerReference w:type="default" r:id="rId'+id+'"/>':'';
  const ftr=hasFooter?'<w:footerReference w:type="default" r:id="rId2"/>':'';
- const sect=`<w:sectPr>${hdr}${ftr}<w:pgSz w:w="${g.w}" w:h="${g.h}"${g.landscape?' w:orient="landscape"':''}/><w:pgMar w:top="${g.t}" w:right="${g.r}" w:bottom="${g.b}" w:left="${g.l}" w:header="${g.header}" w:footer="${g.footer}" w:gutter="0"/></w:sectPr>`;
+ const sect=`<w:sectPr>${hdr}${ftr}<w:pgSz w:w="${g.w}" w:h="${g.h}"${g.landscape?' w:orient="landscape"':''}/><w:pgMar w:top="${g.t}" w:right="${g.r}" w:bottom="${g.b}" w:left="${g.l}" w:header="${g.header}" w:footer="${g.footer}" w:gutter="0"/><w:docGrid w:type="${section.docGrid}"/></w:sectPr>`;
  files.push(['word/document.xml',xml+`<w:document ${ns}><w:body>${parts.join('')}${sect}</w:body></w:document>`]);
  const classic=m.footerMode==='classic';
  const western=classic?'Helvetica Neue':'Calibri',eastern=classic?'Arial Unicode MS':'宋体',fs=classic?16:18;
@@ -349,7 +354,7 @@ return async function docx(m,nativeSong=null){
  const styles=m.project?['Title','Heading1','Heading2'].map((id,i)=>`<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${i?'heading '+i:'Title'}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/>${i?'<w:outlineLvl w:val="'+(i-1)+'"/>':''}</w:pPr></w:style>`).join(''):'';
  const base=m.project?font(fmt.faces.name(m.typography?.body,m.family),m.size*2):bodyFont;
  files.push(['word/styles.xml',xml+`<w:styles xmlns:w="${wns}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${base}</w:style>${styles}<w:style w:type="paragraph" w:styleId="Footer"><w:name w:val="footer"/><w:basedOn w:val="Normal"/><w:pPr><w:snapToGrid w:val="0"/><w:jc w:val="left"/></w:pPr>${ffoot}</w:style></w:styles>`]);
- files.push(['word/settings.xml',xml+`<w:settings xmlns:w="${wns}">${m.embed?'<w:embedTrueTypeFonts/>':''}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`]);
+ files.push(['word/settings.xml',xml+`<w:settings xmlns:w="${wns}">${m.embed?'<w:embedTrueTypeFonts/>':''}<w:characterSpacingControl w:val="${section.characterSpacingControl}"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="${section.compatibilityMode}"/></w:compat></w:settings>`]);
  if(m.embed)await addFonts(files,links,nativeSong,m);
  files.push(['_rels/.rels',rels([[1,'officeDocument','word/document.xml']])],['word/_rels/document.xml.rels',rels(links)]);
  const types=[['document','document.main'],['styles','styles'],['footer1','footer'],['settings','settings']];

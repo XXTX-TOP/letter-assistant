@@ -4,11 +4,19 @@ on:
     branches: [main, 'codex/letter16-platforms']
   pull_request:
   workflow_dispatch:
+    inputs:
+      laboratory:
+        type: boolean
+        description: '另做 100 份合成文档的实际 PDF 版式检查'
+        default: false
   schedule:
     - cron: '17 2 * * 1'
 permissions:
   contents: read
 jobs:
+  laboratory:
+    if: github.event_name == 'workflow_dispatch' && inputs.laboratory
+    uses: ./.github/workflows/layout-lab.yml
   visual:
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -24,6 +32,23 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/visual"
           "$RUNNER_TEMP/visual/bin/pip" install pymupdf==1.26.5
           "$RUNNER_TEMP/visual/bin/python" tests/visual.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Check 100 synthetic OOXML samples and measure a real LibreOffice PDF
+        run: |
+          set -euo pipefail
+          python3 tests/layout/samples.py --out "$RUNNER_TEMP/layout-samples" --count 100
+          python3 tests/layout/samples.py --out "$RUNNER_TEMP/layout-samples" --verify
+          "$RUNNER_TEMP/visual/bin/python" tests/layout/analyze.py \
+            --manifest "$RUNNER_TEMP/layout-samples/manifest.json" --pdf-dir "$RUNNER_TEMP/layout-pdf" \
+            --db "$RUNNER_TEMP/layout.sqlite" --engine libreoffice --version "$(soffice --version)" \
+            --smoke --report "$RUNNER_TEMP/layout-smoke.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layout-smoke
+          retention-days: 5
+          path: |
+            ${{ runner.temp }}/layout-smoke.json
+            ${{ runner.temp }}/layout-samples/manifest.json
+          if-no-files-found: error
   regression:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -47,6 +72,10 @@ jobs:
           node tests/resident.cjs
           python3 tests/templates.py
           python3 tests/release-assets.py
+          python3 office/package.py
+          python3 office/package.py --verify
+          node office/wps/test.cjs
+          node tests/layout/compare.cjs
           python3 build.py --daily --contract --forms
           python3 build.py --macos
           python3 build_cloud.py
@@ -55,6 +84,8 @@ jobs:
         run: |
           npm install --no-save --ignore-scripts playwright-core@1.55.0
           mkdir -p notice-proof
+          node tests/layout/word-host.cjs chrome
+          NOTICE_PROOF=notice-proof node tests/layout/proof-ui.cjs dist/LetterAssistant.html chrome
           NOTICE_PROOF=notice-proof node tests/template-ui.cjs dist/LetterAssistant.html chrome
           NOTICE_PROOF=notice-proof node tests/template-library.cjs dist/LetterAssistant.html chrome
           NOTICE_PROOF=notice-proof node tests/notice-ui.cjs dist/LetterAssistant.html chrome

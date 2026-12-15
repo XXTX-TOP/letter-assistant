@@ -1,11 +1,10 @@
 // Reduce a large save to one small unacknowledged chunk. The native side
 // owns the destination URL, temporary file, readback and atomic replacement.
-async function saveInChunks(bridge,blob,name,request){
+async function streamNative(bridge,blob,details){
  let id='';
- const done=(ok,out={})=>{if(request)wordSession.saved(request,ok,out)};
  try{
-  const reply=await bridge.postMessage({op:'begin',size:blob.size,name});
-  if(reply.cancelled){done(false);notify('已取消保存。');return false}
+  const reply=await bridge.postMessage({...details,op:'begin',size:blob.size});
+  if(reply.cancelled)return reply;
   id=reply.id;
   const chunk=reply.chunk;
   if(!id||!Number.isInteger(chunk)||chunk<1024||chunk>1024*1024)throw Error();
@@ -39,10 +38,20 @@ async function saveInChunks(bridge,blob,name,request){
   }
   const final=await bridge.postMessage({op:'commit',id});
   id='';
-  if(!final?.sha||!final.name)throw Error();
-  done(true,final);notify('已保存并校验 '+final.name);return true;
+  return final;
  }catch(error){
   if(id)try{await bridge.postMessage({op:'cancel',id})}catch(_){}
+  throw error;
+ }
+}
+async function saveInChunks(bridge,blob,name,request){
+ const done=(ok,out={})=>{if(request)wordSession.saved(request,ok,out)};
+ try{
+  const final=await streamNative(bridge,blob,{name});
+  if(final?.cancelled){done(false);notify('已取消保存。');return false}
+  if(!final?.sha||!final.name)throw Error();
+  done(true,final);notify('已保存并校验 '+final.name);return true;
+ }catch(_){
   done(false);notify('未完成保存，请核对目标位置和可用空间。当前编辑内容仍保留。');return false;
  }
 }

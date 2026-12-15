@@ -1,0 +1,34 @@
+#draftFooter #layoutProofButton{flex:none;color:var(--accent);background:var(--soft);font-weight:600;padding:0 10px;height:30px}
+#draftFooter #layoutProofButton:hover{box-shadow:inset 0 0 0 1px var(--accent)}
+#draftFooter #review,#draftFooter #printPdf{white-space:nowrap;flex:none}
+#draftFooter .footerTools{min-width:0;flex-wrap:wrap}
+#draftFooter #bodyFontMenu{flex:0 1 auto;max-width:36%}
+@media screen and (max-width:1250px){#draftFooter #bodyFontMenu{max-width:28%}#draftFooter .footerTools{gap:3px}#draftFooter #review svg,#draftFooter #printPdf svg{display:none}}
+@media screen and (max-width:1050px){#draftFooter #bodyFontMenu{max-width:22%}#draftFooter #layoutProofButton{padding-inline:6px}}
+#layoutLab:not([open]){display:none}
+#layoutLab{color:var(--text);background:var(--pane);border:1px solid var(--line);border-radius:16px;box-shadow:var(--drop);position:fixed;inset:0;margin:auto;z-index:110;overflow:hidden;width:min(690px,96vw);height:fit-content;max-height:90vh;padding:0;text-align:left;font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+#layoutLab[open]{display:flex;flex-direction:column}
+#layoutLab::backdrop{background:rgba(14,21,36,.35)}
+#layoutLab>:is(header,footer),#layoutLab .proofControls,#layoutLab .proofBar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#layoutLab header{background:var(--subtle);border-bottom:1px solid var(--line);padding:13px 21px;flex:none}
+#layoutLab h2{font-size:17px}
+#layoutLab h3{margin:0;font-size:15px}
+#proofClose{margin-left:auto}
+#layoutLab button{font-size:13px;padding:0 13px;height:34px;border-radius:8px;white-space:nowrap}
+#layoutLab .proofScroll{padding:18px 21px 20px;overflow:auto;min-height:0;overscroll-behavior:contain}
+#layoutLab .proofControls{margin:11px 0}
+#layoutLab .proofBar{border-top:1px solid var(--line);margin:16px 0 0;padding-top:15px;gap:9px}
+#layoutLab :is(.hint,small){font-size:12px;color:var(--sub);line-height:1.65;overflow-wrap:anywhere}
+#layoutLab #proofState{font-weight:600;color:var(--text);background:var(--subtle);border-radius:9px;padding:13px 15px;line-height:1.6;overflow-wrap:anywhere}
+#layoutLab #proofState[data-level="good"]{background:var(--soft);color:var(--accent)}
+#layoutLab #proofState[data-level="warn"]{background:var(--warning-bg);color:var(--warning)}
+#layoutLab #proofState[data-level="error"]{color:var(--danger)}
+#layoutLab ul{margin:10px 0;padding-left:1.25em}
+#layoutLab li{margin:5px 0;overflow-wrap:anywhere}
+#layoutLab details{border-bottom:1px solid var(--line);padding:10px 0;background:none;margin:0}
+#layoutLab summary{font-size:14px;padding:2px 0;cursor:pointer;overflow-wrap:anywhere}
+#layoutLab .proofRow{display:grid;grid-template-columns:70px 1fr;gap:5px;font-size:13px;margin:5px 0;overflow-wrap:anywhere}
+#layoutLab .proofRow span:first-child,#proofPageInfo{color:var(--sub)}
+#layoutLab .proofHelp{margin-top:13px}
+#layoutLab [hidden]{display:none!important}
+@media print{#layoutLab,#layoutLab::backdrop{display:none!important}}

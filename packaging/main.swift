@@ -3,6 +3,87 @@ import PDFKit
 import UniformTypeIdentifiers
 import CryptoKit
 import WebKit
+import os.signpost
+
+// Static interval names only. Neither signposts nor fixture reports carry
+// document text, filenames, page content, URLs, hashes or transfer tokens.
+private struct NativeStage {
+    private static let log=OSLog(subsystem:"com.xxtx.letter-assistant",category:"Performance")
+#if LETTER_TEST_FIXTURES
+    private static let report=ProcessInfo.processInfo.environment["LETTER_NATIVE_METRICS"]=="1"
+    private let start=DispatchTime.now().uptimeNanoseconds
+#endif
+    static var enabled:Bool {
+#if LETTER_TEST_FIXTURES
+        if report {return true}
+#endif
+        return log.signpostsEnabled
+    }
+    private let name:StaticString
+    private let id:OSSignpostID
+    init(_ name:StaticString) {
+        self.name=name
+        id=OSSignpostID(log:Self.log)
+        os_signpost(.begin,log:Self.log,name:name,signpostID:id)
+    }
+    func end(_ completed:Bool=true) {
+        os_signpost(.end,log:Self.log,name:name,signpostID:id,"completed=%{public}d",completed ? 1:0)
+#if LETTER_TEST_FIXTURES
+        if Self.report {
+            print(completed ? "LETTER_STAGE":"LETTER_STAGE_ABORT",name,DispatchTime.now().uptimeNanoseconds-start)
+        }
+#endif
+    }
+}
+
+private enum PDFRenderError:Error { case layout, page, output }
+
+// PDFKit objects never leave this actor. The caller sends one immutable
+// WebKit page at a time and receives only the verified PDF bytes.
+private actor PDFAssembly {
+    private var output:PDFDocument?
+    func encode(_ chunk:Data)->String {
+        autoreleasepool {chunk.base64EncodedString()}
+    }
+    func append(_ data:Data,at index:Int)throws {
+        try Task.checkCancellation()
+        let stage=NativeStage("PDFMergePage")
+        var inserted=false
+        defer {stage.end(inserted)}
+        try autoreleasepool {
+            guard let source=PDFDocument(data:data),source.pageCount==1,let page=source.page(at:0) else {
+                throw PDFRenderError.page
+            }
+            let document=output ?? PDFDocument()
+            guard document.pageCount==index else {throw PDFRenderError.page}
+            document.insert(page,at:index)
+            output=document
+            inserted=true
+        }
+    }
+    private func serialize(_ count:Int)throws->Data {
+        let stage=NativeStage("PDFSerialize")
+        var complete=false
+        defer {output=nil;stage.end(complete)}
+        return try autoreleasepool {
+            guard let output,output.pageCount==count,let data=output.dataRepresentation(),!data.isEmpty else {
+                throw PDFRenderError.output
+            }
+            complete=true
+            return data
+        }
+    }
+    func finish(count:Int)throws->Data {
+        try Task.checkCancellation()
+        let data=try serialize(count)
+        try Task.checkCancellation()
+        let stage=NativeStage("PDFVerify")
+        let valid=autoreleasepool {PDFDocument(data:data)?.pageCount==count}
+        stage.end(valid)
+        guard valid else {throw PDFRenderError.output}
+        return data
+    }
+}
 
 @MainActor
 final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, NSWindowDelegate {
@@ -16,6 +97,31 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private lazy var peers = NativePeer(page)
     private lazy var vault = NativeVault(page)
     private lazy var transfers = NativeFiles(page)
+    fileprivate var startup:NativeStage?
+    private func finishStartup(_ ready:Bool){
+        startup?.end(ready)
+        startup=nil
+    }
+    func webView(_ webView:WKWebView,didCommit navigation:WKNavigation!) {
+        guard startup != nil,webView===web,transfers.acceptsPage(webView.url) else {return}
+        // Only an active trace or the opted-in synthetic executable needs
+        // this check. Navigation alone can precede async draft restoration.
+        webView.callAsyncJavaScript("""
+            if(document.readyState==='loading')
+              await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
+            const end=performance.now()+30000;
+            while(pending && performance.now()<end)await new Promise(resolve=>setTimeout(resolve,30));
+            const controls=document.querySelectorAll('.editor textarea:enabled,.editor input:enabled,.editor select:enabled');
+            return !pending && typeof window.letterFinishWrites==='function' &&
+              typeof document.getElementById('save')?.onclick==='function' &&
+              typeof document.getElementById('export')?.onclick==='function' &&
+              Array.from(controls).some(el=>!el.readOnly&&!el.closest('[inert],[hidden]')&&el.getClientRects().length);
+            """,arguments:[:],in:nil,in:.page){ [weak self] result in
+            self?.finishStartup((try? result.get() as? Bool)==true)
+        }
+    }
+    func webView(_ webView:WKWebView,didFailProvisionalNavigation navigation:WKNavigation!,withError error:Error) {finishStartup(false)}
+    func webView(_ webView:WKWebView,didFail navigation:WKNavigation!,withError error:Error) {finishStartup(false)}
     let page = Bundle.main.url(forResource:"LetterAssistant",withExtension:"html")!
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
@@ -40,6 +146,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         config.userContentController.add(self,name:"saveFile")
         config.setURLSchemeHandler(transfers,forURLScheme:"letterfile")
         config.userContentController.addScriptMessageHandler(transfers,contentWorld:.page,name:"fileStream")
+        config.userContentController.addScriptMessageHandler(transfers,contentWorld:.page,name:"layoutProof")
         config.userContentController.addScriptMessageHandler(vault,contentWorld:.page,name:"letterVault")
         if #available(macOS 12,*) {
             config.userContentController.addScriptMessageHandler(peers,contentWorld:.page,name:"letterPeer")
@@ -153,8 +260,12 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         NSApp.reply(toApplicationShouldTerminate:approvedClose)
     }
     func applicationDidBecomeActive(_ notification: Notification) { updates.activated() }
-    func applicationWillTerminate(_ notification: Notification) { peers.finish();vault.stopWatching();updates.applyOnExit() }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {peers.finish();vault.suspendTransfer()}
+    func applicationWillTerminate(_ notification: Notification) {
+        finishStartup(false);cancelPDF();peers.finish();vault.stopWatching();updates.applyOnExit()
+    }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        finishStartup(false);cancelPDF();peers.finish();vault.suspendTransfer()
+    }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
     func webView(_ webView:WKWebView, decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping (WKNavigationActionPolicy)->Void) {
         decisionHandler(action.request.url?.resolvingSymlinksInPath() == page.resolvingSymlinksInPath() ? .allow : .cancel)
@@ -175,15 +286,29 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     // Capture each measured page once. Print pagination in a WKWebView can reflow fixed
     // controls and produce blank output. Use the existing A4 preview as the page boundary.
     private var exportingPDF=false
+    private var pdfPanel:NSSavePanel?
+    private var pdfTask:Task<Void,Never>?
+    private var awaitingPDF:(id:UUID,cancel:()->Void)?
+    private var archiveFailed=false
+    private func cancelPDF(){
+        pdfTask?.cancel();pdfTask=nil
+        let pending=awaitingPDF
+        awaitingPDF=nil;pending?.cancel()
+        let panel=pdfPanel
+        pdfPanel=nil;exportingPDF=false
+        panel?.cancel(nil)
+    }
     private func printDocument(_ title:String) {
         guard !exportingPDF else {return}
         exportingPDF=true
         let panel=NSSavePanel()
+        pdfPanel=panel
         panel.nameFieldStringValue=String(title.prefix(70)).replacingOccurrences(of:"/",with:"-").replacingOccurrences(of:":",with:"-")+".pdf"
         panel.allowedContentTypes=[.pdf]
         panel.isExtensionHidden=false
         panel.beginSheetModal(for:window) { [weak self] response in
-            guard let self=self else {return}
+            guard let self=self,self.pdfPanel===panel else {return}
+            self.pdfPanel=nil
             if response == .OK, let target=panel.url { self.createPDF(target) }
             else {
                 self.web.evaluateJavaScript("filing.finishPDF(false)",completionHandler:nil)
@@ -192,68 +317,150 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         }
     }
     private func finishPDF(_ ok:Bool) {
-        if !ok {web.evaluateJavaScript("filing.finishPDF(false)",completionHandler:nil)}
-        web.evaluateJavaScript(ok ? "finishPDF(true)" : "finishPDF(false)",completionHandler:nil)
+        let script:String
+        if !ok {script="filing.finishPDF(false);finishPDF(false)"}
+        else if archiveFailed {
+            script="filing.finishPDF(false);finishPDF(true);notify('PDF 已保存，未能确认归档。请保留文件并检查发文台账。')"
+        } else {script="finishPDF(true)"}
+        web.evaluateJavaScript(script,completionHandler:nil)
         exportingPDF=false
     }
     private func createPDF(_ target:URL) {
+        guard pdfTask==nil else {return}
+        let total=NativeStage("PDFExport")
         let before:String
         do {before=try NativeWriter.identity(target)}
-        catch {finishPDF(false);NSAlert(error:error).beginSheetModal(for:window,completionHandler:nil);return}
-        web.callAsyncJavaScript("return await beginPDF(true)",arguments:[:],in:nil,in:.page){[weak self] result in
-            guard let self=self else {return}
-            guard case .success(let value)=result,let dims=value as? [Int],dims.count==3,dims[0]>0,
-                  (dims[1]==595 && dims[2]==842) || (dims[1]==516 && dims[2]==647) || (dims[1]==842 && dims[2]==595) else {self.finishPDF(false);return}
-            self.capturePage(0,count:dims[0],size:CGSize(width:dims[1],height:dims[2]),output:PDFDocument(),to:target,expecting:before)
+        catch {total.end(false);finishPDF(false);NSAlert(error:error).beginSheetModal(for:window,completionHandler:nil);return}
+        pdfTask=Task { @MainActor [weak self] in
+            guard let self else {total.end(false);return}
+            do {
+                try Task.checkCancellation()
+                let dims=try await self.preparePDF()
+                let size=CGSize(width:dims[1],height:dims[2])
+                let assembly=PDFAssembly()
+                for index in 0..<dims[0] {
+                    // No overlapping captures on the same WKWebView, and no
+                    // unbounded array of page data waiting for PDFKit.
+                    try Task.checkCancellation()
+                    let page=try await self.capturePage(index,size:size)
+                    try await assembly.append(page,at:index)
+                }
+                let bytes=try await assembly.finish(count:dims[0])
+                try Task.checkCancellation()
+                guard await self.pdfReply("return !filing.printChanged && !!pdfPosition ? 1 : 0",[:])==1 else {
+                    throw PDFRenderError.layout
+                }
+                try Task.checkCancellation()
+                let sha=try await self.savePDF(target,bytes:bytes,expecting:before)
+                try Task.checkCancellation()
+                let archived=await self.archivePDF(bytes,name:target.lastPathComponent,sha:sha,encoder:assembly)
+                try Task.checkCancellation()
+                total.end(archived)
+                self.pdfTask=nil
+                self.archiveFailed = !archived
+                self.finishPDF(true)
+            } catch {
+                total.end(false)
+                guard !Task.isCancelled else {return}
+                self.pdfTask=nil
+                self.finishPDF(false)
+                if !(error is PDFRenderError) {NSAlert(error:error).beginSheetModal(for:self.window,completionHandler:nil)}
+            }
         }
     }
-    private func capturePage(_ index:Int,count:Int,size:CGSize,output:PDFDocument,to target:URL,expecting:String) {
+    // Task.cancel() alone cannot resume a continuation when WebContent dies.
+    // Finish the one outstanding request, ignoring a late reply after restart.
+    private func webPDF<T:Sendable>(_ start: (@escaping @MainActor @Sendable (Result<T,Error>)->Void)->Void)async throws->T {
+        try Task.checkCancellation()
+        guard awaitingPDF==nil else {throw PDFRenderError.page}
+        let id=UUID()
+        return try await withCheckedThrowingContinuation { continuation in
+            awaitingPDF=(id,{continuation.resume(throwing:CancellationError())})
+            start { [weak self] result in
+                guard self?.awaitingPDF?.id==id else {return}
+                self?.awaitingPDF=nil
+                continuation.resume(with:result)
+            }
+        }
+    }
+    private func preparePDF()async throws->[Int] {
+        let stage=NativeStage("PDFPrepare")
+        var ready=false
+        defer {stage.end(ready)}
+        let dimensions:[Int]=try await webPDF { reply in
+            web.callAsyncJavaScript("return await beginPDF(true)",arguments:[:],in:nil,in:.page){ result in
+                guard case .success(let value)=result,let dims=value as? [Int],dims.count==3,dims[0]>0,
+                      (dims[1]==595 && dims[2]==842) || (dims[1]==516 && dims[2]==647) || (dims[1]==842 && dims[2]==595) else {
+                    reply(.failure(PDFRenderError.layout));return
+                }
+                reply(.success(dims))
+            }
+        }
+        ready=true
+        return dimensions
+    }
+    private func capturePage(_ index:Int,size:CGSize)async throws->Data {
         let config=WKPDFConfiguration()
         config.rect=CGRect(origin:CGPoint(x:0,y:CGFloat(index)*size.height),size:size)
-        web.createPDF(configuration:config){[weak self] result in
-            guard let self=self else{return}
-            guard case .success(let data)=result,let doc=PDFDocument(data:data),doc.pageCount==1,let page=doc.page(at:0) else {
-                self.finishPDF(false);return
+        let stage=NativeStage("PDFCapturePage")
+        var captured=false
+        defer {stage.end(captured)}
+        let data:Data=try await webPDF { reply in
+            web.createPDF(configuration:config){ result in
+                reply(result.mapError {_ in PDFRenderError.page as Error})
             }
-            output.insert(page,at:index)
-            if index+1<count {self.capturePage(index+1,count:count,size:size,output:output,to:target,expecting:expecting);return}
-            guard output.pageCount==count,let bytes=output.dataRepresentation(),PDFDocument(data:bytes)?.pageCount==count else {
-                self.finishPDF(false);return
-            }
-            Task {
-                do {
-                    let sha=try await NativeWriter().save(target,bytes:bytes,expecting:expecting)
-                    await self.archivePDF(bytes,name:target.lastPathComponent,sha:sha)
-                    self.finishPDF(true)
-                } catch {self.finishPDF(false);NSAlert(error:error).beginSheetModal(for:self.window,completionHandler:nil)}
+        }
+        captured=true
+        return data
+    }
+    private func savePDF(_ target:URL,bytes:Data,expecting:String)async throws->String {
+        let stage=NativeStage("PDFSave")
+        var saved=false
+        defer {stage.end(saved)}
+        let sha=try await NativeWriter().save(target,bytes:bytes,expecting:expecting)
+        saved=true
+        return sha
+    }
+    private func pdfReply(_ text:String,_ args:[String:Any])async->Int? {
+        try? await webPDF { reply in
+            web.callAsyncJavaScript(text,arguments:args,in:nil,in:.page) { result in
+                reply(result.map {$0 as? Int})
             }
         }
     }
-    private func archivePDF(_ bytes:Data,name:String,sha:String)async {
-        // Only confirmed saves enter the ledger. Keep the document in print
-        // state until every chunk has been accepted.
-        func transfer(_ text:String,_ args:[String:Any])async->Bool {
-            await withCheckedContinuation { continuation in
-                web.callAsyncJavaScript(text,arguments:args,in:nil,in:.page) { result in
-                    if case .success(let answer)=result,answer as? Bool == true {continuation.resume(returning:true)}
-                    else {continuation.resume(returning:false)}
-                }
-            }
-        }
+    private func archivePDF(_ bytes:Data,name:String,sha:String,encoder:PDFAssembly)async->Bool {
+        let stage=NativeStage("PDFArchive")
+        var confirmed=false
+        defer {stage.end(confirmed)}
+        // An accepted transfer only enqueues the IndexedDB transaction.
+        // Inspect this save's result without sending any archive rows to Swift.
+        let begin="""
+            if(!filing.printing)return -1;
+            const prior=new Set(filing.failures.keys());
+            """
+        let verify="""
+            await filing.flush();
+            const failed=[...filing.failures].some(([id,item])=>!prior.has(id)&&item.diskSha===sha);
+            return !filing.printing&&!failed ? 1 : -1;
+            """
         let token=transfers.offer(bytes)
-        defer {transfers.release(token)}
-        if await transfer("return await filing.receivePDF(token,name,length,sha)",
-                          ["token":token,"name":name,"length":bytes.count,"sha":sha]) {return}
+        let response=await pdfReply(begin+"if(!await filing.receivePDF(token,name,length,sha))return 0;"+verify,
+            ["token":token,"name":name,"length":bytes.count,"sha":sha])
         transfers.release(token)
-        var valid=true
-        for (index,offset) in stride(from:0,to:bytes.count,by:NativeWriter.maxChunk).enumerated() {
-            let limit=min(offset+NativeWriter.maxChunk,bytes.count)
-            let raw=bytes[offset..<limit].base64EncodedString()
-            if !(await transfer("return filing.pdfData(data,index)===length",["data":raw,"index":index,"length":limit-offset])) {
-                valid=false;break
+        // Fall back only when the binary transfer was explicitly declined.
+        // An uncertain reply might follow a commit and must never duplicate it.
+        if response==0 {
+            for (index,offset) in stride(from:bytes.startIndex,to:bytes.endIndex,by:NativeWriter.maxChunk).enumerated() {
+                guard !Task.isCancelled else {return false}
+                let end=min(offset+NativeWriter.maxChunk,bytes.endIndex)
+                let raw=await encoder.encode(bytes[offset..<end])
+                guard await pdfReply("return filing.pdfData(data,index)===length ? 1 : 0",
+                    ["data":raw,"index":index,"length":end-offset])==1 else {return false}
             }
-        }
-        _=await transfer("filing.finishPDF(true,name,count,sha);return true",["name":name,"count":valid ? bytes.count:0,"sha":sha])
+            confirmed=await pdfReply(begin+"filing.finishPDF(true,name,count,sha);"+verify,
+                ["name":name,"count":bytes.count,"sha":sha])==1
+        } else {confirmed=response==1}
+        return confirmed
     }
     func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage) {
         guard message.frameInfo.isMainFrame,web.url?.resolvingSymlinksInPath()==page.resolvingSymlinksInPath() else { return }
@@ -303,8 +510,10 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 @main
 struct Launcher {
     @MainActor static func main() {
+        let startup=NativeStage.enabled ? NativeStage("StartupToEditable"):nil
         let app=NSApplication.shared
         let handler=LetterApp()
+        handler.startup=startup
         app.setActivationPolicy(.regular)
         app.delegate=handler
         withExtendedLifetime(handler) { app.run() }

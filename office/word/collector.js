@@ -1,0 +1,258 @@
+// Read-only. The Office object is injected so the contracts can also be
+// exercised with a synthetic host, without installing Word on a CI runner.
+(function(root,make){
+ if(typeof module!=='undefined')module.exports=make;
+ else root.wordSampler=make(root.letterPrintRules);
+})(globalThis,function makeSampler(rules){
+ 'use strict';
+ const map=Object.entries(rules?.roles||{}).map(([role,regex])=>[role,new RegExp(regex)]);
+ function classify(text){
+  const t=text.trim().replace(/[\r\n\u0007]+$/g,'');
+  if(!t)return 'empty';
+  if(t.length>120)return 'body';
+  for(const [key,regex] of map)if(regex.test(t))return key;
+  return 'body';
+ }
+ const supported=(office,set,version)=>{
+  try{return !!office.context.requirements.isSetSupported(set,version)}catch(_){return false}
+ };
+ function capabilities(office){
+  const read=supported(office,'WordApi','1.3');
+  return {read,pages:read&&supported(office,'WordApiDesktop','1.2'),
+   pdf:!!(read&&supported(office,'PdfFile','1.1')&&office?.FileType?.Pdf&&typeof office?.context?.document?.getFileAsync==='function'&&
+    [office.PlatformType?.Mac,office.PlatformType?.PC].filter(Boolean).includes(office.context.platform))};
+ }
+ const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+ const PKG='http://schemas.microsoft.com/office/2006/xmlPackage';
+ const children=(el,tag)=>Array.from(el?.children||[]).filter(x=>x.namespaceURI===W&&x.localName===tag);
+ const one=(el,tag)=>children(el,tag)[0];
+ // Body.getOoxml can return Flat OPC. Only read the main story and its
+ // associated settings. A drawing, header or custom XML part may also contain
+ // Word elements with the same names.
+ function parts(root){
+  if(root.namespaceURI===W){
+   const body=root.localName==='body'?root:root.localName==='document'?one(root,'body'):null;
+   return {body};
+  }
+  if(root.namespaceURI!==PKG||root.localName!=='package')return {};
+  const selected=new Map();
+  for(const part of root.children){
+   if(part.namespaceURI!==PKG||part.localName!=='part')continue;
+   const name=part.getAttributeNS(PKG,'name');
+   if(!['/word/document.xml','/word/styles.xml','/word/settings.xml'].includes(name))continue;
+   if(selected.has(name))throw Error('文档中存在重复的 XML 部件，无法确认排版来源。');
+   const data=Array.from(part.children).find(child=>child.namespaceURI===PKG&&child.localName==='xmlData');
+   selected.set(name,data);
+  }
+  return {body:one(one(selected.get('/word/document.xml'),'document'),'body'),
+   styles:one(selected.get('/word/styles.xml'),'styles'),settings:one(selected.get('/word/settings.xml'),'settings')};
+ }
+ const toggles=new Set(['keepNext','keepLines','pageBreakBefore','widowControl','kinsoku','wordWrap','overflowPunct',
+  'topLinePunct','autoSpaceDE','autoSpaceDN','snapToGrid','contextualSpacing','b','i']);
+ const attributes={
+  rFonts:['ascii','hAnsi','eastAsia','cs','asciiTheme','hAnsiTheme','eastAsiaTheme','cstheme','hint'],
+  color:['val','themeColor','themeShade','themeTint'],lang:['val','eastAsia','bidi'],
+  spacing:['val','before','beforeLines','beforeAutospacing','after','afterLines','afterAutospacing','line','lineRule'],
+  ind:['left','right','firstLine','hanging','leftChars','rightChars','firstLineChars','hangingChars','start','end'],
+  pgSz:['w','h','orient','code'],pgMar:['left','right','top','bottom','gutter','header','footer'],
+  docGrid:['type','linePitch','charSpace'],pgNumType:['fmt','start','chapStyle','chapSep'],
+  cols:['num','space','equalWidth','sep']
+ };
+ function props(el,tags){
+  const out={};
+  for(const tag of tags){
+   const x=one(el,tag);
+   if(!x)continue;
+   const a={};
+   for(const name of attributes[tag]||['val'])if(x.hasAttributeNS(W,name))a[name]=x.getAttributeNS(W,name);
+   if(toggles.has(tag)&&a.val===undefined)a.val='1';
+   out[tag]=a;
+  }
+  return out;
+ }
+ const pKeys=['pStyle','keepNext','keepLines','pageBreakBefore','widowControl','kinsoku','wordWrap','overflowPunct',
+  'topLinePunct','autoSpaceDE','autoSpaceDN','snapToGrid','contextualSpacing','spacing','ind','jc','outlineLvl'];
+ const rKeys=['rStyle','rFonts','b','i','sz','szCs','color','u','spacing','w','kern','position','lang'];
+ const skipped=new Set(['drawing','pict','object','txbxContent','del','moveFrom','pPrChange','sectPrChange','rPrChange']);
+ function descendants(root,tag){
+  return Array.from(root.getElementsByTagNameNS(W,tag)).filter(node=>{
+   for(let el=node.parentElement;el&&el!==root;el=el.parentElement){
+    if(el.namespaceURI===W&&skipped.has(el.localName))return false;
+   }
+   return true;
+  });
+ }
+ function analyze(xml){
+  if(typeof xml!=='string'||!xml)throw Error('Word 未提供文档 XML。');
+  const limit=48*1024*1024;
+  if(xml.length>limit||(xml.length>limit/3&&new Blob([xml]).size>limit))throw Error('文档 XML 超出单次 48 MiB 分析范围，请使用小样。');
+  if(/<!DOCTYPE|<!ENTITY/i.test(xml))throw Error('不解析带外部声明的内容。');
+  const doc=new DOMParser().parseFromString(xml,'application/xml');
+  if(doc.getElementsByTagName('parsererror').length)throw Error('Word 未提供可解析的 XML。');
+  const {body,styles:stylePart,settings}=parts(doc.documentElement);
+  if(!body)throw Error('未取得 Word 正文。');
+  // Preserve direct properties and inheritance separately. A missing property is
+  // not a false value. Do not export media, links, revision authors or text here.
+  const styles=children(stylePart,'style').map(s=>({id:s.getAttributeNS(W,'styleId'),type:s.getAttributeNS(W,'type'),
+   default:s.getAttributeNS(W,'default'),
+   basedOn:one(s,'basedOn')?.getAttributeNS(W,'val')||null,p:props(one(s,'pPr'),pKeys),r:props(one(s,'rPr'),rKeys)}));
+  const defaults=one(stylePart,'docDefaults');
+  const sections=descendants(body,'sectPr').map(s=>props(s,['pgSz','pgMar','docGrid','pgNumType','cols']));
+  const compat=one(settings,'compat');
+  const compatibility=children(compat,'compatSetting').find(v=>v.getAttributeNS(W,'name')==='compatibilityMode');
+  const paragraphs=descendants(body,'p').map(p=>{
+   const pPr=one(p,'pPr');
+   const runs=descendants(p,'r').map(run=>({length:children(run,'t').reduce((a,t)=>a+t.textContent.length,0),r:props(one(run,'rPr'),rKeys)}));
+   return {p:props(pPr,pKeys),mark:props(one(pPr,'rPr'),rKeys),runs};
+  });
+  return {unit:'twip',sizeUnit:'half-point',lengthUnit:'utf16',sections,styles,paragraphs,
+   compatibilityMode:compatibility?.getAttributeNS(W,'val')??null,spacing:props(settings,['characterSpacingControl']),
+   defaults:{p:props(one(one(defaults,'pPrDefault'),'pPr'),pKeys),r:props(one(one(defaults,'rPrDefault'),'rPr'),rKeys)}};
+ }
+ const fileOp=(office,call)=>new Promise((resolve,reject)=>{
+  const failed=()=>reject(Error('Word 无法完成 PDF 操作，请检查客户端、文档状态或加载项权限。'));
+  try{call(res=>{
+   if(res&&res.status===office.AsyncResultStatus.Succeeded)resolve(res.value);
+   else failed();
+  })}catch(_){failed()}
+ });
+ const check=cancelled=>{if(cancelled())throw Error('已取消本次采集。')};
+ async function pdf(office,cancelled=()=>false){
+  check(cancelled);
+  if(!capabilities(office).pdf)throw Error('本机未提供 Word PDF 读取接口。');
+  const sliceSize=256*1024;
+  const file=await fileOp(office,f=>office.context.document.getFileAsync(office.FileType.Pdf,{sliceSize},f));
+  if(!file||typeof file.closeAsync!=='function')throw Error('Word 未提供可关闭的 PDF 文件，请重新打开加载项。');
+  let complete=false;
+  try{
+   if(!Number.isSafeInteger(file.size)||file.size<=4||file.size>128*1024*1024||
+    !Number.isInteger(file.sliceCount)||file.sliceCount<1||file.sliceCount>2048)throw Error('PDF 为空或超过 128 MiB。');
+   const parts=[];
+   let size=0;
+   for(let i=0;i<file.sliceCount;i++){
+    check(cancelled);
+    const slice=await fileOp(office,f=>file.getSliceAsync(i,f));
+    const data=slice?.data;
+    if(!slice||slice.index!==i||!Number.isInteger(slice.size)||slice.size<1||slice.size>sliceSize||
+       size+slice.size>file.size||!(data instanceof Uint8Array||data instanceof ArrayBuffer||Array.isArray(data))||
+       (data instanceof ArrayBuffer?data.byteLength:data.length)!==slice.size)
+     throw Error('PDF 分片不完整或顺序异常，未保存。');
+    if(Array.isArray(data))for(const b of data)if(!Number.isInteger(b)||b<0||b>255)throw Error('PDF 分片包含无效的字节。');
+    size+=slice.size;
+    parts.push(new Uint8Array(data));
+   }
+   check(cancelled);
+   const blob=new Blob(parts,{type:'application/pdf'});
+   if(size!==file.size||await blob.slice(0,5).text()!=='%PDF-')throw Error('Word 返回的 PDF 无效。');
+   complete=true;
+   return blob;
+  }finally{
+   // File.closeAsync is required even for malformed or cancelled slices.
+   // Never offer a download when the host did not confirm release.
+   try{await fileOp(office,f=>file.closeAsync(f))}
+   catch(_){throw Error((complete?'Word 未确认关闭 PDF。':'PDF 读取未完成，Word 也未确认关闭文件。')+'请关闭加载项再试。')}
+  }
+ }
+ function checkIndex(list){
+  if(!list.length||list.some((n,i)=>!Number.isSafeInteger(n)||n<1||i&&list[i-1]+1!==n))
+   throw Error('分页索引不连续，请切换到打印布局并重试。');
+ }
+ async function read(office,word,{text=false,withPDF=false,withXML=false,progress=()=>{},cancelled=()=>false}={}){
+  check(cancelled);
+  if(!map.length)throw Error('未加载共享排版规则，请打开完整的 Word 加载项。');
+  const available=capabilities(office);
+  if(!available.read)throw Error('当前环境未提供 WordApi 1.3，无法读取。');
+  if(withPDF===true&&!available.pdf)throw Error('本机未提供 Word PDF 读取接口，请取消 PDF 选项。');
+  text=text===true;
+  const host=office.context.diagnostics||{};
+  return word.run(async context=>{
+   const body=context.document.body,ps=body.paragraphs;
+   // One body snapshot, not a full OOXML package for every paragraph.
+   const xml=body.getOoxml();
+   ps.load('items/text');
+   const pages=available.pages?body.getRange('Whole').pages:null;
+   if(available.pages&&!pages)throw Error('未取得 Word 分页集合，请切换到打印布局后重试。');
+   if(pages)pages.load('items/index');
+   await context.sync();
+   check(cancelled);
+   const documentXML=xml.value;
+   const count=ps.items.length;
+   if(count>12000)throw Error('单次采集限 12,000 段。请拆分样稿，避免遗漏。');
+   const metadata=analyze(documentXML);
+   const records=[],pageRecords=[],pageTexts=[],warnings=[];
+   const batch=64;
+   async function pageBatch(collection,start){
+    const group=collection.items.slice(start,start+batch).map(page=>{
+     const range=page.getRange('Whole');
+     range.load('text');
+     return range;
+    });
+    await context.sync();
+    check(cancelled);
+    return group.map(range=>{
+     if(typeof range.text!=='string')throw Error('Word 未返回完整的页面范围。');
+     return range.text;
+    });
+   }
+   if(pages){
+    const numbers=pages.items.map(v=>v.index);
+    checkIndex(numbers);
+    if(numbers[0]!==1||numbers.length>1500)throw Error('无法确认正文从物理第一页开始，或页数超过 1,500 页。');
+    for(let start=0;start<numbers.length;start+=batch){
+     for(const value of await pageBatch(pages,start)){
+      pageTexts.push(value);
+      pageRecords.push({number:pageTexts.length,length:value.length,...(text?{text:value}:{})});
+     }
+    }
+   }else warnings.push('当前 Word 不提供 WordApiDesktop 1.2，只有结构数据，未采集实际分页。');
+   for(let start=0;start<count;start+=batch){
+    const group=ps.items.slice(start,start+batch).map(p=>{
+     const range=pages?p.getRange('Content').pages:null;
+     if(range)range.load('items/index');
+     return {text:p.text,range};
+    });
+    if(pages)await context.sync();
+    check(cancelled);
+    for(const row of group){
+     if(typeof row.text!=='string')throw Error('Word 未返回完整的段落。');
+     const list=row.range?.items.map(x=>x.index)||[];
+     if(pages&&(list.length||row.text.trim())){
+      checkIndex(list);
+      if(list[list.length-1]>pageRecords.length)throw Error('文档页数在采集中发生了变化。');
+     }
+     records.push({index:records.length,role:classify(row.text),length:row.text.length,pages:list,...(text?{text:row.text}:{})});
+    }
+    progress(records.length,count);
+    check(cancelled);
+   }
+   if(metadata.paragraphs.length!==count)warnings.push('XML 与正文集合的段落数不同，保留各自索引，不按序号拼接。');
+   const file=withPDF===true?await pdf(office,cancelled):null;
+   check(cancelled);
+   // Font loading or pagination can shift text between two pages without
+   // changing the page count or the OOXML. Re-read fresh page ranges.
+   const changed=()=>Error('采集期间正文、格式或分页有变化，已舍弃这次结果，请停止编辑后重试。');
+   if(pages){
+    const finalPages=body.getRange('Whole').pages;
+    if(!finalPages)throw changed();
+    finalPages.load('items/index');
+    await context.sync();
+    check(cancelled);
+    if(finalPages.items.length!==pageRecords.length||finalPages.items.some((p,i)=>p.index!==i+1))throw changed();
+    for(let start=0;start<pageTexts.length;start+=batch){
+     const current=await pageBatch(finalPages,start);
+     if(current.some((value,i)=>value!==pageTexts[start+i]))throw changed();
+    }
+   }
+   const end=body.getOoxml();
+   await context.sync();
+   check(cancelled);
+   if(end.value!==documentXML)throw changed();
+   const report={format:'letter-layout/v1',engine:'Microsoft Word',source:'Office.js',version:host.version||null,
+    platform:office.context.platform||null,rules:rules.schema,scope:'body',includesText:text,
+    capturedAt:new Date().toISOString(),available,warnings,pagination:pages?'physical-pages':'paragraphs-only',
+    paragraphs:records,pages:pageRecords,pageCount:pages?pageRecords.length:null,metadata};
+   return {report,file,xml:withXML===true?documentXML:null};
+  });
+ }
+ return {read,analyze,pdf,capabilities,classify};
+});

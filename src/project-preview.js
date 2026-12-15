@@ -196,7 +196,7 @@ const projectPreview=(()=>{
    if(page.querySelector('.grid tr:only-child'))result.push('明细表缺少数据行');
   });
   const report=$('report'),fmt=v=>layout.units.mm(v).toFixed(1);
-  report.textContent=result.length?[...new Set(result)].join('。'):'检查通过 · '+pages.length+' 页 · 版心宽 '+fmt(m.geo.width)+' mm。实际分页以 Word 或 WPS 为准。';
+  report.textContent=result.length?[...new Set(result)].join('。'):'检查通过 · '+pages.length+' 页 · 版心宽 '+fmt(m.geo.width)+' mm。当前为模拟排版预览。可点“精准校验”核对实际分页。';
   report.hidden=false;return result;
  }
  return {render,review,header,footer};

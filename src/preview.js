@@ -8,11 +8,12 @@ function getDraft(){
  return formatUI.collect(d,false);
 }
 const model=()=>letterModel(getDraft());
+const officeGrid=col.reduce((total,value)=>total+value,0);
 function head(m){
  const boxes=levels.map(l=>'<i>'+(m.level===l?'☑':'□')+'</i>'+l).join(' ');
  return `<div class="headrule"><img alt="北方物业" src="${vectorData('color')}"></div><div class="lettername">工作联系函</div>
  <div class="code"><span>文件编号:<span class="n">${esc(m.no)}</span></span><span>紧急程度：${boxes}</span><span>发文时间${m.stamp}</span></div>
- <table class="offices"><colgroup>${col.map(n=>'<col style="width:'+n/93.56+'%">').join('')}</colgroup>${m.rows.map((row,i)=>'<tr>'+row.map((s,j)=>'<td>'+s.split('\n').map((t,k)=>textMarks.html(t,m.rich?.rows[i][j][k],esc)).join('<br>')+'</td>').join('')+'</tr>').join('')}</table>
+ <table class="offices" style="width:${officeGrid/20}pt;margin-left:${(m.geo.width-officeGrid)/40}pt"><colgroup>${col.map(n=>'<col style="width:'+n*100/officeGrid+'%">').join('')}</colgroup>${m.rows.map((row,i)=>'<tr>'+row.map((s,j)=>'<td>'+s.split('\n').map((t,k)=>textMarks.html(t,m.rich?.rows[i][j][k],esc)).join('<br>')+'</td>').join('')+'</tr>').join('')}</table>
  <div class="subject${m.marks?.subject?' richTitle':''}">${m.subject?m.subjectLines.map((s,i)=>m.marks?.subject?textMarks.subject(s,m.rich.title[i],esc):esc(s)).join('<br>'):'主题：<span class="dim">关于……的函</span>'}</div><div class="greeting">${textMarks.html(m.greeting,m.rich?.greeting,esc)}</div>`;
 }
 // A draft reload can replace every picture object while keeping the originals.
@@ -32,23 +33,70 @@ function dropPhoto(pic,entry){
  if(entry.small)URL.revokeObjectURL(entry.small);
  // An ongoing decode may still serve a reopened draft. Do not retain a
  // queued original after its last consumer has gone away.
- const at=thumbnailQueue.indexOf(thumbnailJobs.get(entry.url));
+ const job=thumbnailJobs.get(entry.url),at=thumbnailQueue.indexOf(job);
  if(at>=0){thumbnailQueue.splice(at,1);thumbnailJobs.delete(entry.url)}
+ // Allow synchronous draft replacement to re-adopt the same original.
+ else if(job?.abort)Promise.resolve().then(()=>{if(!liveThumbnail(job))job.abort?.()});
+}
+function liveThumbnail(job){
+ return thumbnailJobs.get(job.url)===job&&photoSources.get(job.url)?.source===job.source;
+}
+async function nativeThumbnail(job){
+ const {bridge,source,url,pair}=job,type=source.type,png=type==='image/png';
+ // Reuse the Blob already held for print and export. Only one bounded binary
+ // block is in flight. The final response is a Blob, never a public image URL.
+ if(source.size>=65536&&typeof source.arrayBuffer==='function'&&typeof fetch==='function'){
+  let id='',complete=false;
+  const controller=typeof AbortController==='function'?new AbortController():null;
+  job.abort=()=>controller?.abort();
+  try{
+   const ticket=await bridge.postMessage({op:'begin',size:source.size,png,compact:pair});
+   if(ticket?.paused)return {};
+   if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(ticket?.id))throw Error();
+   id=ticket.id;
+   const chunk=ticket.chunk;
+   if(!Number.isInteger(chunk)||chunk<1024||chunk>1024*1024)throw Error();
+   for(let at=0,index=0;at<source.size;at+=chunk,index++){
+    if(!liveThumbnail(job))return {};
+    const end=Math.min(source.size,at+chunk),bytes=await source.slice(at,end).arrayBuffer();
+    if(!liveThumbnail(job))return {};
+    const result=await fetch('letterfont://local/thumbnail/'+id+'/'+index,{
+     method:'POST',body:bytes,credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:controller?.signal
+    });
+    if(!result.ok)throw Error();
+    if(end===source.size){
+     const blob=await result.blob();
+     if(!blob.size||blob.type!==type)throw Error();
+     complete=true;
+     return {blob,backend:result.headers.get('X-Photo-Backend')||'native'};
+    }
+    if(await result.text()!==String(end))throw Error();
+   }
+  }catch(_){
+   // Older WebKit can drop a custom-scheme POST body. A preview has no
+   // persistent side effect, so it is safe to retry with the previous bridge.
+  }finally{
+   job.abort=null;
+   if(id&&!complete)try{await bridge.postMessage({op:'cancel',id})}catch(_){}
+  }
+ }
+ if(!liveThumbnail(job))return {};
+ const answer=await bridge.postMessage({content:url.slice(url.indexOf(',')+1),png,compact:pair});
+ if(!liveThumbnail(job)||answer?.paused)return {};
+ return {blob:new Blob([from64(answer.content)],{type}),backend:answer.backend};
 }
 async function makeThumbnail(job){
  const {url,source,w,h,bridge}=job,type=source.type;
  let blob,backend,retry=false;
  try{
   if(bridge){
-   const answer=await bridge.postMessage({content:url.slice(url.indexOf(',')+1),png:type==='image/png',compact:job.pair});
-   if(!photoSources.has(url))return;
-   blob=new Blob([from64(answer.content)],{type});backend=answer.backend;
+   ({blob,backend}=await nativeThumbnail(job));
   }else if(typeof createImageBitmap==='function'){
    const ratio=1152/Math.max(w,h);
    const width=Math.max(1,Math.round(w*ratio)),height=Math.max(1,Math.round(h*ratio));
    const image=await createImageBitmap(source,{resizeWidth:width,resizeHeight:height,resizeQuality:'high'});
    try{
-    if(!photoSources.has(url))return;
+    if(!liveThumbnail(job))return;
     const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
     canvas.getContext('2d').drawImage(image,0,0,width,height);
     blob=await new Promise(resolve=>canvas.toBlob(resolve,type,.84));
@@ -56,16 +104,16 @@ async function makeThumbnail(job){
    }finally{image.close()}
   }
   const entry=photoSources.get(url);
-  if(!blob?.size||!entry?.refs||entry.source!==source||entry.small)return;
+  if(!blob?.size||!entry?.refs||!liveThumbnail(job)||entry.small)return;
   entry.small=URL.createObjectURL(blob);entry.backend=backend;
   if(!usingOriginals)for(const img of document.images)if(img.src===entry.original)img.src=entry.small;
  }catch(_){
   // Even when both native requests fail, bitmap decodes stay serial.
-  retry=bridge&&photoSources.has(url);
+  retry=bridge&&liveThumbnail(job);
  }finally{
   activeThumbnails--;exclusiveThumbnail=false;
   if(retry){job.bridge=null;job.pair=false;thumbnailQueue.unshift(job)}
-  else thumbnailJobs.delete(url);
+  else if(thumbnailJobs.get(url)===job)thumbnailJobs.delete(url);
   drainThumbnails();
  }
 }
@@ -181,7 +229,7 @@ function patchPlainParagraph(frame,before,after){
   const el=nodes[i];
   if(el.dataset.offset!==prev[1])continue;
   if(el.childNodes.length!==1||el.firstChild.nodeType!==3||el.firstChild.data!==prev[3])return false;
-  el.firstChild.data=next[3];return true;
+  el.firstChild.data=next[3];return el;
  }
  return false;
 }
@@ -201,6 +249,7 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0){
  document.body.classList.toggle('landscapePaper',!!g.landscape);
  while(root.childElementCount>pp.length)root.lastElementChild.remove();
  const stop=move?pp.length:until;
+ const added=stop>root.childElementCount?document.createDocumentFragment():null;
  for(let i=skip;i<stop;i++){
   const parts=pp[i];
   if(i>=until){
@@ -214,7 +263,7 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0){
   const footer=m.project?projectPreview.footer(m,i+1,pp.length):`<div class="pagenum ${m.footerMode}" style="bottom:${g.footer/20+13.1}pt">第<span class="latin"> ${i+1} </span>页<span class="latin"> </span>共<span class="latin"> ${pp.length} </span>页</div>`;
   const markup=`<article class="paper" style="${css}">${header}${parts.join('')}${footer}</article>`;
   let frame=root.children[i];
-  if(!frame){frame=document.createElement('div');frame.className='frame';root.appendChild(frame)}
+  if(!frame){frame=document.createElement('div');frame.className='frame';added.appendChild(frame)}
   if(frameMarkup.get(frame)!==markup){
    if(!prior||!patchPlainParagraph(frame,prior[i],parts)){
     frame.innerHTML=markup;
@@ -223,6 +272,7 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0){
    frameMarkup.set(frame,markup);
   }
  }
+ if(added)root.appendChild(added);
 }
 // Compare raw text (including whitespace) so the stored UTF-16 cursor offsets stay valid.
 // Never reuse the final paragraph. Its pagination depends on the closing and signature.
@@ -238,12 +288,80 @@ function resumePoint(plan,source,length=Infinity){
  }
  return plan.points[lo-1];
 }
+// The cursor offset is not part of a paragraph's geometry. Keep only small
+// corrections outside the initial table, refreshing their order on every hit.
+function letterHeight(measure,known,prior,s){
+ const paragraph=s.startsWith('<div data-offset='),key=paragraph?s.slice(s.indexOf('class=')):s;
+ let h=known.get(key)??heights.get(key)??bodyPlan?.base.get(key)??prior?.recent?.get(key);
+ if(h===undefined){measure.innerHTML=s;h=measure.getBoundingClientRect().height}
+ if(prior&&paragraph&&key.length<=768&&!prior.base.has(key)){
+  const recent=prior.recent||(prior.recent=new Map());
+  recent.delete(key);
+  recent.set(key,h);
+  if(recent.size>16)recent.delete(recent.keys().next().value);
+ }
+ known.set(key,h);return h;
+}
+function plainLetterKey(d){
+ if(!d||!d.date||d.blocks.length||d.attachment||d.closing||d.marks||d.typography)return '';
+ return JSON.stringify({...d,body:undefined});
+}
+// The caret is only a hint. Prove that the entire raw prefix and suffix
+// match, then find the exact unsplit paragraph within one checkpoint span.
+function editPlainLine(plan,point,source){
+ const old=plan.source;
+ if(source.length!==old.length||document.fonts?.status==='loading')return false;
+ const caret=$('body').selectionEnd,start=source.lastIndexOf('\n',caret-1)+1,end=source.indexOf('\n',caret);
+ if(start<point.offset||end<=start||end-start>768||
+    !source.startsWith(old.slice(0,start))||!source.endsWith(old.slice(end)))return false;
+ const text=source.slice(start,end),before=old.slice(start,end);
+ // The last paragraph reserves space for the signature. Leave headings,
+ // whitespace, scalar-count changes and escaped or styled text to render().
+ if(before===text||/[\s\x00-\x1f\ud800-\udfff\ufffe\uffff<>&"']/.test(before+text)||
+    isHeading(before)||isHeading(text))return false;
+ const following=plan.points[point.slot+1];
+ if(!following)return false;
+ let row=point.index,at=point.searchAt;
+ for(;row<following.index;row++){
+  const line=plan.lines[row],offset=old.indexOf(line,at);
+  if(offset===start&&line===before)break;
+  if(offset<0||offset>=start)return false;
+  at=offset+line.length;
+ }
+ if(row===following.index)return false;
+ const open='<div data-offset="'+start+'" class="para">',prev=open+before+'</div>';
+ const key=prev.slice(prev.indexOf('class='));
+ const height=heights.get(key)??plan.base.get(key)??plan.recent?.get(key);
+ // Use the same atomic placement rule as para(). An equal height alone
+ // cannot prove a long paragraph will break at the same character.
+ if(!(height>0&&height<=74))return false;
+ for(let i=point.page;i<=following.page;i++){
+  const parts=plan.pp[i],index=parts.indexOf(prev);
+  if(index<0)continue;
+  const frame=$('sheets').children[i],markup=frameMarkup.get(frame);
+  if(!markup?.includes(prev))return false;
+  const next=open+textMarks.html(text,null,esc,start)+'</div>',measure=$('measure'),known=new Map();
+  const measured=letterHeight(measure,known,plan,next);
+  if(measure.firstChild)measure.replaceChildren();
+  if(measured!==height)return false;
+  const changed=parts.slice();changed[index]=next;
+  const node=patchPlainParagraph(frame,parts,changed);
+  if(!node)return false;
+  frameMarkup.set(frame,markup.replace(prev,()=>next));
+  plan.pp[i]=changed;plan.lines[row]=text;plan.source=source;plan.reusedFrom=i+1;
+  heights=known;
+  followInput('body',node);countPages();
+  return true;
+ }
+ return false;
+}
 function render(target,m){
  if(projectUI?.active)return projectUI.render(target);
  // The unchanged prefix has already been split and trimmed. Check the raw
  // string before reuse so identical paragraphs and whitespace keep their offsets.
  const draft=m?null:getDraft(),source=draft?.body??$('body').value;
  const candidate=!m&&target==='body'&&bodyPlan?resumePoint(bodyPlan,source):null;
+ if(candidate&&bodyPlan.plainKey&&bodyPlan.plainKey===plainLetterKey(draft)&&editPlainLine(bodyPlan,candidate,source))return;
  const suffix=candidate?source.slice(candidate.searchAt):source;
  if(!m){
   let body;
@@ -290,24 +408,7 @@ function render(target,m){
   used=point.used;
  }
  const nextHeights=new Map();
- // Undo, redo and IME corrections often revisit an exact paragraph. Keep a
- // small window of measurements within the same long letter and layout.
- // Never retain images or whole-page HTML in this cache.
- let recent=prior?.recent;
- function size(s){
-  // Offsets identify the cursor, not the geometry. Insertion earlier in the letter can change every offset.
-  const key=s.startsWith('<div data-offset=')?s.slice(s.indexOf('class=')):s;
-  let h=nextHeights.get(key)??heights.get(key)??bodyPlan?.base.get(key)??recent?.get(key);
-  if(h===undefined){
-   measure.innerHTML=s;h=measure.getBoundingClientRect().height;
-   if(point&&key.length<=768&&s.startsWith('<div data-offset=')){
-    if(!recent)recent=new Map();
-    if(recent.size===16)recent.delete(recent.keys().next().value);
-    recent.set(key,h);
-   }
-  }
-  nextHeights.set(key,h);return h;
- }
+ const size=s=>letterHeight(measure,nextHeights,prior,s);
  function next(){if(used){pp.push([]);used=0}}
  function put(s,h=size(s)){
   if(used+h>room)next();
@@ -425,7 +526,8 @@ function render(target,m){
  heights=nextHeights;
  // A change in the total page count also invalidates every preceding footer.
  updateSheets(pp,m,px,unchangedPages&&point?point.page:0,unchangedPages?prior.pp:null,reusedFrom??pp.length,move);
- bodyPlan=track?{format,header,source,lines:m.body,pp,points,characters,end,recent,noBlocks:!blocks.length,reusedFrom,base:point||reusedFrom?prior.base:nextHeights}:null;
+ bodyPlan=track?{format,header,source,lines:m.body,pp,points,characters,end,recent:prior?.recent,plainKey:plainLetterKey(draft),
+  noBlocks:!blocks.length,reusedFrom,base:point||reusedFrom?prior.base:nextHeights}:null;
  if(!stableView){zoom(false);desk.scrollTop=oldY;desk.scrollLeft=oldX}
  followInput(target);countPages();
 }
@@ -437,15 +539,23 @@ function countPages(){
  const label=(document.body.classList.contains('requestPaper')?'原稿 · ':'A4 · ')+(frames.length>1?current+' / ':'')+frames.length+' 页';
  if($('pages').textContent!==label)$('pages').textContent=label;
 }
-$('desk').addEventListener('scroll',countPages,{passive:true});
-function followInput(target){
+let viewFrame=0,resizePending=false;
+function schedulePreviewView(resize){
+ resizePending=resizePending||resize;
+ if(!viewFrame)viewFrame=requestAnimationFrame(()=>{
+  viewFrame=0;
+  if(resizePending)zoom();else countPages();
+ });
+}
+$('desk').addEventListener('scroll',()=>schedulePreviewView(false),{passive:true});
+function followInput(target,edited=null){
  if(!target||!$('follow').checked||innerWidth<=760)return;
  const desk=$('desk'),s=$('sheets'),bounds=desk.getBoundingClientRect();
  let rect=null;
  if(target==='footerMode'){
   rect=s.querySelector('.pagenum').getBoundingClientRect();
  }else if(target==='body'||target==='docBody'){
-  const caret=$(target).selectionEnd;let node=null;
+  const caret=$(target).selectionEnd;let node=edited;
   for(let i=s.childElementCount-1;i>=0&&!node;i--){
    const parts=frameCursors.get(s.children[i]);
    if(!parts?.length||+parts[0].dataset.offset>caret)continue;
@@ -486,6 +596,9 @@ function followInput(target){
  if(rect.width<bounds.width&& (rect.left<bounds.left+8||rect.right>bounds.right-8))desk.scrollLeft+=rect.left-bounds.left-bounds.width/2;
 }
 function zoom(recount=true){
+ // An explicit render (including the one before export) fits immediately.
+ if(viewFrame){cancelAnimationFrame(viewFrame);viewFrame=0}
+ resizePending=false;
  if(document.body.classList.contains('reading'))return wordView.zoom();
  const page=document.querySelector('.paper');if(!page)return;
  const avail=$('desk').clientWidth-parseFloat(getComputedStyle($('desk')).paddingLeft)*2-2;
@@ -502,7 +615,7 @@ function zoom(recount=true){
 $('less').onclick=()=>{scale=Math.max(.25,parseInt($('zoom').textContent)/100-.1);zoom()};
 $('plus').onclick=()=>{scale=Math.min(1.8,parseInt($('zoom').textContent)/100+.1);zoom()};
 $('fit').onclick=()=>{scale=0;zoom()};
-window.addEventListener('resize',zoom);
+window.addEventListener('resize',()=>schedulePreviewView(true));
 $('look').onclick=()=>document.querySelector('.view').scrollIntoView();
 $('edit').onclick=()=>window.scrollTo(0,0);
 
@@ -526,7 +639,7 @@ function reviewLayout(m){
  });
  const report=$('report');
  const fmt=v=>layout.units.mm(v).toFixed(2);
- report.textContent=issues.length?[...new Set(issues)].slice(0,3).join('。'):'预览检查通过 · '+pages.length+' 页 · 版心宽 '+fmt(g.width)+' mm · 左右页边距 '+fmt(g.l)+' / '+fmt(g.r)+' mm。实际分页以 Word 或 WPS 为准。';
+ report.textContent=issues.length?[...new Set(issues)].slice(0,3).join('。'):'预览检查通过 · '+pages.length+' 页 · 版心宽 '+fmt(g.width)+' mm · 左右页边距 '+fmt(g.l)+' / '+fmt(g.r)+' mm。当前为模拟排版预览。可点“精准校验”核对实际分页。';
  report.hidden=false;
  return issues;
 }

@@ -1,10 +1,7 @@
 // Measured page boxes in twips. Keeping these separate preserves pre-1.1.2 drafts.
 const northLayout=(()=>{
- const profiles=Object.freeze({
-  spring:Object.freeze({mode:'one',footerMode:'classic',l:1247,r:1247,header:720}),
-  august:Object.freeze({mode:'both',footerMode:'high',l:1247,r:1247,header:851}),
-  november:Object.freeze({mode:'both',footerMode:'standard',l:1417,r:1531,header:851})
- });
+ const rules=typeof module!=='undefined'?require('./print-rules.json'):'%%PRINT_RULES%%';
+ const profiles=Object.freeze(Object.fromEntries(Object.entries(rules.page).map(([key,value])=>[key,Object.freeze(value)])));
  const units=Object.freeze({pt:t=>t/20,px:t=>t/15,mm:t=>t*25.4/1440,emu:t=>t*635});
  function apply(d){
   if(d.template==null)d.template='legacy';
@@ -68,6 +65,6 @@ const northLayout=(()=>{
  function characters(s){
   return s.replace(/\s|[\ud800-\udbff](?=[\udc00-\udfff])/g,'').length;
  }
- return Object.freeze({units,profiles,apply,page,title,positions,cursor,characters});
+ return Object.freeze({units,profiles,apply,page,title,positions,cursor,characters,rules});
 })();
 if(typeof module!=='undefined')module.exports=northLayout;
