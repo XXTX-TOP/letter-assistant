@@ -59,8 +59,11 @@ function measureProof(m){
    if((letters+=el.textContent.length)>500000)throw Error('一次最多读取 50 万个字符，请分段核对。');
    if(!inHeader&&!el.matches('.headrule'))result.images+=el.querySelectorAll('.pics img, img[alt="现场照片"]').length;
    const part=el.dataset.block!=null?m.items?.[el.dataset.block]:null;
+   // The same zero indent is used for headings and continued paragraphs.
+   // Closings, attachments and the placeholder do not belong to the body probe.
+   const bodyLine=el.matches('.para[data-offset]:not(.dim):not(.head),.para[data-offset][data-continuation],.docP[data-field="body"]:not(.head):not(.docMainTitle)');
    const role=el.matches('.sign')||part?.role==='signature'?'signature':
-    el.matches('.para,.docP[data-field="body"]')&&!el.matches('.head,.docMainTitle')?'body':inHeader?'header':'other';
+    bodyLine?'body':inHeader?'header':'other';
    const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
    for(let node;node=walker.nextNode();){
     if(!node.data.trim())continue;

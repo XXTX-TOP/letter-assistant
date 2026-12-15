@@ -428,7 +428,8 @@ function render(target,m){
   if(used+h>room)next();
   pp[pp.length-1].push(s);used+=h;
  }
- const letterPara=(text,offset,head,marks,at=0)=>'<div '+(offset>=0?'data-offset="'+offset+'" ':'')+'class="para'+(head?' head':'')+'">'+textMarks.html(text,offset>=0?m.marks?.body:marks,esc,offset>=0?offset:at)+'</div>';
+ const letterPara=(text,offset,head,marks,at=0,continued=false)=>'<div '+(offset>=0?'data-offset="'+offset+'" ':'')+
+  (continued?'data-continuation ':'')+'class="para'+(head?' head':'')+'">'+textMarks.html(text,offset>=0?m.marks?.body:marks,esc,offset>=0?offset:at)+'</div>';
  // Prime cold runs only. Local updates retain the checkpoints and measure
  // just the short suffix, including its potentially fragmented last paragraph.
  if(!prior&&m.body.length>=24&&m.body.length>heights.size&&!m.marks?.body?.length){
@@ -445,7 +446,7 @@ function render(target,m){
   const isH=isHeading(s);
   let positions=null,index=0;
   function split(){positions=northLayout.cursor(s)}
-  const wrap=text=>letterPara(text,offset,!first||isH,marks,start);
+  const wrap=text=>letterPara(text,offset,!first||isH,marks,start,!first&&offset>=0);
   const prefix=n=>wrap(s.slice(positions.at(index),positions.at(index+n)));
   if(s.length>1200)split();
   while(!positions||index<positions.count){
