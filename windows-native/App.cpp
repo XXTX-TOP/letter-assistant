@@ -8,7 +8,8 @@ enum Action {
     NEW_DOC=101,OPEN_DOC,SAVE_DOC,WORD_DOC,PDF_DOC,ARCHIVE,ABOUT,EXIT_APP,CHOOSER,APPEND_ROW,
     EMBED,BOLD_MARK,LINE_MARK,RED_MARK,CLEAR_MARK,CHECK_DOC,ZOOM_OUT,ZOOM_IN,ZOOM_FIT,
     PRINT_VIEW,OPEN_HISTORY,COLLABORATE,RECENT_DOC,UNDO_EDIT,PASTE_EDIT,CUT_EDIT,COPY_EDIT,SELECT_ALL,SAVE_TEMPLATE,
-    FORM_PANEL=201,PREVIEW,BRAND,FORM_INFO,PROOF,STATUS,AUTHOR,FIELD_START=1000
+    SHOW_LOG,FONT_GUIDE,DISMISS_NOTE,
+    FORM_PANEL=201,PREVIEW,BRAND,FORM_INFO,PROOF,STATUS,AUTHOR,NOTE_TEXT,FIELD_START=1000
 };
 constexpr UINT_PTR LAYOUT_TIMER=71,DRAFT_TIMER=72;
 constexpr UINT FOCUS_MOVE=WM_APP+3,SELF_CHECK=WM_APP+4;
@@ -43,7 +44,7 @@ class Workspace {
     Scroll form;
     bool restoring=false,unsaved=false,checkMode=false,fullPage=false,ending=false;
     int flushedEmbed=-1;
-    bool inComposition=false;
+    bool inComposition=false,showNotice=false;
     size_t revision=0;
     int hot=-1,formWidth=450;
     int px(int x)const{return ui.px(x);}
@@ -70,7 +71,7 @@ class Workspace {
         group(L"视图(&V)",{{ZOOM_FIT,L"适合宽度\tCtrl+0"},{ZOOM_OUT,L"缩小"},{ZOOM_IN,L"放大"},
           {PRINT_VIEW,L"切换整页预览\tF6"}});
         group(L"协作(&C)",{{COLLABORATE,L"同网协作…\tCtrl+J"}});
-        group(L"帮助(&H)",{{ABOUT,L"使用手册和版本\tF1"}});
+        group(L"帮助(&H)",{{ABOUT,L"使用手册\tF1"},{SHOW_LOG,L"更新日志"},{FONT_GUIDE,L"字体说明"}});
         SetMenu(win,bar);
     }
     HWND label(int id,const Text& title,HFONT f){
@@ -254,6 +255,8 @@ class Workspace {
         label(PROOF,L"实时预览",ui.strong);
         label(STATUS,L"就绪",ui.caption);
         label(AUTHOR,L"作者  熊世洁    xxtxtop@gmail.com    v" LA_VERSION,ui.caption);
+        label(NOTE_TEXT,L"",ui.caption);
+        button(SHOW_LOG,L"更新日志");button(FONT_GUIDE,L"字体说明");button(DISMISS_NOTE,L"知道了");
         panel=control(win,L"STATIC",L"",FORM_PANEL,WS_CLIPCHILDREN|WS_VSCROLL,WS_EX_CONTROLPARENT);
         view=control(win,L"STATIC",L"",PREVIEW,WS_VSCROLL);
         SetWindowSubclass(panel,pane,FORM_PANEL,(DWORD_PTR)this);
@@ -271,6 +274,19 @@ class Workspace {
             }catch(...){}
         }
         chooseKind(last,false);
+    }
+    void announce(){
+        // Only remember the displayed version. Font availability is rechecked
+        // when the user opens the manual and never persisted.
+        const Path seen=root/L"handbook-version.txt";
+        const auto version=utf8(LA_VERSION);
+        try{if(storage::read(seen,64)==version)return;}catch(...){}
+        const auto fonts=OriginalFonts::check();
+        const Text notice=L"v" LA_VERSION L"    "+fonts.summary()+L"。原生版使用内置备用字体。";
+        SetWindowTextW(get(NOTE_TEXT),notice.c_str());
+        showNotice=true;
+        resize();
+        try{storage::put(seen,version);}catch(...){} // Read-only profiles can still use the app.
     }
     void resize(){
         if(!panel)return;
@@ -295,7 +311,16 @@ class Workspace {
         place(CHECK_DOC,66);place(COLLABORATE,87);
         moveControl(get(PROOF),left,top,width-left-px(184),h);
         left=width-px(163);place(ZOOM_OUT,36);place(ZOOM_IN,36);place(ZOOM_FIT,60);
-        int y=px(101),body=height-y-px(37);
+        int y=px(101);
+        if(showNotice){
+            top=y+px(5);left=width-gutter-px(84+84+72)-2*step;
+            moveControl(get(NOTE_TEXT),gutter,top,left-gutter-step,h);
+            place(SHOW_LOG,84);place(FONT_GUIDE,84);place(DISMISS_NOTE,72);
+            y+=px(40);
+        }
+        for(int id:{NOTE_TEXT,SHOW_LOG,FONT_GUIDE,DISMISS_NOTE})
+            ShowWindow(get(id),showNotice?SW_SHOWNA:SW_HIDE);
+        int body=height-y-px(37);
         ShowWindow(panel,fullPage?SW_HIDE:SW_SHOWNA);
         if(!fullPage)moveControl(panel,0,y,formWidth-1,body);
         moveControl(view,formWidth,y,width-formWidth,body);
@@ -722,7 +747,13 @@ class Workspace {
             canvas.fit=id==ZOOM_FIT;canvas.zoom=std::clamp(z+(id==ZOOM_IN?10:-10),25,200);
             canvas.arrange(view,ui);updateProof();break;
         }
-        case ABOUT:Handbook{}.open(win);break;
+        case ABOUT:Handbook(ui).open(win);break;
+        case SHOW_LOG:Handbook(ui).open(win,HelpFigure::Changes);break;
+        case FONT_GUIDE:Handbook(ui).open(win,HelpFigure::Fonts);break;
+        case DISMISS_NOTE:
+            showNotice=false;resize();
+            SetFocus(!fullPage&&active&&IsWindow(active)?active:combo);
+            break;
         }
     }
     LRESULT dispatch(UINT msg,WPARAM w,LPARAM l){
@@ -837,30 +868,47 @@ class Workspace {
         if(command){SendMessageW(win,WM_COMMAND,command,0);return true;}
         return false;
     }
-    void screenshot(const Path& dest){
-        RECT r=client(win);
+    void screenshot(const Path& dest,bool manual=false){
+        RECT r=manual?RECT{0,0,Handbook::width,Handbook::band*Handbook::count}:client(win);
         HDC screen=GetDC(win);
         DeviceContext pixels;
         auto image=CreateCompatibleBitmap(screen,r.right,r.bottom);
+        ReleaseDC(win,screen);
+        if(!image||!pixels.dc)throw std::runtime_error("Cannot allocate screenshot");
         auto old=SelectObject(pixels.dc,image);
-        RedrawWindow(win,nullptr,nullptr,RDW_ALLCHILDREN|RDW_ERASE|RDW_INVALIDATE|RDW_UPDATENOW);
-        // Render our own client area only. Never capture the desktop.
-        RECT windowRect{};GetWindowRect(win,&windowRect);
-        POINT start{0,0};ClientToScreen(win,&start);
-        const int saved=SaveDC(pixels.dc);
-        SetViewportOrgEx(pixels.dc,windowRect.left-start.x,windowRect.top-start.y,nullptr);
-        SendMessageW(win,WM_PRINT,(WPARAM)pixels.dc,PRF_CLIENT|PRF_ERASEBKGND|PRF_CHILDREN);
-        RestoreDC(pixels.dc,saved);
-        SelectObject(pixels.dc,old);ReleaseDC(win,screen);
+        bool ok=true;
+        if(manual){
+            ok=Handbook(ui,{true,false}).proof(win,pixels.dc);
+        }else{
+            RedrawWindow(win,nullptr,nullptr,RDW_ALLCHILDREN|RDW_ERASE|RDW_INVALIDATE|RDW_UPDATENOW);
+            // Render our own client area only. Never capture the desktop.
+            RECT windowRect{};GetWindowRect(win,&windowRect);
+            POINT start{0,0};ClientToScreen(win,&start);
+            const int saved=SaveDC(pixels.dc);
+            SetViewportOrgEx(pixels.dc,windowRect.left-start.x,windowRect.top-start.y,nullptr);
+            SendMessageW(win,WM_PRINT,(WPARAM)pixels.dc,PRF_CLIENT|PRF_ERASEBKGND|PRF_CHILDREN);
+            RestoreDC(pixels.dc,saved);
+        }
+        SelectObject(pixels.dc,old);
+        if(!ok){DeleteObject(image);throw std::runtime_error("Handbook topics, buttons or illustration failed");}
         const CLSID png={0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0x00,0x00,0xf8,0x1e,0xf3,0x2e}};
         {
             Gdiplus::Bitmap picture(image,nullptr);
-            if(picture.Save(dest.c_str(),&png,nullptr)!=Gdiplus::Ok)throw std::runtime_error("Screenshot error");
+            ok=picture.Save(dest.c_str(),&png,nullptr)==Gdiplus::Ok;
         }
         DeleteObject(image);
+        if(!ok)throw std::runtime_error("Screenshot error");
     }
     void selfCheck(){
         if(!checkMode)return;
+        if(showNotice||IsWindowVisible(get(NOTE_TEXT))||std::filesystem::exists(root/L"handbook-version.txt"))
+            throw std::runtime_error("Startup notice appeared in self-check");
+        const auto song=OriginalFonts::songFamily(),fang=OriginalFonts::fangFamily();
+        if(!song.matches(L"宋体")||!song.matches(L"SimSun")||song.matches(L"NSimSun")||
+           !fang.matches(L"仿宋_GB2312")||!fang.matches(L"FangSong_GB2312")||
+           fang.matches(L"仿宋")||fang.matches(L"FangSong")||fang.matches(L"Letter Fang"))
+            throw std::runtime_error("Incorrect original font aliases");
+        screenshot(root/L"handbook.png",true);
         auto field=[&](const wchar_t* key){
             for(auto& f:fields)if(f.path==key)return f.edit;
             throw std::runtime_error("Missing edit control: "+utf8(key));
@@ -948,7 +996,9 @@ public:
         win=CreateWindowExW(WS_EX_CONTROLPARENT,CLASS_NAME,L"项目文书助手",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,
             CW_USEDEFAULT,CW_USEDEFAULT,w,h,nullptr,nullptr,instance,this);
         if(!win)return 2;
-        ShowWindow(win,checkMode?SW_SHOWNOACTIVATE:how);UpdateWindow(win);
+        ShowWindow(win,checkMode?SW_SHOWNOACTIVATE:how);
+        if(!checkMode&&how!=SW_HIDE&&IsWindowVisible(win))announce();
+        UpdateWindow(win);
         if(checkMode)PostMessageW(win,SELF_CHECK,0,0);
         MSG msg{};
         while(GetMessageW(&msg,nullptr,0,0)>0){

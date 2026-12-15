@@ -1,4 +1,5 @@
 from pathlib import Path
+from struct import unpack
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 from pypdf import PdfReader
@@ -16,4 +17,8 @@ page=PdfReader(folder/'marked.pdf',strict=True).pages[0]
 assert '现场复查' in page.extract_text().replace('\n','')
 assert len(list((folder/'Records').glob('*/登记.json')))==2
 assert (folder/'editor.png').stat().st_size>10000
+guide=(folder/'handbook.png').read_bytes()
+assert guide.startswith(b'\x89PNG\r\n\x1a\n') and unpack('>II',guide[16:24])==(640,192*8)
+assert len(guide)>10000 and not (folder/'handbook-version.txt').exists()
+print('Hidden native handbook verified with eight illustrated topics and no startup prompt.')
 print('Native editor retained selection, marks, two archived exports, and search text.')

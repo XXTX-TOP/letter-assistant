@@ -13,19 +13,31 @@ if ($summary.Property(7) -notmatch '^Arm64;' -or $summary.Property(14) -lt 500) 
 function Get-InstallerField([string]$query) {
   $view = $database.OpenView($query)
   try {
-    $view.Execute()
+    [void]$view.Execute()
     $record = $view.Fetch()
     if (-not $record) { throw "MSI is missing an installation UI record" }
-    return $record.StringData(1)
-  } finally { $view.Close() }
+    return ([string]$record.StringData(1)).Trim()
+  } finally { [void]$view.Close() }
 }
 $database = $installer.OpenDatabase($file.FullName, 0)
 $notice = Get-InstallerField 'SELECT `Text` FROM `Control` WHERE `Dialog_` = ''FontNoticeDlg'' AND `Control` = ''Optional'''
 $condition = Get-InstallerField 'SELECT `Condition` FROM `InstallUISequence` WHERE `Action` = ''FontNoticeDlg'''
-if ($notice -notlike '*SimSun*仿宋_GB2312*' -or $condition -ne 'UILevel = 5 AND NOT Installed AND NOT REMOVE') {
-  throw 'The MSI font notice or its interactive-only condition is missing'
-}
 [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($database)
+# Windows Installer automation can return localized text through the runner's
+# ANSI code page. Check the actual row and UI condition, then the entire Chinese
+# string in the compiled MSI's CP936 pool without a lossy ANSI round trip.
+if ($notice -notlike '*SimSun*_GB2312*') { throw "MSI FontNoticeDlg.Optional = [$notice]" }
+if ($condition -cne 'UILevel = 5 AND NOT Installed AND NOT REMOVE') {
+  throw "MSI FontNoticeDlg.InstallUISequence = [$condition]"
+}
+$expected = '如需与原稿一致，可自备有权使用的宋体（SimSun）和仿宋_GB2312。'
+$encoded = [Text.Encoding]::GetEncoding(936).GetBytes($expected)
+$binary = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($file.FullName))
+if (-not $binary.Contains([Text.Encoding]::Latin1.GetString($encoded))) {
+  throw 'Compiled CP936 MSI is missing the complete Chinese font notice'
+}
+$binary = $null
+Write-Host "Verified complete CP936 font notice and UI condition [$condition]"
 if (Test-Path 'dist\SHA256SUMS.txt') {
   $sha = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower()
   if (-not ((Get-Content 'dist\SHA256SUMS.txt') -contains "$sha  $($file.Name)")) { throw 'MSI checksum failed' }

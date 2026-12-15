@@ -26,6 +26,7 @@ for part in ('layout','font-library','marks','letter','rectification','maintenan
              'project','template-preset','project-docx','register','docx','peer-state'):
     source+=read(src/(part+'.js'))+'\n'
 source+=read(here/'peer.js')+'\n'+read(here/'model.js')
+source=source.replace("'%%PRINT_RULES%%'",json.dumps(json.loads(read(src/'print-rules.json')),ensure_ascii=False,separators=(',',':')))
 for key,value in {
     'FACES':json.loads(read(src/'faces.json')),
     'ART':json.loads(read(src/'assets/brand-vectors.json')),
@@ -33,7 +34,7 @@ for key,value in {
     'FOOTER':read(src/'footer.xml'),
 }.items():
     source=source.replace('%%'+key+'%%',json.dumps(value,ensure_ascii=False,separators=(',',':')))
-assert '%%FACES%%' not in source
+assert '%%FACES%%' not in source and '%%PRINT_RULES%%' not in source
 (out/'shared.js').write_text(source,encoding='utf-8')
 version=json.loads(read(root/'.codex-plugin/plugin.json'))['version']
 (out/'version.h').write_text('#define LA_VERSION L"'+version+'"\n',encoding='utf-8')
