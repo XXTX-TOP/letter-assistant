@@ -6,6 +6,10 @@ on:
         description: Build and install both macOS LAN preview packages
         type: boolean
         default: false
+      room_only:
+        description: Run only the isolated 3-person and 12-person room checks
+        type: boolean
+        default: false
   push:
     branches: ['codex/desktop-reconcile-169','codex/letter-peers','codex/letter16-platforms']
     paths:
@@ -29,10 +33,24 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: desktop-peers-${{ github.ref }}
+  group: desktop-peers-${{ github.ref }}${{ inputs.room_only && '-room' || '' }}
   cancel-in-progress: true
 jobs:
+  rooms:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - name: Verify network interruption, full-room editor receipts and exact authorship
+        run: bash tests/peer-room-live.sh
   peer:
+    if: "!inputs.room_only"
     strategy:
       fail-fast: false
       matrix:
@@ -49,9 +67,6 @@ jobs:
           cache: false
       - name: Build anonymous draft shapes from the shared template model
         run: node tests/peer-fixtures.cjs
-      - name: Three isolated desktops on a private bridge, with a network interruption
-        if: runner.os == 'Linux'
-        run: bash tests/peer-room-live.sh
       - name: Offline desktop editor with a slow, synthetic second participant
         if: runner.os == 'Linux'
         run: |
@@ -82,7 +97,7 @@ jobs:
         working-directory: collab
         run: go test -race -timeout 120s -count 2 ./...
   mac-lan:
-    if: inputs.package
+    if: inputs.package && !inputs.room_only
     strategy:
       fail-fast: false
       matrix:

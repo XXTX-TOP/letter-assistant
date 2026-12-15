@@ -8,4 +8,4 @@ cd "$(dirname "$0")/.."
 work=$(mktemp -d "$RUNNER_TEMP/letter-room.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 (cd collab && GOTOOLCHAIN=local GOPROXY=off go build -trimpath -o "$work/LetterPeer" .)
-timeout 120s python3 -u tests/peer-room-live.py "$work"
+timeout 180s python3 -u tests/peer-room-live.py "$work"

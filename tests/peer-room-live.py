@@ -1,4 +1,4 @@
-"""Three production LetterPeer children on a disposable LAN without an uplink."""
+"""Production LetterPeer children on disposable LANs without an uplink."""
 import json
 import os
 import queue
@@ -16,9 +16,9 @@ def ip(*args):
     subprocess.run(["sudo", "-n", "ip", *args], check=True)
 
 
-def network(stack):
+def network(stack, count=3):
     prefix = "letter-" + secrets.token_hex(4)
-    switch, *clients = [prefix + str(i) for i in range(4)]
+    switch, *clients = [prefix + str(i) for i in range(count + 1)]
     for ns in [switch, *clients]:
         ip("netns", "add", ns)
         stack.callback(ip, "netns", "del", ns)
@@ -38,8 +38,9 @@ def network(stack):
 
 
 class Desktop:
-    def __init__(self, stack, work, ns, name, draft=None):
-        self.name = name
+    def __init__(self, stack, work, ns, name, draft=None, *, display=None):
+        self.name = display or name
+        self.history = None
         self.doc = draft
         self.seen = ""
         self.serial = 0
@@ -56,9 +57,9 @@ class Desktop:
         stack.callback(self.cleanup)
         threading.Thread(target=self.read, daemon=True).start()
         if draft:
-            self.send("host", name=name, draft=draft)
+            self.send("host", name=self.name, draft=draft)
         else:
-            self.send("browse", name=name)
+            self.send("browse", name=self.name)
 
     def cleanup(self):
         self.proc.stdin.close()
@@ -91,6 +92,8 @@ class Desktop:
             if event == "status":
                 self.state = msg
                 assert not msg["conflicts"]
+            elif event == "history":
+                self.history = msg["entries"]
             elif event == "draft" and msg["serial"] == self.serial:
                 self.doc, self.seen = msg["draft"], msg["seen"]
                 self.send("seen", seen=self.seen, serial=self.serial)
@@ -114,7 +117,7 @@ def join(host, guest):
     room, = guest.state["rooms"]
     assert room["code"] == host.state["room"]
     guest.send("join", key=room["key"])
-    host.wait("host challenge", lambda: any(p["peer"]["name"] == guest.name for p in host.state["pending"]))
+    host.wait("host challenge", lambda: any(p["peer"]["id"] == guest.state["self"]["id"] for p in host.state["pending"]))
     guest.wait("guest challenge", lambda: guest.state["pending"])
     h, = host.state["pending"]
     g, = guest.state["pending"]
@@ -191,6 +194,66 @@ def exercise(stack, work):
     print("Guest departure and host termination preserved the final draft")
 
 
+def exercise_team(stack, work):
+    # One author per form field. Two names coincide, just like an office
+    # where a display name alone cannot identify who edited a document.
+    updates = {
+        "subject": ("主题", "初稿", "交接安排"),
+        "body": ("正文", "待查", "按清单逐项核对。"),
+        "to": ("收文对象", "甲组", "乙组"),
+        "seq": ("编号", "002", "003"),
+        "date": ("日期", "2026-01-02", "2026-01-03"),
+        "closing": ("结语", "请查收", "请回复"),
+        "attachment": ("附件说明", "附表", "交接表"),
+        "org": ("公司", "示例单位", "测试单位"),
+        "branch": ("分公司", "东区", "西区"),
+        "agent": ("经办人", "甲", "乙"),
+        "receiver": ("收件人", "丙", "丁"),
+        "signDate": ("落款日期", "2026-01-02", "2026-01-04"),
+    }
+    _, clients = network(stack, len(updates))
+    seed = dict(version=1, **{k: v[1] for k, v in updates.items()})
+    peers = [Desktop(stack, work, ns, f"team{i}", seed if i == 0 else None,
+                     display="同名测试" if i in (1, 9) else f"合成组员{i}")
+             for i, ns in enumerate(clients)]
+    host = peers[0]
+    host.wait("hosting", lambda: host.state.get("phase") == "host")
+    for p in peers[1:]:
+        join(host, p)
+    converge(peers, seed, 1)
+    owners = {p.state["self"]["id"]: key for p, key in zip(peers, updates, strict=True)}
+    focus = {uid: updates[key][0] for uid, key in owners.items()}
+    for p, label in zip(peers, focus.values(), strict=True):
+        p.send("focus", field=label)
+    for p in peers:
+        p.wait("all editor fields", lambda: {a["id"]: a.get("field") for a in p.state["people"]} == focus)
+    # Submit from a single visible base. No editor consumes other changes
+    # until all twelve have sent their own independently modified copies.
+    started = time.monotonic()
+    for p, (key, (_, _, new)) in zip(peers, updates.items(), strict=True):
+        p.edit(**{key: new})
+    final = seed | {k: v[2] for k, v in updates.items()}
+    converge(peers, final, 13)
+    print(f"12 simultaneous edits through all editor receipts in {time.monotonic()-started:.3f}s on the isolated bridge")
+    for p in peers:
+        p.send("history")
+        p.wait("all authors", lambda: p.history is not None)
+        assert len(p.history) == 12 and {e["actor"]["id"] for e in p.history} == set(owners)
+        for entry in p.history:
+            uid = entry["actor"]["id"]
+            assert entry["own"] == (uid == p.state["self"]["id"])
+            label, old, new = updates[owners[uid]]
+            assert entry["changes"] == [dict(name=label, before=old, after=new)]
+    # A duplicate display name must never give ownership of the other's change.
+    editor = peers[1]
+    mine, = (e for e in editor.history if e["own"])
+    editor.send("restore", key=mine["token"])
+    converge(peers, final | {"body": seed["body"]}, 14)
+    print("All 12 histories have exact before/after values. Undo preserved the namesake's changes.")
+    for p in reversed(peers):
+        p.stop()
+
+
 if __name__ == "__main__":
     if (os.getenv("GITHUB_ACTIONS"), os.getenv("RUNNER_ENVIRONMENT"), os.getenv("RUNNER_OS")) != (
         "true", "github-hosted", "Linux"
@@ -198,3 +261,5 @@ if __name__ == "__main__":
         sys.exit("Requires a non-root GitHub-hosted Linux runner with assertions enabled")
     with ExitStack() as stack:
         exercise(stack, Path(sys.argv[1]).resolve())
+    with ExitStack() as stack:
+        exercise_team(stack, Path(sys.argv[1]).resolve())
