@@ -3,7 +3,22 @@ on:
   workflow_dispatch:
   push:
     branches: ['codex/desktop-reconcile-169','codex/letter-peers','codex/letter16-platforms']
-    paths: ['collab/**','tests/peer*','src/peer*','.github/workflows/peer.yml']
+    paths:
+      - 'collab/**'
+      - 'tests/peer*'
+      - 'src/peer*'
+      - 'src/letter.js'
+      - 'src/daily*.js'
+      - 'src/project.js'
+      - 'src/catalog.js'
+      - 'src/contract.js'
+      - 'src/marks.js'
+      - 'src/filing.js'
+      - 'windows-native/Peer*.hpp'
+      - 'windows-native/peer.js'
+      - 'packaging/*Peer*'
+      - 'packaging/build_peer.py'
+      - '.github/workflows/peer.yml'
 permissions:
   contents: read
 concurrency:

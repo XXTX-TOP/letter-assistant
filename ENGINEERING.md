@@ -2,6 +2,8 @@
 
 ## 版本与证据
 
+本页按 [1.6.9 源码版本](.codex-plugin/plugin.json)说明构建与验证范围。下载以[实际发布记录](https://github.com/XXTX-TOP/letter-assistant/releases)为准，验收请核对对应提交的[托管运行记录](https://github.com/XXTX-TOP/letter-assistant/actions)。下列历史结果只对应各自的版本。
+
 - [正式版 1.6.5](https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.5) 来自 [5345df5](https://github.com/XXTX-TOP/letter-assistant/commit/5345df53e7b038345da5986b7e1c2996b8cd2ac5)。核验记录见[回归与版式](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49257312697)、[Mac 和 Windows ARM](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49257532472)、[Windows 完整编辑器](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49257532530)和[云端工具包](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49257532445)。
 
 - [正式版 1.6.4](https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.4) 的应用代码来自 [cab8382](https://github.com/XXTX-TOP/letter-assistant/commit/cab83820914d0561a4e03ed21a8f46feca343adb)，后续校验补充了第 21 个侧栏入口和 27 条约谈事项的跨页编辑。约谈测试使用合成记录，覆盖单页空白、跨页明细、手签区、导入回填和发文台账。测试记录见 [Mac 与 Windows ARM](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49206230722)、[Windows 原生版](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49202886034)、[排版与性能](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49206666555)。
@@ -9,13 +11,13 @@
 - [正式版 1.6.3](https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.3) 的应用代码来自 [7214ba0](https://github.com/XXTX-TOP/letter-assistant/commit/7214ba0b3ce1130898eff96545c68f75da75fa27)。修复 Mac 底部留白。工程维改报告的署名栏和预览状态栏应都贴近窗口底边，检查应同时覆盖 810 像素及以下和 811 像素及以上。测试记录见 [Mac 与 Windows ARM](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49200230679)、[Windows 原生版](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49200234816)、[文档与性能](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49200239199)。
 - [正式版 1.6.2](https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.2) 的应用代码来自 [08a003d](https://github.com/XXTX-TOP/letter-assistant/commit/08a003dbb2f5b60ff41f7603ac271ecd8b43b043)。发版前修正了 Windows 附件筛选规则，在插件包加入非商业许可并更新说明文档。两个 Mac 架构分别核验签名清单和安装包。
 - 托管验证记录包括 [Mac 与 Windows ARM](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49198242895)、[三种 Windows 原生架构](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49198248591)和[离线编辑与排版](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49198253124)。
-- [开发快照 f9453f0](https://github.com/XXTX-TOP/letter-assistant/tree/f9453f075b4f140ae2177f625190f1b30bf7e03f) 包含同网协作、目录同步和新版存储。该快照曾使用 1.6.2 预览版本号，应用标识独立，上述功能未进入稳定版。
+- [开发快照 f9453f0](https://github.com/XXTX-TOP/letter-assistant/tree/f9453f075b4f140ae2177f625190f1b30bf7e03f) 包含同网协作、目录同步和新版存储。该快照曾使用 1.6.2 预览版本号，应用标识独立，上述功能未进入当时的 1.6.2 正式版。
 - [性能与版式核验](PERFORMANCE.md)按提交写明测试环境、成功项和未运行项。使用 GitHub 托管运行器执行全量回归、离线长测、多架构安装及跨版本比较。不要在工作电脑上改跑整套任务。
 - 发布仓库仅放合成样本。个人原件、带户号和照片的文稿、使用日志、私有字体、私钥和 Token 留在本机。真实问题先缩成一份最小合成样例。保留能暴露问题的段落、换行、合并区域和字符组合。
 
 ## 从源码构建
 
-以下命令在仓库根目录执行。开发工具仅用于构建。
+以下命令在仓库根目录执行。Mac 和 Windows 原生版通过 [build_peer.py](packaging/build_peer.py) 调用本地 Go 工具链构建同架构的 LetterPeer，最低版本见 [go.mod](collab/go.mod)。浏览器完整编辑器、旧系统启动器及独立 HTML 均不包含该组件。
 
 | 目标 | 命令 | 输出或要求 |
 | --- | --- | --- |
@@ -28,6 +30,14 @@
 | 脚本调用包 | `python3 build_cloud.py` | 生成带模板和离线引擎的 ZIP，需要能运行脚本的环境 |
 
 只使用仓库中列明的两套可分发字体。请勿将密钥、签名材料或业务数据提交到仓库。正式更新清单由发布者在本机签发。
+
+## 发行清单与 Mac 更新
+
+[发行白名单](packaging/release_assets.py)按版本生成 14 个文件名，另加 `SHA256SUMS.txt`，共 15 件。包括 2 个 Mac PKG、3 个 Windows 原生安装包、3 个 Windows 浏览器启动器安装包、3 个独立 HTML、1 个 Dot ZIP、`LetterAssistant-Updates.json`、`LICENSE.txt` 和校验表。仅上传清单内的文件，勿将整个构建目录作为发行附件。
+
+1. 备齐安装包和签名更新清单后，执行 `python3 packaging/release_assets.py --write` 生成校验表。已有校验表不会被覆盖。再执行 `python3 packaging/release_assets.py` 核对本地文件。
+2. 发布后执行 `gh release view v1.6.9 --json tagName,assets | python3 packaging/release_assets.py --remote`，核对标签、附件名称、上传状态、大小非零和 SHA-256 摘要。远端核对另需本地对应版本的校验表。
+3. [Mac 更新器](packaging/Updates.swift)从 1.6.9 起优先通过系统 HTTPS 获取公开更新清单和对应架构的安装包，无需安装或登录 GitHub CLI。仅下载失败时尝试已有的 `gh`。清单签名、版本、文件长度或摘要校验失败会拒绝更新。仍运行 1.6.8 的用户首次应用内升级需要已登录的 `gh`，也可手动安装。正式版在正常退出时执行已验证的更新，重新打开后再核对版本。
 
 ## 从需求找源码
 
@@ -46,16 +56,17 @@
 | Windows | [表单桥接](windows-native/model.js)、[引擎](windows-native/Engine.hpp)、[分页](windows-native/Layout.hpp)、[PDF](windows-native/Pdf.hpp)、[存档](windows-native/Data.hpp) | x86、x64、ARM64。草稿保存再开、中文输入、分页、PDF 字形和解包后 Word 对齐。 |
 | Office 技能 | [对话入口](skills/work-contact-letter/SKILL.md)、[云端打包](build_cloud.py) | 与桌面复用引擎，验证包内白名单、独立解压与空目录生成。平台账号安装另验。 |
 
-## 预览版新增部分
+## 1.6.9 桌面协作、备份与帮助
 
-源文件在[预览快照](https://github.com/XXTX-TOP/letter-assistant/tree/f9453f075b4f140ae2177f625190f1b30bf7e03f)。下表用于定位，功能是否交付以实际测试和发布记录为准。
-
-| 层次 | 入口 | 设计要求 |
+| 功能 | 源码入口 | 核对要点 |
 | --- | --- | --- |
-| 字库和图案 | `packaging/font_payload.py`、`packaging/font_metrics.py`、`src/docx.js`、`packaging/NativeMedia.swift` | 只接受两套许可字库。校验散列、OOXML 字体键和 CRC。固定图案随文种选择。候选版支持小段读取和按需打包。 |
-| 协作 | `collab/`、`src/peer-state.js`、`packaging/NativePeer.swift`、`windows-native/PeerRoom.hpp` | 局域网共享仅对当前主动选择的文稿开放。核对双方身份和房间，保留冲突结果与会话内的有限历史。显示名由用户填写。 |
-| 附件、备份和同步 | `src/filing.js`、`packaging/VaultStore.swift`、`packaging/NativeVault.swift` | 按内容去重。恢复前预览范围，先留独立备份。同步目录落盘与另一台设备完成回读分别验证。 |
-| 使用手册和界面 | `src/handbook.json`、`packaging/handbook.py`、`windows-native/Help.hpp` | 同一来源按平台筛选。Mac 支持系统工具栏，Windows 保留实色界面。明暗两种模式检查白纸、侧栏、键盘和缩放。 |
+| 同网邀请和传输 | [发现](collab/discovery.go)、[身份](collab/identity.go)、[会话](collab/session.go) | 用户主动共享或查找后才启用局域网发现。IPv4 组播邀请不含文稿、姓名和标题。文稿走 TLS 1.3，首次建立会话由双方核对数字和设备。 |
+| 编辑与冲突 | [共享模型](src/peer-state.js)、[合并](collab/merge.go)、[历史](collab/history.go)、[Windows 会话](windows-native/PeerRoom.hpp) | Mac 与 Windows 10/11 原生版合写兼容的文字和表格。核对并发改同一字段、逐项选择、离线另存、原房间自动重连和共享结束时保留本机修改。 |
+| 照片与附页 | [Mac 协作](packaging/NativePeer.swift)、[原图核验](src/peer-media.js)、[分块传输](collab/media.go) | 仅支持照片的 Mac 之间共享带图稿。核对原图接收确认、断线续传、顺序与摘要，协作中锁定照片和点位。Windows 原生版应拒绝带附页或照片的协作稿。 |
+| 台账备份 | [留档](src/filing.js)、[备份包](src/archive-pack.js)、[恢复界面](src/backup-ui.js) | Mac 和浏览器版可导出明文或加密的 .letterpack，恢复前预览范围与冲突。Windows 原生版保留 Records 目录，由完整编辑器迁入。 |
+| Mac 文件夹同步 | [连接](packaging/NativeVault.swift)、[加密存储](packaging/VaultStore.swift)、[同步状态](src/mac-vault.js) | 主动选择目录后加密同步全部留档。iCloud Drive 可选，未留档草稿留在本机。核对断开、冲突保留、目录权限和第二台设备的实际回读。 |
+| 字库和图案 | [字库](packaging/font_payload.py)、[度量](packaging/font_metrics.py)、[Word](src/docx.js)、[媒体](packaging/NativeMedia.swift) | 发行包只含两套可分发字库。校验散列、OOXML 字体键和 CRC，检查文种图案与按需打包。 |
+| 本机手册 | [正文](src/handbook.json)、[分端生成](packaging/handbook.py)、[Windows 帮助](windows-native/Help.hpp) | Mac 与 Windows 原生版列出同网协作。浏览器帮助仅显示可用操作，可搜索“归档时间”找到发文台账。检查明暗模式、键盘、缩放和白色预览纸面。 |
 
 ## 验收顺序
 
@@ -63,7 +74,7 @@
 2. **规则与原稿。** 托管运行 [regression.yml](.github/workflows/regression.yml)。模板规则、样式、原稿保留、转换、离线预览、版式检查都要核对。检查实际 Word / PDF 内容与实际恢复的草稿。
 3. **桌面与产物。** 用 [platforms.yml](.github/workflows/platforms.yml)、[win-native.yml](.github/workflows/win-native.yml)、[windows.yml](.github/workflows/windows.yml)、[cloud.yml](.github/workflows/cloud.yml) 按用途分别验源码、安装包和发行文件。按每个工作流的触发分支、输入和标签执行。涉及旧系统的承诺需要对应系统结果。
 4. **性能。** 在同一台托管运行器上交替测基线与新版本。分别记录启动、输入响应 P95、分页、成品生成、实际写盘、峰值内存和输出大小。应同时给出变慢和变快的数据。记录中位数、样本数及错误，禁止把局部字节节省换算成整体时间。
-5. **协作与恢复。** 候选版的 `peer.yml` 验证基础协议。另需在受控桌面环境完成双机发现、身份确认、断线重连、并发修改、撤销、冲突处置和含图片往返。对同一份导出内容比对哈希。iCloud 另验第二台设备、冲突副本、锁定钥匙串、离线后恢复。
+5. **协作与恢复。** [peer.yml](.github/workflows/peer.yml) 用合成稿件和回环连接验证协议，并在 Linux 测试模拟参与者。另需在受控桌面环境完成双机发现、身份确认、断线重连、并发修改、撤销、冲突处置和含图片往返。对同一份导出内容比对哈希。iCloud 另验第二台设备、冲突副本、锁定钥匙串、离线后恢复。
 6. **长测。** [soak.yml](.github/workflows/soak.yml) 覆盖持续编辑，至少保留一次候选版的 120 分钟结果。保留时间序列和版本号，核对空闲资源、反复开关和照片稿恢复。无运行器时登记为未执行。
 7. **再交付。** 下载并校验发行附件。通过升级前后的草稿副本核对、回退和恢复后再扩大范围。草稿、存档和日志的历史版本独立保留，升级失败不删除旧数据。按架构和场景列出仍未验证的内容。
 
