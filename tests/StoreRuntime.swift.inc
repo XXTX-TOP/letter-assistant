@@ -76,6 +76,14 @@
             print("STORE_FAIL container or startup");exit(3)
         }
         smokeStarted=true
+        if CommandLine.arguments.contains("--synthetic-minimal") {
+            w.evaluateJavaScript("document.title.includes('隐私政策')") { answer,error in
+                let ok=answer as? Bool == true && error==nil
+                print(ok ? "STORE_STAGE minimal-file-rendered":"STORE_FAIL minimal-file-load")
+                fflush(stdout);exit(ok ? 0:14)
+            }
+            return
+        }
         Task { @MainActor in
             var stage="WebKit" {
                 didSet {print("STORE_STAGE",stage);fflush(stdout)}

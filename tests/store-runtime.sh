@@ -32,7 +32,7 @@ for name in ['LetterAssistant.html','Privacy.html','Support.html','Notices.txt']
     assert (resources/name).stat().st_size > 0
 (app/'Contents/MacOS').mkdir(parents=True)
 shutil.copytree(resources,app/'Contents/Resources')
-info.update(CFBundleIdentifier='com.xxtx.storecheck.a'+uuid.uuid4().hex,CFBundleName='StoreRuntime',
+info.update(CFBundleIdentifier='com.xxtx.storecheck.a'+uuid.uuid4().hex[:12],CFBundleName='StoreRuntime',
             CFBundleDisplayName='StoreRuntime',CFBundleExecutable='StoreRuntime')
 (app/'Contents/Info.plist').write_bytes(plistlib.dumps(info))
 (base/'sandbox.plist').write_bytes(plistlib.dumps({'com.apple.security.app-sandbox':True,
@@ -53,7 +53,12 @@ stage('func applicationDidFinishLaunching(_ notification: Notification) {','laun
 stage('window.makeKeyAndOrderFront(nil)','window')
 stage('web.loadFileURL(page,allowingReadAccessTo:page)','load')
 stage('func webView(_ webView:WKWebView,didCommit navigation:WKNavigation!) {','commit')
-stage('func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {','web-content-terminated')
+term='func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {'
+hook(term,term+'\n        print("STORE_FAIL web-content-terminated");fflush(stdout);exit(13)')
+hook('let page = Bundle.main.url(forResource:"LetterAssistant",withExtension:"html")!',
+     'let page = Bundle.main.url(forResource:CommandLine.arguments.contains("--synthetic-minimal") ? "Privacy":"LetterAssistant",withExtension:"html")!')
+hook('let config = WKWebViewConfiguration()', '''let config = WKWebViewConfiguration()
+        if CommandLine.arguments.contains("--synthetic-memory") {config.websiteDataStore = .nonPersistent()}''')
 nav='decisionHandler(action.request.url?.resolvingSymlinksInPath() == page.resolvingSymlinksInPath() ? .allow : .cancel)'
 hook(nav,'''if action.request.url?.resolvingSymlinksInPath() != page.resolvingSymlinksInPath() {
             print("STORE_STAGE navigation-declined");fflush(stdout)
@@ -98,22 +103,65 @@ entitlements = subprocess.check_output(['codesign','--display','--entitlements',
 assert plistlib.loads(entitlements) == plistlib.loads((base/'sandbox.plist').read_bytes())
 # No credentials or document paths are passed to Launch Services.
 env = {k:os.environ[k] for k in ('PATH','HOME','TMPDIR','LANG','USER','LOGNAME','__CF_USER_TEXT_ENCODING') if k in os.environ}
-try:
-    out,err=base/'stage.log',base/'stderr.log'
+def diagnose(err):
+    import re
+    for entry in err.read_text(errors='replace').splitlines()[-32:]:
+        if not re.search('WebKit|WebContent|XPC|Sandbox|sandbox|GPUProcess|[Ee]rror',entry):continue
+        if re.search('secret|token|cookie|authorization|://|password|\\x',entry,re.I): continue
+        print("Probe:",re.sub(r'/Users/[^/ ]+', '<home>',entry)[:240])
+    import json
+    folder=Path.home()/'Library/Logs/DiagnosticReports'
+    for report in list(folder.glob('*WebContent*.ips'))[-3:]:
+        try:
+            j=json.loads(report.read_text().split('\n',1)[1]); t=j.get('termination',{})
+            if 'WebContent' not in j.get('procName',''):continue
+            print('WebContent termination', t.get('namespace'),t.get('code'),j.get('exception',{}).get('type'))
+            for v in j.get('threads',[]):
+                if v.get('triggered'):print('Top frames',[f.get('symbol','?')[:100] for f in v['frames'][:6]])
+        except (IndexError,KeyError,ValueError,OSError):pass
+
+def launch(title,app,flags):
+    print('Sandbox case',title,flush=True)
+    out,err=base/(title+'.out'),base/(title+'.err')
     out.touch(mode=0o600)
     err.touch(mode=0o600)
-    run = subprocess.run(['/usr/bin/open','-n','-W','--stdout',out,'--stderr',err,app],
-                         cwd=base,env=env,stdin=subprocess.DEVNULL,timeout=95)
-except subprocess.TimeoutExpired:
-    stages=[line for line in out.read_bytes().splitlines() if line.startswith(b'STORE_STAGE ')]
-    last=stages[-1].decode(errors='replace') if stages else 'startup'
-    raise SystemExit(f'Store runtime timed out during {last}')
-lines=out.read_bytes().splitlines()
-for line in lines:
-    if line.startswith((b'STORE_FAIL ',b'STORE_STAGE ')):
-        print(line.decode(errors='replace')[:200],flush=True)
-if run.returncode or any(line.startswith(b'STORE_FAIL ') for line in lines):
-    raise SystemExit(f'Store runtime check failed (launcher status {run.returncode})')
+    try:
+        res=subprocess.run(['/usr/bin/open','-n','-W','--stdout',out,'--stderr',err,app,'--args',*flags],
+                           cwd=base,env=env,stdin=subprocess.DEVNULL,timeout=90 if title=='editor' else 32)
+        ok=not res.returncode
+    except subprocess.TimeoutExpired:
+        print('Store runtime timed out',title)
+        ok=False
+    lines=out.read_bytes().splitlines()
+    for row in lines:
+        if row.startswith((b'STORE_FAIL ',b'STORE_STAGE ')):
+            print(row.decode(errors='replace')[:200],flush=True)
+    ok=ok and not any(row.startswith(b'STORE_FAIL ') for row in lines)
+    if not ok:diagnose(err)
+    return lines if ok else []
+lines=launch('editor',app,[])
+if not lines:
+    # Diagnostic comparisons run only on an isolated macOS hosted runner.
+    # Use the same binary, native configuration, signed bundle and file access.
+    # No changes to distribution entitlements or the archived application.
+    launch('minimal',app,['--synthetic-minimal'])
+    memory=launch('memory',app,['--synthetic-minimal','--synthetic-memory'])
+    if not memory:
+        # Probe one App Sandbox capability on a separate synthetic app. The
+        # probe loads the local privacy text, with file-only navigation.
+        import shutil, uuid
+        probe=base/'Diagnostic.app'
+        shutil.copytree(app,probe)
+        meta=probe/'Contents/Info.plist'
+        config=plistlib.loads(meta.read_bytes())
+        config['CFBundleIdentifier']='com.xxtx.storecheck.d'+uuid.uuid4().hex[:12]
+        meta.write_bytes(plistlib.dumps(config))
+        diagnostic=base/'diagnostic.plist'
+        diagnostic.write_bytes(plistlib.dumps({**plistlib.loads(entitlements),'com.apple.security.network.client':True}))
+        subprocess.run(['codesign','--force','--sign','-','--options','runtime','--timestamp=none',
+                        '--entitlements',diagnostic,probe],check=True)
+        launch('capability',probe,['--synthetic-minimal'])
+    raise SystemExit('Sandboxed editor failed. Checked a local HTML page in both data stores.')
 payloads = [line.split(b' ',1)[1] for line in lines if line.startswith(b'STORE_DOCX ')]
 assert len(payloads)==1, 'Missing or duplicate native output'
 data=base64.b64decode(payloads[0],validate=True)
