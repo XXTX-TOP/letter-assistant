@@ -15,6 +15,7 @@ enum Action {
 };
 constexpr UINT_PTR LAYOUT_TIMER=71,DRAFT_TIMER=72;
 constexpr UINT FOCUS_MOVE=WM_APP+3,SELF_CHECK=WM_APP+4;
+constexpr auto APP_TITLE=LA_LAN_PREVIEW?L"工作联系函助手 · 协作版":L"项目文书助手";
 constexpr wchar_t CLASS_NAME[]=L"XXTX.Letter.Windows";
 constexpr wchar_t DRAFT_TYPE[]=L"可编辑文稿 (*.json)\0*.json\0\0";
 constexpr wchar_t TEMPLATE_TYPE[]=L"文书模板 (*.模板.json)\0*.模板.json\0\0";
@@ -57,7 +58,7 @@ class Workspace {
     void status(const Text& label){SetWindowTextW(get(STATUS),(parallelHint+label).c_str());}
     void alert(const Text& msg){
         if(checkMode){storage::put(root/L"failure.txt",utf8(msg));PostQuitMessage(2);}
-        else MessageBoxW(win,msg.c_str(),L"项目文书助手",MB_ICONWARNING|MB_OK);
+        else MessageBoxW(win,msg.c_str(),APP_TITLE,MB_ICONWARNING|MB_OK);
     }
     void menu(){
         auto bar=CreateMenu();
@@ -150,7 +151,7 @@ class Workspace {
         auto next=room.status();
         if(next!=lastPeerStatus){
             lastPeerStatus=next;
-            SetWindowTextW(win,(kind+L"  —  项目文书助手"+(next.empty()?Text{}:L"    ·    "+next)).c_str());
+            SetWindowTextW(win,(kind+L"  —  "+APP_TITLE+(next.empty()?Text{}:L"    ·    "+next)).c_str());
         }
     }
     static DWORD offsetFor(const Text& prior,const Text& next,DWORD x){
@@ -245,7 +246,7 @@ class Workspace {
                    [this](bool history){preservePeerDraft(history);},
                    [this](const Text& k,const std::string& s,bool first){return takePeerDraft(k,s,first);});
         menu();
-        label(BRAND,L"项目文书助手",ui.heading);
+        label(BRAND,LA_LAN_PREVIEW?L"同网协作版":APP_TITLE,ui.heading);
         combo=ui.add(win,L"COMBOBOX",L"",CHOOSER,CBS_DROPDOWNLIST|CBS_HASSTRINGS|WS_VSCROLL|WS_TABSTOP,ui.strong);
         model.call("list");
         for(const auto& a:model.commands){
@@ -405,7 +406,7 @@ class Workspace {
                 flushedEmbed=-1;CheckDlgButton(win,EMBED,a.at(2)==L"1"?BST_CHECKED:BST_UNCHECKED);
                 lastPeerStatus.clear();
                 if(room.active())updateRoom();
-                else SetWindowTextW(win,(kind+L"  —  项目文书助手").c_str());
+                else SetWindowTextW(win,(kind+L"  —  "+APP_TITLE).c_str());
                 continue;
             }
             Field f;
@@ -1083,7 +1084,7 @@ public:
         if(!RegisterClassExW(&wc))throw std::runtime_error("无法注册窗口。");
         const int w=checkMode?1280:std::min(px(1420),GetSystemMetrics(SM_CXSCREEN)-px(40));
         const int h=checkMode?896:std::min(px(960),GetSystemMetrics(SM_CYSCREEN)-px(88));
-        win=CreateWindowExW(WS_EX_CONTROLPARENT,CLASS_NAME,L"项目文书助手",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,
+        win=CreateWindowExW(WS_EX_CONTROLPARENT,CLASS_NAME,APP_TITLE,WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,
             CW_USEDEFAULT,CW_USEDEFAULT,w,h,nullptr,nullptr,instance,this);
         if(!win)return 2;
         ShowWindow(win,checkMode?SW_SHOWNOACTIVATE:how);
@@ -1115,7 +1116,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR cmd,int show){
         return app.run(instance,show);
     }catch(const std::exception& e){
         if(testing){try{storage::put(base/L"failure.txt",e.what());}catch(...){}}
-        else MessageBoxW(nullptr,wide(e.what()).c_str(),L"项目文书助手",MB_OK|MB_ICONERROR);
+        else MessageBoxW(nullptr,wide(e.what()).c_str(),APP_TITLE,MB_OK|MB_ICONERROR);
         return 1;
     }
 }

@@ -33,6 +33,20 @@ static void testPeerState(Engine& engine){
        peers::Progress{L"browse",L"browse"}.exportIssue(false,false,false)||
        peers::Progress{}.exportIssue(false,false,false))
         throw std::runtime_error("Wrong export state after reconnect, local edits or exit");
+    if(storage::folder().filename()!=(LA_LAN_PREVIEW?L"XXTX-Letter-Native-LAN":L"XXTX-Letter-Native"))
+        throw std::runtime_error("Wrong application data folder");
+    for(auto applied:{"",",\"applied\":4",",\"applied\":5"}){
+        const auto event=std::string(R"json({"event":"status","mode":"host","phase":"host","room":"111222",
+            "self":{"name":"甲","id":"a"},"people":[{"name":"甲","id":"a","host":true},{"name":"乙","id":"b")json")
+            +applied+R"json(}],"rooms":[],"pending":[],"serial":0,"dirty":false,"rev":5,"in":0,"out":0,"conflicts":[]})json";
+        engine.call("peerEvent",event);
+        const bool waiting=engine.commands.at(0).at(8)==L"1";
+        const peers::Progress host{L"host",L"host",waiting};
+        if(waiting!=(std::string_view(applied)!=",\"applied\":5")||
+           (host.exitPrompt(false,false).find(L"继续等待")!=Text::npos)!=waiting||
+           host.exitPrompt(true,true).find(L"继续等待")==Text::npos)
+            throw std::runtime_error("Unconfirmed peer version lost at exit");
+    }
     engine.call("init",samples[0].kind);
     engine.call("set",samples[0].fields);
     const auto local=engine.snapshot();

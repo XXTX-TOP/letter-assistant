@@ -44,6 +44,9 @@ jobs:
           cache: false
       - name: Build anonymous draft shapes from the shared template model
         run: node tests/peer-fixtures.cjs
+      - name: Three isolated desktops on a private bridge, with a network interruption
+        if: runner.os == 'Linux'
+        run: bash tests/peer-room-live.sh
       - name: Offline desktop editor with a slow, synthetic second participant
         if: runner.os == 'Linux'
         run: |

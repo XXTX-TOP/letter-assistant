@@ -5,8 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
-	"reflect"
+	"slices"
 	"sort"
+	"sync/atomic"
 	"time"
 )
 
@@ -49,9 +50,8 @@ type session struct {
 	room              string
 	lookingFor        string
 	remoteName        string
-	networkCancel     context.CancelFunc
-	networks          []network
-	stops             []stopper
+	networks          map[network]*discoveryBinding
+	refreshed         time.Time
 	invitations       map[string]invitation
 	grants            map[string]grant
 	blocked           map[string]bool
@@ -99,6 +99,7 @@ func (s *session) begin(cmd command) error {
 		s.mode = "host"
 		s.room = randomHex(16)
 		s.startDocument(d, 1)
+		s.editorReady = true
 	case "browse":
 		s.mode = "browse"
 	default:
@@ -106,16 +107,27 @@ func (s *session) begin(cmd command) error {
 	}
 	return nil
 }
-func (s *session) closeNetwork() {
-	if s.networkCancel != nil {
-		s.networkCancel()
-		s.networkCancel = nil
-	}
-	for _, socket := range s.stops {
+
+// Discovery sockets belong to one interface generation. Their failure or
+// replacement must not close established, authenticated editing streams.
+type discoveryBinding struct {
+	cancel context.CancelFunc
+	stops  []stopper
+	failed atomic.Bool
+}
+
+func (b *discoveryBinding) fail() { b.failed.Store(true) }
+func (b *discoveryBinding) close() {
+	b.cancel()
+	for _, socket := range b.stops {
 		socket.Close()
 	}
-	s.stops = nil
-	s.networks = nil
+}
+func (s *session) closeNetwork() {
+	for n, b := range s.networks {
+		b.close()
+		delete(s.networks, n)
+	}
 }
 func (s *session) finish() {
 	for _, p := range s.links {
@@ -144,40 +156,62 @@ func (s *session) close() {
 	}
 }
 func (s *session) connectNetwork(items []network) error {
-	s.closeNetwork()
-	ctx, stop := context.WithCancel(s.ctx)
-	s.networkCancel = stop
-	for _, n := range items {
-		if s.me.Host {
-			socket, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: n.ip()})
-			if err != nil {
-				continue
-			}
-			ad, err := advertise(ctx, n, s.room, s.device.id, socket.Addr().(*net.TCPAddr).Port)
-			if err != nil {
-				socket.Close()
-				continue
-			}
-			s.stops = append(s.stops, socket, ad)
-			go s.accept(ctx, n, socket, s.room, s.me.Name)
-		} else {
-			socket, err := listenForRooms(ctx, n, s.device.id, s.found)
-			if err == nil {
-				s.stops = append(s.stops, socket)
+	if s.networks == nil {
+		s.networks = make(map[network]*discoveryBinding)
+	}
+	for n, b := range s.networks {
+		if b.failed.Load() || !slices.Contains(items, n) {
+			b.close()
+			delete(s.networks, n)
+			for k, hint := range s.invitations {
+				if hint.local == n.host {
+					delete(s.invitations, k)
+				}
 			}
 		}
 	}
-	if len(s.stops) == 0 {
-		s.closeNetwork()
+	for _, n := range items {
+		if s.networks[n] != nil {
+			continue
+		}
+		ctx, stop := context.WithCancel(s.ctx)
+		b := &discoveryBinding{cancel: stop}
+		if s.me.Host {
+			socket, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: n.ip()})
+			if err != nil {
+				stop()
+				continue
+			}
+			ad, err := advertise(ctx, n, s.room, s.device.id, socket.Addr().(*net.TCPAddr).Port, b.fail)
+			if err != nil {
+				socket.Close()
+				stop()
+				continue
+			}
+			b.stops = []stopper{socket, ad}
+			go s.accept(ctx, n, socket, s.room, s.me.Name, b.fail)
+		} else {
+			socket, err := listenForRooms(ctx, n, s.device.id, s.found, b.fail)
+			if err != nil {
+				stop()
+				continue
+			}
+			b.stops = []stopper{socket}
+		}
+		s.networks[n] = b
+	}
+	if len(s.networks) == 0 {
 		return errors.New("没有可用的同网连接。请核对 Wi-Fi、以太网和本地网络权限。离线编辑仍可使用。")
 	}
-	s.networks = items
 	return nil
 }
-func (s *session) accept(ctx context.Context, n network, listener *net.TCPListener, room, name string) {
+func (s *session) accept(ctx context.Context, n network, listener *net.TCPListener, room, name string, failed func()) {
 	for {
 		tcp, err := listener.AcceptTCP()
 		if err != nil {
+			if ctx.Err() == nil {
+				failed()
+			}
 			return
 		}
 		peer := tcp.RemoteAddr().(*net.TCPAddr).AddrPort().Addr().Unmap()
@@ -212,6 +246,9 @@ func (s *session) accept(ctx context.Context, n network, listener *net.TCPListen
 	}
 }
 func (s *session) see(i invitation) {
+	if i.last.Before(s.refreshed) {
+		return
+	}
 	key := invitationKey(i)
 	_, ok := s.invitations[key]
 	if !ok && len(s.invitations) >= 64 {
@@ -355,7 +392,7 @@ func (s *session) activate(p *link) {
 	p.active.Store(true)
 	if !s.me.Host {
 		s.remoteName = p.peer.Name
-		msg := packet{Type: "sync", Media: s.media}
+		msg := packet{Type: "sync", Receipts: true, Media: s.media}
 		if s.confirmed != nil {
 			msg.Base = s.rev
 			msg.Hash = s.confirmed.hash
@@ -460,10 +497,15 @@ func (s *session) presence() {
 	if !s.me.Host {
 		return
 	}
-	s.people = []person{s.me}
+	s.dirtyPresence = false
+	s.people = []person{s.localPresence()}
 	for _, p := range s.links {
 		if p.ready {
-			s.people = append(s.people, p.peer)
+			a := p.peer
+			if p.receipts {
+				a.Applied = appliedVersion(p.applied)
+			}
+			s.people = append(s.people, a)
 		}
 	}
 	sort.Slice(s.people[1:], func(i, j int) bool { return s.people[1+i].ID < s.people[1+j].ID })
@@ -491,22 +533,49 @@ func (s *session) tick(now time.Time) {
 			s.dial(i)
 		}
 	}
+	s.updateReceipt()
 	if s.dirtyPresence {
 		s.presence()
-		s.dirtyPresence = false
 	}
 	if s.notified {
 		s.status()
 	}
 }
-func (s *session) refreshNetworks() {
-	if nets := primaryNetworks(); !reflect.DeepEqual(s.networks, nets) {
-		e := s.connectNetwork(nets)
-		if e != nil && !s.noNetwork {
-			s.warn(e)
-		}
-		s.noNetwork = e != nil
-		s.status()
+func (s *session) needsDiscovery(items []network) bool {
+	if len(s.networks) != len(items) {
+		return true
 	}
+	for _, n := range items {
+		if b := s.networks[n]; b == nil || b.failed.Load() {
+			return true
+		}
+	}
+	return false
+}
+func (s *session) refreshNetworks(items []network, force bool) {
+	if force {
+		s.closeNetwork()
+		clear(s.invitations)
+		s.refreshed = time.Now()
+		s.redial = time.Time{}
+	} else if !s.needsDiscovery(items) {
+		return
+	}
+	e := s.connectNetwork(items)
+	if e != nil && (!s.noNetwork || force) {
+		s.warn(e)
+	}
+	wasOffline := s.noNetwork
+	s.noNetwork = e != nil
+	if wasOffline != s.noNetwork {
+		if s.me.Host {
+			s.dirtyPresence = true
+		} else if p := s.activeHost(); p != nil {
+			// A discovery outage may leave a healthy encrypted stream. Clear
+			// focus there too, then replay the latest field after recovery.
+			_ = p.send(packet{Type: "focus", Field: s.localPresence().Field})
+		}
+	}
+	s.status()
 }
 func (s *session) warn(e error) { s.emit(event{"event": "error", "message": e.Error()}) }

@@ -56,15 +56,12 @@ func (s *session) status() {
 			phase = "offline"
 		}
 	}
-	persons := s.people
-	if len(persons) == 0 {
-		persons = []person{s.me}
-	}
+	self, persons := s.statusPeople()
 	doc := ""
 	if s.working != nil {
 		doc = s.working.kind
 	}
-	s.emit(event{"event": "status", "mode": s.mode, "phase": phase, "self": s.me, "people": persons, "pending": pending,
+	s.emit(event{"event": "status", "mode": s.mode, "phase": phase, "self": self, "people": persons, "pending": pending,
 		"rooms": rooms, "room": visibleCode(s.room), "kind": doc, "rev": s.rev,
 		"dirty": s.working != nil && (!same(s.working, s.confirmed) || s.inFlight != nil), "conflicts": problems, "choiceKey": s.conflictKey,
 		"in": received, "out": sent, "serial": s.serial})
@@ -113,7 +110,7 @@ func (s *session) do(c command) error {
 			s.me.Field = k
 			if s.me.Host {
 				s.dirtyPresence = true
-			} else if p := s.activeHost(); p != nil {
+			} else if p := s.activeHost(); p != nil && !s.noNetwork {
 				return p.send(packet{Type: "focus", Field: k})
 			}
 		}
@@ -130,8 +127,7 @@ func (s *session) do(c command) error {
 	case "status":
 		s.status()
 	case "refresh":
-		s.refreshNetworks()
-		s.status()
+		s.refreshNetworks(primaryNetworks(), true)
 	default:
 		return errProtocol
 	}
@@ -175,7 +171,7 @@ func (s *session) loop(commands <-chan command) {
 		case now := <-tick.C:
 			s.tick(now)
 		case <-scan.C:
-			s.refreshNetworks()
+			s.refreshNetworks(primaryNetworks(), false)
 		}
 	}
 }

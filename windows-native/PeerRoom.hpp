@@ -7,6 +7,14 @@ constexpr UINT_PTR EDIT_TIMER=73,LOG_TIMER=74,FIELD_TIMER=75,STOP_TIMER=76;
 // Browsing alone leaves the local document available for export.
 struct Progress {
     Text mode,phase;
+    bool unconfirmed=false;
+    Text exitPrompt(bool busy,bool quit)const{
+        Text question=quit?L"退出协作并关闭窗口？":mode==L"host"?L"结束本次共享？":L"退出本次协作？";
+        if(mode==L"host"&&(unconfirmed||busy))
+            return question+L"\n最新修改尚未全部确认，其他设备可能缺少内容。\n选“否”继续等待，选“是”保留本机草稿并退出。";
+        if(busy)return question+L"\n仍有未同步的修改或冲突，退出后仅保留本机草稿。";
+        return question+L"\n本次修改记录将关闭。对方是否保存请另行确认。";
+    }
     bool disconnected()const{
         return phase==L"offline"||phase==L"ended"||(mode==L"guest"&&phase!=L"online");
     }
@@ -33,7 +41,7 @@ class Room {
     std::function<bool(const Text&,const std::string&,bool)> load;
     uint64_t sent=0,ack=0;
     bool joined=false,dirty=false,pending=false,closing=false,receiving=false;
-    bool composing=false,confirming=false;
+    bool composing=false,confirming=false,joining=false;
     bool confirm(const Text& message){
         // The dialog pumps READY messages. Defer delivery until the answer,
         // including EOF from a helper that stopped while the question was open.
@@ -46,7 +54,7 @@ class Room {
     void clear(){
         const bool save=joined;
         for(UINT_PTR id:{EDIT_TIMER,LOG_TIMER,FIELD_TIMER,STOP_TIMER})KillTimer(owner,id);
-        wire.reset();joined=dirty=pending=closing=false;sent=ack=0;
+        wire.reset();joining=joined=dirty=pending=closing=false;sent=ack=0;
         progress={};
         name.clear();seen.clear();summary.clear();latest.clear();field.clear();lastField.clear();deferred.clear();
         panel.offline();
@@ -55,8 +63,7 @@ class Room {
     }
     void stop(bool ask){
         if(!wire||closing)return;
-        if(ask&&joined&&!confirm(busy()?L"仍有未同步的修改或冲突。退出后内容仅保留在本机，仍要继续吗？":
-            L"结束本次协作？各自保留本机草稿，本次修改记录将关闭。"))return;
+        if(ask&&joined&&!confirm(progress.exitPrompt(busy(),false)))return;
         closing=true;summary=L"正在退出协作";show();
         try{wire->send("{\"cmd\":\"stop\"}");}
         catch(...){clear();throw;}
@@ -97,7 +104,12 @@ class Room {
                 if(progress.disconnected())throw std::runtime_error("请先重连并核对最新内容。");
                 if(restore||text.find(L"\"choice\":\"remote\"")!=Text::npos)preserve(true);
             }
-            wire->send(utf8(text));
+            if(text.starts_with(L"{\"cmd\":\"join\"")){
+                if(joining||progress.mode!=L"browse")return;
+                wire->send(utf8(text));
+                joining=true;
+                summary=L"正在申请加入";panel.joining();show();
+            }else wire->send(utf8(text));
         }
     }
     void receive(const std::string& line){
@@ -115,14 +127,18 @@ class Room {
             joined=true;name=first.at(3);seen=first.at(2);
             wire->send("{\"cmd\":\"seen\",\"seen\":"+quote(seen)+",\"serial\":"+std::to_string(sent)+"}");
         }else if(tag==L"status"){
+            // A discovery update queued before the join cannot reopen the room list.
+            if(joining&&first.at(2)==L"browse")return;
+            joining=false;
             summary=first.at(1);ack=std::stoull(first.at(5));pending=first.at(6)==L"1";
-            progress={first.at(2),first.at(3)};
+            progress={first.at(2),first.at(3),first.at(8)==L"1"};
             panel.update(model.commands,joined);
         }else if(tag==L"history")panel.setHistory(std::move(model.commands));
         else if(tag==L"change"){
             if(!first.at(1).empty())latest=first.at(1);
             if(panel.historyVisible())SetTimer(owner,LOG_TIMER,200,nullptr);
         }else if(tag==L"error"){
+            if(joining){joining=false;wire->send("{\"cmd\":\"status\"}");}
             const auto& error=first.at(1);
             MessageBoxW(owner,error.c_str(),L"同网协作",MB_ICONWARNING|MB_OK);
         }else if(tag==L"closed"){closing=true;summary=L"已退出协作";}
@@ -164,6 +180,7 @@ public:
     bool sharing()const{return joined&&!closing&&progress.phase!=L"ended";}
     bool busy()const{return joined&&(composing||pending||dirty||sent!=ack||!deferred.empty());}
     void checkExport()const{
+        if(joining)throw std::runtime_error("正在申请加入，当前显示的仍是本机草稿。");
         if(auto error=progress.exportIssue(joined,busy(),closing))throw std::runtime_error(error);
     }
     Text status()const{
@@ -226,7 +243,7 @@ public:
     bool leave(){
         if(receiving||confirming)return false;
         if(!wire)return true;
-        if(!closing&&!confirm(L"退出同网协作并关闭窗口？未同步的修改将仅保留在本机。"))return false;
+        if(!closing&&!confirm(progress.exitPrompt(busy(),true)))return false;
         clear();return true;
     }
 };

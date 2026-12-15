@@ -118,6 +118,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   intel:
+    if: github.event_name != 'release' || !contains(github.event.release.tag_name, '-lan.')
     runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
@@ -208,6 +209,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   build-arm:
+    if: github.event_name != 'release' || !contains(github.event.release.tag_name, '-lan.')
     runs-on: windows-2022
     timeout-minutes: 12
     steps:

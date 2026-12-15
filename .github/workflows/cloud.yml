@@ -7,6 +7,7 @@ permissions:
   contents: read
 jobs:
   offline:
+    if: github.event_name != 'release' || !contains(github.event.release.tag_name, '-lan.')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
