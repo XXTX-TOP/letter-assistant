@@ -72,6 +72,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/lab-env"
           "$RUNNER_TEMP/lab-env/bin/pip" install --only-binary=:all: pymupdf==1.26.5
           "$RUNNER_TEMP/lab-env/bin/python" -B tests/layout/product-check.py
+          python3 -B tests/layout/evidence-check.py
           npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.55.0
           python3 build.py
           lab="$RUNNER_TEMP/layout-lab"
@@ -82,7 +83,7 @@ jobs:
             python3 --version
             google-chrome --version
             soffice --version
-            sha256sum dist/LetterAssistant.html tests/layout/analyze.py tests/layout/samples.py tests/layout/product-check.py
+            sha256sum dist/LetterAssistant.html tests/layout/analyze.py tests/layout/samples.py tests/layout/product-check.py tests/layout/evidence.py
             for face in 仿宋 仿宋_GB2312 宋体 黑体 楷体 'Times New Roman' Arial; do
               printf '%s -> ' "$face"
               fc-match -f '%{family}\n' "$face"
@@ -114,6 +115,8 @@ jobs:
             echo "未生成完整采集报告，请核对失败步骤。已有文件只用于定位问题。" >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
+          python3 -B tests/layout/evidence.py "$lab/results.json" --json "$lab/evidence.json" --markdown "$lab/evidence.md"
+          cat "$lab/evidence.md" >> "$GITHUB_STEP_SUMMARY"
           cd "$lab"
           python3 - <<'PY' | tee summary.md >> "$GITHUB_STEP_SUMMARY"
           from collections import Counter
