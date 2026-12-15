@@ -14,6 +14,18 @@ on:
 permissions:
   contents: read
 jobs:
+  word-pane:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exercise the packaged Word pane with offline synthetic documents
+        run: |
+          npm install --no-save --ignore-scripts playwright-core@1.55.0
+          python3 -B office/package.py --site dist/word-site
+          node tests/layout/word-editor.cjs chrome
   laboratory:
     if: github.event_name == 'workflow_dispatch' && inputs.laboratory
     uses: ./.github/workflows/layout-lab.yml
@@ -87,8 +99,6 @@ jobs:
           npm install --no-save --ignore-scripts playwright-core@1.55.0
           mkdir -p notice-proof
           node tests/layout/word-host.cjs chrome
-          python3 -B office/package.py --site dist/word-site
-          node tests/layout/word-editor.cjs chrome
           node tests/layout/word-font-ui.cjs dist/LetterAssistant.html chrome
           node tests/layout/size-ui.cjs dist/LetterAssistant.html chrome
           node tests/layout/notice-brand.cjs dist/LetterAssistant.html chrome

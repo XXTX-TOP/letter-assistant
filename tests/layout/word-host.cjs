@@ -351,7 +351,7 @@ async function taskPane(page){
  assert.deepEqual(full.types,['json']);assert(full.body&&full.includesText&&full.compare);
  await page.uncheck('#include');
  await page.check('#pdf');
- await page.click('summary');
+ await page.click('#layoutPanel summary');
  await page.check('#xml');
  const extra=await run();
  assert.deepEqual(extra.types,['json','pdf','xml']);
