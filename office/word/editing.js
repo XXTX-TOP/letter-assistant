@@ -78,7 +78,7 @@ globalThis.letterWordPane=(()=>{
   return queue;
  }
  const links=new Set();
- function pending(){return busy||[...links].some(l=>l.pending||l.ime)}
+ function pending(){return !!busy||[...links].some(l=>l.pending||l.ime||l.writing)}
  function wire(input,send,validate){
   const link={pending:false,ime:false,stopped:false,serial:0};
   links.add(link);
@@ -96,7 +96,11 @@ globalThis.letterWordPane=(()=>{
    link.timer=setTimeout(()=>enqueue(async()=>{
     if(link.stopped||link.ime||revision!==link.serial||!links.has(link))return;
     try{
-     const note=await send(input.value);
+     // A later invalid keystroke cancels its own debounce, but cannot
+     // cancel a write already in flight in the Word host.
+     link.writing=true;
+     let note;
+     try{note=await send(input.value)}finally{link.writing=false}
      if(revision===link.serial){
       link.pending=false;
       if(note)tell(note,true);
@@ -201,10 +205,8 @@ globalThis.letterWordPane=(()=>{
    };
    let old=row.value;
    fieldLinks.push(wire(input,async value=>{
-    if(value===old)return;
     const layout=body?engine.letterBody(value):null;
     const expectedValue=layout?layout.rows.join('\n'):value;
-    if(expectedValue===old)return;
     await Word.run(nodes.map(n=>n.p),async ctx=>{
      const plans=row.targets.map((target,i)=>{
       const where=nodes[i],p=where.p;
@@ -230,6 +232,7 @@ globalThis.letterWordPane=(()=>{
       item.hit=search?search.items[0]:range;
       if(originalText(item.hit.text)!==old)error('目标文字已变化，未改动原稿。');
      }
+     if(value===old||expectedValue===old)return;
      for(const item of plans){
       const {where,hit}=item;
       if(layout&&(where.block||value.includes('\n')||old.includes('\n'))){
@@ -266,7 +269,9 @@ globalThis.letterWordPane=(()=>{
    const old=field.rows[0].text;
    if(c.expected===old||c.expected+'\n'===old)changes.delete(field);
   }
-  if(!changes.size)return;
+  // Returning to the pane's original value is only a no-op after
+  // confirming that Word still contains the same value at every target.
+  if(!watch.size)return;
   await Word.run(async ctx=>{
    const controls=ctx.document.contentControls;
    const read=async fields=>{
@@ -284,6 +289,7 @@ globalThis.letterWordPane=(()=>{
     if(live.length!==f.rows.length||live.some((c,i)=>mismatch(c,f,i)||c.text!==f.rows[i].text))
      error('Word 里的「'+f.title+'」已改变，已暂停同步。');
    }
+   if(!changes.size)return;
    for(const [f,c] of changes)for(const control of before.get(f).items){
     if(c.layout)control.insertOoxml(c.layout.xml,'Replace');
     else control.insertText(c.next.replace(/\n/g,'\v'),'Replace');
@@ -386,15 +392,16 @@ globalThis.letterWordPane=(()=>{
   refresh();
   return refresh;
  }
- function loadFields(){
+ const needsDiscard=()=>fieldLinks.some(l=>l.invalid||l.stopped);
+ function loadFields(confirmed=false){
   if(pending())return tell('请等待当前内容同步完成。',true);
-  if(fieldLinks.some(l=>l.invalid))return tell('请先改正或清空标出的输入。',true);
+  if(needsDiscard()&&!confirmed)return tell('有未写入的输入，请先核对或点“重新识别当前文档”。',true);
   if(reading)return;
+  // A confirmation applies only to the values present at the click.
+  const revisions=fieldLinks.map(l=>l.serial);
   reading=true;
   return enqueue(async()=>{
-   fieldDoc=false;
-   id('styleSample').hidden=true;
-   id('documentKind').textContent='正在识别…';
+   if(!fieldLinks.length)id('documentKind').textContent='正在识别…';
    const groups=new Map();let headline='';
    tell('正在识别文档…');
    await Word.run(async ctx=>{
@@ -409,7 +416,12 @@ globalThis.letterWordPane=(()=>{
      groups.get(row.tag).push(row);
     }
    });
-   if(pending())return;
+   if(closed)return;
+   if(pending()||fieldLinks.some((l,i)=>l.serial!==revisions[i])){
+    fieldDoc=fieldLinks.length>0;
+    return tell('识别期间有新输入，已保留填写内容。请核对后再重新识别。',true);
+   }
+   fieldDoc=false;id('styleSample').hidden=true;
    fieldLinks.forEach(l=>l.detach());fieldLinks=[];
    const container=id('fields');container.replaceChildren();
    await releaseOriginals();
@@ -529,11 +541,11 @@ globalThis.letterWordPane=(()=>{
    box.value=old;
    const live={range};
    live.link=wire(box,async value=>{
-    if(value===old)return;
     await Word.run(live.range,async ctx=>{
      const prev=live.range;
      prev.load('text');const part=prev.getOoxml();await ctx.sync();
      if(prev.text!==old||!onlyText(bodyOf(part.value)))error('原选区已发生变化，已暂停同步。');
+     if(value===old)return;
      const updated=prev.insertText(value,'Replace');updated.track();prev.untrack();updated.load('text');
      await ctx.sync();live.range=updated;
      if(updated.text!==value)error('Word 回读与输入不一致，请核对原选区。');
@@ -743,15 +755,32 @@ globalThis.letterWordPane=(()=>{
   const cancelDiscard=()=>{discard=false;reload.textContent='重新识别当前文档'};
   id('fields').addEventListener('input',cancelDiscard);
   reload.onclick=()=>{
-   if(!discard&&fieldLinks.some(l=>l.stopped)){
+   if(!discard&&needsDiscard()){
     discard=true;reload.textContent='已保留输入，确认重新识别';
     tell('存在尚未写入 Word 的内容。请先复制需要保留的输入。再点一次会按 Word 当前内容重新读取。',true);
     return;
    }
-   cancelDiscard();loadFields();
+   const confirmed=discard;cancelDiscard();loadFields(confirmed);
   };
   id('connect').onclick=connect;
-  id('disconnect').onclick=()=>{if(!pending())enqueue(async()=>{await disconnect();tell('已停止同步。')});else tell('请等待当前输入同步完成。')};
+  const stop=id('disconnect');
+  let discardSelection=false;
+  const cancelStop=()=>{discardSelection=false;stop.textContent='停止同步'};
+  id('selected').addEventListener('input',cancelStop);
+  stop.onclick=()=>{
+   if(!connected)return;
+   if(pending())return tell('请等待当前输入同步完成。');
+   const {link}=connected,revision=link.serial;
+   if(!discardSelection&&(link.invalid||link.stopped)){
+    discardSelection=true;stop.textContent='确认放弃未写入的选区内容';
+    return tell('选区内容尚未写入 Word。请先复制需要保留的输入，再点一次停止同步。',true);
+   }
+   cancelStop();
+   enqueue(async()=>{
+    if(connected?.link!==link||pending()||link.serial!==revision)return;
+    await disconnect();tell('已停止同步。');
+   });
+  };
   id('browse').onclick=()=>browse();id('importFile').onclick=fromFile;
   id('choose').onclick=()=>{id('file').value='';id('file').click()};
   id('file').onchange=()=>{
@@ -789,5 +818,6 @@ globalThis.letterWordPane=(()=>{
    }).catch(()=>{});
   }
  }
- return {mount,open,checkBlank};
+ const syncState=()=>({pending:pending()||reading,unsent:unsent()});
+ return {mount,open,checkBlank,syncState};
 })();

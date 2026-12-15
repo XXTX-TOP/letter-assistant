@@ -25,7 +25,7 @@ function fakeOffice(){
   onReady(fn){if(fn)fn({host:'Word',platform:'Mac'});return Promise.resolve()}
  };
  const selection=sample.selection={
-  load(){},text:'当前段',font:{load(){},bold:false,italic:false,underline:'None',name:'仿宋_GB2312',size:14,color:'#000000'},
+  load(){},getRange(){return selection},track(){},untrack(){},text:'当前段',font:{load(){},bold:false,italic:false,underline:'None',name:'仿宋_GB2312',size:14,color:'#000000'},
   getOoxml:()=>({value:doc(para(selection.text))}),
   pages:{load(){},items:[{index:2,height:842,width:595},{index:3,height:842,width:595}]},
   paragraphs:{load(){},items:[{style:'正文',font:{size:14},alignment:'Justified',firstLineIndent:28,lineSpacing:26,spaceBefore:0,spaceAfter:0,leftIndent:0,rightIndent:0}]}
@@ -54,7 +54,12 @@ function fakeOffice(){
  };
  const ctx={document:{body,getSelection(){return selection},contentControls:{load(){},get items(){return sample.controls},
   getByTag(tag){return {load(){},items:sample.controls.filter(c=>c.tag===tag)}}},
-  insertFileFromBase64(){sample.inserted=true;sample.fields()}},sync:async()=>{}};
+  insertFileFromBase64(){sample.inserted=true;sample.fields()}},sync:async()=>{
+   if(sample.pauseNext){
+    sample.pauseNext=false;
+    await new Promise(resolve=>{sample.releaseRead=()=>{delete sample.releaseRead;resolve()}});
+   }
+  }};
  window.Word={run:async(...args)=>args.at(-1)(ctx)};
 }
 async function run(){
@@ -92,12 +97,33 @@ async function run(){
   await locationField.fill('');await page.waitForTimeout(300);
   assert.equal(await page.evaluate(()=>mock.writes),0);
   assert.ok(await locationField.isEditable());
+  // A user can still type in the previous fields while Word is reading.
+  // Even an invalid value must survive the outstanding identification.
+  await page.click('#reloadFields');
+  assert.match(await page.innerText('#reloadFields'),/确认重新识别/);
+  await page.evaluate(()=>{mock.pauseNext=true;document.querySelector('#reloadFields').click()});
+  await page.waitForFunction(()=>!!mock.releaseRead);
+  await locationField.fill('新会议室\n待确认');
+  await page.evaluate(()=>mock.releaseRead());
+  await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('识别期间有新输入'));
+  assert.equal(await locationField.inputValue(),'新会议室\n待确认');
+  assert.equal(await page.evaluate(()=>mock.targets[2].text),'会议地点：会议室');
+  await page.click('#reloadFields');
+  assert.match(await page.innerText('#reloadFields'),/确认重新识别/);
   await locationField.fill('东区会议室');
   await page.waitForFunction(()=>mock.targets[2].text==='会议地点：东区会议室');
   assert.equal(await page.evaluate(()=>mock.writes),1);
   const command=name=>page.evaluate(async name=>{
    let n=0;await mock.handlers.get(name)({completed(){n++}});if(n!==1)throw Error('incomplete command '+name);
   },name);
+  await page.evaluate(()=>letterWordPane.open('selection'));
+  await page.click('#connect');await page.waitForSelector('#selected:visible');
+  await page.fill('#selected','第一行\n第二行');
+  await page.click('#disconnect');
+  assert.match(await page.innerText('#disconnect'),/确认放弃/);
+  assert.equal(await page.inputValue('#selected'),'第一行\n第二行');
+  await page.click('#disconnect');await page.waitForSelector('#selected:hidden');
+  assert.equal(await page.evaluate(()=>mock.selection.text),'当前段');
   await page.evaluate(()=>mock.fields());await command('letter_edit');
   await page.waitForFunction(()=>document.querySelector('#documentKind').textContent==='工作联系函');
   assert.equal(await page.locator('#fields textarea').count(),4);
@@ -106,6 +132,10 @@ async function run(){
   await target.evaluate(el=>el.dispatchEvent(new CompositionEvent('compositionstart')));
   await target.fill('输入中');await page.waitForTimeout(290);
   assert.equal(await page.evaluate(()=>mock.writes),1);
+  const status=await page.evaluate(()=>{
+   document.querySelector('#read').click();return document.querySelector('#status').textContent;
+  });
+  assert.match(status,/待同步结束后再采集分页/);
   await target.evaluate(el=>el.dispatchEvent(new CompositionEvent('compositionend')));
   await target.fill('办公室');await page.waitForFunction(()=>mock.controls[1].text==='办公室'&&mock.controls[2].text==='办公室');
   await page.locator('#fields textarea').nth(2).fill('  第一段\n\n一、核查\n第二段');
@@ -114,6 +144,14 @@ async function run(){
   await page.evaluate(()=>{mock.controls[2].text='Word 中已修改'});
   await target.fill('已过期');await page.waitForSelector('#fields .conflict');
   assert.deepEqual(await page.evaluate(()=>mock.controls.slice(1,3).map(c=>c.text)),['办公室','Word 中已修改']);
+  // Reverting to the original pane value must still recheck Word.
+  await page.evaluate(()=>{
+   mock.controls[4].text='Word 已修改结语';
+   const ending=document.querySelector('#fields textarea[placeholder="结语"]');
+   for(const v of ['临时输入','']){ending.value=v;ending.dispatchEvent(new Event('input',{bubbles:true}))}
+  });
+  await page.waitForFunction(()=>document.querySelectorAll('#fields .conflict').length===2);
+  assert.equal(await page.evaluate(()=>mock.controls[4].text),'Word 已修改结语');
   await command('letterBold');await command('letterRed');await command('letter_indent2');await command('letter_spacing4');
   assert.deepEqual(await page.evaluate(()=>[mock.selection.font.bold,mock.selection.font.color,mock.selection.paragraphs.items[0].firstLineIndent,
    mock.selection.paragraphs.items[0].lineSpacing]),[true,'#C00000',28,28]);
