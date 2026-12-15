@@ -243,24 +243,34 @@ const proofCenter=(()=>{
   }finally{drawing=false}
  }
  function details(parent,r,name){
-  const el=node('details',''),flags=[];
-  if(!r.same)flags.push('文字或分页有差异');else if(r.empty)flags.push('文字不足');
+  const el=node('details',''),font=r.font;
+  const words=r.empty?'文字不足':r.same?'文字一致':'文字或分页有差异';
+  const faces=font?.unverified?'字体待核（有未验行）':font?.mixed||font?.alternate?'字体待核':
+   font?.seen?'字体记录未见异常':'字体未检查';
+  const flags=[words,faces];
   if(r.size===false)flags.push('纸型');
   if(r.footer==='unknown')flags.push('页码');
   if(r.breaks?.different)flags.push('换行');
-  if(r.font?.alternate)flags.push('字体');
-  el.append(node('summary','第 '+r.page+' 页　'+(flags.join('、')||'逐页文字相符')));
+  el.append(node('summary','第 '+r.page+' 页　'+flags.join(' · ')));
   const info=(label,text)=>{
    const row=node('div','');row.className='proofRow';
    row.append(node('span',label),node('span',text));el.append(row);
   };
+  info('文字核对',words);
+  info('字体核对',faces);
+  if(font?.mixed){
+   info('混用情况',font.mixed+' 行混用字体，本页另见 '+font.mixedNames.join('、')+'。');
+   // This is a report row after filtering, not a Word line or a glyph offset.
+   if(font.firstMixedRow)info('首次混用','本页第 '+font.firstMixedRow+' 条提取记录（不计空行和已识别的页码），无法定位到具体字符。');
+  }
+  if(font?.unverified)info('未验原因','部分正文缺少有效的字体记录，或提取行无法可靠对齐。');
+  if(font?.alternate)info('未检出',font.alternate+' 行未检出指定字体，记录中另见 '+font.names.join('、')+'。');
   const edge=p=>p?('首「'+(p.first||'空')+'」　末「'+(p.last||'空')+'」'):'无此页';
   info('预览',edge(r.expected));info(name,edge(r.actual));
   const d=r.difference;
   if(d)info('首处差异','本页第 '+d.at+' 字起，预览「'+(d.expected||'页末')+'」，成品「'+(d.actual||'页末')+'」。');
   const line=r.breaks?.first;
   if(line)info('正文换行','第 '+line.line+' 行，预览「'+line.expected+'」，成品「'+line.actual+'」。');
-  if(r.font?.alternate)info('成品字体',r.font.names.join('、'));
   if(r.breaks&&!line)info('正文换行',r.breaks.expected+' 行相符');
   if(r.footer==='ok')info('页码','页底文字相符');
   if(current?.viewID&&r.actual){
@@ -289,7 +299,8 @@ const proofCenter=(()=>{
   const title=actual?report.engine+(report.version?' '+report.version:''):engine==='pdf'?'所选 PDF':'导入报告（'+report.engine+'）';
   const label=r.pagesMatch?'逐页文字相符':r.sameText?'分页需复核':'文字需复核';
   const lead=trial?'已试排 1 次，落款段前距为 6 磅。':'';
-  status(lead+title+' · '+r.total+' 页 · '+label+(r.firstPage?' · 请看第 '+r.firstPage+' 页':''),
+  const fontHint=r.substituted||r.mixedFontLines||r.unverifiedFontPages?' · 字体待核':'';
+  status(lead+title+' · '+r.total+' 页 · '+label+fontHint+(r.firstPage?' · 请看第 '+r.firstPage+' 页':''),
    r.warnings.length?'warn':'good');
   const root=$('proofResult'),list=node('ul','');
   if(r.warnings.length){
