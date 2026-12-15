@@ -93,6 +93,15 @@ func (s *session) status() {
 	s.emit(state)
 }
 func (s *session) do(c command) error {
+	// A panel can finish saving its safety copy after the socket dropped or
+	// while a newer draft is still waiting for the editor. Keep both versions
+	// until the current room and the working view are confirmed again.
+	if c.Cmd == "resolve" || c.Cmd == "restore" {
+		if s.noNetwork || s.mode == "guest" && s.activeHost() == nil ||
+			!s.editorReady || len(s.views) != 1 || !same(s.views[0].draft, s.working) {
+			return errors.New("连接或文稿已变化，未替换内容。请等同步完成后重新核对。")
+		}
+	}
 	switch c.Cmd {
 	case "fetch":
 		return s.fetch(c)

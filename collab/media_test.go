@@ -196,13 +196,22 @@ func TestFourPhotoCaptionConflict(t *testing.T) {
 			if len(s.views) != 2 || s.views[1].id == stale.Seen || s.editorReady || s.localApplied() != 0 {
 				t.Fatal("old view acknowledged a different delivery")
 			}
+			decision := command{Cmd: "resolve", Key: s.conflictKey, Choice: choice}
+			before := s.working
+			if s.do(decision) == nil || s.working != before || s.conflictKey != decision.Key {
+				t.Fatal("replaced a caption before the current editor acknowledged it")
+			}
 			s.displayed(command{Seen: s.views[1].id, Serial: 1})
+			delete(s.links, p.id)
+			if s.do(decision) == nil || s.working != before || s.conflictKey != decision.Key {
+				t.Fatal("replaced a caption after the peer disconnected")
+			}
+			s.links[p.id] = p
 			if len(s.conflicts) != 1 || strings.Join(s.conflicts[0].path, ".") != "blocks.0.caption" ||
 				s.localApplied() != 0 || s.inFlight != nil || !same(s.confirmed, remote) {
 				t.Fatal("wrong conflict or premature receipt")
 			}
-			decision := command{Key: s.conflictKey, Choice: choice}
-			if err := s.resolve(decision); err != nil || s.resolve(decision) == nil {
+			if err := s.do(decision); err != nil || s.do(decision) == nil {
 				t.Fatal("choice must be applied exactly once", err)
 			}
 			want := remote

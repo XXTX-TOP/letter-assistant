@@ -13,6 +13,12 @@
 - 现有托管协议任务在 `collab` 执行 `go test -timeout 90s -count 1 -v ./...`。仅复核更新乱序和离线冲突时，可在已获准的 GitHub 托管任务中用 `go test -count=1 -timeout=30s -v -run '^(TestRepeatedEditsAndOutOfOrderChanges|TestConflictAfterOfflineEdits)$' .`。不得在个人电脑上伪造托管环境。
 - [Apple 芯片协议与安装](peer-apple.md)分开复验。临时 Linux 网络里的端到端结果不能证明两台实体电脑已连接。
 
+## 采用他人修改前保留本机稿
+
+在有 Playwright Core 与无头 Chromium 的隔离环境中运行 `python3 -B build.py --macos`，再用 `node tests/peer-conflict-copy.cjs`。已有独立无头程序时可设置 `PEER_HEADLESS` 指向该程序。用例只模拟协作消息和存储拒绝，使用实际表单、最近草稿和本地图片数据库。检查取消、保存失败、备份期间断线又重连、重试采用及恢复历史被拒，重新读取两份文稿并逐图比较哈希与图注。不要以此证明真机连接或对方已保存。
+
+在 GitHub 托管运行器的 `collab` 目录中，运行 `go test -count=1 -run '^TestFourPhotoCaptionConflict$' .` 可单独核对协作进程对确认前、掉线后和重复选择的拦截。Windows 原生版使用自己的历史草稿，需单独核验。
+
 ## 附图、图注和回执
 
 在独立副本运行 `node tests/peer-photo-checks.cjs`。可在末尾加用例名只复验一项。检查只用内存里的合成像素、摘要和编辑器消息。图片解码使用替身，真实桌面、磁盘保存和双机传输需单独验收。
