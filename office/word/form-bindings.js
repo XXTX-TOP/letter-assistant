@@ -32,11 +32,20 @@ const letterFormBindings=(()=>{
   const row=['施工单位','工种','累计','销项','未销项','销项率'].map(s=>'明细'+(i+1)+s);
   pair(...row.slice(2));return row;
  });
+ // The numbers in a row are meaningful only for this company/trade or room.
+ // Read these controls in the same preflight as the edit, not all 500 slots.
+ const identities=new Map();
+ for(const [group,indexes] of [[work,[0,1]],[trades,[0,2]],[urgent,[0]]])for(const row of group){
+  const fields=indexes.map(i=>row[i]);
+  for(const title of row)identities.set(title,fields);
+ }
  const keys=s=>Array.from(s.matchAll(/\{(\w+)\}/g),m=>names[m[1]]);
  const slots={dailyTitle:[names.project,names.month,names.day],dailyUrgentRates:keys(daily.urgentProgress),
   dailyFirm0:['需协调施工单位','涉及范围'],dailyFirm0Issues:['问题一','问题一条数','问题二','问题二条数','协调涉及户数','协调问题合计'],
   dailyFirm0Reason:['需协调原因'],dailyFirm0Request:['请地产协调事项','反馈月份','反馈日期','反馈时限']};
  for(const [i,section] of daily.sections.entries())if(section[2])slots['daily'+i]=keys(section[2]);
+ for(const title of [...slots.dailyFirm0,...slots.dailyFirm0Issues,...slots.dailyFirm0Reason,...slots.dailyFirm0Request])
+  identities.set(title,slots.dailyFirm0);
  for(const [i,key] of daily.sales.entries())slots['dailySales'+i]=['Total','Closed','Open','Rate'].map(k=>names[key+k]);
  for(const [i,k] of slots.dailyFirm0Request.slice(1).entries())numbers.set(k,['dueMonth','dueDay','dueHour'][i]);
  for(const k of slots.dailyFirm0Issues.slice(1).filter(k=>k!=='问题二'))numbers.set(k,'count');
@@ -202,5 +211,5 @@ const letterFormBindings=(()=>{
  const sections=[[names.project,'项目与日期'],[names.homes,'总体整改进度'],[names.soldTotal,'已售与未售房源'],
   [work[0][0],'单位及工种'],[names.added,'今日整改及复查'],[names.unassigned,'未销项分布'],[names.urgentHomes,'加急整改'],
   [urgent[0][0],'加急户明细'],[trades[0][0],'分专业整改'],[slots.dailyFirm0[0],'需地产协调'],[names.plan,'下一步安排']];
- return {builtIn,dailyModel,detailGroup,dailyKind:daily.kind,calculations,reviewDaily,numeric,outputs,numbers,pairs,sections};
+ return {builtIn,dailyModel,detailGroup,dailyKind:daily.kind,calculations,reviewDaily,numeric,outputs,numbers,pairs,sections,identities};
 })();

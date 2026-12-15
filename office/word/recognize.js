@@ -1,10 +1,10 @@
 // Word replaces a range as one run. Allow a styled label next to its value,
 // but never flatten different character styles inside the selected value.
 // Call again on the current range immediately before writing.
-function originalRangeSafe(node,settings,match){
+function originalRangeSafe(node,settings,match,whole=false){
  if(!node||wordStyle.all(settings,'documentProtection').some(n=>!/^(?:0|false|off)$/i.test(wordStyle.attr(n,'enforcement'))))return false;
  const ns=node.namespaceURI,units=[];
- let text='';
+ let text='',blockProps;
  const elements=node.getElementsByTagName('*');
  if(elements.length>60000)return false;
  for(const el of elements){
@@ -12,7 +12,21 @@ function originalRangeSafe(node,settings,match){
   if(/^(?:drawing|pict|object|txbxContent|sym|fldSimple|fldChar|instrText|sdt|del|delText|ins|moveFrom|moveTo|moveFromRangeStart|moveToRangeStart|hyperlink|commentRangeStart|commentRangeEnd|commentReference|oMath|footnoteReference|endnoteReference|permStart|permEnd|customXml|subDoc|altChunk|pPrChange|rPrChange|sectPrChange|vanish|webHidden|specVanish|AlternateContent)$/.test(k))return false;
   if(k==='bookmarkStart'&&wordStyle.attr(el,'name')!=='_GoBack')return false;
   if(k==='br'&&['page','column'].includes(wordStyle.attr(el,'type'))||k==='sectPr'&&el.parentNode.localName==='pPr')return false;
-  if(match==null||el.namespaceURI!==ns)continue;
+  if(el.namespaceURI!==ns)continue;
+  if(match==null){
+   // Newly generated multi-paragraph replacements use real paragraphs.
+   // An intervening manual break or mixed run styling belongs to Word.
+   if(whole){
+    if(k==='br'||k==='cr')return false;
+    if(k==='p')blockProps=undefined;
+    if(k==='t'&&el.textContent){
+     const props=wordStyle.child(el.parentNode,'rPr')||null;
+     if(blockProps===undefined)blockProps=props;
+     else if(blockProps!==props&&(!blockProps||!props||!blockProps.isEqualNode(props)))return false;
+    }
+   }
+   continue;
+  }
   if(k==='t'){
    const a=text.length;
    text+=el.textContent;
@@ -23,6 +37,9 @@ function originalRangeSafe(node,settings,match){
   else if(k==='softHyphen')text+='\u00ad';
  }
  if(match==null)return true;
+ // The host may add a paragraph terminator, but an explicit break in the
+ // XML belongs to the author. Do not trim it off when replacing a range.
+ if(whole&&text!==match)return false;
  const a=text.indexOf(match),b=a+match.length;
  if(a<0||text.indexOf(match,a+1)!==-1)return false;
  let first;
@@ -44,12 +61,13 @@ function originalFields(source,host){
  const m=wordSource.describe({doc,xml:name=>({'word/styles.xml':styles,'word/settings.xml':settings})[name],
   rels:new Map(),headers:new Map()});
  const fields=[],out=[],byText=new Map(),seen=new Map();
- const plain=s=>String(s).replace(/\r\n?|\v/g,'\n').replace(/[\u0007\n]+$/,'');
+ const plain=s=>String(s).replace(/[\r\n\u0007]+$/,'').replace(/\r\n?|\v/g,'\n');
  const hostText=host.map(plain);
  const originals=m.paras.map(p=>plain(p.text()));
  const aligned=originals.length===hostText.length&&originals.every((v,i)=>v===hostText[i]);
  hostText.forEach((s,i)=>byText.set(s,byText.has(s)?null:i));
  for(const s of originals)seen.set(s,1+(seen.get(s)||0));
+ const locate=(p,text)=>aligned?p.index:seen.get(text)===1?byText.get(text):null;
  const kind=m.purpose;
  const isLetter=kind==='工作联系函';
  // A permission range can start before a paragraph and end after it.
@@ -75,16 +93,29 @@ function originalFields(source,host){
  const linked=!!(destination&&address&&wordSource.recipient(destination.text())===address);
  const ambiguous=duplicateAddress||isLetter&&formHeader&&(!validHeader||destination&&
    (destination.ps.filter(p=>p.text().trim()).length!==1||!linked));
+ // Recipient and room paragraphs are read dependencies, never additional
+ // write targets. Include protected address text even when it has no input.
+ const anchors=[];
+ const contacts=m.body.filter(p=>p.text().trim()).slice(0,12).filter(p=>
+  /^(?:致|主送|房号|楼栋及房号|房屋编号|项目名称|收文单位|收文部门)\s*[:：]/.test(p.text().trim())||isSalute(p));
+ for(const p of new Set([m.salute,...(destination?.ps||[]),...contacts])){
+  if(!p)continue;
+  const text=plain(p.text());
+  if(!text.trim())continue;
+  const index=locate(p,text);
+  if(index==null||anchors.length>=16)return {kind,fields:[],skipped:m.paras.length,paragraphs:host.length,style:''};
+  anchors.push({index,text});
+ }
  let skipped=0;
  const holder=(p,label,match)=>{
-  const text=plain(p.text()),i=aligned?p.index:seen.get(text)===1?byText.get(text):null;
+  const text=plain(p.text()),i=locate(p,text);
   if(!match?.trim()||i==null||!text||text.length>30000||fields.length>=200){skipped++;return}
   const start=text.indexOf(match);
   const full=match===text&&p.text()===text;
   // Word's Find syntax interprets ^ codes. Only use literal, unique short
   // fragments in composite paragraphs. Full paragraphs have their own range.
   if(start<0||(!full&&(match.length>240||/[\n^]/.test(match)||text.indexOf(match,start+1)>=0))||
-    !originalRangeSafe(p.node,null,match)){skipped++;return}
+    !originalRangeSafe(p.node,null,match,full)){skipped++;return}
   fields.push({label,role:p.role,index:i,text,value:match,full});
  };
  for(const p of m.paras){
@@ -157,5 +188,5 @@ function originalFields(source,host){
   out.push({label:f.label,value:f.value,targets:pair});
  }
  const style=m.sample?.style;
- return {kind,fields:out,skipped,paragraphs:host.length,style:style?wordStyle.description(style):''};
+ return {kind,fields:out,anchors,skipped,paragraphs:host.length,style:style?wordStyle.description(style):''};
 }

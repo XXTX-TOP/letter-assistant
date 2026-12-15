@@ -28,11 +28,12 @@ module.exports=async function(page){
     part('settings','<w:settings xmlns:w="'+w+'"><w:documentProtection w:enforcement="1"/></w:settings>')+'</pkg:package>':documentXml;
    return letterWordTemplates.originalFields(source,host);
   }
-  const fields=inspect(build()).fields;
+  const {fields,anchors}=inspect(build());
   const find=label=>fields.find(f=>f.label===label);
   check(find('文件编号')?.value===code&&find('发文时间')?.value===issued,'code and issue date across formatted labels');
   const pair=find('收文单位');
   check(pair?.targets.length===2&&pair.value===address&&pair.targets[0].index!==pair.targets[1].index&&!pair.targets[1].full,'one exact, linked recipient');
+  check(anchors.length===2&&pair.targets.every(t=>anchors.some(a=>a.index===t.index&&a.text===t.text)),'both recipient references must be checked');
   check(fields.filter(f=>f.label==='落款日期').length===1&&find('落款日期').value==='2025-02-26'&&find('署名 2')?.value==='第一分公司','signature and trailing blanks');
   check(!fields.some(f=>f.value.includes('已签')),'signature cell');
   const noAddress=opt=>!inspect(build(opt)).fields.some(f=>['收文单位','主送称谓'].includes(f.label));
@@ -49,6 +50,11 @@ module.exports=async function(page){
    para('<w:del>'+run('保护己')+'</w:del>')+para('<w:pPr><w:pPrChange/></w:pPr>'+run('保护庚'));
   check(!inspect(build({content:unsafe})).fields.some(f=>f.value.includes('保护')),'unsafe replacement range');
   check(!inspect(build(),true).fields.length,'restricted document');
+  const safe=letterWordTemplates.originalRangeSafe;
+  const root=markup=>new DOMParser().parseFromString('<w:body xmlns:w="'+w+'">'+markup+'</w:body>','application/xml').documentElement;
+  check(safe(root(p('正文')),null,'正文',true)&&!safe(root(para(run('正文')+br)),null,'正文',true),'manual break is not a host terminator');
+  check(safe(root(p('标题')+para(run('正文',true))),null,null,true)&&
+   !safe(root(para(run('正')+run('文',true))),null,null,true),'block formatting changed');
   check(!inspect(build({content:'<w:permStart w:id="1"/>'+p('限制位置')+'<w:permEnd w:id="1"/>'})).fields.length,'permission range');
  });
 };
