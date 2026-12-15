@@ -58,7 +58,7 @@ const archivePack=(()=>{
   ensure(Array.isArray(histories)&&histories.length>0&&histories.length<=20000,bad);
   for(const log of histories){
    const row=replay(log);
-   ensure(!records.has(row.id),bad);
+   ensure(!records.has(row.id),'第 '+(records.size+1)+' 份登记编号重复（'+row.id.slice(0,12)+'）。');
    records.set(row.id,{log,row});
    add(row.sha,types[row.output],row.bytes);
    add(row.draft,'application/json');
@@ -169,28 +169,49 @@ const archivePack=(()=>{
  }
  async function parse(blob,password='',report=()=>{},external){
   ensure(blob instanceof Blob&&blob.size>76&&blob.size<=limit,bad);
-  if(await blob.slice(0,8).text()===locked)blob=await crypt(blob,password,true,(i,n)=>report('解密',i,n));
+  const magic=await blob.slice(0,8).text();
+  ensure(magic===locked||magic===signature,'无法识别备份文件头或版本。请使用兼容的完整备份。');
+  if(magic===locked)blob=await crypt(blob,password,true,(i,n)=>report('解密',i,n));
   const header=await blob.slice(0,76).arrayBuffer();
   const len=new DataView(header).getUint32(8,true);
   ensure(reader.decode(header.slice(0,8))===signature&&len&&len<=16*MB&&len+76<=blob.size,bad);
   const index=blob.slice(76,76+len);
   ensure(await A.digest(index)===reader.decode(header.slice(12)),'备份清单校验不符。未更改台账。');
-  const manifest=JSON.parse(reader.decode(await index.arrayBuffer()));
-  ensure(keys(manifest,['version','histories','data'])&&manifest.version===1&&Array.isArray(manifest.data),bad);
+  let manifest;
+  try{manifest=JSON.parse(reader.decode(await index.arrayBuffer()))}
+  catch(_){throw Error('备份清单无法解析。未更改台账。')}
+  ensure(obj(manifest)&&manifest.version===1,'备份清单版本缺失或不兼容。当前支持版本 1。');
+  ensure(keys(manifest,['version','histories','data'])&&Array.isArray(manifest.data),bad);
   const {records,refs}=references(manifest.histories),payload=new Map(),repair=new Set();
-  ensure(manifest.data.length===refs.size,bad);
+  // Check the complete inventory before opening any local or remote objects.
+  const missing=new Set(refs.keys());
   let at=76+len,bytes=at;
-  for(const item of manifest.data){
-   ensure(keys(item,['sha','size','type']),bad);
+  for(const [i,item] of manifest.data.entries()){
+   const where='清单第 '+(i+1)+' 个文件';
+   ensure(keys(item,['sha','size','type']),where+' 信息异常。');
    const {sha,size,type}=item,ref=refs.get(sha);
-   ensure(ref&&!payload.has(sha)&&Number.isSafeInteger(size)&&size>0&&size<=300*MB&&(!ref.size||ref.size===size)&&
+   ensure(ref,where+' 没有对应登记。');
+   ensure(missing.delete(sha),where+' 重复列出（'+sha.slice(0,12)+'）。');
+   ensure(Number.isSafeInteger(size)&&size>0&&size<=300*MB&&(!ref.size||ref.size===size)&&
     (ref.type==='photo'?['image/jpeg','image/png'].includes(type)&&size<=21*MB:type===ref.type)&&
-    (type!=='application/json'||size<=16*MB)&&(bytes+=size)<=limit,bad);
+    (type!=='application/json'||size<=16*MB),where+' 类型或长度不符。');
+   bytes+=size;
+   ensure(bytes<=limit,bad);
+  }
+  if(missing.size)throw Error('清单缺少 '+missing.size+' 个文件，首个缺失文件摘要为 '+missing.values().next().value.slice(0,12)+'。');
+  ensure(blob.size===(external?at:bytes),blob.size<bytes&&!external?'备份被截断，文件内容缺失。':'备份包含清单以外的数据。');
+  // A new synchronized registration needs an independent remote copy.
+  // Local bytes shared with another row must not mask a missing upload.
+  const verifyRemote=external&&records.size===1&&!await A.read('rows',records.keys().next().value);
+  for(const item of manifest.data){
+   const {sha,size,type}=item,ref=refs.get(sha);
+   const where='第 '+(payload.size+1)+' 个文件（'+sha.slice(0,12)+'）';
    let data;
    const valid=async b=>b instanceof Blob&&b.size===size&&await A.digest(b)===sha;
    if(external){
     const local=await A.read('payload',sha);
-    if(await valid(local)){
+    const healthy=await valid(local);
+    if(healthy&&!verifyRemote){
      data=local;
      // The digest covers bytes only. A lost image MIME type would make
      // the stored photo unreadable as a draft data URL.
@@ -199,17 +220,17 @@ const archivePack=(()=>{
     else{
      data=await external(item);
      ensure(await valid(data),'同步原件缺失或校验不符，已保留本机记录。');
-     if(local!==undefined)repair.add(sha);
+     if(local!==undefined&&(!healthy||ref.type==='photo'&&local.type!==type))repair.add(sha);
     }
    }else{
     data=blob.slice(at,at+size,type);at+=size;
-    ensure(await valid(data),'成品、文稿或原图校验不符。未更改台账。');
+    ensure(await valid(data),where+' 校验不符。未更改台账。');
    }
    const typed=data.slice(0,size,type);
    if(ref.type==='photo'){
     const magic=new Uint8Array(await typed.slice(0,8).arrayBuffer());
     const expect=type==='image/jpeg'?[255,216,255]:[137,80,78,71,13,10,26,10];
-    ensure(expect.every((b,k)=>magic[k]===b),bad);
+    ensure(expect.every((b,k)=>magic[k]===b),where+' 原图类型不符。');
    }
    payload.set(sha,typed);report('核对成品与原稿',payload.size,refs.size);
   }
@@ -247,7 +268,7 @@ const archivePack=(()=>{
  // Read once for the preview, repeat inside the write transaction. An
  // overlapping edit in any window aborts the entire restore before commit.
  async function inspect(records,payload,source,repair=new Set()){
-  const expected=new Map();
+  const expected=new Map(),missingLocal=new Set();
   // A matching index alone does not prove a healthy stored file. Manual
   // restores can also replace missing or damaged bytes from a checked copy.
   if(source!=='自动同步')for(const [h,b] of payload){
@@ -259,8 +280,27 @@ const archivePack=(()=>{
    return A.transaction(A.stores,(s,next,done)=>{
     const tally={added:0,extended:0,duplicate:0,newer:0,conflicts:[]};
     let left=records.size;
-    const added=new Set();
+    const needed=new Map();
     tally.repair=0;
+    tally.records=records.size;tally.files=payload.size;
+    // Count a shared missing file once if any accepted local row needs it.
+    function finish(){
+     for(const [h,existing] of needed){
+      if(repair.has(h)){
+       tally.repair++;if(apply)s('payload').put(payload.get(h),h);
+      }else if(existing||apply)next(s('payload').getKey(h),k=>{
+       if(existing){
+        if(apply)ensure(missingLocal.has(h)===(k===undefined),'核对后本机附件已变化，请重新选择备份。');
+        else if(k===undefined)missingLocal.add(h);
+       }
+       if(k===undefined){
+        if(existing)tally.repair++;
+        if(apply)s('payload').add(payload.get(h),h);
+       }
+      });
+     }
+     done(tally);
+    }
     for(const [id,{row,log}] of records){
      next(s('log').getAll(IDBKeyRange.bound([id,0],[id,Number.MAX_SAFE_INTEGER])),local=>{
       next(s('rows').get(id),current=>{
@@ -287,15 +327,9 @@ const archivePack=(()=>{
         }
         // Only add missing objects or replace a proven corrupt copy with
         // verified bytes matching the existing immutable SHA-256 name.
-        for(const h of [row.sha,row.draft,...row.photos])if(h&&!added.has(h)){
-         added.add(h);
-         if(repair.has(h)){
-          tally.repair++;if(apply)s('payload').put(payload.get(h),h);
-         }else if(apply)next(s('payload').getKey(h),k=>{if(k===undefined){if(current)tally.repair++;s('payload').add(payload.get(h),h)}});
-         else if(current)next(s('payload').getKey(h),k=>{if(k===undefined)tally.repair++});
-        }
+        for(const h of [row.sha,row.draft,...row.photos])if(h)needed.set(h,!!current||needed.get(h));
        }
-       if(!--left)done(tally);
+       if(!--left)finish();
       });
      });
     }
@@ -333,9 +367,10 @@ const archivePack=(()=>{
    const metaFile=group.get('登记.json'),draft=group.get('文稿.json');
    ensure(group.size===3&&metaFile&&metaFile.size<=64*1024&&draft&&draft.size<=16*MB,'Windows 留档不完整，请选择整套文件。');
    const m=JSON.parse(reader.decode(await metaFile.arrayBuffer()));
+   ensure(m?.schema===1,'第 '+(histories.length+1)+' 份 Windows 登记版本缺失或不兼容。');
    const parts=/^(\d{4}-\d\d-\d\d) (\d\d)-(\d\d)-(\d\d) ([\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12})$/i.exec(m.key);
    const file=group.get('输出.'+m.format);
-   ensure(m.schema===1&&parts&&m.status==='saved'&&['docx','pdf'].includes(m.format)&&file&&
+   ensure(parts&&m.status==='saved'&&['docx','pdf'].includes(m.format)&&file&&
     file.size===m.bytes&&keys(m.meta,Object.keys(meta))&&await A.digest(file)===m.sha256&&
     await A.digest(draft)===m.draftHash,'Windows 成品、文稿或登记摘要不符。');
    const id=parts[5].replace(/-/g,'').toLowerCase(),created=parts[1]+'T'+parts[2]+':'+parts[3];

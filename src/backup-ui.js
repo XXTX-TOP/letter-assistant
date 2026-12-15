@@ -6,6 +6,7 @@ const backupUI=(()=>{
   const line=$('packInfo');line.textContent=message;line.classList.toggle('error',error);
  };
  const describe=r=>[
+  '登记 '+r.records+' 份','独立文件 '+r.files+' 个',
   '新增 '+r.added,'补充记录 '+r.extended,'重复 '+r.duplicate,'本机较新 '+r.newer,
   '文件修复 '+r.repair,'冲突 '+r.conflicts.length
  ].join('　');
@@ -49,7 +50,8 @@ const backupUI=(()=>{
   say('正在检查文件，请稍候…');
   pending=native?await archivePack.windows(files,progress):await archivePack.parse(files[0],$('packPass').value,progress);
   const r=pending.preview;
-  say(describe(r)+(r.conflicts.length?'　冲突项将跳过。':''));
+  const writable=r.added||r.extended||r.repair;
+  say('已核对，未写入。'+describe(r)+(r.conflicts.length?'　冲突项将跳过。':'')+(writable?'':'　无可写入的变更。'));
   for(const c of r.conflicts.slice(0,25)){
    const box=document.createElement('article');
    for(const [tag,line] of [['strong',c.title+' · '+(c.step?'第 '+c.step+' 次登记':'原始成品')],['p','本机　'+action(c.local)],['p','导入　'+action(c.incoming)]]){
@@ -58,15 +60,17 @@ const backupUI=(()=>{
    $('packDiff').append(box);
   }
   if(r.conflicts.length>25)$('packDiff').append('以上为前 25 条冲突，请分批导入或核对原始登记。');
-  $('packRestore').hidden=!(r.added||r.extended||r.repair);
+  $('packRestore').hidden=!writable;
   if($('packRestore').hidden)pending=null;
  }
  async function restore(){
   if(!pending)return;
-  if(!confirm('仅恢复核对通过且没有冲突的记录。请确认备份来源可信，发出和销项等内容仍需原始凭据核实。继续吗？'))return;
+  if(!confirm(describe(pending.preview)+'\n仅恢复核对通过且没有冲突的记录。请确认备份来源可信，发出和销项等内容仍需原始凭据核实。继续吗？'))return;
   const job=pending;reset();
   const result=await job.restore();
-  say('已恢复　'+describe(result)+'。当前编辑稿保持不变。');
+  const status=!(result.added||result.extended||result.repair)?'未写入变更':
+   result.conflicts.length?'部分恢复，已跳过冲突':'已恢复';
+  say(status+'　'+describe(result)+'。当前编辑稿保持不变。');
  }
  function build(pane){
   home=pane.querySelector('.archivePane');
@@ -110,7 +114,7 @@ const backupUI=(()=>{
   $('packWinFolder').hidden=!('webkitdirectory' in $('packFolder'))||!!window.webkit?.messageHandlers?.fileStream;
   for(const [id,selector] of [['packSelect','packFile'],['packWin','packWinFile'],['packWinFolder','packFolder']]){
    const input=$(selector);
-   $(id).onclick=()=>{input.value='';input.click()};
+   $(id).onclick=()=>{reset();say('选择文件后先核对，确认前不会写入。');input.value='';input.click()};
    input.onchange=()=>{const files=Array.from(input.files);input.value='';run(()=>preview(files,id!=='packSelect'))};
   }
  }

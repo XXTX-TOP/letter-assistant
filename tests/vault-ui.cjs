@@ -77,6 +77,55 @@ const sha=d=>createHash('sha256').update(d).digest('hex');
     pics:[{url,w:1,h:1},{url,w:1,h:1}]}];
    await filing.message('现场联系',d)();
   });
+  // Re-sign the synthetic v1 inventory so failures reach semantic checks.
+  await left.evaluate(async()=>{
+   const [row]=await filing.summary();
+   const {file}=await archivePack.pack([row.id]);
+   const n=new DataView(await file.slice(8,12).arrayBuffer()).getUint32(0,true);
+   const original=JSON.parse(await file.slice(76,76+n).text());
+   const rewrite=async change=>{
+    const m=structuredClone(original);change(m);
+    const index=new Blob([JSON.stringify(m)]),len=new Uint8Array(4);
+    new DataView(len.buffer).setUint32(0,index.size,true);
+    return new Blob([file.slice(0,8),len,await filing.digest(index),index,file.slice(76+n)]);
+   };
+   const reject=async(blob,pattern)=>{
+    try{await archivePack.parse(blob)}catch(e){if(pattern.test(e.message))return;throw e}
+    throw Error('invalid backup accepted');
+   };
+   await reject(await rewrite(m=>m.version++),/版本/);
+   await reject(await rewrite(m=>m.histories.push(m.histories[0])),/登记编号重复/);
+   await reject(await rewrite(m=>m.data.push(m.data[0])),/重复列出/);
+   await reject(await rewrite(m=>m.data.pop()),/清单缺少/);
+   await reject(file.slice(0,-1),/截断/);
+   const changed=new Uint8Array(await file.arrayBuffer());changed[changed.length-1]^=1;
+   await reject(new Blob([changed]),/校验不符/);
+   const {preview}=await archivePack.parse(file);
+   if(preview.duplicate!==1||preview.files!==3||preview.records!==1)throw Error('v1 preview');
+   const shared=await rewrite(m=>{
+    const log=structuredClone(m.histories[0]);
+    log[0].item=log[0].original.id='f'.repeat(32);
+    m.histories.unshift(log);
+   });
+   // The local row has all three objects. A different registration
+   // referencing those objects still needs a complete remote source.
+   const remote=await rewrite(m=>{
+    m.histories[0][0].item=m.histories[0][0].original.id='e'.repeat(32);
+   });
+   const size=new DataView(await remote.slice(8,12).arrayBuffer()).getUint32(0,true);
+   try{
+    await archivePack.parse(remote.slice(0,76+size),'',undefined,async()=>undefined);
+    throw Error('local cache masked missing remote object');
+   }catch(e){if(!/同步原件缺失/.test(e.message))throw e}
+   const photo=row.photos[0];
+   await filing.transaction(['payload'],s=>s('payload').delete(photo),'readwrite');
+   const plan=await archivePack.parse(shared);
+   if(plan.preview.added!==1||plan.preview.repair!==1||await filing.read('payload',photo)||
+    JSON.stringify(await filing.summary())!==JSON.stringify([row]))throw Error('preview changed ledger or missed shared repair');
+   const fix=await archivePack.parse(file);
+   if((await fix.restore()).repair!==1)throw Error('repair failed');
+   await filing.checked(photo);
+  });
   await connect(left);
   assert.equal(objects.size,4,await left.innerText('#vaultMessage'));
   const right=await createPage();
