@@ -8,6 +8,12 @@
 
 **[下载最新稳定版](https://github.com/XXTX-TOP/letter-assistant/releases/latest)**　·　[使用手册](GUIDE.md)　·　[模板目录](TEMPLATES.md)　·　[修改已有 Word](WORD-IMPORT.md)　·　[反馈问题](https://github.com/XXTX-TOP/letter-assistant/issues)
 
+## Mac App Store 开发版
+
+[签名工程说明](docs/mac-store/README.md) · [使用与支持](docs/mac-store/support.md) · [隐私政策](docs/mac-store/privacy.md)
+
+商店版使用独立沙盒，尚未提交审核。下方下载安装包属于独立发行版。两个版本的数据分开存放，切换前请备份草稿与发文台账。
+
 ## 安装
 
 **初次使用建议先选一个版本。** Mac 用户在“关于本机”查看芯片，Windows 用户在“设置 → 系统 → 系统信息”查看系统类型。下表列出 1.6.11 对应的文件。请先在[发布页](https://github.com/XXTX-TOP/letter-assistant/releases)确认版本。若尚未列出，请使用上方的最新稳定版入口。

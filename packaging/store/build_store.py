@@ -64,7 +64,7 @@ def inputs():
 def prepare(work, build, bundle):
     require(re.fullmatch('[1-9][0-9]{0,3}', build), 'Use an incrementing build number from 1 to 9999')
     require(re.fullmatch(r'[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+){2,}', bundle) and
-            bundle not in ('com.xxtx.letter-assistant', 'com.xxtx.letter-assistant.preview'),
+            bundle.lower() not in ('com.xxtx.letter-assistant', 'com.xxtx.letter-assistant.preview'),
             'Use a separate, registered store bundle identifier')
     run(sys.executable, '-B', ROOT/'build.py', '--macos', '--app-store')
     resources = work / 'Resources'
@@ -115,6 +115,7 @@ def check(app, bundle, signed=False, team=None, build=None, local_arch=None):
     info = plistlib.loads((root/'Info.plist').read_bytes())
     expected = {'CFBundleIdentifier':bundle, 'CFBundleExecutable':EXE, 'CFBundlePackageType':'APPL',
                 'CFBundleSupportedPlatforms':['MacOSX'], 'CFBundleShortVersionString':VERSION,
+                'CFBundleDisplayName':NAME, 'CFBundleIconFile':'Letter.icns',
                 'LSApplicationCategoryType':'public.app-category.productivity'}
     require(all(info.get(k)==v for k,v in expected.items()), 'Store metadata mismatch')
     require(re.fullmatch('[1-9][0-9]{0,3}', info.get('CFBundleVersion','')) and
@@ -133,24 +134,25 @@ def check(app, bundle, signed=False, team=None, build=None, local_arch=None):
         compatible = set(read('/usr/bin/lipo', '-archs', compatibility).decode().split())
         require(target <= compatible, 'Missing Swift compatibility slice')
         run('/usr/bin/codesign', '--verify', '--strict', compatibility)
-        if not signed:
-            # Check the install name, not just the name of the on-disk file.
-            names = read('/usr/bin/otool','-D',compatibility).decode().splitlines()
-            require('@rpath/libswift_Concurrency.dylib' in names or
-                    '/usr/lib/swift/libswift_Concurrency.dylib' in names, 'Unexpected Swift library install name')
+        # Check the install name, not just the name of the on-disk file.
+        names = read('/usr/bin/otool','-D',compatibility).decode().splitlines()
+        require('@rpath/libswift_Concurrency.dylib' in names or
+                '/usr/lib/swift/libswift_Concurrency.dylib' in names, 'Unexpected Swift library install name')
     for arch in arches:
         ent = plistlib.loads(read('/usr/bin/codesign','--display','--arch',arch,'--entitlements','-','--xml',app))
         require(all(ent.get(k) is True for k in DISTRIBUTION), 'Sandbox not enabled: '+arch)
         optional = {'com.apple.application-identifier', 'com.apple.developer.team-identifier',
                     'com.apple.security.get-task-allow', 'get-task-allow', 'keychain-access-groups'}
-        require(set(ent)-DISTRIBUTION.keys() <= optional, 'Unreviewed entitlement: '+arch)
+        allowed = optional if signed else set()
+        require(set(ent)-DISTRIBUTION.keys() <= allowed, 'Unreviewed entitlement: '+arch)
         require(not ent.get('com.apple.security.get-task-allow') and not ent.get('get-task-allow'),
                 'Development debugger access is enabled')
         meta = read('/usr/bin/xcrun','vtool','-arch',arch,'-show-build',binary).decode()
         require(re.search(r'platform\s+MACOS\b', meta), 'Not macOS: '+arch)
+        details = subprocess.check_output(['/usr/bin/codesign','-dvv','--arch',arch,app],
+                                          stderr=subprocess.STDOUT).decode()
+        require(re.search(r'^CodeDirectory .*flags=.*\bruntime\b',details,re.M), 'Hardened runtime is disabled')
         if signed:
-            details = subprocess.check_output(['/usr/bin/codesign','-dvv','--arch',arch,app],
-                                              stderr=subprocess.STDOUT).decode()
             require('Signature=adhoc' not in details and 'TeamIdentifier=not set' not in details and
                     re.search(r'^Authority=(Apple Distribution|3rd Party Mac Developer Application):',
                               details, re.M), 'Not signed for Mac App Store distribution')
@@ -158,6 +160,12 @@ def check(app, bundle, signed=False, team=None, build=None, local_arch=None):
                     'TeamIdentifier='+team+'\n' in details, 'Check distribution team')
             if 'com.apple.application-identifier' in ent:
                 require(ent['com.apple.application-identifier'].endswith('.'+bundle), 'App ID mismatch')
+            require(ent.get('com.apple.developer.team-identifier',team)==team, 'Entitlement team mismatch')
+    if signed:
+        # A printable certificate label alone is not evidence of an Apple-issued
+        # identity. Check the actual chain and organizational unit on every slice.
+        requirement = f'-R=anchor apple generic and certificate leaf[subject.OU] = "{team}"'
+        run('/usr/bin/codesign','--verify','--strict','--all-architectures',requirement,app)
     print(f'Checked {bundle} {VERSION} ({info["CFBundleVersion"]}) | macOS {sorted(arches)} | sandbox + selected files')
 
 def local(work, info):
@@ -223,12 +231,14 @@ def main():
     parser.add_argument('--app',type=Path)
     args = parser.parse_args()
     signed = args.mode in ('distribution','verify-signed')
-    if signed:
+    if signed or args.team is not None:
         require(args.team and re.fullmatch(r'[A-Z0-9]{10}',args.team), 'Select an authorized Apple Developer team')
-    elif args.team and args.mode!='prepare':
+    if args.team and not signed and args.mode!='prepare':
         parser.error('--team is reserved for the signed distribution path')
     if args.mode in ('verify','verify-signed'):
         require(args.app is not None, 'Select an existing application with --app')
+        require(not args.app.is_symlink(), 'Expected a real application bundle')
+        run(sys.executable, '-B', ROOT/'build.py','--macos','--app-store')
         check(args.app.resolve(), args.bundle_id, signed, args.team, args.build)
         return
     require(args.app is None, '--app may only be used for verification')

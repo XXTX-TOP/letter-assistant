@@ -99,6 +99,25 @@ jobs:
           /usr/bin/lipo -archs MacOS/LetterAssistant
           /usr/bin/codesign --display --entitlements - --xml "$STORE_APP" | /usr/bin/plutil -p -
           shasum -a 256 MacOS/LetterAssistant Resources/* Info.plist
+      - name: Rebuild the portable project under a different identifier without a team
+        timeout-minutes: 6
+        run: |
+          set -euo pipefail
+          src="$RUNNER_TEMP/Store"
+          copy="$RUNNER_TEMP/签名工程 副本"
+          mkdir "$copy"
+          cp -R "$src"/{LetterStore.xcodeproj,Info.plist,Store.entitlements,Sources,Resources} "$copy"/
+          cd "$copy"
+          xcodebuild -quiet -project LetterStore.xcodeproj -scheme LetterStore \
+            -configuration Release -destination generic/platform=macOS \
+            -derivedDataPath "$RUNNER_TEMP/Rebuild" CODE_SIGNING_ALLOWED=NO \
+            PRODUCT_BUNDLE_IDENTIFIER=com.example.letterstore.check CURRENT_PROJECT_VERSION=123 \
+            MARKETING_VERSION=9.8.7 build
+          info="$RUNNER_TEMP/Rebuild/Build/Products/Release/工作联系函助手.app/Contents/Info.plist"
+          test "$(plutil -extract CFBundleIdentifier raw -o - "$info")" = com.example.letterstore.check
+          test "$(plutil -extract CFBundleVersion raw -o - "$info")" = 123
+          test "$(plutil -extract CFBundleShortVersionString raw -o - "$info")" = 9.8.7
+          echo "Validated standalone rebuild and Xcode metadata changes without enrolling a team."
       - name: Package the verified archive without signing credentials
         run: |
           set -euo pipefail
@@ -119,6 +138,28 @@ jobs:
             ${{ runner.temp }}/LetterStore-validation.xcarchive.zip.sha256
             ${{ runner.temp }}/Store-inputs.sha256
             ${{ runner.temp }}/store-screens/*.png
+  store-intel:
+    needs: store-mac
+    runs-on: macos-15-intel
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: store-signing-preflight
+          path: ${{ runner.temp }}/received
+      - name: Start the same preflight archive natively on Intel
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          mkdir "$RUNNER_TEMP/Store"
+          (cd "$RUNNER_TEMP/received" && shasum -a 256 -c LetterStore-validation.xcarchive.zip.sha256)
+          ditto -x -k "$RUNNER_TEMP/received/LetterStore-validation.xcarchive.zip" "$RUNNER_TEMP/Store"
+          app="$RUNNER_TEMP/Store/LetterStore.xcarchive/Products/Applications/工作联系函助手.app"
+          python3 -B packaging/store/build_store.py verify --app "$app"
+          bash tests/store-launch.sh "$app"
   apple-silicon:
     # Signed Apple packages are checked on the designated Apple silicon Mac.
     # Dispatch manually with a tag for an additional hosted verification.

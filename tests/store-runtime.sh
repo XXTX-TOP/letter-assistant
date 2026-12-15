@@ -53,6 +53,12 @@ stage('func applicationDidFinishLaunching(_ notification: Notification) {','laun
 stage('window.makeKeyAndOrderFront(nil)','window')
 stage('web.loadFileURL(page,allowingReadAccessTo:page)','load')
 stage('func webView(_ webView:WKWebView,didCommit navigation:WKNavigation!) {','commit')
+stage('func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {','web-content-terminated')
+nav='decisionHandler(action.request.url?.resolvingSymlinksInPath() == page.resolvingSymlinksInPath() ? .allow : .cancel)'
+hook(nav,'''if action.request.url?.resolvingSymlinksInPath() != page.resolvingSymlinksInPath() {
+            print("STORE_STAGE navigation-declined");fflush(stdout)
+        }
+        '''+nav)
 for method in ('didFailProvisionalNavigation','didFail'):
     point=method+' navigation:WKNavigation!,withError error:Error) {finishStartup(false)}'
     hook(point,point[:-1]+';print("STORE_FAIL '+method+'",(error as NSError).domain,(error as NSError).code);fflush(stdout);exit(12)}')

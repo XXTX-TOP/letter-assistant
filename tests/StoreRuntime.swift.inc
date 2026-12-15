@@ -67,9 +67,6 @@
         else {print("STORE_STAGE incomplete snapshot",ink);throw CocoaError(.fileReadUnknown)}
         return png
     }
-    func webViewWebContentProcessDidTerminate(_ view:WKWebView) {
-        print("STORE_FAIL web content process terminated");fflush(stdout);exit(13)
-    }
     private var smokeStarted=false
     func webView(_ w:WKWebView,didFinish navigation:WKNavigation!) {
         guard !smokeStarted,w===web,transfers.acceptsPage(w.url),

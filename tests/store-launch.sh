@@ -6,6 +6,7 @@ app="${1:?archive bundle required}"
 [[ "$app" == "$RUNNER_TEMP"/Store/LetterStore.xcarchive/Products/Applications/*.app ]]
 [[ "$(plutil -extract CFBundleIdentifier raw -o - "$app/Contents/Info.plist")" = com.xxtx.letter-assistant.store ]]
 codesign --verify --strict --deep "$app"
+mkdir -p "$RUNNER_TEMP/Store/DerivedData/ModuleCache.noindex"
 open -n "$app"
 swift -module-cache-path "$RUNNER_TEMP/Store/DerivedData/ModuleCache.noindex" - "$app" <<'SWIFT'
 import AppKit
