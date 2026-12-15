@@ -127,6 +127,37 @@ const {render}=require('../src/engine.cjs');
   await selectPart(dateAt,dateAt+2);await p.fill('#wordAfter','22');await p.click('#wordReplaceApply');
   assert.equal(await p.innerText('#changedOnly'),'已改 1');
   await save('date-only.docx');
+  // Two identical dates in one run with a photo between them. Edit just
+  // the first date; a shorter date must leave the following photo in place.
+  await p.setInputFiles('#rangesSource',file('compressed.docx'));
+  await p.evaluate(async()=>{
+   const pkg=await wordArchive.open($('rangesSource').files[0]);
+   const date='2025年11月21日',next='2025年11月2日';
+   const drawing=pkg.source.match(/<w:drawing>[\s\S]*?<\/w:drawing>/g)[1];
+   const xml=pkg.source.replace(drawing,'').replace(date+'</w:t>',date+'</w:t>'+drawing+'<w:t>'+date+'</w:t>');
+   const reopen=async blob=>wordSource.open(new File([blob],'inline.docx'));
+   const model=await reopen(await pkg.write(xml,()=>{}));
+   const [first,last]=model.fields.filter(f=>f.value===date);
+   if(first.p!==last.p||first.p.pictures().length!==1)throw Error('inline date fixture');
+   wordSource.editText(first,next,[date.indexOf('21'),date.indexOf('日')]);
+   const revised=await reopen(await wordSource.save(model));
+   const parts=revised.paras[first.p.index].parts;
+   if(parts.at(-3).value!==next||parts.at(-2).path!==first.p.pictures()[0].path||parts.at(-1).value!==date)
+    throw Error('inline picture or unselected date changed');
+   // Both corruptions retain all paragraph text and the same picture count.
+   for(const mode of ['move','relink']){
+    const write=(text,verify)=>{
+     const doc=new DOMParser().parseFromString(text,'application/xml');
+     const image=wordStyle.all(wordStyle.all(doc,'p')[first.p.index],'drawing')[0];
+     if(mode==='move')image.parentNode.append(image);
+     else image.getElementsByTagNameNS('*','blip')[0].setAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','r:embed','rId4');
+     verify(doc);
+    };
+    let stopped=false;
+    try{await wordSource.save({...model,pkg:{...model.pkg,write}})}catch(e){stopped=/图片不一致/.test(e.message)}
+    if(!stopped)throw Error('undetected inline photo change: '+mode);
+   }
+  });
   await open('sample.docx');
   assert.ok(await p.isVisible('#wordPanel'));
   assert.equal(await p.locator('#wordPaper img').count(),1);

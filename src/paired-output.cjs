@@ -19,9 +19,10 @@ function inspect(entries,m){
   requireValue(files.size===entries.length&&xml&&xml.endsWith('</w:document>')&&files.has('_rels/.rels'),'Word 部件');
   if(m.project&&!m.assessment&&m.kind!=='户内整改日报')return;
   const paragraphs=xml.matchAll(/<w:p>([\s\S]*?)<\/w:p>/g);
-  function expect(value,field){
+  function expect(value,field,pictures=0){
     const next=paragraphs.next();
     requireValue(!next.done,field);
+    if(!m.project)requireValue((next.value[1].match(/<a:blip /g)||[]).length===pictures,'图片位置（'+field+'）');
     const tokens=next.value[1].matchAll(/<w:t [^>]*>([^<]*)<\/w:t>|<w:(br|tab)\/>/g);
     let actual='';
     for(const [,text,sep]of tokens)actual+=sep?(sep==='br'?'\n':'\t'):text;
@@ -50,7 +51,7 @@ function inspect(entries,m){
     requireValue(paragraphs.next().done,'日报末尾多余内容');
     return;
   }
-  expect('','标识位置');
+  expect('','标识位置',1);
   expect('工作联系函','标题');
   const level=levels.map(l=>(l===m.level?'☑':'□')+l+' ').join('');
   expect('文件编号:'+m.no+'\t紧急程度：'+level+'\t发文时间'+m.stamp,'编号、紧急程度和发文日期');
@@ -59,21 +60,31 @@ function inspect(entries,m){
   expect(m.greeting,'主送');
   for(const line of m.body)expect(line,'正文顺序');
   const blips=xml.matchAll(/<a:blip r:embed="rId(\d+)"/g);
-  requireValue(blips.next().value?.[1]==='4'&&files.has('word/media/image4.jpeg'),'页首标识');
+  // A correctly named part is not enough. Word follows the relationship,
+  // so check its target even when the package still has both original images.
+  const links=files.get('word/_rels/document.xml.rels')||'';
+  const ids=links.match(/ Id="[^"]+"/g)||[];
+  requireValue(new Set(ids).size===ids.length,'重复的部件关系');
+  function image(id,ext){
+    const target='media/image'+id+'.'+ext;
+    requireValue(links.includes('<Relationship Id="rId'+id+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="'+target+'"/>'),'图片关系');
+    return files.get('word/'+target);
+  }
+  requireValue(blips.next().value?.[1]==='4'&&image('4','jpeg'),'页首标识');
   for(const b of m.blocks){
     const photo='  '.repeat(Math.max(0,b.pics.length-1));
     for(const pic of b.pics){
       const id=blips.next().value?.[1],ext=pic.url.startsWith('data:image/png;')?'png':'jpeg';
-      const data=files.get('word/media/image'+id+'.'+ext);
+      const data=image(id,ext);
       requireValue(data&&createHash('sha256').update(data).digest().equals(
         createHash('sha256').update(pic.url.slice(pic.url.indexOf(',')+1),'base64').digest()),'图片内容和顺序');
     }
     if(b.kind==='photo'){
-      expect(photo,'图片位置');
+      expect(photo,'照片',b.pics.length);
       if(b.caption)expect(b.caption,'图注');
     }else{
       for(const value of ['','专业：',b.trade,'图纸名称：',b.drawing,'图纸点位',b.place])expect(value,'点位表');
-      if(b.pics.length)expect(photo,'点位表图片');
+      if(b.pics.length)expect(photo,'点位表',b.pics.length);
       expect('问题：'+b.problem,'点位问题');
       expect('建议：'+b.advice,'点位建议');
     }

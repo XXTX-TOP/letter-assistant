@@ -43,7 +43,19 @@ const wordSource=(()=>{
   const key=el&&Array.from(el.attributes).find(a=>a.localName==='embed'||a.localName==='id')?.value;
   const ext=node.getElementsByTagNameNS('*','extent')[0];
   const path=pkg.rels.get(key);
-  return {kind:'image',path,width:Number(ext?.getAttribute('cx'))/12700,height:Number(ext?.getAttribute('cy'))/12700};
+  return {kind:'image',key,path,width:Number(ext?.getAttribute('cx'))/12700,height:Number(ext?.getAttribute('cy'))/12700};
+ }
+ // Text alone cannot distinguish "date [photo]" from "[photo] date".
+ // Measure offsets in the edited text so a longer replacement before a
+ // picture is valid, but moving or relinking that picture is not.
+ function picturePositions(p){
+  let offset=0;
+  const positions=[];
+  for(const t of p.parts){
+   if(t.kind==='image')positions.push([offset,t.key,t.path,t.width,t.height]);
+   else offset+=t.value.length;
+  }
+  return JSON.stringify(positions);
  }
  // Some WPS sign-offs contain a transparent text box with an empty paragraph.
  // Keep its XML on source edits. Text, media and other objects must stay protected.
@@ -326,7 +338,7 @@ const wordSource=(()=>{
    ensure(original.length===after.length,'段落数量不一致，已停止另存。');
    for(const p of changed){
     const copy=parseParagraph(after[positions.get(p.node)],p.cell,p.style,model.pkg);
-    ensure(p.text()===copy.text()&&p.pictures().length===copy.pictures().length,
+    ensure(p.text()===copy.text()&&picturePositions(p)===picturePositions(copy),
      '第 '+(p.index+1)+' 段文字或图片不一致，已停止另存。');
    }
   },template);

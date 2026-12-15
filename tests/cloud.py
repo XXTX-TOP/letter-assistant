@@ -1,5 +1,6 @@
 """Exercise the release archive on a fresh host with no desktop or Office dependencies."""
 from pathlib import Path
+from base64 import b64encode
 import json
 import os
 import subprocess
@@ -161,7 +162,7 @@ with TemporaryDirectory() as tmp:
     # All inputs below are synthetic, including the one-pixel site photo.
     photo = dict(url="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", w=1, h=1)
     repeated = folder/"repeated.json"
-    repeated.write_text(json.dumps(dict(data, embed=False, blocks=[
+    repeated.write_text(json.dumps(dict(data, embed=False, numberYear="", numberMonth="", blocks=[
         dict(kind="photo", caption="本项目现场", pics=[photo, photo]),
         dict(kind="photo", caption="复核照片", pics=[photo]),
     ])), encoding="utf-8")
@@ -175,6 +176,37 @@ with TemporaryDirectory() as tmp:
         drawings=[n.attrib["id"] for n in root.iter() if n.tag.endswith("}docPr")]
         assert len(drawings)==len(set(drawings))==4
         assert "本项目现场" in "".join(root.itertext()) and "复核照片" in "".join(root.itertext())
+        entries = [[name, b64encode(doc.read(name)).decode() if name.endswith((".jpeg", ".png")) else doc.read(name).decode()]
+                   for name in doc.namelist()]
+    saved = repeated_out/"draft.json"
+    draft = json.loads(saved.read_text(encoding="utf-8"))
+    # Keep image bytes and drawing count intact. Only the target or paragraph changes.
+    subprocess.run(["node", "-e", r"""
+        const assert=require('node:assert/strict');
+        const {inspect}=require('./engine/src/paired-output.cjs');
+        const [draft,parts]=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+        const {m}=require('./engine/src/letter.js').prepare(draft);
+        const files=new Map(parts.map(([k,v])=>[k,/\.(jpeg|png)$/.test(k)?Buffer.from(v,'base64'):v]));
+        inspect([...files],m);
+        const rels='word/_rels/document.xml.rels',body='word/document.xml';
+        const bad=new Map(files);
+        bad.set(rels,files.get(rels).replace(/media\/image\d+\.png/,'media/image4.jpeg'));
+        assert.throws(()=>inspect([...bad],m),/图片关系/);
+        const xml=files.get(body),pic=xml.match(/<w:drawing>[\s\S]*?<\/w:drawing>/g)[1];
+        files.set(body,xml.replace(pic,'').replace('本项目现场</w:t>','本项目现场</w:t>'+pic));
+        assert.throws(()=>inspect([...files],m),/图片位置/);
+    """], cwd=cwd, env=env, input=json.dumps([draft, entries]).encode(), check=True)
+    legacy = {k:v for k,v in draft.items() if k not in ("numberYear","numberMonth","template","footerMode")}
+    saved.write_text(json.dumps(legacy), encoding="utf-8")
+    run(sys.executable,"-I","-S","scripts/verify.py",repeated_out)
+    for invalid, reason in ((dict(draft, version=2), "草稿版本"), (json.loads(json.dumps(draft)), "草稿图片尺寸")):
+        if invalid["version"] == 1:
+            invalid["blocks"][0]["pics"][0]["w"] = 0
+        saved.write_text(json.dumps(invalid), encoding="utf-8")
+        result = subprocess.run([sys.executable, "-I", "-S", "scripts/verify.py", repeated_out],
+                                cwd=cwd, env=env, capture_output=True, encoding="utf-8")
+        assert result.returncode and reason in result.stderr
+    saved.write_text(json.dumps(draft), encoding="utf-8")
     forms = [
         ("考核单", dict(day="2024-02-29", employeeId="000136", detail="模拟事项\n待复核", formNumber="TEST-01", comment="模拟说明"), "000136"),
         ("警告通知书", dict(day="2024-02-29", employeeId="000137", level="首次", times="1", basis="模拟条款"), "首次（√）"),

@@ -636,18 +636,24 @@ def verify_letter(d, doc, root):
                 used.add(path)
                 require(sha256(doc.read(path)).hexdigest() == "9b5a4459ebb95c732ac9156462347ecf832ee95117ac2f6c2c98d761382c790a", "矢量标识")
             else:
+                require(all(type(photo.get(k)) is int and 0 < photo[k] <= 60000 for k in ("w", "h")), name+"草稿图片尺寸")
                 prefix, encoded = photo["url"].split(",", 1)
                 require(prefix == "data:image/"+part.rsplit(".", 1)[1]+";base64" and
                         not list(blip.iter(svg+"svgBlip")) and data == b64decode(encoded+"="*(-len(encoded)%4), validate=True),
                         name+"原图或顺序")
 
+    require(type(d.get("version")) is int and d["version"] == 1 and
+            type(d.get("sync")) is bool and type(d.get("embed")) is bool and
+            d.get("mode") in ("both", "one") and d.get("salute") in ("auto", "zhi", "colon") and
+            d.get("level") in ("加急", "紧急", "普通"), "草稿版本或函件选项")
     require(len(links) == len(rels), "重复的部件关系")
     require(all(c.tag in (w+"pPr",w+"r") for p in body.iter(w+"p") for c in p), "段落结构")
     issue = date.fromisoformat(d["date"])
     signed = date.fromisoformat(d["signDate"])
     require(not d["sync"] or issue == signed, "落款日期同步")
-    number = "-".join([one(d["stem"]).rstrip("-"), d["numberYear"] or d["date"][:4],
-                       (d["numberMonth"] or d["date"][5:7]).zfill(2), d["seq"].zfill(3) if d["seq"] else "___"])
+    # v1.0.x used the issue date for both components, as in validateDraft.
+    number = "-".join([one(d["stem"]).rstrip("-"), d.get("numberYear") or d["date"][:4],
+                       (d.get("numberMonth") or d["date"][5:7]).zfill(2), d["seq"].zfill(3) if d["seq"] else "___"])
     pictures(paragraph("", "标识位置"), [None], "页首标识")
     paragraph("工作联系函", "标题")
     level = "".join(("☑" if item == d["level"] else "□")+item+" " for item in ("加急","紧急","普通"))
