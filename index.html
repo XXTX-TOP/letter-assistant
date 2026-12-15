@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="工作联系函助手。用浏览器填写、预览并导出 Word，或下载 Mac、Windows 与免安装离线版。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23174781'/%3E%3Cpath d='M8 10h16v13H8z M8 10l8 7 8-7' stroke='white' stroke-width='2' fill='none'/%3E%3C/svg%3E">
+  <title>工作联系函助手</title>
+  <style>
+    :root {
+      --paper:#f8f9fb; --ink:#172942; --muted:#4e6076; --rule:#d6deea;
+      --action:#174e96; --link:#164f96; --surface:white; --focus:#b94514;
+    }
+    @media(prefers-color-scheme:dark) {
+      :root {
+        --paper:#101926; --ink:#eef4ff; --muted:#bac9dd; --rule:#3c4c65;
+        --action:#1d58a3; --link:#a5caff; --surface:#1b283c; --focus:#ffbd82;
+      }
+    }
+    * {box-sizing:border-box}
+    body {margin:0; color:var(--ink); background:var(--paper); font:1rem/1.65 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+    .wrap {width:min(65rem, 90%); margin:auto}
+    header,nav,footer,.actions,.mark,a {display:flex; align-items:center; gap:1rem}
+    header,footer {justify-content:space-between; flex-wrap:wrap; border-block-end:1px solid var(--rule); padding-block:1.15rem}
+    nav {gap:1.5rem}
+    a {color:var(--link); min-height:44px; gap:.6rem; justify-content:center; text-decoration:none; font-weight:570}
+    a:hover {text-decoration:underline; text-underline-offset:.28em}
+    a:focus-visible {outline:3px solid var(--focus); outline-offset:4px}
+    .mark {font-weight:670; gap:.75rem}
+    .mark svg {color:var(--link)}
+    main {display:grid; grid-template-columns:1.2fr 1fr; align-items:center; gap:clamp(2rem,6vw,6rem); padding-block:clamp(3rem,9vw,8.5rem)}
+    h1 {font-size:clamp(2.2rem,4vw,3.55rem); line-height:1.24; letter-spacing:-.02em; margin:0}
+    p {max-width:25em; font-size:1.125rem; margin:1.2rem 0 2rem; color:var(--muted); text-wrap:pretty}
+    .actions {flex-wrap:wrap; gap:.85rem}
+    .actions a {border-radius:.7rem; min-height:3.25rem; padding:.7rem 1.18rem; border:1px solid var(--rule); background:var(--surface)}
+    .actions a:first-child {color:white; background:var(--action); border-color:var(--action)}
+    .actions a:hover {box-shadow:0 3px 10px #102b5320}
+    .hint {margin:1.1rem 0 0; font-size:.9rem; line-height:1.8}
+    .sample {position:relative; isolation:isolate; margin:.5rem 4% .5rem 3%; user-select:none; pointer-events:none}
+    .sample:before {content:""; position:absolute; inset:-2% 2% 0 -1%; background:#cadcf3; border:1px solid #b9cce5; border-radius:5px; transform:rotate(-6deg); z-index:-1}
+    .sheet {position:relative; background:#fff; border:1px solid #d4deeb; border-radius:5px; padding:8% 9%; color:#253854; box-shadow:0 16px 28px #0a1c3615; font:normal .92rem/1.6 "Songti SC",serif}
+    .head {display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #324660; padding-bottom:.75em}
+    .head b {font-size:1.35em; font-weight:bold; letter-spacing:.12em}
+    .head small {border:1px solid #8b9fb9; padding:.05em .5em; color:#526784; border-radius:3px}
+    .subject {margin-top:1.5em; font-weight:700}
+    .line {background:#dbe3ed; height:.38rem; margin:1.1em 0; border-radius:.1em}
+    .short {width:44%}
+    .indent {margin-left:2em}
+    .sign {font-size:.85em; margin:2em .6em 0 auto; text-align:center; width:fit-content}
+    footer {border:0; border-block-start:1px solid var(--rule); font-size:.9em; color:var(--muted)}
+    @media(max-width:54rem) {
+      main {display:block; max-width:33rem; margin:auto; padding-block:clamp(2rem,8vw,5rem)}
+      .sample {display:none}
+      .wrap {max-width:35rem}
+    }
+    @media(max-width:33rem) {
+      .wrap {width:calc(100% - 2.5rem)}
+      header,footer {padding-block:.6rem; gap:.4rem}
+      nav {gap:1rem}
+      h1 {font-size:clamp(1.7rem,8vw,2.2rem)}
+      .mark span {display:none}
+      .actions {align-items:stretch; flex-direction:column}
+      p {margin:1rem 0 1.55rem; font-size:1.03rem}
+      .hint {font-size:.88rem}
+      footer {justify-content:center; gap:1.2rem}
+    }
+    @media(forced-colors:active) {.actions a {border:1px solid ButtonText}.sample {display:none}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="mark">
+        <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+          <rect width="36" height="36" rx="9" fill="currentColor"/>
+          <path d="M8.5 11h19v14h-19z M8.5 11 18 19l9.5-8" stroke="var(--paper)" fill="none" stroke-linejoin="round" stroke-width="1.9"/>
+        </svg>
+        <span>工作联系函助手</span>
+      </div>
+      <nav aria-label="使用帮助">
+        <a href="https://github.com/XXTX-TOP/letter-assistant/blob/v1.6.11/GUIDE.md">使用手册</a>
+        <a href="https://github.com/XXTX-TOP/letter-assistant/issues">问题反馈</a>
+      </nav>
+    </header>
+    <main>
+      <section aria-labelledby="title">
+        <h1 id="title">工作联系函助手</h1>
+        <p>按模板填写联系函、通知或会议纪要。<br>实时预览 A4 版面，保存草稿或导出 Word。</p>
+        <div class="actions">
+          <a href="./editor/">打开浏览器编辑器
+            <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
+          <a href="https://github.com/XXTX-TOP/letter-assistant/releases">
+            <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v10m-4-4 4 4 4-4M3 13v4h14v-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>
+            下载正式版
+          </a>
+        </div>
+        <p class="hint">网页版 1.6.11，初次加载约 29 MB。<br>涉及个人资料时，建议下载离线版在本机填写。</p>
+      </section>
+      <div class="sample" aria-hidden="true">
+        <div class="sheet">
+          <div class="head"><b>工作联系函</b><small>示例</small></div>
+          <div class="subject">主题　关于核对演示样表的函</div>
+          <div class="line short"></div>
+          <div class="line indent"></div><div class="line"></div><div class="line short"></div>
+          <div class="sign">示例服务单位<br>文档演示组</div>
+        </div>
+      </div>
+    </main>
+    <footer>
+      <span>作者　熊世洁</span>
+      <a href="./LICENSE.txt">非商业使用与插件开发许可</a>
+    </footer>
+  </div>
+</body>
+</html>
