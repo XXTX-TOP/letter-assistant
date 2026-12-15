@@ -413,9 +413,7 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   if(!data.previous)return;
   const field=$('dailyDelta'),prior=data.previous;
   const comparison=api.comparison(data);
-  const pending=[['added','新增问题'],['passed','通过并销项'],['urgentToday','加急今日销项']]
-   .filter(([key])=>!data[key]&&(key!=='urgentToday'||prior.urgentTotal||data.urgentTotal)).map(([,label])=>label);
-  const reminder=pending.length&&!blocked&&!comparison.blocked?'\n今日尚未填入'+pending.join('、')+'，累计数未变不代表今日为零。':'';
+  const reminder=!blocked&&comparison.reminder?'\n'+comparison.reminder.label:'';
   const s='关联项目　'+prior.project+'\n'+(blocked?prior.date+'。'+blocked:api.difference(data))+reminder;
   if(field.textContent!==s)field.textContent=s;
   $('dailyApply').disabled=!!blocked||!comparison.changes.length;

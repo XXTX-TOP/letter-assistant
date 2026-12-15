@@ -86,7 +86,12 @@ const documentCheck=(()=>{
    const day=q.workDate||q.firstDay;
    if(day&&q.issued&&day<q.issued&&q.phase!=='done')add('通知日期晚于计划开始日，可能沿用了旧安排。',q.workDate?'[data-sheet=workDate]':'[data-sheet=firstDay]');
   }else if(d.daily){
-   const {notes}=dailyReport.reconcile(d.daily);
+   const {notes,reminder}=dailyReport.reconcile(d.daily);
+   if(reminder){
+    const {label,field,trade,firm}=reminder;
+    add(label,field?'[data-daily="'+field+'"]':trade>=0?'#dailyTradesList > :nth-child('+(trade+1)+') [data-daily=count]':
+     '#dailyFirms > :nth-child('+(firm+1)+') [data-daily=total]');
+   }
    for(const v of notes){
     if(v.includes('累计问题为 0'))continue;
     const match=/^(加急|专业)明细第 (\d+) 行/.exec(v);

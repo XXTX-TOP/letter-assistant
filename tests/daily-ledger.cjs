@@ -84,6 +84,21 @@ assert.deepEqual([carry.month,carry.day,carry.urgentFull,carry.waiting,carry.urg
 assert.equal(daily.carryYear({...unitDaily,month:'12',day:'31'},'2027-01-01'),'2026');
 assert.equal(daily.carryYear(carry,'2029-06-15'),'2027');
 const beforeCarry=JSON.stringify(carry);
+assert.match(daily.reconcile({...carry}).reminder.label,/累计数未变不代表今日为零/);
+assert.equal(daily.reconcile({...carry,added:'0',passed:'0',urgentToday:'0'}).reminder,undefined);
+const oldDetails={...unitDaily,project,month:'12',day:'14',plan:'7',urgentToday:'1',added:'2',
+ urgentUnits:[{room:'1-2-101',count:'1',pending:'门窗'}],
+ trades:[{trade:'弱电',area:'一层',pending:'上日反馈待复查',count:'1',progress:'旧进展'}],
+ firms:[{...daily.firm(),name:'施工方甲',total:'1',issues:[{label:'门窗',count:'1'}],dueDay:'14',reason:'旧原因',request:'旧事项'}]};
+const plainCarry=daily.nextDay(oldDetails,'2026-12-14');
+assert.equal(plainCarry.urgentUnits,undefined);assert.equal(plainCarry.trades,undefined);
+assert.deepEqual(plainCarry.firms,[daily.firm()]);
+assert.doesNotMatch(daily.plain(plainCarry),/上日反馈|旧进展|施工方甲|旧原因|旧事项/);
+const detailCarry=daily.nextDay(oldDetails,'2026-12-14',true,true);
+assert.deepEqual([detailCarry.plan,detailCarry.urgentToday,detailCarry.added,detailCarry.trades[0].progress,detailCarry.trades[0].count,
+ detailCarry.urgentUnits[0].count,detailCarry.firms[0].issues[0].count,detailCarry.firms[0].dueDay,detailCarry.firms[0].reason,detailCarry.firms[0].request],Array(10).fill(''));
+assert.match(daily.reconcile(detailCarry).reminder.label,/专业问题、协调事项/);
+assert.equal(daily.reconcile({...detailCarry,project:'其他项目'}).reminder,undefined);
 assert.throws(()=>daily.nextDay({...carry,project:'项目乙'},'2027-01-01'),/不连续/);
 assert.throws(()=>daily.nextDay(carry,'2026-01-01'),/不连续/);
 assert.throws(()=>daily.nextDay({...carry,day:'2'},'2027-01-02'),/不连续/);

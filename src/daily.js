@@ -310,6 +310,20 @@ const dailyReport=(()=>{
   }
   return calculate(next);
  }
+ // One reminder for the side panel and the existing output review. A
+ // copied cumulative figure cannot confirm the day's work, even if unchanged.
+ function carryReminder(q,prior){
+  const pending=[['added','新增问题','total'],['passed','通过并销项','closed'],['urgentToday','加急今日销项','urgentTotal']]
+   .filter(([key,,total])=>!present(q[key])&&(present(prior[total])||present(q[total])));
+  const trade=q.trades?.findIndex(r=>r.pending&&!present(r.count)&&!r.progress)??-1;
+  const firm=q.firms?.findIndex(f=>(f.name||f.range||f.issues.some(r=>r.label))&&
+   !present(f.total)&&!f.issues.some(r=>present(r.count))&&!f.reason&&!f.request)??-1;
+  const details=[trade>=0?'专业问题':'',firm>=0?'协调事项':''].filter(Boolean);
+  if(!pending.length&&!details.length)return;
+  const counts=pending.length?'今日尚未填入'+pending.map(([,name])=>name).join('、')+'，累计数未变不代表今日为零。':'';
+  const review=details.length?details.join('、')+'仍有条数空白，请核对上日内容是否仍适用。':'';
+  return {label:counts+review,field:pending[0]?.[0],trade,firm};
+ }
  function comparison(q){
   const prior=q.previous;
   if(!prior)return {changes:[],notes:[]};
@@ -326,7 +340,7 @@ const dailyReport=(()=>{
     notes.push(label+'按上日 '+prior[key]+' 加今日 '+q[delta]+' 应为 '+expected+'，请核对是否另有增减。');
    }
   }
-  return {changes,notes,blocked:false};
+  return {changes,notes,blocked:false,reminder:carryReminder(q,prior)};
  }
  function difference(q){
   const prior=q.previous;
@@ -617,8 +631,9 @@ const dailyReport=(()=>{
     }else if(+f.total!==expected)notes.push(name+' 的问题合计与明细不符，复算为 '+expected+'。');
    }
   });
-  notes.push(...comparison(q).notes);
-  return {notes,filled};
+  const {notes:changes,reminder}=comparison(q);
+  notes.push(...changes);
+  return reminder?{notes,filled,reminder}:{notes,filled};
  }
 
  const headline=/^(.+?)[｜|]\s*([0-9０-９_＿]*)月\s*([0-9０-９_＿]*)日户内整改进度汇报$/;
