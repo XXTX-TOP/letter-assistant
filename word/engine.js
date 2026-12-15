@@ -4580,6 +4580,12 @@ function p(inner,{line=letter.body.line,indent=0,left=0,align='left',before=0,af
  return `<w:p><w:pPr>${style?'<w:pStyle w:val="'+style+'"/>':''}${keep?'<w:keepNext/>':''}${together?'<w:keepLines/>':''}${pageBefore?'<w:pageBreakBefore/>':''}${widow}${list?'<w:numPr><w:ilvl w:val="0"/><w:numId w:val="'+list.id+'"/></w:numPr>':''}${border}${tabs}${wrapRules}<w:spacing w:before="${before}" w:after="${after}" w:line="${line}" w:lineRule="${auto?'atLeast':'exact'}"/><w:ind w:left="${left}" ${hanging?'w:hanging="'+hanging+'"':'w:firstLine="'+indent+'"'}/><w:jc w:val="${align}"/>${f}</w:pPr>${inner}</w:p>`;
 }
 const textP=(s,opts={})=>p(run(s,opts.f,opts.marks),opts);
+// Both a standalone DOCX and the Word add-in use real paragraphs with
+// identical first-line, line-spacing, heading and keep-with-next rules.
+function letterParagraph(s,keep=false,marks,bodyFont=fbody){
+ const heading=isHeading(s);
+ return textP(s,{f:bodyFont,marks,indent:heading?letter.heading.firstLine:letter.body.firstLine,align:'both',keep:keep||(heading&&letter.heading.keepNext),together:heading&&letter.heading.keepLines});
+}
 function table(widths,rows,height=0,margin=60,borderless=false){
  const W=widths.reduce((n,v)=>n+v,0);
  const border=['top','left','bottom','right','insideH','insideV'].map(k=>`<w:${k} w:val="${borderless?'nil':'single'}" w:sz="4" w:space="0" w:color="000000"/>`).join('');
@@ -4736,10 +4742,7 @@ async function docx(m,nativeSong=null){
  parts.push(p(meta,{line:460,keep:true,f:ftable,tabs}));
  parts.push(table(col,m.rows.map((row,i)=>row.map((s,j)=>[s.split('\n').map((t,k)=>textP(t,{marks:m.rich?.rows[i][j][k],f:ftable,align:'center',line:340})).join('')])),813));
  parts.push(p(m.subjectLines.map((s,i)=>run(s,font(titleFont,28,'bu'),m.rich?.title[i])).join('<w:r><w:br/></w:r>'),{f:font(titleFont,28,'bu'),keep:true,together:true,before:100,after:60}),textP(m.greeting,{f:bodyFont,marks:m.rich?.greeting,keep:true,together:true}));
- const body=(s,keep=false,marks)=>{
-  const heading=isHeading(s);
-  return textP(s,{f:bodyFont,marks,indent:heading?letter.heading.firstLine:letter.body.firstLine,align:'both',keep:keep||(heading&&letter.heading.keepNext),together:heading&&letter.heading.keepLines});
- };
+ const body=(s,keep=false,marks)=>letterParagraph(s,keep,marks,bodyFont);
  m.body.forEach((s,i)=>parts.push(body(s,i===m.body.length-1&&!m.blocks.length,m.rich?.body[i])));
  for(const [index,b] of m.blocks.entries()){
   const marks=m.rich?.blocks[index];
@@ -4795,7 +4798,7 @@ async function docx(m,nativeSong=null){
  return packageWriter?packageWriter(files):zip(files);
 }
 // Use the same ZIP encoder for the explicit font-free Office import copy.
-return Object.assign(docx,{packParts:zip});
+return Object.assign(docx,{packParts:zip,letterParagraph});
 }
 if(typeof module!=='undefined'){module.exports=makeDocx;module.exports.crc=documentCRC;module.exports.coverage=documentCoverage;module.exports.artwork=documentArtwork}
 
@@ -6641,7 +6644,7 @@ globalThis.letterWordTemplates=(()=>{
  };
  // Put real Word controls around the marked ranges only. Preserve the
  // surrounding run properties, breaks, drawings and table structure.
- function controls(doc,names,salt,expected){
+ function controls(doc,names,salt,expected,letter){
   const marker=new RegExp('LATPL'+salt+'X([0-9]+)Z','g');
   const ids=new Set([...doc.getElementsByTagNameNS(ns,'id')].map(n=>n.getAttributeNS(ns,'val')));
   let id=1000000,count=0;
@@ -6673,7 +6676,21 @@ globalThis.letterWordTemplates=(()=>{
     }
     if(offset<content.length)fragment.appendChild(copy(content.slice(offset)));
    }
+   const paragraph=run.parentNode;
    run.replaceWith(fragment);
+   // A whole-paragraph content control keeps several Word paragraphs in one
+   // field. Inline fields (addresses, table cells and dates) stay inline.
+   if(letter&&paragraph.parentNode?.localName==='body'&&paragraph.textContent==='〔正文〕'){
+    const control=Array.from(paragraph.children).find(n=>n.localName==='sdt');
+    if(!control||paragraph.querySelector('drawing, pict, fldChar, bookmarkStart'))continue;
+    const contents=control.getElementsByTagNameNS(ns,'sdtContent')[0];
+    const clone=paragraph.cloneNode(false);
+    for(const child of [...paragraph.children]){
+     if(child===control)clone.append(...contents.childNodes);
+     else clone.append(child);
+    }
+    contents.append(clone);paragraph.replaceWith(control);
+   }
   }
   assert(count===expected,'有填写项跨越了不能同步的文字块。请在助手中检查原模板。');
  }
@@ -6686,7 +6703,7 @@ globalThis.letterWordTemplates=(()=>{
   let pkg=await wordArchive.open(asFile(raw),{snapshot:true});
   let docx=raw;
   if(names.length){
-   controls(pkg.doc,names,salt,plan.count);
+   controls(pkg.doc,names,salt,plan.count,model.recognized);
    docx=await pkg.write(xml.serializeToString(pkg.doc),doc=>{
     assert(!doc.documentElement.textContent.includes('LATPL'+salt),'仍有未处理的模板标记。');
    });
@@ -6711,7 +6728,19 @@ globalThis.letterWordTemplates=(()=>{
   assert(/\.do[ct]x$/i.test(value.name),'支持 DOCX、DOTX 和助手导出的 .模板.json。');
   return decorate(value,reduce);
  }
- return {catalog,prepare,material,limit};
+ function letterBody(value){
+  const rows=letterTools.lines(value);
+  if(!rows.length)rows.push('〔正文〕');
+  const paragraphs=rows.map((s,i)=>createWord.letterParagraph(s,i===rows.length-1));
+  const pack='http://schemas.microsoft.com/office/2006/xmlPackage';
+  const rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const xml='<pkg:package xmlns:pkg="'+pack+'"><pkg:part pkg:name="/_rels/.rels" pkg:contentType="application/vnd.openxmlformats-package.relationships+xml"><pkg:xmlData>'+
+   '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="'+rel+'/officeDocument" Target="word/document.xml"/></Relationships>'+
+   '</pkg:xmlData></pkg:part><pkg:part pkg:name="/word/document.xml" pkg:contentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"><pkg:xmlData>'+
+   '<w:document xmlns:w="'+ns+'"><w:body>'+paragraphs.join('')+'</w:body></w:document></pkg:xmlData></pkg:part></pkg:package>';
+  return {rows,xml};
+ }
+ return {catalog,prepare,material,limit,letterBody};
 })();
 
 })(undefined);

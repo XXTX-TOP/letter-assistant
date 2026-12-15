@@ -340,5 +340,5 @@
    return {report,file,xml:withXML===true?documentXML:null};
   });
  }
- return {read,analyze,pdf,capabilities,classify,desktop,inspectFonts};
+ return {read,analyze,pdf,capabilities,classify,desktop,inspectFonts,parseParts};
 });

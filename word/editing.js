@@ -13,13 +13,34 @@ globalThis.letterWordPane=(()=>{
   if(doc.getElementsByTagName('parsererror').length||bodies.length!==1)return null;
   return bodies[0];
  };
- function onlyText(body,empty){
+ // Word can return a working URL, a final carriage return, section defaults
+ // and several empty paragraphs for an untouched Mac document.
+ function checkBlank(value,source){
+  if(String(value||'').trim())return '正文中有文字';
+  const {body}=wordSampler.parseParts(source);
+  if(!body)return '无法确认文档内容';
+  let sections=0;
+  for(const n of body.getElementsByTagName('*')){
+   const k=n.localName;
+   if(k==='t'&&n.textContent.trim())return '正文中有文字';
+   if(k==='tbl')return '文档中有表格';
+   if(/^(?:pict|drawing|object|txbxContent|imagedata|oMath|oMathPara|sym|ink)$/.test(k))return '文档中有图片、公式或对象';
+   if(/^(?:headerReference|footerReference)$/.test(k))return '文档中已有页眉或页脚';
+   if(k==='sectPr'&&++sections>1)return '文档中有多个分节';
+   if(k==='br'&&['page','column'].includes(n.getAttributeNS(w,'type')))return '文档中有分页或分栏';
+   if(k==='bookmarkStart'&&n.getAttributeNS(w,'name')==='_GoBack')continue;
+   if(/^(?:fldSimple|fldChar|sdt|instrText|commentRangeStart|commentReference|hyperlink|bookmarkStart|footnoteReference|endnoteReference|del|delText|ins|moveFrom|moveTo|altChunk|customXml|subDoc|permStart|numPr|pBdr|pageBreakBefore)$/.test(k))return '文档中有域、书签、编号、修订或其他受保护内容';
+  }
+  for(const child of body.children)
+   if(child.namespaceURI!==w||!/^(?:p|sectPr|bookmarkStart|bookmarkEnd|proofErr)$/.test(child.localName))return '文档包含其他对象';
+  return '';
+ }
+ function onlyText(body){
   if(!body||body.getElementsByTagNameNS(w,'p').length!==1)return false;
   for(const node of body.getElementsByTagName('*')){
    if(node.namespaceURI!==w||/^(?:tbl|sdt|fldSimple|fldChar|instrText|drawing|object|pict|br|cr|tab|sym|ins|del|moveFrom|moveTo|hyperlink|altChunk|bookmarkStart|commentRangeStart|footnoteReference|endnoteReference|permStart|customXml|subDoc)$/.test(node.localName))return false;
-   if(empty&&/^(?:headerReference|footerReference)$/.test(node.localName))return false;
   }
-  return !empty||![...body.getElementsByTagNameNS(w,'t')].some(t=>t.textContent.length);
+  return true;
  }
  const error=(s)=>{throw Error(s)};
  function tell(s,failed=false){id('message').textContent=s;id('message').dataset.error=String(failed)}
@@ -109,6 +130,12 @@ globalThis.letterWordPane=(()=>{
    fieldLinks.forEach(l=>l.detach());fieldLinks=[];
    const container=id('fields');container.replaceChildren();
    let count=0;
+   const families=new Map();
+   for(const [tag,rows] of groups){
+    const key=tag.slice(0,12);
+    if(!families.has(key))families.set(key,new Set());
+    families.get(key).add(rows[0].title);
+   }
    for(const [tag,rows] of groups){
     const first=rows[0],title=first.title||'填写项';
     count+=rows.length;
@@ -129,19 +156,47 @@ globalThis.letterWordPane=(()=>{
      hint.textContent='同名位置内容不一致或已锁定。请在 Word 中核对后重新读取。';
      hint.className='conflict';container.appendChild(hint);continue;
     }
-    fieldLinks.push(wire(input,async value=>{
+    const names=families.get(tag.slice(0,12));
+    const letter=title==='正文'&&['主题','收文单位'].every(k=>names.has(k));
+    const send=async(value,force=false)=>{
      const next=value||blank;
-     if(next===old)return;
+     if(next===old&&!force)return;
+     const layout=letter?(await loadEngine()).letterBody(next):null;
+     if(layout&&!force&&layout.rows.join('\n')===old.replace(/\n$/,''))return;
      await Word.run(async ctx=>{
       const set=ctx.document.contentControls.getByTag(tag);
       set.load(fieldQuery);await ctx.sync();
       const live=snapshot(set.items);
       if(live.length!==rows.length||live.some((c,i)=>c.id!==rows[i].id||c.tag!==tag||c.locked||c.title!==rows[i].title||c.text!==old))
        error('Word 里的「'+title+'」已改变，已暂停同步。');
-      for(const control of set.items)control.insertText(next.replace(/\n/g,'\v'),'Replace');
-      await ctx.sync();old=next;
+      for(const control of set.items){
+       if(layout)control.insertOoxml(layout.xml,'Replace');
+       else control.insertText(next.replace(/\n/g,'\v'),'Replace');
+      }
+      const after=ctx.document.contentControls.getByTag(tag);
+      after.load(fieldQuery);await ctx.sync();
+      const check=snapshot(after.items);
+      const expected=layout?layout.rows.join('\n'):next;
+      if(check.length!==rows.length||check.some((c,i)=>c.id!==rows[i].id||c.text!==expected&&c.text!==expected+'\n'))
+       error('Word 回读与输入不一致，请检查该位置再继续。');
+      old=check[0].text;
      });
-    }));
+    };
+    const tracking=wire(input,send);fieldLinks.push(tracking);
+    if(letter){
+     input.rows=7;
+     const format=document.createElement('button');format.className='formatBody';format.textContent='整理正文';
+     const hint=document.createElement('p');hint.textContent='每行一段，首行缩进两字。一级标题顶格。整理时使用联系函正文样式。';
+     format.onclick=()=>{
+      if(pending()||tracking.stopped)return tell('请先完成当前输入或重新读取 Word。',true);
+      format.disabled=true;
+      enqueue(async()=>{
+       try{await send(input.value,true);tell('已按联系函格式整理正文。')}
+       finally{format.disabled=false}
+      });
+     };
+     container.append(format,hint);
+    }
    }
    fieldDoc=true;
    id('fieldCount').textContent=groups.size?groups.size+' 个填写项 · '+count+' 处位置。输入后自动同步，清空会恢复标记。':'当前文档没有可联动的填写项。可载入模板，或切换到「选区」只改指定文字。';
@@ -164,7 +219,7 @@ globalThis.letterWordPane=(()=>{
     range=ctx.document.getSelection().getRange('Whole');
     range.load('text');const part=range.getOoxml();await ctx.sync();
     old=range.text;
-    if(!old?.trim()||old.length>6000||/[\r\n\v\u0007]/.test(old)||!onlyText(bodyOf(part.value),false))
+    if(!old?.trim()||old.length>6000||/[\r\n\v\u0007]/.test(old)||!onlyText(bodyOf(part.value)))
      error('请在同一段中选择普通文字，避开段落标记、域、控件、图片或表格。');
     range.track();await ctx.sync();
    });
@@ -178,7 +233,7 @@ globalThis.letterWordPane=(()=>{
     await Word.run(live.range,async ctx=>{
      const prev=live.range;
      prev.load('text');const part=prev.getOoxml();await ctx.sync();
-     if(prev.text!==old||!onlyText(bodyOf(part.value),false))error('原选区已发生变化，已暂停同步。');
+     if(prev.text!==old||!onlyText(bodyOf(part.value)))error('原选区已发生变化，已暂停同步。');
      const updated=prev.insertText(value,'Replace');updated.track();prev.untrack();
      await ctx.sync();live.range=updated;old=value;
     });
@@ -233,10 +288,9 @@ globalThis.letterWordPane=(()=>{
       ctx.application.createDocument(data).open();
      }else{
       const doc=ctx.document,body=doc.body;
-      const blocked='当前稿件已有内容或已保存。请使用「在新文档中打开」，原稿未改动。';
-      if(Office.context.document.url)error(blocked);
       body.load('text');const xml=body.getOoxml();await ctx.sync();
-      if(Office.context.document.url||body.text.length||!onlyText(bodyOf(xml.value),true))error(blocked);
+      const blocked=checkBlank(body.text,xml.value);
+      if(blocked)error(blocked+'。请用「识别原稿」或「在新文档中打开」。原稿未改动。');
       doc.insertFileFromBase64(data,'Replace');
      }
      await ctx.sync();
@@ -339,5 +393,5 @@ globalThis.letterWordPane=(()=>{
   const query=new URLSearchParams(location.search);
   if(query.get('host')!=='ribbon'||requested)open(requested||query.get('view')||'templates');
  }
- return {mount,open};
+ return {mount,open,checkBlank};
 })();
