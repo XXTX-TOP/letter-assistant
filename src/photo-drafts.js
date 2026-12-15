@@ -6,7 +6,7 @@ const photoDrafts=(()=>{
  const name='bfwy.photo-drafts.1',prefix=name+'.active.';
  const working=kind=>'work:'+kind;
  let connection,chain=Promise.resolve(),waiting=0;
- const tasks=new Map(),seen=new Map();
+ const tasks=new Map(),seen=new Map(),unpublished=new Map();
  function open(){
   if(connection)return connection;
   connection=new Promise((ok,fail)=>{
@@ -42,6 +42,7 @@ const photoDrafts=(()=>{
  const slotFor=kind=>kind==='工作联系函'?'letter':'project';
  function watchText(kind,key,raw){
   textSlots.set(slotFor(kind),{kind,key,raw});
+  unpublished.delete(working(kind));
   seen.set(working(kind),active(kind));
  }
  function saveText(kind,key,raw){
@@ -73,6 +74,7 @@ const photoDrafts=(()=>{
   checkWriter(kind);
   const id=working(kind);
   tasks.delete(id);
+  unpublished.delete(id);
   if(active(kind))localStorage.removeItem(prefix+kind);
   seen.set(id,'');
  }
@@ -95,13 +97,15 @@ const photoDrafts=(()=>{
   const revision=await checksum(raw,photos);
   if(!current())return false;
   const head={id,revision,kind,label,time:Date.now(),pinned,photos};
-  await tx(stores,(s,next)=>{
+  const committed=await tx(stores,(s,next,done)=>{
    next(s('heads').getAll(),headers=>{
+    if(!current())return;
     const old=headers.find(h=>h.id===id);
     if(pinned)ensure(headers.filter(h=>h.pinned).length<12,'带图手动版本已满，请先另存并删除不再需要的版本。');
     if(!pinned){
      checkWriter(kind);
-     if(seen.get(id))ensure(old?.revision===seen.get(id),'其他窗口已更新这份带图草稿，请先另存文件。');
+     const expected=unpublished.get(id)||seen.get(id);
+     if(expected)ensure(old?.revision===expected,'其他窗口已更新这份带图草稿，请先另存文件。');
     }
     const existing=new Set(headers.flatMap(h=>h.photos));
     for(const [key,blob] of blobs){
@@ -110,14 +114,22 @@ const photoDrafts=(()=>{
     }
     if(old)collect(s,headers,old,photos);
     s('text').put(raw,id);s('heads').put(head,id);
+    done(true);
    });
   },'readwrite');
-  if(!current())return false;
+  if(!committed)return false;
   if(!pinned){
-   try{localStorage.setItem(prefix+kind,revision);seen.set(id,revision)}
+   // A newer edit enqueued during commit must inherit our actual IDB head.
+   // A text save or clear ends the series and must not reactivate photos.
+   if(tasks.get(id)?.series!==token.series)return false;
+   checkWriter(kind);
+   // Keep the two bases separate if publishing the startup marker fails.
+   // A retry still checks the stored head and the original marker.
+   unpublished.set(id,revision);
+   try{localStorage.setItem(prefix+kind,revision);seen.set(id,revision);unpublished.delete(id)}
    catch{throw Error('带图草稿已存入最近草稿，无法标记为启动时恢复。')}
   }
-  return true;
+  return current();
  }
  function collect(s,headers,old,keep=[]){
   const used=new Set(keep);
@@ -129,6 +141,7 @@ const photoDrafts=(()=>{
   const id=pinned?'pin:'+Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'):working(kind);
   if(!pinned){
    observe(kind);
+   token.series=tasks.get(id)?.series||{};
    tasks.set(id,token);
   }
   waiting++;
@@ -171,7 +184,9 @@ const photoDrafts=(()=>{
    ensure(old&&old.revision===h.revision,'这份草稿已有新版本，请重新打开草稿箱。');
    collect(s,rows,old);s('heads').delete(h.id);s('text').delete(h.id);
   }),'readwrite');
-  if(!h.pinned&&active(h.kind)===h.revision){
+  const marker=unpublished.get(h.id)===h.revision?seen.get(h.id):h.revision;
+  unpublished.delete(h.id);
+  if(!h.pinned&&active(h.kind)===marker){
    localStorage.removeItem(prefix+h.kind);
    seen.set(h.id,'');
   }

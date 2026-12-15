@@ -66,11 +66,57 @@ const {chromium}=require('playwright-core');
     body:data.body,same:data.blocks[0].pics[0].url===data.blocks[0].pics[1].url};
   });
   assert.deepEqual(reloaded,{sha:ref.sha,body:'本次改动',same:true});
+  // Inject one edit after an actual IndexedDB commit, before the writer
+  // gets to publish its startup marker. No sleeps or timing assumptions.
+  async function delayedCommit(external){
+   return p.evaluate(async external=>{
+    const {transaction}=filing,kind='工作联系函';
+    filing.transaction=async(...args)=>{
+     const result=await transaction(...args);
+     if(args[0].includes('heads')&&args[2]==='readwrite'){
+      filing.transaction=transaction;
+      if(external){
+       // Simulate another window switching this draft to plain text.
+       localStorage.setItem(KEY,JSON.stringify({...getDraft(),body:'另一窗口文字稿',blocks:[]}));
+       localStorage.removeItem('bfwy.photo-drafts.1.active.'+kind);
+      }else{
+       $('body').value='连续修改末稿';revision++;remember();
+      }
+     }
+     return result;
+    };
+    try{
+     $('body').value=external?'过期提交':'连续修改中间稿';revision++;remember();
+     await photoDrafts.flush();await photoDrafts.flush();
+     const marker=photoDrafts.active(kind);
+     const draft=marker?await photoDrafts.read(photoDrafts.working(kind),marker):JSON.parse(localStorage.getItem(KEY));
+     return {body:draft.body,saved:savedRevision===revision,photo:!!marker};
+    }finally{filing.transaction=transaction}
+   },external);
+  }
+  assert.deepEqual(await delayedCommit(false),{body:'连续修改末稿',saved:true,photo:true});
+  const retry=await p.evaluate(async()=>{
+   const {setItem}=Storage.prototype,kind='工作联系函',before=photoDrafts.active(kind);
+   Storage.prototype.setItem=function(key,value){
+    if(key==='bfwy.photo-drafts.1.active.'+kind)throw new DOMException('test','QuotaExceededError');
+    return setItem.call(this,key,value);
+   };
+   try{
+    $('body').value='标记失败后重试';revision++;remember();await photoDrafts.flush();
+   }finally{Storage.prototype.setItem=setItem}
+   const dirty=savedRevision!==revision&&photoDrafts.active(kind)===before;
+   const msg=await window.letterFinishWrites();
+   const draft=await photoDrafts.read(photoDrafts.working(kind),photoDrafts.active(kind));
+   return {dirty,msg,body:draft.body};
+  });
+  assert.deepEqual(retry,{dirty:true,msg:'',body:'标记失败后重试'});
   const other=await page();
   await other.waitForFunction(()=>!pending&&blocks.length===1);
   assert.equal(await p.evaluate(async()=>{$('body').value='另一窗口不得覆盖';revision++;return window.letterFinishWrites()}),'');
   assert.match(await other.evaluate(async()=>{$('body').value='过期编辑';revision++;return window.letterFinishWrites()}),/没有完整暂存/);
   await other.close();
+  assert.deepEqual(await delayedCommit(true),{body:'另一窗口文字稿',saved:false,photo:false});
+  await p.reload();await p.waitForFunction(()=>!pending&&$('body').value==='另一窗口文字稿');
   const result=await p.evaluate(async()=>{
    const open=()=>new Promise((ok,fail)=>{
     const req=indexedDB.open('bfwy.photo-drafts.1');
