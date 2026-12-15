@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import sqlite3
 import subprocess
+import unicodedata
 from tempfile import TemporaryDirectory
 
 import fitz
@@ -39,12 +40,12 @@ CREATE TABLE IF NOT EXISTS characters(
 
 def read_pdf(file, draft, v):
     # Keep the PDF's reading order and text-line boundaries. Record glyph origins in points.
-    pages, lines, chars = [], [], []
+    pages, lines, chars, evidence = [], [], [], []
     flags = fitz.TEXTFLAGS_RAWDICT & ~fitz.TEXT_PRESERVE_IMAGES
-    with fitz.open(file) as pdf:
+    with (fitz.open(stream=file, filetype="pdf") if isinstance(file, bytes) else fitz.open(file)) as pdf:
         require(pdf.is_pdf and not pdf.needs_pass and 0 < len(pdf) <= 500, "需要可读的合成 PDF")
         for page in pdf:
-            n, line = page.number + 1, 0
+            n, line, offset = page.number + 1, 0, len(chars)
             for block in page.get_text("rawdict", flags=flags)["blocks"]:
                 for row in block.get("lines", ()):
                     first = len(chars)
@@ -55,6 +56,13 @@ def read_pdf(file, draft, v):
                         line += 1
                         lines.append((n, line, *row["bbox"], chars[first][3]))
             pages.append((n, page.cropbox.width, page.cropbox.height, page.rotation, line))
+            # Retain counters and non-body changes without adding unrelated strings to the report.
+            text = unicodedata.normalize("NFC", "".join(c[-1] for c in chars[offset:]))
+            text = " ".join(re.sub(r"[\u200b\ufeff\u00ad]", "", text).split())
+            content = re.sub(r"第\d+页共\d+页", "", "".join(text.split()))
+            usable = bool(content) and "\ufffd" not in text and "\x00" not in text
+            evidence.append(dict(visiblePt=[round(page.rect.width, 3), round(page.rect.height, 3)],
+                                 textSha256=sha256(text.encode()).hexdigest() if usable else None))
     # Match exact text only. Remove spacing introduced by PDF export and the known page counter.
     indices = [i for i, c in enumerate(chars) if not c[-1].isspace() and c[-1] not in ("\u200b", "\ufeff", "\u00ad")]
     raw = "".join(chars[i][-1] for i in indices)
@@ -63,7 +71,7 @@ def read_pdf(file, draft, v):
     indices = [i for j, i in enumerate(indices) if j not in skip]
     text = "".join(chars[i][-1] for i in indices)
     require(all(anchor in text for anchor in ("工作联系函", "LAB-2026-04-007", draft["to"], draft["subject"])),
-            "未找到合成标识、编号、主送和主题，需核对 PDF 来源及文字层")
+            f"PDF 共 {len(pages)} 页，未找到完整合成标识、编号、主送和主题，需核对 PDF 来源及文字层")
     body = draft["body"].replace("\n", "")
     greeting = draft["to"]+"："
     start = text.find(greeting)
@@ -96,6 +104,8 @@ def read_pdf(file, draft, v):
     missing = [key for key, value in sign.items() if value is None]
     split = isolated = None
     notes = []
+    if any(not p["textSha256"] for p in evidence):
+        notes.append("部分页面无可靠文字层或仅有页码，请目视复核")
     if not aligned:
         notes.append("正文无法精确对齐，核对缺字、换行、页脚及文字层顺序，跳过位置比较")
     if missing:
@@ -117,7 +127,7 @@ def read_pdf(file, draft, v):
     if any(page[3] for page in pages):
         notes.append("页面带旋转标记，坐标为未旋转页面内的点值")
     summary = dict(pages=len(pages), lines=len(lines), characters=len(rows), matchedBodyChars=len(offsets),
-                   pageBoxes=[list(p[1:4]) for p in pages], bodyFonts={k: sorted(vals) for k, vals in fonts.items()},
+                   pageEvidence=evidence, pageBoxes=[list(p[1:4]) for p in pages], bodyFonts={k: sorted(vals) for k, vals in fonts.items()},
                    signature=sign, signatureSplit=split, closingSeparated=isolated, missing=missing, notes=list(dict.fromkeys(notes)))
     return summary, pages, lines, rows
 
@@ -125,13 +135,21 @@ def read_pdf(file, draft, v):
 def save(db, sample, engine, version, pdf):
     sid = sample["id"]
     draft = samples.letter(sample["variables"])
-    pdf_sha = sha256(pdf.read_bytes()).hexdigest()
-    summary, pages, lines, chars = read_pdf(pdf, draft, sample["variables"])
+    data = pdf.read_bytes()
+    pdf_sha = sha256(data).hexdigest()
+    summary, pages, lines, chars = read_pdf(data, draft, sample["variables"])
     key = (sid, sample["sha256"], engine, version, pdf_sha)
-    previous = db.execute("SELECT id FROM measurements WHERE sample=? AND doc_sha=? AND engine=? "
+    previous = db.execute("SELECT id,summary FROM measurements WHERE sample=? AND doc_sha=? AND engine=? "
                           "AND version=? AND pdf_sha=?", key).fetchone()
     if previous:
-        return previous[0], summary, pdf_sha
+        saved = json.loads(previous[1])
+        # Only augment legacy measurements after rereading the exact PDF. Preserve historic rows.
+        if "pageEvidence" not in saved and saved["pageBoxes"] == summary["pageBoxes"]:
+            saved["pageEvidence"] = summary["pageEvidence"]
+            with db:
+                db.execute("UPDATE measurements SET summary=? WHERE id=?",
+                           (json.dumps(saved, ensure_ascii=False), previous[0]))
+        return previous[0], saved, pdf_sha
     with db:
         row = db.execute("INSERT INTO measurements(sample,doc_sha,engine,version,pdf_sha,dataset,summary) "
                          "VALUES (?,?,?,?,?,?,?)", (*key, sample["dataset"], json.dumps(summary, ensure_ascii=False)))
@@ -150,27 +168,48 @@ def average(values):
     return round(sum(values)/len(values), 4) if values else None
 
 
-def compare(a, b, current, baseline, paragraphs):
+def compare_pages(current, baseline):
+    """Compare physical pages even if the synthetic body cannot be located."""
+    a, b = current["pages"], baseline["pages"]
+    extra, missing = list(range(b+1, a+1)), list(range(a+1, b+1))
+    geometry, text, unknown, layers = [], [], [], []
+    current_pages, base_pages = current.get("pageEvidence", []), baseline.get("pageEvidence", [])
+    for i in range(min(a, b)):
+        # Old SQLite summaries lack pageEvidence. Never count two absent digests as a match.
+        left = current_pages[i] if i < len(current_pages) else {}
+        right = base_pages[i] if i < len(base_pages) else {}
+        if (current["pageBoxes"][i] != baseline["pageBoxes"][i] or
+                (left and right and left["visiblePt"] != right["visiblePt"])):
+            geometry.append(i+1)
+        if not (left.get("textSha256") and right.get("textSha256")):
+            unknown.append(i+1)
+            if left and right and bool(left["textSha256"]) != bool(right["textSha256"]):
+                layers.append(i+1)
+        elif left["textSha256"] != right["textSha256"]:
+            text.append(i+1)
+    differences = sorted(set(extra + missing + geometry + text + layers))
+    return dict(currentPages=a, baselinePages=b, pageDelta=a-b, pageCountEqual=a == b,
+                extraPages=extra, missingPages=missing, geometryDifferences=geometry, textDifferences=text,
+                unverifiedPages=unknown, textAvailabilityChanges=layers, differentPages=differences,
+                firstDifferencePage=differences[0] if differences else None)
+
+
+def compare(a, b, current, baseline, paragraphs, page_comparison=None):
     # No fuzzy alignment of repeated synthetic text. A missing character invalidates the comparison.
     if not a or len(a) != len(b) or sum(map(len, paragraphs)) != len(a):
         return None
-    different = []
-    for i, (left, right) in enumerate(zip(current["pageBoxes"], baseline["pageBoxes"]), 1):
-        if left != right:
-            different.append(i)
-    if current["pages"] != baseline["pages"]:
-        different.append(min(current["pages"], baseline["pages"])+1)
+    different = set((page_comparison or compare_pages(current, baseline))["differentPages"])
     for key, left in current["signature"].items():
         right = baseline["signature"][key]
         if left != right:
-            different.extend(val[0] for val in (left, right) if val)
+            different.update(page for val in (left, right) if val for page in range(val[0], val[1]+1))
     x_errors = []
     for u, v in zip(a, b):
         if u[0] == v[0]:
             x_errors.append(abs(u[2]-v[2]))
         if (u[0] != v[0] or u[6].split("+")[-1] != v[6].split("+")[-1] or abs(u[7]-v[7]) > 0.01
                 or abs(u[2]-v[2]) > 0.01 or abs(u[3]-v[3]) > 0.01):
-            different.append(min(u[0], v[0]))
+            different.update((u[0], v[0]))
 
     def by_line(data):
         groups = {}
@@ -180,7 +219,7 @@ def compare(a, b, current, baseline, paragraphs):
 
     la, lb = by_line(a), by_line(b)
     for start, _ in la.keys() ^ lb.keys():
-        different.append(min(a[start][0], b[start][0]))
+        different.update((a[start][0], b[start][0]))
     common = [span for span, page in la.items() if lb.get(span) == page]
     y_errors = [abs(a[i][3]-b[i][3]) for i, _ in common]
     widths = [abs((a[j][5]-a[i][4])-(b[j][5]-b[i][4])) for i, j in common]
@@ -190,11 +229,12 @@ def compare(a, b, current, baseline, paragraphs):
     para_matches, pos, ends = 0, 0, set()
     for p in paragraphs:
         end = pos + len(p)-1
-        para_matches += int((a[pos][0], a[end][0]) == (b[pos][0], b[end][0]))
+        para_matches += int(all(a[i][0] == b[i][0] for i in range(pos, end+1)))
         ends.add(end)
         pos = end+1
     wraps_a, wraps_b = {j for _, j in la}-ends, {j for _, j in lb}-ends
-    return dict(firstDifferencePage=min(different) if different else None, pageCountEqual=current["pages"] == baseline["pages"],
+    return dict(firstDifferencePage=min(different) if different else None, differentPages=sorted(different),
+                pageCountEqual=current["pages"] == baseline["pages"],
                 pageDelta=current["pages"]-baseline["pages"], bodyLinesByPage=page_lines,
                 matchingParagraphs=para_matches, paragraphs=len(paragraphs),
                 matchingWraps=len(wraps_a & wraps_b), observedWraps=len(wraps_a | wraps_b),
@@ -315,16 +355,20 @@ def draft_diagnostic(db, row, sample, preview):
         "".join(text) == draft["body"].replace("\n", "") and panels[-1]["signature"] == sign
         and all(p["footer"] == f"第{i}页共{len(panels)}页" for i, p in enumerate(panels, 1)))
     result = dict(inputSha256=sample["inputSha256"], draftPages=len(panels), complete=complete, comparable=False)
-    if not complete or not row.get("measurement", {}).get("matchedBodyChars"):
+    measured = row.get("measurement")
+    if not complete or not measured:
         return result
-    measured = row["measurement"]
+    result["pageCountEqual"] = len(text) == measured["pages"]
+    if not measured["matchedBodyChars"]:
+        return result
     actual = [[] for _ in range(measured["pages"])]
     for number, glyph in db.execute("SELECT page,glyph FROM characters WHERE measurement=? "
                                     "AND body_offset IS NOT NULL ORDER BY body_offset", (row["measurementId"],)):
         actual[number-1].append(glyph)
     actual = ["".join(letters) for letters in actual]
-    first = next((i+1 for i in range(max(len(text), len(actual))) if text[i:i+1] != actual[i:i+1]), None)
-    return dict(result, comparable=True, pageCountEqual=len(text) == len(actual), firstBodyDifferencePage=first,
+    different = [i+1 for i in range(max(len(text), len(actual))) if text[i:i+1] != actual[i:i+1]]
+    return dict(result, comparable=True, differentBodyPages=different,
+                firstBodyDifferencePage=different[0] if different else None,
                 datePageEqual=measured["signature"]["date"][1] == len(text) if measured["signature"]["date"] else None)
 
 
@@ -372,14 +416,15 @@ def compare_lines(db, measurement, panels, body):
     wraps_a, wraps_b = set(a)-paragraph_ends, set(b)-paragraph_ends
     first = next((i+1 for i in range(max(len(a), len(b))) if a[i:i+1] != b[i:i+1]), None)
     return dict(previewEndsByPage=preview, pdfEndsByPage=pdf, firstDifferentLine=first,
-                previewCount=len(a), pdfCount=len(b), sameCount=len(a) == len(b), sameBreaks=a == b,
+                previewCount=len(a), pdfCount=len(b), sameCount=len(a) == len(b), sameBreaks=a == b, sameLinesByPage=preview == pdf,
                 commonWraps=len(wraps_a & wraps_b), observedWraps=len(wraps_a | wraps_b))
 
 
 def compare_original(db, item, sample, previews):
     preview = previews[sample["id"]]
     sheets = preview["pages"]
-    item["stablePreview"] = all(previews[sid]["pages"] == sheets for sid in item["variants"])
+    item["stablePreview"] = all(previews[sid]["pages"] == sheets and
+                                previews[sid]["inputSha256"] == sample["inputSha256"] for sid in item["variants"])
     diag = draft_diagnostic(db, item, sample, preview)
     if not item["stablePreview"]:
         diag["comparable"] = False
@@ -459,6 +504,7 @@ def statistics(rows, dataset):
     subset = [row for row in rows if row["dataset"] == dataset]
     found = [row["measurement"] for row in subset if row.get("measurement")]
     pairs = [row["comparison"] for row in subset if row.get("comparison")]
+    physical = [row["pageComparison"] for row in subset if row.get("pageComparison")]
 
     def ratio(num, den):
         return round(num/den, 6) if den else None
@@ -471,7 +517,12 @@ def statistics(rows, dataset):
 
     return dict(requested=len(subset), measured=len(found), matched=len(pairs),
                 comparisonCoverage=ratio(len(pairs), len(subset)),
-                pageCountMatch=ratio(sum(p["pageCountEqual"] for p in pairs), len(pairs)),
+                duplicatePdfs=sum(bool(row.get("duplicatePdf")) for row in subset),
+                pageCountsCompared=len(physical),
+                pageCountMatch=ratio(sum(p["pageCountEqual"] for p in physical), len(physical)),
+                unverifiedPages=sum(len(p["unverifiedPages"]) for p in physical),
+                differentPages=sum(len((r["comparison"] or r["pageComparison"])["differentPages"])
+                                   for r in subset if r.get("pageComparison")),
                 paragraphPageMatch=ratio(total("matchingParagraphs"), total("paragraphs")),
                 wrapMatch=ratio(total("matchingWraps"), total("observedWraps")),
                 comparableChars=total("comparableChars"), meanAbsXPt=weighted("meanAbsXPt", "comparableChars"),
@@ -515,12 +566,16 @@ def collect(db, args, sample):
         return dict(result, reason="存在多个基准版本，请指定 --baseline-version")
     ref, version, digest, baseline = refs[0]
     result.update(baselineVersion=version, baselinePdfSha256=digest, baselineMeasurementId=ref)
-    result["comparison"] = compare(body_rows(db, measurement), body_rows(db, ref), summary,
-                                   json.loads(baseline), samples.paragraphs(sample["variables"]))
+    if digest == pdf_sha:
+        return dict(result, duplicatePdf=True, reason="两侧 PDF 摘要相同，请核对独立导出来源，暂不计入比较")
+    baseline = json.loads(baseline)
+    result["pageComparison"] = compare_pages(summary, baseline)
+    result["comparison"] = compare(body_rows(db, measurement), body_rows(db, ref), summary, baseline,
+                                   samples.paragraphs(sample["variables"]), result["pageComparison"])
     if not result["comparison"]:
-        result["reason"] = "至少一侧的合成正文无法精确对齐"
-    elif digest == pdf_sha:
-        result["advice"] = "两侧 PDF 摘要相同，请核对独立导出来源"
+        result["reason"] = "至少一侧的合成正文无法精确对齐，仅核对物理页面"
+    elif result["pageComparison"]["unverifiedPages"]:
+        result["advice"] = "逐页证据不完整，请检查文字层或重新采集旧基准"
     elif result["comparison"]["firstDifferencePage"]:
         result["advice"] = "先检查首个差异页的字体、换行、行网格、段前段后距和落款位置"
     return result
