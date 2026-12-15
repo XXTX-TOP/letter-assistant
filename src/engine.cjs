@@ -36,8 +36,13 @@ function localSong() {
   }
   return null;
 }
-async function render(input,dir,{portable=false,blankForm=false}={}) {
+async function render(input,dir,{portable=false,blankForm=false,wordFonts='draft'}={}) {
   const {d,m}=blankForm?require('./project.js').emptyForm(input):prepare(input);
+  if(!['draft','full','subset','none'].includes(wordFonts))throw Error('Word 字体模式须为 draft、full、subset 或 none');
+  if(wordFonts!=='draft'){
+    m.embed=d.embed=wordFonts!=='none';
+    if(wordFonts==='subset')m.subsetFonts=true;
+  }
   const read=file=>fs.readFileSync(path.join(__dirname,file));
   const fang=d.embed&&!portable?personalFont(require('./font-library.js').get('fang')):null;
   const fixed={logo:'logo.jpg',backdrop:'assets/lift-paper.png',request:'assets/request-brand.jpg',
@@ -53,17 +58,18 @@ async function render(input,dir,{portable=false,blankForm=false}={}) {
     projectWriter:m.project?require('./project-docx.js'):null,
     extra:require('./extra.json'),footerXml:read('footer.xml').toString('utf8'),
     readExtraFont:portable?undefined:row=>row.id==='fang'?fang:personalFont(row),
+    readSubsetProgram:()=>read('vendor/harfbuzz-subset.wasm'),
     readFont:i=>read(i?'../fonts/Song.ttf':'../fonts/LetterFang.ttf'),
   });
   const song=d.embed&&!portable?localSong():null;
   const blob=await write(m,song);
   pair.publish(dir,Buffer.from(await blob.arrayBuffer()),Buffer.from(JSON.stringify(d)));
-  return {number:m.no,date:m.assessment?m.date:d.date,signDate:d.signDate,embedded:d.embed,secondFont:d.embed?(song?'SimSun':'Letter Song'):null};
+  return {number:m.no,date:m.assessment?m.date:d.date,signDate:d.signDate,embedded:d.embed,wordFonts:m.subsetFonts?'subset':d.embed?'full':'none',bytes:blob.size,secondFont:d.embed?(song?'SimSun':'Letter Song'):null};
 }
 if(require.main===module) {
   (async()=>{
     if(process.argv.length!==3)throw Error('用法 node src/engine.cjs 空目录 < 内容.json');
-    const report=await render(JSON.parse(fs.readFileSync(0,'utf8')),process.argv[2]);
+    const report=await render(JSON.parse(fs.readFileSync(0,'utf8')),process.argv[2],{wordFonts:process.env.LETTER_WORD_FONTS});
     console.log(JSON.stringify(report));
   })().catch(e=>{console.error(e.message || '无效的函件草稿');process.exitCode=1});
 }

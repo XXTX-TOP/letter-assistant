@@ -8,9 +8,17 @@
 
 当前入口只接受本机 `file:` 页面，启用后的采集和另存均在本机完成。在线调试服务或网页版 WPS 不适用于此入口。
 
+## 收件人如何检查字体
+
+收件人需在自己的 WPS 文字客户端启用加载项，并打开「文书助手」中的「核对实际分页」窗格。默认会检查当前文档。客户端提供[文档和窗格事件](https://open.wps.cn/documents/app-integration-dev/wps365/client/wpsoffice/jsapi/addin-api/event/wps-event) 时，打开文档或切换文档窗口会自动复查，相邻事件会合并。隐藏窗格会暂停检查，关闭窗格时解除监听。没有安装加载项或没有打开窗格时，DOCX 自身不会触发检查，文稿中不添加任何宏。
+
+可取消「在此窗格内自动检查字体」，也可点击「复查字体」。若客户端缺少相应事件或切换文档后提示未更新，请手动复查。自动检查只读取正文前 512 段的文字和可识别字体属性，最多核对 128 个不同的字体名。混合字体、图形中的文字及未识别的文字可能遗漏。自动检查不读取完整 XML，也不使用保存设置来判断嵌字是否成功。
+
+窗格会与 [WPS 可用字体列表](https://open.wps.cn/documents/app-integration-dev/wps365/client/wpsoffice/jsapi/wps/Application/member/FontNames) 核对。列表不可用、不完整或超过 4,096 项时只提示无法确认。“未检出”表示列表中没有匹配名称，嵌字和替换情况仍待核对。字体名匹配也不能证明每个字符都有对应字形。请查看实际字形和换页，必要时与发件人提供的 PDF 对照。不会自动下载、安装或上传字体，也不会把客户端字体清单写入报告。
+
 ## 使用
 
-1. 保持 `wps/` 目录完整，按本机允许的方式将其作为文字加载项启用。目录内应有 `ribbon.xml`、`main.js`、`taskpane.html`、`taskpane.css`、`taskpane.js`、`collector.js` 和构建时生成的 `rules.js`。入口 `index.html` 由 WPS 离线模式生成，单独用浏览器打开任务窗格无法访问文稿。
+1. 保持 `wps/` 目录完整，按本机允许的方式将其作为文字加载项启用。目录内应有 `ribbon.xml`、`main.js`、`taskpane.html`、`taskpane.css`、`taskpane.js`、`collector.js` 和含排版规则与字体检查组件的 `rules.js`。入口 `index.html` 由 WPS 离线模式生成，单独用浏览器打开任务窗格无法访问文稿。
 2. 打开样稿，在「文书助手」选项卡中点击「核对实际分页」。展开「本机接口」查看可用项。[桌面端开发说明](https://open.wps.cn/documents/app-integration-dev/wps365/client/wpsoffice/wps-integration-mode/wps-client-dev-introduction) 和 [任务窗格接口](https://open.wps.cn/documents/app-integration-dev/wps365/client/wpsoffice/jsapi/addin-api/TaskPane/task-pane-overview) 不能保证每个 Mac 版本都已实现全部功能。需要以本机的检测和实际导出结果为准。
 3. 默认点击「采集当前文档」只会保留排版信息。段落识别和页边界核对会临时读取正文。若需在文书助手中逐页比对，先勾选「含正文，供助手逐页核对」。如需字符坐标，再指定起始字符与个数。一次最多 256 个字符，起点从 1 计。采集时暂停编辑，改动文字、字体或纸张后应重新采集。
 4. 填写文件名，再点击另存按钮并选择本机文件夹。每次只写入所选文件，取消选择会停止保存。同名或无法检查文件状态时停止，不会主动替换文件。WPS 提供的[文件接口](https://open.wps.cn/documents/app-integration-dev/wps365/client/wpsoffice/jsapi/addin-api/FileSystem/obj) 先检查再写入，请避免其他程序同时写同名文件。支持回读时会核对 JSON 或 XML 的内容。清除结果只清空窗格中的数据，磁盘文件仍保留。

@@ -2,8 +2,8 @@
 // exercised with a synthetic host, without installing Word on a CI runner.
 (function(root,make){
  if(typeof module!=='undefined')module.exports=make;
- else root.wordSampler=make(root.letterPrintRules);
-})(globalThis,function makeSampler(rules){
+ else root.wordSampler=make(root.letterPrintRules,root.letterFontCheck);
+})(globalThis,function makeSampler(rules,fontCheck){
  'use strict';
  const map=Object.entries(rules?.roles||{}).map(([role,regex])=>[role,new RegExp(regex)]);
  function classify(text){
@@ -40,12 +40,13 @@
   for(const part of root.children){
    if(part.namespaceURI!==PKG||part.localName!=='part')continue;
    const name=part.getAttributeNS(PKG,'name');
-   if(!['/word/document.xml','/word/styles.xml','/word/settings.xml'].includes(name))continue;
+   if(!['/word/document.xml','/word/styles.xml','/word/settings.xml','/word/fontTable.xml'].includes(name))continue;
    if(selected.has(name))throw Error('文档中存在重复的 XML 部件，无法确认排版来源。');
    const data=Array.from(part.children).find(child=>child.namespaceURI===PKG&&child.localName==='xmlData');
    selected.set(name,data);
   }
   return {body:one(one(selected.get('/word/document.xml'),'document'),'body'),
+   fonts:one(selected.get('/word/fontTable.xml'),'fonts'),
    styles:one(selected.get('/word/styles.xml'),'styles'),settings:one(selected.get('/word/settings.xml'),'settings')};
  }
  const toggles=new Set(['keepNext','keepLines','pageBreakBefore','widowControl','kinsoku','wordWrap','overflowPunct',
@@ -83,15 +84,19 @@
    return true;
   });
  }
- function analyze(xml){
+ function parseParts(xml){
   if(typeof xml!=='string'||!xml)throw Error('Word 未提供文档 XML。');
   const limit=48*1024*1024;
   if(xml.length>limit||(xml.length>limit/3&&new Blob([xml]).size>limit))throw Error('文档 XML 超出单次 48 MiB 分析范围，请使用小样。');
   if(/<!DOCTYPE|<!ENTITY/i.test(xml))throw Error('不解析带外部声明的内容。');
   const doc=new DOMParser().parseFromString(xml,'application/xml');
   if(doc.getElementsByTagName('parsererror').length)throw Error('Word 未提供可解析的 XML。');
-  const {body,styles:stylePart,settings}=parts(doc.documentElement);
-  if(!body)throw Error('未取得 Word 正文。');
+  const result=parts(doc.documentElement);
+  if(!result.body)throw Error('未取得 Word 正文。');
+  return result;
+ }
+ function analyze(xml){
+  const {body,styles:stylePart,settings}=parseParts(xml);
   // Preserve direct properties and inheritance separately. A missing property is
   // not a false value. Do not export media, links, revision authors or text here.
   const styles=children(stylePart,'style').map(s=>({id:s.getAttributeNS(W,'styleId'),type:s.getAttributeNS(W,'type'),
@@ -109,6 +114,85 @@
   return {unit:'twip',sizeUnit:'half-point',lengthUnit:'utf16',sections,styles,paragraphs,
    compatibilityMode:compatibility?.getAttributeNS(W,'val')??null,spacing:props(settings,['characterSpacingControl']),
    defaults:{p:props(one(one(defaults,'pPrDefault'),'pPr'),pKeys),r:props(one(one(defaults,'rPrDefault'),'rPr'),rKeys)}};
+ }
+ // Only look at styles used by live text. Theme-dependent slots are
+ // ambiguous, so do not report their fallback name as a missing font.
+ function fontReferences(xml){
+  const {body,styles,fonts}=parseParts(xml),refs=fontCheck.references();
+  const byId=new Map(),embedded=[];
+  let normal;
+  for(const style of children(styles,'style')){
+   const id=style.getAttributeNS(W,'styleId');
+   if(!id)continue;
+   byId.set(id,style);
+   if(style.getAttributeNS(W,'type')==='paragraph'&&/^(1|true|on)$/.test(style.getAttributeNS(W,'default')))normal=id;
+  }
+  const defaults=one(one(one(styles,'docDefaults'),'rPrDefault'),'rPr');
+  const val=node=>node?.getAttributeNS(W,'val');
+  function chain(id){
+   const faces=[],seen=new Set();
+   while(id){
+    const style=byId.get(id);
+    if(!style||seen.has(id)||seen.size>=24){faces.push(null);break}
+    seen.add(id);
+    faces.push(one(one(style,'rPr'),'rFonts'));
+    id=val(one(style,'basedOn'));
+   }
+   return faces;
+  }
+  let runs=0;
+  outer:for(const p of descendants(body,'p')){
+   const inherited=chain(val(one(one(p,'pPr'),'pStyle'))||normal);
+   for(const run of descendants(p,'r')){
+    if(++runs>20000){refs.limit();break outer}
+    const content=children(run,'t').map(t=>t.textContent).join('');
+    if(!content.trim())continue;
+    const pr=one(run,'rPr');
+    const faces=[one(pr,'rFonts'),...chain(val(one(pr,'rStyle'))),...inherited,one(defaults,'rFonts')];
+    refs.use(content,slot=>{
+     for(const face of faces){
+      if(face===null||face?.hasAttributeNS(W,slot==='cs'?'cstheme':slot+'Theme'))return null;
+      if(face?.hasAttributeNS(W,slot))return face.getAttributeNS(W,slot);
+     }
+    });
+   }
+  }
+  const rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  for(const font of children(fonts,'font')){
+   if(['embedRegular','embedBold','embedItalic','embedBoldItalic'].some(tag=>one(font,tag)?.getAttributeNS(rel,'id')))
+    embedded.push(font.getAttributeNS(W,'name'));
+  }
+  return {refs,embedded};
+ }
+ async function inspectFonts(office,word,cancelled=()=>false){
+  if(!fontCheck||!capabilities(office).read)throw Error('无法读取 Word 字体。');
+  return word.run(async context=>{
+   check(cancelled);
+   const xml=context.document.body.getOoxml();
+   await context.sync();
+   check(cancelled);
+   const {refs,embedded}=fontReferences(xml.value);
+   const unknown=()=>fontCheck.compare(refs,null,embedded);
+   if(!refs.found.size||!supported(office,'WordApiDesktop','1.4'))return unknown();
+   try{
+    const catalog=context.application.fontNames,count=catalog.getCount();
+    await context.sync();
+    if(!Number.isInteger(count.value)||count.value<1||count.value>4096)return unknown();
+    const names=[];
+    for(let start=0;start<count.value;start+=128){
+     check(cancelled);
+     const pending=[];
+     for(let i=start;i<Math.min(start+128,count.value);i++)pending.push(catalog.getItemAt(i));
+     await context.sync();
+     for(const item of pending)names.push(item.value);
+    }
+    check(cancelled);
+    return fontCheck.compare(refs,names,embedded);
+   }catch(_){
+    check(cancelled);
+    return unknown();
+   }
+  });
  }
  const fileOp=(office,call)=>new Promise((resolve,reject)=>{
   const failed=()=>reject(Error('Word 无法完成 PDF 操作，请检查客户端、文档状态或加载项权限。'));
@@ -256,5 +340,5 @@
    return {report,file,xml:withXML===true?documentXML:null};
   });
  }
- return {read,analyze,pdf,capabilities,classify,desktop};
+ return {read,analyze,pdf,capabilities,classify,desktop,inspectFonts};
 });

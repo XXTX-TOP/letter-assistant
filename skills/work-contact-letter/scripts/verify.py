@@ -509,59 +509,409 @@ def verify_project(d, doc, text):
     return d["kind"]
 
 
+# Trust only the source tree relative to this verifier, or its own cloud
+# package's engine. The checked document never supplies a path or executable.
+_LICENSED = {
+    "Letter Fang": ("LetterFang.ttf", "f65fc45e6ac03f1bb846f5b11ddb2c6b5c5d4f3ccbeefe9e60eef11c5b58d39e"),
+    "Letter Song": ("Song.ttf", "bcbe047f44c0b3bce2a129e4f515072e1e91e563d3a84e3c6b208a1ac54beaef"),
+}
+_FALLBACK = {"Letter Fang": "仿宋_GB2312", "Letter Song": "宋体"}
+_FAMILY = {"仿宋_GB2312": "FangSong_GB2312", "宋体": "SimSun", "方正启体简体": "FZQiTi-S14S",
+           "楷体_GB2312": "KaiTi_GB2312", "华文中宋": "STZhongsong", "新宋体": "NSimSun"}
+_SUBSET_JS = "3026755f00d182ad74fa8e9e23f6089265ba2b26b235766ebd65087b485a5800"
+_SUBSET_WASM = "62415fe6bad92ef16f3e5d2dbed6c66a4adec7f5a59c6d27084811c92cce1ba5"
+
+
+def _rebuild_subsets(files, requested, document):
+    """Generate the publisher's subsets independently, comparing decoded sfnt bytes."""
+    from hashlib import sha256
+    import os
+    import subprocess
+
+    script = Path(__file__).resolve()
+    cloud = script.parents[1] / "engine"
+    base = cloud if cloud.exists() or cloud.is_symlink() else script.parents[3]
+
+    def resource(name):
+        p = base / name
+        if p.resolve() != p or not p.is_file():
+            raise ValueError("精简嵌字校验组件缺失或路径异常，请使用完整发行包")
+        return p
+
+    # Execute the very bytes whose digest was checked, never a second lookup
+    # by require(). Git for Windows can check out JavaScript with CRLF endings.
+    source = resource("src/font-subset.js").read_bytes().replace(b"\r\n", b"\n")
+    if sha256(source).hexdigest() != _SUBSET_JS:
+        raise ValueError("精简嵌字校验程序与发行版不符")
+    names = sorted(requested)
+    wasm = [str(resource("src/vendor/harfbuzz-subset.wasm")), _SUBSET_WASM]
+    fonts = [[str(resource("fonts/" + _LICENSED[name][0])), _LICENSED[name][1]] for name in names]
+    # Skip relative PATH entries and the input directory, including on
+    # Windows where ordinary command lookup can prefer the current directory.
+    node = None
+    for directory in os.get_exec_path():
+        if not Path(directory).is_absolute():
+            continue
+        candidate = (Path(directory) / ("node.exe" if os.name == "nt" else "node")).resolve()
+        if document in candidate.parents or not candidate.is_file() or not os.access(candidate, os.X_OK):
+            continue
+        node = candidate
+        break
+    if node is None:
+        raise ValueError("精简嵌字校验需要 Node.js 20 或更高版本，未能复核字库")
+    # XML is a JSON value on stdin. Only verified, bundled fonts are passed
+    # to HarfBuzz. Never load a font program supplied by the document.
+    runner = source.decode("utf-8") + """
+;(async()=>{
+ const fs=require('node:fs'),sha=bytes=>require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+ const {files,wasm,fonts}=JSON.parse(fs.readFileSync(0,'utf8'));
+ function pinned([path,digest]){
+  const data=fs.readFileSync(path);
+  if(sha(data)!==digest)throw Error();
+  return data;
+ }
+ const reduce=await letterFontSubset.forDocument(files,()=>pinned(wasm));
+ const hashes=fonts.map(font=>{
+  const subset=reduce(pinned(font));
+  if(!subset)throw Error();
+  return sha(subset);
+ });
+ process.stdout.write(JSON.stringify(hashes));
+})().catch(()=>{process.exitCode=1});
+"""
+    environment = {k: os.environ[k] for k in ("SystemRoot", "WINDIR") if k in os.environ}
+    payload = json.dumps(dict(files=files, wasm=wasm, fonts=fonts), ensure_ascii=False).encode("utf-8")
+    try:
+        result = subprocess.run([str(node), "--input-type=commonjs", "-e", runner], input=payload,
+                                cwd=base, env=environment, timeout=60, check=True, capture_output=True)
+        hashes = json.loads(result.stdout)
+    except (subprocess.SubprocessError, OSError, ValueError):
+        raise ValueError("无法从已校验的发行字库重建精简嵌字，请检查离线组件和 Node.js") from None
+    if not isinstance(hashes, list) or len(hashes) != len(names) or not all(
+            isinstance(h, str) and re.fullmatch("[0-9a-f]{64}", h) for h in hashes):
+        raise ValueError("精简嵌字校验结果不完整")
+    return dict(zip(names, hashes))
+
+
+def _font_usage(doc, w):
+    """Collect the actual writer XML and the Unicode points assigned to each face."""
+    import unicodedata
+
+    files, used = [], {}
+    total = 0
+    styles = ET.fromstring(doc.read("word/styles.xml"))
+    normal = next((style for style in styles.findall(w+"style")
+                   if style.get(w+"type") == "paragraph" and style.get(w+"default") in ("1", "true", "on")), None)
+    default = normal.find(w+"rPr/"+w+"rFonts") if normal is not None else None
+
+    def retain(font, text):
+        if not text:
+            return
+        for char in text:
+            if char.isspace() or unicodedata.category(char) in ("Cf", "Cc") or 0xfe00 <= ord(char) <= 0xfe0f:
+                continue
+            if ord(char) < 128:
+                slot = "ascii"
+            elif 0x590 <= ord(char) <= 0x8ff:
+                slot = "cs"
+            elif unicodedata.east_asian_width(char) in ("W", "F") or 0x2000 <= ord(char) <= 0x206f:
+                slot = "eastAsia"
+            else:
+                slot = "hAnsi"
+            family = font.get(w+slot) if font is not None else None
+            if not family and default is not None:
+                family = default.get(w+slot)
+            if family:
+                used.setdefault(family, set()).add(ord(char))
+            else:
+                raise ValueError("正文或编号缺少可核验的字体声明")
+
+    for part in doc.infolist():
+        if not re.fullmatch(r"word/(?:document|header[0-9]+|footer[0-9]+|numbering)\.xml", part.filename):
+            continue
+        total += part.file_size
+        if total > 64*1024*1024:
+            raise ValueError("正文与页眉页脚过大，无法复核精简嵌字")
+        raw = doc.read(part)
+        if b"<!DOCTYPE" in raw or b"<!ENTITY" in raw:
+            raise ValueError("精简嵌字不接受带外部声明的文档")
+        root = ET.fromstring(raw)
+        files.append([part.filename, raw.decode("utf-8")])
+        for run in root.iter(w+"r"):
+            font = run.find(w+"rPr/"+w+"rFonts")
+            for text in run.findall(w+"t"):
+                retain(font, text.text)
+            for sym in run.findall(w+"sym"):
+                family = sym.get(w+"font")
+                if family:
+                    used.setdefault(family, set()).add(int(sym.get(w+"char", ""), 16))
+        for level in root.iter(w+"lvl"):
+            value = level.find(w+"lvlText")
+            if value is not None:
+                retain(level.find(w+"rPr/"+w+"rFonts"), re.sub(r"%[1-9]", "0123456789", value.get(w+"val", "")))
+    return files, used
+
+
+def _checksum(data):
+    """OpenType table checksum, zero-padded to 32-bit words."""
+    from array import array
+    aligned = len(data) & ~3
+    words = array("I")
+    words.frombytes(data[:aligned])
+    if sys.byteorder != "big":
+        words.byteswap()
+    tail = int.from_bytes(bytes(data[aligned:]).ljust(4, b"\0"), "big")
+    return (sum(words) + tail) & 0xffffffff
+
+
+def _tables(data, family, subset):
+    from struct import unpack_from
+    raw = memoryview(data)
+    count = int.from_bytes(raw[4:6], "big")
+    first = 12 + 16*count
+    if data[:4] != b"\x00\x01\x00\x00" or not 0 < count <= 1024 or first > len(raw):
+        raise ValueError("无效的 TrueType 字体")
+    tables, regions, checks = {}, [], {}
+    for at in range(12, first, 16):
+        tag, checksum, pos, size = unpack_from(">4sIII", raw, at)
+        if tag in tables or pos < first or pos % 4 or pos+size > len(raw):
+            raise ValueError("字体数据表重复或越界")
+        tables[tag], checks[tag] = raw[pos:pos+size], checksum
+        if size:
+            regions.append((pos, pos+size))
+    end = first
+    for pos, stop in sorted(regions):
+        if pos < end:
+            raise ValueError("字体数据表重叠")
+        end = stop
+    required = {b"OS/2": 10, b"head": 54, b"name": 6, b"maxp": 6, b"cmap": 4, b"loca": 4, b"glyf": 1}
+    if any(len(tables.get(tag, b"")) < length for tag, length in required.items()):
+        raise ValueError("字体数据表或嵌入属性不完整")
+    mask = unpack_from(">H", tables[b"OS/2"], 8)[0]
+    if mask & 0x206:
+        raise ValueError("所选字体不支持可编辑嵌入")
+    if subset and mask & 0x100:
+        raise ValueError("所选字体禁止精简嵌入")
+    head = tables[b"head"]
+    if head[12:16] != b"\x5f\x0f\x3c\xf5":
+        raise ValueError("字体头无效")
+    # The licensed faces have a stronger whole-file or rebuilt SHA-256
+    # check below. Private fonts can be extracted from TTCs or user sources.
+    if family not in _LICENSED:
+        adjustment = unpack_from(">I", head, 8)[0]
+        for tag, table in tables.items():
+            checksum = _checksum(table) - (adjustment if tag == b"head" else 0)
+            if (checksum & 0xffffffff) != checks[tag]:
+                raise ValueError("个人字体数据表校验失败")
+        if _checksum(raw) != 0xb1b0afba:
+            raise ValueError("个人字体整体校验失败")
+    name = tables[b"name"]
+    _, records, strings = unpack_from(">HHH", name)
+    if not 6+records*12 <= strings <= len(name):
+        raise ValueError("字体名称表无效")
+    families = set()
+    for at in range(6, 6+records*12, 12):
+        platform, _, _, kind, length, offset = unpack_from(">6H", name, at)
+        if strings+offset+length > len(name):
+            raise ValueError("字体名称越界")
+        if kind in (1, 16) and platform in (0, 3):
+            value = bytes(name[strings+offset:strings+offset+length]).decode("utf-16-be")
+            families.add(value.strip().casefold())
+    expected = {family.casefold(), _FAMILY.get(family, family).casefold()}
+    if not families.intersection(expected):
+        raise ValueError("字体家族与文稿声明不符")
+    return tables
+
+
+def _verify_glyphs(tables, points, family):
+    """Check current run text in Unicode format 4 and 12 TrueType maps."""
+    from bisect import bisect_left
+    from struct import unpack_from
+    glyphs = unpack_from(">H", tables[b"maxp"], 4)[0]
+    fmt = unpack_from(">h", tables[b"head"], 50)[0]
+    if not glyphs or fmt not in (0, 1) or len(tables[b"loca"]) < (glyphs+1)*(4 if fmt else 2):
+        raise ValueError("字体字形索引无效")
+    offsets = unpack_from(">"+str(glyphs+1)+("I" if fmt else "H"), tables[b"loca"])
+    if offsets[-1]*(1 if fmt else 2) > len(tables[b"glyf"]) or any(a>b for a, b in zip(offsets, offsets[1:])):
+        raise ValueError("字体轮廓偏移无效")
+    cmap = tables[b"cmap"]
+    version, count = unpack_from(">HH", cmap)
+    if version or not 0 < count <= 256 or 4+count*8 > len(cmap):
+        raise ValueError("字体字符映射表无效")
+    missing, seen = set(points), set()
+    for i in range(count):
+        platform, encoding, at = unpack_from(">HHI", cmap, 4+i*8)
+        if at+2 > len(cmap):
+            raise ValueError("字体字符映射偏移无效")
+        if at in seen or not (platform == 0 or platform == 3 and encoding in (1, 10)):
+            continue
+        kind = unpack_from(">H", cmap, at)[0]
+        if kind not in (4, 12):
+            continue
+        seen.add(at)
+        if at+16 > len(cmap):
+            raise ValueError("字体字符映射截断")
+        length = unpack_from(">I", cmap, at+4)[0] if kind == 12 else unpack_from(">H", cmap, at+2)[0]
+        if at+length > len(cmap) or length < 16:
+            raise ValueError("字体字符映射长度无效")
+        sub = cmap[at:at+length]
+        if kind == 4:
+            size = unpack_from(">H", sub, 6)[0]
+            n = size//2
+            if not n or size%2 or 16+n*8 > length:
+                raise ValueError("字体分段字符映射无效")
+            ends = unpack_from(">"+str(n)+"H", sub, 14)
+            starts = unpack_from(">"+str(n)+"H", sub, 16+size)
+        else:
+            n = unpack_from(">I", sub, 12)[0]
+            if not 0 < n <= 0x110000 or 16+n*12 > length:
+                raise ValueError("字体扩展字符映射无效")
+            starts = [unpack_from(">I", sub, 16+j*12)[0] for j in range(n)]
+            ends = [unpack_from(">I", sub, 20+j*12)[0] for j in range(n)]
+        if any(starts[j] > ends[j] or j and starts[j] <= ends[j-1] for j in range(n)):
+            raise ValueError("字体映射区间重叠")
+        for cp in list(missing):
+            j = bisect_left(ends, cp)
+            if j == n or cp < starts[j]:
+                continue
+            if kind == 12:
+                glyph = unpack_from(">I", sub, 24+j*12)[0] + cp-starts[j]
+            else:
+                delta = unpack_from(">h", sub, 16+size*2+j*2)[0]
+                pos = 16+size*3+j*2
+                distance = unpack_from(">H", sub, pos)[0]
+                glyph = cp
+                if distance:
+                    pos += distance+(cp-starts[j])*2
+                    if distance%2 or pos < 16+n*8 or pos+2 > length:
+                        raise ValueError("字体字形索引越界")
+                    glyph = unpack_from(">H", sub, pos)[0]
+                    if not glyph:
+                        continue
+                glyph = (glyph+delta) & 0xffff
+            if 0 < glyph < glyphs and offsets[glyph+1] > offsets[glyph]:
+                missing.discard(cp)
+    if not seen or missing:
+        raise ValueError(f"{family} 字形覆盖不足，未通过字符映射核对（{len(missing)} 个字符）")
+
+
 def verify_fonts(d, doc):
-    """Verify the font bindings and editable embedding bits in the saved copy."""
+    """Reconcile document settings, relationships, family identity and embedding rights."""
+    from hashlib import sha256
     w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
     r = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
-    paths = {part for part in doc.namelist() if part.endswith(".odttf")}
+    pkg = "{http://schemas.openxmlformats.org/package/2006/relationships}"
+    paths = {part for part in doc.namelist() if part.lower().endswith(".odttf")}
+    settings = ET.fromstring(doc.read("word/settings.xml"))
+
+    def relationships(name):
+        links = ET.fromstring(doc.read("word/_rels/"+name+".xml.rels"))
+        if (links.tag != pkg+"Relationships" or len({item.get("Id") for item in links}) != len(links)
+                or any(item.tag != pkg+"Relationship" or not item.get("Id") for item in links)):
+            raise ValueError("文档部件关系无效")
+        return links
+
+    links = relationships("document")
+    if settings.tag != w+"settings":
+        raise ValueError("文档设置无效")
+    has_table = "word/fontTable.xml" in doc.namelist()
+    for kind in ("settings", "fontTable"):
+        matches = [item for item in links if item.get("Type") == r[1:-1]+"/"+kind]
+        if kind == "fontTable" and not d.get("embed") and not has_table and not matches:
+            continue
+        if (len(matches) != 1 or matches[0].get("Target") != kind+".xml" or matches[0].get("TargetMode")
+                or "word/"+kind+".xml" not in doc.namelist()):
+            raise ValueError("文档未正确引用字体表或设置")
+
+    def flag(value):
+        if value not in ("1", "0", "true", "false", "on", "off"):
+            raise ValueError("字体嵌入开关无效")
+        return value in ("1", "true", "on")
+
+    def enabled(key):
+        items = settings.findall(w+key)
+        if len(items) > 1:
+            raise ValueError("字体嵌入开关重复")
+        return bool(items) and flag(items[0].get(w+"val", "1"))
+
+    compact = enabled("saveSubsetFonts")
+    if type(d.get("embed")) is not bool or enabled("embedTrueTypeFonts") != d["embed"]:
+        raise ValueError("字体嵌入设置与草稿不符")
     if not d["embed"]:
-        if paths:
-            raise ValueError("关闭嵌入后仍包含字体")
+        # An unembedded document can still list its requested families.
+        table = ET.fromstring(doc.read("word/fontTable.xml")) if has_table else ()
+        if (paths or compact or any(node.tag.startswith(w+"embed") for font in table for node in font)
+                or ("word/_rels/fontTable.xml.rels" in doc.namelist() and len(relationships("fontTable")))):
+            raise ValueError("关闭嵌入后仍包含字体或精简标记")
         return
     optional = {"fzQi": "方正启体简体", "kai": "楷体_GB2312", "zhong": "华文中宋", "nsun": "新宋体"}
     requested = set(d.get("typography", {}).values())
     requested.update(mark[4] for spans in d.get("marks", {}).values() for mark in spans if len(mark) == 5)
     allowed = {"仿宋_GB2312", "Letter Fang", "宋体", "Letter Song"} | {optional[k] for k in requested if k in optional}
-    rels = ET.fromstring(doc.read("word/_rels/fontTable.xml.rels"))
+    rels = relationships("fontTable")
     bindings = {item.get("Id"): "word/" + item.get("Target", "") for item in rels
-                if item.get("Type") == r[1:-1] + "/font" and not item.get("TargetMode")}
-    used, names = set(), set()
-    for font in ET.fromstring(doc.read("word/fontTable.xml")):
-        entry = font.find(w+"embedRegular")
-        if entry is None:
-            continue
+                if item.get("Id") and item.get("Type") == r[1:-1] + "/font" and not item.get("TargetMode")}
+    if len(bindings) != len(rels) or set(bindings.values()) != paths or len(bindings) != len(paths):
+        raise ValueError("字体关系缺失或重复")
+    fonts = ET.fromstring(doc.read("word/fontTable.xml"))
+    if fonts.tag != w+"fonts":
+        raise ValueError("字体表无效")
+    aliases, entries, used = {}, {}, set()
+    for font in fonts:
         name = font.get(w+"name")
+        if font.tag != w+"font" or not name or name in aliases:
+            raise ValueError("字体名称缺失或重复")
+        alternate = font.find(w+"altName")
+        aliases[name] = alternate.get(w+"val") if alternate is not None else None
+        embedded = [node for node in font if node.tag.startswith(w+"embed")]
+        if not embedded:
+            continue
+        entry = embedded[0]
+        if len(embedded) != 1 or entry.tag != w+"embedRegular":
+            raise ValueError("嵌入字体形式不符")
         part = bindings.get(entry.get(r+"id"))
         if part not in paths or part in used or not re.fullmatch(r"word/fonts/font\d+\.odttf", part):
             raise ValueError("字体关系或文件不符")
-        if name not in allowed or name in names:
+        if name not in allowed:
             raise ValueError("嵌入字体与草稿不符")
-        names.add(name)
-        used.add(part)
         key = bytes.fromhex(entry.get(w+"fontKey", "").strip("{}").replace("-", ""))[::-1]
-        data = bytearray(doc.read(part))
-        if len(key) != 16 or len(data) < 32:
+        if len(key) != 16 or not 32 <= doc.getinfo(part).file_size <= 50000000:
             raise ValueError("内嵌字体数据不完整")
+        entries[name] = (part, key, flag(entry.get(w+"subsetted", "0")))
+        used.add(part)
+    if used != paths or any(len({release, original}.intersection(entries)) != 1
+                            for release, original in _FALLBACK.items()):
+        raise ValueError("缺少基础字体或包含无引用的字体")
+    for release, original in _FALLBACK.items():
+        if release in entries and (aliases.get(original) != release or aliases.get(release) != original):
+            raise ValueError("备用字体与原字体的替代关系不符")
+    subsets = {name for name, (_, _, subset) in entries.items() if subset}
+    if bool(subsets) != compact:
+        raise ValueError("字体精简标记与文档设置不符")
+    files, usage = _font_usage(doc, w) if compact else ([], {})
+    actual = {}
+    for name, (part, key, subset) in entries.items():
+        data = bytearray(doc.read(part))
         for i in range(32):
             data[i] ^= key[i % 16]
-        if name in {"Letter Fang", "Letter Song"}:
-            from hashlib import sha256
-            licensed = {"Letter Fang": "f65fc45e6ac03f1bb846f5b11ddb2c6b5c5d4f3ccbeefe9e60eef11c5b58d39e",
-                        "Letter Song": "bcbe047f44c0b3bce2a129e4f515072e1e91e563d3a84e3c6b208a1ac54beaef"}
-            if sha256(data).hexdigest() != licensed[name]:
+        if name in _LICENSED:
+            digest = sha256(data).hexdigest()
+            if subset:
+                actual[name] = digest
+            elif digest != _LICENSED[name][1]:
                 raise ValueError("备用字库与发行版不符")
-        count = int.from_bytes(data[4:6], "big")
-        if data[:4] != b"\x00\x01\x00\x00" or not 0 < count <= 1024 or 12+16*count > len(data):
-            raise ValueError("无效的 TrueType 字体")
-        tables = [i for i in range(12, 12+16*count, 16) if data[i:i+4] == b"OS/2"]
-        if len(tables) != 1:
-            raise ValueError("缺少字体嵌入属性")
-        start = int.from_bytes(data[tables[0]+8:tables[0]+12], "big")
-        size = int.from_bytes(data[tables[0]+12:tables[0]+16], "big")
-        if size < 10 or start+size > len(data) or int.from_bytes(data[start+8:start+10], "big") & 0x206:
-            raise ValueError("所选字体不支持可编辑嵌入")
-    if used != paths or len(names.intersection({"仿宋_GB2312", "Letter Fang"})) != 1 or not names.intersection({"宋体", "Letter Song"}):
-        raise ValueError("缺少基础字体或包含无引用的字体")
+        tables = _tables(data, name, subset)
+        if subset or name not in _LICENSED:
+            original = _FALLBACK.get(name, name)
+            assigned = set()
+            if subset:
+                for label in (name, original, _FAMILY.get(original)):
+                    assigned.update(usage.get(label, ()))
+            _verify_glyphs(tables, assigned, name)
+    if actual:
+        document = Path(doc.filename).resolve().parent if doc.filename else Path.cwd().resolve()
+        if _rebuild_subsets(files, actual, document) != actual:
+            raise ValueError("精简字库与发行字库按实际文稿重建的结果不符")
 
 
 def verify_letter(d, doc, root):

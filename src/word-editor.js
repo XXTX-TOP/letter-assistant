@@ -4,6 +4,7 @@ const wordSession=(()=>{
  let active=null,queue=[],section='all',position=0,offset=0,onlyChanges=false,busy=false;
  let oldScale=0,oldTop=0,oldScroll=0,sample=null,timer,saveNumber=0,waiting=null;
  const group=40,editor=document.querySelector('.editor');
+ const fontReview=makeWordFontUI(()=>active);
  const STYLE_KEY='bfwy.letter.bodyStyle.1';
  let favorite=null;
  try{
@@ -221,6 +222,7 @@ const wordSession=(()=>{
   }catch(e){fail(e)}finally{busy=false}
  };
  function clear(){
+  fontReview.clear();
   formatUI.forget();personalFonts.close();
   templates.reset();replacement.clear();clearTimeout(timer);wordLetter.release(active);
   edits.clear();unsaved.clear();
@@ -257,6 +259,7 @@ const wordSession=(()=>{
   $('reference').value=$('ownStyle').disabled?'letter':'own';
   workspace.leave();$('wordPanel').hidden=false;document.body.classList.add('reading');
   wordView.preview(model,()=>{if(active===model)refreshReview()});facts(model);fields();updateDirty();refreshReview();editor.scrollTop=0;
+  fontReview.start();
   if((model.meeting||model.publicKind||model.contractType||model.sheetKind)&&$('diagnostics').childElementCount)$('inspection').open=true;
   notify(templates.loaded()||'已打开原稿。可点击右侧文字定位，另存副本不会替换草稿。');
  }

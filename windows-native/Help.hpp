@@ -30,9 +30,9 @@ class Handbook {
             else if(title==L"Word 文件大小和字体"){
                 figure=HelpFigure::Fonts;
                 body=fonts.summary()+L"。\r\n\r\n"
-                    L"Windows 原生版用内置备用字体预览和导出。上述检测只说明这台电脑能否找到两款原稿字体。"
+                    L"Windows 原生版用内置备用字体预览和导出。"
                     L"如需在 Word 或 WPS 中对照原稿，可按需自备有权使用的宋体（SimSun）和仿宋_GB2312。"
-                    L"普通仿宋与仿宋_GB2312 不同。安装字体后，重新打开本页即可复查。\r\n\r\n"+body;
+                    L"普通仿宋与仿宋_GB2312 不同。安装字体后，关闭手册再选“帮助 → 字体说明”即可复查。\r\n\r\n"+body;
             }else if(title.starts_with(L"同网协作"))figure=HelpFigure::Share;
             else if(title.starts_with(L"导出"))figure=HelpFigure::Export;
             else if(title.starts_with(L"标红"))figure=HelpFigure::Format;

@@ -91,4 +91,7 @@
  id('name').value='WPS排版-'+new Date().toISOString().replace(/[-:TZ]/g,'').slice(0,14);
  window.addEventListener('pagehide',()=>{stopped=true;clear();resetOptions()});
  resetOptions();refresh();
+ if(window.letterFontCheck)
+  letterFontCheck.mount('WPS',cancelled=>api.inspectFonts(host(),cancelled),events=>api.fontEvents(host(),events));
+ else id('fontMessage').textContent='未加载字体检查组件，请使用完整加载项。';
 })();

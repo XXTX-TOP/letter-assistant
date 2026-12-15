@@ -1,0 +1,9 @@
+<dialog id="sizeOptions" aria-labelledby="sizeTitle">
+ <h2 id="sizeTitle">Word 文件大小</h2>
+ <p>选择交给收件人的字库。正文、图片和附图保持原样。</p>
+ <label><input type="radio" name="wordMode" value="full"><span><b>完整嵌字</b>　继续编辑<small>保留允许嵌入的完整字库。便于收件人补字，文件较大。</small></span></label>
+ <label><input type="radio" name="wordMode" value="subset"><span><b>精简嵌字</b>　定稿传阅<small>保留本文用字和页码。未用到的新字可能换字体。禁止精简的字库按许可完整保留。</small></span></label>
+ <label><input type="radio" name="wordMode" value="none"><span><b>不嵌字</b>　最小文件<small>只保存字体名称。缺字体的电脑可能换字、换行或换页。</small></span></label>
+ <p>是否嵌字随草稿保存。完整或精简的选择由本机记住。</p>
+ <div class="sizeActions"><small id="wordLastSize"></small><button type="button" id="sizeCancel" class="link">取消</button><button id="sizeSave" type="button" class="primary">应用</button></div>
+</dialog>

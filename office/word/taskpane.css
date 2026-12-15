@@ -15,5 +15,8 @@ button,a{display:block;cursor:pointer;width:100%;padding:9px 10px;margin:10px 0;
 #read{background:#1457a0;color:white;font-weight:600;border-color:transparent;margin-top:18px}
 #read:disabled{opacity:.55;cursor:default}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fontCheck p{margin:7px 0}
+#fontMessage[data-level=notice]{color:var(--ink);background:var(--wash);border-left:3px solid #bc7621;padding:8px 10px}
+#fontRetry{width:auto;padding:3px 10px;margin:0;font-size:13px}
 #stats{padding:12px;border-radius:7px;background:var(--wash);color:var(--accent);font-weight:600}
 ol{margin:8px 0;padding-left:20px;font-size:13px}

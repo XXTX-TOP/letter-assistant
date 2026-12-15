@@ -252,7 +252,7 @@ $('export').onclick=async()=>{
   }
   const blob=await docx(m);if(snapshot!==revision||projectUI.active)return notify('内容已变动，请重新导出。');
   download(blob,name,'',filing.prepare(getDraft(),m,name,'Word'));if(!window.webkit?.messageHandlers?.saveFile)documentCheck.record(m);remember();notify(m.seq?'已生成 Word 文件，请核对签发信息与分页。':'已生成 Word 文件，流水号留空供补填。')}
- catch(err){if(err.name==='AbortError')return notify(err.message);notify('生成失败，请先保存草稿，并检查图片是否完整。');console.error(err)}finally{btn.disabled=false;btn.innerHTML=html}
+ catch(err){if(err.name==='AbortError'||err.message?.startsWith('精简嵌字'))return notify(err.message);notify('生成失败，请先保存草稿，并检查图片是否完整。');console.error(err)}finally{btn.disabled=false;btn.innerHTML=html}
 };
 window.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();$(document.body.classList.contains('reading')?'saveWord':'save').click()}});
 let initial={};

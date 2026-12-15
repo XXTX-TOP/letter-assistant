@@ -6,9 +6,19 @@
 
 本版仅支持 Mac 和 Windows 桌面版 Word。在网页版和 iPad 上会提示改用桌面版，采集保持关闭。
 
-使用构建产物中的加载项清单和相配套的网页文件。将 `taskpane.html`、`taskpane.css`、`taskpane.js`、`collector.js` 以及由共享排版规则生成的 `rules.js` 放在同一个受信任的 HTTPS 目录，清单的任务窗格地址须与实际部署地址一致。按所在单位的 Word 加载项管理方式启用。代码和测试均不自动部署或安装。
+使用构建产物中的加载项清单和相配套的网页文件。将 `taskpane.html`、`taskpane.css`、`taskpane.js`、`collector.js` 以及包含共享排版规则和字体检查组件的 `rules.js` 放在同一个受信任的 HTTPS 目录，清单的任务窗格地址须与实际部署地址一致。按所在单位的 Word 加载项管理方式启用。代码和测试均不自动部署或安装。
 
 本加载项从 [Microsoft 官方 CDN 加载正式版 Office.js](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/understanding-the-javascript-api-for-office)，使用时须能访问托管站点和微软组件。安装时会请求 **读写文档** 权限。根据[微软的权限规定](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/requesting-permissions-for-api-use-in-content-and-task-pane-add-ins)，即使只读取正文和分页，调用 Word 专用 API 也必须声明 `ReadWriteDocument`。采集器代码只读当前文档。鉴于该授权允许代码写入文档，启用前请核实加载项来源及托管站点。
+
+## 收件人如何检查字体
+
+收件人需要先在自己的桌面 Word 中启用并打开这个加载项。窗格载入或恢复可见时，默认自动检查当前文档。可在窗格顶部取消「在此窗格内自动检查字体」，也可在安装字体或换稿后点击「复查字体」。相同结果不会反复弹窗。仅收到或打开一份 DOCX 不会启动此检查。
+
+微软的 [OnDocumentOpened 全局事件](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/event-based-activation) 需要管理员部署。本版不注册该事件，不为文稿设置自动打开任务窗格，不写入宏或启动配置。若切换文档时窗格没有重新加载或恢复显示，请手动复查。
+
+自动检查会在本机临时读取正文 XML，按实际用字、直接格式和样式继承识别字体。主题字体无法解析时留待核对。支持 [WordApiDesktop 1.4 的字体集合](https://learn.microsoft.com/en-us/javascript/api/word/word.fontnamecollection?view=word-js-preview) 时会与 Word 可用字体名比较。最多检查 20,000 个文字片段、128 个不同字体名。客户端列表不可用、不完整或超过 4,096 项时，窗格会说明无法确认。不会用网页字体测试来推断系统缺少字体。
+
+“未检出”仅表示 Word 返回的可用字体列表未找到匹配名称。文档存在嵌字引用时会单独提示，引用本身不能证明字体已成功加载。字体名称匹配也不能保证每个字形都可用。请查看正文、标点和换页，必要时与发件人提供的 PDF 对照。字体检查不会自动下载、安装或上传字体，也不会把客户端字体清单写入报告。
 
 ## 使用和判读
 

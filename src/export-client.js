@@ -20,7 +20,8 @@ const exportThread=(()=>{
   if(!job||target!==thread||data.job!==job.id)return;
   if(data.token){
    try{
-    const bytes=data.type==='bundled'?await fontResource(data.key):await personalFonts.forWord(officeFaces.get(data.key));
+    const bytes=data.type==='subset'?$('wordSubsetProgram').textContent:
+     data.type==='bundled'?await fontResource(data.key,data.unpacked):await personalFonts.forWord(officeFaces.get(data.key),data.unpacked);
     // Native bundled resources are fresh response buffers. Other faces
     // may refer to the current preview and must not be detached.
     if(target===thread&&job?.id===data.job)target.postMessage({token:data.token,bytes},
@@ -76,4 +77,14 @@ const exportThread=(()=>{
  window.addEventListener('pagehide',()=>{cancel();stop()});
  return {write,cancel,stop:()=>{if(!job)stop()},get running(){return !!thread}};
 })();
-const docx=m=>exportThread.write(m);
+const docx=async m=>{
+ const selected=wordOutput.model(m);
+ try{
+  const file=await exportThread.write(selected);
+  wordOutput.record(selected,file);
+  return file;
+ }catch(e){
+  if(selected.subsetFonts&&e.name!=='AbortError')throw Error('精简嵌字未完成，请在“Word 大小”中选择完整嵌字后重试。');
+  throw e;
+ }
+};

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; worker-src blob:; connect-src letterfont:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob:; connect-src letterfont:; base-uri 'none'; form-action 'none'">
 <link rel="icon" type="image/png" href="data:image/png;base64,%%BRAND%%">
 <title>工作联系函助手 · 北方物业</title>
 <style id="officeBaseFonts">
@@ -152,6 +152,7 @@ if(!document.documentElement.dataset.theme)document.documentElement.dataset.them
 </script>
 </head>
 <body>
+%%SIZE_OPTIONS%%
 <script type="application/json" id="guideData">%%GUIDE_DATA%%</script>
 <svg style="display:none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
 <symbol id="doc" viewBox="0 0 24 24"><path d="M14 2H5a1 1 0 0 0-1 1v18a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8zM14 2v6h6M8 12h8m-8 4h5"/></symbol>
@@ -196,6 +197,12 @@ if(!document.documentElement.dataset.theme)document.documentElement.dataset.them
 <main>
 %%WORKSPACE_NAV%%
 <section class="editor" aria-label="填写文书">
+<aside id="officeNews" hidden aria-label="版本与字体提示">
+ <button type="button" class="link" id="dismissNews" aria-label="关闭本次提示">✕</button>
+ <button type="button" class="link" id="whatsNew">v%%VERSION%% 更新日志</button>
+ <p id="fontReminder" hidden></p>
+ <button type="button" class="link" id="remindImport" hidden>管理字体</button>
+</aside>
 <div class="heading" id="draftHeading">
  <h2>工作联系函</h2>
  <div class="actions2">
@@ -298,6 +305,7 @@ if(!document.documentElement.dataset.theme)document.documentElement.dataset.them
  <div class="footerTools">
   <button id="bodyFontMenu" type="button" title="设置字体"><span id="bodyFont">仿宋_GB2312 14 磅</span><svg class="caret"><use href="#downIcon"/></svg></button>
   <span id="songInfo">正在检查宋体</span>
+  <button id="wordSize" class="link" type="button" aria-controls="sizeOptions" aria-haspopup="dialog" title="Word 大小"><span>Word 大小</span><span id="wordSizeLabel">完整嵌字</span><svg class="caret"><use href="#downIcon"/></svg></button>
   <button id="review" class="link" type="button"><svg><use href="#reviewIcon"/></svg>检查排版</button>
   <button type="button" id="layoutProofButton" class="link" aria-haspopup="dialog" aria-controls="layoutLab">精准校验</button>
   <button id="printPdf" class="link" type="button"><svg><use href="#doc"/></svg><span>打印 / PDF</span></button>
@@ -305,7 +313,7 @@ if(!document.documentElement.dataset.theme)document.documentElement.dataset.them
  <div id="report" role="status" hidden></div>
 </div>
 </section>
-<footer class="byline" aria-label="版本与草稿"><button type="button" class="link" id="wordLibrary" aria-haspopup="dialog">我的模板</button><button type="button" class="link" id="filingButton" aria-haspopup="dialog">发文台账</button><button type="button" class="link" id="shelfButton" aria-haspopup="dialog" aria-controls="draftShelf" aria-expanded="false">最近草稿</button><button type="button" class="link" id="guideButton" aria-label="使用手册" aria-haspopup="dialog" title="使用手册（F1）">手册</button><span class="byAuthor"><span>作者：<strong>熊世洁</strong></span><span class="email">邮箱：xxtxtop@gmail.com</span></span><span class="version">v%%VERSION%%</span></footer>
+<footer class="byline" aria-label="版本与草稿"><button type="button" class="link" id="wordLibrary" aria-haspopup="dialog">我的模板</button><button type="button" class="link" id="filingButton" aria-haspopup="dialog">发文台账</button><button type="button" class="link" id="shelfButton" aria-haspopup="dialog" aria-controls="draftShelf" aria-expanded="false">最近草稿</button><button type="button" class="link" id="guideButton" aria-label="使用手册" aria-haspopup="dialog" title="使用手册（F1）">手册</button><span class="byAuthor"><span>作者：<strong>熊世洁</strong></span><span class="email">邮箱：xxtxtop@gmail.com</span></span><button type="button" class="link version" id="changesButton" title="查看更新日志" aria-label="查看 v%%VERSION%% 更新日志">v%%VERSION%%</button></footer>
 </main>
 <div id="draftShelf" hidden>
  <section role="dialog" aria-modal="true" aria-label="最近草稿">
@@ -319,6 +327,7 @@ if(!document.documentElement.dataset.theme)document.documentElement.dataset.them
 <div id="flash" role="status" hidden></div>
 <div hidden id="wordBuilding" role="status">正在后台生成 Word<button type="button" id="cancelWordBuild" class="link">取消导出</button></div>
 <script type="text/plain" id="ledgerDigestSource">%%HASH_THREAD%%</script>
+<script type="application/octet-stream" id="wordSubsetProgram">%%SUBSET_PROGRAM%%</script>
 <script type="text/plain" id="exportWorkerSource">%%EXPORT_THREAD%%</script>
 <script type="application/octet-stream" id="liftArtPng">%%LIFTPAPER%%</script>
 %%VECTOR_ART%%

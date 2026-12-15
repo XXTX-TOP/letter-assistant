@@ -15,6 +15,11 @@
 <main>
 <header><span>文书助手 / 排版实验室</span><h1>Word 实际分页</h1></header>
 <p id="host">正在检测本机 Word 的排版接口…</p>
+<section class="fontCheck" id="fontPanel" hidden>
+ <label><input id="fontAuto" type="checkbox" checked disabled> 在此窗格内自动检查字体</label>
+ <p id="fontMessage" role="status" aria-live="polite">等待客户端提供字体信息。</p>
+ <button id="fontRetry" disabled>复查字体</button>
+</section>
 <section>
 <label><input id="include" type="checkbox" disabled> JSON 含正文，供助手逐页核对</label>
 <p>默认只保留长度、段落位置和版式属性。逐页比较还需要 Word 支持读取实际分页。</p>

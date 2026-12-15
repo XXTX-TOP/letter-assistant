@@ -45,6 +45,9 @@ def contents(origin):
     rules = json.loads((ROOT / 'src/print-rules.json').read_text(encoding='utf-8'))
     require(rules['schema'] == 'letter-print/1' and rules['unit'] == 'twip', '排版规则不匹配')
     rule_data = ('globalThis.letterPrintRules=' + json.dumps(rules, ensure_ascii=False, separators=(',', ':')) + ';\n').encode()
+    checker = OFFICE / 'font-check.js'
+    require(checker.resolve() == checker and checker.is_file(), '请检查字体核对组件')
+    rule_data += checker.read_bytes()
     data = {'LICENSE.txt': (ROOT / 'LICENSE').read_bytes(),
             'README.md': (OFFICE / 'README.md').read_bytes(),
             'word/manifest.xml': manifest(origin),

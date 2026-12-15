@@ -1,0 +1,25 @@
+#wordSize{white-space:nowrap;gap:4px;flex:none;color:var(--accent)}
+#wordSize svg{width:13px;height:13px}
+#wordSize[data-mode=none]{color:var(--warning)}
+#sizeOptions{position:fixed;inset:0;margin:auto;color:var(--text);background:var(--pane);border-radius:16px;box-shadow:var(--drop);border:1px solid var(--line);width:min(94vw,466px);padding:22px;max-height:94vh;overflow:auto}
+#sizeOptions:not([open]),#officeNews[hidden],body.reading #officeNews{display:none!important}
+#sizeOptions::backdrop{background:rgba(14,21,36,.35)}
+#sizeOptions label{display:flex;align-items:baseline;border-radius:10px;line-height:1.6;gap:11px;padding:11px;border:1px solid var(--line);margin:8px auto;cursor:pointer}
+#sizeOptions label:has(:checked){background:var(--soft);border-color:var(--accent)}
+#sizeOptions input{width:15px;height:15px;flex:none;accent-color:var(--primary)}
+#sizeOptions p,#sizeOptions small{display:block;color:var(--sub);font-size:13px;font-weight:400;line-height:1.55}
+#sizeOptions p{margin:12px 0}
+.sizeActions{display:flex;align-items:center;gap:12px;margin-top:13px;flex-wrap:wrap}
+.sizeActions small{margin-right:auto}
+#officeNews{background:var(--soft);padding:11px 13px;border-radius:10px;margin:4px 0 10px;font-size:13px;line-height:1.55}
+#officeNews p{margin:3px 0}
+#officeNews button{font-size:13px;padding:0;height:26px;margin-right:12px}
+#officeNews #dismissNews{float:right;width:25px;margin:0}
+.byline #changesButton{color:var(--sub);font-size:inherit;line-height:1;padding:0;height:22px;flex-shrink:0}
+.byline #changesButton:hover{color:var(--accent);text-decoration:underline}
+@media screen and (max-width:1220px){#draftFooter #bodyFontMenu{max-width:23%}#draftFooter #wordSize{font-size:12px;padding:0 4px}}
+@media print{#officeNews,#sizeOptions{display:none!important}}
+#draftFooter .footerTools{container:footer-tools / inline-size}
+#wordSize span:first-child::after{content:" · "}
+@container footer-tools (max-width:670px){#wordSize span:first-child{display:none}}
+@container footer-tools (max-width:540px){#draftFooter .footerTools button{font-size:12px;padding:0 5px}#draftFooter #bodyFontMenu{max-width:23%}#draftFooter #review svg,#draftFooter #printPdf svg{display:none}}

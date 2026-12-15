@@ -23,8 +23,24 @@ body.reading #entry,body.reading #draftHeading,body.reading #open,body.reading #
 body:not(.reading) .original{display:none}
 #wordPanel>.heading{margin:0 0 12px}#wordPanel .heading h2{white-space:nowrap}
 #wordPanel .heading button{font-weight:600}
-.fileSummary{display:flex;align-items:center;gap:11px;padding-bottom:13px}
-.fileSummary svg{width:22px;height:22px;color:var(--wine)}.fileSummary>div{min-width:0}
+.fileSummary{display:flex;align-items:flex-start;gap:11px;padding-bottom:13px}
+.fileSummary svg{width:22px;height:22px;margin-top:2px;color:var(--wine)}.fileSummary>div{min-width:0;flex:1}
+#wordFonts{margin:5px 0 0;padding:0;border:0;font-size:13px;line-height:1.6}
+#wordFonts summary{font-size:13px;white-space:nowrap;color:var(--text)}
+#wordFonts summary:after{flex-shrink:0;border-color:var(--sub)}
+#wordFontSummary{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--sub);font-weight:400}
+#wordFonts.needsReview #wordFontSummary,#wordFontList li.needsReview bdi{color:var(--warning)}
+#wordFontList{margin:3px 0 7px;padding:0 10px;list-style:none;background:var(--subtle);border-radius:7px;overflow:auto;max-height:min(34vh,230px);overflow-wrap:anywhere;overscroll-behavior:contain}
+#wordFontList:focus-visible{outline:2px solid var(--wine);outline-offset:2px}
+#wordFontList li{padding:7px 0}
+#wordFontList li+li{border-top:1px solid var(--line)}
+#wordFontList bdi{font-weight:600}
+#wordFontList small{display:block}
+.wordFontActions{display:flex;flex-wrap:wrap;gap:3px 7px;margin:5px 0}
+.wordFontActions .link{font-size:12px;padding:0 3px;min-height:30px}
+#wordFontNote{background:var(--subtle);color:var(--text);font-size:12px;line-height:1.6;padding:6px 9px;height:auto;overflow-wrap:anywhere}
+#wordFontCopied:not(:empty){margin-top:5px}
+.tplFilling #wordFontManage{display:none}
 #sourceName{display:block;font-weight:570;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;line-height:1.7}
 #sourceFacts,#styleSummary,#wordFacts,#batchResults{line-height:1.7;overflow-wrap:anywhere}
 #batch{padding:10px 0;border-top:1px solid var(--line)}

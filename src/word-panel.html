@@ -5,7 +5,21 @@
  </div>
  <div class="fileSummary">
   <svg aria-hidden="true"><use href="#doc"/></svg>
-  <div><strong id="sourceName"></strong><div class="hint" id="sourceFacts"></div></div>
+  <div>
+   <strong id="sourceName"></strong><div class="hint" id="sourceFacts"></div>
+   <details id="wordFonts" hidden>
+    <summary>原稿字体 <span id="wordFontSummary" role="status" aria-atomic="true"></span></summary>
+    <ul id="wordFontList" aria-label="原稿使用的字体" tabindex="0" hidden></ul>
+    <p id="wordFontAdvice" class="hint"></p>
+    <div class="wordFontActions">
+     <button id="wordFontManage" type="button" class="link" aria-controls="fontPanel">管理字体</button>
+     <button id="wordFontRetry" type="button" class="link">重新检查</button>
+     <button id="wordFontCopy" type="button" class="link" aria-controls="wordFontNote" disabled>复制给收件人的说明</button>
+    </div>
+    <textarea id="wordFontNote" aria-label="给收件人的字体说明" readonly rows="3" hidden></textarea>
+    <p id="wordFontCopied" class="hint" role="status"></p>
+   </details>
+  </div>
  </div>
  %%TEMPLATE_UI%%
  <div id="batch" hidden>

@@ -11,8 +11,8 @@ native = '--macos' in sys.argv
 if native:
     dist = dist/'macos'
 dist.mkdir(parents=True,exist_ok=True)
-parts = ('header.html','layout.js','font-library.js','marks.js','letter.js','rectification.js','maintenance.js','request.js','daily.js','contract-text.js','contract.js','contract-print.js','resident.js','interview.js','assessment.js','forms.js','forms-layout.js','catalog.js','project.js','project-docx.js','preview.js','project-preview.js','docx.js','song-face.js','personal-fonts.js','song.js','export-client.js',
-         'vendor/inflate.js','word-archive.js','word-style.js','word-forms.js','word-source.js','word-letter.js',
+parts = ('header.html','layout.js','font-library.js','marks.js','letter.js','rectification.js','maintenance.js','request.js','daily.js','contract-text.js','contract.js','contract-print.js','resident.js','interview.js','assessment.js','forms.js','forms-layout.js','catalog.js','project.js','project-docx.js','preview.js','project-preview.js','font-subset.js','docx.js','song-face.js','personal-fonts.js','song.js','font-availability.js','word-size.js','export-client.js',
+         'vendor/inflate.js','word-archive.js','word-style.js','word-font-report.js','word-font-ui.js','word-forms.js','word-source.js','word-letter.js',
          'word-review.js','word-view.js','preview-selection.js','marks-ui.js','workspace.js','draft-shelf.js','preflight.js','register.js','filing.js','photo-drafts.js','archive-pack.js','save-client.js','editor.js','word-replacement.js','word-template.js','template-preset.js','template-preset-ui.js','word-library.js','word-template-ui.js','word-editor.js','daily-ledger.js','daily-ledger-ui.js','daily-ui.js','contract-ui.js','forms-ui.js','notice-editor.js','team-editor.js','project-special.js','project-editor.js','layout-check.js','layout-snapshot.js','layout-proof-ui.js','backup-ui.js','guide.js','register-ui.js','finish-writes.js')
 if native:
     parts += ('peer-state.js','peer-media.js','peer.js','mac-vault.js','mac-workspace.js')
@@ -22,7 +22,7 @@ sys.path.insert(0,str(root/'packaging'))
 import handbook
 html=html.replace('%%GUIDE_DATA%%',handbook.browser(native))
 html=html.replace('%%VERSION%%',version)
-thread=('layout.js','font-library.js','marks.js','letter.js','project-docx.js','docx.js','export-thread.js')
+thread=('layout.js','font-library.js','marks.js','letter.js','project-docx.js','font-subset.js','docx.js','export-thread.js')
 worker="'use strict';\n"+'\n'.join((src/p).read_text(encoding='utf-8') for p in thread)
 assert '</script' not in worker.lower()
 html=html.replace('%%EXPORT_THREAD%%',worker)
@@ -30,6 +30,9 @@ print_rules=json.dumps(json.loads((src/'print-rules.json').read_text(encoding='u
 assert '</script' not in print_rules.lower() and html.count("'%%PRINT_RULES%%'")==2
 html=html.replace("'%%PRINT_RULES%%'",print_rules)
 from hashlib import sha256
+subset=(src/'vendor/harfbuzz-subset.wasm').read_bytes()
+assert sha256(subset).hexdigest()=='62415fe6bad92ef16f3e5d2dbed6c66a4adec7f5a59c6d27084811c92cce1ba5'
+html=html.replace('%%SUBSET_PROGRAM%%',b64encode(subset).decode('ascii'))
 checksum=(src/'vendor/sha256.min.js').read_bytes().replace(b'\r\n',b'\n')
 assert sha256(checksum).hexdigest()=='792c87cfbc183908a9ac5f7d4d517bfa95b1fcf3011274efa7cfd0388ee473a4'
 digest_worker=checksum.decode()+'\n'+(src/'ledger-digest-worker.js').read_text(encoding='utf-8')
@@ -38,10 +41,11 @@ html=html.replace('%%HASH_THREAD%%',digest_worker)
 html=html.replace('%%FACES%%',json.dumps(json.loads((src/'faces.json').read_text(encoding='utf-8')),ensure_ascii=False,separators=(',',':')))
 for token,name in [('WORKSPACE_CSS','workspace.css'),('REGISTER_CSS','register.css'),('GUIDE_CSS','guide.css'),('WORKSPACE_NAV','workspace-nav.html'),('WORKSPACE_ICONS','workspace-icons.svg')]:
     html=html.replace('%%'+token+'%%',(src/name).read_text(encoding='utf-8'))
-html=html.replace('%%WORD_CSS%%','\n'.join((src/name).read_text(encoding='utf-8') for name in ('word-panel.css','word-template.css','layout-proof.css')))
+html=html.replace('%%WORD_CSS%%','\n'.join((src/name).read_text(encoding='utf-8') for name in ('word-panel.css','word-template.css','layout-proof.css','word-size.css')))
 rules=json.dumps(json.loads((src/'word-fields.json').read_text(encoding='utf-8')),ensure_ascii=False,separators=(',',':'))
 assert '</script' not in rules.lower()
 html=html.replace("'%%WORD_FIELDS%%'",rules)
+html=html.replace('%%SIZE_OPTIONS%%',(src/'word-size.html').read_text(encoding='utf-8'))
 html=html.replace('%%WORD_PANEL%%',(src/'word-panel.html').read_text(encoding='utf-8'))
 html=html.replace('%%TEMPLATE_UI%%',(src/'word-template.html').read_text(encoding='utf-8'))
 html=html.replace('%%PROJECT_UI%%',(src/'project-panel.html').read_text(encoding='utf-8'))
@@ -72,6 +76,8 @@ html=html.replace('%%FOOTER%%',json.dumps((src/'footer.xml').read_text(encoding=
 notices=(root/'LICENSE').read_text(encoding='utf-8')+'\n'
 notices+='\n'.join((root/'fonts'/n).read_text(encoding='utf-8') for n in LICENSES)
 notices+='\njs-sha256 1.1.0\n'+(src/'vendor/sha256-LICENSE.txt').read_text(encoding='utf-8')
+for licenseName in ('harfbuzzjs','harfbuzz'):
+    notices+='\n'+licenseName+'\n'+(src/'vendor'/(licenseName+'-LICENSE.txt')).read_text(encoding='utf-8')
 notices+='\nfflate 0.8.4 · inflateSync\n'+(src/'vendor/fflate-LICENSE.txt').read_text(encoding='utf-8')
 html=html.replace('</body>', '<!--\n'+notices.replace('--','- -')+'\n-->\n</body>')
 (dist/'LetterAssistant.html').write_bytes(html.encode('utf-8'))

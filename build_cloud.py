@@ -26,7 +26,8 @@ with ZipFile(target,"w",ZIP_DEFLATED) as out:
                  "src/assets/contract-service.jpg", "src/assets/contract-job.jpg", "src/assets/contract-watermark.jpg",
                  "src/assets/brand-vectors.json", "src/assets/lift-paper.png",
                  "src/assets/request-brand.jpg", "src/assets/record-brand.png", "src/assets/record-key.png",
-                 "src/extra.json", "fonts/LetterFang.ttf", "fonts/Song.ttf", "fonts/Font-notice.txt", "fonts/Noto-OFL.txt", "fonts/Zhuque-OFL.txt"):
+                 "src/font-subset.js", "src/vendor/harfbuzz-subset.wasm", "src/vendor/harfbuzzjs-LICENSE.txt",
+                 "src/vendor/harfbuzz-LICENSE.txt","src/extra.json", "fonts/LetterFang.ttf", "fonts/Song.ttf", "fonts/Font-notice.txt", "fonts/Noto-OFL.txt", "fonts/Zhuque-OFL.txt"):
         out.write(root/name, str(skill/"engine"/name))
     # Derive the fallback from the same writer. Ship XML only. The portable font files above are reused.
     with TemporaryDirectory() as tmp:

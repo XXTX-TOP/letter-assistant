@@ -50,7 +50,7 @@ function install({xml,body,rules,platform}){
  }
  const ensure=(value,msg)=>{if(!value)throw Error(msg)};
  function host(options={}){
-  const stats={runs:0,sync:0,xml:0,pages:0,pageBatches:[],paraBatches:[],opened:0,closed:0,slices:[]};
+  const stats={runs:0,sync:0,xml:0,pages:0,pageBatches:[],paraBatches:[],opened:0,closed:0,slices:[],fontIds:[]};
   const pending=[];
   const content=options.raw||xml;
   const load=(type,key,expected,fn)=>{
@@ -89,9 +89,23 @@ function install({xml,body,rules,platform}){
     if(options.reflow&&stats.pages>1)this.items.pop();
    })}}};
   }};
+  const names=options.names||['SimSun'];
+  const application={fontNames:{
+   getCount(){
+    const count={};
+    pending.push({type:'fonts',fn(){count.value=names.length}});
+    return count;
+   },
+   getItemAt(i){
+    const entry={};
+    stats.fontIds.push(i);
+    pending.push({type:'fonts',fn(){entry.value=names[i]}});
+    return entry;
+   }
+  }};
   const word={run:async fn=>{
    ++stats.runs;
-   const answer=await fn({document:{body:wordBody},async sync(){
+   const answer=await fn({application,document:{body:wordBody},async sync(){
     ++stats.sync;
     const batch=pending.splice(0);
     for(const key of ['page','para']){
@@ -122,7 +136,8 @@ function install({xml,body,rules,platform}){
   };
   const office={HostType:{Word:'Word'},onReady(fn){fn({host:'Word',platform})},
    PlatformType:{Mac:'Mac',PC:'PC',OfficeOnline:'Web',iOS:'iOS'},FileType:{Pdf:'pdf'},AsyncResultStatus:{Succeeded:'ok'},
-   context:{platform,diagnostics:{version:'synthetic'},requirements:{isSetSupported:(key,version)=>enabled[key]&&sets[key]===version},
+   context:{platform,diagnostics:{version:'synthetic'},requirements:{isSetSupported:(key,version)=>
+    enabled[key]&&(sets[key]===version||key==='WordApiDesktop'&&version==='1.4'&&options.fonts!==false)},
     document:{getFileAsync(type,args,fn){
      ensure(type==='pdf'&&args.sliceSize===256*1024,'Wrong PDF options');
      stats.opened++;respond(fn,file,failure==='open');
@@ -136,7 +151,7 @@ function install({xml,body,rules,platform}){
  URL.createObjectURL=blob=>{const url=create(blob);blobs.set(url,blob);return url};
  URL.revokeObjectURL=url=>{blobs.delete(url);revoke(url)};
  Object.assign(window,{letterPrintRules:rules,Office:initial.office,Word:initial.word,
-  mock:{host,xml,body,strings,pages,span,crossing,blobs}});
+  mock:{host,xml,body,strings,pages,span,crossing,blobs,initial}});
 }
 async function exercise(page){
  const result=await page.evaluate(async()=>{
@@ -255,6 +270,65 @@ async function guards(page){
  assert.equal(checks.failures.oversize.slices,0);assert.equal(checks.failures.cancel.slices,1);
  assert.match(checks.failures.close.msg,/未确认关闭/);assert.match(checks.failures.both.msg,/未确认关闭/);
 }
+async function fontChecks(page){
+ await page.waitForFunction(()=>document.getElementById('fontMessage').dataset.level==='notice');
+ assert(await page.isChecked('#fontAuto'));
+ assert.match(await page.innerText('#fontMessage'),/未检出.*仿宋/);
+ assert.equal(await page.evaluate(()=>mock.blobs.size),0);
+ const evidence=await page.evaluate(async()=>{
+  const part=(name,content)=>'<pkg:part pkg:name="/word/'+name+'.xml"><pkg:xmlData>'+content+'</pkg:xmlData></pkg:part>';
+  const raw='<pkg:package xmlns:pkg="http://schemas.microsoft.com/office/2006/xmlPackage" '+
+   'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '+
+   'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'+
+   part('document','<w:document><w:body><w:p><w:pPr><w:pStyle w:val="child"/></w:pPr>'+
+    '<w:r><w:t>内文勿输出</w:t></w:r>'+
+    '<w:r><w:rPr><w:rFonts w:eastAsia="嵌字甲" w:ascii="未使用"/></w:rPr><w:t>示例</w:t></w:r>'+
+    '<w:r><w:rPr><w:rFonts w:eastAsiaTheme="minorEastAsia" w:eastAsia="主题占位"/></w:rPr><w:t>示例</w:t></w:r>'+
+    '<w:r><w:rPr><w:rFonts w:ascii="Sample Latin"/></w:rPr><w:t>AZ</w:t></w:r>'+
+    '</w:p></w:body></w:document>')+
+   part('styles','<w:styles><w:style w:styleId="child"><w:basedOn w:val="base"/></w:style>'+
+    '<w:style w:styleId="base"><w:rPr><w:rFonts w:eastAsia="宋体"/></w:rPr></w:style></w:styles>')+
+   part('fontTable','<w:fonts><w:font w:name="嵌字甲"><w:embedRegular r:id="embedded1"/></w:font>'+
+    '<w:font w:name="未使用的字体"/></w:fonts>')+'</pkg:package>';
+  async function inspect(options){
+   const {office,word,stats}=mock.host({raw,...options});
+   const result=await wordSampler.inspectFonts(office,word);
+   return {result,ids:stats.fontIds};
+  }
+  return {
+   checked:await inspect({names:['SimSun','Other']}),
+   older:await inspect({fonts:false}),
+   incomplete:await inspect({names:['SimSun',null]}),
+   bounded:await inspect({names:Array(4097).fill('Other')})
+  };
+ });
+ const checked=evidence.checked;
+ assert.deepEqual(checked.ids,[0,1]);
+ assert.equal(checked.result.checked,3);
+ assert(checked.result.partial);
+ assert.deepEqual(checked.result.unlisted,['Sample Latin']);
+ assert.deepEqual(checked.result.embedded,['嵌字甲']);
+ assert.doesNotMatch(JSON.stringify(evidence),/内文勿输出|未使用|主题占位/);
+ for(const row of [evidence.older,evidence.incomplete,evidence.bounded]){
+  assert(!row.result.complete);assert.deepEqual(row.result.unlisted,[]);
+  assert(row.result.unknown.includes('Sample Latin'));
+ }
+ assert.deepEqual(evidence.older.ids,[]);assert.deepEqual(evidence.bounded.ids,[]);
+ const duplicate=await page.evaluate(async()=>{
+  const el=document.getElementById('fontMessage'),observer=new MutationObserver(()=>changes++);
+  let changes=0;
+  observer.observe(el,{childList:true,subtree:true,characterData:true});
+  const before=mock.initial.stats.xml;
+  document.getElementById('fontRetry').click();
+  await new Promise(resolve=>setTimeout(resolve,0));
+  observer.disconnect();
+  return {changes,reads:mock.initial.stats.xml-before};
+ });
+ assert.deepEqual(duplicate,{changes:0,reads:1});
+ await page.uncheck('#fontAuto');
+ await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
+ assert.match(await page.innerText('#fontMessage'),/已关闭/);
+}
 async function taskPane(page){
  const run=async()=>{
   await page.click('#read');
@@ -314,8 +388,10 @@ async function taskPane(page){
   await page.setContent(markup);
   await page.addStyleTag({content:source('taskpane.css')});
   await page.evaluate(install,data);
+  await page.addScriptTag({content:read('office/font-check.js')});
   await page.addScriptTag({content:source('collector.js')});
   await page.addScriptTag({content:source('taskpane.js')});
+  await fontChecks(page);
   await exercise(page);
   await guards(page);
   await taskPane(page);
@@ -323,6 +399,7 @@ async function taskPane(page){
    await page.goto('about:blank');
    await page.setContent(markup);
    await page.evaluate(install,{...data,platform});
+   await page.addScriptTag({content:read('office/font-check.js')});
    await page.addScriptTag({content:source('collector.js')});
    await page.addScriptTag({content:source('taskpane.js')});
    assert(await page.isDisabled('#read')&&await page.isDisabled('#pdf'));

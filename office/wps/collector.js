@@ -2,8 +2,8 @@
 // The caller chooses whether any text is retained after the snapshot.
 (function(root,make){
  if(typeof module!=='undefined')module.exports=make;
- else root.wpsSampler=make(root.letterPrintRules);
-})(globalThis,function makeSampler(rules){
+ else root.wpsSampler=make(root.letterPrintRules,root.letterFontCheck);
+})(globalThis,function makeSampler(rules,fontCheck){
  'use strict';
  const info={adjusted:1,page:3,count:4,x:5,y:6,line:10};
  const owners=new WeakMap();
@@ -125,6 +125,65 @@
   const name=attempt(()=>doc.FullName);
   if(!name||name!==attempt(()=>other.FullName))throw Error('当前文档已切换，请重新采集。');
  }
+ // The automatic check deliberately does not request WordOpenXML, read the
+ // source file or infer successful embedding from a save preference.
+ async function inspectFonts(app,cancelled=()=>false){
+  const doc=attempt(()=>app.ActiveDocument);
+  if(!doc)return null;
+  const refs=fontCheck.references(),count=countOf(doc);
+  if(count===null)return fontCheck.compare(refs,null);
+  const current=()=>{
+   if(cancelled())throw Error('已取消字体检查。');
+   sameDocument(app,doc);
+  };
+  const pause=async()=>{await new Promise(resolve=>setTimeout(resolve,0));current()};
+  current();
+  if(count>512)refs.limit();
+  for(let i=1;i<=Math.min(count,512);i++){
+   const range=attempt(()=>doc.Paragraphs.Item(i).Range),font=attempt(()=>range.Font);
+   refs.use(attempt(()=>range.Text),slot=>{
+    if(slot==='eastAsia')return attempt(()=>font.NameFarEast);
+    if(slot==='cs')return attempt(()=>font.NameBi);
+    if(slot==='hAnsi')return attempt(()=>font.NameOther);
+    return attempt(()=>font.NameAscii)??attempt(()=>font.Name);
+   });
+   if(i%24===0)await pause();
+  }
+  const catalog=attempt(()=>app.FontNames),size=positive(attempt(()=>catalog.Count));
+  if(!refs.found.size||!size||size>4096)return fontCheck.compare(refs,null);
+  const names=[];
+  for(let i=1;i<=size;i++){
+   names.push(attempt(()=>catalog.Item(i)));
+   if(i%128===0)await pause();
+  }
+  current();
+  if(countOf(doc)!==count||attempt(()=>catalog.Count)!==size)throw Error('字体或正文有变化，请复查。');
+  return fontCheck.compare(refs,names);
+ }
+ function fontEvents(app,{change,hide,show}){
+  const events=attempt(()=>app.ApiEvent),registered=new Set();
+  if(!readable(events,'AddApiEventListener')||!readable(events,'RemoveApiEventListener'))return null;
+  function add(name,handler){
+   if(registered.has(name))return true;
+   try{
+    if(events.AddApiEventListener(name,handler)===false)return false;
+    registered.add(name);
+    return true;
+   }catch(_){return false}
+  }
+  function remove(name){
+   if(registered.delete(name))attempt(()=>events.RemoveApiEventListener(name));
+  }
+  // Only register application document listeners if the host offers a way
+  // to suspend them when the task pane itself is hidden.
+  if(!add('AfterTaskPaneHidden',hide))return null;
+  if(!add('AfterTaskPaneShow',show)){remove('AfterTaskPaneHidden');return null}
+  return {
+   resume(){add('DocumentOpen',change);add('WindowActivate',change)},
+   pause(){remove('DocumentOpen');remove('WindowActivate')},
+   close(){for(const name of registered)remove(name)}
+  };
+ }
  async function read(app,{text=false,characters=null,progress=()=>{},cancelled=()=>false,platform=null}={}){
   if(!roles.length)throw Error('未加载共享排版规则，请打开完整的 WPS 加载项。');
   text=text===true;
@@ -238,5 +297,5 @@
   }
   return {checked:false};
  }
- return {capabilities,classify,read,save};
+ return {capabilities,classify,read,save,inspectFonts,fontEvents};
 });

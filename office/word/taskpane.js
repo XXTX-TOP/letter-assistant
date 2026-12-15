@@ -66,6 +66,10 @@
    id('stop').hidden=!value;id('stop').disabled=false;
   }
   busy(false);
+  id('fontPanel').hidden=false;
+  if(window.letterFontCheck)
+   letterFontCheck.mount('Word',cancelled=>wordSampler.inspectFonts(Office,Word,cancelled));
+  else id('fontMessage').textContent='未加载字体检查组件，请使用完整加载项。';
   id('read').onclick=async()=>{
    clear();stopped=false;busy(true);
    status(caps.pages?'正在读取文档结构和物理页…':'正在读取文档结构…');

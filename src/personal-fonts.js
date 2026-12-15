@@ -61,10 +61,10 @@ const personalFonts=(()=>{
   if(!raw||raw.length!==row.bytes)return;
   return row.source==='simsun.ttc'?songFace(raw,row.part):raw;
  }
- async function forWord(row){
+ async function forWord(row,unpacked=false){
   if(get(row.id)!==row||!officeFaces.editable(row))return;
   await catalog();
-  if(native.has(row.sha)&&!temporary.has(row.sha)&&row.source!=='simsun.ttc'){
+  if(!unpacked&&native.has(row.sha)&&!temporary.has(row.sha)&&row.source!=='simsun.ttc'){
    const key=row.id==='fang'?wordFaceKeys[0]:row.cn==='宋体'?wordFaceKeys[1]:row.sha.slice(0,32).toUpperCase();
    try{return await fontBytes('word-'+key+'-'+row.sha)}catch(_){}
   }
@@ -156,6 +156,7 @@ const personalFonts=(()=>{
  style.textContent=':root{--face-fang:"Letter Fang"}body.pdfCapture{'+printRules+'}@media print{body{'+printRules+'}}';
  const family=id=>'var(--face-'+id+',LA_'+id+'),OriginalSong,"Letter Song",serif';
  function apply(m){
+  wordOutput.sync(m);
   const {title:t,body:b}=m.typography||{},key=(t||'')+'|'+(b||'');
   const bodyName=officeFaces.name(b,m.family||'仿宋_GB2312');
   const label=(bodyName==='仿宋_GB2312'&&!hasOriginalFang()?'仿宋（开源备用）':bodyName)+' '+(m.size||14)+' 磅';

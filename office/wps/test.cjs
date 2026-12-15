@@ -1,7 +1,43 @@
 // One synthetic WPS host. No client, user documents, network or filesystem writes.
 'use strict';
 const assert=require('node:assert/strict');
-const sampler=require('./collector.js')(require('../../src/print-rules.json'));
+const fs=require('node:fs'),vm=require('node:vm');
+const fontCheck=require('../font-check.js');
+const sampler=require('./collector.js')(require('../../src/print-rules.json'),fontCheck);
+async function paneEvents(app,listeners,notice){
+ const timers=new Map(),page={},controls={fontAuto:{},fontRetry:{},fontMessage:{dataset:{}}};
+ let timerID=0,scans=0,finish;
+ const sandbox={
+  window:{addEventListener:(type,fn)=>{page[type]=fn}},
+  document:{getElementById:id=>controls[id],addEventListener:(type,fn)=>{page[type]=fn}},
+  setTimeout(fn){timers.set(++timerID,fn);return timerID},clearTimeout:id=>timers.delete(id)
+ };
+ vm.runInNewContext(fs.readFileSync(require.resolve('../font-check.js'),'utf8'),sandbox);
+ const flush=()=>{
+  assert.equal(timers.size,1);
+  const [fn]=timers.values();timers.clear();return fn();
+ };
+ sandbox.letterFontCheck.mount('WPS',()=>{
+  scans++;
+  if(scans===1)return new Promise(resolve=>{finish=resolve});
+  return notice;
+ },events=>sampler.fontEvents(app,events));
+ listeners.get('DocumentOpen')();listeners.get('WindowActivate')();
+ const running=flush();
+ listeners.get('AfterTaskPaneHidden')();
+ finish(notice);await running;
+ assert.doesNotMatch(controls.fontMessage.textContent,/未检出/);
+ assert(!listeners.has('DocumentOpen')&&!timers.size);
+ listeners.get('AfterTaskPaneShow')();await flush();
+ assert.match(controls.fontMessage.textContent,/未检出/);
+ listeners.get('DocumentOpen')();
+ controls.fontAuto.checked=false;controls.fontAuto.onchange();
+ assert(!timers.size&&!listeners.size);
+ controls.fontAuto.checked=true;controls.fontAuto.onchange();
+ assert(timers.size&&listeners.has('DocumentOpen'));
+ page.pagehide();
+ assert(!timers.size&&!listeners.size);assert.equal(scans,2);
+}
 async function check(){
  const lines=['工作联系函\r','一、合成样稿跨页测试\r','模拟办公室\r','2026年1月1日\r'];
  const text=lines.join(''),cut=text.indexOf('跨页'),files=new Map();
@@ -10,7 +46,7 @@ async function check(){
   const second=end>=breakAt;
   return {
    Start:start,End:end,Text:badSlice&&start===cut&&end===text.length?'错误范围':text.slice(start,end),
-   Font:{NameFarEast:'仿宋',Size:14},ParagraphFormat:{KeepWithNext:-1,SpaceAfter:9999999},
+   Font:{NameFarEast:'仿宋',Name:'SimSun',Size:14},ParagraphFormat:{KeepWithNext:-1,SpaceAfter:9999999},
    Information(key){return {1:second?1:10,3:second?2:1,4:2,5:second?-1:0,6:second?-1:105.2,10:3}[key]},
    GoTo(what,which,n){return what===1&&which===1&&n===2?range(pageStart,pageStart):null}
   };
@@ -31,6 +67,31 @@ async function check(){
  };
  assert.equal(sampler.capabilities(null).read,false);
  assert.equal(sampler.capabilities(app).pdf,true);
+ const unknown=await sampler.inspectFonts(app);
+ assert.equal(unknown.complete,false);assert.deepEqual(unknown.unlisted,[]);
+ const fontCalls=[];
+ app.FontNames={Count:2,Item(i){fontCalls.push(i);return ['宋体','FangSong_GB2312'][i-1]}};
+ const notice=await sampler.inspectFonts(app);
+ assert.deepEqual(fontCalls,[1,2]);
+ assert.deepEqual(notice.unlisted,['仿宋']);
+ assert.match(fontCheck.describe('WPS',notice)[1],/未检出.*仿宋.*嵌字/);
+ assert.doesNotMatch(JSON.stringify(notice),/模拟|personal|合成样稿|FangSong_GB2312/);
+ app.FontNames={Count:2,Item:i=>['宋体','FangSong'][i-1]};
+ assert.deepEqual((await sampler.inspectFonts(app)).unlisted,[]);
+ app.FontNames={Count:2,Item:i=>i===1?'宋体':null};
+ assert.equal((await sampler.inspectFonts(app)).complete,false);
+ assert.equal(xmlReads,0);assert.equal(files.size,0);
+ const listeners=new Map();
+ let changes=0;
+ app.ApiEvent={AddApiEventListener:(name,cb)=>listeners.set(name,cb),RemoveApiEventListener:name=>listeners.delete(name)};
+ const hooks=sampler.fontEvents(app,{change:()=>changes++,hide:()=>hooks.pause(),show:()=>hooks.resume()});
+ hooks.resume();hooks.resume();
+ listeners.get('DocumentOpen')();listeners.get('WindowActivate')();assert.equal(changes,2);
+ listeners.get('AfterTaskPaneHidden')();
+ assert(!listeners.has('DocumentOpen')&&!listeners.has('WindowActivate'));
+ listeners.get('AfterTaskPaneShow')();assert(listeners.has('DocumentOpen'));
+ hooks.close();assert.equal(listeners.size,0);
+ await paneEvents(app,listeners,notice);
  const result=await sampler.read(app,{characters:{start:cut,count:2}});
  assert.equal(result.format,'letter-layout/v1');
  assert.equal(result.engine,'WPS');assert.equal(result.source,'WPS JS');

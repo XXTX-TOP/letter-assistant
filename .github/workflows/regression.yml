@@ -75,16 +75,20 @@ jobs:
           python3 office/package.py
           python3 office/package.py --verify
           node office/wps/test.cjs
+          node tests/layout/word-font-report.cjs
           node tests/layout/compare.cjs
           python3 build.py --daily --contract --forms
           python3 build.py --macos
           python3 build_cloud.py
           python3 tests/cloud.py dist/*-Dot.zip
+          python3 tests/layout/subset-verify.py dist/*-Dot.zip
       - name: Run offline UI and document regression
         run: |
           npm install --no-save --ignore-scripts playwright-core@1.55.0
           mkdir -p notice-proof
           node tests/layout/word-host.cjs chrome
+          node tests/layout/word-font-ui.cjs dist/LetterAssistant.html chrome
+          node tests/layout/size-ui.cjs dist/LetterAssistant.html chrome
           NOTICE_PROOF=notice-proof node tests/layout/proof-ui.cjs dist/LetterAssistant.html chrome
           NOTICE_PROOF=notice-proof node tests/template-ui.cjs dist/LetterAssistant.html chrome
           NOTICE_PROOF=notice-proof node tests/template-library.cjs dist/LetterAssistant.html chrome

@@ -2,17 +2,18 @@
 // serializer as the command-line build. No filesystem or network access.
 let activeJob,writer,originalFang=false,systemSong=null,readSequence=0;
 const resources=new Map();
-function face(type,key){
+function face(type,key,unpacked=false){
  const token=++readSequence;
  return new Promise((ok,fail)=>{
   resources.set(token,{ok,fail});
-  postMessage({job:activeJob,token,type,key});
+  postMessage({job:activeJob,token,type,key,unpacked});
  });
 }
 const stationery={};
 function start(){
  return makeDocx(letterTools,{art:stationery,projectWriter:writeProject,extra:%%EXTRA%%,footerXml:%%FOOTER%%,
-  hasOriginalFang:()=>originalFang,readFont:i=>face('bundled',i),readExtraFont:row=>face('extra',row.id)});
+  hasOriginalFang:()=>originalFang,readFont:(i,raw)=>face('bundled',i,raw),readExtraFont:(row,raw)=>face('extra',row.id,raw),
+  readSubsetProgram:()=>face('subset',0)});
 }
 self.onmessage=async({data})=>{
  if(data.token){

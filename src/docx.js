@@ -86,7 +86,7 @@ function documentArtwork(m,read,known){
  }else if(m.record&&m.header.branding)load('record','key','gold','seal');
  return data;
 }
-function makeDocx({esc,col,isHeading,picDimensions,levels},{art={},extra,footerXml,readFont,readExtraFont,hasOriginalFang,projectWriter,packageWriter,packedFont,inspect}){
+function makeDocx({esc,col,isHeading,picDimensions,levels},{art={},extra,footerXml,readFont,readExtraFont,hasOriginalFang,projectWriter,packageWriter,packedFont,inspect,readSubsetProgram}){
 async function zipPayload(data,compress){
  // A worker receives the immutable preview Blob. Keep the image in its
  // original backing store and bound CRC scratch space to one MiB.
@@ -228,7 +228,8 @@ async function addFonts(files,links,nativeSong,m){
  // embed a preview-only or restricted font in an editable document.
  const picked=(m.faceIDs||fmt.faces.used(m)).map(fmt.faces.get).filter(fmt.faces.editable);
  const selected=readExtraFont&&picked.find(r=>r.cn==='宋体');
- const ownSong=selected&&await readExtraFont(selected);
+ const choose=m.subsetFonts===true;
+ const ownSong=selected&&await readExtraFont(selected,choose);
  if(ownSong)nativeSong=ownSong;
  const fonts=[['仿宋_GB2312','FangSong_GB2312','1E66E4F0-2C57-43A5-BFEC-6071388A3391'],['Letter Song','宋体','AC0D6E30-42BC-4016-BCBA-39401825992E']];
  const ownFang=!!hasOriginalFang?.();
@@ -247,17 +248,34 @@ async function addFonts(files,links,nativeSong,m){
  }
  // Prepare the two base faces concurrently. Extra personal selections are
  // streamed one at a time and never cached beyond the lifetime of this export.
- const primary=await Promise.all(fonts.slice(0,2).map(([, ,guid],i)=>
+ const primary=choose?null:await Promise.all(fonts.slice(0,2).map(([, ,guid],i)=>
   embeddedFace(i,guid,i?nativeSong:null,i===0||!ownSong,i===0&&ownFang)));
+ let reducer,usedSubset=false;
+ if(choose){
+  if(!readSubsetProgram||packageWriter)throw Error('此版本暂不支持精简嵌字。');
+  const lib=typeof module!=='undefined'&&module.exports?require('./font-subset.js'):letterFontSubset;
+  reducer=await lib.forDocument(files,readSubsetProgram);
+ }
  for(const [i,[name,alt,guid,row]] of fonts.entries()){
-  const source=row?await readExtraFont(row):i===1?nativeSong:null;
+  const source=row?await readExtraFont(row,choose):i===1?nativeSong:null;
   if(row&&!source)continue;
   const id=i+1,path='fonts/font'+id+'.odttf';
-  files.push(['word/'+path,row?await embeddedFace(i,guid,source,false):primary[i]]);rs.push([id,'font',path]);
-  table.push('<w:font w:name="'+name+'"><w:altName w:val="'+alt+'"/><w:family w:val="roman"/><w:embedRegular r:id="rId'+id+'" w:fontKey="{'+guid+'}" w:subsetted="0"/></w:font>');
+  let member,subset=false;
+  if(choose){
+   const raw=source||(i===0&&ownFang?await readExtraFont(fmt.faces.get('fang'),true):await readFont(i,true));
+   if(!raw)throw Error('精简嵌字需要相应字库，请重新导入。');
+   const original=raw instanceof Uint8Array?raw:new Uint8Array(raw);
+   const reduced=reducer(original);
+   // A no-subsetting font may still permit full editable embedding.
+   subset=!!reduced;usedSubset=usedSubset||subset;
+   member=await embeddedFace(i,guid,reduced||original,false);
+  }else member=row?await embeddedFace(i,guid,source,false):primary[i];
+  files.push(['word/'+path,member]);rs.push([id,'font',path]);
+  table.push('<w:font w:name="'+name+'"><w:altName w:val="'+alt+'"/><w:family w:val="roman"/><w:embedRegular r:id="rId'+id+'" w:fontKey="{'+guid+'}" w:subsetted="'+(subset?1:0)+'"/></w:font>');
  }
  links.push([links.length+1,'fontTable','fontTable.xml']);
  files.push(['word/fontTable.xml',xml+'<w:fonts xmlns:w="'+wns+'" xmlns:r="'+rns+'">'+table.join('')+'</w:fonts>'],['word/_rels/fontTable.xml.rels',rels(rs)]);
+ return usedSubset;
 }
 return async function docx(m,nativeSong=null){
  const files=[],links=[[1,'styles','styles.xml'],[2,'footer','footer1.xml'],[3,'settings','settings.xml']];
@@ -354,8 +372,8 @@ return async function docx(m,nativeSong=null){
  const styles=m.project?['Title','Heading1','Heading2'].map((id,i)=>`<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${i?'heading '+i:'Title'}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/>${i?'<w:outlineLvl w:val="'+(i-1)+'"/>':''}</w:pPr></w:style>`).join(''):'';
  const base=m.project?font(fmt.faces.name(m.typography?.body,m.family),m.size*2):bodyFont;
  files.push(['word/styles.xml',xml+`<w:styles xmlns:w="${wns}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${base}</w:style>${styles}<w:style w:type="paragraph" w:styleId="Footer"><w:name w:val="footer"/><w:basedOn w:val="Normal"/><w:pPr><w:snapToGrid w:val="0"/><w:jc w:val="left"/></w:pPr>${ffoot}</w:style></w:styles>`]);
- files.push(['word/settings.xml',xml+`<w:settings xmlns:w="${wns}">${m.embed?'<w:embedTrueTypeFonts/>':''}<w:characterSpacingControl w:val="${section.characterSpacingControl}"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="${section.compatibilityMode}"/></w:compat></w:settings>`]);
- if(m.embed)await addFonts(files,links,nativeSong,m);
+ const subsetted=m.embed&&await addFonts(files,links,nativeSong,m);
+ files.push(['word/settings.xml',xml+`<w:settings xmlns:w="${wns}">${m.embed?'<w:embedTrueTypeFonts/>':''}${subsetted?'<w:saveSubsetFonts/>':''}<w:characterSpacingControl w:val="${section.characterSpacingControl}"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="${section.compatibilityMode}"/></w:compat></w:settings>`]);
  files.push(['_rels/.rels',rels([[1,'officeDocument','word/document.xml']])],['word/_rels/document.xml.rels',rels(links)]);
  const types=[['document','document.main'],['styles','styles'],['footer1','footer'],['settings','settings']];
  if(!hasFooter)types.splice(2,1);

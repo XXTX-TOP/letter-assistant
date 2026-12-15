@@ -19,6 +19,11 @@
  <p id="host">正在检查 WPS 文字客户端…</p>
  <details><summary>本机接口</summary><ul id="capabilities"></ul><button id="refresh">重新检测</button></details>
 </header>
+<section class="fontCheck">
+ <label><input id="fontAuto" type="checkbox" checked disabled> 在此窗格内自动检查字体</label>
+ <p id="fontMessage" role="status" aria-live="polite">等待客户端提供字体信息。</p>
+ <button id="fontRetry" disabled>复查字体</button>
+</section>
 <section>
  <label><input type="checkbox" id="include">含正文，供助手逐页核对</label>
  <p>默认 JSON 只保存长度、位置和版式属性。开启后还会保存正文和所选样本的文字。</p>

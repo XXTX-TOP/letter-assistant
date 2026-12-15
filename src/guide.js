@@ -56,12 +56,21 @@ const letterGuide=(()=>{
    list[n].focus();list[n].click();
   };
  }
- function show(){
+ function show(topic){
+  const route=typeof topic==='string'?topic:'home';
+  if(window.webkit?.messageHandlers?.nativeGuide){
+   window.webkit.messageHandlers.nativeGuide.postMessage(route);
+   return;
+  }
   if(!root)init();
   if(!active()){
    previous=document.activeElement;
    if(root.showModal)root.showModal();else root.setAttribute('open','');
    document.body.classList.add('guideActive');query.value='';selected=0;search();toc.scrollTop=0;
+  }
+  if(route==='updates'){
+   query.value='';search();choose(topics.findIndex(([name])=>name==='更新日志'));
+   toc.querySelector('[aria-current="true"]')?.scrollIntoView({block:'nearest'});
   }
   query.focus();query.select();
  }
@@ -79,4 +88,42 @@ const letterGuide=(()=>{
  },true);
  $('guideButton').onclick=show;
  return {show,close,get active(){return active()}};
+})();
+
+// The release note and the font notice share one dismissible, non-modal row.
+// On the next version only new findings should interrupt the normal editor.
+(()=>{
+ const news=$('officeNews'),note=$('fontReminder'),manage=$('remindImport');
+ const version=$('changesButton').textContent,key='letter.notice.version',fontKey='letter.notice.fonts';
+ const read=k=>{try{return localStorage.getItem(k)}catch(_){return null}};
+ const remember=(k,v)=>{try{localStorage.setItem(k,v)}catch(_){}};
+ const missing=['宋体','仿宋_GB2312'];
+ const seen=read(key)===version;
+ let dismissed=false;
+ const hide=()=>{dismissed=true;news.hidden=true};
+ const showLog=()=>{hide();letterGuide.show('updates')};
+ $('changesButton').onclick=$('whatsNew').onclick=showLog;
+ $('dismissNews').onclick=hide;
+ manage.onclick=()=>{
+  hide();$('formatBar').scrollIntoView({block:'nearest'});
+  if($('fontPanel').hidden)$('fontToggle').click();
+  $('fontPick').focus({preventScroll:true});
+ };
+ async function load(){
+  await songReady;
+  if(dismissed)return;
+  const known=await fontAvailability.check(missing);
+  if(dismissed)return;
+  const list=missing.filter(k=>known.get(k)==='unconfirmed'&&
+    !(k==='宋体'&&(nativeSong||originalFace))&&!(k==='仿宋_GB2312'&&personalFonts.hasOriginalFang()));
+  const mark=list.join('、'),warn=!!mark&&read(fontKey)!==mark;
+  remember(fontKey,mark);
+  if(seen&&!warn)return;
+  if(warn){
+   note.textContent='未检出'+mark+'。可继续使用内置备用字体，也可导入有权使用的原字库。';
+   note.hidden=manage.hidden=false;
+  }
+  news.hidden=false;remember(key,version);
+ }
+ load().catch(()=>{if(!seen&&!dismissed)news.hidden=false});
 })();
