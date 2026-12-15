@@ -36,7 +36,7 @@ window.letterPeers=(()=>{
  const refresh=action('刷新网络',()=>send({cmd:'refresh'}),'link');
  const leave=action('结束共享',()=>stop(false),'peerDanger');leave.id='peerLeave';
  foot.append(refresh,leave);foot.hidden=true;
- let media=null,transferLabel='',preparing=false,launched=false;
+ let media=null,transferLabel='',preparing=false,launched=false,protecting=null;
  let current=null,joined=false,starting=false,closing=false,applying=false,ime=false,serial=0,seen='',template='';
  let pendingEdit=false,sendTimer,focusTimer,lastField='',deferred=null,showTimer,showHistory=false,historyTimer,entries=[];
  let drawing=0,lastSummary='',lastView='',latest='',invalid='';
@@ -47,10 +47,11 @@ window.letterPeers=(()=>{
  const disconnected=()=>current?.phase==='offline'||current?.phase==='ended'||
   joined&&current?.mode==='guest'&&['connecting','waiting'].includes(current.phase);
  const unsent=()=>pendingEdit||serial>(current?.serial||0);
- const unsettled=()=>preparing||media?.busy||ime||unsent()||current?.dirty||current?.conflicts.length||deferred;
+ const unsettled=()=>preparing||protecting||media?.busy||ime||unsent()||current?.dirty||current?.conflicts.length||deferred;
  function summary(){
   if(closing)return '正在退出协作';
   if(transferLabel)return transferLabel;
+  if(protecting&&!protecting.stale)return '正在保留本机副本';
   if(starting)return '正在连接';
   if(!current)return '';
   if(disconnected())return peer.status(unsent()?{...current,dirty:true}:current);
@@ -73,7 +74,7 @@ window.letterPeers=(()=>{
  function reset(){
   saveLocal();
   clearTimeout(sendTimer);clearTimeout(showTimer);clearTimeout(historyTimer);historyTimer=0;clearTimeout(focusTimer);
-  media?.close();media=null;transferLabel='';preparing=launched=false;
+  media?.close();media=null;protecting=null;transferLabel='';preparing=launched=false;
   current=deferred=null;pendingEdit=joined=closing=starting=showHistory=false;
   stream.reset();serial=0;latest=template=lastView=invalid=seen=lastField='';entries=[];redraw();
  }
@@ -211,14 +212,11 @@ window.letterPeers=(()=>{
    if(disconnected()||!joined)nodes.push(note(peer.status(s)));
    if(disconnected()&&joined)nodes.push(note('请用“保存草稿”另存当前内容。'+(s.phase==='ended'?'退出协作后可继续单机编辑。':'重连后再核对同步结果。')));
    if(s.conflicts.length){
-    nodes.push(note('请逐项选择要保留的内容。'+(disconnected()?'当前未连接，选择只在本机生效。':'全部核对后，未同步的修改将一起提交。')));
+    nodes.push(note('请逐项核对。采用对方内容前会自动保留本机副本。'+(disconnected()?'请重连后再选择，离线时仍可另存草稿。':'全部核对后，未同步的修改将一起提交。')));
     s.conflicts.forEach((c,i)=>{
      const box=element('div','','peerVerify');
      box.append(element('b',(i+1)+' / '+s.conflicts.length+'　'+c.field),note('我的内容　'+c.local),note('对方内容　'+c.remote));
-     const resolve=choice=>{
-      if(closing||pendingEdit||ime||deferred||current?.serial!==serial||current?.choiceKey!==s.choiceKey)return trouble('请等本机输入同步后核对。');
-      if(confirm('将“'+c.field+'”采用'+(choice==='local'?'本机':'对方')+'内容？'))send(peer.decision(s,i,choice));
-     };
+     const resolve=choice=>decide(s,peer.decision(s,i,choice),'将“'+c.field+'”采用'+(choice==='local'?'本机':'对方')+'内容？');
      box.append(action('保留我的',()=>resolve('local')),action('采用对方的',()=>resolve('remote')));
      nodes.push(box);
     });
@@ -256,11 +254,40 @@ window.letterPeers=(()=>{
    if(e.count>e.changes.length)row.append(note('另有 '+(e.count-e.changes.length)+' 处修改'));
    if(e.own)row.append(action('恢复这次修改前的内容',()=>{
     if(closing||disconnected()||unsettled())return trouble('请先等连接和同步完成并处理冲突。');
-    if(confirm('将这次修改恢复到修改前的内容，并同步给所有参与者？'))send({cmd:'restore',key:e.token});
+    decide(current,{cmd:'restore',key:e.token},'将这次修改恢复到修改前的内容，并同步给所有参与者？');
    },'link'));
    list.push(row);
   }
   activity.replaceChildren(...list);
+ }
+ // The working slot may be overwritten immediately after a conflict choice.
+ // Save a separate version before asking the helper to replace visible text.
+ async function decide(s,command,question){
+  const owner=media,view=seen,stamp=projectUI.stamp,version=revision;
+  const restore=command.cmd==='restore',replace=restore||command.choice==='remote';
+  const valid=()=>s&&joined&&owner===media&&current&&!closing&&!disconnected()&&!preparing&&
+   !media.busy&&!pendingEdit&&!ime&&!deferred&&!printing()&&s.serial===serial&&current.serial===serial&&
+   view===seen&&stamp===projectUI.stamp&&version===revision&&s.rev===current.rev&&
+   s.choiceKey===current.choiceKey&&(!restore||!current.dirty&&!current.conflicts.length);
+  if(protecting)return trouble('正在保留本机副本，请稍候。');
+  if(!valid())return trouble('请等连接和本机输入同步后，重新核对内容。');
+  if(!confirm(question+(replace?'操作前会在“最近草稿”保留本机副本。':'')))return;
+  if(!valid())return trouble('文稿或连接已变化，请重新核对。');
+  if(replace){
+   const job=protecting={stale:false};redraw();
+   let saved=false;
+   try{
+    const d=peer.match(documentNow(),template);
+    saved=photoDrafts.large(d)?await photoDrafts.save(d,draftShelf.title(d),true):
+     draftShelf.keep(d,restore?'恢复修改前':'采用对方前');
+   }catch{}
+   if(job!==protecting)return;
+   protecting=null;redraw();
+   if(closing)return;
+   if(!saved)return trouble('未能在“最近草稿”保留本机副本，未替换内容。请先另存草稿，再检查可用空间。');
+   if(job.stale||!valid())return trouble('文稿或连接已变化，副本已保留，未替换内容。请重新核对。');
+  }
+  trouble('');send(command);
  }
  function changed(){
   if(applying||closing)return;
@@ -346,6 +373,7 @@ window.letterPeers=(()=>{
    if(e.event==='status'){
     const alert=(e.pending.length&&!current?.pending.length)||(e.conflicts.length&&!current?.conflicts.length);
     starting=false;current=e;
+    if(protecting&&disconnected())protecting.stale=true;
     if(preparing&&e.mode==='host'){
      preparing=false;joined=true;
      if(pendingEdit)changed();
