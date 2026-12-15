@@ -16,7 +16,7 @@ function makePersonalPresets({store,guard}){
   status.textContent=text;
  }
  $('presetStart').onclick=()=>{
-  if(!guard()||document.body.classList.contains('reading'))return;
+  if(!guard()||document.body.classList.contains('reading')||!projectUI.readyLogos())return;
   const raw=current();
   hide();name.value='';
   name.placeholder='例　常用'+templatePreset.kind(raw);

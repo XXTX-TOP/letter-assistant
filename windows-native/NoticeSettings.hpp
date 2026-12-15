@@ -107,6 +107,20 @@ class Settings {
     }
     std::string result;
 public:
+    // Exercise the real controls without showing a dialog or opening a file picker.
+    bool checkControls(HWND owner,const Command& settings,bool shared){
+        initial=settings;sharing=shared;
+        auto window=CreateDialogParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(202),owner,dialog,reinterpret_cast<LPARAM>(this));
+        if(!window)return false;
+        const bool ok=!IsWindowVisible(window)&&IsDlgButtonChecked(window,VISIBLE)==BST_CHECKED&&
+            selection(0)==NORTH&&selection(1)==KEY&&
+            !!IsWindowEnabled(GetDlgItem(window,PICK_LEFT))==!shared&&!!IsWindowEnabled(GetDlgItem(window,PICK_RIGHT))==!shared;
+        choose(0,HIDDEN_MARK);choose(1,NORTH);
+        SendMessageW(window,WM_COMMAND,RESET_MARKS,0);
+        const bool reset=selection(0)==NORTH&&selection(1)==KEY;
+        DestroyWindow(window);
+        return ok&&reset;
+    }
     std::string open(HWND owner,const Command& settings,bool active){
         initial=settings;sharing=active;
         auto code=DialogBoxParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(202),owner,dialog,reinterpret_cast<LPARAM>(this));

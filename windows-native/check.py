@@ -58,6 +58,22 @@ for case in ('letter','daily','lift','notice'):
         assert cid['/FontDescriptor']['/FontFile2'].get_data()[:4]==b'\0\1\0\0'
     print(case,'PDF has searchable Chinese text and embedded glyphs')
 
+# Resolve each default header picture through the header's own relationship
+# table. Built-in marks must keep their PNG fallback and matching vector.
+with zipfile.ZipFile(folder/'notice-default.docx') as native:
+    hdr=ET.fromstring(native.read('word/header1.xml'))
+    links={item.get('Id'):item.get('Target') for item in ET.fromstring(native.read('word/_rels/header1.xml.rels'))}
+    embed='{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed'
+    art=json.loads((root/'src/assets/brand-vectors.json').read_text(encoding='utf-8'))
+    pairs=list(hdr.iterfind('.//{*}anchor'))
+    assert len(pairs)==2
+    for part,(side,png,vector) in zip(pairs,[('left','record-brand.png','gold'),('right','record-key.png','seal')]):
+        assert part.find('{*}positionH/{*}align').text==side
+        for tag,expected in [('blip',(root/'src/assets'/png).read_bytes()),('svgBlip',art[vector].encode())]:
+            path=links[part.find('.//{*}'+tag).get(embed)]
+            assert native.read('word/'+path)==expected
+    print('Default notice marks match the two approved PNGs and SVGs by side')
+
 # A two-unit UTF-16 character must produce one CID, an intact ToUnicode
 # mapping and exactly its original Song outline in the embedded font.
 pdf=PdfReader(folder/'extended.pdf',strict=True)

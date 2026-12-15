@@ -10,7 +10,10 @@ import UniformTypeIdentifiers
 // A disposable, native-only path. The web page can supply neither a filename
 // nor an executable. Never open an imported document or a user's active window.
 final class LayoutProof:Sendable {
-    enum Engine:String, Sendable {case word, wps, pdf}
+    enum Engine:String, Sendable {
+        case word, wordCount, wps, pdf
+        var microsoft:Bool {self == .word || self == .wordCount}
+    }
     enum Failure:String,Error {
         case cancelled="已取消本次校验。"
         case cleanup="临时副本未能完全清理，请检查临时目录的权限。"
@@ -20,6 +23,7 @@ final class LayoutProof:Sendable {
         case word="Word 未返回可核对的 PDF。请检查首次启动、自动化权限或文件访问提示。"
         case wps="WPS 转换未完成。请确认本机 WPS 支持命令行导出，或手动选择 PDF。"
         case denied="Word 自动化未获授权。可以在系统设置的隐私与安全性中管理，或改用 PDF。"
+        case permissions="Word 未能完成 PDF 另存。请在 Word 中检查“授予文件访问权限”提示，或改用无需写 PDF 的后台核页。"
         case invalid="无法读取完整页。请使用未加密的标准 PDF 或重新生成当前稿件。"
         case large="单次支持 250 页、50 万个字符、128 MiB 以内的成品。请分段核对。"
         case count="办公软件报告的页数和输出 PDF 不一致，请检查打印布局。"
@@ -64,11 +68,26 @@ final class LayoutProof:Sendable {
     static let limit=128*1024*1024
     let engine:Engine
     let input:URL
+    private let wordOutput:URL?
+    // A new random PDF directory on every run makes Word ask for a new
+    // folder grant on each export. Use one dedicated, user-private location
+    // for PDFs only, never general user directories or the Office container.
+    private static func pdfLocation()throws->URL {
+        let fm=FileManager.default
+        let root=try fm.url(for:.cachesDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
+            .appendingPathComponent("com.xxtx.letter-assistant.WordProof.noindex",isDirectory:true)
+        try fm.createDirectory(at:root,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
+        var info=stat()
+        guard lstat(root.path,&info)==0,info.st_mode & S_IFMT == S_IFDIR,info.st_uid==getuid(),
+              info.st_mode & 0o077 == 0 else {throw Failure.permissions}
+        return root.appendingPathComponent("LA-"+UUID().uuidString+".pdf")
+    }
     private let folder:URL
     private let device:dev_t,inode:ino_t
     init(_ engine:Engine,workingRoot:URL?=nil,activity:Activity=Activity())throws{
         self.engine=engine
         self.activity=activity
+        wordOutput=engine == .word ? try Self.pdfLocation():nil
         let dir=(workingRoot ?? FileManager.default.temporaryDirectory).resolvingSymlinksInPath()
             .appendingPathComponent("letter-proof-"+UUID().uuidString+".noindex",isDirectory:true)
         try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
@@ -80,6 +99,10 @@ final class LayoutProof:Sendable {
     }
     deinit {try? discard()}
     func discard()throws {
+        if let output=wordOutput {
+            // Never recursively delete anything in the persistent directory.
+            guard unlink(output.path)==0 || errno==ENOENT else {throw Failure.cleanup}
+        }
         var info=stat()
         if lstat(folder.path,&info) != 0 {
             if errno==ENOENT {return}
@@ -119,7 +142,8 @@ final class LayoutProof:Sendable {
       set baseName to item 2 of args
       set inputRef to POSIX file ((item 1 of args) & "/" & baseName) as alias
       set originalPath to inputRef as text
-      set outPath to (dirRef as text) & "proof.pdf"
+      set exportPDF to (item 3 of args) is not "-"
+      if exportPDF then set outPath to ((POSIX file (item 3 of args)) as text)
       set marker to (item 1 of args) & "/cancel"
       my checkStop(marker)
       set ours to false
@@ -153,7 +177,13 @@ final class LayoutProof:Sendable {
             my checkStop(marker)
             set n to compute statistics d statistic statistic pages
             my checkStop(marker)
-            save as d file name outPath file format format PDF add to recent files false
+            if exportPDF then
+              try
+                save as d file name outPath file format format PDF add to recent files false
+              on error
+                error "PDF access" number -5000
+              end try
+            end if
             if exists document baseName then
               if ((full name of document baseName) as text) is originalPath then close document baseName saving no
             end if
@@ -185,15 +215,15 @@ final class LayoutProof:Sendable {
         return entry[kSecCodeInfoTeamIdentifier as String] as? String == team
     }
     private func render(_ output:URL)throws->(Int?,String?) {
-        let app=URL(fileURLWithPath:engine == .word ? "/Applications/Microsoft Word.app":"/Applications/wpsoffice.app")
+        let app=URL(fileURLWithPath:engine.microsoft ? "/Applications/Microsoft Word.app":"/Applications/wpsoffice.app")
         let proc=Process()
-        let failure:Failure=engine == .word ? .word:.wps
+        let failure:Failure=engine.microsoft ? .word:.wps
         guard let bundle=Bundle(url:app) else {throw Failure.unavailable}
-        if engine == .word {
+        if engine.microsoft {
             guard bundle.bundleIdentifier=="com.microsoft.Word",
                   Self.signed(app,team:"UBF8T346G9",identifier:"com.microsoft.Word") else {throw Failure.unavailable}
             proc.executableURL=URL(fileURLWithPath:"/usr/bin/osascript")
-            proc.arguments=["-e",Self.script,folder.path,input.lastPathComponent]
+            proc.arguments=["-e",Self.script,folder.path,input.lastPathComponent,wordOutput?.path ?? "-"]
         }else {
             let exe=app.appendingPathComponent("Contents/MacOS/wpscli")
             guard bundle.bundleIdentifier=="com.kingsoft.wpsoffice.mac",
@@ -221,7 +251,7 @@ final class LayoutProof:Sendable {
                 signalled=true
                 // Allow the AppleScript error handler to close its own document.
                 // The WPS helper is our child, never the user's WPS application.
-                if engine == .word {
+                if engine.microsoft {
                     _=FileManager.default.createFile(atPath:folder.appendingPathComponent("cancel").path,contents:Data(),
                                                     attributes:[.posixPermissions:0o600])
                 } else if proc.isRunning {proc.terminate()}
@@ -235,11 +265,12 @@ final class LayoutProof:Sendable {
         try activity.check()
         let report=(try? String(contentsOf:log,encoding:.utf8)) ?? ""
         guard proc.terminationStatus==0 else {
-            if engine == .word && report.contains("-1743"){throw Failure.denied}
+            if engine.microsoft && report.contains("-1743"){throw Failure.denied}
+            if engine == .word && report.contains("-5000"){throw Failure.permissions}
             throw failure
         }
-        let pages=engine == .word ? Int(report.trimmingCharacters(in:.whitespacesAndNewlines)):nil
-        if engine == .word && pages==nil {throw Failure.word}
+        let pages=engine.microsoft ? Int(report.trimmingCharacters(in:.whitespacesAndNewlines)):nil
+        if engine.microsoft && pages==nil {throw Failure.word}
         return (pages,bundle.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String)
     }
     static func extract(_ bytes:Data,activity:Activity?=nil)throws->[Page]{
@@ -325,7 +356,7 @@ final class LayoutProof:Sendable {
     func run(expected:String)throws->Result {
         try activity.check()
         activity.advance(.preparing)
-        let output=engine == .pdf ? input:folder.appendingPathComponent("proof.pdf")
+        let output=engine == .pdf ? input:wordOutput ?? folder.appendingPathComponent("proof.pdf")
         let initial=try Self.bytes(input)
         guard Self.digest(initial)==expected else {throw Failure.changed}
         var count:Int?,version:String?
@@ -336,6 +367,14 @@ final class LayoutProof:Sendable {
             guard Self.digest(try Self.bytes(input))==expected else {throw Failure.changed}
         }
         try activity.check()
+        if engine == .wordCount {
+            guard let count,(1...250).contains(count) else {throw Failure.large}
+            activity.advance(.verifying)
+            let info:[String:Any]=["format":"letter-word-count/v1","engine":"Microsoft Word",
+                "source":"local-statistics","pageCount":count,"inputSHA256":expected,"version":version ?? ""]
+            let json=try JSONSerialization.data(withJSONObject:info,options:[])
+            return Result(report:String(decoding:json,as:UTF8.self),bytes:Data(),generated:false)
+        }
         let data=engine == .pdf ? initial:try Self.bytes(output)
         let pages=try Self.extract(data,activity:activity)
         try activity.check()
@@ -345,7 +384,7 @@ final class LayoutProof:Sendable {
             guard pdfDigest==expected,Self.digest(try Self.bytes(input))==expected else {throw Failure.changed}
         }
         if let count,count != pages.count{throw Failure.count}
-        let label=engine == .word ? "Microsoft Word":engine == .wps ? "WPS":"PDF"
+        let label=engine.microsoft ? "Microsoft Word":engine == .wps ? "WPS":"PDF"
         let result=Report(format:"letter-layout/v1",engine:label,source:engine == .pdf ? "PDFKit":"local-pdf",
                           platform:"macOS",pageCount:pages.count,pages:pages,version:version,
                           inputSHA256:expected,pdfSHA256:pdfDigest,includesText:true)

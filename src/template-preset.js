@@ -106,6 +106,8 @@ const templatePreset=(()=>{
   }
   // A caller can edit several drafts made from the same in-memory template.
   if(d.headers)d.headers=d.headers.slice();
+  if(d.noticeLogos)d.noticeLogos=Object.fromEntries(Object.entries(d.noticeLogos).map(([side,value])=>
+   [side,typeof value==='string'?value:{...value}]));
   if(d.typography)d.typography={...d.typography};
   if(src.marks){
    const get=(d,k)=>k.split('.').reduce((a,b)=>a&&Object.hasOwnProperty.call(a,b)?a[b]:undefined,d);

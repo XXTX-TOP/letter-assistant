@@ -5,6 +5,13 @@ folder=Path(__file__).resolve().parent.parent/'dist/windows-native'
 for file in sorted(folder.glob('*.pdf')):
     with fitz.open(file) as doc:
         assert doc.page_count>0
+        if file.stem=='notice-default':
+            for sheet in doc:
+                images=sorted(sheet.get_image_info(),key=lambda obj:obj['bbox'][0])
+                assert [(i['width'],i['height']) for i in images]==[(836,194),(414,414)]
+                for i in images:
+                    x,y,r,b=i['bbox']
+                    assert y>0 and b<57 and abs((r-x)/(b-y)-i['width']/i['height'])<0.01
         if file.stem=='notice':
             for sheet in doc:
                 images=sorted(sheet.get_image_info(),key=lambda obj:obj['bbox'][0])

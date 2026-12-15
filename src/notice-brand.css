@@ -1,7 +1,7 @@
 #noticeBrand[hidden],#logoSlots[hidden]{display:none!important}
 #noticeBrand{margin:0 0 12px;border-bottom:1px solid var(--line);padding:0 0 8px}
 #noticeBrand>summary{display:flex;align-items:center;gap:8px;font-size:14px}
-#logoChoice{font-size:12px;font-weight:400;color:var(--muted);margin-left:auto;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:60%}
+#logoChoice{font-size:12px;font-weight:400;color:var(--sub);margin-left:auto;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:60%}
 #noticeBrand .logoLine{display:flex;justify-content:space-between;align-items:center;gap:6px}
 #noticeBrand .logoGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 #logoSlots .logoImage{display:flex;align-items:center;justify-content:center;height:62px;padding:9px 12px;margin-bottom:8px;background:#fff;border:1px solid var(--line);border-radius:7px;color:#696970;font-size:12px}

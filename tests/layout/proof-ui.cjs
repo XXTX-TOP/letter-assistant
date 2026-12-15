@@ -48,7 +48,8 @@ const path=require('node:path');
    return p.textContent('#proofState');
   };
   await p.click('#layoutProofButton');
-  assert(await p.isHidden('#proofWord')&&await p.isHidden('#proofWps')&&await p.isHidden('#proofPdf'));
+  assert(await p.isHidden('#proofCount')&&await p.isHidden('#proofWord')&&await p.isHidden('#proofWps')&&await p.isHidden('#proofPdf'));
+  assert(await p.evaluate(()=>document.activeElement===$('proofJson')));
   assert.match(await ui(report),/导入报告.*逐页文字相符/);
   assert(await p.isHidden('#proofSaves'));
   assert.match(await ui({...report,includesText:false}),/没有正文/);
@@ -65,7 +66,9 @@ const path=require('node:path');
    let size,parts=[],engine;
    const token='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
    const pdf=new Blob(['%PDF-1.7\nsynthetic'],{type:'application/pdf'});
+   window.fetches=0;
    window.fetch=async url=>{
+    window.fetches++;
     if(url==='letterfile://local/proof/'+token)return new Response(pdf);
     throw Error('unexpected fetch');
    };
@@ -85,11 +88,27 @@ const path=require('node:path');
     }
     if(arg.op==='release'){window.released.push(arg.id);return true}
     if(arg.op==='cancel'){window.cancels.push(arg.id);return true}
-    if(arg.op==='progress')return {phase:'reading',done:1,total:2};
+    if(arg.op==='progress')return engine==='wordCount'?{phase:'office'}:{phase:'reading',done:1,total:2};
     if(arg.op!=='commit')throw Error('bad command');
     const doc=new Blob(parts);
     if(size!==doc.size)throw Error('length');
     window.commits++;
+    if(engine==='wordCount'){
+     const inputSHA256=await sha(doc),key=window.caseName;
+     const data={format:'letter-word-count/v1',engine:'Microsoft Word',source:'local-statistics',inputSHA256,pageCount:1};
+     const patch={
+      asSeen:{pageCount:$('sheets').querySelectorAll('.paper').length},
+      more:{pageCount:2,version:'stub'},empty:{pageCount:0},excess:{pageCount:251},fraction:{pageCount:1.5},
+      wrongFormat:{format:'letter-layout/v1'},wrongSource:{source:'local-pdf'},wrongEngine:{engine:'WPS'},
+      digest:{inputSHA256:'0'.repeat(64)}
+     };
+     window.receipts.push([engine,size,inputSHA256]);
+     if(key==='hold')await new Promise(done=>window.releaseOffice=done);
+     if(key==='changed')$('body').value+='内容已变动。';
+     const report=JSON.stringify({...data,...patch[key]});
+     if(key==='unexpectedPDF')return {report,token,viewID:'unexpected-view'};
+     return {report};
+    }
     const m=model(),original=proofSnapshot(m).pages[0];
     const sign=m.sign.join(''),text=layoutCheck.clean(original.text);
     const extra=window.caseName==='trial';const pages=extra?[text.slice(0,-sign.length),sign]:[text];
@@ -120,8 +139,36 @@ const path=require('node:path');
   };
   await p.click('#layoutProofButton');
   assert.equal(await p.evaluate(()=>window.begins),0,'opening the panel must not launch Office');
+  assert(await p.evaluate(()=>document.activeElement===$('proofCount')&&$('proofCount').classList.contains('primary')));
+  assert.equal(await p.textContent('#proofCount'),'Word 后台核页');
+  assert.equal(await p.textContent('#proofWord'),'用 Word 校验并生成 PDF');
+  assert.match(await p.textContent('#proofNote'),/授权.*文档窗口.*固定临时目录/);
+  assert.match(await run('ok','proofCount'),/Word 1 页.*预览 1 页.*总页数相同.*未核对.*字体.*落款.*图片/);
+  assert(await p.evaluate(()=>document.activeElement===$('proofMinimize')&&window.fetches===0&&
+   window.receipts[0][0]==='wordCount'&&window.receipts[0][1]>0));
+  const countOnly=async()=>{
+   assert(await p.isHidden('#proofSaves')&&await p.isHidden('#proofTrial')&&await p.isHidden('#proofViewer'));
+   assert(await p.evaluate(()=>['proofSavePdf','proofSaveDoc','proofSaveJson'].every(id=>$(id).hidden)));
+   assert.equal(await p.locator('#proofResult details').count(),0);
+   assert.notEqual(await p.getAttribute('#proofState','data-level'),'good');
+   assert.notEqual(await p.getAttribute('#layoutProofButton','data-state'),'done');
+  };
+  await countOnly();
+  assert.match(await p.textContent('#proofHelp'),/未生成 PDF/);
   assert.match(await run('ok'),/Microsoft Word.*逐页文字相符/);
   assert(await p.isVisible('#proofSaveDoc')&&await p.isVisible('#proofSavePdf'));
+  // Starting a count must drop the previous PDF, including its hidden save actions.
+  const previous=await p.evaluate(()=>({view:'view-'+window.commits,fetches:window.fetches}));
+  assert.match(await run('more','proofCount'),/Word 2 页.*预览 1 页.*总页数不同/);
+  assert.equal(await p.getAttribute('#proofState','data-level'),'warn');
+  assert(await p.evaluate(v=>window.released.includes(v),previous.view));
+  await countOnly();
+  for(const invalid of ['empty','excess','fraction','wrongFormat','wrongSource','wrongEngine','unexpectedPDF']){
+   assert.match(await run(invalid,'proofCount'),/未取得有效的 Word 总页数/);
+   await countOnly();
+  }
+  assert.match(await run('digest','proofCount'),/与本次 Word 副本不对应/);
+  assert(await p.evaluate(n=>window.released.includes('unexpected-view')&&window.fetches===n,previous.fetches));
   assert.match(await run('digest','proofWps'),/报告不一致/);
   assert(await p.isHidden('#proofSavePdf'));
   assert.match(await run('cancel'),/已取消/);
@@ -136,10 +183,11 @@ const path=require('node:path');
   assert.equal(original,await p.evaluate(()=>JSON.stringify(getDraft())));
   // A delayed host can reply after an explicit cancellation or an edit.
   // Its completion cannot move focus or make a now-stale PDF saveable.
-  const hold=async()=>{
+  const hold=async(button='proofWord')=>{
    await p.evaluate(()=>{window.caseName='hold';window.releaseOffice=null});
-   await p.click('#proofWord');
-   await p.waitForFunction(()=>typeof window.releaseOffice==='function'&&$('layoutProofButton').textContent.includes('1/2'));
+   await p.click('#'+button);
+   await p.waitForFunction(text=>typeof window.releaseOffice==='function'&&$('layoutProofButton').textContent.includes(text),
+    button==='proofCount'?'核页':'1/2');
    assert(await p.isHidden('#layoutLab'));
    assert(await p.evaluate(()=>proofCenter.busy&&!proofCenter.active));
    return p.evaluate(()=>({upload:'proof-'+window.begins,view:'view-'+window.commits}));
@@ -197,10 +245,79 @@ const path=require('node:path');
   assert.equal(await p.evaluate(()=>window.cancels.length),3);
   assert.match(await run('changed'),/旧结果已舍弃/);
   assert(await p.isHidden('#proofSaves'));
+  // The statistics route has neither a PDF token nor a view to release.
+  // It still uses the upload's cancellation ID and checks the draft again.
+  const cancelledCount=await hold('proofCount');
+  await p.click('#layoutProofButton');
+  assert(await p.isDisabled('#proofCount'));
+  assert.match(await p.textContent('#proofState'),/统计总页数/);
+  await p.click('#proofCancel');
+  await p.waitForFunction(id=>window.cancels.includes(id),cancelledCount.upload);
+  await release();
+  assert.match(await p.textContent('#proofState'),/已取消/);
+  await countOnly();
+  const editedCount=await hold('proofCount');
+  await p.fill('#body',body);
+  await p.waitForFunction(id=>window.cancels.includes(id),editedCount.upload);
+  await release();
+  assert(await p.evaluate(()=>!proofCenter.active&&document.activeElement===$('body')));
+  await p.click('#layoutProofButton');
+  assert.match(await p.textContent('#proofState'),/旧结果已舍弃/);
+  assert.match(await run('ok','proofCount'),/总页数相同/);
+  await p.click('#proofMinimize');
+  await p.fill('#body',body+'校后改稿。');
+  await p.waitForFunction(()=>$('layoutProofButton').textContent==='稿件已改');
+  await p.click('#layoutProofButton');
+  assert.match(await p.textContent('#proofState'),/旧结果已舍弃/);
+  const switchedCount=await hold('proofCount');
+  assert(await p.evaluate(()=>projectUI.choose('公告')));
+  await p.waitForFunction(id=>window.cancels.includes(id),switchedCount.upload);
+  await release();
+  await p.click('#layoutProofButton');
+  assert.match(await p.textContent('#proofState'),/旧结果已舍弃/);
+  await countOnly();
   await p.click('#proofClose');
   assert.equal(await p.locator('#proofResult').textContent(),'');
   assert(await p.evaluate(()=>document.activeElement===$('layoutProofButton')));
+  // A pending header image must not be omitted from a new proof.
+  const image=await p.evaluate(()=>{
+   const decode=HTMLImageElement.prototype.decode;
+   HTMLImageElement.prototype.decode=async function(){
+    if(this.isConnected||!this.src.startsWith('blob:'))return decode.call(this);
+    HTMLImageElement.prototype.decode=decode;
+    await decode.call(this);
+    await new Promise(done=>window.finishLogo=done);
+   };
+   const canvas=document.createElement('canvas');canvas.width=canvas.height=8;
+   canvas.getContext('2d').fillRect(0,0,8,8);
+   return canvas.toDataURL().split(',')[1];
+  });
+  if(!await p.locator('#noticeBrand').evaluate(el=>el.open))await p.click('#noticeBrand summary');
+  const picker=p.waitForEvent('filechooser');await p.click('#upload-left');
+  await (await picker).setFiles({name:'synthetic.png',mimeType:'image/png',buffer:Buffer.from(image,'base64')});
+  await p.waitForFunction(()=>!!window.finishLogo);
+  const before=await p.evaluate(()=>window.begins);
+  await p.click('#layoutProofButton');
+  assert(await p.isHidden('#layoutLab'));
+  assert.match(await p.textContent('#flash'),/正在处理页眉图片/);
+  assert.equal(await p.evaluate(()=>window.begins),before);
+  await p.evaluate(()=>window.finishLogo());
+  await p.waitForFunction(()=>$('logo-left').value==='custom');
+  await p.click('#layoutProofButton');
+  assert(await p.evaluate(n=>document.activeElement===$('proofCount')&&window.begins===n,before));
+  await p.click('#proofClose');
+  await p.fill('#topicName','合成记录复核');await p.fill('#docIssuer','示例中心');
+  await p.fill('#docBody',Array.from({length:44},(_,i)=>'请核对第'+(i+1)+'处记录。').join('\n'));
+  if(!await p.locator('#projectOptions').evaluate(el=>el.open))await p.click('#projectOptions summary');
+  await p.uncheck('[data-doc=embed]');
+  await p.waitForFunction(()=>$('sheets').querySelectorAll('.paper').length>1);
+  const pages=await p.locator('#sheets .paper').count();
+  await p.click('#layoutProofButton');
+  const multiple=await run('asSeen','proofCount');
+  assert(multiple.includes('Word '+pages+' 页 · 预览 '+pages+' 页 · 总页数相同'));
+  await countOnly();
+  await p.click('#proofClose');
   assert.deepEqual(errors,[]);
-  console.log('Offline proof UI, real DOCX, simulated Office, progress, collapse, cancellation, safe stale replies, editing and restore passed.');
+  console.log('Offline proof UI, real DOCX, simulated Word page count and full Office proof, progress, cancellation, stale replies and pending images passed.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

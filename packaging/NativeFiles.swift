@@ -361,6 +361,7 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
             return try result.get()
         }.value
         try session.activity.check()
+        if session.engine == .wordCount {return ["report":data.report]}
         let viewID=UUID().uuidString
         proofPages=(viewID,data.bytes)
         viewTimeout(viewID)

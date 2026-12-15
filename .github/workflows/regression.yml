@@ -89,6 +89,7 @@ jobs:
           node tests/layout/word-host.cjs chrome
           node tests/layout/word-font-ui.cjs dist/LetterAssistant.html chrome
           node tests/layout/size-ui.cjs dist/LetterAssistant.html chrome
+          node tests/layout/notice-brand.cjs dist/LetterAssistant.html chrome
           NOTICE_PROOF=notice-proof node tests/layout/proof-ui.cjs dist/LetterAssistant.html chrome
           NOTICE_PROOF=notice-proof node tests/template-ui.cjs dist/LetterAssistant.html chrome
           NOTICE_PROOF=notice-proof node tests/template-library.cjs dist/LetterAssistant.html chrome

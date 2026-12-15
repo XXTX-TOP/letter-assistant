@@ -55,10 +55,6 @@ const windowsModel=(()=>{
   projectDocs.validateLogos(doc.noticeLogos);
   for(const value of Object.values(doc.noticeLogos))if(markFor(value)==='custom')__checkNoticeLogo(value.url);
  }
- function checkShare(doc){
-  if(doc.noticeLogos&&Object.values(doc.noticeLogos).some(value=>markFor(value)==='custom'))
-   throw Error('原生版同网协作不能传送自定义页眉图片。请先将两侧换成内置标识或选“不显示”。');
- }
  function fields(){
   userKeys=new Set();
   function field(k,label,rows=1,max=250){
@@ -546,11 +542,10 @@ const windowsModel=(()=>{
   }
   if(op==='print'){draw(strictModel());return ''}
   if(op==='review')return JSON.stringify(dispatchRules.extract(d,strictModel()));
-  if(op==='peerWire'||op==='peerEdit')checkShare(d);
   if(op==='peerWire')return JSON.stringify(peerPresentation.wire(d));
   if(op==='peerEvent'){
    const next=desktopPeerEvent(raw,emit,activeName,available);
-   if(next){checkShare(JSON.parse(next));peerEdits.reset();}
+   if(next)peerEdits.reset();
    return next;
   }
   if(op==='peerEdit'){

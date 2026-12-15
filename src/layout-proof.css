@@ -20,6 +20,10 @@
 #layoutLab button{font-size:13px;padding:0 13px;height:34px;border-radius:8px;white-space:nowrap}
 #layoutLab .proofScroll{padding:18px 21px 20px;overflow:auto;min-height:0;overscroll-behavior:contain}
 #layoutLab .proofControls{margin:11px 0}
+#layoutLab #proofWordActions{margin-bottom:8px}
+#layoutLab #proofWordActions:not([hidden])+.proofControls{margin-top:0}
+#layoutLab #proofCount{font-weight:600}
+#layoutLab #proofNote{margin:0 0 10px}
 #layoutLab .proofBar{border-top:1px solid var(--line);margin:16px 0 0;padding-top:15px;gap:9px}
 #layoutLab :is(.hint,small){font-size:12px;color:var(--sub);line-height:1.65;overflow-wrap:anywhere}
 #layoutLab #proofState{font-weight:600;color:var(--text);background:var(--subtle);border-radius:9px;padding:13px 15px;line-height:1.6;overflow-wrap:anywhere}
@@ -40,3 +44,4 @@
 #layoutLab .proofCanvas{background:var(--desk);padding:12px;border-radius:8px}
 #layoutLab #proofImage{display:block;width:100%;height:auto;box-shadow:0 1px 4px #0002;margin:auto}
 @media screen and (max-width:520px){#layoutLab header{padding:11px 14px}#layoutLab .proofScroll{padding:14px}#layoutLab button{padding-inline:9px}}
+@media screen and (max-width:410px){#layoutLab #proofWordActions button{flex:1 0 auto}}

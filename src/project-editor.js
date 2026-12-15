@@ -523,7 +523,12 @@ projectUI=(()=>{
   const serial=d.request?.serial?d.request.serial.padStart(3,'0'):'';
   return [date,serial,Array.from((title||d.kind).replace(/[\\/:*?"<>|\x00-\x1f]/g,'_')).slice(0,65).join('')].filter(Boolean).join('-');
  }
+ function readyLogos(){
+  if(!active()||!brandEditor.busy)return true;
+  notify('正在处理页眉图片，请稍后再试。');return false;
+ }
  function save(){
+  if(!readyLogos())return;
   try{
    const d=api.normalize(get());
    download(new Blob([JSON.stringify(d)],{type:'application/json'}),nameFor(d)+'.草稿.json');flush();
@@ -532,6 +537,7 @@ projectUI=(()=>{
   }catch(e){say(e)}
  }
  function check(output=false){
+  if(!readyLogos())return null;
   try{
    const {d,m}=api.prepare(get());
    const problems=projectPreview.review(m,projectPreview.render(m));
@@ -543,6 +549,7 @@ projectUI=(()=>{
  }
  $('blankForm').onclick=()=>exportWord(true);
  async function exportWord(empty=false){
+  if(!readyLogos())return;
   const btn=$(empty?'blankForm':'export'),label=btn.innerHTML,version=stamp;
   btn.disabled=true;btn.textContent='正在生成…';
   try{
@@ -596,7 +603,7 @@ projectUI=(()=>{
   const name=document.body.dataset.start||read(lastKey);
   if(name&&items.has(name)&&name!==original)choose(name);else resumeLetter();
  }
- return {get active(){return active()},get kind(){return kind},get stamp(){return stamp},get unwritten(){return unwritten},flush,choose,mayReplace,get,openDraft,receiveEdit,check,fresh,save,exportWord,render:renderDoc,changeStyle:changedDoc,start,parseExternal};
+ return {readyLogos,get active(){return active()},get kind(){return kind},get stamp(){return stamp},get unwritten(){return unwritten},flush,choose,mayReplace,get,openDraft,receiveEdit,check,fresh,save,exportWord,render:renderDoc,changeStyle:changedDoc,start,parseExternal};
 })();
 projectUI.start();
 // A PDF renders the measured sheets, never the editor controls.

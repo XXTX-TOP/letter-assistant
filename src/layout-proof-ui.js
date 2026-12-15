@@ -15,6 +15,11 @@ const proofCenter=(()=>{
   if(el.textContent!==value)el.textContent=value;
  }
  const draft=()=>projectUI.active?projectUI.get():getDraft();
+ function readyForProof(){
+  if(ready()&&projectUI.readyLogos())return true;
+  if(open())status($('flash').textContent,'warn');
+  return false;
+ }
  function stamp(){
   // Never copy photo base64 into another serialization. Exact matches below
   // take the cheap string-identity path on ordinary edits.
@@ -88,6 +93,7 @@ const proofCenter=(()=>{
   current=null;
   $('proofResult').replaceChildren();
   $('proofSaves').hidden=true;
+  $('proofSavePdf').hidden=$('proofSaveDoc').hidden=$('proofSaveJson').hidden=true;
   $('proofTrial').hidden=true;
   $('proofHelp').textContent='';
   $('proofPageInfo').textContent=$('pages').textContent;
@@ -122,8 +128,10 @@ const proofCenter=(()=>{
    '<button type="button" id="proofCancel" hidden>取消校验</button>'+
    '<button type="button" class="link" id="proofClose">关闭</button></header>'+
    '<div class="proofScroll"><div role="status" aria-live="polite" id="proofState"></div>'+
+   '<div class="proofControls" id="proofWordActions" hidden>'+
+    '<button type="button" id="proofCount" class="primary" aria-describedby="proofNote">Word 后台核页</button>'+
+    '<button type="button" id="proofWord" aria-describedby="proofNote">用 Word 校验并生成 PDF</button></div>'+
    '<div class="proofControls">'+
-    '<button type="button" id="proofWord" class="primary">用 Word 校验</button>'+
     '<button type="button" id="proofWps">用 WPS 校验</button>'+
     '<button type="button" id="proofPdf">核对 PDF</button>'+
     '<button type="button" id="proofJson">导入校验报告</button>'+
@@ -140,11 +148,12 @@ const proofCenter=(()=>{
     '<button id="proofSaveJson" type="button">保存含正文报告</button></div>'+
    '<p id="proofHelp" class="hint proofHelp"></p></div>';
   document.body.append(panel);
+  $('proofCount').onclick=()=>run('wordCount');
   $('proofWord').onclick=()=>run('word');
   $('proofWps').onclick=()=>run('wps');
   $('proofPdf').onclick=()=>choose('pdf');
   $('proofJson').onclick=()=>choose('json');
-  $('proofTrial').onclick=()=>run(current.engine,null,current);
+  $('proofTrial').onclick=()=>{if(current?.result?.trial&&!$('proofTrial').hidden)run(current.engine,null,current)};
   $('proofSavePdf').onclick=()=>save('PDF');
   $('proofSaveDoc').onclick=()=>save('Word');
   $('proofSaveJson').onclick=()=>save('JSON');
@@ -181,7 +190,7 @@ const proofCenter=(()=>{
   input.click();
  }
  function show(){
-  if(open()||document.body.classList.contains('reading')||(!retained&&!ready()))return;
+  if(open()||document.body.classList.contains('reading')||(!retained&&!readyForProof()))return;
   if(!panel)init();
   opener=document.activeElement;
   if(retained){
@@ -193,16 +202,16 @@ const proofCenter=(()=>{
   clear();
   lock(false);
   const native=!!bridge();
-  for(const id of ['proofWord','proofWps','proofPdf'])$(id).hidden=!native;
+  for(const id of ['proofWordActions','proofWps','proofPdf'])$(id).hidden=!native;
   $('proofJson').classList.toggle('primary',!native);
   $('proofPageInfo').textContent=$('pages').textContent;
   $('proofNote').textContent=native?
-   '点击 Word 或 WPS 后将用临时副本在后台校验，点底部进度可查看或取消。修改或切换文稿会使结果作废。Word 可能显示窗口或授权提示，WPS 需选择临时目录。也可直接核对已有 PDF 或逐页 JSON。':
+   '点击 Word 或 WPS 后会用临时副本在后台处理，可继续编辑。点底部进度可查看或取消，改稿或换稿会使结果作废。首次运行 Word 可能需要授权，文档窗口可能短暂出现。用 Word 生成 PDF 时，首次可能还需授权固定临时目录。WPS 需选择临时目录。':
    '可使用 Word 或 WPS 排版采集加载项，将当前稿件导出的含正文逐页 JSON 导入核对。此版本不直接启动办公软件。';
-  status('当前为模拟排版预览。请选择实际成品进行核对。');
+  status(native?'推荐先用 Word 后台核页，只比较总页数。需要逐页核对时，请选择“用 Word 校验并生成 PDF”。':'当前为模拟排版预览。请选择实际成品进行核对。');
   if(panel.showModal)panel.showModal();else panel.setAttribute('open','');
   panel.querySelector('.proofScroll').scrollTop=0;
-  $(native?'proofWord':'proofJson').focus();
+  $(native?'proofCount':'proofJson').focus();
  }
  async function pageImage(number,button){
   if(drawing||!current?.viewID||number<1||number>current.result.total)return;
@@ -260,6 +269,19 @@ const proofCenter=(()=>{
   }
   parent.append(el);return el;
  }
+ // A page count is not a comparison of individual pages. Keep only the
+ // revision to invalidate the result, never a document or a save handle.
+ function paintCount(s,expected,actual){
+  clear();current={s,engine:'wordCount'};
+  const same=actual===expected;
+  const summary='Word '+actual+' 页 · 预览 '+expected+' 页 · 总页数'+(same?'相同':'不同');
+  $('proofPageInfo').textContent='仅核对总页数';
+  status(summary+'。未核对每行的文字和字体，也未检查落款和图片。',same?'':'warn');
+  $('proofHelp').textContent=(same?'页数相同仍可能有换行或分页差异。':'')+
+   '本次未生成 PDF。如需逐页检查，请选择“用 Word 校验并生成 PDF”。';
+  badge(same?'页数相同':'页数不同',same?'':'warn',summary+'。仅比较总页数，点此查看详情。');
+  panel.querySelector('.proofScroll').scrollTop=0;
+ }
  function paint(value){
   clear();current=value;
   const {report,result:r,engine,trial,preview}=value,actual=engine==='word'||engine==='wps';
@@ -309,6 +331,7 @@ const proofCenter=(()=>{
   try{return JSON.parse(await file.text())}catch(_){throw Error('无法读取排版报告，请选择加载项导出的 JSON 文件。')}
  }
  function followNative(task,label){
+  const count=task.engine==='wordCount';
   let asking=false;
   task.poll=setInterval(async()=>{
    if(asking||!task.token||task.reason)return;
@@ -317,11 +340,12 @@ const proofCenter=(()=>{
     const reply=await task.wire.postMessage({op:'progress',id:task.token});
     if(job!==task||!task.token||task.reason)return;
     const {phase,done,total}=reply;
-    if(phase==='office')progress(label+' 排版中','正在等待本机 '+label+' 完成排版…');
+    if(phase==='office'&&count)progress('Word 核页中','正在等待本机 Word 统计总页数…');
+    else if(phase==='office')progress(label+' 排版中','正在等待本机 '+label+' 完成排版…');
     else if(phase==='preparing')progress('校验中…','正在核实临时副本…');
-    else if(phase==='verifying')progress('复核中…','正在核对 PDF 和页数…');
+    else if(phase==='verifying')progress('复核中…',count?'正在核实 Word 返回的页数…':'正在核对 PDF 和页数…');
     else if(Number.isInteger(done)&&Number.isInteger(total)&&total>0&&done>=0&&done<=total){
-     if(phase==='reading')progress('第 '+done+'/'+total+' 页','正在读取 PDF 第 '+done+' 页，共 '+total+' 页。');
+     if(phase==='reading'&&!count)progress('第 '+done+'/'+total+' 页','正在读取 PDF 第 '+done+' 页，共 '+total+' 页。');
      if(phase==='upload')progress('传送 '+Math.floor(done*100/total)+'%','正在把本次副本传给本机校验程序…');
     }
    }catch(_){}finally{asking=false}
@@ -330,14 +354,15 @@ const proofCenter=(()=>{
  // Use the same binary stream as a regular save. Only this job can stop
  // its upload or the subsequent Office task. No timers launch either app.
  async function transfer(task,input,engine){
-  const label=engine==='word'?'Word':engine==='wps'?'WPS':'PDF';
+  const count=engine==='wordCount',label=engine==='word'||count?'Word':engine==='wps'?'WPS':'PDF';
   const {s,id,wire}=task;
   const channel={async postMessage(message){
    if(message.op==='cancel')return stopNative(task);
    if(task.reason||!sameVersion(s))throw Error(task.reason||invalidated);
    if(message.op==='commit'){
     check(s,id);
-    progress(label+' 校验中','正在等待本机 '+label+' 完成校验…');
+    if(count)progress('Word 核页中','正在等待本机 Word 统计总页数…');
+    else progress(label+' 校验中','正在等待本机 '+label+' 完成校验…');
    }
    const reply=await wire.postMessage(message);
    if(message.op==='begin'&&reply?.id){
@@ -361,6 +386,18 @@ const proofCenter=(()=>{
   const viewID=response?.viewID;
   try{
    check(s,id);
+   if(engine==='wordCount'){
+    progress('复核中…','正在核实 Word 返回的页数…');
+    let r;
+    try{if(typeof response?.report==='string')r=JSON.parse(response.report)}catch(_){}
+    if(r?.format!=='letter-word-count/v1'||r.engine!=='Microsoft Word'||r.source!=='local-statistics'||
+       (r.version!==undefined&&typeof r.version!=='string')||!Number.isInteger(r.pageCount)||r.pageCount<1||r.pageCount>250||
+       response.token!==undefined||viewID!==undefined)
+     throw Error('未取得有效的 Word 总页数，请重新核页。');
+    if(typeof r.inputSHA256!=='string'||!/^[a-f0-9]{64}$/i.test(r.inputSHA256)||r.inputSHA256.toLowerCase()!==await filing.digest(input))
+     throw Error('页数与本次 Word 副本不对应，请重新核页。');
+    return {pageCount:r.pageCount};
+   }
   progress('复核中…','正在核对成品和校验报告…');
   const report=JSON.parse(response.report);
   if(report.engine!==({word:'Microsoft Word',wps:'WPS',pdf:'PDF'})[engine]||
@@ -381,15 +418,15 @@ const proofCenter=(()=>{
   }catch(e){release(viewID);throw e}
  }
  async function run(engine,file=null,prior=null){
-  if(busy||!open()||!ready())return;
-  const id=++pass,trial=!!prior;
-  job={id,wire:bridge()};retained=true;
+  if(busy||!open()||!readyForProof())return;
+  const id=++pass,trial=!!prior,count=engine==='wordCount';
+  job={id,wire:bridge(),engine};retained=true;
   lock(true);clear();progress('准备中…','正在读取当前稿件的预览…');
   try{
    const s=job.s=prior?.s||stamp();
    check(s,id);watch();
-   const native=engine==='word'||engine==='wps';
-   if(trial&&(!prior.result.trial||prior.trial||!native))throw Error('本次校验不能继续试排。');
+   const native=count||engine==='word'||engine==='wps';
+   if(trial&&(count||!prior.result?.trial||prior.trial||!native))throw Error('本次校验不能继续试排。');
    await songReady;check(s,id);
    if(native&&!await personalFonts.ready(false,draft()))throw Error(cancelled);
    await document.fonts.ready;check(s,id);
@@ -403,8 +440,11 @@ const proofCenter=(()=>{
     const problems=reviewLayout(m);
     if(problems.length)throw Error(problems[0]);
    }
-   const preview=proofSnapshot(m);
-   $('proofPageInfo').textContent='预览 '+preview.pages.length+' 页';
+   // Counting does not need ranges, line coordinates, or font evidence.
+   const preview=count?null:proofSnapshot(m);
+   const expected=count?$('sheets').querySelectorAll('.paper').length:preview.pages.length;
+   if(expected<1||expected>250)throw Error('一次请核对 1 到 250 页。');
+   $('proofPageInfo').textContent='预览 '+expected+' 页';
    if(trial)m={...m,proofCompact:true};
    if(native&&m.embed&&!nativeSong&&!allowFallback){
     if(!confirm('没有加载可嵌入的 SimSun 宋体，使用内置备用宋体 Letter Song 生成本次副本吗？'))throw Error(cancelled);
@@ -418,10 +458,12 @@ const proofCenter=(()=>{
     try{doc=await docx(m)}finally{job.building=false}
    }else progress('校验中…','正在核对所选文件…');
    check(s,id);
+   if(!readyForProof())throw Error($('flash').textContent);
    if(engine==='wps')progress('选择目录','请为 WPS 选择可读写的临时目录。');
    const value=engine==='json'?{report:await readFile(file)}:await nativeResult(engine,doc||file,id,s);
    try{
     check(s,id);
+    if(count){paintCount(s,expected,value.pageCount);watch();return}
     const result=layoutCheck.compare(preview,value.report);
     paint({...value,s,engine,m,doc,preview,result,trial});
     watch();
@@ -439,7 +481,7 @@ const proofCenter=(()=>{
   }finally{job=null;lock(false)}
  }
  async function save(output){
-  if(busy||!current||!open())return;
+  if(busy||!current?.result||!open()||!readyForProof())return;
   const id=pass,{m,doc,pdf,s,result,trial,report}=current;
   lock(true);
   try{

@@ -1,4 +1,5 @@
 #pragma once
+#include "NoticeSettings.hpp"
 // Two solid synthetic marks of identical size expose stale side/viewport caches.
 static notice::Imported colorMark(Gdiplus::Color color){
     Gdiplus::Bitmap bitmap(96,32,PixelFormat32bppARGB);
@@ -40,8 +41,14 @@ static void testNoticeHeader(Engine& engine){
     const auto standard=layout();
     if(standard.pages.size()<2||standard.pages.front().at(0).font!=106||standard.pages.front().at(1).font!=107)
         throw std::runtime_error("Default notice marks");
+    save("notice-default.pdf",paperpdf::Writer().render(standard));
+    const auto original=engine.docx();
+    save("notice-default.docx",{(const char*)original.data(),original.size()});
     engine.call("peerWire");
     TestSurface target;Theme theme;Canvas view;
+    engine.call("logoSettings");
+    for(bool shared:{true,false})if(!notice::Settings{}.checkControls(target.hwnd,engine.commands.at(0),shared))
+        throw std::runtime_error("Unexpected notice dialog controls");
     apply(red.json(),blue.json());
     view.replace(target.hwnd,theme,layout());
     auto before=target.pixels(view);
