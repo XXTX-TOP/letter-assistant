@@ -24,6 +24,9 @@ else:
     raise AssertionError('External connections allowed by the store editor')
 assert '工作联系函助手' in html and 'xxtxtop@gmail.com' in html
 assert 'id="upload-' in html and '自定义页眉标识' in html
+# The two fresh imports (text and DOCX) must inherit the Store font policy.
+importer=html[html.index('const wordLetter='):html.index('const wordReview=')]
+assert importer.count('embed:letterTools.embedDefault') == 2 and 'embed:true' not in importer
 # The only large Base64 data permitted in either script is the pinned subset
 # engine and character coverage data. Neither is an image or font file.
 program=(root/'src/vendor/harfbuzz-subset.wasm').read_bytes()

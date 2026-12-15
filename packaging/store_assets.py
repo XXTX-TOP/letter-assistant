@@ -145,6 +145,14 @@ REPLACEMENTS = {
         "JL-RS-50":"FORM-26", "25-07-01":"____________",
         "本人同意以上的处罚结果，对此无疑义，并将在日后工作中自觉遵守公司的各项管理规定。":"员工意见：________________________________________",
     },
+    # A newly reconstructed draft has no embedded typeface files. Inherit the
+    # same channel setting as a fresh letter. Explicit JSON choices stay intact.
+    'word-letter.js': {
+        "sync:true,embed:true,subject,to,body,blocks:[]":
+            "sync:true,embed:letterTools.embedDefault,subject,to,body,blocks:[]",
+        "level:'普通',embed:true,sync:true,to:'',blocks:[]":
+            "level:'普通',embed:letterTools.embedDefault,sync:true,to:'',blocks:[]",
+    },
     'word-difference.js': {
         '北方物业|金钥匙标识|维保通知底图':'页眉图片|自定义页眉标识',
     },
