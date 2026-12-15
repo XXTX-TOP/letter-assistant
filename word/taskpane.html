@@ -4,26 +4,35 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>文书助手</title>
-<link rel="stylesheet" href="taskpane.css?v=c4c7ac4a177f">
+<link rel="stylesheet" href="taskpane.css?v=a8915444f799">
 <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
-<script defer src="rules.js?v=9c70222d92f7"></script>
-<script defer src="collector.js?v=2ece782dc937"></script>
+<script defer src="rules.js?v=da1255f1d262"></script>
+<script defer src="collector.js?v=77d287a8bfab"></script>
 <script defer src="inspect.js?v=2156e6e4367c"></script>
-<script defer src="editing.js?v=eb9ab0217773"></script>
+<script defer src="editing.js?v=5e0706bd4e30"></script>
 <script defer src="commands.js?v=6e7cff692e7d"></script>
-<script defer src="taskpane.js?v=3b05570a611a"></script>
+<script defer src="taskpane.js?v=effd28a7ad66"></script>
 </head>
 <body>
 <main>
 <div id="workspace" hidden>
  <div id="templatesPanel" hidden>
   <h1>文书模板</h1>
-  <div class="switch"><button id="browse">内置模板</button><button id="importFile">从文件导入</button></div>
+  <div class="switch"><button id="browse">内置模板</button><button id="importFile">从文件导入</button><button id="byAudience">按对象起草</button></div>
+  <div id="audiencePanel" hidden></div>
   <div id="catalog">
    <input type="search" id="search" aria-label="搜索模板" placeholder="搜索模板">
    <select id="kinds" aria-label="选择文书模板" size="7"></select>
    <p id="kindCount"></p>
+   <fieldset id="dailyRows" hidden>
+    <legend>日报明细行数</legend>
+    <label>施工单位及工种<input id="dailyWorkRows" type="number" min="1" max="100" value="3" required></label>
+    <label>加急户<input id="dailyUrgentRows" type="number" min="0" max="100" value="0" required></label>
+    <label>分专业整改<input id="dailyTradeRows" type="number" min="0" max="100" value="0" required></label>
+    <p>加急户和专业填 0 可省略。加急户按房号汇总未整改条数，销户另按全户问题核实。</p>
+   </fieldset>
   </div>
   <div id="importPanel" hidden>
    <input id="file" type="file" accept=".docx,.dotx,.json" hidden>
@@ -82,9 +91,10 @@
 </section>
 <div id="layoutPanel" hidden><h1>排版检查</h1>
 <button id="showInspector" hidden>查看选区参数</button>
+<details id="hostAudit"><summary>发送前检查</summary><div id="auditPanel"></div></details>
 <section>
 <label><input id="include" type="checkbox" disabled> JSON 含正文，供助手逐页核对</label>
-<p>默认只保留长度、段落位置和版式属性。逐页比较还需要 Word 支持读取实际分页。</p>
+<p>默认记录文字长度、位置和版式，常见样式与字体保留原名，其他名称使用编号。勾选含正文后保留原标识。逐页比较还需 Word 支持实际分页。</p>
 <label><input id="pdf" type="checkbox" disabled> 同时获取 Word 生成的 PDF</label>
 <details>
  <summary>原始 XML</summary>

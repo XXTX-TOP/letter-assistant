@@ -7,18 +7,14 @@ globalThis.letterWordPane=(()=>{
  const marked=/^la1-[0-9a-f]{8}-[0-9]{1,3}(?:~[^~]{1,32})?$/;
  const plain=s=>String(s||'').replace(/\r\n?|\v/g,'\n');
  const fieldQuery='items/tag,items/id,items/text,items/title,items/cannotEdit';
- const bodyOf=source=>{
-  const doc=new DOMParser().parseFromString(source,'application/xml');
-  const bodies=doc.getElementsByTagNameNS(w,'body');
-  if(doc.getElementsByTagName('parsererror').length||bodies.length!==1)return null;
-  return bodies[0];
- };
  // Word can return a working URL, a final carriage return, section defaults
  // and several empty paragraphs for an untouched Mac document.
  function checkBlank(value,source){
   if(String(value||'').trim())return '正文中有文字';
-  const {body}=wordSampler.parseParts(source);
+  const {body,settings}=wordSampler.parseParts(source);
   if(!body)return '无法确认文档内容';
+  if(settings&&[...settings.getElementsByTagNameNS(w,'documentProtection')].some(x=>
+   !/^(0|false|off)$/i.test(x.getAttributeNS(w,'enforcement')||'')))return '文档受保护';
   let sections=0;
   for(const n of body.getElementsByTagName('*')){
    const k=n.localName;
@@ -26,7 +22,8 @@ globalThis.letterWordPane=(()=>{
    if(k==='tbl')return '文档中有表格';
    if(/^(?:pict|drawing|object|txbxContent|imagedata|oMath|oMathPara|sym|ink)$/.test(k))return '文档中有图片、公式或对象';
    if(/^(?:headerReference|footerReference)$/.test(k))return '文档中已有页眉或页脚';
-   if(k==='sectPr'&&++sections>1)return '文档中有多个分节';
+   if(k==='sectPr'&&(n.parentNode!==body||++sections>1))return '文档中有多个分节';
+   if(/(?:PrChange|GridChange|RangeStart|RangeEnd)$/.test(k)||k==='numberingChange'||k==='delInstrText'||k==='permEnd')return '文档保留有修改记录或受保护位置';
    if(k==='br'&&['page','column'].includes(n.getAttributeNS(w,'type')))return '文档中有分页或分栏';
    if(k==='bookmarkStart'&&n.getAttributeNS(w,'name')==='_GoBack')continue;
    if(/^(?:fldSimple|fldChar|sdt|instrText|commentRangeStart|commentReference|hyperlink|bookmarkStart|footnoteReference|endnoteReference|del|delText|ins|moveFrom|moveTo|altChunk|customXml|subDoc|permStart|numPr|pBdr|pageBreakBefore)$/.test(k))return '文档中有域、书签、编号、修订或其他受保护内容';
@@ -35,12 +32,13 @@ globalThis.letterWordPane=(()=>{
    if(child.namespaceURI!==w||!/^(?:p|sectPr|bookmarkStart|bookmarkEnd|proofErr)$/.test(child.localName))return '文档包含其他对象';
   return '';
  }
- function onlyText(body){
+ function onlyText(engine,xml,text){
+  const {body,settings}=wordSampler.parseParts(xml);
   if(!body||body.getElementsByTagNameNS(w,'p').length!==1)return false;
   for(const node of body.getElementsByTagName('*')){
    if(node.namespaceURI!==w||/^(?:tbl|sdt|fldSimple|fldChar|instrText|drawing|object|pict|br|cr|tab|sym|ins|del|moveFrom|moveTo|hyperlink|altChunk|bookmarkStart|commentRangeStart|footnoteReference|endnoteReference|permStart|customXml|subDoc)$/.test(node.localName))return false;
   }
-  return true;
+  return engine.originalRangeSafe(body,settings,text,true);
  }
  const error=(s)=>{throw Error(s)};
  function tell(s,failed=false){id('message').textContent=s;id('message').dataset.error=String(failed)}
@@ -78,7 +76,7 @@ globalThis.letterWordPane=(()=>{
   return queue;
  }
  const links=new Set();
- function pending(){return busy||[...links].some(l=>l.pending||l.ime)}
+ function pending(){return !!busy||[...links].some(l=>l.pending||l.ime||l.writing)}
  function wire(input,send,validate){
   const link={pending:false,ime:false,stopped:false,serial:0};
   links.add(link);
@@ -96,7 +94,11 @@ globalThis.letterWordPane=(()=>{
    link.timer=setTimeout(()=>enqueue(async()=>{
     if(link.stopped||link.ime||revision!==link.serial||!links.has(link))return;
     try{
-     const note=await send(input.value);
+     // A later invalid keystroke cancels its own debounce, but cannot
+     // cancel a write already in flight in the Word host.
+     link.writing=true;
+     let note;
+     try{note=await send(input.value)}finally{link.writing=false}
      if(revision===link.serial){
       link.pending=false;
       if(note)tell(note,true);
@@ -146,7 +148,7 @@ globalThis.letterWordPane=(()=>{
    await ctx.sync();
   }).catch(()=>{});
  }
- const originalText=s=>plain(s).replace(/[\u0007\n]+$/,'');
+ const originalText=s=>plain(String(s||'').replace(/[\r\n\u0007]+$/,''));
  async function readOriginals(){
   const engine=await loadEngine();
   const links=new Map();let report;
@@ -159,8 +161,9 @@ globalThis.letterWordPane=(()=>{
    }
    report=engine.originalFields(part.value,text);
    if(closed||pending())return;
-   if(report.fields.length){list.track();originalCollection=list}
-   for(const row of report.fields)for(const target of row.targets){
+   if(!report.fields.length)return;
+   list.track();originalCollection=list;
+   for(const target of [...report.fields.flatMap(row=>row.targets),...report.anchors]){
     if(links.has(target.index))continue;
     const p=list.items[target.index];p.track();
     links.set(target.index,{p,before:target.text});
@@ -182,6 +185,7 @@ globalThis.letterWordPane=(()=>{
   id('fieldCount').textContent=report.fields.length+' 项 · 只改填写位置'+(report.skipped?' · 已跳过复杂内容':'');
   id('documentKind').textContent=report.kind;
   const container=id('fields');
+  const contacts=report.anchors.map(t=>links.get(t.index));
   for(const [i,row] of report.fields.entries()){
    const label=document.createElement('label'),input=document.createElement('textarea');
    input.id=label.htmlFor='original-'+i;label.textContent=row.label;
@@ -189,6 +193,7 @@ globalThis.letterWordPane=(()=>{
     const note=document.createElement('small');note.textContent='联动 '+row.targets.length+' 处';label.appendChild(note);
    }
    const nodes=row.targets.map(t=>links.get(t.index));
+   const context=contacts.filter(n=>!nodes.includes(n));
    input.rows=row.value.length>45?4:row.value.length>22?2:1;input.value=row.value;
    input.maxLength=row.targets.every(t=>t.full)?30000:240;
    container.append(label,input);
@@ -201,11 +206,10 @@ globalThis.letterWordPane=(()=>{
    };
    let old=row.value;
    fieldLinks.push(wire(input,async value=>{
-    if(value===old)return;
     const layout=body?engine.letterBody(value):null;
     const expectedValue=layout?layout.rows.join('\n'):value;
-    if(expectedValue===old)return;
-    await Word.run(nodes.map(n=>n.p),async ctx=>{
+    await Word.run([...nodes,...context].map(n=>n.p),async ctx=>{
+     for(const n of context)n.p.load('text');
      const plans=row.targets.map((target,i)=>{
       const where=nodes[i],p=where.p;
       p.load('text');
@@ -220,16 +224,18 @@ globalThis.letterWordPane=(()=>{
       return {target,range,where,xml,search};
      });
      await ctx.sync();
+     if(context.some(n=>originalText(n.p.text)!==n.before))
+      error('Word 中的房号、主送或项目信息已改变，请重新识别原稿。');
      for(const item of plans){
-      const {where,range,xml,search}=item;
-      const body=wordSampler.parseParts(xml.value).body;
-      if(originalText(where.p.text)!==where.before||!body||
-       [...body.getElementsByTagName('*')].some(n=>/^(?:drawing|pict|object|fldSimple|fldChar|instrText|sdt|del|ins|hyperlink|commentRangeStart|oMath|footnoteReference|endnoteReference)$/.test(n.localName)))
+      const {where,range,xml,search,target}=item;
+      const {body,settings}=wordSampler.parseParts(xml.value);
+      if(originalText(where.p.text)!==where.before||!engine.originalRangeSafe(body,settings,where.block?null:old,target.full))
        error('原稿位置或内容已变动。请先保留输入再重新识别。');
       if(search&&(search.items.length!==1||where.before.split(old).length!==2))error('没有找到唯一的目标文字，未改动原稿。');
       item.hit=search?search.items[0]:range;
       if(originalText(item.hit.text)!==old)error('目标文字已变化，未改动原稿。');
      }
+     if(value===old||expectedValue===old)return;
      for(const item of plans){
       const {where,hit}=item;
       if(layout&&(where.block||value.includes('\n')||old.includes('\n'))){
@@ -261,12 +267,23 @@ globalThis.letterWordPane=(()=>{
  // directly while the pane was open. Check inputs AND results before any
  // write and do not replace the other input or its in-progress IME text.
  async function writeFields(watch,changes){
+  // Keep references to the field states, never a second copy of the initial
+  // values. A prior successful edit may have filled, cleared or relinked one.
+  for(const f of watch){
+   if(f.daily&&f.rows.length!==1)error('日报填写位置重复，请核对原稿后重新识别。');
+   for(const target of f.context||[]){
+    if(!target)error('房号、主送或明细行标识缺失、重复或已锁定，请重新识别。');
+    watch.add(target);
+   }
+  }
   for(const [field,c] of changes){
    c.expected=c.layout?c.layout.rows.join('\n'):c.next;
    const old=field.rows[0].text;
    if(c.expected===old||c.expected+'\n'===old)changes.delete(field);
   }
-  if(!changes.size)return;
+  // Returning to the pane's original value is only a no-op after
+  // confirming that Word still contains the same value at every target.
+  if(!watch.size)return;
   await Word.run(async ctx=>{
    const controls=ctx.document.contentControls;
    const read=async fields=>{
@@ -284,6 +301,7 @@ globalThis.letterWordPane=(()=>{
     if(live.length!==f.rows.length||live.some((c,i)=>mismatch(c,f,i)||c.text!==f.rows[i].text))
      error('Word 里的「'+f.title+'」已改变，已暂停同步。');
    }
+   if(!changes.size)return;
    for(const [f,c] of changes)for(const control of before.get(f).items){
     if(c.layout)control.insertOoxml(c.layout.xml,'Replace');
     else control.insertText(c.next.replace(/\n/g,'\v'),'Replace');
@@ -303,17 +321,20 @@ globalThis.letterWordPane=(()=>{
  // but never change a file merely because it was opened for inspection.
  function dailyChanges(forms,familyFields,title,next,watch){
   const spec=forms.pairs.get(title),changes=new Map();
-  if(!spec)return {changes};
-  for(const key of [spec.total,spec.done,spec.open,spec.rate].filter(Boolean)){
+  const group=spec?null:forms.detailGroup(familyFields);
+  if(group&&!group.complete)error('加急户明细字段缺失、重复或已锁定，请核对原稿后重新识别。');
+  if(!spec&&!group)return {changes};
+  for(const key of group?group.keys:[spec.total,spec.done,spec.open,spec.rate].filter(Boolean)){
    const target=familyFields.get(key);
    if(!target)error('这组日报字段缺失、重复或已锁定，请核对原稿后重新识别。');
    watch.add(target);
   }
-  const result=forms.calculations(title,key=>{
+  const read=key=>{
    const target=familyFields.get(key);
    const v=key===title&&next!=null?next:target.rows[0].text.replace(/\n$/,'');
    return v===target.blank||v==='〔'+key+'〕'?'':v;
-  });
+  };
+  const result=group?group.read(read):forms.calculations(title,read);
   if(result.invalid)error(result.invalid);
   for(const [key,v] of result.updates){
    const target=familyFields.get(key);
@@ -338,11 +359,13 @@ globalThis.letterWordPane=(()=>{
   if(menu.options.length>2)container.prepend(menu);
   function compare(){
    const watch=new Set(),changes=new Map(),alerts=[];
-   for(const spec of new Set(forms.pairs.values())){
-    if(!fields.has(spec.total))continue;
+   const titles=new Set();
+   for(const key of fields.keys())if(forms.pairs.has(key))titles.add(forms.pairs.get(key).total);
+   if(forms.detailGroup(fields))titles.add(null);
+   for(const title of titles){
     try{
-     const diff=dailyChanges(forms,fields,spec.total,null,watch);
-     if(diff.note)alerts.push('「'+spec.total+'」与销项数不符。');
+     const diff=dailyChanges(forms,fields,title,null,watch);
+     if(diff.note)alerts.push('「'+title+'」与销项数不符。');
      for(const [f,n] of diff.changes)changes.set(f,n);
     }catch(e){alerts.push(e.message)}
    }
@@ -381,15 +404,16 @@ globalThis.letterWordPane=(()=>{
   refresh();
   return refresh;
  }
- function loadFields(){
+ const needsDiscard=()=>fieldLinks.some(l=>l.invalid||l.stopped);
+ function loadFields(confirmed=false){
   if(pending())return tell('请等待当前内容同步完成。',true);
-  if(fieldLinks.some(l=>l.invalid))return tell('请先改正或清空标出的输入。',true);
+  if(needsDiscard()&&!confirmed)return tell('有未写入的输入，请先核对或点“重新识别当前文档”。',true);
   if(reading)return;
+  // A confirmation applies only to the values present at the click.
+  const revisions=fieldLinks.map(l=>l.serial);
   reading=true;
   return enqueue(async()=>{
-   fieldDoc=false;
-   id('styleSample').hidden=true;
-   id('documentKind').textContent='正在识别…';
+   if(!fieldLinks.length)id('documentKind').textContent='正在识别…';
    const groups=new Map();let headline='';
    tell('正在识别文档…');
    await Word.run(async ctx=>{
@@ -404,7 +428,12 @@ globalThis.letterWordPane=(()=>{
      groups.get(row.tag).push(row);
     }
    });
-   if(pending())return;
+   if(closed)return;
+   if(pending()||fieldLinks.some((l,i)=>l.serial!==revisions[i])){
+    fieldDoc=fieldLinks.length>0;
+    return tell('识别期间有新输入，已保留填写内容。请核对后再重新识别。',true);
+   }
+   fieldDoc=false;id('styleSample').hidden=true;
    fieldLinks.forEach(l=>l.detach());fieldLinks=[];
    const container=id('fields');container.replaceChildren();
    await releaseOriginals();
@@ -426,6 +455,7 @@ globalThis.letterWordPane=(()=>{
     kinds.set(key,names.has('主题')&&names.has('收文单位')?'工作联系函':engine.kindFor(tags,headline));
    }
    let refreshReport;
+   const editable=[];
    const fieldSets=new Map([...families.keys()].map(key=>[key,new Map()]));
    for(const [tag,rows] of groups){
     const first=rows[0],title=first.title||'填写项';
@@ -437,12 +467,14 @@ globalThis.letterWordPane=(()=>{
     input.placeholder=title;input.maxLength=30000;
     const kind=kinds.get(tag.slice(0,12));
     const daily=kind===engine.forms?.dailyKind;
+    const family=tag.slice(0,12),familyFields=fieldSets.get(family);
     const blank=daily?'____':'〔'+title+'〕';
     const old=first.text,trimmed=old.replace(/\n$/,'');
     input.value=trimmed===blank||trimmed==='〔'+title+'〕'?'':trimmed;
     input.rows=/正文|情况|原因|内容|要求|反馈|安排/.test(title)||input.value.length>24?4:1;
     container.append(label,input);
     if(rows.some(r=>r.text!==old||r.locked||r.title!==first.title)){
+     for(const r of rows)familyFields.set(r.title,null);
      input.readOnly=true;
      const hint=document.createElement('p');
      hint.textContent='同名位置内容不一致或已锁定。请在 Word 中核对后重新读取。';
@@ -450,14 +482,14 @@ globalThis.letterWordPane=(()=>{
     }
     const body=title==='正文'||title==='会议内容'&&kind==='会议纪要';
     const letter=kind==='工作联系函'&&body;
-    const family=tag.slice(0,12),familyFields=fieldSets.get(family);
-    const state={rows,tag,title,input,blank};
+    const state={rows,tag,title,input,blank,daily};
+    editable.push({state,familyFields});
     if(familyFields.has(title))familyFields.set(title,null);
     else familyFields.set(title,state);
     const forms=engine.forms;
     if(daily&&forms.outputs.has(title)){
      input.readOnly=true;input.placeholder='自动计算';
-     input.setAttribute('aria-description','按对应的累计和正式销项自动计算。');
+     input.setAttribute('aria-description',forms.outputs.get(title).detail?'按已填的加急户明细计算。':'按对应的累计和正式销项自动计算。');
      label.append('（自动）');continue;
     }
     const numeric=daily&&forms.numbers.has(title);
@@ -468,11 +500,11 @@ globalThis.letterWordPane=(()=>{
     const send=async value=>{
      const next=(numeric?forms.numeric(title,value):value)||blank;
      const layout=body?engine.bodyLayout(kind,next):null;
-     const spec=daily&&forms.pairs.get(title);
+     const linked=daily&&(forms.pairs.has(title)||forms.detailGroup(familyFields)?.keys.includes(title));
      const changes=new Map([[state,{next,layout}]]);
      const watch=new Set([state]);
      let note='';
-     if(spec){
+     if(linked){
       const diff=dailyChanges(forms,familyFields,title,next,watch);
       note=diff.note;
       for(const [f,n] of diff.changes)changes.set(f,n);
@@ -487,6 +519,15 @@ globalThis.letterWordPane=(()=>{
      input.rows=7;
      input.setAttribute('aria-description','每行一段，首行自动缩进两字，一级标题顶格。');
     }
+   }
+   const identities=new Map();
+   for(const fields of fieldSets.values()){
+    const keys=[...fields.keys()].filter(k=>/^(?:房号|楼栋及房号(?:（选填）)?|房屋编号|主送|收文单位|收文部门|称谓或主送|项目名称|项目及班组|汇报月份|汇报日期)$/.test(k));
+    identities.set(fields,keys.map(k=>fields.get(k)));
+   }
+   for(const {state,familyFields} of editable){
+    const row=state.daily?engine.forms.identities.get(state.title):null;
+    state.context=[...identities.get(familyFields),...(row||[]).map(k=>familyFields.get(k))];
    }
    if(fieldSets.size===1&&[...kinds.values()][0]===engine.forms?.dailyKind)
     refreshReport=dailyTools(engine.forms,[...fieldSets.values()][0],container);
@@ -508,12 +549,13 @@ globalThis.letterWordPane=(()=>{
   connecting=true;id('connect').disabled=true;
   enqueue(async()=>{
    let range,old;
+   const engine=await loadEngine();
    await Word.run(async ctx=>{
     range=ctx.document.getSelection().getRange('Whole');
     range.load('text');const part=range.getOoxml();await ctx.sync();
     old=range.text;
-    if(!old?.trim()||old.length>6000||/[\r\n\v\u0007]/.test(old)||!onlyText(bodyOf(part.value)))
-     error('请在同一段中选择普通文字，避开段落标记、域、控件、图片或表格。');
+    if(!old?.trim()||old.length>6000||/[\r\n\v\u0007]/.test(old)||!onlyText(engine,part.value,old))
+     error('请在同一段中选择格式一致的普通文字，避开修订、受保护内容、域、控件、图片或表格。');
     range.track();await ctx.sync();
    });
    if(closed){
@@ -524,11 +566,11 @@ globalThis.letterWordPane=(()=>{
    box.value=old;
    const live={range};
    live.link=wire(box,async value=>{
-    if(value===old)return;
     await Word.run(live.range,async ctx=>{
      const prev=live.range;
      prev.load('text');const part=prev.getOoxml();await ctx.sync();
-     if(prev.text!==old||!onlyText(bodyOf(part.value)))error('原选区已发生变化，已暂停同步。');
+     if(prev.text!==old||!onlyText(engine,part.value,old))error('原选区内容、格式或编辑权限已改变，已暂停同步。');
+     if(value===old)return;
      const updated=prev.insertText(value,'Replace');updated.track();prev.untrack();updated.load('text');
      await ctx.sync();live.range=updated;
      if(updated.text!==value)error('Word 回读与输入不一致，请核对原选区。');
@@ -554,7 +596,11 @@ globalThis.letterWordPane=(()=>{
   try{
    const engine=await loadEngine();
    if(ticket!==seq)return;
-   const result=await engine.prepare(input,reduce);
+   const daily=input===engine.forms.dailyKind;
+   id('dailyRows').hidden=!daily;
+   const options=daily?{work:id('dailyWorkRows').valueAsNumber,urgent:id('dailyUrgentRows').valueAsNumber,
+    trades:id('dailyTradeRows').valueAsNumber}:undefined;
+   const result=await engine.prepare(input,reduce,options);
    if(ticket!==seq)return;
    ready=result;
    const name=typeof input==='string'?input:input.name.replace(/(?:\.模板)?\.[^.]+$/,'');
@@ -612,11 +658,44 @@ globalThis.letterWordPane=(()=>{
   const choices=catalog.filter(o=>(o.name+' '+o.group).toLowerCase().includes(query));
   id('kinds').replaceChildren(...choices.map(o=>new Option(o.name,o.name)));
   id('kindCount').textContent=choices.length?'共 '+choices.length+' 个模板':'没有匹配的模板。请换个关键词。';
-  if(!choices.length){tell('');return}
+  if(!choices.length){id('dailyRows').hidden=true;tell('');return}
   id('kinds').selectedIndex=0;
   id('kinds').onchange();
  }
+ let issuePane;
+ function audienceVisible(show){
+  id('byAudience').setAttribute('aria-pressed',String(show));
+  id('audiencePanel').hidden=!show;
+  id('dailyRows').hidden=true;
+ }
+ async function audience(){
+  const ticket=++loadCatalog;
+  source=null;reset();audienceVisible(true);
+  id('importPanel').hidden=id('catalog').hidden=true;
+  for(const key of ['browse','importFile'])id(key).setAttribute('aria-pressed','false');
+  tell('正在打开起草工具…');
+  try{
+   const engine=await loadEngine();
+   if(ticket!==loadCatalog)return;
+   if(!issuePane)issuePane=engine.issueEditor(id('audiencePanel'),{
+    action:'生成当前对象草稿',
+    changed(){
+     if(view==='templates'&&!id('audiencePanel').hidden){reset();source=null;tell('')}
+    },
+    prepare:async(d,mode,fresh)=>{
+     const stage=loadCatalog;
+     const file=await engine.issueFile(d);
+     if(!fresh()||stage!==loadCatalog)return;
+     await prepare(file);
+     if(!fresh()||stage!==loadCatalog||source!==file)return;
+     return ready?'已生成'+(mode==='developer'?'联系函':'通知')+'，请核对后打开或另存。':'生成未完成，请检查下方提示。';
+    }
+   });
+   issuePane.refresh();issuePane.focus();
+  }catch(e){if(ticket===loadCatalog)fail(e)}
+ }
  async function browse(quick){
+  audienceVisible(false);
   const ticket=++loadCatalog;
   source=null;reset();
   id('browse').setAttribute('aria-pressed','true');id('importFile').setAttribute('aria-pressed','false');
@@ -631,10 +710,12 @@ globalThis.letterWordPane=(()=>{
    id('kindCount').textContent='共 '+catalog.length+' 个模板';
    if(!id('kinds').value)return filter();
    await prepare(quick);
-   if(ticket===loadCatalog&&source===quick&&ready?.canInsert&&api('1.5'))openTemplate(false);
+   // Let the user choose row counts before inserting a daily report.
+   if(ticket===loadCatalog&&source===quick&&ready?.canInsert&&api('1.5')&&id('dailyRows').hidden)openTemplate(false);
   }catch(e){if(ticket===loadCatalog)fail(e)}
  }
  function fromFile(){
+  audienceVisible(false);
   ++loadCatalog;reset();source=null;
   id('browse').setAttribute('aria-pressed','false');id('importFile').setAttribute('aria-pressed','true');
   id('importPanel').hidden=false;id('catalog').hidden=true;
@@ -648,6 +729,28 @@ globalThis.letterWordPane=(()=>{
   if(mode==='edit'&&!unsent())fieldDoc=false;
   switchTo(mode);
  }
+ let auditView,auditNumber=0;
+ function forgetAudit(){
+  auditNumber++;auditView?.reset();auditView=null;
+  id('auditPanel').replaceChildren();
+ }
+ async function toggleAudit(){
+  forgetAudit();
+  if(!id('hostAudit').open||view!=='layout')return;
+  const root=id('auditPanel'),request=auditNumber;
+  root.textContent='正在准备检查工具…';
+  try{
+   const engine=await loadEngine();
+   if(request!==auditNumber||!id('hostAudit').open||view!=='layout')return;
+   const current=wordSampler.canReadDocx(Office)?cancelled=>wordSampler.docx(Office,cancelled):null;
+   auditView=engine.auditView(root,{current,waiting:()=>unsent()||reading||connecting});
+   if(!current){
+    const note=document.createElement('p');
+    note.textContent='当前 Word 未提供完整副本读取，可先另存 DOCX 后选择文件。';
+    root.prepend(note);
+   }
+  }catch(_){if(request===auditNumber)root.textContent='检查工具未载入，请关闭本节并重新打开。'}
+ }
  function switchTo(mode){
   const quick=mode.startsWith('new:')?mode.slice(4):'';
   const action=mode==='import'||quick?'templates':mode;
@@ -655,6 +758,7 @@ globalThis.letterWordPane=(()=>{
   if(view!==key){
    ++loadCatalog;
    if(view==='templates'){reset();source=null;id('file').value=''}
+   if(view==='layout'){id('hostAudit').open=false;forgetAudit()}
    tell('');
   }
   view=key;
@@ -728,29 +832,48 @@ globalThis.letterWordPane=(()=>{
   id('release').textContent=window.letterVersion||'';
   id('showInspector').hidden=!window.letterInspector;
   id('showInspector').onclick=()=>open('inspect');
+  id('hostAudit').ontoggle=toggleAudit;
   let discard=false;
   const reload=id('reloadFields');
   const cancelDiscard=()=>{discard=false;reload.textContent='重新识别当前文档'};
   id('fields').addEventListener('input',cancelDiscard);
   reload.onclick=()=>{
-   if(!discard&&fieldLinks.some(l=>l.stopped)){
+   if(!discard&&needsDiscard()){
     discard=true;reload.textContent='已保留输入，确认重新识别';
     tell('存在尚未写入 Word 的内容。请先复制需要保留的输入。再点一次会按 Word 当前内容重新读取。',true);
     return;
    }
-   cancelDiscard();loadFields();
+   const confirmed=discard;cancelDiscard();loadFields(confirmed);
   };
   id('connect').onclick=connect;
-  id('disconnect').onclick=()=>{if(!pending())enqueue(async()=>{await disconnect();tell('已停止同步。')});else tell('请等待当前输入同步完成。')};
-  id('browse').onclick=()=>browse();id('importFile').onclick=fromFile;
+  const stop=id('disconnect');
+  let discardSelection=false;
+  const cancelStop=()=>{discardSelection=false;stop.textContent='停止同步'};
+  id('selected').addEventListener('input',cancelStop);
+  stop.onclick=()=>{
+   if(!connected)return;
+   if(pending())return tell('请等待当前输入同步完成。');
+   const {link}=connected,revision=link.serial;
+   if(!discardSelection&&(link.invalid||link.stopped)){
+    discardSelection=true;stop.textContent='确认放弃未写入的选区内容';
+    return tell('选区内容尚未写入 Word。请先复制需要保留的输入，再点一次停止同步。',true);
+   }
+   cancelStop();
+   enqueue(async()=>{
+    if(connected?.link!==link||pending()||link.serial!==revision)return;
+    await disconnect();tell('已停止同步。');
+   });
+  };
+  id('browse').onclick=()=>browse();id('importFile').onclick=fromFile;id('byAudience').onclick=audience;
   id('choose').onclick=()=>{id('file').value='';id('file').click()};
   id('file').onchange=()=>{
-   const f=id('file').files[0];if(!f)return;
+   const f=id('file').files[0];if(!f||view!=='templates'||id('importPanel').hidden)return;
    id('filename').textContent=f.name;prepare(f);
   };
   id('reduce').onclick=()=>prepare(source,true);
   id('insert').onclick=()=>openTemplate(false);id('create').onclick=()=>openTemplate(true);
   id('kinds').onchange=()=>prepare(id('kinds').value);
+  id('dailyRows').oninput=()=>prepare(id('kinds').value);
   let searchTimer;
   id('search').oninput=()=>{
    clearTimeout(searchTimer);reset();
@@ -759,7 +882,7 @@ globalThis.letterWordPane=(()=>{
   };
   window.addEventListener('pagehide',()=>{
    window.letterInspector?.setVisible(false);
-   closed=true;reset();++loadCatalog;clearTimeout(searchTimer);
+   closed=true;reset();forgetAudit();++loadCatalog;clearTimeout(searchTimer);
    for(const link of links)link.detach();
    disconnect();releaseOriginals();
   });
@@ -778,5 +901,6 @@ globalThis.letterWordPane=(()=>{
    }).catch(()=>{});
   }
  }
- return {mount,open,checkBlank};
+ const syncState=()=>({pending:pending()||reading,unsent:unsent()});
+ return {mount,open,checkBlank,syncState};
 })();

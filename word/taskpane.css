@@ -47,3 +47,71 @@ summary,a{color:var(--accent);cursor:pointer}summary{margin:9px 0}a{display:bloc
 #inspectPanel dd{margin:0;text-align:right}
 #inspectPanel h2{border-top:1px solid var(--line);padding-top:10px}
 #inspectXML{font-family:ui-monospace,monospace;font-size:11px;line-height:1.55;white-space:pre-wrap;overflow:auto;max-height:270px;background:var(--soft);padding:8px}
+
+#dailyRows{margin:10px 0;border:1px solid var(--line);border-radius:4px;padding:4px 10px;min-width:0}
+#dailyRows legend{font-weight:600}
+#dailyRows label{justify-content:space-between;align-items:center;margin:4px 0}
+#dailyRows input{width:6em;min-width:0;font-variant-numeric:tabular-nums}
+
+#issueWindow{width:min(680px,94vw);max-height:90vh}
+#issueClose{float:right;margin-left:12px}
+.issueForm{--issue-accent:var(--accent,var(--wine));--issue-dim:var(--sub,var(--quiet));font-size:13px;line-height:1.55}
+.issueForm [hidden]{display:none!important}
+.issueBar,.issueSubmit{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.issueBar strong{font-size:15px}
+.issueBar button,.issueSubmit button{width:auto;font-size:13px;padding:5px 10px;min-height:32px}
+.issueModes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:16px 0 7px;gap:2px;background:var(--soft);padding:3px;border-radius:7px}
+.issueModes button{min-height:32px;padding:4px 2px;line-height:1.4;font-size:13px;height:auto;border:1px solid transparent;margin:0;background:transparent;min-width:0}
+.issueModes button[aria-pressed=true]{background:var(--bg,var(--pane));color:var(--issue-accent);border-color:var(--line);font-weight:600;box-shadow:0 1px 3px #0001}
+.issueCommon,.issueFields{display:grid;gap:9px;margin:10px 0 14px}
+#issueWindow .issueCommon{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(145px,auto)}
+#issueWindow .issueFields{grid-template-columns:repeat(2,minmax(0,1fr))}
+.issueField{display:flex;align-items:stretch;gap:4px;flex-direction:column;margin:0;min-width:0;font-size:13px;font-weight:500}
+.issueField.long{grid-column:1/-1}
+.issueField input,.issueField textarea{font:inherit;font-weight:400;min-width:0;width:100%;line-height:1.55;padding:6px 8px;min-height:34px;box-sizing:border-box}
+.issueField input[readonly]{background:var(--soft);color:var(--issue-dim)}
+.issueField textarea{height:auto;min-height:72px;resize:vertical}
+.issuePreview{padding:12px 14px;border:1px solid var(--line);border-radius:6px;white-space:pre-wrap;line-height:1.75;font-size:14px;overflow-wrap:anywhere;max-height:min(250px,40vh);overflow:auto}
+.issueHelp,.issueTip,.issueStatus{font-size:12px;color:var(--issue-dim);margin:6px 0;overflow-wrap:anywhere}
+.issueStatus{color:var(--issue-accent);flex:1 1 145px}
+.issueSubmit{border-top:1px solid var(--line);padding-top:10px;margin-top:12px}
+.issueForm :focus-visible{outline:2px solid var(--issue-accent);outline-offset:1px}
+#templatesPanel .switch{display:grid;grid-template-columns:1fr 1.15fr 1fr;margin-bottom:10px}
+#templatesPanel .switch button{min-width:0;padding-inline:2px}
+#templatesPanel #importFile{border-radius:0}
+#templatesPanel .switch button:only-child{border-radius:4px}
+#templatesPanel .issueSubmit button{width:100%}
+@media(max-width:590px){
+ #issueWindow .issueCommon,#issueWindow .issueFields{grid-template-columns:minmax(0,1fr)}
+ .issueSubmit{gap:4px}
+}
+
+.wordAudit{--audit-accent:var(--accent,var(--wine));--audit-note:var(--sub,var(--quiet));--audit-paper:var(--bg,var(--pane));color:inherit;font-size:13px;line-height:1.55;overflow-wrap:anywhere;min-width:0}
+.wordAudit [hidden]{display:none!important}
+.wordAudit .auditTools{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:10px 0}
+.wordAudit label.auditLabel{display:flex;align-items:center;gap:8px;min-width:0;margin:10px 0;font-size:13px;flex-wrap:wrap}
+.wordAudit .auditTools button,.wordAudit .auditBlock button,.wordAudit .auditSave,.wordAudit .auditTools input,.wordAudit select{font:inherit;min-height:32px;line-height:1.45;height:auto;padding:5px 9px;margin:0;width:auto}
+.wordAudit .auditTools button{flex:1 1 auto}
+.wordAudit .auditTools input{min-width:46px;width:5em}
+.wordAudit select{min-width:120px;flex:1 1 150px;max-width:100%;margin:0}
+.wordAudit :focus-visible{outline:2px solid var(--audit-accent);outline-offset:2px}
+.wordAudit .auditHint,.wordAudit .auditStatus{font-size:12px;margin:5px 0 10px;font-weight:400;color:var(--audit-note)}
+.wordAudit .auditStatus:empty{display:none}
+.wordAudit .auditState,.wordAudit .auditCompare{background:var(--soft);border-left:3px solid var(--audit-accent);padding:8px 10px;font-size:14px;display:block;margin:12px 0 6px;color:inherit}
+.wordAudit .auditDelta .auditCompare:is([data-state=changed],[data-state=partial]),.wordAudit .auditState[data-state=review],.wordAudit .auditState[data-state=partial]{border-color:#ca843b}
+.wordAudit .auditBlock{border:0;border-top:1px solid var(--line);padding:0;margin:0;min-width:0}
+.wordAudit .auditBlock summary{color:inherit;display:list-item;cursor:pointer;min-height:34px;padding:9px 0;font-size:13px;font-weight:600;list-style:revert}
+.wordAudit .auditBlock summary::after{display:none}
+.wordAudit .auditBlock .auditBlock{border-left:2px solid var(--line);padding-left:9px}
+.wordAudit .auditBlock[open]{padding-bottom:8px}
+.wordAudit .auditList{display:grid;grid-template-columns:minmax(74px,32%) minmax(0,1fr);margin:5px 0 12px;gap:5px 10px;font-size:12px;line-height:1.55}
+.wordAudit .auditList dt{color:var(--audit-note)}
+.wordAudit .auditList dd{margin:0;min-width:0;font-variant-numeric:tabular-nums;white-space:normal}
+.wordAudit .auditBar{display:grid;grid-template-columns:1fr;gap:5px;margin-top:8px}
+.wordAudit .auditBar .auditHint{margin:0 0 5px}
+.wordAudit progress{width:100%;height:7px;accent-color:var(--audit-accent)}
+.wordAudit .auditSave{display:inline-block;color:var(--audit-accent);margin-top:10px;text-decoration:underline;text-underline-offset:3px;border:0;padding-left:0;background:transparent}
+#wordAuditWindow{width:min(590px,94vw);max-height:88vh;overflow:auto}
+#sourceAudit{font-size:12px;padding:3px 0}
+#hostAudit{border-block:1px solid var(--line);margin:8px 0;padding-block:5px}
+#hostAudit>summary{padding:6px 0;color:var(--accent);font-weight:600;cursor:pointer}
