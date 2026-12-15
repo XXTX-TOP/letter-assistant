@@ -7,7 +7,7 @@ SRC = Path(__file__).resolve().parents[1] / "src"
 FILES = """
 layout font-library marks letter rectification maintenance request daily contract-text contract contract-print
 resident interview assessment forms forms-layout catalog project project-docx docx
-vendor/inflate word-archive word-style word-font-report word-forms word-source word-template template-preset word-review
+vendor/inflate word-archive word-provenance word-style word-font-report word-forms word-source word-template template-preset issue-drafts issue-editor word-review
 """.split()
 IMAGES = {
     "logo": "logo.jpg", "request": "assets/request-brand.jpg", "record": "assets/record-brand.png",

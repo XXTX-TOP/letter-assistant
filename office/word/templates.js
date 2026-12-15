@@ -258,5 +258,11 @@ globalThis.letterWordTemplates=(()=>{
   });
   return {attrs,styleSample:wordReview.styleSample};
  }
- return {catalog,prepare,material,limit,letterBody,bodyLayout,originalFields,kindFor,selectionStyles,forms:letterFormBindings};
+ // Keep completed text as ordinary editable paragraphs. The original-document
+ // recognizer can then bind all content, even with no serial number yet.
+ async function issueFile(d){
+  const model=d.version===1?letterTools.letterModel(d):p.model(d);
+  return asFile(await createWord({...model,embed:false}),templatePreset.kind(d)+'.docx');
+ }
+ return {issueEditor,issueFile,provenance:wordProvenance,catalog,prepare,material,limit,letterBody,bodyLayout,originalFields,kindFor,selectionStyles,forms:letterFormBindings};
 })();

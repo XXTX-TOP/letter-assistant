@@ -637,7 +637,40 @@ globalThis.letterWordPane=(()=>{
   id('kinds').selectedIndex=0;
   id('kinds').onchange();
  }
+ let issuePane;
+ function audienceVisible(show){
+  id('byAudience').setAttribute('aria-pressed',String(show));
+  id('audiencePanel').hidden=!show;
+  id('dailyRows').hidden=true;
+ }
+ async function audience(){
+  const ticket=++loadCatalog;
+  source=null;reset();audienceVisible(true);
+  id('importPanel').hidden=id('catalog').hidden=true;
+  for(const key of ['browse','importFile'])id(key).setAttribute('aria-pressed','false');
+  tell('正在打开起草工具…');
+  try{
+   const engine=await loadEngine();
+   if(ticket!==loadCatalog)return;
+   if(!issuePane)issuePane=engine.issueEditor(id('audiencePanel'),{
+    action:'生成当前对象草稿',
+    changed(){
+     if(view==='templates'&&!id('audiencePanel').hidden){reset();source=null;tell('')}
+    },
+    prepare:async(d,mode,fresh)=>{
+     const stage=loadCatalog;
+     const file=await engine.issueFile(d);
+     if(!fresh()||stage!==loadCatalog)return;
+     await prepare(file);
+     if(!fresh()||stage!==loadCatalog||source!==file)return;
+     return ready?'已生成'+(mode==='developer'?'联系函':'通知')+'，请核对后打开或另存。':'生成未完成，请检查下方提示。';
+    }
+   });
+   issuePane.refresh();issuePane.focus();
+  }catch(e){if(ticket===loadCatalog)fail(e)}
+ }
  async function browse(quick){
+  audienceVisible(false);
   const ticket=++loadCatalog;
   source=null;reset();
   id('browse').setAttribute('aria-pressed','true');id('importFile').setAttribute('aria-pressed','false');
@@ -657,6 +690,7 @@ globalThis.letterWordPane=(()=>{
   }catch(e){if(ticket===loadCatalog)fail(e)}
  }
  function fromFile(){
+  audienceVisible(false);
   ++loadCatalog;reset();source=null;
   id('browse').setAttribute('aria-pressed','false');id('importFile').setAttribute('aria-pressed','true');
   id('importPanel').hidden=false;id('catalog').hidden=true;
@@ -781,10 +815,10 @@ globalThis.letterWordPane=(()=>{
     await disconnect();tell('已停止同步。');
    });
   };
-  id('browse').onclick=()=>browse();id('importFile').onclick=fromFile;
+  id('browse').onclick=()=>browse();id('importFile').onclick=fromFile;id('byAudience').onclick=audience;
   id('choose').onclick=()=>{id('file').value='';id('file').click()};
   id('file').onchange=()=>{
-   const f=id('file').files[0];if(!f)return;
+   const f=id('file').files[0];if(!f||view!=='templates'||id('importPanel').hidden)return;
    id('filename').textContent=f.name;prepare(f);
   };
   id('reduce').onclick=()=>prepare(source,true);

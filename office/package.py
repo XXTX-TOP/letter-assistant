@@ -83,6 +83,7 @@ def contents(origin):
         scripts = re.findall(r'<script (?:defer )?src="([^"]+)">', html)
         allowed = ['rules.js', 'collector.js', 'taskpane.js']
         if host == 'word':
+            data['word/taskpane.css'] += b'\n' + (ROOT / 'src/issue.css').read_bytes()
             allowed.insert(0, 'https://appsforoffice.microsoft.com/lib/1/hosted/office.js')
             allowed[-1:-1] = ['inspect.js', 'editing.js', 'commands.js']
             require(re.findall(r'<script (?:defer )?src="([^"]+)">', data['word/commands.html'].decode()) ==
