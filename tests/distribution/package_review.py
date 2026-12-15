@@ -99,6 +99,12 @@ def compressed_font(path, allow_ofl):
     raise ValueError("Unknown packed font resource")
 
 
+def embedded_references():
+    mask = json.loads(read_file(ROOT / "src/extra.json"))["masks"]
+    return {digest(base64.b64decode(mask, validate=True)): "coverage-mask",
+             sha(ROOT / "src/vendor/harfbuzz-subset.wasm"): "subset-module"}
+
+
 def embedded_objects(data, known, allow_ofl):
     """Find large encoded objects even without a data URI or expected filename."""
     result = []
@@ -184,9 +190,7 @@ def review(args):
 
     refs = references(args.reference)
     terms = read_terms(args.terms)
-    mask = json.loads(read_file(ROOT / "src/extra.json"))["masks"]
-    known = {digest(base64.b64decode(mask, validate=True)): "coverage-mask",
-             sha(ROOT / "src/vendor/harfbuzz-subset.wasm"): "subset-module"}
+    known = embedded_references()
     blocks = []
     entries = {}
     notices = []
