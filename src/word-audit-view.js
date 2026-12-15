@@ -24,7 +24,7 @@ function wordAuditView(root,{current,caption,save,waiting}={}){
  for(const [key,name] of Object.entries(api.names))profile.add(new Option('联系函 · '+name,key));
  profile.setAttribute('aria-label','对照版式');
  label.append(profile);
- upload.type='file';upload.accept='.docx';upload.hidden=true;
+ upload.className='auditInput';upload.type='file';upload.accept='.docx';upload.hidden=true;
  status.setAttribute('role','status');
  inspect.hidden=!current;
  fields.append(inspect,choose,clear,upload);
@@ -96,6 +96,38 @@ function wordAuditView(root,{current,caption,save,waiting}={}){
   jump.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();go.click()}};
   render(0);
  }
+ function difference(result){
+  const job=seq,box=block('与原稿对比 · 文字和附图');
+  const pick=button('选择原稿 DOCX','auditBaseline'),file=el('input'),report=el('div','','auditDelta');
+  file.type='file';file.accept='.docx';file.hidden=true;file.className='auditOriginal';
+  file.setAttribute('aria-label','原稿 DOCX');
+  report.setAttribute('role','status');
+  const cancelled=()=>seq!==job;
+  pick.onclick=()=>{file.value='';file.click()};
+  file.onchange=async()=>{
+   const prior=file.files[0];file.value='';
+   if(!prior||cancelled()||pick.disabled)return;
+   pick.disabled=true;report.textContent='正在本机比对原稿…';
+   try{
+    const d=await api.compareOriginal(result,prior,cancelled);
+    if(cancelled())return;
+    const title=d.changes?'发现 '+d.changes+' 项变化':d.warnings.length?'已比对部分未见变化，仍有待核内容':'已比对部分未见变化';
+    const head=el('strong',title,'auditCompare');
+    head.dataset.state=d.changes?'changed':d.warnings.length?'partial':'compared';
+    report.replaceChildren(head,hint('左侧为原稿，右侧为本次检查的副本。段号包含表格内段落。'),
+     pairs([['段落','paragraphs'],['正文标识','logos'],['内嵌附图','pictures'],['图组','groups'],['相邻图注','captions']]
+      .map(([title,key])=>[title,d.before[key]+' → '+d.after[key]])));
+    if(d.rows.length)report.append(pairs(d.rows));
+    if(d.changes>d.rows.length)report.append(hint('只列出前 '+d.rows.length+' 项。'));
+    for(const message of d.warnings)report.append(hint(message));
+    report.append(hint('按位置比较正文文字、换行、PNG 和 JPEG 原始字节、显示尺寸及可识别的相邻图注。增删可能引起后续位置变化。请另核样式、分页、页眉页脚与实际图像。'));
+   }catch{
+    if(!cancelled())report.textContent='无法完成比对。请确认两份文件均为 64 MiB 以内的普通 DOCX，正文不超过 12000 段、300 处图形。';
+   }finally{if(!cancelled())pick.disabled=false}
+  };
+  box.append(hint('先检查修改稿，再选一份原稿。若修改稿有更新，请重新检查。比对结果仅在本次窗口显示。'),pick,file,report);
+  return box;
+ }
  let seq=0,url=null;
  function show(result,origin){
   const {evidence,notes,sections,first}=result;
@@ -115,7 +147,7 @@ function wordAuditView(root,{current,caption,save,waiting}={}){
   const detail=block('检查范围 · '+evidence.checked+' 个结构部件');
   detail.append(pairs(Object.entries(api.label).map(([k,label])=>[label,counts[k]||'未检出'])));
   detail.append(hint('修订按标记计，隐藏按声明计，文件和引用分开计。未检查正文语义、照片内容、历史版本或作者属性。检查不完整时，未检出不代表不存在。'));
-  out.append(hint('请人工复核收件方、项目、房号和附图。此结果不能代替签发或审批。'),detail);
+  out.append(hint('请人工复核收件方、项目、房号和附图。此结果不能代替签发或审批。'),difference(result),detail);
   const weight=block('文件体积 · '+bytes(size.total));
   const heavy=size.groups[0];
   for(const g of size.groups.filter(x=>x.count)){

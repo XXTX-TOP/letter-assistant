@@ -188,7 +188,27 @@ const wordArchive=(()=>{
    budget-=item.len;seen.add(path);
    return parseXML(xmlString(read(path,limit)));
   }
-  return {entries:entries.map(({name,len,packed})=>({name,len,packed})),size:file.size,xml};
+  // Binary data is never returned. Only hash local raster assets on explicit
+  // version comparison. Keep independent byte limits for XML and media.
+  const hashed=new Map();
+  let remaining=48*MB;
+  async function raster(path){
+   if(hashed.has(path))return hashed.get(path);
+   const entry=members.get(path);
+   ensure(/^word\/media\/[^/]+\.(?:jpe?g|png)$/i.test(path)&&entry&&entry.len>8&&entry.len<=remaining&&
+    entry.len<=16*MB&&hashed.size<200&&globalThis.crypto?.subtle);
+   remaining-=entry.len;
+   const result=(async()=>{
+    const data=read(path,16*MB);
+    ensure(/\.png$/i.test(path)?[137,80,78,71,13,10,26,10].every((v,i)=>data[i]===v):
+     data[0]===255&&data[1]===216&&data[2]===255);
+    const sum=await crypto.subtle.digest('SHA-256',data);
+    return Array.from(new Uint8Array(sum),b=>b.toString(16).padStart(2,'0')).join('');
+   })();
+   hashed.set(path,result);
+   return result;
+  }
+  return {entries:entries.map(({name,len,packed})=>({name,len,packed})),size:file.size,xml,raster};
  }
  async function open(file,{snapshot=false}={}){
   const template=/\.dotx$/i.test(file.name);

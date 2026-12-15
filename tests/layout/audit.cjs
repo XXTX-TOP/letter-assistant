@@ -83,7 +83,7 @@ module.exports=async function(page,browser,command){
  assert.deepEqual(await page.evaluate(()=>[mock.reads,mock.closes]),[2,2]);
  await page.selectOption('#auditPanel select','november');
  assert.match(await page.innerText('#auditPanel .auditCompare'),/纸张和边距一致/);
- await page.setInputFiles('#auditPanel input[type=file]',choice('partial'));
+ await page.setInputFiles('#auditPanel .auditInput',choice('partial'));
  await page.waitForSelector('#auditPanel .auditState[data-state="partial"]');
  await page.click('#hostAudit>summary');
  await page.waitForFunction(()=>!document.querySelector('#auditPanel').childElementCount);
@@ -101,7 +101,7 @@ module.exports=async function(page,browser,command){
   fs.writeFileSync(file,html);
   assert.doesNotMatch(html.toString(),/office\.js|fetch\(|getFileAsync|XMLHttpRequest|localStorage|indexedDB|\.postMessage\(|sendBeacon|WebSocket/);
   await offline.goto(require('node:url').pathToFileURL(file).href);
-  const upload=k=>offline.setInputFiles('input[type=file]',choice(k));
+  const upload=k=>offline.setInputFiles('.auditInput',choice(k));
   await upload('review');await offline.waitForSelector('.auditState[data-state="review"]');
   assert.equal(await offline.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   const [d]=await Promise.all([offline.waitForEvent('download'),offline.click('.auditSave')]);
@@ -111,6 +111,23 @@ module.exports=async function(page,browser,command){
   await offline.locator('summary').filter({hasText:'段落与样式来源'}).click();
   await offline.getByRole('button',{name:'下一组'}).click();
   assert.match(await offline.innerText('.auditResults'),/第 17–/);
+  await upload('pair-same');
+  await offline.waitForSelector('.auditState[data-state="no_listed_markers"]');
+  const compare=async state=>{
+   await offline.getByText('与原稿对比 · 文字和附图',{exact:true}).click();
+   await offline.setInputFiles('.auditOriginal',choice('pair-before'));
+   await offline.waitForSelector('.auditDelta [data-state="'+state+'"]');
+   const msg=await offline.innerText('.auditDelta');
+   assert.doesNotMatch(msg,/private-|[0-9a-f]{64}/);
+   return msg;
+  };
+  assert.match(await compare('compared'),/已比对部分未见变化/);
+  assert.equal(await offline.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await upload('pair-swap');
+  await offline.waitForSelector('.auditState[data-state="no_listed_markers"]');
+  const delta=await compare('changed');
+  assert.equal((delta.match(/图片内容或顺序变化/g)||[]).length,2);
+  assert.match(delta,/图注文字或可识别状态变化/);
   await offline.click('.auditClear');
   assert.equal(await offline.locator('.auditResults').textContent(),'');
   assert.deepEqual(faults,[]);

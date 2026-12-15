@@ -60,6 +60,15 @@ const wordAudit=(()=>{
  function relationFile(p){return p.slice(0,p.lastIndexOf('/')+1)+'_rels/'+p.split('/').pop()+'.rels'}
  function sourceOf(p){return p===root?'':p.replace(/(^|\/)_rels\//,'$1').slice(0,-5)}
  const toggle=done=>{if(done())throw new DOMException('已取消','AbortError')};
+ const snapshots=new WeakMap();
+ async function compareOriginal(result,file,cancelled=()=>false){
+  const after=snapshots.get(result);
+  if(!after)throw Error('未读取当前文档');
+  const prior=await inspect(file,cancelled);
+  const before=snapshots.get(prior);
+  if(!before)throw Error('未读取原稿');
+  return wordDifference(before,after,cancelled);
+ }
  async function inspect(file,cancelled=()=>false){
   toggle(cancelled);
   const pkg=await wordArchive.inventory(file);
@@ -293,9 +302,15 @@ const wordAudit=(()=>{
   const evidence={schema:'letter-audit/1',state,counts,checked,issues:notes.size,
    size,structure:{...info,linkedPictures:linked.size,sections:sections.length,paragraphs:first?.total??null}};
   toggle(cancelled);
-  // Deliberately retain the document and style DOM for paging only. The
-  // returned evidence object contains no names, content, links or package paths.
-  return {evidence,sections,notes:[...notes],fonts:[...fontNames],themes:[...themeNames],first,source};
+  // Keep the snapshot private and only while the active view references it.
+  // Lazy comparison never adds any text or hashes to the downloadable evidence.
+  const result={evidence,sections,notes:[...notes],fonts:[...fontNames],themes:[...themeNames],first,source};
+  if(body&&W.includes(body.namespaceURI)&&body.localName==='document'&&!stopped)
+   snapshots.set(result,{doc:mainDoc,w:body.namespaceURI,A,R,state,raster:pkg.raster,resolve:id=>{
+    const path=target(main,id,'image');
+    return path&&/^image\/(?:png|jpe?g)$/i.test(mime(path))?path:'';
+   }});
+  return result;
  }
- return {inspect,compare,label,titles,names,kinds};
+ return {inspect,compare,compareOriginal,label,titles,names,kinds};
 })();

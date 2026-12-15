@@ -2,6 +2,16 @@
 import base64
 from io import BytesIO
 import json
+import struct
+import zlib
+
+
+def pixel(channel):
+    def block(kind, data):
+        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+    header = struct.pack('>IIBBBBB', 1, 1, 8, 2, 0, 0, 0)
+    return (b'\x89PNG\r\n\x1a\n' + block(b'IHDR', header)
+            + block(b'IDAT', zlib.compress(bytes([0, channel, 36, 51]))) + block(b'IEND', b''))
 from zipfile import ZipFile, ZIP_DEFLATED
 
 w = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
@@ -27,6 +37,7 @@ def make(mode):
             '<Default Extension="bin" ContentType="application/octet-stream"/>'
             '<Default Extension="ttf" ContentType="font/ttf"/>'
             '<Default Extension="jpg" ContentType="image/jpeg"/>'
+            '<Default Extension="png" ContentType="image/png"/>'
             '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
             '</Types>')
         put('_rels/.rels', relations(rel('m', 'officeDocument', '/word/document.xml')))
@@ -66,6 +77,20 @@ def make(mode):
                      '</mc:Choice><mc:Fallback><w:ins w:id="7"><w:r><w:t>private-edit</w:t></w:r></w:ins></mc:Fallback>'
                      '</mc:AlternateContent><w14:conflictDel w:id="8" w:author="private-author">'
                      '<w:r><w:delText>private-old</w:delText></w:r></w14:conflictDel></w:p>')
+        drawing = '<w:p><w:r><w:drawing><a:blip r:embed="photo"/></w:drawing></w:r></w:p>'
+        if mode.startswith('pair'):
+            def picture(key):
+                return ('<w:r><w:drawing><wp:inline><wp:extent cx="360000" cy="400000"/>'
+                        '<wp:docPr descr="函件插图"/><a:blip r:embed="' + key + '"/></wp:inline></w:drawing></w:r>')
+            prefix = 'private-old-' if mode == 'pair-before' else 'private-relink-'
+            for suffix, value in (('a', 0), ('b', 255)):
+                name = prefix + suffix
+                links.append(rel(name, 'image', 'media/' + name + '.png'))
+                put('word/media/' + name + '.png', pixel(value))
+            order = 'ba' if mode == 'pair-swap' else 'ab'
+            caption = '图1 private-' + ('modified' if mode == 'pair-swap' else 'caption')
+            drawing = ('<w:p>' + ''.join(picture(prefix + k) for k in order)
+                       + '</w:p><w:p><w:r><w:t>' + caption + '</w:t></w:r></w:p>')
         put('word/_rels/document.xml.rels', relations(*links))
         put('word/_rels/fontTable.xml.rels', relations(rel('file', 'font', 'fonts/test.ttf')))
         put('word/fontTable.xml', f'<w:fonts xmlns:w="{w}" xmlns:r="{r}"><w:font w:name="private-font">'
@@ -83,7 +108,7 @@ def make(mode):
             'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:v="urn:schemas-microsoft-com:vml" '
             'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" '
             'xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml">'
-            f'<w:body>{text}{marks}<w:p><w:r><w:drawing><a:blip r:embed="photo"/></w:drawing></w:r></w:p>'
+            f'<w:body>{text}{marks}{drawing}'
             '<w:sectPr><w:footerReference w:type="default" r:id="f"/>'
             '<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="851" w:right="1531" w:bottom="709" w:left="1417" w:header="851" w:footer="510"/>'
             '</w:sectPr></w:body></w:document>')
@@ -91,4 +116,5 @@ def make(mode):
 
 
 if __name__ == '__main__':
-    print(json.dumps({key: make(key) for key in ('clean', 'review', 'partial', 'legacy', 'compat', 'unknown', 'conflict')}))
+    print(json.dumps({key: make(key) for key in ('clean', 'review', 'partial', 'legacy', 'compat', 'unknown', 'conflict',
+                                                'pair-before', 'pair-same', 'pair-swap')}))

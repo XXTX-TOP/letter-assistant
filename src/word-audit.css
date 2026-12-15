@@ -10,7 +10,7 @@
 .wordAudit .auditHint,.wordAudit .auditStatus{font-size:12px;margin:5px 0 10px;font-weight:400;color:var(--audit-note)}
 .wordAudit .auditStatus:empty{display:none}
 .wordAudit .auditState,.wordAudit .auditCompare{background:var(--soft);border-left:3px solid var(--audit-accent);padding:8px 10px;font-size:14px;display:block;margin:12px 0 6px;color:inherit}
-.wordAudit .auditState[data-state=review],.wordAudit .auditState[data-state=partial]{border-color:#ca843b}
+.wordAudit .auditDelta .auditCompare:is([data-state=changed],[data-state=partial]),.wordAudit .auditState[data-state=review],.wordAudit .auditState[data-state=partial]{border-color:#ca843b}
 .wordAudit .auditBlock{border:0;border-top:1px solid var(--line);padding:0;margin:0;min-width:0}
 .wordAudit .auditBlock summary{color:inherit;display:list-item;cursor:pointer;min-height:34px;padding:9px 0;font-size:13px;font-weight:600;list-style:revert}
 .wordAudit .auditBlock summary::after{display:none}

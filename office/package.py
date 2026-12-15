@@ -68,7 +68,7 @@ def offline_checker(rules):
     parts = ["(function(module){'use strict';", read('vendor/inflate.js'), crc.group(),
              read('layout.js').replace("'%%PRINT_RULES%%'", json.dumps(rules, ensure_ascii=False)),
              archive + ' return {inventory};\n})();']
-    parts.extend(read('word-' + part + '.js') for part in ('sections', 'provenance', 'audit', 'audit-view'))
+    parts.extend(read('word-' + part + '.js') for part in ('sections', 'provenance', 'difference', 'audit', 'audit-view'))
     parts.append("wordAuditView(document.getElementById('review'));})(undefined);")
     script = '\n'.join(parts)
     require('</script' not in script.lower(), '请检查离线核对脚本')
