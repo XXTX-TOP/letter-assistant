@@ -155,7 +155,6 @@ final class NativeMedia:NSObject,WKURLSchemeHandler,WKScriptMessageHandlerWithRe
         guard raised else {return}
         for item in uploads.values {item.expiry?.cancel()}
         uploads.removeAll()
-        Self.faces.values.removeAllObjects()
         Task {await renderer.trim()}
     }
     private func accepts(_ view:WKWebView)->Bool {
