@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"net"
 	"net/netip"
 	"slices"
 	"strings"
@@ -132,6 +133,43 @@ func (s *session) routes(h *directHint) []invitation {
 	return result
 }
 
+// Retain only in memory and only for the authenticated room. The same
+// address may remain reachable even after multicast discovery disappears.
+func (s *session) rememberRoute(p *link) {
+	if s.me.Host || p.conn == nil || s.lookingFor != p.session+"."+p.pin {
+		return
+	}
+	a, ok := p.conn.RemoteAddr().(*net.TCPAddr)
+	if !ok {
+		return
+	}
+	ap := a.AddrPort()
+	ap = netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())
+	h := &directHint{room: p.session, pin: p.pin, overlay: s.overlay, addresses: []netip.AddrPort{ap}}
+	if len(s.routes(h)) == 0 {
+		return
+	}
+	if old := s.destination; old != nil && old.room == h.room && old.pin == h.pin && old.overlay == h.overlay {
+		for _, alt := range old.addresses {
+			if alt != ap && len(h.addresses) < maxEndpoints {
+				h.addresses = append(h.addresses, alt)
+			}
+		}
+	}
+	s.destination = h
+}
+
+func (s *session) reconnect() {
+	options := s.routes(s.destination)
+	if hint, ok := s.invitations[s.lookingFor]; ok && !s.overlay && !s.noNetwork && time.Since(hint.last) <= expiration {
+		// A fresh announcement may reflect a DHCP change. Keep the confirmed
+		// destination as a fallback when the new route is temporarily stale.
+		options = slices.DeleteFunc(options, func(i invitation) bool { return i.addr == hint.addr })
+		options = append([]invitation{hint}, options...)
+	}
+	s.dial(options...)
+}
+
 func (s *session) directJoin(code string) error {
 	resuming := s.mode == "guest" && s.confirmed != nil && s.lookingFor != ""
 	if s.mode != "browse" && !resuming || s.dialing || len(s.links) > 0 {
@@ -152,7 +190,7 @@ func (s *session) directJoin(code string) error {
 		}
 		return errScope
 	}
-	s.manual = h
+	s.destination = h
 	s.room = h.room
 	s.lookingFor = key
 	s.mode = "guest"

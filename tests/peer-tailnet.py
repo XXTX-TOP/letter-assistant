@@ -68,12 +68,12 @@ def cli(ns, work, *args, timeout=18):
     return result.stdout.strip()
 
 
-def await_path(ns, work, peer_ip, *, relay):
+def await_path(ns, work, peer_ip, *, relay, external="192.168.74."):
     limit = time.monotonic() + 22
     while time.monotonic() < limit:
         try:
             pong = cli(ns, work, "ping", "--c=1", "--until-direct=false", "--timeout=2s", peer_ip)
-            if (" via DERP(test) " if relay else " via 192.168.74.") in pong:
+            if (" via DERP(test) " if relay else " via " + external) in pong:
                 print("Tailscale path confirmed:", "isolated test DERP" if relay else "direct UDP")
                 return
         except RuntimeError:
@@ -88,6 +88,77 @@ def isolate(switch, enabled):
                         "set", "dev", f"port{n}", "isolated", "on" if enabled else "off"], check=True)
 
 
+def enroll(tail, work, clients, coordinator):
+    ctrl = start(tail, coordinator, work)
+    services = [start(tail, ns, work, tunnel=True) for ns in clients]
+    for ns, service in zip(clients, services):
+        for _ in range(100):
+            if ctrl.poll() is not None or service.poll() is not None:
+                raise RuntimeError("the disposable client or test fixture failed to start")
+            if (work / ns / "ts.sock").exists():
+                break
+            time.sleep(.1)
+        cli(ns, work, "up", "--login-server=" + CONTROL, "--hostname=" + ns,
+            "--accept-dns=false", "--accept-routes=false", "--netfilter-mode=off", "--timeout=12s")
+    peer_ip = cli(clients[0], work, "ip", "-4")
+    assert ipaddress.ip_address(peer_ip) in ipaddress.ip_network("100.64.0.0/10")
+    return peer_ip
+
+
+def behind_router(stack, router, n):
+    # The only simulated WAN is the test's isolated bridge. No interface in
+    # this topology has a default route or an attachment to the runner LAN.
+    ns = router + "edge"
+    ip("netns", "add", ns)
+    stack.callback(ip, "netns", "del", ns)
+    ip("-n", router, "link", "add", "inside", "type", "veth", "peer", "name", "desk")
+    ip("-n", router, "link", "set", "desk", "netns", ns)
+    ip("-n", router, "addr", "add", f"192.168.{n}.1/24", "dev", "inside")
+    ip("-n", router, "link", "set", "inside", "up")
+    ip("-n", ns, "addr", "add", f"192.168.{n}.2/24", "dev", "desk")
+    ip("-n", ns, "link", "set", "desk", "up")
+    ip("-n", ns, "link", "set", "lo", "up")
+    ip("-n", ns, "route", "add", "192.168.74.0/24", "via", f"192.168.{n}.1")
+    ip("netns", "exec", router, "sysctl", "-qw", "net.ipv4.ip_forward=1")
+    ip("netns", "exec", router, "iptables", "-t", "nat", "-A", "POSTROUTING",
+       "-o", "lan0", "-s", f"192.168.{n}.2/32", "-d", "192.168.74.0/24", "-j", "MASQUERADE")
+    return ns
+
+
+def exercise_nat(stack, work):
+    switch, (left, right, control) = room["network"](stack)
+    clients = [behind_router(stack, left, 21), behind_router(stack, right, 42)]
+    ip("-n", control, "link", "set", "lo", "up")
+    for ns in [switch, left, right, control, *clients]:
+        assert not subprocess.check_output(["sudo", "-n", "ip", "-n", ns, "route", "show", "default"])
+    with ExitStack() as tail:
+        peer = enroll(tail, work, clients, control)
+        # Only the two translated (outside) addresses are mutually routable.
+        # A direct ping to the peer must name the translated router endpoint.
+        await_path(clients[1], work, peer, relay=False, external="192.168.74.1:")
+        seed = dict(version=1, subject="跨网复核", body="隔离样稿", to="测试组", date="2026-01-03")
+        host = Desktop(tail, work, clients[0], "NatOwner", seed, overlay=True)
+        guest = Desktop(tail, work, clients[1], "NatGuest", overlay=True)
+        host.wait("NAT room ready", lambda: host.state.get("phase") == "host")
+        join(host, guest, direct=True)
+        converge([host, guest], seed, 1)
+        final = room["pair_changes"](host, guest)
+        await_path(clients[1], work, peer, relay=False, external="192.168.74.1:")
+        print("Two private subnets behind distinct synthetic NATs used a verified direct Tailscale path.")
+        # Prevent the direct path on the disposable switch while keeping the
+        # test relay reachable. The document and participant IDs must stay put.
+        isolate(switch, True)
+        await_path(clients[1], work, peer, relay=True)
+        host.edit(to="中继联测组")
+        final = final | dict(to="中继联测组")
+        converge([host, guest], final, 6)
+        await_path(clients[1], work, peer, relay=True)
+        print("Disabling direct forwarding switched the same document to the test relay.")
+        host.stop()
+        guest.ended(final)
+        guest.stop()
+
+
 def exercise(stack, work):
     switch, clients = room["network"](stack)
     for ns in clients:
@@ -98,19 +169,7 @@ def exercise(stack, work):
     isolate(switch, True)
     seed = dict(version=1, subject="测试文稿", body="仅供合成联测", to="测试组", date="2026-01-02")
     with ExitStack() as tail:
-        ctrl = start(tail, clients[2], work)
-        services = [start(tail, ns, work, tunnel=True) for ns in clients[:2]]
-        for ns, service in zip(clients, services):
-            for _ in range(100):
-                if ctrl.poll() is not None or service.poll() is not None:
-                    raise RuntimeError("the disposable client or test fixture failed to start")
-                if (work / ns / "ts.sock").exists():
-                    break
-                time.sleep(.1)
-            cli(ns, work, "up", "--login-server=" + CONTROL, "--hostname=" + ns,
-                "--accept-dns=false", "--accept-routes=false", "--netfilter-mode=off", "--timeout=12s")
-        peer_ip = cli(clients[0], work, "ip", "-4")
-        assert ipaddress.ip_address(peer_ip) in ipaddress.ip_network("100.64.0.0/10")
+        peer_ip = enroll(tail, work, clients[:2], clients[2])
         await_path(clients[1], work, peer_ip, relay=True)
         host = Desktop(tail, work, clients[0], "Owner", seed, overlay=True)
         guest = Desktop(tail, work, clients[1], "Member", overlay=True)
@@ -152,5 +211,6 @@ if __name__ == "__main__":
         "true", "github-hosted", "Linux"
     ) or os.getuid() == 0 or not __debug__:
         sys.exit("Requires a non-root GitHub-hosted Linux runner with assertions enabled")
-    with ExitStack() as stack:
-        exercise(stack, Path(sys.argv[1]).resolve())
+    for check in (exercise, exercise_nat):
+        with ExitStack() as stack:
+            check(stack, Path(sys.argv[1]).resolve())

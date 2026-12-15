@@ -59,7 +59,7 @@ window.letterPeers=(()=>{
  code.setAttribute('autocapitalize','off');code.setAttribute('autocorrect','off');
  code.placeholder='粘贴完整邀请（LA2-…）';direct.id='peerDirect';inviteLabel.htmlFor=code.id;
  code.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();if(!direct.disabled)useInvite()}};
- code.oninput=()=>{if(!code.readOnly)direct.disabled=joining||closing||!code.value.trim()};
+ code.oninput=()=>{if(!code.readOnly)direct.disabled=joining||closing||current?.phase==='connecting'||!code.value.trim()};
  invitation.hidden=true;inviteRow.append(code,direct);invitation.append(inviteLabel,inviteRow,inviteHint);room.before(invitation);
  let inviteMode='';
  function clearInvite(){
@@ -67,17 +67,17 @@ window.letterPeers=(()=>{
  }
  function renderInvite(s){
   const publish=s.mode==='host'&&!!s.invite;
-  const resume=s.mode==='guest'&&s.phase==='offline'&&joined;
+  const resume=s.mode==='guest'&&['offline','connecting'].includes(s.phase)&&joined;
   if(!publish&&s.mode!=='browse'&&!resume)return clearInvite();
   const mode=publish?'share':resume?'resume':'join';
   if(inviteMode!==mode||publish&&code.value!==s.invite){
    inviteMode=mode;code.readOnly=publish;code.value=publish?s.invite:'';
-   direct.textContent=publish?'复制邀请':'申请加入';
+   direct.textContent=publish?'复制邀请':resume?'重新连接':'申请加入';
    inviteLabel.textContent=publish?'分享本次邀请':resume?'使用原房间的新邀请重连':'通过邀请加入';
    inviteHint.textContent=publish?'邀请含连接地址，请私发给同事。结束共享后失效。':
     s.overlay?'请向发起人索取跨网邀请，双方核对后才能看到文稿。':'可直接粘贴同一网段内的邀请。';
   }
-  direct.disabled=joining||closing||!code.value.trim();
+  direct.disabled=joining||closing||s.phase==='connecting'||!code.value.trim();
   invitation.hidden=false;
  }
  async function useInvite(){
@@ -257,7 +257,7 @@ window.letterPeers=(()=>{
   renderInvite(s);
   leave.textContent=s.mode==='host'?'结束共享':s.mode==='browse'?'停止查找':'退出协作';
   // Preserve keyboard focus and scrolling during routine transfer counters.
-  const key=JSON.stringify([s.mode,s.phase,s.room,s.pending,s.people.map(p=>[p.id,p.name,p.host,p.field]),s.rooms,s.choiceKey,s.dirty,showHistory,joined,joining]);
+  const key=JSON.stringify([s.mode,s.phase,s.room,s.inviteOnly,s.pending,s.people.map(p=>[p.id,p.name,p.host,p.field]),s.rooms,s.choiceKey,s.dirty,showHistory,joined,joining]);
   if(lastView===key){updateReceipts(s);return}
   lastView=key;
   const nodes=[],stats=note('');stats.id='peerStats';
@@ -271,7 +271,7 @@ window.letterPeers=(()=>{
    nodes.push(box);
   }
   if(s.mode==='browse'){
-   if(!s.overlay)nodes.push(note(s.rooms.length?'请选择对方展示的房间号。':'正在查找附近房间。若一直未显示，请向发起人索取邀请。'));
+   if(!s.overlay)nodes.push(note(s.inviteOnly?'当前网卡无法自动发现房间，请粘贴邀请加入。':s.rooms.length?'请选择对方展示的房间号。':'正在查找附近房间。若一直未显示，请向发起人索取邀请。'));
    for(const r of s.rooms){
     const join=action('加入房间 '+r.code,()=>{
      if(joining||closing||current?.mode!=='browse')return;
@@ -455,7 +455,7 @@ window.letterPeers=(()=>{
    if(e.event==='status'){
     const alert=(e.pending.length&&!current?.pending.length)||(e.conflicts.length&&!current?.conflicts.length);
     starting=false;current=e;if(e.mode!=='browse')joining=false;
-    if(e.mode==='guest'&&e.phase!=='offline'&&inviteMode)clearInvite();
+    if(e.mode==='guest'&&inviteMode&&!(joined&&['offline','connecting'].includes(e.phase)))clearInvite();
     if(preparing&&e.mode==='host'){
      preparing=false;joined=true;
      if(pendingEdit)changed();

@@ -41,7 +41,7 @@ type grant struct {
 
 type session struct {
 	overlay           bool
-	manual            *directHint
+	destination       *directHint
 	media             bool
 	assets            map[string][]byte
 	ctx               context.Context
@@ -358,7 +358,7 @@ func (s *session) join(key string) error {
 	if s.overlay || !ok || s.mode != "browse" || time.Since(i.last) > expiration {
 		return errors.New("邀请已过期，请重新选择。")
 	}
-	s.manual = nil
+	s.destination = nil
 	s.mode = "guest"
 	s.lookingFor = key
 	s.room = i.room
@@ -380,6 +380,7 @@ func (s *session) admit(result connected) {
 			// local changes untouched and let the participant choose to exit.
 			if s.mode == "guest" {
 				s.lookingFor = ""
+				s.destination = nil
 				if s.confirmed == nil {
 					s.mode = "browse"
 					s.room = ""
@@ -397,12 +398,16 @@ func (s *session) admit(result connected) {
 				s.mode = "browse"
 				s.room = ""
 				s.lookingFor = ""
-				if s.overlay {
+				if errors.Is(result.err, errPeerChanged) {
+					s.warn(errPeerChanged)
+				} else if errors.Is(result.err, errPeerCertificate) {
+					s.warn(errPeerCertificate)
+				} else if s.overlay {
 					s.warn(errors.New("跨网连接未成功。请确认双方 Tailscale 在线、允许访问 TCP 41764，并重新复制本次邀请。"))
 				} else {
 					s.warn(errors.New("无法连接发起人。请确认仍在共享、同一网段且允许设备互访，再复制最新邀请。"))
 				}
-				s.manual = nil
+				s.destination = nil
 			} else {
 				s.redial = time.Now().Add(5 * time.Second)
 			}
@@ -466,6 +471,7 @@ func (s *session) activate(p *link) {
 	}
 	p.active.Store(true)
 	if !s.me.Host {
+		s.rememberRoute(p)
 		s.remoteName = p.peer.Name
 		msg := packet{Type: "sync", Receipts: true, Media: s.media}
 		if s.confirmed != nil {
@@ -503,6 +509,9 @@ func (s *session) drop(p *link, revoke bool) {
 			s.grants = map[string]grant{}
 		} else if revoke {
 			s.lookingFor = ""
+		}
+		if s.lookingFor == "" {
+			s.destination = nil
 		}
 		s.redial = time.Now().Add(2 * time.Second)
 	}
@@ -604,11 +613,7 @@ func (s *session) tick(now time.Time) {
 	// A verified snapshot can arrive just before a disconnect loses "ready".
 	// It already pins this replica to its room, even before the first display.
 	if s.mode == "guest" && s.lookingFor != "" && s.confirmed != nil && len(s.links) == 0 && !s.dialing && !now.Before(s.redial) {
-		if i, ok := s.invitations[s.lookingFor]; ok && !s.overlay {
-			s.dial(i)
-		} else if s.manual != nil {
-			s.dial(s.routes(s.manual)...)
-		}
+		s.reconnect()
 	}
 	s.flushStatus()
 }

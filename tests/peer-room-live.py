@@ -237,12 +237,13 @@ def exercise_direct(stack, work, overlay):
     guest.wait("ready", lambda: guest.state.get("phase") == "browse")
     code = host.state["invite"]
     assert bool(host.state["overlay"]) == overlay
+    assert guest.state["inviteOnly"] and host.state["inviteOnly"]
     host.state = {}
     host.send("refresh")
     host.wait("refreshed", lambda: host.state.get("phase") == "host")
     assert host.state["invite"] == code
     rejected(guest, code[:-4], "邀请不完整")
-    rejected(guest, different_session(code), "跨网连接未成功" if overlay else "无法连接发起人")
+    rejected(guest, different_session(code), "共享设备与邀请不匹配")
     guest.wait("retry", lambda: guest.state.get("phase") == "browse")
     join(host, denied, direct=True, refuse=True)
     denied.stop()
@@ -296,9 +297,14 @@ def exercise(stack, work):
     host.edit(to="联测组")
     online = merged | dict(to="联测组")
     converge([host, a], online, 4)
+    # Reconnect a room chosen via automatic discovery, even when the same
+    # LAN later stops carrying multicast. A refresh discards cached beacons.
+    ip("-n", clients[2], "link", "set", "lan0", "multicast", "off")
+    b.send("refresh")
     ip("-n", switch, "link", "set", "port3", "up")
     final = online | dict(body="已复核 🌲，离线补记")
     converge(peers, final, 5)
+    print("A discovered room resumed over its confirmed address after multicast became unavailable.")
 
     b.stop()
     converge([host, a], final, 5)

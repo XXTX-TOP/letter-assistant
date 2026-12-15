@@ -154,13 +154,15 @@ public:
         const auto& s=data.at(0);
         hint.clear();
         const bool overlay=s.at(10)==L"1";
-        const bool browse=s.at(2)==L"browse",resume=joined&&s.at(2)==L"guest"&&s.at(3)==L"offline";
+        const bool browse=s.at(2)==L"browse",dialing=s.at(3)==L"connecting";
+        const bool resume=joined&&s.at(2)==L"guest"&&(s.at(3)==L"offline"||dialing);
         publishing=s.at(2)==L"host"&&!s.at(9).empty();
         CheckDlgButton(h,OVERLAY,overlay?BST_CHECKED:BST_UNCHECKED);
         if(!browse&&!resume&&contents(el(INVITE))!=s.at(9))caption(INVITE,s.at(9));
         SendMessageW(el(INVITE),EM_SETREADONLY,publishing,0);
         caption(DIRECT,publishing?L"复制邀请":resume?L"重新连接":L"申请加入");
-        for(int id:{INVITE,DIRECT})EnableWindow(el(id),publishing||browse||resume);
+        EnableWindow(el(INVITE),publishing||browse||resume);
+        EnableWindow(el(DIRECT),publishing||browse||(resume&&!dialing));
         if(browse)hint=overlay?L"请粘贴同事提供的跨网邀请，再申请加入。不会向局域网广播。":
             L"请让同事共享文稿。未发现房间时，粘贴发起人的邀请后申请加入。";
         if(s.at(2)==L"guest"&&!joined)hint=s.at(3)==L"waiting"?L"本机已确认，请等待对方确认。":s.at(1);

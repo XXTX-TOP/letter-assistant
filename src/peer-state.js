@@ -36,7 +36,7 @@ const peerPresentation=(()=>{
   if(s.pending.length)return '等待双方核对';
   if(s.phase==='connecting')return '正在连接';
   if(s.phase==='waiting')return '等待对方确认';
-  if(s.phase==='browse')return s.overlay?'等待跨网邀请':'查找同网邀请';
+  if(s.phase==='browse')return s.overlay?'等待跨网邀请':s.inviteOnly?'请粘贴同网邀请':'查找同网邀请';
   if(s.dirty)return '正在同步';
   if(s.people.length===1)return '已共享 · 等待加入';
   const busy=s.people.find(p=>p.id!==s.self.id&&p.field);

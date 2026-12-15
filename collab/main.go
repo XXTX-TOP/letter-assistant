@@ -16,6 +16,18 @@ import (
 	"time"
 )
 
+func (s *session) invitesOnly() bool {
+	if s.overlay {
+		return true
+	}
+	for _, b := range s.networks {
+		if b.udp != nil && !b.retryUDP() {
+			return false
+		}
+	}
+	return len(s.networks) > 0
+}
+
 func (s *session) status() {
 	s.notified = false
 	rooms, pending, problems := []event{}, []event{}, []event{}
@@ -62,7 +74,7 @@ func (s *session) status() {
 		doc = s.working.kind
 	}
 	s.emit(event{"event": "status", "mode": s.mode, "phase": phase, "self": self, "people": persons, "pending": pending,
-		"invite": s.shareCode(), "overlay": s.overlay, "rooms": rooms, "room": visibleCode(s.room), "kind": doc, "rev": s.rev,
+		"invite": s.shareCode(), "inviteOnly": s.invitesOnly(), "overlay": s.overlay, "rooms": rooms, "room": visibleCode(s.room), "kind": doc, "rev": s.rev,
 		"dirty": s.working != nil && (!same(s.working, s.confirmed) || s.inFlight != nil), "conflicts": problems, "choiceKey": s.conflictKey,
 		"in": received, "out": sent, "serial": s.serial})
 }

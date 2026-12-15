@@ -137,10 +137,12 @@ func newIdentity(private ed25519.PrivateKey) (*identity, error) {
 	return &identity{id: digest(pub), cert: tls.Certificate{Certificate: [][]byte{der}, PrivateKey: private}}, nil
 }
 
+var errPeerCertificate = errors.New("对方设备身份无法验证，请核对双方系统时间和发起人的最新邀请。")
+var errPeerChanged = errors.New("共享设备与邀请不匹配，已中止连接。请联系发起人重新核对。")
+
 func fingerprint(state tls.ConnectionState) (string, error) {
-	invalid := errors.New("对方设备身份无法验证")
 	if state.Version != tls.VersionTLS13 || state.NegotiatedProtocol != protocol || len(state.PeerCertificates) != 1 {
-		return "", invalid
+		return "", errPeerCertificate
 	}
 	cert := state.PeerCertificates[0]
 	key, ok := cert.PublicKey.(ed25519.PublicKey)
@@ -148,7 +150,7 @@ func fingerprint(state tls.ConnectionState) (string, error) {
 	if !ok || cert.IsCA || cert.KeyUsage&x509.KeyUsageDigitalSignature == 0 || now.Before(cert.NotBefore) || now.After(cert.NotAfter) ||
 		cert.SignatureAlgorithm != x509.PureEd25519 || !bytes.Equal(cert.RawIssuer, cert.RawSubject) ||
 		cert.CheckSignature(cert.SignatureAlgorithm, cert.RawTBSCertificate, cert.Signature) != nil {
-		return "", invalid
+		return "", errPeerCertificate
 	}
 	return digest(key), nil
 }
@@ -165,7 +167,7 @@ func (device *identity) config(room, pin string, host bool) *tls.Config {
 				return errors.New("不能连接本机身份")
 			}
 			if !host && subtle.ConstantTimeCompare([]byte(tag(room, id)), []byte(pin)) != 1 {
-				return errors.New("共享设备身份已更换")
+				return errPeerChanged
 			}
 			return nil
 		}}
