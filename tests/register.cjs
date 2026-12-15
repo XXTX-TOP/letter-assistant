@@ -1,6 +1,29 @@
 'use strict';
 require('./hosted-only.cjs');
 const r=require('../src/register.js'),assert=require('node:assert/strict');
+{
+ const facts=r.snapshotFacts({kind:'约谈记录表',sheet:{project:'乙工程',target:'乙组'}},true);
+ const legacy=Object.freeze({kind:facts.kind});
+ r.checkSnapshot(legacy,facts);r.checkSnapshot(facts,legacy);
+ for(const field of ['project','recipient']){
+  for(const name of ['-1层','－１层值班组','甲组-待核-夜班','甲工程-']){
+   const other={...facts,[field]:name};
+   assert.throws(()=>r.checkSnapshot(other,facts),/首次归档/);
+   assert.throws(()=>r.checkSnapshot(facts,other),/首次归档/);
+  }
+  for(const name of ['','—','____','待核实','待确认']){
+   const unknown={...facts,[field]:name};
+   r.checkSnapshot(unknown,facts);r.checkSnapshot(facts,unknown);
+  }
+ }
+ assert.throws(()=>r.checkSnapshot({...facts,project:'待核',recipient:'-1层值班组'},facts),/首次归档/);
+ r.checkSnapshot({...facts,project:'－１层',recipient:'００１ 组'},{...facts,project:'-1层',recipient:'001组'});
+ r.checkSnapshot({...facts,project:'紫樾府'},{...facts,project:'紫境雅苑'});
+ assert.throws(()=>r.checkSnapshot({...facts,project:'-1层'},{...facts,project:'1层'}),/首次归档/);
+ const unit={...facts,room:'2栋1201室'};
+ r.checkSnapshot({...unit,room:'2-1201'},unit);r.checkSnapshot({...unit,room:'2栋待核'},unit);
+ assert.throws(()=>r.checkSnapshot({...unit,room:'2-1202'},unit),/首次归档/);
+}
 const now='2026-07-25T17:00';
 const draft={kind:'整改通知书',title:'装修整改通知书',issuer:'紫樾府客户服务中心',date:'2026-07-01',rect:{room:'5栋704室',serial:'1',due:'2026年7月10日前'}};
 const row={...r.extract(draft),id:'a',family:'a',mode:'generated',created:now};

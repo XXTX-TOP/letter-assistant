@@ -45,14 +45,18 @@ const dispatchRules=(()=>{
   const {kind,room,recipient}=extract(d);
   return {kind,project:explicitProject(d),room,recipient};
  }
+ // A name may start with a floor like -1层. Only whole-field placeholders are missing.
+ const missingName=value=>!value||/^(?:[-_—–]+|待核(?:实)?|待定|未知|未确认|待确认)$/.test(value);
  function checkSnapshot(first,facts){
   const error='可编辑文稿与首次归档的文种、项目、房号或收文方不符，请保留原文件并核对备份。';
   ensure(first&&first.kind===facts.kind,error);
-  for(const [field,key] of [['project',projectKey],['room',unit],['recipient',normalize]]){
+  for(const [field,key] of [['project',projectKey],['recipient',normalize]]){
    const a=key(first[field]),b=key(facts[field]);
    // Older records may have no explicit values. Reject definite conflicts only.
-   if(!uncertainRoom(a)&&!uncertainRoom(b))ensure(a===b,error);
+   if(!missingName(a)&&!missingName(b))ensure(a===b,error);
   }
+  const room=unit(first.room),draftRoom=unit(facts.room);
+  if(!uncertainRoom(room)&&!uncertainRoom(draftRoom))ensure(room===draftRoom,error);
  }
  function identity(meta){
   return JSON.stringify([meta.kind,projectKey(meta.project),unit(meta.room),normalize(meta.number),

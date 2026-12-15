@@ -63,28 +63,77 @@ const layoutCheck=(()=>{
   if(i&&/[\uD800-\uDBFF]/.test(a[i-1]))i--;
   return {at:Array.from(a.slice(0,i)).length+1,expected:a.slice(i,i+18),actual:b.slice(i,i+18)};
  }
- // Only evaluate a font when a complete Chinese body line can be aligned.
- // A PDF font name alone says nothing about what the OS has installed.
+ // A PDF line carries a set of names, not a mapping from characters to fonts.
+ const western=/^(?:times(?:new)?roman|arial(?:mt)?|calibri|cambria|aptos|helvetica(?:neue)?|couriernew)$/;
  function inspectBody(want,got,font){
-  let seen=0,alternate=0;
-  const names=new Set(),reference=new Set(font.names.map(family));
-  const rows=want.lines.filter(l=>l.role==='body'&&l.probe!==false);
-  const body=rows.map(l=>clean(l.text)).join('');
-  if(!body||!reference.size)return {seen,alternate,names:[]};
-  let at=0;
-  for(const l of got.lines){
-   const text=clean(l.text);
-   if(text.length<4||!/[\u3400-\u9fff]/.test(text)||!l.fonts.length)continue;
-   const next=body.indexOf(text,at);
-   if(next<0)continue;
-   at=next+text.length;
-   seen++;
-   if(!l.fonts.some(name=>reference.has(family(name)))){
-    alternate++;
-    for(const name of l.fonts)if(names.size<8)names.add(name);
+  const reference=new Set((font?.names||[]).map(family).filter(Boolean));
+  const out={seen:0,alternate:0,names:[],mixed:0,mixedNames:[],firstMixedRow:null,latin:0,designated:0,unverified:false};
+  const face=name=>{
+   const id=family(name);
+   return reference.has(id)?id:id.replace(/(?:ps)?(?:bolditalic|bold|italic)(?:mt)?$/,'');
+  };
+  const collect=(list,name)=>{if(list.length<8&&!list.includes(name))list.push(name)};
+  const han=s=>s.match(/\p{Script=Han}/gu)?.length||0;
+  // Only use unique, ordered matches. A report may omit the header or closing.
+  // Equal leftmost and rightmost offsets also disambiguate repeated paragraphs.
+  function offsets(page,parts){
+   let at=0,gap=false;
+   const starts=[];
+   for(const text of parts){
+    const next=page.indexOf(text,at);
+    if(next<0)return null;
+    if(next!==at)gap=true;
+    starts.push(next);
+    at=next+text.length;
+   }
+   if(!gap&&at===page.length)return starts;
+   at=page.length;
+   for(let i=parts.length-1;i>=0;i--){
+    at=page.lastIndexOf(parts[i],at-parts[i].length);
+    if(at!==starts[i])return null;
+   }
+   return starts;
+  }
+  const rows=want.lines.map(l=>clean(l.text)),source=clean(want.text);
+  const planned=offsets(source,rows),eligible=new Uint8Array(source.length);
+  let pending=0;
+  for(const [i,l] of want.lines.entries()){
+   if(l.role!=='body')continue;
+   if(l.probe===false){out.designated++;continue}
+   pending+=han(rows[i]);
+   if(planned)eligible.fill(1,planned[i],planned[i]+rows[i].length);
+  }
+  if(!pending)return out;
+  out.unverified=true;
+  if(!reference.size||!planned||!got.lines.length)return out;
+  const lines=got.lines.map(l=>clean(l.text)),starts=offsets(source,lines);
+  if(!starts||(source!==got.content&&!offsets(got.content,lines)))return out;
+  for(const [i,text] of lines.entries()){
+   const start=starts[i];
+   if(text.length<4||eligible.subarray(start,start+text.length).includes(0))continue;
+   const count=han(text),names=got.lines[i].fonts;
+   if(!count||!names.length)continue;
+   const ids=names.map(face);
+   if(ids.some(id=>!/[\p{L}\p{N}]/u.test(id)||id==='unknown'))continue;
+   const other=names.filter((_,j)=>!reference.has(ids[j]));
+   pending-=count;
+   out.seen++;
+   if(other.length===names.length){
+    out.alternate++;
+    for(const name of names)collect(out.names,name);
+   }else if(other.length){
+    // Common Latin companions are plausible only if Latin letters or digits are present.
+    const unexpected=/[A-Za-z0-9]/.test(text)?other.filter(name=>!western.test(face(name))):other;
+    if(!unexpected.length)out.latin++;
+    else {
+     out.mixed++;
+     if(!out.firstMixedRow)out.firstMixedRow=i+1;
+     for(const name of unexpected)collect(out.mixedNames,name);
+    }
    }
   }
-  return {seen,alternate,names:Array.from(names)};
+  out.unverified=pending>0;
+  return out;
  }
  function lineBreaks(want,got){
   const expected=want.lines.filter(l=>l.role==='body').map(l=>clean(l.text)).filter(Boolean);
@@ -131,7 +180,8 @@ const layoutCheck=(()=>{
   const text=expected.join(''),actual=observed.map(p=>p.content).join('');
   const sameText=!!text&&actual===text;
   const results=[],warnings=[],fonts=new Set();
-  let fontLines=0,substituted=0,unknown=false;
+  let fontLines=0,substituted=0,mixedFontLines=0,unverifiedFontPages=0,unknown=false;
+  const mixedFonts=new Set();
   for(let j=0;j<Math.max(n,wanted.length);j++){
    const w=wanted[j],a=observed[j],p=report.pages[j];
    const same=!!w&&!!a&&expected[j]===a.content;
@@ -142,6 +192,9 @@ const layoutCheck=(()=>{
    const font=physical&&w&&a?inspectBody(w,a,snapshot.font):null;
    if(font){
     fontLines+=font.seen;substituted+=font.alternate;
+    mixedFontLines+=font.mixed;
+    if(font.unverified)unverifiedFontPages++;
+    for(const name of font.mixedNames)if(mixedFonts.size<8)mixedFonts.add(name);
     for(const name of font.names)if(fonts.size<8)fonts.add(name);
    }
    results.push({page:j+1,same,empty,size,footer:a?.footer||'na',breaks,font,
@@ -160,14 +213,16 @@ const layoutCheck=(()=>{
   if(sign?.split)warnings.push('署名和日期分散在两页，建议预留整组落款空间。');
   if(sign?.drift>2)warnings.push('落款各行中心相差 '+sign.drift.toFixed(1)+' 磅，请检查缩进和字体。');
   if(substituted)warnings.push('正文有 '+substituted+' 行未检出指定的'+snapshot.font.label+'。PDF 记录了 '+Array.from(fonts).join('、')+'，请检查是否发生字体替换。');
+  if(mixedFontLines)warnings.push('正文有 '+mixedFontLines+' 行混用指定字体和 '+Array.from(mixedFonts).join('、')+'。请核实原稿，现有记录无法定位到具体字符。');
+  if(unverifiedFontPages)warnings.push('有 '+unverifiedFontPages+' 页的正文字体尚未验全，请核对短行、行序和字体记录。');
   if(results.some(r=>r.breaks?.different))warnings.push('部分正文换行位置不同。请先核对字体和段落缩进。');
   const final=observed[n-1]?.content;
   const srcFromWord=report.source==='local-ranges';
   const trial=!!((physical||srcFromWord)&&sameText&&snapshot.trial&&sign?.page===n&&wanted.length+1===n&&
     final===snapshot.sign.map(clean).join('')&&(srcFromWord||results.slice(0,-1).every(r=>r.size===true))&&
-    results.every(r=>r.footer!=='unknown')&&!substituted);
-  return {pagesMatch,sameText,physical,countSame,results,warnings,sign,trial,fontLines,substituted,fonts:Array.from(fonts),
-   total:n,expected:wanted.length,firstPage:results.find(r=>!r.same||r.empty||r.size===false||r.breaks?.different||r.footer==='unknown'||r.font?.alternate)?.page??null};
+    results.every(r=>r.footer!=='unknown')&&!substituted&&!mixedFontLines&&!unverifiedFontPages);
+  return {pagesMatch,sameText,physical,countSame,results,warnings,sign,trial,fontLines,substituted,mixedFontLines,unverifiedFontPages,fonts:Array.from(fonts),
+   total:n,expected:wanted.length,firstPage:results.find(r=>!r.same||r.empty||r.size===false||r.breaks?.different||r.footer==='unknown'||r.font?.alternate||r.font?.mixed||r.font?.unverified)?.page??null};
  }
  return Object.freeze({clean,parse,compare});
 })();
