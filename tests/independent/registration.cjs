@@ -42,6 +42,21 @@ function exercise(rules) {
       rules.snapshotFacts({ org: '合成发方', to: '收件甲' }, false),
       rules.snapshotFacts({ org: '合成发方', to: '-2层收件乙' }, false), false]
   ];
+  const roomFacts = room => ({ kind: '整改通知书', room, project: '合成工程' });
+  const rooms = [
+    ['８栋－２层１１２室', '8栋负二层-112', true],
+    ['7栋2单元负一层118室', '7栋2单元1层118室', false],
+    ['-2层113室', '2层113室', false],
+    ['3栋待核单元2101室', '3-1-2102', false],
+    ['8栋待确认', '8栋3单元203室', true],
+    ['8栋3单元待核', '8栋2单元负二层108室', false],
+    ['8栋3单元待核', '8栋3单元负二层108室', true],
+    ['8栋3单元待核', '8栋2单元2层108室', false],
+    ['8栋2单元负二层待核', '8栋1单元负二层108室', false]
+  ];
+  for (const [a, b, matches] of rooms) {
+    cases.push([a + ' / ' + b, roomFacts(a), roomFacts(b), matches]);
+  }
   const failures = [];
   for (const [name, firstRow, draftFacts, matches] of cases) {
     for (const [original, draft, direction] of [
