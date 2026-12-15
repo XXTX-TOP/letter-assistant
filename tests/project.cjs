@@ -1,6 +1,7 @@
 // All fixtures here are synthetic. Do not commit local documents or screenshots.
 'use strict';
 require('./hosted-only.cjs');
+require('./contract-amount.cjs');
 {
  const crc=require('../src/docx.js').crc;
  for(const count of [0,1,2,3,6,7,8,9,15,16,31,256,1033,99999]){

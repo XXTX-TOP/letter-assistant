@@ -111,6 +111,44 @@ const projectContract=(()=>{
   }
   return (value||'零')+'元'+(j?num[j]+'角':f&&value?'零':'')+(f?num[f]+'分':j?'':'整');
  }
+ // Only compare explicit, standalone yuan amounts. Free text remains authoritative for human review.
+ function reviewAmounts(q,totals,notes){
+  const keys=new Map([['合同含税总价','gross'],['含税总价','gross']]);
+  if(q.type==='service'){
+   keys.set('每期支付','each');
+   keys.set('末期支付','last');
+  }
+  if(q.type==='pump'){
+   keys.set('首款','first');
+   keys.set('验收累计支付','cumulative');
+   keys.set('验收补付','balance');
+   keys.set('质保金','hold');
+  }
+  const sources=[['付款条件',q.payment],['补充约定',q.extra]];
+  if(q.type==='pump')sources.push(['首款支付条件',q.firstWhen],['质保金支付条件',q.release]);
+  for(const [source,text] of sources){
+   if(!text)continue;
+   text.split(/\r?\n/).forEach((line,i)=>{
+    for(const part of line.split(/[。；;，]/)){
+     const match=/^([一-龥]{2,8}?)\s*(?:为|[:：])?\s*(?:人民币\s*)?[￥¥]?\s*((?:\d{1,12}|\d{1,3}(?:,\d{3}){1,3})(?:\.\d{1,2})?)\s*元整?$/.exec(digits(part.trim()));
+     if(!match)continue;
+     const [,label,value]=match,key=keys.get(label);
+     if(!key)continue;
+     const location=source+'第 '+(i+1)+' 行“'+label+'”写明 '+value+' 元，';
+     const expected=totals[key];
+     if(!expected)notes.push(location+'计算依据不全或有误，暂无法核对。');
+     else{
+      const [whole,fraction='']=value.replace(/,/g,'').split('.');
+      const delta=BigInt(whole)*100n+BigInt(fraction.padEnd(2,'0'))-BigInt(expected.replace('.',''));
+      const difference=delta?'，相差 '+cash(delta<0n?-delta:delta)+' 元':'';
+      if(key==='each'&&expected!==totals.last)
+       notes.push(location+'前 '+(Number(q.instalments)-1)+' 期每期 '+expected+' 元'+difference+'，末期 '+totals.last+' 元，请核对尾差约定。');
+      else if(delta)notes.push(location+'按合同字段计算为 '+expected+' 元'+difference+'，请核对。');
+     }
+    }
+   });
+  }
+ }
  function calculate(q){
   const errors=[],notes=[],totals={},rows=[];
   function decimal(s,label,rate=false){
@@ -125,8 +163,8 @@ const projectContract=(()=>{
    if(!/^\d+$/.test(s)||!Number(s)){errors.push(label+'请填正整数。');return null}
    return BigInt(s);
   }
-  function limit(n){
-   if(n!=null&&n>max){errors.push('金额超出 999999999999.99 元，请核对数量和单价。');return null}
+  function limit(n,label=''){
+   if(n!=null&&n>max){errors.push(label+'金额超出 999999999999.99 元，请核对数量和单价。');return null}
    return n;
   }
   const tax=decimal(q.tax,'税率',true);
@@ -140,10 +178,12 @@ const projectContract=(()=>{
     if(name)names.add(name);
     if(!name&&(line.price||line.count||line.times))errors.push(label+'缺少服务项目名称。');
     if(/集水井/.test(name))errors.push(label+'涉及集水井，请用单独的集水井计价栏，避免重复计费。');
+    const missing=line.mode==='unit'?[!line.count&&'数量',!line.times&&'频次',!line.price&&'含税单价']:[!line.price&&'含税包干价'];
+    if(missing.some(Boolean))notes.push(label+'未填'+missing.filter(Boolean).join('、')+'。');
     let n=decimal(line.price,label+'金额');
     if(line.mode==='unit'){
      const count=positive(line.count,label+'数量'),times=positive(line.times,label+'频次');
-     n=n!=null&&count&&times?limit(n*count*times):null;
+     n=n!=null&&count&&times?limit(n*count*times,label):null;
     }else if(line.count||line.times)errors.push(label+'为包干计价，请清除数量和次数。');
     rows.push(cash(n));
    });
@@ -151,17 +191,19 @@ const projectContract=(()=>{
    const complete=q.sumpScope==='no'||q.sumpScope==='yes'&&q.sumpPrice;
    if(q.sumpScope!=='yes'&&(q.sumpPrice||q.sumpDetail.trim()||q.sumpFee))errors.push('请核对集水井服务范围，清除不适用的计价和说明。');
    if(!separate&&q.sumpFee)errors.push('集水井未选单独计费，请核对该项金额。');
+   if(separate&&!q.sumpFee)notes.push('集水井单独计费，年费未填。');
    if(separate)rows.push(cash(decimal(q.sumpFee,'集水井年费')));
    if(!complete)notes.push('请明确地下室集水井是否纳入年度服务及计价方式。');
    if(q.sumpScope==='yes'&&!q.sumpDetail.trim())notes.push('请补充集水井范围、频次及对应的费用项目。');
    if(rows.every(Boolean)){
-    const sum=limit(rows.reduce((a,s)=>a+BigInt(s.replace('.','')),0n));
+    const sum=limit(rows.reduce((a,s)=>a+BigInt(s.replace('.','')),0n),'报价合计');
     totals.subtotal=cash(sum);
     if(complete)gross=sum;
    }else notes.push('报价未填全，未填项目不按零计。');
    const count=positive(q.instalments,'付款期数');
    if(gross!=null&&count){
     const piece=gross/count;
+    if(gross>0n&&!piece)notes.push('含税总价不足以每期支付一分钱，前 '+(count-1n)+' 期每期为 0.00 元，末期支付全部 '+cash(gross)+' 元，请核对期数。');
     totals.each=cash(piece);totals.last=cash(gross-piece*(count-1n));
    }
    const points=q.points.map((x,i)=>positive(x.count,'点位表第 '+(i+1)+' 行数量'));
@@ -192,6 +234,11 @@ const projectContract=(()=>{
      totals.first=cash(advance);totals.cumulative=cash(at);
      totals.balance=cash(advance==null||at==null?null:at-advance);
      totals.hold=cash(at==null?null:gross-at);
+     if(at!=null){
+      const direct=round(gross*(10000n-to),10000n);
+      if(direct!==gross-at)notes.push('质保金按总价扣除验收累计款为 '+totals.hold+' 元，按预留比例单独四舍五入为 '+cash(direct)+' 元，尾差 0.01 元，请核对付款约定。');
+      if(advance!=null&&first<to&&advance===at)notes.push('验收累计比例高于首款比例，按分取整后验收补付为 0.00 元，请核对付款比例。');
+     }
     }
    }
    if(first&&!q.firstName.trim())notes.push('请按约定填写首款性质。');
@@ -200,6 +247,7 @@ const projectContract=(()=>{
   }
   if(gross!=null&&net==null&&tax!=null)net=round(gross*10000n,10000n+tax);
   Object.assign(totals,{gross:cash(gross),net:cash(net),tax:cash(net==null||gross==null?null:gross-net),upper:uppercase(gross)});
+  reviewAmounts(q,totals,notes);
   const a=positive(q.copiesA,'甲方份数'),b=positive(q.copiesB,'乙方份数');
   if(a&&b)totals.copies=String(a+b);
   if(!q.a.name.trim()||!q.b.name.trim())notes.push('请核对签约双方全称、授权及收款账户。');
