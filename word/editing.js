@@ -1,0 +1,332 @@
+'use strict';
+// Everything lives in the current Word document or this pane's memory.
+// No document state in the URL, browser storage, analytics or remote services.
+globalThis.letterWordPane=(()=>{
+ const id=k=>document.getElementById(k);
+ const w='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+ const marked=/^la1-[0-9a-f]{8}-[0-9]{1,3}$/;
+ const plain=s=>String(s||'').replace(/\r\n?|\v/g,'\n');
+ const fieldQuery='items/tag,items/id,items/text,items/title,items/cannotEdit';
+ const bodyOf=source=>{
+  const doc=new DOMParser().parseFromString(source,'application/xml');
+  const bodies=doc.getElementsByTagNameNS(w,'body');
+  if(doc.getElementsByTagName('parsererror').length||bodies.length!==1)return null;
+  return bodies[0];
+ };
+ function onlyText(body,empty){
+  if(!body||body.getElementsByTagNameNS(w,'p').length!==1)return false;
+  for(const node of body.getElementsByTagName('*')){
+   if(node.namespaceURI!==w||/^(?:tbl|sdt|fldSimple|fldChar|instrText|drawing|object|pict|br|cr|tab|sym|ins|del|moveFrom|moveTo|hyperlink|altChunk|bookmarkStart|commentRangeStart|footnoteReference|endnoteReference|permStart|customXml|subDoc)$/.test(node.localName))return false;
+   if(empty&&/^(?:headerReference|footerReference)$/.test(node.localName))return false;
+  }
+  return !empty||![...body.getElementsByTagNameNS(w,'t')].some(t=>t.textContent.length);
+ }
+ const error=(s)=>{throw Error(s)};
+ function tell(s,failed=false){id('message').textContent=s;id('message').dataset.error=String(failed)}
+ function fail(e){tell(e?.code?'Word 未完成此项操作。请检查编辑权限和当前文档，再重试。':e?.message||'本次操作未完成。',true)}
+ function loadEngine(){
+  if(window.letterWordTemplates)return Promise.resolve(letterWordTemplates);
+  if(!loadEngine.task)loadEngine.task=new Promise((resolve,reject)=>{
+   const script=document.createElement('script');
+   script.src='engine.js?v='+encodeURIComponent(window.letterVersion||'');
+   const failed=()=>{loadEngine.task=null;script.remove();reject(Error('未能加载模板，请检查网络后重试。'))};
+   script.onload=()=>window.letterWordTemplates?resolve(letterWordTemplates):failed();
+   script.onerror=failed;
+   document.head.appendChild(script);
+  });
+  return loadEngine.task;
+ }
+ function base64(file){
+  return new Promise((resolve,reject)=>{
+   const reader=new FileReader();
+   reader.onload=()=>resolve(reader.result.split(',')[1]);
+   reader.onerror=()=>reject(Error('无法读取载入副本。'));
+   reader.readAsDataURL(file);
+  });
+ }
+ // Serialise Word requests. An IME composition won't dispatch intermediate
+ // syllables. Re-reading Word before every write prevents stale overwrites.
+ let queue=Promise.resolve(),busy=0,closed=false;
+ function enqueue(work){
+  queue=queue.then(async()=>{if(!closed)await work()}).catch(fail);
+  return queue;
+ }
+ const links=new Set();
+ function pending(){return busy||[...links].some(l=>l.pending||l.ime)}
+ function wire(input,send){
+  const link={pending:false,ime:false,stopped:false,serial:0};
+  links.add(link);
+  const changed=()=>{
+   if(link.stopped||closed)return;
+   link.pending=true;clearTimeout(link.timer);
+   const revision=++link.serial;
+   if(link.ime)return;
+   tell('等待同步…');
+   link.timer=setTimeout(()=>enqueue(async()=>{
+    if(link.stopped||link.ime||revision!==link.serial||!links.has(link))return;
+    try{
+     await send(input.value);
+     if(revision===link.serial){link.pending=false;if(!pending())tell('已同步到当前 Word 文档。')}
+    }catch(e){
+     link.pending=false;link.stopped=true;clearTimeout(link.timer);
+     input.setAttribute('aria-invalid','true');
+     input.readOnly=true;
+     const detail=document.createElement('p');detail.className='conflict';
+     detail.textContent='已暂停。请先复制需要保留的输入，再重新读取或连接。';
+     input.after(detail);fail(e);
+    }
+   }),220);
+  };
+  input.oncompositionstart=()=>{link.ime=true;clearTimeout(link.timer)};
+  input.oncompositionend=()=>{link.ime=false;changed()};
+  input.oninput=e=>{if(!e.isComposing)changed()};
+  link.detach=()=>{
+   ++link.serial;clearTimeout(link.timer);links.delete(link);
+   input.oncompositionstart=input.oncompositionend=input.oninput=null;
+   input.readOnly=false;input.removeAttribute('aria-invalid');
+   if(input.nextElementSibling?.classList.contains('conflict'))input.nextElementSibling.remove();
+  };
+  return link;
+ }
+ function snapshot(items){
+  return items.map(c=>({id:c.id,tag:c.tag,title:c.title,text:plain(c.text),locked:c.cannotEdit})).sort((a,b)=>a.id-b.id);
+ }
+ let fieldLinks=[],connected=null,fieldDoc=false;
+ function loadFields(){
+  if(pending())return tell('请等待当前内容同步完成。',true);
+  return enqueue(async()=>{
+   const groups=new Map();
+   await Word.run(async ctx=>{
+    const all=ctx.document.contentControls;all.load(fieldQuery);await ctx.sync();
+    const items=all.items.filter(c=>marked.test(c.tag));
+    if(items.length>500)error('填写项超过 500 处，请拆分文档再填写。');
+    for(const row of snapshot(items)){
+     if(!groups.has(row.tag))groups.set(row.tag,[]);
+     groups.get(row.tag).push(row);
+    }
+   });
+   if(pending())return;
+   fieldLinks.forEach(l=>l.detach());fieldLinks=[];
+   const container=id('fields');container.replaceChildren();
+   let count=0;
+   for(const [tag,rows] of groups){
+    const first=rows[0],title=first.title||'填写项';
+    count+=rows.length;
+    const label=document.createElement('label'),input=document.createElement('textarea');
+    label.htmlFor=input.id='field-'+tag;label.textContent=title;
+    if(rows.length>1){
+     const note=document.createElement('small');note.textContent='联动 '+rows.length+' 处';label.appendChild(note);
+    }
+    input.placeholder=title;input.maxLength=30000;
+    const blank='〔'+title+'〕';
+    let old=first.text;
+    input.value=old===blank?'':old;
+    input.rows=/正文|情况|原因|内容|要求|反馈|安排/.test(title)||input.value.length>24?4:1;
+    container.append(label,input);
+    if(rows.some(r=>r.text!==old||r.locked||r.title!==first.title)){
+     input.readOnly=true;
+     const hint=document.createElement('p');
+     hint.textContent='同名位置内容不一致或已锁定。请在 Word 中核对后重新读取。';
+     hint.className='conflict';container.appendChild(hint);continue;
+    }
+    fieldLinks.push(wire(input,async value=>{
+     const next=value||blank;
+     if(next===old)return;
+     await Word.run(async ctx=>{
+      const set=ctx.document.contentControls.getByTag(tag);
+      set.load(fieldQuery);await ctx.sync();
+      const live=snapshot(set.items);
+      if(live.length!==rows.length||live.some((c,i)=>c.id!==rows[i].id||c.tag!==tag||c.locked||c.title!==rows[i].title||c.text!==old))
+       error('Word 里的「'+title+'」已改变，已暂停同步。');
+      for(const control of set.items)control.insertText(next.replace(/\n/g,'\v'),'Replace');
+      await ctx.sync();old=next;
+     });
+    }));
+   }
+   fieldDoc=true;
+   id('fieldCount').textContent=groups.size?groups.size+' 个填写项 · '+count+' 处位置。输入后自动同步，清空会恢复标记。':'当前文档没有可联动的填写项。可载入模板，或切换到「选区」只改指定文字。';
+   id('goTemplates').hidden=groups.size>0;
+   tell('');
+  });
+ }
+ async function disconnect(){
+  if(!connected)return;
+  const current=connected;connected=null;current.link.detach();
+  id('selectionEditor').hidden=true;id('selected').value='';
+  id('connect').disabled=false;
+  await Word.run(current.range,async ctx=>{current.range.untrack();await ctx.sync()}).catch(()=>{});
+ }
+ function connect(){
+  if(connected)return;
+  enqueue(async()=>{
+   let range,old;
+   await Word.run(async ctx=>{
+    range=ctx.document.getSelection().getRange('Whole');
+    range.load('text');const part=range.getOoxml();await ctx.sync();
+    old=range.text;
+    if(!old?.trim()||old.length>6000||/[\r\n\v\u0007]/.test(old)||!onlyText(bodyOf(part.value),false))
+     error('请在同一段中选择普通文字，避开段落标记、域、控件、图片或表格。');
+    range.track();await ctx.sync();
+   });
+   const box=id('selected');
+   id('selectionEditor').hidden=false;id('connect').disabled=true;
+   box.value=old;
+   const live={range};
+   live.link=wire(box,async value=>{
+    if(!value.trim()||/[\r\n\v\u0007]/.test(value))error('选区保留为单段非空文字。没有清除原文。');
+    if(value===old)return;
+    await Word.run(live.range,async ctx=>{
+     const prev=live.range;
+     prev.load('text');const part=prev.getOoxml();await ctx.sync();
+     if(prev.text!==old||!onlyText(bodyOf(part.value),false))error('原选区已发生变化，已暂停同步。');
+     const updated=prev.insertText(value,'Replace');updated.track();prev.untrack();
+     await ctx.sync();live.range=updated;old=value;
+    });
+   });
+   connected=live;box.focus();tell('正在同步到原选区。');
+  });
+ }
+ let ready=null,source=null,seq=0,url=null,view='',catalog=null,loadCatalog=0;
+ function reset(){
+  seq++;ready=null;
+  if(url)URL.revokeObjectURL(url);url=null;
+  id('saveCopy').removeAttribute('href');
+  id('saveCopy').hidden=id('reduce').hidden=id('summary').hidden=id('create').disabled=id('insert').disabled=true;
+ }
+ function api(ver){return Office.context.requirements.isSetSupported('WordApi',ver)}
+ async function prepare(input,reduce=false){
+  reset();source=input;
+  if(!input)return;
+  const ticket=seq;
+  tell('正在检查模板…');
+  try{
+   const engine=await loadEngine();
+   if(ticket!==seq)return;
+   const result=await engine.prepare(input,reduce);
+   if(ticket!==seq)return;
+   ready=result;
+   const name=typeof input==='string'?input:input.name.replace(/(?:\.模板)?\.[^.]+$/,'');
+   const link=id('saveCopy');link.hidden=false;link.href=url=URL.createObjectURL(result.file);link.download=name+'（副本）.docx';
+   const mb=result.file.size/1048576;
+   id('summary').hidden=false;
+   id('summary').textContent=name+' · '+(mb<1?Math.ceil(mb*1024)+' KB':mb.toFixed(2)+' MB')+' · '+result.names.length+' 个填写项'+(result.count?'（'+result.count+' 处）':'');
+   id('reduce').hidden=!result.font||result.canInsert;
+   id('create').disabled=!result.canInsert||!api('1.3');
+   id('insert').disabled=!result.canInsert||!api('1.5');
+   if(!result.canInsert)tell('超过 Word 的 4 MB 载入上限。'+(result.font?'可单独生成不嵌字体的副本，字体显示取决于本机字库。':'请先在桌面助手中缩小图片。'),true);
+   else if(reduce)tell('原文件未修改。副本的字体由这台电脑提供。');
+   else if(!api('1.5'))tell('当前 Word 仅支持新建文档，或另存后打开。');
+   else tell('');
+  }catch(e){if(ticket===seq)fail(e)}
+ }
+ function openTemplate(fresh){
+  if(!ready?.canInsert||pending())return;
+  const {file,count}=ready;
+  busy++;
+  id('insert').disabled=id('create').disabled=true;
+  tell('正在载入 Word…');
+  enqueue(async()=>{
+   try{
+    const data=await base64(file);
+    await Word.run(async ctx=>{
+     if(fresh){
+      ctx.application.createDocument(data).open();
+     }else{
+      const doc=ctx.document,body=doc.body;
+      const blocked='当前稿件已有内容或已保存。请使用「在新文档中打开」，原稿未改动。';
+      if(Office.context.document.url)error(blocked);
+      body.load('text');const xml=body.getOoxml();await ctx.sync();
+      if(Office.context.document.url||body.text.length||!onlyText(bodyOf(xml.value),true))error(blocked);
+      doc.insertFileFromBase64(data,'Replace');
+     }
+     await ctx.sync();
+    });
+    if(fresh)tell('请在新文档中点「文书助手 → 同步填写」。');
+    else{
+     fieldDoc=false;
+     if(count)switchTo('edit');else tell('已载入。可在 Word 中选中文字，再点「选区编辑」。');
+    }
+   }finally{
+    busy--;
+    if(ready?.file===file){id('create').disabled=!api('1.3');id('insert').disabled=!api('1.5')}
+    if(!fresh&&view==='edit'&&!fieldDoc)loadFields();
+   }
+  });
+ }
+ function filter(){
+  reset();
+  const query=id('search').value.trim().toLowerCase();
+  const choices=catalog.filter(o=>(o.name+' '+o.group).toLowerCase().includes(query));
+  id('kinds').replaceChildren(...choices.map(o=>new Option(o.name,o.name)));
+  id('kindCount').textContent=choices.length?'共 '+choices.length+' 个模板':'没有匹配的模板。请换个关键词。';
+  if(!choices.length){tell('');return}
+  id('kinds').selectedIndex=0;
+  id('kinds').onchange();
+ }
+ async function browse(){
+  const ticket=++loadCatalog;
+  source=null;reset();
+  id('browse').setAttribute('aria-pressed','true');id('importFile').setAttribute('aria-pressed','false');
+  id('importPanel').hidden=true;id('catalog').hidden=false;tell('正在打开模板…');
+  try{
+   catalog=(await loadEngine()).catalog;
+   if(ticket===loadCatalog)filter();
+  }catch(e){if(ticket===loadCatalog)fail(e)}
+ }
+ function fromFile(){
+  ++loadCatalog;reset();source=null;
+  id('browse').setAttribute('aria-pressed','false');id('importFile').setAttribute('aria-pressed','true');
+  id('importPanel').hidden=false;id('catalog').hidden=true;
+  id('filename').textContent='支持 .docx、.dotx、.模板.json';tell('');
+ }
+ function switchTo(mode){
+  const action=mode==='import'?'templates':mode;
+  const key=['templates','edit','selection','layout','fonts'].includes(action)?action:'templates';
+  if(view!==key){
+   ++loadCatalog;
+   if(view==='templates'){reset();source=null;id('file').value=''}
+   tell('');
+  }
+  view=key;
+  const tools=['templates','edit','selection'].includes(key);
+  id('host').hidden=id('layoutPanel').hidden=key!=='layout';
+  id('fontPanel').hidden=key!=='fonts';
+  id('workspace').hidden=!tools;
+  for(const n of ['templates','edit','selection'])id(n+'Panel').hidden=key!==n;
+  for(const b of id('modes').children)b.setAttribute('aria-pressed',String(b.dataset.view===key));
+  if(key==='templates')mode==='import'?fromFile():browse();
+  if(key==='edit'&&!fieldDoc&&!busy)loadFields();
+  if(key==='fonts'&&!id('fontRetry').disabled)id('fontRetry').click();
+ }
+ function mount(){
+  id('release').textContent=window.letterVersion||'';
+  id('modes').hidden=false;
+  for(const b of id('modes').children)b.onclick=()=>switchTo(b.dataset.view);
+  id('reloadFields').onclick=loadFields;
+  id('connect').onclick=connect;
+  id('disconnect').onclick=()=>{if(!pending())enqueue(async()=>{await disconnect();tell('已停止同步。')});else tell('请等待当前输入同步完成。')};
+  id('goTemplates').onclick=()=>switchTo('templates');
+  id('browse').onclick=browse;id('importFile').onclick=fromFile;
+  id('choose').onclick=()=>{id('file').value='';id('file').click()};
+  id('file').onchange=()=>{
+   const f=id('file').files[0];if(!f)return;
+   id('filename').textContent=f.name;prepare(f);
+  };
+  id('reduce').onclick=()=>prepare(source,true);
+  id('insert').onclick=()=>openTemplate(false);id('create').onclick=()=>openTemplate(true);
+  id('kinds').onchange=()=>prepare(id('kinds').value);
+  let searchTimer;
+  id('search').oninput=()=>{
+   clearTimeout(searchTimer);reset();
+   const ticket=loadCatalog;
+   searchTimer=setTimeout(()=>{if(ticket===loadCatalog&&catalog)filter()},140);
+  };
+  window.addEventListener('pagehide',()=>{
+   closed=true;reset();++loadCatalog;clearTimeout(searchTimer);
+   for(const link of links)link.detach();
+   disconnect();
+  });
+  switchTo(new URLSearchParams(location.search).get('view')||'templates');
+ }
+ return {mount};
+})();

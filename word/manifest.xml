@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+ xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
+ xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="TaskPaneApp">
+  <Id>78b37d2c-5f3b-4546-a8b8-d24cfdaa8523</Id>
+  <Version>1.6.10.0</Version>
+  <ProviderName>熊世洁</ProviderName>
+  <DefaultLocale>zh-CN</DefaultLocale>
+  <DisplayName DefaultValue="文书助手"/>
+  <Description DefaultValue="在 Word 中载入模板、同步填写、修改选中文字并检查排版及字体。"/>
+  <IconUrl DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/app32.png"/>
+  <HighResolutionIconUrl DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/app64.png"/>
+  <SupportUrl DefaultValue="https://github.com/XXTX-TOP/letter-assistant/tree/main/office/word"/>
+  <Hosts><Host Name="Document"/></Hosts>
+  <Requirements>
+    <Sets DefaultMinVersion="1.3"><Set Name="WordApi" MinVersion="1.3"/></Sets>
+  </Requirements>
+  <DefaultSettings><SourceLocation DefaultValue="https://xxtx-top.github.io/letter-assistant/word/taskpane.html"/></DefaultSettings>
+  <Permissions>ReadWriteDocument</Permissions>
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="VersionOverridesV1_0">
+    <Hosts>
+      <Host xsi:type="Document">
+        <DesktopFormFactor>
+          <FunctionFile resid="Cmd.Url"/>
+          <ExtensionPoint xsi:type="PrimaryCommandSurface">
+            <CustomTab id="LetterAssistant.Tab">
+              <Group id="LetterAssistant.Template">
+                <Label resid="Group.Template"/>
+                <Icon><bt:Image size="16" resid="I.templates.16"/><bt:Image size="32" resid="I.templates.32"/><bt:Image size="80" resid="I.templates.80"/></Icon>
+                <Control xsi:type="Button" id="LetterAssistant.templates">
+                  <Label resid="Label.templates"/>
+                  <Supertip><Title resid="Label.templates"/><Description resid="Tip.templates"/></Supertip>
+                  <Icon><bt:Image size="16" resid="I.templates.16"/><bt:Image size="32" resid="I.templates.32"/><bt:Image size="80" resid="I.templates.80"/></Icon>
+                  <Action xsi:type="ShowTaskpane">
+                    <TaskpaneId>LetterPane.templates</TaskpaneId>
+                    <SourceLocation resid="Url.templates"/>
+                  </Action>
+                </Control>
+                <Control xsi:type="Button" id="LetterAssistant.import">
+                  <Label resid="Label.import"/>
+                  <Supertip><Title resid="Label.import"/><Description resid="Tip.import"/></Supertip>
+                  <Icon><bt:Image size="16" resid="I.import.16"/><bt:Image size="32" resid="I.import.32"/><bt:Image size="80" resid="I.import.80"/></Icon>
+                  <Action xsi:type="ShowTaskpane">
+                    <TaskpaneId>LetterPane.import</TaskpaneId>
+                    <SourceLocation resid="Url.import"/>
+                  </Action>
+                </Control>
+              </Group>
+              <Group id="LetterAssistant.Fill">
+                <Label resid="Group.Fill"/>
+                <Icon><bt:Image size="16" resid="I.edit.16"/><bt:Image size="32" resid="I.edit.32"/><bt:Image size="80" resid="I.edit.80"/></Icon>
+                <Control xsi:type="Button" id="LetterAssistant.edit">
+                  <Label resid="Label.edit"/>
+                  <Supertip><Title resid="Label.edit"/><Description resid="Tip.edit"/></Supertip>
+                  <Icon><bt:Image size="16" resid="I.edit.16"/><bt:Image size="32" resid="I.edit.32"/><bt:Image size="80" resid="I.edit.80"/></Icon>
+                  <Action xsi:type="ShowTaskpane">
+                    <TaskpaneId>LetterPane.edit</TaskpaneId>
+                    <SourceLocation resid="Url.edit"/>
+                  </Action>
+                </Control>
+                <Control xsi:type="Button" id="LetterAssistant.selection">
+                  <Label resid="Label.selection"/>
+                  <Supertip><Title resid="Label.selection"/><Description resid="Tip.selection"/></Supertip>
+                  <Icon><bt:Image size="16" resid="I.selection.16"/><bt:Image size="32" resid="I.selection.32"/><bt:Image size="80" resid="I.selection.80"/></Icon>
+                  <Action xsi:type="ShowTaskpane">
+                    <TaskpaneId>LetterPane.selection</TaskpaneId>
+                    <SourceLocation resid="Url.selection"/>
+                  </Action>
+                </Control>
+              </Group>
+              <Group id="LetterAssistant.Font">
+                <Label resid="Group.Font"/>
+                <Icon><bt:Image size="16" resid="I.bold.16"/><bt:Image size="32" resid="I.bold.32"/><bt:Image size="80" resid="I.bold.80"/></Icon>
+                <Control xsi:type="Button" id="LetterAssistant.bold">
+                  <Label resid="Label.bold"/>
+                  <Supertip><Title resid="Label.bold"/><Description resid="Tip.bold"/></Supertip>
+                  <Icon><bt:Image size="16" resid="I.bold.16"/><bt:Image size="32" resid="I.bold.32"/><bt:Image size="80" resid="I.bold.80"/></Icon>
+                  <Action xsi:type="ExecuteFunction"><FunctionName>letterBold</FunctionName></Action>
+                </Control>
+                <Control xsi:type="Button" id="LetterAssistant.red">
+                  <Label resid="Label.red"/>
+                  <Supertip><Title resid="Label.red"/><Description resid="Tip.red"/></Supertip>
+                  <Icon><bt:Image size="16" resid="I.red.16"/><bt:Image size="32" resid="I.red.32"/><bt:Image size="80" resid="I.red.80"/></Icon>
+                  <Action xsi:type="ExecuteFunction"><FunctionName>letterRed</FunctionName></Action>
+                </Control>
+                <Control xsi:type="Button" id="LetterAssistant.underline">
+                  <Label resid="Label.underline"/>
+                  <Supertip><Title resid="Label.underline"/><Description resid="Tip.underline"/></Supertip>
+                  <Icon><bt:Image size="16" resid="I.underline.16"/><bt:Image size="32" resid="I.underline.32"/><bt:Image size="80" resid="I.underline.80"/></Icon>
+                  <Action xsi:type="ExecuteFunction"><FunctionName>letterUnderline</FunctionName></Action>
+                </Control>
+              </Group>
+              <Group id="LetterAssistant.Check">
+                <Label resid="Group.Check"/>
+                <Icon><bt:Image size="16" resid="I.layout.16"/><bt:Image size="32" resid="I.layout.32"/><bt:Image size="80" resid="I.layout.80"/></Icon>
+                <Control xsi:type="Button" id="LetterAssistant.layout">
+                  <Label resid="Label.layout"/>
+                  <Supertip><Title resid="Label.layout"/><Description resid="Tip.layout"/></Supertip>
+                  <Icon><bt:Image size="16" resid="I.layout.16"/><bt:Image size="32" resid="I.layout.32"/><bt:Image size="80" resid="I.layout.80"/></Icon>
+                  <Action xsi:type="ShowTaskpane">
+                    <TaskpaneId>LetterPane.layout</TaskpaneId>
+                    <SourceLocation resid="Url.layout"/>
+                  </Action>
+                </Control>
+                <Control xsi:type="Button" id="LetterAssistant.fonts">
+                  <Label resid="Label.fonts"/>
+                  <Supertip><Title resid="Label.fonts"/><Description resid="Tip.fonts"/></Supertip>
+                  <Icon><bt:Image size="16" resid="I.fonts.16"/><bt:Image size="32" resid="I.fonts.32"/><bt:Image size="80" resid="I.fonts.80"/></Icon>
+                  <Action xsi:type="ShowTaskpane">
+                    <TaskpaneId>LetterPane.fonts</TaskpaneId>
+                    <SourceLocation resid="Url.fonts"/>
+                  </Action>
+                </Control>
+              </Group>
+              <Label resid="Tab.Label"/>
+            </CustomTab>
+          </ExtensionPoint>
+        </DesktopFormFactor>
+      </Host>
+    </Hosts>
+    <Resources>
+      <bt:Images>
+        <bt:Image id="I.templates.16" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/templates16.png"/>
+        <bt:Image id="I.templates.32" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/templates32.png"/>
+        <bt:Image id="I.templates.80" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/templates80.png"/>
+        <bt:Image id="I.import.16" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/import16.png"/>
+        <bt:Image id="I.import.32" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/import32.png"/>
+        <bt:Image id="I.import.80" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/import80.png"/>
+        <bt:Image id="I.edit.16" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/edit16.png"/>
+        <bt:Image id="I.edit.32" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/edit32.png"/>
+        <bt:Image id="I.edit.80" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/edit80.png"/>
+        <bt:Image id="I.selection.16" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/selection16.png"/>
+        <bt:Image id="I.selection.32" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/selection32.png"/>
+        <bt:Image id="I.selection.80" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/selection80.png"/>
+        <bt:Image id="I.bold.16" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/bold16.png"/>
+        <bt:Image id="I.bold.32" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/bold32.png"/>
+        <bt:Image id="I.bold.80" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/bold80.png"/>
+        <bt:Image id="I.red.16" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/red16.png"/>
+        <bt:Image id="I.red.32" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/red32.png"/>
+        <bt:Image id="I.red.80" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/red80.png"/>
+        <bt:Image id="I.underline.16" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/underline16.png"/>
+        <bt:Image id="I.underline.32" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/underline32.png"/>
+        <bt:Image id="I.underline.80" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/underline80.png"/>
+        <bt:Image id="I.layout.16" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/layout16.png"/>
+        <bt:Image id="I.layout.32" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/layout32.png"/>
+        <bt:Image id="I.layout.80" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/layout80.png"/>
+        <bt:Image id="I.fonts.16" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/fonts16.png"/>
+        <bt:Image id="I.fonts.32" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/fonts32.png"/>
+        <bt:Image id="I.fonts.80" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/icons/fonts80.png"/>
+      </bt:Images>
+      <bt:Urls>
+        <bt:Url id="Cmd.Url" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/commands.html"/>
+        <bt:Url id="Url.templates" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/taskpane.html?view=templates"/>
+        <bt:Url id="Url.import" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/taskpane.html?view=import"/>
+        <bt:Url id="Url.edit" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/taskpane.html?view=edit"/>
+        <bt:Url id="Url.selection" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/taskpane.html?view=selection"/>
+        <bt:Url id="Url.layout" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/taskpane.html?view=layout"/>
+        <bt:Url id="Url.fonts" DefaultValue="https://xxtx-top.github.io/letter-assistant/word/taskpane.html?view=fonts"/>
+      </bt:Urls>
+      <bt:ShortStrings>
+        <bt:String id="Tab.Label" DefaultValue="文书助手"/>
+        <bt:String id="Group.Template" DefaultValue="模板"/>
+        <bt:String id="Group.Fill" DefaultValue="填写"/>
+        <bt:String id="Group.Font" DefaultValue="文字格式"/>
+        <bt:String id="Group.Check" DefaultValue="检查"/>
+        <bt:String id="Label.templates" DefaultValue="新建文书"/>
+        <bt:String id="Label.import" DefaultValue="导入模板"/>
+        <bt:String id="Label.edit" DefaultValue="同步填写"/>
+        <bt:String id="Label.selection" DefaultValue="选区编辑"/>
+        <bt:String id="Label.bold" DefaultValue="加粗"/>
+        <bt:String id="Label.red" DefaultValue="标红"/>
+        <bt:String id="Label.underline" DefaultValue="下划线"/>
+        <bt:String id="Label.layout" DefaultValue="排版检查"/>
+        <bt:String id="Label.fonts" DefaultValue="字体检查"/>
+      </bt:ShortStrings>
+      <bt:LongStrings>
+        <bt:String id="Tip.templates" DefaultValue="选择联系函、通知、日报等文书模板。"/>
+        <bt:String id="Tip.import" DefaultValue="打开本机 Word 文档、DOTX 模板或助手模板。"/>
+        <bt:String id="Tip.edit" DefaultValue="在窗格填写，实时更新文档中对应的字段。"/>
+        <bt:String id="Tip.selection" DefaultValue="连接选中的文字，在右侧编辑并同步到原位置。"/>
+        <bt:String id="Tip.bold" DefaultValue="切换选中文字的粗体。"/>
+        <bt:String id="Tip.red" DefaultValue="将选中文字设为红色。"/>
+        <bt:String id="Tip.underline" DefaultValue="切换选中文字的单下划线。"/>
+        <bt:String id="Tip.layout" DefaultValue="读取当前稿件的实际分页，检查标题、正文及落款。"/>
+        <bt:String id="Tip.fonts" DefaultValue="查看稿件使用的字体及本机可用情况。"/>
+      </bt:LongStrings>
+    </Resources>
+  </VersionOverrides>
+</OfficeApp>
