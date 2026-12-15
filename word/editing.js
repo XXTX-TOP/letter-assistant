@@ -348,15 +348,26 @@ globalThis.letterWordPane=(()=>{
    }
    return {watch,changes,alerts};
   }
-  const {changes,alerts}=compare();
-  if(alerts.length){
-   const note=document.createElement('p');
-   note.textContent=[...new Set(alerts)].join(' ');note.className='conflict';
-   container.prepend(note);
+  const review=document.createElement('details'),summary=document.createElement('summary');
+  const list=document.createElement('ul'),button=document.createElement('button');
+  review.className='dailyReview';review.append(summary,list);
+  container.prepend(review,button);
+  function refresh(){
+   const {changes,alerts}=compare();
+   const messages=forms.reviewDaily(title=>{
+    const f=fields.get(title);if(!f)return '';
+    const value=f.rows[0].text.replace(/\n$/,'');
+    return value===f.blank||value==='〔'+title+'〕'?'':value;
+   });
+   const notes=[...new Set([...messages,...alerts])];
+   review.hidden=!notes.length;
+   summary.textContent='日报核对 · '+notes.length+' 项提醒';
+   list.replaceChildren(...notes.map(text=>{
+    const li=document.createElement('li');li.textContent=text;return li;
+   }));
+   button.hidden=!changes.size;
+   button.textContent='按 Word 原数重算 '+changes.size+' 项差额或比例';
   }
-  if(!changes.size)return;
-  const button=document.createElement('button');
-  button.textContent='按 Word 原数重算 '+changes.size+' 项差额或比例';
   button.onclick=()=>{
    if(unsent()||reading)return tell('请先处理尚未同步的输入。',true);
    button.disabled=true;
@@ -364,10 +375,11 @@ globalThis.letterWordPane=(()=>{
     if(!button.isConnected)return;
     const latest=compare();
     await writeFields(latest.watch,latest.changes);
-    button.remove();tell('已按当前 Word 中的原数更新计算结果。');
+    refresh();tell('已按当前 Word 中的原数更新计算结果。');
    }).finally(()=>{button.disabled=false});
   };
-  container.prepend(button);
+  refresh();
+  return refresh;
  }
  function loadFields(){
   if(pending())return tell('请等待当前内容同步完成。',true);
@@ -413,6 +425,7 @@ globalThis.letterWordPane=(()=>{
     const tags=[...groups.keys()].filter(t=>t.startsWith(key));
     kinds.set(key,names.has('主题')&&names.has('收文单位')?'工作联系函':engine.kindFor(tags,headline));
    }
+   let refreshReport;
    const fieldSets=new Map([...families.keys()].map(key=>[key,new Map()]));
    for(const [tag,rows] of groups){
     const first=rows[0],title=first.title||'填写项';
@@ -466,6 +479,7 @@ globalThis.letterWordPane=(()=>{
      }
      await writeFields(watch,changes);
      if(numeric&&input.value===value)input.value=next===blank?'':next;
+     refreshReport?.();
      return note;
     };
     fieldLinks.push(wire(input,send,validate));
@@ -475,7 +489,7 @@ globalThis.letterWordPane=(()=>{
     }
    }
    if(fieldSets.size===1&&[...kinds.values()][0]===engine.forms?.dailyKind)
-    dailyTools(engine.forms,[...fieldSets.values()][0],container);
+    refreshReport=dailyTools(engine.forms,[...fieldSets.values()][0],container);
    fieldDoc=true;
    id('fieldCount').textContent=groups.size+' 项 · 输入后自动同步';
    id('documentKind').textContent=new Set(kinds.values()).size===1?[...kinds.values()][0]:'组合文稿';

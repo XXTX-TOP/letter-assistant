@@ -35,6 +35,9 @@ summary,a{color:var(--accent);cursor:pointer}summary{margin:9px 0}a{display:bloc
 #fields textarea:hover{border-color:var(--control)}
 #fields textarea:focus{outline:0;border-color:var(--accent);box-shadow:inset 0 -1px var(--accent)}
 #fields label{margin-top:12px}
+.dailyReview summary{color:var(--warn);font-weight:600}
+.dailyReview ul{margin:6px 0 10px;padding-left:20px;font-size:13px}
+.dailyReview li+li{margin-top:5px}
 #fields .jump{position:sticky;top:0;z-index:1;width:100%;background:var(--bg);border-color:var(--line);color:var(--accent);min-height:32px}
 #fields textarea[aria-invalid=true]{border-color:var(--warn)}
 #fields textarea[readonly]{background:var(--soft)}

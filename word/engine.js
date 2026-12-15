@@ -1691,6 +1691,11 @@ const dailyReport=(()=>{
    ['urgentClosed','closed','加急销项超过总体销项'],['urgentOpen','open','加急未销项超过总体未销项'],['urgentToday','urgentClosed','今日加急销项超过累计加急销项'],
    ['urgentToday','passed','今日加急销项超过今日通过并销项'],['affected','urgentHomes','仍受影响户数超过加急户数'],['passed','closed','今日销项超过累计销项']
   ])subset(q[a],q[b],label);
+  // Each affected home has at least one issue. A fully closed home
+  // needs a formal closure, and each remaining home needs an open issue.
+  subset(q.full,q.closed,'整户销项户数超过累计正式销项条数');
+  subset(q.partial,q.open,'未整户销项户数超过尚未销项条数');
+  subset(q.urgentPartial,q.partial,'加急未整户销项户数超过总体未整户销项户数');
   subset(q.urgentFull,q.urgentHomes,'加急整户销项超过累计加急户数');
   subset(q.urgentFull,q.full,'加急整户销项超过总体整户销项');
   subset(q.urgentFull,q.urgentClosed,'加急整户销项超过加急已销项条数');
@@ -6865,6 +6870,32 @@ const letterFormBindings=(()=>{
   if(spec.rate)updates.set(spec.rate,value.rate);
   return {updates,note:a&&b&&+b>+a?'销项数超过累计数。请核对原始数据。':''};
  }
+ // Review a disposable copy only. Desktop reconciliation may calculate
+ // derived fields, but must never fill missing Word values on a read.
+ function reviewDaily(read){
+  const data=daily.blank(),notes=[],firm=data.firms[0];
+  const count=title=>{
+   const value=numeric(title,read(title));
+   if(value!==null)return value;
+   notes.push('请核对「'+title+'」的数值。');
+   return '';
+  };
+  for(const [key,title] of Object.entries(names))
+   if(numbers.has(title))data[key]=count(title);
+  ['dueMonth','dueDay','dueHour'].forEach((key,i)=>firm[key]=count(slots.dailyFirm0Request[i+1]));
+  firm.issues.forEach((row,i)=>row.count=count(slots.dailyFirm0Issues[i*2+1]));
+  firm.total=count(slots.dailyFirm0Issues[5]);
+  const positions=[];
+  data.workRates=[];
+  for(const [i,[company,trade,total,closed]] of work.entries()){
+   const row={company:read(company).trim(),trade:read(trade).trim(),total:count(total),closed:count(closed)};
+   if(!Object.values(row).some(Boolean))continue;
+   positions.push(i+1);data.workRates.push(row);
+  }
+  for(const msg of daily.reconcile(data).notes)
+   notes.push(msg.replace(/单位工种第 (\d+) 行/,(_,i)=>'单位工种第 '+positions[i-1]+' 行'));
+  return notes;
+ }
  function teamModel(d){
   const isPlan=d.kind===project.team.plan;
   const q=project.team.initial(d.kind,isPlan?7:2);
@@ -6916,7 +6947,7 @@ const letterFormBindings=(()=>{
  const sections=[[names.project,'项目与日期'],[names.homes,'总体整改进度'],[names.soldTotal,'已售与未售房源'],
   [work[0][0],'单位及工种'],[names.added,'今日整改及复查'],[names.unassigned,'未销项分布'],[names.urgentHomes,'加急整改'],
   [slots.dailyFirm0[0],'需地产协调'],[names.plan,'下一步安排']];
- return {builtIn,dailyKind:daily.kind,calculations,numeric,outputs,numbers,pairs,sections};
+ return {builtIn,dailyKind:daily.kind,calculations,reviewDaily,numeric,outputs,numbers,pairs,sections};
 })();
 
 // Compiled with the same source readers, form models, vectors and DOCX
