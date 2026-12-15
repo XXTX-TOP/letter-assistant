@@ -17,6 +17,7 @@ app="$tmpdir/工作联系函助手.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp dist/macos/LetterAssistant.html fonts/LetterFang.ttf fonts/Song.ttf fonts/*-OFL.txt fonts/Font-notice.txt packaging/Letter.icns packaging/update-ed25519.pub "$app/Contents/Resources/"
 cp LICENSE "$app/Contents/Resources/LICENSE.txt"
+python3 -B office/package.py --word-manifest "$app/Contents/Resources/LetterAssistant.xml"
 python3 packaging/build_peer.py darwin "$arch" "$app/Contents/MacOS/LetterPeer" "$app/Contents/Resources/Go-LICENSE.txt"
 chmod 755 "$app/Contents/MacOS/LetterPeer"
 test "$(lipo -archs "$app/Contents/MacOS/LetterPeer")" = "$arch"
@@ -25,7 +26,7 @@ if [[ "${LETTER_PREVIEW:-0}" == 1 ]]; then peerID=com.xxtx.letter-assistant.prev
 codesign --force --sign - --identifier "$peerID" --options runtime "$app/Contents/MacOS/LetterPeer"
 codesign --verify --strict "$app/Contents/MacOS/LetterPeer"
 chmod 644 "$app/Contents/Resources/"*
-swiftc -parse-as-library -O -target "$arch-apple-macos11.0" -module-cache-path "$tmpdir/cache" -framework Cocoa -framework WebKit packaging/main.swift packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/NativeHelp.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift packaging/LayoutProof.swift packaging/NativePeer.swift packaging/VaultStore.swift packaging/NativeVault.swift -o "$app/Contents/MacOS/LetterAssistant"
+swiftc -parse-as-library -O -target "$arch-apple-macos11.0" -module-cache-path "$tmpdir/cache" -framework Cocoa -framework WebKit packaging/main.swift packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/NativeHelp.swift packaging/WordAddin.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift packaging/LayoutProof.swift packaging/NativePeer.swift packaging/VaultStore.swift packaging/NativeVault.swift -o "$app/Contents/MacOS/LetterAssistant"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

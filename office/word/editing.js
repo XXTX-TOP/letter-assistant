@@ -103,12 +103,17 @@ globalThis.letterWordPane=(()=>{
     }
    }),220);
   };
-  input.oncompositionstart=()=>{link.ime=true;clearTimeout(link.timer)};
-  input.oncompositionend=()=>{link.ime=false;changed()};
-  input.oninput=e=>{if(!e.isComposing)changed()};
+  const begin=()=>{link.ime=true;clearTimeout(link.timer)};
+  const finish=()=>{link.ime=false;changed()};
+  const typing=e=>{if(!e.isComposing)changed()};
+  input.addEventListener('compositionstart',begin);
+  input.addEventListener('compositionend',finish);
+  input.addEventListener('input',typing);
   link.detach=()=>{
    ++link.serial;clearTimeout(link.timer);links.delete(link);
-   input.oncompositionstart=input.oncompositionend=input.oninput=null;
+   input.removeEventListener('compositionstart',begin);
+   input.removeEventListener('compositionend',finish);
+   input.removeEventListener('input',typing);
    input.readOnly=false;input.removeAttribute('aria-invalid');
    if(input.nextElementSibling?.classList.contains('conflict'))input.nextElementSibling.remove();
   };

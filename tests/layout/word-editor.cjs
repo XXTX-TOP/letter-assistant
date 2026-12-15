@@ -97,6 +97,7 @@ async function run(){
   await page.waitForFunction(()=>document.querySelector('#documentKind').textContent==='工作联系函');
   assert.equal(await page.locator('#fields textarea').count(),4);
   const target=page.locator('#fields textarea').nth(1);
+  await target.focus();
   await target.evaluate(el=>el.dispatchEvent(new CompositionEvent('compositionstart')));
   await target.fill('输入中');await page.waitForTimeout(290);
   assert.equal(await page.evaluate(()=>mock.writes),1);

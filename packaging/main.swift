@@ -194,11 +194,43 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             entry.identifier = .init(key)
             entry.target=self
         }
+        if !preview {
+            help.addItem(.separator())
+            let addin=help.addItem(withTitle:"安装或更新 Word 文书助手…",action:#selector(installWordAddin),keyEquivalent:"")
+            addin.target=self
+            // Only the distributed app refreshes an existing registration.
+            if Bundle.main.bundleIdentifier=="com.xxtx.letter-assistant" {
+                DispatchQueue.global(qos:.utility).async { _ = try? WordAddin.sync(create:false) }
+            }
+        }
         if let helpBook {NSApp.registerUserInterfaceItemSearchHandler(helpBook)}
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps:true)
         web.loadFileURL(page,allowingReadAccessTo:page)
+    }
+    @objc private func installWordAddin() {
+        let ask=NSAlert()
+        ask.messageText="安装或更新 Word 文书助手"
+        ask.informativeText="功能区将增加「文书助手」。加载项从微软和项目网站载入，能读取和修改当前 Word 文稿，文稿内容在本机处理。不会关闭 Word。"
+        ask.addButton(withTitle:"继续")
+        ask.addButton(withTitle:"取消")
+        guard ask.runModal() == .alertFirstButtonReturn else {return}
+        let result=NSAlert()
+        result.messageText="Word 文书助手"
+        do {
+            switch try WordAddin.sync(create:true) {
+            case .installed,.updated,.current:
+                result.informativeText="清单已就绪。保存文档并完全退出 Word 后重新打开。首次使用可从「加载项」打开「文书助手」。"
+            case .unavailable,.notInstalled:
+                result.informativeText="未找到 Word 配置目录或随附清单。请先安装并打开一次桌面版 Word。"
+            case .other:
+                result.informativeText="检测到不同的加载项或自定义注册，已保留原配置。"
+            }
+        } catch {
+            result.informativeText="未能写入 Word 加载项目录。请确认当前账户有访问权限后重试。"
+        }
+        result.runModal()
     }
     @objc private func showGuide(_ sender: Any?) {
         let id=(sender as? NSMenuItem)?.identifier?.rawValue
