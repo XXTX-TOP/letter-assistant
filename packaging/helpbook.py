@@ -55,7 +55,8 @@ CHAPTERS = {
 # Copy only reviewed screenshots. Never bundle the whole image directory.
 SHOTS = {
     "start": "从模板库选择文种，填写时对照右侧预览。",
-    "proof": "用精准校验核对页数、首末行和落款。",
+    "notice": "展开“页眉标识”，按左右位置更换图片。右侧实时预览显示当前文稿的标识。",
+    "proof": "在后台核对总页数或逐页正文。检查字体和实际打印效果可选择已有 PDF。",
     "fonts": "根据文稿用途选择 Word 的嵌字方式。",
     "import": "导入已有 Word，修订后另存一份。",
     "archive": "在发文台账中查找已留档的成品。",
@@ -131,7 +132,7 @@ def article(anchor, paragraphs, directory):
         content.append(f"<p>{escape(line)}</p>")
         if i or anchor not in SHOTS:
             continue
-        image = HERE / "help/images" / (anchor + ".png")
+        image = HERE / "help/images" / (("start" if anchor == "notice" else anchor) + ".png")
         if image.is_file() and not image.is_symlink():
             data = image.read_bytes()
             if not data.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"):

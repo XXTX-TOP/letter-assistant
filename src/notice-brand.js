@@ -18,7 +18,9 @@ function makeNoticeBrand({input,changedDoc,kind}){
   for(const [side,{select,image,empty,custom,upload}] of Object.entries(controls)){
    const value=logos[side],id=type(value);
    if(id==='custom')recent[side]=value;
-   custom.disabled=custom.hidden=!recent[side];select.value=id;
+   if(!recent[side])custom.remove();
+   else if(custom.parentNode!==select)select.add(custom);
+   select.value=id;
    image.hidden=id==='none';empty.hidden=!image.hidden;
    if(image.hidden)image.removeAttribute('src');
    else image.src=id==='custom'?value.url:vectorData(id==='north'?'gold':'seal');
@@ -64,6 +66,7 @@ function makeNoticeBrand({input,changedDoc,kind}){
   for(const [id,name] of Object.entries(names))select.add(new Option(name,id));
   controls[side]={select,image:box.querySelector('img'),empty:box.querySelector('.logoImage span'),custom:select.lastChild,upload};
   select.onchange=()=>{
+   if(!Object.prototype.hasOwnProperty.call(names,select.value)){sync();return}
    const custom=select.value==='custom';
    if(custom&&(!recent[side]||guard())){sync();return}
    update({...logos,[side]:custom?recent[side]:select.value});
