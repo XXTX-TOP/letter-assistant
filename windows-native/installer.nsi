@@ -1,11 +1,9 @@
 Unicode true
 RequestExecutionLevel user
-ManifestSupportedOS all
 SetCompressor /SOLID lzma
 !include "MUI2.nsh"
 !include "x64.nsh"
-!include "LogicLib.nsh"
-!include "WinVer.nsh"
+!include "..\packaging\windows-scope.nsh"
 !ifndef ARCH
  !error "Specify ARCH"
 !endif
@@ -29,7 +27,7 @@ VIAddVersionKey "FileDescription" "${PRODUCT}  ${ARCH}"
 VIAddVersionKey "FileVersion" "${RELEASE}"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "安装项目文书助手"
-!define MUI_WELCOMEPAGE_TEXT "Windows 原生版  ${ARCH}  ·  ${RELEASE}，仅安装到当前用户。$\r$\n$\r$\n预览与导出使用内置备用字体。首次启动会检查字体。$\r$\n$\r$\n用 Word 或 WPS 核对原稿时，可自备有权使用的宋体（SimSun）和仿宋_GB2312。$\r$\n$\r$\n无需另装。安装程序不下载字体，不写系统字库。卸载保留个人文稿。"
+!define MUI_WELCOMEPAGE_TEXT "Windows 10 / 11 原生版  ${ARCH}  ·  ${RELEASE}，仅安装到当前用户。$\r$\n$\r$\n预览与导出使用内置备用字体。首次启动会检查字体。$\r$\n$\r$\n用 Word 或 WPS 核对原稿时，可自备有权使用的宋体（SimSun）和仿宋_GB2312。$\r$\n$\r$\n无需另装。安装程序不下载字体，不写系统字库。卸载保留个人文稿。"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\LetterNative.exe"
@@ -38,11 +36,18 @@ VIAddVersionKey "FileVersion" "${RELEASE}"
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
+!macro OwnedFiles operation
+  !insertmacro ${operation} "$DESKTOP\${PRODUCT}.lnk"
+  !insertmacro ${operation} "$SMPROGRAMS\${PRODUCT}.lnk"
+  !insertmacro ${operation} "$INSTDIR\LetterNative.exe"
+  !insertmacro ${operation} "$INSTDIR\LetterPeer.exe"
+  !insertmacro ${operation} "$INSTDIR\Licenses.txt"
+  !insertmacro ${operation} "$INSTDIR\Go-LICENSE.txt"
+  !insertmacro ${operation} "$INSTDIR\Uninstall.exe"
+!macroend
+!insertmacro InstallationPolicy "${REMOVEKEY}" "${RELEASE}"
 Function .onInit
-  ${IfNot} ${AtLeastWin7}
-    MessageBox MB_ICONSTOP "需要 Windows 7 或更高版本。" /SD IDOK
-    Abort
-  ${EndIf}
+  !insertmacro RequireWindows10
   !if "${ARCH}" == "x64"
     ${IfNot} ${RunningX64}
       MessageBox MB_ICONSTOP "请在 32 位 Windows 上选择 x86 安装包。" /SD IDOK
@@ -55,9 +60,10 @@ Function .onInit
       Abort
     ${EndIf}
   !endif
+  Call CheckInstall
 FunctionEnd
 Section
-  SetShellVarContext current
+  Call CheckTargets
   SetOutPath "$INSTDIR"
   SetOverwrite on
   File "${OUTDIR}\LetterNative.exe"
@@ -67,6 +73,7 @@ Section
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortCut "$SMPROGRAMS\${PRODUCT}.lnk" "$INSTDIR\LetterNative.exe" "" "$INSTDIR\LetterNative.exe" 0
   CreateShortCut "$DESKTOP\${PRODUCT}.lnk" "$INSTDIR\LetterNative.exe" "" "$INSTDIR\LetterNative.exe" 0
+  Call RecordPayload
   WriteRegStr HKCU "${REMOVEKEY}" "DisplayName" "${PRODUCT}  (${ARCH})"
   WriteRegStr HKCU "${REMOVEKEY}" "DisplayVersion" "${RELEASE}"
   WriteRegStr HKCU "${REMOVEKEY}" "DisplayIcon" "$INSTDIR\LetterNative.exe"
@@ -75,16 +82,10 @@ Section
   WriteRegStr HKCU "${REMOVEKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${REMOVEKEY}" "NoModify" 1
   WriteRegDWORD HKCU "${REMOVEKEY}" "NoRepair" 1
+  Call RecordInstall
 SectionEnd
 Section "Uninstall"
-  SetShellVarContext current
-  Delete "$SMPROGRAMS\${PRODUCT}.lnk"
-  Delete "$DESKTOP\${PRODUCT}.lnk"
-  Delete "$INSTDIR\LetterNative.exe"
-  Delete "$INSTDIR\LetterPeer.exe"
-  Delete "$INSTDIR\Go-LICENSE.txt"
-  Delete "$INSTDIR\Licenses.txt"
-  Delete "$INSTDIR\Uninstall.exe"
+  !insertmacro RemoveInstallation
   DeleteRegKey HKCU "${REMOVEKEY}"
   RMDir "$INSTDIR"
 SectionEnd

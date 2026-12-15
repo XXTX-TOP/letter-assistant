@@ -57,8 +57,12 @@ function Run-Msi([string]$mode) {
   }
 }
 if (Test-Path $dir) { throw 'Expected a clean runner' }
+python "$PSScriptRoot/windows-user-files.py" arm64 seed
+if ($LASTEXITCODE) { throw 'Unable to seed synthetic documents' }
 Run-Msi 'i'
 try {
+  python "$PSScriptRoot/windows-user-files.py" arm64 installed
+  if ($LASTEXITCODE) { throw 'MSI install modified a user document' }
   $bin = [System.IO.File]::ReadAllBytes($launcher)
   $pe = [BitConverter]::ToInt32($bin,0x3c)
   if ([BitConverter]::ToUInt16($bin,$pe + 4) -ne 0xaa64) { throw 'Not a native ARM64 executable' }
@@ -99,7 +103,9 @@ try {
 } finally {
   Run-Msi 'x'
 }
-foreach ($path in $shortcuts + @($dir, 'HKCU:\Software\XXTX\LetterAssistant-ARM64')) {
+python "$PSScriptRoot/windows-user-files.py" arm64 removed
+if ($LASTEXITCODE) { throw 'MSI uninstall left files or changed user documents' }
+foreach ($path in $shortcuts + @('HKCU:\Software\XXTX\LetterAssistant-ARM64')) {
   if (Test-Path $path) { throw "Uninstall left $path behind" }
 }
 Write-Host "Native ARM64 MSI and launcher $version verified, offline Word and UI tests passed, uninstalled."

@@ -8,18 +8,25 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 SUMS = "SHA256SUMS.txt"
+LAST_LEGACY_WINDOWS = (1, 6, 11)
 
 
 def names(version):
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+    if not isinstance(version, str) or not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", version):
         raise ValueError("无效的正式版号")
+    parts = tuple(map(int, version.split(".")))
     packages = [
         "macOS-arm64.pkg", "macOS-x86_64.pkg", "Win10-11-ARM64.msi",
-        "Win10-11-Setup.exe", "Win7-8-Setup.exe", "Daily.html", "Offline.html",
-        "Dot.zip", "Native-Windows-x86-Setup.exe", "Native-Windows-x64-Setup.exe",
-        "Native-Windows-arm64-Setup.exe", "Assessment.html",
+        "Win10-11-Setup.exe",
     ]
-    if tuple(map(int, version.split("."))) >= (1, 6, 10):
+    # Keep published checksum files byte-for-byte reproducible, including order.
+    if parts <= LAST_LEGACY_WINDOWS:
+        packages.append("Win7-8-Setup.exe")
+    packages.extend([
+        "Daily.html", "Offline.html", "Dot.zip", "Native-Windows-x86-Setup.exe",
+        "Native-Windows-x64-Setup.exe", "Native-Windows-arm64-Setup.exe", "Assessment.html",
+    ])
+    if parts >= (1, 6, 10):
         # The two flat packages above remain the only signed-update inputs.
         # Setup packages contain the corresponding component plus the Finder UI.
         packages.extend(["LayoutLab.zip", "macOS-arm64-Setup.pkg", "macOS-x86_64-Setup.pkg"])
@@ -69,9 +76,16 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--write", action="store_true", help="核对正式文件后生成新的校验表，不覆盖已有清单")
     modes.add_argument("--remote", action="store_true", help="从标准输入核对 GitHub 附件及本地校验表")
+    parser.add_argument("--verify-version", help="只读核验已发布的历史版本，如 1.6.11。不能与 --write 同用")
     options = parser.parse_args()
-    version = json.loads((ROOT / ".codex-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
+    version = options.verify_version
+    if version is None:
+        version = json.loads((ROOT / ".codex-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
+    elif options.write:
+        parser.error("--verify-version 仅供核验，不能生成校验表")
     path = options.dir / SUMS
+    if path.is_symlink():
+        raise ValueError("校验表不能是符号链接")
     if options.remote:
         verify_release(json.load(sys.stdin), path.read_bytes(), version)
     else:
@@ -79,7 +93,7 @@ def main():
         if options.write and not path.exists():
             with path.open("xb") as dest:
                 dest.write(content)
-        if path.is_symlink() or path.read_bytes() != content:
+        if path.read_bytes() != content:
             raise ValueError("本机文件与原校验表不符，请检查版本和安装包")
     print("Verified", version, len(names(version)) + 1, "release files including", SUMS)
 
