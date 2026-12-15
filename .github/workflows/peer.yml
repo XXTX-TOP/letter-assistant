@@ -7,7 +7,7 @@ on:
         type: boolean
         default: false
       room_only:
-        description: Run only the isolated 3-person and 12-person room checks
+        description: Run only the isolated collaboration networks
         type: boolean
         default: false
   push:
@@ -49,6 +49,19 @@ jobs:
           cache: false
       - name: Verify network interruption, full-room editor receipts and exact authorship
         run: bash tests/peer-room-live.sh
+  tailnet:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - name: Two disposable Tailscale clients, relay, direct and local-only fallback
+        run: bash tests/peer-tailnet.sh
   peer:
     if: "!inputs.room_only"
     strategy:

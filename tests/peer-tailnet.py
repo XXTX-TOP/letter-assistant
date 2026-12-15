@@ -1,0 +1,156 @@
+"""Two real Tailscale clients in a disposable, disconnected test LAN on GitHub."""
+from contextlib import ExitStack
+from pathlib import Path
+import ipaddress
+import os
+import runpy
+import subprocess
+import sys
+import time
+
+room = runpy.run_path(str(Path(__file__).with_name("peer-room-live.py")))
+Desktop, converge, join, ip = (room[key] for key in ("Desktop", "converge", "join", "ip"))
+CONTROL = "http://192.168.74.3:18371"
+
+
+def isolated(ns, home, *, tunnel=False, operator=False):
+    # No public network, auth token, user state, DNS setup, or runner sockets.
+    cmd = ["sudo", "-n", "ip", "netns", "exec", ns, "setpriv"]
+    if not operator:
+        cmd += ["--reuid", str(os.getuid()), "--regid", str(os.getgid()), "--clear-groups"]
+    if tunnel:
+        cmd += ["--bounding-set=-all,+net_admin", "--inh-caps=+net_admin", "--ambient-caps=+net_admin"]
+    elif operator:
+        cmd += ["--bounding-set=-all,+dac_override"]
+    else:
+        cmd += ["--bounding-set=-all"]
+    return cmd + ["--no-new-privs", "env", "-i", "PATH=/usr/sbin:/usr/bin:/sbin:/bin",
+                  "HOME=" + str(home), "TMPDIR=" + str(home), "TS_LOGS_DIR=" + str(home),
+                  "TS_ASSUME_NETWORK_UP_FOR_TEST=1", "TS_DISABLE_PORTMAPPER=1",
+                  "TS_NETCHECK_GENERATE_204_URL=" + CONTROL + "/generate_204"]
+
+
+def start(stack, ns, work, *, tunnel=False):
+    folder = work / ns
+    folder.mkdir(mode=0o700)
+    command = isolated(ns, folder, tunnel=tunnel)
+    if tunnel:
+        command += ["TS_PARENT_DEATH_FD=3", "sh", "-c", 'exec "$@" 3<&0', "daemon", str(work / "tailscaled"), "--socket=" + str(folder / "ts.sock"),
+                    "--tun=tailscale0", "--state=mem:", "--statedir=" + str(folder),
+                    "--no-logs-no-support"]
+    else:
+        command += ["LETTER_TEST_NET=disposable", str(work / "fixture"),
+                    "-test.run=^TestIsolatedTailnet$", "-test.timeout=185s"]
+    process = subprocess.Popen(command, cwd=folder, stdin=subprocess.PIPE,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def stop():
+        # The fixture and each client observe their own lifetime pipe. No
+        # process enumeration is needed, including abnormal test exits.
+        process.stdin.close()
+        process.wait(timeout=12)
+
+    stack.callback(stop)
+    return process
+
+
+def cli(ns, work, *args, timeout=18):
+    folder = work / ns
+    command = isolated(ns, folder, operator=True) + [str(work / "tailscale"),
+                "--socket=" + str(folder / "ts.sock"), *args]
+    result = subprocess.run(command, cwd=folder, text=True, capture_output=True, timeout=timeout)
+    if result.returncode:
+        # Report a bounded category. Do not print client logs or enrollment material.
+        detail = next((s for s in ("access denied", "permission denied", "failed to connect",
+                       "timed out", "connection refused", "not running", "not found",
+                       "unknown flag") if s in (result.stderr + result.stdout).lower()), "client failed")
+        raise RuntimeError(f"isolated Tailscale {args[0]}: {detail} ({result.returncode})")
+    return result.stdout.strip()
+
+
+def await_path(ns, work, peer_ip, *, relay):
+    limit = time.monotonic() + 22
+    while time.monotonic() < limit:
+        try:
+            pong = cli(ns, work, "ping", "--c=1", "--until-direct=false", "--timeout=2s", peer_ip)
+            if (" via DERP(test) " if relay else " via 192.168.74.") in pong:
+                print("Tailscale path confirmed:", "isolated test DERP" if relay else "direct UDP")
+                return
+        except RuntimeError:
+            pass
+        time.sleep(.6)
+    raise RuntimeError("Tailscale did not establish the requested test path")
+
+
+def isolate(switch, enabled):
+    for n in (1, 2):
+        subprocess.run(["sudo", "-n", "ip", "netns", "exec", switch, "bridge", "link",
+                        "set", "dev", f"port{n}", "isolated", "on" if enabled else "off"], check=True)
+
+
+def exercise(stack, work):
+    switch, clients = room["network"](stack)
+    for ns in clients:
+        ip("-n", ns, "link", "set", "lo", "up")
+        assert not subprocess.check_output(["sudo", "-n", "ip", "-n", ns, "route", "show", "default"])
+    # Both endpoints can reach the in-memory control fixture. The switch
+    # does not forward traffic between them until isolation is lifted.
+    isolate(switch, True)
+    seed = dict(version=1, subject="测试文稿", body="仅供合成联测", to="测试组", date="2026-01-02")
+    with ExitStack() as tail:
+        ctrl = start(tail, clients[2], work)
+        services = [start(tail, ns, work, tunnel=True) for ns in clients[:2]]
+        for ns, service in zip(clients, services):
+            for _ in range(100):
+                if ctrl.poll() is not None or service.poll() is not None:
+                    raise RuntimeError("the disposable client or test fixture failed to start")
+                if (work / ns / "ts.sock").exists():
+                    break
+                time.sleep(.1)
+            cli(ns, work, "up", "--login-server=" + CONTROL, "--hostname=" + ns,
+                "--accept-dns=false", "--accept-routes=false", "--netfilter-mode=off", "--timeout=12s")
+        peer_ip = cli(clients[0], work, "ip", "-4")
+        assert ipaddress.ip_address(peer_ip) in ipaddress.ip_network("100.64.0.0/10")
+        await_path(clients[1], work, peer_ip, relay=True)
+        host = Desktop(tail, work, clients[0], "Owner", seed, overlay=True)
+        guest = Desktop(tail, work, clients[1], "Member", overlay=True)
+        host.wait("overlay ready", lambda: host.state.get("phase") == "host")
+        assert host.state["overlay"]
+        join(host, guest, direct=True)
+        converge([host, guest], seed, 1)
+        final = room["pair_changes"](host, guest)
+        await_path(clients[1], work, peer_ip, relay=True)
+        print("Application TLS, two-sided approval, merge and conflict resolution used Tailscale relay.")
+        isolate(switch, False)
+        await_path(clients[1], work, peer_ip, relay=False)
+        guest.edit(to="直连复核")
+        final = final | dict(to="直连复核")
+        converge([host, guest], final, 6)
+        print("The same room remained writable after Tailscale changed from relay to direct.")
+        host.stop()
+        guest.ended(final)
+        guest.stop()
+    # No daemon, relay or control fixture remains. Reuse both application
+    # identities and the same LAN without opting in to an overlay.
+    for ns in clients[:2]:
+        devices = subprocess.check_output(["sudo", "-n", "ip", "-n", ns, "-br", "link"])
+        assert b"tailscale0" not in devices
+    local = Desktop(stack, work, clients[0], "Owner", seed)
+    other = Desktop(stack, work, clients[1], "Member")
+    local.wait("LAN ready", lambda: local.state.get("phase") == "host")
+    assert not local.state["overlay"]
+    join(local, other)
+    converge([local, other], seed, 1)
+    local.stop()
+    other.ended(seed)
+    other.stop()
+    print("After all Tailscale clients stopped, ordinary local discovery and collaboration passed.")
+
+
+if __name__ == "__main__":
+    if (os.getenv("GITHUB_ACTIONS"), os.getenv("RUNNER_ENVIRONMENT"), os.getenv("RUNNER_OS")) != (
+        "true", "github-hosted", "Linux"
+    ) or os.getuid() == 0 or not __debug__:
+        sys.exit("Requires a non-root GitHub-hosted Linux runner with assertions enabled")
+    with ExitStack() as stack:
+        exercise(stack, Path(sys.argv[1]).resolve())
