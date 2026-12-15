@@ -36,6 +36,23 @@ const photoDrafts=(()=>{
  function active(kind){
   try{return localStorage.getItem(prefix+kind)||''}catch{return ''}
  }
+ // Store only the two strings this window is editing, one letter and
+ // one project draft. No per-keystroke snapshots or extra storage keys.
+ const textSlots=new Map();
+ const slotFor=kind=>kind==='工作联系函'?'letter':'project';
+ function watchText(kind,key,raw){
+  textSlots.set(slotFor(kind),{kind,key,raw});
+  seen.set(working(kind),active(kind));
+ }
+ function saveText(kind,key,raw){
+  const slot=textSlots.get(slotFor(kind));
+  ensure(slot?.kind===kind&&slot.key===key,'当前文种已更改，请先另存当前文件。');
+  checkWriter(kind);
+  if(raw===null)localStorage.removeItem(key);
+  else localStorage.setItem(key,raw);
+  slot.raw=raw;
+  clear(kind);
+ }
  // Capture what this window actually opened. A later write from another
  // window must not make this editor silently inherit the newer base revision.
  function observe(kind){
@@ -44,8 +61,13 @@ const photoDrafts=(()=>{
   return value;
  }
  function checkWriter(kind){
-  const value=observe(kind);
-  ensure(value===seen.get(working(kind)),'其他窗口已更改带图草稿，请先另存当前文件。');
+  const value=observe(kind),slot=textSlots.get(slotFor(kind));
+  const imageChanged=value!==seen.get(working(kind));
+  if(imageChanged||(slot?.kind===kind&&localStorage.getItem(slot.key)!==slot.raw)){
+   const e=Error(imageChanged?'其他窗口已更改带图草稿，请先另存当前文件。':
+    '其他窗口已更改这份草稿。本窗输入已保留，请先另存当前文件。');
+   e.name='DraftConflict';throw e;
+  }
  }
  function clear(kind){
   checkWriter(kind);
@@ -166,5 +188,5 @@ const photoDrafts=(()=>{
    notify(err.message||'请从最近草稿中核对带图版本。');
   }).finally(()=>{pending--});
  }
- return {large:d=>size(d)>384*1024,observe,checkWriter,save,clear,list,read,remove,resume,active,working,flush:()=>chain,get busy(){return waiting>0}};
+ return {large:d=>size(d)>384*1024,observe,watchText,saveText,checkWriter,save,clear,list,read,remove,resume,active,working,flush:()=>chain,get busy(){return waiting>0}};
 })();

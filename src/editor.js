@@ -41,11 +41,13 @@ function remember(){
   return;
  }
  try{
-  photoDrafts.checkWriter('工作联系函');
-  localStorage.setItem(KEY,JSON.stringify(d));photoDrafts.clear('工作联系函');
+  photoDrafts.saveText('工作联系函',KEY,JSON.stringify(d));
   savedRevision=revision;
   if(!projectUI?.active)$('state').textContent='草稿已存本机';
- }catch(_){
+ }catch(e){
+  if(e.name==='DraftConflict'){
+   $('state').textContent='草稿冲突，请另存';notify(e.message);return;
+  }
   $('state').textContent='未缓存，请保存草稿';
   if(!$('state').dataset.warned){$('state').dataset.warned=1;notify('本机存储空间不足，请另存草稿文件。')}
  }
@@ -141,7 +143,7 @@ $('fresh').onclick=()=>{
  if(projectUI?.active)return projectUI.fresh();
  if(!ready(true)||!canReplace())return;
  clearTimeout(storeTimer);
- try{photoDrafts.clear('工作联系函');localStorage.removeItem(KEY)}catch(e){notify(e.message);return}
+ try{photoDrafts.saveText('工作联系函',KEY,null)}catch(e){notify(e.message);return}
  revision=0;restore({});$('state').textContent='本机离线处理';$('subject').focus()
 };
 $('save').onclick=()=>{if(!ready())return;if(projectUI?.active)return projectUI.save();const d=getDraft();draftShelf.keep(d,'另存时');download(new Blob([JSON.stringify(d)],{type:'application/json'}),fileName()+'.草稿.json');notify('草稿已生成。把 .json 文件带到另一台电脑，用“打开草稿”继续填写。')};
@@ -262,7 +264,7 @@ $('export').onclick=async()=>{
 };
 window.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();$(document.body.classList.contains('reading')?'saveWord':'save').click()}});
 let initial={};
-try{const data=localStorage.getItem(KEY);if(!photoDrafts.observe('工作联系函')&&data){initial=validDraft(data);$('state').textContent='已恢复本机草稿'}}catch(_){$('state').textContent='请手动保存草稿'}
+try{const data=localStorage.getItem(KEY);photoDrafts.watchText('工作联系函',KEY,data);if(!photoDrafts.observe('工作联系函')&&data){initial=validDraft(data);$('state').textContent='已恢复本机草稿'}}catch(_){$('state').textContent='请手动保存草稿'}
 restore(initial);
 const songReady=Promise.all([loadSong(),personalFonts.activateBase()]);
 if(document.fonts){

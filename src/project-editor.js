@@ -193,11 +193,13 @@ projectUI=(()=>{
     }).finally(()=>{if(largeJob===job)largeJob=null});
     return false;
    }
-   photoDrafts.checkWriter(kind);
-   if(!persist(draftKey(kind,d.contract?.type),JSON.stringify(d)))throw Error();
-   photoDrafts.clear(kind);
+   photoDrafts.saveText(kind,draftKey(kind,d.contract?.type),JSON.stringify(d));
    unwritten=false;$('state').textContent='本机已暂存 · '+kind;return true;
-  }catch(_){$('state').textContent='未暂存，请保存草稿';return false}
+  }catch(e){
+   if(e.name==='DraftConflict'){$('state').textContent='草稿冲突，请另存';say(e)}
+   else $('state').textContent='未暂存，请保存草稿';
+   return false;
+  }
  }
  function canSwitch(){
   if(!ready(true))return false;
@@ -214,11 +216,12 @@ projectUI=(()=>{
   if(!items.has(name))return false;
   if(name===kind&&!supplied&&!variant){browse(false);workspace.leave();return true}
   if(!discard&&!canSwitch())return false;
-  let d=supplied,recovered=false;
+  let d=supplied,recovered=false,baseline;
   if(name!==original&&!d){
    const type=name===projectContract.kind?variant||savedType():'';
    if(type&&!projectContract.variants.includes(type))return false;
-   const s=photoDrafts.observe(name)?null:read(draftKey(name,type));
+   baseline=read(draftKey(name,type));
+   const s=photoDrafts.active(name)?null:baseline;
    if(s){
     try{d=api.normalize(JSON.parse(s));if(d.kind!==name||type&&d.contract.type!==type)throw Error();recovered=true}
     catch(_){notify('该文种的本机草稿读取失败，请打开已保存的文件。');return false}
@@ -227,6 +230,8 @@ projectUI=(()=>{
   if(supplied){
    const dest=draftKey(name,d.contract?.type),saved=read(dest);
    const current=kind===name&&(name!==projectContract.kind||get().contract?.type===d.contract?.type);
+   baseline=saved;
+   if(current)try{photoDrafts.checkWriter(name)}catch(e){say(e);return false}
    let older;
    try{
     if(current&&(saved||unwritten||photoDrafts.active(name)))older=api.normalize(get());
@@ -243,7 +248,10 @@ projectUI=(()=>{
   if(workForms.resident.kinds.includes(kind))persist(prefix+'lastResident',kind);
   if(items.get(kind).group==='工程管理表单')persist(prefix+'lastEngineering',kind);
   if(d?.contract)persist(contractKey,d.contract.type);
-  if(active())write(d);
+  if(active()){
+   photoDrafts.watchText(kind,draftKey(kind,d.contract?.type),baseline);
+   write(d);
+  }
   else{formatUI.forget();special?.write({})}
   persist(lastKey,kind);render();editor.scrollTop=0;$('desk').scrollTop=0;
   if(supplied)flush();
@@ -279,7 +287,7 @@ projectUI=(()=>{
   if(type)d.contract=projectContract.blank(type);
   if(!choose(kind,d,true))return;
   if(unwritten)return;
-  try{localStorage.removeItem(draftKey(kind,type))}catch(_){}
+  try{photoDrafts.saveText(kind,draftKey(kind,type),null)}catch(e){say(e);return}
   $('state').textContent='本机离线处理';
   (d.sheet?$('sheetFields').querySelector('[data-sheet]'):type?$('contractFields').querySelector('[data-ct="project"]'):d.daily?$('dailyFields').querySelector('[data-daily="month"]'):$('docTitle').hidden?$('topicName'):$('docTitle')).focus();
  }

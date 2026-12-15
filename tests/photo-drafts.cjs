@@ -6,8 +6,8 @@ const {chromium}=require('playwright-core');
  const browser=await chromium.launch({channel:process.argv[3]||'chrome',headless:true});
  try{
   const context=await browser.newContext({offline:true}),errors=[];
-  async function page(){
-   const p=await context.newPage();
+  async function page(owner=context){
+   const p=await owner.newPage();
    p.setDefaultTimeout(12000);
    p.on('pageerror',e=>errors.push(e.message));
    p.on('dialog',d=>d.accept());
@@ -15,6 +15,30 @@ const {chromium}=require('playwright-core');
    await p.waitForFunction(()=>!pending&&document.querySelector('.paper'));
    return p;
   }
+  // All three paths share storage within their profile. Stale text should
+  // stay editable, never replace a newer draft, and block silent exit.
+  const shared=await browser.newContext({offline:true});
+  const writer=await page(shared),stale=await page(shared);
+  const letter=(p,value)=>p.evaluate(body=>{
+   $('body').value=body;revision++;return window.letterFinishWrites();
+  },value);
+  assert.equal(await letter(writer,'第一窗新稿'),'');
+  assert.match(await letter(stale,'另存之前保留本窗'),/没有完整暂存/);
+  assert.deepEqual(await stale.evaluate(()=>[JSON.parse(localStorage.getItem(KEY)).body,
+    $('body').value,$('state').textContent]),['第一窗新稿','另存之前保留本窗','草稿冲突，请另存']);
+  await stale.close();
+  const project=await page(shared);
+  for(const window of [writer,project])assert.ok(await window.evaluate(()=>projectUI.choose('对外通知')));
+  const notice=(p,value)=>p.evaluate(body=>{
+   $('docBody').value=body;$('docBody').dispatchEvent(new Event('input',{bubbles:true}));
+   return window.letterFinishWrites();
+  },value);
+  assert.equal(await notice(writer,'通知第一稿'),'');
+  assert.equal(await notice(writer,'通知更新稿'),'');
+  assert.match(await notice(project,'通知旧窗口'),/没有完整暂存/);
+  assert.deepEqual(await project.evaluate(()=>[JSON.parse(localStorage.getItem('bfwy.project.document.1.对外通知')).body,
+    $('docBody').value,$('state').textContent]),['通知更新稿','通知旧窗口','草稿冲突，请另存']);
+  await shared.close();
   const p=await page();
   const ref=await p.evaluate(async()=>{
    $('body').value='可回退文字稿';revision++;remember();
