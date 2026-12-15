@@ -24,14 +24,17 @@ jobs:
         run: |
           node tests/engine/bench.cjs "$RUNNER_TEMP"
           python3 - "$RUNNER_TEMP/example.docx" <<'PY'
-          import sys,zipfile,xml.etree.ElementTree as ET
+          import hashlib,sys,zipfile,xml.etree.ElementTree as ET
           with zipfile.ZipFile(sys.argv[1]) as src:
               assert src.testzip() is None
               for name in src.namelist():
                   if name.endswith(('.xml','.rels','.svg')):
                       ET.fromstring(src.read(name))
               assert sum(s.endswith('.odttf') for s in src.namelist())==2
-              assert sum(s.endswith('.jpeg') for s in src.namelist())==5
+              assert {x.date_time for x in src.infolist()}=={(2030,1,1,0,0,0)}
+              photos=[x for x in src.infolist() if x.filename.endswith('.jpeg')]
+              assert len(photos)==5
+              assert len({hashlib.sha256(src.read(x)).digest() for x in photos if x.file_size>=2**21})==4
           PY
       - uses: actions/upload-artifact@v4
         with:

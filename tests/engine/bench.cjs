@@ -6,19 +6,23 @@ const {candidates,unrolledCRC}=require('./packing.cjs');
 const dir=process.argv[2],wasm=fs.readFileSync(path.join(dir,'crc.wasm'));
 const html=fs.readFileSync('dist/LetterAssistant.html','utf8');
 const code=html.match(/const writeLetter=(makeDocx[^\n]+);/)[1];
+if(!html.includes('async function zipPayload(data,compress){'))throw Error('Missing benchmark packing hook');
 const test=html.replace("script-src 'unsafe-inline'", "script-src 'unsafe-inline' 'wasm-unsafe-eval'")
  .replaceAll('async function zipPayload(data,compress){','async function zipPayload(data,compress){if(window.variant!=="fast")return window.tryPack(data,compress,window.variant);')
- .replaceAll('const now=new Date(),dt=', 'const now=new Date(1893456000000),dt=')
  .replace('</body>', '<script>'+unrolledCRC.toString()+'\n'+candidates.toString()+'\nwindow.benchWriter=()=>'+code+';</script></body>');
 const filename=path.join(dir,'packing.html');fs.writeFileSync(filename,test);
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true});
  try{
- const page=await browser.newPage({offline:true});
+ const page=await browser.newPage({offline:true,timezoneId:'UTC'});
+ // Freeze the wall clock only. Runtime timings and the stall probe still
+ // use performance.now(). A source rewrite silently missed new ZIP layouts.
+ await page.clock.setFixedTime(new Date('2030-01-01T00:00:00Z'));
  page.on('pageerror',e=>{console.error(e.message);process.exitCode=1});
  const cdp=await page.context().newCDPSession(page);
  await page.goto(pathToFileURL(filename).href);await page.waitForSelector('.paper');
  const crc=await page.evaluate(async bin=>{
+  if(Date.now()!==1893456000000)throw Error('Invalid benchmark setup');
   await document.fonts.ready;await candidates(bin);
   const raw=Uint8Array.from({length:8*1024*1024},(_,i)=>i^i>>>4);
   const result={};
@@ -33,10 +37,17 @@ const filename=path.join(dir,'packing.html');fs.writeFileSync(filename,test);
   }
   document.querySelector('#subject').value='示例项目测试函';document.querySelector('#body').value=Array.from({length:250},(_,i)=>'核对记录 '+i+' 栋点位。').join('\n');
   document.querySelector('#embed').checked=true;
-  const jpeg='data:image/jpeg;base64,'+btoa(atob(logo.split(',')[1])+'a'.repeat(2*1024*1024));
-  const photo={url:jpeg,w:247,h:71};
+  // Four distinct valid JPEGs. Padding the same photo four times would
+  // let media deduplication turn the 8 MiB benchmark into a 2 MiB export.
+  const original=atob(logo.split(',')[1]);
+  if(!original.startsWith('\xff\xd8'))throw Error('JPEG fixture required');
+  function photo(i){
+   const comment='\xff\xfe\xff\xfe'+String.fromCharCode(65+i).repeat(65532);
+   const jpeg=original.slice(0,2)+comment.repeat(32)+original.slice(2);
+   return {url:'data:image/jpeg;base64,'+btoa(jpeg),w:247,h:71};
+  }
   window.synthetic=()=>{const m=model();m.embed=true;return m};
-  window.sample=Array.from({length:4},()=>({kind:'photo',caption:'附图',pics:[photo]}));
+  window.sample=Array.from({length:4},(_,i)=>({kind:'photo',caption:'附图',pics:[photo(i)]}));
   return {times:result,bytes:memoryBytes,load:variantStartup};
  },[...wasm]);
  const med=a=>+a.slice().sort((a,b)=>a-b)[a.length>>1].toFixed(2);
