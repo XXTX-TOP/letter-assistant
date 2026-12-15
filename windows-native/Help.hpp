@@ -34,7 +34,8 @@ class Handbook {
                 else body+=L"预览使用系统字体。安装包、导出的 Word 和 PDF 均不带字库。"
                     L"Word 保留字体名称，在收件人的电脑上可能重新分页。PDF 保留文字和页面位置，需用支持中文的阅读器查看。"
                     L"如遇缺字，请先保存草稿，导出 Word，在有权使用相应字体的电脑上核对后再转 PDF。";
-                body+=L"\r\n\r\n普通仿宋与仿宋_GB2312 不同。更换本机字体后请重启软件，打印前核对字形及分页。";
+                body+=L"\r\n\r\n核对原稿时请检查宋体（SimSun）和仿宋_GB2312。普通仿宋与仿宋_GB2312 不同。"
+                    L"更换本机字体后请重启软件，选择“帮助 → 字体说明”复查。打印前核对字形及分页。";
             }else if(title.starts_with(L"同网协作"))figure=HelpFigure::Share;
             else if(title.starts_with(L"导出"))figure=HelpFigure::Export;
             else if(title.starts_with(L"标红"))figure=HelpFigure::Format;
