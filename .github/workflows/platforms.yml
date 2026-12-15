@@ -36,10 +36,75 @@ concurrency:
   group: platform-${{ github.ref }}-${{ github.event.release.tag_name || inputs.tag || '' }}
   cancel-in-progress: true
 jobs:
+  desktop-preview:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/desk2-integration' && !inputs.apple_locally && inputs.tag == ''
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            image: macos-26
+          - arch: x86_64
+            image: macos-15-intel
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Confirm hosted checkout and architecture
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$(uname -m)" = '${{ matrix.arch }}'
+      - name: Select Xcode 26 for the macOS 11 deployment target
+        run: |
+          set -euo pipefail
+          xcode=$(python3 - <<'PY'
+          import re
+          from pathlib import Path
+          choices=[]
+          for path in Path('/Applications').glob('Xcode*.app'):
+              match=re.fullmatch(r'Xcode_(\d+(?:\.\d+)*)\.app',path.name)
+              if match:
+                  version=tuple(map(int,match[1].split('.')))
+                  if version[0]==26: choices.append((version,path))
+          print(max(choices)[1] if choices else '/Applications/Xcode.app')
+          PY
+          )
+          export DEVELOPER_DIR="$xcode/Contents/Developer"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          xcodebuild -version
+          sdk=$(xcrun --sdk macosx --show-sdk-version)
+          test "${sdk%%.*}" -ge 26
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - name: Compile an isolated app and inspect Mach-O without installing or uploading
+        env:
+          LETTER_PREVIEW: '1'
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          bash packaging/macos.sh "$ARCH" | tee "$RUNNER_TEMP/compile.txt"
+          app="$(tail -n 1 "$RUNNER_TEMP/compile.txt")"
+          cd "$app/Contents"
+          test "$(plutil -extract CFBundleIdentifier raw Info.plist)" = com.xxtx.letter-assistant.preview
+          test "$(plutil -extract CFBundleExecutable raw Info.plist)" = LetterPreview
+          test ! -e Resources/update-ed25519.pub
+          codesign --verify --strict --deep "$app"
+          for exe in LetterPreview LetterPeer; do
+            test "$(lipo -archs MacOS/"$exe")" = "$ARCH"
+            xcrun vtool -show-build "MacOS/$exe"
+          done
+          shasum -a 256 Resources/LetterAssistant.html MacOS/LetterPreview MacOS/LetterPeer
+          cmp Resources/LetterAssistant.html "$GITHUB_WORKSPACE/dist/macos/LetterAssistant.html"
   apple-silicon:
     # Signed Apple packages are checked on the designated Apple silicon Mac.
     # Dispatch manually with a tag for an additional hosted verification.
-    if: github.event_name != 'release' && !inputs.apple_locally
+    if: github.event_name != 'release' && !inputs.apple_locally && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/codex/desk2-integration')
     runs-on: macos-26
     timeout-minutes: 18
     steps:
@@ -121,6 +186,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   intel:
+    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/codex/desk2-integration'
     runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
@@ -214,6 +280,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   build-arm:
+    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/codex/desk2-integration'
     runs-on: windows-2022
     timeout-minutes: 12
     steps:

@@ -26,7 +26,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Check the isolated desktop draft and ledger before Word interop
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/rc-1.6.12-desk-review'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/desk2-integration'
         run: |
           set -euo pipefail
           node tests/draft-handoff.cjs
@@ -41,6 +41,23 @@ jobs:
           python3 -B office/package.py --site dist/word-site
           node --check dist/word-site/word/engine.js
           node tests/layout/word-editor.cjs chrome
+      - name: Verify saved revisions and negative floor identities in a fresh offline editor
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/desk2-integration'
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          python3 -B build.py --daily
+          python3 -B tests/release-assets.py
+          node tests/filing-ui.cjs dist/LetterAssistant.html chrome
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/desk2-browsers"
+          node node_modules/playwright-core/cli.js install --only-shell chromium
+          LETTER_HEADLESS_SHELL="$(find "$PLAYWRIGHT_BROWSERS_PATH" -type f \( -name headless_shell -o -name chrome-headless-shell \) -print -quit)"
+          test -x "$LETTER_HEADLESS_SHELL"
+          export LETTER_HEADLESS_SHELL
+          for scenario in marker late other switch; do
+            node tests/draft-receipts.cjs dist/LetterAssistant.html "$scenario"
+          done
   laboratory:
     if: github.event_name == 'workflow_dispatch' && inputs.laboratory
     uses: ./.github/workflows/layout-lab.yml

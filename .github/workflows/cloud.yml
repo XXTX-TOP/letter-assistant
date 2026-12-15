@@ -70,11 +70,13 @@ jobs:
           pages="repos/$GITHUB_REPOSITORY/pages"
           [[ "$(gh api "$pages" --jq '[.build_type,.source.branch,.source.path]|join(" ")')" == 'legacy codex/word-pages /' ]]
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" == "$TAG" ]]
+          [[ -d published && ! -L published ]]
           cd published
-          test -z "$(git ls-files | grep -vE '^([.]nojekyll|word/)' || :)"
-          test -z "$(find word -type l -print -quit)"
-          rsync -a --delete "$RUNNER_TEMP/public/word/" word/
-          git add -A -- word
+          guard=(python3 -IB ../script/check_word_pages.py "$RUNNER_TEMP/public")
+          plan=$("${guard[@]}" before)
+          rsync -ac --delete "$RUNNER_TEMP/public/word/" word/
+          git add -A -- word/
+          "${guard[@]}" staged "$plan"
           if ! git diff --cached --quiet; then
             git -c user.name=github-actions -c 'user.email=41898282+github-actions[bot]@users.noreply.github.com' commit -m "Publish Word assets for $TAG"
             git push origin HEAD:refs/heads/codex/word-pages

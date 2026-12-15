@@ -1,5 +1,6 @@
 """Synthetic release contract, with no service calls or installed packages."""
 from copy import deepcopy
+import hashlib
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -73,3 +74,82 @@ with TemporaryDirectory() as tmp:
             continue
         raise AssertionError(label)
 print(f"Release inventory checked with {len(assets)} files and {len(cases)} rejection cases")
+
+
+# Fingerprints were recorded at 3b6aeb3 with each synthetic file containing
+# just its own name. This also checks ordering and the exact historical bytes.
+pinned = {
+    "1.6.9": "16a9cacbbcf0c525f3da2b788f471c6756f261c79e8d47e7b7d93c4814e260a1",
+    "1.6.10": "3bb5cc6c303fa6899afd51bd37b8c7aab1720624dc5d060a51760cebf068add9",
+    "1.6.11": "1d570396ee72fea73eb4b0ec7119ac1c2b7d459d2ad7d86343bfce5028564bd1",
+}
+
+def reject(function, label):
+    try:
+        function()
+    except ValueError:
+        return
+    raise AssertionError(label)
+
+
+def windows_contract(version, legacy):
+    prefix = "LetterAssistant-" + version + "-"
+    old = prefix + "Win7-8-Setup.exe"
+    normal = prefix + "Win10-11-Setup.exe"
+    arm = prefix + "Win10-11-ARM64.msi"
+    native = {prefix + "Native-Windows-" + a + "-Setup.exe" for a in ("x86", "x64", "arm64")}
+    inventory = names(version)
+    assert (old in inventory) == legacy, "Windows support boundary " + version
+    assert {normal, arm, *native}.issubset(inventory)
+    assert len(inventory) == len(set(inventory))
+    assert len(inventory) + 1 == (15 if version == "1.6.9" else 18 if legacy else 17)
+    with TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        for item in inventory:
+            (folder/item).write_bytes(item.encode("ascii"))
+        body = checksums(folder, version)
+        if legacy:
+            assert hashlib.sha256(body).hexdigest() == pinned[version]
+        else:
+            assert old.encode() not in body
+            # Never pick up a retired package left in the staging directory.
+            (folder/old).write_bytes(b"left by another build")
+            assert checksums(folder, version) == body
+
+        def asset(name, data):
+            return {"name":name, "size":len(data), "state":"uploaded",
+                    "digest":"sha256:" + hashlib.sha256(data).hexdigest()}
+
+        def remote(extra, data):
+            response = {"tagName":"v" + version, "assets":extra + [asset(SUMS, data)]}
+            verify_release(response, data, version)
+
+        good = [asset(n, (folder/n).read_bytes()) for n in inventory]
+        remote(good, body)
+        # Even a rehashed checksum file must not change which files belong to a version.
+        old_line = (sha(folder/old) + "  " + old + "\n").encode("ascii")
+        if legacy:
+            rows = [a for a in good if a["name"] != old]
+            changed = body.replace(old_line, b"")
+        else:
+            rows = good + [asset(old, (folder/old).read_bytes())]
+            changed = body + old_line
+        reject(lambda: remote(rows, body), "wrong old asset count")
+        reject(lambda: remote(rows, changed), "wrong old asset with matching sums")
+        reject(lambda: remote(good, changed), "wrong legacy check line")
+        for key in (normal, arm, *sorted(native)):
+            reject(lambda: remote([a for a in good if a["name"] != key], body), key)
+        wrong = deepcopy(good)
+        next(a for a in wrong if a["name"] == (old if legacy else normal))["digest"] = "sha256:" + "0"*64
+        reject(lambda: remote(wrong, body), "wrong Windows package digest")
+        (folder/(old if legacy else normal)).unlink()
+        reject(lambda: checksums(folder, version), "missing required local package")
+        print(version, len(good)+1, "files, 10 Windows rejections, legacy required:", legacy)
+
+
+for previous in pinned:
+    windows_contract(previous, True)
+for future in ("1.6.12","1.7.0","2.0.0"):
+    windows_contract(future, False)
+for bad_version in ("1.6", "1.6.011", "v1.6.12", "1.6.11-rc1", "1.6.12/.."):
+    reject(lambda: names(bad_version), "invalid " + bad_version)

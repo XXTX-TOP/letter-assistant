@@ -23,6 +23,15 @@ const r=require('../src/register.js'),assert=require('node:assert/strict');
  const unit={...facts,room:'2栋1201室'};
  r.checkSnapshot({...unit,room:'2-1201'},unit);r.checkSnapshot({...unit,room:'2栋待核'},unit);
  assert.throws(()=>r.checkSnapshot({...unit,room:'2-1202'},unit),/首次归档/);
+ assert.throws(()=>r.checkSnapshot({...unit,project:'甲工程'},unit),/首次归档/);
+ r.checkSnapshot({...unit,room:'2栋负一层101室'},{...unit,room:'2栋－１层-101'});
+ r.checkSnapshot({...unit,room:'2栋待核单元1201室'},{...unit,room:'2-1-1201'});
+ for(const [left,right] of [['-1层','1层'],['-1层101室','-1层102室'],['2栋-1层','2栋1层'],
+  ['1栋待核','2栋1201室'],['2栋待核单元1201室','2-1-1202'],['2栋1单元待核','2栋2单元1201室']]){
+  const a={...unit,room:left},b={...unit,room:right};
+  assert.throws(()=>r.checkSnapshot(a,b),/首次归档/);
+  assert.throws(()=>r.checkSnapshot(b,a),/首次归档/);
+ }
 }
 const now='2026-07-25T17:00';
 const draft={kind:'整改通知书',title:'装修整改通知书',issuer:'紫樾府客户服务中心',date:'2026-07-01',rect:{room:'5栋704室',serial:'1',due:'2026年7月10日前'}};

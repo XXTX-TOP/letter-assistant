@@ -3,6 +3,11 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      build_from_source:
+        description: 'Check this checkout without downloading or publishing any release'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -13,56 +18,100 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Fetch released installers
+      - name: Check removal paths and synthetic user file observer
+        run: python -IB tests/windows-packaging.py
+      - name: Fetch the published Windows 10 and 11 editor and daily entry
+        if: github.event_name == 'release' || !inputs.build_from_source
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
         run: |
           $version = (Get-Content .codex-plugin/plugin.json -Raw -Encoding UTF8 | ConvertFrom-Json).version
           if ($env:TAG -and $env:TAG -ne "v$version") { throw 'Tag mismatch' }
-          gh release download "v$version" -p "LetterAssistant-$version-Win10-11-Setup.exe" -p "LetterAssistant-$version-Win7-8-Setup.exe" -p "LetterAssistant-$version-Daily.html" -p 'SHA256SUMS.txt'
-      - name: Verify both installers on Windows
+          gh release download "v$version" -p "LetterAssistant-$version-Win10-11-Setup.exe" -p "LetterAssistant-$version-Daily.html" -p 'SHA256SUMS.txt'
+          if ($LASTEXITCODE) { throw 'Release download failed' }
+      - name: Verify the Windows 10 and 11 editor
+        env:
+          SOURCE_CHECK: ${{ github.event_name == 'workflow_dispatch' && inputs.build_from_source }}
         run: |
-          python build.py
+          Set-Location -LiteralPath $env:GITHUB_WORKSPACE
+          python build.py --daily
           if ($LASTEXITCODE) { throw 'OFL allowlist or editor build failed' }
           node tests/letter.cjs
           if ($LASTEXITCODE) { throw 'Letter fields failed' }
           npm install --no-save --ignore-scripts playwright-core@1.55.0
+          if ($LASTEXITCODE) { throw 'Browser test setup failed' }
           $version = (Get-Content .codex-plugin/plugin.json -Raw -Encoding UTF8 | ConvertFrom-Json).version
-          $daily = Get-Item "LetterAssistant-$version-Daily.html"
-          $checksum = (Get-FileHash $daily.FullName -Algorithm SHA256).Hash.ToLower()
-          if (-not ((Get-Content SHA256SUMS.txt) -contains "$checksum  $($daily.Name)")) { throw 'Daily entry SHA256 mismatch' }
+          $setup = "LetterAssistant-$version-Win10-11-Setup.exe"
+          if ($env:SOURCE_CHECK -eq 'true') {
+            $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+            Push-Location -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'packaging')
+            try {
+              Write-Host "NSIS cwd relative to repository: $(Resolve-Path -Relative .)"
+              foreach ($inputPath in '..\dist\LetterAssistant.html','..\dist\DailyReport.html','.\windows.nsi') {
+                $file = Get-Item -LiteralPath $inputPath -ErrorAction Stop
+                if (!$file.Length) { throw "Empty input: $inputPath" }
+                Write-Host "Build input $inputPath ($($file.Length) bytes)"
+              }
+              & $nsis /NOCD /V3 /INPUTCHARSET UTF8 "/DVER=$version" /DLAUNCH windows.nsi
+              if ($LASTEXITCODE) { throw 'Launcher build failed' }
+              if (!(Test-Path -LiteralPath '..\dist\Launch-Win10-11.exe' -PathType Leaf)) { throw 'Missing launcher' }
+              & $nsis /NOCD /V3 /INPUTCHARSET UTF8 "/DVER=$version" windows.nsi
+              if ($LASTEXITCODE) { throw 'Setup build failed' }
+            } finally {
+              Pop-Location
+            }
+            $package = Get-Item -LiteralPath "dist\$setup"
+            $daily = Get-Item -LiteralPath 'dist\DailyReport.html'
+          } else {
+            $package = Get-Item -LiteralPath $setup
+            $daily = Get-Item -LiteralPath "LetterAssistant-$version-Daily.html"
+            $sums = Get-Content -LiteralPath SHA256SUMS.txt
+            foreach ($download in @($daily,$package)) {
+              $hash = (Get-FileHash $download.FullName -Algorithm SHA256).Hash.ToLower()
+              if ($sums -cnotcontains "$hash  $($download.Name)") { throw "Bad SHA256 for $($download.Name)" }
+            }
+          }
           node tests/daily-entry.cjs $daily.FullName msedge
           if ($LASTEXITCODE) { throw 'Daily entry failed' }
           $dir = "$env:LOCALAPPDATA\Programs\XXTXLetterAssistant"
-          $packages = @(Get-ChildItem -Filter "LetterAssistant-$version-Win*-Setup.exe")
-          if ($packages.Count -ne 2) { throw 'Expected two installers' }
-          foreach ($package in $packages) {
-            $hash = (Get-FileHash $package.FullName -Algorithm SHA256).Hash.ToLower()
-            if (-not ((Get-Content SHA256SUMS.txt) -contains "$hash  $($package.Name)")) { throw 'Bad SHA256' }
-            $proc = Start-Process $package.FullName -ArgumentList '/S' -PassThru -Wait
-            if ($proc.ExitCode -ne 0) { throw 'Installation failed' }
-            if (!(Test-Path "$dir\LetterAssistant.exe")) { throw 'Missing launcher' }
-            if (!(Test-Path "$dir\LetterAssistant.html")) { throw 'Missing editor' }
-            if ((Get-FileHash "$dir\LetterAssistant.html").Hash -ne (Get-FileHash 'dist\LetterAssistant.html').Hash) { throw 'Unexpected editor or font payload' }
-            $shortcut = Join-Path ([Environment]::GetFolderPath('Desktop')) '工作联系函助手.lnk'
-            if (!(Test-Path $shortcut)) { throw 'Desktop shortcut missing' }
-            node tests/windows.cjs "$dir\LetterAssistant.html"
-            if ($LASTEXITCODE) { throw 'Browser smoke test failed' }
-            node tests/import.cjs "$dir\LetterAssistant.html" msedge
-            if ($LASTEXITCODE) { throw 'Word import and round-trip failed' }
-            node tests/project-ui.cjs "$dir\LetterAssistant.html" msedge
-            if ($LASTEXITCODE) { throw 'Project templates, PDF and DOCX tests failed' }
-            node tests/marks-ui.cjs "$dir\LetterAssistant.html" msedge
-            if ($LASTEXITCODE) { throw 'Text formatting failed' }
-            foreach ($suite in @('workspace','resident-ui','fonts-ui')) {
-              node "tests/$suite.cjs" "$dir\LetterAssistant.html" msedge
-              if ($LASTEXITCODE) { throw "UI suite failed $suite" }
-            }
-            python tests/check.py test.docx
-            if ($LASTEXITCODE) { throw 'OOXML test failed' }
-            Start-Process "$dir\Uninstall.exe" -ArgumentList '/S' -Wait
-            Start-Sleep -Seconds 2
-            if ((Test-Path "$dir\LetterAssistant.html") -or (Test-Path $shortcut)) { throw 'Uninstall failed' }
-            Write-Host "$($package.Name) OK"
+          python tests/windows-user-files.py editor seed
+          if ($LASTEXITCODE) { throw 'Unable to seed synthetic documents' }
+          if ($env:SOURCE_CHECK -eq 'true') {
+            ./tests/windows-ownership.ps1 -Setup $package.FullName
           }
+          $proc = Start-Process $package.FullName -ArgumentList '/S' -PassThru -Wait
+          if ($proc.ExitCode -ne 0) { throw 'Installation failed' }
+          python tests/windows-user-files.py editor installed
+          if ($LASTEXITCODE) { throw 'Install modified a user document' }
+          if ($env:SOURCE_CHECK -eq 'true') {
+            ./tests/windows-ownership.ps1 -Uninstall "$dir\Uninstall.exe"
+          }
+          if (!(Test-Path "$dir\LetterAssistant.exe")) { throw 'Missing launcher' }
+          if (!(Test-Path "$dir\LetterAssistant.html")) { throw 'Missing editor' }
+          if ((Get-FileHash "$dir\LetterAssistant.html").Hash -ne (Get-FileHash 'dist\LetterAssistant.html').Hash) { throw 'Unexpected editor or font payload' }
+          $shortcut = Join-Path ([Environment]::GetFolderPath('Desktop')) '工作联系函助手.lnk'
+          if (!(Test-Path $shortcut)) { throw 'Desktop shortcut missing' }
+          node tests/windows.cjs "$dir\LetterAssistant.html"
+          if ($LASTEXITCODE) { throw 'Browser smoke test failed' }
+          node tests/import.cjs "$dir\LetterAssistant.html" msedge
+          if ($LASTEXITCODE) { throw 'Word import and round-trip failed' }
+          node tests/project-ui.cjs "$dir\LetterAssistant.html" msedge
+          if ($LASTEXITCODE) { throw 'Project templates, PDF and DOCX tests failed' }
+          node tests/marks-ui.cjs "$dir\LetterAssistant.html" msedge
+          if ($LASTEXITCODE) { throw 'Text formatting failed' }
+          foreach ($suite in @('workspace','resident-ui','fonts-ui')) {
+            node "tests/$suite.cjs" "$dir\LetterAssistant.html" msedge
+            if ($LASTEXITCODE) { throw "UI suite failed $suite" }
+          }
+          python tests/check.py test.docx
+          if ($LASTEXITCODE) { throw 'OOXML test failed' }
+          $remove = Start-Process "$dir\Uninstall.exe" -ArgumentList '/S' -Wait -PassThru
+          if ($remove.ExitCode) { throw 'Uninstall failed' }
+          python tests/windows-user-files.py editor removed
+          if ($LASTEXITCODE -or (Test-Path $shortcut)) { throw 'Uninstall left files or modified a user document' }
+          if ($env:SOURCE_CHECK -eq 'true') {
+            python tests/windows-user-files.py editor replacements --setup $package.FullName
+            if ($LASTEXITCODE) { throw 'Reinstall or removal overwrote a changed file' }
+          }
+          Write-Host "$($package.Name) OK"
