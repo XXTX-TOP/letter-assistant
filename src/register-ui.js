@@ -4,8 +4,9 @@ const dispatchHub=(()=>{
  const R=dispatchRules,archive=filing;
  let pane,body,list,detail,summary,note,rows=[],filtered=[],selected='',section='all',requestToken=0,editing=false,focusBefore;
  let index=R.catalog([]),pager,currentPage=0,viewing=null;
+ let period='',viewDay='',rollover;
  const pageSize=60,lastFilter={};
- const fields=['Search','Kind','Project','Room','State','By','From','To'];
+ const fields=['Search','Kind','Project','Room','Sender','State','By','From','To'];
  function el(tag,cls='',text){
   const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;
  }
@@ -35,14 +36,15 @@ const dispatchHub=(()=>{
    <nav class="archiveActions" aria-label="台账视图">
    <button data-scope="all">全部成品</button><button data-scope="letters">工作联系函</button>
    <button data-scope="notice">通知与公告</button><button data-scope="rect">装修整改</button>
-   <button data-scope="pending">待跟进</button><button data-scope="late">逾期</button></nav>
+   <button data-scope="today">今日跟进</button><button data-scope="pending">待跟进</button><button data-scope="late">逾期</button></nav>
    <div class="archiveFilters">
     <input id="archiveSearch" type="search" aria-label="搜索标题、编号、单位" placeholder="搜索标题、编号、单位">
     <select id="archiveKind" aria-label="文种"></select>
     <input id="archiveProject" aria-label="项目" placeholder="全部项目" list="archiveProjects"><datalist id="archiveProjects"></datalist>
     <input id="archiveRoom" aria-label="房号" placeholder="房号或楼栋" title="输入完整房号如 5-704，输入 5栋 查整栋，模糊匹配请用关键词搜索">
+    <input id="archiveSender" placeholder="发出经办人" aria-label="发出经办人（全名）" title="按登记发出时的经办人全名筛选" list="archiveSenders"><datalist id="archiveSenders"></datalist>
     <select id="archiveState" aria-label="状态"></select>
-    <select id="archiveBy" aria-label="时间口径"><option value="created">归档时间</option><option value="dispatch">发出时间</option></select>
+    <select id="archiveBy" aria-label="时间口径"><option value="created">归档时间</option><option value="dispatch">发出时间</option><option value="due">跟进期限</option></select>
     <input id="archiveFrom" type="date" aria-label="开始日期"><input id="archiveTo" type="date" aria-label="结束日期">
     <button type="button" class="link" id="archiveClear">清除</button>
    </div>
@@ -59,7 +61,7 @@ const dispatchHub=(()=>{
   document.body.appendChild(pane);
   pager=$('archivePages');body=pane.querySelector('.archiveBody');list=pane.querySelector('.archiveList');detail=pane.querySelector('.archiveDetail');
   note=pane.querySelector('.archiveNote');summary=pane.querySelector('.archiveSummary');
-  options($('archiveState'),[['','全部状态'],'未发出','有发出记录','已发出','已送达','已签收','已回复','待跟进','逾期',
+  options($('archiveState'),[['','全部状态'],'未发出','有发出记录','有签收记录','未登记签收','有回复记录','未登记回复','已发出','已送达','已签收','已回复','待跟进','逾期',
    '待复查','待返修','返修中','复查通过','已销项','已复发','已撤回','已复制','已保存','已生成','已补录']);
   for(const field of fields)$('archive'+field).oninput=e=>{
    if(e.isComposing)return;
@@ -71,11 +73,18 @@ const dispatchHub=(()=>{
   $('archiveBackup').onclick=()=>{if(discard())backupUI.open(pane,filtered.map(r=>r.id))};
   $('archiveReload').onclick=()=>{if(discard())refresh()};
   $('archiveManual').onclick=()=>{if(discard())form(null)};
-  $('archiveExport').onclick=()=>{
+  $('archiveExport').onclick=async()=>{
    if(!filtered.length)return message('当前筛选没有可导出的记录。',true);
-   const file=new Blob([R.csv(filtered)],{type:'text/csv;charset=utf-8'});
-   download(file,'发文登记-'+R.local().slice(0,10)+'.csv');
-   message('已生成 '+filtered.length+' 条登记，未附原稿、经办人、接收方及跟进依据。');
+   const follow=section==='today',count=filtered.length;
+   const file=new Blob([follow?R.followCsv(filtered,viewDay):R.csv(filtered,viewDay)],{type:'text/csv;charset=utf-8'});
+   const button=$('archiveExport');
+   if(button.disabled)return;
+   button.disabled=true;
+   try{
+    if(await download(file,(follow?'跟进清单-':'发文登记-')+viewDay+'.csv')===false)
+     return message('未完成保存，请核对保存位置或重新导出。');
+    message('已生成 '+count+' 条'+(follow?'跟进明细，未附标题、':'登记，未附')+'原稿、经办人、接收方及跟进依据。');
+   }catch(e){fail(e)}finally{button.disabled=false}
   };
   for(const btn of pane.querySelectorAll('[data-scope]'))btn.onclick=()=>{
    if(!discard())return;
@@ -89,13 +98,14 @@ const dispatchHub=(()=>{
   editing=false;return true;
  }
  function clear(){
-  for(const key of fields)$('archive'+key).value=key==='By'?'created':'';
+  period='';viewing=null;
+  for(const key of fields)$('archive'+key).value=key==='By'?(section==='today'?'due':'created'):'';
   selected='';currentPage=0;
  }
  function close(){
   if(!pane||pane.hidden||!discard())return;
   if(backupUI.visible){backupUI.close();return}
-  pane.hidden=true;requestToken++;rows=[];filtered=[];viewing=null;index=R.catalog([]);
+  clearTimeout(rollover);pane.hidden=true;requestToken++;rows=[];filtered=[];viewing=null;index=R.catalog([]);
   detail.replaceChildren();list.replaceChildren();pager.replaceChildren();pager.hidden=true;
   $('filingButton').setAttribute('aria-expanded','false');
   (focusBefore?.isConnected?focusBefore:$('filingButton')).focus();
@@ -128,31 +138,58 @@ const dispatchHub=(()=>{
    const kind=$('archiveKind'),prior=kind.value;
    options(kind,[['','全部文种'],...new Set(rows.map(r=>r.kind))]);
    if(prior&&rows.some(r=>r.kind===prior))kind.value=prior;
+   options($('archiveSenders'),[...new Set(rows.map(r=>r.sender).filter(Boolean))]);
    options($('archiveProjects'),[...new Set(rows.map(r=>r.project).filter(Boolean))]);
-   render();
+   render();return true;
   }catch(e){fail(e)}
  }
+ // Refresh the date at local midnight without discarding a registration in progress.
  function render(top=false){
-  const today=R.local().slice(0,10);
+  const today=R.local().slice(0,10),follow=section==='today';
+  viewDay=today;
+  clearTimeout(rollover);
+  const midnight=new Date();midnight.setHours(24,0,0,0);
+  function nextDay(){
+   if(pane.hidden)return;
+   if(editing)rollover=setTimeout(nextDay,60000);
+   else render();
+  }
+  rollover=setTimeout(nextDay,Math.max(100,midnight.getTime()-Date.now()+50));
+  $('archiveExport').textContent=follow?'导出跟进清单':'导出筛选结果';
   const val=k=>$('archive'+k).value;
   const from=val('From'),to=val('To');
   for(const t of pane.querySelectorAll('[data-scope]'))t.setAttribute('aria-pressed',String(t.dataset.scope===section));
   for(const field of fields)lastFilter[field]=val(field);
-  filtered=index.list({scope:section,q:val('Search'),project:val('Project'),room:val('Room'),kind:val('Kind'),
-   state:val('State'),by:val('By'),from,to},today);
-  const s=index.stats(filtered,today);
-  summary.replaceChildren();
-  for(const [k,v] of [['成品',s.output],['有效发出',s.sent],['整改户数',s.households],['待跟进',s.waiting],['逾期',s.past],['已销项',s.closed]]){
-   const line=el('span',k==='逾期'&&v?'late':'',k);line.append(el('b','',v));summary.append(line);
+  filtered=index.list({scope:follow?'pending':section,q:val('Search'),project:val('Project'),room:val('Room'),kind:val('Kind'),
+   sender:val('Sender'),state:val('State'),by:val('By'),from,to},today);
+  summary.replaceChildren();summary.classList.toggle('archivePeriods',follow);
+  if(follow){
+   const {items,counts}=R.followList(filtered,today,period);
+   for(const [key,name] of Object.entries({'':'全部待跟进',...R.periods})){
+    const button=control(name,()=>{
+     if(!discard())return;
+     period=key;selected='';render(true);
+     summary.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+    },key==='late'?'late':'');
+    button.dataset.period=key;button.setAttribute('aria-pressed',String(period===key));
+    button.append(el('b','',key?counts[key]:filtered.length));summary.append(button);
+   }
+   filtered=items;
+  }else{
+   const s=index.stats(filtered,today);
+   for(const [k,v] of [['成品',s.output],['有效发出',s.sent],['整改户数',s.households],['待跟进',s.waiting],['逾期',s.past],['已销项',s.closed]]){
+    const line=el('span',k==='逾期'&&v?'late':'',k);line.append(el('b','',v));summary.append(line);
+   }
+   if(s.unknown)summary.append(el('span','late',s.unknown+' 份缺项目或房号，未计户数'));
   }
-  if(s.unknown)summary.append(el('span','late',s.unknown+' 份缺项目或房号，未计户数'));
-  message(from&&to&&from>to?'起始日期不得晚于结束日期。':
+  message(from&&to&&from>to?'起始日期不得晚于结束日期。':follow?
+   today+' · 按有效发出版本计。整改件跟进至销项，其他文书跟进至回复。未来7天从明天算起。清单含项目、房号及编号，请妥善保管。':
    (window.letterVault?.active?'已连接同步目录。':'保存在本机。')+'生成、复制和保存均不自动登记发出。整改户数按项目与房号去重，撤回另列。',!!(from&&to&&from>to));
   const position=selected?filtered.findIndex(r=>r.id===selected):-1;
   drawPage(Math.max(0,position),top);
  }
  function drawPage(position,top=true){
-  const today=R.local().slice(0,10),dispatch=$('archiveBy').value==='dispatch';
+  const today=viewDay,by=$('archiveBy').value,follow=section==='today';
   const target=filtered[position];
   currentPage=Math.floor(position/pageSize);
   const first=currentPage*pageSize,last=Math.min(first+pageSize,filtered.length);
@@ -173,16 +210,20 @@ const dispatchHub=(()=>{
    const r=filtered[pos];
    const b=el('button','archiveRow');b.type='button';b.dataset.id=r.id;
    const late=R.overdue(r,today);
-   b.append(el('strong','',r.title),el('em',late?'late':'',(late?'逾期 · ':'')+R.state(r)),
+   const prefix=follow?R.periods[R.period(r,today)]+' · ':late?'逾期 · ':'';
+   const date=follow||by==='due'?r.due||'':stamp(by==='dispatch'?r.sent:r.created);
+   b.append(el('strong','',r.title),el('em',late?'late':'',prefix+R.state(r)),
     el('span','',[r.kind,r.project,r.room,r.number,r.output+' '+r.version].filter(Boolean).join(' · ')),
-    el('time','',stamp(dispatch?r.sent:r.created)));
+    el('time','',date));
+   if(follow)b.append(el('span','wide',[r.received?'已登记签收':'未登记签收',r.replied?'已登记回复':'未登记回复',
+    r.sender&&'发出经办人 '+r.sender,r.reminders&&'已催办 '+r.reminders+' 次'].filter(Boolean).join(' · ')));
    b.title=[r.title,r.number,r.room].filter(Boolean).join(' ');
    b.onclick=()=>{if(discard())show(r,true)};fragment.append(b);
   }
   list.replaceChildren(fragment);
   if(top)list.scrollTop=body.scrollTop=0;
   if(!target){
-   viewing=null;
+   selected='';viewing=null;
    const empty=el('div','archiveBlank');
    empty.append(el('strong','',rows.length?'没有符合条件的文书':'还没有本机留档'),
     el('span','',rows.length?'清除筛选条件，或切换到全部成品。':'首次导出 Word、保存 Mac PDF 或复制业主群消息后，会在这里留下对应版本。'));
@@ -190,7 +231,8 @@ const dispatchHub=(()=>{
    return;
   }
   show(target);
-  if(position>first&&list.clientHeight<list.scrollHeight){
+  if(position===first)list.scrollTop=0;
+  else if(list.clientHeight<list.scrollHeight){
    const b=list.children[position-first],offset=b.offsetTop-list.children[0].offsetTop;
    if(offset<list.scrollTop||offset+b.offsetHeight>list.scrollTop+list.clientHeight)list.scrollTop=offset;
   }
@@ -215,7 +257,7 @@ const dispatchHub=(()=>{
   const tags=el('div','archiveTags');
   const versions=index.versions(r);
   for(const value of [r.kind,r.project||'项目待核',r.room,r.number,r.output+' · 第 '+r.version+' 版',R.state(r),
-   r.due?'跟进至 '+r.due:r.limit?'时限 '+r.limit:''])if(value)tags.append(el('i','',value));
+   r.due?'跟进至 '+r.due:r.limit?'原文时限 '+r.limit:''])if(value)tags.append(el('i','',value));
   detail.append(tags);
   const tools=el('div','archiveHead');
   if(r.sha)tools.append(control('取回成品',async()=>{
@@ -227,6 +269,10 @@ const dispatchHub=(()=>{
    const file=new File([await archive.checked(r.sha)],archivePack.fileName(r));close();await importFiles([file]);
   }));
   tools.append(control(!r.sent&&!r.withdrawn?'登记发出':'登记跟进',()=>form(r),'primary','archiveAction'));
+  if(section==='today'&&R.pending(r)){
+   if(!r.received)tools.append(control('登记签收回执',()=>form(r,'received'),'link','archiveReceipt'));
+   if(!r.due)tools.append(control('补录期限',()=>form(r,'correct'),'link','archiveDeadline'));
+  }
   detail.append(tools);
   if(versions.length>1){
    const version=el('select');version.id='archiveVersion';version.setAttribute('aria-label','查看同稿版本');
@@ -244,7 +290,8 @@ const dispatchHub=(()=>{
   if(r.imported)detail.append(warning('来源为'+r.imported+'。发出、签收和复查等依据请结合原始凭据核实。'));
   if(r.mode==='copied')detail.append(warning('这里只记录已复制到剪贴板的文字。请另行核对发送情况和附件。'));
   const meta=el('div','archiveTime');
-  for(const [k,v] of [['接收方',r.recipient],['渠道',r.channel],['经办人',r.sender],['署名',r.issuer],['整改要求',r.requirement],['文件',r.name]]){
+  for(const [k,v] of [['接收方',r.recipient],['渠道',r.channel],['发出经办人',r.sender],
+   ['签收时间',stamp(r.received)],['回复时间',stamp(r.replied)],['署名',r.issuer],['跟进要求',r.requirement],['文件',r.name]]){
    if(v)meta.append(el('p','',k+'  '+v));
   }
   if(r.sha)meta.append(el('code','',r.sha));detail.append(meta);
@@ -264,7 +311,7 @@ const dispatchHub=(()=>{
    }
   }catch(e){fail(e)}
  }
- function form(r){
+ function form(r,initial){
   viewing=null;editing=true;
   const manual=!r;
   const title=el('h3','',manual?'补录历史文书':r.title);
@@ -294,37 +341,41 @@ const dispatchHub=(()=>{
     const select=field('action',key,'list',true);
     select.onchange=()=>{draw(select.value);$('archive-action').focus()};
     field('when',R.local(),'datetime-local',true);field('actor','','text',true);
-    const dispatch=key==='dispatch',correct=key==='correct';
-    if(correct){
+    const dispatch=key==='dispatch',correct=key==='correct',deadlineOnly=correct&&initial==='correct';
+    if(correct&&!deadlineOnly){
      field('title',r.title,'text',true,true);field('number',r.number);field('project',r.project).setAttribute('list','archiveProjects');
      field('room',r.room);
     }
-    if(dispatch||correct){
+    if(dispatch||correct&&!deadlineOnly){
      field('recipient',r.recipient,'text',dispatch);
      field('channel',r.channel,'text',dispatch).placeholder='如当面、邮件、企业微信';
     }
     if(['correct','dispatch','follow','failed','reopen','rework'].includes(key)){
-     field('due',r.due,'date');
-     field('requirement',r.requirement,'multi',false,true);
+     field('due',r.due,'date',deadlineOnly);
+     if(!deadlineOnly)field('requirement',r.requirement,'multi',false,true);
     }
     const proof=['dispatch','withdraw','delivered','received','reply','failed','passed','close','reopen'].includes(key);
     if(proof)field('proof','','multi',true,true).placeholder='例如回执编号、签收单或复查记录的存放位置';
-    field('note','','multi',key==='memo'||correct,true);
+    const note=field('note','','multi',key==='memo'||correct,true);
+    if(deadlineOnly)note.placeholder='请说明补录期限的依据';
    }
    const tools=el('div','archiveTags wide');
-   tools.append(control('返回',()=>{editing=false;if(r)show(r,true);else render()}));
+   tools.append(control('返回',()=>{editing=false;if(r&&viewDay===R.local().slice(0,10))show(r,true);else render()}));
    const b=el('button','primary',manual?'保存补录':'确认登记');b.id='archiveConfirm';b.type='submit';
    tools.append(b);f.append(tools);
   }
-  draw(manual?'':R.actions(r)[0]);
+  draw(manual?'':initial||R.actions(r)[0]);
   f.onsubmit=async event=>{
    event.preventDefault();const b=$('archiveConfirm');if(b.disabled)return;
    b.disabled=true;
    try{
     const values=Object.fromEntries(new FormData(f));
     const saved=manual?await archive.manual(values):await archive.append(r.id,values,r.events);
-    editing=false;clear();section='all';selected=saved.id;await refresh();
-    message(manual?'已补录，尚未登记发出。':'已保存该版本的登记。原始文稿和既往记录保持不变。');
+    editing=false;
+    if(manual){section='all';clear()}
+    selected=saved.id;
+    if(await refresh())message(manual?'已补录，尚未登记发出。':selected===saved.id?
+     '已保存该版本的登记。原始文稿和既往记录保持不变。':'已保存登记。该版本已移出当前筛选，可在全部成品中查看。');
    }catch(e){fail(e)}finally{b.disabled=false}
   };
   focusDetail();f.querySelector('input,select').focus();

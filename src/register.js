@@ -74,6 +74,32 @@ const dispatchRules=(()=>{
  }
  function pending(r){return !!r.sent&&!r.withdrawn&&(isRect(r)?!r.closed:!r.replied)}
  function overdue(r,day){return !!(pending(r)&&r.due&&r.due<day)}
+ // Derive the work list from recorded facts only. Do not extend the
+ // persisted summary: older archives replay it and compare every field.
+ const periods=Object.freeze({late:'已逾期',today:'今天到期',soon:'未来7天',missing:'缺少期限',later:'7天以后'});
+ function period(r,today){
+  if(!pending(r))return '';
+  if(!r.due)return 'missing';
+  if(r.due<today)return 'late';
+  if(r.due===today)return 'today';
+  // Date-only ISO strings are UTC midnight, independent of DST transitions.
+  return Date.parse(r.due)-Date.parse(today)<=7*86400000?'soon':'later';
+ }
+ function followList(rows,today,selected=''){
+  const buckets={late:[],today:[],soon:[],missing:[],later:[]};
+  for(const r of rows){
+   const key=period(r,today);
+   if(key)buckets[key].push(r);
+  }
+  const items=[],counts={};
+  for(const [key,group] of Object.entries(buckets)){
+   counts[key]=group.length;
+   if(selected&&key!==selected)continue;
+   if(key!=='today'&&key!=='missing')group.sort((a,b)=>a.due<b.due?-1:a.due>b.due?1:0);
+   for(const r of group)items.push(r);
+  }
+  return {items,counts};
+ }
  const limits={project:100,room:80,title:300,number:140,recipient:250,channel:100,actor:80,
    proof:800,note:1200,requirement:600,due:10,when:16,action:20};
  function event(r,source,now=local()){
@@ -167,13 +193,18 @@ const dispatchRules=(()=>{
   return room===query||room.startsWith(query+'-')||room.endsWith('-'+query);
  }
  function list(rows,f={},now=local().slice(0,10),cache){
-  const q=projectKey(f.q),p=projectKey(f.project),u=unit(f.room);
+  const q=projectKey(f.q),p=projectKey(f.project),u=unit(f.room),sender=normalize(f.sender);
   return rows.filter(r=>{
    if(f.kind&&r.kind!==f.kind||f.rect&&!isRect(r)||!inScope(r,f.scope,now))return false;
-   const when=(f.by==='dispatch'?r.sent:r.created)?.slice(0,10);
-   if(!when||f.from&&when<f.from||f.to&&when>f.to)return false;
+   if(sender&&normalize(r.sender)!==sender)return false;
+   const when=(f.by==='dispatch'?r.sent:f.by==='due'?r.due:r.created)?.slice(0,10);
+   // A blank deadline still belongs in the list until an actual date range is specified.
+   if(!when&&(f.by!=='due'||f.from||f.to))return false;
+   if(f.from&&when<f.from||f.to&&when>f.to)return false;
    if(f.state){
     const ok=f.state==='逾期'?overdue(r,now):f.state==='待跟进'?pending(r):f.state==='有发出记录'?!!r.sent:
+     f.state==='有签收记录'?!!r.received:f.state==='有回复记录'?!!r.replied:
+     f.state==='未登记签收'?r.sent&&!r.withdrawn&&!r.received:f.state==='未登记回复'?r.sent&&!r.withdrawn&&!r.replied:
      f.state==='未发出'?!r.sent&&!r.withdrawn:state(r)===f.state;
     if(!ok)return false;
    }
@@ -207,12 +238,23 @@ const dispatchRules=(()=>{
  function csv(rows,now=local().slice(0,10)){
   const lines=[['归档时间','类型','项目','房号','编号','标题','版本','成品','状态','发出时间','渠道','跟进期限','逾期','销项时间','文件 SHA-256']];
   for(const r of rows)lines.push([r.created,r.kind,r.project,r.room,r.number,r.title,r.version,r.output,state(r),r.sent,r.channel,r.due,overdue(r,now)?'是':'',r.closed,r.sha]);
+  return encodeCsv(lines);
+ }
+ function followCsv(rows,today){
+  const lines=[['统计日','期限分组','跟进期限','文种','项目','房号','编号','版本','当前状态','发出时间','签收时间','回复时间','催办次数']];
+  for(const r of rows){
+   const key=period(r,today);
+   if(key)lines.push([today,periods[key],r.due,r.kind,r.project,r.room,r.number,r.version,state(r),r.sent,r.received,r.replied,r.reminders||0]);
+  }
+  return encodeCsv(lines);
+ }
+ function encodeCsv(lines){
   return '\ufeff'+lines.map(row=>row.map(value=>{
    let s=String(value??'').replace(/[\r\n\t\0]/g,' ');
    if(/^[=+\-@]/.test(s.normalize('NFKC').trimStart()))s="'"+s;
    return '"'+s.replace(/"/g,'""')+'"';
   }).join(',')).join('\r\n')+'\r\n';
  }
- return {str,clip,ensure,day,local,extract,identity,modes,actionLabels,wordCopies,isWordCopy,isRect,actions,state,pending,overdue,event,reduce,list,stats,csv,projectKey,unit,catalog};
+ return {str,clip,ensure,day,local,extract,identity,modes,actionLabels,wordCopies,isWordCopy,isRect,actions,state,pending,overdue,event,reduce,list,stats,csv,periods,period,followList,followCsv,projectKey,unit,catalog};
 })();
 if(typeof module!=='undefined')module.exports=dispatchRules;

@@ -51,4 +51,39 @@ assert(!r.pending(step(letter,'reply')));assert.throws(()=>step(letter,'close'))
 const csv=r.csv([{...sent,title:' =30+1\n"说明"',number:'@test'}]);
 assert(csv.startsWith('\ufeff'));assert(csv.includes("' =30"));assert(csv.includes("'@test"));
 assert(!csv.includes('示例收件方'));assert(!csv.includes('样本 001'));
+// The queue uses only effective dispatches. A reply on a rectification
+// is not a closure, and a signed receipt is independent of later review.
+const receipt=step(step(answered,'received'),'inspect');
+assert.equal(r.state(receipt),'待复查');
+assert.deepEqual(r.list([receipt,letter],{state:'有签收记录'}),[receipt]);
+assert.deepEqual(r.list([receipt,letter],{state:'有回复记录'}),[receipt]);
+assert.deepEqual(r.list([receipt,letter,row,withdrawn],{state:'未登记签收'}),[letter]);
+assert.deepEqual(r.list([receipt,letter,row,withdrawn],{state:'未登记回复'}),[letter]);
+assert.deepEqual(r.list([receipt,letter],{state:'已签收'}),[],'current state stays distinct from history');
+const cutoff='2026-12-31';
+const deadline=(due,base=letter)=>Object.freeze({...base,due});
+const early=deadline('2026-07-05'),late=deadline('2026-12-30',back),today=deadline(cutoff,receipt),
+ tomorrow=deadline('2027-01-01'),week=deadline('2027-01-07',pass),later=deadline('2027-01-08');
+const noDue=deadline('',answered);
+const pool=Object.freeze([row,later,noDue,week,late,withdrawn,early,today,tomorrow,done,step(letter,'reply')]);
+const tasks=r.followList(pool,cutoff);
+assert.deepEqual(tasks.counts,{late:2,today:1,soon:2,missing:1,later:1});
+assert.deepEqual(tasks.items,[early,late,today,tomorrow,week,noDue,later]);
+assert.deepEqual(r.followList(pool,cutoff,'soon'),{items:[tomorrow,week],counts:tasks.counts});
+assert.equal(r.period(week,'2027-01-08'),'late');
+assert.equal(r.period(deadline('2028-03-01'),'2028-02-23'),'soon');
+assert.equal(r.period(deadline('2028-03-02'),'2028-02-23'),'later');
+assert.equal(r.period(step(letter,'reply'),cutoff),'');
+assert.deepEqual(r.list(pool,{by:'due',from:cutoff,to:'2027-01-01',scope:'pending'}),[today,tomorrow]);
+assert.deepEqual(r.list([noDue],{by:'due'}),[noDue]);
+assert.deepEqual(r.list([noDue],{by:'due',to:cutoff}),[]);
+const people=r.catalog([sent,{...sent,sender:'经办甲'},{...sent,sender:'甲',room:'15-704'}]);
+assert.deepEqual(people.list({sender:' 甲 ',project:'紫境雅苑',room:'5-704',scope:'pending'}),[sent]);
+const report=r.followCsv([{...today,title:'隐私标题',sha:'文件摘要',number:'＝A1',sender:'经办甲'},withdrawn,done],cutoff);
+assert.equal(report.trim().split('\r\n').length,2);
+assert(report.startsWith('\ufeff')&&report.includes('今天到期')&&report.includes('待复查')&&report.includes("'＝A1"));
+for(const text of ['隐私标题','文件摘要','经办甲','样本 001','示例收件方'])assert(!report.includes(text));
+// Existing dispatch summaries must stay byte-for-field equivalent to replay.
+assert.deepEqual(sent,{...row,events:1,last:'dispatch',latest:send.when,sent:send.when,
+ channel:send.channel,recipient:send.recipient,sender:send.actor});
 console.log('Ledger issue, delivery, evidence, correction, return, dispatch date, project and household checks passed');

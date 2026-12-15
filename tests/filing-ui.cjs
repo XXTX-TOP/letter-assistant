@@ -345,12 +345,26 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
   await p.evaluate(()=>document.documentElement.dataset.theme='dark');
   await shot('rect');
   await p.setViewportSize({width:930,height:660});await shot('compact');
+  await p.click('[data-scope="today"]');
+  assert.equal(await p.inputValue('#archiveBy'),'due');
+  await p.fill('#archiveProject','示例花园');await p.fill('#archiveRoom','2栋901');
+  await p.fill('#archiveSender','经办甲');await p.selectOption('#archiveState','有签收记录');
+  await p.click('[data-period="late"]');
+  assert.equal(await p.locator('.archiveRow').count(),1);
+  assert.equal(await p.locator('.archiveRow time').textContent(),'2020-01-01');
+  assert.equal(await p.locator('#archiveReceipt').count(),0);
+  await shot('follow');
   await p.click('#archiveAction');
   assert.equal(await p.locator('#archive-action option[value="close"]').count(),0);
   await p.selectOption('#archive-action','passed');await p.fill('#archive-proof','复验单');await p.fill('#archive-actor','甲');await p.click('#archiveConfirm');
   await p.waitForFunction(()=>document.querySelector('.archiveRow em')?.textContent.includes('复查通过'));
+  assert.equal(await p.inputValue('#archiveSender'),'经办甲');
+  assert.equal(await p.inputValue('#archiveRoom'),'2栋901');
+  assert.equal(await p.locator('[data-period="late"]').getAttribute('aria-pressed'),'true');
   await p.click('#archiveAction');assert.equal(await p.inputValue('#archive-action'),'close');
   await p.fill('#archive-proof','销项依据');await p.fill('#archive-actor','乙');await p.click('#archiveConfirm');
+  await p.waitForSelector('.archiveRow',{state:'detached'});
+  await p.click('[data-scope="rect"]');
   await p.waitForFunction(()=>document.querySelector('.archiveRow em')?.textContent.includes('已销项'));
   await p.click('#archiveClose');
   const logs=await p.evaluate(id=>filing.history(id),id);
@@ -366,11 +380,40 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
    try{await filing.transaction(['rows'],s=>{s('rows').delete(id);throw Error('disk full')},'readwrite')}catch(e){failed=true}
    if(!failed||(await filing.summary()).length!==before.length)throw Error('transaction not rolled back');
   },id);
+  // Missing deadlines use a documented correction, never an invented
+  // reminder. Recording receipt still requires evidence and does not close it.
+  const advisoryId=await p.evaluate(async()=>{
+   const r=await filing.manual({kind:'整改告知书',title:'示例隐私标题',project:'示例小区',room:'3-1001'});
+   await filing.append(r.id,{action:'dispatch',actor:'示例经办',recipient:'示例接收方',proof:'登记单',channel:'当面',when:dispatchRules.local()},0);
+   await dispatchHub.open('today');return r.id;
+  });
+  await p.fill('#archiveProject','示例小区');await p.click('[data-period="missing"]');
+  await p.click('#archiveDeadline');
+  assert.equal(await p.inputValue('#archive-action'),'correct');
+  await p.fill('#archive-actor','经办人');await p.fill('#archive-note','按示例原件补录');
+  await p.fill('#archive-due','2020-01-02');await p.click('#archiveConfirm');
+  await p.waitForSelector('.archiveRow',{state:'detached'});
+  await p.click('[data-period="late"]');await p.click('#archiveReceipt');
+  assert.equal(await p.inputValue('#archive-action'),'received');
+  assert.equal(await p.locator('#archive-proof').evaluate(n=>n.required),true);
+  await p.fill('#archive-actor','示例经办');await p.fill('#archive-proof','示例回执');await p.click('#archiveConfirm');
+  await p.waitForFunction(()=>document.querySelector('.archiveRow em')?.textContent.includes('已签收'));
+  const followDownload=p.waitForEvent('download');await p.click('#archiveExport');
+  const result=await followDownload;
+  assert.match(result.suggestedFilename(),/^跟进清单-.*\.csv$/);
+  const followText=await fs.readFile(await result.path(),'utf8');
+  assert.equal(followText.trim().split('\r\n').length,2);
+  assert(followText.includes('已逾期')&&followText.includes('3-1001')&&followText.includes('已签收'));
+  assert(!/示例隐私标题|示例经办|示例回执|示例接收方/.test(followText));
+  await p.click('#archiveClose');
+  assert.deepEqual(await p.evaluate(async id=>(await filing.history(id)).slice(1).map(x=>x.event.action),advisoryId),
+   ['dispatch','correct','received']);
+  assert.equal(await p.evaluate(async id=>(await archivePack.parse((await archivePack.pack([id])).file)).preview.duplicate,advisoryId),1);
   // The viewport has a hard row bound. Backup and CSV still operate on
   // the complete selection, even on a one-item final page.
   await p.evaluate(async()=>{
    const rows=Array.from({length:121},(_,i)=>({id:'page-'+i,family:i===120?'page-0':'page-'+i,version:i===120?1:2,
-    mode:'manual',kind:'工作联系函',title:'分页专用名称'+i,created:'2026-07-15T09:00',project:'示例项目',output:'补录'}));
+    mode:'manual',sent:'2026-07-16T10:00',kind:'工作联系函',title:'分页专用名称'+i,created:'2026-07-15T09:00',project:'示例项目',output:'补录'}));
    filing.summary=async()=>rows;
    await dispatchHub.open();
   });
@@ -384,6 +427,12 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
   await p.click('#archivePrev');assert.equal(await p.locator('.archiveRow').count(),60);
   await p.fill('#archiveSearch','分页专用名称120');
   assert.equal(await p.locator('.archiveRow').count(),1);
+  await p.click('[data-scope="today"]');await p.click('[data-period="missing"]');
+  await p.click('#archiveNext');assert.equal(await p.locator('.archiveRow').count(),60);
+  const full=p.waitForEvent('download');await p.click('#archiveExport');
+  const report=await fs.readFile(await (await full).path(),'utf8');
+  assert.equal(report.trim().split('\r\n').length,122);
+  assert(!report.includes('分页专用名称'));
   await p.click('#archiveClose');
   assert.deepEqual(errors,[]);
   console.log('3 versions, one exact sent file, native cancel, retry, PDF, copies, manual ledger, scoped status, conflict and rollback passed');
