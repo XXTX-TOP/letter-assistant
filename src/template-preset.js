@@ -146,7 +146,8 @@ const templatePreset=(()=>{
     const match=/^(.{2,36}?)(?:客户|物业|社区)服务中心$/.exec(text);
     if(match)check(match[1]);
    }
-   for(const [,name] of text.matchAll(/(?:^|[\n，；。])项目(?:名称|简称)?:([^，。；、\n]{2,36})(?=$|[\n，；。])/g))check(name);
+   // NFKC also folds full-width commas and semicolons to ASCII.
+   for(const [,name] of text.matchAll(/(?:^|[\r\n,;。、])项目(?:名称|简称)?:([^\r\n,;。、]{2,36})(?=$|[\r\n,;。、])/g))check(name);
   }
   function field(label,...values){
    for(const raw of values){

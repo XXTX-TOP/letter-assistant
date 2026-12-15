@@ -145,7 +145,9 @@ async function exercise(p){
   const before=JSON.stringify([a,b,c]);
   if(templatePreset.reuseWarning(a,{...a,issuer:'清 溪 里物业服务中心'}))throw Error('same project');
   if(!/清溪里.*云水苑/.test(templatePreset.reuseWarning(b,a)))throw Error('missing reuse warning');
-  if(!templatePreset.reuseWarning(c,a).includes('不同项目'))throw Error('missing mixed project warning');
+  for(const body of [c.body,'项目简称:云水苑;','已记录。\r\n项目：云水苑\r\n待核。','项目：云水苑、待复查']){
+   if(!templatePreset.reuseWarning({...a,body},a).includes('不同项目'))throw Error('missing mixed project warning');
+  }
   if(templatePreset.reviewFields({...a,body:'请核对项目计划，责任单位待核。'}).sites.size!==1)
    throw Error('normal text was treated as another project');
   if(before!==JSON.stringify([a,b,c]))throw Error('project check changed the originals');
