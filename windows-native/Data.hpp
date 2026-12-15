@@ -101,6 +101,47 @@ inline void atomic(const Path& file,const void* data,size_t size,const State& or
 inline void put(const Path& file,const std::string& body){
     atomic(file,body.data(),body.size(),State(file));
 }
+// Capture a document's identity at open, not when the autosave timer
+// expires. Only the serial writer or a drained UI thread touches this slot.
+class DraftTarget {
+    Path primary,history,alternate;
+    State expected;
+    void write(const Path& file,const std::string& body,const State& before){
+        atomic(file,body.data(),body.size(),before);
+        expected=State(file);
+    }
+    void forkDraft(const std::string& body){
+        const auto path=history/(L"并行副本 "+stamp()+L" "+primary.stem().wstring()+L" "+id()+L".json");
+        const State empty(path);
+        if(empty.exists)throw std::runtime_error("并行副本名称已被占用，请重试。");
+        write(path,body,empty);
+        alternate=path;
+    }
+public:
+    DraftTarget(Path file,Path copies):primary(std::move(file)),history(std::move(copies)),expected(primary){}
+    const Path& copy()const{return alternate;}
+    void save(const std::string& body){
+        // Never return to the original after divergence. Later keystrokes
+        // update this window's one copy, preserving other windows' drafts.
+        if(!alternate.empty()){
+            if(expected.same(State(alternate)))write(alternate,body,expected);
+            else forkDraft(body);
+            return;
+        }
+        // Windows sharing provides an inter-process gate over compare and
+        // publish. The small hidden file is reusable after an abnormal exit.
+        Path gate=primary;gate+=L".lock";
+        HANDLE h=CreateFileW(gate.c_str(),GENERIC_WRITE,0,nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_HIDDEN,nullptr);
+        if(h==INVALID_HANDLE_VALUE){
+            if(GetLastError()!=ERROR_SHARING_VIOLATION)
+                throw std::runtime_error("无法保护本机草稿，请检查目录权限或另存。");
+            forkDraft(body);return;
+        }
+        struct Release{HANDLE h;~Release(){CloseHandle(h);}} release{h};
+        if(expected.same(State(primary)))write(primary,body,expected);
+        else forkDraft(body);
+    }
+};
 inline constexpr wchar_t templateSuffix[]=L".模板.json";
 inline bool isTemplateFile(const Path& file){
     const Text name=file.filename().wstring();

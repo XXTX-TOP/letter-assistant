@@ -336,6 +336,26 @@ int main(int argc,char** argv){
             catch(const std::runtime_error&){protectedDir=true;}
             if(!protectedDir)throw std::runtime_error("Save As allowed in private storage");
         }
+        // Both windows opened the same empty slot. Simulate a stale writer,
+        // then a writer that encounters an active cross-process lock.
+        const auto primary=path/L"Drafts"/L"双窗口.json",copies=path/L"History";
+        storage::DraftTarget owner(primary,copies),stale(primary,copies);
+        owner.save("first");
+        stale.save("second");
+        const auto branch=stale.copy();
+        if(branch.empty()||storage::read(primary)!="first"||storage::read(branch)!="second")
+            throw std::runtime_error("Stale editor replaced the current autosave");
+        owner.save("updated");stale.save("alternate");
+        if(stale.copy()!=branch||storage::read(primary)!="updated"||storage::read(branch)!="alternate")
+            throw std::runtime_error("Parallel drafts did not advance independently");
+        storage::DraftTarget busy(primary,copies);
+        const auto gate=primary.wstring()+L".lock";
+        HANDLE held=CreateFileW(gate.c_str(),GENERIC_WRITE,0,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_HIDDEN,nullptr);
+        if(held==INVALID_HANDLE_VALUE)throw std::runtime_error("Could not hold the synthetic editor lock");
+        try{busy.save("during commit");}catch(...){CloseHandle(held);throw;}
+        CloseHandle(held);
+        if(busy.copy().empty()||storage::read(busy.copy())!="during commit"||storage::read(primary)!="updated")
+            throw std::runtime_error("Concurrent editor replaced a draft being committed");
         // Similar names outside reserved folders are legitimate destinations.
         std::filesystem::create_directories(path/L"Records-copy");
         storage::checkUserPath(path,path/L"Records-copy"/L"文稿.json");
