@@ -1,0 +1,120 @@
+{
+  "format": "letter-layout/v1",
+  "engine": "PDF",
+  "source": "PDFKit",
+  "includesText": true,
+  "pageCount": 1,
+  "synthetic": true,
+  "description": "Synthetic line report for one local import, not a live PDFKit capture.",
+  "pages": [
+    {
+      "number": 1,
+      "width": 595.3,
+      "height": 841.9,
+      "text": "工作联系函\n文件编号:DEMO-2026-12-015紧急程度：□加急 □紧急 ☑普通发文时间2026.12.16\n发文部门合成服务中心经办人签发收文部门示例收文单位经办人签收\n主题：关于核对预览字体的函\n示例收文单位：\n合成正文核对。设备平台维护。住户门窗。样例区𠮷。\n请予核对。\n合成服务中心\n2026年12月16日\n第 1 页 共 1 页",
+      "lines": [
+        {
+          "text": "工作联系函",
+          "x": 62,
+          "y": 95,
+          "width": 423,
+          "height": 15,
+          "fonts": [
+            "SimSun"
+          ]
+        },
+        {
+          "text": "文件编号:DEMO-2026-12-015紧急程度：□加急 □紧急 ☑普通发文时间2026.12.16",
+          "x": 62,
+          "y": 123,
+          "width": 423,
+          "height": 15,
+          "fonts": [
+            "SimSun"
+          ]
+        },
+        {
+          "text": "发文部门合成服务中心经办人签发收文部门示例收文单位经办人签收",
+          "x": 62,
+          "y": 158,
+          "width": 423,
+          "height": 15,
+          "fonts": [
+            "SimSun"
+          ]
+        },
+        {
+          "text": "主题：关于核对预览字体的函",
+          "x": 62,
+          "y": 224,
+          "width": 423,
+          "height": 15,
+          "fonts": [
+            "SimSun"
+          ]
+        },
+        {
+          "text": "示例收文单位：",
+          "x": 62,
+          "y": 249,
+          "width": 423,
+          "height": 15,
+          "fonts": [
+            "FangSong_GB2312"
+          ]
+        },
+        {
+          "text": "合成正文核对。设备平台维护。住户门窗。样例区𠮷。",
+          "x": 62,
+          "y": 275,
+          "width": 423,
+          "height": 15,
+          "fonts": [
+            "FangSong_GB2312",
+            "PingFangSC-Regular"
+          ]
+        },
+        {
+          "text": "请予核对。",
+          "x": 62,
+          "y": 301,
+          "width": 423,
+          "height": 15,
+          "fonts": [
+            "FangSong_GB2312"
+          ]
+        },
+        {
+          "text": "合成服务中心",
+          "x": 350,
+          "y": 350,
+          "width": 140,
+          "height": 15,
+          "fonts": [
+            "FangSong_GB2312"
+          ]
+        },
+        {
+          "text": "2026年12月16日",
+          "x": 350,
+          "y": 374,
+          "width": 140,
+          "height": 15,
+          "fonts": [
+            "FangSong_GB2312"
+          ]
+        },
+        {
+          "text": "第 1 页 共 1 页",
+          "x": 350,
+          "y": 806,
+          "width": 140,
+          "height": 15,
+          "fonts": [
+            "FangSong_GB2312"
+          ]
+        }
+      ]
+    }
+  ]
+}

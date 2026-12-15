@@ -6,7 +6,33 @@ on:
 permissions:
   contents: read
 jobs:
+  rc-single:
+    if: github.event_name == 'release' && github.event.release.tag_name == 'v1.6.12-rc.1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Validate the published prerelease, exact tag, source and four assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -IB packaging/rc1/channel.py
+      - name: Rebuild the isolated editor and compare the downloaded bytes
+        run: python3 -IB packaging/rc1/check.py "$RUNNER_TEMP/rc1-verified"
+      - name: Exercise the verified editor offline using a synthetic report
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/rc1-test" --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.55.0
+          export NODE_PATH="$RUNNER_TEMP/rc1-test/node_modules"
+          LA_HEADLESS_SHELL="$(command -v google-chrome)"
+          export LA_HEADLESS_SHELL
+          node packaging/rc1/behavior.cjs "$RUNNER_TEMP/rc1-verified"
   offline:
+    if: github.event_name != 'release' || github.event.release.tag_name != 'v1.6.12-rc.1'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,7 +56,7 @@ jobs:
 
   word-site:
     needs: offline
-    if: github.repository == 'XXTX-TOP/letter-assistant' && github.event_name == 'release' && !github.event.release.prerelease
+    if: github.repository == 'XXTX-TOP/letter-assistant' && github.event_name == 'release' && !github.event.release.prerelease && github.event.release.tag_name != 'v1.6.12-rc.1'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:

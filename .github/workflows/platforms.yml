@@ -121,6 +121,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   intel:
+    if: github.event_name != 'release' || github.event.release.tag_name != 'v1.6.12-rc.1'
     runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
@@ -214,6 +215,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   build-arm:
+    if: github.event_name != 'release' || github.event.release.tag_name != 'v1.6.12-rc.1'
     runs-on: windows-2022
     timeout-minutes: 12
     steps:
@@ -239,6 +241,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   windows-arm:
+    if: github.event_name != 'release' || github.event.release.tag_name != 'v1.6.12-rc.1'
     needs: build-arm
     runs-on: windows-11-arm
     timeout-minutes: 14
