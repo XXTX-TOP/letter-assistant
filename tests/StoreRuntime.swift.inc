@@ -54,22 +54,45 @@
         canvas.interpolationQuality = .high
         canvas.draw(native,in:bounds)
         canvas.draw(page,in:viewport)
-        canvas.flush()
-        // Strip padding explicitly. Reject a blank toolbar, sidebar, editor or
-        // paper before passing the lossless RGB image to the parent process.
-        var ink=[0,0,0,0]
-        for y in 0..<height {
-            let row=source.advanced(by:y*canvas.bytesPerRow),out=destination.advanced(by:y*rgb.bytesPerRow)
-            for x in 0..<width {
-                let i=4*x,j=3*x
-                out[j]=row[i];out[j+1]=row[i+1];out[j+2]=row[i+2]
-                if row[i]<155 && row[i+1]<155 && row[i+2]<155 {
-                    if y<height-Int(viewport.maxY) {ink[0]+=1}
-                    else if x<Int(viewport.minX) {ink[1]+=1}
-                    else if x<Int(viewport.minX)+380 {ink[2]+=1}
-                    else if x>width-600 {ink[3]+=1}
+        func copyPixels()->[Int] {
+            canvas.flush()
+            // Strip padding explicitly. Reject a blank toolbar, sidebar, editor or
+            // paper before passing the lossless RGB image to the parent process.
+            var ink=[0,0,0,0]
+            for y in 0..<height {
+                let row=source.advanced(by:y*canvas.bytesPerRow),out=destination.advanced(by:y*rgb.bytesPerRow)
+                for x in 0..<width {
+                    let i=4*x,j=3*x
+                    out[j]=row[i];out[j+1]=row[i+1];out[j+2]=row[i+2]
+                    if row[i]<155 && row[i+1]<155 && row[i+2]<155 {
+                        if y<height-Int(viewport.maxY) {ink[0]+=1}
+                        else if x<Int(viewport.minX) {ink[1]+=1}
+                        else if x<Int(viewport.minX)+380 {ink[2]+=1}
+                        else if x>width-600 {ink[3]+=1}
+                    }
                 }
             }
+            return ink
+        }
+        var ink=copyPixels()
+        if ink[1]==0,let split=window.contentViewController as? NSSplitViewController,
+           let item=split.splitViewItems.first,!item.isCollapsed {
+            // The macOS 26 sidebar is sometimes composited independently of
+            // the titlebar. Cache its actual AppKit view at the current window
+            // coordinates. Do not sample the desktop or reconstruct the rows.
+            let view=item.viewController.view
+            view.layoutSubtreeIfNeeded()
+            let visible=view.visibleRect,rect=view.convert(visible,to:nil)
+            guard view.window===window,rect.width>=180,rect.height>500,
+                  rect.minX>=0,rect.maxX<=viewport.minX+2,
+                  let sidebar=view.bitmapImageRepForCachingDisplay(in:visible)
+            else {print("STORE_STAGE missing sidebar",rect,viewport);throw CocoaError(.fileReadUnknown)}
+            view.cacheDisplay(in:visible,to:sidebar)
+            if let image=sidebar.cgImage {
+                canvas.draw(image,in:rect)
+                ink=copyPixels()
+            }
+            print("STORE_STAGE native sidebar",rect,ink)
         }
         guard ink[0]>80,ink.dropFirst().allSatisfy({$0>500}),
               let png=rgb.representation(using:.png,properties:[:])
@@ -94,14 +117,19 @@
         func failure(_ name:String)->Never {
             print("STORE_FAIL picker",name);fflush(stdout);exit(18)
         }
-        @MainActor func action(_ key:String)async throws {
+        @MainActor func action(_ key:String,title:String?=nil)async throws {
             guard let item=items.first(where:{$0.identifier?.rawValue==key}),
                   let selector=item.action else {failure(key)}
             for _ in 0..<150 {
-                if item.isEnabled {break}
+                // WebKit can complete the DOM change before the next display
+                // frame publishes the new file command to the native menu.
+                if item.isEnabled && (title==nil || item.title==title) {
+                    guard NSApp.sendAction(selector,to:item.target,from:item) else {failure(key)}
+                    return
+                }
                 try await Task.sleep(nanoseconds:30_000_000)
             }
-            guard item.isEnabled,NSApp.sendAction(selector,to:item.target,from:item) else {failure(key)}
+            failure("menu state "+key)
         }
         @MainActor func check(_ label:String,_ expression:String) async throws {
             let script="""
@@ -122,7 +150,7 @@
         @MainActor func pick(_ url:URL?,command:String="open")async throws {
             guard !picking else {failure("previous request")}
             pendingSelection=url;picking=true
-            try await action(command)
+            try await action(command,title:command=="open" ? "打开草稿":nil)
             for _ in 0..<150 {
                 if !picking {return}
                 try await Task.sleep(nanoseconds:30_000_000)
@@ -134,8 +162,9 @@
         try await check("cancel preserves letter","!projectUI.active&&$('subject').value==='关于复核公共区域照明情况的函'")
         try await pick(source,command:"importWord")
         try await check("DOCX open","document.body.classList.contains('reading') && !$('wordPanel').hidden")
-        try await action("open")
-        try await check("back to original","!document.body.classList.contains('reading')&&$('body').value.includes('灯具亮度')")
+        try await action("open",title:"返回草稿")
+        try await check("back to original","!document.body.classList.contains('reading')&&$('wordPanel').hidden")
+        try await check("preserved original","$('body').value.includes('灯具亮度')&&$('subject').value==='关于复核公共区域照明情况的函'")
         guard try Data(contentsOf:source)==word else {failure("changed original")}
 
         let samples=try JSONSerialization.jsonObject(with:Data(base64Encoded:"__STORE_TEST_FILES__")!) as! [String:Any]
