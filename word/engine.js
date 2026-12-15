@@ -1849,7 +1849,7 @@ const dailyReport=(()=>{
   if(imported&&imported!==q.rate&&parseFloat(imported)!==parseFloat(q.rate))q.sourceRate=imported;
   return {...d,title:title(q),daily:q};
  }
- return {kind,sections,blank,ratios,sales,salesInput,salesNames,salesSum,tally,workGrid,isWorkGrid,tableReport,workRate,workStats,parseWork,urgentUnit,trade,trades,missingTrades,unitStats,parseDetails,tradeTitle,label,maxRows,comparison,difference,plusDay,nextDay,balances,calculate,firm,issue,limits,digits,valid,normalize,title,rate,write,plain,reconcile,parse,isTitle};
+ return {kind,sections,urgentProgress,blank,ratios,sales,salesInput,salesNames,salesSum,tally,workGrid,isWorkGrid,tableReport,workRate,workStats,parseWork,urgentUnit,trade,trades,missingTrades,unitStats,parseDetails,tradeTitle,label,maxRows,comparison,difference,plusDay,nextDay,balances,calculate,firm,issue,limits,digits,valid,normalize,title,rate,write,plain,reconcile,parse,isTitle};
 })();
 if(typeof module!=='undefined')module.exports=dailyReport;
 
@@ -6427,6 +6427,23 @@ const wordTemplate=(()=>{
   }
   return list;
  }
+ // Promote empty positions in a generated paper form. Existing text and
+ // signatures never opt in. Separate rows must remain independent in Word.
+ function paperFields(model){
+  const used=new Set(),out=[];
+  for(const field of suggest(model)){
+   const {old,a,b,t}=field,blank=old.slice(a,b);
+   if(!t.editable||!/^([_＿\s]*|[_＿\s]+年[_＿\s]+月[_＿\s]+日)$/.test(blank))continue;
+   if(!blank.trim()&&a!==b&&!t.columnName&&!old.trim())continue;
+   const name=field.name.slice(0,36).trim();
+   if(!namePattern.test(name)||signed(name))continue;
+   let unique=name,i=1;
+   while(used.has(unique))unique=name+' '+(++i);
+   used.add(unique);out.push({...field,name:unique});
+   if(out.length===100)break;
+  }
+  return out;
+ }
  function choose(model,input){
   const t=input.richSource,a=input.selectionStart,b=input.selectionEnd;
   ensure(t&&t.editable&&t.value===input.value&&model.fields[t.index]===t,'位置已改变，请重新选择。');
@@ -6444,7 +6461,7 @@ const wordTemplate=(()=>{
   }
   return out;
  }
- return {has,token,inspect,mark,fill,suggest,choose,snapshot};
+ return {has,token,inspect,mark,fill,suggest,paperFields,choose,snapshot};
 })();
 
 // Reconstruct a fresh typed draft. Never use the current filled document as
@@ -6777,6 +6794,128 @@ function originalFields(source,host){
  return {kind,fields:out,skipped,paragraphs:host.length,style:style?wordStyle.description(style):''};
 }
 
+// These adapters bind desktop form models to named controls. The forms and
+// the mathematics still come from the desktop sources. No recognition on
+// an uploaded document implies permission to install or update controls.
+const letterFormBindings=(()=>{
+ const daily=dailyReport,project=projectDocs,token=wordTemplate.token;
+ const names={project:'项目名称',month:'汇报月份',day:'汇报日期',...Object.assign({},...daily.sections.map(s=>s[1])),
+  urgentClosed:'加急累计正式销项',urgentOpen:'加急尚未销项'};
+ const rowCount=3;
+ for(const [i,key] of daily.sales.entries()){
+  for(const [k,label] of Object.entries({Total:'累计问题',Closed:'正式销项',Open:'未销项',Rate:'销项率'}))
+   names[key+k]=daily.salesNames[i].slice(0,2)+label;
+ }
+ const outputs=new Map(),numbers=new Map(),pairs=new Map();
+ function pair(total,done,open,rate,key='count'){
+  const spec={total,done,open,rate};
+  numbers.set(total,key);numbers.set(done,key);
+  pairs.set(total,spec);pairs.set(done,spec);
+  for(const k of [open,rate])if(k)outputs.set(k,spec);
+ }
+ for(const [key,total,done] of daily.balances){
+  const rate=daily.ratios.find(([,a,b])=>a===total&&b===done);
+  pair(names[total],names[done],names[key],rate?names[rate[0]]:'');
+ }
+ for(const key of Object.keys(names))if(key!=='project'&&!outputs.has(names[key]))numbers.set(names[key],key);
+ const work=Array.from({length:rowCount},(_,i)=>{
+  const row=['施工单位','工种','累计','销项','未销项','销项率'].map(s=>'明细'+(i+1)+s);
+  pair(...row.slice(2));return row;
+ });
+ const keys=s=>Array.from(s.matchAll(/\{(\w+)\}/g),m=>names[m[1]]);
+ const slots={dailyTitle:[names.project,names.month,names.day],dailyUrgentRates:keys(daily.urgentProgress),
+  dailyFirm0:['需协调施工单位','涉及范围'],dailyFirm0Issues:['问题一','问题一条数','问题二','问题二条数','协调涉及户数','协调问题合计'],
+  dailyFirm0Reason:['需协调原因'],dailyFirm0Request:['请地产协调事项','反馈月份','反馈日期','反馈时限']};
+ for(const [i,section] of daily.sections.entries())if(section[2])slots['daily'+i]=keys(section[2]);
+ for(const [i,key] of daily.sales.entries())slots['dailySales'+i]=['Total','Closed','Open','Rate'].map(k=>names[key+k]);
+ for(const [i,k] of slots.dailyFirm0Request.slice(1).entries())numbers.set(k,['dueMonth','dueDay','dueHour'][i]);
+ for(const k of slots.dailyFirm0Issues.slice(1).filter(k=>k!=='问题二'))numbers.set(k,'count');
+ function dailyModel(d){
+  d.daily.project='';d.daily.workRates=work.map(()=>daily.workRate());
+  const {m}=project.emptyForm(d),cursor={};
+  for(const item of m.items){
+   if(item.rateGrid){
+    work.forEach((row,i)=>item.rows[i+1]=[String(i+1),...row.map(token)]);
+    continue;
+   }
+   if(!slots[item.field]||item.role==='heading')continue;
+   item.text=item.text.replace(/_{2,}%?/g,()=>{
+    const i=cursor[item.field]||0;cursor[item.field]=i+1;
+    return token(slots[item.field][i]);
+   });
+  }
+  for(const [key,labels] of Object.entries(slots))
+   wordArchive.ensure(cursor[key]===labels.length,'日报字段与当前排版不匹配，请更新文书助手。');
+  return m;
+ }
+ function numeric(title,raw){
+  const key=numbers.get(title),value=daily.digits(raw.trim());
+  if(!key||!value)return value;
+  if(!daily.valid(key,value))return null;
+  if(['month','dueMonth'].includes(key)&&(+value<1||+value>12)||
+     ['day','dueDay'].includes(key)&&(+value<1||+value>31)||key==='dueHour'&&+value>23)return null;
+  return value;
+ }
+ function calculations(title,source){
+  const spec=pairs.get(title);
+  if(!spec)return;
+  const a=numeric(spec.total,source(spec.total)),b=numeric(spec.done,source(spec.done));
+  if(a===null||b===null)return {invalid:'请检查这组数值，仅填写非负整数。'};
+  const value=daily.tally(a,b),updates=new Map([[spec.open,value.open]]);
+  if(spec.rate)updates.set(spec.rate,value.rate);
+  return {updates,note:a&&b&&+b>+a?'销项数超过累计数。请核对原始数据。':''};
+ }
+ function teamModel(d){
+  const isPlan=d.kind===project.team.plan;
+  const q=project.team.initial(d.kind,isPlan?7:2);
+  q.rows.forEach((row,i)=>{
+   row.name=token('姓名 '+(i+1));
+   for(const k of project.team.keys)row[k]=token(project.team.labels[k]+' '+(i+1));
+  });
+  d.title=token('工作日期')+'｜'+token('项目及班组')+d.kind;
+  q.summary||=token('汇总情况');
+  d.body=project.team.compose(d.kind,q);
+  return project.model(d);
+ }
+ function residentModel(d,initial){
+  const {m,d:paper}=project.emptyForm(d);
+  const q=paper.sheet,labels=residentNotices.defs.get(d.kind).labels;
+  const source=residentNotices.lines(d.kind,q);
+  const fields=new Map(),used=new Set();
+  for(const item of m.items){
+   const row=source.find(r=>'wf'+r.id===item.field);
+   if(!row)continue;
+   item.text=row.pattern.replace(/\{(\w+)\}/g,(_,key)=>{
+    if(!fields.has(key)){
+     const name=(labels[key]||key).replace(/[^\u3400-\u9fff0-9a-zA-Z（）()· ._-]/g,'').trim().slice(0,35);
+     let title=name,index=1;
+     while(used.has(title))title=name+' '+(++index);
+     used.add(title);fields.set(key,title);
+     if(q[key]?.trim())initial.set(title,q[key].trim());
+    }
+    return token(fields.get(key));
+   });
+  }
+  return m;
+ }
+ function requestModel(d){
+  d.title='关于'+token('请示事项')+'的请示';
+  d.body=token('请示缘由');d.request.terms=token('主要内容及费用');
+  d.request.decision=token('提请审议事项');
+  d.request.center=token('项目服务中心');
+  d.issuer||=token('发文单位');
+  return project.model(d);
+ }
+ function builtIn(d,initial){
+  if(d.daily)return dailyModel(d);
+  if(d.request)return requestModel(d);
+  if(project.team.is(d.kind))return teamModel(d);
+  if(residentNotices.defs.has(d.kind))return residentModel(d,initial);
+  return project.emptyForm(d).m;
+ }
+ return {builtIn,dailyKind:daily.kind,calculations,numeric,outputs,numbers,pairs};
+})();
+
 // Compiled with the same source readers, form models, vectors and DOCX
 // writer as the desktop editor. No file picker data leaves the task pane.
 globalThis.letterWordTemplates=(()=>{
@@ -6792,7 +6931,7 @@ globalThis.letterWordTemplates=(()=>{
   if(kind===fix.advisory)fix.chooseTitle(d,kind);
   return d;
  }
- function render(source,original){
+ function render(source,original,initial){
   const d=JSON.parse(JSON.stringify(source));d.embed=false;
   if(d.version===1){
    if(!original)d.template='november';
@@ -6816,7 +6955,7 @@ globalThis.letterWordTemplates=(()=>{
   }else if(d.sheet||d.daily||d.contract||d.request||d.job||p.team.is(d.kind)){
    // The specialised print models already know the actual paper form,
    // merged cells, number of lines and where signatures must remain blank.
-   if(!original&&p.catalog.pins.includes(d.kind))return p.emptyForm(d).m;
+   if(!original&&p.catalog.pins.includes(d.kind))return letterFormBindings.builtIn(d,initial);
    if(p.team.is(d.kind)&&!d.body)d.body=p.team.compose(d.kind,p.team.initial(d.kind,2));
   }else if(p.isMeeting(d)){
    d.title||='{{会议名称}}';d.venue='{{会议地点}}';d.clock||='{{会议时间}}';
@@ -6830,8 +6969,8 @@ globalThis.letterWordTemplates=(()=>{
   return p.model(d);
  }
  const asFile=(data,name='模板.docx')=>new File([data],name,{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
- function material(kind,src){
-  const m=render(src||draft(kind),!!src);
+ function material(kind,src,initial=new Map()){
+  const m=render(src||draft(kind),!!src,initial);
   return createWord({...m,embed:false});
  }
  // The Word host has a strict 4 MiB file insertion budget. Remove embedded
@@ -6867,7 +7006,7 @@ globalThis.letterWordTemplates=(()=>{
  // Put real Word controls around the marked ranges only. Preserve the
  // surrounding run properties, breaks, drawings and table structure.
  const styledKinds=new Set([contact,'通知','对外通知','公告','公示','通告','温馨提示','会议通知','会议纪要']);
- function controls(doc,names,salt,expected,letter,kind){
+ function controls(doc,names,salt,expected,letter,kind,initial){
   const marker=new RegExp('LATPL'+salt+'X([0-9]+)Z','g');
   const ids=new Set([...doc.getElementsByTagNameNS(ns,'id')].map(n=>n.getAttributeNS(ns,'val')));
   let id=1000000,count=0;
@@ -6894,7 +7033,8 @@ globalThis.letterWordTemplates=(()=>{
      const ctrl=text(doc,'sdt'),props=text(doc,'sdtPr'),area=text(doc,'sdtContent'),mode=text(doc,'richText');
      while(ids.has(String(id)))id++;
      props.append(text(doc,'alias',name),text(doc,'tag','la1-'+salt+'-'+hit[1]+(kind?'~'+kind.slice(0,32):'')),text(doc,'id',id++),mode);
-     area.appendChild(copy('〔'+name+'〕'));ctrl.append(props,area);fragment.appendChild(ctrl);
+     const value=initial?.get(name)||(kind===letterFormBindings.dailyKind?'____':'〔'+name+'〕');
+     area.appendChild(copy(value));ctrl.append(props,area);fragment.appendChild(ctrl);
      count++;offset=hit.index+hit[0].length;
     }
     if(offset<content.length)fragment.appendChild(copy(content.slice(offset)));
@@ -6917,16 +7057,30 @@ globalThis.letterWordTemplates=(()=>{
   }
   assert(count===expected,'有填写项跨越了不能同步的文字块。请在助手中检查原模板。');
  }
- async function decorate(file,reduce=false,kind=''){
+ async function decorate(file,reduce=false,kind='',initial){
   const model=await wordSource.open(file,{snapshot:true});
-  const plan=wordTemplate.inspect(model),names=[...plan.names.keys()];
+  let plan=wordTemplate.inspect(model);
+  if(!plan.count&&initial){
+   // Only auto-mark blanks in our own generated stationery. Imported files
+   // and drafts require explicit markers. Never bind filled-in values.
+   const fields=wordTemplate.paperFields(model);
+   // The form and its return slip are for the same employee, unlike
+   // repeated rows in ordinary tables. Only link matching copies.
+   if(staffAssessment.kinds.includes(kind)){
+    const n=fields.length/2;
+    if(Number.isInteger(n)&&fields.slice(0,n).every((f,i)=>fields[n+i].name===f.name+' 2'))
+     for(let i=0;i<n;i++)fields[n+i].name=fields[i].name;
+   }
+   if(fields.length){wordTemplate.mark(model,fields);plan=wordTemplate.inspect(model)}
+  }
+  const names=[...plan.names.keys()];
   const salt=crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8,'0');
   if(names.length)wordTemplate.fill(plan,new Map(names.map((n,i)=>[n,'LATPL'+salt+'X'+i+'Z'])));
   const raw=await wordSource.save(model,{template:false});
   let pkg=await wordArchive.open(asFile(raw),{snapshot:true});
   let docx=raw;
   if(names.length){
-   controls(pkg.doc,names,salt,plan.count,model.recognized,kind||model.purpose);
+   controls(pkg.doc,names,salt,plan.count,model.recognized,kind||model.purpose,initial);
    docx=await pkg.write(xml.serializeToString(pkg.doc),doc=>{
     assert(!doc.documentElement.textContent.includes('LATPL'+salt),'仍有未处理的模板标记。');
    });
@@ -6941,7 +7095,10 @@ globalThis.letterWordTemplates=(()=>{
   return {file:docx,names,count:plan.count,font,canInsert:docx.size<=limit};
  }
  async function prepare(value,reduce=false){
-  if(typeof value==='string')return decorate(asFile(await material(value)),false,value);
+  if(typeof value==='string'){
+   const initial=new Map();
+   return decorate(asFile(await material(value,null,initial)),false,value,initial);
+  }
   assert(value instanceof File&&value.size>0&&value.size<=32*1024*1024,'请选择 32 MB 以内的模板或 Word 文件。');
   if(/\.json$/i.test(value.name)){
    assert(value.size<=2*1024*1024,'软件模板文件不能超过 2 MB。');
@@ -6982,10 +7139,16 @@ globalThis.letterWordTemplates=(()=>{
   if(/^工作联系函$/.test(title))return contact;
   return kinds.filter(k=>title.endsWith(k)).sort((a,b)=>b.length-a.length)[0]||'文稿填写';
  }
- function selectionStyles(xml){
-  const {body,styles}=wordSampler.parseParts(xml);
+ function selectionStyles(xml,count,parts){
+  const {body,styles}=parts||wordSampler.parseParts(xml);
   const resolve=wordStyle.styles(path=>path==='word/styles.xml'?styles:null);
   const paragraphs=wordStyle.all(body,'p');
+  // Selecting through the paragraph mark can put an extra empty paragraph
+  // in Flat OPC. Only remove it when Word reports fewer paragraphs. Don't
+  // discard an actual blank paragraph or a second formatted text fragment.
+  const tail=paragraphs.at(-1);
+  if(count>0&&paragraphs.length===count+1&&tail&&!tail.textContent.trim()&&
+   ![...tail.getElementsByTagName('*')].some(n=>/^(?:drawing|br|pict|tab|fldChar|sdt|sym|object|oMath|del|ins)$/.test(n.localName)))paragraphs.pop();
   const attrs=paragraphs.slice(0,100).map(n=>{
    const s=resolve(n,false);
    const values=wordStyle.all(n,'r').filter(r=>wordStyle.child(r,'t')?.textContent.trim()).map(r=>s.face(r));
@@ -6997,7 +7160,7 @@ globalThis.letterWordTemplates=(()=>{
   });
   return {attrs,styleSample:wordReview.styleSample};
  }
- return {catalog,prepare,material,limit,letterBody,bodyLayout,originalFields,kindFor,selectionStyles};
+ return {catalog,prepare,material,limit,letterBody,bodyLayout,originalFields,kindFor,selectionStyles,forms:letterFormBindings};
 })();
 
 })(undefined);
