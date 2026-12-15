@@ -79,6 +79,12 @@ function documentArtwork(m,read,known){
  }
  if(!m.project)load('logo','color');
  else if(m.liftPaper)load('backdrop','paper');
+ else if(m.header?.notice){
+  for(const {source} of m.header.marks){
+   if(source==='north')load('record','gold');
+   if(source==='key')load('key','seal');
+  }
+ }
  else if(m.formCode||m.request||m.assessment||m.interview){if(m.header.branding)load('request','color')}
  else if(m.contract){
   if(m.header.branding)load(m.contract==='service'?'service':'job','color');
@@ -303,11 +309,12 @@ return async function docx(m,nativeSong=null){
   // Every supported Office reader keeps its baseline PNG/JPEG. Newer
   // renderers can select the vector through the standard SVG extension.
   const variant=description==='维保通知底图'?'paper':description==='金钥匙标识'?'seal':
-   description==='北方物业'?(m.record?'gold':'color'):!photo&&!description&&url===art.logo&&ref===4?'color':'';
+   description==='北方物业'?(m.record||m.header?.notice?'gold':'color'):!photo&&!description&&url===art.logo&&ref===4?'color':'';
   let blip='<a:blip r:embed="rId'+ref+'"/>';
   if(variant&&art[variant]){
-   const sid=owner.length+1,svg='media/'+variant+'.svg';
-   files.push(['word/'+svg,art[variant]]);owner.push([sid,'image',svg]);
+   const svg='media/'+variant+'.svg';
+   let sid=owner.find(r=>r[2]===svg)?.[0];
+   if(!sid){sid=owner.length+1;files.push(['word/'+svg,art[variant]]);owner.push([sid,'image',svg])}
    blip='<a:blip r:embed="rId'+ref+'"><a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}">'+
     '<asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="rId'+sid+'"/>'+
     '</a:ext></a:extLst></a:blip>';

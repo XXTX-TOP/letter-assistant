@@ -73,6 +73,7 @@ inline std::string quote(const Text& w){
     }
     q+='"';return q;
 }
+#include "NoticeImage.hpp"
 struct Resource {
     const uint8_t* data;
     DWORD size;
@@ -244,6 +245,10 @@ class Engine {
             if(command==7&&count==1&&me.output){
                 me.output->begin(index(c,a[0])!=0);return JS_UNDEFINED;
             }
+            if(command==8&&count==1){
+                const notice::Decoded checked(notice::decode(str(c,a[0])));
+                return JS_UNDEFINED;
+            }
             throw std::runtime_error("Unexpected native callback");
         }catch(const std::exception& e){return JS_ThrowInternalError(c,"%s",e.what());}
     }
@@ -275,7 +280,7 @@ public:
             JS_SetContextOpaque(context,this);
             Value global(context,JS_GetGlobalObject(context));
             int number=0;
-            for(const char* name:{"__encode","__imagepart","__decode","__part","__emit","__fontpart","__beginZip"}){
+            for(const char* name:{"__encode","__imagepart","__decode","__part","__emit","__fontpart","__beginZip","__checkNoticeLogo"}){
                 JS_SetPropertyStr(context,global.v,name,JS_NewCFunctionMagic(context,invoke,name,0,JS_CFUNC_generic_magic,++number));
             }
             Resource bundle(100);
@@ -293,7 +298,7 @@ public:
     }
     std::string call(const std::string& action,const std::string& raw={}){
         if(action=="set"||action=="mark"||action=="load"||action=="loadTemplate"||action=="init"||
-           action=="append"||action=="compose"||action=="prepareFile"||action=="ledgerApply")
+           action=="applyLogos"||action=="append"||action=="compose"||action=="prepareFile"||action=="ledgerApply")
             frozen.reset();
         limit=GetTickCount64()+(action=="docx"?45000:8000);
         commands.clear();

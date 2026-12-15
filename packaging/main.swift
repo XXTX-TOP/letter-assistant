@@ -94,6 +94,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private var desktop: AnyObject?
 #endif
     private let updates = UpdateMenu()
+    private let helpBook = NativeHelp()
     private lazy var peers = NativePeer(page)
     private lazy var vault = NativeVault(page)
     private lazy var transfers = NativeFiles(page)
@@ -144,6 +145,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         config.setURLSchemeHandler(media,forURLScheme:"letterfont")
         config.userContentController.addScriptMessageHandler(media,contentWorld:.page,name:"photoThumbnail")
         config.userContentController.add(self,name:"saveFile")
+        if helpBook != nil {config.userContentController.add(self,name:"nativeGuide")}
         config.setURLSchemeHandler(transfers,forURLScheme:"letterfile")
         config.userContentController.addScriptMessageHandler(transfers,contentWorld:.page,name:"fileStream")
         config.userContentController.addScriptMessageHandler(transfers,contentWorld:.page,name:"layoutProof")
@@ -180,18 +182,37 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         let helpEntry=NSMenuItem()
         menu.addItem(helpEntry)
         helpEntry.submenu=help
-        let manual=help.addItem(withTitle:"使用手册",action:#selector(showGuide(_:)),keyEquivalent:"/")
+        NSApp.helpMenu=help
+        let manual=help.addItem(withTitle:"工作联系函助手帮助",action:#selector(showGuide(_:)),keyEquivalent:"/")
+        manual.image=NSImage(systemSymbolName:"lightbulb",accessibilityDescription:nil)
         manual.identifier = .init("guideButton")
         manual.keyEquivalentModifierMask=[.command,.shift]
         manual.target=self
+        help.addItem(.separator())
+        for (title,key) in [("更新日志","updates"),("版权声明","copyright")] {
+            let entry=help.addItem(withTitle:title,action:#selector(showGuide(_:)),keyEquivalent:"")
+            entry.identifier = .init(key)
+            entry.target=self
+        }
+        if let helpBook {NSApp.registerUserInterfaceItemSearchHandler(helpBook)}
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps:true)
         web.loadFileURL(page,allowingReadAccessTo:page)
     }
     @objc private func showGuide(_ sender: Any?) {
+        let id=(sender as? NSMenuItem)?.identifier?.rawValue
+        openTopic(id=="updates" ? "updates" : id=="copyright" ? "copyright" : "home")
+    }
+    private func openTopic(_ anchor:String) {
+        if helpBook?.open(anchor)==true {return}
+        if anchor=="copyright" {
+            NSApp.orderFrontStandardAboutPanel(options:[.applicationName:"工作联系函助手",
+                NSApplication.AboutPanelOptionKey(rawValue:"Copyright"):"© 熊世洁   xxtxtop@gmail.com"])
+            return
+        }
         window.makeFirstResponder(web)
-        web.evaluateJavaScript("letterGuide.show()",completionHandler:nil)
+        web.evaluateJavaScript(anchor=="updates" ? "letterGuide.show('updates',true)" : "letterGuide.show('home',true)", completionHandler:nil)
     }
     private func confirmClose() -> Bool {
         if peers.running {
@@ -215,6 +236,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     private var closeCheck: UUID?
     private var approvedClose=false
+    private var closingProof=false
     private var closeTimeout: Timer?
     func windowShouldClose(_ sender:NSWindow) -> Bool {
         if approvedClose {return true}
@@ -224,6 +246,27 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     func applicationShouldTerminate(_ sender:NSApplication) -> NSApplication.TerminateReply {
         if approvedClose {return .terminateNow}
         if closeCheck != nil {return .terminateLater}
+        if closingProof {return .terminateCancel}
+        if transfers.proofInProgress {
+            let prompt=NSAlert()
+            prompt.messageText="后台仍在校验这份文稿"
+            prompt.informativeText="可以继续编辑，或取消本次校验。取消后会等办公软件结束当前步骤，清理临时副本，再检查草稿保存情况。"
+            prompt.addButton(withTitle:"继续编辑")
+            prompt.addButton(withTitle:"取消校验并退出")
+            guard prompt.runModal() == .alertSecondButtonReturn else {return .terminateCancel}
+            closingProof=true
+            web?.evaluateJavaScript("proofCenter.cancel()",completionHandler:nil)
+            transfers.cancelProof()
+            Task { @MainActor [weak self] in
+                guard let self else {return}
+                while self.transfers.proofInProgress {
+                    try? await Task.sleep(nanoseconds:150_000_000)
+                }
+                self.closingProof=false
+                NSApp.terminate(nil)
+            }
+            return .terminateCancel
+        }
         guard let web,web.url != nil else {return confirmClose() ? .terminateNow : .terminateCancel}
         let token=UUID()
         closeCheck=token
@@ -256,15 +299,16 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             prompt.addButton(withTitle:"仍然退出")
             allowed=prompt.runModal() == .alertSecondButtonReturn
         }
-        approvedClose=allowed && confirmClose()
+        approvedClose=allowed && !transfers.proofInProgress && confirmClose()
         NSApp.reply(toApplicationShouldTerminate:approvedClose)
     }
     func applicationDidBecomeActive(_ notification: Notification) { updates.activated() }
     func applicationWillTerminate(_ notification: Notification) {
-        finishStartup(false);cancelPDF();peers.finish();vault.stopWatching();updates.applyOnExit()
+        if let helpBook {NSApp.unregisterUserInterfaceItemSearchHandler(helpBook)}
+        finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.stopWatching();updates.applyOnExit()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        finishStartup(false);cancelPDF();peers.finish();vault.suspendTransfer()
+        finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.suspendTransfer()
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
     func webView(_ webView:WKWebView, decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping (WKNavigationActionPolicy)->Void) {
@@ -480,6 +524,10 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             return
         }
 #endif
+        if message.name=="nativeGuide" {
+            if let key=message.body as? String,["home","updates","copyright"].contains(key){openTopic(key)}
+            return
+        }
         if message.name=="printDoc",let name=message.body as? String {
             printDocument(name)
             return

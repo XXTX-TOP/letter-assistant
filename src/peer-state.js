@@ -51,6 +51,8 @@ const peerPresentation=(()=>{
   if(doc.format===docs.format){
    if(!docs.catalog.items.has(doc.kind))throw Error('当前版本不支持该协作文种，请双方更新到相同版本。');
    const draft=docs.normalize(doc);
+   if(draft.noticeLogos&&Object.values(draft.noticeLogos).some(v=>typeof v!=='string'))
+    throw Error('自定义页眉图片仅随本机文稿保存。请在副本中选择内置标识后再共享。');
    // A missing specialized section must not turn into local project defaults.
    for(const key of ['daily','job','sheet','contract','request','rect']){
     if(draft[key]&&!doc[key])throw Error('专用表单字段不完整，请核对协作版本和原稿。');

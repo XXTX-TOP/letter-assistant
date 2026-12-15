@@ -70,18 +70,22 @@ const path=require('node:path');
     throw Error('unexpected fetch');
    };
    window.caseName='ok';window.commits=0;window.receipts=[];
+   window.cancels=[];window.released=[];window.begins=0;
    window.webkit={messageHandlers:{layoutProof:{async postMessage(arg){
     if(arg.op==='begin'){
+     window.begins++;
      if(window.caseName==='cancel')return {cancelled:true};
      size=arg.size;parts=[];engine=arg.engine;
-     return {id:'proof',chunk:65536,binary:false};
+     return {id:'proof-'+window.begins,chunk:65536,binary:false,progress:true};
     }
     if(arg.op==='part'){
      if(arg.index!==parts.length)throw Error('order');
      parts.push(Uint8Array.from(atob(arg.data),ch=>ch.charCodeAt(0)));
      return parts.reduce((n,u)=>n+u.byteLength,0);
     }
-    if(arg.op==='cancel')return true;
+    if(arg.op==='release'){window.released.push(arg.id);return true}
+    if(arg.op==='cancel'){window.cancels.push(arg.id);return true}
+    if(arg.op==='progress')return {phase:'reading',done:1,total:2};
     if(arg.op!=='commit')throw Error('bad command');
     const doc=new Blob(parts);
     if(size!==doc.size)throw Error('length');
@@ -102,16 +106,20 @@ const path=require('node:path');
     if(window.caseName==='changed')$('body').value+='内容已变动。';
     if(window.caseName==='digest')data.pdfSHA256='0'.repeat(64);
     window.receipts.push([engine,size,data.inputSHA256]);
-    return {report:JSON.stringify(data),token};
+    if(window.caseName==='hold')await new Promise(done=>window.releaseOffice=done);
+    return {report:JSON.stringify(data),token,viewID:'view-'+window.commits};
    }}}};
   });
   const run=async (name,button='proofWord')=>{
    await p.evaluate(v=>{window.caseName=v},name);
    await p.click('#'+button);
    await p.waitForFunction(()=>!proofCenter.busy);
+   assert(await p.isHidden('#layoutLab'));
+   await p.click('#layoutProofButton');
    return p.textContent('#proofState');
   };
   await p.click('#layoutProofButton');
+  assert.equal(await p.evaluate(()=>window.begins),0,'opening the panel must not launch Office');
   assert.match(await run('ok'),/Microsoft Word.*逐页文字相符/);
   assert(await p.isVisible('#proofSaveDoc')&&await p.isVisible('#proofSavePdf'));
   assert.match(await run('digest','proofWps'),/报告不一致/);
@@ -126,12 +134,73 @@ const path=require('node:path');
   const receipts=await p.evaluate(()=>window.receipts);
   assert.notEqual(receipts.at(-1)[2],receipts.at(-2)[2]);
   assert.equal(original,await p.evaluate(()=>JSON.stringify(getDraft())));
+  // A delayed host can reply after an explicit cancellation or an edit.
+  // Its completion cannot move focus or make a now-stale PDF saveable.
+  const hold=async()=>{
+   await p.evaluate(()=>{window.caseName='hold';window.releaseOffice=null});
+   await p.click('#proofWord');
+   await p.waitForFunction(()=>typeof window.releaseOffice==='function'&&$('layoutProofButton').textContent.includes('1/2'));
+   assert(await p.isHidden('#layoutLab'));
+   assert(await p.evaluate(()=>proofCenter.busy&&!proofCenter.active));
+   return p.evaluate(()=>({upload:'proof-'+window.begins,view:'view-'+window.commits}));
+  };
+  const release=async()=>{
+   await p.evaluate(()=>window.releaseOffice());
+   await p.waitForFunction(()=>!proofCenter.busy);
+  };
+  const ready=await hold();
+  await p.focus('#body');
+  await release();
+  assert(await p.evaluate(()=>document.activeElement===$('body')&&!proofCenter.active));
+  await p.click('#layoutProofButton');
+  assert(await p.isVisible('#proofSaveDoc'));
+  await p.click('#proofMinimize');
+  const body=await p.inputValue('#body');
+  await p.fill('#body',body+'临时变化。');
+  await p.waitForFunction(id=>window.released.includes(id),ready.view);
+  await p.click('#layoutProofButton');
+  assert.match(await p.textContent('#proofState'),/旧结果已舍弃/);
+  assert(await p.isHidden('#proofSaves'));
+  await p.click('#proofMinimize');
+  await p.fill('#body',body);
+  await p.click('#layoutProofButton');
+  const stopped=await hold();
+  await p.click('#layoutProofButton');
+  assert(await p.isVisible('#proofCancel'));
+  assert(await p.isDisabled('#proofWord'));
+  await p.click('#proofCancel');
+  assert(await p.evaluate(id=>window.cancels.includes(id)&&proofCenter.busy,stopped.upload));
+  assert.match(await p.textContent('#proofState'),/清理临时副本/);
+  await release();
+  assert.match(await p.textContent('#proofState'),/已取消/);
+  assert(await p.evaluate(id=>window.released.includes(id),stopped.view));
+  assert(await p.isHidden('#proofSaves'));
+  const edited=await hold();
+  await p.fill('#body',body+'继续编辑。');
+  await p.waitForFunction(id=>window.cancels.includes(id),edited.upload);
+  await release();
+  assert(await p.evaluate(id=>window.released.includes(id)&&!proofCenter.active,edited.view));
+  assert.equal(await p.inputValue('#body'),body+'继续编辑。');
+  await p.fill('#body',body);
+  await p.click('#layoutProofButton');
+  assert.match(await p.textContent('#proofState'),/旧结果已舍弃/);
+  assert.equal(await p.locator('#proofResult details').count(),0);
+  const switched=await hold();
+  await p.evaluate(async()=>importFiles([new File([await docx(model())],'switch.docx')]));
+  await p.waitForFunction(id=>window.cancels.includes(id),switched.upload);
+  await release();
+  assert(await p.evaluate(id=>window.released.includes(id)&&!proofCenter.active,switched.view));
+  assert(await p.isVisible('#wordPanel'));
+  await p.click('#backDraft');
+  await p.click('#layoutProofButton');
+  assert.match(await p.textContent('#proofState'),/旧结果已舍弃/);
+  assert.equal(await p.evaluate(()=>window.cancels.length),3);
   assert.match(await run('changed'),/旧结果已舍弃/);
   assert(await p.isHidden('#proofSaves'));
   await p.click('#proofClose');
   assert.equal(await p.locator('#proofResult').textContent(),'');
   assert(await p.evaluate(()=>document.activeElement===$('layoutProofButton')));
   assert.deepEqual(errors,[]);
-  console.log('Offline proof UI: imported data, exact title, unsafe markup, real DOCX generation, simulated host, file digest, one retry, stale draft, restore.');
+  console.log('Offline proof UI, real DOCX, simulated Office, progress, collapse, cancellation, safe stale replies, editing and restore passed.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

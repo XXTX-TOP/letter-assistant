@@ -16,6 +16,7 @@ static const struct Sample{const char* key;const char* kind;const char* fields;}
  {"lift","电梯月度维保安排表",R"json({"sheet.year":"2026","sheet.month":"12","sheet.entries.0.days":"28,14","sheet.entries.0.area":"1栋4台","sheet.entries.0.workers":"测试人员","sheet.company":"示例维保单位","sheet.scope":"园区电梯","sheet.issuer":"示例服务中心","sheet.day":"2026-11-25","sheet.access":"通行情况另行通知。","embed":"0"})json"}
 };
 #include "DisplayTest.hpp"
+#include "NoticeTest.hpp"
 #include "PeerRoom.hpp"
 static void testPeerState(Engine& engine){
     for(const auto* phase:{L"connecting",L"waiting",L"confirm",L"offline",L"ended"}){
@@ -306,6 +307,7 @@ int main(int argc,char** argv){
             const auto copy=engine.snapshot();
             if(engine.call("prepareFile",*copy)!=metadata)throw std::runtime_error("Export metadata mismatch");
         }
+        testNoticeHeader(engine);
         auto path=std::filesystem::current_path()/L"records-test";
         std::filesystem::create_directories(path);
         const auto out=path/L"target.pdf";

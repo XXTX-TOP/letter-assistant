@@ -6,6 +6,14 @@
  </div>
  <label id="centerPicker" class="field" hidden><span>内置客户服务中心</span><select id="centerChoice"><option value="">自填或沿用原稿落款</option></select></label>
  <datalist id="centerNames"></datalist><datalist id="siteNames"></datalist>
+ <details id="noticeBrand" hidden>
+  <summary><svg><use href="#attach"/></svg><span>页眉标识</span><span id="logoChoice"></span></summary>
+  <div class="group">
+   <div class="logoLine"><label class="check"><input type="checkbox" id="noticeBranded">在每页显示标识</label><button type="button" id="logoReset" class="link">恢复默认</button></div>
+   <div class="logoGrid" id="logoSlots"></div>
+   <p class="hint" id="logoTip" role="status">可分别替换或隐藏，支持 PNG、JPG。自定义图片随本稿保存。</p>
+  </div>
+ </details>
  <div id="sheetFields" class="group" hidden></div>
  <div id="contractFields" class="group" hidden></div>
  <div id="dailyFields" class="group" hidden></div>

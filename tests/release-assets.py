@@ -7,8 +7,17 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "packaging"))
 from release_assets import SUMS, checksums, names, sha, verify_release
 
-assert len(names("1.6.9")) == 14
+def mac_files(version, guided):
+    suffixes = [".pkg", "-Setup.pkg"] if guided else [".pkg"]
+    return {f"LetterAssistant-{version}-macOS-{arch}{suffix}"
+            for arch in ("arm64", "x86_64") for suffix in suffixes}
+
+
+old = names("1.6.9")
+assert len(old) == 14 and {n for n in old if n.endswith(".pkg")} == mac_files("1.6.9", False)
 version = "1.6.10"
+expected = mac_files(version, True)
+assert {n for n in names(version) if n.endswith(".pkg")} == expected
 with TemporaryDirectory() as tmp:
     root = Path(tmp)
     for name in names(version):
@@ -19,10 +28,17 @@ with TemporaryDirectory() as tmp:
     (root / SUMS).write_bytes(contents)
     assets = [{"name": n, "size": (root / n).stat().st_size, "digest": "sha256:" + sha(root / n),
                "state": "uploaded"} for n in names(version) + [SUMS]]
-    assert len(assets) == 16 and any(a["name"].endswith("LayoutLab.zip") for a in assets)
+    assert len(assets) == 18 and any(a["name"].endswith("LayoutLab.zip") for a in assets)
+    for arch in ("arm64", "x86_64"):
+        component, = root.glob(f"*-macOS-{arch}.pkg")
+        setup, = root.glob(f"*-macOS-{arch}-Setup.pkg")
+        assert component != setup and setup.stem == component.stem + "-Setup"
+        assert component.name.encode() in contents and setup.name.encode() in contents
     release = {"tagName": "v" + version, "assets": assets}
     verify_release(release, contents, version)
-    for label in ("missing", "unexpected", "duplicate", "partial", "damaged", "stale", "extra-line", "wrong-tag"):
+    cases = ("missing", "unexpected", "duplicate", "partial", "damaged", "stale", "extra-line", "wrong-tag",
+             "missing-component", "missing-setup", "swapped-mac", "setup-omitted-from-sums")
+    for label in cases:
         bad = deepcopy(release)
         data, rows = contents, bad["assets"]
         if label == "missing":
@@ -41,9 +57,19 @@ with TemporaryDirectory() as tmp:
             data += contents.splitlines(keepends=True)[0]
         elif label == "wrong-tag":
             bad["tagName"] = "v1.6.8"
+        elif label == "missing-component":
+            rows[:] = [a for a in rows if not a["name"].endswith("-macOS-arm64.pkg")]
+        elif label == "missing-setup":
+            rows[:] = [a for a in rows if not a["name"].endswith("-macOS-x86_64-Setup.pkg")]
+        elif label == "swapped-mac":
+            flat = next(a for a in rows if a["name"].endswith("-macOS-x86_64.pkg"))
+            guided = next(a for a in rows if a["name"].endswith("-macOS-x86_64-Setup.pkg"))
+            flat["digest"], guided["digest"] = guided["digest"], flat["digest"]
+        elif label == "setup-omitted-from-sums":
+            data = b"".join(row for row in contents.splitlines(keepends=True) if not row.endswith(b"-Setup.pkg\n"))
         try:
             verify_release(bad, data, version)
         except ValueError:
             continue
         raise AssertionError(label)
-print("Release inventory checked with 16 files and 8 rejection cases")
+print(f"Release inventory checked with {len(assets)} files and {len(cases)} rejection cases")

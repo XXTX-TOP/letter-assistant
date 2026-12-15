@@ -1,6 +1,7 @@
 #include "Controls.hpp"
 #include "PeerRoom.hpp"
 #include "Help.hpp"
+#include "NoticeSettings.hpp"
 #include <unordered_map>
 
 namespace {
@@ -8,7 +9,7 @@ enum Action {
     NEW_DOC=101,OPEN_DOC,SAVE_DOC,WORD_DOC,PDF_DOC,ARCHIVE,ABOUT,EXIT_APP,CHOOSER,APPEND_ROW,
     EMBED,BOLD_MARK,LINE_MARK,RED_MARK,CLEAR_MARK,CHECK_DOC,ZOOM_OUT,ZOOM_IN,ZOOM_FIT,
     PRINT_VIEW,OPEN_HISTORY,COLLABORATE,RECENT_DOC,UNDO_EDIT,PASTE_EDIT,CUT_EDIT,COPY_EDIT,SELECT_ALL,SAVE_TEMPLATE,
-    SHOW_LOG,FONT_GUIDE,DISMISS_NOTE,
+    SHOW_LOG,FONT_GUIDE,DISMISS_NOTE,NOTICE_SETUP,
     FORM_PANEL=201,PREVIEW,BRAND,FORM_INFO,PROOF,STATUS,AUTHOR,NOTE_TEXT,FIELD_START=1000
 };
 constexpr UINT_PTR LAYOUT_TIMER=71,DRAFT_TIMER=72;
@@ -429,8 +430,8 @@ class Workspace {
                 }
             }else if(a[0]==L"repeat"){
                 f.caption=a.at(1);f.append=a.size()>2?a.at(2):L"";
-                const bool add=f.append.rfind(L"remove:",0)!=0&&f.append.rfind(L"paste:",0)!=0&&f.append!=L"noUnits";
-                f.edit=ui.add(panel,L"BUTTON",add?L"＋ "+a.at(1):a.at(1),APPEND_ROW,WS_TABSTOP|BS_OWNERDRAW,ui.strong);
+                const bool add=f.append.rfind(L"remove:",0)!=0&&f.append.rfind(L"paste:",0)!=0&&f.append!=L"noUnits"&&f.append!=L"noticeLogos";
+                f.edit=ui.add(panel,L"BUTTON",add?L"＋ "+a.at(1):a.at(1),f.append==L"noticeLogos"?NOTICE_SETUP:APPEND_ROW,WS_TABSTOP|BS_OWNERDRAW,ui.strong);
             }else continue;
             fields.push_back(std::move(f));
         }
@@ -693,6 +694,20 @@ class Workspace {
             break;
         }
         case EMBED:unsaved=true;schedule();break;
+        case NOTICE_SETUP:{
+            flush();
+            const auto reviewed=model.snapshot();
+            const bool sharing=room.active();
+            model.call("logoSettings");
+            const auto next=notice::Settings{}.open(win,model.commands.at(0),sharing);
+            if(next.empty())break;
+            flush();
+            if(reviewed!=model.snapshot()||sharing!=room.active())
+                throw std::runtime_error("文稿或协作状态已变化，请重新选择页眉标识。");
+            model.call("applyLogos",next);
+            populate(form.offset);unsaved=true;schedule();
+            break;
+        }
         case APPEND_ROW:{
             if(!GetDlgItem(panel,APPEND_ROW))break;
             flush();size_t n=fields.size();

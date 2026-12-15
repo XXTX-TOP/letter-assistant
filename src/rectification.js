@@ -1,7 +1,7 @@
 // A notice is project-specific. Do not infer an inspection result, deadline, service or liability.
 const rectification=(()=>{
  const {one,clean,lines,dateOK}=typeof module!=='undefined'?require('./letter.js'):letterTools;
- const kind='整改通知书',titles=['装修整改通知书','装修渗漏整改通知书','装修违规整改温馨提示',kind];
+ const kind='整改通知书',titles=['装修整改通知书','装修渗漏整改通知书','装修违规整改温馨提示',kind,'整改告知书'];
  // Editable observations, requests and follow-up. No default finding of fault or deadline.
  const cases=[
   ["结构与外观","墙体开槽或打孔","墙面可见开槽或钻孔痕迹，墙体性质及影响范围待核实。","请暂停该部位开槽、钻孔及封闭作业，核对原设计图纸。涉及结构的，请由具备相应资质的专业单位评估，并按确认的方案处理。","请提供部位照片、图纸核对结果及适用的处理记录，封闭前联系复查。"],
@@ -34,7 +34,7 @@ const rectification=(()=>{
  const extra=['basis','actions','reply','due','review','late','service'];
  const blank=()=>({room:'',serial:'',phone:'',basis:'',actions:'',reply:'',due:'',review:'',late:'',service:'',
   caseName:'',position:'',tone:'message',message:'',revisit:'',handDate:'______年____月____日',seal:true,receipt:'single',log:false,mode:'fields'});
- const isTitle=s=>s.length<=120&&/整改(?:通知书|温馨提示)(?:[（(][^）)]{1,70}[）)])?$/.test(one(s));
+ const isTitle=s=>s.length<=120&&/整改(?:通知书|告知书|温馨提示)(?:[（(][^）)]{1,70}[）)])?$/.test(one(s));
  const check=(ok,why)=>{if(!ok)throw Error(why)};
  function normalize(d,strict){
   const r=blank(),v=d.rect;

@@ -1,5 +1,7 @@
 #draftFooter #layoutProofButton{flex:none;color:var(--accent);background:var(--soft);font-weight:600;padding:0 10px;height:30px}
 #draftFooter #layoutProofButton:hover{box-shadow:inset 0 0 0 1px var(--accent)}
+#draftFooter #layoutProofButton[data-state="busy"]{font-variant-numeric:tabular-nums;box-shadow:inset 0 0 0 1px var(--accent)}
+#draftFooter #layoutProofButton[data-state="warn"]{background:var(--warning-bg);color:var(--warning)}
 #draftFooter #review,#draftFooter #printPdf{white-space:nowrap;flex:none}
 #draftFooter .footerTools{min-width:0;flex-wrap:wrap}
 #draftFooter #bodyFontMenu{flex:0 1 auto;max-width:36%}
@@ -13,7 +15,8 @@
 #layoutLab header{background:var(--subtle);border-bottom:1px solid var(--line);padding:13px 21px;flex:none}
 #layoutLab h2{font-size:17px}
 #layoutLab h3{margin:0;font-size:15px}
-#proofClose{margin-left:auto}
+#proofPageInfo{margin-right:auto}
+#layoutLab #proofCancel{color:var(--danger)}
 #layoutLab button{font-size:13px;padding:0 13px;height:34px;border-radius:8px;white-space:nowrap}
 #layoutLab .proofScroll{padding:18px 21px 20px;overflow:auto;min-height:0;overscroll-behavior:contain}
 #layoutLab .proofControls{margin:11px 0}
@@ -36,3 +39,4 @@
 #layoutLab #proofBack{margin-left:auto}
 #layoutLab .proofCanvas{background:var(--desk);padding:12px;border-radius:8px}
 #layoutLab #proofImage{display:block;width:100%;height:auto;box-shadow:0 1px 4px #0002;margin:auto}
+@media screen and (max-width:520px){#layoutLab header{padding:11px 14px}#layoutLab .proofScroll{padding:14px}#layoutLab button{padding-inline:9px}}

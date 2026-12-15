@@ -73,8 +73,8 @@ class Writer {
         bytes+=body;bytes+="\nendstream\nendobj\n";
         return id;
     }
-    int image(int key){
-        Illustration original(key);
+    int image(int key,const Book& book){
+        Illustration original(key,book.noticeImages);
         const int w=original.image->GetWidth(),h=original.image->GetHeight();
         if(w<=0||h<=0||w>6000||h>6000)throw std::runtime_error("无效的内置图片。");
         Gdiplus::Bitmap bitmap(w,h,PixelFormat24bppRGB);
@@ -230,7 +230,7 @@ public:
         auto policy=parallel?std::launch::async:std::launch::deferred;
         auto song=std::async(policy,[this]{return prepare(1);});
         auto fang=prepare(0);
-        for(auto& [key,id]:images)id=image(key);
+        for(auto& [key,id]:images)id=image(key,book);
         String resources="<< /Font << ";
         for(int i=0;i<2;i++){
             font(i,i?song.get():std::move(fang));

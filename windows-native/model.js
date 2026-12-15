@@ -45,6 +45,20 @@ const windowsModel=(()=>{
   if(!Object.prototype.hasOwnProperty.call(obj,key))throw Error('未识别的字段');
   return [obj,key];
  }
+ const sides=['left','right'];
+ function markFor(value){
+  if(value==='north'||value==='key'||value==='none')return value;
+  return 'custom';
+ }
+ function checkNotice(doc){
+  if(!projectDocs.noticeBrand(doc.kind))return;
+  projectDocs.validateLogos(doc.noticeLogos);
+  for(const value of Object.values(doc.noticeLogos))if(markFor(value)==='custom')__checkNoticeLogo(value.url);
+ }
+ function checkShare(doc){
+  if(doc.noticeLogos&&Object.values(doc.noticeLogos).some(value=>markFor(value)==='custom'))
+   throw Error('原生版同网协作不能传送自定义页眉图片。请先将两侧换成内置标识或选“不显示”。');
+ }
  function fields(){
   userKeys=new Set();
   function field(k,label,rows=1,max=250){
@@ -62,6 +76,11 @@ const windowsModel=(()=>{
    emit('field',path,label,obj[key],1,100,choices.map(x=>x[0]).join('\n'),choices.map(x=>x[1]).join('\n'));
   }
   emit('kind',activeName(d),d.embed?'1':'0');
+  if(projectDocs.noticeBrand(d.kind)){
+   const names={north:'北方物业',key:'金钥匙',none:'无',custom:'自定义'};
+   const summary=sides.map((side,i)=>(i?'右':'左')+names[markFor(d.noticeLogos[side])]).join('  ');
+   emit('repeat','页眉标识设置  ·  '+(d.branding?summary:'已关闭'),'noticeLogos');
+  }
   if(d.contract){
    const q=d.contract,api=projectContract,limits=api.fields(q.type),def=api.types[q.type];
    section(def.title);
@@ -361,7 +380,11 @@ const windowsModel=(()=>{
   const g=m.geo;
   emit('page',g.w,g.h,g.l,g.printTop||g.t,g.width,g.h-g.safeBottom,m.liftPaper?104:!m.project?103:0,
    m.project&&m.pageStyle==='none'?0:m.pageStyle==='single'?2:1,m.subject||d.kind||letter);
-  if(m.header&&!m.liftPaper){
+  if(m.header?.notice){
+   for(const {side,source,w,h,y,url} of m.header.marks){
+    emit('noticeLogo',side,source,Math.max(1,Math.round(w*20)),Math.max(1,Math.round(h*20)),Math.round(y*20),url||'');
+   }
+  }else if(m.header&&!m.liftPaper){
    const h=m.header,v=m.assessment?'assessment':m.interview?'interview':m.request?'request':m.contract?'contract':m.formCode?'form':'record';
    const resource=!h.branding?0:m.contract?m.contract==='service'?108:109:m.request||m.interview||m.assessment?105:m.formCode?103:106;
    emit('head',v,g.header||720,resource,h.code||'',h.title||(m.record?m.kind:''),h.pt||0,h.watermark?1:0,h.effective||'');
@@ -440,11 +463,12 @@ const windowsModel=(()=>{
   const next=saved.format===projectDocs.format?projectDocs.normalize(saved):validateDraft(saved);
   if(!available.includes(activeName(next)))throw Error('该文种请用完整编辑器打开。');
   if(next.blocks?.length||next.sheet?.photos?.length)throw Error('带现场图片的草稿请用完整编辑器打开，避免遗漏附件。');
+  checkNotice(next);
   return {next,preset};
  }
  let ledgerPlan=null;
  return (op,raw)=>{
-  if(['init','set','load','loadTemplate','mark','append','compose','prepareFile','ledgerApply'].includes(op))prepared=null;
+  if(['init','set','load','loadTemplate','mark','applyLogos','append','compose','prepareFile','ledgerApply'].includes(op))prepared=null;
   // This runtime belongs to one worker. Compose only trusted snapshots
   // produced by the native editor. Files and peer input are validated first.
   if(op==='compose'){d=JSON.parse(raw);draw(modelFor(d,false));return ''}
@@ -469,6 +493,21 @@ const windowsModel=(()=>{
   if(op==='load'||op==='loadTemplate'){
    const {next,preset}=readDraft(raw,op==='loadTemplate');
    ledgerPlan=null;d=next;fields();return preset?'preset':'';
+  }
+  if(op==='logoSettings'||op==='applyLogos'){
+   if(!projectDocs.noticeBrand(d.kind))throw Error('此文种不使用通知页眉标识。');
+   if(op==='logoSettings'){
+    emit('noticeLogos',d.branding?1:0,...sides.map(side=>markFor(d.noticeLogos[side])),...sides.map(side=>d.noticeLogos[side]?.url||''));
+    return '';
+   }
+   const values=JSON.parse(raw);
+   if(typeof values.branding!=='boolean')throw Error('请选择是否显示页眉标识。');
+   const next={...d,branding:values.branding,noticeLogos:{}};
+   for(const side of sides){
+    const val=values[side];
+    next.noticeLogos[side]=val==='retain'&&markFor(d.noticeLogos[side])==='custom'?d.noticeLogos[side]:val;
+   }
+   checkNotice(next);d=next;fields();return '';
   }
   if(op==='set'){inputs(JSON.parse(raw));return ''}
   if(op==='mark'){
@@ -507,10 +546,11 @@ const windowsModel=(()=>{
   }
   if(op==='print'){draw(strictModel());return ''}
   if(op==='review')return JSON.stringify(dispatchRules.extract(d,strictModel()));
+  if(op==='peerWire'||op==='peerEdit')checkShare(d);
   if(op==='peerWire')return JSON.stringify(peerPresentation.wire(d));
   if(op==='peerEvent'){
    const next=desktopPeerEvent(raw,emit,activeName,available);
-   if(next)peerEdits.reset();
+   if(next){checkShare(JSON.parse(next));peerEdits.reset();}
    return next;
   }
   if(op==='peerEdit'){

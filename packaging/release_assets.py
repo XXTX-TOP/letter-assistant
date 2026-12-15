@@ -20,7 +20,9 @@ def names(version):
         "Native-Windows-arm64-Setup.exe", "Assessment.html",
     ]
     if tuple(map(int, version.split("."))) >= (1, 6, 10):
-        packages.append("LayoutLab.zip")
+        # The two flat packages above remain the only signed-update inputs.
+        # Setup packages contain the corresponding component plus the Finder UI.
+        packages.extend(["LayoutLab.zip", "macOS-arm64-Setup.pkg", "macOS-x86_64-Setup.pkg"])
     return [f"LetterAssistant-{version}-{s}" for s in packages] + ["LetterAssistant-Updates.json", "LICENSE.txt"]
 
 

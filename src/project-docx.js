@@ -101,6 +101,17 @@ function writeProject(m,kit){
   files.push(['word/header1.xml',xml+'<w:hdr '+ns+'>'+block+'</w:hdr>']);
   if(rs.length)files.push(['word/_rels/header1.xml.rels',rels(rs)]);
   links.push([links.length+1,'header','header1.xml']);
+ }else if(m.header?.notice){
+  // Floating header marks stay in the margin, never in the body text flow.
+  const rs=[],images=m.header.marks.map(({side,source,w,h,y,url},i)=>{
+   const north=source==='north',key=source==='key';
+   const draw=imageRun(north?art.record:key?art.key:url,w,h,rs,north?'北方物业':key?'金钥匙标识':'自定义页眉标识');
+   return draw.replace(/<wp:inline [^>]*>/,'<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="'+i+'" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>'+
+    '<wp:positionH relativeFrom="margin"><wp:align>'+side+'</wp:align></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>'+Math.round(y*12700)+'</wp:posOffset></wp:positionV>')
+    .replace('<wp:docPr','<wp:wrapNone/><wp:docPr').replace('</wp:inline>','</wp:anchor>');
+  }).join('');
+  files.push(['word/header1.xml',xml+'<w:hdr '+ns+'>'+p(images,{line:20,f:song(1)})+'</w:hdr>'],['word/_rels/header1.xml.rels',rels(rs)]);
+  links.push([links.length+1,'header','header1.xml']);
  }else if(m.record){
   const {branding,code,effective}=m.header,rs=[];
   const small=song(10.5,true),label=titleFont(song(18,true));

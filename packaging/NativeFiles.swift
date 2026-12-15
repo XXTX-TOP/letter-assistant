@@ -180,6 +180,24 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
     private let writer=NativeWriter()
     private var active=false
     private var proof:LayoutProof?
+    private var startingProof:LayoutProof.Activity?
+    private weak var scratchPanel:NSOpenPanel?
+    private var runningProof:(id:String,trial:LayoutProof)?
+    private var proofSize=0
+    var proofInProgress:Bool { startingProof != nil || proof != nil || runningProof != nil }
+    func cancelProof(){
+        forgetPages()
+        runningProof?.trial.activity.cancel()
+        startingProof?.cancel()
+        scratchPanel?.cancel(nil)
+        guard let trial=proof,!identifier.isEmpty else {return}
+        trial.activity.cancel()
+        let id=identifier
+        Task {
+            await writer.cancel(id)
+            if proof===trial,identifier==id {finished()}
+        }
+    }
     private var proofPDF:(String,Data)?
     private var proofPages:(String,Data)?
     private var pageImage:(String,Data)?
@@ -254,6 +272,7 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
                 let wrote=try await self.writer.append(id,index:n,bytes:data)
                 guard !Task.isCancelled,self.requests.removeValue(forKey:key) != nil else {return}
                 guard self.identifier==id else {task.didFailWithError(URLError(.cancelled));return}
+                self.proof?.activity.advance(.upload,wrote,self.proofSize)
                 self.idle(id)
                 send(Data(String(wrote).utf8),"text/plain")
             } catch {
@@ -264,7 +283,7 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
     }
     private func finished(){
         expires?.cancel();expires=nil
-        identifier="";name="";active=false;proof=nil
+        identifier="";name="";active=false;proof=nil;proofSize=0
     }
     private func idle(_ id:String){
         expires?.cancel()
@@ -272,7 +291,7 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
             try? await Task.sleep(nanoseconds:120_000_000_000)
             guard !Task.isCancelled,let self=self,id==self.identifier else {return}
             await self.writer.cancel(id)
-            self.finished()
+            if self.identifier==id {self.finished()}
         }
     }
     private static func requestDestination(_ name:String,window:NSWindow)async->URL? {
@@ -281,8 +300,10 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
             NativeSaveName(name).begin(panel,for:window){continuation.resume(returning:$0)}
         }
     }
-    private static func scratch(_ window:NSWindow)async->URL? {
+    private func scratch(_ window:NSWindow)async->URL? {
         let panel=NSOpenPanel()
+        scratchPanel=panel
+        defer {scratchPanel=nil}
         panel.canChooseDirectories=true;panel.canChooseFiles=false
         panel.allowsMultipleSelection=false;panel.prompt="使用此文件夹"
         panel.directoryURL=FileManager.default.urls(for:.documentDirectory,in:.userDomainMask).first
@@ -318,21 +339,28 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
         guard let value=args["engine"] as? String,let engine=LayoutProof.Engine(rawValue:value),
               let size=args["size"] as? Int,size>4,size<=LayoutProof.limit else {throw LayoutProof.Failure.large}
         forgetPages()
-        active=true
+        let starting=LayoutProof.Activity()
+        active=true;startingProof=starting
+        defer {startingProof=nil}
         var root:URL?
         if engine == .wps {
-            guard let dir=await Self.scratch(window) else{finished();return ["cancelled":true]}
+            guard let dir=await scratch(window) else{finished();return ["cancelled":true]}
             root=dir
         }
-        let trial=try LayoutProof(engine,workingRoot:root)
+        try starting.check()
+        let trial=try LayoutProof(engine,workingRoot:root,activity:starting)
         identifier=try await writer.begin(trial.input,count:size)
-        proof=trial;idle(identifier)
-        return ["id":identifier,"chunk":NativeWriter.maxChunk,"binary":true]
+        if starting.cancelled {await writer.cancel(identifier);throw LayoutProof.Failure.cancelled}
+        proof=trial;proofSize=size;trial.activity.advance(.upload,0,size);idle(identifier)
+        return ["id":identifier,"chunk":NativeWriter.maxChunk,"binary":true,"progress":true]
     }
     private func readProof(_ session:LayoutProof,_ digest:String)async throws->[String:Any] {
-        // Retire the upload token before handing the staged file to Office.
-        identifier=""
-        let data=try await Task.detached(priority:.userInitiated){try session.run(expected:digest)}.value
+        let data=try await Task.detached(priority:.userInitiated) {
+            let result=Result{try session.run(expected:digest)}
+            try session.discard()
+            return try result.get()
+        }.value
+        try session.activity.check()
         let viewID=UUID().uuidString
         proofPages=(viewID,data.bytes)
         viewTimeout(viewID)
@@ -356,13 +384,23 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
         }
         Task {
             let isProof=message.name=="layoutProof"
+            if isProof,let id=args["id"] as? String,!id.isEmpty {
+                if let job=runningProof,job.id==id {
+                    if op=="cancel" {job.trial.activity.cancel();replyHandler(true,nil);return}
+                    if op=="progress" {replyHandler(job.trial.activity.snapshot(),nil);return}
+                }
+                if op=="progress" {
+                    guard id==identifier,let trial=proof else {replyHandler(nil,"本次校验已结束。");return}
+                    replyHandler(trial.activity.snapshot(),nil);return
+                }
+            }
             if isProof && (op=="page" || op=="release") {
                 do {replyHandler(try await viewProof(args,release:op=="release"),nil)}
                 catch {replyHandler(nil,"本页无法显示，或本次核对已过期。请重新校验。")}
                 return
             }
             if isProof && op=="begin" {
-                guard !active else {replyHandler(nil,"正在保存或校验其他稿件，请稍后再试。");return}
+                guard !active,!proofInProgress else {replyHandler(nil,"正在保存或校验其他稿件，请稍后再试。");return}
                 do {replyHandler(try await beginProof(args,window:window),nil)}
                 catch let error as LayoutProof.Failure {finished();replyHandler(nil,error.rawValue)}
                 catch {finished();replyHandler(nil,"无法创建临时副本，请核对可用空间和目录权限。")}
@@ -395,26 +433,42 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
                 switch op {
                 case "resumeText":
                     let state=try await writer.resumeText(id)
+                    guard identifier==id else {throw NativeWriter.Failure.invalid}
                     idle(id);replyHandler(state,nil)
                 case "part":
                     guard let index=args["index"] as? Int,let data=args["data"] as? String else {throw NativeWriter.Failure.invalid}
                     let n=try await writer.append(id,index:index,encoded:data)
+                    guard identifier==id else {throw NativeWriter.Failure.invalid}
+                    proof?.activity.advance(.upload,n,proofSize)
                     idle(id);replyHandler(n,nil)
                 case "commit":
-                    let sha=try await writer.commit(id)
                     if let trial=proof {
-                        let result=try await readProof(trial,sha)
-                        finished();replyHandler(result,nil);return
+                        // Retire the upload token before crossing an await. Only
+                        // cancel and progress can address this task from now on.
+                        identifier="";runningProof=(id,trial)
+                        defer {runningProof=nil}
+                        let sha:String
+                        do {sha=try await writer.commit(id)} catch {finished();throw error}
+                        finished()
+                        // The ordinary writer is free during Office rendering.
+                        // Never finish or cancel a newer save in this catch.
+                        do {replyHandler(try await readProof(trial,sha),nil)}
+                        catch let error as LayoutProof.Failure {replyHandler(nil,error.rawValue)}
+                        catch {replyHandler(nil,"未能读取办公软件生成的文件。请用该软件导出的 PDF 进行核对。")}
+                        return
                     }
+                    let sha=try await writer.commit(id)
                     let result=["sha":sha,"name":name];finished();replyHandler(result,nil)
                 case "cancel":
-                    await writer.cancel(id);finished();replyHandler(true,nil)
+                    proof?.activity.cancel()
+                    await writer.cancel(id)
+                    if id==identifier {finished()}
+                    replyHandler(true,nil)
                 default: throw NativeWriter.Failure.invalid
                 }
-            } catch let error as LayoutProof.Failure {
-                await writer.cancel(id);finished();replyHandler(nil,error.rawValue)
             } catch {
-                await writer.cancel(id);finished()
+                await writer.cancel(id)
+                if identifier==id {finished()}
                 if isProof {replyHandler(nil,"未能读取办公软件生成的文件。请用该软件导出的 PDF 进行核对。");return}
                 replyHandler(nil,"保存中断，请检查可用空间和原文件状态，重新另存。")
             }

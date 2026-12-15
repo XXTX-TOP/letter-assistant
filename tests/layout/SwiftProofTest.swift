@@ -76,6 +76,24 @@ private func boundaries(_ folder:URL)throws {
     print("Check scratch folder")
     let outside=folder.appendingPathComponent("untouched.pdf")
     try sample.write(to:outside,options:.withoutOverwriting)
+    let cancelled=try LayoutProof(.pdf,workingRoot:folder)
+    try sample.write(to:cancelled.input,options:.withoutOverwriting)
+    cancelled.activity.advance(.reading,1,2)
+    let status=cancelled.activity.snapshot()
+    guard Set(status.keys)==["phase","done","total","cancelled"],status["phase"] as? String=="reading",
+          status["done"] as? Int==1,status["total"] as? Int==2 else {throw Check.report}
+    cancelled.activity.cancel()
+    try reject(.cancelled){_=try cancelled.run(expected:digest(sample))}
+    try reject(.cancelled){_=try LayoutProof.extract(sample,activity:cancelled.activity)}
+    let owned=cancelled.input.deletingLastPathComponent(),moved=folder.appendingPathComponent("moved-synthetic")
+    try fm.moveItem(at:owned,to:moved)
+    try fm.createDirectory(at:owned,withIntermediateDirectories:false)
+    try reject(.cleanup){try cancelled.discard()}
+    guard fm.fileExists(atPath:owned.path) else {throw Check.staging}
+    try fm.removeItem(at:owned)
+    try fm.moveItem(at:moved,to:owned)
+    try cancelled.discard()
+    guard !fm.fileExists(atPath:cancelled.input.deletingLastPathComponent().path) else {throw Check.staging}
     let temporary=try autoreleasepool { ()throws->URL in
         let trial=try LayoutProof(.pdf,workingRoot:folder)
         let path=trial.input.deletingLastPathComponent()
@@ -157,11 +175,19 @@ private func verify(_ json:String,source:Data)throws {
             await reject(()=>begin(4));
             await reject(()=>begin(limit+1));
             await reject(()=>wire.postMessage({op:'begin',engine:'other',size:50}));
-            const {id}=await begin(50);
+            const {id,progress}=await begin(50);
+            if(!progress)throw Error('progress not available');
+            const state=await wire.postMessage({op:'progress',id});
+            if(state.phase!=='upload'||state.done!==0||state.total!==50||state.cancelled)throw Error('wrong stage');
+            await reject(()=>save.postMessage({op:'progress',id}));
+            await reject(()=>wire.postMessage({op:'progress',id:'wrong'}));
+            await wire.postMessage({op:'part',id,index:0,data:'YQ=='});
+            if((await wire.postMessage({op:'progress',id})).done!==1)throw Error('upload count');
             await reject(()=>begin(50));
             await reject(()=>save.postMessage({op:'cancel',id}));
             await reject(()=>wire.postMessage({op:'cancel',id:'wrong'}));
             if(!await wire.postMessage({op:'cancel',id}))throw Error();
+            await reject(()=>wire.postMessage({op:'progress',id}));
             await reject(()=>wire.postMessage({op:'commit',id}));
             await reject(()=>fetch('letterfile://local/write/'+id+'/0',{method:'POST',body:new Uint8Array([0])}));
             const next=await begin(50);
@@ -170,6 +196,17 @@ private func verify(_ json:String,source:Data)throws {
             await reject(()=>streamNative(wire,new Blob(['not a PDF']),{engine:'pdf'}));
             const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
             const send=window.fetch.bind(window);
+            // Queue both messages in the same turn. The stop request is valid
+            // only for this proof, even after commit retires the upload token.
+            const interrupted=await begin(bytes.length);
+            for(let pos=0,i=0;pos<bytes.length;pos+=interrupted.chunk,i++){
+                const packet=bytes.subarray(pos,pos+interrupted.chunk);
+                const r=await send('letterfile://local/write/'+interrupted.id+'/'+i,{method:'POST',body:packet});
+                if(!r.ok||Number(await r.text())!==pos+packet.length)throw Error('write failure');
+            }
+            const commit=wire.postMessage({op:'commit',id:interrupted.id}).then(()=>false,()=>true);
+            if(!await wire.postMessage({op:'cancel',id:interrupted.id})||!await commit)throw Error('commit stop failure');
+            await reject(()=>wire.postMessage({op:'progress',id:interrupted.id}));
             let direct=0,resume=0,tail=0,commits=0;
             window.fetch=async (...args)=>{
                 const response=await send(...args);

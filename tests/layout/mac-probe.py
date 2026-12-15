@@ -30,6 +30,8 @@ def production_sources():
              "NativePeer", "VaultStore", "NativeVault"]
     if (ROOT / "packaging/LayoutProof.swift").is_file():
         files.append("LayoutProof")
+    if (ROOT / "packaging/NativeHelp.swift").is_file():
+        files.append("NativeHelp")
     return [ROOT / "packaging" / (name + ".swift") for name in files]
 
 

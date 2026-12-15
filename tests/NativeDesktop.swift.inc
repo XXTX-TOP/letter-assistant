@@ -106,7 +106,9 @@
                 print("Native template menu, isolated editor library write and read verified")
                 try await check("!$('officeBaseFonts').textContent.includes('.macOffice')")
                 try await check("Math.abs(document.querySelector('.view').getBoundingClientRect().bottom-innerHeight)<=1")
-                require(manual.title=="使用手册" && manual.keyEquivalent=="/","使用手册")
+                require(manual.title=="工作联系函助手帮助" && manual.keyEquivalent=="/" && manual.image != nil,"原生帮助")
+                require(NSApp.helpMenu != nil && manual.menu === NSApp.helpMenu &&
+                    ["更新日志","版权声明"].allSatisfy {NSApp.helpMenu?.item(withTitle:$0) != nil},"系统帮助菜单")
                 require(NSApp.sendAction(manual.action!,to:manual.target,from:manual),"show guide")
                 try await check("letterGuide.active&&$('guideData').textContent.includes('同网协作')")
                 _=try await js("letterGuide.close()")

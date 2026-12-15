@@ -1,12 +1,19 @@
-// A proof is private to this one dialog. An export becomes a filing only
-// through the same native save/readback acknowledgement as a regular Word.
+// Closing a proof discards it. Collapsing its panel leaves a single job in
+// memory. Only an explicit save can add the verified result to the ledger.
 const proofCenter=(()=>{
  let panel,opener,pass=0,busy=false,current=null,imageURL='',drawing=false;
+ let job=null,retained=false,watcher;
+ const entry=$('layoutProofButton');
  const bridge=()=>window.webkit?.messageHandlers?.layoutProof;
  const open=()=>!!panel?.hasAttribute('open');
- const invalidated='校验期间文稿已修改或切换，旧结果已舍弃。请重新核对。';
+ const invalidated='文稿已修改或切换，旧结果已舍弃。请用当前稿件重新核对。';
+ const cancelled='已取消，本次未生成校验结果。';
  const node=(tag,value)=>{const el=document.createElement(tag);el.textContent=value;return el};
- const status=(value,level='')=>{const el=$('proofState');el.dataset.level=level;el.textContent=value};
+ function status(value,level=''){
+  const el=$('proofState');
+  if(el.dataset.level!==level)el.dataset.level=level;
+  if(el.textContent!==value)el.textContent=value;
+ }
  const draft=()=>projectUI.active?projectUI.get():getDraft();
  function stamp(){
   // Never copy photo base64 into another serialization. Exact matches below
@@ -17,13 +24,55 @@ const proofCenter=(()=>{
   });
   return {revision,stamp:projectUI.stamp,kind:projectUI.kind,data,images};
  }
+ function sameVersion(s){
+  return s.revision===revision&&s.stamp===projectUI.stamp&&s.kind===projectUI.kind&&!document.body.classList.contains('reading');
+ }
  function unchanged(s){
-  if(s.revision!==revision||s.stamp!==projectUI.stamp||s.kind!==projectUI.kind||document.body.classList.contains('reading'))return false;
+  if(!sameVersion(s))return false;
   const now=stamp();
   return now.data===s.data&&now.images.length===s.images.length&&s.images.every((v,i)=>now.images[i]===v);
  }
  function check(s,id){
-  if(!open()||pass!==id||!unchanged(s))throw Error(invalidated);
+  if(pass!==id||!unchanged(s))throw Error(invalidated);
+  if(job?.reason)throw Error(job.reason);
+ }
+ function badge(text='精准校验',level='',tip=''){
+  if(entry.textContent!==text)entry.textContent=text;
+  if(entry.dataset.state!==level)entry.dataset.state=level;
+  if(entry.title!==tip)entry.title=tip;
+ }
+ function progress(text,detail){
+  if(!job||job.reason)return;
+  badge(text,'busy',detail);status(detail);
+ }
+ function stopNative(task){
+  if(task.token&&!task.stop){
+   const id=task.token;
+   task.stop=(async()=>{try{await task.wire.postMessage({op:'cancel',id})}catch(_){}})();
+  }
+  return task.stop;
+ }
+ function cancel(reason=cancelled){
+  if(!job||job.reason)return;
+  job.reason=reason;
+  clearInterval(job.poll);
+  $('proofCancel').disabled=true;
+  const detail=(reason===invalidated?'文稿已变动，旧结果已作废。':'')+'正在停止校验并清理临时副本。办公软件需要先完成当前步骤。';
+  status(detail,'warn');badge('停止中…','busy',detail);
+  if(job.building)exportThread.cancel();
+  stopNative(job);
+ }
+ function reviewVersion(exact=false){
+  const s=job?.s||current?.s;
+  if(!s||job?.reason||(exact?unchanged(s):sameVersion(s)))return;
+  if(job){cancel(invalidated);return}
+  pass++;clear();status(invalidated,'warn');badge('稿件已改','warn',invalidated);
+ }
+ function watch(){
+  clearInterval(watcher);
+  // Programmatic switches also update the revision or document type. Do not
+  // serialize a large draft on a timer. Recheck actual content at every use.
+  watcher=setInterval(()=>reviewVersion(),400);
  }
  function release(viewID){
   if(viewID)bridge()?.postMessage({op:'release',id:viewID}).catch(()=>{});
@@ -33,6 +82,7 @@ const proofCenter=(()=>{
   imageURL='';$('proofImage').removeAttribute('src');$('proofViewer').hidden=true;
  }
  function clear(){
+  clearInterval(watcher);
   release(current?.viewID);
   hideImage();
   current=null;
@@ -40,22 +90,37 @@ const proofCenter=(()=>{
   $('proofSaves').hidden=true;
   $('proofTrial').hidden=true;
   $('proofHelp').textContent='';
+  $('proofPageInfo').textContent=$('pages').textContent;
  }
  function lock(on){
   busy=on;
-  for(const el of panel.querySelectorAll('button:not(#proofClose)'))el.disabled=on;
-  panel.setAttribute('aria-busy',String(on));
+  for(const el of panel.querySelectorAll('.proofScroll button'))el.disabled=on;
+  $('proofResult').setAttribute('aria-busy',String(on));
+  $('proofMinimize').hidden=!retained;
+  $('proofMinimize').disabled=on&&!job;
+  $('proofClose').hidden=!!job;
+  $('proofClose').disabled=on;
+  $('proofCancel').hidden=!job;
+  $('proofCancel').disabled=!!job?.reason;
  }
- function close(){
+ function collapse(){
   if(!open())return;
-  pass++;clear();
   if(panel.close)panel.close();else panel.removeAttribute('open');
   opener?.focus();
+ }
+ function close(){
+  if(!panel)return;
+  if(job){collapse();return}
+  if(busy)return;
+  pass++;retained=false;clear();badge();collapse();
  }
  function init(){
   panel=document.createElement('dialog');
   panel.id='layoutLab';panel.setAttribute('aria-labelledby','proofHeading');panel.setAttribute('aria-modal','true');
-  panel.innerHTML='<header><h2 id="proofHeading">精准排版校验</h2><span id="proofPageInfo"></span><button type="button" class="link" id="proofClose">关闭</button></header>'+
+  panel.innerHTML='<header><h2 id="proofHeading">精准排版校验</h2><span id="proofPageInfo"></span>'+
+   '<button type="button" class="link" id="proofMinimize" hidden>收起，继续编辑</button>'+
+   '<button type="button" id="proofCancel" hidden>取消校验</button>'+
+   '<button type="button" class="link" id="proofClose">关闭</button></header>'+
    '<div class="proofScroll"><div role="status" aria-live="polite" id="proofState"></div>'+
    '<div class="proofControls">'+
     '<button type="button" id="proofWord" class="primary">用 Word 校验</button>'+
@@ -84,6 +149,8 @@ const proofCenter=(()=>{
   $('proofSaveDoc').onclick=()=>save('Word');
   $('proofSaveJson').onclick=()=>save('JSON');
   $('proofClose').onclick=close;
+  $('proofMinimize').onclick=collapse;
+  $('proofCancel').onclick=()=>cancel();
   $('proofPrevious').onclick=()=>pageImage(current.number-1);
   $('proofNext').onclick=()=>pageImage(current.number+1);
   $('proofBack').onclick=()=>{
@@ -91,7 +158,8 @@ const proofCenter=(()=>{
    hideImage();button?.focus();
   };
   panel.addEventListener('cancel',e=>{e.preventDefault();close()});
-  window.addEventListener('pagehide',close);
+  window.addEventListener('pagehide',()=>{cancel();close()});
+  document.addEventListener('input',()=>{if(job||current)queueMicrotask(()=>reviewVersion())});
   window.addEventListener('keydown',event=>{
    if(!open()||event.isComposing)return;
    if(event.key==='Escape'||event.key==='F1'||((event.ctrlKey||event.metaKey)&&'spebukf'.includes(event.key.toLowerCase()))){
@@ -113,17 +181,23 @@ const proofCenter=(()=>{
   input.click();
  }
  function show(){
-  if(open()||!ready()||document.body.classList.contains('reading'))return;
+  if(open()||document.body.classList.contains('reading')||(!retained&&!ready()))return;
   if(!panel)init();
-  if(busy){notify('上一次校验正在结束，完成后即可重新打开。');return}
-  pass++;opener=document.activeElement;
+  opener=document.activeElement;
+  if(retained){
+   reviewVersion(true);
+   if(panel.showModal)panel.showModal();else panel.setAttribute('open','');
+   $('proofMinimize').focus();return;
+  }
+  pass++;
   clear();
+  lock(false);
   const native=!!bridge();
   for(const id of ['proofWord','proofWps','proofPdf'])$(id).hidden=!native;
   $('proofJson').classList.toggle('primary',!native);
   $('proofPageInfo').textContent=$('pages').textContent;
   $('proofNote').textContent=native?
-   '只处理本次生成的临时副本。Word 首次需要自动化授权，WPS 请选它能读写的本地文件夹。也可直接选取已有 PDF 或含正文的逐页 JSON。':
+   '点击 Word 或 WPS 后将用临时副本在后台校验，点底部进度可查看或取消。修改或切换文稿会使结果作废。Word 可能显示窗口或授权提示，WPS 需选择临时目录。也可直接核对已有 PDF 或逐页 JSON。':
    '可使用 Word 或 WPS 排版采集加载项，将当前稿件导出的含正文逐页 JSON 导入核对。此版本不直接启动办公软件。';
   status('当前为模拟排版预览。请选择实际成品进行核对。');
   if(panel.showModal)panel.showModal();else panel.setAttribute('open','');
@@ -151,7 +225,7 @@ const proofCenter=(()=>{
    $('proofPrevious').disabled=number===1;
    $('proofNext').disabled=number===v.result.total;
    $('proofViewer').hidden=false;
-   $('proofBack').focus();$('proofViewer').scrollIntoView({block:'start'});
+   if(open()){$('proofBack').focus();$('proofViewer').scrollIntoView({block:'start'})}
   }catch(e){
    if(open()&&id===pass){
     if(!unchanged(v.s)){clear();status(invalidated,'error')}
@@ -189,6 +263,7 @@ const proofCenter=(()=>{
  function paint(value){
   clear();current=value;
   const {report,result:r,engine,trial,preview}=value,actual=engine==='word'||engine==='wps';
+  $('proofPageInfo').textContent='预览 '+preview.pages.length+' 页';
   const title=actual?report.engine+(report.version?' '+report.version:''):engine==='pdf'?'所选 PDF':'导入报告（'+report.engine+'）';
   const label=r.pagesMatch?'逐页文字相符':r.sameText?'分页需复核':'文字需复核';
   const lead=trial?'已试排 1 次，落款段前距为 6 磅。':'';
@@ -233,14 +308,60 @@ const proofCenter=(()=>{
   if(!file.size||file.size>24*1024*1024)throw Error('请使用 24 MiB 以内的 JSON 报告。');
   try{return JSON.parse(await file.text())}catch(_){throw Error('无法读取排版报告，请选择加载项导出的 JSON 文件。')}
  }
+ function followNative(task,label){
+  let asking=false;
+  task.poll=setInterval(async()=>{
+   if(asking||!task.token||task.reason)return;
+   asking=true;
+   try{
+    const reply=await task.wire.postMessage({op:'progress',id:task.token});
+    if(job!==task||!task.token||task.reason)return;
+    const {phase,done,total}=reply;
+    if(phase==='office')progress(label+' 排版中','正在等待本机 '+label+' 完成排版…');
+    else if(phase==='preparing')progress('校验中…','正在核实临时副本…');
+    else if(phase==='verifying')progress('复核中…','正在核对 PDF 和页数…');
+    else if(Number.isInteger(done)&&Number.isInteger(total)&&total>0&&done>=0&&done<=total){
+     if(phase==='reading')progress('第 '+done+'/'+total+' 页','正在读取 PDF 第 '+done+' 页，共 '+total+' 页。');
+     if(phase==='upload')progress('传送 '+Math.floor(done*100/total)+'%','正在把本次副本传给本机校验程序…');
+    }
+   }catch(_){}finally{asking=false}
+  },450);
+ }
+ // Use the same binary stream as a regular save. Only this job can stop
+ // its upload or the subsequent Office task. No timers launch either app.
+ async function transfer(task,input,engine){
+  const label=engine==='word'?'Word':engine==='wps'?'WPS':'PDF';
+  const {s,id,wire}=task;
+  const channel={async postMessage(message){
+   if(message.op==='cancel')return stopNative(task);
+   if(task.reason||!sameVersion(s))throw Error(task.reason||invalidated);
+   if(message.op==='commit'){
+    check(s,id);
+    progress(label+' 校验中','正在等待本机 '+label+' 完成校验…');
+   }
+   const reply=await wire.postMessage(message);
+   if(message.op==='begin'&&reply?.id){
+    task.token=reply.id;
+    if(task.reason||!sameVersion(s)){
+     await stopNative(task);throw Error(task.reason||invalidated);
+    }
+    if(reply.progress)followNative(task,label);
+    progress('传送中…','正在把本次副本传给本机校验程序…');
+   }
+   return reply;
+  }};
+  try{return await streamNative(channel,input,{engine})}
+  finally{clearInterval(task.poll);task.token=''}
+ }
  async function nativeResult(engine,input,id,s){
-  if(!bridge())throw Error('本版本请导入加载项采集的 JSON 报告。');
+  if(!job.wire)throw Error('本版本请导入加载项采集的 JSON 报告。');
   if(input.size>128*1024*1024)throw Error('本次文件超过 128 MiB，请分段核对。');
-  const response=await streamNative(bridge(),input,{engine});
-  if(response?.cancelled)throw Error('已取消，本次未生成校验结果。');
+  const response=await transfer(job,input,engine);
+  if(response?.cancelled)throw Error(cancelled);
   const viewID=response?.viewID;
   try{
    check(s,id);
+  progress('复核中…','正在核对成品和校验报告…');
   const report=JSON.parse(response.report);
   if(report.engine!==({word:'Microsoft Word',wps:'WPS',pdf:'PDF'})[engine]||
      report.source!==(engine==='pdf'?'PDFKit':'local-pdf')||report.inputSHA256!==await filing.digest(input))
@@ -250,6 +371,7 @@ const proofCenter=(()=>{
    return {report,viewID};
   }
   if(!/^[a-f0-9-]{36}$/i.test(response.token))throw Error('未获得可核验的成品。');
+  check(s,id);
   const out=await fetch('letterfile://local/proof/'+response.token,{credentials:'omit'});
   if(!out.ok)throw Error('成品已过期，请重新核对。');
   const pdf=await out.blob();
@@ -261,14 +383,15 @@ const proofCenter=(()=>{
  async function run(engine,file=null,prior=null){
   if(busy||!open()||!ready())return;
   const id=++pass,trial=!!prior;
-  lock(true);clear();status('正在读取当前稿件的预览…');
+  job={id,wire:bridge()};retained=true;
+  lock(true);clear();progress('准备中…','正在读取当前稿件的预览…');
   try{
-   const s=prior?.s||stamp();
-   check(s,id);
+   const s=job.s=prior?.s||stamp();
+   check(s,id);watch();
    const native=engine==='word'||engine==='wps';
    if(trial&&(!prior.result.trial||prior.trial||!native))throw Error('本次校验不能继续试排。');
-   await songReady;
-   if(native&&!await personalFonts.ready(false,draft()))throw Error('已取消本次校验。');
+   await songReady;check(s,id);
+   if(native&&!await personalFonts.ready(false,draft()))throw Error(cancelled);
    await document.fonts.ready;check(s,id);
    let m;
    if(projectUI.active){
@@ -284,26 +407,36 @@ const proofCenter=(()=>{
    $('proofPageInfo').textContent='预览 '+preview.pages.length+' 页';
    if(trial)m={...m,proofCompact:true};
    if(native&&m.embed&&!nativeSong&&!allowFallback){
-    if(!confirm('没有加载可嵌入的 SimSun 宋体，使用内置备用宋体 Letter Song 生成本次副本吗？'))throw Error('已取消本次校验。');
+    if(!confirm('没有加载可嵌入的 SimSun 宋体，使用内置备用宋体 Letter Song 生成本次副本吗？'))throw Error(cancelled);
    }
    check(s,id);
-   status(native?'正在生成临时 Word 副本…':'正在核对所选文件…');
-   const doc=native?await docx(m):null;
+   let doc=null;
+   if(native){
+    collapse();
+    progress('生成副本…','正在生成临时 Word 副本…');
+    job.building=true;
+    try{doc=await docx(m)}finally{job.building=false}
+   }else progress('校验中…','正在核对所选文件…');
    check(s,id);
-   if(native)status('正在等待本机 '+(engine==='word'?'Word':'WPS')+' 完成排版…');
+   if(engine==='wps')progress('选择目录','请为 WPS 选择可读写的临时目录。');
    const value=engine==='json'?{report:await readFile(file)}:await nativeResult(engine,doc||file,id,s);
-   check(s,id);
    try{
+    check(s,id);
     const result=layoutCheck.compare(preview,value.report);
     paint({...value,s,engine,m,doc,preview,result,trial});
+    watch();
+    badge(result.warnings.length?'查看差异':'查看结果',result.warnings.length?'warn':'done','查看本次精准排版校验');
    }catch(error){release(value.viewID);throw error}
   }catch(e){
-   if(open()&&pass===id){
+   if(pass===id){
     clear();
-    const detail=typeof e==='string'?e:e?.message;
-    status(detail||'本次无法取得实际版式，请使用同一稿件导出的 PDF 或 JSON 复核。','error');
+    const error=typeof e==='string'?e:e?.message;
+    const detail=error?.includes('未能完全清理')?error:job.reason||(e?.name==='AbortError'?cancelled:error);
+    const stopped=detail===cancelled,stale=detail===invalidated;
+    status(detail||'本次无法取得实际版式，请使用同一稿件导出的 PDF 或 JSON 复核。',stale?'warn':stopped?'':'error');
+    badge(stale?'稿件已改':stopped?'已取消':'查看提示',stopped?'':'warn','查看本次精准排版校验');
    }
-  }finally{lock(false)}
+  }finally{job=null;lock(false)}
  }
  async function save(output){
   if(busy||!current||!open())return;
@@ -329,6 +462,7 @@ const proofCenter=(()=>{
   }catch(e){if(open()&&id===pass){clear();status(e.message||'未完成保存，请重新校验。','error')}}
   finally{lock(false)}
  }
- $('layoutProofButton').onclick=show;
- return {show,close,get active(){return open()},get busy(){return busy}};
+ entry.onclick=show;
+ entry.setAttribute('aria-live','polite');
+ return {show,close,cancel:()=>cancel(),get active(){return open()},get busy(){return busy}};
 })();

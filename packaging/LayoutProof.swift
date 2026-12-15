@@ -3,6 +3,7 @@ import AppKit
 import PDFKit
 import CryptoKit
 import Security
+import Darwin
 import ImageIO
 import UniformTypeIdentifiers
 
@@ -11,6 +12,8 @@ import UniformTypeIdentifiers
 final class LayoutProof:Sendable {
     enum Engine:String, Sendable {case word, wps, pdf}
     enum Failure:String,Error {
+        case cancelled="已取消本次校验。"
+        case cleanup="临时副本未能完全清理，请检查临时目录的权限。"
         case unavailable="没有找到受支持的本机办公软件。可改用该软件导出的 PDF 进行核对。"
         case changed="临时稿发生变化，本次结果已舍弃。"
         case timeout="本次排版超时。请检查办公软件的对话框，或手动导出 PDF 校验。"
@@ -38,19 +41,55 @@ final class LayoutProof:Sendable {
         let report:String, bytes:Data, generated:Bool
         var pdf:Data? { generated ? bytes:nil }
     }
+    // Only stage names and counts cross back to WebKit. The worker consults
+    // the same flag between Office calls and between pages on the PDF path.
+    final class Activity:@unchecked Sendable {
+        enum Phase:String {case upload, preparing, office, reading, verifying}
+        private let lock=NSLock()
+        private var phase:Phase = .upload
+        private var done=0,total=0,stopped=false
+        func advance(_ phase:Phase,_ done:Int=0,_ total:Int=0) {
+            lock.lock();defer{lock.unlock()}
+            self.phase=phase;self.done=done;self.total=total
+        }
+        func snapshot()->[String:Any] {
+            lock.lock();defer{lock.unlock()}
+            return ["phase":phase.rawValue,"done":done,"total":total,"cancelled":stopped]
+        }
+        func cancel() {lock.lock();stopped=true;lock.unlock()}
+        var cancelled:Bool {lock.lock();defer{lock.unlock()};return stopped}
+        func check()throws {if cancelled {throw Failure.cancelled}}
+    }
+    let activity:Activity
     static let limit=128*1024*1024
     let engine:Engine
     let input:URL
     private let folder:URL
-    init(_ engine:Engine,workingRoot:URL?=nil)throws{
+    private let device:dev_t,inode:ino_t
+    init(_ engine:Engine,workingRoot:URL?=nil,activity:Activity=Activity())throws{
         self.engine=engine
+        self.activity=activity
         let dir=(workingRoot ?? FileManager.default.temporaryDirectory).resolvingSymlinksInPath()
             .appendingPathComponent("letter-proof-"+UUID().uuidString+".noindex",isDirectory:true)
         try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
+        var info=stat()
+        guard lstat(dir.path,&info)==0,info.st_mode & S_IFMT == S_IFDIR else {throw Failure.cleanup}
+        device=info.st_dev;inode=info.st_ino
         folder=dir
         input=dir.appendingPathComponent("LA-"+UUID().uuidString+(engine == .pdf ? ".pdf":".docx"))
     }
-    deinit {try? FileManager.default.removeItem(at:folder)}
+    deinit {try? discard()}
+    func discard()throws {
+        var info=stat()
+        if lstat(folder.path,&info) != 0 {
+            if errno==ENOENT {return}
+            throw Failure.cleanup
+        }
+        guard info.st_dev==device,info.st_ino==inode,info.st_mode & S_IFMT == S_IFDIR else {throw Failure.cleanup}
+        do {try FileManager.default.removeItem(at:folder)}
+        catch let error as CocoaError where error.code == .fileNoSuchFile {}
+        catch {throw Failure.cleanup}
+    }
     private static func digest(_ bytes:Data)->String {
         SHA256.hash(data:bytes).map{String(format:"%02x",$0)}.joined()
     }
@@ -67,17 +106,28 @@ final class LayoutProof:Sendable {
     // No script interpolation. Restrict open, export and close to the exact
     // POSIX alias we created, even if a different window comes to the front.
     private static let script="""
+    on checkStop(marker)
+      try
+        set stopFile to POSIX file marker as alias
+      on error
+        return
+      end try
+      error "Cancelled" number -128
+    end checkStop
     on run args
       set dirRef to POSIX file (item 1 of args) as alias
       set baseName to item 2 of args
       set inputRef to POSIX file ((item 1 of args) & "/" & baseName) as alias
       set originalPath to inputRef as text
       set outPath to (dirRef as text) & "proof.pdf"
+      set marker to (item 1 of args) & "/cancel"
+      my checkStop(marker)
       set ours to false
       tell application id "com.microsoft.Word"
         with timeout of 55 seconds
           if exists document baseName then error "Duplicate"
           try
+            my checkStop(marker)
             open inputRef read only true add to recent files false confirm conversions false repair false
             -- Some Word builds return from open before registering the
             -- document. Retry only lookup, never the open or save.
@@ -92,8 +142,17 @@ final class LayoutProof:Sendable {
               end try
             end repeat
             if not ours then error "Document unavailable" number -1728
+            -- Word's open command has no visibility argument. Some versions
+            -- allow hiding the new document's own window after it registers.
+            try
+              set trialWindow to window 1 of d
+              if ((full name of document of trialWindow) as text) is originalPath then set visible of trialWindow to false
+            end try
+            my checkStop(marker)
             repaginate d
+            my checkStop(marker)
             set n to compute statistics d statistic statistic pages
+            my checkStop(marker)
             save as d file name outPath file format format PDF add to recent files false
             if exists document baseName then
               if ((full name of document baseName) as text) is originalPath then close document baseName saving no
@@ -152,11 +211,28 @@ final class LayoutProof:Sendable {
         proc.standardError=handle
         let done=DispatchSemaphore(value:0)
         proc.terminationHandler={_ in done.signal()}
+        try activity.check()
+        activity.advance(.office)
         do {try proc.run()}catch{throw failure}
-        if done.wait(timeout:.now()+70) == .timedOut {
-            if proc.isRunning {proc.terminate()}
-            throw Failure.timeout
+        let deadline=DispatchTime.now()+70
+        var signalled=false
+        while done.wait(timeout:.now()+0.2) == .timedOut {
+            if activity.cancelled && !signalled {
+                signalled=true
+                // Allow the AppleScript error handler to close its own document.
+                // The WPS helper is our child, never the user's WPS application.
+                if engine == .word {
+                    _=FileManager.default.createFile(atPath:folder.appendingPathComponent("cancel").path,contents:Data(),
+                                                    attributes:[.posixPermissions:0o600])
+                } else if proc.isRunning {proc.terminate()}
+            }
+            if DispatchTime.now()>=deadline {
+                if proc.isRunning {proc.terminate()}
+                _=done.wait(timeout:.now()+1)
+                throw Failure.timeout
+            }
         }
+        try activity.check()
         let report=(try? String(contentsOf:log,encoding:.utf8)) ?? ""
         guard proc.terminationStatus==0 else {
             if engine == .word && report.contains("-1743"){throw Failure.denied}
@@ -166,12 +242,15 @@ final class LayoutProof:Sendable {
         if engine == .word && pages==nil {throw Failure.word}
         return (pages,bundle.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String)
     }
-    static func extract(_ bytes:Data)throws->[Page]{
+    static func extract(_ bytes:Data,activity:Activity?=nil)throws->[Page]{
+        try activity?.check()
         guard bytes.count<=limit,bytes.starts(with:Data("%PDF-".utf8)),
               let pdf=PDFDocument(data:bytes),!pdf.isEncrypted,!pdf.isLocked,pdf.pageCount>0 else {throw Failure.invalid}
         guard pdf.pageCount<=250 else {throw Failure.large}
         var pages=[Page](),total=0,lineCount=0
         for i in 0..<pdf.pageCount{
+            try activity?.check()
+            activity?.advance(.reading,i+1,pdf.pageCount)
             let page:Page=try autoreleasepool {
                 guard let page=pdf.page(at:i),page.rotation==0 else {throw Failure.invalid}
                 let bounds=page.bounds(for:.cropBox)
@@ -186,6 +265,7 @@ final class LayoutProof:Sendable {
                     // every visual fragment of a table.
                     let rich=page.attributedString
                     for row in selection.selectionsByLine(){
+                        if lineCount%128==0 {try activity?.check()}
                         guard let s=row.string,!s.isEmpty else {continue}
                         lineCount+=1
                         guard lineCount<=30000 else {throw Failure.large}
@@ -243,17 +323,23 @@ final class LayoutProof:Sendable {
     // Called on a detached task only. An input change or page-count mismatch
     // invalidates the whole result. Nothing is ever registered as an outgoing file.
     func run(expected:String)throws->Result {
+        try activity.check()
+        activity.advance(.preparing)
         let output=engine == .pdf ? input:folder.appendingPathComponent("proof.pdf")
         let initial=try Self.bytes(input)
         guard Self.digest(initial)==expected else {throw Failure.changed}
         var count:Int?,version:String?
         if engine != .pdf {
+            try activity.check()
             guard initial.starts(with:[0x50,0x4b,0x03,0x04]) else {throw Failure.invalid}
             (count,version)=try render(output)
             guard Self.digest(try Self.bytes(input))==expected else {throw Failure.changed}
         }
+        try activity.check()
         let data=engine == .pdf ? initial:try Self.bytes(output)
-        let pages=try Self.extract(data)
+        let pages=try Self.extract(data,activity:activity)
+        try activity.check()
+        activity.advance(.verifying)
         let pdfDigest=Self.digest(data)
         if engine == .pdf {
             guard pdfDigest==expected,Self.digest(try Self.bytes(input))==expected else {throw Failure.changed}
@@ -264,6 +350,7 @@ final class LayoutProof:Sendable {
                           platform:"macOS",pageCount:pages.count,pages:pages,version:version,
                           inputSHA256:expected,pdfSHA256:pdfDigest,includesText:true)
         let json=try JSONEncoder().encode(result)
+        try activity.check()
         guard json.count<=24*1024*1024,let report=String(data:json,encoding:.utf8) else {throw Failure.large}
         return Result(report:report,bytes:data,generated:engine != .pdf)
     }

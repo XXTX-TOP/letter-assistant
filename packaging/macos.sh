@@ -25,7 +25,7 @@ if [[ "${LETTER_PREVIEW:-0}" == 1 ]]; then peerID=com.xxtx.letter-assistant.prev
 codesign --force --sign - --identifier "$peerID" --options runtime "$app/Contents/MacOS/LetterPeer"
 codesign --verify --strict "$app/Contents/MacOS/LetterPeer"
 chmod 644 "$app/Contents/Resources/"*
-swiftc -parse-as-library -O -target "$arch-apple-macos11.0" -module-cache-path "$tmpdir/cache" -framework Cocoa -framework WebKit packaging/main.swift packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift packaging/LayoutProof.swift packaging/NativePeer.swift packaging/VaultStore.swift packaging/NativeVault.swift -o "$app/Contents/MacOS/LetterAssistant"
+swiftc -parse-as-library -O -target "$arch-apple-macos11.0" -module-cache-path "$tmpdir/cache" -framework Cocoa -framework WebKit packaging/main.swift packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/NativeHelp.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift packaging/LayoutProof.swift packaging/NativePeer.swift packaging/VaultStore.swift packaging/NativeVault.swift -o "$app/Contents/MacOS/LetterAssistant"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -58,6 +58,7 @@ if [[ "${LETTER_PREVIEW:-0}" == 1 ]]; then
   mv "$app/Contents/MacOS/LetterAssistant" "$app/Contents/MacOS/LetterPreview"
   mv "$app/Contents/Resources/update-ed25519.pub" "$tmpdir/unused.pub"
 fi
+python3 -B packaging/helpbook.py "$app"
 plutil -lint "$app/Contents/Info.plist"
 # An arm64-only executable also needs the macOS platform in the bundle.
 # Check both the native binary and the metadata before signing.

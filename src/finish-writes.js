@@ -9,6 +9,7 @@
  window.letterFinishWrites=async()=>{
   const rev=revision,stamp=projectUI.stamp;
   save();
+  if(proofCenter.busy)return '排版校验或副本清理尚未完成，请在精准校验中取消或稍候再退出。';
   await Promise.all([photoDrafts.flush(),filing.flush()]);
   if(rev!==revision||stamp!==projectUI.stamp)return '等待期间文稿又有改动，请先核对最新内容。';
   if(writing()||photoDrafts.busy)return '图片、文稿或档案还在处理，请稍候再退出。';

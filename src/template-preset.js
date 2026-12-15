@@ -39,7 +39,13 @@ const templatePreset=(()=>{
   }else{
    pick(d,src,[...Object.keys(docs.choices),...Object.keys(docs.ranges),
     'weekday','embed','branding','showDate','typography','headers','recordCode','effective','tableTitle']);
-   if(org)pick(d,src,['issuer','dept','to','venue','masthead']);
+   if(org)pick(d,src,['issuer','dept','to','venue','masthead','noticeLogos']);
+   else if(d.noticeLogos&&src.noticeLogos){
+    for(const side of ['left','right']){
+     const mark=src.noticeLogos[side];
+     d.noticeLogos[side]=typeof mark==='string'?mark:'none';
+    }
+   }
    if(rows)d.rows=src.rows.map(()=>['','','']);
    if(d.daily){
     const q=d.daily,from=src.daily;

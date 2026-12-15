@@ -10,6 +10,7 @@ function makePersonalPresets({store,guard}){
   const doc=current();
   let text='沿用“'+templatePreset.kind(doc)+'”的版式和字体。';
   if(opts.rows.checked)text+=doc.daily?'保留工种及明细行数，数量和比例重算。':doc.job?'保留各板块名称，清空进度。':'保留适用的明细行数，行内记录清空。';
+  if(doc.noticeLogos&&Object.values(doc.noticeLogos).some(v=>typeof v!=='string'))text+=opts.organization.checked?'自定义页眉图片将一同保留。':'自定义页眉图片不会保留，勾选单位信息后可沿用。';
   if(opts.organization.checked)text+='请核对项目和单位，避免跨项目沿用。';
   if(opts.wording.checked)text+='原文中的人名、时间或数字会随文字保留，请逐一核对。';
   status.textContent=text;

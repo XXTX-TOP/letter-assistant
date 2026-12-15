@@ -24,6 +24,7 @@ projectUI=(()=>{
   for(const [value,label] of Object.entries(options))input(key).add(new Option(label,value));
  }
  const controls=Array.from(form.querySelectorAll('[data-doc]'));
+ const brandEditor=makeNoticeBrand({input,changedDoc,kind:()=>kind});
  const noticeEditor=makeNoticeEditor({changedDoc,kind:()=>kind});
  const teamEditor=makeTeamEditor({changedDoc,get,choose,openDraft});
  let special;
@@ -152,7 +153,7 @@ projectUI=(()=>{
  function get(){
   const d={format:api.format,kind,rows,headers:names.map(el=>el.value)};
   for(const el of controls)d[el.dataset.doc]=el.type==='checkbox'?el.checked:el.type==='number'?el.valueAsNumber:el.value;
-  special?.get(d);
+  special?.get(d);brandEditor.get(d);
   return formatUI.collect(d,true);
  }
  function write(d){
@@ -170,7 +171,7 @@ projectUI=(()=>{
   $('meetingEnd').open=!!d.confirmation;
   $('projectOptions').open=!!(!d.rect&&(d.number||d.contact)||d.attachments||d.masthead);
   if(!special)special=makeProjectSections({form,visible,input,changedDoc,choose,getDocument:get,kind:()=>kind});
-  special.write(d);noticeEditor.write(d);teamEditor.write(d);
+  special.write(d);brandEditor.write(d);noticeEditor.write(d);teamEditor.write(d);
   redrawRows();sync();
  }
  let largeJob=null;
@@ -313,7 +314,7 @@ projectUI=(()=>{
   $('quickClose').textContent=c.ends;visible('quickClose',!!c.ends);
   $('docDate').disabled=!d.showDate;
   $('dayText').textContent=d.weekday&&d.date?api.cnDate(d.date,true).slice(-3):'';
-  special.sync(d);reflectCenter(d);
+  special.sync(d);brandEditor.sync();reflectCenter(d);
  }
  function renderDoc(target){
   if(!active()||document.body.classList.contains('reading'))return;
@@ -562,7 +563,7 @@ projectUI=(()=>{
  function receiveEdit(d){
   if(!active()||d.kind!==kind)throw Error('当前文种已变更。');
   const prior=get();
-  const complex=['contract','request','job','rect','daily','sheet','rows','headers'];
+  const complex=['contract','request','job','rect','daily','sheet','rows','headers','noticeLogos'];
   // Picture slots are immutable for the room. Keep megabytes of data URLs
   // out of the text comparison and preserve existing preview object URLs.
   const comparable=(value,k)=>k==='sheet'&&value?.photos?{...value,photos:undefined}:value;

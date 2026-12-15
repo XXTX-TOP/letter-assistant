@@ -1,10 +1,6 @@
 #pragma once
 #include "Engine.hpp"
 #include "Metrics.hpp"
-#include <objidl.h>
-using std::min;
-using std::max;
-#include <gdiplus.h>
 #include <set>
 #include <future>
 
@@ -70,6 +66,8 @@ struct Book {
     int width=11906,height=16838;
     std::vector<Page> pages;
     Text title,status,warning;
+    // Repeating header shapes reference these per-document images by side.
+    std::map<int,Bytes> noticeImages;
 };
 struct StyleRun {int begin,end,bits;Text color;};
 struct Paragraph {
@@ -234,6 +232,24 @@ class PaperLayout {
         int start=x+(align==1?(room-span)/2:align==2?room-span:0);
         current().push_back({Content::TextLine,start,baseline,span,size,text,1,bold});
     }
+    void noticeLogo(const Command& a){
+        const bool right=a.at(1)==L"right";
+        const int width=number(a.at(3)),height=number(a.at(4)),top=number(a.at(5));
+        if((!right&&a.at(1)!=L"left")||width<1||height<1||width>w/2||top<0||top+height>t)
+            throw std::runtime_error("页眉标识超出可用区域，请核对页边距。");
+        int id=0;
+        if(a.at(2)==L"north")id=106;
+        else if(a.at(2)==L"key")id=107;
+        else if(a.at(2)==L"custom"){
+            id=right?notice::rightImage:notice::leftImage;
+            auto bytes=notice::decode(utf8(a.at(6)));
+            notice::inspect(bytes,false);
+            if(!book.noticeImages.emplace(id,std::move(bytes)).second)
+                throw std::runtime_error("同一侧只能选择一张页眉标识。");
+        }else throw std::runtime_error("无法识别页眉标识。");
+        current().push_back({Content::Photo,right?l+w-width:l,top,width,height,{},id});
+        heading=current();
+    }
     void header(const Command& a){
         const auto& type=a.at(1);const int top=number(a.at(2)),logo=number(a.at(3));
         if(type==L"assessment"){
@@ -350,7 +366,8 @@ public:
                 footer=number(a.at(8));book.title=a.at(9);
                 if(w<1000||bottom-t<1000||book.height>30000)throw std::runtime_error("页面尺寸无效。");
                 newPage();
-            }else if(op==L"head")header(a);
+            }else if(op==L"noticeLogo")noticeLogo(a);
+            else if(op==L"head")header(a);
             else if(op==L"columns")columns(a);
             else if(op==L"logo"){
                 current().push_back({Content::Photo,l,y,1510,434,{},103});
@@ -393,11 +410,18 @@ struct Illustration {
         out.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
         out.DrawImage(image.get(),x,y,w,h);
     }
-    explicit Illustration(int resource){
-        Resource a(resource);
+    explicit Illustration(int resource,const std::map<int,Bytes>& images={}){
+        const uint8_t* data=nullptr;DWORD size=0;
+        if(resource==notice::leftImage||resource==notice::rightImage){
+            const auto& bytes=images.at(resource);
+            data=bytes.data();size=DWORD(bytes.size());
+        }else{
+            Resource a(resource);
+            data=a.data;size=a.size;
+        }
         if(FAILED(CreateStreamOnHGlobal(nullptr,TRUE,&stream)))throw std::runtime_error("Image stream");
         ULONG n=0;LARGE_INTEGER zero{};
-        if(FAILED(stream->Write(a.data,a.size,&n))||n!=a.size||FAILED(stream->Seek(zero,STREAM_SEEK_SET,nullptr))){
+        if(FAILED(stream->Write(data,size,&n))||n!=size||FAILED(stream->Seek(zero,STREAM_SEEK_SET,nullptr))){
             stream->Release();throw std::runtime_error("Image read error");
         }
         image.reset(Gdiplus::Bitmap::FromStream(stream));
@@ -422,7 +446,7 @@ struct PaperPainter {
     std::map<int,std::unique_ptr<Illustration>> art;
     std::vector<int> dx;
     Text glyphs;
-    void draw(HDC dc,const Page& page,int left,int top,double scale){
+    void draw(HDC dc,const Page& page,int left,int top,double scale,const std::map<int,Bytes>& images={}){
         if(fonts.handles.size()>80)fonts.clear();
         RECT clip{};
         const int region=GetClipBox(dc,&clip);
@@ -436,7 +460,7 @@ struct PaperPainter {
                 if(std::max(y,y+h)+extra<clip.top||std::min(y,y+h)-extra>clip.bottom)continue;
             }
             if(s.type==Content::Photo){
-                if(!art.count(s.font))art[s.font]=std::make_unique<Illustration>(s.font);
+                if(!art.count(s.font))art[s.font]=std::make_unique<Illustration>(s.font,images);
                 Gdiplus::Graphics g(dc);
                 if(region!=ERROR)g.SetClip(Gdiplus::Rect(clip.left,clip.top,clip.right-clip.left,clip.bottom-clip.top));
                 art[s.font]->paint(g,x,y,w,h);

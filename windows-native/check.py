@@ -1,12 +1,12 @@
 """Cross-platform semantic comparison against the Node Office engine."""
 from pathlib import Path
 from verify_font import verify
-import json,sys,subprocess,tempfile,zipfile
+import base64,json,sys,subprocess,tempfile,zipfile
 from xml.etree import ElementTree as ET
 here=Path(__file__).resolve().parent
 root=here.parent
 folder=root/'dist/windows-native'
-for case in ('letter','daily','lift'):
+for case in ('letter','daily','lift','notice'):
     draft=(folder/(case+'.json')).read_bytes()
     with tempfile.TemporaryDirectory() as dest:
         script="const d=JSON.parse(require('fs').readFileSync(0,'utf8'));require('./src/engine.cjs').render(d,process.argv[1],{portable:true}).catch(e=>{console.error(e.message);process.exitCode=1})"
@@ -27,12 +27,30 @@ for case in ('letter','daily','lift'):
                 assert '第一次维保' in text and '第二次维保' in text
                 assert text.index('14日')<text.index('28日')
                 assert any(name.endswith('.svg') for name in native.namelist())
+            if case=='notice':
+                marks=json.loads(draft)['noticeLogos']
+                header=ET.fromstring(native.read('word/header1.xml'))
+                wp='{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}'
+                anchors=list(header.iter(wp+'anchor'))
+                assert [a.find(wp+'positionH/'+wp+'align').text for a in anchors]==['left','right']
+                assert '会议内容记录' not in ''.join(header.itertext())
+                for i,side in enumerate(('left','right'),1):
+                    png=base64.b64decode(marks[side]['url'].split(',',1)[1],validate=True)
+                    assert native.read(f'word/media/image{i}.png')==png
+                assert not any(name.endswith('.svg') for name in native.namelist())
             print(case, len(native.namelist()),'parts are byte-identical after extraction, including applicable media and fonts')
     from pypdf import PdfReader
     pdf=PdfReader(folder/(case+'.pdf'),strict=True)
-    assert len(pdf.pages)==1,(case,len(pdf.pages))
+    if case=='notice':
+        assert len(pdf.pages)>=2
+        for page in pdf.pages:
+            assert set(page['/Resources']['/XObject'])=={'/I201','/I202'}
+            stream=page.get_contents().get_data()
+            assert stream.count(b'/I201 Do')==stream.count(b'/I202 Do')==1
+    else:
+        assert len(pdf.pages)==1,(case,len(pdf.pages))
     full=''.join(page.extract_text() for page in pdf.pages).replace('\n','').replace(' ','')
-    for term in {'letter':['工作联系函','示例花园','复核并提供记录','第1页共1页'],'daily':['12208','1061','1%'],'lift':['1栋4台','测试人员','第一次维保','第二次维保']}[case]:
+    for term in {'letter':['工作联系函','示例花园','复核并提供记录','第1页共1页'],'daily':['12208','1061','1%'],'lift':['1栋4台','测试人员','第一次维保','第二次维保'],'notice':['整改通知书','合成检查记录','按记录复核']}[case]:
         assert term in full,(case,term,full[:180])
     for font in pdf.pages[0]['/Resources']['/Font'].values():
         cid=font.get_object()['/DescendantFonts'][0].get_object()

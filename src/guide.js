@@ -56,9 +56,9 @@ const letterGuide=(()=>{
    list[n].focus();list[n].click();
   };
  }
- function show(topic){
+ function show(topic,fallback=false){
   const route=typeof topic==='string'?topic:'home';
-  if(window.webkit?.messageHandlers?.nativeGuide){
+  if(!fallback&&window.webkit?.messageHandlers?.nativeGuide){
    window.webkit.messageHandlers.nativeGuide.postMessage(route);
    return;
   }

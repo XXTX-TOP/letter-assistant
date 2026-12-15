@@ -136,6 +136,12 @@ struct Canvas {
     int w=1,h=1,gap=1;
     void replace(HWND hwnd,const Theme& ui,Book next){
         bool reuse=frame.offset>=0&&next.width==book.width&&next.height==book.height;
+        if(book.noticeImages!=next.noticeImages){
+            // Two PNGs can share dimensions and side. Neither the viewport nor
+            // the decoded image cache may be reused across a content change.
+            reuse=false;
+            painter.art.erase(notice::leftImage);painter.art.erase(notice::rightImage);
+        }
         const int stride=h+gap;
         if(reuse){
             int first=std::max(0,(frame.offset-3)/stride);
@@ -175,7 +181,7 @@ struct Canvas {
             int saved=SaveDC(dc);
             if(!saved)throw std::runtime_error("预览资源不足，请缩小窗口。");
             IntersectClipRect(dc,x,y,x+w,y+h);
-            try{painter.draw(dc,book.pages[i],x,y,scale);}
+            try{painter.draw(dc,book.pages[i],x,y,scale,book.noticeImages);}
             catch(...){RestoreDC(dc,saved);throw;}
             RestoreDC(dc,saved);
         }
