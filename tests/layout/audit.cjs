@@ -126,8 +126,10 @@ module.exports=async function(page,browser,command){
   await upload('pair-swap');
   await offline.waitForSelector('.auditState[data-state="no_listed_markers"]');
   const delta=await compare('changed');
-  assert.equal((delta.match(/图片内容或顺序变化/g)||[]).length,2);
-  assert.match(delta,/图注文字或可识别状态变化/);
+  assert.match(delta,/发现 3 项变化/);
+  assert.match(delta,/原稿中为第 2 张/);
+  assert.match(delta,/原稿中为第 1 张/);
+  assert.match(delta,/第 20 段图注文字变化/);
   await offline.click('.auditClear');
   assert.equal(await offline.locator('.auditResults').textContent(),'');
   assert.deepEqual(faults,[]);

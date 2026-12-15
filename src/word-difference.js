@@ -17,7 +17,7 @@ async function wordDifference(before,after,cancelled){
   // Concatenate runs, but keep literal spaces, tabs and manual breaks.
   for(const n of p.getElementsByTagNameNS(w,'*')){
    if(n.localName==='t')t+=n.textContent;
-   if(n.localName==='tab')t+='\t';
+   if(n.localName==='tab'&&n.parentElement?.localName==='r')t+='\t';
    if(n.localName==='br'||n.localName==='cr')t+='\n';
   }
   return t;
@@ -91,16 +91,27 @@ async function wordDifference(before,after,cancelled){
  let start=0,end=0;
  while(start<a.length&&start<b.length&&a[start]===b[start])start++;
  while(start+end<a.length&&start+end<b.length&&a[a.length-1-end]===b[b.length-1-end])end++;
+ // An identified caption is also a text paragraph. Count it just once.
+ const captions=new Map();
+ for(const [i,group] of left.groups.entries()){
+  const q=right.groups[i];
+  if(group.label!==null&&q?.label!=null&&group.index===q.index&&group.label!==q.label)
+   captions.set(group.index+1,i+1);
+ }
  if(a.length!==b.length){
   const range=n=>n===start?'无对应段':n===start+1?'第 '+n+' 段':'第 '+(start+1)+'–'+n+' 段';
   changed('文字范围',range(a.length-end)+' → '+range(b.length-end));
- }else for(let i=start;i<a.length-end;i++)if(a[i]!==b[i])changed('第 '+(i+1)+' 段','文字或换行不同');
+ }else for(let i=start;i<a.length-end;i++)if(a[i]!==b[i]&&!captions.has(i))changed('第 '+(i+1)+' 段','文字或换行不同');
  function pictures(x,y,label){
   for(let i=0;i<Math.max(x.length,y.length);i++){
    const item=label+'第 '+(i+1)+' 张',p=x[i],q=y[i];
    if(!p||!q)changed(item,p?'当前稿缺少对应图片':'原稿缺少对应图片');
    else{
-    if(p.hash!==q.hash)changed(item,'图片内容或顺序变化');
+    if(p.hash!==q.hash){
+     const origin=x.findIndex(v=>v.hash===q.hash);
+     const unique=origin!==-1&&x.filter(v=>v.hash===q.hash).length===1&&y.filter(v=>v.hash===q.hash).length===1;
+     changed(item,unique?'原稿中为第 '+(origin+1)+' 张':'图片内容或顺序变化');
+    }
     if(p.size!==q.size)changed(item,'显示尺寸变化');
    }
   }
@@ -110,7 +121,7 @@ async function wordDifference(before,after,cancelled){
   const p=left.groups[i],q=right.groups[i],name='第 '+(i+1)+' 组';
   if(!p||!q){changed(name,p?'当前稿缺少对应图组':'原稿缺少对应图组');continue}
   if(p.index!==q.index)changed(name,'图片所在段落由第 '+(p.index+1)+' 段变为第 '+(q.index+1)+' 段');
-  if(p.label!==q.label)changed(name,'图注文字或可识别状态变化');
+  if(p.label!==q.label)changed(name,q.label!==null&&p.label!==null?'第 '+(q.index+2)+' 段图注文字变化':'图注可识别状态变化');
   pictures(p.images,q.images,name+' · ');
  }
  const stats=d=>({paragraphs:d.lines.length,logos:d.logos.length,groups:d.groups.length,
