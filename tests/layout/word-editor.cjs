@@ -76,6 +76,7 @@ async function run(){
   for(const file of ['rules','collector','engine','inspect','editing','commands','taskpane'])await page.addScriptTag({content:read(file+'.js')});
   assert.deepEqual(errors,[],'packaged Word scripts must all load');
   await require('./provenance.cjs')(page);
+  await require('./recognition.cjs')(page);
   const check=await page.evaluate(()=>{
    const {doc,para}=mock;
    const ok=xml=>letterWordPane.checkBlank('\r',doc(xml))==='';

@@ -224,9 +224,8 @@ globalThis.letterWordPane=(()=>{
      await ctx.sync();
      for(const item of plans){
       const {where,range,xml,search}=item;
-      const body=wordSampler.parseParts(xml.value).body;
-      if(originalText(where.p.text)!==where.before||!body||
-       [...body.getElementsByTagName('*')].some(n=>/^(?:drawing|pict|object|fldSimple|fldChar|instrText|sdt|del|ins|hyperlink|commentRangeStart|oMath|footnoteReference|endnoteReference)$/.test(n.localName)))
+      const {body,settings}=wordSampler.parseParts(xml.value);
+      if(originalText(where.p.text)!==where.before||!engine.originalRangeSafe(body,settings,where.block?null:old))
        error('原稿位置或内容已变动。请先保留输入再重新识别。');
       if(search&&(search.items.length!==1||where.before.split(old).length!==2))error('没有找到唯一的目标文字，未改动原稿。');
       item.hit=search?search.items[0]:range;
