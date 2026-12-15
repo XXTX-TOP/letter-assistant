@@ -19,6 +19,15 @@ with TemporaryDirectory() as tmp:
     folder = Path(tmp)
     with ZipFile(archive) as z:
         assert z.testzip() is None
+        def fixed_entries(archive):
+            for item in archive.infolist():
+                assert item.date_time == (2020, 1, 1, 0, 0, 0), item.filename
+                assert item.create_system == 3 and item.external_attr >> 16 == 0o100644, item.filename
+                assert not item.extra and "\\" not in item.filename
+        fixed_entries(z)
+        from io import BytesIO
+        with ZipFile(BytesIO(z.read("skills/work-contact-letter/engine/base.zip"))) as nested:
+            fixed_entries(nested)
         assert z.read("LICENSE.txt") == (repo/"LICENSE").read_bytes(), "Plugin must carry the project license"
         assert not any(n.lower().endswith((".doc",".docx",".dotx",".pdf",".草稿.json",".模板.json")) for n in z.namelist())
         fonts = [n for n in z.namelist() if n.lower().endswith((".ttf",".ttc",".otf",".woff",".woff2"))]
