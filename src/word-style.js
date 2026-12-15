@@ -77,6 +77,8 @@ const wordStyle=(()=>{
     align:attr(property('jc')),left:+attr(ind,'left')||0,indent:+attr(ind,'firstLine')||0,
     chars:attr(ind,'firstLineChars'),line:+attr(spacing,'line')||0,rule:attr(spacing,'lineRule')||'auto',
     before:+attr(spacing,'before')||0,after:+attr(spacing,'after')||0,
+    keepNext:enabled(property('keepNext')),keepLines:enabled(property('keepLines')),
+    widow:enabled(property('widowControl')),
     border:!!enabled(child(property('pBdr'),'bottom'))};
   };
  }
@@ -95,9 +97,10 @@ const wordStyle=(()=>{
   const groups=new Map();
   for(const p of paras){
    if(!p.prose)continue;
-   const {font,size,line,rule,indent,chars}=p.style;
+   const {font,size,line,rule,indent,chars,align,before,after,keepNext,keepLines,widow}=p.style;
    if(!font||!size)continue;
-   const style={font,size,line,rule,indent,chars},key=JSON.stringify(style);
+   const style={font,size,line,rule,indent,chars,align:align||'left',before,after,keepNext,keepLines,widow},
+    key=JSON.stringify(style);
    if(!groups.has(key))groups.set(key,{style,count:0,weight:0});
    const group=groups.get(key);
    group.count++;group.weight+=Math.min(p.text().length,120);
@@ -108,7 +111,9 @@ const wordStyle=(()=>{
  function description(s){
   const leading=s.line?(s.rule==='auto'?Number((s.line/240).toFixed(2))+' 倍行距':(s.rule==='atLeast'?'最小':'固定')+s.line/20+' 磅'):'继承行距';
   const ind=s.chars!==''?s.chars/100+' 字符':s.indent/20+' 磅';
-  return [fontName(s),s.size?s.size+' 磅':'继承字号',leading,'首行 '+ind].join(' · ');
+  const align=({left:'左对齐',right:'右对齐',center:'居中',both:'两端对齐',distribute:'分散对齐'})[s.align]||'继承对齐';
+  const spacing=(s.before||s.after)?'段前 '+(s.before/20)+' 磅 · 段后 '+(s.after/20)+' 磅':'无段前后间距';
+  return [fontName(s),s.size?s.size+' 磅':'继承字号',leading,'首行 '+ind,align,spacing].join(' · ');
  }
  // For user-selected formatting only. Insert properties in WordprocessingML order.
  function helpers(p){
@@ -150,11 +155,22 @@ const wordStyle=(()=>{
   if(style.line){
    const spacing=ensure(pp,'spacing','ind '+tail);
    set(spacing,'line',style.line);set(spacing,'lineRule',style.rule);
+   if(Number.isInteger(style.before)&&style.before>=0)set(spacing,'before',style.before);
+   if(Number.isInteger(style.after)&&style.after>=0)set(spacing,'after',style.after);
   }
   const ind=ensure(pp,'ind',tail);
   for(const k of ['firstLineChars','hanging','hangingChars'])ind.removeAttributeNS(ns,k);
   set(ind,'firstLine',style.indent);
   if(style.chars!=='')set(ind,'firstLineChars',style.chars);
+  if(style.align){
+   set(ensure(pp,'jc',tail),'val',style.align);
+  }
+  for(const [key,value] of [['keepNext',style.keepNext],['keepLines',style.keepLines],['widowControl',style.widow]]) {
+   if(typeof value!=='boolean')continue;
+   const old=child(pp,key);
+   if(value){if(!old)pp.insertBefore(p.ownerDocument.createElementNS(ns,(p.prefix?p.prefix+':':'')+key),pp.children[0]);}
+   else if(old)old.remove();
+  }
   for(const r of kids(p,'r')){
    if(!child(r,'t'))continue;
    const rp=ensure(r,'rPr','*');
