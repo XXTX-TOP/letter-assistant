@@ -34,6 +34,11 @@ module.exports=async function(page,browser,command){
   let rejected=false;
   try{await letterWordTemplates.prepare(new File([data('review')],'locked.docx'))}catch(_){rejected=true}
   check(rejected,'inventory-only objects must not be writable');
+  // The production footer has both a DrawingML page counter and its VML fallback.
+  const standard=await letterWordTemplates.prepare('工作联系函');
+  const live=await audit.inspect(standard.file);
+  check(live.sections[0].rows.some(r=>r.label==='默认页脚'&&r.value==='本节指定，PAGE × 1、NUMPAGES × 1'),
+   'native Word page counter and fallback '+JSON.stringify(live.sections[0].rows));
   const current=data('clean');
   const supported=Office.context.requirements.isSetSupported,host=Office.context.document;
   Office.context.requirements.isSetSupported=(k,v)=>['File','CompressedFile'].includes(k)?v==='1.1':supported(k,v);

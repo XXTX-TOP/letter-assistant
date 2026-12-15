@@ -127,7 +127,7 @@ function wordAuditView(root,{current,caption,save,waiting}={}){
   weight.append(hint('压缩包额外开销 '+bytes(size.overhead)+'。文件大小按实际压缩字节统计，未解压字体和图片。'));
   if(heavy?.key==='fonts')weight.append(hint('字库占用最多。可在导出时选精简嵌字，收件人需要补字时请先核对字体。'));
   if(heavy?.key==='media')weight.append(hint('媒体占用最多。请保留原图，另存发送副本后再调整图片。'));
-  const fonts=block('中文字体 · '+s.linked+' / '+s.embedRefs+' 个嵌入引用可定位');
+  const fonts=block('中文字体 · '+(s.embedRefs?s.linked+' / '+s.embedRefs+' 个嵌入引用可定位':'未见嵌入引用'));
   fonts.append(pairs([['东亚字体声明',s.configured],['主题引用',s.theme],['字体表条目',s.declared],['待核嵌入',s.unresolved]]));
   if(result.fonts.length)fonts.append(hint('文件指定　'+result.fonts.join('、')));
   if(result.themes.length)fonts.append(hint('主题候选　'+result.themes.join('、')));

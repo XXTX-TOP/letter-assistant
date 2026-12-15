@@ -68,6 +68,16 @@ module.exports=async function(page){
    check(value(broken,'首页页眉').includes('待核')&&value(broken,'默认页脚').includes('待核')&&
     value(broken,'偶数页页脚').includes('域待核')&&!value(broken,'偶数页页脚').includes('PAGE')&&
     value(broken,'奇偶页不同')==='关闭'&&broken.box.w===null&&broken.warnings.length&&!JSON.stringify(broken).includes('SECRET'),'invalid evidence');
+   const alternate=other=>{
+    const both='<w:fldSimple w:instr="PAGE"/><w:fldSimple w:instr="NUMPAGES"/>';
+    const mc='<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">'+
+     '<mc:Choice Requires="wps">'+both+'</mc:Choice><mc:Fallback>'+other+'</mc:Fallback></mc:AlternateContent>';
+    return inspect(main('<w:sectPr>'+ref('footer','default','ff')+'</w:sectPr>'),null,
+     ()=>xml('ftr',mc)).sections[0];
+   };
+   const same=alternate(field('begin')+code('PA')+code('GE')+field('end')+'<w:fldSimple w:instr="NUMPAGES"/>');
+   check(value(same,'默认页脚')==='本节指定，PAGE × 1、NUMPAGES × 1','equivalent alternatives count once');
+   check(value(alternate('<w:fldSimple w:instr="PAGE"/>'),'默认页脚').includes('域待核'),'inconsistent branches');
    const implicit=inspect(main('<w:p/>'),null,()=>null);
    check(implicit.sections.length===1&&implicit.sections[0].box.t===null&&!implicit.truncated,'implicit final section');
    const many=inspect(main(end('').repeat(100)),null,()=>null);

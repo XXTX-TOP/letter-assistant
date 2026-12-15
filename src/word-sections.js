@@ -55,7 +55,7 @@ const wordSections=(()=>{
   return entries;
  }
  // Only the command counts. Never interpret field results, switches or URLs.
- function fields(root,ns){
+ function fields(root,ns,depth=0){
   const count={PAGE:0,NUMPAGES:0,SECTIONPAGES:0},open=[];
   let uncertain=false;
   function add(raw){
@@ -68,7 +68,18 @@ const wordSections=(()=>{
    if(done){stack.pop();continue}
    const name=node.localName;
    if(node.namespaceURI===mc&&name==='AlternateContent'){
-    if(['fldSimple','fldChar','instrText'].some(k=>node.getElementsByTagNameNS(ns,k).length))uncertain=true;
+    // Word often writes identical page counters twice, once for DrawingML
+    // and once for legacy VML. Only count a command when every alternative,
+    // including the fallback, independently declares the same set of fields.
+    if(!['fldSimple','fldChar','instrText'].some(k=>node.getElementsByTagNameNS(ns,k).length))continue;
+    const branches=[...node.children];
+    if(depth>=6||open.length||branches.length<2||branches.length>16||
+      branches.some((child,i)=>child.namespaceURI!==mc||child.localName!==(i===branches.length-1?'Fallback':'Choice'))){
+     uncertain=true;continue;
+    }
+    const parsed=branches.map(child=>fields(child,ns,depth+1)),first=parsed[0];
+    if(parsed.some(p=>p.uncertain||p.summary!==first.summary)){uncertain=true;continue}
+    for(const key of Object.keys(count))count[key]+=first.count[key];
     continue;
    }
    if(node.namespaceURI===ns){
@@ -99,7 +110,7 @@ const wordSections=(()=>{
    if(node.children.length)stack.push(node.children[Symbol.iterator]());
   }
   const found=Object.entries(count).filter(([,n])=>n).map(([key,n])=>key+' × '+n);
-  return {summary:found.join('、')||'未检出页码域',uncertain:uncertain||open.length>0};
+  return {count,summary:found.join('、')||'未检出页码域',uncertain:uncertain||open.length>0};
  }
  function inspect(doc,settings,resolve){
   const root=doc?.documentElement,ns=root?.namespaceURI;
