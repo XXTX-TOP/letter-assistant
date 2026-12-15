@@ -384,26 +384,17 @@ function makeSheetFields({input,changedDoc,choose}){
   if(def.interview)interviewActions();
   if(def.columns)tableRows();
   if(def.photo)pictures();
-  if(!def.id)$('wfCopy').onclick=async()=>{
-   const current=def,area=$('wfCopied'),panel=$('wfChat');
+  if(!def.id)$('wfCopy').onclick=()=>{
+   const d=projectUI.get(),data=d.sheet;
    if(def.resident){
-    const {problems}=api.issues(def,q);
+    const {problems}=api.issues(def,data);
     if(problems.length)return notify(problems[0]);
-    const msg=api.resident.message(def.kind,q);
     $('report').textContent='';
-    if(!documentCheck.inspect({kind:def.kind,sheet:q},null,true))return;
-    area.value=msg;
-   }else area.value=api.ticketText(q).map(x=>x[1]).join('\n');
-   const wasOpen=panel?.open;
-   if(panel)panel.open=true;area.hidden=false;area.select();
-   try{
-    const copied=filing.message(area.value,projectUI.get());
-    if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(area.value);
-    else if(!document.execCommand('copy'))throw Error();
-    copied();if(!area.isConnected)return;
-    if(panel)panel.open=wasOpen;else area.hidden=true;
-    notify(current.resident?q.photos?.length?'已复制文字，请另附现场照片。':'通知文字已复制，未发送。':'已复制工作报事单。');
-   }catch(_){notify('文字已选中，可按复制快捷键。')}
+    if(!documentCheck.inspect(d,null,true))return;
+   }
+   const text=def.resident?api.resident.message(d.kind,data):api.ticketText(data).map(x=>x[1]).join('\n');
+   const success=def.resident?data.photos?.length?'已复制文字，未发送。请另附现场照片。':'通知文字已复制，未发送。':'已复制工作报事单，未发送。';
+   return filing.copyMessage(text,d,$('wfCopied'),success);
   };
   for(const [id,key]of [['wfLogo','branding'],['wfEmbed','embed']])if($(id)){
    $(id).checked=d[key];$(id).onchange=()=>{input(key).checked=$(id).checked;changedDoc('')};

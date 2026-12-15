@@ -5,7 +5,7 @@ const filing=(()=>{
  const rules=dispatchRules,{ensure,local}=rules;
  const schema=1,dbName='bfwy.outputs',stores=['rows','log','payload'];
  const uuid=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
- const waiting=new Map(),failures=new Map();
+ const waiting=new Map(),failures=new Map(),copying=new Set();
  let connection,sequence=0,serial=Promise.resolve(),session=null,activePDF=null;
  const supported=()=>!!(window.indexedDB&&window.crypto?.subtle);
  function db(){
@@ -225,7 +225,52 @@ const filing=(()=>{
   const title=(d.title||d.kind||'群消息').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,68);
   const p=prepare(d,m,title+'.txt','文字');
   const blob=new Blob([text],{type:'text/plain;charset=utf-8'});
-  return ()=>commit(p,blob,'copied');
+  let receipt;
+  return ()=>receipt||(receipt=commit(p,blob,'copied'));
+ }
+ // Freeze the text and draft before the clipboard prompt. A late success
+ // belongs to the original draft. Never select or replace a newer draft.
+ async function copyMessage(text,d,area,success){
+  const stamp=projectUI.stamp;
+  if(!area.isConnected||projectUI.kind!==d.kind||copying.has(stamp))return false;
+  if(!text.trim()){notify('请先填写要复制的文字。');return false}
+  if(area.readOnly)area.value=text;
+  const current=()=>area.isConnected&&stamp===projectUI.stamp&&area.value===text;
+  if(!current())return false;
+  const panel=area.closest('details');
+  function select(){
+   if(panel)panel.open=true;
+   area.hidden=false;area.focus();area.select();
+  }
+  let record;
+  try{record=message(text,d)}
+  catch(_){select();notify('无法准备存档，文字已选中，请手动复制。');return false}
+  copying.add(stamp);
+  try{
+   let ok=false;
+   try{
+    if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);ok=true}
+   }catch(_){}
+   if(!ok){
+    if(!current())return false;
+    const open=panel?.open;
+    select();
+    try{
+     ok=current()&&document.activeElement===area&&area.selectionStart===0&&area.selectionEnd===text.length&&document.execCommand('copy')===true;
+    }catch(_){}
+    if(!ok){
+     if(current())notify('文字已选中，请用系统快捷键复制。未自动存档。');
+     return false;
+    }
+    if(panel&&current())panel.open=open;
+   }
+   record();
+   if(current()){
+    if(!panel&&area.readOnly)area.hidden=true;
+    notify(success);
+   }
+   return true;
+  }finally{copying.delete(stamp)}
  }
  function beginPDF(d,m){
   const name=(m.subject||d.kind||'文稿').slice(0,70).replace(/[\\/:*?"<>|\x00-\x1f]/g,'-')+'.pdf';
@@ -276,9 +321,9 @@ const filing=(()=>{
   ensure(rules.str(meta.kind)&&rules.str(meta.title),'请填写文种和标题。');
   return commit({meta:clean,name:'',output:'历史补录',family:uuid()},null,'manual');
  }
- return {summary,history,read,checked,digest,photoDigest,draft,prepare,reset,resume,capture,saved,message,beginPDF,pdfData,receivePDF,finishPDF,manual,append,
+ return {summary,history,read,checked,digest,photoDigest,draft,prepare,reset,resume,capture,saved,message,copyMessage,beginPDF,pdfData,receivePDF,finishPDF,manual,append,
    transaction,snapshot,unpack,url,dbName,stores,updateSignal,failures,retry:id=>queue(failures.get(id)),flush:()=>serial,
    get printing(){return !!activePDF},
    get printChanged(){return !!activePDF&&(activePDF.version!==revision||activePDF.stamp!==projectUI.stamp)},
-   get pending(){return waiting.size},get database(){return connection}};
+   get pending(){return waiting.size+copying.size},get database(){return connection}};
 })();

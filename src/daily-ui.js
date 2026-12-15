@@ -495,23 +495,12 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   const fields=root.querySelectorAll('[data-daily]'),n=Array.from(fields).filter(el=>!el.value.trim()&&!['area','progress',...api.salesInput,'urgentFull'].includes(el.dataset.daily)&&!el.closest('#dailyFirms')).length;
   summary.textContent=(n?'还有 '+n+' 个空格，导出后可继续填写。':'各栏已填。')+(notes.length?'\n'+message:'');
  }
- async function copy(){
-  let value,copied;
+ function copy(){
   try{
    const {d}=projectDocs.prepare(getDocument());$('report').textContent='';
    if(!documentCheck.inspect(d,null,true))return;
-   value=api.plain(d.daily);copied=filing.message(value,d);
-  }catch(e){return notify(e.message)}
-  const box=$('dailyText');
-  try{
-   await navigator.clipboard.writeText(value);
-  }catch(_){
-   if(!box.isConnected)return;
-   box.value=value;box.hidden=false;box.focus();box.select();
-   try{if(!document.execCommand('copy'))throw Error();box.hidden=true}
-   catch(_){return notify('日报文字已选中，请按系统的复制快捷键。')}
-  }
-  copied();notify('已复制日报正文，可粘贴到微信或其他文档。');
+   return filing.copyMessage(api.plain(d.daily),d,$('dailyText'),'已复制日报正文，未发送。');
+  }catch(e){notify(e.message)}
  }
  return {get:()=>q,write,update};
 }

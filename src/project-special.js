@@ -100,14 +100,9 @@ function makeProjectSections({form,visible,input,changedDoc,choose,getDocument,k
   for(const [el,next] of updates)el.value=next;
   changedDoc('docBody');notify('已追加，请核对现场情况，并按实际填写时限。');
  };
- $('rectCopy').onclick=async()=>{
-  const s=message.value.trim();if(!s)return notify('请先填写沟通内容。');
-  try{
-   const copied=filing.message(s,getDocument());
-   if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(s);
-   else{message.select();if(!document.execCommand('copy'))throw Error()}
-   copied();notify('已复制沟通话术，未发送。');
-  }catch(_){message.select();notify('已选中文字，请使用复制快捷键。')}
+ $('rectCopy').onclick=()=>{
+  if(!isRect()||!message.value.trim())return notify('请先填写沟通内容。');
+  return filing.copyMessage(message.value,getDocument(),message,'已复制沟通话术，未发送。');
  };
  $('rectWhole').onchange=()=>{
   if($('rectWhole').checked&&rectification.extra.some(k=>rinput(k).value.trim())){

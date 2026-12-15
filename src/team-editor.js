@@ -65,18 +65,16 @@ function makeTeamEditor({changedDoc,get,openDraft}){
    if(matched)d.title='____月____日｜'+matched[1];
    openDraft(d);
   },'teamAnother');
-  button(toolbar,'复制群消息',async()=>{
-   let text;
+  const area=document.createElement('textarea');
+  area.id='teamText';area.readOnly=true;area.hidden=true;area.setAttribute('aria-label','分工或日报群消息');
+  toolbar.after(area);parts.oninput=()=>{area.hidden=true};
+  button(toolbar,'复制群消息',()=>{
    try{
     const {d}=projectDocs.prepare(get());
     if(!documentCheck.inspect(d,null,true))return;
-    text=[d.title,d.body.split('\n').join(plan?'\n\n':'\n'),d.closing,d.issuer,d.dept,d.showDate?projectDocs.cnDate(d.date):''].filter(Boolean).join('\n\n');
-    const copied=filing.message(text,d);
-    await navigator.clipboard.writeText(text);copied();notify('文字已复制，还需自行发送。');
-   }catch(e){
-    if(!text)return notify(e.message);
-    const t=document.createElement('textarea');t.value=text;t.readOnly=true;toolbar.after(t);t.select();notify('文字已选中，请用系统快捷键复制。');
-   }
+    const text=[d.title,d.body.split('\n').join(plan?'\n\n':'\n'),d.closing,d.issuer,d.dept,d.showDate?projectDocs.cnDate(d.date):''].filter(Boolean).join('\n\n');
+    return filing.copyMessage(text,d,area,'群消息文字已复制，未发送。');
+   }catch(e){notify(e.message)}
   },'teamCopy');
   const info=document.createElement('output');info.id='teamStatus';info.className='hint';parts.append(info);count();
   q.rows.forEach((v,i)=>{
