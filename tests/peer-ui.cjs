@@ -29,6 +29,16 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   });
   const deliver=e=>p.evaluate(data=>letterPeers.receive(data?JSON.stringify(data):''),e);
   const call=cmd=>p.evaluate(c=>out.filter(e=>e.cmd===c),cmd);
+  // Observe clicks *after* the room guard, without opening a picker or
+  // generating an actual file. Local draft saving must remain reachable.
+  const permitted=(...ids)=>p.evaluate(keys=>{
+   const passed=[];
+   const probe=e=>{passed.push(e.target.id);e.preventDefault();e.stopImmediatePropagation()};
+   document.addEventListener('click',probe,true);
+   try{for(const key of keys)$(key).click()}finally{document.removeEventListener('click',probe,true)}
+   return passed;
+  },ids);
+  const outputs=['save','export','printPdf','blankForm'];
   await p.goto(pathToFileURL(path.resolve('dist/macos/LetterAssistant.html')).href);
   assert.deepEqual(await call('host'),[]);
   await p.click('#peerButton');
@@ -41,10 +51,37 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   assert.equal(await p.getAttribute('#peerButton','aria-expanded'),'false');
   assert(await p.isHidden('#peerPanel'));
   assert(await p.evaluate(()=>document.activeElement===$('peerButton')));
-  await p.click('#peerButton');await p.fill('#peerName','示例甲');await p.click('#peerHost');
+  await p.fill('#subject','共享前的合成稿');
+  await p.click('#peerButton');await p.fill('#peerName','示例甲');
+  await p.evaluate(()=>{
+   const keep=draftShelf.keep,consent=window.confirm;
+   draftShelf.keep=()=>false;window.confirm=s=>!s.includes('未能在');
+   try{$('peerHost').click()}finally{draftShelf.keep=keep;window.confirm=consent}
+  });
+  assert.deepEqual(await call('host'),[]);
+  // Cancelling while a pinned backup is pending must not start a helper
+  // or send a stop command to a channel that was never opened.
+  await p.evaluate(async()=>{
+   const {large,save}=photoDrafts;
+   let done;
+   photoDrafts.large=()=>true;
+   photoDrafts.save=()=>new Promise(resolve=>{done=resolve});
+   try{
+    $('peerHost').click();$('peerLeave').click();
+    done(true);await Promise.resolve();
+   }finally{Object.assign(photoDrafts,{large,save})}
+  });
+  assert.deepEqual(await call('host'),[]);
+  assert.deepEqual(await call('stop'),[]);
+  await p.click('#peerHost');
   const host=(await call('host'))[0];
   assert.equal(host.draft.version,1);assert.equal(host.draft.blocks.length,0);
+  assert.equal(await p.evaluate(()=>JSON.parse(JSON.parse(localStorage.getItem('bfwy.draft.recent.1'))[0].raw).subject),'共享前的合成稿');
   await deliver(st);await p.waitForSelector('#peerBar');
+  assert.deepEqual(await permitted('fresh','open','importWord','shelfButton',...outputs),outputs);
+  await deliver({event:'change',entry:{actor:other,own:false,changes:[{name:'主题',before:'甲',after:'乙'}]}});
+  await p.waitForFunction(()=>$('peerBar').textContent.includes('BBBBBBBB 修改了主题'));
+  assert.equal(await p.locator('#peerBar b').count(),0);
   assert.equal(await p.locator('.peerRow span b').count(),0);
   await p.evaluate(()=>{
    const el=document.getElementById('body');el.focus();
@@ -70,6 +107,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   await p.evaluate(()=>projectUI.choose('对外通知'));
   assert.equal(await p.evaluate(()=>projectUI.kind),'工作联系函');
   await deliver({...st,serial:1,conflicts:[{field:'数量',local:'12',remote:'21'}],choiceKey:'proof'});
+  assert.deepEqual(await permitted(...outputs),['save']);
   await p.getByRole('button',{name:'保留我的'}).click();
   assert.deepEqual((await call('resolve'))[0],{cmd:'resolve',key:'proof',choice:'local'});
   await deliver({...st,serial:1,conflicts:[{field:'数量',local:'12',remote:'21'},{field:'日期',local:'9日',remote:'8日'}],choiceKey:'mixed'});
@@ -91,7 +129,20 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   assert.equal(await p.evaluate(()=>projectUI.kind),sample.kind);
   await deliver({event:'draft',serial:0,draft:{...base,daily:{...base.daily,closed:'1000'}},seen:'newer'});
   assert.equal(await p.evaluate(()=>projectDocs.normalize(projectUI.get()).daily.open),'11331');
+  await deliver({...st,mode:'guest',phase:'connecting',self:other});
+  assert.deepEqual(await permitted(...outputs),['save']);
+  await deliver({...st,mode:'guest',phase:'offline',self:other});
+  assert.deepEqual(await permitted('dailyReadLedger','dailyNext','dailyContinue','dailyRoll',...outputs),['save']);
+  // Leave inside the input task, before either the bridge or autosave debounce.
+  assert.deepEqual(await p.evaluate(()=>{
+   const el=document.querySelector('#dailyFields [data-daily="closed"]');
+   el.value='1002';el.dispatchEvent(new InputEvent('input',{bubbles:true}));
+   const status=letterPeers.summary();$('peerLeave').click();
+   const local=JSON.parse(localStorage.getItem('bfwy.project.document.1.'+projectUI.kind));
+   return [status,local.daily.closed,local.daily.open];
+  }),['已离线，本机修改未同步','1002','11329']);
   await deliver(null);
+  assert.deepEqual(await permitted('fresh','open','importWord',...outputs),['fresh','open','importWord',...outputs]);
   // One shared original in two slots. No image data in any text change;
   // guest must not ACK or replace the current view until verification.
   await p.evaluate(()=>{
@@ -122,11 +173,19 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   await deliver({event:'draft',serial:0,draft:first.draft,seen:'photo'});
   assert.equal((await call('seen')).length,0);
   assert.equal((await call('fetch')).length,1);
+  assert.deepEqual(await permitted(...outputs),['save']);
+  await deliver({event:'draft',serial:0,draft:host.draft,seen:'unexpected'});
+  assert.equal((await call('seen')).length,0);
+  assert.equal(await p.inputValue('#subject'),'');
   assert.equal(await p.locator('#materials .item').count(),0);
-  await deliver({...connected,phase:'offline'});await deliver(connected);
+  await deliver({...connected,phase:'offline'});
+  await p.getByRole('button',{name:'刷新网络'}).click();
+  assert.equal((await call('refresh')).length,1);
+  await deliver(connected);
   assert.deepEqual((await call('fetch'))[0],(await call('fetch'))[1]);
   await deliver({...pieces[0],event:'chunk'});
   await p.waitForFunction(()=>out.some(e=>e.cmd==='seen'));
+  assert.deepEqual(await permitted(...outputs),outputs);
   assert.equal(await p.locator('#materials .thumb').count(),2);
   assert.equal(await p.evaluate(()=>blocks[0].pics[0]===blocks[0].pics[1]),true);
   await p.evaluate(()=>{
@@ -138,7 +197,11 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   assert(!JSON.stringify(photoEdit).includes('base64'));
   assert.equal(photoEdit.draft.blocks[0].advice,'后续修改');
   assert.equal((await call('attach')).length,0);
-  await deliver(null);
+  assert.equal(await p.evaluate(()=>{
+   const el=$('body');el.value='通道关闭前的最后输入';el.dispatchEvent(new InputEvent('input',{bubbles:true}));
+   letterPeers.receive('');
+   return JSON.parse(localStorage.getItem('bfwy.letter.draft.1')).body;
+  }),'通道关闭前的最后输入');
   await p.evaluate(()=>{restore({});window.out=[]});await p.click('#peerBrowse');
   await deliver(connected);
   await deliver({event:'draft',serial:0,draft:first.draft,seen:'bad'});
@@ -147,6 +210,6 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   assert.equal((await call('seen')).length,0);
   assert.equal(await p.locator('#materials .item').count(),0);
   await deliver(null);
-  assert.deepEqual(errors,[]);console.log('Editor: IME composition, caret, no echo, stale edits, conflicts, history, invitation, room switch and derived daily totals passed.');
+  assert.deepEqual(errors,[]);console.log('Editor: pre-share backup, IME, caret, no echo, stale edits, conflicts, author, history, invitation, offline drafts, guarded outputs, verified photos and daily totals passed.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

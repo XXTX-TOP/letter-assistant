@@ -36,30 +36,56 @@ window.letterPeers=(()=>{
  const refresh=action('刷新网络',()=>send({cmd:'refresh'}),'link');
  const leave=action('结束共享',()=>stop(false),'peerDanger');leave.id='peerLeave';
  foot.append(refresh,leave);foot.hidden=true;
- let media=null,transferLabel='',preparing=false;
+ let media=null,transferLabel='',preparing=false,launched=false;
  let current=null,joined=false,starting=false,closing=false,applying=false,ime=false,serial=0,seen='',template='';
  let pendingEdit=false,sendTimer,focusTimer,lastField='',deferred=null,showTimer,showHistory=false,historyTimer,entries=[];
  let drawing=0,lastSummary='',lastView='',latest='',invalid='';
  const stream=peer.editStream();
  const documentNow=()=>projectUI.active?projectUI.get():getDraft();
  const running=()=>!!current||starting||closing;
- const printing=()=>filing.printing||!!pdfPosition||document.body.classList.contains('preparingPrint')||$('export').disabled||$('printPdf').disabled;
- const unsettled=()=>preparing||media?.busy||ime||pendingEdit||current?.dirty||current?.conflicts.length||serial>(current?.serial||0)||deferred;
- const summary=()=>closing?'正在退出协作':transferLabel?transferLabel:starting?'正在连接':current?(invalid?'请检查填写内容':pendingEdit?'正在同步':peer.status(current)):'';
+ const printing=()=>filing.printing||!!pdfPosition||document.body.classList.contains('preparingPrint')||$('export').disabled||$('printPdf').disabled||$('blankForm').disabled;
+ const disconnected=()=>current?.phase==='offline'||current?.phase==='ended'||
+  joined&&current?.mode==='guest'&&['connecting','waiting'].includes(current.phase);
+ const unsent=()=>pendingEdit||serial>(current?.serial||0);
+ const unsettled=()=>preparing||media?.busy||ime||unsent()||current?.dirty||current?.conflicts.length||deferred;
+ function summary(){
+  if(closing)return '正在退出协作';
+  if(transferLabel)return transferLabel;
+  if(starting)return '正在连接';
+  if(!current)return '';
+  if(disconnected())return peer.status(unsent()?{...current,dirty:true}:current);
+  return invalid?'请检查填写内容':unsent()?'正在同步':peer.status(current);
+ }
  function trouble(t){
   messages.textContent=t;messages.hidden=!t;
   if(t&&panel.hidden)notify(t);
  }
+ // End of a room can precede the editor's debounced autosave, even when
+ // the helper has already shut down. Keep the visible draft in its own slot.
+ function saveLocal(){
+  if(!joined)return;
+  try{
+   if(projectUI.active){if(projectUI.flush()||photoDrafts.busy)return}
+   else{remember();if(savedRevision===revision||photoDrafts.busy)return}
+  }catch{}
+  trouble('本机暂存失败，请用“保存草稿”另存当前内容。');
+ }
  function reset(){
+  saveLocal();
   clearTimeout(sendTimer);clearTimeout(showTimer);clearTimeout(historyTimer);historyTimer=0;clearTimeout(focusTimer);
-  media?.close();media=null;transferLabel='';preparing=false;
+  media?.close();media=null;transferLabel='';preparing=launched=false;
   current=deferred=null;pendingEdit=joined=closing=starting=showHistory=false;
   stream.reset();serial=0;latest=template=lastView=invalid=seen=lastField='';entries=[];redraw();
  }
- const post=data=>Promise.resolve(bridge.postMessage(JSON.stringify(data)));
+ function post(data){
+  const result=bridge.postMessage(JSON.stringify(data));
+  if(data.cmd==='host'||data.cmd==='browse')launched=true;
+  return Promise.resolve(result);
+ }
  function send(data){
+  const owner=media;
   try{
-   post(data).catch(e=>failed(e,data.cmd));
+   post(data).catch(e=>{if(owner===media)failed(e,data.cmd)});
   }catch(e){failed(e,data.cmd)}
  }
  function failed(e,cmd){
@@ -68,8 +94,9 @@ window.letterPeers=(()=>{
   if(cmd==='host'||cmd==='browse'||cmd==='stop')reset();
   else stop(true);
  }
- function start(cmd){
+ async function start(cmd){
   if(running()||document.body.classList.contains('reading')||!ready()||printing())return;
+  if(wordSession.busy)return trouble('正在处理原稿，请完成后再开始协作。');
   const name=person.value.trim();if(!name){person.focus();return trouble('请填写本次协作使用的显示名。')}
   try{
    const draft=cmd==='host'?peer.check(documentNow(),true):undefined;
@@ -85,11 +112,19 @@ window.letterPeers=(()=>{
    try{localStorage.setItem(nameKey,name)}catch{}
    starting=true;trouble('');redraw();
    const command={cmd,name,media:true};
-   if(draft)media.host(command,draft).catch(err=>{
+   if(!draft)return send(command);
+   // A host stays in the same editor and bypasses the normal replacement
+   // backup. Pin large originals before the first shared edit can replace them.
+   let saved=false;
+   try{
+    saved=photoDrafts.large(draft)?await photoDrafts.save(draft,draftShelf.title(draft),true):draftShelf.keep(draft,'共享前');
+   }catch{}
+   if(media!==attached||closing)return;
+   if(!saved&&!confirm('未能在“最近草稿”保留共享前的版本。建议取消并先另存草稿。仍要共享吗？'))return reset();
+   try{await attached.host(command,draft)}catch(err){
     if(media!==attached||closing)return;
     trouble(err.message||'共享准备失败，文稿保留在本机。');stop(true);
-   });
-   else send(command);
+   }
   }catch(e){if(starting)reset();trouble(e.message||'请检查草稿中的内容和格式。')}
  }
  function stop(force){
@@ -98,7 +133,9 @@ window.letterPeers=(()=>{
    if(!confirm(unsettled()?'还有未同步的修改或冲突。退出会保留当前本机内容，其他人可能看不到这些修改。继续退出吗？':
       current?.mode==='host'?'结束所有人的共享？本次修改记录将关闭，各自保留本机草稿。':'退出协作并保留本机草稿？本次修改记录将关闭。'))return;
   }
-  media?.close();closing=true;redraw();send({cmd:'stop'});
+  // Cancelling a backup or local image digest has no child process to stop.
+  if(!launched)return reset();
+  saveLocal();media?.close();closing=true;redraw();send({cmd:'stop'});
  }
  function guard(message='协作期间请先保存本机草稿，再结束协作并切换文稿。'){
   if(applying||!running())return false;
@@ -144,15 +181,15 @@ window.letterPeers=(()=>{
   if(caption){
    const str=(s?.room&&s.mode!=='browse'?'房间 '+s.room+'　·　':'')+caption+(latest?'　｜　'+latest:'');
    if(bar.textContent!==str)bar.textContent=str;
-   bar.title=str;bar.classList.toggle('warning',!!(s?.conflicts.length||invalid||s?.pending.length||s?.phase==='offline'));
+   bar.title=str;bar.classList.toggle('warning',!!(s?.conflicts.length||invalid||s?.pending.length||disconnected()));
   }
   if(panel.hidden)return;
-  setup.hidden=running();foot.hidden=!running();refresh.disabled=closing||starting||!!transferLabel;leave.disabled=closing;
+  setup.hidden=running();foot.hidden=!running();refresh.disabled=closing||starting||!!transferLabel&&!disconnected();leave.disabled=closing;
   if(!s){leave.textContent='取消';room.replaceChildren();activity.replaceChildren();title.textContent=caption||'同网协作';return}
   title.textContent=s.mode==='browse'?'附近的邀请':s.mode==='host'?'我发起的共享':'已选文稿';
   leave.textContent=s.mode==='host'?'结束共享':s.mode==='browse'?'停止查找':'退出协作';
   // Preserve keyboard focus and scrolling during routine transfer counters.
-  const key=JSON.stringify([s.mode,s.phase,s.room,s.pending,s.people,s.rooms,s.choiceKey,showHistory,joined]);
+  const key=JSON.stringify([s.mode,s.phase,s.room,s.pending,s.people,s.rooms,s.choiceKey,s.dirty,showHistory,joined]);
   if(lastView===key){$('peerStats').textContent=peer.description(s);return}
   lastView=key;
   const nodes=[],stats=note(peer.description(s));stats.id='peerStats';
@@ -171,14 +208,15 @@ window.letterPeers=(()=>{
     nodes.push(action('加入房间 '+r.code,()=>{trouble('');send({cmd:'join',key:r.key})},'peerJoin'));
    }
   }else{
-   if(s.phase==='offline'||s.phase==='ended'||!joined)nodes.push(note(peer.status(s)));
+   if(disconnected()||!joined)nodes.push(note(peer.status(s)));
+   if(disconnected()&&joined)nodes.push(note('请用“保存草稿”另存当前内容。'+(s.phase==='ended'?'退出协作后可继续单机编辑。':'重连后再核对同步结果。')));
    if(s.conflicts.length){
-    nodes.push(note('请逐项选择要保留的内容。全部核对后，未同步的修改将一起提交。'));
+    nodes.push(note('请逐项选择要保留的内容。'+(disconnected()?'当前未连接，选择只在本机生效。':'全部核对后，未同步的修改将一起提交。')));
     s.conflicts.forEach((c,i)=>{
      const box=element('div','','peerVerify');
      box.append(element('b',(i+1)+' / '+s.conflicts.length+'　'+c.field),note('我的内容　'+c.local),note('对方内容　'+c.remote));
      const resolve=choice=>{
-      if(pendingEdit||ime||deferred||s.serial!==serial||current?.choiceKey!==s.choiceKey)return trouble('请等本机输入同步后核对。');
+      if(closing||pendingEdit||ime||deferred||current?.serial!==serial||current?.choiceKey!==s.choiceKey)return trouble('请等本机输入同步后核对。');
       if(confirm('将“'+c.field+'”采用'+(choice==='local'?'本机':'对方')+'内容？'))send(peer.decision(s,i,choice));
      };
      box.append(action('保留我的',()=>resolve('local')),action('采用对方的',()=>resolve('remote')));
@@ -217,7 +255,7 @@ window.letterPeers=(()=>{
    for(const c of e.changes)row.append(element('p',peer.compact(c)));
    if(e.count>e.changes.length)row.append(note('另有 '+(e.count-e.changes.length)+' 处修改'));
    if(e.own)row.append(action('恢复这次修改前的内容',()=>{
-    if(unsettled())return trouble('请先等同步完成并处理冲突。');
+    if(closing||disconnected()||unsettled())return trouble('请先等连接和同步完成并处理冲突。');
     if(confirm('将这次修改恢复到修改前的内容，并同步给所有参与者？'))send({cmd:'restore',key:e.token});
    },'link'));
    list.push(row);
@@ -249,6 +287,10 @@ window.letterPeers=(()=>{
  function accept(d){
   if(!ready(true)||!confirm('打开对方共享的“'+(d.kind||'工作联系函')+'”并在本机暂存？当前文稿不会发送。可取消并先保存本机草稿。'))return false;
   if(d.format===projectDocs.format)return projectUI.choose(d.kind,d);
+  // A startup in another document leaves the letter's large working slot
+  // unloaded. The hidden form cannot stand in for that older photo draft.
+  if(projectUI.active&&!revision&&photoDrafts.active('工作联系函')&&
+     !confirm('本机还有一份尚未打开的带图联系函。新的带图暂存会替换它。需要保留请先取消，从“最近草稿”另存旧稿。仍要打开共享文稿吗？'))return false;
   if(!draftShelf.before(getDraft(),d)||!projectUI.choose('工作联系函'))return false;
   restore(d);revision++;remember();return true;
  }
@@ -302,6 +344,7 @@ window.letterPeers=(()=>{
    const e=JSON.parse(line);
    if(e.event==='chunk'){media.chunk(e);return}
    if(e.event==='draft'){
+    if(e.serial!==serial||media.busy)return;
     if(!joined&&!preparing&&media.receive(e))return;
     receiveDraft(e);return;
    }
@@ -319,7 +362,7 @@ window.letterPeers=(()=>{
     redraw();
    }else if(e.event==='change'){
     const item=e.entry,c=item.changes[0];
-    if(!item.own&&c)latest=item.actor.name+' 修改了'+c.name;
+    if(!item.own&&c)latest=peer.name(item.actor)+' 修改了'+c.name;
     redraw();
     if(showHistory&&!panel.hidden&&!historyTimer)historyTimer=setTimeout(()=>{historyTimer=0;askHistory()},200);
    }else if(e.event==='history'){entries=e.entries;drawHistory()}
@@ -360,9 +403,12 @@ window.letterPeers=(()=>{
    notify('协作中照片与点位已锁定。可以修改说明和整改要求，结束协作后可调整照片。');
   }else if(b.matches('#dailyReadLedger')){
    notify('请先结束协作，再从完整问题台账汇总。协作中仍可逐项填写。');
-  }else if(b.matches('#export,#printPdf,#blankForm')&&(joined||preparing)&&unsettled()){
-   notify('请等待同步完成或先处理冲突。仍可保存本机草稿。');
-  }else if(!b.matches('#fresh,#open,#importWord,#shelfButton,#filingButton,#dailyNext,#dailyRoll,#wfFresh,#anotherRequest')||!guard())return;
+  }else if(b.matches('#export,#printPdf,#blankForm')){
+   if(!joined&&(current?.mode==='guest'||media?.busy||deferred))notify('共享文稿尚未打开，请等待接收和核验完成。当前显示的仍是本机文稿。');
+   else if(joined&&disconnected())notify('协作已断开。请先重连核对，或退出协作后导出本机文稿。');
+   else if((joined||preparing)&&(closing||unsettled()))notify('请等待同步完成或先处理冲突。仍可保存本机草稿。');
+   else return;
+  }else if(!b.matches('#fresh,#open,#importWord,#shelfButton,#filingButton,#dailyNext,#dailyContinue,#dailyRoll,#wfFresh,#anotherRequest,#nextIssue,#teamAnother,#teamToReport')||!guard())return;
   e.preventDefault();e.stopImmediatePropagation();
  },true);
  return {changed,guard,receive,summary};

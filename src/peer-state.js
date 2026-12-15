@@ -11,17 +11,20 @@ const peerPresentation=(()=>{
  const member=(p,self)=>name(p)+(p.id===self?'（我）':'')+(p.host?' · 发起人':'')+(p.field?' · 正在填写'+p.field:'');
  const status=s=>{
   if(!s)return '同网协作';
-  if(s.conflicts.length)return '有 '+s.conflicts.length+' 处冲突';
+  const conflict=s.conflicts.length?'有 '+s.conflicts.length+' 处冲突':'';
+  if(s.phase==='ended'||s.phase==='offline'){
+   const state=s.phase==='ended'?'共享已结束':'已离线';
+   return state+(conflict?'，'+conflict:s.dirty?'，本机修改未同步':'');
+  }
+  if(conflict)return conflict;
   if(s.pending.length)return '等待双方核对';
-  if(s.phase==='ended')return '共享已结束';
-  if(s.phase==='offline')return '已离线，保留本机修改';
   if(s.phase==='connecting')return '正在连接';
   if(s.phase==='waiting')return '等待对方确认';
   if(s.phase==='browse')return '查找同网邀请';
   if(s.dirty)return '正在同步';
   if(s.people.length===1)return '已共享 · 等待加入';
   const busy=s.people.find(p=>p.id!==s.self.id&&p.field);
-  return busy?busy.name+' · '+busy.field:s.people.length+' 人在线';
+  return busy?name(busy)+' · '+busy.field:s.people.length+' 人在线';
  };
  const compact=({before,after,name})=>name+'　'+before+' → '+after;
  function decision(s,index,choice){

@@ -17,6 +17,14 @@ fs.writeFileSync(path.join(process.env.RUNNER_TEMP,'peer-templates.json'),JSON.s
 // The same ES module is embedded in the standalone Win32 and macOS editors.
 // Replay real serialized UI messages through the Go helper on every runner.
 const peer=require('../src/peer-state.js'),assert=require('node:assert/strict');
+{
+ const self={id:'a'.repeat(64),name:'合成甲'},other={id:'b'.repeat(64),name:'合成甲',field:'正文'};
+ const s={self,people:[self,other],phase:'online',pending:[],conflicts:[]};
+ assert.equal(peer.status(s),'合成甲 · BBBBBBBB · 正文');
+ assert.equal(peer.status({...s,phase:'offline',dirty:true}),'已离线，本机修改未同步');
+ assert.equal(peer.status({...s,phase:'offline',conflicts:[{}]}),'已离线，有 1 处冲突');
+ assert.equal(peer.status({...s,phase:'ended',conflicts:[{},{}]}),'共享已结束，有 2 处冲突');
+}
 const stream=peer.editStream();
 const d={format:'project-document/v1',kind:'报告',body:'合成点位待复验。\n'.repeat(3250)+'🌿旧记录',
  title:'模拟月报',date:'2026-12-03',rows:[['甲','初始'],['乙','待复核']],meta:{contact:'示例',calendar:'',note:null}};
