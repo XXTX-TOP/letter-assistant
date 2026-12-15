@@ -9,7 +9,7 @@ enum Action {
     NEW_DOC=101,OPEN_DOC,SAVE_DOC,WORD_DOC,PDF_DOC,ARCHIVE,ABOUT,EXIT_APP,CHOOSER,APPEND_ROW,
     EMBED,BOLD_MARK,LINE_MARK,RED_MARK,CLEAR_MARK,CHECK_DOC,ZOOM_OUT,ZOOM_IN,ZOOM_FIT,
     PRINT_VIEW,OPEN_HISTORY,COLLABORATE,RECENT_DOC,UNDO_EDIT,PASTE_EDIT,CUT_EDIT,COPY_EDIT,SELECT_ALL,SAVE_TEMPLATE,
-    SHOW_LOG,FONT_GUIDE,DISMISS_NOTE,NOTICE_SETUP,
+    SHOW_LOG,FONT_GUIDE,DISMISS_NOTE,NOTICE_SETUP,OPEN_STAGING,
     FORM_PANEL=201,PREVIEW,BRAND,FORM_INFO,PROOF,STATUS,AUTHOR,NOTE_TEXT,FIELD_START=1000
 };
 constexpr UINT_PTR LAYOUT_TIMER=71,DRAFT_TIMER=72;
@@ -64,7 +64,7 @@ class Workspace {
         };
         group(L"文件(&F)",{{NEW_DOC,L"新建当前文种\tCtrl+N"},{OPEN_DOC,L"打开草稿或模板…\tCtrl+O"},
           {SAVE_DOC,L"另存草稿…\tCtrl+S"},{SAVE_TEMPLATE,L"另存当前文种为模板…"},{RECENT_DOC,L"本机草稿文件夹"},{OPEN_HISTORY,L"历史草稿文件夹"},{0,L""},{CHECK_DOC,L"检查填写"},
-          {WORD_DOC,L"导出 Word…\tCtrl+Shift+S"},{PDF_DOC,L"导出 PDF…\tCtrl+P"},{ARCHIVE,L"导出存档"},
+          {WORD_DOC,L"导出 Word…\tCtrl+Shift+S"},{PDF_DOC,L"导出 PDF…\tCtrl+P"},{ARCHIVE,L"导出存档"},{OPEN_STAGING,L"查看暂存副本"},
           {0,L""},{EXIT_APP,L"退出\tAlt+F4"}});
         group(L"编辑(&E)",{{UNDO_EDIT,L"撤销输入\tCtrl+Z"},{CUT_EDIT,L"剪切\tCtrl+X"},{COPY_EDIT,L"复制\tCtrl+C"},
           {PASTE_EDIT,L"粘贴\tCtrl+V"},{SELECT_ALL,L"全选\tCtrl+A"},{0,L""},{BOLD_MARK,L"加粗\tCtrl+B"},
@@ -659,6 +659,7 @@ class Workspace {
             if(chosen.empty())break;
             if(source!=model.snapshot())throw std::runtime_error("协作文稿已更新，请核对项目与署名后重新另存模板。");
             const auto path=storage::templateFile(chosen);
+            storage::checkUserPath(root,path);
             const auto data=model.call("preset",storage::templateOptions(path,answer==IDYES));
             if(data.size()>2*1024*1024)throw std::runtime_error("模板超过 2 MB，请减少空白行或缩短文字。");
             // Confirm the normalized destination, never a different dialog-proposed name.
@@ -676,6 +677,7 @@ class Workspace {
             if(!path.empty()){
                 if(_wcsicmp(path.extension().c_str(),L".json")!=0)throw std::runtime_error("请保存为 .json 草稿。");
                 if(storage::isTemplateFile(path))throw std::runtime_error("草稿不能覆盖模板，请另选 .json 文件名。");
+                storage::checkUserPath(root,path);
                 const bool changed=source!=model.snapshot();
                 std::error_code error;
                 if(changed&&std::filesystem::equivalent(path,autoPath(kind),error))
@@ -687,8 +689,16 @@ class Workspace {
         }
         case WORD_DOC:case PDF_DOC:exportDocument(id==PDF_DOC);break;
         case EXIT_APP:PostMessageW(win,WM_CLOSE,0,0);break;
-        case RECENT_DOC:case ARCHIVE:case OPEN_HISTORY:{
-            auto p=root/(id==RECENT_DOC?L"Drafts":id==ARCHIVE?L"Records":L"History");
+        case RECENT_DOC:case ARCHIVE:case OPEN_HISTORY:case OPEN_STAGING:{
+            auto p=root/(id==RECENT_DOC?L"Drafts":id==ARCHIVE?L"Records":id==OPEN_STAGING?L"Staging":L"History");
+            if(id==OPEN_STAGING){
+                if(exports.busy()){status(L"正在导出，请在写入结束后查看暂存副本。");break;}
+                if(!std::filesystem::exists(p)||(std::filesystem::is_directory(p)&&std::filesystem::is_empty(p))){
+                    status(L"没有暂存副本。已完成的文件请在“导出存档”查看。");break;
+                }
+                status(L"暂存文件可能不完整。请保留整个子目录并核对实际保存的成品。");
+            }
+            if(!std::filesystem::is_directory(p))throw std::runtime_error("找不到本机资料目录。");
             if((INT_PTR)ShellExecuteW(win,L"open",p.c_str(),nullptr,nullptr,SW_SHOW)<33)
                 throw std::runtime_error("无法打开本地目录。");
             break;
@@ -831,7 +841,12 @@ class Workspace {
             return 0;
         }
         case SELF_CHECK:selfCheck();return 0;
-        case WM_QUERYENDSESSION:saveLast();return TRUE;
+        case WM_QUERYENDSESSION:
+            saveLast();
+            if(exports.busy()){
+                status(L"正在写入成品和存档，完成后再退出系统。");return FALSE;
+            }
+            return TRUE;
         case WM_CLOSE:
             if(exports.busy()){
                 status(L"正在写入成品和存档，完成后即可退出。");return 0;
@@ -983,6 +998,8 @@ class Workspace {
         screenshot(root/L"editor.png");
         for(bool pdf:{false,true}){
             exports.begin(win,root,root/(pdf?L"marked.pdf":L"marked.docx"),model.snapshot(),pdf);
+            if(dispatch(WM_QUERYENDSESSION,0,0)!=FALSE)
+                throw std::runtime_error("Shutdown allowed while export was outstanding");
             auto result=exports.finish();
             if(!result.error.empty())throw std::runtime_error(utf8(result.error));
         }

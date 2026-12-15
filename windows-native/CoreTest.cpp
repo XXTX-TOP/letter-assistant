@@ -319,12 +319,32 @@ int main(int argc,char** argv){
         auto draft=storage::read(L"daily.json");
         try{storage::commit(path,out,expected,draft,"{}",(const uint8_t*)body.data(),body.size(),true);}
         catch(const std::exception&){conflict=true;}
-        if(!conflict||storage::read(out)!="another editor"||!std::filesystem::is_empty(path/L"Records"))
+        if(!conflict||storage::read(out)!="another editor"||!std::filesystem::is_empty(path/L"Records")||
+           !std::filesystem::is_empty(path/L"Staging"))
             throw std::runtime_error("Changed file overwritten");
         auto record=storage::commit(path,out,storage::State(out),draft,"{}",(const uint8_t*)body.data(),body.size(),true);
         if(storage::read(record/L"输出.pdf")!=body||storage::read(out)!=body||storage::read(record/L"文稿.json")!=draft||
            storage::read(record/L"登记.json").find(storage::sha256(body.data(),body.size()))==std::string::npos)
             throw std::runtime_error("Archiving failure");
+        if(std::filesystem::exists(record/L"登记.tmp")||!std::filesystem::is_empty(path/L"Staging"))
+            throw std::runtime_error("An archived export left an unconfirmed manifest");
+        for(const auto* name:{L"Drafts",L"History",L"Records",L"Staging"}){
+            auto dir=path/name;
+            std::filesystem::create_directories(dir);
+            bool protectedDir=false;
+            try{storage::checkUserPath(path,dir/L"新文稿.json");}
+            catch(const std::runtime_error&){protectedDir=true;}
+            if(!protectedDir)throw std::runtime_error("Save As allowed in private storage");
+        }
+        // Similar names outside reserved folders are legitimate destinations.
+        std::filesystem::create_directories(path/L"Records-copy");
+        storage::checkUserPath(path,path/L"Records-copy"/L"文稿.json");
+        auto archived=record/L"输出.pdf";
+        bool protectedOutput=false;
+        try{storage::commit(path,archived,storage::State(archived),draft,"{}",(const uint8_t*)"edit",4,true);}
+        catch(const std::runtime_error&){protectedOutput=true;}
+        if(!protectedOutput||storage::read(archived)!=body||!std::filesystem::is_empty(path/L"Staging"))
+            throw std::runtime_error("Re-export replaced an archived file");
         std::printf("Archive integrity and changed-destination checks passed\n");
         return 0;
     }catch(const std::exception& e){std::fprintf(stderr,"Native test: %s\n",e.what());return 1;}

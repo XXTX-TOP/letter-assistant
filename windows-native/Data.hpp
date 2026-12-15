@@ -130,10 +130,31 @@ inline Path choose(HWND parent,bool save,const Text& preferred,const wchar_t* ex
     return {};
 }
 
+// Only internal writers may replace autosaves or create an archive entry.
+// Resolve the existing parent (including junctions) since the target itself
+// need not exist. Compare entire path components, not a text prefix.
+inline void checkUserPath(const Path& root,const Path& file){
+    std::error_code error;
+    const auto base=std::filesystem::canonical(root,error);
+    if(error)throw std::runtime_error("无法核对本机存档目录。请检查访问权限。");
+    const auto dir=std::filesystem::canonical(file.parent_path(),error);
+    if(error)throw std::runtime_error("无法核对保存目录，请另选位置。");
+    auto it=dir.begin();
+    for(const auto& part:base){
+        if(it==dir.end()||_wcsicmp(part.c_str(),(*it).c_str())!=0)return;
+        ++it;
+    }
+    if(it==dir.end())return;
+    for(const auto* reserved:{L"Drafts",L"History",L"Records",L"Staging"})
+        if(_wcsicmp((*it).c_str(),reserved)==0)
+            throw std::runtime_error("此目录用于自动保存、历史草稿或导出存档。请在其他位置另存副本。");
+}
+
 // Archive the exact output bytes and a restorable draft together. Publish
 // the record only when the user's selected destination has been written.
 inline Path commit(const Path& root,const Path& file,const State& state,const std::string& draft,
                    const std::string& metadata,const uint8_t* data,size_t n,bool pdf){
+    checkUserPath(root,file);
     const Path records=root/L"Records",pending=root/L"Staging";
     std::filesystem::create_directories(records);std::filesystem::create_directories(pending);
     const auto key=stamp()+L" "+id();const Path stage=pending/key;
@@ -145,17 +166,20 @@ inline Path commit(const Path& root,const Path& file,const State& state,const st
         const auto draftHash=sha256(draft.data(),draft.size());
         atomic(payload,data,n,State(payload));
         put(stage/L"文稿.json",draft);
-        put(stage/L"登记.json","{\"schema\":1,\"key\":"+quote(key)+",\"status\":\"saved\",\"format\":\""+
+        // An interrupted export must not leave an importable "saved"
+        // manifest in Staging before the selected file exists.
+        put(stage/L"登记.tmp","{\"schema\":1,\"key\":"+quote(key)+",\"status\":\"saved\",\"format\":\""+
             (pdf?"pdf":"docx")+"\",\"sha256\":\""+hash+"\",\"draftHash\":\""+draftHash+
             "\",\"bytes\":"+std::to_string(n)+",\"meta\":"+metadata+"}");
         atomic(file,data,n,state);saved=true;
-        if(!MoveFileExW(stage.c_str(),(records/key).c_str(),MOVEFILE_WRITE_THROUGH))
-            throw std::runtime_error("文件已保存，归档登记未完成。暂存副本仍在 Staging 目录。");
+        if(!MoveFileExW((stage/L"登记.tmp").c_str(),(stage/L"登记.json").c_str(),MOVEFILE_WRITE_THROUGH)||
+           !MoveFileExW(stage.c_str(),(records/key).c_str(),MOVEFILE_WRITE_THROUGH))
+            throw std::runtime_error("文件已保存，归档登记未完成。请从“文件 → 查看暂存副本”打开 Staging，保留整个子目录并核对成品。");
         return records/key;
     }catch(...){
         if(!saved){
             std::error_code ignore;
-            for(const auto* name:{L"登记.json",L"文稿.json",L"输出.pdf",L"输出.docx"})
+            for(const auto* name:{L"登记.tmp",L"文稿.json",L"输出.pdf",L"输出.docx"})
                 std::filesystem::remove(stage/name,ignore);
             std::filesystem::remove(stage,ignore);
         }
