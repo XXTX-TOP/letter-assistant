@@ -28,6 +28,7 @@ jobs:
       - name: Exercise the packaged Word pane with offline synthetic documents
         run: |
           npm install --no-save --ignore-scripts playwright-core@1.55.0
+          python3 -B office/package.py
           python3 -B office/package.py --site dist/word-site
           node --check dist/word-site/word/engine.js
           node tests/layout/word-editor.cjs chrome

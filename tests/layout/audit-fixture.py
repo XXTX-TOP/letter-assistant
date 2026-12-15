@@ -1,0 +1,69 @@
+"""A tiny synthetic document with no third party files or business data."""
+import base64
+from io import BytesIO
+import json
+from zipfile import ZipFile, ZIP_DEFLATED
+
+w = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+r = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+a = 'http://schemas.openxmlformats.org/drawingml/2006/main'
+pr = 'http://schemas.openxmlformats.org/package/2006/relationships'
+ct = 'http://schemas.openxmlformats.org/package/2006/content-types'
+
+
+def make(mode):
+    def rel(key, kind, path, option=''):
+        return f'<Relationship Id="{key}" Type="{r}/{kind}" Target="{path}" {option}/>'
+
+    def relations(*links):
+        return f'<Relationships xmlns="{pr}">' + ''.join(links) + '</Relationships>'
+
+    b = BytesIO()
+    with ZipFile(b, 'w', compression=ZIP_DEFLATED) as z:
+        put = z.writestr
+        put('[Content_Types].xml', f'<Types xmlns="{ct}">'
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            '<Default Extension="xml" ContentType="application/xml"/>'
+            '<Default Extension="bin" ContentType="application/octet-stream"/>'
+            '<Default Extension="ttf" ContentType="font/ttf"/>'
+            '<Default Extension="jpg" ContentType="image/jpeg"/>'
+            '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+            '</Types>')
+        put('_rels/.rels', relations(rel('m', 'officeDocument', '/word/document.xml')))
+        links = [rel('f', 'footer', './footer-3.xml'), rel('face', 'fontTable', 'fontTable.xml'),
+                 rel('sheet','styles','styles.xml'), rel('settings','settings','settings.xml'), rel('photo','image','media/mock.jpg')]
+        marks = ''
+        if mode == 'review':
+            links.extend([rel('privateID', 'hyperlink', 'https://example.invalid/personal-url', 'TargetMode="External"'),
+                          rel('ac', 'comments', 'comments.xml')])
+            put('word/comments.xml', f'<w:comments xmlns:w="{w}"><w:comment w:id="0" w:author="private-author">'
+                '<w:p><w:r><w:t>private-note</w:t></w:r></w:p></w:comment></w:comments>')
+            marks = '<w:p><w:ins w:id="1"><w:r><w:t>private-choice</w:t></w:r></w:ins>' \
+                    '<w:r><w:rPr><w:webHidden/><w:vanish w:val="0"/></w:rPr><w:commentReference w:id="0"/></w:r>' \
+                    '<w:r><w:object><o:OLEObject/></w:object></w:r></w:p>'
+            put('word/embeddings/attachment.bin', b'opaque')
+        if mode == 'partial':
+            marks = '<w:p><w:r><w:drawing><a:blip r:link="missing"/></w:drawing></w:r></w:p>'
+        put('word/_rels/document.xml.rels', relations(*links))
+        put('word/_rels/fontTable.xml.rels', relations(rel('file', 'font', 'fonts/test.ttf')))
+        put('word/fontTable.xml', f'<w:fonts xmlns:w="{w}" xmlns:r="{r}"><w:font w:name="private-font">'
+            '<w:embedRegular r:id="file"/></w:font></w:fonts>')
+        put('word/fonts/test.ttf', b'font placeholder' * 100)
+        put('word/media/mock.jpg', b'media placeholder')
+        put('word/footer-3.xml', f'<w:ftr xmlns:w="{w}"><w:p><w:fldSimple w:instr=" PAGE "/></w:p></w:ftr>')
+        put('word/styles.xml', f'<w:styles xmlns:w="{w}"><w:style w:type="paragraph" w:default="1" w:styleId="private-style">'
+            '<w:pPr><w:ind w:firstLineChars="200"/></w:pPr><w:rPr><w:rFonts w:eastAsia="private-font"/></w:rPr>'
+            '</w:style></w:styles>')
+        put('word/settings.xml', '<!DOCTYPE bogus><bad/>' if mode == 'partial' else
+            f'<w:settings xmlns:w="{w}"><w:trackRevisions/></w:settings>')
+        text = '<w:p><w:r><w:t>private-body</w:t></w:r></w:p>' * 18
+        put('word/document.xml', f'<w:document xmlns:w="{w}" xmlns:r="{r}" xmlns:a="{a}" xmlns:o="urn:schemas-microsoft-com:office:office">'
+            f'<w:body>{text}{marks}<w:p><w:r><w:drawing><a:blip r:embed="photo"/></w:drawing></w:r></w:p>'
+            '<w:sectPr><w:footerReference w:type="default" r:id="f"/>'
+            '<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="851" w:right="1531" w:bottom="709" w:left="1417" w:header="851" w:footer="510"/>'
+            '</w:sectPr></w:body></w:document>')
+    return base64.b64encode(b.getvalue()).decode()
+
+
+if __name__ == '__main__':
+    print(json.dumps({key: make(key) for key in ('clean', 'review', 'partial')}))

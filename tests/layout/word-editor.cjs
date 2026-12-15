@@ -77,10 +77,11 @@ async function run(){
   assert.deepEqual(errors,[],'packaged Word scripts must all load');
   await require('./provenance.cjs')(page);
   await require('./recognition.cjs')(page);
+  await require('./word-sections.cjs')(page);
   const check=await page.evaluate(()=>{
    const {doc,para}=mock;
    const ok=xml=>letterWordPane.checkBlank('\r',doc(xml))==='';
-   const tags=['<w:tbl/>','<w:drawing/>','<w:sdt/>','<w:bookmarkStart w:name="named"/>','<w:fldChar/>','<w:commentRangeStart/>','<w:del/>',
+   const tags=['<w:pPr><w:pPrChange/></w:pPr>','<w:pPr><w:sectPr/></w:pPr>','<w:r><w:rPr><w:rPrChange/></w:rPr></w:r>','<w:tbl/>','<w:drawing/>','<w:sdt/>','<w:bookmarkStart w:name="named"/>','<w:fldChar/>','<w:commentRangeStart/>','<w:del/>',
     '<w:hyperlink/>','<w:headerReference/>','<w:footerReference/>','<w:object/>','<w:br w:type="page"/>','<w:footnoteReference/>'];
    const body=letterWordTemplates.bodyLayout('工作联系函','普通正文\n一、核对范围\n后面的内容');
    const note=letterWordTemplates.bodyLayout('对外通知','一、时间\n请准时到场。');
@@ -210,6 +211,7 @@ async function run(){
   await page.click('#browse');await page.waitForFunction(()=>!document.getElementById('insert').disabled);
   await page.click('#insert');await page.waitForFunction(()=>mock.inserted&&document.getElementById('documentKind').textContent==='工作联系函');
   assert.deepEqual(errors,[]);
+  await require('./audit.cjs')(page,browser,command);
   console.log('Word task pane: context, blank protection, IME, linked updates, conflict, ribbon, selection and style export passed');
   page.on('console',e=>{if(e.text().startsWith('Synthetic fields'))console.log(e.text())});
   const report=await page.evaluate(async()=>{

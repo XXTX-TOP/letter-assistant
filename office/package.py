@@ -53,6 +53,31 @@ def manifest(origin):
     return data
 
 
+def offline_checker(rules):
+    """One self-contained file. Never include Office.js or the document writer."""
+    from base64 import b64encode
+    from hashlib import sha256
+    def read(path):
+        f = ROOT / 'src' / path
+        require(f.resolve() == f and f.is_file(), '请检查离线校验资源')
+        return f.read_text(encoding='utf-8')
+    archive, end, _ = read('word-archive.js').partition(' async function open(file,')
+    writer = read('docx.js')
+    crc = re.search(r'let documentCrcTable;\s*function documentCRC\(.*?\n\}', writer, re.S)
+    require(end and crc and 'function inventory(' in archive, '请检查共享的归档读取器和校验组件')
+    parts = ["(function(module){'use strict';", read('vendor/inflate.js'), crc.group(),
+             read('layout.js').replace("'%%PRINT_RULES%%'", json.dumps(rules, ensure_ascii=False)),
+             archive + ' return {inventory};\n})();']
+    parts.extend(read('word-' + part + '.js') for part in ('sections', 'provenance', 'audit', 'audit-view'))
+    parts.append("wordAuditView(document.getElementById('review'));})(undefined);")
+    script = '\n'.join(parts)
+    require('</script' not in script.lower(), '请检查离线核对脚本')
+    page = (OFFICE / 'offline.html').read_text(encoding='utf-8')
+    digest = b64encode(sha256(script.encode()).digest()).decode()
+    return page.replace('%%VERSION%%', VERSION).replace('%%CSS%%', read('word-audit.css')).replace(
+        '%%SHA%%', digest).replace('%%SCRIPT%%', script).encode()
+
+
 def contents(origin):
     rules = json.loads((ROOT / 'src/print-rules.json').read_text(encoding='utf-8'))
     require(rules['schema'] == 'letter-print/1' and rules['unit'] == 'twip', '排版规则不匹配')
@@ -65,6 +90,7 @@ def contents(origin):
             'word/manifest.xml': manifest(origin),
             'word/rules.js': rule_data, 'wps/rules.js': rule_data,
             'print-rules.json': (ROOT / 'src/print-rules.json').read_bytes()}
+    data['Word-Check.html'] = offline_checker(rules)
     data['word/engine.js'] = engine.build()
     data['word/fflate-LICENSE.txt'] = (ROOT / 'src/vendor/fflate-LICENSE.txt').read_bytes()
     data['word/LICENSE.txt'] = data['LICENSE.txt']
@@ -83,7 +109,8 @@ def contents(origin):
         scripts = re.findall(r'<script (?:defer )?src="([^"]+)">', html)
         allowed = ['rules.js', 'collector.js', 'taskpane.js']
         if host == 'word':
-            data['word/taskpane.css'] += b'\n' + (ROOT / 'src/issue.css').read_bytes()
+            for shared in ('issue.css', 'word-audit.css'):
+                data['word/taskpane.css'] += b'\n' + (ROOT / 'src' / shared).read_bytes()
             allowed.insert(0, 'https://appsforoffice.microsoft.com/lib/1/hosted/office.js')
             allowed[-1:-1] = ['inspect.js', 'editing.js', 'commands.js']
             require(re.findall(r'<script (?:defer )?src="([^"]+)">', data['word/commands.html'].decode()) ==

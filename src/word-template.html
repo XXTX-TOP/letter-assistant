@@ -37,6 +37,10 @@
  <div class="hint" id="slotNote" role="status"></div>
  <div class="tplButtons tplEnd"><button class="link" type="button" id="slotClear">取消全选</button><button type="button" class="primary" id="slotApply">确认设置</button></div>
 </dialog>
+<dialog class="tplBox" id="wordAuditWindow" aria-labelledby="wordAuditHeading">
+ <div class="labelrow"><h2 id="wordAuditHeading">发送前检查</h2><button class="link" type="button" id="wordAuditClose">关闭</button></div>
+ <div id="wordAuditMount"></div>
+</dialog>
 <dialog class="tplBox" id="issueWindow" aria-label="同一事项分对象起草">
  <button type="button" class="link" id="issueClose">关闭</button>
  <div id="issueMount"></div>
@@ -46,6 +50,7 @@
  <div class="tplButtons"><input type="search" id="libraryFind" aria-label="查找本机模板" placeholder="搜索模板名称或填写项"><button type="button" id="libraryOpen">导入 Word</button></div>
  <div id="presetCommands" class="tplButtons">
   <button id="presetStart" type="button" class="primary">将当前文书存为模板</button>
+  <button type="button" id="fileAudit" aria-haspopup="dialog">发送前检查</button>
   <button type="button" id="startIssue" aria-haspopup="dialog">按对象起草</button>
   <button type="button" id="loadPreset">打开模板文件</button>
   <button type="button" id="libraryImport" title="选择一份或多份 DOTX 和 .模板.json，先核对再存入本机">批量存入模板</button>

@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>文书助手</title>
 <link rel="stylesheet" href="taskpane.css">
 <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
@@ -90,6 +91,7 @@
 </section>
 <div id="layoutPanel" hidden><h1>排版检查</h1>
 <button id="showInspector" hidden>查看选区参数</button>
+<details id="hostAudit"><summary>发送前检查</summary><div id="auditPanel"></div></details>
 <section>
 <label><input id="include" type="checkbox" disabled> JSON 含正文，供助手逐页核对</label>
 <p>默认只保留长度、段落位置和版式属性。逐页比较还需要 Word 支持读取实际分页。</p>

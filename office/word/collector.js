@@ -194,48 +194,60 @@
    }
   });
  }
- const fileOp=(office,call)=>new Promise((resolve,reject)=>{
-  const failed=()=>reject(Error('Word 无法完成 PDF 操作，请检查客户端、文档状态或加载项权限。'));
+ const fileOp=(office,call,label)=>new Promise((resolve,reject)=>{
+  const failed=()=>reject(Error('Word 无法完成 '+label+' 操作，请检查客户端、文档状态或加载项权限。'));
   try{call(res=>{
    if(res&&res.status===office.AsyncResultStatus.Succeeded)resolve(res.value);
    else failed();
   })}catch(_){failed()}
  });
  const check=cancelled=>{if(cancelled())throw Error('已取消本次采集。')};
- async function pdf(office,cancelled=()=>false){
+ function canReadDocx(office){
+  return !!(desktop(office)&&supported(office,'File','1.1')&&supported(office,'CompressedFile','1.1')&&
+   office?.FileType?.Compressed&&typeof office?.context?.document?.getFileAsync==='function');
+ }
+ const pdf=(office,cancelled)=>snapshot(office,false,cancelled);
+ const docx=(office,cancelled)=>snapshot(office,true,cancelled);
+ async function snapshot(office,compressed,cancelled=()=>false){
   check(cancelled);
-  if(!capabilities(office).pdf)throw Error('本机未提供 Word PDF 读取接口。');
+  const label=compressed?'DOCX':'PDF',limit=compressed?64:128;
+  const read=call=>fileOp(office,call,label);
+  if(compressed?!canReadDocx(office):!capabilities(office).pdf)throw Error('本机未提供 Word '+label+' 读取接口。');
+  const type=compressed?office.FileType.Compressed:office.FileType.Pdf;
   const sliceSize=256*1024;
-  const file=await fileOp(office,f=>office.context.document.getFileAsync(office.FileType.Pdf,{sliceSize},f));
-  if(!file||typeof file.closeAsync!=='function')throw Error('Word 未提供可关闭的 PDF 文件，请重新打开加载项。');
+  const file=await read(f=>office.context.document.getFileAsync(type,{sliceSize},f));
+  if(!file||typeof file.closeAsync!=='function')throw Error('Word 未提供可关闭的 '+label+' 文件，请重新打开加载项。');
   let complete=false;
   try{
-   if(!Number.isSafeInteger(file.size)||file.size<=4||file.size>128*1024*1024||
-    !Number.isInteger(file.sliceCount)||file.sliceCount<1||file.sliceCount>2048)throw Error('PDF 为空或超过 128 MiB。');
+   if(!Number.isSafeInteger(file.size)||file.size<=4||file.size>limit*1024*1024||
+    !Number.isInteger(file.sliceCount)||file.sliceCount<1||file.sliceCount>2048)throw Error(label+' 为空或超过 '+limit+' MiB。');
    const parts=[];
    let size=0;
    for(let i=0;i<file.sliceCount;i++){
     check(cancelled);
-    const slice=await fileOp(office,f=>file.getSliceAsync(i,f));
+    const slice=await read(f=>file.getSliceAsync(i,f));
     const data=slice?.data;
     if(!slice||slice.index!==i||!Number.isInteger(slice.size)||slice.size<1||slice.size>sliceSize||
        size+slice.size>file.size||!(data instanceof Uint8Array||data instanceof ArrayBuffer||Array.isArray(data))||
        (data instanceof ArrayBuffer?data.byteLength:data.length)!==slice.size)
-     throw Error('PDF 分片不完整或顺序异常，未保存。');
-    if(Array.isArray(data))for(const b of data)if(!Number.isInteger(b)||b<0||b>255)throw Error('PDF 分片包含无效的字节。');
+     throw Error(label+' 分片不完整或顺序异常，未保存。');
+    if(Array.isArray(data))for(const b of data)if(!Number.isInteger(b)||b<0||b>255)throw Error(label+' 分片包含无效的字节。');
     size+=slice.size;
     parts.push(new Uint8Array(data));
    }
    check(cancelled);
-   const blob=new Blob(parts,{type:'application/pdf'});
-   if(size!==file.size||await blob.slice(0,5).text()!=='%PDF-')throw Error('Word 返回的 PDF 无效。');
+   const blob=compressed?new File(parts,'current.docx',{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}):
+    new Blob(parts,{type:'application/pdf'});
+   const magic=compressed?'PK\x03\x04':'%PDF-';
+   if(size!==file.size||await blob.slice(0,magic.length).text()!==magic)throw Error('Word 返回的 '+label+' 无效。');
+   check(cancelled);
    complete=true;
    return blob;
   }finally{
    // File.closeAsync is required even for malformed or cancelled slices.
    // Never offer a download when the host did not confirm release.
-   try{await fileOp(office,f=>file.closeAsync(f))}
-   catch(_){throw Error((complete?'Word 未确认关闭 PDF。':'PDF 读取未完成，Word 也未确认关闭文件。')+'请关闭加载项再试。')}
+   try{await read(f=>file.closeAsync(f))}
+   catch(_){throw Error((complete?'Word 未确认关闭 '+label+'。':label+' 读取未完成，Word 也未确认关闭文件。')+'请关闭加载项再试。')}
   }
  }
  function checkIndex(list){
@@ -340,5 +352,5 @@
    return {report,file,xml:withXML===true?documentXML:null};
   });
  }
- return {read,analyze,pdf,capabilities,classify,desktop,inspectFonts,parseParts};
+ return {read,analyze,pdf,docx,canReadDocx,capabilities,classify,desktop,inspectFonts,parseParts};
 });

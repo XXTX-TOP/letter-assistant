@@ -17,8 +17,10 @@ globalThis.letterWordPane=(()=>{
  // and several empty paragraphs for an untouched Mac document.
  function checkBlank(value,source){
   if(String(value||'').trim())return '正文中有文字';
-  const {body}=wordSampler.parseParts(source);
+  const {body,settings}=wordSampler.parseParts(source);
   if(!body)return '无法确认文档内容';
+  if(settings&&[...settings.getElementsByTagNameNS(w,'documentProtection')].some(x=>
+   !/^(0|false|off)$/i.test(x.getAttributeNS(w,'enforcement')||'')))return '文档受保护';
   let sections=0;
   for(const n of body.getElementsByTagName('*')){
    const k=n.localName;
@@ -26,7 +28,8 @@ globalThis.letterWordPane=(()=>{
    if(k==='tbl')return '文档中有表格';
    if(/^(?:pict|drawing|object|txbxContent|imagedata|oMath|oMathPara|sym|ink)$/.test(k))return '文档中有图片、公式或对象';
    if(/^(?:headerReference|footerReference)$/.test(k))return '文档中已有页眉或页脚';
-   if(k==='sectPr'&&++sections>1)return '文档中有多个分节';
+   if(k==='sectPr'&&(n.parentNode!==body||++sections>1))return '文档中有多个分节';
+   if(/(?:PrChange|GridChange|RangeStart|RangeEnd)$/.test(k)||k==='numberingChange'||k==='delInstrText'||k==='permEnd')return '文档保留有修改记录或受保护位置';
    if(k==='br'&&['page','column'].includes(n.getAttributeNS(w,'type')))return '文档中有分页或分栏';
    if(k==='bookmarkStart'&&n.getAttributeNS(w,'name')==='_GoBack')continue;
    if(/^(?:fldSimple|fldChar|sdt|instrText|commentRangeStart|commentReference|hyperlink|bookmarkStart|footnoteReference|endnoteReference|del|delText|ins|moveFrom|moveTo|altChunk|customXml|subDoc|permStart|numPr|pBdr|pageBreakBefore)$/.test(k))return '文档中有域、书签、编号、修订或其他受保护内容';
@@ -703,6 +706,28 @@ globalThis.letterWordPane=(()=>{
   if(mode==='edit'&&!unsent())fieldDoc=false;
   switchTo(mode);
  }
+ let auditView,auditNumber=0;
+ function forgetAudit(){
+  auditNumber++;auditView?.reset();auditView=null;
+  id('auditPanel').replaceChildren();
+ }
+ async function toggleAudit(){
+  forgetAudit();
+  if(!id('hostAudit').open||view!=='layout')return;
+  const root=id('auditPanel'),request=auditNumber;
+  root.textContent='正在准备检查工具…';
+  try{
+   const engine=await loadEngine();
+   if(request!==auditNumber||!id('hostAudit').open||view!=='layout')return;
+   const current=wordSampler.canReadDocx(Office)?cancelled=>wordSampler.docx(Office,cancelled):null;
+   auditView=engine.auditView(root,{current,waiting:()=>unsent()||reading||connecting});
+   if(!current){
+    const note=document.createElement('p');
+    note.textContent='当前 Word 未提供完整副本读取，可先另存 DOCX 后选择文件。';
+    root.prepend(note);
+   }
+  }catch(_){if(request===auditNumber)root.textContent='检查工具未载入，请关闭本节并重新打开。'}
+ }
  function switchTo(mode){
   const quick=mode.startsWith('new:')?mode.slice(4):'';
   const action=mode==='import'||quick?'templates':mode;
@@ -710,6 +735,7 @@ globalThis.letterWordPane=(()=>{
   if(view!==key){
    ++loadCatalog;
    if(view==='templates'){reset();source=null;id('file').value=''}
+   if(view==='layout'){id('hostAudit').open=false;forgetAudit()}
    tell('');
   }
   view=key;
@@ -783,6 +809,7 @@ globalThis.letterWordPane=(()=>{
   id('release').textContent=window.letterVersion||'';
   id('showInspector').hidden=!window.letterInspector;
   id('showInspector').onclick=()=>open('inspect');
+  id('hostAudit').ontoggle=toggleAudit;
   let discard=false;
   const reload=id('reloadFields');
   const cancelDiscard=()=>{discard=false;reload.textContent='重新识别当前文档'};
@@ -832,7 +859,7 @@ globalThis.letterWordPane=(()=>{
   };
   window.addEventListener('pagehide',()=>{
    window.letterInspector?.setVisible(false);
-   closed=true;reset();++loadCatalog;clearTimeout(searchTimer);
+   closed=true;reset();forgetAudit();++loadCatalog;clearTimeout(searchTimer);
    for(const link of links)link.detach();
    disconnect();releaseOriginals();
   });

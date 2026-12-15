@@ -5,6 +5,28 @@ const wordSession=(()=>{
  let oldScale=0,oldTop=0,oldScroll=0,sample=null,timer,saveNumber=0,waiting=null;
  const group=40,editor=document.querySelector('.editor');
  const fontReview=makeWordFontUI(()=>active);
+ const auditDialog=$('wordAuditWindow'),mount=$('wordAuditMount');
+ prepareTemplateDialog(auditDialog);
+ let audit;
+ const forgetAudit=()=>{audit?.reset();audit=null;mount.replaceChildren()};
+ auditDialog.onclose=()=>{if(!auditDialog.open)forgetAudit()};
+ auditDialog.addEventListener('keydown',e=>e.stopPropagation());
+ $('wordAuditClose').onclick=()=>{forgetAudit();auditDialog.close()};
+ function checkCopy(source){
+  if(!guard())return;
+  if($('templateLibrary').open)$('templateLibrary').close();
+  forgetAudit();
+  const current=source?async()=>{
+   const blob=await wordSource.save(source,{photo:photos.edit});
+   return new File([blob],'copy.docx');
+  }:null;
+  audit=wordAuditView(mount,{current,caption:'复查编辑副本',save:download});
+  auditDialog.showModal();
+  if(source)audit.run(current,'编辑副本，含本次修改');
+ }
+ $('sourceAudit').onclick=()=>{if(active)checkCopy(active)};
+ $('fileAudit').onclick=()=>checkCopy(null);
+ window.addEventListener('pagehide',forgetAudit);
  const STYLE_KEY='bfwy.letter.bodyStyle.1';
  let favorite=null;
  try{

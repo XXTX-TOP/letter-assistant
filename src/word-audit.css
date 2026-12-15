@@ -1,0 +1,29 @@
+.wordAudit{--audit-accent:var(--accent,var(--wine));--audit-note:var(--sub,var(--quiet));--audit-paper:var(--bg,var(--pane));color:inherit;font-size:13px;line-height:1.55;overflow-wrap:anywhere;min-width:0}
+.wordAudit [hidden]{display:none!important}
+.wordAudit .auditTools{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:10px 0}
+.wordAudit label.auditLabel{display:flex;align-items:center;gap:8px;min-width:0;margin:10px 0;font-size:13px;flex-wrap:wrap}
+.wordAudit .auditTools button,.wordAudit .auditBlock button,.wordAudit .auditSave,.wordAudit .auditTools input,.wordAudit select{font:inherit;min-height:32px;line-height:1.45;height:auto;padding:5px 9px;margin:0;width:auto}
+.wordAudit .auditTools button{flex:1 1 auto}
+.wordAudit .auditTools input{min-width:46px;width:5em}
+.wordAudit select{min-width:120px;flex:1 1 150px;max-width:100%;margin:0}
+.wordAudit :focus-visible{outline:2px solid var(--audit-accent);outline-offset:2px}
+.wordAudit .auditHint,.wordAudit .auditStatus{font-size:12px;margin:5px 0 10px;font-weight:400;color:var(--audit-note)}
+.wordAudit .auditStatus:empty{display:none}
+.wordAudit .auditState,.wordAudit .auditCompare{background:var(--soft);border-left:3px solid var(--audit-accent);padding:8px 10px;font-size:14px;display:block;margin:12px 0 6px;color:inherit}
+.wordAudit .auditState[data-state=review],.wordAudit .auditState[data-state=partial]{border-color:#ca843b}
+.wordAudit .auditBlock{border:0;border-top:1px solid var(--line);padding:0;margin:0;min-width:0}
+.wordAudit .auditBlock summary{color:inherit;display:list-item;cursor:pointer;min-height:34px;padding:9px 0;font-size:13px;font-weight:600;list-style:revert}
+.wordAudit .auditBlock summary::after{display:none}
+.wordAudit .auditBlock .auditBlock{border-left:2px solid var(--line);padding-left:9px}
+.wordAudit .auditBlock[open]{padding-bottom:8px}
+.wordAudit .auditList{display:grid;grid-template-columns:minmax(74px,32%) minmax(0,1fr);margin:5px 0 12px;gap:5px 10px;font-size:12px;line-height:1.55}
+.wordAudit .auditList dt{color:var(--audit-note)}
+.wordAudit .auditList dd{margin:0;min-width:0;font-variant-numeric:tabular-nums;white-space:normal}
+.wordAudit .auditBar{display:grid;grid-template-columns:1fr;gap:5px;margin-top:8px}
+.wordAudit .auditBar .auditHint{margin:0 0 5px}
+.wordAudit progress{width:100%;height:7px;accent-color:var(--audit-accent)}
+.wordAudit .auditSave{display:inline-block;color:var(--audit-accent);margin-top:10px;text-decoration:underline;text-underline-offset:3px;border:0;padding-left:0;background:transparent}
+#wordAuditWindow{width:min(590px,94vw);max-height:88vh;overflow:auto}
+#sourceAudit{font-size:12px;padding:3px 0}
+#hostAudit{border-block:1px solid var(--line);margin:8px 0;padding-block:5px}
+#hostAudit>summary{padding:6px 0;color:var(--accent);font-weight:600;cursor:pointer}

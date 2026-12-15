@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'sha256-%%SHA%%'; style-src 'unsafe-inline'">
+<meta name="referrer" content="no-referrer">
+<title>发送前检查 · 文书助手</title>
+<style>
+:root{color-scheme:light dark;--paper:#fff;--line:#d7dfe4;--soft:#f2f6f8;--accent:#154f77;--sub:#536675;--ink:#182e3c;--bg:#edf1f4}
+@media(prefers-color-scheme:dark){:root{--paper:#222931;--line:#45505a;--soft:#2a343c;--accent:#98c9f0;--sub:#b4c1ca;--ink:#edf3f8;--bg:#151a20}}
+*{box-sizing:border-box}
+body{font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei UI",sans-serif;background:var(--bg);color:var(--ink);margin:0}
+header,main,footer{width:min(720px,92%);margin:0 auto}
+header{display:flex;gap:8px;justify-content:space-between;align-items:center;margin:42px auto 15px;color:var(--sub);font-size:13px}
+header strong{letter-spacing:.08em;color:var(--ink);font-size:15px}
+header strong:before{content:"";width:8px;height:14px;display:inline-block;margin-right:10px;background:var(--accent);vertical-align:-1px;border-radius:2px}
+main{background:var(--paper);padding:clamp(16px,4vw,34px);border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 28px #112b4210}
+h1{font-size:24px;line-height:1.24;margin:0 0 12px;letter-spacing:.02em}
+button,select,input{color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:6px;max-width:100%}
+button,select,summary{cursor:pointer}
+button:hover,summary:hover{background:var(--soft)}button:disabled{opacity:.6;cursor:default}
+main .wordAudit .auditChoose{color:var(--paper);background:var(--accent);border-color:var(--accent);padding:10px;font-weight:600}
+main .wordAudit .auditTools{margin:16px 0}
+main .wordAudit .auditList,main .wordAudit .auditHint{font-size:14px}
+main .wordAudit .auditBlock summary{font-size:14px;padding:12px 0}
+footer{color:var(--sub);font-size:12px;margin:15px auto 38px}
+%%CSS%%
+</style>
+</head>
+<body>
+<header><strong>文书助手</strong><span>离线工具　%%VERSION%%</span></header>
+<main><h1>发送前检查</h1>
+<div id="review"></div>
+<noscript>请用支持 JavaScript 的桌面浏览器打开本地页面。</noscript>
+</main>
+<footer>支持 64 MiB 以内的普通 DOCX。检查纸张、页眉页脚、段落样式、字体、体积和发送前需复核的标记。实际分页请以目标电脑上的 Word 或 WPS 为准。</footer>
+<script>%%SCRIPT%%</script>
+</body>
+</html>
