@@ -6,6 +6,8 @@ on:
 permissions:
   contents: read
 env:
+  # Keep the historical font-heavy workload constant on both sides.
+  LA_FONT_PROFILE: ofl-test
   # Match the current print rules, header/media format and native test workload.
   PAIR_BASE: '3498dd602b206ebad9f8ba8c871d17f6aed71f93'
 concurrency:

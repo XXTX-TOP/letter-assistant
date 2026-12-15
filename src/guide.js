@@ -113,6 +113,7 @@ const letterGuide=(()=>{
   await songReady;
   if(dismissed)return;
   const known=await fontAvailability.check(missing);
+  personalFonts.setSystemFang(known.get('仿宋_GB2312')==='system');
   if(dismissed)return;
   const list=missing.filter(k=>known.get(k)==='unconfirmed'&&
     !(k==='宋体'&&(nativeSong||originalFace))&&!(k==='仿宋_GB2312'&&personalFonts.hasOriginalFang()));
@@ -120,7 +121,7 @@ const letterGuide=(()=>{
   remember(fontKey,mark);
   if(seen&&!warn)return;
   if(warn){
-   note.textContent='未检出'+mark+'。可继续使用内置备用字体，也可导入有权使用的原字库。';
+   note.textContent='未检出'+mark+'。预览将使用系统替代字体，换行和页数可能变化。可导入有权使用的原字库。';
    note.hidden=manage.hidden=false;
   }
   news.hidden=false;remember(key,version);

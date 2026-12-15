@@ -226,10 +226,36 @@ struct MacRelease {
         guard bundle.standardizedFileURL.path == bundle.resolvingSymlinksInPath().path,
               try metadata(bundle) == version,
               Bundle(url:bundle)?.executableArchitectures?.contains(where: { $0.int32Value == machine }) == true else { throw Problem.package }
-        for file in ["LetterAssistant.html","LetterFang.ttf","Song.ttf","update-ed25519.pub"] {
-            guard FileManager.default.isReadableFile(atPath: bundle.appendingPathComponent("Contents/Resources/"+file).path) else { throw Problem.package }
-        }
         try run("/usr/bin/codesign",["--verify","--deep","--strict",bundle.path])
+        // Apply the new policy only to the incoming bundle. Existing signed
+        // installations and their rollback copies may still contain fonts.
+        let resources=bundle.appendingPathComponent("Contents/Resources")
+        _ = try data(resources.appendingPathComponent("update-ed25519.pub"),maximum:8192)
+        let page=try data(resources.appendingPathComponent("LetterAssistant.html"),maximum:100_000_000)
+        guard let html=String(data:page,encoding:.utf8),
+              html.range(of:#"data:(?:font/|application/(?:x-)?(?:font|vnd\.ms-fontobject))|letterfont://local/(?:LetterFang|Song)\b"#,
+                         options:[.regularExpression,.caseInsensitive])==nil else {throw Problem.package}
+        let forbidden:Set<String> = ["ttf","ttc","otf","otc","woff","woff2","dfont","odttf","eot","pfa","pfb","fon","fnt","suit"]
+        let keys:Set<URLResourceKey> = [.isSymbolicLinkKey,.isRegularFileKey,.isDirectoryKey]
+        var folders=[bundle]
+        while let dir=folders.popLast() {
+            for file in try FileManager.default.contentsOfDirectory(at:dir,includingPropertiesForKeys:Array(keys)) {
+                let info=try file.resourceValues(forKeys:keys)
+                guard !forbidden.contains(file.pathExtension.lowercased()),
+                      info.isSymbolicLink != true else {throw Problem.package}
+                if info.isDirectory == true {folders.append(file);continue}
+                guard info.isRegularFile == true else {throw Problem.package}
+                let handle=try FileHandle(forReadingFrom:file)
+                defer {try? handle.close()}
+                let head=try handle.read(upToCount:12) ?? Data()
+                if ["OTTO","ttcf","wOFF","wOF2","FDF1"].contains(String(decoding:head.prefix(4),as:UTF8.self)) {
+                    throw Problem.package
+                }
+                if head.count==12 && head.starts(with:[0,1,0,0]) && (1...4096).contains(Int(head[4])*256+Int(head[5])) {
+                    throw Problem.package
+                }
+            }
+        }
     }
     // Invoked only at normal application exit. The application and its replacement
     // are swapped on one volume. No document, preferences or WebKit storage moves.

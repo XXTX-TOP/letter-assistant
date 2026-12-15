@@ -1,10 +1,15 @@
 from pathlib import Path
 from zipfile import ZipFile
 from xml.etree.ElementTree import fromstring
-import sys
+import argparse
 w='{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
 root=Path(__file__).resolve().parent.parent
-for fn in sys.argv[1:]:
+parser=argparse.ArgumentParser()
+parser.add_argument('--no-fonts',action='store_true')
+parser.add_argument('--high-footer',action='store_true')
+parser.add_argument('files',nargs='+')
+args=parser.parse_args()
+for fn in args.files:
     with ZipFile(fn) as z:
         assert z.testzip() is None
         for name in z.namelist():
@@ -32,13 +37,22 @@ for fn in sys.argv[1:]:
             assert [i.text.strip().split()[0] for i in box.iter(w+'instrText')]==['PAGE','NUMPAGES']
         assert all(f.get(w+'ascii')=='Calibri' and f.get(w+'eastAsia')=='宋体' for f in footer_xml.iter(w+'rFonts'))
         assert all(n.get(w+'val')=='18' for n in footer_xml.iter(w+'sz'))
-        assert t.find('.//'+w+'pgMar').get(w+'footer')=='510'
+        assert t.find('.//'+w+'pgMar').get(w+'footer')==('992' if args.high_footer else '510')
+        assert '宋体' in [r.get(w+'eastAsia') for r in t.iter(w+'rFonts')]
+        assert sig.find('.//'+w+'rFonts').get(w+'eastAsia')=='仿宋_GB2312'
+        if args.no_fonts:
+            assert not any(n.startswith('word/fonts/') or n.endswith(('.odttf','.ttf','.ttc','.otf')) for n in z.namelist())
+            assert 'word/fontTable.xml' not in z.namelist()
+            assert 'word/_rels/fontTable.xml.rels' not in z.namelist()
+            assert b'fontTable' not in z.read('word/_rels/document.xml.rels')
+            settings=fromstring(z.read('word/settings.xml'))
+            assert all(settings.find(w+tag) is None for tag in ('embedTrueTypeFonts','saveSubsetFonts'))
+            print(fn,'OOXML names preserved without embedded fonts')
+            continue
         table=fromstring(z.read('word/fontTable.xml'))
         table=[f for f in table if f.find(w+'embedRegular') is not None]
         assert len(table)==2
-        assert '宋体' in [r.get(w+'eastAsia') for r in t.iter(w+'rFonts')]
         assert table[0].get(w+'name') in ('仿宋_GB2312','Letter Fang')
-        assert sig.find('.//'+w+'rFonts').get(w+'eastAsia')=='仿宋_GB2312'
         for i,f in enumerate(table):
             guid=f.find(w+'embedRegular').get(w+'fontKey').strip('{}').replace('-','')
             key=bytes.fromhex(guid)[::-1]

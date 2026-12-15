@@ -1,12 +1,14 @@
 #pragma once
 #include "Layout.hpp"
 #include "Data.hpp"
+#if LA_OFL_TEST
 #include <fontsub.h>
+#endif
 #include <iomanip>
 
 // Export the geometry used by the preview. The only raster objects are the
-// original logos and background. Text remains searchable, even on a PC which
-// does not have Chinese fonts or a PDF printer installed.
+// original logos and background. The default PDF uses a standard CJK
+// reference and a Unicode map. Rendering depends on the reader's CJK support.
 namespace paperpdf {
 using String=std::string;
 using std::to_string;
@@ -27,6 +29,7 @@ inline String flate(const uint8_t* p,size_t n){
         throw std::runtime_error("无法压缩 PDF。");
     out.resize(cap);return out;
 }
+#if LA_OFL_TEST
 inline Bytes subset(const Bytes& source,const std::vector<WORD>& glyphs){
     if(glyphs.empty()||glyphs.size()>65535)return {};
     wchar_t folder[MAX_PATH+1]{};
@@ -46,6 +49,7 @@ inline Bytes subset(const Bytes& source,const std::vector<WORD>& glyphs){
     return Bytes(data,data+written);
 }
 
+#endif
 struct Face {
     struct Symbol{ WORD cid=0,advance=0; };
     std::map<uint32_t,Symbol> chars;
@@ -97,6 +101,7 @@ class Writer {
         return stream("/Type /XObject /Subtype /Image /Width "+to_string(w)+" /Height "+to_string(h)+
             " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode",flate(rgb.data(),rgb.size()));
     }
+#if LA_OFL_TEST
     Program prepare(int index){
         Face& f=faces[index];
         if(f.chars.empty())return {};
@@ -175,6 +180,40 @@ class Writer {
         f.id=object("<< /Type /Font /Subtype /Type0 /BaseFont "+name+" /DescendantFonts ["+
             ref(cid)+"] /Encoding /Identity-H /ToUnicode "+ref(uni)+" >>");
     }
+#else
+    void referenceFont(Face& face){
+        if(face.chars.empty())return;
+        // UniGB-UCS2-H accepts two-byte Unicode character codes. They are
+        // mapped to Adobe-GB1 CIDs by the PDF reader, never to OS glyph IDs.
+        String cmap="/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n"
+            "/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n"
+            "/CMapName /LetterUnicode def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n";
+        size_t k=0;
+        for(auto& [code,symbol]:face.chars){
+            if(code<32||code>=0xfffe||(code>=0xd800&&code<=0xf8ff)){
+                std::ostringstream msg;
+                msg<<"PDF 标准中文字体不支持 U+"<<std::hex<<std::uppercase<<std::setw(4)<<std::setfill('0')<<code
+                   <<"，请保留原文并导出 Word，用支持该字符的字体核对后再转 PDF。";
+                throw std::runtime_error(msg.str());
+            }
+            symbol={WORD(code),NominalMetrics::at(0).read(code).advance};
+            if(k%100==0)cmap+=to_string(std::min<size_t>(100,face.chars.size()-k))+" beginbfchar\n";
+            const auto value=hex(WORD(code));
+            cmap+="<"+value+"> <"+value+">\n";
+            if(++k%100==0||k==face.chars.size())cmap+="endbfchar\n";
+        }
+        cmap+="endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend";
+        const int uni=stream("",cmap);
+        const int desc=object("<< /Type /FontDescriptor /FontName /STSong-Light /Flags 6 "
+            "/FontBBox [-25 -254 1000 880] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 700 /StemV 80 >>");
+        // Adobe-GB1 CIDs 1..95 correspond to printable ASCII.
+        const int cid=object("<< /Type /Font /Subtype /CIDFontType0 /BaseFont /STSong-Light "
+            "/CIDSystemInfo << /Registry (Adobe) /Ordering (GB1) /Supplement 4 >> /FontDescriptor "+
+            ref(desc)+" /DW 1000 /W [1 95 500] >>");
+        face.id=object("<< /Type /Font /Subtype /Type0 /BaseFont /STSong-Light-UniGB-UCS2-H "
+            "/Encoding /UniGB-UCS2-H /DescendantFonts ["+ref(cid)+"] /ToUnicode "+ref(uni)+" >>");
+    }
+#endif
     String content(const Page& page,int height){
         std::ostringstream out;
         String encoded;
@@ -226,14 +265,20 @@ public:
 #ifdef MEASURE_PDF_STAGES
         auto collected=Meter::now();
 #endif
+#if LA_OFL_TEST
         const bool parallel=!faces[0].chars.empty()&&!faces[1].chars.empty()&&std::thread::hardware_concurrency()>1;
         auto policy=parallel?std::launch::async:std::launch::deferred;
         auto song=std::async(policy,[this]{return prepare(1);});
         auto fang=prepare(0);
+#endif
         for(auto& [key,id]:images)id=image(key,book);
         String resources="<< /Font << ";
         for(int i=0;i<2;i++){
+#if LA_OFL_TEST
             font(i,i?song.get():std::move(fang));
+#else
+            referenceFont(faces[i]);
+#endif
             if(faces[i].id)resources+="/F"+to_string(i)+" "+ref(faces[i].id)+" ";
         }
         resources+=">> /XObject << ";

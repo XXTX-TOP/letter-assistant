@@ -85,10 +85,7 @@ jobs:
           swiftc -parse-as-library packaging/WordAddin.swift tests/WordAddinTest.swift -o "$RUNNER_TEMP/word-addin-qa"
           "$RUNNER_TEMP/word-addin-qa" "$RUNNER_TEMP/LetterAssistant.xml"
           cmp "$app/Contents/Resources/LICENSE.txt" LICENSE
-          for file in LetterFang.ttf Song.ttf Noto-OFL.txt Zhuque-OFL.txt Font-notice.txt; do
-            cmp "$app/Contents/Resources/$file" "fonts/$file"
-          done
-          test ! -e "$app/Contents/Resources/Fang.ttf"
+          python3 -B packaging/mac-installer.py --check-app "$app"
           cmp "$app/Contents/Resources/update-ed25519.pub" packaging/update-ed25519.pub
           open -n "$app"
           sleep 4
@@ -186,10 +183,7 @@ jobs:
           swiftc -parse-as-library packaging/WordAddin.swift tests/WordAddinTest.swift -o "$RUNNER_TEMP/word-addin-qa"
           "$RUNNER_TEMP/word-addin-qa" "$RUNNER_TEMP/LetterAssistant.xml"
           cmp "$app/Contents/Resources/LICENSE.txt" LICENSE
-          for file in LetterFang.ttf Song.ttf Noto-OFL.txt Zhuque-OFL.txt Font-notice.txt; do
-            cmp "$app/Contents/Resources/$file" "fonts/$file"
-          done
-          test ! -e "$app/Contents/Resources/Fang.ttf"
+          python3 -B packaging/mac-installer.py --check-app "$app"
           cmp "$app/Contents/Resources/update-ed25519.pub" packaging/update-ed25519.pub
           open -n "$app"
           sleep 4

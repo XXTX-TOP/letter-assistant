@@ -140,7 +140,7 @@ inline void drawHelpFigure(const DRAWITEMSTRUCT& item,const Theme& ui,HelpFigure
             text(146,top,104,48,found?L"本机可用":L"未检测到",found?RGB(12,101,63):red,true);
         }
         text(259,21,135,31,L"原生版排版");
-        text(259,53,135,31,L"内置备用字体",blue,true);
+        text(259,53,135,31,LA_OFL_TEST?L"开源测试字体":L"系统字体",blue,true);
         arrow(302,103,52);page(396);
         break;
     case HelpFigure::Changes:

@@ -9,6 +9,7 @@ if not defined VSDIR (
 )
 call "%VSDIR%\VC\Auxiliary\Build\vcvarsall.bat" amd64_arm64 || exit /b 1
 python build.py || exit /b 1
+python tests\windows-fonts.py dist\LetterAssistant.html || exit /b 1
 if not exist "dist\arm64" mkdir dist\arm64
 for /f %%V in ('python -c "import json; print(json.load(open('.codex-plugin/plugin.json', encoding='utf-8'))['version'])"') do set "VERSION=%%V"
 if not defined VERSION exit /b 1

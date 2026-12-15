@@ -57,7 +57,7 @@ SHOTS = {
     "start": "从模板库选择文种，填写时对照右侧预览。",
     "notice": "展开“页眉标识”，按左右位置更换图片。右侧实时预览显示当前文稿的标识。",
     "proof": "在后台核对总页数或逐页正文。检查字体和实际打印效果可选择已有 PDF。",
-    "fonts": "根据文稿用途选择 Word 的嵌字方式。",
+    "fonts": "Word 默认只记录字体名称。如需嵌字，请先导入允许嵌入的本机字体。",
     "import": "导入已有 Word，修订后另存一份。",
     "archive": "在发文台账中查找已留档的成品。",
 }
@@ -106,9 +106,6 @@ def copyright_page(resources):
             content.append(f"<{tag}>{escape(line)}</{tag}>")
     content.append("<h2>第三方材料与许可</h2>")
     notices = [
-        ("备用字体来源与修改说明", ROOT / "fonts/Font-notice.txt"),
-        ("Letter Fang · SIL Open Font License", ROOT / "fonts/Zhuque-OFL.txt"),
-        ("Letter Song · SIL Open Font License", ROOT / "fonts/Noto-OFL.txt"),
         ("HarfBuzz", ROOT / "src/vendor/harfbuzz-LICENSE.txt"),
         ("harfbuzzjs", ROOT / "src/vendor/harfbuzzjs-LICENSE.txt"),
         ("fflate", ROOT / "src/vendor/fflate-LICENSE.txt"),
@@ -150,7 +147,7 @@ def write_pages(directory, resources, info, book_id, title):
     version = info["CFBundleShortVersionString"]
     home = ("", title, "使用手册 帮助 目录 入门", ["按用途查找操作步骤，也可以从 Mac 的“帮助”菜单搜索关键词。"])
     rights = ("快捷操作与版本", "版权声明", "版权 许可 作者 邮箱 插件 字体 第三方材料",
-              ["查看项目许可全文、作者信息和随附字体及软件的许可。", info.get("NSHumanReadableCopyright", "")])
+              ["查看项目许可全文、作者信息和随附软件的许可。安装包不含字体。", info.get("NSHumanReadableCopyright", "")])
     topics = {"home": home, **dict(chapters()), "copyright": rights}
     if not {"start", "updates"} <= topics.keys():
         raise ValueError("使用手册缺少入门或更新日志")

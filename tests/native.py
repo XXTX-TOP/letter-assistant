@@ -4,15 +4,14 @@ import shutil
 import os
 base=Path(__import__('sys').argv[1])
 base.mkdir(exist_ok=True)
-for f in ['fonts/LetterFang.ttf','fonts/Song.ttf','dist/macos/LetterAssistant.html']:
- shutil.copyfile(f,base/Path(f).name)
+shutil.copyfile('dist/macos/LetterAssistant.html',base/'LetterAssistant.html')
 p=Path('packaging/main.swift').read_text()
 # The prompt-substitution harness below observes the classic save callback.
 # NativeFiles' real stream protocol is exercised independently in NativeFilesTest.
 p=p.replace('        config.userContentController.addScriptMessageHandler(transfers,contentWorld:.page,name:"fileStream")','')
-# An isolated runner has no Office installation. Accept only the built-in font prompt.
+# An older draft may explicitly request embedding when no eligible face is available.
 first=p.index('        let alert=NSAlert()',p.index('runJavaScriptConfirmPanelWithMessage'))
-p=p[:first]+"""        if message.contains("Letter Song") {completionHandler(true);return}
+p=p[:first]+"""        if message == "未找到可嵌入的本机字体。此次仅保存字体名称，继续导出吗？" {completionHandler(true);return}
         // Only these fixtures intentionally export an empty resident form.
         if ["Lift","Pest","Pause","Water","Decor"].contains(sample),
            message.hasPrefix("发文前请核对（1 处）"),
@@ -93,12 +92,12 @@ if len(__import__('sys').argv)>2 and __import__('sys').argv[2]=='desktop':
   p=p.replace('window.center()', 'window.center(); window.ignoresMouseEvents=true; window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow))-1); window.orderBack(nil)')
  else:
   p=p.replace('window.center()', 'window.center(); window.orderFront(nil)')
- p=p.replace('if message.contains("Letter Song")', r"""if message == "本机未能加载 仿宋_GB2312，预览将使用备用字体。\n继续导出吗？" {
+ p=p.replace('if message == "未找到可嵌入的本机字体。此次仅保存字体名称，继续导出吗？"', r"""if message.hasPrefix("本机未能加载 仿宋_GB2312，") && message.hasSuffix("\n继续导出吗？") {
             self.fangPrompts += 1
             completionHandler(self.fangPrompts > 1)
             return
         }
-        if message.contains("Letter Song") || message.contains("替换当前草稿")""")
+        if message == "未找到可嵌入的本机字体。此次仅保存字体名称，继续导出吗？" || message.contains("替换当前草稿")""")
  p=p[:p.index('        let panel=NSOpenPanel()')]+"""
         opened+=1
         completionHandler(openURLs)

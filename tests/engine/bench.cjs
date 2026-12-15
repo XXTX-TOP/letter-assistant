@@ -4,11 +4,11 @@ const {chromium}=require('playwright-core');
 const {pathToFileURL}=require('node:url'),fs=require('node:fs'),path=require('node:path');
 const {candidates,unrolledCRC}=require('./packing.cjs');
 const dir=process.argv[2],wasm=fs.readFileSync(path.join(dir,'crc.wasm'));
-const html=fs.readFileSync('dist/LetterAssistant.html','utf8');
+const html=fs.readFileSync('dist/font-fixture/LetterAssistant.html','utf8');
 const code=html.match(/const writeLetter=(makeDocx[^\n]+);/)[1];
-if(!html.includes('async function zipPayload(data,compress){'))throw Error('Missing benchmark packing hook');
+if(!html.includes('async function zipPayload(data,compress,prefix){'))throw Error('Missing benchmark packing hook');
 const test=html.replace("script-src 'unsafe-inline'", "script-src 'unsafe-inline' 'wasm-unsafe-eval'")
- .replaceAll('async function zipPayload(data,compress){','async function zipPayload(data,compress){if(window.variant!=="fast")return window.tryPack(data,compress,window.variant);')
+ .replaceAll('async function zipPayload(data,compress,prefix){','async function zipPayload(data,compress,prefix){if(window.variant!=="fast"){if(prefix){data=new Uint8Array(data);data.set(prefix)}return window.tryPack(data,compress,window.variant)}')
  .replace('</body>', '<script>'+unrolledCRC.toString()+'\n'+candidates.toString()+'\nwindow.benchWriter=()=>'+code+';</script></body>');
 const filename=path.join(dir,'packing.html');fs.writeFileSync(filename,test);
 (async()=>{

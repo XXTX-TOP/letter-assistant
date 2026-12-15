@@ -112,7 +112,7 @@ function receiveLetterEdit(d){
  if(JSON.stringify(d.marks)!==JSON.stringify(prior.marks)||JSON.stringify(d.typography)!==JSON.stringify(prior.typography)||
     Object.keys(prior.marks||{}).some(k=>textMarks.lookup(d,k)!==textMarks.lookup(prior,k)))formatUI.load(d,false);
  for(const k of ids)if(d[k]!==prior[k])$(k).value=d[k];
- $('sync').checked=d.sync!==false;$('embed').checked=d.embed!==false;
+ $('sync').checked=d.sync!==false;$('embed').checked=d.embed??officeFaces.embedDefault;
  for(const el of document.querySelectorAll('[name=level]'))el.checked=el.value===(d.level||'普通');
  syncLetterCenter();changed();
 }
@@ -125,7 +125,7 @@ function restore(d){
  const def=defaults();
  for(const k of ids)$(k).value=d[k]??def[k];
  syncLetterCenter();
- $('sync').checked=d.sync!==false;$('embed').checked=d.embed!==false;
+ $('sync').checked=d.sync!==false;$('embed').checked=d.embed??officeFaces.embedDefault;
  for(const el of document.querySelectorAll('[name=level]'))el.checked=el.value===(d.level||'普通');
  blocks=d.blocks||[];$('attachdetails').open=!!(blocks.length||d.attachment);$('more').open=!$('sync').checked;
  cancelAnimationFrame(renderTimer);showBlocks();render();$('desk').scrollTop=0;document.querySelector('.editor').scrollTop=0;
@@ -229,7 +229,6 @@ $('review').onclick=async()=>{
  if(projectUI?.active)return projectUI.check();
  render();const m=model();if(!reviewLayout(m).length)documentCheck.inspect(getDraft(),m);
 };
-let allowFallback=false;
 $('export').onclick=async()=>{
  if(!ready())return;
  if(projectUI?.active)return projectUI.exportWord();
@@ -254,10 +253,7 @@ $('export').onclick=async()=>{
   const issues=reviewLayout(m);
   if(issues.length)return notify(issues[0]+'，请检查排版后再导出。');
   if(!documentCheck.inspect(getDraft(),m,true))return;
-  if(m.embed&&!nativeSong&&!allowFallback){
-   if(!confirm('未加载可嵌入的 SimSun 宋体。使用内置备用宋体 Letter Song 导出吗？取消后可选择本机宋体。'))return;
-   allowFallback=true;
-  }
+  if(!wordOutput.confirmFonts(m))return;
   const blob=await docx(m);if(snapshot!==revision||projectUI.active)return notify('内容已变动，请重新导出。');
   download(blob,name,'',filing.prepare(getDraft(),m,name,'Word'));if(!filing.nativeSave)documentCheck.record(m);remember();notify(m.seq?'已生成 Word 文件，请核对签发信息与分页。':'已生成 Word 文件，流水号留空供补填。')}
  catch(err){

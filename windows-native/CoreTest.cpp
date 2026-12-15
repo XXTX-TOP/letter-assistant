@@ -50,6 +50,11 @@ static void testPeerState(Engine& engine){
         throw std::runtime_error("Change notice lost peer identity or changed the private draft");
 }
 static void verifyMetrics(){
+    for(int id:{101,102,111,112}){
+        const auto resource=FindResourceW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(id),RT_RCDATA);
+        if(bool(resource)!=bool(LA_OFL_TEST))throw std::runtime_error("Unexpected font resource profile");
+    }
+#if LA_OFL_TEST
     DeviceContext context;
     TypefaceCache fonts;
     for(int face=0;face<2;face++){
@@ -80,33 +85,57 @@ static void verifyMetrics(){
         SelectObject(dc,old);
         std::printf("Font %d: verified %zu glyph identities and %zu advances against Windows\n",face,chars.size(),checked);
     }
+#else
+    TypefaceCache fonts;
+    for(int face:{0,1}){
+        if(!fonts.get(24,face)||!wcscmp(paperFamily(face),L"Letter Fang")||!wcscmp(paperFamily(face),L"Letter Song"))
+            throw std::runtime_error("System preview font unavailable");
+        const auto& metrics=NominalMetrics::at(face);
+        if(metrics.measure(L"甲A1",280)!=560||metrics.measure(L"中文",280)!=560)
+            throw std::runtime_error("System preview cell widths changed");
+    }
+#endif
 }
 // The synthetic character is in the bundled Song format-12 subtable only.
 static void testExtendedText(){
     const auto& fang=NominalMetrics::at(0);
     const auto& song=NominalMetrics::at(1);
+#if LA_OFL_TEST
     if(fang.read(0x2f920).glyph||song.read(0x2f920).glyph!=17985||song.measure(L"甲爨乙",280)!=840)
         throw std::runtime_error("Unexpected supplementary metrics");
+#else
+    if(song.measure(L"甲爨乙",280)!=840)throw std::runtime_error("Broken UTF-16 metrics");
+#endif
     const Text text=L"甲爨乙";
     int fit=0,edges[4]{};uint8_t face[4]{};
     if(!fang.line(text.data(),4,280,559,edges,fit,face)||fit!=1||
        !fang.line(text.data(),4,280,560,edges,fit,face)||fit!=3||edges[2]!=560||
-       face[0]!=0||face[1]!=1||face[2]!=1)
+       face[0]!=0||face[1]!=LA_OFL_TEST||face[2]!=LA_OFL_TEST)
         throw std::runtime_error("Split UTF-16 pair at line boundary");
     const Commands parts={
         {L"page",L"11906",L"16838",L"1200",L"1200",L"9506",L"15638",L"0",L"0",L"Extended"},
         {L"p",text,L"14",L"520",L"left",L"0",L"0",L"0",L"0",L"0",L"0",L"161616",L"0",L"0",L"1 3 1 C00000"}};
     auto book=PaperLayout().build(parts);
     auto& rows=book.pages.at(0);
-    if(rows.size()!=3||rows[0].font||rows[1].font!=1||rows[2].font||
+    if(rows.size()!=3||rows[0].font||rows[1].font!=LA_OFL_TEST||rows[2].font||
        rows[1].text!=L"爨"||rows[1].w!=280||!rows[1].bold||rows[1].color!=RGB(192,0,0)||
        rows[0].text+rows[1].text+rows[2].text!=text||rows[2].x!=rows[0].x+560)
         throw std::runtime_error("Wrong fallback face, color or advance");
     TestSurface target;
     PaperPainter painter;
     painter.draw(target.memory.dc,rows,0,0,.056);
+#if LA_OFL_TEST
     if(painter.glyphs.size()!=1||painter.glyphs[0]!=17985)throw std::runtime_error("GDI received UTF-16 halves");
     save(L"extended.pdf",paperpdf::Writer().render(book));
+#else
+    if(!painter.glyphs.empty())throw std::runtime_error("Unverified glyph IDs sent to GDI");
+    bool reported=false;
+    try{paperpdf::Writer().render(book);}
+    catch(const std::exception& e){reported=std::string(e.what()).find("U+2F920")!=std::string::npos;}
+    if(!reported)throw std::runtime_error("Unrepresentable character was silently replaced");
+    rows[1].text=L"中";
+    save(L"extended.pdf",paperpdf::Writer().render(book));
+#endif
     rows[1].text=L"🌲";
     try{paperpdf::Writer().render(book);}
     catch(const std::exception& e){
@@ -129,6 +158,13 @@ static void testCatalog(Engine& engine){
                row[3]==L"520" && row[14]==L"1 4 0 C00000";
     });
     if(exact==engine.commands.end())throw std::runtime_error("UTF-16 command or mark offset mismatch");
+    auto legacy=engine.call("draft");
+    const std::string disabled="\"embed\":false";
+    legacy.replace(legacy.find(disabled),disabled.size(),"\"embed\":true");
+    engine.call("load",legacy);
+    if(engine.commands.at(0).at(2)!=(LA_OFL_TEST?L"1":L"0"))
+        throw std::runtime_error("Legacy embedding option did not respect the build profile");
+    engine.call("set",R"json({"embed":"0"})json");
     auto owned=engine.docx();
     const auto hash=storage::sha256(owned.data(),owned.size());
     engine.call("set",R"json({"body":"另一个版本"})json");
@@ -246,6 +282,7 @@ static void testCatalog(Engine& engine){
         const auto key=utf8(item.at(1));
         try{
             engine.call("init",key);
+            if(engine.commands.at(0).at(2)!=L"0")throw std::runtime_error("Embedding enabled by default");
             if(engine.commands.size()<2||engine.commands[0].at(1)!=item[1])throw std::runtime_error("No form controls");
             const auto draft=engine.call("draft");
             engine.call("load",engine.call("preset"));

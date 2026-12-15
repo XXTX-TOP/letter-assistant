@@ -25,7 +25,9 @@
 
 安装前可对照 [SHA256SUMS.txt](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.11/SHA256SUMS.txt) 核对文件。Mac 应用使用临时签名，安装包尚未做 Developer ID 签名和公证。Windows 安装包尚未做 Authenticode 签名。请从本仓库的 [Releases](https://github.com/XXTX-TOP/letter-assistant/releases) 下载，遵循所在单位的安装要求。
 
-首次安装 Mac 版请使用上表带 `Setup` 的安装包，可在安装时查看字体说明。应用内更新使用同架构的基础包。模板、预览和导出使用随附的可分发字体。要求严格还原原稿时请检查字体名称，并核对替代字体和换行。
+本分支的 Mac、Windows 安装包和离线 HTML 均不附带字库。预览优先使用本机字体。新稿导出 Word 默认只写字体名称。需要嵌字时，可在完整编辑器导入获授权的文件，再点“Word 大小”选择完整或精简嵌字。请在收件设备上核对换行与页码。
+
+Mac 首次安装请使用对应芯片的 `Setup.pkg`。旧版更新器可能要求新版内含字库。若出现安装包校验失败，请先保存草稿，退出应用，用同一来源、同一架构的新版 `Setup.pkg` 覆盖安装。
 
 本版共 18 个文件，另提供 [Word 与 WPS 工具包](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.11/LetterAssistant-1.6.11-LayoutLab.zip)、[离线脚本工具包](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.11/LetterAssistant-1.6.11-Dot.zip)和[完整清单说明](ENGINEERING.md)。
 
@@ -92,6 +94,6 @@ Mac 正式版在“帮助”菜单中提供“安装或更新 Word 文书助手�
 | 免费分享插件 | 插件包含项目代码时，请保留署名与版权说明，附上许可全文并说明修改。分享完整软件请使用官方发布链接。 |
 | 收费插件、付费部署、商业集成、企业经营性办公 | 本许可不允许。免费向终端用户提供软件也不自动构成非商业使用。 |
 
-两套随附基础字体按 [SIL Open Font License 1.1](fonts/Font-notice.txt) 分发。[文档解压组件](src/vendor/README.md)、其他第三方代码、企业标识、图片和模板素材按各自许可或授权使用。用户独立创作的文稿权利归属不因使用本软件而改变。
+仓库中用于测试和独立 Dot 工具包的两款字体按 [SIL Open Font License 1.1](fonts/Font-notice.txt) 分发。[文档解压组件](src/vendor/README.md)、其他第三方代码、企业标识、图片和模板素材按各自许可或授权使用。用户独立创作的文稿权利归属不因使用本软件而改变。
 
 作者　熊世洁　·　[联系作者](mailto:xxtxtop@gmail.com)

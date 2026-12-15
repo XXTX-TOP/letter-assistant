@@ -47,7 +47,7 @@ struct Theme {
         EnumFontFamiliesExW(measure.dc,&f,detect,(LPARAM)&found,0);
         auto face=[&](int size,int weight){
             return CreateFontW(-px(size),0,0,0,weight,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,
-                CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,found?L"Microsoft YaHei UI":L"Letter Song");
+                CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,found?L"Microsoft YaHei UI":paperFamily(1));
         };
         normal=face(15,FW_NORMAL);strong=face(14,FW_SEMIBOLD);
         heading=face(18,FW_BOLD);caption=face(13,FW_NORMAL);

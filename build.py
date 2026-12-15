@@ -3,11 +3,17 @@ from base64 import b64encode
 import json
 import sys
 from distribution_fonts import check_distribution, LICENSES
-check_distribution()
 root=Path(__file__).resolve().parent
 src=root/'src'
 dist=root/'dist'
 native = '--macos' in sys.argv
+# Keep the legacy OFL fixture away from every production packaging path.
+bundled = '--with-fonts' in sys.argv
+if bundled:
+    if native or len(sys.argv)!=2:
+        sys.exit('The OFL test fixture cannot be used for a distributable build.')
+    check_distribution()
+    dist = dist/'font-fixture'
 if native:
     dist = dist/'macos'
 dist.mkdir(parents=True,exist_ok=True)
@@ -22,8 +28,16 @@ sys.path.insert(0,str(root/'packaging'))
 import handbook
 html=html.replace('%%GUIDE_DATA%%',handbook.browser(native))
 html=html.replace('%%VERSION%%',version)
+html=html.replace('%%BUNDLED_FONTS%%',json.dumps(bundled))
+if bundled:
+    css='\n'.join('@font-face{font-family:"Letter '+family+'";src:url("data:font/ttf;base64,'+
+                  b64encode((root/'fonts'/name).read_bytes()).decode('ascii')+'") format("truetype")}'
+                  for family,name in [('Fang','LetterFang.ttf'),('Song','Song.ttf')])
+else:
+    css=''
+html=html.replace('%%BASE_FONTS%%',css)
 thread=('layout.js','font-library.js','marks.js','letter.js','project-docx.js','font-subset.js','docx.js','export-thread.js')
-worker="'use strict';\n"+'\n'.join((src/p).read_text(encoding='utf-8') for p in thread)
+worker="'use strict';\nconst packagedOfficeFonts="+json.dumps(bundled)+";\n"+'\n'.join((src/p).read_text(encoding='utf-8') for p in thread)
 assert '</script' not in worker.lower()
 html=html.replace('%%EXPORT_THREAD%%',worker)
 print_rules=json.dumps(json.loads((src/'print-rules.json').read_text(encoding='utf-8')),ensure_ascii=False,separators=(',',':'))
@@ -54,12 +68,9 @@ art=json.loads((src/'assets/brand-vectors.json').read_text(encoding='utf-8'))
 assert set(art)=={'color','gold','seal','paper'} and all('<script' not in svg.lower() and '</script' not in svg.lower() for svg in art.values())
 html=html.replace('%%VECTOR_ART%%','\n'.join('<script type="image/svg+xml" id="art-'+k+'">'+v+'</script>' for k,v in art.items()))
 for name,path in [('LIFTPAPER',src/'assets/lift-paper.png'),('CTANNUAL',src/'assets/contract-service.jpg'),('CTJOB',src/'assets/contract-job.jpg'),('CTWATER',src/'assets/contract-watermark.jpg'),
-                  ('REQUESTMARK',src/'assets/request-brand.jpg'),('RECORDMARK',src/'assets/record-brand.png'),('RECORDKEY',src/'assets/record-key.png'),('LOGO',src/'logo.jpg'),('BRAND',root/'packaging/brand.png'),('SONG',root/'fonts/Song.ttf'),('FANG',root/'fonts/LetterFang.ttf')]:
+                  ('REQUESTMARK',src/'assets/request-brand.jpg'),('RECORDMARK',src/'assets/record-brand.png'),('RECORDKEY',src/'assets/record-key.png'),('LOGO',src/'logo.jpg'),('BRAND',root/'packaging/brand.png')]:
     token='%%'+name+'%%'
-    if native and name in ('SONG','FANG'):
-        html=html.replace('data:font/ttf;base64,'+token, 'letterfont://local/'+path.stem)
-    else:
-        html=html.replace(token,b64encode(path.read_bytes()).decode('ascii'))
+    html=html.replace(token,b64encode(path.read_bytes()).decode('ascii'))
 # The first style block belongs to the font loader. Native overrides must
 # follow all shared breakpoints, including the compact toolbar.
 assert html.count('%%PLATFORM_CSS%%') == 1
@@ -67,14 +78,14 @@ platform_css = ''.join('\n'+(src/name).read_text(encoding='utf-8') for name in (
 html=html.replace('%%PLATFORM_CSS%%',platform_css)
 if native:
     assert html.index('.macOffice .top')>html.index('--top-height:60px')
-    html=html.replace('font-src data:;', 'font-src letterfont:;')
     html=html.replace('connect-src letterfont:;', 'connect-src letterfont: letterfile:;')
-    assert 'data:font/' not in html
-    assert all('letterfont://local/'+key in html for key in ('Song','LetterFang'))
+if not bundled and ('data:font/' in html or 'url(' in css or 'letterfont://local/LetterFang' in html or 'letterfont://local/Song' in html):
+    raise ValueError('Unexpected font payload in desktop editor')
 html=html.replace('%%EXTRA%%',json.dumps(json.loads((src/'extra.json').read_text(encoding='utf-8'))))
 html=html.replace('%%FOOTER%%',json.dumps((src/'footer.xml').read_text(encoding='utf-8'),ensure_ascii=False))
 notices=(root/'LICENSE').read_text(encoding='utf-8')+'\n'
-notices+='\n'.join((root/'fonts'/n).read_text(encoding='utf-8') for n in LICENSES)
+if bundled:
+    notices+='\n'.join((root/'fonts'/n).read_text(encoding='utf-8') for n in LICENSES)
 notices+='\njs-sha256 1.1.0\n'+(src/'vendor/sha256-LICENSE.txt').read_text(encoding='utf-8')
 for licenseName in ('harfbuzzjs','harfbuzz'):
     notices+='\n'+licenseName+'\n'+(src/'vendor'/(licenseName+'-LICENSE.txt')).read_text(encoding='utf-8')

@@ -68,11 +68,8 @@ def probe_source():
     between("        let panel=NSOpenPanel()", "    func webView(_ webView:WKWebView,runJavaScriptConfirmPanelWithMessage",
             "        completionHandler(nil);exit(12)\n    }\n")
     begin = source.index("        let alert=NSAlert()", source.index("runJavaScriptConfirmPanelWithMessage"))
-    replace(source[begin:source.index("    // Capture each measured page", begin)], '''        guard message=="未加载可嵌入的 SimSun 宋体。使用内置备用宋体 Letter Song 导出吗？取消后可选择本机宋体。" else {
-            completionHandler(false);exit(12)
-        }
-        probeFontPrompt=true
-        completionHandler(true)
+    replace(source[begin:source.index("    // Capture each measured page", begin)], '''        // No font confirmation is expected in a default, non-embedding export.
+        completionHandler(false);exit(12)
     }
 ''')
     between("        let panel=NSSavePanel()", "    private func finishPDF(_ ok:Bool)",
@@ -122,12 +119,11 @@ def isolated_app(app, temp, arch, env):
     binary = stage / "Contents/MacOS/LetterProbe"
     resources.mkdir(parents=True)
     binary.parent.mkdir()
-    for relative in ["dist/macos/LetterAssistant.html", "fonts/LetterFang.ttf", "fonts/Song.ttf"]:
-        name = Path(relative).name
-        item = app / "Contents/Resources" / name
-        require(item.resolve().is_relative_to(app) and item.is_file() and (ROOT / relative).is_file() and
-                fingerprint(item) == fingerprint(ROOT / relative), "应用的 HTML 或内置字体与当前构建结果不一致。")
-        shutil.copyfile(item, resources / name)
+    command(["/usr/bin/python3", "-B", ROOT / "packaging/mac-installer.py", "--check-app", app], env, temp)
+    item = app / "Contents/Resources/LetterAssistant.html"
+    require(item.resolve().is_relative_to(app) and fingerprint(item) == fingerprint(ROOT/"dist/macos/LetterAssistant.html"),
+            "应用的编辑页面与当前构建结果不一致。")
+    shutil.copyfile(item, resources / item.name)
     info.update(CFBundleIdentifier="com.xxtx.letter-assistant.probe." + uuid.uuid4().hex,
                 CFBundleName="LetterProbe", CFBundleDisplayName="LetterProbe", CFBundleExecutable="LetterProbe",
                 LSUIElement=True)
@@ -155,9 +151,6 @@ def isolated_app(app, temp, arch, env):
 
 def verify_word(file):
     w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
-    rel = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
-    expected = {"Letter Fang": "LetterFang.ttf", "Letter Song": "Song.ttf"}
-    embedded = []
     with ZipFile(file) as doc:
         require(doc.testzip() is None, "Word 压缩包校验失败。")
         xml = ET.fromstring(doc.read("word/document.xml"))
@@ -166,26 +159,11 @@ def verify_word(file):
         require(rows == [f"{n:04d}" for n in range(1, 251)], "Word 正文内容、数量或顺序不符。")
         if "word/fontTable.xml" in doc.namelist():
             table = ET.fromstring(doc.read("word/fontTable.xml"))
-            rel_path = "word/_rels/fontTable.xml.rels"
-            links = {r.get("Id"): r.get("Target") for r in ET.fromstring(doc.read(rel_path))} if rel_path in doc.namelist() else {}
-            for font in table.findall(w+"font"):
-                entry = font.find(w+"embedRegular")
-                if entry is None:
-                    continue
-                name = font.get(w+"name")
-                require(name in expected and name not in embedded and entry.get(rel+"id") in links,
-                        "合成稿含非内置字体或无法核对的嵌入关系，已停止。")
-                key = bytes.fromhex(entry.get(w+"fontKey").strip("{}").replace("-", ""))[::-1]
-                data = bytearray(doc.read("word/" + links[entry.get(rel+"id")]))
-                for i in range(32):
-                    data[i] ^= key[i % 16]
-                require(data == (ROOT / "fonts" / expected[name]).read_bytes(), "Word 嵌入字体与开源资源不符。")
-                embedded.append(name)
-        require(len(embedded) == len([p for p in doc.namelist() if p.endswith(".odttf")]), "存在无法核对的字体资源。")
-    return {"bytes": file.stat().st_size, "verified_body_rows": len(rows),
-            "font_embedding": "none" if not embedded else "complete" if set(embedded)==set(expected) else "partial",
-            "embedded_fonts_verified": sorted(embedded), "missing_requested_fonts": sorted(set(expected)-set(embedded)),
-            "office_rendered_pages": None}
+            require(not any(el.tag.startswith(w+"embed") for el in table.iter()), "默认合成稿含有字体嵌入标记。")
+        require(not any(p.lower().startswith("word/fonts/") or p.lower().endswith(".odttf") for p in doc.namelist()),
+                "默认合成稿含有字体资源。")
+    return {"bytes": file.stat().st_size, "verified_body_rows": len(rows), "font_embedding": "none",
+            "embedded_fonts_verified": [], "missing_requested_fonts": [], "office_rendered_pages": None}
 
 
 def read_report(output):

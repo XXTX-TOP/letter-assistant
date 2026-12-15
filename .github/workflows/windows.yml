@@ -6,14 +6,50 @@ on:
 permissions:
   contents: read
 jobs:
-  test:
-    runs-on: windows-2022
-    timeout-minutes: 10
+  build:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Package the selected commit with NSIS
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y nsis
+          bash packaging/windows.sh
+          python3 build.py --daily
+          python3 tests/windows-fonts.py dist/DailyReport.html
+          version=$(python3 -c 'import json; print(json.load(open(".codex-plugin/plugin.json"))["version"])')
+          cd dist
+          mv DailyReport.html "LetterAssistant-$version-Daily.html"
+          sha256sum LetterAssistant-*-Setup.exe LetterAssistant-*-Daily.html > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-classic
+          path: |
+            dist/LetterAssistant-*-Setup.exe
+            dist/LetterAssistant-*-Daily.html
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 3
+  test:
+    needs: build
+    if: ${{ !cancelled() && (github.event_name == 'release' || needs.build.result == 'success') }}
+    runs-on: windows-2022
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: windows-classic
       - name: Fetch released installers
+        if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
@@ -24,14 +60,17 @@ jobs:
       - name: Verify both installers on Windows
         run: |
           python build.py
-          if ($LASTEXITCODE) { throw 'OFL allowlist or editor build failed' }
+          if ($LASTEXITCODE) { throw 'Build editor failed' }
           node tests/letter.cjs
           if ($LASTEXITCODE) { throw 'Letter fields failed' }
           npm install --no-save --ignore-scripts playwright-core@1.55.0
+          if ($LASTEXITCODE) { throw 'Playwright setup failed' }
           $version = (Get-Content .codex-plugin/plugin.json -Raw -Encoding UTF8 | ConvertFrom-Json).version
           $daily = Get-Item "LetterAssistant-$version-Daily.html"
           $checksum = (Get-FileHash $daily.FullName -Algorithm SHA256).Hash.ToLower()
           if (-not ((Get-Content SHA256SUMS.txt) -contains "$checksum  $($daily.Name)")) { throw 'Daily entry SHA256 mismatch' }
+          python tests/windows-fonts.py $daily.FullName
+          if ($LASTEXITCODE) { throw 'Unexpected fonts in daily editor' }
           node tests/daily-entry.cjs $daily.FullName msedge
           if ($LASTEXITCODE) { throw 'Daily entry failed' }
           $dir = "$env:LOCALAPPDATA\Programs\XXTXLetterAssistant"
@@ -40,6 +79,7 @@ jobs:
           foreach ($package in $packages) {
             $hash = (Get-FileHash $package.FullName -Algorithm SHA256).Hash.ToLower()
             if (-not ((Get-Content SHA256SUMS.txt) -contains "$hash  $($package.Name)")) { throw 'Bad SHA256' }
+            if (Test-Path $dir) { throw 'Expected a clean install directory' }
             $proc = Start-Process $package.FullName -ArgumentList '/S' -PassThru -Wait
             if ($proc.ExitCode -ne 0) { throw 'Installation failed' }
             if (!(Test-Path "$dir\LetterAssistant.exe")) { throw 'Missing launcher' }
@@ -47,8 +87,12 @@ jobs:
             if ((Get-FileHash "$dir\LetterAssistant.html").Hash -ne (Get-FileHash 'dist\LetterAssistant.html').Hash) { throw 'Unexpected editor or font payload' }
             $shortcut = Join-Path ([Environment]::GetFolderPath('Desktop')) '工作联系函助手.lnk'
             if (!(Test-Path $shortcut)) { throw 'Desktop shortcut missing' }
+            python tests/windows-fonts.py "$dir\LetterAssistant.html" --installed nsis
+            if ($LASTEXITCODE) { throw 'Unexpected NSIS installation payload' }
             node tests/windows.cjs "$dir\LetterAssistant.html"
             if ($LASTEXITCODE) { throw 'Browser smoke test failed' }
+            python tests/check.py --no-fonts test.docx
+            if ($LASTEXITCODE) { throw 'OOXML test failed' }
             node tests/import.cjs "$dir\LetterAssistant.html" msedge
             if ($LASTEXITCODE) { throw 'Word import and round-trip failed' }
             node tests/project-ui.cjs "$dir\LetterAssistant.html" msedge
@@ -59,10 +103,9 @@ jobs:
               node "tests/$suite.cjs" "$dir\LetterAssistant.html" msedge
               if ($LASTEXITCODE) { throw "UI suite failed $suite" }
             }
-            python tests/check.py test.docx
-            if ($LASTEXITCODE) { throw 'OOXML test failed' }
-            Start-Process "$dir\Uninstall.exe" -ArgumentList '/S' -Wait
+            $remove = Start-Process "$dir\Uninstall.exe" -ArgumentList '/S' -Wait -PassThru
+            if ($remove.ExitCode) { throw 'Uninstaller failed' }
             Start-Sleep -Seconds 2
-            if ((Test-Path "$dir\LetterAssistant.html") -or (Test-Path $shortcut)) { throw 'Uninstall failed' }
+            if ((Test-Path $dir) -or (Test-Path $shortcut)) { throw 'Uninstall failed' }
             Write-Host "$($package.Name) OK"
           }

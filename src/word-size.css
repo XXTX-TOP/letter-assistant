@@ -1,6 +1,6 @@
 #wordSize{white-space:nowrap;gap:4px;flex:none;color:var(--accent)}
 #wordSize svg{width:13px;height:13px}
-#wordSize[data-mode=none]{color:var(--warning)}
+#wordSize[data-mode=none]{color:var(--sub)}
 #sizeOptions{position:fixed;inset:0;margin:auto;color:var(--text);background:var(--pane);border-radius:16px;box-shadow:var(--drop);border:1px solid var(--line);width:min(94vw,466px);padding:22px;max-height:94vh;overflow:auto}
 #sizeOptions:not([open]),#officeNews[hidden],body.reading #officeNews{display:none!important}
 #sizeOptions::backdrop{background:rgba(14,21,36,.35)}

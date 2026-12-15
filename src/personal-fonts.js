@@ -153,13 +153,20 @@ const personalFonts=(()=>{
  document.head.appendChild(style);
  // Font files whose embedding bits prohibit distribution are replaced only for PDF output.
  const printRules=list.filter(row=>row.bits&2).map(row=>'--face-'+row.id+':OriginalSong;').join('');
- style.textContent=':root{--face-fang:"Letter Fang"}body.pdfCapture{'+printRules+'}@media print{body{'+printRules+'}}';
- const family=id=>'var(--face-'+id+',LA_'+id+'),OriginalSong,"Letter Song",serif';
+ const localRules=list.map(row=>'--face-'+row.id+':LA_'+row.id+',"'+row.cn+'","'+row.en+'";').join('');
+ const baseFang=packagedOfficeFonts?'"Letter Fang"':'"仿宋_GB2312",FangSong_GB2312,"仿宋",FangSong,STFangsong,"华文仿宋"';
+ style.textContent=':root{'+localRules+'--face-fang:'+baseFang+'}body.pdfCapture{'+printRules+'}@media print{body{'+printRules+'}}';
+ const family=id=>'var(--face-'+id+',LA_'+id+'),'+(id==='fang'?'"Letter Fang",':'')+'OriginalSong,"Letter Song",serif';
+ let systemFang=false;
+ function setSystemFang(installed){
+  if(systemFang!==installed){systemFang=installed;redraw()}
+ }
  function apply(m){
   wordOutput.sync(m);
   const {title:t,body:b}=m.typography||{},key=(t||'')+'|'+(b||'');
   const bodyName=officeFaces.name(b,m.family||'仿宋_GB2312');
-  const label=(bodyName==='仿宋_GB2312'&&!hasOriginalFang()?'仿宋（开源备用）':bodyName)+' '+(m.size||14)+' 磅';
+  const label=(bodyName==='仿宋_GB2312'&&!hasOriginalFang()&&!systemFang?
+   (packagedOfficeFonts?'仿宋（开源备用）':'仿宋（系统替代）'):bodyName)+' '+(m.size||14)+' 磅';
   if($('bodyFont').textContent!==label)$('bodyFont').textContent=label;
   if(key!==lastStyle){
    for(const root of [$('sheets'),$('measure')]){
@@ -250,5 +257,5 @@ const personalFonts=(()=>{
   }catch(_){status.textContent='无法核对字体，请在本机应用或支持安全摘要的浏览器打开。'}
   finally{button.disabled=false}
  };
- return {apply,source,ready,data,forWord,catalog,ensure,has,close,activateBase,hasOriginalFang};
+ return {apply,source,ready,data,forWord,catalog,ensure,has,close,activateBase,hasOriginalFang,setSystemFang};
 })();

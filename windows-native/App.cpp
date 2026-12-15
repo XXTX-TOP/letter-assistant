@@ -257,7 +257,11 @@ class Workspace {
                {PDF_DOC,L"导出 PDF"},{BOLD_MARK,L"加粗"},{LINE_MARK,L"下划线"},{RED_MARK,L"标红"},
                {CLEAR_MARK,L"清除格式"},{CHECK_DOC,L"检查"},{COLLABORATE,L"同网协作"},{ZOOM_OUT,L"−"},{ZOOM_IN,L"＋"},{ZOOM_FIT,L"适宽"}})
             button(key,title);
+#if LA_OFL_TEST
         ui.add(win,L"BUTTON",L"嵌入字体",EMBED,WS_TABSTOP|BS_AUTOCHECKBOX,ui.caption);
+#else
+        button(EMBED,L"字体说明");
+#endif
         label(PROOF,L"实时预览",ui.strong);
         label(STATUS,L"就绪",ui.caption);
         label(AUTHOR,L"作者  熊世洁    xxtxtop@gmail.com    v" LA_VERSION,ui.caption);
@@ -288,7 +292,7 @@ class Workspace {
         const auto version=utf8(LA_VERSION);
         try{if(storage::read(seen,64)==version)return;}catch(...){}
         const auto fonts=OriginalFonts::check();
-        const Text notice=L"v" LA_VERSION L"    "+fonts.summary()+L"。原生版使用内置备用字体。";
+        const Text notice=L"v" LA_VERSION L"    "+fonts.summary()+(LA_OFL_TEST?L"。开源字体测试模式。":L"。系统字体预览，换机请核对字形和分页。");
         SetWindowTextW(get(NOTE_TEXT),notice.c_str());
         showNotice=true;
         resize();
@@ -733,7 +737,7 @@ class Workspace {
                 throw std::runtime_error("无法打开本地目录。");
             break;
         }
-        case EMBED:unsaved=true;schedule();break;
+        case EMBED:if(LA_OFL_TEST){unsaved=true;schedule();}else Handbook(ui).open(win,HelpFigure::Fonts);break;
         case NOTICE_SETUP:{
             flush();
             const auto reviewed=model.snapshot();
@@ -869,6 +873,7 @@ class Workspace {
             auto result=exports.finish();
             EnableWindow(get(WORD_DOC),TRUE);EnableWindow(get(PDF_DOC),TRUE);
             if(!result.error.empty()){status(L"导出遇到问题");alert(result.error);}
+            else if(!LA_OFL_TEST&&result.file.extension()==L".pdf")status(L"已保存并存档。PDF 未嵌字，请在接收端核对汉字与符号。");
             else status(L"已保存并存档    "+result.file.filename().wstring());
             return 0;
         }
@@ -970,6 +975,10 @@ class Workspace {
            !fang.matches(L"仿宋_GB2312")||!fang.matches(L"FangSong_GB2312")||
            fang.matches(L"仿宋")||fang.matches(L"FangSong")||fang.matches(L"Letter Fang"))
             throw std::runtime_error("Incorrect original font aliases");
+        for(int id:{101,102,111,112}){
+            const auto resource=FindResourceW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(id),RT_RCDATA);
+            if(bool(resource)!=bool(LA_OFL_TEST))throw std::runtime_error("Wrong installed font profile");
+        }
         screenshot(root/L"handbook.png",true);
         auto field=[&](const wchar_t* key){
             for(auto& f:fields)if(f.path==key)return f.edit;

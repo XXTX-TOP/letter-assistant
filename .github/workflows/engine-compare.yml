@@ -19,7 +19,7 @@ jobs:
           rustc --version
           rustc --edition 2021 --crate-type cdylib --target wasm32-unknown-unknown -C opt-level=3 -C panic=abort -C strip=symbols -C link-arg=-zstack-size=65536 tests/engine/crc.rs -o "$RUNNER_TEMP/crc.wasm"
           npm install --ignore-scripts --no-save playwright-core@1.55.0
-          python3 build.py
+          python3 build.py --with-fonts
       - name: Alternate four engines for the same 10-page letter and synthetic photos
         run: |
           node tests/engine/bench.cjs "$RUNNER_TEMP"

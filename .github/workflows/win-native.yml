@@ -9,6 +9,8 @@ permissions:
 concurrency:
   group: win-core-${{ github.ref }}
   cancel-in-progress: true
+env:
+  LA_FONT_PROFILE: system
 jobs:
   build:
     strategy:
@@ -28,6 +30,12 @@ jobs:
 
       - run: windows-native\build.cmd ${{ matrix.arch }}
         shell: cmd
+      - name: Check the font-free release resource table
+        working-directory: dist/windows-native
+        run: |
+          if ((Get-Content -Raw version.h) -notmatch '#define LA_OFL_TEST 0') { throw 'Wrong build profile' }
+          if ((Get-Content -Raw native.rc) -match '(?m)^(101|102|111|112) RCDATA') { throw 'Unexpected font resource' }
+          if (Get-ChildItem -File -Include *.ttf,*.ttc,*.otf,*.woff*,*.deflate,*.metrics -Path .\*) { throw 'Unexpected font asset' }
       - name: Package a per-user setup with only the compiled app and licenses
         run: |
           $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
@@ -48,6 +56,9 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   verify:
+    defaults:
+      run:
+        shell: pwsh
     needs: build
     strategy:
       fail-fast: false
@@ -89,6 +100,9 @@ jobs:
           }
           if ((Get-FileHash "$path\LetterNative.exe").Hash -ne (Get-FileHash '.\LetterNative.exe').Hash) { throw 'Installed binary differs' }
           Get-ChildItem $path | Select-Object Name,Length
+          if (Get-ChildItem -Path $path -Recurse -File -Include *.ttf,*.ttc,*.otf,*.woff*,*.deflate,*.metrics) {
+            throw 'Unexpected font in installation'
+          }
           # A stop packet alone must not create an identity or open a socket.
           $testKeys = Join-Path $env:RUNNER_TEMP 'peer-early-exit\Peers.noindex'
           '{"cmd":"stop"}' | & "$path\LetterPeer.exe" --storage "$testKeys"
@@ -129,3 +143,42 @@ jobs:
             dist/windows-native/ui-proof/*.pdf
           retention-days: 5
           if-no-files-found: ignore
+
+  # Preserve the original outline/subset tests without producing a distributable.
+  ofl-tests:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    env:
+      LA_FONT_PROFILE: ofl-test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - run: windows-native\build.cmd x64
+        shell: cmd
+      - name: Verify the explicit OFL test build and the native template catalog
+        working-directory: dist/windows-native
+        run: |
+          .\CoreTest.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Core export failed' }
+          .\CoreTest.exe --catalog
+          if ($LASTEXITCODE -ne 0) { throw 'Catalog failed' }
+      - name: Check original glyphs, Word parts, PDF, and the real UI worker
+        run: |
+          python -m pip install --only-binary=:all: pypdf==5.9.0 pymupdf==1.26.5
+          if ($LASTEXITCODE -ne 0) { throw 'Test dependencies unavailable' }
+          python windows-native/check.py
+          if ($LASTEXITCODE -ne 0) { throw 'Word and PDF comparison failed' }
+          python windows-native/render.py
+          if ($LASTEXITCODE -ne 0) { throw 'Rendering failed' }
+          Set-Location dist/windows-native
+          $process = Start-Process .\LetterNative.exe -WorkingDirectory $PWD.Path -ArgumentList '--self-check' -PassThru
+          if (-not $process.WaitForExit(50000)) { $process.Kill(); throw 'Window timed out' }
+          if (Test-Path ui-proof/failure.txt) { Get-Content ui-proof/failure.txt; throw 'Window failed' }
+          if ($process.ExitCode -ne 0) { throw "Window exit $($process.ExitCode)" }
+          Get-Content ui-proof/success.txt
+          python ../../windows-native/check_ui.py

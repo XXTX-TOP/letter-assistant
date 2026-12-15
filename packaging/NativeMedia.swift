@@ -60,8 +60,7 @@ actor PhotoRenderer {
     }
 }
 
-// Only retain work until its last decoder call finishes. Never put private
-// photos in the persistent font cache. Each decoder owns its own lazy context.
+// Retain work only until the last decoder call finishes. Each decoder owns its own lazy context.
 actor PhotoQueue {
     typealias Job=Task<(Data,String)?,Never>
     private var slots:[(input:Data,png:Bool,paired:Bool,job:Job)?]=[nil,nil]
@@ -269,13 +268,7 @@ final class NativeMedia:NSObject,WKURLSchemeHandler,WKScriptMessageHandlerWithRe
     func webView(_ webView:WKWebView,stop task:WKURLSchemeTask) {
         active.removeValue(forKey:ObjectIdentifier(task as AnyObject))?.cancel()
     }
-    // Keep the original resource names for the 1.6.0 updater. Prepare ZIP
-    // members off the main actor. Cache public fonts only, never private ones.
-    private final class FontCache: @unchecked Sendable {
-        let values=NSCache<NSString,NSData>()
-        init(){values.countLimit=2;values.totalCostLimit=16*1024*1024}
-    }
-    nonisolated private static let faces=FontCache()
+    // Prepare a user-selected face only for this request. Never cache private font data.
     nonisolated static func wordFace(_ data:Data,key:String)throws->Data {
         guard data.count>=32,data.count<20_000_000,key.count==32,key.allSatisfy(\.isHexDigit) else {
             throw URLError(.cannotDecodeContentData)
@@ -340,13 +333,12 @@ final class NativeMedia:NSObject,WKURLSchemeHandler,WKScriptMessageHandlerWithRe
     // Only these local resources are exposed. Never interpret a request as a file path.
     nonisolated static func load(_ url:URL,page:URL)throws->(Data,String) {
         #if LETTER_TEST_FIXTURES
-        // Make fallback tests deterministic even if the operator has private fonts.
-        if url.absoluteString=="letterfont://local/catalog" {return (Data(),"text/plain")}
-        if ["simsun","calibri"].contains(url.lastPathComponent) {throw URLError(.fileDoesNotExist)}
-        #endif
+        // Native tests run beside a disposable page and cannot read the user's library.
+        let personal=page.deletingLastPathComponent().appendingPathComponent("Fonts.noindex")
+        #else
         let personal=FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/com.xxtx.letter-assistant/Fonts.noindex")
-        let resources="/Applications/Microsoft Word.app/Contents/Resources/DFonts/"
+        #endif
         if url.absoluteString == "letterfont://local/catalog" {
             let list=(try? FileManager.default.contentsOfDirectory(atPath:personal.path)) ?? []
             let ids=list.filter { $0.utf8.count==64 && $0.allSatisfy(\.isHexDigit) }.prefix(100)
@@ -357,14 +349,9 @@ final class NativeMedia:NSObject,WKURLSchemeHandler,WKScriptMessageHandlerWithRe
             let parts=key.split(separator:"-",omittingEmptySubsequences:false)
             guard parts.count==3,parts[1].utf8.count==32,parts[1].allSatisfy(\.isHexDigit) else {throw URLError(.badURL)}
             let name=String(parts[2]),tag=String(parts[1])
-            let approved=["LetterFang":"1E66E4F02C5743A5BFEC6071388A3391","Song":"AC0D6E3042BC4016BCBA39401825992E"]
-            let bundled=approved[name]==tag
-            guard bundled || name.utf8.count==64 && name.allSatisfy(\.isHexDigit),
+            guard name.utf8.count==64 && name.allSatisfy(\.isHexDigit),
                   let source=URL(string:"letterfont://local/"+name) else {throw URLError(.badURL)}
-            if bundled,let cached=faces.values.object(forKey:key as NSString) {return (cached as Data,"application/octet-stream")}
-            let result=try wordFace(load(source,page:page).0,key:tag)
-            if bundled {faces.values.setObject(result as NSData,forKey:key as NSString,cost:result.count)}
-            return (result,"application/octet-stream")
+            return (try wordFace(load(source,page:page).0,key:tag),"application/octet-stream")
         }
         if key.utf8.count==64 && key.allSatisfy(\.isHexDigit) && url.absoluteString=="letterfont://local/"+key {
             let file=personal.appendingPathComponent(key)
@@ -375,26 +362,8 @@ final class NativeMedia:NSObject,WKURLSchemeHandler,WKScriptMessageHandlerWithRe
             }
             return (data,"application/octet-stream")
         }
-        let paths:[String],limit:Int
-        switch url.absoluteString {
-        case "letterfont://local/LetterFang", "letterfont://local/Song":
-            let face = url.path == "/LetterFang" ? "LetterFang" : "Song"
-            paths=[page.deletingLastPathComponent().appendingPathComponent(face+".ttf").path]
-            limit=50000000
-        case "letterfont://local/simsun":
-            paths=[resources+"Simsun.ttc",NSHomeDirectory()+"/Library/Fonts/simsun.ttc","/Library/Fonts/simsun.ttc"]
-            limit=50000000
-        case "letterfont://local/calibri":
-            paths=[resources+"Calibri.ttf"]
-            limit=5000000
-        default: throw URLError(.unsupportedURL)
-        }
-        for path in paths {
-            let file=URL(fileURLWithPath:path)
-            guard let size=try? file.resourceValues(forKeys:[.fileSizeKey]).fileSize, size<limit,
-                  let data=try? Data(contentsOf:file,options:.mappedIfSafe),data.count<limit else {continue}
-            return (data,"application/octet-stream")
-        }
-        throw URLError(.fileDoesNotExist)
+        // The web view resolves system faces by name. Only the user's
+        // hash-addressed library supplies font bytes through this handler.
+        throw URLError(.unsupportedURL)
     }
 }

@@ -3,9 +3,11 @@ from struct import unpack
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 from pypdf import PdfReader
+from verify_font import verify_pdf_font
 folder=Path('ui-proof')
 ns='{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
 with ZipFile(folder/'marked.docx') as archive:
+    assert not any(k.startswith('word/fonts/') for k in archive.namelist())
     doc=ET.fromstring(archive.read('word/document.xml'))
     marked=[run for run in doc.iter(ns+'r') if ''.join(run.itertext())=='现场复查']
     assert len(marked)==1
@@ -14,6 +16,8 @@ with ZipFile(folder/'marked.docx') as archive:
         assert props.find(ns+key) is not None
     assert props.find(ns+'color').get(ns+'val')=='C00000'
 page=PdfReader(folder/'marked.pdf',strict=True).pages[0]
+for font in page['/Resources']['/Font'].values():
+    verify_pdf_font(font.get_object())
 assert '现场复查' in page.extract_text().replace('\n','')
 assert len(list((folder/'Records').glob('*/登记.json')))==2
 assert (folder/'editor.png').stat().st_size>10000

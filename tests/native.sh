@@ -8,7 +8,21 @@ swiftc -parse-as-library -O -target "$(uname -m)-apple-macos11.0" \
   -D LETTER_TEST_FIXTURES -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
   packaging/Updates.swift packaging/NativeMedia.swift tests/NativeMediaTest.swift -o "$base/MediaChecks"
 "$base/MediaChecks" "$base"
-python3 packaging/font_payload.py "$base" --verify
+python3 - "$base" <<'VERIFY'
+from pathlib import Path
+import struct, sys, zlib
+for tag, size, modulus, guid in [('a',262145,251,'1E66E4F02C5743A5BFEC6071388A3391'),
+                                 ('b',131073,239,'AC0D6E3042BC4016BCBA39401825992E')]:
+    buf = (Path(sys.argv[1])/('synthetic-'+tag+'.deflate')).read_bytes()
+    magic,length,crc,packed_crc,key = struct.unpack('<4sIII16s',buf[:32])
+    assert magic == b'FDF1' and key == bytes.fromhex(guid)[::-1] and length == size
+    assert zlib.crc32(buf[32:]) == packed_crc
+    raw = bytearray(zlib.decompress(buf[32:],-15))
+    assert zlib.crc32(raw) == crc
+    for i in range(32):
+        raw[i] ^= key[i%16]
+    assert raw == bytes(i%modulus for i in range(size))
+VERIFY
 swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
   -D LETTER_TEST_FIXTURES -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
   packaging/NativeFiles.swift packaging/LayoutProof.swift tests/NativeFilesTest.swift -o "$base/WriteChecks"
@@ -50,6 +64,9 @@ assert len(docs)==9
 for d in docs:
     with ZipFile(d) as z:
         assert z.testzip() is None
+        assert not any(n.lower().startswith('word/fonts/') or n.lower().endswith('.odttf') for n in z.namelist())
+        if 'word/fontTable.xml' in z.namelist():
+            assert not any(e.tag.startswith(w+'embed') for e in ET.fromstring(z.read('word/fontTable.xml')).iter())
         doc=ET.fromstring(z.read('word/document.xml'))
         if d.stem=='test-ticket':
             colored=[r for r in doc.iter(w+'r') if r.find(f'./{w}rPr/{w}color[@{w}val="FF0000"]') is not None]

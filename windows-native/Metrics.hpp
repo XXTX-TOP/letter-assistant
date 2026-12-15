@@ -14,12 +14,16 @@ inline uint32_t paperScalar(const wchar_t* s,size_t remaining){
 // The first 256 KiB are directly addressable. Only the two verified OFL
 // faces can supply the sparse (codepoint, glyph, advance) tail.
 class NominalMetrics {
+    const int face;
+#if LA_OFL_TEST
     static constexpr size_t bmp=4*65536;
     Resource data;
-    const int face;
-    explicit NominalMetrics(int index):data(111+index),face(index){
+    explicit NominalMetrics(int index):face(index),data(111+index){
         if(data.size<bmp||(data.size-bmp)%8)throw std::runtime_error("内置字宽数据不完整。");
     }
+#else
+    explicit NominalMetrics(int index):face(index){}
+#endif
 public:
     struct Entry { uint16_t glyph,advance; };
     static const NominalMetrics& at(int face){
@@ -28,6 +32,7 @@ public:
     }
     Entry read(uint32_t c)const{
         static_assert(sizeof(Entry)==4&&sizeof(wchar_t)==2);
+#if LA_OFL_TEST
         if(c<65536){
             Entry e;memcpy(&e,data.data+4*c,4);return e;
         }
@@ -41,6 +46,12 @@ public:
             else{Entry e;memcpy(&e,row+4,4);return e;}
         }
         return {};
+#else
+        // Fixed CJK cells and half-width ASCII keep the page layout independent
+        // of local substitutes. A nonzero marker is not a Windows glyph index.
+        if(c<32||c>0x10ffff||(c>=0xd800&&c<=0xdfff))return {};
+        return {1,uint16_t(c<127?500:1000)};
+#endif
     }
     static int scaled(int sum,int size){
         return int((int64_t(sum)*size+500)/1000);

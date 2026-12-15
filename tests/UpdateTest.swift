@@ -140,6 +140,13 @@ import CryptoKit
         try fs.moveItem(at:expanded.appendingPathComponent("Payload/"+MacRelease.name),to:app)
         let target = try MacRelease.metadata(app)
         try MacRelease.inspect(app,version:target)
+        // Resign the simulated predecessor so only the new resource policy,
+        // not a broken code signature, can cause rejection as a candidate.
+        let oldFace = "Contents/Resources/LetterFang.ttf"
+        try Data("synthetic legacy resource".utf8).write(to:app.appendingPathComponent(oldFace))
+        try MacRelease.run("/usr/bin/codesign",["--force","--sign","-",app.path])
+        try MacRelease.run("/usr/bin/codesign",["--verify","--deep","--strict",app.path])
+        try reject("font in signed candidate"){try MacRelease.inspect(app,version:target)}
         let initial = "1.6.1"
         try MacRelease.run("/usr/bin/plutil",["-replace","CFBundleShortVersionString","-string",initial,app.appendingPathComponent("Contents/Info.plist").path])
         try MacRelease.run("/usr/bin/codesign",["--force","--sign","-",app.path])
@@ -188,7 +195,10 @@ import CryptoKit
         try MacRelease.inspect(app,version:target)
         let kept = try fs.contentsOfDirectory(at:backups,includingPropertiesForKeys:nil)
         try require(kept.count == 2 && fs.fileExists(atPath:untouched.path),"backup")
-        for old in kept { try require(try MacRelease.metadata(old) == initial,"retained old") }
+        for old in kept {
+            try require(try MacRelease.metadata(old) == initial,"retained old")
+            try require(fs.fileExists(atPath:old.appendingPathComponent(oldFace).path),"intact predecessor resources")
+        }
         // A system installer can leave an app read-only while its parent
         // allows replacement. A sibling fallback must survive staging cleanup.
         let parent = root.appendingPathComponent("Shared Applications")

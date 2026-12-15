@@ -54,8 +54,7 @@ def main():
         resources = app/"Contents/Resources"
         assert (resources/"LetterAssistant.html").read_bytes() == (root/"dist/macos/LetterAssistant.html").read_bytes()
         assert (resources/"LICENSE.txt").read_bytes() == (root/"LICENSE").read_bytes()
-        for name in ["Song.ttf","LetterFang.ttf","Font-notice.txt","Noto-OFL.txt","Zhuque-OFL.txt"]:
-            assert (resources/name).read_bytes() == (root/"fonts"/name).read_bytes()
+        run(sys.executable, "-B", "packaging/mac-installer.py", "--check-app", app)
         expected = base/"CandidateWord.xml"
         run(sys.executable,"-B","office/package.py","--word-manifest",expected)
         assert (resources/"LetterAssistant.xml").read_bytes() == expected.read_bytes()

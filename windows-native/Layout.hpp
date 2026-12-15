@@ -14,6 +14,7 @@ struct Imaging {
     ~Imaging(){Gdiplus::GdiplusShutdown(token);}
 };
 struct Fonts {
+#if LA_OFL_TEST
     HANDLE installed[2]{};
     Fonts(){
         auto policy=std::thread::hardware_concurrency()>1?std::launch::async:std::launch::deferred;
@@ -27,7 +28,39 @@ struct Fonts {
         }catch(...){for(auto item:installed)if(item)RemoveFontMemResourceEx(item);throw;}
     }
     ~Fonts(){for(auto item:installed)if(item)RemoveFontMemResourceEx(item);}
+#endif
 };
+inline int CALLBACK foundPaperFont(const LOGFONTW*,const TEXTMETRICW*,DWORD,LPARAM flag){
+    *reinterpret_cast<bool*>(flag)=true;
+    return 0;
+}
+inline const wchar_t* paperFamily(int face){
+#if LA_OFL_TEST
+    return face?L"Letter Song":L"Letter Fang";
+#else
+    // Resolve names once. GDI handles substitution. Never read or redistribute
+    // font programs, nor make a font available to other applications.
+    static const auto names=[]{
+        std::array<const wchar_t*,2> found{};
+        HDC dc=CreateCompatibleDC(nullptr);
+        if(dc){
+            for(auto name:{L"FangSong_GB2312",L"仿宋_GB2312",L"FangSong",L"SimSun",L"宋体",L"Microsoft YaHei",L"Segoe UI"}){
+                LOGFONTW request{};request.lfCharSet=DEFAULT_CHARSET;
+                wcscpy_s(request.lfFaceName,name);
+                bool present=false;
+                EnumFontFamiliesExW(dc,&request,foundPaperFont,reinterpret_cast<LPARAM>(&present),0);
+                if(!present)continue;
+                if(!found[0])found[0]=name;
+                if(!found[1]&&_wcsicmp(name,L"FangSong_GB2312")&&_wcsicmp(name,L"仿宋_GB2312")&&_wcsicmp(name,L"FangSong"))found[1]=name;
+                if(found[0]&&found[1])break;
+            }
+            DeleteDC(dc);
+        }
+        return found;
+    }();
+    return names[face]?names[face]:L"Segoe UI";
+#endif
+}
 struct TypefaceCache {
     std::map<std::tuple<int,int,bool>,HFONT> handles;
     HFONT get(int height,int face,bool bold=false){
@@ -36,7 +69,7 @@ struct TypefaceCache {
         if(it!=handles.end())return it->second;
         HFONT f=CreateFontW(-std::max(height,1),0,0,0,bold?FW_BOLD:FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
                             OUT_TT_ONLY_PRECIS,CLIP_DEFAULT_PRECIS,ANTIALIASED_QUALITY,DEFAULT_PITCH,
-                            face==1?L"Letter Song":L"Letter Fang");
+                            paperFamily(face));
         if(!f)throw std::runtime_error("无法创建排版字体。");
         handles[key]=f;return f;
     }
@@ -474,7 +507,7 @@ struct PaperPainter {
                 dx.resize(n);SIZE extent{};
                 int fit=0;bool paired=false;
                 const auto& metrics=NominalMetrics::at(s.font);
-                if(n&&metrics.line(s.text.c_str(),n,1000,INT_MAX,dx.data(),fit,nullptr,&paired)){
+                if(n&&metrics.line(s.text.c_str(),n,1000,INT_MAX,dx.data(),fit,nullptr,&paired)&&(!paired||LA_OFL_TEST)){
                     extent.cx=dx.back();
                     if(paired){
                         // GDI expects one dx per glyph with ETO_GLYPH_INDEX.

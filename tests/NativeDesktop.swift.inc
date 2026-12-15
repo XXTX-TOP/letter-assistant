@@ -104,7 +104,7 @@
                 try await check("$('templateLibrary').open && $('libraryRows').textContent.includes('合成模板-')")
                 _=try await js("$('libraryClose').click();return true")
                 print("Native template menu, isolated editor library write and read verified")
-                try await check("!$('officeBaseFonts').textContent.includes('.macOffice')")
+                try await check("!($('officeBaseFonts')?.textContent||'').includes('data:font/')")
                 try await check("Math.abs(document.querySelector('.view').getBoundingClientRect().bottom-innerHeight)<=1")
                 require(manual.title=="工作联系函助手帮助" && manual.keyEquivalent=="/" && manual.image != nil,"原生帮助")
                 require(NSApp.helpMenu != nil && manual.menu === NSApp.helpMenu &&
@@ -229,7 +229,7 @@
                 try await waitFor("save draft"){self.saved.contains("json")}
                 // Explicitly choose an unavailable private face. Cancel first
                 // and verify that the draft is intact and no file was written.
-                try await check("!personalFonts.hasOriginalFang()")
+                try await check("!personalFonts.hasOriginalFang() && !getDraft().embed")
                 press("export")
                 try await waitFor("cancel font fallback"){self.fangPrompts==1}
                 try await check("!$('export').disabled && getDraft().typography?.title==='fang'")
@@ -243,7 +243,7 @@
                 require(self.fangPrompts==3,"explicit fallback for PDF")
                 try await verifyArchive("Word","docx")
                 try await verifyArchive("PDF","pdf")
-                print("Cancelled unavailable font once, then confirmed Word and PDF with OFL fallbacks")
+                print("Cancelled unavailable font once, then confirmed Word and PDF with system fallback")
                 press("fresh")
                 try await check("$('body').value===''")
                 openURLs=[URL(fileURLWithPath:"desktop.json")]

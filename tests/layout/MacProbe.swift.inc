@@ -2,7 +2,6 @@
 #if LETTER_TEST_FIXTURES
     private enum ProbeError:Error {case invalid}
     private var probeStarted=false
-    private var probeFontPrompt=false
     private var probePDFResult:(ok:Bool,end:UInt64)?
     private static func probeURL(_ ext:String)->URL {
         Bundle.main.bundleURL.deletingLastPathComponent()
@@ -31,9 +30,7 @@
         return ["rss_bytes":info.resident_size,"physical_footprint_bytes":info.phys_footprint]
     }
     private func probeWidth()throws->Double {
-        guard let url=Bundle.main.url(forResource:"LetterFang",withExtension:"ttf"),
-              let provider=CGDataProvider(url:url as CFURL),let font=CGFont(provider) else {throw ProbeError.invalid}
-        let face=CTFontCreateWithGraphicsFont(font,14,nil,nil)
+        let face=CTFontCreateWithName("PingFangSC-Regular" as CFString,14,nil)
         let line=NSAttributedString(string:"0001项请核实现场情况。",
             attributes:[NSAttributedString.Key(kCTFontAttributeName as String):face])
         return CTLineGetTypographicBounds(CTLineCreateWithAttributedString(line),nil,nil,nil)
@@ -64,7 +61,7 @@
                 var base:UnsafePointer<CChar>?
                 if CGPDFDictionaryGetName(font,"BaseFont",&base),let base {
                     let raw=String(cString:base).lowercased().filter{$0.isLetter}
-                    let approved=["letterfang","lettersong","simsun","fangsong","calibri","pingfang","helvetica"]
+                    let approved=["simsun","fangsong","calibri","pingfang","helvetica"]
                     families.insert(approved.first{raw.contains($0)} ?? "other")
                 }
                 if CGPDFDictionaryGetArray(font,"DescendantFonts",&descendants),let descendants {
@@ -95,15 +92,15 @@
                 let fonts=try await self.probeJS(#"""
                     await songReady;await document.fonts.ready;
                     if(projectUI.active||pending||!webkit.messageHandlers.fileStream)throw Error();
-                    return {original_fang:personalFonts.hasOriginalFang(),native_song_bytes:!!nativeSong,
-                            original_song_preview:!!originalFace};
+                    return {original_fang:personalFonts.hasOriginalFang(),native_song_bytes:typeof nativeSong!=="undefined"&&!!nativeSong,
+                            original_song_preview:typeof originalFace!=="undefined"&&!!originalFace};
                     """#)
                 try await Task.sleep(nanoseconds:500_000_000)
                 let idle=try self.probeMemory()
                 step="preview"
                 let fixture=try await self.probeJS(#"""
                     const rows=Array.from({length:250},(_,i)=>String(i+1).padStart(4,'0')+'项请核实现场情况。');
-                    const d={...defaults(),version:1,template:'legacy',level:'普通',sync:true,embed:true,blocks:[],
+                    const d={...defaults(),version:1,template:'legacy',level:'普通',sync:true,embed:false,blocks:[],
                         subject:'关于开展现场复核的函（性能测试）',body:rows.join('\n'),seq:'001',
                         to:'示例项目管理中心',org:'示例物业管理有限公司',branch:'示例分公司',
                         stem:'TEST/QA',date:'2026-01-21',signDate:'2026-01-21'};
@@ -112,9 +109,9 @@
                     const pages=$('sheets').querySelectorAll('.paper').length;
                     const shown=[...$('sheets').querySelectorAll('[data-offset]')].map(p=>p.textContent).join('');
                     if(pages!==10||shown!==rows.join('')||reviewLayout(model()).length||
-                       !model().embed||!$('entry').checkValidity())throw Error();
+                       model().embed||!$('entry').checkValidity())throw Error();
                     const canvas=document.createElement('canvas').getContext('2d');
-                    canvas.font='14pt "Letter Fang"';
+                    canvas.font='14pt "PingFang SC"';
                     return {preview_pages:pages,paragraphs:rows.length,webkit_width_pt:canvas.measureText(rows[0]).width*72/96};
                     """#)
                 step="word"
@@ -175,7 +172,7 @@
                 let engine=Bundle(for:WKWebView.self)
                 let report:[String:Any]=["fixture":fixture,"word":word,"pdf":pdf,"archive":archive,
                     "idle_before_input":idle,"idle_after_exports":after,"font_sources":fonts,
-                    "confirmed_letter_song_fallback":self.probeFontPrompt,"core_text_width_pt":try self.probeWidth(),
+                    "width_reference":"PingFang SC","core_text_width_pt":try self.probeWidth(),
                     "webkit_build":engine.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "unknown",
                     "backing_scale":self.window.backingScaleFactor,"thermal_state":ProcessInfo.processInfo.thermalState.rawValue]
                 let json=try JSONSerialization.data(withJSONObject:report,options:[.sortedKeys])

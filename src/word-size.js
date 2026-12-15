@@ -16,10 +16,37 @@ const wordOutput=(()=>{
   button.title='Word 大小 · '+labels[current];
   button.setAttribute('aria-label',button.title);
  }
- function model(m){return m.embed&&compact?{...m,subsetFonts:true}:m}
+ // Preserve the saved choice in older drafts. Resolve against this
+ // computer only for the current export, before starting the worker.
+ function available(m){
+  const ids=m.faceIDs||officeFaces.used(m);
+  const usable=row=>officeFaces.editable(row)&&personalFonts.has(row);
+  const selected=ids.map(officeFaces.get).filter(usable);
+  const song=selected.find(row=>row.cn==='宋体')||(!nativeSong&&officeFaces.list.find(row=>row.cn==='宋体'&&usable(row)));
+  const missing=[];
+  if(!personalFonts.hasOriginalFang())missing.push('仿宋_GB2312');
+  if(!nativeSong&&!song)missing.push('宋体');
+  const extra=selected.some(row=>row.id!=='fang'&&row.cn!=='宋体');
+  return {missing,any:missing.length<2||extra,ids:song?[song.id,...ids.filter(id=>id!==song.id)]:ids};
+ }
+ function model(m){
+  if(!m.embed)return m;
+  if(!packagedOfficeFonts){
+   const {ids,any,missing}=available(m);
+   if(!any)return {...m,embed:false,subsetFonts:false};
+   m={...m,faceIDs:ids,partialFonts:missing.length>0};
+  }
+  return compact?{...m,subsetFonts:true}:m;
+ }
+ function confirmFonts(m){
+  if(!m.embed||packagedOfficeFonts)return true;
+  const {missing,any}=available(m);
+  if(!any)return confirm('未找到可嵌入的本机字体。此次仅保存字体名称，继续导出吗？');
+  return !missing.length||confirm(missing.join('、')+' 没有可嵌入的文件。此次只嵌入已导入且允许嵌入的字体，其余记录字体名称，继续导出吗？');
+ }
  function record(m,blob){
   const size=blob.size>=1000000?(blob.size/1000000).toFixed(2)+' MB':Math.ceil(blob.size/1000)+' KB';
-  last=labels[m.embed?m.subsetFonts?'subset':'full':'none']+' · '+size;
+  last=labels[m.embed?m.subsetFonts?'subset':'full':'none']+(m.partialFonts?'（部分字库）':'')+' · '+size;
   $('wordLastSize').textContent='最近生成的 Word　'+last;
   return size;
  }
@@ -62,5 +89,5 @@ const wordOutput=(()=>{
  document.addEventListener('change',e=>{
   if(e.target.matches('#embed,[data-doc="embed"]'))sync({embed:e.target.checked});
  });
- return {show,sync,model,record,get active(){return opened()}};
+ return {show,sync,model,confirmFonts,record,get active(){return opened()}};
 })();

@@ -15,6 +15,7 @@ swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
   "$base/main.swift" packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/NativeHelp.swift packaging/WordAddin.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift packaging/LayoutProof.swift packaging/NativePeer.swift packaging/VaultStore.swift packaging/NativeVault.swift -o "$base/DesktopQA"
 (cd "$base" && ./DesktopQA desktop)
 cp "$base/sidebar-dark.png" "$RUNNER_TEMP/sidebar-dark.png"
+python3 tests/check.py --no-fonts --high-footer "$base/desktop.docx"
 python3 - "$base" <<'PY'
 import json,sys
 from pathlib import Path
@@ -31,16 +32,10 @@ for name,here,other in [('desktop','复核现场','查验现场'),('edited','查
         assert z.testzip() is None
         text=''.join(ET.fromstring(z.read('word/document.xml')).itertext())
         assert here in text and other not in text
-        table = ET.fromstring(z.read('word/fontTable.xml'))
-        embedded = {f.get(w+'name'):f.find(w+'embedRegular') for f in table if f.find(w+'embedRegular') is not None}
-        assert 'Letter Fang' in embedded and '仿宋_GB2312' not in embedded
-        entry=embedded['Letter Fang']
-        key=bytes.fromhex(entry.get(w+'fontKey').strip('{}').replace('-',''))[::-1]
-        data=bytearray(z.read('word/fonts/font1.odttf'))
-        for i in range(32):
-            data[i]^=key[i%16]
-        assert data==Path('fonts/LetterFang.ttf').read_bytes()
-print('Verified the embedded OFL fallback in the saved Word and edited copy')
+        assert not any(n.lower().startswith('word/fonts/') or n.lower().endswith('.odttf') for n in z.namelist())
+        if 'word/fontTable.xml' in z.namelist():
+            assert not any(e.tag.startswith(w+'embed') for e in ET.fromstring(z.read('word/fontTable.xml')).iter())
+print('Verified no font files in the saved Word and edited copy')
 print('Original file and modified copy verified independently')
 assert (base/'interview.pdf').read_bytes().startswith(b'%PDF')
 with ZipFile(base/'interview.docx') as z:

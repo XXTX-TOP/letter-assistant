@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import ImageIO
 import CoreGraphics
 import AppKit
@@ -27,43 +28,56 @@ private extension PhotoQueue {
         withExtendedLifetime(probe){app.run()}
     }
     static func checkRenderer() async throws {
-        let page=URL(fileURLWithPath:FileManager.default.currentDirectoryPath).appendingPathComponent("fonts/test")
-        for (face,key) in [("LetterFang","1E66E4F02C5743A5BFEC6071388A3391"),("Song","AC0D6E3042BC4016BCBA39401825992E")] {
-            let start=Date()
-            let raw=try NativeMedia.load(URL(string:"letterfont://local/"+face)!,page:page).0
-            let url=URL(string:"letterfont://local/word-"+key+"-"+face)!
-            let packed=try NativeMedia.load(url,page:page).0
-            let elapsed=Int(-start.timeIntervalSinceNow*1000)
-            if CommandLine.arguments.count==2 {
-                // Verify via the same independent ZIP decoder and approved
-                // font digests used when building the Windows resources.
-                let dir=URL(fileURLWithPath:CommandLine.arguments[1],isDirectory:true)
-                try packed.write(to:dir.appendingPathComponent(face+".deflate"))
-            }
-            let check=Date()
-            let warm=try NativeMedia.load(url,page:page).0
-            let cached=Int(-check.timeIntervalSinceNow*1000)
-            precondition(warm==packed && packed.count<raw.count && packed.starts(with:Data("FDF1".utf8)))
-            print("Native Word payload \(face) \(packed.count)/\(raw.count) bytes, first \(elapsed) ms, cached \(cached) ms")
-        }
-        // Exercise the same detached jobs used for simultaneous DOCX font requests.
-        // The two measurements intentionally bypass the warm cache. Byte equality
-        // is required. Scheduling and CPU consumption vary with the host.
-        let fang=try Data(contentsOf:page.deletingLastPathComponent().appendingPathComponent("LetterFang.ttf"))
-        let song=try Data(contentsOf:page.deletingLastPathComponent().appendingPathComponent("Song.ttf"))
+        let root=FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+        let library=root.appendingPathComponent("Fonts.noindex")
+        try FileManager.default.createDirectory(at:library,withIntermediateDirectories:true)
+        defer {try? FileManager.default.removeItem(at:root)}
+        let page=root.appendingPathComponent("LetterAssistant.html")
         let fk="1E66E4F02C5743A5BFEC6071388A3391",sk="AC0D6E3042BC4016BCBA39401825992E"
-        let start=DispatchTime.now().uptimeNanoseconds
+        for route in ["LetterFang","Song","simsun","calibri","word-"+fk+"-LetterFang","word-"+sk+"-Song"] {
+            do {
+                _ = try NativeMedia.load(URL(string:"letterfont://local/"+route)!,page:page)
+                preconditionFailure("Unexpected bundled font response")
+            } catch let error as URLError {
+                precondition(error.code == .unsupportedURL || error.code == .badURL)
+            }
+        }
+        #if LETTER_TEST_FIXTURES
+        let catalog=try NativeMedia.load(URL(string:"letterfont://local/catalog")!,page:page)
+        precondition(catalog.0.isEmpty && catalog.1=="text/plain")
+        #endif
+        // Exercise concurrent DOCX compression using deterministic non-font bytes.
+        // No system fonts or private faces are opened, stored or uploaded.
+        let fang=Data((0..<262145).map{UInt8($0 % 251)})
+        let song=Data((0..<131073).map{UInt8($0 % 239)})
         let first=try NativeMedia.wordFace(fang,key:fk)
         let second=try NativeMedia.wordFace(song,key:sk)
-        let split=DispatchTime.now().uptimeNanoseconds
-        let cpu=clock()
+        #if LETTER_TEST_FIXTURES
+        let sha=SHA256.hash(data:fang).map{String(format:"%02x",$0)}.joined()
+        let file=library.appendingPathComponent(sha)
+        try fang.write(to:file)
+        let listed=try NativeMedia.load(URL(string:"letterfont://local/catalog")!,page:page).0
+        let named=URL(string:"letterfont://local/word-"+fk+"-"+sha)!
+        let result=try NativeMedia.load(named,page:page).0
+        precondition(listed==Data(sha.utf8) && result==first)
+        try song.write(to:file)
+        do {
+            _ = try NativeMedia.load(named,page:page)
+            preconditionFailure("Changed private font returned from cache")
+        } catch let error as URLError {
+            precondition(error.code == .cannotDecodeContentData)
+        }
+        #endif
         let a=Task.detached(priority:.userInitiated){ try NativeMedia.wordFace(fang,key:fk) }
         let b=Task.detached(priority:.userInitiated){ try NativeMedia.wordFace(song,key:sk) }
         let results=try await (a.value,b.value)
-        let end=DispatchTime.now().uptimeNanoseconds
-        let used=Double(clock()-cpu)*1000/Double(CLOCKS_PER_SEC)
         precondition(first==results.0 && second==results.1)
-        print("Font pair identical, serial ms",Double(split-start)/1e6,"parallel ms",Double(end-split)/1e6,"parallel CPU ms",used)
+        if CommandLine.arguments.count==2 {
+            let dir=URL(fileURLWithPath:CommandLine.arguments[1],isDirectory:true)
+            try first.write(to:dir.appendingPathComponent("synthetic-a.deflate"))
+            try second.write(to:dir.appendingPathComponent("synthetic-b.deflate"))
+        }
+        print("Synthetic DOCX payloads matched across serial and concurrent requests")
         let surface=CGContext(data:nil,width:3000,height:1000,bitsPerComponent:8,bytesPerRow:0,
             space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
         surface.setFillColor(red:0.32,green:0.76,blue:0.12,alpha:1)

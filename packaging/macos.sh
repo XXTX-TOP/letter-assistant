@@ -15,7 +15,7 @@ tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/letter-package.XXXXXXXX")
 tmpdir=$(cd "$tmpdir" && pwd -P)
 app="$tmpdir/工作联系函助手.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp dist/macos/LetterAssistant.html fonts/LetterFang.ttf fonts/Song.ttf fonts/*-OFL.txt fonts/Font-notice.txt packaging/Letter.icns packaging/update-ed25519.pub "$app/Contents/Resources/"
+cp dist/macos/LetterAssistant.html packaging/Letter.icns packaging/update-ed25519.pub "$app/Contents/Resources/"
 cp LICENSE "$app/Contents/Resources/LICENSE.txt"
 python3 -B office/package.py --word-manifest "$app/Contents/Resources/LetterAssistant.xml"
 python3 packaging/build_peer.py darwin "$arch" "$app/Contents/MacOS/LetterPeer" "$app/Contents/Resources/Go-LICENSE.txt"
@@ -60,6 +60,7 @@ if [[ "${LETTER_PREVIEW:-0}" == 1 ]]; then
   mv "$app/Contents/Resources/update-ed25519.pub" "$tmpdir/unused.pub"
 fi
 python3 -B packaging/helpbook.py "$app"
+python3 -B packaging/mac-installer.py --check-app "$app"
 plutil -lint "$app/Contents/Info.plist"
 # An arm64-only executable also needs the macOS platform in the bundle.
 # Check both the native binary and the metadata before signing.
@@ -69,7 +70,7 @@ xcrun vtool -show-build "$app/Contents/MacOS/$executable" | grep -Eq 'platform[[
 codesign --force --sign - --options runtime --entitlements packaging/word-events.plist "$app"
 codesign --verify --strict --deep "$app"
 if [[ "${LETTER_PREVIEW:-0}" == 1 ]]; then echo "$app";exit 0;fi
-# Keep the signed-update component flat for clients that read Payload directly.
+# Keep the same flat Payload and package identity for in-place installations.
 component="dist/LetterAssistant-$version-macOS-$arch.pkg"
 pkgbuild --component "$app" --install-location /Applications --identifier com.xxtx.letter-assistant --version "$version" "$component"
 python3 packaging/mac-installer.py "$component"

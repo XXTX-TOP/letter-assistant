@@ -1,4 +1,5 @@
 """Check TrueType directories, sparse glyph indices, and original outline bytes."""
+import os
 from functools import lru_cache
 from pathlib import Path
 from struct import unpack_from,iter_unpack
@@ -66,3 +67,22 @@ def verify(cid):
                 pos+=4+(4 if flags&1 else 2)+(2 if flags&8 else 4 if flags&64 else 8 if flags&128 else 0)
     assert dependencies<=keep and keep and max(references)<len(offsets)//4-1
     print(cid['/BaseFont'],len(keep),'outlines match; composites and checksums verified')
+
+profile=os.environ.get('LA_FONT_PROFILE','system')
+assert profile in ('system','ofl-test')
+ofl=profile=='ofl-test'
+
+
+def verify_pdf_font(face):
+    cid=face['/DescendantFonts'][0].get_object()
+    assert face['/Subtype']=='/Type0' and b'beginbfchar' in face['/ToUnicode'].get_data()
+    descriptor=cid['/FontDescriptor']
+    if ofl:
+        assert face['/Encoding']=='/Identity-H'
+        verify(cid)
+        assert descriptor['/FontFile2'].get_data()[:4]==b'\0\1\0\0'
+    else:
+        assert face['/Encoding']=='/UniGB-UCS2-H'
+        assert cid['/Subtype']=='/CIDFontType0' and cid['/BaseFont']=='/STSong-Light'
+        assert cid['/CIDSystemInfo']['/Ordering']=='GB1' and '/CIDToGIDMap' not in cid
+        assert not any(k.startswith('/FontFile') for k in descriptor)

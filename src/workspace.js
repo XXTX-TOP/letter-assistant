@@ -57,7 +57,8 @@ const workspace=(()=>{
  });
  // Chromium can cache a platform fallback for a control created before
  // embedded fonts are ready, particularly on machines with no CJK font.
- Promise.all([document.fonts.load('14px "Letter Song"','文稿工作联系函'),document.fonts.load('14px "Letter Fang"','文稿工作联系函')])
+ if(!packagedOfficeFonts)document.body.classList.add('uiReady');
+ else Promise.all([document.fonts.load('14px "Letter Song"','文稿工作联系函'),document.fonts.load('14px "Letter Fang"','文稿工作联系函')])
   .then(()=>document.fonts.ready).then(()=>document.body.classList.add('uiReady')).catch(()=>{});
  const grouping=[
   ['常用文书',[['工作联系函','mailIcon'],['会议纪要','pasteIcon'],['会议通知','dateIcon'],['约谈记录表','peopleIcon'],['项目请示','pen'],['项目合同','doc']]],

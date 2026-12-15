@@ -9,7 +9,7 @@ const windowsModel=(()=>{
   rectification.kind,...documentCatalog.pins,...documentCatalog.items.keys()];
  const available=Array.from(new Set(order.filter(k=>k===letter||documentCatalog.items.has(k))
   .flatMap(k=>k===projectContract.kind?Object.values(names):[k])));
- const emit=__emit;
+ const emit=__emit,canEmbed=%%NATIVE_OFL%%;
  const data=(resource,png=false)=>({resource,type:png?'image/png':'image/jpeg'});
  const art={...%%ART%%,logo:data(103),backdrop:data(104,true),request:data(105),record:data(106,true),key:data(107,true),
   service:data(108),job:data(109),watermark:data(110)};
@@ -29,8 +29,9 @@ const windowsModel=(()=>{
  const blank=kind=>{
   if(!available.includes(kind))throw Error('此版本暂未开放该文种。');
   const type=Object.keys(names).find(k=>names[k]===kind);
-  if(type)return {...projectDocs.blank(projectContract.kind),contract:projectContract.blank(type)};
-  const item=kind===letter?{...defaults(),version:1,sync:true,level:'普通',embed:true,blocks:[]}:projectDocs.blank(kind);
+  if(type)return {...projectDocs.blank(projectContract.kind),contract:projectContract.blank(type),embed:false};
+  const item=kind===letter?{...defaults(),version:1,sync:true,level:'普通',blocks:[]}:projectDocs.blank(kind);
+  item.embed=false;
   if(item.sheet?.entries)item.sheet.entries.push(workForms.entry(workForms.records.get(kind)));
   if(kind===workForms.elevator[2])item.sheet.headline='电梯维保进行中';
   return item;
@@ -342,7 +343,7 @@ const windowsModel=(()=>{
  }
  function inputs(values){
   for(const [path,value] of Object.entries(values)){
-   if(path==='embed'){d.embed=value==='1';continue}
+   if(path==='embed'){d.embed=canEmbed&&value==='1';continue}
    if(!userKeys.has(path)||typeof value!=='string')throw Error('字段格式错误');
    const [obj,key]=at(path),old=obj[key];
    let v=value.replace(/\r\n?/g,'\n');
@@ -461,6 +462,7 @@ const windowsModel=(()=>{
   if(!available.includes(activeName(next)))throw Error('该文种请用完整编辑器打开。');
   if(next.blocks?.length||next.sheet?.photos?.length)throw Error('带现场图片的草稿请用完整编辑器打开，避免遗漏附件。');
   checkNotice(next);
+  if(!canEmbed)next.embed=false;
   return {next,preset};
  }
  // Read a saved native manifest as data. Never execute content or accept
@@ -576,7 +578,10 @@ const windowsModel=(()=>{
    return JSON.stringify(peerEdits.packet(peerPresentation.wire(d),seen,seq,ack));
   }
   if(op==='draft')return JSON.stringify(d);
-  if(op==='docx')return writer(strictModel());
+  if(op==='docx'){
+   const m=strictModel();
+   return writer(!canEmbed&&m.embed?{...m,embed:false}:m);
+  }
   throw Error('无效操作');
  };
 })();

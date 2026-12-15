@@ -45,7 +45,7 @@ const fs=require('node:fs/promises'),os=require('node:os');
   };
   const shot=async label=>{if(process.env.NOTICE_PROOF)await p.screenshot({path:path.join(process.env.NOTICE_PROOF,label+'.png')})};
   await p.goto(pathToFileURL(process.argv[2]).href);await ready();
-  assert(await p.evaluate(async()=>getComputedStyle(document.body).fontFamily.includes('Letter Song')&&(await document.fonts.load('16px "Letter Song"','通知')).length>0));
+  assert(await p.evaluate(()=>!packagedOfficeFonts&&!$('officeBaseFonts').textContent.trim()&&getComputedStyle(document.body).fontFamily.includes('Noto Sans CJK SC')));
   const cdp=await p.context().newCDPSession(p);
   await cdp.send('DOM.enable');await cdp.send('CSS.enable');
   const {root}=await cdp.send('DOM.getDocument');

@@ -1,14 +1,13 @@
-// Use an installed SimSun when available. A TTC face must become an sfnt before DOCX embedding.
+// Render installed fonts by name. Only explicit imports supply font bytes.
 let nativeSong=null;
 let originalFace=null;
 function installSong(face){
  if(originalFace)document.fonts.delete(originalFace);
  document.fonts.add(face);originalFace=face;resetMetrics();
 }
-async function useSong(bytes,automatic=false){
+async function useSong(bytes){
  const data=songFace(bytes);
  const face=await new FontFace('OriginalSong',data).load();
- if(automatic&&originalFace)return;
  installSong(face);nativeSong=data;
  $('songInfo').textContent='宋体 SimSun · 可嵌入';
  render();
@@ -19,15 +18,10 @@ async function fontBytes(name){
  return new Uint8Array(await response.arrayBuffer());
 }
 async function loadSong(){
- if(window.webkit?.messageHandlers?.saveFile){
-  fontBytes('calibri').then(data=>new FontFace('Letter Calibri',data).load())
-   .then(face=>{document.fonts.add(face);resetMetrics();render()}).catch(()=>{});
-  try{await useSong(await fontBytes('simsun'),true);return}catch(_){}
- }
  try{
   const face=await new FontFace('OriginalSong','local("SimSun"), local("宋体")').load();
   if(originalFace)return;installSong(face);$('songInfo').textContent='本机宋体 SimSun';render()
- }catch(_){$('songInfo').textContent='宋体缺失 · 内置宋体替代'}
+ }catch(_){if(!originalFace)$('songInfo').textContent='未检出宋体 · 使用替代字体'}
 }
 $('songFile').onchange=async e=>{
  const f=e.target.files[0];if(!f)return;e.target.value='';
@@ -37,7 +31,8 @@ $('songFile').onchange=async e=>{
 $('songPick').onclick=()=>$('songFile').click();
 
 const wordFaceKeys=['1E66E4F02C5743A5BFEC6071388A3391','AC0D6E3042BC4016BCBA39401825992E'];
-function fontResource(i,raw=false){
+function fontResource(i){
+ if(!packagedOfficeFonts)throw Error('请先导入允许嵌入的字库。');
  // Read the inert style text once per face. CSSOM serialization of a 20 MB
  // font URL can otherwise block input while the worker waits.
  const source=$('officeBaseFonts').textContent;
@@ -45,8 +40,6 @@ function fontResource(i,raw=false){
  if(at<0)throw Error('缺少字体配置');
  const url=source.indexOf('url("',at)+5,end=source.indexOf('"',url);
  if(url<5||end<=url)throw Error('无法读取内置字体');
- if(raw&&source.startsWith('letterfont:',url))return fontBytes(i?'Song':'LetterFang');
- if(source.startsWith('letterfont:',url))return fontBytes('word-'+wordFaceKeys[i]+'-'+(i?'Song':'LetterFang')).catch(()=>fontBytes(i?'Song':'LetterFang'));
  if(!source.startsWith('data:',url)||!source.startsWith('font/ttf;base64,',url+5))throw Error('内置字体格式无效');
  return source.slice(url,end);
 }
@@ -61,4 +54,4 @@ const editorArt={
  get backdrop(){return liftPaper()},get color(){return brandVectors.color},get gold(){return brandVectors.gold},
  get seal(){return brandVectors.seal},get paper(){return brandVectors.paper}
 };
-const writeLetter=makeDocx(letterTools,{art:editorArt,projectWriter:writeProject,extra:%%EXTRA%%,footerXml:%%FOOTER%%,readFont,readSubsetProgram,readExtraFont:personalFonts.forWord,hasOriginalFang:personalFonts.hasOriginalFang});
+const writeLetter=makeDocx(letterTools,{art:editorArt,projectWriter:writeProject,extra:%%EXTRA%%,footerXml:%%FOOTER%%,readFont:packagedOfficeFonts?readFont:null,readSubsetProgram,readExtraFont:personalFonts.forWord,hasOriginalFang:personalFonts.hasOriginalFang});

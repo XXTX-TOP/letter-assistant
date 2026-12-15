@@ -12,7 +12,7 @@ function face(type,key,unpacked=false){
 const stationery={};
 function start(){
  return makeDocx(letterTools,{art:stationery,projectWriter:writeProject,extra:%%EXTRA%%,footerXml:%%FOOTER%%,
-  hasOriginalFang:()=>originalFang,readFont:(i,raw)=>face('bundled',i,raw),readExtraFont:(row,raw)=>face('extra',row.id,raw),
+  hasOriginalFang:()=>originalFang,readFont:packagedOfficeFonts?(i,raw)=>face('bundled',i,raw):null,readExtraFont:(row,raw)=>face('extra',row.id,raw),
   readSubsetProgram:()=>face('subset',0)});
 }
 self.onmessage=async({data})=>{

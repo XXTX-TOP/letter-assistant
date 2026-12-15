@@ -271,8 +271,8 @@ const {execFileSync}=require('node:child_process');
   await page.click('#review');
   await page.waitForFunction(()=>$('report').textContent.includes('检查通过'));
   await save('#export','first.docx');await save('#export','repeat.docx');
-  assert.equal(prompts.filter(s=>s.includes('Letter Song')).length,1);
-  execFileSync('python3',['tests/check.py',path.join(tmp,'first.docx'),path.join(tmp,'repeat.docx')]);
+  assert.equal(prompts.filter(s=>/Letter Song|可嵌入的/.test(s)).length,0);
+  execFileSync('python3',['tests/check.py','--no-fonts',path.join(tmp,'first.docx'),path.join(tmp,'repeat.docx')]);
   execFileSync('python3',['-c',`from zipfile import ZipFile
 with ZipFile('first.docx') as a, ZipFile('repeat.docx') as b:
  assert a.namelist()==b.namelist() and all(a.read(n)==b.read(n) for n in a.namelist())`],{cwd:tmp});

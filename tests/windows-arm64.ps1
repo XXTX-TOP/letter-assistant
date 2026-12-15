@@ -30,11 +30,16 @@ if ($notice -notlike '*SimSun*_GB2312*') { throw "MSI FontNoticeDlg.Optional = [
 if ($condition -cne 'UILevel = 5 AND NOT Installed AND NOT REMOVE') {
   throw "MSI FontNoticeDlg.InstallUISequence = [$condition]"
 }
-$expected = '如需与原稿一致，可自备有权使用的宋体（SimSun）和仿宋_GB2312。'
-$encoded = [Text.Encoding]::GetEncoding(936).GetBytes($expected)
 $binary = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($file.FullName))
-if (-not $binary.Contains([Text.Encoding]::Latin1.GetString($encoded))) {
-  throw 'Compiled CP936 MSI is missing the complete Chinese font notice'
+foreach ($expected in @(
+  '安装包不含字体。可用本机字体离线编辑，默认导出 Word 不嵌入字体。',
+  '如需与原稿一致，可自备有权使用的宋体（SimSun）和仿宋_GB2312。',
+  '无需导入字体即可导出。安装程序不会下载字体或写入系统字库。'
+)) {
+  $encoded = [Text.Encoding]::GetEncoding(936).GetBytes($expected)
+  if (-not $binary.Contains([Text.Encoding]::Latin1.GetString($encoded))) {
+    throw "Compiled CP936 MSI is missing the expected font notice ($expected)"
+  }
 }
 $binary = $null
 Write-Host "Verified complete CP936 font notice and UI condition [$condition]"
@@ -64,6 +69,8 @@ try {
   if ([BitConverter]::ToUInt16($bin,$pe + 4) -ne 0xaa64) { throw 'Not a native ARM64 executable' }
   if ((Get-Item $launcher).VersionInfo.ProductVersion -ne $version) { throw 'Incorrect launcher version' }
   if ((Get-FileHash $editor).Hash -ne (Get-FileHash 'dist\LetterAssistant.html').Hash) { throw 'Wrong editor' }
+  python tests/windows-fonts.py $editor --installed arm64
+  if ($LASTEXITCODE) { throw 'Unexpected ARM64 installation payload' }
   $shell = New-Object -ComObject WScript.Shell
   $explorer = New-Object -ComObject Shell.Application
   foreach ($link in $shortcuts) {
@@ -90,7 +97,7 @@ try {
   if ($check.ExitCode) { throw "Native ARM64 launcher failed with $($check.ExitCode)" }
   node tests/windows.cjs $editor
   if ($LASTEXITCODE) { throw 'Windows offline editor failed' }
-  python tests/check.py test.docx
+  python tests/check.py --no-fonts test.docx
   if ($LASTEXITCODE) { throw 'Check Word file failed' }
   foreach ($suite in @('marks-ui','project-ui','import','workspace','resident-ui','fonts-ui')) {
     node "tests/$suite.cjs" $editor msedge

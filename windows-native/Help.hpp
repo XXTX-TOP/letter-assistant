@@ -29,10 +29,12 @@ class Handbook {
             if(title==L"更新日志")figure=HelpFigure::Changes;
             else if(title==L"Word 文件大小和字体"){
                 figure=HelpFigure::Fonts;
-                body=fonts.summary()+L"。\r\n\r\n"
-                    L"Windows 原生版用内置备用字体预览和导出。"
-                    L"如需在 Word 或 WPS 中对照原稿，可按需自备有权使用的宋体（SimSun）和仿宋_GB2312。"
-                    L"普通仿宋与仿宋_GB2312 不同。安装字体后，关闭手册再选“帮助 → 字体说明”即可复查。\r\n\r\n"+body;
+                body=fonts.summary()+L"。\r\n\r\n";
+                if(LA_OFL_TEST)body+=L"开发测试版在进程中加载已核验的开源字体，可选嵌入 Word。";
+                else body+=L"预览使用系统字体。安装包、导出的 Word 和 PDF 均不带字库。"
+                    L"Word 保留字体名称，在收件人的电脑上可能重新分页。PDF 保留文字和页面位置，需用支持中文的阅读器查看。"
+                    L"如遇缺字，请先保存草稿，导出 Word，在有权使用相应字体的电脑上核对后再转 PDF。";
+                body+=L"\r\n\r\n普通仿宋与仿宋_GB2312 不同。更换本机字体后请重启软件，打印前核对字形及分页。";
             }else if(title.starts_with(L"同网协作"))figure=HelpFigure::Share;
             else if(title.starts_with(L"导出"))figure=HelpFigure::Export;
             else if(title.starts_with(L"标红"))figure=HelpFigure::Format;

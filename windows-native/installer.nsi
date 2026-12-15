@@ -29,7 +29,7 @@ VIAddVersionKey "FileDescription" "${PRODUCT}  ${ARCH}"
 VIAddVersionKey "FileVersion" "${RELEASE}"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "安装项目文书助手"
-!define MUI_WELCOMEPAGE_TEXT "Windows 原生版  ${ARCH}  ·  ${RELEASE}，仅安装到当前用户。$\r$\n$\r$\n预览与导出使用内置备用字体。首次启动会检查字体。$\r$\n$\r$\n用 Word 或 WPS 核对原稿时，可自备有权使用的宋体（SimSun）和仿宋_GB2312。$\r$\n$\r$\n无需另装。安装程序不下载字体，不写系统字库。卸载保留个人文稿。"
+!define MUI_WELCOMEPAGE_TEXT "Windows 原生版  ${ARCH}  ·  ${RELEASE}，仅安装到当前用户。$\r$\n$\r$\n安装包不含字库，预览使用系统字体。Word 和 PDF 均不嵌入字体。$\r$\n$\r$\n用 Word 或 WPS 核对原稿时，可自备有权使用的宋体（SimSun）和仿宋_GB2312。$\r$\n$\r$\n请用支持中文的阅读器核对 PDF。安装程序不下载字体，不写系统字库。卸载保留个人文稿。"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\LetterNative.exe"

@@ -98,9 +98,13 @@ const assert=require('node:assert/strict');
       if(!stamp||stamp.style.textAlign!=='center'||stamp.textContent.split('\n').length!==4||
        !$('sheets').querySelector('.requestHead')?.textContent.endsWith('007号'))throw Error('request signature or number');
      }
-     if(i===round%window.cases.length)wordBytes=(await docx(m)).size;
+     if(i===round%window.cases.length){
+      const file=await docx(m),pkg=await wordArchive.open(new File([file],'synthetic.docx'));
+      if(!pkg.source.includes('<w:body>')||pkg.paths.some(p=>p.startsWith('word/fonts/')))throw Error('incorrect body or font payload');
+      wordBytes=file.size;
+     }
     }
-    if(wordBytes<1000000)throw Error('missing font');
+    if(!wordBytes)throw Error('missing document');
     projectUI.choose('工作联系函');await frame();
     if($('sheets').childElementCount!==1||photoURLs.size||document.body.classList.contains('requestPaper')||$('sheets').querySelector('.requestHead'))throw Error('unexpected residue');
     times.sort((a,b)=>a-b);

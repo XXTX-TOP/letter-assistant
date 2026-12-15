@@ -52,7 +52,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
       if(++calls[i]===1&&i===0)throw Error('test read failure');
       return face(i+1);
      }});
-     const {m}=projectDocs.prepare({...projectDocs.blank('公告'),issuer:'单位',title:'公告',body:'测试',branding:false});
+     const {m}=projectDocs.prepare({...projectDocs.blank('公告'),issuer:'单位',title:'公告',body:'测试',branding:false,embed:true});
      try{await writer(m);throw Error('expected failure')}catch(e){if(e.message!=='test read failure')throw e}
      const inspect=async source=>{
       const file=new File([await writer(m,source)],'font.docx');

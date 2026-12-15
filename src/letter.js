@@ -119,7 +119,7 @@ function prepare(input) {
   if (input?.format==='letter-assistant/v1') {
     input={...input};delete input.format;
   }
-  const base = {...defaults(),version:1,level:'普通',embed:true,sync:true,blocks:[]};
+  const base = {...defaults(),version:1,level:'普通',embed:letterMarks.faces.embedDefault,sync:true,blocks:[]};
   known(input,{...base,marks:{},typography:{}});
   // The editor's suggested recipient is never a safe default for another project.
   check(typeof input.to === 'string' && input.to.trim(), '请明确收文单位 to');
@@ -155,5 +155,5 @@ function prepare(input) {
   check(m.subject && m.to && m.body.length && m.org.trim() && m.stem,'请填写主题、主送、正文、公司与编号前缀');
   return {d,m};
 }
-const letterTools={roomKey,pastedRows,clean,dateOK,one,lines,prepare,validateDraft,defaults,today,letterModel,esc,col,levels,isHeading,picDimensions};
+const letterTools={embedDefault:letterMarks.faces.embedDefault,roomKey,pastedRows,clean,dateOK,one,lines,prepare,validateDraft,defaults,today,letterModel,esc,col,levels,isHeading,picDimensions};
 if(typeof module!=='undefined')module.exports=letterTools;

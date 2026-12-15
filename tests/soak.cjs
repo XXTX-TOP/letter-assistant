@@ -22,7 +22,10 @@ const assert=require('node:assert/strict');
     for(let i=0;i<10;i++){
      restore({subject:'示例',seq:String(n%1000),body:'现场复核。\n'.repeat(100)+i});
      if(reviewLayout(model()).length)throw Error('layout');
-     if(!i&&(await docx(model())).size<1000000)throw Error('fonts');
+     if(!i){
+      const pkg=await wordArchive.open(new File([await docx(model())],'letter.docx'));
+      if(!pkg.source.includes('现场复核')||pkg.paths.some(p=>p.startsWith('word/fonts/')))throw Error('incorrect letter or font payload');
+     }
      restore({});
     }
     return [document.querySelectorAll('.paper').length,photoURLs.size];

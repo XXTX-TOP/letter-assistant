@@ -198,7 +198,7 @@ const projectDocs=(()=>{
    date:today(),showDate:true,weekday:true,venue:record?'物业办公室':'',recordCode:'JL-XZ-06B',effective:'23-05-26',
    issuer:record||brief||publicView||c.group==='法律及合同'?'':'深圳市北方物业管理有限公司',dept:record||brief||publicView||c.group==='法律及合同'?'':'湖南分公司',
    box:record?'normal':'none',branding:true,grid,tableTitle:record?'重点工作完成节点':'',rows:[],headers:taskHeaders.slice(1),
-   pageStyle:record||publicView?'none':'total',embed:true,family:fontBody,size:record?12:14,leading:record?16:26,indent:record?0:2,
+   pageStyle:record||publicView?'none':'total',embed:marks.faces.embedDefault,family:fontBody,size:record?12:14,leading:record?16:26,indent:record?0:2,
    top:25,right:20,bottom:20,left:25,
    ...(team.is(kind)?{issuer:'',dept:'',date:'',showDate:false,indent:0,size:kind===team.plan?13:12,leading:kind===team.plan?21:17,left:20,right:20,top:19,bottom:19,title:'____月____日｜________'+kind,body:team.compose(kind,team.initial(kind))}:{}),
    ...(kind===meetingNotice.kind?{to:'各位参会人员',showDate:false,body:meetingNotice.compose(meetingNotice.defaults())}:{}),

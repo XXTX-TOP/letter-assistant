@@ -19,6 +19,26 @@ const list=require('../src/faces.json');
   p.setDefaultTimeout(14000);
   const ready=()=>p.evaluate(async()=>{await songReady;await personalFonts.catalog();await document.fonts.ready;await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame)});
   await p.goto(pathToFileURL(process.argv[2]).href);await ready();
+  const legacy=process.argv[4]==='--fixture';
+  assert.equal(await p.evaluate(()=>packagedOfficeFonts),legacy);
+  assert.equal(await p.evaluate(()=>getDraft().embed),legacy);
+  assert.equal(await p.evaluate(()=>projectDocs.blank('对外通知').embed),legacy);
+  if(!legacy){
+   const restored=await p.evaluate(async()=>{
+    const saved=getDraft(),old={...saved,subject:'旧稿测试',body:'原正文。',embed:true};
+    restore(old);
+    const ok=wordOutput.confirmFonts(model());
+    const pkg=await wordArchive.open(new File([await docx(model())],'old.docx'));
+    const status=$('wordLastSize').textContent;
+    const result={ok,requested:getDraft().embed,actual:status.includes('不嵌字'),
+     present:pkg.paths.some(n=>n.includes('fontTable')||n.startsWith('word/fonts/')),
+     content:pkg.source.includes('原正文。')};
+    restore(saved);
+    return result;
+   });
+   assert.deepEqual(restored,{ok:true,requested:true,actual:true,present:false,content:true});
+   assert.match(dialogs.pop(),/未找到可嵌入的本机字体/);
+  }
   await p.click('#fontToggle');
   assert.equal(await p.locator('#fontTitle option').count(),16);
   assert.equal(await p.locator('#fontCount').innerText(),'本机 0 / 15 款');
@@ -32,7 +52,7 @@ const list=require('../src/faces.json');
   assert.match(await upload([wrong],0),/跳过 1 个/);
   const all=new Set(list.map(x=>x.source));assert.equal(all.size,14);
   assert.equal(await p.evaluate(()=>personalFonts.hasOriginalFang()),false);
-  assert.match(await p.locator('#bodyFont').innerText(),/开源备用/);
+  assert.match(await p.locator('#bodyFont').innerText(),legacy?/开源备用/:/系统替代|仿宋_GB2312/);
   await p.selectOption('#fontBody','fzLi');
   await p.waitForFunction(()=>$('fontStatus').textContent.includes('暂用备用字体'));
   await p.click('#fontReset');await p.click('#fontDismiss');
@@ -77,12 +97,15 @@ with zipfile.ZipFile(sys.argv[1]) as a,zipfile.ZipFile(sys.argv[2]) as b:
     def families(z):return {x.get(w+'eastAsia') for x in data(z).iter(w+'rFonts')}
     assert ''.join(data(a).itertext())==''.join(data(b).itertext())
     assert sys.argv[3] in families(b) and sys.argv[3] not in families(a)
-    assert a.read('word/fontTable.xml')==b.read('word/fontTable.xml')
-    for n in a.namelist():
-        if n.endswith('.odttf'):assert a.read(n)==b.read(n)
-    names={f.get(w+'name') for f in E.fromstring(a.read('word/fontTable.xml')) if f.find(w+'embedRegular') is not None}
-    assert 'Letter Fang' in names and not ({'仿宋_GB2312','方正大标宋简体','楷体_GB2312'} & names)
-`,doc,copy,'楷体_GB2312']);
+    if sys.argv[4]=='fixture':
+        assert a.read('word/fontTable.xml')==b.read('word/fontTable.xml')
+        for n in a.namelist():
+            if n.endswith('.odttf'):assert a.read(n)==b.read(n)
+        names={f.get(w+'name') for f in E.fromstring(a.read('word/fontTable.xml')) if f.find(w+'embedRegular') is not None}
+        assert 'Letter Fang' in names and not ({'仿宋_GB2312','方正大标宋简体','楷体_GB2312'} & names)
+    else:
+        assert not any('fontTable' in n or n.startswith('word/fonts/') for z in (a,b) for n in z.namelist())
+`,doc,copy,'楷体_GB2312',legacy?'fixture':'system']);
   assert.deepEqual(errors,[]);
   // In this disposable test page only, register the licensed public font as
   // the local fixture. Exercise import, default selection and persisted reload
@@ -102,12 +125,19 @@ with zipfile.ZipFile(sys.argv[1]) as a,zipfile.ZipFile(sys.argv[2]) as b:
   await p.reload();await ready();
   assert.equal(await p.evaluate(()=>personalFonts.hasOriginalFang()),true);
   assert.equal(await p.evaluate(()=>getComputedStyle(document.querySelector('.paper')).fontFamily.includes('LA_fang')),true);
-  const name=await p.evaluate(async()=>{
-   const file=new File([await docx(model())],'fixture.docx');
-   const data=await wordArchive.open(file);
-   return new TextDecoder().decode(data.read('word/fontTable.xml'));
+  const evidence=await p.evaluate(async()=>{
+   const read=async m=>wordArchive.open(new File([await docx(m)],'fixture.docx'));
+   const m=model(),plain=await read({...m,embed:false}),full=await read({...m,embed:true});
+   const text=(pkg,path)=>new TextDecoder().decode(pkg.read(path));
+   const fonts=pkg=>pkg.paths.filter(n=>n.endsWith('.odttf')).length;
+   const subset=await read({...m,embed:true,subsetFonts:true});
+   return {name:text(full,'word/fontTable.xml'),counts:[fonts(plain),fonts(full),fonts(subset)],
+    subset:text(subset,'word/fontTable.xml').includes('w:subsetted="1"'),
+    preserved:plain.source===full.source&&full.source===subset.source};
   });
-  assert(name.includes('仿宋_GB2312')&&!name.includes('Letter Fang'));
+  assert(evidence.name.includes('仿宋_GB2312')&&!evidence.name.includes('Letter Fang'));
+  assert.deepEqual(evidence.counts,legacy?[0,2,2]:[0,1,1]);
+  assert(evidence.preserved&&evidence.subset);
   assert.deepEqual(errors,[]);
   console.log('Public fallback, missing files, source preservation and local selection with an OFL fixture passed');
  }finally{await browser.close();await fs.rm(root,{recursive:true,force:true})}

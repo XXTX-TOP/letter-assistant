@@ -16,7 +16,7 @@ const templatePreset=(()=>{
  const allKinds=()=>[...docs.catalog.items.keys()];
  const kind=d=>d.version===1?contact:d.kind;
  function fresh(name){
-  if(name===contact)return {version:1,...letter.defaults(),to:'',sync:true,embed:true,blocks:[],level:'普通'};
+  if(name===contact)return {version:1,...letter.defaults(),to:'',sync:true,embed:letter.embedDefault,blocks:[],level:'普通'};
   const d=docs.blank(name);
   if(d.daily)d.daily.project='';
   if(d.sheet&&forms.records.get(name).resident){

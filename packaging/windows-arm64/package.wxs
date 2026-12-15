@@ -25,11 +25,11 @@
       <Dialog Id="FontNoticeDlg" Width="340" Height="170" Title="安装 [ProductName]">
         <Control Id="Title" Type="Text" X="18" Y="15" Width="305" Height="18" Text="{\WixUI_Font_Title}字体提示" />
         <Control Id="Fallback" Type="Text" X="18" Y="40" Width="305" Height="22"
-                 Text="已内置备用字体，首次启动会检查字体。" />
+                 Text="安装包不含字体。可用本机字体离线编辑，默认导出 Word 不嵌入字体。" />
         <Control Id="Optional" Type="Text" X="18" Y="65" Width="305" Height="30"
                  Text="如需与原稿一致，可自备有权使用的宋体（SimSun）和仿宋_GB2312。" />
         <Control Id="Offline" Type="Text" X="18" Y="98" Width="305" Height="26"
-                 Text="无需另装。安装程序不会联网下载字体，也不会写入系统字库。" />
+                 Text="无需导入字体即可导出。安装程序不会下载字体或写入系统字库。" />
         <Control Id="Continue" Type="PushButton" X="187" Y="135" Width="65" Height="20" Default="yes" Text="安装(&amp;I)">
           <Publish Event="EndDialog" Value="Return" />
         </Control>
@@ -49,9 +49,6 @@
                            Type="string" Value="[ProductVersion]" KeyPath="yes" />
             <File Id="Launcher" Source="dist\arm64\LetterAssistant.exe" />
             <File Id="Editor" Source="dist\LetterAssistant.html" />
-            <File Id="FontNotice" Source="fonts\Font-notice.txt" />
-            <File Id="FontLicense" Source="fonts\Noto-OFL.txt" />
-            <File Id="FangLicense" Source="fonts\Zhuque-OFL.txt" />
             <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="工作联系函助手 (ARM64)"
                       Target="[#Launcher]" WorkingDirectory="INSTALLDIR" Icon="AppIcon" />
             <Shortcut Id="StartShortcut" Directory="ProgramMenuFolder" Name="工作联系函助手 (ARM64)"

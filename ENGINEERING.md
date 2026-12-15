@@ -29,7 +29,7 @@
 | Windows 原生程序 | `windows-native\build.cmd x64` | 在 Windows 使用 Visual Studio C++ 工具链，目标也可选 `arm64` 或 `x86`。安装包流程见 [win-native.yml](.github/workflows/win-native.yml) |
 | 脚本调用包 | `python3 build_cloud.py` | 生成带模板和离线引擎的 ZIP，需要能运行脚本的环境 |
 
-只使用仓库中列明的两套可分发字体。请勿将密钥、签名材料或业务数据提交到仓库。正式更新清单由发布者在本机签发。
+桌面和独立 HTML 默认不带字库。完整编辑器的开源字体性能对照组用 `python3 build.py --with-fonts`，仅输出到 `dist/font-fixture/`。Windows 原生对照组仅在托管测试中设置 `LA_FONT_PROFILE=ofl-test`。两者均不得用作安装包。独立 Dot 工具包保留两套已核验的开源字体。请勿将密钥、签名材料或业务数据提交到仓库。正式更新清单由发布者在本机签发。
 
 ## 发行清单与 Mac 更新
 
@@ -65,7 +65,7 @@
 | 照片与附页 | [Mac 协作](packaging/NativePeer.swift)、[原图核验](src/peer-media.js)、[分块传输](collab/media.go) | 仅支持照片的 Mac 之间共享带图稿。核对原图接收确认、断线续传、顺序与摘要，协作中锁定照片和点位。Windows 原生版应拒绝带附页或照片的协作稿。 |
 | 台账备份 | [留档](src/filing.js)、[备份包](src/archive-pack.js)、[恢复界面](src/backup-ui.js) | Mac 和浏览器版可导出明文或加密的 .letterpack，恢复前预览范围与冲突。Windows 原生版保留 Records 目录，由完整编辑器迁入。 |
 | Mac 文件夹同步 | [连接](packaging/NativeVault.swift)、[加密存储](packaging/VaultStore.swift)、[同步状态](src/mac-vault.js) | 主动选择目录后加密同步全部留档。iCloud Drive 可选，未留档草稿留在本机。核对断开、冲突保留、目录权限和第二台设备的实际回读。 |
-| 字库和图案 | [字库](packaging/font_payload.py)、[度量](packaging/font_metrics.py)、[Word](src/docx.js)、[媒体](packaging/NativeMedia.swift) | 发行包只含两套可分发字库。校验散列、OOXML 字体键和 CRC，检查文种图案与按需打包。 |
+| 字库和图案 | [字库](packaging/font_payload.py)、[度量](packaging/font_metrics.py)、[Word](src/docx.js)、[媒体](packaging/NativeMedia.swift) | 桌面安装产物须通过无字库检查，开源字体仅用于独立对照测试及 Dot 工具包。校验散列、OOXML 字体键和 CRC，检查文种图案与按需打包。 |
 | 本机手册 | [正文](src/handbook.json)、[分端生成](packaging/handbook.py)、[Windows 帮助](windows-native/Help.hpp) | Mac 与 Windows 原生版列出同网协作。浏览器帮助仅显示可用操作，可搜索“归档时间”找到发文台账。检查明暗模式、键盘、缩放和白色预览纸面。 |
 
 ## 验收顺序

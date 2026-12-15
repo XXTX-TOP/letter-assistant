@@ -77,7 +77,7 @@ VIAddVersionKey "Comments" "xxtxtop@gmail.com"
  !define MUI_UNICON "Letter.ico"
  !define MUI_ABORTWARNING
  !define MUI_WELCOMEPAGE_TITLE "安装工作联系函助手"
- !define FONT_NOTICE "已内置备用字体，首次启动会检查字体。$\r$\n$\r$\n如需与原稿一致，可自备有权使用的宋体（SimSun）和仿宋_GB2312。$\r$\n$\r$\n无需另装。安装程序不会联网下载字体，也不会写入系统字库。"
+ !define FONT_NOTICE "安装包不含字体。可用本机字体离线编辑，默认导出 Word 不嵌入字体。$\r$\n$\r$\n如需与原稿一致，可自备有权使用的宋体（SimSun）和仿宋_GB2312。$\r$\n$\r$\n无需导入字体即可导出。安装程序不会下载字体或写入系统字库。"
  !ifdef LEGACY
   !define MUI_WELCOMEPAGE_TEXT "Windows 7 / 8 / 8.1 版（32 位和 64 位）$\r$\n$\r$\n建议用本机 Firefox 115 ESR 离线运行。$\r$\n$\r$\n${FONT_NOTICE}"
  !else
@@ -95,9 +95,6 @@ VIAddVersionKey "Comments" "xxtxtop@gmail.com"
   SetOutPath "$INSTDIR"
   File "../dist/LetterAssistant.html"
   File /oname=LetterAssistant.exe "../dist/Launch-${FLAVOR}.exe"
-  File "../fonts/Noto-OFL.txt"
-  File "../fonts/Zhuque-OFL.txt"
-  File "../fonts/Font-notice.txt"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$DESKTOP\${APP}.lnk" "$INSTDIR\LetterAssistant.exe"
   CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\LetterAssistant.exe"
@@ -111,10 +108,12 @@ VIAddVersionKey "Comments" "xxtxtop@gmail.com"
  SectionEnd
  Section "Uninstall"
   SetShellVarContext current
+  SetOutPath "$TEMP"
   Delete "$DESKTOP\${APP}.lnk"
   Delete "$SMPROGRAMS\${APP}.lnk"
   Delete "$INSTDIR\LetterAssistant.html"
   Delete "$INSTDIR\LetterAssistant.exe"
+  ; Clean up only the known license files from a previous installation.
   Delete "$INSTDIR\Noto-OFL.txt"
   Delete "$INSTDIR\Zhuque-OFL.txt"
   Delete "$INSTDIR\Font-notice.txt"

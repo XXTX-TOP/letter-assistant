@@ -255,14 +255,19 @@ async function addFonts(files,links,nativeSong,m){
  if(ownSong)nativeSong=ownSong;
  const fonts=[['仿宋_GB2312','FangSong_GB2312','1E66E4F0-2C57-43A5-BFEC-6071388A3391'],['Letter Song','宋体','AC0D6E30-42BC-4016-BCBA-39401825992E']];
  const ownFang=!!hasOriginalFang?.();
- if(!ownFang){
+ // Only the hosted legacy fixture and clients with an explicit font
+ // provider can fall back to packaged faces. Never create a dangling
+ // font relationship when just one of the two originals was supplied.
+ const fallback=!!(readFont||packedFont);
+ const available=[ownFang||fallback,!!nativeSong||fallback];
+ if(!ownFang&&fallback){
   // Preserve the template's requested family. Bind the OFL font by its
   // real family name, with an alternate name entry for other computers.
   fonts[0]=['Letter Fang','仿宋_GB2312',fonts[0][2]];
   table.push('<w:font w:name="仿宋_GB2312"><w:altName w:val="Letter Fang"/><w:family w:val="roman"/></w:font>');
  }
  if(nativeSong)fonts[1]=['宋体','SimSun',fonts[1][2]];
- else table.push('<w:font w:name="宋体"><w:altName w:val="Letter Song"/><w:family w:val="roman"/></w:font>');
+ else if(fallback)table.push('<w:font w:name="宋体"><w:altName w:val="Letter Song"/><w:family w:val="roman"/></w:font>');
  if(readExtraFont)for(const row of picked){
   if(row.id==='fang'||row.cn==='宋体'||fonts.some(f=>f[0]===row.cn))continue;
   const guid=row.sha.slice(0,32).toUpperCase().replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/,'$1-$2-$3-$4-$5');
@@ -271,7 +276,7 @@ async function addFonts(files,links,nativeSong,m){
  // Prepare the two base faces concurrently. Extra personal selections are
  // streamed one at a time and never cached beyond the lifetime of this export.
  const primary=choose?null:await Promise.all(fonts.slice(0,2).map(([, ,guid],i)=>
-  embeddedFace(i,guid,i?nativeSong:null,i===0||!ownSong,i===0&&ownFang)));
+  available[i]&&embeddedFace(i,guid,i?nativeSong:null,i===0||!ownSong,i===0&&ownFang)));
  let reducer,usedSubset=false;
  if(choose){
   if(!readSubsetProgram||packageWriter)throw Error('此版本暂不支持精简嵌字。');
@@ -279,6 +284,7 @@ async function addFonts(files,links,nativeSong,m){
   reducer=await lib.forDocument(files,readSubsetProgram);
  }
  for(const [i,[name,alt,guid,row]] of fonts.entries()){
+  if(!row&&!available[i])continue;
   const source=row?await readExtraFont(row,choose):i===1?nativeSong:null;
   if(row&&!source)continue;
   const id=i+1,path='fonts/font'+id+'.odttf';
@@ -295,6 +301,7 @@ async function addFonts(files,links,nativeSong,m){
   files.push(['word/'+path,member]);rs.push([id,'font',path]);
   table.push('<w:font w:name="'+name+'"><w:altName w:val="'+alt+'"/><w:family w:val="roman"/><w:embedRegular r:id="rId'+id+'" w:fontKey="{'+guid+'}" w:subsetted="'+(subset?1:0)+'"/></w:font>');
  }
+ if(!rs.length)throw Error('未能读取已选字库，请重新导入或选择不嵌字。');
  links.push([links.length+1,'fontTable','fontTable.xml']);
  files.push(['word/fontTable.xml',xml+'<w:fonts xmlns:w="'+wns+'" xmlns:r="'+rns+'">'+table.join('')+'</w:fonts>'],['word/_rels/fontTable.xml.rels',rels(rs)]);
  return usedSubset;

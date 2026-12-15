@@ -7,7 +7,7 @@ const officeFaces=(()=>{
  const names=new Map();
  for(const row of list)for(const family of [row.cn,row.en])if(!names.has(family)||row.id==='fzSmall')names.set(family,row);
  const fromName=name=>names.get(name);
- const css=id=>get(id)?'LA_'+id+',OriginalSong,"Letter Song",serif':'';
+ const css=id=>get(id)?'var(--face-'+id+',LA_'+id+'),OriginalSong,"Letter Song","Songti SC",SimSun,serif':'';
  const name=(id,base)=>get(id)?.cn||base;
  const editable=row=>!!row&&!(row.bits&0x206);
  const displayName=row=>row.bits&2?'仅本机显示，Word 记录字名':row.bits&4?'可预览与打印，Word 记录字名':'可内嵌到可编辑 Word';
@@ -29,6 +29,9 @@ const officeFaces=(()=>{
   const font=get(id).cn;
   return f.replace(/<w:rFonts [^>]*\/>/,'<w:rFonts w:ascii="'+font+'" w:hAnsi="'+font+'" w:eastAsia="'+font+'" w:cs="'+font+'" w:hint="eastAsia"/>');
  }
- return {list,get,css,name,fromName,editable,label,valid,validate,used,props};
+ // Standalone clients may supply their own assets. New desktop drafts use
+ // name-only output. An explicit choice carried by a draft still wins.
+ const embedDefault=typeof packagedOfficeFonts==='undefined'||packagedOfficeFonts;
+ return {list,get,css,name,fromName,editable,label,valid,validate,used,props,embedDefault};
 })();
 if(typeof module!=='undefined')module.exports=officeFaces;
