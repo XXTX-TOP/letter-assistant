@@ -7,6 +7,17 @@ final class NativeVault:NSObject,WKScriptMessageHandlerWithReply {
     private let page:URL
     private let store=VaultStore()
     private var access:VaultStore.Access?
+    #if MAC_APP_STORE
+    // Some file providers vend a security-scoped URL. Keep the original
+    // selection (not a child or a rebuilt URL) for the lifetime of the session.
+    private final class Selection {
+        let url:URL
+        let scoped:Bool
+        init(_ selected:URL){url=selected;scoped=selected.startAccessingSecurityScopedResource()}
+        deinit {if scoped {url.stopAccessingSecurityScopedResource()}}
+    }
+    private var selection:Selection?
+    #endif
     private var started=false
     private var busy=false
     private var watch:DispatchSourceFileSystemObject?
@@ -61,13 +72,20 @@ final class NativeVault:NSObject,WKScriptMessageHandlerWithReply {
         guard access==nil else {throw VaultFailure.invalid}
         let picker=NSOpenPanel()
         picker.title="选择同步位置"
+        #if MAC_APP_STORE
+        picker.message="请选择本人的文件夹或已有的“工作联系函助手同步”目录。全部留档及跟进依据将加密保存。关闭应用后，需重新选择目录并输入口令。"
+        #else
         picker.message="选择本人的 iCloud Drive 文件夹，或已有的“工作联系函助手同步”目录。将同步全部留档及跟进依据，未留档草稿仅保存在本机。"
+        #endif
         picker.prompt="选择";picker.canChooseDirectories=true;picker.canChooseFiles=false
         picker.canCreateDirectories=true;picker.allowsMultipleSelection=false
         let result=await withCheckedContinuation {continuation in
             picker.beginSheetModal(for:window){continuation.resume(returning:$0)}
         }
         guard result == .OK,let url=picker.url else {return info()}
+        #if MAC_APP_STORE
+        let grant=Selection(url)
+        #endif
         let target=try await Task.detached(priority:.userInitiated){try VaultStore.target(url)}.value
         let alert=NSAlert()
         alert.messageText=target.existing ? "连接已有的同步目录":"创建加密同步目录"
@@ -79,17 +97,21 @@ final class NativeVault:NSObject,WKScriptMessageHandlerWithReply {
         let repeatPassword=NSSecureTextField(frame:.zero)
         repeatPassword.placeholderString="再次输入口令"
         repeatPassword.setAccessibilityLabel("再次输入口令")
+        #if !MAC_APP_STORE
         let remember=NSButton(checkboxWithTitle:"使用本机钥匙串，启动时自动连接",target:nil,action:nil)
         remember.state = .on
+        #endif
         let view=NSView(frame:NSRect(x:0,y:0,width:330,height:target.existing ? 62:96))
+        #if !MAC_APP_STORE
         remember.frame=NSRect(x:0,y:0,width:330,height:24)
+        view.addSubview(remember)
+        #endif
         password.frame=NSRect(x:0,y:view.frame.height-28,width:330,height:26)
         view.addSubview(password)
         if !target.existing {
             repeatPassword.frame=NSRect(x:0,y:34,width:330,height:26)
             view.addSubview(repeatPassword)
         }
-        view.addSubview(remember)
         alert.accessoryView=view
         alert.addButton(withTitle:target.existing ? "连接并同步":"创建并同步")
         alert.addButton(withTitle:"取消")
@@ -101,7 +123,12 @@ final class NativeVault:NSObject,WKScriptMessageHandlerWithReply {
         guard response == .alertFirstButtonReturn else {return info()}
         guard password.stringValue.count>=10,password.stringValue.utf8.count<=1024,
               target.existing || password.stringValue==repeatPassword.stringValue else {throw VaultFailure.password}
+        #if MAC_APP_STORE
+        let joined=try await store.connect(target,password:password.stringValue,remember:false)
+        selection=grant
+        #else
         let joined=try await store.connect(target,password:password.stringValue,remember:remember.state == .on)
+        #endif
         return set(joined)
     }
     private func ticket(_ t:VaultStore.Ticket)->[String:Any] {
@@ -116,7 +143,11 @@ final class NativeVault:NSObject,WKScriptMessageHandlerWithReply {
         if op=="connect" {started=true;return try await connect(window)}
         if op=="disconnect" {
             stopWatching();access=nil
-            return ["connected":false,"forgot":await store.forget()]
+            let forgot=await store.forget()
+            #if MAC_APP_STORE
+            selection=nil
+            #endif
+            return ["connected":false,"forgot":forgot]
         }
         guard access != nil else {throw VaultFailure.unavailable}
         let id=args["id"] as? String ?? "",part=args["part"] as? Int ?? -1

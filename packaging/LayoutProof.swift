@@ -2,7 +2,9 @@ import Foundation
 import AppKit
 import PDFKit
 import CryptoKit
+#if !MAC_APP_STORE
 import Security
+#endif
 import Darwin
 import ImageIO
 import UniformTypeIdentifiers
@@ -11,21 +13,32 @@ import UniformTypeIdentifiers
 // nor an executable. Never open an imported document or a user's active window.
 final class LayoutProof:Sendable {
     enum Engine:String, Sendable {
+#if MAC_APP_STORE
+        case pdf
+        var microsoft:Bool {false}
+#else
         case word, wordCount, wps, pdf
         var microsoft:Bool {self == .word || self == .wordCount}
+#endif
     }
     enum Failure:String,Error {
         case cancelled="已取消本次校验。"
         case cleanup="临时副本未能完全清理，请检查临时目录的权限。"
+#if !MAC_APP_STORE
         case unavailable="没有找到受支持的本机办公软件。可改用该软件导出的 PDF 进行核对。"
+#endif
         case changed="临时稿发生变化，本次结果已舍弃。"
+#if !MAC_APP_STORE
         case timeout="本次排版超时。请检查办公软件的对话框，或手动导出 PDF 校验。"
         case word="Word 未返回可核对的页数。可在 Word 中完成首次启动，或直接核对已有 PDF。"
         case wps="WPS 转换未完成。请确认本机 WPS 支持命令行导出，或手动选择 PDF。"
         case denied="Word 自动化未获授权。可以在系统设置的隐私与安全性中管理，或改用 PDF。"
+#endif
         case invalid="无法读取完整页。请使用未加密的标准 PDF 或重新生成当前稿件。"
         case large="单次支持 250 页、50 万个字符、128 MiB 以内的成品。请分段核对。"
+#if !MAC_APP_STORE
         case count="办公软件报告的页数和输出 PDF 不一致，请检查打印布局。"
+#endif
     }
     struct Line:Codable {
         let text:String, x:Double, y:Double, width:Double, height:Double
@@ -47,7 +60,12 @@ final class LayoutProof:Sendable {
     // Only stage names and counts cross back to WebKit. The worker consults
     // the same flag between Office calls and between pages on the PDF path.
     final class Activity:@unchecked Sendable {
-        enum Phase:String {case upload, preparing, office, reading, verifying}
+        enum Phase:String {
+            case upload, preparing, reading, verifying
+#if !MAC_APP_STORE
+            case office
+#endif
+        }
         private let lock=NSLock()
         private var phase:Phase = .upload
         private var done=0,total=0,stopped=false
@@ -72,7 +90,13 @@ final class LayoutProof:Sendable {
     init(_ engine:Engine,workingRoot:URL?=nil,activity:Activity=Activity())throws{
         self.engine=engine
         self.activity=activity
-        let dir=(workingRoot ?? FileManager.default.temporaryDirectory).resolvingSymlinksInPath()
+#if MAC_APP_STORE
+        guard workingRoot==nil else {throw Failure.invalid}
+        let root=FileManager.default.temporaryDirectory
+#else
+        let root=workingRoot ?? FileManager.default.temporaryDirectory
+#endif
+        let dir=root.resolvingSymlinksInPath()
             .appendingPathComponent("letter-proof-"+UUID().uuidString+".noindex",isDirectory:true)
         try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
         var info=stat()
@@ -106,6 +130,7 @@ final class LayoutProof:Sendable {
         guard bytes.count==size else {throw Failure.changed}
         return bytes
     }
+#if !MAC_APP_STORE
     // No script interpolation. Restrict open, read and close to the exact
     // POSIX alias we created, even if a different window comes to the front.
     private static let script="""
@@ -318,6 +343,7 @@ final class LayoutProof:Sendable {
         guard body.reduce(0,{$0+$1.utf16.count})<=500000 else {throw Failure.large}
         return (n,version,body)
     }
+#endif
     static func extract(_ bytes:Data,activity:Activity?=nil)throws->[Page]{
         try activity?.check()
         guard bytes.count<=limit,bytes.starts(with:Data("%PDF-".utf8)),
@@ -401,9 +427,13 @@ final class LayoutProof:Sendable {
     func run(expected:String)throws->Result {
         try activity.check()
         activity.advance(.preparing)
-        let output=engine == .pdf ? input:folder.appendingPathComponent("proof.pdf")
         let initial=try Self.bytes(input)
         guard Self.digest(initial)==expected else {throw Failure.changed}
+#if MAC_APP_STORE
+        let data=initial
+        let version:String?=nil
+#else
+        let output=engine == .pdf ? input:folder.appendingPathComponent("proof.pdf")
         var count:Int?,version:String?,ranges:[String]?
         if engine != .pdf {
             try activity.check()
@@ -427,6 +457,7 @@ final class LayoutProof:Sendable {
             return Result(report:String(decoding:json,as:UTF8.self),bytes:Data(),generated:false)
         }
         let data=engine == .pdf ? initial:try Self.bytes(output)
+#endif
         let pages=try Self.extract(data,activity:activity)
         try activity.check()
         activity.advance(.verifying)
@@ -434,8 +465,12 @@ final class LayoutProof:Sendable {
         if engine == .pdf {
             guard pdfDigest==expected,Self.digest(try Self.bytes(input))==expected else {throw Failure.changed}
         }
+#if MAC_APP_STORE
+        let label="PDF"
+#else
         if let count,count != pages.count{throw Failure.count}
         let label=engine == .wps ? "WPS":"PDF"
+#endif
         let result=Report(format:"letter-layout/v1",engine:label,source:engine == .pdf ? "PDFKit":"local-pdf",
                           platform:"macOS",pageCount:pages.count,pages:pages,version:version,
                           inputSHA256:expected,pdfSHA256:pdfDigest,includesText:true)

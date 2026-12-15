@@ -5,6 +5,7 @@
 function attachVault(bridge){
  if(!bridge)return;
  const A=filing;
+ const sessionOnly=typeof document!=='undefined'&&document.documentElement?.dataset?.channel==='app-store';
  let session={},status='自动同步关闭',running=false,connecting=false,attention=false,drop=false;
  let root,queued=0,latest=null,seen=new Map(),incoming=new Map(),dirty=new Set(),uploaded=new Set(),conflicts=[];
  const note=(label,error=false)=>{
@@ -212,8 +213,8 @@ function attachVault(bridge){
    }
    if(drop)return;
    await remember();
-   let state=session.cloud?'iCloud 上传状态待核':'系统未确认此目录使用 iCloud';
-   if(session.cloud&&uploaded.size){
+   let state=sessionOnly?'仅核对已选目录，云端状态请在访达确认':session.cloud?'iCloud 上传状态待核':'系统未确认此目录使用 iCloud';
+   if(!sessionOnly&&session.cloud&&uploaded.size){
     const names=[...uploaded].slice(0,1024);
     const pending=await request('upload',{names});
     if(!pending){
@@ -277,17 +278,17 @@ function attachVault(bridge){
   if(!root){
    root=container;root.hidden=false;
    root.innerHTML=`<h3 id="vaultState"></h3>
-   <p>选择本人使用的 iCloud Drive 目录可在多台 Mac 间同步全部留档。内容加密，未留档的草稿留在本机。请妥善保管同步口令。</p>
+   <p>${sessionOnly?'留档将加密保存到你选择的文件夹。请妥善保管口令，重启后需重新选择目录并输入口令。云盘传输由系统管理。':'选择本人使用的 iCloud Drive 目录可在多台 Mac 间同步全部留档。内容加密，未留档的草稿留在本机。请妥善保管同步口令。'}</p>
    <div class="packLine">
     <button type="button" id="vaultConnect">选择同步目录…</button>
     <button type="button" id="vaultSync">立即核对</button>
-    <button type="button" id="vaultForget" class="link">断开并忘记密钥</button>
+    <button type="button" id="vaultForget" class="link">${sessionOnly?'断开本次同步':'断开并忘记密钥'}</button>
    </div>
    <p id="vaultMessage" role="status"></p><div id="vaultDiff"></div>`;
    $('vaultConnect').onclick=()=>connect();
    $('vaultSync').onclick=()=>sync(true);
    $('vaultForget').onclick=()=>{
-    if(confirm('断开本机并移除本机记住的解锁密钥？原目录和台账均保留。下次连接需要同步口令。'))disconnect();
+    if(confirm(sessionOnly?'断开本次同步？原目录和台账均保留。':'断开本机并移除本机记住的解锁密钥？原目录和台账均保留。下次连接需要同步口令。'))disconnect();
    };
   }
   paint();
@@ -305,7 +306,7 @@ function attachVault(bridge){
  window.addEventListener('focus',()=>schedule());
  window.addEventListener('pageshow',e=>{if(e.persisted)schedule()});
  // A disabled installation does not open the ledger at startup.
- requestAnimationFrame(()=>requestAnimationFrame(()=>connect(true)));
+ if(!sessionOnly)requestAnimationFrame(()=>requestAnimationFrame(()=>connect(true)));
  return {show,changed:()=>{scan=true;retries=0;schedule()},sync,get active(){return !!session.connected},
   get issue(){return attention},get busy(){return running||connecting}};
 }

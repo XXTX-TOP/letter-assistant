@@ -14,7 +14,23 @@ actor NativeWriter {
     static func allowed(_ file:String)->Int {
         (file as NSString).pathExtension.lowercased()=="letterpack" ? backupMaximum:maximum
     }
+    #if MAC_APP_STORE
+    // A save-panel grant covers the chosen file, not its parent. Ask the
+    // system for a private replacement directory on the destination volume.
+    private final class Replacement {
+        let directory:URL
+        init(for target:URL)throws {
+            guard target.isFileURL,!target.hasDirectoryPath else {throw Failure.invalid}
+            directory=try FileManager.default.url(for:.itemReplacementDirectory,in:.userDomainMask,
+                                                   appropriateFor:target,create:true)
+        }
+        deinit { _=rmdir(directory.path) } // Only remove an empty staging directory.
+    }
+    #endif
     private final class Stage {
+        #if MAC_APP_STORE
+        let replacement:Replacement
+        #endif
         let item:URL
         let destination:URL
         let identifier=UUID().uuidString
@@ -40,7 +56,13 @@ actor NativeWriter {
             destination=url
             expected=count
             fingerprint=try Self.identity(url)
+            #if MAC_APP_STORE
+            let scratch=try Replacement(for:url)
+            replacement=scratch
+            item=scratch.directory.appendingPathComponent(".letter-"+identifier+".partial")
+            #else
             item=url.deletingLastPathComponent().appendingPathComponent(".letter-"+identifier+".partial")
+            #endif
             let fd=open(item.path,O_CREAT|O_EXCL|O_RDWR|O_NOFOLLOW|O_CLOEXEC,0o600)
             guard fd>=0 else {throw Failure.io}
             var st=stat()
@@ -141,7 +163,14 @@ final class NativeSaveName:NSObject,NSOpenSavePanelDelegate {
         suffix=name.lowercased().hasSuffix(".模板.json") ? ".模板.json" : "."+(name as NSString).pathExtension.lowercased()
     }
     func issue(_ filename:String)->String? {
+        #if MAC_APP_STORE
+        guard [".模板.json",".json",".dotx",".docx",".letterpack",".pdf",".csv",".txt",".zip"].contains(suffix),
+              filename.utf8.count<=255,!filename.hasPrefix("."),
+              !filename.unicodeScalars.contains(where:{$0.value<32 || "/:\\".unicodeScalars.contains($0)})
+        else {return "请检查文件名及保存格式。"}
+        #else
         guard [".模板.json",".json",".dotx",".docx",".letterpack"].contains(suffix) else {return nil}
+        #endif
         let lower=filename.lowercased()
         if suffix==".json" && lower.hasSuffix(".模板.json") {return "普通文件不能使用 .模板.json 后缀，请换一个文件名。"}
         guard lower.hasSuffix(suffix) else {return "请保留文件名末尾的 \(suffix)。"}
@@ -162,6 +191,11 @@ final class NativeSaveName:NSObject,NSOpenSavePanelDelegate {
         }
     }
     func begin(_ panel:NSSavePanel,for window:NSWindow,completion:@escaping (URL?)->Void) {
+        #if MAC_APP_STORE
+        guard name==(name as NSString).lastPathComponent,
+              !name.unicodeScalars.contains(where:{$0.value<32 || "/:\\".unicodeScalars.contains($0)})
+        else {completion(nil);return}
+        #endif
         panel.nameFieldStringValue=name;panel.isExtensionHidden=false;panel.canCreateDirectories=true
         if let type=UTType(filenameExtension:(name as NSString).pathExtension){panel.allowedContentTypes=[type]}
         if suffix==".模板.json" {panel.message="改名时请保留 .模板.json 后缀，方便再次导入。"}
@@ -181,7 +215,9 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
     private var active=false
     private var proof:LayoutProof?
     private var startingProof:LayoutProof.Activity?
+    #if !MAC_APP_STORE
     private weak var scratchPanel:NSOpenPanel?
+    #endif
     private var runningProof:(id:String,trial:LayoutProof)?
     private var proofSize=0
     var proofInProgress:Bool { startingProof != nil || proof != nil || runningProof != nil }
@@ -189,7 +225,9 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
         forgetPages()
         runningProof?.trial.activity.cancel()
         startingProof?.cancel()
+        #if !MAC_APP_STORE
         scratchPanel?.cancel(nil)
+        #endif
         guard let trial=proof,!identifier.isEmpty else {return}
         trial.activity.cancel()
         let id=identifier
@@ -300,6 +338,7 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
             NativeSaveName(name).begin(panel,for:window){continuation.resume(returning:$0)}
         }
     }
+    #if !MAC_APP_STORE
     private func scratch(_ window:NSWindow)async->URL? {
         let panel=NSOpenPanel()
         scratchPanel=panel
@@ -312,6 +351,7 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
             panel.beginSheetModal(for:window){c.resume(returning:$0 == .OK ? panel.url:nil)}
         }
     }
+    #endif
     private func forgetPages() {
         pageTimeout?.cancel();pageTimeout=nil
         proofPages=nil;pageImage=nil;proofPDF=nil
@@ -342,11 +382,16 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
         let starting=LayoutProof.Activity()
         active=true;startingProof=starting
         defer {startingProof=nil}
+        #if MAC_APP_STORE
+        guard engine == .pdf else {throw LayoutProof.Failure.invalid}
+        let root:URL?=nil
+        #else
         var root:URL?
         if engine == .wps {
             guard let dir=await scratch(window) else{finished();return ["cancelled":true]}
             root=dir
         }
+        #endif
         try starting.check()
         let trial=try LayoutProof(engine,workingRoot:root,activity:starting)
         identifier=try await writer.begin(trial.input,count:size)
@@ -383,6 +428,11 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
               let window=message.webView?.window,let args=message.body as? [String:Any],let op=args["op"] as? String else {
             replyHandler(nil,"Invalid source");return
         }
+        #if MAC_APP_STORE
+        guard message.name=="fileStream" || message.name=="layoutProof" else {
+            replyHandler(nil,"Invalid source");return
+        }
+        #endif
         Task {
             let isProof=message.name=="layoutProof"
             if isProof,let id=args["id"] as? String,!id.isEmpty {

@@ -1,3 +1,4 @@
+#if !MAC_APP_STORE
 import Foundation
 import WebKit
 import Darwin
@@ -136,3 +137,4 @@ final class NativePeer: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 }
+#endif

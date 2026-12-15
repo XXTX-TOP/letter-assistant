@@ -3,7 +3,9 @@
 const macWorkspace=(()=>{
  const host=window.webkit?.messageHandlers?.letterDesktop;
  if(!host)return;
- const controls=['fresh','open','importWord','save','export','printPdf','backDraft','saveWord','filingButton','shelfButton','wordLibrary','peerButton'];
+ const controls=['fresh','open','importWord','save','export','printPdf','backDraft','saveWord','filingButton','shelfButton','wordLibrary'];
+ // Peer controls are omitted from builds without the native LAN service.
+ if($('peerButton'))controls.push('peerButton');
  const rail=$('quickTypes'),selected=()=>rail.querySelector('[aria-pressed=true]')?.textContent||'';
  const names=Array.from(rail.children,b=>[b.tagName==='H3'?'group':'pinned',b.textContent]);
  const catalog=[...projectDocs.catalog.items].map(([name,item])=>[item.group,name,item.guide]);
@@ -40,7 +42,7 @@ const macWorkspace=(()=>{
  }
  function update(){if(!frame)frame=requestAnimationFrame(publish)}
  const watcher=new MutationObserver(update);
- for(const id of ['state','wordLabel','quickTypes','peerButton'])watcher.observe($(id),{childList:true,subtree:true,characterData:true});
+ for(const id of ['state','wordLabel','quickTypes','peerButton'])if($(id))watcher.observe($(id),{childList:true,subtree:true,characterData:true});
  watcher.observe(document.body,{attributes:true,attributeFilter:['class']});
  for(const id of controls)watcher.observe($(id),{attributes:true,attributeFilter:['disabled']});
  watcher.observe($('themeMenu'),{attributes:true,subtree:true,attributeFilter:['aria-checked']});

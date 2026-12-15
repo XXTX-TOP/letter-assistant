@@ -22,6 +22,11 @@ on:
       - '.github/workflows/platforms.yml'
   workflow_dispatch:
     inputs:
+      store:
+        description: 'Mac App Store 构建验证，使用托管电脑与合成样本，不签发或上传商店'
+        type: choice
+        options: ['off', 'only', 'all']
+        default: 'off'
       apple_locally:
         description: 'Apple 芯片验证由本机 tests/apple-local.py 独立执行'
         type: boolean
@@ -36,10 +41,67 @@ concurrency:
   group: platform-${{ github.ref }}-${{ github.event.release.tag_name || inputs.tag || '' }}
   cancel-in-progress: true
 jobs:
+  store-editor:
+    if: github.event_name == 'workflow_dispatch' && inputs.store != 'off'
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare a synthetic, offline editor
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-noto-cjk
+          npm install --no-save --ignore-scripts playwright-core@1.55.0
+          python3 -B build.py --macos --app-store
+          python3 -B tests/store-assets.py
+      - name: Open the template catalog, check uploads, exports and ledger
+        timeout-minutes: 4
+        run: node tests/store-ui.cjs dist/mac-store/LetterAssistant.html chrome
+  store-mac:
+    if: github.event_name == 'workflow_dispatch' && inputs.store != 'off'
+    runs-on: macos-26
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Archive a Universal Mac app in Xcode without distribution credentials
+        run: |
+          set -eo pipefail
+          # Select a release Xcode with both Swift back-deployment slices.
+          for xcode in /Applications/Xcode_26*.app; do
+            if [[ -x "$xcode/Contents/Developer/usr/bin/xcodebuild" && "$xcode" != *beta* ]]; then
+              export DEVELOPER_DIR="$xcode/Contents/Developer"
+            fi
+          done
+          echo "DEVELOPER_DIR=${DEVELOPER_DIR:-$(xcode-select -p)}" >> "$GITHUB_ENV"
+          target="$RUNNER_TEMP/Store"
+          python3 -B packaging/store/build_store.py archive --output "$target"
+          app="$target/LetterStore.xcarchive/Products/Applications/工作联系函助手.app"
+          echo "STORE_APP=$app" >> "$GITHUB_ENV"
+          python3 -B tests/store-preflight.py "$app"
+      - name: Open the actual archive, verify termination and test the sandbox runtime
+        run: |
+          set -eo pipefail
+          bash tests/store-launch.sh "$STORE_APP"
+          bash tests/store-runtime.sh "$STORE_APP"
+      - name: Save validation evidence only
+        if: success()
+        run: |
+          set -eu
+          cd "$STORE_APP/Contents"
+          /usr/bin/lipo -archs MacOS/LetterAssistant
+          /usr/bin/codesign --display --entitlements - "$STORE_APP" | /usr/bin/plutil -p -
+          shasum -a 256 MacOS/LetterAssistant Resources/* Info.plist
   apple-silicon:
     # Signed Apple packages are checked on the designated Apple silicon Mac.
     # Dispatch manually with a tag for an additional hosted verification.
-    if: github.event_name != 'release' && !inputs.apple_locally
+    if: github.event_name != 'release' && !inputs.apple_locally && inputs.store != 'only'
     runs-on: macos-26
     timeout-minutes: 18
     steps:
@@ -118,6 +180,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   intel:
+    if: inputs.store != 'only'
     runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
@@ -208,6 +271,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   build-arm:
+    if: inputs.store != 'only'
     runs-on: windows-2022
     timeout-minutes: 12
     steps:

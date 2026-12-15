@@ -2,7 +2,9 @@ import Foundation
 import CryptoKit
 import CommonCrypto
 import Security
+#if !MAC_APP_STORE
 import LocalAuthentication
+#endif
 import Darwin
 
 // Access to this directory is exclusively granted by NSOpenPanel. The web
@@ -44,8 +46,10 @@ private func fingerprint(_ url:URL,folder:Bool=false)throws->String {
 }
 
 private enum SyncKey {
+    #if !MAC_APP_STORE
     static let service=Bundle.main.bundleIdentifier=="com.xxtx.letter-assistant.preview"
         ? "com.xxtx.letter-assistant.preview.drive.v1" : "com.xxtx.letter-assistant.drive.v1"
+    #endif
     static func code(_ key:SymmetricKey,_ tag:String)->Data {
         Data(HMAC<SHA256>.authenticationCode(for:Data(tag.utf8),using:key))
     }
@@ -68,6 +72,7 @@ private enum SyncKey {
         guard result==kCCSuccess else {throw VaultFailure.unavailable}
         return SymmetricKey(data:material)
     }
+    #if !MAC_APP_STORE
     static func query(_ account:String)->[String:Any] {
         [kSecClass as String:kSecClassGenericPassword,kSecAttrAccount as String:account,
          kSecAttrService as String:service,kSecAttrSynchronizable as String:false]
@@ -101,6 +106,7 @@ private enum SyncKey {
         let result=SecItemDelete(query(account) as CFDictionary)
         return result==errSecSuccess || result==errSecItemNotFound
     }
+    #endif
 }
 
 // Each encrypted file is immutable and contains ordered authenticated blocks.
@@ -176,10 +182,12 @@ private final class VaultTransfer {
 actor VaultStore {
     static let directory="工作联系函助手同步"
     static let marker="Library.lak"
+    #if !MAC_APP_STORE
     static let preference="VaultBookmarkV1"
+    private let prefs:UserDefaults
+    #endif
     static let maxObject=300*1024*1024
     private static let magic=Data("LA-KEY01".utf8)
-    private let prefs:UserDefaults
     private var location:URL?,key:SymmetricKey?,identity="",marker=Data()
     private var transfer:VaultTransfer?
     private var verified=[String:(mark:String,size:Int)]()
@@ -194,7 +202,11 @@ actor VaultStore {
     struct Access:Sendable {
         let url:URL,cloud:Bool,remembered:Bool,id:String
     }
-    init(suite:String?=nil){prefs=suite.flatMap(UserDefaults.init(suiteName:)) ?? .standard}
+    init(suite:String?=nil){
+        #if !MAC_APP_STORE
+        prefs=suite.flatMap(UserDefaults.init(suiteName:)) ?? .standard
+        #endif
+    }
     private static func coordinate<T>(_ path:URL,writing:Bool=false,action:@escaping (URL)throws->T)throws->T {
         let c=NSFileCoordinator(filePresenter:nil)
         var error:NSError?,result:Result<T,Error>?
@@ -214,11 +226,14 @@ actor VaultStore {
         if !fm.fileExists(atPath:url.path){
             let placeholder=url.deletingLastPathComponent().appendingPathComponent("."+url.lastPathComponent+".icloud")
             if fm.fileExists(atPath:placeholder.path) {
+                #if !MAC_APP_STORE
                 try? fm.startDownloadingUbiquitousItem(at:url)
+                #endif
                 throw VaultFailure.waiting
             }
             throw VaultFailure.missing
         }
+        #if !MAC_APP_STORE
         if fm.isUbiquitousItem(at:url) {
             let values=try url.resourceValues(forKeys:[.ubiquitousItemDownloadingStatusKey,.ubiquitousItemHasUnresolvedConflictsKey])
             if values.ubiquitousItemHasUnresolvedConflicts==true {throw VaultFailure.conflict}
@@ -227,8 +242,12 @@ actor VaultStore {
                 throw VaultFailure.waiting
             }
         }
+        #endif
     }
     static func target(_ selected:URL)throws->Target {
+        #if MAC_APP_STORE
+        guard selected.isFileURL else {throw VaultFailure.invalid}
+        #endif
         let url=selected.standardizedFileURL.resolvingSymlinksInPath()
         _=try fingerprint(url,folder:true)
         let folder=url.lastPathComponent==directory ? url:url.appendingPathComponent(directory,isDirectory:true)
@@ -259,14 +278,20 @@ actor VaultStore {
         let id=Data(SHA256.hash(data:marker)).vaultHex
         let dir=try fingerprint(folder,folder:true)
         guard location==nil else {throw VaultFailure.invalid}
+        #if MAC_APP_STORE
+        // The panel grant and key live for this connection only.
+        let cloud=false,persist=false
+        #else
+        let cloud=FileManager.default.isUbiquitousItem(at:folder)
         var persist=auto
         if !auto&&save,let bookmark=try? folder.bookmarkData(options:.minimalBookmark,includingResourceValuesForKeys:nil,relativeTo:nil),
            SyncKey.save(secret,for:id) {
             prefs.set(["id":id,"path":bookmark] as [String:Any],forKey:Self.preference);persist=true
         }
+        #endif
         self.location=folder;key=secret;identity=dir;self.marker=marker;markerIdentity=""
         cursor="";folderStamp="";lastNames.removeAll()
-        return Access(url:folder,cloud:FileManager.default.isUbiquitousItem(at:folder),remembered:persist,id:id)
+        return Access(url:folder,cloud:cloud,remembered:persist,id:id)
     }
     func connect(_ target:Target,password:String,remember:Bool)throws->Access {
         guard location==nil,password.count>=10,password.utf8.count<=1024 else {throw VaultFailure.password}
@@ -295,6 +320,9 @@ actor VaultStore {
         return try session(folder,marker:file,secret:secret,save:remember)
     }
     func resume()throws->Access? {
+        #if MAC_APP_STORE
+        return nil
+        #else
         guard let saved=prefs.dictionary(forKey:Self.preference),let id=saved["id"] as? String,
               let bookmark=saved["path"] as? Data else {return nil}
         var stale=false
@@ -304,13 +332,17 @@ actor VaultStore {
         let file=try Self.readMarker(url)
         guard Data(SHA256.hash(data:file)).vaultHex==id else {throw VaultFailure.changed}
         return try session(url,marker:file,secret:SyncKey.load(id),save:false,auto:true)
+        #endif
     }
     func forget()->Bool {
         transfer=nil;location=nil;key=nil;identity="";marker=Data();verified.removeAll()
         cursor="";folderStamp="";lastNames.removeAll()
+        markerIdentity=""
+        #if !MAC_APP_STORE
         let id=prefs.dictionary(forKey:Self.preference)?["id"] as? String
-        prefs.removeObject(forKey:Self.preference);markerIdentity=""
+        prefs.removeObject(forKey:Self.preference)
         if let id=id {return SyncKey.forget(id)}
+        #endif
         return true
     }
 
@@ -365,6 +397,10 @@ actor VaultStore {
     // Return a count only if the system currently reports upload status.
     // This is not evidence of import, review or approval by another device.
     func uploadState(_ keys:[String])throws->Int {
+        #if MAC_APP_STORE
+        _=try current()
+        return -1 // The selected folder's provider controls remote delivery.
+        #else
         let (folder,_)=try current()
         guard keys.count<=1024,FileManager.default.isUbiquitousItem(at:folder) else {return -1}
         var remaining=0
@@ -376,6 +412,7 @@ actor VaultStore {
             if info.ubiquitousItemIsUploaded != true {remaining+=1}
         }
         return remaining
+        #endif
     }
     struct Ticket:Sendable {
         let id:String,name:String,size:Int

@@ -22,16 +22,23 @@ final class MacWorkspace: NSObject, NSToolbarDelegate {
     private var beforeReading = false
 
     typealias ID = NSToolbarItem.Identifier
-    private static let commands: [(String, String, String, String)] = [
-        ("fresh", "新建", "plus", "n"), ("open", "打开草稿", "folder", "o"),
-        ("importWord", "导入 Word", "doc.badge.arrow.up", "i"),
-        ("wordLibrary", "我的模板", "doc.on.doc", "t"),
-        ("save", "保存草稿", "square.and.arrow.down", "s"),
-        ("peerButton", "同网协作", "person.2.badge.plus", "j"),
-        ("printPdf", "导出 PDF", "doc.richtext", "p"),
-        ("export", "导出 Word", "arrow.down.doc", "e"),
-        ("filingButton", "发文台账", "tray.full", "l"), ("shelfButton", "最近草稿", "clock.arrow.circlepath", "r")
-    ]
+    private static let commands: [(String, String, String, String)] = {
+        var items:[(String,String,String,String)] = [
+            ("fresh", "新建", "plus", "n"), ("open", "打开草稿", "folder", "o"),
+            ("importWord", "导入 Word", "doc.badge.arrow.up", "i"),
+            ("wordLibrary", "我的模板", "doc.on.doc", "t"),
+            ("save", "保存草稿", "square.and.arrow.down", "s")
+        ]
+#if !MAC_APP_STORE
+        items.append(("peerButton", "同网协作", "person.2.badge.plus", "j"))
+#endif
+        items.append(contentsOf:[
+            ("printPdf", "导出 PDF", "doc.richtext", "p"),
+            ("export", "导出 Word", "arrow.down.doc", "e"),
+            ("filingButton", "发文台账", "tray.full", "l"), ("shelfButton", "最近草稿", "clock.arrow.circlepath", "r")
+        ])
+        return items
+    }()
     private static let themes = [("system","跟随系统","desktopcomputer"),("light","浅色","sun.max"),("dark","深色","moon")]
     private let fileMenu = NSMenu(title: "文件")
     private let themeMenu = NSMenu(title: "外观")
@@ -137,9 +144,12 @@ final class MacWorkspace: NSObject, NSToolbarDelegate {
         [ID("format"), ID("document")]
     }
     func toolbarDefaultItemIdentifiers(_ toolbar:NSToolbar) -> [ID] {
-        [.toggleSidebar,.sidebarTrackingSeparator,.flexibleSpace,ID("appearance"),.space,
-         ID("fresh"),ID("open"),ID("importWord"),ID("save"),ID("peerButton"),.space,ID("printPdf"),ID("export"),
-         .space,ID("format"),ID("document")]
+        var ids:[ID]=[.toggleSidebar,.sidebarTrackingSeparator,.flexibleSpace,ID("appearance"),.space,
+                      ID("fresh"),ID("open"),ID("importWord"),ID("save")]
+#if !MAC_APP_STORE
+        ids.append(ID("peerButton"))
+#endif
+        return ids+[.space,ID("printPdf"),ID("export"),.space,ID("format"),ID("document")]
     }
     func toolbar(_ toolbar:NSToolbar, itemForItemIdentifier id:ID, willBeInsertedIntoToolbar flag:Bool) -> NSToolbarItem? {
         if ["format","document"].contains(id.rawValue) {

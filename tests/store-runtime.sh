@@ -1,0 +1,118 @@
+#!/bin/bash
+# CI-only runtime probe. The input app is immutable. Copy its signed resources
+# into a new ad hoc test identity and compile only the test's private main.swift.
+set -euo pipefail
+if [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_ENVIRONMENT:-}" != github-hosted ||
+      "$(uname -s)" != Darwin || "$(sw_vers -productVersion | cut -d. -f1)" -lt 26 ]]; then
+  echo 'Store runtime requires a GitHub-hosted macOS 26 runner.' >&2
+  exit 2
+fi
+if [[ $# != 1 || "$1" != /*.app || ! -d "$1" || -L "$1" ]]; then
+  echo 'Usage: bash tests/store-runtime.sh /absolute/path/to/Store.app' >&2
+  exit 2
+fi
+cd "$(dirname "$0")/.."
+source_app="$1"
+codesign --verify --strict --deep "$source_app"
+base=$(mktemp -d "${RUNNER_TEMP:?}/store-runtime.XXXXXXXX")
+trap 'rm -rf "$base"' EXIT
+app="$base/StoreRuntime.app"
+python3 -IB - "$source_app" "$base" "$app" <<'PREPARE'
+from pathlib import Path
+import plistlib, shutil, sys, uuid
+
+source, base, app = map(Path, sys.argv[1:])
+info = plistlib.loads((source/'Contents/Info.plist').read_bytes())
+assert info['CFBundleExecutable'] == 'LetterAssistant'
+binary = (source/'Contents/MacOS/LetterAssistant').read_bytes()
+assert b'STORE_DOCX' not in binary and b'StoreSmoke.docx' not in binary
+assert not (source/'Contents/MacOS/LetterPeer').exists()
+resources = source/'Contents/Resources'
+for name in ['LetterAssistant.html','Privacy.html','Support.html','Notices.txt']:
+    assert (resources/name).stat().st_size > 0
+(app/'Contents/MacOS').mkdir(parents=True)
+shutil.copytree(resources,app/'Contents/Resources')
+info.update(CFBundleIdentifier='com.xxtx.storecheck.a'+uuid.uuid4().hex,CFBundleName='StoreRuntime',
+            CFBundleDisplayName='StoreRuntime',CFBundleExecutable='StoreRuntime')
+(app/'Contents/Info.plist').write_bytes(plistlib.dumps(info))
+(base/'sandbox.plist').write_bytes(plistlib.dumps({'com.apple.security.app-sandbox':True,
+    'com.apple.security.files.user-selected.read-write':True}))
+main = Path('packaging/main.swift').read_text()
+def hook(old,new):
+    global main
+    if main.count(old) != 1:
+        raise SystemExit('Store fixture needs the current LetterApp entry point')
+    main = main.replace(old,new)
+
+# Substitute the save panel decision only. The WebKit file stream, native writer,
+# checksum, local ledger and document exporter remain the shipping code.
+hook('private lazy var transfers = NativeFiles(page)', '''private lazy var transfers = NativeFiles(page,choose:{ name,_ in
+        name.hasSuffix(".docx") ? LetterApp.smokeTarget:nil
+    })''')
+hook('\n}\n@main','\n'+Path('tests/StoreRuntime.swift.inc').read_text()+'\n}\n@main')
+# Unexpected prompts must fail the job, never silently grant permission.
+begin = main.index('        let alert=NSAlert()',main.index('runJavaScriptConfirmPanelWithMessage'))
+end = main.index('    // Capture each measured page',begin)
+hook(main[begin:end],'''        completionHandler(false)
+        print("STORE_FAIL unexpected confirmation")
+        exit(9)
+    }
+''')
+(base/'main.swift').write_text(main)
+PREPARE
+swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
+  -D MAC_APP_STORE -D STORE_RUNTIME_TEST -module-cache-path "$base/cache" \
+  -framework Cocoa -framework WebKit "$base/main.swift" \
+  packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/NativeHelp.swift \
+  packaging/NativeMedia.swift packaging/NativeFiles.swift packaging/LayoutProof.swift \
+  packaging/VaultStore.swift packaging/NativeVault.swift -o "$app/Contents/MacOS/StoreRuntime"
+codesign --force --sign - --options runtime --timestamp=none --entitlements "$base/sandbox.plist" "$app"
+codesign --verify --strict --deep "$app"
+cmp "$app/Contents/Resources/LetterAssistant.html" "$source_app/Contents/Resources/LetterAssistant.html"
+python3 -IB - "$app" "$base" <<'CHECK'
+import base64, io, os, plistlib, subprocess, sys
+from pathlib import Path
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+
+app, base = map(Path, sys.argv[1:])
+entitlements = subprocess.check_output(['codesign','--display','--entitlements','-','--xml',app])
+assert plistlib.loads(entitlements) == plistlib.loads((base/'sandbox.plist').read_bytes())
+# A bounded subprocess receives no secrets, credentials or document paths.
+env = {k:os.environ[k] for k in ('PATH','HOME','TMPDIR','LANG','USER','LOGNAME','__CF_USER_TEXT_ENCODING') if k in os.environ}
+try:
+    run = subprocess.run([app/'Contents/MacOS/StoreRuntime'], cwd=base, env=env, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=100)
+except subprocess.TimeoutExpired as exc:
+    stages=[line for line in (exc.stdout or b'').splitlines() if line.startswith(b'STORE_STAGE ')]
+    last=stages[-1].decode(errors='replace') if stages else 'startup'
+    raise SystemExit(f'Store runtime timed out during {last}')
+lines = run.stdout.splitlines()
+for line in lines:
+    if line.startswith((b'STORE_FAIL ',b'STORE_STAGE ')):
+        print(line.decode(errors='replace')[:200],flush=True)
+if run.returncode:
+    raise SystemExit(f'Store runtime exited with status {run.returncode}')
+payloads = [line.split(b' ',1)[1] for line in lines if line.startswith(b'STORE_DOCX ')]
+assert len(payloads)==1, 'Missing or duplicate native output'
+data=base64.b64decode(payloads[0],validate=True)
+w='{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+with ZipFile(io.BytesIO(data)) as doc:
+    assert doc.testzip() is None
+    names = doc.namelist()
+    assert len(names)==len(set(names))
+    assert not any(n.lower().startswith('word/fonts/') or
+                   n.lower().endswith(('.odttf','.ttf','.ttc','.otf','.woff','.woff2')) for n in names)
+    for name in names:
+        if name.endswith(('.xml','.rels')):
+            root=ET.fromstring(doc.read(name))
+            assert not any(el.tag.startswith(w+'embed') or el.tag==w+'saveSubsetFonts' for el in root.iter())
+            if name.endswith('.rels'):
+                assert not any(el.get('TargetMode')=='External' or el.get('Type','').endswith('/font') for el in root)
+    word=ET.fromstring(doc.read('word/document.xml'))
+    text=''.join(el.text or '' for el in word.iter(w+'t'))
+    for value in ('虚构甲方服务中心','虚构乙方工程中心','关于核对示范点位的函','请核对合成点位并反馈记录。'):
+        assert value in text, f'Synthetic letter content missing {value}'
+    assert any(el.get(w+'eastAsia') for el in word.iter(w+'rFonts'))
+print('Store runtime passed: sandbox, AppKit, local information windows, PDF/JSON controls, DOCX and saved ledger.')
+CHECK

@@ -93,9 +93,14 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 #if compiler(>=6.2)
     private var desktop: AnyObject?
 #endif
+#if MAC_APP_STORE
+    private let storeInfo = StoreInformation()
+    private var pendingFileWrites=0
+#else
     private let updates = UpdateMenu()
     private let helpBook = NativeHelp()
     private lazy var peers = NativePeer(page)
+#endif
     private lazy var vault = NativeVault(page)
     private lazy var transfers = NativeFiles(page)
     fileprivate var startup:NativeStage?
@@ -131,7 +136,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "关于工作联系函助手", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         let preview=Bundle.main.bundleIdentifier=="com.xxtx.letter-assistant.preview"
+#if !MAC_APP_STORE
         if !preview {updates.add(to: appMenu)}
+#endif
         appMenu.addItem(withTitle: "退出工作联系函助手", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         first.submenu = appMenu
         let edit = NSMenu(title:"编辑")
@@ -145,14 +152,20 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         config.setURLSchemeHandler(media,forURLScheme:"letterfont")
         config.userContentController.addScriptMessageHandler(media,contentWorld:.page,name:"photoThumbnail")
         config.userContentController.add(self,name:"saveFile")
+#if MAC_APP_STORE
+        config.userContentController.add(self,name:"nativeGuide")
+#else
         if helpBook != nil {config.userContentController.add(self,name:"nativeGuide")}
+#endif
         config.setURLSchemeHandler(transfers,forURLScheme:"letterfile")
         config.userContentController.addScriptMessageHandler(transfers,contentWorld:.page,name:"fileStream")
         config.userContentController.addScriptMessageHandler(transfers,contentWorld:.page,name:"layoutProof")
         config.userContentController.addScriptMessageHandler(vault,contentWorld:.page,name:"letterVault")
+#if !MAC_APP_STORE
         if #available(macOS 12,*) {
             config.userContentController.addScriptMessageHandler(peers,contentWorld:.page,name:"letterPeer")
         }
+#endif
         config.userContentController.add(self,name:"wordDirty")
         config.userContentController.add(self,name:"printDoc")
 #if compiler(>=6.2)
@@ -194,6 +207,14 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             entry.identifier = .init(key)
             entry.target=self
         }
+#if MAC_APP_STORE
+        help.addItem(.separator())
+        for topic in StoreInformation.Topic.allCases {
+            let entry=help.addItem(withTitle:topic.title,action:#selector(showGuide(_:)),keyEquivalent:"")
+            entry.identifier = .init(topic.rawValue)
+            entry.target=self
+        }
+#else
         if !preview {
             help.addItem(.separator())
             let addin=help.addItem(withTitle:"安装或更新 Word 文书助手…",action:#selector(installWordAddin),keyEquivalent:"")
@@ -204,11 +225,13 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             }
         }
         if let helpBook {NSApp.registerUserInterfaceItemSearchHandler(helpBook)}
+#endif
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps:true)
         web.loadFileURL(page,allowingReadAccessTo:page)
     }
+#if !MAC_APP_STORE
     @objc private func installWordAddin() {
         let ask=NSAlert()
         ask.messageText="安装或更新 Word 文书助手"
@@ -232,12 +255,20 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         }
         result.runModal()
     }
+#endif
     @objc private func showGuide(_ sender: Any?) {
         let id=(sender as? NSMenuItem)?.identifier?.rawValue
-        openTopic(id=="updates" ? "updates" : id=="copyright" ? "copyright" : "home")
+        openTopic(id=="guideButton" ? "home":id ?? "home")
     }
     private func openTopic(_ anchor:String) {
+#if MAC_APP_STORE
+        if let topic=StoreInformation.Topic(rawValue:anchor) {
+            storeInfo.show(topic)
+            return
+        }
+#else
         if helpBook?.open(anchor)==true {return}
+#endif
         if anchor=="copyright" {
             NSApp.orderFrontStandardAboutPanel(options:[.applicationName:"工作联系函助手",
                 NSApplication.AboutPanelOptionKey(rawValue:"Copyright"):"© 熊世洁   xxtxtop@gmail.com"])
@@ -247,6 +278,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         web.evaluateJavaScript(anchor=="updates" ? "letterGuide.show('updates',true)" : "letterGuide.show('home',true)", completionHandler:nil)
     }
     private func confirmClose() -> Bool {
+#if !MAC_APP_STORE
         if peers.running {
             let prompt=NSAlert()
             prompt.messageText="退出同网协作？"
@@ -257,6 +289,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             // Only applicationWillTerminate should end the session. A later
             // unsaved-Word prompt can still send the user back to the editor.
         }
+#endif
         guard wordDirty else {return true}
         let alert=NSAlert()
         alert.messageText="原稿有未另存的修改"
@@ -279,10 +312,22 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         if approvedClose {return .terminateNow}
         if closeCheck != nil {return .terminateLater}
         if closingProof {return .terminateCancel}
+#if MAC_APP_STORE
+        if pendingFileWrites>0 {
+            let prompt=NSAlert()
+            prompt.messageText="文件仍在保存，请完成保存后再退出。"
+            prompt.runModal()
+            return .terminateCancel
+        }
+#endif
         if transfers.proofInProgress {
             let prompt=NSAlert()
             prompt.messageText="后台仍在校验这份文稿"
+#if MAC_APP_STORE
+            prompt.informativeText="可以继续编辑，或取消 PDF 校验。退出前会清理临时副本并检查草稿保存情况。"
+#else
             prompt.informativeText="可以继续编辑，或取消本次校验。取消后会等办公软件结束当前步骤，清理临时副本，再检查草稿保存情况。"
+#endif
             prompt.addButton(withTitle:"继续编辑")
             prompt.addButton(withTitle:"取消校验并退出")
             guard prompt.runModal() == .alertSecondButtonReturn else {return .terminateCancel}
@@ -331,16 +376,29 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             prompt.addButton(withTitle:"仍然退出")
             allowed=prompt.runModal() == .alertSecondButtonReturn
         }
+#if MAC_APP_STORE
+        if pendingFileWrites>0 {allowed=false}
+#endif
         approvedClose=allowed && !transfers.proofInProgress && confirmClose()
         NSApp.reply(toApplicationShouldTerminate:approvedClose)
     }
+#if !MAC_APP_STORE
     func applicationDidBecomeActive(_ notification: Notification) { updates.activated() }
+#endif
     func applicationWillTerminate(_ notification: Notification) {
+#if MAC_APP_STORE
+        finishStartup(false);cancelPDF();transfers.cancelProof();vault.stopWatching()
+#else
         if let helpBook {NSApp.unregisterUserInterfaceItemSearchHandler(helpBook)}
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.stopWatching();updates.applyOnExit()
+#endif
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+#if MAC_APP_STORE
+        finishStartup(false);cancelPDF();transfers.cancelProof();vault.suspendTransfer()
+#else
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.suspendTransfer()
+#endif
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
     func webView(_ webView:WKWebView, decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping (WKNavigationActionPolicy)->Void) {
@@ -557,7 +615,11 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         }
 #endif
         if message.name=="nativeGuide" {
-            if let key=message.body as? String,["home","updates","copyright"].contains(key){openTopic(key)}
+            guard let key=message.body as? String else {return}
+#if MAC_APP_STORE
+            if let topic=StoreInformation.Topic(rawValue:key) {storeInfo.show(topic);return}
+#endif
+            if ["home","updates","copyright"].contains(key){openTopic(key)}
             return
         }
         if message.name=="printDoc",let name=message.body as? String {
@@ -586,6 +648,21 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
                 completed(false)
                 self.web.evaluateJavaScript("notify('已取消保存')", completionHandler:nil);return
             }
+#if MAC_APP_STORE
+            self.pendingFileWrites+=1
+            Task { @MainActor in
+                defer {self.pendingFileWrites-=1}
+                do {
+                    let before=try NativeWriter.identity(url)
+                    _=try await NativeWriter().save(url,bytes:data,expecting:before)
+                    completed(true)
+                    _ = try? await self.web.evaluateJavaScript("notify('文件已保存')")
+                } catch {
+                    completed(false)
+                    NSAlert(error:error).beginSheetModal(for:self.window,completionHandler:nil)
+                }
+            }
+#else
             do {
                 try data.write(to:url,options:.atomic)
                 completed(true)
@@ -594,6 +671,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
                 completed(false)
                 NSAlert(error:error).beginSheetModal(for:self.window,completionHandler:nil)
             }
+#endif
         }
     }
 }

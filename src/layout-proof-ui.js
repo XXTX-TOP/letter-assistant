@@ -4,6 +4,7 @@ const proofCenter=(()=>{
  let panel,opener,pass=0,busy=false,current=null,imageURL='',drawing=false;
  let job=null,retained=false,watcher;
  const entry=$('layoutProofButton');
+ const localOnly=document.documentElement?.dataset?.channel==='app-store';
  const bridge=()=>window.webkit?.messageHandlers?.layoutProof;
  const open=()=>!!panel?.hasAttribute('open');
  const invalidated='文稿已修改或切换，旧结果已舍弃。请用当前稿件重新核对。';
@@ -202,16 +203,19 @@ const proofCenter=(()=>{
   clear();
   lock(false);
   const native=!!bridge();
-  for(const id of ['proofWordActions','proofWps','proofPdf'])$(id).hidden=!native;
+  for(const id of ['proofWordActions','proofWps'])$(id).hidden=!native||localOnly;
+  $('proofPdf').hidden=!native;
+  $('proofPdf').classList.toggle('primary',localOnly&&native);
   $('proofJson').classList.toggle('primary',!native);
   $('proofPageInfo').textContent=$('pages').textContent;
-  $('proofNote').textContent=native?
+  $('proofNote').textContent=localOnly?
+   '选取已导出的 PDF 或逐页 JSON 报告，核对页数、正文和落款。文件仅在本机读取。':native?
    'Word 只读核对副本，不另存 PDF，不需要为 Word 选择文件夹。首次控制 Word 时，macOS 可能询问自动化权限，文档窗口可能短暂出现。核对时可以继续编辑，改稿后原结果自动作废。WPS 需另选工作目录。':
    '可使用 Word 或 WPS 排版采集加载项，将当前稿件导出的含正文逐页 JSON 导入核对。此版本不直接启动办公软件。';
-  status(native?'后台核页只核对总页数。逐页核对还会比对各页正文与落款。检查字体和打印效果请选择已有 PDF。':'当前为模拟排版预览。请选择实际成品进行核对。');
+  status(localOnly?'当前为预览排版。请使用与当前稿件同一版本的文件。':native?'后台核页只核对总页数。逐页核对还会比对各页正文与落款。检查字体和打印效果请选择已有 PDF。':'当前为模拟排版预览。请选择实际成品进行核对。');
   if(panel.showModal)panel.showModal();else panel.setAttribute('open','');
   panel.querySelector('.proofScroll').scrollTop=0;
-  $(native?'proofCount':'proofJson').focus();
+  $(native?(localOnly?'proofPdf':'proofCount'):'proofJson').focus();
  }
  async function pageImage(number,button){
   if(drawing||!current?.viewID||number<1||number>current.result.total)return;
@@ -427,6 +431,7 @@ const proofCenter=(()=>{
   }catch(e){release(viewID);throw e}
  }
  async function run(engine,file=null,prior=null){
+  if(localOnly&&!['pdf','json'].includes(engine))return;
   if(busy||!open()||!readyForProof())return;
   const id=++pass,trial=!!prior,count=engine==='wordCount';
   job={id,wire:bridge(),engine};retained=true;

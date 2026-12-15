@@ -1,8 +1,10 @@
 import Cocoa
 import WebKit
 import CryptoKit
+#if !MAC_APP_STORE
 import Compression
 import zlib
+#endif
 import ImageIO
 import CoreImage
 import Metal
@@ -244,6 +246,9 @@ final class NativeMedia:NSObject,WKURLSchemeHandler,WKScriptMessageHandlerWithRe
         }
     }
     func webView(_ webView:WKWebView,start task:WKURLSchemeTask) {
+        #if MAC_APP_STORE
+        guard accepts(webView) else {task.didFailWithError(URLError(.badURL));return}
+        #endif
         guard let url=task.request.url else {task.didFailWithError(URLError(.badURL));return}
         if url.absoluteString.hasPrefix(PhotoUpload.prefix) {
             receivePhoto(webView,task,url);return
@@ -267,6 +272,7 @@ final class NativeMedia:NSObject,WKURLSchemeHandler,WKScriptMessageHandlerWithRe
     func webView(_ webView:WKWebView,stop task:WKURLSchemeTask) {
         active.removeValue(forKey:ObjectIdentifier(task as AnyObject))?.cancel()
     }
+    #if !MAC_APP_STORE
     // Prepare a user-selected face only for this request. Never cache private font data.
     nonisolated static func wordFace(_ data:Data,key:String)throws->Data {
         guard data.count>=32,data.count<20_000_000,key.count==32,key.allSatisfy(\.isHexDigit) else {
@@ -329,8 +335,14 @@ final class NativeMedia:NSObject,WKURLSchemeHandler,WKScriptMessageHandlerWithRe
         output.replaceSubrange(0..<32,with:header)
         return output
     }
+    #endif
     // Only these local resources are exposed. Never interpret a request as a file path.
     nonisolated static func load(_ url:URL,page:URL)throws->(Data,String) {
+        #if MAC_APP_STORE
+        // The store edition only uses explicitly imported faces from the
+        // editor's sandboxed IndexedDB. No home-directory font catalogue.
+        if url.absoluteString=="letterfont://local/catalog" {return (Data(),"text/plain")}
+        #else
         #if LETTER_TEST_FIXTURES
         // Native tests run beside a disposable page and cannot read the user's library.
         let personal=page.deletingLastPathComponent().appendingPathComponent("Fonts.noindex")
@@ -361,6 +373,7 @@ final class NativeMedia:NSObject,WKURLSchemeHandler,WKScriptMessageHandlerWithRe
             }
             return (data,"application/octet-stream")
         }
+        #endif
         // The web view resolves system faces by name. Only the user's
         // hash-addressed library supplies font bytes through this handler.
         throw URLError(.unsupportedURL)
