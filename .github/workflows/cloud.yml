@@ -6,7 +6,28 @@ on:
 permissions:
   contents: read
 jobs:
+  lan-release:
+    if: github.event_name == 'release' && contains(github.event.release.tag_name, '-lan.')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Match the complete LAN prerelease to its published checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-lan\.[0-9]+$ ]]
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isPrerelease,isDraft,assets |
+            jq -e '.isPrerelease and (.isDraft|not) and (.assets|length==6)'
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D files
+          cd files
+          prefix="LetterAssistant-${TAG#v}"
+          printf '%s\n' "$prefix"-macOS-{arm64,x86_64}.pkg "$prefix"-Native-Windows-{arm64,x64,x86}-Setup.exe |
+            sort | diff -u - <(cut -c 67- SHA256SUMS.txt | sort)
+          sha256sum --strict -c SHA256SUMS.txt
   offline:
+    if: github.event_name != 'release' || !contains(github.event.release.tag_name, '-lan.')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

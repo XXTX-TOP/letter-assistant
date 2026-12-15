@@ -135,7 +135,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         menu.addItem(first)
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "关于工作联系函助手", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
-        let preview=Bundle.main.bundleIdentifier=="com.xxtx.letter-assistant.preview"
+        let lan=Bundle.main.bundleIdentifier=="com.xxtx.letter-assistant.lan"
+        let preview=lan || Bundle.main.bundleIdentifier=="com.xxtx.letter-assistant.preview"
 #if !MAC_APP_STORE
         if !preview {updates.add(to: appMenu)}
 #endif
@@ -179,7 +180,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         let screen=NSScreen.main?.visibleFrame.size ?? NSSize(width:1280,height:800)
         let rect=NSRect(x:0,y:0,width:min(1460,screen.width*0.95),height:min(1010,screen.height*0.91))
         window=NSWindow(contentRect:rect,styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
-        window.title=preview ? "工作联系函助手 · 预览版" : "工作联系函助手"
+        window.title=lan ? "工作联系函助手 · 局域网协作版" : (preview ? "工作联系函助手 · 预览版" : "工作联系函助手")
         window.delegate=self
         window.minSize=NSSize(width:860,height:590)
 #if compiler(>=6.2)
@@ -282,7 +283,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         if peers.running {
             let prompt=NSAlert()
             prompt.messageText="退出同网协作？"
-            prompt.informativeText="本次共享将中断。若仍有未同步的修改，请先返回编辑器核对状态并保存草稿。"
+            prompt.informativeText="本次共享将中断。请先核对各台电脑的已应用版本，并请参与者各自保存草稿。"
             prompt.addButton(withTitle:"返回文稿")
             prompt.addButton(withTitle:"结束协作并退出")
             guard prompt.runModal() == .alertSecondButtonReturn else{return false}

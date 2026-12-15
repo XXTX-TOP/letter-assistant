@@ -11,7 +11,11 @@ inline Path folder(){
     wchar_t buf[MAX_PATH+2]{};
     if(FAILED(SHGetFolderPathW(nullptr,CSIDL_LOCAL_APPDATA|CSIDL_FLAG_CREATE,nullptr,SHGFP_TYPE_CURRENT,buf)))
         throw std::runtime_error("无法读取本机应用数据目录。");
+#if LA_LAN_PREVIEW
+    return Path(buf)/L"XXTX-Letter-Native-LAN";
+#else
     return Path(buf)/L"XXTX-Letter-Native";
+#endif
 }
 inline Text id(){
     GUID guid{};wchar_t text[48]{};

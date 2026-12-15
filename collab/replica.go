@@ -10,12 +10,14 @@ import (
 type view struct {
 	id    string
 	draft *document
+	rev   uint64
 }
 type proposal struct {
 	token string
 	sent  *document
 }
 type replica struct {
+	editorReady        bool // host source or the first acknowledged guest view
 	rev                uint64
 	confirmed, working *document
 	inFlight           *proposal
@@ -30,7 +32,7 @@ func (r *replica) startDocument(doc *document, rev uint64) {
 	r.rev = rev
 	r.working = doc
 	r.confirmed = doc
-	r.views = []view{{"", doc}}
+	r.views = []view{{draft: doc, rev: rev}}
 }
 
 // Each UI edit names the snapshot the user could actually see. A delayed
@@ -45,8 +47,10 @@ func (s *session) display() {
 	if len(s.views) > 1 {
 		return
 	}
-	key := s.working.hash
-	s.views = append(s.views, view{key, s.working})
+	// Identical content may be delivered again after undo or reconnect.
+	// An earlier receipt must not acknowledge this delivery.
+	key := randomHex(32)
+	s.views = append(s.views, view{id: key, draft: s.working, rev: s.rev})
 	s.emit(event{"event": "draft", "seen": key, "serial": s.serial, "draft": s.working.raw, "rev": s.rev, "kind": s.working.kind})
 }
 func (s *session) displayed(cmd command) {
@@ -55,7 +59,9 @@ func (s *session) displayed(cmd command) {
 	}
 	v := s.views[1]
 	s.views = []view{v}
-	if !same(v.draft, s.working) {
+	s.editorReady = v.rev == s.rev
+	s.notified = true
+	if v.rev != s.rev || !same(v.draft, s.working) {
 		s.display()
 	}
 }
@@ -147,11 +153,11 @@ func (s *session) edit(cmd command) error {
 		return e
 	}
 	// The editor still holds next, not the merged view, until it acknowledges.
-	s.views = []view{{cmd.Seen, next}}
+	s.views = []view{{id: cmd.Seen, draft: next, rev: s.rev}}
 	s.serial = cmd.Serial
 	s.working = value
 	s.setConflicts(issues)
-	if !same(value, next) {
+	if !same(value, next) || (s.mode != "" && !s.editorReady) {
 		s.display()
 	}
 	return s.flush()
@@ -255,6 +261,12 @@ func (s *session) record(next *document, msg packet, own bool) error {
 			return e
 		}
 	}
+	// A merged IME edit may have queued its exact visible result just before
+	// this actor committed it. Bind that in-flight delivery to the commit.
+	// Never transfer a receipt from an earlier connection or a different view.
+	if own && len(s.views) == 2 && s.views[1].rev != 0 && s.views[1].rev == msg.Base && same(s.views[1].draft, next) {
+		s.views[1].rev = msg.Rev
+	}
 	s.rev = msg.Rev
 	s.confirmed = next
 	s.working = working
@@ -316,7 +328,8 @@ func (s *session) serve(p *link, m packet) error {
 			return e
 		}
 	}
-	if e := p.send(packet{Type: "ready", Rev: s.rev, Hash: s.confirmed.hash}); e != nil {
+	p.receipts = m.Receipts
+	if e := p.send(packet{Type: "ready", Receipts: p.receipts, Rev: s.rev, Hash: s.confirmed.hash}); e != nil {
 		return e
 	}
 	p.ready = true
@@ -331,6 +344,8 @@ func (s *session) hostPacket(p *link, m packet) error {
 		return errProtocol
 	}
 	switch m.Type {
+	case "applied":
+		return s.acceptReceipt(p, m)
 	case "want":
 		return s.offerPiece(p, m)
 	case "focus":
@@ -441,10 +456,18 @@ func (s *session) guestPacket(p *link, m packet) error {
 			return errProtocol
 		}
 		p.ready = true
+		p.receipts = m.Receipts
+		// Keep the prior visible base available to IME edits. If a UI
+		// delivery was pending when the link dropped, require a fresh
+		// delivery after its acknowledgement, even at the same revision.
+		if len(s.views) == 2 {
+			s.views[1].rev = 0
+		}
+		s.editorReady = false
 		s.inFlight = nil
 		s.display()
 		s.status()
-		if s.me.Field != "" {
+		if s.me.Field != "" && !s.noNetwork {
 			_ = p.send(packet{Type: "focus", Field: s.me.Field})
 		}
 		return s.flush()
@@ -477,7 +500,10 @@ func (s *session) guestPacket(p *link, m packet) error {
 		}
 		unique := map[string]bool{}
 		for _, a := range m.People {
-			if !validPerson(a) || unique[a.ID] || a.Host != (a.ID == p.peer.ID) {
+			if a.Applied != nil && (!p.receipts || *a.Applied > s.rev) || !validPerson(a) || unique[a.ID] || a.Host != (a.ID == p.peer.ID) {
+				return errProtocol
+			}
+			if a.ID == p.peer.ID && a.Name != p.peer.Name || a.ID == s.me.ID && a.Name != s.me.Name {
 				return errProtocol
 			}
 			unique[a.ID] = true

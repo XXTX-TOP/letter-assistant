@@ -108,7 +108,15 @@ type stopper interface{ Close() error }
 
 var group = &net.UDPAddr{IP: net.ParseIP(groupIP), Port: groupPort}
 
-func listenForRooms(ctx context.Context, n network, id string, found chan<- invitation) (stopper, error) {
+// Only the owning interface is invalidated. A normal interface change cancels
+// its context before closing sockets and must not invalidate the replacement.
+func discoveryStopped(ctx context.Context, onFailure []func()) {
+	if ctx.Err() == nil && len(onFailure) != 0 && onFailure[0] != nil {
+		onFailure[0]()
+	}
+}
+
+func listenForRooms(ctx context.Context, n network, id string, found chan<- invitation, onFailure ...func()) (stopper, error) {
 	iface, err := net.InterfaceByIndex(n.number)
 	if err != nil {
 		return nil, err
@@ -118,6 +126,7 @@ func listenForRooms(ctx context.Context, n network, id string, found chan<- invi
 		return nil, err
 	}
 	go func() {
+		defer discoveryStopped(ctx, onFailure)
 		buf := make([]byte, beaconSize+1)
 		seen := map[string]time.Time{}
 		for {
@@ -154,7 +163,7 @@ func listenForRooms(ctx context.Context, n network, id string, found chan<- invi
 	}()
 	return socket, nil
 }
-func advertise(ctx context.Context, n network, room, device string, port int) (stopper, error) {
+func advertise(ctx context.Context, n network, room, device string, port int, onFailure ...func()) (stopper, error) {
 	if !n.host.Is4() || port < 1024 || port > 65535 {
 		return nil, errors.New("无效的局域网地址")
 	}
@@ -168,8 +177,10 @@ func advertise(ctx context.Context, n network, room, device string, port int) (s
 		return nil, err
 	}
 	go func() {
+		defer discoveryStopped(ctx, onFailure)
 		timer := time.NewTicker(announceEvery)
 		defer timer.Stop()
+		failures := 0
 		for {
 			select {
 			case <-ctx.Done():
@@ -177,7 +188,13 @@ func advertise(ctx context.Context, n network, room, device string, port int) (s
 			case <-timer.C:
 			}
 			if _, err := socket.WriteToUDP(msg, group); err != nil {
-				return
+				// Keep the healthy socket across a short Wi-Fi interruption.
+				failures++
+				if failures >= 3 {
+					return
+				}
+			} else {
+				failures = 0
 			}
 		}
 	}()

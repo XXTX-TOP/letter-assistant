@@ -12,33 +12,48 @@ SetCompressor /SOLID lzma
 !ifndef RELEASE
  !error "Specify RELEASE"
 !endif
-!define PRODUCT "项目文书助手 · Windows 原生版"
+!ifdef LAN_PREVIEW
+ !define PRODUCT "工作联系函助手 · 协作版"
+ !define TITLE "${PRODUCT}"
+ !define DIRECTORY "XXTX-Letter-Native-LAN"
+ !define KEYNAME "XXTXLetterNativeLAN"
+ !define VERSION "${RELEASE}-lan.1"
+!else
+ !define PRODUCT "项目文书助手 · Windows 原生版"
+ !define TITLE "项目文书助手"
+ !define DIRECTORY "XXTX-Letter-Native"
+ !define KEYNAME "XXTXLetterNative"
+ !define VERSION "${RELEASE}"
+!endif
 !define OUTDIR "..\dist\windows-native"
-!define REMOVEKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\XXTXLetterNative"
+!define REMOVEKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${KEYNAME}"
 !define MUI_ICON "..\packaging\Letter.ico"
 !define MUI_UNICON "..\packaging\Letter.ico"
 Name "${PRODUCT}"
-Caption "安装 ${PRODUCT}  ${RELEASE}"
-InstallDir "$LOCALAPPDATA\Programs\XXTX-Letter-Native"
-OutFile "${OUTDIR}\LetterAssistant-${RELEASE}-Native-Windows-${ARCH}-Setup.exe"
+Caption "安装 ${PRODUCT}  ${VERSION}"
+InstallDir "$LOCALAPPDATA\Programs\${DIRECTORY}"
+OutFile "${OUTDIR}\LetterAssistant-${VERSION}-Native-Windows-${ARCH}-Setup.exe"
 VIProductVersion "${RELEASE}.0"
 VIAddVersionKey "ProductName" "${PRODUCT}"
 VIAddVersionKey "CompanyName" "熊世洁"
 VIAddVersionKey "LegalCopyright" "熊世洁   xxtxtop@gmail.com"
 VIAddVersionKey "FileDescription" "${PRODUCT}  ${ARCH}"
-VIAddVersionKey "FileVersion" "${RELEASE}"
+VIAddVersionKey "FileVersion" "${VERSION}"
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TITLE "安装项目文书助手"
-!define MUI_WELCOMEPAGE_TEXT "Windows 原生版  ${ARCH}  ·  ${RELEASE}，仅安装到当前用户。$\r$\n$\r$\n安装包不含字库，预览使用系统字体。Word 和 PDF 均不嵌入字体。$\r$\n$\r$\n用 Word 或 WPS 核对原稿时，可自备有权使用的宋体（SimSun）和仿宋_GB2312。$\r$\n$\r$\n请用支持中文的阅读器核对 PDF。安装程序不下载字体，不写系统字库。卸载保留个人文稿。"
+!define MUI_WELCOMEPAGE_TITLE "安装${TITLE}"
+!define MUI_WELCOMEPAGE_TEXT "Windows 原生版  ${ARCH}  ·  ${VERSION}，仅安装到当前用户。$\r$\n$\r$\n安装包不含字库，预览使用系统字体。Word 和 PDF 均不嵌入字体。$\r$\n$\r$\n用 Word 或 WPS 核对原稿时，可自备有权使用的宋体（SimSun）和仿宋_GB2312。$\r$\n$\r$\n请用支持中文的阅读器核对 PDF。安装程序不下载字体，不写系统字库。卸载保留个人文稿。"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\LetterNative.exe"
-!define MUI_FINISHPAGE_RUN_TEXT "启动项目文书助手"
+!define MUI_FINISHPAGE_RUN_TEXT "启动${TITLE}"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
 Function .onInit
+  !ifdef LAN_PREVIEW
+    StrCpy $INSTDIR "$LOCALAPPDATA\Programs\${DIRECTORY}"
+  !endif
   ${IfNot} ${AtLeastWin7}
     MessageBox MB_ICONSTOP "需要 Windows 7 或更高版本。" /SD IDOK
     Abort
@@ -68,7 +83,7 @@ Section
   CreateShortCut "$SMPROGRAMS\${PRODUCT}.lnk" "$INSTDIR\LetterNative.exe" "" "$INSTDIR\LetterNative.exe" 0
   CreateShortCut "$DESKTOP\${PRODUCT}.lnk" "$INSTDIR\LetterNative.exe" "" "$INSTDIR\LetterNative.exe" 0
   WriteRegStr HKCU "${REMOVEKEY}" "DisplayName" "${PRODUCT}  (${ARCH})"
-  WriteRegStr HKCU "${REMOVEKEY}" "DisplayVersion" "${RELEASE}"
+  WriteRegStr HKCU "${REMOVEKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${REMOVEKEY}" "DisplayIcon" "$INSTDIR\LetterNative.exe"
   WriteRegStr HKCU "${REMOVEKEY}" "Publisher" "熊世洁"
   WriteRegStr HKCU "${REMOVEKEY}" "InstallLocation" "$INSTDIR"

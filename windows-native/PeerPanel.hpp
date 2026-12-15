@@ -7,6 +7,7 @@ enum {ALIAS=301,SHARE,BROWSE,NOTE,LIST,DETAILS,PRIMARY,SECONDARY,HISTORY,REFRESH
 class Panel {
     HWND h=nullptr;
     Commands people,log,shown;
+    Text hint;
     bool logging=false;
     std::function<void(int,const Text&)> invoke;
     HWND el(int id)const{return GetDlgItem(h,id);}
@@ -19,18 +20,19 @@ class Panel {
         auto item=row();
         if(item)caption(DETAILS,windowsLines(item->at(3)));
         else caption(DETAILS,logging?L"还没有已确认的修改。连续输入会合并为一条记录。":
-          L"先填写显示名，选择共享当前文稿或查找同网邀请。\r\n仅支持文字和表格，其他参与者可在本机保存副本。\r\n找不到邀请时请核对网络和本机权限。");
+          !hint.empty()?hint:L"先填写显示名，选择共享当前文稿或查找同网邀请。\r\n仅支持文字和表格，其他参与者可在本机保存副本。\r\n找不到邀请时请核对网络和本机权限。");
         for(int id:{PRIMARY,SECONDARY}){
             auto label=item?item->at(id==PRIMARY?4:6):Text{};
             caption(id,label);EnableWindow(el(id),!label.empty());
         }
     }
-    void render(){
+    void render(Text focus={}){
         const auto& rows=logging?log:people;
         if(rows==shown){if(!row())choose();return;}
         Text keep;
         auto old=row();
-        if(old)keep=old->at(1);
+        if(!focus.empty())keep=focus;
+        else if(old)keep=old->at(1);
         shown=rows;
         int next=0,top=int(SendMessageW(el(LIST),LB_GETTOPINDEX,0,0));
         SendMessageW(el(LIST),WM_SETREDRAW,FALSE,0);
@@ -60,7 +62,7 @@ class Panel {
             const auto key=item->at(1);
             const Text command=item->at(id==PRIMARY?5:7);
             if(command.empty())return;
-            if(key.starts_with(L"issue")||key.starts_with(L"member")||key.starts_with(L"edit")||key.starts_with(L"pair")){
+            if(key.starts_with(L"room")||key.starts_with(L"issue")||key.starts_with(L"member")||key.starts_with(L"edit")||key.starts_with(L"pair")){
                 const Text prompt=item->at(id==PRIMARY?4:6)+L"？\n\n"+item->at(2)+L"\n"+item->at(3);
                 if(MessageBoxW(h,prompt.c_str(),L"同网协作",MB_ICONQUESTION|MB_YESNO|MB_DEFBUTTON2)!=IDYES)return;
                 auto now=row();
@@ -103,7 +105,7 @@ public:
         if(logging)invoke(HISTORY,L"");
     }
     void offline(){
-        people.clear();log.clear();logging=false;
+        people.clear();log.clear();logging=false;hint.clear();
         if(!h)return;
         caption(NOTE,L"仅共享指定文稿。请先核对设备与数字，再允许加入。");caption(STATS,L"");
         caption(STOP,L"退出协作");caption(HISTORY,L"修改记录");
@@ -116,14 +118,23 @@ public:
         for(int id:{ALIAS,SHARE,BROWSE})EnableWindow(el(id),FALSE);
         EnableWindow(el(STOP),TRUE);
     }
+    void joining(){
+        people.clear();hint=L"正在申请加入。连接后请与发起人核对双方显示的数字。";
+        caption(NOTE,L"正在申请加入");caption(STOP,L"取消申请");
+        EnableWindow(el(REFRESH),FALSE);render();
+    }
     bool update(const Commands& data,bool joined){
         const auto& s=data.at(0);
+        hint.clear();
+        if(s.at(2)==L"browse")hint=L"请让同事先点“共享当前文稿”，并确认双方在同一局域网。\r\n未发现邀请时，请检查网络权限后点“刷新网络”。";
+        if(s.at(2)==L"guest"&&!joined)hint=s.at(3)==L"waiting"?L"本机已确认，请等待对方确认。":s.at(1);
+        Text focus;
         bool urgent=false;
         for(size_t i=1;i<data.size();i++){
             const auto& key=data[i].at(1);
             if((key.starts_with(L"issue")||key.starts_with(L"pair"))&&
                std::none_of(people.begin(),people.end(),[&](const auto& before){return before.at(1)==key;}))
-                urgent=true;
+                {urgent=true;focus=key;break;}
         }
         if(urgent){logging=false;caption(HISTORY,L"修改记录");}
         caption(NOTE,(s.at(4).empty()?Text{}:L"房间 "+s.at(4)+L"    ")+s.at(1));
@@ -131,7 +142,7 @@ public:
         caption(STOP,s.at(2)==L"host"?L"结束共享":s.at(2)==L"browse"?L"停止查找":L"退出协作");
         EnableWindow(el(REFRESH),TRUE);
         EnableWindow(el(HISTORY),joined);
-        people.assign(data.begin()+1,data.end());render();
+        people.assign(data.begin()+1,data.end());render(focus);
         if(urgent&&!visible())ShowWindow(h,SW_SHOWNOACTIVATE);
         return urgent;
     }

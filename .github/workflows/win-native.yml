@@ -1,6 +1,11 @@
 name: Windows native editor
 on:
   workflow_dispatch:
+    inputs:
+      lan_preview:
+        description: Build the isolated LAN preview
+        type: boolean
+        default: false
   push:
     branches: ['codex/letter-win-core']
     paths: ['windows-native/**','src/**','packaging/build_peer.py','collab/**','.github/workflows/win-native.yml']
@@ -11,6 +16,8 @@ concurrency:
   cancel-in-progress: true
 env:
   LA_FONT_PROFILE: system
+  LA_LAN_PREVIEW: ${{ inputs.lan_preview && '1' || '0' }}
+  LA_INSTALL_FOLDER: ${{ inputs.lan_preview && 'XXTX-Letter-Native-LAN' || 'XXTX-Letter-Native' }}
 jobs:
   build:
     strategy:
@@ -44,7 +51,9 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Failed to acquire installer compiler' }
           }
           $ver = (Get-Content .codex-plugin/plugin.json -Raw | ConvertFrom-Json).version
-          & $nsis /V2 /INPUTCHARSET UTF8 "/DARCH=${{ matrix.arch }}" "/DRELEASE=$ver" windows-native\installer.nsi
+          $flags = @()
+          if ($env:LA_LAN_PREVIEW -eq '1') { $flags += '/DLAN_PREVIEW' }
+          & $nsis @flags /V2 /INPUTCHARSET UTF8 "/DARCH=${{ matrix.arch }}" "/DRELEASE=$ver" windows-native\installer.nsi
       - uses: actions/upload-artifact@v4
         with:
           name: win-native-${{ matrix.arch }}
@@ -90,11 +99,23 @@ jobs:
       - name: Install into a clean user profile and verify the binary
         working-directory: dist/windows-native
         run: |
-          $path = Join-Path $env:LOCALAPPDATA "Programs\XXTX-Letter-Native"
+          $path = Join-Path $env:LOCALAPPDATA "Programs\$env:LA_INSTALL_FOLDER"
           if (Test-Path $path) { throw 'Expected clean profile' }
           $installer = (Get-Item '*-Setup.exe').FullName
+          if ($env:LA_LAN_PREVIEW -eq '1') {
+            if ($installer -notlike '*-lan.1-Native-Windows-*-Setup.exe') { throw 'Unexpected preview filename' }
+            $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\XXTXLetterNativeLAN'
+            $name = '工作联系函助手 · 协作版'
+            $links = @('Programs','DesktopDirectory') | ForEach-Object { Join-Path ([Environment]::GetFolderPath($_)) "$name.lnk" }
+            if (Test-Path $key) { throw 'Existing preview registration' }
+            if ((Get-Item .\LetterNative.exe).VersionInfo.FileDescription -ne $name) { throw 'Wrong native build' }
+          }
           $p = Start-Process $installer -ArgumentList '/S' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Installer failed: $($p.ExitCode)" }
+          if ($env:LA_LAN_PREVIEW -eq '1') {
+            if ((Get-ItemProperty $key).InstallLocation -ne $path) { throw 'Wrong preview registration' }
+            foreach ($link in $links) { if (!(Test-Path $link)) { throw "Missing $link" } }
+          }
           foreach ($file in @('LetterPeer.exe','Go-LICENSE.txt')) {
             if ((Get-FileHash "$path\$file").Hash -ne (Get-FileHash ".\$file").Hash) {throw "Missing or modified $file"}
           }
@@ -113,7 +134,7 @@ jobs:
           if ((Get-Content -Raw imports.txt) -match 'WebView|mshtml|Chrome|VCRUNTIME|MSVCP|ucrtbase|node\.dll|python\d+') {
             throw 'Unexpected runtime dependency'
           }
-          $app = Join-Path $env:LOCALAPPDATA "Programs\XXTX-Letter-Native\LetterNative.exe"
+          $app = Join-Path $env:LOCALAPPDATA "Programs\$env:LA_INSTALL_FOLDER\LetterNative.exe"
           $process = Start-Process $app -WorkingDirectory $PWD.Path -ArgumentList '--self-check' -PassThru
           if (-not $process.WaitForExit(50000)) { $process.Kill(); throw 'Window timed out' }
           if (Test-Path ui-proof/failure.txt) { Get-Content ui-proof/failure.txt; throw 'Window failed' }
@@ -123,9 +144,15 @@ jobs:
       - name: Uninstall without touching documents
         working-directory: dist/windows-native
         run: |
-          $path = Join-Path $env:LOCALAPPDATA "Programs\XXTX-Letter-Native"
+          $path = Join-Path $env:LOCALAPPDATA "Programs\$env:LA_INSTALL_FOLDER"
           $p = Start-Process "$path\Uninstall.exe" -ArgumentList "/S _?=$path" -PassThru -Wait
           if ($p.ExitCode -ne 0 -or (Test-Path "$path\LetterNative.exe") -or (Test-Path "$path\LetterPeer.exe")) { throw 'Uninstall failed' }
+          if ($env:LA_LAN_PREVIEW -eq '1') {
+            if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\XXTXLetterNativeLAN') { throw 'Preview registration remains' }
+            foreach ($folder in 'Programs','DesktopDirectory') {
+              if (Test-Path (Join-Path ([Environment]::GetFolderPath($folder)) '工作联系函助手 · 协作版.lnk')) { throw 'Preview link remains' }
+            }
+          }
           if (-not (Test-Path 'ui-proof\marked.docx')) { throw 'User output was lost' }
       - name: Render and inspect PDF output
         if: matrix.arch == 'x64'

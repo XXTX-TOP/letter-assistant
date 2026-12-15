@@ -32,7 +32,11 @@ on:
         type: boolean
         default: false
       tag:
-        description: '正式版标签，留空则构建并测试当前源码'
+        description: '正式版或同网协作版标签，留空构建当前源码。验证协作安装包时选择对应源码分支。'
+        type: string
+        required: false
+      lan_checksums:
+        description: '手动安装协作版时，填入发布前独立核对的 SHA256SUMS.txt 的 SHA-256'
         type: string
         required: false
 permissions:
@@ -160,10 +164,54 @@ jobs:
           app="$RUNNER_TEMP/Store/LetterStore.xcarchive/Products/Applications/工作联系函助手.app"
           python3 -B packaging/store/build_store.py verify --app "$app"
           bash tests/store-launch.sh "$app"
+  lan-mac:
+    if: inputs.store != 'only' && contains(github.event.release.tag_name || inputs.tag, '-lan.')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-26, arch: arm64 }
+          - { os: macos-15-intel, arch: x86_64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          persist-credentials: false
+      - name: Check public macOS collaboration installers and enclosed apps
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANIFEST_SHA: ${{ inputs.lan_checksums }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-lan\.[0-9]+$ ]]
+          pkg="LetterAssistant-${TAG#v}-macOS-$ARCH.pkg"
+          cd "$RUNNER_TEMP"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "$pkg" -p SHA256SUMS.txt
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$MANIFEST_SHA" =~ ^[a-f0-9]{64}$ ]]
+            printf '%s  SHA256SUMS.txt\n' "$MANIFEST_SHA" | shasum -a 256 -c -
+          fi
+          grep -Fx "$(shasum -a 256 "$pkg")" SHA256SUMS.txt
+          pkgutil --expand-full "$pkg" "$RUNNER_TEMP/unpacked"
+          app="$RUNNER_TEMP/unpacked/Payload/工作联系函助手协作版.app"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = com.xxtx.letter-assistant.lan
+          codesign --verify --strict --deep "$app"
+          for exe in LetterLAN LetterPeer; do test "$(lipo -archs "$app/Contents/MacOS/$exe")" = "$ARCH"; done
+      - name: Install the exact checked download and compare its editor with source
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          set -euo pipefail
+          python3 build.py --macos
+          bash tests/peer-installed-mac.sh "$RUNNER_TEMP/LetterAssistant-${TAG#v}-macOS-$ARCH.pkg" "$ARCH"
   apple-silicon:
     # Signed Apple packages are checked on the designated Apple silicon Mac.
     # Dispatch manually with a tag for an additional hosted verification.
-    if: github.event_name != 'release' && !inputs.apple_locally && inputs.store != 'only'
+    if: github.event_name != 'release' && !inputs.apple_locally && inputs.store != 'only' && !contains(inputs.tag, '-lan.')
     runs-on: macos-26
     timeout-minutes: 18
     steps:
@@ -242,7 +290,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   intel:
-    if: inputs.store != 'only'
+    if: inputs.store != 'only' && !contains(github.event.release.tag_name || inputs.tag, '-lan.')
     runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
@@ -333,7 +381,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   build-arm:
-    if: inputs.store != 'only'
+    if: inputs.store != 'only' && !contains(github.event.release.tag_name || inputs.tag, '-lan.')
     runs-on: windows-2022
     timeout-minutes: 12
     steps:

@@ -8,7 +8,23 @@ const peerPresentation=(()=>{
  const calculated=[...daily.ratios,...daily.balances].map(([key])=>key);
  const initials=person=>String(person.id||'').slice(0,8).toUpperCase();
  const name=person=>person.name+' · '+initials(person);
- const member=(p,self)=>name(p)+(p.id===self?'（我）':'')+(p.host?' · 发起人':'')+(p.field?' · 正在填写'+p.field:'');
+ // A current receipt concerns the editor only. A connected peer (or an
+ // older client with no receipt field) is never counted as having applied it.
+ function receipt(p,rev){
+  if(!Number.isSafeInteger(rev)||rev<1)return '';
+  if(!Number.isSafeInteger(p.applied)||p.applied<0||p.applied>rev)return '版本未确认';
+  if(!p.applied)return '等待应用';
+  return '已应用第 '+p.applied+' 版'+(p.applied<rev?'，待更新':'');
+ }
+ function delivery(s){
+  if(!s||!Number.isSafeInteger(s.rev)||s.rev<1||s.mode!=='host'&&s.phase!=='online'||
+     s.phase==='offline'||s.phase==='ended')return {total:0,applied:0,pending:0};
+  const others=s.people.filter(p=>p.id!==s.self.id);
+  const applied=others.filter(p=>p.applied===s.rev).length;
+  return {total:others.length,applied,pending:others.length-applied};
+ }
+ const member=(p,self,rev)=>name(p)+(p.id===self?'（我）':'')+(p.host?' · 发起人':'')+
+   (p.field?' · 正在填写'+p.field:'')+(rev?' · '+receipt(p,rev):'');
  const status=s=>{
   if(!s)return '同网协作';
   const conflict=s.conflicts.length?'有 '+s.conflicts.length+' 处冲突':'';
@@ -165,8 +181,9 @@ const peerPresentation=(()=>{
  const heading=doc=>(doc.kind||'工作联系函')+(doc.contract?' · '+doc.contract.type:'');
  function description(s){
   const up=(s.out/1024).toFixed(1),down=(s.in/1024).toFixed(1);
-  return '版本 '+s.rev+'   ·   已发 '+up+' KB   ·   收到 '+down+' KB';
+  const {total,applied}=delivery(s);
+  return '版本 '+s.rev+(total?'   ·   对方已应用 '+applied+'/'+total:'')+'   ·   已发 '+up+' KB   ·   收到 '+down+' KB';
  }
- return {name,member,status,compact,editStream,decision,summary,revision,check,wire,mapPictures,match,move,heading,description};
+ return {name,member,receipt,delivery,status,compact,editStream,decision,summary,revision,check,wire,mapPictures,match,move,heading,description};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=peerPresentation;

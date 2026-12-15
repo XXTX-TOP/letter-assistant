@@ -26,20 +26,26 @@ window.letterPeers=(()=>{
  bar.setAttribute('aria-controls','peerPanel');bar.setAttribute('aria-expanded','false');
  const person=element('input'),label=element('label','我的显示名');
  person.id='peerName';label.htmlFor=person.id;person.autocomplete='off';person.maxLength=24;person.placeholder='填入同事认识的姓名';
- const nameKey='letter.peer.alias.1';
- try{person.value=localStorage.getItem(nameKey)||''}catch{}
+ const nameKey='letter.peer.alias.1',findKey='letter.peer.find.1';
+ const autoFind=element('input'),findLabel=element('label','','peerAuto');
+ autoFind.type='checkbox';autoFind.id='peerAutoFind';
+ findLabel.append(autoFind,document.createTextNode('下次打开协作面板时自动查找邀请'));
+ try{person.value=localStorage.getItem(nameKey)||'';autoFind.checked=localStorage.getItem(findKey)==='1'}catch{}
+ autoFind.onchange=()=>{
+  try{localStorage.setItem(findKey,autoFind.checked?'1':'0')}catch{trouble('自动查找偏好仅本次有效。')}
+ };
  const note=t=>element('p',t,'peerSub');
  const share=action('共享当前文稿',()=>start('host'),'primary'),browse=action('查找同网邀请',()=>start('browse'));
  share.id='peerHost';browse.id='peerBrowse';
  setup.append(label,person,note('连接同一局域网后核对设备和数字。仅共享当前文稿，草稿箱、原件和发文台账保持私有。'),
-              share,browse,note('请使用相同版本。Mac 与 Windows 可合写文字和表格，带图协作仅限支持照片的 Mac。加入者可以在本机保留副本。'));
+              share,browse,findLabel,note('请使用相同版本。Mac 与 Windows 可合写文字和表格，带图协作仅限支持照片的 Mac。加入者可以在本机保留副本。'));
  const refresh=action('刷新网络',()=>send({cmd:'refresh'}),'link');
  const leave=action('结束共享',()=>stop(false),'peerDanger');leave.id='peerLeave';
  foot.append(refresh,leave);foot.hidden=true;
  let media=null,transferLabel='',preparing=false,launched=false;
  let current=null,joined=false,starting=false,closing=false,applying=false,ime=false,serial=0,seen='',template='';
  let pendingEdit=false,sendTimer,focusTimer,lastField='',deferred=null,showTimer,showHistory=false,historyTimer,entries=[];
- let drawing=0,lastSummary='',lastView='',latest='',invalid='';
+ let drawing=0,lastSummary='',lastView='',latest='',invalid='',historyPerson='',joining=false;
  const stream=peer.editStream();
  const documentNow=()=>projectUI.active?projectUI.get():getDraft();
  const running=()=>!!current||starting||closing;
@@ -74,7 +80,7 @@ window.letterPeers=(()=>{
   saveLocal();
   clearTimeout(sendTimer);clearTimeout(showTimer);clearTimeout(historyTimer);historyTimer=0;clearTimeout(focusTimer);
   media?.close();media=null;transferLabel='';preparing=launched=false;
-  current=deferred=null;pendingEdit=joined=closing=starting=showHistory=false;
+  current=deferred=null;pendingEdit=joined=closing=starting=showHistory=joining=false;historyPerson='';
   stream.reset();serial=0;latest=template=lastView=invalid=seen=lastField='';entries=[];redraw();
  }
  function post(data){
@@ -130,7 +136,9 @@ window.letterPeers=(()=>{
  function stop(force){
   if(!running()||closing)return;
   if(!force&&joined){
+   const waiting=current?.mode==='host'?peer.delivery(current).pending:0;
    if(!confirm(unsettled()?'还有未同步的修改或冲突。退出会保留当前本机内容，其他人可能看不到这些修改。继续退出吗？':
+      waiting?'还有 '+waiting+' 台在线电脑未确认应用第 '+current.rev+' 版。建议继续等待并请同事各自保存。仍要结束共享吗？':
       current?.mode==='host'?'结束所有人的共享？本次修改记录将关闭，各自保留本机草稿。':'退出协作并保留本机草稿？本次修改记录将关闭。'))return;
   }
   // Cancelling a backup or local image digest has no child process to stop.
@@ -160,6 +168,7 @@ window.letterPeers=(()=>{
   dock(open);
   if(open){
    lastView='';draw();
+   if(!running()&&autoFind.checked&&person.value.trim())start('browse');
    if(!running())person.focus();else hide.focus({preventScroll:true});
    if(showHistory)askHistory();
   }else if(inside){
@@ -189,10 +198,10 @@ window.letterPeers=(()=>{
   title.textContent=s.mode==='browse'?'附近的邀请':s.mode==='host'?'我发起的共享':'已选文稿';
   leave.textContent=s.mode==='host'?'结束共享':s.mode==='browse'?'停止查找':'退出协作';
   // Preserve keyboard focus and scrolling during routine transfer counters.
-  const key=JSON.stringify([s.mode,s.phase,s.room,s.pending,s.people,s.rooms,s.choiceKey,s.dirty,showHistory,joined]);
-  if(lastView===key){$('peerStats').textContent=peer.description(s);return}
+  const key=JSON.stringify([s.mode,s.phase,s.room,s.pending,s.people.map(p=>[p.id,p.name,p.host,p.field]),s.rooms,s.choiceKey,s.dirty,showHistory,joined,joining]);
+  if(lastView===key){updateReceipts(s);return}
   lastView=key;
-  const nodes=[],stats=note(peer.description(s));stats.id='peerStats';
+  const nodes=[],stats=note('');stats.id='peerStats';
   if(s.room&&s.mode!=='browse')nodes.push(element('strong','房间 '+s.room,'peerCode'));
   for(const p of s.pending){
    const box=element('div','','peerVerify');
@@ -205,7 +214,11 @@ window.letterPeers=(()=>{
   if(s.mode==='browse'){
    nodes.push(note(s.rooms.length?'请选择对方展示的房间号。':'正在查找邀请。请确保连接同一网络，允许本地网络权限，路由器未开启设备隔离。'));
    for(const r of s.rooms){
-    nodes.push(action('加入房间 '+r.code,()=>{trouble('');send({cmd:'join',key:r.key})},'peerJoin'));
+    const join=action('加入房间 '+r.code,()=>{
+     if(joining||closing||current?.mode!=='browse')return;
+     trouble('');joining=true;redraw();send({cmd:'join',key:r.key});
+    },'peerJoin');
+    join.disabled=joining;nodes.push(join);
    }
   }else{
    if(disconnected()||!joined)nodes.push(note(peer.status(s)));
@@ -224,19 +237,38 @@ window.letterPeers=(()=>{
     });
    }
    nodes.push(element('h3','本次参与者'));
-   for(const p of s.people){
-    const row=element('div','','peerRow');
-    row.append(element('span',peer.member(p,s.self.id)));
+   for(const [index,p] of s.people.entries()){
+    const row=element('div','','peerRow peerMember'),details=element('div');
+    const status=element('small','','peerReceipt');status.dataset.index=index;
+    details.append(element('span',peer.member({...p,field:''},s.self.id)),status);
+    if(p.field){
+     if(joined&&p.id!==s.self.id&&p.field!=='表单'&&targetField(p.field)){
+      const jump=action('正在填写'+p.field+'  ↗',()=>locate(p.field),'link peerJump');
+      jump.title='在表单中定位'+p.field;details.append(jump);
+     }else details.append(element('small','正在填写'+p.field,'peerFocus'));
+    }
+    row.append(details);
     if(s.mode==='host'&&p.id!==s.self.id)row.append(action('移出',()=>{
       if(confirm('移出 '+peer.name(p)+' 并禁止这台电脑重新加入本次共享？'))send({cmd:'remove',key:p.id});
     },'link peerDanger'));
     nodes.push(row);
    }
+   if(s.people.length>1)nodes.push(note('“已应用”只表示该版本已载入编辑器。请各自保存，阅读和签收需另行确认。'));
    if(joined)nodes.push(action(showHistory?'收起修改记录':'查看修改记录',()=>{
     showHistory=!showHistory;if(showHistory)askHistory();redraw();drawHistory();
    },'link peerHistory'));
   }
-  room.replaceChildren(...nodes,stats);drawHistory();
+  room.replaceChildren(...nodes,stats);updateReceipts(s);drawHistory();
+ }
+ function updateReceipts(s){
+  const stats=$('peerStats'),text=peer.description(s);
+  if(stats.textContent!==text)stats.textContent=text;
+  for(const node of room.querySelectorAll('.peerReceipt')){
+   const p=s.people[node.dataset.index];
+   const label=disconnected()?'连接已断开':p.id===s.self.id&&unsettled()?'等待同步':peer.receipt(p,s.rev);
+   if(node.textContent!==label)node.textContent=label;
+   node.classList.toggle('confirmed',!!s.rev&&p.applied===s.rev&&!disconnected()&&!(p.id===s.self.id&&unsettled()));
+  }
  }
  function askHistory(){
   clearTimeout(historyTimer);historyTimer=0;
@@ -245,11 +277,22 @@ window.letterPeers=(()=>{
  function drawHistory(){
   if(!showHistory||panel.hidden){activity.replaceChildren();return}
   const list=[note(entries.length?'近期修改摘要 · 连续输入会合并。恢复只作用于自己改过且未被覆盖的内容。':'还没有已确认的修改。')];
-  if(entries.length)list.push(action('另存修改摘要',()=>{
-   const text=peer.summary(entries);
+  const writers=new Map(entries.map(e=>[e.actor.id,peer.name(e.actor)]));
+  if(!writers.has(historyPerson))historyPerson='';
+  if(writers.size>1){
+   const select=element('select');select.id='peerAuthor';select.setAttribute('aria-label','按修改人筛选');
+   select.add(new Option('所有修改人',''));
+   for(const [id,label] of writers)select.add(new Option(label,id));
+   select.value=historyPerson;
+   select.onchange=()=>{historyPerson=select.value;drawHistory()};
+   list.push(select);
+  }
+  const visible=historyPerson?entries.filter(e=>e.actor.id===historyPerson):entries;
+  if(visible.length)list.push(action(historyPerson?'另存所选人员的修改摘要':'另存修改摘要',()=>{
+   const text=peer.summary(visible);
    download(new Blob(['\uFEFF',text],{type:'text/plain;charset=utf-8'}),'同网协作修改摘要-'+letterTools.today()+'.txt');
   },'link'));
-  for(const e of entries){
+  for(const e of visible){
    const row=element('article');
    row.append(element('b',peer.name(e.actor)+'　'+e.time+peer.revision(e)));
    for(const c of e.changes)row.append(element('p',peer.compact(c)));
@@ -260,7 +303,9 @@ window.letterPeers=(()=>{
    },'link'));
    list.push(row);
   }
+  const restoreFilter=document.activeElement?.id==='peerAuthor';
   activity.replaceChildren(...list);
+  if(restoreFilter)$('peerAuthor')?.focus({preventScroll:true});
  }
  function changed(){
   if(applying||closing)return;
@@ -350,7 +395,7 @@ window.letterPeers=(()=>{
    }
    if(e.event==='status'){
     const alert=(e.pending.length&&!current?.pending.length)||(e.conflicts.length&&!current?.conflicts.length);
-    starting=false;current=e;
+    starting=false;current=e;if(e.mode!=='browse')joining=false;
     if(preparing&&e.mode==='host'){
      preparing=false;joined=true;
      if(pendingEdit)changed();
@@ -366,15 +411,13 @@ window.letterPeers=(()=>{
     redraw();
     if(showHistory&&!panel.hidden&&!historyTimer)historyTimer=setTimeout(()=>{historyTimer=0;askHistory()},200);
    }else if(e.event==='history'){entries=e.entries;drawHistory()}
-   else if(e.event==='error')trouble(e.message);
+   else if(e.event==='error'){joining=false;trouble(e.message);redraw()}
    else if(e.event==='closed'){closing=true;redraw()}
   }catch(_){trouble('无法读取协作消息，已停止共享。');stop(true)}
  }
  // Send a field label, never the current input, an imported filename, or
  // arbitrary text next to the control. The network helper filters labels.
- function focus(){
-  if(!joined||closing||applying)return;
-  const a=document.activeElement;
+ function fieldName(a){
   let field='';
   if(a?.closest('#entry,#docEditor')&&a.matches('input,select,textarea')){
    const k=a.dataset.doc||a.id;
@@ -384,6 +427,22 @@ window.letterPeers=(()=>{
    const safe=label?.childNodes[0]?.nodeType===3?label.childNodes[0].textContent.trim():'';
    field=Object.prototype.hasOwnProperty.call(named,k)?named[k]:/^[\u4e00-\u9fa5、（） 0-9]{1,20}$/.test(safe)?safe:'表单';
   }
+  return field;
+ }
+ function targetField(field){
+  const visible=[...document.querySelectorAll('#entry :is(input,select,textarea),#docEditor :is(input,select,textarea)')]
+   .filter(el=>fieldName(el)===field&&el.getClientRects().length);
+  return visible.length===1?visible[0]:null;
+ }
+ function locate(field){
+  const target=targetField(field);
+  if(!target)return trouble('该字段暂不可见或有多处同名，请展开对应区域。');
+  target.scrollIntoView({block:'center',inline:'nearest'});
+  target.classList.add('peerLocated');setTimeout(()=>target.classList.remove('peerLocated'),1800);
+ }
+ function focus(){
+  if(!joined||closing||applying)return;
+  const field=fieldName(document.activeElement);
   if(field!==lastField){lastField=field;send({cmd:'focus',field})}
  }
  function scheduleFocus(){if(joined&&!applying){clearTimeout(focusTimer);focusTimer=setTimeout(focus,80)}}
@@ -404,7 +463,7 @@ window.letterPeers=(()=>{
   }else if(b.matches('#dailyReadLedger')){
    notify('请先结束协作，再从完整问题台账汇总。协作中仍可逐项填写。');
   }else if(b.matches('#export,#printPdf,#blankForm')){
-   if(!joined&&(current?.mode==='guest'||media?.busy||deferred))notify('共享文稿尚未打开，请等待接收和核验完成。当前显示的仍是本机文稿。');
+   if(!joined&&(joining||current?.mode==='guest'||media?.busy||deferred))notify('共享文稿尚未打开，请等待接收和核验完成。当前显示的仍是本机文稿。');
    else if(joined&&disconnected())notify('协作已断开。请先重连核对，或退出协作后导出本机文稿。');
    else if((joined||preparing)&&(closing||unsettled()))notify('请等待同步完成或先处理冲突。仍可保存本机草稿。');
    else return;

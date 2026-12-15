@@ -6,6 +6,25 @@ on:
 permissions:
   contents: read
 jobs:
+  lan-windows:
+    if: github.event_name == 'release' && contains(github.event.release.tag_name, '-lan.')
+    runs-on: windows-2025
+    timeout-minutes: 6
+    steps:
+      - name: Check the public native installers without running the downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release download "$env:TAG" -R "$env:GITHUB_REPOSITORY" -p '*-Native-Windows-*-Setup.exe' -p SHA256SUMS.txt
+          if ($LASTEXITCODE) { throw 'Download failed' }
+          $hashes = Get-Content -Encoding UTF8 SHA256SUMS.txt
+          foreach ($arch in @('x86','x64','arm64')) {
+            $file = "LetterAssistant-$($env:TAG.Substring(1))-Native-Windows-$arch-Setup.exe"
+            if ($hashes -notcontains "$((Get-FileHash $file).Hash)  $file") { throw "Digest mismatch $file" }
+            if ((Get-Item $file).VersionInfo.FileDescription -ne "工作联系函助手 · 协作版  $arch") { throw "Wrong edition $file" }
+            Write-Host "Verified $file"
+          }
   build:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -37,7 +56,7 @@ jobs:
           retention-days: 3
   test:
     needs: build
-    if: ${{ !cancelled() && (github.event_name == 'release' || needs.build.result == 'success') }}
+    if: ${{ !cancelled() && ((github.event_name == 'release' && !contains(github.event.release.tag_name, '-lan.')) || needs.build.result == 'success') }}
     runs-on: windows-2022
     timeout-minutes: 16
     steps:

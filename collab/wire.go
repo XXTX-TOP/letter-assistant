@@ -36,28 +36,30 @@ var errProtocol = errors.New("无法识别协作数据")
 var errClosed = errors.New("连接已关闭")
 
 type person struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Field string `json:"field,omitempty"`
-	Host  bool   `json:"host,omitempty"`
+	Applied *uint64 `json:"applied,omitempty"`
+	ID      string  `json:"id"`
+	Name    string  `json:"name"`
+	Field   string  `json:"field,omitempty"`
+	Host    bool    `json:"host,omitempty"`
 }
 type packet struct {
-	Schema int             `json:"schema,omitempty"`
-	Media  bool            `json:"media,omitempty"`
-	Binary []byte          `json:"-"`
-	Type   string          `json:"type"`
-	Room   string          `json:"room,omitempty"`
-	Name   string          `json:"name,omitempty"`
-	Token  string          `json:"token,omitempty"`
-	Field  string          `json:"field,omitempty"`
-	Rev    uint64          `json:"rev,omitempty"`
-	Base   uint64          `json:"base,omitempty"`
-	Hash   string          `json:"hash,omitempty"`
-	Result string          `json:"result,omitempty"`
-	Time   int64           `json:"time,omitempty"`
-	Actor  *person         `json:"actor,omitempty"`
-	People []person        `json:"people,omitempty"`
-	Data   json.RawMessage `json:"data,omitempty"`
+	Receipts bool            `json:"receipts,omitempty"`
+	Schema   int             `json:"schema,omitempty"`
+	Media    bool            `json:"media,omitempty"`
+	Binary   []byte          `json:"-"`
+	Type     string          `json:"type"`
+	Room     string          `json:"room,omitempty"`
+	Name     string          `json:"name,omitempty"`
+	Token    string          `json:"token,omitempty"`
+	Field    string          `json:"field,omitempty"`
+	Rev      uint64          `json:"rev,omitempty"`
+	Base     uint64          `json:"base,omitempty"`
+	Hash     string          `json:"hash,omitempty"`
+	Result   string          `json:"result,omitempty"`
+	Time     int64           `json:"time,omitempty"`
+	Actor    *person         `json:"actor,omitempty"`
+	People   []person        `json:"people,omitempty"`
+	Data     json.RawMessage `json:"data,omitempty"`
 }
 
 // Reuse the expensive deflate tables. Detach request buffers even on errors.
@@ -151,6 +153,8 @@ func readPacket(r io.Reader, paired func() bool) (packet, int, error) {
 // Each socket owns one writer and one reader. A bounded queue isolates
 // slow participants. Receivers use a revision hash to resume after a drop.
 type link struct {
+	receipts                    bool
+	applied                     uint64 // last verified (host) or sent (guest), scoped to this connection
 	requested                   string
 	offset                      uint64
 	session                     string
