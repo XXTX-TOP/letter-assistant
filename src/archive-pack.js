@@ -26,7 +26,11 @@ const archivePack=(()=>{
    typeof r.family==='string'&&uuid.test(r.family)&&Number.isSafeInteger(r.version)&&r.version>0&&
    safeTime(r.stamp)&&first.at===r.stamp&&typeof r.created==='string'&&R.day(r.created.slice(0,10))&&
    /^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d$/.test(r.created),bad);
-  for(const [k,n] of Object.entries(meta))ensure(typeof r[k]==='string'&&r[k].length<=n,bad);
+  for(const [k,n] of Object.entries(meta)){
+   // Preserve an absent legacy project key through replay and re-export.
+   if(k==='project'&&!(k in r))continue;
+   ensure(typeof r[k]==='string'&&r[k].length<=n,bad);
+  }
   ensure((!r.date||R.day(r.date))&&(!r.due||R.day(r.due)),bad);
   ensure(typeof r.mode==='string'&&Object.prototype.hasOwnProperty.call(R.modes,r.mode)&&
    typeof r.output==='string'&&Object.prototype.hasOwnProperty.call(types,r.output)&&
@@ -230,7 +234,15 @@ const archivePack=(()=>{
    // A shared draft needs only one parse, but each immutable registration
    // must match. Dispatch and corrections can alter the live summary.
    const first=log[0].original;
-   if(known.has(identity)){R.checkSnapshot(first,known.get(identity));continue}
+   const prior=known.get(identity);
+   if(prior){
+    const project=R.checkSnapshot(first,prior.facts);
+    if(project){
+     ensure(!prior.project||prior.project===project,'同一草稿、同一房号的首次归档项目不符，请保留原文件并核对备份。');
+     prior.project=project;
+    }
+    continue;
+   }
    // Validate editable fields without expanding every photograph into base64.
    const draft=payload.get(row.draft);
    let count=0,pictureBytes=0;
@@ -265,8 +277,7 @@ const archivePack=(()=>{
    const project=obj?.format===projectDocs.format;
    const facts=R.snapshotFacts(obj,project);
    if(project)projectDocs.normalize(obj);else validDraft(obj);
-   R.checkSnapshot(first,facts);
-   known.set(identity,facts);
+   known.set(identity,{facts,project:R.checkSnapshot(first,facts)});
   }
  }
  // Read once for the preview, repeat inside the write transaction. An

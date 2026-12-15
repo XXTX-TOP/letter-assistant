@@ -34,6 +34,7 @@ jobs:
         env:
           SOURCE_CHECK: ${{ github.event_name == 'workflow_dispatch' && inputs.build_from_source }}
         run: |
+          Set-Location -LiteralPath $env:GITHUB_WORKSPACE
           python build.py --daily
           if ($LASTEXITCODE) { throw 'OFL allowlist or editor build failed' }
           node tests/letter.cjs
@@ -44,10 +45,22 @@ jobs:
           $setup = "LetterAssistant-$version-Win10-11-Setup.exe"
           if ($env:SOURCE_CHECK -eq 'true') {
             $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
-            & $nsis /V2 /INPUTCHARSET UTF8 "/DVER=$version" /DLAUNCH packaging\windows.nsi
-            if ($LASTEXITCODE) { throw 'Launcher build failed' }
-            & $nsis /V2 /INPUTCHARSET UTF8 "/DVER=$version" packaging\windows.nsi
-            if ($LASTEXITCODE) { throw 'Setup build failed' }
+            Push-Location -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'packaging')
+            try {
+              Write-Host "NSIS cwd relative to repository: $(Resolve-Path -Relative .)"
+              foreach ($inputPath in '..\dist\LetterAssistant.html','..\dist\DailyReport.html','.\windows.nsi') {
+                $file = Get-Item -LiteralPath $inputPath -ErrorAction Stop
+                if (!$file.Length) { throw "Empty input: $inputPath" }
+                Write-Host "Build input $inputPath ($($file.Length) bytes)"
+              }
+              & $nsis /NOCD /V3 /INPUTCHARSET UTF8 "/DVER=$version" /DLAUNCH windows.nsi
+              if ($LASTEXITCODE) { throw 'Launcher build failed' }
+              if (!(Test-Path -LiteralPath '..\dist\Launch-Win10-11.exe' -PathType Leaf)) { throw 'Missing launcher' }
+              & $nsis /NOCD /V3 /INPUTCHARSET UTF8 "/DVER=$version" windows.nsi
+              if ($LASTEXITCODE) { throw 'Setup build failed' }
+            } finally {
+              Pop-Location
+            }
             $package = Get-Item -LiteralPath "dist\$setup"
             $daily = Get-Item -LiteralPath 'dist\DailyReport.html'
           } else {

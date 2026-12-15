@@ -7,10 +7,15 @@ const photoDrafts=(()=>{
  const working=kind=>'work:'+kind;
  let connection,chain=Promise.resolve(),waiting=0;
  const tasks=new Map(),seen=new Map(),replacing=new Map();
+ // An IndexedDB commit and its startup pointer are separate writes. Only
+ // this window knows the exact head it committed but could not publish.
+ // Never treat that hash as an acknowledgement or a newer public baseline.
+ const unpublished=new Map();
+ const markerWarning='带图草稿已存入最近草稿，无法标记为启动时恢复。';
  // Mark deliberate handoffs, not ordinary typing or attachments. Keep the
  // marker until the new working slot has committed, even after a retry.
  function willReplace(kind){
-  const id=working(kind),rev=active(kind);
+  const id=working(kind),rev=unpublished.get(id)||active(kind);
   if(rev)replacing.set(id,rev);
  }
  function open(){
@@ -97,7 +102,7 @@ const photoDrafts=(()=>{
   const id=working(kind);
   tasks.delete(id);
   if(active(kind))localStorage.removeItem(prefix+kind);
-  seen.set(id,'');
+  seen.set(id,'');unpublished.delete(id);replacing.delete(id);
  }
  // Snapshot captures strings synchronously. The image bytes are immutable,
  // so editing controls again cannot change an enqueued draft.
@@ -121,13 +126,15 @@ const photoDrafts=(()=>{
   // must not read the entire photo library on each text edit.
   const reuse=pinned?await A.reusable(blobs,'pictures',open):null;
   const head={id,revision,kind,label,time:Date.now(),pinned,photos};
-  await tx(stores,(s,next)=>{
+  const committed=await tx(stores,(s,next,done)=>{
    next(s('heads').getAll(),headers=>{
+    if(!current())return;
     const old=headers.find(h=>h.id===id);
+    const expected=unpublished.get(id)||seen.get(id);
     if(pinned)ensure(headers.filter(h=>h.pinned&&!h.previous).length<12,'带图手动版本已满，请先另存并删除不再需要的版本。');
     if(!pinned){
      checkWriter(kind);
-     if(seen.get(id))ensure(old?.revision===seen.get(id),'其他窗口已更新这份带图草稿，请先另存文件。');
+     if(expected)ensure(old?.revision===expected,'其他窗口已更新这份带图草稿，请先另存文件。');
     }
     A.putVerified(s('pictures'),next,blobs,reuse||new Set(headers.flatMap(h=>h.photos)));
     // One previous working draft per document type. Keep image pointers
@@ -136,7 +143,7 @@ const photoDrafts=(()=>{
     // A text-only replacement clears the active pointer but leaves its old
     // photo record intact until another large document is written.
     if(old&&!pinned&&old.revision!==revision&&
-       (replacing.get(id)===old.revision||!seen.get(id))){
+       (replacing.get(id)===old.revision||!expected)){
      const key='previous:'+kind,previous=headers.find(h=>h.id===key);
      if(previous)collect(s,headers,previous,photos);
      next(s('text').get(id),prior=>{
@@ -145,13 +152,22 @@ const photoDrafts=(()=>{
      });
      s('heads').put({...old,id:key,pinned:true,previous:true},key);
     }else if(old)collect(s,headers,old,photos);
-    s('text').put(raw,id);s('heads').put(head,id);
+    s('text').put(raw,id);s('heads').put(head,id);done(true);
    });
   },'readwrite');
-  if(!current())return false;
+  if(!committed)return false;
   if(!pinned){
-   try{localStorage.setItem(prefix+kind,revision);seen.set(id,revision);replacing.delete(id)}
-   catch{throw Error('带图草稿已存入最近草稿，无法标记为启动时恢复。')}
+   // A newer queued edit must compare against this commit even if the
+   // superseded job no longer owns the pointer. A text save cancels both.
+   if(!tasks.has(id))return false;
+   const retry=unpublished.has(id);
+   unpublished.set(id,revision);replacing.delete(id);
+   if(!current())return false;
+   checkWriter(kind);
+   try{localStorage.setItem(prefix+kind,revision)}
+   catch{throw Error(markerWarning)}
+   seen.set(id,revision);unpublished.delete(id);
+   if(retry&&$('flash').textContent===markerWarning&&!$('flash').hidden)$('flash').hidden=true;
   }
   return true;
  }
@@ -207,9 +223,13 @@ const photoDrafts=(()=>{
    ensure(old&&old.revision===h.revision,'这份草稿已有新版本，请重新打开草稿箱。');
    collect(s,rows,old);s('heads').delete(h.id);s('text').delete(h.id);
   }),'readwrite');
-  if(!h.pinned&&active(h.kind)===h.revision){
-   localStorage.removeItem(prefix+h.kind);
-   seen.set(h.id,'');replacing.delete(h.id);
+  if(!h.pinned){
+   const own=unpublished.get(h.id)===h.revision,value=active(h.kind);
+   if(own)unpublished.delete(h.id);
+   if(value===h.revision||(own&&value===seen.get(h.id))){
+    localStorage.removeItem(prefix+h.kind);
+    seen.set(h.id,'');replacing.delete(h.id);
+   }
   }
  }
  function resume(kind,unchanged,apply){

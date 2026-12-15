@@ -47,16 +47,31 @@ const dispatchRules=(()=>{
  }
  // A name may start with a floor like -1层. Only whole-field placeholders are missing.
  const missingName=value=>!value||/^(?:[-_—–]+|待核(?:实)?|待定|未知|未确认|待确认)$/.test(value);
+ const compatible=(a,b)=>a===b||missingName(a)||missingName(b);
+ // Preserve a signed floor before roomKey collapses adjacent separators.
+ const snapshotRoom=s=>unit(normalize(s)
+  .replace(/(^|栋|幢|号楼|单元|[-#~—])[-−](?=\d+[层楼])/g,'$1负')
+  .replace(/负([一二三四五六七八九])(?=[层楼])/g,(_,n)=>'负'+'〇一二三四五六七八九'.indexOf(n))
+  .replace(/(\d层)(?=[^-])/g,'$1-'));
+ const floorPart=v=>/^负?\d+[层楼]$/.test(v);
  function checkSnapshot(first,facts){
   const error='可编辑文稿与首次归档的文种、项目、房号或收文方不符，请保留原文件并核对备份。';
   ensure(first&&first.kind===facts.kind,error);
-  for(const [field,key] of [['project',projectKey],['recipient',normalize]]){
-   const a=key(first[field]),b=key(facts[field]);
-   // Older records may have no explicit values. Reject definite conflicts only.
-   if(!missingName(a)&&!missingName(b))ensure(a===b,error);
+  const project=projectKey(first.project);
+  ensure(compatible(project,projectKey(facts.project))&&compatible(normalize(first.recipient),normalize(facts.recipient)),error);
+  const room=snapshotRoom(first.room),draftRoom=snapshotRoom(facts.room);
+  if(room!==draftRoom){
+   const a=room.split('-'),b=draftRoom.split('-');
+   ensure(a.some(missingName)||b.some(missingName),error);
+   // Compare known components. An omitted unit must not shift the final room.
+   if(a.length===b.length)ensure(a.every((v,i)=>compatible(v,b[i])),error);
+   else{
+    ensure(compatible(a.find(floorPart),b.find(floorPart)),error);
+    if(a.length>1&&b.length>1)ensure(compatible(a[0],b[0])&&compatible(a[a.length-1],b[b.length-1]),error);
+   }
   }
-  const room=unit(first.room),draftRoom=unit(facts.room);
-  if(!uncertainRoom(room)&&!uncertainRoom(draftRoom))ensure(room===draftRoom,error);
+  // Transient evidence for other registrations of this exact household draft.
+  return !missingName(project)&&!draftRoom.split('-').some(missingName)?project:'';
  }
  function identity(meta){
   return JSON.stringify([meta.kind,projectKey(meta.project),unit(meta.room),normalize(meta.number),

@@ -234,6 +234,39 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
    const again=await archivePack.pack([migrated.id]);
    if((await archivePack.parse(again.file)).preview.duplicate!==1)throw Error('Windows logo backup');
   });
+  // An old registration can omit the project. Never backfill it from another
+  // registration, or let the omission hide a later cross-project mismatch.
+  await q.evaluate(async()=>{
+   const d=projectDocs.blank('整改通知书');d.rect.room='2栋-1层101室';
+   const r=await filing.message('合成留档',d)(),file=(await archivePack.pack([r.id])).file;
+   const n=new DataView(await file.slice(8,12).arrayBuffer()).getUint32(0,true);
+   const index=JSON.parse(await file.slice(76,76+n).text());
+   function original(letter,project){
+    const copy=structuredClone(index.histories[0][0]);
+    copy.item=copy.original.id=copy.original.family=letter.repeat(32);
+    if(project===undefined)delete copy.original.project;else copy.original.project=project;
+    return [copy];
+   }
+   async function parse(...histories){
+    const body=new Blob([JSON.stringify({...index,histories})]),size=new Uint8Array(4);
+    new DataView(size.buffer).setUint32(0,body.size,true);
+    return archivePack.parse(new Blob([file.slice(0,8),size,await filing.digest(body),body,file.slice(76+n)]));
+   }
+   const legacy=original('c'),a=original('d','甲工程'),b=original('e','乙工程');
+   const plan=await parse(legacy),id=legacy[0].item;
+   if((await plan.restore()).added!==1)throw Error('legacy registration lost');
+   const saved=await filing.read('rows',id),first=(await filing.history(id))[0].original;
+   if('project' in saved||'project' in first||(await parse(legacy)).preview.duplicate!==1)
+    throw Error('missing project was not preserved');
+   async function reject(p,pattern){
+    try{await p}catch(e){if(pattern.test(e.message))return;throw e}
+    throw Error('accepted conflicting archive');
+   }
+   await reject(parse(original('f',null)),/备份格式/);
+   await reject(parse(legacy,a,b),/首次归档项目不符/);
+   await reject(parse(b,a),/首次归档项目不符/);
+   if(await filing.read('rows',a[0].item)||await filing.read('rows',b[0].item))throw Error('partial restore');
+  });
   // All clipboard paths use synthetic messages and a stubbed system clipboard.
   await q.evaluate(async()=>{
    const known=new Set((await filing.summary()).map(r=>r.id));
