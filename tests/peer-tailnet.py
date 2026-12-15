@@ -2,6 +2,7 @@
 from contextlib import ExitStack
 from pathlib import Path
 import ipaddress
+import json
 import os
 import runpy
 import subprocess
@@ -69,17 +70,19 @@ def cli(ns, work, *args, timeout=18):
 
 
 def await_path(ns, work, peer_ip, *, relay, external="192.168.74."):
-    limit = time.monotonic() + 22
+    observed = set()
+    limit = time.monotonic() + 35
     while time.monotonic() < limit:
         try:
             pong = cli(ns, work, "ping", "--c=1", "--until-direct=false", "--timeout=2s", peer_ip)
+            observed.add("relay" if " via DERP(" in pong else "other endpoint")
             if (" via DERP(test) " if relay else " via " + external) in pong:
                 print("Tailscale path confirmed:", "isolated test DERP" if relay else "direct UDP")
                 return
         except RuntimeError:
-            pass
+            observed.add("no pong")
         time.sleep(.6)
-    raise RuntimeError("Tailscale did not establish the requested test path")
+    raise RuntimeError(f"Tailscale did not establish the requested test path, observed {sorted(observed)}")
 
 
 def isolate(switch, enabled):
@@ -111,6 +114,7 @@ def behind_router(stack, router, n):
     ns = router + "edge"
     ip("netns", "add", ns)
     stack.callback(ip, "netns", "del", ns)
+    ip("-n", router, "link", "set", "lo", "up")
     ip("-n", router, "link", "add", "inside", "type", "veth", "peer", "name", "desk")
     ip("-n", router, "link", "set", "desk", "netns", ns)
     ip("-n", router, "addr", "add", f"192.168.{n}.1/24", "dev", "inside")
@@ -122,7 +126,24 @@ def behind_router(stack, router, n):
     ip("netns", "exec", router, "sysctl", "-qw", "net.ipv4.ip_forward=1")
     ip("netns", "exec", router, "iptables", "-t", "nat", "-A", "POSTROUTING",
        "-o", "lan0", "-s", f"192.168.{n}.2/32", "-d", "192.168.74.0/24", "-j", "MASQUERADE")
+    # Model a home router that silently discards unsolicited incoming UDP
+    # addressed to the router itself. Forwarded connections still need a
+    # valid dynamic NAT mapping on each side. No port forwarding is set.
+    ip("netns", "exec", router, "iptables", "-A", "INPUT", "-i", "lan0", "-p", "udp", "-j", "DROP")
     return ns
+
+
+def check_stun(ns, work, router):
+    expected = f"192.168.74.{router}:"
+    report = json.loads(cli(ns, work, "netcheck", "--format=json"))
+    mapped = str(report.get("GlobalV4", "")).startswith(expected)
+    print("Isolated network check", router, "UDP reply", bool(report.get("UDP")),
+          "STUN observed the intended router", mapped)
+    assert mapped and report.get("UDP"), "no translated endpoint seen by test STUN"
+    # Strip names, keys and addresses from all diagnostics.
+    status = json.loads(cli(ns, work, "status", "--json"))
+    addresses = status.get("Self", {}).get("Addrs") or []
+    print("Client has advertised the translated endpoint", any(a.startswith(expected) for a in addresses))
 
 
 def exercise_nat(stack, work):
@@ -133,6 +154,8 @@ def exercise_nat(stack, work):
         assert not subprocess.check_output(["sudo", "-n", "ip", "-n", ns, "route", "show", "default"])
     with ExitStack() as tail:
         peer = enroll(tail, work, clients, control)
+        for i, ns in enumerate(clients, 1):
+            check_stun(ns, work, i)
         # Only the two translated (outside) addresses are mutually routable.
         # A direct ping to the peer must name the translated router endpoint.
         await_path(clients[1], work, peer, relay=False, external="192.168.74.1:")
