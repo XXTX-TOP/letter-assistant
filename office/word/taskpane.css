@@ -47,3 +47,8 @@ summary,a{color:var(--accent);cursor:pointer}summary{margin:9px 0}a{display:bloc
 #inspectPanel dd{margin:0;text-align:right}
 #inspectPanel h2{border-top:1px solid var(--line);padding-top:10px}
 #inspectXML{font-family:ui-monospace,monospace;font-size:11px;line-height:1.55;white-space:pre-wrap;overflow:auto;max-height:270px;background:var(--soft);padding:8px}
+
+#dailyRows{margin:10px 0;border:1px solid var(--line);border-radius:4px;padding:4px 10px;min-width:0}
+#dailyRows legend{font-weight:600}
+#dailyRows label{justify-content:space-between;align-items:center;margin:4px 0}
+#dailyRows input{width:6em;min-width:0;font-variant-numeric:tabular-nums}

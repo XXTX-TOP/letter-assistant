@@ -24,6 +24,13 @@
    <input type="search" id="search" aria-label="搜索模板" placeholder="搜索模板">
    <select id="kinds" aria-label="选择文书模板" size="7"></select>
    <p id="kindCount"></p>
+   <fieldset id="dailyRows" hidden>
+    <legend>日报明细行数</legend>
+    <label>施工单位及工种<input id="dailyWorkRows" type="number" min="1" max="100" value="3" required></label>
+    <label>加急户<input id="dailyUrgentRows" type="number" min="0" max="100" value="0" required></label>
+    <label>分专业整改<input id="dailyTradeRows" type="number" min="0" max="100" value="0" required></label>
+    <p>加急户和专业填 0 可省略。加急户按房号汇总未整改条数，销户另按全户问题核实。</p>
+   </fieldset>
   </div>
   <div id="importPanel" hidden>
    <input id="file" type="file" accept=".docx,.dotx,.json" hidden>

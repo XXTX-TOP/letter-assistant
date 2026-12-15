@@ -50,6 +50,24 @@ assert.throws(()=>api.parse(reordered.replace('\t是\t强电','\t否\t强电'),p
 assert.throws(()=>api.parse(head+'\t责任单位\n'+rows[0]+'\t丙',project),/两列/);
 assert.throws(()=>api.parse(head+'\t问题条数\n'+rows[0]+'\t3',project),/数量/);
 assert.throws(()=>parse([]),/仅有表头/);
+// Unit information may be repeated in the room column. Only matching
+// explicit units share the same household. A non-urgent issue keeps it open.
+const units=[head+'\t楼栋\t单元',
+ 'U1\t101室\t已售\t是\t甲\t强电\t已销项\t1栋\t2单元',
+ 'U2\t2单元101室\t已售\t否\t甲\t弱电\t已返单待复查\t1栋\t2单元',
+ 'U3\t1栋3单元101室\t未售\t是\t乙\t门窗\t已销项\t1栋\t3单元'].join('\n');
+const byUnit=api.parse(units,project),unitDaily=api.propose(docs.blank(daily.kind),byUnit).next.daily;
+assert.deepEqual([unitDaily.homes,unitDaily.full,unitDaily.waiting,unitDaily.urgentFull,unitDaily.urgentRate,unitDaily.urgentHomeRate],
+ ['2','1','1','1','100%','50%']);
+assert.deepEqual(daily.reconcile(unitDaily).notes,[]);
+assert.throws(()=>api.parse(units.replace('2单元101室','3单元101室'),project),/单元与分列/);
+assert.throws(()=>api.parse(units.replace('2单元101室','2单元待核室'),project),/房号有误/);
+assert.equal(daily.unitStats([{room:'1-2-待核',count:'1',pending:'门窗'}]).total,'');
+const carry=daily.nextDay({...unitDaily,project,month:'12',day:'31'},'2026-12-31');
+assert.deepEqual([carry.month,carry.day,carry.urgentFull,carry.waiting,carry.urgentToday,carry.workRates.length],['1','1','1','','',3]);
+const impossible=daily.reconcile({...daily.blank(),total:'10',closed:'9',waiting:'3',homes:'1',full:'1',
+ urgentHomes:'1',urgentFull:'1',urgentTotal:'2',urgentClosed:'1',workRates:[{company:'甲',trade:'强电',total:'5',closed:'0'}]}).notes.join('');
+for(const msg of ['状态合计超过','涉及户全部计为','加急户全部计为','未销项超过总体'])assert.ok(impossible.includes(msg));
 const bulk=Array.from({length:12331},(_,i)=>[i+1,'楼-'+(i>>1),'已售',i%2?'否':'是','甲','水电',i<123?'已销项':'未销项'].join('\t'));
 const t=performance.now(),large=api.propose(d,parse(bulk)).next.daily;
 assert.deepEqual([large.total,large.closed,large.open,large.rate,large.urgentFull],['12331','123','12208','1%','61']);

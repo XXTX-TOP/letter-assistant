@@ -69,13 +69,26 @@ const dailyLedger=(()=>{
    const id=key(cell('id'));
    need(!issueIDs.has(id),prefix+'与第 '+issueIDs.get(id)+' 行问题编号重复，请只保留核实后的当前记录。');
    issueIDs.set(id,at);
-   const parts=[];
-   if(index.building!==undefined)parts.push(cell('building'));
-   if(index.unit!==undefined)parts.push(cell('unit'));
-   const room=cell('room'),base=parts.map(x=>keyForRoom(x).replace(/-$/,'')).join('-');
-   const label=base&&!keyForRoom(room).startsWith(base+'-')?base+'-'+room:room;
-   const roomID=keyForRoom(label);
-   need(roomID&&!/^[-_]+$/.test(roomID)&&label.length<=60,prefix+'房号有误，请使用含楼栋、单元的唯一房号。');
+   const component=k=>{
+    if(index[k]===undefined)return '';
+    const v=keyForRoom(cell(k)).replace(/-$/,'');
+    need(v&&!/^(?:[-_]+|待核|待定|未知|未确认)$/.test(v),prefix+'请核对楼栋和单元。');
+    return v;
+   };
+   const building=component('building'),unit=component('unit'),base=[building,unit].filter(Boolean).join('-');
+   const room=cell('room'),normalized=keyForRoom(room);
+   // A room may already include the unit, e.g. 2单元101室. Require
+   // explicit matching columns before discarding any repeated prefix.
+   let label=room;
+   const explicitUnit=key(room).split('单元');
+   if(building&&unit&&explicitUnit.length>1){
+    const prefixID=keyForRoom(explicitUnit[0]);
+    need(explicitUnit.length===2&&(prefixID===unit||prefixID===base),prefix+'房号中的楼栋或单元与分列信息不符。');
+    if(prefixID===unit)label=building+'-'+room;
+   }else if(base&&!normalized.startsWith(base+'-'))label=base+'-'+room;
+   const roomID=keyForRoom(label),suffix=base?roomID.slice(base.length+1):roomID;
+   need(suffix&&!/(?:^|-)(?:[-_]+|待核|待定|未知|未确认)$/.test(suffix)&&label.length<=60,
+    prefix+'房号有误，请使用含楼栋、单元的唯一房号。');
    let sale=key(cell('sale'));
    if(boolSale&&['是','否'].includes(sale))sale=sale==='是'?'已售':'未售';
    need(['已售','未售'].includes(sale),prefix+'销售状态请填已售或未售。');

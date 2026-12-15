@@ -359,7 +359,7 @@ const dailyReport=(()=>{
   let amount=0,identified=true,complete=true;
   for(const [i,r] of rows.entries()){
    const id=roomKey(r.room),row='加急明细第 '+(i+1)+' 行';
-   if(!id||/^[\-_]+$/.test(id)){
+   if(!id||/(?:^|-)(?:[-_]+|待核|待定|未知|未确认)$/.test(id)){
     notes.push(row+'缺少房号。');identified=false;
    }else if(seen.has(id)){
     notes.push(row+'与第 '+seen.get(id)+' 行是同一户，请合并核对，暂不合计条数。');complete=false;
@@ -520,7 +520,11 @@ const dailyReport=(()=>{
   if(present(q.total)&&+q.total===0)notes.push('累计问题为 0，销项率显示为“—”。');
   if(q.sourceRate&&q.sourceRate!==rate(q))notes.push('原稿销项率为 '+q.sourceRate+'，当前按累计正式销项和累计问题重算，请核对数量。');
   compare(q,'checked',['passed','failed'],sum,'今日通过与退回之和与现场复查不符');
-  if(present(q.open))compare(q,'open',['unassigned','assigned','waiting','rework'],sum,'四种当前状态合计与未销项不符');
+  if(present(q.open)){
+   const statuses=['unassigned','assigned','waiting','rework'];
+   if(statuses.every(k=>present(q[k])))compare(q,'open',statuses,sum,'四种当前状态合计与未销项不符');
+   else subset(sum(...statuses.map(k=>q[k]).filter(present).map(Number)),q.open,'已填的当前状态合计超过尚未销项条数');
+  }
   for(const [a,b,label] of [
    ['closed','total','销项超过累计问题'],['full','homes','整户销项超过涉及户数'],['homes','total','涉及户数超过累计问题'],
    ['urgentClosed','urgentTotal','加急销项超过加急总数'],['urgentHomes','homes','加急户数超过累计户数'],['urgentTotal','total','加急问题超过累计问题'],
@@ -536,6 +540,9 @@ const dailyReport=(()=>{
   subset(q.urgentFull,q.full,'加急整户销项超过总体整户销项');
   subset(q.urgentFull,q.urgentClosed,'加急整户销项超过加急已销项条数');
   subset(q.urgentHomes,q.urgentTotal,'加急户数超过累计加急问题');
+  if(+q.open>0&&present(q.partial)&&+q.partial===0)notes.push('还有未销项问题，不能将涉及户全部计为整户销项。');
+  if(+q.urgentOpen>0&&present(q.urgentPartial)&&+q.urgentPartial===0)notes.push('还有加急问题未销项，不能将加急户全部计为整户销项。');
+  subset(q.affected,q.urgentPartial,'仍受影响户数超过加急未整户销项户数');
   for(const [i,k] of sales.entries()){
    const s=split(q,k);
    subset(s.closed,s.total,salesNames[i]+'销项超过该组累计问题');
@@ -556,8 +563,11 @@ const dailyReport=(()=>{
    for(const [i,r]of q.workRates.entries()){
     subset(r.total,q.total,'单位工种第 '+(i+1)+' 行累计问题超过总体');
     subset(r.closed,q.closed,'单位工种第 '+(i+1)+' 行正式销项超过总体');
+    subset(remaining(r.total,r.closed),q.open,'单位工种第 '+(i+1)+' 行未销项超过总体');
    }
    if(!stats.notes.length){
+    const knownOpen=q.workRates.map(r=>remaining(r.total,r.closed)).filter(present).map(Number);
+    if(knownOpen.length>1)subset(sum(...knownOpen),q.open,'各工种已填未销项合计超过总体，请核对有无重复归属');
     for(const [k,name] of [['total','累计问题'],['closed','正式销项']]){
      const subtotal=sum(...q.workRates.filter(r=>present(r[k])).map(r=>+r[k]));
      subset(subtotal,q[k],'各工种已填'+name+'合计超过总体，请核对有无重复归属');
@@ -567,6 +577,8 @@ const dailyReport=(()=>{
   if(q.urgentUnits){
    const stats=unitStats(q.urgentUnits);
    notes.push(...stats.notes);
+   if(!q.urgentUnits.length&&(+q.urgentPartial>0||+q.urgentOpen>0))
+    notes.push('已注明无加急户待整改，但仍有加急户或加急问题未销项。');
    subset(stats.homes,q.urgentHomes,'加急明细户数超过累计加急户数');
    subset(stats.homes,q.urgentPartial,'加急待整改明细户数超过加急未整户销项户数');
    subset(stats.total,q.urgentOpen,'加急明细条数超过加急未销项数');

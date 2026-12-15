@@ -303,17 +303,20 @@ globalThis.letterWordPane=(()=>{
  // but never change a file merely because it was opened for inspection.
  function dailyChanges(forms,familyFields,title,next,watch){
   const spec=forms.pairs.get(title),changes=new Map();
-  if(!spec)return {changes};
-  for(const key of [spec.total,spec.done,spec.open,spec.rate].filter(Boolean)){
+  const group=spec?null:forms.detailGroup(familyFields);
+  if(group&&!group.complete)error('加急户明细字段缺失、重复或已锁定，请核对原稿后重新识别。');
+  if(!spec&&!group)return {changes};
+  for(const key of group?group.keys:[spec.total,spec.done,spec.open,spec.rate].filter(Boolean)){
    const target=familyFields.get(key);
    if(!target)error('这组日报字段缺失、重复或已锁定，请核对原稿后重新识别。');
    watch.add(target);
   }
-  const result=forms.calculations(title,key=>{
+  const read=key=>{
    const target=familyFields.get(key);
    const v=key===title&&next!=null?next:target.rows[0].text.replace(/\n$/,'');
    return v===target.blank||v==='〔'+key+'〕'?'':v;
-  });
+  };
+  const result=group?group.read(read):forms.calculations(title,read);
   if(result.invalid)error(result.invalid);
   for(const [key,v] of result.updates){
    const target=familyFields.get(key);
@@ -338,11 +341,13 @@ globalThis.letterWordPane=(()=>{
   if(menu.options.length>2)container.prepend(menu);
   function compare(){
    const watch=new Set(),changes=new Map(),alerts=[];
-   for(const spec of new Set(forms.pairs.values())){
-    if(!fields.has(spec.total))continue;
+   const titles=new Set();
+   for(const key of fields.keys())if(forms.pairs.has(key))titles.add(forms.pairs.get(key).total);
+   if(forms.detailGroup(fields))titles.add(null);
+   for(const title of titles){
     try{
-     const diff=dailyChanges(forms,fields,spec.total,null,watch);
-     if(diff.note)alerts.push('「'+spec.total+'」与销项数不符。');
+     const diff=dailyChanges(forms,fields,title,null,watch);
+     if(diff.note)alerts.push('「'+title+'」与销项数不符。');
      for(const [f,n] of diff.changes)changes.set(f,n);
     }catch(e){alerts.push(e.message)}
    }
@@ -457,7 +462,7 @@ globalThis.letterWordPane=(()=>{
     const forms=engine.forms;
     if(daily&&forms.outputs.has(title)){
      input.readOnly=true;input.placeholder='自动计算';
-     input.setAttribute('aria-description','按对应的累计和正式销项自动计算。');
+     input.setAttribute('aria-description',forms.outputs.get(title).detail?'按已填的加急户明细计算。':'按对应的累计和正式销项自动计算。');
      label.append('（自动）');continue;
     }
     const numeric=daily&&forms.numbers.has(title);
@@ -468,11 +473,11 @@ globalThis.letterWordPane=(()=>{
     const send=async value=>{
      const next=(numeric?forms.numeric(title,value):value)||blank;
      const layout=body?engine.bodyLayout(kind,next):null;
-     const spec=daily&&forms.pairs.get(title);
+     const linked=daily&&(forms.pairs.has(title)||forms.detailGroup(familyFields)?.keys.includes(title));
      const changes=new Map([[state,{next,layout}]]);
      const watch=new Set([state]);
      let note='';
-     if(spec){
+     if(linked){
       const diff=dailyChanges(forms,familyFields,title,next,watch);
       note=diff.note;
       for(const [f,n] of diff.changes)changes.set(f,n);
@@ -554,7 +559,11 @@ globalThis.letterWordPane=(()=>{
   try{
    const engine=await loadEngine();
    if(ticket!==seq)return;
-   const result=await engine.prepare(input,reduce);
+   const daily=input===engine.forms.dailyKind;
+   id('dailyRows').hidden=!daily;
+   const options=daily?{work:id('dailyWorkRows').valueAsNumber,urgent:id('dailyUrgentRows').valueAsNumber,
+    trades:id('dailyTradeRows').valueAsNumber}:undefined;
+   const result=await engine.prepare(input,reduce,options);
    if(ticket!==seq)return;
    ready=result;
    const name=typeof input==='string'?input:input.name.replace(/(?:\.模板)?\.[^.]+$/,'');
@@ -612,7 +621,7 @@ globalThis.letterWordPane=(()=>{
   const choices=catalog.filter(o=>(o.name+' '+o.group).toLowerCase().includes(query));
   id('kinds').replaceChildren(...choices.map(o=>new Option(o.name,o.name)));
   id('kindCount').textContent=choices.length?'共 '+choices.length+' 个模板':'没有匹配的模板。请换个关键词。';
-  if(!choices.length){tell('');return}
+  if(!choices.length){id('dailyRows').hidden=true;tell('');return}
   id('kinds').selectedIndex=0;
   id('kinds').onchange();
  }
@@ -631,7 +640,8 @@ globalThis.letterWordPane=(()=>{
    id('kindCount').textContent='共 '+catalog.length+' 个模板';
    if(!id('kinds').value)return filter();
    await prepare(quick);
-   if(ticket===loadCatalog&&source===quick&&ready?.canInsert&&api('1.5'))openTemplate(false);
+   // Let the user choose row counts before inserting a daily report.
+   if(ticket===loadCatalog&&source===quick&&ready?.canInsert&&api('1.5')&&id('dailyRows').hidden)openTemplate(false);
   }catch(e){if(ticket===loadCatalog)fail(e)}
  }
  function fromFile(){
@@ -751,6 +761,7 @@ globalThis.letterWordPane=(()=>{
   id('reduce').onclick=()=>prepare(source,true);
   id('insert').onclick=()=>openTemplate(false);id('create').onclick=()=>openTemplate(true);
   id('kinds').onchange=()=>prepare(id('kinds').value);
+  id('dailyRows').oninput=()=>prepare(id('kinds').value);
   let searchTimer;
   id('search').oninput=()=>{
    clearTimeout(searchTimer);reset();

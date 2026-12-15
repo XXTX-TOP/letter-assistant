@@ -168,18 +168,53 @@ async function run(){
   });
   console.log('Built-in templates',report.count,'without explicit fields',report.withoutControls);
   assert.deepEqual(report.bad,[]);assert.ok(report.count>=140);assert.deepEqual(report.withoutControls,[]);
-  await page.evaluate(()=>{
-   mock.controls=mock.daily.map((title,i)=>({id:i,tag:'la1-1234abcd-'+i+'~户内整改日报',title,text:'____',cannotEdit:false,
-    insertText(s){mock.writes++;this.text=s}}));
-   mock.reportValue=t=>mock.controls.find(c=>c.title===t).text;
-   document.querySelector('#reloadFields').click();
-  });
-  await page.waitForFunction(()=>document.getElementById('documentKind').textContent==='户内整改日报');
-  assert.equal(await page.locator('#fields .jump option').count(),10);
   const field=name=>page.locator('#fields textarea[placeholder="'+name+'"]');
   const assertReport=async data=>page.waitForFunction(d=>Object.entries(d).every(([k,v])=>mock.reportValue(k)===v),data,{timeout:4800});
   const set=async values=>{for(const [k,v] of Object.entries(values))await field(k).fill(v)};
   const review=page.locator('#fields .dailyReview');
+  const loadReport=async mode=>{
+   await page.evaluate(mode=>{
+    mock.controls=mock[mode].map((title,i)=>({id:i,tag:'la1-1234abcd-'+i+'~户内整改日报',title,text:'____',cannotEdit:false,
+     insertText(s){mock.writes++;this.text=s}}));
+    mock.reportValue=t=>mock.controls.find(c=>c.title===t).text;
+    letterWordPane.open('edit');
+   },mode);
+   await page.waitForFunction(mode=>document.querySelector('#documentKind').textContent==='户内整改日报'&&
+    document.querySelectorAll('#fields textarea').length===mock[mode].length,mode);
+  };
+  await page.evaluate(()=>{mock.inserted=false;letterWordPane.open('new:户内整改日报')});
+  await page.waitForSelector('#dailyRows:visible');
+  await page.waitForFunction(()=>!document.querySelector('#insert').disabled);
+  assert.equal(await page.evaluate(()=>mock.inserted),false);
+  await page.fill('#dailyWorkRows','100');
+  await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('500'));
+  assert.ok(await page.isDisabled('#insert')&&await page.isHidden('#saveCopy'));
+  await page.fill('#dailyWorkRows','6');await page.fill('#dailyUrgentRows','3');await page.fill('#dailyTradeRows','2');
+  await page.waitForFunction(()=>!document.querySelector('#insert').disabled&&document.querySelector('#summary').textContent.includes('110 个填写项'));
+  await page.evaluate(async()=>{
+   const custom=await letterWordTemplates.prepare('户内整改日报',false,{work:6,urgent:3,trades:2});
+   if(!custom.canInsert||custom.names.length!==110||custom.count!==110||custom.font)throw Error('dynamic daily document');
+   mock.expanded=custom.names;
+  });
+  await loadReport('expanded');
+  assert.equal(await page.locator('#fields .jump option').count(),12);
+  assert.equal(await review.isVisible(),false);
+  await set({'明细6施工单位':'乙','明细6工种':'门窗','明细6累计':'12','明细6销项':'9','加急户1房号':'1栋101室','加急户1条数':'２',
+   '加急户1主要未整改问题':'渗水','加急户3房号':'1-101','加急户3条数':'1','专业2条数':'3'});
+  await assertReport({'明细6未销项':'3','明细6销项率':'75%','加急明细户数（3行）':'1','加急明细条数（3行）':'____','专业2条数':'3'});
+  assert.match(await review.textContent(),/加急明细第 3 行与第 1 行是同一户/);
+  assert.match(await review.textContent(),/专业明细第 2 行/);
+  await set({'专业2名称':'门窗','专业2主要未整改问题':'收口','加急户3主要未整改问题':'密封','加急户3房号':'2-101'});
+  await assertReport({'加急明细户数（3行）':'2','加急明细条数（3行）':'3','累计加急户数':'____','累计加急问题':'____'});
+  await field('加急户1条数').fill('');
+  await assertReport({'加急明细条数（3行）':'____','加急明细户数（3行）':'2'});
+  await page.evaluate(()=>{mock.controls.find(c=>c.title==='加急户3条数').text='4'});
+  await field('加急户1条数').fill('5');await page.waitForSelector('#fields .conflict');
+  await assertReport({'加急户1条数':'____','加急户3条数':'4','加急明细条数（3行）':'____'});
+  await page.click('#reloadFields');await page.click('#reloadFields');
+  await page.waitForSelector('#fields .conflict',{state:'detached'});
+  await loadReport('daily');
+  assert.equal(await page.locator('#fields .jump option').count(),10);
   assert.equal(await review.isVisible(),false);
   await set({'汇报月份':'2','汇报日期':'31','累计涉及户数':'15','整户销项':'11','累计正式销项':'5'});
   await assertReport({'汇报日期':'31','未整户销项':'4','累计正式销项':'5'});

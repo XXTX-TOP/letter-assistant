@@ -5,7 +5,11 @@ const letterFormBindings=(()=>{
  const daily=dailyReport,project=projectDocs,token=wordTemplate.token;
  const names={project:'项目名称',month:'汇报月份',day:'汇报日期',...Object.assign({},...daily.sections.map(s=>s[1])),
   urgentClosed:'加急累计正式销项',urgentOpen:'加急尚未销项'};
- const rowCount=3;
+ const defaults={work:3,urgent:0,trades:0};
+ const rows=Array.from({length:daily.maxRows},(_,i)=>i);
+ const urgent=rows.map(i=>['房号','条数','主要未整改问题'].map(k=>'加急户'+(i+1)+k));
+ const trades=rows.map(i=>['名称','条数','区域','主要未整改问题','进展及下一步'].map(k=>'专业'+(i+1)+k));
+ const detailTotals=n=>['加急明细户数','加急明细条数'].map(k=>k+'（'+n+'行）');
  for(const [i,key] of daily.sales.entries()){
   for(const [k,label] of Object.entries({Total:'累计问题',Closed:'正式销项',Open:'未销项',Rate:'销项率'}))
    names[key+k]=daily.salesNames[i].slice(0,2)+label;
@@ -22,7 +26,9 @@ const letterFormBindings=(()=>{
   pair(names[total],names[done],names[key],rate?names[rate[0]]:'');
  }
  for(const key of Object.keys(names))if(key!=='project'&&!outputs.has(names[key]))numbers.set(names[key],key);
- const work=Array.from({length:rowCount},(_,i)=>{
+ const work=rows.map(i=>{
+  numbers.set(urgent[i][1],'count');numbers.set(trades[i][1],'count');
+  for(const title of detailTotals(i+1))outputs.set(title,{detail:true});
   const row=['施工单位','工种','累计','销项','未销项','销项率'].map(s=>'明细'+(i+1)+s);
   pair(...row.slice(2));return row;
  });
@@ -34,21 +40,37 @@ const letterFormBindings=(()=>{
  for(const [i,key] of daily.sales.entries())slots['dailySales'+i]=['Total','Closed','Open','Rate'].map(k=>names[key+k]);
  for(const [i,k] of slots.dailyFirm0Request.slice(1).entries())numbers.set(k,['dueMonth','dueDay','dueHour'][i]);
  for(const k of slots.dailyFirm0Issues.slice(1).filter(k=>k!=='问题二'))numbers.set(k,'count');
- function dailyModel(d){
-  d.daily.project='';d.daily.workRates=work.map(()=>daily.workRate());
+ function dailyModel(d,options=defaults,mark=token){
+  const {work:n,urgent:u,trades:t}={...defaults,...options};
+  wordArchive.ensure([n,u,t].every(v=>Number.isInteger(v)&&v>=0&&v<=daily.maxRows)&&n>0,
+   '工种请填 1 至 '+daily.maxRows+' 行，加急户和专业各填 0 至 '+daily.maxRows+' 行。');
+  const selected=work.slice(0,n),fields={...slots};
+  d.daily.project='';d.daily.workRates=selected.map(()=>daily.workRate());
+  if(u){
+   d.daily.urgentUnits=urgent.slice(0,u).map((row,i)=>{
+    fields['dailyUnit'+i]=row;return daily.urgentUnit();
+   });
+   fields.dailyUnits=detailTotals(u);
+  }
+  if(t)d.daily.trades=trades.slice(0,t).map((row,i)=>{
+   fields['dailyTrade'+i]=row.slice(0,4);fields['dailyTrade'+i+'Next']=row.slice(4);
+   return daily.trade();
+  });
+  const count=Object.values(fields).flat().length+selected.length*6;
+  wordArchive.ensure(count<=500,'当前共 '+count+' 个填写位置，Word 窗格最多支持 500 个。请减少行数。');
   const {m}=project.emptyForm(d),cursor={};
   for(const item of m.items){
    if(item.rateGrid){
-    work.forEach((row,i)=>item.rows[i+1]=[String(i+1),...row.map(token)]);
+    selected.forEach((row,i)=>item.rows[i+1]=[String(i+1),...row.map(mark)]);
     continue;
    }
-   if(!slots[item.field]||item.role==='heading')continue;
+   if(!fields[item.field]||item.role==='heading')continue;
    item.text=item.text.replace(/_{2,}%?/g,()=>{
     const i=cursor[item.field]||0;cursor[item.field]=i+1;
-    return token(slots[item.field][i]);
+    return mark(fields[item.field][i]);
    });
   }
-  for(const [key,labels] of Object.entries(slots))
+  for(const [key,labels] of Object.entries(fields))
    wordArchive.ensure(cursor[key]===labels.length,'日报字段与当前排版不匹配，请更新文书助手。');
   return m;
  }
@@ -59,6 +81,30 @@ const letterFormBindings=(()=>{
   if(['month','dueMonth'].includes(key)&&(+value<1||+value>12)||
      ['day','dueDay'].includes(key)&&(+value<1||+value>31)||key==='dueHour'&&+value>23)return null;
   return value;
+ }
+ // The count on both summary controls survives reopening a DOCX. If
+ // even the last row was deleted, never write a partial sum over the old one.
+ function detailGroup(fields){
+  const active=urgent.filter(row=>row.some(k=>fields.has(k)));
+  if(!active.length&&!Array.from(fields.keys()).some(k=>outputs.get(k)?.detail))return;
+  const totals=detailTotals(active.length),keys=[...active.flat(),...totals];
+  const complete=active.length&&active.every((row,i)=>row===urgent[i])&&
+   keys.every(k=>fields.get(k)?.rows.length===1)&&
+   Array.from(fields.keys()).filter(k=>outputs.get(k)?.detail).length===2;
+  return {keys,complete,read(source){
+   const units=readUnits(source,active).items;
+   const stats=units.length?daily.unitStats(units):{homes:'',total:''};
+   return {updates:new Map([[totals[0],stats.homes],[totals[1],stats.total]])};
+  }};
+ }
+ function readUnits(read,list=urgent,count=k=>numeric(k,read(k))??''){
+  const items=[],at=[];
+  for(const [i,[room,n,description]] of list.entries()){
+   const r={room:read(room).trim(),count:count(n),pending:read(description).trim()};
+   if(!r.room&&!read(n).trim()&&!r.pending)continue;
+   at.push(i+1);items.push(r);
+  }
+  return {items,at};
  }
  function calculations(title,source){
   const spec=pairs.get(title);
@@ -91,8 +137,18 @@ const letterFormBindings=(()=>{
    if(!Object.values(row).some(Boolean))continue;
    positions.push(i+1);data.workRates.push(row);
   }
-  for(const msg of daily.reconcile(data).notes)
-   notes.push(msg.replace(/单位工种第 (\d+) 行/,(_,i)=>'单位工种第 '+positions[i-1]+' 行'));
+  const units=readUnits(read,urgent,count),professional=[];
+  if(units.items.length)data.urgentUnits=units.items;
+  data.trades=[];
+  for(const [i,[name,n,area,pending,progress]] of trades.entries()){
+   if(!trades[i].some(k=>read(k).trim()))continue;
+   professional.push(i+1);
+   data.trades.push({trade:read(name).trim(),count:count(n),area:read(area).trim(),pending:read(pending).trim(),progress:read(progress).trim()});
+  }
+  for(const msg of daily.reconcile(data).notes){
+   const lines=msg.startsWith('加急明细第')?units.at:msg.startsWith('专业明细第')?professional:positions;
+   notes.push(msg.replace(/第 (\d+) 行/g,(_,i)=>'第 '+(lines[i-1]||i)+' 行'));
+  }
   return notes;
  }
  function teamModel(d){
@@ -145,6 +201,6 @@ const letterFormBindings=(()=>{
  }
  const sections=[[names.project,'项目与日期'],[names.homes,'总体整改进度'],[names.soldTotal,'已售与未售房源'],
   [work[0][0],'单位及工种'],[names.added,'今日整改及复查'],[names.unassigned,'未销项分布'],[names.urgentHomes,'加急整改'],
-  [slots.dailyFirm0[0],'需地产协调'],[names.plan,'下一步安排']];
- return {builtIn,dailyKind:daily.kind,calculations,reviewDaily,numeric,outputs,numbers,pairs,sections};
+  [urgent[0][0],'加急户明细'],[trades[0][0],'分专业整改'],[slots.dailyFirm0[0],'需地产协调'],[names.plan,'下一步安排']];
+ return {builtIn,dailyModel,detailGroup,dailyKind:daily.kind,calculations,reviewDaily,numeric,outputs,numbers,pairs,sections};
 })();

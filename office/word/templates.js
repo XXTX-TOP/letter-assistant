@@ -159,10 +159,13 @@ globalThis.letterWordTemplates=(()=>{
   const salt=crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8,'0');
   if(names.length)wordTemplate.fill(plan,new Map(names.map((n,i)=>[n,'LATPL'+salt+'X'+i+'Z'])));
   const raw=await wordSource.save(model,{template:false});
+  return finish(raw,names,salt,plan.count,model.recognized,kind||model.purpose,initial,reduce);
+ }
+ async function finish(raw,names,salt,count,letter,kind,initial,reduce){
   let pkg=await wordArchive.open(asFile(raw),{snapshot:true});
   let docx=raw;
   if(names.length){
-   controls(pkg.doc,names,salt,plan.count,model.recognized,kind||model.purpose,initial);
+   controls(pkg.doc,names,salt,count,letter,kind,initial);
    docx=await pkg.write(xml.serializeToString(pkg.doc),doc=>{
     assert(!doc.documentElement.textContent.includes('LATPL'+salt),'仍有未处理的模板标记。');
    });
@@ -174,9 +177,22 @@ globalThis.letterWordTemplates=(()=>{
   const verify=await wordArchive.open(asFile(docx),{snapshot:true});
   assert(!verify.template&&verify.paths.includes('word/document.xml'),'转换后的文档未通过复核。');
   const font=verify.paths.some(n=>/^word\/fonts\/.+\.(odttf|ttf|otf)$/i.test(n));
-  return {file:docx,names,count:plan.count,font,canInsert:docx.size<=limit};
+  return {file:docx,names,count,font,canInsert:docx.size<=limit};
  }
- async function prepare(value,reduce=false){
+ async function prepare(value,reduce=false,dailyRows){
+  if(value===letterFormBindings.dailyKind&&dailyRows){
+   // Only the built-in model supplies these field names. Install up to
+   // 500 controls without relaxing the limits on user-provided templates.
+   const salt=crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8,'0');
+   const names=[];
+   const m=letterFormBindings.dailyModel(draft(value),dailyRows,name=>{
+    wordTemplate.token(name);
+    names.push(name);
+    return 'LATPL'+salt+'X'+(names.length-1)+'Z';
+   });
+   assert(names.length<=500&&names.length===new Set(names).size,'日报填写项重复或超出范围。');
+   return finish(await createWord({...m,embed:false}),names,salt,names.length,false,value);
+  }
   if(typeof value==='string'){
    const initial=new Map();
    return decorate(asFile(await material(value,null,initial)),false,value,initial);
