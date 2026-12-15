@@ -8,6 +8,13 @@ import shutil
 def create(project_dir, info, sources, resources, entitlements, team):
     project = project_dir/'LetterStore.xcodeproj'
     project.mkdir()
+    # When the owner chooses an available App ID or increments the build in
+    # Xcode, the installed metadata must match the provisioning profile.
+    plist = dict(info, CFBundleIdentifier='$(PRODUCT_BUNDLE_IDENTIFIER)',
+                 CFBundleVersion='$(CURRENT_PROJECT_VERSION)',
+                 CFBundleShortVersionString='$(MARKETING_VERSION)',
+                 CFBundleExecutable='$(EXECUTABLE_NAME)')
+    (project_dir/'Info.plist').write_bytes(plistlib.dumps(plist))
     src = project_dir/'Sources'
     src.mkdir()
     for path in sources:
@@ -60,6 +67,7 @@ def create(project_dir, info, sources, resources, entitlements, team):
                   GENERATE_INFOPLIST_FILE='NO', SKIP_INSTALL='NO', INSTALL_PATH='/Applications',
                   ENABLE_APP_SANDBOX='YES', ENABLE_HARDENED_RUNTIME='YES',
                   ENABLE_USER_SELECTED_FILES='readwrite', CODE_SIGN_STYLE='Automatic',
+                  LD_RUNPATH_SEARCH_PATHS='$(inherited) @executable_path/../Frameworks',
                   SWIFT_ACTIVE_COMPILATION_CONDITIONS='MAC_APP_STORE', OTHER_SWIFT_FLAGS='-parse-as-library')
     if team:
         target['DEVELOPMENT_TEAM']=team

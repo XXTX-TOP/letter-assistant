@@ -98,6 +98,26 @@ jobs:
           /usr/bin/lipo -archs MacOS/LetterAssistant
           /usr/bin/codesign --display --entitlements - --xml "$STORE_APP" | /usr/bin/plutil -p -
           shasum -a 256 MacOS/LetterAssistant Resources/* Info.plist
+      - name: Package the verified archive without signing credentials
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/Store"
+          test ! -e "$STORE_APP/Contents/embedded.provisionprofile"
+          /usr/bin/ditto -c -k --norsrc --keepParent LetterStore.xcarchive "$RUNNER_TEMP/LetterStore-validation.xcarchive.zip"
+          shasum -a 256 LetterStore.xcodeproj/project.pbxproj LetterStore.xcodeproj/xcshareddata/xcschemes/LetterStore.xcscheme Info.plist Store.entitlements Sources/*.swift Resources/* > "$RUNNER_TEMP/Store-inputs.sha256"
+          cd "$RUNNER_TEMP"
+          shasum -a 256 LetterStore-validation.xcarchive.zip > LetterStore-validation.xcarchive.zip.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: store-signing-preflight
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 5
+          path: |
+            ${{ runner.temp }}/LetterStore-validation.xcarchive.zip
+            ${{ runner.temp }}/LetterStore-validation.xcarchive.zip.sha256
+            ${{ runner.temp }}/Store-inputs.sha256
+            ${{ runner.temp }}/store-screens/*.png
   apple-silicon:
     # Signed Apple packages are checked on the designated Apple silicon Mac.
     # Dispatch manually with a tag for an additional hosted verification.

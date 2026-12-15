@@ -79,9 +79,19 @@ def prepare(work, build, bundle):
                 NSHumanReadableCopyright='© 熊世洁', NSHighResolutionCapable=True,
                 LSApplicationCategoryType='public.app-category.productivity',
                 LSMinimumSystemVersion='11.0', NSPrincipalClass='NSApplication')
-    (work/'Info.plist').write_bytes(plistlib.dumps(info))
     require(plistlib.loads(ENTITLEMENTS.read_bytes()) == DISTRIBUTION, 'Unexpected sandbox permissions')
     return info
+
+def swift_compatibility(root):
+    # Xcode embeds its Swift concurrency runtime for deployment to macOS 11.
+    # No third-party frameworks, helper apps, loose files or symlinks are allowed.
+    folder = root/'Frameworks'
+    if not folder.exists():
+        return None
+    library = folder/'libswift_Concurrency.dylib'
+    require(not folder.is_symlink() and folder.is_dir() and set(folder.iterdir()) == {library} and
+            library.is_file() and not library.is_symlink(), 'Unexpected framework or library')
+    return library
 
 def check(app, bundle, signed=False, team=None, build=None, local_arch=None):
     # Only this explicit, single-executable allowlist is acceptable. HTML and
@@ -91,7 +101,8 @@ def check(app, bundle, signed=False, team=None, build=None, local_arch=None):
     require(all(not p.is_symlink() for p in app.rglob('*')), 'Unexpected symlink in app')
     require({p.name for p in app.iterdir()} == {'Contents'}, 'Unexpected top-level item')
     require({p.name for p in root.iterdir()} <= {'MacOS','Resources','Info.plist','_CodeSignature',
-             'PkgInfo','embedded.provisionprofile'}, 'Unexpected item outside resources')
+             'PkgInfo','embedded.provisionprofile','Frameworks'}, 'Unexpected item outside resources')
+    compatibility = swift_compatibility(root)
     require({p.name for p in (root/'MacOS').iterdir()} == {EXE}, 'Unexpected helper or binary')
     require({p.name for p in (root/'Resources').iterdir()} == RESOURCES, 'Unexpected packaged resources')
     for key, data in inputs().items():
@@ -118,6 +129,15 @@ def check(app, bundle, signed=False, team=None, build=None, local_arch=None):
     arches = read('/usr/bin/lipo', '-archs', binary).decode().split()
     target = {local_arch} if local_arch and not signed else {'arm64','x86_64'}
     require(set(arches)==target, 'Unexpected architecture set for this target')
+    if compatibility:
+        compatible = set(read('/usr/bin/lipo', '-archs', compatibility).decode().split())
+        require(target <= compatible, 'Missing Swift compatibility slice')
+        run('/usr/bin/codesign', '--verify', '--strict', compatibility)
+        if not signed:
+            # Check the install name, not just the name of the on-disk file.
+            names = read('/usr/bin/otool','-D',compatibility).decode().splitlines()
+            require('@rpath/libswift_Concurrency.dylib' in names or
+                    '/usr/lib/swift/libswift_Concurrency.dylib' in names, 'Unexpected Swift library install name')
     for arch in arches:
         ent = plistlib.loads(read('/usr/bin/codesign','--display','--arch',arch,'--entitlements','-','--xml',app))
         require(all(ent.get(k) is True for k in DISTRIBUTION), 'Sandbox not enabled: '+arch)
@@ -140,13 +160,13 @@ def check(app, bundle, signed=False, team=None, build=None, local_arch=None):
                 require(ent['com.apple.application-identifier'].endswith('.'+bundle), 'App ID mismatch')
     print(f'Checked {bundle} {VERSION} ({info["CFBundleVersion"]}) | macOS {sorted(arches)} | sandbox + selected files')
 
-def local(work):
+def local(work, info):
     # For a local build from the Command Line Tools. This path can never export a store installer.
     app = work / 'validation' / (NAME+'.app')
     mac = app / 'Contents/MacOS'
     mac.mkdir(parents=True)
     shutil.copytree(work/'Resources', app/'Contents/Resources')
-    shutil.copyfile(work/'Info.plist', app/'Contents/Info.plist')
+    (app/'Contents/Info.plist').write_bytes(plistlib.dumps(info))
     # Some current command-line SDKs contain Swift compatibility libraries
     # only for the host CPU. The archive and distribution paths still require both slices.
     run('/usr/bin/xcrun', 'swiftc','-parse-as-library','-O','-target', platform.machine()+'-apple-macos11.0',
@@ -156,11 +176,15 @@ def local(work):
     return app
 
 def adhoc(app):
+    library = swift_compatibility(app/'Contents')
+    if library:
+        run('/usr/bin/codesign','--force','--sign','-', '--options','runtime',library)
     run('/usr/bin/codesign','--force','--sign','-', '--options','runtime','--entitlements',ENTITLEMENTS,app)
 
 def xcode(work, project, team, bundle, build):
     """Archive with the active Xcode. For a signed build, export locally, never upload."""
     run('/usr/bin/xcodebuild', '-version')
+    run('/usr/bin/xcrun', '--sdk', 'macosx', '--show-sdk-version')
     archive = work/'LetterStore.xcarchive'
     flags = [] if team else ['CODE_SIGNING_ALLOWED=NO']
     run('/usr/bin/xcodebuild', '-project', project, '-scheme', 'LetterStore', '-configuration', 'Release',
@@ -216,7 +240,7 @@ def main():
     if args.mode=='prepare':
         print(project)
         return
-    result = local(work) if args.mode=='local' else xcode(work,project,args.team,args.bundle_id,args.build)
+    result = local(work,info) if args.mode=='local' else xcode(work,project,args.team,args.bundle_id,args.build)
     if not signed:
         check(result,args.bundle_id,build=args.build,local_arch=platform.machine() if args.mode=='local' else None)
         print('Validation only. No Apple distribution identity and no store submission.')

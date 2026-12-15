@@ -4,6 +4,69 @@
     private static var smokeTarget:URL {
         URL(fileURLWithPath:NSHomeDirectory(),isDirectory:true).appendingPathComponent("StoreSmoke.docx")
     }
+    // Capture this window's own views only. The native cache includes the
+    // unified toolbar and sidebar. WebKit composites its page out of process,
+    // so take its public snapshot and place it at the view's window coordinates.
+    @MainActor private func captureLetter() async throws -> Data {
+        guard let frame=window.contentView?.superview,window.isVisible,window.attachedSheet==nil,
+              NSApp.modalWindow==nil,web.window===window,window.toolbar?.isVisible==true
+        else {throw CocoaError(.fileReadUnknown)}
+        frame.layoutSubtreeIfNeeded()
+        frame.displayIfNeeded()
+        let size=frame.bounds.size,viewport=web.convert(web.bounds,to:nil)
+        guard size==NSSize(width:1440,height:900),viewport.minX>=190,
+              viewport.width>1000,viewport.height>730,viewport.maxY<=size.height-32
+        else {print("STORE_FAIL window geometry",size,viewport);exit(8)}
+        let config=WKSnapshotConfiguration()
+        config.rect=web.bounds
+        config.afterScreenUpdates=true
+        let snapshot:NSImage=try await withCheckedThrowingContinuation { continuation in
+            web.takeSnapshot(with:config) { image,error in
+                if let image {continuation.resume(returning:image)}
+                else {continuation.resume(throwing:error ?? CocoaError(.fileReadUnknown))}
+            }
+        }
+        guard viewport==web.convert(web.bounds,to:nil),frame.bounds.size==size,
+              let cache=frame.bitmapImageRepForCachingDisplay(in:frame.bounds)
+        else {throw CocoaError(.fileReadUnknown)}
+        frame.cacheDisplay(in:frame.bounds,to:cache)
+        let width=Int(size.width),height=Int(size.height)
+        guard let native=cache.cgImage,let page=snapshot.cgImage(forProposedRect:nil,context:nil,hints:nil),
+              let space=CGColorSpace(name:CGColorSpace.sRGB),
+              let canvas=CGContext(data:nil,width:width,height:height,bitsPerComponent:8,bytesPerRow:0,
+                  space:space,bitmapInfo:CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.noneSkipLast.rawValue),
+              let rgb=NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:width,pixelsHigh:height,bitsPerSample:8,
+                  samplesPerPixel:3,hasAlpha:false,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:24),
+              let destination=rgb.bitmapData,let source=canvas.data?.assumingMemoryBound(to:UInt8.self)
+        else {throw CocoaError(.fileReadUnknown)}
+        let bounds=CGRect(origin:.zero,size:size)
+        canvas.setFillColor(NSColor.windowBackgroundColor.cgColor)
+        canvas.fill(bounds)
+        canvas.interpolationQuality = .high
+        canvas.draw(native,in:bounds)
+        canvas.draw(page,in:viewport)
+        canvas.flush()
+        // Strip padding explicitly. Reject a blank toolbar, sidebar, editor or
+        // paper before passing the lossless RGB image to the parent process.
+        var ink=[0,0,0,0]
+        for y in 0..<height {
+            let row=source.advanced(by:y*canvas.bytesPerRow),out=destination.advanced(by:y*rgb.bytesPerRow)
+            for x in 0..<width {
+                let i=4*x,j=3*x
+                out[j]=row[i];out[j+1]=row[i+1];out[j+2]=row[i+2]
+                if row[i]<155 && row[i+1]<155 && row[i+2]<155 {
+                    if y<height-Int(viewport.maxY) {ink[0]+=1}
+                    else if x<Int(viewport.minX) {ink[1]+=1}
+                    else if x<Int(viewport.minX)+380 {ink[2]+=1}
+                    else if x>width-600 {ink[3]+=1}
+                }
+            }
+        }
+        guard ink[0]>80,ink.dropFirst().allSatisfy({$0>500}),
+              let png=rgb.representation(using:.png,properties:[:])
+        else {print("STORE_FAIL incomplete window snapshot",ink);exit(8)}
+        return png
+    }
     private var smokeStarted=false
     func webView(_ w:WKWebView,didFinish navigation:WKNavigation!) {
         guard !smokeStarted,w===web,transfers.acceptsPage(w.url),
@@ -79,13 +142,27 @@
                     panel.close()
                 }
                 window.makeKeyAndOrderFront(nil)
+                guard let appearance=toolbar.first(where:{$0.itemIdentifier.rawValue=="appearance"}) as? NSMenuToolbarItem,
+                      let light=appearance.menu.items.first(where:{$0.identifier?.rawValue=="light"}),
+                      let split=window.contentViewController as? NSSplitViewController,
+                      let sidebar=split.splitViewItems.first else {print("STORE_FAIL workspace");exit(8)}
+                press(light)
+                window.setFrame(NSRect(x:0,y:0,width:1440,height:900),display:true)
+                window.center()
+                sidebar.isCollapsed=false
+                try await Task.sleep(nanoseconds:400_000_000)
                 stage="PDF and JSON only"
                 require(LayoutProof.Engine(rawValue:"pdf") != nil &&
                     ["word","wordCount","wps"].allSatisfy{LayoutProof.Engine(rawValue:$0)==nil},stage)
                 try await verify(#"""
                     for(const [key,value] of Object.entries({
-                      org:'虚构甲方服务中心',branch:'综合部',to:'虚构乙方工程中心',stem:'TEST',seq:'007',
-                      subject:'关于核对示范点位的函',body:'请核对合成点位并反馈记录。'
+                      org:'清溪里社区服务中心',branch:'工程服务部',to:'清溪里设施维护中心',
+                      stem:'LH/GC',seq:'016',date:'2026-06-16',signDate:'2026-06-16',agent:'工程值班员',receiver:'巡检值班员',
+                      subject:'关于复核公共区域照明情况的函',
+                      body:['为方便居民夜间出行，拟于6月18日19时30分开展公共区域照明联合巡查。',
+                            '请安排维护人员在北门服务站集合，沿主步道、连廊和地下车库入口逐段核对灯具亮度及开关时间。',
+                            '请在平面图上标注需维修的点位，并于6月19日前反馈维修安排。'].join('\n'),
+                      closing:'感谢贵单位的支持与配合。'
                     }))$(key).value=value;
                     changed('body');remember();await new Promise(resolve=>requestAnimationFrame(resolve));
                     $('layoutProofButton').click();
@@ -97,6 +174,26 @@
                     $('proofClose')?.click();
                     return valid && !visible('proofPdf') && $('entry').checkValidity();
                     """#)
+                stage="letter snapshot"
+                try await verify(#"""
+                    document.activeElement?.blur();
+                    await document.fonts.ready;
+                    for(let n=0;n<110 && (pending||!$('flash').hidden);n++)await new Promise(r=>setTimeout(r,50));
+                    const desk=$('desk'),paper=$('sheets').querySelector('.paper');
+                    $('fit').click();
+                    for(let n=0;n<5 && paper.getBoundingClientRect().height>desk.clientHeight-24 &&
+                        parseInt($('zoom').textContent)>65;n++)$('less').click();
+                    desk.scrollTop=0;$('body').scrollTop=0;
+                    const editor=document.querySelector('.editor');if(editor)editor.scrollTop=0;
+                    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+                    const sign=paper.querySelector('.sign');
+                    return !pending && !document.querySelector('dialog[open]') && $('flash').hidden &&
+                      !letterGuide.active && !$('officeNews')?.getClientRects().length &&
+                      $('sheets').querySelectorAll('.paper').length===1 &&
+                      !paper.querySelector('.headrule img') && paper.textContent.includes('LH/GC-2026-06-016') &&
+                      paper.textContent.includes($('subject').value) && sign?.getBoundingClientRect().bottom<=desk.getBoundingClientRect().bottom;
+                    """#)
+                let png=try await captureLetter()
                 stage="Word export"
                 for _ in 0..<80 {
                     if export.isEnabled {break}
@@ -116,7 +213,7 @@
                       await filing.flush();
                       const row=(await filing.summary()).find(r=>r.sha==='\(sha)'&&r.output==='Word'&&r.mode==='saved');
                       if(row)return row.bytes===\(bytes.count)&&row.events===0&&
-                        (await filing.draft(row)).body==='请核对合成点位并反馈记录。'&&
+                        (await filing.draft(row)).body===getDraft().body&&
                         (await window.letterFinishWrites())==='';
                       await new Promise(resolve=>setTimeout(resolve,50));
                     }
@@ -125,6 +222,7 @@
                 try FileManager.default.removeItem(at:Self.smokeTarget)
                 // The parent process consumes the synthetic output from its
                 // pipe directly. It never needs access to the app's container.
+                print("STORE_PNG",png.base64EncodedString())
                 print("STORE_DOCX",bytes.base64EncodedString())
                 fflush(stdout);exit(0)
             } catch {

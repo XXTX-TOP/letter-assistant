@@ -70,7 +70,7 @@ codesign --force --sign - --options runtime --timestamp=none --entitlements "$ba
 codesign --verify --strict --deep "$app"
 cmp "$app/Contents/Resources/LetterAssistant.html" "$source_app/Contents/Resources/LetterAssistant.html"
 python3 -IB - "$app" "$base" <<'CHECK'
-import base64, io, os, plistlib, subprocess, sys
+import base64, io, os, plistlib, struct, subprocess, sys, zlib
 from pathlib import Path
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
@@ -111,8 +111,41 @@ with ZipFile(io.BytesIO(data)) as doc:
                 assert not any(el.get('TargetMode')=='External' or el.get('Type','').endswith('/font') for el in root)
     word=ET.fromstring(doc.read('word/document.xml'))
     text=''.join(el.text or '' for el in word.iter(w+'t'))
-    for value in ('虚构甲方服务中心','虚构乙方工程中心','关于核对示范点位的函','请核对合成点位并反馈记录。'):
+    for value in ('清溪里社区服务中心','工程服务部','清溪里设施维护中心','LH/GC-2026-06-016','关于复核公共区域照明情况的函',
+                  '为方便居民夜间出行，拟于6月18日19时30分开展公共区域照明联合巡查。',
+                  '请安排维护人员在北门服务站集合，沿主步道、连廊和地下车库入口逐段核对灯具亮度及开关时间。',
+                  '请在平面图上标注需维修的点位，并于6月19日前反馈维修安排。','感谢贵单位的支持与配合。'):
         assert value in text, f'Synthetic letter content missing {value}'
     assert any(el.get(w+'eastAsia') for el in word.iter(w+'rFonts'))
+# Only publish the image after confirming the very same letter was exported.
+images=[line.split(b' ',1)[1] for line in lines if line.startswith(b'STORE_PNG ')]
+assert len(images)==1, 'Missing or duplicate window snapshot'
+png=base64.b64decode(images[0],validate=True)
+assert png.startswith(b'\x89PNG\r\n\x1a\n')
+offset=8
+compressed=bytearray()
+while offset<len(png):
+    length,kind=struct.unpack_from('>I4s',png,offset)
+    end=offset+8+length
+    block=png[offset+8:end]
+    assert zlib.crc32(kind+block)==struct.unpack_from('>I',png,end)[0]
+    assert kind!=b'tRNS', 'Screenshot must have no transparency'
+    if offset==8:
+        assert kind==b'IHDR' and struct.unpack('>IIBBBBB',block)==(1440,900,8,2,0,0,0), 'Expected 1440x900, RGB without alpha'
+    elif kind==b'IDAT':
+        compressed.extend(block)
+    elif kind==b'IEND':
+        assert length==0 and end+4==len(png)
+        break
+    offset=end+4
+else:
+    raise SystemExit('Incomplete window snapshot')
+assert len(zlib.decompress(compressed))==900*(1+1440*3)
+screens=Path(os.environ['RUNNER_TEMP'])/'store-screens'
+screens.mkdir(exist_ok=True)
+assert not screens.is_symlink()
+with (screens/'1-letter.png').open('xb') as output:
+    output.write(png)
+print('Store screenshot saved: 1-letter.png (1440x900 RGB)')
 print('Store runtime passed: sandbox, AppKit, local information windows, PDF/JSON controls, DOCX and saved ledger.')
 CHECK

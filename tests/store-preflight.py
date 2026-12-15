@@ -32,6 +32,13 @@ with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as temp:
     reject(app,'Sandbox not enabled')
     sign(app,{**base,'com.apple.security.network.client':True})
     reject(app,'Unreviewed entitlement')
+    framework = app/'Contents/Frameworks'
+    framework.mkdir(exist_ok=True)
+    (framework/'Other.dylib').write_bytes(b'synthetic negative control')
+    reject(app,'Unexpected framework')
+    (framework/'Other.dylib').unlink()
+    if not any(framework.iterdir()):
+        framework.rmdir()
     (app/'Contents/Resources/Unexpected.TTF').write_bytes(b'synthetic negative control')
     reject(app,'Unexpected packaged resources')
     (app/'Contents/Resources/Unexpected.TTF').unlink()
@@ -39,4 +46,4 @@ with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as temp:
     reject(app,'Release resource mismatch')
     (app/'Contents/MacOS/LetterPeer').write_bytes(b'placeholder')
     reject(app,'Unexpected helper')
-print('Blocked ad hoc release, missing sandbox, extra network access, added font, policy drift and unexpected helper.')
+print('Blocked ad hoc release, missing sandbox, extra network access, unknown library, added font, policy drift and unexpected helper.')
