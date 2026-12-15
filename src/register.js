@@ -5,8 +5,7 @@ const dispatchRules=(()=>{
  const clip=(v,n=250)=>str(v).slice(0,n);
  const ensure=(ok,msg)=>{if(!ok)throw Error(msg)};
  const normalize=s=>str(s).normalize('NFKC').replace(/\s+/g,'').toLowerCase();
- const projectKey=s=>normalize(s).replace(/紫樾府/g,'紫境雅苑');
- const unit=(typeof module!=='undefined'?require('./letter.js'):letterTools).roomKey;
+ const {projectKey,roomKey:unit,uncertainRoom}=typeof module!=='undefined'?require('./letter.js'):letterTools;
  function day(s){
   const v=String(s||'');
   if(!/^\d{4}-\d\d-\d\d$/.test(v))return false;
@@ -172,17 +171,18 @@ const dispatchRules=(()=>{
   for(const r of rows){
    if(!versions.has(r.family))versions.set(r.family,[]);
    versions.get(r.family).push(r);
-   if(!r.number)continue;
+   const number=normalize(r.number);
+   if(!number||/^_+$/.test(number))continue;
    if(!numbers.has(r.kind))numbers.set(r.kind,new Map());
    const num=numbers.get(r.kind);
-   if(!num.has(r.number))num.set(r.number,r.family);
-   else if(num.get(r.number)!==r.family)num.set(r.number,null);
+   if(!num.has(number))num.set(number,r.family);
+   else if(num.get(number)!==r.family)num.set(number,null);
   }
   return {
    list:(filters,today)=>list(rows,filters,today,words),
    stats:(filtered,today)=>stats(filtered,today,words),
    versions:r=>versions.get(r.family)||[],
-   duplicate:r=>!!r.number&&numbers.get(r.kind)?.get(r.number)===null
+   duplicate:r=>!!r.number&&numbers.get(r.kind)?.get(normalize(r.number))===null
   };
  }
  // Match a whole normalized address. A trailing separator selects all
@@ -210,7 +210,9 @@ const dispatchRules=(()=>{
    }
    if(!q&&!p&&!u)return true;
    const index=keys(r,cache);
-   if(p&&!index.project.includes(p)||u&&!roomMatches(index.room,u))return false;
+   // A project filter also scopes the backup of snapshots and photos.
+   // Keep partial matches in the independent keyword search only.
+   if(p&&index.project!==p||u&&!roomMatches(index.room,u))return false;
    if(!q)return true;
    if(!index.text)index.text=[r.title,r.number,r.project,r.kind,r.room,r.recipient,r.channel,r.issuer,r.name,r.sender,r.sha].map(projectKey);
    return index.text.some(x=>x.includes(q));
@@ -225,8 +227,8 @@ const dispatchRules=(()=>{
    sent++;if(overdue(r,now))past++;if(pending(r))waiting++;
    if(isRect(r)){
     if(r.closed)closed++;
-    if(r.project&&r.room){
-     const word=keys(r,cache);
+    const word=keys(r,cache);
+    if(word.project&&!/^(?:[-_]+|待核(?:实)?|待定|未知|未确认)$/.test(word.project)&&!uncertainRoom(word.room)){
      if(!word.house)word.house=JSON.stringify([word.project,word.room]);
      households.add(word.house);
     }
@@ -255,6 +257,6 @@ const dispatchRules=(()=>{
    return '"'+s.replace(/"/g,'""')+'"';
   }).join(',')).join('\r\n')+'\r\n';
  }
- return {str,clip,ensure,day,local,extract,identity,modes,actionLabels,wordCopies,isWordCopy,isRect,actions,state,pending,overdue,event,reduce,list,stats,csv,periods,period,followList,followCsv,projectKey,unit,catalog};
+ return {str,clip,ensure,day,local,extract,identity,modes,actionLabels,wordCopies,isWordCopy,isRect,actions,state,pending,overdue,event,reduce,list,stats,csv,periods,period,followList,followCsv,projectKey,numberKey:normalize,unit,catalog};
 })();
 if(typeof module!=='undefined')module.exports=dispatchRules;

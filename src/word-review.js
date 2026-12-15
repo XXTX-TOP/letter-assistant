@@ -61,13 +61,15 @@ const wordReview=(()=>{
   if(m.publicKind===rectification.kind)notes.push(...rectification.notes(m.body.map(p=>p.text()).join('\n')));
   if(m.publicKind===maintenance.kind)notes.push(...maintenance.notes(m.body.map(p=>p.text()).join('\n'),m.file.name));
   if(m.recognized){
-   const meta=m.meta.text().split('发文时间').pop();
-   const stamp=meta.match(/(\d{4})[.年/-](\d{1,2})[.月/-](\d{1,2})/);
-   const dateLine=m.body.slice(-8).flatMap(p=>lines(p.text())).pop()||'';
-   const sign=dateLine.replace(/\s/g,'').match(/^(\d{4})年(\d{1,2})月(\d{1,2})日$/);
+   if(m.repeated.size)notes.push('表头编号或函件主题重复，请核对原稿。');
+   const {day:stamp,code}=wordSource.letterMeta(m.meta.text());
+   const last=m.body.slice().reverse().find(p=>p.text().trim());
+   const sign=wordSource.dateLine(lines(last?.text()||'').pop()||'');
+   if(!code)notes.push('文件编号不完整或不唯一，请核对原稿。');
    if(!stamp||!sign)notes.push('请核对发文和落款日期。');
-   else if(stamp.slice(1).map(Number).join()!==sign.slice(1).map(Number).join())notes.push('发文与落款日期不同，已分别保留，请确认。');
-   if(m.header.rows[1]&&stripTo(m.header.rows[1][1]?.text())!==stripTo(m.salute?.text()))notes.push('收文部门与主送称谓不同，请核对。');
+   else if(stamp!==sign)notes.push('发文与落款日期不同，已分别保留，请确认。');
+   if(!m.salute)notes.push('未能确认主送称谓，请核对主题下方原文。');
+   else if(m.header.rows[1]&&wordSource.recipient(m.header.rows[1][1]?.text())!==wordSource.recipient(m.salute.text()))notes.push('收文部门与主送称谓不同，请核对。');
    if(!m.label.text().replace(/^主题\s*[:：]/,'').trim())notes.push('尚未填写主题。');
   }
   return {punct,format,notes,body:body.length};

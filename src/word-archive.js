@@ -16,7 +16,7 @@ const wordArchive=(()=>{
  // Most large documents only need adjacent reads of headers and XML parts.
  // A library import instead needs a single immutable buffer from validation
  // through confirmation and storage. Never reopen the path for that copy.
- async function index(file,snapshot){
+ async function index(file,snapshot,inventoryOnly=false){
   const length=file.size;
   ensure(length>=22);
   const disk=!snapshot&&length>MB&&typeof file.slice==='function';
@@ -93,7 +93,7 @@ const wordArchive=(()=>{
    ensure(!(flags&0x41)&&(method===8||method===0)&&!u16(pos+34),unsupported);
    ensure((total+=len)<=200*MB&&len<=120*MB,'解压后的文档过大，请拆分后再导入。');
    ensure(method===8||len===packed);
-   ensure(!/(^|\/)(vbaproject(?:signature)?\.bin|activex\/|embeddings\/|_xmlsignatures\/)/.test(key),
+   ensure(inventoryOnly||!/(^|\/)(vbaproject(?:signature)?\.bin|activex\/|embeddings\/|_xmlsignatures\/)/.test(key),
     '为保留签名和嵌入对象的完整性，请用 Word 或 WPS 处理含宏、数字签名或嵌入对象的文档。');
    members.set(name,{name,offset,pos,flags,nameLen,packed,method,len,crc:u32(pos+16)});
    pos=next;
@@ -167,16 +167,56 @@ const wordArchive=(()=>{
   }
   return {members,entries,total,read,resource,slice,stats,verifySource,dir,footer,start,original:resident?.buffer};
  }
+ function xmlString(bin){
+  if(bin[0]===255&&bin[1]===254||bin[0]===254&&bin[1]===255)
+   return new TextDecoder(bin[0]===255?'utf-16le':'utf-16be',{fatal:true}).decode(bin);
+  return decode.decode(bin);
+ }
+ // A read-only inventory is the only path that can even list opaque objects.
+ // No write capability or binary accessor escapes it. Parse XML on demand,
+ // from the same immutable copy, with both per-part and aggregate budgets.
+ async function inventory(file){
+  ensure(/\.docx$/i.test(file.name)&&file.size>0&&file.size<=64*MB,'请选择不超过 64 MiB 的 DOCX 文件。');
+  const {entries,members,read}=await index(file,true,true);
+  let budget=32*MB;
+  const seen=new Set();
+  function xml(path){
+   const item=members.get(path);
+   ensure(item&&/\.(xml|rels)$/i.test(path)&&!/(?:^|\/)(?:embeddings|activeX)\//i.test(path));
+   const limit=path.endsWith('.rels')||path==='[Content_Types].xml'?MB:12*MB;
+   ensure(item.len<=limit&&item.len<=budget&&!seen.has(path));
+   budget-=item.len;seen.add(path);
+   return parseXML(xmlString(read(path,limit)));
+  }
+  // Binary data is never returned. Only hash local raster assets on explicit
+  // version comparison. Keep independent byte limits for XML and media.
+  const hashed=new Map();
+  let remaining=48*MB;
+  async function raster(path){
+   if(hashed.has(path))return hashed.get(path);
+   const entry=members.get(path);
+   ensure(/^word\/media\/[^/]+\.(?:jpe?g|png)$/i.test(path)&&entry&&entry.len>8&&entry.len<=remaining&&
+    entry.len<=16*MB&&hashed.size<200&&globalThis.crypto?.subtle);
+   remaining-=entry.len;
+   const result=(async()=>{
+    const data=read(path,16*MB);
+    ensure(/\.png$/i.test(path)?[137,80,78,71,13,10,26,10].every((v,i)=>data[i]===v):
+     data[0]===255&&data[1]===216&&data[2]===255);
+    const sum=await crypto.subtle.digest('SHA-256',data);
+    return Array.from(new Uint8Array(sum),b=>b.toString(16).padStart(2,'0')).join('');
+   })();
+   hashed.set(path,result);
+   return result;
+  }
+  return {entries:entries.map(({name,len,packed})=>({name,len,packed})),size:file.size,xml,raster};
+ }
  async function open(file,{snapshot=false}={}){
   const template=/\.dotx$/i.test(file.name);
   ensure(/\.do[ct]x$/i.test(file.name),'请在 Word 或 WPS 中将 .doc、.wps 或含宏文档另存为普通 .docx 后再导入。');
   ensure(file.size<=120*MB,'Word 文件超过 120 MB，请先压缩图片或拆分。');
   const {members,entries,total,read,resource,slice,stats,verifySource,dir,footer,start,original}=await index(file,snapshot);
   function xmlText(path,limit){
-   const bin=read(path,limit);
-   if(bin[0]===255&&bin[1]===254||bin[0]===254&&bin[1]===255)
-    return new TextDecoder(bin[0]===255?'utf-16le':'utf-16be',{fatal:true}).decode(bin);
-   return decode.decode(bin);
+   return xmlString(read(path,limit));
   }
   const xml=(path,limit)=>members.has(path)?parseXML(xmlText(path,limit)):null;
   const typeSource=xmlText('[Content_Types].xml',MB),types=parseXML(typeSource);
@@ -299,5 +339,5 @@ const wordArchive=(()=>{
   }
   return {doc,source,write,xml,read,resource,rels,headers,footers,photoType,template,original,stats,paths:[...members.keys()]};
  }
- return {open,ensure};
+ return {open,inventory,ensure};
 })();

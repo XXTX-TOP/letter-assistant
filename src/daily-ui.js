@@ -381,7 +381,7 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   $('dailyDiff').hidden=!q.previous;
   $('dailyUnlink').onclick=()=>{
    const prior=q.previous;
-   const warning=prior.project!==q.project.trim()?'项目已改变。解除后，原项目的数字和明细仍在本稿中。若需从空白开始，请取消并点“新建空白日报”。\n':'';
+   const warning=letterTools.projectKey(prior.project)!==letterTools.projectKey(q.project)?'项目已改变。解除后，原项目的数字和明细仍在本稿中。若需从空白开始，请取消并点“新建空白日报”。\n':'';
    if(!confirm(warning+'解除与“'+prior.project+'” '+prior.date+' 的关联，保留本稿已填内容。继续吗？'))return;
    q.previous=null;refresh('dailyTitle');
   };
@@ -413,9 +413,7 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   if(!data.previous)return;
   const field=$('dailyDelta'),prior=data.previous;
   const comparison=api.comparison(data);
-  const pending=[['added','新增问题'],['passed','通过并销项'],['urgentToday','加急今日销项']]
-   .filter(([key])=>!data[key]&&(key!=='urgentToday'||prior.urgentTotal||data.urgentTotal)).map(([,label])=>label);
-  const reminder=pending.length&&!blocked&&!comparison.blocked?'\n今日尚未填入'+pending.join('、')+'，累计数未变不代表今日为零。':'';
+  const reminder=!blocked&&comparison.reminder?'\n'+comparison.reminder.label:'';
   const s='关联项目　'+prior.project+'\n'+(blocked?prior.date+'。'+blocked:api.difference(data))+reminder;
   if(field.textContent!==s)field.textContent=s;
   $('dailyApply').disabled=!!blocked||!comparison.changes.length;

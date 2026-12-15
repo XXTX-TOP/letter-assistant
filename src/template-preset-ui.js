@@ -5,6 +5,27 @@ function makePersonalPresets({store,guard}){
  const current=()=>projectUI.active?projectUI.get():getDraft();
  const read=()=>Object.fromEntries(Object.entries(opts).map(([k,x])=>[k,x.checked]));
  prepareTemplateDialog(d);
+ const issue=$('issueWindow');let desk;
+ prepareTemplateDialog(issue);
+ issue.addEventListener('keydown',e=>e.stopPropagation());
+ $('issueClose').onclick=()=>issue.close();
+ $('startIssue').onclick=()=>{
+  if(!guard()||document.body.classList.contains('reading')||!projectUI.readyLogos())return;
+  if(!desk)desk=issueEditor($('issueMount'),{
+   action:'在编辑器中起草',changed:()=>{},
+   prepare(draft){
+    if(!guard()||!projectUI.readyLogos()||!ready(true))return '请等当前文件处理完毕。';
+    if(draft.version===1){
+     photoDrafts.checkWriter('工作联系函');
+     if(!canReplace()||!projectUI.choose('工作联系函'))return '已取消，保留当前文稿。';
+     restore(draft);revision++;remember();render();
+    }else if(!projectUI.openDraft(draft))return '已取消，保留当前文稿。';
+    issue.close();
+    notify('已打开'+templatePreset.kind(draft)+'。请核对内容并另存，其他对象可回到“我的模板”继续起草。');
+   }
+  });
+  hide();issue.showModal();desk.focus();
+ };
  function hide(){lib.close();if(d.open)d.close()}
  function info(){
   const doc=current();

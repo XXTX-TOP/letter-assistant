@@ -101,3 +101,9 @@
 #vaultMessage.error,#vaultDiff p,#filingButton[data-sync]{color:var(--danger)}
 #filingButton[data-sync]::after{content:' · 同步待核'}
 #dispatchDialog #vaultDiff p{padding-top:6px;font-size:12px;overflow-wrap:anywhere}
+#dispatchDialog .archiveCompare{margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:9px;font-size:13px;line-height:1.55}
+#dispatchDialog .archiveCompare summary{cursor:pointer;color:var(--accent);font-weight:600}
+#dispatchDialog .archiveCompare :is(p,select,button){margin:7px 0 0;max-width:100%}
+#dispatchDialog .archiveCompare p{color:var(--sub)}
+#archiveCompareResult:not(:empty){padding-top:10px}
+#archiveCompareResult .archiveTime{margin-top:8px;padding:8px 0 0}

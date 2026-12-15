@@ -166,6 +166,57 @@ const filing=(()=>{
   ensure(photos.length===position,'文稿照片数量不符。');
   return d?.format===projectDocs.format?projectDocs.normalize(d):validDraft(d);
  }
+ // Dispatch can replace the addressee with the person who received the
+ // document. Only the original entry identifies the saved draft and family.
+ async function original(id){
+  const [current,start]=await Promise.all([read('rows',id),read('log',[id,0])]);
+  const row=start?.original;
+  ensure(row&&current&&row.id===id&&row.sha&&Array.isArray(row.photos)&&
+   ['id','family','version','kind','sha','draft','output','stamp'].every(k=>row[k]===current[k])&&
+   JSON.stringify(row.photos)===JSON.stringify(current.photos),'缺少完整的归档记录。请刷新台账或核对备份。');
+  return row;
+ }
+ // Keep photographs as digests instead of expanding data URLs.
+ async function compareVersions(first,second,allowSeparate=false){
+  const missing='缺少完整的归档记录，无法比较。请刷新台账或核对备份。';
+  const a=await original(first),b=await original(second);
+  const relation=archiveVersionDiff.relation(a,b);
+  ensure(relation==='family'||allowSeparate&&relation==='possible','原始项目、房号或文书信息无法对应，无法比较这两份归档。');
+  const seen=new Set();
+  async function verify(sha){
+   if(!seen.has(sha)){await checked(sha);seen.add(sha)}
+  }
+  async function snapshotFor(r){
+   await verify(r.sha);
+   if(!r.draft)return null;
+   const raw=await (await checked(r.draft)).text();
+   const inline=[];
+   let pos=0;
+   const value=JSON.parse(raw,function(k,v){
+    ensure(!['__proto__','constructor','prototype'].includes(k),missing);
+    if(k!=='url')return v;
+    // Older Windows exports may keep small header images inline.
+    if(typeof v==='string'){
+     ensure(inline.length<2&&v.length<=245782&&/^data:image\/png;base64,/.test(v),missing);
+     inline.push([this,v]);return null;
+    }
+    ensure(v&&v.image===pos&&Object.keys(v).length===1&&r.photos[pos],missing);
+    return r.photos[pos++];
+   });
+   ensure(value&&typeof value==='object'&&!Array.isArray(value)&&pos===r.photos.length&&
+    (value.format===projectDocs.format?value.kind===r.kind:r.kind==='工作联系函'&&(value.version===1||value.format==='letter-assistant/v1')),missing);
+   for(const [owner,v]of inline)owner.url=await digest(new Blob([from64(v)]));
+   for(const sha of r.photos)await verify(sha);
+   return value;
+  }
+  try{
+   const left=await snapshotFor(a),right=await snapshotFor(b);
+   return archiveVersionDiff.compare(a,b,left,right);
+  }catch(_){
+   // JSON parser diagnostics can contain excerpts from the original document.
+   throw Error('成品、快照或图片不完整，或校验不符，无法比较。请核对本机备份。');
+  }
+ }
  function reset(){session=null}
  function resume(r){session={key:rules.identity(r),family:r.family}}
  function prepare(d,m,name,output){
@@ -369,7 +420,7 @@ const filing=(()=>{
   ensure(rules.str(meta.kind)&&rules.str(meta.title),'请填写文种和标题。');
   return commit({meta:clean,name:'',output:'历史补录',family:uuid()},null,'manual');
  }
- return {summary,history,read,checked,digest,photoDigest,draft,prepare,reset,resume,capture,saved,message,copyMessage,beginPDF,pdfData,receivePDF,finishPDF,manual,append,
+ return {summary,history,read,checked,original,compareVersions,digest,photoDigest,draft,prepare,reset,resume,capture,saved,message,copyMessage,beginPDF,pdfData,receivePDF,finishPDF,manual,append,
    transaction,snapshot,unpack,url,reusable,putVerified,dbName,stores,updateSignal,failures,retry,flush:()=>serial,
    get nativeSave(){return nativeSave()},
    get printing(){return !!activePDF},

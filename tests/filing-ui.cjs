@@ -51,9 +51,20 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
   assert.equal(rows.length,3);assert(rows.every(t=>t.family===rows[0].family&&t.mode==='generated'&&!t.sent));
   assert.deepEqual(rows.map(x=>x.version),[3,2,1]);assert.equal(rows[1].sha,digest2);
   await p.click('#filingButton');await p.waitForSelector('#archiveVersion');
+  const beforeCompare=await p.inputValue('#body');
+  await p.click('#archiveCompare summary');await p.selectOption('#archiveCompareWith',rows[2].id);
+  await p.click('#archiveCompareRun');
+  await p.waitForFunction(()=>$('archiveCompareResult').textContent.includes('正文'));
+  const differences=await p.innerText('#archiveCompareResult');
+  assert.match(differences,/请协助核对进度。/);assert.match(differences,/后续安排/);
+  assert.doesNotMatch(differences,/base64|仅日期字段变化/);
+  assert.equal(await p.inputValue('#body'),beforeCompare);
+  assert.deepEqual(await list(),rows);
+  assert.deepEqual(await p.evaluate(async id=>(await filing.history(id)).length,rows[0].id),1);
   await p.selectOption('#archiveVersion',rows[1].id);
   assert.equal(await output('#archiveOriginal','same.docx'),digest2);
   await p.click('#archiveAction');await p.fill('#archive-actor','甲');
+  await p.fill('#archive-recipient','实际接收人乙');
   await p.fill('#archive-channel','企业微信');await p.fill('#archive-proof','回执示例');
   await p.click('#archiveConfirm');
   await p.waitForFunction(()=>document.querySelector('.archiveRow[aria-current=true] em')?.textContent==='已发出');
@@ -314,6 +325,12 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
   await p.click('#archiveEdit');
   await p.waitForSelector('#dispatchDialog',{state:'hidden'});
   assert.equal(await p.inputValue('#body'),'请协助核对进度及交付时间。');
+  const [resumed,changedRecipient]=await p.evaluate(()=>{
+   const d=getDraft(),other={...d,to:'实际接收人乙'};
+   return [filing.prepare(d,model(),'重出.docx','Word').family,
+    filing.prepare(other,letterTools.letterModel(other),'新对象.docx','Word').family];
+  });
+  assert.equal(resumed,rows[1].family);assert.notEqual(changedRecipient,rows[1].family);
   await p.reload();await p.waitForSelector('.paper');assert.equal((await list()).length,3);
   await p.evaluate(async()=>{
    const sample='A'.repeat(2048)+'B'.repeat(2048)+'C';
@@ -399,10 +416,14 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
   await p.waitForFunction(()=>document.querySelector('.archiveRow em')?.textContent.includes('返修中'));
   await p.evaluate(()=>document.documentElement.dataset.theme='dark');
   await shot('rect');
+  await p.fill('#archiveProject','示例花园');await p.click('#archiveBackup');
+  assert.equal(await p.inputValue('#packScope'),'filtered');
+  assert.match(await p.locator('#packScope option:checked').textContent(),/示例花园/);
+  await p.click('#packBack');
   await p.setViewportSize({width:930,height:660});await shot('compact');
   await p.click('[data-scope="today"]');
   assert.equal(await p.inputValue('#archiveBy'),'due');
-  await p.fill('#archiveProject','示例花园');await p.fill('#archiveRoom','2栋901');
+  assert.equal(await p.inputValue('#archiveProject'),'示例花园');await p.fill('#archiveRoom','2栋901');
   await p.fill('#archiveSender','经办甲');await p.selectOption('#archiveState','有签收记录');
   await p.click('[data-period="late"]');
   assert.equal(await p.locator('.archiveRow').count(),1);

@@ -7,10 +7,37 @@ const wordSource=(()=>{
  const descendants=n=>Array.from(n.getElementsByTagName('*'));
  const literal=n=>n.localName==='sym'?
   ({'00A3':'□','F0A3':'□','F0FE':'☑','F0FC':'☑'}[attr(n,'char').toUpperCase()]||'◇'):n.textContent;
- const widget=/^(?:txbxContent|fldChar|instrText|fldSimple|ins|del|moveFrom|moveTo|hyperlink|sdt|object|contentPart|commentRangeStart|footnoteReference|endnoteReference|ruby|oMath|AlternateContent|pPrChange|rPrChange)$/;
+ const widget=/^(?:txbxContent|fldChar|instrText|fldSimple|ins|del|delText|moveFrom|moveTo|hyperlink|sdt|object|contentPart|commentRangeStart|commentRangeEnd|commentReference|permStart|permEnd|footnoteReference|endnoteReference|ruby|oMath|AlternateContent|pPrChange|rPrChange)$/;
  const titleLevel=text=>/^[一二三四五六七八九十百]+、/.test(text)?1:/^（[一二三四五六七八九十百]+）/.test(text)?2:
   /^\d{1,3}[．、.](?!\d)/.test(text)?3:/^[（(]\d{1,3}[）)]/.test(text)?4:0;
- const signDate=/^\s*\d{4}\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日\s*$/;
+ const signDate=/^\s*\d{4}\s*(?:年\s*\d{1,2}\s*月\s*\d{1,2}\s*日|([./-])\s*\d{1,2}\s*\1\s*\d{1,2})\s*$/;
+ function dateLine(line){
+  if(!signDate.test(line))return '';
+  const [y,m,d]=line.match(/\d+/g),day=y+'-'+m.padStart(2,'0')+'-'+d.padStart(2,'0');
+  return dateOK(day)?day:'';
+ }
+ // Use the same boundaries for desktop conversion and Word range search.
+ // Never accept part of a longer identifier, or select one of two competing dates.
+ const codeLabel=/^(?:文件编号|发文字号|文号)\s*[:：]?\s*/;
+ const dayLabel=/(?:发文时间|发文日期)\s*[:：]?\s*/;
+ function letterMeta(raw){
+  const text=raw.trim();
+  if(!codeLabel.test(text)||!dayLabel.test(text))return {};
+  const segments=text.split(dayLabel);
+  if(segments.length!==2||text.split(/文件编号|发文字号|文号/).length!==2)return {};
+  const stamp=segments[1].trim(),day=dateLine(stamp);
+  const code=/^([^\s:：]+?)-(\d{4})-(\d{1,2})-(\d{1,3}|_+)(?=\s|紧急程度|$)/.exec(segments[0].replace(codeLabel,''));
+  return {code:code&&+code[2]>=1900&&+code[3]>0&&+code[3]<=12?code:null,day,stamp:day?stamp:''};
+ }
+ const recipient=text=>stripTo((text||'').replace(/^\s*主送\s*[:：]\s*/,''));
+ function letterHeader(table){
+  if(!table||![1,2].includes(table.rows.length))return false;
+  return table.rows.every((row,i)=>{
+   const label=j=>row[j].text().replace(/\s/g,'').replace(/[：:]$/,'');
+   return row.length===6&&(i?/^收文(?:部门|单位)$/:/^发文(?:部门|单位)$/).test(label(0))&&
+    label(2)==='经办人'&&label(4)===(i?'签收':'签发');
+  });
+ }
  const closing=/^(?:特此|此致|敬礼|专此|以上妥否|敬请批复|顺祝|请予函复)/;
  // Match each source paragraph to its exact span, skipping comments, CDATA and processing instructions.
  // This lets an edit preserve all bytes outside the changed paragraphs (including namespace declarations).
@@ -153,9 +180,10 @@ const wordSource=(()=>{
   const {content,paras,fields}=model,body=content.filter(b=>b.kind==='p'),tables=content.filter(b=>b.kind==='table');
   const table=tables[0];
   const first=body.find(p=>p.text().trim());
-  const label=body.find(p=>/^主题\s*[:：]/.test(p.text().trim()));
-  const meta=body.find(p=>/文件编号/.test(p.text())&&/发文时间/.test(p.text()));
-  const recognized=!!(label&&meta&&table&&/^发文部门/.test(table.rows[0]?.[0]?.text().trim()));
+  const subjects=body.filter(p=>/^主题\s*[:：]/.test(p.text().trim())),label=subjects[0];
+  const metadata=body.filter(p=>codeLabel.test(p.text().trim())&&dayLabel.test(p.text())),meta=metadata[0];
+  const repeated=new Set([...(metadata.length>1?metadata:[]),...(subjects.length>1?subjects:[])]);
+  const recognized=!!(label&&meta&&table&&/^发文(?:部门|单位)/.test(table.rows[0]?.[0]?.text().replace(/\s/g,'')));
   const cell=(r,c)=>table?.rows[r]?.[c]?.text().replace(/\s/g,'');
   const meeting=!!(table&&cell(0,0)==='会议名称'&&cell(0,2)==='会议地点'&&cell(1,0)==='会议时间'&&cell(2,0)==='主持人'&&cell(2,2)==='记录人');
   const title=first?.text().trim()||'';
@@ -168,7 +196,11 @@ const wordSource=(()=>{
      ['温馨提示','公告','通告','公示','通知'].find(k=>title.endsWith(k))||'');
   const header=recognized?table:null;
   const nonempty=body.filter(p=>p.text().trim());
-  const salute=label?nonempty[nonempty.indexOf(label)+1]:null;
+  const next=label?nonempty[nonempty.indexOf(label)+1]:null;
+  const candidate=next?.text().trim()||'',to=recipient(candidate);
+  const salute=subjects.length===1&&to&&to.length<=90&&!/[\r\n\t。；！？]/.test(candidate)&&!/[：:]/.test(to)&&
+   (/^(?:致|主送)\s*[:：]/.test(candidate)||/[：:]$/.test(candidate)&&!/^(?:附件|主题|说明|要求|联系人|备注|签发|签收|落款日期)\s*[：:]/.test(candidate)||
+    to===recipient(header?.rows[1]?.[1]?.text()))?next:null;
   let i=0;
   for(const p of body){
    const text=p.text().trim(),full=(p.style.prefix+text).trim(),level=titleLevel(full);
@@ -179,7 +211,7 @@ const wordSource=(()=>{
    else if(p===first&&(recognized||p.style.heading||p.style.align==='center'||text.length<50&&!/[。！？；]$/.test(text))){p.label='标题';p.role='title'}
    else if(/^附件\s*[:：]/.test(text)){p.label='附件说明';p.role='attachment'}
    else if(closing.test(text)&&text.length<100){p.label='结语';p.role='closing'}
-   else if(signDate.test(text)||text.split('\n').some(x=>signDate.test(x))){p.label='落款日期';p.role='signature'}
+   else if(text.split('\n').some(x=>dateLine(x))){p.label='落款日期';p.role='signature'}
    else if(text.length<=60&&(p.style.align==='right'||/(?:公司|委员会|办公室|管理处|项目部|服务中心)$/.test(text))){p.label='落款';p.role='signature'}
    else if((level||p.style.heading)&&text.length<=55&&!/[。；！？]$/.test(text)){p.label=level?'一二三四'[level-1]+'级标题':'小标题';p.role='heading'}
    else if(p.style.prefix){p.label='列表 '+p.style.prefix.trim();p.role='list'}
@@ -211,12 +243,12 @@ const wordSource=(()=>{
    const groups=p.parts.filter(x=>x.kind==='text'&&x.editable&&(x.base.trim()||p.cell&&!p.text().trim()&&!p.pictures().length));
    groups.forEach((x,index)=>{
     x.label=p.role==='meta'&&groups.length===3?['文件编号','紧急程度','发文时间'][index]:
-     p.role==='signature'&&groups.length>1?(index===groups.length-1?'落款日期':'署名 '+(index+1)):
+     p.role==='signature'&&groups.length>1?(dateLine(x.value)?'落款日期':'署名 '+(index+1)):
      (p.label||'文字')+(groups.length>1?' · '+(index+1):'');
     x.index=fields.length;fields.push(x);
    });
   }
-  Object.assign(model,{tables,body,header,meta,label,salute,recognized,meeting,publicKind,sample:wordStyle.sample(paras)});
+  Object.assign(model,{tables,body,header,meta,label,salute,repeated,recognized,meeting,publicKind,sample:wordStyle.sample(paras)});
   wordForms.detect(model);
   model.purpose=identify(model);
  }
@@ -434,5 +466,5 @@ const wordSource=(()=>{
    }
   },template,photos);
  }
- return {open,describe,identify,save,attachments,distribute,editText,titleLevel,signDate,closing};
+ return {open,describe,identify,save,attachments,distribute,editText,titleLevel,signDate,dateLine,letterMeta,letterHeader,recipient,closing};
 })();

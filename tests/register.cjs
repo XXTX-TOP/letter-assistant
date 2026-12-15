@@ -18,6 +18,16 @@ assert.equal(r.stats([sent,other],now.slice(0,10)).households,1);
 assert.equal(r.stats([sent,other,{...other,project:'融泽府'}]).households,2);
 assert.equal(r.stats([sent,{...other,room:''}]).unknown,1);
 assert.equal(r.stats([sent,{...other,room:'5栋1单元704室'}]).households,2);
+const unknownHomes=r.stats([sent,{...other,room:'待核'},{...other,room:'5栋待核单元704室'},
+ {...other,room:'____栋____室'},{...other,project:'未确认'}]);
+assert.deepEqual([unknownHomes.households,unknownHomes.unknown],[1,4]);
+const serialA={...sent,number:'A-01'},serialB={...other,number:'Ａ －０１'};
+const clash=r.catalog([serialA,serialB]);
+assert(clash.duplicate(serialA)&&clash.duplicate(serialB));
+assert.equal(serialB.number,'Ａ －０１');
+assert(!r.catalog([serialA,{...serialB,family:serialA.family}]).duplicate(serialA));
+assert(!r.catalog([serialA,{...serialB,kind:'工作联系函'}]).duplicate(serialA));
+assert(!r.catalog([serialA,{...serialB,number:'A-1'}]).duplicate(serialA));
 assert(r.overdue(sent,'2026-07-11'));assert(!r.overdue(sent,'2026-07-10'));
 // A Word advisory used to disappear from the rectification ledger on reply.
 const advisory={...sent,...r.extract({},{publicKind:'整改告知书'},'核对稿.docx'),project:'测试项目',room:'5栋704室'};
@@ -77,6 +87,10 @@ assert.equal(r.period(step(letter,'reply'),cutoff),'');
 assert.deepEqual(r.list(pool,{by:'due',from:cutoff,to:'2027-01-01',scope:'pending'}),[today,tomorrow]);
 assert.deepEqual(r.list([noDue],{by:'due'}),[noDue]);
 assert.deepEqual(r.list([noDue],{by:'due',to:cutoff}),[]);
+const scoped=r.catalog([sent,other,{...other,project:'紫境雅苑二期'}]);
+assert.deepEqual(scoped.list({project:'紫境雅苑'}),[sent,other]);
+assert.equal(scoped.list({project:'紫樾府二期'}).length,1);
+assert.equal(scoped.list({q:'紫樾府'}).length,3);
 const people=r.catalog([sent,{...sent,sender:'经办甲'},{...sent,sender:'甲',room:'15-704'}]);
 assert.deepEqual(people.list({sender:' 甲 ',project:'紫境雅苑',room:'5-704',scope:'pending'}),[sent]);
 const report=r.followCsv([{...today,title:'隐私标题',sha:'文件摘要',number:'＝A1',sender:'经办甲'},withdrawn,done],cutoff);
@@ -86,4 +100,38 @@ for(const text of ['隐私标题','文件摘要','经办甲','样本 001','示�
 // Existing dispatch summaries must stay byte-for-field equivalent to replay.
 assert.deepEqual(sent,{...row,events:1,last:'dispatch',latest:send.when,sent:send.when,
  channel:send.channel,recipient:send.recipient,sender:send.actor});
+{
+ const V=require('../src/version-diff.js');
+ const first={...row,id:'v1',sha:'doc1',output:'Word',version:1,number:'A-7',room:'5栋1单元704室'};
+ const next={...first,id:'v2',sha:'doc2',version:2,date:'2026-07-02'};
+ const a={date:first.date,signDate:first.date,body:'首段\n旧表述',blocks:[{caption:'旧图注',pics:[{url:'old-photo-ref'}]}],
+  noticeLogos:{left:'north',right:'key'},sheet:{token:'old-secret'}};
+ const b={...a,date:next.date,signDate:next.date};
+ const source=JSON.stringify(a);
+ assert.equal(V.compare(first,next,a,b).onlyDate,true);
+ assert.equal(V.compare(first,{...next,number:'A-8'},a,b).onlyDate,false);
+ assert.equal(V.compare(first,next,a,null).missing,true);
+ assert.equal(V.compare(first,next,a,null).onlyDate,false);
+ assert.equal(V.compare(first,next,a,a).onlyDate,false);
+ const changed=V.compare(first,{...next,number:'A-8'},a,{...b,body:'首段\n新表述',to:'接收方',
+  blocks:[{caption:'新图注',pics:[{url:'new-photo-ref'}]}],noticeLogos:{left:{url:'data:image/png;base64,example'},right:'key'},
+  sheet:{token:'new-secret'}});
+ for(const k of ['编号','图注','图片','正文','日期','字段','页眉'])assert(changed.groups[k],k);
+ assert.equal(changed.changes.find(c=>c.group==='正文').line,2);
+ assert.equal(changed.onlyDate,false);
+ assert.doesNotMatch(JSON.stringify(changed),/photo-ref|base64|secret|token/);
+ assert.doesNotMatch(V.excerpt('API_KEY=example-credential'),/credential/);
+ assert.equal(JSON.stringify(a),source);
+ const other={...next,family:'separate',project:'紫境雅苑',room:'5-1-704'};
+ assert.equal(V.relation(first,other),'possible');
+ const toA={...first,recipient:'甲单位'},toB={...other,recipient:'乙单位'};
+ assert.equal(V.relation(toA,toB),'');
+ assert.equal(V.relation(toA,{...toB,family:toA.family}),'');
+ assert.equal(V.relation(toA,{...toB,family:toA.family,events:1}),'family');
+ assert.throws(()=>V.compare(toA,toB,a,b),/无法比较/);
+ assert.equal(V.relation(first,{...other,room:'5-2-704'}),'');
+ assert.equal(V.relation(first,{...other,project:'示例二期'}),'');
+ assert.equal(V.relation(first,{...other,mode:'manual'}),'');
+ assert.throws(()=>V.compare(first,first,a,a),/无法比较/);
+}
 console.log('Ledger issue, delivery, evidence, correction, return, dispatch date, project and household checks passed');

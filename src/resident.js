@@ -1,7 +1,7 @@
 // Resident messages share one set of fields. Only the chat rendition uses emoji.
 // Status statements are positive choices. New/blank forms never claim past work.
 const residentNotices=(()=>{
- const {today,dateOK}=typeof module!=='undefined'&&module.exports?require('./letter.js'):letterTools;
+ const {today,dateOK,projectKey}=typeof module!=='undefined'&&module.exports?require('./letter.js'):letterTools;
  const lift='电梯保养通知',pest='全域消杀温馨提示',pause='节假日装修停工通知',water='装修用水防渗漏温馨提示';
  const decor='装修施工温馨提示';
  const codes=['Lift','Pest','Pause','Water','Decor'];
@@ -19,21 +19,24 @@ const residentNotices=(()=>{
  const centers=['紫境雅苑','融泽府'].map(project=>({project,center:project+'客户服务中心'}));
  const defaults={issuer:centers[1].center,issued:''};
  function greeting(raw,project){
-  return raw.replace(/^(尊敬的)(?:融泽府|紫境雅苑)?((?:各位)?业主(?:、住户)?[：:]?)$/,'$1'+project+'$2');
+  const m=/^(尊敬的)(.*?)((?:各位)?业主(?:、住户)?[：:]?)$/.exec(raw);
+  if(!m||m[2]&&!centers.some(s=>projectKey(s.project)===projectKey(m[2])))return raw;
+  return m[1]+project+m[3];
  }
  function applyCenter(kind,q,site){
   const {project,center}=site,values={issuer:center,salutation:greeting(q.salutation,project)},warnings=[];
-  const other=centers.find(s=>s.project!==project);
-  if(q.issuer.includes(other.project)||q.place?.includes(other.project)){
+  const mentions=(text,name)=>projectKey(text).includes(projectKey(name));
+  const other=centers.find(s=>s.project!==project&&(mentions(q.issuer,s.project)||mentions(q.place,s.project)));
+  if(other){
    if(kind===lift){
-    if(q.place==='融泽府12栋'||q.place===other.project+'____栋')values.place=project+'____栋';
-    else if(q.place.includes(other.project))warnings.push('自填保养地点仍有其他项目名称，请修改。');
+    if(q.place==='融泽府12栋'||projectKey(q.place)===projectKey(other.project+'____栋'))values.place=project+'____栋';
+    else if(mentions(q.place,other.project))warnings.push('自填保养地点仍有其他项目名称，请修改。');
     if(q.reserve==='one')values.reserve='pending';
     warnings.push('请重新核对保养楼栋、时段和通行安排。');
    }
    if(defs.get(kind).standardNotice&&(q.site||q.schedule))warnings.push('原有通知时间及范围将保留，请核对新项目的安排。');
    if(q.phone?.trim()){values.phone='';warnings.push('将清空另一项目的热线，请填写本项目的公开号码。')}
-   if(kind===pause&&q.staffed==='yes'){values.staffed='pending';warnings.push('请重新确认值守安排。')}
+   if(kind===pause&&q.staffed==='yes'){values.staffed='pending';warnings.push('值守安排将改为未确认，请重新核实。')}
    if(kind===pest&&q.phase==='done'){values.phase='planned';warnings.push('消杀状态将恢复为作业前通知，请重新确认。')}
    if(kind===decor&&(q.room||q.photos.length))warnings.push('原有房号和照片将保留，请核对是否属于同一项目。');
   }

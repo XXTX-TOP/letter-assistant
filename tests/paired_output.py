@@ -2,6 +2,7 @@
 import base64
 import json
 from pathlib import Path
+import re
 import shutil
 import struct
 import subprocess
@@ -27,8 +28,10 @@ def exercise(cwd, env, folder):
 
     def render(data, name):
         out = folder/name
-        source.write_text(json.dumps(data), encoding='utf-8')
-        subprocess.run(['node','scripts/render.cjs',source,out],cwd=cwd,env=env,check=True)
+        if not isinstance(data,Path):
+            source.write_text(json.dumps(data), encoding='utf-8')
+            data=source
+        subprocess.run(['node','scripts/render.cjs',data,out],cwd=cwd,env=env,check=True)
         assert set(p.name for p in out.iterdir()) == {'letter.docx','draft.json'}
         verify(out)
         return out
@@ -107,7 +110,59 @@ def exercise(cwd, env, folder):
     rejected({**originals,png[0]:originals[png[1]],png[1]:originals[png[0]]},'原图或顺序')
     rejected({**originals,body:originals[body].replace('示例项目现场'.encode(),'错误来源'.encode())},'图注')
     render(dict(original,template='spring',org='示例管理单位',branch='',body='请核实情况。\n特此函达。'),'one-row')
+    render(dict(original,template='august'),'high-footer')
     print('Verified title, metadata, ordered paragraphs, repeated text, sign date, caption and image substitutions; only date changed in the valid pair')
+
+    # Reopen the exact saved bytes as a new input. Use a different number
+    # month, issue date and signature date, and reuse one PNG in a point table.
+    native=render(dict(photos,embed=False,numberMonth='7',numberYear='2022'),'native-original')
+    saved=folder/'reopen.草稿.json'
+    shutil.copyfile(native/'draft.json',saved)
+    reopened=render(saved,'native-reopened')
+    same=json.loads(saved.read_text(encoding='utf-8'))
+    restored=json.loads((reopened/'draft.json').read_text(encoding='utf-8'))
+    assert json.dumps(same,sort_keys=True)==json.dumps(restored,sort_keys=True)
+    assert [same[k] for k in ('numberYear','numberMonth','date','signDate')]==['2022','07','2024-02-28','2024-02-29']
+    parts=parts_of(native)
+    assert parts==parts_of(reopened)
+    restored['blocks'][0]['caption']='第二版图注'
+    revised=render(restored,'native-caption')
+    assert json.loads((revised/'draft.json').read_text(encoding='utf-8'))==restored
+    assert parts_of(revised)=={**parts,body:parts[body].replace('示例项目现场'.encode(),'第二版图注'.encode())}
+
+    shutil.copyfile(saved,changed/'draft.json')
+    xml=parts[body]
+    pictures=re.findall(rb'<w:drawing>.*?</w:drawing>',xml,re.S)
+    assert len(pictures)==4
+    last=pictures[-1]
+    faults=[]
+    def malformed(new,label):
+        assert new!=xml
+        rejected({**parts,body:new},label)
+        faults.append(new.decode())
+    malformed(xml.replace(last,last.replace(b'<wp:docPr ',b'<wp:docPr hidden="1" ')),'图片可见性')
+    malformed(xml.replace(last,re.sub(rb'<wp:extent cx="[0-9]+"',b'<wp:extent cx="0"',last)),'图片尺寸')
+    malformed(xml.replace(last,last.replace(b'<a:stretch>',b'<a:srcRect l="2000"/><a:stretch>')),'图片可见性')
+    malformed(xml.replace(b'w:left="1417"',b'w:left="1418"'),'模板纸张')
+    malformed(xml.replace(b'</w:pPr>',b'<w:sectPr/></w:pPr>',1),'模板分节')
+    gate=r"""
+    const [draft,parts,faults]=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+    const {inspect}=require('./engine/src/paired-output.cjs');
+    const {d,m}=require('./engine/src/letter.js').prepare(draft);
+    const files=new Map(parts.map(([k,v])=>[k,/\.(jpeg|png)$/.test(k)?Buffer.from(v,'base64'):v]));
+    inspect([...files],m,d);
+    for(const xml of faults){
+      files.set('word/document.xml',xml);
+      require('node:assert/strict').throws(()=>inspect([...files],m,d),/图片|模板/);
+    }
+    """
+    entries=[[k,base64.b64encode(v).decode() if k.endswith(('.jpeg','.png')) else v.decode()] for k,v in parts.items()]
+    subprocess.run(['node','-e',gate],cwd=cwd,env=env,input=json.dumps([same,entries,faults]).encode(),check=True)
+    raw=saved.read_text(encoding='utf-8')
+    for replacement,reason in [('"caption":"ambiguous","caption":','重复字段'),('"number":1e999,"caption":','无效数字')]:
+        (changed/'draft.json').write_text(raw.replace('"caption":',replacement,1),encoding='utf-8')
+        rejected(parts,reason)
+    print('Verified native paired output after reopening, a single caption edit, photo visibility and template margins')
 
     # Intercept only writes inside our private synthetic test folder.
     source.write_text(json.dumps({k:v for k,v in original.items()if k not in ('embed',)}),encoding='utf-8')
@@ -190,3 +245,56 @@ def exercise(cwd, env, folder):
     data['daily']={'workRates':[{'trade':'强电'},{}]}
     render(data,'daily-with-placeholders')
     print('Daily report independently verified by scope, including contractor subtotals')
+
+    # Exercise the same broken pair through both the writer and the independent
+    # saved-file checker. Keep all paths and image bytes valid when swapping links.
+    notice=dict(format='project-document/v1',kind='公告',title='合成公告',body='示例正文',
+                issuer='示例单位',date='2025-01-02',embed=False)
+    builtin=render(notice,'notice-default')
+    swapped=render(dict(notice,noticeLogos=dict(left='key',right='north')),'notice-reversed')
+    picked=dict(notice,noticeLogos=dict(left=left,right=right))
+    custom=render(picked,'notice-custom')
+    hidden=render(dict(picked,branding=False),'notice-hidden')
+    render(dict(notice,noticeLogos=dict(left='none',right=left)),'notice-right')
+    render(dict(notice,noticeLogos=dict(left=right,right='key')),'notice-mixed')
+    render(dict(format='project-document/v1',kind='装修施工温馨提示',embed=False,branding=False,
+                sheet=dict(issued='2025-01-02',room='示例单户',photos=[left])),'notice-hidden-with-photo')
+    defects=[]
+
+    def bad_header(out, parts):
+        shutil.copyfile(out/'draft.json',changed/'draft.json')
+        rejected(parts,'通知页眉标识')
+        draft=json.loads((out/'draft.json').read_text(encoding='utf-8'))
+        defects.append([draft,[[k,base64.b64encode(v).decode()] for k,v in parts.items()]])
+
+    art, logos=parts_of(builtin),parts_of(custom)
+    head='word/header1.xml'
+    rel='word/_rels/header1.xml.rels'
+    bad_header(builtin,parts_of(swapped))
+    bad_header(builtin,{**art,'word/media/gold.svg':art['word/media/seal.svg']})
+    bad_header(builtin,{**art,'word/media/image1.png':art['word/media/image3.png']})
+    bad_header(custom,{**logos,'word/media/image1.png':logos['word/media/image2.png']})
+    links=logos[rel].replace(b'image1.png',b'tmp.png').replace(b'image2.png',b'image1.png').replace(b'tmp.png',b'image2.png')
+    bad_header(custom,{**logos,rel:links})
+    bad_header(custom,{**logos,head:logos[head].replace(b'>left<',b'>right<')})
+    bad_header(custom,{**logos,head:logos[head].replace(b'<wp:docPr ',b'<wp:docPr hidden="1" ',1)})
+    bad_header(custom,{**logos,body:logos[body].replace(b'</w:sectPr>',b'<w:titlePg/></w:sectPr>')})
+    bad_header(custom,{**logos,body:logos[body].replace(b'<w:headerReference w:type="default" r:id="',b'<w:headerReference w:type="default" r:id="missing')})
+    bad_header(custom,parts_of(hidden))
+    bad_header(hidden,logos)
+    bad_header(hidden,{**parts_of(hidden),'word/media/image1.png':logos['word/media/image1.png']})
+    gate=r"""
+    const fs=require('node:fs'),assert=require('node:assert/strict');
+    const {inspect}=require('./engine/src/paired-output.cjs');
+    const {prepare}=require('./engine/src/project.js');
+    for(const [draft,parts] of JSON.parse(fs.readFileSync(0,'utf8'))){
+      const {d,m}=prepare(draft);
+      const entries=parts.map(([name,b64])=>{
+        const bytes=Buffer.from(b64,'base64');
+        return [name,name.endsWith('.png')?bytes:bytes.toString('utf8')];
+      });
+      assert.throws(()=>inspect(entries,m,d),/通知页眉标识/);
+    }
+    """
+    subprocess.run(['node','-e',gate],cwd=cwd,env=env,input=json.dumps(defects).encode(),check=True)
+    print('Verified built-in, custom, reversed, one-sided, mixed and hidden notice marks in both gates')

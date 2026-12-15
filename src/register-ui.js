@@ -38,9 +38,9 @@ const dispatchHub=(()=>{
    <button data-scope="notice">通知与公告</button><button data-scope="rect">装修整改</button>
    <button data-scope="today">今日跟进</button><button data-scope="pending">待跟进</button><button data-scope="late">逾期</button></nav>
    <div class="archiveFilters">
-    <input id="archiveSearch" type="search" aria-label="搜索标题、编号、单位" placeholder="搜索标题、编号、单位">
+    <input id="archiveSearch" type="search" aria-label="搜索项目、标题、编号、单位" placeholder="搜索项目、标题、编号、单位">
     <select id="archiveKind" aria-label="文种"></select>
-    <input id="archiveProject" aria-label="项目" placeholder="全部项目" list="archiveProjects"><datalist id="archiveProjects"></datalist>
+    <input id="archiveProject" aria-label="项目" placeholder="项目全名" list="archiveProjects" title="按项目全名筛选。查找项目名称中的部分文字，请使用左侧搜索框。"><datalist id="archiveProjects"></datalist>
     <input id="archiveRoom" aria-label="房号" placeholder="房号或楼栋" title="输入完整房号如 5-704，输入 5栋 查整栋，模糊匹配请用关键词搜索">
     <input id="archiveSender" placeholder="发出经办人" aria-label="发出经办人（全名）" title="按登记发出时的经办人全名筛选" list="archiveSenders"><datalist id="archiveSenders"></datalist>
     <select id="archiveState" aria-label="状态"></select>
@@ -70,10 +70,17 @@ const dispatchHub=(()=>{
   };
   $('archiveClear').onclick=()=>{if(discard()){clear();render(true)}};
   $('archiveClose').onclick=close;
-  $('archiveBackup').onclick=()=>{if(discard())backupUI.open(pane,filtered.map(r=>r.id))};
+  // Some input methods commit on blur without a final non-composing
+  // input event. Reconcile the visible selection before either export.
+  const syncScope=()=>{if(fields.some(k=>lastFilter[k]!==$('archive'+k).value))render()};
+  $('archiveBackup').onclick=()=>{
+   if(!discard())return;
+   syncScope();backupUI.open(pane,filtered.map(r=>r.id),$('archiveProject').value.trim());
+  };
   $('archiveReload').onclick=()=>{if(discard())refresh()};
   $('archiveManual').onclick=()=>{if(discard())form(null)};
   $('archiveExport').onclick=async()=>{
+   syncScope();
    if(!filtered.length)return message('当前筛选没有可导出的记录。',true);
    const follow=section==='today',count=filtered.length;
    const file=new Blob([follow?R.followCsv(filtered,viewDay):R.csv(filtered,viewDay)],{type:'text/csv;charset=utf-8'});
@@ -88,7 +95,8 @@ const dispatchHub=(()=>{
   };
   for(const btn of pane.querySelectorAll('[data-scope]'))btn.onclick=()=>{
    if(!discard())return;
-   section=btn.dataset.scope;clear();render(true);
+   const project=$('archiveProject').value;
+   section=btn.dataset.scope;clear();$('archiveProject').value=project;render(true);
   };
   document.addEventListener('filingchange',()=>{if(!pane.hidden&&!editing)refresh()});
   document.dispatchEvent(new CustomEvent('registerready'));
@@ -243,11 +251,78 @@ const dispatchHub=(()=>{
  }
  async function restoreDraft(r){
   if(document.body.classList.contains('reading'))return message('请先退出原 Word 编辑，保留需要的修订副本。',true);
-  const d=await archive.draft(r);
-  if(!ready())return;
+  const original=await archive.original(r.id),d=await archive.draft(original);
+  if(viewing!==r||pane.hidden||!ready())return;
   if(d.format===projectDocs.format){if(!projectUI.openDraft(d))return}
   else{if(!canReplace()||!projectUI.choose('工作联系函'))return;restore(d);revision++;remember()}
-  archive.resume(r);close();notify('已从归档恢复可编辑副本。原成品保持不变。');
+  archive.resume(original);close();notify('已从归档恢复可编辑副本。原成品保持不变。');
+ }
+ function comparePanel(r,versions){
+  const box=el('details','archiveCompare'),title=el('summary','','比较归档版本');
+  box.id='archiveCompare';box.append(title);
+  box.ontoggle=()=>{
+   if(!box.open)return;
+   box.ontoggle=null;
+   const diff=archiveVersionDiff;
+   const related=versions.filter(t=>diff.relation(r,t)==='family');
+   const others=[];
+   for(const t of filtered){
+    if(t.family!==r.family&&diff.relation(r,t)==='possible')others.push(t);
+    if(others.length>60)break;
+   }
+   const choices=[...related,...others.slice(0,60)];
+   if(!choices.length){
+    box.append(el('p','',!r.sha?'历史补录没有归档成品，无法比较。':'未找到另一份同稿版本或匹配的另存稿。可放宽筛选后再查看。'));
+    return;
+   }
+   const pick=el('select'),hint=el('p'),result=el('div');
+   pick.id='archiveCompareWith';pick.setAttribute('aria-label','选择另一份归档成品');
+   const describe=t=>'第 '+t.version+' 版 · '+t.output+' · 归档 '+stamp(t.created);
+   options(pick,choices.map(t=>[t.id,[t.family===r.family?'同稿':'可能的另存稿',describe(t),diff.excerpt(t.number||t.title)].join(' · ')]));
+   pick.value=(related.find(t=>t.version<r.version)||choices[0]).id;
+   const other=()=>choices.find(t=>t.id===pick.value);
+   const pair=()=>{
+    const t=other();
+    return t.stamp<r.stamp||t.stamp===r.stamp&&t.version<r.version?[t,r]:[r,t];
+   };
+   function update(){
+    const [a,b]=pair(),separate=r.family!==other().family;
+    const identify=t=>[t.title,t.project,t.room,t.recipient,t.number].filter(Boolean).map(v=>diff.excerpt(v)).join(' · ');
+    hint.textContent=(separate?'可能的另存稿，请先确认属于同一事项。前稿“'+identify(a)+'”，后稿“'+identify(b)+'”。':'同稿版本。')+
+     (!a.draft||!b.draft?'缺少可编辑快照，仅能核对原始登记和成品是否相同。':'')+
+     '比较归档时的内容，不包括后续登记。';
+    result.replaceChildren();
+   }
+   pick.onchange=update;update();
+   result.id='archiveCompareResult';result.setAttribute('aria-live','polite');
+   const run=control('查看差异',async()=>{
+    const [a,b]=pair(),separate=a.family!==b.family;
+    if(separate&&!confirm('这两份成品分属不同稿件。请核对项目、房号、标题和收文方，确认属于同一事项后再比较。继续吗？'))return;
+    pick.disabled=true;result.textContent='正在本机核对成品、快照和图片…';
+    try{
+     const report=await archive.compareVersions(a.id,b.id,separate);
+     if(!result.isConnected||viewing!==r)return;
+     const {missing,onlyDate,changes,count,groups,sameFile}=report;
+     const summary=missing?'缺少快照，无法判断正文、图片或排版变化。':onlyDate?'快照中仅日期字段变化。':
+      !count?'归档快照的字段一致。':groups['日期']&&count>groups['日期']?'除日期外，还有 '+(count-groups['日期'])+' 处差异。':'发现 '+count+' 处差异。';
+     result.replaceChildren(el('b','',summary),el('p','',describe(a)+' → '+describe(b)),
+      el('p','',(sameFile?'两份成品文件完全相同。':'成品文件不同。')+'归档时间单独列示。正文仅摘录首处变化附近的文字，未逐页核对版面。'));
+     if(count)result.append(el('p','',Object.entries(groups).map(([name,n])=>name+' '+n).join('　')));
+     for(const item of changes){
+      const row=el('div','archiveTime');
+      row.append(el('b','',item.group+' · '+item.name+(item.line?'（原文第 '+item.line+' 行）':'')+' · '+item.action));
+      if(item.before!=null)row.append(el('p','','前　'+item.before),el('p','','后　'+item.after));
+      result.append(row);
+     }
+     if(count>changes.length)result.append(el('p','','仅展示前 '+changes.length+' 处差异，请取回两份成品进一步核对。'));
+    }catch(_){
+     result.replaceChildren(warning('无法比较。请核对两份原始登记是否为同一事项，或检查归档成品、快照及图片是否完整。'));
+    }finally{pick.disabled=false}
+   },'','archiveCompareRun');
+   box.append(el('p','','当前选中　'+describe(r)),pick,hint,run,result);
+   if(others.length>60)box.append(el('p','','另存稿仅列当前筛选中的最近 60 份，请缩小筛选范围。'));
+  };
+  return box;
  }
  async function show(r,move=false){
   editing=false;selected=r.id;
@@ -285,6 +360,7 @@ const dispatchHub=(()=>{
    };
    detail.append(version);
   }
+  detail.append(comparePanel(r,versions));
   if(index.duplicate(r))
    detail.append(warning('同文种有其他稿件使用此编号，请核对版本、项目和房号。'));
   if(r.imported)detail.append(warning('来源为'+r.imported+'。发出、签收和复查等依据请结合原始凭据核实。'));

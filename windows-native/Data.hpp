@@ -32,19 +32,34 @@ inline Text safeName(const Text& title){
     if(clean.empty())clean=L"文书";
     return clean;
 }
+// One implementation for in-memory exports and bounded streaming checks.
+class Sha256 {
+    BCRYPT_ALG_HANDLE alg=nullptr;
+    BCRYPT_HASH_HANDLE hash=nullptr;
+    static void fail(){throw std::runtime_error("无法校验文稿摘要。");}
+public:
+    Sha256(const Sha256&)=delete;
+    Sha256& operator=(const Sha256&)=delete;
+    Sha256(){
+        if(BCryptOpenAlgorithmProvider(&alg,BCRYPT_SHA256_ALGORITHM,nullptr,0)!=0)fail();
+        if(BCryptCreateHash(alg,&hash,nullptr,0,nullptr,0,0)!=0){
+            BCryptCloseAlgorithmProvider(alg,0);fail();
+        }
+    }
+    ~Sha256(){BCryptDestroyHash(hash);BCryptCloseAlgorithmProvider(alg,0);}
+    void update(const void* data,size_t n){
+        if(n>std::numeric_limits<ULONG>::max()||BCryptHashData(hash,(PUCHAR)data,ULONG(n),0)!=0)fail();
+    }
+    std::string finish(){
+        uint8_t digest[32]{};
+        if(BCryptFinishHash(hash,digest,32,0)!=0)fail();
+        std::string result;const char* hex="0123456789abcdef";
+        for(auto b:digest){result+=hex[b>>4];result+=hex[b&15];}
+        return result;
+    }
+};
 inline std::string sha256(const void* data,size_t n){
-    BCRYPT_ALG_HANDLE alg=nullptr;BCRYPT_HASH_HANDLE hash=nullptr;
-    uint8_t digest[32]{};
-    bool ok=BCryptOpenAlgorithmProvider(&alg,BCRYPT_SHA256_ALGORITHM,nullptr,0)==0&&
-        BCryptCreateHash(alg,&hash,nullptr,0,nullptr,0,0)==0&&
-        BCryptHashData(hash,(PUCHAR)data,ULONG(n),0)==0&&
-        BCryptFinishHash(hash,digest,32,0)==0;
-    if(hash)BCryptDestroyHash(hash);
-    if(alg)BCryptCloseAlgorithmProvider(alg,0);
-    if(!ok)throw std::runtime_error("无法校验文稿摘要。");
-    std::string result;const char* hex="0123456789abcdef";
-    for(auto b:digest){result+=hex[b>>4];result+=hex[b&15];}
-    return result;
+    Sha256 digest;digest.update(data,n);return digest.finish();
 }
 inline std::string read(const Path& file,size_t cap=16*1024*1024){
     std::ifstream input(file,std::ios::binary|std::ios::ate);

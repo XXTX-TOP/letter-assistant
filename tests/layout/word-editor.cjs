@@ -75,10 +75,13 @@ async function run(){
   await page.evaluate(fakeOffice);
   for(const file of ['rules','collector','engine','inspect','editing','commands','taskpane'])await page.addScriptTag({content:read(file+'.js')});
   assert.deepEqual(errors,[],'packaged Word scripts must all load');
+  await require('./provenance.cjs')(page);
+  await require('./recognition.cjs')(page);
+  await require('./word-sections.cjs')(page);
   const check=await page.evaluate(()=>{
    const {doc,para}=mock;
    const ok=xml=>letterWordPane.checkBlank('\r',doc(xml))==='';
-   const tags=['<w:tbl/>','<w:drawing/>','<w:sdt/>','<w:bookmarkStart w:name="named"/>','<w:fldChar/>','<w:commentRangeStart/>','<w:del/>',
+   const tags=['<w:pPr><w:pPrChange/></w:pPr>','<w:pPr><w:sectPr/></w:pPr>','<w:r><w:rPr><w:rPrChange/></w:rPr></w:r>','<w:tbl/>','<w:drawing/>','<w:sdt/>','<w:bookmarkStart w:name="named"/>','<w:fldChar/>','<w:commentRangeStart/>','<w:del/>',
     '<w:hyperlink/>','<w:headerReference/>','<w:footerReference/>','<w:object/>','<w:br w:type="page"/>','<w:footnoteReference/>'];
    const body=letterWordTemplates.bodyLayout('工作联系函','普通正文\n一、核对范围\n后面的内容');
    const note=letterWordTemplates.bodyLayout('对外通知','一、时间\n请准时到场。');
@@ -124,6 +127,22 @@ async function run(){
   assert.equal(await page.inputValue('#selected'),'第一行\n第二行');
   await page.click('#disconnect');await page.waitForSelector('#selected',{state:'hidden'});
   assert.equal(await page.evaluate(()=>mock.selection.text),'当前段');
+  // A pure selection remains editable. If a second style is applied in
+  // Word while connected, replacing that same text must be refused.
+  await page.evaluate(()=>{
+   mock.selection.insertText=function(value){this.text=value;return this};
+   mock.plainSelection=mock.selection.getOoxml;
+  });
+  await page.click('#connect');await page.waitForSelector('#selected:visible');
+  await page.fill('#selected','保留格式');await page.waitForFunction(()=>mock.selection.text==='保留格式');
+  await page.evaluate(()=>{
+   mock.selection.getOoxml=()=>({value:mock.doc('<w:p><w:r><w:t>保留</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>格式</w:t></w:r></w:p>')});
+  });
+  await page.fill('#selected','误覆盖');await page.waitForSelector('#selectionEditor .conflict');
+  assert.equal(await page.evaluate(()=>mock.selection.text),'保留格式');
+  await page.click('#disconnect');await page.click('#disconnect');
+  await page.waitForSelector('#selected',{state:'hidden'});
+  await page.evaluate(()=>{mock.selection.getOoxml=mock.plainSelection;mock.selection.text='当前段'});
   await page.evaluate(()=>mock.fields());await command('letter_edit');
   await page.waitForFunction(()=>document.querySelector('#documentKind').textContent==='工作联系函');
   assert.equal(await page.locator('#fields textarea').count(),4);
@@ -180,8 +199,35 @@ async function run(){
   await command('letter_edit');
   await page.waitForSelector('#templatesPanel:visible');
   await page.waitForFunction(()=>!document.getElementById('insert').disabled);
+  await page.click('#byAudience');
+  const issue=(key,v)=>page.fill('[data-issue="'+key+'"]',v);
+  await issue('project','示例庭院');await issue('topic','道路改造');await issue('recipient','模拟地产单位');
+  await issue('facts','现场仅核对一个点位');await issue('request','请复核交付标准');await issue('company','模拟发文单位');
+  await page.click('[data-audience=team]');await issue('tasks','内部人员甲查验');
+  await issue('team','内部部门');await issue('group','内部署名');await issue('returnBy','下午五点汇总');
+  const preview=()=>page.innerText('.issuePreview');
+  assert.match(await preview(),/现场仅核对一个点位.*[\s\S]*内部人员甲查验/);
+  await page.click('[data-audience=owners]');
+  await issue('scope','明天南门受影响');await issue('action','请按标识通行');
+  await issue('contact','服务前台');await issue('center','客服中心');
+  assert.match(await preview(),/示例庭院道路改造的通知/);
+  assert.doesNotMatch(await preview(),/模拟地产|内部|仅核对|交付标准/);
+  assert.ok(await page.isDisabled('#insert'));
+  await page.click('.issueSubmit button');
+  await page.waitForFunction(()=>!document.getElementById('insert').disabled);
+  assert.match(await page.innerText('#summary'),/对外通知/);
+  assert.equal(await page.evaluate(()=>!!mock.inserted),false);
+  await page.click('[data-audience=developer]');
+  assert.ok(await page.isDisabled('#insert'));
+  assert.ok(await page.isHidden('#saveCopy'));
+  assert.match(await preview(),/书面反馈|交付标准/);
+  assert.doesNotMatch(await preview(),/内部人员甲|服务前台|下午五点/);
+  await page.click('.issueClear');await page.click('.issueClear');
+  assert.equal(await page.inputValue('[data-issue=project]'),'');
+  await page.click('#browse');await page.waitForFunction(()=>!document.getElementById('insert').disabled);
   await page.click('#insert');await page.waitForFunction(()=>mock.inserted&&document.getElementById('documentKind').textContent==='工作联系函');
   assert.deepEqual(errors,[]);
+  await require('./audit.cjs')(page,browser,command);
   console.log('Word task pane: context, blank protection, IME, linked updates, conflict, ribbon, selection and style export passed');
   page.on('console',e=>{if(e.text().startsWith('Synthetic fields'))console.log(e.text())});
   const report=await page.evaluate(async()=>{
@@ -251,6 +297,11 @@ async function run(){
   await assertReport({'加急户1条数':'____','加急户3条数':'4','加急明细条数（3行）':'____'});
   await page.click('#reloadFields');await page.click('#reloadFields');
   await page.waitForSelector('#fields .conflict',{state:'detached'});
+  await page.evaluate(()=>{mock.controls.find(c=>c.title==='明细6施工单位').text='另一单位'});
+  await field('明细6销项').fill('10');await page.waitForSelector('#fields .conflict');
+  await assertReport({'明细6施工单位':'另一单位','明细6销项':'9','明细6未销项':'3','明细6销项率':'75%'});
+  await page.click('#reloadFields');await page.click('#reloadFields');
+  await page.waitForSelector('#fields .conflict',{state:'detached'});
   await loadReport('daily');
   assert.equal(await page.locator('#fields .jump option').count(),10);
   assert.equal(await review.isVisible(),false);
@@ -289,6 +340,54 @@ async function run(){
   await page.evaluate(()=>{mock.controls.find(c=>c.title==='累计问题').text='100'});
   await field('累计正式销项').fill('5');await page.waitForSelector('#fields .conflict');
   await assertReport({'累计问题':'100','累计正式销项':'____','尚未销项':'____'});
+  const reload=async setup=>{
+   await page.evaluate(setup);
+   await page.evaluate(()=>{
+    const btn=document.querySelector('#reloadFields');
+    btn.click();
+    if(btn.textContent.includes('确认重新识别'))btn.click();
+   });
+   await page.waitForFunction(()=>!letterWordPane.syncState().pending&&!document.querySelector('#fields .conflict'));
+  };
+  // The same room can be printed twice. Both controls participate, and
+  // each completed pane write must update the next edit's reference.
+  await reload(()=>{
+   mock.controls=['房号','房号','现场情况'].map((title,i)=>({
+    id:i,tag:'la1-78650234-'+(i===2?1:0)+'~整改通知书',title,cannotEdit:false,text:'〔'+title+'〕',
+    insertText(value){this.text=value;mock.writes++}
+   }));
+  });
+  await field('现场情况').fill('待核');
+  await page.waitForFunction(()=>mock.controls[2].text==='待核');
+  await set({'房号':'101','现场情况':'第一次核对'});
+  await page.waitForFunction(()=>mock.controls.every((c,i)=>c.text===(i<2?'101':'第一次核对')));
+  await set({'房号':'','现场情况':'重新核对'});
+  await page.waitForFunction(()=>mock.controls.every((c,i)=>c.text===(i<2?'〔房号〕':'重新核对')));
+  await field('房号').fill('202');
+  await page.waitForFunction(()=>mock.controls[1].text==='202'&&!letterWordPane.syncState().pending);
+  await page.evaluate(()=>{for(const c of mock.controls.slice(0,2))c.text='101'}); // Word undo / external edit.
+  await field('现场情况').fill('202 的情况');await page.waitForSelector('#fields .conflict');
+  assert.deepEqual(await page.evaluate(()=>mock.controls.map(c=>c.text)),['101','101','重新核对']);
+  const original=()=>mock.set(['工作联系函','主题：现场复核','致：示例单位','请检查现场问题。']);
+  await reload(original);
+  const last=page.locator('#fields textarea').last();
+  await page.evaluate(()=>{mock.targets[2].text='致：另一单位'});
+  await last.fill('错误主送');await page.waitForSelector('#fields .conflict');
+  assert.equal(await page.evaluate(()=>mock.targets[3].text),'请检查现场问题。');
+  await reload(original);
+  // A host-supplied paragraph mark has no XML break. A later manual
+  // break is real content even if Word returns the same normalised text.
+  await page.evaluate(()=>{
+   const p=mock.targets[3];p.text+='\r';
+   p.getOoxml=()=>({value:mock.doc(mock.para(p.text.replace(/\r$/,'')))});
+  });
+  await last.fill('正常修改。');await page.waitForFunction(()=>mock.targets[3].text==='正常修改。'&&!letterWordPane.syncState().pending);
+  await page.evaluate(()=>{
+   const p=mock.targets[3];
+   p.getOoxml=()=>({value:mock.doc(mock.para(p.text).replace('</w:r>','<w:br/></w:r>'))});
+  });
+  await last.fill('错误覆盖');await page.waitForSelector('#fields .conflict');
+  assert.equal(await page.evaluate(()=>mock.targets[3].text),'正常修改。');
   assert.deepEqual(errors,[]);
   console.log('Word daily form: balances, ratios, urgent, sales, trades, zero, missing values and concurrent changes passed');
  }finally{await browser.close()}

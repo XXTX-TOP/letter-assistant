@@ -85,6 +85,7 @@ def source(name, text):
 REPLACEMENTS = {
     'header.html': {'工作联系函助手 · 北方物业':'工作联系函助手'},
     'letter.js': {
+        ".toLowerCase().replace(/紫樾府/g,'紫境雅苑')":".toLowerCase()",
         "to:'鑫远集团长沙项目开发管理中心'":"to:''",
         "org:'深圳市北方物业管理有限公司',branch:'湖南分公司',stem:'BFWY/HN'":"org:'',branch:'',stem:'LH'",
     },
@@ -123,7 +124,6 @@ REPLACEMENTS = {
         "holiday:'国庆'":"holiday:''",
     },
     'register.js': {
-        "normalize(s).replace(/紫樾府/g,'紫境雅苑')":"normalize(s)",
         ' Never let 5-704 select 15-704 or 5-7041.':'',
     },
     'forms-layout.js': {"liftPaper:true,header:{branding:true},date:q.day":"date:q.day"},
@@ -145,6 +145,9 @@ REPLACEMENTS = {
     'assessment.js': {
         "JL-RS-50":"FORM-26", "25-07-01":"____________",
         "本人同意以上的处罚结果，对此无疑义，并将在日后工作中自觉遵守公司的各项管理规定。":"员工意见：________________________________________",
+    },
+    'word-difference.js': {
+        '北方物业|金钥匙标识|维保通知底图':'页眉图片|自定义页眉标识',
     },
     'word-forms.js': {'生效时间：25-07-01':'生效时间：____________'},
 }

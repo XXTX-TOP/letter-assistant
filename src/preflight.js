@@ -2,6 +2,9 @@
 // (including blank forms) and never claim that a file has been sent or signed.
 const documentCheck=(()=>{
  const numbering='bfwy.document.numbers.1';
+ // Compare the same way as the archive, including earlier local records.
+ // The original document number is never edited by this check.
+ const numberKey=no=>dispatchRules.numberKey(no);
  function read(){
   try{
    const rows=JSON.parse(localStorage.getItem(numbering));
@@ -10,17 +13,19 @@ const documentCheck=(()=>{
   return [];
  }
  function identity(m){
-  if(!m?.no||m.no.includes('_')||!m.subject)return;
-  return [m.no.replace(/\s+/g,''),m.subject.trim()];
+  if(!m?.no||!m.subject)return;
+  const no=numberKey(m.no);
+  if(!no||no.includes('_'))return;
+  return {no,subject:m.subject.trim()};
  }
  function record(m){
   const key=identity(m);if(!key)return;
-  try{localStorage.setItem(numbering,JSON.stringify([key,...read().filter(r=>r[0]!==key[0])].slice(0,150)))}catch(_){}
+  try{localStorage.setItem(numbering,JSON.stringify([[m.no,key.subject],...read().filter(([n])=>numberKey(n)!==key.no)].slice(0,150)))}catch(_){}
  }
  function review(d,m){
   const issues=[],add=(label,control)=>issues.push({label,control});
   const id=identity(m);
-  if(id&&read().some(([no,s])=>no===id[0]&&s!==id[1]))add('该编号曾用于其他标题，请核对本机导出记录。',d.rect?'[data-rect=serial]':d.request?'#requestSerial':d.kind?'[data-doc=number]':'#seq');
+  if(id&&read().some(([no,s])=>numberKey(no)===id.no&&s!==id.subject))add('该编号曾用于其他标题，请核对本机导出记录。',d.rect?'[data-rect=serial]':d.request?'#requestSerial':d.kind?'[data-doc=number]':'#seq');
   const q=d.sheet,projects=templatePreset.reviewFields(d);
   if(projects.sites.size>1){
    let control='#docIssuer';
@@ -86,7 +91,12 @@ const documentCheck=(()=>{
    const day=q.workDate||q.firstDay;
    if(day&&q.issued&&day<q.issued&&q.phase!=='done')add('通知日期晚于计划开始日，可能沿用了旧安排。',q.workDate?'[data-sheet=workDate]':'[data-sheet=firstDay]');
   }else if(d.daily){
-   const {notes}=dailyReport.reconcile(d.daily);
+   const {notes,reminder}=dailyReport.reconcile(d.daily);
+   if(reminder){
+    const {label,field,trade,firm}=reminder;
+    add(label,field?'[data-daily="'+field+'"]':trade>=0?'#dailyTradesList > :nth-child('+(trade+1)+') [data-daily=count]':
+     '#dailyFirms > :nth-child('+(firm+1)+') [data-daily=total]');
+   }
    for(const v of notes){
     if(v.includes('累计问题为 0'))continue;
     const match=/^(加急|专业)明细第 (\d+) 行/.exec(v);

@@ -217,6 +217,41 @@ async function exercise(page){
  assert.equal(m.body.mark.sz.val,String(rules.letter.body.halfPoints));
  assert.equal(m.body.runs.reduce((n,r)=>n+r.length,0),'跨页样段🔍正文不可外带'.length);
 }
+async function anonymousStyles(page){
+ const checks=await page.evaluate(async()=>{
+  const part=(name,contents)=>'<pkg:part pkg:name="/word/'+name+'.xml"><pkg:xmlData>'+contents+'</pkg:xmlData></pkg:part>';
+  const raw='<pkg:package xmlns:pkg="http://schemas.microsoft.com/office/2006/xmlPackage" '+
+   'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'+
+   part('document','<w:document><w:body><w:p><w:pPr><w:pStyle w:val="私密项目"/>'+
+    '<w:rPr><w:rStyle w:val="私密签名"/></w:rPr></w:pPr><w:r><w:rPr><w:rStyle w:val="私密签名"/>'+
+    '<w:rFonts w:eastAsia="私密字体" w:ascii="Calibri" w:cs="私密字体" w:eastAsiaTheme="minorEastAsia"/>'+
+    '<w:lang w:val="zh-CN" w:bidi="en-x-secret"/></w:rPr><w:t>私密正文</w:t></w:r></w:p>'+
+    '<w:sectPr><w:pgMar w:left="720" w:top="私密异常"/></w:sectPr></w:body></w:document>')+
+   part('styles','<w:styles><w:docDefaults><w:rPrDefault><w:rPr><w:rStyle w:val="私密签名"/></w:rPr></w:rPrDefault></w:docDefaults>'+
+    '<w:style w:type="paragraph" w:styleId="私密项目"><w:basedOn w:val="私密基类"/></w:style>'+
+    '<w:style w:type="paragraph" w:styleId="私密基类"><w:basedOn w:val="Normal"/></w:style>'+
+    '<w:style w:type="character" w:styleId="私密签名"><w:rPr><w:rFonts w:hAnsi="私密字体"/></w:rPr></w:style>'+
+    '<w:style w:type="paragraph" w:styleId="私密未使用"/></w:styles>')+'</pkg:package>';
+  async function read(text){
+   const {office,word}=mock.host({raw,pages:false});
+   return wordSampler.read(office,word,{text,withXML:true});
+  }
+  const basic=await read(false),full=await read(true),m=basic.report.metadata;
+  const [child,base,character]=m.styles,p=m.paragraphs[0],run=p.runs[0].r;
+  return {
+   private:!/(私密|en-x-secret)/.test(JSON.stringify(basic.report)),
+   aliases:m.styles.every(s=>s.id)&&new Set(m.styles.map(s=>s.id)).size===4&&child.basedOn===base.id&&
+    base.basedOn==='Normal'&&p.p.pStyle.val===child.id&&p.mark.rStyle.val===character.id&&
+    run.rStyle.val===character.id&&m.defaults.r.rStyle.val===character.id,
+   fonts:!!run.rFonts.eastAsia&&run.rFonts.eastAsia===run.rFonts.cs&&run.rFonts.eastAsia===character.r.rFonts.hAnsi&&
+    run.rFonts.ascii==='Calibri'&&run.rFonts.eastAsiaTheme==='minorEastAsia',
+   properties:run.lang.val==='zh-CN'&&m.sections[0].pgMar.left==='720',
+   explicit:full.report.metadata.styles[0].id==='私密项目'&&full.report.metadata.paragraphs[0].runs[0].r.rFonts.eastAsia==='私密字体',
+   separate:basic.xml===raw&&full.xml===raw
+  };
+ });
+ for(const [key,passed] of Object.entries(checks))assert(passed,'Anonymous metadata: '+key);
+}
 async function guards(page){
  const checks=await page.evaluate(async()=>{
   const {host,xml}=mock;
@@ -351,7 +386,7 @@ async function taskPane(page){
  assert.deepEqual(full.types,['json']);assert(full.body&&full.includesText&&full.compare);
  await page.uncheck('#include');
  await page.check('#pdf');
- await page.click('#layoutPanel summary');
+ await page.locator('#layoutPanel').getByText('原始 XML',{exact:true}).click();
  await page.check('#xml');
  const extra=await run();
  assert.deepEqual(extra.types,['json','pdf','xml']);
@@ -393,6 +428,7 @@ async function taskPane(page){
   await page.addScriptTag({content:source('taskpane.js')});
   await fontChecks(page);
   await exercise(page);
+  await anonymousStyles(page);
   await guards(page);
   await taskPane(page);
   for(const platform of ['Web','iOS']){

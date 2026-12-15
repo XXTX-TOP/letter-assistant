@@ -423,7 +423,98 @@ def verify_contract(d, doc, contents, require):
     require(expected in contents, "合同总价或税额与计价资料不一致")
 
 
-def verify_project(d, doc, text):
+def _relationships(doc, name):
+    pkg = "{http://schemas.openxmlformats.org/package/2006/relationships}"
+    links = ET.fromstring(doc.read("word/_rels/"+name+".xml.rels"))
+    if (links.tag != pkg+"Relationships" or len({item.get("Id") for item in links}) != len(links)
+            or any(item.tag != pkg+"Relationship" or not item.get("Id") for item in links)):
+        raise ValueError("文档部件关系无效")
+    return links
+
+
+def verify_notice_header(d, doc, root, require):
+    """Follow the actual section and header bindings, including SVG alternatives."""
+    from hashlib import sha256
+    w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    r = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+    wp = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}"
+    a = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    svg = "{http://schemas.microsoft.com/office/drawing/2016/SVG/main}"
+    # Raster and vector copies of the two built-in marks, in display order.
+    builtin = {
+        "north": ("6960fa029233a20ff4cbfc8abbac31d2dfc2b1e8f445f580a35babf2e55e5317",
+                  "aed8c47fc5ec9d72f35c089f1a0f41c4c4e7d06602f7d4d099d20e90056e854d"),
+        "key": ("4e26ca2ba73b5f2ae02cdb4943f1cd8787a3e586dbd989c3795ec2aac74f01b1",
+                "94477069ea3900d851b575b8ee7af76f94038b71c5a94147d85cdf3b7522b5ff"),
+    }
+    label = "通知页眉标识"
+    logos = d["noticeLogos"]
+    require(isinstance(logos, dict) and set(logos) == {"left", "right"} and type(d["branding"]) is bool, label)
+    expected = [(s, logos[s]) for s in ("left", "right") if d["branding"] and logos[s] != "none"]
+    sections = list(root.iter(w+"headerReference"))
+    refs = _relationships(doc, "document")
+    headers = [rel for rel in refs if rel.get("Type") == r[1:-1]+"/header"]
+    photos = {rel.get("Id"): "word/"+rel.get("Target", "") for rel in refs if rel.get("Type") == r[1:-1]+"/image"}
+    unused = {name for name in doc.namelist() if name.startswith("word/media/")}
+    body_images = list(root.iter(a+"blip"))
+    require(len(body_images) == len(d.get("sheet", {}).get("photos", [])), label+"与正文图片不符")
+    for node in body_images:
+        unused.discard(photos.get(node.get(r+"embed")))
+    parts = [key for key in doc.namelist() if re.fullmatch(r"word/header\d*\.xml", key)]
+    require(len(sections) == len(headers) == len(parts) == int(bool(expected)), label+"数量不符")
+    if not expected:
+        require("word/_rels/header1.xml.rels" not in doc.namelist() and not unused, label+"应隐藏")
+        return
+    ref, rel = sections[0], headers[0]
+    require(root.find(w+"body/"+w+"sectPr/"+w+"headerReference") is ref and ref.get(w+"type") == "default"
+            and root.find(w+"body/"+w+"sectPr/"+w+"titlePg") is None
+            and ref.get(r+"id") == rel.get("Id") and not rel.get("TargetMode") and rel.get("Target") == "header1.xml"
+            and parts == ["word/header1.xml"] and "word/_rels/header1.xml.rels" in doc.namelist(), label+"引用错误")
+    head = ET.fromstring(doc.read(parts[0]))
+    links = {item.get("Id"): item for item in _relationships(doc, "header1")}
+    used = set()
+
+    def image(node, suffix):
+        rid = node.get(r+"embed")
+        rel = links.get(rid)
+        require(rel is not None and rel.get("Type") == r[1:-1]+"/image" and not rel.get("TargetMode")
+                and not node.get(r+"link") and re.fullmatch(r"media/[\w-]+\."+suffix, rel.get("Target", "")), label+"图片关系错误")
+        used.add(rid)
+        part = "word/"+rel.get("Target")
+        require(part in doc.namelist(), label+"图片缺失")
+        unused.discard(part)
+        return doc.read(part)
+
+    anchors = head.findall(w+"p/"+w+"r/"+w+"drawing/"+wp+"anchor")
+    require(head.tag == w+"hdr" and len(anchors) == len(expected) == len(list(head.iter(a+"blip")))
+            and len(list(head.iter(w+"drawing"))) == len(expected) and not list(head.iter(w+"vanish")), label+"图形异常")
+    for anchor, (side, value) in zip(anchors, expected):
+        pos = anchor.find(wp+"positionH")
+        props = anchor.find(wp+"docPr")
+        require(len(anchor.findall(wp+"positionH")) == 1 and pos.get("relativeFrom") == "margin" and pos.findtext(wp+"align") == side
+                and props is not None and props.get("hidden") not in ("1", "true", "on"), label+"位置错误")
+        blips = list(anchor.iter(a+"blip"))
+        require(len(blips) == 1, label+"图片数量不符")
+        png = image(blips[0], "png")
+        vectors = list(blips[0].iter(svg+"svgBlip"))
+        require(len(vectors) == len(list(anchor.iter(svg+"svgBlip"))), label+"矢量引用异常")
+        if isinstance(value, dict):
+            prefix = "data:image/png;base64,"
+            require(not vectors and isinstance(value.get("url"), str) and value["url"].startswith(prefix)
+                    and png == b64decode(value["url"][len(prefix):], validate=True)
+                    and png.startswith(b"\x89PNG\r\n\x1a\n") and len(png) >= 57
+                    and int.from_bytes(png[16:20], "big") == value.get("w")
+                    and int.from_bytes(png[20:24], "big") == value.get("h"), label+"自选图片不符")
+        else:
+            require(isinstance(value, str) and value in builtin and len(vectors) == 1 and
+                    (sha256(png).hexdigest(), sha256(image(vectors[0], "svg")).hexdigest()) == builtin[value],
+                    label+"内置图片不符")
+    require(used == set(links) and not unused, label+"多余引用或残留图片")
+
+
+def verify_project(d, doc, root):
+    text = "".join(root.itertext())
+
     def require(condition, reason):
         if not condition:
             raise ValueError(reason)
@@ -432,6 +523,8 @@ def verify_project(d, doc, text):
         return re.sub(r"\s+", "", s)
 
     contents = compact(text)
+    if "noticeLogos" in d and d.get("layout") != "minutes":
+        verify_notice_header(d, doc, root, require)
     job = d.get("job")
     fields = [("" if d.get("sheet") else d["title"]), d["body"], d["afterTable"], d["confirmation"]]
     if d.get("contract"):
@@ -459,7 +552,6 @@ def verify_project(d, doc, text):
     if d.get("request"):
         q = d["request"]
         w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
-        root = ET.fromstring(doc.read("word/document.xml"))
         paper = root.find(".//"+w+"pgSz")
         size = ("10320", "12940") if q["paper"] == "original" else ("11906", "16838")
         require(paper is not None and (paper.get(w+"w"), paper.get(w+"h")) == size, "请示纸张尺寸不符")
@@ -800,18 +892,10 @@ def verify_fonts(d, doc):
     from hashlib import sha256
     w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
     r = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
-    pkg = "{http://schemas.openxmlformats.org/package/2006/relationships}"
     paths = {part for part in doc.namelist() if part.lower().endswith(".odttf")}
     settings = ET.fromstring(doc.read("word/settings.xml"))
 
-    def relationships(name):
-        links = ET.fromstring(doc.read("word/_rels/"+name+".xml.rels"))
-        if (links.tag != pkg+"Relationships" or len({item.get("Id") for item in links}) != len(links)
-                or any(item.tag != pkg+"Relationship" or not item.get("Id") for item in links)):
-            raise ValueError("文档部件关系无效")
-        return links
-
-    links = relationships("document")
+    links = _relationships(doc, "document")
     if settings.tag != w+"settings":
         raise ValueError("文档设置无效")
     has_table = "word/fontTable.xml" in doc.namelist()
@@ -841,14 +925,14 @@ def verify_fonts(d, doc):
         # An unembedded document can still list its requested families.
         table = ET.fromstring(doc.read("word/fontTable.xml")) if has_table else ()
         if (paths or compact or any(node.tag.startswith(w+"embed") for font in table for node in font)
-                or ("word/_rels/fontTable.xml.rels" in doc.namelist() and len(relationships("fontTable")))):
+                or ("word/_rels/fontTable.xml.rels" in doc.namelist() and len(_relationships(doc, "fontTable")))):
             raise ValueError("关闭嵌入后仍包含字体或精简标记")
         return
     optional = {"fzQi": "方正启体简体", "kai": "楷体_GB2312", "zhong": "华文中宋", "nsun": "新宋体"}
     requested = set(d.get("typography", {}).values())
     requested.update(mark[4] for spans in d.get("marks", {}).values() for mark in spans if len(mark) == 5)
     allowed = {"仿宋_GB2312", "Letter Fang", "宋体", "Letter Song"} | {optional[k] for k in requested if k in optional}
-    rels = relationships("fontTable")
+    rels = _relationships(doc, "fontTable")
     bindings = {item.get("Id"): "word/" + item.get("Target", "") for item in rels
                 if item.get("Id") and item.get("Type") == r[1:-1] + "/font" and not item.get("TargetMode")}
     if len(bindings) != len(rels) or set(bindings.values()) != paths or len(bindings) != len(paths):
@@ -914,6 +998,37 @@ def verify_fonts(d, doc):
             raise ValueError("精简字库与发行字库按实际文稿重建的结果不符")
 
 
+def _letter_width(d, body, w, require):
+    """Use the product's own page profiles, never a path supplied by a draft."""
+    sections = list(body.iter(w+"sectPr"))
+    require(len(sections) == 1 and len(sections[0].findall(w+"pgSz")) == 1
+            and len(sections[0].findall(w+"pgMar")) == 1, "模板分节或纸张")
+    size, margins = sections[0].find(w+"pgSz"), sections[0].find(w+"pgMar")
+    template = d.get("template", "legacy")
+    if template == "legacy":
+        # Older drafts do not identify a named template. Do not impose a newer profile.
+        width = int(size.get(w+"w", "0")) - int(margins.get(w+"left", "0")) - int(margins.get(w+"right", "0"))
+        require(0 < width <= 31680, "旧版正文宽度")
+        return width
+    script = Path(__file__).resolve()
+    cloud = script.parents[1] / "engine"
+    base = cloud if cloud.exists() or cloud.is_symlink() else script.parents[3]
+    rules_file = base / "src/print-rules.json"
+    require(rules_file.resolve() == rules_file and rules_file.is_file(), "排版规则缺失或路径异常")
+    rules = json.loads(rules_file.read_text(encoding="utf-8"))["page"]
+    require(isinstance(template, str) and template in rules, "模板名称")
+    profile = rules[template]
+    mode, footer = profile["mode"], profile["footerMode"]
+    require(d["mode"] == mode and d.get("footerMode") == footer, "模板收发文或页脚设置")
+    width, height = (11906, 16838) if mode == "both" else (11900, 16840)
+    expected = dict(top=851, bottom=816 if footer == "classic" else 709, gutter=0, header=profile["header"],
+                    left=profile["l"], right=profile["r"], footer={"standard":510,"high":992,"classic":799}[footer])
+    require(size.get(w+"w") == str(width) and size.get(w+"h") == str(height)
+            and size.get(w+"orient", "portrait") == "portrait"
+            and all(margins.get(w+k) == str(v) for k,v in expected.items()), "模板纸张和页边距")
+    return width - expected["left"] - expected["right"]
+
+
 def verify_letter(d, doc, root):
     """Compare the actual Word field positions, including repeated text and drawings."""
     from base64 import b64decode
@@ -923,6 +1038,8 @@ def verify_letter(d, doc, root):
     r = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
     a = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
     svg = "{http://schemas.microsoft.com/office/drawing/2016/SVG/main}"
+    wp = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}"
+    pic = "{http://schemas.openxmlformats.org/drawingml/2006/picture}"
     body = root.find(w+"body")
     parts = iter(body)
     rels = ET.fromstring(doc.read("word/_rels/document.xml.rels"))
@@ -970,10 +1087,32 @@ def verify_letter(d, doc, root):
         require(rel is not None and rel.get("Type") == r[1:-1]+"/"+kind and not rel.get("TargetMode"), name)
         return "word/"+rel.get("Target", "")
 
-    def pictures(p, photos, name):
-        drawings = list(p.iter(a+"blip"))
+    drawing_ids = set()
+
+    def pictures(p, photos, name, point=False):
+        drawings = p.findall(w+"r/"+w+"drawing/"+wp+"inline")
         require(len(drawings) == len(photos), name+"数量")
-        for blip, photo in zip(drawings, photos):
+        for drawing, photo in zip(drawings, photos):
+            props = drawing.find(wp+"docPr")
+            ident = props.get("id") if props is not None else None
+            require(ident and ident not in drawing_ids, name+"图片位置编号")
+            drawing_ids.add(ident)
+            payload = drawing.find(a+"graphic/"+a+"graphicData/"+pic+"pic")
+            require(payload is not None, name+"图片位置")
+            blip = payload.find(pic+"blipFill/"+a+"blip")
+            require(blip is not None and blip.get(r+"link") is None
+                    and not any(e.get("hidden") in ("1","true","on") or e.tag == a+"srcRect"
+                                or e.tag.startswith(a+"alpha") for e in drawing.iter()), name+"图片可见性")
+            x, y = 1027430, 295910
+            if photo is not None:
+                require(all(type(photo.get(k)) is int and 0 < photo[k] <= 60000 for k in ("w", "h")), name+"草稿图片尺寸")
+                pair = len(photos) == 2
+                available = (width/20 - (16 if point else 0) - (6 if pair else 0)) / len(photos)
+                scale = min(available/photo["w"], (188 if point else 244 if pair else 345)/photo["h"])
+                x,y = (int(photo[k]*scale*12700+0.5) for k in ("w","h"))
+            for extent in (drawing.find(wp+"extent"), payload.find(pic+"spPr/"+a+"xfrm/"+a+"ext")):
+                require(extent is not None and x > 0 and y > 0 and extent.get("cx") == str(x)
+                        and extent.get("cy") == str(y), name+"图片尺寸")
             part = target(blip.get(r+"embed"), "image", name)
             require(re.fullmatch(r"word/media/image[0-9]+\.(jpeg|png)", part), name+"引用")
             used.add(part)
@@ -986,7 +1125,6 @@ def verify_letter(d, doc, root):
                 used.add(path)
                 require(sha256(doc.read(path)).hexdigest() == "9b5a4459ebb95c732ac9156462347ecf832ee95117ac2f6c2c98d761382c790a", "矢量标识")
             else:
-                require(all(type(photo.get(k)) is int and 0 < photo[k] <= 60000 for k in ("w", "h")), name+"草稿图片尺寸")
                 prefix, encoded = photo["url"].split(",", 1)
                 require(prefix == "data:image/"+part.rsplit(".", 1)[1]+";base64" and
                         not list(blip.iter(svg+"svgBlip")) and data == b64decode(encoded+"="*(-len(encoded)%4), validate=True),
@@ -997,6 +1135,8 @@ def verify_letter(d, doc, root):
             d.get("mode") in ("both", "one") and d.get("salute") in ("auto", "zhi", "colon") and
             d.get("level") in ("加急", "紧急", "普通"), "草稿版本或函件选项")
     require(len(links) == len(rels), "重复的部件关系")
+    width = _letter_width(d, body, w, require)
+    require(not any(e.tag in (w+"vanish", w+"webHidden") for e in body.iter()), "隐藏内容")
     require(all(c.tag in (w+"pPr",w+"r") for p in body.iter(w+"p") for c in p), "段落结构")
     issue = date.fromisoformat(d["date"])
     signed = date.fromisoformat(d["signDate"])
@@ -1042,9 +1182,10 @@ def verify_letter(d, doc, root):
             rows.extend([[["问题："+clean(block["problem"])]],[["建议："+clean(block["advice"])]]])
             grid = table(rows, name+"点位表")
             if pics:
-                pictures(grid[2][0][0], pics, name)
+                pictures(grid[2][0][0], pics, name, point=True)
     require(used == {n for n in doc.namelist() if n.startswith("word/media/")} and
-            len(list(body.iter(a+"blip"))) == 1+sum(len(b["pics"]) for b in d["blocks"]), "图片资源或位置")
+            len(list(body.iter(w+"drawing"))) == len(list(body.iter(a+"blip"))) ==
+            1+sum(len(b["pics"]) for b in d["blocks"]), "图片资源或位置")
     closing = one(d["closing"])
     if closing and content[-1] != closing:
         paragraph(closing, "结语")
@@ -1068,7 +1209,23 @@ def verify_letter(d, doc, root):
 
 
 def verify(folder):
-    d = json.loads((folder / "draft.json").read_text(encoding="utf-8"))
+    # Silently selecting the last value would certify an ambiguous draft.
+    # Do not put user-supplied field names or values in error messages.
+    def unique(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            raise ValueError("草稿含重复字段，请重新保存")
+        return obj
+
+    def finite(value):
+        from math import isfinite
+        number = float(value)
+        if not isfinite(number):
+            raise ValueError("草稿含无效数字，请重新保存")
+        return number
+
+    d = json.loads((folder / "draft.json").read_text(encoding="utf-8"),
+                   object_pairs_hook=unique, parse_constant=finite, parse_float=finite)
     with ZipFile(folder / "letter.docx") as doc:
         if len(set(doc.namelist())) != len(doc.namelist()) or doc.testzip():
             raise ValueError("DOCX 校验失败")
@@ -1084,7 +1241,7 @@ def verify(folder):
                     raise ValueError("矢量底图格式异常")
         verify_fonts(d, doc)
         if d.get("format") == "project-document/v1":
-            return verify_project(d, doc, "".join(root.itertext()))
+            return verify_project(d, doc, root)
         return verify_letter(d, doc, root)
 
 

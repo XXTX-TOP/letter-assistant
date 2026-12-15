@@ -30,17 +30,53 @@ inline bool validDate(const Text& date){
     FILETIME time{};
     return SystemTimeToFileTime(&day,&time)!=FALSE;
 }
+// Pin all three regular files against writes/deletion while verifying.
+class ReadOnly {
+    HANDLE file;
+public:
+    ReadOnly(const ReadOnly&)=delete;
+    ReadOnly& operator=(const ReadOnly&)=delete;
+    explicit ReadOnly(const Path& path){
+        file=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,
+                         FILE_FLAG_OPEN_REPARSE_POINT|FILE_FLAG_SEQUENTIAL_SCAN,nullptr);
+        if(file==INVALID_HANDLE_VALUE)throw std::runtime_error("归档文件不可读");
+    }
+    ~ReadOnly(){CloseHandle(file);}
+    bool matches(const std::string& expected,DWORD length,const std::atomic_bool& stop)const{
+        storage::Sha256 digest;
+        Bytes chunk(256*1024);
+        while(length){
+            if(stop)return false;
+            DWORD n=0;
+            if(!ReadFile(file,chunk.data(),std::min(length,DWORD(chunk.size())),&n,nullptr)||!n)
+                throw std::runtime_error("读取归档文件失败");
+            digest.update(chunk.data(),n);length-=n;
+        }
+        return digest.finish()==expected;
+    }
+};
+enum class Verification {Matched,Changed,DraftMismatch,OutputMismatch,BothMismatch,Unavailable};
 struct Record {
     Path dir;
-    storage::State manifest;
+    storage::State manifest,draft,output;
+    std::string outputHash,draftHash;
     Text time,format,kind,title,serial,project,room,projectKey,keywords;
-    DWORD bytes;
     bool intact(const Path& base)const{
         if(dir.parent_path()!=base||!folder(base.parent_path())||!folder(base)||!folder(dir)||
            !manifest.same(storage::State(dir/L"登记.json")))return false;
-        const storage::State draft(dir/L"文稿.json"),output(dir/(format==L"pdf"?L"输出.pdf":L"输出.docx"));
-        return draft.exists&&!draft.top&&draft.length&&draft.length<=16*1024*1024&&
-               output.exists&&!output.top&&output.length==bytes;
+        return draft.same(storage::State(dir/L"文稿.json"))&&output.same(storage::State(outputPath()));
+    }
+    Path outputPath()const{return dir/(format==L"pdf"?L"输出.pdf":L"输出.docx");}
+    Verification verify(const Path& base,const std::atomic_bool& stop)const{
+        if(!intact(base))return Verification::Changed;
+        const ReadOnly registration(dir/L"登记.json"),source(dir/L"文稿.json"),product(outputPath());
+        if(!intact(base))return Verification::Changed;
+        const bool draftOK=source.matches(draftHash,draft.length,stop);
+        const bool outputOK=product.matches(outputHash,output.length,stop);
+        if(stop)return Verification::Unavailable;
+        if(!intact(base))return Verification::Changed;
+        if(!draftOK)return outputOK?Verification::DraftMismatch:Verification::BothMismatch;
+        return outputOK?Verification::Matched:Verification::OutputMismatch;
     }
     bool matches(const Text& q,const Text& p,const Text& type,const Text& from,const Text& to)const{
         return (type.empty()||kind==type)&&(from.empty()||time.compare(0,10,from)>=0)&&
@@ -50,7 +86,7 @@ struct Record {
 struct Index {
     std::vector<Record> rows;
     size_t skipped=0;
-    void add(Engine& reader,const Path& base,const Path& dir){
+    void add(Engine& reader,const Path& dir){
         const Text key=dir.filename().wstring();
         if(key.size()!=56||!folder(dir))throw std::runtime_error("目录异常");
         const auto file=dir/L"登记.json";
@@ -60,11 +96,14 @@ struct Index {
         wide(body); // Validate UTF-8 before passing bytes to QuickJS.
         reader.call("recordSummary",body);
         const auto& f=reader.commands.at(0);
-        if(f.size()!=9||f[0]!=L"record"||f[1]!=key)throw std::runtime_error("登记与目录不符");
+        if(f.size()!=11||f[0]!=L"record"||f[1]!=key)throw std::runtime_error("登记与目录不符");
         Text stamp=key.substr(0,19);stamp[13]=stamp[16]=L':';
-        Record row{dir,before,stamp,f[2],f[4],f[5],f[6],f[7],f[8],fold(f[7]),
-            fold(f[5])+L"\n"+fold(f[6])+L"\n"+fold(f[8])+L"\n"+fold(f[7])+L"\n"+fold(f[4]),DWORD(number(f[3]))};
-        if(!row.intact(base))throw std::runtime_error("成品或草稿缺失");
+        const storage::State draft(dir/L"文稿.json"),output(dir/(f[2]==L"pdf"?L"输出.pdf":L"输出.docx"));
+        if(!draft.exists||draft.top||!draft.length||draft.length>16*1024*1024||
+           !output.exists||output.top||output.length!=DWORD(number(f[3])))throw std::runtime_error("成品或草稿异常");
+        Record row{dir,before,draft,output,utf8(f[9]),utf8(f[10]),stamp,f[2],f[4],f[5],f[6],f[7],f[8],fold(f[7]),
+            fold(f[5])+L"\n"+fold(f[6])+L"\n"+fold(f[8])+L"\n"+fold(f[7])+L"\n"+fold(f[4])};
+        if(!before.same(storage::State(file)))throw std::runtime_error("登记已变化");
         rows.push_back(std::move(row));
     }
     void read(const Path& base,Engine& reader,const std::atomic_bool& stop){
@@ -73,7 +112,7 @@ struct Index {
         // arbitrary paths from JSON, or payload contents.
         for(const auto& item:std::filesystem::directory_iterator(base)){
             if(stop)return;
-            try{add(reader,base,item.path());}
+            try{add(reader,item.path());}
             catch(const std::bad_alloc&){throw;}
             catch(const std::exception&){++skipped;}
         }
@@ -82,11 +121,16 @@ struct Index {
 };
 
 class Panel {
-    enum {QUERY=601,PROJECT,KIND,FROM,TO,CLEAR,REFRESH,LIST,DETAIL,INFO,PREV,NEXT,LOCATE};
+    enum {QUERY=601,PROJECT,KIND,FROM,TO,CLEAR,REFRESH,LIST,DETAIL,INFO,PREV,NEXT,LOCATE,CHECK_FILES,CHECK_NOTE};
     static constexpr size_t pageSize=50;
     Path base;
     HWND window=nullptr;
     Index index;
+    // Workers never mutate the displayed index or read any control. Their
+    // private results are consumed only after the corresponding join.
+    std::optional<Index> incoming;
+    Path checking;
+    Verification verdict=Verification::Unavailable;
     std::thread worker;
     std::atomic_bool stop=false,ready=false;
     bool failed=false,drawing=false;
@@ -96,6 +140,7 @@ class Panel {
     void label(int id,const Text& text){SetWindowTextW(el(id),text.c_str());}
     void enable(int id,bool on){EnableWindow(el(id),on);}
     const Record* selected()const{
+        if(drawing||worker.joinable())return nullptr;
         const int i=ListView_GetNextItem(el(LIST),-1,LVNI_SELECTED);
         if(i<0||offset+size_t(i)>=matches.size())return nullptr;
         return &index.rows.at(matches.at(offset+i));
@@ -103,7 +148,8 @@ class Panel {
     void detail(){
         if(drawing||worker.joinable())return;
         const auto* r=selected();
-        enable(LOCATE,r!=nullptr);
+        enable(LOCATE,r!=nullptr);enable(CHECK_FILES,r!=nullptr);
+        label(CHECK_NOTE,r?L"所选成品和草稿尚未校验。列表只核对登记格式和文件大小。":L"");
         if(!r){label(DETAIL,L"");return;}
         label(DETAIL,r->title+L"\r\n"+r->time+L"    "+r->kind+L"    "+(r->format==L"pdf"?L"PDF":L"Word")+
               L"    "+(r->serial.empty()?L"无文号":r->serial)+L"    "+(r->project.empty()?L"项目待核":r->project)+
@@ -151,18 +197,58 @@ class Panel {
         if(worker.joinable())return;
         drawing=true;offset=0;matches.clear();ListView_DeleteAllItems(el(LIST));drawing=false;
         label(DETAIL,L"");label(INFO,L"正在读取本机成品登记…");
-        for(int id:{REFRESH,PREV,NEXT,LOCATE})enable(id,false);
-        ready=false;failed=false;
+        label(CHECK_NOTE,L"");
+        for(int id:{REFRESH,PREV,NEXT,LOCATE,CHECK_FILES})enable(id,false);
+        ready=false;failed=true;
         if(!SetTimer(window,1,100,nullptr))throw std::runtime_error("无法启动读取");
         worker=std::thread([this]{
-            try{index={};Engine reader;index.read(base,reader,stop);}
-            catch(...){failed=true;}
+            try{Engine reader;incoming.emplace().read(base,reader,stop);}
+            catch(...){incoming.reset();}
             ready=true;
         });
     }
+    void checkFiles(){
+        const auto* row=selected();if(!row)return;
+        ready=false;
+        if(!SetTimer(window,1,100,nullptr))throw std::runtime_error("无法启动校验");
+        checking=row->dir;
+        worker=std::thread([this,snapshot=*row]{
+            try{verdict=snapshot.verify(base,stop);}
+            catch(...){verdict=Verification::Unavailable;}
+            ready=true;
+        });
+        label(CHECK_NOTE,L"正在核对所选成品和草稿的 SHA-256…");
+        for(int id:{QUERY,PROJECT,KIND,FROM,TO,CLEAR,REFRESH,PREV,NEXT,LOCATE,CHECK_FILES,LIST})enable(id,false);
+        enable(IDOK,false);
+    }
+    void finishCheck(){
+        const auto* row=selected();
+        const bool same=row&&row->dir==checking;
+        checking.clear();
+        for(int id:{QUERY,PROJECT,KIND,FROM,TO,CLEAR,LIST})enable(id,true);
+        enable(IDOK,true);
+        enable(PREV,offset>0);enable(NEXT,offset+pageSize<matches.size());
+        detail();
+        if(!same)return;
+        const wchar_t* note=L"校验未完成，请检查读取权限或文件占用后重试。";
+        if(verdict==Verification::Matched)
+            note=L"本次校验通过，成品和草稿均与登记的 SHA-256 一致。未核实发出或签收。";
+        if(verdict==Verification::Changed)
+            note=L"归档文件或路径已变化，请刷新后重新核对。";
+        if(verdict==Verification::DraftMismatch)
+            note=L"草稿与登记的 SHA-256 不符，请保留现有文件并对照其他备份。";
+        if(verdict==Verification::OutputMismatch)
+            note=L"成品与登记的 SHA-256 不符，请保留现有文件并对照其他备份。";
+        if(verdict==Verification::BothMismatch)
+            note=L"成品和草稿均与登记的 SHA-256 不符，请保留现有文件并对照其他备份。";
+        label(CHECK_NOTE,note);
+    }
     void finish(){
         KillTimer(window,1);worker.join();enable(REFRESH,true);
+        if(!checking.empty()){finishCheck();return;}
+        failed=!incoming.has_value();
         if(failed){label(INFO,L"读取失败，请检查本机 Records 目录和权限后刷新。");return;}
+        index=std::move(*incoming);incoming.reset();
         const Text previous=contents(el(KIND));
         std::set<Text> kinds;
         for(const auto& r:index.rows)kinds.insert(r.kind);
@@ -194,6 +280,7 @@ class Panel {
     }
     void action(int id,int code){
         if(id==IDCANCEL){stop=true;EndDialog(window,IDCANCEL);return;}
+        if(!checking.empty())return;
         if(id==CLEAR){
             drawing=true;
             for(int field:{QUERY,PROJECT,FROM,TO})label(field,L"");
@@ -206,11 +293,15 @@ class Panel {
            (id==KIND&&code==CBN_SELCHANGE)){filter();return;}
         if(id==PREV&&offset>=pageSize){offset-=pageSize;draw();SetFocus(el(LIST));return;}
         if(id==NEXT&&offset+pageSize<matches.size()){offset+=pageSize;draw();SetFocus(el(LIST));return;}
+        if(id==CHECK_FILES){checkFiles();return;}
         if(id==LOCATE){
             const auto* row=selected();
             if(!row)return;
             const Path dir=row->dir;
-            if(!row->intact(base)){label(INFO,L"归档位置或文件已变化，请刷新后再定位。");return;}
+            if(!row->intact(base)){
+                label(CHECK_NOTE,L"归档位置或文件已变化，请刷新后再定位。");
+                enable(LOCATE,false);enable(CHECK_FILES,false);return;
+            }
             if((INT_PTR)ShellExecuteW(window,L"open",dir.c_str(),nullptr,nullptr,SW_SHOW)<33)
                 label(INFO,L"无法打开目录，请核对路径与访问权限。");
         }
@@ -231,11 +322,16 @@ class Panel {
             }
             if(msg==WM_COMMAND){self->action(LOWORD(a),HIWORD(a));return TRUE;}
             if(msg==WM_NOTIFY&&a==LIST&&reinterpret_cast<const NMHDR*>(b)->code==LVN_ITEMCHANGED){
-                self->detail();return TRUE;
+                const auto* change=reinterpret_cast<const NMLISTVIEW*>(b);
+                if((change->uOldState^change->uNewState)&LVIS_SELECTED)self->detail();
+                return TRUE;
             }
         }catch(...){
             if(self){
                 self->drawing=false;
+                if(!self->worker.joinable()){self->checking.clear();KillTimer(h,1);}
+                self->label(CHECK_NOTE,L"");
+                self->enable(CHECK_FILES,false);
                 self->label(INFO,L"无法读取或显示此记录，请检查目录和权限后刷新。");
                 self->enable(LOCATE,false);self->enable(REFRESH,!self->worker.joinable());
             }
@@ -262,11 +358,19 @@ public:
         if(!h)throw std::runtime_error("Missing ledger dialog");
         struct Close{HWND h;~Close(){DestroyWindow(h);}} close{h};
         if(!worker.joinable())throw std::runtime_error("Ledger reader did not start");
+        // Query edits during the initial scan cannot expose a partial list.
+        label(QUERY,L"临时条件");action(CLEAR,0);
+        if(selected()||!matches.empty())throw std::runtime_error("Partial ledger was exposed");
         finish();
         if(failed||ListView_GetItemCount(el(LIST))!=2||!selected()||!IsWindowEnabled(el(LOCATE)))
             throw std::runtime_error("Ledger did not list both exports");
+        action(CHECK_FILES,0);
+        if(!worker.joinable()||IsWindowEnabled(el(REFRESH)))throw std::runtime_error("Verification did not start");
+        finish();
+        if(verdict!=Verification::Matched||contents(el(CHECK_NOTE)).find(L"校验通过")==Text::npos)
+            throw std::runtime_error("Saved file failed content verification");
         label(QUERY,L"不会匹配的合成标题");
-        if(!matches.empty()||IsWindowEnabled(el(LOCATE)))throw std::runtime_error("Stale ledger selection");
+        if(!matches.empty()||IsWindowEnabled(el(LOCATE))||!contents(el(CHECK_NOTE)).empty())throw std::runtime_error("Stale ledger selection");
         action(CLEAR,0);load();finish();
         if(matches.size()!=2||contents(el(DETAIL)).find(L"Records")==Text::npos)
             throw std::runtime_error("Missing export after ledger refresh");

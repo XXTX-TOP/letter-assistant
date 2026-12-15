@@ -1,7 +1,7 @@
 // One source of wording for the editable report, clipboard, Word and print preview.
 // A blank string is unknown. In particular it must never enter an arithmetic sum as zero.
 const dailyReport=(()=>{
- const {clean,one,dateOK,roomKey,pastedRows}=typeof module!=='undefined'&&module.exports?require('./letter.js'):letterTools;
+ const {clean,one,dateOK,roomKey,pastedRows,projectKey,uncertainRoom}=typeof module!=='undefined'&&module.exports?require('./letter.js'):letterTools;
  const kind='户内整改日报',suffix='户内整改进度汇报';
  const sections=[
   ['一、总体整改进度',{
@@ -287,7 +287,7 @@ const dailyReport=(()=>{
   check(q.project.trim()&&Number(q.month)===Number(iso.slice(5,7))&&Number(q.day)===Number(iso.slice(8)),'请先核对本稿的项目、月份和日期。');
   if(q.previous){
    const expected=plusDay(q.previous.date);
-   check(q.project.trim()===q.previous.project&&iso===expected,
+   check(projectKey(q.project)===projectKey(q.previous.project)&&iso===expected,
     '本稿应为“'+q.previous.project+'”的 '+expected+' 日报。项目或日期不连续，请核对或解除关联后再沿用。');
   }
   return date;
@@ -310,11 +310,25 @@ const dailyReport=(()=>{
   }
   return calculate(next);
  }
+ // One reminder for the side panel and the existing output review. A
+ // copied cumulative figure cannot confirm the day's work, even if unchanged.
+ function carryReminder(q,prior){
+  const pending=[['added','新增问题','total'],['passed','通过并销项','closed'],['urgentToday','加急今日销项','urgentTotal']]
+   .filter(([key,,total])=>!present(q[key])&&(present(prior[total])||present(q[total])));
+  const trade=q.trades?.findIndex(r=>r.pending&&!present(r.count)&&!r.progress)??-1;
+  const firm=q.firms?.findIndex(f=>(f.name||f.range||f.issues.some(r=>r.label))&&
+   !present(f.total)&&!f.issues.some(r=>present(r.count))&&!f.reason&&!f.request)??-1;
+  const details=[trade>=0?'专业问题':'',firm>=0?'协调事项':''].filter(Boolean);
+  if(!pending.length&&!details.length)return;
+  const counts=pending.length?'今日尚未填入'+pending.map(([,name])=>name).join('、')+'，累计数未变不代表今日为零。':'';
+  const review=details.length?details.join('、')+'仍有条数空白，请核对上日内容是否仍适用。':'';
+  return {label:counts+review,field:pending[0]?.[0],trade,firm};
+ }
  function comparison(q){
   const prior=q.previous;
   if(!prior)return {changes:[],notes:[]};
   const date=plusDay(prior.date),changes=[],notes=[];
-  if(prior.project!==q.project.trim()||Number(q.month)!==Number(date.slice(5,7))||Number(q.day)!==Number(date.slice(8))){
+  if(projectKey(prior.project)!==projectKey(q.project)||Number(q.month)!==Number(date.slice(5,7))||Number(q.day)!==Number(date.slice(8))){
    return {changes,blocked:true,notes:['当前项目或日期与上日记录不连续，已停用跨日复算。请核对或解除关联。']};
   }
   for(const [key,delta,label] of rollFields){
@@ -326,7 +340,7 @@ const dailyReport=(()=>{
     notes.push(label+'按上日 '+prior[key]+' 加今日 '+q[delta]+' 应为 '+expected+'，请核对是否另有增减。');
    }
   }
-  return {changes,notes,blocked:false};
+  return {changes,notes,blocked:false,reminder:carryReminder(q,prior)};
  }
  function difference(q){
   const prior=q.previous;
@@ -378,7 +392,7 @@ const dailyReport=(()=>{
   let amount=0,identified=true,complete=true;
   for(const [i,r] of rows.entries()){
    const id=roomKey(r.room),row='加急明细第 '+(i+1)+' 行';
-   if(!id||/(?:^|-)(?:[-_]+|待核|待定|未知|未确认)$/.test(id)){
+   if(uncertainRoom(id)){
     notes.push(row+'缺少房号。');identified=false;
    }else if(seen.has(id)){
     notes.push(row+'与第 '+seen.get(id)+' 行是同一户，请合并核对，暂不合计条数。');complete=false;
@@ -617,8 +631,9 @@ const dailyReport=(()=>{
     }else if(+f.total!==expected)notes.push(name+' 的问题合计与明细不符，复算为 '+expected+'。');
    }
   });
-  notes.push(...comparison(q).notes);
-  return {notes,filled};
+  const {notes:changes,reminder}=comparison(q);
+  notes.push(...changes);
+  return reminder?{notes,filled,reminder}:{notes,filled};
  }
 
  const headline=/^(.+?)[｜|]\s*([0-9０-９_＿]*)月\s*([0-9０-９_＿]*)日户内整改进度汇报$/;

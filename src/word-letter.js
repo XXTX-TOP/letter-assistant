@@ -93,24 +93,25 @@ const wordLetter=(()=>{
   return out;
  }
  function metadata(m){
+  ensure(!m.repeated.size,'表头编号或函件主题重复，请在原稿中核对。');
   const d={...defaults(),version:1,level:'普通',embed:true,sync:true,to:'',blocks:[]};
   const meta=m.meta.text(),rows=m.header.rows;
-  const code=/文件编号\s*[:：]?\s*(\S+?)-(\d{4})-(\d{1,2})-(\d{1,3}|_+)(?=\s|紧急程度|$)/.exec(meta);
+  const {code,day}=wordSource.letterMeta(meta);
   const flag=/[☑☒√✔✓]\s*(加急|紧急|普通)/g,selected=Array.from(meta.matchAll(flag));
   ensure(code&&selected.length===1,'请先在原稿中核对编号及勾选的紧急程度，再套用模板。');
   d.stem=code[1];d.numberYear=code[2];d.numberMonth=code[3].padStart(2,'0');d.seq=code[4].startsWith('_')?'':code[4];
-  d.level=selected[0][1];d.date=date(meta.split('发文时间').pop());
+  d.level=selected[0][1];d.date=day;
   ensure(d.date,'无法识别发文日期，已保留原稿。');
   d.subject=stripSubject(m.label.text().replace(/\n/g,''));
   const issuer=lines(rows[0][1]?.text());
-  ensure(issuer.length>0&&issuer.length<=2&&rows.length<=2&&rows.every(row=>row.length===6),'发文表头不符合已知格式，请使用原稿编辑。');
+  ensure(issuer.length>0&&issuer.length<=2&&wordSource.letterHeader(m.header),'发文表头不符合已知格式，请使用原稿编辑。');
   d.org=issuer[0];d.branch=issuer[1]||'';d.mode=rows.length===2?'both':'one';
   d.agent=one(rows[0][3].text());d.receiver=one(rows[1]?.[3]?.text());
   ensure(!rows.some(row=>row[5].text())&&!m.header.pictures().length,'签发、签收或表头已有附加内容，请使用原稿编辑以保留。');
   const greeting=m.salute?.text().trim();
-  ensure(greeting,'缺少主送称谓，请使用原稿编辑。');
-  d.to=stripTo(greeting);d.salute=/^致\s*[:：]/.test(greeting)?'zhi':'colon';
-  ensure(!rows[1]||stripTo(rows[1][1].text())===d.to,'收文部门与主送称谓不同，请先核对原稿。');
+  ensure(greeting&&![m.salute,m.meta,m.label].some(p=>p.pictures().length),'主送称谓缺失或表头含图片，请使用原稿编辑。');
+  d.to=wordSource.recipient(greeting);d.salute=/^(?:致|主送)\s*[:：]/.test(greeting)?'zhi':'colon';
+  ensure(!rows[1]||wordSource.recipient(rows[1][1].text())===d.to,'收文部门与主送称谓不同，请先核对原稿。');
   d.footerMode=({510:'standard',799:'classic',992:'high'})[m.box.footer]||'standard';
   if(layout.profiles[m.box.template]?.mode===d.mode)d.template=m.box.template;
   return d;
@@ -187,8 +188,8 @@ const wordLetter=(()=>{
    if(!item&&block.text().trim())rows.push(...lines(marked(block)));
   }
   const end=rows.pop();
-  d.signDate=date(end||'');
-  ensure(d.signDate&&wordSource.signDate.test(end)&&(!d.branch||rows.pop()===d.branch)&&rows.pop()===d.org,
+  d.signDate=wordSource.dateLine(end||'');
+  ensure(d.signDate&&(!d.branch||rows.pop()===d.branch)&&rows.pop()===d.org,
    '落款与发文部门不同或日期不完整，请在原稿中核对后再套用。');
   d.sync=d.signDate===d.date;
   const attach=rows.findIndex(s=>/^附件\s*[:：]/.test(s));

@@ -4,19 +4,116 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const {createHash}=require('node:crypto');
-const {esc,levels}=require('./letter.js');
+const {esc,levels,picDimensions}=require('./letter.js');
+const layout=require('./layout.js');
 
 function requireValue(ok,field){
   if(!ok)throw Error('成品复核失败，请核对'+field);
+}
+
+// The header owns a different relationship table from the document body.
+// Trace both links and verify the image displayed at each position. Restrict
+// XML matching to the vocabulary/serialization of our own writer.
+function inspectNotice(files,m,draft){
+  const check=ok=>requireValue(ok,'通知页眉标识');
+  const base='http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
+  function relationships(part){
+    const xml=files.get('word/_rels/'+part+'.xml.rels')||'';
+    const refs=new Map();
+    for(const [,id,type,target] of xml.matchAll(/<Relationship Id="([^"]+)" Type="([^"]+)" Target="([^"]+)"\/>/g)){
+      check(!refs.has(id));refs.set(id,{type,target});
+    }
+    check(refs.size===(xml.match(/<Relationship /g)||[]).length);
+    return refs;
+  }
+  const expected=m.header?.notice?m.header.marks:[];
+  if(draft){
+    const logos=draft.noticeLogos,items=draft.branding?['left','right'].filter(side=>logos[side]!=='none'):[];
+    check(items.length===expected.length);
+    items.forEach((side,i)=>{
+      const item=logos[side],mark=expected[i];
+      check(mark.side===side&&(typeof item==='string'?mark.source===item:mark.source==='custom'&&mark.url===item.url));
+    });
+  }
+  const doc=files.get('word/document.xml'),refs=relationships('document');
+  // Resident notices can have body photos. Only exclude media actually
+  // referenced by those drawings from the unused-header-art check.
+  const unused=new Set([...files.keys()].filter(k=>k.startsWith('word/media/')));
+  const photos=[...doc.matchAll(/<a:blip r:embed="([^"]+)"/g)];
+  if(draft)check(photos.length===(draft.sheet?.photos?.length||0));
+  for(const [,id] of photos){
+    const link=refs.get(id);
+    check(link?.type===base+'image'&&files.has('word/'+link.target));
+    unused.delete('word/'+link.target);
+  }
+  const headers=[...refs.values()].filter(r=>r.type===base+'header');
+  const parts=[...files.keys()].filter(k=>/^word\/header\d*\.xml$/.test(k));
+  const count=expected.length?1:0;
+  check(headers.length===count&&parts.length===count&&(doc.match(/<w:headerReference\b/g)||[]).length===count);
+  if(!count){check(!files.has('word/_rels/header1.xml.rels')&&!unused.size);return}
+  const id=doc.match(/<w:sectPr><w:headerReference w:type="default" r:id="([^"]+)"\/>/)?.[1];
+  check(refs.get(id)===headers[0]&&headers[0].target==='header1.xml'&&!doc.includes('<w:titlePg'));
+  const xml=files.get('word/header1.xml')||'',links=relationships('header1'),used=new Set();
+  function image(id,ext,source){
+    const link=links.get(id);
+    check(link?.type===base+'image'&&/^media\/[\w-]+\.(png|svg)$/.test(link.target)&&link.target.endsWith('.'+ext));
+    used.add(id);
+    unused.delete('word/'+link.target);
+    const data=files.get('word/'+link.target);
+    check(data&&Buffer.from(data).equals(Buffer.from(source)));
+  }
+  const anchors=xml.match(/<wp:anchor\b[^>]*>[\s\S]*?<\/wp:anchor>/g)||[];
+  check(anchors.length===expected.length&&(xml.match(/<w:drawing>/g)||[]).length===expected.length&&
+    (xml.match(/<a:blip\b/g)||[]).length===expected.length&&!/\bhidden="(?:1|true|on)"|<w:vanish\b/.test(xml));
+  for(const [i,{side,source,url}] of expected.entries()){
+    const block=anchors[i],ids=[...block.matchAll(/<a:blip r:embed="([^"]+)"/g)];
+    const vectors=[...block.matchAll(/<asvg:svgBlip [^>]* r:embed="([^"]+)"\/>/g)];
+    check((block.match(/<wp:positionH\b/g)||[]).length===1&&
+      block.includes('<wp:positionH relativeFrom="margin"><wp:align>'+side+'</wp:align></wp:positionH>')&&
+      ids.length===1&&!block.includes('r:link=')&&vectors.length===(source==='custom'?0:1)&&
+      vectors.length===(block.match(/<asvg:svgBlip\b/g)||[]).length);
+    if(source==='custom')image(ids[0][1],'png',Buffer.from(url.split(',')[1],'base64'));
+    else{
+      check(source==='north'||source==='key');
+      const north=source==='north';
+      image(ids[0][1],'png',fs.readFileSync(path.join(__dirname,'assets',north?'record-brand.png':'record-key.png')));
+      image(vectors[0][1],'svg',require('./assets/brand-vectors.json')[north?'gold':'seal']);
+    }
+  }
+  check(links.size===used.size&&!unused.size);
+}
+
+// Check every placement, even when several drawings reuse one media part.
+// A correct PNG alone cannot prove that the photo is visible or at its intended size.
+function inspectLetterLayout(xml,d){
+  const g=layout.page(d);
+  const page='<w:pgSz w:w="'+g.w+'" w:h="'+g.h+'"/><w:pgMar w:top="'+g.t+'" w:right="'+g.r+
+    '" w:bottom="'+g.b+'" w:left="'+g.l+'" w:header="'+g.header+'" w:footer="'+g.footer+'" w:gutter="0"/>';
+  requireValue(xml.includes(page)&&['sectPr','pgSz','pgMar'].every(k=>xml.split('<w:'+k).length===2),'模板纸张和页边距');
+  const sizes=[[1027430,295910]];
+  for(const block of d.blocks)for(const pic of block.pics)
+    sizes.push(picDimensions(block,pic,g).map(v=>Math.round(v*12700)));
+  const drawings=xml.match(/<w:drawing>[\s\S]*?<\/w:drawing>/g)||[],ids=new Set();
+  requireValue(drawings.length===sizes.length&&!/<w:(?:vanish|webHidden)\b/.test(xml),'图片位置或隐藏内容');
+  for(const [i,block] of drawings.entries()){
+    const [x,y]=sizes[i],dims=' cx="'+x+'" cy="'+y+'"/>';
+    const id=block.match(/<wp:docPr id="(\d+)"/)?.[1];
+    requireValue(x>0&&y>0&&id&&!ids.has(id)&&block.startsWith('<w:drawing><wp:inline ')&&
+      block.includes('<wp:extent'+dims)&&block.includes('<a:ext'+dims)&&
+      !/\bhidden="(?:1|true|on)"|r:link=|<a:(?:srcRect|alpha\w*)\b/.test(block)&&
+      (i===0||!block.includes('<asvg:svgBlip')),'图片位置、尺寸或可见性');
+    ids.add(id);
+  }
 }
 
 // This gate consumes only the writer's own XML, never arbitrary imported XML.
 // Compare ordered paragraphs, including table cells. Run boundaries used for
 // bold or red text must not affect comparison. Independent saved-file checks
 // in scripts/verify.py use a namespace-aware parser.
-function inspect(entries,m){
+function inspect(entries,m,draft){
   const files=new Map(entries),xml=files.get('word/document.xml');
   requireValue(files.size===entries.length&&xml&&xml.endsWith('</w:document>')&&files.has('_rels/.rels'),'Word 部件');
+  if(m.project&&!m.record&&require('./project.js').noticeBrand(m.kind))inspectNotice(files,m,draft);
   if(m.project&&!m.assessment&&m.kind!=='户内整改日报')return;
   const paragraphs=xml.matchAll(/<w:p>([\s\S]*?)<\/w:p>/g);
   function expect(value,field,pictures=0){
@@ -93,6 +190,7 @@ function inspect(entries,m){
   for(const line of m.attachments)expect(line,'附件顺序');
   expect(m.sign.join('\n'),'落款和日期');
   requireValue(paragraphs.next().done&&blips.next().done,'文末多余内容');
+  inspectLetterLayout(xml,draft||m);
 }
 
 function emptyTarget(dir){

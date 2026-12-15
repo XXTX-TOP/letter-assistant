@@ -80,7 +80,7 @@ function makeWordLibrary({open,guard}){
  };
  const toggle=working=>{
   busy=working;
-  for(const control of [add,find,$('libraryOpen'),$('presetStart'),$('loadPreset')])control.disabled=working;
+  for(const control of [add,find,$('libraryOpen'),$('presetStart'),$('loadPreset'),$('startIssue'),$('fileAudit')])control.disabled=working;
   for(const b of list.querySelectorAll('button'))b.disabled=working;
   list.setAttribute('aria-busy',String(working));
  };

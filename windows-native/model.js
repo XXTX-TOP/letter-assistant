@@ -483,7 +483,7 @@ const windowsModel=(()=>{
    return value;
   }
   emit('record',row.key,row.format,String(row.bytes),field('kind',100,true),field('title',300,true),
-   field('number',140),field('project',100),field('room',80));
+   field('number',140),field('project',100),field('room',80),row.sha256,row.draftHash);
   return '';
  }
  let ledgerPlan=null;
