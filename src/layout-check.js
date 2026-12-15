@@ -107,13 +107,32 @@ const layoutCheck=(()=>{
   return {expected:expected.length,actual:observed.length,different:d>=0,
     first:d<0?null:{line:d+1,expected:short(expected[d]),actual:short(observed[d]||'')}};
  }
- function signature(pages,sign,physical){
+ const pageSpan=(start,end)=>'第 '+start+(start===end?'':' 至 '+end)+' 页';
+ function signature(pages,full,sign,physical,reference){
   if(!sign?.length)return null;
   const values=sign.map(clean).filter(Boolean),text=values.join('');
   if(!text)return null;
-  const index=pages.findIndex(p=>p.content.includes(text));
-  const split=index<0&&pages.map(p=>p.content).join('').includes(text);
-  if(index<0)return {split,page:null,drift:null};
+  // Match across boundaries before looking at individual pages. A quoted
+  // signature earlier in the body must not hide a split at the end.
+  const at=full.lastIndexOf(text);
+  const missing={split:false,page:null,drift:null};
+  if(at<0)return missing;
+  if(reference!==full&&(!reference.includes(text)||
+     (reference.indexOf(text)!==reference.lastIndexOf(text)||full.indexOf(text)!==at)))return missing;
+  const end=at+text.length,last=values[values.length-1];
+  const dated=/^\d{4}年\d{1,2}月\d{1,2}日$/.test(last);
+  let offset=0;
+  const hits=[],dates=[];
+  for(const [i,p] of pages.entries()){
+   const start=offset;
+   offset+=p.content.length;
+   if(start>=end||offset<=at||!p.content)continue;
+   hits.push(i+1);
+   if(dated&&offset>end-last.length)dates.push(i+1);
+  }
+  const index=hits[0]-1,split=hits.length>1;
+  const location={split,page:split?null:index+1,hits,dates};
+  if(split)return {...location,drift:null};
   const page=pages[index],rows=page.lines;
   // Match the last complete contiguous occurrence, never the sender in a table.
   let centers=[];
@@ -122,7 +141,7 @@ const layoutCheck=(()=>{
     centers=values.map((_,k)=>rows[i+k].x+rows[i+k].width/2);break;
    }
   }
-  return {split:false,page:index+1,centers,drift:centers.length>1?Math.max(...centers)-Math.min(...centers):null};
+  return {...location,centers,drift:centers.length>1?Math.max(...centers)-Math.min(...centers):null};
  }
  function compare(snapshot,report){
   const physical=parse(report),wanted=snapshot.pages,n=report.pageCount;
@@ -148,17 +167,42 @@ const layoutCheck=(()=>{
     expected:w?{first:w.first,last:w.last}:null,actual:a?{first:a.first,last:a.last}:null,
     difference:firstDiff(expected[j]||'',a?.content||'')});
   }
-  const sign=signature(observed,snapshot.sign,physical);
+  const sign=signature(observed,actual,snapshot.sign,physical,text);
+  const previewSign=signature(expected.map(content=>({content})),text,snapshot.sign,false,text);
+  const span=hits=>pageSpan(hits[0],hits[hits.length-1]);
+  // Missing pages and image-only pages require different explanations.
+  let tail=n;
+  while(tail&&!observed[tail-1].content&&!observed[tail-1].lines.length)tail--;
+  for(const row of results){
+   row.notes=[];
+   if(row.page>tail&&row.page<=n)row.notes.push('疑似空白尾页');
+   if(sign?.hits?.includes(row.page)){
+    if(sign.split)row.notes.push('落款跨页');
+    if(sign.split&&sign.dates.includes(row.page))row.notes.push(sign.dates.length>1?'日期跨页':'落款日期');
+    if(sign.drift>2)row.notes.push('落款偏移');
+    if(sign.page&&previewSign?.page&&sign.page!==previewSign.page)row.notes.push('落款移页');
+   }
+  }
   const countSame=n===wanted.length;
   const pagesMatch=sameText&&countSame&&results.every(row=>row.same&&!row.empty);
   if(!countSame)warnings.push('预览 '+wanted.length+' 页，成品 '+n+' 页。');
   if(!sameText)warnings.push('提取的文字或顺序有出入。请先核对标题、日期、表格顺序及稿件版本。');
   else if(!pagesMatch&&!unknown)warnings.push('文字总量和顺序相同，有内容移动到了相邻页。');
-  if(unknown&&countSame)warnings.push('存在空页或仅含图片的页面，自动核对无法确认该页内容。');
+  if(tail<n)warnings.push('成品'+pageSpan(tail+1,n)+'未提取到正文文字，可能是空白尾页、图片页或文字无法识别，请查看原页。');
+  if(unknown&&countSame&&results.slice(0,tail).some(r=>r.empty))warnings.push('存在空页或仅含图片的页面，自动核对无法确认该页内容。');
   if(results.some(r=>r.size===false))warnings.push('纸张尺寸与预览相差超过 1 磅，请核对纸型和缩放。');
   if(results.some(r=>r.footer==='unknown'))warnings.push('有页码未能在页底准确识别。');
-  if(sign?.split)warnings.push('署名和日期分散在两页，建议预留整组落款空间。');
-  if(sign?.drift>2)warnings.push('落款各行中心相差 '+sign.drift.toFixed(1)+' 磅，请检查缩进和字体。');
+  if(previewSign?.split&&!sign?.split&&sign?.page)
+   warnings.push('模拟预览落款跨'+span(previewSign.hits)+'，成品落款集中在第 '+sign.page+' 页。');
+  if(sign?.split){
+   const date=sign.dates.length?'，日期'+(sign.dates.length>1?'跨':'在')+span(sign.dates):'';
+   warnings.push('成品落款跨'+span(sign.hits)+date+'，请检查整组落款的分页。');
+  }else if(sign?.page&&previewSign?.page&&sign.page!==previewSign.page){
+   warnings.push('落款位置不同，预览第 '+previewSign.page+' 页，成品第 '+sign.page+' 页。');
+  }else if(sign&&!sign.page&&previewSign?.hits){
+   warnings.push('未能可靠定位成品落款，请对照预览'+span(previewSign.hits)+'核对署名和日期。');
+  }
+  if(sign?.drift>2)warnings.push('第 '+sign.page+' 页落款各行中心相差 '+sign.drift.toFixed(1)+' 磅，请检查缩进和字体。');
   if(substituted)warnings.push('正文有 '+substituted+' 行未检出指定的'+snapshot.font.label+'。PDF 记录了 '+Array.from(fonts).join('、')+'，请检查是否发生字体替换。');
   if(results.some(r=>r.breaks?.different))warnings.push('部分正文换行位置不同。请先核对字体和段落缩进。');
   const final=observed[n-1]?.content;
@@ -167,7 +211,7 @@ const layoutCheck=(()=>{
     final===snapshot.sign.map(clean).join('')&&(srcFromWord||results.slice(0,-1).every(r=>r.size===true))&&
     results.every(r=>r.footer!=='unknown')&&!substituted);
   return {pagesMatch,sameText,physical,countSame,results,warnings,sign,trial,fontLines,substituted,fonts:Array.from(fonts),
-   total:n,expected:wanted.length,firstPage:results.find(r=>!r.same||r.empty||r.size===false||r.breaks?.different||r.footer==='unknown'||r.font?.alternate)?.page??null};
+   total:n,expected:wanted.length,firstPage:results.find(r=>r.notes.length||!r.same||r.empty||r.size===false||r.breaks?.different||r.footer==='unknown'||r.font?.alternate)?.page??null};
  }
  return Object.freeze({clean,parse,compare});
 })();

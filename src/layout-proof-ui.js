@@ -243,8 +243,10 @@ const proofCenter=(()=>{
   }finally{drawing=false}
  }
  function details(parent,r,name){
-  const el=node('details',''),flags=[];
-  if(!r.same)flags.push('文字或分页有差异');else if(r.empty)flags.push('文字不足');
+  const el=node('details',''),flags=[...r.notes];
+  if(!r.expected)flags.push('预览无此页');
+  else if(!r.actual)flags.push('成品无此页');
+  else if(!r.same)flags.push('文字或分页有差异');else if(r.empty)flags.push('文字不足');
   if(r.size===false)flags.push('纸型');
   if(r.footer==='unknown')flags.push('页码');
   if(r.breaks?.different)flags.push('换行');
@@ -255,7 +257,7 @@ const proofCenter=(()=>{
    row.append(node('span',label),node('span',text));el.append(row);
   };
   const edge=p=>p?('首「'+(p.first||'空')+'」　末「'+(p.last||'空')+'」'):'无此页';
-  info('预览',edge(r.expected));info(name,edge(r.actual));
+  info('模拟预览',edge(r.expected));info(name,edge(r.actual));
   const d=r.difference;
   if(d)info('首处差异','本页第 '+d.at+' 字起，预览「'+(d.expected||'页末')+'」，成品「'+(d.actual||'页末')+'」。');
   const line=r.breaks?.first;
@@ -287,7 +289,7 @@ const proofCenter=(()=>{
   const {report,result:r,engine,trial,preview}=value,actual=engine==='word'||engine==='wps';
   $('proofPageInfo').textContent='预览 '+preview.pages.length+' 页';
   const title=actual?report.engine+(report.version?' '+report.version:''):engine==='pdf'?'所选 PDF':'导入报告（'+report.engine+'）';
-  const label=r.pagesMatch?'逐页文字相符':r.sameText?'分页需复核':'文字需复核';
+  const label=r.sign?.split?'落款跨页需复核':r.pagesMatch?'逐页文字相符':r.sameText?'分页需复核':'文字需复核';
   const lead=trial?'已试排 1 次，落款段前距为 6 磅。':'';
   status(lead+title+' · '+r.total+' 页 · '+label+(r.firstPage?' · 请看第 '+r.firstPage+' 页':''),
    r.warnings.length?'warn':'good');
@@ -317,7 +319,7 @@ const proofCenter=(()=>{
   $('proofSavePdf').hidden=!canSave||!value.pdf;
   $('proofSaveJson').hidden=engine==='json';
   $('proofSaves').hidden=engine==='json';
-  const help=[engine==='word'?'Word 只读核对了每页的非空白正文和落款位置。未检查字体、页眉页脚或行坐标。检查打印效果请另选已有 PDF。':r.physical?'按页核对非空白文字、纸型与可识别页码。':'外部数据只比对非空白正文和页边界，未验证文件来源、页眉、页脚和字体。'];
+  const help=[engine==='json'?'导入报告仅供比对，未验证来源，不能证明本机 Word 或 WPS 的打印效果。':engine==='word'?'Word 只读核对了每页的非空白正文和落款位置。未检查字体、页眉页脚或行坐标。检查打印效果请另选已有 PDF。':r.physical?'按页核对非空白文字、纸型与可识别页码。':'外部数据只比对非空白正文和页边界，未验证文件来源、页眉、页脚和字体。'];
   if(r.physical&&!r.fontLines)help.push('未取得可比正文的字体证据。');
   if(preview.images)help.push('请另行核对图片、表格与印章位置。');
   if(actual&&!canSave)help.push('本次结果供检查，未写入发文台账。');

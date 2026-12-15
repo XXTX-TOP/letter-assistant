@@ -132,7 +132,9 @@ assert.doesNotMatch(native,/pdfLocation\(|wordOutput|WordProof\.noindex/);
      return key==='unexpectedPDF'?{report,token,viewID:'unexpected-word-view'}:{report};
     }
     const sign=m.sign.join(''),text=layoutCheck.clean(original.text);
-    const extra=window.caseName==='trial';const pages=extra?[text.slice(0,-sign.length),sign]:[text];
+    const extra=window.caseName==='trial',date=m.sign.at(-1);
+    const pages=window.caseName==='splitDate'?[text.slice(0,-date.length),date]:
+     window.caseName==='tail'?[text,'']:extra?[text.slice(0,-sign.length),sign]:[text];
     if(extra)window.caseName='ok';
     const data={format:'letter-layout/v1',engine:'WPS',source:'local-pdf',
      inputSHA256:await sha(doc),pdfSHA256:await sha(pdf),pageCount:pages.length,includesText:true,version:'stub',
@@ -204,6 +206,12 @@ assert.doesNotMatch(native,/pdfLocation\(|wordOutput|WordProof\.noindex/);
   assert(await p.isHidden('#proofSavePdf'));
   assert.match(await run('cancel'),/已取消/);
   const original=await p.evaluate(()=>JSON.stringify(getDraft()));
+  assert.match(await run('splitDate','proofWps'),/落款跨页需复核/);
+  assert.match(await p.textContent('#proofResult'),/落款跨第 1 至 2 页，日期在第 2 页/);
+  assert(await p.isHidden('#proofSaveDoc')&&await p.isHidden('#proofTrial'));
+  assert.match(await run('tail','proofWps'),/请看第 2 页/);
+  assert.match(await p.textContent('#proofResult details[open] summary'),/疑似空白尾页/);
+  assert.equal(original,await p.evaluate(()=>JSON.stringify(getDraft())));
   assert.match(await run('trial','proofWps'),/WPS.*分页需复核/);
   assert(await p.isVisible('#proofTrial'));
   if(process.env.NOTICE_PROOF)await p.screenshot({path:path.join(process.env.NOTICE_PROOF,'proof-ui-dark-synthetic.png')});
