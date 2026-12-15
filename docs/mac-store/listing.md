@@ -39,13 +39,13 @@
 3. 新建“对外通知”。在页眉标识处选择自有图片，检查预览，再另存草稿。
 4. 从“帮助”菜单打开“隐私政策”“使用与支持”和“第三方声明”。
 
-用户自己选择文稿、导出位置或加密备份目录。商店版没有独立更新器、局域网发现、自动安装加载项或控制其他办公软件的功能。
+用户自己选择文稿、导出位置或加密备份目录。可在本机选择记住加密目录的授权，默认关闭，不保存口令。商店版没有独立更新器、局域网发现、自动安装加载项或控制其他办公软件的功能。
 
 ## 发行者需逐项确认
 
 - **名称、图标与内容权利**　核对代码、图标、模板文字和第三方库的分发授权。内置声明与素材筛查不能替代授权凭据。见[内容权利要求](https://developer.apple.com/app-store/review/guidelines/#intellectual-property)。
 - **非商业许可**　仓库继续使用[现有许可](../../LICENSE)，允许非商业插件二次开发，同时限制商业办公用途。若希望商店用户受相同限制，需核定发行主体、适用地区、联系方式及[苹果自定许可最低条款](https://www.apple.com/legal/macapps/minterms/)，在 [App Store Connect 配置许可](https://developer.apple.com/help/app-store-connect/manage-app-information/provide-a-custom-license-agreement/)。未配置的地区适用苹果标准许可。
-- **隐私**　当前版本不向开发者回传文稿或设备使用记录，无广告、跟踪或第三方分析 SDK。用户主动发邮件和选择第三方同步目录的行为另见[隐私政策](privacy.md)。结合最终代码和支持流程复核[隐私问卷](https://developer.apple.com/app-store/app-privacy-details/)。应用内清单记录了读取容器与用户选中文件时间戳的用途。
+- **隐私**　当前版本不向开发者回传文稿或设备使用记录，无广告、跟踪或第三方分析 SDK。用户主动发邮件和选择第三方同步目录的行为另见[隐私政策](privacy.md)。结合最终代码和支持流程复核[隐私问卷](https://developer.apple.com/app-store/app-privacy-details/)。应用内清单记录了读取容器与用户选中文件时间戳、保存和清除本应用目录授权偏好的用途。
 - **加密**　可选归档使用系统 CryptoKit 的 AES-GCM、HKDF、HMAC 及 CommonCrypto 的 PBKDF2。文件完整性还使用 SHA-256。应按实际构建和销售地区完成[加密出口合规判断](https://developer.apple.com/help/app-store-connect/manage-app-information/overview-of-export-compliance/)。工程没有预填豁免结论。
 - **分发地区和年龄分级**　确认可用地区、内容分级、审核联系人、支持联系方式和协议。中国大陆等地区可能有额外资料，按[苹果对各地区的提示](https://developer.apple.com/help/app-store-connect/reference/app-information/app-and-compliance-information)核对。
 - **商店截图**　使用合成资料截取真实界面。按[苹果 Mac 截图要求](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)检查大小、语言和应用版本，在签名版中复核页面与描述相符。请勿加入真实住户或未获授权的标识。

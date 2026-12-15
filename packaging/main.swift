@@ -405,6 +405,11 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         decisionHandler(action.request.url?.resolvingSymlinksInPath() == page.resolvingSymlinksInPath() ? .allow : .cancel)
     }
     func webView(_ webView:WKWebView,runOpenPanelWith parameters:WKOpenPanelParameters,initiatedByFrame frame:WKFrameInfo,completionHandler:@escaping ([URL]?)->Void) {
+        #if MAC_APP_STORE
+        guard frame.isMainFrame,webView===web,transfers.acceptsPage(webView.url) else {
+            completionHandler(nil);return
+        }
+        #endif
         let panel=NSOpenPanel()
         panel.canChooseDirectories=false
         panel.allowsMultipleSelection=parameters.allowsMultipleSelection
@@ -441,7 +446,12 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         panel.allowedContentTypes=[.pdf]
         panel.isExtensionHidden=false
         panel.beginSheetModal(for:window) { [weak self] response in
-            guard let self=self,self.pdfPanel===panel else {return}
+            guard let self=self,self.pdfPanel===panel else {
+                #if MAC_APP_STORE
+                if response == .OK {panel.url?.stopAccessingSecurityScopedResource()}
+                #endif
+                return
+            }
             self.pdfPanel=nil
             if response == .OK, let target=panel.url { self.createPDF(target) }
             else {
@@ -460,12 +470,18 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         exportingPDF=false
     }
     private func createPDF(_ target:URL) {
+        #if MAC_APP_STORE
+        let grant=StoreFileGrant(panelURL:target)
+        #endif
         guard pdfTask==nil else {return}
         let total=NativeStage("PDFExport")
         let before:String
         do {before=try NativeWriter.identity(target)}
         catch {total.end(false);finishPDF(false);NSAlert(error:error).beginSheetModal(for:window,completionHandler:nil);return}
         pdfTask=Task { @MainActor [weak self] in
+            #if MAC_APP_STORE
+            defer {withExtendedLifetime(grant) {}}
+            #endif
             guard let self else {total.end(false);return}
             do {
                 try Task.checkCancellation()
@@ -643,7 +659,12 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         }
         let panel=NSSavePanel()
         NativeSaveName(name).begin(panel,for:window) { [weak self] destination in
-            guard let self=self else{return}
+            guard let self=self else {
+                #if MAC_APP_STORE
+                destination?.stopAccessingSecurityScopedResource()
+                #endif
+                return
+            }
             guard let url=destination else {
                 completed(false)
                 self.web.evaluateJavaScript("notify('已取消保存')", completionHandler:nil);return
@@ -651,7 +672,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 #if MAC_APP_STORE
             self.pendingFileWrites+=1
             Task { @MainActor in
-                defer {self.pendingFileWrites-=1}
+                defer {url.stopAccessingSecurityScopedResource();self.pendingFileWrites-=1}
                 do {
                     let before=try NativeWriter.identity(url)
                     _=try await NativeWriter().save(url,bytes:data,expecting:before)

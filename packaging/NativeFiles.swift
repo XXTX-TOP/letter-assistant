@@ -202,7 +202,13 @@ final class NativeSaveName:NSObject,NSOpenSavePanelDelegate {
         panel.delegate=self
         // The panel's delegate is weak. Keep it alive through the final check.
         panel.beginSheetModal(for:window){ [self] result in
-            guard result == .OK,let url=panel.url,issue(url.lastPathComponent)==nil else {completion(nil);return}
+            guard result == .OK,let url=panel.url else {completion(nil);return}
+            guard issue(url.lastPathComponent)==nil else {
+                #if MAC_APP_STORE
+                url.stopAccessingSecurityScopedResource()
+                #endif
+                completion(nil);return
+            }
             completion(url)
         }
     }
@@ -213,6 +219,9 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
     private let trustedPage:URL
     private let writer=NativeWriter()
     private var active=false
+    #if MAC_APP_STORE
+    private var saveGrant:StoreFileGrant?
+    #endif
     private var proof:LayoutProof?
     private var startingProof:LayoutProof.Activity?
     #if !MAC_APP_STORE
@@ -320,6 +329,9 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
         }
     }
     private func finished(){
+        #if MAC_APP_STORE
+        saveGrant=nil
+        #endif
         expires?.cancel();expires=nil
         identifier="";name="";active=false;proof=nil;proofSize=0
     }
@@ -468,6 +480,9 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
                 guard let target=await destination(filename,window) else {
                     finished();replyHandler(["cancelled":true],nil);return
                 }
+                #if MAC_APP_STORE
+                saveGrant=StoreFileGrant(panelURL:target)
+                #endif
                 do {
                     identifier=try await writer.begin(target,count:size)
                     name=target.lastPathComponent

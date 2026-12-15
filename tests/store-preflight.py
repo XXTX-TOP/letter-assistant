@@ -32,6 +32,8 @@ with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as temp:
     reject(app,'Sandbox not enabled')
     sign(app,{k:v for k,v in base.items() if k!='com.apple.security.network.client'})
     reject(app,'Sandbox not enabled')
+    sign(app,{k:v for k,v in base.items() if k!='com.apple.security.files.bookmarks.app-scope'})
+    reject(app,'Sandbox not enabled')
     sign(app,{**base,'com.apple.security.network.server':True})
     reject(app,'Unreviewed entitlement')
     framework = app/'Contents/Frameworks'
@@ -48,4 +50,4 @@ with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as temp:
     reject(app,'Release resource mismatch')
     (app/'Contents/MacOS/LetterPeer').write_bytes(b'placeholder')
     reject(app,'Unexpected helper')
-print('Blocked ad hoc release, missing sandbox, missing WebKit client, network server access, unknown library, added font, policy drift and unexpected helper.')
+print('Blocked ad hoc release, missing sandbox, missing WebKit client, missing scoped bookmarks, network server access, unknown library, added font, policy drift and unexpected helper.')

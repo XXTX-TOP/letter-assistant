@@ -273,13 +273,25 @@ actor VaultStore {
             return bytes
         }
     }
+    #if MAC_APP_STORE
+    static func previouslyChosen(_ url:URL,expectedID:String)throws->Target {
+        guard url.isFileURL,url.lastPathComponent==directory else {throw VaultFailure.changed}
+        _=try fingerprint(url,folder:true)
+        let existing=try target(url)
+        guard existing.existing,
+              Data(SHA256.hash(data:try readMarker(existing.folder))).vaultHex==expectedID
+        else {throw VaultFailure.changed}
+        return existing
+    }
+    #endif
     private func session(_ folder:URL,marker:Data,secret:SymmetricKey,save:Bool,auto:Bool=false)throws->Access {
         guard HMAC<SHA256>.isValidAuthenticationCode(marker.suffix(32),authenticating:Data("folder/v1".utf8),using:secret) else {throw VaultFailure.password}
         let id=Data(SHA256.hash(data:marker)).vaultHex
         let dir=try fingerprint(folder,folder:true)
         guard location==nil else {throw VaultFailure.invalid}
         #if MAC_APP_STORE
-        // The panel grant and key live for this connection only.
+        // Keys live only for this connection. An optional bookmark in the
+        // native panel layer authorizes the folder, never a sign-in.
         let cloud=false,persist=false
         #else
         let cloud=FileManager.default.isUbiquitousItem(at:folder)

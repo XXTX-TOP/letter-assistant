@@ -18,17 +18,18 @@ NAME = '工作联系函助手'
 EXE = 'LetterAssistant'
 BUNDLE = 'com.xxtx.letter-assistant.store'
 VERSION = json.loads((ROOT / '.codex-plugin/plugin.json').read_text('utf-8'))['version']
-FILES = 'main MacWorkspace MacInspector NativeHelp NativeMedia NativeFiles LayoutProof VaultStore NativeVault'.split()
+FILES = 'main MacWorkspace MacInspector NativeHelp NativeMedia NativeFiles LayoutProof VaultStore NativeVault StoreFolderAccess'.split()
 SOURCES = [ROOT / 'packaging' / (s + '.swift') for s in FILES]
 RESOURCES = {'LetterAssistant.html', 'Letter.icns', 'Privacy.html', 'Support.html', 'Notices.txt',
              'PrivacyInfo.xcprivacy'}
 DISTRIBUTION = { 'com.apple.security.app-sandbox': True,
                  'com.apple.security.network.client': True,
+                 'com.apple.security.files.bookmarks.app-scope': True,
                  'com.apple.security.files.user-selected.read-write': True }
 FORBIDDEN = ('/usr/bin/osascript', 'Library/Containers/com.microsoft.Word', 'com.microsoft.Word',
              'Library/Application Support/com.xxtx.letter-assistant/Previous', 'LetterPeer',
              'update-ed25519.pub', 'gh release download', 'github.com/XXTX-TOP/letter-assistant',
-             'STORE_DOCX', 'StoreSmoke.docx', 'LETTER_NATIVE_METRICS', 'wordCount', 'WordAddin')
+             'STORE_DOCX', 'StoreSmoke.docx', '--seed-folder', '--reopen-folder', 'LETTER_NATIVE_METRICS', 'wordCount', 'WordAddin')
 
 def require(condition, message):
     if not condition:
@@ -180,7 +181,7 @@ def check(app, bundle, signed=False, team=None, build=None, local_arch=None):
         # identity. Check the actual chain and organizational unit on every slice.
         requirement = f'-R=anchor apple generic and certificate leaf[subject.OU] = "{team}"'
         run('/usr/bin/codesign','--verify','--strict','--all-architectures',requirement,app)
-    print(f'Checked {bundle} {VERSION} ({info["CFBundleVersion"]}) | macOS {sorted(arches)} | sandbox + selected files + WebKit client')
+    print(f'Checked {bundle} {VERSION} ({info["CFBundleVersion"]}) | macOS {sorted(arches)} | sandbox + selected files + app-scoped bookmarks + WebKit client')
 
 def local(work, info):
     # For a local build from the Command Line Tools. This path can never export a store installer.

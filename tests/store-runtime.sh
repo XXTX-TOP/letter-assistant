@@ -82,15 +82,12 @@ hook(main[start:finish],'''        self.createPDF(Self.smokeTarget.deletingPathE
 # still have to dispatch their ordinary WebKit callbacks to complete the test.
 start=main.index('        let panel=NSOpenPanel()',main.index('runOpenPanelWith parameters:'))
 finish=main.index('    func webView(',start)
-hook(main[start:finish],'''        guard frame.isMainFrame,webView===web,transfers.acceptsPage(webView.url) else {
-            print("STORE_FAIL untrusted picker");exit(19)
-        }
-        answerOpenPanel(completionHandler)
+hook(main[start:finish],'''        answerOpenPanel(completionHandler)
     }
 ''')
 import base64
 inputs=base64.b64encode(Path('tests/store-fixtures.json').read_bytes()).decode('ascii')
-hook('\n}\n@main','\n'+Path('tests/StoreRuntime.swift.inc').read_text()+'\n}\n@main')
+hook('\n}\n@main','\n'+Path('tests/StoreBookmark.swift.inc').read_text()+'\n'+Path('tests/StoreRuntime.swift.inc').read_text()+'\n}\n@main')
 hook('__STORE_TEST_FILES__',inputs)
 # Unexpected prompts must fail the job, never silently grant permission.
 begin = main.index('        let alert=NSAlert()',main.index('runJavaScriptConfirmPanelWithMessage'))
@@ -112,7 +109,7 @@ swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
   -framework Cocoa -framework WebKit "$base/main.swift" \
   packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/NativeHelp.swift \
   packaging/NativeMedia.swift packaging/NativeFiles.swift packaging/LayoutProof.swift \
-  packaging/VaultStore.swift packaging/NativeVault.swift -o "$app/Contents/MacOS/StoreRuntime"
+  packaging/VaultStore.swift packaging/NativeVault.swift packaging/StoreFolderAccess.swift -o "$app/Contents/MacOS/StoreRuntime"
 codesign --force --sign - --options runtime --timestamp=none --entitlements "$base/sandbox.plist" "$app"
 codesign --verify --strict --deep "$app"
 cmp "$app/Contents/Resources/LetterAssistant.html" "$source_app/Contents/Resources/LetterAssistant.html"
@@ -145,7 +142,12 @@ def launch(title,app,flags):
             print(row.decode(errors='replace')[:200],flush=True)
     ok=ok and not any(row.startswith(b'STORE_FAIL ') for row in lines)
     return lines if ok else []
+initial=launch('select-folder',app,['--seed-folder'])
+renewed=launch('reopen-folder',app,['--reopen-folder']) if initial else []
 lines=launch('editor',app,[])
+assert b'STORE_STAGE bookmark opted in without key' in initial, 'Folder selection did not complete'
+assert b'STORE_STAGE bookmark relaunch, password and forget verified' in renewed, 'No fresh-process bookmark proof'
+assert b'STORE_STAGE bookmark invalid, changed, missing and reselect verified' in renewed, 'No re-selection proof'
 if not lines:
     raise SystemExit('Sandboxed editor did not complete')
 payloads = [line.split(b' ',1)[1] for line in lines if line.startswith(b'STORE_DOCX ')]

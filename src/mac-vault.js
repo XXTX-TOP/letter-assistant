@@ -259,7 +259,7 @@ function attachVault(bridge){
  function paint(){
   if(!root)return;
   const linked=!!session.connected;
-  $('vaultState').textContent=linked?(session.cloud?'iCloud Drive':'文件夹同步')+(session.remembered?' · 自动连接':' · 本次使用'):'Mac 文件夹同步';
+  $('vaultState').textContent=linked?(session.cloud?'iCloud Drive':'文件夹同步')+(sessionOnly&&session.savedFolder?' · 已记住目录':session.remembered?' · 自动连接':' · 本次使用'):'Mac 文件夹同步';
   $('vaultMessage').textContent=status;$('vaultMessage').classList.toggle('error',attention);
   $('vaultConnect').hidden=linked||!!session.stale;
   $('vaultConnect').disabled=connecting;
@@ -278,17 +278,17 @@ function attachVault(bridge){
   if(!root){
    root=container;root.hidden=false;
    root.innerHTML=`<h3 id="vaultState"></h3>
-   <p>${sessionOnly?'留档将加密保存到你选择的文件夹。请妥善保管口令，重启后需重新选择目录并输入口令。云盘传输由系统管理。':'选择本人使用的 iCloud Drive 目录可在多台 Mac 间同步全部留档。内容加密，未留档的草稿留在本机。请妥善保管同步口令。'}</p>
+   <p>${sessionOnly?'留档加密保存到你选择的目录。可在本机记住目录，每次连接仍需输入口令。重启后点“连接加密目录”可忘记并重选。云盘传输由系统管理。':'选择本人使用的 iCloud Drive 目录可在多台 Mac 间同步全部留档。内容加密，未留档的草稿留在本机。请妥善保管同步口令。'}</p>
    <div class="packLine">
-    <button type="button" id="vaultConnect">选择同步目录…</button>
+    <button type="button" id="vaultConnect">${sessionOnly?'连接加密目录…':'选择同步目录…'}</button>
     <button type="button" id="vaultSync">立即核对</button>
-    <button type="button" id="vaultForget" class="link">${sessionOnly?'断开本次同步':'断开并忘记密钥'}</button>
+    <button type="button" id="vaultForget" class="link">${sessionOnly?'断开并忘记目录':'断开并忘记密钥'}</button>
    </div>
    <p id="vaultMessage" role="status"></p><div id="vaultDiff"></div>`;
    $('vaultConnect').onclick=()=>connect();
    $('vaultSync').onclick=()=>sync(true);
    $('vaultForget').onclick=()=>{
-    if(confirm(sessionOnly?'断开本次同步？原目录和台账均保留。':'断开本机并移除本机记住的解锁密钥？原目录和台账均保留。下次连接需要同步口令。'))disconnect();
+    if(confirm(sessionOnly?'断开连接并忘记本机保存的目录授权？原目录和台账均保留。':'断开本机并移除本机记住的解锁密钥？原目录和台账均保留。下次连接需要同步口令。'))disconnect();
    };
   }
   paint();

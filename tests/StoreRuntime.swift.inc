@@ -195,6 +195,11 @@
                 else {print("STORE_FAIL menu action",item.title);exit(5)}
             }
             do {
+                if let phase=CommandLine.arguments.first(where:{$0=="--seed-folder" || $0=="--reopen-folder"}) {
+                    stage="bookmark "+phase
+                    try await exerciseBookmark(phase)
+                    fflush(stdout);exit(0)
+                }
                 try await verify(#"""
                     await songReady;await document.fonts.ready;
                     for(let n=0;n<150 && pending;n++)await new Promise(r=>setTimeout(r,40));
