@@ -1,29 +1,64 @@
-name: Portable letter package
-on:
-  release:
-    types: [published]
-  workflow_dispatch:
-permissions:
-  contents: read
+name: Verify and transfer pinned v1.6.9 packages
+on: workflow_dispatch
+permissions: {}
 jobs:
-  offline:
+  complete:
+    if: github.repository == 'XXTX-TOP/letter-assistant' && github.ref == 'refs/heads/codex/release-delivery-169'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      TARGET: 29a3ff36337f63bb4c76051857ddbb609c26052e
+      RELEASE_ID: 482752020
+      NATIVE_RUN: 49475359090
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Download and check the release archive
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
+          ref: ${{ env.TARGET }}
+      - name: Regenerate the offline editor for an exact match
         run: |
           set -euo pipefail
-          version=$(node -p "require('./.codex-plugin/plugin.json').version")
-          [[ -z "$TAG" || "$TAG" == "v$version" ]]
-          gh release download "v$version" -p '*-Dot.zip' -p 'SHA256SUMS.txt'
-          gh release view "v$version" --json tagName,assets | python3 packaging/release_assets.py --dir . --remote
-          grep -F -- '-Dot.zip' SHA256SUMS.txt | sha256sum -c -
-      - name: Check numbering and both cloud renderers without Office
+          test "$(git rev-parse HEAD)" = "$TARGET"
+          python3 build.py --daily --contract --forms
+          cp dist/Assessment.html dist/LetterAssistant-1.6.9-Assessment.html
+      - name: Match the locally approved manifest and transfer only missing installers
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          node tests/letter.cjs
-          python3 tests/cloud.py ./*-Dot.zip
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, subprocess as sp, json, hashlib, pathlib, re
+          from pathlib import Path
+          sha=os.environ['TARGET']
+          repo='XXTX-TOP/letter-assistant'
+          def gh(*args): return sp.check_output(['gh',*args])
+          def api(url): return json.loads(gh('api','repos/'+repo+'/'+url))
+          def draft():
+              r=api('releases/'+os.environ['RELEASE_ID'])
+              assert r['draft'] and r['target_commitish']==sha and r['tag_name']=='v1.6.9'
+              return {a['name']:a for a in r['assets']}
+          assert api('actions/runs/'+os.environ['NATIVE_RUN'])['head_sha']==sha
+          manifest=draft()['SHA256SUMS.txt']
+          digest='9506c391fd36f6ca651009388adeae8f1b84ca1ea3f223792ef9f18b4eecfff2'
+          assert manifest['digest']=='sha256:'+digest
+          content=gh('api','-H','Accept: application/octet-stream','repos/'+repo+'/releases/assets/'+str(manifest['id']))
+          assert hashlib.sha256(content).hexdigest()==digest
+          sums={name:h for h,name in (line.split() for line in content.decode('ascii').splitlines())}
+          for arch in ['Assessment','arm64','x86','x64']:
+              name='LetterAssistant-1.6.9-'+('Assessment.html' if arch=='Assessment' else 'Native-Windows-'+arch+'-Setup.exe')
+              h=sums[name]
+              if name not in draft():
+                  folder='dist'
+                  if arch!='Assessment':
+                      folder='original-'+arch
+                      gh('run','download',os.environ['NATIVE_RUN'],'-R',repo,'-n','win-native-'+arch,'-D',folder)
+                  path=Path(folder)/name
+                  assert not path.is_symlink() and path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest()==h
+                  if name not in draft():
+                      gh('release','upload','v1.6.9','-R',repo,str(path))
+              assert draft()[name]['digest']=='sha256:'+h
+              print(name, h)
+          PY
