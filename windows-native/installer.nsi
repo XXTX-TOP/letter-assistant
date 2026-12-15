@@ -1,6 +1,6 @@
 Unicode true
 RequestExecutionLevel user
-ManifestSupportedOS all
+ManifestSupportedOS {8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}
 SetCompressor /SOLID lzma
 !include "MUI2.nsh"
 !include "x64.nsh"
@@ -29,7 +29,7 @@ VIAddVersionKey "FileDescription" "${PRODUCT}  ${ARCH}"
 VIAddVersionKey "FileVersion" "${RELEASE}"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "安装项目文书助手"
-!define MUI_WELCOMEPAGE_TEXT "Windows 原生版  ${ARCH}  ·  ${RELEASE}，仅安装到当前用户。$\r$\n$\r$\n预览与导出使用内置备用字体。首次启动会检查字体。$\r$\n$\r$\n用 Word 或 WPS 核对原稿时，可自备有权使用的宋体（SimSun）和仿宋_GB2312。$\r$\n$\r$\n无需另装。安装程序不下载字体，不写系统字库。卸载保留个人文稿。"
+!define MUI_WELCOMEPAGE_TEXT "Windows 10 / 11 原生版  ${ARCH}  ·  ${RELEASE}，仅安装到当前用户。$\r$\n$\r$\n预览与导出使用内置备用字体。首次启动会检查字体。$\r$\n$\r$\n用 Word 或 WPS 核对原稿时，可自备有权使用的宋体（SimSun）和仿宋_GB2312。$\r$\n$\r$\n无需另装。安装程序不下载字体，不写系统字库。卸载保留个人文稿。"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\LetterNative.exe"
@@ -39,8 +39,9 @@ VIAddVersionKey "FileVersion" "${RELEASE}"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
 Function .onInit
-  ${IfNot} ${AtLeastWin7}
-    MessageBox MB_ICONSTOP "需要 Windows 7 或更高版本。" /SD IDOK
+  ${IfNot} ${AtLeastWin10}
+    MessageBox MB_ICONSTOP "此版本需要 Windows 10 或 Windows 11。" /SD IDOK
+    SetErrorLevel 3
     Abort
   ${EndIf}
   !if "${ARCH}" == "x64"
