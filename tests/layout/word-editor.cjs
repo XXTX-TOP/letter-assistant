@@ -88,7 +88,11 @@ async function run(){
   await page.waitForFunction(()=>document.querySelector('#documentKind').textContent==='会议通知');
   assert.ok(await page.isHidden('#templatesPanel')&&await page.isHidden('#layoutPanel')&&await page.isHidden('#fontPanel'));
   assert.equal(await page.evaluate(()=>mock.writes),0);
-  await page.getByLabel('会议地点',{exact:true}).fill('东区会议室');
+  const locationField=page.getByLabel('会议地点',{exact:true});
+  await locationField.fill('');await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(()=>mock.writes),0);
+  assert.ok(await locationField.isEditable());
+  await locationField.fill('东区会议室');
   await page.waitForFunction(()=>mock.targets[2].text==='会议地点：东区会议室');
   assert.equal(await page.evaluate(()=>mock.writes),1);
   const command=name=>page.evaluate(async name=>{
@@ -130,6 +134,10 @@ async function run(){
   assert.ok(await page.isHidden('#inspectSave'));
   await command('letter_layout');
   assert.deepEqual(await page.evaluate(()=>[mock.starts,mock.stops,document.getElementById('inspectXML').textContent]),[1,1,'']);
+  await command('letter_edit');
+  await page.click('#reloadFields');
+  assert.equal(await target.inputValue(),'已过期');
+  assert.match(await page.innerText('#reloadFields'),/确认重新识别/);
   await page.evaluate(()=>{mock.set(['']);document.querySelector('#reloadFields').click()});
   await command('letter_edit');
   await page.waitForSelector('#templatesPanel:visible');
@@ -167,6 +175,7 @@ async function run(){
    document.querySelector('#reloadFields').click();
   });
   await page.waitForFunction(()=>document.getElementById('documentKind').textContent==='户内整改日报');
+  assert.equal(await page.locator('#fields .jump option').count(),10);
   const field=name=>page.locator('#fields textarea[placeholder="'+name+'"]');
   const assertReport=async data=>page.waitForFunction(d=>Object.entries(d).every(([k,v])=>mock.reportValue(k)===v),data,{timeout:4800});
   const set=async values=>{for(const [k,v] of Object.entries(values))await field(k).fill(v)};
@@ -177,6 +186,15 @@ async function run(){
   await set({'已售累计问题':'0','已售正式销项':'0','未售累计问题':'8','未售正式销项':'0','明细1累计':'9','明细1销项':'2'});
   await assertReport({'已售销项率':'—','未售销项率':'0%','明细1未销项':'7','明细1销项率':'22.22%','明细2销项率':'____'});
   assert.ok(await page.locator('#fields textarea[readonly]').count()>=11);
+  const writes=await page.evaluate(()=>{
+   mock.controls.find(c=>c.title==='整体销项率').text='0%';
+   document.querySelector('#reloadFields').click();return mock.writes;
+  });
+  const recalc=page.getByRole('button',{name:/按 Word 原数重算/});
+  await recalc.waitFor();
+  assert.equal(await page.evaluate(()=>mock.writes),writes);
+  await recalc.click();await assertReport({'整体销项率':'1%'});
+  assert.equal(await page.evaluate(()=>mock.writes),writes+1);
   await field('累计正式销项').fill('-1');
   await page.waitForTimeout(300);
   assert.equal(await page.evaluate(()=>mock.reportValue('累计正式销项')),'123');

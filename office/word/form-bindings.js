@@ -117,5 +117,8 @@ const letterFormBindings=(()=>{
   if(residentNotices.defs.has(d.kind))return residentModel(d,initial);
   return project.emptyForm(d).m;
  }
- return {builtIn,dailyKind:daily.kind,calculations,numeric,outputs,numbers,pairs};
+ const sections=[[names.project,'项目与日期'],[names.homes,'总体整改进度'],[names.soldTotal,'已售与未售房源'],
+  [work[0][0],'单位及工种'],[names.added,'今日整改及复查'],[names.unassigned,'未销项分布'],[names.urgentHomes,'加急整改'],
+  [slots.dailyFirm0[0],'需地产协调'],[names.plan,'下一步安排']];
+ return {builtIn,dailyKind:daily.kind,calculations,numeric,outputs,numbers,pairs,sections};
 })();

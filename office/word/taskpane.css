@@ -35,6 +35,8 @@ summary,a{color:var(--accent);cursor:pointer}summary{margin:9px 0}a{display:bloc
 #fields textarea:hover{border-color:var(--control)}
 #fields textarea:focus{outline:0;border-color:var(--accent);box-shadow:inset 0 -1px var(--accent)}
 #fields label{margin-top:12px}
+#fields .jump{position:sticky;top:0;z-index:1;width:100%;background:var(--bg);border-color:var(--line);color:var(--accent);min-height:32px}
+#fields textarea[aria-invalid=true]{border-color:var(--warn)}
 #fields textarea[readonly]{background:var(--soft)}
 #inspectPages{color:var(--accent);font-size:14px;font-weight:600;margin-bottom:12px}
 #inspectPanel dl{display:grid;grid-template-columns:minmax(64px,1fr) minmax(90px,2fr);gap:6px 10px;margin:5px 0 14px;font-variant-numeric:tabular-nums}
