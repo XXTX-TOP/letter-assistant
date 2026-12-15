@@ -1,5 +1,27 @@
 import Foundation
 
+// The contract-only executable provides these two OS observations from a
+// private fixture. Neither the application nor an incoming message can inject
+// a provider. Building with the test flag and no fixture is a compile error.
+#if !LA05_CONTRACT_TEST
+private enum PersonalDriveFacts {
+    static func account() throws -> () -> Bool {
+        guard let token = FileManager.default.ubiquityIdentityToken else {
+            throw PersonalSyncVault.Failure.account
+        }
+        return {
+            guard let current = FileManager.default.ubiquityIdentityToken else { return false }
+            return token.isEqual(current)
+        }
+    }
+
+    static func metadata(_ url: URL) throws -> URLResourceValues {
+        try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey,
+            .isUbiquitousItemKey, .ubiquitousItemIsSharedKey, .ubiquitousItemHasUnresolvedConflictsKey])
+    }
+}
+#endif
+
 // A single, revocable capability for a personal folder, separate from the
 // completed-output ledger. Only native code can open it. No UI, bookmarks,
 // Keychain calls, file URLs from JS or automatic connection on app launch.
@@ -75,8 +97,7 @@ actor PersonalSyncVault {
         // Don't rely on a cached resource value after an account or sharing change.
         let fresh = URL(fileURLWithPath: url.path, isDirectory: true)
         guard fresh.resolvingSymlinksInPath().path == fresh.path else { throw Failure.scope }
-        let info = try fresh.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey,
-            .isUbiquitousItemKey, .ubiquitousItemIsSharedKey, .ubiquitousItemHasUnresolvedConflictsKey])
+        let info = try PersonalDriveFacts.metadata(fresh)
         guard info.isDirectory == true, info.isSymbolicLink == false,
               info.isUbiquitousItem == true, info.ubiquitousItemIsShared == false,
               info.ubiquitousItemHasUnresolvedConflicts != true else { throw Failure.scope }
@@ -91,12 +112,8 @@ actor PersonalSyncVault {
         do {
             let target = try Self.destination(selected, mode: mode)
             let fm = FileManager.default
-            guard let token = fm.ubiquityIdentityToken else { throw Failure.account }
+            sameAccount = try PersonalDriveFacts.account()
             authorized = authorization
-            sameAccount = {
-                guard let current = FileManager.default.ubiquityIdentityToken else { return false }
-                return token.isEqual(current)
-            }
             try checkSession()
             try requirePrivateDirectory(selected)
             let existing: Bool, expected: String?

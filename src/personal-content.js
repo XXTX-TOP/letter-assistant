@@ -55,11 +55,24 @@ const personalContent=(()=>{
  }
  function codec({filing:A,templates,photoSource,inspectWord}){
   const groups=new WeakMap();
+  const allowedLetter=new Set([...Object.keys(templates.fresh('工作联系函')),'marks','typography']);
+  function checkLetter(d){
+   if(d.version!==1)return;
+   // Legacy local validation intentionally tolerates other keys. Exporting
+   // one could bypass photo consent. A draft may still contain blank fields.
+   check(Object.keys(d).every(k=>allowedLetter.has(k))&&
+    (d.embed===undefined||typeof d.embed==='boolean')&&Array.isArray(d.blocks));
+   for(const block of d.blocks){
+    check(keys(block,['kind','caption','trade','drawing','place','problem','advice','pics'])&&
+     Array.isArray(block.pics)&&block.pics.every(p=>keys(p,['url','w','h'])));
+   }
+  }
   // Do not accept a URL/byte field the editor doesn't know how to restore.
-  function sites(d){
+  function sites(d,stored=false){
    const found=[];
    function visit(picture,caption){
-    check(object(picture)&&keys(picture.url,['image'])&&Number.isInteger(picture.url.image));
+    check(object(picture)&&(stored?keys(picture.url,['asset'])&&digest(picture.url.asset):
+     keys(picture.url,['image'])&&Number.isInteger(picture.url.image)));
     found.push({picture,caption});
    }
    for(const block of d.blocks||[])for(const pic of block.pics)visit(pic,block.caption);
@@ -75,6 +88,7 @@ const personalContent=(()=>{
    const {raw,pictures}=A.snapshot(d);
    check(pictures.length<=162&&raw.length<=bodyLimit);
    const blocks=(d.blocks||[]).slice(),body=JSON.parse(raw),slots=sites(body),used=new Set(),byURL=new Map(),parts=new Map();
+   checkLetter(body);
    check(slots.length===pictures.length);
    let total=0;
    for(const slot of slots){
@@ -97,9 +111,19 @@ const personalContent=(()=>{
    const {slots,parts}=await inspect(input);
    return slots.map(s=>({id:s.key,caption:s.caption,size:parts.get(s.key).size}));
   }
-  function groupIds(blocks,encoded,previous){
+  function groupIds(blocks,encoded,previous,refill){
    const prior=new Map(),seen=new Set();
    const key=ids=>[...ids].sort().join(',');
+   function extended(old,now){
+    if(old.length>=now.length)return false;
+    const remaining=now.slice();
+    for(const id of old){
+     const at=remaining.indexOf(id);
+     if(at<0)return false;
+     remaining.splice(at,1);
+    }
+    return true;
+   }
    for(const group of previous){
     const k=key(group.photos);
     if(!prior.has(k))prior.set(k,[]);
@@ -108,11 +132,24 @@ const personalContent=(()=>{
    return blocks.map((b,i)=>{
     const photos=encoded[i].pics.map(p=>p.url.asset);
     const candidates=(prior.get(key(photos))||[]).filter(g=>!seen.has(g.id));
-    // Reordering the two pictures in a group doesn't move its caption. Reuse
-    // object identity when available; never guess among ambiguous duplicates.
+    // A preset may contain several identical blank image rows. Keep those
+    // slots stable when the editor returns a freshly deserialized copy.
     const exact=candidates.filter(g=>g.caption===encoded[i].caption);
+    const priorSlot=exact.includes(previous[i])?previous[i]:null;
     let value=groups.get(b);
-    if(!value||seen.has(value))value=(exact.length===1?exact[0]:candidates.length===1?candidates[0]:null)?.id||nonce();
+    if(!value||seen.has(value)){
+     value=(exact.length===1?exact[0]:priorSlot)?.id;
+     // A serialized editor copy has lost object identity. A previously
+     // incomplete row cannot be matched by its old set of photo hashes.
+     // Do not guess between two identical captions or a changed row count.
+     const caption=encoded[i].caption;
+     if(!value&&refill&&photos.length&&caption&&previous.length===encoded.length){
+      const matches=previous.filter(g=>g.caption===caption);
+      if(matches.length===1&&extended(matches[0].photos,photos)&&!seen.has(matches[0].id)&&
+       encoded.filter(b=>b.caption===caption).length===1)value=matches[0].id;
+     }
+     value=value||(candidates.length===1?candidates[0].id:nonce());
+    }
     groups.set(b,value);seen.add(value);return value;
    });
   }
@@ -124,9 +161,9 @@ const personalContent=(()=>{
    try{valid=await inspectWord(blob,title)}catch{}
    check(valid===true,'template','未通过 Word 模板检查。');
   }
-  async function pack({type,title,value,include=[],allowPartial=false,wholeFile=false},previous=[]){
+  async function pack({type,title,value,include=[],allowPartial=false,wholeFile=false,completeSource},previous=[]){
    const files=new Map(),assets=[];
-   let omitted=0,file,bindings=[];
+   let omitted=0,file,bindings=[],positions=0;
    if(type==='word'){
     check(wholeFile===true,'consent','Word 模板可能包含图片和文档属性，请确认同步整个文件。');
     file=value;await word(file,title);
@@ -141,6 +178,7 @@ const personalContent=(()=>{
      return {id,photos:photos.slice(),caption};
     });
     const {body,slots,parts,blocks}=await inspect(value);
+    positions=slots.length;
     check([...selected].every(h=>parts.has(h)),'selection','附图已变动，请重新选择。');
     for(const {picture,key} of slots){
      if(!selected.has(key)){
@@ -160,7 +198,7 @@ const personalContent=(()=>{
      const logo=body.noticeLogos?.[side];
      if(object(logo)&&!logo.url)body.noticeLogos[side]='none';
     }
-    const ids=groupIds(blocks,body.blocks||[],prior);
+    const ids=groupIds(blocks,body.blocks||[],prior,completeSource===true);
     bindings=(body.blocks||[]).map((block,i)=>({
      id:ids[i],caption:block.caption,photos:block.pics.map(p=>p.url.asset)
     }));
@@ -169,12 +207,18 @@ const personalContent=(()=>{
     check(size(file.size,bodyLimit),'oversize','同步稿超过个人同步上限，本机文件保留。');
    }
    const key=await A.digest(file);files.set(key,file);
-   return {files,body:{hash:key,size:file.size},assets,omitted,bindings};
+   return {files,body:{hash:key,size:file.size},assets,omitted,bindings,positions};
   }
   async function verified(ref,blob){
    check(blob instanceof Blob&&blob.size===ref.size&&await A.digest(blob)===ref.hash,
     'checksum','附件或正文未通过完整性检查，本机版本已保留。');
    return blob;
+  }
+  async function expectedPositions(meta,file){
+   // Count occurrences, including repeated images, from the authenticated
+   // parent body. No withheld digest is needed or sent to another device.
+   const {form}=await parse(await verified(meta.body,file),bodyLimit);
+   return sites(meta.type==='preset'?form.draft:form,true).length+meta.omitted;
   }
   async function decode(meta,files){
    const file=files.get(meta.body.hash);
@@ -185,6 +229,7 @@ const personalContent=(()=>{
    const {form,ids}=content,preset=meta.type==='preset',body=preset?form.draft:form;
    if(preset)check(keys(form,['format','name','options','draft'])&&form.format===templates.format&&form.name===meta.title);
    check(object(body)&&ids.length===(body.blocks?.length||0));
+   checkLetter(body);
    const refs=new Map(),used=new Set(),photos=[],assets=[];
    for(const ref of meta.assets){
     const blob=files.get(ref.hash);
@@ -216,7 +261,7 @@ const personalContent=(()=>{
    const value=templates.create(draft,form.name,form.options);
    return {value,groups:restored};
   }
-  return {attachments,pack,verified,decode};
+  return {attachments,pack,verified,decode,expectedPositions};
  }
  return {codec,digest,identifier,nonce,validate,parse,json,check,failure,wordInspector};
 })();

@@ -9,17 +9,28 @@ const personalDrive=(()=>{
   offline:'暂时无法连接，本机版本已保留。',disconnected:'本次同步已结束。',
   checksum:'同步文件未通过完整性检查。',unavailable:'个人同步暂不可用，请保留本机草稿。'
  };
- function transport(grant,{post,filing,from64}){
+ function transport(grant,{post,filing,from64,timeout=45000}){
   const {scope,lease}=grant;
   check(grant.space==='personal/v1'&&grant.authorized===true&&digest(scope)&&typeof lease==='string'&&
    /^[a-z0-9-]{16,80}$/i.test(lease),'authority',messages.authority);
   let stopped=false,transfer='';
+  const pending=new Set();
   const alive=()=>check(!stopped,'disconnected',messages.disconnected);
+  // A suspended native callback must not keep a replacement grant queued
+  // forever. A timed-out write is reconciled by its immutable digest.
+  async function send(message,limit=timeout){
+   let timer,cancel;
+   const expiry=new Promise((resolve,reject)=>{
+    cancel=()=>reject(failure('offline',messages.offline));
+    pending.add(cancel);timer=setTimeout(cancel,limit);
+   });
+   try{return await Promise.race([post(message),expiry])}
+   catch{alive();throw failure('offline',messages.offline)}
+   finally{clearTimeout(timer);pending.delete(cancel)}
+  }
   const request=async(op,fields={})=>{
    alive();
-   let value;
-   try{value=await post({...fields,op,space:'personal/v1',scope,lease})}
-   catch{throw failure('offline',messages.offline)}
+   const value=await send({...fields,op,space:'personal/v1',scope,lease});
    alive();
    if(value?.error){
     const code=Object.prototype.hasOwnProperty.call(messages,value.error)?value.error:'unavailable';
@@ -29,7 +40,7 @@ const personalDrive=(()=>{
   };
   async function abort(){
    const id=transfer;transfer='';
-   if(id)try{await post({space:'personal/v1',scope,lease,op:'cancel',id})}catch{}
+   if(id)try{await send({space:'personal/v1',scope,lease,op:'cancel',id},Math.min(3000,timeout))}catch{}
   }
   async function start(token,index,size,limit){
    check(digest(token)&&!transfer);
@@ -54,7 +65,7 @@ const personalDrive=(()=>{
     transfer='';return new Blob(parts);
    }catch(e){await abort();throw e}
   }
-  async function put(token,blob,index){
+  async function put(token,blob,index,{receipt=false}={}){
    try{
     const {id,name,chunk}=await start(token,index,blob.size,blob.size);
     if(id){
@@ -65,10 +76,20 @@ const personalDrive=(()=>{
      }
      check(await request('commit',{id})===true,'checksum',messages.checksum);
     }
-    transfer='';return name.slice(0,-4);
+    // The native store returns an empty ticket for a verified existing
+    // object. Preserve the plain token API for callers not asking for proof.
+    transfer='';
+    const key=name.slice(0,-4);
+    return receipt?{token:key,reused:id===''}:key;
    }catch(e){await abort();throw e}
   }
-  return {scope,read,put,list:(cursor,force)=>request('list',{cursor,force}),cancel(){stopped=true;void abort()}};
+  function cancel(){
+   if(stopped)return;
+   stopped=true;
+   for(const interrupt of pending)interrupt();
+   void abort();
+  }
+  return {scope,read,put,list:(cursor,force)=>request('list',{cursor,force}),cancel};
  }
 
  // Triggered by a local save, a coordinated directory change, a wake/network
