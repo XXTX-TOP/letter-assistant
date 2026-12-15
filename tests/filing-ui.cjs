@@ -199,6 +199,38 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
    const stored=await check(ticket.kind,output);
    if(output!==workForms.ticketText(stored.sheet).map(x=>x[1]).join('\n')||!output.includes(ticket.sheet.subject))throw Error('ticket copy snapshot');
   });
+  // Closing right after a copy must not lose the still-queued IndexedDB
+  // write. Rebuilding the recovery buttons must never duplicate a retry.
+  await q.evaluate(async()=>{
+   const before=(await filing.summary()).length,original=crypto.subtle.digest;
+   const draft=projectDocs.blank(workForms.ticket);
+   try{
+    crypto.subtle.digest=async()=>{throw Error('simulated digest interruption')};
+    const queued=filing.message('存档重试示例',draft)();
+    if(filing.pending!==1)throw Error('invisible queued write');
+    const closing=new Event('beforeunload',{cancelable:true});
+    window.dispatchEvent(closing);
+    if(!closing.defaultPrevented)throw Error('can close during a queued archive write');
+    await queued.catch(()=>{});await filing.flush();
+    if(filing.pending||filing.failures.size!==1)throw Error('recovery unavailable');
+   }finally{crypto.subtle.digest=original}
+   const [id]=filing.failures.keys();
+   const first=filing.retry(id),again=filing.retry(id);
+   if(first!==again||filing.pending!==1)throw Error('repeated retry');
+   await first;await filing.flush();await filing.retry(id);
+   if(filing.pending||filing.failures.size||(await filing.summary()).length!==before+1)throw Error('spurious failure after retry');
+   const blob=new Blob(['example']),name='取消.docx',entry=filing.prepare(draft,{},name,'Word');
+   window.webkit={messageHandlers:{fileStream:{postMessage:async()=>({cancelled:true})}}};
+   if(await download(blob,name,'',entry))throw Error('cancelled stream');
+   await filing.flush();
+   if(filing.pending||(await filing.summary()).length!==before+1)throw Error('cancelled stream archived');
+   const failure=new Promise(resolve=>{
+    window.webkit={messageHandlers:{saveFile:{postMessage(){resolve();throw Error('bridge disconnected')}}}};
+    download(blob,name,'',entry);
+   });
+   await failure;await filing.flush();delete window.webkit;
+   if(filing.pending||(await filing.summary()).length!==before+1)throw Error('lost callback blocked exit');
+  });
   await isolated.close();
   assert.equal(await p.evaluate(async id=>(await filing.draft(await filing.read('rows',id))).body,rows[1].id),'请协助核对进度及交付时间。');
   await p.click('#archiveEdit');
@@ -271,7 +303,10 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
   const id=(await list())[0].id;
   await p.evaluate(async id=>{
    const details={when:dispatchRules.local(),proof:'复查记录样例',actor:'经办乙'};
-   const race=await Promise.allSettled([0,1].map(()=>filing.append(id,{...details,action:'received'},1)));
+   const writes=[0,1].map(()=>filing.append(id,{...details,action:'received'},1));
+   if(filing.pending!==2)throw Error('follow-up writes invisible at exit');
+   const race=await Promise.allSettled(writes);
+   if(filing.pending)throw Error('failed follow-up blocked exit');
    if(race.filter(v=>v.status==='fulfilled').length!==1)throw Error('lost concurrent append');
    await filing.append(id,{...details,action:'inspect'},2);
    await filing.append(id,{...details,action:'failed'},3);

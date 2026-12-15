@@ -405,7 +405,7 @@ const wordSession=(()=>{
    }
    const entry=template?null:filing.prepare(null,{publicKind:active.publicKind||(active.recognized?'工作联系函':''),sheetKind:active.sheetKind},name,filled?'Word 填报件':'Word 修订稿');
    download(blob,name,id,entry);
-   if(!window.webkit?.messageHandlers?.saveFile&&!window.webkit?.messageHandlers?.fileStream){
+   if(!filing.nativeSave){
     saved(id,true);notify('已生成'+(template?'模板':filled?'填报件':'修订稿')+'，请在下载位置核对副本。');
    }
   }catch(e){waiting=null;$('saveWord').disabled=false;fail(e)}

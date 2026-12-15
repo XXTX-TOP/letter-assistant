@@ -5,7 +5,9 @@ const filing=(()=>{
  const rules=dispatchRules,{ensure,local}=rules;
  const schema=1,dbName='bfwy.outputs',stores=['rows','log','payload'];
  const uuid=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
- const waiting=new Map(),failures=new Map(),copying=new Set();
+ const waiting=new Map(),failures=new Map(),copying=new Set(),writes=new Map();
+ let followUps=0;
+ const nativeSave=()=>!!(window.webkit?.messageHandlers?.fileStream||window.webkit?.messageHandlers?.saveFile);
  let connection,sequence=0,serial=Promise.resolve(),session=null,activePDF=null;
  const supported=()=>!!(window.indexedDB&&window.crypto?.subtle);
  function db(){
@@ -200,7 +202,11 @@ const filing=(()=>{
   failures.delete(id);updateSignal();broadcast(saved);return saved;
  }
  function queue(bundle){
-  const work=serial.then(()=>persist(bundle));
+  // A refresh can recreate the retry button while the previous write is
+  // still in flight. Give both callers the same result, including errors.
+  if(writes.has(bundle.id))return writes.get(bundle.id);
+  const work=serial.then(()=>persist(bundle)).finally(()=>writes.delete(bundle.id));
+  writes.set(bundle.id,work);
   serial=work.catch(error=>{
    // Keep failed outputs accessible while this window stays open.
    failures.set(bundle.id,bundle);
@@ -210,12 +216,17 @@ const filing=(()=>{
   });
   return work;
  }
+ function retry(id){
+  if(writes.has(id))return writes.get(id);
+  const bundle=failures.get(id);
+  return bundle?queue(bundle):Promise.resolve();
+ }
  function commit(p,file,mode){
   return queue({...p,file,mode,id:uuid(),stamp:Date.now()});
  }
  function capture(file,name,request,p){
   if(!p)return request;
-  if(!window.webkit?.messageHandlers?.saveFile){
+  if(!nativeSave()){
    commit(p,file,'generated');
    return request;
   }
@@ -313,6 +324,7 @@ const filing=(()=>{
   commit({...item.p,name:name||item.p.name,diskSha},new Blob(item.parts,{type:'application/pdf'}),'saved');
  }
  async function append(id,values,expected){
+  followUps++;
   const updated=await transaction(['rows','log'],(s,next,done)=>{
    const rows=s('rows');
    next(rows.get(id),r=>{
@@ -322,7 +334,7 @@ const filing=(()=>{
     s('log').add({item:id,step:row.events,at:Date.now(),event:e});
     rows.put(row);done(row);
    });
-  },'readwrite');
+  },'readwrite').finally(()=>{followUps--});
   broadcast(updated);return updated;
  }
  async function manual(meta){
@@ -332,8 +344,9 @@ const filing=(()=>{
   return commit({meta:clean,name:'',output:'历史补录',family:uuid()},null,'manual');
  }
  return {summary,history,read,checked,digest,photoDigest,draft,prepare,reset,resume,capture,saved,message,copyMessage,beginPDF,pdfData,receivePDF,finishPDF,manual,append,
-   transaction,snapshot,unpack,url,dbName,stores,updateSignal,failures,retry:id=>queue(failures.get(id)),flush:()=>serial,
+   transaction,snapshot,unpack,url,dbName,stores,updateSignal,failures,retry,flush:()=>serial,
+   get nativeSave(){return nativeSave()},
    get printing(){return !!activePDF},
    get printChanged(){return !!activePDF&&(activePDF.version!==revision||activePDF.stamp!==projectUI.stamp)},
-   get pending(){return waiting.size+copying.size},get database(){return connection}};
+   get pending(){return waiting.size+copying.size+writes.size+followUps},get database(){return connection}};
 })();

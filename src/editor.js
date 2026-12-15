@@ -8,8 +8,14 @@ function download(blob,name,request="",archive=null){
  }
  if(window.webkit?.messageHandlers?.saveFile){
   const reader=new FileReader();
-  reader.onload=()=>window.webkit.messageHandlers.saveFile.postMessage({name,request,data:reader.result.split(',')[1]});
-  reader.onerror=()=>{if(request)wordSession.saved(request,false);notify('无法读取生成的文件，请重新导出。')};reader.readAsDataURL(blob);return;
+  const failed=()=>{if(request)wordSession.saved(request,false);notify('未能提交保存，请重新导出。')};
+  reader.onload=()=>{
+   try{window.webkit.messageHandlers.saveFile.postMessage({name,request,data:reader.result.split(',')[1]})}
+   catch(_){failed()}
+  };
+  reader.onerror=reader.onabort=failed;
+  try{reader.readAsDataURL(blob)}catch(_){failed()}
+  return;
  }
  const a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(blob);document.body.appendChild(a);a.click();a.remove();
  setTimeout(()=>URL.revokeObjectURL(a.href),60000);
@@ -251,7 +257,7 @@ $('export').onclick=async()=>{
    allowFallback=true;
   }
   const blob=await docx(m);if(snapshot!==revision||projectUI.active)return notify('内容已变动，请重新导出。');
-  download(blob,name,'',filing.prepare(getDraft(),m,name,'Word'));if(!window.webkit?.messageHandlers?.saveFile)documentCheck.record(m);remember();notify(m.seq?'已生成 Word 文件，请核对签发信息与分页。':'已生成 Word 文件，流水号留空供补填。')}
+  download(blob,name,'',filing.prepare(getDraft(),m,name,'Word'));if(!filing.nativeSave)documentCheck.record(m);remember();notify(m.seq?'已生成 Word 文件，请核对签发信息与分页。':'已生成 Word 文件，流水号留空供补填。')}
  catch(err){if(err.name==='AbortError'||err.message?.startsWith('精简嵌字'))return notify(err.message);notify('生成失败，请先保存草稿，并检查图片是否完整。');console.error(err)}finally{btn.disabled=false;btn.innerHTML=html}
 };
 window.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();$(document.body.classList.contains('reading')?'saveWord':'save').click()}});
