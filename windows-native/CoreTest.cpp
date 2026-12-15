@@ -294,6 +294,25 @@ static void testRecords(Engine& reader,const Path& root){
         row.matches(L"",L"",L"",L"9999-01-01",L"")||row.matches(L"",L"",L"",L"",L"2001-01-01")||
         records::validDate(L"2026-02-29")||!records::validDate(L"2028-02-29"))
         throw std::runtime_error("Native register filters");
+    using records::Verification;
+    if(row.verify(base,stop)!=Verification::Matched)throw std::runtime_error("Valid record rejected");
+    storage::put(dir/L"输出.docx","tamper"); // Same length as the saved file.
+    if(row.verify(base,stop)!=Verification::Changed)throw std::runtime_error("Replaced output not detected");
+    auto verifyCurrent=[&]{
+        records::Index current;current.read(base,reader,stop);
+        return current.rows.at(0).verify(base,stop);
+    };
+    if(verifyCurrent()!=Verification::OutputMismatch)throw std::runtime_error("Equal-length output damage missed");
+    storage::put(dir/L"文稿.json","[]");
+    if(verifyCurrent()!=Verification::BothMismatch)throw std::runtime_error("Both files changed");
+    storage::put(dir/L"输出.docx","sample");
+    if(verifyCurrent()!=Verification::DraftMismatch)throw std::runtime_error("Equal-length draft damage missed");
+    storage::put(dir/L"文稿.json","{}");
+    if(verifyCurrent()!=Verification::Matched)throw std::runtime_error("Restored content not recognized");
+    storage::Sha256 chunks;
+    chunks.update("a",1);chunks.update("bc",2);
+    if(chunks.finish()!="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        throw std::runtime_error("Incremental digest mismatch");
     auto changed=manifest;
     changed.replace(changed.find("\"saved\""),7,"\"pending\"");
     storage::put(dir/L"登记.json",changed);
