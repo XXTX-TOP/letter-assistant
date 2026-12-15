@@ -40,7 +40,7 @@ const dispatchHub=(()=>{
     <input id="archiveSearch" type="search" aria-label="搜索标题、编号、单位" placeholder="搜索标题、编号、单位">
     <select id="archiveKind" aria-label="文种"></select>
     <input id="archiveProject" aria-label="项目" placeholder="全部项目" list="archiveProjects"><datalist id="archiveProjects"></datalist>
-    <input id="archiveRoom" aria-label="房号" placeholder="房号">
+    <input id="archiveRoom" aria-label="房号" placeholder="房号或楼栋" title="输入完整房号如 5-704，输入 5栋 查整栋，模糊匹配请用关键词搜索">
     <select id="archiveState" aria-label="状态"></select>
     <select id="archiveBy" aria-label="时间口径"><option value="created">归档时间</option><option value="dispatch">发出时间</option></select>
     <input id="archiveFrom" type="date" aria-label="开始日期"><input id="archiveTo" type="date" aria-label="结束日期">
@@ -223,7 +223,7 @@ const dispatchHub=(()=>{
    download(blob,archivePack.fileName(r));message('已核对 SHA-256。取回副本不会增加发出记录。');
   },'','archiveOriginal'));
   if(r.draft)tools.append(control('恢复编辑',()=>restoreDraft(r),'','archiveEdit'));
-  else if(r.sha&&r.output==='Word 修订稿')tools.append(control('打开修订稿',async()=>{
+  else if(r.sha&&R.isWordCopy(r))tools.append(control(r.output==='Word 填报件'?'打开填报件':'打开修订稿',async()=>{
    const file=new File([await archive.checked(r.sha)],archivePack.fileName(r));close();await importFiles([file]);
   }));
   tools.append(control(!r.sent&&!r.withdrawn?'登记发出':'登记跟进',()=>form(r),'primary','archiveAction'));

@@ -44,7 +44,11 @@ const dispatchRules=(()=>{
  const actionLabels={dispatch:'登记发出',delivered:'送达',received:'签收',follow:'催办',reply:'已回复',
   inspect:'申请复查',failed:'复查未通过',rework:'返修中',passed:'复查通过',close:'销项',reopen:'复发',
   withdraw:'撤回',correct:'更正登记',memo:'补充记录'};
- const isRect=r=>/整改通知/.test(r.kind);
+ // A form filled in Word is a self-contained DOCX, just like a
+ // revision. Neither has a desktop draft or detached photo references.
+ const wordCopies=Object.freeze(['Word 修订稿','Word 填报件']);
+ const isWordCopy=r=>wordCopies.includes(r.output);
+ const isRect=r=>/整改(?:通知|告知书|温馨提示)/.test(r.kind);
  function actions(r){
   const keys=['memo','correct'];
   if(!r.sent)return (r.withdrawn?[]:['dispatch']).concat(keys);
@@ -155,6 +159,13 @@ const dispatchRules=(()=>{
    duplicate:r=>!!r.number&&numbers.get(r.kind)?.get(r.number)===null
   };
  }
+ // Match a whole normalized address. A trailing separator selects all
+ // rooms in one building/unit. Never let 5-704 select 15-704 or 5-7041.
+ function roomMatches(room,query){
+  if(query.endsWith('-'))return room.startsWith(query);
+  if(query.includes('-'))return room===query;
+  return room===query||room.startsWith(query+'-')||room.endsWith('-'+query);
+ }
  function list(rows,f={},now=local().slice(0,10),cache){
   const q=projectKey(f.q),p=projectKey(f.project),u=unit(f.room);
   return rows.filter(r=>{
@@ -168,7 +179,7 @@ const dispatchRules=(()=>{
    }
    if(!q&&!p&&!u)return true;
    const index=keys(r,cache);
-   if(p&&!index.project.includes(p)||u&&!index.room.includes(u))return false;
+   if(p&&!index.project.includes(p)||u&&!roomMatches(index.room,u))return false;
    if(!q)return true;
    if(!index.text)index.text=[r.title,r.number,r.project,r.kind,r.room,r.recipient,r.channel,r.issuer,r.name,r.sender,r.sha].map(projectKey);
    return index.text.some(x=>x.includes(q));
@@ -202,6 +213,6 @@ const dispatchRules=(()=>{
    return '"'+s.replace(/"/g,'""')+'"';
   }).join(',')).join('\r\n')+'\r\n';
  }
- return {str,clip,ensure,day,local,extract,identity,modes,actionLabels,isRect,actions,state,pending,overdue,event,reduce,list,stats,csv,projectKey,unit,catalog};
+ return {str,clip,ensure,day,local,extract,identity,modes,actionLabels,wordCopies,isWordCopy,isRect,actions,state,pending,overdue,event,reduce,list,stats,csv,projectKey,unit,catalog};
 })();
 if(typeof module!=='undefined')module.exports=dispatchRules;

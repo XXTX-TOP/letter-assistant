@@ -12,9 +12,9 @@ const archivePack=(()=>{
  const canonical=x=>JSON.stringify(x,(_,v)=>obj(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
  const same=(x,y)=>canonical(x)===canonical(y);
  const safeTime=t=>Number.isSafeInteger(t)&&t>=0&&t<=Date.now()+5*60000;
- const types={'Word':'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'Word 修订稿':'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'PDF':'application/pdf','文字':'text/plain;charset=utf-8','历史补录':''};
+ const wordType='application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+ const types={'Word':wordType,'PDF':'application/pdf','文字':'text/plain;charset=utf-8','历史补录':''};
+ for(const key of R.wordCopies)types[key]=wordType;
  const meta={kind:100,title:300,number:140,project:100,room:80,issuer:250,recipient:250,date:10,due:10,requirement:600,limit:250};
  const allowed=[...Object.keys(meta),'id','family','mode','stamp','created','output','name','bytes','version','events','sha','draft','photos'];
  function replay(history){
@@ -36,7 +36,7 @@ const archivePack=(()=>{
   if(r.mode==='manual')ensure(r.output==='历史补录'&&!r.name&&!r.bytes&&!r.sha&&!r.draft&&!r.photos.length,bad);
   else{
    ensure(types[r.output]&&hex.test(r.sha)&&r.bytes>0&&r.name&&(r.mode==='copied')===(r.output==='文字'),bad);
-   ensure(r.output==='Word 修订稿'?!r.draft&&!r.photos.length:hex.test(r.draft),bad);
+   ensure(R.isWordCopy(r)?!r.draft&&!r.photos.length:hex.test(r.draft),bad);
   }
   for(let j=1;j<history.length;j++){
    const entry=history[j];

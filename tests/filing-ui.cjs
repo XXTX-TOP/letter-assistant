@@ -135,6 +135,29 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
    await reject(archivePack.windows(winFiles.slice(1)),'incomplete folder');
   },rows[1].id);
   await q.click('#packBack');await q.click('#archiveClose');
+  // Templates and revisions are self-contained Word files. In older
+  // builds a single filled template prevented exporting the entire ledger.
+  await q.evaluate(async id=>{
+   const ref=await filing.read('rows',id),file=await filing.checked(ref.sha),name='示例-填报件.docx';
+   const entry=filing.prepare(null,{publicKind:'整改告知书'},name,'Word 填报件');
+   filing.capture(file,name,'',entry);await filing.flush();
+   const row=(await filing.summary()).find(r=>r.output==='Word 填报件');
+   if(!row||row.draft||row.photos.length||row.sha!==ref.sha)throw Error('filled Word registration');
+   const full=await archivePack.pack(null,'filled-docx-2026');
+   const plan=await archivePack.parse(full.file,'filled-docx-2026');
+   if(plan.preview.duplicate!==full.count)throw Error('mixed ledger backup');
+   const delta=await archivePack.manifest(row.id);
+   await filing.transaction(['rows','log'],s=>{
+    s('rows').delete(row.id);s('log').delete([row.id,0]);
+   },'readwrite');
+   const cloud=await archivePack.parse(delta.file,'',undefined,async()=>file);
+   if(cloud.preview.added!==1||(await cloud.restore()).added!==1)throw Error('filled Word sync');
+   const restored=await filing.read('rows',row.id);
+   if(!dispatchRules.isRect(restored)||!dispatchRules.isWordCopy(restored)||restored.sent||restored.sha!==ref.sha)
+    throw Error('filled Word restore');
+   if((await archivePack.parse(full.file,'filled-docx-2026')).preview.duplicate!==full.count)
+    throw Error('restored entry not idempotent');
+  },rows[1].id);
   // All clipboard paths use synthetic messages and a stubbed system clipboard.
   await q.evaluate(async()=>{
    const known=new Set((await filing.summary()).map(r=>r.id));
