@@ -49,6 +49,7 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
     if(el.value!==v)el.value=v;
     if(obj===q&&(k==='total'||k==='closed'))q.salesAuto=false;
     obj[k]=v;
+    if(obj===q&&['project','month','day'].includes(k))difference(q);
     if(path.startsWith('daily.workRates.'))workResults(q);
     if(obj===q&&outputs.some(([,a,b])=>k===a||k===b))showResults(api.calculate(q));
     changedDoc(field);
@@ -344,10 +345,16 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
    };
   });
  }
- function rolling(){
+ const rollSource=()=>[api.digits($('dailyRollYear').value.trim()),q.month.padStart(2,'0'),q.day.padStart(2,'0')].join('-');
+ function rolling(settings){
   const from=$('dailyRollYear');
-  const guessed=q.previous?api.plusDay(q.previous.date):letterTools.today();
-  from.value=guessed.slice(0,4);
+  if(settings){
+   $('dailyCarryOptions').open=settings.open;
+   $('dailyRetain').checked=settings.firms;
+   $('dailyCarryDetails').checked=settings.details;
+   if(settings.year!=null){from.value=settings.year;from.dataset.manual='1'}
+  }
+  from.oninput=()=>{from.dataset.manual='1';difference(q)};
   $('dailyContinue').onclick=()=>{
    if(!q.month||!q.day){
     notify('请先打开上日草稿，核对项目、月份和日期。');
@@ -358,8 +365,8 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   $('dailyRoll').onclick=()=>{
    try{
     const src=projectDocs.normalize(getDocument());
-    const iso=[from.value,q.month.padStart(2,'0'),q.day.padStart(2,'0')].join('-');
-    const firms=$('dailyRetain').checked,details=$('dailyCarryDetails').checked;
+    const iso=rollSource();
+    const firms=$('dailyRetain').checked&&q.firms.length>0,details=$('dailyCarryDetails').checked&&!$('dailyCarryDetailsLabel').hidden;
     const fresh=projectDocs.blank(api.kind);
     fresh.daily=api.nextDay(src.daily,iso,firms,details);
     fresh.title=api.title(fresh.daily);fresh.embed=src.embed;fresh.pageStyle=src.pageStyle;
@@ -373,14 +380,18 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   };
   $('dailyDiff').hidden=!q.previous;
   $('dailyUnlink').onclick=()=>{
-   if(!confirm('仅解除上日关联，保留当前已填写的内容。继续吗？'))return;
+   const prior=q.previous;
+   const warning=prior.project!==q.project.trim()?'项目已改变。解除后，原项目的数字和明细仍在本稿中。若需从空白开始，请取消并点“新建空白日报”。\n':'';
+   if(!confirm(warning+'解除与“'+prior.project+'” '+prior.date+' 的关联，保留本稿已填内容。继续吗？'))return;
    q.previous=null;refresh('dailyTitle');
   };
   $('dailyApply').onclick=()=>{
    const {changes}=api.comparison(q);
    if(!changes.length)return notify('暂无可复算的变更。');
    const list=changes.map(r=>r.label+'　'+(q[r.key]||'空白')+' → '+r.expected).join('\n');
-   if(!confirm('仅按上日累计加今日已填增量计算，若存在历史补录或重新开单，请取消并手填。\n'+list+'\n应用以上结果？'))return;
+   const manual=q.salesAuto&&changes.some(r=>r.key==='total'||r.key==='closed');
+   const warning=manual?'总体将切换为手填，已售和未售明细不会随之更新，请另行核对。\n':'';
+   if(!confirm(warning+'仅按上日累计加今日已填增量计算，若存在历史补录或重新开单，请取消并手填。\n'+list+'\n应用以上结果？'))return;
    for(const {key,expected} of changes){
     if(key==='total'||key==='closed')q.salesAuto=false;
     q[key]=expected;
@@ -389,13 +400,28 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   };
   difference(q);
  }
- function difference(q){
-  if(!q.previous)return;
-  const field=$('dailyDelta'),s=api.difference(q);
+ function difference(data){
+  const from=$('dailyRollYear');
+  if(!from.dataset.manual)from.value=api.carryYear(data,letterTools.today());
+  const iso=rollSource(),caption=$('dailyCarryCaption');
+  let preview='沿用范围与上日年份',blocked='';
+  if(data.month&&data.day&&data.project.trim()){
+   try{preview+='　'+iso+' → '+api.carryDate(data,iso)}
+   catch(e){preview+='　请核对项目和日期';blocked=e.message}
+  }
+  if(caption.textContent!==preview)caption.textContent=preview;
+  if(!data.previous)return;
+  const field=$('dailyDelta'),prior=data.previous;
+  const comparison=api.comparison(data);
+  const pending=[['added','新增问题'],['passed','通过并销项'],['urgentToday','加急今日销项']]
+   .filter(([key])=>!data[key]&&(key!=='urgentToday'||prior.urgentTotal||data.urgentTotal)).map(([,label])=>label);
+  const reminder=pending.length&&!blocked&&!comparison.blocked?'\n今日尚未填入'+pending.join('、')+'，累计数未变不代表今日为零。':'';
+  const s='关联项目　'+prior.project+'\n'+(blocked?prior.date+'。'+blocked:api.difference(data))+reminder;
   if(field.textContent!==s)field.textContent=s;
-  $('dailyApply').disabled=!api.comparison(q).changes.length;
+  $('dailyApply').disabled=!!blocked||!comparison.changes.length;
+  $('dailyRoll').disabled=$('dailyContinue').disabled=!!blocked||comparison.blocked===true;
  }
- function write(d){
+ function write(d,settings){
   q=d.daily||null;
   root.replaceChildren();
   if(!q)return;
@@ -403,7 +429,7 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   root.innerHTML=`<div class="dailyIdentity">${field('project','项目名称')}${field('month','汇报月','月')}${field('day','汇报日','日')}</div>
    <div class="dailyActions">${button('dailyReadLedger','从问题台账汇总')}${button('dailyToday','填入今天')}${button('dailyNext','新建空白日报')}${button('dailyContinue','沿用上日报表，只更新日期和数字')}${button('dailyFill','补齐合计')}${button('dailyCopy','复制日报','')}</div>
    <nav class="dailyActions dailyJump" aria-label="快速定位">${button('dailyGoSales','已售 / 未售')}${button('dailyGoWork','单位工种')}${button('dailyGoUnits','加急户明细')}${button('dailyGoTrades','分专业整改')}${button('dailyGoFirms','地产协调')}${button('dailyGoNext','下一步安排')}</nav>
-   <details class="dailyCarry" id="dailyCarryOptions"><summary>沿用范围与上日年份</summary>
+   <details class="dailyCarry" id="dailyCarryOptions"><summary id="dailyCarryCaption">沿用范围与上日年份</summary>
     <div class="group"><label class="field"><span>这份日报的年份（用于校验跨年和闰日）</span>
     <input id="dailyRollYear" inputmode="numeric" maxlength="4"></label>
     <label class="check"><input type="checkbox" id="dailyRetain">沿用施工单位、范围及问题类别，数量与期限留空</label>
@@ -438,7 +464,7 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
    jump.onclick=()=>{target.scrollIntoView({block:'start'});target.focus({preventScroll:true})};
   }
   firms();
-  rolling();
+  rolling(settings);
   root.oninput=()=>{$('dailyText').hidden=true};
   $('dailyEmbed').checked=d.embed;$('dailyPage').value=d.pageStyle;
   $('dailyEmbed').onchange=()=>{input('embed').checked=$('dailyEmbed').checked;changedDoc('embed')};
@@ -446,6 +472,11 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   $('dailyReadLedger').onclick=()=>openDailyLedger(getDocument,draft=>choose(api.kind,draft,true));
   $('dailyToday').onclick=()=>{
    const [,m,day]=letterTools.today().split('-');
+   const changed=q.month&&q.day&&(+q.month!==+m||+q.day!==+day);
+   const recorded=[1,2,5].some(i=>Object.keys(api.sections[i][1]).some(k=>q[k]))||q.urgentToday||q.affected||
+    q.urgentUnits||q.trades||!q.firms.length||q.firms.some(f=>Object.entries(f).some(([key,v])=>
+     key==='issues'?v.some(r=>r.label||r.count):!!v));
+   if(changed&&recorded&&!confirm('“填入今天”只改日期，会保留本稿已有的实绩、明细、协调内容和计划。若要另起次日报表，请取消并选择“沿用上日报表”。确认只改日期？'))return;
    q.month=String(+m);q.day=String(+day);refresh('dailyTitle');
   };
   $('dailyNext').onclick=()=>{
@@ -483,7 +514,12 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
  }
  function refresh(target){
   const top=document.querySelector('.editor').scrollTop;
-  write(getDocument());document.querySelector('.editor').scrollTop=top;changedDoc(target);
+  // Rebuilding fields after filling a sum or applying today's increments
+  // must not discard an explicitly chosen year or carry-over options.
+  const from=$('dailyRollYear');
+  const settings={year:from.dataset.manual?from.value:null,open:$('dailyCarryOptions').open,
+   firms:$('dailyRetain').checked,details:$('dailyCarryDetails').checked};
+  write(getDocument(),settings);document.querySelector('.editor').scrollTop=top;changedDoc(target);
  }
  function update(d){
   showResults(d.daily);difference(d.daily);updateDetails(d.daily);workResults(d.daily);
