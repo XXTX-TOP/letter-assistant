@@ -1,0 +1,146 @@
+'use strict';
+require('../hosted-only.cjs');
+// The exact packaged task pane and JS run offline, with synthetic Word host
+// objects. A passing mock is not a live Word installation or rendering test.
+const {chromium}=require('playwright-core');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
+const read=name=>fs.readFileSync(path.resolve(__dirname,'../../dist/word-site/word',name),'utf8');
+function fakeOffice(){
+ const ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+ const para=s=>'<w:p><w:pPr><w:spacing w:line="520" w:lineRule="exact"/><w:ind w:firstLine="560"/></w:pPr><w:r><w:rPr><w:rFonts w:eastAsia="仿宋_GB2312"/><w:sz w:val="28"/></w:rPr><w:t>'+s+'</w:t></w:r></w:p>';
+ const doc=s=>'<w:document xmlns:w="'+ns+'"><w:body>'+s+'<w:sectPr/></w:body></w:document>';
+ const sample=window.mock={ns,doc,para,handlers:new Map(),controls:[],targets:[],starts:0,stops:0,writes:0,visible:0};
+ const listeners=new Map();
+ const actions=sample.handlers;
+ const apis={WordApi:1.5,WordApiDesktop:1.2};
+ window.Office={
+  HostType:{Word:'Word'},PlatformType:{Mac:'Mac'},EventType:{DocumentSelectionChanged:'sel'},
+  AsyncResultStatus:{Succeeded:'succeeded'},
+  context:{platform:'Mac',requirements:{isSetSupported:(k,v)=>(apis[k]||0)>=+v},
+   document:{url:'file:///synthetic.docx',
+    addHandlerAsync(k,fn,cb){sample.starts++;listeners.set(k,fn);cb({status:'succeeded'})},
+    removeHandlerAsync(k,{handler},cb){if(listeners.get(k)===handler)listeners.delete(k);sample.stops++;cb({status:'succeeded'})}}},
+  actions:{associate:(name,run)=>actions.set(name,run)},addin:{showAsTaskpane:async()=>{sample.visible++}},
+  onReady(fn){if(fn)fn({host:'Word',platform:'Mac'});return Promise.resolve()}
+ };
+ const selection=sample.selection={
+  load(){},text:'当前段',font:{load(){},bold:false,italic:false,underline:'None',name:'仿宋_GB2312',size:14,color:'#000000'},
+  getOoxml:()=>({value:doc(para(selection.text))}),
+  pages:{load(){},items:[{index:2,height:842,width:595},{index:3,height:842,width:595}]},
+  paragraphs:{load(){},items:[{style:'正文',font:{size:14},alignment:'Justified',firstLineIndent:28,lineSpacing:26,spaceBefore:0,spaceAfter:0,leftIndent:0,rightIndent:0}]}
+ };
+ sample.move=()=>listeners.get('sel')?.();
+ sample.set=(lines)=>{
+  sample.controls=[];
+  sample.targets=lines.map(text=>{
+   const node={text,tracked:false,track(){this.tracked=true},untrack(){this.tracked=false},load(){},getRange(){return node},
+    search(v){const start=node.text.indexOf(v);return {load(){},items:start<0?[]:[{text:v,insertText(s){node.text=node.text.replace(v,s);sample.writes++}}]}},
+    getOoxml:()=>({value:doc(para(node.text))}),insertText(s){sample.writes++;node.text=s}};
+   return node;
+  });
+ };
+ sample.set(['关于召开项目例会的通知','各位同事：','会议地点：会议室','请准时到场。']);
+ const body={paragraphs:{get items(){return sample.targets},getFirstOrNullObject(){return sample.targets[0]},load(){},track(){},untrack(){}},
+  getOoxml(){return {value:doc(sample.targets.map(p=>para(p.text)).join(''))}},load(){},get text(){return sample.targets.map(p=>p.text).join('\r')}};
+ sample.fields=()=>{
+  const tag='la1-11223344-';
+  sample.controls=['主题','收文单位','收文单位','正文','结语'].map((title,i)=>({
+   id:i,tag:tag+[0,1,1,2,3][i]+'~工作联系函',cannotEdit:false,title,text:'〔'+title+'〕',
+   insertText(s){sample.writes++;this.text=s},
+   insertOoxml(s){sample.writes++;sample.placed=s;const xml=new DOMParser().parseFromString(s,'application/xml');
+    this.text=Array.from(xml.getElementsByTagNameNS(ns,'p'),p=>p.textContent).join('\r')}
+  }));
+ };
+ const ctx={document:{body,getSelection(){return selection},contentControls:{load(){},get items(){return sample.controls},
+  getByTag(tag){return {load(){},items:sample.controls.filter(c=>c.tag===tag)}}},
+  insertFileFromBase64(){sample.inserted=true;sample.fields()}},sync:async()=>{}};
+ window.Word={run:async(...args)=>args.at(-1)(ctx)};
+}
+async function run(){
+ const browser=await chromium.launch({headless:true,channel:process.argv[2]||'chrome'});
+ try{
+  const page=await browser.newPage({offline:true,viewport:{width:316,height:740}});
+  const errors=[];
+  page.setDefaultTimeout(9000);
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(/^https?:/.test(r.url()))errors.push('unexpected request')});
+  const markup=read('taskpane.html').replace(/<script\b[^>]*><\/script>/g,'').replace(/<link\b[^>]*>/g,'');
+  await page.setContent(markup);await page.addStyleTag({content:read('taskpane.css')});
+  await page.evaluate(fakeOffice);
+  for(const file of ['rules','collector','engine','inspect','editing','commands','taskpane'])await page.addScriptTag({content:read(file+'.js')});
+  const check=await page.evaluate(()=>{
+   const {doc,para}=mock;
+   const ok=xml=>letterWordPane.checkBlank('\r',doc(xml))==='';
+   const tags=['<w:tbl/>','<w:drawing/>','<w:sdt/>','<w:bookmarkStart w:name="named"/>','<w:fldChar/>','<w:commentRangeStart/>','<w:del/>',
+    '<w:hyperlink/>','<w:headerReference/>','<w:footerReference/>','<w:object/>','<w:br w:type="page"/>','<w:footnoteReference/>'];
+   const body=letterWordTemplates.bodyLayout('工作联系函','普通正文\n一、核对范围\n后面的内容');
+   const note=letterWordTemplates.bodyLayout('对外通知','一、时间\n请准时到场。');
+   const ind=v=>Array.from(new DOMParser().parseFromString(v.xml,'application/xml').getElementsByTagNameNS(mock.ns,'ind'),n=>n.getAttributeNS(mock.ns,'firstLine'));
+   const detect=t=>letterWordTemplates.originalFields(doc(para(t)+para('请查收。')),[t,'请查收。']).kind;
+   return {blank:ok('<w:p/>'+para('  ')),blocked:tags.every(n=>!ok('<w:p>'+n+'</w:p>'))&&!ok(para('已有文字')),body:ind(body),note:ind(note),
+    kinds:['关于召开五月工作会的通知','需整改告知书','关于施工的公告','关于施工的温馨提示','项目约谈纪要','员工工作日报','某项目户内整改进度汇报','非标准任意资料'].map(detect),
+    actions:Object.keys(letterRibbon).length,handlers:mock.handlers.size};
+  });
+  assert.deepEqual(check,{blank:true,blocked:true,body:['560','0','560'],note:['0','560'],
+   kinds:['会议通知','整改告知书','公告','温馨提示','约谈记录表','工作日报','户内整改日报','Word 原稿'],actions:59,handlers:59});
+  await page.waitForFunction(()=>document.querySelector('#documentKind').textContent==='会议通知');
+  assert.ok(await page.isHidden('#templatesPanel')&&await page.isHidden('#layoutPanel')&&await page.isHidden('#fontPanel'));
+  assert.equal(await page.evaluate(()=>mock.writes),0);
+  await page.getByLabel('会议地点',{exact:true}).fill('东区会议室');
+  await page.waitForFunction(()=>mock.targets[2].text==='会议地点：东区会议室');
+  assert.equal(await page.evaluate(()=>mock.writes),1);
+  const command=name=>page.evaluate(async name=>{
+   let n=0;await mock.handlers.get(name)({completed(){n++}});if(n!==1)throw Error('incomplete command '+name);
+  },name);
+  await page.evaluate(()=>mock.fields());await command('letter_edit');
+  await page.waitForFunction(()=>document.querySelector('#documentKind').textContent==='工作联系函');
+  assert.equal(await page.locator('#fields textarea').count(),4);
+  const target=page.locator('#fields textarea').nth(1);
+  await target.evaluate(el=>el.dispatchEvent(new CompositionEvent('compositionstart')));
+  await target.fill('输入中');await page.waitForTimeout(290);
+  assert.equal(await page.evaluate(()=>mock.writes),1);
+  await target.evaluate(el=>el.dispatchEvent(new CompositionEvent('compositionend')));
+  await target.fill('办公室');await page.waitForFunction(()=>mock.controls[1].text==='办公室'&&mock.controls[2].text==='办公室');
+  await page.locator('#fields textarea').nth(2).fill('  第一段\n\n一、核查\n第二段');
+  await page.waitForFunction(()=>mock.controls[3].text==='第一段\r一、核查\r第二段');
+  assert.doesNotMatch(await page.evaluate(()=>mock.placed),/<w:br/);
+  await page.evaluate(()=>{mock.controls[2].text='Word 中已修改'});
+  await target.fill('已过期');await page.waitForSelector('#fields .conflict');
+  assert.deepEqual(await page.evaluate(()=>mock.controls.slice(1,3).map(c=>c.text)),['办公室','Word 中已修改']);
+  await command('letterBold');await command('letterRed');await command('letter_indent2');await command('letter_spacing4');
+  assert.deepEqual(await page.evaluate(()=>[mock.selection.font.bold,mock.selection.font.color,mock.selection.paragraphs.items[0].firstLineIndent,
+   mock.selection.paragraphs.items[0].lineSpacing]),[true,'#C00000',28,28]);
+  await command('letter_inspect');await page.waitForSelector('#inspectSave:visible');
+  assert.match(await page.innerText('#inspectPages'),/第 2–3 页/);
+  const style=await page.evaluate(async()=>JSON.parse(await (await fetch(document.querySelector('#inspectSave').href)).text()));
+  assert.deepEqual(style,{format:'letter-body-style/1',style:{font:'仿宋_GB2312',size:14,indent:560,chars:'',line:520,rule:'exact'}});
+  await page.evaluate(()=>{mock.selection.font.size=null;mock.selection.pages.items=[{index:5,width:595,height:842}];mock.move();mock.move()});
+  await page.waitForFunction(()=>document.querySelector('#inspectPages').textContent.includes('第 5 页'));
+  assert.ok(await page.isHidden('#inspectSave'));
+  await command('letter_layout');
+  assert.deepEqual(await page.evaluate(()=>[mock.starts,mock.stops,document.getElementById('inspectXML').textContent]),[1,1,'']);
+  await page.evaluate(()=>{mock.set(['']);document.querySelector('#reloadFields').click()});
+  await command('letter_edit');
+  await page.waitForSelector('#templatesPanel:visible');
+  await page.waitForFunction(()=>!document.getElementById('insert').disabled);
+  await page.click('#insert');await page.waitForFunction(()=>mock.inserted&&document.getElementById('documentKind').textContent==='工作联系函');
+  assert.deepEqual(errors,[]);
+  console.log('Word task pane: context, blank protection, IME, linked updates, conflict, ribbon, selection and style export passed');
+  const report=await page.evaluate(async()=>{
+   const bad=[],withoutControls=[];let count=0;
+   for(const item of letterWordTemplates.catalog){
+    try{
+     const result=await letterWordTemplates.prepare(item.name);
+     if(!result.canInsert||!result.file.size||result.font)throw Error('invalid template size or font');
+     if(!result.count)withoutControls.push(item.name);
+     count++;
+    }catch(e){bad.push([item.name,e.message])}
+   }
+   return {count,bad,withoutControls};
+  });
+  console.log('Built-in templates',report.count,'without explicit fields',report.withoutControls);
+  assert.deepEqual(report.bad,[]);assert.ok(report.count>=140);
+ }finally{await browser.close()}
+}
+run().catch(e=>{console.error(e);process.exitCode=1});

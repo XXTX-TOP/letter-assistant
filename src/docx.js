@@ -177,6 +177,12 @@ function p(inner,{line=letter.body.line,indent=0,left=0,align='left',before=0,af
  return `<w:p><w:pPr>${style?'<w:pStyle w:val="'+style+'"/>':''}${keep?'<w:keepNext/>':''}${together?'<w:keepLines/>':''}${pageBefore?'<w:pageBreakBefore/>':''}${widow}${list?'<w:numPr><w:ilvl w:val="0"/><w:numId w:val="'+list.id+'"/></w:numPr>':''}${border}${tabs}${wrapRules}<w:spacing w:before="${before}" w:after="${after}" w:line="${line}" w:lineRule="${auto?'atLeast':'exact'}"/><w:ind w:left="${left}" ${hanging?'w:hanging="'+hanging+'"':'w:firstLine="'+indent+'"'}/><w:jc w:val="${align}"/>${f}</w:pPr>${inner}</w:p>`;
 }
 const textP=(s,opts={})=>p(run(s,opts.f,opts.marks),opts);
+// Both a standalone DOCX and the Word add-in use real paragraphs with
+// identical first-line, line-spacing, heading and keep-with-next rules.
+function letterParagraph(s,keep=false,marks,bodyFont=fbody){
+ const heading=isHeading(s);
+ return textP(s,{f:bodyFont,marks,indent:heading?letter.heading.firstLine:letter.body.firstLine,align:'both',keep:keep||(heading&&letter.heading.keepNext),together:heading&&letter.heading.keepLines});
+}
 function table(widths,rows,height=0,margin=60,borderless=false){
  const W=widths.reduce((n,v)=>n+v,0);
  const border=['top','left','bottom','right','insideH','insideV'].map(k=>`<w:${k} w:val="${borderless?'nil':'single'}" w:sz="4" w:space="0" w:color="000000"/>`).join('');
@@ -283,7 +289,7 @@ async function addFonts(files,links,nativeSong,m){
  files.push(['word/fontTable.xml',xml+'<w:fonts xmlns:w="'+wns+'" xmlns:r="'+rns+'">'+table.join('')+'</w:fonts>'],['word/_rels/fontTable.xml.rels',rels(rs)]);
  return usedSubset;
 }
-return async function docx(m,nativeSong=null){
+async function docx(m,nativeSong=null){
  const files=[],links=[[1,'styles','styles.xml'],[2,'footer','footer1.xml'],[3,'settings','settings.xml']];
  const titleFont=fmt.faces.name(m.typography?.title,'宋体');
  const bodyFont=fmt.faces.props(fbody,m.typography?.body),issueFont=fmt.faces.props(fissue,m.typography?.body);
@@ -333,10 +339,7 @@ return async function docx(m,nativeSong=null){
  parts.push(p(meta,{line:460,keep:true,f:ftable,tabs}));
  parts.push(table(col,m.rows.map((row,i)=>row.map((s,j)=>[s.split('\n').map((t,k)=>textP(t,{marks:m.rich?.rows[i][j][k],f:ftable,align:'center',line:340})).join('')])),813));
  parts.push(p(m.subjectLines.map((s,i)=>run(s,font(titleFont,28,'bu'),m.rich?.title[i])).join('<w:r><w:br/></w:r>'),{f:font(titleFont,28,'bu'),keep:true,together:true,before:100,after:60}),textP(m.greeting,{f:bodyFont,marks:m.rich?.greeting,keep:true,together:true}));
- const body=(s,keep=false,marks)=>{
-  const heading=isHeading(s);
-  return textP(s,{f:bodyFont,marks,indent:heading?letter.heading.firstLine:letter.body.firstLine,align:'both',keep:keep||(heading&&letter.heading.keepNext),together:heading&&letter.heading.keepLines});
- };
+ const body=(s,keep=false,marks)=>letterParagraph(s,keep,marks,bodyFont);
  m.body.forEach((s,i)=>parts.push(body(s,i===m.body.length-1&&!m.blocks.length,m.rich?.body[i])));
  for(const [index,b] of m.blocks.entries()){
   const marks=m.rich?.blocks[index];
@@ -391,5 +394,13 @@ return async function docx(m,nativeSong=null){
  if(inspect)inspect(files);
  return packageWriter?packageWriter(files):zip(files);
 }
+// Use the same ZIP encoder for the explicit font-free Office import copy.
+// Only the requested paragraphs go into a live Word field. No page
+// settings, logos, headers or ancillary parts should be copied into it.
+function projectParagraphs(model,items){
+ if(!items.length||items.some(item=>item.type!=='p'||item.list||item.noticeKey))throw Error('正文含特殊对象，不能直接替换。');
+ return projectWriter({items,geo:model.geo,typography:model.typography},{fmt,p,textP,run,font});
+}
+return Object.assign(docx,{packParts:zip,letterParagraph,projectParagraphs});
 }
 if(typeof module!=='undefined'){module.exports=makeDocx;module.exports.crc=documentCRC;module.exports.coverage=documentCoverage;module.exports.artwork=documentArtwork}

@@ -118,6 +118,37 @@ const wordSource=(()=>{
   if(lines.length!==1||lines[0].length>68)return null;
   return {code:lines[0],branding:!!all(head,'drawing').length};
  }
+ // Prefer a recognised form and table shape over a generic title suffix.
+ // This is a display hint. It never authorises converting or overwriting a draft.
+ function identify(m){
+  if(m.recognized)return '工作联系函';
+  if(m.contractType)return projectContract.kind;
+  if(m.sheetKind)return m.sheetKind;
+  if(m.meeting)return '会议纪要';
+  const top=m.body.filter(p=>p.text().trim()).slice(0,4).map(p=>p.text().replace(/\s/g,''));
+  if(top.includes('工作联系函')&&m.label&&m.salute)return '工作联系函';
+  // A red letterhead / a reference number is sometimes the first line.
+  let i=0;
+  while(i<2&&top[i+1]&&/(?:文件$|〔\d{4}〕.+号$|^(?:文件编号|编号|文号)[：:])/.test(top[i]))i++;
+  const a=(top[i]||'').replace(/[：:]+$/,'');
+  if(!a||a.length>120||/[。！？；]/.test(a))return m.publicKind||'Word 原稿';
+  if(a==='工作联系函'&&(m.label||m.meta))return '工作联系函';
+  if(rectification.isTitle(a))return a.includes('整改告知书')?rectification.advisory:rectification.kind;
+  if(dailyReport.isTitle(a)||a.endsWith('户内整改进度汇报'))return dailyReport.kind;
+  if(maintenance.isTitle(a))return maintenance.kind;
+  if(/(?:会议通知|召开.{1,60}会(?:议)?的通知)$/.test(a))return '会议通知';
+  if(/(?:人员分工|工作分工)$/.test(a))return '人员分工';
+  if(/(?:工作日报|工作日报表)$/.test(a))return '工作日报';
+  if(/约谈(?:记录表?|纪要)$/.test(a))return '约谈记录表';
+  if(/会议(?:纪要|记录表)$/.test(a))return '会议纪要';
+  if(typeof documentCatalog!=='undefined'){
+   const label=Array.from(documentCatalog.items.keys()).filter(k=>a===k||k.length>=2&&a.endsWith(k)).sort((u,v)=>v.length-u.length)[0];
+   if(label&&label.length>2)return label;
+   if(m.publicKind)return m.publicKind;
+   if(label)return label;
+  }
+  return m.publicKind||'Word 原稿';
+ }
  function labelDocument(model){
   const {content,paras,fields}=model,body=content.filter(b=>b.kind==='p'),tables=content.filter(b=>b.kind==='table');
   const table=tables[0];
@@ -187,9 +218,15 @@ const wordSource=(()=>{
   }
   Object.assign(model,{tables,body,header,meta,label,salute,recognized,meeting,publicKind,sample:wordStyle.sample(paras)});
   wordForms.detect(model);
+  model.purpose=identify(model);
  }
  async function open(file,options){
-  const pkg=await wordArchive.open(file,options),doc=pkg.doc;
+  return describe(await wordArchive.open(file,options),file);
+ }
+ // Both a DOCX reader and the Word pane supply an XML part provider. Only
+ // actual ZIP archives have the write method used by the desktop editor.
+ function describe(pkg,file=null){
+  const doc=pkg.doc;
   const root=doc.documentElement,body=child(root,'body');
   ensure(isWord(root)&&root.localName==='document'&&body,'未找到 Word 文档正文。');
   const size=body.getElementsByTagName('*').length;
@@ -343,5 +380,5 @@ const wordSource=(()=>{
    }
   },template);
  }
- return {open,save,distribute,editText,titleLevel,signDate,closing};
+ return {open,describe,identify,save,distribute,editText,titleLevel,signDate,closing};
 })();

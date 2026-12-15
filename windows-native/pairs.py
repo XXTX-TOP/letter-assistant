@@ -64,7 +64,9 @@ for turn in range(7):
                 row[k+'.'+metric] = stage[metric]
             with zipfile.ZipFile(run/(k+'.docx')) as z:
                 items = {part: hashlib.sha256(z.read(part)).hexdigest() for part in z.namelist()}
-                assert ref.setdefault(k, items) == items, (k, 'changed Word part', name, turn)
+                before = ref.setdefault(k, items)
+                changed = sorted(p for p in set(before) | set(items) if before.get(p) != items.get(p))
+                assert not changed, (k, 'changed Word part', name, turn, changed)
         print(row, flush=True)
         if turn:
             results.append(row)

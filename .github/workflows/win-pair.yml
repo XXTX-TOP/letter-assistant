@@ -6,7 +6,8 @@ on:
 permissions:
   contents: read
 env:
-  PAIR_BASE: '7de48fb8957ffb71ccc5e905f37d9055f30a14bd'
+  # Match the current print rules, header/media format and native test workload.
+  PAIR_BASE: '3498dd602b206ebad9f8ba8c871d17f6aed71f93'
 concurrency:
   group: windows-pairs-${{ github.ref }}
   cancel-in-progress: false

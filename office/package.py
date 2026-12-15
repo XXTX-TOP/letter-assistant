@@ -1,4 +1,8 @@
-"""Package only the two collector task panes, rules and deployment instructions."""
+"""Reproducible desktop add-ins and the public Word ribbon's static files."""
+if __package__:
+    from . import engine, ribbon
+else:
+    import engine, ribbon
 import argparse
 import json
 import re
@@ -10,7 +14,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 ROOT = Path(__file__).resolve().parents[1]
 OFFICE = ROOT / 'office'
 VERSION = json.loads((ROOT / '.codex-plugin/plugin.json').read_text(encoding='utf-8'))['version']
-DEFAULT = 'https://localhost:39331/word'
+DEFAULT = 'https://xxtx-top.github.io/letter-assistant/word'
 COMMON = ('taskpane.html', 'taskpane.js', 'taskpane.css', 'collector.js', 'README.md')
 
 
@@ -32,12 +36,20 @@ def endpoint(raw):
 def manifest(origin):
     src = (OFFICE / 'word/manifest.xml').read_text(encoding='utf-8')
     require(re.fullmatch(r'\d+\.\d+\.\d+', VERSION), '版本号不正确')
+    src = src.replace('%%GROUPS%%', ribbon.XML).replace('%%RESOURCES%%', ribbon.RESOURCES)
     data = src.replace('%%VERSION%%', VERSION).replace('%%ORIGIN%%', endpoint(origin)).encode('utf-8')
     xml = ET.fromstring(data)
     require(xml.findtext('{*}Permissions') == 'ReadWriteDocument' and
             xml.find('.//{*}Host').get('Name') == 'Document' and
             xml.find('.//{*}SourceLocation').get('DefaultValue') == endpoint(origin) + '/taskpane.html',
             '请检查 Word 清单权限与任务窗格地址')
+    tab = xml.find('.//{*}CustomTab')
+    require(tab is not None and len(tab.findall('{*}Group')) == len(ribbon.GROUPS) and
+            len(tab.findall('.//{*}Control')) == len(ribbon.ICONS) and
+            {n.text for n in tab.findall('.//{*}FunctionName')} == set(ribbon.COMMANDS), 'Word 功能区不完整')
+    ids = [e.get('id') for e in xml.iter() if e.get('id')]
+    require(len(ids) == len(set(ids)) and all(len(key) <= 32 for key in ids) and all(e.get('resid') in ids for e in xml.iter() if e.get('resid')),
+            'Word 按钮和资源没有一一对应')
     return data
 
 
@@ -53,8 +65,17 @@ def contents(origin):
             'word/manifest.xml': manifest(origin),
             'word/rules.js': rule_data, 'wps/rules.js': rule_data,
             'print-rules.json': (ROOT / 'src/print-rules.json').read_bytes()}
+    data['word/engine.js'] = engine.build()
+    data['word/fflate-LICENSE.txt'] = (ROOT / 'src/vendor/fflate-LICENSE.txt').read_bytes()
+    data['word/LICENSE.txt'] = data['LICENSE.txt']
+    from hashlib import sha256
+    data['word/rules.js'] += ('\nglobalThis.letterVersion="' + VERSION + '";\n').encode()
+    data['word/rules.js'] += ('globalThis.letterBuild="' + sha256(data['word/engine.js']).hexdigest()[:12] + '";\n').encode()
+    data['word/rules.js'] += ('globalThis.letterRibbon=' + json.dumps(ribbon.COMMANDS, ensure_ascii=False, separators=(',', ':')) + ';\n').encode()
+    icons = {f'icons/{k}{n}.png' for k in ribbon.ICONS for n in ribbon.SIZES} | {'icons/app32.png', 'icons/app64.png'}
+    word = ('commands.html', 'commands.js', 'editing.js', 'inspect.js', 'Fluent-LICENSE.txt', *sorted(icons))
     for host in ('word', 'wps'):
-        for name in COMMON + (('main.js', 'ribbon.xml') if host == 'wps' else ()):
+        for name in COMMON + (('main.js', 'ribbon.xml') if host == 'wps' else word):
             path = OFFICE / host / name
             require(path.resolve() == path and path.is_file(), '请核对加载项文件')
             data[host + '/' + name] = path.read_bytes()
@@ -63,7 +84,28 @@ def contents(origin):
         allowed = ['rules.js', 'collector.js', 'taskpane.js']
         if host == 'word':
             allowed.insert(0, 'https://appsforoffice.microsoft.com/lib/1/hosted/office.js')
+            allowed[-1:-1] = ['inspect.js', 'editing.js', 'commands.js']
+            require(re.findall(r'<script (?:defer )?src="([^"]+)">', data['word/commands.html'].decode()) ==
+                    [allowed[0], 'commands.js'], '请检查功能区命令脚本')
+            digest = sha256()
+            for name in sorted(data):
+                if name.startswith('word/') and name.endswith(('.css', '.js', '.html')):
+                    digest.update(sha256(data[name]).digest())
+            stamp = digest.hexdigest()[:16]
+            data['word/rules.js'] += ('globalThis.letterRevision="' + stamp + '";\n').encode()
+            data['word/version.json'] = json.dumps({'version': VERSION, 'revision': stamp}).encode()
+            for page in ('taskpane.html', 'commands.html'):
+                path = 'word/' + page
+                def revision(m):
+                    asset = data['word/' + m.group(2)]
+                    return m.group(1) + '?v=' + sha256(asset).hexdigest()[:12] + '"'
+                data[path] = re.sub(r'((?:src|href)="([a-z-]+\.(?:css|js)))"', revision, data[path].decode()).encode()
         require(scripts == allowed, '请检查任务窗格脚本列表')
+    for e in ET.fromstring(data['word/manifest.xml']).iter():
+        url = e.get('DefaultValue', '')
+        if url.startswith(endpoint(origin) + '/'):
+            name = url[len(endpoint(origin)) + 1:].split('?')[0]
+            require('word/' + name in data, '找不到 Word 资源 ' + name)
     require(ET.fromstring(data['wps/ribbon.xml']).tag.endswith('customUI'), 'WPS 菜单无效')
     return data
 
@@ -77,11 +119,33 @@ def verify(path, origin):
     print(f'Layout Lab {VERSION} verified {len(data)} files. Word root {endpoint(origin)}')
 
 
+def site(target, data):
+    # Deploy only explicit Word assets. Reject reused directories to prevent
+    # a stale package, private fixture or a symlink from joining the website.
+    target.mkdir(parents=True, exist_ok=True)
+    require(not target.is_symlink() and not any(target.iterdir()), '网站发布目录必须是空目录')
+    for name, body in data.items():
+        if name.startswith('word/') and not name.endswith('.md'):
+            file = target / name
+            file.parent.mkdir(exist_ok=True, parents=True)
+            file.write_bytes(body)
+    (target / '.nojekyll').write_bytes(b'')
+    print('Word site', VERSION, 'prepared in', target)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--origin', default=DEFAULT, help='Word 任务窗格实际部署的 HTTPS 目录')
     parser.add_argument('--verify', action='store_true')
+    parser.add_argument('--site', type=Path)
+    parser.add_argument('--word-manifest', type=Path)
     args = parser.parse_args()
+    if args.word_manifest:
+        args.word_manifest.write_bytes(manifest(args.origin))
+        return
+    if args.site:
+        site(args.site, contents(args.origin))
+        return
     directory = ROOT / 'dist'
     target = directory / f'LetterAssistant-{VERSION}-LayoutLab.zip'
     if not args.verify:

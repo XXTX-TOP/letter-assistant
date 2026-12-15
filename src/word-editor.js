@@ -42,7 +42,7 @@ const wordSession=(()=>{
  function facts(m){
   const b=m.box,mm=v=>Number(layout.units.mm(v).toFixed(1));
   const profile=({spring:'单行表头 · 经典页脚',august:'双行表头 · 高位页脚',november:'双行表头 · 标准页脚'})[b.template];
-  const label=m.contractType?projectContract.types[m.contractType].name+'合同':m.sheetKind?m.sheetKind:m.meeting?'会议记录表':m.publicKind|| (m.recognized?profile||'工作联系函':'Word 原稿');
+  const label=m.contractType?projectContract.types[m.contractType].name+'合同':m.sheetKind?m.sheetKind:m.meeting?'会议记录表':m.recognized?profile||'工作联系函':m.purpose||m.publicKind||'Word 原稿';
   $('sourceFacts').textContent=label+' · '+m.tables.length+' 张表 · '+m.media.length+' 幅图';
   $('wordFacts').textContent=mm(b.w)+' × '+mm(b.h)+' mm，页边距（上、右、下、左）'+[b.t,b.r,b.b,b.l].map(mm).join(' / ')+' mm。';
  }
@@ -213,7 +213,15 @@ const wordSession=(()=>{
   const f=e.target.files[0];e.target.value='';if(!f||!guard())return;
   busy=true;
   try{
-   const ref=await wordSource.open(f);
+   let ref;
+   if(/\.json$/i.test(f.name)){
+    ensure(f.size<=4096,'样式文件过大，请选用 Word「选区参数」导出的样式。');
+    let data;
+    try{data=JSON.parse(await f.text())}catch(_){ensure(false,'样式参数不是有效的 JSON 文件。')}
+    const sample=data?.format==='letter-body-style/1'&&wordReview.styleSample(data.style);
+    ensure(sample,'请选用 Word「选区参数」导出的正文样式。');
+    ref={sample:{style:sample.style,count:1}};
+   }else ref=await wordSource.open(f);
    ensure(wordReview.compatible(ref.sample?.style),'没有提取到可用的正文样式。请选用含普通正文、字号和明确字体的样稿。');
    sample=ref.sample;
    $('sampleStyle').textContent='样稿 · '+f.name+'（'+sample.count+' 段）';

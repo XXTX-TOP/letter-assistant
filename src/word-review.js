@@ -9,6 +9,13 @@ const wordReview=(()=>{
    Number.isInteger(s.indent)&&s.indent>=0&&s.indent<=2880&&
    (s.chars===''||/^\d{1,4}$/.test(s.chars)&&+s.chars<=600));
  }
+ // Portable styles are data only. Never import markup, file paths, document
+ // content, script or arbitrary keys from a Word inspector export.
+ function styleSample(value){
+  if(!compatible(value))return null;
+  const {font,size,line,rule,indent,chars}=value;
+  return {format:'letter-body-style/1',style:{font,size,line,rule,indent,chars}};
+ }
  function mismatch(a,b){
   const indent=s=>s.chars!==''?+s.chars:s.size?Math.round(s.indent*5/s.size):s.indent;
   return a.font!==b.font||a.size!==b.size||b.line&&(a.line!==b.line||a.rule!==b.rule)||indent(a)!==indent(b);
@@ -65,5 +72,5 @@ const wordReview=(()=>{
   }
   return {punct,format,notes,body:body.length};
  }
- return {standard,compatible,inspect,punctuation};
+ return {standard,compatible,styleSample,inspect,punctuation};
 })();
