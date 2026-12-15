@@ -269,7 +269,7 @@
                             '请在平面图上标注需维修的点位，并于6月19日前反馈维修安排。'].join('\n'),
                       closing:'感谢贵单位的支持与配合。'
                     }))$(key).value=value;
-                    changed('body');remember();await new Promise(resolve=>requestAnimationFrame(resolve));
+                    changed();remember();await new Promise(resolve=>requestAnimationFrame(resolve));
                     $('layoutProofButton').click();
                     const visible=id=>!!$(id)?.getClientRects().length;
                     const options=[...document.querySelectorAll('#layoutLab .proofControls button')]
@@ -280,24 +280,43 @@
                     return valid && !visible('proofPdf') && $('entry').checkValidity();
                     """#)
                 stage="letter snapshot"
-                try await verify(#"""
+                // A resize, font check and preview may cross multiple WebKit
+                // frames. Look up the live sheet after reflow and use the
+                // editor's own controls to fit the full letter in view.
+                let readyForCapture = try await passes(#"""
                     document.activeElement?.blur();
+                    $('dismissNews')?.click();
                     await document.fonts.ready;
-                    for(let n=0;n<110 && (pending||!$('flash').hidden);n++)await new Promise(r=>setTimeout(r,50));
-                    const desk=$('desk'),paper=$('sheets').querySelector('.paper');
-                    $('fit').click();
-                    for(let n=0;n<5 && paper.getBoundingClientRect().height>desk.clientHeight-24 &&
-                        parseInt($('zoom').textContent)>65;n++)$('less').click();
+                    const desk=$('desk'),sheets=$('sheets');
+                    const frame=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+                    for(let n=0;n<120 && (pending||!$('flash').hidden);n++)await new Promise(r=>setTimeout(r,50));
+                    $('fit').click();await frame();
+                    for(let n=0;n<10;n++){
+                      const paper=sheets.querySelector('.paper');
+                      if(!paper||paper.getBoundingClientRect().height<=desk.clientHeight-24||
+                         parseInt($('zoom').textContent)<=45)break;
+                      $('less').click();await frame();
+                    }
                     desk.scrollTop=0;$('body').scrollTop=0;
                     const editor=document.querySelector('.editor');if(editor)editor.scrollTop=0;
-                    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-                    const sign=paper.querySelector('.sign');
-                    return !pending && !document.querySelector('dialog[open]') && $('flash').hidden &&
-                      !letterGuide.active && !$('officeNews')?.getClientRects().length &&
-                      $('sheets').querySelectorAll('.paper').length===1 &&
-                      !paper.querySelector('.headrule img') && paper.textContent.includes('LH/GC-2026-06-016') &&
-                      paper.textContent.includes($('subject').value) && sign?.getBoundingClientRect().bottom<=desk.getBoundingClientRect().bottom;
+                    await frame();
+                    const paper=sheets.querySelector('.paper'),sign=paper?.querySelector('.sign');
+                    const checks={
+                      ready:!pending,dialog:!document.querySelector('dialog[open]'),flash:$('flash').hidden,
+                      guide:!letterGuide.active,news:!$('officeNews')?.getClientRects().length,
+                      pages:sheets.querySelectorAll('.paper').length===1,logo:!paper?.querySelector('.headrule img'),
+                      code:paper?.textContent.includes('LH/GC-2026-06-016'),
+                      title:paper?.textContent.includes($('subject').value),
+                      signature:!!sign&&sign.getBoundingClientRect().bottom<=desk.getBoundingClientRect().bottom
+                    };
+                    const issues=Object.keys(checks).filter(k=>!checks[k]);
+                    if(issues.length)throw Error('preview '+issues.join(',')+' '+[
+                      innerWidth,innerHeight,desk.clientHeight,parseInt($('zoom').textContent),
+                      sheets.querySelectorAll('.paper').length,Math.round(sign?.getBoundingClientRect().bottom||0),
+                      Math.round(desk.getBoundingClientRect().bottom)].join('/'));
+                    return true;
                     """#)
+                require(readyForCapture,stage)
                 let png=try await captureWorkspace()
                 stage="Word export"
                 for _ in 0..<80 {

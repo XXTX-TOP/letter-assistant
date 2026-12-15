@@ -38,7 +38,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: platform-${{ github.ref }}-${{ github.event.release.tag_name || inputs.tag || '' }}
+  # A new Store candidate must not cancel an older archive verification
+  # that's waiting for a Mac runner. Deduplicate retries of the same build.
+  group: platform-${{ github.ref }}-${{ github.event.release.tag_name || inputs.tag || (github.event_name == 'workflow_dispatch' && inputs.store != 'off' && github.sha) || '' }}
   cancel-in-progress: true
 jobs:
   store-editor:

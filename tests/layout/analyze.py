@@ -3,6 +3,7 @@
 import argparse
 from collections import Counter, defaultdict
 from hashlib import sha256
+from itertools import zip_longest
 import json
 import os
 from pathlib import Path
@@ -401,7 +402,10 @@ def draft_diagnostic(db, row, sample, preview):
         return dict(result, reason="正文定位记录与预览不符")
     preview_first = next(n for n, letters in enumerate(text, 1) if letters)
     pdf_first = next(n for n, letters in enumerate(actual, 1) if letters)
-    different = [i+1 for i in range(max(len(text), len(actual))) if text[i:i+1] != actual[i:i+1]]
+    # A trailing page with only a closing, signature or attachment changes
+    # the page count and tail diagnostics, but contains no body text.
+    pairs = zip_longest(text, actual, fillvalue="")
+    different = [n for n, (left, right) in enumerate(pairs, 1) if left != right]
     return dict(result, comparable=True, differentBodyPages=different,
                 firstBodyDifferencePage=different[0] if different else None,
                 previewFirstBodyPage=preview_first, pdfFirstBodyPage=pdf_first, bodyStartsLater=pdf_first > preview_first,

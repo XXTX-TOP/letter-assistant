@@ -48,7 +48,15 @@ def main():
     assert stats["signatureOnlyLastPage"] == stats["comparable"] == 1
     assert item["preview"]["pdfFirstBodyPage"] == 2 and not stats["incomparableReasons"]
 
+    assert item["preview"]["pageCountEqual"] is False
     assert item["preview"]["differentBodyPages"] == [1, 2]
+    # The body now stays on page 1. Pages 2–4 have no body text and
+    # must still be counted by pagination, closing and signature checks.
+    db.execute("UPDATE characters SET page=1 WHERE body_offset IS NOT NULL")
+    aligned = lab.draft_diagnostic(db, item, sample, previews["a"])
+    assert aligned["differentBodyPages"] == [] and aligned["firstBodyDifferencePage"] is None
+    assert aligned["pageCountEqual"] is False and aligned["datePageEqual"] is False
+    db.execute("UPDATE characters SET page=2 WHERE body_offset IS NOT NULL")
     assert measured["pageEvidence"][0]["visiblePt"] == [595, 842]
     assert measured["pageEvidence"][0]["textSha256"] != measured["pageEvidence"][1]["textSha256"]
 
