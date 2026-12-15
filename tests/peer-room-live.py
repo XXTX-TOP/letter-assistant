@@ -229,7 +229,7 @@ def exercise_direct(stack, work, overlay):
                 if i != j:
                     ip("-n", ns, "route", "add", f"100.73.0.{j}/32", "via", f"192.168.74.{j}",
                        "dev", "lan0", "src", f"100.73.0.{i}")
-    seed = dict(version=1, subject="演示", body="仅供合成测试", to="测试组")
+    seed = dict(version=1, subject="演示", body="仅供合成测试", to="测试组", date="2026-01-02")
     host = Desktop(stack, work, clients[0], "Host"+suffix, seed, overlay=overlay)
     guest = Desktop(stack, work, clients[1], "Guest"+suffix, overlay=overlay)
     denied = Desktop(stack, work, clients[2], "Denied"+suffix, overlay=overlay)
