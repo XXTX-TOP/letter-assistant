@@ -4,7 +4,7 @@ const dailyLedger=(()=>{
  const node=typeof module!=='undefined'&&module.exports;
  const report=node?require('./daily.js'):dailyReport;
  const marks=node?require('./marks.js'):textMarks;
- const {roomKey,pastedRows}=node?require('./letter.js'):letterTools;
+ const {roomKey,pastedRows,projectKey,uncertainRoom}=node?require('./letter.js'):letterTools;
  const headings=['问题编号','房号','销售状态','是否加急','施工单位','工种','销项状态'];
  const limit=4000000;
  // Self-contained for the offline worker. Code is fixed at build time; the
@@ -13,7 +13,7 @@ const dailyLedger=(()=>{
   function need(ok,why){if(!ok)throw Error(why)}
   need(typeof raw==='string'&&raw.length<=maxLength,'完整台账最多 400 万字。请仅复制需要的列，勿拆成多次覆盖。');
   const key=v=>v.normalize('NFKC').replace(/\s+/g,'').toLowerCase();
-  const ident=key(project);
+  const ident=projectKey(project);
   need(ident,'请先填写日报项目名称。');
   const cols={
    id:['问题编号','问题序号','问题id','编号','报事编号','工单编号','工单号','问题单号'],
@@ -64,7 +64,7 @@ const dailyLedger=(()=>{
      !/^(?:#(?:N\/A|REF!|VALUE!|DIV\/0!|NAME\?|NUM!|NULL!)|待核|待定|未知)$/i.test(v),prefix+'的“'+cols[k][0]+'”缺失或有误。');
     return v;
    };
-   if(index.site!==undefined)need(key(cell('site'))===ident,prefix+'项目与当前日报不同，请按项目分别汇总。');
+   if(index.site!==undefined)need(projectKey(cell('site'))===ident,prefix+'项目与当前日报不同，请按项目分别汇总。');
    if(index.amount!==undefined)need(key(cell('amount'))==='1',prefix+'包含汇总数量，请按每个编号一条问题粘贴。');
    const id=key(cell('id'));
    need(!issueIDs.has(id),prefix+'与第 '+issueIDs.get(id)+' 行问题编号重复，请只保留核实后的当前记录。');
@@ -72,7 +72,7 @@ const dailyLedger=(()=>{
    const component=k=>{
     if(index[k]===undefined)return '';
     const v=keyForRoom(cell(k)).replace(/-$/,'');
-    need(v&&!/^(?:[-_]+|待核|待定|未知|未确认)$/.test(v),prefix+'请核对楼栋和单元。');
+    need(!uncertainRoom(v),prefix+'请核对楼栋和单元。');
     return v;
    };
    const building=component('building'),unit=component('unit'),base=[building,unit].filter(Boolean).join('-');
@@ -80,14 +80,22 @@ const dailyLedger=(()=>{
    // A room may already include the unit, e.g. 2单元101室. Require
    // explicit matching columns before discarding any repeated prefix.
    let label=room;
-   const explicitUnit=key(room).split('单元');
+   const rawRoom=key(room),explicitUnit=rawRoom.split('单元');
+   const explicitBuilding=/^(.+?)(?:#?(?:幢|栋|号楼)|#)(.*)$/.exec(rawRoom);
+   if(building&&explicitBuilding)need(keyForRoom(explicitBuilding[1])===building,prefix+'房号中的楼栋与分列信息不符。');
    if(building&&unit&&explicitUnit.length>1){
     const prefixID=keyForRoom(explicitUnit[0]);
     need(explicitUnit.length===2&&(prefixID===unit||prefixID===base),prefix+'房号中的楼栋或单元与分列信息不符。');
     if(prefixID===unit)label=building+'-'+room;
+   }else if(building&&unit&&explicitBuilding&&!normalized.startsWith(base+'-')){
+    // 5栋704室 plus explicit 5栋 / 1单元 columns is 5-1-704.
+    // A second, ambiguous separator could hide a conflicting unit.
+    const tail=keyForRoom(explicitBuilding[2]);
+    need(!uncertainRoom(tail)&&!tail.includes('-'),prefix+'房号有误，请核对楼栋和单元。');
+    label=base+'-'+tail;
    }else if(base&&!normalized.startsWith(base+'-'))label=base+'-'+room;
    const roomID=keyForRoom(label),suffix=base?roomID.slice(base.length+1):roomID;
-   need(suffix&&!/(?:^|-)(?:[-_]+|待核|待定|未知|未确认)$/.test(suffix)&&label.length<=60,
+   need(suffix&&!uncertainRoom(roomID)&&label.length<=60,
     prefix+'房号有误，请使用含楼栋、单元的唯一房号。');
    let sale=key(cell('sale'));
    if(boolSale&&['是','否'].includes(sale))sale=sale==='是'?'已售':'未售';

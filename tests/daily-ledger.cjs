@@ -63,6 +63,22 @@ assert.deepEqual(daily.reconcile(unitDaily).notes,[]);
 assert.throws(()=>api.parse(units.replace('2单元101室','3单元101室'),project),/单元与分列/);
 assert.throws(()=>api.parse(units.replace('2单元101室','2单元待核室'),project),/房号有误/);
 assert.equal(daily.unitStats([{room:'1-2-待核',count:'1',pending:'门窗'}]).total,'');
+// The source can contain a repeated building but omit the unit inside the
+// room cell. Both pieces of evidence must match before coalescing records.
+const withBuilding=units.replace('2单元101室','1栋101室');
+assert.deepEqual(api.parse(withBuilding,project).counts,byUnit.counts);
+assert.throws(()=>api.parse(units.replace('2单元101室','2栋101室'),project),/楼栋与分列/);
+assert.throws(()=>api.parse(units.replace('2单元101室','1栋3-101室'),project),/核对楼栋和单元/);
+assert.throws(()=>parse([rows[0].replace('1单元','待核单元')]),/房号有误/);
+assert.equal(daily.unitStats([{room:'1栋待核单元704室',count:'1',pending:'门窗'}]).total,'');
+const aliasSource=head+'\t项目\n'+rows[0]+'\t紫樾府';
+assert.equal(api.parse(aliasSource,'紫境雅苑').counts.homes,'1');
+assert.throws(()=>api.parse(aliasSource,'紫境雅苑二期'),/项目与当前日报不同/);
+const renamed=daily.nextDay({...unitDaily,project:'紫樾府',month:'1',day:'1'},'2026-01-01');
+renamed.project='紫境雅苑';
+assert.equal(daily.comparison(renamed).blocked,false);
+assert.equal(daily.nextDay(renamed,'2026-01-02').project,'紫境雅苑');
+assert.equal(renamed.previous.project,'紫樾府');
 const carry=daily.nextDay({...unitDaily,project,month:'12',day:'31'},'2026-12-31');
 assert.deepEqual([carry.month,carry.day,carry.urgentFull,carry.waiting,carry.urgentToday,carry.workRates.length],['1','1','1','','',3]);
 assert.equal(daily.carryYear({...unitDaily,month:'12',day:'31'},'2027-01-01'),'2026');

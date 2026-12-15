@@ -9,7 +9,8 @@ const n=require('../src/resident.js');
  const browser=await chromium.launch({channel:process.argv[3]||'msedge',headless:true});
  try{
   const p=await browser.newPage({offline:true,acceptDownloads:true,viewport:{width:1440,height:900}});
-  const errors=[];p.on('pageerror',e=>errors.push(e.message));p.on('dialog',d=>d.accept());
+  const errors=[];p.on('pageerror',e=>errors.push(e.message));let decline=false,lastPrompt='';
+  p.on('dialog',d=>{lastPrompt=d.message();return decline?d.dismiss():d.accept()});
   p.on('request',r=>{if(/^https?:/.test(r.url()))errors.push('unexpected network')});
   p.setDefaultTimeout(9800);
   await p.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async s=>{window.recorded=s}}}));
@@ -34,7 +35,13 @@ const n=require('../src/resident.js');
     await field('phase').selectOption('done');await field('bait').selectOption('yes');
    }else if(kind===n.pause){
     await field('firstDay').fill('2020-10-01');await field('lastDay').fill('2020-10-07');
-    await field('phone').fill('000');await field('staffed').selectOption('yes');await p.selectOption('#centerChoice',issuer);
+    await field('issuer').fill('紫樾府客户服务中心');
+    await field('phone').fill('000');await field('staffed').selectOption('yes');await ready();
+    const original=await sheet();
+    decline=true;await p.selectOption('#centerChoice',n.centers[1].center);decline=false;
+    assert.match(lastPrompt,/清空.*热线.*值守.*未确认/);
+    assert.deepEqual(await sheet(),original);
+    await p.selectOption('#centerChoice',n.centers[1].center);
     assert.equal((await sheet()).phone,'');assert.equal((await sheet()).staffed,'pending');
    }else if(kind===n.decor){
     await field('room').fill('示例房');await p.uncheck('[data-remind="2"]');

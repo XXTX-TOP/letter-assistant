@@ -4,6 +4,10 @@ const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+
 const defaults=()=>({template:'legacy',mode:'both',footerMode:'standard',subject:'',to:'鑫远集团长沙项目开发管理中心',numberYear:'',numberMonth:'',seq:'',date:today(),body:'',closing:'',attachment:'',org:'深圳市北方物业管理有限公司',branch:'湖南分公司',stem:'BFWY/HN',agent:'',receiver:'',salute:'auto',signDate:today()});
 const clean=s=>String(s??'').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g,'').replace(/\r\n?/g,'\n');
 const one=s=>clean(s).replace(/[\t\n]+/g,' ').trim();
+// Compare aliases without rewriting project names in the document. Like
+// roomKey, these helpers must also work alone in the paste worker.
+const projectKey=s=>(typeof s==='string'?s:'').normalize('NFKC').replace(/\s+/g,'').toLowerCase().replace(/紫樾府/g,'紫境雅苑');
+const uncertainRoom=id=>!id||/^-|-$|(?:^|-)(?:_+|待核(?:实)?|待定|未知|未确认)(?:-|$)/.test(id);
 // One household key for both the dispatch ledger and urgent daily rows.
 // Keep the original spelling and leading zeroes in the saved document.
 const roomKey=s=>String(s??'').normalize('NFKC').replace(/\s+/g,'').toLowerCase()
@@ -155,5 +159,5 @@ function prepare(input) {
   check(m.subject && m.to && m.body.length && m.org.trim() && m.stem,'请填写主题、主送、正文、公司与编号前缀');
   return {d,m};
 }
-const letterTools={roomKey,pastedRows,clean,dateOK,one,lines,prepare,validateDraft,defaults,today,letterModel,esc,col,levels,isHeading,picDimensions};
+const letterTools={projectKey,uncertainRoom,roomKey,pastedRows,clean,dateOK,one,lines,prepare,validateDraft,defaults,today,letterModel,esc,col,levels,isHeading,picDimensions};
 if(typeof module!=='undefined')module.exports=letterTools;

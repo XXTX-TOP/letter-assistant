@@ -381,7 +381,7 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   $('dailyDiff').hidden=!q.previous;
   $('dailyUnlink').onclick=()=>{
    const prior=q.previous;
-   const warning=prior.project!==q.project.trim()?'项目已改变。解除后，原项目的数字和明细仍在本稿中。若需从空白开始，请取消并点“新建空白日报”。\n':'';
+   const warning=letterTools.projectKey(prior.project)!==letterTools.projectKey(q.project)?'项目已改变。解除后，原项目的数字和明细仍在本稿中。若需从空白开始，请取消并点“新建空白日报”。\n':'';
    if(!confirm(warning+'解除与“'+prior.project+'” '+prior.date+' 的关联，保留本稿已填内容。继续吗？'))return;
    q.previous=null;refresh('dailyTitle');
   };

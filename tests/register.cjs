@@ -18,6 +18,16 @@ assert.equal(r.stats([sent,other],now.slice(0,10)).households,1);
 assert.equal(r.stats([sent,other,{...other,project:'融泽府'}]).households,2);
 assert.equal(r.stats([sent,{...other,room:''}]).unknown,1);
 assert.equal(r.stats([sent,{...other,room:'5栋1单元704室'}]).households,2);
+const unknownHomes=r.stats([sent,{...other,room:'待核'},{...other,room:'5栋待核单元704室'},
+ {...other,room:'____栋____室'},{...other,project:'未确认'}]);
+assert.deepEqual([unknownHomes.households,unknownHomes.unknown],[1,4]);
+const serialA={...sent,number:'A-01'},serialB={...other,number:'Ａ －０１'};
+const clash=r.catalog([serialA,serialB]);
+assert(clash.duplicate(serialA)&&clash.duplicate(serialB));
+assert.equal(serialB.number,'Ａ －０１');
+assert(!r.catalog([serialA,{...serialB,family:serialA.family}]).duplicate(serialA));
+assert(!r.catalog([serialA,{...serialB,kind:'工作联系函'}]).duplicate(serialA));
+assert(!r.catalog([serialA,{...serialB,number:'A-1'}]).duplicate(serialA));
 assert(r.overdue(sent,'2026-07-11'));assert(!r.overdue(sent,'2026-07-10'));
 // A Word advisory used to disappear from the rectification ledger on reply.
 const advisory={...sent,...r.extract({},{publicKind:'整改告知书'},'核对稿.docx'),project:'测试项目',room:'5栋704室'};

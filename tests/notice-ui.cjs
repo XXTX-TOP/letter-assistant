@@ -160,13 +160,17 @@ const fs=require('node:fs/promises'),os=require('node:os');
    const d=projectDocs.blank('会议通知'),meet=projectDocs.meetingNotice;
    d.body=meet.compose({...meet.defaults(),when:'2024年2月29日（星期三）13:00',venue:'会议室',attendees:'各部门'});
    const labels=(doc,m)=>documentCheck.review(doc,m).map(x=>x.label).join('|');
-   documentCheck.record({no:'SYNTHETIC-001',subject:'文件一'});
+   const prior={no:'ＳＹＮＴＨＥＴＩＣ －００１',subject:'文件一'};
+   documentCheck.record(prior);
    return [labels(d),labels({issuer:'紫境雅苑客户服务中心',body:'融泽府测试'}),
     labels({issuer:'紫境雅苑客户服务中心',body:'紫樾府测试'}),
-    labels({},{no:'SYNTHETIC-001',subject:'文件二'}),labels({},{no:'SYNTHETIC-001',subject:'文件一'})];
+    labels({},{no:'SYNTHETIC-001',subject:'文件二'}),labels({},{no:'SYNTHETIC-001',subject:'文件一'}),
+    labels({},{no:'synthetic -001',subject:'文件二'}),labels({},{no:'SYNTHETIC-01',subject:'文件二'}),
+    prior.no,JSON.parse(localStorage.getItem('bfwy.document.numbers.1'))[0][0]];
   });
   assert.match(checks[0],/星期不一致/);assert.match(checks[1],/不同项目/);
-  assert(!checks[2]);assert.match(checks[3],/编号/);assert(!checks[4]);
+  assert(!checks[2]);assert.match(checks[3],/编号/);assert(!checks[4]);assert.match(checks[5],/编号/);assert(!checks[6]);
+  assert.equal(checks[7],'ＳＹＮＴＨＥＴＩＣ －００１');assert.equal(checks[8],checks[7]);
   await p.fill('#docBody','融泽府测试');await p.fill('#docIssuer','紫境雅苑客户服务中心');await ready();
   await p.click('#review');await p.locator('#report .reviewLink').filter({hasText:'不同项目'}).click();
   assert.equal(await p.evaluate(()=>document.activeElement.id),'docIssuer');

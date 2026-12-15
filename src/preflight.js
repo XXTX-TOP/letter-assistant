@@ -2,6 +2,9 @@
 // (including blank forms) and never claim that a file has been sent or signed.
 const documentCheck=(()=>{
  const numbering='bfwy.document.numbers.1';
+ // Compare the same way as the archive, including earlier local records.
+ // The original document number is never edited by this check.
+ const numberKey=no=>dispatchRules.numberKey(no);
  function read(){
   try{
    const rows=JSON.parse(localStorage.getItem(numbering));
@@ -10,17 +13,19 @@ const documentCheck=(()=>{
   return [];
  }
  function identity(m){
-  if(!m?.no||m.no.includes('_')||!m.subject)return;
-  return [m.no.replace(/\s+/g,''),m.subject.trim()];
+  if(!m?.no||!m.subject)return;
+  const no=numberKey(m.no);
+  if(!no||no.includes('_'))return;
+  return {no,subject:m.subject.trim()};
  }
  function record(m){
   const key=identity(m);if(!key)return;
-  try{localStorage.setItem(numbering,JSON.stringify([key,...read().filter(r=>r[0]!==key[0])].slice(0,150)))}catch(_){}
+  try{localStorage.setItem(numbering,JSON.stringify([[m.no,key.subject],...read().filter(([n])=>numberKey(n)!==key.no)].slice(0,150)))}catch(_){}
  }
  function review(d,m){
   const issues=[],add=(label,control)=>issues.push({label,control});
   const id=identity(m);
-  if(id&&read().some(([no,s])=>no===id[0]&&s!==id[1]))add('该编号曾用于其他标题，请核对本机导出记录。',d.rect?'[data-rect=serial]':d.request?'#requestSerial':d.kind?'[data-doc=number]':'#seq');
+  if(id&&read().some(([no,s])=>numberKey(no)===id.no&&s!==id.subject))add('该编号曾用于其他标题，请核对本机导出记录。',d.rect?'[data-rect=serial]':d.request?'#requestSerial':d.kind?'[data-doc=number]':'#seq');
   const q=d.sheet,unit=q?.issuer||d.request?.project||d.issuer||d.org||'';
   const subject=[d.title,d.subject,d.to,d.body,d.scope,d.period,q?.salutation,q?.headline,q?.place,q?.site,q?.intro,
    ...Object.keys(q||{}).filter(workForms.resident.itemKey).map(k=>q[k])].filter(Boolean).join(' ');

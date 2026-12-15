@@ -219,6 +219,19 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   assert.equal((await draft()).date,d.date);
   await select('户内整改日报');
   const daily=k=>'#dailyFields [data-daily="'+k+'"]';
+  await p.click('#profiles summary');await p.selectOption('#profilesList','示例');
+  const beforeProfile=messages.length;
+  await p.click('#useProfile');
+  assert.equal((await draft()).daily.project,'示例');assert.equal(messages.length,beforeProfile);
+  await p.fill(daily('project'),'示例二期');await p.fill(daily('closed'),'0');
+  assert.equal(messages.length,beforeProfile);
+  const beforeCancel=await draft();
+  accept=false;await p.click('#useProfile');accept=true;
+  assert.match(messages.at(-1),/示例二期.*保留.*房号/);
+  assert.deepEqual(await draft(),beforeCancel);
+  await p.click('#useProfile');
+  assert.deepEqual((await draft()).daily,{...beforeCancel.daily,project:'示例'});
+  await p.fill(daily('closed'),'');await p.click('#profiles summary');
   const rate=async (total,closed,label,printed=label)=>{
    await p.fill(daily('total'),total);await p.fill(daily('closed'),closed);await ready();
    assert.equal(await p.innerText('#dailyRate'),label);

@@ -1,6 +1,6 @@
 // The existing contact-letter form keeps its v1 draft key and its own image lifetime.
 projectUI=(()=>{
- const api=projectDocs,{items,groups,pins,layouts,standards}=api.catalog;
+ const api=projectDocs,{items,groups,pins,layouts,standards}=api.catalog,{projectKey}=letterTools;
  const original='工作联系函',form=$('docEditor'),editor=document.querySelector('.editor');
  const prefix='bfwy.project.document.1.',lastKey=prefix+'last',directory=prefix+'profiles';
  let kind=original,group='标准公文',saveTimer,unwritten=false,stamp=0,rows=[],warned=false;
@@ -93,8 +93,8 @@ projectUI=(()=>{
   }
   const {project,center}=selected;
   const previous=resident?d.sheet.issuer:d.request?projectRequest.center(d.request):d.issuer;
-  const change=previous&&previous!==center&&!previous.includes(project);
-  const custom=previous&&!centers.some(v=>[v.center,v.project+'物业服务中心'].includes(previous))&&previous!=='深圳市北方物业管理有限公司';
+  const change=previous&&!projectKey(previous).includes(projectKey(project));
+  const custom=previous&&!centers.some(v=>[v.center,v.project+'物业服务中心'].some(name=>projectKey(name)===projectKey(previous)))&&previous!=='深圳市北方物业管理有限公司';
   if(resident){
    const changes=notices.applyCenter(d.kind,d.sheet,selected);
    if((custom||changes.warnings.length)&&!confirm('将落款改为“'+center+'”。'+changes.warnings.join('')+'继续吗？'))return reflectCenter(d);
@@ -104,7 +104,7 @@ projectUI=(()=>{
    }
    if(change&&d.sheet.photos?.length)notify('已切换落款，请逐张核对现场照片。');
   }else if(d.request){
-   if((custom||d.request.project&&d.request.project!==project)&&(d.number||d.request.serial||custom)){
+   if((custom||projectKey(d.request.project)!==projectKey(project))&&(d.number||d.request.serial||custom)){
     if(!confirm('将更改项目及项目署名，并清除旧的自定文号和流水号。原有公司、分公司、正文及金额均保留，请核对。继续吗？'))return reflectCenter(d);
     input('number').value='';$('requestSerial').value='';
    }
@@ -501,26 +501,43 @@ projectUI=(()=>{
  $('useProfile').onclick=()=>{
   const r=findProfile();
   if(!r)return notify('请先选一组已保存的资料。');
+  // Only a click on “填入本稿” can prompt. Inspect the unsaved input
+  // before assigning anything so that Cancel leaves even partial rows intact.
+  const current=get(),target=projectKey(r[0]);
+  const issuerChanged=projectKey(r[1])!==projectKey(current.issuer)||r[2]!==current.dept;
   if(kind===projectRequest.kind){
-   const current=get();
-   const changed=r[0]!==current.request.project||r[1]!==current.issuer||r[2]!==current.dept;
+   const changed=target!==projectKey(current.request.project)||issuerChanged;
    if(changed&&(current.number||current.request.center||current.request.serial)){
     if(!confirm('切换项目将清除本稿的自定文号、流水号和项目署名。正文和金额会保留，请核对后再导出。继续吗？'))return;
     $('requestCenter').value='';input('number').value='';$('requestSerial').value='';
-   }
+   }else if(changed&&(current.body||current.request.terms||current.request.decision)&&
+    !confirm('切换到“'+r[0]+'”会保留原有收文方、正文、金额和请示事项。请核对是否适用。继续吗？'))return;
    input('issuer').value=r[1];input('dept').value=r[2];
    $('requestProject').value=r[0];
    $('requestProject').dispatchEvent(new Event('input'));
-  }else if(kind===dailyReport.kind){
-   const project=$('dailyFields').querySelector('[data-daily="project"]');
-   project.value=r[0];project.dispatchEvent(new Event('input'));
-  }else if(kind===maintenance.kind){
-   $('jobProject').value=r[0];$('jobProject').dispatchEvent(new Event('input'));
-  }else if(api.isMeeting(get())){
+  }else if(current.daily||current.job){
+   const q=current.daily||current.job,base=current.daily?dailyReport.blank():maintenance.blank();
+   const filled=Object.keys(q).some(k=>!['project','month','day','precision'].includes(k)&&
+    JSON.stringify(q[k])!==JSON.stringify(base[k]))||current.job&&current.body;
+   if(target!==projectKey(q.project)&&filled){
+    const retained=current.daily?'数字、房号、单位工种、协调内容和计划':'各批次数据和督办事项';
+    const link=q.previous&&target!==projectKey(q.previous.project)?'上日记录仍关联原项目，跨日复算将停用。':'';
+    if(!confirm('将项目从“'+(q.project.trim()||'未填写')+'”改为“'+r[0]+'”，保留原有'+retained+'。'+link+
+     '请核对是否适用。'+(current.daily?'如需清空数据，请取消并选择“新建空白日报”。':'')+'继续吗？'))return;
+   }
+   const field=current.daily?$('dailyFields').querySelector('[data-daily="project"]'):$('jobProject');
+   field.value=r[0];field.dispatchEvent(new Event('input'));
+  }else if(api.isMeeting(current)){
+   if(r[3]&&r[3]!==current.venue&&(current.title||current.body||current.attendees||current.rows.length)&&
+    !confirm('将会议地点改为“'+r[3]+'”，保留已填标题、参会人员和会议内容。继续吗？'))return;
    if(r[3])input('venue').value=r[3];
    if(!input('title').value)input('title').value=r[0]+kind;
    changedDoc('title');
   }else{
+   const base=api.blank(kind);
+   if(issuerChanged&&(['title','to','contact','body','number','attachments'].some(k=>current[k]&&current[k]!==base[k])||
+    current.rect?.room||current.rect?.phone||current.rect?.serial||current.rows.length)&&
+    !confirm('将署名单位改为“'+r[1]+'”并套用所选部门。原有收文方、正文、房号、电话和文号均保留，请核对。继续吗？'))return;
    input('issuer').value=r[1];input('dept').value=r[2];changedDoc('issuer');
   }
   notify('已填入本稿，请核对。');
