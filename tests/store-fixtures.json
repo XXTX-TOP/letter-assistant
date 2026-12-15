@@ -1,0 +1,44 @@
+{
+  "历史工程进度.草稿.json": {
+    "format": "project-document/v1",
+    "kind": "工程进度记录表",
+    "recordCode": "RC-GW-45",
+    "sheet": {
+      "project": "清溪里",
+      "job": "走廊照明巡查",
+      "entries": [
+        {
+          "day": "2026-06-16",
+          "content": "复核灯具位置，异常项留待复查。",
+          "company": "设施维护组",
+          "worker": "",
+          "engineer": "",
+          "leader": "",
+          "remark": "待复查"
+        }
+      ]
+    }
+  },
+  "照明巡查通知.模板.json": {
+    "format": "project-template/v1",
+    "name": "照明巡查通知",
+    "options": {
+      "organization": true,
+      "rows": true,
+      "wording": true
+    },
+    "draft": {
+      "format": "project-document/v1",
+      "kind": "对外通知",
+      "title": "关于公共照明巡查的通知",
+      "body": "巡查期间请留意现场提示，如需帮助请联系服务中心。",
+      "issuer": "清溪里社区服务中心",
+      "dept": "",
+      "branding": true,
+      "noticeLogos": {
+        "left": "north",
+        "right": "key"
+      }
+    }
+  }
+}

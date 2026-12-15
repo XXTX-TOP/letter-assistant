@@ -127,15 +127,34 @@ const templatePreset=(()=>{
  // Keep the user's spelling in the draft. Only the comparison key uses aliases.
  function reviewFields(d){
   const sites=new Map(),details=new Set(),q=d.sheet;
+  const knownNames=text=>text.match(/紫樾府|紫境雅苑|融泽府/g)||[];
+  function note(label,name){
+   const key=letter.projectKey(name);
+   if(!key||!name||(!sites.has(key)&&sites.size>=4))return;
+   if(!sites.has(key))sites.set(key,{name,labels:new Set()});
+   sites.get(key).labels.add(label);
+  }
+  // Unbranded editions have no preconfigured sites. Compare explicit project
+  // names and whole service-centre signatures for review only. Never guess the
+  // ledger project from a recipient, phone, apartment, or partial title.
+  function namedSite(label,text){
+   const check=name=>{
+    if(name && /^[一-鿿A-Za-z0-9·()\-]{2,36}$/.test(name)&&!/\d{7,}|^(?:本项目|项目名称|项目|待定|待核实|待填|未知)$/.test(name))note(label,name);
+   };
+   if(['项目名称','项目简称','项目'].includes(label))check(text);
+   if(['署名','发文单位','分公司或部门','项目署名','署名单位','版头'].includes(label)){
+    const match=/^(.{2,36}?)(?:客户|物业|社区)服务中心$/.exec(text);
+    if(match)check(match[1]);
+   }
+   for(const [,name] of text.matchAll(/(?:^|[\n，；。])项目(?:名称|简称)?:([^，。；、\n]{2,36})(?=$|[\n，；。])/g))check(name);
+  }
   function field(label,...values){
    for(const raw of values){
     if(typeof raw!=='string'||!raw)continue;
     const text=raw.normalize('NFKC').replace(/[ \t\u200b]+/g,'');
-    for(const [name] of text.matchAll(/紫樾府|紫境雅苑|融泽府/g)){
-     const key=name==='紫樾府'?'紫境雅苑':name;
-     if(!sites.has(key))sites.set(key,{name,labels:new Set()});
-     sites.get(key).labels.add(label);
-    }
+    const names=knownNames(text);
+    if(names.length){for(const name of names)note(label,name)}
+    else namedSite(label,text);
     if(/(?:^|\D)1[3-9]\d[-‐‑–—]?\d{4}[-‐‑–—]?\d{4}(?!\d)|(?:电话|热线|手机|联系方式)[:(]?\d/.test(text))details.add('联系电话');
     if(/(?:地址|地点|住址):[^_\n]|\d+(?:栋|幢|单元|号楼|室)|[路街巷]\d+号/.test(text))details.add('地址或楼栋');
     if(/(?:签字|签名|签发|签发人|经办人|审批人):[^_\n]/.test(text))details.add('签字或经办人');

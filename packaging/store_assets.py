@@ -55,8 +55,6 @@ def source(name, text):
     elif name == 'register.js':
         text = section(text, '  const matches=[...new Set([issuer', '  const explicit=')
         text = section(text, '  const project=explicit||', '  const num=', '  const project=explicit;\n')
-    elif name == 'template-preset.js':
-        text = section(text, '    for(const [name] of text.matchAll(', '    if(/(?:^|')
     elif name == 'forms-ui.js':
         text = section(text, "'<div class=\"wfChecks\">'+(def.id", "   '<label class=\"check\"><input type=\"checkbox\" id=\"wfEmbed\"",
                        "'<div class=\"wfChecks\">'+\n")
@@ -141,7 +139,8 @@ REPLACEMENTS = {
         '1. 2-601（3条）：主要未整改内容':'房号（条数）：主要未整改内容',
         '例 2-601':'填写完整房号',
     },
-    'template-preset.js': {'RC-GW-57/58':'FORM-57/58'},
+    'template-preset.js': {'RC-GW-57/58':'FORM-57/58',
+        'const knownNames=text=>text.match(/紫樾府|紫境雅苑|融泽府/g)||[];':'const knownNames=()=>[];'},
     'assessment.js': {
         "JL-RS-50":"FORM-26", "25-07-01":"____________",
         "本人同意以上的处罚结果，对此无疑义，并将在日后工作中自觉遵守公司的各项管理规定。":"员工意见：________________________________________",

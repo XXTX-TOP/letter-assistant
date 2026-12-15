@@ -137,6 +137,19 @@ async function exercise(p){
  });
  assert.deepEqual(empty,['工作联系函','','','',false,0]);
  await proof(p,false);
+ stage='user-defined project names without a fixed customer list';
+ await p.evaluate(()=>{
+  const a={...projectDocs.blank('对外通知'),issuer:'清溪里社区服务中心',dept:''};
+  const b={...a,issuer:'云水苑客户服务中心'};
+  const c={...a,body:'项目名称：云水苑，现场情况待核。'};
+  const before=JSON.stringify([a,b,c]);
+  if(templatePreset.reuseWarning(a,{...a,issuer:'清 溪 里物业服务中心'}))throw Error('same project');
+  if(!/清溪里.*云水苑/.test(templatePreset.reuseWarning(b,a)))throw Error('missing reuse warning');
+  if(!templatePreset.reuseWarning(c,a).includes('不同项目'))throw Error('missing mixed project warning');
+  if(templatePreset.reviewFields({...a,body:'请核对项目计划，责任单位待核。'}).sites.size!==1)
+   throw Error('normal text was treated as another project');
+  if(before!==JSON.stringify([a,b,c]))throw Error('project check changed the originals');
+ });
  await catalog(p);
  stage='letter layouts and export';
  if(await p.isVisible('#railShow'))await p.click('#railShow');

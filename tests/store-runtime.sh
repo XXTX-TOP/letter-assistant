@@ -68,7 +68,8 @@ for method in ('didFailProvisionalNavigation','didFail'):
 # Substitute the save panel decision only. The WebKit file stream, native writer,
 # checksum, local ledger and document exporter remain the shipping code.
 hook('private lazy var transfers = NativeFiles(page)', '''private lazy var transfers = NativeFiles(page,choose:{ name,_ in
-        name.hasSuffix(".docx") ? LetterApp.smokeTarget:nil
+        if name.hasSuffix(".草稿.json") {return LetterApp.draftCopy}
+        return name.hasSuffix(".docx") ? LetterApp.smokeTarget:nil
     })''')
 # Use the sandbox container in place of the PDF save panel. No changes to
 # page capture, assembly, file persistence, archiving or receipt handling.
@@ -77,7 +78,20 @@ finish = main.index('    private func finishPDF(',start)
 hook(main[start:finish],'''        self.createPDF(Self.smokeTarget.deletingPathExtension().appendingPathExtension("pdf"))
     }
 ''')
+# Only replace the system panel decision. File inputs and native commands
+# still have to dispatch their ordinary WebKit callbacks to complete the test.
+start=main.index('        let panel=NSOpenPanel()',main.index('runOpenPanelWith parameters:'))
+finish=main.index('    func webView(',start)
+hook(main[start:finish],'''        guard frame.isMainFrame,webView===web,transfers.acceptsPage(webView.url) else {
+            print("STORE_FAIL untrusted picker");exit(19)
+        }
+        answerOpenPanel(completionHandler)
+    }
+''')
+import base64
+inputs=base64.b64encode(Path('tests/store-fixtures.json').read_bytes()).decode('ascii')
 hook('\n}\n@main','\n'+Path('tests/StoreRuntime.swift.inc').read_text()+'\n}\n@main')
+hook('__STORE_TEST_FILES__',inputs)
 # Unexpected prompts must fail the job, never silently grant permission.
 begin = main.index('        let alert=NSAlert()',main.index('runJavaScriptConfirmPanelWithMessage'))
 end = main.index('    // Capture each measured page',begin)
@@ -120,7 +134,7 @@ def launch(title,app,flags):
     err.touch(mode=0o600)
     try:
         res=subprocess.run(['/usr/bin/open','-n','-W','--stdout',out,'--stderr',err,app,'--args',*flags],
-                           cwd=base,env=env,stdin=subprocess.DEVNULL,timeout=90 if title=='editor' else 32)
+                           cwd=base,env=env,stdin=subprocess.DEVNULL,timeout=120)
         ok=not res.returncode
     except subprocess.TimeoutExpired:
         print('Store runtime timed out',title)
@@ -195,5 +209,5 @@ notices=[line.split(b' ',1)[1] for line in lines if line.startswith(b'STORE_NOTI
 if notices:
     assert len(notices)==1, 'Duplicate notice snapshot'
     save_screen(notices[0],'2-notice.png')
-print('Store runtime passed: sandbox, AppKit, local information windows, PDF/JSON controls, DOCX, single-page PDF and both saved ledger hashes.')
+print('Store runtime passed: sandbox, AppKit, local information windows, PDF/JSON controls, DOCX, single-page PDF both saved ledger hashes, picker cancellation, DOCX import and legacy files.')
 CHECK

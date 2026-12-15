@@ -67,6 +67,102 @@
         else {print("STORE_STAGE incomplete snapshot",ink);throw CocoaError(.fileReadUnknown)}
         return png
     }
+    // These test hooks point only at files created inside the disposable
+    // sandbox. A system picker click on an external location still needs a Mac.
+    private var picking=false
+    private var pendingSelection:URL?
+    private static var draftCopy:URL {
+        smokeTarget.deletingLastPathComponent().appendingPathComponent("工程记录副本.草稿.json")
+    }
+    private func answerOpenPanel(_ completion:([URL]?)->Void) {
+        guard picking else {print("STORE_FAIL unexpected picker");exit(17)}
+        let selected=pendingSelection
+        pendingSelection=nil
+        picking=false
+        completion(selected.map{[$0]})
+    }
+    private func readBack(_ items:[NSMenuItem],_ word:Data)async throws {
+        func failure(_ name:String)->Never {
+            print("STORE_FAIL picker",name);fflush(stdout);exit(18)
+        }
+        @MainActor func action(_ key:String)async throws {
+            guard let item=items.first(where:{$0.identifier?.rawValue==key}),
+                  let selector=item.action else {failure(key)}
+            for _ in 0..<150 {
+                if item.isEnabled {break}
+                try await Task.sleep(nanoseconds:30_000_000)
+            }
+            guard item.isEnabled,NSApp.sendAction(selector,to:item.target,from:item) else {failure(key)}
+        }
+        @MainActor func check(_ label:String,_ expression:String) async throws {
+            let script="""
+                for(let i=0;i<180;i++){
+                  if(!pending&&(\(expression)))return true;
+                  await new Promise(r=>setTimeout(r,30));
+                }
+                return false;
+                """
+            let ok=try await withCheckedThrowingContinuation { (c:CheckedContinuation<Bool,Error>) in
+                web.callAsyncJavaScript(script,arguments:[:],in:nil,in:.page){result in
+                    c.resume(with:result.map{$0 as? Bool == true})
+                }
+            }
+            guard ok else {failure(label)}
+            print("STORE_STAGE verified",label);fflush(stdout)
+        }
+        @MainActor func pick(_ url:URL?,command:String="open")async throws {
+            guard !picking else {failure("previous request")}
+            pendingSelection=url;picking=true
+            try await action(command)
+            for _ in 0..<150 {
+                if !picking {return}
+                try await Task.sleep(nanoseconds:30_000_000)
+            }
+            failure("panel not requested")
+        }
+        let source=Self.smokeTarget,dir=source.deletingLastPathComponent()
+        try await pick(nil)
+        try await check("cancel preserves letter","!projectUI.active&&$('subject').value==='关于复核公共区域照明情况的函'")
+        try await pick(source,command:"importWord")
+        try await check("DOCX open","document.body.classList.contains('reading') && !$('wordPanel').hidden")
+        try await action("open")
+        try await check("back to original","!document.body.classList.contains('reading')&&$('body').value.includes('灯具亮度')")
+        guard try Data(contentsOf:source)==word else {failure("changed original")}
+
+        let samples=try JSONSerialization.jsonObject(with:Data(base64Encoded:"__STORE_TEST_FILES__")!) as! [String:Any]
+        for (filename,key) in [("历史工程进度.草稿.json","draft"),("照明巡查通知.模板.json","preset")] {
+            let url=dir.appendingPathComponent(filename)
+            let contents=try JSONSerialization.data(withJSONObject:samples[filename] as Any,options:[.sortedKeys])
+            try contents.write(to:url,options:.withoutOverwriting)
+            try await pick(url)
+            if key=="draft" {
+                try await check("legacy draft","""
+                    projectUI.kind==='工程进度记录表'&&projectUI.get().recordCode==='RC-GW-45'&&
+                    projectUI.get().sheet.entries[0]?.remark==='待复查'&&
+                    projectDocs.blank(projectUI.kind).recordCode==='FORM-45'
+                    """)
+                try await action("save")
+                let copy=Self.draftCopy
+                for _ in 0..<150 {
+                    if FileManager.default.fileExists(atPath:copy.path) {break}
+                    try await Task.sleep(nanoseconds:30_000_000)
+                }
+                guard let saved=try JSONSerialization.jsonObject(with:Data(contentsOf:copy)) as? [String:Any],
+                      saved["recordCode"] as? String=="RC-GW-45",let sheet=saved["sheet"] as? [String:Any],
+                      let rows=sheet["entries"] as? [[String:Any]],rows.first?["remark"] as? String=="待复查"
+                else {failure("saved draft")}
+                try FileManager.default.removeItem(at:copy)
+            } else {
+                try await check("legacy template","""
+                    projectUI.kind==='对外通知'&&projectUI.get().body.includes('巡查期间请留意现场提示')&&
+                    $('docIssuer').value==='清溪里社区服务中心'&&!document.querySelector('#sheets img[src]')&&
+                    $('logo-left').value==='none'&&$('logo-right').value==='none'
+                    """)
+            }
+            guard try Data(contentsOf:url)==contents else {failure("source overwritten")}
+            try FileManager.default.removeItem(at:url)
+        }
+    }
     private var smokeStarted=false
     func webView(_ w:WKWebView,didFinish navigation:WKNavigation!) {
         guard !smokeStarted,w===web,transfers.acceptsPage(w.url),
@@ -263,6 +359,8 @@
                     return false;
                     """)
                 try FileManager.default.removeItem(at:file)
+                stage="open, cancel, reopen, save as"
+                try await readBack(items,bytes)
                 try FileManager.default.removeItem(at:Self.smokeTarget)
                 // The parent process consumes the synthetic output from its
                 // pipe directly. It never needs access to the app's container.
