@@ -181,6 +181,11 @@ def verify():
     assert ''.join(runs[0].itertext())==''
     assert ''.join(runs[1].itertext())=='处理' and runs[1].find('.//'+w+'u') is not None
     assert ''.join(runs[2].itertext())=='🌱'
+    doc = compare('selection.docx','selection-partial.docx')
+    p=next(p for p in doc.iter(w+'p') if '处理处理🌱' in ''.join(p.itertext()))
+    runs=list(p.iter(w+'r'))
+    assert [''.join(run.itertext()) for run in runs]==['处理','处理','🌱']
+    assert runs[0].find('.//'+w+'b') is not None and runs[1].find('.//'+w+'u') is not None
     doc = compare('compressed.docx','date-only.docx')
     assert len(list(doc.iter(w+'drawing')))==4
     with ZipFile(root/'compressed.docx') as original:

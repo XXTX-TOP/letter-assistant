@@ -1,3 +1,53 @@
+// Explicit selections have reliable source offsets even for identical words.
+// Mixed typing, overlapping replacements or character formatting are reviewed
+// together as a text block. Never infer a deletion position from a string diff.
+const wordSelections=(()=>{
+ function entries(t){
+  const log=t.selections;
+  if(!log||t.marks?.length||log.value!==t.value||log.allocation!==t.allocation)return;
+  return log.items;
+ }
+ function record(t,prior,a,b,added){
+  delete t.selections;
+  if(t.value===t.base||t.marks?.length||prior.marks?.length)return;
+  const old=prior.value===t.base?[]:entries(prior);
+  if(!old||old.length>=100)return;
+  let delta=0,index=0;
+  for(const item of old){
+   const start=item.start+delta,end=start+item.added.length;
+   if(b<=start)break;
+   if(a<end)return;
+   delta+=item.added.length-(item.end-item.start);
+   index++;
+  }
+  const items=old.slice();
+  items.splice(index,0,{start:a-delta,end:b-delta,added});
+  t.selections={value:t.value,allocation:t.allocation,items};
+ }
+ // Rebuild on a copy so restored words return to their original styled runs.
+ // Replay from right to left, keeping every remaining source offset stable.
+ function restore(t,target){
+  const items=entries(t);
+  if(!items?.includes(target))return false;
+  function replay(steps){
+   const copy={base:t.base,units:t.units,value:t.base};
+   for(let i=steps.length-1;i>=0;i--){
+    const {start,end,added}=steps[i];
+    wordSource.editText(copy,copy.value.slice(0,start)+added+copy.value.slice(end),[start,end]);
+   }
+   return copy;
+  }
+  const check=replay(items);
+  if(check.value!==t.value||JSON.stringify(wordSource.distribute(check))!==JSON.stringify(wordSource.distribute(t)))return false;
+  const remaining=items.filter(item=>item!==target);
+  const {value,allocation}=replay(remaining);
+  t.value=value;t.allocation=allocation;
+  t.selections=value===t.base?undefined:{value,allocation,items:remaining};
+  return true;
+ }
+ return {entries,record,restore};
+})();
+
 // One selection in an imported Word text field. Keep an exact snapshot until
 // confirmation, never locate the target by searching the document for text.
 function makeWordReplacement({guard,inputFor}){
@@ -5,8 +55,8 @@ function makeWordReplacement({guard,inputFor}){
  document.body.append(box);
  let pending,last;
  const boundary=(text,at)=>!(/[\udc00-\udfff]/.test(text.charAt(at)));
- const same=(t,s)=>t.value===s.value&&t.marks===s.marks&&t.allocation===s.allocation;
- const snapshot=t=>({value:t.value,marks:t.marks,allocation:t.allocation});
+ const same=(t,s)=>t.value===s.value&&t.marks===s.marks&&t.allocation===s.allocation&&t.selections===s.selections;
+ const snapshot=t=>({value:t.value,marks:t.marks,allocation:t.allocation,selections:t.selections});
  function location(t,a,b){
   // This preview is a continuous sheet. Use the measured text, not a fixed
   // number of characters per page. Page breaks in Word may differ.
@@ -98,6 +148,7 @@ function makeWordReplacement({guard,inputFor}){
   const marks=textMarks.edit(t.marks,prior.value,value,null,[a,b]);
   wordSource.editText(t,value,[a,b]);
   t.marks=marks.length?marks:undefined;
+  wordSelections.record(t,prior,a,b,added);
   close();
   last={t,a,b,prior,result:snapshot(t)};undo.hidden=false;
   sync(input,a,a+added.length);
@@ -209,4 +260,117 @@ function makeWordPhoto({guard,current,allowed,changed,fail}){
  };
  $('restorePhoto').onclick=()=>{if(guard()&&edit){restore();changed()}};
  return {start,clear,restore,get edit(){return edit},get busy(){return reading||box.open}};
+}
+
+// Render a bounded page on demand. Rows refer to the open original only and
+// are discarded on close, including the before/after image elements.
+function makeWordChanges({guard,current,photo,locate,revert}){
+ const {make}=wordView,box=$('changeReview'),list=$('changeRows'),limit=10;
+ prepareTemplateDialog(box);
+ let rows=[],start=0;
+ function collect(){
+  const image=photo(),changes=[];
+  for(const p of current().paras){
+   if(p.override)changes.push({p,kind:'段落样式',style:p.override});
+   for(const t of p.parts){
+    if(image&&image.pic===t)changes.push({p,kind:'附图',image});
+    if(t.index==null||t.base===t.value&&!t.marks?.length)continue;
+    const common={p,t,value:t.value,allocation:t.allocation,marks:t.marks};
+    const items=wordSelections.entries(t);
+    if(!items){
+     const kind=t.base===t.value?'文字格式':t.marks?.length?'文字及格式':'文字块';
+     changes.push({...common,kind});continue;
+    }
+    let delta=0;
+    for(const item of items){
+     const a=item.start+delta,b=a+item.added.length;
+     changes.push({...common,kind:item.added?'选区替换':'选区删除',item,a,b});
+     delta+=item.added.length-(item.end-item.start);
+    }
+   }
+  }
+  return changes;
+ }
+ function valid(row){
+  const {p,t,image,style,item}=row;
+  if(current()?.paras[p.index]!==p)return false;
+  if(image)return photo()===image;
+  if(style)return p.override===style;
+  return t.value===row.value&&t.marks===row.marks&&t.allocation===row.allocation&&(!item||wordSelections.entries(t)?.includes(item));
+ }
+ function side(row,before){
+  const {t,p,item,image}=row,el=make('div','changeValue');
+  if(image){
+   const preview=make('img');preview.alt=before?'原图':'替换后的附图';
+   preview.src=before?image.original:image.url;el.append(preview);
+  }else if(row.style){
+   el.textContent=wordStyle.description(before?p.style:row.style);
+  }else if(item){
+   const s=before?t.base:t.value,a=before?item.start:row.a,b=before?item.end:row.b;
+   // Slice on code point boundaries even next to emoji.
+   let left=Math.max(0,a-18),right=Math.min(s.length,b+18);
+   if(/[\udc00-\udfff]/.test(s.charAt(left)))left--;
+   if(/[\udc00-\udfff]/.test(s.charAt(right)))right++;
+   el.append((left?'…':'')+s.slice(left,a),make('mark','',s.slice(a,b)||'〔已删除〕'),s.slice(b,right)+(right<s.length?'…':''));
+  }else{
+   const value=before?t.base:t.value;
+   if(!value)el.textContent=before?'〔原为空白〕':'〔已清空〕';
+   else if(t.marks?.length)wordView.drawText({...t,p:before?{}:p,value,marks:before?null:t.marks,el});
+   else el.textContent=value;
+  }
+  return el;
+ }
+ function render(){
+  rows=collect();
+  if(!rows.length){close();notify('本次修改已全部还原。已另存的副本不受影响。');return}
+  if(start>=rows.length)start=Math.floor((rows.length-1)/limit)*limit;
+  list.replaceChildren();
+  const stop=Math.min(start+limit,rows.length);
+  $('changeRange').textContent='第 '+(start+1)+'–'+stop+' 项，共 '+rows.length+' 项';
+  $('changePrev').disabled=start===0;$('changeNext').disabled=stop===rows.length;
+  for(const row of rows.slice(start,stop)){
+   const {p,t,item,kind}=row,card=make('li');
+   const bar=make('div','changeBar'),pair=make('div','changePair');
+   const label=t?.label||p.label||'正文';
+   const where=item?' · 原文第 '+(Array.from(t.base.slice(0,item.start)).length+1)+' 字起':'';
+   const jump=make('button','link','定位'),undo=make('button','link',item?'还原此处':t?'还原此块':row.image?'还原附图':'还原段落样式');
+   jump.type=undo.type='button';
+   bar.append(make('strong','',kind+' · 第 '+(p.index+1)+' 段 · '+label+where),jump,undo);
+   for(const before of [true,false]){
+    const col=make('div');
+    col.append(make('small','',before?'导入时':'当前'),side(row,before));pair.append(col);
+   }
+   function ready(){
+    if(!box.open||!card.isConnected)return false;
+    if(valid(row))return true;
+    render();notify('原稿已变化，请重新核对修改。');return false;
+   }
+   jump.onclick=()=>{if(ready()){close();locate(row)}};
+   undo.onclick=()=>{
+    if(!ready())return;
+    const text=item?'只还原这一处选区修改':t?'还原这个文字块内的全部文字和字符格式':row.image?'恢复这幅原图':'恢复这段的原有段落样式';
+    if(!confirm(text+'？已另存的副本不受影响。')||!ready())return;
+    if(revert(row)){
+     const top=list.scrollTop;
+     render();list.scrollTop=top;
+     if(box.open)list.focus({preventScroll:true});
+    }
+   };
+   card.append(bar,pair);list.append(card);
+  }
+  list.scrollTop=0;
+ }
+ function forget(){rows=[];start=0;list.replaceChildren();$('changeRange').textContent=''}
+ function close(){if(box.open)box.close();forget()}
+ $('wordCompare').onclick=()=>{
+  if(!guard()||box.open)return;
+  formatUI.forget();start=0;render();
+  if(rows.length)box.showModal();
+ };
+ $('changePrev').onclick=()=>{start=Math.max(0,start-limit);render()};
+ $('changeNext').onclick=()=>{start+=limit;render()};
+ $('changeClose').onclick=close;
+ box.onkeydown=e=>e.stopPropagation();
+ box.onclose=()=>{if(!box.open)forget()};
+ return {close,get open(){return box.open}};
 }

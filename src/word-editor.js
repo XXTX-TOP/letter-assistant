@@ -19,7 +19,7 @@ const wordSession=(()=>{
  const fail=e=>notify(e?.message&&/[\u3400-\u9fff]/.test(e.message)?e.message:'无法读取或生成此文档，请用 Word 或 WPS 另存为普通 .docx 后重试。');
  function guard(){
   if(window.letterPeers?.guard())return false;
-  if(busy||waiting||photos.busy){notify('正在处理文档，请稍候。');return false}
+  if(busy||waiting||photos.busy||comparison.open){notify('正在处理文档，请稍候。');return false}
   return ready();
  }
  const mayLeave=()=>!dirty()||confirm(templates.filling?'模板或本次填写有未保存的更改。继续将丢弃这些更改，确定离开吗？':'原稿有尚未另存的修改。继续会丢弃这些修改，需要保留时请取消并点“另存 Word”。');
@@ -34,6 +34,7 @@ const wordSession=(()=>{
   const count='已改 '+(edits.size+(photos.edit?1:0));
   if($('changedOnly').textContent!==count)$('changedOnly').textContent=count;
   $('revertDoc').disabled=!edits.size&&!photos.edit;
+  $('wordCompare').hidden=$('revertDoc').disabled;
   const pending=dirty();
   if(active.wasDirty===pending)return;
   active.wasDirty=pending;
@@ -83,9 +84,12 @@ const wordSession=(()=>{
   for(const t of p.parts)if(t.kind==='text')wordView.drawText(t);
   p.el.classList.toggle('changed',changedParagraph(p));
  }
+ function resetText(t){
+  t.value=t.base;delete t.marks;delete t.allocation;delete t.selections;
+ }
  function reset(p){
   delete p.override;
-  for(const t of p.parts)if(t.kind==='text'){t.value=t.base;delete t.marks;delete t.allocation}
+  for(const t of p.parts)if(t.kind==='text')resetText(t);
   redraw(p);
  }
  const replacement=makeWordReplacement({guard,inputFor});
@@ -103,6 +107,31 @@ const wordSession=(()=>{
    fields();updateDirty();refreshReview();
   },
   update(items){updateDirty(new Set(items.map(t=>t.p)))}
+ });
+ const comparison=makeWordChanges({guard,current:()=>active,photo:()=>photos.edit,
+  locate({p,t,a,b,image}){
+   const input=inputFor(t);
+   if(input){
+    input.focus({preventScroll:true});
+    if(a!=null)input.setSelectionRange(a,b);
+    input.scrollIntoView({block:'center'});
+   }
+   wordView.focus(p);
+   const target=image?.img||t?.el||p.el;
+   target.scrollIntoView({block:'center',inline:'nearest'});
+   if(image)image.img.focus({preventScroll:true});
+  },
+  revert({p,t,item,image,style}){
+   if(item&&!wordSelections.restore(t,item)){
+    notify('无法单独还原该处，已保留当前内容。请返回原稿核对。');return false;
+   }
+   if(image)photos.restore();
+   else if(style)delete p.override;
+   else if(!item)resetText(t);
+   replacement.clear();formatUI.forget();redraw(p);
+   fields();updateDirty(p);refreshReview();
+   return true;
+  }
  });
  const selected=()=>{
   const q=$('wordSearch').value.trim().toLowerCase();
@@ -123,7 +152,13 @@ const wordSession=(()=>{
    const label=make('label','',t.label);label.htmlFor=id;
    const tag=make('span','tag');tag.setAttribute('aria-hidden','true');
    const revert=make('button','link','还原这段');revert.type='button';
-   revert.onclick=()=>{reset(p);fields();updateDirty(p);refreshReview();wordView.focus(p)};
+   revert.onclick=()=>{
+    if(!guard())return;
+    const multiple=wordSelections.entries(t)?.length>1||p.override&&(t.base!==t.value||t.marks?.length)||
+     p.parts.some(x=>x!==t&&x.kind==='text'&&(x.value!==x.base||x.marks?.length));
+    if(multiple&&!confirm('这段还有其他修改。还原整段文字和样式？如需只还原一处，请取消并打开“修改清单”。'))return;
+    reset(p);fields();updateDirty(p);refreshReview();wordView.focus(p);
+   };
    const replace=make('button','link replaceSelected','只改选中内容');
    replace.type='button';replace.onmousedown=e=>e.preventDefault();
    replace.onclick=()=>replacement.open(input);
@@ -143,7 +178,9 @@ const wordSession=(()=>{
    let priorRange;
    input.onbeforeinput=()=>{priorRange=[input.selectionStart,input.selectionEnd]};
    input.oninput=()=>{
-    wordSource.editText(t,clean(input.value),priorRange);priorRange=null;
+    const next=clean(input.value);
+    if(t.value!==next)delete t.selections;
+    wordSource.editText(t,next,priorRange);priorRange=null;
     wordView.drawText(t,true);mark();upcoming(p);templates.changed(t);
     if(input.scrollHeight>input.clientHeight+4&&input.rows<10)input.rows++;
     if($('follow').checked)wordView.focus(p);
@@ -215,7 +252,7 @@ const wordSession=(()=>{
  $('applyMarks').onclick=()=>{
   const {punct}=refreshReview();
   if(!punct.length||!confirm('仅调整 '+punct.length+' 段中的中文逗号、冒号、分号、问号或叹号，保留数字、网址和编号。继续吗？'))return;
-  for(const {t,value} of punct){if(t.marks)t.marks=textMarks.edit(t.marks,t.value,value);wordSource.editText(t,value);redraw(t.p)}
+  for(const {t,value} of punct){delete t.selections;if(t.marks)t.marks=textMarks.edit(t.marks,t.value,value);wordSource.editText(t,value);redraw(t.p)}
   fields();updateDirty();refreshReview();wordView.focus(punct[0].t.p);notify('标点已更新。点“已改”逐段查看。');
  };
  $('readSample').onclick=()=>{if(guard())$('sampleFile').click()};
@@ -242,7 +279,7 @@ const wordSession=(()=>{
  function clear(){
   fontReview.clear();
   formatUI.forget();personalFonts.close();
-  templates.reset();photos.clear();replacement.clear();clearTimeout(timer);wordLetter.release(active);
+  comparison.close();templates.reset();photos.clear();replacement.clear();clearTimeout(timer);wordLetter.release(active);
   edits.clear();unsaved.clear();
   if(active?.wasDirty)window.webkit?.messageHandlers?.wordDirty?.postMessage(false);
   active=null;sample=null;

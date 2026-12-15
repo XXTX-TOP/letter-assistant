@@ -60,6 +60,13 @@
   <button id="changedOnly" type="button" aria-pressed="false">已改 0</button>
   <button id="revertDoc" class="link" disabled>全部还原</button>
  </div>
+ <button type="button" class="link" id="wordCompare" aria-haspopup="dialog" aria-controls="changeReview" hidden>修改清单</button>
+ <dialog id="changeReview" class="tplBox" aria-labelledby="changeHeading" aria-describedby="changeNote">
+  <div class="labelrow"><h2 id="changeHeading">本次修改清单</h2><button type="button" class="link" id="changeClose">关闭</button></div>
+  <p class="hint" id="changeNote">按原稿段落顺序核对，含本次已经另存的修改。独立选区分别列出，手工输入或重叠修改按整块列出。</p>
+  <ol id="changeRows" tabindex="0" aria-label="原文和当前内容对照"></ol>
+  <div class="labelrow"><button type="button" id="changePrev">上一组</button><span id="changeRange" role="status"></span><button type="button" id="changeNext">下一组</button></div>
+ </dialog>
  <button id="wordReplaceUndo" class="link" type="button" hidden>撤销上次选区修改</button>
  <dialog id="wordReplace" aria-labelledby="wordReplaceTitle" aria-describedby="wordReplaceWhere">
   <h2 id="wordReplaceTitle">只改选中内容</h2>
