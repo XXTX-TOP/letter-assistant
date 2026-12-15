@@ -2,7 +2,7 @@
 
 ## 版本与证据
 
-本页按 [1.6.10 源码版本](.codex-plugin/plugin.json)说明构建与验证范围。下载以[实际发布记录](https://github.com/XXTX-TOP/letter-assistant/releases)为准，验收请核对对应提交的[托管运行记录](https://github.com/XXTX-TOP/letter-assistant/actions)。下列历史结果只对应各自的版本。
+本页按 [1.6.11 源码版本](.codex-plugin/plugin.json)说明构建与验证范围。下载以[实际发布记录](https://github.com/XXTX-TOP/letter-assistant/releases)为准，验收请核对对应提交的[托管运行记录](https://github.com/XXTX-TOP/letter-assistant/actions)。下列历史结果只对应各自的版本。
 
 - [正式版 1.6.5](https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.5) 来自 [5345df5](https://github.com/XXTX-TOP/letter-assistant/commit/5345df53e7b038345da5986b7e1c2996b8cd2ac5)。核验记录见[回归与版式](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49257312697)、[Mac 和 Windows ARM](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49257532472)、[Windows 完整编辑器](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49257532530)和[云端工具包](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49257532445)。
 
@@ -36,7 +36,7 @@
 [发行白名单](packaging/release_assets.py)按版本生成 17 个文件名，另加 `SHA256SUMS.txt`，共 18 件。包括 2 个带字体说明的 Mac Setup PKG、2 个基础 Mac PKG、1 个 LayoutLab ZIP、3 个 Windows 原生安装包、3 个 Windows 浏览器启动器安装包、3 个独立 HTML、1 个 Dot ZIP、`LetterAssistant-Updates.json`、`LICENSE.txt` 和校验表。仅上传清单内的文件，勿将整个构建目录作为发行附件。
 
 1. 备齐安装包和签名更新清单后，执行 `python3 packaging/release_assets.py --write` 生成校验表。已有校验表不会被覆盖。再执行 `python3 packaging/release_assets.py` 核对本地文件。
-2. 发布后执行 `gh release view v1.6.10 --json tagName,assets | python3 packaging/release_assets.py --remote`，核对标签、附件名称、上传状态、大小非零和 SHA-256 摘要。远端核对另需本地对应版本的校验表。
+2. 发布后执行 `gh release view v1.6.11 --json tagName,assets | python3 packaging/release_assets.py --remote`，核对标签、附件名称、上传状态、大小非零和 SHA-256 摘要。远端核对另需本地对应版本的校验表。
 3. [Mac 更新器](packaging/Updates.swift)从 1.6.9 起优先通过系统 HTTPS 获取公开更新清单和对应架构的安装包，无需安装或登录 GitHub CLI。仅下载失败时尝试已有的 `gh`。清单签名、版本、文件长度或摘要校验失败会拒绝更新。仍运行 1.6.8 的用户首次应用内升级需要已登录的 `gh`，也可手动安装。正式版在正常退出时执行已验证的更新，重新打开后再核对版本。
 
 ## 从需求找源码

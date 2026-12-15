@@ -1,6 +1,6 @@
 # 项目文书助手使用手册
 
-本手册对应 1.6.10。可下载的版本以[发布页](https://github.com/XXTX-TOP/letter-assistant/releases)为准。[安装包清单](README.md#安装)列出每台电脑适用的文件。日常用一套编辑器，重要文书请同时保留草稿和成品。
+本手册对应 1.6.11。可下载的版本以[发布页](https://github.com/XXTX-TOP/letter-assistant/releases)为准。[安装包清单](README.md#安装)列出每台电脑适用的文件。日常用一套编辑器，重要文书请同时保留草稿和成品。
 
 ## 先选适合的版本
 
