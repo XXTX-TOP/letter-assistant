@@ -130,7 +130,7 @@ const proofCenter=(()=>{
    '<div class="proofScroll"><div role="status" aria-live="polite" id="proofState"></div>'+
    '<div class="proofControls" id="proofWordActions" hidden>'+
     '<button type="button" id="proofCount" class="primary" aria-describedby="proofNote">Word 后台核页</button>'+
-    '<button type="button" id="proofWord" aria-describedby="proofNote">用 Word 校验并生成 PDF</button></div>'+
+    '<button type="button" id="proofWord" aria-describedby="proofNote">Word 逐页核对</button></div>'+
    '<div class="proofControls">'+
     '<button type="button" id="proofWps">用 WPS 校验</button>'+
     '<button type="button" id="proofPdf">核对 PDF</button>'+
@@ -206,9 +206,9 @@ const proofCenter=(()=>{
   $('proofJson').classList.toggle('primary',!native);
   $('proofPageInfo').textContent=$('pages').textContent;
   $('proofNote').textContent=native?
-   '点击 Word 或 WPS 后会用临时副本在后台处理，可继续编辑。点底部进度可查看或取消，改稿或换稿会使结果作废。首次运行 Word 可能需要授权，文档窗口可能短暂出现。用 Word 生成 PDF 时，首次可能还需授权固定临时目录。WPS 需选择临时目录。':
+   'Word 只读核对副本，不另存 PDF，不需要为 Word 选择文件夹。首次控制 Word 时，macOS 可能询问自动化权限，文档窗口可能短暂出现。核对时可以继续编辑，改稿后原结果自动作废。WPS 需另选工作目录。':
    '可使用 Word 或 WPS 排版采集加载项，将当前稿件导出的含正文逐页 JSON 导入核对。此版本不直接启动办公软件。';
-  status(native?'推荐先用 Word 后台核页，只比较总页数。需要逐页核对时，请选择“用 Word 校验并生成 PDF”。':'当前为模拟排版预览。请选择实际成品进行核对。');
+  status(native?'后台核页只核对总页数。逐页核对还会比对各页正文与落款。检查字体和打印效果请选择已有 PDF。':'当前为模拟排版预览。请选择实际成品进行核对。');
   if(panel.showModal)panel.showModal();else panel.setAttribute('open','');
   panel.querySelector('.proofScroll').scrollTop=0;
   $(native?'proofCount':'proofJson').focus();
@@ -278,7 +278,7 @@ const proofCenter=(()=>{
   $('proofPageInfo').textContent='仅核对总页数';
   status(summary+'。未核对每行的文字和字体，也未检查落款和图片。',same?'':'warn');
   $('proofHelp').textContent=(same?'页数相同仍可能有换行或分页差异。':'')+
-   '本次未生成 PDF。如需逐页检查，请选择“用 Word 校验并生成 PDF”。';
+   '本次未生成 PDF。如需逐页检查，请选择“Word 逐页核对”或核对已有 PDF。';
   badge(same?'页数相同':'页数不同',same?'':'warn',summary+'。仅比较总页数，点此查看详情。');
   panel.querySelector('.proofScroll').scrollTop=0;
  }
@@ -313,16 +313,17 @@ const proofCenter=(()=>{
   $('proofTrial').hidden=!retry;
   $('proofTrial').textContent='缩小落款间距并试排一次';
   const canSave=actual&&r.pagesMatch&&r.results.every(v=>v.size!==false&&v.footer!=='unknown')&&!r.sign?.split&&(!trial||!r.warnings.length);
-  $('proofSavePdf').hidden=$('proofSaveDoc').hidden=!canSave;
+  $('proofSaveDoc').hidden=!canSave;
+  $('proofSavePdf').hidden=!canSave||!value.pdf;
   $('proofSaveJson').hidden=engine==='json';
   $('proofSaves').hidden=engine==='json';
-  const help=[r.physical?'按页核对非空白文字、纸型与可识别页码。':'外部数据只比对非空白正文和页边界，未验证文件来源、页眉、页脚和字体。'];
+  const help=[engine==='word'?'Word 只读核对了每页的非空白正文和落款位置。未检查字体、页眉页脚或行坐标。检查打印效果请另选已有 PDF。':r.physical?'按页核对非空白文字、纸型与可识别页码。':'外部数据只比对非空白正文和页边界，未验证文件来源、页眉、页脚和字体。'];
   if(r.physical&&!r.fontLines)help.push('未取得可比正文的字体证据。');
   if(preview.images)help.push('请另行核对图片、表格与印章位置。');
   if(actual&&!canSave)help.push('本次结果供检查，未写入发文台账。');
   if(retry)help.push('仅最后一页多出整组落款，可将段前距从 26 磅调整为 6 磅并重新核对。');
   if(trial)help.push('原稿和草稿的间距保持不变。校正只体现在另存的成品。');
-  if(engine!=='json')help.push('报告含全文和行坐标，请只在本地妥善保存。');
+  if(engine!=='json')help.push('报告含全文，请只在本地妥善保存。');
   $('proofHelp').textContent=help.join('');
   panel.querySelector('.proofScroll').scrollTop=0;
  }
@@ -386,10 +387,16 @@ const proofCenter=(()=>{
   const viewID=response?.viewID;
   try{
    check(s,id);
-   if(engine==='wordCount'){
-    progress('复核中…','正在核实 Word 返回的页数…');
+   if(engine==='word'||engine==='wordCount'){
+    progress('复核中…','正在核实 Word 返回的分页…');
     let r;
     try{if(typeof response?.report==='string')r=JSON.parse(response.report)}catch(_){}
+    if(engine==='word'&&r?.format==='letter-layout/v1'){
+     if(r.engine!=='Microsoft Word'||r.source!=='local-ranges'||r.inputSHA256!==await filing.digest(input)||
+        response.token!==undefined||viewID!==undefined||r.pdfSHA256!==undefined)
+      throw Error('未收到与本次文稿对应的只读分页结果，请重新核对。');
+     return {report:r};
+    }
     if(r?.format!=='letter-word-count/v1'||r.engine!=='Microsoft Word'||r.source!=='local-statistics'||
        (r.version!==undefined&&typeof r.version!=='string')||!Number.isInteger(r.pageCount)||r.pageCount<1||r.pageCount>250||
        response.token!==undefined||viewID!==undefined)
@@ -400,7 +407,7 @@ const proofCenter=(()=>{
    }
   progress('复核中…','正在核对成品和校验报告…');
   const report=JSON.parse(response.report);
-  if(report.engine!==({word:'Microsoft Word',wps:'WPS',pdf:'PDF'})[engine]||
+  if(report.engine!==({wps:'WPS',pdf:'PDF'})[engine]||
      report.source!==(engine==='pdf'?'PDFKit':'local-pdf')||report.inputSHA256!==await filing.digest(input))
    throw Error('本次输入和实际排版的文件不一致，无法确认结果。');
   if(engine==='pdf'){
@@ -463,7 +470,11 @@ const proofCenter=(()=>{
    const value=engine==='json'?{report:await readFile(file)}:await nativeResult(engine,doc||file,id,s);
    try{
     check(s,id);
-    if(count){paintCount(s,expected,value.pageCount);watch();return}
+    if(count||value.pageCount){
+     paintCount(s,expected,value.pageCount);
+     if(!count)$('proofHelp').textContent='Word 只返回了总页数，没有完整的逐页文字。请使用已有 PDF 核对细节。';
+     watch();return;
+    }
     const result=layoutCheck.compare(preview,value.report);
     paint({...value,s,engine,m,doc,preview,result,trial});
     watch();
@@ -489,12 +500,12 @@ const proofCenter=(()=>{
    const base=Array.from(String(m.subject||m.title||projectUI.kind||'工作联系函')).slice(0,44).join('').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_');
    const name=base+(trial?'-落款间距6磅':'')+'-'+(report.engine==='Microsoft Word'?'Word':report.engine);
    if(output==='JSON'){
-    if(!confirm('排版报告含正文、字体和逐行坐标。确认保存到本机吗？'))return;
+    if(!confirm(result.physical?'排版报告含正文、字体和逐行坐标。确认保存到本机吗？':'排版报告含每页的正文。确认保存到本机吗？'))return;
     check(s,id);
     await download(new Blob([JSON.stringify(report)],{type:'application/json'}),name+'-排版报告.json');return;
    }
-   if(!doc||!pdf||!result.pagesMatch||$('proofSavePdf').hidden)return;
-   if(result.warnings.length&&!confirm('仍有排版提示，请核实后再发出。是否按本次实际版式另存？'))return;
+   if(!doc||!result.pagesMatch||$('proofSaveDoc').hidden||output==='PDF'&&(!pdf||$('proofSavePdf').hidden))return;
+   if(result.warnings.length&&!confirm('仍有排版提示，请核实后再发出。是否另存本次核对的文件？'))return;
    const d=draft();
    if(!documentCheck.inspect(d,m,true))return;
    check(s,id);

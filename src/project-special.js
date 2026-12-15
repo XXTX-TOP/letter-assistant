@@ -47,7 +47,14 @@ function makeProjectSections({form,visible,input,changedDoc,choose,getDocument,k
  for(const s of rectification.titles)$('rectPreset').add(new Option(s,s));
  $('rectPreset').onchange=()=>{
   const v=$('rectPreset').value;
-  if(v){input('title').value=v;changedDoc('title')}
+  if(v){
+   const d=getDocument();
+   rectification.chooseTitle(d,v);
+   for(const field of ['title','to','closing'])input(field).value=d[field];
+   rinput('receipt').value=d.rect.receipt;
+   $('quickClose').textContent=rectification.defaults(v).closing;
+   changedDoc('title');
+  }
   $('rectPreset').value='';
  };
  const library=$('rectCase'),place=$('rectPlace'),message=$('rectScript');
@@ -175,6 +182,7 @@ function makeProjectSections({form,visible,input,changedDoc,choose,getDocument,k
   $('contactLabel').textContent=rect?'发文单位联系电话':'联系方式';
   $('bodyTip').textContent=work?'每行一项，按顺序自动编号。':'每行一段，行首加 ## 和空格可加粗小标题';
   if(rect){
+   $('quickClose').textContent=rectification.defaults(d.title).closing;
    $('rectNumber').prepend($('docNumber'));$('rectSign').prepend($('contactField'));
    input('number').placeholder='默认按单位、日期和流水号生成，填此栏可覆盖';
    $('docTo').placeholder='业主、房屋使用人或施工负责人';

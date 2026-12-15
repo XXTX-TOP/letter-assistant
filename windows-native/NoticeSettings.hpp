@@ -33,7 +33,7 @@ class Settings {
             EnableWindow(GetDlgItem(h,PICK_LEFT+i),!sharing);
         }
         SetDlgItemTextW(h,INFO,sharing?L"同网协作仅支持内置标识。停止共享后可导入自己的图片。":
-            L"请选择有权使用的 PNG 或 JPEG，每张不超过 180 KiB，宽高均不超过 1600 像素。图片按原比例显示，转为 PNG 后随草稿保存。含自定义图片的文稿不能在原生版同网共享。");
+            L"请选择有权使用的 PNG 或 JPEG，每张不超过 8 MB。图片按原比例缩小后随草稿保存，不修改原图。含自定义图片的文稿不能在原生版同网共享。");
     }
     void sample(int side,const DRAWITEMSTRUCT& item){
         const auto r=item.rcItem;
@@ -53,8 +53,8 @@ class Settings {
         if(sharing)return;
         const auto file=storage::choose(h,false,L"",L"",L"标识图片 (*.png, *.jpg, *.jpeg)\0*.png;*.jpg;*.jpeg\0\0");
         if(file.empty())return;
-        if(std::filesystem::file_size(file)>limit)require(false);
-        const auto raw=storage::read(file,limit);
+        if(std::filesystem::file_size(file)>sourceLimit)require(false);
+        const auto raw=storage::read(file,sourceLimit);
         auto clean=importImage(Bytes(raw.begin(),raw.end()));
         selected[side]=clean.json();
         images[leftImage+side]=std::move(clean.png);

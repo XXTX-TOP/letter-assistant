@@ -4,6 +4,13 @@ const {chromium}=require('playwright-core');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
 const path=require('node:path');
+// A simulated UI result alone cannot detect a macOS caller asking Word
+// to save a second file. Keep both Word commands on the read-only path.
+const native=require('node:fs').readFileSync(path.resolve(__dirname,'../../packaging/LayoutProof.swift'),'utf8');
+const script=native.split('private static let script="""')[1].split('"""')[0];
+assert.match(script,/open inputRef read only true add to recent files false/);
+assert.doesNotMatch(script,/save as|save document|print out|export to|outPath|POSIX file \(item 1 of args\) as alias/i);
+assert.doesNotMatch(native,/pdfLocation\(|wordOutput|WordProof\.noindex/);
 (async()=>{
  const browser=await chromium.launch({channel:process.argv[3]||'chrome'});
  try{
@@ -110,10 +117,24 @@ const path=require('node:path');
      return {report};
     }
     const m=model(),original=proofSnapshot(m).pages[0];
+    if(engine==='word'){
+     const inputSHA256=await sha(doc),key=window.caseName;
+     const data={format:'letter-layout/v1',engine:'Microsoft Word',source:'local-ranges',includesText:true,
+      version:'stub',inputSHA256,pagination:'physical-pages',scope:'body',pageCount:1,
+      pages:[{number:1,text:original.body}]};
+     if(key==='changed')$('body').value+='内容已变动。';
+     if(key==='digest')data.inputSHA256='0'.repeat(64);
+     if(key==='wrongSource')data.source='local-pdf';
+     if(key==='stats')return {report:JSON.stringify({format:'letter-word-count/v1',engine:data.engine,source:'local-statistics',inputSHA256,pageCount:1})};
+     window.receipts.push([engine,size,inputSHA256]);
+     if(key==='hold')await new Promise(done=>window.releaseOffice=done);
+     const report=JSON.stringify(data);
+     return key==='unexpectedPDF'?{report,token,viewID:'unexpected-word-view'}:{report};
+    }
     const sign=m.sign.join(''),text=layoutCheck.clean(original.text);
     const extra=window.caseName==='trial';const pages=extra?[text.slice(0,-sign.length),sign]:[text];
     if(extra)window.caseName='ok';
-    const data={format:'letter-layout/v1',engine:engine==='word'?'Microsoft Word':'WPS',source:'local-pdf',
+    const data={format:'letter-layout/v1',engine:'WPS',source:'local-pdf',
      inputSHA256:await sha(doc),pdfSHA256:await sha(pdf),pageCount:pages.length,includesText:true,version:'stub',
      pages:pages.map((x,i)=>{
       const footer='第 '+(i+1)+' 页 共 '+pages.length+' 页';
@@ -141,8 +162,8 @@ const path=require('node:path');
   assert.equal(await p.evaluate(()=>window.begins),0,'opening the panel must not launch Office');
   assert(await p.evaluate(()=>document.activeElement===$('proofCount')&&$('proofCount').classList.contains('primary')));
   assert.equal(await p.textContent('#proofCount'),'Word 后台核页');
-  assert.equal(await p.textContent('#proofWord'),'用 Word 校验并生成 PDF');
-  assert.match(await p.textContent('#proofNote'),/授权.*文档窗口.*固定临时目录/);
+  assert.equal(await p.textContent('#proofWord'),'Word 逐页核对');
+  assert.match(await p.textContent('#proofNote'),/只读.*不另存 PDF.*不需要为 Word 选择文件夹/);
   assert.match(await run('ok','proofCount'),/Word 1 页.*预览 1 页.*总页数相同.*未核对.*字体.*落款.*图片/);
   assert(await p.evaluate(()=>document.activeElement===$('proofMinimize')&&window.fetches===0&&
    window.receipts[0][0]==='wordCount'&&window.receipts[0][1]>0));
@@ -156,6 +177,16 @@ const path=require('node:path');
   await countOnly();
   assert.match(await p.textContent('#proofHelp'),/未生成 PDF/);
   assert.match(await run('ok'),/Microsoft Word.*逐页文字相符/);
+  assert(await p.isVisible('#proofSaveDoc')&&await p.isHidden('#proofSavePdf'));
+  assert.match(await p.textContent('#proofHelp'),/只读核对/);
+  assert.match(await run('stats'),/仅核对|总页数相同/);
+  assert.match(await p.textContent('#proofHelp'),/只返回了总页数/);
+  for(const invalid of ['wrongSource','unexpectedPDF','digest']){
+   assert.match(await run(invalid),/只读分页结果/);
+   assert(await p.isHidden('#proofSavePdf')&&await p.isHidden('#proofSaveDoc'));
+  }
+  assert(await p.evaluate(()=>window.fetches===0&&window.released.includes('unexpected-word-view')));
+  assert.match(await run('ok','proofWps'),/WPS.*逐页文字相符/);
   assert(await p.isVisible('#proofSaveDoc')&&await p.isVisible('#proofSavePdf'));
   // Starting a count must drop the previous PDF, including its hidden save actions.
   const previous=await p.evaluate(()=>({view:'view-'+window.commits,fetches:window.fetches}));
@@ -183,7 +214,7 @@ const path=require('node:path');
   assert.equal(original,await p.evaluate(()=>JSON.stringify(getDraft())));
   // A delayed host can reply after an explicit cancellation or an edit.
   // Its completion cannot move focus or make a now-stale PDF saveable.
-  const hold=async(button='proofWord')=>{
+  const hold=async(button='proofWps')=>{
    await p.evaluate(()=>{window.caseName='hold';window.releaseOffice=null});
    await p.click('#'+button);
    await p.waitForFunction(text=>typeof window.releaseOffice==='function'&&$('layoutProofButton').textContent.includes(text),
@@ -245,6 +276,13 @@ const path=require('node:path');
   assert.equal(await p.evaluate(()=>window.cancels.length),3);
   assert.match(await run('changed'),/旧结果已舍弃/);
   assert(await p.isHidden('#proofSaves'));
+  const heldWord=await hold('proofWord');
+  await p.click('#layoutProofButton');
+  await p.click('#proofCancel');
+  await p.waitForFunction(id=>window.cancels.includes(id),heldWord.upload);
+  await release();
+  assert.match(await p.textContent('#proofState'),/已取消/);
+  await countOnly();
   // The statistics route has neither a PDF token nor a view to release.
   // It still uses the upload's cancellation ID and checks the draft again.
   const cancelledCount=await hold('proofCount');

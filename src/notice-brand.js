@@ -4,7 +4,9 @@ function makeNoticeBrand({input,changedDoc,kind}){
  const root=$('noticeBrand'),enable=$('noticeBranded'),slots=$('logoSlots'),tip=$('logoTip');
  const names={north:'北方物业',key:'金钥匙',none:'不显示',custom:'自定义图片'};
  const normal=tip.textContent,base=input('branding'),controls={};
- let logos=null,revision=0,uploading=false;
+ // Switching to a built-in should not require opening the same file again.
+ // Remember one image per side only while this draft is being edited.
+ let logos=null,revision=0,uploading=false,recent={};
  const type=value=>typeof value==='string'?value:'custom';
  const guard=()=>window.letterPeers?.guard('请先结束同网协作，再导入自定义标识。');
  function sync(){
@@ -15,7 +17,8 @@ function makeNoticeBrand({input,changedDoc,kind}){
   $('logoChoice').textContent=base.checked?[names[type(logos.left)],names[type(logos.right)]].join(' · '):'已关闭';
   for(const [side,{select,image,empty,custom,upload}] of Object.entries(controls)){
    const value=logos[side],id=type(value);
-   custom.disabled=custom.hidden=id!=='custom';select.value=id;
+   if(id==='custom')recent[side]=value;
+   custom.disabled=custom.hidden=!recent[side];select.value=id;
    image.hidden=id==='none';empty.hidden=!image.hidden;
    if(image.hidden)image.removeAttribute('src');
    else image.src=id==='custom'?value.url:vectorData(id==='north'?'gold':'seal');
@@ -61,8 +64,9 @@ function makeNoticeBrand({input,changedDoc,kind}){
   for(const [id,name] of Object.entries(names))select.add(new Option(name,id));
   controls[side]={select,image:box.querySelector('img'),empty:box.querySelector('.logoImage span'),custom:select.lastChild,upload};
   select.onchange=()=>{
-   if(select.value==='custom')return;
-   update({...logos,[side]:select.value});
+   const custom=select.value==='custom';
+   if(custom&&(!recent[side]||guard())){sync();return}
+   update({...logos,[side]:custom?recent[side]:select.value});
   };
   let pickedAt;
   upload.onclick=()=>{if(guard())return;pickedAt=revision;picker.value='';picker.click()};
@@ -84,9 +88,9 @@ function makeNoticeBrand({input,changedDoc,kind}){
   };
  }
  enable.onchange=()=>{base.checked=enable.checked;update(logos)};
- $('logoReset').onclick=()=>{base.checked=true;update(projectDocs.logoDefaults())};
+ $('logoReset').onclick=()=>{recent={};base.checked=true;update(projectDocs.logoDefaults())};
  return {
-  write(d){revision++;uploading=false;logos=d.noticeLogos||projectDocs.logoDefaults();tip.textContent=normal;sync()},
+  write(d){revision++;uploading=false;recent={};logos=d.noticeLogos||projectDocs.logoDefaults();tip.textContent=normal;sync()},
   get(d){if(projectDocs.noticeBrand(d.kind))d.noticeLogos=logos||projectDocs.logoDefaults()},
   sync,get busy(){return uploading}
  };

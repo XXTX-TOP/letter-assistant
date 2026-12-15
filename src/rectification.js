@@ -2,6 +2,20 @@
 const rectification=(()=>{
  const {one,clean,lines,dateOK}=typeof module!=='undefined'?require('./letter.js'):letterTools;
  const kind='整改通知书',titles=['装修整改通知书','装修渗漏整改通知书','装修违规整改温馨提示',kind,'整改告知书'];
+ // Known titles are reusable. A title with a unit or other private text is not.
+ const advisory='整改告知书';
+ const defaults=title=>title===advisory?
+  {to:'业主及装修施工负责人',closing:'特此告知。',receipt:'both'}:
+  {to:'业主/房屋使用人',closing:'特此通知。',receipt:'single'};
+ function chooseTitle(d,title){
+  const before=defaults(d.title),after=defaults(title);
+  if(titles.includes(d.title)&&d.rect.mode==='fields'&&!d.rect.room&&!d.rect.serial&&!d.number&&!d.body&&!d.marks){
+   if(d.to===before.to)d.to=after.to;
+   if(d.closing===before.closing)d.closing=after.closing;
+   if(d.rect.receipt===before.receipt)d.rect.receipt=after.receipt;
+  }
+  d.title=title;
+ }
  // Editable observations, requests and follow-up. No default finding of fault or deadline.
  const cases=[
   ["结构与外观","墙体开槽或打孔","墙面可见开槽或钻孔痕迹，墙体性质及影响范围待核实。","请暂停该部位开槽、钻孔及封闭作业，核对原设计图纸。涉及结构的，请由具备相应资质的专业单位评估，并按确认的方案处理。","请提供部位照片、图纸核对结果及适用的处理记录，封闭前联系复查。"],
@@ -165,11 +179,11 @@ const rectification=(()=>{
    r.receipt='both';a.splice(-3);
   }
   check(!a.some(s=>/^(?:受送达人|业主)[^：:]{0,24}签(?:字|收|名)[：:]/.test(s)),protect);
-  d.closing=/^特此通知[。！!]?$/u.test(a[a.length-1])?a.pop():'';
+  d.closing=/^特此(?:通知|告知)[。！!]?$/u.test(a[a.length-1])?a.pop():'';
   r.mode='whole';d.body=a.join('\n');
   check(d.body.trim(),'未识别到完整正文。');
   return d;
  }
- return {kind,titles,cases,draftCase,blank,schema,extra,normalize,unit,isTitle,label,number,sections,receipt,parse,notes,serialKey};
+ return {kind,titles,advisory,defaults,chooseTitle,cases,draftCase,blank,schema,extra,normalize,unit,isTitle,label,number,sections,receipt,parse,notes,serialKey};
 })();
 if(typeof module!=='undefined')module.exports=rectification;

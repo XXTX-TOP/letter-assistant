@@ -11,7 +11,7 @@ const layoutCheck=(()=>{
  function parse(report){
   const host=report?.engine,src=report?.source;
   if(report?.format!=='letter-layout/v1'||
-    !({'Microsoft Word':['Office.js','local-pdf'],WPS:['WPS JS','local-pdf'],PDF:['PDFKit']}[host]?.includes?.(src)))invalid();
+    !({'Microsoft Word':['Office.js','local-pdf','local-ranges'],WPS:['WPS JS','local-pdf'],PDF:['PDFKit']}[host]?.includes?.(src)))invalid();
   if(report.includesText!==true)throw Error('这份报告没有正文，不能核对页边界。请勾选“含正文”后重新采集，或直接选用 PDF。');
   const physical=src==='local-pdf'||src==='PDFKit';
   if(!physical&&(report.pagination!=='physical-pages'||report.scope!=='body'))invalid();
@@ -162,8 +162,9 @@ const layoutCheck=(()=>{
   if(substituted)warnings.push('正文有 '+substituted+' 行未检出指定的'+snapshot.font.label+'。PDF 记录了 '+Array.from(fonts).join('、')+'，请检查是否发生字体替换。');
   if(results.some(r=>r.breaks?.different))warnings.push('部分正文换行位置不同。请先核对字体和段落缩进。');
   const final=observed[n-1]?.content;
-  const trial=!!(physical&&sameText&&snapshot.trial&&sign?.page===n&&wanted.length+1===n&&
-    final===snapshot.sign.map(clean).join('')&&results.slice(0,-1).every(r=>r.size===true)&&
+  const srcFromWord=report.source==='local-ranges';
+  const trial=!!((physical||srcFromWord)&&sameText&&snapshot.trial&&sign?.page===n&&wanted.length+1===n&&
+    final===snapshot.sign.map(clean).join('')&&(srcFromWord||results.slice(0,-1).every(r=>r.size===true))&&
     results.every(r=>r.footer!=='unknown')&&!substituted);
   return {pagesMatch,sameText,physical,countSame,results,warnings,sign,trial,fontLines,substituted,fonts:Array.from(fonts),
    total:n,expected:wanted.length,firstPage:results.find(r=>!r.same||r.empty||r.size===false||r.breaks?.different||r.footer==='unknown'||r.font?.alternate)?.page??null};

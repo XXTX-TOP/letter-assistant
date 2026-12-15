@@ -20,10 +20,9 @@ final class LayoutProof:Sendable {
         case unavailable="没有找到受支持的本机办公软件。可改用该软件导出的 PDF 进行核对。"
         case changed="临时稿发生变化，本次结果已舍弃。"
         case timeout="本次排版超时。请检查办公软件的对话框，或手动导出 PDF 校验。"
-        case word="Word 未返回可核对的 PDF。请检查首次启动、自动化权限或文件访问提示。"
+        case word="Word 未返回可核对的页数。可在 Word 中完成首次启动，或直接核对已有 PDF。"
         case wps="WPS 转换未完成。请确认本机 WPS 支持命令行导出，或手动选择 PDF。"
         case denied="Word 自动化未获授权。可以在系统设置的隐私与安全性中管理，或改用 PDF。"
-        case permissions="Word 未能完成 PDF 另存。请在 Word 中检查“授予文件访问权限”提示，或改用无需写 PDF 的后台核页。"
         case invalid="无法读取完整页。请使用未加密的标准 PDF 或重新生成当前稿件。"
         case large="单次支持 250 页、50 万个字符、128 MiB 以内的成品。请分段核对。"
         case count="办公软件报告的页数和输出 PDF 不一致，请检查打印布局。"
@@ -68,26 +67,11 @@ final class LayoutProof:Sendable {
     static let limit=128*1024*1024
     let engine:Engine
     let input:URL
-    private let wordOutput:URL?
-    // A new random PDF directory on every run makes Word ask for a new
-    // folder grant on each export. Use one dedicated, user-private location
-    // for PDFs only, never general user directories or the Office container.
-    private static func pdfLocation()throws->URL {
-        let fm=FileManager.default
-        let root=try fm.url(for:.cachesDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
-            .appendingPathComponent("com.xxtx.letter-assistant.WordProof.noindex",isDirectory:true)
-        try fm.createDirectory(at:root,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
-        var info=stat()
-        guard lstat(root.path,&info)==0,info.st_mode & S_IFMT == S_IFDIR,info.st_uid==getuid(),
-              info.st_mode & 0o077 == 0 else {throw Failure.permissions}
-        return root.appendingPathComponent("LA-"+UUID().uuidString+".pdf")
-    }
     private let folder:URL
     private let device:dev_t,inode:ino_t
     init(_ engine:Engine,workingRoot:URL?=nil,activity:Activity=Activity())throws{
         self.engine=engine
         self.activity=activity
-        wordOutput=engine == .word ? try Self.pdfLocation():nil
         let dir=(workingRoot ?? FileManager.default.temporaryDirectory).resolvingSymlinksInPath()
             .appendingPathComponent("letter-proof-"+UUID().uuidString+".noindex",isDirectory:true)
         try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
@@ -99,10 +83,6 @@ final class LayoutProof:Sendable {
     }
     deinit {try? discard()}
     func discard()throws {
-        if let output=wordOutput {
-            // Never recursively delete anything in the persistent directory.
-            guard unlink(output.path)==0 || errno==ENOENT else {throw Failure.cleanup}
-        }
         var info=stat()
         if lstat(folder.path,&info) != 0 {
             if errno==ENOENT {return}
@@ -126,7 +106,7 @@ final class LayoutProof:Sendable {
         guard bytes.count==size else {throw Failure.changed}
         return bytes
     }
-    // No script interpolation. Restrict open, export and close to the exact
+    // No script interpolation. Restrict open, read and close to the exact
     // POSIX alias we created, even if a different window comes to the front.
     private static let script="""
     on checkStop(marker)
@@ -138,12 +118,9 @@ final class LayoutProof:Sendable {
       error "Cancelled" number -128
     end checkStop
     on run args
-      set dirRef to POSIX file (item 1 of args) as alias
       set baseName to item 2 of args
       set inputRef to POSIX file ((item 1 of args) & "/" & baseName) as alias
       set originalPath to inputRef as text
-      set exportPDF to (item 3 of args) is not "-"
-      if exportPDF then set outPath to ((POSIX file (item 3 of args)) as text)
       set marker to (item 1 of args) & "/cancel"
       my checkStop(marker)
       set ours to false
@@ -154,7 +131,7 @@ final class LayoutProof:Sendable {
             my checkStop(marker)
             open inputRef read only true add to recent files false confirm conversions false repair false
             -- Some Word builds return from open before registering the
-            -- document. Retry only lookup, never the open or save.
+            -- document. Retry only lookup, never the open.
             repeat 50 times
               try
                 set d to document baseName
@@ -177,17 +154,74 @@ final class LayoutProof:Sendable {
             my checkStop(marker)
             set n to compute statistics d statistic statistic pages
             my checkStop(marker)
-            if exportPDF then
+            -- Open a single file alias, never request an output folder. Use
+            -- document ranges only, without touching selection or front document.
+            set replyText to n as text
+            if item 3 of args is "word" and n > 0 and n ≤ 250 then
               try
-                save as d file name outPath file format format PDF add to recent files false
-              on error
-                error "PDF access" number -5000
+                set textEnd to end of content of text object of d
+                if textEnd > 500000 then error "Size"
+                set offsetA to 0
+                set pieces to {replyText}
+                repeat with pageIndex from 1 to n
+                  my checkStop(marker)
+                  set posRange to create range d start offsetA end offsetA
+                  set actualIndex to (get range information posRange information type active end page number) as integer
+                  if actualIndex is not (pageIndex as integer) then error "Range"
+                  if pageIndex < n then
+                    set nextRange to go to next posRange what goto a page item
+                    set offsetB to start of content of nextRange
+                  else
+                    set offsetB to textEnd
+                  end if
+                  if offsetB ≤ offsetA or offsetB > textEnd then error "Boundary"
+                  set actualRange to create range d start offsetA end offsetB
+                  set bodyPart to content of actualRange as text
+                  -- Word can return "/" for inline artwork. Skip only ranges
+                  -- identified by Word as shapes, never a literal slash in text.
+                  if bodyPart contains "/" then
+                    set artList to inline shapes of actualRange
+                    if (count artList) > 0 then
+                      set cursorAt to offsetA
+                      set joinedBody to ""
+                      repeat with art in artList
+                        my checkStop(marker)
+                        set artRange to text object of art
+                        set leftPos to start of content of artRange
+                        set rightPos to end of content of artRange
+                        if leftPos < cursorAt or rightPos > offsetB or rightPos is not leftPos + 1 then error "Graphic"
+                        if leftPos > cursorAt then
+                          set fragmentRange to create range d start cursorAt end leftPos
+                          set joinedBody to joinedBody & (content of fragmentRange as text)
+                        end if
+                        set cursorAt to rightPos
+                      end repeat
+                      if cursorAt < offsetB then
+                        set lastFragment to create range d start cursorAt end offsetB
+                        set joinedBody to joinedBody & (content of lastFragment as text)
+                      end if
+                      set bodyPart to joinedBody
+                    end if
+                  end if
+                  if bodyPart contains baseName then error "Delimiter"
+                  set end of pieces to bodyPart
+                  set offsetA to offsetB
+                end repeat
+                set end of pieces to "end"
+                set AppleScript's text item delimiters to baseName
+                set replyText to pieces as text
+                set AppleScript's text item delimiters to ""
+              on error m number why
+                -- No partial page reports. Older hosts may only support counts.
+                if why is -128 then error "Cancelled" number -128
+                set replyText to n as text
               end try
             end if
+            my checkStop(marker)
             if exists document baseName then
               if ((full name of document baseName) as text) is originalPath then close document baseName saving no
             end if
-            return n
+            return replyText
           on error messageText number errCode
             if ours then
               try
@@ -214,7 +248,7 @@ final class LayoutProof:Sendable {
               let entry=info as? [String:Any] else {return false}
         return entry[kSecCodeInfoTeamIdentifier as String] as? String == team
     }
-    private func render(_ output:URL)throws->(Int?,String?) {
+    private func render(_ output:URL)throws->(Int?,String?,[String]?) {
         let app=URL(fileURLWithPath:engine.microsoft ? "/Applications/Microsoft Word.app":"/Applications/wpsoffice.app")
         let proc=Process()
         let failure:Failure=engine.microsoft ? .word:.wps
@@ -223,7 +257,7 @@ final class LayoutProof:Sendable {
             guard bundle.bundleIdentifier=="com.microsoft.Word",
                   Self.signed(app,team:"UBF8T346G9",identifier:"com.microsoft.Word") else {throw Failure.unavailable}
             proc.executableURL=URL(fileURLWithPath:"/usr/bin/osascript")
-            proc.arguments=["-e",Self.script,folder.path,input.lastPathComponent,wordOutput?.path ?? "-"]
+            proc.arguments=["-e",Self.script,folder.path,input.lastPathComponent,engine.rawValue]
         }else {
             let exe=app.appendingPathComponent("Contents/MacOS/wpscli")
             guard bundle.bundleIdentifier=="com.kingsoft.wpsoffice.mac",
@@ -234,8 +268,11 @@ final class LayoutProof:Sendable {
         // Never emit paths, document names or Office diagnostics to a log.
         let log=folder.appendingPathComponent("reply")
         guard FileManager.default.createFile(atPath:log.path,contents:nil,attributes:[.posixPermissions:0o600]) else {throw failure}
-        let handle=try FileHandle(forWritingTo:log)
+        let handle=try FileHandle(forUpdating:log)
         defer {try? handle.close()}
+        // Unlink before launch. Only this anonymous descriptor holds the
+        // bounded response, and Word is never passed a destination to write.
+        try FileManager.default.removeItem(at:log)
         proc.standardInput=FileHandle.nullDevice
         proc.standardOutput=handle
         proc.standardError=handle
@@ -263,15 +300,23 @@ final class LayoutProof:Sendable {
             }
         }
         try activity.check()
-        let report=(try? String(contentsOf:log,encoding:.utf8)) ?? ""
+        guard try handle.seekToEnd()<=4*1024*1024 else {throw Failure.large}
+        try handle.seek(toOffset:0)
+        let report=String(decoding:try handle.readToEnd() ?? Data(),as:UTF8.self)
         guard proc.terminationStatus==0 else {
             if engine.microsoft && report.contains("-1743"){throw Failure.denied}
-            if engine == .word && report.contains("-5000"){throw Failure.permissions}
             throw failure
         }
-        let pages=engine.microsoft ? Int(report.trimmingCharacters(in:.whitespacesAndNewlines)):nil
-        if engine.microsoft && pages==nil {throw Failure.word}
-        return (pages,bundle.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String)
+        let version=bundle.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String
+        guard engine.microsoft else {return (nil,version,nil)}
+        let parts=report.trimmingCharacters(in:.whitespacesAndNewlines).components(separatedBy:input.lastPathComponent)
+        guard let n=Int(parts[0]) else {throw Failure.word}
+        guard (1...250).contains(n) else {throw Failure.large}
+        if parts.count==1 {return (n,version,nil)}
+        guard engine == .word,parts.count==n+2,parts.last=="end" else {throw Failure.word}
+        let body=Array(parts.dropFirst().dropLast())
+        guard body.reduce(0,{$0+$1.utf16.count})<=500000 else {throw Failure.large}
+        return (n,version,body)
     }
     static func extract(_ bytes:Data,activity:Activity?=nil)throws->[Page]{
         try activity?.check()
@@ -356,22 +401,28 @@ final class LayoutProof:Sendable {
     func run(expected:String)throws->Result {
         try activity.check()
         activity.advance(.preparing)
-        let output=engine == .pdf ? input:wordOutput ?? folder.appendingPathComponent("proof.pdf")
+        let output=engine == .pdf ? input:folder.appendingPathComponent("proof.pdf")
         let initial=try Self.bytes(input)
         guard Self.digest(initial)==expected else {throw Failure.changed}
-        var count:Int?,version:String?
+        var count:Int?,version:String?,ranges:[String]?
         if engine != .pdf {
             try activity.check()
             guard initial.starts(with:[0x50,0x4b,0x03,0x04]) else {throw Failure.invalid}
-            (count,version)=try render(output)
+            (count,version,ranges)=try render(output)
             guard Self.digest(try Self.bytes(input))==expected else {throw Failure.changed}
         }
         try activity.check()
-        if engine == .wordCount {
+        if engine.microsoft {
             guard let count,(1...250).contains(count) else {throw Failure.large}
             activity.advance(.verifying)
-            let info:[String:Any]=["format":"letter-word-count/v1","engine":"Microsoft Word",
+            var info:[String:Any]=["format":"letter-word-count/v1","engine":"Microsoft Word",
                 "source":"local-statistics","pageCount":count,"inputSHA256":expected,"version":version ?? ""]
+            if let ranges {
+                info["format"]="letter-layout/v1";info["source"]="local-ranges"
+                info["platform"]="macOS";info["pagination"]="physical-pages"
+                info["scope"]="body";info["includesText"]=true
+                info["pages"]=ranges.enumerated().map{["number":$0.offset+1,"text":$0.element] as [String:Any]}
+            }
             let json=try JSONSerialization.data(withJSONObject:info,options:[])
             return Result(report:String(decoding:json,as:UTF8.self),bytes:Data(),generated:false)
         }
@@ -384,7 +435,7 @@ final class LayoutProof:Sendable {
             guard pdfDigest==expected,Self.digest(try Self.bytes(input))==expected else {throw Failure.changed}
         }
         if let count,count != pages.count{throw Failure.count}
-        let label=engine.microsoft ? "Microsoft Word":engine == .wps ? "WPS":"PDF"
+        let label=engine == .wps ? "WPS":"PDF"
         let result=Report(format:"letter-layout/v1",engine:label,source:engine == .pdf ? "PDFKit":"local-pdf",
                           platform:"macOS",pageCount:pages.count,pages:pages,version:version,
                           inputSHA256:expected,pdfSHA256:pdfDigest,includesText:true)

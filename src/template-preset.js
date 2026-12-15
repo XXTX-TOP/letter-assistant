@@ -7,6 +7,7 @@ const templatePreset=(()=>{
  const forms=node?require('./forms.js'):workForms;
  const contracts=node?require('./contract.js'):projectContract;
  const daily=node?require('./daily.js'):dailyReport;
+ const fix=node?require('./rectification.js'):rectification;
  const jobs=node?require('./maintenance.js'):maintenance;
  const format='project-template/v1',contact='工作联系函';
  const ensure=(ok,s)=>{if(!ok)throw Error(s||'模板格式不正确，请重新导出。')};
@@ -89,6 +90,12 @@ const templatePreset=(()=>{
      d.contract.points=src.contract.points.map(()=>contracts.point());
     }
    }else if(d.rect){
+    if(fix.titles.includes(src.title)){
+     d.title=src.title;
+     const defaults=fix.defaults(d.title);
+     if(!org)d.to=defaults.to;
+     d.closing=defaults.closing;
+    }
     pick(d.rect,src.rect,['receipt','log','seal','tone']);
     if(wording)pick(d.rect,src.rect,['basis','actions','reply','late']);
    }else if(d.request){

@@ -259,6 +259,7 @@ const windowsModel=(()=>{
   }else if(!projectDocs.team.is(d.kind))field('to','称谓或主送对象',1,150);
   if(d.rect){
    field('rect.room','房号');field('rect.serial','整改编号');field('rect.phone','联系电话');
+   select('rect.receipt','签收栏',{single:'签字、签收日期',contact:'签字、日期、电话',both:'业主与施工方分签',none:'不显示签收栏'});
    field('rect.basis','整改依据',2,3000);
   }
   field('body',d.rect?'现场事实':'正文',9,50000);

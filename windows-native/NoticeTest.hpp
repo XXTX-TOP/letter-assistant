@@ -1,14 +1,14 @@
 #pragma once
 #include "NoticeSettings.hpp"
 // Two solid synthetic marks of identical size expose stale side/viewport caches.
-static notice::Imported colorMark(Gdiplus::Color color){
-    Gdiplus::Bitmap bitmap(96,32,PixelFormat32bppARGB);
+static notice::Imported colorMark(Gdiplus::Color color,int w=96,int h=32){
+    Gdiplus::Bitmap bitmap(w,h,PixelFormat32bppARGB);
     {Gdiplus::Graphics pen(&bitmap);pen.Clear(color);}
     notice::Stream file;
     const CLSID png={0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0x00,0x00,0xf8,0x1e,0xf3,0x2e}};
     if(bitmap.Save(file.value,&png,nullptr)!=Gdiplus::Ok)throw std::runtime_error("Synthetic PNG");
     file.rewind();
-    Bytes data(8192);ULONG used=0;
+    Bytes data(notice::limit);ULONG used=0;
     if(FAILED(file.value->Read(data.data(),DWORD(data.size()),&used)))throw std::runtime_error("PNG stream");
     data.resize(used);
     return notice::importImage(data);
@@ -22,7 +22,11 @@ static void testNoticeHeader(Engine& engine){
         try{test();}catch(const std::exception&){return;}
         throw std::runtime_error("Unexpectedly accepted invalid notice logo operation");
     };
-    reject([&]{notice::importImage(Bytes(notice::limit+1));});
+    auto wide=colorMark(Gdiplus::Color(255,19,70,215),2400,600);
+    if(wide.w!=1600||wide.h!=400||wide.png.size()>notice::limit||
+       notice::dimensions(2400,600,false)||notice::dimensions(12000,2001,true))
+        throw std::runtime_error("Notice source and stored budgets");
+    reject([&]{notice::importImage(Bytes(notice::sourceLimit+1));});
     auto broken=blue.png;broken.at(16)=1;
     reject([&]{notice::importImage(broken);});
     broken=blue.png;broken.at(29)^=1;

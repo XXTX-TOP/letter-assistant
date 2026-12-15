@@ -7,22 +7,28 @@ using std::max;
 // Local files are decoded into pixels, then encoded as a single PNG without
 // EXIF data, file names or ancillary text. No path is stored in the draft.
 namespace notice {
-constexpr size_t limit=180*1024;
+// Only user-picked source files have the larger budget. Drafts, peers and
+// exported media can only carry bounded PNGs, even after a local import.
+constexpr size_t sourceLimit=8*1024*1024,limit=180*1024;
+inline bool dimensions(uint32_t w,uint32_t h,bool source){
+    if(!w||!h)return false;
+    if(!source)return w<=1600&&h<=1600;
+    return w<=12000&&h<=12000&&uint64_t(w)*h<=24000000;
+}
 constexpr int leftImage=201,rightImage=202;
 constexpr std::string_view prefix="data:image/png;base64,";
 inline void require(bool ok){
-    if(!ok)throw std::runtime_error("请选择完整的静态 PNG 或 JPEG，每张不超过 180 KiB，宽高均不超过 1600 像素。");
+    if(!ok)throw std::runtime_error("请选择完整的静态 PNG 或 JPEG，每张不超过 8 MB 和 2400 万像素，长边不超过 12000 像素。");
 }
 inline bool png(const Bytes& bytes){
     return bytes.size()>=33&&!memcmp(bytes.data(),"\x89PNG\r\n\x1a\n",8);
 }
 inline void inspect(const Bytes& bytes,bool allowJPEG){
-    require(!bytes.empty()&&bytes.size()<=limit);
-    auto dimension=[](uint32_t v){return v>0&&v<=1600;};
+    require(!bytes.empty()&&bytes.size()<=(allowJPEG?sourceLimit:limit));
     auto word=[&](size_t i){return (uint32_t(bytes[i])<<8)|bytes[i+1];};
     auto number=[&](size_t i){return (word(i)<<16)|word(i+2);};
     if(png(bytes)){
-        require(number(8)==13&&number(12)==0x49484452&&dimension(number(16))&&dimension(number(20)));
+        require(number(8)==13&&number(12)==0x49484452&&dimensions(number(16),number(20),allowJPEG));
         bool data=false;
         for(size_t offset=8;offset+12<=bytes.size();){
             const auto length=number(offset),tag=number(offset+4);
@@ -43,7 +49,7 @@ inline void inspect(const Bytes& bytes,bool allowJPEG){
             const auto size=word(i);
             require(size>=2&&size<=bytes.size()-i&&tag!=0xda&&tag!=0xd9);
             if(tag==0xc0||tag==0xc1||tag==0xc2){
-                require(size>=8&&dimension(word(i+3))&&dimension(word(i+5)));return;
+                require(size>=8&&dimensions(word(i+5),word(i+3),true));return;
             }
             i+=size;
         }
@@ -69,7 +75,7 @@ struct Decoded {
         require(image&&image->GetLastStatus()==Gdiplus::Ok);
         const UINT w=image->GetWidth(),h=image->GetHeight();
         Gdiplus::Color pixel;
-        require(w&&w<=1600&&h&&h<=1600&&image->GetPixel(w-1,h-1,&pixel)==Gdiplus::Ok);
+        require(dimensions(w,h,allowJPEG)&&image->GetPixel(w-1,h-1,&pixel)==Gdiplus::Ok);
     }
 };
 inline Bytes decode(std::string_view url){
@@ -102,8 +108,9 @@ inline Imported importImage(const Bytes& bytes){
     Decoded input(bytes,true);
     const int originalW=input.image->GetWidth(),originalH=input.image->GetHeight();
     const CLSID pngEncoder={0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0x00,0x00,0xf8,0x1e,0xf3,0x2e}};
-    for(int step=0;step<5;step++){
-        const int w=std::max(1,MulDiv(originalW,1,1<<step)),h=std::max(1,MulDiv(originalH,1,1<<step));
+    const int longest=std::max(originalW,originalH);
+    for(int side=std::min(1600,longest);side>0;side=side*74/100){
+        const int w=std::max(1,MulDiv(originalW,side,longest)),h=std::max(1,MulDiv(originalH,side,longest));
         Gdiplus::Bitmap clean(w,h,PixelFormat32bppARGB);
         {
             Gdiplus::Graphics graphics(&clean);

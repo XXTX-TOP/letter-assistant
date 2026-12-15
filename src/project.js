@@ -470,6 +470,10 @@ const projectDocs=(()=>{
   const src=normalize(input),d=src.request?nextRequest(src):blank(src.kind);
   check(catalog.pins.includes(d.kind),'此文种请使用普通导出。');
   d.date='';d.embed=src.embed;
+  if(d.noticeLogos){
+   d.branding=src.branding;
+   d.noticeLogos=Object.fromEntries(Object.entries(src.noticeLogos).map(([k,v])=>[k,typeof v==='string'?v:{...v}]));
+  }
   if(src.typography)d.typography=src.typography;
   if(team.is(d.kind)){
    const q=team.initial(d.kind,d.kind===team.plan?7:2);
@@ -519,7 +523,7 @@ const projectDocs=(()=>{
   }else{
    d.issuer=one(src.issuer);d.dept=one(src.dept);
    if(d.rect){
-    if(fix.titles.includes(src.title))d.title=src.title;
+    if(fix.titles.includes(src.title))fix.chooseTitle(d,src.title);
     d.rect.receipt=src.rect.receipt;d.rect.log=src.rect.log;d.rect.seal=src.rect.seal;
    }else d.showDate=src.showDate;
   }

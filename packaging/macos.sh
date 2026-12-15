@@ -38,7 +38,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleShortVersionString</key><string>$version</string>
 <key>CFBundleVersion</key><string>19</string>
 <key>CFBundleSupportedPlatforms</key><array><string>MacOSX</string></array>
-<key>NSAppleEventsUsageDescription</key><string>仅在您点击“用 Word 校验”时，使用 Microsoft Word 在本机只读打开这份临时副本并核对分页。</string>
+<key>NSAppleEventsUsageDescription</key><string>仅在您选择 Word 核页或逐页核对时，只读打开本机副本。不会让 Word 写入文件夹或另存文件。</string>
 <key>NSLocalNetworkUsageDescription</key><string>仅在您选择查找或共享时发现同网的文书助手。双方核对设备后，可共同编辑所选文稿。</string>
 <key>CFBundleIconFile</key><string>Letter.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>

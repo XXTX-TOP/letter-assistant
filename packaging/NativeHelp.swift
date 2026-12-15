@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 
 // AppKit can call the search protocol on a background thread. The small
 // immutable index belongs to the signed help bundle and contains no user data.
@@ -10,23 +11,28 @@ final class NativeHelp: NSObject, NSUserInterfaceItemSearching {
     }
     private let topics:[Topic]
     private let book:String
+    private let bookURL:URL
     @MainActor private var registered=false
     init?(bundle:Bundle = .main) {
         guard let name=bundle.object(forInfoDictionaryKey:"CFBundleHelpBookName") as? String,
+              let url=bundle.url(forResource:"LetterAssistant",withExtension:"help"),
               let path=bundle.url(forResource:"HelpTopics",withExtension:"json"),
               let data=try? Data(contentsOf:path,options:.mappedIfSafe),
               let rows=try? JSONDecoder().decode([Topic].self,from:data),
               Set(["home","copyright","updates"]).isSubset(of:Set(rows.map(\.anchor))) else {return nil}
         book=name
+        bookURL=url
         topics=rows
         super.init()
     }
     @MainActor @discardableResult func open(_ anchor:String)->Bool {
         guard topics.contains(where:{$0.anchor==anchor}) else {return false}
-        if !registered {registered=NSHelpManager.shared.registerBooks(in:.main)}
+        // A successful registration of the outer app can still open an unavailable
+        // page in Tips. Hand the system the actual signed book and its relative page.
+        if !registered {registered=AHRegisterHelpBookWithURL(bookURL as CFURL)==noErr}
         guard registered else {return false}
-        NSHelpManager.shared.openHelpAnchor(.init(anchor),inBook:.init(book))
-        return true
+        let page=(anchor=="home" ? "index" : anchor)+".html"
+        return AHGotoPage(book as CFString,page as CFString,nil)==noErr
     }
     func matches(_ query:String,limit:Int)->[String] {
         let words=query.prefix(160).lowercased().split(whereSeparator:{$0.isWhitespace}).prefix(10)
