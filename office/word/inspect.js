@@ -57,7 +57,7 @@ globalThis.letterInspector=(()=>{
   let attrs=[],styleSample,parts;
   try{
    parts=wordSampler.parseParts(xml);
-   ({attrs,styleSample}=reader.selectionStyles(xml));
+   ({attrs,styleSample}=reader.selectionStyles(xml,paras.length,parts));
   }catch(_){/* The host can still provide measurements without XML. */}
   const direct=key=>unify(attrs.map(s=>s[key]));
   const prop=key=>unify(paras.map(p=>p[key]));
@@ -95,7 +95,7 @@ globalThis.letterInspector=(()=>{
   }else id('inspectXML').textContent='未取得可显示的选区 XML。';
   // Reject mixed values. Word may report a sentinel value for mixed size.
   // Use the desktop schema so re-import never requires a visual guess.
-  const safe=length&&attrs.length===paras.length&&lineOK&&fontName&&fontName!==mixed&&fontsize&&
+  const safe=length&&paras.length>0&&attrs.length===paras.length&&lineOK&&fontName&&fontName!==mixed&&fontsize&&
    !attrs.some(a=>a.unsafe||a.mixed||a.size&&a.size!==fontsize)&&number(indent)&&
    chars!==mixed&&measured!==mixed&&direct('indent')!==mixed&&spacing!==mixed;
   const sample=safe&&styleSample({font:fontName,size:fontsize,indent:Math.round(indent*20),chars:chars||'',line,rule});

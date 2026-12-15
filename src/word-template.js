@@ -233,6 +233,23 @@ const wordTemplate=(()=>{
   }
   return list;
  }
+ // Promote empty positions in a generated paper form. Existing text and
+ // signatures never opt in. Separate rows must remain independent in Word.
+ function paperFields(model){
+  const used=new Set(),out=[];
+  for(const field of suggest(model)){
+   const {old,a,b,t}=field,blank=old.slice(a,b);
+   if(!t.editable||!/^([_＿\s]*|[_＿\s]+年[_＿\s]+月[_＿\s]+日)$/.test(blank))continue;
+   if(!blank.trim()&&a!==b&&!t.columnName&&!old.trim())continue;
+   const name=field.name.slice(0,36).trim();
+   if(!namePattern.test(name)||signed(name))continue;
+   let unique=name,i=1;
+   while(used.has(unique))unique=name+' '+(++i);
+   used.add(unique);out.push({...field,name:unique});
+   if(out.length===100)break;
+  }
+  return out;
+ }
  function choose(model,input){
   const t=input.richSource,a=input.selectionStart,b=input.selectionEnd;
   ensure(t&&t.editable&&t.value===input.value&&model.fields[t.index]===t,'位置已改变，请重新选择。');
@@ -250,5 +267,5 @@ const wordTemplate=(()=>{
   }
   return out;
  }
- return {has,token,inspect,mark,fill,suggest,choose,snapshot};
+ return {has,token,inspect,mark,fill,suggest,paperFields,choose,snapshot};
 })();

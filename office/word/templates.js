@@ -138,9 +138,16 @@ globalThis.letterWordTemplates=(()=>{
   }
   assert(count===expected,'有填写项跨越了不能同步的文字块。请在助手中检查原模板。');
  }
- async function decorate(file,reduce=false,kind=''){
+ async function decorate(file,reduce=false,kind='',builtIn=false){
   const model=await wordSource.open(file,{snapshot:true});
-  const plan=wordTemplate.inspect(model),names=[...plan.names.keys()];
+  let plan=wordTemplate.inspect(model);
+  if(!plan.count&&builtIn){
+   // Only auto-mark blanks in our own generated stationery. Imported files
+   // and drafts require explicit markers. Never bind filled-in values.
+   const fields=wordTemplate.paperFields(model);
+   if(fields.length){wordTemplate.mark(model,fields);plan=wordTemplate.inspect(model)}
+  }
+  const names=[...plan.names.keys()];
   const salt=crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8,'0');
   if(names.length)wordTemplate.fill(plan,new Map(names.map((n,i)=>[n,'LATPL'+salt+'X'+i+'Z'])));
   const raw=await wordSource.save(model,{template:false});
@@ -162,7 +169,7 @@ globalThis.letterWordTemplates=(()=>{
   return {file:docx,names,count:plan.count,font,canInsert:docx.size<=limit};
  }
  async function prepare(value,reduce=false){
-  if(typeof value==='string')return decorate(asFile(await material(value)),false,value);
+  if(typeof value==='string')return decorate(asFile(await material(value)),false,value,true);
   assert(value instanceof File&&value.size>0&&value.size<=32*1024*1024,'请选择 32 MB 以内的模板或 Word 文件。');
   if(/\.json$/i.test(value.name)){
    assert(value.size<=2*1024*1024,'软件模板文件不能超过 2 MB。');
@@ -203,10 +210,16 @@ globalThis.letterWordTemplates=(()=>{
   if(/^工作联系函$/.test(title))return contact;
   return kinds.filter(k=>title.endsWith(k)).sort((a,b)=>b.length-a.length)[0]||'文稿填写';
  }
- function selectionStyles(xml){
-  const {body,styles}=wordSampler.parseParts(xml);
+ function selectionStyles(xml,count,parts){
+  const {body,styles}=parts||wordSampler.parseParts(xml);
   const resolve=wordStyle.styles(path=>path==='word/styles.xml'?styles:null);
   const paragraphs=wordStyle.all(body,'p');
+  // Selecting through the paragraph mark can put an extra empty paragraph
+  // in Flat OPC. Only remove it when Word reports fewer paragraphs. Don't
+  // discard an actual blank paragraph or a second formatted text fragment.
+  const tail=paragraphs.at(-1);
+  if(count>0&&paragraphs.length===count+1&&tail&&!tail.textContent.trim()&&
+   ![...tail.getElementsByTagName('*')].some(n=>/^(?:drawing|br|pict|tab|fldChar|sdt|sym|object|oMath|del|ins)$/.test(n.localName)))paragraphs.pop();
   const attrs=paragraphs.slice(0,100).map(n=>{
    const s=resolve(n,false);
    const values=wordStyle.all(n,'r').filter(r=>wordStyle.child(r,'t')?.textContent.trim()).map(r=>s.face(r));

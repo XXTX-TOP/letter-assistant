@@ -112,10 +112,18 @@ async function run(){
   await command('letterBold');await command('letterRed');await command('letter_indent2');await command('letter_spacing4');
   assert.deepEqual(await page.evaluate(()=>[mock.selection.font.bold,mock.selection.font.color,mock.selection.paragraphs.items[0].firstLineIndent,
    mock.selection.paragraphs.items[0].lineSpacing]),[true,'#C00000',28,28]);
+  await page.evaluate(()=>{mock.selection.getOoxml=()=>({value:mock.doc(mock.para(mock.selection.text)+'<w:p><w:pPr/></w:p>')})});
   await command('letter_inspect');await page.waitForSelector('#inspectSave:visible');
+  assert.match(await page.innerText('#inspectPara'),/固定 26 磅/);
   assert.match(await page.innerText('#inspectPages'),/第 2–3 页/);
   const style=await page.evaluate(async()=>JSON.parse(await (await fetch(document.querySelector('#inspectSave').href)).text()));
   assert.deepEqual(style,{format:'letter-body-style/1',style:{font:'仿宋_GB2312',size:14,indent:560,chars:'',line:520,rule:'exact'}});
+  await page.evaluate(()=>{
+   mock.selection.getOoxml=()=>({value:mock.doc(mock.para('第一段')+mock.para('第二段').replace(/520/,'600'))});
+   mock.selection.paragraphs.items.push({...mock.selection.paragraphs.items[0],lineSpacing:30});mock.move();
+  });
+  await page.waitForFunction(()=>document.querySelector('#inspectPara').textContent.includes('混合'));
+  assert.ok(await page.isHidden('#inspectSave'));
   await page.evaluate(()=>{mock.selection.font.size=null;mock.selection.pages.items=[{index:5,width:595,height:842}];mock.move();mock.move()});
   await page.waitForFunction(()=>document.querySelector('#inspectPages').textContent.includes('第 5 页'));
   assert.ok(await page.isHidden('#inspectSave'));
@@ -128,6 +136,7 @@ async function run(){
   await page.click('#insert');await page.waitForFunction(()=>mock.inserted&&document.getElementById('documentKind').textContent==='工作联系函');
   assert.deepEqual(errors,[]);
   console.log('Word task pane: context, blank protection, IME, linked updates, conflict, ribbon, selection and style export passed');
+  page.on('console',e=>{if(e.text().startsWith('Synthetic fields'))console.log(e.text())});
   const report=await page.evaluate(async()=>{
    const bad=[],withoutControls=[];let count=0;
    for(const item of letterWordTemplates.catalog){
@@ -135,13 +144,16 @@ async function run(){
      const result=await letterWordTemplates.prepare(item.name);
      if(!result.canInsert||!result.file.size||result.font)throw Error('invalid template size or font');
      if(!result.count)withoutControls.push(item.name);
+     if(!result.names.every(name=>name.trim())||result.names.length>100)throw Error('invalid field names');
+     if(['工作报事单','户内整改日报','项目请示','人员分工','考核单','电梯保养通知','项目合同'].includes(item.name))
+      console.log('Synthetic fields',item.name,result.names.join('|'));
      count++;
     }catch(e){bad.push([item.name,e.message])}
    }
    return {count,bad,withoutControls};
   });
   console.log('Built-in templates',report.count,'without explicit fields',report.withoutControls);
-  assert.deepEqual(report.bad,[]);assert.ok(report.count>=140);
+  assert.deepEqual(report.bad,[]);assert.ok(report.count>=140);assert.deepEqual(report.withoutControls,[]);
  }finally{await browser.close()}
 }
 run().catch(e=>{console.error(e);process.exitCode=1});
