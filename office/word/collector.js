@@ -115,6 +115,52 @@
    compatibilityMode:compatibility?.getAttributeNS(W,'val')??null,spacing:props(settings,['characterSpacingControl']),
    defaults:{p:props(one(one(defaults,'pPrDefault'),'pPr'),pKeys),r:props(one(one(defaults,'rPrDefault'),'rPr'),rKeys)}};
  }
+ // Custom identifiers can contain people or project names, including in
+ // unused styles. Give references the same alias as their definition. The
+ // maps are local to one report and never touch the host XML or font lookup.
+ const publicStyles=/^(?:Normal|DefaultParagraphFont|TableNormal|NoList|Header|Footer|Title|Subtitle|BodyText|ListParagraph|Caption|Hyperlink|FollowedHyperlink|Heading[1-9]|TOC[1-9])(?:Char)?$/;
+ const publicFaces=new Set(['仿宋_GB2312','仿宋','宋体','新宋体','黑体','楷体','楷体_GB2312','微软雅黑','等线','华文仿宋',
+  'SimSun','SimHei','NSimSun','FangSong','FangSong_GB2312','KaiTi','KaiTi_GB2312','Microsoft YaHei','DengXian',
+  'Arial','Arial Unicode MS','Times New Roman','Calibri','Cambria','Aptos','Helvetica Neue','Courier New']);
+ const tokens=new Set(('true false on off default auto exact atLeast portrait landscape lines linesAndChars snapToChars '+
+  'left right start end center both distribute thaiDistribute lowKashida mediumKashida highKashida '+
+  'doNotCompress compressPunctuation compressPunctuationAndJapaneseKana eastAsia cs none single double words thick '+
+  'dotted dash dotDash dotDotDash wave dashLong dottedHeavy dashedHeavy dashLongHeavy dashDotHeavy dashDotDotHeavy wavyHeavy wavyDouble '+
+  'decimal decimalZero upperRoman lowerRoman upperLetter lowerLetter chineseCounting chineseLegalSimplified ideographDigital '+
+  'hyphen period colon emDash enDash dark1 dark2 light1 light2 text1 text2 background1 background2 hyperlink followedHyperlink').split(' '));
+ function redact(metadata){
+  const styles=new Map(),fonts=new Map();
+  function alias(map,prefix,v){
+   if(!map.has(v))map.set(v,prefix+(map.size+1));
+   return map.get(v);
+  }
+  const styleId=v=>!v||publicStyles.test(v)?v:alias(styles,'Style-',v);
+  function clean(group){
+   for(const [tag,attrs] of Object.entries(group))for(const [name,v] of Object.entries(attrs)){
+    if(tag==='pStyle'||tag==='rStyle')attrs[name]=styleId(v);
+    else if(tag==='rFonts'&&['eastAsia','ascii','hAnsi','cs'].includes(name)){
+     if(v&&!publicFaces.has(v))attrs[name]=alias(fonts,'Font-',v);
+    }else if(tag==='lang'){
+     if(!/^(?:[a-z]{2,3}(?:-[a-z]{4})?(?:-[a-z]{2}|-\d{3})?|none)$/i.test(v))attrs[name]=null;
+    }else if(!tokens.has(v)&&!/^[-+]?\d{1,10}(?:\.\d{1,6})?(?:mm|cm|in|pt|pi|pc)?$/.test(v)&&
+      !(tag==='color'&&/^(?:[a-f0-9]{2}|[a-f0-9]{6}|accent[1-6])$/i.test(v))&&
+      !(tag==='rFonts'&&/^(major|minor)(HAnsi|Ascii|EastAsia|Bidi)$/.test(v)))attrs[name]=null;
+   }
+  }
+  for(const style of metadata.styles){
+   style.id=styleId(style.id);style.basedOn=styleId(style.basedOn);
+   if(!['paragraph','character','numbering','table'].includes(style.type))style.type=null;
+   if(!/^(0|1|true|false|on|off)$/.test(style.default))style.default=null;
+   clean(style.p);clean(style.r);
+  }
+  clean(metadata.defaults.p);clean(metadata.defaults.r);clean(metadata.spacing);
+  if(!/^\d{1,4}$/.test(metadata.compatibilityMode))metadata.compatibilityMode=null;
+  for(const section of metadata.sections)clean(section);
+  for(const p of metadata.paragraphs){
+   clean(p.p);clean(p.mark);
+   for(const run of p.runs)clean(run.r);
+  }
+ }
  // Only look at styles used by live text. Theme-dependent slots are
  // ambiguous, so do not report their fallback name as a missing font.
  function fontReferences(xml){
@@ -277,6 +323,7 @@
    const count=ps.items.length;
    if(count>12000)throw Error('单次采集限 12,000 段。请拆分样稿，避免遗漏。');
    const metadata=analyze(documentXML);
+   if(!text)redact(metadata);
    const records=[],pageRecords=[],pageTexts=[],warnings=[];
    const batch=64;
    async function pageBatch(collection,start){
