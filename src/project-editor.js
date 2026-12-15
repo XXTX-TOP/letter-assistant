@@ -204,12 +204,13 @@ projectUI=(()=>{
  function canSwitch(){
   if(!ready(true))return false;
   if(active()){
-   if(!flush()&&(!ready(true)||!confirm('本稿未能暂存。切换会丢失未保存内容，仍然切换吗？')))return false;
+   if(flush())return true;
   }else if(revision){
-   remember();if(!ready(true))return false;
-   if(savedRevision!==revision&&!confirm('联系函未暂存，仍然切换吗？'))return false;
-  }
-  return true;
+   remember();
+   if(savedRevision===revision)return true;
+  }else return true;
+  if(ready(true))notify('最新修改未能暂存，已保留当前稿。请另存草稿或重试。');
+  return false;
  }
  function choose(name,supplied=null,discard=false,variant=''){
   return switchDocument(name,{supplied,discard,variant});

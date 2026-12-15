@@ -25,6 +25,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Check the isolated desktop draft and ledger before Word interop
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/rc-1.6.12-desk-review'
+        run: |
+          set -euo pipefail
+          node tests/draft-handoff.cjs
+          node tests/register.cjs
+          node --check src/layout-check.js
+          node --check src/layout-proof-ui.js
+          node tests/layout/compare.cjs
       - name: Exercise the packaged Word pane with offline synthetic documents
         run: |
           npm install --no-save --ignore-scripts playwright-core@1.55.0

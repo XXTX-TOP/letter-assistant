@@ -24,12 +24,13 @@ function fileName(m=model()){return m.date.replace(/-/g,'')+(m.seq?'-'+m.seq.pad
 let savedRevision=-1,letterWrite=null;
 function remember(){
  clearTimeout(storeTimer);
- if(savedRevision===revision||letterWrite?.revision===revision)return;
+ if(savedRevision===revision)return;
+ if(letterWrite?.revision===revision)return letterWrite.done;
  const d=getDraft();
  if(photoDrafts.large(d)){
   const job=letterWrite={revision};
   if(!projectUI?.active)$('state').textContent='正在保存带图草稿…';
-  photoDrafts.save(d,draftShelf.title(d)).then(saved=>{
+  job.done=photoDrafts.save(d,draftShelf.title(d)).then(saved=>{
    if(letterWrite!==job||revision!==job.revision||!saved)return;
    savedRevision=revision;
    if(!projectUI?.active)$('state').textContent='带图草稿已存本机';
@@ -38,7 +39,7 @@ function remember(){
    if(!projectUI?.active)$('state').textContent='未缓存，请保存草稿';
    notify(err.message||'带图草稿暂存失败，请另存草稿文件。');
   }).finally(()=>{if(letterWrite===job)letterWrite=null});
-  return;
+  return job.done;
  }
  try{
   photoDrafts.saveText('工作联系函',KEY,JSON.stringify(d));
@@ -51,6 +52,38 @@ function remember(){
   $('state').textContent='未缓存，请保存草稿';
   if(!$('state').dataset.warned){$('state').dataset.warned=1;notify('本机存储空间不足，请另存草稿文件。')}
  }
+}
+// Share one selection across local files, the recent list and the register.
+// A new choice can supersede a read even if no text has changed yet.
+let draftRead=0;
+function beginDraftRead(visible=()=>true,report=notify){
+ const ticket=++draftRead,rev=revision,stamp=projectUI.stamp;
+ return ()=>{
+  if(ticket!==draftRead||!visible())return false;
+  if(rev===revision&&stamp===projectUI.stamp&&!document.body.classList.contains('reading'))return true;
+  report('当前文稿已变动，请核对后重新选择版本。');
+  return false;
+ };
+}
+function currentDraftDirty(){
+ return projectUI.active?projectUI.unwritten:revision>0&&savedRevision!==revision;
+}
+function reportOpenedDraft(message){
+ if(!currentDraftDirty())return notify(message);
+ notify(photoDrafts.busy?'已打开文稿，正在暂存…':'已打开文稿，但暂存失败。请将草稿另存为文件。');
+}
+async function withSavedDraft(current,apply,report=notify){
+ if(!current()||!ready(true)||window.letterPeers?.guard())return;
+ // Flush the last keystroke now, including a previous failed save. Queue
+ // completion alone is not a receipt for the revision about to be replaced.
+ if(currentDraftDirty()){
+  if(projectUI.active){
+   if(!projectUI.flush())await photoDrafts.flush();
+  }else await remember();
+  if(!current()||!ready(true)||window.letterPeers?.guard())return;
+  if(currentDraftDirty())return report('最新修改未能暂存，已保留当前稿。请另存草稿或重试。');
+ }
+ apply();
 }
 function resumeLetter(){
  if(revision)return;
@@ -137,6 +170,15 @@ function validDraft(s){
 function canReplace(next,confirmed=false){
  if(!ready(true))return false;
  try{photoDrafts.checkWriter('工作联系函')}catch(e){notify(e.message);return false}
+ // Template, new-letter and collaboration callers need a synchronous answer.
+ // They must not treat a pending photo write as permission to replace it.
+ if(revision&&savedRevision!==revision){
+  remember();
+  if(savedRevision!==revision){
+   notify(photoDrafts.busy?'正在暂存最新修改，请稍后再换稿。':'最新修改未能暂存，已保留当前稿。请另存草稿或重试。');
+   return false;
+  }
+ }
  const d=getDraft(),df=defaults();
  // Starting in a project skips the letter's photo recovery. An empty hidden
  // form cannot prove the working slot is empty. Check before leaving any form.
@@ -159,16 +201,18 @@ $('save').onclick=()=>{if(!ready())return;if(projectUI?.active)return projectUI.
 $('open').onclick=()=>{if(ready())$('load').click()};
 $('load').onchange=async e=>{
  const f=e.target.files[0];e.target.value='';if(!f)return;
+ const current=beginDraftRead();
  if(/\.(?:docx?|dotx|wps|docm)$/i.test(f.name))return importFiles([f]);
  if(f.size>120*1024*1024)return notify('草稿超过 120 MB，无法读取。');
  try{
   const doc=JSON.parse(await f.text());
-  if(doc?.format===templatePreset.format)return wordSession.presets.open(doc);
-  if(doc?.format===projectDocs.format)return projectUI.openDraft(doc,false,f.name);
+  if(!current())return;
+  if(doc?.format===templatePreset.format)return await withSavedDraft(current,()=>wordSession.presets.open(doc));
+  if(doc?.format===projectDocs.format)return await withSavedDraft(current,()=>projectUI.openDraft(doc,false,f.name));
   const d=validDraft(doc);
   for(const b of d.blocks)for(const p of b.pics){const im=new Image();im.src=p.url;await im.decode();p.w=im.naturalWidth;p.h=im.naturalHeight}
-  if(projectUI.openLetter(d))notify('已打开草稿');
- }catch(_){notify('无法读取此文件，请选择本助手保存的 .草稿.json 文件。')}
+  await withSavedDraft(current,()=>{if(projectUI.openLetter(d))reportOpenedDraft('已打开草稿')});
+ }catch(_){if(current())notify('无法读取此文件，请选择本助手保存的 .草稿.json 文件。')}
 };
 function addBlock(kind){
  if(window.letterPeers?.guard('协作时不能添加附页或图片，请先另存草稿并结束协作。'))return;
