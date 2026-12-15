@@ -17,6 +17,7 @@
   if(filing.failures.size)return '有成品尚未存入发文台账。请返回台账重试或将成品另存为文件。';
   return '';
  };
+ window.addEventListener('storage',photoDrafts.otherWrite);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
  if(!window.webkit?.messageHandlers?.wordDirty)window.addEventListener('beforeunload',e=>{
   save();

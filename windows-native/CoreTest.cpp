@@ -6,6 +6,7 @@ static double elapsed(Meter::time_point a,Meter::time_point b){
 #define MEASURE_PDF_STAGES 1
 #include "Pdf.hpp"
 #include "Data.hpp"
+#include "Records.hpp"
 static void save(const Path& file,std::string_view s){
     std::ofstream f(file,std::ios::binary);f.write(s.data(),s.size());
     if(!f)throw std::runtime_error("Test output error");
@@ -271,6 +272,38 @@ static void testCatalog(Engine& engine){
     std::printf("Native catalog restore + layout %zu/%zu\n",count,catalog.size());
     if(issues)throw std::runtime_error("Catalog errors");
 }
+static void testRecords(Engine& reader,const Path& root){
+    std::filesystem::create_directories(root);
+    const auto base=root/L"Records",out=root/L"sample.docx";
+    const std::string meta=R"json({"kind":"工作联系函","title":"合成标题","number":"BF-017","room":"5-704","project":"紫樾府"})json";
+    const auto dir=storage::commit(root,out,storage::State(out),"{}",meta,(const uint8_t*)"sample",6,false);
+    const auto manifest=storage::read(dir/L"登记.json");
+    const auto invalid=base/(storage::stamp()+L" "+storage::id());
+    std::filesystem::create_directory(invalid);
+    storage::put(invalid/L"登记.json",manifest); // mismatch, despite valid JSON
+    storage::put(invalid/L"输出.docx","sample");storage::put(invalid/L"文稿.json","{}");
+    std::filesystem::create_directory(base/L"未完成");
+    std::filesystem::create_directory(root/L"Staging"/L"处理中");
+    std::atomic_bool stop=false;
+    records::Index view;view.read(base,reader,stop);
+    if(view.skipped!=2||view.rows.size()!=1)throw std::runtime_error("Unpublished archive listed");
+    const auto& row=view.rows.front();
+    const auto date=row.time.substr(0,10);
+    if(!row.matches(records::fold(L"ＢＦ-017"),L"紫境雅苑",L"工作联系函",date,date)||
+        !row.matches(L"5-704",L"",L"",L"",L"")||row.matches(L"",L"",L"整改通知书",L"",L"")||
+        row.matches(L"",L"",L"",L"9999-01-01",L"")||row.matches(L"",L"",L"",L"",L"2001-01-01")||
+        records::validDate(L"2026-02-29")||!records::validDate(L"2028-02-29"))
+        throw std::runtime_error("Native register filters");
+    auto changed=manifest;
+    changed.replace(changed.find("\"saved\""),7,"\"pending\"");
+    storage::put(dir/L"登记.json",changed);
+    records::Index pending;pending.read(base,reader,stop);
+    if(!pending.rows.empty()||row.intact(base))throw std::runtime_error("Pending or stale record accepted");
+    storage::put(dir/L"登记.json",manifest);
+    storage::put(dir/L"输出.docx","wrong size");
+    records::Index mismatch;mismatch.read(base,reader,stop);
+    if(!mismatch.rows.empty())throw std::runtime_error("Mismatched archived output listed");
+}
 int main(int argc,char** argv){
     SetConsoleOutputCP(CP_UTF8);
     try{
@@ -365,6 +398,7 @@ int main(int argc,char** argv){
         catch(const std::runtime_error&){protectedOutput=true;}
         if(!protectedOutput||storage::read(archived)!=body||!std::filesystem::is_empty(path/L"Staging"))
             throw std::runtime_error("Re-export replaced an archived file");
+        testRecords(engine,path/L"query");
         std::printf("Archive integrity and changed-destination checks passed\n");
         return 0;
     }catch(const std::exception& e){std::fprintf(stderr,"Native test: %s\n",e.what());return 1;}

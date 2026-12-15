@@ -2,6 +2,7 @@
 #include "PeerRoom.hpp"
 #include "Help.hpp"
 #include "NoticeSettings.hpp"
+#include "Records.hpp"
 #include <unordered_map>
 
 namespace {
@@ -9,7 +10,7 @@ enum Action {
     NEW_DOC=101,OPEN_DOC,SAVE_DOC,WORD_DOC,PDF_DOC,ARCHIVE,ABOUT,EXIT_APP,CHOOSER,APPEND_ROW,
     EMBED,BOLD_MARK,LINE_MARK,RED_MARK,CLEAR_MARK,CHECK_DOC,ZOOM_OUT,ZOOM_IN,ZOOM_FIT,
     PRINT_VIEW,OPEN_HISTORY,COLLABORATE,RECENT_DOC,UNDO_EDIT,PASTE_EDIT,CUT_EDIT,COPY_EDIT,SELECT_ALL,SAVE_TEMPLATE,
-    SHOW_LOG,FONT_GUIDE,DISMISS_NOTE,NOTICE_SETUP,OPEN_STAGING,
+    SHOW_LOG,FONT_GUIDE,DISMISS_NOTE,NOTICE_SETUP,OPEN_STAGING,OPEN_REGISTER,
     FORM_PANEL=201,PREVIEW,BRAND,FORM_INFO,PROOF,STATUS,AUTHOR,NOTE_TEXT,FIELD_START=1000
 };
 constexpr UINT_PTR LAYOUT_TIMER=71,DRAFT_TIMER=72;
@@ -67,7 +68,7 @@ class Workspace {
         };
         group(L"文件(&F)",{{NEW_DOC,L"新建当前文种\tCtrl+N"},{OPEN_DOC,L"打开草稿或模板…\tCtrl+O"},
           {SAVE_DOC,L"另存草稿…\tCtrl+S"},{SAVE_TEMPLATE,L"另存当前文种为模板…"},{RECENT_DOC,L"本机草稿文件夹"},{OPEN_HISTORY,L"历史草稿文件夹"},{0,L""},{CHECK_DOC,L"检查填写"},
-          {WORD_DOC,L"导出 Word…\tCtrl+Shift+S"},{PDF_DOC,L"导出 PDF…\tCtrl+P"},{ARCHIVE,L"导出存档"},{OPEN_STAGING,L"查看暂存副本"},
+          {WORD_DOC,L"导出 Word…\tCtrl+Shift+S"},{PDF_DOC,L"导出 PDF…\tCtrl+P"},{OPEN_REGISTER,L"发文台账(&R)…"},{ARCHIVE,L"导出存档"},{OPEN_STAGING,L"查看暂存副本"},
           {0,L""},{EXIT_APP,L"退出\tAlt+F4"}});
         group(L"编辑(&E)",{{UNDO_EDIT,L"撤销输入\tCtrl+Z"},{CUT_EDIT,L"剪切\tCtrl+X"},{COPY_EDIT,L"复制\tCtrl+C"},
           {PASTE_EDIT,L"粘贴\tCtrl+V"},{SELECT_ALL,L"全选\tCtrl+A"},{0,L""},{BOLD_MARK,L"加粗\tCtrl+B"},
@@ -717,6 +718,7 @@ class Workspace {
         }
         case WORD_DOC:case PDF_DOC:exportDocument(id==PDF_DOC);break;
         case EXIT_APP:PostMessageW(win,WM_CLOSE,0,0);break;
+        case OPEN_REGISTER:records::Panel(root).open(win);break;
         case RECENT_DOC:case ARCHIVE:case OPEN_HISTORY:case OPEN_STAGING:{
             auto p=root/(id==RECENT_DOC?L"Drafts":id==ARCHIVE?L"Records":id==OPEN_STAGING?L"Staging":L"History");
             if(id==OPEN_STAGING){
@@ -1033,6 +1035,7 @@ class Workspace {
             auto result=exports.finish();
             if(!result.error.empty())throw std::runtime_error(utf8(result.error));
         }
+        records::Panel(root).inspect(win);
         chooseKind(L"户内整改日报",true);
         fill(L"daily.total",L"12331");fill(L"daily.closed",L"123");fill(L"daily.project",L"示例花园");
         sync();

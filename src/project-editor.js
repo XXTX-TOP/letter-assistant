@@ -611,7 +611,7 @@ projectUI=(()=>{
   const name=document.body.dataset.start||read(lastKey);
   if(name&&items.has(name)&&name!==original)choose(name);else resumeLetter();
  }
- return {readyLogos,get active(){return active()},get kind(){return kind},get stamp(){return stamp},get unwritten(){return unwritten},flush,choose,mayReplace,get,openDraft,receiveEdit,check,fresh,save,exportWord,render:renderDoc,changeStyle:changedDoc,start,parseExternal};
+ return {readyLogos,get active(){return active()},get kind(){return kind},get stamp(){return stamp},get unwritten(){return unwritten},markUnwritten(){unwritten=true},flush,choose,mayReplace,get,openDraft,receiveEdit,check,fresh,save,exportWord,render:renderDoc,changeStyle:changedDoc,start,parseExternal};
 })();
 projectUI.start();
 // A PDF renders the measured sheets, never the editor controls.

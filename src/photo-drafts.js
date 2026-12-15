@@ -51,8 +51,25 @@ const photoDrafts=(()=>{
   checkWriter(kind);
   if(raw===null)localStorage.removeItem(key);
   else localStorage.setItem(key,raw);
-  slot.raw=raw;
+  slot.raw=raw;slot.written=raw!==null;slot.displaced=false;
   clear(kind);
+ }
+ // Different renderers may publish before the other's storage event arrives.
+ // Keep the losing editor's own last save without re-publishing it as current.
+ function otherWrite(e){
+  if(e.storageArea!==localStorage||e.key===null||e.newValue===null)return;
+  for(const slot of textSlots.values()){
+   if(slot.key!==e.key||!slot.written||slot.displaced||localStorage.getItem(slot.key)===slot.raw)continue;
+   slot.displaced=true;
+   if(draftShelf.keep(JSON.parse(slot.raw),'并行窗口')){
+    notify('另一窗口更新了“'+slot.kind+'”。本窗上次暂存已保留在最近草稿，继续编辑请另存。');
+   }else{
+    if(slot.kind==='工作联系函')savedRevision=-1;
+    else projectUI.markUnwritten();
+    $('state').textContent='草稿冲突，请另存';
+    notify('另一窗口更新了“'+slot.kind+'”，本机没有足够空间保留副本。请先另存本窗内容。');
+   }
+  }
  }
  // Capture what this window actually opened. A later write from another
  // window must not make this editor silently inherit the newer base revision.
@@ -96,6 +113,9 @@ const photoDrafts=(()=>{
   }
   const revision=await checksum(raw,photos);
   if(!current())return false;
+  // Recheck persisted bytes for a deliberate save. Background autosave
+  // must not read the entire photo library on each text edit.
+  const reuse=pinned?await A.reusable(blobs,'pictures',open):null;
   const head={id,revision,kind,label,time:Date.now(),pinned,photos};
   const committed=await tx(stores,(s,next,done)=>{
    next(s('heads').getAll(),headers=>{
@@ -107,11 +127,7 @@ const photoDrafts=(()=>{
      const expected=unpublished.get(id)||seen.get(id);
      if(expected)ensure(old?.revision===expected,'其他窗口已更新这份带图草稿，请先另存文件。');
     }
-    const existing=new Set(headers.flatMap(h=>h.photos));
-    for(const [key,blob] of blobs){
-     if(!existing.has(key))s('pictures').put(blob,key);
-     else next(s('pictures').getKey(key),found=>{if(!found)s('pictures').put(blob,key)});
-    }
+    A.putVerified(s('pictures'),next,blobs,reuse||new Set(headers.flatMap(h=>h.photos)));
     if(old)collect(s,headers,old,photos);
     s('text').put(raw,id);s('heads').put(head,id);
     done(true);
@@ -203,5 +219,5 @@ const photoDrafts=(()=>{
    notify(err.message||'请从最近草稿中核对带图版本。');
   }).finally(()=>{pending--});
  }
- return {large:d=>size(d)>384*1024,observe,watchText,saveText,checkWriter,save,clear,list,read,remove,resume,active,working,flush:()=>chain,get busy(){return waiting>0}};
+ return {large:d=>size(d)>384*1024,observe,watchText,saveText,otherWrite,checkWriter,save,clear,list,read,remove,resume,active,working,flush:()=>chain,get busy(){return waiting>0}};
 })();

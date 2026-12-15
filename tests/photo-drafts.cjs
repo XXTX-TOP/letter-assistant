@@ -23,6 +23,7 @@ const {chromium}=require('playwright-core');
    $('body').value=body;revision++;return window.letterFinishWrites();
   },value);
   assert.equal(await letter(writer,'第一窗新稿'),'');
+  await stale.waitForFunction(()=>JSON.parse(localStorage.getItem(KEY))?.body==='第一窗新稿');
   assert.match(await letter(stale,'另存之前保留本窗'),/没有完整暂存/);
   assert.deepEqual(await stale.evaluate(()=>[JSON.parse(localStorage.getItem(KEY)).body,
     $('body').value,$('state').textContent]),['第一窗新稿','另存之前保留本窗','草稿冲突，请另存']);
@@ -35,10 +36,32 @@ const {chromium}=require('playwright-core');
   },value);
   assert.equal(await notice(writer,'通知第一稿'),'');
   assert.equal(await notice(writer,'通知更新稿'),'');
+  // Exercise a stale base after propagation independently of the
+  // overlapping-writers scenario below. Renderers deliver storage asynchronously.
+  await project.waitForFunction(()=>JSON.parse(localStorage.getItem('bfwy.project.document.1.对外通知'))?.body==='通知更新稿');
   assert.match(await notice(project,'通知旧窗口'),/没有完整暂存/);
   assert.deepEqual(await project.evaluate(()=>[JSON.parse(localStorage.getItem('bfwy.project.document.1.对外通知')).body,
     $('docBody').value,$('state').textContent]),['通知更新稿','通知旧窗口','草稿冲突，请另存']);
   await shared.close();
+  const racing=await browser.newContext({offline:true});
+  const first=await page(racing),second=await page(racing);
+  const candidates=['并行甲','并行乙'];
+  const notices=await Promise.all([letter(first,candidates[0]),letter(second,candidates[1])]);
+  for(const [i,w] of [first,second].entries()){
+   if(notices[i]){
+    assert.match(notices[i],/没有完整暂存/);
+    assert.equal(await w.evaluate(()=>$('body').value),candidates[i]);
+   }else{
+    await w.waitForFunction(wanted=>JSON.parse(localStorage.getItem(KEY))?.body===wanted||
+      JSON.parse(localStorage.getItem('bfwy.draft.recent.1')||'[]').some(r=>JSON.parse(r.raw).body===wanted),candidates[i]);
+   }
+  }
+  // Both successful acknowledgements require two recoverable versions.
+  if(!notices.some(Boolean))await first.waitForFunction(values=>{
+   const raw=[localStorage.getItem(KEY),...JSON.parse(localStorage.getItem('bfwy.draft.recent.1')||'[]').map(r=>r.raw)];
+   return values.every(v=>raw.some(s=>JSON.parse(s)?.body===v));
+  },candidates);
+  await racing.close();
   const p=await page();
   const ref=await p.evaluate(async()=>{
    $('body').value='可回退文字稿';revision++;remember();
@@ -144,7 +167,12 @@ const {chromium}=require('playwright-core');
    let rejected=false;
    try{await photoDrafts.read(pin.id,pin.revision)}catch{rejected=true}
    const draft=projectUI.get();
-   for(const row of rows)await photoDrafts.remove(row);
+   // A user's intentional pin contains the original in memory and can
+   // restore a damaged, shared object without changing its digest.
+   await photoDrafts.save(draft,'核对过的现场版本',true);
+   const repaired=await photoDrafts.read(pin.id,pin.revision);
+   if(repaired.blocks[0].pics[0].url!==draft.sheet.photos[0].url)throw Error('stale thumbnail reused');
+   for(const row of await photoDrafts.list())await photoDrafts.remove(row);
    return {rejected,text:draft.sheet.description,
     count:await filing.transaction(['pictures'],(s,n)=>n(s('pictures').count()),'readonly',()=>db),ledger:(await filing.summary()).length};
   });

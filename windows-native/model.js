@@ -463,11 +463,33 @@ const windowsModel=(()=>{
   checkNotice(next);
   return {next,preset};
  }
+ // Read a saved native manifest as data. Never execute content or accept
+ // a path from it. Older exports may omit optional metadata fields.
+ function recordSummary(raw){
+  const row=JSON.parse(raw),m=row?.meta;
+  const validKey=/^\d{4}-\d\d-\d\d (?:[01]\d|2[0-3])-[0-5]\d-[0-5]\d [\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
+  const hash=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v);
+  if(row?.schema!==1||row.status!=='saved'||!['docx','pdf'].includes(row.format)||
+     typeof row.key!=='string'||!validKey.test(row.key)||!dispatchRules.day(row.key.slice(0,10))||
+     !hash(row.sha256)||!hash(row.draftHash)||!Number.isSafeInteger(row.bytes)||row.bytes<1||
+     row.bytes>300*1024*1024||!m||typeof m!=='object'||Array.isArray(m))throw Error('无效的存档登记');
+  function field(name,max,required=false){
+   const text=m[name]===undefined?'':m[name];
+   if(typeof text!=='string'||text.length>max)throw Error('存档字段异常');
+   const value=text.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g,' ').trim();
+   if(required&&!value)throw Error('缺少存档字段');
+   return value;
+  }
+  emit('record',row.key,row.format,String(row.bytes),field('kind',100,true),field('title',300,true),
+   field('number',140),field('project',100),field('room',80));
+  return '';
+ }
  let ledgerPlan=null;
  return (op,raw)=>{
   if(['init','set','load','loadTemplate','mark','applyLogos','append','compose','prepareFile','ledgerApply'].includes(op))prepared=null;
   // This runtime belongs to one worker. Compose only trusted snapshots
   // produced by the native editor. Files and peer input are validated first.
+  if(op==='recordSummary')return recordSummary(raw);
   if(op==='compose'){d=JSON.parse(raw);draw(modelFor(d,false));return ''}
   if(op==='prepareFile'){d=readDraft(raw).next;return JSON.stringify(dispatchRules.extract(d,strictModel()))}
   if(op==='reviewName')return strictModel().subject||d.kind||letter;

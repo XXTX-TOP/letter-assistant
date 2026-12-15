@@ -81,6 +81,20 @@ const {execFileSync}=require('node:child_process');
    edit(at,at+1,'乙');
    check(bodyPlan.recent.size===16&&bodyPlan.recent.has(hot)&&!bodyPlan.recent.has(cold),'evicted a recently reused line');
    compare('plain correction and cache reuse');
+   // A short final line has a checkpoint but no following checkpoint.
+   // Its signature may stay in place only while its measured height agrees.
+   restore({subject:'合成文稿',body:plain});
+   const last=plain.length,lastNode=Array.from(sheets.querySelectorAll('.para[data-offset]')).at(-1).firstChild;
+   const tailPlan=bodyPlan;
+   edit(last-1,last,'甲');
+   check(bodyPlan===tailPlan&&lastNode.isConnected&&lastNode.data.endsWith('甲'),'terminal correction lost the original line');
+   edit(last,last,'乙');
+   check(bodyPlan===tailPlan&&lastNode.data.endsWith('甲乙')&&$('count').textContent===tailPlan.characters+' 字','terminal insertion');
+   edit(last-1,last+1,'。');
+   check(bodyPlan===tailPlan&&input.value===plain&&lastNode.data.endsWith('。'),'terminal undo');
+   compare('terminal correction, insertion and undo');
+   edit(last,last,'\n另起一段。');compare('new paragraph after a terminal edit');
+   restore({subject:'合成文稿',body:plain});
    const narrow=plain.indexOf('i'.repeat(70));
    edit(narrow,narrow+70,'宽'.repeat(70));compare('same UTF-16 length with a different measured height');
    input.setRangeText('查',at+20,at+21);

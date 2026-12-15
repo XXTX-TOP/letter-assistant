@@ -76,14 +76,21 @@
   }
   if(!window.letterWordPane){id('layoutPanel').hidden=false;id('fontPanel').hidden=false;fontCheck()}
   id('read').onclick=async()=>{
-   clear();stopped=false;busy(true);
+   clear();
+   if(window.letterWordPane?.syncState?.().pending){
+    status('正在识别或同步填写内容。请完成输入，待同步结束后再采集分页。');return;
+   }
+   stopped=false;busy(true);
    status(caps.pages?'正在读取文档结构和物理页…':'正在读取文档结构…');
    try{
     const result=await wordSampler.read(Office,Word,{text:id('include').checked,withPDF:id('pdf').checked,
      withXML:id('xml').checked,cancelled:()=>stopped,
      progress:(n,total)=>status('正在核对段落 '+n+' / '+total)});
     if(stopped){status('本次采集已取消。');return}
-    show(result);status('本次采集已结束。文稿修改后请重新采集。');
+    const state=window.letterWordPane?.syncState?.();
+    if(state?.pending){status('采集期间出现新输入。请待同步结束后重新采集。');return}
+    show(result);
+    status(state?.unsent?'仅采集 Word 现有正文，未包含窗格中尚未写入的内容。请处理后重新采集。':'本次采集已结束。文稿修改后请重新采集。');
    }catch(e){
     clear();
     status(e?.code?'Word 无法读取该文档，请切换到打印布局，或关闭 PDF 选项后重试。':e?.message||'未取得完整结果，请重新采集。');

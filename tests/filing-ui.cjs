@@ -158,6 +158,61 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
    if((await archivePack.parse(full.file,'filled-docx-2026')).preview.duplicate!==full.count)
     throw Error('restored entry not idempotent');
   },rows[1].id);
+  // Desktop references detached PNGs. Windows stores custom notice logos
+  // inside its draft. Both representations must survive a subsequent backup.
+  await q.evaluate(async()=>{
+   const canvas=document.createElement('canvas');canvas.width=80;canvas.height=40;
+   canvas.getContext('2d').fillRect(0,0,80,40);
+   const url=canvas.toDataURL('image/png'),logo={url,w:80,h:40};
+   const d={...projectDocs.blank('公告'),title:'页眉迁移示例',body:'合成公告',issuer:'示例机构',
+    noticeLogos:{left:logo,right:{...logo}},embed:false};
+   const {m}=projectDocs.prepare(d);
+   const file=new File([await docx(m)],'输出.docx');
+   const row=filing.prepare(d,m,file.name,'Word');
+   filing.capture(file,file.name,'',row);await filing.flush();
+   const saved=(await filing.summary()).find(r=>r.family===row.family);
+   if(!saved||saved.photos.length!==2||saved.photos[0]!==saved.photos[1])throw Error('missing shared notice logo');
+   // Same length and same key, wrong bytes. A second complete export must
+   // heal the shared objects without changing either registration history.
+   await filing.transaction(['payload'],s=>{
+    s('payload').put(new Blob(['bad draft']),saved.draft);
+    s('payload').put(new Blob([new Uint8Array(file.size)],{type:file.type}),saved.sha);
+    s('payload').put(new Blob(['bad photo'],{type:'image/png'}),saved.photos[0]);
+   },'readwrite');
+   filing.capture(file,file.name,'',row);await filing.flush();
+   if(filing.failures.size)throw Error('repeated export');
+   const versions=(await filing.summary()).filter(r=>r.family===row.family);
+   if(versions.length!==2||versions.some(r=>r.events||r.sent))throw Error('damaged payload history changed');
+   for(const v of versions){
+    if((await filing.draft(v)).noticeLogos.left.url!==url)throw Error('corrupt logo reused');
+    await filing.checked(v.sha);
+   }
+   const pack=await archivePack.pack([saved.id]);
+   const read=filing.url;
+   let expanded=0;
+   try{
+    filing.url=blob=>{expanded++;return read(blob)};
+    if((await archivePack.parse(pack.file)).preview.duplicate!==pack.count||expanded!==1)throw Error('notice logo backup');
+   }finally{filing.url=read}
+   const portable=await archivePack.manifest(saved.id);
+   if((await archivePack.parse(portable.file,'',undefined,async()=>{throw Error('unexpected fetch')})).preview.duplicate!==1)
+    throw Error('notice sync');
+   async function windows(data){
+    const draft=new File([JSON.stringify(data)],'文稿.json');
+    const meta={schema:1,key:'2025-01-01 15-04-20 12345678-1234-4012-a456-123456789ABD',status:'saved',format:'docx',
+     bytes:file.size,sha256:saved.sha,draftHash:await filing.digest(draft),meta:dispatchRules.extract(d,m)};
+    return archivePack.windows([file,draft,new File([JSON.stringify(meta)],'登记.json')]);
+   }
+   let rejected=false;
+   try{await windows({...d,noticeLogos:{left:{...logo,w:81},right:'none'}})}catch(_){rejected=true}
+   if(!rejected)throw Error('accepted mismatched logo dimensions');
+   const plan=await windows(d);
+   if((await plan.restore()).added!==1)throw Error('notice migration');
+   const migrated=await filing.read('rows',plan.keys[0][0]);
+   if((await filing.draft(migrated)).noticeLogos.left.url!==url)throw Error('notice logo lost');
+   const again=await archivePack.pack([migrated.id]);
+   if((await archivePack.parse(again.file)).preview.duplicate!==1)throw Error('Windows logo backup');
+  });
   // All clipboard paths use synthetic messages and a stubbed system clipboard.
   await q.evaluate(async()=>{
    const known=new Set((await filing.summary()).map(r=>r.id));

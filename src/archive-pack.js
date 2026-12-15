@@ -252,15 +252,34 @@ const archivePack=(()=>{
    // Validate editable fields without expanding every photograph into base64.
    const draft=payload.get(row.draft);
    let count=0,pictureBytes=0;
-   const obj=JSON.parse(reader.decode(await draft.arrayBuffer()),(key,value)=>{
+   const images=[];
+   const obj=JSON.parse(reader.decode(await draft.arrayBuffer()),function(key,value){
     ensure(!['__proto__','constructor','prototype'].includes(key),bad);
     if(key!=='url')return value;
+    // Windows keeps the two small custom header images inline. Defer
+    // accepting these strings until their owning objects can be checked.
+    if(typeof value==='string'){
+     ensure(value.length<=245782&&images.length<row.photos.length+2,bad);
+     images.push({owner:this});return value;
+    }
     ensure(keys(value,['image'])&&value.image===count&&count<row.photos.length,bad);
     const img=payload.get(row.photos[count++]);
+    images.push({owner:this,img});
     pictureBytes+=img.size;
     return img.type==='image/png'?'data:image/png;base64,iVBORw0KGgoA':'data:image/jpeg;base64,/9j/AA==';
    });
    ensure(count===row.photos.length&&pictureBytes<=120*MB,bad);
+   // Only noticeLogos requires real PNG bytes for structure and dimensions.
+   // Keep ordinary photo validation bounded even for a large site report.
+   const logos=obj?.format===projectDocs.format&&projectDocs.noticeBrand(obj.kind)?obj.noticeLogos:null;
+   const urls=new Map();
+   for(const {owner,img} of images){
+    if(owner!==logos?.left&&owner!==logos?.right){ensure(img,bad);continue}
+    if(!img)continue;
+    ensure(img.type==='image/png'&&img.size<=184320,bad);
+    if(!urls.has(img))urls.set(img,await A.url(img));
+    owner.url=urls.get(img);
+   }
    if(obj?.format===projectDocs.format)projectDocs.normalize(obj);else validDraft(obj);
    known.add(identity);
   }
