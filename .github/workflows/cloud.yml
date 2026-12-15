@@ -24,6 +24,24 @@ jobs:
           test "$(git rev-parse HEAD)" = "$TARGET"
           python3 build.py --daily --contract --forms
           cp dist/Assessment.html dist/LetterAssistant-1.6.9-Assessment.html
+          python3 build_cloud.py
+          python3 - <<'PY'
+          import io, zipfile
+          from pathlib import Path
+          def restore(data,nested=False):
+              out=io.BytesIO()
+              with zipfile.ZipFile(io.BytesIO(data)) as source, zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as dest:
+                  for name in source.namelist():
+                      body=source.read(name)
+                      base=name.endswith('/base.zip')
+                      if base: body=restore(body,True)
+                      info=zipfile.ZipInfo(name,(2026,12,15,13,58,44 if (base or nested) else 30))
+                      info.external_attr=25165824 if nested else 2175008768
+                      dest.writestr(info,body,zipfile.ZIP_DEFLATED)
+              return out.getvalue()
+          f=Path('dist/LetterAssistant-1.6.9-Dot.zip')
+          f.write_bytes(restore(f.read_bytes()))
+          PY
       - name: Match the locally approved manifest and transfer only missing installers
         env:
           GH_TOKEN: ${{ github.token }}
@@ -47,12 +65,12 @@ jobs:
           content=gh('api','-H','Accept: application/octet-stream','repos/'+repo+'/releases/assets/'+str(manifest['id']))
           assert hashlib.sha256(content).hexdigest()==digest
           sums={name:h for h,name in (line.split() for line in content.decode('ascii').splitlines())}
-          for arch in ['Assessment','arm64','x86','x64']:
-              name='LetterAssistant-1.6.9-'+('Assessment.html' if arch=='Assessment' else 'Native-Windows-'+arch+'-Setup.exe')
+          for arch in ['Assessment','arm64','x86','x64','Dot']:
+              name='LetterAssistant-1.6.9-'+{'Assessment':'Assessment.html','Dot':'Dot.zip'}.get(arch,'Native-Windows-'+arch+'-Setup.exe')
               h=sums[name]
               if name not in draft():
                   folder='dist'
-                  if arch!='Assessment':
+                  if arch not in ('Dot','Assessment'):
                       folder='original-'+arch
                       gh('run','download',os.environ['NATIVE_RUN'],'-R',repo,'-n','win-native-'+arch,'-D',folder)
                   path=Path(folder)/name
