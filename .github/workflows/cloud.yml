@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       phase:
-        description: 'Release 1 orders use assemble and stage. Stage can only upload drafts.'
+        description: 'Release 1 orders use preflight, assemble and stage. Stage can only upload drafts.'
         type: choice
-        options: [archive, origins, intake, ready, public, selftest, assemble, stage, rehearsal]
+        options: [archive, origins, intake, ready, public, selftest, preflight, assemble, stage, rehearsal]
         default: archive
       version:
         description: 'Authorized three-part version for assembly'
@@ -43,7 +43,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' && github.repository == 'XXTX-TOP/letter-assistant' &&
       (inputs.phase == 'rehearsal' || (startsWith(github.ref, 'refs/heads/codex/ship-') &&
-      contains(fromJSON('["assemble","stage"]'), inputs.phase)))
+      contains(fromJSON('["preflight","assemble","stage"]'), inputs.phase)))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -63,7 +63,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUNS: ${{ inputs.runs }}
         run: /usr/bin/python3 -IB tests/rehearse-release.py
-      - name: Assemble the 15 approved files or verify a signed order
+      - name: Run preflight, assemble the 15 approved files or verify a signed order
         if: inputs.phase != 'rehearsal'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -82,9 +82,9 @@ jobs:
           retention-days: 5
           if-no-files-found: error
       - uses: actions/upload-artifact@v6
-        if: inputs.phase == 'assemble'
+        if: inputs.phase == 'preflight' || inputs.phase == 'assemble'
         with:
-          name: stable-assemble-${{ github.run_attempt }}
+          name: stable-${{ inputs.phase }}-${{ github.run_attempt }}
           path: stable-evidence.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v6

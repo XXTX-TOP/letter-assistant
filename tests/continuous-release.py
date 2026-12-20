@@ -79,6 +79,66 @@ class Signing(unittest.TestCase):
                 client.main()
 
 
+class Draft(unittest.TestCase):
+    """Use real inventory and checksum rules, with no GitHub writes or key access."""
+    def test_stage_resumes_without_replacing_assets(self):
+        with tempfile.TemporaryDirectory() as root:
+            files = Path(root) / "stable-files"
+            files.mkdir()
+            plan = simulated(files)
+            (files / gate.UPDATE).write_bytes(b"only-for-simulated-upload")
+            table = gate.ASSETS["checksums"](files, V)
+            (files / gate.SUMS).write_bytes(table)
+            report = files.parent / "stable-evidence.json"
+            body = "Synthetic\n"
+            plan.update(phase="stage", seal=gate.fingerprint(table), notes=gate.fingerprint(body.encode()))
+            report.write_bytes(client.canonical(plan))
+            env = {"GH_TOKEN": "synthetic", "GITHUB_SHA": SHA, "GITHUB_RUN_ID": "200",
+                   "GITHUB_REF_NAME": BRANCH}
+            drafts = []
+
+            def get(route):
+                if route == "releases?per_page=100":
+                    return drafts
+                self.assertEqual(route, "releases/84")
+                return drafts[0]
+
+            def create(args, **kw):
+                self.assertIn("POST", args)
+                data = gate.load(kw["input"])
+                self.assertTrue(data["draft"])
+                self.assertEqual(data["target_commitish"], SHA)
+                drafts.append(dict(data, assets=[], id=84))
+                return client.canonical(drafts[0])
+
+            def add(args, **kw):
+                name = args[-1].split("?name=")[1]
+                self.assertEqual(args[-1], f"https://uploads.github.com/repos/{gate.REPO}/releases/84/assets?name={name}")
+                content = (files / name).read_bytes()
+                entries = drafts[0]["assets"]
+                entries.append(dict(id=len(entries)+1, size=len(content), digest="sha256:"+gate.fingerprint(content),
+                                    name=name, state="uploaded"))
+                if len(entries) == 4 and not getattr(self, "interrupted", False):
+                    self.interrupted = True
+                    raise TimeoutError("lost upload response")
+
+            with patch.object(build, "OUT", files), patch.object(build, "REPORT", report), \
+                    patch.object(build, "notes", return_value=body), patch.object(gate, "channels"), \
+                    patch.object(gate, "summary"), patch.object(gate, "api", get), \
+                    patch.object(build.subprocess, "check_output", create), patch.object(build.subprocess, "run", add):
+                with patch.object(build.time, "sleep") as pause:
+                    build.upload(env)
+                    pause.assert_called_once()
+                build.upload(env)
+                build.upload(env)
+                self.assertEqual(len(drafts), 1)
+                self.assertEqual(len(drafts[0]["assets"]), 17)
+                drafts[0]["assets"][0]["digest"] = "sha256:" + "b"*64
+                with self.assertRaisesRegex(ValueError, "draft collision"):
+                    build.upload(env)
+                self.assertEqual(len(drafts[0]["assets"]), 17)
+
+
 class Run(unittest.TestCase):
     def setUp(self):
         self.data = dict(version=V, sha=SHA, status="SUBMITTED", runs={}, finished=[])
@@ -86,8 +146,10 @@ class Run(unittest.TestCase):
         self.jobs = {}
         self.fail = None
         self.main = OTHER
+        self.lost = set()
+        self.age = 0
         self.current = dict(id=99, draft=True, tag_name="v" + V, prerelease=False, target_commitish=SHA,
-                            updated_at="sealed")
+                            updated_at="sealed", assets=[{"id": i} for i in range(17)])
         self.sandbox = tempfile.TemporaryDirectory()
         self.addCleanup(self.sandbox.cleanup)
         self.controller = client.Controller(Path(self.sandbox.name) / "state", self.data)
@@ -116,12 +178,14 @@ class Run(unittest.TestCase):
             if method == "PATCH":
                 self.assertEqual(body, {"draft": False, "make_latest": "true"})
                 self.current["draft"] = False
+                self.maybe_lost(path)
             return self.current
         if path == "git/ref/heads/main":
             return {"object": {"sha": self.main}}
         if path == "git/refs/heads/main":
             self.assertEqual(body, {"sha": SHA, "force": False})
             self.main = SHA
+            self.maybe_lost(path)
             return {}
         if path.startswith("actions/runs?event=release"):
             for number, wf in enumerate(client.AFTER, 301):
@@ -133,17 +197,24 @@ class Run(unittest.TestCase):
             return self.jobs[int(path.split("/")[-1])]
         self.fail_bad_route(path)
 
+    def maybe_lost(self, path):
+        if path in self.lost:
+            self.lost.remove(path)
+            raise client.TransportError("response lost after write")
+
     def fail_bad_route(self, path):
         raise AssertionError(path)
 
     def record(self, rid, phase):
-        before = {"stage": "assemble", "intake": "stage", "ready": "intake", "public": "ready"}
+        before = {"assemble": "preflight", "stage": "assemble", "intake": "stage", "ready": "intake", "public": "ready"}
         return dict(phase=phase, run=rid, id=99, version=V, verifier=SHA, inventory={"sha": SHA},
                     previous=self.data["runs"].get(before.get(phase)), draft_updated_at="sealed",
-                    base={"tag": "v1.6.13", "main": OTHER}, checked_at=client.time.time())
+                    base={"tag": "v1.6.13", "main": OTHER}, approved_ids=list(range(17)),
+                    checked_at=client.time.time() - self.age)
 
     def execute(self):
-        with patch.object(client, "api", self.api), patch.object(client, "receipt", self.record), \
+        with patch.object(client.time, "sleep"), patch.object(client, "api", self.api), \
+                patch.object(client, "receipt", self.record), \
                 patch.object(client, "sign", return_value={"synthetic": True}):
             self.controller.run()
 
@@ -154,11 +225,51 @@ class Run(unittest.TestCase):
         self.assertEqual(len(self.calls), count)
         self.assertEqual(self.data["status"], "DONE")
         self.assertEqual([p for p, _ in self.calls].count("releases/99"), 1)
-        self.assertEqual(len(self.data["finished"]), 14)
+        self.assertEqual(len(self.data["finished"]), 15)
         self.assertFalse(self.current["draft"])
 
+    def test_preflight_blocks_expensive_dispatches(self):
+        self.fail = "preflight"
+        with self.assertRaisesRegex(ValueError, "preflight"):
+            self.execute()
+        self.assertEqual(list(self.data["runs"]), ["preflight"])
+
+    def test_ambiguous_dispatch_reuses_only_matching_run(self):
+        self.data.update(dispatching="preflight", sent_at="2026-01-01T00:00:00Z")
+        item = dict(id=411, head_branch=BRANCH, created_at=self.data["sent_at"],
+                    display_title="stable preflight " + BRANCH)
+        with patch.object(client, "api", side_effect=[
+                {"object": {"sha": SHA}}, {"workflow_runs": [item, dict(item, id=412)]},
+                {"object": {"sha": SHA}}, {"workflow_runs": [item, dict(item, head_branch="other")]}]) as fake:
+            with self.assertRaisesRegex(ValueError, "ambiguous dispatch"):
+                self.controller.start("preflight", {})
+            self.controller.start("preflight", {})
+            self.assertEqual(self.data["runs"], {"preflight": 411})
+            self.assertTrue(all(c.kwargs.get("method", "GET") == "GET" for c in fake.call_args_list))
+
+    def test_lost_write_responses(self):
+        self.lost = {"git/refs/heads/main", "releases/99"}
+        self.execute()
+        self.assertEqual(self.data["status"], "DONE")
+        self.assertFalse(self.lost)
+        for route in ("git/refs/heads/main", "releases/99"):
+            self.assertEqual([p for p, _ in self.calls].count(route), 1)
+
+    def test_expired_approval(self):
+        self.age = 601
+        with self.assertRaisesRegex(ValueError, "expired"):
+            self.execute()
+        self.assertTrue(self.current["draft"])
+        self.assertEqual(self.main, OTHER)
+
+    def test_replaced_asset_before_write(self):
+        self.current["assets"][-1]["id"] = 84
+        with self.assertRaisesRegex(ValueError, "files replaced"):
+            self.execute()
+        self.assertEqual(self.main, OTHER)
+
     def test_no_publish_on_failed_step(self):
-        for key in (*client.JOBS, "assemble", "stage", "intake", "ready"):
+        for key in ("preflight", *client.JOBS, "assemble", "stage", "intake", "ready"):
             with self.subTest(key=key):
                 self.data.clear()
                 self.data.update(version=V, sha=SHA, status="SUBMITTED", runs={}, finished=[])

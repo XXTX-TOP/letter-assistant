@@ -435,7 +435,8 @@ def execute(env):
     if live:
         release_identity(api(f"releases/{plan['id']}"), plan, live)
     if phase == "ready":
-        plan.update(checked_at=int(time.time()), draft_updated_at=release["updated_at"])
+        plan.update(checked_at=int(time.time()), draft_updated_at=release["updated_at"],
+                    approved_ids=sorted(a["id"] for a in release["assets"]))
     plan.update(phase=phase, run=number(env["GITHUB_RUN_ID"]), attempt=number(env["GITHUB_RUN_ATTEMPT"]))
     Path("stable-evidence.json").write_text(json.dumps(plan, sort_keys=True, indent=2) + "\n")
     summary({"origins": "只核构建来源和目标草稿，未校验草稿文件，不可发布。",

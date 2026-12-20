@@ -35,8 +35,8 @@
 
 [发行白名单](packaging/release_assets.py)为 1.6.13 生成 16 个文件名，另加 `SHA256SUMS.txt`，共 17 件。包括 2 个带字体说明的 Mac Setup PKG、2 个基础 Mac PKG、1 个 LayoutLab ZIP、3 个 Windows 原生安装包、2 个 Windows 完整编辑器安装包、3 个独立 HTML、1 个 Dot ZIP、`LetterAssistant-Updates.json`、`LICENSE.txt` 和校验表。仅上传清单内的文件，勿将整个构建目录作为发行附件。
 
-1. 备齐安装包和签名更新清单后，执行 `python3 packaging/release_assets.py --write` 生成校验表。已有校验表不会被覆盖。再执行 `python3 packaging/release_assets.py` 核对本地文件。
-2. 发布后执行 `gh release view v1.6.13 --json tagName,assets | python3 packaging/release_assets.py --remote`，核对标签、附件名称、上传状态、大小非零和 SHA-256 摘要。远端核对另需本地对应版本的校验表。
+1. 发布 1 在受控设备用固定版本的[发布单程序](script/release_order.py)提交版本和完整提交号。GitHub 托管运行器负责预检、构建、回归、长测、组装和验签。本机只签署同一发布单和 Mac 更新清单。
+2. 仅在[连续发布流程](docs/stable-release.md)的签发件与发布前核验全部通过后，程序才按发布 1 的身份快进主线并公开指定草稿。发布后托管任务回下载 17 件并复核现有渠道。任何异常先停下核对。
 3. [Mac 更新器](packaging/Updates.swift)从 1.6.9 起优先通过系统 HTTPS 获取公开更新清单和对应架构的安装包，无需安装或登录 GitHub CLI。仅下载失败时尝试已有的 `gh`。清单签名、版本、文件长度或摘要校验失败会拒绝更新。仍运行 1.6.8 的用户首次应用内升级需要已登录的 `gh`，也可手动安装。正式版在正常退出时执行已验证的更新，重新打开后再核对版本。
 
 ## 从需求找源码

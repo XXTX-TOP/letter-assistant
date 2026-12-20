@@ -85,18 +85,27 @@ def sign(plan, version, sha, run):
             "order": encode(signer.sign(authorization))}
 
 
+class TransportError(RuntimeError):
+    """GitHub may have accepted the operation despite a lost response."""
+
+
 def api(route, *, method="GET", body=None, raw=False):
-    args = ["gh", "api", "--hostname", "github.com", "--method", method, "-H", "X-GitHub-Api-Version: 2026-03-10", f"repos/{REPO}/{route}"]
+    args = ["/opt/homebrew/bin/gh" if sys.platform == "darwin" else "gh", "api", "--hostname", "github.com", "--method", method, "-H", "X-GitHub-Api-Version: 2026-03-10", f"repos/{REPO}/{route}"]
     if body is not None:
         args += ["--input", "-"]
     for attempt in range(4):
         try:
             data = subprocess.check_output(args, input=canonical(body) if body is not None else None,
-                                           timeout=90, stderr=subprocess.PIPE)
+                                           timeout=90, stderr=subprocess.PIPE,
+                                           env={**os.environ, "GH_PROMPT_DISABLED": "1", "GH_PAGER": "cat"})
             return data if raw else json.loads(data)
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, json.JSONDecodeError) as error:
+            # Never retry an explicit refusal or blindly re-send a mutating request.
+            code = re.search(rb"HTTP ([0-9]{3})", getattr(error, "stderr", b"") or b"")
+            if code and 400 <= int(code[1]) < 500:
+                raise RuntimeError(f"GitHub refused {method} {route.split('?')[0]} ({int(code[1])})") from error
             if method != "GET" or attempt == 3:
-                raise RuntimeError(f"GitHub {method} {route.split('?')[0]} failed; reconcile before retry") from error
+                raise TransportError(f"GitHub {method} {route.split('?')[0]} failed; reconcile before retry") from error
             time.sleep(15 * (attempt + 1))
 
 
@@ -135,6 +144,8 @@ class Controller:
         self.tag = "v" + self.v
 
     def record(self, **changes):
+        if "status" in changes and changes["status"] != "HOLD":
+            self.state.pop("reason", None)
         self.state.update(changes)
         save(self.path, self.state)
         print(time.strftime("%Y-%m-%d %H:%M:%S"), self.tag, *changes.keys(),
@@ -204,6 +215,8 @@ class Controller:
         data = receipt(self.state["runs"][phase], phase)
         require(data["verifier"] == self.sha and data["version"] == self.v and data["inventory"]["sha"] == self.sha,
                 "receipt for a different order")
+        if phase in ("intake", "ready", "public"):
+            require(data["id"] == self.state["draft"], "unexpected draft reference")
         if "previous" in inputs:
             require(str(data["previous"]) == inputs["previous"], "receipt chain mismatch")
         return data
@@ -216,13 +229,15 @@ class Controller:
         current = api(f"releases/{rid}")
         require(current["id"] == rid and current["tag_name"] == self.tag and not current["prerelease"]
                 and current["target_commitish"] == self.sha, "target changed")
+        main = api("git/ref/heads/main")["object"]["sha"]
+        require(sorted(a["id"] for a in current["assets"]) == ready["approved_ids"], "draft files replaced")
         if not current["draft"]:
-            require(self.state.get("publishing"), "unexpected third-party publication")
+            require(self.state.get("publishing") and main == self.sha, "unexpected third-party publication")
+            self.record(status="PUBLISHED")
             return
-        require(time.time() - ready["checked_at"] <= 600, "ready receipt expired; request a fresh gate")
+        require(-60 <= time.time() - ready["checked_at"] <= 600, "ready receipt expired; request a fresh gate")
         require(api("releases/latest")["tag_name"] == ready["base"]["tag"], "latest changed")
         require(current["updated_at"] == ready["draft_updated_at"], "draft changed after check")
-        main = api("git/ref/heads/main")["object"]["sha"]
         require(main == ready["base"]["main"] or (main == self.sha and self.state.get("publishing")),
                 "main advanced")
         self.record(publishing=True)
@@ -242,6 +257,8 @@ class Controller:
                 if matches:
                     selected["live-" + name] = matches[0]
             if len(selected) == len(AFTER):
+                require(all(self.state["runs"].get(k, rid) == rid for k, rid in selected.items()),
+                        "release run changed during recovery")
                 self.record(runs={**self.state["runs"], **selected})
                 self.wait(selected, 3600, "release")
                 return
@@ -253,11 +270,13 @@ class Controller:
             return
         if not self.state.get("publishing"):
             self.pin()
+            self.start("preflight", {"version": self.v})
+            self.wait(["preflight"], 900)
             for key, inputs in JOBS.items():
                 self.start(key, inputs)
             self.wait(JOBS, 6 * 3600)
             runs = ",".join(str(self.state["runs"][k]) + "/1" for k in JOBS)
-            plan = self.step("assemble", runs=runs, version=self.v)
+            plan = self.step("assemble", runs=runs, version=self.v, previous=str(self.state["runs"]["preflight"]))
             rid = self.state["runs"]["assemble"]
             envelope = sign(plan, self.v, self.sha, rid) if "stage" not in self.state["runs"] else {}
             draft = self.step("stage", previous=str(rid), envelope=canonical(envelope).decode())
@@ -266,7 +285,15 @@ class Controller:
                                source_phase="stage")
             ready = self.step("ready", release_id=str(draft["id"]), previous=str(intake["run"]))
             self.record(ready=ready)
-        self.publish(self.state["ready"])
+        for attempt in range(3):
+            try:
+                self.publish(self.state["ready"])
+                break
+            except TransportError:
+                if attempt == 2:
+                    raise
+                # Read the pinned release and main again before any further write.
+                time.sleep(10 * (attempt + 1))
         self.follow()
         self.step("public", previous=str(self.state["ready"]["run"]))
         self.record(status="DONE")
@@ -275,7 +302,7 @@ class Controller:
 def main():
     require(sys.platform == "darwin" and not os.environ.get("CI"), "use the designated Mac, not a CI runner")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["submit", "resume", "status", "_worker"])
+    parser.add_argument("action", choices=["submit", "resume", "status", "archive-failed", "_worker"])
     parser.add_argument("version")
     parser.add_argument("commit")
     args = parser.parse_args()
@@ -299,6 +326,15 @@ def main():
             save(file, dict(version=args.version, sha=args.commit, status="SUBMITTED", runs={}, finished=[]))
         order = json.loads(file.read_bytes())
         require(order["sha"] == args.commit and order["version"] == args.version, "different order")
+        if args.action == "archive-failed":
+            require(order["status"] == "HOLD" and not order.get("publishing"),
+                    "cannot archive an active or potentially public order")
+            # Local record only. Preserve the evidence and never remove remote state.
+            archive = STATE / "failed"
+            archive.mkdir(mode=0o700, exist_ok=True)
+            require(not archive.is_symlink(), "unsafe archive path")
+            file.rename(archive / f"{args.version}-{args.commit}-{time.time_ns()}.json")
+            return
         if args.action != "_worker":
             require(order["status"] != "DONE", "already delivered")
             with (STATE / (args.version + ".log")).open("ab") as log:
@@ -309,7 +345,14 @@ def main():
             return
         client = Controller(file, order)
         try:
-            client.run()
+            for retry in range(3):
+                try:
+                    client.run()
+                    break
+                except TransportError:
+                    if retry == 2:
+                        raise
+                    time.sleep(30 * (retry + 1))
         except Exception as error:
             client.record(status="HOLD", reason=str(error)[:250])
             raise

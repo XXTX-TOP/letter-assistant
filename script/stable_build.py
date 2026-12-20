@@ -60,19 +60,36 @@ def build(plan, folder):
     return files
 
 
-def assemble(env):
+def preflight(env):
     sha, version = env["GITHUB_SHA"], env["VERSION"]
     require(version_sha(version, sha) == env["GITHUB_REF_NAME"], "not the immutable order ref")
     require(gate.load((ROOT / ".codex-plugin/plugin.json").read_bytes())["version"] == version, "wrong version")
     inv = {"sha": sha, "tree": subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip()}
-    plan = dict(phase="assemble", run=gate.number(env["GITHUB_RUN_ID"]), attempt=1, verifier=sha,
-                version=version, inventory=inv, branch=env["GITHUB_REF_NAME"], runs=gate.run_list(env["RUNS"]))
+    plan = dict(phase="preflight", run=gate.number(env["GITHUB_RUN_ID"]), attempt=1, verifier=sha,
+                version=version, inventory=inv, branch=env["GITHUB_REF_NAME"],
+                notes=gate.fingerprint(notes(version).encode()))
+    gate.channels(plan, False)
+    require(gate.ref("heads/" + plan["branch"]) == sha, "order ref moved")
+    require(not any(r["ref"] == "refs/tags/v" + version for r in gate.api("git/matching-refs/tags/v" + version)),
+            "tag already exists")
+    REPORT.write_bytes(canonical(plan))
+    gate.summary("版本、说明、提交、更新公钥与旧渠道已锁定。允许开始构建及长测。")
+
+
+def assemble(env):
+    previous = gate.number(env["PREVIOUS"])
+    plan = gate.proof(previous, "preflight")
+    version, inv = plan["version"], plan["inventory"]
+    require(version == env["VERSION"] and plan["branch"] == env["GITHUB_REF_NAME"]
+            == version_sha(version, env["GITHUB_SHA"]), "preflight for different order")
+    plan.update(phase="assemble", previous=previous, run=gate.number(env["GITHUB_RUN_ID"]),
+                runs=gate.run_list(env["RUNS"]))
     gate.suite(plan)
     gate.channels(plan, False)
     inv["artifacts"] = build(plan, OUT)
     gate.inspect_source(plan)
     gate.suite(plan, soak=True)
-    plan["notes"] = gate.fingerprint(notes(version).encode())
+    require(plan["notes"] == gate.fingerprint(notes(version).encode()), "preflight notes changed")
     REPORT.write_bytes(canonical(plan))
     gate.summary("原始交付件已组装，同提交长测通过。等待受控设备签署指定发布单。")
 
@@ -128,6 +145,18 @@ def release_files(plan):
 
 
 def upload(env):
+    # A server may have accepted a draft or a file before the response was lost.
+    # Reconcile the exact existing draft and skip its matching files on retry.
+    for attempt in range(3):
+        try:
+            return upload_once(env)
+        except (subprocess.TimeoutExpired, TimeoutError, subprocess.CalledProcessError):
+            if attempt == 2:
+                raise
+            time.sleep(10 * (attempt + 1))
+
+
+def upload_once(env):
     """Only creates drafts and adds missing approved assets. No public release operation here."""
     plan = gate.load(REPORT.read_bytes())
     sha, version = env["GITHUB_SHA"], plan["version"]
@@ -180,5 +209,5 @@ if __name__ == "__main__":
     require(os.environ["RUNNER_ENVIRONMENT"] == "github-hosted" and os.environ["GITHUB_REPOSITORY"] == gate.REPO
             and os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch" and os.environ["GITHUB_RUN_ATTEMPT"] == "1",
             "hosted first-attempt dispatch required")
-    {"assemble": assemble, "stage": stage, "upload": upload}[sys.argv[1]](os.environ)
+    {"preflight": preflight, "assemble": assemble, "stage": stage, "upload": upload}[sys.argv[1]](os.environ)
 
