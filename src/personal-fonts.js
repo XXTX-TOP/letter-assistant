@@ -8,6 +8,7 @@ const personalFonts=(()=>{
  let requested=[],lastStyle='',sample='',db,library,frame=0;
  const reading=()=>document.body.classList.contains('reading');
  const has=row=>native.has(row.sha)||stored.has(row.sha)||temporary.has(row.sha);
+ const cacheRejected=name=>list.some(row=>row.cn===name&&has(row)&&failed.has(row.id));
  // A storage key alone proves neither readability nor the identity of the
  // face. A failed read invalidates this window's binding, never the file.
  function confirmed(row){
@@ -314,5 +315,5 @@ const personalFonts=(()=>{
    fontProof.invalidate(true);
   }
  };
- return {apply,source,ready,data,forWord,mayEmbed,catalog,ensure,recheck,has:confirmed,listed:has,available,close,activateBase,hasOriginalFang};
+ return {apply,source,ready,data,forWord,mayEmbed,catalog,ensure,recheck,has:confirmed,listed:has,available,cacheRejected,close,activateBase,hasOriginalFang};
 })();
