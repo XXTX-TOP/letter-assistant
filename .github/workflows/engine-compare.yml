@@ -8,7 +8,7 @@ on:
         description: '对照对象。默认保留离线打包内核测试。'
         type: choice
         default: engine
-        options: [engine, profile, compare, appkit]
+        options: [engine, profile, compare, appkit, isolate]
 permissions:
   contents: read
 jobs:
@@ -75,10 +75,14 @@ jobs:
           sysctl -n machdep.cpu.brand_string | tee "$RUNNER_TEMP/preview/processor.txt"
           sw_vers -productVersion | tee "$RUNNER_TEMP/preview/system.txt"
       - name: Isolate pending text field layout from paper updates
-        if: inputs.preview != 'appkit'
+        if: inputs.preview == 'profile' || inputs.preview == 'compare'
         run: |
           "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$PWD/tests/mac-perf/profile.js" "$RUNNER_TEMP/preview/profile.json"
           cat "$RUNNER_TEMP/preview/profile.json"
+      - name: Attribute synthetic AppKit input stalls on one long field
+        if: inputs.preview == 'isolate'
+        run: |
+          "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$PWD/tests/mac-perf/isolate.js" "$RUNNER_TEMP/preview/isolate.json"
       - name: Measure AppKit editing separately from JavaScript text replacement
         if: inputs.preview == 'appkit'
         run: |
