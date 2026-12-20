@@ -91,8 +91,12 @@ function changed(e){
  if((target==='date'||target==='sync')&&$('sync').checked)$('signDate').value=$('date').value;
  if(!$('flash').hidden)$('flash').hidden=true;
  revision++;
- const quick=target==='body'&&e?.isTrusted&&!e.isComposing&&e.inputType==='insertText'&&
-  e.data?.length<=2&&window.webkit?.messageHandlers?.letterDesktop&&bodyPlan?.plainKey&&
+ // A commit can arrive as a plain input event when the host omits the
+ // final InputEvent. Leave preedit, paste, undo, styled and bulk edits on
+ // the normal schedule. The renderer still proves the actual change.
+ const quick=target==='body'&&e?.type==='input'&&!e.isComposing&&
+  (!e.inputType||e.inputType==='insertText'&&e.data?.length<=2)&&
+  window.webkit?.messageHandlers?.letterDesktop&&bodyPlan?.plainKey&&
   Math.abs(bodyPlan.source.length-field.value.length)<=2;
  previewSync.request(render,target,quick);
  // The native sidebar observes this node. Do not replace its text node

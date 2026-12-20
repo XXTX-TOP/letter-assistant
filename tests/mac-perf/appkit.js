@@ -14,7 +14,9 @@ const input=$('body'),paper=$('sheets'),report={appkit:{},physicalDisplay:null,s
 await songReady;await document.fonts.ready;
 async function observe(el,action,expected,edited,middle){
  const stamp=now();
- let arrived,painted;
+ let arrived,painted,confirmed;
+ const confirm=()=>{confirmed=now()};
+ if(action==='commit')el.addEventListener('compositionend',confirm,{once:true});
  const match=()=>middle?el.value===expected:el.value.endsWith(expected);
  await new Promise((ok,fail)=>{
   const onInput=()=>{
@@ -46,7 +48,9 @@ async function observe(el,action,expected,edited,middle){
  });
  await tick();
  const frame=now();
- return {dispatchToInput:arrived-stamp,inputToDOM:painted===undefined?null:painted-arrived,
+ if(action==='commit')ensure(confirmed!==undefined&&confirmed<=painted,'composition not confirmed before render');
+ return {confirmToDOM:confirmed===undefined?null:painted-confirmed,
+  confirmToFrame:confirmed===undefined?null:frame-confirmed,dispatchToInput:arrived-stamp,inputToDOM:painted===undefined?null:painted-arrived,
   dispatchToFrame:frame-stamp,inputToFrame:frame-arrived};
 }
 // Attribute a separate burst; never wrap the getters in the latency samples.

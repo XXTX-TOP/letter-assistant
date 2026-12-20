@@ -34,6 +34,15 @@ for label, records in zip(("baseline", "candidate"), groups):
         print(label, key, median(row[key] for row in records))
 
 
+def phases(mode):
+    always = ("dispatchToInput", "inputToDOM", "inputToFrame", "dispatchToFrame")
+    return always + ("confirmToDOM", "confirmToFrame") if mode == "commit" else always
+
+
+def actions(size):
+    return ("plain", "commit", "page80", "page2") if size == 100 else ("plain", "commit")
+
+
 for side in ("base", "new"):
     for n in (1, 2, 3):
         r = json.loads((base / f"appkit-{side}-{n}.json").read_text())
@@ -41,11 +50,14 @@ for side in ("base", "new"):
         for size in (1, 10, 100):
             scenario = r["appkit"][f"editing{size}p"]
             assert scenario["fullMatch"] and scenario["pages"] == size
-            for mode in ("plain", "commit"):
-                for key in ("dispatchToInput", "inputToDOM", "inputToFrame", "dispatchToFrame"):
+            assert scenario["composition"] == {"start": 22, "end": 22}
+            for mode in actions(size):
+                if mode.startswith("page"):
+                    assert scenario[mode]["fullMatch"]
+                for key in phases(mode):
                     sample = scenario[mode][key]
                     assert sample["n"] == 20 and 0 <= sample["p50"] <= sample["p95"] <= sample["p99"]
-            row = groups[0 if side == "base" else 1][n-1]
+            row = groups[0 if side == "base" else 1][n - 1]
             row[f"editing{size}p"] = scenario
 
 print()
@@ -56,8 +68,8 @@ print("|---|---|---|---:|---:|---:|")
 for size in (1, 10, 100):
     pairs = [[r[f"editing{size}p"] for r in group] for group in groups]
     assert len({(row["pages"], row["paragraphs"], row["letters"]) for pair in pairs for row in pair}) == 1
-    for mode in ("plain", "commit"):
-        for phase in ("dispatchToInput", "inputToDOM", "inputToFrame", "dispatchToFrame"):
+    for mode in actions(size):
+        for phase in phases(mode):
             def percentiles(pair):
                 return [median(r[mode][phase][q] for r in pair) for q in ("p50", "p95", "p99")]
             old, new = map(percentiles, pairs)

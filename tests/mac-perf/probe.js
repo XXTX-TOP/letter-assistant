@@ -140,6 +140,7 @@ const test=async(key,n,pics,desiredPages=0)=>{
  ensure(paper.querySelectorAll('.caption').length===(pics?4:0),'caption count');
  ensure(Array.from(paper.querySelectorAll('[data-offset]'),n=>n.textContent).join('\n')===input.value,'body mismatch');
  report.scenes[key]={hotspots,pages:paper.childElementCount,templateMs:load,fullMs:full,elapsedMs:elapsed,
+  inputFrames:delays.map(Math.round),commitFrames:compositions.map(Math.round),
   render:stats(timings),batchPerEdit:stats(batches),handler:stats(handlers),inputToFrame:stats(delays),
   compositionToFrame:stats(compositions),formats,blockFormats,measured,fullMatch:true};
 };

@@ -60,6 +60,29 @@ assert.equal(delays.size,1,'only the ordinary draft timer should be left');
 // EventTarget deliberately does not recognize oncompositionstart/end properties.
 // Mirror a browser where the last committed characters arrive only on compositionend.
 const sync=vm.runInNewContext('previewSync',sandbox);
+// Small committed edits on Mac can use an earlier turn, at most one advance per
+// frame. Retiring a frame, switching drafts, and stale timer callbacks must
+// never consume or repaint a newer ticket.
+{
+ const delivered=[],put=value=>delivered.push(value);
+ sync.request(put,'甲',true);sync.request(put,'乙',true);
+ const late=[...frames.values()][0];
+ assert.equal(delivered.length,0,'synchronous work inside input');
+ clock(0);assert.deepEqual(delivered,['乙']);
+ sync.request(put,'丙',true);clock(0);assert.deepEqual(delivered,['乙']);
+ frame();assert.deepEqual(delivered,['乙','丙']);
+ sync.request(put,'丁',true);clock(0);
+ sync.request(put,'作废',true);sync.reset();
+ sync.request(put,'新稿',true);late();clock(0);frame();
+ assert.deepEqual(delivered,['乙','丙','丁','新稿']);
+ sync.request(put,'旧稿',true);
+ const timer=[...delays.values()].find(d=>d.at===now).fn;
+ sync.reset();sync.request(put,'保留');
+ timer();clock(63);assert.equal(delivered.at(-1),'新稿');
+ clock(1);assert.equal(delivered.at(-1),'保留');
+ assert.equal(frames.size,0);assert.equal(delays.size,1);
+}
+
 const structured=Object.assign(new EventTarget(),{value:'',isConnected:true}),committed=[];
 sync.field(structured,()=>assert.fail('obsolete binding'));
 sync.field(structured,()=>committed.push(structured.value));
