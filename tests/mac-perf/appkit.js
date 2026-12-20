@@ -12,10 +12,10 @@ const stats=values=>{
 };
 const input=$('body'),paper=$('sheets'),report={appkit:{},physicalDisplay:null,systemIME:null};
 await songReady;await document.fonts.ready;
-async function observe(el,action,expected,edited){
+async function observe(el,action,expected,edited,middle){
  const stamp=now();
  let arrived,painted;
- const match=()=>el.value.endsWith(expected);
+ const match=()=>middle?el.value===expected:el.value.endsWith(expected);
  await new Promise((ok,fail)=>{
   const onInput=()=>{
    if(match()){
@@ -25,6 +25,11 @@ async function observe(el,action,expected,edited){
   };
   const changed=new MutationObserver(()=>{
    if(arrived===undefined)return;
+   if(middle){
+    const node=paper.children[middle.page].querySelector('[data-offset="'+middle.offset+'"]');
+    if(node?.textContent===middle.text){painted=now();finish()}
+    return;
+   }
    const frame=paper.lastElementChild;
    const rows=frame.querySelectorAll('[data-offset]');
    const node=rows[rows.length-1]||paper.querySelectorAll('[data-offset]').item(edited-1);
@@ -73,6 +78,39 @@ async function attribute(el,n){
  }
  return metrics;
 }
+function summarize(samples){
+ const result={};
+ for(const key of Object.keys(samples[0])){
+  const values=samples.map(r=>r[key]).filter(v=>v!==null);
+  result[key]=values.length?stats(values):null;
+ }
+ return result;
+}
+// Equal-width replacements at the end can miss the cost of shifting every
+// following offset. Check real insertions near the start and on page 80.
+async function insertOnPage(page,n){
+ const nodes=paper.children[page].querySelectorAll('[data-offset]');
+ const node=nodes[Math.floor(nodes.length/2)];
+ const offset=Number(node.dataset.offset),line=node.textContent,at=offset+5;
+ const initial=input.value,anchor=paper.lastElementChild;
+ ensure(initial.startsWith(line,offset),'wrong middle anchor');
+ input.setSelectionRange(at,at);
+ await tick();await tick();
+ const samples=[];
+ for(let i=1;i<=22;i++){
+  const add='甲'.repeat(i);
+  const expected=initial.slice(0,at)+add+initial.slice(at);
+  const text=line.slice(0,5)+add+line.slice(5);
+  const row=await observe(input,'plain',expected,n,{offset,text,page});
+  ensure(input.selectionEnd===at+i,'caret drift');
+  if(i>2)samples.push(row);
+  clearTimeout(storeTimer);
+ }
+ const old=paper.innerHTML,count=$('count').textContent,retained=paper.lastElementChild===anchor;
+ resetMetrics();render();
+ ensure(old===paper.innerHTML&&count===$('count').textContent,'mid-document reflow mismatch');
+ return {...summarize(samples),retained,fullMatch:true};
+}
 async function sample(pages,n,control){
  const originalParent=input.parentNode,originalNext=input.nextSibling;
  let text;
@@ -111,17 +149,16 @@ async function sample(pages,n,control){
    if(i>=2)samples.push(row);
    clearTimeout(storeTimer);
   }
-  const summary={};
-  for(const key of Object.keys(samples[0])){
-   const values=samples.map(r=>r[key]).filter(v=>v!==null);
-   summary[key]=values.length?stats(values):null;
-  }
-  cases[action]=summary;
+  cases[action]=summarize(samples);
  }
  el.removeEventListener('compositionstart',started);
  el.removeEventListener('compositionend',ended);
  cases.composition=composition;
- if(pages===100&&!control)cases.getters=await attribute(el,n);
+ if(pages===100&&!control){
+  cases.getters=await attribute(el,n);
+  cases.page80=await insertOnPage(79,n);
+  cases.page2=await insertOnPage(1,n);
+ }
  el.blur();
  if(control)el.remove();
  else{
