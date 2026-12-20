@@ -47,6 +47,18 @@ await timed('measureOnly',(i,a)=>record(a,()=>{
 }));
 await timed('rangeWithoutRead',(i,a)=>record(a,()=>repr(i,end)));
 await timed('rangeThenRead',(i,a)=>{repr(i,end);record(a,after)});
+// A viewport shortcut is only safe if it can detect an intervening scroll
+// synchronously. Charge the pending textarea layout to each prospective read.
+for(const [name,read] of [
+ ['scrollOffset',()=>desk.scrollLeft+desk.scrollTop],
+ ['deskSize',()=>desk.clientHeight+desk.clientWidth],
+ ['windowSize',()=>innerWidth+innerHeight],
+ ['cachedResult',()=>bodyPlan?.characters]
+]){
+ after();
+ await timed(name,(i,a)=>{repr(i,end);record(a,read)});
+}
+after();
 await timed('handlerOnly',(i,a)=>{
  repr(i,end);after();
  record(a,()=>{input.dispatchEvent(new Event('input',{bubbles:true}));after()});
