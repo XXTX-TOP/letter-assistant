@@ -112,6 +112,7 @@ def package(base):
         sbom = inventory(ROOT,install,record,depends,NAME)
         make_file(docs/'sbom.json', json.dumps(sbom, ensure_ascii=False, sort_keys=True, indent=2)+'\n')
         make_file(docs/'linux.md', (ROOT/'docs/linux.md').read_text())
+        make_file(docs/'Linux-README.txt', (ROOT/'docs/Linux-README.txt').read_text())
         record['sbom'] = digest(docs/'sbom.json')
         make_file(docs/'build.json', json.dumps(record, sort_keys=True)+'\n')
         size = sum((f.stat().st_size+1023)//1024 for f in root.rglob('*') if f.is_file())

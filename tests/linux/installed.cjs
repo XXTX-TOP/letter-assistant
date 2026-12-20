@@ -7,6 +7,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {createHash}=require('node:crypto');
+const previewInput=require('../preview-input.cjs');
 const root='/opt/letter-assistant-preview/resources/app';
 const stage=process.argv.at(-1),out=path.join(process.env.RUNNER_TEMP,'linux-evidence');
 const digest=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
@@ -150,6 +151,13 @@ app.on('browser-window-created',(_,win)=>{
    assert.equal(fs.statSync(file).size,report.wordBytes);
    if(stage==='restore'){
     const photoPages=await checkPDF(win,'photos',true);
+    // Exercise the actual installed editor and its restored pictures. Only the
+    // test runner injects the gestures. Never invoke a renderer to make it pass.
+    const live=await wc.executeJavaScript('('+previewInput.toString()+')({id:"body",label:"离线联系函"})',true);
+    assert.equal(live.id,'body');
+    assert.equal(await wc.executeJavaScript('window.letterFinishWrites()'),'');
+    assert.deepEqual(await wc.executeJavaScript('getDraft().blocks.map(b=>b.caption)'),['图注1','图注2','图注3','图注4']);
+    console.log('PASS installed Linux preview on four-photo draft, synthetic input',JSON.stringify(live));
     const ofd=path.join(out,'unsigned.ofd'),fixed=saving(ofd);
     const details=await wc.executeJavaScript('('+testOFD.toString()+')()',true);
     await fixed;

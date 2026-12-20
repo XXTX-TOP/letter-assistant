@@ -43,7 +43,10 @@ def inventory(root, install, meta, depends, name):
                                           licenseSHA256=digest(root/'src/vendor/harfbuzz-LICENSE.txt'))})
     components.append({'type':'file','name':'brand.png','bom-ref':'icon',
                        'hashes':hashes(install/'resources/app/icon.png'),
-                       'properties':props(source='packaging/brand.png',rights='review required')})
+                       'properties':props(source='packaging/brand.png',
+                                          sourceCommit='16f1be21bdeec481abfb27aa2360c1687bc6d50d',
+                                          notice='LICENSE',licenseSHA256=digest(root/'LICENSE'),
+                                          rights='application icon only; no separate trademark rights')})
     # Host libraries vary with the target distribution. Never attribute the
     # builder's installed versions or licenses to an offline destination.
     for requirement in depends.split(', '):

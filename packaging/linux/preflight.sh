@@ -13,6 +13,21 @@ if [ "$(id -u)" -eq 0 ]; then
 fi
 arch=$(dpkg --print-architecture 2>/dev/null || echo unavailable)
 cpu=$(uname -m)
+# Print only an allowlisted family and numeric version from system metadata.
+# Never execute release files or treat these labels as qualification results.
+if [ -r /etc/os-release ]; then
+    awk -F= '
+    $1=="ID" {id=tolower($2); gsub(/"/,"",id)}
+    $1=="VERSION_ID" {version=$2; gsub(/"/,"",version)}
+    END {
+        if (id!="uos" && id!="kylin") id="other"
+        if (version !~ /^[0-9]+([.][0-9]+)*$/ || length(version)>20) version="unknown"
+        print "os_hint=" id
+        print "os_version_hint=" version
+    }' /etc/os-release
+else
+    echo 'os_hint=unknown'
+fi
 case "$arch:$cpu" in
     amd64:x86_64|arm64:aarch64) echo "arch=$arch" ;;
     *) echo 'arch=unsupported'; status=1 ;;
@@ -38,10 +53,16 @@ if [ ! -x "$binary" ]; then
     exit 1
 fi
 if [ "$(dpkg-query -W -f='${Architecture}' "$name" 2>/dev/null || true)" != "$arch" ] ||
+   [ "$(dpkg-query -W -f='${db:Status-Status}' "$name" 2>/dev/null || true)" != installed ] ||
    [ -L "$binary" ] || [ "$(stat -c %u "$binary")" != 0 ] || [ -w "$binary" ]; then
     echo 'binary=invalid-install'
     exit 1
 fi
+version=$(dpkg-query -W -f='${Version}' "$name")
+case "$version" in
+    ''|*[!a-zA-Z0-9.+:~-]*) echo 'package_version=unknown' ;;
+    *) echo "package_version=$version" ;;
+esac
 # Check only the installed executable. Never accept an arbitrary ldd argument.
 if deps=$(ldd "$binary" 2>&1) && ! printf '%s\n' "$deps" | grep -q 'not found'; then
     echo 'linkage=ok'

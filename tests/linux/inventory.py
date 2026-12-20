@@ -32,6 +32,7 @@ app = sbom['metadata']['component']
 assert app['name'] == name and app['version'] == query('Version') == meta['version']
 assert props(app) == dict(arch=query('Architecture'),commit=meta['commit'],editorSHA256=meta['editor'])
 assert (folder/'linux.md').read_bytes() == Path('docs/linux.md').read_bytes()
+assert (folder/'Linux-README.txt').read_bytes() == Path('docs/Linux-README.txt').read_bytes()
 assert Path('LICENSE').read_text() in copyrights and (install/'LICENSE').read_text() in copyrights
 assert Path('fonts/Font-notice.txt').read_text() in copyrights
 items = {it['bom-ref']:it for it in sbom['components']}

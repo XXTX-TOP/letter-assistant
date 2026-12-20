@@ -51,6 +51,9 @@ test -z "$(find "/opt/$name" -perm /6000 -type f)"
 ldd "/opt/$name/electron" > "$RUNNER_TEMP/linux-linkage.txt"
 if grep 'not found' "$RUNNER_TEMP/linux-linkage.txt"; then cat "$RUNNER_TEMP/linux-linkage.txt"; exit 1; fi
 "${desktop[@]}" /usr/bin/letter-assistant-preview --preflight | tee "$evidence/preflight.txt"
+grep -qx "arch=$(dpkg --print-architecture)" "$evidence/preflight.txt"
+grep -Fqx "package_version=$version" "$evidence/preflight.txt"
+grep -qx 'os_hint=other' "$evidence/preflight.txt" # Ubuntu must never count as a target host.
 grep -qx 'userns=available' "$evidence/preflight.txt"
 grep -qx 'linkage=ok' "$evidence/preflight.txt"
 cp "/usr/share/doc/$name/sbom.json" "$evidence/sbom.json"
