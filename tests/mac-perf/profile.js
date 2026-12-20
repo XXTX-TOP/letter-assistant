@@ -121,6 +121,47 @@ for(const [label,el,k,value] of variants){
  if(prior)el.style.setProperty(k,prior);else el.style.removeProperty(k);
 }
 render('body');compare();
+// Inserting near the start shifts thousands of UTF-16 offsets. Separate
+// WebKit's pending editor layout from the work in the pager. Instrument only
+// this independent sample. Inclusive times must not be summed.
+results.interior={};
+for(const page of [2,80]){
+ reset(n);
+ await tick();
+ const parts=sheets.children[page-1].querySelectorAll('[data-offset]');
+ const at=Number(parts[Math.floor(parts.length/2)].dataset.offset)+5;
+ const rows=[],original={shiftedParts,updateSheets,followInput};
+ let one;
+ function watch(key,fn){
+  return function(...args){
+   const t=now();
+   try{return fn.apply(this,args)}
+   finally{one[key]+=now()-t}
+  }
+ }
+ try{
+  shiftedParts=watch('moveMarkup',shiftedParts);
+  updateSheets=watch('sheets',updateSheets);
+  followInput=watch('caret',followInput);
+  for(let i=0;i<28;i++){
+   one={moveMarkup:0,sheets:0,caret:0};
+   const t=now();
+   input.setRangeText(i%2?'':'甲',at,at+i%2,'end');
+   after();
+   const layout=now();
+   one.field=layout-t;
+   render('body');after();
+   one.pager=now()-layout;
+   requireValue(bodyPlan?.reusedFrom>0,'suffix did not converge');
+   if(i>=4)rows.push(one);
+  }
+ }finally{
+  ({shiftedParts,updateSheets,followInput}=original);
+ }
+ requireValue(input.value===sample(n),'insert-delete drift');
+ compare();
+ results.interior[page]=Object.fromEntries(Object.keys(rows[0]).map(k=>[k,summary(rows.map(r=>r[k]))]));
+}
 results.fullMatch=true;
 return JSON.stringify(results);
 
