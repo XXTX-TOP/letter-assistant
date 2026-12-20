@@ -79,7 +79,13 @@ const writeLetter=makeDocx(letterTools,{art:editorArt,projectWriter:writeProject
 // a CSS stylesheet and their existing resource handler without a JS copy.
 if ($('officeFontFang')) {
  ['Letter Fang','Letter Song'].forEach((family,i)=>{
+  // Once per bundled face, without recording document or system font data.
+  const mark=phase=>globalThis.performance?.mark?.('la-bundled-'+i+'-'+phase);
+  mark('start');
   const value=fontResource(i,true,true);
-  document.fonts.add(new FontFace(family,typeof value==='string'?from64(value):value));
+  const bytes=typeof value==='string'?from64(value):value;
+  mark('decoded');
+  document.fonts.add(new FontFace(family,bytes));
+  mark('registered');
  });
 }

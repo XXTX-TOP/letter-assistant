@@ -21,6 +21,12 @@ for(const [file,[family,ps,type]] of Object.entries(identities)){
   assert.deepEqual(f.missing('𠮷𠮷'),{count:1,examples:['U+20BB7']});
   assert.equal(f.missing('\ud800\u200d\ufe0f\u{10ffff}').count,4);
  }
+ // Compare the compact bitmap with direct lookup across map boundaries,
+ // including controls outside cmap, BMP gaps, and supplementary characters.
+ for(const cp of [0,8,9,10,11,12,13,14,32,0xa0,0x3000,0x4e00,0x9fff,0xfffe,0xffff,0x10000,0x20000,0x2f920,0x2f921,0x10ffff]){
+  const text=String.fromCodePoint(cp);
+  assert.deepEqual(small.missing(text),normal.missing(text),file+' U+'+cp.toString(16));
+ }
  const malformed=data.subarray(0,80);
  assert.throws(()=>api.parse(malformed));
  const bad=Buffer.from(data);

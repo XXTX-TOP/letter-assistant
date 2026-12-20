@@ -46,6 +46,23 @@ async function check(browser,which){
    p.on('dialog',d=>{faults.push('unexpected prompt');void d.dismiss()});
    p.on('request',r=>{if(/^(https?|wss?):/i.test(r.url()))faults.push('network request')});
    p.on('websocket',()=>faults.push('websocket'));
+   // Keep both original deadlines. Distinguish file transfer and renderer
+   // startup from bundled face registration and waiting for a restored draft.
+   p.once('framenavigated',()=>timing('committed'));
+   p.on('requestfinished',r=>{if(r.isNavigationRequest())timing('document-received')});
+   p.once('crash',()=>timing('crashed'));
+   p.once('pageerror',()=>timing('script-error'));
+   p.on('console',msg=>{
+    if(msg.text().startsWith('receipt-startup '))timing(msg.text());
+   });
+   await p.addInitScript(()=>{
+    const log=(phase,at=performance.now())=>console.debug('receipt-startup '+phase+' at '+Math.round(at)+'ms');
+    log('renderer');
+    document.addEventListener('readystatechange',()=>log(document.readyState));
+    new PerformanceObserver(list=>{
+     for(const e of list.getEntries())if(e.name.startsWith('la-bundled-'))log(e.name,e.startTime);
+    }).observe({type:'mark'});
+   });
    p.once('domcontentloaded',()=>timing('dom'));
    timing('navigate');
    await p.goto(pathToFileURL(app).href);
