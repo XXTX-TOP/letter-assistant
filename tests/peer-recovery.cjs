@@ -17,7 +17,7 @@ const draft={...letter.defaults(),version:1,level:'普通',embed:true,sync:true,
  org:'示例单位',branch:'样例',to:'测试收件方',subject:'合成稿',body:'本机'};
 const item=(token,rev)=>({actor:self,own:true,time:'08:00',first:rev,last:rev,token,count:1,
  changes:[{name:'正文',before:'前',after:token}]});
-async function room(){
+async function room(open=true){
  const ids=new Map(),frames=new Map(),commands=[],notes=[],storage=new Map();
  let shown,frame=0;
  function node(tag='div'){
@@ -45,8 +45,11 @@ async function room(){
  const sent=cmd=>commands.filter(c=>c.cmd===cmd);
  const messages=()=>[...notes,...elements().filter(n=>!n.hidden).map(n=>n.textContent)].join('\n');
  $('peerButton').onclick();$('peerName').value='测试端';await $('peerBrowse').onclick();
- deliver(initial);deliver({event:'draft',serial:0,rev:4,seen:'shown',draft});
- assert.deepEqual(sent('seen'),[{cmd:'seen',seen:'shown',serial:0}]);
+ deliver(initial);
+ if(open){
+  deliver({event:'draft',serial:0,rev:4,seen:'shown',draft});
+  assert.deepEqual(sent('seen'),[{cmd:'seen',seen:'shown',serial:0}]);
+ }
  return {ctx,click,find,deliver,sent,storage,messages,notes,paint,$};
 }
 
@@ -164,4 +167,54 @@ test('an old conflict button cannot authorize replacement after reconnect at the
  r.deliver({...conflict,phase:'offline'});r.deliver(conflict);
  await old.onclick();assert.equal(r.sent('resolve').length,0);
  await r.click('采用对方的');assert.equal(r.sent('resolve').length,1);
+});
+
+test('the editor acknowledges four verified originals and pins them before replacing a caption',async()=>{
+ const {original,step,w,h,bytes}=require('./peer-pictures.cjs'),{createHash}=require('node:crypto');
+ const sha=b=>createHash('sha256').update(b).digest('hex');
+ const r=await room(false),{ctx,deliver,sent,click}=r,queue=[],copies=[];
+ const local=original(),parts=[];
+ const remote=peer.wire(local,pic=>{
+  const data=bytes(pic),key=sha(data);
+  for(let offset=0;offset<data.length;offset+=step)parts.push({event:'chunk',key,offset,
+   bytes:data.subarray(offset,offset+step).toString('base64')});
+  return {sha:key,w,h,type:'png',size:data.length};
+ });
+ ctx.wordArchive={};vm.runInContext(source('word-letter'),ctx);
+ ctx.from64=url=>bytes({url});ctx.Blob=class{constructor([payload]){this.payload=payload}};
+ ctx.filing.digest=async blob=>sha(blob.payload);
+ ctx.Image=class{async decode(){this.naturalWidth=w;this.naturalHeight=h}};
+ ctx.setTimeout=fn=>queue.push(fn);
+ ctx.photoDrafts={large:()=>true,save:async (d,_label,pin)=>{
+  if(!pin)return true;
+  copies.push(JSON.parse(JSON.stringify(d)));return copies.length>1;
+ }};
+ deliver({event:'draft',serial:0,rev:4,seen:'photos',draft:remote});
+ for(const [i,part] of parts.entries()){
+  if(i===5){deliver({...initial,phase:'offline'});deliver(initial)}
+  assert.equal(sent('seen').length,0);assert.equal(ctx.getDraft(),undefined);
+  assert.equal(sent('fetch').at(-1).offset,part.offset);
+  deliver(part);await tick();queue.shift()?.();
+ }
+ assert.equal(sent('seen').length,1);assert.equal(sent('fetch').length,9);
+ const check=(d,updated=false)=>{
+  assert.equal(d.blocks.length,4);
+  d.blocks.forEach((b,i)=>{
+   assert.equal(b.caption,updated&&i===2?'第三处复验':local.blocks[i].caption);
+   assert(bytes(b.pics[0]).equals(bytes(local.blocks[i].pics[0])));
+  });
+ };
+ check(ctx.getDraft());
+ deliver({...conflict,conflicts:[{field:'照片说明',local:'南侧',remote:'第三处复验'}]});
+ ctx.confirm=()=>false;await click('采用对方的');
+ assert.equal(copies.length,0);assert.equal(sent('resolve').length,0);
+ ctx.confirm=()=>true;await click('采用对方的');
+ assert.equal(sent('resolve').length,0);check(ctx.getDraft());
+ await click('采用对方的');
+ assert.equal(sent('resolve').length,1);check(copies[1]);
+ remote.blocks[2].caption='第三处复验';
+ deliver({event:'draft',serial:0,rev:4,seen:'revised',draft:remote});
+ assert.deepEqual(sent('seen').map(c=>c.seen),['photos','revised']);
+ check(ctx.getDraft(),true);check(copies[1]);
+ assert(!JSON.stringify(sent('resolve')).includes('base64'));
 });

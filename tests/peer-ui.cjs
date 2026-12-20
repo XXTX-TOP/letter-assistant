@@ -2,7 +2,7 @@
 require('./hosted-only.cjs');
 const assert=require('node:assert/strict'),{pathToFileURL}=require('node:url'),path=require('node:path');
 const peer=require('../src/peer-state.js'),project=require('../src/project.js');
-require('node:child_process').execFileSync(process.execPath,['--test',path.join(__dirname,'peer-recovery.cjs')],{stdio:'inherit'});
+require('node:child_process').execFileSync(process.execPath,['--test',path.join(__dirname,'peer-recovery.cjs'),path.join(__dirname,'peer-media.cjs')],{stdio:'inherit'});
 const sample=project.blank('户内整改日报');
 Object.assign(sample.daily,{total:'12331',closed:'123',homes:'48',full:'9',urgentTotal:'100',urgentClosed:'50'});
 const base=peer.wire(sample);

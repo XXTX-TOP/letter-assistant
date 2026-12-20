@@ -45,9 +45,34 @@ const peerPresentation=(()=>{
   }
   return lines.join('\n');
  }
+ // A caption belongs to the pictured group. Never silently drop extra
+ // per-picture text or copy fields the form doesn't display into a new room.
+ const pointFields=['trade','drawing','place','problem','advice'];
+ const blockKeys=['kind','caption','pics',...pointFields];
+ const refKeys=['sha','type','size','w','h'],imageKeys=['url','w','h'];
+ const exactKeys=(item,keys)=>item&&typeof item==='object'&&!Array.isArray(item)&&
+  Object.keys(item).length===keys.length&&keys.every(k=>Object.prototype.hasOwnProperty.call(item,k));
+ function checkMedia(doc,refs=false){
+  if(doc.blocks===undefined&&doc.sheet?.photos===undefined)return;
+  function pictures(list,limit){
+   if(!Array.isArray(list)||list.length>limit||list.some(p=>!exactKeys(p,refs?refKeys:imageKeys)))
+    throw Error('图片数量或附加信息不受支持。请保留原稿，在副本中按组填写图注后再共享。');
+  }
+  if(doc.blocks!==undefined){
+   if(!Array.isArray(doc.blocks)||doc.blocks.length>80||doc.sheet?.photos!==undefined)
+    throw Error('无法核对附页结构。请保留原稿，检查附页后再共享。');
+   for(const [i,b] of doc.blocks.entries()){
+    if(!exactKeys(b,blockKeys)||!['point','photo'].includes(b.kind)||
+       (b.kind==='photo'?pointFields.some(k=>b[k]):b.caption))
+     throw Error('第 '+(i+1)+' 组附页含无法显示的内容。请保留原稿，在副本中整理后再共享。');
+    pictures(b.pics,2);
+   }
+  }else pictures(doc.sheet.photos,12);
+ }
  function check(doc,media=false){
   if(!doc||typeof doc!=='object')throw Error('请先打开文书。');
   if(!media&&(doc.blocks?.length||doc.sheet?.photos?.length))throw Error('当前客户端不支持共享附页和现场照片。');
+  if(media)checkMedia(doc);
   if(doc.format===docs.format){
    if(!docs.catalog.items.has(doc.kind))throw Error('当前版本不支持该协作文种，请双方更新到相同版本。');
    const draft=docs.normalize(doc);
@@ -167,6 +192,6 @@ const peerPresentation=(()=>{
   const up=(s.out/1024).toFixed(1),down=(s.in/1024).toFixed(1);
   return '版本 '+s.rev+'   ·   已发 '+up+' KB   ·   收到 '+down+' KB';
  }
- return {name,member,status,compact,editStream,decision,summary,revision,check,wire,mapPictures,match,move,heading,description};
+ return {name,member,status,compact,editStream,decision,summary,revision,check,checkMedia,wire,mapPictures,match,move,heading,description};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=peerPresentation;
