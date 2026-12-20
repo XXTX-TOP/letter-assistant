@@ -9,6 +9,7 @@ import runpy
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 from pathlib import Path
 from urllib.parse import quote
@@ -30,6 +31,8 @@ JOBS = {
                                     "windows-11-arm", "windows-2025")],
     "soak": ["offline"],
 }
+RELEASE_SKIPPED = {"platforms": ["apple-silicon"],
+                   "cloud": ["draft-reader", "release-check", "prepare", "draft-upload"]}
 RELEASE_JOBS = {"cloud": ["offline", "word-site"], "windows": JOBS["windows"],
                 "platforms": ["build-arm", "intel", "windows-arm"]}
 ORIGINS = {
@@ -160,7 +163,7 @@ def compare(data, expected, name):
             f"wrong bytes for {name}")
 
 
-def origins(plan):
+def origins(plan, destination=None):
     for workflow, bundles in ORIGINS.items():
         run_id = plan["runs"][workflow][0]
         for bundle, parts in bundles.items():
@@ -168,9 +171,14 @@ def origins(plan):
                 for part in parts:
                     name = f"LetterAssistant-{plan['version']}-{part}"
                     entry = "DailyReport.html" if part == "Daily.html" else name
-                    expected = plan["inventory"]["artifacts"][name]
-                    compare(member(z, entry, expected["size"]), expected, name)
-    summary("7 份托管档案中 10 个交付文件与签发前清单一致。")
+                    if destination is None:
+                        expected = plan["inventory"]["artifacts"][name]
+                        compare(member(z, entry, expected["size"]), expected, name)
+                    else:
+                        with (destination / name).open("xb") as out:
+                            out.write(member(z, entry, 400_000_000))
+    summary("已从 7 份托管档案提取 10 件原件。" if destination is not None else
+            "7 份托管档案中 10 个交付文件与签发前清单一致。")
 
 
 def suite(plan, soak=False):
@@ -332,20 +340,22 @@ def channels(plan, live):
         require(re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", old) and
                 tuple(map(int, old[1:].split("."))) < tuple(map(int, tag[1:].split("."))), "downgrade")
         baseline = ref("tags/" + old)
-        require(main == baseline and api(f"compare/{baseline}...{sha}")["status"] == "ahead",
+        # A reviewed delivery-only merge can land on main between two stable tags.
+        require((main == baseline or api(f"compare/{baseline}...{main}")["status"] == "ahead")
+                and api(f"compare/{main}...{sha}")["status"] == "ahead",
                 "candidate is not ahead of the current main / latest tag")
         old_key = api(f"contents/packaging/update-ed25519.pub?ref={baseline}")
         require(base64.b64decode(old_key["content"]) == (ROOT / "packaging/update-ed25519.pub").read_bytes(),
                 "previous clients cannot verify new update key")
         published = api("releases?per_page=100")
         require(len(published) < 100, "review release pagination")
-        plan["base"] = {"tag": old, "sha": baseline, "snapshot": snapshot(current),
+        plan["base"] = {"tag": old, "sha": baseline, "main": main, "snapshot": snapshot(current),
                         "linux": {r["tag_name"]: snapshot(r) for r in published
                                   if not r["draft"] and re.fullmatch(r"v[0-9.]+-linux\.[0-9]+", r["tag_name"])},
                         "site": site_state()}
         return
     base = plan["base"]
-    require(main == (sha if live else base["sha"]), "main moved or not updated")
+    require(main == (sha if live else base["main"]), "main moved or not updated")
     require(current["tag_name"] == (tag if live else base["tag"]), "unexpected Latest")
     if not live:
         require(snapshot(current) == base["snapshot"], "previous Latest changed")
@@ -375,7 +385,7 @@ def post_jobs(plan):
         require(len(found) == 1, f"expected one release event for {workflow}")
         run = found[0]
         check_run(run, workflow, sha, run["id"], run["run_attempt"], "release")
-        checked_jobs(run, jobs, ["apple-silicon"] if workflow == "platforms" else [])
+        checked_jobs(run, jobs, RELEASE_SKIPPED.get(workflow, []))
         summary(f"[{workflow} · {len(jobs)} 项通过](https://github.com/{REPO}/actions/runs/{run['id']})")
     summary("发布事件未执行 Apple 芯片安装任务，候选阶段单独核验。")
 
@@ -396,7 +406,9 @@ def execute(env):
         require(not any(env.get(k) for k in ("INVENTORY", "RUNS", "SEAL")),
                 "cannot override a sealed receipt")
         previous = number(env["PREVIOUS"])
-        plan = proof(previous, {"intake": "origins", "ready": "intake", "public": "ready"}[phase])
+        src = env.get("SOURCE_PHASE") or "origins"
+        require(src in ("origins", "stage"), "bad receipt source")
+        plan = proof(previous, {"intake": src, "ready": "intake", "public": "ready"}[phase])
         plan["previous"] = previous
         summary(f"## v{plan['version']} · `{plan['inventory']['sha']}` · 上一回执 {previous}")
     live = phase == "public"
@@ -422,6 +434,8 @@ def execute(env):
     channels(plan, live)
     if live:
         release_identity(api(f"releases/{plan['id']}"), plan, live)
+    if phase == "ready":
+        plan.update(checked_at=int(time.time()), draft_updated_at=release["updated_at"])
     plan.update(phase=phase, run=number(env["GITHUB_RUN_ID"]), attempt=number(env["GITHUB_RUN_ATTEMPT"]))
     Path("stable-evidence.json").write_text(json.dumps(plan, sort_keys=True, indent=2) + "\n")
     summary({"origins": "只核构建来源和目标草稿，未校验草稿文件，不可发布。",

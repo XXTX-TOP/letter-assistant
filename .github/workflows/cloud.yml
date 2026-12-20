@@ -1,14 +1,26 @@
 name: Portable letter package
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('stable {0} {1}', inputs.phase, github.ref_name) || github.event.release.tag_name }}
 on:
   release:
     types: [published]
   workflow_dispatch:
     inputs:
       phase:
-        description: 'archive preserves the existing offline check. The other modes only inspect a release.'
+        description: 'Release 1 orders use assemble and stage. Stage can only upload drafts.'
         type: choice
-        options: [archive, origins, intake, ready, public, selftest]
+        options: [archive, origins, intake, ready, public, selftest, assemble, stage, rehearsal]
         default: archive
+      version:
+        description: 'Authorized three-part version for assembly'
+        type: string
+      envelope:
+        description: 'Signed release order and update manifest only. Never send a private key.'
+        type: string
+      source_phase:
+        description: 'Receipt source for intake'
+        type: choice
+        options: [origins, stage]
+        default: origins
       release_id:
         description: 'Numeric GitHub draft ID (origins, intake, ready)'
         type: string
@@ -27,6 +39,92 @@ on:
 permissions:
   contents: read
 jobs:
+  prepare:
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      (inputs.phase == 'rehearsal' || (startsWith(github.ref, 'refs/heads/codex/ship-') &&
+      contains(fromJSON('["assemble","stage"]'), inputs.phase)))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Exercise order failures with synthetic data
+        run: |
+          /usr/bin/python3 -IB tests/stable-gate.py
+          /usr/bin/python3 -IB tests/continuous-release.py
+      - name: Read-only rehearsal with no draft or live operations
+        if: inputs.phase == 'rehearsal'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNS: ${{ inputs.runs }}
+        run: /usr/bin/python3 -IB tests/rehearse-release.py
+      - name: Assemble the 15 approved files or verify a signed order
+        if: inputs.phase != 'rehearsal'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PHASE: ${{ inputs.phase }}
+          ENVELOPE: ${{ inputs.envelope }}
+          PREVIOUS: ${{ inputs.previous }}
+          VERSION: ${{ inputs.version }}
+          RUNS: ${{ inputs.runs }}
+        run: /usr/bin/python3 -IB script/stable_build.py "$PHASE"
+      - uses: actions/upload-artifact@v6
+        if: inputs.phase == 'assemble'
+        with:
+          name: unsigned-${{ github.run_attempt }}
+          path: stable-files/
+          compression-level: 0
+          retention-days: 5
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        if: inputs.phase == 'assemble'
+        with:
+          name: stable-assemble-${{ github.run_attempt }}
+          path: stable-evidence.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        if: inputs.phase == 'stage'
+        with:
+          name: transfer-${{ github.run_attempt }}
+          path: |
+            stable-evidence.json
+            stable-files/
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  draft-upload:
+    if: github.event_name == 'workflow_dispatch' && inputs.phase == 'stage' && needs.prepare.result == 'success'
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: stable-draft-upload
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          name: transfer-${{ github.run_attempt }}
+      - name: Upload only the approved files to a pinned draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: /usr/bin/python3 -IB script/stable_build.py upload
+      - uses: actions/upload-artifact@v6
+        with:
+          name: stable-stage-${{ github.run_attempt }}
+          path: stable-evidence.json
+          if-no-files-found: error
+
   # GitHub denies access to even a known draft ID with contents:read.
   # No checkout, third-party actions, user-supplied code, writes or persisted draft files here.
   draft-reader:
@@ -64,7 +162,7 @@ jobs:
                       and re.fullmatch(r"v[0-9]+[.][0-9]+[.][0-9]+", r["tag_name"])
                       and re.fullmatch("[0-9a-f]{40}", r["target_commitish"])):
                   raise ValueError("Not a stable draft pinned to a commit")
-              out = {k: r[k] for k in ("id", "tag_name", "draft", "prerelease", "target_commitish")}
+              out = {k: r[k] for k in ("id", "tag_name", "draft", "prerelease", "target_commitish", "updated_at")}
               out["text"] = hashlib.sha256(json.dumps([r["name"], r["body"]], separators=(",", ":")).encode()).hexdigest()
               out["assets"] = sorted(({k: a[k] for k in ("id", "name", "state", "size", "digest")}
                                       for a in r["assets"]), key=lambda a: a["id"])
@@ -96,7 +194,7 @@ jobs:
     needs: draft-reader
     if: >-
       always() && !cancelled() && github.event_name == 'workflow_dispatch' &&
-      github.repository == 'XXTX-TOP/letter-assistant' && inputs.phase != 'archive' &&
+      github.repository == 'XXTX-TOP/letter-assistant' && contains(fromJSON('["origins","intake","ready","public","selftest"]'), inputs.phase) &&
       (needs.draft-reader.result == 'success' || inputs.phase == 'selftest' || inputs.phase == 'public')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -119,6 +217,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DRAFT: ${{ needs.draft-reader.outputs.snapshot }}
+          SOURCE_PHASE: ${{ inputs.source_phase }}
           PHASE: ${{ inputs.phase }}
           RELEASE_ID: ${{ inputs.release_id }}
           INVENTORY: ${{ inputs.inventory }}
