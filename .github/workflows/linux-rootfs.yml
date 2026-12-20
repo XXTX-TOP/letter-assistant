@@ -1,0 +1,38 @@
+name: Linux release on community rootfs
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/linux-rootfs-check]
+    paths:
+      - .github/workflows/linux-rootfs.yml
+      - tests/linux/rootfs/**
+      - tests/linux/installed.cjs
+permissions:
+  contents: read
+concurrency:
+  group: linux-rootfs-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  rootfs:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [beige, nile]
+        arch: [amd64, arm64]
+        include:
+          - {suite: yangtze, arch: amd64}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-22.04-arm' || 'ubuntu-22.04' }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the public deb, run offline on the native rootfs and check exports
+        run: bash tests/linux/rootfs/run.sh "${{ matrix.suite }}" "${{ matrix.arch }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rootfs-${{ matrix.suite }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/rootfs-report/
+          if-no-files-found: error
+          retention-days: 14

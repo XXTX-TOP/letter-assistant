@@ -14,7 +14,12 @@ const digest=file=>createHash('sha256').update(fs.readFileSync(file)).digest('he
 const meta=JSON.parse(fs.readFileSync('/usr/share/doc/letter-assistant-preview/build.json','utf8'));
 assert.ok(['write','restore'].includes(stage));
 assert.equal(meta.arch,process.arch==='x64'?'amd64':'arm64');
-assert.equal(meta.commit,process.env.GITHUB_SHA);
+if(process.env.LETTER_LINUX_TAG){
+ const locked=require('./rootfs/sources.json');
+ assert.equal(process.env.LETTER_LINUX_TAG,locked.tag);
+ assert.equal(meta.commit,locked.commit);
+ assert.equal(meta.version,locked.version);
+}else assert.equal(meta.commit,process.env.GITHUB_SHA);
 assert.equal(meta.editor,digest(root+'/index.html'));
 assert.equal(process.versions.electron,meta.runtime);
 assert.equal(digest(process.execPath),digest('/opt/letter-assistant-preview/electron'));

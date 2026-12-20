@@ -1,0 +1,22 @@
+{
+  "tag": "v1.6.12-linux.1",
+  "commit": "63b9a5fce7b007fc13d571cedec633d8c0ed59f2",
+  "version": "1.6.12+preview.1797749886.63b9a5fce",
+  "sums": "ea97a8d1257232e4308481709d30ead52996362c5be0bdbc11d6c513a14e0c48",
+  "images": {
+    "beige": {
+      "base": "linuxdeepin/beige",
+      "amd64": "9c651ca40b3010a150303150b277b04ecc11a54ab6af0c25ea64bb73103c74bb",
+      "arm64": "eeee3f48f68b6a7486af3da037c9fe5b5c3effe524f2667f8bd73212591d68e8"
+    },
+    "nile": {
+      "base": "openkylin/openkylin",
+      "amd64": "c9e6949ad238fd1c675dd2a444d25cc7d45e3338d8b914cda7ffae8a1bd4a636",
+      "arm64": "790c590b9a2b8a839ae114871fbed91261c8373467da0554db7d6abe78c4808d"
+    },
+    "yangtze": {
+      "base": "xxtxtop/openkylin",
+      "amd64": "669551ad4a4a2505aa0a85cc08bf6024bad5ffcf64250ca3d9b83893d738b1da"
+    }
+  }
+}
