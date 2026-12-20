@@ -314,6 +314,9 @@ def channels(plan, live):
         baseline = ref("tags/" + old)
         require(main == baseline and api(f"compare/{baseline}...{sha}")["status"] == "ahead",
                 "candidate is not ahead of the current main / latest tag")
+        old_key = api(f"contents/packaging/update-ed25519.pub?ref={baseline}")
+        require(base64.b64decode(old_key["content"]) == (ROOT / "packaging/update-ed25519.pub").read_bytes(),
+                "previous clients cannot verify new update key")
         published = api("releases?per_page=100")
         require(len(published) < 100, "review release pagination")
         plan["base"] = {"tag": old, "sha": baseline, "snapshot": snapshot(current),
@@ -324,6 +327,8 @@ def channels(plan, live):
     base = plan["base"]
     require(main == (sha if live else base["sha"]), "main moved or not updated")
     require(current["tag_name"] == (tag if live else base["tag"]), "unexpected Latest")
+    if not live:
+        require(snapshot(current) == base["snapshot"], "previous Latest changed")
     require(ref("tags/" + base["tag"]) == base["sha"] and
             snapshot(api("releases/tags/" + base["tag"])) == base["snapshot"], "previous release changed")
     for linux, frozen in base["linux"].items():
@@ -377,8 +382,8 @@ def execute(env):
     release = api(f"releases/{plan['id']}")
     release_identity(release, plan, live)
     if phase == "intake":
-        verify_files(plan, release, False)
         origins(plan)
+        verify_files(plan, release, False)
     elif phase == "ready":
         suite(plan, soak=True)
         for key, (rid, attempt) in plan["runs"].items():
