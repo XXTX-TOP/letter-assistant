@@ -1,0 +1,167 @@
+'use strict';
+// A single editor and an in-memory AppKit pipe. No browser, sockets or real drafts.
+const assert=require('node:assert/strict');
+const {readFileSync}=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const test=require('node:test');
+const peer=require('../src/peer-state.js'),letter=require('../src/letter.js'),project=require('../src/project.js');
+const source=name=>readFileSync(path.join(__dirname,'../src',name+'.js'),'utf8');
+const editor=source('editor'),begin=editor.indexOf('let savedRevision='),end=editor.indexOf('function resumeLetter(',begin);
+assert(begin>=0&&end>begin,'check the editor save boundary');
+const controller=new vm.Script([editor.slice(begin,end),source('draft-shelf'),source('peer-media'),source('peer')].join('\n'));
+const noop=()=>{},tick=()=>new Promise(resolve=>setImmediate(resolve));
+const host={id:'a'.repeat(64),name:'甲',host:true},self={id:'b'.repeat(64),name:'乙'};
+const initial={event:'status',phase:'online',mode:'guest',self,people:[host,self],rev:4,room:'ABCD-1234',
+ in:0,out:0,pending:[],rooms:[],conflicts:[],serial:0,choiceKey:'',dirty:false};
+const conflict={...initial,dirty:true,choiceKey:'choice-4',conflicts:[{field:'正文',local:'本机',remote:'对方'}]};
+const draft={...letter.defaults(),version:1,level:'普通',embed:true,sync:true,blocks:[],
+ org:'示例单位',branch:'样例',to:'测试收件方',subject:'合成稿',body:'本机'};
+const item=(token,rev)=>({actor:self,own:true,time:'08:00',first:rev,last:rev,token,count:1,
+ changes:[{name:'正文',before:'前',after:token}]});
+async function room(){
+ const ids=new Map(),frames=new Map(),commands=[],notes=[],storage=new Map();
+ let shown,frame=0;
+ function node(tag='div'){
+  return {tag,dataset:{},children:[],textContent:'',set id(v){ids.set(v,this)},setAttribute:noop,focus:noop,
+   append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},
+   before:noop,after:noop,addEventListener:noop,contains:()=>false,classList:{contains:()=>false,toggle:noop}};
+ }
+ const $=k=>{if(!ids.has(k))ids.set(k,node());return ids.get(k)};
+ const elements=(el=$('peerPanel'))=>[el,...el.children.flatMap(elements)];
+ const find=t=>elements().find(n=>n.tag==='button'&&n.textContent===t);
+ const click=t=>{const button=find(t);assert.ok(button,'missing '+t);return button.onclick()};
+ const paint=()=>{for(const [n,fn] of frames){frames.delete(n);fn()}};
+ const ctx={$,document:{body:node(),documentElement:node(),addEventListener:noop,createElement:node,querySelector:()=>node()},
+  addEventListener:noop,clearTimeout,setTimeout,requestAnimationFrame:fn=>{frames.set(++frame,fn);return frame},
+  cancelAnimationFrame:n=>frames.delete(n),zoom:noop,notify:t=>notes.push(t),confirm:()=>true,
+  webkit:{messageHandlers:{letterPeer:{postMessage:s=>{commands.push(JSON.parse(s));return Promise.resolve(true)}}}},
+  localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},
+  peerPresentation:peer,projectDocs:project,filing:{},wordSession:{},pdfPosition:null,
+  ready:()=>true,revision:0,storeTimer:0,KEY:'draft',getDraft:()=>shown,
+  photoDrafts:{large:()=>false,saveText:(_kind,k,v)=>storage.set(k,v)},
+  projectUI:{active:false,stamp:0,openLetter(d){shown=d;ctx.revision++;ctx.remember();return true}},
+  receiveLetterEdit(d){shown=d;ctx.revision++}};
+ ctx.window=ctx;vm.createContext(ctx);controller.runInContext(ctx);
+ const deliver=e=>{ctx.letterPeers.receive(e?JSON.stringify(e):'');paint()};
+ const sent=cmd=>commands.filter(c=>c.cmd===cmd);
+ const messages=()=>[...notes,...elements().filter(n=>!n.hidden).map(n=>n.textContent)].join('\n');
+ $('peerButton').onclick();$('peerName').value='测试端';await $('peerBrowse').onclick();
+ deliver(initial);deliver({event:'draft',serial:0,rev:4,seen:'shown',draft});
+ assert.deepEqual(sent('seen'),[{cmd:'seen',seen:'shown',serial:0}]);
+ return {ctx,click,find,deliver,sent,storage,messages,notes,paint,$};
+}
+
+test('same-field choice waits for the current backup after disconnect and refused storage',async()=>{
+ const r=await room(),{ctx,deliver,click,sent}=r;
+ deliver({...conflict,phase:'offline'});
+ await click('采用对方的');
+ assert.equal(sent('resolve').length,0,'offline choice escaped to the helper');
+ deliver(conflict);
+ const put=ctx.localStorage.setItem;
+ ctx.localStorage.setItem=()=>{throw Error('quota')};
+ await click('采用对方的');
+ assert.equal(sent('resolve').length,0,'refused copy escaped to the helper');
+ assert.match(r.messages(),/未替换/);assert.equal(ctx.getDraft().body,'本机');
+ ctx.localStorage.setItem=put;
+ await click('采用对方的');
+ const rows=JSON.parse(r.storage.get('bfwy.draft.recent.1'));
+ assert.equal(JSON.parse(rows[0].raw).body,'本机');
+ assert.deepEqual(sent('resolve').map(c=>[c.choice,c.key]),[['remote',conflict.choiceKey]]);
+});
+
+test('a rejected or superseded photo copy cannot authorize a retry',async()=>{
+ const r=await room(),{ctx,deliver,click,sent}=r;
+ deliver(conflict);
+ const queue=[];
+ ctx.photoDrafts.large=()=>true;
+ ctx.photoDrafts.save=(_d,_label,pin)=>{assert.equal(pin,true);return new Promise((ok,fail)=>queue.push({ok,fail}))};
+ const first=click('采用对方的');
+ assert.equal(sent('resolve').length,0,'sent before the copy completed');
+ queue.shift().fail(Error('write denied'));await first;
+ assert.equal(sent('resolve').length,0);assert.match(r.messages(),/未替换/);
+ const retry=click('采用对方的');
+ await click('采用对方的');assert.equal(queue.length,1);
+ deliver({...conflict,phase:'offline'});deliver(conflict);
+ queue.shift().ok(true);await retry;
+ assert.equal(sent('resolve').length,0,'receipt survived a drop and reconnect');
+ const last=click('采用对方的');queue.shift().ok(true);await last;
+ assert.equal(sent('resolve').length,1);
+});
+
+test('a delayed history reply and an old restore button cannot act on the new view',async()=>{
+ const r=await room(),{ctx,deliver,click,find,sent,paint}=r;
+ await click('查看修改记录');paint();
+ const first=sent('history').at(-1);
+ const reply=(req,token,rev)=>({event:'history',key:req.key,rev,entries:[item(token,rev)]});
+ deliver(reply(first,'old',4));
+ const old=find('恢复这次修改前的内容');assert.ok(old);
+ deliver({...initial,phase:'offline'});
+ deliver({...initial,rev:5});
+ const next=sent('history').at(-1);
+ deliver(reply(next,'new',5));deliver(reply(first,'old',4));
+ assert.doesNotMatch(r.messages(),/正文　前 → old/,'stale history replaced the current view');
+ assert.match(r.messages(),/正文　前 → new/);
+ await old.onclick();assert.equal(sent('restore').length,0,'a stale button restored another version');
+ const put=ctx.localStorage.setItem;
+ ctx.localStorage.setItem=()=>{throw Error('write denied')};
+ await click('恢复这次修改前的内容');assert.equal(sent('restore').length,0);
+ ctx.localStorage.setItem=put;
+ await click('恢复这次修改前的内容');assert.deepEqual(sent('restore').map(c=>c.key),['new']);
+});
+
+test('a disconnected editor never reports a queued or refused local write as stored',async()=>{
+ const r=await room(),{ctx,deliver,sent,paint}=r;
+ const writes=[];
+ ctx.photoDrafts={large:()=>true,busy:true,save:()=>new Promise((ok,fail)=>writes.push({ok,fail}))};
+ ctx.getDraft().body='离线新内容';ctx.revision++;ctx.letterPeers.changed();
+ deliver(null);
+ assert.equal(writes.length,1);
+ assert.doesNotMatch(r.messages(),/文稿保留在本机|已存本机|已暂存/,'unconfirmed copy was reported as stored');
+ writes[0].fail(Error('存储拒绝'));await tick();paint();
+ assert.match(r.messages(),/暂存失败/);
+ assert.equal(vm.runInContext('savedRevision===revision',ctx),false);
+ const retry=r.click('重试暂存');assert.equal(writes.length,2);
+ writes[1].ok(false);await retry;await tick();paint();
+ assert.equal(vm.runInContext('savedRevision===revision',ctx),false);
+ assert.doesNotMatch(r.messages(),/已存本机|已暂存/);
+ const last=r.click('重试暂存');writes[2].ok(true);await last;await tick();paint();
+ assert.equal(vm.runInContext('savedRevision===revision',ctx),true);
+ assert.equal(sent('seen').length,1);assert.equal(sent('edit').length,0);
+ assert.equal(ctx.getDraft().body,'离线新内容');
+});
+
+test('the native text editor binds restore to the version shown in history',()=>{
+ const native={peerPresentation:peer},out=[];
+ vm.runInNewContext(readFileSync(path.join(__dirname,'../windows-native/peer.js'),'utf8'),native);
+ native.desktopPeerEvent(JSON.stringify({event:'history',rev:7,entries:[item('mine',5)]}),(...row)=>out.push(row));
+ const row=out.find(r=>r[1]==='editmine');
+ assert.deepEqual(JSON.parse(row[5]),{cmd:'restore',key:'mine',rev:7});
+});
+
+test('an offline project retries without treating the display or an empty queue as a save',async()=>{
+ const r=await room(),{ctx,deliver,click,sent,paint}=r;
+ let attempts=0;
+ ctx.projectUI={active:true,stamp:1,unwritten:true,flush(){
+  attempts++;
+  if(attempts===3)this.unwritten=false;
+  return !this.unwritten;
+ }};
+ ctx.photoDrafts.busy=true;ctx.photoDrafts.flush=()=>Promise.resolve();
+ deliver({...initial,phase:'offline'});await tick();paint();
+ assert.equal(attempts,1,'disconnect did not inspect the current write');
+ assert.match(ctx.letterPeers.summary(),/本机暂存失败/);
+ await click('重试暂存');paint();
+ assert.equal(attempts,2);assert.match(ctx.letterPeers.summary(),/本机暂存失败/);
+ deliver(initial);
+ await click('重试暂存');paint();
+ assert.equal(attempts,3);assert.doesNotMatch(ctx.letterPeers.summary(),/暂存失败/);
+ assert.equal(sent('seen').length,1);assert.equal(sent('edit').length,0);
+});
+
+test('an old conflict button cannot authorize replacement after reconnect at the same revision',async()=>{
+ const r=await room();
+ r.deliver(conflict);
+ const old=r.find('采用对方的');
+ r.deliver({...conflict,phase:'offline'});r.deliver(conflict);
+ await old.onclick();assert.equal(r.sent('resolve').length,0);
+ await r.click('采用对方的');assert.equal(r.sent('resolve').length,1);
+});

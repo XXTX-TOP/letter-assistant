@@ -33,7 +33,7 @@ function desktopPeerEvent(raw,emit,nameOf,kinds){
   for(const a of e.entries){
    const more=a.changes.length<a.count?'\n另有 '+(a.count-a.changes.length)+' 处修改。':'';
    emit('row','edit'+a.token,a.time+p.revision(a)+'　'+p.name(a.actor)+'　'+(a.changes[0]?.name||'修改'),
-    a.changes.map(p.compact).join('\n')+more,a.own?'恢复此次修改前':'',a.own?cmd('restore',a.token):'','','');
+    a.changes.map(p.compact).join('\n')+more,a.own?'恢复此次修改前':'',a.own?cmd('restore',a.token,{rev:e.rev}):'','','');
   }
  }else if(e.event==='change'){
   const a=e.entry;
