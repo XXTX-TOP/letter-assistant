@@ -123,6 +123,28 @@ async function insertOnPage(page,n){
  ensure(old===paper.innerHTML&&count===$('count').textContent,'mid-document reflow mismatch');
  return {...summarize(samples),retained,fullMatch:true};
 }
+async function typeSeries(el,n,cases,control=false){
+ const composition={start:0,end:0},started=()=>composition.start++,ended=()=>composition.end++;
+ el.addEventListener('compositionstart',started);
+ el.addEventListener('compositionend',ended);
+ for(const action of control?['plain']:['plain','commit']){
+  const samples=[];
+  const count=20,character=action==='plain'?'甲':'家';
+  for(let i=0;i<count+2;i++){
+   const original=el.value;
+   if(action==='commit')await observe(el,'mark','jia',0);
+   const row=await observe(el,action,character,control?0:n);
+   ensure(el.value===original+character,'insert drift '+action);
+   if(i>=2)samples.push(row);
+   clearTimeout(storeTimer);
+  }
+  cases[action]=summarize(samples);
+ }
+ el.removeEventListener('compositionstart',started);
+ el.removeEventListener('compositionend',ended);
+ cases.composition=composition;
+ ensure(control||composition.start===22&&composition.end===22,'composition count drift');
+}
 async function sample(pages,n,control,photos){
  const originalParent=input.parentNode,originalNext=input.nextSibling;
  let text;
@@ -148,25 +170,7 @@ async function sample(pages,n,control,photos){
  await tick();await tick();
  ensure(document.activeElement===el,'no keyboard focus');
  const cases={pages:paper.childElementCount,paragraphs:n,letters:text.length};
- const composition={start:0,end:0},started=()=>composition.start++,ended=()=>composition.end++;
- el.addEventListener('compositionstart',started);
- el.addEventListener('compositionend',ended);
- for(const action of control?['plain']:['plain','commit']){
-  const samples=[];
-  const count=20,character=action==='plain'?'甲':'家';
-  for(let i=0;i<count+2;i++){
-   const original=el.value;
-   if(action==='commit')await observe(el,'mark','jia',0);
-   const row=await observe(el,action,character,control?0:n);
-   ensure(el.value===original+character,'insert drift '+action);
-   if(i>=2)samples.push(row);
-   clearTimeout(storeTimer);
-  }
-  cases[action]=summarize(samples);
- }
- el.removeEventListener('compositionstart',started);
- el.removeEventListener('compositionend',ended);
- cases.composition=composition;
+ await typeSeries(el,n,cases,control);
  if(pages===100&&!control){
   cases.getters=await attribute(el,n);
   cases.page80=await insertOnPage(79,n);
@@ -201,4 +205,31 @@ const pictures=Array.from({length:4},(_,i)=>{
  return {kind:'photo',caption:'合成附图'+i,pics:[{url:canvas.toDataURL('image/jpeg'),w:360,h:240}]};
 });
 await sample(4,28,false,pictures);
+// Notices share the Mac input control path, but have a different form,
+// model and renderer. Check the actual project model as well as the paper.
+for(const n of [6,250]){
+ const field=$('docBody'),body=Array.from({length:n},(_,i)=>'第'+(i+1)+'项现场复检记录。').join('\n');
+ const draft={...projectDocs.blank('公告'),title:'关于合成复核的公告',body};
+ ensure(projectUI.choose('公告',draft,true),'opening notice');
+ await document.fonts.ready;
+ field.focus({preventScroll:true});field.setSelectionRange(body.length,body.length);
+ await tick();await tick();
+ ensure(field===$('docBody')&&field.value===body&&document.activeElement===field,'notice focus');
+ const data={pages:paper.childElementCount,paragraphs:n,letters:body.length};
+ let statusWrites=0;
+ const count=changes=>{statusWrites+=changes.length};
+ const observer=new MutationObserver(count);
+ observer.observe($('state'),{childList:true});
+ await typeSeries(field,n,data);
+ count(observer.takeRecords());observer.disconnect();
+ data.statusWrites=statusWrites;
+ ensure(projectUI.get().body===field.value,'notice model stale');
+ ensure(Array.from(paper.querySelectorAll('[data-offset]'),node=>node.textContent).join('\n')===field.value,'notice preview stale');
+ const markup=paper.innerHTML;
+ resetMetrics();projectUI.render();
+ ensure(paper.innerHTML===markup,'notice full layout mismatch');
+ data.fullMatch=true;
+ report.appkit['notice'+n]=data;
+ field.blur();
+}
 return JSON.stringify(report);
