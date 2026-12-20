@@ -36,7 +36,14 @@ DEFECTS = {
     "DOC-SIGN": ("签发人、文号同排", ("government.cjs", "government-ui.cjs")),
     "SAVE-2": (
         "照片写入回执与跨窗恢复",
-        ("draft-receipts", "draft-handoff", "photo-drafts", "photo receipt"),
+        (
+            "draft-receipts",
+            "draft-handoff",
+            "photo-drafts",
+            "photo receipt",
+            "mac-quit-hook",
+            "mac-installed",
+        ),
     ),
     "REG-3": (
         "跨项目、单元和正负楼层",
@@ -95,6 +102,27 @@ def breakdown(rows: list[dict]) -> dict:
 
 
 def required_cases(request: dict, job: str) -> tuple[str, ...]:
+    if request["workflow"] == "platforms.yml" and job in {"apple-silicon", "intel"}:
+        native = (
+            "tests/live-preview.cjs",
+            "tests/live-preview-ui.cjs",
+            "tests/mac-quit-hook.cjs",
+            "tests/native.sh",
+            "tests/mac-installed.sh",
+            "tests/layout/proof.sh",
+        )
+        return native + (("tests/desktop.sh",) if job == "apple-silicon" else ())
+    if request["workflow"] == "windows.yml" and job == "test":
+        return (
+            "tests/windows.cjs",
+            "tests/live-preview-ui.cjs",
+            "tests/import.cjs",
+            "tests/project-ui.cjs",
+            "tests/marks-ui.cjs",
+            "tests/workspace.cjs",
+            "tests/resident-ui.cjs",
+            "tests/fonts-ui.cjs",
+        )
     if request["workflow"] != "regression.yml":
         return ()
     return {

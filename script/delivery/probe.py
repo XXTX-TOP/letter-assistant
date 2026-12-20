@@ -25,10 +25,16 @@ def temp() -> Path:
 
 def run_case(args: list[str]) -> int:
     # Keep the original command, process environment, console streams and exit status.
-    if len(args) < 2 or args[0] not in {"python3", "node"}:
+    fixed_shell = (
+        len(args) == 2
+        and args[0] == "bash"
+        and args[1]
+        in {"tests/desktop.sh", "tests/native.sh", "tests/layout/proof.sh", "tests/mac-installed.sh"}
+    )
+    if not fixed_shell and (len(args) < 2 or args[0] not in {"python3", "node"}):
         raise ValueError("expected single test command")
     script = next((arg for arg in args[1:] if not arg.startswith("-")), "")
-    if (
+    if not fixed_shell and (
         not re.fullmatch(r"(tests|office)/[a-zA-Z0-9_.-]+(?:/[a-zA-Z0-9_.-]+)*\.(cjs|py|js)", script)
         or ".." in script
     ):
@@ -36,6 +42,8 @@ def run_case(args: list[str]) -> int:
     if ENV.get("GITHUB_EVENT_NAME") != "workflow_dispatch" or not ENV.get("GITHUB_REF", "").startswith(
         "refs/heads/codex/"
     ):
+        if os.name == "nt":
+            return subprocess.run(args, check=False).returncode
         os.execvp(args[0], args)
     folder = temp()
     started = time.monotonic()

@@ -75,6 +75,37 @@ class Index(unittest.TestCase):
         self.db = qa.database(self.root)
         self.addCleanup(self.db.close)
 
+    def test_installed_editor_requires_each_host_and_original_failure_status(self):
+        mac = catalog.task("desktop", SHA, BRANCH, BASE)
+        win = catalog.task("windows", SHA, BRANCH, BASE)
+        for req, host in [(mac, "apple-silicon"), (mac, "intel"), (win, "test")]:
+            cases = results.required_cases(req, host)
+            self.assertIn("tests/live-preview-ui.cjs", cases)
+            if host != "test":
+                self.assertIn("tests/mac-installed.sh", cases)
+                self.assertIn("tests/native.sh", cases)
+                self.assertEqual("tests/desktop.sh" in cases, host == "apple-silicon")
+        for args in [
+            ["bash", "-c", "true"],
+            ["bash", "tests/other.sh"],
+            ["bash", "tests/desktop.sh", "extra"],
+        ]:
+            with self.assertRaises(ValueError):
+                probe.run_case(args)
+        env = {"GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REF": "refs/heads/codex/synthetic"}
+        with (
+            patch.dict(probe.ENV, env),
+            patch.object(probe, "temp", return_value=self.root),
+            patch.object(
+                probe.subprocess, "run", return_value=probe.subprocess.CompletedProcess([], 8)
+            ) as synthetic,
+        ):
+            self.assertEqual(probe.run_case(["bash", "tests/desktop.sh"]), 8)
+            synthetic.assert_called_once_with(["bash", "tests/desktop.sh"], check=False)
+        receipt = json.loads((self.root / "la-commands.jsonl").read_text())
+        self.assertEqual(receipt["state"], "failure")
+        self.assertEqual(set(receipt), {"name", "state", "seconds"})
+
     def test_impact_and_compaction(self):
         self.assertEqual(catalog.route(["docs/notes.md"])["selected"], [])
         self.assertIn("peer", catalog.route(["collab/media.go"])["selected"])

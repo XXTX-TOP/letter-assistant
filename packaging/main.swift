@@ -8,6 +8,13 @@ import os.signpost
 // Static interval names only. Neither signposts nor fixture reports carry
 // document text, filenames, page content, URLs, hashes or transfer tokens.
 private struct NativeStage {
+    // Explicit, local diagnostics for the installed bundle. Never print JS
+    // messages or user data. Only fixed stage names can be passed here.
+    static let traceClose = ProcessInfo.processInfo.environment["LETTER_LIFECYCLE_TRACE"] == "1"
+    static func phase(_ name:StaticString) {
+        guard traceClose else {return}
+        try? FileHandle.standardError.write(contentsOf:Data("LA_PHASE \(name)\n".utf8))
+    }
     private static let log=OSLog(subsystem:"com.xxtx.letter-assistant",category:"Performance")
 #if LETTER_TEST_FIXTURES
     private static let report=ProcessInfo.processInfo.environment["LETTER_NATIVE_METRICS"]=="1"
@@ -100,6 +107,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private lazy var transfers = NativeFiles(page)
     fileprivate var startup:NativeStage?
     private func finishStartup(_ ready:Bool){
+        if startup != nil {
+            NativeStage.phase(ready ? "editable" : "startup-incomplete")
+        }
         startup?.end(ready)
         startup=nil
     }
@@ -300,6 +310,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             return .terminateCancel
         }
         guard let web,web.url != nil else {return confirmClose() ? .terminateNow : .terminateCancel}
+        NativeStage.phase("checking-writes")
         let token=UUID()
         closeCheck=token
         // terminateLater runs a modal event loop. Its timeout cannot depend
@@ -308,15 +319,25 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         closeTimeout=timer
         RunLoop.main.add(timer,forMode:.modalPanel)
         RunLoop.main.add(timer,forMode:.default)
-        web.callAsyncJavaScript("return await window.letterFinishWrites()",arguments:[:],in:nil,in:.page) { [weak self] result in
+        // A quit event can arrive while the HTML is being parsed, before
+        // finish-writes.js installs the hook. Keep the same 12 s watchdog.
+        web.callAsyncJavaScript("""
+            if (document.readyState === 'loading') {
+              await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
+            }
+            return await window.letterFinishWrites()
+            """,arguments:[:],in:nil,in:.page) { [weak self] result in
             guard let self,self.closeCheck == token else {return}
-            let message=(try? result.get() as? String) ?? "未能确认最后一次保存。请返回文稿检查。"
+            let reply=try? result.get() as? String
+            NativeStage.phase(reply == nil ? "write-hook-error" : reply == "" ? "writes-clear" : "writes-blocked")
+            let message=reply ?? "未能确认最后一次保存。请返回文稿检查。"
             self.completeClose(message)
         }
         return .terminateLater
     }
     @objc private func quitTimedOut(_ timer:Timer) {
         guard let token=timer.userInfo as? UUID,closeCheck==token else {return}
+        NativeStage.phase("write-timeout")
         completeClose("等候保存超过十二秒。当前文稿可能尚未写入，请返回编辑检查。")
     }
     private func completeClose(_ message:String) {
@@ -332,10 +353,12 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             allowed=prompt.runModal() == .alertSecondButtonReturn
         }
         approvedClose=allowed && !transfers.proofInProgress && confirmClose()
+        NativeStage.phase(approvedClose ? "approved" : "cancelled")
         NSApp.reply(toApplicationShouldTerminate:approvedClose)
     }
     func applicationDidBecomeActive(_ notification: Notification) { updates.activated() }
     func applicationWillTerminate(_ notification: Notification) {
+        NativeStage.phase("will-terminate")
         if let helpBook {NSApp.unregisterUserInterfaceItemSearchHandler(helpBook)}
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.stopWatching();updates.applyOnExit()
     }
@@ -600,7 +623,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 @main
 struct Launcher {
     @MainActor static func main() {
-        let startup=NativeStage.enabled ? NativeStage("StartupToEditable"):nil
+        let startup=(NativeStage.enabled || NativeStage.traceClose) ? NativeStage("StartupToEditable"):nil
         let app=NSApplication.shared
         let handler=LetterApp()
         handler.startup=startup

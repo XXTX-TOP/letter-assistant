@@ -12,6 +12,8 @@ on:
       - 'build.py'
       - 'distribution_fonts.py'
       - 'tests/native*'
+      - 'tests/mac-quit-hook.cjs'
+      - 'tests/mac-installed.sh'
       - 'tests/NativeDesktop*'
       - 'tests/NativeFiles*'
       - 'tests/NativeMedia*'
@@ -230,6 +232,8 @@ jobs:
             python3 build.py --macos
           fi
       - name: Check the installed app, AppKit commands, DOCX, PDF and updates
+        env:
+          TEST_RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag || '' }}
         run: |
           set -euo pipefail
           app=/Applications/工作联系函助手.app
@@ -244,14 +248,14 @@ jobs:
           test -s "$app/Contents/Resources/Go-LICENSE.txt"
           codesign --verify --strict "$app/Contents/MacOS/LetterPeer"
           cmp "$app/Contents/Resources/LetterAssistant.html" dist/macos/LetterAssistant.html
-          node tests/live-preview.cjs
+          python3 -B -m script.delivery.probe case node tests/live-preview.cjs
           npm install --no-save --ignore-scripts playwright-core@1.55.0
           channel=chrome
           if [[ ! -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ]]; then
             node_modules/.bin/playwright-core install chromium --no-shell
             channel=chromium
           fi
-          node tests/live-preview-ui.cjs "$app/Contents/Resources/LetterAssistant.html" "$channel"
+          python3 -B -m script.delivery.probe case node tests/live-preview-ui.cjs "$app/Contents/Resources/LetterAssistant.html" "$channel"
           python3 -B office/package.py --word-manifest "$RUNNER_TEMP/LetterAssistant.xml"
           cmp "$app/Contents/Resources/LetterAssistant.xml" "$RUNNER_TEMP/LetterAssistant.xml"
           swiftc -parse-as-library packaging/WordAddin.swift tests/WordAddinTest.swift -o "$RUNNER_TEMP/word-addin-qa"
@@ -262,14 +266,11 @@ jobs:
           done
           test ! -e "$app/Contents/Resources/Fang.ttf"
           cmp "$app/Contents/Resources/update-ed25519.pub" packaging/update-ed25519.pub
-          open -n "$app"
-          sleep 4
-          pgrep -x LetterAssistant
-          if pgrep -x LetterPeer; then echo 'Unexpected peer before opt-in'; exit 1; fi
-          osascript -e 'tell application id "com.xxtx.letter-assistant" to quit'
-          bash tests/desktop.sh
-          bash tests/native.sh
-          bash tests/layout/proof.sh
+          python3 -B -m script.delivery.probe case bash tests/desktop.sh
+          python3 -B -m script.delivery.probe case node tests/mac-quit-hook.cjs
+          python3 -B -m script.delivery.probe case bash tests/native.sh
+          python3 -B -m script.delivery.probe case bash tests/mac-installed.sh
+          python3 -B -m script.delivery.probe case bash tests/layout/proof.sh
           swiftc -parse-as-library -target arm64-apple-macos11.0 -framework Cocoa -framework WebKit packaging/Updates.swift tests/UpdateTest.swift -o "$RUNNER_TEMP/update-qa"
           if [[ -f dist/LetterAssistant-Updates.json ]]; then
             "$RUNNER_TEMP/update-qa" dist/*-macOS-arm64.pkg --release
@@ -342,6 +343,8 @@ jobs:
             python3 build.py --macos
           fi
       - name: Install on the disposable Intel runner and exercise the native editor
+        env:
+          TEST_RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag || '' }}
         run: |
           set -euo pipefail
           app=/Applications/工作联系函助手.app
@@ -356,14 +359,14 @@ jobs:
           test -s "$app/Contents/Resources/Go-LICENSE.txt"
           codesign --verify --strict "$app/Contents/MacOS/LetterPeer"
           cmp "$app/Contents/Resources/LetterAssistant.html" dist/macos/LetterAssistant.html
-          node tests/live-preview.cjs
+          python3 -B -m script.delivery.probe case node tests/live-preview.cjs
           npm install --no-save --ignore-scripts playwright-core@1.55.0
           channel=chrome
           if [[ ! -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ]]; then
             node_modules/.bin/playwright-core install chromium --no-shell
             channel=chromium
           fi
-          node tests/live-preview-ui.cjs "$app/Contents/Resources/LetterAssistant.html" "$channel"
+          python3 -B -m script.delivery.probe case node tests/live-preview-ui.cjs "$app/Contents/Resources/LetterAssistant.html" "$channel"
           python3 -B office/package.py --word-manifest "$RUNNER_TEMP/LetterAssistant.xml"
           cmp "$app/Contents/Resources/LetterAssistant.xml" "$RUNNER_TEMP/LetterAssistant.xml"
           swiftc -parse-as-library packaging/WordAddin.swift tests/WordAddinTest.swift -o "$RUNNER_TEMP/word-addin-qa"
@@ -374,13 +377,10 @@ jobs:
           done
           test ! -e "$app/Contents/Resources/Fang.ttf"
           cmp "$app/Contents/Resources/update-ed25519.pub" packaging/update-ed25519.pub
-          open -n "$app"
-          sleep 4
-          pgrep -x LetterAssistant
-          if pgrep -x LetterPeer; then echo 'Unexpected peer before opt-in'; exit 1; fi
-          osascript -e 'tell application id "com.xxtx.letter-assistant" to quit'
-          bash tests/native.sh
-          bash tests/layout/proof.sh
+          python3 -B -m script.delivery.probe case node tests/mac-quit-hook.cjs
+          python3 -B -m script.delivery.probe case bash tests/native.sh
+          python3 -B -m script.delivery.probe case bash tests/mac-installed.sh
+          python3 -B -m script.delivery.probe case bash tests/layout/proof.sh
           swiftc -parse-as-library -target x86_64-apple-macos11.0 -framework Cocoa -framework WebKit packaging/Updates.swift tests/UpdateTest.swift -o "$RUNNER_TEMP/update-qa"
           if [[ -f dist/LetterAssistant-Updates.json ]]; then
             "$RUNNER_TEMP/update-qa" dist/*-macOS-x86_64.pkg --release

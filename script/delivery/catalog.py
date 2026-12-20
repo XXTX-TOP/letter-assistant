@@ -207,6 +207,8 @@ MODULES = {
             "packaging/*mac*",
             "tests/*.swift*",
             "tests/native*",
+            "tests/mac-installed.sh",
+            "tests/mac-quit-hook.cjs",
             "tests/apple*",
             "tests/desktop*",
         ),

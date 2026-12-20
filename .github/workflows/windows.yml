@@ -97,18 +97,18 @@ jobs:
           if ((Get-FileHash "$dir\LetterAssistant.html").Hash -ne (Get-FileHash 'dist\LetterAssistant.html').Hash) { throw 'Unexpected editor or font payload' }
           $shortcut = Join-Path ([Environment]::GetFolderPath('Desktop')) '工作联系函助手.lnk'
           if (!(Test-Path $shortcut)) { throw 'Desktop shortcut missing' }
-          node tests/windows.cjs "$dir\LetterAssistant.html"
+          python -B -m script.delivery.probe case node tests/windows.cjs "$dir\LetterAssistant.html"
           if ($LASTEXITCODE) { throw 'Browser smoke test failed' }
-          node tests/live-preview-ui.cjs "$dir\LetterAssistant.html" msedge
+          python -B -m script.delivery.probe case node tests/live-preview-ui.cjs "$dir\LetterAssistant.html" msedge
           if ($LASTEXITCODE) { throw 'Installed editor live preview failed' }
-          node tests/import.cjs "$dir\LetterAssistant.html" msedge
+          python -B -m script.delivery.probe case node tests/import.cjs "$dir\LetterAssistant.html" msedge
           if ($LASTEXITCODE) { throw 'Word import and round-trip failed' }
-          node tests/project-ui.cjs "$dir\LetterAssistant.html" msedge
+          python -B -m script.delivery.probe case node tests/project-ui.cjs "$dir\LetterAssistant.html" msedge
           if ($LASTEXITCODE) { throw 'Project templates, PDF and DOCX tests failed' }
-          node tests/marks-ui.cjs "$dir\LetterAssistant.html" msedge
+          python -B -m script.delivery.probe case node tests/marks-ui.cjs "$dir\LetterAssistant.html" msedge
           if ($LASTEXITCODE) { throw 'Text formatting failed' }
           foreach ($suite in @('workspace','resident-ui','fonts-ui')) {
-            node "tests/$suite.cjs" "$dir\LetterAssistant.html" msedge
+            python -B -m script.delivery.probe case node "tests/$suite.cjs" "$dir\LetterAssistant.html" msedge
             if ($LASTEXITCODE) { throw "UI suite failed $suite" }
           }
           python tests/check.py test.docx
