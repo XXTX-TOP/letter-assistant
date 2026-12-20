@@ -25,6 +25,7 @@ for round in 1 2 3; do
   for side in $order; do
     echo "Starting WKWebView $side $round"
     "$RUNNER_TEMP/probe" "$dir/$side/LetterAssistant.html" "$PWD/tests/mac-perf/probe.js" "$out/$side-$round.json"
+    "$RUNNER_TEMP/probe" "$dir/$side/LetterAssistant.html" "$PWD/tests/mac-perf/appkit.js" "$out/appkit-$side-$round.json"
   done
 done
 python3 tests/mac-perf/report.py "$out" | tee -a "$GITHUB_STEP_SUMMARY"

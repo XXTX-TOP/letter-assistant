@@ -197,7 +197,11 @@ const formatUI=(()=>{
  for(const ev of ['select','keyup','pointerup'])editor.addEventListener(ev,update,true);
  editor.addEventListener('beforeinput',e=>{
   const el=e.target;
-  if(current?.el===el)before={el,old:el.value,selection:[el.selectionStart,el.selectionEnd]};
+  // No range adjustment is needed when there are no runs and no pending
+  // typing style. In particular avoid asking WebKit to map the selection
+  // to two character offsets in a long focused multiline field.
+  before=current?.el===el&&(typing||list(current)?.length)?
+   {el,old:el.value,selection:[el.selectionStart,el.selectionEnd]}:null;
  },true);
  editor.addEventListener('input',e=>{
   const el=e.target,f=current?.el===el?current:field(el);

@@ -73,11 +73,18 @@ async function attribute(el,n){
  }
  return metrics;
 }
-async function sample(n,control){
+async function sample(pages,n,control){
  const originalParent=input.parentNode,originalNext=input.nextSibling;
- const text=Array.from({length:n},(_,i)=>'第'+(i+1)+'项现场复检记录。').join('\n');
- restore({subject:'合成核对',to:'虚构单位',body:text,closing:'特此函告。'});
- clearTimeout(storeTimer);
+ let text;
+ for(let i=0;i<3;i++){
+  text=Array.from({length:n},(_,i)=>'第'+(i+1)+'项现场复检记录。').join('\n');
+  ensure(text.length<=input.maxLength,'fixture exceeds editor limit');
+  restore({subject:'合成核对',to:'虚构单位',body:text,closing:'特此函告。'});
+  clearTimeout(storeTimer);
+  if(paper.childElementCount===pages)break;
+  n+=(pages-paper.childElementCount)*paper.children[2].querySelectorAll('[data-offset]').length;
+ }
+ ensure(paper.childElementCount===pages,'page count mismatch');
  ensure(input===$('body')&&input.parentNode===originalParent&&input.nextSibling===originalNext&&input.value===text,'restore identity');
  await tick();
  const el=control?input.cloneNode(false):input;
@@ -89,7 +96,10 @@ async function sample(n,control){
  el.focus({preventScroll:true});el.setSelectionRange(text.length,text.length);
  await tick();await tick();
  ensure(document.activeElement===el,'no keyboard focus');
- const cases={pages:paper.childElementCount,letters:text.length};
+ const cases={pages:paper.childElementCount,paragraphs:n,letters:text.length};
+ const composition={start:0,end:0},started=()=>composition.start++,ended=()=>composition.end++;
+ el.addEventListener('compositionstart',started);
+ el.addEventListener('compositionend',ended);
  for(const action of control?['plain']:['plain','commit']){
   const samples=[];
   const count=20,character=action==='plain'?'甲':'家';
@@ -108,7 +118,10 @@ async function sample(n,control){
   }
   cases[action]=summary;
  }
- if(n===2770&&!control)cases.getters=await attribute(el,n);
+ el.removeEventListener('compositionstart',started);
+ el.removeEventListener('compositionend',ended);
+ cases.composition=composition;
+ if(pages===100&&!control)cases.getters=await attribute(el,n);
  el.blur();
  if(control)el.remove();
  else{
@@ -118,10 +131,10 @@ async function sample(n,control){
   resetMetrics();render();
   ensure(old===paper.innerHTML,'fresh layout mismatch');cases.fullMatch=true;
  }
- report.appkit[(control?'control':'editing')+n]=cases;
+ report.appkit[(control?'control':'editing')+pages+'p']=cases;
 }
-for(const n of [6,250,2770]){
- await sample(n,true);
- await sample(n,false);
+for(const [pages,n] of [[1,6],[10,250],[100,2770]]){
+ await sample(pages,n,true);
+ await sample(pages,n,false);
 }
 return JSON.stringify(report);

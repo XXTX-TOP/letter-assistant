@@ -32,3 +32,36 @@ for label, records in zip(("baseline", "candidate"), groups):
           {k: median(row.get(k, {}).get("ms", 0) for row in times) for k in sorted(set().union(*times))})
     for key in ("probeHostMaxRssBytes", "hostCpuUserMs", "hostCpuSystemMs", "bridgeMessages", "desktopBridgeJsonBytes"):
         print(label, key, median(row[key] for row in records))
+
+
+for side in ("base", "new"):
+    for n in (1, 2, 3):
+        r = json.loads((base / f"appkit-{side}-{n}.json").read_text())
+        assert r["hosted"] and r["physicalDisplay"] is None and r["systemIME"] is None
+        for size in (1, 10, 100):
+            scenario = r["appkit"][f"editing{size}p"]
+            assert scenario["fullMatch"] and scenario["pages"] == size
+            for mode in ("plain", "commit"):
+                for key in ("dispatchToInput", "inputToDOM", "inputToFrame", "dispatchToFrame"):
+                    sample = scenario[mode][key]
+                    assert sample["n"] == 20 and 0 <= sample["p50"] <= sample["p95"] <= sample["p99"]
+            row = groups[0 if side == "base" else 1][n-1]
+            row[f"editing{size}p"] = scenario
+
+print()
+print("### AppKit 固定输入与标记文字")
+print("在独立 WebKit 窗口测量。每次输入均核对文本，最后比较全文、分页与页脚。未接入实体键盘、系统输入法或屏幕采样。")
+print("| 样本 | 操作 | 阶段 | 原版 P50 / P95 / P99 | 候选 P50 / P95 / P99 | P95 变化 |")
+print("|---|---|---|---:|---:|---:|")
+for size in (1, 10, 100):
+    pairs = [[r[f"editing{size}p"] for r in group] for group in groups]
+    assert len({(row["pages"], row["paragraphs"], row["letters"]) for pair in pairs for row in pair}) == 1
+    for mode in ("plain", "commit"):
+        for phase in ("dispatchToInput", "inputToDOM", "inputToFrame", "dispatchToFrame"):
+            def percentiles(pair):
+                return [median(r[mode][phase][q] for r in pair) for q in ("p50", "p95", "p99")]
+            old, new = map(percentiles, pairs)
+            def cell(vals):
+                return " / ".join(f"{x:.1f}" for x in vals)
+            diff = f"{new[1] / old[1] - 1:+.1%}" if old[1] else "—"
+            print(f"| {size} 页 | {mode} | {phase} | {cell(old)} | {cell(new)} | {diff} |")

@@ -460,7 +460,7 @@ function editPlainLine(plan,point,source){
    $('count').textContent=plan.characters+' 字';
   }
   heights=known;
-  followInput('body',node);countPages();
+  followInput('body',node,caret);countPages();
   if(globalThis.letterTrace)globalThis.letterLog.add('PATCH',{page:i+1,paragraph:row+1,reused:plan.pp.length-1});
   return true;
  }
@@ -686,14 +686,14 @@ function schedulePreviewView(resize){
  });
 }
 $('desk').addEventListener('scroll',()=>schedulePreviewView(false),{passive:true});
-function followInput(target,edited=null){
+function followInput(target,edited=null,knownCaret){
  if(!target||!$('follow').checked||innerWidth<=760)return;
  const desk=$('desk'),s=$('sheets'),bounds=desk.getBoundingClientRect();
  let rect=null;
  if(target==='footerMode'){
   rect=s.querySelector('.pagenum').getBoundingClientRect();
  }else if(target==='body'||target==='docBody'){
-  const caret=$(target).selectionEnd;let node=edited;
+  const caret=knownCaret??$(target).selectionEnd;let node=edited;
   for(let i=s.childElementCount-1;i>=0&&!node;i--){
    const parts=frameCursors.get(s.children[i]);
    if(!parts?.length||+parts[0].dataset.offset>caret)continue;

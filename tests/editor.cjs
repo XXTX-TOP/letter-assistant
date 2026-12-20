@@ -70,6 +70,17 @@ const {execFileSync}=require('node:child_process');
     input.dispatchEvent(new Event('input',{bubbles:true}));
     previewSync.flush();
    };
+   // A text-only edit has no formatting history to shift. Measure actual
+   // reads separately from the following input event and cursor repaint.
+   const getters={value:0,selectionStart:0,selectionEnd:0};
+   try{
+    for(const key of Object.keys(getters)){
+     const descriptor=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,key);
+     Object.defineProperty(input,key,{...descriptor,get(){getters[key]++;return descriptor.get.call(this)}});
+    }
+    input.dispatchEvent(new InputEvent('beforeinput',{bubbles:true,inputType:'insertText',data:'甲'}));
+    check(Object.values(getters).every(n=>n===0),'read old plain-text state for an unused formatting delta');
+   }finally{for(const key of Object.keys(getters))delete input[key]}
    type('甲');
    const watch=new MutationObserver(()=>{});
    watch.observe($('formatBar'),{subtree:true,attributes:true,attributeFilter:['aria-pressed']});
@@ -82,6 +93,44 @@ const {execFileSync}=require('node:child_process');
    check($('state').textContent==='正在暂存…'&&sheets.textContent.includes('合成丙入。'),'stale text/status');
    clearTimeout(storeTimer);
    input.blur();
+   // The host optimization may operate only when loading an inactive
+   // multiline body. Retain native listeners, field association and focus.
+   {
+    const savedHost=window.webkit,holder=input.parentNode,next=input.nextSibling;
+    const text='合成草稿含𠮷和 ABC。\n'.repeat(350)+'最后一段。';
+    const monitor=new MutationObserver(()=>{});
+    const watch=el=>monitor.observe(el.parentNode,{childList:true});
+    const moved=el=>monitor.takeRecords().some(m=>[...m.removedNodes].includes(el));
+    let seen=0;
+    const listened=()=>seen++;
+    input.addEventListener('input',listened);
+    try{
+     window.webkit={messageHandlers:{letterDesktop:{}}};
+     $('subject').focus();
+     watch(input);
+     restore({subject:'合成长文',body:text});
+     check(moved(input)&&input===$('body')&&holder===input.parentNode&&next===input.nextSibling,'restore replaced or misplaced the control');
+     check(input.form===$('entry')&&document.activeElement===$('subject')&&getDraft().body===text&&!seen,'restore focus, form, or content');
+     input.focus();input.setSelectionRange(2,4);
+     restoreBodyValue(input,text);
+     check(!moved(input)&&input.selectionStart===2&&input.selectionEnd===4,'active field detached');
+     type('后');
+     check(seen===1&&!moved(input)&&sheets.textContent.includes('合成后稿'),'existing listeners after restore');
+     clearTimeout(storeTimer);input.blur();
+     restoreBodyValue(input,'短文。');
+     check(!moved(input),'short field detached');
+     const doc=$('docBody'),parent=doc.parentNode;
+     watch(doc);restoreBodyValue(doc,text);
+     check(moved(doc)&&doc===$('docBody')&&doc.parentNode===parent&&doc.value===text,'document control lost');
+     restoreBodyValue(doc,'');
+     window.webkit=undefined;
+     restoreBodyValue(input,text);
+     check(!moved(input),'non-Mac field detached');
+    }finally{
+     monitor.disconnect();input.removeEventListener('input',listened);
+     if(savedHost)window.webkit=savedHost;else delete window.webkit;
+    }
+   }
    // A short, unmarked line can be updated in isolation only after measuring
    // it. Cache hits must refresh the recency of the exact formatted line.
    const plain=Array.from({length:156},(_,i)=>i===96?'i'.repeat(70):'第'+i+'项现场复核。').join('\n');

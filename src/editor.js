@@ -131,7 +131,7 @@ function receiveLetterEdit(d){
 // expensive. Populate the same control off-tree and return it synchronously.
 // Never detach a focused field, touch live input, or create another editor.
 function restoreBodyValue(field,value){
- if(!window.webkit?.messageHandlers?.letterDesktop||typeof value!=='string'||value.length<4096||
+ if(!window.webkit?.messageHandlers?.letterDesktop||typeof value!=='string'||value.length<2048||
     !value.includes('\n')||!field.isConnected||field===document.activeElement){
   field.value=value;return;
  }
