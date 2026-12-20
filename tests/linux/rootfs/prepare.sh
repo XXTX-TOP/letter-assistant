@@ -30,6 +30,21 @@ opts=(-o Dir::Etc::sourcelist=/tmp/probe.list -o Dir::Etc::sourceparts=-
 mkdir -p /tmp/indices/partial /case /proof
 opts+=(-o Dir::State::lists=/tmp/indices)
 mapfile -t libs < <(dpkg-deb -f /test.deb Depends | tr ',' '\n' | awk '{print $1}')
+# Desktop images may already provide the entire dependency set. Do not
+# ask apt to reconfigure unrelated system services on a container host.
+tools=(util-linux desktop-file-utils dbus-x11 fonts-noto-cjk)
+installed(){
+  local package
+  for package in "${libs[@]}" "${tools[@]}"; do
+    # shellcheck disable=SC2016 # dpkg field identifier
+    [[ $(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null) == installed ]] || return 1
+  done
+}
+dpkg --audit | head -20
+if installed; then
+  echo 'Dependencies already installed, no package changes requested'
+  exit 0
+fi
 for mirror in "${mirrors[@]}"; do
   echo "deb $mirror $1 $components" >/tmp/probe.list
   echo "Checking signed suite $1 from $mirror"
@@ -45,7 +60,7 @@ for mirror in "${mirrors[@]}"; do
   done
   echo "Resolved: ${resolved[*]}"
   if apt-get "${opts[@]}" install -y --no-install-recommends "${resolved[@]}" \
-      util-linux desktop-file-utils dbus-x11 fonts-noto-cjk; then
+      "${tools[@]}"; then
     dpkg-query -W libc6 libnss3
     getconf GNU_LIBC_VERSION
     test -x /usr/bin/setpriv

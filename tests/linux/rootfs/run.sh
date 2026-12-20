@@ -81,7 +81,7 @@ container=$(docker create --user 0:0 --workdir / --entrypoint /bin/bash "$image"
 docker cp "$work/$file" "$container:/test.deb"
 docker cp "$here/prepare.sh" "$container:/prepare.sh"
 docker cp /etc/ssl/certs/ca-certificates.crt "$container:/tmp/roots.crt"
-docker start -a "$container" >"$work/apt.log" 2>&1 || { head -9 "$work/apt.log"; tail -28 "$work/apt.log"; exit 1; }
+docker start -a "$container" >"$work/apt.log" 2>&1 || { head -9 "$work/apt.log"; grep -E "Failed to write|^E: |^Err:|processing package" "$work/apt.log" | head -10 || true; tail -26 "$work/apt.log"; exit 1; }
 test "$(docker inspect -f '{{.State.ExitCode}}' "$container")" = 0
 head -8 "$work/apt.log"
 tail -6 "$work/apt.log"
@@ -94,7 +94,10 @@ offline=$(docker run -d --network none --user 0:0 --workdir / --entrypoint /bin/
 test "$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$offline")" = none
 inside(){ docker exec "$offline" "$@"; }
 install_package(){
+  inside dpkg --audit >"$work/before.audit"
   inside dpkg -i /test.deb
+  inside dpkg --audit >"$work/after.audit"
+  cmp "$work/before.audit" "$work/after.audit"
   # shellcheck disable=SC2016 # dpkg field identifiers.
   test "$(inside dpkg-query -W -f='${db:Status-Status} ${Architecture} ${Version}' "$name")" = "installed $arch $version"
   inside desktop-file-validate "/usr/share/applications/$name.desktop"
@@ -120,8 +123,12 @@ cp --parents tests/hosted-only.cjs tests/preview-input.cjs tests/linux/installed
 desktop(){
   local root
   root=$(mktemp -d "$work/export-XXXXXX")
-  docker export "$offline" | tar --no-same-owner --no-same-permissions -xf - -C "$root"
+  # Never reproduce container device nodes. /dev and /proc are private mounts.
+  docker export "$offline" | tar --no-same-owner --no-same-permissions \
+    --exclude='dev/*' --exclude='proc/*' --exclude='sys/*' --exclude='run/*' \
+    --exclude=test.deb --exclude='tmp/indices/*' -xf - -C "$root"
   for folder in opt usr dev tmp proc run; do test ! -L "$root/$folder"; done
+  mkdir -p "$root"/{dev,proc,run,tmp}
   chmod 755 "$root"
   sudo chown -hR root:root "$root"
   timeout 175s xvfb-run -a bash "$here/session.sh" "$root" "$work" "$tag" "$1"
