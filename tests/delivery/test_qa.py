@@ -75,6 +75,17 @@ class Index(unittest.TestCase):
         self.db = qa.database(self.root)
         self.addCleanup(self.db.close)
 
+    def test_required_pane_checks_run_on_a_new_candidate_branch(self):
+        workflow = (catalog.ROOT / ".github/workflows/regression.yml").read_text(encoding="utf-8")
+        pane = workflow.split("\n  word-pane:\n", 1)[1].split("\n  draft-receipts:\n", 1)[0]
+        request = catalog.task("layout", SHA, "codex/xc1-candidate", BASE)
+        self.assertIn("word-pane", request["jobs"])
+        for path in results.required_cases(request, "word-pane"):
+            command = f"script.delivery.probe case node {path}"
+            steps = [step for step in pane.split("\n      - ") if command in step]
+            self.assertEqual(len(steps), 1, path)
+            self.assertNotIn("\n        if:", steps[0], path)
+
     def test_installed_editor_requires_each_host_and_original_failure_status(self):
         mac = catalog.task("desktop", SHA, BRANCH, BASE)
         win = catalog.task("windows", SHA, BRANCH, BASE)

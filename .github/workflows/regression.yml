@@ -57,12 +57,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Check the isolated desktop draft and ledger before Word interop
-        if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/codex/desk2-integration' || github.ref == 'refs/heads/codex/desk2-qa-1220' || github.ref == 'refs/heads/codex/desk2-proof-1220')
+      # Both receipts are required by the shared index for every word-pane job.
+      - name: Check draft handoff and live preview on every branch
         run: |
           set -euo pipefail
           python3 -B -m script.delivery.probe case node tests/draft-handoff.cjs
           python3 -B -m script.delivery.probe case node tests/live-preview.cjs
+      - name: Check the isolated desktop ledger before Word interop
+        if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/codex/desk2-integration' || github.ref == 'refs/heads/codex/desk2-qa-1220' || github.ref == 'refs/heads/codex/desk2-proof-1220')
+        run: |
+          set -euo pipefail
           python3 -B -m script.delivery.probe case node tests/register.cjs
           node --check src/layout-check.js
           node --check src/layout-proof-ui.js
