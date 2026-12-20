@@ -48,13 +48,6 @@ const dispatchRules=(()=>{
  // A name may start with a floor like -1层. Only whole-field placeholders are missing.
  const missingName=value=>!value||/^(?:[-_—–]+|待核(?:实)?|待定|未知|未确认|待确认)$/.test(value);
  const compatible=(a,b)=>a===b||missingName(a)||missingName(b);
- // Preserve a signed floor before roomKey collapses adjacent separators.
- const snapshotRoom=s=>unit(normalize(s)
-  .replace(/(^|栋|幢|号楼|单元|[-#~—])[-−](?=[\d一二三四五六七八九十]+[层楼])/g,'$1负')
-  .replace(/(^|栋|幢|号楼|单元|[-#~—])(负?)([一二三四五六七八九])(?=[层楼])/g,
-   (_,prefix,sign,n)=>prefix+sign+'〇一二三四五六七八九'.indexOf(n))
-  .replace(/([\d一二三四五六七八九十])[层楼]/g,'$1层')
-  .replace(/层(?=[^-])/g,'层-'));
  const floorPart=v=>/^负?[\d一二三四五六七八九十]+层$/.test(v);
  // A level adds a field, never a slot in place of a known unit. Keep leading
  // zeroes. Unrecognised layouts may match exactly but cannot use a wildcard.
@@ -72,7 +65,7 @@ const dispatchRules=(()=>{
   ensure(first&&first.kind===facts.kind,error);
   const project=projectKey(first.project);
   ensure(compatible(project,projectKey(facts.project))&&compatible(normalize(first.recipient),normalize(facts.recipient)),error);
-  const room=snapshotRoom(first.room),draftRoom=snapshotRoom(facts.room);
+  const room=unit(str(first.room)),draftRoom=unit(str(facts.room));
   if(room!==draftRoom){
    const a=room.split('-'),b=draftRoom.split('-');
    ensure(a.some(missingName)||b.some(missingName),error);

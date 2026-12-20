@@ -7,6 +7,8 @@ const test = require('node:test');
 const docs = require('../src/project.js');
 const daily = require('../src/daily.js');
 const ledger = require('../src/daily-ledger.js');
+const {roomKey} = require('../src/letter.js');
+const archive = require('../src/register.js');
 
 const project = '合成区';
 const register = room => [
@@ -70,4 +72,32 @@ test('a full room number that contradicts the explicit unit must be rejected bef
   // Row 3 has unit 2 in its column but unit 3 in the full room identifier.
   // Unit 3 is already represented by a different household in the next row.
   assert.throws(()=>parse('1-3-101'),/第\s*3\s*行.*(房号|单元|楼栋)/);
+});
+
+test('archive and daily reports distinguish signed floors, including in the paste worker',()=>{
+  const negative='8栋2单元-2层108室', positive='8栋2单元2层108室';
+  const entry=room=>({kind:'合成',project,room});
+  const workerKey=require('node:vm').runInNewContext('('+roomKey.toString()+')');
+  const pair=(first,second)=>[
+    [...ledger.headings,'楼栋','单元','项目'].join('\t'),
+    'A\t'+first+'\t已售\t是\t甲\t强电\t已销项\t8栋\t2单元\t'+project,
+    'B\t'+second+'\t已售\t是\t乙\t门窗\t已返单待复查\t8栋\t2单元\t'+project
+  ].join('\n');
+  const counts=(a,b)=>{
+    const q=report(ledger.parse(pair(a,b),project));
+    return [q.homes,q.urgentHomes,q.urgentFull,q.urgentHomeRate];
+  };
+  const separate=['2','2','1','50%'];
+  assert.deepEqual(counts(negative,positive),separate);
+  assert.throws(()=>archive.checkSnapshot(entry(negative),entry(positive)),/首次归档/);
+  assert.equal(roomKey(positive),workerKey('8-2-2层-108'));
+  for(const alias of ['８栋２单元－２楼１０８室','8幢2单元负二层108室','8-2--2层-108']){
+    assert.equal(workerKey(alias),roomKey(negative));
+    archive.checkSnapshot(entry(negative),entry(alias));
+    assert.deepEqual(counts(negative,alias),['1','1','0','0%']);
+  }
+  assert.deepEqual(counts('−2层108室','2层108室'),separate);
+  assert.deepEqual(counts('8栋-2层108室',positive),separate);
+  assert.deepEqual(counts('负二层0108室',negative),separate);
+  assert.throws(()=>ledger.parse(pair('待确认',positive),project),/第\s*2\s*行.*房号/);
 });
