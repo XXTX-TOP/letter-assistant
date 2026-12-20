@@ -167,6 +167,29 @@ class Index(unittest.TestCase):
         obs[0]["environment"]["runner"] = "self-hosted"
         self.assertFalse(results.analyze(req, p, obs)["verified"])
 
+    def test_incomplete_index_roundtrip(self):
+        req, p, obs = sample()
+        p["jobs"][-1]["conclusion"] = "failure"
+        p["jobs"][-1]["steps"] = [dict(name="Incomplete checks", conclusion="failure")]
+        p["conclusion"] = "failure"
+        obs[1]["cases"].pop()
+        for subset in (obs, obs[:1]):
+            out = self.root / "partial"
+            results.save(out, results.analyze(req, p, subset, pending=True))
+            buffer = io.BytesIO()
+            with ZipFile(buffer, "w") as archive:
+                for file in out.iterdir():
+                    archive.write(file, file.name)
+            data = buffer.getvalue()
+            digest = "sha256:" + hashlib.sha256(data).hexdigest()
+            replay = qa.read_archive(data, digest, req, p)
+            result = qa.finalize(req, p, replay, digest)
+            self.assertFalse(result["verified"])
+            failures = [i for i in result["problems"] if i["name"] == "test-index"]
+            self.assertEqual(len(failures), 1)
+            self.assertEqual(failures[0]["steps"], ["Incomplete checks"])
+            self.assertEqual(result["case_summary"]["counts"]["missing"], 3 - len(subset))
+
     def test_read_exact_digest_and_escape_failure_details(self):
         req, p, obs = sample()
         p["jobs"][0]["steps"] = [dict(name='bad <script> & "tag"', conclusion="failure")]

@@ -112,6 +112,7 @@ jobs:
           test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
           npm install --no-save --ignore-scripts playwright-core@1.55.0
           test "$(uname -m)" = '${{ matrix.arch }}'
+          python3 -B -m script.delivery.probe case python3 -B tests/mac-search-sync.py
           python3 -B build.py
           export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/desk2-browsers"
           node node_modules/playwright-core/cli.js install --only-shell chromium
@@ -198,6 +199,8 @@ jobs:
           python3 -B -m script.delivery.probe case node tests/assessment.cjs
           python3 -B -m script.delivery.probe case node tests/ledger-catalog.cjs
           python3 -B -m script.delivery.probe case node tests/letter.cjs
+          python3 -B -m script.delivery.probe case node tests/mac-workspace-sync.cjs
+          python3 -B -m script.delivery.probe case node tests/font-availability.cjs
           python3 -B -m script.delivery.probe case node tests/layout/letter-flow.cjs
           python3 -B -m script.delivery.probe case node tests/layout/government.cjs
           python3 -B -m script.delivery.probe case node tests/repertoire.cjs

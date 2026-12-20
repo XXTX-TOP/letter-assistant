@@ -90,6 +90,27 @@ def breakdown(rows: list[dict]) -> dict:
     }
 
 
+def required_cases(request: dict, job: str) -> tuple[str, ...]:
+    if request["workflow"] != "regression.yml":
+        return ()
+    return {
+        "word-pane": ("tests/live-preview.cjs", "tests/draft-handoff.cjs"),
+        "regression": (
+            "tests/live-preview-ui.cjs",
+            "tests/compare.py",
+            "tests/mac-workspace-sync.cjs",
+            "tests/font-availability.cjs",
+            "tests/daily-entry.cjs",
+        ),
+        "visual": ("tests/layout/samples.py",),
+        "draft-receipts": (
+            "tests/draft-receipts.cjs",
+            "tests/font-evidence.cjs",
+            "tests/mac-search-sync.py",
+        ),
+    }.get(job.split(" (")[0], ())
+
+
 def analyze(request: dict, proof: dict, observations: list[dict], *, pending: bool = False) -> dict:
     """A runner receipt can describe finished checks, only final GitHub evidence can confirm the run."""
     url = catalog.BASE_URL + str(proof["databaseId"])
@@ -208,18 +229,8 @@ def analyze(request: dict, proof: dict, observations: list[dict], *, pending: bo
             dict(name=name, state="missing", steps=["runner environment"], url=url, related=["QA"])
         )
     # Scheduled source checks must exercise the named regressions. A successful wrapper is insufficient.
-    required = (
-        {
-            "word-pane": ("tests/live-preview.cjs", "tests/draft-handoff.cjs"),
-            "regression": ("tests/live-preview-ui.cjs", "tests/compare.py"),
-            "visual": ("tests/layout/samples.py",),
-            "draft-receipts": ("tests/draft-receipts.cjs", "tests/font-evidence.cjs"),
-        }
-        if request["workflow"] == "regression.yml"
-        else {}
-    )
     for job in expected:
-        for test in required.get(job.split(" (")[0], ()):
+        for test in required_cases(request, job):
             if not any(c["job"] == job and c["name"] == test for c in cases):
                 problems.append(
                     dict(name=test, state="missing", steps=[job], url=url, related=classify(test))

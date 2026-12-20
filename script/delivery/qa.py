@@ -225,7 +225,22 @@ def read_archive(payload: bytes, expected_digest: str, request: dict, proof: dic
         or raw["url"] != proof["url"]
     ):
         raise ValueError("wrong input, run or attempt")
-    if any(c["job"] not in raw["environment"] for c in raw["cases"]):
+    # The aggregate adds placeholders for unexecuted checks. Rebuild those
+    # from the known contract instead of treating them as runner evidence.
+    cases = [c for c in raw["cases"] if c["state"] != "missing"]
+    recorded = {(c["job"], c["name"]) for c in cases}
+    for case in raw["cases"]:
+        if case["state"] != "missing":
+            continue
+        if (
+            case["job"] not in request["jobs"]
+            or case["name"] not in results.required_cases(request, case["job"])
+            or case.get("seconds") is not None
+            or (case["job"], case["name"]) in recorded
+        ):
+            raise ValueError("inconsistent unexecuted case")
+        recorded.add((case["job"], case["name"]))
+    if any(c["job"] not in raw["environment"] for c in cases):
         raise ValueError("test lacks job evidence")
     observations = [
         dict(
@@ -234,7 +249,7 @@ def read_archive(payload: bytes, expected_digest: str, request: dict, proof: dic
             sha=request["sha"],
             name=n,
             environment=e,
-            cases=[c for c in raw["cases"] if c["job"] == n],
+            cases=[c for c in cases if c["job"] == n],
             performance=raw["performance"] if i == 0 else [],
         )
         for i, (n, e) in enumerate(raw["environment"].items())
@@ -311,15 +326,16 @@ def finalize(req: dict, proof: dict, observations: list, digest: str | None) -> 
     index = [j["state"] for j in result["jobs"] if j["name"] == "test-index"]
     if index != ["success"] or not digest:
         result["verified"] = False
-        result["problems"].append(
-            dict(
-                name="test-index",
-                state=index[0] if len(index) == 1 and digest is not None else "missing",
-                steps=[],
-                url=result["url"],
-                related=["QA"],
+        if not any(p["name"] == "test-index" for p in result["problems"]):
+            result["problems"].append(
+                dict(
+                    name="test-index",
+                    state=index[0] if len(index) == 1 and digest is not None else "missing",
+                    steps=[],
+                    url=result["url"],
+                    related=["QA"],
+                )
             )
-        )
     result["artifact_digest"] = digest
     return result
 
