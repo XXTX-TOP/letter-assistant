@@ -1,4 +1,4 @@
-name: Linux openKylin 2 desktop diagnosis
+name: Linux openKylin 2 diagnosis with supplemental libx11-xcb1
 on:
   workflow_dispatch:
   push:

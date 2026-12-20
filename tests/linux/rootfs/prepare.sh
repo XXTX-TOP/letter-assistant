@@ -37,7 +37,8 @@ opts+=(-o Dir::State::lists=/tmp/indices)
 mapfile -t libs < <(dpkg-deb -f /test.deb Depends | tr ',' '\n' | awk '{print $1}')
 # Desktop images may already provide the entire dependency set. Do not
 # ask apt to reconfigure unrelated system services on a container host.
-tools=(util-linux desktop-file-utils dbus-x11 fonts-noto-cjk strace)
+echo 'Diagnostic only: the public version lacks the libx11-xcb1 dependency'
+tools=(libx11-xcb1 util-linux desktop-file-utils dbus-x11 fonts-noto-cjk)
 installed(){
   local package
   for package in "${libs[@]}" "${tools[@]}"; do
