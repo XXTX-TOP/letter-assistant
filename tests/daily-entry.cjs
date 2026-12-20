@@ -20,6 +20,23 @@ const assert=require('node:assert/strict'),{pathToFileURL}=require('node:url');
   await p.fill('[data-daily="total"]','8');
   await p.fill('[data-daily="closed"]','1');
   await p.waitForFunction(()=>$('sheets').textContent.includes('销项率12.5%'));
+  // Some hosts deliver a committed value only through change. A pending
+  // inspection must affect the review without counting as a closure.
+  await p.locator('[data-daily="closed"]').evaluate(el=>{
+   el.value='４';el.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  await p.fill('[data-daily="waiting"]','5');
+  await p.waitForFunction(()=>$('dailyReview').textContent.includes('当前状态合计超过')&&
+   $('sheets').textContent.includes('已返单待复查5条')&&$('sheets').textContent.includes('尚未销项4条，整体销项率50%'));
+  assert.equal(await p.textContent('#dailyRate'),'50%');
+  await p.fill('[data-daily="closed"]','');
+  await p.waitForFunction(()=>$('dailyReview').hidden&&$('sheets').textContent.includes('尚未销项____条，整体销项率____%'));
+  assert.equal(await p.textContent('#dailyOpen'),'待计算');
+  await p.fill('[data-daily="closed"]','0');
+  await p.waitForFunction(()=>$('sheets').textContent.includes('尚未销项8条，整体销项率0%'));
+  await p.fill('[data-daily="waiting"]','');
+  await p.fill('[data-daily="closed"]','1');
+  await p.waitForFunction(()=>$('sheets').textContent.includes('尚未销项7条，整体销项率12.5%'));
   await p.evaluate(()=>projectUI.choose('会议纪要'));
   await p.reload();
   await p.waitForFunction(()=>projectUI.kind==='户内整改日报'&&$('dailyRate').textContent==='12.5%');
@@ -39,8 +56,28 @@ const assert=require('node:assert/strict'),{pathToFileURL}=require('node:url');
   const expected=['65%','75%','50%','60%','40%'];
   assert.deepEqual(await ratios(),expected);
   assert.equal(await p.inputValue('.overview [data-daily=total]'),'20');
+  // Commit Chinese text once even if the host follows compositionend
+  // with identical input and change events. Cancelling a number keeps auto mode.
+  const edits=await p.evaluate(()=>{
+   const start=projectUI.stamp,el=document.querySelector('[data-daily="project"]');
+   const fire=(target,type)=>target.dispatchEvent(new Event(type,{bubbles:true}));
+   fire(el,'compositionstart');el.value='he';fire(el,'input');
+   const composing=projectUI.stamp;
+   el.value='合成园区';fire(el,'compositionend');
+   const committed=projectUI.stamp;
+   fire(el,'input');fire(el,'change');
+   const total=document.querySelector('.overview [data-daily=total]');
+   fire(total,'compositionstart');fire(total,'compositionend');
+   return [composing-start,committed-start,projectUI.stamp-start,projectUI.get().daily.salesAuto];
+  });
+  assert.deepEqual(edits,[0,1,1,true]);
+  await p.waitForFunction(()=>$('sheets').textContent.includes('合成园区'));
   await fill('soldClosed','');assert.equal(await p.textContent('#dailyRate'),'待计算');
+  await p.waitForFunction(()=>$('sheets').textContent.includes('整体销项率____%'));
+  assert.equal(await p.inputValue('.overview [data-daily=total]'),'');
+  assert.equal(await p.inputValue('.overview [data-daily=closed]'),'');
   await fill('soldClosed','9');assert.deepEqual(await ratios(),expected);
+  await p.waitForFunction(()=>$('sheets').textContent.includes('尚未销项7条，整体销项率65%'));
   await fill('total',22);await p.waitForFunction(()=>$('dailyReview').textContent.includes('与总体'));
   await p.click('#dailyUseSales');assert.deepEqual(await ratios(),expected);
   await p.click('#dailyWorkPaste');

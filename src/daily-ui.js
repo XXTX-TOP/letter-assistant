@@ -2,6 +2,7 @@
 // comes from the template. User values, including imported firm names, use .value.
 function makeDailyFields({input,changedDoc,choose,getDocument}){
  const api=dailyReport,root=$('dailyFields');
+ const composing=new WeakSet();
  let q=null;
  const button=(id,s,cls='link')=>`<button id="${id}" class="${cls}" type="button">${s}</button>`;
  const outputs=[...api.balances,...api.ratios];
@@ -18,7 +19,7 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   if(data.salesAuto){
    for(const k of ['total','closed']){
     const el=root.querySelector('.overview [data-daily="'+k+'"]');
-    if(el.value!==data[k])el.value=data[k];
+    if(!composing.has(el)&&el.value!==data[k])el.value=data[k];
    }
   }
  }
@@ -42,11 +43,16 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
    const field=typeof target==='function'?target(k):target;
    el.value=obj[k];
    const commit=()=>{
+    if(!root.contains(el))return;
     const v=el.inputMode?api.digits(el.value.trim()):el.tagName==='TEXTAREA'?el.value.replace(/\n/g,'；'):el.value;
     if(el.inputMode&&!api.valid(k,v)){
      el.value=obj[k];return notify('请只填整数，未核实的数字可以留空。');
     }
     if(el.value!==v)el.value=v;
+    // A cancelled composition or a trailing input/change must not detach
+    // automatic sales totals or mark the same edit as a new revision.
+    if(obj[k]===v)return;
+    $('dailyText').hidden=true;
     if(obj===q&&(k==='total'||k==='closed'))q.salesAuto=false;
     obj[k]=v;
     if(obj===q&&['project','month','day'].includes(k))difference(q);
@@ -54,8 +60,9 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
     if(obj===q&&outputs.some(([,a,b])=>k===a||k===b))showResults(api.calculate(q));
     changedDoc(field);
    };
-   el.oninput=e=>{if(!e.isComposing)commit()};
-   el.oncompositionend=commit;
+   el.oncompositionstart=()=>composing.add(el);
+   el.oninput=el.onchange=e=>{if(!e.isComposing&&!composing.has(el))commit()};
+   el.oncompositionend=()=>{composing.delete(el);commit()};
    el.onfocus=()=>followInput(field);
   }
  }
