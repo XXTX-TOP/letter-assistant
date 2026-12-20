@@ -309,6 +309,9 @@ class Build(unittest.TestCase):
             )
             self.assertEqual(incremental.build(root, False), "built")
             self.assertEqual(incremental.build(root, False), "reused")
+            (root / "packaging/font_payload.py").write_text("v2")
+            self.assertEqual(incremental.build(root, False), "built")
+            self.assertEqual(incremental.build(root, False), "reused")
             self.assertEqual(incremental.build(root, True), "built")
             target = root / "dist/LetterAssistant.html"
             target.write_text("corrupt")

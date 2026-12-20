@@ -13,6 +13,7 @@ FILES = (
     "build.py",
     "distribution_fonts.py",
     "packaging/handbook.py",
+    "packaging/font_payload.py",
     "packaging/brand.png",
     ".codex-plugin/plugin.json",
     "LICENSE",
