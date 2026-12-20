@@ -1,0 +1,130 @@
+"""Small, offline contract checks. No native package build, install or environment overrides."""
+import hashlib
+import importlib.util
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from zipfile import ZipFile
+
+ROOT = Path(__file__).resolve().parents[2]
+spec = importlib.util.spec_from_file_location('channel', ROOT/'packaging/linux/channel.py')
+c = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(c)
+src = c.Source('a'*40, 'b'*40, '1.6.12+preview.42.aaaaaaaaa', '试用说明\r\n'.encode())
+run = '123/1'
+
+
+class Channel(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        self.rel = dict(id=27, tag_name=c.TAG, target_commitish=src.commit, draft=False,
+                        prerelease=True, body='\r\n'.join(['说明', *src.lines(run)]), assets=[])
+        self.ctx = dict(GITHUB_REPOSITORY=c.REPO, GITHUB_SHA=src.commit,
+                        GITHUB_REF='refs/tags/'+c.TAG, GITHUB_EVENT_NAME='release')
+        self.event = dict(release=self.rel, action='published', repository=dict(id=c.REPO_ID))
+        self.run = dict(id=123, run_attempt=1, repository=dict(id=c.REPO_ID), head_branch='codex/test',
+                        head_repository=dict(id=c.REPO_ID), head_sha=src.commit,
+                        event='workflow_dispatch', path='.github/workflows/platforms.yml',
+                        status='completed', conclusion='success')
+        self.jobs, self.files = [], []
+        for i, arch in enumerate(('amd64', 'arm64', 'parity')):
+            name, image = 'linux-parity', 'ubuntu-24.04'
+            if arch != 'parity':
+                image, cpu = c.ARCHES[arch]
+                name = f'linux-desktop ({image}, {arch}, {cpu})'
+            self.jobs.append(dict(name=name, run_id=123, run_attempt=1, head_sha=src.commit,
+                                  runner_group_id=0, runner_group_name='GitHub Actions', labels=[image],
+                                  status='completed', conclusion='success', started_at='01', completed_at='03',
+                                  steps=[dict(conclusion='success')]))
+            self.files.append(dict(id=i+1, digest='sha256:'+'f'*64,name='linux-'+('parity' if i == 2 else 'preview-'+arch),
+                                   expired=False, created_at='02', workflow_run=dict(id=123, head_sha=src.commit,
+                                   head_branch='codex/test', head_repository_id=c.REPO_ID, repository_id=c.REPO_ID)))
+        self.api = {'releases/tags/'+c.TAG: self.rel, 'git/ref/tags/'+c.TAG:
+                    dict(object=dict(type='commit', sha=src.commit)),
+                    'releases/latest': dict(tag_name='v1.6.12', id=25, prerelease=False, draft=False),
+                    'actions/runs/123': self.run,
+                    'actions/runs/123/attempts/1/jobs?per_page=100': dict(total_count=3, jobs=self.jobs),
+                    'actions/runs/123/artifacts?per_page=100': dict(total_count=3, artifacts=self.files)}
+        fake = patch.object(c, 'get', side_effect=self.api.__getitem__)
+        fake.start()
+        self.addCleanup(fake.stop)
+
+    def test_binding(self):
+        self.assertEqual(c.released(src, self.event, self.ctx), (run, []))
+        for diff in (dict(tag_name=c.TAG.upper()), dict(prerelease=False), dict(draft=True),
+                     dict(target_commitish='main'), dict(body=self.rel['body']+'\n'+src.lines(run)[0]),
+                     dict(body=self.rel['body'].replace(src.tree, 'c'*40)),
+                     dict(body=self.rel['body'].replace(run, '123/0'))):
+            with self.subTest(change=diff), self.assertRaises(ValueError):
+                c.binding(src, {**self.rel, **diff})
+        with self.assertRaises(ValueError):
+            c.released(src, self.event, {**self.ctx, 'GITHUB_REF':'refs/heads/main'})
+        with patch.dict(self.api, {'releases/latest':self.rel}), self.assertRaises(ValueError):
+            c.released(src, self.event, self.ctx)
+
+    def test_same_successful_attempt(self):
+        self.assertEqual(set(c.provenance(src, run)), {'amd64', 'arm64', 'parity'})
+        for obj, key, value in [(self.run,'head_sha','f'*40), (self.run,'path','other.yml'),
+                                (self.run,'run_attempt',2), (self.jobs[2],'conclusion','skipped'),
+                                (self.jobs[0],'labels',['self-hosted']), (self.jobs[1],'runner_group_id',1),
+                                (self.files[0],'expired',True), (self.files[1],'created_at','00'),
+                                (self.files[1]['workflow_run'],'id',125),
+                                (self.files[2],'name','linux-preview-arm64')]:
+            with self.subTest(key=key), patch.dict(obj,{key:value}), self.assertRaises(ValueError):
+                c.provenance(src, run)
+
+    def test_three_lines_four_exact_downloads(self):
+        content = {src.deb(a): b'!<arch>\ndebian-binary   '+a.encode() for a in c.ARCHES}
+
+        def archive(path, item, dest):
+            with ZipFile(dest, 'w') as z:
+                if item['name'] == 'linux-parity':
+                    z.writestr('parity.json',json.dumps(dict(commit=src.commit,arch=list(c.ARCHES),
+                               version=src.version,package=c.PACKAGE,editor='f'*64,render={'p':1},members={'m':1},
+                               pdf=dict(notice=dict(titleAndSignature=True),photos=dict(photoCaptionPages=[1]*4)))))
+                else:
+                    n=src.deb(item['name'].split('-')[-1])
+                    z.writestr(n,content[n])
+                    z.writestr('SHA256SUMS',c.checksum(content[n],n))
+
+        with patch.object(c, 'download', side_effect=archive):
+            c.collect(src, run, self.folder)
+        content[c.README]=src.readme
+        content[c.SUMS]=''.join(f'{hashlib.sha256(b).hexdigest()}  {n}\n' for n,b in content.items()).encode()
+        self.assertEqual({p.name:p.read_bytes() for p in self.folder.iterdir()},content)
+        items=[dict(id=i+1,state='uploaded',name=k,size=len(v),digest='sha256:'+c.sha(v)) for i,(k,v) in enumerate(content.items())]
+        with patch.object(c,'download',side_effect=lambda _,a,p:p.write_bytes(content[a['name']])):
+            c.verify_assets(src,items,self.folder)
+            for wrong in [items[:-1],items+items[:1],items+[dict(items[0],name='../bad')]]:
+                with self.assertRaises(ValueError):
+                    c.verify_assets(src,wrong,self.folder)
+            content[c.README]=b'X'*len(src.readme)
+            with self.assertRaises(ValueError):
+                c.verify_assets(src,items,self.folder)
+
+    def test_archive_and_api(self):
+        self.assertNotIn('Accept: application/octet-stream',c.api('actions/artifacts/42/zip'))
+        self.assertIn('Accept: application/octet-stream',c.api('releases/assets/42'))
+        fake=self.folder/'x.zip'
+        with ZipFile(fake,'w') as z:
+            z.writestr('../misplaced',b'x')
+        with self.assertRaises(ValueError):
+            c.read_archive(fake,'amd64',src,self.folder)
+
+    def test_routes(self):
+        match="github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.12-linux.1'"
+        for file, count in (('cloud',1),('windows',1),('platforms',2)):
+            y=(ROOT/'.github/workflows'/f'{file}.yml').read_text()
+            self.assertEqual(y.count('!('+match+')'),count)
+            if file=='cloud':
+                self.assertIn('linux-release:\n    if: '+match,y)
+                self.assertIn('python3 -IB packaging/linux/channel.py verify',y)
+                self.assertIn("github.event_name == 'release' && !github.event.release.prerelease",y)
+
+
+if __name__ == '__main__':
+    unittest.main()

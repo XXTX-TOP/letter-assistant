@@ -6,7 +6,24 @@ on:
 permissions:
   contents: read
 jobs:
+  linux-release:
+    if: github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.12-linux.1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Match the four Linux preview assets to the same hosted build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -IB packaging/linux/channel.py verify
+
   offline:
+    if: ${{ !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.12-linux.1') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

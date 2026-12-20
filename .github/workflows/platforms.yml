@@ -122,6 +122,8 @@ jobs:
         with:
           pattern: '{ofd-synthetic,linux-evidence}-*'
           path: ${{ runner.temp }}/parity
+      - name: Reject incorrect Linux release identities and package substitutions (synthetic)
+        run: python3 -IB tests/linux/channel.py > "$RUNNER_TEMP/channel-fixtures.log"
       - name: Compare exported pages and package inputs across Linux architectures
         run: python3 -B tests/linux-parity.py "$RUNNER_TEMP/parity"
       - uses: actions/upload-artifact@v4
@@ -296,7 +298,7 @@ jobs:
       - uses: ./script/delivery/receipt
         if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && inputs.tag == '' && !inputs.apple_locally
   intel:
-    if: inputs.linux_only != true && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/codex/desk2-integration')
+    if: ${{ !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.12-linux.1') && inputs.linux_only != true && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/codex/desk2-integration') }}
     runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
@@ -399,7 +401,7 @@ jobs:
       - uses: ./script/delivery/receipt
         if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && inputs.tag == '' && !inputs.apple_locally
   build-arm:
-    if: inputs.linux_only != true && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/codex/desk2-integration')
+    if: ${{ !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.12-linux.1') && inputs.linux_only != true && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/codex/desk2-integration') }}
     runs-on: windows-2022
     timeout-minutes: 12
     steps:
