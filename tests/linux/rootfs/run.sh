@@ -81,7 +81,7 @@ phase provision
 # enumerate or trigger the runner's actual devices while configuring packages.
 isolation=()
 if [[ $suite == yangtze ]]; then
-  isolation+=(--tmpfs '/sys:ro,nosuid,nodev,noexec')
+  isolation+=(--tmpfs '/sys:size=1m,nosuid,nodev,noexec')
 fi
 container=$(docker create "${isolation[@]}" --user 0:0 --workdir / --entrypoint /bin/bash "$image" /prepare.sh "$suite" "$arch")
 docker cp "$work/$file" "$container:/test.deb"
@@ -99,6 +99,17 @@ offline=$(docker run -d --network none --user 0:0 --workdir / --entrypoint /bin/
   --mount "type=bind,src=$work/profile,dst=/proof" "$prepared" infinity)
 test "$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$offline")" = none
 inside(){ docker exec "$offline" "$@"; }
+# Supply a synthetic unprivileged identity for D-Bus, without mounting the
+# runner's account database or copying its user profile.
+# shellcheck disable=SC2016 # Expanded by the container shell.
+inside /bin/sh -eu -c '
+  if ! getent group "$2" >/dev/null; then
+    printf "probe:x:%s:\n" "$2" >> /etc/group
+  fi
+  if ! getent passwd "$1" >/dev/null; then
+    printf "probe:x:%s:%s:Test:/proof/home:/bin/false\n" "$1" "$2" >> /etc/passwd
+  fi
+' probe "$(id -u)" "$(id -g)"
 install_package(){
   inside dpkg --audit >"$work/before.audit"
   inside dpkg -i /test.deb
@@ -137,7 +148,14 @@ desktop(){
   mkdir -p "$root"/{dev,proc,run,tmp}
   chmod 755 "$root"
   sudo chown -hR root:root "$root"
-  timeout 175s xvfb-run -a bash "$here/session.sh" "$root" "$work" "$tag" "$1"
+  # X11 also uses abstract Unix sockets. Share an *offline* network
+  # namespace with the driver from the start, never the host network.
+  timeout 175s sudo /usr/bin/unshare --net -- /usr/bin/setpriv \
+    --reuid="$(id -u)" --regid="$(id -g)" --init-groups /usr/bin/env -i \
+    PATH=/usr/bin:/bin HOME="$work" LANG=C.UTF-8 GITHUB_SHA="$GITHUB_SHA" \
+    GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+    xvfb-run -a -s '-screen 0 1280x1024x24 -nolisten tcp -extension MIT-SHM' \
+    bash "$here/session.sh" "$root" "$work" "$tag" "$1"
 }
 phase write
 desktop write

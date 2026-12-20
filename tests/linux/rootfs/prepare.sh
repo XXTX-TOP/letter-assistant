@@ -2,6 +2,11 @@
 # Only inside a disposable container. No registry login, publish, or host mounts.
 set -euo pipefail
 test -f /.dockerenv
+if [[ $1 == yangtze ]]; then
+  # Only empty directories on an isolated in-memory fs. Never write to sysfs.
+  test "$(stat -f -c '%T' /sys)" = tmpfs
+  mkdir -p /sys/{bus,block,devices,class,dev}
+fi
 test "$(dpkg --print-architecture)" = "$2"
 grep -E '^(ID|NAME|VERSION_ID|VERSION_CODENAME)=' /etc/os-release
 getconf GNU_LIBC_VERSION

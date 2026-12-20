@@ -4,6 +4,9 @@ set -euo pipefail
 test "$(id -u)" -ne 0
 test -w /tmp
 test -w /dev/shm
+test -r "$XAUTHORITY"
+test -S "/tmp/.X11-unix/X${DISPLAY#:}"
+id -un >/dev/null
 test "$(wc -l </proc/net/dev)" -eq 3
 grep -q 'lo:' /proc/net/dev
 mkdir -p "$HOME/Downloads" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$RUNNER_TEMP/linux-evidence"
