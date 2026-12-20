@@ -14,7 +14,7 @@ function el(key){
  const callbacks={};
  return {id:key,name:'',value:'',isConnected:true,closest:()=>null,matches:()=>key==='body',
   addEventListener(type,f){(callbacks[type]??=[]).push(f)},
-  send(type,target){for(const action of callbacks[type]||[])action({type,target})},
+  send(type,target,detail){for(const action of callbacks[type]||[])action({type,target,...detail})},
   dispatchEvent(ev){fields.entry.send(ev.type,this)}};
 }
 const $=key=>fields[key]??=el(key);
@@ -83,6 +83,28 @@ const sync=vm.runInNewContext('previewSync',sandbox);
  assert.equal(frames.size,0);assert.equal(delays.size,1);
 }
 
+// Some WebKit commits provide only an isComposing input followed by
+// compositionend, others omit the final input. Both present the last value
+// once. Changing documents invalidates even a queued completion.
+{
+ sandbox.window.webkit={messageHandlers:{letterDesktop:{}}};
+ sandbox.bodyPlan={plainKey:'plain',source:area.value};
+ const composing=v=>{area.value=v;$('entry').send('input',area,{isComposing:true})};
+ const start=values.length;
+ send('compositionstart');composing('jia');clock(0);
+ assert.equal(values.length,start);
+ composing('家');send('compositionend');
+ const stamped=sandbox.revision;
+ clock(0);assert.equal(values.at(-1),'家');
+ frame();assert.equal(values.length,start+1);assert.equal(sandbox.revision,stamped);
+ send('compositionstart');composing('han');area.value='函';send('compositionend');
+ clock(0);assert.equal(values.at(-1),'函');frame();
+ assert.equal(values.length,start+2);assert.equal(sandbox.revision,stamped+2);
+ send('compositionstart');composing('old');send('compositionend');
+ sync.reset();area.value='下份';clock(0);frame();
+ assert.equal(values.length,start+2,'stale native completion');
+ delete sandbox.window.webkit;delete sandbox.bodyPlan;
+}
 const structured=Object.assign(new EventTarget(),{value:'',isConnected:true}),committed=[];
 sync.field(structured,()=>assert.fail('obsolete binding'));
 sync.field(structured,()=>committed.push(structured.value));

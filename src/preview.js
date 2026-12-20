@@ -20,6 +20,11 @@ function createLivePreview(){
   unschedule();
   if(!document.body.classList.contains('reading'))ticket.paint(ticket.target);
  }
+ function advance(ticket){
+  if(advanced||pending!==ticket)return;
+  advanced=ticket;
+  flush(ticket);
+ }
  function request(paint,target,prompt=false){
   if(pending){
    pending.target=target;pending.paint=paint;return;
@@ -33,10 +38,7 @@ function createLivePreview(){
   ticket.frame=requestAnimationFrame(()=>{
    if(advanced===ticket)advanced=null;else flush(ticket);
   });
-  ticket.timer=setTimeout(()=>{
-   if(early&&pending===ticket)advanced=ticket;
-   flush(ticket);
-  },early?0:64);
+  ticket.timer=setTimeout(()=>early?advance(ticket):flush(ticket),early?0:64);
  }
  function reset(){generation++;cancel();globalThis.letterLog?.newDocument()}
  function bind(root,selector){
@@ -52,9 +54,15 @@ function createLivePreview(){
    const before=seen.get(el);
    if(before&&before.generation!==generation)return;
    const epoch=generation;
+   // WebKit may deliver the final edit as a composing input before it
+   // confirms the text. Reuse the existing compositionend callback, even
+   // when there is no missing input to dispatch. Never commit twice.
+   const final=type==='compositionend'&&el.id==='body'&&window.webkit?.messageHandlers?.letterDesktop?el.value:null;
    function commit(){
     if(epoch!==generation||!el.isConnected||document.body.classList.contains('reading'))return;
-    if(seen.get(el)?.value!==el.value)el.dispatchEvent(new Event('input',{bubbles:true}));
+    const value=el.value;
+    if(seen.get(el)?.value!==value)el.dispatchEvent(new Event('input',{bubbles:true}));
+    if(final===value&&pending?.target==='body')advance(pending);
    }
    if(type==='compositionend')setTimeout(commit,0);
    else commit();
@@ -306,23 +314,43 @@ function patchPlainParagraph(frame,before,after){
  const simple=/^<div data-offset="(\d+)" class="para( head)?">([^<&]+)<\/div>$/;
  const prev=simple.exec(before[at]),next=simple.exec(after[at]);
  if(!prev||!next||prev[1]!==next[1]||prev[2]!==next[2])return false;
+ const el=plainParagraphNode(frame,prev[1],prev[3]);
+ if(!el)return false;
+ el.firstChild.data=next[3];return el;
+}
+function plainParagraphNode(frame,offset,expected){
  const nodes=frameCursors.get(frame);
- if(!nodes)return false;
+ if(!nodes)return null;
  for(let i=nodes.length-1;i>=0;i--){
   const el=nodes[i];
-  if(el.dataset.offset!==prev[1])continue;
-  if(el.childNodes.length!==1||el.firstChild.nodeType!==3||el.firstChild.data!==prev[3])return false;
-  el.firstChild.data=next[3];return el;
+  if(el.dataset.offset!==offset)continue;
+  return el.childNodes.length===1&&el.firstChild.nodeType===3&&el.firstChild.data===expected?el:null;
  }
- return false;
+ return null;
+}
+// For an equal-height, unstyled line inside fixed-size paper the whole paragraph
+// can be proved visible before the write. Do not force another layout to read
+// the new caret. At either edge, with zoom or when clipped, follow it exactly.
+function needsCaretFollow(node){
+ if(!$('follow').checked||innerWidth<=760)return false;
+ const bounds=$('desk').getBoundingClientRect(),box=node.getBoundingClientRect();
+ return !(box.width>0&&box.height>0&&box.top>=bounds.top+18&&box.bottom<=bounds.bottom-18&&
+          box.left>=bounds.left+8&&box.right<=bounds.right-8);
 }
 // A length-changing insertion can converge on the old page boundary. The
 // remaining characters are identical but all their selection offsets moved.
 // Retain the actual DOM and update only its cursor positions.
+const offsetPrefix='<div data-offset="';
 function shiftedParts(parts,by){
  if(!by)return parts;
- return parts.map(s=>s.startsWith('<div data-offset="')?
-  s.replace(/^<div data-offset="(\d+)"/,(_,n)=>'<div data-offset="'+(Number(n)+by)+'"'):s);
+ return parts.map(s=>{
+  if(!s.startsWith(offsetPrefix))return s;
+  // The layout engine emits a decimal UTF-16 offset at this position.
+  // Only replace that prefix. User text and inline markup are opaque.
+  const end=s.indexOf('"',offsetPrefix.length);
+  const offset=Number(s.slice(offsetPrefix.length,end));
+  return offsetPrefix+(offset+by)+s.slice(end);
+ });
 }
 function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0){
  const root=$('sheets'),g=m.geo;
@@ -335,18 +363,23 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0){
  const added=stop>root.childElementCount?document.createDocumentFragment():null;
  for(let i=skip;i<stop;i++){
   const parts=pp[i];
-  if(i>=until){
-   const frame=root.children[i],nodes=frameCursors.get(frame),markup=frameMarkup.get(frame);
-   if(nodes&&markup){
-    for(const node of nodes)node.dataset.offset=String(Number(node.dataset.offset)+move);
-    frameMarkup.set(frame,markup.replace(/<div data-offset="(\d+)"/g,(_,n)=>'<div data-offset="'+(Number(n)+move)+'"'));
-    continue;
-   }
-  }
   const footer=m.project?projectPreview.footer(m,i+1,pp.length):`<div class="pagenum ${m.footerMode}" style="bottom:${g.footer/20+13.1}pt">第<span class="latin"> ${i+1} </span>页<span class="latin"> </span>共<span class="latin"> ${pp.length} </span>页</div>`;
   const markup=`<article class="paper" style="${css}">${header}${parts.join('')}${footer}</article>`;
   let frame=root.children[i];
   if(!frame){frame=document.createElement('div');frame.className='frame';added.appendChild(frame)}
+  if(i>=until){
+   const nodes=frameCursors.get(frame);
+   if(nodes&&frameMarkup.has(frame)){
+    // The new parts already contain every shifted offset. Reuse the
+    // canonical page markup instead of scanning the old markup again.
+    for(let j=0;j<nodes.length;j++){
+     const node=nodes[j];
+     node.setAttribute('data-offset',String(Number(node.getAttribute('data-offset'))+move));
+    }
+    frameMarkup.set(frame,markup);
+    continue;
+   }
+  }
   if(frameMarkup.get(frame)!==markup){
    if(!prior||!patchPlainParagraph(frame,prior[i],parts)){
     frame.innerHTML=markup;
@@ -464,17 +497,22 @@ function editPlainLine(plan,point,source){
   const measured=letterHeight(measure,known,plan,next);
   if(measure.firstChild)measure.replaceChildren();
   if(measured!==height)return false;
-  const changed=parts.slice();changed[index]=next;
-  const node=patchPlainParagraph(frame,parts,changed);
+  if(next!==open+text+'</div>')return false;
+  const node=plainParagraphNode(frame,String(start),before);
   if(!node)return false;
+  // Complete geometry reads before the write when every possible caret
+  // in this equal-height block fits. Clipped text still uses a live Range.
+  const follow=needsCaretFollow(node);
+  if(!follow)countPages();
+  node.firstChild.data=text;
   frameMarkup.set(frame,markup.replace(prev,()=>next));
-  plan.pp[i]=changed;plan.lines[row]=text;plan.source=source;plan.reusedFrom=i+1;
+  parts[index]=next;plan.lines[row]=text;plan.source=source;plan.reusedFrom=i+1;
   if(text.length!==before.length){
    plan.characters+=text.length-before.length;
    $('count').textContent=plan.characters+' 字';
   }
   heights=known;
-  followInput('body',node,caret);countPages();
+  if(follow){followInput('body',node,caret);countPages()}
   if(globalThis.letterTrace)globalThis.letterLog.add('PATCH',{page:i+1,paragraph:row+1,reused:plan.pp.length-1});
   return true;
  }

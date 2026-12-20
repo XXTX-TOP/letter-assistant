@@ -45,6 +45,15 @@ const {execFileSync}=require('node:child_process');
      }
     }
    }
+   // Cursor shifts may change their decimal width. Text resembling an
+   // offset, headings, rich runs, footer markup and attachments stay opaque.
+   {
+    const suffix='" class="para head"><span>第 99 条 &lt;div data-offset="999"&gt;</span></div>';
+    const header='<div data-offset="',list=[header+'99'+suffix,header+'9999'+suffix,'<div class="sign">99</div>'];
+    const next=shiftedParts(list,1);
+    check(next[0]===header+'100'+suffix&&next[1]===header+'10000'+suffix&&next[2]===list[2],'offset digit transition');
+    check(shiftedParts(next,-1).every((s,i)=>s===list[i])&&shiftedParts(list,0)===list,'offset move back');
+   }
    // A suffix update must produce exactly the same pages as a fresh, uncached layout.
    const long=Array.from({length:960},(_,i)=>i%97===0?'一、检查内容':i%51===0?'现场复核及跟进。'.repeat(55):
      i%5===0?'  相同段落🌿  \n':'第'+i+'项并请核实。').join('\n');
@@ -144,6 +153,22 @@ const {execFileSync}=require('node:child_process');
     edit(at,at+1,'甲');
    }finally{textMarks.html=originalHTML}
    check(calls===1&&oldNode.isConnected&&oldNode.data[4]==='甲','one isolated paragraph expected');
+   // A second edit to the same fully visible block needs no post-write
+   // caret range. Scrolling it off screen must bring back exact tracking.
+   const deskView=$('desk'),visible=oldNode.parentElement;
+   deskView.scrollTop+=visible.getBoundingClientRect().top-deskView.getBoundingClientRect().top-90;
+   check(!needsCaretFollow(visible),'expected the whole paragraph inside the viewport');
+   let caretReads=0;
+   const rect=Range.prototype.getBoundingClientRect;
+   try{
+    Range.prototype.getBoundingClientRect=function(){caretReads++;return rect.call(this)};
+    edit(at,at+1,'现');
+    check(!caretReads,'forced caret layout for visible line');
+    deskView.scrollTop=0;
+    check(needsCaretFollow(visible),'offscreen line needs scrolling');
+    edit(at,at+1,'甲');
+    check(caretReads===1&&deskView.scrollTop>0,'failed to restore caret tracking');
+   }finally{Range.prototype.getBoundingClientRect=rect}
    for(let i=0;i<15;i++)edit(at,at+1,String.fromCharCode(0x5400+i));
    const [hot,cold]=bodyPlan.recent.keys();
    edit(at,at+1,'甲');

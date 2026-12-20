@@ -19,6 +19,7 @@ fi
 git -C "$1" rev-parse HEAD > "$out/base.sha"
 git rev-parse HEAD > "$out/new.sha"
 cat "$out/base.sha" "$out/new.sha"
+"$RUNNER_TEMP/probe" "$dir/base/LetterAssistant.html" "$PWD/tests/mac-perf/profile.js" "$out/profile-base.json"
 for round in 1 2 3; do
   order="base new"
   if [[ "$round" = 2 ]]; then order="new base"; fi

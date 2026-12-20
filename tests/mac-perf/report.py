@@ -79,3 +79,18 @@ for size in (1, 4, 10, 100):
                 return " / ".join(f"{x:.1f}" for x in vals)
             diff = f"{new[1] / old[1] - 1:+.1%}" if old[1] else "—"
             print(f"| {size} 页 | {mode} | {phase} | {cell(old)} | {cell(new)} | {diff} |")
+
+
+print()
+print("### 在正文中增删，交替 24 次")
+print("原位增删后核对完整重排。分页含位置更新与写入页面，子项计时有重叠。")
+print("| 页 | 阶段 | 原版均值 ms | 候选均值 ms | 原版 P95 ms | 候选 P95 ms |")
+print("|---|---|---:|---:|---:|---:|")
+probes = [json.loads((base / name).read_text()) for name in ("profile-base.json", "profile.json")]
+assert all(p["hosted"] and p["fullMatch"] for p in probes)
+assert probes[0]["pages"] == probes[1]["pages"]
+for page in ("2", "80"):
+    for k in ("field", "pager", "moveMarkup", "sheets", "caret"):
+        old, new = [p["interior"][page][k] for p in probes]
+        assert old["n"] == new["n"] == 24
+        print(f'| {page} | {k} | {old["mean"]} | {new["mean"]} | {old["p95"]} | {new["p95"]} |')
