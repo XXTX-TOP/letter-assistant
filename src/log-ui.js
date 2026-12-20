@@ -132,7 +132,7 @@
   byId('logExport').onclick=()=>download(new Blob([JSON.stringify(journal.report(prior),null,2)],{type:'application/json'}),'诊断报告.json');
   panel.addEventListener('close',()=>{
    unsubscribe?.();clearTimeout(refreshTimer);refreshTimer=null;
-   byId('logFind').value='';byId('logFeedback').textContent='';byId('logList').replaceChildren();shown=[];
+   prior=undefined;byId('logSession').value='0';byId('logFind').value='';byId('logFeedback').textContent='';byId('logList').replaceChildren();shown=[];
    if(previous?.isConnected)previous.focus({preventScroll:true});previous=null;
   });
   byId('logClose').onclick=()=>panel.close();

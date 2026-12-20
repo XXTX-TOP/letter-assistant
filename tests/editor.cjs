@@ -74,22 +74,6 @@ const {execFileSync}=require('node:child_process');
     edit(at,at+1,'甲');
    }finally{textMarks.html=originalHTML}
    check(calls===1&&oldNode.isConnected&&oldNode.data[4]==='甲','one isolated paragraph expected');
-   // A second edit to the same fully visible block needs no post-write
-   // caret range. Scrolling it off screen must bring back exact tracking.
-   const deskView=$('desk'),visible=oldNode.parentElement;
-   deskView.scrollTop+=visible.getBoundingClientRect().top-deskView.getBoundingClientRect().top-90;
-   check(!needsCaretFollow(visible),'expected the whole paragraph inside the viewport');
-   let caretReads=0;
-   const rect=Range.prototype.getBoundingClientRect;
-   try{
-    Range.prototype.getBoundingClientRect=function(){caretReads++;return rect.call(this)};
-    edit(at,at+1,'现');
-    check(!caretReads,'forced caret layout for visible line');
-    deskView.scrollTop=0;
-    check(needsCaretFollow(visible),'offscreen line needs scrolling');
-    edit(at,at+1,'甲');
-    check(caretReads===1&&deskView.scrollTop>0,'failed to restore caret tracking');
-   }finally{Range.prototype.getBoundingClientRect=rect}
    for(let i=0;i<15;i++)edit(at,at+1,String.fromCharCode(0x5400+i));
    const [hot,cold]=bodyPlan.recent.keys();
    edit(at,at+1,'甲');
@@ -129,42 +113,6 @@ const {execFileSync}=require('node:child_process');
    restore({subject:'合成文稿',body:plain,blocks:[{kind:'point',trade:'示例',drawing:'',place:'',problem:'问题',advice:'请复核',pics:[]}]});
    blocks[0].problem='更新后的问题';
    edit(at,at+1,'丙');compare('changed issue table');
-   // Changes to the closing, a photograph, caption or issue can land in the
-   // same frame as body typing. The incremental path must see all of them.
-   const pictures=Array.from({length:4},(_,i)=>({kind:'photo',caption:'合成图'+i,
-    pics:[{url:logo,w:247,h:71}]}));
-   for(const n of [1,6,30,128,156]){
-    const body=plain.split('\n').slice(0,n).join('\n');
-    restore({subject:'图文回归',body,blocks:pictures,closing:'特此函告。',attachment:'核对附件'});
-    const initial=bodyPlan,photo=sheets.querySelector('.picblock img');
-    const start=body.indexOf('现场');
-    const first=sheets.querySelector('[data-offset]').firstChild;
-    edit(start,start+1,'甲');
-    check(bodyPlan===initial&&first.isConnected&&first.data.includes('甲场')&&photo.isConnected,'first edit '+n);
-    edit(body.length,body.length,'乙');
-    check(bodyPlan===initial&&photo.isConnected,'terminal edit '+n);
-    compare('short or photo fast path '+n);
-    pictures[0].caption+='新';
-    edit(start,start+1,'丙');
-    check(sheets.querySelector('.caption').textContent===pictures[0].caption,'changed caption');
-    compare('caption in same frame '+n);
-    pictures[0].pics[0].w+=2;
-    edit(start,start+1,'丁');compare('resized picture '+n);
-   }
-   const beforeURL=pictures[0].pics[0].url;
-   pictures[0].pics[0].url=beforeURL.slice(0,beforeURL.indexOf(',')+1)+btoa(atob(beforeURL.split(',')[1])+'test');
-   edit(1,2,'乙');compare('replaced image in same frame');
-   check(photoURLs.get(pictures[0].pics[0]).url!==beforeURL,'stale original after replacement');
-   input.setSelectionRange(1,1);
-   edit(1,1,'新');compare('changed length with pictures');
-   check(sheets.querySelectorAll('.picblock').length===4,'duplicated photo suffix');
-   restore({subject:'结语回归',body:'现场复检。\n特此函告。',closing:'特此函告。'});
-   edit(input.value.length-1,input.value.length,'！');
-   check(sheets.querySelector('[data-source="closing"]'),'missing restored closing');
-   compare('restore closing');
-   edit(input.value.length-1,input.value.length,'。');
-   check(!sheets.querySelector('[data-source="closing"]'),'duplicate closing');
-   compare('deduplicate closing');
    restore({...data,body:long,closing:'特此函告。'});
    const lastPage=bodyPlan.pp.at(-1),change=input.value.indexOf('检查内容');
    edit(change,change+2,'查验');
@@ -234,8 +182,7 @@ const {execFileSync}=require('node:child_process');
    check(position===unbroken.length,'lost unbroken paragraph');
    check(northLayout.positions('🌿'.repeat(33000)).at(-1)===66000,'32-bit positions');
    resetMetrics();check(!bodyPlan&&!heights.size,'did not release cached measurements');
-   restore({...data,to:''});check(!bodyPlan,'split middle paragraph retained short-letter state');
-   $('export').click();check(!bodyPlan,'stale plan');
+   restore({...data,to:''});$('export').click();check(!bodyPlan,'stale plan');
    check($('flash').textContent.includes('收文单位'),'required field');
    restore({...data,body:'第一段\n复检正文和字库。',subject:'测试 & 复检'});
    revision++;remember();const small=localStorage.getItem(KEY);

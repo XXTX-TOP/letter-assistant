@@ -193,7 +193,7 @@
   report,configure,clear,events,archives,modules:Object.freeze(modules),rules,modes:Object.freeze(modes),flush,
   newDocument(){doc++},trace(){return ++trace},get mode(){return mode},get scope(){return scope},
   get until(){return until},get storage(){return storage},get epoch(){return modeEpoch},
-  get incident(){return incident?.slice()||[]},subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn)}});
+  incident(){return incident?.slice()||[]},subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn)}});
  window.addEventListener('error',e=>add(e.target===window?'JS':'RESOURCE'),true);
  window.addEventListener('unhandledrejection',()=>add('PROMISE'));
  window.addEventListener('pagehide',()=>{add('END');flush()});

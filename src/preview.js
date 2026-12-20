@@ -292,28 +292,15 @@ function patchPlainParagraph(frame,before,after){
  const simple=/^<div data-offset="(\d+)" class="para( head)?">([^<&]+)<\/div>$/;
  const prev=simple.exec(before[at]),next=simple.exec(after[at]);
  if(!prev||!next||prev[1]!==next[1]||prev[2]!==next[2])return false;
- const el=plainParagraphNode(frame,prev[1],prev[3]);
- if(!el)return false;
- el.firstChild.data=next[3];return el;
-}
-function plainParagraphNode(frame,offset,expected){
  const nodes=frameCursors.get(frame);
- if(!nodes)return null;
+ if(!nodes)return false;
  for(let i=nodes.length-1;i>=0;i--){
   const el=nodes[i];
-  if(el.dataset.offset!==offset)continue;
-  return el.childNodes.length===1&&el.firstChild.nodeType===3&&el.firstChild.data===expected?el:null;
+  if(el.dataset.offset!==prev[1])continue;
+  if(el.childNodes.length!==1||el.firstChild.nodeType!==3||el.firstChild.data!==prev[3])return false;
+  el.firstChild.data=next[3];return el;
  }
- return null;
-}
-// For an equal-height, unstyled line inside fixed-size paper the whole paragraph
-// can be proved visible before the write. Do not force another layout to read
-// the new caret. At either edge, with zoom or when clipped, follow it exactly.
-function needsCaretFollow(node){
- if(!$('follow').checked||innerWidth<=760)return false;
- const bounds=$('desk').getBoundingClientRect(),box=node.getBoundingClientRect();
- return !(box.width>0&&box.height>0&&box.top>=bounds.top+18&&box.bottom<=bounds.bottom-18&&
-          box.left>=bounds.left+8&&box.right<=bounds.right-8);
+ return false;
 }
 // A length-changing insertion can converge on the old page boundary. The
 // remaining characters are identical but all their selection offsets moved.
@@ -386,30 +373,8 @@ function letterHeight(measure,known,prior,s){
  known.set(key,h);return h;
 }
 function plainLetterKey(d){
- if(!d||!d.date||d.marks||d.typography)return '';
- // Never serialize photo data on a keystroke. Check the mutable picture and
- // issue fields separately using the renderer's current source references.
- return JSON.stringify({...d,body:undefined,blocks:undefined});
-}
-const blockFields=['kind','caption','trade','drawing','place','problem','advice'];
-function captureBlockLayout(){
- return blocks.map(b=>({
-  fields:blockFields.map(k=>b[k]),
-  pics:b.pics.map(pic=>({entry:photoURLs.get(pic),w:pic.w,h:pic.h}))
- }));
-}
-function sameBlockLayout(snapshot){
- if(!snapshot||snapshot.length!==blocks.length||usingOriginals)return false;
- for(let i=0;i<blocks.length;i++){
-  const b=blocks[i],old=snapshot[i];
-  if(b.pics.length!==old.pics.length)return false;
-  for(let k=0;k<blockFields.length;k++)if(b[blockFields[k]]!==old.fields[k])return false;
-  for(let j=0;j<b.pics.length;j++){
-   const pic=b.pics[j],prior=old.pics[j],entry=photoURLs.get(pic);
-   if(!entry||entry!==prior.entry||entry.url!==pic.url||pic.w!==prior.w||pic.h!==prior.h)return false;
-  }
- }
- return true;
+ if(!d||!d.date||d.blocks.length||d.attachment||d.closing||d.marks||d.typography)return '';
+ return JSON.stringify({...d,body:undefined});
 }
 // resumePoint already proved the raw prefix up to point.offset. The
 // caret is a hint only: verify the rest of the prefix and the whole suffix.
@@ -429,8 +394,6 @@ function editPlainLine(plan,point,source){
  const text=source.slice(start,end),before=old.slice(start,terminal?old.length:end);
  // Keep whitespace, escaped characters, scalar pairs and headings on
  // the ordinary path. Character deltas below are exact for this subset.
- // letterModel removes the closing if the final paragraph repeats it.
- if(terminal&&plan.closing&&(before===plan.closing||text===plan.closing))return false;
  if(before===text||/[\s\x00-\x1f\ud800-\udfff\ufffe\uffff<>&"']/.test(before+text)||
     isHeading(before)||isHeading(text))return false;
  let row=point.index,at=point.searchAt;
@@ -448,8 +411,9 @@ function editPlainLine(plan,point,source){
  // Use the same atomic placement rule as para(). An equal height alone
  // cannot prove a long paragraph will break at the same character.
  if(!(height>0&&height<=74))return false;
- // Header, pictures, captions and final signature reservation are unchanged.
- // Equal atomic height then guarantees the same placement even if it began on a fresh page.
+ // plainLetterKey rules out closing text, attachments and blocks, so
+ // the final signature reservation is identical. Equal atomic height
+ // then guarantees the same placement even if it began on a fresh page.
  const lastPage=following?.page??plan.pp.length-1;
  for(let i=point.page;i<=lastPage;i++){
   const parts=plan.pp[i],index=parts.indexOf(prev);
@@ -460,23 +424,17 @@ function editPlainLine(plan,point,source){
   const measured=letterHeight(measure,known,plan,next);
   if(measure.firstChild)measure.replaceChildren();
   if(measured!==height)return false;
-  if(next!==open+text+'</div>')return false;
-  const node=plainParagraphNode(frame,String(start),before);
+  const changed=parts.slice();changed[index]=next;
+  const node=patchPlainParagraph(frame,parts,changed);
   if(!node)return false;
-  const follow=needsCaretFollow(node);
-  // Stable geometry and scroll position. An actual scroll/resize also has
-  // its own listener. Finish any outstanding page count before the mutation.
-  if(!follow&&viewFrame)countPages();
-  node.firstChild.data=text;
   frameMarkup.set(frame,markup.replace(prev,()=>next));
-  // The plan owns this page. As in plan.lines, no prior snapshots survive.
-  parts[index]=next;plan.lines[row]=text;plan.source=source;plan.reusedFrom=i+1;
+  plan.pp[i]=changed;plan.lines[row]=text;plan.source=source;plan.reusedFrom=i+1;
   if(text.length!==before.length){
    plan.characters+=text.length-before.length;
    $('count').textContent=plan.characters+' 字';
   }
   heights=known;
-  if(follow){followInput('body',node);countPages()}
+  followInput('body',node);countPages();
   if(globalThis.letterTrace)globalThis.letterLog.add('PATCH',{page:i+1,paragraph:row+1,reused:plan.pp.length-1});
   return true;
  }
@@ -488,14 +446,7 @@ function render(target,m){
  // string before reuse so identical paragraphs and whitespace keep their offsets.
  const draft=m?null:getDraft(),source=draft?.body??$('body').value;
  const candidate=!m&&target==='body'&&bodyPlan?resumePoint(bodyPlan,source):null;
- const plainKey=plainLetterKey(draft);
- const unchangedBlocks=target==='body'&&plainKey&&bodyPlan?.plainKey===plainKey&&sameBlockLayout(bodyPlan.blockLayout);
- if(unchangedBlocks){
-  // The first 32 paragraphs need no prefix checkpoint. All other paragraphs
-  // still require the verified prefix, and editPlainLine verifies the suffix.
-  const point=candidate||{index:0,slot:-1,page:0,offset:0,searchAt:0};
-  if(editPlainLine(bodyPlan,point,source))return;
- }
+ if(candidate&&bodyPlan.plainKey&&bodyPlan.plainKey===plainLetterKey(draft)&&editPlainLine(bodyPlan,candidate,source))return;
  const suffix=candidate?source.slice(candidate.searchAt):source;
  if(!m){
   let body;
@@ -531,10 +482,7 @@ function render(target,m){
  if(measuredWidth!==g.width){resetMetrics();measuredWidth=g.width}
  const header=head(m);
  // resumePoint matched a raw prefix of an already clean source.
- // A short letter can still contain a multi-page paragraph. Keep those
- // documents off the small-edit path regardless of their final line.
- const shortPlain=plainKey&&m.body.length>0&&m.body.length<128&&m.body.every(line=>line.length<=768);
- const track=(m.body.length>=128||shortPlain)&&suffix===clean(suffix);
+ const track=m.body.length>=128&&suffix===clean(suffix);
  const format=track?JSON.stringify([g,m.footerMode,m.marks,m.typography]):'';
  const prior=track&&target==='body'&&bodyPlan?.format===format&&bodyPlan.header===header?bodyPlan:null;
  const point=prior&&(candidate&&candidate.index<m.body.length?candidate:resumePoint(prior,source,m.body.length));
@@ -612,7 +560,7 @@ function render(target,m){
  // vertical position and styling. Offset shifts never reuse marked text.
  let sameFrom=Infinity,reusedFrom=null;
  const move=prior?source.length-prior.source.length:0;
- if(prior&&((prior.noBlocks&&!blocks.length)||unchangedBlocks)&&end===prior.end&&(!move||!m.marks?.body?.length)&&
+ if(prior&&prior.noBlocks&&!blocks.length&&end===prior.end&&(!move||!m.marks?.body?.length)&&
   m.body.length===prior.lines.length&&prior.points.length>points.length+1){
   sameFrom=source.length;
   const from=point?.offset||0;
@@ -649,9 +597,8 @@ function render(target,m){
  }
  const count=characters+' 字';
  if($('count').textContent!==count)$('count').textContent=count;
- // A verified suffix already contains the pictures, captions and signature.
  paragraph=0;attachmentPhase=true;
- if(reusedFrom===null)for(const [i,b] of blocks.entries()){
+ for(const [i,b] of blocks.entries()){
   const marks=m.rich?.blocks[i],html=previewBlock(b,g,marks);
   const h=size(html);if(h<=room)put(html,h);
   else if(b.kind==='point'){
@@ -679,8 +626,7 @@ function render(target,m){
   globalThis.letterLog.add('SHEETS',{pages:pp.length,reused:(unchangedPages&&point?point.page:0)+(reusedFrom==null?0:pp.length-reusedFrom)},elapsed);
   globalThis.letterLog.sample('SHEETS',elapsed);
  }
- bodyPlan=track?{format,header,source,lines:m.body,pp,points,characters,end,recent:prior?.recent,plainKey,
-  closing:plainKey?one(draft.closing):'',blockLayout:plainKey?captureBlockLayout():null,
+ bodyPlan=track?{format,header,source,lines:m.body,pp,points,characters,end,recent:prior?.recent,plainKey:plainLetterKey(draft),
   noBlocks:!blocks.length,reusedFrom,base:point||reusedFrom?prior.base:nextHeights}:null;
  if(!stableView){zoom(false);desk.scrollTop=oldY;desk.scrollLeft=oldX}
  followInput(target);countPages();
