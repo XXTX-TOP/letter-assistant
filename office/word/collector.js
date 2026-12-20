@@ -92,18 +92,35 @@
   const doc=new DOMParser().parseFromString(xml,'application/xml');
   if(doc.getElementsByTagName('parsererror').length)throw Error('Word 未提供可解析的 XML。');
   const result=parts(doc.documentElement);
-  if(!result.body)throw Error('未取得 Word 正文。');
+  if(!result.body)throw Error('未取得 Word 正文。页眉、页脚和只读区域均未核对。');
   return result;
  }
+ // A body snapshot can include references to other stories, but neither
+ // a relationship ID nor header spacing proves that their content was read.
+ // Summarize the existing snapshot only. Never resolve targets or transmit IDs.
+ function readingScope({body,settings},sections=descendants(body,'sectPr')){
+  const story=name=>sections.some(s=>one(s,name+'Reference'))?'reference-only':'not-read';
+  const header=story('header'),footer=story('footer');
+  const protection=one(settings,'documentProtection');
+  const marked=!!(protection&&!/^(?:false|off|0)$/i.test(protection.getAttributeNS(W,'enforcement'))||
+   descendants(body,'permStart').length||descendants(body,'permEnd').length||
+   descendants(body,'lock').some(n=>n.parentElement?.localName==='sdtPr'&&n.getAttributeNS(W,'val')!=='unlocked'));
+  const refs=[header==='reference-only'?'页眉':'',footer==='reference-only'?'页脚':''].filter(Boolean);
+  const notice='本次排版检查仅覆盖正文，未读取页眉、页脚和浮动文本框。'+
+   (refs.length?'正文中有'+refs.join('、')+'引用。':'')+(marked?'检测到权限或锁定标记。':'')+
+   '只读或受保护区域的完整性需在原稿中核对。';
+  return {notice,coverage:{header,footer,protectedParts:'unverified',protectionMarker:marked}};
+ }
  function analyze(xml){
-  const {body,styles:stylePart,settings}=parseParts(xml);
+  const parsed=parseParts(xml),{body,styles:stylePart,settings}=parsed;
   // Preserve direct properties and inheritance separately. A missing property is
   // not a false value. Do not export media, links, revision authors or text here.
   const styles=children(stylePart,'style').map(s=>({id:s.getAttributeNS(W,'styleId'),type:s.getAttributeNS(W,'type'),
    default:s.getAttributeNS(W,'default'),
    basedOn:one(s,'basedOn')?.getAttributeNS(W,'val')||null,p:props(one(s,'pPr'),pKeys),r:props(one(s,'rPr'),rKeys)}));
   const defaults=one(stylePart,'docDefaults');
-  const sections=descendants(body,'sectPr').map(s=>props(s,['pgSz','pgMar','docGrid','pgNumType','cols']));
+  const sectionNodes=descendants(body,'sectPr'),scopeInfo=readingScope(parsed,sectionNodes);
+  const sections=sectionNodes.map(s=>props(s,['pgSz','pgMar','docGrid','pgNumType','cols']));
   const compat=one(settings,'compat');
   const compatibility=children(compat,'compatSetting').find(v=>v.getAttributeNS(W,'name')==='compatibilityMode');
   const paragraphs=descendants(body,'p').map(p=>{
@@ -111,7 +128,7 @@
    const runs=descendants(p,'r').map(run=>({length:children(run,'t').reduce((a,t)=>a+t.textContent.length,0),r:props(one(run,'rPr'),rKeys)}));
    return {p:props(pPr,pKeys),mark:props(one(pPr,'rPr'),rKeys),runs};
   });
-  return {unit:'twip',sizeUnit:'half-point',lengthUnit:'utf16',sections,styles,paragraphs,
+  return {unit:'twip',sizeUnit:'half-point',lengthUnit:'utf16',sections,styles,paragraphs,scopeInfo,
    compatibilityMode:compatibility?.getAttributeNS(W,'val')??null,spacing:props(settings,['characterSpacingControl']),
    defaults:{p:props(one(one(defaults,'pPrDefault'),'pPr'),pKeys),r:props(one(one(defaults,'rPrDefault'),'rPr'),rKeys)}};
  }
@@ -305,26 +322,35 @@
   if(!map.length)throw Error('未加载共享排版规则，请打开完整的 Word 加载项。');
   if(!desktop(office))throw Error('此加载项仅支持 Mac 和 Windows 桌面版 Word。');
   const available=capabilities(office);
-  if(!available.read)throw Error('当前环境未提供 WordApi 1.3，无法读取。');
+  if(!available.read)throw Error('当前环境未提供 WordApi 1.3，无法读取正文。页眉、页脚和只读区域均未核对。');
   if(withPDF===true&&!available.pdf)throw Error('本机未提供 Word PDF 读取接口，请取消 PDF 选项。');
   text=text===true;
   const host=office.context.diagnostics||{};
   return word.run(async context=>{
    const body=context.document.body,ps=body.paragraphs;
    // One body snapshot, not a full OOXML package for every paragraph.
-   const xml=body.getOoxml();
+   async function bodySnapshot(){
+    let value;
+    try{
+     const xml=body.getOoxml();
+     await context.sync();
+     value=xml.value;
+    }catch(_){/* Never show a host error containing the document path. */}
+    check(cancelled);
+    if(!value||typeof value!=='string')
+     throw Error('Word 无法读取或复核正文结构，未生成报告。请在原稿中核对页眉、页脚和只读区域。');
+    return value;
+   }
    ps.load('items/text');
    const pages=available.pages?body.getRange('Whole').pages:null;
    if(available.pages&&!pages)throw Error('未取得 Word 分页集合，请切换到打印布局后重试。');
    if(pages)pages.load('items/index');
-   await context.sync();
-   check(cancelled);
-   const documentXML=xml.value;
+   const documentXML=await bodySnapshot();
    const count=ps.items.length;
    if(count>12000)throw Error('单次采集限 12,000 段。请拆分样稿，避免遗漏。');
-   const metadata=analyze(documentXML);
+   const {scopeInfo,...metadata}=analyze(documentXML);
    if(!text)redact(metadata);
-   const records=[],pageRecords=[],pageTexts=[],warnings=[];
+   const records=[],pageRecords=[],pageTexts=[],warnings=[scopeInfo.notice];
    const batch=64;
    async function pageBatch(collection,start){
     const group=collection.items.slice(start,start+batch).map(page=>{
@@ -359,7 +385,7 @@
     if(pages)await context.sync();
     check(cancelled);
     for(const row of group){
-     if(typeof row.text!=='string')throw Error('Word 未返回完整的段落。');
+     if(typeof row.text!=='string')throw Error('Word 未返回完整的第 '+(records.length+1)+' 段，未生成报告。请核对原稿中的只读或受保护区域。');
      const list=row.range?.items.map(x=>x.index)||[];
      if(pages&&(list.length||row.text.trim())){
       checkIndex(list);
@@ -388,16 +414,13 @@
      if(current.some((value,i)=>value!==pageTexts[start+i]))throw changed();
     }
    }
-   const end=body.getOoxml();
-   await context.sync();
-   check(cancelled);
-   if(end.value!==documentXML)throw changed();
+   if(await bodySnapshot()!==documentXML)throw changed();
    const report={format:'letter-layout/v1',engine:'Microsoft Word',source:'Office.js',version:host.version||null,
     platform:office.context.platform||null,rules:rules.schema,scope:'body',includesText:text,
-    capturedAt:new Date().toISOString(),available,warnings,pagination:pages?'physical-pages':'paragraphs-only',
+    capturedAt:new Date().toISOString(),available,warnings,coverage:scopeInfo.coverage,pagination:pages?'physical-pages':'paragraphs-only',
     paragraphs:records,pages:pageRecords,pageCount:pages?pageRecords.length:null,metadata};
    return {report,file,xml:withXML===true?documentXML:null};
   });
  }
- return {read,analyze,pdf,docx,canReadDocx,capabilities,classify,desktop,inspectFonts,parseParts};
+ return {read,analyze,pdf,docx,canReadDocx,capabilities,classify,desktop,inspectFonts,parseParts,readingScope};
 });
