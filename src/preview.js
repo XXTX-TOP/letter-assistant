@@ -4,25 +4,39 @@ let blocks=[],scale=0,flashTimeout,storeTimer,revision=0,pending=0;
 // One pending frame per editor, always showing the latest values. Repeated
 // input must not postpone the fallback when WebKit delays a frame.
 function createLivePreview(){
- let pending=null,generation=0;
+ let pending=null,generation=0,advanced=null;
  const seen=new WeakMap();
- function cancel(){globalThis.letterTrace?.cancel();unschedule()}
+ function cancel(){
+  globalThis.letterTrace?.cancel();unschedule();
+  if(advanced){cancelAnimationFrame(advanced.frame);advanced=null}
+ }
  function unschedule(){
   if(!pending)return;
-  cancelAnimationFrame(pending.frame);clearTimeout(pending.timer);pending=null;
+  if(pending!==advanced)cancelAnimationFrame(pending.frame);
+  clearTimeout(pending.timer);pending=null;
  }
  function flush(ticket=pending){
   if(!ticket||pending!==ticket)return;
   unschedule();
   if(!document.body.classList.contains('reading'))ticket.paint(ticket.target);
  }
- function request(paint,target){
+ function request(paint,target,prompt=false){
   if(pending){
    pending.target=target;pending.paint=paint;return;
   }
   const ticket=pending={paint,target};
-  ticket.frame=requestAnimationFrame(()=>flush(ticket));
-  ticket.timer=setTimeout(()=>flush(ticket),64);
+  // Give a small committed Mac edit a chance to reach the next paint
+  // instead of waiting for that frame to start. Use the same two callbacks.
+  // After an early paint, the outstanding frame only reopens the budget.
+  // Subsequent input coalesces under the ordinary frame / 64 ms schedule.
+  const early=prompt&&!advanced;
+  ticket.frame=requestAnimationFrame(()=>{
+   if(advanced===ticket)advanced=null;else flush(ticket);
+  });
+  ticket.timer=setTimeout(()=>{
+   if(early&&pending===ticket)advanced=ticket;
+   flush(ticket);
+  },early?0:64);
  }
  function reset(){generation++;cancel();globalThis.letterLog?.newDocument()}
  function bind(root,selector){

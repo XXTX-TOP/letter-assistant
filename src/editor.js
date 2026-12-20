@@ -91,7 +91,10 @@ function changed(e){
  if((target==='date'||target==='sync')&&$('sync').checked)$('signDate').value=$('date').value;
  if(!$('flash').hidden)$('flash').hidden=true;
  revision++;
- previewSync.request(render,target);
+ const quick=target==='body'&&e?.isTrusted&&!e.isComposing&&e.inputType==='insertText'&&
+  e.data?.length<=2&&window.webkit?.messageHandlers?.letterDesktop&&bodyPlan?.plainKey&&
+  Math.abs(bodyPlan.source.length-field.value.length)<=2;
+ previewSync.request(render,target,quick);
  // The native sidebar observes this node. Do not replace its text node
  // and wake the bridge again on every key in the same unsaved burst.
  if($('state').textContent!=='正在暂存…')$('state').textContent='正在暂存…';

@@ -28,8 +28,8 @@
    pending=input=ime=null;
   }
  };
- function request(paint,target){
-  if(!installed)return original(paint,target);
+ function request(paint,target,prompt){
+  if(!installed)return original(paint,target,prompt);
   const time=now(),id=journal.trace(),revision=version();
   const t={id,revision,epoch:journal.epoch,start:input?.at??time,wait:time,ime,
    hit:0,miss:0,coalesced:pending?pending.coalesced+1:0,parent:0};
@@ -71,7 +71,7 @@
      });
     }
    }
-  },target);
+  },target,prompt);
  }
  function start(e){
   if(e.target.closest?.('#entry,#docEditor'))input={at:now()};
