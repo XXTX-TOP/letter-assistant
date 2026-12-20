@@ -24,9 +24,12 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
     await frame();let last=performance.now(),max=0,turns=0;
     const timer=setInterval(()=>{const n=performance.now();max=Math.max(max,n-last);turns++;last=n},8);
     const art=[],original=Worker.prototype.postMessage;
+    let cancelAfterPost=false;
     if(mode==='worker')Worker.prototype.postMessage=function(task,...args){
      if(task.model)art.push(Object.keys(task.art).join(','));
-     return original.call(this,task,...args);
+     const value=original.call(this,task,...args);
+     if(task.model&&cancelAfterPost)queueMicrotask(()=>exportThread.cancel());
+     return value;
     };
     const start=performance.now();
     const b=mode==='worker'?await docx(m):await writeLetter(m,null);
@@ -34,11 +37,19 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
     clearInterval(timer);max=Math.max(max,performance.now()-last);
     if(!(b.size>1e6)||mode==='worker'&&!exportThread.running)throw Error('missing worker or output');
     if(mode==='worker'){
-     const pending=docx(m);exportThread.cancel();
+     // Cancel both before dispatch (during preflight) and after the worker
+     // accepts a second request, with a warm cache for the second cancel.
+     const preflight=docx(m);exportThread.cancel();
+     let preflightCancelled=false;try{await preflight}catch(e){preflightCancelled=e.name==='AbortError'}
+     if(!preflightCancelled||exportThread.running||art.length!==1)throw Error('preflight cancellation');
+     if(!(await docx(m)).size||!exportThread.running)throw Error('preflight restart');
+     cancelAfterPost=true;
+     const pending=docx(m);
      let cancelled=false;try{await pending}catch(e){cancelled=e.name==='AbortError'}
      if(!cancelled||exportThread.running)throw Error('worker did not stop');
+     cancelAfterPost=false;
      m.embed=false;const saved=await docx(m);if(!saved.size)throw Error('restart');
-     if(art.join('|')!=='logo,color||logo,color')throw Error('unexpected worker artwork '+art.join('|'));
+     if(art.join('|')!=='logo,color|logo,color||logo,color')throw Error('unexpected worker artwork '+art.join('|'));
      Worker.prototype.postMessage=original;
     }
     return {mode,elapsed,max,turns,size:b.size};

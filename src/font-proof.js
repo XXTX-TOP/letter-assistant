@@ -6,7 +6,12 @@ const fontProof=(()=>{
  const current=()=>projectUI.active?projectDocs.model(projectDocs.normalize(projectUI.get())):model();
  const stamp=()=>[revision,projectUI?.stamp,projectUI?.kind,fontSources.serial,strict.checked,rights.checked,
   document.body.classList.contains('reading')].join('/');
- let previous='',generation=0,timer=0,alt=false,running=false,latest,blank=false;
+ let previous='',generation=0,timer=0,alt=false,running=false,latest,blank=false,writing=false;
+ function cancel(){
+  if(!writing)return false;
+  generation++;
+  return true;
+ }
  const mode=()=>alt?'fallback':strict.checked?'strict':'normal';
  const suffix=method=>method==='fallback'?'-字体替代版.docx':'.docx';
  async function prepare(m,method){
@@ -147,7 +152,7 @@ const fontProof=(()=>{
   if(method!==mode()&&method!=='fallback')throw new DOMException('导出选项已改变，请重试。','AbortError');
   const live=begin(),exact=method==='strict';
   const chosen=exact?{...m,embed:true,subsetFonts:false}:method==='fallback'?{...m,embed:false,subsetFonts:false}:wordOutput.model(m);
-  locked(true);setBlank(empty);
+  locked(true);writing=true;setBlank(empty);
   try{
    if(empty&&exact)stop('空白模板待核','空白模板与当前填写稿不同，无法按预览核对。可导出不嵌字的空白模板替代版。');
    if(chosen.embed)try{await personalFonts.recheck(m)}
@@ -189,7 +194,7 @@ const fontProof=(()=>{
    if(empty)message('空白模板 · 字体待核',chosen.embed?'空白模板请在 Word 中复核用字。':'空白模板未嵌字，请在 Word 中核对。','warn');
    else if(result)summary(p,result,method);
    wordOutput.record(chosen,file);return file;
-  }finally{locked(false);if(!live())invalidate(true)}
+  }finally{writing=false;locked(false);if(!live())invalidate(true)}
  }
  async function reopen(file){
   if(!file||running)return;
@@ -233,5 +238,5 @@ const fontProof=(()=>{
  // Invalidate on edits and on programmatic draft switches.
  document.addEventListener('input',e=>{if(!panel.contains(e.target))queueMicrotask(()=>invalidate())});
  new MutationObserver(()=>invalidate()).observe($('sheets'),{subtree:true,childList:true,characterData:true});
- return {mode,prepare,suffix,write,invalidate};
+ return {mode,prepare,suffix,write,invalidate,cancel};
 })();
