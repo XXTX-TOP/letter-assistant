@@ -14,6 +14,9 @@ name=letter-assistant-preview
 if [[ $1 == write ]]; then
   /usr/bin/letter-assistant-preview --preflight | tee "$RUNNER_TEMP/linux-evidence/preflight.txt"
   grep -qx 'userns=available' "$RUNNER_TEMP/linux-evidence/preflight.txt"
+  if [[ -z $LETTER_LINUX_TAG ]]; then
+    grep -qx 'x11_bridge=ok' "$RUNNER_TEMP/linux-evidence/preflight.txt"
+  fi
   grep -qx 'linkage=ok' "$RUNNER_TEMP/linux-evidence/preflight.txt"
   grep -qx "arch=$(dpkg --print-architecture)" "$RUNNER_TEMP/linux-evidence/preflight.txt"
   grep -Fqx "package_version=$(dpkg-query -W -f='${Version}' "$name")" "$RUNNER_TEMP/linux-evidence/preflight.txt"

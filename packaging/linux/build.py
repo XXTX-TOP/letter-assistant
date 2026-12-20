@@ -15,7 +15,7 @@ ROOT = HERE.parents[1]
 NAME = 'letter-assistant-preview'
 DEPENDENCIES = ('libc6 (>= 2.25), libstdc++6, libglib2.0-0, libnss3, libnspr4, libatk1.0-0, '
                 'libatk-bridge2.0-0, libcups2, libdbus-1-3, libdrm2, libgtk-3-0, libgbm1, libasound2, '
-                'libpango-1.0-0, libcairo2, libx11-6, libxcb1, libxcomposite1, libxdamage1, '
+                'libpango-1.0-0, libcairo2, libx11-6, libx11-xcb1, libxcb1, libxcomposite1, libxdamage1, '
                 'libxext6, libxfixes3, libxkbcommon0, libxrandr2, libxss1, libxtst6, libatspi2.0-0')
 
 DESKTOP = """[Desktop Entry]

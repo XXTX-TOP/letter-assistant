@@ -31,6 +31,7 @@ letter-assistant-preview --preflight
 | --- | --- |
 | `arch=unsupported` 或 `binary=invalid-install` | 复核 Debian 架构、处理器、安装包来源、系统安装记录及文件权限。 |
 | `userns=blocked-or-unknown` | 请管理员确认 util-linux 的 unshare 是否可用、当前账户是否受限。不要绕开限制。 |
+| `x11_bridge=unresolved` 或缺少 `libX11-xcb.so.1` | 通过相同发行版和架构的软件源配齐 `libx11-xcb1`。旧版 linux.1 的自检可能仅显示 `linkage=ok`，启动时仍需要这个动态加载库。 |
 | `linkage=unresolved` | 核对 `missing` 行、包的 Depends 和 build.json 中的 GLIBC、GLIBCXX、CXXABI 要求。缺少库版本时可能没有具体库名。 |
 | `package_version`、`os_hint`、`os_version_hint` | 分别标明已安装包版本、系统家族提示和系统版本提示。系统提示只从本机发行版标识中读取，不能证明兼容。 |
 | `ime_hint`、`display_hint` | 只辨认 fcitx、ibus、X11 或 Wayland 的环境提示。unknown 不能判定没有输入法。需要用真实中文候选、标点和撤销另测。 |

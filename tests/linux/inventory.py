@@ -38,6 +38,8 @@ assert Path('fonts/Font-notice.txt').read_text() in copyrights
 items = {it['bom-ref']:it for it in sbom['components']}
 assert len(items) == len(sbom['components'])
 assert {ref for deps in sbom['dependencies'] for ref in deps['dependsOn']} == set(items)
+# Explicit dependency even when another desktop package also pulls it in.
+assert 'libx11-xcb1' in query('Depends').split(', '), 'undeclared Chromium X11 bridge'
 assert {props(c)['requirement'] for key,c in items.items() if key.startswith('deb:')} == set(query('Depends').split(', '))
 assert {key for key in items if not key.startswith('deb:')} == {
     'electron','Letter Song','Letter Fang','js-sha256','fflate','harfbuzzjs','harfbuzz','icon'}

@@ -30,6 +30,10 @@ on:
         description: '只测试统信 UOS V20 和银河麒麟 V10 桌面版的两种处理器架构'
         type: boolean
         default: false
+      linux_rootfs:
+        description: '仅与 linux_only 一起使用。复用本次构建，增加 deepin 和 openKylin 断网安装及排版对照'
+        type: boolean
+        default: false
       apple_locally:
         description: 'Apple 芯片验证由本机 tests/apple-local.py 独立执行'
         type: boolean
@@ -109,6 +113,12 @@ jobs:
         with:
           matrix: ${{ toJSON(matrix) }}
           item: ${{ strategy.job-index }}
+  linux-community:
+    needs: linux-desktop
+    if: github.event_name == 'workflow_dispatch' && inputs.linux_only && inputs.linux_rootfs && inputs.tag == ''
+    uses: ./.github/workflows/linux-rootfs.yml
+    with:
+      from_build: true
   linux-parity:
     needs: linux-desktop
     if: github.event_name == 'workflow_dispatch' && inputs.linux_only && inputs.tag == ''

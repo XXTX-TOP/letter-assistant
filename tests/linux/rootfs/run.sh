@@ -1,5 +1,5 @@
 #!/bin/bash
-# GitHub-hosted, synthetic, non-publishing test of the *public* installer.
+# GitHub-hosted, synthetic, non-publishing test of the public or same-run installer.
 set -euo pipefail
 test "$RUNNER_ENVIRONMENT" = github-hosted
 test "$GITHUB_ACTIONS" = true
@@ -14,8 +14,17 @@ esac
 here=tests/linux/rootfs
 lock=$here/sources.json
 readlock(){ jq -er --arg suite "$suite" --arg arch "$arch" "$1" "$lock"; }
-tag=$(readlock '.tag')
-version=$(readlock '.version')
+case "$TEST_INPUT" in
+  published)
+    tag=$(readlock '.tag')
+    version=$(readlock '.version')
+    source_commit=$(readlock '.commit') ;;
+  candidate)
+    tag=''
+    source_commit=$GITHUB_SHA
+    version="$(jq -er '.version' .codex-plugin/plugin.json)+preview.$(git show -s --format=%ct HEAD).${GITHUB_SHA:0:9}" ;;
+  *) exit 2 ;;
+esac
 base=$(readlock ".images[\$suite].base")
 digest=$(readlock ".images[\$suite][\$arch]")
 [[ $digest =~ ^[0-9a-f]{64}$ ]]
@@ -35,25 +44,31 @@ cleanup(){
   if [[ -n ${prepared:-} ]]; then docker image rm "$prepared" >/dev/null 2>&1 || :; fi
   if (( rc != 0 )); then echo "::error::$suite/$arch failed at $(cat "$report/stage")"; fi
   # shellcheck disable=SC2016 # Markdown code spans.
-  printf '### %s / %s\n\nTest commit `%s` · published %s · exit %d · last stage %s\n\nImage `%s`\n\nHost kernel %s. Community rootfs only. No UOS/Kylin certification.\n' \
-    "$suite" "$arch" "$GITHUB_SHA" "$tag" "$rc" "$(cat "$report/stage")" "$image" "$(uname -r)" >>"$GITHUB_STEP_SUMMARY"
+  printf '### %s / %s\n\nTest commit `%s` · %s · exit %d · last stage %s\n\nImage `%s`\n\nHost kernel %s. Community rootfs only. No UOS/Kylin certification.\n' \
+    "$suite" "$arch" "$GITHUB_SHA" "${tag:-candidate}" "$rc" "$(cat "$report/stage")" "$image" "$(uname -r)" >>"$GITHUB_STEP_SUMMARY"
   exit "$rc"
 }
 trap cleanup EXIT
 phase download
 name=letter-assistant-preview
 file="${name}_${version}_${arch}.deb"
-url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag"
 fetch(){ curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 240 -o "$2" "$1"; }
-fetch "$url/SHA256SUMS.txt" "$work/SHA256SUMS.txt"
-echo "$(readlock '.sums')  $work/SHA256SUMS.txt" | sha256sum -c -
+if [[ $TEST_INPUT == published ]]; then
+  url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag"
+  fetch "$url/SHA256SUMS.txt" "$work/SHA256SUMS.txt"
+  echo "$(readlock '.sums')  $work/SHA256SUMS.txt" | sha256sum -c -
+  fetch "$url/${file/+/%2B}" "$work/$file"
+else
+  cp "$RUNNER_TEMP/candidate/$file" "$work/$file"
+  cp "$RUNNER_TEMP/candidate/SHA256SUMS" "$work/SHA256SUMS.txt"
+  dpkg-deb -f "$work/$file" Depends | tr ',' '\n' | grep -Ex '[ ]*libx11-xcb1[ ]*'
+fi
 expected=$(awk -v file="$file" '$2==file {print $1}' "$work/SHA256SUMS.txt")
 [[ $expected =~ ^[0-9a-f]{64}$ ]]
-fetch "$url/${file/+/%2B}" "$work/$file"
 echo "$expected  $work/$file" | sha256sum -c -
 test "$(dpkg-deb -f "$work/$file" Version)" = "$version"
 test "$(dpkg-deb -f "$work/$file" Architecture)" = "$arch"
-jq -n --arg source "$(readlock '.commit')" --arg test "$GITHUB_SHA" --arg suite "$suite" \
+jq -n --arg source "$source_commit" --arg test "$GITHUB_SHA" --arg suite "$suite" \
  --arg arch "$arch" --arg image "$image" --arg file "$file" --arg sha "$expected" \
  '{source:$source,test:$test,suite:$suite,arch:$arch,image:$image,file:$file,sha256:$sha,target_hardware:false}' >"$report/origin.json"
 # Read only the named recipes, never a fork's login, build or push commands.
@@ -122,7 +137,7 @@ install_package(){
   if grep 'not found' "$work/linkage"; then exit 1; fi
   inside cat /etc/os-release | grep -E '^(ID|NAME|VERSION_ID|VERSION_CODENAME)=' >"$report/os-release"
   inside cat "/usr/share/doc/$name/build.json" >"$report/build.json"
-  jq -e --arg src "$(readlock '.commit')" --arg arch "$arch" --arg v "$version" \
+  jq -e --arg src "$source_commit" --arg arch "$arch" --arg v "$version" \
     '.commit==$src and .arch==$arch and .version==$v and .channel=="linux-preview"' "$report/build.json" >/dev/null
   echo "PASS offline dpkg, launcher metadata, linkage and release identity $version"
 }

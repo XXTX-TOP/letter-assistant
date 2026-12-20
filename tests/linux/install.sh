@@ -55,6 +55,7 @@ grep -qx "arch=$(dpkg --print-architecture)" "$evidence/preflight.txt"
 grep -Fqx "package_version=$version" "$evidence/preflight.txt"
 grep -qx 'os_hint=other' "$evidence/preflight.txt" # Ubuntu must never count as a target host.
 grep -qx 'userns=available' "$evidence/preflight.txt"
+grep -qx 'x11_bridge=ok' "$evidence/preflight.txt"
 grep -qx 'linkage=ok' "$evidence/preflight.txt"
 cp "/usr/share/doc/$name/sbom.json" "$evidence/sbom.json"
 python3 -B tests/linux/inventory.py

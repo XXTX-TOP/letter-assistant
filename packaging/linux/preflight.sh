@@ -63,6 +63,16 @@ case "$version" in
     ''|*[!a-zA-Z0-9.+:~-]*) echo 'package_version=unknown' ;;
     *) echo "package_version=$version" ;;
 esac
+# Chromium loads this bridge dynamically. ldd on the main binary misses it.
+bridge=$(dpkg-query -L "libx11-xcb1:$arch" 2>/dev/null |
+    awk '/^\/(usr\/)?lib\/[^/]+\/libX11-xcb[.]so[.]1$/ {print; exit}')
+if [ -n "$bridge" ] && [ -f "$bridge" ] && [ -r "$bridge" ]; then
+    echo 'x11_bridge=ok'
+else
+    echo 'x11_bridge=unresolved'
+    echo 'missing=libX11-xcb.so.1'
+    status=1
+fi
 # Check only the installed executable. Never accept an arbitrary ldd argument.
 if deps=$(ldd "$binary" 2>&1) && ! printf '%s\n' "$deps" | grep -q 'not found'; then
     echo 'linkage=ok'
