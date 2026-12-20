@@ -1,0 +1,18 @@
+[
+  {
+    "task": "SAVE-1", "stage": 1, "owner": "dev06", "priority": "P0", "module": "大正文保存",
+    "goal": "阻止四图长稿的旧保存回执清掉新编辑", "deps": [],
+    "files": ["src/save-client.js", "src/finish-writes.js"],
+    "acceptance": "同窗标记失败可重试，换稿后按原顺序重开四图并核图注和摘要",
+    "tests": ["tests/draft-receipts.cjs", "tests/photo-drafts.cjs"], "jobs": ["regression"],
+    "next_step": "按提交附双架构 draft-receipts 回执，交独验核对强制退出恢复"
+  },
+  {
+    "task": "CHECK-2", "stage": 2, "owner": "dev04", "priority": "P0", "module": "换稿复验",
+    "goal": "独立复验关闭时的四图恢复和失败降级", "deps": ["SAVE-1"],
+    "files": ["tests/draft-handoff.cjs"],
+    "acceptance": "强停前后对照原稿与目标稿，断写失败不误报成功，不串稿",
+    "tests": ["tests/draft-handoff.cjs"], "jobs": ["word-pane", "regression"],
+    "next_step": "核对同提交两架构的逐稿回读记录，缺任一项保留待验"
+  }
+]
