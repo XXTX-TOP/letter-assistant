@@ -22,3 +22,12 @@ __pycache__/
 *.[oO][tT][fFcC]
 !fonts/LetterFang.ttf
 !fonts/Song.ttf
+
+# Local delivery state. Keep the private roster outside every checkout.
+.handoff/
+handoffs.sqlite*
+*.delivery-scope.json
+*.delivery-usage.json
+.ruff_cache/
+.mypy_cache/
+.preview-*.sha256

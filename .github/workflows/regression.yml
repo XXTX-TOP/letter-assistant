@@ -18,6 +18,35 @@ on:
 permissions:
   contents: read
 jobs:
+  delivery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check changed sources, private queue and usage accounting
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'origin/main' }}
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          if [[ "$BASE" =~ ^0+$ || "$GITHUB_EVENT_NAME" == schedule ]]; then BASE=HEAD^; fi
+          python3 -B script/delivery/checks.py --base "$BASE" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -B -m unittest discover -s tests/delivery -v
+          python3 -B script/delivery/incremental.py
+          sha256sum dist/LetterAssistant.html > "$RUNNER_TEMP/preview.sha256"
+          python3 -B script/delivery/incremental.py | grep -Fx reused
+          python3 -B build.py
+          sha256sum -c "$RUNNER_TEMP/preview.sha256"
+          python3 -m venv "$RUNNER_TEMP/delivery"
+          source "$RUNNER_TEMP/delivery/bin/activate"
+          python -m pip install --only-binary=:all: ruff==0.11.12 mypy==1.15.0
+          ruff format --config script/delivery/ruff.toml --check script/delivery tests/delivery
+          ruff check --config script/delivery/ruff.toml script/delivery tests/delivery
+          mypy --python-version 3.9 --explicit-package-bases --check-untyped-defs script/delivery tests/delivery
   word-pane:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
