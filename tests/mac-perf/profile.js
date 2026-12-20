@@ -1,0 +1,126 @@
+// Standalone hosted WKWebView only, with a fresh synthetic document.
+// A timed geometry read charges outstanding layout to the preceding mutation.
+// The scenarios below are independent controls, not keyboard-to-display measurements.
+if(!hosted)throw Error('requires hosted Mac');
+await songReady;await document.fonts.ready;
+const tick=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+const now=()=>performance.now(),box=e=>e.getBoundingClientRect().height;
+const input=$('body'),desk=$('desk'),sheets=$('sheets'),measure=$('measure');
+const cases={},results={cases};
+const summary=samples=>{
+ const a=samples.slice().sort((a,b)=>a-b),n=a.length;
+ const p=x=>+a[Math.ceil(n*x)-1].toFixed(2);
+ return {n,p50:p(.5),p95:p(.95),mean:+(a.reduce((s,x)=>s+x,0)/n).toFixed(2)};
+};
+async function timed(key,fn,count=24){
+ for(let i=0;i<4;i++)fn(i);
+ await tick();
+ const values=[];
+ const t=now();
+ for(let i=0;i<count;i++)fn(i,values);
+ cases[key]={total:Math.round(now()-t),samples:summary(values)};
+ clearTimeout(storeTimer);
+}
+const record=(arr,f)=>{const t=now();f();if(arr)arr.push(now()-t)};
+function requireValue(ok,why){if(!ok)throw Error(why)}
+const sample=n=>Array.from({length:n},(_,i)=>'第'+(i+1)+'项现场复检记录。').join('\n');
+function reset(n){
+ previewSync.cancel();
+ restore({subject:'合成用例',to:'虚构单位',body:sample(n),closing:'特此函告。'});
+ clearTimeout(storeTimer);
+ return input.value.length-1;
+}
+const char=i=>String.fromCharCode(0x5400+i);
+const repr=(i,start)=>input.setRangeText(char(i),start,start+1,'end');
+const after=()=>box(desk);
+const n=2770;
+const end=reset(n);
+await tick();
+results.pages=sheets.childElementCount;
+requireValue(results.pages>80,'long document missing');
+const last=sheets.querySelectorAll('[data-offset]');
+const node=last[last.length-1].firstChild,content=node.data;
+await timed('paperOnly',(i,a)=>record(a,()=>{node.data=content.slice(0,-1)+char(i);after()}));
+node.data=content;
+await timed('measureOnly',(i,a)=>record(a,()=>{
+ measure.innerHTML='<div class="para">测量'+char(i)+'</div>';box(measure);measure.replaceChildren();
+}));
+await timed('rangeWithoutRead',(i,a)=>record(a,()=>repr(i,end)));
+await timed('rangeThenRead',(i,a)=>{repr(i,end);record(a,after)});
+await timed('handlerOnly',(i,a)=>{
+ repr(i,end);after();
+ record(a,()=>{input.dispatchEvent(new Event('input',{bubbles:true}));after()});
+ previewSync.cancel();
+});
+reset(n);
+await timed('renderWithPendingInput',(i,a)=>{repr(i,end);record(a,()=>render('body'))});
+await timed('renderAfterRead',(i,a)=>{repr(i,end);after();record(a,()=>render('body'))});
+const countWrites=()=>{
+ const m=new MutationObserver(()=>{});
+ m.observe(document.body,{childList:true,subtree:true,attributes:true,characterData:true});
+ return ()=>{const r=m.takeRecords();m.disconnect();return {total:r.length,
+   attributes:r.filter(x=>x.type==='attributes').length,
+   buttonState:r.filter(x=>x.attributeName==='aria-pressed').length,
+   status:r.filter(x=>x.target===$('state')).length,
+   paper:r.filter(x=>sheets.contains(x.target)).length}};
+};
+input.focus({preventScroll:true});
+input.setSelectionRange(end,end+1);
+await tick();
+const edits=(i,a)=>record(a,()=>{
+ repr(i,end);
+ input.dispatchEvent(new Event('input',{bubbles:true}));
+ previewSync.flush();
+ requireValue(sheets.lastElementChild.querySelectorAll('[data-offset]').length>0||
+  sheets.querySelectorAll('[data-offset]').length===n,'missing paragraphs');
+});
+const done=countWrites();
+for(let i=0;i<12;i++)edits(i);
+results.writes=done();
+await timed('editAndFlush',edits);
+const compare=()=>{
+ const original=sheets.innerHTML;
+ resetMetrics();render();
+ requireValue(original===sheets.innerHTML,'reflow mismatch');
+};
+compare();
+const lastSaved=input.value;
+const editNative=i=>{
+ input.setSelectionRange(end,end+1);
+ return document.execCommand('insertText',false,char(i));
+};
+if(editNative(0)){
+ previewSync.flush();
+ await timed('focusedInsert',(i,a)=>{
+  input.setSelectionRange(end,end+1);
+  record(a,()=>{
+   requireValue(document.execCommand('insertText',false,char(i)),'insertText unsupported');
+   previewSync.flush();after();
+  });
+  requireValue(input.value.endsWith(char(i))&&input.value.length===lastSaved.length,'input differs');
+ });
+ compare();
+}
+input.blur();
+for(const size of [6,250,2770]){
+ const at=reset(size);
+ await timed('rangeAndLayout'+size,(i,a)=>record(a,()=>{repr(i,at);after()}));
+}
+reset(n);
+const variants=[
+ ['entryContain',$('entry'),'contain','layout'],
+ ['paperContain',sheets,'contain','layout'],
+ ['editorContain',input,'contain','layout paint'],
+ ['hiddenField',input,'display','none'],
+ ['noWrap',input,'white-space','pre']
+];
+for(const [label,el,k,value] of variants){
+ const prior=el.style.getPropertyValue(k);
+ el.style.setProperty(k,value);after();await tick();
+ await timed(label,(i,a)=>record(a,()=>{repr(i,end);after()}));
+ if(prior)el.style.setProperty(k,prior);else el.style.removeProperty(k);
+}
+render('body');compare();
+results.fullMatch=true;
+return JSON.stringify(results);
+

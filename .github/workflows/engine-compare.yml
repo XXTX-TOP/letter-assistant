@@ -3,10 +3,17 @@ on:
   push:
     branches: ['codex/desktop-reconcile-169',codex/letter-zip-bench]
   workflow_dispatch:
+    inputs:
+      preview:
+        description: '对照对象。默认保留离线打包内核测试。'
+        type: choice
+        default: engine
+        options: [engine, profile]
 permissions:
   contents: read
 jobs:
   paired:
+    if: github.event_name != 'workflow_dispatch' || inputs.preview == 'engine'
     timeout-minutes: 14
     runs-on: ubuntu-latest
     steps:
@@ -41,3 +48,32 @@ jobs:
           name: document-engine-timings
           path: ${{ runner.temp }}/metrics.json
           retention-days: 14
+
+  preview:
+    if: github.event_name == 'workflow_dispatch' && inputs.preview == 'profile'
+    runs-on: macos-26
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Measure editor work independently of a synthetic text replacement
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          python3 build.py --macos
+          cp fonts/{LetterFang,Song}.ttf dist/macos/
+          swiftc -parse-as-library -O -D LETTER_TEST_FIXTURES -framework Cocoa -framework WebKit \
+            packaging/Updates.swift packaging/NativeMedia.swift tests/mac-perf/PreviewProbe.swift -o "$RUNNER_TEMP/probe"
+          mkdir -p "$RUNNER_TEMP/preview"
+          sysctl -n machdep.cpu.brand_string | tee "$RUNNER_TEMP/preview/processor.txt"
+          sw_vers -productVersion | tee "$RUNNER_TEMP/preview/system.txt"
+          "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$PWD/tests/mac-perf/profile.js" "$RUNNER_TEMP/preview/profile.json"
+          cat "$RUNNER_TEMP/preview/profile.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preview-profile
+          path: ${{ runner.temp }}/preview/
+          retention-days: 7
+          if-no-files-found: error
