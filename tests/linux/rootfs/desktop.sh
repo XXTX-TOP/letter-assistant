@@ -18,6 +18,33 @@ if [[ $1 == write ]]; then
   grep -qx "arch=$(dpkg --print-architecture)" "$RUNNER_TEMP/linux-evidence/preflight.txt"
   grep -Fqx "package_version=$(dpkg-query -W -f='${Version}' "$name")" "$RUNNER_TEMP/linux-evidence/preflight.txt"
   cp "/usr/share/doc/$name/sbom.json" "$RUNNER_TEMP/linux-evidence/sbom.json"
-  dbus-run-session -- /usr/bin/letter-assistant-preview
+  launch(){
+    local mode=$1 rc trace
+    shift
+    echo "Checking installed launcher ($mode)"
+    mkdir "/tmp/ready-$mode"
+    if timeout 35s dbus-run-session -- /usr/bin/letter-assistant-preview "$@"; then
+      test -d "/tmp/observed-$mode"
+      return
+    else
+      rc=$?
+    fi
+    echo "Launcher failed ($mode, status $rc). Bounded diagnostic only."
+    # The diagnostic cannot convert a failure to a pass.
+    dpkg-query -W 'libgtk-3-*' 'libglib2.0-*' 'libgdk-pixbuf*' 'libx11-6' || true
+    timeout 10s dbus-run-session -- env ELECTRON_ENABLE_LOGGING=1 G_MESSAGES_DEBUG=all \
+      LD_DEBUG=libs LD_DEBUG_OUTPUT=/tmp/loader /usr/bin/letter-assistant-preview "$@" \
+      >/tmp/probe.log 2>&1 || true
+    tail -20 /tmp/probe.log | cut -c1-190
+    for trace in /tmp/loader.*; do
+      if grep -q 'transferring control: /opt/letter-assistant-preview/electron' "$trace"; then
+        grep -E 'calling init:|transferring control:|symbol lookup error|find library=' "$trace" | tail -20
+        break
+      fi
+    done
+    exit "$rc"
+  }
+  launch default
+  launch software --software-render
 fi
 timeout 100s dbus-run-session -- /case/runtime/electron /case/tests/linux/installed.cjs "$1"

@@ -28,9 +28,20 @@ sudo /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/bwrap \
       /bin/bash /case/tests/linux/rootfs/desktop.sh "$stage" &
 pid=$!
 if [[ $stage == write ]]; then
-  win=$(timeout 45s xdotool search --sync --onlyvisible --name "工作联系函助手" | head -1)
-  xdotool windowfocus "$win"
-  xdotool key ctrl+w
-  echo 'PASS installed launcher on private X11 display'
+  for mode in default software; do
+    while [[ ! -d $temp/ready-$mode ]]; do
+      if ! kill -0 "$pid" 2>/dev/null; then wait "$pid"; exit 1; fi
+      sleep 0.2
+    done
+    if ! win=$(timeout 38s xdotool search --sync --onlyvisible --name "工作联系函助手" | head -1); then
+      echo "Window missing ($mode)"
+      wait "$pid" || exit $?
+      exit 1
+    fi
+    xdotool windowfocus "$win"
+    mkdir "$temp/observed-$mode"
+    xdotool key ctrl+w
+    echo "PASS installed launcher on private X11 display ($mode)"
+  done
 fi
 wait "$pid"
