@@ -14,6 +14,8 @@ const fontProof=(()=>{
  }
  const mode=()=>alt?'fallback':strict.checked?'strict':'normal';
  const suffix=method=>method==='fallback'?'-字体替代版.docx':'.docx';
+ let acceptedFallbackStamp=null;
+ function fallbackAccepted(){return acceptedFallbackStamp===stamp()}
  async function prepare(m,method){
   if(method==='fallback')return true;
   if(method==='strict'){
@@ -22,7 +24,10 @@ const fontProof=(()=>{
    return true;
   }
   if(!await personalFonts.ready(false,m))return false;
-  return !m.embed||!!nativeSong||confirm('未确认可嵌入的 SimSun 宋体。仅本次使用内置备用宋体 Letter Song 导出吗？也可以取消后选择不嵌字的替代版。');
+  if(!m.embed||nativeSong||fallbackAccepted())return true;
+  if(!confirm('未确认可嵌入的 SimSun 宋体。此稿在内容和字体不变时，使用内置备用宋体 Letter Song 导出吗？也可以取消后选择不嵌字的替代版。'))return false;
+  acceptedFallbackStamp=stamp();
+  return true;
  }
  function line(root,key,value){
   const dt=document.createElement('dt'),dd=document.createElement('dd');
@@ -238,5 +243,5 @@ const fontProof=(()=>{
  // Invalidate on edits and on programmatic draft switches.
  document.addEventListener('input',e=>{if(!panel.contains(e.target))queueMicrotask(()=>invalidate())});
  new MutationObserver(()=>invalidate()).observe($('sheets'),{subtree:true,childList:true,characterData:true});
- return {mode,prepare,suffix,write,invalidate,cancel};
+ return {mode,prepare,suffix,write,invalidate,cancel,fallbackAccepted,forgetFallback:()=>{acceptedFallbackStamp=null}};
 })();

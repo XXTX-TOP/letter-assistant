@@ -464,7 +464,7 @@ const proofCenter=(()=>{
    if(expected<1||expected>250)throw Error('一次请核对 1 到 250 页。');
    $('proofPageInfo').textContent='预览 '+expected+' 页';
    if(trial)m={...m,proofCompact:true};
-   if(native&&m.embed&&!nativeSong&&!allowFallback){
+   if(native&&m.embed&&!nativeSong&&!fontProof.fallbackAccepted()){
     if(!confirm('没有加载可嵌入的 SimSun 宋体，使用内置备用宋体 Letter Song 生成本次副本吗？'))throw Error(cancelled);
    }
    check(s,id);

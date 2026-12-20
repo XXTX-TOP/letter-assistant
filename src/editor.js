@@ -150,6 +150,7 @@ function receiveLetterEdit(d){
  syncLetterCenter();changed();
 }
 function restore(d){
+ fontProof.forgetFallback();
  filing.reset();
  workspace.resetPaste();
  formatUI.load(d,false);
@@ -282,8 +283,6 @@ $('review').onclick=async()=>{
  if(projectUI?.active)return projectUI.check();
  render();const m=model();if(!reviewLayout(m).length)documentCheck.inspect(getDraft(),m);
 };
-// The native layout copy retains its own per-request confirmation.
-const allowFallback=false;
 $('export').onclick=async()=>{
  if(!ready())return;
  if(projectUI?.active)return projectUI.exportWord();
