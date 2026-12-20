@@ -172,8 +172,9 @@ class Usage(unittest.TestCase):
     def test_only_complete_matched_tasks_receive_a_rate(self):
         report: dict = {"from_epoch": 10, "until_epoch": 20, "tasks": {"SYN": {"total_tokens": 200000}}}
         record = dict(task="SYN", started=8, updated=13, phase="accepted")
-        usage.attach_outcomes(report, {"tasks": [record]})
         task = report["tasks"]["SYN"]
+        task["tokens_by_purpose"] = {"development": 190000, "review": 10000}
+        usage.attach_outcomes(report, {"tasks": [record]})
         self.assertIsNone(task["accepted_per_million_observed_tokens"])
         usage.attach_outcomes(report, {"tasks": [dict(record, started=10)]})
         self.assertEqual(task["accepted_per_million_observed_tokens"], 5)
@@ -181,6 +182,19 @@ class Usage(unittest.TestCase):
         usage.attach_outcomes(report, {"tasks": [dict(record, started=11)]})
         self.assertIsNone(task["accepted_per_million_observed_tokens"])
         self.assertIsNone(report["accepted_tasks_per_quota"])
+
+    def test_partial_or_review_only_trace_does_not_measure_delivery_efficiency(self):
+        proof = {"tasks": [dict(task="SYN", started=10, updated=11, phase="accepted")]}
+        for amounts, extra in [
+            ({"review": 12}, {}),
+            ({"development": 10}, {}),
+            ({"development": 10, "unknown": 2}, {}),
+            ({"development": 12}, {"unassigned": {"total_tokens": 9000}}),
+        ]:
+            task: dict = {"total_tokens": 12, "tokens_by_purpose": amounts}
+            report = {"from_epoch": 8, "until_epoch": 15, "tasks": {"SYN": task, **extra}}
+            usage.attach_outcomes(report, proof)
+            self.assertIsNone(task["accepted_per_million_observed_tokens"])
 
     def test_source_boundaries(self):
         with self.assertRaises(ValueError):
@@ -255,6 +269,8 @@ class Usage(unittest.TestCase):
             }
             report = usage.audit(home, scope, 2, 4, 5)
             self.assertEqual(report["tasks"]["SYN"]["total_tokens"], 12)
+            self.assertEqual(report["tasks"]["SYN"]["profiles"], [("gpt-test", "high")])
+            self.assertEqual(report["tasks"]["SYN"]["tokens_by_purpose"], {"review": 12})
             self.assertEqual(report["purpose"]["review"]["cache_share"], 0.8)
             self.assertEqual(report["unexpected_models"], ["gpt-test"])
             self.assertEqual(report["warnings"], ["SYN"])
