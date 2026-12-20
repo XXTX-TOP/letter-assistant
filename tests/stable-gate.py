@@ -23,6 +23,13 @@ class GateTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             g.load('{"sha":"a","sha":"b"}')
 
+    def test_binary_download_headers(self):
+        with patch.object(g.subprocess, "check_output", return_value=b"test") as call:
+            g.api("actions/artifacts/12/zip", binary=True)
+            self.assertNotIn("Accept: application/octet-stream", call.call_args.args[0])
+            g.api("releases/assets/12", binary=True)
+            self.assertIn("Accept: application/octet-stream", call.call_args.args[0])
+
     def test_stale_run(self):
         run = dict(id=45, head_sha=SHA, head_repository={"full_name": g.REPO}, status="completed",
                    conclusion="success", path=".github/workflows/soak.yml", event="workflow_dispatch",

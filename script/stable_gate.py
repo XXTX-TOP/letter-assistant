@@ -71,7 +71,8 @@ def load(data):
 
 def api(route, binary=False):
     args = ["gh", "api", "--hostname", "github.com", "--method", "GET", f"repos/{REPO}/{route}"]
-    if binary:
+    # Only release assets negotiate octet-stream. The artifact API redirects to a signed ZIP URL.
+    if binary and route.startswith("releases/assets/"):
         args += ["-H", "Accept: application/octet-stream"]
     data = subprocess.check_output(args, timeout=180)
     return data if binary else load(data)
