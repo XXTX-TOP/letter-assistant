@@ -101,15 +101,21 @@ const test=async(key,n,pics,desiredPages=0)=>{
     finally{const row=hotspots[key]??={calls:0,ms:0};row.calls++;row.ms+=now()-t}
    };
   }
-  const originals={getDraft,resumePoint,letterHeight,patchPlainParagraph,countPages,followInput,
-                   editPlainLine,rect:Element.prototype.getBoundingClientRect,
+  const originals={getDraft,resumePoint,letterHeight,countPages,followInput,editPlainLine,
+                   rect:Element.prototype.getBoundingClientRect,
                    rangeRect:Range.prototype.getBoundingClientRect};
   const selection=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'selectionEnd');
   try{
    getDraft=timed('draft',getDraft);resumePoint=timed('prefix',resumePoint);
-   letterHeight=timed('height',letterHeight);patchPlainParagraph=timed('patch',patchPlainParagraph);
+   letterHeight=timed('height',letterHeight);
    countPages=timed('pageNumber',countPages);followInput=timed('follow',followInput);
    editPlainLine=timed('line',editPlainLine);
+   for(const name of ['needsCaretFollow','plainParagraphNode','patchPlainParagraph']){
+    if(typeof window[name]==='function'){
+     originals[name]=window[name];
+     window[name]=timed(name,window[name]);
+    }
+   }
    Element.prototype.getBoundingClientRect=timed('rect',originals.rect);
    Range.prototype.getBoundingClientRect=timed('range',originals.rangeRect);
    Object.defineProperty(input,'selectionEnd',{...selection,get:timed('caret',selection.get)});
@@ -120,7 +126,10 @@ const test=async(key,n,pics,desiredPages=0)=>{
    }
   }finally{
    delete input.selectionEnd;
-   ({getDraft,resumePoint,letterHeight,patchPlainParagraph,countPages,followInput,editPlainLine}=originals);
+   ({getDraft,resumePoint,letterHeight,countPages,followInput,editPlainLine}=originals);
+   for(const name of ['needsCaretFollow','plainParagraphNode','patchPlainParagraph']){
+    if(originals[name])window[name]=originals[name];
+   }
    Element.prototype.getBoundingClientRect=originals.rect;
    Range.prototype.getBoundingClientRect=originals.rangeRect;
   }

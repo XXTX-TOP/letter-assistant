@@ -291,15 +291,28 @@ function patchPlainParagraph(frame,before,after){
  const simple=/^<div data-offset="(\d+)" class="para( head)?">([^<&]+)<\/div>$/;
  const prev=simple.exec(before[at]),next=simple.exec(after[at]);
  if(!prev||!next||prev[1]!==next[1]||prev[2]!==next[2])return false;
+ const el=plainParagraphNode(frame,prev[1],prev[3]);
+ if(!el)return false;
+ el.firstChild.data=next[3];return el;
+}
+function plainParagraphNode(frame,offset,expected){
  const nodes=frameCursors.get(frame);
- if(!nodes)return false;
+ if(!nodes)return null;
  for(let i=nodes.length-1;i>=0;i--){
   const el=nodes[i];
-  if(el.dataset.offset!==prev[1])continue;
-  if(el.childNodes.length!==1||el.firstChild.nodeType!==3||el.firstChild.data!==prev[3])return false;
-  el.firstChild.data=next[3];return el;
+  if(el.dataset.offset!==offset)continue;
+  return el.childNodes.length===1&&el.firstChild.nodeType===3&&el.firstChild.data===expected?el:null;
  }
- return false;
+ return null;
+}
+// For an equal-height, unstyled line inside fixed-size paper the whole paragraph
+// can be proved visible before the write. Do not force another layout to read
+// the new caret. At either edge, with zoom or when clipped, follow it exactly.
+function needsCaretFollow(node){
+ if(!$('follow').checked||innerWidth<=760)return false;
+ const bounds=$('desk').getBoundingClientRect(),box=node.getBoundingClientRect();
+ return !(box.width>0&&box.height>0&&box.top>=bounds.top+18&&box.bottom<=bounds.bottom-18&&
+          box.left>=bounds.left+8&&box.right<=bounds.right-8);
 }
 // A length-changing insertion can converge on the old page boundary. The
 // remaining characters are identical but all their selection offsets moved.
@@ -445,17 +458,23 @@ function editPlainLine(plan,point,source){
   const measured=letterHeight(measure,known,plan,next);
   if(measure.firstChild)measure.replaceChildren();
   if(measured!==height)return false;
-  const changed=parts.slice();changed[index]=next;
-  const node=patchPlainParagraph(frame,parts,changed);
+  if(next!==open+text+'</div>')return false;
+  const node=plainParagraphNode(frame,String(start),before);
   if(!node)return false;
+  const follow=needsCaretFollow(node);
+  // Stable geometry and scroll position. An actual scroll/resize also has
+  // its own listener. Finish any outstanding page count before the mutation.
+  if(!follow&&viewFrame)countPages();
+  node.firstChild.data=text;
   frameMarkup.set(frame,markup.replace(prev,()=>next));
-  plan.pp[i]=changed;plan.lines[row]=text;plan.source=source;plan.reusedFrom=i+1;
+  // The plan owns this page. As in plan.lines, no prior snapshots survive.
+  parts[index]=next;plan.lines[row]=text;plan.source=source;plan.reusedFrom=i+1;
   if(text.length!==before.length){
    plan.characters+=text.length-before.length;
    $('count').textContent=plan.characters+' 字';
   }
   heights=known;
-  followInput('body',node);countPages();
+  if(follow){followInput('body',node);countPages()}
   return true;
  }
  return false;

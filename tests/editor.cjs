@@ -74,6 +74,22 @@ const {execFileSync}=require('node:child_process');
     edit(at,at+1,'甲');
    }finally{textMarks.html=originalHTML}
    check(calls===1&&oldNode.isConnected&&oldNode.data[4]==='甲','one isolated paragraph expected');
+   // A second edit to the same fully visible block needs no post-write
+   // caret range. Scrolling it off screen must bring back exact tracking.
+   const deskView=$('desk'),visible=oldNode.parentElement;
+   deskView.scrollTop+=visible.getBoundingClientRect().top-deskView.getBoundingClientRect().top-90;
+   check(!needsCaretFollow(visible),'expected the whole paragraph inside the viewport');
+   let caretReads=0;
+   const rect=Range.prototype.getBoundingClientRect;
+   try{
+    Range.prototype.getBoundingClientRect=function(){caretReads++;return rect.call(this)};
+    edit(at,at+1,'现');
+    check(!caretReads,'forced caret layout for visible line');
+    deskView.scrollTop=0;
+    check(needsCaretFollow(visible),'offscreen line needs scrolling');
+    edit(at,at+1,'甲');
+    check(caretReads===1&&deskView.scrollTop>0,'failed to restore caret tracking');
+   }finally{Range.prototype.getBoundingClientRect=rect}
    for(let i=0;i<15;i++)edit(at,at+1,String.fromCharCode(0x5400+i));
    const [hot,cold]=bodyPlan.recent.keys();
    edit(at,at+1,'甲');
