@@ -60,6 +60,7 @@ const projectPreview=(()=>{
   const anchor=' data-block="'+b.previewIndex+'" data-shift="'+((offset||0)-(b.offset||0))+'"';
   const tag=b.field==='body'&&offset!=null?' data-offset="'+offset+'"':'';
   let adjust=b.underline?';text-decoration:underline':b.tracking?';letter-spacing:'+b.tracking/20+'pt':b.reportSpacing?(originalFace?';letter-spacing:-.025em':";font-feature-settings:'palt'"):'';
+  if(b.titleRule)adjust+=';border-bottom:1pt solid #4f81bd;padding-bottom:4pt;margin-bottom:5pt';
   if(b.gov){
    const face={'方正小标宋简体':'var(--face-fzSmall,"Letter Song")','黑体':'"黑体",SimHei,"Noto Sans CJK SC",sans-serif',
     '楷体_GB2312':'var(--face-kai,"Letter Fang")','仿宋_GB2312':'var(--face-fang,"Letter Fang")'}[b.font];

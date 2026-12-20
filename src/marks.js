@@ -310,6 +310,7 @@ const textMarks=(()=>{
      if(refs)refs.push([source,0,b.text.length,b.offset]);
      b.marks=clip(doc.marks[source],b.offset,b.offset+b.text.length);
     }
+    else if(doc.handover&&b.paths)b.marks=link(b.paths,cursor,b.fieldStart||0);
     else if(b.paths)b.marks=link(b.paths,{},b.text.indexOf('：')<0||b.field==='wfarea'?0:b.text.indexOf('：')+1);
     else if(doc.contract){
      const k=key.slice(2),party=/^([ab])(name|code|address|rep|phone|contact|bank|account)$/.exec(k);

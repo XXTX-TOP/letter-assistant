@@ -177,6 +177,11 @@ html.pdfCapture{height:auto!important;overflow:visible!important}
 .dailyPaste .hint:empty{display:none}
 .dailyDetails .dailyPaste[hidden],#dailyFields [hidden].check{display:none}
 #dailyFields details{margin:0}
+.handoverTrades{gap:0}
+.handoverTrades summary span{overflow-wrap:anywhere}
+.handoverTrades details[open]>.group{padding:2px 0 12px}
+#dailyFields [data-handover]{font-variant-numeric:tabular-nums}
+#dailyFields textarea[data-handover]{min-height:4em;height:auto;line-height:1.55}
 #dailyFields #dailyEnd{border-top:1px solid var(--line);padding-top:10px}
 #dailyFields #dailyText{height:150px}
 @media(max-width:430px){

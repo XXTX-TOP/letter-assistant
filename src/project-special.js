@@ -134,6 +134,7 @@ function makeProjectSections({form,visible,input,changedDoc,choose,getDocument,k
   if(isJob())d.job=job;
   if(workForms.records.has(kind())){d.sheet=sheetFields.get();d.title=kind()}
   if(kind()===projectContract.kind){d.contract=contractFields.get();d.title=projectContract.title(d.contract)}
+  if(kind()===dailyReport.handover.kind){d.handover=dailyFields.get();d.title=dailyReport.handover.title(d.handover)}
   if(kind()===dailyReport.kind){d.daily=dailyFields.get();d.title=dailyReport.title(d.daily)}
   if(kind()===projectRequest.kind)d.request=getRequest();
  }
@@ -164,7 +165,7 @@ function makeProjectSections({form,visible,input,changedDoc,choose,getDocument,k
  function sync(d){
   visible('sheetFields',!!d.sheet);
   visible('contractFields',!!d.contract);visible('parseDraft',!d.contract&&!d.sheet);visible('profiles',!d.contract&&!d.sheet);
-  visible('dailyFields',!!d.daily);visible('generalFields',!d.daily&&!d.contract&&!d.sheet);
+  visible('dailyFields',!!(d.daily||d.handover));visible('generalFields',!d.daily&&!d.handover&&!d.contract&&!d.sheet);
   const rect=!!d.rect,work=!!d.job,request=!!d.request;
   for(const id of ['requestFields','requestMain','requestCenterField'])visible(id,request);
   visible('layoutFields',!request);
@@ -221,7 +222,7 @@ function makeProjectSections({form,visible,input,changedDoc,choose,getDocument,k
  function update(d){
   if(d.sheet)return sheetFields.update(d);
   if(d.contract)return contractFields.update(d);
-  if(d.daily)return dailyFields.update(d);
+  if(d.daily||d.handover)return dailyFields.update(d);
   if(d.request){
    const q=d.request,custom=!!d.number.trim();
    $('requestNumber').textContent=projectRequest.number(d);

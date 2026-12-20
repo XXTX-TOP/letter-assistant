@@ -7,7 +7,7 @@ const governmentFormat=(()=>{
  const twips=mm=>Math.round(mm*1440/25.4);
  const label='党政公文 · 信创';
  const supported=['plain','red','report'];
- const available=d=>supported.includes(d.layout)&&!d.sheet&&!d.rect&&!d.job&&!d.request&&!d.daily&&!d.contract;
+ const available=d=>supported.includes(d.layout)&&!d.sheet&&!d.rect&&!d.job&&!d.request&&!d.daily&&!d.handover&&!d.contract;
  const defaults=()=>({classification:'公开',urgency:'普通',signer:'',reserve:false});
  const names={title:'标题',number:'发文字号',classification:'密级',urgency:'紧急程度',signer:'签发人',issuer:'发文机关',date:'成文日期'};
  const keys=Object.keys(defaults());

@@ -201,7 +201,85 @@ const letterFormBindings=(()=>{
   d.issuer||=token('发文单位');
   return project.model(d);
  }
+ // Handover reports use a different rounding rule and two denominators.
+ // The fixed Word form shares the desktop paragraphs and calculations.
+ const handover=(()=>{
+  const h=daily.handover,shape=h.fresh(),title={project:names.project,month:names.month,day:names.day,
+   homeRate:'整户销项率',focus:'当前工作重点',review:'复查说明',follow:'协调安排',indoor:'户内专项整改重点',rush:'加急跟进',
+   transfer:'资料移交情况',actions:'工作重点',planNote:'跟进要求'};
+  const pairs=new Map(),outputs=new Map(),numbers=new Map(),positions=new Map();
+  const detailGroup=()=>null,identities=new Map();
+  for(const k of ['month','day',...h.numeric]){
+   title[k]=names[k];numbers.set(title[k],k);
+  }
+  for(const k of ['open','partial','rate','urgentOpen','urgentPartial','urgentRate','urgentHomeRate'])title[k]=names[k];
+  for(const k of ['month','day','open'])positions.set(title[k],2);
+  function pair(a,b,c,r,groups=[]){
+   const inputs=[a,b],out=[c,r];
+   for(const k of groups){
+    const label=h.profiles[k][0];
+    shape[k].forEach((_,i)=>{
+     const path=k+'.'+i+'.';
+     title[path+'name']=label+(i+1);title[path+'count']=label+(i+1)+'未销项';
+     numbers.set(title[path+'count'],'count');
+     inputs.push(path+'name',path+'count');
+    });
+    title[k+'.total']=label+'合计';title[k+'.share']=label+'占比';out.push(k+'.total',k+'.share');
+   }
+   const spec={total:title[a],inputs,out,keys:[...inputs,...out].map(k=>title[k])};
+   for(const k of inputs)pairs.set(title[k],spec);
+   for(const k of out)outputs.set(title[k],spec);
+  }
+  pair('total','closed','open','rate',['companies','buildings']);
+  pair('homes','full','partial','homeRate');
+  pair('urgentTotal','urgentClosed','urgentOpen','urgentRate',['priority']);
+  pair('urgentHomes','urgentFull','urgentPartial','urgentHomeRate');
+  shape.systems.forEach((r,i)=>{
+   const path='systems.'+i+'.';
+   if(r.basis){
+    title[path+'count']=r.name+r.basis+'数量';
+    numbers.set(title[path+'count'],'count');
+   }
+   title[path+'detail']=r.name+'情况';title[path+'next']=r.name+'安排';
+  });
+  function model(d,initial){
+   for(const k of ['month','day'])if(d.handover[k])initial?.set(title[k],d.handover[k]);
+   return project.model(d,false,k=>token(title[k]));
+  }
+  function number(key,raw){
+   const k=numbers.get(key),v=daily.digits(raw.trim());
+   if(!v||!k)return v;
+   return daily.valid(k,v)&&(k!=='month'||+v>=1&&+v<=12)&&(k!=='day'||+v>=1&&+v<=31)?v:null;
+  }
+  function evaluate(keys,read){
+   const q=h.fresh();
+   for(const k of keys){
+    const name=title[k],v=number(name,read(name));
+    if(v===null)return {invalid:'请核对「'+name+'」，数量限填非负整数。'};
+    const [group,i,part]=k.split('.');
+    if(part)q[group][i][part]=v;
+    else q[group]=v;
+   }
+   return h.calculate(q);
+  }
+  function calculations(key,read){
+   const spec=pairs.get(key),a=evaluate(spec.inputs,read);
+   if(a.invalid)return a;
+   const updates=new Map();
+   for(const k of spec.out){
+    const [group,part]=k.split('.');updates.set(title[k],part?a[group][part]:a[k]);
+   }
+   return {updates,note:a.notes[0]||''};
+  }
+  function reviewDaily(read){
+   const keys=Object.keys(title).filter(k=>numbers.has(title[k])||pairs.has(title[k])||k.endsWith('.detail'));
+   const a=evaluate(keys,read);return a.invalid?[a.invalid]:a.notes;
+  }
+  const sections=['homes','added','waiting','urgentHomes','systems.0.detail','transfer','actions'].map((k,i)=>[title[k],h.headings[i]]);
+  return {kind:h.kind,positions,model,outputs,numbers,pairs,identities,sections,detailGroup,numeric:number,calculations,reviewDaily};
+ })();
  function builtIn(d,initial){
+  if(d.handover)return handover.model(d,initial);
   if(d.daily)return dailyModel(d);
   if(d.request)return requestModel(d);
   if(project.team.is(d.kind))return teamModel(d);
@@ -211,5 +289,5 @@ const letterFormBindings=(()=>{
  const sections=[[names.project,'项目与日期'],[names.homes,'总体整改进度'],[names.soldTotal,'已售与未售房源'],
   [work[0][0],'单位及工种'],[names.added,'今日整改及复查'],[names.unassigned,'未销项分布'],[names.urgentHomes,'加急整改'],
   [urgent[0][0],'加急户明细'],[trades[0][0],'分专业整改'],[slots.dailyFirm0[0],'需地产协调'],[names.plan,'下一步安排']];
- return {builtIn,dailyModel,detailGroup,dailyKind:daily.kind,calculations,reviewDaily,numeric,outputs,numbers,pairs,sections,identities};
+ return {builtIn,handover,dailyModel,detailGroup,dailyKind:daily.kind,calculations,reviewDaily,numeric,outputs,numbers,pairs,sections,identities};
 })();

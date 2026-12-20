@@ -63,7 +63,7 @@ const workspace=(()=>{
   ['常用文书',[['工作联系函','mailIcon'],['会议纪要','pasteIcon'],['会议通知','dateIcon'],['约谈记录表','peopleIcon'],['项目请示','pen'],['项目合同','doc']]],
   ['员工考核',[['考核单','pasteIcon'],['警告通知书','doc']]],
   ['通知与提示',[['对外通知','newsIcon'],['公告','soundIcon'],['温馨提示','infoIcon'],['业主通知与提示','peopleIcon'],['整改通知书','doc']]],
-  ['工程与报事',[['人员分工','peopleIcon'],['工作日报','pasteIcon'],['户内整改日报','dateIcon'],['工程维改工作报告','repairIcon'],['工程管理表单','grid'],['工作报事单','pasteIcon'],['突发事件','boltIcon']]],
+  ['工程与报事',[['人员分工','peopleIcon'],['工作日报','pasteIcon'],['户内整改日报','dateIcon'],['承接查验汇报','pasteIcon'],['工程维改工作报告','repairIcon'],['工程管理表单','grid'],['工作报事单','pasteIcon'],['突发事件','boltIcon']]],
   ['电梯安全管理',[['每周电梯安全排查报告','pasteIcon'],['每月安全调度会议纪要','dateIcon'],['电梯月度维保安排表','dateIcon']]]
  ];
  function arrange(){

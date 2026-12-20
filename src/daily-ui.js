@@ -2,6 +2,7 @@
 // comes from the template. User values, including imported firm names, use .value.
 function makeDailyFields({input,changedDoc,choose,getDocument}){
  const api=dailyReport,root=$('dailyFields');
+ const handover=makeHandoverFields({root,changedDoc,choose,getDocument});
  let q=null;
  const button=(id,s,cls='link')=>`<button id="${id}" class="${cls}" type="button">${s}</button>`;
  const outputs=[...api.balances,...api.ratios];
@@ -425,7 +426,7 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
  }
  function write(d,settings){
   q=d.daily||null;
-  root.replaceChildren();
+  root.replaceChildren();root.oninput=null;handover.write(d.handover);
   if(!q)return;
   const notes=['填总数和已销项数，自动计算未销项、销项率和未整户销项。','','每条未销项问题只计入一种当前状态。','加急销项按条算，销户按整户算。只填已复查通过并正式销项的数据，加急不与总体相加。','',''];
   root.innerHTML=`<div class="dailyIdentity">${field('project','项目名称')}${field('month','汇报月','月')}${field('day','汇报日','日')}</div>
@@ -540,5 +541,211 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
    return filing.copyMessage(api.plain(d.daily),d,$('dailyText'),'已复制日报正文，未发送。');
   }catch(e){notify(e.message)}
  }
- return {get:()=>q,write,update};
+ return {get:()=>q||handover.get(),write,update:d=>d.handover?handover.update(d.handover):update(d)};
+}
+
+// Reuse the editor's composition handling, preview, save and copy paths.
+// All values (including names read from Word) go to .value or .textContent.
+function makeHandoverFields({root,changedDoc,choose,getDocument}){
+ const api=dailyReport.handover;
+ let q,results,groups,rows,warning,copyBox;
+ const el=(parent,tag,cls='',s='')=>{
+  const node=document.createElement(tag);if(cls)node.className=cls;
+  if(s)node.textContent=s;parent.append(node);return node;
+ };
+ function button(parent,title,run,label){
+  const b=el(parent,'button','link',title);b.type='button';b.onclick=run;
+  if(label)b.setAttribute('aria-label',label);
+  return b;
+ }
+ function field(parent,label,key,target,{row=q,path='',unit='',hint='',options,lines=0}={}){
+  const wrap=el(parent,'label','field');
+  el(wrap,'span','',label);
+  const box=unit?el(wrap,'span','dailyValue'):wrap;
+  const input=el(box,options?'select':lines?'textarea':'input');
+  const numeric=!!unit;
+  if(options)for(const option of options)input.add(new Option(option||'不加前缀',option));
+  else{
+   input.maxLength=numeric?(key==='year'?4:dailyReport.limits[key]||8):lines?5000:key==='project'?48:80;
+   if(lines)input.rows=lines;
+   if(numeric){input.inputMode='numeric';el(box,'small','',unit)}
+   if(key==='project')input.setAttribute('list','siteNames');
+   input.placeholder=hint||(numeric?'—':'');
+  }
+  input.dataset.handover=key;input.value=row[key];
+  if(!numeric&&!options)input.dataset.richPath='handover.'+path+key;
+  const commit=()=>{
+   if(!root.contains(input))return;
+   let v=input.value;
+   if(numeric){
+    v=dailyReport.digits(v.trim());
+    if(!dailyReport.valid(key,v)||key==='year'&&v.length>4){
+     input.value=row[key];return notify('请填非负整数，未核实可留空。');
+    }
+    input.value=v;
+   }
+   if(v===row[key])return;
+   row[key]=v;copyBox.hidden=true;changedDoc(target);
+  };
+  if(options)input.onchange=commit;else previewSync.field(input,commit);
+  input.onfocus=()=>followInput(target);
+  return input;
+ }
+ function output(parent,key,label){
+  const box=el(parent,'div','field');
+  const caption=el(box,'span','',label);caption.id='handover-'+key;
+  const result=el(box,'output','dailyResult');result.setAttribute('aria-labelledby',caption.id);
+  result.dataset.result=key;results[key]=result;
+ }
+ function list(parent,key,i){
+  const target='handover'+i,[label]=api.profiles[key];
+  const box=el(parent,'div','group'),header=el(box,'div','labelrow');
+  el(header,'b','',label+'未销项');
+  const add=button(header,'＋ 添加',()=>{
+   q[key].push(api.entry());draw();
+   slots.lastElementChild.querySelector('input').focus();
+   changedDoc(target);
+  },'添加'+label);
+  const slots=el(box,'div','dailyIssues');
+  const summary=el(box,'output','hint');summary.setAttribute('aria-live','polite');groups[key]=summary;
+  function draw(){
+   slots.replaceChildren();add.disabled=q[key].length>=api.cap;
+   q[key].forEach((row,j)=>{
+    const line=el(slots,'div','dailyIssue'),path=key+'.'+j+'.';
+    field(line,label+' '+(j+1),'name',target,{row,path,hint:key==='buildings'?'如 2 栋':'单位简称'});
+    field(line,'未销项','count',target,{row,path,unit:'条'});
+    button(line,'×',()=>{
+     formatUI.reindex('handover.'+key,j);q[key].splice(j,1);draw();changedDoc(target);
+    },'删除'+label+' '+(j+1));
+   });
+  }
+  draw();
+ }
+ function professions(parent){
+  const holder=el(parent,'div','group handoverTrades');
+  const add=button(parent,'＋ 增加专业或专项',()=>{
+   q.systems.push(api.system());redraw(q.systems.length-1);changedDoc('handover4');
+  });
+  function redraw(open=-1){
+   holder.replaceChildren();rows=[];add.disabled=q.systems.length>=api.cap;
+   q.systems.forEach((row,i)=>{
+    const card=el(holder,'details'),title=el(card,'summary');
+    const caption=el(title,'span','',row.name||'待填专业');rows.push(caption);
+    const box=el(card,'div','group'),grid=el(box,'div','dailyGrid two');
+    const cfg={row,path:'systems.'+i+'.'},target='handoverSystem'+i;
+    const name=field(grid,'专业或专项','name',target,{...cfg,hint:'如 暖通系统'});
+    field(grid,'统计口径','basis',target,{...cfg,options:['重点','登记','']});
+    field(grid,'选取或登记数量','count',target,{...cfg,unit:'条'});
+    field(grid,'进展段标题','lead',target,{...cfg,options:api.leads});
+    const check=el(box,'label','check'),bold=el(check,'input');bold.type='checkbox';bold.checked=row.bold;
+    el(check,'span','','整段加粗现场问题');bold.onchange=()=>{row.bold=bold.checked;changedDoc(target)};
+    field(box,'现场问题','detail',target,{...cfg,lines:3,hint:'写明位置、现象和影响。未知数量可留空。'});
+    field(box,'进展与安排','next',target,{...cfg,lines:3,hint:row.name==='电梯系统'?'可另起一段写电梯五方通话专项和下一步。':'可分段写已处理情况、待复验点位、责任方和节点。'});
+    const tools=el(box,'div','dailyActions');
+    const move=offset=>{
+     const to=i+offset;if(to<0||to>=q.systems.length)return;
+     formatUI.reindex('handover.systems',Math.max(i,to),0,0,true);
+     q.systems.splice(to,0,...q.systems.splice(i,1));redraw(to);changedDoc('handover4');
+    };
+    button(tools,'上移',()=>move(-1)).disabled=!i;
+    button(tools,'下移',()=>move(1)).disabled=i===q.systems.length-1;
+    button(tools,'移除',()=>{
+     if(api.active(row)&&!confirm('移除此项及已填写的进展？'))return;
+     formatUI.reindex('handover.systems',i);q.systems.splice(i,1);redraw();changedDoc('handover4');
+    });
+    if(open===i){card.open=true;name.focus()}
+   });
+  }
+  redraw();
+ }
+ function update(data){
+  const a=api.calculate(data);
+  for(const [key,node] of Object.entries(results))node.textContent=a[key]||'待计算';
+  for(const [k,node] of Object.entries(groups)){
+   const g=a[k],scope=k==='priority'?'加急':'户内';
+   node.textContent=!g.rows.length?'选填，未填不列出。':(g.total?'合计 '+g.total+' 条':'待补齐或核对明细')+
+    ' · '+scope+'未销项 '+(g.base||'待核')+' · 占比 '+(g.share||'待计算');
+  }
+  data.systems.forEach((r,i)=>{
+   const label=(i+1)+'. '+(r.name.trim()||'待填专业')+(api.active(r)?' · '+(r.count?r.basis+r.count+' 条':'已填'):'');
+   if(rows[i].textContent!==label)rows[i].textContent=label;
+  });
+  const msg=a.notes.join('\n');
+  if(warning.textContent!==msg)warning.textContent=msg;
+  warning.hidden=!msg;
+ }
+ function copy(){
+  try{
+   const {d}=projectDocs.prepare(getDocument());
+   if(documentCheck.inspect(d,null,true))return filing.copyMessage(api.plain(d.handover),d,copyBox,'已复制查验汇报，未发送。');
+  }catch(e){notify(e.message)}
+ }
+ function write(data){
+  q=data;results={};groups={};rows=[];warning=copyBox=null;
+  if(!q)return;
+  field(root,'项目名称（含期数）','project','handoverTitle',{hint:'填写项目全称'});
+  const date=el(root,'div','dailyGrid');
+  const fields=['year','month','day'].map((key,i)=>field(date,['年份（归档用）','汇报月','汇报日'][i],key,'handoverTitle',{unit:'年月日'[i]}));
+  const bar=el(root,'div','dailyActions');
+  button(bar,'填入今天',()=>{
+   Object.assign(q,api.dateFields(letterTools.today()));
+   for(const input of fields)input.value=q[input.dataset.handover];
+   changedDoc('handoverTitle');
+  });
+  button(bar,'沿用至次日',()=>{
+   if(!letterTools.dateOK(api.isoDate(q))){notify('请先核对上次汇报的年、月、日。');fields[0].focus();return}
+   try{
+    const d=projectDocs.normalize(getDocument()),next=projectDocs.blank(d.kind);next.handover=api.nextDay(d.handover);
+    if(!confirm('另起“'+api.title(next.handover)+'”？仅保留项目、累计数、单位、楼栋和专业名称。当日数据、各组数量、进展与计划将清空，请先保存原稿。'))return;
+    next.embed=d.embed;next.pageStyle=d.pageStyle;if(d.typography)next.typography=d.typography;
+    if(choose(d.kind,next,true))root.querySelector('[data-handover="added"]').focus();
+   }catch(e){notify(e.message)}
+  });
+  button(bar,'复制汇报',copy);
+  el(root,'div','hint','每次填写累计数和当日复查数。未核实的数字留空，已核实为零才填 0。');
+  warning=el(root,'div','hint');warning.id='dailyReview';warning.setAttribute('role','status');warning.hidden=true;
+  const jump=el(root,'nav','dailyActions dailyJump');jump.setAttribute('aria-label','查验汇报快速定位');
+  const sections=api.headings.map((name,i)=>{
+   const section=el(root,'section','group'),heading=el(section,'h3','',name);
+   button(jump,['户内','复查','分布','加急','公区','移交','计划'][i],()=>{
+    heading.scrollIntoView({block:'start'});heading.tabIndex=-1;heading.focus({preventScroll:true});
+   });
+   return section;
+  });
+  const prose=(i,k,label,hint,lines=2)=>field(sections[i],label,k,'handover'+i,{lines,hint});
+  const checks=(i,keys)=>{
+   const grid=el(sections[i],'div','dailyGrid two');
+   for(const [key,label,unit] of keys){
+    if(!unit)output(grid,key,label+'（自动）');
+    else field(grid,label,key,'handover'+i,{unit});
+   }
+  };
+  function balances(i,prefix=''){
+   const k=name=>prefix?prefix+name[0].toUpperCase()+name.slice(1):name;
+   checks(i,[[k('homes'),'涉及户数','户'],[k('full'),'已整户销项','户'],[k('partial'),'未整户销项'],[k('homeRate'),'整户销项率'],
+    [k('total'),'累计问题','条'],[k('closed'),'累计销项','条'],[k('open'),'尚未销项'],[k('rate'),'问题销项率']]);
+  }
+  balances(0);
+  prose(0,'focus','当前工作重点','例如已售房源的交付影响、未售房源的查验安排');
+  checks(1,[['added','新增问题','条'],['returnedFirms','返单单位','家'],['returned','收到返单','条'],['checked','现场复查','条'],['passed','通过并销项','条'],['failed','退回整改','条']]);
+  prose(1,'review','复查说明','返单凭证、未通过原因和跟进情况');
+  field(sections[2],'已返单待复查','waiting','handover2',{unit:'条'});
+  list(sections[2],'companies',2);list(sections[2],'buildings',2);
+  prose(2,'follow','协调安排','填写需协调的资源和时间节点');
+  prose(2,'indoor','户内专项整改重点','按问题类别写明涉及范围、处理方式和下一步');
+  el(sections[3],'div','hint','加急是户内总账的子集，按加急未销项计算单位占比。');
+  balances(3,'urgent');
+  checks(3,[['urgentToday','今日加急销项','条'],['affected','仍影响收房等','户']]);list(sections[3],'priority',3);
+  prose(3,'rush','加急跟进','填写优先事项、责任单位和材料到场安排');
+  el(sections[4],'div','hint','本节另起一页。展开专业填写，可上下调整顺序。填写后仅列有内容的专业，登记量与户内未销项分开。');
+  prose(4,'intro','统计说明','写明数据范围及复核口径',3);professions(sections[4]);
+  prose(5,'transfer','移交情况','已移交、缺项、待核资料及补交节点',4);
+  prose(6,'actions','工作重点','安排责任、复查和协调事项',4);
+  checks(6,[['plan','计划跟进整改','条'],['planCheck','计划现场复查','条']]);
+  prose(6,'planNote','跟进要求','填写签字返单、原点位复查及业主反馈要求',3);
+  button(root,'复制汇报全文',copy);copyBox=el(root,'textarea');copyBox.hidden=true;copyBox.readOnly=true;
+  copyBox.setAttribute('aria-label','查验汇报全文');
+  update(q);
+ }
+ return {write,update,get:()=>q};
 }

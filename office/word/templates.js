@@ -34,7 +34,7 @@ globalThis.letterWordTemplates=(()=>{
     d.body||='{{现场情况}}';
     if(r.mode==='fields'){r.actions||='{{整改要求}}';r.due||='{{整改时限}}';r.review||='{{复查安排}}'}
    }
-  }else if(d.sheet||d.daily||d.contract||d.request||d.job||p.team.is(d.kind)){
+  }else if(d.sheet||d.daily||d.handover||d.contract||d.request||d.job||p.team.is(d.kind)){
    // The specialised print models already know the actual paper form,
    // merged cells, number of lines and where signatures must remain blank.
    if(!original&&p.catalog.pins.includes(d.kind))return letterFormBindings.builtIn(d,initial);
@@ -115,7 +115,7 @@ globalThis.letterWordTemplates=(()=>{
      const ctrl=text(doc,'sdt'),props=text(doc,'sdtPr'),area=text(doc,'sdtContent'),mode=text(doc,'richText');
      while(ids.has(String(id)))id++;
      props.append(text(doc,'alias',name),text(doc,'tag','la1-'+salt+'-'+hit[1]+(kind?'~'+kind.slice(0,32):'')),text(doc,'id',id++),mode);
-     const value=initial?.get(name)||(kind===letterFormBindings.dailyKind?'____':'〔'+name+'〕');
+     const value=initial?.get(name)||(kind===letterFormBindings.dailyKind||kind===letterFormBindings.handover.kind?'____':'〔'+name+'〕');
      area.appendChild(copy(value));ctrl.append(props,area);fragment.appendChild(ctrl);
      count++;offset=hit.index+hit[0].length;
     }

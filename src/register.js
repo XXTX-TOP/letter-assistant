@@ -21,7 +21,7 @@ const dispatchRules=(()=>{
   return day(stamp)?stamp:'';
  }
  function explicitProject(d){
-  return clip(d.daily?.project||d.job?.project||d.sheet?.project||d.request?.project||d.contract?.project,100);
+  return clip(d.daily?.project||d.handover?.project||d.job?.project||d.sheet?.project||d.request?.project||d.contract?.project,100);
  }
  function extract(d={},m={},name=''){
   const q=d.sheet||{},r=d.rect||{};
@@ -33,7 +33,9 @@ const dispatchRules=(()=>{
   const num=clip(m.no||d.number||q.number||r.serial||d.request?.serial,140);
   const interview=d.kind==='约谈记录表';
   const assessment=d.kind==='考核单'||d.kind==='警告通知书';
-  const date=interview||assessment?q.day:d.showDate===false?'':d.date;
+  const report=d.handover;
+  const date=report&&report.year&&report.month&&report.day?[report.year,String(report.month).padStart(2,'0'),String(report.day).padStart(2,'0')].join('-'):
+   interview||assessment?q.day:d.showDate===false?'':d.date;
   return {kind:clip(d.kind||m.publicKind||m.sheetKind||(d.org?'工作联系函':'Word 原稿'),100),
    title,number:num.includes('_')?'':num,project,room,issuer:interview?clip(q.organizer):issuer,recipient:clip(assessment?q.employee:interview?q.target:d.to||q.salutation),
    date:day(date)?date:'',due:dateHint(interview?q.feedbackBy:r.due),requirement:clip(interview?q.feedback:r.actions||r.caseName||d.reason,600),limit:clip(interview?q.feedbackBy:r.due)};

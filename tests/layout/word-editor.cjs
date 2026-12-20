@@ -238,6 +238,10 @@ async function run(){
      if(!result.canInsert||!result.file.size||result.font)throw Error('invalid template size or font');
      if(!result.count)withoutControls.push(item.name);
      if(item.name==='户内整改日报')mock.daily=result.names;
+     if(item.name==='承接查验及整改进度汇报'){
+      if(result.count!==90||result.names.length!==87)throw Error('handover controls');
+      mock.handover=result.names;
+     }
      if(['考核单','警告通知书'].includes(item.name)&&(result.names.length*2!==result.count||
        result.names.some(name=>/审批|签名|签字|签章/.test(name))))throw Error('paper copies were not safely linked');
      if(item.name==='工作报事单'&&!['报事事项','现场联系人','重点检查'].every(t=>result.names.includes(t)))throw Error('job form');
@@ -266,6 +270,26 @@ async function run(){
    await page.waitForFunction(mode=>document.querySelector('#documentKind').textContent==='户内整改日报'&&
     document.querySelectorAll('#fields textarea').length===mock[mode].length,mode);
   };
+  await page.evaluate(()=>{
+   const kind='承接查验及整改进度汇报',meta=letterWordTemplates.forms.handover;
+   mock.controls=mock.handover.flatMap((title,i)=>Array.from({length:meta.positions.get(title)||1},(_,n)=>({
+    id:i*2+n,tag:'la1-1234abcd-'+i+'~'+kind,title,text:'____',cannotEdit:false,
+    insertText(s){mock.writes++;this.text=s}
+   })));
+   mock.reportValue=t=>mock.controls.find(c=>c.title===t).text;
+   letterWordPane.open('edit');
+  });
+  await page.waitForFunction(()=>document.querySelector('#documentKind').textContent==='承接查验及整改进度汇报');
+  await set({'汇报月份':'2','汇报日期':'18','累计问题':'26','累计正式销项':'6','施工单位1':'甲组','施工单位1未销项':'7'});
+  await assertReport({'尚未销项':'20','整体销项率':'23.1%','施工单位占比':'35.0%'});
+  assert.deepEqual(await page.evaluate(()=>['汇报月份','汇报日期','尚未销项'].map(t=>mock.controls.filter(c=>c.title===t).map(c=>c.text))),
+   [['2','2'],['18','18'],['20','20']]);
+  await page.evaluate(()=>{mock.controls.filter(c=>c.title==='尚未销项')[1].text='已手改'});
+  await field('累计正式销项').fill('7');
+  await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('已改变'));
+  await assertReport({'累计正式销项':'6','尚未销项':'20'});
+  await page.click('#reloadFields');await page.click('#reloadFields');
+  await page.waitForFunction(()=>!letterWordPane.syncState().pending&&!letterWordPane.syncState().unsent&&document.querySelector('#fields .conflict'));
   await page.evaluate(()=>{mock.inserted=false;letterWordPane.open('new:户内整改日报')});
   await page.waitForSelector('#dailyRows:visible');
   await page.waitForFunction(()=>!document.querySelector('#insert').disabled);

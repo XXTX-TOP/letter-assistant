@@ -41,6 +41,16 @@ for i in range(int(sys.argv[2])):
         size = xml.find('.//'+w+'pgSz')
         original = data.get('request', {}).get('paper') == 'original'
         assert (size.get(w+'w'), size.get(w+'h')) == (('10320', '12940') if original else ('16838','11906') if data['kind']=='工程进度记录表' else ('11906', '16838'))
+        if 'handover' in data:
+            paras = list(xml.iter(w+'p'))
+            heads = [p for p in paras if p.find(w+'pPr/'+w+'pStyle[@'+w+'val="Heading1"]') is not None]
+            assert len(heads) == 7 and all(h.find(w+'pPr/'+w+'keepNext') is not None for h in heads)
+            assert [p for p in paras if p.find(w+'pPr/'+w+'pageBreakBefore') is not None] == [heads[4]]
+            assert paras[0].find('.//'+w+'pBdr/'+w+'bottom').get(w+'color') == '4F81BD'
+            assert all(p.find(w+'pPr/'+w+'spacing').get(w+'lineRule') == 'auto' for p in paras)
+            assert 'word/header1.xml' not in members and 'word/footer1.xml' not in members
+            margins = xml.find('.//'+w+'pgMar')
+            assert [margins.get(w+k) for k in ('top', 'bottom', 'left', 'right')] == ['1247', '1247', '1417', '1417']
         if 'daily' in data:
             paras = list(xml.iter(w+'p'))
             heads = [p for p in paras if p.find(w+'pPr/'+w+'pStyle[@'+w+'val="Heading1"]') is not None]

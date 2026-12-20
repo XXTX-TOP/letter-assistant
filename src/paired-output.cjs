@@ -114,7 +114,7 @@ function inspect(entries,m,draft){
   const files=new Map(entries),xml=files.get('word/document.xml');
   requireValue(files.size===entries.length&&xml&&xml.endsWith('</w:document>')&&files.has('_rels/.rels'),'Word 部件');
   if(m.project&&!m.record&&require('./project.js').noticeBrand(m.kind))inspectNotice(files,m,draft);
-  if(m.project&&!m.assessment&&m.kind!=='户内整改日报')return;
+  if(m.project&&!m.assessment&&m.kind!=='户内整改日报'&&m.kind!==require('./daily.js').handover.kind)return;
   const paragraphs=xml.matchAll(/<w:p>([\s\S]*?)<\/w:p>/g);
   function expect(value,field,pictures=0){
     const next=paragraphs.next();
