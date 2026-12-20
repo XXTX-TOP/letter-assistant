@@ -22,7 +22,8 @@ dist.mkdir(parents=True,exist_ok=True)
 parts = ('header.html','layout.js','font-library.js','marks.js','letter.js','rectification.js','maintenance.js','request.js','daily.js','contract-text.js','contract.js','contract-print.js','resident.js','interview.js','assessment.js','forms.js','forms-layout.js','catalog.js','project.js','project-docx.js','preview.js','project-preview.js','font-subset.js','docx.js','song-face.js','font-sfnt.js','font-identity.js','font-sources.js','personal-fonts.js','song.js','font-availability.js','word-size.js','export-client.js',
          'vendor/inflate.js','word-archive.js','word-provenance.js','word-sections.js','word-difference.js','word-audit.js','word-audit-view.js','word-style.js','word-font-report.js','word-font-ui.js','word-forms.js','word-source.js','word-letter.js',
          'word-review.js','word-view.js','preview-selection.js','marks-ui.js','workspace.js','draft-shelf.js','preflight.js','register.js','version-diff.js','filing.js','photo-drafts.js','archive-pack.js','save-client.js','font-roles.js','font-docx-proof.js','font-proof.js','editor.js','word-replacement.js','word-template.js','template-preset.js','issue-drafts.js','issue-editor.js','template-preset-ui.js','word-library.js','word-template-ui.js','word-editor.js','daily-ledger.js','daily-ledger-ui.js','daily-ui.js','contract-ui.js','forms-ui.js','notice-editor.js','notice-brand.js','team-editor.js','project-special.js','project-editor.js','layout-check.js','layout-snapshot.js','layout-proof-ui.js','backup-ui.js','guide.js','register-ui.js','finish-writes.js')
-parts = parts[:1] + ('government.js','ofd.js','ofd-layout.js') + parts[1:]
+parts = parts[:1] + ('government.js','ofd.js','ofd-layout.js','vendor/inflate.js') + tuple(
+    p for p in parts[1:] if p != 'vendor/inflate.js')
 if native:
     parts += ('peer-state.js','peer-media.js','peer.js','mac-vault.js','mac-workspace.js')
 def part(name):
@@ -67,15 +68,17 @@ art=json.loads((src/'assets/brand-vectors.json').read_text(encoding='utf-8'))
 assert set(art)=={'color','gold','seal','paper'} and all('<script' not in svg.lower() and '</script' not in svg.lower() for svg in art.values())
 html=html.replace('%%VECTOR_ART%%','\n'.join('<script type="image/svg+xml" id="art-'+k+'">'+v+'</script>' for k,v in art.items()))
 if not native:
-    # Isolate each unmodified public face. Reading a single font must not
-    # concatenate the entire multi-megabyte sheet or parse a CSS data URL.
+    # Use the same single-copy, precompressed OOXML members as desktop.
+    # Verify the decoded preview fonts against the approved sources at build.
+    import font_payload
+    font_keys=dict(zip(font_payload.ALLOWED,font_payload.keys()))
     opening = '<style id="officeBaseFonts">'
     assert html.count(opening) == 1
     prefix, sheet = html.split(opening)
     rules, suffix = sheet.split('</style>', 1)
     assert rules.count('@font-face') == 2 and all('%%'+key+'%%' in rules for key in ('FANG','SONG'))
-    blobs = ('<script type="text/plain" id="officeFontFang">%%FANG%%</script>'
-             '<script type="text/plain" id="officeFontSong">%%SONG%%</script>')
+    blobs = ('<script type="text/plain" data-payload="FDF1" id="officeFontFang">%%FANG%%</script>'
+             '<script type="text/plain" data-payload="FDF1" id="officeFontSong">%%SONG%%</script>')
     html = prefix + blobs + suffix
 for name,path in [('LIFTPAPER',src/'assets/lift-paper.png'),('CTANNUAL',src/'assets/contract-service.jpg'),('CTJOB',src/'assets/contract-job.jpg'),('CTWATER',src/'assets/contract-watermark.jpg'),
                   ('REQUESTMARK',src/'assets/request-brand.jpg'),('RECORDMARK',src/'assets/record-brand.png'),('RECORDKEY',src/'assets/record-key.png'),('LOGO',src/'logo.jpg'),('BRAND',root/'packaging/brand.png'),('SONG',root/'fonts/Song.ttf'),('FANG',root/'fonts/LetterFang.ttf')]:
@@ -86,6 +89,11 @@ for name,path in [('LIFTPAPER',src/'assets/lift-paper.png'),('CTANNUAL',src/'ass
         continue
     if native and name in ('SONG','FANG'):
         html=html.replace('data:font/ttf;base64,'+token, 'letterfont://local/'+path.stem)
+    elif name in ('SONG','FANG'):
+        key=font_keys[path.name]
+        member=font_payload.encode(path.name,key)
+        font_payload.verify_bytes(member,path.name,key)
+        html=html.replace(token,b64encode(member).decode('ascii'))
     else:
         html=html.replace(token,b64encode(path.read_bytes()).decode('ascii'))
 # The first style block belongs to the font loader. Native overrides must

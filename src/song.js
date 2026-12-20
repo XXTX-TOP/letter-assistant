@@ -45,9 +45,12 @@ $('songFile').onchange=async e=>{
 $('songPick').onclick=()=>$('songFile').click();
 
 const wordFaceKeys=['1E66E4F02C5743A5BFEC6071388A3391','AC0D6E3042BC4016BCBA39401825992E'];
-function fontResource(i,raw=false){
+function fontResource(i,raw=false,prime=false){
  const asset=$(i?'officeFontSong':'officeFontFang');
- if(asset)return asset.textContent;
+ if(asset){
+  if(raw&&asset.dataset.payload==='FDF1')return fontSources.decodeMember(i,from64(asset.textContent),prime);
+  return asset.textContent;
+ }
  // Native builds keep the original local protocol and obfuscated Word resource.
  const source=$('officeBaseFonts').textContent;
  const at=source.indexOf(i?'"Letter Song"':'"Letter Fang"');
@@ -76,7 +79,7 @@ const writeLetter=makeDocx(letterTools,{art:editorArt,projectWriter:writeProject
 // a CSS stylesheet and their existing resource handler without a JS copy.
 if ($('officeFontFang')) {
  ['Letter Fang','Letter Song'].forEach((family,i)=>{
-  const bytes=from64(fontResource(i));
-  document.fonts.add(new FontFace(family,bytes));
+  const value=fontResource(i,true,true);
+  document.fonts.add(new FontFace(family,typeof value==='string'?from64(value):value));
  });
 }

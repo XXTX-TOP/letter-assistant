@@ -14,6 +14,17 @@ const assert=require('node:assert/strict');
   await p.goto(pathToFileURL(process.argv[2]).href);
   await p.evaluate(async()=>{
    await songReady;await document.fonts.ready;
+   const member=from64(fontResource(0)),header=new DataView(member.buffer,member.byteOffset,32);
+   const identity=[8,header.getUint32(4,true),header.getUint32(8,true),await letterSfnt.fingerprint(member.subarray(32))];
+   const match=(key,id=identity)=>fontSources.matchedMember('Letter Fang',key,id);
+   const key='{1E66E4F0-2C57-43A5-BFEC-6071388A3391}',stock=await match(key);
+   if(!stock||stock.meta.missing('正文').count||!stock.meta.missing('\u{10ffff}').count||
+    await match(key.slice(1,-1))||await match(key.replace('1E66','FE66'))||
+    await match(key,identity.map((v,i)=>i===3?'0'.repeat(64):v)))throw Error('font binding or negative evidence');
+   member[member.length-7]^=1;
+   let rejected=false;
+   try{fontSources.decodeMember(0,member)}catch{rejected=true}
+   if(!rejected)throw Error('damaged compressed font');
    const d={...projectDocs.blank('公告'),layout:'red',title:'关于开展年度公共设施巡检及各项安全排查工作的公告',
     issuer:'示例办公室',dept:'',to:'各单位:',number:'示办[2026]1号',date:'2026-08-03',embed:false,
     body:'一、检查安排\n（一）工作范围\n1.检查记录\n（1）要求\n'+('现场巡检。请核对每一项内容。\n'.repeat(34)).trim()};

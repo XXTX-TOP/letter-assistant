@@ -115,6 +115,37 @@ const fontSources=(()=>{
   })().catch(error=>{bundled.delete(name);throw error}));
   return bundled.get(name);
  }
+ // The shipped compressed member and the preview must derive from the same
+ // bytes. Bind them once on load, never on the basis of ZIP CRC or name alone.
+ function decodeMember(i,container,prime=false){
+  const name=i?'Letter Song':'Letter Fang';
+  const header=new DataView(container.buffer,container.byteOffset,32);
+  const count=header.getUint32(4,true),crc=header.getUint32(8,true),packed=container.subarray(32);
+  const key=wordFaceKeys[i].match(/../g).reverse().map(h=>parseInt(h,16));
+  if(header.getUint32(0)!==0x46444631||!count||count>20000000||key.some((b,j)=>b!==container[16+j])||
+    (~documentCRC(packed)>>>0)!==header.getUint32(12,true))throw Error('随包字体数据不完整。');
+  const bytes=LetterInflate.inflateSync(packed,{out:new Uint8Array(count+1)});
+  if(bytes.length!==count||(~documentCRC(bytes)>>>0)!==crc)throw Error('随包字体解压校验失败。');
+  for(let k=0;k<32;k++)bytes[k]^=key[k%16];
+  if(prime&&!bundled.has(name)&&globalThis.crypto?.subtle){
+   const pending=Promise.all([letterSfnt.fingerprint(bytes),letterSfnt.fingerprint(packed)]).then(([hash,digest])=>{
+    if(hash!==pinned[name])throw Error('随包字体与已核验版本不一致。');
+    const meta=letterSfnt.parse(bytes,true);
+    if(!meta.match(name))throw Error('随包字体字名错误。');
+    return {name,hash,meta,known:false,origin:'open',binding:JSON.stringify([8,count,crc,digest])};
+   });
+   bundled.set(name,pending);
+   pending.catch(()=>bundled.delete(name));
+  }
+  return bytes;
+ }
+ async function matchedMember(name,key,identity){
+  const i=name==='Letter Song'?1:0;
+  if(!bundledName(name)||!bundled.has(name)||!/^\{[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\}$/i.test(key)||
+    key.replace(/[{}-]/g,'').toUpperCase()!==wordFaceKeys[i])return;
+  const item=await bundled.get(name);
+  if(item.binding&&item.binding===JSON.stringify(identity))return item;
+ }
  const strip=value=>value.trim().replace(/^["']|["']$/g,'');
  async function bound(css){
   if(!css||!document.fonts?.load||!/^(?:OriginalSong|Letter (?:Song|Fang)|LA_\w+)$/.test(css))return;
@@ -126,6 +157,6 @@ const fontSources=(()=>{
   }catch(_){}
  }
  return {register,confirmed,revoke,selected,base,begin,importedSong,songChanged,changed,bound,strip,status,fallback,
-  isBundled:(name,hash)=>bundledName(name)&&pinned[name]===hash,
+  decodeMember,matchedMember,isBundled:(name,hash)=>bundledName(name)&&pinned[name]===hash,
   get serial(){return serial},get token(){return manual},get current(){return binding(originalFace)}};
 })();

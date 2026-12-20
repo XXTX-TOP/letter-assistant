@@ -49,7 +49,12 @@ with ZipFile(root / 'unsigned.ofd') as archive:
         data = archive.read(name)
         font = TTFont(BytesIO(data))
         assert font['name'].getDebugName(6) == e.get('FontName')
-        assert font['OS/2'].fsType == 0 and len(data) < 1000000
+        original = {'LetterFang-Regular':'LetterFang.ttf', 'LetterSong-Regular':'Song.ttf'}[e.get('FontName')]
+        with TTFont(Path('fonts') / original) as source:
+            # Preserve the actual permission bits. Letter Fang uses editable
+            # embedding (8), Letter Song uses installable embedding (0).
+            perm = source['OS/2'].fsType
+            assert perm in (0, 8) and font['OS/2'].fsType == perm and len(data) < 1000000
         coverage[fid] = font.getBestCmap()
         assert 1 < len(coverage[fid]) < 300
     assert len(coverage) == 2

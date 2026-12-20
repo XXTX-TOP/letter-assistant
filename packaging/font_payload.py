@@ -31,7 +31,10 @@ def mask(data,key):
 
 
 def verify(path,name,key):
-    container=path.read_bytes()
+    verify_bytes(path.read_bytes(),name,key)
+
+
+def verify_bytes(container,name,key):
     magic,size,crc,packed_crc,saved=struct.unpack('<4sIII16s',container[:32])
     if magic!=b'FDF1' or saved!=key or size>20_000_000 or zlib.crc32(container[32:])!=packed_crc:
         raise ValueError("Damaged font header")
@@ -43,15 +46,21 @@ def verify(path,name,key):
         raise ValueError("Decompressed font differs from approved asset")
 
 
+def encode(name,key):
+    if name not in ALLOWED:
+        raise ValueError('Only approved public fonts are supported')
+    data=mask((ROOT/'fonts'/name).read_bytes(),key)
+    codec=zlib.compressobj(6,zlib.DEFLATED,-15)
+    body=codec.compress(data)+codec.flush()
+    return struct.pack('<4sIII16s',b'FDF1',len(data),zlib.crc32(data),zlib.crc32(body),key)+body
+
+
 def build(dest,check_only=False):
     check_distribution()
     for name,key in zip(ALLOWED,keys()):
         result=dest/(Path(name).stem+'.deflate')
         if not check_only:
-            data=mask((ROOT/'fonts'/name).read_bytes(),key)
-            codec=zlib.compressobj(6,zlib.DEFLATED,-15)
-            body=codec.compress(data)+codec.flush()
-            result.write_bytes(struct.pack('<4sIII16s',b'FDF1',len(data),zlib.crc32(data),zlib.crc32(body),key)+body)
+            result.write_bytes(encode(name,key))
         verify(result,name,key)
         print('Matching original OFL face',name,'DEFLATE bytes',result.stat().st_size)
 

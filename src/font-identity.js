@@ -20,6 +20,13 @@ const fontIdentity=(()=>{
     remaining-=packed.length;
     return prior;
    }
+   if(packed){
+    const verified=await fontSources.matchedMember(name,key,packed.identity);
+    if(verified){
+     remaining-=packed.length;
+     return verified;
+    }
+   }
    const bytes=packed?packed.unpack():await zip.resource(path,limit);
    remaining-=bytes.length;
    const raw=/\.odttf$/i.test(path)?letterSfnt.deobfuscate(bytes,key):bytes;
