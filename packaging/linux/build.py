@@ -8,6 +8,7 @@ import sys
 import tempfile
 
 from runtime import VERSION, audit, digest, require, target
+from sbom import inventory
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -38,7 +39,13 @@ if [ "$(id -u)" = 0 ]; then
     exit 1
 fi
 unset ELECTRON_RUN_AS_NODE ELECTRON_NO_ASAR NODE_OPTIONS NODE_PATH ELECTRON_DISABLE_SECURITY_WARNINGS
-exec /opt/letter-assistant-preview/electron --class=letter-assistant-preview
+case "$#:${1-}" in
+    0:) ;;
+    1:--software-render) set -- --disable-gpu ;;
+    1:--preflight) exec /usr/bin/letter-assistant-preflight ;;
+    *) echo "仅支持 --preflight 或 --software-render。" >&2; exit 2 ;;
+esac
+exec /opt/letter-assistant-preview/electron --class=letter-assistant-preview "$@"
 """
 
 
@@ -86,6 +93,7 @@ def package(base):
         shutil.copyfile(editor, app/'index.html')
         shutil.copyfile(ROOT/'packaging/brand.png', app/'icon.png')
         make_file(root/'usr/bin'/NAME, LAUNCHER, 0o755)
+        make_file(root/'usr/bin/letter-assistant-preflight', (HERE/'preflight.sh').read_text(), 0o755)
         share = root/'usr/share'
         make_file(share/f'applications/{NAME}.desktop', DESKTOP)
         icon = share/f'icons/hicolor/128x128/apps/{NAME}.png'
@@ -98,6 +106,13 @@ def package(base):
                   '\n'.join(p.read_text() for p in sorted((ROOT/'src/vendor').glob('*LICENSE.txt'))))
         record = dict(channel='linux-preview', version=version, commit=sha, arch=arch, runtime=VERSION,
                       abi={k: '.'.join(map(str, v[0])) for k,v in levels.items()}, editor=digest(editor))
+        # Match the control file to the actual ELF floor of this architecture.
+        minimum = '.'.join(map(str, max((2,25), levels['GLIBC'][0])))
+        depends = DEPENDENCIES.replace('libc6 (>= 2.25)', f'libc6 (>= {minimum})')
+        sbom = inventory(ROOT,install,record,depends,NAME)
+        make_file(docs/'sbom.json', json.dumps(sbom, ensure_ascii=False, sort_keys=True, indent=2)+'\n')
+        make_file(docs/'linux.md', (ROOT/'docs/linux.md').read_text())
+        record['sbom'] = digest(docs/'sbom.json')
         make_file(docs/'build.json', json.dumps(record, sort_keys=True)+'\n')
         size = sum((f.stat().st_size+1023)//1024 for f in root.rglob('*') if f.is_file())
         make_file(root/'DEBIAN/control', f"""Package: {NAME}
@@ -107,7 +122,7 @@ Maintainer: Letter Assistant <xxtxtop@gmail.com>
 Section: editors
 Priority: optional
 Installed-Size: {size}
-Depends: {DEPENDENCIES}
+Depends: {depends}
 Description: Offline letter and document editor (isolated noncommercial test edition)
  本地公文与工作联系函编辑器，测试版数据与正式版隔离。
 """)
