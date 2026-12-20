@@ -112,6 +112,7 @@ with zipfile.ZipFile(sys.argv[1]) as a,zipfile.ZipFile(sys.argv[2]) as b:
   await p.reload();await ready();
   assert.equal(await p.evaluate(()=>personalFonts.hasOriginalFang()),false);
   assert.equal(await p.evaluate(()=>personalFonts.available(['仿宋_GB2312'])),false);
+  assert.equal(await p.evaluate(()=>personalFonts.mayEmbed(officeFaces.get('fang'))),false);
   const name=await p.evaluate(async()=>{
    const file=new File([await docx(model())],'fixture.docx');
    const data=await wordArchive.open(file);

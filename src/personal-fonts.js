@@ -94,10 +94,16 @@ const personalFonts=(()=>{
   if(!(raw instanceof Uint8Array)||raw.length!==row.bytes||await digest(raw)!==row.sha)throw Error('字体校验失败');
   return row.source==='simsun.ttc'?songFace(raw,row.part):raw;
  }
+ // A rejected local file must not make a public fallback look like a
+ // pending private embedding. Use the same eligibility gate in both paths.
+ function mayEmbed(row){
+  return !!row&&get(row.id)===row&&officeFaces.editable(row)&&letterSfnt.embedding(row.bits).editable&&
+   has(row)&&!failed.has(row.id);
+ }
  async function forWord(row,unpacked=false){
   if(!row||get(row.id)!==row||!officeFaces.editable(row)||!letterSfnt.embedding(row.bits).editable)return;
   await catalog();
-  if(failed.has(row.id))return;
+  if(!mayEmbed(row))return;
   if(['sunTtf','sun','fang'].includes(row.id)&&!confirmed(row)){
    if(!await load(row.id)||!confirmed(row))return;
   }
@@ -308,5 +314,5 @@ const personalFonts=(()=>{
    fontProof.invalidate(true);
   }
  };
- return {apply,source,ready,data,forWord,catalog,ensure,recheck,has:confirmed,listed:has,available,close,activateBase,hasOriginalFang};
+ return {apply,source,ready,data,forWord,mayEmbed,catalog,ensure,recheck,has:confirmed,listed:has,available,close,activateBase,hasOriginalFang};
 })();

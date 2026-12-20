@@ -167,7 +167,7 @@ const fontProof=(()=>{
    if(exact&&!p.ready)stop('精确导出已停止','有字库、字形或段落未能核验。'+(p.unsupported.length?p.unsupported.join('、')+'待复核。':'')+'可导入原字库或导出替代版。');
    const personal=nativeSong||personalFonts.hasOriginalFang()||(m.faceIDs||officeFaces.used(m)).some(id=>{
     const row=officeFaces.get(id);
-    return officeFaces.editable(row)&&personalFonts.listed(row);
+    return personalFonts.mayEmbed(row);
    });
    if(chosen.embed&&(exact||personal)&&!rights.checked)stop('请确认嵌入授权','本次未导出。请确认您有权嵌入字体，或选择不嵌字的替代版。');
    message('正在核对 Word','正在检查生成文件中的字体声明和实际字库。');
