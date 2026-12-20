@@ -31,7 +31,7 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 !ifdef LAUNCH
- OutFile "../dist/Launch-${FLAVOR}.exe"
+ OutFile "..\dist\Launch-${FLAVOR}.exe"
  SilentInstall silent
  ; Browsers in either registry view and either installation scope.
  !macro Browser exe
@@ -68,7 +68,7 @@ FunctionEnd
    Exec '"$0" --app="file:///$EXEDIR/LetterAssistant.html"'
  SectionEnd
 !else
- OutFile "../dist/LetterAssistant-${VER}-${FLAVOR}-Setup.exe"
+ OutFile "..\dist\LetterAssistant-${VER}-${FLAVOR}-Setup.exe"
  InstallDir "$LOCALAPPDATA\Programs\XXTXLetterAssistant"
  !define MUI_ICON "Letter.ico"
  !define MUI_UNICON "Letter.ico"
@@ -86,11 +86,11 @@ FunctionEnd
  Section
   SetShellVarContext current
   SetOutPath "$INSTDIR"
-  File "../dist/LetterAssistant.html"
-  File /oname=LetterAssistant.exe "../dist/Launch-${FLAVOR}.exe"
-  File "../fonts/Noto-OFL.txt"
-  File "../fonts/Zhuque-OFL.txt"
-  File "../fonts/Font-notice.txt"
+  File "..\dist\LetterAssistant.html"
+  File /oname=LetterAssistant.exe "..\dist\Launch-${FLAVOR}.exe"
+  File "..\fonts\Noto-OFL.txt"
+  File "..\fonts\Zhuque-OFL.txt"
+  File "..\fonts\Font-notice.txt"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$DESKTOP\${APP}.lnk" "$INSTDIR\LetterAssistant.exe"
   CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\LetterAssistant.exe"
