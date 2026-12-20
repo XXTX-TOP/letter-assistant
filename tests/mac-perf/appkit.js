@@ -73,19 +73,27 @@ async function attribute(el,n){
   };
  }
  const names=['selectionStart','selectionEnd','value'];
- const box=Element.prototype.getBoundingClientRect;
+ const box=Element.prototype.getBoundingClientRect,rich=textMarks.letter;
+ metrics.markRows=0;
  try{
   for(const key of names){
    const descriptor=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,key);
    Object.defineProperty(el,key,{...descriptor,get:watch(key,descriptor.get)});
   }
   Element.prototype.getBoundingClientRect=watch('rect',box);
+  const traced=watch('markTime',rich);
+  textMarks.letter=(...args)=>{
+   const result=traced(...args);
+   const value=Object.getOwnPropertyDescriptor(result,'body')?.value;
+   metrics.markRows+=value?.length||0;
+   return result;
+  };
   for(let i=0;i<8;i++){
    await observe(el,'plain','甲',n);
    clearTimeout(storeTimer);
   }
  }finally{
-  Element.prototype.getBoundingClientRect=box;
+  Element.prototype.getBoundingClientRect=box;textMarks.letter=rich;
   for(const key of names)delete el[key];
  }
  return metrics;
@@ -145,13 +153,14 @@ async function typeSeries(el,n,cases,control=false){
  cases.composition=composition;
  ensure(control||composition.start===22&&composition.end===22,'composition count drift');
 }
-async function sample(pages,n,control,photos){
+async function sample(pages,n,control,photos,marked=false){
+ const marks=marked?{subject:[[0,2,1,'']],body:[[0,4,1,'FF0000']]}:undefined;
  const originalParent=input.parentNode,originalNext=input.nextSibling;
  let text;
  for(let i=0;i<3;i++){
   text=Array.from({length:n},(_,i)=>'第'+(i+1)+'项现场复检记录。').join('\n');
   ensure(text.length<=input.maxLength,'fixture exceeds editor limit');
-  restore({subject:'合成核对',to:'虚构单位',body:text,closing:'特此函告。',blocks:photos||[],attachment:photos?'现场复核记录':''});
+  restore({subject:'合成核对',to:'虚构单位',body:text,marks,closing:'特此函告。',blocks:photos||[],attachment:photos?'现场复核记录':''});
   clearTimeout(storeTimer);
   if(paper.childElementCount===pages)break;
   n+=(pages-paper.childElementCount)*paper.children[2].querySelectorAll('[data-offset]').length;
@@ -185,12 +194,19 @@ async function sample(pages,n,control,photos){
    cases.captions=captions.length;
   }
   previewSync.flush();
+  if(marked){
+   const first=paper.querySelector('[data-offset="0"] .markedBold'),actual=getDraft().marks;
+   ensure(first?.textContent===text.slice(0,4)&&first.style.color==='rgb(255, 0, 0)','styled text drift');
+   ensure(JSON.stringify(actual?.body)===JSON.stringify(marks.body)&&
+    JSON.stringify(actual?.subject)===JSON.stringify(marks.subject),'mark ranges drift');
+   cases.styled=true;
+  }
   ensure(Array.from(paper.querySelectorAll('[data-offset]'),node=>node.textContent).join('\n')===el.value,'body mismatch');
   const old=paper.innerHTML;
   resetMetrics();render();
   ensure(old===paper.innerHTML,'fresh layout mismatch');cases.fullMatch=true;
  }
- const key=control?'control':photos&&pages===100?'editingPhoto':'editing';
+ const key=marked?'styled':control?'control':photos&&pages===100?'editingPhoto':'editing';
  report.appkit[key+pages+'p']=cases;
 }
 for(const [pages,n] of [[1,6],[10,250],[100,2770]]){
@@ -207,6 +223,9 @@ const pictures=Array.from({length:4},(_,i)=>{
 });
 await sample(4,28,false,pictures);
 await sample(100,2770,false,pictures);
+// A prior highlight in the same letter must survive every later edit.
+await sample(10,250,false,null,true);
+await sample(100,2770,false,null,true);
 // Notices share the Mac input control path, but have a different form,
 // model and renderer. Check the actual project model as well as the paper.
 for(const n of [6,250]){

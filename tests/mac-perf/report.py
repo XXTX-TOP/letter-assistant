@@ -46,6 +46,8 @@ def actions(size):
 scenarios = [(f"editing{pages}p", pages, f"{pages} 页") for pages in (1, 4, 10, 100)]
 scenarios += [("editingPhoto100p", 100, "四图 100 页"), ("notice6", 1, "公告 1 页"), ("notice250", 10, "公告 10 页")]
 
+scenarios += [("styled10p", 10, "加粗标红 10 页"), ("styled100p", 100, "加粗标红 100 页")]
+
 for side in ("base", "new"):
     for n in (1, 2, 3):
         r = json.loads((base / f"appkit-{side}-{n}.json").read_text())
@@ -54,6 +56,8 @@ for side in ("base", "new"):
             scenario = r["appkit"][key_name]
             assert scenario["fullMatch"] and scenario["pages"] == size
             assert scenario["composition"] == {"start": 22, "end": 22}
+            if key_name.startswith("styled"):
+                assert scenario["styled"]
             if size == 4 or key_name == "editingPhoto100p":
                 assert scenario["captions"] == 4
             for mode in actions(size):
