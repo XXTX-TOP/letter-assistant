@@ -13,7 +13,8 @@ function readRules(root) {
   assert.equal(typeof rules.checkSnapshot, 'function', 'This build does not check archive snapshots');
   assert.equal(typeof rules.snapshotFacts, 'function', 'No saved-draft reader in this build');
   const hash = createHash('sha256').update(fs.readFileSync(modulePath)).digest('hex');
-  return { rules, hash };
+  const roomHash = createHash('sha256').update(fs.readFileSync(path.join(root, 'src', 'letter.js'))).digest('hex');
+  return { rules, hash, roomHash };
 }
 
 function exercise(rules) {
@@ -57,6 +58,26 @@ function exercise(rules) {
   for (const [a, b, matches] of rooms) {
     cases.push([a + ' / ' + b, roomFacts(a), roomFacts(b), matches]);
   }
+  // A missing field never authorizes a conflicting, known field. Exercise
+  // the same extraction used by a restored project draft, in both directions.
+  const address = { kind: '整改通知书', rect: { room: '61栋02单元负二层0108室' } };
+  const facts = rules.snapshotFacts(address, true);
+  assert.equal(facts.room, address.rect.room);
+  const recorded = { ...facts, project: '示例甲' };
+  for (const [label, room, ok] of [
+    ['known unit despite unknown building', '待核栋03单元待核', false],
+    ['unit without building', '03单元负二层待核', false],
+    ['signed floor with unknown unit', '61栋待核单元２楼0108室', false],
+    ['signed floor alias', '６１幢０２单元－２楼０１０８室', true],
+    ['unknown room retains unit zeros', '61栋2单元负二层待核', false],
+    ['unknown unit retains room zeros', '61栋待核单元负二层108室', false],
+    ['matching known parts', '61栋待核单元负二层0108室', true],
+  ]) cases.push([label, recorded, { ...facts, room }, ok]);
+  cases.push(
+    ['unknown room cannot excuse wrong project', { ...recorded, room: '待核' },
+      { ...facts, project: '示例乙' }, false],
+    ['known room with legacy project omitted', recorded, facts, true]
+  );
   const failures = [];
   for (const [name, firstRow, draftFacts, matches] of cases) {
     for (const [original, draft, direction] of [
@@ -80,9 +101,9 @@ function exercise(rules) {
 
 if (require.main === module) {
   const root = path.resolve(process.argv[2] || path.join(__dirname, '..', '..'));
-  const { rules, hash } = readRules(root);
+  const { rules, hash, roomHash } = readRules(root);
   const result = exercise(rules);
-  console.log(JSON.stringify({ registerSha256: hash, ...result }, null, 2));
+  console.log(JSON.stringify({ registerSha256: hash, letterSha256: roomHash, ...result }, null, 2));
   if (result.failures.length) process.exitCode = 1;
 }
 
