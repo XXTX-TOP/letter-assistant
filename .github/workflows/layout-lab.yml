@@ -97,6 +97,10 @@ jobs:
           lab="$RUNNER_TEMP/layout-lab"
           python3 tests/layout/samples.py --out "$lab/samples" --start "$FIRST" --count "$COUNT" --original-offset "$OFFSET"
           python3 tests/layout/samples.py --out "$lab/samples" --verify --original-offset "$OFFSET"
+      - name: Isolate paragraph chaining from typeface substitution on calibration copies
+        if: github.event_name == 'workflow_dispatch' && github.workflow == 'Synthetic layout laboratory' && inputs.start == '1' && inputs.pdf_offset == '0'
+        timeout-minutes: 4
+        run: '"$RUNNER_TEMP/lab-env/bin/python" -B tests/layout/flow-probe.py'
       - name: Render 100 variants and unique original exports, measure offline browser line breaks
         timeout-minutes: 16
         run: |
