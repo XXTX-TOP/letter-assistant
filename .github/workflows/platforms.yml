@@ -22,6 +22,10 @@ on:
       - '.github/workflows/platforms.yml'
   workflow_dispatch:
     inputs:
+      linux_only:
+        description: '只测试统信 UOS V20 和银河麒麟 V10 桌面版的两种处理器架构'
+        type: boolean
+        default: false
       apple_locally:
         description: 'Apple 芯片验证由本机 tests/apple-local.py 独立执行'
         type: boolean
@@ -33,11 +37,33 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: platform-${{ github.ref }}-${{ github.event.release.tag_name || inputs.tag || '' }}
+  group: platform-${{ github.ref }}-${{ inputs.linux_only && 'linux' || 'desktop' }}-${{ github.event.release.tag_name || inputs.tag || '' }}
   cancel-in-progress: true
 jobs:
+  linux-desktop:
+    if: github.event_name == 'workflow_dispatch' && inputs.linux_only && inputs.tag == ''
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {image: ubuntu-22.04, arch: amd64, cpu: x86_64}
+          - {image: ubuntu-22.04-arm, arch: arm64, cpu: aarch64}
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify native architecture and pinned Linux runtime
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$(dpkg --print-architecture)" = '${{ matrix.arch }}'
+          test "$(uname -m)" = '${{ matrix.cpu }}'
+          python3 -B packaging/linux/runtime.py "$RUNNER_TEMP"
   desktop-preview:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/desk2-integration' && !inputs.apple_locally && inputs.tag == ''
+    if: inputs.linux_only != true && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/desk2-integration' && !inputs.apple_locally && inputs.tag == '')
     strategy:
       fail-fast: false
       matrix:
@@ -104,7 +130,7 @@ jobs:
   apple-silicon:
     # Signed Apple packages are checked on the designated Apple silicon Mac.
     # Dispatch manually with a tag for an additional hosted verification.
-    if: github.event_name != 'release' && !inputs.apple_locally && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/codex/desk2-integration')
+    if: inputs.linux_only != true && github.event_name != 'release' && !inputs.apple_locally && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/codex/desk2-integration')
     runs-on: macos-26
     timeout-minutes: 18
     steps:
@@ -186,7 +212,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   intel:
-    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/codex/desk2-integration'
+    if: inputs.linux_only != true && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/codex/desk2-integration')
     runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
@@ -280,7 +306,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   build-arm:
-    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/codex/desk2-integration'
+    if: inputs.linux_only != true && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/codex/desk2-integration')
     runs-on: windows-2022
     timeout-minutes: 12
     steps:
