@@ -176,7 +176,11 @@ static void testCatalog(Engine& engine){
     engine.call("print");
     if(!contains(L"尚未销项20条")||!contains(L"问题销项率23.1%")||!contains(L"问题销项率60.0%")||
        !contains(L"占35.0%")||!contains(L"核对调试单"))throw std::runtime_error("Handover report detail or rate was lost");
-    if(engine.docx().empty())throw std::runtime_error("Handover DOCX not generated");
+    {
+        const auto handoverFile=engine.docx();
+        if(handoverFile.size()<22||memcmp(handoverFile.data(),"PK\003\004",4))
+            throw std::runtime_error("Handover DOCX not generated");
+    }
     engine.call("append","handover:nextDay");
     engine.call("preview");
     if(!contains(L"1月1日承接查验及整改进度汇报")||contains(L"核对调试单")||!contains(L"尚未销项20条"))
