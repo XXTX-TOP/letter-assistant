@@ -1,0 +1,19 @@
+// The only extra marks live in a disposable copy of the bundled HTML.
+if(!hosted||!Array.isArray(window.__previewClock))throw Error('missing startup marks');
+const stages=window.__previewClock;
+const loaded=performance.now();
+await songReady;await document.fonts.ready;
+const ready=performance.now();
+await new Promise(resolve=>requestAnimationFrame(resolve));
+const frame=performance.now();
+if(!$('sheets').querySelector('.paper .offices')||typeof showLetterLog!=='function'||
+   stages.at(-1)[0]!=='finished')throw Error('editor startup incomplete');
+const timing=performance.getEntriesByType('navigation')[0];
+const start=stages[0][1],end=stages.at(-1)[1];
+return JSON.stringify({startup:{
+ htmlUntilScript:start,scriptTotal:end-start,scriptToProbe:loaded-end,
+ fontWaitAfterProbe:ready-loaded,firstProbeFrame:frame,physicalDisplay:null,
+ navigation:timing?{responseEnd:timing.responseEnd,interactive:timing.domInteractive,
+  documentLoaded:timing.domContentLoadedEventEnd,load:timing.loadEventEnd}:null,
+ modules:Object.fromEntries(stages.slice(1).map(([_,time],i)=>[stages[i][0],time-stages[i][1]]))
+}});

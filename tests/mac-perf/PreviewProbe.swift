@@ -13,6 +13,7 @@ import WebKit
     private var inputProbe: Bool {
         hosted && ["appkit.js", "isolate.js"].contains(URL(fileURLWithPath: CommandLine.arguments[2]).lastPathComponent)
     }
+    private var creating = 0.0, navigating = 0.0
     private var messages = 0
     private var messageBytes = 0
     private let hosted = ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted"
@@ -44,6 +45,7 @@ import WebKit
             config.userContentController.add(self, name: "fixtureInput")
         }
         let frame = NSRect(x: 0, y: 0, width: 1380, height: 920)
+        creating = elapsed
         browser = WKWebView(frame: frame, configuration: config)
         browser.navigationDelegate = self
         if hosted {
@@ -56,6 +58,7 @@ import WebKit
                 window?.orderFront(nil)
             }
         }
+        navigating = elapsed
         browser.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
     }
 
@@ -103,6 +106,9 @@ import WebKit
                         data["hostVoluntarySwitches"] = usage.ru_nvcsw
                         data["hostInvoluntarySwitches"] = usage.ru_nivcsw
                     }
+                    data["appSetupMs"] = self.creating
+                    data["webViewSetupMs"] = self.navigating - self.creating
+                    data["webViewNavigationMs"] = loaded - self.navigating
                     data["webViewLoadMs"] = loaded
                     data["bridgeMessages"] = self.messages
                     data["desktopBridgeJsonBytes"] = self.messageBytes
