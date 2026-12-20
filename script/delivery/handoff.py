@@ -7,7 +7,7 @@ import re
 import secrets
 import sqlite3
 import time
-from contextlib import closing
+from contextlib import closing, nullcontext
 from pathlib import Path
 from typing import Any, Optional
 
@@ -104,7 +104,13 @@ def check_pass(p: dict, proof: Optional[dict], required: tuple[str, ...]) -> Non
 
 
 def put(
-    db: sqlite3.Connection, p: dict, now: int, proof: Optional[dict] = None, required: tuple[str, ...] = ()
+    db: sqlite3.Connection,
+    p: dict,
+    now: int,
+    proof: Optional[dict] = None,
+    required: tuple[str, ...] = (),
+    *,
+    _workplan: bool = False,
 ) -> str:
     validate(p)
     task, rev, phase = p["task"], p["rev"], p["phase"]
@@ -117,8 +123,19 @@ def put(
             raise ValueError("declare the exact required job names when opening a task")
     elif required:
         raise ValueError("the job list is fixed at intake")
-    with db:
-        db.execute("BEGIN IMMEDIATE")
+    # A workplan transition appends its audit row and this packet in one write lock.
+    if _workplan and not db.in_transaction:
+        raise ValueError("missing workplan transaction")
+    with nullcontext() if _workplan else db:
+        if not _workplan:
+            db.execute("BEGIN IMMEDIATE")
+            if (
+                db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='work_items'"
+                ).fetchone()
+                and db.execute("SELECT 1 FROM work_items WHERE task=?", (task,)).fetchone()
+            ):
+                raise ValueError("managed task: use workplan")
         last = db.execute("SELECT * FROM events WHERE task=? ORDER BY rev DESC LIMIT 1", (task,)).fetchone()
         old = json.loads(last["packet"]) if last else {}
         before = old.get("phase", "")
