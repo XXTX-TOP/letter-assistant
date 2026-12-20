@@ -1,9 +1,10 @@
 'use strict';
-// Keep the renderer as a document editor. It never receives a Node or IPC
+// Keep the renderer as a document editor. It never receives a Node or general IPC
 // bridge, a directory listing, credentials, a remote URL or a file:// origin.
 const {app,BrowserWindow,Menu,dialog,protocol,session}=require('electron');
 const fs=require('node:fs/promises');
 const path=require('node:path');
+const {registerPDF}=require('./pdf.cjs');
 const root='letterapp://editor/index.html';
 const title='工作联系函助手 · Linux 测试版';
 
@@ -17,7 +18,7 @@ async function open(){
  const win=main=new BrowserWindow({
   title,width:1370,height:882,minWidth:740,minHeight:530,show:false,
   backgroundColor:'#f5f6f8',icon:path.join(__dirname,'icon.png'),
-  webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,
+  webPreferences:{preload:path.join(__dirname,'pdf-preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,
    devTools:false,webviewTag:false,allowRunningInsecureContent:false,spellcheck:false}
  });
  const view=win.webContents;
@@ -50,6 +51,7 @@ async function open(){
 }
 
 async function ready(){
+ registerPDF(()=>main,root);
  const local=session.defaultSession;
  local.protocol.handle('letterapp',async req=>{
   if(req.method!=='GET'||req.url!==root)return new Response(null,{status:404});

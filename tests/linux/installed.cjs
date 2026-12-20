@@ -2,7 +2,7 @@
 // Loaded only by the pinned runtime's test entry. No test flags, debug port,
 // renderer bridge or automation code is shipped in the package.
 require('../hosted-only.cjs');
-const {app,session}=require('electron');
+const {app,session,dialog}=require('electron');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
@@ -75,6 +75,58 @@ async function testOFD(){
  download(file,'unsigned.ofd');
  return {count,bytes:file.size};
 }
+// Drive the installed button with a synthetic choice in place of GTK's
+// interactive dialog. The sandbox, IPC, printing and filesystem are real.
+async function clickPDF(){
+ const button=$('printPdf');
+ if(button.disabled||button.querySelector('span').textContent!=='导出 PDF')throw Error('missing PDF control');
+ const snapshot=()=>JSON.stringify(projectUI.active?projectUI.get():getDraft());
+ const before=snapshot();
+ button.click();
+ while(button.disabled)await new Promise(resolve=>setTimeout(resolve,20));
+ if(snapshot()!==before||document.body.classList.contains('preparingPrint')||window.previewPDFCurrent)
+  throw Error('PDF changed document or left pending state');
+ return {message:$('flash').textContent,pages:$('sheets').childElementCount};
+}
+async function checkPDF(win,name,negative=false){
+ const wc=win.webContents,file=path.join(out,name+'.pdf'),original=dialog.showSaveDialog;
+ async function save(result,expect){
+  let dialogs=0;
+  dialog.showSaveDialog=async(parent,options)=>{
+   assert.equal(parent,win);
+   assert.deepEqual(options.filters[0].extensions,['pdf']);
+   dialogs++;
+   return result();
+  };
+  const detail=await wc.executeJavaScript('('+clickPDF.toString()+')()',true);
+  assert.equal(dialogs,1,detail.message);
+  assert.match(detail.message,expect);
+  return detail.pages;
+ }
+ try{
+  if(negative){
+   assert.equal(await wc.executeJavaScript('window.savePreviewPDF()'),'changed');
+   await save(()=>({canceled:true}),/已取消/);
+   await save(()=>({filePath:path.join(out,'absent','test.pdf')}),/未能保存/);
+   await save(async()=>{
+    await wc.executeJavaScript('document.getElementById("body").dispatchEvent(new Event("input",{bubbles:true}))');
+    return {filePath:file};
+   },/已变动/);
+   assert.ok(!fs.existsSync(file));
+  }
+  const pages=await save(()=>({filePath:file.slice(0,-4)}),/已另存 A4 PDF/);
+  assert.equal(fs.statSync(file).mode&0o777,0o600);
+  const sha=digest(file);
+  if(negative){
+   await save(()=>({filePath:file}),/同名文件已保留/);
+   assert.equal(digest(file),sha);
+   assert.ok(!fs.readdirSync(out).some(f=>f.endsWith('.tmp')));
+   assert.equal(await wc.executeJavaScript('window.letterFinishWrites()'),'');
+  }
+  console.log('installed PDF',JSON.stringify({name,pages,sha256:sha,negative}));
+  return pages;
+ }finally{dialog.showSaveDialog=original}
+}
 app.on('browser-window-created',(_,win)=>{
  const wc=win.webContents,errors=[];
  wc.on('console-message',(_,details)=>{if(details.level==='error')errors.push(details.message.slice(0,180))});
@@ -97,10 +149,14 @@ app.on('browser-window-created',(_,win)=>{
    assert.ok(report.worker&&report.pages>0);
    assert.equal(fs.statSync(file).size,report.wordBytes);
    if(stage==='restore'){
+    const photoPages=await checkPDF(win,'photos',true);
     const ofd=path.join(out,'unsigned.ofd'),fixed=saving(ofd);
     const details=await wc.executeJavaScript('('+testOFD.toString()+')()',true);
     await fixed;
     assert.equal(fs.statSync(ofd).size,details.bytes);
+    const noticePages=await checkPDF(win,'notice');
+    assert.equal(noticePages,details.count);
+    fs.writeFileSync(path.join(out,'preview.json'),JSON.stringify({photoPages,noticePages}));
     console.log('installed OFD',JSON.stringify({...details,sha256:digest(ofd)}));
    }
    assert.deepEqual(errors,[]);

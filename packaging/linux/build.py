@@ -81,7 +81,8 @@ def package(base):
         make_file(app/'package.json', json.dumps({
             'name':NAME, 'productName':NAME, 'version':build, 'main':'main.cjs'
         }))
-        shutil.copyfile(HERE/'main.cjs', app/'main.cjs')
+        for file in ('main.cjs', 'pdf.cjs', 'pdf-preload.cjs'):
+            shutil.copyfile(HERE/file, app/file)
         shutil.copyfile(editor, app/'index.html')
         shutil.copyfile(ROOT/'packaging/brand.png', app/'icon.png')
         make_file(root/'usr/bin'/NAME, LAUNCHER, 0o755)
