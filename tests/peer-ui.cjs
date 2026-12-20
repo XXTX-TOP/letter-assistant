@@ -2,6 +2,7 @@
 require('./hosted-only.cjs');
 const assert=require('node:assert/strict'),{pathToFileURL}=require('node:url'),path=require('node:path');
 const peer=require('../src/peer-state.js'),project=require('../src/project.js');
+require('node:child_process').execFileSync(process.execPath,['--test',path.join(__dirname,'peer-recovery.cjs')],{stdio:'inherit'});
 const sample=project.blank('户内整改日报');
 Object.assign(sample.daily,{total:'12331',closed:'123',homes:'48',full:'9',urgentTotal:'100',urgentClosed:'50'});
 const base=peer.wire(sample);
@@ -114,7 +115,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   await p.getByRole('button',{name:'采用对方的'}).nth(1).click();
   assert.deepEqual((await call('resolve'))[1],{cmd:'resolve',key:'mixed',choice:'remote',index:1});
   await deliver({...st,serial:1});await p.click('.peerHistory');
-  await deliver({event:'history',entries:[{actor:other,time:'08:01:02',own:false,count:1,token:'z',changes:[{name:'标题',before:'A',after:'<img src=x>'}]}]});
+  await deliver({event:'history',key:(await call('history')).at(-1).key,rev:st.rev,entries:[{actor:other,first:1,last:1,time:'08:01:02',own:false,count:1,token:'z',changes:[{name:'标题',before:'A',after:'<img src=x>'}]}]});
   assert.equal(await p.locator('#peerPanel article img').count(),0);
   assert.match(await p.locator('#peerPanel article').innerText(),/<img src=x>/);
   assert.equal(await p.locator('#peerPanel article button').count(),0);

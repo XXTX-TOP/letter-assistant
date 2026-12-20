@@ -45,7 +45,9 @@ func (s *session) display() {
 	if len(s.views) > 1 {
 		return
 	}
-	key := s.working.hash
+	// A reconnect can deliver the same bytes with the same edit serial.
+	// Only the receipt for this delivery may release its view.
+	key := randomHex(16)
 	s.views = append(s.views, view{key, s.working})
 	s.emit(event{"event": "draft", "seen": key, "serial": s.serial, "draft": s.working.raw, "rev": s.rev, "kind": s.working.kind})
 }

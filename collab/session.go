@@ -23,6 +23,7 @@ type command struct {
 	Patch  json.RawMessage `json:"patch,omitempty"`
 	Seen   string          `json:"seen"`
 	Serial uint64          `json:"serial"`
+	Rev    uint64          `json:"rev,omitempty"`
 	Choice string          `json:"choice"`
 	Index  *int            `json:"index,omitempty"`
 }
@@ -423,14 +424,14 @@ func (s *session) receive(item incoming) {
 			s.drop(p, false)
 		} else {
 			s.drop(p, true)
-			s.warn(errors.New("发起人已结束共享，当前文稿保留在本机。"))
+			s.warn(errors.New("发起人已结束共享。请核对本机暂存状态，必要时另存草稿。"))
 		}
 		return
 	}
 	if e := s.handlePacket(p, m); e != nil {
 		s.drop(p, false)
 		if !s.me.Host {
-			s.warn(errors.New("收到的版本无法验证，已暂停同步并保留本地稿。"))
+			s.warn(errors.New("收到的版本无法验证，已暂停同步。请在编辑器中核对并另存当前稿。"))
 		}
 	}
 }

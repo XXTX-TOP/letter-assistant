@@ -145,3 +145,40 @@ func BenchmarkSharedBridge(b *testing.B) {
 		})
 	}
 }
+
+func TestDeliveryReceiptAndRestoreBelongToOneView(t *testing.T) {
+	first := synthetic(t, "报告", "原稿", nil)
+	next := altered(t, first, "body", "编辑后")
+	var response event
+	s := &session{mode: "host", me: person{ID: "A", Host: true}, emit: func(e event) { response = e }}
+	s.startDocument(next, 2)
+	addAudit(t, &s.history, first, next, "A", "mine", 1)
+	if err := s.do(command{Cmd: "history", Key: "panel"}); err != nil ||
+		response["key"] != "panel" || response["rev"] != uint64(2) {
+		t.Fatal("history reply lost its request or revision")
+	}
+	// Two deliveries of identical bytes and serials, separated by a reconnect.
+	s.display()
+	old := response["seen"].(string)
+	s.displayed(command{Seen: old})
+	s.display()
+	fresh := response["seen"].(string)
+	s.displayed(command{Seen: old})
+	if len(s.views) != 2 || old == fresh {
+		t.Fatal("an old receipt released the new view")
+	}
+	restore := command{Cmd: "restore", Key: "mine", Rev: 2}
+	if s.do(restore) == nil || s.working != next {
+		t.Fatal("restored while a view was pending")
+	}
+	s.displayed(command{Seen: fresh})
+	s.noNetwork = true
+	if s.do(restore) == nil || s.working != next {
+		t.Fatal("restored an offline view")
+	}
+	s.noNetwork = false
+	restore.Rev = 1
+	if s.do(restore) == nil || s.working != next || s.rev != 2 || len(s.history.items) != 1 {
+		t.Fatal("an old history action changed the draft")
+	}
+}
