@@ -1,0 +1,80 @@
+"""Synthetic failure cases for the hosted stable release job. No network calls."""
+import copy
+import importlib.util
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location("gate", Path(__file__).resolve().parents[1] / "script/stable_gate.py")
+g = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(g)
+SHA = "d" * 40
+SEAL = "a" * 64
+
+
+class GateTest(unittest.TestCase):
+    def test_unique_runs(self):
+        self.assertEqual(g.run_list("1/1,2/1,3/1,4/1,5/1,6/1")["soak"], [6, 1])
+        for value in ("1/1,2/1,3/1,4/1,5/1,1/2", "1/1", "1/1,2/2,3/1,4/1,5/1,6/0"):
+            with self.assertRaises(ValueError):
+                g.run_list(value)
+
+    def test_no_duplicate_keys(self):
+        with self.assertRaises(ValueError):
+            g.load('{"sha":"a","sha":"b"}')
+
+    def test_stale_run(self):
+        run = dict(id=45, head_sha=SHA, head_repository={"full_name": g.REPO}, status="completed",
+                   conclusion="success", path=".github/workflows/soak.yml", event="workflow_dispatch",
+                   run_attempt=1)
+        g.check_run(run, "soak", SHA, 45, 1)
+        for key, value in (("head_sha", "e" * 40), ("id", 46), ("run_attempt", 2),
+                           ("path", ".github/workflows/cloud.yml"), ("event", "pull_request"),
+                           ("status", "queued"), ("head_repository", {"full_name": "other/project"}),
+                           ("conclusion", "skipped"), ("conclusion", "cancelled"), ("conclusion", "failure")):
+            with self.assertRaises(ValueError):
+                g.check_run({**run, key: value}, "soak", SHA, 45, 1)
+
+    def test_missing_or_skipped_job(self):
+        job = dict(name="offline", status="completed", conclusion="success")
+        for jobs in ([], [job, job], [dict(job, conclusion="skipped")], [dict(job, name="unrelated")]):
+            with patch.object(g, "api", return_value={"jobs": jobs, "total_count": len(jobs)}):
+                with self.assertRaises(ValueError):
+                    g.checked_jobs({"id": 83, "run_attempt": 1}, ["offline"])
+
+    def test_channel_and_binding(self):
+        plan = dict(id=99, version="1.6.13", inventory={"sha": SHA}, seal=SEAL)
+        draft = dict(id=99, name="candidate", tag_name="v1.6.13", target_commitish=SHA,
+                     prerelease=False, draft=True, body="notes",
+                     assets=[dict(name=g.SUMS, size=50, digest="sha256:" + SEAL, id=12, state="uploaded")])
+        g.release_identity(draft, plan, False)
+        g.release_identity(dict(draft, draft=False), plan, True)
+        for key, wrong in (("draft", False), ("prerelease", True), ("id", 100), ("body", "changed"),
+                           ("tag_name", "v1.6.12-linux.2"), ("target_commitish", "main"),
+                           ("assets", [dict(draft["assets"][0], id=13)])):
+            with self.assertRaises(ValueError):
+                g.release_identity({**draft, key: wrong}, plan, False)
+        with self.assertRaises(ValueError):
+            g.release_identity(draft, dict(plan, seal="1" * 64), False)
+
+    def test_extra_or_missing(self):
+        files = {k: {"size": 1, "sha256": SEAL} for k in g.ASSETS["names"]("1.6.13") if k != g.UPDATE}
+        g.validate_files(files, "1.6.13")
+        with self.assertRaises(ValueError):
+            g.validate_files(dict(files, unexpected={}), "1.6.13")
+        original = copy.deepcopy(files)
+        del files["LICENSE.txt"]
+        with self.assertRaises(ValueError):
+            g.validate_files(files, "1.6.13")
+        with self.assertRaises(ValueError):
+            g.compare(b"wrong", original["LICENSE.txt"], "LICENSE.txt")
+
+    def test_local_refusal(self):
+        with self.assertRaises(ValueError):
+            g.execute(dict(PHASE="ready", GITHUB_REPOSITORY=g.REPO, GITHUB_EVENT_NAME="workflow_dispatch",
+                           RUNNER_ENVIRONMENT="self-hosted"))
+
+
+if __name__ == "__main__":
+    unittest.main()
+

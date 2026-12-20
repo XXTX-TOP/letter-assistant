@@ -3,10 +3,69 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      phase:
+        description: 'archive preserves the existing offline check. The other modes only inspect a release.'
+        type: choice
+        options: [archive, intake, ready, public, selftest]
+        default: archive
+      release_id:
+        description: 'Numeric GitHub draft ID (intake)'
+        type: string
+      inventory:
+        description: 'Approved unsigned inventory.json, SHA and tree + public file names, sizes and hashes only (intake)'
+        type: string
+      seal:
+        description: 'Approved digest of SHA256SUMS.txt (intake)'
+        type: string
+      runs:
+        description: 'Run ID/attempt for regression,platforms,windows,win-native,peer,soak in order (intake)'
+        type: string
+      previous:
+        description: 'Successful intake or ready workflow run ID (ready or public)'
+        type: string
 permissions:
   contents: read
 jobs:
+  release-check:
+    if: github.event_name == 'workflow_dispatch' && inputs.phase != 'archive' && github.repository == 'XXTX-TOP/letter-assistant'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: verify-stable-${{ inputs.release_id || inputs.previous || github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exercise failure paths and the existing release manifest contract
+        run: |
+          /usr/bin/python3 -IB tests/release-assets.py
+          /usr/bin/python3 -IB tests/stable-gate.py
+      - name: Check the approved files and hosted evidence without publishing
+        if: inputs.phase != 'selftest'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PHASE: ${{ inputs.phase }}
+          RELEASE_ID: ${{ inputs.release_id }}
+          INVENTORY: ${{ inputs.inventory }}
+          SEAL: ${{ inputs.seal }}
+          RUNS: ${{ inputs.runs }}
+          PREVIOUS: ${{ inputs.previous }}
+        run: /usr/bin/python3 -IB script/stable_gate.py
+      - uses: actions/upload-artifact@v4
+        if: success() && inputs.phase != 'selftest'
+        with:
+          name: stable-${{ inputs.phase }}-${{ github.run_attempt }}
+          path: stable-evidence.json
+          if-no-files-found: error
+          retention-days: 30
+
   offline:
+    if: github.event_name == 'release' || inputs.phase == 'archive' || !inputs.phase
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
