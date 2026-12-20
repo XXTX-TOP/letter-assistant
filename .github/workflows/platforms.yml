@@ -18,6 +18,8 @@ on:
       - 'tests/desktop*'
       - 'tests/windows*'
       - 'tests/hosted-only.cjs'
+      - 'tests/preview-input.cjs'
+      - 'tests/live-preview*.cjs'
       - 'tests/UpdateTest.swift'
       - '.github/workflows/platforms.yml'
   workflow_dispatch:

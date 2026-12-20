@@ -1,5 +1,6 @@
 """Create a throwaway WebKit test executable. Substitute only UI prompts and window presentation. Isolated profiles and synthetic input only."""
 from pathlib import Path
+from textwrap import indent
 import shutil
 import os
 base=Path(__import__('sys').argv[1])
@@ -62,6 +63,10 @@ p=p[:p.index('        let panel=NSSavePanel()')]+r'''
         web.callAsyncJavaScript(#"""
           await songReady;await document.fonts.ready;
           const d=JSON.parse(data);
+          if(sample==='ticket'){
+            // SHARED_WEBKIT_INPUT
+            await previewInput({id:'body',label:'输入同步',hidden:true});
+          }
           if(!projectUI.openDraft(d))throw Error('draft not opened');
           await document.fonts.ready;
           const m=projectUI.check();
@@ -74,15 +79,21 @@ p=p[:p.index('        let panel=NSSavePanel()')]+r'''
           const n=$('sheets').childElementCount;
           if(m.record&&n!==document.querySelectorAll('.recordHead').length)throw Error('header');
           return n
-        """#,arguments:["data":data],in:nil,in:.page){ result in
+        """#,arguments:["data":data, "sample":sample],in:nil,in:.page){ result in
             switch result {
               case .success(let n):
+                if self.sample=="ticket" {print("PASS native WKWebView preview, synthetic IME, paste, undo, autocorrect and frame delay")}
                 self.pageCount=n as! Int
                 self.web.evaluateJavaScript("document.getElementById('export').click()",completionHandler:nil)
               case .failure(let e):print((e as NSError).userInfo);exit(3)
             }
         }
     }'''+p[p.index('\n}\n@main'):]
+# Match Swift's multiline indentation and protect the raw literal boundary.
+probe=Path('tests/preview-input.cjs').read_text(encoding='utf-8')
+placeholder='            // SHARED_WEBKIT_INPUT'
+assert p.count(placeholder)==1 and '"""#' not in probe and chr(92)+'#(' not in probe
+p=p.replace(placeholder,indent(probe.rstrip(),'            '))
 if len(__import__('sys').argv)>2 and __import__('sys').argv[2]=='desktop':
  # Replace only panel responses in a temporary copy. Test the real commands and
  # generated files without interacting with a user's existing documents.

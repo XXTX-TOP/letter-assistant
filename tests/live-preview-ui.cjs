@@ -15,42 +15,7 @@ const assert=require('node:assert/strict');
   await page.evaluate(async()=>{await songReady;await document.fonts.ready;await new Promise(requestAnimationFrame)});
   const exercise=async(id,label)=>{
    await page.locator('#'+id).focus();
-   const data=await page.evaluate(async({id,label})=>{
-    const field=document.getElementById(id),paper=document.getElementById('sheets');
-    const send=(type,opts={})=>field.dispatchEvent(new InputEvent(type,{bubbles:true,...opts}));
-    const value=text=>{field.value=text;field.setSelectionRange(text.length,text.length)};
-    const shown=()=>paper.textContent.replace(/\s/g,'');
-    const check=(text,where)=>{
-     if(!shown().includes(text)||document.activeElement!==field||field.selectionStart!==text.length)
-      throw Error(id+' '+where+' stale page or lost focus/selection');
-    };
-    const frame=()=>new Promise(requestAnimationFrame);
-    const before=performance.now();
-    for(let i=0;i<12;i++){value(label+'即时'+i);send('input')}
-    await frame();check(label+'即时11','next frame');
-    const burstMs=performance.now()-before;
-    field.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
-    value('jia');send('input',{isComposing:true,inputType:'insertCompositionText'});await frame();
-    value(label+'甲方');field.dispatchEvent(new CompositionEvent('compositionend',{data:'甲方',bubbles:true}));
-    await new Promise(ok=>setTimeout(ok,0));await frame();check(label+'甲方','compositionend');
-    if(shown().includes('jia'))throw Error('uncommitted spelling left on paper');
-    const saved=window.requestAnimationFrame;
-    let waited;
-    try{
-     window.requestAnimationFrame=()=>0;
-     const start=performance.now();
-     value(label+'及时刷新');send('input');
-     await new Promise(ok=>setTimeout(ok,100));
-     waited=performance.now()-start;
-     check(label+'及时刷新','delayed animation frame');
-    }finally{window.requestAnimationFrame=saved}
-    value(label+'粘贴');send('input',{inputType:'insertFromPaste'});await frame();
-    check(label+'粘贴','paste');
-    value(label+'撤销');send('input',{inputType:'historyUndo'});await frame();check(label+'撤销','undo');
-    value(label+'自动更正');field.dispatchEvent(new Event('change',{bubbles:true}));await frame();
-    check(label+'自动更正','change');
-    return {id,burstMs,fallbackCheckedMs:waited};
-   },{id,label});
+   const data=await page.evaluate(require('./preview-input.cjs'),{id,label});
    console.log('PASS actual offline preview, synthetic events',data);
   };
   await exercise('body','联系函');
