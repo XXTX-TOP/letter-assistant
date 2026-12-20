@@ -56,6 +56,12 @@ async function check(browser,which){
   };
   const run=async()=>{
    const p=await page();
+   const fonts=await p.evaluate(async()=>{
+    await document.fonts.ready;
+    return Array.from(document.fonts).filter(face=>/^Letter (Fang|Song)$/.test(face.family))
+     .map(face=>face.family+'/'+face.status).sort();
+   });
+   assert.deepEqual(fonts,['Letter Fang/loaded','Letter Song/loaded']);
    await p.evaluate(seed);
    const result=await cases[which](p,page);
    assert.deepEqual(faults,[]);

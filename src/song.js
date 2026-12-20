@@ -62,3 +62,12 @@ const editorArt={
  get seal(){return brandVectors.seal},get paper(){return brandVectors.paper}
 };
 const writeLetter=makeDocx(letterTools,{art:editorArt,projectWriter:writeProject,extra:%%EXTRA%%,footerXml:%%FOOTER%%,readFont,readSubsetProgram,readExtraFont:personalFonts.forWord,hasOriginalFang:personalFonts.hasOriginalFang});
+
+// Offline builds keep the original data in an inert block. Native builds use
+// a CSS stylesheet and their existing resource handler without a JS copy.
+if ($('officeBaseFonts')?.tagName === 'SCRIPT') {
+ ['Letter Fang','Letter Song'].forEach((family,i)=>{
+  const bytes=from64(fontResource(i));
+  document.fonts.add(new FontFace(family,bytes));
+ });
+}
