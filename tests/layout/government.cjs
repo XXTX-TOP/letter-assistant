@@ -61,6 +61,58 @@ async function main(){
  assert(row.includes('LA.gov.signer')&&row.includes('w:firstLineChars="100"')&&row.includes('<w:tab/>'));
  assert(row.includes('w:val="right" w:pos="'+(g.width-issue.issue.inset)+'"'));
  assert(row.includes('w:space="11" w:color="FF0000"')&&row.includes('楷体_GB2312'));
+ // Read the generated paragraph and run boundaries, not just the field labels.
+ const paragraphs=xml.match(/<w:p>[\s\S]*?<\/w:p>/g);
+ assert.equal(paragraphs.filter(p=>/LA\.gov\.(?:number|signer)/.test(p)).length,1);
+ const controls=row.match(/<w:sdt>[\s\S]*?<\/w:sdt>/g);
+ assert.equal(controls.length,2);
+ assert(controls[0].includes('LA.gov.number')&&controls[0].includes(d.number));
+ assert(controls[1].includes('LA.gov.signer')&&controls[1].includes(d.gov.signer));
+ const between=row.slice(row.indexOf(controls[0])+controls[0].length,row.indexOf(controls[1]));
+ assert.match(between,/<w:tab\/>[\s\S]*?签发人：/);
+ assert.equal(row.match(/<w:tab\/>/g).length,1);
+ assert(!/<w:(?:br|cr)\b/.test(row));
+ const badRow=items=>book.inspect(d,{...m,items}).some(f=>f.id==='signer'&&f.level==='error');
+ assert(badRow(m.items.map(b=>b===issue?{...b,issue:{...b.issue,inset:0}}:b)));
+ assert(badRow(m.items.map(b=>b===issue?{...b,issue:null}:b)));
+ assert(badRow([...m.items,{type:'p',field:'signer',text:d.gov.signer}]));
+ assert.throws(()=>project.prepare({...d,gov:{...d.gov,signer:'甲\u2028乙'}}),/公文属性/);
+ for(const [i,b] of body.slice(0,4).entries()){
+  const p=paragraphs.find(x=>x.includes(b.text));
+  assert(p.includes('<w:pStyle w:val="Heading'+(i+1)+'"/>')&&p.includes('<w:keepNext/>')&&p.includes('<w:keepLines/>'));
+  assert(p.includes('w:firstLineChars="200"')&&p.includes('w:firstLine="'+2*issue.issue.inset+'"'));
+  assert(p.includes('w:line="'+m.line+'" w:lineRule="exact"')&&p.includes('w:sz w:val="32"'));
+  assert(p.includes('w:eastAsia="'+b.font+'"')&&!/<w:(?:br|cr)\b/.test(p));
+  assert.equal(p.includes('<w:b/>'),i>=2);
+ }
+ const captions=['一、复查。','(二) 记录：','３．反馈。','（４）汇总：'];
+ const lines=captions.map(s=>s+'请核对原始记录。');
+ const afterTable=['二、安排','(一) 范围','2、2026 年核对','(2) 台账','４．复检','（４）抄送',
+  '3.14 元','1.2.3 版本','（1）请核实。','一、','（三)错括号','正文。'].join('\n');
+ const mixed={...d,body:lines.join('\n'),afterTable,marks:{body:[[3,7,2,'C00000']]}};
+ const {m:sample}=project.prepare(mixed);
+ assert.deepEqual(sample.items.filter(b=>b.field==='afterTable').map(b=>b.level),[1,2,3,4,3,4,0,0,0,0,0,0]);
+ const blocks=sample.items.filter(b=>b.field==='body'),doc=(await writer(sample)).get('word/document.xml');
+ const fragments=writer.projectParagraphs(sample,blocks);
+ assert.equal(fragments.length,4);
+ for(const [i,p] of fragments.entries()){
+  assert(doc.includes(p)&&!p.includes('w:pStyle')&&!/<w:(?:br|cr)\b/.test(p));
+  assert(p.includes('w:firstLineChars="200"')&&p.includes('w:line="'+m.line+'" w:lineRule="exact"'));
+  const runs=p.match(/<w:r>[\s\S]*?<\/w:r>/g),text=r=>r.match(/<w:t [^>]*>(.*?)<\/w:t>/)[1];
+  const cut=i?1:2,head=runs.slice(0,cut),rest=runs.slice(cut);
+  assert.equal(head.map(text).join(''),captions[i]);
+  assert.equal(runs.map(text).join(''),lines[i]);
+  assert(head.every(r=>r.includes('w:eastAsia="'+body[i].font+'"')&&r.includes('<w:b/>')===(i>=2)));
+  assert(rest.every(r=>r.includes('w:eastAsia="仿宋_GB2312"')&&!r.includes('<w:b/>')));
+  assert(runs.every(r=>r.includes('w:sz w:val="32"')&&r.includes('w:ascii="Times New Roman"')));
+  const marked=runs.filter(r=>r.includes('w:color w:val="C00000"')&&r.includes('w:u w:val="single"'));
+  assert.equal(marked.map(text).join(''),i?'':lines[0].slice(3,7));
+ }
+ const findings=book.forHost({metadata:{unit:'pt',pageSetup},paragraphs:[
+  {index:4,role:'body',text:lines[0],font:'宋体',fontSize:14},
+  {index:5,role:'body',text:'(二) 范围',font:'楷体_GB2312',fontSize:16}]});
+ assert.deepEqual(findings.filter(f=>f.index!=null).map(f=>[f.index,f.level]),[[4,'review']]);
+ assert(!findings.map(book.format).join('').includes(lines[0]));
  const adjusted=grid=>({...d,gov:{...d.gov,grid}});
  const grid={rows:20,columns:26,reason:'仅限内部的合成例外说明'};
  const custom=project.prepare(adjusted(grid));

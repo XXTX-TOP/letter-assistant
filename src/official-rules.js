@@ -42,10 +42,42 @@ const officialRules=(()=>{
    out.push(finding('box','版心实测 '+(w-l-r).toFixed(1)+' × '+(h-t-b).toFixed(1)+' mm，目标 156 × 225 mm。'));
   return out;
  }
+ // A conventional heading occupies its own paragraph. A short caption
+ // followed by prose is only a run, never a heading for the entire paragraph.
+ // Keep offsets in the original UTF-16 text, including full-width punctuation.
+ const marker=/^([一二三四五六七八九十百]+[、.．]|（[一二三四五六七八九十百]+）|\([一二三四五六七八九十百]+\)|[0-9０-９]{1,3}(?:、|[.．](?![0-9０-９]))|（[0-9０-９]{1,3}）|\([0-9０-９]{1,3}\))[ \t　]*/;
+ function outline(value){
+  if(typeof value!=='string'||/[\r\n\v\u2028\u2029]/.test(value))return null;
+  const text=value.trim(),match=marker.exec(text);
+  if(!match)return null;
+  const numeric=/[0-9０-９]/.test(match[1]);
+  const level=(numeric?3:1)+(/^[（(]/.test(match[1])?1:0);
+  const at=match[0].length;
+  if(at===text.length||/^[、，：。；！？:;!?]/.test(text[at]))return null;
+  // Never split a time, URL or decimal. Multiple clauses in a sentence
+  // are not evidence that its first clause is a heading.
+  const tail=text.slice(at);
+  const stop=/[。；！？：]|:(?![0-9０-９/])/.exec(tail);
+  if(!stop)return text.length<=80&&!/[，,;!?]$/.test(text)?{level,end:0}:null;
+  const end=at+stop.index+1;
+  if(!stop.index||end>80||/[，,]/.test(tail.slice(0,stop.index)))return null;
+  if(end===text.length)return /[：:]/.test(stop[0])?{level,end:0}:null;
+  return {level,end:value.length-value.trimStart().length+end};
+ }
  function issueFits(number,signer,cols){
   // Reserve one character on each side plus a gap between the fields.
   const cells=s=>Array.from(s).reduce((n,c)=>n+(/[A-Za-z0-9]/.test(c)?.66:1),0);
-  return !signer||cells(number)+cells('签发人：'+signer)+3<=cols;
+  return !signer||!!number&&!/[\r\n\t\u0085\u2028\u2029]/.test(signer)&&cells(number)+cells('签发人：'+signer)+3<=cols;
+ }
+ // Check the actual row supplied to the writer as well as its field values.
+ // A right tab is a layout instruction, not proof of physical pagination.
+ function hasIssueRow(m,number,signer,columns){
+  const rows=m.items.filter(b=>b.type==='p'&&b.field==='number');
+  if(rows.length!==1||m.items.some(b=>b.field==='signer'))return false;
+  const b=rows[0],i=b.issue;
+  return !!i&&b.gov&&b.align==='left'&&b.together&&b.text===number+'签发人：'+signer&&
+   i.number===number&&i.label==='签发人：'&&i.signer===signer&&
+   i.inset===Math.floor(m.geo.width/columns)&&i.inset>0;
  }
  function inspect(d,m){
   const g=m.geo,{rows,columns}=gridOf(d),{number,signer}=m.gov.fields;
@@ -53,6 +85,8 @@ const officialRules=(()=>{
   if((number||signer||d.layout==='red')&&!validNumber(number))
    out.push(finding('number','请填写机关代字、六角括号年份和无前导零的序号，如示办〔2026〕1号。'));
   if(!issueFits(number,signer,columns))out.push(finding('signer','文号与签发人过长，无法保证同排。请核对是否需要联合行文版式。',null,'error'));
+  else if(signer&&!hasIssueRow(m,number,signer,columns))
+   out.push(finding('signer','文号与签发人的同段位置或内容不一致，请重新核对签发栏。',null,'error'));
   if(rows!==spec.usual.rows||columns!==spec.usual.columns)
    out.push(finding('grid','当前为单位例外 '+rows+' 行 × '+columns+' 字，请核对调整依据。'));
   if(d.layout==='red')out.push(finding('head','请在接收端核对机关标志上边缘和分隔线位置。'));
@@ -77,13 +111,21 @@ const officialRules=(()=>{
   for(const p of report.paragraphs){
    if(!p||!Object.prototype.hasOwnProperty.call(expected,p.role))continue;
    sampled++;
-   if(!p.font||!Number.isFinite(p.fontSize)||p.fontSize<=0||p.fontSize>200){unknown=true;continue}
    if(out.length>=30){omitted++;continue}
-   const [size,re]=expected[p.role];
+   // Text is optional in local reports. A paragraph-wide measurement
+   // cannot establish the typeface of either half of an inline heading.
+   const part=p.role!=='title'&&outline(p.text);
+   if(part?.end){
+    out.push(finding('indent','层次标题与正文同段，请分别核对两部分的格式。',p.index,'review'));
+    continue;
+   }
+   const role=part?'heading'+part.level:p.role;
+   if(!p.font||!Number.isFinite(p.fontSize)||p.fontSize<=0||p.fontSize>200){unknown=true;continue}
+   const [size,re]=expected[role];
    if(!re.test(p.font)||Math.abs(size-p.fontSize)>.05)
-    out.push(finding(p.role==='title'?'title':p.role==='body'?'body':'indent',
-     '识别为'+(p.role==='title'?'标题':p.role==='body'?'正文':'层次标题')+'，请核对字体及'+size+' 磅字号。',p.index,'advice'));
-   if(p.role!=='body')continue;
+    out.push(finding(role==='title'?'title':role==='body'?'body':'indent',
+     '识别为'+(role==='title'?'标题':role==='body'?'正文':'层次标题')+'，请核对字体及'+size+' 磅字号。',p.index,'advice'));
+   if(role!=='body')continue;
    if(!Number.isFinite(p.firstLineIndent)||Math.abs(p.firstLineIndent)>1000)unknown=true;
    else if(Math.abs(p.firstLineIndent-32)>1)out.push(finding('indent','请核对正文首行两字缩进，主送和署名等除外。',p.index));
   }
@@ -92,6 +134,6 @@ const officialRules=(()=>{
   out.push(finding('grid','行字数为一般要求。请结合实际分页核对单位例外、字体替换和多节页面。',null,'review'));
   return out;
  }
- return {spec,margins,validNumber,gridOf,issueFits,inspect,forHost,format};
+ return {spec,margins,validNumber,gridOf,outline,issueFits,inspect,forHost,format};
 })();
 if(typeof module!=='undefined')module.exports=officialRules;

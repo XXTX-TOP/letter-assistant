@@ -60,6 +60,22 @@ const assert=require('node:assert/strict');
    const state=JSON.parse(JSON.stringify(projectUI.get()));
    const {m:only}=projectDocs.prepare(state);
    const body=only.items.find(b=>b.field==='body'&&!b.level);
+   // One line remains on the first page. A fourth-level heading must
+   // travel with its following paragraph, with the marker on the first line.
+   const {m:edge}=projectDocs.prepare({...state,body:'(2) 复核事项\n请按原记录复核。'});
+   const tail=edge.items.filter(b=>b.field==='body');
+   edge.items=[...Array.from({length:21},()=>({...body,text:'文',keep:false})),...tail];
+   const issues=projectPreview.render(edge);
+   const sheets=[...document.querySelectorAll('#sheets .paper')];
+   const last=[...sheets.at(-1).querySelectorAll('.docP[data-field="body"]')];
+   if(issues.length||sheets.length!==2||tail.length!==2||last.length!==2||last.some((el,i)=>el.textContent!==tail[i].text))
+    throw Error('fourth-level heading left alone at the page boundary');
+   const mark=document.createRange(),start=last[0].firstChild;
+   mark.setStart(start,0);mark.setEnd(start,'(2) 复'.length);
+   // Latin and CJK fonts may produce several rectangles on the same line.
+   const boxes=[...mark.getClientRects()].filter(r=>r.width&&r.height);
+   if(!boxes.length||Math.max(...boxes.map(r=>r.top))>=Math.min(...boxes.map(r=>r.bottom)))
+    throw Error('heading number split from its first character');
    only.items=[{...body,text:'文'.repeat(22*28-2)}];
    projectPreview.render(only);
    const pages=document.querySelectorAll('#sheets .paper').length;

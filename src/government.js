@@ -19,7 +19,7 @@ const governmentFormat=(()=>{
   const v=d.gov===undefined?defaults():d.gov;
   if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>k!=='grid'&&!keys.includes(k))||
     !['公开','内部'].includes(v.classification)||!['普通','加急','特急'].includes(v.urgency)||
-    typeof v.signer!=='string'||v.signer.length>36||/[\u0000-\u001f\ufffe\uffff]/.test(v.signer)||
+    typeof v.signer!=='string'||v.signer.length>36||/[\u0000-\u001f\u0085\u2028\u2029\ufffe\uffff]/.test(v.signer)||
     typeof v.reserve!=='boolean')throw Error('请核对公文属性，仅支持非涉密文稿。');
   d.gov={...v};
   if(Object.hasOwnProperty.call(v,'grid')){
@@ -39,14 +39,7 @@ const governmentFormat=(()=>{
   if(d.gov.reserve&&(!d.issuer.trim()||!d.showDate||!d.date))throw Error('预留签章位置需要完整的署名和成文日期。');
   if(d.typography&&Object.keys(d.typography).length)throw Error('此稿另选了全文字体。请先在字体面板恢复模板字体，或切换为自定义排版。');
  }
- const heading=s=>{
-  if(s.length>80||/[。；！？]$/.test(s))return 0;
-  if(/^[一二三四五六七八九十百]+、/.test(s))return 1;
-  if(/^（[一二三四五六七八九十百]+）/.test(s))return 2;
-  if(/^[0-9]{1,3}[.．](?![0-9])/.test(s))return 3;
-  if(/^（[0-9]{1,3}）/.test(s))return 4;
-  return 0;
- };
+ const heading=s=>book.outline(s)?.level||0;
  function titleLines(title,width){
   // Balance long titles at word boundaries without rewriting the draft.
   // Offsets stay in UTF-16, even when a name contains supplementary characters.
@@ -118,7 +111,15 @@ const governmentFormat=(()=>{
     const previous=result.at(-1);
     if(previous?.type==='p'&&previous.text.length<100)previous.keep=true;
    }else if(['body','afterTable'].includes(b.field)){
-    const level=heading(b.text)||(b.role==='heading'?1:b.role==='subheading'?2:0);
+    const part=book.outline(b.text);
+    // Explicit Markdown and chapter headings are already identified by
+    // the project parser. Never promote a numbered sentence by that fallback.
+    const explicit=b.role==='heading'?1:b.role==='subheading'?2:0;
+    const numbered=/^(?:[一二三四五六七八九十百]+[、.．]|[（(][一二三四五六七八九十百]+)/.test(b.text);
+    const level=part?(part.end?0:part.level):numbered?0:explicit;
+    if(part?.end&&!b.handLines&&!b.noticeKey){
+     b.lead={level:part.level,end:part.end,font:part.level===1?level1:part.level===2?level2:body};
+    }
     const font=level===1?level1:level===2?level2:body;
     Object.assign(b,{font,bold:level>2,strong:false,level,indent:2,align:level?'left':'both',
      before:0,after:0,line,keep:!!level,together:!!level,role:level?'heading'+level:'text'});
