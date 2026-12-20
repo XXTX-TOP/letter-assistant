@@ -27,16 +27,26 @@ opts=(-o Dir::Etc::sourcelist=/tmp/probe.list -o Dir::Etc::sourceparts=-
       -o Acquire::https::Verify-Peer=true -o Acquire::https::Verify-Host=true
       -o APT::Update::Error-Mode=any)
 # Keep our package index separate even when the base image shipped old lists.
-mkdir -p /tmp/indices/partial
+mkdir -p /tmp/indices/partial /case /proof
 opts+=(-o Dir::State::lists=/tmp/indices)
 mapfile -t libs < <(dpkg-deb -f /test.deb Depends | tr ',' '\n' | awk '{print $1}')
 for mirror in "${mirrors[@]}"; do
   echo "deb $mirror $1 $components" >/tmp/probe.list
   echo "Checking signed suite $1 from $mirror"
-  if apt-get "${opts[@]}" update &&
-      apt-get "${opts[@]}" install -y --no-install-recommends "${libs[@]}" \
-        util-linux xauth xvfb xdotool desktop-file-utils dbus-x11 fonts-noto-cjk; then
-    dpkg-query -W libc6 libgtk-3-0 libnss3 xvfb
+  if ! apt-get "${opts[@]}" update; then continue; fi
+  # Prefer time64 providers on distributions shipping both sides of the
+  # transition. dpkg must still satisfy the *unchanged* public Depends.
+  resolved=()
+  for lib in "${libs[@]}"; do
+    if apt-cache "${opts[@]}" show "${lib}t64" 2>/dev/null | grep '^Provides:' | grep -Fw "$lib" >/dev/null; then
+      lib="${lib}t64"
+    fi
+    resolved+=("$lib")
+  done
+  echo "Resolved: ${resolved[*]}"
+  if apt-get "${opts[@]}" install -y --no-install-recommends "${resolved[@]}" \
+      util-linux desktop-file-utils dbus-x11 fonts-noto-cjk; then
+    dpkg-query -W libc6 libnss3
     getconf GNU_LIBC_VERSION
     test -x /usr/bin/setpriv
     test -x /usr/bin/unshare

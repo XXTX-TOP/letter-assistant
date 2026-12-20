@@ -56,6 +56,22 @@ test "$(dpkg-deb -f "$work/$file" Architecture)" = "$arch"
 jq -n --arg source "$(readlock '.commit')" --arg test "$GITHUB_SHA" --arg suite "$suite" \
  --arg arch "$arch" --arg image "$image" --arg file "$file" --arg sha "$expected" \
  '{source:$source,test:$test,suite:$suite,arch:$arch,image:$image,file:$file,sha256:$sha,target_hardware:false}' >"$report/origin.json"
+# Read only the named recipes, never a fork's login, build or push commands.
+phase recipe
+readlock ".recipes[\$suite] // {}" >"$report/recipes.json"
+while IFS=$'\t' read -r path sha; do
+  fetch "https://raw.githubusercontent.com/XXTX-TOP/$path" "$work/recipe"
+  echo "$sha  $work/recipe" | sha256sum -c -
+  case "$path" in
+    Dockerfiles/*) grep -Fxq "FROM linuxdeepin/$suite" "$work/recipe" ;;
+    */yangtze.multistrap)
+      grep -Fxq "arch=$arch" "$work/recipe"
+      grep -Fxq "suite=$suite" "$work/recipe" ;;
+    openkylin-docker/*/Dockerfile) grep -Fxq "ADD $suite-rootfs.tar.gz /" "$work/recipe" ;;
+    *) exit 1 ;;
+  esac
+  echo "Verified $path"
+done < <(jq -r 'to_entries[]|[.key,.value]|@tsv' "$report/recipes.json")
 phase image
 docker pull --platform "linux/$arch" "$image"
 test "$(docker image inspect --format '{{.Architecture}}' "$image")" = "$arch"
@@ -93,7 +109,7 @@ install_package(){
 install_package
 phase tools
 sudo apt-get -qq update
-sudo apt-get -qq install -y --no-install-recommends bubblewrap python3-fonttools poppler-utils python3-pil | tail -3
+sudo apt-get -qq install -y --no-install-recommends bubblewrap xvfb xauth xdotool python3-fonttools poppler-utils python3-pil | tail -3
 # Test harness only. installed.cjs compares its executable to the installed one.
 python3 -B packaging/linux/runtime.py "$work/harness"
 cp --parents tests/hosted-only.cjs tests/preview-input.cjs tests/linux/installed.cjs \
@@ -108,17 +124,7 @@ desktop(){
   for folder in opt usr dev tmp proc run; do test ! -L "$root/$folder"; done
   chmod 755 "$root"
   sudo chown -hR root:root "$root"
-  sudo /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/bwrap \
-    --unshare-pid --unshare-net --unshare-ipc --unshare-uts --new-session --die-with-parent \
-    --ro-bind "$root" / --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run \
-    --ro-bind "$work/harness" /case --bind "$work/profile" /proof --chdir /case \
-    --cap-drop ALL --cap-add CAP_SETUID --cap-add CAP_SETGID \
-    /usr/bin/setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
-    /usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8 HOME=/proof/home \
-      XDG_CONFIG_HOME=/proof/config XDG_CACHE_HOME=/proof/cache XDG_DATA_HOME=/proof/data \
-      GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
-      GITHUB_SHA="$GITHUB_SHA" RUNNER_TEMP=/proof LETTER_LINUX_TAG="$tag" \
-      /bin/bash /case/tests/linux/rootfs/desktop.sh "$1"
+  timeout 175s xvfb-run -a bash "$here/session.sh" "$root" "$work" "$tag" "$1"
 }
 phase write
 desktop write

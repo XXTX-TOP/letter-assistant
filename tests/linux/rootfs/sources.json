@@ -5,9 +5,9 @@
   "sums": "ea97a8d1257232e4308481709d30ead52996362c5be0bdbc11d6c513a14e0c48",
   "images": {
     "beige": {
-      "base": "linuxdeepin/beige",
-      "amd64": "9c651ca40b3010a150303150b277b04ecc11a54ab6af0c25ea64bb73103c74bb",
-      "arm64": "eeee3f48f68b6a7486af3da037c9fe5b5c3effe524f2667f8bd73212591d68e8"
+      "base": "linuxdeepin/deepin",
+      "amd64": "54cd8e79c5a840914abaf0e5a4a0eadd8299a29440c9b61abb3440524112c3d6",
+      "arm64": "0a2094c3a38b17e001e92278832f542f02efc84409a5142eac6fff683a7e0f18"
     },
     "nile": {
       "base": "openkylin/openkylin",
@@ -17,6 +17,16 @@
     "yangtze": {
       "base": "xxtxtop/openkylin",
       "amd64": "669551ad4a4a2505aa0a85cc08bf6024bad5ffcf64250ca3d9b83893d738b1da"
+    }
+  },
+  "recipes": {
+    "beige": {
+      "Dockerfiles/cf54e238ea6830af8271ea181431e698dcd3b0ae/deepin/test/Dockerfile": "1598bf3bd319b5c3e7fe660196b637212e8afbb54233327d1f66c552018ab002"
+    },
+    "yangtze": {
+      "openkylin-rootfs/02a533c7d8275afcf1b54197e62cc2d179d41222/yangtze.multistrap": "eac255b1f664f5cc08a4bf13aa1535cb7e4446059d91e7cd073d58b4412337c8",
+      "openkylin-docker/e6d3f24adf6bf812b31e20cb33aeefe3f28fa5fe/yangtze.multistrap": "dd6988c375884c3fcb968f64201e30146954549248b63d2c4df6616db80009eb",
+      "openkylin-docker/e6d3f24adf6bf812b31e20cb33aeefe3f28fa5fe/Dockerfile": "daf954e262649953cb8108674fa0e82887494042e438fef6a7d12cb8f4760f54"
     }
   }
 }
