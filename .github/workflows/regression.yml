@@ -36,7 +36,7 @@ jobs:
           if [[ "$BASE" =~ ^0+$ || "$GITHUB_EVENT_NAME" == schedule ]]; then BASE=HEAD^; fi
           python3 -B script/delivery/checks.py --base "$BASE" | tee -a "$GITHUB_STEP_SUMMARY"
           python3 -B -m unittest discover -s tests/delivery -v
-          python3 -B tests/layout/evidence-check.py
+          python3 -B -m script.delivery.probe case python3 -B tests/layout/evidence-check.py
           python3 -B script/delivery/incremental.py
           sha256sum dist/LetterAssistant.html > "$RUNNER_TEMP/preview.sha256"
           python3 -B script/delivery/incremental.py | grep -Fx reused
@@ -48,6 +48,8 @@ jobs:
           ruff format --config script/delivery/ruff.toml --check script/delivery tests/delivery
           ruff check --config script/delivery/ruff.toml script/delivery tests/delivery
           mypy --python-version 3.9 --explicit-package-bases --check-untyped-defs script/delivery tests/delivery
+      - uses: ./script/delivery/receipt
+        if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && !(inputs.pane_only && inputs.laboratory)
   word-pane:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -59,18 +61,19 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/codex/desk2-integration' || github.ref == 'refs/heads/codex/desk2-qa-1220' || github.ref == 'refs/heads/codex/desk2-proof-1220')
         run: |
           set -euo pipefail
-          node tests/draft-handoff.cjs
-          node tests/register.cjs
+          python3 -B -m script.delivery.probe case node tests/draft-handoff.cjs
+          python3 -B -m script.delivery.probe case node tests/live-preview.cjs
+          python3 -B -m script.delivery.probe case node tests/register.cjs
           node --check src/layout-check.js
           node --check src/layout-proof-ui.js
-          node tests/layout/compare.cjs
+          python3 -B -m script.delivery.probe case node tests/layout/compare.cjs
       - name: Exercise the packaged Word pane with offline synthetic documents
         run: |
           npm install --no-save --ignore-scripts playwright-core@1.55.0
-          python3 -B office/package.py
-          python3 -B office/package.py --site dist/word-site
+          python3 -B -m script.delivery.probe case python3 -B office/package.py
+          python3 -B -m script.delivery.probe case python3 -B office/package.py --site dist/word-site
           node --check dist/word-site/word/engine.js
-          node tests/layout/word-editor.cjs chrome
+          python3 -B -m script.delivery.probe case node tests/layout/word-editor.cjs chrome
       - name: Verify saved revisions and negative floor identities in a fresh offline editor
         if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/codex/desk2-integration' || github.ref == 'refs/heads/codex/desk2-qa-1220' || github.ref == 'refs/heads/codex/desk2-proof-1220')
         run: |
@@ -78,14 +81,16 @@ jobs:
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
           python3 -B build.py --daily
-          python3 -B tests/release-assets.py
-          node tests/filing-ui.cjs dist/LetterAssistant.html chrome
+          python3 -B -m script.delivery.probe case python3 -B tests/release-assets.py
+          python3 -B -m script.delivery.probe case node tests/filing-ui.cjs dist/LetterAssistant.html chrome
           if ! command -v makensis >/dev/null; then
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends nsis
           fi
           makensis -VERSION
-          python3 -IB tests/windows-receipt-trace.py .
+          python3 -B -m script.delivery.probe case python3 -IB tests/windows-receipt-trace.py .
+      - uses: ./script/delivery/receipt
+        if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && !(inputs.pane_only && inputs.laboratory)
   draft-receipts:
     if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/codex/desk2-integration' || github.ref == 'refs/heads/codex/desk2-qa-1220' || github.ref == 'refs/heads/codex/desk2-proof-1220')
     strategy:
@@ -114,24 +119,32 @@ jobs:
           test -x "$LETTER_HEADLESS_SHELL"
           export LETTER_HEADLESS_SHELL
           echo "LA_HEADLESS_SHELL=$LETTER_HEADLESS_SHELL" >> "$GITHUB_ENV"
-          node tests/draft-receipts.cjs dist/LetterAssistant.html all
+          python3 -B -m script.delivery.probe case node tests/draft-receipts.cjs dist/LetterAssistant.html all
       - name: Verify missing, untrusted and embeddable fonts and reopen exported DOCX
         run: |
           set -euo pipefail
-          node tests/font-sfnt.cjs
+          python3 -B -m script.delivery.probe case node tests/font-sfnt.cjs
           export HEADLESS_EXECUTABLE="$LA_HEADLESS_SHELL"
-          node tests/font-evidence.cjs
-          node tests/font-evidence.cjs --ofl-control
+          python3 -B -m script.delivery.probe case node tests/font-evidence.cjs
+          python3 -B -m script.delivery.probe case node tests/font-evidence.cjs --ofl-control
       - name: Reject mismatched archives before any write and verify daily rates after carryover
         run: |
           set -euo pipefail
           test -x "$LA_HEADLESS_SHELL"
           editor=dist/LetterAssistant.html
           digest="$(shasum -a 256 "$editor" | cut -d' ' -f1)"
-          node tests/independent/archive-identity.cjs "$editor" "$digest"
-          HEADLESS_SHELL="$LA_HEADLESS_SHELL" node tests/layout/daily-room-review.cjs "$editor"
+          python3 -B -m script.delivery.probe case node tests/independent/archive-identity.cjs "$editor" "$digest"
+          HEADLESS_SHELL="$LA_HEADLESS_SHELL" python3 -B -m script.delivery.probe case node tests/layout/daily-room-review.cjs "$editor"
+      - uses: ./script/delivery/receipt
+        if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && !(inputs.pane_only && inputs.laboratory)
+        with:
+          matrix: ${{ toJSON(matrix) }}
+          item: ${{ strategy.job-index }}
   laboratory:
     if: github.event_name == 'workflow_dispatch' && inputs.laboratory
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/layout-lab.yml
   visual:
     if: github.event_name != 'workflow_dispatch' || !inputs.pane_only
@@ -152,8 +165,8 @@ jobs:
       - name: Check 100 synthetic OOXML samples and measure a real LibreOffice PDF
         run: |
           set -euo pipefail
-          python3 tests/layout/samples.py --out "$RUNNER_TEMP/layout-samples" --count 100
-          python3 tests/layout/samples.py --out "$RUNNER_TEMP/layout-samples" --verify
+          python3 -B -m script.delivery.probe case python3 tests/layout/samples.py --out "$RUNNER_TEMP/layout-samples" --count 100
+          python3 -B -m script.delivery.probe case python3 tests/layout/samples.py --out "$RUNNER_TEMP/layout-samples" --verify
           "$RUNNER_TEMP/visual/bin/python" tests/layout/analyze.py \
             --manifest "$RUNNER_TEMP/layout-samples/manifest.json" --pdf-dir "$RUNNER_TEMP/layout-pdf" \
             --db "$RUNNER_TEMP/layout.sqlite" --engine libreoffice --version "$(soffice --version)" \
@@ -166,6 +179,8 @@ jobs:
             ${{ runner.temp }}/layout-smoke.json
             ${{ runner.temp }}/layout-samples/manifest.json
           if-no-files-found: error
+      - uses: ./script/delivery/receipt
+        if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && !(inputs.pane_only && inputs.laboratory)
   regression:
     if: github.event_name != 'workflow_dispatch' || !inputs.pane_only
     runs-on: ubuntu-latest
@@ -177,63 +192,64 @@ jobs:
           persist-credentials: false
       - name: Build editor, check templates and cloud renderers
         run: |
-          node tests/personal-templates.cjs
-          node tests/register.cjs
-          node tests/interview.cjs
-          node tests/assessment.cjs
-          node tests/ledger-catalog.cjs
-          node tests/letter.cjs
-          node tests/layout/letter-flow.cjs
-          node tests/layout/government.cjs
-          node tests/repertoire.cjs
-          node tests/project.cjs
-          node tests/daily-ledger.cjs
-          node tests/daily-room-identity.cjs
-          node tests/independent/registration.cjs
-          node tests/integration/registration-boundaries.cjs
-          node tests/templates160.cjs
-          node tests/resident.cjs
-          python3 tests/templates.py
-          python3 tests/release-assets.py
-          python3 office/package.py
-          python3 office/package.py --verify
-          node office/wps/test.cjs
-          node tests/layout/word-font-report.cjs
-          node tests/layout/compare.cjs
+          python3 -B -m script.delivery.probe case node tests/personal-templates.cjs
+          python3 -B -m script.delivery.probe case node tests/register.cjs
+          python3 -B -m script.delivery.probe case node tests/interview.cjs
+          python3 -B -m script.delivery.probe case node tests/assessment.cjs
+          python3 -B -m script.delivery.probe case node tests/ledger-catalog.cjs
+          python3 -B -m script.delivery.probe case node tests/letter.cjs
+          python3 -B -m script.delivery.probe case node tests/layout/letter-flow.cjs
+          python3 -B -m script.delivery.probe case node tests/layout/government.cjs
+          python3 -B -m script.delivery.probe case node tests/repertoire.cjs
+          python3 -B -m script.delivery.probe case node tests/project.cjs
+          python3 -B -m script.delivery.probe case node tests/daily-ledger.cjs
+          python3 -B -m script.delivery.probe case node tests/daily-room-identity.cjs
+          python3 -B -m script.delivery.probe case node tests/independent/registration.cjs
+          python3 -B -m script.delivery.probe case node tests/integration/registration-boundaries.cjs
+          python3 -B -m script.delivery.probe case node tests/templates160.cjs
+          python3 -B -m script.delivery.probe case node tests/resident.cjs
+          python3 -B -m script.delivery.probe case python3 tests/templates.py
+          python3 -B -m script.delivery.probe case python3 tests/release-assets.py
+          python3 -B -m script.delivery.probe case python3 office/package.py
+          python3 -B -m script.delivery.probe case python3 office/package.py --verify
+          python3 -B -m script.delivery.probe case node office/wps/test.cjs
+          python3 -B -m script.delivery.probe case node tests/layout/word-font-report.cjs
+          python3 -B -m script.delivery.probe case node tests/layout/compare.cjs
           python3 build.py --daily --contract --forms
           python3 build.py --macos
           python3 build_cloud.py
-          python3 tests/cloud.py dist/*-Dot.zip
-          python3 tests/layout/subset-verify.py dist/*-Dot.zip
+          python3 -B -m script.delivery.probe case python3 tests/cloud.py dist/*-Dot.zip
+          python3 -B -m script.delivery.probe case python3 tests/layout/subset-verify.py dist/*-Dot.zip
       - name: Run offline UI and document regression
         run: |
           npm install --no-save --ignore-scripts playwright-core@1.55.0
           mkdir -p notice-proof
-          node tests/layout/word-host.cjs chrome
-          node tests/layout/government-ui.cjs dist/LetterAssistant.html
-          node tests/layout/word-font-ui.cjs dist/LetterAssistant.html chrome
-          node tests/layout/size-ui.cjs dist/LetterAssistant.html chrome
-          node tests/layout/notice-brand.cjs dist/LetterAssistant.html chrome
-          NOTICE_PROOF=notice-proof node tests/layout/proof-ui.cjs dist/LetterAssistant.html chrome
-          NOTICE_PROOF=notice-proof node tests/template-ui.cjs dist/LetterAssistant.html chrome
-          NOTICE_PROOF=notice-proof node tests/template-library.cjs dist/LetterAssistant.html chrome
-          NOTICE_PROOF=notice-proof node tests/notice-ui.cjs dist/LetterAssistant.html chrome
-          node tests/export-time.cjs dist/LetterAssistant.html
-          NOTICE_PROOF=notice-proof node tests/filing-ui.cjs dist/LetterAssistant.html chrome
-          node tests/vault-ui.cjs dist/macos/LetterAssistant.html
-          node tests/editor.cjs dist/LetterAssistant.html chrome
-          node tests/photo-drafts.cjs dist/LetterAssistant.html chrome
-          node tests/marks-ui.cjs dist/LetterAssistant.html chrome
-          node tests/fonts-ui.cjs dist/LetterAssistant.html chrome
-          node tests/resident-ui.cjs dist/LetterAssistant.html chrome
+          python3 -B -m script.delivery.probe case node tests/layout/word-host.cjs chrome
+          python3 -B -m script.delivery.probe case node tests/layout/government-ui.cjs dist/LetterAssistant.html
+          python3 -B -m script.delivery.probe case node tests/layout/word-font-ui.cjs dist/LetterAssistant.html chrome
+          python3 -B -m script.delivery.probe case node tests/layout/size-ui.cjs dist/LetterAssistant.html chrome
+          python3 -B -m script.delivery.probe case node tests/layout/notice-brand.cjs dist/LetterAssistant.html chrome
+          NOTICE_PROOF=notice-proof python3 -B -m script.delivery.probe case node tests/layout/proof-ui.cjs dist/LetterAssistant.html chrome
+          NOTICE_PROOF=notice-proof python3 -B -m script.delivery.probe case node tests/template-ui.cjs dist/LetterAssistant.html chrome
+          NOTICE_PROOF=notice-proof python3 -B -m script.delivery.probe case node tests/template-library.cjs dist/LetterAssistant.html chrome
+          NOTICE_PROOF=notice-proof python3 -B -m script.delivery.probe case node tests/notice-ui.cjs dist/LetterAssistant.html chrome
+          python3 -B -m script.delivery.probe case node tests/export-time.cjs dist/LetterAssistant.html
+          NOTICE_PROOF=notice-proof python3 -B -m script.delivery.probe case node tests/filing-ui.cjs dist/LetterAssistant.html chrome
+          python3 -B -m script.delivery.probe case node tests/vault-ui.cjs dist/macos/LetterAssistant.html
+          python3 -B -m script.delivery.probe case node tests/live-preview-ui.cjs dist/LetterAssistant.html chrome
+          python3 -B -m script.delivery.probe case node tests/editor.cjs dist/LetterAssistant.html chrome
+          python3 -B -m script.delivery.probe case node tests/photo-drafts.cjs dist/LetterAssistant.html chrome
+          python3 -B -m script.delivery.probe case node tests/marks-ui.cjs dist/LetterAssistant.html chrome
+          python3 -B -m script.delivery.probe case node tests/fonts-ui.cjs dist/LetterAssistant.html chrome
+          python3 -B -m script.delivery.probe case node tests/resident-ui.cjs dist/LetterAssistant.html chrome
           python3 build.py --macos
-          node tests/workspace.cjs dist/LetterAssistant.html chrome dist/macos/LetterAssistant.html
-          node tests/import.cjs dist/LetterAssistant.html chrome
-          node tests/interview-ui.cjs dist/Interview.html chrome
-          NOTICE_PROOF=notice-proof node tests/assessment-ui.cjs dist/Assessment.html chrome
-          node tests/project-ui.cjs dist/LetterAssistant.html chrome
-          NOTICE_PROOF=notice-proof node tests/daily-entry.cjs dist/DailyReport.html chrome
-          node tests/project-stress.cjs dist/LetterAssistant.html chrome
+          python3 -B -m script.delivery.probe case node tests/workspace.cjs dist/LetterAssistant.html chrome dist/macos/LetterAssistant.html
+          python3 -B -m script.delivery.probe case node tests/import.cjs dist/LetterAssistant.html chrome
+          python3 -B -m script.delivery.probe case node tests/interview-ui.cjs dist/Interview.html chrome
+          NOTICE_PROOF=notice-proof python3 -B -m script.delivery.probe case node tests/assessment-ui.cjs dist/Assessment.html chrome
+          python3 -B -m script.delivery.probe case node tests/project-ui.cjs dist/LetterAssistant.html chrome
+          NOTICE_PROOF=notice-proof python3 -B -m script.delivery.probe case node tests/daily-entry.cjs dist/DailyReport.html chrome
+          python3 -B -m script.delivery.probe case node tests/project-stress.cjs dist/LetterAssistant.html chrome
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -259,7 +275,7 @@ jobs:
             LETTER_BASELINE=1 node tests/perf.cjs previous/dist/LetterAssistant.html chrome > "metrics/old/run$i.json"
             node tests/perf.cjs dist/LetterAssistant.html chrome > "metrics/new/run$i.json"
           done
-          python3 tests/compare.py metrics/old metrics/new previous/dist/LetterAssistant.html dist/LetterAssistant.html | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -B -m script.delivery.probe case python3 tests/compare.py metrics/old metrics/new previous/dist/LetterAssistant.html dist/LetterAssistant.html | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -267,3 +283,19 @@ jobs:
           path: metrics/**/*.json
           retention-days: 30
           if-no-files-found: ignore
+      - uses: ./script/delivery/receipt
+        if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && !(inputs.pane_only && inputs.laboratory)
+  test-index:
+    needs: [delivery, word-pane, draft-receipts, laboratory, visual, regression]
+    if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && !(inputs.pane_only && inputs.laboratory)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./script/delivery/aggregate

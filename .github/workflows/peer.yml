@@ -66,3 +66,22 @@ jobs:
         if: runner.os == 'Linux'
         working-directory: collab
         run: go test -race -timeout 120s -count 2 ./...
+      - uses: ./script/delivery/receipt
+        if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/')
+        with:
+          matrix: ${{ toJSON(matrix) }}
+          item: ${{ strategy.job-index }}
+  test-index:
+    needs: [peer]
+    if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./script/delivery/aggregate

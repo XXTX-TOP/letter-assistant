@@ -41,3 +41,19 @@ jobs:
           name: document-engine-timings
           path: ${{ runner.temp }}/metrics.json
           retention-days: 14
+      - uses: ./script/delivery/receipt
+        if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/')
+  test-index:
+    needs: [paired]
+    if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./script/delivery/aggregate

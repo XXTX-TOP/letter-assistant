@@ -185,3 +185,19 @@ jobs:
           path: ${{ runner.temp }}/layout-lab/
           retention-days: 7
           if-no-files-found: warn
+      - uses: ./script/delivery/receipt
+        if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && (github.workflow == 'Letter layout and performance' || (inputs.count == '100' && inputs.start == '1' && inputs.pdf_offset == '0'))
+  test-index:
+    needs: [laboratory]
+    if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && (github.workflow == 'Letter layout and performance' || (inputs.count == '100' && inputs.start == '1' && inputs.pdf_offset == '0')) && github.workflow == 'Synthetic layout laboratory'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./script/delivery/aggregate

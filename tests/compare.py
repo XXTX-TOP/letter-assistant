@@ -2,6 +2,7 @@
 from pathlib import Path
 from statistics import median
 import json
+import os
 import sys
 
 def measurements(folder):
@@ -17,10 +18,15 @@ print('### 离线基准 · Chromium '+new[0]['version'])
 print('| 指标 | 稳定版 | 本次 | 变化 | 结论 |')
 print('|--|--:|--:|--:|--|')
 failed=[]
+paired=[]
+def observe(label,a,b,state="measured"):
+    paired.append(dict(label=label,before=a,after=b,change=(b-a)/a if a else None,state=state))
+
 def compare(label,a,b,limit):
     ratio=(b-a)/max(a,.001)
     result='失败' if ratio>limit else ('注意' if ratio>.05 else '通过')
     print(f'| {label} | {a:g} | {b:g} | {ratio:+.1%} | {result} |')
+    observe(label,a,b,{'通过':'success','失败':'failure','注意':'warn'}[result])
     if result=='失败':
         failed.append(label)
 
@@ -35,11 +41,14 @@ print()
 for k in ['one','three','ten','hundred','photos','singleParagraph']:
     print('-',k,'同步排版 P95',median(x[k]['syncRenderMs']['p95'] for x in new),'ms')
 previous,current=(median(x['batch']['ms'] for x in samples) for samples in (old,new))
+observe('100 份内存 Word ms',previous,current)
+observe('1000 次草稿开关 ms',*(median(x['cycles']['ms'] for x in samples) for samples in (old,new)))
 print(f'- 连续 100 份内存 Word，稳定版 {previous:g} ms，本次 {current:g} ms')
 print('- 1000 次草稿开关',median(x['cycles']['ms'] for x in new),'ms')
 for label, key in [('100 页第 80 页输入事件 P95', 'dispatched'), ('第 80 页同步排版 P95', 'render'),
                    ('第 80 页输入到预览回调 P95', 'eventToPreview')]:
     a,b=(median(row['pageEdit'][key]['p95'] for row in data) for data in (old,new))
+    observe(label+' ms',a,b)
     print(f'- {label}，稳定版 {a:g} ms，本次 {b:g} ms')
 for label, key in [('重新格式化的段落', 'formatted'), ('复用页', 'retained'), ('正文节点改动', 'mutations'), ('重测段落', 'measures')]:
     a,b=(median(row['pageEdit'][key] for row in data) for data in (old,new))
@@ -50,5 +59,7 @@ for row in new:
             and p['fullComparisons']==3 and p['eventToPreview']['p95']<=100):
         failed.append('第 80 页局部重排或事件延迟')
 print('- 预览回调为浏览器帧内的应用测量，未计入屏幕扫描输出。')
+if os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted' and os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch':
+    (Path(os.environ['RUNNER_TEMP'])/'qa-paired.json').write_text(json.dumps(paired)+'\n',encoding='utf-8')
 if failed:
     sys.exit('超过阈值，请复测 '+', '.join(failed))

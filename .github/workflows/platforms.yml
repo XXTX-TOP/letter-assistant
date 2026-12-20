@@ -100,6 +100,11 @@ jobs:
             ${{ runner.temp }}/linux-evidence/preflight.txt
           if-no-files-found: error
           retention-days: 1
+      - uses: ./script/delivery/receipt
+        if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && inputs.tag == '' && !inputs.apple_locally
+        with:
+          matrix: ${{ toJSON(matrix) }}
+          item: ${{ strategy.job-index }}
   linux-parity:
     needs: linux-desktop
     if: github.event_name == 'workflow_dispatch' && inputs.linux_only && inputs.tag == ''
@@ -121,6 +126,8 @@ jobs:
           retention-days: 7
           path: ${{ runner.temp }}/parity/parity.json
           if-no-files-found: error
+      - uses: ./script/delivery/receipt
+        if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && inputs.tag == '' && !inputs.apple_locally
   desktop-preview:
     if: inputs.linux_only != true && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/desk2-integration' && !inputs.apple_locally && inputs.tag == '')
     strategy:
@@ -186,6 +193,11 @@ jobs:
           done
           shasum -a 256 Resources/LetterAssistant.html MacOS/LetterPreview MacOS/LetterPeer
           cmp Resources/LetterAssistant.html "$GITHUB_WORKSPACE/dist/macos/LetterAssistant.html"
+      - uses: ./script/delivery/receipt
+        if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && inputs.tag == '' && !inputs.apple_locally
+        with:
+          matrix: ${{ toJSON(matrix) }}
+          item: ${{ strategy.job-index }}
   apple-silicon:
     # Signed Apple packages are checked on the designated Apple silicon Mac.
     # Dispatch manually with a tag for an additional hosted verification.
@@ -270,6 +282,8 @@ jobs:
             dist/*-macOS-arm64-Setup.pkg
           if-no-files-found: error
           retention-days: 5
+      - uses: ./script/delivery/receipt
+        if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && inputs.tag == '' && !inputs.apple_locally
   intel:
     if: inputs.linux_only != true && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/codex/desk2-integration')
     runs-on: macos-15-intel
@@ -364,6 +378,8 @@ jobs:
             dist/*-macOS-x86_64-Setup.pkg
           if-no-files-found: error
           retention-days: 5
+      - uses: ./script/delivery/receipt
+        if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && inputs.tag == '' && !inputs.apple_locally
   build-arm:
     if: inputs.linux_only != true && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/codex/desk2-integration')
     runs-on: windows-2022
@@ -390,6 +406,8 @@ jobs:
             dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 5
+      - uses: ./script/delivery/receipt
+        if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && inputs.tag == '' && !inputs.apple_locally
   windows-arm:
     needs: build-arm
     runs-on: windows-11-arm
@@ -410,3 +428,19 @@ jobs:
           npm install --no-save --ignore-scripts playwright-core@1.55.0
           if ($LASTEXITCODE) { throw 'Playwright setup failed' }
           ./tests/windows-arm64.ps1
+      - uses: ./script/delivery/receipt
+        if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && inputs.tag == '' && !inputs.apple_locally
+  test-index:
+    needs: [linux-desktop, linux-parity, desktop-preview, apple-silicon, intel, build-arm, windows-arm]
+    if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && inputs.tag == '' && !inputs.apple_locally
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./script/delivery/aggregate
