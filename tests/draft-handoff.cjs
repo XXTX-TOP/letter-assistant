@@ -27,6 +27,7 @@ function fixture(){
  const chosen={...defaults(),body:'乙',blocks:photo},read=async()=>chosen;
  const c={original,kind:original,items:new Map([[original,{}]]),blocks:photo,ids:['body'],defaults,$,
   projectUI:{active:false,stamp:1},projectDocs:{format:'form'},pending:0,revision:1,savedRevision:1,
+  fontProof:{forgetFallback:()=>log.push('reset-font-choice')},
   saveTimer:null,storeTimer:null,renderTimer:null,letterWrite:null,letterCenter:{},draftShelf:{title:()=>''},
   window:{letterPeers:{guard:()=>!!c.locked,changed:noop}},document:{body:{classList:{contains:()=>false}},
    querySelectorAll:()=>[],querySelector:()=>({})},workspace:{leave:noop,resetPaste:noop},filing:{reset:noop},
@@ -72,7 +73,7 @@ async function check(source){
  // Retry before the new debounce fires. Acknowledgement must precede rotation.
  c.paused=null;log.length=0;
  await c.select(source);await new Promise(setImmediate);
- assert.deepEqual(log,['save/甲又改','receipt/甲又改','mark','apply','save/乙','receipt/乙',
+ assert.deepEqual(log,['save/甲又改','receipt/甲又改','mark','reset-font-choice','apply','save/乙','receipt/乙',
   ...(source==='archive'?['resume']:[]),'close']);
  assert.equal($('body').value,'乙');assert.equal(c.savedRevision,c.revision);
  assert(!c.timer);

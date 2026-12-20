@@ -48,7 +48,7 @@ async function testPage(stage){
  check(draft.blocks.length===4&&draft.blocks.every((b,i)=>b.caption===groups[i].caption&&
   b.pics[0].url===groups[i].pics[0].url),'four pictures and captions');
  const word=await docx(model(),'fallback');
- const pkg=await wordArchive.open(word);
+ const pkg=await wordArchive.open(new File([word],'合成测试.docx',{type:word.type}));
  check(pkg.paths.filter(p=>p.startsWith('word/media/')).length===4,'missing photos in docx');
  const content=pkg.doc.documentElement.textContent;
  check(content.includes('离线测试函')&&groups.every(g=>content.includes(g.caption)),'docx reopen');
