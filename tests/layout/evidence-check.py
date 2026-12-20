@@ -84,6 +84,26 @@ def check_product():
     c = summary["product"]["calibration"]
     assert c["compared"] == c["different"] == c["undetermined"] == 1
     assert "SECRET" not in evidence.markdown(summary)+json.dumps(summary)
+    original["partsSha256"] = "7"*64
+    prior = deepcopy(data)
+    original["pdfSha256"] = "6"*64
+    change = evidence.compare(prior, data)["delta"]
+    assert change["comparable"] == 1 and change["pageMismatches"] == 0
+    assert change["changedOriginalLayout"] == change["changedOriginalParts"] == 0
+    assert "SECRET" not in evidence.markdown(dict(summary, delta=change))
+    changed = deepcopy(prior)
+    changed["product"]["originals"][0]["partsSha256"] = "3"*64
+    changed["product"]["originals"][0]["measurement"]["closingSeparated"] = True
+    outcome = evidence.compare(data, changed)["delta"]
+    assert outcome["changedOriginalLayout"] == outcome["changedOriginalParts"] == 1
+    different = deepcopy(data)
+    different["samples"][0]["docxSha256"] = "9"*64
+    for other in (dict(data, version="other"), dict(data, pdfOffset=100), different):
+        try:
+            evidence.compare(prior, other)
+        except ValueError:
+            continue
+        raise AssertionError("incompatible measurements accepted")
     original["lines"]["sameBreaks"] = True
     rejected(data)
     original["lines"]["sameBreaks"] = False

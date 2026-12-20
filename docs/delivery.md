@@ -24,6 +24,14 @@ python3 -B script/delivery/checks.py --base origin/main
 | 性能 | 同一运行器、相同字库、配对样本 | [原有阈值](../tests/compare.py)及[基准范围](../PERFORMANCE.md) |
 | 发布、存储、安全 | 接口、权限、授权、升级清单 | 独立复核、真实平台与负责人批准 |
 
+两次托管排版实验先核对提交、产物摘要和 `environment.txt` 中的浏览器、引擎及字体。可对比下载后的两份测量报告，无需再打开或生成文稿。
+
+```sh
+python3 -B tests/layout/evidence.py "$NEW/results.json" --previous "$OLD/results.json" --markdown "$PRIVATE/delta.md"
+```
+
+工具按输入和样本归组，拒绝不同版本的引擎、错配样本、缺少 PDF 的数据。分别列出 DOCX 部件变化、排版测量变化和本次已有的页数差异。PDF 容器字节仍按原始校验表独立验真。结果相同不能代替真实 Word/WPS 验收。
+
 ## 2. 私有队列
 
 共用同一台电脑、同一用户的私有目录。默认位置为 `~/.local/state/letter-assistant`，也可通过 `LA_DELIVERY_DIR` 或全局选项 `--dir` 指定。目录放在所有仓库与云盘之外，POSIX 权限 0700。不要在消息中放姓名、账号、客户资料、正文、密钥或原始日志。编号和短码只指向已脱敏的接口或验收项。

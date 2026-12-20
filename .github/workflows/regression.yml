@@ -36,6 +36,7 @@ jobs:
           if [[ "$BASE" =~ ^0+$ || "$GITHUB_EVENT_NAME" == schedule ]]; then BASE=HEAD^; fi
           python3 -B script/delivery/checks.py --base "$BASE" | tee -a "$GITHUB_STEP_SUMMARY"
           python3 -B -m unittest discover -s tests/delivery -v
+          python3 -B tests/layout/evidence-check.py
           python3 -B script/delivery/incremental.py
           sha256sum dist/LetterAssistant.html > "$RUNNER_TEMP/preview.sha256"
           python3 -B script/delivery/incremental.py | grep -Fx reused

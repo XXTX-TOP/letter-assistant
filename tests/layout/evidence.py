@@ -259,6 +259,47 @@ def summarize(data):
     return summary
 
 
+def compare(previous, current):
+    """Compare measurements, not timestamps in ZIP/PDF containers. Never echo a sample ID."""
+    summary = summarize(current)
+    for report, checked in ((previous, summarize(previous)), (current, summary)):
+        require(checked["product"] is not None and report["measured"] == report["requested"])
+        require(all(not fields["missingPdf"] and not fields["skipped"] for fields in checked["product"].values()))
+    for key in ("engine", "version", "baseline", "baselineVersion", "pymupdf",
+                "structuralCount", "pdfOffset"):
+        require(previous[key] == current[key])
+    old = {row["id"]: row for row in previous["samples"]}
+    require(set(old) == {row["id"] for row in current["samples"]})
+    variants = 0
+    for row in current["samples"]:
+        ref = old[row["id"]]
+        require(ref["dataset"] == row["dataset"] and digest(ref["docxSha256"]) == digest(row["docxSha256"]))
+        variants += int(ref["measurement"] != row["measurement"])
+    source = {row["inputSha256"]: row for row in previous["product"]["originals"]}
+    originals = current["product"]["originals"]
+    require(set(source) == {row["inputSha256"] for row in originals})
+    fields = ("stablePreview", "preview", "measurement", "lines", "tail")
+    changed = parts = comparable = mismatches = 0
+    for row in originals:
+        ref = source[row["inputSha256"]]
+        require(ref["dataset"] == row["dataset"] and sorted(ref["variants"]) == sorted(row["variants"]))
+        parts += int(digest(ref["partsSha256"]) != digest(row["partsSha256"]))
+        changed += int(any(ref.get(k) != row.get(k) for k in fields))
+        if row["preview"]["comparable"]:
+            comparable += 1
+            mismatches += int(row["preview"]["draftPages"] != row["measurement"]["pages"])
+    summary["delta"] = dict(variants=len(old), changedMeasurements=variants, originals=len(source),
+                            changedOriginalParts=parts, changedOriginalLayout=changed,
+                            comparable=comparable, pageMismatches=mismatches)
+    return summary
+
+
+def read_report(path):
+    require(path.is_file() and not path.is_symlink())
+    with path.open("rb") as stream:
+        return parse(stream.read(LIMIT+1))
+
+
 def markdown(summary):
     lines = ["# 合成文书版式证据", "", f"选取 {summary['samples']} 份样本。真实 Word 与 WPS 均待核。",
              "", "## 同一 DOCX 的 PDF 对照", "",
@@ -278,6 +319,14 @@ def markdown(summary):
             c = summary["product"][key]
             lines.append(f"|{label}|{c['inputs']}|{c['repeatedInputs']}|{c['missingPdf']}|{c['skipped']}|"
                          f"{c['compared']}|{c['bodyCompared']}|{c['different']}|{c['undetermined']}|")
+    if "delta" in summary:
+        d = summary["delta"]
+        lines.extend(["", "## 与上次实验对照", "",
+                      f"变项测量变化 {d['changedMeasurements']}/{d['variants']}，"
+                      f"原件内容变化 {d['changedOriginalParts']}/{d['originals']}，"
+                      f"原件版式记录变化 {d['changedOriginalLayout']}/{d['originals']}。",
+                      f"本次有 {d['comparable']} 份正文可比，其中 {d['pageMismatches']} 份预览和 PDF 页数不同。"
+                      "两次结果相同仍须复核已有偏差。"])
     lines.extend(["", "有差异与待核可同时出现。缺件、重复 PDF 和仅采集基准的记录不计入已对照。",
                   "统计只覆盖报告内的合成样本，无法确认导出来源、图像内容或真实宿主版式。", ""])
     return "\n".join(lines)
@@ -286,13 +335,17 @@ def markdown(summary):
 def main():
     parser = argparse.ArgumentParser(description="读取单份版式报告，输出不含原文或样本标识的统计。")
     parser.add_argument("report", type=Path)
+    parser.add_argument("--previous", type=Path, help="上次同批版式实验的 results.json")
     parser.add_argument("--json", type=Path, help="另存到新文件，省略时输出到标准输出")
     parser.add_argument("--markdown", type=Path, help="另存简明表格到新文件")
     args = parser.parse_args()
     try:
-        require(args.report.is_file() and not args.report.is_symlink())
-        with args.report.open("rb") as stream:
-            summary = summarize(parse(stream.read(LIMIT+1)))
+        data = read_report(args.report)
+        if args.previous:
+            require(not args.previous.samefile(args.report))
+            summary = compare(read_report(args.previous), data)
+        else:
+            summary = summarize(data)
         output = json.dumps(summary, allow_nan=False, indent=2)+"\n"
         targets = [path for path in (args.json, args.markdown) if path]
         require(len(set(targets)) == len(targets) and all(not p.exists() and not p.is_symlink() for p in targets))
@@ -305,7 +358,7 @@ def main():
         if not args.json:
             print(output, end="")
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, OverflowError):
-        print("汇总失败，请核对单份报告的结构、样本计数和新文件目标。", file=sys.stderr)
+        print("汇总失败，请核对报告结构、样本范围、引擎版本和新文件目标。", file=sys.stderr)
         return 2
     return 0
 
