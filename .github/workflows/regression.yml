@@ -112,7 +112,16 @@ jobs:
           LETTER_HEADLESS_SHELL="$(find "$PLAYWRIGHT_BROWSERS_PATH" -type f \( -name headless_shell -o -name chrome-headless-shell \) -print -quit)"
           test -x "$LETTER_HEADLESS_SHELL"
           export LETTER_HEADLESS_SHELL
+          echo "LA_HEADLESS_SHELL=$LETTER_HEADLESS_SHELL" >> "$GITHUB_ENV"
           node tests/draft-receipts.cjs dist/LetterAssistant.html all
+      - name: Reject mismatched archives before any write and verify daily rates after carryover
+        run: |
+          set -euo pipefail
+          test -x "$LA_HEADLESS_SHELL"
+          editor=dist/LetterAssistant.html
+          digest="$(shasum -a 256 "$editor" | cut -d' ' -f1)"
+          node tests/independent/archive-identity.cjs "$editor" "$digest"
+          HEADLESS_SHELL="$LA_HEADLESS_SHELL" node tests/layout/daily-room-review.cjs "$editor"
   laboratory:
     if: github.event_name == 'workflow_dispatch' && inputs.laboratory
     uses: ./.github/workflows/layout-lab.yml
@@ -169,6 +178,9 @@ jobs:
           node tests/repertoire.cjs
           node tests/project.cjs
           node tests/daily-ledger.cjs
+          node tests/daily-room-identity.cjs
+          node tests/independent/registration.cjs
+          node tests/integration/registration-boundaries.cjs
           node tests/templates160.cjs
           node tests/resident.cjs
           python3 tests/templates.py

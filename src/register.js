@@ -50,10 +50,23 @@ const dispatchRules=(()=>{
  const compatible=(a,b)=>a===b||missingName(a)||missingName(b);
  // Preserve a signed floor before roomKey collapses adjacent separators.
  const snapshotRoom=s=>unit(normalize(s)
-  .replace(/(^|栋|幢|号楼|单元|[-#~—])[-−](?=\d+[层楼])/g,'$1负')
-  .replace(/负([一二三四五六七八九])(?=[层楼])/g,(_,n)=>'负'+'〇一二三四五六七八九'.indexOf(n))
-  .replace(/(\d层)(?=[^-])/g,'$1-'));
- const floorPart=v=>/^负?\d+[层楼]$/.test(v);
+  .replace(/(^|栋|幢|号楼|单元|[-#~—])[-−](?=[\d一二三四五六七八九十]+[层楼])/g,'$1负')
+  .replace(/(^|栋|幢|号楼|单元|[-#~—])(负?)([一二三四五六七八九])(?=[层楼])/g,
+   (_,prefix,sign,n)=>prefix+sign+'〇一二三四五六七八九'.indexOf(n))
+  .replace(/([\d一二三四五六七八九十])[层楼]/g,'$1层')
+  .replace(/层(?=[^-])/g,'层-'));
+ const floorPart=v=>/^负?[\d一二三四五六七八九十]+层$/.test(v);
+ // A level adds a field, never a slot in place of a known unit. Keep leading
+ // zeroes. Unrecognised layouts may match exactly but cannot use a wildcard.
+ function addressFields(tokens,source){
+  const level=tokens.findIndex(floorPart);
+  if(level>=0&&(level<tokens.length-2||tokens.slice(level+1).some(floorPart)))return null;
+  const prefix=tokens.slice(0,level<0?-1:level);
+  if(prefix.length>2)return null;
+  const unitOnly=prefix.length===1&&normalize(source).includes('单元');
+  return [unitOnly?'':prefix[0],unitOnly?prefix[0]:prefix[1],level<0?'':tokens[level],
+   tokens[level<0?tokens.length-1:level+1]];
+ }
  function checkSnapshot(first,facts){
   const error='可编辑文稿与首次归档的文种、项目、房号或收文方不符，请保留原文件并核对备份。';
   ensure(first&&first.kind===facts.kind,error);
@@ -63,12 +76,8 @@ const dispatchRules=(()=>{
   if(room!==draftRoom){
    const a=room.split('-'),b=draftRoom.split('-');
    ensure(a.some(missingName)||b.some(missingName),error);
-   // Compare known components. An omitted unit must not shift the final room.
-   if(a.length===b.length)ensure(a.every((v,i)=>compatible(v,b[i])),error);
-   else{
-    ensure(compatible(a.find(floorPart),b.find(floorPart)),error);
-    if(a.length>1&&b.length>1)ensure(compatible(a[0],b[0])&&compatible(a[a.length-1],b[b.length-1]),error);
-   }
+   const left=addressFields(a,first.room),right=addressFields(b,facts.room);
+   ensure(left&&right&&left.every((v,i)=>compatible(v,right[i])),error);
   }
   // Transient evidence for other registrations of this exact household draft.
   return !missingName(project)&&!draftRoom.split('-').some(missingName)?project:'';
