@@ -35,7 +35,10 @@ jobs:
           SOURCE_CHECK: ${{ github.event_name == 'workflow_dispatch' && inputs.build_from_source }}
         run: |
           Set-Location -LiteralPath $env:GITHUB_WORKSPACE
+          python -IB tests/windows-nsis-paths.py
+          if ($LASTEXITCODE) { throw 'Invalid NSIS paths' }
           python build.py --daily
+          if ($LASTEXITCODE) { throw 'OFL allowlist or editor build failed' }
           if ($LASTEXITCODE) { throw 'OFL allowlist or editor build failed' }
           node tests/letter.cjs
           if ($LASTEXITCODE) { throw 'Letter fields failed' }
@@ -45,6 +48,7 @@ jobs:
           $setup = "LetterAssistant-$version-Win10-11-Setup.exe"
           if ($env:SOURCE_CHECK -eq 'true') {
             $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+            if (!(Test-Path -LiteralPath $nsis -PathType Leaf)) { throw 'Missing NSIS compiler' }
             Push-Location -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'packaging')
             try {
               Write-Host "NSIS cwd relative to repository: $(Resolve-Path -Relative .)"
@@ -53,34 +57,26 @@ jobs:
                 if (!$file.Length) { throw "Empty input: $inputPath" }
                 Write-Host "Build input $inputPath ($($file.Length) bytes)"
               }
-              # NSIS on Windows splits File includes at a backslash. Keep the checked-out
-              # cross-host script intact and normalize only the two known source directories.
-              $source = Get-Content -LiteralPath 'windows.nsi' -Raw -Encoding UTF8
-              $script = Join-Path $env:RUNNER_TEMP 'windows-hosted.nsi'
-              $native = $source.Replace('"../dist/', '"..\dist\').Replace('"../fonts/', '"..\fonts\')
-              if ($native.Replace('"..\dist\', '"../dist/').Replace('"..\fonts\', '"../fonts/') -cne $source) {
-                throw 'Unexpected NSIS source directory mapping'
-              }
-              [IO.File]::WriteAllText($script, $native, [Text.UTF8Encoding]::new($false))
-              & $nsis /NOCD /V3 /INPUTCHARSET UTF8 "/DVER=$version" /DLAUNCH $script
+              & $nsis /NOCD /V3 /INPUTCHARSET UTF8 "/DVER=$version" /DLAUNCH windows.nsi
               if ($LASTEXITCODE) { throw 'Launcher build failed' }
               if (!(Test-Path -LiteralPath '..\dist\Launch-Win10-11.exe' -PathType Leaf)) { throw 'Missing launcher' }
-              & $nsis /NOCD /V3 /INPUTCHARSET UTF8 "/DVER=$version" $script
+              & $nsis /NOCD /V3 /INPUTCHARSET UTF8 "/DVER=$version" windows.nsi
               if ($LASTEXITCODE) { throw 'Setup build failed' }
             } finally {
               Pop-Location
             }
-            $package = Get-Item -LiteralPath "dist\$setup"
-            $daily = Get-Item -LiteralPath 'dist\DailyReport.html'
+            $package = Get-Item -LiteralPath "dist\$setup" -ErrorAction Stop
+            $daily = Get-Item -LiteralPath 'dist\DailyReport.html' -ErrorAction Stop
           } else {
-            $package = Get-Item -LiteralPath $setup
-            $daily = Get-Item -LiteralPath "LetterAssistant-$version-Daily.html"
-            $sums = Get-Content -LiteralPath SHA256SUMS.txt
-            foreach ($download in @($daily,$package)) {
-              $hash = (Get-FileHash $download.FullName -Algorithm SHA256).Hash.ToLower()
-              if ($sums -cnotcontains "$hash  $($download.Name)") { throw "Bad SHA256 for $($download.Name)" }
+            $package = Get-Item -LiteralPath $setup -ErrorAction Stop
+            $daily = Get-Item -LiteralPath "LetterAssistant-$version-Daily.html" -ErrorAction Stop
+            $sums = Get-Content -LiteralPath SHA256SUMS.txt -ErrorAction Stop
+            foreach ($file in @($daily, $package)) {
+              $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower()
+              if ($sums -cnotcontains "$hash  $($file.Name)") { throw "Bad SHA256 for $($file.Name)" }
             }
           }
+          Get-FileHash -Algorithm SHA256 -LiteralPath $daily.FullName,$package.FullName | Format-List
           node tests/daily-entry.cjs $daily.FullName msedge
           if ($LASTEXITCODE) { throw 'Daily entry failed' }
           $dir = "$env:LOCALAPPDATA\Programs\XXTXLetterAssistant"
@@ -103,6 +99,8 @@ jobs:
           if (!(Test-Path $shortcut)) { throw 'Desktop shortcut missing' }
           node tests/windows.cjs "$dir\LetterAssistant.html"
           if ($LASTEXITCODE) { throw 'Browser smoke test failed' }
+          node tests/live-preview-ui.cjs "$dir\LetterAssistant.html" msedge
+          if ($LASTEXITCODE) { throw 'Installed editor live preview failed' }
           node tests/import.cjs "$dir\LetterAssistant.html" msedge
           if ($LASTEXITCODE) { throw 'Word import and round-trip failed' }
           node tests/project-ui.cjs "$dir\LetterAssistant.html" msedge
@@ -124,6 +122,15 @@ jobs:
             if ($LASTEXITCODE) { throw 'Reinstall or removal overwrote a changed file' }
           }
           Write-Host "$($package.Name) OK"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.build_from_source
+        with:
+          name: windows-editor-installer
+          path: |
+            dist/*-Win10-11-Setup.exe
+            dist/DailyReport.html
+          if-no-files-found: error
+          retention-days: 5
       - uses: ./script/delivery/receipt
         if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && inputs.build_from_source
   test-index:

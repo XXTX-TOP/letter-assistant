@@ -199,6 +199,7 @@ jobs:
           python3 -B -m script.delivery.probe case node tests/assessment.cjs
           python3 -B -m script.delivery.probe case node tests/ledger-catalog.cjs
           python3 -B -m script.delivery.probe case node tests/letter.cjs
+          python3 -B -m script.delivery.probe case node tests/live-preview.cjs
           python3 -B -m script.delivery.probe case node tests/mac-workspace-sync.cjs
           python3 -B -m script.delivery.probe case node tests/font-availability.cjs
           python3 -B -m script.delivery.probe case node tests/layout/letter-flow.cjs
