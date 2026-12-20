@@ -418,6 +418,7 @@ const textMarks=(()=>{
      if(refs)refs.push([source,0,b.text.length,b.offset]);
      b.marks=clip(doc.marks[source],b.offset,b.offset+b.text.length);
     }
+    else if(doc.handover&&b.paths)b.marks=link(b.paths,cursor,b.fieldStart||0);
     else if(b.paths)b.marks=link(b.paths,{},b.text.indexOf('：')<0||b.field==='wfarea'?0:b.text.indexOf('：')+1);
     else if(doc.contract){
      const k=key.slice(2),party=/^([ab])(name|code|address|rep|phone|contact|bank|account)$/.exec(k);
@@ -1904,7 +1905,315 @@ const dailyReport=(()=>{
   if(imported&&imported!==q.rate&&parseFloat(imported)!==parseFloat(q.rate))q.sourceRate=imported;
   return {...d,title:title(q),daily:q};
  }
- return {kind,sections,urgentProgress,blank,ratios,sales,salesInput,salesNames,salesSum,tally,workGrid,isWorkGrid,tableReport,workRate,workStats,parseWork,urgentUnit,trade,trades,missingTrades,unitStats,parseDetails,tradeTitle,label,maxRows,comparison,difference,plusDay,carryYear,carryDate,nextDay,balances,calculate,firm,issue,limits,digits,valid,normalize,title,rate,write,plain,reconcile,parse,isTitle};
+ // A combined handover report uses the same indoor figures as the daily
+ // report. Public-area registrations are observations, never ledger deltas.
+ const handover=(()=>{
+  const kind='承接查验及整改进度汇报';
+  const headings=['一、户内总体整改进度','二、当日整改及复查情况','三、未销项问题及整改重点','四、加急整改进度',
+   '五、公区及设施设备重点问题','六、承接查验资料移交情况','七、下一步工作安排'];
+  const intro='公区及设施设备按登记或本次选取的问题数量列示，实际未销项情况以现场复核为准，与户内整改分开统计。';
+  const systems=['消防系统','供配电系统','电梯系统','弱电及智能化系统','燃气系统','地坪漆','给排水系统','园区通行管控','景观水景系统','地下车库交通安全设施'];
+  const profiles={companies:['施工单位','家','open',3],buildings:['楼栋','栋','open',2],priority:['加急施工单位','家','urgentOpen',3]};
+  const groups=Object.keys(profiles),entry=()=>({name:'',count:''});
+  const leads=['进展及下一步','下一步','建议及下一步',''];
+  const emphasis=name=>/^(?:弱电及智能化系统|给排水系统|园区.*通行管控|景观水景系统|地下车库交通安全设施)$/.test(name);
+  const system=(name='',basis='重点',lead=leads[0])=>({name,basis,count:'',detail:'',lead,next:'',bold:emphasis(name)});
+  const numeric=['homes','total','closed','full','added','returnedFirms','returned','checked','passed','failed','waiting',
+   'urgentHomes','urgentTotal','urgentClosed','urgentToday','urgentFull','affected','plan','planCheck'];
+  const prose=['focus','review','follow','indoor','rush','intro','transfer','actions','planNote'];
+  const cap=40;
+  function dateFields(iso){
+   if(!iso)return {year:'',month:'',day:''};
+   check(dateOK(iso),'请填写有效的汇报日期。');
+   const [year,m,d]=iso.split('-');return {year,month:String(+m),day:String(+d)};
+  }
+  const isoDate=q=>[q.year,q.month.padStart(2,'0'),q.day.padStart(2,'0')].join('-');
+  function fresh(iso=''){
+   const q={project:'',...dateFields(iso),...Object.fromEntries([...numeric,...prose].map(k=>[k,''])),intro};
+   for(const k of groups)q[k]=Array.from({length:profiles[k][3]},entry);
+   q.systems=systems.map((name,i)=>system(name,[3,5].includes(i)?'登记':i>6?'':'重点',leads[[0,1,1,0,1,1,0,2,1,1][i]]));
+   return q;
+  }
+  // A reusable template must not carry quantities, a stale status or
+  // an unconfirmed deadline into a new reporting day.
+  function reset(src,{organization=true,rows=true,iso=''}={}){
+   const q=fresh(iso);
+   if(organization)q.project=src.project;
+   if(rows){
+    for(const k of groups)q[k]=src[k].map(r=>({...entry(),name:organization?r.name:''}));
+    q.systems=src.systems.map(r=>({...system(organization||systems.includes(r.name)?r.name:'',r.basis,r.lead),bold:r.bold}));
+   }
+   return q;
+  }
+  function nextDay(q){
+   const out=reset(q,{iso:plusDay(isoDate(q))});
+   for(const k of ['homes','total','closed','full','urgentHomes','urgentTotal','urgentClosed','urgentFull'])out[k]=q[k];
+   return out;
+  }
+  function read(input,shape){
+   check(input&&typeof input==='object'&&!Array.isArray(input)&&Object.keys(input).every(k=>Object.hasOwnProperty.call(shape,k)),'查验汇报中有无法识别的字段。');
+   for(const k of Object.keys(shape)){
+    const number=numeric.includes(k)||['count','year','month','day'].includes(k);
+    const raw=input[k]===undefined?shape[k]:input[k];
+    const v=number&&Number.isSafeInteger(raw)?String(raw):raw;
+    if(k==='systems'||groups.includes(k)){
+     check(Array.isArray(v)&&v.length<=cap,'每组最多填写 '+cap+' 项。');
+     shape[k]=v.map(r=>read(r,k==='systems'?system():entry()));continue;
+    }
+    if(k==='bold'){check(typeof v==='boolean','请核对问题强调方式。');shape[k]=v;continue}
+    const multiline=prose.includes(k)||k==='detail'||k==='next';
+    check(typeof v==='string'&&v.length<=(multiline?5000:k==='project'?48:80)&&
+     (multiline||!/[\r\n\t]/.test(v)),'请核对查验汇报的文字长度和换行。');
+    if(number){
+     const n=digits(v.trim());
+     check(k==='year'?/^\d{0,4}$/.test(n):valid(k,n),'数量限填非负整数，未知数请留空。');
+     shape[k]=n;
+    }else shape[k]=clean(v);
+   }
+   return shape;
+  }
+  function normalizeDraft(d){
+   check(d.layout==='report'&&d.standard==='company'&&!d.rows.length&&!d.showDate&&!d.date&&
+    ![d.body,d.to,d.number,d.closing,d.issuer,d.dept,d.contact,d.scope,d.period,d.afterTable,d.attachments,d.masthead].some(Boolean),
+    '承接查验汇报请使用专用栏目填写。');
+   const q=read(d.handover,fresh());
+   check(q.systems.every(r=>['','重点','登记'].includes(r.basis)&&leads.includes(r.lead)),'请核对专业的问题口径和进展标题。');
+   check(JSON.stringify(q).length<=160000,'查验汇报内容过长，请分稿填写。');
+   return q;
+  }
+  // Integer half-up rounding, including the trailing decimal in 10.0%.
+  function pct(a,b){
+   if(!present(b)||!present(a)||+a>+b)return '';
+   if(+b===0)return '—';
+   return (Math.floor((+a*2000 + +b)/(2*b))/10).toFixed(1)+'%';
+  }
+  const shortDate=q=>show(q.month,2)+'月'+show(q.day,2)+'日';
+  const title=q=>show(q.project.trim(),6)+shortDate(q)+kind;
+  const building=name=>/^\d+$/.test(name)?name+'栋':name;
+  const active=r=>!!(r.detail.trim()||r.next.trim()||r.count);
+  function calculateReport(input){
+   const q={...blank(),...input,firms:[]};
+   const {notes}=reconcile(q);
+   const results={open:q.open,partial:q.partial,rate:pct(q.closed,q.total),homeRate:pct(q.full,q.homes),
+    urgentOpen:q.urgentOpen,urgentPartial:q.urgentPartial,urgentRate:pct(q.urgentClosed,q.urgentTotal),urgentHomeRate:pct(q.urgentFull,q.urgentHomes)};
+   if(q.year&&q.month&&q.day&&!dateOK(isoDate(q)))notes.push('请核对汇报日期和闰年。');
+   if(q.urgentPartial&&q.urgentOpen&&+q.urgentPartial>+q.urgentOpen)notes.push('加急未整户销项户数超过加急未销项条数。');
+   if(q.checked&&[q.passed,q.failed].some(v=>!v)&&+q.passed+ +q.failed>+q.checked)notes.push('复查的分项超过当日复查总数。');
+   for(const k of groups){
+    const [label,,key]=profiles[k],base=q[key],seen=new Set();
+    let sum=0,complete=true,duplicate=false;
+    const rows=[],incomplete=[];
+    for(const [i,r] of q[k].entries()){
+     let name=r.name.trim();if(!name&&!r.count)continue;
+     if(k==='buildings')name=building(name);
+     rows.push({name,count:r.count,i});
+     const id=name.normalize('NFKC').replace(/\s+/g,'').toLowerCase();
+     if(!id||!r.count)incomplete.push(i+1);
+     else if(seen.has(id))duplicate=true;
+     if(id)seen.add(id);
+     if(r.count)sum+=Number(r.count);
+    }
+    if(incomplete.length){notes.push(label+'第 '+incomplete.join('、')+' 行未填完整，暂不计算合计和占比。');complete=false}
+    if(duplicate){notes.push(label+'名称重复，请合并同一项后再统计。');complete=false}
+    if(present(base)&&sum>+base){notes.push(label+'已填条数超过'+(key==='open'?'户内':'加急')+'未销项条数。');complete=false}
+    const total=complete&&rows.length?String(sum):'';
+    results[k]={rows,total,share:pct(total,base),base};
+   }
+   q.systems.forEach((r,i)=>{
+    if(!active(r))return;
+    if(!r.name.trim()||!r.detail.trim()||r.basis==='登记'&&!r.count)notes.push('请核对公区第 '+(i+1)+' 项的专业、问题描述或登记数量。');
+   });
+   return {...results,notes};
+  }
+  const countName=n=>['','一','两','三','四','五','六','七','八','九','十'][n]||String(n);
+  function bucket(k,stats){
+   const {rows,total,share}=stats[k];
+   if(!rows.length)return '';
+   const [label,unit]=profiles[k],tail='合计'+show(total)+'条，占'+show(share);
+   if(k==='priority'){
+    const names=rows.map(r=>show(r.name)),last=names.pop();
+    return '加急未销项问题主要集中于'+(names.length?names.join('、')+'及':'')+last+'，'+(rows.length>1?'分别为':'共')+
+     rows.map(r=>show(r.count)+'条').join('、')+'，'+tail;
+   }
+   return '按'+label+'统计，'+rows.map(r=>show(r.name)+(!r.name||/\d$/.test(r.name)?' ':'')+show(r.count)+'条').join('、')+'，'+countName(rows.length)+unit+tail;
+  }
+  function write(q,text,paper=false){
+   // The Word pane supplies named controls to the same paragraph builder.
+   const mark=typeof paper==='function'?paper:null;
+   const a=calculateReport(q),v=k=>mark?mark(k):show(q[k]),n=k=>mark?mark(k):paper&&/rate$/i.test(k)?'____%':show(a[k]),paths=k=>['handover.'+k];
+   const day=mark?v('month')+'月'+v('day')+'日':shortDate(q);
+   const hand=paper===true;
+   const style={font:'宋体',color:'000000',line:352,multiple:312,after:hand?44:100,align:'left'};
+   function print(s,key,opts={}){
+    if(s)text(s,key,{...style,indent:2,flow:true,handLines:s.includes('____'),...opts});
+   }
+   const head=i=>print(headings[i],'handover'+i,{role:'heading',size:13,bold:true,indent:0,line:394,before:160,keep:true,together:true,pageBefore:i===4});
+   const notes={focus:'工作重点',review:'复查说明',follow:'协调安排',rush:'加急跟进'};
+   const names=k=>a[k].rows.map(r=>'handover.'+k+'.'+r.i+'.name');
+   function block(k,s='',label='',key='handoverText',slots=0){
+    if(hand&&notes[k]){
+     print(s,key);print(notes[k]+'：'+'_'.repeat(58),key);return;
+    }
+    const body=mark&&k!=='intro'?mark(k):q[k].trim();
+    const lines=(body||'_'.repeat(paper?slots:0)).split('\n');
+    lines.forEach((line,i)=>{
+     const content=line.trim();
+     if(i&&!content)return;
+     const prefix=i?'':s+(content?label:'');
+     const linked=i?[]:k==='follow'?[...names('companies'),...names('buildings')]:k==='rush'?names('priority'):[];
+     print(prefix+content,key,{paths:[...linked,...paths(k)],fieldStart:linked.length?0:prefix.length});
+    });
+   }
+   print(mark?v('project')+day+kind:title(q),'handoverTitle',{role:'title',size:17,line:510,align:'center',tracking:5,indent:0,keep:true,together:true,titleRule:true,paths:paths('project')});
+   head(0);
+   block('focus','截至'+day+'，户内问题累计涉及'+v('homes')+'户、'+v('total')+'条，台账累计销项'+v('closed')+'条，尚未销项'+n('open')+
+    '条，问题销项率'+n('rate')+'。已整户销项'+v('full')+'户，未整户销项'+n('partial')+'户，整户销项率'+n('homeRate')+'。',' ','handover0',20);
+   head(1);
+   block('review','今日新增问题'+v('added')+'条。据现场反馈，收到'+v('returnedFirms')+'家施工单位整改反馈单共'+v('returned')+
+    '条，物业现场复查'+v('checked')+'条，其中复查通过并销项'+v('passed')+'条，复查未通过退回整改'+v('failed')+'条。','','handover1',16);
+   head(2);
+   const group=k=>{
+    if(!paper)return bucket(k,a);
+    const slots=q[k].length||profiles[k][3];
+    if(hand){
+     const [label,unit]=profiles[k],slot=k==='buildings'?'____栋（____条）':'________（____条）';
+     const total=countName(slots)+unit+'合计____条，占____%。';
+     return label+'：'+Array(slots).fill(slot).join('、')+'。'+total;
+    }
+    const rows=Array.from({length:slots},(_,i)=>mark?{name:mark(k+'.'+i+'.name'),count:mark(k+'.'+i+'.count')}:entry());
+    return bucket(k,{[k]:{rows,total:mark?mark(k+'.total'):'',share:mark?mark(k+'.share'):''}});
+   };
+   const balance='当前尚未销项'+n('open')+'条，其中已返单待复查'+v('waiting')+'条。';
+   const details=[group('companies'),group('buildings')].filter(Boolean);
+   if(hand){
+    for(const line of [balance,...details])print(line,'handover2');
+    block('follow','','','handover2');
+   }else block('follow',balance+(details.length?details.join('；')+'。':''),'','handover2');
+   block('indoor','','户内专项整改重点：','handover2',50);
+   head(3);
+   print('加急整改涉及'+v('urgentHomes')+'户、'+v('urgentTotal')+'条，累计销项'+v('urgentClosed')+'条，尚未销项'+n('urgentOpen')+
+    '条，今日销项'+v('urgentToday')+'条，问题销项率'+n('urgentRate')+'；已整户销项'+v('urgentFull')+'户，未整户销项'+n('urgentPartial')+
+    '户，整户销项率'+n('urgentHomeRate')+'。据现场反馈，目前仍有'+v('affected')+'户因整改影响收房、装修或入住。加急事项已纳入户内总体统计，不另行累加。','handover3');
+   const priority=group('priority');
+   block('rush',priority+(priority&&!paper&&!q.rush.trim()?'。':''),priority?'，':'','handover3');
+   head(4);
+   block('intro','','','handover4');
+   const selected=q.systems.some(active);
+   let number=0;
+   for(const [i,r] of q.systems.entries()){
+    if(selected&&!active(r))continue;
+    const base='systems.'+i,key='handoverSystem'+i;
+    const count=mark&&r.basis?mark(base+'.count'):r.count;
+    const caption=count||r.basis==='登记'||hand&&r.basis?r.basis+show(count)+'条':r.basis?'重点问题':'';
+    const lead=++number+'. '+show(r.name.trim(),6)+(caption?'（'+caption+'）':'')+'：';
+    const [first,...rest]=(mark?mark(base+'.detail'):r.detail.trim()).split('\n');
+    print(lead+show(first,hand?38:16),key,{strong:!r.bold,bold:r.bold,indent:0,paths:[...paths(base+'.name'),...paths(base+'.detail')],fieldStart:String(number).length+2});
+    for(const line of rest)print(line.trim(),key,{paths:paths(base+'.detail')});
+    const label=r.lead?r.lead+'：':'';
+    const planned=mark?mark(base+'.next'):r.next.trim()||(hand?'_'.repeat(54):'');
+    for(const [j,s] of planned.split('\n').entries()){
+     const special=/^[^：。]{1,24}专项：/.test(s);
+     const prefix=j||special?'':label;
+     if(s.trim())print(prefix+s.trim(),key,{bold:special,indent:special?0:2,paths:paths(base+'.next'),fieldStart:prefix.length});
+    }
+   }
+   if(!number&&!q.intro.trim())print('________________','handover4');
+   head(5);block('transfer','','','handover5',66);
+   head(6);block('actions','','','handover6',66);
+   block('planNote','下一工作日计划跟进整改'+v('plan')+'条、现场复查'+v('planCheck')+'条。','','handover6',24);
+  }
+  function plain(q){
+   const rows=[];write(q,s=>rows.push(s));return rows.join('\n');
+  }
+  const headline=/^(.{1,48}?)\s*(\d{1,2}|__)月(\d{1,2}|__)日承接查验及整改进度汇报$/;
+  const isTitle=s=>headline.test(s.trim());
+  // Convert only wording we can account for in full. A changed percentage,
+  // unrecognised paragraph or ambiguous split stays in the original Word file.
+  function parse(raw){
+   const fail='与承接查验汇报的栏目或复算结果不符，请保留原稿并核对。';
+   const rowsOf=s=>clean(s).split('\n').map(s=>s.trim()).filter(Boolean);
+   check(typeof raw==='string'&&raw.length<=160000,fail);
+   const lines=rowsOf(raw),q=fresh(),first=lines.shift()||'',parts=[];
+   const value=s=>/^_{2,}$/.test(s)?'':s;
+   check(isTitle(first),fail);
+   // The repeated date disambiguates project names that end with digits.
+   const asOf=lines[1]?.match(/^截至(\d{1,2}|__)月(\d{1,2}|__)日，/);
+   const suffix=asOf&&asOf[1]+'月'+asOf[2]+'日'+kind;
+   check(suffix&&first.endsWith(suffix),fail);
+   q.project=value(first.slice(0,-suffix.length));q.month=value(asOf[1]);q.day=value(asOf[2]);
+   for(const line of lines){
+    const i=headings.indexOf(line);
+    if(i===parts.length)parts.push([]);
+    else {check(i<0&&parts.length,fail);parts[parts.length-1].push(line)}
+   }
+   check(parts.length===headings.length,fail);
+   const take=(i,re,keys)=>{
+    const line=parts[i].shift()||'',m=line.match(re);
+    check(m,headings[i]+fail);keys.forEach((k,j)=>q[k]=value(m[j+1]));
+    return line.slice(m[0].length).trim();
+   };
+   const join=(s,lines)=>[s,...lines].filter(Boolean).join('\n');
+   const a=take(0,/^截至[^，]{1,10}，户内问题累计涉及([\d_]+)户、([\d_]+)条，台账累计销项([\d_]+)条，尚未销项[\d_]+条，问题销项率[\d.%_—]+。已整户销项([\d_]+)户，未整户销项[\d_]+户，整户销项率[\d.%_—]+。/,['homes','total','closed','full']);
+   q.focus=join(a,parts[0]);
+   const b=take(1,/^今日新增问题([\d_]+)条。据现场反馈，收到([\d_]+)家施工单位整改反馈单共([\d_]+)条，物业现场复查([\d_]+)条，其中复查通过并销项([\d_]+)条，复查未通过退回整改([\d_]+)条。/,['added','returnedFirms','returned','checked','passed','failed']);
+   q.review=join(b,parts[1]);
+   let s=take(2,/^当前尚未销项[\d_]+条，其中已返单待复查([\d_]+)条。/,['waiting']);
+   for(const k of ['companies','buildings']){
+    const prefix='按'+profiles[k][0]+'统计，';
+    if(!s.startsWith(prefix))continue;
+    const m=s.slice(prefix.length).match(/^([^，]+)，[^；。]+合计[\d_]+条，占[\d.%_—]+[；。]/);check(m,fail);
+    q[k]=m[1].split('、').map(item=>{
+     const pair=item.match(/^(.+?)(\d{1,8}|_{2,})条$/);check(pair,fail);
+     return {name:value(pair[1].trim()),count:value(pair[2])};
+    });
+    s=s.slice(prefix.length+m[0].length);
+   }
+   const at=parts[2].findIndex(line=>line.startsWith('户内专项整改重点：'));
+   q.follow=join(s,at<0?parts[2]:parts[2].slice(0,at));
+   if(at>=0)q.indoor=parts[2].slice(at).join('\n').replace(/^户内专项整改重点：/,'');
+   const tail=take(3,/^加急整改涉及([\d_]+)户、([\d_]+)条，累计销项([\d_]+)条，尚未销项[\d_]+条，今日销项([\d_]+)条，问题销项率[\d.%_—]+；已整户销项([\d_]+)户，未整户销项[\d_]+户，整户销项率[\d.%_—]+。据现场反馈，目前仍有([\d_]+)户因整改影响收房、装修或入住。加急事项已纳入户内总体统计，不另行累加。/,['urgentHomes','urgentTotal','urgentClosed','urgentToday','urgentFull','affected']);
+   check(!tail,fail);
+   const priority=(parts[3][0]||'').match(/^加急未销项问题主要集中于([^，]+)，(分别为|共)([^，]+)，合计[\d_]+条，占[\d.%_—]+[，。]/);
+   if(priority){
+    const names=priority[2]==='共'?[priority[1]]:priority[1].replace(/及([^及]+)$/,'、$1').split('、');
+    const counts=priority[3].split('、');check(names.length===counts.length,fail);
+    q.priority=names.map((name,i)=>({name:value(name),count:value(counts[i].replace(/条$/,''))}));
+    parts[3][0]=parts[3][0].slice(priority[0].length);
+   }
+   q.rush=parts[3].filter(Boolean).join('\n');
+   q.systems=[];const note=[];
+   let row;
+   for(const line of parts[4]){
+    const m=line.match(/^(\d+)\. ([^：]+?)((?:（(重点|登记)?(问题|\d+条|_+条)）)?)：(.+)$/);
+    if(m){
+     check(+m[1]===q.systems.length+1,fail);
+     row=system(value(m[2]),m[4]||'');
+     row.count=value((m[5]||'').replace(/问题|条$/,''));row.detail=value(m[6]);
+     q.systems.push(row);
+    }else if(!row)note.push(line);
+    else{
+     const lead=leads.find(label=>label&&line.startsWith(label+'：'));
+     if(lead&&!row.next){row.lead=lead;row.next=line.slice(lead.length+1)}
+     else if(row.next)row.next+='\n'+line;
+     else row.detail+='\n'+line;
+    }
+   }
+   q.intro=note.join('\n');
+   q.transfer=parts[5].join('\n');
+   const plan=parts[6].findIndex(line=>line.startsWith('下一工作日计划跟进整改'));
+   check(plan>=0,fail);
+   q.actions=parts[6].splice(0,plan).join('\n');
+   const last=take(6,/^下一工作日计划跟进整改([\d_]+)条、现场复查([\d_]+)条。/,['plan','planCheck']);
+   q.planNote=join(last,parts[6]);
+   const out=read(q,fresh());
+   const before=rowsOf(raw),after=rowsOf(plain(out));
+   check(before.length===after.length&&before.every((s,i)=>s===after[i]),fail);
+   return out;
+  }
+  return {kind,headings,systems,profiles,groups,entry,system,leads,cap,numeric,prose,active,fresh,reset,nextDay,dateFields,isoDate,
+   normalize:normalizeDraft,calculate:calculateReport,pct,title,write,plain,isTitle,parse};
+ })();
+ return {kind,handover,sections,urgentProgress,blank,ratios,sales,salesInput,salesNames,salesSum,tally,workGrid,isWorkGrid,tableReport,workRate,workStats,parseWork,urgentUnit,trade,trades,missingTrades,unitStats,parseDetails,tradeTitle,label,maxRows,comparison,difference,plusDay,carryYear,carryDate,nextDay,balances,calculate,firm,issue,limits,digits,valid,normalize,title,rate,write,plain,reconcile,parse,isTitle};
 })();
 if(typeof module!=='undefined')module.exports=dailyReport;
 
@@ -3634,6 +3943,7 @@ const documentCatalog=(()=>{
   ['人员分工','plain','逐人安排项目工程任务、重点点位、汇总时刻和反馈要求'],
   ['工作日报','plain','工程组个人计划、实绩、未测未完、影响、照片、下一步和汇总'],
   ['户内整改日报','report','户内整改进度汇报、按户销项、今日复查、加急进度、施工单位协调和次日安排'],
+  ['承接查验及整改进度汇报','report','户内整改和复查、施工单位及楼栋占比、加急销户、公区设施设备、资料移交与下一步安排'],
   ['工程维改工作报告','report','总体概况、各批次整改进度汇报、需重点协调及督办事项'],
   ['工程查验报告 查验报告 检查报告 专项检查报告','report','范围与依据、现场情况、问题清单、处理建议'],
   ['技术处理意见书 设计优化建议书','report','现状与问题、技术依据、建议方案、待确认事项'],
@@ -3686,7 +3996,7 @@ const documentCatalog=(()=>{
   ['巡检标准 服务标准 技术标准','report','适用范围、检查项目、判定依据、记录与复核'],
   ['移交清单 移交确认书 签收单 交接记录 档案目录','table','交接双方、移交范围、明细、遗留问题、签收']
  ]);
- const pins=['工作联系函','会议纪要','会议通知',forms.interview.kind,...forms.assessment.kinds,'人员分工','工作日报','对外通知','公告','温馨提示','整改通知书','项目请示','工程维改工作报告','户内整改日报','项目合同',forms.incident,forms.ticket,...forms.elevator,...forms.resident.kinds,...forms.engineering.map(def=>def.kind)];
+ const pins=['工作联系函','会议纪要','会议通知',forms.interview.kind,...forms.assessment.kinds,'人员分工','工作日报','对外通知','公告','温馨提示','整改通知书','项目请示','工程维改工作报告','户内整改日报','承接查验及整改进度汇报','项目合同',forms.incident,forms.ticket,...forms.elevator,...forms.resident.kinds,...forms.engineering.map(def=>def.kind)];
  return {groups,items,layouts,standards,pins};
 })();
 if(typeof module!=='undefined')module.exports=documentCatalog;
@@ -3703,6 +4013,7 @@ const projectDocs=(()=>{
  const contract=node?require('./contract.js'):projectContract;
  const contractPrint=node?require('./contract-print.js'):writeContract;
  const daily=node?require('./daily.js'):dailyReport;
+ const handover=daily.handover;
  const work=node?require('./maintenance.js'):maintenance;
  const {today,clean,dateOK,one,lines}=node?require('./letter.js'):{today:()=>letterTools.today(),clean:letterTools.clean,dateOK:letterTools.dateOK,one:letterTools.one,lines:letterTools.lines};
  const format='project-document/v1',fontBody='仿宋_GB2312',fontTitle='宋体';
@@ -3900,6 +4211,8 @@ const projectDocs=(()=>{
    ...(kind===request.kind?{request:request.blank(),to:'分公司领导',closing:c.ends,pageStyle:'none',size:12,leading:22.5}:{}),
    ...(forms.records.has(kind)?{sheet:forms.blank(kind),title:kind,date:'',showDate:false,issuer:'',dept:'',recordCode:forms.records.get(kind).code,effective:'',family:forms.records.get(kind).id?fontTitle:fontBody,pageStyle:'none'}:{}),
    ...(kind===contract.kind?{contract:contract.blank(),date:'',showDate:false,issuer:'',dept:'',family:fontTitle,pageStyle:'total'}:{}),
+   ...(kind===handover.kind?{handover:handover.fresh(today()),date:'',showDate:false,issuer:'',dept:'',pageStyle:'none',branding:false,
+    family:fontTitle,size:11.5,leading:17.5,top:22,bottom:22,left:25,right:25,recordCode:'',effective:''}:{}),
    ...(kind===daily.kind?{daily:daily.blank(),date:'',showDate:false,issuer:'',dept:'',pageStyle:'none',branding:false,size:13,leading:24,top:22,bottom:19,left:22,right:22}:{}),
    ...(kind===work.kind?{job:work.blank(),title:kind,issuer:'',dept:'',pageStyle:'none',showDate:false,family:fontTitle,size:12,leading:23.5,left:32,right:32,top:25.5,bottom:25.5}:{})};
  }
@@ -3924,6 +4237,7 @@ const projectDocs=(()=>{
   check(row(d.headers,28)&&d.headers.every(s=>s.trim()),'请填写三列表头。');
   check(Array.isArray(d.rows)&&d.rows.length<=200&&d.rows.every(r=>row(r,200)),'最多 200 行，每个单元格最多 200 字。');
   if(d.kind===request.kind)d.request=request.normalize(d,strict);
+  if(d.kind===handover.kind){d.handover=handover.normalize(d);d.title=handover.title(d.handover)}
   if(d.kind===daily.kind){d.daily=daily.normalize(d);d.title=daily.title(d.daily)}
   if(d.kind===contract.kind){d.contract=contract.normalize(d,strict);d.title=contract.title(d.contract)}
   if(forms.records.has(d.kind)){
@@ -3931,7 +4245,7 @@ const projectDocs=(()=>{
    check(d.recordCode===forms.records.get(d.kind).code,'表单编号与所选模板不符。');
    check(!d.recordCode||d.pageStyle==='none','编号表单沿用原表，不另加页脚。');
   }
-  if(strict&&!d.daily&&!d.contract&&!d.sheet){
+  if(strict&&!d.daily&&!d.handover&&!d.contract&&!d.sheet){
    check(d.title.trim(),'请填写文书标题或会议名称。');
    check(d.body.trim()||d.rows.some(r=>r[0].trim()),'请填写正文或工作事项。');
    check(!d.rows.some(r=>r.some(s=>s.trim())&&!r[0].trim()),'请补全明细表第一栏的内容。');
@@ -3967,6 +4281,11 @@ const projectDocs=(()=>{
   if(d.sheet)return forms.style(d.kind);
   if(d.contract)return contract.style(d.contract);
   if(d.request)return request.style(d);
+  if(d.handover){
+   const side=mm(25),end=mm(22);
+   return {geo:{w:11906,h:16838,l:side,r:side,t:end,b:end,header:720,footer:720,width:11906-2*side,printTop:end,safeBottom:end},
+    size:11.5,line:352,family:fontTitle,indent:2};
+  }
   if(d.daily){
    const side=mm(22),top=mm(22),end=mm(19);
    return {geo:{w:11906,h:16838,l:side,r:side,t:top,b:end,header:720,footer:560,width:11906-2*side,safeBottom:end,printTop:top},size:13,line:d.daily.workRates?.length?420:480,family:fontBody,indent:2};
@@ -4000,8 +4319,8 @@ const projectDocs=(()=>{
   if(text.length>65||/[，。；！？]$/.test(text))return 0;
   return /^(?:[一二三四五六七八九十百]+[、．]|第.{1,6}[章节部分])/.test(text)?1:/^[（(][一二三四五六七八九十百]+[)）]/.test(text)?2:0;
  }
- function model(d,trace=false){return marks.project(d,stationery(d,buildModel(d)),trace)}
- function buildModel(d){
+ function model(d,trace=false,paper=false){return marks.project(d,stationery(d,buildModel(d,paper)),trace)}
+ function buildModel(d,paper=false){
   const c=config(d.kind),{geo:g,size,line,family,indent}=style(d);
   const meeting=isMeeting(d),record=d.layout==='minutes',items=[];
   const text=(s,field,opts={})=>{
@@ -4009,6 +4328,10 @@ const projectDocs=(()=>{
   };
   if(d.sheet)return formPrint(d,forms,{text,items,cnDate});
   if(d.contract)return contractPrint(d,contract,{text,items,cnDate});
+  if(d.handover){
+   handover.write(d.handover,text,paper);
+   return {project:true,kind:d.kind,subject:handover.title(d.handover),embed:d.embed,geo:g,size,line,family,items,no:'',record:false,header:null,pageStyle:d.pageStyle,date:''};
+  }
   if(d.daily){
    daily.write(d.daily,text,item=>items.push(item));
    return {project:true,kind:d.kind,subject:daily.title(d.daily),embed:d.embed,geo:g,size,line,family,items,no:'',record:false,header:null,pageStyle:d.pageStyle,date:''};
@@ -4183,6 +4506,11 @@ const projectDocs=(()=>{
    d.contract.watermark=src.contract.watermark;d.branding=src.branding;d.pageStyle=src.pageStyle;
    d.title=contract.title(d.contract);
    return {d,m:model(d)};
+  }
+  if(d.handover){
+   d.handover=handover.reset(src.handover,{organization:false});
+   d.handover.project=src.handover.project;d.pageStyle=src.pageStyle;d.title=handover.title(d.handover);
+   return {d,m:model(d,false,true)};
   }
   if(d.daily){
    d.daily.project=src.daily.project;d.pageStyle=src.pageStyle;d.title=daily.title(d.daily);
@@ -4447,7 +4775,8 @@ function writeProject(m,kit){
    };
    const value=item.handLines?rest.split(/(_{4,})/).map((s,i)=>s?segment(s,i%2?song(item.size):f):'').join(''):segment(rest,f);
    const content=label?run(label[0],family(face(item.font,item.size,true)),fmt.clip(item.marks,0,label[0].length))+value:value;
-   const border=item.role==='receipt'?'<w:pBdr><w:top w:val="single" w:sz="4" w:space="4" w:color="444444"/></w:pBdr>':
+   const border=item.titleRule?'<w:pBdr><w:bottom w:val="single" w:sz="8" w:space="4" w:color="4F81BD"/></w:pBdr>':
+    item.role==='receipt'?'<w:pBdr><w:top w:val="single" w:sz="4" w:space="4" w:color="444444"/></w:pBdr>':
     item.rule?'<w:pBdr><w:bottom w:val="single" w:sz="10" w:space="5" w:color="B02024"/></w:pBdr>':'';
    const style=({title:'Title',heading:'Heading1',subheading:'Heading2'})[item.role];
    const seq=parts.length+1;
@@ -4634,8 +4963,8 @@ function run(s,f=fbody,ranges){
  if(!song)return baseRun(s,f);
  return out+baseRun(s.slice(first),alternate?song:f);
 }
-function p(inner,{line=letter.body.line,indent=0,left=0,align='left',before=0,after=0,keep=false,together=false,pageBefore=false,auto=false,tabs='',border='',style='',list=null,hanging=0,f=fbody}={}){
- return `<w:p><w:pPr>${style?'<w:pStyle w:val="'+style+'"/>':''}${keep?'<w:keepNext/>':''}${together?'<w:keepLines/>':''}${pageBefore?'<w:pageBreakBefore/>':''}${widow}${list?'<w:numPr><w:ilvl w:val="0"/><w:numId w:val="'+list.id+'"/></w:numPr>':''}${border}${tabs}${wrapRules}<w:spacing w:before="${before}" w:after="${after}" w:line="${line}" w:lineRule="${auto?'atLeast':'exact'}"/><w:ind w:left="${left}" ${hanging?'w:hanging="'+hanging+'"':'w:firstLine="'+indent+'"'}/><w:jc w:val="${align}"/>${f}</w:pPr>${inner}</w:p>`;
+function p(inner,{line=letter.body.line,indent=0,left=0,align='left',before=0,after=0,keep=false,together=false,pageBefore=false,auto=false,multiple=0,tabs='',border='',style='',list=null,hanging=0,f=fbody}={}){
+ return `<w:p><w:pPr>${style?'<w:pStyle w:val="'+style+'"/>':''}${keep?'<w:keepNext/>':''}${together?'<w:keepLines/>':''}${pageBefore?'<w:pageBreakBefore/>':''}${widow}${list?'<w:numPr><w:ilvl w:val="0"/><w:numId w:val="'+list.id+'"/></w:numPr>':''}${border}${tabs}${wrapRules}<w:spacing w:before="${before}" w:after="${after}" w:line="${multiple||line}" w:lineRule="${multiple?'auto':auto?'atLeast':'exact'}"/><w:ind w:left="${left}" ${hanging?'w:hanging="'+hanging+'"':'w:firstLine="'+indent+'"'}/><w:jc w:val="${align}"/>${f}</w:pPr>${inner}</w:p>`;
 }
 const textP=(s,opts={})=>p(run(s,opts.f,opts.marks),opts);
 // Both a standalone DOCX and the Word add-in use real paragraphs with
@@ -7214,6 +7543,7 @@ const wordSource=(()=>{
   if(!a||a.length>120||/[。！？；]/.test(a))return m.publicKind||'Word 原稿';
   if(a==='工作联系函'&&(m.label||m.meta))return '工作联系函';
   if(rectification.isTitle(a))return a.includes('整改告知书')?rectification.advisory:rectification.kind;
+  if(dailyReport.handover.isTitle(a))return dailyReport.handover.kind;
   if(dailyReport.isTitle(a)||a.endsWith('户内整改进度汇报'))return dailyReport.kind;
   if(maintenance.isTitle(a))return maintenance.kind;
   if(/(?:会议通知|召开.{1,60}会(?:议)?的通知)$/.test(a))return '会议通知';
@@ -7245,7 +7575,7 @@ const wordSource=(()=>{
   if(request)model.requestHead=requestHead(model.pkg);
   const dailyTable=tables.length===1&&dailyReport.isTitle(title)&&dailyReport.isWorkGrid(table);
   const publicKind=!recognized&&!meeting&&(!tables.length||dailyTable)&&!model.unsupported&&title.length<96&&
-   (dailyReport.isTitle(title)?dailyReport.kind:request?projectRequest.kind:rectification.isTitle(title)?rectification.kind:maintenance.isTitle(title)?maintenance.kind:
+   (dailyReport.handover.isTitle(title)?dailyReport.handover.kind:dailyReport.isTitle(title)?dailyReport.kind:request?projectRequest.kind:rectification.isTitle(title)?rectification.kind:maintenance.isTitle(title)?maintenance.kind:
      ['温馨提示','公告','通告','公示','通知'].find(k=>title.endsWith(k))||'');
   const header=recognized?table:null;
   const nonempty=body.filter(p=>p.text().trim());
@@ -7844,7 +8174,9 @@ const templatePreset=(()=>{
     }
    }
    if(rows)d.rows=src.rows.map(()=>['','','']);
-   if(d.daily){
+   if(d.handover){
+    d.handover=daily.handover.reset(src.handover,{organization:org,rows,iso:letter.today()});
+   }else if(d.daily){
     const q=d.daily,from=src.daily;
     if(org)q.project=from.project;
     q.omitCoordination=from.omitCoordination;
@@ -7920,7 +8252,7 @@ const templatePreset=(()=>{
   return normalize(d);
  }
  function allowsText(d){
-  return !d.daily&&!d.request&&!d.contract&&!d.job&&(!d.sheet||forms.records.get(d.kind).resident)&&!docs.team.is(d.kind);
+  return !d.daily&&!d.handover&&!d.request&&!d.contract&&!d.job&&(!d.sheet||forms.records.get(d.kind).resident)&&!docs.team.is(d.kind);
  }
  function validateName(name){
   ensure(typeof name==='string'&&name.length<=52&&name&&name===name.trim()&&!/^[.]|[\\/:*?"<>|\x00-\x1f]|[. ]$/.test(name),'请填写不超过 52 个字符的模板名称，不含特殊符号。');
@@ -8584,7 +8916,85 @@ const letterFormBindings=(()=>{
   d.issuer||=token('发文单位');
   return project.model(d);
  }
+ // Handover reports use a different rounding rule and two denominators.
+ // The fixed Word form shares the desktop paragraphs and calculations.
+ const handover=(()=>{
+  const h=daily.handover,shape=h.fresh(),title={project:names.project,month:names.month,day:names.day,
+   homeRate:'整户销项率',focus:'当前工作重点',review:'复查说明',follow:'协调安排',indoor:'户内专项整改重点',rush:'加急跟进',
+   transfer:'资料移交情况',actions:'工作重点',planNote:'跟进要求'};
+  const pairs=new Map(),outputs=new Map(),numbers=new Map(),positions=new Map();
+  const detailGroup=()=>null,identities=new Map();
+  for(const k of ['month','day',...h.numeric]){
+   title[k]=names[k];numbers.set(title[k],k);
+  }
+  for(const k of ['open','partial','rate','urgentOpen','urgentPartial','urgentRate','urgentHomeRate'])title[k]=names[k];
+  for(const k of ['month','day','open'])positions.set(title[k],2);
+  function pair(a,b,c,r,groups=[]){
+   const inputs=[a,b],out=[c,r];
+   for(const k of groups){
+    const label=h.profiles[k][0];
+    shape[k].forEach((_,i)=>{
+     const path=k+'.'+i+'.';
+     title[path+'name']=label+(i+1);title[path+'count']=label+(i+1)+'未销项';
+     numbers.set(title[path+'count'],'count');
+     inputs.push(path+'name',path+'count');
+    });
+    title[k+'.total']=label+'合计';title[k+'.share']=label+'占比';out.push(k+'.total',k+'.share');
+   }
+   const spec={total:title[a],inputs,out,keys:[...inputs,...out].map(k=>title[k])};
+   for(const k of inputs)pairs.set(title[k],spec);
+   for(const k of out)outputs.set(title[k],spec);
+  }
+  pair('total','closed','open','rate',['companies','buildings']);
+  pair('homes','full','partial','homeRate');
+  pair('urgentTotal','urgentClosed','urgentOpen','urgentRate',['priority']);
+  pair('urgentHomes','urgentFull','urgentPartial','urgentHomeRate');
+  shape.systems.forEach((r,i)=>{
+   const path='systems.'+i+'.';
+   if(r.basis){
+    title[path+'count']=r.name+r.basis+'数量';
+    numbers.set(title[path+'count'],'count');
+   }
+   title[path+'detail']=r.name+'情况';title[path+'next']=r.name+'安排';
+  });
+  function model(d,initial){
+   for(const k of ['month','day'])if(d.handover[k])initial?.set(title[k],d.handover[k]);
+   return project.model(d,false,k=>token(title[k]));
+  }
+  function number(key,raw){
+   const k=numbers.get(key),v=daily.digits(raw.trim());
+   if(!v||!k)return v;
+   return daily.valid(k,v)&&(k!=='month'||+v>=1&&+v<=12)&&(k!=='day'||+v>=1&&+v<=31)?v:null;
+  }
+  function evaluate(keys,read){
+   const q=h.fresh();
+   for(const k of keys){
+    const name=title[k],v=number(name,read(name));
+    if(v===null)return {invalid:'请核对「'+name+'」，数量限填非负整数。'};
+    const [group,i,part]=k.split('.');
+    if(part)q[group][i][part]=v;
+    else q[group]=v;
+   }
+   return h.calculate(q);
+  }
+  function calculations(key,read){
+   const spec=pairs.get(key),a=evaluate(spec.inputs,read);
+   if(a.invalid)return a;
+   const updates=new Map();
+   for(const k of spec.out){
+    const [group,part]=k.split('.');updates.set(title[k],part?a[group][part]:a[k]);
+   }
+   return {updates,note:a.notes[0]||''};
+  }
+  function reviewDaily(read){
+   const keys=Object.keys(title).filter(k=>numbers.has(title[k])||pairs.has(title[k])||k.endsWith('.detail'));
+   const a=evaluate(keys,read);return a.invalid?[a.invalid]:a.notes;
+  }
+  const sections=['homes','added','waiting','urgentHomes','systems.0.detail','transfer','actions'].map((k,i)=>[title[k],h.headings[i]]);
+  return {kind:h.kind,positions,model,outputs,numbers,pairs,identities,sections,detailGroup,numeric:number,calculations,reviewDaily};
+ })();
  function builtIn(d,initial){
+  if(d.handover)return handover.model(d,initial);
   if(d.daily)return dailyModel(d);
   if(d.request)return requestModel(d);
   if(project.team.is(d.kind))return teamModel(d);
@@ -8594,7 +9004,7 @@ const letterFormBindings=(()=>{
  const sections=[[names.project,'项目与日期'],[names.homes,'总体整改进度'],[names.soldTotal,'已售与未售房源'],
   [work[0][0],'单位及工种'],[names.added,'今日整改及复查'],[names.unassigned,'未销项分布'],[names.urgentHomes,'加急整改'],
   [urgent[0][0],'加急户明细'],[trades[0][0],'分专业整改'],[slots.dailyFirm0[0],'需地产协调'],[names.plan,'下一步安排']];
- return {builtIn,dailyModel,detailGroup,dailyKind:daily.kind,calculations,reviewDaily,numeric,outputs,numbers,pairs,sections,identities};
+ return {builtIn,handover,dailyModel,detailGroup,dailyKind:daily.kind,calculations,reviewDaily,numeric,outputs,numbers,pairs,sections,identities};
 })();
 
 // Compiled with the same source readers, form models, vectors and DOCX
@@ -8633,7 +9043,7 @@ globalThis.letterWordTemplates=(()=>{
     d.body||='{{现场情况}}';
     if(r.mode==='fields'){r.actions||='{{整改要求}}';r.due||='{{整改时限}}';r.review||='{{复查安排}}'}
    }
-  }else if(d.sheet||d.daily||d.contract||d.request||d.job||p.team.is(d.kind)){
+  }else if(d.sheet||d.daily||d.handover||d.contract||d.request||d.job||p.team.is(d.kind)){
    // The specialised print models already know the actual paper form,
    // merged cells, number of lines and where signatures must remain blank.
    if(!original&&p.catalog.pins.includes(d.kind))return letterFormBindings.builtIn(d,initial);
@@ -8714,7 +9124,7 @@ globalThis.letterWordTemplates=(()=>{
      const ctrl=text(doc,'sdt'),props=text(doc,'sdtPr'),area=text(doc,'sdtContent'),mode=text(doc,'richText');
      while(ids.has(String(id)))id++;
      props.append(text(doc,'alias',name),text(doc,'tag','la1-'+salt+'-'+hit[1]+(kind?'~'+kind.slice(0,32):'')),text(doc,'id',id++),mode);
-     const value=initial?.get(name)||(kind===letterFormBindings.dailyKind?'____':'〔'+name+'〕');
+     const value=initial?.get(name)||(kind===letterFormBindings.dailyKind||kind===letterFormBindings.handover.kind?'____':'〔'+name+'〕');
      area.appendChild(copy(value));ctrl.append(props,area);fragment.appendChild(ctrl);
      count++;offset=hit.index+hit[0].length;
     }
