@@ -1,9 +1,10 @@
-工作联系函助手   |   Linux 双架构测试版   |   v1.6.12-linux.1
+工作联系函助手   |   Linux 双架构测试版   |   v1.6.12-linux.2
 
 适用范围
 
 面向统信 UOS V20 和银河麒麟 V10 的 Debian 系桌面环境。只供非商业测试。
-发布前用 GitHub 托管的 Ubuntu 22.04 原生环境核对两种架构。
+发布前核对 Ubuntu 22.04 双架构及 deepin 23、openKylin 2.0 双架构和 openKylin 1.0.1 amd64 用户空间。
+社区系统测试使用 GitHub 托管机的内核和虚拟显示器。
 统信、麒麟具体版本，海光、兆芯、鲲鹏、飞腾真机，中文输入法和 WPS 复排均待验。
 本包不代表信创认证、涉密适用或正式发文合规。请先用虚构样稿，不导入敏感资料。
 这条测试通道与 Mac 和 Windows 的正式版分开。
@@ -15,7 +16,7 @@
   aarch64 / arm64            _arm64.deb       鲲鹏、飞腾
 
 以系统架构为准。可用 dpkg --print-architecture 确认。其他架构、RPM 系统请勿安装。
-从本项目 GitHub Releases 的 v1.6.12-linux.1 页面下载对应安装包和 SHA256SUMS.txt。
+从本项目 GitHub Releases 的 v1.6.12-linux.2 页面下载对应安装包和 SHA256SUMS.txt。
 在独立目录保存该包并核对文件名和 SHA-256。只下载一个包时可用
 
     sha256sum letter-assistant-preview_*.deb
@@ -28,6 +29,7 @@
 二、安装与启动
 
 用系统软件包安装器打开对应的 .deb。程序自带编辑运行环境，无需另装浏览器、Node.js 或 Office。
+本次补充了 libx11-xcb1 依赖，解决精简环境缺少 libX11-xcb.so.1 时无法启动的问题。
 系统仍须满足包内 Depends 和普通用户命名空间要求。离线机请提前从本系统的可信介质备齐依赖。
 如果安装器提示系统库不满足、需要额外授权或来源不受信任，请按单位流程处理，不要强行安装。
 从应用菜单打开“工作联系函助手（测试版）”。用普通桌面账户运行。
@@ -39,7 +41,7 @@
 
     letter-assistant-preview --preflight
 
-查看 arch、package_version、userns 和 linkage。系统与输入法提示只作线索。
+查看 arch、package_version、userns、x11_bridge 和 linkage。系统与输入法提示只作线索。
 出现 blocked-or-unknown、unresolved 或 invalid-install 时请先停止，交系统管理员复核。
 不要以 root 运行程序、关闭沙盒、更改系统安全策略或拷入其他发行版的系统库。
 显示异常时可退出后执行 letter-assistant-preview --software-render 。下次普通启动恢复默认。
@@ -61,4 +63,4 @@
     /usr/share/doc/letter-assistant-preview/
 
 请勿在公开反馈中提交文稿、台账、照片、用户目录、私有字库、账号或密钥。
-项目发布页 https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.12-linux.1
+项目发布页 https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.12-linux.2

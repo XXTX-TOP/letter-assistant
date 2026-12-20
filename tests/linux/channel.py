@@ -43,11 +43,16 @@ class Channel(unittest.TestCase):
             self.files.append(dict(id=i+1, digest='sha256:'+'f'*64,name='linux-'+('parity' if i == 2 else 'preview-'+arch),
                                    expired=False, created_at='02', workflow_run=dict(id=123, head_sha=src.commit,
                                    head_branch='codex/test', head_repository_id=c.REPO_ID, repository_id=c.REPO_ID)))
+        for name, index in [('rootfs (beige, amd64)', 0), ('rootfs (beige, arm64)', 1),
+                            ('rootfs (nile, amd64)', 0), ('rootfs (nile, arm64)', 1),
+                            ('rootfs (yangtze, amd64)', 0), ('layout', 0)]:
+            self.jobs.append(dict(self.jobs[index], name='linux-community / ' + name))
+        self.jobs.append(dict(self.jobs[2], name='test-index'))
         self.api = {'releases/tags/'+c.TAG: self.rel, 'git/ref/tags/'+c.TAG:
                     dict(object=dict(type='commit', sha=src.commit)),
                     'releases/latest': dict(tag_name='v1.6.12', id=25, prerelease=False, draft=False),
                     'actions/runs/123': self.run,
-                    'actions/runs/123/attempts/1/jobs?per_page=100': dict(total_count=3, jobs=self.jobs),
+                    'actions/runs/123/attempts/1/jobs?per_page=100': dict(total_count=len(self.jobs), jobs=self.jobs),
                     'actions/runs/123/artifacts?per_page=100': dict(total_count=3, artifacts=self.files)}
         fake = patch.object(c, 'get', side_effect=self.api.__getitem__)
         fake.start()
@@ -68,6 +73,9 @@ class Channel(unittest.TestCase):
 
     def test_same_successful_attempt(self):
         self.assertEqual(set(c.provenance(src, run)), {'amd64', 'arm64', 'parity'})
+        for job in self.jobs[3:]:
+            with self.subTest(name=job['name']), patch.dict(job, conclusion='skipped'), self.assertRaises(ValueError):
+                c.provenance(src, run)
         for obj, key, value in [(self.run,'head_sha','f'*40), (self.run,'path','other.yml'),
                                 (self.run,'run_attempt',2), (self.jobs[2],'conclusion','skipped'),
                                 (self.jobs[0],'labels',['self-hosted']), (self.jobs[1],'runner_group_id',1),
@@ -116,7 +124,9 @@ class Channel(unittest.TestCase):
             c.read_archive(fake,'amd64',src,self.folder)
 
     def test_routes(self):
-        match="github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.12-linux.1'"
+        self.assertEqual(c.TAG, 'v1.6.12-linux.2')
+        self.assertIn(c.TAG, (ROOT/'docs/Linux-README.txt').read_text())
+        match="github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.12-linux.2'"
         for file, count in (('cloud',1),('windows',1),('platforms',2)):
             y=(ROOT/'.github/workflows'/f'{file}.yml').read_text()
             self.assertEqual(y.count('!('+match+')'),count)

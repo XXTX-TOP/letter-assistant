@@ -308,7 +308,7 @@ jobs:
       - uses: ./script/delivery/receipt
         if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && inputs.tag == '' && !inputs.apple_locally
   intel:
-    if: ${{ !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.12-linux.1') && inputs.linux_only != true && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/codex/desk2-integration') }}
+    if: ${{ !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.12-linux.2') && inputs.linux_only != true && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/codex/desk2-integration') }}
     runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
@@ -411,7 +411,7 @@ jobs:
       - uses: ./script/delivery/receipt
         if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && inputs.tag == '' && !inputs.apple_locally
   build-arm:
-    if: ${{ !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.12-linux.1') && inputs.linux_only != true && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/codex/desk2-integration') }}
+    if: ${{ !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.12-linux.2') && inputs.linux_only != true && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/codex/desk2-integration') }}
     runs-on: windows-2022
     timeout-minutes: 12
     steps:

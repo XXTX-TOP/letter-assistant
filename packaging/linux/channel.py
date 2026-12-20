@@ -19,7 +19,7 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[2]
 REPO = 'XXTX-TOP/letter-assistant'
 REPO_ID = 1494600358
-TAG = 'v1.6.12-linux.1'
+TAG = 'v1.6.12-linux.2'
 STABLE = 'v1.6.12'
 PACKAGE = 'letter-assistant-preview'
 README = 'Linux-README.txt'
@@ -114,6 +114,23 @@ def provenance(src, build):
     files = get(base + '/artifacts?per_page=100')
     require(jobs['total_count'] == len(jobs['jobs']) and files['total_count'] == len(files['artifacts']),
             'incomplete GitHub inventory')
+
+    def verified_job(name, image):
+        job = unique(jobs['jobs'], 'name', name)
+        require(job['run_id'] == run_id and job['run_attempt'] == attempt and
+                job['head_sha'] == src.commit and job['labels'] == [image] and
+                job['runner_group_id'] == 0 and job['runner_group_name'] == 'GitHub Actions' and
+                job['status'] == 'completed' and job['conclusion'] == 'success' and
+                job['steps'] and all(s['conclusion'] == 'success' for s in job['steps']), 'job: ' + name)
+        return job
+
+    # Do not accept a regular two-architecture run without the community matrix.
+    matrix = {f'linux-community / rootfs ({suite}, {arch})': ARCHES[arch][0]
+              for suite in ('beige', 'nile', 'yangtze') for arch in ARCHES
+              if (suite, arch) != ('yangtze', 'arm64')}
+    matrix.update({'linux-community / layout': 'ubuntu-22.04', 'test-index': 'ubuntu-24.04'})
+    for name, image in matrix.items():
+        verified_job(name, image)
     verified = {}
     for arch in (*ARCHES, 'parity'):
         if arch == 'parity':
@@ -122,12 +139,7 @@ def provenance(src, build):
             image, cpu = ARCHES[arch]
             name = f'linux-desktop ({image}, {arch}, {cpu})'
             artifact = 'linux-preview-' + arch
-        job = unique(jobs['jobs'], 'name', name)
-        require(job['run_id'] == run_id and job['run_attempt'] == attempt and
-                job['head_sha'] == src.commit and job['labels'] == [image] and
-                job['runner_group_id'] == 0 and job['runner_group_name'] == 'GitHub Actions' and
-                job['status'] == 'completed' and job['conclusion'] == 'success' and
-                job['steps'] and all(s['conclusion'] == 'success' for s in job['steps']), 'job: ' + name)
+        job = verified_job(name, image)
         item = unique(files['artifacts'], 'name', artifact)
         origin = item['workflow_run']
         require(type(item['id']) is int and item['id'] > 0 and item['expired'] is False and
