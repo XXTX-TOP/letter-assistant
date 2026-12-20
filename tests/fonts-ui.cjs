@@ -19,6 +19,17 @@ const list=require('../src/faces.json');
   p.setDefaultTimeout(14000);
   const ready=()=>p.evaluate(async()=>{await songReady;await personalFonts.catalog();await document.fonts.ready;await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame)});
   await p.goto(pathToFileURL(process.argv[2]).href);await ready();
+  // Verify the exact public input bytes used by the export path after preview.
+  for(const [i,name] of ['LetterFang.ttf','Song.ttf'].entries()){
+   const expected=require('node:crypto').createHash('sha256').update(
+    await fs.readFile(path.join(__dirname,'..','fonts',name))).digest('hex');
+   const actual=await p.evaluate(async n=>{
+    const bytes=await readFont(n,true);
+    return [...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))]
+     .map(b=>b.toString(16).padStart(2,'0')).join('');
+   },i);
+   assert.equal(actual,expected,'public font bytes '+name);
+  }
   await p.click('#fontToggle');
   assert.equal(await p.locator('#fontTitle option').count(),16);
   assert.equal(await p.locator('#fontCount').innerText(),'本机 0 / 15 款');

@@ -38,8 +38,9 @@ $('songPick').onclick=()=>$('songFile').click();
 
 const wordFaceKeys=['1E66E4F02C5743A5BFEC6071388A3391','AC0D6E3042BC4016BCBA39401825992E'];
 function fontResource(i,raw=false){
- // Read the inert style text once per face. CSSOM serialization of a 20 MB
- // font URL can otherwise block input while the worker waits.
+ const asset=$(i?'officeFontSong':'officeFontFang');
+ if(asset)return asset.textContent;
+ // Native builds keep the original local protocol and obfuscated Word resource.
  const source=$('officeBaseFonts').textContent;
  const at=source.indexOf(i?'"Letter Song"':'"Letter Fang"');
  if(at<0)throw Error('缺少字体配置');
@@ -65,7 +66,7 @@ const writeLetter=makeDocx(letterTools,{art:editorArt,projectWriter:writeProject
 
 // Offline builds keep the original data in an inert block. Native builds use
 // a CSS stylesheet and their existing resource handler without a JS copy.
-if ($('officeBaseFonts')?.tagName === 'SCRIPT') {
+if ($('officeFontFang')) {
  ['Letter Fang','Letter Song'].forEach((family,i)=>{
   const bytes=from64(fontResource(i));
   document.fonts.add(new FontFace(family,bytes));

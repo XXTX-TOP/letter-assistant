@@ -132,7 +132,8 @@ assert.doesNotMatch(native,/pdfLocation\(|wordOutput|WordProof\.noindex/);
      return key==='unexpectedPDF'?{report,token,viewID:'unexpected-word-view'}:{report};
     }
     const sign=m.sign.join(''),text=layoutCheck.clean(original.text);
-    const extra=window.caseName==='trial';const pages=extra?[text.slice(0,-sign.length),sign]:[text];
+    const partial=window.caseName==='partialFonts';
+    const extra=window.caseName==='trial'||partial;const pages=extra?[text.slice(0,-sign.length),sign]:[text];
     if(extra)window.caseName='ok';
     const data={format:'letter-layout/v1',engine:'WPS',source:'local-pdf',
      inputSHA256:await sha(doc),pdfSHA256:await sha(pdf),pageCount:pages.length,includesText:true,version:'stub',
@@ -140,7 +141,11 @@ assert.doesNotMatch(native,/pdfLocation\(|wordOutput|WordProof\.noindex/);
       const footer='第 '+(i+1)+' 页 共 '+pages.length+' 页';
       const line=(text,y)=>({text,x:220,y,width:90,height:12,fonts:['FangSong_GB2312']});
       return {text:x+'\n'+footer,number:i+1,width:original.width,height:original.height,
-       lines:[...((i===0)?[line('请核对现场记录。',320),line('请于当天反馈。',346)]:[]),
+       // The positive report must cover all body runs, including a closing
+       // styled as a paragraph. A separate negative report omits one font record.
+       lines:[...((i===0)?original.lines.filter(l=>l.role==='body').map((l,j)=>({
+        ...line(l.text,290+j*26),...(partial&&l.text.includes('请于当天反馈')?{fonts:[]}:{}),
+       })):[]),
         ...(x.endsWith(sign)?m.sign.map((v,n)=>line(v,500+n*24)):[]),line(footer,800)]};
      })};
     if(window.caseName==='changed')$('body').value+='内容已变动。';
@@ -204,6 +209,8 @@ assert.doesNotMatch(native,/pdfLocation\(|wordOutput|WordProof\.noindex/);
   assert(await p.isHidden('#proofSavePdf'));
   assert.match(await run('cancel'),/已取消/);
   const original=await p.evaluate(()=>JSON.stringify(getDraft()));
+  assert.match(await run('partialFonts','proofWps'),/WPS.*分页需复核.*字体待核/);
+  assert(await p.isHidden('#proofTrial'),'partial font records must block a trial');
   assert.match(await run('trial','proofWps'),/WPS.*分页需复核/);
   assert(await p.isVisible('#proofTrial'));
   if(process.env.NOTICE_PROOF)await p.screenshot({path:path.join(process.env.NOTICE_PROOF,'proof-ui-dark-synthetic.png')});
