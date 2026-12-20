@@ -8,18 +8,25 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 SUMS = "SHA256SUMS.txt"
+LAST_LEGACY_WINDOWS = (1, 6, 11)
 
 
 def names(version):
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+    if not isinstance(version, str) or not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", version):
         raise ValueError("无效的正式版号")
+    parts = tuple(map(int, version.split(".")))
     packages = [
         "macOS-arm64.pkg", "macOS-x86_64.pkg", "Win10-11-ARM64.msi",
-        "Win10-11-Setup.exe", "Win7-8-Setup.exe", "Daily.html", "Offline.html",
-        "Dot.zip", "Native-Windows-x86-Setup.exe", "Native-Windows-x64-Setup.exe",
-        "Native-Windows-arm64-Setup.exe", "Assessment.html",
+        "Win10-11-Setup.exe",
     ]
-    if tuple(map(int, version.split("."))) >= (1, 6, 10):
+    # Keep published checksum files byte-for-byte reproducible, including order.
+    if parts <= LAST_LEGACY_WINDOWS:
+        packages.append("Win7-8-Setup.exe")
+    packages.extend([
+        "Daily.html", "Offline.html", "Dot.zip", "Native-Windows-x86-Setup.exe",
+        "Native-Windows-x64-Setup.exe", "Native-Windows-arm64-Setup.exe", "Assessment.html",
+    ])
+    if parts >= (1, 6, 10):
         # The two flat packages above remain the only signed-update inputs.
         # Setup packages contain the corresponding component plus the Finder UI.
         packages.extend(["LayoutLab.zip", "macOS-arm64-Setup.pkg", "macOS-x86_64-Setup.pkg"])

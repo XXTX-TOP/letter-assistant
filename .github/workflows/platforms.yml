@@ -80,6 +80,14 @@ jobs:
           test -s "$app/Contents/Resources/Go-LICENSE.txt"
           codesign --verify --strict "$app/Contents/MacOS/LetterPeer"
           cmp "$app/Contents/Resources/LetterAssistant.html" dist/macos/LetterAssistant.html
+          node tests/live-preview.cjs
+          npm install --no-save --ignore-scripts playwright-core@1.55.0
+          channel=chrome
+          if [[ ! -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ]]; then
+            node_modules/.bin/playwright-core install chromium --no-shell
+            channel=chromium
+          fi
+          node tests/live-preview-ui.cjs "$app/Contents/Resources/LetterAssistant.html" "$channel"
           python3 -B office/package.py --word-manifest "$RUNNER_TEMP/LetterAssistant.xml"
           cmp "$app/Contents/Resources/LetterAssistant.xml" "$RUNNER_TEMP/LetterAssistant.xml"
           swiftc -parse-as-library packaging/WordAddin.swift tests/WordAddinTest.swift -o "$RUNNER_TEMP/word-addin-qa"
@@ -181,6 +189,14 @@ jobs:
           test -s "$app/Contents/Resources/Go-LICENSE.txt"
           codesign --verify --strict "$app/Contents/MacOS/LetterPeer"
           cmp "$app/Contents/Resources/LetterAssistant.html" dist/macos/LetterAssistant.html
+          node tests/live-preview.cjs
+          npm install --no-save --ignore-scripts playwright-core@1.55.0
+          channel=chrome
+          if [[ ! -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ]]; then
+            node_modules/.bin/playwright-core install chromium --no-shell
+            channel=chromium
+          fi
+          node tests/live-preview-ui.cjs "$app/Contents/Resources/LetterAssistant.html" "$channel"
           python3 -B office/package.py --word-manifest "$RUNNER_TEMP/LetterAssistant.xml"
           cmp "$app/Contents/Resources/LetterAssistant.xml" "$RUNNER_TEMP/LetterAssistant.xml"
           swiftc -parse-as-library packaging/WordAddin.swift tests/WordAddinTest.swift -o "$RUNNER_TEMP/word-addin-qa"

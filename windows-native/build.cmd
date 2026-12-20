@@ -15,7 +15,7 @@ python windows-native\vendor.py || exit /b 1
 python windows-native\bundle.py || exit /b 1
 python packaging\build_peer.py windows %1 dist\windows-native\LetterPeer.exe dist\windows-native\Go-LICENSE.txt || exit /b 1
 cd dist\windows-native
-set "CFLAGS=/nologo /MT /O2 /Gy /utf-8 /guard:cf /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_DEPRECATE /D_WIN32_WINNT=0x0601 /I. /Iqjs /Iminiz"
+set "CFLAGS=/nologo /MT /O2 /Gy /utf-8 /guard:cf /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_DEPRECATE /D_WIN32_WINNT=0x0A00 /I. /Iqjs /Iminiz"
 rc /nologo /fo ui.res native.rc || exit /b 1
 cl %CFLAGS% /std:c11 /experimental:c11atomics /DWIN32_LEAN_AND_MEAN /D_GNU_SOURCE /w /c qjs\dtoa.c qjs\libregexp.c qjs\libunicode.c qjs\quickjs.c || exit /b 1
 cl %CFLAGS% /std:c11 /w /c miniz\miniz.c miniz\miniz_tdef.c miniz\miniz_tinfl.c miniz\miniz_zip.c || exit /b 1

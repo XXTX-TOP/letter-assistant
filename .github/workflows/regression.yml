@@ -85,6 +85,7 @@ jobs:
           node tests/assessment.cjs
           node tests/ledger-catalog.cjs
           node tests/letter.cjs
+          node tests/live-preview.cjs
           node tests/repertoire.cjs
           node tests/project.cjs
           node tests/daily-ledger.cjs
@@ -106,6 +107,7 @@ jobs:
         run: |
           npm install --no-save --ignore-scripts playwright-core@1.55.0
           mkdir -p notice-proof
+          node tests/live-preview-ui.cjs dist/LetterAssistant.html chrome
           node tests/layout/word-host.cjs chrome
           node tests/layout/word-font-ui.cjs dist/LetterAssistant.html chrome
           node tests/layout/size-ui.cjs dist/LetterAssistant.html chrome
