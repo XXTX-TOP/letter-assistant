@@ -49,8 +49,7 @@ function makeContractFields({input,changedDoc,choose}){
     }
     obj[k]=v;syncScope();changedDoc(target);
    };
-   el.oninput=e=>{if(!e.isComposing)commit()};
-   el.oncompositionend=el.onchange=commit;
+   previewSync.field(el,commit);
    el.onfocus=()=>followInput(target);
   }
  }

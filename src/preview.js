@@ -47,7 +47,26 @@ function createLivePreview(){
   for(const type of ['focusin','compositionstart','input'])root.addEventListener(type,remember,true);
   for(const type of ['change','compositionend'])root.addEventListener(type,finish,true);
  }
- return {request,cancel,reset,flush,bind};
+ // Structured fields own their normalization and compare against the model.
+ // Chromium/WebKit need real composition listeners, not oncomposition* expandos.
+ const editors=new WeakMap(),composing=new WeakMap();
+ const active=el=>composing.get(el)===generation;
+ function field(el,commit){
+  const bound=editors.has(el);
+  editors.set(el,commit);
+  if(bound)return;
+  el.addEventListener('compositionstart',()=>composing.set(el,generation));
+  el.addEventListener('compositionend',e=>{
+   const epoch=composing.get(el);
+   composing.delete(el);
+   if(epoch===generation&&el.isConnected)editors.get(el)(e);
+  });
+  el.oninput=el.onchange=e=>{
+   if(e?.isComposing){if(!composing.has(el))composing.set(el,generation);return}
+   if(!active(el)&&el.isConnected)editors.get(el)(e);
+  };
+ }
+ return {request,cancel,reset,flush,bind,field,composing:active};
 }
 const previewSync=createLivePreview();
 function notify(s){$('flash').textContent=s;$('flash').hidden=false;clearTimeout(flashTimeout);flashTimeout=setTimeout(()=>$('flash').hidden=true,4300)}

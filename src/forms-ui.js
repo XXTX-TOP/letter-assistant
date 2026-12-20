@@ -40,8 +40,7 @@ function makeSheetFields({input,changedDoc,choose}){
     changedDoc(focusKey(field));
    };
    el.onfocus=()=>followInput(focusKey(field));
-   el.oninput=e=>{if(!e.isComposing)commit()};
-   el.oncompositionend=el.onchange=commit;
+   previewSync.field(el,commit);
   }
  }
  function picturePanel(){

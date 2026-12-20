@@ -26,7 +26,7 @@ function makeNoticeEditor({changedDoc,kind}){
   }
   if(full.value!==title){full.value=title;changedDoc('title')}
  }
- topic.oninput=topic.oncompositionend=topic.onchange=titleInput;
+ previewSync.field(topic,titleInput);
  titleButton.onclick=()=>{
   if(!ending)return;
   if(!full.hidden){
@@ -62,10 +62,9 @@ function makeNoticeEditor({changedDoc,kind}){
    const row=document.createElement('div'),bar=document.createElement('div'),title=document.createElement('label'),area=document.createElement('textarea');
    bar.className='labelrow';title.textContent=label+' '+(i+1);title.htmlFor=area.id=key+'-'+i;
    area.value=text;area.rows=2;area.placeholder='填写内容，自动编号';area.setAttribute('data-meet',key);
-   area.oninput=area.oncompositionend=e=>{
-    if(e.isComposing)return;
+   previewSync.field(area,()=>{
     area.value=area.value.replace(/\n+/g,' ');list[i]=area.value;update();
-   };
+   });
    const actions=document.createElement('span');actions.className='actions2';
    const move=step=>{
     [indices[i],indices[i+step]]=[indices[i+step],indices[i]];
@@ -81,12 +80,12 @@ function makeNoticeEditor({changedDoc,kind}){
  }
  for(const [k,id] of Object.entries(inputs)){
   const el=$(id);
-  el.oninput=el.oncompositionend=e=>{
-   if(!detail||e.isComposing)return;
+  previewSync.field(el,()=>{
+   if(!detail)return;
    if(k==='early')el.value=projectContract.digits(el.value).replace(/\D/g,'');
    if(k==='when')$('meetCalendar').value='';
    parts[k]=el.value;update();
-  };
+  });
  }
  $('meetCalendar').onchange=e=>{
   const day=e.target.value;if(!detail||!letterTools.dateOK(day))return;

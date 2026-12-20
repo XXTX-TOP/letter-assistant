@@ -56,6 +56,16 @@ const assert=require('node:assert/strict');
   await exercise('body','联系函');
   if(await page.isVisible('#railShow'))await page.click('#railShow');
   await page.locator('#quickTypes').getByRole('button',{name:'公告',exact:true}).click();
+  await page.locator('#topicName').evaluate(async field=>{
+   const frame=()=>new Promise(requestAnimationFrame),paper=document.getElementById('sheets');
+   field.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+   field.value='hecheng';field.dispatchEvent(new Event('input',{bubbles:true}));await frame();
+   if(paper.textContent.includes('hecheng'))throw Error('published uncommitted notice title');
+   field.value='验收安排';
+   field.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:field.value}));
+   await frame();
+   if(!paper.textContent.replace(/\s/g,'').includes('关于验收安排的公告'))throw Error('stale notice title');
+  });
   await page.fill('#topicName','合成事项');
   await exercise('docBody','公告');
   assert.doesNotMatch(await page.textContent('#sheets'),/联系函自动更正/);

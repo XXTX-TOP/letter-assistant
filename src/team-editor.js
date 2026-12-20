@@ -30,12 +30,12 @@ function makeTeamEditor({changedDoc,get,openDraft}){
   label.className='field';name.textContent=caption;el.id=id;el.value=obj[key];el.maxLength=rows?6000:60;
   if(rows)el.rows=rows;
   if(key==='when')el.type='time';
-  el.oninput=el.oncompositionend=e=>{
-   if(e.isComposing)return;
+  previewSync.field(el,()=>{
    const value=el.value.replace(/[\r\n]+/g,'；');
    const s=key==='name'?value.replace(/[：:]/g,''):value;
-   if(el.value!==s)el.value=s;obj[key]=s;commit();
-  };
+   if(el.value!==s)el.value=s;
+   if(obj[key]!==s){obj[key]=s;commit()}
+  });
   label.append(name,el);host.append(label);
  }
  function draw(focus=-1){
