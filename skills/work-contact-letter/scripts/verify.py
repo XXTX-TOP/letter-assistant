@@ -610,7 +610,7 @@ _LICENSED = {
 _FALLBACK = {"Letter Fang": "仿宋_GB2312", "Letter Song": "宋体"}
 _FAMILY = {"仿宋_GB2312": "FangSong_GB2312", "宋体": "SimSun", "方正启体简体": "FZQiTi-S14S",
            "楷体_GB2312": "KaiTi_GB2312", "华文中宋": "STZhongsong", "新宋体": "NSimSun"}
-_SUBSET_JS = "3026755f00d182ad74fa8e9e23f6089265ba2b26b235766ebd65087b485a5800"
+_SUBSET_JS = "ca3a0b0651bf22b55525c723b26e19753a4ba6eafeccba701d06520aa5556d69"
 _SUBSET_WASM = "62415fe6bad92ef16f3e5d2dbed6c66a4adec7f5a59c6d27084811c92cce1ba5"
 
 

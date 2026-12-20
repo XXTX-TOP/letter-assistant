@@ -6,7 +6,7 @@ import json
 SRC = Path(__file__).resolve().parents[1] / "src"
 FILES = """
 layout font-library marks letter rectification maintenance request daily contract-text contract contract-print
-resident interview assessment forms forms-layout catalog project project-docx docx
+resident interview assessment forms forms-layout catalog government project project-docx docx
 vendor/inflate word-archive word-provenance word-sections word-difference word-audit word-audit-view word-style word-font-report word-forms word-source word-template template-preset issue-drafts issue-editor word-review
 """.split()
 IMAGES = {
