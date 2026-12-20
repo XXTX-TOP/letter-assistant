@@ -87,20 +87,32 @@ def check_product():
     original["partsSha256"] = "7"*64
     prior = deepcopy(data)
     original["pdfSha256"] = "6"*64
-    change = evidence.compare(prior, data)["delta"]
+    env_text = "\n".join(["a"*40, "v22", "Python 3.11", "Google Chrome 140", "LibreOffice 25",
+                           *(name+" -> "+SECRET+"\n"+"1"*64 for name in evidence.FACES)])
+    env = evidence.environment_key(env_text)
+    matched_env = dict(previous_environment=env, current_environment=env)
+    for other_env in ({}, dict(matched_env, current_environment=evidence.environment_key(
+            env_text.replace("1"*64, "2"*64, 1))), dict(matched_env, current_environment=evidence.environment_key(
+            env_text.replace("Chrome 140", "Chrome 141")))):
+        try:
+            evidence.compare(prior, data, **other_env)
+        except ValueError:
+            continue
+        raise AssertionError("missing or changed environment accepted")
+    change = evidence.compare(prior, data, **matched_env)["delta"]
     assert change["comparable"] == 1 and change["pageMismatches"] == 0
     assert change["changedOriginalLayout"] == change["changedOriginalParts"] == 0
     assert "SECRET" not in evidence.markdown(dict(summary, delta=change))
     changed = deepcopy(prior)
     changed["product"]["originals"][0]["partsSha256"] = "3"*64
     changed["product"]["originals"][0]["measurement"]["closingSeparated"] = True
-    outcome = evidence.compare(data, changed)["delta"]
+    outcome = evidence.compare(data, changed, **matched_env)["delta"]
     assert outcome["changedOriginalLayout"] == outcome["changedOriginalParts"] == 1
     different = deepcopy(data)
     different["samples"][0]["docxSha256"] = "9"*64
     for other in (dict(data, version="other"), dict(data, pdfOffset=100), different):
         try:
-            evidence.compare(prior, other)
+            evidence.compare(prior, other, **matched_env)
         except ValueError:
             continue
         raise AssertionError("incompatible measurements accepted")

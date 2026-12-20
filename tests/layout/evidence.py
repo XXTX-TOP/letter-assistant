@@ -4,6 +4,7 @@ python3 -B tests/layout/evidence.py results.json --json evidence.json --markdown
 Uses only the Python standard library. No source document, database or host is opened.
 """
 import argparse
+from hashlib import sha256
 import json
 import math
 from pathlib import Path
@@ -259,9 +260,35 @@ def summarize(data):
     return summary
 
 
-def compare(previous, current):
+FACES = ("仿宋", "仿宋_GB2312", "宋体", "黑体", "楷体", "Times New Roman", "Arial")
+
+
+def environment_key(text):
+    """Read only the renderer versions and all seven fontconfig mappings from the lab manifest."""
+    lines = text.splitlines()
+    require(len(lines) >= 19 and re.fullmatch("[0-9a-f]{40}", lines[0]))
+    require(lines[3].startswith("Google Chrome ") and lines[4].startswith("LibreOffice "))
+    features = [line.rstrip() for line in lines[1:5]]
+    pairs = lines[-2*len(FACES):]
+    for name, entry, checksum in zip(FACES, pairs[::2], pairs[1::2]):
+        prefix = name+" -> "
+        require(entry.startswith(prefix) and entry[len(prefix):].strip())
+        features.extend((entry, digest(checksum)))
+    return sha256(json.dumps(features, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def environment_for(report):
+    path = report.with_name("environment.txt")
+    require(path.is_file() and not path.is_symlink() and 0 < path.stat().st_size <= 65536)
+    return environment_key(path.read_text(encoding="utf-8"))
+
+
+def compare(previous, current, *, previous_environment=None, current_environment=None):
     """Compare measurements, not timestamps in ZIP/PDF containers. Never echo a sample ID."""
+    if previous_environment is None or digest(previous_environment) != digest(current_environment):
+        raise ValueError("缺字体映射或环境不同，不作跨次对比")
     summary = summarize(current)
+    summary["environmentSha256"] = current_environment
     for report, checked in ((previous, summarize(previous)), (current, summary)):
         require(checked["product"] is not None and report["measured"] == report["requested"])
         require(all(not fields["missingPdf"] and not fields["skipped"] for fields in checked["product"].values()))
@@ -343,7 +370,9 @@ def main():
         data = read_report(args.report)
         if args.previous:
             require(not args.previous.samefile(args.report))
-            summary = compare(read_report(args.previous), data)
+            summary = compare(read_report(args.previous), data,
+                              previous_environment=environment_for(args.previous),
+                              current_environment=environment_for(args.report))
         else:
             summary = summarize(data)
         output = json.dumps(summary, allow_nan=False, indent=2)+"\n"
@@ -358,7 +387,7 @@ def main():
         if not args.json:
             print(output, end="")
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, OverflowError):
-        print("汇总失败，请核对报告结构、样本范围、引擎版本和新文件目标。", file=sys.stderr)
+        print("汇总失败，请核对报告结构、样本范围、引擎版本、字体映射与新文件目标。", file=sys.stderr)
         return 2
     return 0
 

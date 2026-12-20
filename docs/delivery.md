@@ -24,7 +24,7 @@ python3 -B script/delivery/checks.py --base origin/main
 | 性能 | 同一运行器、相同字库、配对样本 | [原有阈值](../tests/compare.py)及[基准范围](../PERFORMANCE.md) |
 | 发布、存储、安全 | 接口、权限、授权、升级清单 | 独立复核、真实平台与负责人批准 |
 
-两次托管排版实验先核对提交、产物摘要和 `environment.txt` 中的浏览器、引擎及字体。可对比下载后的两份测量报告，无需再打开或生成文稿。
+两次托管排版实验先核对提交、产物摘要和 `environment.txt` 中的浏览器、引擎及字体。请把两次原始附件分别保存在两个目录，每个目录保留 `results.json` 和同批 `environment.txt`。程序自动核对浏览器、引擎、七组字体映射和字库摘要。任一缺失或不同，仍可分别汇总，禁止把两次结果合成变化值。
 
 ```sh
 python3 -B tests/layout/evidence.py "$NEW/results.json" --previous "$OLD/results.json" --markdown "$PRIVATE/delta.md"
