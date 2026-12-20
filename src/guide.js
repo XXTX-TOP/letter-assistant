@@ -97,7 +97,6 @@ const letterGuide=(()=>{
  const version=$('changesButton').textContent,key='letter.notice.version',fontKey='letter.notice.fonts.2';
  const read=k=>{try{return localStorage.getItem(k)}catch(_){return null}};
  const remember=(k,v)=>{try{localStorage.setItem(k,v)}catch(_){}};
- const missing=['宋体','仿宋_GB2312'];
  const seen=read(key)===version;
  let dismissed=false;
  const hide=()=>{dismissed=true;news.hidden=true};
@@ -110,16 +109,15 @@ const letterGuide=(()=>{
   $('fontPick').focus({preventScroll:true});
  };
  async function load(){
-  await songReady;
+  try{await songReady}catch(_){} // A blocked font lookup still needs a neutral notice.
   if(dismissed)return;
-  const list=missing.filter(k=>k==='宋体'?!fontSources.current?.known:!personalFonts.hasOriginalFang());
-  if(!list.length){note.hidden=manage.hidden=true;if(seen)news.hidden=true}
-  const mark=list.join('、'),warn=!!mark&&(read(fontKey)!==mark||!note.hidden);
+  const {mark,text}=fontAvailability.reminder();
+  if(!mark){note.textContent='';note.hidden=manage.hidden=true;if(seen)news.hidden=true}
+  const warn=!!mark&&(read(fontKey)!==mark||!note.hidden);
   remember(fontKey,mark);
   if(seen&&!warn)return;
   if(warn){
-   note.textContent=mark+' 的字库版本未确认。'+(window.webkit?.messageHandlers?.saveFile?
-    '系统可用的字体也可能未用于本稿。':'浏览器可能无法访问已安装的字体。')+'请展开「字体核对」查看预览与 Word 用字。';
+   note.textContent=text;
    note.hidden=manage.hidden=false;
   }
   news.hidden=false;remember(key,version);

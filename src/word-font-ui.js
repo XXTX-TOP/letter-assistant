@@ -4,7 +4,7 @@ function makeWordFontUI(current){
  const panel=$('wordFonts'),summary=$('wordFontSummary'),list=$('wordFontList'),advice=$('wordFontAdvice');
  const retry=$('wordFontRetry'),copy=$('wordFontCopy'),note=$('wordFontNote'),status=$('wordFontCopied');
  const labels={title:'标题',body:'正文',table:'表格',header:'页眉',footer:'页脚',symbol:'符号'};
- const local={system:'桌面接口确认字名，版本待核',library:'助手已核验本地字库，系统未核实',web:'可引用本机字名，文件未核实',unconfirmed:'本机字库未确认'};
+ const local={system:'桌面接口确认字名，版本待核',library:'助手已核验本地字库，系统未核实',web:'浏览器可引用字名，实际字库未确认',unconfirmed:'当前环境无法确认字库'};
  const embedding={full:'声明完整嵌入',subset:'声明嵌入子集',none:'未见有效嵌入声明'};
  const faces={regular:'常规',bold:'粗体',italic:'斜体',boldItalic:'粗斜体'};
  let task,timer;

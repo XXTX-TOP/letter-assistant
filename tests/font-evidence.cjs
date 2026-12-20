@@ -182,6 +182,8 @@ async function positive(page,fixture,downloads){
   }
   await page.goto(url+'seed');
   await page.evaluate(key=>new Promise((ok,fail)=>{
+   // An old name-only notice must not suppress a new invalid-cache warning.
+   localStorage.setItem('letter.notice.fonts.2','宋体、仿宋_GB2312');
    const open=indexedDB.open('LetterAssistant.fonts.1',1);
    open.onupgradeneeded=()=>open.result.createObjectStore('files');
    open.onerror=()=>fail(open.error);
@@ -205,6 +207,7 @@ async function positive(page,fixture,downloads){
    await document.fonts.ready;
    return {loaded,read,availability,option:$('fontBody').querySelector('option[value=sunTtf]').text,
     catalog:$('fontCount').textContent,banner:$('fontReminder').textContent,has:personalFonts.has(item),
+    hidden:$('officeNews').hidden||$('fontReminder').hidden||$('remindImport').hidden,
     text:JSON.stringify(getDraft()),duplicateIds:[...document.querySelectorAll('[id]')].filter(el=>$(el.id)!==el).map(el=>el.id)};
   });
   assert.deepEqual(before.loaded,[false]);assert.equal(before.has,false);
@@ -212,6 +215,7 @@ async function positive(page,fixture,downloads){
   assert.equal(before.availability['宋体'],'unconfirmed');
   assert.match(before.option,/校验失败/);assert.match(before.catalog,/已核验 0 款/);
   assert.match(before.banner,/未确认/);assert.doesNotMatch(before.banner,/未检出|未安装/);
+  assert.equal(before.hidden,false);assert.match(before.banner,/宋体.*重新导入/);
   assert.deepEqual(before.duplicateIds,[]);
   await page.click('#proofToggle');
   await page.waitForFunction(()=>$('proofRoles').children.length===2);
