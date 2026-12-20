@@ -26,6 +26,9 @@ def plan(files: list[str]) -> dict:
     for name in files:
         if name.endswith("/AGENTS.md") or name in {"AGENTS.md", "docs/delivery.md"}:
             modules.add("guidance")
+        elif name == "script/delivery/incremental.py":
+            modules.add("build")
+            reviews.add("build inputs and output integrity")
         elif name.startswith(("script/delivery/", "tests/delivery/")):
             modules.add("delivery")
         else:

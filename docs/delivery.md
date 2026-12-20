@@ -13,6 +13,8 @@ python3 -B script/delivery/checks.py --base origin/main --plan-only
 python3 -B script/delivery/checks.py --base origin/main
 ```
 
+本地单页预览可用 `python3 -B script/delivery/incremental.py`，Mac 编辑页加 `--macos`。每个工作区同一时间只运行一次构建。重新核对编辑器、字体、手册、版本、授权文件和已生成的页面内容，全部一致才复用。添加构建输入时同步更新清单与测试。多模板、验收及发版继续运行原始全量构建，禁止使用本地缓存作为验收证据。
+
 检查包括未跟踪的非忽略文件、暂存与未暂存的改动、删除和重命名两端。未分类、核心功能、CI 或混合变更保留完整审查。JS 构建片段由打包后的脚本检查及托管回归验证。工具只提示受影响的模块，不取消任何作业。
 
 | 改动 | 先核对 | 交付还要看 |
@@ -27,7 +29,7 @@ python3 -B script/delivery/checks.py --base origin/main
 共用同一台电脑、同一用户的私有目录。默认位置为 `~/.local/state/letter-assistant`，也可通过 `LA_DELIVERY_DIR` 或全局选项 `--dir` 指定。目录放在所有仓库与云盘之外，POSIX 权限 0700。不要在消息中放姓名、账号、客户资料、正文、密钥或原始日志。编号和短码只指向已脱敏的接口或验收项。
 
 ```sh
-python3 -B -m script.delivery.handoff put '{"task":"SYN-1","rev":1,"phase":"queued","owner":"dev06","goal":"save","contract":"receipt.v1","check":"four-photos"}'
+python3 -B -m script.delivery.handoff put '{"task":"SYN-1","rev":1,"phase":"queued","owner":"dev06","goal":"save","contract":"receipt.v1","check":"four-photos"}' --need regression --need visual
 python3 -B -m script.delivery.handoff claim dev06
 python3 -B -m script.delivery.handoff ack dev06 "$TICKET"
 python3 -B -m script.delivery.handoff status
@@ -37,7 +39,7 @@ python3 -B -m script.delivery.handoff status
 
 - `queued → working → review → accepted`。每次变更将 rev 加一，保留四个固定字段。进度可带 change。阻塞带 reason，解除后从 blocked 转 working。返工从 review 经 rework 转 working，复审要有新运行。
 - 排队和返工只给 owner。开发复验交 dev04，dev04 的独验结论交 coord。发布 release 与运营 ops 只向 sec 交材料，sec 汇总给 coord。严重阻塞立即报相关负责人。日常状态查询不发信，也不会自动启动任何窗口。窗口编号是协作约定，同一系统用户下没有额外身份认证。
-- review、rework、accepted 带完整提交 sha 和 GitHub run 号。后两者要匹配待验件。提交 accepted 前须独立审核，附 `--proof /私有目录/run.json` 并逐项给出 `--need '<必过作业全名>'`。用 `gh run view "$RUN" --repo XXTX-TOP/letter-assistant --json databaseId,url,headSha,status,conclusion,jobs` 在仓库外取数。只会核对这份本地记录，须自行确认来源、预定的全部必过项及成品摘要。通过不等于批准发布。
+- 立项时逐项给出 `--need '<必过作业全名>'`，后续不能缩减。review、rework、accepted 带完整提交 sha 和 GitHub run 号。后两者要匹配待验件。提交 accepted 前须独立审核，附 `--proof /私有目录/run.json`。用 `gh run view "$RUN" --repo XXTX-TOP/letter-assistant --json databaseId,url,headSha,status,conclusion,jobs` 在仓库外取数。工具只会核对这份本地记录。须另行确认来源、成品摘要和专业审查结论。通过不等于批准发布。
 - `status --watch` 是手动按需运行的本地命令，30 秒检查一次，有变化才输出。结束进程即停止，无后台驻留。可选 `--scope "$SCOPE"` 只读本地选定窗口的最后索引状态。历史失败不等于进程还在运行。新建窗口时单独核对范围，无需全员广播。
 
 ## 3. 用量与复盘

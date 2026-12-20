@@ -9,7 +9,7 @@ from contextlib import closing
 from pathlib import Path
 from uuid import UUID
 
-from script.delivery import checks, handoff, usage
+from script.delivery import checks, handoff, incremental, usage
 
 TASK = dict(task="SYN-1", owner="dev06", goal="save", contract="receipt.v1", check="four-photos")
 REV = dict(sha="a" * 40, run=123)
@@ -36,7 +36,8 @@ class Queue(unittest.TestCase):
         self.addCleanup(self.db.close)
 
     def submit(self, rev, phase, **extra):
-        return handoff.put(self.db, {**TASK, "rev": rev, "phase": phase, **extra}, rev)
+        jobs = ("photos",) if phase == "queued" else ()
+        return handoff.put(self.db, {**TASK, "rev": rev, "phase": phase, **extra}, rev, required=jobs)
 
     def test_coalescing_order_and_restart(self):
         self.submit(1, "queued")
@@ -82,7 +83,7 @@ class Queue(unittest.TestCase):
             self.submit(7, "review", **REV)
         self.submit(7, "review", sha="b" * 40, run=124)
         p = {**TASK, "rev": 8, "phase": "accepted", "sha": "b" * 40, "run": 124}
-        handoff.put(self.db, p, 8, receipt(), ("photos",))
+        handoff.put(self.db, p, 8, receipt())
         row = handoff.snapshot(self.db, 8)[0]
         self.assertEqual((row["rework"], row["cycle_seconds"], row["pending"]), (1, 7, None))
         with self.assertRaises(ValueError):
@@ -116,6 +117,23 @@ class Queue(unittest.TestCase):
                 handoff.check_pass(p, record, ("photos",))
         with self.assertRaises(ValueError):
             handoff.check_pass(p, receipt(), ("photos", "other"))
+
+    def test_cannot_drop_a_gate_on_acceptance(self):
+        p = {**TASK, "rev": 1, "phase": "queued"}
+        with self.assertRaises(ValueError):
+            handoff.put(self.db, p, 1)
+        handoff.put(self.db, p, 1, required=("photos", "visual"))
+        self.submit(2, "working")
+        self.submit(3, "review", **REV)
+        done = {**TASK, **REV, "rev": 4, "phase": "accepted"}
+        proof = receipt(REV["sha"], REV["run"])
+        with self.assertRaises(ValueError):
+            handoff.put(self.db, done, 4, proof, ("photos",))
+        with self.assertRaises(ValueError):
+            handoff.put(self.db, done, 4, proof)
+        self.assertEqual(handoff.snapshot(self.db, 4)[0]["phase"], "review")
+        proof["jobs"].append(dict(name="visual", status="completed", conclusion="success"))
+        self.assertEqual(handoff.put(self.db, done, 5, proof), "recorded")
 
     def test_special_routes_are_single_recipient(self):
         for owner in ("ops", "release"):
@@ -159,6 +177,9 @@ class Usage(unittest.TestCase):
         self.assertIsNone(task["accepted_per_million_observed_tokens"])
         usage.attach_outcomes(report, {"tasks": [dict(record, started=10)]})
         self.assertEqual(task["accepted_per_million_observed_tokens"], 5)
+        report["incomplete_windows"] = ["dev02"]
+        usage.attach_outcomes(report, {"tasks": [dict(record, started=11)]})
+        self.assertIsNone(task["accepted_per_million_observed_tokens"])
         self.assertIsNone(report["accepted_tasks_per_quota"])
 
     def test_source_boundaries(self):
@@ -254,3 +275,33 @@ class Plan(unittest.TestCase):
         for files in [[], ["unknown"], ["packaging/install"], ["src/font.js", "office/AGENTS.md"]]:
             self.assertTrue(checks.plan(files)["require_full_review"])
         self.assertIn("Word/WPS host", checks.plan(["office/word/commands.js"])["review"])
+
+
+class Build(unittest.TestCase):
+    def test_verifies_both_the_sources_and_the_generated_page(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td).resolve()
+            for name in incremental.FILES + ("src/editor.js", "fonts/fake"):
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("v1")
+            (root / "build.py").write_text(
+                "from pathlib import Path\nimport sys\n"
+                "dist = Path('dist/macos' if '--macos' in sys.argv else 'dist')\n"
+                "dist.mkdir(parents=True, exist_ok=True)\n"
+                "(dist/'LetterAssistant.html').write_bytes(Path('src/editor.js').read_bytes())\n"
+            )
+            self.assertEqual(incremental.build(root, False), "built")
+            self.assertEqual(incremental.build(root, False), "reused")
+            self.assertEqual(incremental.build(root, True), "built")
+            target = root / "dist/LetterAssistant.html"
+            target.write_text("corrupt")
+            self.assertEqual(incremental.build(root, False), "built")
+            self.assertEqual(target.read_text(), "v1")
+            (root / "src/editor.js").write_text("v2")
+            self.assertEqual(incremental.build(root, False), "built")
+            self.assertEqual(target.read_text(), "v2")
+            (root / "fonts/fake").write_text("v2")
+            self.assertEqual(incremental.build(root, False), "built")
+            self.assertEqual(incremental.build(root, True), "built")
+            self.assertEqual((root / "dist/macos/LetterAssistant.html").read_text(), "v2")

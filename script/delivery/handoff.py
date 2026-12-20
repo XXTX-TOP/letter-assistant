@@ -107,16 +107,24 @@ def put(
     db: sqlite3.Connection, p: dict, now: int, proof: Optional[dict] = None, required: tuple[str, ...] = ()
 ) -> str:
     validate(p)
-    if p["phase"] == "accepted":
-        check_pass(p, proof, required)
     task, rev, phase = p["task"], p["rev"], p["phase"]
-    encoded = json.dumps(p, sort_keys=True, separators=(",", ":"))
+    if phase == "queued":
+        if (
+            not 1 <= len(required) <= 32
+            or len(set(required)) != len(required)
+            or not all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._ (),/-]{0,119}", name) for name in required)
+        ):
+            raise ValueError("declare the exact required job names when opening a task")
+    elif required:
+        raise ValueError("the job list is fixed at intake")
     with db:
         db.execute("BEGIN IMMEDIATE")
         last = db.execute("SELECT * FROM events WHERE task=? ORDER BY rev DESC LIMIT 1", (task,)).fetchone()
         old = json.loads(last["packet"]) if last else {}
         before = old.get("phase", "")
         previous = old.get("rev", 0)
+        jobs = sorted(required) if phase == "queued" else old.get("jobs", [])
+        encoded = json.dumps({**p, "jobs": jobs}, sort_keys=True, separators=(",", ":"))
         if rev <= previous:
             same = db.execute("SELECT packet FROM events WHERE task=? AND rev=?", (task, rev)).fetchone()
             if same and same["packet"] != encoded:
@@ -128,6 +136,8 @@ def put(
             raise ValueError("changed contract")
         if before == "review" and any(p[k] != old[k] for k in ("sha", "run")):
             raise ValueError("review evidence mismatch")
+        if phase == "accepted":
+            check_pass(p, proof, tuple(jobs))
         if phase == "review" and any(
             json.loads(row["packet"])["run"] == p["run"]
             for row in db.execute("SELECT packet FROM events WHERE task=? AND phase='rework'", (task,))
@@ -210,7 +220,7 @@ def main() -> None:
     send.add_argument("packet", type=json.loads)
     send.add_argument("--proof", type=Path, help="Local gh run view JSON for acceptance")
     send.add_argument(
-        "--need", action="append", default=[], help="Required job name, repeat for all required jobs"
+        "--need", action="append", default=[], help="At intake, repeat for every required job"
     )
     commands.add_parser("claim").add_argument("role", choices=ROLES)
     receipt = commands.add_parser("ack")

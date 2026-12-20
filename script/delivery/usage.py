@@ -232,10 +232,16 @@ def audit(home: Path, scope: dict, begin: float, end: float, warn: int = 0) -> d
             windows[role] = {**summary(counts), "configured_model": ref[1], "effort": ref[2]}
             totals.update(counts)
         calls = traffic(history, list(roles.values()), begin, end)
+    incomplete = [
+        role
+        for role, item in windows.items()
+        if item.get("coverage") == "unavailable" or item.get("unindexed")
+    ]
     return {
         "from_epoch": begin,
         "until_epoch": end,
         "windows": windows,
+        "incomplete_windows": incomplete,
         "profiles": sorted(profiles),
         "unexpected_models": sorted({m for m, _ in profiles if m != MODEL}),
         "tokens": summary(totals),
@@ -261,8 +267,10 @@ def attach_outcomes(report: dict, state: dict) -> None:
             row["phase"] == "accepted"
             and report["from_epoch"] <= row["started"] <= row["updated"] < report["until_epoch"]
         )
-        valid = stats.get("total_tokens") and not any(
-            stats.get(k) for k in ("gaps", "missing", "inconsistent", "out_of_order")
+        valid = (
+            not report.get("incomplete_windows")
+            and stats.get("total_tokens")
+            and not any(stats.get(k) for k in ("gaps", "missing", "inconsistent", "out_of_order"))
         )
         stats["accepted_per_million_observed_tokens"] = (
             round(1_000_000 / stats["total_tokens"], 6) if complete and valid else None
