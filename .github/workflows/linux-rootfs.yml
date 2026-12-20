@@ -1,8 +1,8 @@
-name: Linux release on community rootfs
+name: Linux openKylin 2 desktop diagnosis
 on:
   workflow_dispatch:
   push:
-    branches: [codex/linux-rootfs-check]
+    branches: [codex/linux-nile-diagnosis]
     paths:
       - .github/workflows/linux-rootfs.yml
       - tests/linux/rootfs/**
@@ -17,10 +17,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [beige, nile]
+        suite: [nile]
         arch: [amd64, arm64]
-        include:
-          - {suite: yangtze, arch: amd64}
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-22.04-arm' || 'ubuntu-22.04' }}
     timeout-minutes: 25
     steps:
