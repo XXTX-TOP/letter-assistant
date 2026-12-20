@@ -78,6 +78,8 @@ jobs:
           if (!(Test-Path $shortcut)) { throw 'Desktop shortcut missing' }
           node tests/windows.cjs "$dir\LetterAssistant.html"
           if ($LASTEXITCODE) { throw 'Browser smoke test failed' }
+          node tests/live-preview-ui.cjs "$dir\LetterAssistant.html" msedge
+          if ($LASTEXITCODE) { throw 'Installed editor live preview failed' }
           node tests/import.cjs "$dir\LetterAssistant.html" msedge
           if ($LASTEXITCODE) { throw 'Word import and round-trip failed' }
           node tests/project-ui.cjs "$dir\LetterAssistant.html" msedge
