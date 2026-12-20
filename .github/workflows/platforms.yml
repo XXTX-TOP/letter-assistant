@@ -461,7 +461,7 @@ jobs:
       - uses: ./script/delivery/receipt
         if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && inputs.tag == '' && !inputs.apple_locally
   test-index:
-    needs: [linux-desktop, linux-parity, desktop-preview, apple-silicon, intel, build-arm, windows-arm]
+    needs: [linux-desktop, linux-parity, linux-community, desktop-preview, apple-silicon, intel, build-arm, windows-arm]
     if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && inputs.tag == '' && !inputs.apple_locally
     runs-on: ubuntu-24.04
     timeout-minutes: 4

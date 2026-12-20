@@ -42,6 +42,11 @@ jobs:
           path: ${{ runner.temp }}/rootfs-report/
           if-no-files-found: error
           retention-days: 14
+      - uses: ./script/delivery/receipt
+        if: always() && !cancelled() && inputs.from_build
+        with:
+          matrix: ${{ toJSON(matrix) }}
+          item: ${{ strategy.job-index }}
   layout:
     needs: rootfs
     runs-on: ubuntu-22.04
@@ -58,3 +63,5 @@ jobs:
         env:
           TEST_INPUT: ${{ inputs.from_build && 'candidate' || 'published' }}
         run: python3 -B tests/linux/rootfs/compare.py "$RUNNER_TEMP/rootfs-evidence"
+      - uses: ./script/delivery/receipt
+        if: always() && !cancelled() && inputs.from_build

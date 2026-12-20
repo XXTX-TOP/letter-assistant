@@ -59,6 +59,10 @@ def run_case(args: list[str]) -> int:
 
 
 def job_name(job: str, workflow: str, matrix: dict) -> str:
+    if job == "rootfs":
+        return f"linux-community / rootfs ({matrix['suite']}, {matrix['arch']})"
+    if job == "layout":
+        return "linux-community / layout"
     if job == "laboratory" and workflow == "Letter layout and performance":
         return "laboratory / laboratory"
     if not matrix:

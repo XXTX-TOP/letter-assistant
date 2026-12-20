@@ -20,6 +20,11 @@ RECEIPT_BRANCHES = {"codex/desk2-integration", "codex/desk2-qa-1220", "codex/des
 RECEIPTS = ("draft-receipts (macos-15-intel, x86_64)", "draft-receipts (macos-26, arm64)")
 WIN = ("x86, windows-2022", "x64, windows-2025", "arm64, windows-11-arm")
 BUILD = ("build (x86)", "build (x64)", "build (arm64)")
+LINUX_JOBS = (
+    "linux-desktop (ubuntu-22.04, amd64, x86_64)",
+    "linux-desktop (ubuntu-22.04-arm, arm64, aarch64)",
+    "linux-parity",
+)
 # Workflow files, fixed harmless parameters, required jobs, functional boundaries.
 SUITES: dict[str, tuple[str, dict[str, str], tuple[str, ...], str]] = {
     "pane": (
@@ -49,12 +54,22 @@ SUITES: dict[str, tuple[str, dict[str, str], tuple[str, ...], str]] = {
     "linux": (
         "platforms",
         {"linux_only": "true", "apple_locally": "false", "tag": ""},
-        (
-            "linux-desktop (ubuntu-22.04, amd64, x86_64)",
-            "linux-desktop (ubuntu-22.04-arm, arm64, aarch64)",
-            "linux-parity",
-        ),
+        LINUX_JOBS,
         "双架构安装、离线保存、重开、卸载及 OFD 逐页比对",
+    ),
+    "linux-rootfs": (
+        "platforms",
+        {"linux_only": "true", "linux_rootfs": "true", "apple_locally": "false", "tag": ""},
+        (
+            *LINUX_JOBS,
+            "linux-community / rootfs (beige, amd64)",
+            "linux-community / rootfs (beige, arm64)",
+            "linux-community / rootfs (nile, amd64)",
+            "linux-community / rootfs (nile, arm64)",
+            "linux-community / rootfs (yangtze, amd64)",
+            "linux-community / layout",
+        ),
+        "复用同批双架构包，核对五个社区系统用户空间及跨系统排版",
     ),
     "desktop": (
         "platforms",
@@ -182,6 +197,17 @@ MODULES = {
         ("peer",),
         "真实跨网环境、断线与隐私",
     ),
+    "linux-rootfs": (
+        "dev02",
+        (
+            "tests/linux/rootfs/*",
+            ".github/workflows/linux-rootfs.yml",
+            "packaging/linux/build.py",
+            "packaging/linux/preflight.sh",
+        ),
+        ("linux-rootfs",),
+        "社区镜像和目标桌面实测分别核验",
+    ),
     "linux": (
         "dev02",
         ("packaging/linux/*", "tests/linux/*", "tests/linux-parity.py"),
@@ -287,6 +313,8 @@ def modules(path: str) -> set[str]:
 
 def compact(selected: set[str]) -> list[str]:
     selected = selected.copy()
+    if "linux-rootfs" in selected:
+        selected.discard("linux")
     if "lab" in selected and selected.intersection({"pane", "editor"}):
         selected.add("layout")
     if "layout" in selected:
@@ -365,7 +393,11 @@ def task(lane: str, sha: str, ref: str, baseline: str) -> dict:
     ]
     if lane == "layout":
         files.append(ROOT / ".github/workflows/layout-lab.yml")
-    if lane == "linux":
+    if lane == "linux-rootfs":
+        files.extend(
+            [ROOT / ".github/workflows/linux-rootfs.yml", ROOT / "tests/linux/rootfs/sources.json"]
+        )
+    if lane in {"linux", "linux-rootfs"}:
         files.extend([ROOT / "packaging/linux/runtime.py", ROOT / "tests/linux/ofd-reader.xml"])
     dependencies = {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
     return {
@@ -404,6 +436,9 @@ def baseline(lane: str) -> str:
 
 def lane_for(workflow: str, inputs: dict) -> str:
     values = {k: str(v).lower() if isinstance(v, bool) else str(v) for k, v in inputs.items()}
+    # GitHub includes newly added default-false inputs even on the old paths.
+    if workflow == "platforms.yml" and values.get("linux_rootfs") == "false":
+        del values["linux_rootfs"]
     for lane, (name, params, _, _) in SUITES.items():
         if name + ".yml" == workflow and params == {
             **{k: "" for k, v in params.items() if not v},

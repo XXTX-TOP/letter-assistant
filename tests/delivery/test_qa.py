@@ -143,6 +143,33 @@ class Index(unittest.TestCase):
             self.assertEqual(catalog.lane_for(name + ".yml", values), lane)
             self.assertNotEqual(name, "cloud")
 
+    def test_linux_community_receipts(self):
+        params = {"linux_only": True, "apple_locally": False, "linux_rootfs": True}
+        self.assertEqual(catalog.lane_for("platforms.yml", params), "linux-rootfs")
+        self.assertEqual(catalog.lane_for("platforms.yml", dict(params, linux_rootfs=False)), "linux")
+        with self.assertRaises(ValueError):
+            catalog.lane_for("platforms.yml", dict(params, linux_only=False))
+        with self.assertRaises(ValueError):
+            catalog.lane_for("platforms.yml", dict(params, tag="v1.6.12"))
+        self.assertEqual(catalog.route(["tests/linux/rootfs/run.sh"])["selected"], ["linux-rootfs"])
+        req = catalog.task("linux-rootfs", SHA, BRANCH, BASE)
+        names = req["jobs"]
+        self.assertEqual(len(names), 9)
+        self.assertEqual(names[:3], catalog.jobs("linux", BRANCH))
+        self.assertEqual(names[-1], probe.job_name("layout", "", {}))
+        for distro in ("beige", "nile", "yangtze"):
+            for arch in ("amd64", "arm64"):
+                name = probe.job_name("rootfs", "", {"suite": distro, "arch": arch})
+                self.assertEqual(name in names, (distro, arch) != ("yangtze", "arm64"))
+        _, proof, obs = sample()
+        proof["jobs"] = [dict(proof["jobs"][0], name=n) for n in names]
+        receipts = [dict(obs[0], name=n) for n in names]
+        self.assertTrue(results.analyze(req, proof, receipts, pending=True)["checks_complete"])
+        self.assertFalse(results.analyze(req, proof, receipts[:-1], pending=True)["checks_complete"])
+        for state in ("skipped", "failure", "cancelled"):
+            proof["jobs"][3]["conclusion"] = state
+            self.assertFalse(results.analyze(req, proof, receipts, pending=True)["checks_complete"])
+
     def test_queue_sharing_and_environment_match(self):
         req, p, obs = sample()
         r = qa.reserve(self.db, self.root, req)
