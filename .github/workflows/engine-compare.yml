@@ -8,7 +8,7 @@ on:
         description: '对照对象。默认保留离线打包内核测试。'
         type: choice
         default: engine
-        options: [engine, profile]
+        options: [engine, profile, compare]
 permissions:
   contents: read
 jobs:
@@ -50,13 +50,19 @@ jobs:
           retention-days: 14
 
   preview:
-    if: github.event_name == 'workflow_dispatch' && inputs.preview == 'profile'
+    if: github.event_name == 'workflow_dispatch' && (inputs.preview == 'profile' || inputs.preview == 'compare')
     runs-on: macos-26
     timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/checkout@v4
+        if: inputs.preview == 'compare'
+        with:
+          ref: 18f90db3e30306ce063c87ff4f42ce20dd692e13
+          persist-credentials: false
+          path: mac-reference
       - name: Measure editor work independently of a synthetic text replacement
         run: |
           set -euo pipefail
@@ -70,6 +76,9 @@ jobs:
           sw_vers -productVersion | tee "$RUNNER_TEMP/preview/system.txt"
           "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$PWD/tests/mac-perf/profile.js" "$RUNNER_TEMP/preview/profile.json"
           cat "$RUNNER_TEMP/preview/profile.json"
+      - name: Compare synthetic editing and full pagination with v1.6.14
+        if: inputs.preview == 'compare'
+        run: bash tests/mac-perf/compare.sh mac-reference
       - uses: actions/upload-artifact@v4
         if: always()
         with:
