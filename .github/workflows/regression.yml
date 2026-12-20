@@ -26,7 +26,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Check the isolated desktop draft and ledger before Word interop
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/desk2-integration'
+        if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/codex/desk2-integration' || github.ref == 'refs/heads/codex/desk2-qa-1220')
         run: |
           set -euo pipefail
           node tests/draft-handoff.cjs
@@ -42,7 +42,7 @@ jobs:
           node --check dist/word-site/word/engine.js
           node tests/layout/word-editor.cjs chrome
       - name: Verify saved revisions and negative floor identities in a fresh offline editor
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/desk2-integration'
+        if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/codex/desk2-integration' || github.ref == 'refs/heads/codex/desk2-qa-1220')
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
@@ -50,9 +50,14 @@ jobs:
           python3 -B build.py --daily
           python3 -B tests/release-assets.py
           node tests/filing-ui.cjs dist/LetterAssistant.html chrome
+          if ! command -v makensis >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends nsis
+          fi
+          makensis -VERSION
           python3 -IB tests/windows-receipt-trace.py .
   draft-receipts:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/desk2-integration'
+    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/codex/desk2-integration' || github.ref == 'refs/heads/codex/desk2-qa-1220')
     runs-on: macos-15-intel
     timeout-minutes: 9
     steps:
@@ -71,9 +76,16 @@ jobs:
           LETTER_HEADLESS_SHELL="$(find "$PLAYWRIGHT_BROWSERS_PATH" -type f \( -name headless_shell -o -name chrome-headless-shell \) -print -quit)"
           test -x "$LETTER_HEADLESS_SHELL"
           export LETTER_HEADLESS_SHELL
+          failed=0
           for scenario in marker late other switch; do
-            node tests/draft-receipts.cjs dist/LetterAssistant.html "$scenario"
+            echo "::group::Photo receipts · $scenario"
+            if ! node tests/draft-receipts.cjs dist/LetterAssistant.html "$scenario"; then
+              echo "::error::Photo receipt case failed: $scenario"
+              failed=1
+            fi
+            echo "::endgroup::"
           done
+          exit "$failed"
   laboratory:
     if: github.event_name == 'workflow_dispatch' && inputs.laboratory
     uses: ./.github/workflows/layout-lab.yml

@@ -1,4 +1,5 @@
 'use strict';
+require('./hosted-only.cjs');
 // Isolated, fictitious offline editors. The browser is the dedicated headless shell
 // only. Do not use a GUI executable, a saved profile, an account, or the network.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
@@ -14,7 +15,7 @@ const app=fs.realpathSync(process.argv[2]);
 assert.equal(path.basename(app),'LetterAssistant.html');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'draft-receipt-'));
 const sha=createHash('sha256').update(fs.readFileSync(app)).digest('hex');
-console.log('Proof',root);
+console.log('case',which,'editor sha256',sha);
 const faults=[];
 async function check(fn){
  const browser=await chromium.launch({headless:true,executablePath:shell,chromiumSandbox:true,
@@ -22,15 +23,22 @@ async function check(fn){
   env:{PATH:process.env.PATH,HOME:root,CFFIXED_USER_HOME:root,TMPDIR:root+'/'}});
  try{
   const context=await browser.newContext({offline:true,acceptDownloads:false,serviceWorkers:'block'});
+  let opened=0;
   const page=async()=>{
+   const id=++opened,start=performance.now();
+   const timing=phase=>console.log(which,id,phase,Math.round(performance.now()-start),'ms');
    const p=await context.newPage();
    p.setDefaultTimeout(4400);
    p.on('pageerror',e=>faults.push(e.message.slice(0,120)));
    p.on('dialog',d=>{faults.push('unexpected prompt');void d.dismiss()});
    p.on('request',r=>{if(/^(https?|wss?):/i.test(r.url()))faults.push('network request')});
    p.on('websocket',()=>faults.push('websocket'));
+   p.once('domcontentloaded',()=>timing('dom'));
+   timing('navigate');
    await p.goto(pathToFileURL(app).href);
+   timing('load');
    await p.waitForFunction(()=>!pending&&document.querySelector('.paper'));
+   timing('ready');
    return p;
   };
   const run=async()=>{
