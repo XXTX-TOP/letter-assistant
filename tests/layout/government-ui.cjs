@@ -28,6 +28,9 @@ const assert=require('node:assert/strict');
   await p.click('#govNumber');
   const proof=await p.evaluate(async()=>{
    const m=projectUI.check();if(!m)throw Error($('report').textContent);
+   const label=document.querySelector('#sheets .docMainTitle');
+   if(!label.style.fontFamily.includes('Times New Roman')||label.getAttributeNames().some(k=>k.includes('"')))
+    throw Error('quoted font-family interrupted the style attribute');
    const footer=Array.from(document.querySelectorAll('#sheets .paper .pagenum'),e=>[getComputedStyle(e).textAlign,e.textContent]);
    const pkg=await wordArchive.open(new File([await docx(m,'fallback')],'sample.docx'));
    const state=JSON.parse(JSON.stringify(projectUI.get()));

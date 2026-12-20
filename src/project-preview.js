@@ -69,7 +69,7 @@ const projectPreview=(()=>{
   let value=label?'<b>'+part(label[0])+'</b>'+part(s.slice(label[0].length),label[0].length):part(s);
   if(b.handLines)value=value.replace(/_{4,}/g,'<span class="song">$&</span>');
   const seq=b.list&&!continued?' data-seq="'+b.list.n+'."':'';
-  return `<div class="docP${b.role==='title'?' docMainTitle':''}${b.bold?' docBold':''}${b.font==='宋体'?' song':''}${b.rule?' docRule':''}${b.role==='receipt'?' docReceipt':''}" data-field="${b.field}"${tag}${seq}${anchor} style="${style}">${value}</div>`;
+  return `<div class="docP${b.role==='title'?' docMainTitle':''}${b.bold?' docBold':''}${b.font==='宋体'?' song':''}${b.rule?' docRule':''}${b.role==='receipt'?' docReceipt':''}" data-field="${b.field}"${tag}${seq}${anchor} style="${b.gov?esc(style):style}">${value}</div>`;
  }
  function tableOpen(b){
   const sum=b.widths.reduce((a,x)=>a+x,0);
