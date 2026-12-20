@@ -7,9 +7,13 @@ root=$1 work=$2 tag=$3 stage=$4
 [[ $DISPLAY =~ ^:[0-9]+$ ]]
 socket=/tmp/.X11-unix/X${DISPLAY#:}
 test -S "$socket"
+# A new session gets its own writable temporary area. No runner /tmp.
+temp=$(mktemp -d "$work/temp-XXXXXX")
+shm=$(mktemp -d "$work/shm-XXXXXX")
+chmod 1777 "$temp" "$shm"
 sudo /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/bwrap \
     --unshare-pid --unshare-net --unshare-ipc --unshare-uts --new-session --die-with-parent \
-    --ro-bind "$root" / --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run \
+    --ro-bind "$root" / --dev /dev --bind "$shm" /dev/shm --proc /proc --bind "$temp" /tmp --tmpfs /run \
     --ro-bind "$socket" "$socket" --ro-bind "$XAUTHORITY" /tmp/xauthority \
     --ro-bind "$work/harness" /case --bind "$work/profile" /proof --chdir /case \
     --cap-drop ALL --cap-add CAP_SETUID --cap-add CAP_SETGID \

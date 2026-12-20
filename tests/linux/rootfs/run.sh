@@ -77,7 +77,13 @@ docker pull --platform "linux/$arch" "$image"
 test "$(docker image inspect --format '{{.Architecture}}' "$image")" = "$arch"
 phase provision
 # No host volume, socket, environment, credentials or old Dockerfile login step.
-container=$(docker create --user 0:0 --workdir / --entrypoint /bin/bash "$image" /prepare.sh "$suite" "$arch")
+# The legacy desktop image ships unfinished udisks2 setup. Never let it
+# enumerate or trigger the runner's actual devices while configuring packages.
+isolation=()
+if [[ $suite == yangtze ]]; then
+  isolation+=(--tmpfs '/sys:ro,nosuid,nodev,noexec')
+fi
+container=$(docker create "${isolation[@]}" --user 0:0 --workdir / --entrypoint /bin/bash "$image" /prepare.sh "$suite" "$arch")
 docker cp "$work/$file" "$container:/test.deb"
 docker cp "$here/prepare.sh" "$container:/prepare.sh"
 docker cp /etc/ssl/certs/ca-certificates.crt "$container:/tmp/roots.crt"
