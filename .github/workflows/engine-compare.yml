@@ -4,6 +4,10 @@ on:
     branches: ['codex/desktop-reconcile-169',codex/letter-zip-bench]
   workflow_dispatch:
     inputs:
+      apple_index:
+        description: '仅对比 JavaScriptCore 段落索引和文本结构，无需 DOCX 组包实验'
+        type: boolean
+        default: false
       apple_scalars:
         description: '追加 Apple Silicon 的 UTF-16 跨语言内核实验'
         type: boolean
@@ -12,6 +16,7 @@ permissions:
   contents: read
 jobs:
   paired:
+    if: github.event_name != 'workflow_dispatch' || !inputs.apple_index || inputs.apple_scalars
     timeout-minutes: 14
     runs-on: ubuntu-latest
     steps:
@@ -70,5 +75,27 @@ jobs:
         with:
           name: scalar-kernel-metrics
           path: ${{ runner.temp }}/scalars/kernel.json
+          if-no-files-found: error
+          retention-days: 7
+
+  apple-index:
+    if: github.event_name == 'workflow_dispatch' && inputs.apple_index
+    runs-on: macos-26
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare six structures using the system JavaScriptCore engine
+        run: |
+          set -euo pipefail
+          swiftc --version
+          sysctl -n machdep.cpu.brand_string
+          sw_vers -productVersion
+          python3 tests/engine/editing/run.py "${RUNNER_TEMP}/editing.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jsc-editing-metrics
+          path: ${{ runner.temp }}/editing.json
           if-no-files-found: error
           retention-days: 7
