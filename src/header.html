@@ -150,6 +150,15 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 <script>
 try{const t=localStorage.getItem('bfwy.ui.theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(_){}
 if(!document.documentElement.dataset.theme)document.documentElement.dataset.theme=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';
+// The native sidebar is already present. Apply the final pane widths before
+// the first measurement and let both bundled faces load during HTML parsing.
+const loadEditorFaces=()=>Promise.all(['Letter Song','Letter Fang'].map(
+ family=>document.fonts.load('14px "'+family+'"','文稿工作联系函')));
+let earlyEditorFaces;
+if(window.webkit?.messageHandlers?.letterDesktop){
+ document.documentElement.classList.add('macOffice');
+ if(document.fonts?.load)earlyEditorFaces=loadEditorFaces().then(rows=>rows.every(row=>row.length),()=>false);
+}
 </script>
 </head>
 <body>

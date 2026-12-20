@@ -25,6 +25,14 @@ def measure_copy(root, target):
         start = html.index(prefix, markers[-1][0], last)
         assert html[start - 1] == "\n" and html.count(prefix, begin, last) == 1
         markers.append((start, name))
+    for label, start in (("rail", " const rail=$('catalog'),show="),
+                         ("base-fonts", " // Chromium can cache a platform fallback"),
+                         ("navigation", " const grouping=["),
+                         ("first-restore", "restore(initial);"),
+                         ("personal-font-set", "const songReady=Promise.all(")):
+        assert html.count(start, begin, last) == 1
+        markers.append((html.index(start, begin, last), label))
+    markers.sort()
     markers.append((last, "finished"))
     for offset, label in reversed(markers):
         init = "window.__previewClock=[];" if offset == begin else ""

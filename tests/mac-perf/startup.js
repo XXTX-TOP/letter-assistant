@@ -8,6 +8,15 @@ await new Promise(resolve=>requestAnimationFrame(resolve));
 const frame=performance.now();
 if(!$('sheets').querySelector('.paper .offices')||typeof showLetterLog!=='function'||
    stages.at(-1)[0]!=='finished')throw Error('editor startup incomplete');
+if(!document.documentElement.classList.contains('macOffice')||!document.body.classList.contains('uiReady')||
+   document.querySelector('.top').getClientRects().length||$('catalog').getClientRects().length)
+ throw Error('incorrect initial native chrome');
+for(const family of ['Letter Song','Letter Fang']){
+ const faces=await document.fonts.load('14px "'+family+'"','工作联系函');
+ if(!faces.length||faces.some(face=>face.status!=='loaded'))throw Error('bundled font missing');
+}
+const old=$('sheets').innerHTML;resetMetrics();render();
+if(old!==$('sheets').innerHTML)throw Error('initial page changes after font readiness');
 const timing=performance.getEntriesByType('navigation')[0];
 const start=stages[0][1],end=stages.at(-1)[1];
 return JSON.stringify({startup:{

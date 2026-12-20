@@ -10,7 +10,7 @@ const workspace=(()=>{
  if(!['light','dark'].includes(mode))mode='system';
  function applyTheme(){
   const effective=mode==='system'?(system.matches?'dark':'light'):mode;
-  root.dataset.theme=effective;
+  if(root.dataset.theme!==effective)root.dataset.theme=effective;
   $('themeIcon').setAttribute('href',effective==='dark'?'#moonIcon':'#sunIcon');
   for(const item of items){
    const selected=item.dataset.theme===mode;
@@ -57,8 +57,10 @@ const workspace=(()=>{
  });
  // Chromium can cache a platform fallback for a control created before
  // embedded fonts are ready, particularly on machines with no CJK font.
- Promise.all([document.fonts.load('14px "Letter Song"','文稿工作联系函'),document.fonts.load('14px "Letter Fang"','文稿工作联系函')])
-  .then(()=>document.fonts.ready).then(()=>document.body.classList.add('uiReady')).catch(()=>{});
+ // Keep the normal path for offline HTML and older hosts. If the CSS font
+ // set wasn't available in the head, retry at the original readiness barrier.
+ const faces=earlyEditorFaces?earlyEditorFaces.then(ok=>ok||loadEditorFaces()):loadEditorFaces();
+ faces.then(()=>document.fonts.ready).then(()=>document.body.classList.add('uiReady')).catch(()=>{});
  const grouping=[
   ['常用文书',[['工作联系函','mailIcon'],['会议纪要','pasteIcon'],['会议通知','dateIcon'],['约谈记录表','peopleIcon'],['项目请示','pen'],['项目合同','doc']]],
   ['员工考核',[['考核单','pasteIcon'],['警告通知书','doc']]],

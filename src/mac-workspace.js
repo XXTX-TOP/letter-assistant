@@ -57,7 +57,7 @@ const macWorkspace=(()=>{
  const fonts=officeFaces.list.map(r=>[r.id,r.title,officeFaces.label(r.id)]);
  host.postMessage({names,catalog,fonts});
  $('bodyFontMenu').onclick=()=>host.postMessage({inspector:'format'});
- document.documentElement.classList.add('macOffice');
+ if(!document.documentElement.classList.contains('macOffice'))document.documentElement.classList.add('macOffice');
  publish();requestAnimationFrame(zoom);
  return (command,key)=>{
   if((dispatchHub.active||letterGuide.active||document.querySelector('.tplBox[open]'))&&command!=='theme')return;

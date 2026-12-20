@@ -69,8 +69,18 @@ const {pathToFileURL}=require('node:url');
   if(process.argv[4]){
    const mac=await browser.newPage({offline:true,colorScheme:'dark'});
    mac.on('pageerror',e=>errors.push(e.message));
-   await mac.addInitScript(()=>{window.webkit={messageHandlers:{letterDesktop:{postMessage(){}}}}});
+   assert.equal(await p.evaluate(()=>document.documentElement.classList.contains('macOffice')),false);
+   await mac.addInitScript(()=>{
+    window.webkit={messageHandlers:{letterDesktop:{postMessage(){}}}};
+    const load=document.fonts.load.bind(document.fonts);
+    window.initialFaces=[];
+    document.fonts.load=(name,...args)=>{
+     if(!document.body&&document.documentElement.classList.contains('macOffice'))window.initialFaces.push(name);
+     return load(name,...args);
+    };
+   });
    await mac.goto(pathToFileURL(process.argv[4]).href);
+   assert.deepEqual(await mac.evaluate(()=>window.initialFaces),['14px "Letter Song"','14px "Letter Fang"']);
    await mac.evaluate(()=>{projectUI.choose('工程维改工作报告')});
    for(const height of [625,796,810,811,960]){
     await mac.setViewportSize({width:1198,height});
