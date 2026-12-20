@@ -60,6 +60,21 @@ async function testPage(stage){
   wordBytes:word.size,draftBody:draft.body,worker:exportThread.running};
  return report;
 }
+async function testOFD(){
+ const draft={...projectDocs.blank('公告'),standard:'government',layout:'red',title:'关于示例园区安全检查的公告',
+  issuer:'示例办公室',dept:'',date:'2026-08-03',to:'各单位：',number:'示办〔2026〕1号',
+  gov:{classification:'公开',urgency:'加急',signer:'示例甲',reserve:true},embed:false,
+  body:'一、检查要求\n（一）检查范围\n1.现场核对\n（1）按时反馈\n'+
+    Array.from({length:32},(_,i)=>'请于 '+(i+1)+' 日逐项核对 A4 纸 & 台账。').join('\n')};
+ if(!projectUI.openDraft(draft,true))throw Error('open government notice');
+ const expected=JSON.stringify(projectUI.get());
+ const model=projectUI.check();if(!model)throw Error($('report').textContent);
+ const {file,count,fonts}=await fixedLayout.exportFile(model,{proof:true});
+ if(file.type!=='application/ofd'||count<2||fonts.length!==2||JSON.stringify(projectUI.get())!==expected)
+  throw Error('fixed layout must not mutate the source');
+ download(file,'unsigned.ofd');
+ return {count,bytes:file.size};
+}
 app.on('browser-window-created',(_,win)=>{
  const wc=win.webContents,errors=[];
  wc.on('console-message',(_,details)=>{if(details.level==='error')errors.push(details.message.slice(0,180))});
@@ -71,15 +86,23 @@ app.on('browser-window-created',(_,win)=>{
    const last=wc.getLastWebPreferences();
    assert.ok(last.sandbox&&!last.nodeIntegration&&last.contextIsolation&&last.webSecurity);
    const file=path.join(out,stage+'.docx');
-   const saved=new Promise((resolve,reject)=>session.defaultSession.once('will-download',(e,item,from)=>{
+   const saving=target=>new Promise((resolve,reject)=>session.defaultSession.once('will-download',(e,item,from)=>{
     if(e.defaultPrevented||from!==wc){reject(Error('unexpected save origin'));return}
-    item.setSavePath(file);
+    item.setSavePath(target);
     item.once('done',(_,state)=>state==='completed'?resolve():reject(Error(state)));
    }));
+   const saved=saving(file);
    const report=await wc.executeJavaScript('('+testPage.toString()+')('+JSON.stringify(stage)+')',true);
    await saved;
    assert.ok(report.worker&&report.pages>0);
    assert.equal(fs.statSync(file).size,report.wordBytes);
+   if(stage==='restore'){
+    const ofd=path.join(out,'unsigned.ofd'),fixed=saving(ofd);
+    const details=await wc.executeJavaScript('('+testOFD.toString()+')()',true);
+    await fixed;
+    assert.equal(fs.statSync(ofd).size,details.bytes);
+    console.log('installed OFD',JSON.stringify({...details,sha256:digest(ofd)}));
+   }
    assert.deepEqual(errors,[]);
    console.log('installed editor',JSON.stringify({...report,sha256:digest(file)}));
    win.close();

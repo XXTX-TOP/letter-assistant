@@ -402,7 +402,7 @@ async function docx(m,nativeSong=null){
    files.push(['word/footer'+i+'.xml',xml+'<w:ftr '+ns+'>'+p(footer,{align:side,[side]:g.pageInset,line:300,f:ffoot})+'</w:ftr>']);
   }
  }else if(hasFooter)files.push(['word/footer1.xml',xml+(m.project?'<w:ftr '+ns+'>'+p(footer,{align:'center',line:300,f:ffoot})+'</w:ftr>':footerXml.split('%%FIELDS%%').join(footer))]);
- const styles=m.project?['Title','Heading1','Heading2'].map((id,i)=>`<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${i?'heading '+i:'Title'}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/>${i?'<w:outlineLvl w:val="'+(i-1)+'"/>':''}</w:pPr></w:style>`).join(''):'';
+ const styles=m.project?['Title','Heading1','Heading2',...(m.gov?['Heading3','Heading4']:[])].map((id,i)=>`<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${i?'heading '+i:'Title'}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/>${i?'<w:outlineLvl w:val="'+(i-1)+'"/>':''}</w:pPr></w:style>`).join(''):'';
  const base=m.project?font(fmt.faces.name(m.typography?.body,m.family),m.size*2):bodyFont;
  files.push(['word/styles.xml',xml+`<w:styles xmlns:w="${wns}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${base}</w:style>${styles}<w:style w:type="paragraph" w:styleId="Footer"><w:name w:val="footer"/><w:basedOn w:val="Normal"/><w:pPr><w:snapToGrid w:val="0"/><w:jc w:val="left"/></w:pPr>${ffoot}</w:style></w:styles>`]);
  const subsetted=m.embed&&await addFonts(files,links,nativeSong,m);

@@ -66,6 +66,20 @@ jobs:
         run: python3 -B packaging/linux/build.py "$RUNNER_TEMP"
       - name: Install, run offline, verify Word, reopen after reinstall and uninstall
         run: bash tests/linux/install.sh
+      - name: Reopen and render every exported OFD page with a separate reader
+        run: |
+          set -euo pipefail
+          mvn -q -B -ntp -f tests/linux/ofd-reader.xml org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -Dmdep.outputFile="$RUNNER_TEMP/reader-cp"
+          java -Djava.awt.headless=true -cp "$(cat "$RUNNER_TEMP/reader-cp")" tests/linux/ReadOFD.java
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ofd-synthetic-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}/linux-evidence/unsigned.ofd
+            ${{ runner.temp }}/linux-evidence/render-*.png
+          if-no-files-found: ignore
+          retention-days: 1
       - uses: actions/upload-artifact@v4
         if: success()
         with:

@@ -10,7 +10,7 @@ test "$(dpkg-deb -f "$deb" Package)" = "$name"
 test "$(dpkg-deb -f "$deb" Architecture)" = "$(dpkg --print-architecture)"
 test "$(ar t "$deb" | tail -1)" = data.tar.xz
 sudo apt-get -qq update
-sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$deb" xvfb xauth xdotool desktop-file-utils fonts-noto-cjk dbus-x11
+sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$deb" xvfb xauth xdotool desktop-file-utils fonts-noto-cjk dbus-x11 python3-fonttools
 desktop-file-validate "/usr/share/applications/$name.desktop"
 test -z "$(find "/opt/$name" -perm /6000 -type f)"
 ldd "/opt/$name/electron" > "$RUNNER_TEMP/linux-linkage.txt"
@@ -34,6 +34,7 @@ for phase in write restore; do
   timeout 85s xvfb-run -a dbus-run-session -- "$RUNNER_TEMP/runtime/electron" "$PWD/tests/linux/installed.cjs" "$phase"
 done
 python3 -B tests/linux/verify.py "$RUNNER_TEMP/linux-evidence"
+/usr/bin/python3 -B tests/linux/ofd-check.py
 test -d "$XDG_CONFIG_HOME/$name"
 sudo dpkg --remove "$name"
 test ! -e "/opt/$name/electron"

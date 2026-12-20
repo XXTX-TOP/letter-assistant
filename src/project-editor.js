@@ -390,6 +390,47 @@ projectUI=(()=>{
  $('follow').onchange=()=>followInput(active()?'docBody':'body');
  $('quickClose').onclick=()=>{input('closing').value=$('quickClose').textContent;changedDoc('closing')};
  $('docSong').onclick=()=>$('songPick').click();
+ const ofdButton=$('govOFD'),ofdMode=$('ofdMode'),ofdStatus=$('ofdStatus'),ofdRights=$('ofdRights');
+ function ofdOptions(){
+  const proof=ofdMode.value==='open';
+  $('ofdConsent').hidden=proof;ofdRights.checked=false;
+  ofdButton.textContent=proof?'导出 OFD 校样（未签章）':'选择字库并导出 OFD';
+  ofdStatus.textContent=proof?'将使用开放备用字库，可能与原预览分页不同。不能作为原字库一致性证明。':
+   '按正文、标题、层次和页码选择常规 TTF，包含数字或英文时还需 Times New Roman。所选文件仅用于本次导出。';
+ }
+ ofdMode.onchange=ofdOptions;ofdOptions();
+ ofdButton.onclick=()=>{
+  const version=stamp,source=kind,proof=ofdMode.value==='open',rights=ofdRights.checked;
+  const current=()=>active()&&source===kind&&version===stamp&&(ofdMode.value==='open')===proof&&(proof||ofdRights.checked);
+  const m=check();if(!m)return;
+  const name=nameFor(get())+(proof?'-开放字库校样':'')+'-未签章.ofd';
+  async function saveFixed(files){
+   ofdButton.disabled=true;ofdStatus.textContent='正在核对字库、分页和字形子集…';
+   try{
+    const {file,count}=await fixedLayout.exportFile(m,{proof,files,rights,current});
+    if(!current())throw Error('稿件或导出选项已变动，请重新导出。');
+    await download(file,name);
+    ofdStatus.textContent='已生成 '+count+' 页未签章 OFD'+(proof?' 校样':'')+'。请核对下载结果、分页和落款。';
+   }catch(e){ofdStatus.textContent=e.message;say(e)}
+   finally{ofdButton.disabled=false;ofdRights.checked=false}
+  }
+  try{
+   const needs=fixedLayout.preflight(m,proof);
+   if(proof)return saveFixed([]);
+   ofdStatus.textContent='本稿需要 '+Array.from(needs).join('、')+'。';
+   if(!rights){ofdStatus.append(' 请先确认嵌入权限。');return}
+   const picker=$('ofdFiles');
+   picker.value='';
+   picker.oncancel=()=>{ofdStatus.textContent='已取消，原文不变。';ofdRights.checked=false};
+   picker.onchange=()=>{
+    const files=Array.from(picker.files);picker.value='';picker.onchange=null;
+    if(!files.length){picker.oncancel();return}
+    if(!current()){ofdStatus.textContent='文稿或导出选项已变动，请重新选择。';return}
+    saveFixed(files);
+   };
+   picker.click();
+  }catch(e){ofdStatus.textContent=e.message}
+ };
  $('govNumber').onclick=()=>{
   const field=input('number'),value=governmentFormat.formatNumber(field.value);
   $('projectOptions').open=true;

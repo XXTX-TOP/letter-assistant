@@ -61,6 +61,7 @@ const projectPreview=(()=>{
     '楷体_GB2312':'var(--face-kai,"Letter Fang")','仿宋_GB2312':'var(--face-fang,"Letter Fang")'}[b.font];
    adjust+=';font-family:"Times New Roman",'+(face||'"Letter Fang"')+',"Letter Song",serif';
    if(b.rule)adjust+=';border-bottom-color:#f00';
+   if(b.fixedFamily)adjust+=';font-family:'+b.fixedFamily+';font-kerning:none;font-variant-ligatures:none';
   }
   const style=`font-size:${b.size}pt;line-height:${b.line/20}pt;color:#${b.color||'111111'};text-align:${b.align==='both'?'justify':b.align};text-indent:${continued?0:b.indent}em;padding-top:${continued?0:b.before/20}pt;padding-bottom:${last?b.after/20:0}pt;margin-left:${(b.left||0)/20}pt${adjust}`;
   const label=b.strong&&!continued&&/^[^：；。\n]{1,48}[：；]/.exec(s);
@@ -72,7 +73,8 @@ const projectPreview=(()=>{
  }
  function tableOpen(b){
   const sum=b.widths.reduce((a,x)=>a+x,0);
-  return '<table class="docGrid '+b.type+(b.rateGrid?' rateGrid':'')+(b.contract?' song':'')+'" data-field="'+b.field+'"><colgroup>'+b.widths.map(w=>'<col style="width:'+100*w/sum+'%">').join('')+'</colgroup>';
+  const style=b.fixedFamily?' style="font-family:'+b.fixedFamily+';font-kerning:none;font-variant-ligatures:none"':'';
+  return '<table class="docGrid '+b.type+(b.rateGrid?' rateGrid':'')+(b.contract?' song':'')+'"'+style+' data-field="'+b.field+'"><colgroup>'+b.widths.map(w=>'<col style="width:'+100*w/sum+'%">').join('')+'</colgroup>';
  }
  function row(b,i){
   const form=b.type==='form';
@@ -83,7 +85,7 @@ const projectPreview=(()=>{
    const path=b.rateGrid?b.origins[i]?.[j]||'':form||!j||b.contract?'':i?'rows.'+b.indices[i-1]+'.'+(j-1):'headers.'+(j-1);
    return `<td data-field="${name}" data-origin="${path}" data-start="" class="${cls}" colspan="${span}">${textMarks.html(s,b.marks?.[i]?.[j],esc)}</td>`;
   });
-  return `<tr class="${form||i===0?'song':b.rateGrid&&i>=b.subtotal?'docBold':''}" style="height:${b.heights[i]/20}pt">${cells.join('')}</tr>`;
+  return `<tr class="${form||i===0&&!b.fixedFamily?'song':b.rateGrid&&i>=b.subtotal?'docBold':''}" style="height:${b.heights[i]/20}pt">${cells.join('')}</tr>`;
  }
  function workTable(b){
   const total=b.widths.reduce((a,n)=>a+n,0);
@@ -109,8 +111,8 @@ const projectPreview=(()=>{
   if(b.type==='signBox')return `<div class="docSignBox song" data-field="box">${b.label}<div style="height:${b.height/20}pt"></div></div>`;
   return paragraph(b);
  }
- function render(m,target){
-  personalFonts.apply(m);
+ function render(m,target,collect){
+  if(!collect)personalFonts.apply(m);
   const desk=$('desk'),oldY=desk.scrollTop,oldX=desk.scrollLeft,g=m.geo,px=layout.units.px(1);
   const room=(g.h-g.printTop-g.safeBottom)*px-(m.gov?0.4:2),measure=$('measure');
   measure.style.width=g.width*px+'px';
@@ -191,7 +193,9 @@ const projectPreview=(()=>{
    else put(html,h);
   });
   if(!m.items.length)put('<div class="dim">请在左侧填写标题和正文。</div>');
-  measure.replaceChildren();heights=nextHeights;
+  measure.replaceChildren();
+  if(collect)return collect(pp,issues);
+  heights=nextHeights;
   updateSheets(pp,m,px,0);
   zoom();desk.scrollTop=oldY;desk.scrollLeft=oldX;followInput(target);countPages();
   return issues;

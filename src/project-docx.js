@@ -187,7 +187,7 @@ function writeProject(m,kit){
    const content=label?run(label[0],family(face(item.font,item.size,true)),fmt.clip(item.marks,0,label[0].length))+value:value;
    const border=item.role==='receipt'?'<w:pBdr><w:top w:val="single" w:sz="4" w:space="4" w:color="444444"/></w:pBdr>':
     item.rule?'<w:pBdr><w:bottom w:val="single" w:sz="10" w:space="5" w:color="B02024"/></w:pBdr>':'';
-   const style=({title:'Title',heading:'Heading1',subheading:'Heading2',heading1:'Heading1',heading2:'Heading2'})[item.role];
+   const style=({title:'Title',heading:'Heading1',subheading:'Heading2',heading1:'Heading1',heading2:'Heading2',heading3:'Heading3',heading4:'Heading4'})[item.role];
    const seq=parts.length+1;
    let block=item.noticeKey?'<w:bookmarkStart w:id="'+seq+'" w:name="'+item.noticeKey+'"/>'+content+'<w:bookmarkEnd w:id="'+seq+'"/>':content;
    if(item.gov&&Object.hasOwnProperty.call(m.gov.names,item.field)){

@@ -32,6 +32,20 @@
    <label class="field"><span>签发人</span><input id="govSigner" maxlength="36" placeholder="按发文要求填写"></label>
    <div class="row"><button type="button" id="govNumber">填写 / 规范发文字号</button></div>
    <label class="check"><input type="checkbox" id="govSeal">在落款上方预留签章空间</label>
+   <details>
+    <summary>导出 OFD 版式文件</summary>
+    <div class="group">
+     <p class="hint">仅限非涉密公文。以所选字库重新分页，逐字核对后嵌入子集。输出未签章，勾选预留时另记 40 × 40 mm 落款位置。</p>
+     <label class="field"><span>嵌入字库</span><select id="ofdMode">
+      <option value="named">按公文要求选择授权 TTF</option>
+      <option value="open">开放字库校样 · Letter Fang / Song</option>
+     </select></label>
+     <label class="check" id="ofdConsent"><input type="checkbox" id="ofdRights">我有权嵌入并随文档分发所选字库的子集</label>
+     <input type="file" accept=".ttf" id="ofdFiles" multiple hidden>
+     <button type="button" id="govOFD">选择字库并导出 OFD</button>
+     <p class="hint" id="ofdStatus" role="status"></p>
+    </div>
+   </details>
    <p class="hint">只处理非涉密稿件。预留空间不含电子印章或验签结果。</p>
    <details><summary>导入或另存正文</summary>
     <div class="group">
