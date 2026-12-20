@@ -97,7 +97,7 @@ def validate(pool: list[dict]) -> list[str]:
             raise ValueError("invalid job name")
         if any(
             not re.fullmatch(r"[A-Za-z0-9_.-]+", segment)
-            or segment in (".", "..", ".git")
+            or segment.lower() in (".", "..", ".git")
             or segment.endswith(".")
             for path in item["files"]
             for segment in path.split("/")
@@ -118,7 +118,9 @@ def _initialized(db: sqlite3.Connection) -> bool:
 
 
 def _pool() -> list[dict]:
-    return json.loads(POOL.read_text(encoding="utf-8"))
+    items = json.loads(POOL.read_text(encoding="utf-8"))
+    validate(items)
+    return items
 
 
 def seed(db: sqlite3.Connection, actor: str, pool: Optional[list[dict]] = None) -> int:
@@ -168,13 +170,22 @@ def _state(db: sqlite3.Connection) -> dict[str, dict]:
     for item in records.values():
         item["waiting"] = [name for name in item["deps"] if records[name]["status"] != "DONE"]
         item["conflicts"] = [
-            v["task"] for v in reserved if v != item and overlap(v["files"], item["files"])
+            v["task"] for v in reserved if v is not item and overlap(v["files"], item["files"])
         ]
+        item["eligible"] = (
+            item["status"] == "READY"
+            and item["enabled"]
+            and item["owner"] not in PAUSED
+            and not item["waiting"]
+            and not item["conflicts"]
+            and not any(v["owner"] == item["owner"] for v in reserved)
+        )
     return records
 
 
 def _order(item: dict) -> tuple:
     return (
+        not item["eligible"],
         item["status"] != "READY",
         bool(item["waiting"] or item["conflicts"]),
         item["priority"],
@@ -213,6 +224,7 @@ def snapshot(db: sqlite3.Connection, now: int) -> dict:
             seconds=seconds,
             started=events[0]["ts"] if events else None,
             rework=sum(e["status"] == "FAILED" for e in events),
+            cycle_seconds=item["updated"] - events[0]["ts"] if item["status"] == "DONE" else None,
         )
         if item["status"] != "DONE" and item["owner"] not in PAUSED:
             paths[name] = max((paths.get(dep, []) for dep in item["deps"]), key=len, default=[]) + [name]
@@ -222,7 +234,7 @@ def snapshot(db: sqlite3.Connection, now: int) -> dict:
         current = next((v for v in owned if v["status"] in ACTIVE), None)
         if current is None:
             current = next((v for v in owned if v["status"] in ("BLOCKED", "FAILED")), None)
-        options = [v["task"] for v in owned if v != current and v["status"] in ("READY", "BACKLOG")]
+        options = [v["task"] for v in owned if v is not current]
         roles[role] = dict(
             current=current["task"] if current else None,
             next=options[0] if options else None,
@@ -281,7 +293,7 @@ def _append(
     elif reason is not None:
         raise ValueError("unexpected blocker")
     if before in REVIEW:
-        if (sha, run) != (item["sha"], item["run"]):
+        if type(run) is not int or (sha, run) != (item["sha"], item["run"]):
             raise ValueError("review evidence mismatch")
     elif status == "REVIEW":
         if sha != item["sha"] or type(run) is not int:
@@ -294,6 +306,11 @@ def _append(
     # Integration records a reviewer decision without sending another review request.
     if status == "INTEGRATION":
         handoff.check_pass({"sha": sha, "run": run}, proof, tuple(item["jobs"]))
+        # A completed review must not leave a claimable request or a valid old lease.
+        db.execute(
+            "UPDATE events SET recipient=NULL WHERE task=? AND phase='review' AND ack IS NULL",
+            (item["task"],),
+        )
     else:
         phase = {
             "READY": "queued",
@@ -338,14 +355,20 @@ def _promote(db: sqlite3.Connection, now: int) -> list[str]:
     return ready
 
 
-def enable(db: sqlite3.Connection, actor: str, stage: int, now: int) -> list[str]:
-    if actor != "coord" or stage not in (1, 2) or not _initialized(db):
+def enable(
+    db: sqlite3.Connection, actor: str, stage: int, now: int, *, tasks: tuple[str, ...] = ()
+) -> list[str]:
+    if actor != "coord" or type(stage) is not int or stage not in (1, 2) or not _initialized(db):
         raise ValueError("seed first and explicitly enable a stage as coordinator")
     with db:
         db.execute("BEGIN IMMEDIATE")
-        for item in _state(db).values():
-            if item["stage"] == stage and item["owner"] not in PAUSED:
-                db.execute("UPDATE work_items SET enabled=1 WHERE task=?", (item["task"],))
+        eligible = {
+            v["task"] for v in _state(db).values() if v["stage"] == stage and v["owner"] not in PAUSED
+        }
+        if not set(tasks) <= eligible:
+            raise ValueError("requested task is unavailable in this stage")
+        for name in tasks or eligible:
+            db.execute("UPDATE work_items SET enabled=1 WHERE task=?", (name,))
         return _promote(db, now)
 
 
@@ -395,7 +418,7 @@ def claim_next(db: sqlite3.Connection, actor: str, now: int) -> Optional[str]:
         if any(v["status"] in ACTIVE for v in owned):
             return None
         for item in sorted(owned, key=_order):
-            if item["status"] == "READY" and not item["conflicts"]:
+            if item["eligible"]:
                 _append(db, item, "RUNNING", actor, now)
                 return str(item["task"])
     return None
@@ -415,6 +438,7 @@ def main() -> None:
         parser.add_argument("actor", choices=handoff.ROLES)
         if command == "enable":
             parser.add_argument("stage", type=int, choices=(1, 2))
+            parser.add_argument("--task", action="append", default=[], help="Enable only these task IDs")
         if command == "advance":
             parser.add_argument("task")
             parser.add_argument("status", choices=tuple(NEXT))
@@ -433,7 +457,7 @@ def main() -> None:
             elif args.cmd == "seed":
                 result = seed(db, args.actor)
             elif args.cmd == "enable":
-                result = enable(db, args.actor, args.stage, now)
+                result = enable(db, args.actor, args.stage, now, tasks=tuple(args.task))
             elif args.cmd == "next":
                 result = claim_next(db, args.actor, now)
             else:

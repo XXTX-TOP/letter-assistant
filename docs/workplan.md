@@ -12,14 +12,14 @@
 export LA_DELIVERY_DIR="$(mktemp -d)"
 python3 -B -m script.delivery.workplan status
 python3 -B -m script.delivery.workplan seed coord
-python3 -B -m script.delivery.workplan enable coord 1
+python3 -B -m script.delivery.workplan enable coord 1 --task SAVE-1
 python3 -B -m script.delivery.workplan next dev06
 python3 -B -m script.delivery.workplan advance dev06 SAVE-1 BLOCKED 3 --reason NeedReceipt
 python3 -B -m script.delivery.workplan status
 ```
 
 - 空库查询只预览内置计划。登记后按库存快照读取，重复登记同一任务无变化，旧交接同号、改动已登记目标、越级依赖、缺失依赖、环路和重复编号均拒绝。更改目标时使用新号，保留旧记录。
-- 启用后，依赖已齐的任务写入既有收件箱。认领按可执行性、优先级、阶段和编号选择。已有执行、测试、复核或集成任务的负责人不能同时认领第二项。文件范围用仓库相对路径，目录占用整棵子树，忽略大小写，不用通配符。阻塞或失败时停止写入，仅在重新认领且无冲突后继续。还要另核其他分支和未登记改动。
+- 可重复指定 `--task` 限定范围，省略时启用该阶段所有未暂停项。启用后，依赖已齐的任务写入既有收件箱。认领按可执行性、优先级、阶段和编号选择。已有执行、测试、复核或集成任务的负责人不能同时认领第二项。文件范围用仓库相对路径，目录占用整棵子树，忽略大小写，不用通配符。阻塞或失败时停止写入，仅在重新认领且无冲突后继续。还要另核其他分支和未登记改动。
 - `next` 无候选时返回 null。它只登记本人开始工作。未解除的阻塞和失败不会由该命令重试。同一私有库通过 SQLite 写锁串行核对占用和写入。收件箱的 `claim` 和 `ack` 只管理投递，不代表开始任务或结项。
 - `advance` 的最后一个位置参数为任务事件序号，上一次加一。相同事件重报返回 duplicate，冲突或跳号拒绝。任务序号与收件箱投递版本分开。岗位由本地调用人声明，沿用同一操作系统用户下的协作约定，不能鉴别冒用者。
 
@@ -55,7 +55,7 @@ python3 -B -m script.delivery.workplan advance coord SAVE-1 DONE 8 --sha "$SHA" 
 
 用 handoff.open_store 打开仓库外私有目录，调用 workplan.snapshot(db, now)。时间为 Unix 秒，返回可直接编码为 JSON 的字典。
 
-- tasks 列出任务、定义、状态、修订号、提交、运行号、依赖缺口 waiting、冲突 conflicts、原因 reason、下一步和事件历史。roles 每岗最多显示 current、next、alternate 三个编号。储备建议不说明已开工。
+- tasks 列出任务、定义、状态、修订号、提交、运行号、依赖缺口 waiting、冲突 conflicts、原因 reason、下一步、可认领标志 eligible 和事件历史。roles 每岗最多显示 current、next、alternate 三个编号。储备建议不说明已开工。
 - edges 的每对编号由前置指向后继。critical_path 按未完成的节点数量取一条最长依赖链，排除暂停项，不预测工期。
 - stats 中 counts 是当前状态分布，seconds 累加各状态记录间的墙钟秒数。未启用储备不计时，当前未完状态计到查询时，DONE 停表。并行岗位的合计时长不等于自然经过时间或人工工时。rework 计失败退回次数。
 
