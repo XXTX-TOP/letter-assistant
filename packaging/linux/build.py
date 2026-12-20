@@ -1,0 +1,123 @@
+"""Native, non-root Debian package builder. No postinstall scripts or network on install."""
+from pathlib import Path
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from runtime import VERSION, audit, digest, require, target
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+NAME = 'letter-assistant-preview'
+DEPENDENCIES = ('libc6 (>= 2.25), libstdc++6, libglib2.0-0, libnss3, libnspr4, libatk1.0-0, '
+                'libatk-bridge2.0-0, libcups2, libdbus-1-3, libdrm2, libgtk-3-0, libgbm1, libasound2, '
+                'libpango-1.0-0, libcairo2, libx11-6, libxcb1, libxcomposite1, libxdamage1, '
+                'libxext6, libxfixes3, libxkbcommon0, libxrandr2, libxss1, libxtst6, libatspi2.0-0')
+
+DESKTOP = """[Desktop Entry]
+Version=1.0
+Type=Application
+Name=工作联系函助手（测试版）
+Name[zh_CN]=工作联系函助手（测试版）
+Comment=本机起草公文、保存草稿与导出可编辑的 Word 文件
+Exec=/usr/bin/letter-assistant-preview
+TryExec=/usr/bin/letter-assistant-preview
+Icon=letter-assistant-preview
+Terminal=false
+StartupNotify=true
+Categories=Office;WordProcessor;
+Keywords=公文;工作联系函;通知;草稿;Word;
+"""
+LAUNCHER = """#!/bin/sh
+set -eu
+if [ "$(id -u)" = 0 ]; then
+    echo "请用普通桌面用户运行工作联系函助手。" >&2
+    exit 1
+fi
+unset ELECTRON_RUN_AS_NODE ELECTRON_NO_ASAR NODE_OPTIONS NODE_PATH ELECTRON_DISABLE_SECURITY_WARNINGS
+exec /opt/letter-assistant-preview/electron --class=letter-assistant-preview
+"""
+
+
+def git(*args):
+    return subprocess.check_output(['git', *args], cwd=ROOT, text=True).strip()
+
+
+def make_file(file, text, mode=0o644):
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_bytes(text.encode('utf-8'))
+    file.chmod(mode)
+
+
+def package(base):
+    arch = target()
+    require(os.getuid() != 0, 'Use an ordinary build user')
+    require(not git('status', '--porcelain', '--untracked-files=normal'), 'Use a clean checkout')
+    sha = git('rev-parse', 'HEAD')
+    if os.getenv('GITHUB_SHA'):
+        require(sha == os.environ['GITHUB_SHA'], 'Checkout mismatch')
+    epoch = git('show', '-s', '--format=%ct', 'HEAD')
+    build = json.loads((ROOT/'.codex-plugin/plugin.json').read_text())['version']
+    version = f'{build}+preview.{epoch}.{sha[:9]}'
+    subprocess.run([sys.executable, '-B', str(ROOT/'build.py'), '--linux'], check=True, cwd=ROOT)
+    editor = ROOT/'dist/linux/LetterAssistant.html'
+    runtime = base/'runtime'
+    levels = audit(runtime, arch)
+    require(levels['GLIBC'][0] <= (2, 28), 'Needs glibc newer than the compatibility target')
+    out = base/'debs'
+    out.mkdir()
+    with tempfile.TemporaryDirectory(dir=base) as stage:
+        root = Path(stage)
+        root.chmod(0o755)
+        install = root/'opt'/NAME
+        shutil.copytree(runtime, install)
+        # User namespaces only. Never install a setuid helper or turn off Chromium's sandbox.
+        for name in ('resources/default_app.asar', 'chrome-sandbox'):
+            (install/name).unlink(missing_ok=True)
+        app = install/'resources/app'
+        make_file(app/'package.json', json.dumps({
+            'name':NAME, 'productName':NAME, 'version':build, 'main':'main.cjs'
+        }))
+        shutil.copyfile(HERE/'main.cjs', app/'main.cjs')
+        shutil.copyfile(editor, app/'index.html')
+        shutil.copyfile(ROOT/'packaging/brand.png', app/'icon.png')
+        make_file(root/'usr/bin'/NAME, LAUNCHER, 0o755)
+        share = root/'usr/share'
+        make_file(share/f'applications/{NAME}.desktop', DESKTOP)
+        icon = share/f'icons/hicolor/128x128/apps/{NAME}.png'
+        icon.parent.mkdir(parents=True)
+        shutil.copyfile(app/'icon.png', icon)
+        docs = share/'doc'/NAME
+        make_file(docs/'copyright', (ROOT/'LICENSE').read_text()+'\n\nElectron\n'+(install/'LICENSE').read_text()+
+                  '\nChromium: /opt/'+NAME+'/LICENSES.chromium.html\n'+
+                  '\n'.join(p.read_text() for p in sorted((ROOT/'fonts').glob('*.txt')))+
+                  '\n'.join(p.read_text() for p in sorted((ROOT/'src/vendor').glob('*LICENSE.txt'))))
+        record = dict(channel='linux-preview', version=version, commit=sha, arch=arch, runtime=VERSION,
+                      abi={k: '.'.join(map(str, v[0])) for k,v in levels.items()}, editor=digest(editor))
+        make_file(docs/'build.json', json.dumps(record, sort_keys=True)+'\n')
+        size = sum((f.stat().st_size+1023)//1024 for f in root.rglob('*') if f.is_file())
+        make_file(root/'DEBIAN/control', f"""Package: {NAME}
+Version: {version}
+Architecture: {arch}
+Maintainer: Letter Assistant <xxtxtop@gmail.com>
+Section: editors
+Priority: optional
+Installed-Size: {size}
+Depends: {DEPENDENCIES}
+Description: Offline letter and document editor (isolated noncommercial test edition)
+ 本地公文与工作联系函编辑器，测试版数据与正式版隔离。
+""")
+        for f in root.rglob('*'):
+            require(not f.is_symlink() and not (f.stat().st_mode & 0o6000), 'Unexpected privileged file')
+        deb = out/f'{NAME}_{version}_{arch}.deb'
+        subprocess.run(['dpkg-deb','--root-owner-group','-Zxz','-z3','--build',str(root),str(deb)],
+                       env={**os.environ, 'SOURCE_DATE_EPOCH':epoch},check=True)
+        make_file(out/'SHA256SUMS', f'{digest(deb)}  {deb.name}\n')
+        print(json.dumps({**record,'package':digest(deb),'bytes':deb.stat().st_size}),flush=True)
+
+
+if __name__ == '__main__':
+    package(Path(sys.argv[1]).resolve())

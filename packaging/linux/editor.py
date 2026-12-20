@@ -1,0 +1,52 @@
+"""Use the desktop editor and the existing neutral templates for Linux previews."""
+import json
+import re
+
+from rc2 import neutral_assets
+
+
+def source(name, text):
+    if name == 'preflight.js':
+        text = neutral_assets.section(text, '  const q=d.sheet,unit=', "   add('署名和正文涉及不同项目", """  const q=d.sheet;
+  const site=letterTools.projectKey(d.request?.project||d.daily?.project||d.projectName);
+  const issuer=letterTools.projectKey(q?.issuer||d.issuer||d.org);
+  if(site&&issuer&&/(?:客户|物业)服务中心$/.test(issuer)&&!issuer.includes(site)){
+""")
+    result = neutral_assets.source(name, text)
+    if name == 'header.html':
+        result = result.replace('connect-src letterfont:;', "connect-src 'none';")
+        result = result.replace('<title>工作联系函助手</title>', '<title>工作联系函助手 · Linux 测试版</title>')
+    if name == 'word-letter.js':
+        result = result.replace('embed:letterTools.embedDefault', 'embed:false')
+    if name == 'notice-brand.js':
+        # Never write over imported logos. A named built-in is not an uploaded image.
+        result = result.replace('  enable.checked=base.checked;', """  const missing=['left','right'].filter(side=>['north','key'].includes(logos[side]));
+  if(missing.length)tip.textContent='旧稿使用此版本未提供的内置标识（'+missing.map(side=>side==='left'?'左':'右').join('、')+'）。请重新选择本地图片，或明确选择不显示。';
+  enable.checked=base.checked;""")
+    return result
+
+
+def guide():
+    return json.dumps([
+        ['Linux 测试版', '请用非涉密副本试用。草稿和台账保存在当前用户的独立目录。卸载应用不会删除文稿。',
+         '在文书列表选择模板，填写当前单位、标题和正文。右栏显示 A4 预览。导出前请核对落款、页码和附件。'],
+        ['旧稿与图片', '导入 DOCX 后可在原稿模式局部修改并另存。转为表单后文字会重新排版，请保留原文件。',
+         '未预置企业图案。通知等模板可上传本地标识，旧稿如有内置标识，请核对左右位置并重新选择。'],
+        ['离线用字', '随包仅提供开放许可的备用字体。需要原字库时请在字体面板导入有权使用的本地文件。',
+         '精确导出会核对用字和嵌入条件。替代版需在收件端核对分页。'],
+        ['备份与迁移', '卸载、换机或清理配置前，请先另存草稿并核对图片和图注。'],
+        ['版权声明', '应用许可和第三方声明随安装包提供。']
+    ], ensure_ascii=False)
+
+
+def verify(html):
+    # FIELDS is filled per document when writing the footer, not at build time.
+    if "connect-src 'none';" not in html[:768] or set(re.findall(r'%%[A-Z_]+%%', html))-{'%%FIELDS%%'}:
+        raise ValueError('Invalid offline editor or unresolved asset')
+    for token in neutral_assets.FORBIDDEN:
+        if token in html:
+            raise ValueError('Unexpected non-neutral content '+token)
+    if re.search(r'data:image/[^,\s"\']+,[a-zA-Z0-9+/]{30}|<script[^>]+type="image/svg\+xml"', html, re.I):
+        raise ValueError('Unexpected embedded image')
+    if 'SIL OPEN FONT LICENSE' not in html or 'officeFontSong' not in html or 'officeFontFang' not in html:
+        raise ValueError('Missing open font or attribution')

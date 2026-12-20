@@ -62,6 +62,18 @@ jobs:
           test "$(dpkg --print-architecture)" = '${{ matrix.arch }}'
           test "$(uname -m)" = '${{ matrix.cpu }}'
           python3 -B packaging/linux/runtime.py "$RUNNER_TEMP"
+      - name: Build isolated native desktop Debian package
+        run: python3 -B packaging/linux/build.py "$RUNNER_TEMP"
+      - name: Install, run offline, verify Word, reopen after reinstall and uninstall
+        run: bash tests/linux/install.sh
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: linux-preview-${{ matrix.arch }}
+          path: ${{ runner.temp }}/debs/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
   desktop-preview:
     if: inputs.linux_only != true && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/desk2-integration' && !inputs.apple_locally && inputs.tag == '')
     strategy:

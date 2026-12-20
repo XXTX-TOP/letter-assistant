@@ -1,0 +1,88 @@
+'use strict';
+// Keep the renderer as a document editor. It never receives a Node or IPC
+// bridge, a directory listing, credentials, a remote URL or a file:// origin.
+const {app,BrowserWindow,Menu,dialog,protocol,session}=require('electron');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const root='letterapp://editor/index.html';
+const title='工作联系函助手 · Linux 测试版';
+
+app.setName('letter-assistant-preview');
+app.setPath('userData',path.join(app.getPath('appData'),'letter-assistant-preview'));
+app.enableSandbox();
+protocol.registerSchemesAsPrivileged([{scheme:'letterapp',privileges:{standard:true,secure:true}}]);
+
+let main;
+async function open(){
+ const win=main=new BrowserWindow({
+  title,width:1370,height:882,minWidth:740,minHeight:530,show:false,
+  backgroundColor:'#f5f6f8',icon:path.join(__dirname,'icon.png'),
+  webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,
+   devTools:false,webviewTag:false,allowRunningInsecureContent:false,spellcheck:false}
+ });
+ const view=win.webContents;
+ view.setWindowOpenHandler(()=>({action:'deny'}));
+ view.on('will-attach-webview',e=>e.preventDefault());
+ for(const key of ['will-navigate','will-frame-navigate','will-redirect'])view.on(key,e=>e.preventDefault());
+ win.on('closed',()=>{main=null});
+ let finished=false,closing=false;
+ win.on('close',async e=>{
+  if(finished)return;
+  e.preventDefault();
+  if(closing)return;
+  closing=true;
+  try{
+   if(view.getURL()!==root||view.isCrashed()){win.destroy();return}
+   const warning=await view.executeJavaScript("window.letterFinishWrites ? window.letterFinishWrites() : ''");
+   if(warning){
+    await dialog.showMessageBox(win,{type:'warning',message:'请先完成保存',detail:String(warning),buttons:['返回编辑']});
+    return;
+   }
+   finished=true;
+   win.close();
+  }catch{
+   if(!win.isDestroyed())await dialog.showMessageBox(win,{type:'warning',message:'未能确认保存结果，请先另存草稿。',buttons:['返回编辑']});
+  }finally{closing=false}
+ });
+ view.on('will-prevent-unload',()=>{finished=false});
+ win.once('ready-to-show',()=>win.show());
+ await win.loadURL(root);
+}
+
+async function ready(){
+ const local=session.defaultSession;
+ local.protocol.handle('letterapp',async req=>{
+  if(req.method!=='GET'||req.url!==root)return new Response(null,{status:404});
+  return new Response(await fs.readFile(path.join(__dirname,'index.html')),{
+   headers:{'Content-Type':'text/html; charset=UTF-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}
+  });
+ });
+ local.setPermissionRequestHandler((_wc,_permission,reply)=>reply(false));
+ local.setPermissionCheckHandler(()=>false);
+ local.webRequest.onBeforeRequest((d,reply)=>{
+  reply({cancel:d.url!==root&&!d.url.startsWith('blob:letterapp://editor/')&&!d.url.startsWith('data:')});
+ });
+ local.on('will-download',(e,item,wc)=>{
+  if(wc!==main?.webContents||wc.getURL()!==root||!item.getURL().startsWith('blob:letterapp://editor/')){
+   e.preventDefault();return;
+  }
+  // All output locations are chosen by the user. Never silently replace a file.
+  const name=path.basename(item.getFilename()).replace(/[\0-\x1f\x7f]/g,'_');
+  item.setSaveDialogOptions({title:'另存文件',defaultPath:path.join(app.getPath('downloads'),name),showOverwriteConfirmation:true});
+ });
+ Menu.setApplicationMenu(Menu.buildFromTemplate([
+  {label:'文件',submenu:[{label:'关闭',role:'close'}]},
+  {label:'编辑',submenu:[{role:'undo',label:'撤销'},{role:'redo',label:'重做'},{type:'separator'},
+   {role:'cut',label:'剪切'},{role:'copy',label:'复制'},{role:'paste',label:'粘贴'},{role:'selectAll',label:'全选'}]},
+  {label:'显示',submenu:[{role:'resetZoom',label:'实际大小'},{role:'zoomIn',label:'放大'},
+   {role:'zoomOut',label:'缩小'},{role:'togglefullscreen',label:'全屏'}]}
+ ]));
+ await open();
+}
+
+if(!app.requestSingleInstanceLock())app.quit();
+else{
+ app.on('second-instance',()=>{if(main?.isMinimized())main.restore();main?.focus()});
+ app.on('window-all-closed',()=>app.quit());
+ app.whenReady().then(ready).catch(e=>{console.error('本地编辑器启动失败',e.code||e.name);app.exit(1)});
+}
