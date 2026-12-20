@@ -294,12 +294,13 @@ function makeProjectSections({form,visible,input,changedDoc,choose,getDocument,k
    for(const field of el.querySelectorAll('[data-area]')){
     const k=field.dataset.area;
     field.dataset.richPath='job.areas.'+i+'.'+k;field.value=g[k];
-    field.oninput=()=>{
+    previewSync.field(field,()=>{
+     if(g[k]===field.value)return;
      if((k==='total'||k==='closed')&&!/^(?:0|[1-9]\d{0,7})?$/.test(field.value)){
       field.value=g[k];return notify('请使用 0 至 99999999 之间的整数。');
      }
      g[k]=field.value;changedDoc((k==='progress'?'progress':'area')+i);
-    };
+    });
    }
    const remove=el.querySelector('button');
    remove.disabled=job.areas.length===1;

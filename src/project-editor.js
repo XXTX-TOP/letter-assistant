@@ -403,7 +403,11 @@ projectUI=(()=>{
   previewSync.request(renderDoc,target);
   clearTimeout(saveTimer);saveTimer=setTimeout(flush,350);
  }
- previewSync.bind(form,'textarea[data-doc],input[data-doc][type="text"],input[data-doc]:not([type]),#govSigner,#govClass,#govReason');
+ previewSync.bind(form,[
+  'textarea[data-doc]','input[data-doc][type="text"]','input[data-doc]:not([type])',
+  '#columnNames input','textarea[data-request]','input[data-request]','textarea[data-rect]','input[data-rect]',
+  '#jobProject','#govSigner','#govClass','#govReason'
+ ].join(','));
  form.onsubmit=e=>e.preventDefault();
  form.oninput=e=>{
   const el=e.target,name=el.dataset.doc;
@@ -518,7 +522,10 @@ projectUI=(()=>{
    r.forEach((value,j)=>{
     const el=document.createElement('input');
     el.dataset.richPath='rows.'+i+'.'+j;el.value=value;el.maxLength=200;el.setAttribute('aria-label','第 '+(i+1)+' 行 '+titles[j]);
-    el.oninput=()=>{r[j]=el.value;changedDoc('rows')};
+    previewSync.field(el,()=>{
+     if(r[j]===el.value)return;
+     r[j]=el.value;changedDoc('rows');
+    });
     el.onpaste=e=>{
      const data=e.clipboardData?.getData('text/plain')||'';
      if(j||!data.includes('\t'))return;
