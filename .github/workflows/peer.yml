@@ -47,10 +47,11 @@ jobs:
       - name: Offline desktop editor with a slow, synthetic second participant
         if: runner.os == 'Linux'
         run: |
-          python3 -B -m script.delivery.probe case node tests/peer-recovery.cjs
+          python3 -B -m script.delivery.probe case node --test tests/peer-recovery.cjs
+          python3 -B -m script.delivery.probe case node --test tests/peer-media.cjs
           npm install --no-save --ignore-scripts playwright-core@1.55.0
           python3 build.py --macos
-          node tests/peer-ui.cjs
+          python3 -B -m script.delivery.probe case node tests/peer-ui.cjs
       - name: Validate the peer with disposable keys and loopback connections
         working-directory: collab
         env:
