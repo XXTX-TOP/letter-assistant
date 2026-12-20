@@ -126,5 +126,6 @@ const fontSources=(()=>{
   }catch(_){}
  }
  return {register,confirmed,revoke,selected,base,begin,importedSong,songChanged,changed,bound,strip,status,fallback,
+  isBundled:(name,hash)=>bundledName(name)&&pinned[name]===hash,
   get serial(){return serial},get token(){return manual},get current(){return binding(originalFace)}};
 })();

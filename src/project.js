@@ -1,6 +1,7 @@
 // Shared, serializable draft and print model. All dimensions in twips except named font sizes (pt).
 const projectDocs=(()=>{
  const node=typeof module!=='undefined'&&module.exports;
+ const gov=()=>node?require('./government.js'):governmentFormat;
  const marks=node?require('./marks.js'):textMarks;
  const catalog=node?require('./catalog.js'):documentCatalog;
  const fix=node?require('./rectification.js'):rectification;
@@ -22,7 +23,7 @@ const projectDocs=(()=>{
   tableTitle:100,afterTable:10000,confirmation:900,scope:500,period:250,masthead:100
  };
  const mm=n=>Math.round(n*1440/25.4);
- const choices={standard:Object.keys(catalog.standards),layout:Object.keys(catalog.layouts),box:['normal','large','none'],pageStyle:['none','total','dash'],
+ const choices={standard:[...Object.keys(catalog.standards),'government'],layout:Object.keys(catalog.layouts),box:['normal','large','none'],pageStyle:['none','total','dash'],
   family:[fontBody,fontTitle],grid:['tasks','handover','action','approval','custom']};
  const ranges={size:[10.5,18],leading:[14,42],indent:[0,4],top:[16,45],bottom:[16,45],left:[16,42],right:[16,42]};
  const grids={tasks:taskHeaders,handover:['序号','移交内容','数量 / 单位','备注'],action:['序号','事项 / 部位','处理意见','跟进人'],approval:['序号','审批环节','意见','签字与日期']};
@@ -175,7 +176,7 @@ const projectDocs=(()=>{
   }
  }
  function stationery(d,m){
-  if(!noticeBrand(d.kind)||!d.branding||m.header||m.record)return m;
+  if(m.gov||!noticeBrand(d.kind)||!d.branding||m.header||m.record)return m;
   const logos=d.noticeLogos||logoDefaults(),marks=[];
   const height=Math.min(29,m.geo.t/20-19);
   const mid=Math.min(39,m.geo.t/20-height/2-6);
@@ -213,6 +214,10 @@ const projectDocs=(()=>{
  function normalize(input,strict=false){
   check(input&&input.format===format,'无法识别此文书草稿。');
   const base=blank(input.kind),d={...base,...input};
+  if(d.standard==='government'){
+   base.gov=gov().defaults();
+   gov().normalize(d,strict);
+  }
   for(const k of Object.keys(input))check(k==='marks'||k==='typography'||k==='generated'||Object.hasOwnProperty.call(base,k),'未知文书字段 '+k);
   for(const [k,max] of Object.entries(schema)){
    check(typeof d[k]==='string'&&d[k].length<=max,'字段缺失或过长 '+k);
@@ -278,7 +283,7 @@ const projectDocs=(()=>{
    const side=mm(22),top=mm(22),end=mm(19);
    return {geo:{w:11906,h:16838,l:side,r:side,t:top,b:end,header:720,footer:560,width:11906-2*side,safeBottom:end,printTop:top},size:13,line:d.daily.workRates?.length?420:480,family:fontBody,indent:2};
   }
-  const record=d.layout==='minutes',custom=d.standard==='custom',official=d.standard==='official';
+  const record=d.layout==='minutes',custom=d.standard==='custom',official=d.standard==='official'||d.standard==='government';
   const [t,r,b,l]=(custom?[d.top,d.right,d.bottom,d.left]:official?officialMargins:d.rect?[20,20,20,20]:standardMargins).map(mm);
   const header=record?851:720,footer=d.pageStyle==='none'?0:Math.min(720,b-320);
   const geo={w:11906,h:16838,l,r,t,b,header,footer,width:11906-l-r,safeBottom:b};
@@ -307,7 +312,20 @@ const projectDocs=(()=>{
   if(text.length>65||/[，。；！？]$/.test(text))return 0;
   return /^(?:[一二三四五六七八九十百]+[、．]|第.{1,6}[章节部分])/.test(text)?1:/^[（(][一二三四五六七八九十百]+[)）]/.test(text)?2:0;
  }
- function model(d,trace=false){return marks.project(d,stationery(d,buildModel(d)),trace)}
+ function model(d,trace=false){
+  const m=buildModel(d);
+  if(d.standard==='government'&&gov().available(d))gov().apply(d,m);
+  const result=marks.project(d,stationery(d,m),trace);
+  if(m.gov){
+   const ids=new Set(result.faceIDs||[]);
+   for(const item of m.items){
+    const row=marks.faces.fromName(item.font);
+    if(row)ids.add(row.id);
+   }
+   result.faceIDs=Array.from(ids);
+  }
+  return result;
+ }
  function buildModel(d){
   const c=config(d.kind),{geo:g,size,line,family,indent}=style(d);
   const meeting=isMeeting(d),record=d.layout==='minutes',items=[];

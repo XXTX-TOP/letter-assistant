@@ -101,7 +101,7 @@ const fontDocxProof=(()=>{
  async function examine(blob,p){
   const file=blob.name?blob:new File([blob],'draft.docx',{type:blob.type});
   const zip=await wordArchive.open(file),result=declarations(zip.doc,p);
-  const {rows,full}=table(zip),read=fontIdentity.reader(zip);
+  const {rows,full}=table(zip),read=fontIdentity.reader(zip,!blob.name);
   // A changed body can prevent paragraph alignment. A demonstrably wrong
   // font-table binding remains wrong, even when the text cannot be mapped.
   const conflicts=new Map();

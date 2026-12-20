@@ -165,7 +165,16 @@ const wordArchive=(()=>{
    const f=entry(path,limit);
    return unpack(f,f.raw||await get(f.data,f.data+f.packed));
   }
-  return {members,entries,total,read,resource,slice,stats,verifySource,dir,footer,start,original:resident?.buffer};
+  // Read a font member once. A trusted binding can only be reused for
+  // identical compressed bytes AND decoding parameters. CRC alone is not an ID.
+  async function packedFont(path,limit){
+   const f=entry(path,limit);
+   ensure(/^word\/fonts\/[^/]+\.odttf$/i.test(path)&&f.packed<=50000000);
+   const raw=f.raw||await get(f.data,f.data+f.packed);
+   return {length:f.len,identity:[f.method,f.len,f.crc,await letterSfnt.fingerprint(raw)],
+    unpack:()=>unpack(f,raw)};
+  }
+  return {members,entries,total,read,resource,packedFont,slice,stats,verifySource,dir,footer,start,original:resident?.buffer};
  }
  function xmlString(bin){
   if(bin[0]===255&&bin[1]===254||bin[0]===254&&bin[1]===255)
@@ -214,7 +223,7 @@ const wordArchive=(()=>{
   const template=/\.dotx$/i.test(file.name);
   ensure(/\.do[ct]x$/i.test(file.name),'请在 Word 或 WPS 中将 .doc、.wps 或含宏文档另存为普通 .docx 后再导入。');
   ensure(file.size<=120*MB,'Word 文件超过 120 MB，请先压缩图片或拆分。');
-  const {members,entries,total,read,resource,slice,stats,verifySource,dir,footer,start,original}=await index(file,snapshot);
+  const {members,entries,total,read,resource,packedFont,slice,stats,verifySource,dir,footer,start,original}=await index(file,snapshot);
   function xmlText(path,limit){
    return xmlString(read(path,limit));
   }
@@ -337,7 +346,7 @@ const wordArchive=(()=>{
    ensure(blob.size<=120*MB,'生成的文件超过 120 MB，请先压缩图片或拆分。');
    return blob;
   }
-  return {doc,source,write,xml,read,resource,rels,headers,footers,photoType,template,original,stats,paths:[...members.keys()]};
+  return {doc,source,write,xml,read,resource,packedFont,rels,headers,footers,photoType,template,original,stats,paths:[...members.keys()]};
  }
  return {open,inventory,ensure};
 })();

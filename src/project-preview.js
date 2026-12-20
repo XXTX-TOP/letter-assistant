@@ -46,12 +46,22 @@ const projectPreview=(()=>{
  function footer(m,index,total){
   if(m.pageStyle==='none')return '';
   const label=m.pageStyle==='single'?String(index):m.pageStyle==='dash'?'— '+index+' —':'第 '+index+' 页 共 '+total+' 页';
+  if(m.gov){
+   const side=index%2?'right':'left',offset=(side==='right'?m.geo.r:m.geo.l)+m.geo.pageInset;
+   return '<div class="pagenum" data-field="pageStyle" style="bottom:'+m.geo.footer/20+'pt;font-size:14pt;line-height:15pt;text-align:'+side+';'+side+':'+offset/20+'pt">'+label+'</div>';
+  }
   return `<div data-field="pageStyle" class="pagenum" style="bottom:${m.geo.footer/20}pt">${label}</div>`;
  }
  function paragraph(b,s=b.text,offset=b.offset,continued=false,last=true){
   const anchor=' data-block="'+b.previewIndex+'" data-shift="'+((offset||0)-(b.offset||0))+'"';
   const tag=b.field==='body'&&offset!=null?' data-offset="'+offset+'"':'';
-  const adjust=b.underline?';text-decoration:underline':b.tracking?';letter-spacing:'+b.tracking/20+'pt':b.reportSpacing?(originalFace?';letter-spacing:-.025em':";font-feature-settings:'palt'"):'';
+  let adjust=b.underline?';text-decoration:underline':b.tracking?';letter-spacing:'+b.tracking/20+'pt':b.reportSpacing?(originalFace?';letter-spacing:-.025em':";font-feature-settings:'palt'"):'';
+  if(b.gov){
+   const face={'方正小标宋简体':'var(--face-fzSmall,"Letter Song")','黑体':'"黑体",SimHei,"Noto Sans CJK SC",sans-serif',
+    '楷体_GB2312':'var(--face-kai,"Letter Fang")','仿宋_GB2312':'var(--face-fang,"Letter Fang")'}[b.font];
+   adjust+=';font-family:"Times New Roman",'+(face||'"Letter Fang"')+',"Letter Song",serif';
+   if(b.rule)adjust+=';border-bottom-color:#f00';
+  }
   const style=`font-size:${b.size}pt;line-height:${b.line/20}pt;color:#${b.color||'111111'};text-align:${b.align==='both'?'justify':b.align};text-indent:${continued?0:b.indent}em;padding-top:${continued?0:b.before/20}pt;padding-bottom:${last?b.after/20:0}pt;margin-left:${(b.left||0)/20}pt${adjust}`;
   const label=b.strong&&!continued&&/^[^：；。\n]{1,48}[：；]/.exec(s);
   const part=(v,at=0)=>textMarks.html(v,b.marks,esc,(offset||0)-(b.offset||0)+at);
@@ -102,7 +112,7 @@ const projectPreview=(()=>{
  function render(m,target){
   personalFonts.apply(m);
   const desk=$('desk'),oldY=desk.scrollTop,oldX=desk.scrollLeft,g=m.geo,px=layout.units.px(1);
-  const room=(g.h-g.printTop-g.safeBottom)*px-2,measure=$('measure');
+  const room=(g.h-g.printTop-g.safeBottom)*px-(m.gov?0.4:2),measure=$('measure');
   measure.style.width=g.width*px+'px';
   if(measuredWidth!==g.width){resetMetrics();measuredWidth=g.width}
   const pp=[[]],nextHeights=new Map(),issues=[];

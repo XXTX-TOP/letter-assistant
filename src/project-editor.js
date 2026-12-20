@@ -24,6 +24,8 @@ projectUI=(()=>{
   for(const [value,label] of Object.entries(options))input(key).add(new Option(label,value));
  }
  const controls=Array.from(form.querySelectorAll('[data-doc]'));
+ const govOption=new Option(governmentFormat.label,'government');
+ input('standard').add(govOption);
  const brandEditor=makeNoticeBrand({input,changedDoc,kind:()=>kind});
  const noticeEditor=makeNoticeEditor({changedDoc,kind:()=>kind});
  const teamEditor=makeTeamEditor({changedDoc,get,choose,openDraft});
@@ -153,11 +155,17 @@ projectUI=(()=>{
  function get(){
   const d={format:api.format,kind,rows,headers:names.map(el=>el.value)};
   for(const el of controls)d[el.dataset.doc]=el.type==='checkbox'?el.checked:el.type==='number'?el.valueAsNumber:el.value;
+  if(d.standard==='government')d.gov={classification:$('govClass').value,urgency:$('govUrgency').value,
+   signer:$('govSigner').value,reserve:$('govSeal').checked};
   special?.get(d);brandEditor.get(d);
   return formatUI.collect(d,true);
  }
  function write(d){
   formatUI.load(d,true);
+  const gov=d.gov||governmentFormat.defaults();
+  $('govClass').value=gov.classification;$('govUrgency').value=gov.urgency;
+  $('govSigner').value=gov.signer;$('govSeal').checked=gov.reserve;
+  $('govTextNote').textContent='保留已有正文，追加到末尾。另存纯文本不含格式和图片。';
   for(const el of controls){
    if(el.type==='checkbox')el.checked=d[el.dataset.doc];else el.value=d[el.dataset.doc];
   }
@@ -314,6 +322,12 @@ projectUI=(()=>{
   visible('columnNames',d.grid==='custom');
   visible('publicInfo',!meeting&&(c.publicNotice&&kind!==api.meetingNotice.kind||!!d.scope||!!d.period));
   const warnings=[];
+  const government=d.standard==='government';
+  govOption.disabled=!governmentFormat.available(d);
+  visible('govPanel',government);
+  for(const o of input('layout').options)o.disabled=government&&!governmentFormat.supported.includes(o.value);
+  input('pageStyle').closest('label').hidden=government;
+  if(government)warnings.push('A4，版心 156 × 225 mm，正文三号仿宋，按 22 行 × 28 字编排。奇页码靠右、偶页码靠左。请核对多行标题断句和实际用字。');
   if(d.standard==='official')warnings.push('参照 GB/T 9704—2012 的 A4 版心和三号仿宋。标题使用宋体，发文前请核对单位规范。');
   if(c.group==='法律及合同')warnings.push('此处提供排版和写作提纲。签署前请另行审查条款、授权和签署信息。');
   if(['命令（令）','议案'].includes(kind))warnings.push('请核对发文主体、权限与适用范围。');
@@ -336,6 +350,7 @@ projectUI=(()=>{
   $('docDate').disabled=!d.showDate;
   $('dayText').textContent=d.weekday&&d.date?api.cnDate(d.date,true).slice(-3):'';
   special.sync(d);brandEditor.sync();reflectCenter(d);
+  if(government)visible('noticeBrand',false);
  }
  function renderDoc(target){
   if(!active()||document.body.classList.contains('reading'))return;
@@ -361,6 +376,7 @@ projectUI=(()=>{
  form.onsubmit=e=>e.preventDefault();
  form.oninput=e=>{
   const el=e.target,name=el.dataset.doc;
+  if(['govSigner','govClass','govUrgency','govSeal'].includes(el.id)){changedDoc('gov');return}
   if(el===$('meetDate')){$('docDate').value=el.value;sync();changedDoc('date');return}
   if(!name)return;
   if(name==='date')$('meetDate').value=el.value;
@@ -374,6 +390,35 @@ projectUI=(()=>{
  $('follow').onchange=()=>followInput(active()?'docBody':'body');
  $('quickClose').onclick=()=>{input('closing').value=$('quickClose').textContent;changedDoc('closing')};
  $('docSong').onclick=()=>$('songPick').click();
+ $('govNumber').onclick=()=>{
+  const field=input('number'),value=governmentFormat.formatNumber(field.value);
+  $('projectOptions').open=true;
+  if(value!==field.value){field.value=value;changedDoc('number')}
+  field.placeholder='如 示办〔2026〕1号';field.focus();
+ };
+ $('govLoadText').onclick=()=>{
+  const file=$('govFile'),version=stamp,source=kind,charset=$('govCharset').value;
+  file.value='';
+  file.onchange=async()=>{
+   const f=file.files[0];if(!f)return;
+   try{
+    if(f.size>1048576||!/\.txt$/i.test(f.name))throw Error('请选择不超过 1 MB 的 .txt 文件。');
+    const {text,encoding}=governmentFormat.decode(new Uint8Array(await f.arrayBuffer()),charset);
+    if(stamp!==version||kind!==source||input('standard').value!=='government')throw Error('稿件已切换或修改，请重新选择文本。');
+    const area=$('docBody'),content=(area.value&&!area.value.endsWith('\n')?'\n':'')+text;
+    if(area.value.length+content.length>50000)throw Error('追加后超过 5 万字，原文未动。');
+    area.setRangeText(content,area.value.length,area.value.length,'end');
+    area.dispatchEvent(new Event('input',{bubbles:true}));
+    $('govTextNote').textContent='已按 '+encoding.toUpperCase()+' 追加 '+text.length+' 个字符，请核对。';
+   }catch(e){say(e)}
+  };
+  file.click();
+ };
+ $('govSaveText').onclick=()=>{
+  const body=$('docBody').value;
+  if(!body.trim())return notify('请先填写正文。');
+  download(new Blob([new TextEncoder().encode(body)],{type:'text/plain;charset=utf-8'}),'公文正文.txt');
+ };
  function insert(value){
   const area=$('docBody'),at=area.selectionStart,lead=at&&area.value[at-1]!=='\n'?'\n':'';
   if(area.value.length+value.length+lead.length>area.maxLength)return notify('正文超过 5 万字，请拆分后再添加。');

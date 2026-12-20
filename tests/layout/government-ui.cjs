@@ -1,0 +1,55 @@
+'use strict';
+// Chinese official document. Hosted, no GUI, network, user documents or installed private fonts.
+require('../hosted-only.cjs');
+const {chromium}=require('playwright-core'),{pathToFileURL}=require('node:url');
+const assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({channel:'chrome',headless:true});
+ const errors=[];
+ try{
+  const p=await browser.newPage({offline:true,viewport:{width:1420,height:860}});
+  p.on('pageerror',e=>errors.push(e.message));
+  p.on('request',r=>{if(/^https?:/.test(r.url()))errors.push('external request')});
+  p.on('dialog',async d=>{errors.push(d.message());await d.dismiss()});
+  await p.goto(pathToFileURL(process.argv[2]).href);
+  await p.evaluate(async()=>{
+   await songReady;await document.fonts.ready;
+   const d={...projectDocs.blank('公告'),layout:'red',title:'关于开展年度公共设施巡检及各项安全排查工作的公告',
+    issuer:'示例办公室',dept:'',to:'各单位:',number:'示办[2026]1号',date:'2026-08-03',embed:false,
+    body:'一、检查安排\n（一）工作范围\n1.检查记录\n（1）要求\n'+('现场巡检。请核对每一项内容。\n'.repeat(34)).trim()};
+   if(!projectUI.openDraft(d,true))throw Error('synthetic document failed to open');
+  });
+  await p.selectOption('#docStandard','government');
+  await p.waitForSelector('#govPanel');
+  await p.selectOption('#govUrgency','加急');
+  await p.fill('#govSigner','示例甲');
+  await p.check('#govSeal');
+  assert.match(await p.evaluate(()=>{try{projectDocs.prepare(projectUI.get())}catch(e){return e.message}return ''}),/六角括号/);
+  await p.click('#govNumber');
+  const proof=await p.evaluate(async()=>{
+   const m=projectUI.check();if(!m)throw Error($('report').textContent);
+   const footer=Array.from(document.querySelectorAll('#sheets .paper .pagenum'),e=>[getComputedStyle(e).textAlign,e.textContent]);
+   const pkg=await wordArchive.open(new File([await docx(m,'fallback')],'sample.docx'));
+   const state=JSON.parse(JSON.stringify(projectUI.get()));
+   const {m:only}=projectDocs.prepare(state);
+   const body=only.items.find(b=>b.field==='body'&&!b.level);
+   only.items=[{...body,text:'文'.repeat(22*28-2)}];
+   projectPreview.render(only);
+   const pages=document.querySelectorAll('#sheets .paper').length;
+   const pt=document.querySelector('#sheets .docP');
+   const lines=Math.round(pt.offsetHeight/parseFloat(getComputedStyle(pt).lineHeight));
+   return {fields:m.gov.fields,reserve:m.gov.reserve,footer,pages,lines,
+    tags:pkg.source.includes('LA.gov.signer'),even:pkg.paths.includes('word/footer2.xml'),
+    custom:pkg.paths.includes('docProps/custom.xml'),
+    restored:JSON.stringify(projectDocs.prepare(state).m.gov)===JSON.stringify(m.gov)};
+  });
+  assert.equal(proof.fields.number,'示办〔2026〕1号');
+  assert.equal(proof.fields.signer,'示例甲');assert.equal(proof.fields.urgency,'加急');
+  for(const k of ['tags','custom','even','restored','reserve'])assert.ok(proof[k],k);
+  assert.ok(proof.footer.length>=2);
+  proof.footer.forEach((x,i)=>assert.deepEqual(x,[i%2?'left':'right','— '+(i+1)+' —']));
+  assert.deepEqual([proof.pages,proof.lines],[1,22]);
+  assert.deepEqual(errors,[]);
+  console.log('PASS isolated official document controls, DOCX reopen, odd/even footer, 614 CJK characters + 2 indents fit 22 lines in preview');
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

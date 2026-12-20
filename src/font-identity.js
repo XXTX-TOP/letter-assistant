@@ -1,17 +1,32 @@
 // One read-only binding check for both original Word files and new downloads.
 // Never pass a font extracted from a document to the browser's font loader.
 const fontIdentity=(()=>{
- function reader(zip){
+ // Two bundled public fonts only. Store compact coverage, never file bytes,
+ // document text, a user-installed font or the result of a glyph check.
+ const verifiedOpen=new Map();
+ function reader(zip,generated=false){
   // A small per-document budget, independent of how many names point at the
   // same font. Cache parsed bindings for this inspection only.
   const memo=new Map();
   let remaining=64000000;
-  async function load({path,key}){
+  async function load({name,path,key,subset}){
    if(remaining<=0)throw Error('超过核对范围');
-   const bytes=await zip.resource(path,Math.min(remaining,50000000));
+   const limit=Math.min(remaining,50000000);
+   const eligible=generated&&!subset&&['Letter Song','Letter Fang'].includes(name)&&/^word\/fonts\/[^/]+\.odttf$/i.test(path);
+   const packed=eligible?await zip.packedFont(path,limit):null;
+   const binding=packed&&JSON.stringify([path,key,...packed.identity]);
+   const prior=verifiedOpen.get(name);
+   if(packed&&prior?.binding===binding){
+    remaining-=packed.length;
+    return prior;
+   }
+   const bytes=packed?packed.unpack():await zip.resource(path,limit);
    remaining-=bytes.length;
    const raw=/\.odttf$/i.test(path)?letterSfnt.deobfuscate(bytes,key):bytes;
-   const hash=await letterSfnt.fingerprint(raw),meta=letterSfnt.parse(raw);
+   const hash=await letterSfnt.fingerprint(raw);
+   const approved=eligible&&fontSources.isBundled(name,hash);
+   const meta=letterSfnt.parse(raw,approved);
+   if(approved&&meta.match(name))verifiedOpen.set(name,{binding,hash,meta});
    return {hash,meta};
   }
   return async function inspect(entry,text){
