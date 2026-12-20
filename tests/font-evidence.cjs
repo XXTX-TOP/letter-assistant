@@ -26,6 +26,40 @@ function openTemplate(){
  }
  return {files,html:html.replaceAll('仿宋_GB2312','Letter Fang').replaceAll('宋体','Letter Song')};
 }
+// Real bundled members, with the browser's own Blob, ZIP reader and Web Crypto.
+// Corrupt only the second inspection. File size, member name and CRC declaration
+// stay the same, so a metadata-only cache would incorrectly reuse the first face.
+async function exportSnapshot(){
+ restore({...getDraft(),body:'工作中心核对。',typography:{},embed:true});render();
+ const m={...model(),faceIDs:[],subsetFonts:false};
+ const plan=await fontRoles.inspect(m),file=await writeLetter(m,null);
+ let reads=0,bytes=0;
+ const arrayBuffer=Blob.prototype.arrayBuffer;
+ let first;
+ try{
+  Blob.prototype.arrayBuffer=function(){
+   reads++;bytes+=this.size;return arrayBuffer.call(this);
+  };
+  first=await fontDocxProof.examine(file,plan);
+ }finally{Blob.prototype.arrayBuffer=arrayBuffer}
+ const raw=new Uint8Array(await file.arrayBuffer());
+ const expected=await filing.digest(file);
+ const view=new DataView(raw.buffer);
+ let member;
+ for(let at=0;view.getUint32(at,true)===0x04034b50;){
+  const size=view.getUint32(at+18,true),len=view.getUint16(at+26,true);
+  const name=new TextDecoder().decode(raw.subarray(at+30,at+30+len));
+  const data=at+30+len+view.getUint16(at+28,true);
+  if(name==='word/fonts/font1.odttf'){member=data;break}
+  at=data+size;
+ }
+ if(!member)throw Error('missing test member');
+ raw[member]|=6; // invalid raw DEFLATE block type
+ const damaged=await fontDocxProof.examine(new Blob([raw]),plan);
+ return {reads,bytes,size:file.size,hashMatch:first.packageHash===expected,
+  states:[first.out.body.state,first.out.title.state],after:damaged.out.body.state,
+  changed:!!damaged.packageHash&&damaged.packageHash!==expected,exact:damaged.exact};
+}
 async function positive(page,fixture,downloads){
  await page.goto(url);
  await page.evaluate(async()=>{
@@ -220,6 +254,11 @@ async function positive(page,fixture,downloads){
   },{key,bytes:data.toString('base64')});
   assert.deepEqual(after.saved,[1,2,3]);assert.equal(after.draft,before.text);assert.equal(after.mode,'strict');
   assert.deepEqual(after.embedded,[]);assert(after.hasText&&after.hasSong&&after.declarations>0);
+  const proof=await page.evaluate(exportSnapshot);
+  assert.equal(proof.reads,1);assert.equal(proof.bytes,proof.size);assert(proof.hashMatch);
+  assert.deepEqual(proof.states,['matched','matched']);
+  assert.equal(proof.after,'unknown');assert(proof.changed&&!proof.exact);
+  console.log('Generated DOCX inspection',proof);
   assert.equal(downloads.length,1);assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
   console.log(JSON.stringify({html:hash(source),engine:browser.version(),cache:before.read,availability:before.availability,banner:before.banner,
    preview:preview.bar,titleFace:face,blocked:blocked.badge,fallback:fallback.badge,downloaded:downloads.length,
