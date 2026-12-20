@@ -2,7 +2,6 @@
 // comes from the template. User values, including imported firm names, use .value.
 function makeDailyFields({input,changedDoc,choose,getDocument}){
  const api=dailyReport,root=$('dailyFields');
- const composing=new WeakSet();
  let q=null;
  const button=(id,s,cls='link')=>`<button id="${id}" class="${cls}" type="button">${s}</button>`;
  const outputs=[...api.balances,...api.ratios];
@@ -19,7 +18,7 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
   if(data.salesAuto){
    for(const k of ['total','closed']){
     const el=root.querySelector('.overview [data-daily="'+k+'"]');
-    if(!composing.has(el)&&el.value!==data[k])el.value=data[k];
+    if(!previewSync.composing(el)&&el.value!==data[k])el.value=data[k];
    }
   }
  }
@@ -60,9 +59,7 @@ function makeDailyFields({input,changedDoc,choose,getDocument}){
     if(obj===q&&outputs.some(([,a,b])=>k===a||k===b))showResults(api.calculate(q));
     changedDoc(field);
    };
-   el.oncompositionstart=()=>composing.add(el);
-   el.oninput=el.onchange=e=>{if(!e.isComposing&&!composing.has(el))commit()};
-   el.oncompositionend=()=>{composing.delete(el);commit()};
+   previewSync.field(el,commit);
    el.onfocus=()=>followInput(field);
   }
  }

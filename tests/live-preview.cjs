@@ -57,4 +57,22 @@ assert.equal(values.at(-1),'粘贴修正','ignore a cancelled callback even if d
 frame();clock(90);assert.equal(values.at(-1),'新稿');
 assert.deepEqual([...frames],[]);
 assert.equal(delays.size,1,'only the ordinary draft timer should be left');
+// EventTarget deliberately does not recognize oncompositionstart/end properties.
+// Mirror a browser where the last committed characters arrive only on compositionend.
+const sync=vm.runInNewContext('previewSync',sandbox);
+const structured=Object.assign(new EventTarget(),{value:'',isConnected:true}),committed=[];
+sync.field(structured,()=>assert.fail('obsolete binding'));
+sync.field(structured,()=>committed.push(structured.value));
+const fire=type=>structured.dispatchEvent(new Event(type));
+fire('compositionstart');structured.value='he';structured.oninput(new Event('input'));
+assert.equal(sync.composing(structured),true);
+assert.deepEqual(committed,[]);
+structured.value='合成园区';fire('compositionend');
+assert.deepEqual(committed,['合成园区']);
+fire('compositionstart');sync.reset();structured.value='换稿';fire('compositionend');
+assert.deepEqual(committed,['合成园区']);
+structured.value='拼';structured.oninput({isComposing:true});fire('compositionend');
+assert.deepEqual(committed,['合成园区','拼']);
+fire('compositionstart');structured.isConnected=false;fire('compositionend');
+assert.deepEqual(committed,['合成园区','拼']);
 console.log('PASS latest value, Chinese commit, stalled frames, coalesced writes, document replacement');
