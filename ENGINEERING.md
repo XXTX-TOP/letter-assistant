@@ -70,6 +70,8 @@
 
 ## 验收顺序
 
+发布校验统一使用 [GitHub Actions 正式版校验流程](docs/stable-release.md)。本机只执行必要的私钥签名，来源核验、签名验证、长测结果判定和发布后回下载都由托管任务完成。
+
 1. **先锁定待验提交。** 记录仓库、提交、基线、平台架构、生成包校验值和受影响功能。确认没有把个人文书或字库带入仓库。
 2. **规则与原稿。** 托管运行 [regression.yml](.github/workflows/regression.yml)。模板规则、样式、原稿保留、转换、离线预览、版式检查都要核对。检查实际 Word / PDF 内容与实际恢复的草稿。
 3. **桌面与产物。** 用 [platforms.yml](.github/workflows/platforms.yml)、[win-native.yml](.github/workflows/win-native.yml)、[windows.yml](.github/workflows/windows.yml)、[cloud.yml](.github/workflows/cloud.yml) 按用途分别验源码、安装包和发行文件。按每个工作流的触发分支、输入和标签执行。涉及旧系统的承诺需要对应系统结果。
