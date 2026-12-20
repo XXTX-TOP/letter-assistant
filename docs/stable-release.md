@@ -23,6 +23,8 @@ gh workflow run cloud.yml -R XXTX-TOP/letter-assistant --ref "$VERIFIER_REF" \
   -f seal="$SUMS_SHA256" -f runs="$PINNED_RUNS"
 ```
 
+如果大文件尚在上传，可先把上面的 phase=intake 改为 phase=origins，提前校验原始构建来源和目标草稿。收到所有文件后以 phase=intake 和 previous=来源运行编号接续，不要再传其他参数。origins 阶段没有校验草稿附件，不能用于发布。
+
 本阶段检查托管任务身份、来源档案、草稿附件、更新签名和旧渠道。成功只代表签发件已核。保存操作返回的运行编号。任何提交或草稿内容、附件编号、说明、签名、重跑次数变动都需要重新核验。
 
 ### 2. 发布前核验 ready

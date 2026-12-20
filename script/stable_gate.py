@@ -251,11 +251,15 @@ def unchanged_content(release):
     return snapshot(dict(release, draft=True))
 
 
-def release_identity(r, plan, live):
+def identity(r, plan, live):
     tag = "v" + plan["version"]
     require(r["id"] == plan["id"] and r["tag_name"] == tag and not r["prerelease"]
             and r["draft"] == (not live) and r["target_commitish"] == plan["inventory"]["sha"],
             "wrong release ID, channel, version or commit")
+
+
+def release_identity(r, plan, live):
+    identity(r, plan, live)
     require(unchanged_content(r) == plan.setdefault("binding", unchanged_content(r)),
             "draft changed, repeat intake")
     table = [a for a in r["assets"] if a["name"] == SUMS]
@@ -364,25 +368,28 @@ def execute(env):
     phase = env["PHASE"]
     require(env.get("GITHUB_REPOSITORY") == REPO and env.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
             and env.get("RUNNER_ENVIRONMENT") == "github-hosted", "GitHub-hosted dispatch only")
-    require(phase in ("intake", "ready", "public"), "unknown phase")
-    if phase == "intake":
+    require(phase in ("origins", "intake", "ready", "public"), "unknown phase")
+    if phase in ("origins", "intake") and not env.get("PREVIOUS"):
         plan = dict(id=number(env["RELEASE_ID"]), inventory=load(env["INVENTORY"]),
                     seal=env["SEAL"], runs=run_list(env["RUNS"]), verifier=env["GITHUB_SHA"])
         validate_input(plan["inventory"], plan["seal"])
         suite(plan)
         inspect_source(plan)
+        origins(plan)
     else:
         require(not any(env.get(k) for k in ("INVENTORY", "RUNS", "SEAL", "RELEASE_ID")),
                 "cannot override a sealed receipt")
         previous = number(env["PREVIOUS"])
-        plan = proof(previous, "intake" if phase == "ready" else "ready")
+        plan = proof(previous, {"intake": "origins", "ready": "intake", "public": "ready"}[phase])
         plan["previous"] = previous
         summary(f"## v{plan['version']} · `{plan['inventory']['sha']}` · 上一回执 {previous}")
     live = phase == "public"
     release = api(f"releases/{plan['id']}")
-    release_identity(release, plan, live)
+    if phase == "origins":
+        identity(release, plan, False)
+    else:
+        release_identity(release, plan, live)
     if phase == "intake":
-        origins(plan)
         verify_files(plan, release, False)
     elif phase == "ready":
         suite(plan, soak=True)
@@ -390,14 +397,16 @@ def execute(env):
             if key != "soak":
                 check_run(api(f"actions/runs/{rid}"), key, plan["inventory"]["sha"], rid, attempt)
         require(ref("heads/" + quote(plan["branch"], safe="/")) == plan["inventory"]["sha"], "branch moved")
-    else:
+    elif live:
         post_jobs(plan)
         verify_files(plan, release, True)
     channels(plan, live)
-    release_identity(api(f"releases/{plan['id']}"), plan, live)
+    if phase != "origins":
+        release_identity(api(f"releases/{plan['id']}"), plan, live)
     plan.update(phase=phase, run=number(env["GITHUB_RUN_ID"]), attempt=number(env["GITHUB_RUN_ATTEMPT"]))
     Path("stable-evidence.json").write_text(json.dumps(plan, sort_keys=True, indent=2) + "\n")
-    summary({"intake": "仅完成签发件核验。待长测及发布前复核，禁止据此发布。",
+    summary({"origins": "只核构建来源和目标草稿，未校验草稿文件，不可发布。",
+             "intake": "仅完成签发件核验。待长测及发布前复核，禁止据此发布。",
              "ready": "发布前技术校验通过。仅发布负责人可按已批准的同版同件执行，变更须重验。",
              "public": "公开发布回检完成。"}[phase])
 

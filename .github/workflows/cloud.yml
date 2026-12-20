@@ -7,7 +7,7 @@ on:
       phase:
         description: 'archive preserves the existing offline check. The other modes only inspect a release.'
         type: choice
-        options: [archive, intake, ready, public, selftest]
+        options: [archive, origins, intake, ready, public, selftest]
         default: archive
       release_id:
         description: 'Numeric GitHub draft ID (intake)'
@@ -22,7 +22,7 @@ on:
         description: 'Run ID/attempt for regression,platforms,windows,win-native,peer,soak in order (intake)'
         type: string
       previous:
-        description: 'Successful intake or ready workflow run ID (ready or public)'
+        description: 'Prior origins (optional), intake or ready run ID'
         type: string
 permissions:
   contents: read
