@@ -126,6 +126,20 @@ function receiveLetterEdit(d){
  for(const el of document.querySelectorAll('[name=level]'))el.checked=el.value===(d.level||'普通');
  syncLetterCenter();changed();
 }
+// Bulk restore only. In the macOS WebKit host, assigning a long multiline
+// value to a rendered textarea can make every subsequent native insertion
+// expensive. Populate the same control off-tree and return it synchronously.
+// Never detach a focused field, touch live input, or create another editor.
+function restoreBodyValue(field,value){
+ if(!window.webkit?.messageHandlers?.letterDesktop||typeof value!=='string'||value.length<4096||
+    !value.includes('\n')||!field.isConnected||field===document.activeElement){
+  field.value=value;return;
+ }
+ const parent=field.parentNode,next=field.nextSibling;
+ field.remove();
+ try{field.value=value}
+ finally{parent.insertBefore(field,next)}
+}
 function restore(d){
  filing.reset();
  workspace.resetPaste();
@@ -133,7 +147,10 @@ function restore(d){
  $('report').hidden=true;
  savedRevision=-1;letterWrite=null;resetMetrics();
  const def=defaults();
- for(const k of ids)$(k).value=d[k]??def[k];
+ for(const k of ids){
+  const value=d[k]??def[k];
+  if(k==='body')restoreBodyValue($(k),value);else $(k).value=value;
+ }
  syncLetterCenter();
  $('sync').checked=d.sync!==false;$('embed').checked=d.embed!==false;
  for(const el of document.querySelectorAll('[name=level]'))el.checked=el.value===(d.level||'普通');

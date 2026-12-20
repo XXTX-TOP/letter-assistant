@@ -159,7 +159,10 @@ projectUI=(()=>{
  function write(d){
   formatUI.load(d,true);
   for(const el of controls){
-   if(el.type==='checkbox')el.checked=d[el.dataset.doc];else el.value=d[el.dataset.doc];
+   const value=d[el.dataset.doc];
+   if(el.type==='checkbox')el.checked=value;
+   else if(el.id==='docBody')restoreBodyValue(el,value);
+   else el.value=value;
   }
   $('meetDate').value=d.date;
   d.headers.forEach((v,i)=>names[i].value=v);

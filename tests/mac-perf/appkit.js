@@ -74,9 +74,11 @@ async function attribute(el,n){
  return metrics;
 }
 async function sample(n,control){
+ const originalParent=input.parentNode,originalNext=input.nextSibling;
  const text=Array.from({length:n},(_,i)=>'第'+(i+1)+'项现场复检记录。').join('\n');
  restore({subject:'合成核对',to:'虚构单位',body:text,closing:'特此函告。'});
  clearTimeout(storeTimer);
+ ensure(input===$('body')&&input.parentNode===originalParent&&input.nextSibling===originalNext&&input.value===text,'restore identity');
  await tick();
  const el=control?input.cloneNode(false):input;
  if(control){
