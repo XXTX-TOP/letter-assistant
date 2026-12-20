@@ -13,16 +13,28 @@ const stats=a=>{
 const out={isolate:{}};
 await songReady;await document.fonts.ready;
 const standard=previewSync.request;
-async function scenario(name,{mute=false,still=false,css='',container='',clone=false,after=false,wrap=false,spell=true,form=true,fixed=false}={}){
+async function scenario(name,{mute=false,still=false,css='',container='',clone=false,after=false,wrap=false,spell=true,form=true,fixed=false,
+                              detach=false,swap=false,bare=false,noLabel=false,inline=false,afterMount=false,skipFocus=false,limit=true}={}){
  restore({subject:'合成输入',to:'虚构单位',body:base});
  clearTimeout(storeTimer);
- const el=clone?field.cloneNode(false):field;
+ const el=clone?field.cloneNode(false):field,label=document.querySelector('label[for=body]');
+ const width=field.offsetWidth,height=field.offsetHeight,dim='width:'+width+'px;height:'+height+'px;font-size:15px;line-height:1.9';
  const oldCSS=el.style.cssText,oldEditor=editor.style.cssText,oldCheck=el.getAttribute('spellcheck');
+ if(noLabel)label.removeAttribute('for');
  if(clone){
-  el.removeAttribute('id');el.value=base;
-  el.style.cssText='width:'+field.offsetWidth+'px;height:'+field.offsetHeight+'px;font-size:15px;line-height:1.9';
-  if(after)field.after(el);else document.body.append(el);
+  if(!swap)el.removeAttribute('id');
+  if(!afterMount)el.value=base;
+  if(inline||!swap)el.style.cssText=dim;
+  if(swap)field.replaceWith(el);
+  else if(after)field.after(el);else document.body.append(el);
+  if(afterMount)el.value=base;
+ }else if(detach){
+  const parent=field.parentNode,next=field.nextSibling;
+  field.remove();field.value='';field.value=base;parent.insertBefore(field,next);
  }
+ if(bare)el.removeAttribute('id');
+ if(inline||bare)el.style.cssText=dim;
+ if(!limit)el.removeAttribute('maxlength');
  if(fixed)el.style.cssText+=';position:fixed;top:40px;left:20px;z-index:900;width:'+field.offsetWidth+'px;height:'+field.offsetHeight+'px;';
  if(css)el.style.cssText+=';'+css;
  if(container)editor.style.cssText+=';'+container;
@@ -32,6 +44,8 @@ async function scenario(name,{mute=false,still=false,css='',container='',clone=f
  if(still)previewSync.request=()=>{};
  const before=e=>{if(mute&&e.target===el)e.stopImmediatePropagation()};
  window.addEventListener('beforeinput',before,true);
+ const focus=e=>{if(e.target===el)e.stopImmediatePropagation()};
+ if(skipFocus)for(const key of ['focus','focusin','select','selectionchange','keyup'])window.addEventListener(key,focus,true);
  el.focus({preventScroll:true});el.setSelectionRange(base.length,base.length);
  await tick();await tick();
  const a=[],b=[],c=[],d=[];
@@ -68,20 +82,24 @@ async function scenario(name,{mute=false,still=false,css='',container='',clone=f
  if(!spell){if(oldCheck===null)el.removeAttribute('spellcheck');else el.setAttribute('spellcheck',oldCheck)}
  if(!form)el.removeAttribute('form');
  if(wrap)el.removeAttribute('wrap');
- if(clone)el.remove();
+ if(skipFocus)for(const key of ['focus','focusin','select','selectionchange','keyup'])window.removeEventListener(key,focus,true);
+ if(bare)el.id='body';
+ if(!limit)el.maxLength=50000;
+ if(noLabel)label.htmlFor='body';
+ if(swap)el.replaceWith(field);else if(clone)el.remove();
 }
-await scenario('start');
-await scenario('noRender',{still:true});
-await scenario('fieldOnly',{mute:true});
-await scenario('fieldFixed',{mute:true,fixed:true});
-await scenario('sameClone',{clone:true,after:true,mute:true});
-await scenario('fixedClone',{clone:true,fixed:true,mute:true});
-await scenario('fixed',{fixed:true});
-await scenario('noContainer',{container:'container-type:normal'});
-await scenario('noSpell',{spell:false});
-await scenario('noForm',{form:false});
-await scenario('noWrap',{wrap:true});
-await scenario('noResize',{css:'resize:none'});
-await scenario('isolateField',{css:'contain:strict'});
-await scenario('finish');
+await scenario('start',{mute:true});
+await scenario('newInside',{clone:true,after:true,mute:true});
+await scenario('newMounted',{clone:true,after:true,mute:true,afterMount:true});
+await scenario('newID',{clone:true,swap:true,mute:true});
+await scenario('newIDMounted',{clone:true,swap:true,mute:true,afterMount:true});
+await scenario('newIDLive',{clone:true,swap:true});
+await scenario('newIDInline',{clone:true,swap:true,mute:true,inline:true});
+await scenario('bare',{mute:true,bare:true});
+await scenario('explicitSize',{mute:true,inline:true});
+await scenario('noLabel',{mute:true,noLabel:true});
+await scenario('skipFocus',{mute:true,skipFocus:true});
+await scenario('noLimit',{mute:true,limit:false});
+await scenario('unmounted',{mute:true,detach:true});
+await scenario('finish',{mute:true});
 return JSON.stringify(out);
