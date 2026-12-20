@@ -3,6 +3,11 @@ on:
   push:
     branches: ['codex/desktop-reconcile-169',codex/letter-zip-bench]
   workflow_dispatch:
+    inputs:
+      apple_scalars:
+        description: '追加 Apple Silicon 的 UTF-16 跨语言内核实验'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -41,3 +46,29 @@ jobs:
           name: document-engine-timings
           path: ${{ runner.temp }}/metrics.json
           retention-days: 14
+
+  apple-scalars:
+    if: github.event_name == 'workflow_dispatch' && inputs.apple_scalars
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare nine isolated implementations on the same ARM64 processor
+        run: |
+          set -euo pipefail
+          rustup target add wasm32-unknown-unknown
+          mkdir -p "$RUNNER_TEMP/scalars"
+          swiftc --version
+          clang++ --version
+          rustc --version
+          node --version
+          sysctl -n machdep.cpu.brand_string
+          python3 tests/engine/scalars/run.py "$RUNNER_TEMP/scalars" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scalar-kernel-metrics
+          path: ${{ runner.temp }}/scalars/kernel.json
+          if-no-files-found: error
+          retention-days: 7

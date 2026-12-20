@@ -142,7 +142,7 @@ const {execFileSync}=require('node:child_process');
    input.setSelectionRange(1,1);
    edit(1,1,'新');compare('changed length with pictures');
    check(sheets.querySelectorAll('.picblock').length===4,'duplicated photo suffix');
-   restore({body:'现场复检。\n特此函告。',closing:'特此函告。'});
+   restore({subject:'结语回归',body:'现场复检。\n特此函告。',closing:'特此函告。'});
    edit(input.value.length-1,input.value.length,'！');
    check(sheets.querySelector('[data-source="closing"]'),'missing restored closing');
    compare('restore closing');
