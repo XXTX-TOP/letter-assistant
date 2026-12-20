@@ -193,7 +193,7 @@ const fontProof=(()=>{
     if(method==='fallback'&&result.embedded)stop('替代版已停止','文件仍包含嵌入字库，本次未下载。');
     if(exact&&!result.exact)stop('精确导出已停止','声明、实际嵌字或用字核对未通过。本次没有下载。');
    }
-   const hash=await digest(file).catch(()=>undefined);
+   const hash=result?.packageHash||await digest(file).catch(()=>undefined);
    fresh(live);
    latest=hash;
    if(empty)message('空白模板 · 字体待核',chosen.embed?'空白模板请在 Word 中复核用字。':'空白模板未嵌字，请在 Word 中核对。','warn');

@@ -100,7 +100,13 @@ const fontDocxProof=(()=>{
  }
  async function examine(blob,p){
   const file=blob.name?blob:new File([blob],'draft.docx',{type:blob.type});
-  const zip=await wordArchive.open(file),result=declarations(zip.doc,p);
+  const generated=!blob.name&&!!globalThis.crypto?.subtle;
+  const zip=await wordArchive.open(file,{exportProof:generated});
+  // Work on this package only. Each compressed member is still individually
+  // hashed before reusing an approved binding. Never retain the ZIP buffer.
+  const digest=generated&&zip.original&&zip.original.byteLength<=16*1024*1024
+   ?letterSfnt.fingerprint(zip.original).catch(()=>undefined):undefined;
+  const result=declarations(zip.doc,p);
   const {rows,full}=table(zip),read=fontIdentity.reader(zip,!blob.name);
   // A changed body can prevent paragraph alignment. A demonstrably wrong
   // font-table binding remains wrong, even when the text cannot be mapped.
@@ -136,6 +142,7 @@ const fontDocxProof=(()=>{
    r.exact=!backup;
    r.note=backup?'已嵌备用 '+entry.name+' · 与预览同字库':'常规字面匹配 · '+entry.name+' · 与预览同字库';
   }
+  if(digest)result.packageHash=await digest;
   result.embedded=Array.from(rows.values()).some(row=>!!row.path);
   result.mismatch=conflicts.size>0||Object.values(result.out).some(r=>r.state==='mismatch');
   result.exact=!result.mismatch&&p.ready&&Object.values(result.out).every(r=>r.exact);
