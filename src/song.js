@@ -48,7 +48,11 @@ const wordFaceKeys=['1E66E4F02C5743A5BFEC6071388A3391','AC0D6E3042BC4016BCBA3940
 function fontResource(i,raw=false,prime=false){
  const asset=$(i?'officeFontSong':'officeFontFang');
  if(asset){
-  if(raw&&asset.dataset.payload==='FDF1')return fontSources.decodeMember(i,from64(asset.textContent),prime);
+  if(raw&&asset.dataset.payload==='FDF1'){
+   const early=prime&&typeof fontPrimer!=='undefined'?fontPrimer.take(asset):null;
+   if(early?.raw)globalThis.performance?.mark?.('la-bundled-'+i+'-primed');
+   return fontSources.decodeMember(i,early?.data??from64(asset.textContent),prime,early?.raw);
+  }
   return asset.textContent;
  }
  // Native builds keep the original local protocol and obfuscated Word resource.

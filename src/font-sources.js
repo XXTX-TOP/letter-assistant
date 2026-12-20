@@ -117,14 +117,14 @@ const fontSources=(()=>{
  }
  // The shipped compressed member and the preview must derive from the same
  // bytes. Bind them once on load, never on the basis of ZIP CRC or name alone.
- function decodeMember(i,container,prime=false){
+ function decodeMember(i,container,prime=false,primed){
   const name=i?'Letter Song':'Letter Fang';
   const header=new DataView(container.buffer,container.byteOffset,32);
   const count=header.getUint32(4,true),crc=header.getUint32(8,true),packed=container.subarray(32);
   const key=wordFaceKeys[i].match(/../g).reverse().map(h=>parseInt(h,16));
   if(header.getUint32(0)!==0x46444631||!count||count>20000000||key.some((b,j)=>b!==container[16+j])||
     (~documentCRC(packed)>>>0)!==header.getUint32(12,true))throw Error('随包字体数据不完整。');
-  const bytes=LetterInflate.inflateSync(packed,{out:new Uint8Array(count+1)});
+  const bytes=primed??LetterInflate.inflateSync(packed,{out:new Uint8Array(count+1)});
   if(bytes.length!==count||(~documentCRC(bytes)>>>0)!==crc)throw Error('随包字体解压校验失败。');
   for(let k=0;k<32;k++)bytes[k]^=key[k%16];
   if(prime&&!bundled.has(name)&&globalThis.crypto?.subtle){

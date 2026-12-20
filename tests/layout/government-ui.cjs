@@ -25,6 +25,10 @@ const assert=require('node:assert/strict');
    let rejected=false;
    try{fontSources.decodeMember(0,member)}catch{rejected=true}
    if(!rejected)throw Error('damaged compressed font');
+   const clean=from64(fontResource(0)),wrong=new Uint8Array(header.getUint32(4,true));
+   let badPreview=false;
+   try{fontSources.decodeMember(0,clean,false,wrong)}catch{badPreview=true}
+   if(!badPreview)throw Error('unchecked early font bytes');
    const d={...projectDocs.blank('公告'),layout:'red',title:'关于开展年度公共设施巡检及各项安全排查工作的公告',
     issuer:'示例办公室',dept:'',to:'各单位:',number:'示办[2026]1号',date:'2026-08-03',embed:false,
     body:'一、检查安排\n（一）工作范围\n1.检查记录\n（1）要求\n'+('现场巡检。请核对每一项内容。\n'.repeat(34)).trim()};

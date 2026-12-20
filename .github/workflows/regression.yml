@@ -124,6 +124,7 @@ jobs:
       - name: Verify missing, untrusted and embeddable fonts and reopen exported DOCX
         run: |
           set -euo pipefail
+          python3 -B -m script.delivery.probe case node tests/font-primer.cjs
           python3 -B -m script.delivery.probe case node tests/font-sfnt.cjs
           export HEADLESS_EXECUTABLE="$LA_HEADLESS_SHELL"
           python3 -B -m script.delivery.probe case node tests/font-evidence.cjs

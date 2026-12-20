@@ -77,8 +77,13 @@ if not native:
     prefix, sheet = html.split(opening)
     rules, suffix = sheet.split('</style>', 1)
     assert rules.count('@font-face') == 2 and all('%%'+key+'%%' in rules for key in ('FANG','SONG'))
-    blobs = ('<script type="text/plain" data-payload="FDF1" id="officeFontFang">%%FANG%%</script>'
-             '<script type="text/plain" data-payload="FDF1" id="officeFontSong">%%SONG%%</script>')
+    primer = (src/'font-primer.js').read_text(encoding='utf-8')
+    assert '</script' not in primer.lower()
+    blobs = '<script>'+primer+'</script>'
+    for face in ('Fang', 'Song'):
+        part_key = face.upper()
+        blobs += f'<script type="text/plain" data-payload="FDF1" id="officeFont{face}">%%{part_key}%%</script>'
+        blobs += f'<script>fontPrimer.start(document.currentScript.previousElementSibling,"%%{part_key}_SHA%%");</script>'
     html = prefix + blobs + suffix
 for name,path in [('LIFTPAPER',src/'assets/lift-paper.png'),('CTANNUAL',src/'assets/contract-service.jpg'),('CTJOB',src/'assets/contract-job.jpg'),('CTWATER',src/'assets/contract-watermark.jpg'),
                   ('REQUESTMARK',src/'assets/request-brand.jpg'),('RECORDMARK',src/'assets/record-brand.png'),('RECORDKEY',src/'assets/record-key.png'),('LOGO',src/'logo.jpg'),('BRAND',root/'packaging/brand.png'),('SONG',root/'fonts/Song.ttf'),('FANG',root/'fonts/LetterFang.ttf')]:
@@ -93,6 +98,7 @@ for name,path in [('LIFTPAPER',src/'assets/lift-paper.png'),('CTANNUAL',src/'ass
         key=font_keys[path.name]
         member=font_payload.encode(path.name,key)
         font_payload.verify_bytes(member,path.name,key)
+        html=html.replace('%%'+name+'_SHA%%',sha256(member).hexdigest())
         html=html.replace(token,b64encode(member).decode('ascii'))
     else:
         html=html.replace(token,b64encode(path.read_bytes()).decode('ascii'))
