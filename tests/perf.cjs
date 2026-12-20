@@ -20,7 +20,7 @@ const assert=require('node:assert/strict');
  const cdp=await page.context().newCDPSession(page);
  const heap=async()=>{await cdp.send('HeapProfiler.collectGarbage');return (await cdp.send('Runtime.getHeapUsage')).usedSize};
  result.idleJsBytes=await heap();
- const metrics=await page.evaluate(async baseline=>{
+ const metrics=await page.evaluate(async()=>{
   const frame=()=>new Promise(requestAnimationFrame);
   const stats=a=>{const sorted=a.slice().sort((x,y)=>x-y),p=n=>+sorted[Math.ceil(sorted.length*n)-1].toFixed(2);return {p50:p(.5),p95:p(.95),max:p(1)}};
   const out={};
@@ -80,7 +80,7 @@ const assert=require('node:assert/strict');
   }
   out.saveMs=stats(saves);out.openMs=stats(opens);out.modeMs=stats(modes);
   const cached=[];
-  const n=baseline?3:100;
+  const n=100;
   const batch=performance.now();
   for(let i=0;i<n;i++){
    $('seq').value=String(i+1);
@@ -93,7 +93,7 @@ const assert=require('node:assert/strict');
   for(let i=0;i<1000;i++){restore({subject:'测试',body:content(15)});restore({})}
   out.cycles={ms:Math.round(performance.now()-start),pages:document.querySelectorAll('.paper').length,dom:document.querySelectorAll('*').length};
   return out;
- },!!process.env.LETTER_BASELINE);
+ });
  result.endJsBytes=await heap();
  result.pageEdit=await page.evaluate(require('./page-edit.cjs'));
  Object.assign(result,metrics);assert.equal(result.cycles.pages,1);

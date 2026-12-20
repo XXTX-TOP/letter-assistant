@@ -11,6 +11,8 @@ def measurements(folder):
 
 old, new = map(measurements, sys.argv[1:3])
 assert old[0]['version']==new[0]['version']
+if len(old)!=len(new) or any(x['batch']['count']!=100 for x in old+new):
+    raise ValueError('两版须使用相同轮数，每轮各生成 100 份内存文档')
 print('### 离线基准 · Chromium '+new[0]['version'])
 print('| 指标 | 稳定版 | 本次 | 变化 | 结论 |')
 print('|--|--:|--:|--:|--|')
@@ -32,7 +34,8 @@ compare('离线编辑器 bytes',*(Path(path).stat().st_size for path in sys.argv
 print()
 for k in ['one','three','ten','hundred','photos','singleParagraph']:
     print('-',k,'同步排版 P95',median(x[k]['syncRenderMs']['p95'] for x in new),'ms')
-print('- 连续 100 份内存 Word',median(x['batch']['ms'] for x in new),'ms')
+previous,current=(median(x['batch']['ms'] for x in samples) for samples in (old,new))
+print(f'- 连续 100 份内存 Word，稳定版 {previous:g} ms，本次 {current:g} ms')
 print('- 1000 次草稿开关',median(x['cycles']['ms'] for x in new),'ms')
 for label, key in [('100 页第 80 页输入事件 P95', 'dispatched'), ('第 80 页同步排版 P95', 'render'),
                    ('第 80 页输入到预览回调 P95', 'eventToPreview')]:

@@ -235,7 +235,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          stable=$(git tag --merged HEAD^ --list 'v[0-9]*' --sort=-version:refname | sed -n '1p')
+          stable=$(git tag --merged HEAD^ --list 'v[0-9]*' --sort=-version:refname | sed -nE '/^v[0-9]+\.[0-9]+\.[0-9]+$/p' | sed -n '1p')
           test -n "$stable"
           echo "对照版本 $stable" >> "$GITHUB_STEP_SUMMARY"
           mkdir -p previous metrics/old metrics/new
