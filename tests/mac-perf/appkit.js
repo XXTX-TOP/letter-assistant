@@ -14,10 +14,14 @@ const input=$('body'),paper=$('sheets'),report={appkit:{},physicalDisplay:null,s
 await songReady;await document.fonts.ready;
 async function observe(el,action,expected,edited,middle){
  const stamp=now();
- let arrived,painted,confirmed;
+ let arrived,painted,confirmed,expectedLength;
  const confirm=()=>{confirmed=now()};
  if(action==='commit')el.addEventListener('compositionend',confirm,{once:true});
- const match=()=>middle?el.value===expected:el.value.endsWith(expected);
+ const match=()=>{
+  const value=el.value;
+  expectedLength=value.length;
+  return middle?value===expected:value.endsWith(expected);
+ };
  await new Promise((ok,fail)=>{
   const onInput=()=>{
    if(match()){
@@ -35,7 +39,11 @@ async function observe(el,action,expected,edited,middle){
    const frame=paper.lastElementChild;
    const rows=frame.querySelectorAll('[data-offset]');
    const node=rows[rows.length-1]||paper.querySelectorAll('[data-offset]').item(edited-1);
-   if(node?.textContent.endsWith(expected)){painted=now();finish()}
+   // Several consecutive keystrokes may end in the same character.
+   // Reject unrelated paper mutations until this exact length arrives.
+   if(node&&Number(node.dataset.offset)+node.textContent.length===expectedLength&&node.textContent.endsWith(expected)){
+    painted=now();finish();
+   }
   });
   const timer=setTimeout(()=>finish('missing '+action+' '+(arrived===undefined?'input':'preview')),3000);
   function finish(reason){
@@ -115,13 +123,13 @@ async function insertOnPage(page,n){
  ensure(old===paper.innerHTML&&count===$('count').textContent,'mid-document reflow mismatch');
  return {...summarize(samples),retained,fullMatch:true};
 }
-async function sample(pages,n,control){
+async function sample(pages,n,control,photos){
  const originalParent=input.parentNode,originalNext=input.nextSibling;
  let text;
  for(let i=0;i<3;i++){
   text=Array.from({length:n},(_,i)=>'第'+(i+1)+'项现场复检记录。').join('\n');
   ensure(text.length<=input.maxLength,'fixture exceeds editor limit');
-  restore({subject:'合成核对',to:'虚构单位',body:text,closing:'特此函告。'});
+  restore({subject:'合成核对',to:'虚构单位',body:text,closing:'特此函告。',blocks:photos||[],attachment:photos?'现场复核记录':''});
   clearTimeout(storeTimer);
   if(paper.childElementCount===pages)break;
   n+=(pages-paper.childElementCount)*paper.children[2].querySelectorAll('[data-offset]').length;
@@ -129,6 +137,7 @@ async function sample(pages,n,control){
  ensure(paper.childElementCount===pages,'page count mismatch');
  ensure(input===$('body')&&input.parentNode===originalParent&&input.nextSibling===originalNext&&input.value===text,'restore identity');
  await tick();
+ if(photos)await thumbnails;
  const el=control?input.cloneNode(false):input;
  if(control){
   el.removeAttribute('id');el.value=text;
@@ -166,6 +175,11 @@ async function sample(pages,n,control){
  el.blur();
  if(control)el.remove();
  else{
+  if(photos){
+   const captions=[...paper.querySelectorAll('.caption')].map(e=>e.textContent);
+   ensure(captions.length===4&&captions.every((t,i)=>t===photos[i].caption),'photo caption drift');
+   cases.captions=captions.length;
+  }
   previewSync.flush();
   ensure(Array.from(paper.querySelectorAll('[data-offset]'),node=>node.textContent).join('\n')===el.value,'body mismatch');
   const old=paper.innerHTML;
@@ -178,4 +192,13 @@ for(const [pages,n] of [[1,6],[10,250],[100,2770]]){
  await sample(pages,n,true);
  await sample(pages,n,false);
 }
+// Match the four-picture script sample through the real AppKit text path.
+const canvas=document.createElement('canvas');
+canvas.width=360;canvas.height=240;
+const context=canvas.getContext('2d');
+const pictures=Array.from({length:4},(_,i)=>{
+ context.fillStyle='rgb(50,90,'+(60+i*30)+')';context.fillRect(0,0,360,240);
+ return {kind:'photo',caption:'合成附图'+i,pics:[{url:canvas.toDataURL('image/jpeg'),w:360,h:240}]};
+});
+await sample(4,28,false,pictures);
 return JSON.stringify(report);

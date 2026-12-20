@@ -47,10 +47,12 @@ for side in ("base", "new"):
     for n in (1, 2, 3):
         r = json.loads((base / f"appkit-{side}-{n}.json").read_text())
         assert r["hosted"] and r["physicalDisplay"] is None and r["systemIME"] is None
-        for size in (1, 10, 100):
+        for size in (1, 4, 10, 100):
             scenario = r["appkit"][f"editing{size}p"]
             assert scenario["fullMatch"] and scenario["pages"] == size
             assert scenario["composition"] == {"start": 22, "end": 22}
+            if size == 4:
+                assert scenario["captions"] == 4
             for mode in actions(size):
                 if mode.startswith("page"):
                     assert scenario[mode]["fullMatch"]
@@ -65,7 +67,7 @@ print("### AppKit 固定输入与标记文字")
 print("在独立 WebKit 窗口测量。每次输入均核对文本，最后比较全文、分页与页脚。未接入实体键盘、系统输入法或屏幕采样。")
 print("| 样本 | 操作 | 阶段 | 原版 P50 / P95 / P99 | 候选 P50 / P95 / P99 | P95 变化 |")
 print("|---|---|---|---:|---:|---:|")
-for size in (1, 10, 100):
+for size in (1, 4, 10, 100):
     pairs = [[r[f"editing{size}p"] for r in group] for group in groups]
     assert len({(row["pages"], row["paragraphs"], row["letters"]) for pair in pairs for row in pair}) == 1
     for mode in actions(size):
