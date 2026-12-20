@@ -203,3 +203,119 @@ class Workplan(unittest.TestCase):
             workplan.advance(db, "release", "REL", "REVIEW", 8, rev=8, **EVIDENCE)
         self.assertEqual(workplan.snapshot(db, 9)["stats"]["rework"], 1)
         self.assertEqual(handoff.snapshot(db, 9)[0]["phase"], "working")
+
+    def test_waiting_receipt_does_not_lock_owner(self):
+        db = self.db
+        workplan.seed(
+            db, "coord", [self.item("A"), self.item("B", files=["src/safe.js"]), self.item("C", "dev05")]
+        )
+        workplan.enable(db, "coord", 1, 1)
+        self.assertEqual(workplan.claim_next(db, "dev06", 2), "A")
+        workplan.advance(db, "dev06", "A", "TESTING", 3, rev=3, sha=SHA)
+        self.assertEqual(workplan.claim_next(db, "dev06", 4), "B")
+        self.assertIsNone(workplan.claim_next(db, "dev05", 4))
+        role = workplan.snapshot(db, 5)["roles"]["dev06"]
+        self.assertEqual(role["current"], "B")
+        self.assertEqual(role["waiting"], ["A"])
+
+    def test_pending_limit_and_monotonic_claims(self):
+        db = self.db
+        workplan.seed(
+            db, "coord", [self.item(name, files=["src/" + name]) for name in ("A", "B", "C", "D")]
+        )
+        workplan.enable(db, "coord", 1, 1)
+        workplan.claim_next(db, "dev06", 2)
+        workplan.advance(db, "dev06", "A", "TESTING", 5, rev=3, sha=SHA)
+        original = workplan.snapshot(db, 5)
+        self.assertIsNone(workplan.claim_next(db, "dev06", 3))
+        with self.assertRaises(ValueError):
+            workplan.advance(db, "dev06", "B", "RUNNING", 3, rev=2)
+        self.assertEqual(original, workplan.snapshot(db, 5))
+        workplan.advance(db, "dev06", "A", "REVIEW", 6, rev=4, **EVIDENCE)
+        workplan.advance(db, "dev04", "A", "INTEGRATION", 7, rev=5, proof=proof(), **EVIDENCE)
+        self.assertEqual(workplan.claim_next(db, "dev06", 8), "B")
+        workplan.advance(db, "dev06", "B", "TESTING", 9, rev=3, sha=SHA)
+        self.assertEqual(workplan.claim_next(db, "dev06", 10), "C")
+        self.assertIsNone(workplan.claim_next(db, "dev06", 10))
+        at_limit = workplan.snapshot(db, 11)
+        self.assertEqual(len(at_limit["roles"]["dev06"]["receipts"]), 2)
+        with self.assertRaises(ValueError):
+            workplan.advance(db, "dev06", "C", "TESTING", 11, rev=3, sha=SHA)
+        self.assertEqual(at_limit, workplan.snapshot(db, 11))
+        workplan.advance(db, "coord", "A", "DONE", 12, rev=6, proof=proof(), **EVIDENCE)
+        workplan.advance(db, "dev06", "C", "TESTING", 13, rev=3, sha=SHA)
+
+    def test_delta_ranking_and_held_files(self):
+        db = self.db
+        workplan.seed(
+            db, "coord", [self.item("A"), self.item("Z", files=["src/b"]), self.item("Y", files=["src/c"])]
+        )
+        workplan.seed(
+            db,
+            "coord",
+            [
+                self.item("R", "dev05", deps=["Z"]),
+                self.item("S", "dev05", deps=["Z"]),
+                self.item("T", "dev05", deps=["Y"]),
+            ],
+        )
+        workplan.enable(db, "coord", 1, 1)
+        status = workplan.snapshot(db, 1)
+        self.assertTrue(status["roles"]["dev06"]["next_eligible"])
+        self.assertFalse(status["roles"]["dev05"]["next_eligible"])
+        self.assertEqual(status["roles"]["dev05"]["next_waiting"], ["Z"])
+        self.assertEqual(workplan.claim_next(db, "dev06", 2), "Z")
+        workplan.advance(db, "dev06", "Z", "BLOCKED", 3, rev=3, reason="Await")
+        workplan.seed(db, "coord", [self.item("U", "dev02", files=["src/b"])])
+        workplan.enable(db, "coord", 1, 4)
+        self.assertIsNone(workplan.claim_next(db, "dev02", 4))
+        self.assertEqual(workplan.claim_next(db, "dev06", 5), "Y")
+
+    def test_legacy_linux_specs_remain_unchanged_and_parity_required(self):
+        db = self.db
+        linux = next(
+            v for v in json.loads(workplan.POOL.read_text(encoding="utf-8")) if v["task"] == "LINUX-1"
+        )
+        self.assertEqual(linux["jobs"][-1], "linux-parity")
+        old = dict(linux, jobs=linux["jobs"][:-1])
+        workplan.seed(db, "coord", [old])
+        workplan.enable(db, "coord", 1, 1)
+        workplan.claim_next(db, "dev02", 2)
+        workplan.advance(db, "dev02", "LINUX-1", "TESTING", 3, rev=3, sha=SHA)
+        workplan.advance(db, "dev02", "LINUX-1", "REVIEW", 4, rev=4, **EVIDENCE)
+        before = handoff.snapshot(db, 4)
+        self.assertGreater(workplan.seed(db, "coord"), 0)
+        self.assertEqual(before, handoff.snapshot(db, 4))
+        self.assertEqual(
+            json.loads(db.execute("SELECT spec FROM work_items WHERE task='LINUX-1'").fetchone()[0]), old
+        )
+        receipt = proof()
+        receipt["jobs"] = [dict(receipt["jobs"][0], name=job) for job in old["jobs"]]
+        with self.assertRaises(ValueError):
+            workplan.advance(db, "dev04", "LINUX-1", "INTEGRATION", 5, rev=5, proof=receipt, **EVIDENCE)
+        receipt["jobs"].append(dict(receipt["jobs"][0], name="linux-parity"))
+        workplan.advance(db, "dev04", "LINUX-1", "INTEGRATION", 5, rev=5, proof=receipt, **EVIDENCE)
+        with self.assertRaises(ValueError):
+            workplan.advance(
+                db,
+                "coord",
+                "LINUX-1",
+                "DONE",
+                6,
+                rev=6,
+                proof=dict(receipt, jobs=receipt["jobs"][:-1]),
+                **EVIDENCE,
+            )
+
+    def test_stage_one_has_independent_fallback_per_enabled_role(self):
+        workplan.seed(self.db, "coord")
+        workplan.enable(self.db, "coord", 1, 1)
+        state = workplan.snapshot(self.db, 1)
+        by_id = {item["task"]: item for item in state["tasks"]}
+        for name, role in state["roles"].items():
+            if role["paused"]:
+                continue
+            self.assertTrue(role["next_eligible"] and role["alternate_eligible"], name)
+            first, second = (by_id[role[key]] for key in ("next", "alternate"))
+            self.assertFalse(workplan.overlap(first["files"], second["files"]), name)
+            self.assertFalse(first["waiting"] or second["waiting"], name)

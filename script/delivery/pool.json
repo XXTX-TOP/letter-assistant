@@ -1,5 +1,21 @@
 [
   {
+    "task": "QA-1", "stage": 1, "owner": "coord", "priority": "P0", "module": "测试调度与证据",
+    "goal": "按提交选择现有托管作业并核实每个必过步骤", "deps": [],
+    "files": [".github/workflows/regression.yml"],
+    "acceptance": "同一运行的跳过、失败、取消、缺失与重复作业不计通过，匹配源码和产物摘要",
+    "tests": ["tests/delivery/test_controls.py", "tests/layout/evidence-check.py"], "jobs": ["delivery"],
+    "next_step": "列实际运行链接及缺口，不新增工作流"
+  },
+  {
+    "task": "AUDIT-1", "stage": 1, "owner": "coord", "priority": "P1", "module": "排版样本复核",
+    "goal": "核重复 PDF、输入摘要及版本不一致时的对比边界", "deps": [],
+    "files": ["tests/layout/evidence.py"],
+    "acceptance": "引擎或字体版本不一致时拒绝横比，PDF 缺失时保留未验",
+    "tests": ["tests/layout/evidence-check.py"], "jobs": ["delivery"],
+    "next_step": "将不满足比较条件的原因交独验"
+  },
+  {
     "task": "SCOPE-1", "stage": 1, "owner": "coord", "priority": "P1", "module": "范围核定",
     "goal": "核实第一阶段已验输入和剩余阻塞", "deps": ["INDEX-1", "PROOF-1"],
     "files": ["docs/workplan.md"],
@@ -28,7 +44,7 @@
     "goal": "分架构核 Debian 包离线安装与重装留稿", "deps": [],
     "files": ["packaging/linux/build.py", "packaging/linux/runtime.py"],
     "acceptance": "两种架构重开同一草稿，卸载不删用户文件，记录运行库版本",
-    "tests": ["tests/linux/install.sh", "tests/linux/verify.py"], "jobs": ["linux-desktop (ubuntu-22.04, amd64, x86_64)", "linux-desktop (ubuntu-22.04-arm, arm64, aarch64)"],
+    "tests": ["tests/linux/install.sh", "tests/linux/verify.py"], "jobs": ["linux-desktop (ubuntu-22.04, amd64, x86_64)", "linux-desktop (ubuntu-22.04-arm, arm64, aarch64)", "linux-parity"],
     "next_step": "附 Ubuntu 托管回执，UOS 与麒麟单列"
   },
   {
@@ -72,12 +88,28 @@
     "next_step": "保留误入库最小合成记录，交日报负责人"
   },
   {
+    "task": "REOPEN-1", "stage": 1, "owner": "dev04", "priority": "P1", "module": "旧稿恢复独验",
+    "goal": "构造旧版照片顺序和图注错位的迁移负例", "deps": [],
+    "files": ["tests/editor.cjs"],
+    "acceptance": "逐图比摘要和图注，无法恢复旧图片时明确告警，原件未覆盖",
+    "tests": ["tests/editor.cjs", "tests/photo-drafts.cjs"], "jobs": ["regression"],
+    "next_step": "交对照记录，保留缺图与换位最小样本"
+  },
+  {
     "task": "DAILY-1", "stage": 1, "owner": "dev05", "priority": "P0", "module": "日报户数",
     "goal": "合并同户别名并保留各条加急问题", "deps": ["REG-1"],
     "files": ["src/daily-ledger.js", "src/daily.js"],
     "acceptance": "两户仅一户闭户时为 50%，同一户重复写法不改分母，不跨单元归并",
     "tests": ["tests/daily-room-identity.cjs", "tests/daily-ledger.cjs"], "jobs": ["regression"],
     "next_step": "复核台账明细及日报导出户数和条数"
+  },
+  {
+    "task": "SUMMARY-1", "stage": 1, "owner": "dev05", "priority": "P1", "module": "日报录入边界",
+    "goal": "核未售、未核和零值在独立日报重开后的区分", "deps": [],
+    "files": ["src/daily-ui.js", "tests/daily-entry.cjs"],
+    "acceptance": "空白不计零，已售与未售不混加，重开后单元格口径不变",
+    "tests": ["tests/daily-entry.cjs", "tests/daily-ledger.cjs"], "jobs": ["regression"],
+    "next_step": "交合成日报逐项对照和待核字段"
   },
   {
     "task": "VAULT-1", "stage": 1, "owner": "dev05", "priority": "P1", "module": "目录撤权",
@@ -176,12 +208,52 @@
     "next_step": "交秘书核号，不建标签"
   },
   {
+    "task": "ROLL-1", "stage": 1, "owner": "release", "priority": "P1", "module": "更新中断预检",
+    "goal": "核更新清单被截断或摘要不一致时的拒绝路径", "deps": [],
+    "files": ["tests/UpdateTest.swift"],
+    "acceptance": "错误更新不覆盖本机旧包，未执行的安装回退单列",
+    "tests": ["tests/UpdateTest.swift"], "jobs": ["apple-silicon", "intel"],
+    "next_step": "仅交秘书核对托管测试，不操作真实更新"
+  },
+  {
+    "task": "UNINSTALL-1", "stage": 1, "owner": "release", "priority": "P1", "module": "安装隔离核对",
+    "goal": "核卸载保留合成用户文稿的前后摘要和证据范围", "deps": [],
+    "files": ["tests/windows-receipt-trace.py"],
+    "acceptance": "应用文件与用户资料分列，不同架构与不同版本不能代验",
+    "tests": ["tests/windows-receipt-trace.py", "tests/windows-user-files.py"], "jobs": ["test"],
+    "next_step": "交秘书核对证据覆盖，不执行对外发布"
+  },
+  {
     "task": "INDEX-1", "stage": 1, "owner": "sec", "priority": "P1", "module": "交接核号",
     "goal": "按任务号、提交和运行号核对清单", "deps": ["ASSET-1"],
     "files": ["tests/delivery/test_controls.py"],
     "acceptance": "相同编号不同摘要拒收，同一回执重试不重复登记",
     "tests": ["tests/delivery/test_controls.py"], "jobs": ["delivery"],
     "next_step": "交统筹核验缺口"
+  },
+  {
+    "task": "RECEIPT-1", "stage": 1, "owner": "sec", "priority": "P1", "module": "收件完整性",
+    "goal": "核重复回执、租约过期和同编号换件的处理", "deps": [],
+    "files": ["docs/delivery.md"],
+    "acceptance": "同号不同摘要单列，重复同件只计一次，过时票据无效",
+    "tests": ["tests/delivery/test_controls.py"], "jobs": ["delivery"],
+    "next_step": "交统筹复查异常条目"
+  },
+  {
+    "task": "STATUS-1", "stage": 1, "owner": "sec", "priority": "P1", "module": "验收用量口径",
+    "goal": "复核缺少用量快照或跨时段任务的统计条件", "deps": [],
+    "files": ["script/delivery/usage.py"],
+    "acceptance": "不完整时段不估算节省比例，未归属记录单列，不读取真实会话",
+    "tests": ["tests/delivery/test_controls.py"], "jobs": ["delivery"],
+    "next_step": "交统筹核实合成统计边界"
+  },
+  {
+    "task": "QA-2", "stage": 2, "owner": "coord", "priority": "P0", "module": "索引与看板",
+    "goal": "核工程索引、分支重叠与任务看板的同源性", "deps": [],
+    "files": ["ENGINEERING.md", "script/delivery/checks.py"],
+    "acceptance": "岗位实际执行、等待回执、可认领和未解依赖分列，旧提交不得替新提交作证",
+    "tests": ["tests/delivery/test_workplan.py", "tests/delivery/test_controls.py"], "jobs": ["delivery"],
+    "next_step": "按同一时点交依赖图、证据缺口与冲突文件"
   },
   {
     "task": "SCOPE-2", "stage": 2, "owner": "coord", "priority": "P0", "module": "验收汇总",

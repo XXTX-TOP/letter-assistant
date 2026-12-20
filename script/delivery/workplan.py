@@ -27,7 +27,9 @@ NEXT = {
     "DONE": set(),
     "FAILED": {"RUNNING"},
 }
-ACTIVE = {"RUNNING", "TESTING", "REVIEW", "INTEGRATION"}
+PENDING = {"TESTING", "REVIEW", "INTEGRATION"}
+MAX_PENDING = 2
+RESERVED = PENDING | {"RUNNING", "BLOCKED", "FAILED"}
 FIELDS = {
     "task",
     "goal",
@@ -128,16 +130,28 @@ def seed(db: sqlite3.Connection, actor: str, pool: Optional[list[dict]] = None) 
     if actor != "coord":
         raise ValueError("coordinator required")
     items = _pool() if pool is None else pool
-    validate(items)
+    if not isinstance(items, list) or not items:
+        raise ValueError("expected a non-empty pool")
     with db:
         db.execute("BEGIN IMMEDIATE")
         for sql in SCHEMA:
             db.execute(sql)
         known = {row["task"]: json.loads(row["spec"]) for row in db.execute("SELECT * FROM work_items")}
+        # A delta can depend on already registered tasks. Validate the whole graph before writing.
+        incoming = [v.get("task") for v in items if isinstance(v, dict)]
+        validate(items + [v for name, v in known.items() if name not in incoming])
         added = 0
         for item in items:
             name = item["task"]
             if name in known:
+                if (
+                    pool is None
+                    and name == "LINUX-1"
+                    and item["jobs"][-1] == "linux-parity"
+                    and known[name] == dict(item, jobs=item["jobs"][:-1])
+                ):
+                    # Preserve the original job list in both tables. Gate new decisions separately.
+                    continue
                 if known[name] != item:
                     raise ValueError("immutable task changed: " + name)
                 continue
@@ -151,7 +165,7 @@ def seed(db: sqlite3.Connection, actor: str, pool: Optional[list[dict]] = None) 
     return added
 
 
-def _state(db: sqlite3.Connection) -> dict[str, dict]:
+def _state(db: sqlite3.Connection, now: int) -> dict[str, dict]:
     records = {}
     for row in db.execute("SELECT spec,enabled FROM work_items ORDER BY task") if _initialized(db) else []:
         item = json.loads(row["spec"])
@@ -166,8 +180,25 @@ def _state(db: sqlite3.Connection) -> dict[str, dict]:
         if item["events"]:
             last = item["events"][-1]
             item.update({k: last[k] for k in ("status", "rev", "sha", "run", "reason")}, updated=last["ts"])
-    reserved = [v for v in records.values() if v["status"] in ACTIVE]
+    reserved = [v for v in records.values() if v["status"] in RESERVED]
+    busy = {v["owner"] for v in reserved if v["status"] == "RUNNING"}
     for item in records.values():
+        item["additional_jobs"] = (
+            ["linux-parity"] if item["task"] == "LINUX-1" and "linux-parity" not in item["jobs"] else []
+        )
+        item["not_before"] = max(
+            (
+                v["updated"]
+                for v in records.values()
+                if v["updated"] is not None
+                and (
+                    v["owner"] == item["owner"]
+                    or v["task"] in item["deps"]
+                    or overlap(v["files"], item["files"])
+                )
+            ),
+            default=0,
+        )
         item["waiting"] = [name for name in item["deps"] if records[name]["status"] != "DONE"]
         item["conflicts"] = [
             v["task"] for v in reserved if v is not item and overlap(v["files"], item["files"])
@@ -178,9 +209,35 @@ def _state(db: sqlite3.Connection) -> dict[str, dict]:
             and item["owner"] not in PAUSED
             and not item["waiting"]
             and not item["conflicts"]
-            and not any(v["owner"] == item["owner"] for v in reserved)
+            and item["owner"] not in busy
+            and now >= item["not_before"]
         )
+    _rank(records)
     return records
+
+
+def _rank(records: dict[str, dict]) -> None:
+    """Remaining depth and number of immediate successors unlocked by one completion."""
+    successors: dict[str, list[str]] = {name: [] for name in records}
+    for item in records.values():
+        if item["owner"] not in PAUSED:
+            for dep in item["waiting"]:
+                successors[dep].append(item["task"])
+    order = list(TopologicalSorter({k: v["waiting"] for k, v in records.items()}).static_order())
+    for name in reversed(order):
+        item = records[name]
+        item["depth"] = (
+            0
+            if item["status"] == "DONE" or item["owner"] in PAUSED
+            else 1 + max((records[child]["depth"] for child in successors[name]), default=0)
+        )
+        item["unlocks"] = sum(records[child]["waiting"] == [name] for child in successors[name])
+    longest = max(v["depth"] for v in records.values())
+    prefix: dict[str, int] = {}
+    for name in order:
+        item = records[name]
+        prefix[name] = max((prefix[d] + 1 for d in item["waiting"] if records[d]["depth"]), default=0)
+        item["critical"] = item["depth"] > 0 and prefix[name] + item["depth"] == longest
 
 
 def _order(item: dict) -> tuple:
@@ -189,6 +246,9 @@ def _order(item: dict) -> tuple:
         item["status"] != "READY",
         bool(item["waiting"] or item["conflicts"]),
         item["priority"],
+        not item["critical"],
+        -item["unlocks"],
+        -item["depth"],
         item["stage"],
         item["task"],
     )
@@ -201,7 +261,7 @@ def snapshot(db: sqlite3.Connection, now: int) -> dict:
         db.execute("BEGIN")
     try:
         initialized = _initialized(db)
-        records = _state(db)
+        records = _state(db, now)
     finally:
         if own:
             db.rollback()
@@ -231,14 +291,21 @@ def snapshot(db: sqlite3.Connection, now: int) -> dict:
     roles = {}
     for role in handoff.ROLES:
         owned = sorted([v for v in tasks if v["owner"] == role and v["status"] != "DONE"], key=_order)
-        current = next((v for v in owned if v["status"] in ACTIVE), None)
-        if current is None:
-            current = next((v for v in owned if v["status"] in ("BLOCKED", "FAILED")), None)
-        options = [v["task"] for v in owned if v is not current]
+        running = next((v["task"] for v in owned if v["status"] == "RUNNING"), None)
+        waiting = [v for v in owned if v["status"] in PENDING]
+        options = [v for v in owned if v["status"] in ("READY", "BACKLOG")]
         roles[role] = dict(
-            current=current["task"] if current else None,
-            next=options[0] if options else None,
-            alternate=options[1] if len(options) > 1 else None,
+            current=running,
+            next=options[0]["task"] if options else None,
+            alternate=options[1]["task"] if len(options) > 1 else None,
+            next_waiting=options[0]["waiting"] if options else [],
+            alternate_waiting=options[1]["waiting"] if len(options) > 1 else [],
+            next_eligible=bool(options and options[0]["eligible"]),
+            alternate_eligible=bool(len(options) > 1 and options[1]["eligible"]),
+            waiting=[v["task"] for v in waiting],
+            receipts=[{k: v[k] for k in ("task", "status", "sha", "run", "updated")} for v in waiting],
+            pending_limit=MAX_PENDING,
+            stalled=[v["task"] for v in owned if v["status"] in ("BLOCKED", "FAILED")],
             paused=role in PAUSED,
         )
     stats = dict(
@@ -285,8 +352,8 @@ def _append(
         expected = item["owner"]
     if actor != expected or actor in PAUSED or not item["enabled"] or item["waiting"]:
         raise ValueError("wrong role or task not ready")
-    if status == "RUNNING" and item["conflicts"]:
-        raise ValueError("file conflict")
+    if status == "RUNNING" and (item["conflicts"] or now < item["not_before"]):
+        raise ValueError("file or timestamp conflict")
     if status in ("BLOCKED", "FAILED"):
         if not reason:
             raise ValueError("need a blocker code")
@@ -304,6 +371,8 @@ def _append(
     elif sha is not None or run is not None:
         raise ValueError("unexpected evidence")
     # Integration records a reviewer decision without sending another review request.
+    if status in ("INTEGRATION", "DONE") and item["additional_jobs"]:
+        handoff.check_pass({"sha": sha, "run": run}, proof, tuple(item["additional_jobs"]))
     if status == "INTEGRATION":
         handoff.check_pass({"sha": sha, "run": run}, proof, tuple(item["jobs"]))
         # A completed review must not leave a claimable request or a valid old lease.
@@ -348,7 +417,7 @@ def _append(
 
 def _promote(db: sqlite3.Connection, now: int) -> list[str]:
     ready = []
-    for item in _state(db).values():
+    for item in _state(db, now).values():
         if item["enabled"] and not item["waiting"] and item["status"] == "BACKLOG":
             _append(db, item, "READY", "coord", now)
             ready.append(item["task"])
@@ -363,7 +432,7 @@ def enable(
     with db:
         db.execute("BEGIN IMMEDIATE")
         eligible = {
-            v["task"] for v in _state(db).values() if v["stage"] == stage and v["owner"] not in PAUSED
+            v["task"] for v in _state(db, now).values() if v["stage"] == stage and v["owner"] not in PAUSED
         }
         if not set(tasks) <= eligible:
             raise ValueError("requested task is unavailable in this stage")
@@ -387,7 +456,7 @@ def advance(
 ) -> str:
     with db:
         db.execute("BEGIN IMMEDIATE")
-        records = _state(db)
+        records = _state(db, now)
         if task not in records or type(rev) is not int or not 1 <= rev <= records[task]["rev"] + 1:
             raise ValueError("unknown task or revision gap")
         item = records[task]
@@ -399,9 +468,14 @@ def advance(
                 raise ValueError("revision collision")
             return "duplicate"
         if status == "RUNNING" and any(
-            v["owner"] == actor and v["status"] in ACTIVE for v in records.values()
+            v["owner"] == actor and v["status"] == "RUNNING" for v in records.values()
         ):
             raise ValueError("role already occupied")
+        if (
+            status == "TESTING"
+            and sum(v["owner"] == actor and v["status"] in PENDING for v in records.values()) >= MAX_PENDING
+        ):
+            raise ValueError("waiting receipt limit reached")
         _append(db, item, status, actor, now, sha, run, reason, proof)
         if status == "DONE":
             _promote(db, now)
@@ -414,9 +488,7 @@ def claim_next(db: sqlite3.Connection, actor: str, now: int) -> Optional[str]:
         raise ValueError("inactive role")
     with db:
         db.execute("BEGIN IMMEDIATE")
-        owned = [v for v in _state(db).values() if v["owner"] == actor]
-        if any(v["status"] in ACTIVE for v in owned):
-            return None
+        owned = [v for v in _state(db, now).values() if v["owner"] == actor]
         for item in sorted(owned, key=_order):
             if item["eligible"]:
                 _append(db, item, "RUNNING", actor, now)
