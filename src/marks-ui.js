@@ -123,21 +123,28 @@ const formatUI=(()=>{
   }
   return textMarks.on(r,a,b,bit,f.path==='subject');
  }
+ // The toolbar and inspector are observed by native hosts. A repeat
+ // setAttribute still dispatches a mutation even when the value is identical.
+ const colors=bar.querySelectorAll('[data-color]');
+ function pressed(el,on){
+  const value=on?'true':'false';
+  if(el.getAttribute('aria-pressed')!==value)el.setAttribute('aria-pressed',value);
+ }
  function paint(){
   const f=current,el=f?.el;
   const a=el?.selectionStart||0,b=el?.selectionEnd||0;
   if(typing&&a!==typing.at)typing=null;
   const style=a===b?typing?.range||f&&list(f)?.find(r=>r[0]<a&&a<=r[1]):null;
   const on=bit=>!f?false:a===b?!!(style?.[2]&bit):active(f,a,b,bit);
-  $('formatBold').setAttribute('aria-pressed',String(on(1)));
-  $('formatUnderline').setAttribute('aria-pressed',String(on(2)));
+  pressed($('formatBold'),on(1));
+  pressed($('formatUnderline'),on(2));
   const color=style?.[3]||f&&list(f)?.find(r=>r[0]<=a&&b<=r[1])?.[3]||'';
-  for(const el of bar.querySelectorAll('[data-color]'))el.setAttribute('aria-pressed',String(!!color&&color===el.dataset.color));
+  for(const el of colors)pressed(el,!!color&&color===el.dataset.color);
   if(color&&picker.value.toUpperCase()!=='#'+color)picker.value='#'+color;
   if(f?.preview){
    for(const el of preview.panel.children){
     const cmd=el.dataset.action;if(cmd==='replace'||cmd==='slot')continue;
-    el.setAttribute('aria-pressed',String(cmd==='color'?color==='FF0000':cmd==='bold'?on(1):cmd==='underline'&&on(2)));
+    pressed(el,cmd==='color'?color==='FF0000':cmd==='bold'?on(1):cmd==='underline'&&on(2));
    }
   }
   const next=!f?'在表单或预览中选中文字':a===b?(typing?'将用于接下来输入的文字':'选中文字，或先设置再输入'):'已选择 '+(b-a)+' 个字符';

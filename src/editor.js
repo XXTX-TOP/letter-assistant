@@ -81,7 +81,7 @@ function changed(e){
   notify('已切换发文单位，请核对编号前缀和经办人。');
  }
  if(field===$('org')||field===$('branch'))syncLetterCenter();
- $('report').hidden=true;
+ if(!$('report').hidden)$('report').hidden=true;
  if(field?.id==='template'){
   const profile=layout.profiles[field.value];
   if(profile){$('mode').value=profile.mode;$('footerMode').value=profile.footerMode}
@@ -89,10 +89,13 @@ function changed(e){
  const item=field&&field.closest('.item');
  const target=typeof e==='string'?e:item?'block:'+Array.from($('materials').children).indexOf(item):field?(field.id||field.name):'';
  if((target==='date'||target==='sync')&&$('sync').checked)$('signDate').value=$('date').value;
- $('flash').hidden=true;
+ if(!$('flash').hidden)$('flash').hidden=true;
  revision++;
  previewSync.request(render,target);
- $('state').textContent='正在暂存…';clearTimeout(storeTimer);storeTimer=setTimeout(remember,350);
+ // The native sidebar observes this node. Do not replace its text node
+ // and wake the bridge again on every key in the same unsaved burst.
+ if($('state').textContent!=='正在暂存…')$('state').textContent='正在暂存…';
+ clearTimeout(storeTimer);storeTimer=setTimeout(remember,350);
 }
 $('entry').addEventListener('input',changed);$('mode').onchange=changed;
 previewSync.bind($('entry'),'textarea,input[type="text"],input:not([type])');

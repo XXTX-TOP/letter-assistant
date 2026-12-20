@@ -3,6 +3,15 @@
  const journal=globalThis.letterLog;
  if(!journal)return;
  const byId=id=>document.getElementById(id);
+ let showPanel;
+ function open(){
+  if(!showPanel)showPanel=makeViewer();
+  showPanel();
+ }
+ byId('logButton').onclick=open;
+ window.showLetterLog=open;
+ journal.add('READY');
+ function makeViewer(){
  const fixed=x=>x===0?'＜1':x.toFixed(2);
  const stamp=t=>new Date(t).toLocaleTimeString('zh-CN',{hour12:false});
  const choice=(el,label,value)=>el.add(new Option(label,value));
@@ -26,8 +35,9 @@
   const current=journal.report(prior),box=byId('logList');
   if(!prior){
    const options=byId('logSession');
-   if(options.options.length!==journal.archives().length+1){
-    options.length=1;stored=journal.archives();
+   const sessions=journal.archives();
+   if(options.options.length!==sessions.length+1){
+    options.length=1;stored=sessions;
     stored.forEach((s,n)=>choice(options,new Date(s.date).toLocaleString('zh-CN')+' · v'+s.version,n+1));
    }
   }
@@ -132,7 +142,8 @@
   byId('logExport').onclick=()=>download(new Blob([JSON.stringify(journal.report(prior),null,2)],{type:'application/json'}),'诊断报告.json');
   panel.addEventListener('close',()=>{
    unsubscribe?.();clearTimeout(refreshTimer);refreshTimer=null;
-   prior=undefined;byId('logSession').value='0';byId('logFind').value='';byId('logFeedback').textContent='';byId('logList').replaceChildren();shown=[];
+   journal.releaseArchives();stored=[];prior=undefined;
+   byId('logSession').length=1;byId('logSession').value='0';byId('logFind').value='';byId('logFeedback').textContent='';byId('logList').replaceChildren();shown=[];
    if(previous?.isConnected)previous.focus({preventScroll:true});previous=null;
   });
   byId('logClose').onclick=()=>panel.close();
@@ -149,13 +160,12 @@
   unsubscribe=journal.subscribe(()=>{if(!refreshTimer)refreshTimer=setTimeout(draw,250)});
   draw();
  }
- byId('logButton').onclick=show;
  window.addEventListener('keydown',e=>{
   if(!panel?.open||e.isComposing)return;
   if(e.key==='Escape'){e.preventDefault();panel.close()}
   if((e.ctrlKey||e.metaKey)&&'psuebfk'.includes(e.key.toLowerCase()))e.preventDefault();
   e.stopImmediatePropagation();
  },true);
- window.showLetterLog=show;
- journal.add('READY');
+ return show;
+ }
 })();

@@ -2,6 +2,12 @@
 ;(()=>{
  const journal=globalThis.letterLog;
  if(!journal)return;
+ // Defer observers, bridge callbacks and the trace graph until the
+ // user enables collection. Ordinary input keeps the original scheduler.
+ const detach=journal.subscribe(()=>{
+  if(journal.mode){detach();install()}
+ });
+ function install(){
  const now=()=>performance.now(),version=()=>projectUI?.active?projectUI.stamp:revision;
  const original=previewSync.request;
  let current=null,pending=null,input=null,ime=null,observer=null,scroll=0,frame=0,installed=false;
@@ -101,5 +107,6 @@
    observer.observe({type:'longtask'});
   }
  }
- journal.subscribe(setup);
+ journal.subscribe(setup);setup();
+ }
 })();

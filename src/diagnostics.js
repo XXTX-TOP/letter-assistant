@@ -56,7 +56,37 @@
  const listeners=new Set();
  const changed=()=>{for(const fn of listeners)fn()};
  const events=()=>used<capacity?ring.slice(0,used):ring.slice(slot).concat(ring.slice(0,slot));
- const archives=()=>archive.slice();
+ // Opening an editor should not deserialize up to seven previous journals.
+ // A close or clear invalidates every outstanding history read.
+ let historyState='idle',historyEpoch=0;
+ function releaseArchives(){
+  historyEpoch++;archive=[];historyState='idle';
+ }
+ function archives(){
+  if(db&&historyState==='idle'){
+   const token=historyEpoch,rows=[];
+   historyState='loading';
+   try{
+    const tx=db.transaction('sessions','readonly');
+    const request=tx.objectStore('sessions').index('date').openCursor(null,'prev');
+    request.onsuccess=()=>{
+     const c=request.result;
+     if(token!==historyEpoch||!c||c.key<now()-lifetime||rows.length>=archiveLimit-1)return;
+     if(c.primaryKey!==session){
+      const value=decode(c.value);
+      if(value)rows.push(value);
+     }
+     c.continue();
+    };
+    tx.oncomplete=()=>{
+     if(token!==historyEpoch)return;
+     historyState='loaded';archive=rows;changed();
+    };
+    tx.onabort=()=>{if(token===historyEpoch)offline()};
+   }catch(_){offline()}
+  }
+  return archive.slice();
+ }
  const enabled=module=>mode>0&&(!scope||scope===module);
  function validEvent(r){
   if(!r||!own(rules,r.code)||!['time','mono','id','doc','trace','parent','ms','repeat'].every(k=>number(r[k])))return null;
@@ -83,10 +113,12 @@
    const tx=db.transaction('sessions','readwrite'),table=tx.objectStore('sessions');
    const snap={...metadata,date:now(),events:events(),incident:incident||[]};
    table.put(snap);
-   let left=archiveLimit;
-   table.index('date').openCursor(null,'prev').onsuccess=e=>{
+   let left=archiveLimit-1;
+   // Rotate only keys. Decoding event arrays while writing would copy the
+   // other sessions on every flush, even if the viewer was never opened.
+   table.index('date').openKeyCursor(null,'prev').onsuccess=e=>{
     const c=e.target.result;if(!c)return;
-    if(c.key<now()-lifetime||left--<=0)c.delete();
+    if(c.primaryKey!==session&&(c.key<now()-lifetime||left--<=0))table.delete(c.primaryKey);
     c.continue();
    };
    tx.onabort=offline;dirty=false;
@@ -103,19 +135,12 @@
    req.onerror=req.onblocked=offline;
    req.onsuccess=()=>{
     db=req.result;db.onversionchange=offline;storage='本机';
-    const table=db.transaction('sessions','readwrite').objectStore('sessions');
-    if(start!==epoch)table.clear();
-    const cur=table.index('date').openCursor(null,'prev');
-    cur.onsuccess=()=>{
-     const c=cur.result;
-     if(!c){if(dirty)flush();changed();return}
-     if(start===epoch){
-      const item=decode(c.value);
-      if(item&&archive.length<archiveLimit-1)archive.push(item);else c.delete();
-     }
-     c.continue();
-    };
-    cur.onerror=offline;
+    if(start!==epoch){
+     const clear=db.transaction('sessions','readwrite');
+     clear.objectStore('sessions').clear();clear.onabort=offline;
+    }
+    if(dirty)flush();
+    changed();
    };
   }catch(_){offline()}
  }
@@ -160,7 +185,7 @@
   add('MODE',{mode});
  }
  async function clear(){
-  epoch++;archive=[];dirty=false;clearTimeout(timer);timer=null;
+  epoch++;releaseArchives();dirty=false;clearTimeout(timer);timer=null;
   ring=new Array(capacity);slot=used=tail=0;incident=null;samples.clear();modeEpoch++;changed();
   if(!db)return false;
   try{return await new Promise(resolve=>{
@@ -190,7 +215,7 @@
           capabilities:{physicalDisplay:false,webContentMemory:false,nativeIME:false}};
  }
  globalThis.letterLog=Object.freeze({add,enabled,stats,sample:(key,n)=>{if(own(rules,key))sample(key,n)},
-  report,configure,clear,events,archives,modules:Object.freeze(modules),rules,modes:Object.freeze(modes),flush,
+  report,configure,clear,events,archives,releaseArchives,modules:Object.freeze(modules),rules,modes:Object.freeze(modes),flush,
   newDocument(){doc++},trace(){return ++trace},get mode(){return mode},get scope(){return scope},
   get until(){return until},get storage(){return storage},get epoch(){return modeEpoch},
   incident(){return incident?.slice()||[]},subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn)}});

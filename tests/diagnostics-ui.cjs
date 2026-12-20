@@ -59,10 +59,26 @@ const {pathToFileURL}=require('node:url');
    for(let i=1;i<=11;i++)store.put({...data,date:Date.now()-1000*i,session:i.toString(16).padStart(16,'0')});
    await new Promise((ok,bad)=>{tx.oncomplete=ok;tx.onabort=bad});db.close();
   });
+  await p.addInitScript(()=>{
+   window.historyReads=0;
+   const open=IDBIndex.prototype.openCursor;
+   IDBIndex.prototype.openCursor=function(...args){
+    if(this.objectStore.transaction.db.name==='letter.diagnostics')window.historyReads++;
+    return open.apply(this,args);
+   };
+  });
   await p.reload();
+  await p.waitForFunction(()=>letterLog.storage==='本机');
+  assert.equal(await p.evaluate(()=>window.historyReads),0,'eager event history load');
   await p.waitForFunction(()=>letterLog.archives().length===7);
+  assert.equal(await p.evaluate(()=>window.historyReads),1,'redundant event history loads');
   await p.click('#logButton');await p.selectOption('#logSession','1');await p.click('[data-logtab=issues]');
   assert.match(await p.innerText('#logList'),/WRITE/);
+  await p.click('#logClose');
+  await p.waitForFunction(()=>$('logSession').options.length===1);
+  await p.click('#logButton');
+  await p.waitForFunction(()=>$('logSession').options.length===8);
+  assert.equal(await p.evaluate(()=>window.historyReads),2,'stale history retained on close');
   await p.click('#logClear');await p.waitForFunction(()=>$('logFeedback').textContent.includes('已清空'));
   assert(await p.evaluate(()=>!letterLog.archives().length&&!letterLog.incident().length));
   assert.deepEqual(failures,[]);assert.deepEqual(external,[]);
