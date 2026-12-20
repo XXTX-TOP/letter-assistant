@@ -588,17 +588,14 @@ projectUI=(()=>{
  $('blankForm').onclick=()=>exportWord(true);
  async function exportWord(empty=false){
   if(!readyLogos())return;
-  const btn=$(empty?'blankForm':'export'),label=btn.innerHTML,version=stamp;
+  const btn=$(empty?'blankForm':'export'),label=btn.innerHTML,version=stamp,method=fontProof.mode();
   btn.disabled=true;btn.textContent='正在生成…';
   try{
-   await songReady;if(!await personalFonts.ready(false,get()))return;
+   await songReady;if(!await fontProof.prepare(get(),method))return;
    if(version!==stamp)return notify('内容已变动，请重新导出。');
    const m=empty?api.emptyForm(get()).m:check(true);if(!m)return;
-   if(m.embed&&!nativeSong&&!allowFallback){
-    if(!confirm('未加载可嵌入的 SimSun 宋体，是否用内置备用宋体 Letter Song？'))return;
-    allowFallback=true;
-   }
-   const name=(empty?(m.formCode?m.formCode+'-'+kind:m.contract?projectContract.types[m.contract].title:kind)+'-空白模板':nameFor(get()))+'.docx',blob=await docx(m);
+   const name=(empty?(m.formCode?m.formCode+'-'+kind:m.contract?projectContract.types[m.contract].title:kind)+'-空白模板':nameFor(get()))+fontProof.suffix(method);
+   const blob=await docx(m,method,empty);
    if(version!==stamp)return notify('内容已变动，请重新导出。');
    download(blob,name,'',empty?null:filing.prepare(get(),m,name,'Word'));if(!empty&&!filing.nativeSave)documentCheck.record(m);flush();notify(empty?'已生成空白模板，本稿内容已保留。':m.assessment?'已生成存根和回执，请核对内容并留存签字件。':m.formCode?'已生成 '+m.formCode+'，请核对填报内容与签字栏。':m.contract?'已生成合同。请核对空白项、金额、验收条件与签署权限。':kind===dailyReport.kind?'已生成日报，未填项目保留下划线，请核对数据。':'已生成 Word，请核对日期、署名与实际分页。');
   }catch(e){say(e)}finally{btn.disabled=false;btn.innerHTML=label}

@@ -56,7 +56,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Check the isolated desktop draft and ledger before Word interop
-        if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/codex/desk2-integration' || github.ref == 'refs/heads/codex/desk2-qa-1220')
+        if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/codex/desk2-integration' || github.ref == 'refs/heads/codex/desk2-qa-1220' || github.ref == 'refs/heads/codex/desk2-proof-1220')
         run: |
           set -euo pipefail
           node tests/draft-handoff.cjs
@@ -72,7 +72,7 @@ jobs:
           node --check dist/word-site/word/engine.js
           node tests/layout/word-editor.cjs chrome
       - name: Verify saved revisions and negative floor identities in a fresh offline editor
-        if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/codex/desk2-integration' || github.ref == 'refs/heads/codex/desk2-qa-1220')
+        if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/codex/desk2-integration' || github.ref == 'refs/heads/codex/desk2-qa-1220' || github.ref == 'refs/heads/codex/desk2-proof-1220')
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
@@ -87,7 +87,7 @@ jobs:
           makensis -VERSION
           python3 -IB tests/windows-receipt-trace.py .
   draft-receipts:
-    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/codex/desk2-integration' || github.ref == 'refs/heads/codex/desk2-qa-1220')
+    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/codex/desk2-integration' || github.ref == 'refs/heads/codex/desk2-qa-1220' || github.ref == 'refs/heads/codex/desk2-proof-1220')
     strategy:
       fail-fast: false
       matrix:
@@ -115,6 +115,13 @@ jobs:
           export LETTER_HEADLESS_SHELL
           echo "LA_HEADLESS_SHELL=$LETTER_HEADLESS_SHELL" >> "$GITHUB_ENV"
           node tests/draft-receipts.cjs dist/LetterAssistant.html all
+      - name: Verify missing, untrusted and embeddable fonts and reopen exported DOCX
+        run: |
+          set -euo pipefail
+          node tests/font-sfnt.cjs
+          export HEADLESS_EXECUTABLE="$LA_HEADLESS_SHELL"
+          node tests/font-evidence.cjs
+          node tests/font-evidence.cjs --ofl-control
       - name: Reject mismatched archives before any write and verify daily rates after carryover
         run: |
           set -euo pipefail

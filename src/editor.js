@@ -282,7 +282,8 @@ $('review').onclick=async()=>{
  if(projectUI?.active)return projectUI.check();
  render();const m=model();if(!reviewLayout(m).length)documentCheck.inspect(getDraft(),m);
 };
-let allowFallback=false;
+// The native layout copy retains its own per-request confirmation.
+const allowFallback=false;
 $('export').onclick=async()=>{
  if(!ready())return;
  if(projectUI?.active)return projectUI.exportWord();
@@ -297,21 +298,17 @@ $('export').onclick=async()=>{
    $('attachdetails').open=true;$('materials').children[i].scrollIntoView({block:'center'});notify('请补全第 '+(i+1)+' 组的图片或问题与建议，也可以移除该组。');return
   }
  }
- const name=fileName(m)+'.docx',btn=$('export'),html=btn.innerHTML;
+ const method=fontProof.mode(),name=fileName(m)+fontProof.suffix(method),btn=$('export'),html=btn.innerHTML;
  btn.disabled=true;btn.textContent='正在生成…';
  try{
   const snapshot=revision;
-  await songReady;if(!await personalFonts.ready(false,m))return;
+  await songReady;if(!await fontProof.prepare(m,method))return;
   if(snapshot!==revision)return notify('内容已变动，请重新导出。');
   cancelAnimationFrame(renderTimer);render('',m);
   const issues=reviewLayout(m);
   if(issues.length)return notify(issues[0]+'，请检查排版后再导出。');
   if(!documentCheck.inspect(getDraft(),m,true))return;
-  if(m.embed&&!nativeSong&&!allowFallback){
-   if(!confirm('未加载可嵌入的 SimSun 宋体。使用内置备用宋体 Letter Song 导出吗？取消后可选择本机宋体。'))return;
-   allowFallback=true;
-  }
-  const blob=await docx(m);if(snapshot!==revision||projectUI.active)return notify('内容已变动，请重新导出。');
+  const blob=await docx(m,method);if(snapshot!==revision||projectUI.active)return notify('内容已变动，请重新导出。');
   download(blob,name,'',filing.prepare(getDraft(),m,name,'Word'));if(!filing.nativeSave)documentCheck.record(m);remember();notify(m.seq?'已生成 Word 文件，请核对签发信息与分页。':'已生成 Word 文件，流水号留空供补填。')}
  catch(err){if(err.name==='AbortError'||err.message?.startsWith('精简嵌字'))return notify(err.message);notify('生成失败，请先保存草稿，并检查图片是否完整。');console.error(err)}finally{btn.disabled=false;btn.innerHTML=html}
 };
@@ -319,7 +316,8 @@ window.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCa
 let initial={};
 try{const data=localStorage.getItem(KEY);photoDrafts.watchText('工作联系函',KEY,data);if(!photoDrafts.observe('工作联系函')&&data){initial=validDraft(data);$('state').textContent='已恢复本机草稿'}}catch(_){$('state').textContent='请手动保存草稿'}
 restore(initial);
-const songReady=Promise.all([loadSong(),personalFonts.activateBase()]);
+// A previously imported exact catalog match has precedence over local names.
+const songReady=personalFonts.activateBase().then(loadSong);
 if(document.fonts){
  const fontsChanged=()=>{resetMetrics();render()};
  document.fonts.addEventListener('loadingdone',fontsChanged);
