@@ -212,7 +212,7 @@ const frameMarkup=new WeakMap(),frameCursors=new WeakMap();
 // A body-only edit can replace the text of a single measured paragraph.
 // Only use this path when all its neighbours, offsets, page count and styles
 // are unchanged. A split, rich run or entity uses normal page rendering.
-function patchPlainParagraph(frame,before,after){
+function plainParagraphPatch(frame,before,after){
  if(!before||before.length!==after.length)return false;
  let at=-1;
  for(let i=0;i<after.length;i++)if(before[i]!==after[i]){
@@ -229,7 +229,7 @@ function patchPlainParagraph(frame,before,after){
   const el=nodes[i];
   if(el.dataset.offset!==prev[1])continue;
   if(el.childNodes.length!==1||el.firstChild.nodeType!==3||el.firstChild.data!==prev[3])return false;
-  el.firstChild.data=next[3];return el;
+  return {el,text:next[3]};
  }
  return false;
 }
@@ -265,7 +265,9 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0){
   let frame=root.children[i];
   if(!frame){frame=document.createElement('div');frame.className='frame';added.appendChild(frame)}
   if(frameMarkup.get(frame)!==markup){
-   if(!prior||!patchPlainParagraph(frame,prior[i],parts)){
+   const patch=prior&&plainParagraphPatch(frame,prior[i],parts);
+   if(patch)patch.el.firstChild.data=patch.text;
+   else{
     frame.innerHTML=markup;
     frameCursors.set(frame,frame.querySelectorAll('[data-offset]'));
    }
@@ -355,8 +357,14 @@ function editPlainLine(plan,point,source){
   if(measure.firstChild)measure.replaceChildren();
   if(measured!==height)return false;
   const changed=parts.slice();changed[index]=next;
-  const node=patchPlainParagraph(frame,parts,changed);
-  if(!node)return false;
+  const patch=plainParagraphPatch(frame,parts,changed);
+  if(!patch)return false;
+  // The new block was measured at exactly the old height. When the whole
+  // block is in view, read geometry before changing text. Measuring a Range
+  // immediately after the write would synchronously lay out the page again.
+  const settled=paragraphInView(patch.el);
+  if(settled)countPages();
+  patch.el.firstChild.data=patch.text;
   frameMarkup.set(frame,markup.replace(prev,()=>next));
   plan.pp[i]=changed;plan.lines[row]=text;plan.source=source;plan.reusedFrom=i+1;
   if(text.length!==before.length){
@@ -364,7 +372,7 @@ function editPlainLine(plan,point,source){
    $('count').textContent=plan.characters+' 字';
   }
   heights=known;
-  followInput('body',node);countPages();
+  if(!settled){followInput('body',patch.el);countPages()}
   return true;
  }
  return false;
@@ -562,6 +570,12 @@ function schedulePreviewView(resize){
  });
 }
 $('desk').addEventListener('scroll',()=>schedulePreviewView(false),{passive:true});
+function paragraphInView(el){
+ if(!$('follow').checked||innerWidth<=760)return true;
+ const bounds=$('desk').getBoundingClientRect(),rect=el.getBoundingClientRect();
+ return rect.height>0&&rect.width>0&&rect.top>=bounds.top+18&&rect.bottom<=bounds.bottom-18&&
+  rect.left>=bounds.left+8&&rect.right<=bounds.right-8;
+}
 function followInput(target,edited=null){
  if(!target||!$('follow').checked||innerWidth<=760)return;
  const desk=$('desk'),s=$('sheets'),bounds=desk.getBoundingClientRect();

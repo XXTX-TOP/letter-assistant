@@ -88,6 +88,23 @@ const {execFileSync}=require('node:child_process');
    const tailPlan=bodyPlan;
    edit(last-1,last,'甲');
    check(bodyPlan===tailPlan&&lastNode.isConnected&&lastNode.data.endsWith('甲'),'terminal correction lost the original line');
+   // Follow a distant edit, but don't ask the browser to measure a caret
+   // after a same-height correction inside the visible paragraph.
+   const viewport=$('desk'),bounds=viewport.getBoundingClientRect();
+   const box=lastNode.parentElement.getBoundingClientRect();
+   check(box.top>=bounds.top+18&&box.bottom<=bounds.bottom-18,'tail paragraph not in view');
+   const priorTop=viewport.scrollTop,priorPages=$('pages').textContent;
+   let rangeReads=0;
+   const rangeRect=Range.prototype.getBoundingClientRect;
+   try{
+    Range.prototype.getBoundingClientRect=function(){rangeReads++;return rangeRect.call(this)};
+    edit(last-1,last,'丙');
+    check(rangeReads===0&&viewport.scrollTop===priorTop&&$('pages').textContent===priorPages&&
+     lastNode.data.endsWith('丙'),'visible edit measured a caret or moved the page');
+    viewport.scrollTop=0;
+    edit(last-1,last,'甲');
+    check(rangeReads>0&&viewport.scrollTop>0&&lastNode.data.endsWith('甲'),'offscreen edit must still follow the caret');
+   }finally{Range.prototype.getBoundingClientRect=rangeRect}
    edit(last,last,'乙');
    check(bodyPlan===tailPlan&&lastNode.data.endsWith('甲乙')&&$('count').textContent===tailPlan.characters+' 字','terminal insertion');
    edit(last-1,last+1,'。');
