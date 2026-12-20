@@ -435,7 +435,7 @@ class Workspace {
                 }
             }else if(a[0]==L"repeat"){
                 f.caption=a.at(1);f.append=a.size()>2?a.at(2):L"";
-                const bool add=f.append.rfind(L"remove:",0)!=0&&f.append.rfind(L"paste:",0)!=0&&f.append!=L"noUnits"&&f.append!=L"noticeLogos";
+                const bool add=f.append.rfind(L"remove:",0)!=0&&f.append.rfind(L"paste:",0)!=0&&f.append!=L"noUnits"&&f.append!=L"noticeLogos"&&f.append!=L"handover:nextDay";
                 f.edit=ui.add(panel,L"BUTTON",add?L"＋ "+a.at(1):a.at(1),f.append==L"noticeLogos"?NOTICE_SETUP:APPEND_ROW,WS_TABSTOP|BS_OWNERDRAW,ui.strong);
             }else continue;
             fields.push_back(std::move(f));
@@ -754,11 +754,24 @@ class Workspace {
             const auto source=from?from:GetDlgItem(panel,APPEND_ROW);
             Text cmd;size_t before=n;
             for(size_t i=0;i<n;i++)if(fields[i].edit==source){cmd=fields[i].append;before=i;break;}
+            if(cmd==L"handover:nextDay"){
+                if(room.active())throw std::runtime_error("请先结束协作，再沿用至次日。");
+                const auto reviewed=model.snapshot();
+                if(MessageBoxW(win,L"将当前稿存入历史草稿并另起次日汇报？保留项目、累计数和分组名称，当日数据、各组数量、进展与计划将清空。",
+                    L"承接查验汇报",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES)break;
+                flush();
+                if(room.active()||reviewed!=model.snapshot())throw std::runtime_error("文稿已更新，请重新核对。");
+                saveLast();
+                storage::put(historyPath(kind),*reviewed);
+                model.call("append",utf8(cmd));
+                populate(0);canvas.scroll.offset=0;unsaved=true;schedule();
+                break;
+            }
             if(cmd.rfind(L"remove:",0)==0){
                 const auto reviewed=model.snapshot();
                 const bool interview=cmd.rfind(L"remove:interview:",0)==0;
                 if(MessageBoxW(win,interview?L"是否移除这条约谈事项及其说明、整改要求和时限？":L"是否移除这条明细？累计数量保持不变。",
-                    interview?L"约谈记录表":L"户内整改日报",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES)break;
+                    interview?L"约谈记录表":cmd.rfind(L"remove:handover:",0)==0?L"承接查验汇报":L"户内整改日报",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES)break;
                 if(reviewed!=model.snapshot())throw std::runtime_error("文稿已更新，请重新核对要移除的明细。");
             }
             if(cmd==L"paste:issueLedger"){

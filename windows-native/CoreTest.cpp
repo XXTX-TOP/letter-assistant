@@ -167,6 +167,21 @@ static void testCatalog(Engine& engine){
     engine.call("preview");
     if(!contains(L"共1户、1条"))throw std::runtime_error("Daily subtotal did not change");
 
+    engine.call("init","承接查验及整改进度汇报");
+    engine.call("set",R"json({"handover.project":"示例园区","handover.year":"2024","handover.month":"12","handover.day":"31","handover.total":"26","handover.closed":"6","handover.urgentTotal":"10","handover.urgentClosed":"6","handover.systems.2.detail":"核对调试单"})json");
+    engine.call("append","handover:companies");
+    engine.call("set",R"json({"handover.companies.3.name":"示例乙","handover.companies.3.count":"7"})json");
+    engine.call("append","remove:handover:companies:1");
+    engine.call("load",engine.call("draft"));
+    engine.call("print");
+    if(!contains(L"尚未销项20条")||!contains(L"问题销项率23.1%")||!contains(L"问题销项率60.0%")||
+       !contains(L"占35.0%")||!contains(L"核对调试单"))throw std::runtime_error("Handover report detail or rate was lost");
+    if(engine.docx().empty())throw std::runtime_error("Handover DOCX not generated");
+    engine.call("append","handover:nextDay");
+    engine.call("preview");
+    if(!contains(L"1月1日承接查验及整改进度汇报")||contains(L"核对调试单")||!contains(L"尚未销项20条"))
+        throw std::runtime_error("Handover day transition failed");
+
     engine.call("init","户内整改日报");
     const std::string ledger="问题编号\t房号\t销售状态\t是否加急\t施工单位\t工种\t销项状态\n"
         "issue-1\tA-01\t已售\t是\t甲公司\t弱电\t正式销项\n"

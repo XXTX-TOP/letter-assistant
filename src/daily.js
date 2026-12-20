@@ -736,6 +736,314 @@ const dailyReport=(()=>{
   if(imported&&imported!==q.rate&&parseFloat(imported)!==parseFloat(q.rate))q.sourceRate=imported;
   return {...d,title:title(q),daily:q};
  }
- return {kind,sections,urgentProgress,blank,ratios,sales,salesInput,salesNames,salesSum,tally,workGrid,isWorkGrid,tableReport,workRate,workStats,parseWork,urgentUnit,trade,trades,missingTrades,unitStats,parseDetails,tradeTitle,label,maxRows,comparison,difference,plusDay,carryYear,carryDate,nextDay,balances,calculate,firm,issue,limits,digits,valid,normalize,title,rate,write,plain,reconcile,parse,isTitle};
+ // A combined handover report uses the same indoor figures as the daily
+ // report. Public-area registrations are observations, never ledger deltas.
+ const handover=(()=>{
+  const kind='承接查验及整改进度汇报';
+  const headings=['一、户内总体整改进度','二、当日整改及复查情况','三、未销项问题及整改重点','四、加急整改进度',
+   '五、公区及设施设备重点问题','六、承接查验资料移交情况','七、下一步工作安排'];
+  const intro='公区及设施设备按登记或本次选取的问题数量列示，实际未销项情况以现场复核为准，与户内整改分开统计。';
+  const systems=['消防系统','供配电系统','电梯系统','弱电及智能化系统','燃气系统','地坪漆','给排水系统','园区通行管控','景观水景系统','地下车库交通安全设施'];
+  const profiles={companies:['施工单位','家','open',3],buildings:['楼栋','栋','open',2],priority:['加急施工单位','家','urgentOpen',3]};
+  const groups=Object.keys(profiles),entry=()=>({name:'',count:''});
+  const leads=['进展及下一步','下一步','建议及下一步',''];
+  const emphasis=name=>/^(?:弱电及智能化系统|给排水系统|园区.*通行管控|景观水景系统|地下车库交通安全设施)$/.test(name);
+  const system=(name='',basis='重点',lead=leads[0])=>({name,basis,count:'',detail:'',lead,next:'',bold:emphasis(name)});
+  const numeric=['homes','total','closed','full','added','returnedFirms','returned','checked','passed','failed','waiting',
+   'urgentHomes','urgentTotal','urgentClosed','urgentToday','urgentFull','affected','plan','planCheck'];
+  const prose=['focus','review','follow','indoor','rush','intro','transfer','actions','planNote'];
+  const cap=40;
+  function dateFields(iso){
+   if(!iso)return {year:'',month:'',day:''};
+   check(dateOK(iso),'请填写有效的汇报日期。');
+   const [year,m,d]=iso.split('-');return {year,month:String(+m),day:String(+d)};
+  }
+  const isoDate=q=>[q.year,q.month.padStart(2,'0'),q.day.padStart(2,'0')].join('-');
+  function fresh(iso=''){
+   const q={project:'',...dateFields(iso),...Object.fromEntries([...numeric,...prose].map(k=>[k,''])),intro};
+   for(const k of groups)q[k]=Array.from({length:profiles[k][3]},entry);
+   q.systems=systems.map((name,i)=>system(name,[3,5].includes(i)?'登记':i>6?'':'重点',leads[[0,1,1,0,1,1,0,2,1,1][i]]));
+   return q;
+  }
+  // A reusable template must not carry quantities, a stale status or
+  // an unconfirmed deadline into a new reporting day.
+  function reset(src,{organization=true,rows=true,iso=''}={}){
+   const q=fresh(iso);
+   if(organization)q.project=src.project;
+   if(rows){
+    for(const k of groups)q[k]=src[k].map(r=>({...entry(),name:organization?r.name:''}));
+    q.systems=src.systems.map(r=>({...system(organization||systems.includes(r.name)?r.name:'',r.basis,r.lead),bold:r.bold}));
+   }
+   return q;
+  }
+  function nextDay(q){
+   const out=reset(q,{iso:plusDay(isoDate(q))});
+   for(const k of ['homes','total','closed','full','urgentHomes','urgentTotal','urgentClosed','urgentFull'])out[k]=q[k];
+   return out;
+  }
+  function read(input,shape){
+   check(input&&typeof input==='object'&&!Array.isArray(input)&&Object.keys(input).every(k=>Object.hasOwnProperty.call(shape,k)),'查验汇报中有无法识别的字段。');
+   for(const k of Object.keys(shape)){
+    const number=numeric.includes(k)||['count','year','month','day'].includes(k);
+    const raw=input[k]===undefined?shape[k]:input[k];
+    const v=number&&Number.isSafeInteger(raw)?String(raw):raw;
+    if(k==='systems'||groups.includes(k)){
+     check(Array.isArray(v)&&v.length<=cap,'每组最多填写 '+cap+' 项。');
+     shape[k]=v.map(r=>read(r,k==='systems'?system():entry()));continue;
+    }
+    if(k==='bold'){check(typeof v==='boolean','请核对问题强调方式。');shape[k]=v;continue}
+    const multiline=prose.includes(k)||k==='detail'||k==='next';
+    check(typeof v==='string'&&v.length<=(multiline?5000:k==='project'?48:80)&&
+     (multiline||!/[\r\n\t]/.test(v)),'请核对查验汇报的文字长度和换行。');
+    if(number){
+     const n=digits(v.trim());
+     check(k==='year'?/^\d{0,4}$/.test(n):valid(k,n),'数量限填非负整数，未知数请留空。');
+     shape[k]=n;
+    }else shape[k]=clean(v);
+   }
+   return shape;
+  }
+  function normalizeDraft(d){
+   check(d.layout==='report'&&d.standard==='company'&&!d.rows.length&&!d.showDate&&!d.date&&
+    ![d.body,d.to,d.number,d.closing,d.issuer,d.dept,d.contact,d.scope,d.period,d.afterTable,d.attachments,d.masthead].some(Boolean),
+    '承接查验汇报请使用专用栏目填写。');
+   const q=read(d.handover,fresh());
+   check(q.systems.every(r=>['','重点','登记'].includes(r.basis)&&leads.includes(r.lead)),'请核对专业的问题口径和进展标题。');
+   check(JSON.stringify(q).length<=160000,'查验汇报内容过长，请分稿填写。');
+   return q;
+  }
+  // Integer half-up rounding, including the trailing decimal in 10.0%.
+  function pct(a,b){
+   if(!present(b)||!present(a)||+a>+b)return '';
+   if(+b===0)return '—';
+   return (Math.floor((+a*2000 + +b)/(2*b))/10).toFixed(1)+'%';
+  }
+  const shortDate=q=>show(q.month,2)+'月'+show(q.day,2)+'日';
+  const title=q=>show(q.project.trim(),6)+shortDate(q)+kind;
+  const building=name=>/^\d+$/.test(name)?name+'栋':name;
+  const active=r=>!!(r.detail.trim()||r.next.trim()||r.count);
+  function calculateReport(input){
+   const q={...blank(),...input,firms:[]};
+   const {notes}=reconcile(q);
+   const results={open:q.open,partial:q.partial,rate:pct(q.closed,q.total),homeRate:pct(q.full,q.homes),
+    urgentOpen:q.urgentOpen,urgentPartial:q.urgentPartial,urgentRate:pct(q.urgentClosed,q.urgentTotal),urgentHomeRate:pct(q.urgentFull,q.urgentHomes)};
+   if(q.year&&q.month&&q.day&&!dateOK(isoDate(q)))notes.push('请核对汇报日期和闰年。');
+   if(q.urgentPartial&&q.urgentOpen&&+q.urgentPartial>+q.urgentOpen)notes.push('加急未整户销项户数超过加急未销项条数。');
+   if(q.checked&&[q.passed,q.failed].some(v=>!v)&&+q.passed+ +q.failed>+q.checked)notes.push('复查的分项超过当日复查总数。');
+   for(const k of groups){
+    const [label,,key]=profiles[k],base=q[key],seen=new Set();
+    let sum=0,complete=true,duplicate=false;
+    const rows=[],incomplete=[];
+    for(const [i,r] of q[k].entries()){
+     let name=r.name.trim();if(!name&&!r.count)continue;
+     if(k==='buildings')name=building(name);
+     rows.push({name,count:r.count,i});
+     const id=name.normalize('NFKC').replace(/\s+/g,'').toLowerCase();
+     if(!id||!r.count)incomplete.push(i+1);
+     else if(seen.has(id))duplicate=true;
+     if(id)seen.add(id);
+     if(r.count)sum+=Number(r.count);
+    }
+    if(incomplete.length){notes.push(label+'第 '+incomplete.join('、')+' 行未填完整，暂不计算合计和占比。');complete=false}
+    if(duplicate){notes.push(label+'名称重复，请合并同一项后再统计。');complete=false}
+    if(present(base)&&sum>+base){notes.push(label+'已填条数超过'+(key==='open'?'户内':'加急')+'未销项条数。');complete=false}
+    const total=complete&&rows.length?String(sum):'';
+    results[k]={rows,total,share:pct(total,base),base};
+   }
+   q.systems.forEach((r,i)=>{
+    if(!active(r))return;
+    if(!r.name.trim()||!r.detail.trim()||r.basis==='登记'&&!r.count)notes.push('请核对公区第 '+(i+1)+' 项的专业、问题描述或登记数量。');
+   });
+   return {...results,notes};
+  }
+  const countName=n=>['','一','两','三','四','五','六','七','八','九','十'][n]||String(n);
+  function bucket(k,stats){
+   const {rows,total,share}=stats[k];
+   if(!rows.length)return '';
+   const [label,unit]=profiles[k],tail='合计'+show(total)+'条，占'+show(share);
+   if(k==='priority'){
+    const names=rows.map(r=>show(r.name)),last=names.pop();
+    return '加急未销项问题主要集中于'+(names.length?names.join('、')+'及':'')+last+'，'+(rows.length>1?'分别为':'共')+
+     rows.map(r=>show(r.count)+'条').join('、')+'，'+tail;
+   }
+   return '按'+label+'统计，'+rows.map(r=>show(r.name)+(!r.name||/\d$/.test(r.name)?' ':'')+show(r.count)+'条').join('、')+'，'+countName(rows.length)+unit+tail;
+  }
+  function write(q,text,paper=false){
+   // The Word pane supplies named controls to the same paragraph builder.
+   const mark=typeof paper==='function'?paper:null;
+   const a=calculateReport(q),v=k=>mark?mark(k):show(q[k]),n=k=>mark?mark(k):paper&&/rate$/i.test(k)?'____%':show(a[k]),paths=k=>['handover.'+k];
+   const day=mark?v('month')+'月'+v('day')+'日':shortDate(q);
+   const hand=paper===true;
+   const style={font:'宋体',color:'000000',line:352,multiple:312,after:hand?44:100,align:'left'};
+   function print(s,key,opts={}){
+    if(s)text(s,key,{...style,indent:2,flow:true,handLines:s.includes('____'),...opts});
+   }
+   const head=i=>print(headings[i],'handover'+i,{role:'heading',size:13,bold:true,indent:0,line:394,before:160,keep:true,together:true,pageBefore:i===4});
+   const notes={focus:'工作重点',review:'复查说明',follow:'协调安排',rush:'加急跟进'};
+   const names=k=>a[k].rows.map(r=>'handover.'+k+'.'+r.i+'.name');
+   function block(k,s='',label='',key='handoverText',slots=0){
+    if(hand&&notes[k]){
+     print(s,key);print(notes[k]+'：'+'_'.repeat(58),key);return;
+    }
+    const body=mark&&k!=='intro'?mark(k):q[k].trim();
+    const lines=(body||'_'.repeat(paper?slots:0)).split('\n');
+    lines.forEach((line,i)=>{
+     const content=line.trim();
+     if(i&&!content)return;
+     const prefix=i?'':s+(content?label:'');
+     const linked=i?[]:k==='follow'?[...names('companies'),...names('buildings')]:k==='rush'?names('priority'):[];
+     print(prefix+content,key,{paths:[...linked,...paths(k)],fieldStart:linked.length?0:prefix.length});
+    });
+   }
+   print(mark?v('project')+day+kind:title(q),'handoverTitle',{role:'title',size:17,line:510,align:'center',tracking:5,indent:0,keep:true,together:true,titleRule:true,paths:paths('project')});
+   head(0);
+   block('focus','截至'+day+'，户内问题累计涉及'+v('homes')+'户、'+v('total')+'条，台账累计销项'+v('closed')+'条，尚未销项'+n('open')+
+    '条，问题销项率'+n('rate')+'。已整户销项'+v('full')+'户，未整户销项'+n('partial')+'户，整户销项率'+n('homeRate')+'。',' ','handover0',20);
+   head(1);
+   block('review','今日新增问题'+v('added')+'条。据现场反馈，收到'+v('returnedFirms')+'家施工单位整改反馈单共'+v('returned')+
+    '条，物业现场复查'+v('checked')+'条，其中复查通过并销项'+v('passed')+'条，复查未通过退回整改'+v('failed')+'条。','','handover1',16);
+   head(2);
+   const group=k=>{
+    if(!paper)return bucket(k,a);
+    const slots=q[k].length||profiles[k][3];
+    if(hand){
+     const [label,unit]=profiles[k],slot=k==='buildings'?'____栋（____条）':'________（____条）';
+     const total=countName(slots)+unit+'合计____条，占____%。';
+     return label+'：'+Array(slots).fill(slot).join('、')+'。'+total;
+    }
+    const rows=Array.from({length:slots},(_,i)=>mark?{name:mark(k+'.'+i+'.name'),count:mark(k+'.'+i+'.count')}:entry());
+    return bucket(k,{[k]:{rows,total:mark?mark(k+'.total'):'',share:mark?mark(k+'.share'):''}});
+   };
+   const balance='当前尚未销项'+n('open')+'条，其中已返单待复查'+v('waiting')+'条。';
+   const details=[group('companies'),group('buildings')].filter(Boolean);
+   if(hand){
+    for(const line of [balance,...details])print(line,'handover2');
+    block('follow','','','handover2');
+   }else block('follow',balance+(details.length?details.join('；')+'。':''),'','handover2');
+   block('indoor','','户内专项整改重点：','handover2',50);
+   head(3);
+   print('加急整改涉及'+v('urgentHomes')+'户、'+v('urgentTotal')+'条，累计销项'+v('urgentClosed')+'条，尚未销项'+n('urgentOpen')+
+    '条，今日销项'+v('urgentToday')+'条，问题销项率'+n('urgentRate')+'；已整户销项'+v('urgentFull')+'户，未整户销项'+n('urgentPartial')+
+    '户，整户销项率'+n('urgentHomeRate')+'。据现场反馈，目前仍有'+v('affected')+'户因整改影响收房、装修或入住。加急事项已纳入户内总体统计，不另行累加。','handover3');
+   const priority=group('priority');
+   block('rush',priority+(priority&&!paper&&!q.rush.trim()?'。':''),priority?'，':'','handover3');
+   head(4);
+   block('intro','','','handover4');
+   const selected=q.systems.some(active);
+   let number=0;
+   for(const [i,r] of q.systems.entries()){
+    if(selected&&!active(r))continue;
+    const base='systems.'+i,key='handoverSystem'+i;
+    const count=mark&&r.basis?mark(base+'.count'):r.count;
+    const caption=count||r.basis==='登记'||hand&&r.basis?r.basis+show(count)+'条':r.basis?'重点问题':'';
+    const lead=++number+'. '+show(r.name.trim(),6)+(caption?'（'+caption+'）':'')+'：';
+    const [first,...rest]=(mark?mark(base+'.detail'):r.detail.trim()).split('\n');
+    print(lead+show(first,hand?38:16),key,{strong:!r.bold,bold:r.bold,indent:0,paths:[...paths(base+'.name'),...paths(base+'.detail')],fieldStart:String(number).length+2});
+    for(const line of rest)print(line.trim(),key,{paths:paths(base+'.detail')});
+    const label=r.lead?r.lead+'：':'';
+    const planned=mark?mark(base+'.next'):r.next.trim()||(hand?'_'.repeat(54):'');
+    for(const [j,s] of planned.split('\n').entries()){
+     const special=/^[^：。]{1,24}专项：/.test(s);
+     const prefix=j||special?'':label;
+     if(s.trim())print(prefix+s.trim(),key,{bold:special,indent:special?0:2,paths:paths(base+'.next'),fieldStart:prefix.length});
+    }
+   }
+   if(!number&&!q.intro.trim())print('________________','handover4');
+   head(5);block('transfer','','','handover5',66);
+   head(6);block('actions','','','handover6',66);
+   block('planNote','下一工作日计划跟进整改'+v('plan')+'条、现场复查'+v('planCheck')+'条。','','handover6',24);
+  }
+  function plain(q){
+   const rows=[];write(q,s=>rows.push(s));return rows.join('\n');
+  }
+  const headline=/^(.{1,48}?)\s*(\d{1,2}|__)月(\d{1,2}|__)日承接查验及整改进度汇报$/;
+  const isTitle=s=>headline.test(s.trim());
+  // Convert only wording we can account for in full. A changed percentage,
+  // unrecognised paragraph or ambiguous split stays in the original Word file.
+  function parse(raw){
+   const fail='与承接查验汇报的栏目或复算结果不符，请保留原稿并核对。';
+   const rowsOf=s=>clean(s).split('\n').map(s=>s.trim()).filter(Boolean);
+   check(typeof raw==='string'&&raw.length<=160000,fail);
+   const lines=rowsOf(raw),q=fresh(),first=lines.shift()||'',parts=[];
+   const value=s=>/^_{2,}$/.test(s)?'':s;
+   check(isTitle(first),fail);
+   // The repeated date disambiguates project names that end with digits.
+   const asOf=lines[1]?.match(/^截至(\d{1,2}|__)月(\d{1,2}|__)日，/);
+   const suffix=asOf&&asOf[1]+'月'+asOf[2]+'日'+kind;
+   check(suffix&&first.endsWith(suffix),fail);
+   q.project=value(first.slice(0,-suffix.length));q.month=value(asOf[1]);q.day=value(asOf[2]);
+   for(const line of lines){
+    const i=headings.indexOf(line);
+    if(i===parts.length)parts.push([]);
+    else {check(i<0&&parts.length,fail);parts[parts.length-1].push(line)}
+   }
+   check(parts.length===headings.length,fail);
+   const take=(i,re,keys)=>{
+    const line=parts[i].shift()||'',m=line.match(re);
+    check(m,headings[i]+fail);keys.forEach((k,j)=>q[k]=value(m[j+1]));
+    return line.slice(m[0].length).trim();
+   };
+   const join=(s,lines)=>[s,...lines].filter(Boolean).join('\n');
+   const a=take(0,/^截至[^，]{1,10}，户内问题累计涉及([\d_]+)户、([\d_]+)条，台账累计销项([\d_]+)条，尚未销项[\d_]+条，问题销项率[\d.%_—]+。已整户销项([\d_]+)户，未整户销项[\d_]+户，整户销项率[\d.%_—]+。/,['homes','total','closed','full']);
+   q.focus=join(a,parts[0]);
+   const b=take(1,/^今日新增问题([\d_]+)条。据现场反馈，收到([\d_]+)家施工单位整改反馈单共([\d_]+)条，物业现场复查([\d_]+)条，其中复查通过并销项([\d_]+)条，复查未通过退回整改([\d_]+)条。/,['added','returnedFirms','returned','checked','passed','failed']);
+   q.review=join(b,parts[1]);
+   let s=take(2,/^当前尚未销项[\d_]+条，其中已返单待复查([\d_]+)条。/,['waiting']);
+   for(const k of ['companies','buildings']){
+    const prefix='按'+profiles[k][0]+'统计，';
+    if(!s.startsWith(prefix))continue;
+    const m=s.slice(prefix.length).match(/^([^，]+)，[^；。]+合计[\d_]+条，占[\d.%_—]+[；。]/);check(m,fail);
+    q[k]=m[1].split('、').map(item=>{
+     const pair=item.match(/^(.+?)(\d{1,8}|_{2,})条$/);check(pair,fail);
+     return {name:value(pair[1].trim()),count:value(pair[2])};
+    });
+    s=s.slice(prefix.length+m[0].length);
+   }
+   const at=parts[2].findIndex(line=>line.startsWith('户内专项整改重点：'));
+   q.follow=join(s,at<0?parts[2]:parts[2].slice(0,at));
+   if(at>=0)q.indoor=parts[2].slice(at).join('\n').replace(/^户内专项整改重点：/,'');
+   const tail=take(3,/^加急整改涉及([\d_]+)户、([\d_]+)条，累计销项([\d_]+)条，尚未销项[\d_]+条，今日销项([\d_]+)条，问题销项率[\d.%_—]+；已整户销项([\d_]+)户，未整户销项[\d_]+户，整户销项率[\d.%_—]+。据现场反馈，目前仍有([\d_]+)户因整改影响收房、装修或入住。加急事项已纳入户内总体统计，不另行累加。/,['urgentHomes','urgentTotal','urgentClosed','urgentToday','urgentFull','affected']);
+   check(!tail,fail);
+   const priority=(parts[3][0]||'').match(/^加急未销项问题主要集中于([^，]+)，(分别为|共)([^，]+)，合计[\d_]+条，占[\d.%_—]+[，。]/);
+   if(priority){
+    const names=priority[2]==='共'?[priority[1]]:priority[1].replace(/及([^及]+)$/,'、$1').split('、');
+    const counts=priority[3].split('、');check(names.length===counts.length,fail);
+    q.priority=names.map((name,i)=>({name:value(name),count:value(counts[i].replace(/条$/,''))}));
+    parts[3][0]=parts[3][0].slice(priority[0].length);
+   }
+   q.rush=parts[3].filter(Boolean).join('\n');
+   q.systems=[];const note=[];
+   let row;
+   for(const line of parts[4]){
+    const m=line.match(/^(\d+)\. ([^：]+?)((?:（(重点|登记)?(问题|\d+条|_+条)）)?)：(.+)$/);
+    if(m){
+     check(+m[1]===q.systems.length+1,fail);
+     row=system(value(m[2]),m[4]||'');
+     row.count=value((m[5]||'').replace(/问题|条$/,''));row.detail=value(m[6]);
+     q.systems.push(row);
+    }else if(!row)note.push(line);
+    else{
+     const lead=leads.find(label=>label&&line.startsWith(label+'：'));
+     if(lead&&!row.next){row.lead=lead;row.next=line.slice(lead.length+1)}
+     else if(row.next)row.next+='\n'+line;
+     else row.detail+='\n'+line;
+    }
+   }
+   q.intro=note.join('\n');
+   q.transfer=parts[5].join('\n');
+   const plan=parts[6].findIndex(line=>line.startsWith('下一工作日计划跟进整改'));
+   check(plan>=0,fail);
+   q.actions=parts[6].splice(0,plan).join('\n');
+   const last=take(6,/^下一工作日计划跟进整改([\d_]+)条、现场复查([\d_]+)条。/,['plan','planCheck']);
+   q.planNote=join(last,parts[6]);
+   const out=read(q,fresh());
+   const before=rowsOf(raw),after=rowsOf(plain(out));
+   check(before.length===after.length&&before.every((s,i)=>s===after[i]),fail);
+   return out;
+  }
+  return {kind,headings,systems,profiles,groups,entry,system,leads,cap,numeric,prose,active,fresh,reset,nextDay,dateFields,isoDate,
+   normalize:normalizeDraft,calculate:calculateReport,pct,title,write,plain,isTitle,parse};
+ })();
+ return {kind,handover,sections,urgentProgress,blank,ratios,sales,salesInput,salesNames,salesSum,tally,workGrid,isWorkGrid,tableReport,workRate,workStats,parseWork,urgentUnit,trade,trades,missingTrades,unitStats,parseDetails,tradeTitle,label,maxRows,comparison,difference,plusDay,carryYear,carryDate,nextDay,balances,calculate,firm,issue,limits,digits,valid,normalize,title,rate,write,plain,reconcile,parse,isTitle};
 })();
 if(typeof module!=='undefined')module.exports=dailyReport;

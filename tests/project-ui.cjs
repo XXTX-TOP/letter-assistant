@@ -68,8 +68,8 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
    assert.deepEqual(result,{calls:[2,2],members:[[1,2],[1,2],[1,9],[1,7],[1,7],[1,2]],unchanged:true});
   }
   await p.fill('#subject','联系函仍在本机');
-  assert.equal(await p.locator('#quickTypes button').count(),23);
-  for(const label of ['项目合同','突发事件处理记录表','工作报事单','约谈记录表','考核单','警告通知书'])assert.equal(await p.locator('#quickTypes').getByRole('button',{name:label,exact:true}).count(),1);
+  assert.equal(await p.locator('#quickTypes button').count(),24);
+  for(const label of ['承接查验及整改进度汇报','项目合同','突发事件处理记录表','工作报事单','约谈记录表','考核单','警告通知书'])assert.equal(await p.locator('#quickTypes').getByRole('button',{name:label,exact:true}).count(),1);
   assert.equal(await p.innerText('footer .version'),'v'+require('../.codex-plugin/plugin.json').version);
   await select('温馨提示');
   await p.click('#parseDraft');
@@ -336,12 +336,31 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   await ready();assert.match(await text(),/六、下一步安排/);assert(!((await draft()).daily.trades));
   await p.click('#dailyUnit0Remove');await ready();
   assert(!((await draft()).daily.urgentUnits));
+  const reportKind='承接查验及整改进度汇报';
+  await select(reportKind);
+  const handover=k=>p.locator('#dailyFields [data-handover="'+k+'"]');
+  await handover('project').fill('示例园区');
+  await handover('year').fill('2024');await handover('month').fill('12');await handover('day').fill('31');
+  await handover('total').fill('２６');await handover('closed').fill('6');
+  await p.waitForFunction(()=>document.querySelector('#dailyFields [data-result=open]')?.textContent==='20');
+  assert.match(await text(),/问题销项率23\.1%/);
+  assert.equal((await text()).split('尚未销项20条').length,3);
+  const card=p.locator('.handoverTrades details').nth(2);
+  await card.locator('summary').click();
+  await card.locator('[data-handover=detail]').fill('示例点位待复查。');
+  await handover('transfer').fill('待补交。');await ready();
+  assert.match(await text(),/1\. 电梯系统（重点问题）/);
+  assert.doesNotMatch(await text(),/消防系统/);
+  await p.getByRole('button',{name:'沿用至次日',exact:true}).click();await ready();
+  const carried=(await draft()).handover;
+  assert.deepEqual([carried.year,carried.month,carried.day,carried.total,carried.closed],['2025','1','1','26','6']);
+  assert(!carried.transfer&&!carried.systems[2].detail);
   await loadDoc(warm);await toForm('温馨提示');assert.equal((await draft()).showDate,false);
   await p.fill('#docBody','保留此草稿');await p.reload();await ready();
   assert.equal((await draft()).body,'保留此草稿');
   for(const width of [1000,860,768,420,390,360]){
    await p.setViewportSize({width,height:830});
-   for(const name of ['会议纪要','温馨提示','整改通知书','工程维改工作报告','项目请示','户内整改日报']){
+   for(const name of ['会议纪要','温馨提示','整改通知书','工程维改工作报告','项目请示','户内整改日报',reportKind]){
     await select(name);
     assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll('#quickTypes button,#docEditor,.editor')].filter(n=>n.scrollWidth>n.clientWidth+2).map(n=>n.id||n.className)),[],width+' '+name);
    }

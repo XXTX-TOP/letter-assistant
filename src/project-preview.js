@@ -51,7 +51,8 @@ const projectPreview=(()=>{
  function paragraph(b,s=b.text,offset=b.offset,continued=false,last=true){
   const anchor=' data-block="'+b.previewIndex+'" data-shift="'+((offset||0)-(b.offset||0))+'"';
   const tag=b.field==='body'&&offset!=null?' data-offset="'+offset+'"':'';
-  const adjust=b.underline?';text-decoration:underline':b.tracking?';letter-spacing:'+b.tracking/20+'pt':b.reportSpacing?(originalFace?';letter-spacing:-.025em':";font-feature-settings:'palt'"):'';
+  let adjust=b.underline?';text-decoration:underline':b.tracking?';letter-spacing:'+b.tracking/20+'pt':b.reportSpacing?(originalFace?';letter-spacing:-.025em':";font-feature-settings:'palt'"):'';
+  if(b.titleRule)adjust+=';border-bottom:1pt solid #4f81bd;padding-bottom:4pt;margin-bottom:5pt';
   const style=`font-size:${b.size}pt;line-height:${b.line/20}pt;color:#${b.color||'111111'};text-align:${b.align==='both'?'justify':b.align};text-indent:${continued?0:b.indent}em;padding-top:${continued?0:b.before/20}pt;padding-bottom:${last?b.after/20:0}pt;margin-left:${(b.left||0)/20}pt${adjust}`;
   const label=b.strong&&!continued&&/^[^：；。\n]{1,48}[：；]/.exec(s);
   const part=(v,at=0)=>textMarks.html(v,b.marks,esc,(offset||0)-(b.offset||0)+at);

@@ -77,7 +77,7 @@ projectUI=(()=>{
  }
  function reflectCenter(d){
   const resident=notices.kinds.includes(d.kind);
-  const available=resident||(!d.sheet&&!d.contract&&!d.daily&&!api.isMeeting(d));
+  const available=resident||(!d.sheet&&!d.contract&&!d.daily&&!d.handover&&!api.isMeeting(d));
   visible('centerPicker',available);
   if(!available)return;
   const unit=resident?d.sheet.issuer:d.request?projectRequest.center(d.request):d.issuer;
@@ -126,8 +126,8 @@ projectUI=(()=>{
   const eng=workForms.engineering.some(f=>f.kind===kind);
   for(const name of pins){
    if(items.get(name).group==='工程管理表单'||items.get(name).group===workForms.resident.group)continue;
-   const b=button(name===workForms.incident?'突发事件':name,kind===name,$('quickTypes'),()=>choose(name));
-   if(name===workForms.incident){b.title=name;b.setAttribute('aria-label',name)}
+   const b=button(name===workForms.incident?'突发事件':name===dailyReport.handover.kind?'承接查验汇报':name,kind===name,$('quickTypes'),()=>choose(name));
+   if(name===workForms.incident||name===dailyReport.handover.kind){b.title=name;b.setAttribute('aria-label',name)}
   }
   const notices=workForms.resident,resident=notices.kinds.includes(kind);
   const residentButton=button(notices.group,resident,$('quickTypes'),()=>{
@@ -225,7 +225,16 @@ projectUI=(()=>{
    if(s){
     try{d=api.normalize(JSON.parse(s));if(d.kind!==name||type&&d.contract.type!==type)throw Error();recovered=true}
     catch(_){notify('该文种的本机草稿读取失败，请打开已保存的文件。');return false}
-   }else{d=api.blank(name);if(type)d.contract=projectContract.blank(type)}
+   }else{
+    d=api.blank(name);
+    if(type)d.contract=projectContract.blank(type);
+    // A project-specific offline entry can suggest a name only on a fresh form.
+    const start=document.body.dataset;
+    if(d.handover&&name===start.start&&start.startProject){
+     d.handover.project=start.startProject.trim().slice(0,48);
+     d.title=dailyReport.handover.title(d.handover);
+    }
+   }
   }
   if(supplied){
    const dest=draftKey(name,d.contract?.type),saved=read(dest);
@@ -289,7 +298,7 @@ projectUI=(()=>{
   if(unwritten)return;
   try{photoDrafts.saveText(kind,draftKey(kind,type),null)}catch(e){say(e);return}
   $('state').textContent='本机离线处理';
-  (d.sheet?$('sheetFields').querySelector('[data-sheet]'):type?$('contractFields').querySelector('[data-ct="project"]'):d.daily?$('dailyFields').querySelector('[data-daily="month"]'):$('docTitle').hidden?$('topicName'):$('docTitle')).focus();
+  (d.sheet?$('sheetFields').querySelector('[data-sheet]'):type?$('contractFields').querySelector('[data-ct="project"]'):d.handover?$('dailyFields').querySelector('[data-handover="project"]'):d.daily?$('dailyFields').querySelector('[data-daily="month"]'):$('docTitle').hidden?$('topicName'):$('docTitle')).focus();
  }
  function sync(){
   const d=get(),meeting=api.isMeeting(d),record=d.layout==='minutes',c=items.get(kind);
@@ -425,6 +434,7 @@ projectUI=(()=>{
  function parseExternal(raw,d){
   if(d.sheet)throw Error('请使用专用表单或打开已保存的草稿。');
   if(d.contract)throw Error('请使用合同专用表单或打开合同草稿。');
+  if(d.handover)return api.normalize({...api.blank(d.kind),handover:dailyReport.handover.parse(raw)});
   if(d.daily)return api.normalize(dailyReport.parse(raw,api.blank(dailyReport.kind)));
   if(d.rect)return api.normalize(rectification.parse(raw,api.blank(rectification.kind)));
   if(d.request)return api.normalize(projectRequest.parse(raw,api.blank(projectRequest.kind)));
@@ -468,10 +478,10 @@ projectUI=(()=>{
  $('fillText').onclick=()=>{
   try{
    const d=get(),raw=$('pasteText').value,out=parseExternal(raw,d);
-   if((d.title||d.body||d.to||d.closing||d.period||d.scope)&&!confirm(d.kind===api.meetingNotice.kind?'用粘贴的会议内容替换现稿？原来的时间安排与涉及范围将一并替换。':d.daily||d.job||d.rect||d.request?'用粘贴内容替换本稿并按对应专用版式重排？请先保存需要保留的草稿。':'用粘贴内容替换标题和正文等文字栏？已有明细表将保留。'))return;
+   if((d.title||d.body||d.to||d.closing||d.period||d.scope)&&!confirm(d.kind===api.meetingNotice.kind?'用粘贴的会议内容替换现稿？原来的时间安排与涉及范围将一并替换。':d.daily||d.handover||d.job||d.rect||d.request?'用粘贴内容替换本稿并按对应专用版式重排？请先保存需要保留的草稿。':'用粘贴内容替换标题和正文等文字栏？已有明细表将保留。'))return;
    if((unwritten||read(draftKey(kind,d.contract?.type)))&&!draftShelf.before(d))return;
    write(out);$('pasteText').value=raw;changedDoc('title');
-   notify(d.daily?'已提取日报，请核对日期、加急户、专业问题和协调事项。':'已提取，请核对标题、正文、署名和日期。再次点击“粘贴全文”可查看原始文字。');
+   notify(d.handover?'已提取七个栏目。原稿未写年份，请核对统计日期和未销项分布。':d.daily?'已提取日报，请核对日期、加急户、专业问题和协调事项。':'已提取，请核对标题、正文、署名和日期。再次点击“粘贴全文”可查看原始文字。');
   }catch(e){say(e)}
  };
  let profiles=[];
@@ -523,17 +533,17 @@ projectUI=(()=>{
    input('issuer').value=r[1];input('dept').value=r[2];
    $('requestProject').value=r[0];
    $('requestProject').dispatchEvent(new Event('input'));
-  }else if(current.daily||current.job){
-   const q=current.daily||current.job,base=current.daily?dailyReport.blank():maintenance.blank();
-   const filled=Object.keys(q).some(k=>!['project','month','day','precision'].includes(k)&&
+  }else if(current.daily||current.handover||current.job){
+   const q=current.daily||current.handover||current.job,base=current.handover?dailyReport.handover.fresh():current.daily?dailyReport.blank():maintenance.blank();
+   const filled=Object.keys(q).some(k=>!['project','month','day','year','precision'].includes(k)&&
     JSON.stringify(q[k])!==JSON.stringify(base[k]))||current.job&&current.body;
    if(target!==projectKey(q.project)&&filled){
-    const retained=current.daily?'数字、房号、单位工种、协调内容和计划':'各批次数据和督办事项';
+    const retained=current.handover?'户内数据、公区问题和移交情况':current.daily?'数字、房号、单位工种、协调内容和计划':'各批次数据和督办事项';
     const link=q.previous&&target!==projectKey(q.previous.project)?'上日记录仍关联原项目，跨日复算将停用。':'';
     if(!confirm('将项目从“'+(q.project.trim()||'未填写')+'”改为“'+r[0]+'”，保留原有'+retained+'。'+link+
      '请核对是否适用。'+(current.daily?'如需清空数据，请取消并选择“新建空白日报”。':'')+'继续吗？'))return;
    }
-   const field=current.daily?$('dailyFields').querySelector('[data-daily="project"]'):$('jobProject');
+   const field=current.handover?$('dailyFields').querySelector('[data-handover="project"]'):current.daily?$('dailyFields').querySelector('[data-daily="project"]'):$('jobProject');
    field.value=r[0];field.dispatchEvent(new Event('input'));
   }else if(api.isMeeting(current)){
    if(r[3]&&r[3]!==current.venue&&(current.title||current.body||current.attendees||current.rows.length)&&
@@ -603,7 +613,7 @@ projectUI=(()=>{
  function receiveEdit(d){
   if(!active()||d.kind!==kind)throw Error('当前文种已变更。');
   const prior=get();
-  const complex=['contract','request','job','rect','daily','sheet','rows','headers','noticeLogos'];
+  const complex=['contract','request','job','rect','daily','handover','sheet','rows','headers','noticeLogos'];
   // Picture slots are immutable for the room. Keep megabytes of data URLs
   // out of the text comparison and preserve existing preview object URLs.
   const comparable=(value,k)=>k==='sheet'&&value?.photos?{...value,photos:undefined}:value;

@@ -159,6 +159,43 @@ const windowsModel=(()=>{
    if(!d.sync)date('signDate','落款日期');
    return;
   }
+  if(d.handover){
+   const q=d.handover,api=dailyReport.handover;
+   const start=i=>section(api.headings[i]);
+   const line=(k,n)=>field('handover.'+k,n,3,5000);
+   const counts=labels=>Object.entries(labels).forEach(([k,label])=>field('handover.'+k,label,1,8));
+   function details(group){
+    const label=api.profiles[group]?.[0]||'公区专业';
+    q[group].forEach((row,i)=>{
+     const k='handover.'+group+'.'+i+'.';
+     field(k+'name',label+' '+(i+1),1,80);
+     if(group==='systems'){
+      select(k+'basis','统计口径',{'':'仅说明',重点:'重点问题',登记:'登记问题'});
+      field(k+'count','选取或登记数量',1,8);
+      field(k+'detail','现场问题',3,5000);
+      select(k+'lead','进展段标题',Object.fromEntries(['',...api.leads.filter(Boolean)].map(v=>[v,v||'不加标题'])));
+      field(k+'next','进展与安排',3,5000);
+     }else field(k+'count','未销项条数',1,8);
+     emit('repeat','移除'+label+' '+(i+1),'remove:handover:'+group+':'+i);
+    });
+    if(q[group].length<api.cap)emit('repeat','添加'+label,'handover:'+group);
+   }
+   field('handover.project','项目名称（含期数）',1,48);
+   field('handover.year','年份（归档用）',1,4);field('handover.month','汇报月',1,2);field('handover.day','汇报日',1,2);
+   emit('repeat','沿用至次日','handover:nextDay');
+   start(0);counts({homes:'涉及户数',full:'已整户销项',total:'累计问题',closed:'累计正式销项'});
+   line('focus','当前工作重点');
+   start(1);counts({added:'新增问题',returnedFirms:'返单单位',returned:'收到返单',checked:'现场复查',passed:'通过并销项',failed:'退回整改'});
+   line('review','复查说明');
+   start(2);counts({waiting:'已返单待复查'});details('companies');details('buildings');
+   line('follow','协调安排');line('indoor','户内专项整改重点');
+   start(3);counts({urgentHomes:'加急涉及户数',urgentFull:'已整户销项',urgentTotal:'加急问题',urgentClosed:'累计加急销项',urgentToday:'今日加急销项',affected:'仍影响收房等户数'});
+   details('priority');line('rush','加急跟进');
+   start(4);line('intro','统计说明');details('systems');
+   start(5);line('transfer','移交情况');
+   start(6);line('actions','工作重点');counts({plan:'计划跟进整改',planCheck:'计划现场复查'});line('planNote','跟进要求');
+   return;
+  }
   if(d.daily){
    field('daily.project','项目',1,48);
    field('daily.month','月',1,2);field('daily.day','日',1,2);
@@ -295,6 +332,27 @@ const windowsModel=(()=>{
     if(Object.keys(result).length)d.marks=result;else delete d.marks;
    }
  }
+ function changeHandover(raw){
+  const api=dailyReport.handover;
+  if(raw==='handover:nextDay'){
+   const q=api.nextDay(projectDocs.normalize(d).handover);
+   const next=blank(d.kind);
+   next.handover=q;next.title=api.title(q);next.embed=d.embed;next.pageStyle=d.pageStyle;
+   if(d.typography)next.typography=d.typography;
+   d=projectDocs.normalize(next);return;
+  }
+  const action=/^(remove:)?handover:(companies|buildings|priority|systems)(?::(\d+))?$/.exec(raw);
+  if(!action||!!action[1]!==!!action[3])throw Error('无效的查验汇报操作。');
+  const group=action[2],rows=d.handover[group];
+  if(action[1]){
+   const i=Number(action[3]);
+   if(!Number.isSafeInteger(i)||!rows[i])throw Error('查验明细已变化，请重新核对。');
+   rows.splice(i,1);reindex('handover.'+group+'.',i);
+  }else{
+   if(rows.length>=api.cap)throw Error('每组最多填写 '+api.cap+' 项。');
+   rows.push(group==='systems'?api.system():api.entry());
+  }
+ }
  function changeReport(raw){
   const q=d.daily,api=dailyReport;
   if(!raw){
@@ -350,6 +408,8 @@ const windowsModel=(()=>{
     if(['count','total','closed'].includes(key))v=dailyReport.digits(v.trim());
     else v=v.replace(/\n/g,'；');
    }
+   if(d.handover&&path.startsWith('handover.')&&
+     (dailyReport.handover.numeric.includes(key)||['year','month','day','count'].includes(key)))v=dailyReport.digits(v.trim());
    if(v===old)continue;
    if(d.daily&&['daily.total','daily.closed'].includes(path))d.daily.salesAuto=false;
    if(d.marks?.[path]){
@@ -358,6 +418,7 @@ const windowsModel=(()=>{
    }
    obj[key]=v;
   }
+  if(d.handover)d.title=dailyReport.handover.title(d.handover);
   if(d.daily)dailyReport.calculate(d.daily);
   if(!d.kind&&d.sync)d.signDate=d.date;
  }
@@ -442,6 +503,10 @@ const windowsModel=(()=>{
   if(m.assessment){
    const {problems,notes}=workForms.issues(workForms.records.get(d.kind),d.sheet);
    emit('status',problems[0]||notes[0]||'A4 双联 · 仅按核实内容填写，签名、考核和审批留空');return;
+  }
+  if(d.handover){
+   const a=dailyReport.handover.calculate(d.handover);
+   emit('status',a.notes[0]||'户内未销项 '+(a.open||'—')+' 条    销项率 '+(a.rate||'—')+'    加急未销项 '+(a.urgentOpen||'—')+' 条');return;
   }
   const list=q?.urgentUnits&&dailyReport.unitStats(q.urgentUnits);
   const summary=list?'    加急明细 '+(list.homes||'—')+' 户、'+(list.total||'—')+' 条':'';
@@ -554,6 +619,7 @@ const windowsModel=(()=>{
     d.sheet.entries.splice(i,1);
     reindex('sheet.entries.',i);
    }
+   else if(d.handover)changeHandover(raw);
    else if(d.daily)changeReport(raw);
    else if(d.sheet?.entries){if(d.sheet.entries.length>=(d.kind===workForms.interview.kind?200:100))throw Error('请分批填报。');d.sheet.entries.push(workForms.entry(workForms.records.get(d.kind)))}
    fields();return '';
