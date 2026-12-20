@@ -11,11 +11,40 @@ const macWorkspace=(()=>{
  const embed=()=>projectUI.active?document.querySelector('[data-doc="embed"]'):$('embed');
  const footer=()=>projectUI.active?document.querySelector('[data-doc="pageStyle"]'):$('footerMode');
  const edit=$('edit');edit.textContent='返回填写';
- edit.onclick=()=>{viewOnly(false);update()};
+ edit.onclick=()=>{viewOnly(false,true);update()};
  const only=()=>document.documentElement.classList.contains('macPaperOnly');
- function viewOnly(value){
+ let marked=null,returnPoint=null,followFrame=0;
+ const composing=()=>marked?.isConnected&&marked===document.activeElement;
+ document.addEventListener('compositionstart',e=>{if(e.target.closest('.editor'))marked=e.target},true);
+ for(const event of ['compositionend','focusout'])document.addEventListener(event,e=>{
+  if(marked===e.target)marked=null;
+ },true);
+ // The split view may resize the paper without another keystroke. The shared
+ // resize listener queues zoom first. Follow only the still-active edit.
+ const current=p=>p&&p.rev===revision&&p.stamp===projectUI.stamp&&
+  !document.body.classList.contains('reading')&&p.el.isConnected&&!p.el.disabled&&!p.el.readOnly;
+ function followAfterFit(){
+  const el=document.activeElement;
+  if(followFrame||only()||composing()||!$('follow').checked||el!==$(projectUI.active?'docBody':'body'))return;
+  const point={el,rev:revision,stamp:projectUI.stamp};
+  followFrame=requestAnimationFrame(()=>{
+   followFrame=0;
+   if(current(point)&&el===document.activeElement&&!only()&&!composing()&&$('follow').checked)followInput(el.id);
+  });
+ }
+ window.addEventListener('resize',followAfterFit);
+ function viewOnly(value,resume=false){
   if(only()===value)return;
+  const el=document.activeElement,point=returnPoint;
+  returnPoint=value&&el?.selectionStart!=null&&el.closest('.editor')&&!document.body.classList.contains('reading')?
+   {el,rev:revision,stamp:projectUI.stamp,start:el.selectionStart,end:el.selectionEnd,direction:el.selectionDirection}:null;
   document.documentElement.classList.toggle('macPaperOnly',value);requestAnimationFrame(zoom);
+  if(!value&&resume&&current(point)&&point.el.getClientRects().length){
+   point.el.focus({preventScroll:true});
+   if(point.el.selectionStart!==point.start||point.el.selectionEnd!==point.end||point.el.selectionDirection!==point.direction)
+    point.el.setSelectionRange(point.start,point.end,point.direction);
+   followAfterFit();
+  }
  }
  function inspectorState(reading){
   const fonts=formatUI.typography(projectUI.active);
@@ -46,7 +75,8 @@ const macWorkspace=(()=>{
  watcher.observe($('themeMenu'),{attributes:true,subtree:true,attributeFilter:['aria-checked']});
  document.addEventListener('keydown',e=>{
   if(!e.isComposing&&(e.metaKey||e.ctrlKey)&&!e.altKey&&e.key.toLowerCase()==='k'){
-   e.preventDefault();e.stopImmediatePropagation();host.postMessage({search:true});
+   e.stopImmediatePropagation();if(composing())return;
+   e.preventDefault();host.postMessage({search:true});
   }
  },true);
  for(const id of ['pages','zoom','fontCount','bodyFont','formatHint'])watcher.observe($(id),{childList:true,subtree:true,characterData:true});
@@ -59,14 +89,20 @@ const macWorkspace=(()=>{
  publish();requestAnimationFrame(zoom);
  return (command,key)=>{
   if((dispatchHub.active||letterGuide.active||document.querySelector('.tplBox[open]'))&&command!=='theme')return;
+  // AppKit commands arrive separately from keydown and have no isComposing.
+  // Never queue a draft change to run after a later commit or cancellation.
+  const leave=command==='pinned'||command==='template'||command==='file'&&!['save','export','saveWord','printPdf'].includes(key);
+  if(composing()&&(leave||command==='mark'||command==='selection'||command==='view'&&['toggle','options'].includes(key))){
+   previous='';update();notify('请先确认或取消正在输入的文字，再执行此操作。');return;
+  }
   const reading=document.body.classList.contains('reading');
-  if(command==='pinned'||command==='template'||command==='file'&&!['save','export','saveWord','printPdf'].includes(key))viewOnly(false);
+  if(leave)viewOnly(false);
   if(command==='inspector'){
    inspecting=!!key;
    if(inspecting)personalFonts.catalog();
-   if(key==='format')viewOnly(false);
+   if(key==='format')viewOnly(false,true);
   }else if(command==='view'){
-   if(key==='toggle')viewOnly(!only());
+   if(key==='toggle')viewOnly(!only(),true);
    else if(key==='fit')$('fit').click();
    else if(key==='actual'){scale=1;zoom()}
    else if(key==='whole'&&!reading){

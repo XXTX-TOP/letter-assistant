@@ -403,6 +403,8 @@ private final class TemplateSidebar: NSViewController, NSTableViewDelegate, NSTa
     }
     func controlTextDidChange(_ notification: Notification) {refresh()}
     @objc private func enter() {
+        // Return can select an IME candidate while the search action is firing.
+        if (search.currentEditor() as? NSTextView)?.hasMarkedText() == true { return }
         if NSEvent.pressedMouseButtons==0,NSApp.currentEvent?.type == .keyDown,
            [36,76].contains(NSApp.currentEvent?.keyCode ?? 0),let i=rows.firstIndex(where:{!$0.isGroup}) {
             open(i)
