@@ -5,24 +5,37 @@ require('./hosted-only.cjs');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const assert=require('node:assert/strict'),{pathToFileURL}=require('node:url');
 const {chromium}=require('playwright-core'),{createHash}=require('node:crypto');
-// Run exactly one named synthetic case against a freshly built offline HTML.
+// Run a named case or all cases. Only the browser process is shared.
 // LETTER_HEADLESS_SHELL=... node tests/draft-receipts.cjs dist/LetterAssistant.html marker
-const cases={marker,late,other,switch:handoff},which=process.argv[3];
-assert(Object.prototype.hasOwnProperty.call(cases,which),'choose marker, late, other or switch');
+const cases={marker,late,other,switch:handoff},selected=process.argv[3];
+assert(selected==='all'||Object.hasOwn(cases,selected),'choose marker, late, other, switch or all');
 const shell=fs.realpathSync(process.env.LETTER_HEADLESS_SHELL||'missing-headless-shell');
 assert(['chrome-headless-shell','headless_shell'].includes(path.basename(shell)));
 const app=fs.realpathSync(process.argv[2]);
 assert.equal(path.basename(app),'LetterAssistant.html');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'draft-receipt-'));
 const sha=createHash('sha256').update(fs.readFileSync(app)).digest('hex');
-console.log('case',which,'editor sha256',sha);
-const faults=[];
-async function check(fn){
+console.log('editor sha256',sha);
+async function runCases(){
  const browser=await chromium.launch({headless:true,executablePath:shell,chromiumSandbox:true,
   timeout:8000,args:['--disable-background-networking','--disable-sync','--disable-breakpad','--no-first-run'],
   env:{PATH:process.env.PATH,HOME:root,CFFIXED_USER_HOME:root,TMPDIR:root+'/'}});
  try{
-  const context=await browser.newContext({offline:true,acceptDownloads:false,serviceWorkers:'block'});
+  const failed=[];
+  for(const name of selected==='all'?Object.keys(cases):[selected]){
+   console.log('::group::Photo receipts · '+name);
+   try{await check(browser,name)}
+   catch(error){failed.push(name);console.error(name,error.message.slice(0,380))}
+   finally{console.log('::endgroup::')}
+  }
+  assert.equal(failed.length,0,'Photo receipt cases failed: '+failed.join(', '));
+ }finally{await browser.close()}
+}
+
+async function check(browser,which){
+ const faults=[];
+ const context=await browser.newContext({offline:true,acceptDownloads:false,serviceWorkers:'block'});
+ try{
   let opened=0;
   const page=async()=>{
    const id=++opened,start=performance.now();
@@ -44,14 +57,14 @@ async function check(fn){
   const run=async()=>{
    const p=await page();
    await p.evaluate(seed);
-   const result=await fn(p,page);
+   const result=await cases[which](p,page);
    assert.deepEqual(faults,[]);
-   fs.writeFileSync(path.join(root,'result.json'),JSON.stringify({sha,mode:'offline, synthetic, browser storage',result},null,2)+'\n',{flag:'wx'});
+   fs.writeFileSync(path.join(root,which+'.json'),JSON.stringify({sha,mode:'offline, synthetic, browser storage',result},null,2)+'\n',{flag:'wx'});
    console.log(JSON.stringify(result));
    return result;
   };
   return await Promise.race([run(),new Promise((_,reject)=>setTimeout(()=>reject(Error('12 s wall limit')),12000).unref())]);
- }finally{await browser.close()}
+ }finally{await context.close()}
 }
 
 async function seed(){
@@ -285,4 +298,4 @@ async function other(a,page){
  return x;
 }
 
-check(cases[which]).catch(e=>{console.error(e.message.slice(0,380));process.exitCode=1});
+runCases().catch(e=>{console.error(e.message.slice(0,380));process.exitCode=1});

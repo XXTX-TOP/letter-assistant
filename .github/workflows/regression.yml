@@ -58,7 +58,13 @@ jobs:
           python3 -IB tests/windows-receipt-trace.py .
   draft-receipts:
     if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/codex/desk2-integration' || github.ref == 'refs/heads/codex/desk2-qa-1220')
-    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {image: macos-15-intel, arch: x86_64}
+          - {image: macos-26, arch: arm64}
+    runs-on: ${{ matrix.image }}
     timeout-minutes: 9
     steps:
       - uses: actions/checkout@v4
@@ -70,22 +76,14 @@ jobs:
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
           npm install --no-save --ignore-scripts playwright-core@1.55.0
+          test "$(uname -m)" = '${{ matrix.arch }}'
           python3 -B build.py
           export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/desk2-browsers"
           node node_modules/playwright-core/cli.js install --only-shell chromium
           LETTER_HEADLESS_SHELL="$(find "$PLAYWRIGHT_BROWSERS_PATH" -type f \( -name headless_shell -o -name chrome-headless-shell \) -print -quit)"
           test -x "$LETTER_HEADLESS_SHELL"
           export LETTER_HEADLESS_SHELL
-          failed=0
-          for scenario in marker late other switch; do
-            echo "::group::Photo receipts · $scenario"
-            if ! node tests/draft-receipts.cjs dist/LetterAssistant.html "$scenario"; then
-              echo "::error::Photo receipt case failed: $scenario"
-              failed=1
-            fi
-            echo "::endgroup::"
-          done
-          exit "$failed"
+          node tests/draft-receipts.cjs dist/LetterAssistant.html all
   laboratory:
     if: github.event_name == 'workflow_dispatch' && inputs.laboratory
     uses: ./.github/workflows/layout-lab.yml
