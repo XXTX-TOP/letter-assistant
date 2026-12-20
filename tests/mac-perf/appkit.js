@@ -44,6 +44,35 @@ async function observe(el,action,expected,edited){
  return {dispatchToInput:arrived-stamp,inputToDOM:painted===undefined?null:painted-arrived,
   dispatchToFrame:frame-stamp,inputToFrame:frame-arrived};
 }
+// Attribute a separate burst; never wrap the getters in the latency samples.
+async function attribute(el,n){
+ const metrics={};
+ function watch(key,get){
+  const m=metrics[key]={calls:0,ms:0};
+  return function(){
+   const start=now();
+   try{return get.apply(this,arguments)}
+   finally{m.calls++;m.ms+=now()-start}
+  };
+ }
+ const names=['selectionStart','selectionEnd','value'];
+ const box=Element.prototype.getBoundingClientRect;
+ try{
+  for(const key of names){
+   const descriptor=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,key);
+   Object.defineProperty(el,key,{...descriptor,get:watch(key,descriptor.get)});
+  }
+  Element.prototype.getBoundingClientRect=watch('rect',box);
+  for(let i=0;i<8;i++){
+   await observe(el,'plain','甲',n);
+   clearTimeout(storeTimer);
+  }
+ }finally{
+  Element.prototype.getBoundingClientRect=box;
+  for(const key of names)delete el[key];
+ }
+ return metrics;
+}
 async function sample(n,control){
  const text=Array.from({length:n},(_,i)=>'第'+(i+1)+'项现场复检记录。').join('\n');
  restore({subject:'合成核对',to:'虚构单位',body:text,closing:'特此函告。'});
@@ -77,6 +106,7 @@ async function sample(n,control){
   }
   cases[action]=summary;
  }
+ if(n===2770&&!control)cases.getters=await attribute(el,n);
  el.blur();
  if(control)el.remove();
  else{

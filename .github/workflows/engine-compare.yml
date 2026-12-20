@@ -58,7 +58,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/checkout@v4
-        if: inputs.preview == 'compare'
+        if: inputs.preview == 'compare' || inputs.preview == 'appkit'
         with:
           ref: 18f90db3e30306ce063c87ff4f42ce20dd692e13
           persist-credentials: false
@@ -82,7 +82,11 @@ jobs:
       - name: Measure AppKit editing separately from JavaScript text replacement
         if: inputs.preview == 'appkit'
         run: |
-          "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$PWD/tests/mac-perf/appkit.js" "$RUNNER_TEMP/preview/appkit.json"
+          set -euo pipefail
+          (cd mac-reference && python3 build.py --macos)
+          cp fonts/{LetterFang,Song}.ttf mac-reference/dist/macos/
+          "$RUNNER_TEMP/probe" "$PWD/mac-reference/dist/macos/LetterAssistant.html" "$PWD/tests/mac-perf/appkit.js" "$RUNNER_TEMP/preview/base-appkit.json"
+          "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$PWD/tests/mac-perf/appkit.js" "$RUNNER_TEMP/preview/new-appkit.json"
       - name: Compare synthetic editing and full pagination with v1.6.14
         if: inputs.preview == 'compare'
         run: bash tests/mac-perf/compare.sh mac-reference
