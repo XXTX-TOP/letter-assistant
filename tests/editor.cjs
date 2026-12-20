@@ -113,6 +113,42 @@ const {execFileSync}=require('node:child_process');
    restore({subject:'合成文稿',body:plain,blocks:[{kind:'point',trade:'示例',drawing:'',place:'',problem:'问题',advice:'请复核',pics:[]}]});
    blocks[0].problem='更新后的问题';
    edit(at,at+1,'丙');compare('changed issue table');
+   // Changes to the closing, a photograph, caption or issue can land in the
+   // same frame as body typing. The incremental path must see all of them.
+   const pictures=Array.from({length:4},(_,i)=>({kind:'photo',caption:'合成图'+i,
+    pics:[{url:logo,w:247,h:71}]}));
+   for(const n of [1,6,30,128,156]){
+    const body=plain.split('\n').slice(0,n).join('\n');
+    restore({subject:'图文回归',body,blocks:pictures,closing:'特此函告。',attachment:'核对附件'});
+    const initial=bodyPlan,photo=sheets.querySelector('.picblock img');
+    const start=body.indexOf('现场');
+    const first=sheets.querySelector('[data-offset]').firstChild;
+    edit(start,start+1,'甲');
+    check(bodyPlan===initial&&first.isConnected&&first.data.includes('甲场')&&photo.isConnected,'first edit '+n);
+    edit(body.length,body.length,'乙');
+    check(bodyPlan===initial&&photo.isConnected,'terminal edit '+n);
+    compare('short or photo fast path '+n);
+    pictures[0].caption+='新';
+    edit(start,start+1,'丙');
+    check(sheets.querySelector('.caption').textContent===pictures[0].caption,'changed caption');
+    compare('caption in same frame '+n);
+    pictures[0].pics[0].w+=2;
+    edit(start,start+1,'丁');compare('resized picture '+n);
+   }
+   const beforeURL=pictures[0].pics[0].url;
+   pictures[0].pics[0].url=beforeURL.slice(0,beforeURL.indexOf(',')+1)+btoa(atob(beforeURL.split(',')[1])+'test');
+   edit(1,2,'乙');compare('replaced image in same frame');
+   check(photoURLs.get(pictures[0].pics[0]).url!==beforeURL,'stale original after replacement');
+   input.setSelectionRange(1,1);
+   edit(1,1,'新');compare('changed length with pictures');
+   check(sheets.querySelectorAll('.picblock').length===4,'duplicated photo suffix');
+   restore({body:'现场复检。\n特此函告。',closing:'特此函告。'});
+   edit(input.value.length-1,input.value.length,'！');
+   check(sheets.querySelector('[data-source="closing"]'),'missing restored closing');
+   compare('restore closing');
+   edit(input.value.length-1,input.value.length,'。');
+   check(!sheets.querySelector('[data-source="closing"]'),'duplicate closing');
+   compare('deduplicate closing');
    restore({...data,body:long,closing:'特此函告。'});
    const lastPage=bodyPlan.pp.at(-1),change=input.value.indexOf('检查内容');
    edit(change,change+2,'查验');

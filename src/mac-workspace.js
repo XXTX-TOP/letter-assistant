@@ -49,8 +49,10 @@ const macWorkspace=(()=>{
    e.preventDefault();e.stopImmediatePropagation();host.postMessage({search:true});
   }
  },true);
- for(const id of ['pages','zoom','fontCount','formatHint'])watcher.observe($(id),{childList:true,subtree:true,characterData:true});
- for(const id of ['formatBold','formatUnderline'])watcher.observe($(id),{attributes:true,attributeFilter:['aria-pressed']});
+ // Hidden inspectors are rebuilt from live controls when opened.
+ const inspectorWatcher=new MutationObserver(()=>{if(inspecting)update()});
+ for(const id of ['pages','zoom','fontCount','formatHint'])inspectorWatcher.observe($(id),{childList:true,subtree:true,characterData:true});
+ for(const id of ['formatBold','formatUnderline'])inspectorWatcher.observe($(id),{attributes:true,attributeFilter:['aria-pressed']});
  for(const event of ['change','focusin','select','pointerup'])document.addEventListener(event,()=>{if(inspecting)update()},true);
  const fonts=officeFaces.list.map(r=>[r.id,r.title,officeFaces.label(r.id)]);
  host.postMessage({names,catalog,fonts});

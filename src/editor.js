@@ -88,7 +88,10 @@ function changed(e){
  $('flash').hidden=true;
  revision++;
  previewSync.request(render,target);
- $('state').textContent='正在暂存…';clearTimeout(storeTimer);storeTimer=setTimeout(remember,350);
+ // The native sidebar observes this node. Do not replace its text node
+ // and wake the bridge again on every key in the same unsaved burst.
+ if($('state').textContent!=='正在暂存…')$('state').textContent='正在暂存…';
+ clearTimeout(storeTimer);storeTimer=setTimeout(remember,350);
 }
 $('entry').addEventListener('input',changed);$('mode').onchange=changed;
 previewSync.bind($('entry'),'textarea,input[type="text"],input:not([type])');

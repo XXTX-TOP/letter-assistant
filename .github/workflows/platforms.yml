@@ -22,6 +22,10 @@ on:
       - '.github/workflows/platforms.yml'
   workflow_dispatch:
     inputs:
+      preview_compare:
+        description: '在同一台托管 Apple Silicon Mac 对照 1.6.13 编辑器，含中文合成事件和四图函'
+        type: boolean
+        default: false
       apple_locally:
         description: 'Apple 芯片验证由本机 tests/apple-local.py 独立执行'
         type: boolean
@@ -65,6 +69,23 @@ jobs:
             (cd dist && grep -F -- '-macOS-arm64-Setup.pkg' SHA256SUMS.txt | shasum -a 256 -c -)
             python3 build.py --macos
           fi
+      - name: Obtain the pinned reference editor for the optional Mac comparison
+        if: github.event_name == 'workflow_dispatch' && inputs.preview_compare && inputs.tag == ''
+        uses: actions/checkout@v4
+        with:
+          ref: 7cfccd3c384af8dbdd98afe6ca1187451dc3e3a1
+          path: mac-reference
+          persist-credentials: false
+      - name: Compare WKWebView preview costs on the same Apple Silicon runner
+        if: github.event_name == 'workflow_dispatch' && inputs.preview_compare && inputs.tag == ''
+        run: bash tests/mac-perf/compare.sh mac-reference
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.preview_compare && inputs.tag == ''
+        with:
+          name: mac-preview-metrics
+          path: ${{ runner.temp }}/mac-perf/
+          retention-days: 7
+          if-no-files-found: error
       - name: Check the installed app, AppKit commands, DOCX, PDF and updates
         run: |
           set -euo pipefail
