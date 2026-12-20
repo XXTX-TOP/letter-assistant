@@ -190,7 +190,8 @@ async function sample(pages,n,control,photos){
   resetMetrics();render();
   ensure(old===paper.innerHTML,'fresh layout mismatch');cases.fullMatch=true;
  }
- report.appkit[(control?'control':'editing')+pages+'p']=cases;
+ const key=control?'control':photos&&pages===100?'editingPhoto':'editing';
+ report.appkit[key+pages+'p']=cases;
 }
 for(const [pages,n] of [[1,6],[10,250],[100,2770]]){
  await sample(pages,n,true);
@@ -205,6 +206,7 @@ const pictures=Array.from({length:4},(_,i)=>{
  return {kind:'photo',caption:'合成附图'+i,pics:[{url:canvas.toDataURL('image/jpeg'),w:360,h:240}]};
 });
 await sample(4,28,false,pictures);
+await sample(100,2770,false,pictures);
 // Notices share the Mac input control path, but have a different form,
 // model and renderer. Check the actual project model as well as the paper.
 for(const n of [6,250]){

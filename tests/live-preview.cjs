@@ -89,6 +89,11 @@ const sync=vm.runInNewContext('previewSync',sandbox);
 {
  sandbox.window.webkit={messageHandlers:{letterDesktop:{}}};
  sandbox.bodyPlan={plainKey:'plain',source:area.value};
+ const native={type:'input',isTrusted:true,target:$('docBody'),inputType:'insertText',data:'例'};
+ assert.equal(sync.promptInput(native),true);
+ for(const variant of [{isTrusted:false},{target:$('docTitle')},{inputType:'insertFromPaste'},{inputType:'historyUndo'},
+                       {isComposing:true},{data:'整段替换'},{type:'change'}])
+  assert.equal(sync.promptInput({...native,...variant}),false);
  const composing=v=>{area.value=v;$('entry').send('input',area,{isComposing:true})};
  const start=values.length;
  send('compositionstart');composing('jia');clock(0);

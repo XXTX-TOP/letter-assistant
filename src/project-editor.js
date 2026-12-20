@@ -354,10 +354,10 @@ projectUI=(()=>{
    warned=true;$('report').hidden=false;$('report').textContent=e.message+' 正在显示上次有效预览。';
   }
  }
- function changedDoc(target){
+ function changedDoc(target,event){
   window.letterPeers?.changed();
-  stamp++;unwritten=true;$('report').hidden=true;$('state').textContent='正在暂存…';
-  previewSync.request(renderDoc,target);
+  stamp++;unwritten=true;showPendingDraft();
+  previewSync.request(renderDoc,target,target==='docBody'&&previewSync.promptInput(event));
   clearTimeout(saveTimer);saveTimer=setTimeout(flush,350);
  }
  previewSync.bind(form,[
@@ -373,7 +373,7 @@ projectUI=(()=>{
   if(name==='date')$('meetDate').value=el.value;
   if(name==='grid')redrawRows();
   if(['grid','standard','layout','date','weekday','showDate'].includes(name))sync();
-  changedDoc(name==='body'?'docBody':name);
+  changedDoc(name==='body'?'docBody':name,e);
  };
  form.onchange=e=>{if(e.target.tagName==='SELECT'&&e.target.dataset.doc){sync();changedDoc(e.target.dataset.doc)}};
  window.addEventListener('pagehide',flush);

@@ -20,6 +20,15 @@ function createLivePreview(){
   unschedule();
   if(!document.body.classList.contains('reading'))ticket.paint(ticket.target);
  }
+ // Limit early updates to the two actual Mac body editors. Form tables,
+ // headers and other structured fields keep their own commit semantics.
+ function nativeBody(el){
+  return (el?.id==='body'||el?.id==='docBody')&&!!window.webkit?.messageHandlers?.letterDesktop;
+ }
+ function promptInput(e){
+  return e?.type==='input'&&e.isTrusted===true&&!e.isComposing&&nativeBody(e.target)&&
+   e.inputType==='insertText'&&e.data?.length<=2;
+ }
  function advance(ticket){
   if(advanced||pending!==ticket)return;
   advanced=ticket;
@@ -57,12 +66,12 @@ function createLivePreview(){
    // WebKit may deliver the final edit as a composing input before it
    // confirms the text. Reuse the existing compositionend callback, even
    // when there is no missing input to dispatch. Never commit twice.
-   const final=type==='compositionend'&&el.id==='body'&&window.webkit?.messageHandlers?.letterDesktop?el.value:null;
+   const final=type==='compositionend'&&nativeBody(el)?el.value:null;
    function commit(){
     if(epoch!==generation||!el.isConnected||document.body.classList.contains('reading'))return;
     const value=el.value;
     if(seen.get(el)?.value!==value)el.dispatchEvent(new Event('input',{bubbles:true}));
-    if(final===value&&pending?.target==='body')advance(pending);
+    if(final!==null&&final===value&&pending?.target===el.id)advance(pending);
    }
    if(type==='compositionend')setTimeout(commit,0);
    else commit();
@@ -89,9 +98,15 @@ function createLivePreview(){
    if(!active(el)&&el.isConnected)editors.get(el)(e);
   };
  }
- return {request,cancel,reset,flush,bind,field,composing:active};
+ return {request,cancel,reset,flush,bind,field,promptInput,composing:active};
 }
 const previewSync=createLivePreview();
+function showPendingDraft(){
+ // The native sidebar observes this node. Repeated assignments replace
+ // its text node and wake the bridge on every edit in an unsaved burst.
+ if(!$('report').hidden)$('report').hidden=true;
+ if($('state').textContent!=='正在暂存…')$('state').textContent='正在暂存…';
+}
 function notify(s){$('flash').textContent=s;$('flash').hidden=false;clearTimeout(flashTimeout);flashTimeout=setTimeout(()=>$('flash').hidden=true,4300)}
 function getDraft(){
  const d={version:1,embed:$('embed').checked,level:document.querySelector('[name=level]:checked').value,sync:$('sync').checked,blocks};

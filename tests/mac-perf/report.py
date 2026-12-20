@@ -43,15 +43,18 @@ def actions(size):
     return ("plain", "commit", "page80", "page2") if size == 100 else ("plain", "commit")
 
 
+scenarios = [(f"editing{pages}p", pages, f"{pages} 页") for pages in (1, 4, 10, 100)]
+scenarios += [("editingPhoto100p", 100, "四图 100 页"), ("notice6", 1, "公告 1 页"), ("notice250", 10, "公告 10 页")]
+
 for side in ("base", "new"):
     for n in (1, 2, 3):
         r = json.loads((base / f"appkit-{side}-{n}.json").read_text())
         assert r["hosted"] and r["physicalDisplay"] is None and r["systemIME"] is None
-        for size in (1, 4, 10, 100):
-            scenario = r["appkit"][f"editing{size}p"]
+        for key_name, size, label in scenarios:
+            scenario = r["appkit"][key_name]
             assert scenario["fullMatch"] and scenario["pages"] == size
             assert scenario["composition"] == {"start": 22, "end": 22}
-            if size == 4:
+            if size == 4 or key_name == "editingPhoto100p":
                 assert scenario["captions"] == 4
             for mode in actions(size):
                 if mode.startswith("page"):
@@ -60,15 +63,15 @@ for side in ("base", "new"):
                     sample = scenario[mode][key]
                     assert sample["n"] == 20 and 0 <= sample["p50"] <= sample["p95"] <= sample["p99"]
             row = groups[0 if side == "base" else 1][n - 1]
-            row[f"editing{size}p"] = scenario
+            row[key_name] = scenario
 
 print()
 print("### AppKit 固定输入与标记文字")
 print("在独立 WebKit 窗口测量。每次输入均核对文本，最后比较全文、分页与页脚。未接入实体键盘、系统输入法或屏幕采样。")
 print("| 样本 | 操作 | 阶段 | 原版 P50 / P95 / P99 | 候选 P50 / P95 / P99 | P95 变化 |")
 print("|---|---|---|---:|---:|---:|")
-for size in (1, 4, 10, 100):
-    pairs = [[r[f"editing{size}p"] for r in group] for group in groups]
+for key_name, size, label in scenarios:
+    pairs = [[r[key_name] for r in group] for group in groups]
     assert len({(row["pages"], row["paragraphs"], row["letters"]) for pair in pairs for row in pair}) == 1
     for mode in actions(size):
         for phase in phases(mode):
@@ -78,9 +81,13 @@ for size in (1, 4, 10, 100):
             def cell(vals):
                 return " / ".join(f"{x:.1f}" for x in vals)
             diff = f"{new[1] / old[1] - 1:+.1%}" if old[1] else "—"
-            print(f"| {size} 页 | {mode} | {phase} | {cell(old)} | {cell(new)} | {diff} |")
+            print(f"| {label} | {mode} | {phase} | {cell(old)} | {cell(new)} | {diff} |")
 
 
+print()
+for key in ("notice6", "notice250"):
+    counts = [[r[key]["statusWrites"] for r in group] for group in groups]
+    print(f"- {key} 连续输入的暂存状态写入次数，原版 {counts[0]}，候选 {counts[1]}。")
 print()
 print("### 在正文中增删，交替 24 次")
 print("原位增删后核对完整重排。分页含位置更新与写入页面，子项计时有重叠。")

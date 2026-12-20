@@ -81,7 +81,6 @@ function changed(e){
   notify('已切换发文单位，请核对编号前缀和经办人。');
  }
  if(field===$('org')||field===$('branch'))syncLetterCenter();
- if(!$('report').hidden)$('report').hidden=true;
  if(field?.id==='template'){
   const profile=layout.profiles[field.value];
   if(profile){$('mode').value=profile.mode;$('footerMode').value=profile.footerMode}
@@ -91,17 +90,12 @@ function changed(e){
  if((target==='date'||target==='sync')&&$('sync').checked)$('signDate').value=$('date').value;
  if(!$('flash').hidden)$('flash').hidden=true;
  revision++;
- // A commit can arrive as a plain input event when the host omits the
- // final InputEvent. Leave preedit, paste, undo, styled and bulk edits on
- // the normal schedule. The renderer still proves the actual change.
- const quick=target==='body'&&e?.type==='input'&&!e.isComposing&&
-  (!e.inputType||e.inputType==='insertText'&&e.data?.length<=2)&&
-  window.webkit?.messageHandlers?.letterDesktop&&bodyPlan?.plainKey&&
+ // Only advance small native insertions in an unstyled body. The shared
+ // compositionend handler also covers WebKit commits without a final input.
+ const quick=target==='body'&&previewSync.promptInput(e)&&bodyPlan?.plainKey&&
   Math.abs(bodyPlan.source.length-field.value.length)<=2;
  previewSync.request(render,target,quick);
- // The native sidebar observes this node. Do not replace its text node
- // and wake the bridge again on every key in the same unsaved burst.
- if($('state').textContent!=='正在暂存…')$('state').textContent='正在暂存…';
+ showPendingDraft();
  clearTimeout(storeTimer);storeTimer=setTimeout(remember,350);
 }
 $('entry').addEventListener('input',changed);$('mode').onchange=changed;
