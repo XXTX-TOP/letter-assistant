@@ -35,11 +35,24 @@ const assert=require('node:assert/strict');
   await p.selectOption('#govUrgency','加急');
   await p.fill('#govSigner','示例甲');
   await p.check('#govSeal');
+  await p.click('#govReview summary');
+  await p.waitForFunction(()=>$('govFindings').textContent.includes('§7.2.5'));
+  await p.check('#govAdjust');
+  await p.selectOption('#govLines','20');
+  await p.selectOption('#govColumns','26');
+  await p.fill('#govReason','单位格式例外，仅存草稿');
+  await p.waitForFunction(()=>$('govFindings').textContent.includes('20 行 × 26 字'));
+  assert.deepEqual(await p.evaluate(()=>projectUI.get().gov.grid),{rows:20,columns:26,reason:'单位格式例外，仅存草稿'});
+  await p.uncheck('#govAdjust');
+  assert.equal(await p.evaluate(()=>projectUI.get().gov.grid),undefined);
   assert.match(await p.evaluate(()=>{try{projectDocs.prepare(projectUI.get())}catch(e){return e.message}return ''}),/六角括号/);
   await p.click('#govNumber');
   const proof=await p.evaluate(async()=>{
    const m=projectUI.check();if(!m)throw Error($('report').textContent);
    const label=document.querySelector('#sheets .docMainTitle');
+   const box=sel=>document.querySelector('#sheets '+sel).getBoundingClientRect();
+   const num=box('[data-number]'),sign=box('[data-number] + span');
+   if(Math.abs(num.top-sign.top)>1||num.right>=sign.left||num.height>50)throw Error('signer and document number must share a row');
    if(!label.style.fontFamily.includes('Times New Roman')||label.getAttributeNames().some(k=>k.includes('"')))
     throw Error('quoted font-family interrupted the style attribute');
    const footer=Array.from(document.querySelectorAll('#sheets .paper .pagenum'),e=>[getComputedStyle(e).textAlign,e.textContent]);

@@ -174,8 +174,8 @@ function run(s,f=fbody,ranges){
  if(!song)return baseRun(s,f);
  return out+baseRun(s.slice(first),alternate?song:f);
 }
-function p(inner,{line=letter.body.line,indent=0,left=0,align='left',before=0,after=0,keep=false,together=false,pageBefore=false,auto=false,tabs='',border='',style='',list=null,hanging=0,f=fbody,gov=false,right=0}={}){
- return `<w:p><w:pPr>${style?'<w:pStyle w:val="'+style+'"/>':''}${keep?'<w:keepNext/>':''}${together?'<w:keepLines/>':''}${pageBefore?'<w:pageBreakBefore/>':''}${widow}${list?'<w:numPr><w:ilvl w:val="0"/><w:numId w:val="'+list.id+'"/></w:numPr>':''}${border}${tabs}${gov?wrapRules.replace(/<w:kinsoku[^>]*\/>/,'<w:kinsoku/>'):wrapRules}<w:spacing w:before="${before}" w:after="${after}" w:line="${line}" w:lineRule="${auto?'atLeast':'exact'}"/><w:ind w:left="${left}" ${right?'w:right="'+right+'" ':''}${gov&&indent>0?'w:firstLineChars="200" ':''}${hanging?'w:hanging="'+hanging+'"':'w:firstLine="'+indent+'"'}/><w:jc w:val="${align}"/>${f}</w:pPr>${inner}</w:p>`;
+function p(inner,{line=letter.body.line,indent=0,left=0,align='left',before=0,after=0,keep=false,together=false,pageBefore=false,auto=false,tabs='',border='',style='',list=null,hanging=0,f=fbody,gov=false,right=0,issue=null}={}){
+ return `<w:p><w:pPr>${style?'<w:pStyle w:val="'+style+'"/>':''}${keep?'<w:keepNext/>':''}${together?'<w:keepLines/>':''}${pageBefore?'<w:pageBreakBefore/>':''}${widow}${list?'<w:numPr><w:ilvl w:val="0"/><w:numId w:val="'+list.id+'"/></w:numPr>':''}${border}${tabs}${gov?wrapRules.replace(/<w:kinsoku[^>]*\/>/,'<w:kinsoku/>'):wrapRules}<w:spacing w:before="${before}" w:after="${after}" w:line="${line}" w:lineRule="${auto?'atLeast':'exact'}"/><w:ind w:left="${left}" ${right?'w:right="'+right+'" ':''}${gov&&issue?'w:firstLineChars="100" ':gov&&indent>0?'w:firstLineChars="200" ':''}${hanging?'w:hanging="'+hanging+'"':'w:firstLine="'+indent+'"'}/><w:jc w:val="${align}"/>${f}</w:pPr>${inner}</w:p>`;
 }
 const textP=(s,opts={})=>p(run(s,opts.f,opts.marks),opts);
 // Both a standalone DOCX and the Word add-in use real paragraphs with

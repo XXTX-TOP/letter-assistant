@@ -2,26 +2,40 @@
 // Measurements are in twips. Document control fields are application metadata,
 // not a WPS private field type or a claim of OA certification.
 const governmentFormat=(()=>{
+ const book=typeof module!=='undefined'&&module.exports?require('./official-rules.js'):officialRules;
+ const {pageMM,unitProfile,usual}=book.spec;
+ const twips=mm=>Math.round(mm*1440/25.4);
  const label='党政公文 · 信创';
  const supported=['plain','red','report'];
  const available=d=>supported.includes(d.layout)&&!d.sheet&&!d.rect&&!d.job&&!d.request&&!d.daily&&!d.contract;
  const defaults=()=>({classification:'公开',urgency:'普通',signer:'',reserve:false});
  const names={title:'标题',number:'发文字号',classification:'密级',urgency:'紧急程度',signer:'签发人',issuer:'发文机关',date:'成文日期'};
  const keys=Object.keys(defaults());
- const validNumber=value=>/^[\u3400-\u9fffA-Za-z0-9·]{1,36}〔[1-9][0-9]{3}〕[1-9][0-9]*号$/.test(value);
+ const {validNumber}=book;
  const formatNumber=s=>s.trim().replace(/(?:\[([0-9]{4})\]|【([0-9]{4})】|（([0-9]{4})）|\(([0-9]{4})\))/,
   (_,a,b,c,d)=>'〔'+(a||b||c||d)+'〕');
  function normalize(d,strict){
   if(!available(d))throw Error('信创公文适用于普通公文、红头文件及报告式，不改写专用表格。');
   const v=d.gov===undefined?defaults():d.gov;
-  if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!keys.includes(k))||
+  if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>k!=='grid'&&!keys.includes(k))||
     !['公开','内部'].includes(v.classification)||!['普通','加急','特急'].includes(v.urgency)||
     typeof v.signer!=='string'||v.signer.length>36||/[\u0000-\u001f\ufffe\uffff]/.test(v.signer)||
     typeof v.reserve!=='boolean')throw Error('请核对公文属性，仅支持非涉密文稿。');
   d.gov={...v};
+  if(Object.hasOwnProperty.call(v,'grid')){
+   const g=v.grid;
+   if(!g||typeof g!=='object'||Array.isArray(g)||Object.keys(g).some(k=>!['rows','columns','reason'].includes(k))||
+     !Number.isInteger(g.rows)||g.rows<16||g.rows>28||!Number.isInteger(g.columns)||g.columns<20||g.columns>32||
+     typeof g.reason!=='string'||g.reason.length>100||/[\u0000-\u001f\ufffe\uffff]/.test(g.reason))
+    throw Error('请核对单位例外的行数、字数和调整依据。');
+   if(strict&&(g.rows!==usual.rows||g.columns!==usual.columns)&&!g.reason.trim())throw Error('请填写行字数调整依据，或恢复 22 行 × 28 字。');
+   // The reason is an internal drafting note. Never copy it to output metadata.
+   d.gov.grid={...g};
+  }
   if(!strict)return;
   if((d.layout==='red'||d.gov.signer.trim())&&!d.number.trim())throw Error('请填写发文字号。');
   if(d.number.trim()&&!validNumber(d.number.trim()))throw Error('请核对发文字号，如“示办〔2026〕1号”，年份用六角括号，序号不编虚位。');
+  if(!book.issueFits(d.number.trim(),d.gov.signer.trim(),book.gridOf(d).columns))throw Error('发文字号与签发人过长，无法保证同排。请核对联合行文版式。');
   if(d.gov.reserve&&(!d.issuer.trim()||!d.showDate||!d.date))throw Error('预留签章位置需要完整的署名和成文日期。');
   if(d.typography&&Object.keys(d.typography).length)throw Error('此稿另选了全文字体。请先在字体面板恢复模板字体，或切换为自定义排版。');
  }
@@ -62,32 +76,35 @@ const governmentFormat=(()=>{
   return result;
  }
  function apply(d,m){
-  const gov=d.gov||defaults(),line=m.line,body='仿宋_GB2312',title='方正小标宋简体';
+  const gov=d.gov||defaults(),line=m.line,{body,title,level1,level2}=unitProfile;
+  const {rows,columns}=book.gridOf(d);
   const issuer=[d.issuer,d.dept].map(s=>s.trim()).filter(Boolean).join('\n');
   const fields={title:m.subject,number:m.no,classification:gov.classification,urgency:gov.urgency,
    signer:gov.signer.trim(),issuer,date:d.showDate?d.date:''};
-  m.gov={fields,names,reserve:gov.reserve};
+  m.gov={fields,names,reserve:gov.reserve,rows,columns};
   m.pageStyle='dash';
   // Page number line centre 7 mm below the text rectangle. Word positions
   // footers from the bottom of their line box; preview uses the same metric.
-  m.geo.footer=m.geo.b-Math.round(7*1440/25.4)-150;
+  m.geo.footer=m.geo.b-twips(pageMM.pageNumberGap)-150;
   m.geo.pageInset=280;
   const result=[];
   const make=(text,field,props={})=>({type:'p',field,text,gov:true,font:body,size:16,line,align:'left',
    indent:0,before:0,after:0,keep:true,together:true,...props});
-  if(gov.classification==='内部')result.push(make('内部','classification',{font:'黑体'}));
-  if(gov.urgency!=='普通')result.push(make(gov.urgency,'urgency',{font:'黑体'}));
+  if(gov.classification==='内部')result.push(make('内部','classification',{font:level1}));
+  if(gov.urgency!=='普通')result.push(make(gov.urgency,'urgency',{font:level1}));
   for(const item of m.items){
    if(item.type!=='p'){result.push(item);continue}
    let b={...item,gov:true};
    if(b.role==='masthead'){
     const size=Math.min(32,Math.floor(m.geo.width*2/(3*20*Math.max(1,Array.from(b.text).length))));
-    Object.assign(b,{font:title,size:Math.max(16,size),bold:false,color:'FF0000',line:820,after:line});
+    Object.assign(b,{font:title,size:Math.max(16,size),bold:false,color:'FF0000',line:820,
+     before:Math.max(0,twips(pageMM.headerGap)-result.length*line),after:line*2});
    }else if(b.field==='number'){
-    Object.assign(b,{font:body,align:fields.signer?'left':'center',size:16,line,after:0});
+    Object.assign(b,{font:body,align:fields.signer?'left':'center',size:16,line,after:0,together:true,
+     ruleGap:b.rule?twips(pageMM.ruleGap):0});
     if(fields.signer){
-     result.push({...b,rule:false});
-     b=make('签发人：'+fields.signer,'signer',{align:'right',font:'楷体_GB2312',rule:b.rule});
+     b.issue={number:b.text,label:'签发人：',signer:fields.signer,font:level2};
+     b.text+=b.issue.label+fields.signer;
     }
    }else if(b.role==='title'){
     const rows=titleLines(b.text,m.geo.width);
@@ -97,12 +114,12 @@ const governmentFormat=(()=>{
    }else if(b.field==='to'){
     Object.assign(b,{text:b.text.replace(/[：:]+$/,'')+'：',font:body,align:'left',indent:0,line});
    }else if(b.role==='signature'){
-    Object.assign(b,{line,before:gov.reserve?line*3:line,together:true});
+    Object.assign(b,{line,before:gov.reserve?Math.max(line*3,twips(40)-line):line,together:true});
     const previous=result.at(-1);
     if(previous?.type==='p'&&previous.text.length<100)previous.keep=true;
    }else if(['body','afterTable'].includes(b.field)){
     const level=heading(b.text)||(b.role==='heading'?1:b.role==='subheading'?2:0);
-    const font=level===1?'黑体':level===2?'楷体_GB2312':body;
+    const font=level===1?level1:level===2?level2:body;
     Object.assign(b,{font,bold:level>2,strong:false,level,indent:2,align:level?'left':'both',
      before:0,after:0,line,keep:!!level,together:!!level,role:level?'heading'+level:'text'});
    }
@@ -110,9 +127,10 @@ const governmentFormat=(()=>{
   }
   // 28 CJK cells at 16 pt are slightly wider than 156 mm. Quantize
   // the per-character adjustment once for CSS layout and OOXML runs.
-  const tracking=Math.floor(m.geo.width/28)-320;
+  const tracking=Math.floor(m.geo.width/columns)-320;
   for(const b of result)if(b.gov&&b.size===16){
    b.tracking=tracking;
+   if(b.issue)b.issue.inset=320+tracking;
    if(b.indent===2)b.indent=(320+tracking)*2/320;
   }
   m.items=result;
@@ -132,6 +150,6 @@ const governmentFormat=(()=>{
    throw Error('仅接受不超过 5 万字的非空纯文本。');
   return {text:text.replace(/\r\n?/g,'\n'),encoding:used};
  }
- return {label,supported,available,defaults,names,normalize,apply,heading,titleLines,formatNumber,validNumber,decode};
+ return {label,supported,available,defaults,names,normalize,apply,heading,titleLines,formatNumber,validNumber,decode,book};
 })();
 if(typeof module!=='undefined')module.exports=governmentFormat;

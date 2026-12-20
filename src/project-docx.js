@@ -177,7 +177,7 @@ function writeProject(m,kit){
    let f=family(item.underline?font(item.font,Math.round(item.size*2),'u'):face(item.font,item.size,item.bold,item.color,item.tracking));
    if(item.gov)f=f.replace(/w:(ascii|hAnsi)="[^"]+"/g,'w:$1="Times New Roman"');
    const label=item.strong&&/^[^：；。\n]{1,48}[：；]/.exec(item.text);
-   const rest=label?item.text.slice(label[0].length):item.text;
+   const rest=item.issue?item.issue.number:label?item.text.slice(label[0].length):item.text;
    let from=label?label[0].length:0;
    const segment=(s,face)=>{
     const marks=fmt.clip(item.marks,from,from+s.length);
@@ -186,7 +186,7 @@ function writeProject(m,kit){
    const value=item.handLines?rest.split(/(_{4,})/).map((s,i)=>s?segment(s,i%2?song(item.size):f):'').join(''):segment(rest,f);
    const content=label?run(label[0],family(face(item.font,item.size,true)),fmt.clip(item.marks,0,label[0].length))+value:value;
    const border=item.role==='receipt'?'<w:pBdr><w:top w:val="single" w:sz="4" w:space="4" w:color="444444"/></w:pBdr>':
-    item.rule?'<w:pBdr><w:bottom w:val="single" w:sz="10" w:space="5" w:color="B02024"/></w:pBdr>':'';
+    item.rule?'<w:pBdr><w:bottom w:val="single" w:sz="10" w:space="'+(item.gov?Math.round(item.ruleGap/20):5)+'" w:color="'+(item.gov?'FF0000':'B02024')+'"/></w:pBdr>':'';
    const style=({title:'Title',heading:'Heading1',subheading:'Heading2',heading1:'Heading1',heading2:'Heading2',heading3:'Heading3',heading4:'Heading4'})[item.role];
    const seq=parts.length+1;
    let block=item.noticeKey?'<w:bookmarkStart w:id="'+seq+'" w:name="'+item.noticeKey+'"/>'+content+'<w:bookmarkEnd w:id="'+seq+'"/>':content;
@@ -196,7 +196,17 @@ function writeProject(m,kit){
     block='<w:sdt><w:sdtPr><w:alias w:val="'+m.gov.names[item.field]+'"/><w:tag w:val="LA.gov.'+item.field+'"/>'+
      '<w:id w:val="'+(30000+seq)+'"/></w:sdtPr><w:sdtContent>'+block+'</w:sdtContent></w:sdt>';
    }
-   parts.push(p(block,{...item,style,f,border,indent:Math.round(item.size*20*item.indent),hanging:item.list?Math.round(item.size*30):item.indent<0?Math.round(-item.indent*item.size*20):0}));
+   let tabs='';
+   if(item.issue){
+    // One paragraph with a right tab. Keep both control tags individually
+    // addressable. Indent the text only, never shorten the red border.
+    const {inset,label,signer,font}=item.issue;
+    tabs='<w:tabs><w:tab w:val="right" w:pos="'+(width-inset)+'"/></w:tabs>';
+    block+='<w:r><w:tab/></w:r>'+segment(label,f)+'<w:sdt><w:sdtPr><w:alias w:val="签发人"/><w:tag w:val="LA.gov.signer"/>'+
+     '<w:id w:val="'+(60000+seq)+'"/></w:sdtPr><w:sdtContent>'+
+     segment(signer,face(font,16,false,undefined,item.tracking))+'</w:sdtContent></w:sdt>';
+   }
+   parts.push(p(block,{...item,style,f,border,tabs,indent:item.issue?.inset||Math.round(item.size*20*item.indent),hanging:item.list?Math.round(item.size*30):item.indent<0?Math.round(-item.indent*item.size*20):0}));
   }
  }
  return parts;

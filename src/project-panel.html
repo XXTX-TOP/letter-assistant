@@ -32,6 +32,21 @@
    <label class="field"><span>签发人</span><input id="govSigner" maxlength="36" placeholder="按发文要求填写"></label>
    <div class="row"><button type="button" id="govNumber">填写 / 规范发文字号</button></div>
    <label class="check"><input type="checkbox" id="govSeal">在落款上方预留签章空间</label>
+   <details id="govReview">
+    <summary>公文格式检查与单位例外</summary>
+    <div class="group">
+     <p class="hint">按 GB/T 9704—2012 核对当前文稿。三号仿宋、22 行 × 28 字为一般编排方式，具体字库由单位选定。特殊信函、命令和纪要需另核。</p>
+     <label class="check"><input type="checkbox" id="govAdjust">按本单位要求调整行字数</label>
+     <div id="govGrid" hidden>
+      <div class="row">
+       <label class="field"><span>每面行数</span><select id="govLines"></select></label>
+       <label class="field"><span>每行字数</span><select id="govColumns"></select></label>
+      </div>
+      <label class="field"><span>调整依据（仅保存在草稿）</span><input id="govReason" maxlength="100" placeholder="例如，单位公文模板第 3 条"></label>
+     </div>
+     <ul class="hint" id="govFindings" aria-live="polite"></ul>
+    </div>
+   </details>
    <details>
     <summary>导出 OFD 版式文件</summary>
     <div class="group">

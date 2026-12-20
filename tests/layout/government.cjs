@@ -22,6 +22,25 @@ async function main(){
  assert.deepEqual(body.map(b=>b.font),['黑体','楷体_GB2312',...Array(4).fill('仿宋_GB2312')]);
  assert.equal(Math.floor(g.width/(320+body[4].tracking)),28);
  assert.equal(m.items.find(b=>b.field==='to').text,'各单位：');
+ const issue=m.items.find(b=>b.field==='number');
+ assert.equal(issue.text,'示办〔2026〕1号签发人：示例甲');
+ assert.equal(issue.issue.font,'楷体_GB2312');
+ assert.equal(m.items.find(b=>b.role==='masthead').before+issue.line,mm(35));
+ assert.equal(issue.ruleGap,mm(4));
+ const {book}=profile;
+ assert.equal(book.inspect(d,m).filter(f=>['format','error'].includes(f.level)).length,0);
+ const pageSetup=Object.fromEntries(Object.entries({pageWidth:210,pageHeight:297,topMargin:37,
+  rightMargin:26,bottomMargin:35,leftMargin:28}).map(([k,v])=>[k,v*72/25.4]));
+ const host=(page=pageSetup,pt='pt')=>book.forHost({metadata:{unit:pt,pageSetup:page},paragraphs:[
+  {index:0,role:'body',firstLineIndent:31.5,fontSize:16,font:'仿宋_GB2312'},
+  {index:1,role:'heading2',fontSize:14,font:'宋体',text:'不应出现在报告里的正文'}]});
+ assert.deepEqual(host().map(f=>f.id),['indent','grid']);
+ assert.equal(host()[0].index,1);
+ assert(!host().map(book.format).join('').includes('不应出现在报告里的正文'));
+ assert(host({...pageSetup,leftMargin:0}).some(i=>i.level==='format'));
+ for(const evidence of [host({},'twip'),host(pageSetup,'mm'),host({...pageSetup,pageWidth:null})])
+  assert(evidence.some(i=>i.id==='box'&&i.level==='review'));
+ assert(book.inspect({...d,number:'错误'},{...m,gov:{...m.gov,fields:{...m.gov.fields,number:'错误'}}}).some(i=>i.level==='error'));
  assert.equal(m.items.filter(b=>b.role==='title').map(b=>b.text).join(''),d.title);
  assert(m.items.filter(b=>b.role==='title').every(b=>b.text.length>=2&&b.size===22&&b.font==='方正小标宋简体'));
  const parts=await writer(m),xml=parts.get('word/document.xml');
@@ -38,6 +57,21 @@ async function main(){
  assert(xml.includes('w:color w:val="FF0000"')&&xml.includes('w:firstLineChars="200"'));
  assert(xml.includes('w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="仿宋_GB2312"'));
  for(const t of ['title','number','urgency','signer','issuer'])assert(xml.includes('LA.gov.'+t),t);
+ const row=xml.match(/<w:p>[\s\S]*?<\/w:p>/g).find(p=>p.includes('LA.gov.number'));
+ assert(row.includes('LA.gov.signer')&&row.includes('w:firstLineChars="100"')&&row.includes('<w:tab/>'));
+ assert(row.includes('w:val="right" w:pos="'+(g.width-issue.issue.inset)+'"'));
+ assert(row.includes('w:space="11" w:color="FF0000"')&&row.includes('楷体_GB2312'));
+ const adjusted=grid=>({...d,gov:{...d.gov,grid}});
+ const grid={rows:20,columns:26,reason:'仅限内部的合成例外说明'};
+ const custom=project.prepare(adjusted(grid));
+ assert.equal(Math.floor((g.h-g.t-g.b)/custom.m.line),20);
+ assert.equal(Math.floor(g.width/(custom.m.items.find(b=>b.field==='body').tracking+320)),26);
+ assert(book.inspect(custom.d,custom.m).some(e=>e.id==='grid'));
+ assert(![...(await writer(custom.m)).values()].join('').includes(grid.reason));
+ for(const v of [{rows:1},{columns:90},{reason:''},{reason:[]},{x:true}])
+  assert.throws(()=>project.prepare(adjusted({...grid,...v})),/依据/);
+ assert.throws(()=>project.prepare({...d,number:null}),/字段/);
+ assert.throws(()=>project.prepare({...d,gov:{...d.gov,signer:'甲'.repeat(28)}}),/同排/);
  for(const [k,v] of Object.entries(m.gov.fields)){
   const props=parts.get('docProps/custom.xml');
   assert(props.includes('name="'+m.gov.names[k]+'"')&&props.includes(kit.esc(v)),k);

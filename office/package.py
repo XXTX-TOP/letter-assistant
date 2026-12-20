@@ -90,6 +90,7 @@ def contents(origin):
             'word/manifest.xml': manifest(origin),
             'word/rules.js': rule_data, 'wps/rules.js': rule_data,
             'print-rules.json': (ROOT / 'src/print-rules.json').read_bytes()}
+    data['wps/rules.js'] += b'\n' + (ROOT / 'src/official-rules.js').read_bytes() + b'\nglobalThis.letterOfficialRules=officialRules;\n'
     data['Word-Check.html'] = offline_checker(rules)
     data['word/engine.js'] = engine.build()
     data['word/fflate-LICENSE.txt'] = (ROOT / 'src/vendor/fflate-LICENSE.txt').read_bytes()

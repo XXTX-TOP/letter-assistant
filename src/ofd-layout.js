@@ -16,6 +16,7 @@ const fixedLayout=(()=>{
   for(const b of m.items){
    valid((b.type==='p'||b.type==='grid')&&!b.list,'本稿含尚未支持的图表、签字栏或自动编号，未忽略内容。请先导出 Word。');
    if(b.type==='grid')needs.add(required(song,proof));
+   if(b.issue)needs.add(required(b.issue.font,proof));
    const text=b.type==='p'?b.text:b.rows.flat().join('');
    valid(!/[\u0000-\u0009\u000b-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(text),
     'OFD 含制表符或方向控制字符，请先核对。');
@@ -72,7 +73,7 @@ const fixedLayout=(()=>{
    for(const el of paper.querySelectorAll('.docP,td,.pagenum')){
     const footer=el.classList.contains('pagenum'),cell=el.tagName==='TD',rect=el.getBoundingClientRect();
     const b=footer||cell?null:m.items[Number(el.dataset.block)];
-    const face=required(footer||cell?song:b.font||fang,proof);
+    const baseFace=required(footer||cell?song:b.font||fang,proof);
     const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
     if(!footer)valid(y(rect.bottom)<=262.2,'OFD 内容超出版心，请调整段落或表格。');
     if(el.classList.contains('docRule')){
@@ -90,6 +91,7 @@ const fixedLayout=(()=>{
     }
     let node;
     while((node=walker.nextNode())){
+     const face=b?.issue&&node.parentElement.closest('[data-signer]')?required(b.issue.font,proof):baseFace;
      const style=getComputedStyle(node.parentElement);
      valid(style.fontFamily.includes(faces.get(face).css),'本稿含另选字体，请先核对局部字体或使用 Word 导出。');
      const size=parseFloat(style.fontSize),bold=Number(style.fontWeight)>=600;
@@ -129,7 +131,8 @@ const fixedLayout=(()=>{
  }
  function collect(m,faces,proof){
   const family=key=>(faces.has(latin)?faces.get(latin).css+',':'')+faces.get(required(key,proof)).css;
-  const model={...m,items:m.items.map(b=>({...b,fixedFamily:family(b.type==='grid'?song:b.font||fang)}))};
+  const model={...m,items:m.items.map(b=>({...b,fixedFamily:family(b.type==='grid'?song:b.font||fang),
+   fixedSigner:b.issue&&family(b.issue.font)}))};
   const root=document.createElement('div');
   root.style.cssText='position:fixed;top:0;left:-4000px;visibility:hidden;pointer-events:none';
   root.setAttribute('aria-hidden','true');

@@ -14,7 +14,7 @@
   report=null;id('results').hidden=true;id('saved').textContent='';
  }
  function resetOptions(){
-  id('include').checked=id('sample').checked=false;
+  id('official').checked=id('include').checked=id('sample').checked=false;
   id('bounds').hidden=true;
  }
  function refresh(){
@@ -31,7 +31,7 @@
   ]);
   id('read').disabled=working||!caps.read;
   id('sample').disabled=working||!caps.characters;
-  id('include').disabled=id('refresh').disabled=id('start').disabled=id('count').disabled=working;
+  id('official').disabled=id('include').disabled=id('refresh').disabled=id('start').disabled=id('count').disabled=working;
   id('stop').hidden=!working;
   id('json').disabled=working||!caps.saveText;
   id('pdf').disabled=working||!caps.pdf;
@@ -50,6 +50,11 @@
   id('stats').textContent=[report.pages.length?report.pageCount+' 页':'仅有段落数据',report.paragraphs.length+' 段',
    report.characters.length?report.characters.length+' 个字符样本':'',report.includesText?'含正文':'不含正文'].filter(Boolean).join(' · ');
   if(report.pages.length&&report.includesText)notes.push('可将此 JSON 载入文书助手逐页比较。');
+  if(id('official').checked){
+   const rules=globalThis.letterOfficialRules;
+   if(rules)notes.unshift(...rules.forHost(report).map(rules.format));
+   else notes.unshift('缺少公文检查规则。请核对离线加载项版本。');
+  }
   list(id('warnings'),notes);
   id('json').textContent=report.includesText?'另存对照 JSON（含正文）':'另存结构 JSON（不含正文）';
   id('results').hidden=false;
@@ -70,7 +75,7 @@
  id('stop').onclick=()=>{stopped=true;message('正在取消…')};
  id('refresh').onclick=()=>{clear();resetOptions();refresh();message('接口检测完成。')};
  id('clear').onclick=()=>{clear();resetOptions();message('本次结果已从窗格清除，已保存的文件仍保留。')};
- for(const key of ['start','count','include','sample'])id(key).onchange=()=>{
+ for(const key of ['start','count','include','sample','official'])id(key).onchange=()=>{
   clear();id('bounds').hidden=!id('sample').checked;message('选项已变化，请重新采集。');
  };
  function save(ext){

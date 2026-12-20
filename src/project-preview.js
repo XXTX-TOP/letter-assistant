@@ -60,13 +60,20 @@ const projectPreview=(()=>{
    const face={'方正小标宋简体':'var(--face-fzSmall,"Letter Song")','黑体':'"黑体",SimHei,"Noto Sans CJK SC",sans-serif',
     '楷体_GB2312':'var(--face-kai,"Letter Fang")','仿宋_GB2312':'var(--face-fang,"Letter Fang")'}[b.font];
    adjust+=';font-family:"Times New Roman",'+(face||'"Letter Fang"')+',"Letter Song",serif';
-   if(b.rule)adjust+=';border-bottom-color:#f00';
+   if(b.rule)adjust+=';border-bottom-color:#f00;padding-bottom:'+b.ruleGap/20+'pt';
+   if(b.issue)adjust+=';display:flex;align-items:baseline;justify-content:space-between;padding-inline:'+b.issue.inset/20+'pt';
    if(b.fixedFamily)adjust+=';font-family:'+b.fixedFamily+';font-kerning:none;font-variant-ligatures:none';
   }
   const style=`font-size:${b.size}pt;line-height:${b.line/20}pt;color:#${b.color||'111111'};text-align:${b.align==='both'?'justify':b.align};text-indent:${continued?0:b.indent}em;padding-top:${continued?0:b.before/20}pt;padding-bottom:${last?b.after/20:0}pt;margin-left:${(b.left||0)/20}pt${adjust}`;
   const label=b.strong&&!continued&&/^[^：；。\n]{1,48}[：；]/.exec(s);
   const part=(v,at=0)=>textMarks.html(v,b.marks,esc,(offset||0)-(b.offset||0)+at);
   let value=label?'<b>'+part(label[0])+'</b>'+part(s.slice(label[0].length),label[0].length):part(s);
+  if(b.issue){
+   const {number,label,signer}=b.issue;
+   const family=b.fixedSigner||'"Times New Roman",var(--face-kai,"Letter Fang"),serif';
+   value='<span data-number>'+part(number)+'</span><span>'+part(label,number.length)+
+    '<span data-signer style="font-family:'+esc(family)+'">'+part(signer,number.length+label.length)+'</span></span>';
+  }
   if(b.handLines)value=value.replace(/_{4,}/g,'<span class="song">$&</span>');
   const seq=b.list&&!continued?' data-seq="'+b.list.n+'."':'';
   return `<div class="docP${b.role==='title'?' docMainTitle':''}${b.bold?' docBold':''}${b.font==='宋体'?' song':''}${b.rule?' docRule':''}${b.role==='receipt'?' docReceipt':''}" data-field="${b.field}"${tag}${seq}${anchor} style="${b.gov?esc(style):style}">${value}</div>`;
