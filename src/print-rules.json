@@ -7,7 +7,7 @@
     "november": {"mode":"both", "footerMode":"standard", "l":1417, "r":1531, "header":851}
   },
   "letter": {
-    "body": {"font":"仿宋_GB2312", "halfPoints":28, "line":520, "firstLine":560},
+    "body": {"font":"仿宋_GB2312", "halfPoints":28, "line":520, "firstLine":560, "maxFollowLines":5},
     "heading": {"keepNext":true, "keepLines":true, "firstLine":0},
     "sign": {"line":480, "before":520, "trialBefore":120, "keepLines":true},
     "maxTrialCount":1

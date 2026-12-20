@@ -13,7 +13,7 @@ from samples import W, body_nodes, letter, one, require, specification, text
 # Two independent variables plus their interaction. The explicit OFL family
 # is a diagnostic control, not an alias for a proprietary typeface.
 CASES = (1, 61, 64, 67)
-MODES = ("as-is", "free-greeting", "free-body", "free-both")
+MODES = ("chained", "free-greeting", "free-body", "free-both")
 
 
 def copy_for_test(source, dest, draft, mode, alternate):
@@ -25,11 +25,13 @@ def copy_for_test(source, dest, draft, mode, alternate):
     body = body_nodes(doc, draft)
     require(len(body) == 1 and text(ps[4]) == draft["to"]+"：", "控制样本结构不符")
     for p, key in ((ps[4], "free-greeting"), (body[0], "free-body")):
+        props = one(p, "w:pPr")
+        keep = props.find(W+"keepNext")
         if mode in (key, "free-both"):
-            props = one(p, "w:pPr")
-            keep = props.find(W+"keepNext")
             if keep is not None:
                 props.remove(keep)
+        elif keep is None:
+            props.insert(0, ET.Element(W+"keepNext"))
     if alternate:
         for node in doc.iter(W+"rFonts"):
             for attr, value in node.items():

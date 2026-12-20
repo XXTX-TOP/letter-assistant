@@ -146,7 +146,8 @@ const rels=rs=>xml+'<Relationships xmlns="http://schemas.openxmlformats.org/pack
 function font(name,size,extra=''){
  return `<w:rPr><w:rFonts w:ascii="${name}" w:hAnsi="${name}" w:eastAsia="${name}" w:cs="${name}" w:hint="eastAsia"/>${extra.includes('b')?'<w:b/>':''}<w:color w:val="000000"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/>${extra.includes('u')?'<w:u w:val="single"/>':''}<w:lang w:val="en-US" w:eastAsia="zh-CN"/></w:rPr>`;
 }
-const printRules=(typeof module!=='undefined'?require('./layout.js'):northLayout).rules;
+const layoutRules=typeof module!=='undefined'?require('./layout.js'):northLayout;
+const printRules=layoutRules.rules;
 const {letter,section}=printRules;
 const toggle=name=>printRules.paragraph[name]?'<w:'+name+'/>':'<w:'+name+' w:val="0"/>';
 const widow=toggle('widowControl');
@@ -179,7 +180,24 @@ function p(inner,{line=letter.body.line,indent=0,left=0,align='left',before=0,af
 const textP=(s,opts={})=>p(run(s,opts.f,opts.marks),opts);
 // Both a standalone DOCX and the Word add-in use real paragraphs with
 // identical first-line, line-spacing, heading and keep-with-next rules.
-function letterParagraph(s,keep=false,marks,bodyFont=fbody){
+// keepNext chains across the salutation, body, closing and signature in some
+// readers. Only anchor a short final body paragraph. Never split its text, add
+// a hard page break, or drop widow/orphan control to force a page count.
+function fitsTail(s,width){
+ const rule=letter.body;
+ let room=rule.maxFollowLines*width-rule.firstLine;
+ const em=rule.halfPoints*10;
+ for(const c of s){
+  room-=c.codePointAt(0)<128?em/2:em;
+  if(room<0)return false;
+ }
+ return true;
+}
+const defaultBodyWidth=layoutRules.page({template:'november',mode:'both'}).width;
+function letterParagraph(s,keep=false,marks,bodyFont=fbody,width=defaultBodyWidth){
+ return paragraph(s,keep&&fitsTail(s,width),marks,bodyFont);
+}
+function paragraph(s,keep,marks,bodyFont){
  const heading=isHeading(s);
  return textP(s,{f:bodyFont,marks,indent:heading?letter.heading.firstLine:letter.body.firstLine,align:'both',keep:keep||(heading&&letter.heading.keepNext),together:heading&&letter.heading.keepLines});
 }
@@ -339,8 +357,7 @@ async function docx(m,nativeSong=null){
  parts.push(p(meta,{line:460,keep:true,f:ftable,tabs}));
  parts.push(table(col,m.rows.map((row,i)=>row.map((s,j)=>[s.split('\n').map((t,k)=>textP(t,{marks:m.rich?.rows[i][j][k],f:ftable,align:'center',line:340})).join('')])),813));
  parts.push(p(m.subjectLines.map((s,i)=>run(s,font(titleFont,28,'bu'),m.rich?.title[i])).join('<w:r><w:br/></w:r>'),{f:font(titleFont,28,'bu'),keep:true,together:true,before:100,after:60}),textP(m.greeting,{f:bodyFont,marks:m.rich?.greeting,keep:true,together:true}));
- const body=(s,keep=false,marks)=>letterParagraph(s,keep,marks,bodyFont);
- m.body.forEach((s,i)=>parts.push(body(s,i===m.body.length-1&&!m.blocks.length,m.rich?.body[i])));
+ m.body.forEach((s,i)=>parts.push(letterParagraph(s,i===m.body.length-1&&!m.blocks.length,m.rich?.body[i],bodyFont,g.width)));
  for(const [index,b] of m.blocks.entries()){
   const marks=m.rich?.blocks[index];
   const pictures=b.pics.map(pic=>imageRun(pic.url,...picDimensions(b,pic,g))).join(run('  ',fsmall));
@@ -359,8 +376,8 @@ async function docx(m,nativeSong=null){
    parts.push(p('',{line:175,keep:true,f:fsmall}),table([1750,2870,1750,g.width-6370],rows,500,90));
   }
  }
- if(m.closing)parts.push(body(m.closing,true,m.rich?.closing));
- m.attachments.forEach((s,i)=>parts.push(body(s,true,m.rich?.attachments[i])));
+ if(m.closing)parts.push(paragraph(m.closing,true,m.rich?.closing,bodyFont));
+ m.attachments.forEach((s,i)=>parts.push(paragraph(s,true,m.rich?.attachments[i],bodyFont)));
  // One centered paragraph keeps company, branch and date on the same axis and page.
  parts.push(textP(m.sign.join('\n'),{f:bodyFont,marks:fmt.join(m.sign,m.rich?.sign),line:letter.sign.line,align:'center',left:Math.max(0,g.width-Math.round(280*m.signWidth)),together:letter.sign.keepLines,before:m.proofCompact===true?letter.sign.trialBefore:letter.sign.before}));
  }

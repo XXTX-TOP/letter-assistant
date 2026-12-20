@@ -183,6 +183,7 @@ jobs:
           node tests/assessment.cjs
           node tests/ledger-catalog.cjs
           node tests/letter.cjs
+          node tests/layout/letter-flow.cjs
           node tests/repertoire.cjs
           node tests/project.cjs
           node tests/daily-ledger.cjs

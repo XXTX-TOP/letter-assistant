@@ -85,7 +85,7 @@ const fontProof=(()=>{
  }
  async function inspect(){
   if(running||document.body.classList.contains('reading'))return;
-  if(body.hidden&&!projectUI?.active&&!$('body').value&&!$('subject').value)return;
+  if(body.hidden&&!strict.checked)return;
   const live=begin();
   try{
    await songReady;
@@ -101,9 +101,12 @@ const fontProof=(()=>{
   const key=stamp();
   if(!force&&key===previous)return;
   previous=key;generation++;clearTimeout(timer);setBlank(false);
-  roles.replaceChildren();
-  message(strict.checked?'精确模式 · 待核对':'查看预览与 Word 字体','请按当前稿件重新核对。');
-  timer=setTimeout(inspect,body.hidden?600:220);
+  if(roles.childElementCount)roles.replaceChildren();
+  const label=strict.checked?'精确模式 · 待核对':'查看预览与 Word 字体';
+  if(badge.textContent!==label)message(label,'请按当前稿件重新核对。');
+  // Computing the visible typeface walks every paragraph. Do it on demand
+  // for a collapsed panel. Explicit exports always re-inspect the live draft.
+  if(!body.hidden||strict.checked)timer=setTimeout(inspect,220);
  }
  function stop(label,reason){
   show(true);message(label,reason,'warn');panel.scrollIntoView({block:'nearest'});
@@ -227,8 +230,7 @@ const fontProof=(()=>{
   rights.checked=false;
   invalidate(true);
  });
- // One pass after input settles. A missing character also gets surfaced
- // when the user has not opened the detailed panel.
+ // Invalidate on edits and on programmatic draft switches.
  document.addEventListener('input',e=>{if(!panel.contains(e.target))queueMicrotask(()=>invalidate())});
  new MutationObserver(()=>invalidate()).observe($('sheets'),{subtree:true,childList:true,characterData:true});
  return {mode,prepare,suffix,write,invalidate};

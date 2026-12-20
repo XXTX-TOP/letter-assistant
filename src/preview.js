@@ -467,7 +467,11 @@ function render(target,m){
    if(room-used<70){next();continue}
    let a=0,b=Math.min(remaining,1200);
    while(a<b){const n=Math.ceil((a+b)/2);if(size(prefix(n))<=room-used)a=n;else b=n-1}
-   if(a===remaining&&reserve){if(h+reserve<=room&&h<180){next();continue}a=Math.max(0,a-32)}
+   if(a===remaining&&reserve){
+    const rule=layout.rules.letter.body;
+    if(h+reserve<=room&&h<=Math.ceil(rule.maxFollowLines*rule.line*px)){next();continue}
+    a=Math.max(0,a-32);
+   }
    if(a>0&&a<remaining){
     let lo=0,hi=a,h0=size(prefix(a));
     while(lo<hi){const mid=(lo+hi)>>1;if(size(prefix(mid))>=h0)hi=mid;else lo=mid+1}

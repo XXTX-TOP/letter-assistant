@@ -221,6 +221,18 @@ def body_nodes(doc, d):
     return selected
 
 
+def check_original_flow(doc, d):
+    """Independently check the real November original before any lab overrides."""
+    nodes = body_nodes(doc, d)
+    # 14 pt, 2 em initial indent, 5 lines in a 8958 twip body. Latin is half width.
+    for i, p in enumerate(nodes):
+        width = 560 + sum(140 if ord(c) < 128 else 280 for c in text(p))
+        follow = i == len(nodes)-1 and not d["blocks"] and width <= 5*8958
+        require(enabled(p.find("w:pPr/w:keepNext", NS)) == follow, "原稿正文跟随异常")
+        require(enabled(one(p, "w:pPr/w:widowControl")), "原稿孤行控制丢失")
+    return nodes
+
+
 def flags(v):
     return dict(widowControl=v["widow"], kinsoku=v["kinsoku"], wordWrap=v["wordWrap"],
                 autoSpaceDE=v["autoSpace"], autoSpaceDN=v["autoSpace"], snapToGrid=v["grid"],
@@ -249,8 +261,13 @@ def derive(source, dest, d, v):
     attrs(compress, val="doNotCompress")
     if v["compress"]:
         compress.set(W+"val", "compressPunctuation")
-    for p in body_nodes(doc, d):
+    nodes = check_original_flow(doc, d)
+    for p in nodes:
         props = one(p, "w:pPr")
+        # Preserve the historical laboratory control. Variant comparisons must
+        # vary only their declared axes, even when the product's flow changes.
+        if p is nodes[-1] and not d["blocks"] and props.find(W+"keepNext") is None:
+            props.insert(0, ET.Element(W+"keepNext"))
         attrs(one(props, "w:spacing"), line=520, lineRule="exact")
         attrs(one(props, "w:ind"), firstLine=560)
         for key, value in flags(v).items():
@@ -502,7 +519,7 @@ def original_index(folder, records, offset, staged=None):
                 doc = ET.fromstring(z.read("word/document.xml"))
                 draft = letter(row["variables"])
                 check_parts(z, doc, draft)
-                first = body_nodes(doc, draft)[0]
+                first = check_original_flow(doc, draft)[0]
                 font = one(first, "w:pPr/w:rPr/w:rFonts")
                 group.update(sha256=sha256(path.read_bytes()).hexdigest(), partsSha256=digest.hexdigest(),
                              requested=dict(font=font.attrib[W+"eastAsia"], latin=font.attrib[W+"ascii"]))
