@@ -104,7 +104,7 @@ if len(__import__('sys').argv)>2 and __import__('sys').argv[2]=='desktop':
   p=p.replace('window.center()', 'window.center(); window.ignoresMouseEvents=true; window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow))-1); window.orderBack(nil)')
  else:
   p=p.replace('window.center()', 'window.center(); window.orderFront(nil)')
- p=p.replace('if message.contains("Letter Song")', r"""if message == "本机未能加载 仿宋_GB2312，预览将使用备用字体。\n继续导出吗？" {
+ p=p.replace('if message.contains("Letter Song")', r"""if message == "未能载入 仿宋_GB2312，预览将使用备用字体。\n继续导出吗？" {
             self.fangPrompts += 1
             completionHandler(self.fangPrompts > 1)
             return
