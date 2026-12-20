@@ -135,6 +135,12 @@ MODULES = {
         ("layout",),
         "版心、段落、同页、签章预留与宿主实测",
     ),
+    "live-preview": (
+        "dev06",
+        ("src/preview.js", "tests/preview-input.cjs", "tests/live-preview*.cjs"),
+        ("editor",),
+        "输入法组词、预览、切换和重开，保留真实输入法确认",
+    ),
     "fonts": (
         "dev07",
         (
@@ -244,6 +250,7 @@ MODULES = {
     "workflow": ("dev11", (".github/workflows/*",), (), "工作流权限和触发条件"),
 }
 EXTRA = {
+    "live-preview": ("desktop", "windows", "linux"),
     "layout": ("linux", "desktop", "windows"),
     "fonts": ("linux", "desktop", "windows"),
     "security": ("linux", "desktop", "windows", "peer"),

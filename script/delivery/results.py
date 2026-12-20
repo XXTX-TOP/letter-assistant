@@ -29,6 +29,10 @@ LABELS = {
 }
 # Failure patterns determine routing, not causality. Never close a defect on a keyword match.
 DEFECTS = {
+    "HF12": (
+        "输入与预览、表格提交及重开",
+        ("live-preview", "preview-input", "daily-entry.cjs", "stale page"),
+    ),
     "DOC-SIGN": ("签发人、文号同排", ("government.cjs", "government-ui.cjs")),
     "SAVE-2": (
         "照片写入回执与跨窗恢复",
