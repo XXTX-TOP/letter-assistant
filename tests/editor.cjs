@@ -202,6 +202,43 @@ const {execFileSync}=require('node:child_process');
    edit(at,at+1,'甲');
    check(sheets.querySelector('.para .markedBold')?.textContent==='甲','new style was ignored');
    compare('marked correction');
+   // A distant highlight must not require a full array of paragraph marks
+   // on every repaint. Export still consumes this array with the original
+   // UTF-16 offsets, even when preview rejoined a shifted suffix.
+   {
+    const first=[0,3,1,'FF0000'],marks={body:[first],subject:[[0,2,1,'']]};
+    const original=textMarks.letter;
+    let projected=0;
+    try{
+     textMarks.letter=(...args)=>{
+      const mapped=original(...args);projected+=mapped.body.length;return mapped;
+     };
+     restore({subject:'合成文稿',body:plain,marks});
+     const plan=bodyPlan,tail=sheets.querySelectorAll('[data-offset]');
+     edit(plain.length,plain.length,'甲');
+     check(bodyPlan===plan&&tail[tail.length-1].textContent.endsWith('甲'),'plain tail after earlier highlight rebuilt');
+     const index=plain.indexOf('第9项')+3;
+     edit(index,index,'乙');
+     check(bodyPlan.reusedFrom>0&&projected===0,'unnecessary full style projection or no convergence');
+     check(sheets.querySelector('.para .markedBold')?.textContent===plain.slice(0,3),'preceding mark changed');
+     const full=model();
+     check(projected===full.body.length&&JSON.stringify(full.rich.body[0])===JSON.stringify([first])&&
+      full.rich.body.slice(1).every(row=>!row.length),'Word mark projection lost');
+    }finally{textMarks.letter=original}
+    compare('insert after body mark and before terminal paragraph');
+    // A second field may keep the same absolute ranges across a replacement.
+    // The text under the later range has moved. Do not just move the old DOM.
+    const fixed={body:[[at,at+1,1,'FF0000']]};
+    restore({subject:'合成文稿',body:plain,marks:fixed});
+    input.setRangeText('乙',2,2,'end');
+    formatUI.load({...getDraft(),marks:fixed},false);
+    render('body');
+    check(sheets.querySelector('.para .markedBold')?.textContent===input.value[at],'reused a shifted highlight');
+    compare('reflow across an unchanged absolute mark');
+    edit(1,1,'丙');
+    check(getDraft().marks.body[0][0]===at+1,'mark lost before edited paragraph');
+    compare('reflow when a later mark actually moves');
+   }
    restore({subject:'合成文稿',body:plain});
    $('closing').value='特此函告。';$('attachment').value='复核清单';
    edit(at,at+1,'乙');compare('changed closing and attachments');

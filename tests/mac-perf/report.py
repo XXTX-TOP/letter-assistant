@@ -89,6 +89,9 @@ for key_name, size, label in scenarios:
 
 
 print()
+old_marks, new_marks = [[r["styled100p"]["getters"]["markRows"] for r in group] for group in groups]
+assert all(n > 0 for n in old_marks) and new_marks == [0, 0, 0]
+print(f"- 100 页含标红和加粗。独立追加 8 次输入，按段生成的格式列表数由 {old_marks} 变为 {new_marks}。")
 for key in ("notice6", "notice250"):
     counts = [[r[key]["statusWrites"] for r in group] for group in groups]
     print(f"- {key} 连续输入的暂存状态写入次数，原版 {counts[0]}，候选 {counts[1]}。")

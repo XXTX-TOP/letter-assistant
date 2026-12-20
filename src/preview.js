@@ -435,7 +435,11 @@ function letterHeight(measure,known,prior,s){
  known.set(key,h);return h;
 }
 function plainLetterKey(d){
- if(!d||!d.date||d.marks||d.typography)return '';
+ if(!d||!d.date||d.typography)return '';
+ // A title or an earlier highlight need not disable a plain paragraph edit.
+ // Include all ranges in the key. Font substitutions still use the normal
+ // load, eviction and invalidation path.
+ if(d.marks&&Object.values(d.marks).some(runs=>runs.some(r=>r[4])))return '';
  // Never serialize photo data on a keystroke. Check the mutable picture and
  // issue fields separately using the renderer's current source references.
  return JSON.stringify({...d,body:undefined,blocks:undefined});
@@ -474,7 +478,7 @@ function editPlainLine(plan,point,source){
  if(!terminal&&(!following||source.length!==old.length))return false;
  const caret=$('body').selectionEnd,start=source.lastIndexOf('\n',caret-1)+1;
  const end=terminal?source.length:source.indexOf('\n',caret);
- if(start<point.offset||end<=start||end-start>768)return false;
+ if(start<point.offset||start<plan.markEnd||end<=start||end-start>768)return false;
  if(terminal){
   if(start!==point.offset||old.length-start>768)return false;
  }else if(!source.startsWith(old.slice(point.offset,start),point.offset)||!source.endsWith(old.slice(end)))return false;
@@ -556,7 +560,7 @@ function render(target,m){
    body=bodyPlan.lines.slice(0,candidate.index+rest.length);
    for(let j=0;j<rest.length;j++)body[candidate.index+j]=rest[j];
   }
-  m=letterModel(draft,body);
+  m=letterModel(draft,body,{preview:true});
  }
  personalFonts.apply(m);
  releasePhotos();
@@ -660,10 +664,12 @@ function render(target,m){
  if(!m.body.length)put('<div class="para dim" data-offset="0">在左侧填写正文，内容将在这里自动排版。</div>');
  const endSize=size(end);
  // Rejoin only at a verified common suffix with the same line, page,
- // vertical position and styling. Offset shifts never reuse marked text.
+ // vertical position and styling. Marks are validated in ascending order;
+ // after the last run both copies of a shifted suffix are completely plain.
+ const bodyRuns=m.marks?.body,markEnd=bodyRuns?.length?bodyRuns[bodyRuns.length-1][1]:0;
  let sameFrom=Infinity,reusedFrom=null;
  const move=prior?source.length-prior.source.length:0;
- if(prior&&((prior.noBlocks&&!blocks.length)||unchangedBlocks)&&end===prior.end&&(!move||!m.marks?.body?.length)&&
+ if(prior&&((prior.noBlocks&&!blocks.length)||unchangedBlocks)&&end===prior.end&&
   m.body.length===prior.lines.length&&prior.points.length>points.length+1){
   sameFrom=source.length;
   const from=point?.offset||0;
@@ -677,7 +683,8 @@ function render(target,m){
   // last paragraph is reflowed without its former signature reservation.
   if(track&&i&&(i%32===0||i===m.body.length-1)){
    const old=searchAt>=sameFrom&&prior.points[points.length];
-   if(old&&old.index===i&&old.offset+move===offset&&old.searchAt+move===searchAt&&old.page===pp.length-1&&old.used===used){
+   if(old&&old.index===i&&old.offset+move===offset&&old.searchAt+move===searchAt&&
+      (!move||markEnd<=Math.min(old.offset,offset))&&old.page===pp.length-1&&old.used===used){
     const current=pp[old.page],delta=characters-old.characters,shift=current.length-old.count;
     pp[old.page]=current.concat(shiftedParts(prior.pp[old.page].slice(old.count),move));
     reusedFrom=old.page+1;
@@ -730,7 +737,7 @@ function render(target,m){
   globalThis.letterLog.add('SHEETS',{pages:pp.length,reused:(unchangedPages&&point?point.page:0)+(reusedFrom==null?0:pp.length-reusedFrom)},elapsed);
   globalThis.letterLog.sample('SHEETS',elapsed);
  }
- bodyPlan=track?{format,header,source,lines:m.body,pp,points,characters,end,recent:prior?.recent,plainKey,
+ bodyPlan=track?{format,header,source,lines:m.body,pp,points,characters,end,recent:prior?.recent,plainKey,markEnd,
   closing:plainKey?one(draft.closing):'',blockLayout:plainKey?captureBlockLayout():null,
   noBlocks:!blocks.length,reusedFrom,base:point||reusedFrom?prior.base:nextHeights}:null;
  if(!stableView){zoom(false);desk.scrollTop=oldY;desk.scrollLeft=oldX}
