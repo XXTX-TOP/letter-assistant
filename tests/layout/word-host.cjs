@@ -72,6 +72,7 @@ function install({xml,body,rules,platform}){
    const result={};
    pending.push({type:'xml',fn(){
     ++stats.xml;
+    if(stats.xml===options.denySnapshot)throw Error('DO_NOT_EXPORT_HOST_DETAILS');
     result.value=stats.xml>1&&options.changed?content.replace('跨页样段','改文样段'):content;
    }});
    return result;
@@ -180,7 +181,7 @@ async function exercise(page){
    separated:full.xml===null&&copy.xml===xml&&!copy.report.includesText&&!JSON.stringify(copy.report).includes('跨页样段'),
    pdf:[full.file.type,await full.file.text(),details.stats.slices,details.stats.closed],
    fallback:[basicResult.report.pageCount,basicResult.report.pages,basicResult.report.paragraphs.every(p=>!p.pages.length),
-    basicResult.report.warnings.length,basic.stats.pages,basicResult.report.pagination],
+    basicResult.report.warnings,basic.stats.pages,basicResult.report.pagination],
    mismatch:mixed.report.warnings.join('，'),
    meta:{section:m.sections[0],styles:m.styles,defaults:enriched.defaults,mode:m.compatibilityMode,spacing:m.spacing,
     heading:m.paragraphs[report.paragraphs.findIndex(p=>p.role==='heading1')],body:m.paragraphs[crossing],
@@ -199,7 +200,11 @@ async function exercise(page){
  assert.deepEqual(result.progress,[[64,result.count],[result.count,result.count]]);
  assert.equal(result.stats.xml,2);assert.equal(result.stats.pages,2);assert.equal(result.stats.opened,0);
  assert.deepEqual(result.pdf,['application/pdf','%PDF-1.7\nmock\n%%EOF\n',[0,1],1]);
- assert.deepEqual(result.fallback,[null,[],true,1,0,'paragraphs-only']);
+ const notes=result.fallback[3];
+ assert.deepEqual(result.fallback,[null,[],true,notes,0,'paragraphs-only']);
+ assert.equal(notes.length,2);
+ assert.match(notes.join(' '),/未采集实际分页/);
+ assert.match(notes.join(' '),/未读取页眉、页脚.*只读/);
  assert.match(result.mismatch,/段落数不同/);
  const m=result.meta;
  assert.deepEqual(m.counts,[result.count,result.count,result.count+1,0]);
@@ -226,7 +231,15 @@ async function anonymousStyles(page){
     '<w:rPr><w:rStyle w:val="私密签名"/></w:rPr></w:pPr><w:r><w:rPr><w:rStyle w:val="私密签名"/>'+
     '<w:rFonts w:eastAsia="私密字体" w:ascii="Calibri" w:cs="私密字体" w:eastAsiaTheme="minorEastAsia"/>'+
     '<w:lang w:val="zh-CN" w:bidi="en-x-secret"/></w:rPr><w:t>私密正文</w:t></w:r></w:p>'+
-    '<w:sectPr><w:pgMar w:left="720" w:top="私密异常"/></w:sectPr></w:body></w:document>')+
+    '<w:sectPr><w:headerReference xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" w:type="default" r:id="rHiddenHeader"/>'+
+    '<w:pgMar w:left="720" w:top="私密异常"/></w:sectPr></w:body></w:document>')+
+   part('settings','<w:settings><w:documentProtection w:edit="readOnly" w:enforcement="1"/></w:settings>')+
+   part('footer1','<w:ftr xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'+
+    '<w:p><w:r><w:t>私密页脚</w:t><w:drawing r:embed="rHiddenImage"/></w:r></w:p></w:ftr>')+
+   '<pkg:part pkg:name="/word/_rels/footer1.xml.rels"><pkg:xmlData>'+
+   '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+
+   '<Relationship Id="rHiddenImage" Target="media/hidden.png" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"/>'+
+   '</Relationships></pkg:xmlData></pkg:part>'+
    part('styles','<w:styles><w:docDefaults><w:rPrDefault><w:rPr><w:rStyle w:val="私密签名"/></w:rPr></w:rPrDefault></w:docDefaults>'+
     '<w:style w:type="paragraph" w:styleId="私密项目"><w:basedOn w:val="私密基类"/></w:style>'+
     '<w:style w:type="paragraph" w:styleId="私密基类"><w:basedOn w:val="Normal"/></w:style>'+
@@ -237,9 +250,21 @@ async function anonymousStyles(page){
    return wordSampler.read(office,word,{text,withXML:true});
   }
   const basic=await read(false),full=await read(true),m=basic.report.metadata;
+  const disabled=raw.replace('w:enforcement="1"','w:enforcement="off"')
+   .replace(/<w:headerReference [^>]+\/>/,'<w:sectPrChange><w:sectPr><w:headerReference/></w:sectPr></w:sectPrChange>');
+  const clean=wordSampler.analyze(disabled).scopeInfo;
+  const locked=wordSampler.analyze(disabled.replace('<w:p>','<w:sdt><w:sdtPr><w:lock w:val="contentLocked"/></w:sdtPr><w:sdtContent><w:p>')
+   .replace('</w:p>','</w:p></w:sdtContent></w:sdt>')).scopeInfo;
   const [child,base,character]=m.styles,p=m.paragraphs[0],run=p.runs[0].r;
   return {
-   private:!/(私密|en-x-secret)/.test(JSON.stringify(basic.report)),
+   private:!/(私密|en-x-secret|rHidden|hidden\.png)/.test(JSON.stringify(basic.report)),
+   inactive:!clean.coverage.protectionMarker&&clean.coverage.header==='not-read'&&
+    !/检测到权限|页眉引用/.test(clean.notice)&&locked.coverage.protectionMarker,
+   scope:basic.report.scope==='body'&&basic.report.coverage.header==='reference-only'&&
+    basic.report.coverage.footer==='not-read'&&basic.report.coverage.protectionMarker&&
+    basic.report.coverage.protectedParts==='unverified'&&m.paragraphs.length===1&&
+    basic.report.warnings.some(s=>s.includes('页眉引用')&&s.includes('权限或锁定标记'))&&
+    !/私密页脚|rHidden|hidden\.png/.test(JSON.stringify(full.report)),
    aliases:m.styles.every(s=>s.id)&&new Set(m.styles.map(s=>s.id)).size===4&&child.basedOn===base.id&&
     base.basedOn==='Normal'&&p.p.pStyle.val===child.id&&p.mark.rStyle.val===character.id&&
     run.rStyle.val===character.id&&m.defaults.r.rStyle.val===character.id,
@@ -268,6 +293,12 @@ async function guards(page){
     withPDF:key==='changed',progress:()=>{cancelled=key==='cancel'},cancelled:()=>cancelled
    }));
    if(key==='changed'&&stats.closed!==1)throw Error('Changed document leaked PDF');
+  }
+  for(const denySnapshot of [1,2]){
+   const restricted=host({denySnapshot});
+   const msg=await expectError(()=>wordSampler.read(restricted.office,restricted.word));
+   if(!/未生成报告.*页眉、页脚和只读/.test(msg)||msg.includes('DO_NOT_EXPORT')||restricted.stats.opened)
+    throw Error('Unsafe report on a denied body snapshot');
   }
   const disabled=host({read:false});
   const blocked=await expectError(()=>wordSampler.read(disabled.office,disabled.word));
@@ -380,6 +411,7 @@ async function taskPane(page){
  const primary=await run();
  assert.deepEqual(primary.types,['json']);assert(!primary.body&&!primary.includesText&&!primary.compare);
  assert.match(primary.message,/标题与下段分离/);
+ assert.match(primary.message,/未读取页眉、页脚.*只读/);
  await page.check('#include');
  assert.equal(await page.evaluate(()=>mock.blobs.size),0);
  const full=await run();

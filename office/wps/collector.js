@@ -97,7 +97,7 @@
  function paragraph(doc,range,i,pages,total,include){
   const start=index(attempt(()=>range.Start)),end=index(attempt(()=>range.End));
   const value=string(attempt(()=>range.Text));
-  if(value===null)throw Error('第 '+(i+1)+' 段无法读取，请重新打开样稿后再试。');
+  if(value===null)throw Error('第 '+(i+1)+' 段无法读取，未生成报告。请在 WPS 原稿中核对只读或受保护区域。');
   const first=point(doc,start)||attempt(()=>range.Characters.First);
   const position=coordinates(first);
   const list=spanPages(start,end,pages);
@@ -189,7 +189,8 @@
   text=text===true;
   const doc=active(app),available=capabilities(app),body=content(doc);
   const total=available.pageCount,count=countOf(doc),warnings=[];
-  if(count===null||count>12000)throw Error('未取得段落数量或超过 12,000 段，请用较小的样稿采集。');
+  if(count===null)throw Error('未取得段落数量，无法检查正文。页眉、页脚和只读区域均未核对。');
+  if(count>12000)throw Error('超过 12,000 段，请用较小的样稿采集。');
   const chars=characters?attempt(()=>doc.Characters):null;
   if(characters&&(!positive(characters.start)||!positive(characters.count)||characters.count>256||
     characters.start+characters.count-1>(index(attempt(()=>chars.Count))??0)))
@@ -202,6 +203,14 @@
   };
   const pause=async()=>{await new Promise(resolve=>setTimeout(resolve,0));current()};
   current();
+  // PageSetup distances describe margins, not the text or images in a
+  // header. Do not request WordOpenXML, story ranges or a different view.
+  const mode=attempt(()=>doc.ReadOnly);
+  const coverage={header:'not-read',footer:'not-read',protectedParts:'unverified',
+   documentReadOnly:typeof mode==='boolean'?mode:null};
+  warnings.push((coverage.documentReadOnly?'当前文档为只读。':'')+
+   '本次排版检查仅覆盖正文，未读取页眉、页脚和浮动文本框。只读或受保护区域的完整性需在原稿中核对。');
+  if(snapshot===null)warnings.push('未能读取完整正文，仅按可读段落采集，无法核对全文是否发生变动。');
   const pages=snapshot===null?[]:await splitPages(doc,body,total,snapshot,text,pause);
   if(!pages.length)warnings.push('仅有段落数据。无法核实完整的物理页边界，未生成逐页内容。');
   const paragraphs=[],samples=[];
@@ -239,14 +248,14 @@
   progress(count,count);
   const report={format:'letter-layout/v1',engine:'WPS',source:'WPS JS',version:string(attempt(()=>app.Version)),
    platform:string(platform),rules:rules.schema,scope:'body',includesText:text,capturedAt:new Date().toISOString(),
-   available,warnings,pageCount:total,pagination:pages.length?'physical-pages':'paragraphs-only',pages,paragraphs,
+   available,warnings,coverage,pageCount:total,pagination:pages.length?'physical-pages':'paragraphs-only',pages,paragraphs,
    characters:samples,metadata:{unit:'pt',origin:'page',lengthUnit:'utf16',pageSetup:setup}};
   owners.set(report,doc);
   return report;
  }
  function xml(doc){
   const value=string(attempt(()=>doc.WordOpenXML));
-  if(!value||!/^\s*</.test(value))throw Error('当前 WPS 未提供可读取的 WordOpenXML。');
+  if(!value||!/^\s*</.test(value))throw Error('当前 WPS 未提供可读取的 WordOpenXML，未导出 XML。请在原稿中核对页眉、页脚及只读区域。');
   return value;
  }
  function choose(app,name,ext){

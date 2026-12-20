@@ -103,6 +103,32 @@ async function check(){
  assert.deepEqual(result.characters.map(p=>[p.index,p.page,p.adjustedPage,p.x,p.y]),
   [[cut-1,1,10,0,105.2],[cut,2,1,null,null]]);
  assert.equal(result.includesText,false);
+ assert.deepEqual(result.coverage,{header:'not-read',footer:'not-read',protectedParts:'unverified',documentReadOnly:null});
+ assert.match(result.warnings.join(' '),/未读取页眉、页脚.*只读/);
+ // A measurable header margin is not a readable header. Body sampling
+ // must not open a story, fetch the full file or expose host error strings.
+ let storyReads=0;
+ const restricted=Object.create(doc,{
+  ReadOnly:{value:true},PageSetup:{value:{HeaderDistance:27,FooterDistance:24}},
+  Sections:{get(){storyReads++;throw Error('hidden contents')}}
+ });
+ const safe=await sampler.read({ActiveDocument:restricted});
+ assert.equal(safe.coverage.documentReadOnly,true);
+ assert.equal(safe.metadata.pageSetup.headerDistance,27);
+ assert.match(safe.warnings.join(' '),/当前文档为只读.*未读取页眉、页脚/);
+ const denied=Object.create(restricted,{
+  ReadOnly:{get(){throw Error('hidden mode')}},
+  Content:{value:{Start:0,End:text.length,get Text(){throw Error('hidden body')}}}
+ });
+ const uncertain=await sampler.read({ActiveDocument:denied});
+ assert.equal(uncertain.coverage.documentReadOnly,null);
+ assert.equal(uncertain.pagination,'paragraphs-only');
+ assert.match(uncertain.warnings.join(' '),/未能读取完整正文/);
+ assert.doesNotMatch(JSON.stringify(uncertain),/hidden|当前文档为只读/);
+ await assert.rejects(sampler.read({ActiveDocument:{get Paragraphs(){throw Error('hidden count')}}}),/未取得段落数量.*页眉、页脚和只读/);
+ const blocked=Object.create(doc,{Paragraphs:{value:{Count:1,Item(){throw Error('hidden range')}}}});
+ await assert.rejects(sampler.read({ActiveDocument:blocked}),/第 1 段无法读取.*未生成报告.*只读/);
+ assert.equal(storyReads,0);assert.equal(xmlReads,0);assert.equal(files.size,0);
  assert.doesNotMatch(JSON.stringify(result),/工作联系函|模拟|个人|personal|private|"text":/);
  const full=await sampler.read(app,{text:true});
  assert.deepEqual(full.pages.map(p=>p.text),[text.slice(0,cut),text.slice(cut)]);
@@ -124,6 +150,9 @@ async function check(){
  assert.throws(()=>sampler.save(app,'pdf','../sample'),/文件名/);
  directory='https://example.invalid/';assert.throws(()=>sampler.save(app,'pdf','sample'),/本机/);
  directory='/output';assert.equal(files.size,0);
+ const noXML=Object.create(doc,{WordOpenXML:{get(){throw Error('hidden XML')}}});
+ assert.throws(()=>sampler.save({...app,ActiveDocument:noXML},'xml','unavailable'),/未导出 XML.*页眉、页脚及只读/);
+ assert.equal(files.size,0);
  assert.ok(sampler.save(app,'json','sample',result).checked);
  assert.deepEqual(JSON.parse(files.get('/output/sample.json')),result);
  assert.throws(()=>sampler.save(app,'json','sample',full),/同名/);
