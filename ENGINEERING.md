@@ -2,7 +2,7 @@
 
 ## 版本与证据
 
-本页按 [1.6.13 源码版本](.codex-plugin/plugin.json)说明构建与验证范围。下载以[实际发布记录](https://github.com/XXTX-TOP/letter-assistant/releases)为准，验收请核对对应提交的[托管运行记录](https://github.com/XXTX-TOP/letter-assistant/actions)。下列历史结果只对应各自的版本。
+本页按 [1.6.14 源码版本](.codex-plugin/plugin.json)说明构建与验证范围。下载以[实际发布记录](https://github.com/XXTX-TOP/letter-assistant/releases)为准，验收请核对对应提交的[托管运行记录](https://github.com/XXTX-TOP/letter-assistant/actions)。下列历史结果只对应各自的版本。
 
 - [正式版 1.6.5](https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.5) 来自 [5345df5](https://github.com/XXTX-TOP/letter-assistant/commit/5345df53e7b038345da5986b7e1c2996b8cd2ac5)。核验记录见[回归与版式](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49257312697)、[Mac 和 Windows ARM](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49257532472)、[Windows 完整编辑器](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49257532530)和[云端工具包](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49257532445)。
 
@@ -33,7 +33,7 @@
 
 ## 发行清单与 Mac 更新
 
-[发行白名单](packaging/release_assets.py)为 1.6.13 生成 16 个文件名，另加 `SHA256SUMS.txt`，共 17 件。包括 2 个带字体说明的 Mac Setup PKG、2 个基础 Mac PKG、1 个 LayoutLab ZIP、3 个 Windows 原生安装包、2 个 Windows 完整编辑器安装包、3 个独立 HTML、1 个 Dot ZIP、`LetterAssistant-Updates.json`、`LICENSE.txt` 和校验表。仅上传清单内的文件，勿将整个构建目录作为发行附件。
+[发行白名单](packaging/release_assets.py)为 1.6.14 生成 16 个文件名，另加 `SHA256SUMS.txt`，共 17 件。包括 2 个带字体说明的 Mac Setup PKG、2 个基础 Mac PKG、1 个 LayoutLab ZIP、3 个 Windows 原生安装包、2 个 Windows 完整编辑器安装包、3 个独立 HTML、1 个 Dot ZIP、`LetterAssistant-Updates.json`、`LICENSE.txt` 和校验表。仅上传清单内的文件，勿将整个构建目录作为发行附件。
 
 1. 发布 1 在受控设备用固定版本的[发布单程序](script/release_order.py)提交版本和完整提交号。GitHub 托管运行器负责预检、构建、回归、长测、组装和验签。本机只签署同一发布单和 Mac 更新清单。
 2. 仅在[连续发布流程](docs/stable-release.md)的签发件与发布前核验全部通过后，程序才按发布 1 的身份快进主线并公开指定草稿。发布后托管任务回下载 17 件并复核现有渠道。任何异常先停下核对。

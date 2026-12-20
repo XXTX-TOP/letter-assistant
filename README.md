@@ -10,23 +10,23 @@
 
 ## 安装
 
-**初次使用建议先选一个版本。** Mac 用户在“关于本机”查看芯片，Windows 用户在“设置 → 系统 → 系统信息”查看系统类型。下表列出 1.6.13 对应的文件。请先在[发布页](https://github.com/XXTX-TOP/letter-assistant/releases)确认版本。若尚未列出，请使用上方的最新稳定版入口。
+**初次使用建议先选一个版本。** Mac 用户在“关于本机”查看芯片，Windows 用户在“设置 → 系统 → 系统信息”查看系统类型。下表列出 1.6.14 对应的文件。请先在[发布页](https://github.com/XXTX-TOP/letter-assistant/releases)确认版本。若尚未列出，请使用上方的最新稳定版入口。
 
 | 设备 | 安装包 | 适用场景 |
 | --- | --- | --- |
-| Mac，Apple 芯片 | [Apple Silicon · arm64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.13/LetterAssistant-1.6.13-macOS-arm64-Setup.pkg) | M 系列，macOS 11 及以上 |
-| Mac，Intel 芯片 | [Intel · x86_64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.13/LetterAssistant-1.6.13-macOS-x86_64-Setup.pkg) | macOS 11 及以上 |
-| Windows 10 / 11 | [原生版 · x64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.13/LetterAssistant-1.6.13-Native-Windows-x64-Setup.exe)　[ARM64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.13/LetterAssistant-1.6.13-Native-Windows-arm64-Setup.exe)　[x86](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.13/LetterAssistant-1.6.13-Native-Windows-x86-Setup.exe) | 无需浏览器，可同网合写文字和表格。常见的 64 位 Intel 和 AMD 电脑选 x64 |
-| Windows 完整编辑器 | [Windows 10 / 11](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.13/LetterAssistant-1.6.13-Win10-11-Setup.exe)　[Windows 11 ARM64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.13/LetterAssistant-1.6.13-Win10-11-ARM64.msi) | 浏览器运行，可修改 DOCX、附照片和管理发文台账，无同网协作 |
-| 免安装 | [完整离线编辑器](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.13/LetterAssistant-1.6.13-Offline.html)　[直接打开考核单](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.13/LetterAssistant-1.6.13-Assessment.html)　[直接打开整改日报](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.13/LetterAssistant-1.6.13-Daily.html) | 先保存到本机，再用兼容浏览器打开 |
+| Mac，Apple 芯片 | [Apple Silicon · arm64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.14/LetterAssistant-1.6.14-macOS-arm64-Setup.pkg) | M 系列，macOS 11 及以上 |
+| Mac，Intel 芯片 | [Intel · x86_64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.14/LetterAssistant-1.6.14-macOS-x86_64-Setup.pkg) | macOS 11 及以上 |
+| Windows 10 / 11 | [原生版 · x64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.14/LetterAssistant-1.6.14-Native-Windows-x64-Setup.exe)　[ARM64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.14/LetterAssistant-1.6.14-Native-Windows-arm64-Setup.exe)　[x86](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.14/LetterAssistant-1.6.14-Native-Windows-x86-Setup.exe) | 无需浏览器，可同网合写文字和表格。常见的 64 位 Intel 和 AMD 电脑选 x64 |
+| Windows 完整编辑器 | [Windows 10 / 11](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.14/LetterAssistant-1.6.14-Win10-11-Setup.exe)　[Windows 11 ARM64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.14/LetterAssistant-1.6.14-Win10-11-ARM64.msi) | 浏览器运行，可修改 DOCX、附照片和管理发文台账，无同网协作 |
+| 免安装 | [完整离线编辑器](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.14/LetterAssistant-1.6.14-Offline.html)　[直接打开考核单](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.14/LetterAssistant-1.6.14-Assessment.html)　[直接打开整改日报](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.14/LetterAssistant-1.6.14-Daily.html) | 先保存到本机，再用兼容浏览器打开 |
 
 模板填写和 Word 导出可离线完成，无需安装 Office、WPS、Python 或 Node.js。Mac 应用使用系统 WebKit。Windows 原生版无需浏览器，完整编辑器使用本机兼容的 Edge、Chrome 或 Firefox。
 
-安装前可对照 [SHA256SUMS.txt](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.13/SHA256SUMS.txt) 核对文件。Mac 应用使用临时签名，安装包尚未做 Developer ID 签名和公证。Windows 安装包尚未做 Authenticode 签名。请从本仓库的 [Releases](https://github.com/XXTX-TOP/letter-assistant/releases) 下载，遵循所在单位的安装要求。
+安装前可对照 [SHA256SUMS.txt](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.14/SHA256SUMS.txt) 核对文件。Mac 应用使用临时签名，安装包尚未做 Developer ID 签名和公证。Windows 安装包尚未做 Authenticode 签名。请从本仓库的 [Releases](https://github.com/XXTX-TOP/letter-assistant/releases) 下载，遵循所在单位的安装要求。
 
 首次安装 Mac 版请使用上表带 `Setup` 的安装包，可在安装时查看字体说明。应用内更新使用同架构的基础包。模板、预览和导出使用随附的可分发字体。要求严格还原原稿时请检查字体名称，并核对替代字体和换行。
 
-本版共 17 个文件，另提供 [Word 与 WPS 工具包](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.13/LetterAssistant-1.6.13-LayoutLab.zip)、[离线脚本工具包](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.13/LetterAssistant-1.6.13-Dot.zip)和[完整清单说明](ENGINEERING.md)。
+本版共 17 个文件，另提供 [Word 与 WPS 工具包](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.14/LetterAssistant-1.6.14-LayoutLab.zip)、[离线脚本工具包](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.14/LetterAssistant-1.6.14-Dot.zip)和[完整清单说明](ENGINEERING.md)。
 
 ## 在 Word 内直接填写
 
@@ -86,6 +86,7 @@ Mac 正式版在“帮助”菜单中提供“安装或更新 Word 文书助手�
 
 - 日常填写、预览和导出在本机完成。不同版本与浏览器的暂存区相互独立。换设备、清理浏览器数据或卸载前，请分别备份草稿、附件和成品。
 - Mac 从 1.6.9 起通过系统 HTTPS 获取公开更新，无需 GitHub CLI。若仍使用 1.6.8，首次应用内升级需要已登录的 `gh`，也可从[最新稳定版](https://github.com/XXTX-TOP/letter-assistant/releases/latest)手动下载对应芯片的安装包。升级后请重开应用核对版本。
+- 打开[帮助 → 诊断日志](GUIDE.md#诊断日志)查看本机记录，按模块和级别筛选。反馈前可导出脱敏报告，请先检查报告内容再决定是否分享。
 - 提交 [Issue](https://github.com/XXTX-TOP/letter-assistant/issues/new) 时请写明系统、芯片、软件版本、复现步骤和预期效果。公开示例请用虚构项目和数据，移除姓名、房号、签字、联系方式和现场照片。
 
 ## 开发与授权
