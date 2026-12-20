@@ -1,5 +1,9 @@
 // Paginate measured native text and table rows. Only rendered markup enters the view.
 const projectPreview=(()=>{
+ // Linux fontconfig can silently substitute different fonts for the same
+ // Latin name. Use each paragraph's selected face for ASCII in that build.
+ // Explicitly verified OFD faces still override the live preview below.
+ const latinPrefix=globalThis.document?.documentElement?.dataset?.layoutFonts==='bundled'?'':'"Times New Roman",';
  function header(m){
   const g=m.geo,{effective,code,branding}=m.header;
   const h=`top:${g.header/20}pt;left:${g.l/20}pt;right:${g.r/20}pt`;
@@ -59,7 +63,7 @@ const projectPreview=(()=>{
   if(b.gov){
    const face={'方正小标宋简体':'var(--face-fzSmall,"Letter Song")','黑体':'"黑体",SimHei,"Noto Sans CJK SC",sans-serif',
     '楷体_GB2312':'var(--face-kai,"Letter Fang")','仿宋_GB2312':'var(--face-fang,"Letter Fang")'}[b.font];
-   adjust+=';font-family:"Times New Roman",'+(face||'"Letter Fang"')+',"Letter Song",serif';
+   adjust+=';font-family:'+latinPrefix+(face||'"Letter Fang"')+',"Letter Song",serif';
    if(b.rule)adjust+=';border-bottom-color:#f00;padding-bottom:'+b.ruleGap/20+'pt';
    if(b.issue)adjust+=';display:flex;align-items:baseline;justify-content:space-between;padding-inline:'+b.issue.inset/20+'pt';
    if(b.fixedFamily)adjust+=';font-family:'+b.fixedFamily+';font-kerning:none;font-variant-ligatures:none';
@@ -70,7 +74,7 @@ const projectPreview=(()=>{
   let value=label?'<b>'+part(label[0])+'</b>'+part(s.slice(label[0].length),label[0].length):part(s);
   if(b.issue){
    const {number,label,signer}=b.issue;
-   const family=b.fixedSigner||'"Times New Roman",var(--face-kai,"Letter Fang"),serif';
+   const family=b.fixedSigner||latinPrefix+'var(--face-kai,"Letter Fang"),serif';
    value='<span data-number>'+part(number)+'</span><span>'+part(label,number.length)+
     '<span data-signer style="font-family:'+esc(family)+'">'+part(signer,number.length+label.length)+'</span></span>';
   }

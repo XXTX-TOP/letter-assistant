@@ -33,6 +33,9 @@ def inspect(file, count):
     sizes = [[float(p.get(k)) for k in ('width','height')] for p in pages]
     assert all(abs(w-595.28) < 1.5 and abs(h-841.89) < 1.5 for w,h in sizes), sizes
     fonts = read('pdffonts', file).splitlines()[2:]
+    # An amd64 host with Liberation and an arm64 host without it previously
+    # produced different line heights and page number positions.
+    assert not any(re.search(r'Liberation(Serif|Sans)', f) for f in fonts), 'host-dependent Latin font'
     assert fonts and all(re.search(r'\s+yes\s+(?:yes|no)\s+(?:yes|no)\s+\d+\s+\d+\s*$', f) for f in fonts), fonts
     assert not re.search(r'^\s*\d+\s+',read('pdfinfo','-url',file),re.MULTILINE)
     raw = read('pdftotext','-raw',file,'-').rstrip('\f').split('\f')

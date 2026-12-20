@@ -67,7 +67,15 @@ def compare(left, right):
     for section in sorted(set(left) | set(right)):
         a, b = left.get(section), right.get(section)
         if isinstance(a, dict) and isinstance(b, dict):
-            differences += [f"{section}/{key}" for key in sorted(set(a) | set(b)) if a.get(key) != b.get(key)]
+            for key in sorted(set(a) | set(b)):
+                if a.get(key) == b.get(key):
+                    continue
+                x, y = a.get(key), b.get(key)
+                if isinstance(x, dict) and isinstance(y, dict):
+                    differences += [f"{section}/{key}/{prop}" for prop in sorted(set(x) | set(y))
+                                    if x.get(prop) != y.get(prop)]
+                else:
+                    differences.append(f"{section}/{key}")
         elif a != b:
             differences.append(section)
     require(not differences, "Linux rendering or layout mismatch: " + ", ".join(differences[:20]))

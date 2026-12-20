@@ -15,6 +15,7 @@ def source(name, text):
 """)
     result = neutral_assets.source(name, text)
     if name == 'header.html':
+        result = result.replace('<html lang="zh-CN">', '<html lang="zh-CN" data-layout-fonts="bundled">')
         result = result.replace('connect-src letterfont:;', "connect-src 'none';")
         result = result.replace('<title>工作联系函助手</title>', '<title>工作联系函助手 · Linux 测试版</title>')
         result = result.replace('<span>打印 / PDF</span>', '<span>导出 PDF</span>')
@@ -54,6 +55,8 @@ def guide():
 
 
 def verify(html):
+    if html.count('data-layout-fonts="bundled"') != 1:
+        raise ValueError('Missing deterministic preview font policy')
     # FIELDS is filled per document when writing the footer, not at build time.
     if "connect-src 'none';" not in html[:768] or set(re.findall(r'%%[A-Z_]+%%', html))-{'%%FIELDS%%'}:
         raise ValueError('Invalid offline editor or unresolved asset')
