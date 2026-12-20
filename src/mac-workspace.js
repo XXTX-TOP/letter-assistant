@@ -36,7 +36,7 @@ const macWorkspace=(()=>{
    disabled:letterGuide.active?controls:controls.filter(id=>$(id).disabled)};
   if(inspecting)state.options=inspectorState(reading);
   const value=JSON.stringify(state);
-  if(previous!==value){host.postMessage(state);previous=value}
+  if(previous!==value){host.postMessage(state);if(globalThis.letterTrace&&globalThis.letterLog.enabled("性能"))globalThis.letterLog.add("BRIDGE",{bytes:new TextEncoder().encode(value).length});previous=value}
  }
  function update(){if(!frame)frame=requestAnimationFrame(publish)}
  const watcher=new MutationObserver(update);

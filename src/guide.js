@@ -116,6 +116,7 @@ const letterGuide=(()=>{
   if(dismissed)return;
   const list=missing.filter(k=>known.get(k)==='unconfirmed'&&
     !(k==='宋体'&&(nativeSong||originalFace))&&!(k==='仿宋_GB2312'&&personalFonts.hasOriginalFang()));
+  globalThis.letterLog?.add(list.length?'FALLBACK':'FONT',{count:list.length});
   const mark=list.join('、'),warn=!!mark&&read(fontKey)!==mark;
   remember(fontKey,mark);
   if(seen&&!warn)return;

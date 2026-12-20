@@ -6,13 +6,14 @@ let blocks=[],scale=0,flashTimeout,storeTimer,revision=0,pending=0;
 function createLivePreview(){
  let pending=null,generation=0;
  const seen=new WeakMap();
- function cancel(){
+ function cancel(){globalThis.letterTrace?.cancel();unschedule()}
+ function unschedule(){
   if(!pending)return;
   cancelAnimationFrame(pending.frame);clearTimeout(pending.timer);pending=null;
  }
  function flush(ticket=pending){
   if(!ticket||pending!==ticket)return;
-  cancel();
+  unschedule();
   if(!document.body.classList.contains('reading'))ticket.paint(ticket.target);
  }
  function request(paint,target){
@@ -23,7 +24,7 @@ function createLivePreview(){
   ticket.frame=requestAnimationFrame(()=>flush(ticket));
   ticket.timer=setTimeout(()=>flush(ticket),64);
  }
- function reset(){generation++;cancel()}
+ function reset(){generation++;cancel();globalThis.letterLog?.newDocument()}
  function bind(root,selector){
   // Some input methods commit the final characters on compositionend without
   // a final input event. Go through the ordinary edit path once, preserving
@@ -374,6 +375,7 @@ function resumePoint(plan,source,length=Infinity){
 function letterHeight(measure,known,prior,s){
  const paragraph=s.startsWith('<div data-offset='),key=paragraph?s.slice(s.indexOf('class=')):s;
  let h=known.get(key)??heights.get(key)??bodyPlan?.base.get(key)??prior?.recent?.get(key);
+ globalThis.letterTrace?.height(h!==undefined);
  if(h===undefined){measure.innerHTML=s;h=measure.getBoundingClientRect().height}
  if(prior&&paragraph&&key.length<=768&&!prior.base.has(key)){
   const recent=prior.recent||(prior.recent=new Map());
@@ -475,6 +477,7 @@ function editPlainLine(plan,point,source){
   }
   heights=known;
   if(follow){followInput('body',node);countPages()}
+  if(globalThis.letterTrace)globalThis.letterLog.add('PATCH',{page:i+1,paragraph:row+1,reused:plan.pp.length-1});
   return true;
  }
  return false;
@@ -543,9 +546,15 @@ function render(target,m){
  }
  const nextHeights=new Map();
  const size=s=>letterHeight(measure,nextHeights,prior,s);
- function next(){if(used){pp.push([]);used=0}}
+ let paragraph=0,attachmentPhase=false;
+ function next(reason='PAGE',height=0,reserve=0){
+  if(used){
+   globalThis.letterTrace?.page(attachmentPhase?'ATTACH':reason,pp.length,paragraph,room-used,height,reserve);
+   pp.push([]);used=0;
+  }
+ }
  function put(s,h=size(s)){
-  if(used+h>room)next();
+  if(used+h>room)next('PAGE',h);
   pp[pp.length-1].push(s);used+=h;
  }
  const letterPara=(text,offset,head,marks,at=0)=>'<div '+(offset>=0?'data-offset="'+offset+'" ':'')+'class="para'+(head?' head':'')+'">'+textMarks.html(text,offset>=0?m.marks?.body:marks,esc,offset>=0?offset:at)+'</div>';
@@ -573,23 +582,23 @@ function render(target,m){
    const whole=!positions||left<=1200;
    const chunk=positions?prefix(Math.min(left,1200)):wrap(s),h=size(chunk);
    if(whole&&h+used+reserve<=room){put(chunk,h);return}
-   if(isH||(whole&&h+reserve<=room&&h<=74)){next();put(chunk,h);return}
+   if(isH||(whole&&h+reserve<=room&&h<=74)){next(reserve&&!isH?'SIGN':'PAGE',h,reserve);put(chunk,h);return}
    if(!positions)split();
    const remaining=positions.count-index;
-   if(room-used<70){next();continue}
+   if(room-used<70){next('PAGE',h,reserve);continue}
    let a=0,b=Math.min(remaining,1200);
    while(a<b){const n=Math.ceil((a+b)/2);if(size(prefix(n))<=room-used)a=n;else b=n-1}
-   if(a===remaining&&reserve){if(h+reserve<=room&&h<180){next();continue}a=Math.max(0,a-32)}
+   if(a===remaining&&reserve){if(h+reserve<=room&&h<180){next('SIGN',h,reserve);continue}a=Math.max(0,a-32)}
    if(a>0&&a<remaining){
     let lo=0,hi=a,h0=size(prefix(a));
     while(lo<hi){const mid=(lo+hi)>>1;if(size(prefix(mid))>=h0)hi=mid;else lo=mid+1}
     if(remaining-a<19&&lo>1)a=lo-1;
     while(a>1&&/[，。！？）】、；：”》]/.test(s[positions.at(index+a)]))a--;
    }
-   if(!a&&used){next();continue}
+   if(!a&&used){next('SPLIT',h,reserve);continue}
    if(!a){put(chunk,h);return}
    put(prefix(a));const length=positions.at(index+a)-positions.at(index);
-   if(offset>=0)offset+=length;else start+=length;index+=a;first=false;next();
+   if(offset>=0)offset+=length;else start+=length;index+=a;first=false;next('SPLIT',h,reserve);
   }
  }
  if(!point)put(header);
@@ -635,11 +644,13 @@ function render(target,m){
   // Match the previous Array.from count, including astral characters.
   characters+=layout.characters(s);
   searchAt=offset+s.length;
+  paragraph=i+1;
   para(s,isHeading(s)?36:i===m.body.length-1&&!blocks.length&&endSize<room*.65?endSize:0,offset);
  }
  const count=characters+' 字';
  if($('count').textContent!==count)$('count').textContent=count;
  // A verified suffix already contains the pictures, captions and signature.
+ paragraph=0;attachmentPhase=true;
  if(reusedFrom===null)for(const [i,b] of blocks.entries()){
   const marks=m.rich?.blocks[i],html=previewBlock(b,g,marks);
   const h=size(html);if(h<=room)put(html,h);
@@ -648,6 +659,7 @@ function render(target,m){
    for(const [label,k] of [['问题：','problem'],['建议：','advice']])para(label+b[k],0,-1,textMarks.clip(marks?.[k],0,b[k].length,label.length))
   }else{put(previewBlock({...b,caption:''},g,marks));para(b.caption,0,-1,marks?.caption)}
  }
+ attachmentPhase=false;
  if(reusedFrom===null){
   if(endSize<room*.65)put(end,endSize);
   else{tail.forEach((s,i)=>para(s,i===tail.length-1?size(sig):0,-1,tailMarks[i]));put(sig)}
@@ -660,7 +672,13 @@ function render(target,m){
  if(measure.firstChild)measure.replaceChildren();
  heights=nextHeights;
  // A change in the total page count also invalidates every preceding footer.
+ const logStart=globalThis.letterTrace&&performance.now();
  updateSheets(pp,m,px,unchangedPages&&point?point.page:0,unchangedPages?prior.pp:null,reusedFrom??pp.length,move);
+ if(globalThis.letterTrace&&globalThis.letterLog.enabled('排版')){
+  const elapsed=performance.now()-logStart;
+  globalThis.letterLog.add('SHEETS',{pages:pp.length,reused:(unchangedPages&&point?point.page:0)+(reusedFrom==null?0:pp.length-reusedFrom)},elapsed);
+  globalThis.letterLog.sample('SHEETS',elapsed);
+ }
  bodyPlan=track?{format,header,source,lines:m.body,pp,points,characters,end,recent:prior?.recent,plainKey,
   closing:plainKey?one(draft.closing):'',blockLayout:plainKey?captureBlockLayout():null,
   noBlocks:!blocks.length,reusedFrom,base:point||reusedFrom?prior.base:nextHeights}:null;

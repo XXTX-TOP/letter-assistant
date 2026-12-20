@@ -186,16 +186,18 @@ projectUI=(()=>{
     $('state').textContent='正在保存带图草稿…';
     photoDrafts.save(d,draftShelf.title(d)).then(saved=>{
      if(largeJob!==job||stamp!==job.stamp||!saved)return;
-     unwritten=false;$('state').textContent='带图草稿已存本机 · '+kind;
+     globalThis.letterLog?.add("SAVE");unwritten=false;$('state').textContent='带图草稿已存本机 · '+kind;
     }).catch(e=>{
      if(largeJob!==job||stamp!==job.stamp)return;
+     globalThis.letterLog?.add('WRITE');
      $('state').textContent='未暂存，请保存草稿';say(e);
     }).finally(()=>{if(largeJob===job)largeJob=null});
     return false;
    }
    photoDrafts.saveText(kind,draftKey(kind,d.contract?.type),JSON.stringify(d));
-   unwritten=false;$('state').textContent='本机已暂存 · '+kind;return true;
+   globalThis.letterLog?.add('SAVE');unwritten=false;$('state').textContent='本机已暂存 · '+kind;return true;
   }catch(e){
+   globalThis.letterLog?.add(e.name==='DraftConflict'?'CONFLICT':'WRITE');
    if(e.name==='DraftConflict'){$('state').textContent='草稿冲突，请另存';say(e)}
    else $('state').textContent='未暂存，请保存草稿';
    return false;
@@ -345,6 +347,7 @@ projectUI=(()=>{
    if(warned){$('report').hidden=true;warned=false}
    return projectPreview.render(m,target);
   }catch(e){
+   if(globalThis.letterTrace)globalThis.letterTrace.failed();else globalThis.letterLog?.add('FAILED');
    warned=true;$('report').hidden=false;$('report').textContent=e.message+' 正在显示上次有效预览。';
   }
  }
@@ -705,6 +708,7 @@ async function beginPDF(withDimensions=false){
  return withDimensions?[pages.length,width,height]:pages.length;
 }
 function finishPDF(ok){
+ globalThis.letterLog?.add(ok?'PDF':'PDF_FAIL');
  printPhotos(false);
  if(pdfPosition){
   document.body.classList.remove('pdfCapture');document.documentElement.classList.remove('pdfCapture');

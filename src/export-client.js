@@ -13,6 +13,7 @@ const exportThread=(()=>{
   active.reject(new DOMException('已取消导出，当前编辑内容保留。','AbortError'));
  }
  function failed(){
+  globalThis.letterLog?.add("WORKER");
   const active=job;job=null;stop();
   if(active)direct(active.model).then(active.resolve,active.reject);
  }
@@ -78,12 +79,14 @@ const exportThread=(()=>{
  return {write,cancel,stop:()=>{if(!job)stop()},get running(){return !!thread}};
 })();
 const docx=async m=>{
- const selected=wordOutput.model(m);
+ const selected=wordOutput.model(m),start=globalThis.letterLog&&performance.now();
  try{
   const file=await exportThread.write(selected);
   wordOutput.record(selected,file);
+  globalThis.letterLog?.add('WORD',{bytes:file.size},performance.now()-start);
   return file;
  }catch(e){
+  if(e.name!=='AbortError')globalThis.letterLog?.add('WORD_FAIL');
   if(selected.subsetFonts&&e.name!=='AbortError')throw Error('精简嵌字未完成，请在“Word 大小”中选择完整嵌字后重试。');
   throw e;
  }
