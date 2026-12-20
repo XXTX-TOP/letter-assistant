@@ -1,5 +1,93 @@
 [
   {
+    "task": "SCOPE-1", "stage": 1, "owner": "coord", "priority": "P1", "module": "范围核定",
+    "goal": "核实第一阶段已验输入和剩余阻塞", "deps": ["INDEX-1", "PROOF-1"],
+    "files": ["docs/workplan.md"],
+    "acceptance": "分列真实宿主、模拟及未运行范围，锁定第二阶段输入",
+    "tests": ["tests/delivery/test_workplan.py"], "jobs": ["delivery"],
+    "next_step": "由独验复核，保留人工决策"
+  },
+  {
+    "task": "DOCX-1", "stage": 1, "owner": "dev01", "priority": "P0", "module": "公文标题",
+    "goal": "核国标四级标题和带括号序号与正文同排", "deps": [],
+    "files": ["src/government.js", "src/official-rules.js", "src/docx.js"],
+    "acceptance": "逐段核字体缩进与行距，括号和首字不拆行",
+    "tests": ["tests/layout/government.cjs", "tests/layout/government-ui.cjs"], "jobs": ["regression", "visual"],
+    "next_step": "附跨页反例和逐段 OOXML 差异，交排版独验"
+  },
+  {
+    "task": "PANE-1", "stage": 1, "owner": "dev01", "priority": "P1", "module": "Word 与 WPS",
+    "goal": "核对加载项导入遗漏页眉和只读部件的降级", "deps": [],
+    "files": ["office/word/collector.js", "office/wps/collector.js"],
+    "acceptance": "缺能力时显示未读取范围，原件和图片关系不变",
+    "tests": ["office/wps/test.cjs", "tests/layout/word-host.cjs"], "jobs": ["regression", "word-pane"],
+    "next_step": "取得隔离 Word 和 WPS 两份实窗回读后交审"
+  },
+  {
+    "task": "LINUX-1", "stage": 1, "owner": "dev02", "priority": "P0", "module": "Linux 安装",
+    "goal": "分架构核 Debian 包离线安装与重装留稿", "deps": [],
+    "files": ["packaging/linux/build.py", "packaging/linux/runtime.py"],
+    "acceptance": "两种架构重开同一草稿，卸载不删用户文件，记录运行库版本",
+    "tests": ["tests/linux/install.sh", "tests/linux/verify.py"], "jobs": ["linux-desktop (ubuntu-22.04, amd64, x86_64)", "linux-desktop (ubuntu-22.04-arm, arm64, aarch64)"],
+    "next_step": "附 Ubuntu 托管回执，UOS 与麒麟单列"
+  },
+  {
+    "task": "DESKTOP-1", "stage": 1, "owner": "dev02", "priority": "P1", "module": "Mac 与 Windows",
+    "goal": "检查升级中断和卸载对已存文稿的影响", "deps": [],
+    "files": ["packaging/Updates.swift", "packaging/windows.nsi", "windows-native/installer.nsi"],
+    "acceptance": "损坏清单拒绝更新，两架构 Mac 与 Windows 10/11 分列回退和保留目录证据",
+    "tests": ["tests/UpdateTest.swift", "tests/windows-packaging.py", "tests/windows-user-files.py"], "jobs": ["test"],
+    "next_step": "补同提交 Mac 双架构、Windows 安装和原生核验记录，缺项不交审"
+  },
+  {
+    "task": "PEER-1", "stage": 1, "owner": "dev03", "priority": "P0", "module": "协作回执",
+    "goal": "修断线后拒写重试误报成功", "deps": [],
+    "files": ["collab/session.go", "collab/history.go"],
+    "acceptance": "两端同字段冲突可选，失败不丢本地版本，重复确认不重复落库",
+    "tests": ["collab/session_test.go", "collab/history_test.go"], "jobs": ["peer (ubuntu-24.04)", "peer (macos-26)", "peer (macos-15-intel)", "peer (windows-2025)", "peer (windows-11-arm)"],
+    "next_step": "附拒写和乱序时两端版本号，真实网络另验"
+  },
+  {
+    "task": "MEDIA-1", "stage": 1, "owner": "dev03", "priority": "P1", "module": "四图传输",
+    "goal": "核分块中断后图片、图注和点位对应", "deps": [],
+    "files": ["collab/media.go", "src/peer-media.js"],
+    "acceptance": "错序、缺块、重传和摘要不符均不得误报完成，拒绝不支持的端",
+    "tests": ["collab/media_test.go", "tests/peer-ui.cjs"], "jobs": ["peer (ubuntu-24.04)", "peer (macos-26)", "peer (macos-15-intel)", "peer (windows-2025)", "peer (windows-11-arm)"],
+    "next_step": "保留合成摘要表及未收确认记录"
+  },
+  {
+    "task": "PROOF-1", "stage": 1, "owner": "dev04", "priority": "P0", "module": "排版独验",
+    "goal": "独立重开标题、页码及字库反例", "deps": ["DOCX-1", "FONT-1"],
+    "files": ["tests/layout/proof-ui.cjs", "tests/layout/compare.cjs"],
+    "acceptance": "分别核字形、嵌入和逐页 PDF，缺字和错配必须拦截",
+    "tests": ["tests/layout/proof-ui.cjs", "tests/visual.py"], "jobs": ["regression", "visual"],
+    "next_step": "核真实 Word 与 WPS 页差，报告不确定项"
+  },
+  {
+    "task": "REG-1", "stage": 1, "owner": "dev04", "priority": "P0", "module": "同户独验",
+    "goal": "独立复算错项目、错单元、正负楼层和待核房号", "deps": [],
+    "files": ["tests/independent/registration.cjs", "tests/integration/registration-boundaries.cjs"],
+    "acceptance": "未确认身份不可跨户入库，重复导入不新增，按条和按户分开计数",
+    "tests": ["tests/independent/registration.cjs", "tests/integration/registration-boundaries.cjs"], "jobs": ["regression"],
+    "next_step": "保留误入库最小合成记录，交日报负责人"
+  },
+  {
+    "task": "DAILY-1", "stage": 1, "owner": "dev05", "priority": "P0", "module": "日报户数",
+    "goal": "合并同户别名并保留各条加急问题", "deps": ["REG-1"],
+    "files": ["src/daily-ledger.js", "src/daily.js"],
+    "acceptance": "两户仅一户闭户时为 50%，同一户重复写法不改分母，不跨单元归并",
+    "tests": ["tests/daily-room-identity.cjs", "tests/daily-ledger.cjs"], "jobs": ["regression"],
+    "next_step": "复核台账明细及日报导出户数和条数"
+  },
+  {
+    "task": "VAULT-1", "stage": 1, "owner": "dev05", "priority": "P1", "module": "目录撤权",
+    "goal": "核 iCloud 权限失效和未下载文件的本地保护", "deps": [],
+    "files": ["src/mac-vault.js", "packaging/NativeVault.swift"],
+    "acceptance": "撤权后旧会话不能再写，未下载不作删除，保留本机可编辑稿",
+    "tests": ["tests/vault-ui.cjs", "tests/VaultStoreTest.swift"], "jobs": ["regression"],
+    "next_step": "交本地合成回执，真实双机另验"
+  },
+  {
     "task": "SAVE-1", "stage": 1, "owner": "dev06", "priority": "P0", "module": "大正文保存",
     "goal": "阻止四图长稿的旧保存回执清掉新编辑", "deps": [],
     "files": ["src/save-client.js", "src/finish-writes.js"],
@@ -8,11 +96,211 @@
     "next_step": "按提交附双架构 draft-receipts 回执，交独验核对强制退出恢复"
   },
   {
+    "task": "FOCUS-1", "stage": 1, "owner": "dev06", "priority": "P1", "module": "展开编辑",
+    "goal": "核小窗口选择、撤销和未提交中文候选", "deps": [],
+    "files": ["packaging/MacWorkspace.swift", "src/mac-workspace.js"],
+    "acceptance": "纯切换不触发保存，焦点保留且原稿仍可撤销，记录 1× 和 2×",
+    "tests": ["tests/workspace.cjs", "tests/marks-ui.cjs"], "jobs": ["regression"],
+    "next_step": "补隔离 AppKit 拼音候选及键盘回焦结果"
+  },
+  {
+    "task": "FONT-1", "stage": 1, "owner": "dev07", "priority": "P0", "module": "网页精确导出",
+    "goal": "区分未确认、缺字、不可嵌入和实际使用的预览字体", "deps": [],
+    "files": ["src/font-availability.js", "src/font-docx-proof.js"],
+    "acceptance": "任一角色证据不足即拦精确导出，备用导出要明示，核 DOCX 声明和嵌入",
+    "tests": ["tests/font-evidence.cjs", "tests/fonts-ui.cjs"], "jobs": ["regression"],
+    "next_step": "附 Safari 隔离复核结果，不上传用户字体"
+  },
+  {
+    "task": "OFD-1", "stage": 1, "owner": "dev07", "priority": "P1", "module": "离线 OFD",
+    "goal": "检查图片引用及分页资源能否独立读取", "deps": [],
+    "files": ["src/ofd.js", "src/ofd-layout.js"],
+    "acceptance": "双架构独立读取所有页面，核四图、字体和页码，断网无外链",
+    "tests": ["tests/linux/ofd-check.py", "tests/linux/ReadOFD.java"], "jobs": ["linux-desktop (ubuntu-22.04, amd64, x86_64)", "linux-desktop (ubuntu-22.04-arm, arm64, aarch64)"],
+    "next_step": "交独立阅读器逐页记录，另核版式差异"
+  },
+  {
+    "task": "PHOTO-1", "stage": 1, "owner": "dev08", "priority": "P0", "module": "迁移边界",
+    "goal": "建立四图错序、旧右图和旧标识缺失反例", "deps": [],
+    "files": ["tests/photo-drafts.cjs", "tests/layout/notice-brand.cjs"],
+    "acceptance": "错序、缺图和无法还原的旧标识分别报告，不能静默清空",
+    "tests": ["tests/photo-drafts.cjs", "tests/layout/notice-brand.cjs"], "jobs": ["regression"],
+    "next_step": "交原始摘要、图注、预期及实际件"
+  },
+  {
+    "task": "LIMIT-1", "stage": 1, "owner": "dev08", "priority": "P1", "module": "模板边界",
+    "goal": "核对空模板、超长签字与前导零", "deps": [],
+    "files": ["tests/template-ui.cjs", "tests/assessment.cjs"],
+    "acceptance": "空模板阻断，工号前导零保留，两联签字不拆页",
+    "tests": ["tests/template-ui.cjs", "tests/assessment.cjs"], "jobs": ["regression"],
+    "next_step": "交最小输入及复开结果"
+  },
+  {
+    "task": "LICENSE-1", "stage": 1, "owner": "dev10", "priority": "P0", "module": "素材来源",
+    "goal": "分渠道核字体、图标及旧标识授权", "deps": [],
+    "files": ["distribution_fonts.py", "fonts/Font-notice.txt"],
+    "acceptance": "逐件对上来源、许可和成品字节，缺许可列阻断，不改许可",
+    "tests": ["tests/release-assets.py", "tests/layout/subset-verify.py"], "jobs": ["regression"],
+    "next_step": "交分渠道缺口，不代替审批"
+  },
+  {
+    "task": "PRIVACY-1", "stage": 1, "owner": "dev10", "priority": "P1", "module": "本地隐私",
+    "goal": "核离线草稿的删除、恢复和导出范围", "deps": [],
+    "files": ["tests/filing-ui.cjs", "tests/vault-ui.cjs"],
+    "acceptance": "合成稿删除可复核，诊断输出无正文，撤权后无新增写入",
+    "tests": ["tests/filing-ui.cjs", "tests/vault-ui.cjs"], "jobs": ["regression"],
+    "next_step": "交本地和网络边界证据，不读取真实草稿"
+  },
+  {
+    "task": "RACE-1", "stage": 1, "owner": "dev11", "priority": "P0", "module": "存储契约",
+    "goal": "检查旧回执、撤权和错户写入的边界", "deps": [],
+    "files": ["tests/draft-receipts.cjs", "tests/independent/archive-identity.cjs"],
+    "acceptance": "构造过期代际、错账号、错单元，均不得写入或清除新编辑",
+    "tests": ["tests/draft-receipts.cjs", "tests/independent/archive-identity.cjs"], "jobs": ["draft-receipts (macos-15-intel, x86_64)", "draft-receipts (macos-26, arm64)"],
+    "next_step": "取得匹配双架构运行及实际步骤后交审"
+  },
+  {
+    "task": "SAFE-1", "stage": 1, "owner": "dev11", "priority": "P0", "module": "接口安全",
+    "goal": "检查未授权会话和过期邀请的拒绝路径", "deps": [],
+    "files": ["collab/secure_test.go", "collab/bridge_test.go"],
+    "acceptance": "未确认前不传稿，退出后失效，断线重发不暴露标题",
+    "tests": ["collab/secure_test.go", "collab/bridge_test.go"], "jobs": ["peer (ubuntu-24.04)", "peer (macos-26)", "peer (macos-15-intel)", "peer (windows-2025)", "peer (windows-11-arm)"],
+    "next_step": "交接口负例及最小元数据清单"
+  },
+  {
+    "task": "ASSET-1", "stage": 1, "owner": "release", "priority": "P0", "module": "候选清单",
+    "goal": "核清单与旧正式版资产隔离", "deps": ["LICENSE-1"],
+    "files": ["packaging/release_assets.py"],
+    "acceptance": "拒绝漏项、额外文件和摘要不符，保留旧件，不触发上传",
+    "tests": ["tests/release-assets.py"], "jobs": ["regression"],
+    "next_step": "交秘书核号，不建标签"
+  },
+  {
+    "task": "INDEX-1", "stage": 1, "owner": "sec", "priority": "P1", "module": "交接核号",
+    "goal": "按任务号、提交和运行号核对清单", "deps": ["ASSET-1"],
+    "files": ["tests/delivery/test_controls.py"],
+    "acceptance": "相同编号不同摘要拒收，同一回执重试不重复登记",
+    "tests": ["tests/delivery/test_controls.py"], "jobs": ["delivery"],
+    "next_step": "交统筹核验缺口"
+  },
+  {
+    "task": "SCOPE-2", "stage": 2, "owner": "coord", "priority": "P0", "module": "验收汇总",
+    "goal": "汇总隔离候选、已核范围和阻断项", "deps": ["INDEX-2", "SCOPE-1"],
+    "files": ["docs/workplan.md"],
+    "acceptance": "所有引用可对回同源记录，缺口列明后续，不自动合并或发布",
+    "tests": ["tests/delivery/test_workplan.py"], "jobs": ["delivery"],
+    "next_step": "提交决策人，等待具体版本批准"
+  },
+  {
+    "task": "FLOW-2", "stage": 2, "owner": "dev01", "priority": "P0", "module": "逐行同排",
+    "goal": "排查最后两页行数和页码漂移", "deps": ["DOCX-1", "FONT-1"],
+    "files": ["src/layout.js", "src/project-docx.js"],
+    "acceptance": "同输入同字库下预览、Word 和 WPS 页码域及落款逐页一致",
+    "tests": ["tests/layout/letter-flow.cjs", "tests/visual.py"], "jobs": ["regression", "visual"],
+    "next_step": "交页面测量，缺真实宿主先阻塞"
+  },
+  {
+    "task": "DISTRO-2", "stage": 2, "owner": "dev02", "priority": "P1", "module": "国产系统矩阵",
+    "goal": "按 UOS、麒麟及 amd64、arm64 核离线依赖", "deps": ["LINUX-1"],
+    "files": ["packaging/linux/main.cjs", "tests/linux/install.sh"],
+    "acceptance": "四格分别列发行版、架构、安装、导出、卸载实证，Ubuntu 不抵实机",
+    "tests": ["tests/linux/installed.cjs", "tests/linux/verify.py"], "jobs": ["linux-desktop (ubuntu-22.04, amd64, x86_64)", "linux-desktop (ubuntu-22.04-arm, arm64, aarch64)"],
+    "next_step": "无获准隔离系统时登记缺口，保留合成依赖清单"
+  },
+  {
+    "task": "PAIR-2", "stage": 2, "owner": "dev03", "priority": "P1", "module": "双机重连",
+    "goal": "核同网邀请退出和跨网不可达的提示", "deps": ["PEER-1", "MEDIA-1", "SAFE-1"],
+    "files": ["collab/discovery.go", "src/peer.js"],
+    "acceptance": "同网双机与移动网络分别记录，未连接可离线另存，不把回环当跨网",
+    "tests": ["collab/session_test.go", "tests/peer-ui.cjs"], "jobs": ["peer (ubuntu-24.04)", "peer (macos-26)", "peer (macos-15-intel)", "peer (windows-2025)", "peer (windows-11-arm)"],
+    "next_step": "仅用已授权设备，缺设备时阻塞，不部署中继"
+  },
+  {
     "task": "CHECK-2", "stage": 2, "owner": "dev04", "priority": "P0", "module": "换稿复验",
     "goal": "独立复验关闭时的四图恢复和失败降级", "deps": ["SAVE-1"],
     "files": ["tests/draft-handoff.cjs"],
     "acceptance": "强停前后对照原稿与目标稿，断写失败不误报成功，不串稿",
     "tests": ["tests/draft-handoff.cjs"], "jobs": ["word-pane", "regression"],
     "next_step": "核对同提交两架构的逐稿回读记录，缺任一项保留待验"
+  },
+  {
+    "task": "SYNC-2", "stage": 2, "owner": "dev05", "priority": "P1", "module": "换机草稿",
+    "goal": "核两机离线改同稿后恢复模板和选定附件", "deps": ["VAULT-1", "SAVE-1"],
+    "files": ["packaging/VaultStore.swift", "src/mac-vault.js"],
+    "acceptance": "同账号授权隔离双机保留冲突两份，四图图注逐一复开，退出账号后停止同步",
+    "tests": ["tests/VaultStoreTest.swift", "tests/vault-ui.cjs"], "jobs": ["regression"],
+    "next_step": "无隔离账号时标阻塞，不改用户设置"
+  },
+  {
+    "task": "LONG-2", "stage": 2, "owner": "dev06", "priority": "P1", "module": "长稿预览",
+    "goal": "对比四图长稿输入到预览耗时与导出一致性", "deps": ["SAVE-1", "FOCUS-1"],
+    "files": ["src/mac-workspace.css", "tests/perf.cjs"],
+    "acceptance": "同机型同字库按现有阈值比较，导出图注和分页不变",
+    "tests": ["tests/perf.cjs", "tests/compare.py"], "jobs": ["regression"],
+    "next_step": "交原始测量和变慢样例，禁用本机长测"
+  },
+  {
+    "task": "PDF-2", "stage": 2, "owner": "dev07", "priority": "P0", "module": "PDF 对照",
+    "goal": "排查 PDF 标题汉字变部首和缺字降级", "deps": ["FONT-1", "DOCX-1"],
+    "files": ["src/preview.js", "src/layout-snapshot.js"],
+    "acceptance": "文字提取与原始码点一致，按页对齐照片和图注，重复渲染稳定",
+    "tests": ["tests/visual.py", "tests/layout/analyze.py"], "jobs": ["regression", "visual"],
+    "next_step": "交提取和视觉两份结果，图片相似不能替代文字核验"
+  },
+  {
+    "task": "EXPORT-2", "stage": 2, "owner": "dev08", "priority": "P1", "module": "格式对照",
+    "goal": "整理 DOCX、OFD、PDF 同一四图样稿的差异", "deps": ["PHOTO-1", "FLOW-2", "OFD-1", "PDF-2"],
+    "files": ["tests/layout/letter-flow.cjs", "tests/layout/product-check.py"],
+    "acceptance": "核各格式页数、图注和签字页，分别标注阅读器和环境",
+    "tests": ["tests/layout/letter-flow.cjs", "tests/visual.py"], "jobs": ["regression", "visual"],
+    "next_step": "交独立复开差异，不以一种格式推定另一种"
+  },
+  {
+    "task": "DEMO-2", "stage": 2, "owner": "dev09", "priority": "P2", "module": "演示验证储备",
+    "goal": "仅留存内部合成演示功能核对表", "deps": ["PHOTO-1"],
+    "files": ["tests/notice-ui.cjs"],
+    "acceptance": "可核对模板、四图、预览、导出和重开，不发送、不投放",
+    "tests": ["tests/notice-ui.cjs"], "jobs": ["regression"],
+    "next_step": "保持暂停，不对外提供"
+  },
+  {
+    "task": "NOTICE-2", "stage": 2, "owner": "dev10", "priority": "P0", "module": "分发复核",
+    "goal": "核安装清单与素材声明一致性", "deps": ["LICENSE-1", "DESKTOP-1"],
+    "files": ["tests/release-assets.py"],
+    "acceptance": "安装件内许可、标识和字体均可追溯，未核项保持阻塞",
+    "tests": ["tests/release-assets.py"], "jobs": ["regression"],
+    "next_step": "仅交候选核验记录，不批准发布"
+  },
+  {
+    "task": "GATE-2", "stage": 2, "owner": "dev11", "priority": "P0", "module": "集成依赖",
+    "goal": "比对回退、导出和日报改动是否来自同一输入", "deps": ["RACE-1", "DAILY-1", "CHECK-2", "EXPORT-2"],
+    "files": ["tests/integration/registration-boundaries.cjs", "tests/layout/evidence-check.py"],
+    "acceptance": "拒绝跨提交借用结果、跳过作业和缺少输入摘要",
+    "tests": ["tests/layout/evidence-check.py", "tests/integration/registration-boundaries.cjs"], "jobs": ["delivery", "regression"],
+    "next_step": "交同提交证据索引及回退点"
+  },
+  {
+    "task": "HOLD-2", "stage": 2, "owner": "ops", "priority": "P2", "module": "暂停储备",
+    "goal": "保留内部交接记录字段核对项", "deps": [],
+    "files": ["docs/delivery.md"],
+    "acceptance": "仅核任务编号、角色与回执口径，无商务活动",
+    "tests": ["tests/delivery/test_controls.py"], "jobs": ["delivery"],
+    "next_step": "保持暂停"
+  },
+  {
+    "task": "ASSET-2", "stage": 2, "owner": "release", "priority": "P0", "module": "候选复建",
+    "goal": "仅在隔离目录核候选清单和回退输入", "deps": ["ASSET-1", "NOTICE-2", "GATE-2"],
+    "files": ["packaging/release_assets.py"],
+    "acceptance": "同源复建，签名、权限、逐件摘要和安装回退记录齐全",
+    "tests": ["tests/release-assets.py", "tests/UpdateTest.swift"], "jobs": ["regression"],
+    "next_step": "交秘书汇总，不运行发布入口"
+  },
+  {
+    "task": "INDEX-2", "stage": 2, "owner": "sec", "priority": "P0", "module": "回执复查",
+    "goal": "对应同件独验和候选复建记录", "deps": ["ASSET-2"],
+    "files": ["tests/delivery/test_workplan.py"],
+    "acceptance": "托管失败、平台缺失、跳过和不同提交分开登记",
+    "tests": ["tests/delivery/test_workplan.py"], "jobs": ["delivery"],
+    "next_step": "只交统筹，不放行"
   }
 ]
