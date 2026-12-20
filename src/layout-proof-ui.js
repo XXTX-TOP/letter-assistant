@@ -454,7 +454,7 @@ const proofCenter=(()=>{
     if(!m)throw Error($('report').textContent||'请先检查左侧填写内容。');
    }else{
     m=letterTools.prepare(getDraft()).m;
-    cancelAnimationFrame(renderTimer);render('',m);
+    previewSync.cancel();render('',m);
     const problems=reviewLayout(m);
     if(problems.length)throw Error(problems[0]);
    }

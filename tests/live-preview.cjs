@@ -1,0 +1,60 @@
+// One deterministic browser-event trace. Real DOM and input-to-preview timing are separate hosted checks.
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
+const read=name=>fs.readFileSync(path.join(__dirname,'../src',name+'.js'),'utf-8');
+const editor=read('editor'),preview=read('preview');
+function between(text,a,b){
+ const lo=text.indexOf(a),hi=text.indexOf(b,lo);
+ assert.ok(lo>=0&&hi>lo);return text.slice(lo,hi);
+}
+let now=0,id=0;
+const frames=new Map(),delays=new Map(),values=[],fields={};
+const clear=id=>{delays.delete(id);frames.delete(id)};
+const frame=()=>{for(const [k,fn] of [...frames]){clear(k);fn()}};
+function el(key){
+ const callbacks={};
+ return {id:key,name:'',value:'',isConnected:true,closest:()=>null,matches:()=>key==='body',
+  addEventListener(type,f){(callbacks[type]??=[]).push(f)},
+  send(type,target){for(const action of callbacks[type]||[])action({type,target})},
+  dispatchEvent(ev){fields.entry.send(ev.type,this)}};
+}
+const $=key=>fields[key]??=el(key);
+const clock=ms=>{
+ now+=ms;
+ for(const [k,{at,fn}] of [...delays])if(at<=now&&delays.has(k)){clear(k);fn()}
+};
+const sandbox={$,window:el('window'),document:{...el('document'),hidden:false,body:{classList:{contains:()=>false}}},
+ Event,letterCenter:el('letterCenter'),revision:0,storeTimer:null,renderTimer:null,projectUI:{active:false},
+ requestAnimationFrame:fn=>{frames.set(++id,fn);return id},cancelAnimationFrame:clear,
+ setTimeout:(fn,ms)=>{delays.set(++id,{fn,at:now+ms});return id},clearTimeout:clear,
+ render:()=>values.push($('body').value),remember:()=>{throw Error('unexpected save tick')}};
+const queue=preview.includes('function createLivePreview(')?between(preview,'function createLivePreview(','function notify('):'';
+vm.runInNewContext(queue+'\n'+between(editor,'function changed(e)',"for(const ev of ['click','keyup'])"),sandbox);
+const area=$('body'),send=t=>$('entry').send(t,area),input=v=>{area.value=v;send('input')};
+input('甲');frame();
+send('compositionstart');input('jia');frame();
+area.value='甲方';send('compositionend');clock(1);frame();
+const composition=values.at(-1);
+input('比较一');clock(30);input('比较二');clock(30);input('比较三');clock(30);
+const timer=values.at(-1);
+console.log(JSON.stringify({composition,timer}));
+assert.equal(composition,'甲方','final Chinese value without another input event');
+assert.equal(timer,'比较三','a stalled frame must not leave a stale preview during continuous typing');
+frame();
+const count=values.length;
+input('一');input('一二');input('一二三');frame();
+assert.deepEqual(values.slice(count),['一二三'],'show the newest change once in a frame');
+send('compositionstart');area.value='完整';send('compositionend');send('input');
+const rev=sandbox.revision;clock(1);frame();send('change');frame();
+assert.equal(sandbox.revision,rev,'final input and compositionend must not double-save');
+assert.equal(values.at(-1),'完整');
+area.value='粘贴修正';send('change');frame();assert.equal(values.at(-1),'粘贴修正');
+input('旧稿');
+const stale=[...frames.values()];
+vm.runInNewContext('previewSync.reset()',sandbox);
+area.value='新稿';input('新稿');
+stale.forEach(f=>f());
+assert.equal(values.at(-1),'粘贴修正','ignore a cancelled callback even if delivered late');
+frame();clock(90);assert.equal(values.at(-1),'新稿');
+assert.deepEqual([...frames],[]);
+assert.equal(delays.size,1,'only the ordinary draft timer should be left');
+console.log('PASS latest value, Chinese commit, stalled frames, coalesced writes, document replacement');

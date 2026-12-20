@@ -120,10 +120,13 @@ function changed(e){
  if((target==='date'||target==='sync')&&$('sync').checked)$('signDate').value=$('date').value;
  $('flash').hidden=true;
  revision++;
- cancelAnimationFrame(renderTimer);renderTimer=requestAnimationFrame(()=>render(target));
+ previewSync.request(render,target);
  $('state').textContent='正在暂存…';clearTimeout(storeTimer);storeTimer=setTimeout(remember,350);
 }
 $('entry').addEventListener('input',changed);$('mode').onchange=changed;
+previewSync.bind($('entry'),'textarea,input[type="text"],input:not([type])');
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)previewSync.flush()});
+window.addEventListener('pageshow',()=>previewSync.flush());
 for(const ev of ['click','keyup'])$('body').addEventListener(ev,()=>followInput('body'));
 $('follow').onchange=()=>followInput('body');
 window.addEventListener('pagehide',()=>{if(revision)remember()});
@@ -162,7 +165,7 @@ function restore(d){
  $('sync').checked=d.sync!==false;$('embed').checked=d.embed!==false;
  for(const el of document.querySelectorAll('[name=level]'))el.checked=el.value===(d.level||'普通');
  blocks=d.blocks||[];$('attachdetails').open=!!(blocks.length||d.attachment);$('more').open=!$('sync').checked;
- cancelAnimationFrame(renderTimer);showBlocks();render();$('desk').scrollTop=0;document.querySelector('.editor').scrollTop=0;
+ previewSync.reset();showBlocks();render();$('desk').scrollTop=0;document.querySelector('.editor').scrollTop=0;
 }
 function validDraft(s){
  const d=typeof s==='string'?JSON.parse(s):s;
@@ -303,7 +306,7 @@ $('export').onclick=async()=>{
   const snapshot=revision;
   await songReady;if(!await fontProof.prepare(m,method))return;
   if(snapshot!==revision)return notify('内容已变动，请重新导出。');
-  cancelAnimationFrame(renderTimer);render('',m);
+  previewSync.cancel();render('',m);
   const issues=reviewLayout(m);
   if(issues.length)return notify(issues[0]+'，请检查排版后再导出。');
   if(!documentCheck.inspect(getDraft(),m,true))return;

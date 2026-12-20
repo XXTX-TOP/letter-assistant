@@ -28,7 +28,7 @@ function fixture(){
  const c={original,kind:original,items:new Map([[original,{}]]),blocks:photo,ids:['body'],defaults,$,
   projectUI:{active:false,stamp:1},projectDocs:{format:'form'},pending:0,revision:1,savedRevision:1,
   fontProof:{forgetFallback:()=>log.push('reset-font-choice')},
-  saveTimer:null,storeTimer:null,renderTimer:null,letterWrite:null,letterCenter:{},draftShelf:{title:()=>''},
+  saveTimer:null,storeTimer:null,previewSync:{request:noop,reset:noop,bind:noop},letterWrite:null,letterCenter:{},draftShelf:{title:()=>''},
   window:{letterPeers:{guard:()=>!!c.locked,changed:noop}},document:{body:{classList:{contains:()=>false}},
    querySelectorAll:()=>[],querySelector:()=>({})},workspace:{leave:noop,resetPaste:noop},filing:{reset:noop},
   setTimeout(f,ms){assert.equal(ms,350);c.timer=f;return f},clearTimeout(f){if(f===c.timer)c.timer=null},

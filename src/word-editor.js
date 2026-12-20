@@ -334,7 +334,7 @@ const wordSession=(()=>{
   $('toForm').hidden=!!(model.contractType||model.unsupported||model.box.sections>1||!model.sheetKind&&!model.recognized&&!model.meeting&&((model.tables.length&&model.publicKind!==dailyReport.kind)||model.media.length));
   $('ownStyle').disabled=!wordReview.compatible(model.sample?.style);
   $('reference').value=$('ownStyle').disabled?'letter':'own';
-  workspace.leave();$('wordPanel').hidden=false;document.body.classList.add('reading');
+  previewSync.reset();workspace.leave();$('wordPanel').hidden=false;document.body.classList.add('reading');
   wordView.preview(model,()=>{if(active===model)refreshReview()});photos.start(model);facts(model);fields();updateDirty();refreshReview();editor.scrollTop=0;
   fontReview.start();
   if((model.meeting||model.publicKind||model.contractType||model.sheetKind)&&$('diagnostics').childElementCount)$('inspection').open=true;
