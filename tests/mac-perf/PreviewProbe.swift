@@ -8,6 +8,7 @@ import WebKit
     private var browser: WKWebView!
     private var window: NSWindow?
     private var messages = 0
+    private var messageBytes = 0
     private let hosted = ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted"
         && ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true"
     private var elapsed: Double { (ProcessInfo.processInfo.systemUptime-start)*1000 }
@@ -46,6 +47,10 @@ import WebKit
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         messages += 1
+        // Count only. Do not log or retain any message payload.
+        if let data = try? JSONSerialization.data(withJSONObject: message.body, options: [.fragmentsAllowed]) {
+            messageBytes += data.count
+        }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -59,9 +64,14 @@ import WebKit
                     var usage = rusage()
                     if getrusage(RUSAGE_SELF, &usage) == 0 {
                         data["probeHostMaxRssBytes"] = usage.ru_maxrss
+                        data["hostCpuUserMs"] = Double(usage.ru_utime.tv_sec)*1000 + Double(usage.ru_utime.tv_usec)/1000
+                        data["hostCpuSystemMs"] = Double(usage.ru_stime.tv_sec)*1000 + Double(usage.ru_stime.tv_usec)/1000
+                        data["hostVoluntarySwitches"] = usage.ru_nvcsw
+                        data["hostInvoluntarySwitches"] = usage.ru_nivcsw
                     }
                     data["webViewLoadMs"] = loaded
                     data["bridgeMessages"] = self.messages
+                    data["desktopBridgeJsonBytes"] = self.messageBytes
                     data["probeWallMs"] = self.elapsed
                     data["hosted"] = self.hosted
                     data["webProcessRssBytes"] = NSNull()

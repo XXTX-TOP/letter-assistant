@@ -509,7 +509,9 @@ function render(target,m){
  if(measuredWidth!==g.width){resetMetrics();measuredWidth=g.width}
  const header=head(m);
  // resumePoint matched a raw prefix of an already clean source.
- const shortPlain=plainKey&&m.body.length>0&&m.body.length<128&&m.body[m.body.length-1].length<=768;
+ // A short letter can still contain a multi-page paragraph. Keep those
+ // documents off the small-edit path regardless of their final line.
+ const shortPlain=plainKey&&m.body.length>0&&m.body.length<128&&m.body.every(line=>line.length<=768);
  const track=(m.body.length>=128||shortPlain)&&suffix===clean(suffix);
  const format=track?JSON.stringify([g,m.footerMode,m.marks,m.typography]):'';
  const prior=track&&target==='body'&&bodyPlan?.format===format&&bodyPlan.header===header?bodyPlan:null;

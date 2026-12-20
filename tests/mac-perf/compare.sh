@@ -14,6 +14,10 @@ for variant in base new; do
   cp "$src"/dist/macos/LetterAssistant.html "$dir/$variant/"
   cp fonts/{LetterFang,Song}.ttf "$dir/$variant/"
 done
+if grep -Fq 'window.letterDiagnostics=' "$dir/new/LetterAssistant.html"; then
+  echo 'Unexpected diagnostics in release build'
+  exit 1
+fi
 sysctl -n machdep.cpu.brand_string | tee "$out/processor.txt"
 sw_vers -productVersion | tee "$out/system.txt"
 for round in 1 2 3; do
@@ -24,6 +28,10 @@ for round in 1 2 3; do
   done
 done
 python3 tests/mac-perf/report.py "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+python3 build.py --macos --diagnostics
+cp fonts/{LetterFang,Song}.ttf dist/diagnostic-macos/
+grep -Fq 'window.letterDiagnostics=' dist/diagnostic-macos/LetterAssistant.html
+"$dir/probe" "$PWD/dist/diagnostic-macos/LetterAssistant.html" "$PWD/tests/mac-perf/probe.js" "$out/diagnostic.json"
 # Collect only an availability/sampling summary on the hosted Mac. Never upload
 # trace files, command arguments, paths, machine names or process dumps.
 if xcrun xctrace record --no-prompt --template 'Time Profiler' --time-limit 18s \
