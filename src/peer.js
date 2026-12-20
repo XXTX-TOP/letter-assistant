@@ -332,6 +332,7 @@ window.letterPeers=(()=>{
    let saved=false;
    try{
     const d=peer.match(documentNow(),template);
+    media.verify(d);
     saved=photoDrafts.large(d)?await photoDrafts.save(d,draftShelf.title(d),true):
      draftShelf.keep(d,restore?'恢复修改前':'采用对方前');
    }catch{}
@@ -399,7 +400,7 @@ window.letterPeers=(()=>{
   try{
    const d=media.unpack(e.draft);
    if(joined){
-    peer.match(d,template);peer.match(documentNow(),template);applyEdit(d);
+    peer.match(d,template);media.verify(peer.match(documentNow(),template));applyEdit(d);
    }else{
     if(!accept(d))return stop(true);
     template=peer.heading(d);joined=true;
