@@ -39,7 +39,12 @@
   return clean;
  };
  const clock=()=>performance.now(), now=()=>Date.now();
- const uid=()=>Array.from(crypto.getRandomValues(new Uint32Array(2)),n=>n.toString(16).padStart(8,'0')).join('');
+ function uid(){
+  const words=new Uint32Array(2);
+  if(globalThis.crypto?.getRandomValues)crypto.getRandomValues(words);
+  else for(let i=0;i<words.length;i++)words[i]=Math.random()*4294967296;
+  return Array.from(words,n=>n.toString(16).padStart(8,'0')).join('');
+ }
  const session=uid(),version='%%VERSION%%',commit='%%DIAGNOSTIC_COMMIT%%';
  const platform=/Mac/.test(navigator.platform)?'macOS':/Win/.test(navigator.platform)?'Windows':/Linux/.test(navigator.platform)?'Linux':'other';
  const arch=['arm64','x86_64'].includes(window.letterCPU)?window.letterCPU:'unknown';
@@ -157,7 +162,7 @@
  async function clear(){
   epoch++;archive=[];dirty=false;clearTimeout(timer);timer=null;
   ring=new Array(capacity);slot=used=tail=0;incident=null;samples.clear();modeEpoch++;changed();
-  if(!db)return storage==='连接中';
+  if(!db)return false;
   try{return await new Promise(resolve=>{
    const tx=db.transaction('sessions','readwrite');
    tx.objectStore('sessions').clear();tx.oncomplete=()=>resolve(true);tx.onabort=tx.onerror=()=>resolve(false);

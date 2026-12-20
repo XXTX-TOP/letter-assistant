@@ -197,7 +197,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         manual.keyEquivalentModifierMask=[.command,.shift]
         manual.target=self
         help.addItem(.separator())
-        for (title,key) in [("开发者诊断中心…","logs"),("更新日志","updates"),("版权声明","copyright")] {
+        for (title,key) in [("诊断日志…","logs"),("更新日志","updates"),("版权声明","copyright")] {
             let entry=help.addItem(withTitle:title,action:#selector(showGuide(_:)),keyEquivalent:"")
             entry.identifier = .init(key)
             entry.target=self

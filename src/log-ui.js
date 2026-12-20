@@ -141,7 +141,11 @@
   if(!panel)init();
   if(panel.open)return;
   previous=document.activeElement;
-  if(panel.showModal)panel.showModal();else panel.setAttribute('open','');
+  if(panel.showModal)panel.showModal();
+  else{
+   panel.setAttribute('open','');
+   panel.close=()=>{panel.removeAttribute('open');panel.dispatchEvent(new Event('close'))};
+  }
   unsubscribe=journal.subscribe(()=>{if(!refreshTimer)refreshTimer=setTimeout(draw,250)});
   draw();
  }
