@@ -1,6 +1,55 @@
 const $=id=>document.getElementById(id);
 const ids=Object.keys(defaults()),KEY='bfwy.letter.draft.1';
-let blocks=[],scale=0,flashTimeout,renderTimer,storeTimer,revision=0,pending=0;
+let blocks=[],scale=0,flashTimeout,storeTimer,revision=0,pending=0;
+// One pending frame per editor, always showing the latest values. Repeated
+// input must not postpone the fallback when WebKit delays a frame.
+function createLivePreview(){
+ let pending=null,generation=0;
+ const seen=new WeakMap();
+ function cancel(){
+  if(!pending)return;
+  cancelAnimationFrame(pending.frame);clearTimeout(pending.timer);pending=null;
+ }
+ function flush(ticket=pending){
+  if(!ticket||pending!==ticket)return;
+  cancel();
+  if(!document.body.classList.contains('reading'))ticket.paint(ticket.target);
+ }
+ function request(paint,target){
+  if(pending){
+   pending.target=target;pending.paint=paint;return;
+  }
+  const ticket=pending={paint,target};
+  ticket.frame=requestAnimationFrame(()=>flush(ticket));
+  ticket.timer=setTimeout(()=>flush(ticket),64);
+ }
+ function reset(){generation++;cancel()}
+ function bind(root,selector){
+  // Some input methods commit the final characters on compositionend without
+  // a final input event. Go through the ordinary edit path once, preserving
+  // marks and draft revision handling. Never use an old field after a switch.
+  const accepts=el=>el.matches?.(selector);
+  function remember({target:el}){
+   if(accepts(el))seen.set(el,{value:el.value,generation});
+  }
+  function finish({target:el,type}){
+   if(!accepts(el))return;
+   const before=seen.get(el);
+   if(before&&before.generation!==generation)return;
+   const epoch=generation;
+   function commit(){
+    if(epoch!==generation||!el.isConnected||document.body.classList.contains('reading'))return;
+    if(seen.get(el)?.value!==el.value)el.dispatchEvent(new Event('input',{bubbles:true}));
+   }
+   if(type==='compositionend')setTimeout(commit,0);
+   else commit();
+  }
+  for(const type of ['focusin','compositionstart','input'])root.addEventListener(type,remember,true);
+  for(const type of ['change','compositionend'])root.addEventListener(type,finish,true);
+ }
+ return {request,cancel,reset,flush,bind};
+}
+const previewSync=createLivePreview();
 function notify(s){$('flash').textContent=s;$('flash').hidden=false;clearTimeout(flashTimeout);flashTimeout=setTimeout(()=>$('flash').hidden=true,4300)}
 function getDraft(){
  const d={version:1,embed:$('embed').checked,level:document.querySelector('[name=level]:checked').value,sync:$('sync').checked,blocks};

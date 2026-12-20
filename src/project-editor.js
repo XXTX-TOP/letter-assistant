@@ -242,7 +242,7 @@ projectUI=(()=>{
    if(older&&!draftShelf.before(older,d))return false;
    if(!current&&photoDrafts.active(name)&&!confirm('此文种有一份本机带图草稿。打开新稿后可以从最近草稿中找回上份带图稿，下一次带图暂存会将它替换。继续吗？'))return false;
   }
-  cancelAnimationFrame(renderTimer);clearTimeout(saveTimer);
+  previewSync.reset();clearTimeout(saveTimer);
   workspace.leave();filing.reset();stamp++;kind=name;unwritten=!!supplied;resetMetrics();refreshPicker();
   $('report').hidden=true;$('state').textContent=recovered?'已恢复 · '+kind:'本机离线处理';
   if(workForms.resident.kinds.includes(kind))persist(prefix+'lastResident',kind);
@@ -342,9 +342,10 @@ projectUI=(()=>{
  function changedDoc(target){
   window.letterPeers?.changed();
   stamp++;unwritten=true;$('report').hidden=true;$('state').textContent='正在暂存…';
-  cancelAnimationFrame(renderTimer);renderTimer=requestAnimationFrame(()=>renderDoc(target));
+  previewSync.request(renderDoc,target);
   clearTimeout(saveTimer);saveTimer=setTimeout(flush,350);
  }
+ previewSync.bind(form,'textarea[data-doc],input[data-doc][type="text"],input[data-doc]:not([type]),#govSigner,#govClass,#govReason');
  form.onsubmit=e=>e.preventDefault();
  form.oninput=e=>{
   const el=e.target,name=el.dataset.doc;
