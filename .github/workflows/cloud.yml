@@ -10,7 +10,7 @@ on:
         options: [archive, origins, intake, ready, public, selftest]
         default: archive
       release_id:
-        description: 'Numeric GitHub draft ID (intake)'
+        description: 'Numeric GitHub draft ID (origins, intake, ready)'
         type: string
       inventory:
         description: 'Approved unsigned inventory.json, SHA and tree + public file names, sizes and hashes only (intake)'
@@ -27,8 +27,77 @@ on:
 permissions:
   contents: read
 jobs:
+  # GitHub denies access to even a known draft ID with contents:read.
+  # No checkout, third-party actions, user-supplied code, writes or persisted draft files here.
+  draft-reader:
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      contains(fromJSON('["origins","intake","ready"]'), inputs.phase)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    outputs:
+      snapshot: ${{ steps.read.outputs.snapshot }}
+    steps:
+      - name: Read draft by numeric ID with GET only
+        id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT_ID: ${{ inputs.release_id }}
+          PHASE: ${{ inputs.phase }}
+        run: |
+          python3 -I - <<'PYTHON'
+          import base64, hashlib, json, os, re, subprocess
+          rid = os.environ["DRAFT_ID"]
+          if not re.fullmatch("[1-9][0-9]{0,18}", rid):
+              raise ValueError("Numeric release ID required")
+          def get(path, asset=False):
+              args = ["gh", "api", "--hostname", "github.com", "--method", "GET",
+                      "repos/XXTX-TOP/letter-assistant/releases/" + path]
+              if asset:
+                  args += ["-H", "Accept: application/octet-stream"]
+              return subprocess.check_output(args, timeout=120)
+          def snapshot():
+              r = json.loads(get(rid))
+              if not (r["draft"] and not r["prerelease"] and str(r["id"]) == rid
+                      and re.fullmatch(r"v[0-9]+[.][0-9]+[.][0-9]+", r["tag_name"])
+                      and re.fullmatch("[0-9a-f]{40}", r["target_commitish"])):
+                  raise ValueError("Not a stable draft pinned to a commit")
+              out = {k: r[k] for k in ("id", "tag_name", "draft", "prerelease", "target_commitish")}
+              out["text"] = hashlib.sha256(json.dumps([r["name"], r["body"]], separators=(",", ":")).encode()).hexdigest()
+              out["assets"] = sorted(({k: a[k] for k in ("id", "name", "state", "size", "digest")}
+                                      for a in r["assets"]), key=lambda a: a["id"])
+              return out
+          data = snapshot()
+          extra = {}
+          if os.environ["PHASE"] == "intake":
+              if len(data["assets"]) != 17:
+                  raise ValueError("Expected 17 complete draft assets")
+              for a in data["assets"]:
+                  if (type(a["id"]) is not int or a["state"] != "uploaded"
+                          or not 0 < a["size"] <= 400000000):
+                      raise ValueError("Draft asset unavailable")
+                  raw = get("assets/" + str(a["id"]), True)
+                  if len(raw) != a["size"] or "sha256:" + hashlib.sha256(raw).hexdigest() != a["digest"]:
+                      raise ValueError("Downloaded draft asset differs")
+                  if a["name"] in ("SHA256SUMS.txt", "LetterAssistant-Updates.json"):
+                      if len(raw) > 16384:
+                          raise ValueError("Oversized release metadata")
+                      extra[a["name"]] = base64.b64encode(raw).decode()
+              if snapshot() != data:
+                  raise ValueError("Draft changed during readback")
+              print("All draft asset bytes match their recorded hashes.")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print("snapshot=" + json.dumps([data, extra], separators=(",", ":")), file=out)
+          PYTHON
+
   release-check:
-    if: github.event_name == 'workflow_dispatch' && inputs.phase != 'archive' && github.repository == 'XXTX-TOP/letter-assistant'
+    needs: draft-reader
+    if: >-
+      always() && !cancelled() && github.event_name == 'workflow_dispatch' &&
+      github.repository == 'XXTX-TOP/letter-assistant' && inputs.phase != 'archive' &&
+      (needs.draft-reader.result == 'success' || inputs.phase == 'selftest' || inputs.phase == 'public')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -49,6 +118,7 @@ jobs:
         if: inputs.phase != 'selftest'
         env:
           GH_TOKEN: ${{ github.token }}
+          DRAFT: ${{ needs.draft-reader.outputs.snapshot }}
           PHASE: ${{ inputs.phase }}
           RELEASE_ID: ${{ inputs.release_id }}
           INVENTORY: ${{ inputs.inventory }}

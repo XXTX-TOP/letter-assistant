@@ -1,6 +1,6 @@
 # 正式版发布校验
 
-由 GitHub 托管运行器执行。入口为 [Portable letter package](https://github.com/XXTX-TOP/letter-assistant/actions/workflows/cloud.yml)，校验任务只有 contents:read、actions:read。校验任务无法签名、合并、建标签、编辑发行页或部署网站。发布负责人保管私钥，按用户批准的具体版本执行发布。发布事件原有的平台检查与 Word 部署独立保留。
+由 GitHub 托管运行器执行。入口为 [Portable letter package](https://github.com/XXTX-TOP/letter-assistant/actions/workflows/cloud.yml)，主校验任务只有 contents:read、actions:read。GitHub 未公开草稿要求推送权限，单独的 draft-reader 任务使用短时 contents:write 令牌，只向固定仓库发 GET 请求，不检出代码、不调用其他 Action、不保存程序包。它只回传必要元数据、更新描述和校验表。工作流没有合并、建标签、编辑发行页或签名操作。发布负责人保管私钥，按用户批准的具体版本执行发布。发布事件原有的平台检查与 Word 部署独立保留。
 
 ## 一次发行只用一份输入
 
@@ -23,7 +23,7 @@ gh workflow run cloud.yml -R XXTX-TOP/letter-assistant --ref "$VERIFIER_REF" \
   -f seal="$SUMS_SHA256" -f runs="$PINNED_RUNS"
 ```
 
-如果大文件尚在上传，可先把上面的 phase=intake 改为 phase=origins，提前校验原始构建来源和目标草稿。收到所有文件后以 phase=intake 和 previous=来源运行编号接续，不要再传其他参数。origins 阶段没有校验草稿附件，不能用于发布。
+如果大文件尚在上传，可先把上面的 phase=intake 改为 phase=origins，提前校验原始构建来源和目标草稿。收到所有文件后以 phase=intake、release_id=同一个草稿编号和 previous=来源运行编号接续，不要再传其他参数。origins 阶段没有校验草稿附件，不能用于发布。
 
 本阶段检查托管任务身份、来源档案、草稿附件、更新签名和旧渠道。成功只代表签发件已核。保存操作返回的运行编号。任何提交或草稿内容、附件编号、说明、签名、重跑次数变动都需要重新核验。
 
@@ -33,7 +33,7 @@ gh workflow run cloud.yml -R XXTX-TOP/letter-assistant --ref "$VERIFIER_REF" \
 
 ```sh
 gh workflow run cloud.yml -R XXTX-TOP/letter-assistant --ref "$VERIFIER_REF" \
-  -f phase=ready -f previous="$INTAKE_RUN_ID"
+  -f phase=ready -f release_id="$DRAFT_ID" -f previous="$INTAKE_RUN_ID"
 ```
 
 程序读取 GitHub 封存的上一阶段回执，核实 120 分钟实测记录、实际测过的离线编辑器、基线、旧正式版、Linux 预发布、站点与草稿。失败、跳过、取消、未运行、改版和证据过期均暂停。技术通过后仍由开发 4 复核，用户批准的具体范围内仅发布 1 可执行。不得用通过的 CI 替代用户授权。候选与发布说明发生变化，停止后从第一阶段重来。

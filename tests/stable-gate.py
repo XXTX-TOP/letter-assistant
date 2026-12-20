@@ -56,6 +56,9 @@ class GateTest(unittest.TestCase):
                      assets=[dict(name=g.SUMS, size=50, digest="sha256:" + SEAL, id=12, state="uploaded")])
         g.release_identity(draft, plan, False)
         g.release_identity(dict(draft, draft=False), plan, True)
+        reduced = dict(draft)
+        reduced["text"] = g.canonical([reduced.pop("name"), reduced.pop("body")])
+        g.release_identity(reduced, plan, False)
         for key, wrong in (("draft", False), ("prerelease", True), ("id", 100), ("body", "changed"),
                            ("tag_name", "v1.6.12-linux.2"), ("target_commitish", "main"),
                            ("assets", [dict(draft["assets"][0], id=13)])):

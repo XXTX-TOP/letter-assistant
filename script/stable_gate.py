@@ -249,7 +249,10 @@ def snapshot(r):
 
 
 def unchanged_content(release):
-    return snapshot(dict(release, draft=True))
+    r = dict(release, draft=True)
+    if "text" not in r:
+        r["text"] = canonical([r["name"], r["body"]])
+    return snapshot(dict(r, name=r["text"], body=None))
 
 
 def identity(r, plan, live):
@@ -268,7 +271,8 @@ def release_identity(r, plan, live):
             "approved checksum file mismatch")
 
 
-def verify_files(plan, r, live):
+def verify_files(plan, r, live, extra):
+    """Draft GETs are isolated. Verify update signatures using byte-identical hosted packages."""
     version = plan["version"]
     inv = plan["inventory"]["artifacts"]
     by_name = unique([(a["name"], a) for a in r["assets"]])
@@ -277,18 +281,29 @@ def verify_files(plan, r, live):
         folder = Path(tmp)
         for name, a in by_name.items():
             require(a["state"] == "uploaded" and 0 < a["size"] <= 400_000_000, "invalid asset")
+            if name in inv:
+                require(inv[name]["size"] == a["size"] and "sha256:" + inv[name]["sha256"] == a["digest"],
+                        f"wrong original {name}")
             if live:
                 url = f"https://github.com/{REPO}/releases/download/v{version}/{quote(name)}"
                 data = public(url)
+            elif name in (SUMS, UPDATE):
+                data = base64.b64decode(extra[name], validate=True)
+            elif name.endswith(("-arm64.pkg", "-x86_64.pkg")):
+                bundle = "apple-installer" if name.endswith("-arm64.pkg") else "intel-installer"
+                with archive(plan["runs"]["platforms"][0], bundle) as z:
+                    data = member(z, name, a["size"])
             else:
-                data = api(f"releases/assets/{number(a['id'])}", binary=True)
+                continue  # already downloaded and checked by draft-reader
             require(len(data) == a["size"] and "sha256:" + fingerprint(data) == a["digest"],
                     f"download mismatch for {name}")
-            if name in inv:
-                compare(data, inv[name], name)
             (folder / name).write_bytes(data)
         table = (folder / SUMS).read_bytes()
-        require(table == ASSETS["checksums"](folder, version), "checksum contents or ordering")
+        if live:
+            require(table == ASSETS["checksums"](folder, version), "checksum contents or ordering")
+        else:
+            expected = "".join(by_name[n]["digest"][7:] + "  " + n + chr(10) for n in ASSETS["names"](version))
+            require(table == expected.encode("ascii"), "checksum contents or ordering")
         ASSETS["verify_release"]({"tagName": r["tag_name"], "assets": r["assets"]}, table, version)
         subprocess.run([sys.executable, "-IB", "packaging/sign_updates.py", "--verify", "--dist", tmp],
                        check=True, timeout=40)
@@ -378,20 +393,23 @@ def execute(env):
         inspect_source(plan)
         origins(plan)
     else:
-        require(not any(env.get(k) for k in ("INVENTORY", "RUNS", "SEAL", "RELEASE_ID")),
+        require(not any(env.get(k) for k in ("INVENTORY", "RUNS", "SEAL")),
                 "cannot override a sealed receipt")
         previous = number(env["PREVIOUS"])
         plan = proof(previous, {"intake": "origins", "ready": "intake", "public": "ready"}[phase])
         plan["previous"] = previous
         summary(f"## v{plan['version']} · `{plan['inventory']['sha']}` · 上一回执 {previous}")
     live = phase == "public"
-    release = api(f"releases/{plan['id']}")
+    if live:
+        release, extra = api(f"releases/{plan['id']}"), {}
+    else:
+        release, extra = load(env["DRAFT"])
     if phase == "origins":
         identity(release, plan, False)
     else:
         release_identity(release, plan, live)
     if phase == "intake":
-        verify_files(plan, release, False)
+        verify_files(plan, release, False, extra)
     elif phase == "ready":
         suite(plan, soak=True)
         for key, (rid, attempt) in plan["runs"].items():
@@ -400,9 +418,9 @@ def execute(env):
         require(ref("heads/" + quote(plan["branch"], safe="/")) == plan["inventory"]["sha"], "branch moved")
     elif live:
         post_jobs(plan)
-        verify_files(plan, release, True)
+        verify_files(plan, release, True, extra)
     channels(plan, live)
-    if phase != "origins":
+    if live:
         release_identity(api(f"releases/{plan['id']}"), plan, live)
     plan.update(phase=phase, run=number(env["GITHUB_RUN_ID"]), attempt=number(env["GITHUB_RUN_ATTEMPT"]))
     Path("stable-evidence.json").write_text(json.dumps(plan, sort_keys=True, indent=2) + "\n")
