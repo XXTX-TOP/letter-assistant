@@ -88,6 +88,39 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           retention-days: 1
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: linux-evidence-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}/linux-evidence/notice.pdf
+            ${{ runner.temp }}/linux-evidence/photos.pdf
+            ${{ runner.temp }}/linux-evidence/pdf-check.json
+            ${{ runner.temp }}/linux-evidence/sbom.json
+            ${{ runner.temp }}/linux-evidence/preflight.txt
+          if-no-files-found: error
+          retention-days: 1
+  linux-parity:
+    needs: linux-desktop
+    if: github.event_name == 'workflow_dispatch' && inputs.linux_only && inputs.tag == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '{ofd-synthetic,linux-evidence}-*'
+          path: ${{ runner.temp }}/parity
+      - name: Compare exported pages and package inputs across Linux architectures
+        run: python3 -B tests/linux-parity.py "$RUNNER_TEMP/parity"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-parity
+          retention-days: 7
+          path: ${{ runner.temp }}/parity/parity.json
+          if-no-files-found: error
   desktop-preview:
     if: inputs.linux_only != true && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/desk2-integration' && !inputs.apple_locally && inputs.tag == '')
     strategy:

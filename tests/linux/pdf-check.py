@@ -38,7 +38,11 @@ def inspect(file, count):
     raw = read('pdftotext','-raw',file,'-').rstrip('\f').split('\f')
     assert len(raw) == count and all(joined(t) for t in raw)
     assert not any(s in ''.join(raw) for s in ('导出 PDF','实时预览','保存草稿','letterapp://','\ufffd'))
+    # Compare the same Poppler page/word coordinates on both hosts without storing any text.
+    geometry = [sha256(json.dumps([(w.text,w.attrib) for w in p.findall('.//{*}word')],
+                sort_keys=True,ensure_ascii=False).encode('utf-8')).hexdigest() for p in pages]
     return [joined(t) for t in raw], dict(pages=count, mediaBoxPt=sizes, embeddedFonts=len(fonts),
+                                          wordGeometrySHA256=geometry,
                                           sha256=sha256(file.read_bytes()).hexdigest())
 
 
