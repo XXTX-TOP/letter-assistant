@@ -1,0 +1,95 @@
+// This file is executed through callAsyncJavaScript in the hosted probe.
+// AppKit receives only hard-coded fixture characters. It exercises WebKit's
+// editing and marked-text paths, not an installed IME or physical display.
+const send=window.webkit?.messageHandlers?.fixtureInput;
+if(!hosted||!send)throw Error('requires hosted responder');
+const ensure=(v,why)=>{if(!v)throw Error(why)};
+const now=()=>performance.now();
+const tick=()=>new Promise(ok=>requestAnimationFrame(ok));
+const stats=values=>{
+ const a=values.slice().sort((a,b)=>a-b),n=a.length,p=x=>a[Math.ceil(n*x)-1];
+ return {n,p50:p(.5),p95:p(.95),p99:p(.99),mean:+(a.reduce((a,b)=>a+b,0)/n).toFixed(2)};
+};
+const input=$('body'),paper=$('sheets'),report={appkit:{},physicalDisplay:null,systemIME:null};
+await songReady;await document.fonts.ready;
+async function observe(el,action,expected,edited){
+ const stamp=now();
+ let arrived,painted;
+ const match=()=>el.value.endsWith(expected);
+ await new Promise((ok,fail)=>{
+  const onInput=()=>{
+   if(match()){
+    arrived=now();
+    if(!edited)finish();
+   }
+  };
+  const changed=new MutationObserver(()=>{
+   if(arrived===undefined)return;
+   const frame=paper.lastElementChild;
+   const rows=frame.querySelectorAll('[data-offset]');
+   const node=rows[rows.length-1]||paper.querySelectorAll('[data-offset]').item(edited-1);
+   if(node?.textContent.endsWith(expected)){painted=now();finish()}
+  });
+  const timer=setTimeout(()=>finish('missing '+action+' '+(arrived===undefined?'input':'preview')),3000);
+  function finish(reason){
+   clearTimeout(timer);changed.disconnect();el.removeEventListener('input',onInput,true);
+   if(reason)fail(Error(reason));else ok();
+  }
+  if(edited)changed.observe(paper,{subtree:true,childList:true,characterData:true});
+  el.addEventListener('input',onInput,true);
+  send.postMessage(action);
+ });
+ await tick();
+ const frame=now();
+ return {dispatchToInput:arrived-stamp,inputToDOM:painted===undefined?null:painted-arrived,
+  dispatchToFrame:frame-stamp,inputToFrame:frame-arrived};
+}
+async function sample(n,control){
+ const text=Array.from({length:n},(_,i)=>'第'+(i+1)+'项现场复检记录。').join('\n');
+ restore({subject:'合成核对',to:'虚构单位',body:text,closing:'特此函告。'});
+ clearTimeout(storeTimer);
+ await tick();
+ const el=control?input.cloneNode(false):input;
+ if(control){
+  el.removeAttribute('id');el.value=text;
+  el.style.cssText='position:fixed;top:40px;left:20px;z-index:900;width:'+input.offsetWidth+'px;height:'+input.offsetHeight+'px;font-size:15px;line-height:1.9';
+  document.body.append(el);
+ }
+ el.focus({preventScroll:true});el.setSelectionRange(text.length,text.length);
+ await tick();await tick();
+ ensure(document.activeElement===el,'no keyboard focus');
+ const cases={pages:paper.childElementCount,letters:text.length};
+ for(const action of control?['plain']:['plain','commit']){
+  const samples=[];
+  const count=20,character=action==='plain'?'甲':'家';
+  for(let i=0;i<count+2;i++){
+   const original=el.value;
+   if(action==='commit')await observe(el,'mark','jia',0);
+   const row=await observe(el,action,character,control?0:n);
+   ensure(el.value===original+character,'insert drift '+action);
+   if(i>=2)samples.push(row);
+   clearTimeout(storeTimer);
+  }
+  const summary={};
+  for(const key of Object.keys(samples[0])){
+   const values=samples.map(r=>r[key]).filter(v=>v!==null);
+   summary[key]=values.length?stats(values):null;
+  }
+  cases[action]=summary;
+ }
+ el.blur();
+ if(control)el.remove();
+ else{
+  previewSync.flush();
+  ensure(Array.from(paper.querySelectorAll('[data-offset]'),node=>node.textContent).join('\n')===el.value,'body mismatch');
+  const old=paper.innerHTML;
+  resetMetrics();render();
+  ensure(old===paper.innerHTML,'fresh layout mismatch');cases.fullMatch=true;
+ }
+ report.appkit[(control?'control':'editing')+n]=cases;
+}
+for(const n of [6,250,2770]){
+ await sample(n,true);
+ await sample(n,false);
+}
+return JSON.stringify(report);

@@ -8,7 +8,7 @@ on:
         description: '对照对象。默认保留离线打包内核测试。'
         type: choice
         default: engine
-        options: [engine, profile, compare]
+        options: [engine, profile, compare, appkit]
 permissions:
   contents: read
 jobs:
@@ -50,7 +50,7 @@ jobs:
           retention-days: 14
 
   preview:
-    if: github.event_name == 'workflow_dispatch' && (inputs.preview == 'profile' || inputs.preview == 'compare')
+    if: github.event_name == 'workflow_dispatch' && inputs.preview != 'engine'
     runs-on: macos-26
     timeout-minutes: 14
     steps:
@@ -63,7 +63,7 @@ jobs:
           ref: 18f90db3e30306ce063c87ff4f42ce20dd692e13
           persist-credentials: false
           path: mac-reference
-      - name: Measure editor work independently of a synthetic text replacement
+      - name: Build an isolated hosted WebKit probe
         run: |
           set -euo pipefail
           test "$(uname -m)" = arm64
@@ -74,8 +74,15 @@ jobs:
           mkdir -p "$RUNNER_TEMP/preview"
           sysctl -n machdep.cpu.brand_string | tee "$RUNNER_TEMP/preview/processor.txt"
           sw_vers -productVersion | tee "$RUNNER_TEMP/preview/system.txt"
+      - name: Isolate pending text field layout from paper updates
+        if: inputs.preview != 'appkit'
+        run: |
           "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$PWD/tests/mac-perf/profile.js" "$RUNNER_TEMP/preview/profile.json"
           cat "$RUNNER_TEMP/preview/profile.json"
+      - name: Measure AppKit editing separately from JavaScript text replacement
+        if: inputs.preview == 'appkit'
+        run: |
+          "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$PWD/tests/mac-perf/appkit.js" "$RUNNER_TEMP/preview/appkit.json"
       - name: Compare synthetic editing and full pagination with v1.6.14
         if: inputs.preview == 'compare'
         run: bash tests/mac-perf/compare.sh mac-reference
