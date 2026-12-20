@@ -178,6 +178,20 @@ function p(inner,{line=letter.body.line,indent=0,left=0,align='left',before=0,af
  return `<w:p><w:pPr>${style?'<w:pStyle w:val="'+style+'"/>':''}${keep?'<w:keepNext/>':''}${together?'<w:keepLines/>':''}${pageBefore?'<w:pageBreakBefore/>':''}${widow}${list?'<w:numPr><w:ilvl w:val="0"/><w:numId w:val="'+list.id+'"/></w:numPr>':''}${border}${tabs}${gov?wrapRules.replace(/<w:kinsoku[^>]*\/>/,'<w:kinsoku/>'):wrapRules}<w:spacing w:before="${before}" w:after="${after}" w:line="${line}" w:lineRule="${auto?'atLeast':'exact'}"/><w:ind w:left="${left}" ${right?'w:right="'+right+'" ':''}${gov&&issue?'w:firstLineChars="100" ':gov&&indent>0?'w:firstLineChars="200" ':''}${hanging?'w:hanging="'+hanging+'"':'w:firstLine="'+indent+'"'}/><w:jc w:val="${align}"/>${f}</w:pPr>${inner}</w:p>`;
 }
 const textP=(s,opts={})=>p(run(s,opts.f,opts.marks),opts);
+// Inline government captions share a paragraph with their body. Only
+// plain body fields carry this descriptor, never a control or bookmark.
+// Resolve the user's marks after separating the default run styles.
+function projectP(inner,options={}){
+ const {gov,lead,text,marks,f}=options;
+ if(gov&&lead&&(options.field==='body'||options.field==='afterTable')&&
+   !options.handLines&&!options.noticeKey&&!options.issue&&!/<w:(?:sdt|bookmarkStart|drawing|fldChar)\b/.test(inner)){
+  const prefix=lead.level>2?fmt.styledFont(f,1,''):
+   f.replace(/w:(eastAsia|cs)="[^"]+"/g,(_,slot)=>'w:'+slot+'="'+esc(lead.font)+'"');
+  inner=run(text.slice(0,lead.end),prefix,fmt.clip(marks,0,lead.end))+
+   run(text.slice(lead.end),f,fmt.clip(marks,lead.end,text.length));
+ }
+ return p(inner,options);
+}
 // Both a standalone DOCX and the Word add-in use real paragraphs with
 // identical first-line, line-spacing, heading and keep-with-next rules.
 // keepNext chains across the salutation, body, closing and signature in some
@@ -346,7 +360,7 @@ async function docx(m,nativeSong=null){
   return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${x}" cy="${y}"/><wp:docPr id="${id}" name="图片 ${id}" descr="${description||(photo?'函件插图':'北方物业')}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="${dns}picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="Image ${id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill>${blip}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${x}" cy="${y}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
  }
  if(m.project){
-  for(const part of projectWriter(m,{fmt,p,textP,run,font,table,imageRun,art,rels,files,links,xml,ns}))parts.push(part);
+  for(const part of projectWriter(m,{fmt,p:m.gov?projectP:p,textP,run,font,table,imageRun,art,rels,files,links,xml,ns}))parts.push(part);
  }else{
  const fsmall=font('宋体',10);
  parts.push(p(imageRun(art.logo,1027430/12700,295910/12700),{line:680,auto:true,keep:true,f:fsmall,border:'<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="6" w:color="000000"/></w:pBdr>'}));
@@ -433,7 +447,8 @@ async function docx(m,nativeSong=null){
 // settings, logos, headers or ancillary parts should be copied into it.
 function projectParagraphs(model,items){
  if(!items.length||items.some(item=>item.type!=='p'||item.list||item.noticeKey))throw Error('正文含特殊对象，不能直接替换。');
- return projectWriter({items,geo:model.geo,typography:model.typography},{fmt,p,textP,run,font});
+ return projectWriter({items,geo:model.geo,typography:model.typography,gov:model.gov},
+  {fmt,p:model.gov?projectP:p,textP,run,font});
 }
 return Object.assign(docx,{packParts:zip,letterParagraph,projectParagraphs});
 }
