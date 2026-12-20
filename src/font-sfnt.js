@@ -108,7 +108,9 @@ const letterSfnt=(()=>{
      must(a>last&&a<=b&&b<=0x10ffff);last=b;
     }
     limit=Math.max(limit,last);
-    maps.set(at,{format,lookup(cp){
+    maps.set(at,{format,visitRanges(visit){
+     for(let p=at+16;p<at+16+groups*12;p+=12)visit(u32(p),u32(p+4));
+    },lookup(cp){
      let l=0,r=groups;
      while(l<r){
       const i=(l+r)>>>1,p=at+16+12*i;
@@ -129,7 +131,9 @@ const letterSfnt=(()=>{
      const r=u16(ranges+k);
      if(r)must(!(r%2)&&ranges+k+r>=ranges+2*segments&&ranges+k+r+(b-a)*2+2<=end);
     }
-    maps.set(at,{format,lookup(cp){
+    maps.set(at,{format,visitRanges(visit){
+     for(let k=0;k<2*segments;k+=2)visit(u16(starts+k),u16(ends+k));
+    },lookup(cp){
      if(cp>=0xffff)return 0;
      let l=0,r=segments;
      while(l<r){
@@ -156,13 +160,22 @@ const letterSfnt=(()=>{
    const applicable=cp<65536?lookups:wide;
    if(!applicable.length)return false;
    const id=applicable[0].lookup(cp);
-   return usable(id,cp)&&applicable.every(map=>map.lookup(cp)===id);
+   if(!usable(id,cp))return false;
+   for(let i=1;i<applicable.length;i++)if(applicable[i].lookup(cp)!==id)return false;
+   return true;
   }
   if(!compact)return describe([...family],postscript,fsType,covers);
   // A cached face needs only a coverage bitmap. Do not retain a duplicate
   // full font buffer (or the DataView that refers to it) for the page lifetime.
   const bits=new Uint8Array(1+(limit>>3));
-  for(let cp=0;cp<=limit;cp++)if(covers(cp))bits[cp>>3]|=1<<(cp&7);
+  // Missing from the first map means unusable in every case except the
+  // three layout controls. Skip gaps, especially above the BMP. Still check
+  // glyph data and agreement with all other applicable maps for each hit.
+  function addRange(first,last){
+   for(let cp=first;cp<=last;cp++)if(covers(cp))bits[cp>>3]|=1<<(cp&7);
+  }
+  addRange(9,13);
+  lookups[0].visitRanges(addRange);
   return describe([...family],postscript,fsType,lookupBits(bits));
  }
  function deobfuscate(bytes,guid){
