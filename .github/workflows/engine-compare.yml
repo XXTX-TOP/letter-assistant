@@ -82,6 +82,10 @@ jobs:
         run: |
           "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$PWD/tests/mac-perf/profile.js" "$RUNNER_TEMP/preview/profile.json"
           cat "$RUNNER_TEMP/preview/profile.json"
+      - name: Split replacement latency into queuing, geometry and two frames
+        if: inputs.preview == 'profile'
+        run: |
+          "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$PWD/tests/mac-perf/field-timing.js" "$RUNNER_TEMP/preview/field-timing.json"
       - name: Attribute synthetic AppKit input stalls on one long field
         if: inputs.preview == 'isolate'
         run: |
