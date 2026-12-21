@@ -208,6 +208,8 @@ const projectDocs=(()=>{
    ...(kind===request.kind?{request:request.blank(),to:'分公司领导',closing:c.ends,pageStyle:'none',size:12,leading:22.5}:{}),
    ...(forms.records.has(kind)?{sheet:forms.blank(kind),title:kind,date:'',showDate:false,issuer:'',dept:'',recordCode:forms.records.get(kind).code,effective:'',family:forms.records.get(kind).id?fontTitle:fontBody,pageStyle:'none'}:{}),
    ...(kind===contract.kind?{contract:contract.blank(),date:'',showDate:false,issuer:'',dept:'',family:fontTitle,pageStyle:'total'}:{}),
+   ...(kind===handover.group.kind?{handover:handover.group.initial(today()),date:'',showDate:false,issuer:'',dept:'',pageStyle:'total',branding:false,embed:false,
+    family:fontTitle,size:12,leading:17.5,indent:0,top:16,bottom:16,left:16.5,right:16.5,recordCode:'',effective:''}:{}),
    ...(kind===handover.kind?{handover:handover.fresh(today()),date:'',showDate:false,issuer:'',dept:'',pageStyle:'none',branding:false,
     family:fontTitle,size:11.5,leading:17.5,top:22,bottom:22,left:25,right:25,recordCode:'',effective:''}:{}),
    ...(kind===daily.kind?{daily:daily.blank(),date:'',showDate:false,issuer:'',dept:'',pageStyle:'none',branding:false,size:13,leading:24,top:22,bottom:19,left:22,right:22}:{}),
@@ -234,7 +236,7 @@ const projectDocs=(()=>{
   check(row(d.headers,28)&&d.headers.every(s=>s.trim()),'请填写三列表头。');
   check(Array.isArray(d.rows)&&d.rows.length<=200&&d.rows.every(r=>row(r,200)),'最多 200 行，每个单元格最多 200 字。');
   if(d.kind===request.kind)d.request=request.normalize(d,strict);
-  if(d.kind===handover.kind){d.handover=handover.normalize(d);d.title=handover.title(d.handover)}
+  if(handover.matches(d.kind)){d.handover=handover.normalize(d);d.title=handover.title(d.handover)}
   if(d.kind===daily.kind){d.daily=daily.normalize(d);d.title=daily.title(d.daily)}
   if(d.kind===contract.kind){d.contract=contract.normalize(d,strict);d.title=contract.title(d.contract)}
   if(forms.records.has(d.kind)){
@@ -278,6 +280,9 @@ const projectDocs=(()=>{
   if(d.sheet)return forms.style(d.kind);
   if(d.contract)return contract.style(d.contract);
   if(d.request)return request.style(d);
+  if(handover.group.is(d.handover))return {
+   geo:{w:11906,h:16838,l:935,r:935,t:879,b:822,header:340,footer:340,width:10036,printTop:879,safeBottom:822},
+   size:12,line:352,family:'Noto Sans CJK SC',indent:0};
   if(d.handover){
    const side=mm(25),end=mm(22);
    return {geo:{w:11906,h:16838,l:side,r:side,t:end,b:end,header:720,footer:720,width:11906-2*side,printTop:end,safeBottom:end},
@@ -325,6 +330,14 @@ const projectDocs=(()=>{
   };
   if(d.sheet)return formPrint(d,forms,{text,items,cnDate});
   if(d.contract)return contractPrint(d,contract,{text,items,cnDate});
+  if(handover.group.is(d.handover)){
+   const q=d.handover,day=(q.month||'__')+'月'+(q.day||'__')+'日';
+   const code=(q.project.trim()||'______')+'  /  '+day+'整改进度';
+   handover.group.write(q,text,item=>items.push(item),paper);
+   return {project:true,kind:d.kind,subject:handover.title(q),embed:d.embed,geo:g,size,line,family,items,no:'',record:false,
+    header:{groupReport:true,code:typeof paper==='function'?d.kind:code},groupReport:{department:q.department.trim()},
+    pageStyle:d.pageStyle==='total'?'single':d.pageStyle,date:''};
+  }
   if(d.handover){
    handover.write(d.handover,text,paper);
    return {project:true,kind:d.kind,subject:handover.title(d.handover),embed:d.embed,geo:g,size,line,family,items,no:'',record:false,header:null,pageStyle:d.pageStyle,date:''};
@@ -506,7 +519,9 @@ const projectDocs=(()=>{
   }
   if(d.handover){
    d.handover=handover.reset(src.handover,{organization:false});
-   d.handover.project=src.handover.project;d.pageStyle=src.pageStyle;d.title=handover.title(d.handover);
+   d.handover.project=src.handover.project;
+   if(handover.group.is(d.handover))d.handover.department=src.handover.department;
+   d.pageStyle=src.pageStyle;d.title=handover.title(d.handover);
    return {d,m:model(d,false,true)};
   }
   if(d.daily){

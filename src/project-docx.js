@@ -37,7 +37,11 @@ function writeProject(m,kit){
   files.push(['word/numbering.xml',xml+'<w:numbering '+ns+'>'+level+defs.join('')+'</w:numbering>']);
   links.push([links.length+1,'numbering','numbering.xml']);
  }
- if(m.liftPaper){
+ if(m.header?.groupReport){
+  const f=face(m.family,9,false,'647786');
+  files.push(['word/header1.xml',xml+'<w:hdr '+ns+'>'+textP(m.header.code,{align:'right',line:240,f})+'</w:hdr>']);
+  links.push([links.length+1,'header','header1.xml']);
+ }else if(m.liftPaper){
   const rs=[];
   const backdrop=imageRun(art.backdrop,m.geo.w/20,m.geo.h/20,rs,'维保通知底图')
    .replace(/<wp:inline [^>]*>/,'<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="0" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV>')
@@ -155,6 +159,11 @@ function writeProject(m,kit){
    const form=item.type==='form';
    const rows=item.rows.map((cells,i)=>{
     const row=cells.map((s,j)=>{
+     if(item.groupGrid){
+      const f=bodyFont(face(m.family,11.5,!i||!j,i?'253746':'FFFFFF'));
+      const cell=body(s,f,{marks:item.marks?.[i]?.[j],align:'left',multiple:259,before:50,after:50,keep:!i});
+      return [cell,1,false,null,!i?'38566E':i%2?'F0F4F7':'FFFFFF'];
+     }
      const label=form&&j%2===0;
      const f=bodyFont(item.rateGrid?i&&i<item.subtotal?face('仿宋_GB2312',11):song(11,true):item.contract?song(12,!i):form?song(12):i?face('仿宋_GB2312',12):song(12,true));
      const span=form&&i===1&&j===1?3:1;
@@ -164,7 +173,7 @@ function writeProject(m,kit){
     row.height=item.heights[i];row.repeat=!form&&i===0;
     return row;
    });
-   parts.push(table(fit(item.widths),rows,0,form?88:80));
+   parts.push(table(item.groupGrid?item.widths:fit(item.widths),rows,0,form?88:80,!!item.groupGrid));
    if(!form)parts.push(empty());
   }else if(item.type==='contractSign'){
    const cells=item.signature.map(labels=>[labels.map((s,i)=>body(s,bodyFont(song(12,!i)),{align:'left',line:420,after:i?220:560})).join('')]);
@@ -183,8 +192,9 @@ function writeProject(m,kit){
     from+=s.length;return run(s,face,marks);
    };
    const value=item.handLines?rest.split(/(_{4,})/).map((s,i)=>s?segment(s,i%2?song(item.size):f):'').join(''):segment(rest,f);
-   const content=label?run(label[0],family(face(item.font,item.size,true)),fmt.clip(item.marks,0,label[0].length))+value:value;
+   const content=label?run(label[0],family(face(item.font,item.size,true,item.labelColor)),fmt.clip(item.marks,0,label[0].length))+value:value;
    const border=item.titleRule?'<w:pBdr><w:bottom w:val="single" w:sz="8" w:space="4" w:color="4F81BD"/></w:pBdr>':
+    item.shade?'<w:shd w:val="clear" w:fill="'+item.shade+'"/>':
     item.role==='receipt'?'<w:pBdr><w:top w:val="single" w:sz="4" w:space="4" w:color="444444"/></w:pBdr>':
     item.rule?'<w:pBdr><w:bottom w:val="single" w:sz="10" w:space="5" w:color="B02024"/></w:pBdr>':'';
    const style=({title:'Title',heading:'Heading1',subheading:'Heading2'})[item.role];

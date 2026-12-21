@@ -203,17 +203,18 @@ const letterFormBindings=(()=>{
  }
  // Handover reports use a different rounding rule and two denominators.
  // The fixed Word form shares the desktop paragraphs and calculations.
- const handover=(()=>{
-  const h=daily.handover,shape=h.fresh(),title={project:names.project,month:names.month,day:names.day,
+ function reportBindings(grouped=false){
+  const h=daily.handover,shape=grouped?h.group.initial():h.fresh(),title={project:names.project,month:names.month,day:names.day,
    homeRate:'整户销项率',focus:'当前工作重点',review:'复查说明',follow:'协调安排',indoor:'户内专项整改重点',rush:'加急跟进',
    transfer:'资料移交情况',actions:'工作重点',planNote:'跟进要求'};
   const pairs=new Map(),outputs=new Map(),numbers=new Map(),positions=new Map();
   const detailGroup=()=>null,identities=new Map();
-  for(const k of ['month','day',...h.numeric]){
+  if(grouped)Object.assign(title,h.group.rowLabels);
+  for(const k of ['month','day',...(grouped?h.group.numbers:h.numeric)]){
    title[k]=names[k];numbers.set(title[k],k);
   }
   for(const k of ['open','partial','rate','urgentOpen','urgentPartial','urgentRate','urgentHomeRate'])title[k]=names[k];
-  for(const k of ['month','day','open'])positions.set(title[k],2);
+  for(const k of grouped?['urgentOpen']:['month','day','open'])positions.set(title[k],2);
   function pair(a,b,c,r,groups=[]){
    const inputs=[a,b],out=[c,r];
    for(const k of groups){
@@ -236,15 +237,25 @@ const letterFormBindings=(()=>{
   pair('urgentHomes','urgentFull','urgentPartial','urgentHomeRate');
   shape.systems.forEach((r,i)=>{
    const path='systems.'+i+'.';
+   if(grouped){
+    const prefix=String(i+1).padStart(2,'0')+' '+r.name+' ';
+    for(const [key,label] of Object.entries({status:'标题补充',...h.group.labels}))
+     title[path+key]=prefix+(i===9&&key==='next'?'整改建议':label);
+    return;
+   }
    if(r.basis){
     title[path+'count']=r.name+r.basis+'数量';
     numbers.set(title[path+'count'],'count');
    }
    title[path+'detail']=r.name+'情况';title[path+'next']=r.name+'安排';
   });
-  function model(d,initial){
-   for(const k of ['month','day'])if(d.handover[k])initial?.set(title[k],d.handover[k]);
-   return project.model(d,false,k=>token(title[k]));
+  if(grouped)shape.points.forEach((_,i)=>{
+   title['points.'+i+'.location']='五方通话点位 '+(i+1);
+   title['points.'+i+'.result']='五方通话测试情况 '+(i+1);
+  });
+  function model(d,initial,make=token){
+   for(const k of grouped?['month','day','intro']:['month','day'])if(d.handover[k])initial?.set(title[k],d.handover[k]);
+   return project.model(d,false,k=>make(title[k]));
   }
   function number(key,raw){
    const k=numbers.get(key),v=daily.digits(raw.trim());
@@ -252,7 +263,7 @@ const letterFormBindings=(()=>{
    return daily.valid(k,v)&&(k!=='month'||+v>=1&&+v<=12)&&(k!=='day'||+v>=1&&+v<=31)?v:null;
   }
   function evaluate(keys,read){
-   const q=h.fresh();
+   const q=grouped?h.group.initial():h.fresh();
    for(const k of keys){
     const name=title[k],v=number(name,read(name));
     if(v===null)return {invalid:'请核对「'+name+'」，数量限填非负整数。'};
@@ -272,14 +283,16 @@ const letterFormBindings=(()=>{
    return {updates,note:a.notes[0]||''};
   }
   function reviewDaily(read){
-   const keys=Object.keys(title).filter(k=>numbers.has(title[k])||pairs.has(title[k])||k.endsWith('.detail'));
+   const keys=Object.keys(title).filter(k=>numbers.has(title[k])||pairs.has(title[k])||!grouped&&k.endsWith('.detail'));
    const a=evaluate(keys,read);return a.invalid?[a.invalid]:a.notes;
   }
-  const sections=['homes','added','waiting','urgentHomes','systems.0.detail','transfer','actions'].map((k,i)=>[title[k],h.headings[i]]);
-  return {kind:h.kind,positions,model,outputs,numbers,pairs,identities,sections,detailGroup,numeric:number,calculations,reviewDaily};
- })();
+  const sections=grouped?['total','companies.0.name','safety',...[0,2,4,6,9].map(i=>'systems.'+i+'.status')].map((k,i)=>[title[k],h.group.chapters[i]]):
+   ['homes','added','waiting','urgentHomes','systems.0.detail','transfer','actions'].map((k,i)=>[title[k],h.headings[i]]);
+  return {kind:grouped?h.group.kind:h.kind,positions,model,outputs,numbers,pairs,identities,sections,detailGroup,numeric:number,calculations,reviewDaily};
+ }
+ const handover=reportBindings(),groupReport=reportBindings(true);
  function builtIn(d,initial){
-  if(d.handover)return handover.model(d,initial);
+  if(d.handover)return (daily.handover.group.is(d.handover)?groupReport:handover).model(d,initial);
   if(d.daily)return dailyModel(d);
   if(d.request)return requestModel(d);
   if(project.team.is(d.kind))return teamModel(d);
@@ -289,5 +302,5 @@ const letterFormBindings=(()=>{
  const sections=[[names.project,'项目与日期'],[names.homes,'总体整改进度'],[names.soldTotal,'已售与未售房源'],
   [work[0][0],'单位及工种'],[names.added,'今日整改及复查'],[names.unassigned,'未销项分布'],[names.urgentHomes,'加急整改'],
   [urgent[0][0],'加急户明细'],[trades[0][0],'分专业整改'],[slots.dailyFirm0[0],'需地产协调'],[names.plan,'下一步安排']];
- return {builtIn,handover,dailyModel,detailGroup,dailyKind:daily.kind,calculations,reviewDaily,numeric,outputs,numbers,pairs,sections,identities};
+ return {builtIn,handover,groupReport,dailyModel,detailGroup,dailyKind:daily.kind,calculations,reviewDaily,numeric,outputs,numbers,pairs,sections,identities};
 })();

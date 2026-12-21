@@ -360,7 +360,7 @@ const textMarks=(()=>{
     if(doc.generated?.[id]===b.text&&doc.marks['generated.'+id])b.marks=overlay(b.marks,doc.marks['generated.'+id]);
    }else if(b.type==='grid'||b.type==='form'){
     b.marks=b.rows.map((row,i)=>row.map((s,j)=>{
-     if(b.rateGrid)return b.origins[i]?.[j]?bind(doc,s,[b.origins[i][j]]):[];
+     if(b.rateGrid||b.groupGrid)return b.origins[i]?.[j]?bind(doc,s,[b.origins[i][j]]):[];
      if(b.type==='form')return bind(doc,s,[['','title','','venue'],['','clock'],['','host','','recorder']][i].slice(j,j+1));
      if(doc.contract){
       if(!i)return [];

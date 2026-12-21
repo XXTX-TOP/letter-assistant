@@ -68,8 +68,8 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
    assert.deepEqual(result,{calls:[2,2],members:[[1,2],[1,2],[1,9],[1,7],[1,7],[1,2]],unchanged:true});
   }
   await p.fill('#subject','联系函仍在本机');
-  assert.equal(await p.locator('#quickTypes button').count(),24);
-  for(const label of ['承接查验及整改进度汇报','项目合同','突发事件处理记录表','工作报事单','约谈记录表','考核单','警告通知书'])assert.equal(await p.locator('#quickTypes').getByRole('button',{name:label,exact:true}).count(),1);
+  assert.equal(await p.locator('#quickTypes button').count(),25);
+  for(const label of ['承接查验及整改进度汇报','工程整改进度汇报（集团版）','项目合同','突发事件处理记录表','工作报事单','约谈记录表','考核单','警告通知书'])assert.equal(await p.locator('#quickTypes').getByRole('button',{name:label,exact:true}).count(),1);
   assert.equal(await p.innerText('footer .version'),'v'+require('../.codex-plugin/plugin.json').version);
   await select('温馨提示');
   await p.click('#parseDraft');
@@ -355,12 +355,35 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   const carried=(await draft()).handover;
   assert.deepEqual([carried.year,carried.month,carried.day,carried.total,carried.closed],['2025','1','1','26','6']);
   assert(!carried.transfer&&!carried.systems[2].detail);
+  const groupKind='工程整改进度汇报（集团版）';
+  await select(groupKind);
+  assert.equal(await p.locator('.handoverTrades details').count(),13);
+  assert.equal(await p.locator('#dailyFields .dailyJump button').count(),8);
+  await handover('project').fill('演示苑');await handover('department').fill('样例事业部');
+  for(const [k,v] of Object.entries({year:'2024',month:'12',day:'31',total:'100',closed:'25',homes:'8',full:'4',
+   urgentTotal:'18',urgentClosed:'6',urgentHomes:'3',urgentFull:'2'}))await handover(k).fill(v);
+  await p.waitForFunction(()=>document.querySelector('#dailyFields [data-result=urgentHomeRate]')?.textContent==='66.7%');
+  const phone=p.locator('.handoverTrades details').nth(3);
+  await phone.locator('summary').click();
+  await phone.getByRole('button',{name:'＋ 添加点位',exact:true}).click();
+  await handover('location').last().fill('示例点位');
+  await handover('result').last().fill('两处待核');
+  await p.waitForFunction(()=>document.querySelector('#sheets')?.textContent.includes('两处待核'));
+  assert.match(await text(),/加急问题18条6条12条33\.3%/);
+  assert.equal(await p.locator('#sheets .groupPaperTable').count(),2);
+  assert.equal(await p.locator('#sheets .groupPaperHead.pagenum').count(),6);
+  assert.match(await text(),/样例事业部\s*\|\s*6/);
+  await p.getByRole('button',{name:'沿用至次日',exact:true}).click();await ready();
+  const newGroup=(await draft()).handover;
+  assert.deepEqual([newGroup.year,newGroup.month,newGroup.day,newGroup.total,newGroup.department],['2025','1','1','100','样例事业部']);
+  assert.deepEqual(newGroup.points[5],{location:'示例点位',result:''});
+  assert.doesNotMatch(await text(),/两处待核/);
   await loadDoc(warm);await toForm('温馨提示');assert.equal((await draft()).showDate,false);
   await p.fill('#docBody','保留此草稿');await p.reload();await ready();
   assert.equal((await draft()).body,'保留此草稿');
   for(const width of [1000,860,768,420,390,360]){
    await p.setViewportSize({width,height:830});
-   for(const name of ['会议纪要','温馨提示','整改通知书','工程维改工作报告','项目请示','户内整改日报',reportKind]){
+   for(const name of ['会议纪要','温馨提示','整改通知书','工程维改工作报告','项目请示','户内整改日报',reportKind,groupKind]){
     await select(name);
     assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll('#quickTypes button,#docEditor,.editor')].filter(n=>n.scrollWidth>n.clientWidth+2).map(n=>n.id||n.className)),[],width+' '+name);
    }

@@ -41,7 +41,27 @@ for i in range(int(sys.argv[2])):
         size = xml.find('.//'+w+'pgSz')
         original = data.get('request', {}).get('paper') == 'original'
         assert (size.get(w+'w'), size.get(w+'h')) == (('10320', '12940') if original else ('16838','11906') if data['kind']=='工程进度记录表' else ('11906', '16838'))
-        if 'handover' in data:
+        if data.get('handover', {}).get('edition') == 'group':
+            assert data['kind'] == '工程整改进度汇报（集团版）'
+            assert len(list(xml.iter(w+'pageBreakBefore'))) == 5
+            assert len(list(xml.iter(w+'tblHeader'))) == 2
+            tables = list(xml.iter(w+'tbl'))
+            assert len(tables) == 2
+            for t, n in zip(tables, (5, 2)):
+                assert len(list(t.iter(w+'gridCol'))) == n
+                assert t.find('.//'+w+'shd').get(w+'fill') == '38566E'
+            assert len(list(tables[0].iter(w+'tr'))) == 5
+            assert len([s for s in xml.iter(w+'shd') if s.get(w+'fill') == 'E7EFF5']) == 16
+            assert xml.find('.//'+w+'rFonts').get(w+'eastAsia') == 'Noto Sans CJK SC'
+            assert all(xml.find('.//'+w+s+'Reference') is not None for s in ('header', 'footer'))
+            head = ET.fromstring(doc.read('word/header1.xml'))
+            assert '整改进度' in ''.join(head.itertext())
+            foot = ET.fromstring(doc.read('word/footer1.xml'))
+            assert [s.text.split()[0] for s in foot.iter(w+'instrText')] == ['PAGE']
+            assert foot.find('.//'+w+'jc').get(w+'val') == 'right'
+            margins = xml.find('.//'+w+'pgMar')
+            assert [margins.get(w+k) for k in ('top', 'bottom', 'left', 'right')] == ['879', '822', '935', '935']
+        elif 'handover' in data:
             paras = list(xml.iter(w+'p'))
             heads = [p for p in paras if p.find(w+'pPr/'+w+'pStyle[@'+w+'val="Heading1"]') is not None]
             assert len(heads) == 7 and all(h.find(w+'pPr/'+w+'keepNext') is not None for h in heads)

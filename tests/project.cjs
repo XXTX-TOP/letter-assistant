@@ -2,6 +2,7 @@
 'use strict';
 require('./hosted-only.cjs');
 require('./handover.cjs');
+require('./group-report.cjs');
 {
  const crc=require('../src/docx.js').crc;
  for(const count of [0,1,2,3,6,7,8,9,15,16,31,256,1033,99999]){
@@ -48,8 +49,9 @@ const {groups,items,standards,layouts}=p.catalog;
 assert.equal(groups.size,12);
 assert.deepEqual(groups.get('员工考核'),['考核单','警告通知书']);
 assert.deepEqual(groups.get('电梯安全管理'),require('../src/forms.js').elevator);
-assert.equal(items.size,146);
-assert.equal(p.catalog.pins.length,52);
+assert.equal(items.size,147);
+assert.equal(p.catalog.pins.length,53);
+assert(p.catalog.pins.includes('工程整改进度汇报（集团版）'));
 assert(p.catalog.pins.includes('承接查验及整改进度汇报'));
 assert.equal(groups.get('标准公文').length,15);
 assert.equal(new Set([...groups.values()].flat()).size,items.size);

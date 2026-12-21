@@ -455,7 +455,8 @@ globalThis.letterWordPane=(()=>{
     kinds.set(key,names.has('主题')&&names.has('收文单位')?'工作联系函':engine.kindFor(tags,headline));
    }
    const formFor=kind=>kind===engine.forms?.dailyKind?engine.forms:
-    kind&&kind===engine.forms?.handover?.kind?engine.forms.handover:null;
+    kind&&kind===engine.forms?.handover?.kind?engine.forms.handover:
+    kind&&kind===engine.forms?.groupReport?.kind?engine.forms.groupReport:null;
    let refreshReport;
    const editable=[];
    const fieldSets=new Map([...families.keys()].map(key=>[key,new Map()]));
@@ -490,7 +491,7 @@ globalThis.letterWordPane=(()=>{
     else familyFields.set(title,state);
     if(daily&&forms.outputs.has(title)){
      input.readOnly=true;input.placeholder='自动计算';
-     input.setAttribute('aria-description',forms===engine.forms.handover?'按查验汇报中的对应分组自动计算。':forms.outputs.get(title).detail?'按已填的加急户明细计算。':'按对应的累计和正式销项自动计算。');
+     input.setAttribute('aria-description',forms===engine.forms.handover||forms===engine.forms.groupReport?'按查验汇报中的对应分组自动计算。':forms.outputs.get(title).detail?'按已填的加急户明细计算。':'按对应的累计和正式销项自动计算。');
      label.append('（自动）');continue;
     }
     const numeric=daily&&forms.numbers.has(title);

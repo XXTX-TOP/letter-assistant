@@ -34,7 +34,7 @@ const dispatchRules=(()=>{
   const date=report&&report.year&&report.month&&report.day?[report.year,String(report.month).padStart(2,'0'),String(report.day).padStart(2,'0')].join('-'):
    interview||assessment?q.day:d.showDate===false?'':d.date;
   return {kind:clip(d.kind||m.publicKind||m.sheetKind||(d.org?'工作联系函':'Word 原稿'),100),
-   title,number:num.includes('_')?'':num,project,room,issuer:interview?clip(q.organizer):issuer,recipient:clip(assessment?q.employee:interview?q.target:d.to||q.salutation),
+   title,number:num.includes('_')?'':num,project,room,issuer:report?.edition==='group'?clip(report.department):interview?clip(q.organizer):issuer,recipient:clip(assessment?q.employee:interview?q.target:d.to||q.salutation),
    date:day(date)?date:'',due:dateHint(interview?q.feedbackBy:r.due),requirement:clip(interview?q.feedback:r.actions||r.caseName||d.reason,600),limit:clip(interview?q.feedbackBy:r.due)};
  }
  function identity(meta){

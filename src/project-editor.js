@@ -126,8 +126,8 @@ projectUI=(()=>{
   const eng=workForms.engineering.some(f=>f.kind===kind);
   for(const name of pins){
    if(items.get(name).group==='工程管理表单'||items.get(name).group===workForms.resident.group)continue;
-   const b=button(name===workForms.incident?'突发事件':name===dailyReport.handover.kind?'承接查验汇报':name,kind===name,$('quickTypes'),()=>choose(name));
-   if(name===workForms.incident||name===dailyReport.handover.kind){b.title=name;b.setAttribute('aria-label',name)}
+   const b=button(name===workForms.incident?'突发事件':name===dailyReport.handover.kind?'承接查验汇报':name===dailyReport.handover.group.kind?dailyReport.handover.group.shortcut:name,kind===name,$('quickTypes'),()=>choose(name));
+   if(name===workForms.incident||dailyReport.handover.matches(name)){b.title=name;b.setAttribute('aria-label',name)}
   }
   const notices=workForms.resident,resident=notices.kinds.includes(kind);
   const residentButton=button(notices.group,resident,$('quickTypes'),()=>{
@@ -540,7 +540,7 @@ projectUI=(()=>{
    $('requestProject').value=r[0];
    $('requestProject').dispatchEvent(new Event('input'));
   }else if(current.daily||current.handover||current.job){
-   const q=current.daily||current.handover||current.job,base=current.handover?dailyReport.handover.fresh():current.daily?dailyReport.blank():maintenance.blank();
+   const q=current.daily||current.handover||current.job,base=current.handover?(dailyReport.handover.group.is(q)?dailyReport.handover.group.initial():dailyReport.handover.fresh()):current.daily?dailyReport.blank():maintenance.blank();
    const filled=Object.keys(q).some(k=>!['project','month','day','year','precision'].includes(k)&&
     JSON.stringify(q[k])!==JSON.stringify(base[k]))||current.job&&current.body;
    if(target!==projectKey(q.project)&&filled){
