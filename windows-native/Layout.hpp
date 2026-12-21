@@ -366,7 +366,7 @@ class PaperLayout {
     }
 public:
     Book build(const Commands& parts){
-        book={};heading.clear();
+        book={};heading.clear();groupReport=false;reportDepartment.clear();
         for(size_t i=0;i<parts.size();i++){
             const auto& a=parts[i];const auto& op=a.at(0);
             if(op==L"page"){
@@ -389,6 +389,7 @@ public:
         if(footer){
             for(size_t i=0;i<book.pages.size();i++){
                 Text label=footer==2?std::to_wstring(i+1):L"第 "+std::to_wstring(i+1)+L" 页 共 "+std::to_wstring(book.pages.size())+L" 页";
+                if(groupReport&&footer==3)label=L"— "+std::to_wstring(i+1)+L" —";
                 if(groupReport&&!reportDepartment.empty())label=reportDepartment+L"  |  "+label;
                 SIZE dim{NominalMetrics::at(1).measure(label,180),180};
                 const int x=groupReport?std::max(l,l+w-int(dim.cx)):integer((book.width-dim.cx)*.5);

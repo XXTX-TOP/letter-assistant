@@ -57,6 +57,28 @@ def render(folder):
         target=folder/(dest.name+'.docx')
         shutil.copyfile(dest/'letter.docx',target)
         docs.append(target)
+    # No source draft or images are needed to test the group edition.
+    dest=folder/'group-report'
+    systems=[dict(detail=f"模拟问题第{i+1}项。请按楼层记录现场情况和影响。",
+                  next=f"复查任务{i+1:02d}，核对记录和附件后再确认。") for i in range(13)]
+    systems[3].pop('detail')
+    for n in (0,1,2,4):
+        systems[n].update(impact="现场尚待确认。",progress="正在核对记录。",contact="示例组")
+    systems[4]["metrics"]="本次公区登记九十处，待复核。"
+    q=dict(edition='group',project='示例园区',department='测试部门',month='2',day='29',year='2024',
+           total=1200,closed=750,homes=80,full=50,urgentTotal=30,urgentClosed=12,urgentHomes=8,urgentFull=3,
+           added=0,returnedFirms=2,returned=5,passed=4,failed=1,urgentToday=2,affected=3,
+           companies=[dict(name='单位'+x,count=90) for x in '甲乙丙'],
+           buildings=[dict(name='2栋',count=100),dict(name='3栋',count=125)],buildingsNote='待核对台账',
+           priority=[dict(name='单位'+x,count=3) for x in '甲乙丙'],focus='请优先处理影响交付的点位。',
+           follow='各组按楼栋核对复查记录。',safety='补齐系统测试记录。',support='排查通行设施。',
+           plan=20,planNote='按原点位复查。',actions='核对复查安排和移交时间。',systems=systems,
+           points=[dict(location=f'示例点位{i}',result=f'第{i}组现场复测记录') for i in range(1,6)])
+    data=dict(format='project-document/v1',kind='工程整改进度汇报（集团版）',embed=False,handover=q)
+    subprocess.run(['node',ROOT/'src/engine.cjs',dest],input=json.dumps(data),text=True,check=True,stdout=subprocess.DEVNULL)
+    target=folder/(dest.name+'.docx')
+    shutil.copyfile(dest/'letter.docx',target)
+    docs.append(target)
     # A single signing-date edit must not repaginate a multi-page letter,
     # change its issue date or detach the closing from the signature.
     for day in ("28","29"):
@@ -99,6 +121,21 @@ def pixels(file):
             if not blank:
                 assert all("".join(pages).count(f"测试事项{i}")==1 for i in range(6))
                 assert "".join(pages).count("第二段说明")==6
+            return [page.get_pixmap().samples for page in pdf]
+        if file.stem=="group-report":
+            pages=[''.join(page.get_text().split()) for page in pdf]
+            chapters=['一、户内整改总体进度','消防及供配电','公区整改专项：电梯','弱电及智能化','给排水、燃气及地坪','园区及资料移交']
+            assert len(pages)==len(chapters),[s[:60] for s in pages]
+            for n,(s,heading) in enumerate(zip(pages,chapters),1):
+                assert heading in s and '示例园区/2月29日整改进度' in s and f'测试部门|{n}' in s,(n,s[:70],s[-60:])
+                assert all(x>=0 and y>=0 and r<=pdf[n-1].rect.width and b<=pdf[n-1].rect.height
+                           for x,y,r,b,*_ in pdf[n-1].get_text("words"))
+            for phrase in ('全部问题1,200条750条450条62.5%', '加急房屋8户3户5户37.5%', '待核对台账', '计划跟进20条'):
+                assert phrase in pages[0],phrase
+            for i in range(1,6):
+                assert f'示例点位{i}第{i}组现场复测记录' in pages[2]
+            for i in range(1,14):
+                assert ''.join(pages).count(f'复查任务{i:02d}')==1
             return [page.get_pixmap().samples for page in pdf]
         if file.stem.startswith("daily-"):
             count=int(file.stem.split('-')[1])

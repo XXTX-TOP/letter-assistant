@@ -478,7 +478,7 @@ const windowsModel=(()=>{
  function draw(m){
   const g=m.geo;
   emit('page',g.w,g.h,g.l,g.printTop||g.t,g.width,g.h-g.safeBottom,m.liftPaper?104:!m.project?103:0,
-   m.project&&m.pageStyle==='none'?0:m.pageStyle==='single'?2:1,m.subject||d.kind||letter);
+   m.project&&m.pageStyle==='none'?0:m.pageStyle==='single'?2:m.groupReport&&m.pageStyle==='dash'?3:1,m.subject||d.kind||letter);
   if(m.header?.groupReport){
    emit('head','groupReport',g.header,0,m.header.code,m.groupReport.department);
   }else if(m.header?.notice){
