@@ -654,16 +654,6 @@ function render(target,m){
   pp[pp.length-1].push(s);used+=h;
  }
  const letterPara=(text,offset,head,marks,at=0)=>'<div '+(offset>=0?'data-offset="'+offset+'" ':'')+'class="para'+(head?' head':'')+'">'+textMarks.html(text,offset>=0?m.marks?.body:marks,esc,offset>=0?offset:at)+'</div>';
- // Prime cold runs only. Local updates retain the checkpoints and measure
- // just the short suffix, including its potentially fragmented last paragraph.
- if(!prior&&m.body.length>=24&&m.body.length>heights.size&&!m.marks?.body?.length){
-  measureParagraphs(measure,nextHeights,add=>{
-   for(const s of m.body)if(s.length<=1200){
-    const html=letterPara(s,0,isHeading(s));
-    add(html.slice(html.indexOf('class=')),html);
-   }
-  });
- }
  function para(s,reserve=0,offset=-1,marks=null){
   let start=0;
   let first=true;
@@ -697,12 +687,32 @@ function render(target,m){
    if(offset>=0)offset+=length;else start+=length;index+=a;first=false;next('SPLIT',h,reserve);
   }
  }
- if(!point)put(header);
  const sig='<div class="sign" style="width:'+m.signWidth+'em">'+m.sign.map((t,i)=>'<div class="sigline"><span>'+textMarks.html(t,m.rich?.sign[i],esc)+'</span></div>').join('')+'</div>';
  const tail=[m.closing,...m.attachments].filter(Boolean);
  const tailMarks=m.rich?[...(m.closing?[m.rich.closing]:[]),...m.rich.attachments]:[];
  const end=tail.map((t,i)=>'<div class="para" data-source="'+(i||!m.closing?'attachment':'closing')+'">'+textMarks.html(t,tailMarks[i],esc)+'</div>').join('')+sig;
- if(!m.body.length)put('<div class="para dim" data-offset="0">在左侧填写正文，内容将在这里自动排版。</div>');
+ const placeholder='<div class="para dim" data-offset="0">在左侧填写正文，内容将在这里自动排版。</div>';
+ // On a fresh letter the title, signature and placeholder are independent
+ // multi-element blocks. Give each its own formatting context at the same
+ // width and origin as #measure. One write before the first layout read.
+ // Keep the existing long-letter batch limit and never prime a local edit.
+ const cold=!prior&&!heights.size&&m.body.length<24;
+ if(cold||(!prior&&m.body.length>=24&&m.body.length>heights.size&&!m.marks?.body?.length)){
+  measureParagraphs(measure,nextHeights,add=>{
+   if(cold){
+    const block=s=>add(s,'<div style="position:absolute;top:0;left:0;width:100%">'+s+'</div>');
+    block(header);block(end);
+    if(!m.body.length)block(placeholder);
+    if(m.marks?.body?.length)return;
+   }
+   for(const s of m.body)if(s.length<=1200){
+    const html=letterPara(s,0,isHeading(s));
+    add(html.slice(html.indexOf('class=')),html);
+   }
+  });
+ }
+ if(!point)put(header);
+ if(!m.body.length)put(placeholder);
  const endSize=size(end);
  // Rejoin only at a verified common suffix with the same line, page,
  // vertical position and styling. Marks are validated in ascending order;

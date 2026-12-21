@@ -58,6 +58,28 @@ const {execFileSync}=require('node:child_process');
     check(next[0]===header+'100'+suffix&&next[1]===header+'10000'+suffix&&next[2]===list[2],'offset digit transition');
     check(shiftedParts(next,-1).every((s,i)=>s===list[i])&&shiftedParts(list,0)===list,'offset move back');
    }
+   // The startup batch must match independent measurement of every block,
+   // not just another call through the same batch. Exercise both sides
+   // of the previous 24-paragraph threshold and a multi-line signature.
+   {
+    const batched=measureParagraphs,measure=$('measure');
+    for(const size of [0,1,8,23,24]){
+     const draft={subject:'关于本次合成现场复核记录的补充说明'.repeat(3),to:'示例收文单位',
+      body:Array.from({length:size},(_,i)=>i===1?'一、核对情况':'第'+i+'项。现场复查记录。'.repeat(3)).join('\n'),
+      closing:'请予复核。',attachment:'记录一\n记录二',org:'合成发文单位'.repeat(4)};
+     const changes=new MutationObserver(()=>{});
+     changes.observe(measure,{childList:true});
+     restore(draft);
+     const written=changes.takeRecords().filter(r=>r.addedNodes.length).length;
+     changes.disconnect();
+     const markup=$('sheets').innerHTML,sizes=new Map(heights);
+     check(!measure.firstChild,'retained cold measurements');
+     if(size<24)check(written===1,'sequential cold writes '+size+' '+written);
+     try{measureParagraphs=()=>{};restore(draft)}finally{measureParagraphs=batched}
+     check(markup===$('sheets').innerHTML&&sizes.size===heights.size&&
+      [...sizes].every(([key,h])=>h>0&&h===heights.get(key)),'independent cold geometry '+size);
+    }
+   }
    // A suffix update must produce exactly the same pages as a fresh, uncached layout.
    const long=Array.from({length:960},(_,i)=>i%97===0?'一、检查内容':i%51===0?'现场复核及跟进。'.repeat(55):
      i%5===0?'  相同段落🌿  \n':'第'+i+'项并请核实。').join('\n');

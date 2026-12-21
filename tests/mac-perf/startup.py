@@ -32,6 +32,9 @@ def instrument():
  }
  """ + "\n".join(f"{name}=timed('{name}',{name});" for name in names) + """
  Element.prototype.getBoundingClientRect=timed('rect',Element.prototype.getBoundingClientRect);
+ const target=document.getElementById('measure');
+ const inner=Object.getOwnPropertyDescriptor(Element.prototype,'innerHTML');
+ Object.defineProperty(target,'innerHTML',{...inner,set:timed('measureWrite',inner.set)});
 })();
 """
 

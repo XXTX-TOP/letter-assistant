@@ -19,8 +19,15 @@ for(const family of ['Letter Song','Letter Fang']){
  const faces=await document.fonts.load('14px "'+family+'"','工作联系函');
  if(!faces.length||faces.some(face=>face.status!=='loaded'))throw Error('bundled font missing');
 }
-const old=$('sheets').innerHTML;resetMetrics();render();
+const old=$('sheets').innerHTML,prime=measureParagraphs;
+resetMetrics();render();
 if(old!==$('sheets').innerHTML)throw Error('initial page changes after font readiness');
+// Compare actual heights with independent block-by-block measurement. Keep
+// this reference out of both the startup clock and the profiled counters.
+const sizes=new Map(heights);
+try{measureParagraphs=()=>{};resetMetrics();render()}finally{measureParagraphs=prime}
+if(!sizes.size||sizes.size!==heights.size||old!==$('sheets').innerHTML||
+   [...sizes].some(([k,h])=>!(h>0&&h===heights.get(k))))throw Error('batch height mismatch');
 const timing=performance.getEntriesByType('navigation')[0];
 const start=stages[0][1],end=stages.at(-1)[1];
 return JSON.stringify({startup:{
