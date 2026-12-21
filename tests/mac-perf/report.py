@@ -131,8 +131,27 @@ print(f'第 2 页首段插字后须更新 {new_traffic["expected"]} 个光标位
       '调用计数不含旧版通过 dataset 的读取。')
 
 
-def distribution(samples):
-    return {k: round(median(row[k] for row in samples), 3) for k in ("p50", "p95", "p99")}
+def comparison(scene, pages, operation, phase, paired):
+    # Compare adjacent base/candidate rounds on the same VM. Report both
+    # individual changes and the difference of medians. They can disagree.
+    before, after = paired
+    assert len(before) == len(after) == 3
+    for a, b in zip(before, after):
+        assert a["n"] == b["n"] > 0
+        for sample in (a, b):
+            assert 0 <= sample["p50"] <= sample["p95"] <= sample["p99"]
+
+    def distribution(samples):
+        return {k: round(median(row[k] for row in samples), 3) for k in ("p50", "p95", "p99")}
+
+    old, new = map(distribution, paired)
+    per_round = [round(b["p95"] - a["p95"], 3) for a, b in zip(before, after)]
+    delta = round(new["p95"] - old["p95"], 3)
+    direction = ("faster" if max(per_round) < 0 else "slower" if min(per_round) > 0
+                 else "unchanged" if not any(per_round) else "mixed")
+    return dict(scenario=scene, pages=pages, operation=operation, phase=phase,
+                old=old, new=new, deltaP95=delta, deltaPercent=round(delta * 100 / old["p95"], 2) if old["p95"] else None,
+                pairedDeltaP95=per_round, direction=direction, samplesPerRound=[s["n"] for s in before])
 
 
 # Keep both directions. An earlier preview can mask a slower editor if we
@@ -141,15 +160,22 @@ changes = []
 for key_name, size, label in scenarios:
     for mode in actions(size):
         for phase in phases(mode):
-            old, new = [distribution([r[key_name][mode][phase] for r in group]) for group in groups]
-            changes.append(dict(scenario=key_name, pages=size, operation=mode, phase=phase,
-                                old=old, new=new, deltaP95=round(new["p95"] - old["p95"], 3)))
+            changes.append(comparison(key_name, size, mode, phase,
+                                      [[r[key_name][mode][phase] for r in group] for group in groups]))
 for scene in ("shortLetter", "photoLetter", "tenPages", "longLetter", "longPhotos"):
     for phase in ("handler", "render", "inputToFrame", "compositionToFrame"):
-        old, new = [distribution([r["scenes"][scene][phase] for r in group]) for group in groups]
-        changes.append(dict(scenario=scene, pages=groups[1][0]["scenes"][scene]["pages"],
-                            operation="script", phase=phase, old=old, new=new,
-                            deltaP95=round(new["p95"] - old["p95"], 3)))
+        changes.append(comparison(scene, groups[1][0]["scenes"][scene]["pages"], "script", phase,
+                                  [[r["scenes"][scene][phase] for r in group] for group in groups]))
+
+print("\n### 百页文稿的两处回退与各轮波动\n")
+print("每轮 P95 差值为新稿减原版，单位为毫秒。仅记录方向，三轮不能证明统计显著性。")
+print("| 操作 | 阶段 | P95 中位数差 | 第 1 / 2 / 3 轮差值 | 方向 |")
+print("| --- | --- | ---: | ---: | --- |")
+for row in changes:
+    if (row["scenario"], row["operation"]) not in {("longLetter", "script"), ("editing100p", "page2")}:
+        continue
+    deltas = " / ".join(f"{d:+g}" for d in row["pairedDeltaP95"])
+    print(f'| {row["operation"]} | {row["phase"]} | {row["deltaP95"]:+g} | {deltas} | {row["direction"]} |')
 out = dict(schema=1, unit="ms", reference=reference, candidate=candidate,
            physicalDisplay=None, systemIME=None, measurements=changes,
            offsetTraffic={"base": old_traffic, "new": new_traffic})
