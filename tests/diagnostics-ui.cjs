@@ -17,6 +17,27 @@ const {pathToFileURL}=require('node:url');
   await p.click('#logButton');
   await p.selectOption('#logMode','3');await p.click('#logClose');
   const privacy='FAKE_CUSTOMER_TOKEN_XY';
+  // Batched reads must count as actual measurements exactly once.
+  // Run the same render again to distinguish new geometry from cache hits.
+  const cache=await p.evaluate(secret=>{
+   function record(){
+    previewSync.request(render,'');previewSync.flush();
+    const {hit,miss}=letterLog.events().findLast(e=>['RENDER','DELAY'].includes(e.code)).values;
+    return [hit,miss,heights.size];
+   }
+   return [0,6,35].map(n=>{
+    restore({subject:secret,body:Array.from({length:n},(_,i)=>'合成复核'+(i%5)).join('\n')});
+    resetMetrics();
+    return [record(),record()];
+   });
+  },privacy);
+  for(const [[hits,misses,unique],[warmHits,warmMisses,warmSize]] of cache){
+   assert(misses===unique&&misses>0,'newly measured blocks counted as hits');
+   assert.equal(warmSize,unique);
+   assert.equal(warmMisses,0);
+   assert.equal(warmHits,hits+misses);
+  }
+  assert(cache[2][0][0]>0,'repeat paragraphs must hit within one batch');
   const result=await p.evaluate(async secret=>{
    const el=$('body');
    restore({subject:secret,body:Array.from({length:86},(_,i)=>'复核 '+i+secret).join('\n')});

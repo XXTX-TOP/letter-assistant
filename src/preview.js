@@ -448,10 +448,12 @@ function resumePoint(plan,source,length=Infinity){
 }
 // The cursor offset is not part of a paragraph's geometry. Keep only small
 // corrections outside the initial table, refreshing their order on every hit.
-function letterHeight(measure,known,prior,s){
+function letterHeight(measure,known,prior,s,primed){
  const paragraph=s.startsWith('<div data-offset='),key=paragraph?s.slice(s.indexOf('class=')):s;
  let h=known.get(key)??heights.get(key)??bodyPlan?.base.get(key)??prior?.recent?.get(key);
- globalThis.letterTrace?.height(h!==undefined);
+ // A batch measured on this render is a miss on its first use. Count a
+ // genuine second use of the same geometry as a hit, like single reads.
+ globalThis.letterTrace?.height(h!==undefined&&!primed?.delete(key));
  if(h===undefined){measure.innerHTML=s;h=measure.getBoundingClientRect().height}
  if(prior&&paragraph&&key.length<=768&&!prior.base.has(key)){
   const recent=prior.recent||(prior.recent=new Map());
@@ -641,7 +643,8 @@ function render(target,m){
   used=point.used;
  }
  const nextHeights=new Map();
- const size=s=>letterHeight(measure,nextHeights,prior,s);
+ let primed=null;
+ const size=s=>letterHeight(measure,nextHeights,prior,s,primed);
  let paragraph=0,attachmentPhase=false;
  function next(reason='PAGE',height=0,reserve=0){
   if(used){
@@ -710,6 +713,9 @@ function render(target,m){
     add(html.slice(html.indexOf('class=')),html);
    }
   });
+  // Only count keys during an active diagnostic session. The keys stay
+  // inside this render and never enter the diagnostic event or report.
+  if(globalThis.letterTrace)primed=new Set(nextHeights.keys());
  }
  if(!point)put(header);
  if(!m.body.length)put(placeholder);
