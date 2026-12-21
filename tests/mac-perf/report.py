@@ -131,6 +131,22 @@ print(f'第 2 页首段插字后须更新 {new_traffic["expected"]} 个光标位
       '调用计数不含旧版通过 dataset 的读取。')
 
 
+print("\n### 已加载编辑器中的短函切换\n")
+print("两份合成草稿交替恢复，逐次核对当前内容。每组预热 4 次，记录 24 次。计时不含磁盘或云端读取。")
+print("| 段落数 | 写入测量区次数 | 同步 P95 (ms) | 首帧回调 P95 (ms) | 后续帧回调 P95 (ms) |")
+print("| ---: | ---: | ---: | ---: | ---: |")
+for size in ("0", "6", "23", "24"):
+    pair = [p["restore"][size] for p in probes]
+    assert all(s["fullMatch"] and s["writes"] > 0 for s in pair)
+    if int(size) < 24:
+        assert pair[1]["writes"] == 1
+    cols = [f'{pair[0]["writes"]} → {pair[1]["writes"]}']
+    for phase in ("sync", "first", "next"):
+        assert all(s[phase]["n"] == 24 for s in pair)
+        cols.append(" → ".join(str(s[phase]["p95"]) for s in pair))
+    print(f"| {size} | " + " | ".join(cols) + " |")
+
+
 def comparison(scene, pages, operation, phase, paired):
     # Compare adjacent base/candidate rounds on the same VM. Report both
     # individual changes and the difference of medians. They can disagree.
@@ -178,5 +194,6 @@ for row in changes:
     print(f'| {row["operation"]} | {row["phase"]} | {row["deltaP95"]:+g} | {deltas} | {row["direction"]} |')
 out = dict(schema=1, unit="ms", reference=reference, candidate=candidate,
            physicalDisplay=None, systemIME=None, measurements=changes,
-           offsetTraffic={"base": old_traffic, "new": new_traffic})
+           offsetTraffic={"base": old_traffic, "new": new_traffic},
+           restore={"base": probes[0]["restore"], "new": probes[1]["restore"]})
 (base / "comparison.json").write_text(json.dumps(out, indent=2) + "\n")

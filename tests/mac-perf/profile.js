@@ -10,7 +10,7 @@ const cases={},results={cases};
 const summary=samples=>{
  const a=samples.slice().sort((a,b)=>a-b),n=a.length;
  const p=x=>+a[Math.ceil(n*x)-1].toFixed(2);
- return {n,p50:p(.5),p95:p(.95),mean:+(a.reduce((s,x)=>s+x,0)/n).toFixed(2)};
+ return {n,p50:p(.5),p95:p(.95),p99:p(.99),mean:+(a.reduce((s,x)=>s+x,0)/n).toFixed(2)};
 };
 async function timed(key,fn,count=24){
  for(let i=0;i<4;i++)fn(i);
@@ -196,6 +196,35 @@ for(const page of [2,80]){
  }
  requireValue(input.value===sample(n).slice(0,at)+'甲'+sample(n).slice(at),'lost offset sample edit');
  compare();
+}
+// Warm WebView, cold document. Exclude disk IO, trace observers and the cost
+// of constructing fixtures. Alternate two drafts so stale content is visible.
+results.restore={};
+for(const size of [0,6,23,24]){
+ const drafts=['甲','乙'].map(id=>({subject:'切换测试'+id,to:'合成收文单位',
+  body:sample(size).replaceAll('现场',id+'组'),closing:'请确认'+id+'组结果。'}));
+ const sync=[],first=[],next=[];
+ for(let i=0;i<28;i++){
+  const draft=drafts[i%2],t=now();
+  restore(draft);
+  const t1=now();
+  await tick();
+  const t2=now();
+  await tick();
+  if(i>=4){sync.push(t1-t);first.push(t2-t);next.push(now()-t)}
+  requireValue(input.value===draft.body&&sheets.querySelector('.subject').textContent.includes(draft.subject)&&
+   sheets.querySelector('[data-source="closing"]').textContent===draft.closing,'stale switched draft');
+ }
+ const observer=new MutationObserver(()=>{});
+ observer.observe(measure,{childList:true});
+ restore(drafts[0]);
+ const writes=observer.takeRecords().filter(r=>r.addedNodes.length).length;
+ observer.disconnect();
+ const expected=sheets.innerHTML,sizes=new Map(heights),prior=measureParagraphs;
+ try{measureParagraphs=()=>{};restore(drafts[0])}finally{measureParagraphs=prior}
+ requireValue(expected===sheets.innerHTML&&heights.size===sizes.size&&
+  [...sizes].every(([key,h])=>h>0&&h===heights.get(key)),'independent geometry '+size);
+ results.restore[size]={sync:summary(sync),first:summary(first),next:summary(next),writes,fullMatch:true};
 }
 results.fullMatch=true;
 return JSON.stringify(results);
