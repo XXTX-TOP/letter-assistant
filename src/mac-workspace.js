@@ -15,7 +15,7 @@ const macWorkspace=(()=>{
  const only=()=>document.documentElement.classList.contains('macPaperOnly');
  function viewOnly(value){
   if(only()===value)return;
-  document.documentElement.classList.toggle('macPaperOnly',value);requestAnimationFrame(zoom);
+  document.documentElement.classList.toggle('macPaperOnly',value);schedulePreviewView(true);
  }
  function inspectorState(reading){
   const fonts=formatUI.typography(projectUI.active);
@@ -58,7 +58,7 @@ const macWorkspace=(()=>{
  host.postMessage({names,catalog,fonts});
  $('bodyFontMenu').onclick=()=>host.postMessage({inspector:'format'});
  if(!document.documentElement.classList.contains('macOffice'))document.documentElement.classList.add('macOffice');
- publish();requestAnimationFrame(zoom);
+ publish();schedulePreviewView(true);
  return (command,key)=>{
   if((dispatchHub.active||letterGuide.active||document.querySelector('.tplBox[open]'))&&command!=='theme')return;
   const reading=document.body.classList.contains('reading');

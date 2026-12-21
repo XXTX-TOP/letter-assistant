@@ -39,7 +39,9 @@ const workspace=(()=>{
   show.setAttribute('aria-expanded',String(visible));
   if(small.matches)for(const el of [editor,document.querySelector('.view'),document.querySelector('.top')])el.toggleAttribute('inert',drawer);
   else for(const el of document.querySelectorAll('main>[inert],.top[inert]'))el.removeAttribute('inert');
-  requestAnimationFrame(zoom);
+  // Share the outstanding fit with window resize and the native inspector.
+  // A synchronous render (for example, initial restore) already fits the page.
+  schedulePreviewView(true);
  }
  function railOpen(open){
   if(small.matches)drawer=open;
