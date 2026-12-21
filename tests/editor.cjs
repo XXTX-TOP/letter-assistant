@@ -176,6 +176,48 @@ const {execFileSync}=require('node:child_process');
    edit(at,at+1,'乙');
    check(bodyPlan.recent.size===16&&bodyPlan.recent.has(hot)&&!bodyPlan.recent.has(cold),'evicted a recently reused line');
    compare('plain correction and cache reuse');
+   // Unequal-length edits can reuse a short line only if the entire raw
+   // suffix matches. Every later paragraph and checkpoint must still use
+   // the current absolute UTF-16 offsets, including rows on the same page.
+   {
+    const draft={subject:'正文前部改字',body:plain};
+    restore(draft);
+    const original=bodyPlan,points=JSON.stringify(original.points),markup=snapshot();
+    const before=Array.from(sheets.querySelectorAll('[data-offset]'));
+    const offsets=before.map(n=>+n.dataset.offset);
+    for(const row of [0,31,32,33,82,154]){
+     const pos=offsets[row]+3,old=before[row].firstChild;
+     edit(pos,pos,'甲乙');
+     check(bodyPlan===original&&old.isConnected&&old.data.includes('甲乙'),'rebuilt interior line '+row);
+     check(before.every((el,i)=>el.isConnected&&+el.dataset.offset===offsets[i]+(i>row?2:0)&&
+      input.value.startsWith(el.textContent,+el.dataset.offset)),'shifted cursor '+row);
+     check(original.points.every(p=>input.value.startsWith(original.lines[p.index],p.offset)&&
+      input.value.indexOf(original.lines[p.index],p.searchAt)===p.offset),'shifted checkpoint '+row);
+     edit(pos,pos+2,'');
+     check(bodyPlan===original&&input.value===plain&&markup===snapshot()&&
+      JSON.stringify(original.points)===points,'failed to undo interior edit '+row);
+    }
+    const near=offsets[31]+3;
+    edit(near,near,'加');
+    edit(offsets[32]+4,offsets[32]+4,'急');
+    edit(input.value.length,input.value.length,'末');
+    compare('successive shifts across an existing checkpoint');
+    restore(draft);
+    const old=bodyPlan;
+    input.setRangeText('改',offsets[110]+1,offsets[110]+2,'end');
+    edit(near,near,'加');
+    check(bodyPlan!==old,'accepted an unrelated later edit');
+    compare('single caret with two separate edits');
+    restore(draft);
+    edit(near,near,'\n');
+    compare('interior newline changes the paragraph count');
+    restore(draft);
+    edit(near,near,'字'.repeat(130));
+    compare('interior line changes height');
+    restore(draft);
+    edit(near,near,'𠮷');
+    compare('UTF-16 offsets and character count after a supplementary character');
+   }
    // A short final line has a checkpoint but no following checkpoint.
    // Its signature may stay in place only while its measured height agrees.
    restore({subject:'合成文稿',body:plain});

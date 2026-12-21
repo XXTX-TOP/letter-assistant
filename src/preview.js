@@ -356,7 +356,7 @@ function needsCaretFollow(node){
 // remaining characters are identical but all their selection offsets moved.
 // Retain the actual DOM and update only its cursor positions.
 const offsetPrefix='<div data-offset="';
-function shiftedParts(parts,by){
+function shiftedParts(parts,by,after=-1){
  if(!by)return parts;
  return parts.map(s=>{
   if(!s.startsWith(offsetPrefix))return s;
@@ -364,10 +364,11 @@ function shiftedParts(parts,by){
   // Only replace that prefix. User text and inline markup are opaque.
   const end=s.indexOf('"',offsetPrefix.length);
   const offset=Number(s.slice(offsetPrefix.length,end));
+  if(offset<=after)return s;
   return offsetPrefix+(offset+by)+s.slice(end);
  });
 }
-function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0){
+function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0,after=-1){
  const root=$('sheets'),g=m.geo;
  const css=`width:${g.w*px}px;height:${g.h*px}px;padding:${(g.printTop||g.t)*px}px ${g.r*px}px ${g.b*px}px ${g.l*px}px`;
  const header=m.header&&m.project?projectPreview.header(m):'';
@@ -389,7 +390,8 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0){
     // canonical page markup instead of scanning the old markup again.
     for(let j=0;j<nodes.length;j++){
      const node=nodes[j];
-     node.setAttribute('data-offset',String(Number(node.getAttribute('data-offset'))+move));
+     const offset=Number(node.getAttribute('data-offset'));
+     if(offset>after)node.setAttribute('data-offset',String(offset+move));
     }
     frameMarkup.set(frame,markup);
     continue;
@@ -473,16 +475,21 @@ function editPlainLine(plan,point,source){
  if(document.fonts?.status==='loading')return false;
  const old=plan.source,following=plan.points[point.slot+1];
  const terminal=point.index===plan.lines.length-1;
- // Only the final paragraph can change length without moving any later
- // cursor or checkpoint. A new line or a removed paragraph must reflow.
- if(!terminal&&(!following||source.length!==old.length))return false;
+ // Before the last line, prove both boundaries around the one changed
+ // paragraph. Inserting a line, joining lines or editing elsewhere must
+ // go through pagination even if the total change is a single character.
+ if(!terminal&&!following)return false;
+ const move=source.length-old.length;
  const caret=$('body').selectionEnd,start=source.lastIndexOf('\n',caret-1)+1;
  const end=terminal?source.length:source.indexOf('\n',caret);
  if(start<point.offset||start<plan.markEnd||end<=start||end-start>768)return false;
+ const oldEnd=end-move;
+ if(oldEnd<=start||oldEnd-start>768)return false;
  if(terminal){
   if(start!==point.offset||old.length-start>768)return false;
- }else if(!source.startsWith(old.slice(point.offset,start),point.offset)||!source.endsWith(old.slice(end)))return false;
- const text=source.slice(start,end),before=old.slice(start,terminal?old.length:end);
+ }else if(old[oldEnd]!=='\n'||!source.startsWith(old.slice(point.offset,start),point.offset)||
+          !source.endsWith(old.slice(oldEnd)))return false;
+ const text=source.slice(start,end),before=old.slice(start,oldEnd);
  // Keep whitespace, escaped characters, scalar pairs and headings on
  // the ordinary path. Character deltas below are exact for this subset.
  // letterModel removes the closing if the final paragraph repeats it.
@@ -524,10 +531,20 @@ function editPlainLine(plan,point,source){
   const follow=needsCaretFollow(node);
   if(!follow)countPages();
   node.firstChild.data=text;
-  frameMarkup.set(frame,markup.replace(prev,()=>next));
   parts[index]=next;plan.lines[row]=text;plan.source=source;plan.reusedFrom=i+1;
-  if(text.length!==before.length){
-   plan.characters+=text.length-before.length;
+  if(move&&!terminal){
+   // Equal-height, indivisible paragraphs keep exactly the same breaks.
+   // The suffix is byte-for-byte identical and after every style range.
+   // Update absolute UTF-16 coordinates, including later rows on this page.
+   for(let page=i;page<plan.pp.length;page++)plan.pp[page]=shiftedParts(plan.pp[page],move,start);
+   for(let slot=point.slot+1;slot<plan.points.length;slot++){
+    const p=plan.points[slot];
+    p.searchAt+=move;p.offset+=move;p.characters+=move;
+   }
+   updateSheets(plan.pp,plan.paper,layout.units.px(1),i,null,i,move,start);
+  }else frameMarkup.set(frame,markup.replace(prev,()=>next));
+  if(move){
+   plan.characters+=move;
    $('count').textContent=plan.characters+' 字';
   }
   heights=known;
@@ -738,6 +755,7 @@ function render(target,m){
   globalThis.letterLog.sample('SHEETS',elapsed);
  }
  bodyPlan=track?{format,header,source,lines:m.body,pp,points,characters,end,recent:prior?.recent,plainKey,markEnd,
+  paper:{geo:g,footerMode:m.footerMode},
   closing:plainKey?one(draft.closing):'',blockLayout:plainKey?captureBlockLayout():null,
   noBlocks:!blocks.length,reusedFrom,base:point||reusedFrom?prior.base:nextHeights}:null;
  if(!stableView){zoom(false);desk.scrollTop=oldY;desk.scrollLeft=oldX}
