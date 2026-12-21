@@ -94,6 +94,28 @@ const sync=vm.runInNewContext('previewSync',sandbox);
  for(const variant of [{isTrusted:false},{target:$('docTitle')},{inputType:'insertFromPaste'},{inputType:'historyUndo'},
                        {isComposing:true},{data:'整段替换'},{type:'change'}])
   assert.equal(sync.promptInput({...native,...variant}),false);
+ // Some Mac corrections and the change-event repair supply only an input
+ // event. Never advance a paste, undo, line break, or unconfirmed candidate.
+ const plain={type:'input',target:area};
+ sandbox.bodyPlan.source='开头正文末尾';
+ const hint=(s,extra={})=>{area.value=s;return sync.promptInput({...plain,...extra})};
+ assert.equal(hint('开头改文末尾'),true);
+ assert.equal(hint('开头正文末'),true);
+ assert.equal(hint('开头正文末😀'),true);
+ assert.equal(hint('开头正文末',{isTrusted:true,inputType:'deleteContentBackward'}),true);
+ assert.equal(hint('开头改文末尾',{inputType:'insertReplacementText',isTrusted:true}),true);
+ for(const bad of ['改头正文末改','开头正文末尾','开头大段变化末尾','开头正\n文末尾'])
+  assert.equal(hint(bad),false);
+ for(const inputType of ['historyUndo','insertFromPaste','deleteByCut'])
+  assert.equal(hint('开头改文末尾',{inputType,isTrusted:true}),false);
+ send('compositionstart');
+ assert.equal(hint('开头改文末尾'),false);
+ area.value=sandbox.bodyPlan.source;
+ send('compositionend');clock(0);frame();
+ const updates=values.length;
+ input('开头改文末尾');clock(0);frame();
+ assert.deepEqual(values.slice(updates),['开头改文末尾']);
+ sandbox.bodyPlan.source=area.value;
  const composing=v=>{area.value=v;$('entry').send('input',area,{isComposing:true})};
  const start=values.length;
  send('compositionstart');composing('jia');clock(0);

@@ -5,7 +5,7 @@ let blocks=[],scale=0,flashTimeout,storeTimer,revision=0,pending=0;
 // input must not postpone the fallback when WebKit delays a frame.
 function createLivePreview(){
  let pending=null,generation=0,advanced=null;
- const seen=new WeakMap();
+ const seen=new WeakMap(),markedBody=new WeakMap();
  function cancel(){
   globalThis.letterTrace?.cancel();unschedule();
   if(advanced){cancelAnimationFrame(advanced.frame);advanced=null}
@@ -26,8 +26,23 @@ function createLivePreview(){
   return (el?.id==='body'||el?.id==='docBody')&&!!window.webkit?.messageHandlers?.letterDesktop;
  }
  function promptInput(e){
-  return e?.type==='input'&&e.isTrusted===true&&!e.isComposing&&nativeBody(e.target)&&
-   e.inputType==='insertText'&&e.data?.length<=2;
+  const field=e?.target;
+  if(e?.type!=='input'||e.isComposing||!nativeBody(field)||markedBody.get(field)===generation)return false;
+  if(e.inputType==='insertText')return e.isTrusted===true&&e.data?.length<=2;
+  // Corrections, deletions and change/input repair can arrive without
+  // insertText metadata. Prove a small edit against the last painted body
+  // before advancing it. This hint changes scheduling only, never trust,
+  // saving, or the layout checks. Avoid asking WebKit to resolve a caret.
+  if(field.id!=='body'||!bodyPlan?.plainKey)return false;
+  if(e.inputType&&(!e.isTrusted||!['deleteContentBackward','deleteContentForward','insertReplacementText'].includes(e.inputType)))return false;
+  const prior=bodyPlan.source,next=field.value;
+  if(prior===next||Math.abs(next.length-prior.length)>2)return false;
+  const limit=Math.min(next.length,prior.length);
+  let i=0;
+  while(i<limit&&prior.charCodeAt(i)===next.charCodeAt(i))i++;
+  const shared=Math.max(0,Math.max(next.length,prior.length)-i-2);
+  return (!shared||prior.endsWith(next.slice(-shared)))&&
+   !/[\r\n]/.test(prior.slice(i,prior.length-shared)+next.slice(i,next.length-shared));
  }
  function advance(ticket){
   if(advanced||pending!==ticket)return;
@@ -55,13 +70,16 @@ function createLivePreview(){
   // a final input event. Go through the ordinary edit path once, preserving
   // marks and draft revision handling. Never use an old field after a switch.
   const accepts=el=>el.matches?.(selector);
-  function remember({target:el}){
-   if(accepts(el))seen.set(el,{value:el.value,generation});
+  function remember({target:el,type}){
+   if(!accepts(el))return;
+   if(type==='compositionstart'&&nativeBody(el))markedBody.set(el,generation);
+   seen.set(el,{value:el.value,generation});
   }
   function finish({target:el,type}){
    if(!accepts(el))return;
    const before=seen.get(el);
    if(before&&before.generation!==generation)return;
+   if(type==='compositionend')markedBody.delete(el);
    const epoch=generation;
    // WebKit may deliver the final edit as a composing input before it
    // confirms the text. Reuse the existing compositionend callback, even
