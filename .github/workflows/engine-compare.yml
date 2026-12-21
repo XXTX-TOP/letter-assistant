@@ -85,7 +85,7 @@ jobs:
           "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$PWD/tests/mac-perf/profile.js" "$RUNNER_TEMP/preview/profile.json"
           cat "$RUNNER_TEMP/preview/profile.json"
       - name: Split replacement latency into queuing, geometry and two frames
-        if: inputs.preview == 'profile'
+        if: inputs.preview == 'profile' || inputs.preview == 'queue'
         run: |
           "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$PWD/tests/mac-perf/field-timing.js" "$RUNNER_TEMP/preview/field-timing.json"
       - name: Compare next-turn policies with the same AppKit edit and follow-up frame

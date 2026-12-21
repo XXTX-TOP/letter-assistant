@@ -14,19 +14,29 @@ function summary(xs){
 }
 async function measure(label,n,policy,focus){
  const source=Array.from({length:n},(_,i)=>'第'+(i+1)+'项现场复检记录。').join('\n');
+ // A mounted-value control keeps the field connected during restore.
+ // This changes no production behavior and never starts an input method.
  field.blur();
+ if(policy==='mounted')field.focus({preventScroll:true});
  restore({subject:'时序复核',to:'合成单位',body:source,closing:'特此函告。'});
+ if(policy==='mounted')field.blur();
  const last=source.length-1,at=source.lastIndexOf('\n')+1;
  if(focus)field.focus({preventScroll:true});
  field.setSelectionRange(last+1,last+1);
  await frame();await frame();
  const paint=render,request=previewSync.request,geometry=Element.prototype.getBoundingClientRect;
- const rows=[];
+ const rows=[],channel=new MessageChannel();
  let row=null;
+ channel.port1.onmessage=e=>{if(e.data===row.id)previewSync.flush()};
  try {
-  // Two controls use the existing queue, changing only whether the one
-  // pending paint gets the earlier turn. Neither changes the input value.
-  if(policy!=='actual')previewSync.request=(fn,target)=>request(fn,target,policy==='early');
+  // Change only the scheduling of the existing paint. Keep the RAF
+  // and the fallback in every arm. Never let a late task flush a later edit.
+  if(!['actual','mounted'].includes(policy))previewSync.request=(fn,target)=>{
+   request(fn,target,policy==='early');
+   const current=row;
+   if(policy==='message')channel.port2.postMessage(row.id);
+   if(policy==='microtask')queueMicrotask(()=>{if(row===current)previewSync.flush()});
+  };
   render=function(...args){
    row.start=now();
    const v=paint.apply(this,args);
@@ -41,7 +51,7 @@ async function measure(label,n,policy,focus){
    return value;
   };
   for(let i=0;i<28;i++){
-   row={start:0,finish:0,writes:0,reads:0,rect:0};
+   row={id:i,start:0,finish:0,writes:0,reads:0,rect:0};
    const ch=i%2?'甲':'乙',begin=now();
    field.setRangeText(ch,last,last+1,'end');
    const stamp=now();
@@ -60,6 +70,7 @@ async function measure(label,n,policy,focus){
     first:first-begin,next:second-begin});
   }
  }finally{
+  channel.port1.close();channel.port2.close();
   render=paint;previewSync.request=request;Element.prototype.getBoundingClientRect=geometry;
   clearTimeout(storeTimer);
  }
@@ -70,7 +81,7 @@ async function measure(label,n,policy,focus){
   ...Object.fromEntries(Object.keys(rows[0]).map(k=>[k,summary(rows.map(r=>r[k]))]))};
 }
 for(const n of [250,2770]){
- for(const policy of ['actual','early','frame'])await measure(n+'-'+policy,n,policy,false);
+ for(const policy of ['actual','early','frame','message','microtask','mounted'])await measure(n+'-'+policy,n,policy,false);
 }
-for(const policy of ['frame','early','actual'])await measure('focused-'+policy,2770,policy,true);
+for(const policy of ['frame','microtask','message','mounted','early','actual'])await measure('focused-'+policy,2770,policy,true);
 return JSON.stringify(results);
