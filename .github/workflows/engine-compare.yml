@@ -8,7 +8,7 @@ on:
         description: '对照对象。默认保留离线打包内核测试。'
         type: choice
         default: engine
-        options: [engine, profile, compare, appkit, isolate, startup]
+        options: [engine, profile, compare, compare15, appkit, isolate, startup]
 permissions:
   contents: read
 jobs:
@@ -58,9 +58,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/checkout@v4
-        if: inputs.preview == 'compare' || inputs.preview == 'appkit' || inputs.preview == 'startup'
+        if: inputs.preview == 'compare' || inputs.preview == 'compare15' || inputs.preview == 'appkit' || inputs.preview == 'startup'
         with:
-          ref: 18f90db3e30306ce063c87ff4f42ce20dd692e13
+          ref: ${{ inputs.preview == 'compare15' && '432b7d08d41613c1581234a7003ffc9598dea0a5' || '18f90db3e30306ce063c87ff4f42ce20dd692e13' }}
           persist-credentials: false
           path: mac-reference
       - name: Build an isolated hosted WebKit probe
@@ -78,7 +78,7 @@ jobs:
         if: inputs.preview == 'startup'
         run: python3 tests/mac-perf/startup.py mac-reference
       - name: Isolate pending text field layout from paper updates
-        if: inputs.preview == 'profile' || inputs.preview == 'compare'
+        if: inputs.preview == 'profile' || inputs.preview == 'compare' || inputs.preview == 'compare15'
         run: |
           "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$PWD/tests/mac-perf/profile.js" "$RUNNER_TEMP/preview/profile.json"
           cat "$RUNNER_TEMP/preview/profile.json"
@@ -98,8 +98,10 @@ jobs:
           cp fonts/{LetterFang,Song}.ttf mac-reference/dist/macos/
           "$RUNNER_TEMP/probe" "$PWD/mac-reference/dist/macos/LetterAssistant.html" "$PWD/tests/mac-perf/appkit.js" "$RUNNER_TEMP/preview/base-appkit.json"
           "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$PWD/tests/mac-perf/appkit.js" "$RUNNER_TEMP/preview/new-appkit.json"
-      - name: Compare synthetic editing and full pagination with v1.6.14
-        if: inputs.preview == 'compare'
+      - name: Compare editing and full pagination with the pinned reference
+        if: inputs.preview == 'compare' || inputs.preview == 'compare15'
+        env:
+          PREVIEW_COMPARISON: ${{ inputs.preview }}
         run: bash tests/mac-perf/compare.sh mac-reference
       - uses: actions/upload-artifact@v4
         if: always()

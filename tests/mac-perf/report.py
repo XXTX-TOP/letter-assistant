@@ -5,6 +5,14 @@ from pathlib import Path
 from statistics import median
 
 base = Path(sys.argv[1])
+reference = (base / "base.sha").read_text().strip()
+candidate = (base / "new.sha").read_text().strip()
+versions = {
+    "18f90db3e30306ce063c87ff4f42ce20dd692e13": "1.6.14",
+    "432b7d08d41613c1581234a7003ffc9598dea0a5": "1.6.15",
+}
+version = versions[reference]
+print(f"固定基线 {version} · `{reference}` → `{candidate}`")
 groups = [[json.loads((base / f"{side}-{n}.json").read_text()) for n in (1, 2, 3)] for side in ("base", "new")]
 print("### GitHub Apple Silicon · WKWebView")
 print("使用相同虚构样本交替测量，各列取三轮中位数。帧回调不等于实际屏幕显示。")
@@ -90,7 +98,11 @@ for key_name, size, label in scenarios:
 
 print()
 old_marks, new_marks = [[r["styled100p"]["getters"]["markRows"] for r in group] for group in groups]
-assert all(n > 0 for n in old_marks) and new_marks == [0, 0, 0]
+if version == "1.6.14":
+    assert all(n > 0 for n in old_marks) and new_marks == [0, 0, 0]
+else:
+    # Both 1.6.15 and its successors must avoid unneeded row projections.
+    assert old_marks == new_marks == [0, 0, 0]
 print(f"- 100 页含标红和加粗。独立追加 8 次输入，按段生成的格式列表数由 {old_marks} 变为 {new_marks}。")
 for key in ("notice6", "notice250"):
     counts = [[r[key]["statusWrites"] for r in group] for group in groups]
@@ -108,3 +120,27 @@ for page in ("2", "80"):
         old, new = [p["interior"][page][k] for p in probes]
         assert old["n"] == new["n"] == 24
         print(f'| {page} | {k} | {old["mean"]} | {new["mean"]} | {old["p95"]} | {new["p95"]} |')
+
+
+def distribution(samples):
+    return {k: round(median(row[k] for row in samples), 3) for k in ("p50", "p95", "p99")}
+
+
+# Keep both directions. An earlier preview can mask a slower editor if we
+# only retain the input-to-frame interval, or only retain improvements.
+changes = []
+for key_name, size, label in scenarios:
+    for mode in actions(size):
+        for phase in phases(mode):
+            old, new = [distribution([r[key_name][mode][phase] for r in group]) for group in groups]
+            changes.append(dict(scenario=key_name, pages=size, operation=mode, phase=phase,
+                                old=old, new=new, deltaP95=round(new["p95"] - old["p95"], 3)))
+for scene in ("shortLetter", "photoLetter", "tenPages", "longLetter", "longPhotos"):
+    for phase in ("handler", "render", "inputToFrame", "compositionToFrame"):
+        old, new = [distribution([r["scenes"][scene][phase] for r in group]) for group in groups]
+        changes.append(dict(scenario=scene, pages=groups[1][0]["scenes"][scene]["pages"],
+                            operation="script", phase=phase, old=old, new=new,
+                            deltaP95=round(new["p95"] - old["p95"], 3)))
+out = dict(schema=1, unit="ms", reference=reference, candidate=candidate,
+           physicalDisplay=None, systemIME=None, measurements=changes)
+(base / "comparison.json").write_text(json.dumps(out, indent=2) + "\n")

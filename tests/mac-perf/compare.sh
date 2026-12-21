@@ -2,6 +2,12 @@
 # Two editor versions, same WKWebView harness, same bundled fonts and same runner.
 set -euo pipefail
 [[ "$GITHUB_ACTIONS" = true && "$RUNNER_ENVIRONMENT" = github-hosted && "$(uname -sm)" = 'Darwin arm64' ]]
+case "${PREVIEW_COMPARISON:-compare}" in
+  compare) reference=18f90db3e30306ce063c87ff4f42ce20dd692e13 ;;
+  compare15) reference=432b7d08d41613c1581234a7003ffc9598dea0a5 ;;
+  *) echo "Unknown Mac comparison" >&2; exit 2 ;;
+esac
+[[ "$(git -C "$1" rev-parse HEAD)" = "$reference" && "$(git rev-parse HEAD)" = "$GITHUB_SHA" ]]
 out="$RUNNER_TEMP/preview"
 dir=$(mktemp -d "$RUNNER_TEMP/letter-perf.XXXXXX")
 mkdir -p "$out" "$dir"/{base,new}
