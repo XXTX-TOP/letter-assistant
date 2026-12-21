@@ -174,6 +174,29 @@ for(const page of [2,80]){
  compare();
  results.interior[page]=Object.fromEntries(Object.keys(rows[0]).map(k=>[k,summary(rows.map(r=>r[k]))]));
 }
+// Count offset traffic separately, without touching the latency measurements.
+// This exposes a full read-back pass even when host timing is noisy.
+{
+ const get=Element.prototype.getAttribute,observer=new MutationObserver(()=>{});
+ const row=results.offsetTraffic={getAttributeCalls:0};
+ const anchor=sheets.children[1].querySelector('[data-offset]'),at=Number(anchor.dataset.offset)+1;
+ const following=Array.from(sheets.querySelectorAll('[data-offset]')).filter(el=>+el.dataset.offset>at);
+ row.expected=following.length;
+ observer.observe(sheets,{attributes:true,subtree:true,attributeFilter:['data-offset']});
+ try{
+  Element.prototype.getAttribute=function(name){
+   if(name==='data-offset')row.getAttributeCalls++;
+   return get.call(this,name);
+  };
+  input.setRangeText('甲',at,at,'end');render('body');
+  row.writes=observer.takeRecords().length;
+  row.retained=following.filter(el=>el.isConnected).length;
+ }finally{
+  Element.prototype.getAttribute=get;observer.disconnect();
+ }
+ requireValue(input.value===sample(n).slice(0,at)+'甲'+sample(n).slice(at),'lost offset sample edit');
+ compare();
+}
 results.fullMatch=true;
 return JSON.stringify(results);
 

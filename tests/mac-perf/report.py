@@ -115,11 +115,20 @@ print("|---|---|---:|---:|---:|---:|")
 probes = [json.loads((base / name).read_text()) for name in ("profile-base.json", "profile.json")]
 assert all(p["hosted"] and p["fullMatch"] for p in probes)
 assert probes[0]["pages"] == probes[1]["pages"]
+old_traffic, new_traffic = [p["offsetTraffic"] for p in probes]
+assert new_traffic["getAttributeCalls"] == 0 and new_traffic["expected"] > 0
+assert new_traffic["writes"] == new_traffic["retained"] == new_traffic["expected"] == old_traffic["expected"]
 for page in ("2", "80"):
     for k in ("field", "pager", "moveMarkup", "sheets", "caret"):
         old, new = [p["interior"][page][k] for p in probes]
         assert old["n"] == new["n"] == 24
         print(f'| {page} | {k} | {old["mean"]} | {new["mean"]} | {old["p95"]} | {new["p95"]} |')
+
+
+print(f'第 2 页首段插字后须更新 {new_traffic["expected"]} 个光标位置。'
+      f'候选保留并更新了 {new_traffic["retained"]} 个原节点。'
+      f'显式 getAttribute 调用从 {old_traffic["getAttributeCalls"]} 次变为 {new_traffic["getAttributeCalls"]} 次。'
+      '调用计数不含旧版通过 dataset 的读取。')
 
 
 def distribution(samples):
@@ -142,5 +151,6 @@ for scene in ("shortLetter", "photoLetter", "tenPages", "longLetter", "longPhoto
                             operation="script", phase=phase, old=old, new=new,
                             deltaP95=round(new["p95"] - old["p95"], 3)))
 out = dict(schema=1, unit="ms", reference=reference, candidate=candidate,
-           physicalDisplay=None, systemIME=None, measurements=changes)
+           physicalDisplay=None, systemIME=None, measurements=changes,
+           offsetTraffic={"base": old_traffic, "new": new_traffic})
 (base / "comparison.json").write_text(json.dumps(out, indent=2) + "\n")

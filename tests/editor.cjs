@@ -50,6 +50,10 @@ const {execFileSync}=require('node:child_process');
    {
     const suffix='" class="para head"><span>第 99 条 &lt;div data-offset="999"&gt;</span></div>';
     const header='<div data-offset="',list=[header+'99'+suffix,header+'9999'+suffix,'<div class="sign">99</div>'];
+    const positions=[];
+    const partial=shiftedParts(list,1,99,positions);
+    check(partial[0]===list[0]&&partial[1]===header+'10000'+suffix&&partial[2]===list[2]&&
+     JSON.stringify(positions)==='[null,"10000"]','rebased positions disagree with markup');
     const next=shiftedParts(list,1);
     check(next[0]===header+'100'+suffix&&next[1]===header+'10000'+suffix&&next[2]===list[2],'offset digit transition');
     check(shiftedParts(next,-1).every((s,i)=>s===list[i])&&shiftedParts(list,0)===list,'offset move back');
@@ -187,7 +191,16 @@ const {execFileSync}=require('node:child_process');
     const offsets=before.map(n=>+n.dataset.offset);
     for(const row of [0,31,32,33,82,154]){
      const pos=offsets[row]+3,old=before[row].firstChild;
-     edit(pos,pos,'甲乙');
+     const previous=Element.prototype.getAttribute;
+     let offsetReads=0;
+     try{
+      Element.prototype.getAttribute=function(name){
+       if(name==='data-offset')offsetReads++;
+       return previous.call(this,name);
+      };
+      edit(pos,pos,'甲乙');
+     }finally{Element.prototype.getAttribute=previous}
+     check(offsetReads===0,'read back all following offsets '+row);
      check(bodyPlan===original&&old.isConnected&&old.data.includes('甲乙'),'rebuilt interior line '+row);
      check(before.every((el,i)=>el.isConnected&&+el.dataset.offset===offsets[i]+(i>row?2:0)&&
       input.value.startsWith(el.textContent,+el.dataset.offset)),'shifted cursor '+row);

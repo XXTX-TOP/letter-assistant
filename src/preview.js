@@ -374,7 +374,7 @@ function needsCaretFollow(node){
 // remaining characters are identical but all their selection offsets moved.
 // Retain the actual DOM and update only its cursor positions.
 const offsetPrefix='<div data-offset="';
-function shiftedParts(parts,by,after=-1){
+function shiftedParts(parts,by,after=-1,positions=null){
  if(!by)return parts;
  return parts.map(s=>{
   if(!s.startsWith(offsetPrefix))return s;
@@ -382,8 +382,10 @@ function shiftedParts(parts,by,after=-1){
   // Only replace that prefix. User text and inline markup are opaque.
   const end=s.indexOf('"',offsetPrefix.length);
   const offset=Number(s.slice(offsetPrefix.length,end));
-  if(offset<=after)return s;
-  return offsetPrefix+(offset+by)+s.slice(end);
+  if(offset<=after){if(positions)positions.push(null);return s}
+  const next=String(offset+by);
+  if(positions)positions.push(next);
+  return offsetPrefix+next+s.slice(end);
  });
 }
 function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0,after=-1){
@@ -394,8 +396,15 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0,after=-1){
  document.body.classList.toggle('landscapePaper',!!g.landscape);
  while(root.childElementCount>pp.length)root.lastElementChild.remove();
  const stop=move?pp.length:until;
+ // The tail still has its old absolute offsets. Rebase each page once,
+ // using one short scratch list for both the canonical markup and DOM.
+ const positions=stop>until?[]:null;
  const added=stop>root.childElementCount?document.createDocumentFragment():null;
  for(let i=skip;i<stop;i++){
+  if(i>=until){
+   positions.length=0;
+   pp[i]=shiftedParts(pp[i],move,after,positions);
+  }
   const parts=pp[i];
   const footer=m.project?projectPreview.footer(m,i+1,pp.length):`<div class="pagenum ${m.footerMode}" style="bottom:${g.footer/20+13.1}pt">第<span class="latin"> ${i+1} </span>页<span class="latin"> </span>共<span class="latin"> ${pp.length} </span>页</div>`;
   const markup=`<article class="paper" style="${css}">${header}${parts.join('')}${footer}</article>`;
@@ -403,13 +412,11 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0,after=-1){
   if(!frame){frame=document.createElement('div');frame.className='frame';added.appendChild(frame)}
   if(i>=until){
    const nodes=frameCursors.get(frame);
-   if(nodes&&frameMarkup.has(frame)){
-    // The new parts already contain every shifted offset. Reuse the
-    // canonical page markup instead of scanning the old markup again.
-    for(let j=0;j<nodes.length;j++){
-     const node=nodes[j];
-     const offset=Number(node.getAttribute('data-offset'));
-     if(offset>after)node.setAttribute('data-offset',String(offset+move));
+   if(nodes&&nodes.length===positions.length&&frameMarkup.has(frame)){
+    // Keep the node order captured when this page was built. A differing
+    // count falls through to canonical rendering, never a partial rebase.
+    for(let j=0;j<positions.length;j++){
+     if(positions[j]!==null)nodes[j].setAttribute('data-offset',positions[j]);
     }
     frameMarkup.set(frame,markup);
     continue;
@@ -554,7 +561,6 @@ function editPlainLine(plan,point,source){
    // Equal-height, indivisible paragraphs keep exactly the same breaks.
    // The suffix is byte-for-byte identical and after every style range.
    // Update absolute UTF-16 coordinates, including later rows on this page.
-   for(let page=i;page<plan.pp.length;page++)plan.pp[page]=shiftedParts(plan.pp[page],move,start);
    for(let slot=point.slot+1;slot<plan.points.length;slot++){
     const p=plan.points[slot];
     p.searchAt+=move;p.offset+=move;p.characters+=move;
@@ -724,7 +730,7 @@ function render(target,m){
     pp[old.page]=current.concat(shiftedParts(prior.pp[old.page].slice(old.count),move));
     reusedFrom=old.page+1;
     const tailPages=prior.pp.slice(reusedFrom);
-    pp=pp.concat(move?tailPages.map(page=>shiftedParts(page,move)):tailPages);
+    pp=pp.concat(tailPages);
     for(let j=old.slot;j<prior.points.length;j++){
      const p=prior.points[j];
      points.push({...p,offset:p.offset+move,searchAt:p.searchAt+move,characters:p.characters+delta,count:p.count+(p.page===old.page?shift:0)});
