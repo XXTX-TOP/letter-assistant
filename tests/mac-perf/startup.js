@@ -6,6 +6,10 @@ await songReady;await document.fonts.ready;
 const ready=performance.now();
 await new Promise(resolve=>requestAnimationFrame(resolve));
 const frame=performance.now();
+// Freeze counters before the explicit full-layout correctness check.
+const costs=JSON.parse(JSON.stringify(window.__startupCosts));
+if(!costs.restore.count||!costs.render.count||!costs.letterHeight.count||!costs.zoom.count)
+ throw Error('missing initial layout trace');
 if(!$('sheets').querySelector('.paper .offices')||typeof showLetterLog!=='function'||
    stages.at(-1)[0]!=='finished')throw Error('editor startup incomplete');
 if(!document.documentElement.classList.contains('macOffice')||!document.body.classList.contains('uiReady')||
@@ -20,7 +24,7 @@ if(old!==$('sheets').innerHTML)throw Error('initial page changes after font read
 const timing=performance.getEntriesByType('navigation')[0];
 const start=stages[0][1],end=stages.at(-1)[1];
 return JSON.stringify({startup:{
- htmlUntilScript:start,scriptTotal:end-start,scriptToProbe:loaded-end,
+ costs,htmlUntilScript:start,scriptTotal:end-start,scriptToProbe:loaded-end,
  fontWaitAfterProbe:ready-loaded,firstProbeFrame:frame,physicalDisplay:null,
  navigation:timing?{responseEnd:timing.responseEnd,interactive:timing.domInteractive,
   documentLoaded:timing.domContentLoadedEventEnd,load:timing.loadEventEnd}:null,
