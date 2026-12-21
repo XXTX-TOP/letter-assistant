@@ -290,7 +290,8 @@ async function run(){
   await set({'累计问题':'25','累计正式销项':'5','累计加急问题':'8','加急累计正式销项':'3','累计加急户数':'3','加急已整户销项':'1','加急施工单位1':'甲组','加急施工单位1未销项':'2'});
   await assertReport({'尚未销项':'20','整体销项率':'20.0%','加急尚未销项':'5','加急施工单位占比':'40.0%','加急销户率':'33.3%'});
   assert.deepEqual(await page.evaluate(()=>mock.controls.filter(c=>c.title==='加急尚未销项').map(c=>c.text)),['5','5']);
-  assert(await field('加急销户率').evaluate(n=>n.readOnly));
+  const homeRate=page.getByLabel('加急销户率（自动）',{exact:true});
+  assert(await homeRate.evaluate(n=>n.readOnly&&n.value==='33.3%'));
   await set({'五方通话点位 5':'测试西侧','五方通话测试情况 5':'两处待复测'});
   await assertReport({'五方通话点位 5':'测试西侧','五方通话测试情况 5':'两处待复测','尚未销项':'20'});
   await page.evaluate(()=>{

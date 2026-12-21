@@ -2,7 +2,7 @@
 'use strict';
 require('./hosted-only.cjs');
 require('./handover.cjs');
-require('./group-report.cjs');
+const groupReportSample=require('./group-report.cjs');
 {
  const crc=require('../src/docx.js').crc;
  for(const count of [0,1,2,3,6,7,8,9,15,16,31,256,1033,99999]){
@@ -388,7 +388,7 @@ for(const data of [{day:'1a'},{total:-1},{closed:'1%'},{plan:'3.1'},{firms:null}
    if(standard==='official'){assert.equal(s.geo.width,Math.round(156*1440/25.4));assert.equal(s.size,16)}
    await generate(d);
   }
-  await generate(warm);await generate(rectDraft);await generate(custom);
+  await generate(warm);await generate(rectDraft);await generate(custom);await generate(groupReportSample);
   for(const d of [demo,paper,zero,report({total:32,closed:1}).d])await generate(d);
   execFileSync(process.platform==='win32'?'python':'python3',['-B',path.join(__dirname,'project-files.py'),tmp,String(index)],{stdio:'inherit'});
  }finally{fs.rmSync(tmp,{recursive:true,force:true})}

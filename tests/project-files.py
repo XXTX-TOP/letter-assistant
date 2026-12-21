@@ -7,7 +7,7 @@ from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'skills/work-contact-letter/scripts'))
-from verify import verify
+from verify import verify, verify_project
 
 root = Path(sys.argv[1])
 w = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
@@ -61,6 +61,19 @@ for i in range(int(sys.argv[2])):
             assert foot.find('.//'+w+'jc').get(w+'val') == 'right'
             margins = xml.find('.//'+w+'pgMar')
             assert [margins.get(w+k) for k in ('top', 'bottom', 'left', 'right')] == ['879', '822', '935', '935']
+            if data['handover']['department']:
+                for target in ('截至12月31日', '81.0%', '三个点位需复测', '占5条的40.0%', '现场记录 0'):
+                    altered = ET.fromstring(doc.read('word/document.xml'))
+                    affected = [el for el in altered.iter(w+'t') if target in (el.text or '')]
+                    assert len(affected) == 1, target
+                    affected[0].text = affected[0].text.replace(target, '改写')
+                    try:
+                        verify_project(data, doc, altered)
+                    except ValueError as exc:
+                        assert '集团版' in str(exc)
+                    else:
+                        raise AssertionError('accepted modified group report: '+target)
+                print('Group DOCX rejected modified date, rates, intercom result, share and issue text')
         elif 'handover' in data:
             paras = list(xml.iter(w+'p'))
             heads = [p for p in paras if p.find(w+'pPr/'+w+'pStyle[@'+w+'val="Heading1"]') is not None]

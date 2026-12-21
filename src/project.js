@@ -23,7 +23,7 @@ const projectDocs=(()=>{
   tableTitle:100,afterTable:10000,confirmation:900,scope:500,period:250,masthead:100
  };
  const mm=n=>Math.round(n*1440/25.4);
- const choices={standard:Object.keys(catalog.standards),layout:Object.keys(catalog.layouts),box:['normal','large','none'],pageStyle:['none','total','dash'],
+ const choices={standard:Object.keys(catalog.standards),layout:Object.keys(catalog.layouts),box:['normal','large','none'],pageStyle:['none','total','dash','single'],
   family:[fontBody,fontTitle],grid:['tasks','handover','action','approval','custom']};
  const ranges={size:[10.5,18],leading:[14,42],indent:[0,4],top:[16,45],bottom:[16,45],left:[16,42],right:[16,42]};
  const grids={tasks:taskHeaders,handover:['序号','移交内容','数量 / 单位','备注'],action:['序号','事项 / 部位','处理意见','跟进人'],approval:['序号','审批环节','意见','签字与日期']};
@@ -208,7 +208,7 @@ const projectDocs=(()=>{
    ...(kind===request.kind?{request:request.blank(),to:'分公司领导',closing:c.ends,pageStyle:'none',size:12,leading:22.5}:{}),
    ...(forms.records.has(kind)?{sheet:forms.blank(kind),title:kind,date:'',showDate:false,issuer:'',dept:'',recordCode:forms.records.get(kind).code,effective:'',family:forms.records.get(kind).id?fontTitle:fontBody,pageStyle:'none'}:{}),
    ...(kind===contract.kind?{contract:contract.blank(),date:'',showDate:false,issuer:'',dept:'',family:fontTitle,pageStyle:'total'}:{}),
-   ...(kind===handover.group.kind?{handover:handover.group.initial(today()),date:'',showDate:false,issuer:'',dept:'',pageStyle:'total',branding:false,embed:false,
+   ...(kind===handover.group.kind?{handover:handover.group.initial(today()),date:'',showDate:false,issuer:'',dept:'',pageStyle:'single',branding:false,embed:false,
     family:fontTitle,size:12,leading:17.5,indent:0,top:16,bottom:16,left:16.5,right:16.5,recordCode:'',effective:''}:{}),
    ...(kind===handover.kind?{handover:handover.fresh(today()),date:'',showDate:false,issuer:'',dept:'',pageStyle:'none',branding:false,
     family:fontTitle,size:11.5,leading:17.5,top:22,bottom:22,left:25,right:25,recordCode:'',effective:''}:{}),
@@ -336,7 +336,7 @@ const projectDocs=(()=>{
    handover.group.write(q,text,item=>items.push(item),paper);
    return {project:true,kind:d.kind,subject:handover.title(q),embed:d.embed,geo:g,size,line,family,items,no:'',record:false,
     header:{groupReport:true,code:typeof paper==='function'?d.kind:code},groupReport:{department:q.department.trim()},
-    pageStyle:d.pageStyle==='total'?'single':d.pageStyle,date:''};
+    pageStyle:d.pageStyle,date:''};
   }
   if(d.handover){
    handover.write(d.handover,text,paper);

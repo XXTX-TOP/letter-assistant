@@ -65,4 +65,5 @@ assert.throws(()=>project.prepare({...d,handover:{...q,points:Array.from({length
 assert.throws(()=>project.prepare({...d,handover:{...q,open:'0'}}));
 assert.throws(()=>project.prepare({...d,kind:h.kind}));
 assert.equal(project.blank(h.kind).handover.edition,undefined);
+module.exports=d;
 console.log('Group report: two grids, five page starts, 13 subjects, handover rates, privacy and date rollover OK');
