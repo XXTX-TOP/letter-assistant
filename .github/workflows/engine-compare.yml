@@ -8,7 +8,7 @@ on:
         description: '对照对象。默认保留离线打包内核测试。'
         type: choice
         default: engine
-        options: [engine, profile, compare, compare15, appkit, isolate, startup]
+        options: [engine, profile, compare, compare15, appkit, isolate, startup, queue]
 permissions:
   contents: read
 jobs:
@@ -86,6 +86,12 @@ jobs:
         if: inputs.preview == 'profile'
         run: |
           "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$PWD/tests/mac-perf/field-timing.js" "$RUNNER_TEMP/preview/field-timing.json"
+      - name: Compare next-turn policies with the same AppKit edit and follow-up frame
+        if: inputs.preview == 'queue'
+        run: |
+          set -euo pipefail
+          cat tests/mac-perf/queue.js tests/mac-perf/appkit.js > "$RUNNER_TEMP/appkit.js"
+          "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$RUNNER_TEMP/appkit.js" "$RUNNER_TEMP/preview/queue.json"
       - name: Attribute synthetic AppKit input stalls on one long field
         if: inputs.preview == 'isolate'
         run: |

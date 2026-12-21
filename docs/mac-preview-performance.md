@@ -8,6 +8,7 @@
 | `startup` | 在临时副本上区分进程、WebKit、模块初始化、字体和测试帧回调，交替四轮 | 启动摘要与分段数据 |
 | `profile` | 定位输入框、纸面、几何读取、光标和位置调整的开销 | `profile.json` |
 | `isolate` | 只改变大段正文写入方式，对比后续输入延迟 | `isolate.json` |
+| `queue` | 在托管 WebKit 对照四种预览排队策略。每组正反顺序各 20 次，核对两个帧回调和完整分页，实验不进入桌面应用 | `queue.json` |
 | `appkit` | 原生文字输入接口单轮对照，适合改动后的快速检查 | `base-appkit.json` 和 `new-appkit.json` |
 | `compare` | 用 1.6.14 基线与候选交替对照三轮 | 作业摘要、`preview-profile` 内的 `comparison.json` 和分段样本 |
 | `compare15` | 用 1.6.15 基线与候选交替对照三轮，采集相同的分位数与正确性证据 | 同上 |

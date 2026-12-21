@@ -209,6 +209,9 @@ async function sample(pages,n,control,photos,marked=false){
  const key=marked?'styled':control?'control':photos&&pages===100?'editingPhoto':'editing';
  report.appkit[key+pages+'p']=cases;
 }
+// The separate queue experiment reuses observe() without changing the
+// ordinary paired run or the desktop application.
+if(typeof compareQueues==='function')return compareQueues();
 for(const [pages,n] of [[1,6],[10,250],[100,2770]]){
  await sample(pages,n,true);
  await sample(pages,n,false);
