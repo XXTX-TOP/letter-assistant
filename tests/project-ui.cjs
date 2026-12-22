@@ -69,6 +69,8 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   }
   await p.fill('#subject','联系函仍在本机');
   assert.equal(await p.locator('#quickTypes button').count(),26);
+  assert.equal(await p.locator('#quickTypes button').first().textContent(),'工作联系函');
+  assert.equal(await p.locator('#quickTypes').getByRole('button',{name:'印发通知',exact:true}).evaluate(b=>b.previousElementSibling.textContent),'通知与提示');
   for(const label of ['承接查验及整改进度汇报','工程整改进度汇报（集团版）','项目合同','突发事件处理记录表','工作报事单','约谈记录表','考核单','警告通知书'])assert.equal(await p.locator('#quickTypes').getByRole('button',{name:label,exact:true}).count(),1);
   assert.equal(await p.innerText('footer .version'),'v'+require('../.codex-plugin/plugin.json').version);
   await select('温馨提示');

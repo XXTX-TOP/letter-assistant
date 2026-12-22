@@ -237,6 +237,10 @@ async function run(){
      const result=await letterWordTemplates.prepare(item.name);
      if(!result.canInsert||!result.file.size||result.font)throw Error('invalid template size or font');
      if(!result.count)withoutControls.push(item.name);
+     if(item.name==='印发通知'){
+      const required=['完整标题','主送机关','机关代字','年份','发文序号','正文','发文机关','成文日期'];
+      if(required.some(key=>!result.names.includes(key)))throw Error('dispatch controls '+result.names.join(','));
+     }
      if(item.name==='户内整改日报')mock.daily=result.names;
      if(item.name==='承接查验及整改进度汇报'){
       if(result.count!==90||result.names.length!==87)throw Error('handover controls');
