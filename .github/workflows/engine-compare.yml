@@ -9,10 +9,10 @@ on:
         type: boolean
         default: false
       textkit_host:
-        description: 'TextKit 实验机型，Intel 单独记录功能兼容性'
+        description: 'TextKit 实验机型，默认 macOS 26 ARM，apple15 为 macOS 15 ARM 兼容验证，Intel 另记'
         type: choice
         default: apple
-        options: [apple, intel]
+        options: [apple, apple15, intel]
       preview:
         description: '对照对象。默认保留离线打包内核测试。'
         type: choice
@@ -61,7 +61,7 @@ jobs:
   preview:
     if: github.event_name == 'workflow_dispatch' && inputs.preview != 'engine'
     # Intel runs are distinct compatibility samples, never Apple Silicon timings.
-    runs-on: ${{ inputs.preview == 'textkit' && inputs.textkit_host == 'intel' && 'macos-15-intel' || 'macos-26' }}
+    runs-on: ${{ inputs.preview == 'textkit' && inputs.textkit_host == 'intel' && 'macos-15-intel' || inputs.preview == 'textkit' && inputs.textkit_host == 'apple15' && 'macos-15' || 'macos-26' }}
     timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
