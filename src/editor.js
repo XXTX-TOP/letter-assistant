@@ -90,8 +90,8 @@ function changed(e){
  if((target==='date'||target==='sync')&&$('sync').checked)$('signDate').value=$('date').value;
  if(!$('flash').hidden)$('flash').hidden=true;
  revision++;
- // Only advance small native insertions in an unstyled body. The shared
- // compositionend handler also covers WebKit commits without a final input.
+ // Advance verified small edits only. The shared compositionend handler
+ // also covers WebKit commits without a final input.
  const quick=target==='body'&&previewSync.promptInput(e)&&bodyPlan?.plainKey&&
   Math.abs(bodyPlan.source.length-field.value.length)<=2;
  previewSync.request(render,target,quick);

@@ -33,6 +33,13 @@ for round in 1 2 3; do
     echo "Starting WKWebView $side $round"
     "$RUNNER_TEMP/probe" "$dir/$side/LetterAssistant.html" "$PWD/tests/mac-perf/probe.js" "$out/$side-$round.json"
     "$RUNNER_TEMP/probe" "$dir/$side/LetterAssistant.html" "$PWD/tests/mac-perf/appkit.js" "$out/appkit-$side-$round.json"
+    candidate=false
+    if [[ "$side" = new ]]; then candidate=true; fi
+    {
+      printf 'const fieldTrial={candidate:%s,round:%d};\n' "$candidate" "$round"
+      cat tests/mac-perf/field-timing.js
+    } > "$dir/fields.js"
+    "$RUNNER_TEMP/probe" "$dir/$side/LetterAssistant.html" "$dir/fields.js" "$out/fields-$side-$round.json"
   done
 done
 python3 tests/mac-perf/report.py "$out" | tee -a "$GITHUB_STEP_SUMMARY"

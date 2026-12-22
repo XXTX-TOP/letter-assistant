@@ -206,7 +206,32 @@ for row in changes:
         continue
     deltas = " / ".join(f"{d:+g}" for d in row["pairedDeltaP95"])
     print(f'| {row["operation"]} | {row["phase"]} | {row["deltaP95"]:+g} | {deltas} | {row["direction"]} |')
-out = dict(schema=1, unit="ms", reference=reference, candidate=candidate,
+# Field timing starts before setRangeText. Keep it separate from input
+# events and the native responder. The extra candidate arm only changes the
+# timer policy in this disposable probe, never the editor or its assertions.
+print("\n### 长正文写入到连续两帧，含输入框自身处理\n")
+print("每轮 24 次，先做 4 次预热。对照组仅改变测试中的排队方式，首帧和第二帧都是相对同一次写入的累计时间。")
+print("| 焦点 | 阶段 | 原版 P95 | 候选 P95 | 候选强制提前 P95 | 候选三轮差值 |")
+print("| --- | --- | ---: | ---: | ---: | ---: |")
+windows = [[json.loads((base / f"fields-{side}-{n}.json").read_text()) for n in (1, 2, 3)] for side in ("base", "new")]
+field_results = {}
+for group, label in (("2770", "无焦点"), ("focused", "有焦点")):
+    samples = {}
+    for name, side, policy in (("base", 0, "actual"), ("new", 1, "actual"), ("early", 1, "early")):
+        rows = windows[side]
+        assert all(r["hosted"] and r["physicalDisplay"] is None and r["systemIME"] is None for r in rows)
+        samples[name] = [r["phases"][f"{group}-{policy}"] for r in rows]
+    rows = [s for arm in samples.values() for s in arm]
+    assert len({s["pages"] for s in rows}) == 1
+    assert all(s["fullMatch"] and s["focus"] == (group == "focused") for s in rows)
+    assert all(s["first"]["n"] == s["next"]["n"] == 24 and s["first"]["p95"] <= s["next"]["p95"] for s in rows)
+    field_results[group] = samples
+    for key, phase in [("handler", "处理输入"), ("first", "第一帧"), ("next", "第二帧")]:
+        values = [[row[key]["p95"] for row in samples[k]] for k in ("base", "new", "early")]
+        deltas = " / ".join(f"{b-a:+g}" for a, b in zip(*values[:2]))
+        print(f"| {label} | {phase} | " + " | ".join(f"{median(v):g}" for v in values) + f" | {deltas} |")
+
+out = dict(schema=1, unit="ms", reference=reference, candidate=candidate, fieldTiming=field_results,
            physicalDisplay=None, systemIME=None, measurements=changes,
            offsetTraffic={"base": old_traffic, "new": new_traffic},
            notices={"base": probes[0]["notices"], "new": probes[1]["notices"]},

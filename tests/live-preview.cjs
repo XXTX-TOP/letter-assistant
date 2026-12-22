@@ -130,6 +130,25 @@ const sync=vm.runInNewContext('previewSync',sandbox);
  send('compositionstart');composing('old');send('compositionend');
  sync.reset();area.value='下份';clock(0);frame();
  assert.equal(values.length,start+2,'stale native completion');
+ // A large text replacement without editing metadata must not scan the
+ // entire field in the input listener. The frame and timeout still own
+ // exactly one paint. Native deletes and Chinese confirmations stay prompt.
+ const startText='合成段落。\n'.repeat(550),lengthy=startText+'正文';
+ sandbox.bodyPlan.source=lengthy;
+ const standalone={id:'body',get value(){throw Error('unnecessary long input read')}};
+ assert.equal(sync.promptInput({type:'input',target:standalone}),false);
+ assert.equal(hint(lengthy.slice(0,-1),{inputType:'deleteContentBackward',isTrusted:true}),true);
+ assert.equal(hint(lengthy+'甲',{inputType:'insertText',data:'甲',isTrusted:true}),true);
+ let count=values.length;
+ input(lengthy+'乙');input(lengthy+'丙');clock(0);
+ assert.equal(values.length,count);
+ frame();assert.deepEqual(values.slice(count),[lengthy+'丙']);
+ input(lengthy+'丁');clock(63);assert.equal(values.length,count+1);
+ clock(1);frame();assert.deepEqual(values.slice(count+1),[lengthy+'丁']);
+ send('compositionstart');
+ area.value=lengthy+'复';send('compositionend');clock(0);
+ assert.equal(values.at(-1),lengthy+'复');frame();clock(65);
+ assert.equal(values.length,count+3);
  delete sandbox.window.webkit;delete sandbox.bodyPlan;
 }
 const structured=Object.assign(new EventTarget(),{value:'',isConnected:true}),committed=[];

@@ -35,7 +35,13 @@ function createLivePreview(){
   // saving, or the layout checks. Avoid asking WebKit to resolve a caret.
   if(field.id!=='body'||!bodyPlan?.plainKey)return false;
   if(e.inputType&&(!e.isTrusted||!['deleteContentBackward','deleteContentForward','insertReplacementText'].includes(e.inputType)))return false;
-  const prior=bodyPlan.source,next=field.value;
+  const prior=bodyPlan.source;
+  // A bulk value write (including change-event recovery) has no editing
+  // metadata. On long bodies the early timer contends with WebKit's field
+  // layout. Leave the ordinary frame + timeout in charge and avoid scanning
+  // the field here. The compositionend callback advances a final commit.
+  if(!e.inputType&&prior.length>=2048)return false;
+  const next=field.value;
   if(prior===next||Math.abs(next.length-prior.length)>2)return false;
   const limit=Math.min(next.length,prior.length);
   let i=0;

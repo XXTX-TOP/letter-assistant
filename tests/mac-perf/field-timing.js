@@ -22,6 +22,7 @@ async function measure(label,n,policy,focus){
  if(policy==='mounted')field.blur();
  const last=source.length-1,at=source.lastIndexOf('\n')+1;
  if(focus)field.focus({preventScroll:true});
+ ensure((document.activeElement===field)===focus,'focus mismatch '+label);
  field.setSelectionRange(last+1,last+1);
  await frame();await frame();
  const paint=render,request=previewSync.request,geometry=Element.prototype.getBoundingClientRect;
@@ -79,6 +80,18 @@ async function measure(label,n,policy,focus){
  ensure(old===root.innerHTML&&count===$('count').textContent&&field.value===source.slice(0,last)+'甲','full reflow drift '+label);
  results.phases[label]={pages:root.childElementCount,fullMatch:true,focus,
   ...Object.fromEntries(Object.keys(rows[0]).map(k=>[k,summary(rows.map(r=>r[k]))]))};
+}
+// Compare the code as shipped on each side. An extra isolated arm in the
+// candidate measures the cost of pre-empting a frame, including the work
+// after that frame. Do not change the longer six-policy experiment below.
+if(typeof fieldTrial!=='undefined'){
+ const modes=fieldTrial.candidate?['actual','early']:['actual'];
+ if(fieldTrial.round===2)modes.reverse();
+ for(const focused of [false,true]){
+  const group=focused?'focused':'2770';
+  for(const policy of modes)await measure(group+'-'+policy,2770,policy,focused);
+ }
+ return JSON.stringify(results);
 }
 for(const n of [250,2770]){
  for(const policy of ['actual','early','frame','message','microtask','mounted'])await measure(n+'-'+policy,n,policy,false);
