@@ -1,4 +1,5 @@
 #include "Controls.hpp"
+#include "WorkspaceLayout.hpp"
 #include "PeerRoom.hpp"
 #include "Help.hpp"
 #include "NoticeSettings.hpp"
@@ -92,7 +93,10 @@ class Workspace {
                 const Scroll& s=id==FORM_PANEL?app.form:app.canvas.scroll;
                 app.scroll(id,s.to(h,LOWORD(w),app.px(40)));return 0;
             }
-            if(msg==WM_MOUSEWHEEL)return SendMessageW(app.win,msg,w,l);
+            if(id==PREVIEW&&msg==WM_HSCROLL){
+                app.canvas.pan(h,app.canvas.horizontal.to(h,LOWORD(w),app.px(40),SB_HORZ));return 0;
+            }
+            if(msg==WM_MOUSEWHEEL||msg==WM_MOUSEHWHEEL)return SendMessageW(app.win,msg,w,l);
             if(id==FORM_PANEL){
                 if(msg==WM_COMMAND||msg==WM_CTLCOLOREDIT||msg==WM_CTLCOLORSTATIC||msg==WM_DRAWITEM)
                     return SendMessageW(app.win,msg,w,l);
@@ -264,7 +268,7 @@ class Workspace {
         label(NOTE_TEXT,L"",ui.caption);
         button(SHOW_LOG,L"更新日志");button(FONT_GUIDE,L"字体说明");button(DISMISS_NOTE,L"知道了");
         panel=control(win,L"STATIC",L"",FORM_PANEL,WS_CLIPCHILDREN|WS_VSCROLL,WS_EX_CONTROLPARENT);
-        view=control(win,L"STATIC",L"",PREVIEW,WS_VSCROLL);
+        view=control(win,L"STATIC",L"",PREVIEW,WS_VSCROLL|WS_HSCROLL);
         SetWindowSubclass(panel,pane,FORM_PANEL,(DWORD_PTR)this);
         SetWindowSubclass(view,pane,PREVIEW,(DWORD_PTR)this);
         std::filesystem::create_directories(root/L"Drafts");
@@ -294,56 +298,78 @@ class Workspace {
         resize();
         try{storage::put(seen,version);}catch(...){} // Read-only profiles can still use the app.
     }
+    void paintBars(bool flush=false){
+        const auto r=client(win);
+        const int bottom=std::max(0,int(r.bottom)-px(38));
+        RECT topBar{0,0,r.right,px(101)+(showNotice?px(40):0)};
+        RECT footBar{0,bottom,r.right,r.bottom};
+        // WS_CLIPCHILDREN excludes the buttons from a parent-only InvalidateRect.
+        // Paint both old gaps and new controls, without repainting the document.
+        const UINT flags=RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN|(flush?RDW_UPDATENOW:0);
+        RedrawWindow(win,&topBar,nullptr,flags);
+        RedrawWindow(win,&footBar,nullptr,flags);
+    }
     void resize(){
-        if(!panel)return;
-        auto r=client(win);if(!r.right||!r.bottom)return;
-        int width=r.right,height=r.bottom;
-        int gutter=px(16),step=px(7),top=px(11),h=px(34);
-        int left=gutter;
-        auto place=[&](int id,int logical,int dy=0){
-            moveControl(get(id),left,top+px(dy),px(logical),id==CHOOSER?px(480):h);
+        if(!panel||IsIconic(win))return;
+        const auto r=client(win);if(!r.right||!r.bottom)return;
+        const int width=r.right,height=r.bottom;
+        const bool small=width<px(920);
+        const int gutter=px(small?10:16),step=px(small?5:7);
+        int left=gutter,top=px(11),h=px(34);
+        WorkspacePositions batch;
+        auto place=[&](int id,int logical,bool visible=true){
+            batch.add(get(id),left,top,px(logical),h,visible);
             left+=px(logical)+step;
         };
-        place(BRAND,134);place(CHOOSER,width<px(1110)?187:256,4);
-        left=width-gutter-px(68+68+80+68+105+105)-5*step;
-        for(int key:{NEW_DOC,OPEN_DOC,SAVE_DOC,ARCHIVE,PDF_DOC,WORD_DOC})place(key,key==SAVE_DOC?80:key>=WORD_DOC&&key<=PDF_DOC?105:68);
-        formWidth=fullPage?0:std::clamp(integer(width*0.39),px(424),px(624));
+        const int shortAction=small?50:68,save=small?66:80,output=small?86:105;
+        const int actions=width-gutter-3*px(shortAction)-px(save)-2*px(output)-5*step;
+        const bool brand=actions-gutter>=px(small?240:265)+2*step;
+        if(brand)place(BRAND,small?118:134);
+        else batch.add(get(BRAND),0,0,0,0,false);
+        batch.add(combo,left,top+px(4),std::min(px(width<px(1110)?187:256),actions-left-step),px(480));
+        left=actions;
+        place(NEW_DOC,shortAction);place(OPEN_DOC,shortAction);place(SAVE_DOC,save);
+        place(ARCHIVE,shortAction);place(PDF_DOC,output);place(WORD_DOC,output);
+
+        formWidth=fullPage?0:(small?std::clamp(integer(width*.47),px(344),px(416)):
+                                    std::clamp(integer(width*.39),px(424),px(624)));
         top=px(62);left=gutter;h=px(29);
-        for(int id:{BOLD_MARK,LINE_MARK,RED_MARK,CLEAR_MARK,EMBED}){
-            ShowWindow(get(id),fullPage?SW_HIDE:SW_SHOWNA);
-            if(!fullPage)place(id,id==EMBED?92:id==LINE_MARK?70:id==CLEAR_MARK?82:56);
-        }
+        place(BOLD_MARK,small?44:56,!fullPage);place(LINE_MARK,small?56:70,!fullPage);
+        place(RED_MARK,small?44:56,!fullPage);place(CLEAR_MARK,small?66:82,!fullPage);
+        place(EMBED,small?86:92,!fullPage);
         left=formWidth+gutter;
-        place(CHECK_DOC,66);place(COLLABORATE,87);
-        moveControl(get(PROOF),left,top,width-left-px(184),h);
-        left=width-px(163);place(ZOOM_OUT,36);place(ZOOM_IN,36);place(ZOOM_FIT,60);
+        place(CHECK_DOC,small?48:66);place(COLLABORATE,small?72:87);
+        const int delta=small?30:36,fit=small?48:60;
+        const int zoomLeft=width-gutter-2*px(delta)-px(fit)-2*step;
+        const int proofWidth=zoomLeft-left-step;
+        batch.add(get(PROOF),left,top,proofWidth,h,proofWidth>=px(40));
+        left=zoomLeft;place(ZOOM_OUT,delta);place(ZOOM_IN,delta);place(ZOOM_FIT,fit);
+
         int y=px(101);
-        if(showNotice){
-            top=y+px(5);left=width-gutter-px(84+84+72)-2*step;
-            moveControl(get(NOTE_TEXT),gutter,top,left-gutter-step,h);
-            place(SHOW_LOG,84);place(FONT_GUIDE,84);place(DISMISS_NOTE,72);
-            y+=px(40);
-        }
-        for(int id:{NOTE_TEXT,SHOW_LOG,FONT_GUIDE,DISMISS_NOTE})
-            ShowWindow(get(id),showNotice?SW_SHOWNA:SW_HIDE);
+        top=y+px(5);left=width-gutter-2*px(84)-px(72)-2*step;
+        batch.add(get(NOTE_TEXT),gutter,top,left-gutter-step,h,showNotice);
+        place(SHOW_LOG,84,showNotice);place(FONT_GUIDE,84,showNotice);place(DISMISS_NOTE,72,showNotice);
+        if(showNotice)y+=px(40);
         int body=height-y-px(37);
-        ShowWindow(panel,fullPage?SW_HIDE:SW_SHOWNA);
-        if(!fullPage)moveControl(panel,0,y,formWidth-1,body);
-        moveControl(view,formWidth,y,width-formWidth,body);
-        moveControl(get(STATUS),gutter,height-px(34),width-px(376),px(30));
-        moveControl(get(AUTHOR),width-px(325),height-px(34),px(315),px(30));
+        batch.add(panel,0,y,formWidth-1,body,!fullPage);
+        batch.add(view,formWidth,y,width-formWidth,body);
+        batch.add(get(STATUS),gutter,height-px(34),width-px(376),px(30));
+        batch.add(get(AUTHOR),width-px(325),height-px(34),px(315),px(30));
+        batch.apply();
         if(!fullPage)arrangeFields(form.offset);
         canvas.arrange(view,ui);
         updateProof();
-        InvalidateRect(win,nullptr,TRUE);
+        paintBars();
     }
     void updateProof(){
         auto& b=canvas.book;
         Text sheet=std::abs(std::min(b.width,b.height)-11906)<10?L"A4":L"原稿";
-        Text label=L"实时预览    "+sheet+L"  ·  "+std::to_wstring(b.pages.size())+L" 页    "+
-            std::to_wstring(integer(canvas.scale*144000./ui.dpi))+L"%";
+        auto width=client(get(PROOF)).right;
+        Text label=std::to_wstring(integer(canvas.scale*144000./ui.dpi))+L"%";
+        if(width>=px(116))label=sheet+L" · "+std::to_wstring(b.pages.size())+L" 页    "+label;
+        if(width>=px(202))label=L"实时预览    "+label;
         if(!b.warning.empty())label=b.warning;
-        SetWindowTextW(get(PROOF),label.c_str());
+        if(contents(get(PROOF))!=label)SetWindowTextW(get(PROOF),label.c_str());
     }
     void arrangeFields(int pos){
         if(!panel||fullPage)return;
@@ -356,15 +382,12 @@ class Workspace {
         }
         form.adjust(panel,top+px(16),bounds.bottom,pos);
         int w=client(panel).right-2*px(19);
-        HDWP batch=BeginDeferWindowPos(int(fields.size()*2+1));
+        WorkspacePositions batch;
         for(auto& f:fields){
             const int y=f.top-form.offset;
             auto set=[&](HWND h,int start,int height){
                 const bool visible=start+height>=-px(60)&&start<bounds.bottom+px(60);
-                const int flags=SWP_NOZORDER|SWP_NOACTIVATE|(visible?SWP_SHOWWINDOW:SWP_HIDEWINDOW);
-                if(!visible&&!IsWindowVisible(h))return;
-                if(batch)batch=DeferWindowPos(batch,h,nullptr,px(19),std::clamp(start,-20000,20000),w,height,flags);
-                else SetWindowPos(h,nullptr,px(19),std::clamp(start,-20000,20000),w,height,flags);
+                batch.add(h,px(19),std::clamp(start,-20000,20000),w,height,visible);
             };
             if(f.label)set(f.label,y,px(24));
             if(f.edit){
@@ -372,7 +395,7 @@ class Workspace {
                 set(f.edit,y+before,f.choices.empty()?f.height-before:px(350));
             }
         }
-        if(batch)EndDeferWindowPos(batch);
+        batch.apply();
         InvalidateRect(panel,nullptr,TRUE);
     }
     void scroll(int id,int pos){
@@ -814,7 +837,8 @@ class Workspace {
         case PRINT_VIEW:fullPage=!fullPage;resize();break;
         case ZOOM_FIT:case ZOOM_OUT:case ZOOM_IN:{
             int z=integer(canvas.scale*144000./ui.dpi);
-            canvas.fit=id==ZOOM_FIT;canvas.zoom=std::clamp(z+(id==ZOOM_IN?10:-10),25,200);
+            canvas.fit=id==ZOOM_FIT;
+            if(!canvas.fit)canvas.zoom=std::clamp(z+(id==ZOOM_IN?10:-10),25,200);
             canvas.arrange(view,ui);updateProof();break;
         }
         case ABOUT:Handbook(ui).open(win);break;
@@ -828,17 +852,37 @@ class Workspace {
     }
     LRESULT dispatch(UINT msg,WPARAM w,LPARAM l){
         switch(msg){
-        case WM_CREATE:create();return 0;
+        case WM_CREATE:{
+            using QueryDpi=UINT (WINAPI*)(HWND);
+            auto query=reinterpret_cast<QueryDpi>(GetProcAddress(GetModuleHandleW(L"user32.dll"),"GetDpiForWindow"));
+            if(query)ui.changeDpi(win,int(query(win)));
+            create();return 0;
+        }
         case WM_GETMINMAXINFO:{
-            auto mm=(MINMAXINFO*)l;mm->ptMinTrackSize={px(918),px(585)};return 0;
+            auto mm=(MINMAXINFO*)l;mm->ptMinTrackSize={px(710),px(480)};return 0;
         }
         case WM_SIZE:
             if(w==SIZE_MINIMIZED)canvas.frame.release();else resize();
             return 0;
+        case WM_EXITSIZEMOVE:paintBars(true);return 0;
+        case WM_DPICHANGED:{
+            const int prior=ui.dpi;
+            ui.changeDpi(win,HIWORD(w));
+            form.offset=MulDiv(form.offset,ui.dpi,prior);
+            SendMessageW(combo,CB_SETDROPPEDWIDTH,px(350),0);
+            for(const auto& f:fields)if(f.label&&f.edit&&f.choices.empty())
+                SendMessageW(f.edit,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,MAKELPARAM(px(8),px(8)));
+            const auto& next=*reinterpret_cast<RECT*>(l);
+            SetWindowPos(win,nullptr,next.left,next.top,next.right-next.left,next.bottom-next.top,
+                         SWP_NOZORDER|SWP_NOACTIVATE|SWP_NOCOPYBITS);
+            resize();return 0;
+        }
         case WM_DISPLAYCHANGE:canvas.frame.release();resize();return 0;
         case WM_COMMAND:action(LOWORD(w),HIWORD(w),(HWND)l);return 0;
         case WM_DRAWITEM:{
             auto& b=*(DRAWITEMSTRUCT*)l;
+            // RoundRect leaves the four corners untouched, including old blue pixels.
+            FillRect(b.hDC,&b.rcItem,GetParent(b.hwndItem)==panel?ui.paper:ui.toolbar);
             ui.button(b,b.CtlID==WORD_DOC);return TRUE;
         }
         case WM_CTLCOLOREDIT:
@@ -856,10 +900,15 @@ class Workspace {
                 fillRect((HDC)w,{0,top,r.right,top+1},RGB(209,217,228));
             return 1;
         }
+        case WM_MOUSEHWHEEL:
+            canvas.pan(view,canvas.horizontal.offset+MulDiv(px(72),GET_WHEEL_DELTA_WPARAM(w),WHEEL_DELTA));
+            return 0;
         case WM_MOUSEWHEEL:{
             POINT location{GET_X_LPARAM(l),GET_Y_LPARAM(l)};ScreenToClient(win,&location);
             int notches=GET_WHEEL_DELTA_WPARAM(w);
             if(LOWORD(w)&MK_CONTROL)action(notches>0?ZOOM_IN:ZOOM_OUT,0,nullptr);
+            else if((LOWORD(w)&MK_SHIFT)&&location.x>=formWidth)
+                canvas.pan(view,canvas.horizontal.offset-MulDiv(px(72),notches,WHEEL_DELTA));
             else if(location.x<formWidth)scroll(FORM_PANEL,form.offset-MulDiv(px(88),notches,WHEEL_DELTA));
             else scroll(PREVIEW,canvas.scroll.offset-MulDiv(px(100),notches,WHEEL_DELTA));
             return 0;

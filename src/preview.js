@@ -846,7 +846,7 @@ function countPages(){
  const label=(document.body.classList.contains('requestPaper')?'原稿 · ':'A4 · ')+(frames.length>1?current+' / ':'')+frames.length+' 页';
  if($('pages').textContent!==label)$('pages').textContent=label;
 }
-let viewFrame=0,resizePending=false;
+let viewFrame=0,resizePending=false,measuredDeskWidth=0;
 function schedulePreviewView(resize){
  resizePending=resizePending||resize;
  if(!viewFrame)viewFrame=requestAnimationFrame(()=>{
@@ -906,10 +906,15 @@ function zoom(recount=true){
  // An explicit render (including the one before export) fits immediately.
  if(viewFrame){cancelAnimationFrame(viewFrame);viewFrame=0}
  resizePending=false;
+ const desk=$('desk');
+ measuredDeskWidth=desk.clientWidth;
+ if(!measuredDeskWidth)return;
  if(document.body.classList.contains('reading'))return wordView.zoom();
  const page=document.querySelector('.paper');if(!page)return;
- const avail=$('desk').clientWidth-parseFloat(getComputedStyle($('desk')).paddingLeft)*2-2;
+ const padding=getComputedStyle(desk);
+ const avail=measuredDeskWidth-parseFloat(padding.paddingLeft)-parseFloat(padding.paddingRight)-2;
  const w=page.offsetWidth,h=page.offsetHeight;
+ if(avail<=0||!w||!h)return;
  const factor=scale||Math.min(1.14,avail/w);
  const root=$('sheets');
  root.style.setProperty('--paper-width',w*factor+'px');
@@ -923,6 +928,14 @@ $('less').onclick=()=>{scale=Math.max(.25,parseInt($('zoom').textContent)/100-.1
 $('plus').onclick=()=>{scale=Math.min(1.8,parseInt($('zoom').textContent)/100+.1);zoom()};
 $('fit').onclick=()=>{scale=0;zoom()};
 window.addEventListener('resize',()=>schedulePreviewView(true));
+// The preview pane can change width without a window event. Observe the pane,
+// never the scaled paper. Reuse the same frame and leave manual zoom intact.
+if(typeof ResizeObserver!=='undefined'){
+ const desk=$('desk');
+ new ResizeObserver(()=>{
+  if(desk.clientWidth!==measuredDeskWidth)schedulePreviewView(true);
+ }).observe(desk,{box:'border-box'});
+}
 $('look').onclick=()=>document.querySelector('.view').scrollIntoView();
 $('edit').onclick=()=>window.scrollTo(0,0);
 

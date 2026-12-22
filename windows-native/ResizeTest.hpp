@@ -78,12 +78,26 @@ inline void Workspace::checkResize(HWND editor){
     for(int width:{1134,1120,1129,1113,1080,969,922,796,1040,1270}){
         const auto prior=bounds(get(WORD_DOC));
         const int w=word.paints,f=fit.paints,n=note.paints;
-        size(width,720);drain();check();
+        size(width,720);
         const auto moved=bounds(get(WORD_DOC));
+        if(width==1134){
+            // The new gap lies over the original blue export button, outside its new HWND.
+            POINT gap{moved.left-px(3),(moved.top+moved.bottom)/2};
+            HRGN update=CreateRectRgn(0,0,0,0);
+            expect(PtInRect(&prior,gap)&&GetUpdateRgn(win,update,FALSE)!=ERROR&&
+                   PtInRegion(update,gap.x,gap.y)&&ChildWindowFromPointEx(win,gap,CWP_SKIPINVISIBLE)==win,
+                   "old-position-not-cleared");
+            DeleteObject(update);
+        }
+        drain();check();
         if(prior.left!=moved.left)
             expect(word.paints>w&&fit.paints>f&&note.paints>n,"stale-moving-controls");
     }
     SendMessageW(win,WM_EXITSIZEMOVE,0,0);
+    SendMessageW(view,WM_HSCROLL,SB_RIGHT,0);
+    expect(GetScrollPos(view,SB_HORZ)>0,"manual-right-edge");
+    SendMessageW(view,WM_HSCROLL,SB_LEFT,0);
+    expect(GetScrollPos(view,SB_HORZ)==0,"manual-left-edge");
     // A rounded owner-drawn button must erase even the corners of an old blue button.
     {
         const auto item=client(get(WORD_DOC));
@@ -108,7 +122,7 @@ inline void Workspace::checkResize(HWND editor){
     };
     dpiChange(144);dpiChange(initialDpi);
     SendMessageW(get(ZOOM_FIT),BM_CLICK,0,0);
-    expect(canvas.fit,"fit-click");size(970,637);drain();check();
+    expect(canvas.fit&&!(GetWindowLongPtrW(view,GWL_STYLE)&WS_HSCROLL),"fit-click");size(970,637);drain();check();
     size(1310,850);drain();check();
     showNotice=false;
     SetWindowPos(win,nullptr,initial.left,initial.top,initial.right-initial.left,initial.bottom-initial.top,
