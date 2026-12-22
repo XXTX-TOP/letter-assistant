@@ -95,6 +95,11 @@ jobs:
           python3 -B packaging/linux/runtime.py "$RUNNER_TEMP" "${{ matrix.arch }}"
           python3 -B packaging/linux/build.py "$RUNNER_TEMP" "${{ matrix.arch }}"
           python3 -B packaging/linux/abi.py "$RUNNER_TEMP"/debs/*.deb "$RUNNER_TEMP"/abi.json
+      - name: Offline install, real editor, four-photo draft, Word export, reopen and remove
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-misc cpio binutils-loongarch64-linux-gnu || sudo apt-get install -y --no-install-recommends qemu-system-misc cpio llvm
+          python3 -IB tests/linux/loongarch/vm.py "${{ matrix.arch }}"
   linux-desktop:
     if: github.event_name == 'workflow_dispatch' && !inputs.loong_boot && !inputs.loong_lab && inputs.linux_only && inputs.tag == ''
     strategy:

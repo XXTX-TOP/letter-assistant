@@ -93,7 +93,21 @@ def package(base, cross=None):
             shutil.copyfile(HERE/file, app/file)
         shutil.copyfile(editor, app/'index.html')
         shutil.copyfile(ROOT/'packaging/brand.png', app/'icon.png')
-        make_file(root/'usr/bin'/NAME, LAUNCHER, 0o755)
+        launcher = LAUNCHER
+        if arch in LOONG:
+            guard = f'''if [ "$(/usr/bin/dpkg --print-architecture)" != "{arch}" ] || [ ! -x "{LOONG[arch]['loader']}" ]; then
+    echo "安装包与龙芯用户空间不符。请按 dpkg --print-architecture 选择安装包。" >&2
+    exit 1
+fi
+'''
+            if arch == 'loong64':
+                guard += '''if ! grep -Eiq '(^|[[:space:]])lsx([[:space:]]|$)' /proc/cpuinfo; then
+    echo "未检测到所需的龙芯 LSX 指令。" >&2
+    exit 1
+fi
+'''
+            launcher = launcher.replace('exec /opt/', guard + 'exec /opt/')
+        make_file(root/'usr/bin'/NAME, launcher, 0o755)
         make_file(root/'usr/bin/letter-assistant-preflight', (HERE/'preflight.sh').read_text(), 0o755)
         share = root/'usr/share'
         make_file(share/f'applications/{NAME}.desktop', DESKTOP)
