@@ -935,7 +935,7 @@ if(typeof ResizeObserver!=='undefined'){
  new ResizeObserver(()=>{
   // Capture temporarily expands the whole page. finishPDF restores zoom itself.
   if(!document.body.classList.contains('pdfCapture')&&desk.clientWidth!==measuredDeskWidth)schedulePreviewView(true);
- }).observe(desk,{box:'border-box'});
+ }).observe(desk);
 }
 $('look').onclick=()=>document.querySelector('.view').scrollIntoView();
 $('edit').onclick=()=>window.scrollTo(0,0);
