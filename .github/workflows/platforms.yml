@@ -22,6 +22,10 @@ on:
       - '.github/workflows/platforms.yml'
   workflow_dispatch:
     inputs:
+      loong_boot:
+        description: 'Check the EFI boot path in isolation'
+        type: boolean
+        default: false
       loong_lab:
         description: 'Inspect LoongArch dependencies and boot a networkless test VM'
         type: boolean
@@ -45,9 +49,22 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: platform-${{ github.ref }}-${{ inputs.linux_only && 'linux' || 'desktop' }}-${{ github.event.release.tag_name || inputs.tag || '' }}
+  group: platform-${{ inputs.loong_boot && 'efi' || 'main' }}-${{ github.ref }}-${{ inputs.linux_only && 'linux' || 'desktop' }}-${{ github.event.release.tag_name || inputs.tag || '' }}
   cancel-in-progress: true
 jobs:
+  linux-boot-lab:
+    if: github.event_name == 'workflow_dispatch' && inputs.linux_only && inputs.loong_boot && !inputs.loong_lab && inputs.tag == '' && !inputs.linux_rootfs
+    runs-on: ubuntu-26.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Boot EFI under TCG without a network
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-misc cpio binutils-loongarch64-linux-gnu || sudo apt-get install -y --no-install-recommends qemu-system-misc cpio llvm
+          python3 -IB tests/linux/loongarch/probe.py
   linux-loong-lab:
     if: github.event_name == 'workflow_dispatch' && inputs.linux_only && inputs.loong_lab && inputs.tag == '' && !inputs.linux_rootfs
     strategy:
@@ -79,7 +96,7 @@ jobs:
           python3 -B packaging/linux/build.py "$RUNNER_TEMP" "${{ matrix.arch }}"
           python3 -B packaging/linux/abi.py "$RUNNER_TEMP"/debs/*.deb "$RUNNER_TEMP"/abi.json
   linux-desktop:
-    if: github.event_name == 'workflow_dispatch' && !inputs.loong_lab && inputs.linux_only && inputs.tag == ''
+    if: github.event_name == 'workflow_dispatch' && !inputs.loong_boot && !inputs.loong_lab && inputs.linux_only && inputs.tag == ''
     strategy:
       fail-fast: false
       matrix:
@@ -155,13 +172,13 @@ jobs:
           item: ${{ strategy.job-index }}
   linux-community:
     needs: linux-desktop
-    if: github.event_name == 'workflow_dispatch' && !inputs.loong_lab && inputs.linux_only && inputs.linux_rootfs && inputs.tag == ''
+    if: github.event_name == 'workflow_dispatch' && !inputs.loong_boot && !inputs.loong_lab && inputs.linux_only && inputs.linux_rootfs && inputs.tag == ''
     uses: ./.github/workflows/linux-rootfs.yml
     with:
       from_build: true
   linux-parity:
     needs: linux-desktop
-    if: github.event_name == 'workflow_dispatch' && !inputs.loong_lab && inputs.linux_only && inputs.tag == ''
+    if: github.event_name == 'workflow_dispatch' && !inputs.loong_boot && !inputs.loong_lab && inputs.linux_only && inputs.tag == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 4
     steps:
@@ -428,7 +445,7 @@ jobs:
           ./tests/windows-arm64.ps1
   test-index:
     needs: [linux-desktop, linux-parity, linux-community]
-    if: always() && !inputs.loong_lab && inputs.linux_only && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && inputs.tag == '' && !inputs.apple_locally
+    if: always() && !inputs.loong_boot && !inputs.loong_lab && inputs.linux_only && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && inputs.tag == '' && !inputs.apple_locally
     runs-on: ubuntu-24.04
     timeout-minutes: 4
     permissions:

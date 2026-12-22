@@ -87,15 +87,22 @@ poweroff -f
  subprocess.run('find . | cpio -o -H newc --owner=0:0 >../initramfs',shell=True,cwd=root,check=True)
  fw=next(p for p in Path('efi').rglob('*.fd') if not p.is_symlink() and 'VARS' not in p.name)
  kern=next(Path('kernel/boot').glob('vm*'))
- Path('kernel.bin').write_bytes(gzip.decompress(kern.read_bytes()))
+ Path('kernel.elf').write_bytes(gzip.decompress(kern.read_bytes()))
+ # Linux arch/loongarch/boot/Makefile, vmlinux.efi target.
+ objcopy=shutil.which('loongarch64-linux-gnu-objcopy') or shutil.which('llvm-objcopy') or next(Path('/usr/bin').glob('llvm-objcopy-*'))
+ subprocess.run([objcopy,'-O','binary','-S',*['--remove-section='+s for s in ('.comment','.note','.options','.note.gnu.build-id')],'kernel.elf','kernel.bin'],check=True)
+ print('head',Path('kernel.bin').read_bytes()[:48], info('readelf','-h','kernel.elf')[:432])
+ print('modules', [str(p) for p in Path('kernel').rglob('*virtio_blk*')])
+ print('compat', [str(p) for p in Path('kernel').rglob('*ow_syscall*')])
+ print('kernel relevant',re.findall(r'^CONFIG_(?:.*OW_.*|.*COMPAT.*|.*OLD.*|.*SYSCALL.*|.*KVM.*|.*LEGACY.*|.*LSX.*|.*QEMU.*)=y',next(Path('kernel/boot').glob('config*')).read_text(),re.M)[:56])
  print('kernel.bin',info('file','kernel.bin'),'fw',fw.stat().st_size,flush=True)
- args=['qemu-system-loongarch64','-M','virt','-smp','2','-m','2048','-accel','tcg','-nographic','-no-reboot','-nic','none','-monitor','none','-kernel','kernel.bin','-initrd','initramfs','-append','console=ttyS0,115200 loglevel=5 panic=1']
- for mode in ['firmware','direct']:
+ args=['qemu-system-loongarch64','-M','virt','-smp','2','-m','2048','-accel','tcg','-nographic','-no-reboot','-nic','none','-monitor','none','-kernel','kernel.bin','-initrd','initramfs','-append','console=ttyS0,115200 loglevel=7 earlycon=uart8250,mmio,0x1fe001e0 panic=1']
+ for mode in ['firmware']:
   with open('qemu.txt','w') as out:
-   try:subprocess.run(args+(['-bios',str(fw)] if mode=='firmware' else []),stdout=out,stderr=subprocess.STDOUT,timeout=60)
+   try:subprocess.run(args+(['-bios',str(fw)] if mode=='firmware' else []),stdout=out,stderr=subprocess.STDOUT,timeout=45)
    except subprocess.TimeoutExpired:print('timeout')
   text=Path('qemu.txt').read_text(errors='replace')
-  print('VM',mode,text[-2250:])
+  print('VM',mode,text[-3600:])
   if 'LA_END' in text:
    if text.count('RESULT 0')!=2:sys.exit('Guest userspace did not run')
    return
@@ -103,6 +110,7 @@ poweroff -f
 if __name__=='__main__':
  if os.environ.get('RUNNER_ENVIRONMENT')!='github-hosted' or os.getuid()==0:sys.exit('hosted non-root only')
  os.chdir(os.environ['RUNNER_TEMP'])
+ PKG.pop('old'); PKG.pop('new')
  with ThreadPoolExecutor(6) as pool: ok=list(pool.map(fetch,PKG))
  if not set(PKG)-set(ok):boot()
  else:sys.exit('Source eligibility incomplete')
