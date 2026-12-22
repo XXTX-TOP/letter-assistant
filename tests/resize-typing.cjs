@@ -38,6 +38,34 @@ async function baselineComposition(owner){
  }finally{await control.close()}
 }
 
+// The same Edge build can report isTrusted=false for compositionend even
+// on a blank textarea. Keep the original trusted-event check independent
+// of the CDP behavior check. A blocked origin check is never native IME proof.
+function trustedComposition(cancelled){
+ assert.ok(cancelled.events.every(e=>e.trusted),'untrusted composition event');
+}
+
+function checkCompositionOrigin(reference,trace,cancelled){
+ const types=['compositionstart','input','input','input','compositionend',
+  'compositionstart','input','input','compositionend'];
+ assert.deepEqual(reference.map(e=>e.type),types,'unexpected blank textarea sequence');
+ assert.deepEqual(trace,reference,'editor changed the event sequence or origin');
+ assert.deepEqual(cancelled.events,trace.filter(e=>e.type!=='input'));
+ const inputEvents=trace.filter(e=>e.type==='input');
+ assert.ok(inputEvents.length>=4&&inputEvents.every(e=>e.trusted),'untrusted edits');
+ const ends=reference.filter(e=>e.type==='compositionend');
+ assert.ok(reference.every(e=>e.trusted||e.type==='compositionend'),'untrusted input on control');
+ if(ends.every(e=>e.trusted))return trustedComposition(cancelled);
+ assert.deepEqual(ends.map(e=>e.trusted),[false,false],'inconsistent Edge control');
+ // A synthetic test may not claim the stronger capability. Require proof that
+ // the strict gate still rejects this trace, and fail when explicitly requested.
+ assert.throws(()=>trustedComposition(cancelled),/untrusted composition event/);
+ const note='BLOCKED: Edge reported untrusted compositionend on both the blank control and the editor. Physical Win10 IME untested.';
+ console.log('::warning title=Composition origin::'+note);
+ if(process.env.GITHUB_STEP_SUMMARY)require('node:fs').appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n'+note+'\n');
+ if(process.argv.includes('--require-trusted-composition'))trustedComposition(cancelled);
+}
+
 async function composeWhileResizing(page){
  const reference=await baselineComposition(page);
  const cdp=await page.context().newCDPSession(page);
@@ -105,11 +133,8 @@ async function composeWhileResizing(page){
   console.log('Edge composition trace',JSON.stringify(cancelled.events));
   const trace=await page.evaluate(()=>window.__resizeTrace);
   console.log('Editor composition reference',JSON.stringify(trace));
-  assert.deepEqual(trace,reference,'editor changed the event sequence or origin');
-  const inputEvents=trace.filter(e=>e.type==='input');
-  assert.ok(inputEvents.length>=4&&inputEvents.every(e=>e.trusted),'untrusted edits');
-  assert.ok(cancelled.events.every(e=>e.trusted),'untrusted composition event');
-  console.log('PASS Edge composition across viewport changes, commit, cancellation, focus, caret and unforced preview');
+  checkCompositionOrigin(reference,trace,cancelled);
+  console.log('PASS Edge CDP composition across viewport changes, commit, cancellation, focus, caret and unforced preview');
  }finally{await cdp.detach()}
 }
 
