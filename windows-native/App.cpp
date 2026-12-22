@@ -313,33 +313,33 @@ class Workspace {
         if(!panel||IsIconic(win))return;
         const auto r=client(win);if(!r.right||!r.bottom)return;
         const int width=r.right,height=r.bottom;
-        const bool small=width<px(920);
-        const int gutter=px(small?10:16),step=px(small?5:7);
+        const bool compactBar=width<px(920);
+        const int gutter=px(compactBar?10:16),step=px(compactBar?5:7);
         int left=gutter,top=px(11),h=px(34);
         WorkspacePositions batch;
         auto place=[&](int id,int logical,bool visible=true){
             batch.add(get(id),left,top,px(logical),h,visible);
             left+=px(logical)+step;
         };
-        const int shortAction=small?50:68,save=small?66:80,output=small?86:105;
+        const int shortAction=compactBar?50:68,save=compactBar?66:80,output=compactBar?86:105;
         const int actions=width-gutter-3*px(shortAction)-px(save)-2*px(output)-5*step;
-        const bool brand=actions-gutter>=px(small?240:265)+2*step;
-        if(brand)place(BRAND,small?118:134);
+        const bool brand=actions-gutter>=px(compactBar?240:265)+2*step;
+        if(brand)place(BRAND,compactBar?118:134);
         else batch.add(get(BRAND),0,0,0,0,false);
         batch.add(combo,left,top+px(4),std::min(px(width<px(1110)?187:256),actions-left-step),px(480));
         left=actions;
         place(NEW_DOC,shortAction);place(OPEN_DOC,shortAction);place(SAVE_DOC,save);
         place(ARCHIVE,shortAction);place(PDF_DOC,output);place(WORD_DOC,output);
 
-        formWidth=fullPage?0:(small?std::clamp(integer(width*.47),px(344),px(416)):
+        formWidth=fullPage?0:(compactBar?std::clamp(integer(width*.47),px(344),px(416)):
                                     std::clamp(integer(width*.39),px(424),px(624)));
         top=px(62);left=gutter;h=px(29);
-        place(BOLD_MARK,small?44:56,!fullPage);place(LINE_MARK,small?56:70,!fullPage);
-        place(RED_MARK,small?44:56,!fullPage);place(CLEAR_MARK,small?66:82,!fullPage);
-        place(EMBED,small?86:92,!fullPage);
+        place(BOLD_MARK,compactBar?44:56,!fullPage);place(LINE_MARK,compactBar?56:70,!fullPage);
+        place(RED_MARK,compactBar?44:56,!fullPage);place(CLEAR_MARK,compactBar?66:82,!fullPage);
+        place(EMBED,compactBar?86:92,!fullPage);
         left=formWidth+gutter;
-        place(CHECK_DOC,small?48:66);place(COLLABORATE,small?72:87);
-        const int delta=small?30:36,fit=small?48:60;
+        place(CHECK_DOC,compactBar?48:66);place(COLLABORATE,compactBar?72:87);
+        const int delta=compactBar?30:36,fit=compactBar?48:60;
         const int zoomLeft=width-gutter-2*px(delta)-px(fit)-2*step;
         const int proofWidth=zoomLeft-left-step;
         batch.add(get(PROOF),left,top,proofWidth,h,proofWidth>=px(40));
