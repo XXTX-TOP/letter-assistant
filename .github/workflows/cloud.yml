@@ -8,7 +8,7 @@ on:
       phase:
         description: 'Release 1 orders use preflight, assemble and stage. Stage can only upload drafts.'
         type: choice
-        options: [archive, linux-prepare, origins, intake, ready, public, selftest, preflight, assemble, stage, rehearsal]
+        options: [archive, linux-prepare, linux-seal, linux-draft, linux-public, origins, intake, ready, public, selftest, preflight, assemble, stage, rehearsal]
         default: archive
       version:
         description: 'Authorized three-part version for assembly'
@@ -39,6 +39,94 @@ on:
 permissions:
   contents: read
 jobs:
+  # A draft requires contents:write even for GET requests. Isolate the token
+  # from checkout, input code, downloaded scripts, artifacts and every write.
+  linux-draft-reader:
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      github.ref == 'refs/heads/codex/linux-readback-1616-2' && inputs.phase == 'linux-draft'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      snapshot: ${{ steps.read.outputs.snapshot }}
+    steps:
+      - name: Read one Linux draft twice and compare its six downloads with GitHub digests
+        id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT_ID: ${{ inputs.release_id }}
+        run: |
+          python3 -I - <<'PYTHON'
+          import hashlib, json, os, re, subprocess
+          rid = os.environ['DRAFT_ID']
+          if not re.fullmatch('[1-9][0-9]{0,18}', rid) or os.environ['GITHUB_RUN_ATTEMPT'] != '1':
+              raise ValueError('New run and numeric draft required')
+          def get(path, raw=False):
+              cmd = ['gh', 'api', '--hostname', 'github.com', '--method', 'GET',
+                     'repos/XXTX-TOP/letter-assistant/releases/' + path]
+              if raw:
+                  cmd += ['-H', 'Accept: application/octet-stream']
+              return subprocess.check_output(cmd, timeout=180)
+          def digest(obj):
+              return hashlib.sha256(json.dumps(obj, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+          def snapshot():
+              r = json.loads(get(rid))
+              if not (str(r['id']) == rid and r['draft'] is True and r['prerelease'] is True
+                      and r['tag_name'] == 'v1.6.16-linux.2' and len(r['assets']) == 6
+                      and r['target_commitish'] == 'b5b852781f8cc65bb1b7328574e6affbc2d188da'):
+                  raise ValueError('Expected a pinned Linux draft')
+              data = {k: r[k] for k in ('id', 'tag_name', 'draft', 'prerelease', 'target_commitish', 'updated_at')}
+              data['text'] = digest([r['name'], r['body']])
+              data['binding'] = digest([s for s in r['body'].splitlines()
+                                        if re.search(r'Linux-(Source|Tree|Run)\s*:', s, re.I)])
+              data['assets'] = sorted(({k: a[k] for k in ('id', 'name', 'state', 'size', 'digest')}
+                                       for a in r['assets']), key=lambda a: a['id'])
+              return data
+          data = snapshot()
+          for a in data['assets']:
+              if (type(a['id']) is not int or a['id'] <= 0 or a['state'] != 'uploaded'
+                      or not 0 < a['size'] <= 2**28 or not re.fullmatch('[a-zA-Z0-9.+_-]{1,160}', a['name'])):
+                  raise ValueError('Invalid draft file')
+              raw = get('assets/' + str(a['id']), True)
+              if len(raw) != a['size'] or 'sha256:' + hashlib.sha256(raw).hexdigest() != a['digest']:
+                  raise ValueError('Downloaded draft asset differs')
+              del raw
+          if data != snapshot():
+              raise ValueError('Draft changed while reading')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              print('snapshot=' + json.dumps(data, separators=(',', ':')), file=out)
+          PYTHON
+
+  linux-audit:
+    needs: linux-draft-reader
+    if: >-
+      always() && !cancelled() && github.event_name == 'workflow_dispatch' &&
+      github.repository == 'XXTX-TOP/letter-assistant' && github.ref == 'refs/heads/codex/linux-readback-1616-2' &&
+      ((inputs.phase == 'linux-draft' && needs.linux-draft-reader.result == 'success') ||
+      inputs.phase == 'linux-seal' || inputs.phase == 'linux-public')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Reject altered inventories, drafts and release identities
+        run: python3 -IB tests/linux/readback.py
+      - name: Match the reviewed archive and protect existing release channels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PHASE: ${{ inputs.phase }}
+          BASELINE: ${{ inputs.seal }}
+          RELEASE_ID: ${{ inputs.release_id }}
+          RECEIPT: ${{ inputs.inventory }}
+          SNAPSHOT: ${{ needs.linux-draft-reader.outputs.snapshot }}
+        run: python3 -IB packaging/linux/readback.py
+
   linux-release:
     if: github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.16-linux.2'
     runs-on: ubuntu-24.04
