@@ -23,7 +23,7 @@ def main():
         # Do not use dist/, installed apps, untracked files or a mutable working
         # copy. Archive the recorded revision, including the fixture and fonts.
         parts = [".codex-plugin/plugin.json", "build.py", "distribution_fonts.py", "LICENSE",
-                 "fonts", "src", "packaging/handbook.py", "packaging/Updates.swift",
+                 "fonts", "src", "packaging/brand.png", "packaging/handbook.py", "packaging/Updates.swift",
                  "packaging/NativeMedia.swift", PROBE, FIXTURE]
         archive = work / "inputs.tar"
         subprocess.run(["git", "archive", "-o", archive, commit, "--", *parts], cwd=ROOT, check=True)
