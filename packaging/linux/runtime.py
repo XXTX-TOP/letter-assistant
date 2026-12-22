@@ -128,13 +128,5 @@ if __name__ == '__main__':
     base = Path(sys.argv[1]).resolve()
     archive = download(architecture, base)
     destination = base/'runtime'
-    with ZipFile(archive) as package:
-        for i in package.infolist():
-            with package.open(i) as f:
-                header = f.read(64)
-            if header.startswith(b'\x7fELF'):
-                print('ELF',i.filename,header[18:20].hex(), header[48:52].hex())
     extract(archive, destination, architecture)
-    for file in [destination/'electron',*destination.glob('*.so*')]:
-        print(file.name, [l.strip() for l in subprocess.check_output(['readelf','-W','-d','-l',str(file)],text=True).splitlines() if 'NEEDED' in l or 'Requesting' in l])
     audit(destination, architecture)

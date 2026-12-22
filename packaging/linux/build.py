@@ -128,6 +128,8 @@ fi
         depends = DEPENDENCIES.replace('libc6 (>= 2.25)', f'libc6 (>= {minimum})')
         if arch == 'loong64':
             depends += ', libffi8, libpulse0'
+        elif arch == 'loongarch64':
+            depends += ', libgdk-pixbuf2.0-0'
         sbom = inventory(ROOT,install,record,depends,NAME)
         make_file(evidence/'sbom.json', json.dumps(sbom, ensure_ascii=False, sort_keys=True, indent=2)+'\n')
         make_file(docs/'linux.md', (ROOT/'docs/linux.md').read_text())
