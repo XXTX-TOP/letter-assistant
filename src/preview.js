@@ -338,7 +338,7 @@ function measureParagraphs(measure,known,collect){
  });
  finish();
 }
-const frameMarkup=new WeakMap(),frameCursors=new WeakMap();
+const frameMarkup=new WeakMap(),frameCursors=new WeakMap(),noticeHeaders=new WeakMap();
 // A body-only edit can replace the text of a single measured paragraph.
 // Only use this path when all its neighbours, offsets, page count and styles
 // are unchanged. A split, rich run or entity uses normal page rendering.
@@ -355,8 +355,8 @@ function patchPlainParagraph(frame,before,after,projectMarkup){
   /^<div data-offset="(\d+)" class="para( head)?">([^<&]+)<\/div>$/;
  const prev=simple.exec(before[at]),next=simple.exec(after[at]);
  if(!prev||!next||prev[1]!==next[1]||prev[2]!==next[2])return false;
- // The notice header, stationery, page dimensions and footer live outside
- // the parts array. Prove that only this text changed before retaining them.
+ // The caller proved the shared header and page dimensions are unchanged.
+ // Compare the remaining wrapper and footer as well as the paragraph list.
  if(projectMarkup&&frameMarkup.get(frame)!==projectMarkup.replace(after[at],()=>before[at]))return false;
  const el=plainParagraphNode(frame,prev[1],prev[3]);
  if(!el)return false;
@@ -403,6 +403,16 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0,after=-1){
  const root=$('sheets'),g=m.geo;
  const css=`width:${g.w*px}px;height:${g.h*px}px;padding:${(g.printTop||g.t)*px}px ${g.r*px}px ${g.b*px}px ${g.l*px}px`;
  const header=m.header&&m.project?projectPreview.header(m):'';
+ const start=`<article class="paper" style="${css}">${header}`;
+ // Two custom stationery images may account for almost all of a page's
+ // markup. Compare the exact prefix once and share it across these frames.
+ // Only the current frames hold it. A different logo, position or page size
+ // always requires fresh markup, even if the body did not change.
+ let stationery;
+ if(m.project&&m.header?.notice){
+  const prev=noticeHeaders.get(root.firstElementChild);
+  stationery=prev?.start===start?prev:{start};
+ }
  document.body.classList.toggle('requestPaper',!!g.original);
  document.body.classList.toggle('landscapePaper',!!g.landscape);
  while(root.childElementCount>pp.length)root.lastElementChild.remove();
@@ -418,10 +428,11 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0,after=-1){
   }
   const parts=pp[i];
   const footer=m.project?projectPreview.footer(m,i+1,pp.length):`<div class="pagenum ${m.footerMode}" style="bottom:${g.footer/20+13.1}pt">第<span class="latin"> ${i+1} </span>页<span class="latin"> </span>共<span class="latin"> ${pp.length} </span>页</div>`;
-  const markup=`<article class="paper" style="${css}">${header}${parts.join('')}${footer}</article>`;
+  const markup=`${stationery?'':start}${parts.join('')}${footer}</article>`;
   let frame=root.children[i];
   if(!frame){frame=document.createElement('div');frame.className='frame';added.appendChild(frame)}
-  if(i>=until){
+  const changedHeader=noticeHeaders.get(frame)!==stationery;
+  if(i>=until&&!changedHeader){
    const nodes=frameCursors.get(frame);
    if(nodes&&nodes.length===positions.length&&frameMarkup.has(frame)){
     // Keep the node order captured when this page was built. A differing
@@ -433,9 +444,12 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0,after=-1){
     continue;
    }
   }
-  if(frameMarkup.get(frame)!==markup){
-   if(!prior||!patchPlainParagraph(frame,prior[i],parts,m.project&&markup)){
-    frame.innerHTML=markup;
+  if(changedHeader||frameMarkup.get(frame)!==markup){
+   if(changedHeader||!prior||!patchPlainParagraph(frame,prior[i],parts,m.project&&markup)){
+    frame.innerHTML=stationery?stationery.start+markup:markup;
+    if(changedHeader){
+     if(stationery)noticeHeaders.set(frame,stationery);else noticeHeaders.delete(frame);
+    }
     frameCursors.set(frame,frame.querySelectorAll('[data-offset]'));
    }
    frameMarkup.set(frame,markup);

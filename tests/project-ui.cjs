@@ -90,7 +90,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
    const equal=(d,label)=>{
     draw(d,'docBody');
     const markup=sheets.innerHTML;
-    resetMetrics();draw(d);
+    resetMetrics();sheets.replaceChildren();draw(d);
     check(sheets.innerHTML===markup,label);
    };
    try{
@@ -110,7 +110,37 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
     check(old.isConnected&&old.data.endsWith('甲')&&logos.every(el=>el.isConnected),'page replaced for one word');
     check(rows.every(el=>el.isConnected),'lost prior paragraphs');
     const snapshot=sheets.innerHTML;
-    resetMetrics();draw(next);check(sheets.innerHTML===snapshot,'last word reflow');
+    resetMetrics();sheets.replaceChildren();draw(next);check(sheets.innerHTML===snapshot,'last word reflow');
+    const makeLogo=color=>{
+     const c=document.createElement('canvas');c.width=96;c.height=32;
+     const context=c.getContext('2d');context.fillStyle=color;context.fillRect(0,0,c.width,c.height);
+     return {w:c.width,h:c.height,url:c.toDataURL('image/png')};
+    };
+    const left=makeLogo('#662211'),right=makeLogo('#114488');
+    const custom={...draft,noticeLogos:{left,right},pageStyle:'total'};
+    draw(custom,'docBody');
+    const prior=Array.from(sheets.querySelectorAll('.noticeMark'));
+    check(sheets.childElementCount>1&&prior.length===sheets.childElementCount*2,'two custom marks per page');
+    const shared=noticeHeaders.get(sheets.firstElementChild);
+    check(shared&&Array.from(sheets.children).every(f=>noticeHeaders.get(f)===shared&&!frameMarkup.get(f).includes(left.url)),
+     'duplicate custom mark in cached page');
+    const edit={...custom,body:next.body};
+    draw(edit,'docBody');
+    check(prior.every(el=>el.isConnected)&&noticeHeaders.get(sheets.lastElementChild)===shared,'changed header without a change');
+    // The same objects and dimensions can carry different pixels. Check the
+    // actual URLs on every page after a logo swap, a removal and a re-enable.
+    [left.url,right.url]=[right.url,left.url];
+    draw(edit,'docBody');
+    check(prior.every(el=>!el.isConnected),'stale photos on another page');
+    check(Array.from(sheets.children).every(f=>{
+     const pair=f.querySelectorAll('.noticeMark');
+     return pair.length===2&&pair[0].src===left.url&&pair[1].src===right.url;
+    }),'replaced same-size images');
+    equal({...edit,branding:false},'remove stationery');
+    check(!sheets.querySelector('.noticeMark')&&Array.from(sheets.children).every(f=>!noticeHeaders.has(f)),
+     'cached logo survived unbranded edit');
+    equal(edit,'re-enable both custom marks');
+    equal({...edit,body:edit.body+'\n下一项。'.repeat(65)},'new pages and footer count');
     equal({...next,body:next.body.replace('第8项','第8项新增')},'offsets and checkpoints');
     equal({...draft,body:draft.body+'\n一、变更\n复查&补充<合成>'},'headings and entities');
     equal({...draft,body:'长段'.repeat(1480)+'\n末段'},'split paragraph');

@@ -161,6 +161,24 @@ for length in ("6", "250", "2500"):
     print(f"| {length} | " + " | ".join(cols) + " |")
 
 
+logos = [p["notices"]["custom"] for p in probes]
+assert all(s["fullMatch"] and s["editor"]["n"] == 24 for s in logos)
+assert logos[0]["pages"] == logos[1]["pages"] > 1
+assert logos[0]["cache"]["logoChars"] == logos[1]["cache"]["logoChars"] > 0
+assert logos[0]["cache"]["embedded"] == logos[0]["pages"]
+assert logos[1]["cache"]["embedded"] == 0 and logos[1]["cache"]["prefixes"] == 1
+assert logos[1]["writes"] == dict(formats=1, recounts=1, lostRows=0, lostLogos=0)
+print("\n### 双自定义页眉公告\n")
+print("以 250 段文本和两张固定种子的合成 PNG 核对所有页面。只统计比较内容的字符数，不等于进程或显存占用。")
+print("| 版本 | 页数 | 两图字符 | 单页缓存含图的页数 | 共用表头数 | 比较内容合计字符 | 同步排版 P95 (ms) |")
+print("| --- | ---: | ---: | ---: | ---: | ---: | ---: |")
+for name, sample in zip(("原版", "候选"), logos):
+    info = sample["cache"]
+    total = info["bodyChars"] + info["headerChars"]
+    print(f"| {name} | {sample['pages']} | {info['logoChars']} | {info['embedded']} | "
+          f"{info['prefixes']} | {total} | {sample['editor']['p95']} |")
+
+
 def comparison(scene, pages, operation, phase, paired):
     # Compare adjacent base/candidate rounds on the same VM. Report both
     # individual changes and the difference of medians. They can disagree.

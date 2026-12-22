@@ -228,10 +228,24 @@ for(const size of [0,6,23,24]){
 }
 // A notice uses a separate renderer. Check one edit outside the timed sample
 // so instrumentation never affects the AppKit or script measurements.
+function generatedLogo(seed) {
+ const c=document.createElement('canvas');
+ const w=c.width=256,h=c.height=128;
+ const ctx=c.getContext('2d'),pixels=ctx.createImageData(w,h);
+ const bytes=pixels.data;
+ for(let i=0;i<bytes.length;i+=4){
+  seed=(Math.imul(1664525,seed)+1013904223)>>>0;
+  bytes[i]=seed>>>24;bytes[i+1]=(seed>>>16)&255;bytes[i+2]=(seed>>>8)&255;bytes[i+3]=255;
+ }
+ ctx.putImageData(pixels,0,0);
+ return {w,h,url:c.toDataURL('image/png')};
+}
 results.notices={};
-for(const count of [6,250,2500]){
+for(const [count,custom] of [[6],[250],[2500],[250,true]]){
  const field=$('docBody'),body=sample(count),last=body.length-1;
- requireValue(projectUI.choose('公告',{...projectDocs.blank('公告'),title:'合成复核公告',body},true),'notice switch');
+ const draft={...projectDocs.blank('公告'),title:'合成复核公告',body};
+ if(custom)draft.noticeLogos={left:generatedLogo(17),right:generatedLogo(29)};
+ requireValue(projectUI.choose('公告',draft,true),'notice switch');
  await document.fonts.ready;await tick();
  const text=()=>Array.from(sheets.querySelectorAll('[data-offset]'),el=>el.textContent).join('\n');
  const rows=Array.from(sheets.querySelectorAll('.docP[data-offset]'));
@@ -260,9 +274,26 @@ for(const count of [6,250,2500]){
  for(let i=1;i<=28;i++)edit(i,i>4?samples:null);
  requireValue(text()===field.value&&projectUI.get().body===body.slice(0,last)+'乙','notice model');
  const old=sheets.innerHTML;
- resetMetrics();projectUI.render();
+ const result={writes,pages:sheets.childElementCount,editor:summary(samples),fullMatch:true};
+ if(custom){
+  const {left,right}=draft.noticeLogos;
+  const frames=Array.from(sheets.children),prefixes=new Set();
+  let bodyChars=0,embedded=0;
+  for(const f of frames){
+   const pair=f.querySelectorAll('.noticeMark');
+   requireValue(pair.length===2&&pair[0].src===left.url&&pair[1].src===right.url,'wrong stationery');
+   const s=frameMarkup.get(f);
+   bodyChars+=s.length;
+   if(s.includes(left.url)||s.includes(right.url))embedded++;
+   if(typeof noticeHeaders!=='undefined'&&noticeHeaders.has(f))prefixes.add(noticeHeaders.get(f));
+  }
+  // Logical characters in comparison strings, not allocated bytes or DOM size.
+  const headerChars=Array.from(prefixes).reduce((n,h)=>n+h.start.length,0);
+  result.cache={bodyChars,headerChars,embedded,prefixes:prefixes.size,logoChars:left.url.length+right.url.length};
+ }
+ resetMetrics();sheets.replaceChildren();projectUI.render();
  requireValue(old===sheets.innerHTML,'notice reflow mismatch');
- results.notices[count]={writes,pages:sheets.childElementCount,editor:summary(samples),fullMatch:true};
+ results.notices[custom?'custom':count]=result;
 }
 results.fullMatch=true;
 return JSON.stringify(results);
