@@ -13,8 +13,13 @@ const frame=()=>{for(const [k,fn] of [...frames]){clear(k);fn()}};
 function el(key){
  const callbacks={};
  return {id:key,name:'',value:'',isConnected:true,closest:()=>null,matches:()=>key==='body',
-  addEventListener(type,f){(callbacks[type]??=[]).push(f)},
-  send(type,target,detail){for(const action of callbacks[type]||[])action({type,target,...detail})},
+  addEventListener(type,f,capture=false){(callbacks[type]??=[]).push({f,capture})},
+  send(type,target,detail,atTarget){
+   const event={type,target,...detail},list=callbacks[type]||[];
+   for(const {f,capture} of list)if(capture)f(event);
+   if(atTarget?.()===false)return;
+   for(const {f,capture} of list)if(!capture)f(event);
+  },
   dispatchEvent(ev){fields.entry.send(ev.type,this)}};
 }
 const $=key=>fields[key]??=el(key);
@@ -156,7 +161,11 @@ const sync=vm.runInNewContext('previewSync',sandbox);
  sandbox.queueMicrotask=fn=>micro.push(fn);
  const runMicro=()=>{while(micro.length)micro.shift()()};
  const startCommit=values.length;
- send('compositionstart');composing('已确认');send('compositionend');
+ send('compositionstart');composing('已确认');
+ $('entry').send('compositionend',area,null,()=>{
+  runMicro();
+  assert.equal(values.length,startCommit,'no render at a capture-phase checkpoint');
+ });
  assert.equal(values.length,startCommit);
  assert.equal(micro.length,1);
  runMicro();assert.deepEqual(values.slice(startCommit),['已确认']);
@@ -172,6 +181,9 @@ const sync=vm.runInNewContext('previewSync',sandbox);
  send('compositionstart');composing('临');send('compositionend');area.value='临时';
  runMicro();assert.equal(values.length,startCommit+2);
  clock(0);frame();assert.deepEqual(values.slice(startCommit),['已确认','下','临时']);
+ send('compositionstart');composing('拦截');$('entry').send('compositionend',area,null,()=>false);
+ runMicro();assert.equal(values.length,startCommit+3);
+ clock(0);frame();assert.deepEqual(values.slice(startCommit),['已确认','下','临时','拦截']);
  delete sandbox.queueMicrotask;
  delete sandbox.window.webkit;delete sandbox.bodyPlan;
 }

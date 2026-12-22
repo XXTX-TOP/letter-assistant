@@ -81,7 +81,17 @@ function createLivePreview(){
    if(type==='compositionstart'&&nativeBody(el))markedBody.set(el,generation);
    seen.set(el,{value:el.value,generation});
   }
-  function finish({target:el,type}){
+  // WebKit can drain microtasks between native event listeners. Keep
+  // recovery in capture, but never start an early paint before the
+  // editor itself receives compositionend. A stopped event keeps its timer.
+  const afterTarget=new WeakMap();
+  root.addEventListener('compositionend',event=>{
+   const paint=afterTarget.get(event);
+   if(!paint)return;
+   afterTarget.delete(event);queueMicrotask(paint);
+  });
+  function finish(event){
+   const {target:el,type}=event;
    if(!accepts(el))return;
    const before=seen.get(el);
    if(before&&before.generation!==generation)return;
@@ -105,7 +115,7 @@ function createLivePreview(){
     if(final!==null&&before?.value===final&&pending?.target===el.id&&!advanced&&
        typeof queueMicrotask==='function'){
      const ticket=pending;
-     queueMicrotask(()=>{
+     afterTarget.set(event,()=>{
       if(epoch===generation&&pending===ticket&&ticket.target===el.id&&el.isConnected&&
          seen.get(el)===before&&markedBody.get(el)!==epoch&&el.value===final)advance(ticket);
      });
