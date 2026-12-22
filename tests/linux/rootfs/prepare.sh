@@ -49,6 +49,12 @@ opts+=(-o Dir::State::lists=/tmp/indices)
 mapfile -t libs < <(dpkg-deb -f /test.deb Depends | tr ',' '\n' | awk '{print $1}')
 # Desktop images may already provide the entire dependency set. Do not
 # ask apt to reconfigure unrelated system services on a container host.
+# libgcc_s moved from libgcc1 to libgcc-s1. Do not inject a newer library
+# into older releases. dpkg still resolves the unchanged alternatives.
+# shellcheck disable=SC2016 # dpkg field identifier
+if [[ $(dpkg-query -W -f='${db:Status-Status}' libgcc1 2>/dev/null || :) == installed ]]; then
+  libs=("${libs[@]/#libgcc-s1/libgcc1}")
+fi
 tools=(util-linux desktop-file-utils dbus-x11 fonts-noto-cjk)
 installed(){
   local package

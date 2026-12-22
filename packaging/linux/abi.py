@@ -17,6 +17,7 @@ INTERPRETERS = {"amd64": "/lib64/ld-linux-x86-64.so.2", "arm64": "/lib/ld-linux-
 # and testing on both old rootfs targets, even for an optional helper.
 PROVIDERS = {
     "libc6": "libc.so.6 libdl.so.2 libpthread.so.0 librt.so.1 libm.so.6 libresolv.so.2",
+    "libgcc-s1 | libgcc1": "libgcc_s.so.1",
     "libudev1": "libudev.so.1",
     "libglib2.0-0": "libglib-2.0.so.0 libgobject-2.0.so.0 libgio-2.0.so.0",
     "libnss3": "libnss3.so libnssutil3.so libsmime3.so",
@@ -38,6 +39,8 @@ SYSTEM = {soname: package for package, names in PROVIDERS.items() for soname in 
 def check_providers(records, depends):
     # Explicit dependency on a real provider, not just an indirect effect of GTK.
     declared = {entry.strip().split()[0] for entry in depends.split(",") if entry.strip() and "|" not in entry}
+    if "libgcc-s1 | libgcc1" in {entry.strip() for entry in depends.split(",")}:
+        declared.add("libgcc-s1 | libgcc1")
     actual = {SYSTEM[n] for r in records.values() for n in r["needed"] if n in SYSTEM}
     require(actual <= declared, "undeclared providers " + ", ".join(sorted(actual - declared)))
     return sorted(actual)

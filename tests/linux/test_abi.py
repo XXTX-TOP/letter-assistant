@@ -33,6 +33,13 @@ Version needs section '.gnu.version_r' contains 2 entries:
                 check_providers(records, depends)
         self.assertEqual(check_providers(records, "libc6 (>= 2.25), libudev1"), ["libudev1"])
 
+    def test_libgcc_for_both_generations(self):
+        records = {"electron": inspect(self.record(dep="libgcc_s.so.1"), "amd64", set())}
+        for depends in ["libgcc-s1 | unexpected", "libgcc-s1", "libgcc1"]:
+            with self.subTest(depends=depends), self.assertRaises(ValueError):
+                check_providers(records, depends)
+        self.assertEqual(check_providers(records, "libgcc-s1 | libgcc1"), ["libgcc-s1 | libgcc1"])
+
     def test_raise_floor(self):
         for version in ["GLIBC_2.26", "GLIBC_2.34", "GLIBC_PRIVATE", "GLIBC_ABI_DT_RELR",
                         "GLIBCXX_3.4.30", "CXXABI_1.3.13", "CXXABI_1.3", "GLIBCXX_3.4"]:
