@@ -158,6 +158,10 @@ struct Canvas {
     bool fit=true;
     double scale=1;
     int w=1,h=1,gap=1;
+    void resetPosition(){
+        scroll.offset=horizontal.offset=0;
+        frame.offset=-1;
+    }
     void replace(HWND hwnd,const Theme& ui,Book next){
         bool reuse=frame.offset>=0&&next.width==book.width&&next.height==book.height;
         if(book.noticeImages!=next.noticeImages){

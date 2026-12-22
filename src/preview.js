@@ -933,7 +933,8 @@ window.addEventListener('resize',()=>schedulePreviewView(true));
 if(typeof ResizeObserver!=='undefined'){
  const desk=$('desk');
  new ResizeObserver(()=>{
-  if(desk.clientWidth!==measuredDeskWidth)schedulePreviewView(true);
+  // Capture temporarily expands the whole page. finishPDF restores zoom itself.
+  if(!document.body.classList.contains('pdfCapture')&&desk.clientWidth!==measuredDeskWidth)schedulePreviewView(true);
  }).observe(desk,{box:'border-box'});
 }
 $('look').onclick=()=>document.querySelector('.view').scrollIntoView();

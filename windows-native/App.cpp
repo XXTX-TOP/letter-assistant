@@ -227,7 +227,7 @@ class Workspace {
         else if(dest!=kind)throw std::runtime_error("文种不符，请重新加入。");
         KillTimer(win,LAYOUT_TIMER);
         model.call("load",draft);
-        if(first){useTarget(std::move(next));populate();canvas.scroll.offset=0;}
+        if(first){useTarget(std::move(next));populate();canvas.resetPosition();}
         else patchForm();
         unsaved=true;SetTimer(win,DRAFT_TIMER,850,nullptr);
         try{preview();}
@@ -558,7 +558,7 @@ class Workspace {
         useTarget(std::move(next));populate();unsaved=fresh;
         rememberKind();
         if(fresh)saveLast();
-        canvas.scroll.offset=0;
+        canvas.resetPosition();
         preview();
         if(!info.empty())alert(info);
         status((existed?L"已恢复    ":L"已新建    ")+kind);
@@ -578,7 +578,7 @@ class Workspace {
         if(autoPath(dest)!=file)keepPrevious(dest);
         model.call("load",raw);
         useTarget(std::move(next));populate();unsaved=true;saveLast();
-        canvas.scroll.offset=0;
+        canvas.resetPosition();
         preview();
         status(fromTemplate?L"已从模板新建草稿。原模板保持不变，请核对项目和落款。":
                             L"已打开草稿。后续自动保存到本机，原文件保持不变。");
@@ -787,7 +787,7 @@ class Workspace {
                 saveLast();
                 storage::put(historyPath(kind),*reviewed);
                 model.call("append",utf8(cmd));
-                populate(0);canvas.scroll.offset=0;unsaved=true;schedule();
+                populate(0);canvas.resetPosition();unsaved=true;schedule();
                 break;
             }
             if(cmd.rfind(L"remove:",0)==0){
@@ -900,9 +900,13 @@ class Workspace {
                 fillRect((HDC)w,{0,top,r.right,top+1},RGB(209,217,228));
             return 1;
         }
-        case WM_MOUSEHWHEEL:
-            canvas.pan(view,canvas.horizontal.offset+MulDiv(px(72),GET_WHEEL_DELTA_WPARAM(w),WHEEL_DELTA));
+        case WM_MOUSEHWHEEL:{
+            POINT point{GET_X_LPARAM(l),GET_Y_LPARAM(l)};ScreenToClient(view,&point);
+            auto area=client(view);
+            if(PtInRect(&area,point))
+                canvas.pan(view,canvas.horizontal.offset+MulDiv(px(72),GET_WHEEL_DELTA_WPARAM(w),WHEEL_DELTA));
             return 0;
+        }
         case WM_MOUSEWHEEL:{
             POINT location{GET_X_LPARAM(l),GET_Y_LPARAM(l)};ScreenToClient(win,&location);
             int notches=GET_WHEEL_DELTA_WPARAM(w);

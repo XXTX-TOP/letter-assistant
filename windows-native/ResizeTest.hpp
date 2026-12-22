@@ -2,16 +2,32 @@
 // inspect the actual invalidation/child hit regions and our own GDI bitmap.
 struct ResizePaintProbe {
     HWND hwnd;
-    int paints=0;
+    int paints=0,erases=0;
+    HRGN damage=nullptr;
     static LRESULT CALLBACK observe(HWND h,UINT m,WPARAM w,LPARAM l,UINT_PTR id,DWORD_PTR data){
-        if(m==WM_PAINT&&GetUpdateRect(h,nullptr,FALSE))++reinterpret_cast<ResizePaintProbe*>(data)->paints;
+        auto& probe=*reinterpret_cast<ResizePaintProbe*>(data);
+        if(m==WM_ERASEBKGND)++probe.erases;
+        if(m==WM_PAINT&&GetUpdateRect(h,nullptr,FALSE)){
+            ++probe.paints;
+            if(probe.damage){
+                // SetWindowPos can dispatch WM_PAINT before returning. Collect the region
+                // before BeginPaint validates it, for synchronous and queued paints alike.
+                HRGN update=CreateRectRgn(0,0,0,0);
+                if(update&&GetUpdateRgn(h,update,FALSE)!=ERROR)
+                    CombineRgn(probe.damage,probe.damage,update,RGN_OR);
+                if(update)DeleteObject(update);
+            }
+        }
         return DefSubclassProc(h,m,w,l);
     }
     explicit ResizePaintProbe(HWND h):hwnd(h){
         if(!SetWindowSubclass(h,observe,1,reinterpret_cast<DWORD_PTR>(this)))
             throw std::runtime_error("Cannot observe toolbar redraw");
     }
-    ~ResizePaintProbe(){RemoveWindowSubclass(hwnd,observe,1);}
+    ~ResizePaintProbe(){
+        RemoveWindowSubclass(hwnd,observe,1);
+        if(damage)DeleteObject(damage);
+    }
 };
 
 inline void Workspace::checkResize(HWND editor){
@@ -74,22 +90,43 @@ inline void Workspace::checkResize(HWND editor){
     };
     size(1120,720);drain();
     ResizePaintProbe word(get(WORD_DOC)),fit(get(ZOOM_FIT)),note(get(DISMISS_NOTE));
+    const RECT before[]={bounds(word.hwnd),bounds(fit.hwnd),bounds(note.hwnd)};
     SendMessageW(win,WM_ENTERSIZEMOVE,0,0);
+    ResizePaintProbe parent(win);
+    parent.damage=CreateRectRgn(0,0,0,0);
+    if(!parent.damage)throw std::runtime_error("Cannot observe toolbar region");
     for(int width:{1134,1120,1129,1113,1080,969,922,796,1040,1270}){
         const auto prior=bounds(get(WORD_DOC));
         const int w=word.paints,f=fit.paints,n=note.paints;
         size(width,720);
         const auto moved=bounds(get(WORD_DOC));
-        if(width==1134){
-            // The new gap lies over the original blue export button, outside its new HWND.
-            POINT gap{moved.left-px(3),(moved.top+moved.bottom)/2};
-            HRGN update=CreateRectRgn(0,0,0,0);
-            expect(PtInRect(&prior,gap)&&GetUpdateRgn(win,update,FALSE)!=ERROR&&
-                   PtInRegion(update,gap.x,gap.y)&&ChildWindowFromPointEx(win,gap,CWP_SKIPINVISIBLE)==win,
-                   "old-position-not-cleared");
-            DeleteObject(update);
-        }
         drain();check();
+        if(width==1134){
+            // Replay the real damage region over old blue pixels in memory. Check
+            // all three newly exposed gaps, even if the hosted window is off screen.
+            expect(parent.paints>0&&parent.erases>0,"missing-parent-paint");
+            RECT strip{0,0,client(win).right,px(141)};
+            HDC ref=GetDC(win);auto bitmap=CreateCompatibleBitmap(ref,strip.right,strip.bottom);ReleaseDC(win,ref);
+            DeviceContext target;
+            if(!bitmap||!target.dc)throw std::runtime_error("Cannot allocate gap probe");
+            auto old=SelectObject(target.dc,bitmap);
+            fillRect(target.dc,strip,Theme::blue);
+            SelectClipRgn(target.dc,parent.damage);
+            SendMessageW(win,WM_ERASEBKGND,(WPARAM)target.dc,0);
+            SelectClipRgn(target.dc,nullptr);
+            LOGBRUSH bg{};GetObjectW(ui.toolbar,sizeof(bg),&bg);
+            int i=0;
+            for(auto h:{word.hwnd,fit.hwnd,note.hwnd}){
+                const auto now=bounds(h);
+                POINT gap{now.left-px(3),(now.top+now.bottom)/2};
+                expect(PtInRect(&before[i++],gap),"gap-outside-old-button");
+                expect(ChildWindowFromPointEx(win,gap,CWP_SKIPINVISIBLE)==win,"old-button-still-clickable");
+                expect(PtInRegion(parent.damage,gap.x,gap.y),"old-position-not-invalidated");
+                expect(GetPixel(target.dc,gap.x,gap.y)==bg.lbColor,"old-position-not-cleared");
+            }
+            SelectObject(target.dc,old);DeleteObject(bitmap);
+            DeleteObject(parent.damage);parent.damage=nullptr;
+        }
         if(prior.left!=moved.left)
             expect(word.paints>w&&fit.paints>f&&note.paints>n,"stale-moving-controls");
     }
@@ -98,6 +135,9 @@ inline void Workspace::checkResize(HWND editor){
     expect(GetScrollPos(view,SB_HORZ)>0,"manual-right-edge");
     SendMessageW(view,WM_HSCROLL,SB_LEFT,0);
     expect(GetScrollPos(view,SB_HORZ)==0,"manual-left-edge");
+    SendMessageW(view,WM_HSCROLL,SB_RIGHT,0);
+    canvas.resetPosition();canvas.arrange(view,ui);
+    expect(GetScrollPos(view,SB_HORZ)==0&&!canvas.fit&&canvas.zoom==120,"reset-view-position");
     // A rounded owner-drawn button must erase even the corners of an old blue button.
     {
         const auto item=client(get(WORD_DOC));
