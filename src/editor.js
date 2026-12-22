@@ -92,8 +92,7 @@ function changed(e){
  revision++;
  // Advance verified small edits only. The shared compositionend handler
  // also covers WebKit commits without a final input.
- const quick=target==='body'&&previewSync.promptInput(e)&&bodyPlan?.plainKey&&
-  Math.abs(bodyPlan.source.length-field.value.length)<=2;
+ const quick=target==='body'&&previewSync.promptInput(e);
  previewSync.request(render,target,quick);
  showPendingDraft();
  clearTimeout(storeTimer);storeTimer=setTimeout(remember,350);

@@ -215,6 +215,33 @@ structured.value='拼';structured.oninput({isComposing:true});fire('compositione
 assert.deepEqual(committed,['合成园区','拼']);
 fire('compositionstart');structured.isConnected=false;fire('compositionend');
 assert.deepEqual(committed,['合成园区','拼']);
+// The previous completion timer may run just after the next burst starts.
+// The scheduler must not read the long body a second time to decide priority.
+{
+ sync.reset();
+ sandbox.window.webkit={messageHandlers:{letterDesktop:{}}};
+ const root=$('entry'),old=area.value;
+ const source='段'.repeat(38000);
+ sandbox.bodyPlan={plainKey:'plain',source};
+ let reads=0,value=source+'甲';
+ Object.defineProperty(area,'value',{configurable:true,get(){reads++;return value}});
+ root.send('input',area,{isTrusted:true,inputType:'insertText',data:'甲'});
+ assert.equal(reads,1,'extra native body read before paint');
+ value=source+'晚';
+ clock(0);
+ assert.equal(values.at(-1),value,'paint reused the earlier captured text');
+ frame();
+ const count=values.length;
+ value='替换';
+ root.send('input',area,{isTrusted:true,inputType:'insertText',data:'换'});
+ clock(0);
+ assert.equal(values.length,count,'large selection replacement advanced as a keystroke');
+ frame();
+ assert.equal(values.at(-1),value);
+ Object.defineProperty(area,'value',{configurable:true,writable:true,value:old});
+ sync.reset();
+ delete sandbox.window.webkit;delete sandbox.bodyPlan;
+}
 // The single page label needs no scroll or sheet geometry. Multiple
 // pages still show the correct current page and retain the original label.
 {

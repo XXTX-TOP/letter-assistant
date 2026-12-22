@@ -5,7 +5,7 @@ let blocks=[],scale=0,flashTimeout,storeTimer,revision=0,pending=0;
 // input must not postpone the fallback when WebKit delays a frame.
 function createLivePreview(){
  let pending=null,generation=0,advanced=null;
- const seen=new WeakMap(),markedBody=new WeakMap();
+ const seen=new WeakMap(),markedBody=new WeakMap(),inputLengths=new WeakMap();
  function cancel(){
   globalThis.letterTrace?.cancel();unschedule();
   if(advanced){cancelAnimationFrame(advanced.frame);advanced=null}
@@ -28,7 +28,14 @@ function createLivePreview(){
  function promptInput(e){
   const field=e?.target;
   if(e?.type!=='input'||e.isComposing||!nativeBody(field)||markedBody.get(field)===generation)return false;
-  if(e.inputType==='insertText')return e.isTrusted===true&&e.data?.length<=2;
+  if(e.inputType==='insertText'){
+   if(e.isTrusted!==true||!(e.data?.length<=2))return false;
+   if(field.id!=='body')return true;
+   // Capture and bubble see the same native event. Reuse only its length
+   // to schedule a small edit. The renderer still reads the live text.
+   const length=inputLengths.get(e)??field.value.length;
+   return !!bodyPlan?.plainKey&&Math.abs(bodyPlan.source.length-length)<=2;
+  }
   // Corrections, deletions and change/input repair can arrive without
   // insertText metadata. Prove a small edit against the last painted body
   // before advancing it. This hint changes scheduling only, never trust,
@@ -76,10 +83,14 @@ function createLivePreview(){
   // a final input event. Go through the ordinary edit path once, preserving
   // marks and draft revision handling. Never use an old field after a switch.
   const accepts=el=>el.matches?.(selector);
-  function remember({target:el,type}){
+  function remember(event){
+   const {target:el,type}=event;
    if(!accepts(el))return;
    if(type==='compositionstart'&&nativeBody(el))markedBody.set(el,generation);
-   seen.set(el,{value:el.value,generation});
+   const value=el.value;
+   if(type==='input'&&el.id==='body'&&event.inputType==='insertText'&&event.isTrusted===true&&nativeBody(el))
+    inputLengths.set(event,value.length);
+   seen.set(el,{value,generation});
   }
   // WebKit can drain microtasks between native event listeners. Keep
   // recovery in capture, but never start an early paint before the
