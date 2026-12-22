@@ -4,7 +4,7 @@ function makeWordFontUI(current){
  const panel=$('wordFonts'),summary=$('wordFontSummary'),list=$('wordFontList'),advice=$('wordFontAdvice');
  const retry=$('wordFontRetry'),copy=$('wordFontCopy'),note=$('wordFontNote'),status=$('wordFontCopied');
  const labels={title:'标题',body:'正文',table:'表格',header:'页眉',footer:'页脚',symbol:'符号'};
- const local={system:'本机系统可用',library:'助手字库可用，系统未核实',unconfirmed:'本机未核实'};
+ const local={system:'桌面接口确认字名，版本待核',library:'助手已核验本地字库，系统未核实',web:'浏览器可引用字名，实际字库未确认',unconfirmed:'当前环境无法确认字库'};
  const embedding={full:'声明完整嵌入',subset:'声明嵌入子集',none:'未见有效嵌入声明'};
  const faces={regular:'常规',bold:'粗体',italic:'斜体',boldItalic:'粗斜体'};
  let task,timer;
@@ -30,28 +30,33 @@ function makeWordFontUI(current){
   const rows=used.map(f=>({...f,where:available.get(f.name)||'unconfirmed'}));
   rows.sort((a,b)=>Number(a.where==='system')-Number(b.where==='system'));
   const pending=rows.filter(r=>r.where!=='system'),recipientCheck=rows.filter(r=>r.embedded!=='full');
-  const text=!rows.length?'未能识别字体':pending.length?'本机系统待核实 '+pending.length+' 款 · '+pending[0].name+(pending.length>1?' 等':''):
-   incomplete?'部分字体信息待核实':recipientCheck.length?'收件人需核对 '+recipientCheck.length+' 款':'已核对本机 '+rows.length+' 款';
-  heading(text,!!pending.length||incomplete||!rows.length);
+  const text=!rows.length?'未能识别字体':pending.length?'字库来源待核实 '+pending.length+' 款 · '+pending[0].name+(pending.length>1?' 等':''):
+   incomplete?'部分字体信息待核实':recipientCheck.length?'收件人需核对 '+recipientCheck.length+' 款':'已确认本机字名 '+rows.length+' 款 · 版本待核';
+  const conflicts=rows.filter(r=>r.identity.some(item=>item.state==='mismatch'));
+  heading(conflicts.length?'字库身份不符 · '+conflicts[0].name+(conflicts.length>1?' 等':''):text,
+   !!pending.length||incomplete||!rows.length);
   const frag=document.createDocumentFragment();
   for(const row of rows){
    const li=document.createElement('li'),name=document.createElement('bdi'),detail=document.createElement('small');
    name.textContent=row.name;
-   li.classList.toggle('needsReview',row.where!=='system');
+   const alerts=row.identity.filter(item=>item.state!=='matched');
+   li.classList.toggle('needsReview',row.where!=='system'||alerts.length>0);
    const parts=Object.entries(row.embeddedFaces).map(([face,kind])=>faces[face]+(kind==='subset'?'子集':''));
-   detail.textContent=local[row.where]+' · '+(row.embedded==='none'&&parts.length?'仅声明嵌入'+parts.join('、'):embedding[row.embedded]);
+   detail.textContent=(alerts.length?'原稿字库待核':local[row.where])+' · '+(row.embedded==='none'&&parts.length?'仅声明嵌入'+parts.join('、'):embedding[row.embedded]);
    if(row.alternate){
     const backup=document.createElement('bdi');backup.textContent=row.alternate;
     detail.append(' · 备用 ',backup);
     if(row.alternateEmbedded!=='none')detail.append('（'+embedding[row.alternateEmbedded]+'）');
    }
+   for(const item of alerts)detail.append(' · '+(item.alternate?'备用':'')+faces[item.face]+item.note);
+   if(!alerts.length&&row.identity.length)detail.append(' · 内部名称相符，文件来源待核');
    li.append(name,' · '+row.roles.map(k=>labels[k]).join('、'),detail);frag.append(li);
   }
   list.append(frag);list.hidden=!rows.length;
   advice.textContent=(incomplete||!rows.length?'部分字体信息无法核实，请在 Word 或 WPS 中复查。':'')+
-   (pending.length?'如有缺字，可在系统安装获授权的字体后重新检查。':'')+
+   (pending.length?'当前窗口可能无法访问已安装的字体，请在 Word 中复查。':'')+
    (rows.some(r=>Object.values(r.embeddedFaces).includes('subset')||r.alternateEmbedded==='subset')?'子集可能不含新增文字。':'')+
-   '仅检查打开时的原稿，嵌入声明不保证字形齐全。修改后请重开副本复查。';
+   '只核对打开时的原稿。声明和内部名称相符也不能保证来源、授权或字形齐全。修改后请重开副本复查。';
   if(rows.length){note.value=recipient(used);copy.disabled=note.hidden=false}
  }
  function start(){

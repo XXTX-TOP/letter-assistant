@@ -3,15 +3,18 @@ let nativeSong=null;
 let originalFace=null;
 function installSong(face){
  if(originalFace)document.fonts.delete(originalFace);
- document.fonts.add(face);originalFace=face;resetMetrics();
+ document.fonts.add(face);originalFace=face;fontSources.songChanged(face);resetMetrics();
 }
-async function useSong(bytes,automatic=false){
+async function useSong(bytes,automatic=false,row=null,token=automatic?fontSources.token:fontSources.begin()){
  const data=songFace(bytes);
  const face=await new FontFace('OriginalSong',data).load();
  if(automatic&&originalFace)return;
- installSong(face);nativeSong=data;
- $('songInfo').textContent='宋体 SimSun · 可嵌入';
- render();
+ if(!await fontSources.importedSong(bytes,data,face,row,token,automatic)||automatic&&originalFace)return false;
+ installSong(face);
+ // A name match alone can assist preview, never identify an embeddable file.
+ nativeSong=fontSources.current?.known?data:null;
+ fontSources.changed();
+ render();return true;
 }
 async function fontBytes(name){
  const response=await fetch('letterfont://local/'+name);
@@ -19,27 +22,36 @@ async function fontBytes(name){
  return new Uint8Array(await response.arrayBuffer());
 }
 async function loadSong(){
+ const token=fontSources.token;
  if(window.webkit?.messageHandlers?.saveFile){
   fontBytes('calibri').then(data=>new FontFace('Letter Calibri',data).load())
    .then(face=>{document.fonts.add(face);resetMetrics();render()}).catch(()=>{});
-  try{await useSong(await fontBytes('simsun'),true);return}catch(_){}
+  if(originalFace)return;
+  try{if(await useSong(await fontBytes('simsun'),true,null,token))return}catch(_){}
  }
+ if(originalFace||fontSources.token!==token)return;
  try{
   const face=await new FontFace('OriginalSong','local("SimSun"), local("宋体")').load();
-  if(originalFace)return;installSong(face);$('songInfo').textContent='本机宋体 SimSun';render()
- }catch(_){$('songInfo').textContent='宋体缺失 · 内置宋体替代'}
+  if(originalFace||fontSources.token!==token)return;
+  installSong(face);render();
+ }catch(_){if(!originalFace)$('songInfo').textContent='标题备用 Letter Song'}
 }
 $('songFile').onchange=async e=>{
  const f=e.target.files[0];if(!f)return;e.target.value='';
- try{if(f.size>50000000)throw Error();await useSong(new Uint8Array(await f.arrayBuffer()));notify('本次已加载宋体 SimSun，可嵌入 Word。')}
+ try{if(f.size>50000000)throw Error();const token=fontSources.begin();
+ if(await useSong(new Uint8Array(await f.arrayBuffer()),false,null,token))notify('已载入宋体，请展开「字体核对」确认字库版本。')}
  catch(_){notify('请选用允许嵌入的宋体 SimSun 字体文件。')}
 };
 $('songPick').onclick=()=>$('songFile').click();
 
 const wordFaceKeys=['1E66E4F02C5743A5BFEC6071388A3391','AC0D6E3042BC4016BCBA39401825992E'];
-function fontResource(i,raw=false){
- // Read the inert style text once per face. CSSOM serialization of a 20 MB
- // font URL can otherwise block input while the worker waits.
+function fontResource(i,raw=false,prime=false){
+ const asset=$(i?'officeFontSong':'officeFontFang');
+ if(asset){
+  if(raw&&asset.dataset.payload==='FDF1')return fontSources.decodeMember(i,from64(asset.textContent),prime);
+  return asset.textContent;
+ }
+ // Native builds keep the original local protocol and obfuscated Word resource.
  const source=$('officeBaseFonts').textContent;
  const at=source.indexOf(i?'"Letter Song"':'"Letter Fang"');
  if(at<0)throw Error('缺少字体配置');
@@ -62,3 +74,18 @@ const editorArt={
  get seal(){return brandVectors.seal},get paper(){return brandVectors.paper}
 };
 const writeLetter=makeDocx(letterTools,{art:editorArt,projectWriter:writeProject,extra:%%EXTRA%%,footerXml:%%FOOTER%%,readFont,readSubsetProgram,readExtraFont:personalFonts.forWord,hasOriginalFang:personalFonts.hasOriginalFang});
+
+// Offline builds keep the original data in an inert block. Native builds use
+// a CSS stylesheet and their existing resource handler without a JS copy.
+if ($('officeFontFang')) {
+ ['Letter Fang','Letter Song'].forEach((family,i)=>{
+  // Once per bundled face, without recording document or system font data.
+  const mark=phase=>globalThis.performance?.mark?.('la-bundled-'+i+'-'+phase);
+  mark('start');
+  const value=fontResource(i,true,true);
+  const bytes=typeof value==='string'?from64(value):value;
+  mark('decoded');
+  document.fonts.add(new FontFace(family,bytes));
+  mark('registered');
+ });
+}

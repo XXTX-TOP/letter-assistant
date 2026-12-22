@@ -8,7 +8,7 @@ on:
       phase:
         description: 'Release 1 orders use preflight, assemble and stage. Stage can only upload drafts.'
         type: choice
-        options: [archive, origins, intake, ready, public, selftest, preflight, assemble, stage, rehearsal]
+        options: [archive, linux-prepare, origins, intake, ready, public, selftest, preflight, assemble, stage, rehearsal]
         default: archive
       version:
         description: 'Authorized three-part version for assembly'
@@ -39,6 +39,44 @@ on:
 permissions:
   contents: read
 jobs:
+  linux-release:
+    if: github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.16-linux.1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Match the four Linux preview assets to the same hosted build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -IB packaging/linux/channel.py verify
+  linux-prepare:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'XXTX-TOP/letter-assistant' && inputs.phase == 'linux-prepare' && startsWith(github.ref, 'refs/heads/codex/linux-preview-')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Bind both packages and all installation receipts to this source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.runs }}
+        run: python3 -IB packaging/linux/channel.py prepare "$SOURCE_RUN" "$RUNNER_TEMP/linux-final"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-final-${{ github.sha }}
+          path: ${{ runner.temp }}/linux-final
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
   prepare:
     if: >-
       github.event_name == 'workflow_dispatch' && github.repository == 'XXTX-TOP/letter-assistant' &&
@@ -234,7 +272,7 @@ jobs:
           retention-days: 30
 
   offline:
-    if: github.event_name == 'release' || inputs.phase == 'archive' || !inputs.phase
+    if: (github.event_name == 'release' || inputs.phase == 'archive' || !inputs.phase) && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.16-linux.1')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

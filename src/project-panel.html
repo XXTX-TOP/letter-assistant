@@ -24,6 +24,53 @@
    <label class="field"><span>版式类型</span><select data-doc="layout" id="docLayout"></select></label>
   </div>
   <div class="hint" id="styleHelp" hidden></div>
+  <section class="group" id="govPanel" aria-label="信创公文属性" hidden>
+   <div class="row">
+    <label class="field"><span>文件属性</span><select id="govClass"><option>公开</option><option>内部</option></select></label>
+    <label class="field"><span>紧急程度</span><select id="govUrgency"><option>普通</option><option>加急</option><option>特急</option></select></label>
+   </div>
+   <label class="field"><span>签发人</span><input id="govSigner" maxlength="36" placeholder="按发文要求填写"></label>
+   <div class="row"><button type="button" id="govNumber">填写 / 规范发文字号</button></div>
+   <label class="check"><input type="checkbox" id="govSeal">在落款上方预留签章空间</label>
+   <details id="govReview">
+    <summary>公文格式检查与单位例外</summary>
+    <div class="group">
+     <p class="hint">按 GB/T 9704—2012 核对当前文稿。三号仿宋、22 行 × 28 字为一般编排方式，具体字库由单位选定。特殊信函、命令和纪要需另核。</p>
+     <label class="check"><input type="checkbox" id="govAdjust">按本单位要求调整行字数</label>
+     <div id="govGrid" hidden>
+      <div class="row">
+       <label class="field"><span>每面行数</span><select id="govLines"></select></label>
+       <label class="field"><span>每行字数</span><select id="govColumns"></select></label>
+      </div>
+      <label class="field"><span>调整依据（仅保存在草稿）</span><input id="govReason" maxlength="100" placeholder="例如，单位公文模板第 3 条"></label>
+     </div>
+     <ul class="hint" id="govFindings" aria-live="polite"></ul>
+    </div>
+   </details>
+   <details>
+    <summary>导出 OFD 版式文件</summary>
+    <div class="group">
+     <p class="hint">仅限非涉密公文。以所选字库重新分页，逐字核对后嵌入子集。输出未签章，勾选预留时另记 40 × 40 mm 落款位置。</p>
+     <label class="field"><span>嵌入字库</span><select id="ofdMode">
+      <option value="named">按公文要求选择授权 TTF</option>
+      <option value="open">开放字库校样 · Letter Fang / Song</option>
+     </select></label>
+     <label class="check" id="ofdConsent"><input type="checkbox" id="ofdRights">我有权嵌入并随文档分发所选字库的子集</label>
+     <input type="file" accept=".ttf" id="ofdFiles" multiple hidden>
+     <button type="button" id="govOFD">选择字库并导出 OFD</button>
+     <p class="hint" id="ofdStatus" role="status"></p>
+    </div>
+   </details>
+   <p class="hint">只处理非涉密稿件。预留空间不含电子印章或验签结果。</p>
+   <details><summary>导入或另存正文</summary>
+    <div class="group">
+     <label class="field"><span>原文编码</span><select id="govCharset"><option value="auto">自动识别</option><option value="utf-8">UTF-8</option><option value="gb18030">GB18030</option></select></label>
+     <input id="govFile" type="file" accept="text/plain,.txt" hidden>
+     <div class="row"><button type="button" id="govLoadText">追加文本文档</button><button type="button" id="govSaveText">另存 UTF-8</button></div>
+     <p class="hint" id="govTextNote" role="status">保留已有正文，追加到末尾。另存纯文本不含格式和图片。</p>
+    </div>
+   </details>
+  </section>
   <div class="group" id="customStyle" hidden>
    <div class="row">
     <label class="field"><span>正文字体</span><select data-doc="family"><option value="仿宋_GB2312">仿宋_GB2312</option><option>宋体</option></select></label>

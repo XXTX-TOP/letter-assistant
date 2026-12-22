@@ -77,10 +77,12 @@ const dailyLedger=(()=>{
    };
    const building=component('building'),unit=component('unit'),base=[building,unit].filter(Boolean).join('-');
    const room=cell('room'),normalized=keyForRoom(room);
+   need(!uncertainRoom(normalized),prefix+'房号有误，请核对楼栋和单元。');
    // A room may already include the unit, e.g. 2单元101室. Require
    // explicit matching columns before discarding any repeated prefix.
    let label=room;
    const rawRoom=key(room),explicitUnit=rawRoom.split('单元');
+   const levelRoom=/^负?[\d一二三四五六七八九十]+层-[^-]+$/;
    const explicitBuilding=/^(.+?)(?:#?(?:幢|栋|号楼)|#)(.*)$/.exec(rawRoom);
    if(building&&explicitBuilding)need(keyForRoom(explicitBuilding[1])===building,prefix+'房号中的楼栋与分列信息不符。');
    if(building&&unit&&explicitUnit.length>1){
@@ -91,8 +93,15 @@ const dailyLedger=(()=>{
     // 5栋704室 plus explicit 5栋 / 1单元 columns is 5-1-704.
     // A second, ambiguous separator could hide a conflicting unit.
     const tail=keyForRoom(explicitBuilding[2]);
-    need(!uncertainRoom(tail)&&!tail.includes('-'),prefix+'房号有误，请核对楼栋和单元。');
+    need(!uncertainRoom(tail)&&(!tail.includes('-')||levelRoom.test(tail)),prefix+'房号有误，请核对楼栋和单元。');
     label=base+'-'+tail;
+   }else if(building&&unit&&normalized.includes('-')&&!normalized.startsWith(base+'-')&&!levelRoom.test(normalized)){
+    // A compact unit-room pair is safe only with a matching explicit unit
+    // column. Never prepend the columns to a contradictory full address.
+    const parts=normalized.split('-');
+    need(parts.length===2&&parts[0]===unit&&/^\d+-\d+室?$/.test(rawRoom),
+     prefix+'房号与楼栋、单元分列不一致或含义不明，请核对楼栋和单元。');
+    label=building+'-'+room;
    }else if(base&&!normalized.startsWith(base+'-'))label=base+'-'+room;
    const roomID=keyForRoom(label),suffix=base?roomID.slice(base.length+1):roomID;
    need(suffix&&!uncertainRoom(roomID)&&label.length<=60,

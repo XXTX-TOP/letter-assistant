@@ -8,20 +8,34 @@ root=Path(__file__).resolve().parent
 src=root/'src'
 dist=root/'dist'
 native = '--macos' in sys.argv
+linux = '--linux' in sys.argv
+if linux:
+    if native:
+        raise ValueError('Select a single editor target')
+    from sys import path
+    path.insert(0, str(root/'packaging'))
+    from linux import editor as desktop
+    dist = dist/'linux'
 if native:
     dist = dist/'macos'
 dist.mkdir(parents=True,exist_ok=True)
-parts = ('header.html','diagnostics.js','layout.js','font-library.js','marks.js','letter.js','rectification.js','maintenance.js','request.js','daily.js','contract-text.js','contract.js','contract-print.js','resident.js','interview.js','assessment.js','forms.js','forms-layout.js','catalog.js','project.js','project-docx.js','preview.js','project-preview.js','font-subset.js','docx.js','song-face.js','personal-fonts.js','song.js','font-availability.js','word-size.js','export-client.js',
+parts = ('header.html','diagnostics.js','layout.js','font-library.js','marks.js','letter.js','rectification.js','maintenance.js','request.js','daily.js','contract-text.js','contract.js','contract-print.js','resident.js','interview.js','assessment.js','forms.js','forms-layout.js','catalog.js','project.js','project-docx.js','preview.js','project-preview.js','font-subset.js','docx.js','song-face.js','font-sfnt.js','font-identity.js','font-sources.js','personal-fonts.js','song.js','font-availability.js','word-size.js','export-client.js',
          'vendor/inflate.js','word-archive.js','word-provenance.js','word-sections.js','word-difference.js','word-audit.js','word-audit-view.js','word-style.js','word-font-report.js','word-font-ui.js','word-forms.js','word-source.js','word-letter.js',
-         'word-review.js','word-view.js','preview-selection.js','marks-ui.js','workspace.js','draft-shelf.js','preflight.js','register.js','version-diff.js','filing.js','photo-drafts.js','archive-pack.js','save-client.js','editor.js','word-replacement.js','word-template.js','template-preset.js','issue-drafts.js','issue-editor.js','template-preset-ui.js','word-library.js','word-template-ui.js','word-editor.js','daily-ledger.js','daily-ledger-ui.js','daily-ui.js','contract-ui.js','forms-ui.js','notice-editor.js','notice-brand.js','team-editor.js','project-special.js','project-editor.js','layout-check.js','layout-snapshot.js','layout-proof-ui.js','backup-ui.js','guide.js','register-ui.js','finish-writes.js')
+         'word-review.js','word-view.js','preview-selection.js','marks-ui.js','workspace.js','draft-shelf.js','preflight.js','register.js','version-diff.js','filing.js','photo-drafts.js','archive-pack.js','save-client.js','font-roles.js','font-docx-proof.js','font-proof.js','editor.js','word-replacement.js','word-template.js','template-preset.js','issue-drafts.js','issue-editor.js','template-preset-ui.js','word-library.js','word-template-ui.js','word-editor.js','daily-ledger.js','daily-ledger-ui.js','daily-ui.js','contract-ui.js','forms-ui.js','notice-editor.js','notice-brand.js','team-editor.js','project-special.js','project-editor.js','layout-check.js','layout-snapshot.js','layout-proof-ui.js','backup-ui.js','guide.js','register-ui.js','finish-writes.js')
+parts = parts[:1] + ('official-rules.js','government.js','ofd.js','ofd-layout.js','vendor/inflate.js') + tuple(
+    p for p in parts[1:] if p != 'vendor/inflate.js')
 if native:
     parts += ('peer-state.js','peer-media.js','peer.js','mac-vault.js','mac-workspace.js')
 parts += ('log-trace.js','log-ui.js')
-html='\n'.join((src/p).read_text(encoding='utf-8') for p in parts)+'\n</script>\n</body>\n</html>\n'
+def part(name):
+    value = (src/name).read_text(encoding='utf-8')
+    return desktop.source(name, value) if linux else value
+
+html='\n'.join(part(p) for p in parts)+'\n</script>\n</body>\n</html>\n'
 version=json.loads((root/'.codex-plugin/plugin.json').read_text(encoding='utf-8'))['version']
 sys.path.insert(0,str(root/'packaging'))
 import handbook
-html=html.replace('%%GUIDE_DATA%%',handbook.browser(native))
+html=html.replace('%%GUIDE_DATA%%',desktop.guide() if linux else handbook.browser(native))
 html=html.replace('%%VERSION%%',version)
 # A checkout has a reproducible build identity. Source archives can lack Git metadata.
 import re, subprocess
@@ -35,7 +49,7 @@ if (root/'.git').exists():
 html=html.replace('%%DIAGNOSTIC_COMMIT%%',commit)
 html=html.replace('%%LOG_STYLE%%',(src/'log.css').read_text(encoding='utf-8'))
 thread=('layout.js','font-library.js','marks.js','letter.js','project-docx.js','font-subset.js','docx.js','export-thread.js')
-worker="'use strict';\n"+'\n'.join((src/p).read_text(encoding='utf-8') for p in thread)
+worker="'use strict';\n"+'\n'.join(part(p) for p in thread)
 assert '</script' not in worker.lower()
 html=html.replace('%%EXPORT_THREAD%%',worker)
 print_rules=json.dumps(json.loads((src/'print-rules.json').read_text(encoding='utf-8')),ensure_ascii=False,separators=(',',':'))
@@ -51,25 +65,47 @@ digest_worker=checksum.decode()+'\n'+(src/'ledger-digest-worker.js').read_text(e
 assert '</script' not in digest_worker.lower()
 html=html.replace('%%HASH_THREAD%%',digest_worker)
 html=html.replace('%%FACES%%',json.dumps(json.loads((src/'faces.json').read_text(encoding='utf-8')),ensure_ascii=False,separators=(',',':')))
-for token,name in [('WORKSPACE_CSS','workspace.css'),('REGISTER_CSS','register.css'),('GUIDE_CSS','guide.css'),('WORKSPACE_NAV','workspace-nav.html'),('WORKSPACE_ICONS','workspace-icons.svg')]:
+for token,name in [('FONT_PROOF','font-proof.html'),('WORKSPACE_CSS','workspace.css'),('REGISTER_CSS','register.css'),('GUIDE_CSS','guide.css'),('WORKSPACE_NAV','workspace-nav.html'),('WORKSPACE_ICONS','workspace-icons.svg')]:
     html=html.replace('%%'+token+'%%',(src/name).read_text(encoding='utf-8'))
-html=html.replace('%%WORD_CSS%%','\n'.join((src/name).read_text(encoding='utf-8') for name in ('word-panel.css','word-template.css','layout-proof.css','word-size.css','notice-brand.css','issue.css','word-audit.css')))
+html=html.replace('%%WORD_CSS%%','\n'.join((src/name).read_text(encoding='utf-8') for name in ('font-proof.css','word-panel.css','word-template.css','layout-proof.css','word-size.css','notice-brand.css','issue.css','word-audit.css')))
 rules=json.dumps(json.loads((src/'word-fields.json').read_text(encoding='utf-8')),ensure_ascii=False,separators=(',',':'))
 assert '</script' not in rules.lower()
 html=html.replace("'%%WORD_FIELDS%%'",rules)
 html=html.replace('%%SIZE_OPTIONS%%',(src/'word-size.html').read_text(encoding='utf-8'))
 html=html.replace('%%WORD_PANEL%%',(src/'word-panel.html').read_text(encoding='utf-8'))
 html=html.replace('%%TEMPLATE_UI%%',(src/'word-template.html').read_text(encoding='utf-8'))
-html=html.replace('%%PROJECT_UI%%',(src/'project-panel.html').read_text(encoding='utf-8'))
+html=html.replace('%%PROJECT_UI%%',part('project-panel.html'))
 html=html.replace('%%PROJECT_CSS%%',(src/'project-panel.css').read_text(encoding='utf-8'))
 art=json.loads((src/'assets/brand-vectors.json').read_text(encoding='utf-8'))
 assert set(art)=={'color','gold','seal','paper'} and all('<script' not in svg.lower() and '</script' not in svg.lower() for svg in art.values())
 html=html.replace('%%VECTOR_ART%%','\n'.join('<script type="image/svg+xml" id="art-'+k+'">'+v+'</script>' for k,v in art.items()))
+if not native:
+    # Use the same single-copy, precompressed OOXML members as desktop.
+    # Verify the decoded preview fonts against the approved sources at build.
+    import font_payload
+    font_keys=dict(zip(font_payload.ALLOWED,font_payload.keys()))
+    opening = '<style id="officeBaseFonts">'
+    assert html.count(opening) == 1
+    prefix, sheet = html.split(opening)
+    rules, suffix = sheet.split('</style>', 1)
+    assert rules.count('@font-face') == 2 and all('%%'+key+'%%' in rules for key in ('FANG','SONG'))
+    blobs = ('<script type="text/plain" data-payload="FDF1" id="officeFontFang">%%FANG%%</script>'
+             '<script type="text/plain" data-payload="FDF1" id="officeFontSong">%%SONG%%</script>')
+    html = prefix + blobs + suffix
 for name,path in [('LIFTPAPER',src/'assets/lift-paper.png'),('CTANNUAL',src/'assets/contract-service.jpg'),('CTJOB',src/'assets/contract-job.jpg'),('CTWATER',src/'assets/contract-watermark.jpg'),
                   ('REQUESTMARK',src/'assets/request-brand.jpg'),('RECORDMARK',src/'assets/record-brand.png'),('RECORDKEY',src/'assets/record-key.png'),('LOGO',src/'logo.jpg'),('BRAND',root/'packaging/brand.png'),('SONG',root/'fonts/Song.ttf'),('FANG',root/'fonts/LetterFang.ttf')]:
     token='%%'+name+'%%'
+    if linux and name not in ('SONG','FANG'):
+        if token in html:
+            raise ValueError('Forbidden Linux image asset '+name)
+        continue
     if native and name in ('SONG','FANG'):
         html=html.replace('data:font/ttf;base64,'+token, 'letterfont://local/'+path.stem)
+    elif name in ('SONG','FANG'):
+        key=font_keys[path.name]
+        member=font_payload.encode(path.name,key)
+        font_payload.verify_bytes(member,path.name,key)
+        html=html.replace(token,b64encode(member).decode('ascii'))
     else:
         html=html.replace(token,b64encode(path.read_bytes()).decode('ascii'))
 # The first style block belongs to the font loader. Native overrides must
@@ -92,6 +128,8 @@ for licenseName in ('harfbuzzjs','harfbuzz'):
     notices+='\n'+licenseName+'\n'+(src/'vendor'/(licenseName+'-LICENSE.txt')).read_text(encoding='utf-8')
 notices+='\nfflate 0.8.4 · inflateSync\n'+(src/'vendor/fflate-LICENSE.txt').read_text(encoding='utf-8')
 html=html.replace('</body>', '<!--\n'+notices.replace('--','- -')+'\n-->\n</body>')
+if linux:
+    desktop.verify(html)
 (dist/'LetterAssistant.html').write_bytes(html.encode('utf-8'))
 if '--daily' in sys.argv and not native:
     (dist/'DailyReport.html').write_text(html.replace('<body>', '<body data-start="户内整改日报">', 1),encoding='utf-8')

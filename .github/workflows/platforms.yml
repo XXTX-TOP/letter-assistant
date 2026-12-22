@@ -22,6 +22,14 @@ on:
       - '.github/workflows/platforms.yml'
   workflow_dispatch:
     inputs:
+      linux_only:
+        description: '只测试统信 UOS V20 和银河麒麟 V10 桌面版的两种处理器架构'
+        type: boolean
+        default: false
+      linux_rootfs:
+        description: '仅与 linux_only 一起使用。复用本次构建，增加 deepin 和 openKylin 断网安装及排版对照'
+        type: boolean
+        default: false
       apple_locally:
         description: 'Apple 芯片验证由本机 tests/apple-local.py 独立执行'
         type: boolean
@@ -33,13 +41,116 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: platform-${{ github.ref }}-${{ github.event.release.tag_name || inputs.tag || '' }}
+  group: platform-${{ github.ref }}-${{ inputs.linux_only && 'linux' || 'desktop' }}-${{ github.event.release.tag_name || inputs.tag || '' }}
   cancel-in-progress: true
 jobs:
+  linux-desktop:
+    if: github.event_name == 'workflow_dispatch' && inputs.linux_only && inputs.tag == ''
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {image: ubuntu-22.04, arch: amd64, cpu: x86_64}
+          - {image: ubuntu-22.04-arm, arch: arm64, cpu: aarch64}
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify native architecture and pinned Linux runtime
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$(dpkg --print-architecture)" = '${{ matrix.arch }}'
+          test "$(uname -m)" = '${{ matrix.cpu }}'
+          python3 -B packaging/linux/runtime.py "$RUNNER_TEMP"
+      - name: Check dependency and loader policy against negative fixtures
+        run: python3 -IB tests/linux/test_abi.py
+      - name: Build isolated native desktop Debian package
+        run: python3 -B packaging/linux/build.py "$RUNNER_TEMP"
+      - name: Check every ELF in the final deb before installing
+        run: |
+          set -euo pipefail
+          python3 -B packaging/linux/abi.py "$RUNNER_TEMP"/debs/*.deb "$RUNNER_TEMP/abi.json"
+      - name: Install, run offline, verify Word, reopen after reinstall and uninstall
+        run: bash tests/linux/install.sh
+      - name: Reopen and render every exported OFD page with a separate reader
+        run: |
+          set -euo pipefail
+          mvn -q -B -ntp -f tests/linux/ofd-reader.xml org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -Dmdep.outputFile="$RUNNER_TEMP/reader-cp"
+          java -Djava.awt.headless=true -cp "$(cat "$RUNNER_TEMP/reader-cp")" tests/linux/ReadOFD.java
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ofd-synthetic-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}/linux-evidence/unsigned.ofd
+            ${{ runner.temp }}/linux-evidence/render-*.png
+          if-no-files-found: ignore
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: linux-preview-${{ matrix.arch }}
+          path: ${{ runner.temp }}/debs/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: linux-evidence-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}/linux-evidence/notice.pdf
+            ${{ runner.temp }}/linux-evidence/photos.pdf
+            ${{ runner.temp }}/linux-evidence/pdf-check.json
+            ${{ runner.temp }}/linux-evidence/sbom.json
+            ${{ runner.temp }}/linux-evidence/preflight.txt
+            ${{ runner.temp }}/abi.json
+          if-no-files-found: error
+          retention-days: 1
+      - uses: ./script/delivery/receipt
+        if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && inputs.tag == '' && !inputs.apple_locally
+        with:
+          matrix: ${{ toJSON(matrix) }}
+          item: ${{ strategy.job-index }}
+  linux-community:
+    needs: linux-desktop
+    if: github.event_name == 'workflow_dispatch' && inputs.linux_only && inputs.linux_rootfs && inputs.tag == ''
+    uses: ./.github/workflows/linux-rootfs.yml
+    with:
+      from_build: true
+  linux-parity:
+    needs: linux-desktop
+    if: github.event_name == 'workflow_dispatch' && inputs.linux_only && inputs.tag == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '{ofd-synthetic,linux-evidence}-*'
+          path: ${{ runner.temp }}/parity
+      - name: Reject incorrect Linux release identities and package substitutions (synthetic)
+        run: python3 -IB tests/linux/channel.py > "$RUNNER_TEMP/channel-fixtures.log"
+      - name: Compare exported pages and package inputs across Linux architectures
+        run: python3 -B tests/linux-parity.py "$RUNNER_TEMP/parity"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-parity
+          retention-days: 7
+          path: ${{ runner.temp }}/parity/parity.json
+          if-no-files-found: error
+      - uses: ./script/delivery/receipt
+        if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && inputs.tag == '' && !inputs.apple_locally
   apple-silicon:
     # Signed Apple packages are checked on the designated Apple silicon Mac.
     # Dispatch manually with a tag for an additional hosted verification.
-    if: github.event_name != 'release' && !inputs.apple_locally
+    if: inputs.linux_only != true && github.event_name != 'release' && !inputs.apple_locally
     runs-on: macos-26
     timeout-minutes: 18
     steps:
@@ -129,6 +240,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   intel:
+    if: inputs.linux_only != true && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.16-linux.1')
     runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
@@ -230,6 +342,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   build-arm:
+    if: inputs.linux_only != true && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.16-linux.1')
     runs-on: windows-2022
     timeout-minutes: 12
     steps:
@@ -274,3 +387,17 @@ jobs:
           npm install --no-save --ignore-scripts playwright-core@1.55.0
           if ($LASTEXITCODE) { throw 'Playwright setup failed' }
           ./tests/windows-arm64.ps1
+  test-index:
+    needs: [linux-desktop, linux-parity, linux-community]
+    if: always() && inputs.linux_only && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && inputs.tag == '' && !inputs.apple_locally
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./script/delivery/aggregate

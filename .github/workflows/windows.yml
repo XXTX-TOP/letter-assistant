@@ -12,6 +12,7 @@ permissions:
   contents: read
 jobs:
   test:
+    if: github.event_name != 'release' || !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.16-linux.1')
     runs-on: windows-2022
     timeout-minutes: 10
     steps:

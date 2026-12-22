@@ -251,11 +251,18 @@ const dispatchHub=(()=>{
  }
  async function restoreDraft(r){
   if(document.body.classList.contains('reading'))return message('请先退出原 Word 编辑，保留需要的修订副本。',true);
-  const original=await archive.original(r.id),d=await archive.draft(original);
-  if(viewing!==r||pane.hidden||!ready())return;
-  if(d.format===projectDocs.format){if(!projectUI.openDraft(d))return}
-  else{if(!canReplace()||!projectUI.choose('工作联系函'))return;restore(d);revision++;remember()}
-  archive.resume(original);close();notify('已从归档恢复可编辑副本。原成品保持不变。');
+  const button=$('archiveEdit'),visible=()=>viewing===r&&!pane.hidden&&button===$('archiveEdit');
+  const report=text=>message(text,true),current=beginDraftRead(visible,report);
+  try{
+   const original=await archive.original(r.id);
+   if(!current())return;
+   const d=await archive.draft(original);
+   await withSavedDraft(current,()=>{
+    if(d.format===projectDocs.format){if(!projectUI.openDraft(d))return}
+    else if(!projectUI.openLetter(d))return;
+    archive.resume(original);close();reportOpenedDraft('已从归档打开可编辑副本。原成品保持不变。');
+   },report);
+  }catch(e){if(current())throw e}
  }
  function comparePanel(r,versions){
   const box=el('details','archiveCompare'),title=el('summary','','比较归档版本');

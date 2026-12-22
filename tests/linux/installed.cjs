@@ -1,0 +1,181 @@
+'use strict';
+// Loaded only by the pinned runtime's test entry. No test flags, debug port,
+// renderer bridge or automation code is shipped in the package.
+require('../hosted-only.cjs');
+const {app,session,dialog}=require('electron');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {createHash}=require('node:crypto');
+const previewInput=require('../preview-input.cjs');
+const root='/opt/letter-assistant-preview/resources/app';
+const stage=process.argv.at(-1),out=path.join(process.env.RUNNER_TEMP,'linux-evidence');
+const digest=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+const meta=JSON.parse(fs.readFileSync('/usr/share/doc/letter-assistant-preview/build.json','utf8'));
+assert.ok(['write','restore'].includes(stage));
+assert.equal(meta.arch,process.arch==='x64'?'amd64':'arm64');
+if(process.env.LETTER_LINUX_TAG){
+ const locked=require('./rootfs/sources.json');
+ assert.equal(process.env.LETTER_LINUX_TAG,locked.tag);
+ assert.equal(meta.commit,locked.commit);
+ assert.equal(meta.version,locked.version);
+}else assert.equal(meta.commit,process.env.GITHUB_SHA);
+assert.equal(meta.editor,digest(root+'/index.html'));
+assert.equal(process.versions.electron,meta.runtime);
+assert.equal(digest(process.execPath),digest('/opt/letter-assistant-preview/electron'));
+fs.mkdirSync(out,{recursive:true});
+const bailout=error=>{console.error(error);app.exit(1)};
+setTimeout(()=>bailout('Timed out at '+stage),65000).unref();
+async function testPage(stage){
+ await songReady;await document.fonts.ready;
+ const check=(ok,reason)=>{if(!ok)throw new Error(reason)};
+ check(!globalThis.require&&!globalThis.process&&isSecureContext,'renderer isolation');
+ check(!!document.querySelector('.paper')&&typeof window.letterFinishWrites==='function','editor failed to start');
+ const text='本文件仅供离线测试。\n一、安排\n明日检查设备。';
+ function photos(i){
+  const c=document.createElement('canvas');c.width=180;c.height=120;
+  const ctx=c.getContext('2d');ctx.fillStyle='rgb('+i*42+',40,120)';ctx.fillRect(0,0,c.width,c.height);
+  return {url:c.toDataURL('image/png'),w:c.width,h:c.height};
+ }
+ const groups=[1,2,3,4].map(n=>({kind:'photo',trade:'',drawing:'',place:'',problem:'',advice:'',
+  caption:'图注'+n,pics:[photos(n)]}));
+ if(stage==='write'){
+  const next=validDraft({...getDraft(),subject:'离线测试函',org:'合成单位',to:'合成收文单位',seq:'123',
+    embed:false,body:text,blocks:groups});
+  restore(next);
+  $('body').dispatchEvent(new Event('input',{bubbles:true}));
+  remember();
+  await photoDrafts.flush();
+ }else{
+  for(let i=0;i<100&&$('subject').value!=='离线测试函';i++)await new Promise(r=>setTimeout(r,40));
+ }
+ const draft=getDraft();
+ check(draft.subject==='离线测试函'&&draft.body===text,'draft content');
+ check(draft.blocks.length===4&&draft.blocks.every((b,i)=>b.caption===groups[i].caption&&
+  b.pics[0].url===groups[i].pics[0].url),'four pictures and captions');
+ const word=await docx(model(),'fallback');
+ const pkg=await wordArchive.open(new File([word],'合成测试.docx',{type:word.type}));
+ check(pkg.paths.filter(p=>p.startsWith('word/media/')).length===4,'missing photos in docx');
+ const content=pkg.doc.documentElement.textContent;
+ check(content.includes('离线测试函')&&groups.every(g=>content.includes(g.caption)),'docx reopen');
+ const answer=await window.letterFinishWrites();
+ check(!answer,answer);
+ const link=document.createElement('a'),u=URL.createObjectURL(word);
+ link.download='合成测试.docx';link.href=u;document.body.append(link);link.click();
+ const report={stage,pages:document.querySelectorAll('.paper').length,pictures:groups.length,
+  wordBytes:word.size,draftBody:draft.body,worker:exportThread.running};
+ return report;
+}
+async function testOFD(){
+ const draft={...projectDocs.blank('公告'),standard:'government',layout:'red',title:'关于示例园区安全检查的公告',
+  issuer:'示例办公室',dept:'',date:'2026-08-03',to:'各单位：',number:'示办〔2026〕1号',
+  gov:{classification:'公开',urgency:'加急',signer:'示例甲',reserve:true},embed:false,
+  body:'一、检查要求\n（一）检查范围\n1.现场核对\n（1）按时反馈\n'+
+    Array.from({length:32},(_,i)=>'请于 '+(i+1)+' 日逐项核对 A4 纸 & 台账。').join('\n')};
+ if(!projectUI.openDraft(draft,true))throw Error('open government notice');
+ const expected=JSON.stringify(projectUI.get());
+ const model=projectUI.check();if(!model)throw Error($('report').textContent);
+ const {file,count,fonts}=await fixedLayout.exportFile(model,{proof:true});
+ if(file.type!=='application/ofd'||count<2||fonts.length!==2||JSON.stringify(projectUI.get())!==expected)
+  throw Error('fixed layout must not mutate the source');
+ download(file,'unsigned.ofd');
+ return {count,bytes:file.size};
+}
+// Drive the installed button with a synthetic choice in place of GTK's
+// interactive dialog. The sandbox, IPC, printing and filesystem are real.
+async function clickPDF(){
+ const button=$('printPdf');
+ if(button.disabled||button.querySelector('span').textContent!=='导出 PDF')throw Error('missing PDF control');
+ const snapshot=()=>JSON.stringify(projectUI.active?projectUI.get():getDraft());
+ const before=snapshot();
+ button.click();
+ while(button.disabled)await new Promise(resolve=>setTimeout(resolve,20));
+ if(snapshot()!==before||document.body.classList.contains('preparingPrint')||window.previewPDFCurrent)
+  throw Error('PDF changed document or left pending state');
+ return {message:$('flash').textContent,pages:$('sheets').childElementCount};
+}
+async function checkPDF(win,name,negative=false){
+ const wc=win.webContents,file=path.join(out,name+'.pdf'),original=dialog.showSaveDialog;
+ async function save(result,expect){
+  let dialogs=0;
+  dialog.showSaveDialog=async(parent,options)=>{
+   assert.equal(parent,win);
+   assert.deepEqual(options.filters[0].extensions,['pdf']);
+   dialogs++;
+   return result();
+  };
+  const detail=await wc.executeJavaScript('('+clickPDF.toString()+')()',true);
+  assert.equal(dialogs,1,detail.message);
+  assert.match(detail.message,expect);
+  return detail.pages;
+ }
+ try{
+  if(negative){
+   assert.equal(await wc.executeJavaScript('window.savePreviewPDF()'),'changed');
+   await save(()=>({canceled:true}),/已取消/);
+   await save(()=>({filePath:path.join(out,'absent','test.pdf')}),/未能保存/);
+   await save(async()=>{
+    await wc.executeJavaScript('document.getElementById("body").dispatchEvent(new Event("input",{bubbles:true}))');
+    return {filePath:file};
+   },/已变动/);
+   assert.ok(!fs.existsSync(file));
+  }
+  const pages=await save(()=>({filePath:file.slice(0,-4)}),/已另存 A4 PDF/);
+  assert.equal(fs.statSync(file).mode&0o777,0o600);
+  const sha=digest(file);
+  if(negative){
+   await save(()=>({filePath:file}),/同名文件已保留/);
+   assert.equal(digest(file),sha);
+   assert.ok(!fs.readdirSync(out).some(f=>f.endsWith('.tmp')));
+   assert.equal(await wc.executeJavaScript('window.letterFinishWrites()'),'');
+  }
+  console.log('installed PDF',JSON.stringify({name,pages,sha256:sha,negative}));
+  return pages;
+ }finally{dialog.showSaveDialog=original}
+}
+app.on('browser-window-created',(_,win)=>{
+ const wc=win.webContents,errors=[];
+ wc.on('console-message',(_,details)=>{if(details.level==='error')errors.push(details.message.slice(0,180))});
+ wc.on('render-process-gone',(_,why)=>bailout(why));
+ wc.on('did-fail-load',(_,code,detail)=>bailout([code,detail]));
+ wc.once('did-finish-load',async()=>{
+  try{
+   assert.equal(wc.getURL(),'letterapp://editor/index.html');
+   const last=wc.getLastWebPreferences();
+   assert.ok(last.sandbox&&!last.nodeIntegration&&last.contextIsolation&&last.webSecurity);
+   const file=path.join(out,stage+'.docx');
+   const saving=target=>new Promise((resolve,reject)=>session.defaultSession.once('will-download',(e,item,from)=>{
+    if(e.defaultPrevented||from!==wc){reject(Error('unexpected save origin'));return}
+    item.setSavePath(target);
+    item.once('done',(_,state)=>state==='completed'?resolve():reject(Error(state)));
+   }));
+   const saved=saving(file);
+   const report=await wc.executeJavaScript('('+testPage.toString()+')('+JSON.stringify(stage)+')',true);
+   await saved;
+   assert.ok(report.worker&&report.pages>0);
+   assert.equal(fs.statSync(file).size,report.wordBytes);
+   if(stage==='restore'){
+    const photoPages=await checkPDF(win,'photos',true);
+    // Exercise the actual installed editor and its restored pictures. Only the
+    // test runner injects the gestures. Never invoke a renderer to make it pass.
+    const live=await wc.executeJavaScript('('+previewInput.toString()+')({id:"body",label:"离线联系函"})',true);
+    assert.equal(live.id,'body');
+    assert.equal(await wc.executeJavaScript('window.letterFinishWrites()'),'');
+    assert.deepEqual(await wc.executeJavaScript('getDraft().blocks.map(b=>b.caption)'),['图注1','图注2','图注3','图注4']);
+    console.log('PASS installed Linux preview on four-photo draft, synthetic input',JSON.stringify(live));
+    const ofd=path.join(out,'unsigned.ofd'),fixed=saving(ofd);
+    const details=await wc.executeJavaScript('('+testOFD.toString()+')()',true);
+    await fixed;
+    assert.equal(fs.statSync(ofd).size,details.bytes);
+    const noticePages=await checkPDF(win,'notice');
+    assert.equal(noticePages,details.count);
+    fs.writeFileSync(path.join(out,'preview.json'),JSON.stringify({photoPages,noticePages}));
+    console.log('installed OFD',JSON.stringify({...details,sha256:digest(ofd)}));
+   }
+   assert.deepEqual(errors,[]);
+   console.log('installed editor',JSON.stringify({...report,sha256:digest(file)}));
+   win.close();
+  }catch(e){console.error(errors);bailout(e)}
+ });
+});
+require(root+'/main.cjs');

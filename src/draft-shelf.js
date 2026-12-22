@@ -38,7 +38,7 @@ const draftShelf=(()=>{
  function before(d,nextDraft){
   if(!d)return true;
   if(photoDrafts.large(d)){
-   if(photoDrafts.active(d.kind||'工作联系函'))return confirm('此稿有本机带图暂存，下次同类带图暂存会覆盖它。要长期保留，请先取消并在「最近草稿」点「保留当前版本」，或另存文件。继续替换吗？');
+   if(photoDrafts.active(d.kind||'工作联系函'))return confirm('上次带图暂存会保留在「最近草稿」，同类文书只保留最近一次替换前的版本。长期保留请先另存。继续替换吗？');
   }else if(keep(d,'替换前',nextDraft))return true;
   return confirm('本机空间不足或草稿太大，无法留存替换前的版本。需要保留请取消并另存草稿文件，仍要继续替换吗？');
  }
@@ -52,21 +52,20 @@ const draftShelf=(()=>{
   }catch(e){note.textContent=e.message||'无法保存，请检查填写内容。'}
  }
  function close(){panel.hidden=true;$('shelfButton').setAttribute('aria-expanded','false');$('shelfButton').focus()}
- async function openRecord(r){
+ async function openRecord(r,selected=()=>true){
+  const report=text=>{note.textContent=text};
+  const current=beginDraftRead(()=>!panel.hidden&&selected(),report);
   try{
    if(!ready(true))return;
-   const rev=revision,stamp=projectUI.stamp;
    const d=r.raw?JSON.parse(r.raw):await photoDrafts.read(r.id,r.revision);
-   if(panel.hidden||rev!==revision||stamp!==projectUI.stamp||!ready(true))return;
-   if(d.format===projectDocs.format){
-    if(!projectUI.openDraft(d))return;
-   }else{
-    const letter=validDraft(d);
-    if(!canReplace()||!projectUI.choose('工作联系函'))return;
-    restore(letter);revision++;remember();
-   }
-   close();notify('已恢复所选版本，请核对项目、日期和编号。');
-  }catch(e){note.textContent=e.message||'暂时无法恢复此版本，请先另存文件。'}
+   if(!current())return;
+   const letter=d.format===projectDocs.format?null:validDraft(d);
+   await withSavedDraft(current,()=>{
+    const opened=letter?projectUI.openLetter(letter):projectUI.openDraft(d);
+    if(!opened)return;
+    close();reportOpenedDraft('已打开所选版本，请核对项目、日期和编号。');
+   },report);
+  }catch(e){if(current())report(e.message||'暂时无法恢复此版本，请先另存文件。')}
  }
  let request=0,photoList;
  async function show(refresh=true){
@@ -85,6 +84,7 @@ const draftShelf=(()=>{
   render(records,q,warning);
  }
  function render(records,q,warning){
+  const ticket=request;
   list.replaceChildren();
   const button=(s,action)=>{
    const b=document.createElement('button');b.type='button';b.className='link';b.textContent=s;
@@ -93,11 +93,11 @@ const draftShelf=(()=>{
   };
   for(const r of records){
    const date=new Date(r.time),stamp=[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
-   const reason=r.raw?r.reason||'本机':(r.pinned?'手动保存':'最近暂存')+' · '+r.photos.length+' 处照片';
+   const reason=r.raw?r.reason||'本机':(r.previous?'替换前':r.pinned?'手动保存':'最近暂存')+' · '+r.photos.length+' 处照片';
    if(q&&!(r.label+' '+stamp+' '+reason).toLowerCase().includes(q))continue;
    const row=document.createElement('li'),label=document.createElement('b'),meta=document.createElement('span'),tools=document.createElement('div');
    label.textContent=r.label;meta.textContent=reason+' · '+stamp+' '+date.toTimeString().slice(0,5);
-   tools.append(button('恢复',()=>openRecord(r)),button('另存文件',async()=>{
+   tools.append(button('恢复',()=>openRecord(r,()=>request===ticket)),button('另存文件',async()=>{
     const raw=r.raw||JSON.stringify(await photoDrafts.read(r.id,r.revision));
     const name=r.label.slice(0,50).replace(/[\\/:*?"<>|]/g,'_')+'.草稿.json';
     download(new Blob([raw],{type:'application/json'}),name);

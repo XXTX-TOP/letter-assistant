@@ -94,10 +94,9 @@ const letterGuide=(()=>{
 // On the next version only new findings should interrupt the normal editor.
 (()=>{
  const news=$('officeNews'),note=$('fontReminder'),manage=$('remindImport');
- const version=$('changesButton').textContent,key='letter.notice.version',fontKey='letter.notice.fonts';
+ const version=$('changesButton').textContent,key='letter.notice.version',fontKey='letter.notice.fonts.2';
  const read=k=>{try{return localStorage.getItem(k)}catch(_){return null}};
  const remember=(k,v)=>{try{localStorage.setItem(k,v)}catch(_){}};
- const missing=['宋体','仿宋_GB2312'];
  const seen=read(key)===version;
  let dismissed=false;
  const hide=()=>{dismissed=true;news.hidden=true};
@@ -110,21 +109,20 @@ const letterGuide=(()=>{
   $('fontPick').focus({preventScroll:true});
  };
  async function load(){
-  await songReady;
+  try{await songReady}catch(_){} // A blocked font lookup still needs a neutral notice.
   if(dismissed)return;
-  const known=await fontAvailability.check(missing);
-  if(dismissed)return;
-  const list=missing.filter(k=>known.get(k)==='unconfirmed'&&
-    !(k==='宋体'&&(nativeSong||originalFace))&&!(k==='仿宋_GB2312'&&personalFonts.hasOriginalFang()));
-  globalThis.letterLog?.add(list.length?'FALLBACK':'FONT',{count:list.length});
-  const mark=list.join('、'),warn=!!mark&&read(fontKey)!==mark;
+  const {mark,text}=fontAvailability.reminder();
+  if(!mark){note.textContent='';note.hidden=manage.hidden=true;if(seen)news.hidden=true}
+  const warn=!!mark&&(read(fontKey)!==mark||!note.hidden);
+  globalThis.letterLog?.add(mark?'FALLBACK':'FONT',{count:mark?mark.split('、').length:0});
   remember(fontKey,mark);
   if(seen&&!warn)return;
   if(warn){
-   note.textContent='未检出'+mark+'。可继续使用内置备用字体，也可导入有权使用的原字库。';
+   note.textContent=text;
    note.hidden=manage.hidden=false;
   }
   news.hidden=false;remember(key,version);
  }
+ document.addEventListener('la-font-change',()=>load().catch(()=>{}));
  load().catch(()=>{if(!seen&&!dismissed)news.hidden=false});
 })();

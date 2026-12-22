@@ -153,9 +153,9 @@ const filing=(()=>{
    if(!known.has(hash))known.set(hash,await url(await checked(hash)));
    photos.push(known.get(hash));
   }
-  return unpack(raw,photos);
+  return unpack(raw,photos,r.events?await original(r.id):r);
  }
- function unpack(raw,photos){
+ function unpack(raw,photos,first){
   let position=0;
   const d=JSON.parse(raw,(k,v)=>{
    if(k==='url'&&v&&typeof v==='object'){
@@ -164,6 +164,7 @@ const filing=(()=>{
    return v;
   });
   ensure(photos.length===position,'文稿照片数量不符。');
+  if(first)rules.checkSnapshot(first,rules.snapshotFacts(d,d?.format===projectDocs.format));
   return d?.format===projectDocs.format?projectDocs.normalize(d):validDraft(d);
  }
  // Dispatch can replace the addressee with the person who received the
@@ -205,6 +206,7 @@ const filing=(()=>{
    });
    ensure(value&&typeof value==='object'&&!Array.isArray(value)&&pos===r.photos.length&&
     (value.format===projectDocs.format?value.kind===r.kind:r.kind==='工作联系函'&&(value.version===1||value.format==='letter-assistant/v1')),missing);
+   rules.checkSnapshot(r,rules.snapshotFacts(value,value.format===projectDocs.format));
    for(const [owner,v]of inline)owner.url=await digest(new Blob([from64(v)]));
    for(const sha of r.photos)await verify(sha);
    return value;

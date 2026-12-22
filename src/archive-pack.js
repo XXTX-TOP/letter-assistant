@@ -26,7 +26,11 @@ const archivePack=(()=>{
    typeof r.family==='string'&&uuid.test(r.family)&&Number.isSafeInteger(r.version)&&r.version>0&&
    safeTime(r.stamp)&&first.at===r.stamp&&typeof r.created==='string'&&R.day(r.created.slice(0,10))&&
    /^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d$/.test(r.created),bad);
-  for(const [k,n] of Object.entries(meta))ensure(typeof r[k]==='string'&&r[k].length<=n,bad);
+  for(const [k,n] of Object.entries(meta)){
+   // Preserve an absent legacy project key through replay and re-export.
+   if(k==='project'&&!(k in r))continue;
+   ensure(typeof r[k]==='string'&&r[k].length<=n,bad);
+  }
   ensure((!r.date||R.day(r.date))&&(!r.due||R.day(r.due)),bad);
   ensure(typeof r.mode==='string'&&Object.prototype.hasOwnProperty.call(R.modes,r.mode)&&
    typeof r.output==='string'&&Object.prototype.hasOwnProperty.call(types,r.output)&&
@@ -219,15 +223,26 @@ const archivePack=(()=>{
  }
 
  async function validateDrafts(records,payload){
-  const known=new Set();
-  for(const {row} of records.values()){
+  const known=new Map();
+  for(const {row,log} of records.values()){
    if(row.sha&&row.output!=='文字'){
     const expected=row.output==='PDF'?'%PDF-':'PK\u0003\u0004';
     ensure(await payload.get(row.sha).slice(0,expected.length).text()===expected,'成品内容和登记类型不符。');
    }
    if(!row.draft)continue;
    const identity=[row.draft,...row.photos].join(':');
-   if(known.has(identity))continue;
+   // A shared draft needs only one parse, but each immutable registration
+   // must match. Dispatch and corrections can alter the live summary.
+   const first=log[0].original;
+   const prior=known.get(identity);
+   if(prior){
+    const project=R.checkSnapshot(first,prior.facts);
+    if(project){
+     ensure(!prior.project||prior.project===project,'同一草稿、同一房号的首次归档项目不符，请保留原文件并核对备份。');
+     prior.project=project;
+    }
+    continue;
+   }
    // Validate editable fields without expanding every photograph into base64.
    const draft=payload.get(row.draft);
    let count=0,pictureBytes=0;
@@ -259,8 +274,10 @@ const archivePack=(()=>{
     if(!urls.has(img))urls.set(img,await A.url(img));
     owner.url=urls.get(img);
    }
-   if(obj?.format===projectDocs.format)projectDocs.normalize(obj);else validDraft(obj);
-   known.add(identity);
+   const project=obj?.format===projectDocs.format;
+   const facts=R.snapshotFacts(obj,project);
+   if(project)projectDocs.normalize(obj);else validDraft(obj);
+   known.set(identity,{facts,project:R.checkSnapshot(first,facts)});
   }
  }
  // Read once for the preview, repeat inside the write transaction. An

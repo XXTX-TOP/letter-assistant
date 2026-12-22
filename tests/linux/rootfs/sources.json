@@ -1,0 +1,42 @@
+{
+  "tag": "v1.6.12-linux.1",
+  "commit": "63b9a5fce7b007fc13d571cedec633d8c0ed59f2",
+  "version": "1.6.12+preview.1797749886.63b9a5fce",
+  "sums": "ea97a8d1257232e4308481709d30ead52996362c5be0bdbc11d6c513a14e0c48",
+  "images": {
+    "beige": {
+      "base": "linuxdeepin/deepin",
+      "amd64": "54cd8e79c5a840914abaf0e5a4a0eadd8299a29440c9b61abb3440524112c3d6",
+      "arm64": "0a2094c3a38b17e001e92278832f542f02efc84409a5142eac6fff683a7e0f18"
+    },
+    "nile": {
+      "base": "openkylin/openkylin",
+      "amd64": "c9e6949ad238fd1c675dd2a444d25cc7d45e3338d8b914cda7ffae8a1bd4a636",
+      "arm64": "790c590b9a2b8a839ae114871fbed91261c8373467da0554db7d6abe78c4808d"
+    },
+    "yangtze": {
+      "base": "xxtxtop/openkylin",
+      "amd64": "669551ad4a4a2505aa0a85cc08bf6024bad5ffcf64250ca3d9b83893d738b1da"
+    },
+    "buster": {
+      "base": "library/debian",
+      "amd64": "32220ea48be72979c9f0810d69f3de9145c9584c2ee966c6ec26edbcf4640c0b",
+      "arm64": "7c4d2a7d6cf0863888c4dbe1207211c5a7c2eaa6374a51b5d4cc02dd0dd95099"
+    },
+    "bionic": {
+      "base": "library/ubuntu",
+      "amd64": "dca176c9663a7ba4c1f0e710986f5a25e672842963d95b960191e2d9f7185ebe",
+      "arm64": "f97a5103cca28097326814718e711c9c41b54853c26959d73495e40b1dd608f2"
+    }
+  },
+  "recipes": {
+    "beige": {
+      "Dockerfiles/cf54e238ea6830af8271ea181431e698dcd3b0ae/deepin/test/Dockerfile": "1598bf3bd319b5c3e7fe660196b637212e8afbb54233327d1f66c552018ab002"
+    },
+    "yangtze": {
+      "openkylin-rootfs/02a533c7d8275afcf1b54197e62cc2d179d41222/yangtze.multistrap": "eac255b1f664f5cc08a4bf13aa1535cb7e4446059d91e7cd073d58b4412337c8",
+      "openkylin-docker/e6d3f24adf6bf812b31e20cb33aeefe3f28fa5fe/yangtze.multistrap": "dd6988c375884c3fcb968f64201e30146954549248b63d2c4df6616db80009eb",
+      "openkylin-docker/e6d3f24adf6bf812b31e20cb33aeefe3f28fa5fe/Dockerfile": "daf954e262649953cb8108674fa0e82887494042e438fef6a7d12cb8f4760f54"
+    }
+  }
+}

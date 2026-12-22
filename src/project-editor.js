@@ -24,6 +24,12 @@ projectUI=(()=>{
   for(const [value,label] of Object.entries(options))input(key).add(new Option(label,value));
  }
  const controls=Array.from(form.querySelectorAll('[data-doc]'));
+ const govOption=new Option(governmentFormat.label,'government');
+ input('standard').add(govOption);
+ const {book}=governmentFormat;
+ for(const [id,lo,hi,initial] of [['govLines',16,28,book.spec.usual.rows],['govColumns',20,32,book.spec.usual.columns]]){
+  for(let n=lo;n<=hi;n++)$(id).add(new Option(String(n),String(n),n===initial,n===initial));
+ }
  const brandEditor=makeNoticeBrand({input,changedDoc,kind:()=>kind});
  const noticeEditor=makeNoticeEditor({changedDoc,kind:()=>kind});
  const teamEditor=makeTeamEditor({changedDoc,get,choose,openDraft});
@@ -153,11 +159,26 @@ projectUI=(()=>{
  function get(){
   const d={format:api.format,kind,rows,headers:names.map(el=>el.value)};
   for(const el of controls)d[el.dataset.doc]=el.type==='checkbox'?el.checked:el.type==='number'?el.valueAsNumber:el.value;
+  if(d.standard==='government'){
+   d.gov={classification:$('govClass').value,urgency:$('govUrgency').value,
+    signer:$('govSigner').value,reserve:$('govSeal').checked};
+   if($('govAdjust').checked)d.gov.grid={rows:Number($('govLines').value),columns:Number($('govColumns').value),reason:$('govReason').value};
+  }
   special?.get(d);brandEditor.get(d);
   return formatUI.collect(d,true);
  }
  function write(d){
   formatUI.load(d,true);
+  const gov=d.gov||governmentFormat.defaults();
+  $('govClass').value=gov.classification;$('govUrgency').value=gov.urgency;
+  $('govSigner').value=gov.signer;$('govSeal').checked=gov.reserve;
+  $('govAdjust').checked=!!gov.grid;
+  $('govLines').value=gov.grid?.rows||book.spec.usual.rows;
+  $('govColumns').value=gov.grid?.columns||book.spec.usual.columns;
+  $('govReason').value=gov.grid?.reason||'';
+  $('govFindings').textContent='';
+  clearPicker();
+  $('govTextNote').textContent='保留已有正文，追加到末尾。另存纯文本不含格式和图片。';
   for(const el of controls){
    const value=d[el.dataset.doc];
    if(el.type==='checkbox')el.checked=value;
@@ -209,14 +230,22 @@ projectUI=(()=>{
  function canSwitch(){
   if(!ready(true))return false;
   if(active()){
-   if(!flush()&&(!ready(true)||!confirm('本稿未能暂存。切换会丢失未保存内容，仍然切换吗？')))return false;
+   if(flush())return true;
   }else if(revision){
-   remember();if(!ready(true))return false;
-   if(savedRevision!==revision&&!confirm('联系函未暂存，仍然切换吗？'))return false;
-  }
-  return true;
+   remember();
+   if(savedRevision===revision)return true;
+  }else return true;
+  if(ready(true))notify('最新修改未能暂存，已保留当前稿。请另存草稿或重试。');
+  return false;
  }
  function choose(name,supplied=null,discard=false,variant=''){
+  return switchDocument(name,{supplied,discard,variant});
+ }
+ function openLetter(d,confirmed=false){
+  if(!canReplace(d,confirmed)||!switchDocument(original,{replacingLetter:true}))return false;
+  photoDrafts.willReplace(original);restore(d);revision++;remember();return true;
+ }
+ function switchDocument(name,{supplied,discard,variant,replacingLetter}){
   if(window.letterPeers?.guard())return false;
   if(!items.has(name))return false;
   if(name===kind&&!supplied&&!variant){browse(false);workspace.leave();return true}
@@ -254,8 +283,9 @@ projectUI=(()=>{
     if(!confirm('原草稿暂时无法读取，替换后无法找回。仍然继续吗？'))return false;
    }
    if(older&&!draftShelf.before(older,d))return false;
-   if(!current&&photoDrafts.active(name)&&!confirm('此文种有一份本机带图草稿。打开新稿后可以从最近草稿中找回上份带图稿，下一次带图暂存会将它替换。继续吗？'))return false;
+   if(!current&&photoDrafts.active(name)&&!confirm('此文种有一份本机带图草稿。换稿后可从“最近草稿”找回上次暂存。同类文书只留最近一次替换记录。继续吗？'))return false;
   }
+  if(supplied)photoDrafts.willReplace(name);
   previewSync.reset();clearTimeout(saveTimer);
   workspace.leave();filing.reset();stamp++;kind=name;unwritten=!!supplied;resetMetrics();refreshPicker();
   $('report').hidden=true;$('state').textContent=recovered?'已恢复 · '+kind:'本机离线处理';
@@ -267,7 +297,11 @@ projectUI=(()=>{
    write(d);
   }
   else{formatUI.forget();special?.write({})}
-  persist(lastKey,kind);render();editor.scrollTop=0;$('desk').scrollTop=0;
+  persist(lastKey,kind);
+  // openLetter installs the checked replacement immediately. Do not render
+  // the empty form or race it against an asynchronous recovery of the old draft.
+  if(replacingLetter)return true;
+  render();editor.scrollTop=0;$('desk').scrollTop=0;
   if(supplied)flush();
   else if(active()){
    const at=stamp;
@@ -315,6 +349,16 @@ projectUI=(()=>{
   visible('columnNames',d.grid==='custom');
   visible('publicInfo',!meeting&&(c.publicNotice&&kind!==api.meetingNotice.kind||!!d.scope||!!d.period));
   const warnings=[];
+  const government=d.standard==='government';
+  govOption.disabled=!governmentFormat.available(d);
+  visible('govPanel',government);
+  for(const o of input('layout').options)o.disabled=government&&!governmentFormat.supported.includes(o.value);
+  input('pageStyle').closest('label').hidden=government;
+  visible('govGrid',!!d.gov?.grid);
+  if(government){
+   const {rows,columns}=book.gridOf(d);
+   warnings.push('A4，版心 156 × 225 mm，正文三号仿宋，按 '+rows+' 行 × '+columns+' 字编排。奇页码靠右、偶页码靠左。请核对多行标题断句和实际用字。');
+  }
   if(d.standard==='official')warnings.push('参照 GB/T 9704—2012 的 A4 版心和三号仿宋。标题使用宋体，发文前请核对单位规范。');
   if(c.group==='法律及合同')warnings.push('此处提供排版和写作提纲。签署前请另行审查条款、授权和签署信息。');
   if(['命令（令）','议案'].includes(kind))warnings.push('请核对发文主体、权限与适用范围。');
@@ -337,11 +381,25 @@ projectUI=(()=>{
   $('docDate').disabled=!d.showDate;
   $('dayText').textContent=d.weekday&&d.date?api.cnDate(d.date,true).slice(-3):'';
   special.sync(d);brandEditor.sync();reflectCenter(d);
+  if(government)visible('noticeBrand',false);
  }
+ function updateFindings(d,m){
+  if(!m.gov||!$('govReview').open)return;
+  const list=$('govFindings'),lines=book.inspect(d,m).map(book.format);
+  if(lines.join('')===list.textContent)return;
+  list.replaceChildren(...lines.map(s=>{const el=document.createElement('li');el.textContent=s;return el}));
+ }
+ $('govReview').ontoggle=()=>{
+  if(active()&&$('govReview').open){
+   try{const d=api.normalize(get());updateFindings(d,api.model(d))}
+   catch(e){$('govFindings').textContent=e.message}
+  }
+ };
  function renderDoc(target){
   if(!active()||document.body.classList.contains('reading'))return;
   try{
    const d=api.normalize(get()),m=api.model(d);
+   updateFindings(d,m);
    reflectCenter(d);special.update(d);
    const count=layout.characters(m.resident?m.items.map(i=>i.text).join(''):d.body)+' 字';
    const rows=d.rows.length?d.rows.length+' 行':'选填';
@@ -368,6 +426,8 @@ projectUI=(()=>{
  form.onsubmit=e=>e.preventDefault();
  form.oninput=e=>{
   const el=e.target,name=el.dataset.doc;
+  if(['govAdjust','govLines','govColumns'].includes(el.id)){sync();changedDoc('gov');return}
+  if(['govSigner','govClass','govUrgency','govSeal','govReason'].includes(el.id)){changedDoc('gov');return}
   if(el===$('meetDate')){$('docDate').value=el.value;sync();changedDoc('date');return}
   if(!name)return;
   if(name==='date')$('meetDate').value=el.value;
@@ -381,6 +441,81 @@ projectUI=(()=>{
  $('follow').onchange=()=>followInput(active()?'docBody':'body');
  $('quickClose').onclick=()=>{input('closing').value=$('quickClose').textContent;changedDoc('closing')};
  $('docSong').onclick=()=>$('songPick').click();
+ function clearPicker(){
+  const picker=$('ofdFiles');
+  picker.onchange=picker.oncancel=null;picker.value='';$('ofdRights').checked=false;
+ }
+ const ofdButton=$('govOFD'),ofdMode=$('ofdMode'),ofdStatus=$('ofdStatus'),ofdRights=$('ofdRights');
+ function ofdOptions(){
+  const proof=ofdMode.value==='open';
+  $('ofdConsent').hidden=proof;ofdRights.checked=false;
+  ofdButton.textContent=proof?'导出 OFD 校样（未签章）':'选择字库并导出 OFD';
+  ofdStatus.textContent=proof?'将使用开放备用字库，可能与原预览分页不同。不能作为原字库一致性证明。':
+   '按正文、标题、层次和页码选择常规 TTF，包含数字或英文时还需 Times New Roman。所选文件仅用于本次导出。';
+ }
+ ofdMode.onchange=ofdOptions;ofdOptions();
+ ofdButton.onclick=()=>{
+  const version=stamp,source=kind,proof=ofdMode.value==='open',rights=ofdRights.checked;
+  const current=()=>active()&&source===kind&&version===stamp&&(ofdMode.value==='open')===proof&&(proof||ofdRights.checked);
+  const m=check();if(!m)return;
+  const name=nameFor(get())+(proof?'-开放字库校样':'')+'-未签章.ofd';
+  async function saveFixed(files){
+   ofdButton.disabled=true;ofdStatus.textContent='正在核对字库、分页和字形子集…';
+   try{
+    const {file,count}=await fixedLayout.exportFile(m,{proof,files,rights,current});
+    if(!current())throw Error('稿件或导出选项已变动，请重新导出。');
+    await download(file,name);
+    ofdStatus.textContent='已生成 '+count+' 页未签章 OFD'+(proof?' 校样':'')+'。请核对下载结果、分页和落款。';
+   }catch(e){ofdStatus.textContent=e.message;say(e)}
+   finally{ofdButton.disabled=false;ofdRights.checked=false}
+  }
+  try{
+   const needs=fixedLayout.preflight(m,proof);
+   if(proof)return saveFixed([]);
+   ofdStatus.textContent='本稿需要 '+Array.from(needs).join('、')+'。';
+   if(!rights){ofdStatus.append(' 请先确认嵌入权限。');return}
+   const picker=$('ofdFiles');
+   picker.value='';
+   picker.oncancel=()=>{ofdStatus.textContent='已取消，原文不变。';clearPicker()};
+   picker.onchange=()=>{
+    const files=Array.from(picker.files);picker.value='';
+    if(!files.length){picker.oncancel();return}
+    picker.onchange=picker.oncancel=null;
+    if(!current()){clearPicker();ofdStatus.textContent='文稿或导出选项已变动，请重新选择。';return}
+    saveFixed(files);
+   };
+   picker.click();
+  }catch(e){ofdStatus.textContent=e.message}
+ };
+ $('govNumber').onclick=()=>{
+  const field=input('number'),value=governmentFormat.formatNumber(field.value);
+  $('projectOptions').open=true;
+  if(value!==field.value){field.value=value;changedDoc('number')}
+  field.placeholder='如 示办〔2026〕1号';field.focus();
+ };
+ $('govLoadText').onclick=()=>{
+  const file=$('govFile'),version=stamp,source=kind,charset=$('govCharset').value;
+  file.value='';
+  file.onchange=async()=>{
+   const f=file.files[0];if(!f)return;
+   try{
+    if(f.size>1048576||!/\.txt$/i.test(f.name))throw Error('请选择不超过 1 MB 的 .txt 文件。');
+    const {text,encoding}=governmentFormat.decode(new Uint8Array(await f.arrayBuffer()),charset);
+    if(stamp!==version||kind!==source||input('standard').value!=='government')throw Error('稿件已切换或修改，请重新选择文本。');
+    const area=$('docBody'),content=(area.value&&!area.value.endsWith('\n')?'\n':'')+text;
+    if(area.value.length+content.length>50000)throw Error('追加后超过 5 万字，原文未动。');
+    area.setRangeText(content,area.value.length,area.value.length,'end');
+    area.dispatchEvent(new Event('input',{bubbles:true}));
+    $('govTextNote').textContent='已按 '+encoding.toUpperCase()+' 追加 '+text.length+' 个字符，请核对。';
+   }catch(e){say(e)}
+  };
+  file.click();
+ };
+ $('govSaveText').onclick=()=>{
+  const body=$('docBody').value;
+  if(!body.trim())return notify('请先填写正文。');
+  download(new Blob([new TextEncoder().encode(body)],{type:'text/plain;charset=utf-8'}),'公文正文.txt');
+ };
  function insert(value){
   const area=$('docBody'),at=area.selectionStart,lead=at&&area.value[at-1]!=='\n'?'\n':'';
   if(area.value.length+value.length+lead.length>area.maxLength)return notify('正文超过 5 万字，请拆分后再添加。');
@@ -599,17 +734,14 @@ projectUI=(()=>{
  $('blankForm').onclick=()=>exportWord(true);
  async function exportWord(empty=false){
   if(!readyLogos())return;
-  const btn=$(empty?'blankForm':'export'),label=btn.innerHTML,version=stamp;
+  const btn=$(empty?'blankForm':'export'),label=btn.innerHTML,version=stamp,method=fontProof.mode();
   btn.disabled=true;btn.textContent='正在生成…';
   try{
-   await songReady;if(!await personalFonts.ready(false,get()))return;
+   await songReady;if(!await fontProof.prepare(get(),method))return;
    if(version!==stamp)return notify('内容已变动，请重新导出。');
    const m=empty?api.emptyForm(get()).m:check(true);if(!m)return;
-   if(m.embed&&!nativeSong&&!allowFallback){
-    if(!confirm('未加载可嵌入的 SimSun 宋体，是否用内置备用宋体 Letter Song？'))return;
-    allowFallback=true;
-   }
-   const name=(empty?(m.formCode?m.formCode+'-'+kind:m.contract?projectContract.types[m.contract].title:kind)+'-空白模板':nameFor(get()))+'.docx',blob=await docx(m);
+   const name=(empty?(m.formCode?m.formCode+'-'+kind:m.contract?projectContract.types[m.contract].title:kind)+'-空白模板':nameFor(get()))+fontProof.suffix(method);
+   const blob=await docx(m,method,empty);
    if(version!==stamp)return notify('内容已变动，请重新导出。');
    download(blob,name,'',empty?null:filing.prepare(get(),m,name,'Word'));if(!empty&&!filing.nativeSave)documentCheck.record(m);flush();notify(empty?'已生成空白模板，本稿内容已保留。':m.assessment?'已生成存根和回执，请核对内容并留存签字件。':m.formCode?'已生成 '+m.formCode+'，请核对填报内容与签字栏。':m.contract?'已生成合同。请核对空白项、金额、验收条件与签署权限。':kind===dailyReport.kind?'已生成日报，未填项目保留下划线，请核对数据。':'已生成 Word，请核对日期、署名与实际分页。');
   }catch(e){say(e)}finally{btn.disabled=false;btn.innerHTML=label}
@@ -652,7 +784,7 @@ projectUI=(()=>{
   const name=document.body.dataset.start||read(lastKey);
   if(name&&items.has(name)&&name!==original)choose(name);else resumeLetter();
  }
- return {readyLogos,get active(){return active()},get kind(){return kind},get stamp(){return stamp},get unwritten(){return unwritten},markUnwritten(){unwritten=true},flush,choose,mayReplace,get,openDraft,receiveEdit,check,fresh,save,exportWord,render:renderDoc,changeStyle:changedDoc,start,parseExternal};
+ return {readyLogos,get active(){return active()},get kind(){return kind},get stamp(){return stamp},get unwritten(){return unwritten},markUnwritten(){unwritten=true},flush,choose,mayReplace,get,openLetter,openDraft,receiveEdit,check,fresh,save,exportWord,render:renderDoc,changeStyle:changedDoc,start,parseExternal};
 })();
 projectUI.start();
 // A PDF renders the measured sheets, never the editor controls.

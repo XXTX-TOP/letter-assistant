@@ -16,10 +16,14 @@ const wordArchive=(()=>{
  // Most large documents only need adjacent reads of headers and XML parts.
  // A library import instead needs a single immutable buffer from validation
  // through confirmation and storage. Never reopen the path for that copy.
- async function index(file,snapshot,inventoryOnly=false){
+ async function index(file,{snapshot=false,inventoryOnly=false,exportProof=false}){
   const length=file.size;
   ensure(length>=22);
-  const disk=!snapshot&&length>MB&&typeof file.slice==='function';
+  // A generated DOCX under the small-digest limit already requires a full
+  // read for SHA-256. Give ZIP validation the very same bytes. Keep the XML
+  // limits from the range reader, and leave imports and larger files alone.
+  const ranged=!snapshot&&length>MB&&typeof file.slice==='function';
+  const disk=ranged&&!(exportProof&&length<=16*MB);
   const resident=disk?null:new Uint8Array(await file.arrayBuffer());
   const stats={size:length,bytes:disk?0:length,reads:disk?0:1,partial:disk};
   const changed='原文件已变动或无法继续读取。请保留当前内容，从未改动的原件重新打开。';
@@ -105,7 +109,7 @@ const wordArchive=(()=>{
    const a=f.offset,b=a+30+f.nameLen,limit=entries[i+1]?.offset??start;
    ensure(b+f.packed<=limit);
    // Protected positions are also inspected synchronously by wordTemplate.
-   const required=!resident&&(f.name==='[Content_Types].xml'||f.name.endsWith('.rels')||
+   const required=ranged&&(f.name==='[Content_Types].xml'||f.name.endsWith('.rels')||
     /^word\/(?:document|numbering|settings|styles|fontTable|(?:header|footer|comments|footnotes|endnotes)[^/]*)\.xml$/i.test(f.name));
    if(required)ensure(f.len<=(f.name.endsWith('.rels')||f.name==='[Content_Types].xml'?MB:12*MB),
       '单个文档部件过大，请拆分或压缩后重试。');
@@ -165,7 +169,16 @@ const wordArchive=(()=>{
    const f=entry(path,limit);
    return unpack(f,f.raw||await get(f.data,f.data+f.packed));
   }
-  return {members,entries,total,read,resource,slice,stats,verifySource,dir,footer,start,original:resident?.buffer};
+  // Read a font member once. A trusted binding can only be reused for
+  // identical compressed bytes AND decoding parameters. CRC alone is not an ID.
+  async function packedFont(path,limit){
+   const f=entry(path,limit);
+   ensure(/^word\/fonts\/[^/]+\.odttf$/i.test(path)&&f.packed<=50000000);
+   const raw=f.raw||await get(f.data,f.data+f.packed);
+   return {length:f.len,identity:[f.method,f.len,f.crc,await letterSfnt.fingerprint(raw)],
+    unpack:()=>unpack(f,raw)};
+  }
+  return {members,entries,total,read,resource,packedFont,slice,stats,verifySource,dir,footer,start,original:resident?.buffer};
  }
  function xmlString(bin){
   if(bin[0]===255&&bin[1]===254||bin[0]===254&&bin[1]===255)
@@ -177,7 +190,7 @@ const wordArchive=(()=>{
  // from the same immutable copy, with both per-part and aggregate budgets.
  async function inventory(file){
   ensure(/\.docx$/i.test(file.name)&&file.size>0&&file.size<=64*MB,'请选择不超过 64 MiB 的 DOCX 文件。');
-  const {entries,members,read}=await index(file,true,true);
+  const {entries,members,read}=await index(file,{snapshot:true,inventoryOnly:true});
   let budget=32*MB;
   const seen=new Set();
   function xml(path){
@@ -210,11 +223,11 @@ const wordArchive=(()=>{
   }
   return {entries:entries.map(({name,len,packed})=>({name,len,packed})),size:file.size,xml,raster};
  }
- async function open(file,{snapshot=false}={}){
+ async function open(file,{snapshot=false,exportProof=false}={}){
   const template=/\.dotx$/i.test(file.name);
   ensure(/\.do[ct]x$/i.test(file.name),'请在 Word 或 WPS 中将 .doc、.wps 或含宏文档另存为普通 .docx 后再导入。');
   ensure(file.size<=120*MB,'Word 文件超过 120 MB，请先压缩图片或拆分。');
-  const {members,entries,total,read,resource,slice,stats,verifySource,dir,footer,start,original}=await index(file,snapshot);
+  const {members,entries,total,read,resource,packedFont,slice,stats,verifySource,dir,footer,start,original}=await index(file,{snapshot,exportProof});
   function xmlText(path,limit){
    return xmlString(read(path,limit));
   }
@@ -337,7 +350,7 @@ const wordArchive=(()=>{
    ensure(blob.size<=120*MB,'生成的文件超过 120 MB，请先压缩图片或拆分。');
    return blob;
   }
-  return {doc,source,write,xml,read,resource,rels,headers,footers,photoType,template,original,stats,paths:[...members.keys()]};
+  return {doc,source,write,xml,read,resource,packedFont,rels,headers,footers,photoType,template,original,stats,paths:[...members.keys()]};
  }
  return {open,inventory,ensure};
 })();
