@@ -331,7 +331,7 @@ const wordSession=(()=>{
   $('batchSummary').textContent='第 '+(position+1)+' / '+queue.length+' 份';
   $('sourceName').title=$('sourceName').textContent=model.file.name;
   $('toForm').textContent=model.sheetKind?'套用'+model.sheetKind+'模板 →':model.meeting?'套用纪要模板 →':model.publicKind?'套用'+model.publicKind+'模板 →':model.recognized?'套用函件模板 →':'提取到函件表单 →';
-  $('toForm').hidden=!!(model.contractType||model.unsupported||model.box.sections>1||!model.sheetKind&&!model.recognized&&!model.meeting&&((model.tables.length&&model.publicKind!==dailyReport.kind)||model.media.length));
+  $('toForm').hidden=!!(model.contractType||(model.unsupported&&!model.dispatchCopy)||model.box.sections>1||!model.sheetKind&&!model.recognized&&!model.meeting&&((model.tables.length&&model.publicKind!==dailyReport.kind)||model.media.length));
   $('ownStyle').disabled=!wordReview.compatible(model.sample?.style);
   $('reference').value=$('ownStyle').disabled?'letter':'own';
   previewSync.reset();workspace.leave();$('wordPanel').hidden=false;document.body.classList.add('reading');

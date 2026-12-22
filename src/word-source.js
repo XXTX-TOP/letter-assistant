@@ -148,6 +148,7 @@ const wordSource=(()=>{
  // Prefer a recognised form and table shape over a generic title suffix.
  // This is a display hint. It never authorises converting or overwriting a draft.
  function identify(m){
+  if(m.dispatchCopy)return m.publicKind;
   if(m.recognized)return '工作联系函';
   if(m.contractType)return projectContract.kind;
   if(m.sheetKind)return m.sheetKind;
@@ -178,6 +179,30 @@ const wordSource=(()=>{
   }
   return m.publicKind||'Word 原稿';
  }
+ // Only collect plain text for a NEW form. Never unlock a protected,
+ // linked, tracked or otherwise complex paragraph for in-place editing.
+ function dispatchCopy(m,body){
+  if(typeof dispatchNotice==='undefined'||m.box.sections>1||!body.length)return false;
+  const head=body.slice(0,12).map(p=>p.text().trim()).filter(Boolean);
+  if(!head.some(dispatchNotice.parseNumber)||!head.join('').includes('印发'))return false;
+  let readonly=0;
+  for(const p of body){
+   if(p.pictures().length)return false;
+   if(p.editable)continue;
+   const special=descendants(p.node).filter(n=>widget.test(n.localName));
+   if(special.length!==1||special[0].localName!=='sdt'||special[0].parentNode!==p.node)return false;
+   const control=special[0],props=child(control,'sdtPr'),tag=attr(child(props,'tag'),'val');
+   if(!/^LA\.gov\.(?:title|number|issuer)$/.test(tag)||
+      !Array.from(props.children).every(n=>isWord(n)&&['alias','tag','id'].includes(n.localName))||
+      !child(control,'sdtContent'))return false;
+   readonly++;
+  }
+  if(readonly!==m.unsupported)return false;
+  try{
+   const parsed=dispatchNotice.parse(body.map(p=>p.text()).join('\n'),{});
+   return parsed.title.includes('印发')&&!!parsed.to&&!!parsed.issuer&&!!parsed.body;
+  }catch(_){return false}
+ }
  function labelDocument(model){
   const {content,paras,fields}=model,body=content.filter(b=>b.kind==='p'),tables=content.filter(b=>b.kind==='table');
   const table=tables[0];
@@ -193,7 +218,8 @@ const wordSource=(()=>{
    /(?:服务中心|项目部|管理处|办公室)\s*$/m.test(p.text())||p.text().split('\n').filter(s=>s.trim()).length>=4&&signDate.test(p.text().trim().split('\n').pop()));
   if(request)model.requestHead=requestHead(model.pkg);
   const dailyTable=tables.length===1&&dailyReport.isTitle(title)&&dailyReport.isWorkGrid(table);
-  const publicKind=!recognized&&!meeting&&(!tables.length||dailyTable)&&!model.unsupported&&title.length<96&&
+  model.dispatchCopy=!recognized&&!meeting&&!tables.length&&dispatchCopy(model,body);
+  const publicKind=model.dispatchCopy?dispatchNotice.kind:!recognized&&!meeting&&(!tables.length||dailyTable)&&!model.unsupported&&title.length<96&&
    (dailyReport.handover.isTitle(title)?dailyReport.handover.kind:dailyReport.isTitle(title)?dailyReport.kind:request?projectRequest.kind:rectification.isTitle(title)?rectification.kind:maintenance.isTitle(title)?maintenance.kind:
      ['温馨提示','公告','通告','公示','通知'].find(k=>title.endsWith(k))||'');
   const header=recognized?table:null;

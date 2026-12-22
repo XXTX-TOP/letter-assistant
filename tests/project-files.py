@@ -41,6 +41,37 @@ for i in range(int(sys.argv[2])):
         size = xml.find('.//'+w+'pgSz')
         original = data.get('request', {}).get('paper') == 'original'
         assert (size.get(w+'w'), size.get(w+'h')) == (('10320', '12940') if original else ('16838','11906') if data['kind']=='工程进度记录表' else ('11906', '16838'))
+        if data.get('kind') == '印发通知':
+            # Both the CLI ZIP and its independently parsed draft must agree.
+            red = data['layout'] == 'red'
+            paragraphs = xml.findall(w+'body/'+w+'p')
+            visible = [''.join(t.text or '' for t in p.iter(w+'t')) for p in paragraphs]
+            assert visible.count('示办〔2024〕2号') == 1
+            issue = visible.index('示办〔2024〕2号')
+            recipient = visible.index('示例单位：')
+            title = ''.join(visible[2:recipient] if red else visible[:issue])
+            assert title == ('示例项目服务中心' + ('' if red else '　　项目部') + '关于印发《示例管理办法》的通知')
+            assert issue == (1 if red else recipient-1)
+            assert paragraphs[issue].find(w+'pPr/'+w+'jc').get(w+'val') == 'center'
+            assert paragraphs[issue].find(w+'pPr/'+w+'keepNext') is not None
+            assert (paragraphs[issue].find('.//'+w+'pBdr') is not None) == red
+            assert ('（此件公开发布）' in visible) == data['dispatch']['note']
+            assert len([n for n in xml.iter(w+'tag') if n.get(w+'val') == 'LA.gov.number']) == 1
+            # The verifier must reject a changed issue even when all body fields remain intact.
+            wrong = ET.fromstring(doc.read('word/document.xml'))
+            wrong.findall(w+'body/'+w+'p')[issue].find('.//'+w+'t').text = '示办〔2024〕3号'
+            try:
+                verify_project(data, doc, wrong)
+            except ValueError as exc:
+                assert '发文字号' in str(exc)
+            else:
+                raise AssertionError('accepted an altered dispatch number')
+            assert 'word/footer2.xml' in members and 'docProps/custom.xml' in members
+            for index, side in enumerate(('right', 'left'), 1):
+                footer = ET.fromstring(doc.read('word/footer%d.xml' % index))
+                assert footer.find('.//'+w+'jc').get(w+'val') == side
+                assert 'PAGE' in ''.join(footer.itertext())
+            assert not any(n.startswith(('word/media/', 'word/fonts/')) for n in members)
         if data.get('handover', {}).get('edition') == 'group':
             assert data['kind'] == '工程整改进度汇报（集团版）'
             assert len(list(xml.iter(w+'pageBreakBefore'))) == 5

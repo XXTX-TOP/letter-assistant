@@ -2,6 +2,7 @@
 const projectDocs=(()=>{
  const node=typeof module!=='undefined'&&module.exports;
  const marks=node?require('./marks.js'):textMarks;
+ const dispatch=node?require('./dispatch-notice.js'):dispatchNotice;
  const catalog=node?require('./catalog.js'):documentCatalog;
  const fix=node?require('./rectification.js'):rectification;
  const request=node?require('./request.js'):projectRequest;
@@ -202,6 +203,7 @@ const projectDocs=(()=>{
    pageStyle:record||publicView?'none':'total',embed:true,family:fontBody,size:record?12:14,leading:record?16:26,indent:record?0:2,
    top:25,right:20,bottom:20,left:25,
    ...(team.is(kind)?{issuer:'',dept:'',date:'',showDate:false,indent:0,size:kind===team.plan?13:12,leading:kind===team.plan?21:17,left:20,right:20,top:19,bottom:19,title:'____月____日｜________'+kind,body:team.compose(kind,team.initial(kind))}:{}),
+   ...(kind===dispatch.kind?dispatch.blank():{}),
    ...(kind===meetingNotice.kind?{to:'各位参会人员',showDate:false,body:meetingNotice.compose(meetingNotice.defaults())}:{}),
    ...(noticeBrand(kind)?{noticeLogos:logoDefaults()}:{}),
    ...(kind===fix.kind?{rect:fix.blank(),title:fix.titles[0],to:'业主/房屋使用人',issuer:'',dept:'',closing:c.ends,size:12,leading:20,top:20,left:20}:{}),
@@ -230,6 +232,7 @@ const projectDocs=(()=>{
   for(const k of ['embed','weekday','branding','showDate'])check(typeof d[k]==='boolean','无效的文书开关 '+k);
   check(!d.date||dateOK(d.date),'请核对日期。');
   if(noticeBrand(d.kind))validateLogos(d.noticeLogos);
+  if(d.kind===dispatch.kind)dispatch.normalize(d,strict);
   if(d.kind===fix.kind)d.rect=fix.normalize(d,strict);
   if(d.kind===work.kind)d.job=work.normalize(d,strict);
   const row=(r,limit)=>Array.isArray(r)&&r.length===3&&r.every(s=>typeof s==='string'&&s.length<=limit&&!/[\r\n]/.test(s));
@@ -323,6 +326,10 @@ const projectDocs=(()=>{
  }
  function model(d,trace=false,paper=false){return marks.project(d,stationery(d,buildModel(d,paper)),trace)}
  function buildModel(d,paper=false){
+  if(d.kind===dispatch.kind)return dispatch.render(d,view=>contentModel(view,paper));
+  return contentModel(d,paper);
+ }
+ function contentModel(d,paper){
   const c=config(d.kind),{geo:g,size,line,family,indent}=style(d);
   const meeting=isMeeting(d),record=d.layout==='minutes',items=[];
   const text=(s,field,opts={})=>{
@@ -506,6 +513,16 @@ const projectDocs=(()=>{
    d.body='';
    return {d,m:model({...d,body:team.compose(d.kind,q)})};
   }
+  if(d.kind===dispatch.kind){
+   d.layout=src.layout;
+   const m=model({...d,title:'________________关于印发《________________》的通知',
+    number:'______〔____〕____号',to:'________________',issuer:'________________',date:'',
+    masthead:'________________文件',body:Array(8).fill('____________________________').join('\n')});
+   const signature=m.items.find(p=>p.role==='signature');
+   signature.text='________________\n______年____月____日';signature.left=m.geo.width-16*320-20;
+   m.gov.names={};m.gov.fields={};
+   return {d,m};
+  }
   if(d.kind===meetingNotice.kind){
    const q=meetingNotice.defaults();q.early='____';d.body='';
    return {d,m:model({...d,title:'______________月度会议通知',body:meetingNotice.compose(q),issuer:'________________'})};
@@ -597,6 +614,6 @@ const projectDocs=(()=>{
   const fileDay=stamp&&stamp.slice(1).join('-');
   return fileDay&&dateOK(fileDay)&&day&&fileDay!==day?'文件名日期 '+fileDay+' 与表内会议日期 '+day+' 不同，请核对。':'';
  }
- return {format,catalog,team,meetingNotice,noticeBrand,logoDefaults,validateLogos,noticeEnding,completeTitle,blank,config,normalize,model,prepare,emptyForm,nextRequest,style,schema,choices,cnDate,grids,ranges,isMeeting,taskHeaders,filenameWarning};
+ return {format,catalog,dispatch,team,meetingNotice,noticeBrand,logoDefaults,validateLogos,noticeEnding,completeTitle,blank,config,normalize,model,prepare,emptyForm,nextRequest,style,schema,choices,cnDate,grids,ranges,isMeeting,taskHeaders,filenameWarning};
 })();
 if(typeof module!=='undefined')module.exports=projectDocs;

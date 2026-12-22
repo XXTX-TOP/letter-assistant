@@ -1,5 +1,9 @@
 // Paginate measured native text and table rows. Only rendered markup enters the view.
 const projectPreview=(()=>{
+ // Linux fontconfig can silently substitute different fonts for the same
+ // Latin name. Use each paragraph's selected face for ASCII in that build.
+ // Explicitly verified OFD faces still override the live preview below.
+ const latinPrefix=globalThis.document?.documentElement?.dataset?.layoutFonts==='bundled'?'':'"Times New Roman",';
  function header(m){
   const g=m.geo,{effective,code,branding}=m.header;
   const h=`top:${g.header/20}pt;left:${g.l/20}pt;right:${g.r/20}pt`;
@@ -51,25 +55,44 @@ const projectPreview=(()=>{
    const dept=m.groupReport.department;
    return `<div data-field="pageStyle" class="pagenum groupPaperText groupPaperHead" style="bottom:${m.geo.footer/20}pt;left:${m.geo.l/20}pt;right:${m.geo.r/20}pt">${dept?esc(dept)+'  |  ':''}${label}</div>`;
   }
+  if(m.gov){
+   const side=index%2?'right':'left',offset=(side==='right'?m.geo.r:m.geo.l)+m.geo.pageInset;
+   return '<div class="pagenum" data-field="pageStyle" style="bottom:'+m.geo.footer/20+'pt;font-size:14pt;line-height:15pt;text-align:'+side+';'+side+':'+offset/20+'pt">'+label+'</div>';
+  }
   return `<div data-field="pageStyle" class="pagenum" style="bottom:${m.geo.footer/20}pt">${label}</div>`;
  }
  function paragraph(b,s=b.text,offset=b.offset,continued=false,last=true){
   const anchor=' data-block="'+b.previewIndex+'" data-shift="'+((offset||0)-(b.offset||0))+'"';
   const tag=b.field==='body'&&offset!=null?' data-offset="'+offset+'"':'';
   let adjust=b.underline?';text-decoration:underline':b.tracking?';letter-spacing:'+b.tracking/20+'pt':b.reportSpacing?(originalFace?';letter-spacing:-.025em':";font-feature-settings:'palt'"):'';
+  if(b.gov){
+   const face={'方正小标宋简体':'var(--face-fzSmall,"Letter Song")','黑体':'"黑体",SimHei,"Noto Sans CJK SC",sans-serif',
+    '楷体_GB2312':'var(--face-kai,"Letter Fang")','仿宋_GB2312':'var(--face-fang,"Letter Fang")'}[b.font];
+   adjust+=';font-family:'+latinPrefix+(face||'"Letter Fang"')+',"Letter Song",serif';
+   if(b.rule)adjust+=';border-bottom-color:#f00;padding-bottom:'+b.ruleGap/20+'pt';
+   if(b.issue)adjust+=';display:flex;align-items:baseline;justify-content:space-between;padding-inline:'+b.issue.inset/20+'pt';
+   if(b.fixedFamily)adjust+=';font-family:'+b.fixedFamily+';font-kerning:none;font-variant-ligatures:none';
+  }
   if(b.shade)adjust+=';background-color:#'+b.shade+';background-clip:content-box';
   if(b.titleRule)adjust+=';border-bottom:1pt solid #4f81bd;padding-bottom:4pt;margin-bottom:5pt';
   const style=`font-size:${b.size}pt;line-height:${b.line/20}pt;color:#${b.color||'111111'};text-align:${b.align==='both'?'justify':b.align};text-indent:${continued?0:b.indent}em;padding-top:${continued?0:b.before/20}pt;padding-bottom:${last?b.after/20:0}pt;margin-left:${(b.left||0)/20}pt${adjust}`;
   const label=b.strong&&!continued&&/^[^：；。\n]{1,48}[：；]/.exec(s);
   const part=(v,at=0)=>textMarks.html(v,b.marks,esc,(offset||0)-(b.offset||0)+at);
   let value=label?(b.labelColor?'<b style="color:#'+b.labelColor+'">':'<b>')+part(label[0])+'</b>'+part(s.slice(label[0].length),label[0].length):part(s);
+  if(b.issue){
+   const {number,label,signer}=b.issue;
+   const family=b.fixedSigner||latinPrefix+'var(--face-kai,"Letter Fang"),serif';
+   value='<span data-number>'+part(number)+'</span><span>'+part(label,number.length)+
+    '<span data-signer style="font-family:'+esc(family)+'">'+part(signer,number.length+label.length)+'</span></span>';
+  }
   if(b.handLines)value=value.replace(/_{4,}/g,'<span class="song">$&</span>');
   const seq=b.list&&!continued?' data-seq="'+b.list.n+'."':'';
-  return `<div class="docP${b.role==='title'?' docMainTitle':''}${b.bold?' docBold':''}${b.font==='宋体'?' song':b.font==='Noto Sans CJK SC'?' groupPaperText':''}${b.rule?' docRule':''}${b.role==='receipt'?' docReceipt':''}" data-field="${b.field}"${tag}${seq}${anchor} style="${style}">${value}</div>`;
+  return `<div class="docP${b.role==='title'?' docMainTitle':''}${b.bold?' docBold':''}${b.font==='宋体'?' song':b.font==='Noto Sans CJK SC'?' groupPaperText':''}${b.rule?' docRule':''}${b.role==='receipt'?' docReceipt':''}" data-field="${b.field}"${tag}${seq}${anchor} style="${b.gov?esc(style):style}">${value}</div>`;
  }
  function tableOpen(b){
   const sum=b.widths.reduce((a,x)=>a+x,0);
-  return '<table class="docGrid '+b.type+(b.rateGrid?' rateGrid':b.groupGrid?' groupPaperTable groupPaperText':'')+(b.contract?' song':'')+'" data-field="'+b.field+'"><colgroup>'+b.widths.map(w=>'<col style="width:'+100*w/sum+'%">').join('')+'</colgroup>';
+  const style=b.fixedFamily?' style="font-family:'+b.fixedFamily+';font-kerning:none;font-variant-ligatures:none"':'';
+  return '<table class="docGrid '+b.type+(b.rateGrid?' rateGrid':b.groupGrid?' groupPaperTable groupPaperText':'')+(b.contract?' song':'')+'"'+style+' data-field="'+b.field+'"><colgroup>'+b.widths.map(w=>'<col style="width:'+100*w/sum+'%">').join('')+'</colgroup>';
  }
  function row(b,i){
   const form=b.type==='form';
@@ -80,7 +103,7 @@ const projectPreview=(()=>{
    const path=b.rateGrid||b.groupGrid?b.origins[i]?.[j]||'':form||!j||b.contract?'':i?'rows.'+b.indices[i-1]+'.'+(j-1):'headers.'+(j-1);
    return `<td data-field="${name}" data-origin="${path}" data-start="" class="${cls}" colspan="${span}">${textMarks.html(s,b.marks?.[i]?.[j],esc)}</td>`;
   });
-  return `<tr class="${form||!b.groupGrid&&i===0?'song':b.rateGrid&&i>=b.subtotal?'docBold':''}" style="height:${b.heights[i]/20}pt">${cells.join('')}</tr>`;
+  return `<tr class="${form||!b.groupGrid&&i===0&&!b.fixedFamily?'song':b.rateGrid&&i>=b.subtotal?'docBold':''}" style="height:${b.heights[i]/20}pt">${cells.join('')}</tr>`;
  }
  function workTable(b){
   const total=b.widths.reduce((a,n)=>a+n,0);
@@ -123,10 +146,10 @@ const projectPreview=(()=>{
   if(!row.html.includes(from))return null;
   return {html:row.html.replace(from,anchor+b.offset+'"'),key:row.key,snapshot:{...b}};
  }
- function render(m,target){
-  personalFonts.apply(m);
+ function render(m,target,collect){
+  if(!collect)personalFonts.apply(m);
   const desk=$('desk'),oldY=desk.scrollTop,oldX=desk.scrollLeft,g=m.geo,px=layout.units.px(1);
-  const room=(g.h-g.printTop-g.safeBottom)*px-2,measure=$('measure');
+  const room=(g.h-g.printTop-g.safeBottom)*px-(m.gov?0.4:2),measure=$('measure');
   measure.style.width=g.width*px+'px';
   if(measuredWidth!==g.width){resetMetrics();measuredWidth=g.width}
   const pp=[[]],nextHeights=new Map(),issues=[];
@@ -215,7 +238,9 @@ const projectPreview=(()=>{
    else put(html,h);
   });
   if(!m.items.length)put('<div class="dim">请在左侧填写标题和正文。</div>');
-  measure.replaceChildren();heights=nextHeights;
+  measure.replaceChildren();
+  if(collect)return collect(pp,issues);
+  heights=nextHeights;
   updateSheets(pp,m,px,0,prior?.pages);
   if(notice)notices.set(nextHeights,{kind:m.kind,paragraphs,pages:pp});
   zoom(false);desk.scrollTop=oldY;desk.scrollLeft=oldX;followInput(target);countPages();

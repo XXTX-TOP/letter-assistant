@@ -637,6 +637,40 @@ def verify_group_report(d, doc, root, require):
     require(paras == expected, "集团版标题、日期、明细、次序或专项内容不符")
 
 
+def verify_dispatch(d, doc, root, require):
+    """Check the actual paragraph order, number and opt-in publication note."""
+    w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    q = d["dispatch"]
+    digits = str.maketrans("０１２３４５６７８９", "0123456789")
+    year = q["year"].strip().translate(digits) or d["date"][:4]
+    serial = q["serial"].strip().translate(digits).lstrip("0")
+    number = q["prefix"].strip()+"〔"+year+"〕"+serial+"号"
+    ps = root.findall(w+"body/"+w+"p")
+    texts = ["".join(t.text or "" for t in p.iter(w+"t")) for p in ps]
+    def field(p, key):
+        return any(t.get(w+"val") == "LA.gov."+key for t in p.iter(w+"tag"))
+    issues = [i for i,p in enumerate(ps) if field(p, "number")]
+    titles = [i for i,p in enumerate(ps) if field(p, "title")]
+    require(len(issues) == 1 and titles and texts.count(number) == 1, "发文字号缺失、重复或与草稿不符")
+    at = issues[0]
+    require(texts[at] == number, "发文字号与草稿不符")
+    for i in [at, *titles]:
+        align = ps[i].find(w+"pPr/"+w+"jc")
+        require(align is not None and align.get(w+"val") == "center", "标题及文号应居中")
+    red = d["layout"] == "red"
+    require((ps[at].find(w+"pPr/"+w+"pBdr/"+w+"bottom") is not None) == red, "发文字号分隔线与版式不符")
+    require((at == 1 and titles[0] == 2) if red else (titles[0] == 0 and at == titles[-1]+1), "标题与发文字号顺序不符")
+    require(titles == list(range(titles[0], titles[-1]+1)), "标题行不连续")
+    next_row = max(titles[-1], at)+1
+    require(texts[next_row:next_row+1] == [d["to"].strip().rstrip("：:")+"："], "主送机关位置或标点不符")
+    end = texts[-2] if q["note"] else texts[-1]
+    require((texts[-1] == "（此件公开发布）") == q["note"], "公开附注与勾选状态不符")
+    y, m, day = map(int, d["date"].split("-"))
+    require(re.sub(r"\s", "", end) == re.sub(r"\s", "", d["issuer"]+d["dept"])+f"{y}年{m}月{day}日", "联合署名或成文日期不符")
+    props = ET.fromstring(doc.read("docProps/custom.xml"))
+    require([x[0].text for x in props if x.get("name") == "发文字号"] == [number], "文号属性不符")
+
+
 def verify_project(d, doc, root):
     text = "".join(root.itertext())
 
@@ -648,6 +682,8 @@ def verify_project(d, doc, root):
         return re.sub(r"\s+", "", s)
 
     contents = compact(text)
+    if d.get("kind") == "印发通知":
+        verify_dispatch(d, doc, root, require)
     if "noticeLogos" in d and d.get("layout") != "minutes":
         verify_notice_header(d, doc, root, require)
     job = d.get("job")
