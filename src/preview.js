@@ -851,6 +851,8 @@ function schedulePreviewView(resize){
  resizePending=resizePending||resize;
  if(!viewFrame)viewFrame=requestAnimationFrame(()=>{
   viewFrame=0;
+  // A resize can already be queued when capture takes over the viewport.
+  if(document.body.classList.contains('pdfCapture')){resizePending=false;return}
   if(resizePending)zoom();else countPages();
  });
 }
@@ -902,17 +904,42 @@ function followInput(target,edited=null,knownCaret){
  }
  if(rect.width<bounds.width&& (rect.left<bounds.left+8||rect.right>bounds.right-8))desk.scrollLeft+=rect.left-bounds.left-bounds.width/2;
 }
+let previewGutter=null;
+function previewDeskWidth(desk){
+ const inner=desk.clientWidth;if(!inner)return 0;
+ const css=getComputedStyle(desk);
+ return inner-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight);
+}
 function zoom(recount=true){
  // An explicit render (including the one before export) fits immediately.
  if(viewFrame){cancelAnimationFrame(viewFrame);viewFrame=0}
- resizePending=false;
- const desk=$('desk');
- measuredDeskWidth=desk.clientWidth;
- if(!measuredDeskWidth)return;
- if(document.body.classList.contains('reading'))return wordView.zoom();
+ const scheduled=resizePending;resizePending=false;
+ const desk=$('desk'),previous=measuredDeskWidth,held=previewGutter;
+ if(held){
+  // A height-only drag inside the same threshold must not toggle the gutter.
+  if(scheduled&&!scale&&desk.clientHeight<held.fullHeight&&previewDeskWidth(desk)===previous)return countPages();
+  desk.style[held.prop]=held.prior;previewGutter=null;
+ }
+ measuredDeskWidth=previewDeskWidth(desk);
+ if(measuredDeskWidth<=0)return;
+ const fullHeight=!scale&&previous>measuredDeskWidth?desk.scrollHeight:0;
+ if(document.body.classList.contains('reading'))wordView.zoom();
+ else fitPaperFrames(measuredDeskWidth-2,recount);
+ if(scale||(!held&&!fullHeight))return;
+ // If fitting beside the scrollbar removes it and restores the previous
+ // width, hold that gutter until the wider paper fits or the layout changes.
+ const after=previewDeskWidth(desk);
+ if(fullHeight>desk.clientHeight&&after===previous){
+  const prop='scrollbarGutter' in desk.style?'scrollbarGutter':'overflowY';
+  previewGutter={fullHeight,prop,prior:desk.style[prop]};
+  desk.style[prop]=prop==='scrollbarGutter'?'stable':'scroll';
+ }else if(held&&after!==measuredDeskWidth){
+  // Releasing and regaining the same gutter in one frame is invisible to RO.
+  schedulePreviewView(true);
+ }
+}
+function fitPaperFrames(avail,recount){
  const page=document.querySelector('.paper');if(!page)return;
- const padding=getComputedStyle(desk);
- const avail=measuredDeskWidth-parseFloat(padding.paddingLeft)-parseFloat(padding.paddingRight)-2;
  const w=page.offsetWidth,h=page.offsetHeight;
  if(avail<=0||!w||!h)return;
  const factor=scale||Math.min(1.14,avail/w);
@@ -928,14 +955,15 @@ $('less').onclick=()=>{scale=Math.max(.25,parseInt($('zoom').textContent)/100-.1
 $('plus').onclick=()=>{scale=Math.min(1.8,parseInt($('zoom').textContent)/100+.1);zoom()};
 $('fit').onclick=()=>{scale=0;zoom()};
 window.addEventListener('resize',()=>schedulePreviewView(true));
-// The preview pane can change width without a window event. Observe the pane,
-// never the scaled paper. Reuse the same frame and leave manual zoom intact.
+// Scrollbars and padding change the usable content box without resizing
+// the window or the outer pane. Never observe the scaled paper itself.
 if(typeof ResizeObserver!=='undefined'){
  const desk=$('desk');
  new ResizeObserver(()=>{
   // Capture temporarily expands the whole page. finishPDF restores zoom itself.
-  if(!document.body.classList.contains('pdfCapture')&&desk.clientWidth!==measuredDeskWidth)schedulePreviewView(true);
- }).observe(desk,{box:'border-box'});
+  if(document.body.classList.contains('pdfCapture'))return;
+  if(previewDeskWidth(desk)!==measuredDeskWidth||(previewGutter&&desk.clientHeight>=previewGutter.fullHeight))schedulePreviewView(true);
+ }).observe(desk);
 }
 $('look').onclick=()=>document.querySelector('.view').scrollIntoView();
 $('edit').onclick=()=>window.scrollTo(0,0);

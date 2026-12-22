@@ -3,7 +3,8 @@ const {chromium}=require('playwright-core');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
 (async()=>{
- const browser=await chromium.launch({channel:'msedge',headless:true});
+ // A classic Windows scrollbar must consume real space in the offline editor.
+ const browser=await chromium.launch({channel:'msedge',headless:true,ignoreDefaultArgs:['--hide-scrollbars']});
  try{
  const p=await browser.newPage({offline:true,viewport:{width:1280,height:800},acceptDownloads:true});
  const errors=[];p.on('pageerror',e=>errors.push(e.message));
