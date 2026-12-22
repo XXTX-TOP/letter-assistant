@@ -250,6 +250,11 @@ jobs:
         run: |
           /usr/bin/python3 -IB tests/release-assets.py
           /usr/bin/python3 -IB tests/stable-gate.py
+      - name: Test Linux companion routing in a temporary checkout
+        if: inputs.phase == 'selftest'
+        run: |
+          python3 -IB tests/linux/test_pair.py
+          python3 -IB tests/linux/channel.py
       - name: Check the approved files and hosted evidence without publishing
         if: inputs.phase != 'selftest'
         env:
