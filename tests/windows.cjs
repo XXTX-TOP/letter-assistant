@@ -24,6 +24,7 @@ const assert=require('node:assert/strict');
  await p.fill('#body',Array.from({length:32},(_,i)=>(i+1)+'、'+'请核对图纸与照片。'.repeat(8)).join('\n'));
  await p.waitForFunction(()=>document.querySelector('#desk').scrollTop>500 && document.querySelectorAll('.paper').length>1);
  assert.match(await p.innerText('#sheets'),/离线排版测试/);
+ await require('./windows-resize.cjs')(p);
  p.once('dialog',dialog=>{assert.match(dialog.message(),/Letter Song/);return dialog.accept()});
  const file=p.waitForEvent('download');await p.click('#export');await (await file).saveAs('test.docx');
  assert.deepEqual(errors,[]);
