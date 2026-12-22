@@ -34,6 +34,8 @@ async function checkChunks(){
  assert.deepEqual(requests,[7,9]);
  await assert.rejects(bytesFor(wrap(small),async()=>raw.slice(1)),/完整读取导出原图/);
  await assert.rejects(bytesFor(wrap(small,-1),read),/索引/);
+ await assert.rejects(bytesFor(wrap(small,-1),read),{name:'PhotoReadError'});
+ await assert.rejects(bytesFor(wrap(small),async()=>raw.slice(1)),{name:'PhotoReadError'});
  await assert.rejects(bytesFor(wrap(small),async()=>{throw Error('cancelled')}),/cancelled/);
  const chunk=1<<20,large=new Blob([new Uint8Array(chunk+4)]);
  const cuts=[],slice=large.slice.bind(large);
@@ -50,6 +52,7 @@ async function checkWorker(){
  const image=new Blob([Uint8Array.of(23,103,19,70)],{type:'image/png'});
  const original={blocks:[{caption:'合成图注',pics:[{url}]}],body:'原文'};
  const context={
+  wordOutput:{model:model=>model,record:()=>assert.fail('unexpected file')},
   URL,Blob,DOMException,photoSources:new Map([[url,{source:image}]]),
   documentArtwork:()=>({}),personalFonts:{hasOriginalFang:()=>false},
   $:()=>({}),window:{addEventListener(){}},setTimeout:()=>0,clearTimeout(){},
@@ -60,7 +63,7 @@ async function checkWorker(){
   }
  };
  const client=fs.readFileSync(path.join(__dirname,'../src/export-client.js'),'utf8');
- const exporter=vm.runInNewContext(client+'\nexportThread',context);
+ const {exporter,docx}=vm.runInNewContext(client+'\n({exporter:exportThread,docx})',context);
  const reply=(job,message)=>worker.onmessage({target:worker,data:{job,...message}});
  const pic=original.blocks[0].pics[0];
  original.blocks[0].pics.push({url});
@@ -98,6 +101,15 @@ async function checkWorker(){
  assert.equal(sent.at(-1).bytes,url);
  await reply(sheet.job,{file:'sheet'});
  assert.equal(await second,'sheet');
+ for(const subsetFonts of [true,false]){
+  const rejected=assert.rejects(docx({...original,subsetFonts}),error=>
+   error.name==='PhotoReadError'&&error.message.includes('附图')&&!error.message.includes('嵌字')&&!error.message.includes('synthetic.png'));
+  await reply(sent.at(-1).job,{error:'synthetic.png',photoError:true});
+  await rejected;
+ }
+ const font=assert.rejects(docx({...original,subsetFonts:true}),/精简嵌字未完成/);
+ await reply(sent.at(-1).job,{error:'font'});
+ await font;
  const denied=assert.rejects(exporter.write(original),/font/);
  const count=sent.length;
  await reply(sent.at(-1).job,{error:'font'});

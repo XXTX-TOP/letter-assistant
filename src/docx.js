@@ -93,6 +93,11 @@ function documentArtwork(m,read,known){
  return data;
 }
 function makeDocx({esc,col,isHeading,picDimensions,levels},{art={},extra,footerXml,readFont,readExtraFont,hasOriginalFang,projectWriter,packageWriter,packedFont,inspect,readSubsetProgram,readPhoto}){
+function photoReadError(message){
+ const error=Error(message);
+ error.name='PhotoReadError';
+ return error;
+}
 async function zipPayload(data,compress){
  // A transferred Blob can fail even when the local source is valid.
  // Only request the original bytes for this slot. The rest of the ZIP and
@@ -100,13 +105,13 @@ async function zipPayload(data,compress){
  if(readPhoto&&data?.imageBlob instanceof Blob){
   const {imageBlob,byteLength,slot}=data;
   if(!Number.isSafeInteger(slot)||slot<0||!Number.isSafeInteger(byteLength)||byteLength<=0)
-   throw Error('导出图片索引或大小无效。');
+   throw photoReadError('导出图片索引或大小无效。');
   if(imageBlob.size===byteLength){
    try{return await zipPayload(imageBlob,false)}
    catch(error){if(error.name!=='PhotoReadError')throw error}
   }
   const bytes=await readPhoto(slot);
-  if(!(bytes instanceof Uint8Array)||bytes.length!==byteLength)throw Error('无法完整读取导出原图。');
+  if(!(bytes instanceof Uint8Array)||bytes.length!==byteLength)throw photoReadError('无法完整读取导出原图。');
   return zipPayload(bytes,false);
  }
  // A worker receives the immutable preview Blob. Keep the image in its
@@ -123,8 +128,7 @@ async function zipPayload(data,compress){
     chunk=await (data.size<=step?data:data.slice(i,end)).arrayBuffer();
     if(chunk.byteLength!==end-i)throw Error();
    }catch(_){
-    const error=Error('无法完整读取导出图片。');
-    error.name='PhotoReadError';throw error;
+    throw photoReadError('无法完整读取导出图片。');
    }
    c=documentCRC(new Uint8Array(chunk),c);
   }

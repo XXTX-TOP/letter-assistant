@@ -21,6 +21,10 @@ async function verify(browser,file){
   assert.equal(result.restored,true);
   assert.equal(result.selection,true);
   await require('./resize-typing.cjs')(page);
+  const retry=readFileSync(require.resolve('./mac-perf/export-retry.js'),'utf8');
+  const photos=JSON.parse(await page.evaluate('(async hosted=>{\n'+retry+'\n})(true)'));
+  assert.deepEqual(photos,{submitted:4,requests:4,denied:['absent','truncated','invalid'],recovered:1,unchanged:true});
+  console.log('PASS photo errors distinguished from font errors, later export verified',JSON.stringify(photos));
   assert.deepEqual(errors,[]);
   console.log('PASS resize and restore',JSON.stringify(result));
  }finally{await page.close()}

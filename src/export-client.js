@@ -41,7 +41,11 @@ const exportThread=(()=>{
   }
   const current=job;job=null;clearTimeout(idle);
   idle=setTimeout(stop,90000);
-  if(data.error)current.reject(Error(data.error));
+  if(data.error){
+   const error=Error(data.error);
+   if(data.photoError===true)error.name='PhotoReadError';
+   current.reject(error);
+  }
   else current.resolve(data.file);
  }
  // Replace just the photo leaves for structured clone. Do not walk or copy
@@ -104,6 +108,7 @@ const docx=async m=>{
   return file;
  }catch(e){
   if(e.name!=='AbortError')globalThis.letterLog?.add('WORD_FAIL');
+  if(e.name==='PhotoReadError')throw Object.assign(Error('附图读取失败，Word 未生成。请检查原图并重新选择附图后再导出。'),{name:e.name});
   if(selected.subsetFonts&&e.name!=='AbortError')throw Error('精简嵌字未完成，请在“Word 大小”中选择完整嵌字后重试。');
   throw e;
  }

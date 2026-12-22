@@ -21,8 +21,14 @@ self.onmessage=async({data})=>{
   resources.delete(data.token);
   if(!pending)return;
   const photo=pending.type==='photo';
-  if(data.error)return pending.fail(Error(photo?'无法读取导出原图。':'无法读取选定字体，请重新核对。'));
-  try{pending.ok(typeof data.bytes==='string'?from64(data.bytes):data.bytes)}catch(_){pending.fail(Error(photo?'导出原图数据无效。':'内嵌字体数据无效。'))}
+  function reject(fontMessage){
+   const error=Error(photo?'无法读取导出原图。':fontMessage);
+   if(photo)error.name='PhotoReadError';
+   pending.fail(error);
+  }
+  if(data.error)return reject('无法读取选定字体，请重新核对。');
+  try{pending.ok(typeof data.bytes==='string'?from64(data.bytes):data.bytes)}
+  catch(_){reject('内嵌字体数据无效。')}
   return;
  }
  activeJob=data.job;
@@ -33,5 +39,5 @@ self.onmessage=async({data})=>{
   originalFang=data.originalFang;
   const file=await writer(data.model,systemSong);
   postMessage({job:activeJob,file});
- }catch(error){postMessage({job:activeJob,error:error.message||'无法生成 Word。'})}
+ }catch(error){postMessage({job:activeJob,error:error.message||'无法生成 Word。',photoError:error.name==='PhotoReadError'})}
 };

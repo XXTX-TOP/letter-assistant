@@ -115,6 +115,7 @@ jobs:
         if: inputs.preview == 'resize' || inputs.preview == 'resize-intel'
         run: |
           "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$PWD/tests/mac-perf/resize.js" "$RUNNER_TEMP/preview/resize.json"
+          "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$PWD/tests/mac-perf/export-retry.js" "$RUNNER_TEMP/preview/export-retry.json"
       - name: Attribute editor startup stages in disposable copies
         if: inputs.preview == 'startup' || inputs.preview == 'startup15'
         env:
