@@ -4,13 +4,52 @@
 require('./hosted-only.cjs');
 const assert=require('node:assert/strict');
 
+// The reference contains only a textarea, with no editor event handlers.
+// Use the same CDP path to distinguish a Chromium signal from app behavior.
+async function baselineComposition(owner){
+ const control=await owner.context().newPage();
+ try{
+  await control.setViewportSize({width:1420,height:960});
+  await control.setContent('<!doctype html><meta charset="utf-8"><textarea></textarea>');
+  await control.evaluate(()=>{
+   const el=document.querySelector('textarea');
+   el.focus();
+   window.controlEvents=[];
+   for(const type of ['compositionstart','compositionend','input'])el.addEventListener(type,e=>{
+    window.controlEvents.push({type:e.type,trusted:e.isTrusted});
+   });
+  });
+  const cdp=await control.context().newCDPSession(control);
+  try{
+   const mark=text=>cdp.send('Input.imeSetComposition',{text,selectionStart:text.length,selectionEnd:text.length});
+   await mark('fu');
+   await control.setViewportSize({width:1260,height:765});
+   await mark('fuhe');
+   await control.setViewportSize({width:970,height:671});
+   await cdp.send('Input.insertText',{text:'复核'});
+   await mark('quxiao');
+   await control.setViewportSize({width:1510,height:873});
+   await mark('');
+   const result=await control.evaluate(()=>({events:window.controlEvents,text:document.querySelector('textarea').value}));
+   assert.equal(result.text,'复核');
+   console.log('Blank composition reference',JSON.stringify(result.events));
+   return result.events;
+  }finally{await cdp.detach()}
+ }finally{await control.close()}
+}
+
 async function composeWhileResizing(page){
+ const reference=await baselineComposition(page);
  const cdp=await page.context().newCDPSession(page);
  const start=await page.evaluate(()=>{
   const field=$('body');
   field.focus({preventScroll:true});
   field.setSelectionRange(field.value.length,field.value.length);
   const events=window.__resizeEvents=[];
+  const trace=window.__resizeTrace=[];
+  for(const type of ['compositionstart','compositionend','input'])field.addEventListener(type,e=>{
+   trace.push({type:e.type,trusted:e.isTrusted});
+  });
   for(const type of ['compositionstart','compositionend'])field.addEventListener(type,e=>{
    events.push({type:e.type,trusted:e.isTrusted});
   });
@@ -64,6 +103,11 @@ async function composeWhileResizing(page){
   check(cancelled,start+'复核',true);
   assert.deepEqual(cancelled.events.map(e=>e.type),['compositionstart','compositionend','compositionstart','compositionend']);
   console.log('Edge composition trace',JSON.stringify(cancelled.events));
+  const trace=await page.evaluate(()=>window.__resizeTrace);
+  console.log('Editor composition reference',JSON.stringify(trace));
+  assert.deepEqual(trace,reference,'editor changed the event sequence or origin');
+  const inputEvents=trace.filter(e=>e.type==='input');
+  assert.ok(inputEvents.length>=4&&inputEvents.every(e=>e.trusted),'untrusted edits');
   assert.ok(cancelled.events.every(e=>e.trusted),'untrusted composition event');
   console.log('PASS Edge composition across viewport changes, commit, cancellation, focus, caret and unforced preview');
  }finally{await cdp.detach()}
