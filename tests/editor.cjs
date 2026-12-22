@@ -288,6 +288,18 @@ const {execFileSync}=require('node:child_process');
     edit(near,near,'𠮷');
     compare('UTF-16 offsets and character count after a supplementary character');
    }
+   // Reading a local priority must never freeze the previous selection.
+   // A programmatic check without an input event is valid during a restore.
+   restore({subject:'合成文稿',body:plain,level:'加急'});
+   const choices=Array.from($('letterPriority').querySelectorAll('[name=level]'));
+   check(choices.length===3&&getDraft().level==='加急','priority restore');
+   for(const el of choices){
+    el.checked=true;
+    render('body');
+    check(getDraft().level===el.value&&sheets.querySelector('.code').textContent.includes('☑'+el.value),'priority reread');
+   }
+   restore({subject:'合成文稿',body:plain});
+   check(getDraft().level==='普通','priority reset');
    // A short final line has a checkpoint but no following checkpoint.
    // Its signature may stay in place only while its measured height agrees.
    restore({subject:'合成文稿',body:plain});

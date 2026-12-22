@@ -133,7 +133,7 @@ function showPendingDraft(){
 }
 function notify(s){$('flash').textContent=s;$('flash').hidden=false;clearTimeout(flashTimeout);flashTimeout=setTimeout(()=>$('flash').hidden=true,4300)}
 function getDraft(){
- const d={version:1,embed:$('embed').checked,level:document.querySelector('[name=level]:checked').value,sync:$('sync').checked,blocks};
+ const d={version:1,embed:$('embed').checked,level:$('letterPriority').querySelector('[name=level]:checked').value,sync:$('sync').checked,blocks};
  for(const k of ids)d[k]=$(k).value;
  return formatUI.collect(d,false);
 }

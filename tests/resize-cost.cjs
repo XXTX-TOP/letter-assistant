@@ -40,9 +40,10 @@ async function sample(instrument){
   Object.defineProperty(input,'value',{...getter,get(){
    return inDraft?observed.call(this):getter.get.call(this);
   }});
-  const read=getDraft,query=document.querySelector;
+  const scope=$('letterPriority')||document;
+  const read=getDraft,query=scope.querySelector;
   const selection=wrap('levelQuery',query);
-  document.querySelector=function(s){
+  scope.querySelector=function(s){
    return inDraft?selection.call(this,s):query.call(this,s);
   };
   getDraft=wrap('getDraft',function(){
