@@ -1,7 +1,12 @@
 #!/bin/bash
 # Two editor versions, same WKWebView harness, same bundled fonts and same runner.
 set -euo pipefail
-[[ "$GITHUB_ACTIONS" = true && "$RUNNER_ENVIRONMENT" = github-hosted && "$(uname -sm)" = 'Darwin arm64' ]]
+[[ "$GITHUB_ACTIONS" = true && "$RUNNER_ENVIRONMENT" = github-hosted ]]
+case "${EXPECTED_PROBE_ARCH:-arm64}" in
+  arm64) [[ "$(uname -sm)" = 'Darwin arm64' ]] ;;
+  x86_64) [[ "${PREVIEW_COMPARISON:-}" = compare16 && "$(uname -sm)" = 'Darwin x86_64' ]] ;;
+  *) exit 2 ;;
+esac
 case "${PREVIEW_COMPARISON:-compare}" in
   compare) reference=18f90db3e30306ce063c87ff4f42ce20dd692e13 ;;
   compare16) reference=27e1c843d6395c465feeedfa597ae288152ba3bf ;;
@@ -12,6 +17,7 @@ esac
 out="$RUNNER_TEMP/preview"
 dir=$(mktemp -d "$RUNNER_TEMP/letter-perf.XXXXXX")
 mkdir -p "$out" "$dir"/{base,new}
+uname -m > "$out/arch.txt"
 (cd "$1" && python3 build.py --macos)
 for variant in base new; do
   src=.

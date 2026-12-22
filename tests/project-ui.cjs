@@ -181,6 +181,10 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
     equal({...draft,body:'长段'.repeat(1480)+'\n末段'},'split paragraph');
     const short={...draft,body:'同步调整第一段。\n复查现场。'};
     equal(short,'long to short');
+    const marginChange={...short,standard:'custom',top:24,right:31,bottom:24,left:32};
+    equal(marginChange,'same paper with a changed text width');
+    equal({...marginChange,body:short.body+'复核'},'edit at changed text width');
+    equal(short,'restore normal margins');
     equal({...short,body:short.body+'甲',noticeLogos:{left:'key',right:'none'}},'stationery with edit');
     check(sheets.querySelectorAll('.noticeMark').length===1,'previous logo');
     equal({...short,body:short.body+'乙',pageStyle:'single'},'footer with edit');

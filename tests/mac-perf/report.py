@@ -15,7 +15,9 @@ versions = {
 version = versions[reference]
 print(f"固定基线 {version} · `{reference}` → `{candidate}`")
 groups = [[json.loads((base / f"{side}-{n}.json").read_text()) for n in (1, 2, 3)] for side in ("base", "new")]
-print("### GitHub Apple Silicon · WKWebView")
+arch = (base / "arch.txt").read_text().strip()
+assert arch == "arm64" or (version == "1.6.16" and arch == "x86_64")
+print("### GitHub Apple Silicon · WKWebView" if arch == "arm64" else "### GitHub Intel 兼容性 · WKWebView")
 print("使用相同虚构样本交替测量，各列取三轮中位数。帧回调不等于实际屏幕显示。")
 print("| 场景 | 指标 | 原版 | 候选 | 变化 |")
 print("| --- | --- | ---: | ---: | ---: |")

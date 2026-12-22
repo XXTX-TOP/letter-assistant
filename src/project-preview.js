@@ -129,12 +129,13 @@ const projectPreview=(()=>{
   // The previous notice can be reused only while its paper size, page
   // count and available width stay unchanged. Keep all explicit fits.
   const notice=projectDocs.noticeBrand(m.kind)&&m.items.every(b=>b.type==='p');
-  const previous=notice&&target==='docBody'?notices.get(heights):null;
-  const prior=previous?.kind===m.kind?previous:null;
   const oldY=desk.scrollTop,oldX=desk.scrollLeft,available=notice?desk.clientWidth:0;
   const room=(g.h-g.printTop-g.safeBottom)*px-2,measure=$('measure');
   measure.style.width=g.width*px+'px';
   if(measuredWidth!==g.width){resetMetrics();measuredWidth=g.width}
+  // A width change discards both measurements and any linked snapshots.
+  const previous=notice&&target==='docBody'?notices.get(heights):null;
+  const prior=previous?.kind===m.kind?previous:null;
   const pp=[[]],nextHeights=new Map(),issues=[];
   let used=0;
   const geometryKey=s=>s.replace(/ data-offset="\d+"| data-block="\d+" data-shift="\d+"/g,'');
