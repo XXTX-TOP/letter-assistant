@@ -63,3 +63,20 @@ sudo dpkg --remove letter-assistant-preview
 - `/usr/share/letter-assistant-preview/` 下的 build.json 记录版本、架构、提交、运行时、ABI 和编辑器及清单摘要。sbom.json 按 CycloneDX 1.5 列明直接组件、已知版本、输入摘要及 Debian 依赖。图标随应用分发，来源和原始提交见 sbom.json。
 - `/usr/share/doc/letter-assistant-preview/copyright` 含应用许可、Electron、字体、解压、摘要与字体子集组件声明。Chromium 明细见 `/opt/letter-assistant-preview/LICENSES.chromium.html`。系统依赖以目标机实际安装版本和各包 copyright 为准。清单没有逐项展开 Chromium 内嵌依赖，也不代表签名、漏洞扫描或分发批准。
 - 托管测试先联网准备系统库和测试工具。安装、启动、草稿写入、模拟升级、重装、重开导出及卸载通过独立无外网网络命名空间执行。升级夹具只降低同一程序的包控制版本，不能证明历史版本迁移。保存路径由测试代选，原生对话框的人工操作待验。独立阅读器和 PDF 检查器在测试环境运行，不随包安装。仅以同提交同成品的实际运行回执判定通过。
+
+
+## 旧系统安装前检查
+
+对照发行页校验和，确认安装包来源后，可用当前源码中的独立检查脚本先核对安装条件。用普通账户执行，路径和文件名必须指向要安装的那一个包。
+
+```sh
+sh packaging/linux/preflight.sh --check-deb ./letter-assistant-preview_1.6.16+preview.1797933988.c8d7cf77e_amd64.deb
+```
+
+ARM64 对应文件名以 `_arm64.deb` 结尾。此模式只读系统架构、glibc 和已安装依赖，识别本机架构的实际提供包、时间类型过渡包及新旧 GCC 库选项。检查不联网、不解包运行、不改账户或软件源。请使用已核准的本项目安装件。此模式不能代替来源与签名审查。
+
+- `package=dependencies-found` 和 `runtime=not-tested` 表示声明的库已找到。实际桌面、显示驱动和内核隔离能力仍需安装后检查。
+- `package=wrong-architecture` 表示架构选错。遇到 `missing=` 请由管理员核对本系统可信介质，不能用替换系统库的办法处理。
+- glibc 低于 2.25、版本未知、不识别的依赖关系或包信息异常均不放行。安装后继续使用 `letter-assistant-preview --preflight` 检查真实运行条件。
+
+安装前检查是开发分支的独立脚本，不会改变既有公开安装包。托管用例把安装前检查和真实离线安装分列，保留旧版本回归。

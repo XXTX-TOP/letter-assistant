@@ -15,7 +15,13 @@ here=tests/linux/rootfs
 lock=$here/sources.json
 readlock(){ jq -er --arg suite "$suite" --arg arch "$arch" "$1" "$lock"; }
 case "$TEST_INPUT" in
+  published-16)
+    tag=$(readlock '.published16.tag')
+    version=$(readlock '.published16.version')
+    source_commit=$(readlock '.published16.commit')
+    sums=$(readlock '.published16.sums') ;;
   published)
+    sums=$(readlock '.sums')
     tag=$(readlock '.tag')
     version=$(readlock '.version')
     source_commit=$(readlock '.commit') ;;
@@ -53,10 +59,10 @@ phase download
 name=letter-assistant-preview
 file="${name}_${version}_${arch}.deb"
 fetch(){ curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 240 -o "$2" "$1"; }
-if [[ $TEST_INPUT == published ]]; then
+if [[ $TEST_INPUT == published || $TEST_INPUT == published-16 ]]; then
   url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag"
   fetch "$url/SHA256SUMS.txt" "$work/SHA256SUMS.txt"
-  echo "$(readlock '.sums')  $work/SHA256SUMS.txt" | sha256sum -c -
+  echo "$sums  $work/SHA256SUMS.txt" | sha256sum -c -
   fetch "$url/${file/+/%2B}" "$work/$file"
 else
   cp "$RUNNER_TEMP/candidate/$file" "$work/$file"
@@ -130,6 +136,14 @@ case "$suite" in
   buster) grep -qx 'glibc 2.28' "$report/libc.txt" ;;
   bionic) grep -qx 'glibc 2.27' "$report/libc.txt" ;;
 esac
+if [[ $TEST_INPUT == published-16 || $TEST_INPUT == candidate ]]; then
+  phase preinstall
+  docker cp packaging/linux/preflight.sh "$offline:/before-install.sh"
+  docker cp "$here/before.sh" "$offline:/check-before.sh"
+  inside chmod 644 /before-install.sh /check-before.sh /test.deb
+  docker exec -u "$(id -u):$(id -g)" "$offline" sh /check-before.sh | tee "$report/before-install.txt"
+fi
+phase install
 install_package(){
   inside dpkg --audit >"$work/before.audit"
   local data=/usr/share

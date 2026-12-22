@@ -3,6 +3,12 @@
   "commit": "63b9a5fce7b007fc13d571cedec633d8c0ed59f2",
   "version": "1.6.12+preview.1797749886.63b9a5fce",
   "sums": "ea97a8d1257232e4308481709d30ead52996362c5be0bdbc11d6c513a14e0c48",
+  "published16": {
+    "tag": "v1.6.16-linux.1",
+    "commit": "c8d7cf77eaf834c63b291a79ac5467bd6a58301b",
+    "version": "1.6.16+preview.1797933988.c8d7cf77e",
+    "sums": "fa57aa00665252aabf42ee5e817f145c85409c5aacbac7fac3c41b2abf797dbb"
+  },
   "images": {
     "beige": {
       "base": "linuxdeepin/deepin",

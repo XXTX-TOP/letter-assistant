@@ -40,6 +40,67 @@ case "$arch:$cpu" in
     arm64:aarch64) triplet=aarch64-linux-gnu; echo "arch=$arch" ;;
     *) echo 'arch=unsupported'; exit 1 ;;
 esac
+# Optional, read-only check BEFORE installation. Never run a binary, source
+# metadata or invoke a maintainer script from the input archive.
+if [ "$#" -ne 0 ]; then
+    if [ "$#" -ne 2 ] || [ "$1" != --check-deb ]; then
+        echo 'usage: sh preflight.sh --check-deb ./letter-assistant-preview_....deb' >&2
+        exit 2
+    fi
+    deb=$2
+    case "$deb" in /*) ;; *) deb=./$deb ;; esac
+    invalid() { echo "package=$1"; exit 1; }
+    [ -r "$deb" ] && [ -f "$deb" ] && [ ! -L "$deb" ] || invalid unreadable
+    info() { dpkg-deb -f "$deb" "$1" 2>/dev/null; }
+    [ "$(info Package)" = "$name" ] || invalid wrong-package
+    [ "$(info Architecture)" = "$arch" ] || invalid wrong-architecture
+    dependencies=$(info Depends) || invalid unknown-dependencies
+    # Only this package's dependency grammar is understood. Unknown shapes
+    # (including new limits, pre-depends, breaks or conflicts) fail closed.
+    for field in Pre-Depends Conflicts Breaks; do
+        value=$(info "$field") || invalid incomplete-metadata
+        [ -z "$value" ] || invalid unsupported-relationships
+    done
+    case "$dependencies" in
+        'libc6 (>= 2.25), '*) dependencies=${dependencies#*, } ;;
+        *) invalid unknown-libc-requirement ;;
+    esac
+    # Match real installed packages and declared providers, including the
+    # time64 transition. Keep names of unrelated system packages private.
+    # shellcheck disable=SC2016
+    { dpkg-query -W -f='${db:Status-Status}\t${Package}\t${Architecture}\t${Provides}\n' 2>/dev/null && echo __complete__; } |
+        awk -F '\t' -v arch="$arch" -v deps="$dependencies" '
+        $0 == "__complete__" { done=1; next }
+        $1 == "installed" && ($3 == arch || $3 == "all") {
+            have[$2]=1
+            n=split($4,providers,/, */)
+            for(i=1;i<=n;i++){
+                sub(/[ :].*$/, "", providers[i])
+                have[providers[i]]=1
+            }
+        }
+        END {
+            if (!done || !have["libc6"]) exit 1
+            n=split(deps,items,/, */)
+            if (!n) exit 1
+            for(i=1;i<=n;i++){
+                name=items[i]
+                if (name=="libgcc-s1 | libgcc1"){
+                    if (have["libgcc-s1"] || have["libgcc1"]) continue
+                } else if (name !~ /^[a-z0-9][a-z0-9.+-]+$/) {
+                    print "dependencies=unknown-format"
+                    exit 1
+                } else if (have[name]) continue
+                print "missing=" name
+                missing=1
+            }
+            if (missing) exit 1
+        }' || invalid dependencies-unresolved
+    [ "$status" = 0 ] || invalid incompatible
+    echo 'package=dependencies-found'
+    echo 'runtime=not-tested'
+    exit 0
+fi
 if command -v unshare >/dev/null && unshare --user --map-root-user true 2>/dev/null; then
     echo 'userns=available'
 else

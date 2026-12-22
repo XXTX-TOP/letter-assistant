@@ -26,6 +26,11 @@ def check(folder, lock, sha, suite, arch):
         require(build['version'].endswith('.' + sha[:9]), 'candidate version')
     else:
         require(build['version'] == lock['version'], 'public version')
+    if os.environ['TEST_INPUT'] in {'candidate', 'published-16'}:
+        proof = (folder / 'before-install.txt').read_text().splitlines()
+        require('arch=' + arch in proof and 'package=dependencies-found' in proof and
+                'runtime=not-tested' in proof and 'PASS before install; 7 rejections; package database unchanged' in proof,
+                'incomplete offline pre-install check')
     pdf = json.loads((folder / 'pdf-check.json').read_text())
     for name in ('notice', 'photos'):
         data = pdf[name]
@@ -42,6 +47,8 @@ def main(root, sha):
     candidate = os.environ['TEST_INPUT'] == 'candidate'
     if candidate:
         lock['commit'] = sha
+    elif os.environ['TEST_INPUT'] == 'published-16':
+        lock.update(lock['published16'])
     baseline, packages = None, {}
     for suite, image in lock['images'].items():
         for arch in sorted(image.keys() - {'base'}):

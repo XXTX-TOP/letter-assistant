@@ -1,6 +1,11 @@
 name: Linux release on community rootfs
 on:
   workflow_dispatch:
+    inputs:
+      published_16:
+        type: boolean
+        description: '核对 v1.6.16-linux.1 已发布安装件及安装前检查，保留旧件路径'
+        default: false
   workflow_call:
     inputs:
       from_build:
@@ -33,7 +38,7 @@ jobs:
           path: ${{ runner.temp }}/candidate
       - name: Verify the deb, run offline on the native rootfs and check exports
         env:
-          TEST_INPUT: ${{ inputs.from_build && 'candidate' || 'published' }}
+          TEST_INPUT: ${{ inputs.from_build && 'candidate' || inputs.published_16 && 'published-16' || 'published' }}
         run: bash tests/linux/rootfs/run.sh "${{ matrix.suite }}" "${{ matrix.arch }}"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -61,7 +66,7 @@ jobs:
           path: ${{ runner.temp }}/rootfs-evidence
       - name: Require identical page geometry and photo placement on every host
         env:
-          TEST_INPUT: ${{ inputs.from_build && 'candidate' || 'published' }}
+          TEST_INPUT: ${{ inputs.from_build && 'candidate' || inputs.published_16 && 'published-16' || 'published' }}
         run: python3 -B tests/linux/rootfs/compare.py "$RUNNER_TEMP/rootfs-evidence"
       - uses: ./script/delivery/receipt
         if: always() && !cancelled() && inputs.from_build
