@@ -364,12 +364,31 @@ class Workspace {
     void updateProof(){
         auto& b=canvas.book;
         Text sheet=std::abs(std::min(b.width,b.height)-11906)<10?L"A4":L"原稿";
-        auto width=client(get(PROOF)).right;
-        Text label=std::to_wstring(integer(canvas.scale*144000./ui.dpi))+L"%";
-        if(width>=px(116))label=sheet+L" · "+std::to_wstring(b.pages.size())+L" 页    "+label;
-        if(width>=px(202))label=L"实时预览    "+label;
-        if(!b.warning.empty())label=b.warning;
-        if(contents(get(PROOF))!=label)SetWindowTextW(get(PROOF),label.c_str());
+        HWND proof=get(PROOF);
+        Text label=b.warning;
+        if(label.empty()){
+            // Fixed width thresholds truncate "120%" on machines using a fallback
+            // font. Drop spacing and optional details before dropping the zoom.
+            const auto pages=std::to_wstring(b.pages.size());
+            const auto percent=std::to_wstring(integer(canvas.scale*144000./ui.dpi))+L"%";
+            const auto summary=sheet+L" · "+pages+L" 页  "+percent;
+            const Text choices[]={L"实时预览    "+summary,summary,
+                                  sheet+L"·"+pages+L"页 "+percent,pages+L"页 "+percent};
+            const int width=client(proof).right-px(4);
+            const Text* best=&percent;
+            if(auto dc=GetDC(proof)){
+                auto old=SelectObject(dc,ui.strong);
+                for(const auto& choice:choices){
+                    SIZE extent{};
+                    if(GetTextExtentPoint32W(dc,choice.c_str(),int(choice.size()),&extent)&&extent.cx<=width){
+                        best=&choice;break;
+                    }
+                }
+                SelectObject(dc,old);ReleaseDC(proof,dc);
+            }
+            label=*best;
+        }
+        if(contents(proof)!=label)SetWindowTextW(proof,label.c_str());
     }
     void arrangeFields(int pos){
         if(!panel||fullPage)return;

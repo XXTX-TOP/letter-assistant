@@ -38,7 +38,7 @@ inline void Workspace::checkResize(HWND editor){
     const auto pages=canvas.book.pages;
     const auto oldForm=form.offset;
     focusField(lookup.at(editor));SendMessageW(editor,EM_SETSEL,3,7);
-    showNotice=true;SetWindowTextW(get(NOTE_TEXT),L"Synthetic resize check");
+    showNotice=true;SetWindowTextW(get(NOTE_TEXT),L"合成测试  ·  拖动窗口边框后检查工具栏");
     canvas.fit=false;canvas.zoom=120;resize();
     auto bounds=[&](HWND item){
         RECT r{};GetWindowRect(item,&r);MapWindowPoints(nullptr,win,(POINT*)&r,2);return r;
@@ -77,6 +77,19 @@ inline void Workspace::checkResize(HWND editor){
         }
         expect(IsWindowVisible(get(WORD_DOC))&&IsWindowVisible(get(ZOOM_FIT))&&
                IsWindowVisible(get(DISMISS_NOTE)),"missing-actions");
+        if(canvas.book.warning.empty()){
+            HWND proof=get(PROOF);
+            const auto label=contents(proof);
+            const auto percent=std::to_wstring(integer(canvas.scale*144000./ui.dpi))+L"%";
+            expect(IsWindowVisible(proof)&&label.ends_with(percent),"missing-zoom-label");
+            HDC dc=GetDC(proof);
+            if(!dc)throw std::runtime_error("Cannot measure preview status");
+            auto old=SelectObject(dc,(HFONT)SendMessageW(proof,WM_GETFONT,0,0));
+            RECT needed{};
+            DrawTextW(dc,label.c_str(),int(label.size()),&needed,DT_CALCRECT|DT_SINGLELINE|DT_NOPREFIX);
+            SelectObject(dc,old);ReleaseDC(proof,dc);
+            expect(needed.right>0&&needed.right+px(2)<=client(proof).right,"truncated-zoom-label");
+        }
         if(!canvas.fit){
             expect(canvas.zoom==120&&integer(canvas.scale*144000./ui.dpi)==120,"manual-120");
             int lo=0,hi=0;
@@ -139,7 +152,10 @@ inline void Workspace::checkResize(HWND editor){
         if(prior.left!=moved.left)
             expect(word.paints>w&&fit.paints>f&&note.paints>n,"stale-moving-controls");
         // Inspect pixels only after validating the real WM_PAINT and hit regions.
-        if(width==754)screenshot(root/L"resize-toolbar.png",false,true);
+        if(width==754){
+            expect(contents(get(PROOF)).ends_with(L"120%"),"missing-120-percent");
+            screenshot(root/L"resize-toolbar.png",false,true);
+        }
     }
     SendMessageW(win,WM_EXITSIZEMOVE,0,0);
     SendMessageW(view,WM_HSCROLL,SB_RIGHT,0);
@@ -186,5 +202,5 @@ inline void Workspace::checkResize(HWND editor){
     expect(canvas.book.pages==pages&&model.call("draft")==saved,"changed-paper-or-draft");
     model.call("print");expect(print==model.commands,"changed-print-instructions");
     if(!errors.empty())throw std::runtime_error("Resize regression:"+errors+trace);
-    storage::put(root/L"resize-proof.txt","Native drag, three old gaps, buttons and corners, hit targets, maximize/restore, 120/144 DPI, 120%, fit, selection, A4 and print model passed."+trace);
+    storage::put(root/L"resize-proof.txt","Native drag, three old gaps, buttons and corners, hit targets, maximize/restore, 120/144 DPI, visible 120% label, fit, selection, A4 and print model passed."+trace);
 }
