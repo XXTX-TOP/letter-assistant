@@ -237,7 +237,10 @@ async function delayedTextKitReceipt({original,command,id,fixed}){
   {changes:[first,{...last,inserted:'甲'.repeat(4096)}]},{changes:[first,null]},{inserted:'旧'}];
  for(const change of invalid)ensure(!decode({...update,...change}),'invalid batch accepted');
  const batch=decode(update);
- ensure(batch&&batch.pieces.length===2&&batch.count===3&&update.start===401&&!update.count,'invalid disjoint edits');
+ ensure(batch&&batch.pieces.length===2&&batch.count===3&&update.start===401&&!update.count,'invalid disjoint edits '+JSON.stringify({
+  id:update.id===id,seq:update.baseRevision,revision:update.revision,length:update.length-prior.length,
+  source:update.beforeLength===prior.length,caret:[update.start,update.count],
+  pieces:update.changes.map(p=>[p.location,p.removed?.length,p.inserted?.length]),count:batch?.count}));
  const bytes=new TextEncoder().encode(JSON.stringify(update)).byteLength;
  ensure(bytes<512&&input.value===prior&&revision===version,'excess or partial transmission');
  // All offsets address the original. Apply from the right, then issue one

@@ -96,13 +96,11 @@ import Cocoa
             }
             shift += r.growth
             priorEnd = NSMaxRange(old)
-            sent += max(now.length, old.length)
+            guard let (cut, put) = try trimmed(old, now, in: text) else { continue }
+            sent += max(put.length, cut.length)
             guard sent <= 4096 else { throw Fault.oversized }
-            let a = shadow.substring(with: old), b = text.substring(with: now)
-            // A cancelled preedit must not generate a phantom change.
-            if !a.utf16.elementsEqual(b.utf16) {
-                parts.append(Batch.Part(range: old, removed: a, inserted: b))
-            }
+            parts.append(Batch.Part(range: cut, removed: shadow.substring(with: cut),
+                                    inserted: text.substring(with: put)))
         }
         guard before + shift == size else { throw Fault.outOfSync }
         dirty = nil
@@ -160,6 +158,26 @@ import Cocoa
         at == s.length || !(0xdc00...0xdfff).contains(s.character(at: at))
     }
 
+    // TextKit coalesces attribute and character edits. Strip unchanged
+    // UTF-16 at both ends even when previous edits shifted this region.
+    private func trimmed(_ old: NSRange, _ now: NSRange, in text: NSString) throws -> (NSRange, NSRange)? {
+        guard valid(old, shadow.length), valid(now, text.length) else { throw Fault.invalidRange }
+        let span = max(old.length, now.length)
+        guard span <= 8192 else { throw Fault.oversized }
+        var a = old.location, b = now.location, end = NSMaxRange(old), hi = NSMaxRange(now)
+        while a < end && b < hi && shadow.character(at: a) == text.character(at: b) { a += 1; b += 1 }
+        while a < end && b < hi && shadow.character(at: end-1) == text.character(at: hi-1) {
+            hi -= 1
+            end -= 1
+        }
+        if a == end && b == hi { return nil }
+        if a > 0 && b > 0 && (!boundary(shadow, a) || !boundary(text, b)) { a -= 1; b -= 1 }
+        if !boundary(shadow, end) || !boundary(text, hi) { end += 1; hi += 1 }
+        guard end <= shadow.length, hi <= text.length, boundary(shadow, end), boundary(text, hi),
+              boundary(shadow, a), boundary(text, b) else { throw Fault.invalidRange }
+        return (NSRange(location: a, length: end-a), NSRange(location: b, length: hi-b))
+    }
+
     /// Only one native request is in flight. A mismatch requires the caller
     /// to stop the session, never guess an insertion point or overwrite a draft.
     func take(_ view: NSTextView, base: Int) throws -> Change? {
@@ -176,30 +194,14 @@ import Cocoa
         }
         let text = storage.mutableString
         let before = shadow.length
-        var lo = span.location, hi = NSMaxRange(span), end = hi - (size - before)
-        guard valid(span, size), lo <= end, end <= before,
-              valid(caret, size), boundary(text, caret.location), boundary(text, NSMaxRange(caret)) else {
-            throw Fault.invalidRange
-        }
-        // Attribute coalescing may widen the reported range. Trim only that
-        // interval, without doing a full-string diff or splitting a scalar.
-        guard max(hi, end) - lo <= 8192 else { throw Fault.oversized }
-        while lo < min(hi, end) && shadow.character(at: lo) == text.character(at: lo) { lo += 1 }
-        while lo < min(hi, end) && shadow.character(at: end-1) == text.character(at: hi-1) {
-            hi -= 1
-            end -= 1
-        }
-        if lo == hi && lo == end {
+        guard valid(span, size), valid(caret, size), boundary(text, caret.location),
+              boundary(text, NSMaxRange(caret)) else { throw Fault.invalidRange }
+        let previous = NSRange(location: span.location, length: span.length - (size - before))
+        guard let (old, new) = try trimmed(previous, span, in: text) else {
             regions.removeAll(keepingCapacity: true)
             dirty = nil
             return nil
         }
-        if lo > 0 && (!boundary(shadow, lo) || !boundary(text, lo)) { lo -= 1 }
-        if !boundary(shadow, end) || !boundary(text, hi) { end += 1; hi += 1 }
-        let old = NSRange(location: lo, length: end - lo)
-        let new = NSRange(location: lo, length: hi - lo)
-        guard valid(old, before), valid(new, size), boundary(shadow, end), boundary(text, hi),
-              boundary(shadow, lo), boundary(text, lo) else { throw Fault.invalidRange }
         guard max(old.length, new.length) <= 4096 else { throw Fault.oversized }
         let patch = Change(base: base, before: before, range: old, removed: shadow.substring(with: old),
                            inserted: text.substring(with: new), selection: caret)

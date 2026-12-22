@@ -110,6 +110,15 @@ import AppKit
         // Undo the paste before retrying. The second change must still be there.
         store.deleteCharacters(in: NSRange(location: 4, length: 4096))
         try apply([30003], 4)
+
+        // Simulate AppKit reporting unchanged context on both sides of
+        // the actual edit, with two different UTF-16 length deltas.
+        for (at, value) in [(29000, "𠮷"), (500, "■")] {
+            let before = (store.string as NSString).substring(with: NSRange(location: at-6, length: 12))
+            let replacement = (before as NSString).replacingCharacters(in: NSRange(location: 6, length: 0), with: value)
+            store.replaceCharacters(in: NSRange(location: at-6, length: 12), with: replacement)
+        }
+        try apply([500, 29000], 5)
     }
     static func main() throws {
         do { try distantEdits() } catch { failure("distant edits: \(error)") }
