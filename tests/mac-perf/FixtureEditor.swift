@@ -303,9 +303,16 @@ import WebKit
             expect(next.inserted == String(repeating: "字", count: 24) + "核", "lost pending edits")
             // Two edits on distant pages while the second receipt is outstanding.
             // Insert toward the end first, then change the earlier paragraph.
-            text.insertText("𠮷", replacementRange: NSRange(location: 30000, length: 0))
-            text.insertText("核", replacementRange: NSRange(location: 400, length: 0))
-            expect(takeReady() == nil && text.selectedRange().location == 401, "unconfirmed sparse edit")
+            // A programmatic replacement outside the selection can retain
+            // the old caret. Move it *before* typing, as a user would.
+            for (at, word) in [(30000, "𠮷"), (400, "核")] {
+                text.setSelectedRange(NSRange(location: at, length: 0))
+                text.insertText(word, replacementRange: current)
+                expect(takeReady() == nil, "sent another edit before the pending receipt")
+                expect(text.selectedRange() == NSRange(location: at + word.utf16.count, length: 0),
+                       "unexpected insertion caret at \(at): \(text.selectedRange())")
+            }
+            expect(text.selectedRange().location == 401, "unconfirmed sparse edit")
             deliver(next)
             return
         }
