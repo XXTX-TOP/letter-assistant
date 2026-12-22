@@ -64,7 +64,8 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-system-misc cpio binutils-loongarch64-linux-gnu || sudo apt-get install -y --no-install-recommends qemu-system-misc cpio llvm
-          python3 -IB tests/linux/loongarch/probe.py
+          sudo apt-get install -y --no-install-recommends mtools dosfstools kmod
+          python3 -IB tests/linux/loongarch/legacy.py
   linux-loong-lab:
     if: github.event_name == 'workflow_dispatch' && inputs.linux_only && inputs.loong_lab && inputs.tag == '' && !inputs.linux_rootfs
     strategy:
