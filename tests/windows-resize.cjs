@@ -90,12 +90,13 @@ async function testInnerWidth(page){
    desk.style.paddingRight='';fit.click();await wait();
    const chrome=desk.offsetHeight-desk.clientHeight;
    const setHeight=h=>{desk.style.height=(chrome+Math.floor(h))+'px'};
-   desk.style.flex='none';desk.style.overflowY='auto';
+   // A very tall fixture can give the host document its own scrollbar.
+   desk.style.width=out.start.outer+'px';desk.style.flex='none';desk.style.overflowY='auto';
    setHeight(out.bar.height-60);await wait();out.short=read();
    setHeight(out.start.height+60);await wait();out.tall=read();
    // The wide paper would overflow, while fitting around a scrollbar removes it.
    setHeight((out.bar.height+out.start.height)/2);
-   out.boundary=[];
+   out.boundary=[read()];
    for(let i=0;i<14;i++){await wait(1);out.boundary.push(read())}
    setHeight(out.start.height+60);await wait();out.tallAgain=read();
    desk.style.cssText=original[0];desk.style.overflowY='hidden';
@@ -129,6 +130,7 @@ async function testInnerWidth(page){
  assert.ok(padded.inner===start.inner&&padded.target<start.target,'padding must change only content width');
  assert.ok(start.height>bar.height&&short.overflow&&!tall.overflow,'expected a natural scroll threshold');
  assert.deepEqual([short.inner,tall.inner,tallAgain.inner],[bar.inner,start.inner,start.inner]);
+ assert.ok(boundary.every(s=>s.outer===start.outer)&&boundary[0].inner===bar.inner,'threshold must start with an actual scrollbar');
  const frames={start,show,bar,hide,padded,short,tall,tallAgain,recover,burst};
  assert.ok([...Object.values(frames),...boundary,manual,manualBar,manualWide].every(s=>s.selection),'lost editor selection');
  for(const state of [manualBar,manualWide]){

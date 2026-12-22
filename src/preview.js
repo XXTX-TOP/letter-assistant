@@ -902,17 +902,21 @@ function followInput(target,edited=null,knownCaret){
  }
  if(rect.width<bounds.width&& (rect.left<bounds.left+8||rect.right>bounds.right-8))desk.scrollLeft+=rect.left-bounds.left-bounds.width/2;
 }
+function previewDeskWidth(desk){
+ const inner=desk.clientWidth;if(!inner)return 0;
+ const css=getComputedStyle(desk);
+ return inner-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight);
+}
 function zoom(recount=true){
  // An explicit render (including the one before export) fits immediately.
  if(viewFrame){cancelAnimationFrame(viewFrame);viewFrame=0}
  resizePending=false;
  const desk=$('desk');
- measuredDeskWidth=desk.clientWidth;
- if(!measuredDeskWidth)return;
+ measuredDeskWidth=previewDeskWidth(desk);
+ if(measuredDeskWidth<=0)return;
  if(document.body.classList.contains('reading'))return wordView.zoom();
  const page=document.querySelector('.paper');if(!page)return;
- const padding=getComputedStyle(desk);
- const avail=measuredDeskWidth-parseFloat(padding.paddingLeft)-parseFloat(padding.paddingRight)-2;
+ const avail=measuredDeskWidth-2;
  const w=page.offsetWidth,h=page.offsetHeight;
  if(avail<=0||!w||!h)return;
  const factor=scale||Math.min(1.14,avail/w);
@@ -934,7 +938,7 @@ if(typeof ResizeObserver!=='undefined'){
  const desk=$('desk');
  new ResizeObserver(()=>{
   // Capture temporarily expands the whole page. finishPDF restores zoom itself.
-  if(!document.body.classList.contains('pdfCapture')&&desk.clientWidth!==measuredDeskWidth)schedulePreviewView(true);
+  if(!document.body.classList.contains('pdfCapture')&&previewDeskWidth(desk)!==measuredDeskWidth)schedulePreviewView(true);
  }).observe(desk);
 }
 $('look').onclick=()=>document.querySelector('.view').scrollIntoView();
