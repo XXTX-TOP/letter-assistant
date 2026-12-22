@@ -100,7 +100,17 @@ async function zipPayload(data,compress){
   let c=-1;
   const step=1<<20;
   for(let i=0;i<data.size;i+=step){
-   const chunk=await data.slice(i,i+step).arrayBuffer();
+   // WebKit can report a transferred Blob as unreadable. Do not make a
+   // redundant slice for small pictures or accept a partial CRC input.
+   const end=Math.min(i+step,data.size);
+   let chunk;
+   try{
+    chunk=await (data.size<=step?data:data.slice(i,end)).arrayBuffer();
+    if(chunk.byteLength!==end-i)throw Error();
+   }catch(_){
+    const error=Error('无法完整读取导出图片。');
+    error.name='PhotoReadError';throw error;
+   }
    c=documentCRC(new Uint8Array(chunk),c);
   }
   return {c,method:0,size:data.size,packed:data};

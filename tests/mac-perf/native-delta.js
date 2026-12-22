@@ -115,7 +115,17 @@ function textKitAttachments(){
 // Resolve the actual relationships in document order, not the ZIP file order.
 async function checkAttachmentExport(draft,fixed){
  const data=model();
- const blob=await docx(data).catch(e=>{throw Error('encode docx embed='+!!data.embed+' '+e.message)});
+ const pathsSent=[],post=Worker.prototype.postMessage;
+ let blob;
+ try{
+  Worker.prototype.postMessage=function(task,...args){
+   if(task.model)pathsSent.push(task.model.blocks.every(b=>b.pics[0].url instanceof Blob)?'blob':'original');
+   return post.call(this,task,...args);
+  };
+  blob=await docx(data);
+ }catch(e){throw Error('encode docx embed='+!!data.embed+' paths='+pathsSent.join('/')+' '+e.message)}
+ finally{Worker.prototype.postMessage=post}
+ ensure(exportThread.running&&['blob','blob/original'].includes(pathsSent.join('/')),'unexpected encoding path '+pathsSent);
  const file=new File([blob],'合成四图长函.docx');
  const archive=await wordArchive.open(file).catch(async error=>{
   // Separate a WebKit Blob/File transport failure from OOXML validation.
@@ -142,5 +152,5 @@ async function checkAttachmentExport(draft,fixed){
   const bytes=await archive.resource(path),source=atob(fixed[i].pics[0].url.split(',')[1]);
   ensure(bytes.length===source.length&&bytes.every((b,j)=>b===source.charCodeAt(j)),'exported photo bytes mismatch');
  }
- return {paragraphs:body.length,matchedImages:paths.size,captions:fixed.length};
+ return {paragraphs:body.length,matchedImages:paths.size,captions:fixed.length,pathsSent};
 }

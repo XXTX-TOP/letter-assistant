@@ -30,6 +30,17 @@ const exportThread=(()=>{
    }catch(e){if(target===thread)target.postMessage({token:data.token,error:true})}
    return;
   }
+  // The in-memory draft contains the unchanged original data URLs. Recover
+  // only a failed worker Blob read, once, without re-reading the editor,
+  // requesting permissions or switching to a lower-resolution thumbnail.
+  if(data.error&&data.photoRead===true&&job.retryOriginals){
+   job.retryOriginals=false;
+   job.id=++counter;
+   try{
+    target.postMessage({job:job.id,model:job.model,originalFang:job.originalFang,art:{}});
+    return;
+   }catch(_){/* report the original failure; never publish a partial file */}
+  }
   const current=job;job=null;clearTimeout(idle);
   idle=setTimeout(stop,90000);
   if(data.error)current.reject(Error(data.error));
@@ -53,7 +64,7 @@ const exportThread=(()=>{
   if(typeof Worker==='undefined')return direct(model);
   const id=++counter,task={job:id,model:binaryPhotos(model),originalFang:personalFonts.hasOriginalFang()};
   return new Promise((resolve,reject)=>{
-   job={id,model,resolve,reject};clearTimeout(idle);
+   job={id,model,resolve,reject,originalFang:task.originalFang,retryOriginals:task.model!==model};clearTimeout(idle);
    try{
     if(!thread){
      const code=$('exportWorkerSource').textContent;
