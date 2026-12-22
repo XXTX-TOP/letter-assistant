@@ -7,7 +7,7 @@ const assert=require('node:assert/strict');
 // The reference contains only a textarea, with no editor event handlers.
 // Use the same CDP path to distinguish a Chromium signal from app behavior.
 async function baselineComposition(owner){
- const control=await owner.context().newPage();
+ const control=await owner.context().browser().newPage({offline:true});
  try{
   await control.setViewportSize({width:1420,height:960});
   await control.setContent('<!doctype html><meta charset="utf-8"><textarea></textarea>');
