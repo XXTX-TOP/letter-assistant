@@ -244,6 +244,13 @@ const textMarks=(()=>{
   if(old===next||!list?.length&&!typing)return list||[];
   let at=0,tail=0;
   const limit=Math.min(old.length,next.length);
+  // Without an exact selection the diff uses the longest common prefix.
+  // A match two UTF-16 units beyond the last range proves that even
+  // backing up one unit for a split surrogate leaves every mark untouched.
+  if(!typing&&!selection){
+   const bound=list[list.length-1][1]+2;
+   if(limit>=bound&&next.startsWith(old.slice(0,bound)))return list;
+  }
   if(selection&&next.startsWith(old.slice(0,selection[0]))&&next.endsWith(old.slice(selection[1]))&&
      next.length>=old.length-(selection[1]-selection[0])){at=selection[0];tail=old.length-selection[1]}
   else{
