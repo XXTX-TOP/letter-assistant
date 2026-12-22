@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]/"packaging/linux"))
-from abi import inspect, INTERPRETERS
+from abi import check_providers, inspect, INTERPRETERS
 
 
 class ELF(unittest.TestCase):
@@ -25,6 +25,13 @@ Version needs section '.gnu.version_r' contains 2 entries:
             self.assertEqual(got["versions"], {"GLIBC": ["2.9", "2.25"]})
             self.assertEqual(got["needed"], ["libc.so.6"])
         self.assertEqual(inspect(self.record(dep="libfoo.so"), "amd64", {"libfoo.so"})["search"], ["$ORIGIN"])
+
+    def test_direct_provider_required(self):
+        records = {"electron": inspect(self.record(dep="libudev.so.1"), "amd64", set())}
+        for depends in ["libgtk-3-0", "libudev11", "libudev1 | unknown"]:
+            with self.subTest(depends=depends), self.assertRaises(ValueError):
+                check_providers(records, depends)
+        self.assertEqual(check_providers(records, "libc6 (>= 2.25), libudev1"), ["libudev1"])
 
     def test_raise_floor(self):
         for version in ["GLIBC_2.26", "GLIBC_2.34", "GLIBC_PRIVATE", "GLIBC_ABI_DT_RELR",

@@ -15,16 +15,32 @@ LIMITS = {"GLIBC": (2, 25), "GLIBCXX": (3, 4, 25), "CXXABI": (1, 3, 11)}
 INTERPRETERS = {"amd64": "/lib64/ld-linux-x86-64.so.2", "arm64": "/lib/ld-linux-aarch64.so.1"}
 # Direct system providers only. A new SONAME requires a matching Debian provider
 # and testing on both old rootfs targets, even for an optional helper.
-SYSTEM = set("""
-libc.so.6 libdl.so.2 libpthread.so.0 librt.so.1 libm.so.6 libresolv.so.2
-libgcc_s.so.1 libglib-2.0.so.0 libgobject-2.0.so.0 libgio-2.0.so.0
-libnss3.so libnssutil3.so libsmime3.so libnspr4.so libexpat.so.1 libz.so.1
-libatk-1.0.so.0 libatk-bridge-2.0.so.0 libcups.so.2 libdbus-1.so.3 libdrm.so.2
-libgtk-3.so.0 libgdk-3.so.0 libgbm.so.1 libasound.so.2 libpango-1.0.so.0
-libcairo.so.2 libX11.so.6 libX11-xcb.so.1 libxcb.so.1 libXcomposite.so.1
-libXdamage.so.1 libXext.so.6 libXfixes.so.3 libxkbcommon.so.0 libXrandr.so.2
-libXss.so.1 libXtst.so.6 libatspi.so.0
-""".split())
+PROVIDERS = {
+    "libc6": "libc.so.6 libdl.so.2 libpthread.so.0 librt.so.1 libm.so.6 libresolv.so.2",
+    "libudev1": "libudev.so.1",
+    "libglib2.0-0": "libglib-2.0.so.0 libgobject-2.0.so.0 libgio-2.0.so.0",
+    "libnss3": "libnss3.so libnssutil3.so libsmime3.so",
+    "libnspr4": "libnspr4.so",
+    "libexpat1": "libexpat.so.1", "zlib1g": "libz.so.1",
+    "libatk1.0-0": "libatk-1.0.so.0", "libatk-bridge2.0-0": "libatk-bridge-2.0.so.0",
+    "libcups2": "libcups.so.2", "libdbus-1-3": "libdbus-1.so.3", "libdrm2": "libdrm.so.2",
+    "libgtk-3-0": "libgtk-3.so.0 libgdk-3.so.0", "libgbm1": "libgbm.so.1",
+    "libasound2": "libasound.so.2", "libpango-1.0-0": "libpango-1.0.so.0",
+    "libcairo2": "libcairo.so.2", "libx11-6": "libX11.so.6", "libx11-xcb1": "libX11-xcb.so.1",
+    "libxcb1": "libxcb.so.1", "libxcomposite1": "libXcomposite.so.1",
+    "libxdamage1": "libXdamage.so.1", "libxext6": "libXext.so.6", "libxfixes3": "libXfixes.so.3",
+    "libxkbcommon0": "libxkbcommon.so.0", "libxrandr2": "libXrandr.so.2",
+    "libxss1": "libXss.so.1", "libxtst6": "libXtst.so.6", "libatspi2.0-0": "libatspi.so.0",
+}
+SYSTEM = {soname: package for package, names in PROVIDERS.items() for soname in names.split()}
+
+
+def check_providers(records, depends):
+    # Explicit dependency on a real provider, not just an indirect effect of GTK.
+    declared = {entry.strip().split()[0] for entry in depends.split(",") if entry.strip() and "|" not in entry}
+    actual = {SYSTEM[n] for r in records.values() for n in r["needed"] if n in SYSTEM}
+    require(actual <= declared, "undeclared providers " + ", ".join(sorted(actual - declared)))
+    return sorted(actual)
 
 
 def inspect(text, arch, siblings):
@@ -82,10 +98,12 @@ def report(root, arch):
         require(not re.match(r"(ld-linux|libc\.so|libstdc\+\+|libpthread\.so|libgcc_s)", f.name),
                 "unexpected runtime override " + f.name)
         candidates.append(f)
+    errors = []
     for f in candidates:
         key = f.relative_to(root).as_posix()
         info = subprocess.check_output(["readelf", "-W", "-l", "-d", "-V", str(f)], text=True,
                                        env={**os.environ, "LC_ALL": "C"})
+        print("ELF imports", key, re.findall(r"\(NEEDED\)[^\n]*\[([^\]]+)\]", info), flush=True)
         try:
             records[key] = inspect(info, arch, {p.name for p in candidates if p.parent == f.parent})
         except ValueError as err:
@@ -95,7 +113,8 @@ def report(root, arch):
                        if " UND " in line and re.search(r"@(GLIBC_|GLIBCXX_|CXXABI_)", line)]
             matches = [name for name in imports if name.split("@")[-1].split()[0] in str(err)]
             print(key, "imports", sorted(set(matches or imports))[:20])
-            raise ValueError(f"{key}: {err}") from err
+            errors.append(f"{key}: {err}")
+    require(not errors, " | ".join(errors))
     main = records.get("opt/letter-assistant-preview/electron", {})
     require(main.get("versions", {}).get("GLIBC") and main["interpreter"], "missing main executable ABI")
     versions = {k: sorted({v for item in records.values() for v in item["versions"].get(k, [])},
@@ -111,6 +130,8 @@ def verify(deb, dest):
     with tempfile.TemporaryDirectory() as directory:
         subprocess.run(["dpkg-deb", "-x", str(deb), directory], check=True)
         data = report(Path(directory), arch)
+        depends = subprocess.check_output(["dpkg-deb", "-f", str(deb), "Depends"], text=True)
+        data["providers"] = check_providers(data["files"], depends)
         info = json.loads((Path(directory)/"usr/share/doc/letter-assistant-preview/build.json").read_text())
         require(info["arch"] == arch and info["commit"] == os.environ["GITHUB_SHA"], "package identity")
         require(info["abi"] == {k: v[-1] for k, v in data["versions"].items() if v}, "build.json ABI mismatch")
