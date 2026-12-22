@@ -80,6 +80,26 @@
    </div>
    <div class="row" id="marginControls"></div>
   </div>
+  <div class="group" id="dispatchFields" hidden>
+   <label class="field"><span>印发通知版式</span>
+    <select id="dispatchLayout">
+     <option value="plain">公开稿 · 标题下方居中文号</option>
+     <option value="red">红头印发稿 · 红线之上居中文号</option>
+    </select>
+   </label>
+   <div class="group" id="dispatchAuthors"></div>
+   <div class="field">
+    <label for="dispatchPrefix">发文字号 <b class="req">*</b></label>
+    <div class="row">
+     <label class="field"><small>机关代字</small><input id="dispatchPrefix" data-dispatch="prefix" maxlength="36" placeholder="如 示办"></label>
+     <label class="field"><small>年份</small><input id="dispatchYear" data-dispatch="year" maxlength="4" inputmode="numeric" placeholder="随日期"></label>
+     <label class="field"><small>序号</small><input id="dispatchSerial" data-dispatch="serial" maxlength="20" inputmode="numeric" placeholder="如 12"></label>
+    </div>
+    <output id="dispatchResult" class="hint" aria-live="polite"></output>
+    <small>可在代字栏粘贴整行文号。年份留空随成文日期，联合发文只填主办机关文号。</small>
+   </div>
+   <label class="check"><input id="dispatchNote" type="checkbox" data-dispatch="note">在日期下方加注“（此件公开发布）”</label>
+  </div>
   <div class="group" id="requestFields" hidden>
    <div class="row">
     <label class="field"><span>请示类别</span><select data-request="category" id="requestCategory"></select></label>
@@ -224,10 +244,10 @@
   </div>
  </details>
  <div class="group" id="signFields">
-  <label class="field"><span>署名单位 / 签署人</span><input data-doc="issuer" id="docIssuer" placeholder="如 项目客户服务中心"></label>
-  <label class="field"><span>分公司 / 部门 <small>选填</small></span><input data-doc="dept"></label>
+  <label class="field"><span id="issuerLabel">署名单位 / 签署人</span><input data-doc="issuer" id="docIssuer" placeholder="如 项目客户服务中心"></label>
+  <label class="field"><span><span id="deptLabel">分公司 / 部门</span> <small>选填</small></span><input data-doc="dept"></label>
   <label class="field" id="requestCenterField" hidden><span>客户服务中心 / 项目署名</span><input data-request="center" id="requestCenter" maxlength="80" placeholder="留空按项目简称生成"></label>
-  <div class="row"><label class="field" id="dateField"><span>落款日期</span><input data-doc="date" id="docDate" type="date" min="1900-01-01" max="9999-12-31"></label>
+  <div class="row"><label class="field" id="dateField"><span id="stampLabel">落款日期</span><input data-doc="date" id="docDate" type="date" min="1900-01-01" max="9999-12-31"></label>
    <label class="check"><input type="checkbox" data-doc="showDate"><span id="dateText">显示日期</span></label></div>
   <div class="group" id="rectSign" hidden>
    <label class="field" id="handField"><span>手写日期留空线</span><input data-rect="handDate" placeholder="不需要留空线时清空"></label>

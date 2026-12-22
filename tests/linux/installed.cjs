@@ -67,6 +67,30 @@ async function testPage(stage){
   wordBytes:word.size,draftBody:draft.body,worker:exportThread.running};
  return report;
 }
+async function testDispatch(){
+ const d={...projectDocs.blank('印发通知'),issuer:'示例办公室',dept:'示例管理处',title:'巡查工作规定',
+  date:'2026-02-06',to:'各站',body:'请认真执行。',dispatch:{prefix:'示办发',year:'2025',serial:'0041',note:true}};
+ if(!projectUI.openDraft(d,true))throw Error('dispatch form');
+ const m=projectUI.check();
+ if(!m)throw Error($('report').textContent);
+ const code='示办发〔2025〕41号';
+ const signed='示例办公室　　示例管理处';
+ const expected=[signed,'关于印发《巡查工作规定》的通知',code,'各站：','请认真执行。',signed+'2026年2月6日','（此件公开发布）'];
+ const rendered=()=>[...$('sheets').querySelectorAll('.docP')].map(p=>p.textContent.replace(/\n/g,''));
+ if(JSON.stringify(rendered())!==JSON.stringify(expected))throw Error('dispatch public order '+JSON.stringify(rendered()));
+ const word=await docx(m,'fallback');
+ const pkg=await wordArchive.open(new File([word],'通知.docx',{type:word.type}));
+ const ps=[...pkg.doc.getElementsByTagNameNS('*','p')].map(p=>p.textContent);
+ if(JSON.stringify(ps)!==JSON.stringify(expected))throw Error('dispatch DOCX order '+JSON.stringify(ps));
+ const {file,count}=await fixedLayout.exportFile(m,{proof:true});
+ if(file.type!=='application/ofd'||count!==1||!file.size)throw Error('dispatch proof OFD');
+ $('dispatchLayout').value='red';
+ $('dispatchLayout').dispatchEvent(new Event('change',{bubbles:true}));
+ if(!projectUI.check()||!$('sheets').querySelector('.docRule')||rendered()[1]!==code||rendered()[2]!==signed)
+  throw Error('dispatch red heading');
+ if(await window.letterFinishWrites()!=='')throw Error('dispatch save');
+ return {publicRows:ps.length,docx:word.size,proof:file.size,pages:count,red:true};
+}
 async function testOFD(){
  const draft={...projectDocs.blank('公告'),standard:'government',layout:'red',title:'关于示例园区安全检查的公告',
   issuer:'示例办公室',dept:'',date:'2026-08-03',to:'各单位：',number:'示办〔2026〕1号',
@@ -172,6 +196,11 @@ app.on('browser-window-created',(_,win)=>{
     assert.equal(noticePages,details.count);
     fs.writeFileSync(path.join(out,'preview.json'),JSON.stringify({photoPages,noticePages}));
     console.log('installed OFD',JSON.stringify({...details,sha256:digest(ofd)}));
+    if(!process.env.LETTER_LINUX_TAG){
+     const dispatch=await wc.executeJavaScript('('+testDispatch.toString()+')()',true);
+     assert.equal(dispatch.publicRows,7);
+     console.log('PASS installed dispatch notice',JSON.stringify(dispatch));
+    }
    }
    assert.deepEqual(errors,[]);
    console.log('installed editor',JSON.stringify({...report,sha256:digest(file)}));

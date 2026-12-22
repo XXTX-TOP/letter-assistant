@@ -23,6 +23,18 @@ globalThis.letterWordTemplates=(()=>{
    if(!d.seq)m.no=m.no.replace(/___$/,'{{流水号}}');
    return m;
   }
+  if(d.dispatch){
+   d.title||='{{完整标题}}';
+   d.to||='{{主送机关}}';d.body||='{{正文}}';d.issuer||='{{发文机关}}';
+   d.number=[d.dispatch.prefix||'{{机关代字}}','〔',d.dispatch.year||'{{年份}}','〕',d.dispatch.serial||'{{发文序号}}','号'].join('');
+   const m=p.model(d);
+   // Word's own bindings will replace the tokens with controls. Do not
+   // nest those controls or store their original placeholders as metadata.
+   m.gov.fields={};m.gov.names={};
+   const sign=m.items.find(i=>i.role==='signature');
+   sign.text=sign.text.split('\n').slice(0,d.date?-1:undefined).join('\n')+'\n{{成文日期}}';
+   return m;
+  }
   if(d.rect){
    const r=d.rect;
    d.issuer||='{{发文单位}}';

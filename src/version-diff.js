@@ -35,7 +35,7 @@ const archiveVersionDiff=(()=>{
  const labels={
   date:'发文日期',signDate:'落款日期',handDate:'手填日期',issued:'发布日期',month:'月',day:'日',
   subject:'主题',title:'标题',to:'主送',org:'发文单位',issuer:'署名单位',recipient:'收文方',dept:'部门',branch:'分公司',
-  stem:'编号前缀',serial:'流水号',seq:'流水号',number:'文号',numberYear:'编号年份',numberMonth:'编号月份',recordCode:'表单编号',
+  dispatch:'印发通知',prefix:'机关代字',note:'公开发布附注',stem:'编号前缀',serial:'流水号',seq:'流水号',number:'文号',numberYear:'编号年份',numberMonth:'编号月份',recordCode:'表单编号',
   contact:'联系方式',agent:'经办人',receiver:'收文人',level:'紧急程度',salute:'称谓',salutation:'称呼',
   body:'正文',closing:'结语',afterTable:'表后内容',attachment:'附件',attachments:'附件',caption:'图注',
   branding:'显示页眉标识',masthead:'版头',effective:'生效日期',venue:'地点',attendees:'参会人',scope:'范围',period:'时间安排',

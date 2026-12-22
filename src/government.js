@@ -68,7 +68,7 @@ const governmentFormat=(()=>{
   result.push({offset:offsets[start],text:points.slice(start).join('')});
   return result;
  }
- function apply(d,m){
+ function apply(d,m,splitTitle=titleLines){
   const gov=d.gov||defaults(),line=m.line,{body,title,level1,level2}=unitProfile;
   const {rows,columns}=book.gridOf(d);
   const issuer=[d.issuer,d.dept].map(s=>s.trim()).filter(Boolean).join('\n');
@@ -100,7 +100,7 @@ const governmentFormat=(()=>{
      b.text+=b.issue.label+fields.signer;
     }
    }else if(b.role==='title'){
-    const rows=titleLines(b.text,m.geo.width);
+    const rows=splitTitle(b.text,m.geo.width);
     rows.forEach((row,i)=>result.push({...b,...row,font:title,bold:false,size:22,line:700,align:'center',
      before:i===0&&d.layout==='red'?line*2:0,after:i===rows.length-1?line:0}));
     continue;
