@@ -36,8 +36,9 @@ else
     echo 'os_hint=unknown'
 fi
 case "$arch:$cpu" in
-    amd64:x86_64|arm64:aarch64) echo "arch=$arch" ;;
-    *) echo 'arch=unsupported'; status=1 ;;
+    amd64:x86_64) triplet=x86_64-linux-gnu; echo "arch=$arch" ;;
+    arm64:aarch64) triplet=aarch64-linux-gnu; echo "arch=$arch" ;;
+    *) echo 'arch=unsupported'; exit 1 ;;
 esac
 if command -v unshare >/dev/null && unshare --user --map-root-user true 2>/dev/null; then
     echo 'userns=available'
@@ -71,8 +72,10 @@ case "$version" in
     *) echo "package_version=$version" ;;
 esac
 # Chromium loads this bridge dynamically. ldd on the main binary misses it.
+# Older mawk treats the slash in a negated bracket as a literal delimiter.
+# Accept only the target architecture's package-owned multiarch paths.
 bridge=$(dpkg-query -L "libx11-xcb1:$arch" 2>/dev/null |
-    awk '/^\/(usr\/)?lib\/[^/]+\/libX11-xcb[.]so[.]1$/ {print; exit}')
+    awk -v dir="/lib/$triplet/libX11-xcb.so.1" '$0 == dir || $0 == ("/usr" dir) {print; exit}')
 if [ -n "$bridge" ] && [ -f "$bridge" ] && [ -r "$bridge" ]; then
     echo 'x11_bridge=ok'
 else

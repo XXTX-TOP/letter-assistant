@@ -16,6 +16,8 @@ if [[ $1 == write ]]; then
   grep -qx 'userns=available' "$RUNNER_TEMP/linux-evidence/preflight.txt"
   if [[ -z $LETTER_LINUX_TAG ]]; then
     grep -qx 'x11_bridge=ok' "$RUNNER_TEMP/linux-evidence/preflight.txt"
+    # Older user spaces must run the stock preflight with their own awk.
+    test "$(grep '^glibc=' "$RUNNER_TEMP/linux-evidence/preflight.txt")" = "glibc=$(getconf GNU_LIBC_VERSION | cut -d' ' -f2)"
   fi
   grep -qx 'linkage=ok' "$RUNNER_TEMP/linux-evidence/preflight.txt"
   grep -qx "arch=$(dpkg --print-architecture)" "$RUNNER_TEMP/linux-evidence/preflight.txt"
