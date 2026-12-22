@@ -339,28 +339,38 @@ function measureParagraphs(measure,known,collect){
  finish();
 }
 const frameMarkup=new WeakMap(),frameCursors=new WeakMap(),noticeHeaders=new WeakMap();
-// A body-only edit can replace the text of a single measured paragraph.
-// Only use this path when all its neighbours, offsets, page count and styles
-// are unchanged. A split, rich run or entity uses normal page rendering.
-function patchPlainParagraph(frame,before,after,projectMarkup){
+// A page may keep its text nodes when one plain paragraph changes.
+// In a notice the later paragraphs can also shift by UTF-16 offsets. Check
+// the whole page (including its original wrapper and footer) before writing
+// any offsets. Rich text, split paragraphs and changed styles fall back.
+function patchPlainParagraph(frame,before,after,priorMarkup){
  if(!before||before.length!==after.length)return false;
- let at=-1;
- for(let i=0;i<after.length;i++)if(before[i]!==after[i]){
-  if(at>=0)return false;
-  at=i;
- }
- if(at<0)return false;
- const simple=projectMarkup?
+ if(priorMarkup&&frameMarkup.get(frame)!==priorMarkup)return false;
+ const simple=priorMarkup?
   /^<div class="docP" data-field="body" data-offset="(\d+)"( data-block="\d+" data-shift="0" style="[^"]*")>([^<&]+)<\/div>$/:
   /^<div data-offset="(\d+)" class="para( head)?">([^<&]+)<\/div>$/;
- const prev=simple.exec(before[at]),next=simple.exec(after[at]);
- if(!prev||!next||prev[1]!==next[1]||prev[2]!==next[2])return false;
- // The caller proved the shared header and page dimensions are unchanged.
- // Compare the remaining wrapper and footer as well as the paragraph list.
- if(projectMarkup&&frameMarkup.get(frame)!==projectMarkup.replace(after[at],()=>before[at]))return false;
- const el=plainParagraphNode(frame,prev[1],prev[3]);
- if(!el)return false;
- el.firstChild.data=next[3];return el;
+ const nodes=frameCursors.get(frame);
+ if(!nodes)return false;
+ let edit=null,value,offsets,cursor=0;
+ for(let i=0;i<after.length;i++){
+  if(before[i]===after[i])continue;
+  const prev=simple.exec(before[i]),next=simple.exec(after[i]);
+  if(!prev||!next||prev[2]!==next[2])return false;
+  while(cursor<nodes.length&&nodes[cursor].dataset.offset!==prev[1])cursor++;
+  const el=nodes[cursor++];
+  if(!el||el.childNodes.length!==1||el.firstChild.nodeType!==3||el.firstChild.data!==prev[3])return false;
+  if(prev[1]!==next[1]){
+   if(!priorMarkup)return false;
+   (offsets??=[]).push(el,next[1]);
+  }
+  if(prev[3]!==next[3]){
+   if(edit)return false;
+   edit=el.firstChild;value=next[3];
+  }
+ }
+ if(edit)edit.data=value;
+ if(offsets)for(let i=0;i<offsets.length;i+=2)offsets[i].setAttribute('data-offset',offsets[i+1]);
+ return !!(edit||offsets);
 }
 function plainParagraphNode(frame,offset,expected){
  const nodes=frameCursors.get(frame);
@@ -445,7 +455,9 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0,after=-1){
    }
   }
   if(changedHeader||frameMarkup.get(frame)!==markup){
-   if(changedHeader||!prior||!patchPlainParagraph(frame,prior[i],parts,m.project&&markup)){
+   const before=!changedHeader&&prior?.[i];
+   const priorMarkup=before&&m.project&&(stationery?'':start)+before.join('')+footer+'</article>';
+   if(!before||!patchPlainParagraph(frame,before,parts,priorMarkup)){
     frame.innerHTML=stationery?stationery.start+markup:markup;
     if(changedHeader){
      if(stationery)noticeHeaders.set(frame,stationery);else noticeHeaders.delete(frame);

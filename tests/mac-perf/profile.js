@@ -293,6 +293,47 @@ for(const [count,custom] of [[6],[250],[2500],[250,true]]){
  }
  resetMetrics();sheets.replaceChildren();projectUI.render();
  requireValue(old===sheets.innerHTML,'notice reflow mismatch');
+ if(custom){
+  // The last-letter case cannot see a wholesale replacement of *later*
+  // pages. Insert and remove one code unit in the first paragraph instead.
+  const initial=field.value,expanded=initial.slice(0,4)+'甲'+initial.slice(4);
+  const letters=Array.from(sheets.querySelectorAll('.docP[data-offset]'));
+  const plates=Array.from(sheets.querySelectorAll('.noticeMark'));
+  const counts={formats:0};
+  function shift(insert,times){
+   field.setRangeText(insert?'甲':'',4,insert?4:5,'end');
+   after();
+   record(times,()=>{
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+    previewSync.flush();after();
+   });
+   const expected=insert?expanded:initial;
+   requireValue(field.value===expected&&field.selectionEnd===(insert?5:4)&&text()===expected,'shifted notice text');
+   let at=0;
+   for(const node of sheets.querySelectorAll('.docP[data-offset]')){
+    requireValue(node.dataset.offset===String(at),'stale notice cursor');
+    at+=node.textContent.length+1;
+   }
+   requireValue(at===expected.length+1,'notice length');
+  }
+  try{
+   textMarks.html=(...args)=>{counts.formats++;return html(...args)};
+   shift(true);
+  }finally{textMarks.html=html}
+  counts.lostRows=letters.filter(el=>!el.isConnected).length;
+  counts.lostLogos=plates.filter(el=>!el.isConnected).length;
+  const inserted=sheets.innerHTML,add=[],remove=[];
+  for(let i=0;i<28;i++){
+   shift(false,i<4?null:remove);
+   shift(true,i<4?null:add);
+  }
+  requireValue(inserted===sheets.innerHTML&&projectUI.get().body===expanded,'repeated insertion drift');
+  resetMetrics();sheets.replaceChildren();projectUI.render();
+  requireValue(inserted===sheets.innerHTML,'first paragraph reflow mismatch');
+  shift(false);
+  requireValue(old===sheets.innerHTML&&projectUI.get().body===initial,'first paragraph restore');
+  result.firstEdit={counts,insert:summary(add),remove:summary(remove),fullMatch:true};
+ }
  results.notices[custom?'custom':count]=result;
 }
 results.fullMatch=true;

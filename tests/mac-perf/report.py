@@ -179,6 +179,22 @@ for name, sample in zip(("原版", "候选"), logos):
           f"{info['prefixes']} | {total} | {sample['editor']['p95']} |")
 
 
+print("\n### 双图公告第一段插入与删除\n")
+print("记录首次插字的格式化次数和页面替换。插字和删除各预热 4 次，再分别取 24 次的 P95。")
+print("| 版本 | 格式化次数 | 替换正文节点 | 替换标识 | 插字 P95 (ms) | 删除 P95 (ms) |")
+print("| --- | ---: | ---: | ---: | ---: | ---: |")
+for name, sample in zip(("原版", "候选"), logos):
+    item = sample["firstEdit"]
+    counts = item["counts"]
+    assert item["fullMatch"] and item["insert"]["n"] == item["remove"]["n"] == 24
+    for op in ("insert", "remove"):
+        timing = item[op]
+        assert 0 <= timing["p50"] <= timing["p95"] <= timing["p99"]
+    print(f"| {name} | {counts['formats']} | {counts['lostRows']} | {counts['lostLogos']} | "
+          f"{item['insert']['p95']} | {item['remove']['p95']} |")
+assert logos[1]["firstEdit"]["counts"] == dict(formats=1, lostRows=0, lostLogos=0)
+
+
 def comparison(scene, pages, operation, phase, paired):
     # Compare adjacent base/candidate rounds on the same VM. Report both
     # individual changes and the difference of medians. They can disagree.

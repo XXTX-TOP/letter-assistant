@@ -109,11 +109,19 @@ const projectPreview=(()=>{
  // The current measurement table owns exactly one notice snapshot. A
  // document switch or font/width reset invalidates both at the same time.
  const notices=new WeakMap();
- function sameParagraph(saved,b){
-  if(!saved||saved.text!==b.text||saved.offset!==b.offset)return false;
-  for(const k in b)if(saved[k]!==b[k])return false;
-  for(const k in saved)if(!(k in b))return false;
-  return true;
+ function reuseParagraph(row,b){
+  const saved=row?.snapshot;
+  if(!saved||saved.text!==b.text)return null;
+  for(const k in b)if(k!=='offset'&&saved[k]!==b[k])return null;
+  for(const k in saved)if(!(k in b))return null;
+  if(saved.offset===b.offset)return row;
+  // Only the absolute cursor position changed. The original HTML key
+  // excludes this attribute. Do not modify the prior snapshot in place.
+  if(b.field!=='body'||!Number.isSafeInteger(saved.offset)||!Number.isSafeInteger(b.offset))return null;
+  const anchor=' data-field="body" data-offset="';
+  const from=anchor+saved.offset+'"';
+  if(!row.html.includes(from))return null;
+  return {html:row.html.replace(from,anchor+b.offset+'"'),key:row.key,snapshot:{...b}};
  }
  function render(m,target){
   personalFonts.apply(m);
@@ -176,8 +184,8 @@ const projectPreview=(()=>{
   if(m.items.length>=24||notice){
    const collect=add=>m.items.forEach((b,i)=>{
     if(b.type!=='p'||b.text.length>2000)return;
-    let row=prior?.paragraphs[i];
-    if(!sameParagraph(row?.snapshot,b)){
+    let row=reuseParagraph(prior?.paragraphs[i],b);
+    if(!row){
      const html=single(b);
      // Only primitive inputs. Rich runs, lists and font-dependent tracking
      // always use the formatter. Never cache the whole draft or a logo URL.

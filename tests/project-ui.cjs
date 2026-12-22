@@ -127,6 +127,29 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
     const edit={...custom,body:next.body};
     draw(edit,'docBody');
     check(prior.every(el=>el.isConnected)&&noticeHeaders.get(sheets.lastElementChild)===shared,'changed header without a change');
+    // An edit at the start moves every later UTF-16 offset. Keep the two
+    // images per page, but validate every position through insert and undo
+    // without clearing the cache between edits.
+    const changed=Array.from(sheets.querySelectorAll('.docP[data-offset]'));
+    const base=edit.body,first=base.slice(0,4)+'甲'+base.slice(4);
+    const middle=first.replace('第126项','第126项新增');
+    const samples=[],originalMarks={left:{...left},right:{...right}};
+    for(const body of [first,middle,first,base]){
+     formatted=0;
+     try{
+      textMarks.html=(...args)=>{formatted++;return html(...args)};
+      draw({...edit,body},'docBody');
+     }finally{textMarks.html=html}
+     check(formatted===1,'unchanged rows reformatted '+formatted);
+     check(prior.every(el=>el.isConnected),'replaced a mark after offset shift');
+     let at=0;
+     const lines=body.split('\n');
+     check(changed.length===lines.length&&changed.every((el,i)=>{
+      const ok=el.isConnected&&el.textContent===lines[i]&&el.dataset.offset===String(at);
+      at+=lines[i].length+1;return ok;
+     }),'stale text or offset after insert/delete');
+     samples.push([body,sheets.innerHTML]);
+    }
     // The same objects and dimensions can carry different pixels. Check the
     // actual URLs on every page after a logo swap, a removal and a re-enable.
     [left.url,right.url]=[right.url,left.url];
@@ -136,6 +159,18 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
      const pair=f.querySelectorAll('.noticeMark');
      return pair.length===2&&pair[0].src===left.url&&pair[1].src===right.url;
     }),'replaced same-size images');
+    for(const [body,saved] of samples){
+     // Compare against the original pixels, not the swap above.
+     resetMetrics();sheets.replaceChildren();draw({...edit,noticeLogos:originalMarks,body});
+     check(sheets.innerHTML===saved,'shifted pages differ from cold layout');
+    }
+    // Same page count is insufficient when a paragraph is split or its
+    // text escapes, another paragraph changes or the footer changes.
+    const escaped=base.replace('第2项','第2项 & <附注>').replace('第3项','第3项📝');
+    equal({...edit,body:escaped},'escaped and multiple edits');
+    equal({...edit,body:'增'+escaped,pageStyle:'single'},'shift across escapes and footer change');
+    equal({...edit,body:'首段。\n'+'跨页段落'.repeat(635)+'\n尾段。'},'insert before a split');
+    equal({...edit,body:'增首段。\n'+'跨页段落'.repeat(635)+'\n尾段。'},'shift across split');
     equal({...edit,branding:false},'remove stationery');
     check(!sheets.querySelector('.noticeMark')&&Array.from(sheets.children).every(f=>!noticeHeaders.has(f)),
      'cached logo survived unbranded edit');
