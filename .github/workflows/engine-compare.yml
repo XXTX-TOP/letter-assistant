@@ -8,7 +8,7 @@ on:
         description: '对照对象。默认保留离线打包内核测试。'
         type: choice
         default: engine
-        options: [engine, profile, compare, compare15, appkit, isolate, startup, startup15, queue, resize]
+        options: [engine, profile, compare, compare15, appkit, isolate, startup, startup15, queue, resize, resize-edge]
 permissions:
   contents: read
 jobs:
@@ -49,8 +49,20 @@ jobs:
           path: ${{ runner.temp }}/metrics.json
           retention-days: 14
 
+  resize-edge:
+    if: github.event_name == 'workflow_dispatch' && inputs.preview == 'resize-edge'
+    runs-on: windows-2022
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: python build.py
+      - run: npm install --no-save --ignore-scripts playwright-core@1.55.0
+      - run: node tests/resize-roundtrip.cjs dist/LetterAssistant.html msedge
+
   preview:
-    if: github.event_name == 'workflow_dispatch' && inputs.preview != 'engine'
+    if: github.event_name == 'workflow_dispatch' && inputs.preview != 'engine' && inputs.preview != 'resize-edge'
     runs-on: macos-26
     timeout-minutes: 14
     steps:

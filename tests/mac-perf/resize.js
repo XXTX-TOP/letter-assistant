@@ -1,4 +1,4 @@
-// Hosted WKWebView only. Exercise a narrower desk without a window.resize,
+// Hosted WebKit and Edge only. Exercise a narrower desk without a window.resize,
 // then the same editor's PDF capture and real generated Word original.
 if(!hosted)throw Error('hosted renderer required');
 const ensure=(ok,why)=>{if(!ok)throw Error(why)};
