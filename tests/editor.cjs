@@ -128,6 +128,41 @@ const {execFileSync}=require('node:child_process');
    check($('state').textContent==='正在暂存…'&&sheets.textContent.includes('合成丙入。'),'stale text/status');
    clearTimeout(storeTimer);
    input.blur();
+   // Preserve the precise selection at a mark boundary, even across a
+   // repeated character. Farther on, do not ask WebKit to walk the long
+   // textarea twice. A replacement can differ from the announced range.
+   {
+    const repeated='甲甲甲甲甲甲𠮷甲甲';
+    const runs=[[0,2,1,'FF0000']];
+    const verifyRange=(start,end,value,reads,from=start,to=end)=>{
+     restore({subject:'合成选区',body:repeated,marks:{body:runs}});
+     input.focus();input.setSelectionRange(start,end);
+     let actual=0;
+     const descriptor=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'selectionEnd');
+     try{
+      Object.defineProperty(input,'selectionEnd',{...descriptor,get(){actual++;return descriptor.get.call(this)}});
+      input.dispatchEvent(new InputEvent('beforeinput',{bubbles:true,inputType:'insertText',data:value}));
+     }finally{delete input.selectionEnd}
+     check(actual===reads,'unneeded or missing selection end at '+start);
+     input.setRangeText(value,from,to,'end');
+     input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:value}));
+     previewSync.flush();
+     const text=repeated.slice(0,from)+value+repeated.slice(to);
+     const expected=textMarks.edit(runs,repeated,text,null,[start,end]);
+     const draft=getDraft();
+     check(draft.body===text&&JSON.stringify(draft.marks?.body||[])===JSON.stringify(expected),
+      'mark drift at '+start+'..'+end);
+     check(input.selectionEnd===from+value.length,'caret moved after edit at '+start);
+     input.blur();clearTimeout(storeTimer);
+    };
+    verifyRange(0,0,'甲',1);
+    verifyRange(2,2,'甲',1);
+    verifyRange(3,4,'乙',1);
+    verifyRange(4,5,'甲甲',0);
+    verifyRange(6,8,'🌿',0);
+    verifyRange(8,10,'',0);
+    verifyRange(10,10,'乙',0,0,1);
+   }
    // The host optimization may operate only when loading an inactive
    // multiline body. Retain native listeners, field association and focus.
    {

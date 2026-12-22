@@ -34,9 +34,9 @@ const formatUI=(()=>{
   return (f.virtual||f.el.isConnected)&&f.el.value===f.original&&(!f.other||state(true)===f.state);
  }
  const list=f=>f.source?f.source.marks:f.state.ranges[f.path];
- function put(f,v){
+ function put(f,v,text){
   if(f.source){f.source.marks=v?.length?v:undefined;return}
-  if(v?.length){f.state.ranges[f.path]=v;f.state.text.set(f.path,f.el.value)}
+  if(v?.length){f.state.ranges[f.path]=v;f.state.text.set(f.path,text??f.el.value)}
   else{delete f.state.ranges[f.path];f.state.text.delete(f.path)}
  }
  function forget(){
@@ -200,8 +200,16 @@ const formatUI=(()=>{
   // No range adjustment is needed when there are no runs and no pending
   // typing style. In particular avoid asking WebKit to map the selection
   // to two character offsets in a long focused multiline field.
-  before=current?.el===el&&(typing||list(current)?.length)?
-   {el,old:el.value,selection:[el.selectionStart,el.selectionEnd]}:null;
+  if(current?.el!==el){before=null;return}
+  const ranges=list(current);
+  if(!typing&&!ranges?.length){before=null;return}
+  const start=el.selectionStart;
+  // Well beyond the last mark the precise end cannot affect inheritance.
+  // If the prefix changes unexpectedly the selected-range test would
+  // fail too, so let edit() compare the actual strings. Preserve both
+  // offsets for typing styles, selections near a mark and repeated text.
+  const trailing=!typing&&start>=ranges[ranges.length-1][1]+2;
+  before={el,old:el.value,selection:trailing?null:[start,el.selectionEnd]};
  },true);
  editor.addEventListener('input',e=>{
   const el=e.target,f=current?.el===el?current:field(el);
@@ -209,8 +217,9 @@ const formatUI=(()=>{
   const v=before?.el===el?before:null,old=v?.old??f.source?.value??f.state?.text.get(f.path);
   const pending=f===current&&typing;
   if((list(f)?.length||pending)&&old!=null){
-   const ranges=textMarks.edit(list(f),old,el.value,pending?.range,v?.selection);
-   put(f,ranges);
+   const text=el.value;
+   const ranges=textMarks.edit(list(f),old,text,pending?.range,v?.selection);
+   put(f,ranges,text);
    if(pending)typing.at=el.selectionEnd;
   }
   before=null;if(f===current){undo=[];redo=[];paint()}

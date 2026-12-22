@@ -104,6 +104,15 @@ else:
     # Both 1.6.15 and its successors must avoid unneeded row projections.
     assert old_marks == new_marks == [0, 0, 0]
 print(f"- 100 页含标红和加粗。独立追加 8 次输入，按段生成的格式列表数由 {old_marks} 变为 {new_marks}。")
+print("\n### 百页有标红正文的属性读取\n")
+print("在单独的 8 次末尾输入中计数，计数探针不进入计时循环。")
+print("| 属性 | 基线三轮 | 候选三轮 |")
+print("| --- | --- | --- |")
+for key in ("value", "selectionStart", "selectionEnd"):
+    old_reads, new_reads = [[r["styled100p"]["getters"][key]["calls"] for r in group] for group in groups]
+    print(f"| {key} | {old_reads} | {new_reads} |")
+    if key == "selectionEnd" or (key == "value" and version == "1.6.15"):
+        assert all(a - b >= 8 for a, b in zip(old_reads, new_reads)), (key, old_reads, new_reads)
 for key in ("notice6", "notice250"):
     counts = [[r[key]["statusWrites"] for r in group] for group in groups]
     print(f"- {key} 连续输入的暂存状态写入次数，原版 {counts[0]}，候选 {counts[1]}。")
