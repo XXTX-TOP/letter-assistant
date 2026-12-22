@@ -3,7 +3,7 @@
 function decodeEdit(d,id,seq,source,max,materialize=true){
  const units=s=>typeof s==='string'&&s.length<=4096&&!/[\r\u0000]|[\ud800-\udfff]/u.test(s);
  const inside=(text,i)=>Number.isSafeInteger(i)&&i>=0&&i<=text.length&&!/[\udc00-\udfff]/.test(text.charAt(i));
- if(!['edit','plain','commit'].includes(d?.key)||d.id!==id||d.baseRevision!==seq||d.revision!==seq+1||d.beforeLength!==source.length||
+ if(d?.changes!==undefined||!['edit','plain','commit'].includes(d?.key)||d.id!==id||d.baseRevision!==seq||d.revision!==seq+1||d.beforeLength!==source.length||
     !units(d.removed)||!units(d.inserted)||d.removed===d.inserted||!inside(source,d.location))return null;
  const end=d.location+d.removed.length;
  if(!inside(source,end)||!source.startsWith(d.removed,d.location)||
@@ -16,6 +16,45 @@ function decodeEdit(d,id,seq,source,max,materialize=true){
  if(!Number.isSafeInteger(d.start)||!Number.isSafeInteger(d.count)||d.count<0||
     !boundary(d.start)||!boundary(d.start+d.count))return null;
  return materialize?{end,next:source.slice(0,d.location)+d.inserted+source.slice(end)}:{end};
+}
+
+// Only plain text can take this fallback. All locations are relative to one
+// base revision; no partial DOM update is allowed on a malformed second edit.
+function decodeSparse(d,id,seq,source,max){
+ if(d?.key!=='edit'||!Array.isArray(d.changes)||d.changes.length<1||d.changes.length>16||
+    'inserted' in d||'removed' in d||'location' in d)return null;
+ let count=0,growth=0,prior=-1;
+ const pieces=[];
+ for(const part of d.changes){
+  if(typeof part?.inserted!=='string'||typeof part.removed!=='string')return null;
+  const {location,inserted,removed}=part;
+  count+=Math.max(inserted.length,removed.length);
+  if(count>4096||!Number.isSafeInteger(location)||location<=prior)return null;
+  const delta=inserted.length-removed.length;
+  const single={id:d.id,key:d.key,revision:d.revision,baseRevision:d.baseRevision,beforeLength:d.beforeLength,
+   length:source.length+delta,location,inserted,removed,start:0,count:0};
+  const patch=decodeEdit(single,id,seq,source,Number.MAX_SAFE_INTEGER,false);
+  if(!patch)return null;
+  pieces.push({location,end:patch.end,inserted});
+  prior=patch.end;
+  growth+=delta;
+ }
+ if(d.length!==source.length+growth||d.length>max)return null;
+ // Translate the final caret through the preceding edits without joining
+ // the document, and reject a caret between a pair of UTF-16 surrogates.
+ const boundary=at=>{
+  if(!Number.isSafeInteger(at)||at<0||at>d.length)return false;
+  let offset=0;
+  for(const p of pieces){
+   const begin=p.location+offset;
+   if(at<begin)break;
+   if(at<=begin+p.inserted.length)return !/[\udc00-\udfff]/.test(p.inserted.charAt(at-begin));
+   offset+=p.inserted.length-(p.end-p.location);
+  }
+  return !/[\udc00-\udfff]/.test(source.charAt(at-offset));
+ };
+ if(!Number.isSafeInteger(d.count)||d.count<0||!boundary(d.start)||!boundary(d.start+d.count))return null;
+ return {pieces,count};
 }
 
 async function exerciseTextKit({original,command,id}){
@@ -188,10 +227,41 @@ async function delayedTextKitReceipt({original,command,id,fixed}){
   const snapshot=paper.innerHTML;
   resetMetrics();render();ensure(snapshot===paper.innerHTML,'deferred full layout mismatch');
  }
- await command({id,ack:confirmed},'closed');
+ const prior=input.value;
+ const update=await command({id,ack:confirmed},'edit');
+ const decode=d=>decodeSparse(d,id,confirmed,prior,input.maxLength);
+ const [first,last]=update.changes;
+ const invalid=[{id:id-1},{baseRevision:0},{beforeLength:prior.length+1},{length:update.length+1},
+  {start:30002},{changes:[last,first]},{changes:[first,{...last,removed:'错'}]},
+  {changes:[first,{...last,location:first.location}]},{changes:[first,{...last,inserted:'\udc00'}]},
+  {changes:[first,{...last,inserted:'甲'.repeat(4096)}]},{changes:[first,null]},{inserted:'旧'}];
+ for(const change of invalid)ensure(!decode({...update,...change}),'invalid batch accepted');
+ const batch=decode(update);
+ ensure(batch&&batch.pieces.length===2&&batch.count===3&&update.start===401&&!update.count,'invalid disjoint edits');
+ const bytes=new TextEncoder().encode(JSON.stringify(update)).byteLength;
+ ensure(bytes<512&&input.value===prior&&revision===version,'excess or partial transmission');
+ // All offsets address the original. Apply from the right, then issue one
+ // input for the complete pair. Do not admit styled text into this trial.
+ ensure(!getDraft().marks?.body?.length,'unexpected marks on plain specimen');
+ for(const p of batch.pieces.reverse())input.setRangeText(p.inserted,p.location,p.end,'end');
+ input.setSelectionRange(update.start,update.start+update.count);
+ input.dispatchEvent(new Event('input',{bubbles:true}));
+ clearTimeout(storeTimer);
+ await tick();await tick();
+ const want=prior.slice(0,400)+'核'+prior.slice(400,30000)+'𠮷'+prior.slice(30000);
+ ensure(revision===++version&&getDraft().body===want&&input.value===want,'distant edits diverged');
+ ensure(input.selectionStart===401&&input.selectionEnd===401,'distant caret');
+ ensure(!decodeSparse(update,id,confirmed+1,want,input.maxLength),'replayed distant edit');
+ const paragraphs=[...paper.querySelectorAll('[data-offset]')];
+ ensure(paragraphs.map(p=>p.textContent).join('\n')===want,'distant preview');
+ const snapshot=paper.innerHTML;
+ resetMetrics();render();ensure(snapshot===paper.innerHTML,'distant reflow mismatch');
+ await command({id,ack:confirmed+1},'closed');
  const saved=getDraft();
  ensure(saved.blocks.length===fixed.length&&saved.blocks.every((b,i)=>
   b.caption===fixed[i].caption&&b.pics[0].url===fixed[i].pics[0].url),'deferred photo mismatch');
- return {edits:Array.from(accepted).length,messages:confirmed,receipts:confirmed,
-  fullMatches:confirmed,committedOnly:true,photos:fixed.length};
+ return {burst:{edits:Array.from(accepted).length,messages:confirmed,receipts:confirmed,
+  fullMatches:confirmed,committedOnly:true,photos:fixed.length},
+  sparse:{bytes,units:batch.count,gap:last.location-first.location,refused:invalid.length+1,
+   fields:batch.pieces.length,oneRevision:true,fullMatch:true,photos:fixed.length}};
 }

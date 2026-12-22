@@ -7,7 +7,7 @@ const compareTextKit=async()=>{
  const photos=typeof textKitPictures==='boolean'&&textKitPictures;
  const samples=[],parts=photos?2799:2857;
  const fixed=photos?textKitAttachments():[];
- let exportCheck,burst;
+ let exportCheck,burst,sparse;
  const original=Array.from({length:parts},(_,i)=>'第'+(i+1)+'项现场复检记录。').join('\n');
  const oldDisplay=input.style.display;
  function command(op,want){
@@ -109,8 +109,8 @@ const compareTextKit=async()=>{
    catch(e){throw Error('trial '+samples.length+' '+args.join('/')+' '+e.message)}
   }
   received=0;
-  burst=await delayedTextKitReceipt({original,command,id:++session,fixed});
+  ({burst,sparse}=await delayedTextKitReceipt({original,command,id:++session,fixed}));
  }finally{if(latch)cancelAnimationFrame(latch);input.style.display=oldDisplay;delete window.receiveFixture}
  ensure(captured===8*23,'missing native text storage events');
- return JSON.stringify({samples,exercise,captured,exportCheck,burst,photoCount:fixed.length,systemIME:null,physicalDisplay:null});
+ return JSON.stringify({samples,exercise,captured,exportCheck,burst,sparse,photoCount:fixed.length,systemIME:null,physicalDisplay:null});
 };

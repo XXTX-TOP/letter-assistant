@@ -50,7 +50,69 @@ import AppKit
         tracker.close()
         check(!box.canFinish(marked: false))
     }
+    private static func distantEdits() throws {
+        let store = NSTextStorage(string: String(repeating: "核查", count: 19000))
+        let tracker = NativeBodyDelta(store)
+        defer { tracker.close() }
+        let mailbox = NativeBodyMailbox(session: 10, source: tracker)
+        let caret = NSRange(location: 401, length: 0)
+        func read(marked: Bool = false) throws -> NativeBodyDelta.Batch? {
+            try mailbox.sparse(from: store, selection: caret, marked: marked)
+        }
+        store.replaceCharacters(in: NSRange(location: 0, length: 0), with: "案")
+        _ = try mailbox.next(from: store, selection: NSRange(location: 1, length: 0), marked: false)
+        let mirror = NSMutableString(string: store.string)
+        store.replaceCharacters(in: NSRange(location: 30000, length: 1), with: "𠮷")
+        store.replaceCharacters(in: NSRange(location: 400, length: 0), with: "核")
+        let pending = try read()
+        check(pending == nil && mailbox.acknowledge(session: 10, revision: 1))
+        do {
+            _ = try mailbox.next(from: store, selection: caret, marked: false)
+            failure("unbounded contiguous transmission")
+        } catch NativeBodyDelta.Fault.oversized {}
+        let marked = try read(marked: true)
+        check(marked == nil && !mailbox.canFinish(marked: false))
+        do {
+            _ = try mailbox.sparse(from: store, selection: NSRange(location: 30002, length: 0), marked: false)
+            failure("accepted split surrogate")
+        } catch NativeBodyDelta.Fault.invalidRange {}
+        func apply(_ locations: [Int], _ seq: Int) throws {
+            guard let patch = try read() else { failure("missing sparse update") }
+            check(patch.base == seq - 1 && patch.before == mirror.length)
+            check(patch.edits.map { $0.range.location } == locations && patch.selection == caret)
+            for change in patch.edits.reversed() {
+                check(mirror.substring(with: change.range).utf16.elementsEqual(change.removed.utf16))
+                mirror.replaceCharacters(in: change.range, with: change.inserted)
+            }
+            check(mirror.isEqual(to: store.string))
+            check(!mailbox.canFinish(marked: false))
+            check(mailbox.acknowledge(session: 10, revision: seq))
+            check(mailbox.canFinish(marked: false))
+        }
+        try apply([400, 30000], 2)
+
+        // A deletion can join two formerly separate regions. A cancelled
+        // marked edit between the two remaining edits must not cross the bridge.
+        store.replaceCharacters(in: NSRange(location: 600, length: 1), with: "一")
+        store.replaceCharacters(in: NSRange(location: 603, length: 1), with: "二")
+        store.replaceCharacters(in: NSRange(location: 30001, length: 2), with: "𠮸")
+        store.deleteCharacters(in: NSRange(location: 601, length: 2))
+        store.replaceCharacters(in: NSRange(location: 1600, length: 0), with: "he")
+        store.deleteCharacters(in: NSRange(location: 1600, length: 2))
+        try apply([600, 30001], 3)
+
+        // Preserve size limits and pending state even for multiple regions.
+        store.replaceCharacters(in: NSRange(location: 30003, length: 0), with: "字")
+        store.replaceCharacters(in: NSRange(location: 4, length: 0), with: String(repeating: "甲", count: 4096))
+        do { _ = try read(); failure("oversized aggregate") }
+        catch NativeBodyDelta.Fault.oversized {}
+        check(tracker.revision == 3 && !mailbox.canFinish(marked: false))
+        // Undo the paste before retrying. The second change must still be there.
+        store.deleteCharacters(in: NSRange(location: 4, length: 4096))
+        try apply([30003], 4)
+    }
     static func main() throws {
+        do { try distantEdits() } catch { failure("distant edits: \(error)") }
         try delayedRecipient()
         let fixture = "甲乙𠮷丙"
         let storage = NSTextStorage(string: fixture)
@@ -118,7 +180,7 @@ import AppKit
         reject(.oversized) { _ = try read(at) }
         edits.close()
         reject(.outOfSync) { _ = try read(at) }
-        print("PASS headless NSTextStorage, \(version) deltas, cancellation, caret, surrogate, stale, batch, bounds, delayed receipts and detached source")
+        print("PASS headless NSTextStorage, \(version) deltas, cancellation, caret, surrogate, stale, batch, bounds, delayed receipts, distant edits and detached source")
     }
 }
 #endif

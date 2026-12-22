@@ -19,6 +19,101 @@ import Cocoa
     private var size: Int
     private var dirty: NSRange?
     private var broken = false
+    // Track disjoint edits only while the reader is behind. Coordinates
+    // here refer to the latest storage. Subtract earlier growth to map
+    // them back to the immutable base of the next delivery.
+    private struct Region {
+        var start: Int
+        var end: Int
+        var growth: Int
+    }
+    private var regions: [Region] = []
+    private func separate(_ previous: NSRange, _ change: NSRange, _ delta: Int) {
+        let oldEnd = NSMaxRange(change) - delta
+        if regions.isEmpty {
+            if NSMaxRange(previous) >= change.location && previous.location <= oldEnd { return }
+            regions.append(Region(start: previous.location, end: NSMaxRange(previous),
+                                  growth: size - shadow.length))
+        }
+        var merged = Region(start: change.location, end: NSMaxRange(change), growth: delta)
+        var next: [Region] = []
+        var added = false
+        for var old in regions {
+            if old.end < change.location {
+                next.append(old)
+            } else if old.start > oldEnd {
+                if !added { next.append(merged); added = true }
+                old.start += delta
+                old.end += delta
+                next.append(old)
+            } else {
+                // A subsequent edit may partially overlap one or bridge
+                // several already modified regions in current coordinates.
+                merged.start = min(merged.start, old.start)
+                merged.end = max(merged.end, old.end + delta)
+                merged.growth += old.growth
+            }
+        }
+        if !added { next.append(merged) }
+        // Fall back to the bounded contiguous path on fragmentation. An
+        // oversized change remains pending; never silently drop a region.
+        regions = (2...16).contains(next.count) ? next : []
+    }
+
+    struct Batch {
+        struct Part {
+            let range: NSRange, removed: String, inserted: String
+        }
+        let base: Int, before: Int, edits: [Part], selection: NSRange
+        var fields: [String: Any] {
+            let changes: [[String: Any]] = edits.map {
+                ["location": $0.range.location, "removed": $0.removed, "inserted": $0.inserted]
+            }
+            return ["baseRevision": base, "beforeLength": before, "changes": changes,
+                    "start": selection.location, "count": selection.length]
+        }
+    }
+
+    // Explicit alternate encoding for small edits separated by long unchanged
+    // content. The single-edit API and its size limit stay unchanged.
+    fileprivate func sparse(from observed: NSTextStorage?, selection: NSRange,
+                            marked: Bool, base: Int) throws -> Batch? {
+        guard !broken, let storage, observed === storage,
+              revision == base, size == storage.length else { throw Fault.outOfSync }
+        guard !marked else { return nil }
+        guard regions.count >= 2 else { throw Fault.oversized }
+        let text = storage.mutableString, before = shadow.length
+        guard valid(selection, size), boundary(text, selection.location),
+              boundary(text, NSMaxRange(selection)) else { throw Fault.invalidRange }
+        var parts: [Batch.Part] = [], shift = 0, sent = 0, priorEnd = -1
+        for r in regions {
+            let now = NSRange(location: r.start, length: r.end - r.start)
+            let old = NSRange(location: r.start - shift, length: now.length - r.growth)
+            guard valid(now, size), valid(old, before), old.location > priorEnd,
+                  boundary(text, r.start), boundary(text, r.end),
+                  boundary(shadow, old.location), boundary(shadow, NSMaxRange(old)) else {
+                throw Fault.invalidRange
+            }
+            shift += r.growth
+            priorEnd = NSMaxRange(old)
+            sent += max(now.length, old.length)
+            guard sent <= 4096 else { throw Fault.oversized }
+            let a = shadow.substring(with: old), b = text.substring(with: now)
+            // A cancelled preedit must not generate a phantom change.
+            if !a.utf16.elementsEqual(b.utf16) {
+                parts.append(Batch.Part(range: old, removed: a, inserted: b))
+            }
+        }
+        guard before + shift == size else { throw Fault.outOfSync }
+        dirty = nil
+        regions.removeAll(keepingCapacity: true)
+        guard !parts.isEmpty else { return nil }
+        let change = Batch(base: base, before: before, edits: parts, selection: selection)
+        for part in parts.reversed() { shadow.replaceCharacters(in: part.range, with: part.inserted) }
+        revision += 1
+        return change
+    }
+
     var isSettled: Bool { !broken && dirty == nil && storage?.length == shadow.length }
     private(set) var revision = 0
     private(set) var events = 0
@@ -49,6 +144,7 @@ import Cocoa
             broken = true
             return
         }
+        if let prior = dirty { separate(prior, change, delta) }
         events += 1
         size = storage.length
         if let d = dirty {
@@ -94,6 +190,7 @@ import Cocoa
             end -= 1
         }
         if lo == hi && lo == end {
+            regions.removeAll(keepingCapacity: true)
             dirty = nil
             return nil
         }
@@ -106,6 +203,7 @@ import Cocoa
         guard max(old.length, new.length) <= 4096 else { throw Fault.oversized }
         let patch = Change(base: base, before: before, range: old, removed: shadow.substring(with: old),
                            inserted: text.substring(with: new), selection: caret)
+        regions.removeAll(keepingCapacity: true)
         shadow.replaceCharacters(in: old, with: patch.inserted)
         dirty = nil
         revision += 1
@@ -130,6 +228,11 @@ import Cocoa
     func next(from storage: NSTextStorage?, selection: NSRange, marked: Bool) throws -> NativeBodyDelta.Change? {
         guard confirmed == source.revision else { return nil }
         return try source.take(from: storage, selection: selection, marked: marked, base: confirmed)
+    }
+
+    func sparse(from storage: NSTextStorage?, selection: NSRange, marked: Bool) throws -> NativeBodyDelta.Batch? {
+        guard confirmed == source.revision else { return nil }
+        return try source.sparse(from: storage, selection: selection, marked: marked, base: confirmed)
     }
 
     func acknowledge(session id: Int, revision sequence: Int) -> Bool {

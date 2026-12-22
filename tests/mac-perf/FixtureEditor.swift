@@ -301,10 +301,33 @@ import WebKit
             text.insertText("核", replacementRange: current)
             guard let next = takeReady() else { exit(6) }
             expect(next.inserted == String(repeating: "字", count: 24) + "核", "lost pending edits")
+            // Two edits on distant pages while the second receipt is outstanding.
+            // Insert toward the end first, then change the earlier paragraph.
+            text.insertText("𠮷", replacementRange: NSRange(location: 30000, length: 0))
+            text.insertText("核", replacementRange: NSRange(location: 400, length: 0))
+            expect(takeReady() == nil && text.selectedRange().location == 401, "unconfirmed sparse edit")
             deliver(next)
             return
         }
-        expect(seq == 2 && box.canFinish(marked: text.hasMarkedText()), "unsettled close")
+        if seq == 2 {
+            let range = text.selectedRange()
+            do {
+                _ = try box.next(from: text.textStorage, selection: range, marked: false)
+                print("expected a refused contiguous edit")
+                exit(6)
+            } catch NativeBodyDelta.Fault.oversized {
+                // Do not disable the per-message limit to accommodate this case.
+            } catch { print("unexpected storage failure", error); exit(6) }
+            guard let batch = try? box.sparse(from: text.textStorage, selection: range, marked: text.hasMarkedText())
+                else { exit(6) }
+            expect(batch.before == length && batch.base == revision && batch.edits.count == 2, "sparse base")
+            revision += 1
+            length += 3
+            offset = range.location
+            respond("edit", fields: batch.fields)
+            return
+        }
+        expect(seq == 3 && box.canFinish(marked: text.hasMarkedText()), "unsettled close")
         expect(text.textStorage?.length == length && text.selectedRange().location == offset, "closing state")
         text.breakUndoCoalescing()
         history.endUndoGrouping()
