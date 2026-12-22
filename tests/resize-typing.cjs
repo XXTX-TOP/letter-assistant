@@ -63,7 +63,8 @@ async function composeWhileResizing(page){
   const cancelled=await read();
   check(cancelled,start+'复核',true);
   assert.deepEqual(cancelled.events.map(e=>e.type),['compositionstart','compositionend','compositionstart','compositionend']);
-  assert.ok(cancelled.events.every(e=>e.trusted));
+  console.log('Edge composition trace',JSON.stringify(cancelled.events));
+  assert.ok(cancelled.events.every(e=>e.trusted),'untrusted composition event');
   console.log('PASS Edge composition across viewport changes, commit, cancellation, focus, caret and unforced preview');
  }finally{await cdp.detach()}
 }
@@ -130,6 +131,10 @@ async function recoverOnePhoto(page){
 }
 
 module.exports=async page=>{
- await composeWhileResizing(page);
- await recoverOnePhoto(page);
+ const failures=[];
+ for(const exercise of [composeWhileResizing,recoverOnePhoto]){
+  try{await exercise(page)}
+  catch(e){console.error('FAILED '+exercise.name,e);failures.push(e)}
+ }
+ if(failures.length)throw new AggregateError(failures,'interaction regressions');
 };
