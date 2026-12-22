@@ -235,7 +235,9 @@ jobs:
 
   capacity-proof:
     needs: release-check
-    if: github.event_name == 'workflow_dispatch' && inputs.phase == 'selftest' && inputs.runs != ''
+    if: >-
+      always() && !cancelled() && needs.release-check.result == 'success' &&
+      github.event_name == 'workflow_dispatch' && inputs.phase == 'selftest' && inputs.runs != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     permissions:
