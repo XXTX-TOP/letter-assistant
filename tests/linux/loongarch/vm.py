@@ -16,29 +16,42 @@ def run(*args, **kwargs):
     subprocess.run(args, check=True, **kwargs)
 
 
-def kernel_initrd(boot):
-    for pkg in ('busy25', 'kernel', 'efi'):
+def kernel_initrd(boot, arch):
+    for pkg in ('busy25', 'efi'):
         run('dpkg-deb', '-x', boot/(pkg+'.deb'), pkg)
+    old = arch == 'loongarch64'
+    run('dpkg-deb', '-x', 'aosc-kernel.deb' if old else boot/'kernel.deb', 'kernel')
     # Follow arch/loongarch/boot/Makefile in the 6.6 source. The distribution
     # packages a gzipped ELF and QEMU's UEFI expects its flat EFI payload.
-    vmlinuz = next(Path('kernel/boot').glob('vmlinuz-*'))
-    Path('kernel.elf').write_bytes(gzip.decompress(vmlinuz.read_bytes()))
-    tool = shutil.which('loongarch64-linux-gnu-objcopy') or shutil.which('llvm-objcopy')
-    run(tool, '-O', 'binary', '-S', *('--remove-section=' + n for n in
-        ('.comment', '.note', '.options', '.note.gnu.build-id')), 'kernel.elf', 'kernel.efi')
+    vmlinuz = next(Path('kernel/boot').glob('vmlinuz-*-16k' if old else 'vmlinuz-*'))
+    kernel = vmlinuz.read_bytes()
+    if kernel.startswith(b'\x1f\x8b'):
+        kernel = gzip.decompress(kernel)
+    if kernel.startswith(b'\x7fELF'):
+        Path('kernel.elf').write_bytes(kernel)
+        run('loongarch64-linux-gnu-objcopy', '-O', 'binary', '-S', *('--remove-section=' + n for n in
+            ('.comment', '.note', '.options', '.note.gnu.build-id')), 'kernel.elf', 'kernel.efi')
+    else:
+        require(kernel[:2] == b'MZ', 'expected EFI kernel, got ' + repr(kernel[:10]))
+        Path('kernel.efi').write_bytes(kernel)
+    print('Kernel:', vmlinuz.name, flush=True)
     initrd = Path('rd')
     for name in ('sys', 'proc', 'dev', 'target', 'bin'):
         (initrd/name).mkdir(parents=True, exist_ok=True)
     shutil.copy(next(Path('busy25').rglob('busybox')), initrd/'bin/busybox')
     shutil.copy(HERE/'init.sh', initrd/'init')
     (initrd/'init').chmod(0o755)
-    module, = Path('kernel').rglob('virtio_blk.ko*')
-    dst = initrd/'virtio_blk.ko'
-    if module.suffix == '.ko':
-        shutil.copyfile(module, dst)
-    else:
-        with dst.open('wb') as out:
-            run({'.xz':'xz', '.gz':'gzip', '.zst':'zstd'}[module.suffix], '-dc', module, stdout=out)
+    modules = (['virtio_pci_legacy_dev','virtio_pci_modern_dev','virtio_pci','la_ow_syscall']
+               if old else ['virtio_blk'])
+    for mod in modules:
+        found = [f for f in Path('kernel').rglob(mod+'.ko*') if not old or '-16k/' in str(f)]
+        module, = found
+        dst = initrd/(mod+'.ko')
+        if module.suffix == '.ko':
+            shutil.copyfile(module, dst)
+        else:
+            with dst.open('wb') as out:
+                run({'.xz':'xz', '.gz':'gzip', '.zst':'zstd'}[module.suffix], '-dc', module, stdout=out)
     with Path('initrd').open('wb') as cp:
         run('cpio', '-o', '-H', 'newc', '--owner=0:0', cwd=initrd, stdout=cp,
             input=''.join(str(f.relative_to(initrd))+'\n' for f in sorted(initrd.rglob('*'))).encode())
@@ -62,6 +75,8 @@ def data_disk(arch, cache, deb):
     (qa/'abi').write_text(arch+'\n')
     (qa/'commit').write_text(os.environ['GITHUB_SHA']+'\n')
     shutil.copy(HERE/'session.sh', qa/'session.sh')
+    shutil.copy('rd/bin/busybox', qa/'busybox')
+    shutil.copy(HERE/'finish.sh', qa/'finish.sh')
     for name in ('hosted-only.cjs', 'preview-input.cjs', 'linux/installed.cjs'):
         shutil.copy(ROOT/'tests'/name, qa/'tests'/name)
     shutil.copytree('runtime', qa/'engine', dirs_exist_ok=True)
@@ -108,7 +123,7 @@ if __name__ == '__main__':
     require(arch in SUITES, 'unsupported world')
     os.chdir(os.environ['RUNNER_TEMP'])
     cache = Path('loongnix')
-    fw = kernel_initrd(cache/'boot')
+    fw = kernel_initrd(cache/'boot', arch)
     deb, = list(Path('debs').glob('*.deb'))
     data_disk(arch, cache, deb)
     emulate(arch, fw)

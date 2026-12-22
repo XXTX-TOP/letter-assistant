@@ -46,6 +46,15 @@ def fetch(url, expected, file, size=0):
     require(not size or file.stat().st_size == size, 'Wrong size: ' + file.name)
 
 
+def old_kernel():
+    # Disposable test system only. AOSC supplies the legacy signal/syscall ABI
+    # in a matching module for this exact 16 KiB kernel. Never shipped to users.
+    url = ('https://repo.aosc.io/debs/pool/stable/main/l/'
+           'linux-kernel-7.1.13_7.1.13-1_loongarch64.deb')
+    fetch(url, '5206c04ca0aca9e752f3318dfad8915e70dd2e2f26f68c7d0c8fec3fe48ee35e',
+          Path(os.environ['RUNNER_TEMP'])/'aosc-kernel.deb', 375150458)
+
+
 def sources(arch):
     for name, (location, checksum) in BOOT.items():
         yield 'boot/' + name + '.deb', location, checksum, 0
@@ -84,3 +93,5 @@ def obtain(arch, dest):
 
 if __name__ == '__main__':
     obtain(sys.argv[1], Path(os.environ['RUNNER_TEMP']) / 'loongnix')
+    if sys.argv[1] == 'loongarch64':
+        old_kernel()

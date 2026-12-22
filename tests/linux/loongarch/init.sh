@@ -14,20 +14,20 @@ mount -t proc none /proc || die proc
 mount -t sysfs none /sys || die sys
 echo "LA-BOOT $(uname -m) $(uname -r)"
 head -n 15 /proc/cpuinfo
-if [ -e /virtio_blk.ko ]; then insmod /virtio_blk.ko || die virtio; fi
+for mod in virtio_pci_legacy_dev virtio_pci_modern_dev virtio_pci virtio_blk la_ow_syscall; do
+    if [ -e "/$mod.ko" ]; then insmod "/$mod.ko" || die "$mod"; fi
+done
 for n in 1 2 3 4 5; do test -b /dev/vda && break; sleep 1; done
 mount -t ext4 /dev/vda /target || die mount
 cd /target || die target
 chown -hR 0:0 . || die ownership
-for d in dev proc sys; do mount --bind "/$d" "$d" || die bind; done
+for d in dev proc sys; do mount -o move "/$d" "$d" || die bind; done
 mkdir -p dev/shm dev/pts run tmp
 mount -t devpts devpts dev/pts || die devpts
 mount -t tmpfs -o mode=1777,size=512m tmpfs dev/shm || die shm
 mount -t tmpfs tmpfs run || die run
 chmod 1777 tmp
-chroot . /bin/sh -ec 'echo LA-USERLAND; uname -m; ls -ld / /usr /lib; /usr/bin/dpkg --print-architecture' || die target-abi
-chroot . /bin/bash /qa/session.sh || die desktop
+# A chroot cannot create user namespaces. Boot the disk as the VM's real
+# root instead, keeping kernel restrictions and Chromium sandboxing intact.
 cd /
-sync
-echo LA-DONE
-poweroff -f
+exec /bin/busybox switch_root /target /qa/busybox sh /qa/finish.sh

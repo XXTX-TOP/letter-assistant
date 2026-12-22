@@ -1,8 +1,10 @@
 #!/bin/bash
 # Only ever copied to a one-use Loongnix VM. Never run these bootstrap steps on a host.
 set -euo pipefail
-test "$(id -u)" = 0 && test -f /qa/abi && test -d /qa/base
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+test "$(id -u)" = 0
+test -f /qa/abi
+test -d /qa/base
 export DEBIAN_FRONTEND=noninteractive HOME=/root LANG=C LC_ALL=C TERM=dumb
 cd /
 arch=$(cat /qa/abi)
@@ -57,6 +59,7 @@ desktop=(setpriv --reuid tester --regid tester --init-groups -- env -i PATH=/usr
    XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache" XDG_DATA_HOME="$home/data"
    RUNNER_TEMP="$home/private" GITHUB_SHA="$(cat /qa/commit)" GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted)
 cd /qa
+"${desktop[@]}" unshare --user --map-root-user true
 "${desktop[@]}" /usr/bin/letter-assistant-preview --preflight | tee preflight.txt
 for check in "arch=$arch" userns=available x11_bridge=ok linkage=ok; do grep -Fqx "$check" preflight.txt; done
 run_editor() {
