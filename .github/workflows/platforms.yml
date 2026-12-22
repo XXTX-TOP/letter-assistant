@@ -50,7 +50,7 @@ concurrency:
 jobs:
   linux-loong-lab:
     if: github.event_name == 'workflow_dispatch' && inputs.linux_only && inputs.loong_lab && inputs.tag == '' && !inputs.linux_rootfs
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
@@ -59,7 +59,9 @@ jobs:
       - name: Install the distribution system emulator
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-misc cpio
+          pkg=qemu-system-misc
+          if apt-cache show qemu-system-loongarch64 | grep '^Package: qemu-system-loongarch64$'; then pkg=qemu-system-loongarch64; fi
+          sudo apt-get install -y --no-install-recommends "$pkg" cpio
           qemu-system-loongarch64 --version
       - name: Inspect both interpreters, independent ports and the isolated guest
         run: python3 -IB tests/linux/loongarch/probe.py

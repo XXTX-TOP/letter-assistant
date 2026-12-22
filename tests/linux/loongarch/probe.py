@@ -33,6 +33,12 @@ def fetch(k):
   if k.startswith('lib'): print(k,'ld',[(str(p),str(p.readlink()) if p.is_symlink() else 'file') for p in Path(k).rglob('ld*.so*')][:10])
   return k
  with zipfile.ZipFile(file) as z:
+  for item in z.infolist():
+   if item.filename.endswith('.so') or item.filename.endswith('.so.1'):
+    v=Path(k+'.lib')
+    v.write_bytes(z.read(item))
+    s=info('readelf','-WdhV',v)
+    print(k,item.filename,'flags',hex(int.from_bytes(v.read_bytes()[48:52],'little')),'links',re.findall(r'Shared library: \[(.*?)\]',s),'versions',re.findall(r"Name: (GLIBC[0-9A-Z_.]+|CXXABI_[0-9.]+)",s.split('Version needs section')[-1])[:24])
   print(k,'zip',z.namelist()[:21],len(z.namelist()))
   for item in z.infolist():
    if not item.filename.endswith(('/electron','/electron-bin')) and item.filename!='electron':continue
@@ -46,28 +52,34 @@ def fetch(k):
    print(k,'license', [s for s in z.namelist() if 'LICENSE' in s],'version',[z.read(s)[:38] for s in z.namelist() if s=='version'])
    return k
 def boot():
+ import gzip
+ from tempfile import TemporaryDirectory
  root=Path('root')
  for f in ('dev','proc','sys','bin','tmp','ow','nw'):(root/f).mkdir(parents=True,exist_ok=True)
  for ver,loc in [(20,'ow'),(25,'nw')]:
   box=next(Path('busy'+str(ver)).rglob('busybox'))
   shutil.copy(box,root/loc/'busybox')
   shutil.copytree('lib'+str(ver),root/loc,symlinks=True,dirs_exist_ok=True)
- print('busy',info('file','ow/busybox','nw/busybox') if False else info('file','root/ow/busybox','root/nw/busybox'))
+ (root/'nw/lib64').symlink_to('usr/lib64')
+ (root/'nw/lib').symlink_to('usr/lib')
  shutil.copy(root/'nw/busybox',root/'bin/busybox')
  (root/'init').write_text("""#!/bin/busybox sh
 export PATH=/bin
 /bin/busybox --install -s /bin
+/bin/busybox mount -t devtmpfs none /dev
+exec >/dev/console 2>&1
+echo LA_READY
 mount -t proc none /proc
 mount -t sysfs none /sys
-mount -t devtmpfs none /dev
-echo LA_READY
 uname -a
-cat /proc/cpuinfo | head -20
+cat /proc/cpuinfo | head -13
 for i in /ow /nw; do
   echo test "$i"
-  chroot "$i" /busybox sh -c '/busybox uname -a; /busybox ls /; /busybox echo done'
+  chroot "$i" /busybox sh -ec '/busybox uname -a; /busybox ls -l /; /busybox echo done'
   echo RESULT "$?"
 done
+chroot /ow /lib64/ld.so.1 --list /lib/loongarch64-linux-gnu/libc.so.6
+chroot /nw /lib64/ld-linux-loongarch-lp64d.so.1 --version
 echo LA_END
 poweroff -f
 """)
@@ -75,13 +87,19 @@ poweroff -f
  subprocess.run('find . | cpio -o -H newc --owner=0:0 >../initramfs',shell=True,cwd=root,check=True)
  fw=next(p for p in Path('efi').rglob('*.fd') if not p.is_symlink() and 'VARS' not in p.name)
  kern=next(Path('kernel/boot').glob('vm*'))
- args=['qemu-system-loongarch64','-M','virt','-smp','2','-m','2048','-accel','tcg','-nographic','-no-reboot','-nic','none','-monitor','none','-kernel',str(kern),'-initrd','initramfs','-append','console=ttyS0,115200 loglevel=4 panic=1','-bios',str(fw)]
- with open('qemu.txt','w') as out:
-  try:r=subprocess.run(args,stdout=out,stderr=subprocess.STDOUT,timeout=90)
-  except subprocess.TimeoutExpired:print('timeout')
- text=Path('qemu.txt').read_text(errors='replace')
- print('VM',text[-2240:])
- if 'LA_END' not in text:sys.exit('Could not boot both-world diagnostic')
+ Path('kernel.bin').write_bytes(gzip.decompress(kern.read_bytes()))
+ print('kernel.bin',info('file','kernel.bin'),'fw',fw.stat().st_size,flush=True)
+ args=['qemu-system-loongarch64','-M','virt','-smp','2','-m','2048','-accel','tcg','-nographic','-no-reboot','-nic','none','-monitor','none','-kernel','kernel.bin','-initrd','initramfs','-append','console=ttyS0,115200 loglevel=5 panic=1']
+ for mode in ['firmware','direct']:
+  with open('qemu.txt','w') as out:
+   try:subprocess.run(args+(['-bios',str(fw)] if mode=='firmware' else []),stdout=out,stderr=subprocess.STDOUT,timeout=60)
+   except subprocess.TimeoutExpired:print('timeout')
+  text=Path('qemu.txt').read_text(errors='replace')
+  print('VM',mode,text[-2250:])
+  if 'LA_END' in text:
+   if text.count('RESULT 0')!=2:sys.exit('Guest userspace did not run')
+   return
+ sys.exit('No boot')
 if __name__=='__main__':
  if os.environ.get('RUNNER_ENVIRONMENT')!='github-hosted' or os.getuid()==0:sys.exit('hosted non-root only')
  os.chdir(os.environ['RUNNER_TEMP'])
