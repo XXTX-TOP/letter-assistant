@@ -88,20 +88,29 @@ inline void Workspace::checkResize(HWND editor){
         DWORD a=0,b=0;SendMessageW(editor,EM_GETSEL,(WPARAM)&a,(LPARAM)&b);
         expect(IsWindow(editor)&&a==3&&b==7,"lost-selection");
     };
-    size(1120,720);drain();
+    // The virtual display can cap two wide requests to the same width.
+    // Record that cap but use a short guaranteed drag below it for the pixel probe.
+    size(1120,720);drain();const int wideStart=client(win).right;
+    size(1134,720);drain();const int wideEnd=client(win).right;
+    size(740,720);drain();const int narrowStart=client(win).right;
+    std::string trace=" wide="+std::to_string(wideStart)+"->"+std::to_string(wideEnd);
     ResizePaintProbe word(get(WORD_DOC)),fit(get(ZOOM_FIT)),note(get(DISMISS_NOTE));
     const RECT before[]={bounds(word.hwnd),bounds(fit.hwnd),bounds(note.hwnd)};
     SendMessageW(win,WM_ENTERSIZEMOVE,0,0);
     ResizePaintProbe parent(win);
     parent.damage=CreateRectRgn(0,0,0,0);
     if(!parent.damage)throw std::runtime_error("Cannot observe toolbar region");
-    for(int width:{1134,1120,1129,1113,1080,969,922,796,1040,1270}){
+    for(int width:{754,740,711,796,922,969,1080,1113,1129,1120,1134,1040,1270}){
         const auto prior=bounds(get(WORD_DOC));
         const int w=word.paints,f=fit.paints,n=note.paints;
         size(width,720);
         const auto moved=bounds(get(WORD_DOC));
         drain();check();
-        if(width==1134){
+        if(width==754){
+            trace+=" narrow="+std::to_string(narrowStart)+"->"+std::to_string(client(win).right)+
+                " origin="+std::to_string(prior.left)+"->"+std::to_string(moved.left)+
+                " paints="+std::to_string(parent.paints)+" erases="+std::to_string(parent.erases);
+            expect(moved.left-prior.left==px(754)-px(740),"no-real-drag");
             // Replay the real damage region over old blue pixels in memory. Check
             // all three newly exposed gaps, even if the hosted window is off screen.
             expect(parent.paints>0&&parent.erases>0,"missing-parent-paint");
@@ -159,8 +168,12 @@ inline void Workspace::checkResize(HWND editor){
         RECT suggested{0,0,MulDiv(1024,dpi,96),MulDiv(704,dpi,96)};
         SendMessageW(win,WM_DPICHANGED,MAKELONG(dpi,dpi),(LPARAM)&suggested);
         drain();expect(ui.dpi==dpi,"dpi-stale");check();
+        LOGFONTW face{};
+        auto current=(HFONT)SendMessageW(editor,WM_GETFONT,0,0);
+        expect(current==ui.normal&&GetObjectW(current,sizeof(face),&face)&&
+               face.lfHeight==-MulDiv(15,dpi,96),"editor-font-dpi");
     };
-    dpiChange(144);dpiChange(initialDpi);
+    dpiChange(120);dpiChange(144);dpiChange(initialDpi);
     SendMessageW(get(ZOOM_FIT),BM_CLICK,0,0);
     expect(canvas.fit&&!(GetWindowLongPtrW(view,GWL_STYLE)&WS_HSCROLL),"fit-click");size(970,637);drain();check();
     size(1310,850);drain();check();
@@ -170,6 +183,6 @@ inline void Workspace::checkResize(HWND editor){
     resize();arrangeFields(oldForm);drain();
     expect(canvas.book.pages==pages&&model.call("draft")==saved,"changed-paper-or-draft");
     model.call("print");expect(print==model.commands,"changed-print-instructions");
-    if(!errors.empty())throw std::runtime_error("Resize regression:"+errors);
-    storage::put(root/L"resize-proof.txt","Native drag, repainted buttons and corners, hit targets, maximize/restore, 144 DPI message, 120%, fit, selection, A4 and print model passed.");
+    if(!errors.empty())throw std::runtime_error("Resize regression:"+errors+trace);
+    storage::put(root/L"resize-proof.txt","Native drag, three old gaps, buttons and corners, hit targets, maximize/restore, 120/144 DPI, 120%, fit, selection, A4 and print model passed."+trace);
 }
