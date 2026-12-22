@@ -144,13 +144,14 @@ if [[ $TEST_INPUT == published-16 || $TEST_INPUT == candidate ]]; then
   docker exec -u "$(id -u):$(id -g)" "$offline" sh /check-before.sh | tee "$report/before-install.txt"
 fi
 phase install
+# Only the first historical build kept its two receipts in /usr/share/doc.
+data=/usr/share
+if [[ $TEST_INPUT == published ]]; then data=/usr/share/doc; fi
 install_package(){
   inside dpkg --audit >"$work/before.audit"
-  local data=/usr/share
   if [[ $TEST_INPUT == published ]]; then
     # The pinned 1.6.12 companion stored its receipts under doc. Explicitly
     # extract those files in this historical compatibility test only.
-    data=/usr/share/doc
     inside dpkg --path-include="/usr/share/doc/$name/*" -i /test.deb
   else
     inside dpkg -i /test.deb
@@ -164,6 +165,8 @@ install_package(){
   if grep 'not found' "$work/linkage"; then exit 1; fi
   inside cat /etc/os-release | grep -E '^(ID|NAME|VERSION_ID|VERSION_CODENAME)=' >"$report/os-release"
   inside cat "$data/$name/build.json" >"$report/build.json"
+  inside cat "$data/$name/sbom.json" >"$report/sbom.json"
+  test "$(sha256sum "$report/sbom.json" | cut -d' ' -f1)" = "$(jq -er '.sbom' "$report/build.json")"
   jq -e --arg src "$source_commit" --arg arch "$arch" --arg v "$version" \
     '.commit==$src and .arch==$arch and .version==$v and .channel=="linux-preview"' "$report/build.json" >/dev/null
   echo "PASS offline dpkg, launcher metadata, linkage and release identity $version"
@@ -208,6 +211,7 @@ desktop restore
 phase documents
 cp -R "$work/profile/linux-evidence" "$RUNNER_TEMP/"
 evidence="$RUNNER_TEMP/linux-evidence"
+cp "$report/sbom.json" "$evidence/sbom.json"
 python3 -B tests/linux/verify.py "$evidence"
 /usr/bin/python3 -B tests/linux/ofd-check.py
 /usr/bin/python3 -B tests/linux/pdf-check.py
@@ -223,7 +227,8 @@ before=$(stores)
 inside dpkg --remove "$name"
 inside test ! -e "/opt/$name/electron"
 inside test ! -e "/usr/bin/$name"
-inside test ! -e "/usr/share/$name/build.json"
+inside test ! -e "$data/$name/build.json"
+inside test ! -e "$data/$name/sbom.json"
 inside test ! -e "/usr/share/applications/$name.desktop"
 test "$before" = "$(stores)"
 echo 'PASS removal preserved synthetic draft stores'

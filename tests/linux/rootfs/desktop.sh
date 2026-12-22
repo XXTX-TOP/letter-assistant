@@ -14,7 +14,7 @@ name=letter-assistant-preview
 if [[ $1 == write ]]; then
   /usr/bin/letter-assistant-preview --preflight | tee "$RUNNER_TEMP/linux-evidence/preflight.txt"
   grep -qx 'userns=available' "$RUNNER_TEMP/linux-evidence/preflight.txt"
-  if [[ -z $LETTER_LINUX_TAG ]]; then
+  if [[ $LETTER_LINUX_TAG != v1.6.12-linux.1 ]]; then
     grep -qx 'x11_bridge=ok' "$RUNNER_TEMP/linux-evidence/preflight.txt"
     # Older user spaces must run the stock preflight with their own awk.
     test "$(grep '^glibc=' "$RUNNER_TEMP/linux-evidence/preflight.txt")" = "glibc=$(getconf GNU_LIBC_VERSION | cut -d' ' -f2)"
@@ -22,9 +22,6 @@ if [[ $1 == write ]]; then
   grep -qx 'linkage=ok' "$RUNNER_TEMP/linux-evidence/preflight.txt"
   grep -qx "arch=$(dpkg --print-architecture)" "$RUNNER_TEMP/linux-evidence/preflight.txt"
   grep -Fqx "package_version=$(dpkg-query -W -f='${Version}' "$name")" "$RUNNER_TEMP/linux-evidence/preflight.txt"
-  data=/usr/share
-  if [[ -n $LETTER_LINUX_TAG ]]; then data=/usr/share/doc; fi
-  cp "$data/$name/sbom.json" "$RUNNER_TEMP/linux-evidence/sbom.json"
   launch(){
     local mode=$1 rc trace
     shift

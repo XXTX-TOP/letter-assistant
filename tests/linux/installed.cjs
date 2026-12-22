@@ -11,13 +11,15 @@ const previewInput=require('../preview-input.cjs');
 const root='/opt/letter-assistant-preview/resources/app';
 const stage=process.argv.at(-1),out=path.join(process.env.RUNNER_TEMP,'linux-evidence');
 const digest=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-const dataDir=process.env.LETTER_LINUX_TAG?'/usr/share/doc':'/usr/share';
+const tag=process.env.LETTER_LINUX_TAG;
+const sources=tag?require('./rootfs/sources.json'):null;
+const dataDir=tag&&tag===sources.tag?'/usr/share/doc':'/usr/share';
 const meta=JSON.parse(fs.readFileSync(path.join(dataDir,'letter-assistant-preview/build.json'),'utf8'));
 assert.ok(['write','restore'].includes(stage));
 assert.equal(meta.arch,process.arch==='x64'?'amd64':'arm64');
-if(process.env.LETTER_LINUX_TAG){
- const locked=require('./rootfs/sources.json');
- assert.equal(process.env.LETTER_LINUX_TAG,locked.tag);
+if(tag){
+ const locked=tag===sources.tag?sources:sources.published16;
+ assert.equal(tag,locked.tag);
  assert.equal(meta.commit,locked.commit);
  assert.equal(meta.version,locked.version);
 }else assert.equal(meta.commit,process.env.GITHUB_SHA);
