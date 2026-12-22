@@ -85,13 +85,14 @@ async function run(){
     '<w:hyperlink/>','<w:headerReference/>','<w:footerReference/>','<w:object/>','<w:br w:type="page"/>','<w:footnoteReference/>'];
    const body=letterWordTemplates.bodyLayout('工作联系函','普通正文\n一、核对范围\n后面的内容');
    const note=letterWordTemplates.bodyLayout('对外通知','一、时间\n请准时到场。');
+   const dispatch=letterWordTemplates.bodyLayout('印发通知','现印发给你们。\n请结合实际执行。');
    const ind=v=>Array.from(new DOMParser().parseFromString(v.xml,'application/xml').getElementsByTagNameNS(mock.ns,'ind'),n=>n.getAttributeNS(mock.ns,'firstLine'));
    const detect=t=>letterWordTemplates.originalFields(doc(para(t)+para('请查收。')),[t,'请查收。']).kind;
-   return {blank:ok('<w:p/>'+para('  ')),blocked:tags.every(n=>!ok('<w:p>'+n+'</w:p>'))&&!ok(para('已有文字')),body:ind(body),note:ind(note),
+   return {blank:ok('<w:p/>'+para('  ')),blocked:tags.every(n=>!ok('<w:p>'+n+'</w:p>'))&&!ok(para('已有文字')),body:ind(body),note:ind(note),dispatch:ind(dispatch),
     kinds:['关于召开五月工作会的通知','需整改告知书','关于施工的公告','关于施工的温馨提示','项目约谈纪要','员工工作日报','某项目户内整改进度汇报','非标准任意资料'].map(detect),
     actions:Object.keys(letterRibbon).length,handlers:mock.handlers.size};
   });
-  assert.deepEqual(check,{blank:true,blocked:true,body:['560','0','560'],note:['0','560'],
+  assert.deepEqual(check,{blank:true,blocked:true,body:['560','0','560'],note:['0','560'],dispatch:['630','630'],
    kinds:['会议通知','整改告知书','公告','温馨提示','约谈记录表','工作日报','户内整改日报','Word 原稿'],actions:59,handlers:59});
   await page.waitForFunction(()=>document.querySelector('#documentKind').textContent==='会议通知');
   assert.ok(await page.isHidden('#templatesPanel')&&await page.isHidden('#layoutPanel')&&await page.isHidden('#fontPanel'));
@@ -239,7 +240,7 @@ async function run(){
      if(!result.count)withoutControls.push(item.name);
      if(item.name==='印发通知'){
       const required=['完整标题','主送机关','机关代字','年份','发文序号','正文','发文机关','成文日期'];
-      if(required.some(key=>!result.names.includes(key)))throw Error('dispatch controls '+result.names.join(','));
+      if(result.count!==8||result.names.length!==8||required.some(key=>!result.names.includes(key)))throw Error('dispatch controls '+result.names.join(','));
      }
      if(item.name==='户内整改日报')mock.daily=result.names;
      if(item.name==='承接查验及整改进度汇报'){

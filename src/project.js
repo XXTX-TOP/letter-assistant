@@ -324,7 +324,21 @@ const projectDocs=(()=>{
   if(text.length>65||/[，。；！？]$/.test(text))return 0;
   return /^(?:[一二三四五六七八九十百]+[、．]|第.{1,6}[章节部分])/.test(text)?1:/^[（(][一二三四五六七八九十百]+[)）]/.test(text)?2:0;
  }
- function model(d,trace=false,paper=false){return marks.project(d,stationery(d,buildModel(d,paper)),trace)}
+ function model(d,trace=false,paper=false){
+  const m=buildModel(d,paper);
+  const result=marks.project(d,stationery(d,m),trace);
+  if(m.gov){
+   const ids=new Set(result.faceIDs||[]);
+   for(const item of m.items){
+    for(const name of [item.font,item.issue?.font]){
+     const row=name&&marks.faces.fromName(name);
+     if(row)ids.add(row.id);
+    }
+   }
+   result.faceIDs=Array.from(ids);
+  }
+  return result;
+ }
  function buildModel(d,paper=false){
   if(d.kind===dispatch.kind)return dispatch.render(d,view=>contentModel(view,paper));
   return contentModel(d,paper);

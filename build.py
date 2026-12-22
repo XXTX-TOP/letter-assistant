@@ -93,6 +93,8 @@ for licenseName in ('harfbuzzjs','harfbuzz'):
 notices+='\nfflate 0.8.4 · inflateSync\n'+(src/'vendor/fflate-LICENSE.txt').read_text(encoding='utf-8')
 html=html.replace('</body>', '<!--\n'+notices.replace('--','- -')+'\n-->\n</body>')
 (dist/'LetterAssistant.html').write_bytes(html.encode('utf-8'))
+if '--dispatch' in sys.argv and not native:
+    (dist/'DispatchNotice.html').write_bytes(html.replace('<body>', '<body data-start="印发通知">', 1).encode('utf-8'))
 if '--daily' in sys.argv and not native:
     (dist/'DailyReport.html').write_text(html.replace('<body>', '<body data-start="户内整改日报">', 1),encoding='utf-8')
 if '--contract' in sys.argv and not native:

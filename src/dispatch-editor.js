@@ -56,7 +56,7 @@ function makeDispatchEditor({api,visible,input,changedDoc,sync,kind}){
  prefix.onpaste=e=>{
   if(kind()!==rule.kind||!e.clipboardData)return;
   const raw=e.clipboardData.getData('text/plain').trim();
-  if(!/[〔〕【】\[\]（）()\r\n]|号$/.test(raw))return;
+  if(!/[〔〕【】\[\]（）()\r\n]/.test(raw))return;
   e.preventDefault();
   const parsed=rule.parseNumber(raw);
   if(!parsed){notify('未识别到一条完整发文字号，已保留原值。');return}

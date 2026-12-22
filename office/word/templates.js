@@ -23,18 +23,7 @@ globalThis.letterWordTemplates=(()=>{
    if(!d.seq)m.no=m.no.replace(/___$/,'{{流水号}}');
    return m;
   }
-  if(d.dispatch){
-   d.title||='{{完整标题}}';
-   d.to||='{{主送机关}}';d.body||='{{正文}}';d.issuer||='{{发文机关}}';
-   d.number=[d.dispatch.prefix||'{{机关代字}}','〔',d.dispatch.year||'{{年份}}','〕',d.dispatch.serial||'{{发文序号}}','号'].join('');
-   const m=p.model(d);
-   // Word's own bindings will replace the tokens with controls. Do not
-   // nest those controls or store their original placeholders as metadata.
-   m.gov.fields={};m.gov.names={};
-   const sign=m.items.find(i=>i.role==='signature');
-   sign.text=sign.text.split('\n').slice(0,d.date?-1:undefined).join('\n')+'\n{{成文日期}}';
-   return m;
-  }
+  if(d.dispatch)return p.dispatch.fillable(d,p.model);
   if(d.rect){
    const r=d.rect;
    d.issuer||='{{发文单位}}';
@@ -99,7 +88,7 @@ globalThis.letterWordTemplates=(()=>{
  };
  // Put real Word controls around the marked ranges only. Preserve the
  // surrounding run properties, breaks, drawings and table structure.
- const styledKinds=new Set([contact,'通知','对外通知','公告','公示','通告','温馨提示','会议通知','会议纪要']);
+ const styledKinds=new Set([contact,p.dispatch.kind,'通知','对外通知','公告','公示','通告','温馨提示','会议通知','会议纪要']);
  function controls(doc,names,salt,expected,letter,kind,initial){
   const marker=new RegExp('LATPL'+salt+'X([0-9]+)Z','g');
   const ids=new Set([...doc.getElementsByTagNameNS(ns,'id')].map(n=>n.getAttributeNS(ns,'val')));

@@ -40,6 +40,7 @@ const governmentFormat=(()=>{
   if(d.typography&&Object.keys(d.typography).length)throw Error('此稿另选了全文字体。请先在字体面板恢复模板字体，或切换为自定义排版。');
  }
  const heading=s=>book.outline(s)?.level||0;
+ let segmenter;
  function titleLines(title,width){
   // Balance long titles at word boundaries without rewriting the draft.
   // Offsets stay in UTF-16, even when a name contains supplementary characters.
@@ -48,8 +49,10 @@ const governmentFormat=(()=>{
   let start=0;
   const points=Array.from(title),offsets=[0],boundaries=new Set();
   for(const c of points)offsets.push(offsets.at(-1)+c.length);
+  if(points.length<=limit)return [{text:title,offset:0}];
   if(typeof Intl.Segmenter==='function'){
-   for(const part of new Intl.Segmenter('zh',{granularity:'word'}).segment(title))boundaries.add(part.index);
+   segmenter??=new Intl.Segmenter('zh',{granularity:'word'});
+   for(const part of segmenter.segment(title))boundaries.add(part.index);
   }
   while(points.length-start>limit){
    const left=points.length-start,rows=Math.ceil(left/limit),balance=Math.ceil(left/rows);
