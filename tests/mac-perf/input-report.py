@@ -29,6 +29,13 @@ def groups(data):
             cases = [(2, "existing"), (2, "native"), (2, "bounded"),
                      (80, "bounded"), (80, "native"), (80, "existing")]
             require(data["captured"] == 8 * 23, "missing captured edits")
+            if "photoCount" in data:
+                images = data["photoCount"]
+                require(images in (0, 4) and all(s["photos"] == images and
+                        s["parts"] == (2799 if images else 2857) for s in samples), "fixture mismatch")
+                if images:
+                    require(data["exportCheck"] == dict(paragraphs=2799, matchedImages=4, captions=4),
+                            "incomplete DOCX round trip")
             extra = data["exercise"]
             require(extra["revisionCount"] == extra["fullMatches"] == 6 and
                     extra["photos"] == 4 and extra["rejected"] >= 90 and
@@ -103,6 +110,9 @@ def summary(data):
         trial = data["exercise"]
         lines.extend(["", f'从原生文本存储读取 {data["captured"]} 次输入，选区、撤销和重做与全量预览相符 {trial["fullMatches"]}/6，'
                       f'四图重开通过，拒绝异常增量 {trial["rejected"]} 次，最大单条 {trial["maxBytes"]} 字节。'])
+    if phase == "textkit" and "photoCount" in data:
+        lines.append("计时样稿包含四图。DOCX 回读正文 2799 段、按引用逐字节核对附图和图注 4/4。" if data["photoCount"]
+                     else "计时样稿为 2857 段纯文字。四图仅在独立的改稿及恢复检查中使用。")
     return "\n".join(lines)
 
 

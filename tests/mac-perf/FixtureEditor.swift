@@ -29,7 +29,8 @@ import WebKit
     private var generation = 0, revision = 0, offset = 0, length = 0
     private let current = NSRange(location: NSNotFound, length: 0)
     private var now: Double { ProcessInfo.processInfo.systemUptime * 1000 }
-    private var initial: String { (1...2857).map { "第\($0)项现场复检记录。" }.joined(separator: "\n") }
+    private var photoLetter = false
+    private var initial: String { (1...(photoLetter ? 2799 : 2857)).map { "第\($0)项现场复检记录。" }.joined(separator: "\n") }
 
     init(browser: WKWebView) {
         super.init()
@@ -65,9 +66,10 @@ import WebKit
         if let configuration = payload as? [String: Int],
            let at = configuration["at"], let id = configuration["id"] {
             expect(scroll.superview == nil && id > generation, "session")
+            photoLetter = configuration["photos"] == 4
             let original = initial
             length = original.utf16.count
-            expect(at >= 5 && at < length && length == 38890, "fixed letter")
+            expect(at >= 5 && at < length && length == (photoLetter ? 38078 : 38890), "fixed letter")
             generation = id
             revision = 0
             offset = at

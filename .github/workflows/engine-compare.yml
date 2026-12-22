@@ -4,6 +4,10 @@ on:
     branches: ['codex/desktop-reconcile-169',codex/letter-zip-bench]
   workflow_dispatch:
     inputs:
+      textkit_pictures:
+        description: 'TextKit 百页四图及导出回读，另计时'
+        type: boolean
+        default: false
       textkit_host:
         description: 'TextKit 实验机型，Intel 单独记录功能兼容性'
         type: choice
@@ -115,7 +119,10 @@ jobs:
         if: inputs.preview == 'textkit'
         run: |
           set -euo pipefail
-          cat tests/mac-perf/native-delta.js tests/mac-perf/textkit.js tests/mac-perf/appkit.js > "$RUNNER_TEMP/appkit.js"
+          {
+            echo 'const textKitPictures=${{ inputs.textkit_pictures && 'true' || 'false' }};'
+            cat tests/mac-perf/native-delta.js tests/mac-perf/textkit.js tests/mac-perf/appkit.js
+          } > "$RUNNER_TEMP/appkit.js"
           "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$RUNNER_TEMP/appkit.js" "$RUNNER_TEMP/preview/textkit.json"
       - name: Check the native textarea independently of the editor and preview
         if: inputs.preview == 'control'

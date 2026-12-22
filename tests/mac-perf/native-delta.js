@@ -100,3 +100,37 @@ async function exerciseTextKit({original,command,id}){
  return {revisionCount:order.length,rejected:refused,maxBytes,preeditCancelled:true,
   undo:2,redo:2,fullMatches:order.length,markedSelection:true,photos:4,reopened:true};
 }
+
+function textKitAttachments(){
+ const canvas=document.createElement('canvas');
+ canvas.width=360;canvas.height=240;
+ const ctx=canvas.getContext('2d');
+ return Array.from({length:4},(_,i)=>{
+  ctx.fillStyle='rgb(50,90,'+(60+i*30)+')';ctx.fillRect(0,0,360,240);
+  return {kind:'photo',caption:'合成附图'+i,pics:[{url:canvas.toDataURL('image/jpeg'),w:360,h:240}]};
+ });
+}
+
+// Exercise the unchanged export from the real draft, outside timed samples.
+// Resolve the actual relationships in document order, not the ZIP file order.
+async function checkAttachmentExport(draft,fixed){
+ const blob=await docx(model());
+ const archive=await wordArchive.open(new File([blob],'合成四图长函.docx'));
+ const ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+ const rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+ const paragraphs=[...archive.doc.getElementsByTagNameNS(ns,'p')];
+ const values=paragraphs.map(p=>[...p.getElementsByTagNameNS(ns,'t')].map(t=>t.textContent).join(''));
+ const body=draft.body.split('\n'),begin=values.indexOf(body[0]);
+ ensure(begin>=0&&values.slice(begin,begin+body.length).join('\n')===draft.body,'exported body mismatch');
+ const paths=new Set();
+ for(let i=0;i<fixed.length;i++){
+  const row=begin+body.length+2*i,images=paragraphs[row].getElementsByTagNameNS('*','blip');
+  ensure(images.length===1&&values[row+1]===fixed[i].caption,'export image/caption alignment');
+  const path=archive.rels.get(images[0].getAttributeNS(rel,'embed'));
+  ensure(path&&!paths.has(path),'repeated or missing photograph');
+  paths.add(path);
+  const bytes=await archive.resource(path),source=atob(fixed[i].pics[0].url.split(',')[1]);
+  ensure(bytes.length===source.length&&bytes.every((b,j)=>b===source.charCodeAt(j)),'exported photo bytes mismatch');
+ }
+ return {paragraphs:body.length,matchedImages:paths.size,captions:fixed.length};
+}

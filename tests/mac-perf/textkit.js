@@ -4,7 +4,10 @@
 const compareTextKit=async()=>{
  let quick=false,latch=0,exercise;
  let session=0,received=0,awaiting=null,response=null,captured=0;
- const samples=[],parts=2857;
+ const photos=typeof textKitPictures==='boolean'&&textKitPictures;
+ const samples=[],parts=photos?2799:2857;
+ const fixed=photos?textKitAttachments():[];
+ let exportCheck;
  const original=Array.from({length:parts},(_,i)=>'第'+(i+1)+'项现场复检记录。').join('\n');
  const oldDisplay=input.style.display;
  function command(op,want){
@@ -12,7 +15,7 @@ const compareTextKit=async()=>{
   return new Promise((ok,fail)=>{
    const timeout=setTimeout(()=>fail(Error('failed TextKit command '+want)),3000);
    awaiting={want,done:d=>{clearTimeout(timeout);ok(d)}};
-   send.postMessage(op);
+   send.postMessage(photos&&typeof op==='object'?{...op,photos:4}:op);
   });
  }
  window.receiveFixture=delta=>{
@@ -46,9 +49,11 @@ const compareTextKit=async()=>{
   quick=mode==='bounded';
   input.blur();
   input.style.display=kit?'none':oldDisplay;
-  restore({subject:'合成核对',to:'虚构单位',body:original,closing:'特此函告。'});
+  restore({subject:'合成核对',to:'虚构单位',body:original,closing:'特此函告。',
+   blocks:fixed.map(b=>({...b,pics:b.pics.map(pic=>({...pic}))})),attachment:photos?'现场复核记录':''});
   clearTimeout(storeTimer);
-  ensure(paper.childElementCount===100&&original.length===38890&&input.value===original,'fixture');
+  if(photos)await thumbnails;
+  ensure(paper.childElementCount===100&&original.length===(photos?38078:38890)&&input.value===original,'fixture');
   const nodes=paper.children[page].querySelectorAll('[data-offset]');
   const p=nodes[Math.floor(nodes.length/2)],line=p.textContent,offset=Number(p.dataset.offset),at=offset+5;
   ensure(original.startsWith(line,offset)&&line.length>5,'wrong anchor');
@@ -84,7 +89,14 @@ const compareTextKit=async()=>{
   const old=paper.innerHTML,total=$('count').textContent;
   resetMetrics();render();
   ensure(old===paper.innerHTML&&total===$('count').textContent&&paper.childElementCount===100,'reflow drift');
-  samples.push({page:page+1,offset:at,mode,rows,summary:summarize(rows),
+  if(photos){
+   const captions=[...paper.querySelectorAll('.caption')],draft=getDraft();
+   ensure(captions.length===4&&draft.blocks.length===4&&fixed.every((b,i)=>
+    captions[i].textContent===b.caption&&draft.blocks[i].caption===b.caption&&
+    draft.blocks[i].pics[0].url===b.pics[0].url),'photo drift');
+   if(quick&&page===79&&!exportCheck)exportCheck=await checkAttachmentExport(draft,fixed);
+  }
+  samples.push({page:page+1,photos:fixed.length,parts,offset:at,mode,rows,summary:summarize(rows),
    fullMatch:true,simulatedCommit:true,isolatedUndo:kit?true:null});
   input.blur();clearTimeout(storeTimer);previewSync.cancel();
  }
@@ -95,5 +107,5 @@ const compareTextKit=async()=>{
   for(const args of [...order,...order.slice().reverse()])await series(...args);
  }finally{if(latch)cancelAnimationFrame(latch);input.style.display=oldDisplay;delete window.receiveFixture}
  ensure(captured===8*23,'missing native text storage events');
- return JSON.stringify({samples,exercise,captured,systemIME:null,physicalDisplay:null});
+ return JSON.stringify({samples,exercise,captured,exportCheck,photoCount:fixed.length,systemIME:null,physicalDisplay:null});
 };
