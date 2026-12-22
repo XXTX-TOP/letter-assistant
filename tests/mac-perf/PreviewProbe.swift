@@ -13,6 +13,9 @@ import WebKit
     private var inputProbe: Bool {
         hosted && ["appkit.js", "isolate.js", "control.js"].contains(URL(fileURLWithPath: CommandLine.arguments[2]).lastPathComponent)
     }
+    #if PREVIEW_TEXTKIT
+    private var textKitFixture: FixtureEditor?
+    #endif
     private var creating = 0.0, navigating = 0.0
     private var messages = 0
     private var messageBytes = 0
@@ -41,6 +44,9 @@ import WebKit
         config.setURLSchemeHandler(media, forURLScheme: "letterfont")
         config.userContentController.addScriptMessageHandler(media, contentWorld: .page, name: "photoThumbnail")
         config.userContentController.add(self, name: "letterDesktop")
+        #if PREVIEW_TEXTKIT
+        guard hosted && inputProbe else { exit(64) }
+        #endif
         if inputProbe {
             config.userContentController.add(self, name: "fixtureInput")
         }
@@ -64,6 +70,11 @@ import WebKit
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         if message.name == "fixtureInput" {
+            #if PREVIEW_TEXTKIT
+            guard inputProbe && message.frameInfo.isMainFrame else { exit(4) }
+            if textKitFixture == nil { textKitFixture = FixtureEditor(browser: browser) }
+            if textKitFixture?.receive(message.body) == true { return }
+            #endif
             guard inputProbe, message.frameInfo.isMainFrame,
                   let view = window?.firstResponder as? NSView,
                   view === browser || view.isDescendant(of: browser),

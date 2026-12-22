@@ -212,6 +212,7 @@ async function sample(pages,n,control,photos,marked=false){
 // The separate queue experiment reuses observe() without changing the
 // ordinary paired run or the desktop application.
 if(typeof compareQueues==='function')return compareQueues();
+if(typeof compareTextKit==='function')return compareTextKit();
 for(const [pages,n] of [[1,6],[10,250],[100,2770]]){
  await sample(pages,n,true);
  await sample(pages,n,false);
