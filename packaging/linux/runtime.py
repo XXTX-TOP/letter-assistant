@@ -14,14 +14,14 @@ VERSION = '45.8.2'
 PLATFORMS = {
     'amd64': ('x86_64', 'x64', 62, 'fac4e412c83c71d4fe78c098aba46486db84e76e7511bce28dfe914ee2c737a3'),
     'arm64': ('aarch64', 'arm64', 183, '95495383472fad0dd0ad369db46ec53b59ec74b47ce44efc3f67011b8b31eecc'),
-    # The community ports share a ZIP basename and machine ID. Never identify
+    # Both ports share a machine ID and use loong64 in their upstream filenames. Never identify
     # either ABI from uname, process.arch or the name of an upstream release.
-    'loongarch64': ('loongarch64', 'loong64', 258, '6d3e8085883726128b255bff511d3afb4e6adaacce30dfa8af416ad8cd434e96'),
+    'loongarch64': ('loongarch64', 'loong64', 258, 'e0c756ca8a66dde3bece6ad902f152f539365ce7442d6353871d7c54d1c0f47b'),
     'loong64': ('loongarch64', 'loong64', 258, 'cdd64fb1365ba965c36055622f4eecad6e30fb81f5a3b2a81eca4995a8ef8875'),
 }
 LOONG = {
     'loongarch64': dict(flags=0x03, loader='/lib64/ld.so.1', glibc=(2, 28),
-                        version='37.2.2', port='FusionSync/electron-loong64', tag='v37.2.2-loong64'),
+                        version='31.7.7'),
     'loong64': dict(flags=0x43, loader='/lib64/ld-linux-loongarch-lp64d.so.1', glibc=(2, 38),
                     version='43.7.7', port='darkyzhou/electron-loong64', tag='v43.7.7'),
 }
@@ -32,6 +32,9 @@ def version_for(arch):
 
 
 def url_for(arch):
+    if arch == 'loongarch64':
+        version = version_for(arch)
+        return f'https://ftp.loongnix.cn/electron/LoongArch/v{version}/electron-v{version}-linux-loong64.zip'
     port = LOONG.get(arch, {'port':'electron/electron', 'tag':'v'+VERSION})
     return (f"https://github.com/{port['port']}/releases/download/{port['tag']}/"
             f"electron-v{version_for(arch)}-linux-{PLATFORMS[arch][1]}.zip")

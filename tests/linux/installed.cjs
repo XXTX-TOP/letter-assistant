@@ -168,12 +168,23 @@ async function checkPDF(win,name,negative=false){
 }
 app.on('browser-window-created',(_,win)=>{
  const wc=win.webContents,errors=[];
- wc.on('console-message',(_,details)=>{if(details.level==='error')errors.push(details.message.slice(0,180))});
+ // Electron 31 reports numeric severity. Newer hosts use structured events.
+ wc.on('console-message',(event,details,message)=>{
+  const error=event.level==='error'?event.message:details?.level==='error'?details.message:details===3?message:null;
+  if(error!==null)errors.push(String(error).slice(0,180));
+ });
  wc.on('render-process-gone',(_,why)=>bailout(why));
  wc.on('did-fail-load',(_,code,detail)=>bailout([code,detail]));
  wc.once('did-finish-load',async()=>{
   try{
    assert.equal(wc.getURL(),'letterapp://editor/index.html');
+   if(loong){
+    // Verify the running port also applied process isolation in the guest.
+    const status=fs.readFileSync('/proc/'+wc.getOSProcessId()+'/status','utf8');
+    assert.match(status,/^Seccomp:\s*2$/m,'missing renderer seccomp filter');
+    assert.match(status,/^NoNewPrivs:\s*1$/m,'renderer permits new privileges');
+    console.log('PASS sandboxed renderer',cpu,stage);
+   }
    const last=wc.getLastWebPreferences();
    assert.ok(last.sandbox&&!last.nodeIntegration&&last.contextIsolation&&last.webSecurity);
    const file=path.join(out,stage+'.docx');

@@ -17,14 +17,13 @@ def run(*args, **kwargs):
     subprocess.run(args, check=True, **kwargs)
 
 
-def kernel_initrd(boot, arch):
+def new_kernel(boot):
     for pkg in ('busy25', 'efi'):
         run('dpkg-deb', '-x', boot/(pkg+'.deb'), pkg)
-    old = arch == 'loongarch64'
-    run('dpkg-deb', '-x', 'aosc-kernel.deb' if old else boot/'kernel.deb', 'kernel')
+    run('dpkg-deb', '-x', boot/'kernel.deb', 'kernel')
     # Follow arch/loongarch/boot/Makefile in the 6.6 source. The distribution
     # packages a gzipped ELF and QEMU's UEFI expects its flat EFI payload.
-    vmlinuz = next(Path('kernel/boot').glob('vmlinuz-*-16k' if old else 'vmlinuz-*'))
+    vmlinuz = next(Path('kernel/boot').glob('vmlinuz-*'))
     kernel = vmlinuz.read_bytes()
     if kernel.startswith(b'\x1f\x8b'):
         kernel = gzip.decompress(kernel)
@@ -36,16 +35,26 @@ def kernel_initrd(boot, arch):
         require(kernel[:2] == b'MZ', 'expected EFI kernel, got ' + repr(kernel[:10]))
         Path('kernel.efi').write_bytes(kernel)
     print('Kernel:', vmlinuz.name, flush=True)
+    return next(Path('efi').rglob('QEMU_EFI.fd'))
+
+
+def kernel_initrd(boot, arch):
+    old = arch == 'loongarch64'
+    if old:
+        from legacy import setup_legacy, legacy_boot
+        fw = setup_legacy()
+    else:
+        fw = new_kernel(boot)
     initrd = Path('rd')
     for name in ('sys', 'proc', 'dev', 'target', 'bin'):
         (initrd/name).mkdir(parents=True, exist_ok=True)
-    shutil.copy(next(Path('busy25').rglob('busybox')), initrd/'bin/busybox')
+    shutil.copy(next(Path('busy20' if old else 'busy25').rglob('busybox')), initrd/'bin/busybox')
     shutil.copy(HERE/'init.sh', initrd/'init')
     (initrd/'init').chmod(0o755)
-    modules = (['virtio_pci_legacy_dev','virtio_pci_modern_dev','virtio_pci','la_ow_syscall']
+    modules = (['virtio_ring','virtio','virtio_pci','virtio_blk']
                if old else ['virtio_blk'])
     for mod in modules:
-        found = [f for f in Path('kernel').rglob(mod+'.ko*') if not old or '-16k/' in str(f)]
+        found = [f for f in Path('kernel').rglob(mod+'.ko*') if f.name.split('.')[0] == mod]
         module, = found
         dst = initrd/(mod+'.ko')
         if module.suffix == '.ko':
@@ -56,7 +65,10 @@ def kernel_initrd(boot, arch):
     with Path('initrd').open('wb') as cp:
         run('cpio', '-o', '-H', 'newc', '--owner=0:0', cwd=initrd, stdout=cp,
             input=''.join(str(f.relative_to(initrd))+'\n' for f in sorted(initrd.rglob('*'))).encode())
-    return next(Path('efi').rglob('QEMU_EFI.fd'))
+    if old:
+        return legacy_boot(fw)
+    return ['-bios', fw, '-kernel', 'kernel.efi', '-initrd', 'initrd',
+            '-append', 'console=ttyS0,115200 loglevel=4 panic=1']
 
 
 def data_disk(arch, cache, deb):
@@ -85,16 +97,15 @@ def data_disk(arch, cache, deb):
     os.link(deb, qa/'preview.deb')
     (qa/'SHA256SUMS').write_text(sha(deb)+'  /qa/preview.deb\n')
     run('truncate', '-s', '5G', 'vm.img')
-    run('mke2fs', '-Fq', '-t', 'ext4', '-b', '4096', '-d', system, 'vm.img')
+    features = ['-O', '^orphan_file,^metadata_csum_seed'] if arch == 'loongarch64' else []
+    run('mke2fs', '-Fq', '-t', 'ext4', '-b', '4096', *features, '-d', system, 'vm.img')
 
 
 def emulate(arch, fw, deb):
     env = {k: os.environ[k] for k in ('PATH', 'HOME', 'LANG') if k in os.environ}
     args = ['qemu-system-loongarch64', '-M', 'virt', '-accel', 'tcg', '-m', '4096', '-smp', '3',
             '-nographic', '-no-reboot', '-monitor', 'none', '-nic', 'none',
-            '-bios', fw, '-kernel', 'kernel.efi', '-initrd', 'initrd',
-            '-append', 'console=ttyS0,115200 loglevel=4 panic=1',
-            '-drive', 'file=vm.img,format=raw,if=virtio,cache=unsafe']
+            *fw, '-drive', 'file=vm.img,format=raw,if=virtio,cache=unsafe']
     print('Starting isolated system', arch, flush=True)
     with open('serial.log', 'wb') as out:
         try:
@@ -102,9 +113,12 @@ def emulate(arch, fw, deb):
                                     env=env, timeout=1500)
         finally:
             log = Path('serial.log').read_text(errors='replace')
+            print('Booted', [l for l in log.splitlines() if l.startswith('LA-BOOT ')], flush=True)
             for line in log.splitlines()[-105:]:
                 if 'PROGRESS CODE' not in line:
                     print('guest:', line[:450])
+    if arch == 'loongarch64':
+        require('LA-BOOT loongarch64 4.19.0-19-loongson-3' in log.splitlines(), 'wrong old-world kernel')
     require(result.returncode == 0 and 'LA-FAIL' not in log, 'VM execution failed')
     for marker in ['LA-BASE-READY', 'LA-INSTALLED', 'LA-REINSTALLED', 'LA-LAUNCH', 'LA-REMOVE', 'LA-DONE']:
         require(log.splitlines().count(marker) == 1, 'Missing or duplicate receipt ' + marker)

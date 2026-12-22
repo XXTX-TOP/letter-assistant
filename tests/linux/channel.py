@@ -56,7 +56,7 @@ class Channel(unittest.TestCase):
                     'releases/latest': dict(tag_name=c.STABLE, id=25, prerelease=False, draft=False),
                     'actions/runs/123': self.run,
                     'actions/runs/123/attempts/1/jobs?per_page=100': dict(total_count=len(self.jobs), jobs=self.jobs),
-                    'actions/runs/123/artifacts?per_page=100': dict(total_count=3, artifacts=self.files)}
+                    'actions/runs/123/artifacts?per_page=100': dict(total_count=len(self.files), artifacts=self.files)}
         fake = patch.object(c, 'get', side_effect=self.api.__getitem__)
         fake.start()
         self.addCleanup(fake.stop)
@@ -78,6 +78,9 @@ class Channel(unittest.TestCase):
 
     def test_same_successful_attempt(self):
         self.assertEqual(set(c.provenance(src, run)), {'amd64', 'arm64', 'parity', 'loongarch64', 'loong64'})
+        inventory = self.api['actions/runs/123/artifacts?per_page=100']
+        with patch.dict(inventory, total_count=3), self.assertRaisesRegex(ValueError, 'incomplete GitHub inventory'):
+            c.provenance(src, run)
         for job in self.jobs[3:]:
             with self.subTest(name=job['name']), patch.dict(job, conclusion='skipped'), self.assertRaises(ValueError):
                 c.provenance(src, run)

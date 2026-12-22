@@ -10,12 +10,12 @@
 
 | 系统包架构 | 运行条件 | 随包运行环境 |
 | --- | --- | --- |
-| `loongarch64` 旧世界 | glibc ≥ 2.28，`/lib64/ld.so.1` | [FusionSync 37.2.2](https://github.com/FusionSync/electron-loong64/releases/tag/v37.2.2-loong64) |
+| `loongarch64` 旧世界 | glibc ≥ 2.28，`/lib64/ld.so.1` | [Loongnix 31.7.7](https://ftp.loongnix.cn/electron/LoongArch/v31.7.7/) |
 | `loong64` 新世界 | glibc ≥ 2.38，`/lib64/ld-linux-loongarch-lp64d.so.1`，LSX | [darkyzhou 43.7.7](https://github.com/darkyzhou/electron-loong64/releases/tag/v43.7.7) |
 
-两款均为第三方移植。**旧世界运行时已超出 [Electron 上游支持周期](https://releases.electronjs.org/schedule)，只供隔离环境验证。** 不处理生产数据、敏感文件及来源不明的内容。新世界可用 `grep -iw lsx /proc/cpuinfo` 辅助核对，缺少支持的机器不运行该包。仅适用 Debian 系桌面，龙芯 MIPS 和 RPM 包不在本次范围。不能保证任何旧系统都能运行。
+旧世界采用龙芯社区发行的运行时，新世界采用社区移植的运行时。**旧世界运行时已超出 [Electron 上游支持周期](https://releases.electronjs.org/schedule)，只供隔离环境验证。** 不处理生产数据、敏感文件及来源不明的内容。新世界可用 `grep -iw lsx /proc/cpuinfo` 辅助核对，缺少支持的机器不运行该包。仅适用 Debian 系桌面，龙芯 MIPS 和 RPM 包不在本次范围。不能保证任何旧系统都能运行。
 
-龙芯托管验证使用 QEMU 系统仿真。旧世界用 AOSC 的旧系统调用兼容内核运行 Loongnix 20 用户空间，新世界用 Loongnix 25 内核和用户空间，分别运行对应的包管理器和桌面程序。测试内核、兼容模块不进入安装包。模拟器不配网卡，使用虚拟显示。只对所列模拟条件作结论。统信 UOS、银河麒麟、真实 CPU、真实输入法与 WPS 仍需实机验证。
+龙芯托管验证使用 QEMU 系统仿真。旧世界使用 Loongnix 20 的 4.19 内核、引导程序和用户空间，新世界使用 Loongnix 25 的 6.6 内核和用户空间，分别运行对应的包管理器和桌面程序。测试用固件、内核和引导程序不进入安装包。模拟器不配网卡，使用虚拟显示。只对所列模拟条件作结论。统信 UOS、银河麒麟、真实 CPU、真实输入法与 WPS 仍需实机验证。
 
 ## 准备介质
 

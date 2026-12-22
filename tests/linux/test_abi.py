@@ -37,6 +37,13 @@ Version needs section '.gnu.version_r' contains 2 entries:
                 with self.assertRaises(ValueError):
                     inspect(self.record('GLIBC_'+above, arch=arch), arch, set())
 
+    def test_old_world_pixbuf_provider(self):
+        records = {"electron": inspect(self.record(dep="libgdk_pixbuf-2.0.so.0", arch="loongarch64"),
+                                       "loongarch64", set())}
+        with self.assertRaises(ValueError):
+            check_providers(records, "libgtk-3-0")
+        self.assertEqual(check_providers(records, "libgtk-3-0, libgdk-pixbuf2.0-0"), ["libgdk-pixbuf2.0-0"])
+
     def test_direct_provider_required(self):
         records = {"electron": inspect(self.record(dep="libudev.so.1"), "amd64", set())}
         for depends in ["libgtk-3-0", "libudev11", "libudev1 | unknown"]:

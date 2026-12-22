@@ -17,6 +17,7 @@ INTERPRETERS.update({k: v["loader"] for k, v in LOONG.items()})
 # Direct system providers only. A new SONAME requires a matching Debian provider
 # and testing on both old rootfs targets, even for an optional helper.
 PROVIDERS = {
+    "libgdk-pixbuf2.0-0": "libgdk_pixbuf-2.0.so.0",
     "libpulse0": "libpulse.so.0", "libffi8": "libffi.so.8",
     "libc6": "libc.so.6 libdl.so.2 libpthread.so.0 librt.so.1 libm.so.6 libresolv.so.2",
     "libgcc-s1 | libgcc1": "libgcc_s.so.1",

@@ -59,7 +59,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/loongnix
-          key: loong-v1-${{ matrix.arch }}-${{ hashFiles('tests/linux/loongarch/*.lock') }}
+          key: loong-v2-${{ matrix.arch }}-${{ hashFiles('tests/linux/loongarch/*.lock') }}
       - name: Pin the Loongnix system and cross-package the matching ABI
         run: |
           set -eu
@@ -71,7 +71,7 @@ jobs:
         run: |
           set -eu
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-misc cpio binutils-loongarch64-linux-gnu
+          sudo apt-get install -y --no-install-recommends qemu-system-misc cpio mtools dosfstools binutils-loongarch64-linux-gnu
           python3 -IB tests/linux/loongarch/vm.py "${{ matrix.arch }}"
       - uses: actions/upload-artifact@v4
         with:
