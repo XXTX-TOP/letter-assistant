@@ -25,6 +25,15 @@ def groups(data):
     samples = data["samples"]
     if "mode" in samples[0]:
         cases = [(2, "existing"), (2, "native"), (80, "native"), (80, "existing")]
+        if "exercise" in data or len(samples) > 8:
+            cases = [(2, "existing"), (2, "native"), (2, "bounded"),
+                     (80, "bounded"), (80, "native"), (80, "existing")]
+            extra = data["exercise"]
+            require(extra["revisionCount"] == extra["fullMatches"] == 6 and
+                    extra["photos"] == 4 and extra["rejected"] >= 90 and
+                    extra["undo"] == extra["redo"] == 2 and 0 < extra["maxBytes"] < 512 and
+                    all(extra[k] is True for k in ("preeditCancelled", "markedSelection", "reopened")),
+                    "partial native edit contract")
         return "textkit", samples, cases, ("page", "mode"), ("dispatchToInput", "dispatchToFrame")
     cases = [(v,) for v in ("early", "late", "contained", "noLimit", "noAssist", "noWrap",
                             "tenthBreaks", "softBreaks", "shortTail")]
@@ -38,7 +47,7 @@ def validate(phase, item, keys):
         require(item["fullMatch"] is True, "full layout")
     if phase == "textkit":
         require(item["simulatedCommit"] is True, "commit")
-        if item["mode"] == "native":
+        if item["mode"] in ("native", "bounded"):
             require(item["isolatedUndo"] is True, "undo")
     stats_by_key = item["summary"]
     require(all(stats_by_key.get(key) for key in keys), "missing interval")
@@ -89,6 +98,10 @@ def summary(data):
             pool = left["rows"] + right["rows"]
             values = " / ".join(f"{percentile(pool, key, p):.3g}" for p in (50, 95, 99))
             lines.append(f"| {label} | {key} | {a:.3g} | {b:.3g} | {values} |")
+    if phase == "textkit" and "exercise" in data:
+        trial = data["exercise"]
+        lines.extend(["", f'选区、撤销和重做与全量预览相符 {trial["fullMatches"]}/6，'
+                      f'四图重开通过，拒绝异常增量 {trial["rejected"]} 次，最大单条 {trial["maxBytes"]} 字节。'])
     return "\n".join(lines)
 
 

@@ -51,7 +51,8 @@ jobs:
 
   preview:
     if: github.event_name == 'workflow_dispatch' && inputs.preview != 'engine'
-    runs-on: macos-26
+    # The opt-in TextKit pair runs both paths on the same ARM64 image.
+    runs-on: ${{ inputs.preview == 'textkit' && 'macos-15' || 'macos-26' }}
     timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
@@ -104,7 +105,7 @@ jobs:
         if: inputs.preview == 'textkit'
         run: |
           set -euo pipefail
-          cat tests/mac-perf/textkit.js tests/mac-perf/appkit.js > "$RUNNER_TEMP/appkit.js"
+          cat tests/mac-perf/native-delta.js tests/mac-perf/textkit.js tests/mac-perf/appkit.js > "$RUNNER_TEMP/appkit.js"
           "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$RUNNER_TEMP/appkit.js" "$RUNNER_TEMP/preview/textkit.json"
       - name: Check the native textarea independently of the editor and preview
         if: inputs.preview == 'control'

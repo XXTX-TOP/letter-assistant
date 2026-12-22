@@ -2,6 +2,7 @@
 // existing observe() timer, layout code, draft representation and test page.
 // The text view never receives a document through the script bridge.
 const compareTextKit=async()=>{
+ let quick=false,latch=0,exercise;
  let session=0,received=0,awaiting=null,response=null;
  const samples=[],parts=2857;
  const original=Array.from({length:parts},(_,i)=>'第'+(i+1)+'项现场复检记录。').join('\n');
@@ -10,15 +11,16 @@ const compareTextKit=async()=>{
   ensure(!awaiting,'duplicate control request');
   return new Promise((ok,fail)=>{
    const timeout=setTimeout(()=>fail(Error('failed TextKit command '+want)),3000);
-   awaiting={want,done:()=>{clearTimeout(timeout);ok()}};
+   awaiting={want,done:d=>{clearTimeout(timeout);ok(d)}};
    send.postMessage(op);
   });
  }
  window.receiveFixture=delta=>{
   ensure(delta.id===session,'stale fixture session');
   if(awaiting){
+   if(awaiting.want==='edit'&&delta.key==='edit'&&delta.revision===received+1)received++;
    ensure(awaiting.want===delta.key&&delta.revision===received,'unexpected TextKit state');
-   const item=awaiting;awaiting=null;item.done();
+   const item=awaiting;awaiting=null;item.done(delta);
    return;
   }
   const ch=delta.key==='commit'?'家':delta.key==='plain'?'甲':'';
@@ -30,8 +32,18 @@ const compareTextKit=async()=>{
   input.setRangeText(ch,at,at,'end');
   response={insert:delta.insert,layout:delta.layout,apply:now()-start};
   input.dispatchEvent(new Event('input',{bubbles:true}));
+  // At most one early flush per frame, from the selected hosted experiment.
+  // Later events use the usual pending frame and timeout. The native sender
+  // never supplies executable code, editor IDs or arbitrary selection values.
+  if(quick&&!latch){
+   const id=session,seq=received;
+   latch=requestAnimationFrame(()=>{latch=0});
+   queueMicrotask(()=>{if(session===id&&received===seq)previewSync.flush()});
+  }
  };
- async function series(page,kit){
+ async function series(page,mode){
+  const kit=mode!=='existing';
+  quick=mode==='bounded';
   input.blur();
   input.style.display=kit?'none':oldDisplay;
   restore({subject:'合成核对',to:'虚构单位',body:original,closing:'特此函告。'});
@@ -72,13 +84,15 @@ const compareTextKit=async()=>{
   const old=paper.innerHTML,total=$('count').textContent;
   resetMetrics();render();
   ensure(old===paper.innerHTML&&total===$('count').textContent&&paper.childElementCount===100,'reflow drift');
-  samples.push({page:page+1,offset:at,mode:kit?'native':'existing',rows,summary:summarize(rows),
+  samples.push({page:page+1,offset:at,mode,rows,summary:summarize(rows),
    fullMatch:true,simulatedCommit:true,isolatedUndo:kit?true:null});
   input.blur();clearTimeout(storeTimer);previewSync.cancel();
  }
  try{
-  const order=[[1,false],[1,true],[79,true],[79,false]];
+  const order=[[1,'existing'],[1,'native'],[1,'bounded'],[79,'bounded'],[79,'native'],[79,'existing']];
   for(const args of [...order,...order.slice().reverse()])await series(...args);
- }finally{input.style.display=oldDisplay;delete window.receiveFixture}
- return JSON.stringify({samples,systemIME:null,physicalDisplay:null});
+  quick=false;received=0;
+  exercise=await exerciseTextKit({original,command,id:++session});
+ }finally{if(latch)cancelAnimationFrame(latch);input.style.display=oldDisplay;delete window.receiveFixture}
+ return JSON.stringify({samples,exercise,systemIME:null,physicalDisplay:null});
 };

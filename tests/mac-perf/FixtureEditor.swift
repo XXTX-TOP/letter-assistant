@@ -12,6 +12,7 @@ import WebKit
     private weak var browser: WKWebView?
     private let scroll = NSScrollView(frame: NSRect(x: 12, y: 42, width: 427, height: 164))
     private let text = NSTextView(usingTextLayoutManager: true)
+    private var editing = false
     private var generation = 0, revision = 0, offset = 0, length = 0
     private let current = NSRange(location: NSNotFound, length: 0)
     private var now: Double { ProcessInfo.processInfo.systemUptime * 1000 }
@@ -69,12 +70,14 @@ import WebKit
             scroll.displayIfNeeded()
             expect(text.textLayoutManager != nil && text.string == original, "configuration drift")
             expect(history.groupingLevel == 0, "unclosed history")
-            history.beginUndoGrouping()
+            editing = configuration["selection"] == 1
+            if !editing { history.beginUndoGrouping() }
             respond("ready")
             return true
         }
         guard let key = payload as? String, key.hasPrefix("kit") else { return false }
         expect(scroll.superview === browser && window.firstResponder === text && text.textLayoutManager != nil, "responder")
+        if editing { exercise(key, browser, window); return true }
         if key == "kitClose" {
             expect(revision == 23, "missing input")
             let result = (initial as NSString).replacingCharacters(
@@ -134,9 +137,97 @@ import WebKit
         return true
     }
 
-    private func respond(_ key: String, insert: Double = 0, layout: Double = 0) {
-        let delta: [String: Any] = ["key": key, "id": generation, "revision": revision,
+    // Non-timed, bounded controls for the same TextKit 2 responder. Only the
+    // changed UTF-16 range crosses the bridge. Entire strings below are test
+    // oracles on the Mac side; they never go to the web content process.
+    private func exercise(_ key: String, _ browser: WKWebView, _ window: NSWindow) {
+        let at = offset
+        let replacement = "𠮷检\n复测"
+        let first = NSRange(location: at, length: 2)
+        let original = initial as NSString
+        let old = original.substring(with: first)
+        expect(old == "现场", "selection fixture")
+        let changed = original.replacingCharacters(in: first, with: replacement)
+        let trimmed = (changed as NSString).replacingCharacters(in: first, with: "")
+        let marked = NSRange(location: at, length: 0)
+        func edit(_ block: () -> Void) {
+            text.breakUndoCoalescing()
+            history.beginUndoGrouping()
+            block()
+            text.breakUndoCoalescing()
+            history.endUndoGrouping()
+            expect(history.groupingLevel == 0, "edit group")
+        }
+        func result(_ before: String, _ after: String, _ remove: String, _ insert: String) {
+            let range = NSRange(location: at, length: remove.utf16.count)
+            let caret = text.selectedRange()
+            expect(!text.hasMarkedText() && text.textLayoutManager != nil, "unsettled edit")
+            expect(text.string == after && (before as NSString).substring(with: range) == remove &&
+                   (before as NSString).replacingCharacters(in: range, with: insert) == after, "unexpected TextKit range")
+            expect(before.utf16.count == length && NSMaxRange(caret) <= after.utf16.count, "selection bounds")
+            let n = length
+            length = after.utf16.count
+            revision += 1
+            respond("edit", fields: [
+                "op": key, "baseRevision": revision - 1, "beforeLength": n,
+                "location": at, "removed": remove, "inserted": insert,
+                "start": caret.location, "count": caret.length
+            ])
+        }
+        switch key {
+        case "kitCancel":
+            expect(revision == 0 && !text.hasMarkedText(), "cancel starting state")
+            text.setSelectedRange(marked)
+            edit {
+                for token in ["h", "he", "hedui"] {
+                    text.setMarkedText(token, selectedRange: NSRange(location: token.utf16.count, length: 0), replacementRange: current)
+                    expect(text.hasMarkedText() && text.markedRange().location == at, "candidate update")
+                }
+                text.insertText("", replacementRange: current)
+            }
+            expect(!text.hasMarkedText() && text.string == initial && text.selectedRange() == marked, "cancel changed content")
+            respond("cancelled")
+        case "kitReplace":
+            expect(revision == 0 && text.string == initial, "replace base")
+            text.setSelectedRange(first)
+            edit { text.insertText(replacement, replacementRange: current) }
+            result(initial, changed, old, replacement)
+        case "kitDelete":
+            expect(revision == 1 && text.string == changed, "delete base")
+            text.setSelectedRange(first)
+            edit { text.deleteBackward(nil) }
+            result(changed, trimmed, "𠮷", "")
+        case "kitUndoDeletion":
+            expect(revision == 2 && history.canUndo && text.string == trimmed, "undo deletion")
+            history.undo()
+            result(trimmed, changed, "", "𠮷")
+        case "kitUndoReplacement":
+            expect(revision == 3 && history.canUndo && text.string == changed, "undo replacement")
+            history.undo()
+            result(changed, initial, replacement, old)
+        case "kitRedoReplacement":
+            expect(revision == 4 && history.canRedo && text.string == initial, "redo replacement")
+            history.redo()
+            result(initial, changed, old, replacement)
+        case "kitRedoDeletion":
+            expect(revision == 5 && history.canRedo && text.string == changed, "redo deletion")
+            history.redo()
+            result(changed, trimmed, "𠮷", "")
+        case "kitDone":
+            expect(revision == 6 && !history.canRedo && text.string == trimmed, "end of native history")
+            history.removeAllActions()
+            window.makeFirstResponder(browser)
+            scroll.removeFromSuperview()
+            respond("closed")
+        default:
+            expect(false, "unknown editing operation")
+        }
+    }
+
+    private func respond(_ key: String, insert: Double = 0, layout: Double = 0, fields: [String: Any] = [:]) {
+        var delta: [String: Any] = ["key": key, "id": generation, "revision": revision,
                                     "offset": offset, "length": length, "insert": insert, "layout": layout]
+        delta.merge(fields) { prior, _ in prior }
         browser?.callAsyncJavaScript("window.receiveFixture(event)", arguments: ["event": delta],
                                      in: nil, in: .page) { result in
             if case .failure = result { print("Failed to deliver synthetic delta"); exit(6) }
