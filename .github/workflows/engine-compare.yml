@@ -51,8 +51,8 @@ jobs:
 
   preview:
     if: github.event_name == 'workflow_dispatch' && inputs.preview != 'engine'
-    # Paired measurements only. Keep the current release installer queue separate.
-    runs-on: ${{ inputs.preview == 'compare16' && 'macos-15' || 'macos-26' }}
+    # Use the same hosted OS family as the 1.6.15 vs 1.6.16 comparison.
+    runs-on: macos-26
     timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
