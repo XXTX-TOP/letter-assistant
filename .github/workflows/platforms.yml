@@ -70,7 +70,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: [loongarch64, loong64]
+        arch: [loongarch64]
     runs-on: ubuntu-26.04
     timeout-minutes: 36
     steps:
