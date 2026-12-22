@@ -8,7 +8,7 @@ on:
         description: '对照对象。默认保留离线打包内核测试。'
         type: choice
         default: engine
-        options: [engine, profile, compare, compare15, appkit, isolate, startup, startup15, queue]
+        options: [engine, profile, compare, compare15, appkit, isolate, startup, startup15, queue, resize]
 permissions:
   contents: read
 jobs:
@@ -74,6 +74,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/preview"
           sysctl -n machdep.cpu.brand_string | tee "$RUNNER_TEMP/preview/processor.txt"
           sw_vers -productVersion | tee "$RUNNER_TEMP/preview/system.txt"
+      - name: Verify resizing, A4 capture, Word reimport and draft restoration
+        if: inputs.preview == 'resize'
+        run: |
+          "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$PWD/tests/mac-perf/resize.js" "$RUNNER_TEMP/preview/resize.json"
       - name: Attribute editor startup stages in disposable copies
         if: inputs.preview == 'startup' || inputs.preview == 'startup15'
         env:
