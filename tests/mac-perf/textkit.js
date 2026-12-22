@@ -89,10 +89,10 @@ const compareTextKit=async()=>{
   input.blur();clearTimeout(storeTimer);previewSync.cancel();
  }
  try{
+  exercise=await exerciseTextKit({original,command,id:++session});
+  received=0;
   const order=[[1,'existing'],[1,'native'],[1,'bounded'],[79,'bounded'],[79,'native'],[79,'existing']];
   for(const args of [...order,...order.slice().reverse()])await series(...args);
-  quick=false;received=0;
-  exercise=await exerciseTextKit({original,command,id:++session});
  }finally{if(latch)cancelAnimationFrame(latch);input.style.display=oldDisplay;delete window.receiveFixture}
  return JSON.stringify({samples,exercise,systemIME:null,physicalDisplay:null});
 };

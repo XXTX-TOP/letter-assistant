@@ -26,7 +26,7 @@ async function exerciseTextKit({original,command,id}){
  const copy=s=>JSON.parse(JSON.stringify(s));
  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
  const archive=d=>d.blocks.map(b=>[b.caption,b.pics.map(p=>[p.url,p.w,p.h])]);
- const originals=archive(blocks);
+ const originals=archive({blocks});
  input.style.display='none';
  restore({subject:'合成核对',to:'虚构单位',body:original,marks:copy(marks),closing:'特此函告。',blocks,attachment:'现场复核记录'});
  clearTimeout(storeTimer);await thumbnails;
