@@ -27,7 +27,7 @@ on:
         type: boolean
         default: false
       linux_rootfs:
-        description: '仅与 linux_only 一起使用。复用本次构建，增加 deepin 和 openKylin 断网安装及排版对照'
+        description: '与 linux_only 同开，另验 deepin、openKylin 安装及排版和龙芯新旧世界离线安装'
         type: boolean
         default: false
       apple_locally:
@@ -44,6 +44,47 @@ concurrency:
   group: platform-${{ github.ref }}-${{ inputs.linux_only && 'linux' || 'desktop' }}-${{ github.event.release.tag_name || inputs.tag || '' }}
   cancel-in-progress: true
 jobs:
+  linux-loong:
+    if: github.event_name == 'workflow_dispatch' && inputs.linux_only && inputs.linux_rootfs && inputs.tag == ''
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [loongarch64, loong64]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 38
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/loongnix
+          key: loong-v1-${{ matrix.arch }}-${{ hashFiles('tests/linux/loongarch/*.lock') }}
+      - name: Pin the Loongnix system and cross-package the matching ABI
+        run: |
+          set -eu
+          python3 -IB tests/linux/loongarch/inputs.py "${{ matrix.arch }}"
+          python3 -B packaging/linux/runtime.py "$RUNNER_TEMP" "${{ matrix.arch }}"
+          python3 -B packaging/linux/build.py "$RUNNER_TEMP" "${{ matrix.arch }}"
+          python3 -B packaging/linux/abi.py "$RUNNER_TEMP"/debs/*.deb "$RUNNER_TEMP/abi.json"
+      - name: Install offline in Loongnix under QEMU, launch, save four photos, reinstall, reopen, export Word and remove
+        run: |
+          set -eu
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-misc cpio binutils-loongarch64-linux-gnu
+          python3 -IB tests/linux/loongarch/vm.py "${{ matrix.arch }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-preview-${{ matrix.arch }}
+          path: ${{ runner.temp }}/debs
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+      - uses: ./script/delivery/receipt
+        if: always() && !cancelled() && startsWith(github.ref, 'refs/heads/codex/') && !inputs.apple_locally
+        with:
+          matrix: ${{ toJSON(matrix) }}
+          item: ${{ strategy.job-index }}
   linux-desktop:
     if: github.event_name == 'workflow_dispatch' && inputs.linux_only && inputs.tag == ''
     strategy:
@@ -245,7 +286,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   intel:
-    if: inputs.linux_only != true && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.16-linux.1')
+    if: inputs.linux_only != true && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.16-linux.2')
     runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
@@ -347,7 +388,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   build-arm:
-    if: inputs.linux_only != true && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.16-linux.1')
+    if: inputs.linux_only != true && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.16-linux.2')
     runs-on: windows-2022
     timeout-minutes: 12
     steps:
@@ -393,7 +434,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Playwright setup failed' }
           ./tests/windows-arm64.ps1
   test-index:
-    needs: [linux-desktop, linux-parity, linux-community]
+    needs: [linux-desktop, linux-parity, linux-community, linux-loong]
     if: always() && inputs.linux_only && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && inputs.tag == '' && !inputs.apple_locally
     runs-on: ubuntu-24.04
     timeout-minutes: 4

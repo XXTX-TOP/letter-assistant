@@ -70,6 +70,7 @@ def job_name(job: str, workflow: str, matrix: dict) -> str:
     # Same include order as each declared workflow. No fallback to a similar job.
     keys = {
         "linux-desktop": ["image", "arch", "cpu"],
+        "linux-loong": ["arch"],
         "desktop-preview": ["arch", "image"],
         "draft-receipts": ["image", "arch"],
         "verify": ["arch", "runner"],

@@ -1,5 +1,5 @@
 """CycloneDX inventory of the preview's direct inputs and Debian requirements."""
-from runtime import PLATFORMS, digest
+from runtime import PLATFORMS, digest, url_for
 
 # The two fonts are derivatives. Do not assign their upstream versions to them.
 VENDORED = [
@@ -25,7 +25,7 @@ def inventory(root, install, meta, depends, name):
            'properties':props(commit=meta['commit'], arch=meta['arch'], editorSHA256=meta['editor'])}
     runtime = {'type':'framework','name':'Electron','version':meta['runtime'],'bom-ref':'electron',
                'hashes':hashes(install/'electron'), 'licenses':[{'license':{'id':'MIT'}}],
-               'properties':props(zipSHA256=PLATFORMS[meta['arch']][3],
+               'properties':props(upstream=url_for(meta['arch']), zipSHA256=PLATFORMS[meta['arch']][3],
                                   chromiumNoticesSHA256=digest(install/'LICENSES.chromium.html'),
                                   licenseSHA256=digest(install/'LICENSE'))}
     components = [runtime]

@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 
-from runtime import VERSION, audit, digest, require, target
+from runtime import LOONG, audit, digest, require, target, version_for
 from sbom import inventory
 
 HERE = Path(__file__).resolve().parent
@@ -59,8 +59,8 @@ def make_file(file, text, mode=0o644):
     file.chmod(mode)
 
 
-def package(base):
-    arch = target()
+def package(base, cross=None):
+    arch = target(cross)
     require(os.getuid() != 0, 'Use an ordinary build user')
     require(not git('status', '--porcelain', '--untracked-files=normal'), 'Use a clean checkout')
     sha = git('rev-parse', 'HEAD')
@@ -73,7 +73,8 @@ def package(base):
     editor = ROOT/'dist/linux/LetterAssistant.html'
     runtime = base/'runtime'
     levels = audit(runtime, arch)
-    require(levels['GLIBC'][0] <= (2, 25), 'Needs glibc newer than the compatibility target')
+    ceiling = LOONG[arch]['glibc'] if arch in LOONG else (2, 25)
+    require(levels['GLIBC'][0] <= ceiling, 'Needs glibc newer than the compatibility target')
     out = base/'debs'
     out.mkdir()
     with tempfile.TemporaryDirectory(dir=base) as stage:
@@ -92,7 +93,21 @@ def package(base):
             shutil.copyfile(HERE/file, app/file)
         shutil.copyfile(editor, app/'index.html')
         shutil.copyfile(ROOT/'packaging/brand.png', app/'icon.png')
-        make_file(root/'usr/bin'/NAME, LAUNCHER, 0o755)
+        launcher = LAUNCHER
+        if arch in LOONG:
+            guard = f'''if [ "$(/usr/bin/dpkg --print-architecture)" != "{arch}" ] || [ ! -x "{LOONG[arch]['loader']}" ]; then
+    echo "安装包与龙芯用户空间不符。请按 dpkg --print-architecture 选择安装包。" >&2
+    exit 1
+fi
+'''
+            if arch == 'loong64':
+                guard += '''if ! grep -Eiq '(^|[[:space:]])lsx([[:space:]]|$)' /proc/cpuinfo; then
+    echo "未检测到所需的龙芯 LSX 指令。" >&2
+    exit 1
+fi
+'''
+            launcher = launcher.replace('exec /opt/', guard + 'exec /opt/')
+        make_file(root/'usr/bin'/NAME, launcher, 0o755)
         make_file(root/'usr/bin/letter-assistant-preflight', (HERE/'preflight.sh').read_text(), 0o755)
         share = root/'usr/share'
         make_file(share/f'applications/{NAME}.desktop', DESKTOP)
@@ -106,11 +121,13 @@ def package(base):
                   '\nChromium: /opt/'+NAME+'/LICENSES.chromium.html\n'+
                   '\n'.join(p.read_text() for p in sorted((ROOT/'fonts').glob('*.txt')))+
                   '\n'.join(p.read_text() for p in sorted((ROOT/'src/vendor').glob('*LICENSE.txt'))))
-        record = dict(channel='linux-preview', version=version, commit=sha, arch=arch, runtime=VERSION,
+        record = dict(channel='linux-preview', version=version, commit=sha, arch=arch, runtime=version_for(arch),
                       abi={k: '.'.join(map(str, v[0])) for k,v in levels.items()}, editor=digest(editor))
         # Match the control file to the actual ELF floor of this architecture.
         minimum = '.'.join(map(str, max((2,25), levels['GLIBC'][0])))
         depends = DEPENDENCIES.replace('libc6 (>= 2.25)', f'libc6 (>= {minimum})')
+        if arch == 'loong64':
+            depends += ', libffi8, libpulse0'
         sbom = inventory(ROOT,install,record,depends,NAME)
         make_file(evidence/'sbom.json', json.dumps(sbom, ensure_ascii=False, sort_keys=True, indent=2)+'\n')
         make_file(docs/'linux.md', (ROOT/'docs/linux.md').read_text())
@@ -139,4 +156,4 @@ Description: Offline letter and document editor (isolated noncommercial test edi
 
 
 if __name__ == '__main__':
-    package(Path(sys.argv[1]).resolve())
+    package(Path(sys.argv[1]).resolve(), *sys.argv[2:])

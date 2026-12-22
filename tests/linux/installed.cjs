@@ -14,7 +14,11 @@ const digest=file=>createHash('sha256').update(fs.readFileSync(file)).digest('he
 const dataDir=process.env.LETTER_LINUX_TAG?'/usr/share/doc':'/usr/share';
 const meta=JSON.parse(fs.readFileSync(path.join(dataDir,'letter-assistant-preview/build.json'),'utf8'));
 assert.ok(['write','restore'].includes(stage));
-assert.equal(meta.arch,process.arch==='x64'?'amd64':'arm64');
+const loong=process.arch==='loong64'||process.arch==='loongarch64';
+const cpu=loong?require('node:child_process').execFileSync('dpkg',['--print-architecture'],{encoding:'utf8'}).trim()
+ :({x64:'amd64',arm64:'arm64'})[process.arch];
+if(loong)assert.ok(['loongarch64','loong64'].includes(cpu));
+assert.equal(meta.arch,cpu);
 if(process.env.LETTER_LINUX_TAG){
  const locked=require('./rootfs/sources.json');
  assert.equal(process.env.LETTER_LINUX_TAG,locked.tag);
@@ -26,7 +30,7 @@ assert.equal(process.versions.electron,meta.runtime);
 assert.equal(digest(process.execPath),digest('/opt/letter-assistant-preview/electron'));
 fs.mkdirSync(out,{recursive:true});
 const bailout=error=>{console.error(error);app.exit(1)};
-setTimeout(()=>bailout('Timed out at '+stage),65000).unref();
+setTimeout(()=>bailout('Timed out at '+stage),loong?510000:65000).unref();
 async function testPage(stage){
  await songReady;await document.fonts.ready;
  const check=(ok,reason)=>{if(!ok)throw new Error(reason)};

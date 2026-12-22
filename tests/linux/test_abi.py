@@ -26,6 +26,17 @@ Version needs section '.gnu.version_r' contains 2 entries:
             self.assertEqual(got["needed"], ["libc.so.6"])
         self.assertEqual(inspect(self.record(dep="libfoo.so"), "amd64", {"libfoo.so"})["search"], ["$ORIGIN"])
 
+    def test_loongarch_abis_are_not_interchangeable(self):
+        for arch, wrong, floor, above in [('loongarch64','loong64','2.28','2.29'),
+                                          ('loong64','loongarch64','2.38','2.39')]:
+            with self.subTest(architecture=arch):
+                meta = inspect(self.record('GLIBC_'+floor, arch=arch), arch, set())
+                self.assertEqual(meta['interpreter'], [INTERPRETERS[arch]])
+                with self.assertRaises(ValueError):
+                    inspect(self.record('GLIBC_'+floor, arch=wrong), arch, set())
+                with self.assertRaises(ValueError):
+                    inspect(self.record('GLIBC_'+above, arch=arch), arch, set())
+
     def test_direct_provider_required(self):
         records = {"electron": inspect(self.record(dep="libudev.so.1"), "amd64", set())}
         for depends in ["libgtk-3-0", "libudev11", "libudev1 | unknown"]:

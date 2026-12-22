@@ -1,13 +1,26 @@
 # Linux 桌面测试版离线部署
 
-目标为统信 UOS V20、银河麒麟 V10 的 Debian 系桌面环境。仅提供原生 amd64（x86_64）及 arm64（aarch64）候选。请先在隔离机器上使用虚构稿件。目标系统的具体补丁级别、硬件、显卡、输入法及 WPS 实机复排均待验。Ubuntu 托管结果只对应运行记录中的架构、提交及安装包。
+目标为统信 UOS V20、银河麒麟 V10 的 Debian 系桌面环境。提供 amd64（x86_64）、arm64（aarch64）、龙芯旧世界（loongarch64）和新世界（loong64）四种 deb。请先在隔离机器上使用虚构稿件。目标系统的具体补丁级别、硬件、显卡、输入法及 WPS 实机复排均待验。Ubuntu 托管结果只对应运行记录中的架构、提交及安装包。
 
 本包使用独立名称 `letter-assistant-preview`。它未进入正式升级通道，不含企业内置页眉图或个人字库。试用范围须符合随包许可。本次仅供非商业测试，单位经营使用、商业收费和重新分发需要另行授权。请勿导入涉密资料。
+
+## 龙芯安装包的选择
+
+请以系统原生 `dpkg --print-architecture` 为第一依据，同时核对加载器和 `getconf GNU_LIBC_VERSION`。两个世界都可能报告 `uname -m = loongarch64`。混装可能造成加载器找不到或符号版本不兼容。不要改包名、强制安装、开启外来架构、改链接或替换系统库。
+
+| 系统包架构 | 运行条件 | 随包运行环境 |
+| --- | --- | --- |
+| `loongarch64` 旧世界 | glibc ≥ 2.28，`/lib64/ld.so.1` | [FusionSync 37.2.2](https://github.com/FusionSync/electron-loong64/releases/tag/v37.2.2-loong64) |
+| `loong64` 新世界 | glibc ≥ 2.38，`/lib64/ld-linux-loongarch-lp64d.so.1`，LSX | [darkyzhou 43.7.7](https://github.com/darkyzhou/electron-loong64/releases/tag/v43.7.7) |
+
+两款均为第三方移植。**旧世界运行时已超出 [Electron 上游支持周期](https://releases.electronjs.org/schedule)，只供隔离环境验证。** 不处理生产数据、敏感文件及来源不明的内容。新世界可用 `grep -iw lsx /proc/cpuinfo` 辅助核对，缺少支持的机器不运行该包。仅适用 Debian 系桌面，龙芯 MIPS 和 RPM 包不在本次范围。不能保证任何旧系统都能运行。
+
+龙芯托管验证使用 QEMU 系统仿真。旧世界用 AOSC 的旧系统调用兼容内核运行 Loongnix 20 用户空间，新世界用 Loongnix 25 内核和用户空间，分别运行对应的包管理器和桌面程序。测试内核、兼容模块不进入安装包。模拟器不配网卡，使用虚拟显示。只对所列模拟条件作结论。统信 UOS、银河麒麟、真实 CPU、真实输入法与 WPS 仍需实机验证。
 
 ## 准备介质
 
 1. 在目标机用 `dpkg --print-architecture` 和 `uname -m` 核对架构配对。确保管理员允许普通用户使用用户命名空间。若被禁用，本版暂不能运行。请勿以 root 启动、添加特权助手、关闭沙盒或修改系统安全策略。
-2. 从项目 GitHub Releases 测试版页取得本架构的 deb、SHA256SUMS.txt 和安装说明。仅下载一包请执行 `sha256sum letter-assistant-preview_*.deb`，核对校验表中相同文件名的完整摘要。以下第一条命令用于已下载两包及说明的目录。离线转移前后都在只含这一组文件的目录里执行下列检查。摘要应与独立取得的记录一致。随包校验表不能证明签名或发行人身份。
+2. 从项目 GitHub Releases 测试版页取得本架构的 deb、SHA256SUMS.txt 和安装说明。仅下载一包请执行 `sha256sum letter-assistant-preview_*.deb`，核对校验表中相同文件名的完整摘要。以下第一条命令用于已下载四包及说明的目录。离线转移前后都在只含这一组文件的目录里执行下列检查。摘要应与独立取得的记录一致。随包校验表不能证明签名或发行人身份。
 3. 按 `Depends` 从目标发行版同架构、同版本的可信离线软件源或安装介质预备依赖，包含其下级依赖。不要把 Ubuntu 测试机的系统库搬到目标机。若库版本不足，先停止安装并交管理员复核。本版不附带系统库仓库。
 
 ```sh
@@ -62,4 +75,4 @@ sudo dpkg --remove letter-assistant-preview
 
 - `/usr/share/letter-assistant-preview/` 下的 build.json 记录版本、架构、提交、运行时、ABI 和编辑器及清单摘要。sbom.json 按 CycloneDX 1.5 列明直接组件、已知版本、输入摘要及 Debian 依赖。图标随应用分发，来源和原始提交见 sbom.json。
 - `/usr/share/doc/letter-assistant-preview/copyright` 含应用许可、Electron、字体、解压、摘要与字体子集组件声明。Chromium 明细见 `/opt/letter-assistant-preview/LICENSES.chromium.html`。系统依赖以目标机实际安装版本和各包 copyright 为准。清单没有逐项展开 Chromium 内嵌依赖，也不代表签名、漏洞扫描或分发批准。
-- 托管测试先联网准备系统库和测试工具。安装、启动、草稿写入、模拟升级、重装、重开导出及卸载通过独立无外网网络命名空间执行。升级夹具只降低同一程序的包控制版本，不能证明历史版本迁移。保存路径由测试代选，原生对话框的人工操作待验。独立阅读器和 PDF 检查器在测试环境运行，不随包安装。仅以同提交同成品的实际运行回执判定通过。
+- 托管测试先联网准备系统库和测试工具。安装、启动、草稿写入、模拟升级（amd64 和 arm64）、重装、重开导出及卸载通过独立无外网网络命名空间执行。升级夹具只降低同一程序的包控制版本，不能证明历史版本迁移。保存路径由测试代选，原生对话框的人工操作待验。独立阅读器和 PDF 检查器在测试环境运行，不随包安装。仅以同提交同成品的实际运行回执判定通过。

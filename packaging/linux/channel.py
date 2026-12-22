@@ -2,7 +2,7 @@
 
 From the final clean checkout: channel.py prepare RUN_ID/ATTEMPT NEW_DIRECTORY
 Use its three Linux-* lines verbatim in the prerelease notes. The published
-event runs 'verify' against the tag and retrieves all four files again.
+event runs 'verify' against the tag and retrieves all six files again.
 """
 import argparse
 import hashlib
@@ -19,13 +19,15 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[2]
 REPO = 'XXTX-TOP/letter-assistant'
 REPO_ID = 1494600358
-TAG = 'v1.6.16-linux.1'
+TAG = 'v1.6.16-linux.2'
 STABLE = 'v1.6.16'
 STABLE_COMMIT = '27e1c843d6395c465feeedfa597ae288152ba3bf'
 PACKAGE = 'letter-assistant-preview'
 README = 'Linux-README.txt'
 SUMS = 'SHA256SUMS.txt'
-ARCHES = {'amd64': ('ubuntu-22.04', 'x86_64'), 'arm64': ('ubuntu-22.04-arm', 'aarch64')}
+NATIVE = {'amd64': ('ubuntu-22.04', 'x86_64'), 'arm64': ('ubuntu-22.04-arm', 'aarch64')}
+LOONG = {'loongarch64': ('ubuntu-26.04', 'loongarch64'), 'loong64': ('ubuntu-26.04', 'loongarch64')}
+ARCHES = {**NATIVE, **LOONG}
 LIMIT = 256 * 1024 * 1024
 
 
@@ -78,9 +80,9 @@ def get(path):
     return json.loads(subprocess.check_output(api(path), timeout=45))
 
 
-def download(path, item, dest):
+def download(path, item, dest, *, limit=LIMIT):
     size = item['size'] if 'size' in item else item['size_in_bytes']
-    require(type(size) is int and 0 < size <= LIMIT, 'invalid asset size')
+    require(type(size) is int and 0 < size <= limit, 'invalid asset size')
     with dest.open('xb') as f:
         subprocess.run(api(path), stdout=f, check=True, timeout=180)
     require(dest.stat().st_size == size, 'incomplete download')
@@ -127,7 +129,7 @@ def provenance(src, build):
 
     # Do not accept a regular two-architecture run without the community matrix.
     matrix = {f'linux-community / rootfs ({suite}, {arch})': ARCHES[arch][0]
-              for suite in ('beige', 'nile', 'yangtze', 'buster', 'bionic') for arch in ARCHES
+              for suite in ('beige', 'nile', 'yangtze', 'buster', 'bionic') for arch in NATIVE
               if (suite, arch) != ('yangtze', 'arm64')}
     matrix.update({'linux-community / layout': 'ubuntu-22.04', 'test-index': 'ubuntu-24.04'})
     for name, image in matrix.items():
@@ -138,7 +140,8 @@ def provenance(src, build):
             image, name, artifact = 'ubuntu-24.04', 'linux-parity', 'linux-parity'
         else:
             image, cpu = ARCHES[arch]
-            name = f'linux-desktop ({image}, {arch}, {cpu})'
+            name = (f'linux-loong ({arch})' if arch in LOONG else
+                    f'linux-desktop ({image}, {arch}, {cpu})')
             artifact = 'linux-preview-' + arch
         job = verified_job(name, image)
         item = unique(files['artifacts'], 'name', artifact)
@@ -156,25 +159,27 @@ def checksum(data, name):
     return f'{sha(data)}  {name}\n'.encode('ascii')
 
 
-def read_archive(file, arch, src, folder):
+def read_archive(file, arch, src, folder, editor=None):
     with ZipFile(file) as z:
         members = z.infolist()
         names = ['parity.json'] if arch == 'parity' else [src.deb(arch), 'SHA256SUMS']
+        if arch in LOONG:
+            names.append('loong.json')
         require(sorted(z.namelist()) == sorted(names) and all(0 < m.file_size <= LIMIT and
                 not m.flag_bits & 1 and (m.external_attr >> 28) in (0, 8) for m in members),
                 'unexpected archive members')
         if arch == 'parity':
             require(z.getinfo('parity.json').file_size <= 1024 * 1024, 'parity size')
             p = json.loads(z.read('parity.json'))
-            require(p['commit'] == src.commit and p['arch'] == list(ARCHES) and
+            require(p['commit'] == src.commit and p['arch'] == list(NATIVE) and
                     p['version'] == src.version and p['package'] == PACKAGE and
                     re.fullmatch('[0-9a-f]{64}', p['editor']) and p['render'] and p['members'] and
                     p['pdf']['notice']['titleAndSignature'] is True and
                     len(p['pdf']['photos']['photoCaptionPages']) == 4, 'wrong parity evidence')
-            return
+            return p['editor']
         name = src.deb(arch)
         require(z.getinfo('SHA256SUMS').file_size < 512, 'invalid upstream checksum size')
-        # Read only the two expected members. No extraction of paths or execution of a package.
+        # Read only the expected members. No extraction of paths or execution of a package.
         h = hashlib.sha256()
         with z.open(name) as f, (folder/name).open('xb') as out:
             header = f.read(21)
@@ -186,17 +191,28 @@ def read_archive(file, arch, src, folder):
                 h.update(block)
         line = f'{h.hexdigest()}  {name}\n'.encode('ascii')
         require(z.read('SHA256SUMS') == line, 'hosted package checksum mismatch')
+        if arch in LOONG:
+            require(z.getinfo('loong.json').file_size < 4096, 'unexpected VM receipt')
+            report = json.loads(z.read('loong.json'))
+            require(report == dict(arch=arch, version=src.version, commit=src.commit, sha256=h.hexdigest(),
+                                    editor=editor, target='Loongnix 20' if arch == 'loongarch64' else 'Loongnix 25',
+                                    installed=True, offline=True, restored=True, removed=True),
+                    'invalid LoongArch receipt or different editor')
         return line
 
 
 def collect(src, build, folder):
     inputs = provenance(src, build)
     sums = b''
+    editor = None
     for arch in ('parity', *ARCHES):
         item = inputs[arch]
         file = folder/(arch + '.zip')
         download(f"actions/artifacts/{item['id']}/zip", item, file)
-        sums += read_archive(file, arch, src, folder) or b''
+        if arch == 'parity':
+            editor = read_archive(file, arch, src, folder)
+        else:
+            sums += read_archive(file, arch, src, folder, editor)
         file.unlink()
         print(f"{item['name']} #{item['id']} {item['digest']}")
     (folder/README).write_bytes(src.readme)
@@ -235,7 +251,7 @@ def released(src, event, context):
 def verify_assets(src, assets, folder):
     names = [src.deb(arch) for arch in ARCHES] + [README, SUMS]
     require(sorted(a['name'] for a in assets) == sorted(names) and
-            len({a['id'] for a in assets}) == len(names), 'expected exactly four assets')
+            len({a['id'] for a in assets}) == len(names), 'expected exactly six assets')
     for item in assets:
         path = folder/item['name']
         require(type(item['id']) is int and item['id'] > 0 and item['state'] == 'uploaded' and

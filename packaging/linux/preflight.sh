@@ -7,19 +7,24 @@ unset LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
 name=letter-assistant-preview
 binary=/opt/letter-assistant-preview/electron
 status=0
+arch=$(dpkg --print-architecture 2>/dev/null || echo unavailable)
+cpu=$(uname -m)
+minimum=2.25
+case "$arch:$cpu" in
+    loongarch64:loongarch64) minimum=2.28; loader=/lib64/ld.so.1 ;;
+    loong64:loongarch64) minimum=2.38; loader=/lib64/ld-linux-loongarch-lp64d.so.1 ;;
+esac
 glibc=$(getconf GNU_LIBC_VERSION 2>/dev/null | awk '$1=="glibc" && $2 ~ /^[0-9]+[.][0-9]+$/ {print $2}')
-if [ -n "$glibc" ] && dpkg --compare-versions "$glibc" ge 2.25; then
+if [ -n "$glibc" ] && dpkg --compare-versions "$glibc" ge "$minimum"; then
     echo "glibc=$glibc"
 else
-    echo "glibc=unsupported-or-unknown required=2.25"
+    echo "glibc=unsupported-or-unknown required=$minimum"
     status=1
 fi
 if [ "$(id -u)" -eq 0 ]; then
     echo 'user=requires-non-root'
     exit 2
 fi
-arch=$(dpkg --print-architecture 2>/dev/null || echo unavailable)
-cpu=$(uname -m)
 # Print only an allowlisted family and numeric version from system metadata.
 # Never execute release files or treat these labels as qualification results.
 if [ -r /etc/os-release ]; then
@@ -38,6 +43,15 @@ fi
 case "$arch:$cpu" in
     amd64:x86_64) triplet=x86_64-linux-gnu; echo "arch=$arch" ;;
     arm64:aarch64) triplet=aarch64-linux-gnu; echo "arch=$arch" ;;
+    loongarch64:loongarch64|loong64:loongarch64)
+        triplet=loongarch64-linux-gnu
+        echo "arch=$arch"
+        if [ ! -x "$loader" ]; then echo "missing=$loader"; exit 1; fi
+        if [ "$arch" = loong64 ] && ! grep -Eiq '(^|[[:space:]])lsx([[:space:]]|$)' /proc/cpuinfo; then
+            echo 'cpu=lsx-not-detected'
+            exit 1
+        fi
+        ;;
     *) echo 'arch=unsupported'; exit 1 ;;
 esac
 if command -v unshare >/dev/null && unshare --user --map-root-user true 2>/dev/null; then

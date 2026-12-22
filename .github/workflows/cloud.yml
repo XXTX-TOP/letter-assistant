@@ -40,7 +40,7 @@ permissions:
   contents: read
 jobs:
   linux-release:
-    if: github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.16-linux.1'
+    if: github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.16-linux.2'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -50,7 +50,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Match the four Linux preview assets to the same hosted build
+      - name: Match the six Linux preview assets to the same hosted build
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -IB packaging/linux/channel.py verify
@@ -65,7 +65,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Bind both packages and all installation receipts to this source
+      - name: Bind all four packages and all installation receipts to this source
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN: ${{ inputs.runs }}
@@ -277,7 +277,7 @@ jobs:
           retention-days: 30
 
   offline:
-    if: (github.event_name == 'release' || inputs.phase == 'archive' || !inputs.phase) && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.16-linux.1')
+    if: (github.event_name == 'release' || inputs.phase == 'archive' || !inputs.phase) && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.16-linux.2')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

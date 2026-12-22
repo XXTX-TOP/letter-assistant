@@ -14,7 +14,27 @@ VERSION = '45.8.2'
 PLATFORMS = {
     'amd64': ('x86_64', 'x64', 62, 'fac4e412c83c71d4fe78c098aba46486db84e76e7511bce28dfe914ee2c737a3'),
     'arm64': ('aarch64', 'arm64', 183, '95495383472fad0dd0ad369db46ec53b59ec74b47ce44efc3f67011b8b31eecc'),
+    # The community ports share a ZIP basename and machine ID. Never identify
+    # either ABI from uname, process.arch or the name of an upstream release.
+    'loongarch64': ('loongarch64', 'loong64', 258, '6d3e8085883726128b255bff511d3afb4e6adaacce30dfa8af416ad8cd434e96'),
+    'loong64': ('loongarch64', 'loong64', 258, 'cdd64fb1365ba965c36055622f4eecad6e30fb81f5a3b2a81eca4995a8ef8875'),
 }
+LOONG = {
+    'loongarch64': dict(flags=0x03, loader='/lib64/ld.so.1', glibc=(2, 28),
+                        version='37.2.2', port='FusionSync/electron-loong64', tag='v37.2.2-loong64'),
+    'loong64': dict(flags=0x43, loader='/lib64/ld-linux-loongarch-lp64d.so.1', glibc=(2, 38),
+                    version='43.7.7', port='darkyzhou/electron-loong64', tag='v43.7.7'),
+}
+
+
+def version_for(arch):
+    return LOONG[arch]['version'] if arch in LOONG else VERSION
+
+
+def url_for(arch):
+    port = LOONG.get(arch, {'port':'electron/electron', 'tag':'v'+VERSION})
+    return (f"https://github.com/{port['port']}/releases/download/{port['tag']}/"
+            f"electron-v{version_for(arch)}-linux-{PLATFORMS[arch][1]}.zip")
 
 
 def require(condition, error):
@@ -30,26 +50,30 @@ def digest(file):
     return h.hexdigest()
 
 
-def target():
+def target(cross=None):
     require(sys.platform == 'linux', 'Debian-based Linux builder required')
+    if cross is not None:
+        require(cross in LOONG and os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted'
+                and os.environ.get('GITHUB_ACTIONS') == 'true', 'Only hosted LoongArch packaging is supported')
+        return cross
     arch = subprocess.check_output(['dpkg', '--print-architecture'], text=True).strip()
     require(arch in PLATFORMS and platform.machine() == PLATFORMS[arch][0], 'Native amd64 or arm64 builder required')
     return arch
 
 
 def download(arch, folder):
-    _, cpu, _, expected = PLATFORMS[arch]
-    file = folder/f'electron-v{VERSION}-linux-{cpu}.zip'
-    url = f'https://github.com/electron/electron/releases/download/v{VERSION}/{file.name}'
+    expected = PLATFORMS[arch][3]
+    url = url_for(arch)
+    file = folder/url.rsplit('/', 1)[-1]
     if not file.exists():
         subprocess.run(['curl', '-fsSL', '--proto', '=https', '--proto-redir', '=https',
                         '--max-time', '240', '--retry', '2', '-o', str(file), url], check=True)
     require(file.is_file() and not file.is_symlink() and digest(file) == expected, 'Electron distribution SHA-256 mismatch')
-    print(f'Electron {VERSION} {arch} SHA-256 {expected}', flush=True)
+    print(f'Electron {version_for(arch)} {arch} SHA-256 {expected}', flush=True)
     return file
 
 
-def extract(archive, directory):
+def extract(archive, directory, arch=None):
     directory.mkdir()
     with ZipFile(archive) as z:
         for item in z.infolist():
@@ -62,7 +86,7 @@ def extract(archive, directory):
             require(not try_path.exists(), 'Duplicate archive entry')
             z.extract(item, directory)
             try_path.chmod(0o755 if mode & 0o111 else 0o644)
-    require((directory/'version').read_text().strip() == VERSION, 'Electron version mismatch')
+    require((directory/'version').read_text().strip() == version_for(arch), 'Electron version mismatch')
     for filename in ('electron', 'LICENSE', 'LICENSES.chromium.html', 'icudtl.dat', 'locales/zh-CN.pak'):
         require((directory/filename).is_file(), f'Missing {filename}')
 
@@ -74,11 +98,14 @@ def audit(directory, arch):
         if not path.is_file():
             continue
         with path.open('rb') as f:
-            header = f.read(20)
+            header = f.read(64)
         if not header.startswith(b'\x7fELF'):
             continue
         require(header[4:6] == b'\x02\x01' and int.from_bytes(header[18:20], 'little') == PLATFORMS[arch][2],
                 f'Mixed architecture at {path.name}')
+        if arch in LOONG:
+            require(int.from_bytes(header[48:52], 'little') == LOONG[arch]['flags'],
+                    f'Wrong LoongArch object ABI at {path.name}')
         info = subprocess.check_output(['readelf', '--version-info', '--wide', str(path)],
                                        env={**os.environ, 'LC_ALL': 'C'}, text=True)
         needs = info.partition('Version needs section')[2]
@@ -93,9 +120,9 @@ def audit(directory, arch):
 
 
 if __name__ == '__main__':
-    architecture = target()
+    architecture = target(*sys.argv[2:])
     base = Path(sys.argv[1]).resolve()
     archive = download(architecture, base)
     destination = base/'runtime'
-    extract(archive, destination)
+    extract(archive, destination, architecture)
     audit(destination, architecture)

@@ -62,6 +62,8 @@ SUITES: dict[str, tuple[str, dict[str, str], tuple[str, ...], str]] = {
         {"linux_only": "true", "linux_rootfs": "true", "apple_locally": "false", "tag": ""},
         (
             *LINUX_JOBS,
+            "linux-loong (loongarch64)",
+            "linux-loong (loong64)",
             "linux-community / rootfs (beige, amd64)",
             "linux-community / rootfs (beige, arm64)",
             "linux-community / rootfs (nile, amd64)",
@@ -73,7 +75,7 @@ SUITES: dict[str, tuple[str, dict[str, str], tuple[str, ...], str]] = {
             "linux-community / rootfs (bionic, arm64)",
             "linux-community / layout",
         ),
-        "复用同批双架构包，核对九个新旧系统用户空间及跨系统排版",
+        "九个系统用户空间及跨系统排版，另验龙芯新旧世界安装、重开和导出",
     ),
     "desktop": (
         "platforms",

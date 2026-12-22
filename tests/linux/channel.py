@@ -31,11 +31,12 @@ class Channel(unittest.TestCase):
                         event='workflow_dispatch', path='.github/workflows/platforms.yml',
                         status='completed', conclusion='success')
         self.jobs, self.files = [], []
-        for i, arch in enumerate(('amd64', 'arm64', 'parity')):
+        for i, arch in enumerate(('amd64', 'arm64', 'parity', 'loongarch64', 'loong64')):
             name, image = 'linux-parity', 'ubuntu-24.04'
             if arch != 'parity':
                 image, cpu = c.ARCHES[arch]
-                name = f'linux-desktop ({image}, {arch}, {cpu})'
+                name = (f'linux-loong ({arch})' if arch in c.LOONG else
+                        f'linux-desktop ({image}, {arch}, {cpu})')
             self.jobs.append(dict(name=name, run_id=123, run_attempt=1, head_sha=src.commit,
                                   runner_group_id=0, runner_group_name='GitHub Actions', labels=[image],
                                   status='completed', conclusion='success', started_at='01', completed_at='03',
@@ -76,7 +77,7 @@ class Channel(unittest.TestCase):
             c.released(src, self.event, self.ctx)
 
     def test_same_successful_attempt(self):
-        self.assertEqual(set(c.provenance(src, run)), {'amd64', 'arm64', 'parity'})
+        self.assertEqual(set(c.provenance(src, run)), {'amd64', 'arm64', 'parity', 'loongarch64', 'loong64'})
         for job in self.jobs[3:]:
             with self.subTest(name=job['name']), patch.dict(job, conclusion='skipped'), self.assertRaises(ValueError):
                 c.provenance(src, run)
@@ -89,17 +90,22 @@ class Channel(unittest.TestCase):
             with self.subTest(key=key), patch.dict(obj,{key:value}), self.assertRaises(ValueError):
                 c.provenance(src, run)
 
-    def test_three_lines_four_exact_downloads(self):
+    def test_three_lines_six_exact_downloads(self):
         content = {src.deb(a): b'!<arch>\ndebian-binary   '+a.encode() for a in c.ARCHES}
 
         def archive(path, item, dest):
             with ZipFile(dest, 'w') as z:
                 if item['name'] == 'linux-parity':
-                    z.writestr('parity.json',json.dumps(dict(commit=src.commit,arch=list(c.ARCHES),
+                    z.writestr('parity.json',json.dumps(dict(commit=src.commit,arch=list(c.NATIVE),
                                version=src.version,package=c.PACKAGE,editor='f'*64,render={'p':1},members={'m':1},
                                pdf=dict(notice=dict(titleAndSignature=True),photos=dict(photoCaptionPages=[1]*4)))))
                 else:
-                    n=src.deb(item['name'].split('-')[-1])
+                    arch=item['name'].split('-')[-1]
+                    n=src.deb(arch)
+                    if arch in c.LOONG:
+                        z.writestr('loong.json',json.dumps(dict(arch=arch,version=src.version,commit=src.commit,
+                                   sha256=c.sha(content[n]),editor='f'*64,installed=True,offline=True,restored=True,
+                                   removed=True,target='Loongnix 20' if arch=='loongarch64' else 'Loongnix 25')))
                     z.writestr(n,content[n])
                     z.writestr('SHA256SUMS',c.checksum(content[n],n))
 
@@ -128,9 +134,9 @@ class Channel(unittest.TestCase):
             c.read_archive(fake,'amd64',src,self.folder)
 
     def test_routes(self):
-        self.assertEqual(c.TAG, 'v1.6.16-linux.1')
+        self.assertEqual(c.TAG, 'v1.6.16-linux.2')
         self.assertIn(c.TAG, (ROOT/'docs/Linux-README.txt').read_text())
-        match="github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.16-linux.1'"
+        match="github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.16-linux.2'"
         for file, count in (('cloud',1),('windows',1),('platforms',2)):
             y=(ROOT/'.github/workflows'/f'{file}.yml').read_text()
             self.assertEqual(y.count('!('+match+')'),count)
