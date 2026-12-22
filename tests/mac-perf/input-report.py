@@ -35,8 +35,11 @@ def groups(data):
                         s["parts"] == (2799 if images else 2857) for s in samples), "fixture mismatch")
                 if images:
                     path = data["exportCheck"]["pathsSent"]
-                    require(path in (["blob"], ["blob", "original"]), "unexpected encoding path")
-                    require(data["exportCheck"] == dict(paragraphs=2799, matchedImages=4, captions=4, pathsSent=path),
+                    require(path == ["blob"], "expected a single export")
+                    requests = data["exportCheck"]["photoRequests"]
+                    require(isinstance(requests, list) and all(type(i) is int and 0 <= i < 4 for i in requests)
+                            and len(set(requests)) == len(requests), "incorrect photo requests")
+                    require(data["exportCheck"] == dict(paragraphs=2799, matchedImages=4, captions=4, pathsSent=path, photoRequests=requests),
                             "incomplete DOCX round trip")
             extra = data["exercise"]
             require(extra["revisionCount"] == extra["fullMatches"] == 6 and

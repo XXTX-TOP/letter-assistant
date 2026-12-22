@@ -115,17 +115,20 @@ function textKitAttachments(){
 // Resolve the actual relationships in document order, not the ZIP file order.
 async function checkAttachmentExport(draft,fixed){
  const data=model();
- const pathsSent=[],post=Worker.prototype.postMessage;
+ const pathsSent=[],photoRequests=[],post=Worker.prototype.postMessage;
  let blob;
  try{
   Worker.prototype.postMessage=function(task,...args){
-   if(task.model)pathsSent.push(task.model.blocks.every(b=>b.pics[0].url instanceof Blob)?'blob':'original');
+   if(task.model)pathsSent.push(task.model.blocks.every(b=>b.pics[0].url.imageBlob instanceof Blob)?'blob':'original');
+   if(task.token&&typeof task.bytes==='string'&&task.bytes.startsWith('data:image/'))
+    photoRequests.push(fixed.findIndex(b=>b.pics[0].url===task.bytes));
    return post.call(this,task,...args);
   };
   blob=await docx(data);
  }catch(e){throw Error('encode docx embed='+!!data.embed+' paths='+pathsSent.join('/')+' '+e.message)}
  finally{Worker.prototype.postMessage=post}
- ensure(exportThread.running&&['blob','blob/original'].includes(pathsSent.join('/')),'unexpected encoding path '+pathsSent);
+ ensure(exportThread.running&&pathsSent.join('/')==='blob','unexpected encoding path '+pathsSent);
+ ensure(!photoRequests.includes(-1)&&new Set(photoRequests).size===photoRequests.length,'duplicate or stale photo requested');
  const file=new File([blob],'合成四图长函.docx');
  const archive=await wordArchive.open(file).catch(async error=>{
   // Separate a WebKit Blob/File transport failure from OOXML validation.
@@ -152,5 +155,5 @@ async function checkAttachmentExport(draft,fixed){
   const bytes=await archive.resource(path),source=atob(fixed[i].pics[0].url.split(',')[1]);
   ensure(bytes.length===source.length&&bytes.every((b,j)=>b===source.charCodeAt(j)),'exported photo bytes mismatch');
  }
- return {paragraphs:body.length,matchedImages:paths.size,captions:fixed.length,pathsSent};
+ return {paragraphs:body.length,matchedImages:paths.size,captions:fixed.length,pathsSent,photoRequests};
 }
