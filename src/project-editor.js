@@ -353,6 +353,8 @@ projectUI=(()=>{
   const government=d.standard==='government';
   govOption.disabled=!governmentFormat.available(d);
   visible('govPanel',government);
+  visible('governmentExport',government||d.kind===api.dispatch.kind);
+  visible('sealNotice',government);
   for(const o of input('layout').options)o.disabled=government&&!governmentFormat.supported.includes(o.value);
   input('pageStyle').closest('label').hidden=government;
   visible('govGrid',!!d.gov?.grid);
@@ -385,7 +387,7 @@ projectUI=(()=>{
   if(government)visible('noticeBrand',false);
  }
  function updateFindings(d,m){
-  if(!m.gov||!$('govReview').open)return;
+  if(!m.gov||d.dispatch||!$('govReview').open)return;
   const list=$('govFindings'),lines=book.inspect(d,m).map(book.format);
   if(lines.join('')===list.textContent)return;
   list.replaceChildren(...lines.map(s=>{const el=document.createElement('li');el.textContent=s;return el}));

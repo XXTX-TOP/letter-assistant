@@ -60,8 +60,9 @@ const dispatchNotice=(()=>{
   return agencies(d).join(gap)+'关于印发'+file+'的通知';
  }
  function titleRows(d,width){
-  const all=agencies(d),intro=all.join(gap);
-  if(all.length===2&&d.title.startsWith(intro)&&d.title.slice(intro.length).startsWith('关于')&&
+  const all=agencies(d),at=d.title.indexOf('关于印发');
+  const intro=at>0?d.title.slice(0,at):'';
+  if(all.length===2&&intro.replace(/\s+/g,'')===all.join('').replace(/\s+/g,'')&&
     Array.from(intro).length*440<=width){
    return [{text:intro,offset:0},...gov.titleLines(d.title.slice(intro.length),width)
     .map(r=>({...r,offset:r.offset+intro.length}))];
@@ -100,6 +101,21 @@ const dispatchNotice=(()=>{
   }
   return m;
  }
+ // Supply editable tokens to Word and to the reusable import template.
+ // A generated placeholder must never become an approval or a saved ledger number.
+ function fillable(source,model){
+  const d={...source},q=d.dispatch;
+  d.title||='{{完整标题}}';
+  d.to||='{{主送机关}}';d.body||='{{正文}}';d.issuer||='{{发文机关}}';
+  d.number=[q.prefix||'{{机关代字}}','〔',q.year||'{{年份}}','〕',q.serial||'{{发文序号}}','号'].join('');
+  const m=model(d);
+  // The add-in creates its own editable controls. Nesting SDTs would
+  // lock the fields. Never store placeholder values as document properties.
+  m.gov.fields={};m.gov.names={};
+  const sign=m.items.find(i=>i.role==='signature');
+  sign.text=agencies(d).join(gap)+'\n{{成文日期}}';
+  return m;
+ }
  function parse(raw,d){
   const rows=raw.split(/\r\n?|\n/).map(s=>s.trim()).filter(Boolean);
   const ids=rows.map((s,i)=>parseNumber(s)?i:-1).filter(i=>i>=0);
@@ -129,6 +145,6 @@ const dispatchNotice=(()=>{
   d.body=rest.join('\n');
   return d;
  }
- return {kind,blank,number,parseNumber,normalize,fullTitle,render,parse};
+ return {kind,blank,number,parseNumber,normalize,fullTitle,render,parse,fillable};
 })();
 if(typeof module!=='undefined')module.exports=dispatchNotice;

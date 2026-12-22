@@ -71,6 +71,10 @@ async function testDispatch(){
  const d={...projectDocs.blank('印发通知'),issuer:'示例办公室',dept:'示例管理处',title:'巡查工作规定',
   date:'2026-02-06',to:'各站',body:'请认真执行。',dispatch:{prefix:'示办发',year:'2025',serial:'0041',note:true}};
  if(!projectUI.openDraft(d,true))throw Error('dispatch form');
+ if($('governmentExport').hidden||!$('govPanel').hidden||!$('sealNotice').hidden)throw Error('OFD pane visibility');
+ $('governmentExport').open=true;
+ if(!$('govOFD').getClientRects().length)throw Error('unreachable OFD button');
+ $('governmentExport').open=false;
  const m=projectUI.check();
  if(!m)throw Error($('report').textContent);
  const code='示办发〔2025〕41号';

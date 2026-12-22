@@ -23,6 +23,7 @@ assert.equal(m.header,null);
 assert.equal(m.pageStyle,'dash');
 assert.deepEqual(m.items.map(i=>i.text),[first,main,code,d.to,d.body,first+'\n2026年2月6日','（此件公开发布）']);
 assert.equal(m.gov.fields.number,code);
+assert(m.faceIDs.includes('fzSmall')&&m.faceIDs.includes('fang'),'title and body must both participate in font checks');
 assert(!('classification' in m.gov.fields));
 assert(m.items.slice(0,3).every(i=>i.align==='center'&&i.keep));
 assert.equal(m.items[2].size,16);
@@ -71,6 +72,18 @@ for(const q of [{year:'20'},{year:'0000'},{serial:''},{serial:'-1'},{serial:'000
 for(const change of [{number:'示办〔2024〕1号'},{layout:'table'},{standard:'company'},{showDate:false},
  {to:'：'},{date:'2026-02-29'},{issuer:''},{dispatch:null},{dispatch:{...d.dispatch,other:true}},{dispatch:{...d.dispatch,note:'true'}}])
  assert.throws(()=>p.prepare({...d,...change}));
+// A manually supplied title can have a single wide space between two issuers.
+const joined=first.replace('　　','　');
+const manual=p.prepare({...d,title:joined+main});
+assert.deepEqual(manual.m.items.slice(0,3).map(i=>i.text),[joined,main,code]);
+const untouched=fresh(),fillable=p.dispatch.fillable(untouched,p.model);
+assert.equal(untouched.title,'');
+assert.equal(untouched.number,'');
+assert.deepEqual(fillable.gov.fields,{});
+assert.deepEqual(fillable.items.map(i=>i.text),['{{完整标题}}','{{机关代字}}〔{{年份}}〕{{发文序号}}号',
+ '{{主送机关}}：','{{正文}}','{{发文机关}}\n{{成文日期}}']);
+const joint=p.dispatch.fillable({...untouched,dept:'{{联合发文机关}}'},p.model);
+assert.equal(joint.items.at(-1).text,'{{发文机关}}　　{{联合发文机关}}\n{{成文日期}}');
 const reusable=preset.start(preset.create(d,'印发样本',{organization:true}));
 assert.deepEqual(reusable.dispatch,{prefix:'示办发',year:'',serial:'',note:false});
 assert.deepEqual(preset.start(preset.create(d,'匿名印发样本')).dispatch,fresh().dispatch);
