@@ -11,7 +11,8 @@ const previewInput=require('../preview-input.cjs');
 const root='/opt/letter-assistant-preview/resources/app';
 const stage=process.argv.at(-1),out=path.join(process.env.RUNNER_TEMP,'linux-evidence');
 const digest=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-const meta=JSON.parse(fs.readFileSync('/usr/share/doc/letter-assistant-preview/build.json','utf8'));
+const dataDir=process.env.LETTER_LINUX_TAG?'/usr/share/doc':'/usr/share';
+const meta=JSON.parse(fs.readFileSync(path.join(dataDir,'letter-assistant-preview/build.json'),'utf8'));
 assert.ok(['write','restore'].includes(stage));
 assert.equal(meta.arch,process.arch==='x64'?'amd64':'arm64');
 if(process.env.LETTER_LINUX_TAG){

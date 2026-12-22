@@ -100,6 +100,8 @@ def package(base):
         icon.parent.mkdir(parents=True)
         shutil.copyfile(app/'icon.png', icon)
         docs = share/'doc'/NAME
+        # Minimal Debian systems may exclude /usr/share/doc at extraction.
+        evidence = share/NAME
         make_file(docs/'copyright', (ROOT/'LICENSE').read_text()+'\n\nElectron\n'+(install/'LICENSE').read_text()+
                   '\nChromium: /opt/'+NAME+'/LICENSES.chromium.html\n'+
                   '\n'.join(p.read_text() for p in sorted((ROOT/'fonts').glob('*.txt')))+
@@ -110,11 +112,11 @@ def package(base):
         minimum = '.'.join(map(str, max((2,25), levels['GLIBC'][0])))
         depends = DEPENDENCIES.replace('libc6 (>= 2.25)', f'libc6 (>= {minimum})')
         sbom = inventory(ROOT,install,record,depends,NAME)
-        make_file(docs/'sbom.json', json.dumps(sbom, ensure_ascii=False, sort_keys=True, indent=2)+'\n')
+        make_file(evidence/'sbom.json', json.dumps(sbom, ensure_ascii=False, sort_keys=True, indent=2)+'\n')
         make_file(docs/'linux.md', (ROOT/'docs/linux.md').read_text())
         make_file(docs/'Linux-README.txt', (ROOT/'docs/Linux-README.txt').read_text())
-        record['sbom'] = digest(docs/'sbom.json')
-        make_file(docs/'build.json', json.dumps(record, sort_keys=True)+'\n')
+        record['sbom'] = digest(evidence/'sbom.json')
+        make_file(evidence/'build.json', json.dumps(record, sort_keys=True)+'\n')
         size = sum((f.stat().st_size+1023)//1024 for f in root.rglob('*') if f.is_file())
         make_file(root/'DEBIAN/control', f"""Package: {NAME}
 Version: {version}

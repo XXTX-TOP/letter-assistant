@@ -29,13 +29,13 @@
 二、安装与启动
 
 用系统软件包安装器打开对应的 .deb。程序自带编辑运行环境，无需另装浏览器、Node.js 或 Office。
-本次补充了 libx11-xcb1 依赖，解决精简环境缺少 libX11-xcb.so.1 时无法启动的问题。
+安装包声明了 libx11-xcb1、libudev1 等依赖，允许旧版系统提供 libgcc1 或新版系统提供 libgcc-s1。
 系统仍须满足包内 Depends 和普通用户命名空间要求。离线机请提前从本系统的可信介质备齐依赖。
 如果安装器提示系统库不满足、需要额外授权或来源不受信任，请按单位流程处理，不要强行安装。
 从应用菜单打开“工作联系函助手（测试版）”。用普通桌面账户运行。
 管理员也可使用命令行在上述独立目录安装，目录中只放一个目标架构的 .deb。
 
-    sudo dpkg --install ./letter-assistant-preview_*.deb
+    sudo apt install ./letter-assistant-preview_*.deb
 
 普通账户可执行以下只读自检，无需上传信息。
 
@@ -59,13 +59,15 @@
 升级和卸载前先另存草稿并备份台账。可用系统软件包管理器移除，或由管理员执行
     sudo dpkg --remove letter-assistant-preview
 
-卸载保留使用人的文稿和配置。完整说明、依赖清单与许可位于
+卸载保留使用人的文稿和配置。说明与许可通常位于
     /usr/share/doc/letter-assistant-preview/
+系统如精简文档，仍可在以下位置查看构建信息与组件清单
+    /usr/share/letter-assistant-preview/
 
 请勿在公开反馈中提交文稿、台账、照片、用户目录、私有字库、账号或密钥。
 项目发布页 https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.16-linux.1
 
 本版与 v1.6.16 桌面版配套，独立安装。旧系统兼容性以同架构、同系统补丁和依赖实测为准。
-本版保留原有 GLIBC_2.25 上限。只核对 libc6 版本不能确认图形组件、输入法和权限。
+安装包要求 glibc 至少为 2.25。只核对 libc6 版本不能确认图形组件、输入法和权限。
 可用系统自带的安装器打开对应架构的 deb，允许它从已配置、可信的本发行版软件源解析依赖。
 若单位使用离线内网，请使用同系统和同架构的本地软件源。不要手工覆盖系统的 libc、libstdc++ 或动态加载器。

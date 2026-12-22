@@ -46,6 +46,9 @@ def check(root, arch, sha):
     require(abi["arch"] == arch and abi["commit"] == os.environ["GITHUB_SHA"], "wrong ELF receipt")
     require(abi["versions"]["GLIBC"] and not abi["versions"]["GLIBCXX"] and
             not abi["versions"]["CXXABI"] and abi["files"], "unexpected runtime")
+    require(all(tuple(map(int, v.split("."))) <= (2, 25) for v in abi["versions"]["GLIBC"]),
+            "GLIBC symbol floor moved")
+    require("libc6" in abi["providers"], "system provider receipt")
     report = json.loads((folder / "pdf-check.json").read_text())
     bom = json.loads((folder / "sbom.json").read_text())
     app = bom["metadata"]["component"]

@@ -135,7 +135,7 @@ def verify(deb, dest):
         data = report(Path(directory), arch)
         depends = subprocess.check_output(["dpkg-deb", "-f", str(deb), "Depends"], text=True)
         data["providers"] = check_providers(data["files"], depends)
-        info = json.loads((Path(directory)/"usr/share/doc/letter-assistant-preview/build.json").read_text())
+        info = json.loads((Path(directory)/"usr/share/letter-assistant-preview/build.json").read_text())
         require(info["arch"] == arch and info["commit"] == os.environ["GITHUB_SHA"], "package identity")
         require(info["abi"] == {k: v[-1] for k, v in data["versions"].items() if v}, "build.json ABI mismatch")
         data["commit"] = info["commit"]

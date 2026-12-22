@@ -9,8 +9,16 @@
 | deepin 23，beige | amd64、arm64 | 核对 [Dockerfiles 的基础镜像](https://github.com/XXTX-TOP/Dockerfiles/blob/cf54e238ea6830af8271ea181431e698dcd3b0ae/deepin/test/Dockerfile)，使用 linuxdeepin/deepin 发布的 beige v1.4.0 两份架构镜像 |
 | openKylin 1.0.1，yangtze | amd64 | 核对 [根文件系统配置](https://github.com/XXTX-TOP/openkylin-rootfs/blob/02a533c7d8275afcf1b54197e62cc2d179d41222/yangtze.multistrap)、[镜像配置](https://github.com/XXTX-TOP/openkylin-docker/blob/e6d3f24adf6bf812b31e20cb33aeefe3f28fa5fe/yangtze.multistrap) 和 [Dockerfile](https://github.com/XXTX-TOP/openkylin-docker/blob/e6d3f24adf6bf812b31e20cb33aeefe3f28fa5fe/Dockerfile)，使用 xxtxtop/openkylin 已公开的 amd64 镜像 |
 | openKylin 2.0，nile | amd64、arm64 | [openkylin/openkylin:2.0](https://hub.docker.com/r/openkylin/openkylin/tags) 的两份架构镜像 |
+| Debian 10，buster | amd64、arm64 | Debian 基础镜像与签名存档仓库，必查 glibc 2.28 |
+| Ubuntu 18.04，bionic | amd64、arm64 | Ubuntu 基础镜像与同版签名仓库，必查 glibc 2.27。测试工具 setpriv 在此版本单独提供 |
 
 [输入清单](../tests/linux/rootfs/sources.json)分别固定配方文件和架构镜像的 SHA-256。源码只作只读核查，不执行外部仓库的工作流，不登录镜像仓库，不推送镜像。旧镜像没有可复核的构建证明，不能根据名称推断它由某次提交构建。yangtze 的配置仅指定 amd64，不能把 nile 的 ARM64 结果借给它。
+
+## 准备下一个配套版本
+
+1. 在独立的 `codex/linux-` 分支整合桌面候选及信创构建文件，保持桌面提交在当前分支历史中，版本一致且工作目录干净。
+2. 用 `python3 -IB script/linux_pair.py "$DESKTOP_SHA" --note '本次信创端的实际变更' > ../linux.patch` 生成差异，再用 `git apply --check ../linux.patch` 预检。工具绑定完整提交号，拒绝同版本换源和版本倒退，只生成待审核的差异。旧版复检的输入清单保持固定。
+3. 审阅并应用差异，提交后交 GitHub 托管验证。发布 1 只接收同一提交、同一轮构建的双架构包和验收记录。桌面版通过并公开后，信创版按单独的测试标签发布，保持桌面版的 Latest 和更新清单。
 
 ## 如何复验
 
@@ -24,8 +32,8 @@
 2. 在临时 Docker 实例内用对应发行版的签名软件源准备依赖。安装、重装、卸载使用无外网容器。保留原包的依赖声明和系统检查。
 3. 把实际装完的根文件系统以只读方式挂入独立的离线环境。普通用户运行安装入口和自检，分别验证默认渲染和软件渲染的启动与关闭。虚拟 X11 显示和键盘模拟由托管机提供，桌面库取自目标文件系统。保留 Chromium 沙盒。测试驱动使用与安装件逐字节核对的运行时，载入安装的编辑器。
 4. 写入虚构联系函和四张图片，重装后恢复，核对中文输入的实时预览、DOCX 原图、图注、外链、PDF 和未签章 OFD。独立文件检查器在托管机运行。卸载后核对合成草稿是否仍在。
-5. 五个任务都完成后，自动比对同一架构包的摘要、编辑器摘要、两份样稿的 PDF 逐页文字及其位置、纸张尺寸、图注所在页和公告的 OFD 页数。沿用现有 `tests/linux-parity.py` 的比对函数。PDF 文件标识和时间可能变化，不能直接以整个 PDF 的散列判断版式。
-6. 以对应提交的单项作业结论和最后阶段为准。失败、跳过或缺少回执均不能算通过。公开报告只保留成品标识、环境和合成结果。在开发分支选择 `linux-rootfs` 的汇总须收齐两个原生安装作业、一次双架构对照、五组镜像和一次跨环境对照，共九项。汇总作业独立核对环境回执，任一项失败、漏跑或回执缺失都不能通过。
+5. 九个任务都完成后，自动比对同一架构包的摘要、编辑器摘要、两份样稿的 PDF 逐页文字及其位置、纸张尺寸、图注所在页和公告的 OFD 页数。沿用现有 `tests/linux-parity.py` 的比对函数。PDF 文件标识和时间可能变化，不能直接以整个 PDF 的散列判断版式。
+6. 以对应提交的单项作业结论和最后阶段为准。失败、跳过或缺少回执均不能算通过。公开报告只保留成品标识、环境和合成结果。在开发分支选择 `linux-rootfs` 的汇总须收齐两个原生安装作业、一次双架构对照、九组镜像和一次跨环境对照，共十三项。汇总作业独立核对环境回执，任一项失败、漏跑或回执缺失都不能通过。
 
 ## 测试环境与桌面系统的差别
 

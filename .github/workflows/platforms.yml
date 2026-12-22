@@ -73,7 +73,10 @@ jobs:
       - name: Check every ELF in the final deb before installing
         run: |
           set -euo pipefail
-          python3 -B packaging/linux/abi.py "$RUNNER_TEMP"/debs/*.deb "$RUNNER_TEMP/abi.json"
+          # All uploaded receipts must have a common directory. Otherwise
+          # upload-artifact nests the PDF receipts below a different prefix.
+          mkdir -p "$RUNNER_TEMP/linux-evidence"
+          python3 -B packaging/linux/abi.py "$RUNNER_TEMP"/debs/*.deb "$RUNNER_TEMP/linux-evidence/abi.json"
       - name: Install, run offline, verify Word, reopen after reinstall and uninstall
         run: bash tests/linux/install.sh
       - name: Reopen and render every exported OFD page with a separate reader
@@ -108,7 +111,7 @@ jobs:
             ${{ runner.temp }}/linux-evidence/pdf-check.json
             ${{ runner.temp }}/linux-evidence/sbom.json
             ${{ runner.temp }}/linux-evidence/preflight.txt
-            ${{ runner.temp }}/abi.json
+            ${{ runner.temp }}/linux-evidence/abi.json
           if-no-files-found: error
           retention-days: 1
       - uses: ./script/delivery/receipt

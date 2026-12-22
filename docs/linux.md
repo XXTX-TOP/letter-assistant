@@ -21,7 +21,7 @@ dpkg-deb -I ./letter-assistant-preview_*.deb
 依赖就绪后，断开外网。管理员只执行安装步骤。普通用户在本机桌面会话运行预检。无需登录服务、下载安装字体或打开文稿。
 
 ```sh
-sudo dpkg --install ./letter-assistant-preview_*.deb
+sudo apt install ./letter-assistant-preview_*.deb
 letter-assistant-preview --preflight
 ```
 
@@ -60,6 +60,6 @@ sudo dpkg --remove letter-assistant-preview
 
 ## 材料清单和证据
 
-- `/usr/share/doc/letter-assistant-preview/` 下的 build.json 记录版本、架构、提交、运行时、ABI 和编辑器及清单摘要。sbom.json 按 CycloneDX 1.5 列明直接组件、已知版本、输入摘要及 Debian 依赖。图标随应用分发，来源和原始提交见 sbom.json。
-- copyright 含应用许可、Electron、字体、解压、摘要与字体子集组件声明。Chromium 明细见 `/opt/letter-assistant-preview/LICENSES.chromium.html`。系统依赖以目标机实际安装版本和各包 copyright 为准。清单没有逐项展开 Chromium 内嵌依赖，也不代表签名、漏洞扫描或分发批准。
+- `/usr/share/letter-assistant-preview/` 下的 build.json 记录版本、架构、提交、运行时、ABI 和编辑器及清单摘要。sbom.json 按 CycloneDX 1.5 列明直接组件、已知版本、输入摘要及 Debian 依赖。图标随应用分发，来源和原始提交见 sbom.json。
+- `/usr/share/doc/letter-assistant-preview/copyright` 含应用许可、Electron、字体、解压、摘要与字体子集组件声明。Chromium 明细见 `/opt/letter-assistant-preview/LICENSES.chromium.html`。系统依赖以目标机实际安装版本和各包 copyright 为准。清单没有逐项展开 Chromium 内嵌依赖，也不代表签名、漏洞扫描或分发批准。
 - 托管测试先联网准备系统库和测试工具。安装、启动、草稿写入、模拟升级、重装、重开导出及卸载通过独立无外网网络命名空间执行。升级夹具只降低同一程序的包控制版本，不能证明历史版本迁移。保存路径由测试代选，原生对话框的人工操作待验。独立阅读器和 PDF 检查器在测试环境运行，不随包安装。仅以同提交同成品的实际运行回执判定通过。

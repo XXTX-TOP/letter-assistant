@@ -7,11 +7,12 @@ import subprocess
 
 assert os.environ['RUNNER_ENVIRONMENT'] == 'github-hosted'
 name = 'letter-assistant-preview'
-folder = Path('/usr/share/doc') / name
+folder = Path('/usr/share') / name
+docs = Path('/usr/share/doc') / name
 install = Path('/opt') / name
 meta = json.loads((folder/'build.json').read_text())
 sbom = json.loads((folder/'sbom.json').read_text())
-copyrights = (folder/'copyright').read_text()
+copyrights = (docs/'copyright').read_text()
 
 
 def digest(file):
@@ -31,8 +32,8 @@ assert sbom['bomFormat'] == 'CycloneDX' and sbom['specVersion'] == '1.5'
 app = sbom['metadata']['component']
 assert app['name'] == name and app['version'] == query('Version') == meta['version']
 assert props(app) == dict(arch=query('Architecture'),commit=meta['commit'],editorSHA256=meta['editor'])
-assert (folder/'linux.md').read_bytes() == Path('docs/linux.md').read_bytes()
-assert (folder/'Linux-README.txt').read_bytes() == Path('docs/Linux-README.txt').read_bytes()
+assert (docs/'linux.md').read_bytes() == Path('docs/linux.md').read_bytes()
+assert (docs/'Linux-README.txt').read_bytes() == Path('docs/Linux-README.txt').read_bytes()
 assert Path('LICENSE').read_text() in copyrights and (install/'LICENSE').read_text() in copyrights
 assert Path('fonts/Font-notice.txt').read_text() in copyrights
 items = {it['bom-ref']:it for it in sbom['components']}
@@ -40,6 +41,7 @@ assert len(items) == len(sbom['components'])
 assert {ref for deps in sbom['dependencies'] for ref in deps['dependsOn']} == set(items)
 # Explicit dependency even when another desktop package also pulls it in.
 assert 'libx11-xcb1' in query('Depends').split(', '), 'undeclared Chromium X11 bridge'
+assert {'libudev1', 'libgcc-s1 | libgcc1'} <= set(query('Depends').split(', ')), 'old distro providers'
 assert {props(c)['requirement'] for key,c in items.items() if key.startswith('deb:')} == set(query('Depends').split(', '))
 assert {key for key in items if not key.startswith('deb:')} == {
     'electron','Letter Song','Letter Fang','js-sha256','fflate','harfbuzzjs','harfbuzz','icon'}

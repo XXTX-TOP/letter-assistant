@@ -56,6 +56,9 @@ if [[ $(dpkg-query -W -f='${db:Status-Status}' libgcc1 2>/dev/null || :) == inst
   libs=("${libs[@]/#libgcc-s1/libgcc1}")
 fi
 tools=(util-linux desktop-file-utils dbus-x11 fonts-noto-cjk)
+# In 18.04 setpriv is a separate signed package in universe. It is used
+# exclusively by the isolated X11 harness, never by the shipped editor.
+if [[ $1 == bionic ]]; then tools+=(setpriv); fi
 installed(){
   local package
   for package in "${libs[@]}" "${tools[@]}"; do

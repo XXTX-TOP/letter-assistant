@@ -20,7 +20,9 @@ if [[ $1 == write ]]; then
   grep -qx 'linkage=ok' "$RUNNER_TEMP/linux-evidence/preflight.txt"
   grep -qx "arch=$(dpkg --print-architecture)" "$RUNNER_TEMP/linux-evidence/preflight.txt"
   grep -Fqx "package_version=$(dpkg-query -W -f='${Version}' "$name")" "$RUNNER_TEMP/linux-evidence/preflight.txt"
-  cp "/usr/share/doc/$name/sbom.json" "$RUNNER_TEMP/linux-evidence/sbom.json"
+  data=/usr/share
+  if [[ -n $LETTER_LINUX_TAG ]]; then data=/usr/share/doc; fi
+  cp "$data/$name/sbom.json" "$RUNNER_TEMP/linux-evidence/sbom.json"
   launch(){
     local mode=$1 rc trace
     shift

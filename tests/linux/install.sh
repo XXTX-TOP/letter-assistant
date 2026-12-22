@@ -57,7 +57,7 @@ grep -qx 'os_hint=other' "$evidence/preflight.txt" # Ubuntu must never count as 
 grep -qx 'userns=available' "$evidence/preflight.txt"
 grep -qx 'x11_bridge=ok' "$evidence/preflight.txt"
 grep -qx 'linkage=ok' "$evidence/preflight.txt"
-cp "/usr/share/doc/$name/sbom.json" "$evidence/sbom.json"
+cp "/usr/share/$name/sbom.json" "$evidence/sbom.json"
 python3 -B tests/linux/inventory.py
 # Real installed launchers, no debug switches, isolated X11 display.
 for mode in default software; do
@@ -89,6 +89,7 @@ test ! -e "/opt/$name/electron"
 test ! -e "/usr/bin/$name"
 test ! -e /usr/bin/letter-assistant-preflight
 test ! -e "/usr/share/applications/$name.desktop"
+test ! -e "/usr/share/$name"
 test -d "$profile"
 test "$before" = "$(stores)"
 echo 'PASS isolated package install, synthetic control upgrade, reinstall, real launchers, reopen, export and remove with stores retained'
