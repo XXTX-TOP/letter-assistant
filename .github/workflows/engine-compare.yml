@@ -4,6 +4,11 @@ on:
     branches: ['codex/desktop-reconcile-169',codex/letter-zip-bench]
   workflow_dispatch:
     inputs:
+      textkit_host:
+        description: 'TextKit 实验机型，Intel 单独记录功能兼容性'
+        type: choice
+        default: apple
+        options: [apple, intel]
       preview:
         description: '对照对象。默认保留离线打包内核测试。'
         type: choice
@@ -51,8 +56,8 @@ jobs:
 
   preview:
     if: github.event_name == 'workflow_dispatch' && inputs.preview != 'engine'
-    # The opt-in TextKit pair runs both paths on the same ARM64 image.
-    runs-on: macos-26
+    # Intel runs are distinct compatibility samples, never Apple Silicon timings.
+    runs-on: ${{ inputs.preview == 'textkit' && inputs.textkit_host == 'intel' && 'macos-15-intel' || 'macos-26' }}
     timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
@@ -69,16 +74,21 @@ jobs:
           PROBE_MODE: ${{ inputs.preview }}
         run: |
           set -euo pipefail
-          test "$(uname -m)" = arm64
+          cpu='${{ inputs.preview == 'textkit' && inputs.textkit_host == 'intel' && 'x86_64' || 'arm64' }}'
+          test "$(uname -m)" = "$cpu"
           python3 build.py --macos
           cp fonts/{LetterFang,Song}.ttf dist/macos/
           set --
           if [ "$PROBE_MODE" = textkit ]; then
-            set -- -target arm64-apple-macos14.0 -D PREVIEW_TEXTKIT tests/mac-perf/NativeBodyDelta.swift tests/mac-perf/FixtureEditor.swift
+            swiftc -target "$cpu-apple-macos14.0" -parse-as-library -D PREVIEW_TEXTKIT -framework AppKit \
+              tests/mac-perf/NativeBodyDelta.swift tests/mac-perf/NativeDeltaChecks.swift -o "$RUNNER_TEMP/delta-check"
+            "$RUNNER_TEMP/delta-check"
+            set -- -target "$cpu-apple-macos14.0" -D PREVIEW_TEXTKIT tests/mac-perf/NativeBodyDelta.swift tests/mac-perf/FixtureEditor.swift
           fi
           swiftc "$@" -parse-as-library -O -D LETTER_TEST_FIXTURES -framework Cocoa -framework WebKit \
             packaging/Updates.swift packaging/NativeMedia.swift tests/mac-perf/PreviewProbe.swift -o "$RUNNER_TEMP/probe"
           mkdir -p "$RUNNER_TEMP/preview"
+          echo "$cpu" | tee "$RUNNER_TEMP/preview/arch.txt"
           sysctl -n machdep.cpu.brand_string | tee "$RUNNER_TEMP/preview/processor.txt"
           sw_vers -productVersion | tee "$RUNNER_TEMP/preview/system.txt"
       - name: Attribute editor startup stages in disposable copies

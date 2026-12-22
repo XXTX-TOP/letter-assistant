@@ -66,15 +66,18 @@ import Cocoa
     /// Only one native request is in flight. A mismatch requires the caller
     /// to stop the session, never guess an insertion point or overwrite a draft.
     func take(_ view: NSTextView, base: Int) throws -> Change? {
-        guard !broken, let storage, storage === view.textStorage,
+        try take(from: view.textStorage, selection: view.selectedRange(), marked: view.hasMarkedText(), base: base)
+    }
+
+    func take(from observed: NSTextStorage?, selection caret: NSRange, marked: Bool, base: Int) throws -> Change? {
+        guard !broken, let storage, storage === observed,
               revision == base, size == storage.length else { throw Fault.outOfSync }
-        guard !view.hasMarkedText() else { return nil }
+        guard !marked else { return nil }
         guard let span = dirty else {
             if size != shadow.length { throw Fault.outOfSync }
             return nil
         }
         let text = storage.mutableString
-        let caret = view.selectedRange()
         let before = shadow.length
         var lo = span.location, hi = NSMaxRange(span), end = hi - (size - before)
         guard valid(span, size), lo <= end, end <= before,
