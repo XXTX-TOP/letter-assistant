@@ -20,6 +20,7 @@ async function verify(browser,file){
   assert.equal(result.wordReopened,true);
   assert.equal(result.restored,true);
   assert.equal(result.selection,true);
+  await require('./resize-typing.cjs')(page);
   assert.deepEqual(errors,[]);
   console.log('PASS resize and restore',JSON.stringify(result));
  }finally{await page.close()}

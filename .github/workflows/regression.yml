@@ -86,6 +86,7 @@ jobs:
           node tests/ledger-catalog.cjs
           node tests/letter.cjs
           node tests/live-preview.cjs
+          node tests/export-photo-read.cjs
           node tests/diagnostics.cjs
           node tests/repertoire.cjs
           node tests/project.cjs

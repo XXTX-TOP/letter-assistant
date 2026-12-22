@@ -21,6 +21,15 @@ const exportThread=(()=>{
   if(!job||target!==thread||data.job!==job.id)return;
   if(data.token){
    try{
+    // Use only the failed photo from the snapshot taken at dispatch. An
+    // edit, a draft switch or a revoked object URL cannot change the reply.
+    if(data.type==='photo'){
+     const i=data.key;
+     if(!Number.isSafeInteger(i)||i<0||i>=job.originals.length||typeof job.originals[i]!=='string')throw Error();
+     const bytes=job.originals[i];job.originals[i]=null;
+     target.postMessage({token:data.token,bytes});
+     return;
+    }
     const bytes=data.type==='subset'?$('wordSubsetProgram').textContent:
      data.type==='bundled'?await fontResource(data.key,data.unpacked):await personalFonts.forWord(officeFaces.get(data.key),data.unpacked);
     // Native bundled resources are fresh response buffers. Other faces
@@ -37,11 +46,19 @@ const exportThread=(()=>{
  }
  // Replace just the photo leaves for structured clone. Do not walk or copy
  // the body, marks or other immutable model data on the editor thread.
- function binaryPhotos(m){
+ function binaryPhotos(m,originals){
   if(!photoSources.size||typeof Blob.prototype.arrayBuffer!=='function')return m;
+  const parts=new Map();
   const asBinary=pic=>{
    const blob=photoSources.get(pic.url)?.source;
-   return blob?{...pic,url:blob}:pic;
+   if(!blob)return pic;
+   // The serializer deduplicates equal media by object identity.
+   let part=parts.get(pic.url);
+   if(!part){
+    part={imageBlob:blob,type:blob.type,byteLength:blob.size,slot:originals.length};
+    parts.set(pic.url,part);originals.push(pic.url);
+   }
+   return {...pic,url:part};
   };
   if(!m.project)return m.blocks?.length?{...m,blocks:m.blocks.map(b=>({...b,pics:b.pics.map(asBinary)}))}:m;
   const line=b=>b.pics?{...b,pics:b.pics.map(p=>({...p,photo:asBinary(p.photo)}))}:b;
@@ -51,9 +68,9 @@ const exportThread=(()=>{
  function send(model){
   if(job)return Promise.reject(Error('另一份文稿正在生成，请稍候。'));
   if(typeof Worker==='undefined')return direct(model);
-  const id=++counter,task={job:id,model:binaryPhotos(model),originalFang:personalFonts.hasOriginalFang()};
+  const id=++counter,originals=[],task={job:id,model:binaryPhotos(model,originals),originalFang:personalFonts.hasOriginalFang()};
   return new Promise((resolve,reject)=>{
-   job={id,model,resolve,reject};clearTimeout(idle);
+   job={id,model,resolve,reject,originals};clearTimeout(idle);
    try{
     if(!thread){
      const code=$('exportWorkerSource').textContent;

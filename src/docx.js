@@ -92,15 +92,40 @@ function documentArtwork(m,read,known){
  }else if(m.record&&m.header.branding)load('record','key','gold','seal');
  return data;
 }
-function makeDocx({esc,col,isHeading,picDimensions,levels},{art={},extra,footerXml,readFont,readExtraFont,hasOriginalFang,projectWriter,packageWriter,packedFont,inspect,readSubsetProgram}){
+function makeDocx({esc,col,isHeading,picDimensions,levels},{art={},extra,footerXml,readFont,readExtraFont,hasOriginalFang,projectWriter,packageWriter,packedFont,inspect,readSubsetProgram,readPhoto}){
 async function zipPayload(data,compress){
+ // A transferred Blob can fail even when the local source is valid.
+ // Only request the original bytes for this slot. The rest of the ZIP and
+ // the worker's snapshot of text, formatting and relationships stay intact.
+ if(readPhoto&&data?.imageBlob instanceof Blob){
+  const {imageBlob,byteLength,slot}=data;
+  if(!Number.isSafeInteger(slot)||slot<0||!Number.isSafeInteger(byteLength)||byteLength<=0)
+   throw Error('导出图片索引或大小无效。');
+  if(imageBlob.size===byteLength){
+   try{return await zipPayload(imageBlob,false)}
+   catch(error){if(error.name!=='PhotoReadError')throw error}
+  }
+  const bytes=await readPhoto(slot);
+  if(!(bytes instanceof Uint8Array)||bytes.length!==byteLength)throw Error('无法完整读取导出原图。');
+  return zipPayload(bytes,false);
+ }
  // A worker receives the immutable preview Blob. Keep the image in its
  // original backing store and bound CRC scratch space to one MiB.
  if(typeof Blob!=='undefined'&&data instanceof Blob){
   let c=-1;
   const step=1<<20;
   for(let i=0;i<data.size;i+=step){
-   const chunk=await data.slice(i,i+step).arrayBuffer();
+   // WebKit can report a transferred Blob as unreadable. Do not make a
+   // redundant slice for small pictures or accept a partial CRC input.
+   const end=Math.min(i+step,data.size);
+   let chunk;
+   try{
+    chunk=await (data.size<=step?data:data.slice(i,end)).arrayBuffer();
+    if(chunk.byteLength!==end-i)throw Error();
+   }catch(_){
+    const error=Error('无法完整读取导出图片。');
+    error.name='PhotoReadError';throw error;
+   }
    c=documentCRC(new Uint8Array(chunk),c);
   }
   return {c,method:0,size:data.size,packed:data};
