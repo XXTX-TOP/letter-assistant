@@ -13,6 +13,19 @@ import WebKit
     private let scroll = NSScrollView(frame: NSRect(x: 12, y: 42, width: 427, height: 164))
     private let text = NSTextView(usingTextLayoutManager: true)
     private var editing = false
+    private var recorder: NativeBodyDelta?
+
+    private func take() -> NativeBodyDelta.Change? {
+        guard let recorder else { exit(6) }
+        do { return try recorder.take(text, base: revision) }
+        catch { print("Native delta rejected", error, recorder.events, revision); exit(6) }
+    }
+
+    private func closeRecorder() {
+        expect(recorder?.revision == revision && (recorder?.events ?? 0) > revision, "notification coverage")
+        recorder?.close()
+        recorder = nil
+    }
     private var generation = 0, revision = 0, offset = 0, length = 0
     private let current = NSRange(location: NSNotFound, length: 0)
     private var now: Double { ProcessInfo.processInfo.systemUptime * 1000 }
@@ -70,6 +83,8 @@ import WebKit
             scroll.displayIfNeeded()
             expect(text.textLayoutManager != nil && text.string == original, "configuration drift")
             expect(history.groupingLevel == 0, "unclosed history")
+            guard let storage = text.textStorage, recorder == nil else { exit(6) }
+            recorder = NativeBodyDelta(storage)
             editing = configuration["selection"] == 1
             if !editing { history.beginUndoGrouping() }
             respond("ready")
@@ -80,6 +95,7 @@ import WebKit
         if editing { exercise(key, browser, window); return true }
         if key == "kitClose" {
             expect(revision == 23, "missing input")
+            closeRecorder()
             let result = (initial as NSString).replacingCharacters(
                 in: NSRange(location: offset - revision, length: 0),
                 with: String(repeating: "甲", count: revision - 1) + "家")
@@ -117,6 +133,7 @@ import WebKit
         if key == "kitMark" {
             text.setMarkedText("jia", selectedRange: NSRange(location: 3, length: 0), replacementRange: current)
             expect(text.hasMarkedText() && text.markedRange() == NSRange(location: offset, length: 3), "marked range")
+            expect(take() == nil, "preedit must stay native")
             respond("marked")
             return true
         }
@@ -128,12 +145,15 @@ import WebKit
         scroll.layoutSubtreeIfNeeded()
         scroll.displayIfNeeded()
         let displayed = now
+        guard let patch = take() else { print("No edit from native text storage"); exit(6) }
+        expect(patch.range == NSRange(location: offset, length: 0) && patch.removed.isEmpty &&
+               patch.inserted == (commit ? "家" : "甲"), "native typed text mismatch")
         offset += 1
         length += 1
         revision += 1
         expect(!text.hasMarkedText() && text.selectedRange() == NSRange(location: offset, length: 0), "caret")
         expect(text.textStorage?.length == length && text.textLayoutManager != nil, "layout manager or length")
-        respond(commit ? "commit" : "plain", insert: inserted - start, layout: displayed - inserted)
+        respond(commit ? "commit" : "plain", insert: inserted - start, layout: displayed - inserted, fields: patch.fields)
         return true
     }
 
@@ -165,14 +185,14 @@ import WebKit
             expect(text.string == after && (before as NSString).substring(with: range) == remove &&
                    (before as NSString).replacingCharacters(in: range, with: insert) == after, "unexpected TextKit range")
             expect(before.utf16.count == length && NSMaxRange(caret) <= after.utf16.count, "selection bounds")
-            let n = length
+            guard let patch = take() else { print("Missing native range", key); exit(6) }
+            expect(patch.range == range && patch.removed == remove && patch.inserted == insert &&
+                   patch.selection == caret, "captured range differs from fixture")
             length = after.utf16.count
             revision += 1
-            respond("edit", fields: [
-                "op": key, "baseRevision": revision - 1, "beforeLength": n,
-                "location": at, "removed": remove, "inserted": insert,
-                "start": caret.location, "count": caret.length
-            ])
+            var fields = patch.fields
+            fields["op"] = key
+            respond("edit", fields: fields)
         }
         switch key {
         case "kitCancel":
@@ -182,10 +202,12 @@ import WebKit
                 for token in ["h", "he", "hedui"] {
                     text.setMarkedText(token, selectedRange: NSRange(location: token.utf16.count, length: 0), replacementRange: current)
                     expect(text.hasMarkedText() && text.markedRange().location == at, "candidate update")
+                    expect(take() == nil && recorder?.revision == 0, "candidate leaked")
                 }
                 text.insertText("", replacementRange: current)
             }
             expect(!text.hasMarkedText() && text.string == initial && text.selectedRange() == marked, "cancel changed content")
+            expect(take() == nil && recorder?.revision == 0, "cancelled edit leaked")
             respond("cancelled")
         case "kitReplace":
             expect(revision == 0 && text.string == initial, "replace base")
@@ -215,6 +237,7 @@ import WebKit
             result(changed, trimmed, "𠮷", "")
         case "kitDone":
             expect(revision == 6 && !history.canRedo && text.string == trimmed, "end of native history")
+            closeRecorder()
             history.removeAllActions()
             window.makeFirstResponder(browser)
             scroll.removeFromSuperview()

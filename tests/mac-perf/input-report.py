@@ -28,6 +28,7 @@ def groups(data):
         if "exercise" in data or len(samples) > 8:
             cases = [(2, "existing"), (2, "native"), (2, "bounded"),
                      (80, "bounded"), (80, "native"), (80, "existing")]
+            require(data["captured"] == 8 * 23, "missing captured edits")
             extra = data["exercise"]
             require(extra["revisionCount"] == extra["fullMatches"] == 6 and
                     extra["photos"] == 4 and extra["rejected"] >= 90 and
@@ -100,7 +101,7 @@ def summary(data):
             lines.append(f"| {label} | {key} | {a:.3g} | {b:.3g} | {values} |")
     if phase == "textkit" and "exercise" in data:
         trial = data["exercise"]
-        lines.extend(["", f'选区、撤销和重做与全量预览相符 {trial["fullMatches"]}/6，'
+        lines.extend(["", f'从原生文本存储读取 {data["captured"]} 次输入，选区、撤销和重做与全量预览相符 {trial["fullMatches"]}/6，'
                       f'四图重开通过，拒绝异常增量 {trial["rejected"]} 次，最大单条 {trial["maxBytes"]} 字节。'])
     return "\n".join(lines)
 

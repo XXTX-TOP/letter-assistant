@@ -3,7 +3,7 @@
 // The text view never receives a document through the script bridge.
 const compareTextKit=async()=>{
  let quick=false,latch=0,exercise;
- let session=0,received=0,awaiting=null,response=null;
+ let session=0,received=0,awaiting=null,response=null,captured=0;
  const samples=[],parts=2857;
  const original=Array.from({length:parts},(_,i)=>'第'+(i+1)+'项现场复检记录。').join('\n');
  const oldDisplay=input.style.display;
@@ -23,13 +23,13 @@ const compareTextKit=async()=>{
    const item=awaiting;awaiting=null;item.done(delta);
    return;
   }
-  const ch=delta.key==='commit'?'家':delta.key==='plain'?'甲':'';
-  const at=delta.offset-1;
-  ensure(ch&&response===null&&delta.revision===received+1,'lost or duplicated delta');
-  ensure(input.value.length+1===delta.length&&input.selectionStart===at&&input.selectionEnd===at,'delta base mismatch');
-  received=delta.revision;
-  const start=now();
-  input.setRangeText(ch,at,at,'end');
+  const start=now(),at=delta.offset-1;
+  const patch=decodeEdit(delta,session,received,input.value,input.maxLength,false);
+  ensure(patch&&response===null&&['commit','plain'].includes(delta.key),'lost or duplicated delta');
+  ensure(patch.end===at&&delta.location===at&&delta.count===0&&delta.start===delta.offset&&
+         input.selectionStart===at&&input.selectionEnd===at,'delta base mismatch');
+  received=delta.revision;captured++;
+  input.setRangeText(delta.inserted,delta.location,patch.end,'end');
   response={insert:delta.insert,layout:delta.layout,apply:now()-start};
   input.dispatchEvent(new Event('input',{bubbles:true}));
   // At most one early flush per frame, from the selected hosted experiment.
@@ -94,5 +94,6 @@ const compareTextKit=async()=>{
   const order=[[1,'existing'],[1,'native'],[1,'bounded'],[79,'bounded'],[79,'native'],[79,'existing']];
   for(const args of [...order,...order.slice().reverse()])await series(...args);
  }finally{if(latch)cancelAnimationFrame(latch);input.style.display=oldDisplay;delete window.receiveFixture}
- return JSON.stringify({samples,exercise,systemIME:null,physicalDisplay:null});
+ ensure(captured===8*23,'missing native text storage events');
+ return JSON.stringify({samples,exercise,captured,systemIME:null,physicalDisplay:null});
 };

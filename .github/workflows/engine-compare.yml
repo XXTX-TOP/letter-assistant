@@ -74,7 +74,7 @@ jobs:
           cp fonts/{LetterFang,Song}.ttf dist/macos/
           set --
           if [ "$PROBE_MODE" = textkit ]; then
-            set -- -target arm64-apple-macos14.0 -D PREVIEW_TEXTKIT tests/mac-perf/FixtureEditor.swift
+            set -- -target arm64-apple-macos14.0 -D PREVIEW_TEXTKIT tests/mac-perf/NativeBodyDelta.swift tests/mac-perf/FixtureEditor.swift
           fi
           swiftc "$@" -parse-as-library -O -D LETTER_TEST_FIXTURES -framework Cocoa -framework WebKit \
             packaging/Updates.swift packaging/NativeMedia.swift tests/mac-perf/PreviewProbe.swift -o "$RUNNER_TEMP/probe"

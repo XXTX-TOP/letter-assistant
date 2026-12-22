@@ -1,16 +1,21 @@
 // Hosted-only TextKit contract. Positions use UTF-16, like NSRange and
 // setRangeText. Never commit marked text or patch a different editor session.
-function decodeEdit(d,id,seq,source,max){
+function decodeEdit(d,id,seq,source,max,materialize=true){
  const units=s=>typeof s==='string'&&s.length<=4096&&!/[\r\u0000]|[\ud800-\udfff]/u.test(s);
  const inside=(text,i)=>Number.isSafeInteger(i)&&i>=0&&i<=text.length&&!/[\udc00-\udfff]/.test(text.charAt(i));
- if(d?.key!=='edit'||d.id!==id||d.baseRevision!==seq||d.revision!==seq+1||d.beforeLength!==source.length||
+ if(!['edit','plain','commit'].includes(d?.key)||d.id!==id||d.baseRevision!==seq||d.revision!==seq+1||d.beforeLength!==source.length||
     !units(d.removed)||!units(d.inserted)||d.removed===d.inserted||!inside(source,d.location))return null;
  const end=d.location+d.removed.length;
  if(!inside(source,end)||!source.startsWith(d.removed,d.location)||
     d.length!==source.length-d.removed.length+d.inserted.length||d.length>max)return null;
- const next=source.slice(0,d.location)+d.inserted+source.slice(end);
- if(!inside(next,d.start)||!Number.isSafeInteger(d.count)||d.count<0||!inside(next,d.start+d.count))return null;
- return {end,next};
+ // Check selection against the three segments without cloning the whole
+ // letter on every native keystroke. Only the independent oracle needs next.
+ const boundary=i=>i<=d.location?inside(source,i):
+  i<=d.location+d.inserted.length?inside(d.inserted,i-d.location):
+  inside(source,i-d.location-d.inserted.length+end);
+ if(!Number.isSafeInteger(d.start)||!Number.isSafeInteger(d.count)||d.count<0||
+    !boundary(d.start)||!boundary(d.start+d.count))return null;
+ return materialize?{end,next:source.slice(0,d.location)+d.inserted+source.slice(end)}:{end};
 }
 
 async function exerciseTextKit({original,command,id}){
@@ -45,7 +50,7 @@ async function exerciseTextKit({original,command,id}){
   const op=order[i],slot=history[i+1];
   const d=await command(op,'edit');
   maxBytes=Math.max(maxBytes,new TextEncoder().encode(JSON.stringify(d)).byteLength);
-  const valid=v=>decodeEdit(v,id,i,input.value,input.maxLength);
+  const valid=v=>v.key==='edit'&&decodeEdit(v,id,i,input.value,input.maxLength);
   const bad=[{id:id-1},{revision:i},{revision:i+2},{baseRevision:i-1},{location:-1},{location:input.value.length+1},
              {beforeLength:d.beforeLength-1},{removed:'错'},{inserted:'\ud800'},{inserted:'\udc00'},
              {count:-1},{start:d.length+1},{key:'marked'},{inserted:'x'.repeat(4097)}];
@@ -54,6 +59,7 @@ async function exerciseTextKit({original,command,id}){
   for(const diff of bad){ensure(!valid({...d,...diff}),'bad change accepted');refused++}
   const patch=valid(d);
   ensure(d.op===op&&patch&&input.value===expected&&revision===version,'delta context');
+  ensure(decodeEdit(d,id,i,input.value,input.maxLength,false)?.end===patch.end,'bounded decode');
   expected=[original,changed,trimmed][slot];
   ensure(patch.next===expected,'native result');
   input.setSelectionRange(d.location,patch.end);
