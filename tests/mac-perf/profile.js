@@ -226,6 +226,44 @@ for(const size of [0,6,23,24]){
   [...sizes].every(([key,h])=>h>0&&h===heights.get(key)),'independent geometry '+size);
  results.restore[size]={sync:summary(sync),first:summary(first),next:summary(next),writes,fullMatch:true};
 }
+// A notice uses a separate renderer. Check one edit outside the timed sample
+// so instrumentation never affects the AppKit or script measurements.
+results.notices={};
+for(const count of [6,250,2500]){
+ const field=$('docBody'),body=sample(count),last=body.length-1;
+ requireValue(projectUI.choose('公告',{...projectDocs.blank('公告'),title:'合成复核公告',body},true),'notice switch');
+ await document.fonts.ready;await tick();
+ const text=()=>Array.from(sheets.querySelectorAll('[data-offset]'),el=>el.textContent).join('\n');
+ const rows=Array.from(sheets.querySelectorAll('.docP[data-offset]'));
+ const logos=Array.from(sheets.querySelectorAll('.noticeMark'));
+ requireValue(text()===body&&rows.length===count&&logos.length===2*sheets.childElementCount,'notice setup');
+ const writes={formats:0,recounts:0};
+ const html=textMarks.html,pages=countPages;
+ const edit=(i,times)=>{
+  field.setRangeText(i%2?'甲':'乙',last,last+1,'end');
+  after(); // complete the input control's own pending layout first
+  record(times,()=>{
+   field.dispatchEvent(new Event('input',{bubbles:true}));
+   previewSync.flush();
+   after();
+  });
+  requireValue(sheets.querySelector('[data-offset="'+(body.lastIndexOf('\n')+1)+'"]').textContent.endsWith(i%2?'甲':'乙'),'stale notice');
+ };
+ try{
+  textMarks.html=(...args)=>{writes.formats++;return html(...args)};
+  countPages=(...args)=>{writes.recounts++;return pages(...args)};
+  edit(0);
+ }finally{textMarks.html=html;countPages=pages}
+ writes.lostRows=rows.filter(n=>!n.isConnected).length;
+ writes.lostLogos=logos.filter(n=>!n.isConnected).length;
+ const samples=[];
+ for(let i=1;i<=28;i++)edit(i,i>4?samples:null);
+ requireValue(text()===field.value&&projectUI.get().body===body.slice(0,last)+'乙','notice model');
+ const old=sheets.innerHTML;
+ resetMetrics();projectUI.render();
+ requireValue(old===sheets.innerHTML,'notice reflow mismatch');
+ results.notices[count]={writes,pages:sheets.childElementCount,editor:summary(samples),fullMatch:true};
+}
 results.fullMatch=true;
 return JSON.stringify(results);
 

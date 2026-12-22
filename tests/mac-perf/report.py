@@ -147,6 +147,20 @@ for size in ("0", "6", "23", "24"):
     print(f"| {size} | " + " | ".join(cols) + " |")
 
 
+print("\n### 公告正文单字修改\n")
+print("在控件自身布局完成后计时。单次格式和节点计数在计时外采集。")
+print("| 段数 | 文本格式化 | 计页 | 替换的正文节点 | 被替换的标识 | 编辑和同步排版 P95 (ms) |")
+print("| ---: | ---: | ---: | ---: | ---: | ---: |")
+for length in ("6", "250", "2500"):
+    pair = [p["notices"][length] for p in probes]
+    assert all(s["fullMatch"] and s["editor"]["n"] == 24 for s in pair)
+    assert pair[0]["pages"] == pair[1]["pages"]
+    assert pair[1]["writes"] == dict(formats=1, recounts=1, lostRows=0, lostLogos=0), pair[1]
+    cols = [" → ".join(str(s["writes"][k]) for s in pair) for k in ("formats", "recounts", "lostRows", "lostLogos")]
+    cols.append(" → ".join(str(s["editor"]["p95"]) for s in pair))
+    print(f"| {length} | " + " | ".join(cols) + " |")
+
+
 def comparison(scene, pages, operation, phase, paired):
     # Compare adjacent base/candidate rounds on the same VM. Report both
     # individual changes and the difference of medians. They can disagree.
@@ -195,5 +209,6 @@ for row in changes:
 out = dict(schema=1, unit="ms", reference=reference, candidate=candidate,
            physicalDisplay=None, systemIME=None, measurements=changes,
            offsetTraffic={"base": old_traffic, "new": new_traffic},
+           notices={"base": probes[0]["notices"], "new": probes[1]["notices"]},
            restore={"base": probes[0]["restore"], "new": probes[1]["restore"]})
 (base / "comparison.json").write_text(json.dumps(out, indent=2) + "\n")

@@ -80,7 +80,54 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   assert.equal(d.closing,'感谢您的理解！');assert.equal(d.issuer,'示例客户服务中心');
   assert.ok(!(await text()).includes('##'));assert.match(await text(),/6\+12A\+6 Low-E/);
   await check();await noEmbed();const warm=await save('#export','warm.docx');
-  await select('公告');await p.fill('#topicName','关于保养的公告');assert.equal((await draft()).title,'关于保养的公告');await p.fill('#docBody','甲 & 乙 <测试>');await p.fill('#docIssuer','示例中心');
+  await select('公告');
+  // A local body correction should not recreate the entire page, including
+  // its two header logos. The complete layout remains the independent oracle.
+  await p.evaluate(()=>{
+   const sheets=$('sheets'),check=(x,label)=>{if(!x)throw Error('notice: '+label)};
+   const draft={...projectDocs.blank('公告'),title:'合成复核公告',body:Array.from({length:250},(_,i)=>'第'+(i+1)+'项现场复检记录。').join('\n')};
+   const draw=(d,target)=>projectPreview.render(projectDocs.model(projectDocs.normalize(d)),target);
+   const equal=(d,label)=>{
+    draw(d,'docBody');
+    const markup=sheets.innerHTML;
+    resetMetrics();draw(d);
+    check(sheets.innerHTML===markup,label);
+   };
+   try{
+    resetMetrics();draw(draft);
+    const rows=Array.from(sheets.querySelectorAll('.docP[data-offset]'));
+    const frame=rows.at(-1).closest('.frame'),logos=Array.from(frame.querySelectorAll('.noticeMark'));
+    const old=rows.at(-1).firstChild,html=textMarks.html,recount=countPages;
+    let formatted=0,recounts=0;
+    check(rows.length===250&&logos.length===2,'fixture');
+    const next={...draft,body:draft.body.slice(0,-1)+'甲'};
+    try{
+     textMarks.html=(...args)=>{formatted++;return html(...args)};
+     countPages=(...args)=>{recounts++;return recount(...args)};
+     draw(next,'docBody');
+    }finally{textMarks.html=html;countPages=recount}
+    check(formatted===1&&recounts===1,'unnecessary text or page count recomputation');
+    check(old.isConnected&&old.data.endsWith('甲')&&logos.every(el=>el.isConnected),'page replaced for one word');
+    check(rows.every(el=>el.isConnected),'lost prior paragraphs');
+    const snapshot=sheets.innerHTML;
+    resetMetrics();draw(next);check(sheets.innerHTML===snapshot,'last word reflow');
+    equal({...next,body:next.body.replace('第8项','第8项新增')},'offsets and checkpoints');
+    equal({...draft,body:draft.body+'\n一、变更\n复查&补充<合成>'},'headings and entities');
+    equal({...draft,body:'长段'.repeat(1480)+'\n末段'},'split paragraph');
+    const short={...draft,body:'同步调整第一段。\n复查现场。'};
+    equal(short,'long to short');
+    equal({...short,body:short.body+'甲',noticeLogos:{left:'key',right:'none'}},'stationery with edit');
+    check(sheets.querySelectorAll('.noticeMark').length===1,'previous logo');
+    equal({...short,body:short.body+'乙',pageStyle:'single'},'footer with edit');
+    equal({...short,body:short.body+'丙',standard:'custom',size:16,leading:30},'size and line height');
+    equal({...short,marks:{body:[[0,2,1,'FF0000']]}},'red and bold');
+    equal({...short,marks:{body:[[0,2,2,'0000FF']]}},'mark change');
+    equal({...short,layout:'table',rows:[['待核','合成单位','复验']]},'table');
+    equal({...short,kind:'温馨提示'},'switch kind');
+    equal({...short,kind:'对外通知'},'external notice');
+   }finally{resetMetrics();projectUI.render()}
+  });
+  await p.fill('#topicName','关于保养的公告');assert.equal((await draft()).title,'关于保养的公告');await p.fill('#docBody','甲 & 乙 <测试>');await p.fill('#docIssuer','示例中心');
   await p.selectOption('#docStandard','official');await check();
   await p.selectOption('#docStandard','custom');await p.fill('[data-doc=leading]','14');
   assert.equal(await p.evaluate(()=>projectUI.check()),null);

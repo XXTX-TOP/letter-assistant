@@ -336,7 +336,7 @@ const frameMarkup=new WeakMap(),frameCursors=new WeakMap();
 // A body-only edit can replace the text of a single measured paragraph.
 // Only use this path when all its neighbours, offsets, page count and styles
 // are unchanged. A split, rich run or entity uses normal page rendering.
-function patchPlainParagraph(frame,before,after){
+function patchPlainParagraph(frame,before,after,projectMarkup){
  if(!before||before.length!==after.length)return false;
  let at=-1;
  for(let i=0;i<after.length;i++)if(before[i]!==after[i]){
@@ -344,9 +344,14 @@ function patchPlainParagraph(frame,before,after){
   at=i;
  }
  if(at<0)return false;
- const simple=/^<div data-offset="(\d+)" class="para( head)?">([^<&]+)<\/div>$/;
+ const simple=projectMarkup?
+  /^<div class="docP" data-field="body" data-offset="(\d+)"( data-block="\d+" data-shift="0" style="[^"]*")>([^<&]+)<\/div>$/:
+  /^<div data-offset="(\d+)" class="para( head)?">([^<&]+)<\/div>$/;
  const prev=simple.exec(before[at]),next=simple.exec(after[at]);
  if(!prev||!next||prev[1]!==next[1]||prev[2]!==next[2])return false;
+ // The notice header, stationery, page dimensions and footer live outside
+ // the parts array. Prove that only this text changed before retaining them.
+ if(projectMarkup&&frameMarkup.get(frame)!==projectMarkup.replace(after[at],()=>before[at]))return false;
  const el=plainParagraphNode(frame,prev[1],prev[3]);
  if(!el)return false;
  el.firstChild.data=next[3];return el;
@@ -423,7 +428,7 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0,after=-1){
    }
   }
   if(frameMarkup.get(frame)!==markup){
-   if(!prior||!patchPlainParagraph(frame,prior[i],parts)){
+   if(!prior||!patchPlainParagraph(frame,prior[i],parts,m.project&&markup)){
     frame.innerHTML=markup;
     frameCursors.set(frame,frame.querySelectorAll('[data-offset]'));
    }

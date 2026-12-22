@@ -106,6 +106,15 @@ const projectPreview=(()=>{
   if(b.type==='signBox')return `<div class="docSignBox song" data-field="box">${b.label}<div style="height:${b.height/20}pt"></div></div>`;
   return paragraph(b);
  }
+ // The current measurement table owns exactly one notice snapshot. A
+ // document switch or font/width reset invalidates both at the same time.
+ const notices=new WeakMap();
+ function sameParagraph(saved,b){
+  if(!saved||saved.text!==b.text||saved.offset!==b.offset)return false;
+  for(const k in b)if(saved[k]!==b[k])return false;
+  for(const k in saved)if(!(k in b))return false;
+  return true;
+ }
  function render(m,target){
   personalFonts.apply(m);
   const desk=$('desk'),oldY=desk.scrollTop,oldX=desk.scrollLeft,g=m.geo,px=layout.units.px(1);
@@ -161,15 +170,25 @@ const projectPreview=(()=>{
   }
   const paragraphs=[];
   m.items.forEach((b,i)=>{b.previewIndex=i});
-  if(m.items.length>=24){
-   measureParagraphs(measure,nextHeights,add=>{
-    m.items.forEach((b,i)=>{
-     if(b.type!=='p'||b.text.length>2000)return;
-     const html=single(b),key=geometryKey(html);
-     paragraphs[i]={html,key};
-     add(key,html);
-    });
+  const notice=projectDocs.noticeBrand(m.kind)&&m.items.every(b=>b.type==='p');
+  const previous=notice&&target==='docBody'?notices.get(heights):null;
+  const prior=previous?.kind===m.kind?previous:null;
+  if(m.items.length>=24||notice){
+   const collect=add=>m.items.forEach((b,i)=>{
+    if(b.type!=='p'||b.text.length>2000)return;
+    let row=prior?.paragraphs[i];
+    if(!sameParagraph(row?.snapshot,b)){
+     const html=single(b);
+     // Only primitive inputs. Rich runs, lists and font-dependent tracking
+     // always use the formatter. Never cache the whole draft or a logo URL.
+     const save=notice&&!b.reportSpacing&&Object.values(b).every(v=>typeof v!=='object');
+     row={html,key:geometryKey(html),snapshot:save?{...b}:null};
+    }
+    paragraphs[i]=row;
+    if(add)add(row.key,row.html);
    });
+   if(m.items.length>=24)measureParagraphs(measure,nextHeights,collect);
+   else collect(null);
   }
   const measured=(b,i)=>paragraphs[i]?size(paragraphs[i].html,paragraphs[i].key):size(single(b));
   m.items.forEach((b,i)=>{
@@ -189,8 +208,9 @@ const projectPreview=(()=>{
   });
   if(!m.items.length)put('<div class="dim">请在左侧填写标题和正文。</div>');
   measure.replaceChildren();heights=nextHeights;
-  updateSheets(pp,m,px,0);
-  zoom();desk.scrollTop=oldY;desk.scrollLeft=oldX;followInput(target);countPages();
+  updateSheets(pp,m,px,0,prior?.pages);
+  if(notice)notices.set(nextHeights,{kind:m.kind,paragraphs,pages:pp});
+  zoom(false);desk.scrollTop=oldY;desk.scrollLeft=oldX;followInput(target);countPages();
   return issues;
  }
  function review(m,issues){
