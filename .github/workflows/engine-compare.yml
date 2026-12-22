@@ -8,7 +8,7 @@ on:
         description: '对照对象。默认保留离线打包内核测试。'
         type: choice
         default: engine
-        options: [engine, profile, compare, compare15, appkit, isolate, startup, startup15, queue, resize, resize-edge, resize-intel]
+        options: [engine, profile, compare, compare15, appkit, isolate, startup, startup15, queue, resize, resize-edge, resize-intel, resize-cost]
 permissions:
   contents: read
 jobs:
@@ -49,6 +49,31 @@ jobs:
           path: ${{ runner.temp }}/metrics.json
           retention-days: 14
 
+  resize-cost:
+    if: github.event_name == 'workflow_dispatch' && inputs.preview == 'resize-cost'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 27e1c843d6395c465feeedfa597ae288152ba3bf
+          path: previous
+          persist-credentials: false
+      - name: Trace repeated edits separately from timed pairs
+        run: |
+          set -euo pipefail
+          npm install --no-save --ignore-scripts playwright-core@1.55.0
+          python3 previous/build.py
+          python3 build.py
+          node tests/resize-cost.cjs previous/dist/LetterAssistant.html dist/LetterAssistant.html | tee resize-cost.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: resize-cost
+          path: resize-cost.jsonl
+          retention-days: 14
   resize-edge:
     if: github.event_name == 'workflow_dispatch' && inputs.preview == 'resize-edge'
     runs-on: windows-2022
@@ -62,7 +87,7 @@ jobs:
       - run: node tests/resize-roundtrip.cjs dist/LetterAssistant.html msedge
 
   preview:
-    if: github.event_name == 'workflow_dispatch' && inputs.preview != 'engine' && inputs.preview != 'resize-edge'
+    if: github.event_name == 'workflow_dispatch' && inputs.preview != 'engine' && inputs.preview != 'resize-edge' && inputs.preview != 'resize-cost'
     runs-on: ${{ inputs.preview == 'resize-intel' && 'macos-15-intel' || 'macos-26' }}
     timeout-minutes: 14
     steps:
