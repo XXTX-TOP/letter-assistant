@@ -104,7 +104,10 @@ const compareTextKit=async()=>{
   exercise=await exerciseTextKit({original,command,id:++session});
   received=0;
   const order=[[1,'existing'],[1,'native'],[1,'bounded'],[79,'bounded'],[79,'native'],[79,'existing']];
-  for(const args of [...order,...order.slice().reverse()])await series(...args);
+  for(const args of [...order,...order.slice().reverse()]){
+   try{await series(...args)}
+   catch(e){throw Error('trial '+samples.length+' '+args.join('/')+' '+e.message)}
+  }
  }finally{if(latch)cancelAnimationFrame(latch);input.style.display=oldDisplay;delete window.receiveFixture}
  ensure(captured===8*23,'missing native text storage events');
  return JSON.stringify({samples,exercise,captured,exportCheck,photoCount:fixed.length,systemIME:null,physicalDisplay:null});

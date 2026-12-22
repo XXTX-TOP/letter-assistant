@@ -114,8 +114,18 @@ function textKitAttachments(){
 // Exercise the unchanged export from the real draft, outside timed samples.
 // Resolve the actual relationships in document order, not the ZIP file order.
 async function checkAttachmentExport(draft,fixed){
- const blob=await docx(model());
- const archive=await wordArchive.open(new File([blob],'合成四图长函.docx'));
+ const data=model();
+ const blob=await docx(data).catch(e=>{throw Error('encode docx embed='+!!data.embed+' '+e.message)});
+ const file=new File([blob],'合成四图长函.docx');
+ const archive=await wordArchive.open(file).catch(async error=>{
+  // Separate a WebKit Blob/File transport failure from OOXML validation.
+  // Diagnostics never accept a failed read, even when a second read succeeds.
+  const control=new Blob(['abc']);
+  const sizes=await Promise.all([blob,file,file.slice(0,4),control].map(async value=>{
+   try{return (await value.arrayBuffer()).byteLength}catch(e){return e.name}
+  }));
+  throw Error('open docx size='+blob.size+' embed='+!!data.embed+' reads='+sizes.join('/')+' '+error.message);
+ });
  const ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
  const rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
  const paragraphs=[...archive.doc.getElementsByTagNameNS(ns,'p')];
