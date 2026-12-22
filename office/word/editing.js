@@ -6,6 +6,11 @@ globalThis.letterWordPane=(()=>{
  const w='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
  const marked=/^la1-[0-9a-f]{8}-[0-9]{1,3}(?:~[^~]{1,32})?$/;
  const plain=s=>String(s||'').replace(/\r\n?|\v/g,'\n');
+ const dispatchFields=new Map([
+  ['机关代字',['prefix','仅填写机关代字，如“示办发”。']],
+  ['年份',['year','年份应为四位数字。']],
+  ['发文序号',['serial','发文序号应为正整数，不加“第”或“号”。']]
+ ]);
  const fieldQuery='items/tag,items/id,items/text,items/title,items/cannotEdit';
  // Word can return a working URL, a final carriage return, section defaults
  // and several empty paragraphs for an untouched Mac document.
@@ -495,12 +500,14 @@ globalThis.letterWordPane=(()=>{
      label.append('（自动）');continue;
     }
     const numeric=daily&&forms.numbers.has(title);
-    if(numeric)input.inputMode='numeric';
-    const validate=numeric?value=>forms.numeric(title,value)!==null?'':
+    const issue=kind===engine.dispatch?.kind&&dispatchFields.get(title);
+    if(numeric||issue&&issue[0]!=='prefix')input.inputMode='numeric';
+    const normalizeIssue=issue&&((value)=>engine.dispatch.issuePart(issue[0],value));
+    const validate=issue?value=>normalizeIssue(value)===null?issue[1]:'':numeric?value=>forms.numeric(title,value)!==null?'':
       (forms.numbers.get(title).startsWith('due')||['day','month'].includes(forms.numbers.get(title))?
        '请核对月、日或小时的范围。':'数量仅填 0 至 99999999 的整数，不确定请留空。'):null;
     const send=async value=>{
-     const next=(numeric?forms.numeric(title,value):value)||blank;
+     const next=(issue?normalizeIssue(value):numeric?forms.numeric(title,value):value)||blank;
      const layout=body?engine.bodyLayout(kind,next):null;
      const linked=daily&&(forms.pairs.has(title)||forms.detailGroup(familyFields)?.keys.includes(title));
      const changes=new Map([[state,{next,layout}]]);
@@ -512,7 +519,7 @@ globalThis.letterWordPane=(()=>{
       for(const [f,n] of diff.changes)changes.set(f,n);
      }
      await writeFields(watch,changes);
-     if(numeric&&input.value===value)input.value=next===blank?'':next;
+     if((numeric||issue)&&input.value===value)input.value=next===blank?'':next;
      refreshReport?.();
      return note;
     };

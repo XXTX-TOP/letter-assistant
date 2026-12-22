@@ -41,7 +41,7 @@ const governmentFormat=(()=>{
  }
  const heading=s=>book.outline(s)?.level||0;
  let segmenter;
- function titleLines(title,width){
+ function titleLines(title,width,terms){
   // Balance long titles at word boundaries without rewriting the draft.
   // Offsets stay in UTF-16, even when a name contains supplementary characters.
   if(!title)return [];
@@ -54,13 +54,21 @@ const governmentFormat=(()=>{
    segmenter??=new Intl.Segmenter('zh',{granularity:'word'});
    for(const part of segmenter.segment(title))boundaries.add(part.index);
   }
+  // Platform dictionaries can disagree about boundaries inside names
+  // and compounds. Use the template's soft constraints in UTF-16 units,
+  // without changing the text or overriding the physical line width.
+  const inside=new Set();
+  if(terms)for(const {index,0:word} of title.matchAll(terms)){
+   boundaries.add(index);boundaries.add(index+word.length);
+   for(let i=1;i<word.length;i++)inside.add(index+i);
+  }
   while(points.length-start>limit){
    const left=points.length-start,rows=Math.ceil(left/limit),balance=Math.ceil(left/rows);
    let cut=balance,best=Infinity;
    const lower=Math.max(2,left-(rows-1)*limit);
    for(let i=lower;i<=Math.min(limit,left-2);i++){
     const at=start+i,c=points[at],prior=points[at-1];
-    const score=Math.abs(i-balance)*2+(boundaries.has(offsets[at])?0:9)+
+    const score=Math.abs(i-balance)*2+(inside.has(offsets[at])?60:boundaries.has(offsets[at])?0:9)+
      (/[（《“〔(]/.test(prior)||/[，、。）》”〕：；）)]/.test(c)?90:0)+
      (/[A-Za-z0-9]/.test(c)&&/[A-Za-z0-9]/.test(prior)?60:0);
     if(score<best){best=score;cut=i}
