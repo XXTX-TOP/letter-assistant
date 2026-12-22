@@ -124,7 +124,7 @@ function receiveLetterEdit(d){
     Object.keys(prior.marks||{}).some(k=>textMarks.lookup(d,k)!==textMarks.lookup(prior,k)))formatUI.load(d,false);
  for(const k of ids)if(d[k]!==prior[k])$(k).value=d[k];
  $('sync').checked=d.sync!==false;$('embed').checked=d.embed!==false;
- for(const el of document.querySelectorAll('[name=level]'))el.checked=el.value===(d.level||'普通');
+ for(const el of $('letterPriority').querySelectorAll('[name=level]'))el.checked=el.value===(d.level||'普通');
  syncLetterCenter();changed();
 }
 // Bulk restore only. In the macOS WebKit host, assigning a long multiline
@@ -154,7 +154,7 @@ function restore(d){
  }
  syncLetterCenter();
  $('sync').checked=d.sync!==false;$('embed').checked=d.embed!==false;
- for(const el of document.querySelectorAll('[name=level]'))el.checked=el.value===(d.level||'普通');
+ for(const el of $('letterPriority').querySelectorAll('[name=level]'))el.checked=el.value===(d.level||'普通');
  blocks=d.blocks||[];$('attachdetails').open=!!(blocks.length||d.attachment);$('more').open=!$('sync').checked;
  previewSync.reset();showBlocks();render();$('desk').scrollTop=0;document.querySelector('.editor').scrollTop=0;
 }

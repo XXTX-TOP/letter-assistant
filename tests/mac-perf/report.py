@@ -46,7 +46,7 @@ for label, records in zip(("baseline", "candidate"), groups):
 
 
 def phases(mode):
-    always = ("dispatchToInput", "inputToDOM", "inputToFrame", "dispatchToFrame")
+    always = ("dispatchToInput", "inputToDOM", "domToFrame", "inputToFrame", "dispatchToFrame")
     return always + ("confirmToDOM", "confirmToFrame") if mode == "commit" else always
 
 
@@ -83,6 +83,7 @@ for side in ("base", "new"):
 print()
 print("### AppKit 固定输入与标记文字")
 print("在独立 WebKit 窗口测量。每次输入均核对文本，最后比较全文、分页与页脚。未接入实体键盘、系统输入法或屏幕采样。")
+print("domToFrame 按每次已观察到正确文字的时刻，计算到下一帧回调的间隔。该数值不代表屏幕刷新。")
 print("| 样本 | 操作 | 阶段 | 原版 P50 / P95 / P99 | 候选 P50 / P95 / P99 | P95 变化 |")
 print("|---|---|---|---:|---:|---:|")
 for key_name, size, label in scenarios:

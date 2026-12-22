@@ -59,6 +59,9 @@ async function observe(el,action,expected,edited,middle){
  if(action==='commit')ensure(confirmed!==undefined&&confirmed<=painted,'composition not confirmed before render');
  return {confirmToDOM:confirmed===undefined?null:painted-confirmed,
   confirmToFrame:confirmed===undefined?null:frame-confirmed,dispatchToInput:arrived-stamp,inputToDOM:painted===undefined?null:painted-arrived,
+  // Keep the post-mutation interval per sample. Differences of two P95s
+  // do not identify when an individual keystroke was delayed.
+  domToFrame:painted===undefined?null:frame-painted,
   dispatchToFrame:frame-stamp,inputToFrame:frame-arrived};
 }
 // Attribute a separate burst; never wrap the getters in the latency samples.
