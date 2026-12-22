@@ -923,7 +923,7 @@ function zoom(recount=true){
  measuredDeskWidth=previewDeskWidth(desk);
  if(measuredDeskWidth<=0)return;
  const fullHeight=!scale&&previous>measuredDeskWidth?desk.scrollHeight:0;
- if(document.body.classList.contains('reading'))wordView.zoom();
+ if(document.body.classList.contains('reading'))wordView.zoom(measuredDeskWidth);
  else fitPaperFrames(measuredDeskWidth-2,recount);
  if(scale||(!held&&!fullHeight))return;
  // If fitting beside the scrollbar removes it and restores the previous

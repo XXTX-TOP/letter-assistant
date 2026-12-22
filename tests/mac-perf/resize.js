@@ -55,7 +55,12 @@ ensure(document.body.classList.contains('reading')&&$('wordPaper').textContent.i
 const content=$('wordPaper').textContent;
 size(516);await settle();check('read',true);
 desk.style.paddingLeft='9px';desk.style.paddingRight='33px';
+await settle();check('read padding',true);
 size(490);await settle();check('read asymmetric',true);
+const beforeHide=$('zoom').textContent;
+desk.style.display='none';await settle();
+ensure($('zoom').textContent===beforeHide,'hidden original changed zoom');
+size(467);desk.style.removeProperty('display');await settle();check('read restored',true);
 $('plus').click();await settle();
 const wordZoom=$('zoom').textContent;
 size(412);await settle();
