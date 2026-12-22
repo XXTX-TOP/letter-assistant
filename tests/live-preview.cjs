@@ -274,6 +274,22 @@ assert.deepEqual(committed,['合成园区','拼']);
  typed('辛');sync.request(sandbox.render,'to');
  tick();assert.equal(values.length,received+4,'retargeted paint advanced');
  frame();assert.equal(values.length,received+5);
+ // A project field uses the next task or frame, whichever arrives first.
+ sync.reset();
+ const notes=el('projectFields'),projectArea=$('docBody'),rendered=[];
+ projectArea.matches=sel=>sel==='#docBody';
+ sync.bind(notes,'#docBody');
+ notes.addEventListener('input',event=>sync.request(()=>rendered.push(projectArea.value),'docBody',sync.promptInput(event)));
+ const projectInput=text=>{
+  projectArea.value=text;
+  notes.send('input',projectArea,{isTrusted:true,inputType:'insertText',data:text.at(-1)});
+ };
+ projectInput('印');tick();assert.deepEqual(rendered,[],'project input laid out before event completion');
+ clock(0);assert.deepEqual(rendered,['印']);frame();
+ projectInput('印发');frame();tick();clock(64);
+ assert.deepEqual(rendered,['印','印发'],'duplicate or missing project paint');
+ projectInput('印发稿');sync.reset();tick();clock(0);frame();
+ assert.deepEqual(rendered,['印','印发'],'stale notice after switching templates');
  sync.reset();delete sandbox.queueMicrotask;delete sandbox.window.webkit;delete sandbox.bodyPlan;
 }
 // The single page label needs no scroll or sheet geometry. Multiple

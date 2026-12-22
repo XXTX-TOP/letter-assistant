@@ -59,7 +59,9 @@ jobs:
     runs-on: ${{ inputs.preview == 'compare16' && inputs.compatibility_intel && 'macos-15-intel' || 'macos-26' }}
     env:
       EXPECTED_PROBE_ARCH: ${{ inputs.preview == 'compare16' && inputs.compatibility_intel && 'x86_64' || 'arm64' }}
-    timeout-minutes: 14
+    # Intel runs 18 separate WebKit processes. The per-probe deadlines
+    # and all comparison assertions remain unchanged.
+    timeout-minutes: ${{ inputs.preview == 'compare16' && inputs.compatibility_intel && 22 || 14 }}
     steps:
       - uses: actions/checkout@v4
         with:

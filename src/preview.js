@@ -79,7 +79,10 @@ function createLivePreview(){
   // confirmed, small insert. Queue this work after the input handler and
   // leave the same frame in charge of the next edit. Never carry the
   // shortcut over an intervening event, new composition or draft change.
-  if(early&&(target==='body'||target==='docBody')&&typeof queueMicrotask==='function'){
+  // Only the letter renderer can use its paragraph checkpoints here.
+  // A project notice also measures the surrounding layout. Let WebKit
+  // finish the event turn before doing that work (timer or earlier frame).
+  if(early&&target==='body'&&typeof queueMicrotask==='function'){
    const el=$(target),state=seen.get(el);
    if(state?.confirmed&&nativeBody(el)){
     queueMicrotask(()=>{
