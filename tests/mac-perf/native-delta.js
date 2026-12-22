@@ -157,3 +157,41 @@ async function checkAttachmentExport(draft,fixed){
  }
  return {paragraphs:body.length,matchedImages:paths.size,captions:fixed.length,pathsSent,photoRequests};
 }
+
+// Drive a slow reader without timers or a second editor session. The first
+// receipt is sent only after comparing the rendered text with a full reflow.
+async function delayedTextKitReceipt({original,command,id,fixed}){
+ const at=original.indexOf('现场',3000),insertions=['𠮷','字'.repeat(24)+'核'];
+ input.style.display='none';
+ restore({subject:'合成核对',to:'虚构单位',body:original,closing:'特此函告。',
+  blocks:fixed.map(b=>({...b,pics:b.pics.map(pic=>({...pic}))})),attachment:fixed.length?'现场复核记录':''});
+ clearTimeout(storeTimer);
+ if(fixed.length)await thumbnails;
+ input.setSelectionRange(at,at);
+ await command({id,at,burst:1},'ready');
+ let confirmed=0,accepted='',version=revision;
+ for(const text of insertions){
+  const request=confirmed?{id,ack:confirmed}:'kitBurst';
+  const d=await command(request,'edit');
+  const patch=decodeEdit(d,id,confirmed,input.value,input.maxLength,false);
+  ensure(patch&&d.location===at+accepted.length&&d.inserted===text&&!d.removed,'invalid deferred change');
+  input.setRangeText(d.inserted,d.location,patch.end,'end');
+  input.dispatchEvent(new Event('input',{bubbles:true}));
+  clearTimeout(storeTimer);
+  accepted+=text;confirmed++;
+  ensure(!decodeEdit(d,id,confirmed,input.value,input.maxLength,false),'duplicate delivery accepted');
+  await tick();await tick();
+  const expected=original.slice(0,at)+accepted+original.slice(at);
+  ensure(input.value===expected&&getDraft().body===expected&&revision===++version,'deferred snapshot');
+  ensure(d.count===0&&input.selectionStart===d.start&&input.selectionEnd===d.start,'deferred selection');
+  ensure([...paper.querySelectorAll('[data-offset]')].map(p=>p.textContent).join('\n')===expected,'deferred preview');
+  const snapshot=paper.innerHTML;
+  resetMetrics();render();ensure(snapshot===paper.innerHTML,'deferred full layout mismatch');
+ }
+ await command({id,ack:confirmed},'closed');
+ const saved=getDraft();
+ ensure(saved.blocks.length===fixed.length&&saved.blocks.every((b,i)=>
+  b.caption===fixed[i].caption&&b.pics[0].url===fixed[i].pics[0].url),'deferred photo mismatch');
+ return {edits:Array.from(accepted).length,messages:confirmed,receipts:confirmed,
+  fullMatches:confirmed,committedOnly:true,photos:fixed.length};
+}

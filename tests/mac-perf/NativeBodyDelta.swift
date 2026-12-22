@@ -19,6 +19,7 @@ import Cocoa
     private var size: Int
     private var dirty: NSRange?
     private var broken = false
+    var isSettled: Bool { !broken && dirty == nil && storage?.length == shadow.length }
     private(set) var revision = 0
     private(set) var events = 0
 
@@ -109,6 +110,36 @@ import Cocoa
         dirty = nil
         revision += 1
         return patch
+    }
+}
+
+/// Only one immutable delta crosses the bridge at once. NSTextStorage keeps
+/// accepting edits while the receiver is busy. On its exact acknowledgement,
+/// the next read covers just the contiguous dirty span. A rejected receipt
+/// never advances the base or authorizes a document switch.
+@MainActor final class NativeBodyMailbox {
+    let session: Int
+    private let source: NativeBodyDelta
+    private(set) var confirmed = 0
+
+    init(session: Int, source: NativeBodyDelta) {
+        self.session = session
+        self.source = source
+    }
+
+    func next(from storage: NSTextStorage?, selection: NSRange, marked: Bool) throws -> NativeBodyDelta.Change? {
+        guard confirmed == source.revision else { return nil }
+        return try source.take(from: storage, selection: selection, marked: marked, base: confirmed)
+    }
+
+    func acknowledge(session id: Int, revision sequence: Int) -> Bool {
+        guard session == id, sequence == confirmed + 1, sequence == source.revision else { return false }
+        confirmed = sequence
+        return true
+    }
+
+    func canFinish(marked: Bool) -> Bool {
+        !marked && confirmed == source.revision && source.isSettled
     }
 }
 #endif

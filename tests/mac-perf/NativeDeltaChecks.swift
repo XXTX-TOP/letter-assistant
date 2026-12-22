@@ -10,7 +10,48 @@ import AppKit
     static func check(_ condition: Bool, line: Int = #line) {
         if !condition { failure("mismatch", line: line) }
     }
+
+    private static func delayedRecipient() throws {
+        let store = NSTextStorage(string: "甲乙")
+        let tracker = NativeBodyDelta(store)
+        let box = NativeBodyMailbox(session: 19, source: tracker)
+        func read(marked: Bool = false) throws -> NativeBodyDelta.Change? {
+            try box.next(from: store, selection: NSRange(location: store.length, length: 0), marked: marked)
+        }
+        func append(_ text: String) {
+            store.replaceCharacters(in: NSRange(location: store.length, length: 0), with: text)
+        }
+        check(box.canFinish(marked: false))
+        append("𠮷")
+        check(!box.canFinish(marked: false))
+        let first = try read()
+        check(first?.inserted == "𠮷" && first?.range.location == 2)
+        for _ in 0..<24 {
+            append("字")
+            let pending = try read()
+            check(pending == nil && tracker.revision == 1)
+        }
+        append("he")
+        check(!box.acknowledge(session: 18, revision: 1))
+        check(!box.acknowledge(session: 19, revision: 2))
+        check(!box.canFinish(marked: false))
+        check(box.acknowledge(session: 19, revision: 1))
+        check(!box.canFinish(marked: false))
+        let preedit = try read(marked: true)
+        check(preedit == nil)
+        store.replaceCharacters(in: NSRange(location: store.length - 2, length: 2), with: "核")
+        let second = try read()
+        check(second?.inserted == String(repeating: "字", count: 24) + "核")
+        check(second?.before == 4 && second?.base == 1 && second?.range.location == 4)
+        check(!box.acknowledge(session: 19, revision: 1))
+        check(!box.canFinish(marked: false))
+        check(box.acknowledge(session: 19, revision: 2))
+        check(box.canFinish(marked: false) && !box.canFinish(marked: true))
+        tracker.close()
+        check(!box.canFinish(marked: false))
+    }
     static func main() throws {
+        try delayedRecipient()
         let fixture = "甲乙𠮷丙"
         let storage = NSTextStorage(string: fixture)
         let edits = NativeBodyDelta(storage)
@@ -77,7 +118,7 @@ import AppKit
         reject(.oversized) { _ = try read(at) }
         edits.close()
         reject(.outOfSync) { _ = try read(at) }
-        print("PASS headless NSTextStorage, \(version) deltas, cancellation, caret, surrogate, stale, batch, bounds and detached source")
+        print("PASS headless NSTextStorage, \(version) deltas, cancellation, caret, surrogate, stale, batch, bounds, delayed receipts and detached source")
     }
 }
 #endif

@@ -14,6 +14,7 @@ import WebKit
     private let text = NSTextView(usingTextLayoutManager: true)
     private var editing = false
     private var recorder: NativeBodyDelta?
+    private var mailbox: NativeBodyMailbox?
 
     private func take() -> NativeBodyDelta.Change? {
         guard let recorder else { exit(6) }
@@ -86,10 +87,16 @@ import WebKit
             expect(text.textLayoutManager != nil && text.string == original, "configuration drift")
             expect(history.groupingLevel == 0, "unclosed history")
             guard let storage = text.textStorage, recorder == nil else { exit(6) }
-            recorder = NativeBodyDelta(storage)
+            let source = NativeBodyDelta(storage)
+            recorder = source
+            if configuration["burst"] == 1 { mailbox = NativeBodyMailbox(session: id, source: source) }
             editing = configuration["selection"] == 1
             if !editing { history.beginUndoGrouping() }
             respond("ready")
+            return true
+        }
+        if let mailbox {
+            burst(mailbox, payload, browser, window)
             return true
         }
         guard let key = payload as? String, key.hasPrefix("kit") else { return false }
@@ -247,6 +254,66 @@ import WebKit
         default:
             expect(false, "unknown editing operation")
         }
+    }
+
+
+    // Acceptance is deliberately delayed across more keystrokes and an
+    // unconfirmed candidate. Both deltas go to the real WKWebView observer.
+    private func burst(_ box: NativeBodyMailbox, _ action: Any, _ browser: WKWebView, _ window: NSWindow) {
+        func takeReady() -> NativeBodyDelta.Change? {
+            do {
+                return try box.next(from: text.textStorage, selection: text.selectedRange(), marked: text.hasMarkedText())
+            } catch {
+                print("Burst delta rejected", error)
+                exit(6)
+            }
+        }
+        func deliver(_ patch: NativeBodyDelta.Change) {
+            expect(patch.before == length && patch.base == revision, "outdated burst")
+            revision += 1
+            length += patch.inserted.utf16.count - patch.removed.utf16.count
+            offset = patch.selection.location
+            respond("edit", fields: patch.fields)
+        }
+        expect(scroll.superview === browser && window.firstResponder === text, "burst focus")
+        if action as? String == "kitBurst" {
+            expect(revision == 0 && !text.hasMarkedText(), "burst start")
+            text.insertText("𠮷", replacementRange: current)
+            guard let first = takeReady() else { exit(6) }
+            expect(first.range.location == offset && first.inserted == "𠮷", "burst boundary")
+            for _ in 0..<24 {
+                text.insertText("字", replacementRange: current)
+                expect(takeReady() == nil, "sent two pending deltas")
+            }
+            text.setMarkedText("he", selectedRange: NSRange(location: 2, length: 0), replacementRange: current)
+            expect(text.hasMarkedText() && !box.canFinish(marked: true), "premature close")
+            deliver(first)
+            return
+        }
+        guard let ack = action as? [String: Int], let id = ack["id"], let seq = ack["ack"] else { exit(6) }
+        expect(!box.acknowledge(session: id - 1, revision: seq), "wrong session")
+        expect(!box.acknowledge(session: id, revision: seq + 1), "future receipt")
+        expect(!box.canFinish(marked: false), "closed in flight")
+        expect(box.acknowledge(session: id, revision: seq), "lost receipt")
+        expect(!box.acknowledge(session: id, revision: seq), "duplicate receipt")
+        if seq == 1 {
+            expect(text.hasMarkedText() && takeReady() == nil && !box.canFinish(marked: true), "preedit escaped")
+            text.insertText("核", replacementRange: current)
+            guard let next = takeReady() else { exit(6) }
+            expect(next.inserted == String(repeating: "字", count: 24) + "核", "lost pending edits")
+            deliver(next)
+            return
+        }
+        expect(seq == 2 && box.canFinish(marked: text.hasMarkedText()), "unsettled close")
+        expect(text.textStorage?.length == length && text.selectedRange().location == offset, "closing state")
+        text.breakUndoCoalescing()
+        history.endUndoGrouping()
+        closeRecorder()
+        mailbox = nil
+        history.removeAllActions()
+        window.makeFirstResponder(browser)
+        scroll.removeFromSuperview()
+        respond("closed")
     }
 
     private func respond(_ key: String, insert: Double = 0, layout: Double = 0, fields: [String: Any] = [:]) {

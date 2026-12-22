@@ -33,6 +33,8 @@ def groups(data):
                 images = data["photoCount"]
                 require(images in (0, 4) and all(s["photos"] == images and
                         s["parts"] == (2799 if images else 2857) for s in samples), "fixture mismatch")
+                require(data["burst"] == dict(edits=26, messages=2, receipts=2, fullMatches=2,
+                          committedOnly=True, photos=images), "incorrect delayed receipt handling")
                 if images:
                     path = data["exportCheck"]["pathsSent"]
                     require(path == ["blob"], "expected a single export")
@@ -116,6 +118,7 @@ def summary(data):
         lines.extend(["", f'从原生文本存储读取 {data["captured"]} 次输入，选区、撤销和重做与全量预览相符 {trial["fullMatches"]}/6，'
                       f'四图重开通过，拒绝异常增量 {trial["rejected"]} 次，最大单条 {trial["maxBytes"]} 字节。'])
     if phase == "textkit" and "photoCount" in data:
+        lines.append("延迟确认场景的 26 次录入合成两次传输。每次均核对全文、选区和重排结果，候选文字未进入文稿。")
         lines.append("计时样稿包含四图。DOCX 回读正文 2799 段、按引用逐字节核对附图和图注 4/4。" if data["photoCount"]
                      else "计时样稿为 2857 段纯文字。四图仅在独立的改稿及恢复检查中使用。")
     return "\n".join(lines)
