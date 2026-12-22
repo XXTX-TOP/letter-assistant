@@ -98,7 +98,6 @@ async function testInnerWidth(page){
    const middle=(out.bar.height+out.start.height)/2;
    setHeight(middle);out.first=read();
    const watch=async()=>{
-    await wait(7);
     let writes=0;
     const changes=new MutationObserver(records=>writes+=records.length);
     for(const node of [desk,document.getElementById('sheets')])changes.observe(node,{attributeFilter:['style']});
@@ -106,7 +105,8 @@ async function testInnerWidth(page){
     try{for(let i=0;i<6;i++){await wait(1);frames.push(read())}}finally{changes.disconnect()}
     return {frames,writes};
    };
-   out.edge=await watch();
+   await wait(7);out.edge=await watch();
+   // Even the first frame of a small height change must keep the settled fit.
    setHeight(middle+5);out.near=await watch();
    setHeight(out.start.height+60);await wait();out.tallAgain=read();
    desk.style.cssText=original[0];desk.style.overflowY='hidden';
@@ -134,6 +134,7 @@ async function testInnerWidth(page){
   'manual',manual.zoom,manualBar.zoom,manualWide.zoom,'window events',resizes);
  console.log('INNER-WIDTH padding',padded.target,padded.actual,'heights',start.height,bar.height,
   'short/tall',short.inner,tall.inner,tallAgain.inner,'boundary',boundary.map(s=>s.inner).join(','),'writes',edge.writes,near.writes);
+ console.log('INNER-WIDTH settled paper',edge.frames[0].target,edge.frames[0].actual,near.frames[0].target,near.frames[0].actual);
  assert.equal(resizes,0);
  assert.equal(zero,0);
  assert.ok([start,show,bar,hide].every(s=>s.outer===start.outer&&s.overflow),'fixture must keep a fixed overflowing desk');

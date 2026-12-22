@@ -904,7 +904,7 @@ function followInput(target,edited=null,knownCaret){
  }
  if(rect.width<bounds.width&& (rect.left<bounds.left+8||rect.right>bounds.right-8))desk.scrollLeft+=rect.left-bounds.left-bounds.width/2;
 }
-let releasePreviewGutter=null;
+let previewGutter=null;
 function previewDeskWidth(desk){
  const inner=desk.clientWidth;if(!inner)return 0;
  const css=getComputedStyle(desk);
@@ -913,24 +913,27 @@ function previewDeskWidth(desk){
 function zoom(recount=true){
  // An explicit render (including the one before export) fits immediately.
  if(viewFrame){cancelAnimationFrame(viewFrame);viewFrame=0}
- resizePending=false;
- const desk=$('desk'),previous=measuredDeskWidth,release=releasePreviewGutter;
- if(release){release();releasePreviewGutter=null}
+ const scheduled=resizePending;resizePending=false;
+ const desk=$('desk'),previous=measuredDeskWidth,held=previewGutter;
+ if(held){
+  // A height-only drag inside the same threshold must not toggle the gutter.
+  if(scheduled&&!scale&&desk.clientHeight<held.fullHeight&&previewDeskWidth(desk)===previous)return countPages();
+  desk.style[held.prop]=held.prior;previewGutter=null;
+ }
  measuredDeskWidth=previewDeskWidth(desk);
  if(measuredDeskWidth<=0)return;
+ const fullHeight=!scale&&previous>measuredDeskWidth?desk.scrollHeight:0;
  if(document.body.classList.contains('reading'))wordView.zoom();
  else fitPaperFrames(measuredDeskWidth-2,recount);
- if(scale||(!release&&previous<=measuredDeskWidth))return;
- // At the exact height threshold, fitting beside a scrollbar can remove it
- // and return us to the original width. Reserve that gutter only until the
- // next layout, height change or manual zoom. Never write in the observer.
+ if(scale||(!held&&!fullHeight))return;
+ // If fitting beside the scrollbar removes it and restores the previous
+ // width, hold that gutter until the wider paper fits or the layout changes.
  const after=previewDeskWidth(desk);
- if(after>measuredDeskWidth&&after===previous){
+ if(fullHeight>desk.clientHeight&&after===previous){
   const prop='scrollbarGutter' in desk.style?'scrollbarGutter':'overflowY';
-  const prior=desk.style[prop];
+  previewGutter={fullHeight,prop,prior:desk.style[prop]};
   desk.style[prop]=prop==='scrollbarGutter'?'stable':'scroll';
-  releasePreviewGutter=()=>{desk.style[prop]=prior};
- }else if(release&&after!==measuredDeskWidth){
+ }else if(held&&after!==measuredDeskWidth){
   // Releasing and regaining the same gutter in one frame is invisible to RO.
   schedulePreviewView(true);
  }
@@ -959,7 +962,7 @@ if(typeof ResizeObserver!=='undefined'){
  new ResizeObserver(()=>{
   // Capture temporarily expands the whole page. finishPDF restores zoom itself.
   if(document.body.classList.contains('pdfCapture'))return;
-  if(releasePreviewGutter||previewDeskWidth(desk)!==measuredDeskWidth)schedulePreviewView(true);
+  if(previewDeskWidth(desk)!==measuredDeskWidth||(previewGutter&&desk.clientHeight>=previewGutter.fullHeight))schedulePreviewView(true);
  }).observe(desk);
 }
 $('look').onclick=()=>document.querySelector('.view').scrollIntoView();
