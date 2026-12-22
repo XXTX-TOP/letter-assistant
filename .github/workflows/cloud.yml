@@ -8,7 +8,7 @@ on:
       phase:
         description: 'Release 1 orders use preflight, assemble and stage. Stage can only upload drafts.'
         type: choice
-        options: [archive, linux-prepare, linux-seal, linux-draft, linux-public, origins, intake, ready, public, selftest, preflight, assemble, stage, rehearsal]
+        options: [archive, linux-prepare, linux-seal, linux-draft, linux-public, linux-fill, origins, intake, ready, public, selftest, preflight, assemble, stage, rehearsal]
         default: archive
       version:
         description: 'Authorized three-part version for assembly'
@@ -39,6 +39,118 @@ on:
 permissions:
   contents: read
 jobs:
+  linux-fill:
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      github.ref == 'refs/heads/codex/linux-stage-1616-2' && github.actor == 'XXTX-TOP' &&
+      inputs.phase == 'linux-fill' && inputs.release_id == '492962838' && inputs.previous == '17553439392' &&
+      inputs.seal == '92c4f45bb0802e2e0912baeddbcf0f484e37f56729340d9d3f9d027ee2139a2e'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    concurrency:
+      group: linux-fill-492962838
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Transfer missing approved Linux packages to the original draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I - <<'PYTHON'
+          import hashlib, http.client, json, os, subprocess, tempfile, zipfile
+          from urllib.parse import quote
+
+          repo = '/repos/XXTX-TOP/letter-assistant/'
+          rid = 492962838
+          artifact = 17553439392
+          source = 'b5b852781f8cc65bb1b7328574e6affbc2d188da'
+          tree = 'c036a6aad72e7373c2a3e9c99082f002e9b33901'
+          archive_sha = 'a034a05ccae37ad962f5966042c67110f89497ab215354d782795a5601c18a32'
+          expected = {
+              'Linux-README.txt': (5678, 'sha256:9aa53bd068981e4f236a718c1348587eee6f810feef0642e9cc8a50a0e255bc1'),
+              'SHA256SUMS.txt': (639, 'sha256:92c4f45bb0802e2e0912baeddbcf0f484e37f56729340d9d3f9d027ee2139a2e'),
+              'letter-assistant-preview_1.6.16+preview.1797947745.b5b852781_amd64.deb': (114887032, 'sha256:b8602403dcd7c68cf22d2c5b65f2e736aff75c71f127a6e076d602c9b76498c6'),
+              'letter-assistant-preview_1.6.16+preview.1797947745.b5b852781_arm64.deb': (109556380, 'sha256:543a9e22e2f207ab093d5874f6f5f133aaadeb74acf7fc908e05e49766cd0df2'),
+              'letter-assistant-preview_1.6.16+preview.1797947745.b5b852781_loong64.deb': (117161232, 'sha256:1be53f17bb01c892ed6c7111aed5dec3f6be82e90b7f6c5d650d83d77ed2ce91'),
+              'letter-assistant-preview_1.6.16+preview.1797947745.b5b852781_loongarch64.deb': (123380356, 'sha256:58757c99b56bf21445fa3ac63e3879afc1ed69dda47403978f0eca61ca4bd033'),
+          }
+          docs = {'Linux-README.txt': 922013573, 'SHA256SUMS.txt': 922015705}
+
+          def require(ok, reason):
+              if not ok:
+                  raise ValueError(reason)
+
+          def get(path):
+              return json.loads(subprocess.check_output(['gh', 'api', '--hostname', 'github.com',
+                                '--method', 'GET', repo + path], timeout=60))
+
+          def valid(asset):
+              return (asset['state'] == 'uploaded' and type(asset['id']) is int and asset['id'] > 0 and
+                      expected.get(asset['name']) == (asset['size'], asset['digest']))
+
+          def draft():
+              r = get('releases/' + str(rid))
+              require(r['id'] == rid and r['tag_name'] == 'v1.6.16-linux.2' and
+                      r['author']['login'] == 'XXTX-TOP' and r['target_commitish'] == source and
+                      r['draft'] is True and r['prerelease'] is True, 'draft identity changed')
+              markers = [s for s in r['body'].splitlines() if s.startswith(('Linux-Source:', 'Linux-Tree:', 'Linux-Run:'))]
+              require(markers == ['Linux-Source: ' + source, 'Linux-Tree: ' + tree, 'Linux-Run: 51075300940/1'],
+                      'draft points at another build')
+              files = r['assets']
+              ids = {a['name']:a['id'] for a in files}
+              require(len(ids) == len(files) == len(set(ids.values())) and docs.items() <= ids.items() and
+                      all(valid(a) for a in files), 'unknown, duplicate, unfinished or changed file')
+              return (r['name'], r['body']), ids
+
+          def upload(name, data):
+              # One fixed path, create only. No follow-redirect, edits, delete, overwrite or publish.
+              conn = http.client.HTTPSConnection('uploads.github.com', timeout=210)
+              try:
+                  conn.request('POST', repo + 'releases/492962838/assets?name=' + quote(name, safe=''), data,
+                               {'Authorization':'Bearer ' + os.environ['GH_TOKEN'],
+                                'User-Agent':'XXTX-TOP-letter-assistant-draft-only',
+                                'Content-Type':'application/octet-stream'})
+                  response = conn.getresponse()
+                  require(response.status == 201, 'asset create failed: ' + str(response.status))
+                  a = json.load(response)
+                  require(a['name'] == name and valid(a), 'upload response mismatch')
+                  return a['id']
+              finally:
+                  conn.close()
+
+          require(os.environ['GITHUB_RUN_ATTEMPT'] == '1' and os.environ['RUNNER_ENVIRONMENT'] == 'github-hosted',
+                  'fresh hosted run required')
+          info = get('actions/artifacts/' + str(artifact))
+          require(info['id'] == artifact and not info['expired'] and info['digest'] == 'sha256:' + archive_sha and
+                  info['workflow_run']['id'] == 51078355123 and info['workflow_run']['head_sha'] == source and
+                  info['name'] == 'linux-final-' + source, 'wrong approved archive')
+          original, known = draft()
+          with tempfile.TemporaryFile() as f:
+              subprocess.run(['gh', 'api', '--hostname', 'github.com', '--method', 'GET',
+                              repo + 'actions/artifacts/17553439392/zip'], stdout=f, check=True, timeout=210)
+              f.seek(0)
+              require(hashlib.file_digest(f, 'sha256').hexdigest() == archive_sha, 'archive digest')
+              with zipfile.ZipFile(f) as z:
+                  require(sorted(z.namelist()) == sorted(expected), 'archive members')
+                  for name, (size, digest) in expected.items():
+                      if not name.endswith('.deb'):
+                          continue
+                      require(z.getinfo(name).file_size == size, 'file size')
+                      data = z.read(name)
+                      require('sha256:' + hashlib.sha256(data).hexdigest() == digest, 'package digest')
+                      text, now = draft()
+                      require(text == original and known.items() <= now.items(), 'draft changed')
+                      known = now
+                      if name not in known:
+                          known[name] = upload(name, data)
+                          print('Added', name, known[name], flush=True)
+                      del data
+          require(set(known) == set(expected) and draft() == (original, known), 'incomplete or changed draft')
+          print('Draft only', rid, json.dumps(known, sort_keys=True))
+          PYTHON
+
   # A draft requires contents:write even for GET requests. Isolate the token
   # from checkout, input code, downloaded scripts, artifacts and every write.
   linux-draft-reader:
