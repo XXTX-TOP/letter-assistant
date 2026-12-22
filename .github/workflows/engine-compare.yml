@@ -8,7 +8,7 @@ on:
         description: '对照对象。默认保留离线打包内核测试。'
         type: choice
         default: engine
-        options: [engine, profile, compare, compare15, appkit, isolate, startup, startup15, queue, resize, resize-edge]
+        options: [engine, profile, compare, compare15, appkit, isolate, startup, startup15, queue, resize, resize-edge, resize-intel]
 permissions:
   contents: read
 jobs:
@@ -63,7 +63,7 @@ jobs:
 
   preview:
     if: github.event_name == 'workflow_dispatch' && inputs.preview != 'engine' && inputs.preview != 'resize-edge'
-    runs-on: macos-26
+    runs-on: ${{ inputs.preview == 'resize-intel' && 'macos-15-intel' || 'macos-26' }}
     timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
@@ -78,7 +78,7 @@ jobs:
       - name: Build an isolated hosted WebKit probe
         run: |
           set -euo pipefail
-          test "$(uname -m)" = arm64
+          test "$(uname -m)" = '${{ inputs.preview == 'resize-intel' && 'x86_64' || 'arm64' }}'
           python3 build.py --macos
           cp fonts/{LetterFang,Song}.ttf dist/macos/
           swiftc -parse-as-library -O -D LETTER_TEST_FIXTURES -framework Cocoa -framework WebKit \
@@ -87,7 +87,7 @@ jobs:
           sysctl -n machdep.cpu.brand_string | tee "$RUNNER_TEMP/preview/processor.txt"
           sw_vers -productVersion | tee "$RUNNER_TEMP/preview/system.txt"
       - name: Verify resizing, A4 capture, Word reimport and draft restoration
-        if: inputs.preview == 'resize'
+        if: inputs.preview == 'resize' || inputs.preview == 'resize-intel'
         run: |
           "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$PWD/tests/mac-perf/resize.js" "$RUNNER_TEMP/preview/resize.json"
       - name: Attribute editor startup stages in disposable copies
