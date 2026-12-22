@@ -243,6 +243,13 @@ async function run(){
       const required=['完整标题','主送机关','机关代字','年份','发文序号','正文','发文机关','成文日期'];
       if(result.count!==8||result.names.length!==8||required.some(key=>!result.names.includes(key)))throw Error('dispatch controls '+result.names.join(','));
      }
+     if(item.name==='印发通知（联合发文）'){
+      const required=['发文机关','联合发文机关','印发文件名','主送机关','机关代字','年份','发文序号','正文','成文日期'];
+      if(result.count!==11||result.names.length!==9||required.some(key=>!result.names.includes(key)))throw Error('joint dispatch controls');
+      mock.jointDoc=result.file;
+      if(!letterWordTemplates.bodyLayout(item.name,'请执行。'))throw Error('missing joint dispatch body layout');
+      mock.jointNames=result.names;
+     }
      if(item.name==='户内整改日报')mock.daily=result.names;
      if(item.name==='承接查验及整改进度汇报'){
       if(result.count!==90||result.names.length!==87)throw Error('handover controls');
@@ -289,6 +296,27 @@ async function run(){
   await assertReport({'年份':'2026','发文序号':'12'});
   await set({'年份':'2027','发文序号':''});
   await assertReport({'年份':'2027','发文序号':'〔发文序号〕'});
+  // Read the actual bindings with an independent ZIP reader, outside
+  // the packaged engine, and exercise those tags against the Word fixture.
+  const data=await page.evaluate(async()=>Array.from(new Uint8Array(await mock.jointDoc.arrayBuffer())));
+  const xml=require('node:child_process').execFileSync(process.platform==='win32'?'python':'python3',
+   ['-I','-S','-c','import io,sys,zipfile;sys.stdout.buffer.write(zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())).read("word/document.xml"))'],
+   {input:Buffer.from(data),encoding:'utf8'});
+  await page.evaluate(xml=>{
+   const raw=new DOMParser().parseFromString(xml,'application/xml');
+   const tags=[...raw.getElementsByTagNameNS(mock.ns,'tag')].map(t=>t.getAttributeNS(mock.ns,'val'));
+   if(tags.length!==11||tags[0]!==tags[8]||tags[1]!==tags[9]||tags[0]===tags[1])throw Error('joint issuer bindings');
+   mock.controls=tags.map((tag,i)=>{
+    const title=mock.jointNames[Number(tag.split('~')[0].split('-').at(-1))];
+    return {id:i,tag,title,text:'〔'+title+'〕',cannotEdit:false,insertText(s){mock.writes++;this.text=s}};
+   });
+   letterWordPane.open('edit');
+  },xml);
+  await page.waitForFunction(()=>document.querySelector('#documentKind').textContent==='印发通知（联合发文）'&&
+   document.querySelectorAll('#fields textarea').length===9);
+  await set({'发文机关':'示例一处','联合发文机关':'示例二处','发文序号':'００３１'});
+  await assertReport({'发文机关':'示例一处','联合发文机关':'示例二处','发文序号':'31'});
+  assert.deepEqual(await page.evaluate(()=>[0,1,8,9].map(i=>mock.controls[i].text)),['示例一处','示例二处','示例一处','示例二处']);
   const review=page.locator('#fields .dailyReview');
   const loadReport=async mode=>{
    await page.evaluate(mode=>{

@@ -500,7 +500,7 @@ globalThis.letterWordPane=(()=>{
      label.append('（自动）');continue;
     }
     const numeric=daily&&forms.numbers.has(title);
-    const issue=kind===engine.dispatch?.kind&&dispatchFields.get(title);
+    const issue=(kind===engine.dispatch?.kind||kind===engine.jointDispatch)&&dispatchFields.get(title);
     if(numeric||issue&&issue[0]!=='prefix')input.inputMode='numeric';
     const normalizeIssue=issue&&((value)=>engine.dispatch.issuePart(issue[0],value));
     const validate=issue?value=>normalizeIssue(value)===null?issue[1]:'':numeric?value=>forms.numeric(title,value)!==null?'':
