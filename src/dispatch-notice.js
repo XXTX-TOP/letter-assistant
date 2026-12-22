@@ -10,10 +10,23 @@ const dispatchNotice=(()=>{
  const digits=s=>s.trim().replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248));
  const prefixOK=s=>/^[\u3400-\u9fffA-Za-z0-9·]{1,36}$/.test(s);
  const cleanSerial=s=>digits(s).replace(/^0+(?=\d)/,'');
+ // Text controls in Word can be temporarily empty while editing.
+ // Null means invalid (no write); an empty string restores the placeholder.
+ function issuePart(key,raw){
+  const s=raw.trim();
+  if(!s)return '';
+  if(key==='prefix')return prefixOK(s)?s:null;
+  const n=digits(s);
+  if(key==='year')return /^[1-9]\d{3}$/.test(n)?n:null;
+  if(key==='serial'&&/^\d{1,20}$/.test(n)&&/[1-9]/.test(n))return cleanSerial(n);
+  return null;
+ }
  // The draft retains a blank year for date-following mode. Never convert
  // the serial to a JS number or pad it when importing an old printed copy.
  function number(q,day){
-  const year=digits(q.year)||(day||'').slice(0,4),serial=cleanSerial(q.serial),prefix=q.prefix.trim();
+  const year=issuePart('year',q.year.trim()||(day||'').slice(0,4));
+  const serial=issuePart('serial',q.serial),prefix=issuePart('prefix',q.prefix);
+  if(!prefix||!serial||!year)return '';
   const no=prefix+'〔'+year+'〕'+serial+'号';
   return gov.validNumber(no)?no:'';
  }
@@ -44,8 +57,8 @@ const dispatchNotice=(()=>{
   }
   if(!strict)return;
   const issue=number(d.dispatch,d.date);
-  if(!prefixOK(d.dispatch.prefix.trim()))throw Error('请填写主办机关代字，如示办。');
-  if(!/^[1-9]\d{3}$/.test(digits(d.dispatch.year)||d.date.slice(0,4)))throw Error('请核对发文年份，留空时使用成文日期的年份。');
+  if(!issuePart('prefix',d.dispatch.prefix))throw Error('请填写主办机关代字，如示办。');
+  if(!issuePart('year',d.dispatch.year.trim()||d.date.slice(0,4)))throw Error('请核对发文年份，留空时使用成文日期的年份。');
   if(!issue)throw Error('请填写正整数发文序号，不需要加“第”或“号”。');
   if(Array.from(issue).length>28)throw Error('发文字号过长，请核对机关代字与序号，确保文号独占一行。');
   if(!d.showDate||!d.date)throw Error('请填写并显示成文日期。');
@@ -59,15 +72,16 @@ const dispatchNotice=(()=>{
   const file=title.startsWith('《')&&title.endsWith('》')?title:'《'+title+'》';
   return agencies(d).join(gap)+'关于印发'+file+'的通知';
  }
+ const phrases=/关于印发|移动互联网|互联网|应用程序|规范化|办公厅|办公室|管理办法|实施细则|工作规定|工作方案|的通知/gu;
  function titleRows(d,width){
   const all=agencies(d),at=d.title.indexOf('关于印发');
   const intro=at>0?d.title.slice(0,at):'';
   if(all.length===2&&intro.replace(/\s+/g,'')===all.join('').replace(/\s+/g,'')&&
     Array.from(intro).length*440<=width){
-   return [{text:intro,offset:0},...gov.titleLines(d.title.slice(intro.length),width)
+   return [{text:intro,offset:0},...gov.titleLines(d.title.slice(intro.length),width,phrases)
     .map(r=>({...r,offset:r.offset+intro.length}))];
   }
-  return gov.titleLines(d.title,width);
+  return gov.titleLines(d.title,width,phrases);
  }
  function render(d,build){
   const view={...d,title:fullTitle(d),number:number(d.dispatch,d.date)||d.number,
@@ -145,6 +159,6 @@ const dispatchNotice=(()=>{
   d.body=rest.join('\n');
   return d;
  }
- return {kind,blank,number,parseNumber,normalize,fullTitle,render,parse,fillable};
+ return {kind,blank,number,issuePart,parseNumber,normalize,fullTitle,render,parse,fillable};
 })();
 if(typeof module!=='undefined')module.exports=dispatchNotice;

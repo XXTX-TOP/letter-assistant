@@ -5,6 +5,10 @@ const assert=require('node:assert/strict');
 const p=require('../src/project.js'),preset=require('../src/template-preset.js');
 const {parseNumber,number,parse,kind}=p.dispatch;
 const fresh=()=>p.blank(kind);
+for(const [key,value,expected] of [
+ ['prefix',' 示例办 ','示例办'],['prefix','示办〔2026〕1号',null],['year','２０２６','2026'],['year','026',null],
+ ['serial','０００７','7'],['serial','0',null],['serial','第12号',null],['serial','', ''],['serial','5.0',null]
+])assert.equal(p.dispatch.issuePart(key,value),expected);
 const d={...fresh(),title:'巡查工作规定',issuer:'示例办公室',dept:'示例管理处',to:'各站：',
  date:'2026-02-06',body:'现将《巡查工作规定》印发给你们，请认真执行。',
  dispatch:{prefix:'示办发',year:'2025',serial:'0041',note:true}};
@@ -84,6 +88,19 @@ assert.deepEqual(fillable.items.map(i=>i.text),['{{完整标题}}','{{机关代�
  '{{主送机关}}：','{{正文}}','{{发文机关}}\n{{成文日期}}']);
 const joint=p.dispatch.fillable({...untouched,dept:'{{联合发文机关}}'},p.model);
 assert.equal(joint.items.at(-1).text,'{{发文机关}}　　{{联合发文机关}}\n{{成文日期}}');
+// ICU may offer an apparently balanced break just before 网. Keep the
+// compound intact on both sides of the title split, including engines
+// without word segmentation. Offsets still address the original text.
+const wrap={...short,issuer:'示例市办公厅',title:'园区移动互联网应用程序规范化管理办法'};
+const wrapRows=['示例市办公厅关于印发《园区移动互联网','应用程序规范化管理办法》的通知'];
+assert.deepEqual(p.prepare(wrap).m.items.slice(0,3).map(i=>i.text),[...wrapRows,one.no]);
+const segment=Intl.Segmenter;
+try{
+ Intl.Segmenter=undefined;
+ assert.deepEqual(p.prepare(wrap).m.items.slice(0,2).map(i=>i.text),wrapRows);
+}finally{Intl.Segmenter=segment}
+const full={...wrap,title:wrapRows.join('')};
+assert.deepEqual(p.prepare(full).m.items.slice(0,2).map(r=>r.offset),[0,wrapRows[0].length]);
 const reusable=preset.start(preset.create(d,'印发样本',{organization:true}));
 assert.deepEqual(reusable.dispatch,{prefix:'示办发',year:'',serial:'',note:false});
 assert.deepEqual(preset.start(preset.create(d,'匿名印发样本')).dispatch,fresh().dispatch);

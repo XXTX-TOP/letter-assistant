@@ -239,6 +239,7 @@ async function run(){
      if(!result.canInsert||!result.file.size||result.font)throw Error('invalid template size or font');
      if(!result.count)withoutControls.push(item.name);
      if(item.name==='印发通知'){
+      mock.dispatch=result.names;
       const required=['完整标题','主送机关','机关代字','年份','发文序号','正文','发文机关','成文日期'];
       if(result.count!==8||result.names.length!==8||required.some(key=>!result.names.includes(key)))throw Error('dispatch controls '+result.names.join(','));
      }
@@ -271,6 +272,23 @@ async function run(){
   const field=name=>page.locator('#fields textarea[placeholder="'+name+'"]');
   const assertReport=async data=>page.waitForFunction(d=>Object.entries(d).every(([k,v])=>mock.reportValue(k)===v),data,{timeout:4800});
   const set=async values=>{for(const [k,v] of Object.entries(values))await field(k).fill(v)};
+  await page.evaluate(()=>{
+   mock.controls=mock.dispatch.map((title,i)=>({id:i,tag:'la1-1234abcd-'+i+'~印发通知',title,text:'〔'+title+'〕',cannotEdit:false,
+    insertText(s){mock.writes++;this.text=s}}));
+   mock.reportValue=t=>mock.controls.find(c=>c.title===t).text;
+   letterWordPane.open('edit');
+  });
+  await page.waitForFunction(()=>document.querySelector('#documentKind').textContent==='印发通知'&&
+   document.querySelectorAll('#fields textarea').length===8);
+  await set({'机关代字':'示办发','年份':'２０２６','发文序号':'００１２'});
+  await assertReport({'机关代字':'示办发','年份':'2026','发文序号':'12'});
+  await set({'年份':'20','发文序号':'0'});
+  await page.waitForTimeout(280);
+  assert.equal(await field('年份').getAttribute('aria-invalid'),'true');
+  assert.equal(await field('发文序号').getAttribute('aria-invalid'),'true');
+  await assertReport({'年份':'2026','发文序号':'12'});
+  await set({'年份':'2027','发文序号':''});
+  await assertReport({'年份':'2027','发文序号':'〔发文序号〕'});
   const review=page.locator('#fields .dailyReview');
   const loadReport=async mode=>{
    await page.evaluate(mode=>{
