@@ -149,6 +149,30 @@ const sync=vm.runInNewContext('previewSync',sandbox);
  area.value=lengthy+'复';send('compositionend');clock(0);
  assert.equal(values.at(-1),lengthy+'复');frame();clock(65);
  assert.equal(values.length,count+3);
+ // A pending, matching composing input can paint before the timer.
+ // An additional composing session, document switch or changing value
+ // invalidates that queued opportunity without discarding the final input.
+ const micro=[];
+ sandbox.queueMicrotask=fn=>micro.push(fn);
+ const runMicro=()=>{while(micro.length)micro.shift()()};
+ const startCommit=values.length;
+ send('compositionstart');composing('已确认');send('compositionend');
+ assert.equal(values.length,startCommit);
+ assert.equal(micro.length,1);
+ runMicro();assert.deepEqual(values.slice(startCommit),['已确认']);
+ clock(0);frame();assert.equal(values.length,startCommit+1);
+ send('compositionstart');composing('旧稿');send('compositionend');
+ sync.reset();area.value='新稿';runMicro();clock(0);frame();
+ assert.equal(values.length,startCommit+1);
+ send('compositionstart');composing('候选');send('compositionend');
+ send('compositionstart');composing('xia');runMicro();clock(0);
+ assert.equal(values.length,startCommit+1);
+ composing('下');send('compositionend');runMicro();clock(0);frame();
+ assert.deepEqual(values.slice(startCommit),['已确认','下']);
+ send('compositionstart');composing('临');send('compositionend');area.value='临时';
+ runMicro();assert.equal(values.length,startCommit+2);
+ clock(0);frame();assert.deepEqual(values.slice(startCommit),['已确认','下','临时']);
+ delete sandbox.queueMicrotask;
  delete sandbox.window.webkit;delete sandbox.bodyPlan;
 }
 const structured=Object.assign(new EventTarget(),{value:'',isConnected:true}),committed=[];
@@ -166,4 +190,14 @@ structured.value='拼';structured.oninput({isComposing:true});fire('compositione
 assert.deepEqual(committed,['合成园区','拼']);
 fire('compositionstart');structured.isConnected=false;fire('compositionend');
 assert.deepEqual(committed,['合成园区','拼']);
+// The single page label needs no scroll or sheet geometry. Multiple
+// pages still show the correct current page and retain the original label.
+{
+ const ui={pages:{textContent:''},desk:{},sheets:{children:[{get offsetHeight(){throw Error('unnecessary single-page layout')}}]}};
+ const counter={document:sandbox.document,$:id=>ui[id]};
+ vm.runInNewContext(between(preview,'function countPages(){','let viewFrame=')+'\ncountPages()',counter);
+ assert.equal(ui.pages.textContent,'A4 · 1 页');
+ ui.sheets.children=[{offsetHeight:978},{},{}];ui.desk={scrollTop:1700,clientHeight:700};
+ counter.countPages();assert.equal(ui.pages.textContent,'A4 · 3 / 3 页');
+}
 console.log('PASS latest value, Chinese commit, stalled frames, coalesced writes, document replacement');

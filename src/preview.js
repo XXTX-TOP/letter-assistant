@@ -92,13 +92,26 @@ function createLivePreview(){
    // when there is no missing input to dispatch. Never commit twice.
    const final=type==='compositionend'&&nativeBody(el)?el.value:null;
    function commit(){
-    if(epoch!==generation||!el.isConnected||document.body.classList.contains('reading'))return;
+    if(epoch!==generation||!el.isConnected||markedBody.get(el)===epoch||document.body.classList.contains('reading'))return;
     const value=el.value;
     if(seen.get(el)?.value!==value)el.dispatchEvent(new Event('input',{bubbles:true}));
     if(final!==null&&final===value&&pending?.target===el.id)advance(pending);
    }
-   if(type==='compositionend')setTimeout(commit,0);
-   else commit();
+   if(type==='compositionend'){
+    // WebKit sometimes sends the committed characters in the final composing
+    // input. If the exact input is already in the model, make its pending
+    // paint eligible before the next frame. Never synthesize input here.
+    // The ordinary repair timer still handles missing/delayed final input.
+    if(final!==null&&before?.value===final&&pending?.target===el.id&&!advanced&&
+       typeof queueMicrotask==='function'){
+     const ticket=pending;
+     queueMicrotask(()=>{
+      if(epoch===generation&&pending===ticket&&ticket.target===el.id&&el.isConnected&&
+         seen.get(el)===before&&markedBody.get(el)!==epoch&&el.value===final)advance(ticket);
+     });
+    }
+    setTimeout(commit,0);
+   }else commit();
   }
   for(const type of ['focusin','compositionstart','input'])root.addEventListener(type,remember,true);
   for(const type of ['change','compositionend'])root.addEventListener(type,finish,true);
@@ -841,8 +854,13 @@ function render(target,m){
 function countPages(){
  if(document.body.classList.contains('reading'))return;
  const desk=$('desk'),frames=$('sheets').children;if(!frames.length)return;
- const step=frames[0].offsetHeight+22;
- const current=Math.min(frames.length,1+Math.floor((desk.scrollTop+desk.clientHeight*.5)/step));
+ // A one-page counter never displays the current scroll position. In
+ // particular, do not flush a pending edit just to discard that position.
+ let current=1;
+ if(frames.length>1){
+  const step=frames[0].offsetHeight+22;
+  current=Math.min(frames.length,1+Math.floor((desk.scrollTop+desk.clientHeight*.5)/step));
+ }
  const label=(document.body.classList.contains('requestPaper')?'原稿 · ':'A4 · ')+(frames.length>1?current+' / ':'')+frames.length+' 页';
  if($('pages').textContent!==label)$('pages').textContent=label;
 }

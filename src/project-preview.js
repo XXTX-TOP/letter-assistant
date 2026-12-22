@@ -125,7 +125,13 @@ const projectPreview=(()=>{
  }
  function render(m,target){
   personalFonts.apply(m);
-  const desk=$('desk'),oldY=desk.scrollTop,oldX=desk.scrollLeft,g=m.geo,px=layout.units.px(1);
+  const desk=$('desk'),g=m.geo,px=layout.units.px(1);
+  // The previous notice can be reused only while its paper size, page
+  // count and available width stay unchanged. Keep all explicit fits.
+  const notice=projectDocs.noticeBrand(m.kind)&&m.items.every(b=>b.type==='p');
+  const previous=notice&&target==='docBody'?notices.get(heights):null;
+  const prior=previous?.kind===m.kind?previous:null;
+  const oldY=desk.scrollTop,oldX=desk.scrollLeft,available=notice?desk.clientWidth:0;
   const room=(g.h-g.printTop-g.safeBottom)*px-2,measure=$('measure');
   measure.style.width=g.width*px+'px';
   if(measuredWidth!==g.width){resetMetrics();measuredWidth=g.width}
@@ -178,9 +184,6 @@ const projectPreview=(()=>{
   }
   const paragraphs=[];
   m.items.forEach((b,i)=>{b.previewIndex=i});
-  const notice=projectDocs.noticeBrand(m.kind)&&m.items.every(b=>b.type==='p');
-  const previous=notice&&target==='docBody'?notices.get(heights):null;
-  const prior=previous?.kind===m.kind?previous:null;
   if(m.items.length>=24||notice){
    const collect=add=>m.items.forEach((b,i)=>{
     if(b.type!=='p'||b.text.length>2000)return;
@@ -217,8 +220,11 @@ const projectPreview=(()=>{
   if(!m.items.length)put('<div class="dim">请在左侧填写标题和正文。</div>');
   measure.replaceChildren();heights=nextHeights;
   updateSheets(pp,m,px,0,prior?.pages);
-  if(notice)notices.set(nextHeights,{kind:m.kind,paragraphs,pages:pp});
-  zoom(false);desk.scrollTop=oldY;desk.scrollLeft=oldX;followInput(target);countPages();
+  const stable=prior&&available>0&&available===prior.available&&!resizePending&&
+   prior.w===g.w&&prior.h===g.h&&prior.pages.length===pp.length&&prior.factor===scale;
+  if(notice)notices.set(nextHeights,{kind:m.kind,paragraphs,pages:pp,w:g.w,h:g.h,available,factor:scale});
+  if(!stable){zoom(false);desk.scrollTop=oldY;desk.scrollLeft=oldX}
+  followInput(target);countPages();
   return issues;
  }
  function review(m,issues){

@@ -8,6 +8,7 @@ base = Path(sys.argv[1])
 reference = (base / "base.sha").read_text().strip()
 candidate = (base / "new.sha").read_text().strip()
 versions = {
+    "27e1c843d6395c465feeedfa597ae288152ba3bf": "1.6.16",
     "18f90db3e30306ce063c87ff4f42ce20dd692e13": "1.6.14",
     "432b7d08d41613c1581234a7003ffc9598dea0a5": "1.6.15",
 }
@@ -111,7 +112,10 @@ print("| --- | --- | --- |")
 for key in ("value", "selectionStart", "selectionEnd"):
     old_reads, new_reads = [[r["styled100p"]["getters"][key]["calls"] for r in group] for group in groups]
     print(f"| {key} | {old_reads} | {new_reads} |")
-    if key == "selectionEnd" or (key == "value" and version == "1.6.15"):
+    if version == "1.6.16":
+        # Both sides already include the eight-input projection optimisation.
+        assert all(b <= a for a, b in zip(old_reads, new_reads)), (key, old_reads, new_reads)
+    elif key == "selectionEnd" or (key == "value" and version == "1.6.15"):
         assert all(a - b >= 8 for a, b in zip(old_reads, new_reads)), (key, old_reads, new_reads)
 for key in ("notice6", "notice250"):
     counts = [[r[key]["statusWrites"] for r in group] for group in groups]
@@ -174,7 +178,10 @@ logos = [p["notices"]["custom"] for p in probes]
 assert all(s["fullMatch"] and s["editor"]["n"] == 24 for s in logos)
 assert logos[0]["pages"] == logos[1]["pages"] > 1
 assert logos[0]["cache"]["logoChars"] == logos[1]["cache"]["logoChars"] > 0
-assert logos[0]["cache"]["embedded"] == logos[0]["pages"]
+if version == "1.6.16":
+    assert logos[0]["cache"]["embedded"] == 0 and logos[0]["cache"]["prefixes"] == 1
+else:
+    assert logos[0]["cache"]["embedded"] == logos[0]["pages"]
 assert logos[1]["cache"]["embedded"] == 0 and logos[1]["cache"]["prefixes"] == 1
 assert logos[1]["writes"] == dict(formats=1, recounts=1, lostRows=0, lostLogos=0)
 print("\n### 双自定义页眉公告\n")

@@ -4,6 +4,7 @@ set -euo pipefail
 [[ "$GITHUB_ACTIONS" = true && "$RUNNER_ENVIRONMENT" = github-hosted && "$(uname -sm)" = 'Darwin arm64' ]]
 case "${PREVIEW_COMPARISON:-compare}" in
   compare) reference=18f90db3e30306ce063c87ff4f42ce20dd692e13 ;;
+  compare16) reference=27e1c843d6395c465feeedfa597ae288152ba3bf ;;
   compare15) reference=432b7d08d41613c1581234a7003ffc9598dea0a5 ;;
   *) echo "Unknown Mac comparison" >&2; exit 2 ;;
 esac
