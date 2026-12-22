@@ -27,7 +27,7 @@ def fingerprint(obj):
     return c.sha(json.dumps(obj, sort_keys=True, separators=(',', ':')).encode())
 
 
-def content():
+def content(copy_deb=None):
     # Bind a single preparation attempt to one immutable archive. Only read
     # the four named members. Never install, execute or extract archive paths.
     path = 'actions/runs/' + PREP
@@ -65,6 +65,12 @@ def content():
             require(expected[c.SUMS][1] == 'sha256:' + SEAL, 'wrong signed-off checksum table')
             sums = ''.join(expected[n][1][7:] + '  ' + n + '\n' for n in names[:-1]).encode()
             require(z.read(c.SUMS) == sums, 'checksum manifest mismatch')
+            if copy_deb is not None:
+                arch, dest = copy_deb
+                require(arch in c.ARCHES, 'unknown migration architecture')
+                with z.open(src.deb(arch)) as incoming, dest.open('xb') as f:
+                    for part in iter(lambda: incoming.read(1024 * 1024), b''):
+                        f.write(part)
     return src, expected
 
 

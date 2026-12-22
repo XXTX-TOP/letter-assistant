@@ -11,11 +11,17 @@ const previewInput=require('../preview-input.cjs');
 const root='/opt/letter-assistant-preview/resources/app';
 const stage=process.argv.at(-1),out=path.join(process.env.RUNNER_TEMP,'linux-evidence');
 const digest=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-const dataDir=process.env.LETTER_LINUX_TAG?'/usr/share/doc':'/usr/share';
+const migrating=process.env.LETTER_MIGRATION==='1';
+const dataDir=process.env.LETTER_LINUX_TAG||migrating&&stage==='write'?'/usr/share/doc':'/usr/share';
 const meta=JSON.parse(fs.readFileSync(path.join(dataDir,'letter-assistant-preview/build.json'),'utf8'));
 assert.ok(['write','restore'].includes(stage));
 assert.equal(meta.arch,process.arch==='x64'?'amd64':'arm64');
-if(process.env.LETTER_LINUX_TAG){
+if(migrating){
+ assert.equal(process.env.GITHUB_REF,'refs/heads/codex/linux-migration-1616');
+ const old=require('./legacy-preview.json');
+ assert.equal(meta.commit,stage==='write'?old.target_commitish:'c8d7cf77eaf834c63b291a79ac5467bd6a58301b');
+ assert.equal(meta.version,stage==='write'?old.version:'1.6.16+preview.1797933988.c8d7cf77e');
+}else if(process.env.LETTER_LINUX_TAG){
  const locked=require('./rootfs/sources.json');
  assert.equal(process.env.LETTER_LINUX_TAG,locked.tag);
  assert.equal(meta.commit,locked.commit);

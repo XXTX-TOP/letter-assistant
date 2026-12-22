@@ -1,0 +1,32 @@
+{
+  "assets": [
+    {
+      "digest": "sha256:f5a4a846d6d2f530f1db87a3250ca70ffc05c1d471daf7b38ab6a670e640a513",
+      "id": 909714013,
+      "name": "letter-assistant-preview_1.6.12+preview.1797754473.34d24bdb0_amd64.deb",
+      "size": 114850280
+    },
+    {
+      "digest": "sha256:bb020da9d9d7b06877a6bb790c6ce6c906890717cfde3b68e4ef4d9b29ba8ec3",
+      "id": 909714009,
+      "name": "letter-assistant-preview_1.6.12+preview.1797754473.34d24bdb0_arm64.deb",
+      "size": 109521056
+    },
+    {
+      "digest": "sha256:3cc45e7ea47b201dcfd7c7a823a25a7802cd30f5cb1606e50c8c1eb96f2060ec",
+      "id": 909714077,
+      "name": "Linux-README.txt",
+      "size": 3960
+    },
+    {
+      "digest": "sha256:d2d30ca2379fb7f057fdf7c9ebda4186e684b9edf0d33cd834bcdc4ada69bba2",
+      "id": 909714066,
+      "name": "SHA256SUMS.txt",
+      "size": 357
+    }
+  ],
+  "id": 489831899,
+  "tag_name": "v1.6.12-linux.2",
+  "target_commitish": "34d24bdb022811c31f9ec807ada8ca193ca2122b",
+  "version": "1.6.12+preview.1797754473.34d24bdb0"
+}

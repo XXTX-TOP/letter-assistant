@@ -8,7 +8,7 @@ on:
       phase:
         description: 'Release 1 orders use preflight, assemble and stage. Stage can only upload drafts.'
         type: choice
-        options: [archive, linux-prepare, linux-seal, linux-draft, linux-public, origins, intake, ready, public, selftest, preflight, assemble, stage, rehearsal]
+        options: [archive, linux-prepare, linux-seal, linux-draft, linux-public, linux-migration, origins, intake, ready, public, selftest, preflight, assemble, stage, rehearsal]
         default: archive
       version:
         description: 'Authorized three-part version for assembly'
@@ -127,6 +127,37 @@ jobs:
           SNAPSHOT: ${{ needs.linux-draft-reader.outputs.snapshot }}
         run: python3 -IB packaging/linux/readback.py
 
+  linux-migration:
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      github.ref == 'refs/heads/codex/linux-migration-1616' && inputs.phase == 'linux-migration'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-22.04, arch: amd64, cpu: x86_64}
+          - {runner: ubuntu-22.04-arm, arch: arm64, cpu: aarch64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use the signed-off preview pair on native architecture
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(dpkg --print-architecture)" = '${{ matrix.arch }}'
+          test "$(uname -m)" = '${{ matrix.cpu }}'
+          python3 -IB tests/linux/migration.py
+      - name: Verify the locked editor harness before network isolation
+        run: python3 -B packaging/linux/runtime.py "$RUNNER_TEMP"
+      - name: Reopen a synthetic draft from the previous published Linux package
+        run: bash tests/linux/migration.sh
   linux-release:
     if: github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.16-linux.1'
     runs-on: ubuntu-24.04
