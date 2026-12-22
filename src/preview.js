@@ -469,16 +469,22 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0,after=-1){
  }
  if(added)root.appendChild(added);
 }
+// Compare raw UTF-16 prefixes. Equal slices let the engine use its string
+// equality fast path. No hash, caret hint or locale-dependent comparison
+// can authorize checkpoint reuse for a changed prefix.
+function equalPrefix(a,b,n){
+ return Number.isSafeInteger(n)&&n>=0&&a.length>=n&&b.length>=n&&a.slice(0,n)===b.slice(0,n);
+}
 // Compare raw text (including whitespace) so the stored UTF-16 cursor offsets stay valid.
 // Never reuse the final paragraph. Its pagination depends on the closing and signature.
 function resumePoint(plan,source,length=Infinity){
  let lo=0,hi=plan.points.length;
  // Most edits append to the end. Match the last saved prefix only once.
  const last=plan.points[hi-1];
- if(last&&last.index<length&&source.startsWith(plan.source.slice(0,last.offset)))return last;
+ if(last&&last.index<length&&equalPrefix(source,plan.source,last.offset))return last;
  while(lo<hi){
   const mid=(lo+hi)>>1,p=plan.points[mid];
-  if(p.index<length&&source.startsWith(plan.source.slice(0,p.offset)))lo=mid+1;
+  if(p.index<length&&equalPrefix(source,plan.source,p.offset))lo=mid+1;
   else hi=mid;
  }
  return plan.points[lo-1];

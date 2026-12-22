@@ -6,6 +6,19 @@ function between(text,a,b){
  const lo=text.indexOf(a),hi=text.indexOf(b,lo);
  assert.ok(lo>=0&&hi>lo);return text.slice(lo,hi);
 }
+// Checkpoints are UTF-16 positions in raw, untrimmed text. A matched
+// suffix or a moved caret cannot make a changed prefix eligible for reuse.
+{
+ const checkpoint=vm.runInNewContext(between(preview,'function equalPrefix(','// The cursor offset is not part')+'\nresumePoint');
+ const source='复核𠮷\n　重复\n重复\n尾段',points=['　重复','重复\n尾','尾段'].map((s,index)=>({index:index+1,offset:source.indexOf(s)}));
+ const plan={source,points};
+ assert.equal(checkpoint(plan,source+'甲'),points[2]);
+ assert.equal(checkpoint(plan,source+'甲',3),points[1]);
+ assert.equal(checkpoint(plan,source.replace('𠮷','𠮶')),undefined);
+ assert.equal(checkpoint(plan,source.replace('　',' ')),points[0]);
+ assert.equal(checkpoint(plan,source.slice(0,points[1].offset-1)),points[0]);
+ assert.equal(checkpoint(plan,source.replace('\n重复\n','\n重核\n')),points[1]);
+}
 let now=0,id=0;
 const frames=new Map(),delays=new Map(),values=[],fields={};
 const clear=id=>{delays.delete(id);frames.delete(id)};

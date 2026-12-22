@@ -30,7 +30,24 @@ async function sample(instrument){
  };
  // The context is discarded at the end of each run.
  if(instrument){
-  getDraft=wrap('getDraft',getDraft);
+  // Split access to the large text field and the form controls without
+  // changing which values the renderer receives. Instrumented contexts die
+  // with this page. No listener or property hook enters the desktop build.
+  const getter=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value');
+  if(Object.hasOwn(input,'value'))throw Error('expected ordinary text field');
+  const observed=wrap('readBody',getter.get);
+  let inDraft=false;
+  Object.defineProperty(input,'value',{...getter,get(){
+   return inDraft?observed.call(this):getter.get.call(this);
+  }});
+  const read=getDraft,query=document.querySelector;
+  const selection=wrap('levelQuery',query);
+  document.querySelector=function(s){
+   return inDraft?selection.call(this,s):query.call(this,s);
+  };
+  getDraft=wrap('getDraft',function(){
+   inDraft=true;try{return read()}finally{inDraft=false}
+  });
   resumePoint=wrap('resumePoint',resumePoint);
   plainLetterKey=wrap('plainLetterKey',plainLetterKey);
   editPlainLine=wrap('editPlainLine',editPlainLine);
