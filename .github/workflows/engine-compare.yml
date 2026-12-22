@@ -52,7 +52,7 @@ jobs:
   preview:
     if: github.event_name == 'workflow_dispatch' && inputs.preview != 'engine'
     # The opt-in TextKit pair runs both paths on the same ARM64 image.
-    runs-on: ${{ inputs.preview == 'textkit' && 'macos-15' || 'macos-26' }}
+    runs-on: macos-26
     timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
