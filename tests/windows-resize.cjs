@@ -95,9 +95,19 @@ async function testInnerWidth(page){
    setHeight(out.bar.height-60);await wait();out.short=read();
    setHeight(out.start.height+60);await wait();out.tall=read();
    // The wide paper would overflow, while fitting around a scrollbar removes it.
-   setHeight((out.bar.height+out.start.height)/2);
-   out.boundary=[read()];
-   for(let i=0;i<14;i++){await wait(1);out.boundary.push(read())}
+   const middle=(out.bar.height+out.start.height)/2;
+   setHeight(middle);out.first=read();
+   const watch=async()=>{
+    await wait(7);
+    let writes=0;
+    const changes=new MutationObserver(records=>writes+=records.length);
+    for(const node of [desk,document.getElementById('sheets')])changes.observe(node,{attributeFilter:['style']});
+    const frames=[];
+    try{for(let i=0;i<6;i++){await wait(1);frames.push(read())}}finally{changes.disconnect()}
+    return {frames,writes};
+   };
+   out.edge=await watch();
+   setHeight(middle+5);out.near=await watch();
    setHeight(out.start.height+60);await wait();out.tallAgain=read();
    desk.style.cssText=original[0];desk.style.overflowY='hidden';
    fit.click();await wait();
@@ -117,12 +127,13 @@ async function testInnerWidth(page){
    desk.style.cssText=original[0];view.style.cssText=original[1];sheet.remove();fit.click();await wait();
   }
  });
- const {start,show,bar,hide,padded,short,tall,boundary,tallAgain,zero,recover,burst,manual,manualBar,manualWide,resizes}=result;
+ const {start,show,bar,hide,padded,short,tall,first,edge,near,tallAgain,zero,recover,burst,manual,manualBar,manualWide,resizes}=result;
+ const boundary=[...edge.frames,...near.frames];
  console.log('INNER-WIDTH bar',JSON.stringify([start,show,bar,hide].map(s=>[s.outer,s.inner,s.target,s.actual])));
  console.log('INNER-WIDTH restore',zero,recover.target,recover.actual,'burst',burst.target,burst.actual,
   'manual',manual.zoom,manualBar.zoom,manualWide.zoom,'window events',resizes);
  console.log('INNER-WIDTH padding',padded.target,padded.actual,'heights',start.height,bar.height,
-  'short/tall',short.inner,tall.inner,tallAgain.inner,'boundary',boundary.map(s=>s.inner).join(','));
+  'short/tall',short.inner,tall.inner,tallAgain.inner,'boundary',boundary.map(s=>s.inner).join(','),'writes',edge.writes,near.writes);
  assert.equal(resizes,0);
  assert.equal(zero,0);
  assert.ok([start,show,bar,hide].every(s=>s.outer===start.outer&&s.overflow),'fixture must keep a fixed overflowing desk');
@@ -130,14 +141,14 @@ async function testInnerWidth(page){
  assert.ok(padded.inner===start.inner&&padded.target<start.target,'padding must change only content width');
  assert.ok(start.height>bar.height&&short.overflow&&!tall.overflow,'expected a natural scroll threshold');
  assert.deepEqual([short.inner,tall.inner,tallAgain.inner],[bar.inner,start.inner,start.inner]);
- assert.ok(boundary.every(s=>s.outer===start.outer)&&boundary[0].inner===bar.inner,'threshold must start with an actual scrollbar');
- const frames={start,show,bar,hide,padded,short,tall,tallAgain,recover,burst};
+ assert.ok(boundary.every(s=>s.outer===start.outer)&&first.inner===bar.inner,'threshold must start with an actual scrollbar');
+ const frames={start,show,bar,hide,padded,short,tall,tallAgain,recover,burst,edge:edge.frames[0],near:near.frames[0]};
  assert.ok([...Object.values(frames),...boundary,manual,manualBar,manualWide].every(s=>s.selection),'lost editor selection');
  for(const state of [manualBar,manualWide]){
   assert.equal(state.actual,manual.actual);assert.equal(state.zoom,manual.zoom);
  }
  const failed=Object.entries(frames).filter(([,s])=>Math.abs(s.target-s.actual)>=1);
- if(new Set(boundary.slice(-6).map(s=>[s.inner,s.actual].join('/'))).size>1)failed.push(['scrollbar feedback']);
+ if([edge,near].some(t=>t.writes||new Set(t.frames.map(s=>[s.inner,s.actual].join('/'))).size>1))failed.push(['scrollbar feedback']);
  return failed.map(([name])=>name);
 }
 
