@@ -75,6 +75,21 @@ function createLivePreview(){
   ticket.frame=requestAnimationFrame(()=>{
    if(advanced===ticket)advanced=null;else flush(ticket);
   });
+  // A zero-delay timer can miss the next WebKit paint even after a
+  // confirmed, small insert. Queue this work after the input handler and
+  // leave the same frame in charge of the next edit. Never carry the
+  // shortcut over an intervening event, new composition or draft change.
+  if(early&&(target==='body'||target==='docBody')&&typeof queueMicrotask==='function'){
+   const el=$(target),state=seen.get(el);
+   if(state?.confirmed&&nativeBody(el)){
+    queueMicrotask(()=>{
+     if(pending===ticket&&ticket.target===target&&state.generation===generation&&
+        seen.get(el)===state&&markedBody.get(el)!==generation&&el.isConnected)advance(ticket);
+    });
+    ticket.timer=setTimeout(()=>flush(ticket),64);
+    return;
+   }
+  }
   ticket.timer=setTimeout(()=>early?advance(ticket):flush(ticket),early?0:64);
  }
  function reset(){generation++;cancel();globalThis.letterLog?.newDocument()}
@@ -88,9 +103,9 @@ function createLivePreview(){
    if(!accepts(el))return;
    if(type==='compositionstart'&&nativeBody(el))markedBody.set(el,generation);
    const value=el.value;
-   if(type==='input'&&el.id==='body'&&event.inputType==='insertText'&&event.isTrusted===true&&nativeBody(el))
-    inputLengths.set(event,value.length);
-   seen.set(el,{value,generation});
+   const confirmed=type==='input'&&event.inputType==='insertText'&&event.isTrusted===true&&!event.isComposing;
+   if(confirmed&&el.id==='body'&&nativeBody(el))inputLengths.set(event,value.length);
+   seen.set(el,{value,generation,confirmed});
   }
   // WebKit can drain microtasks between native event listeners. Keep
   // recovery in capture, but never start an early paint before the

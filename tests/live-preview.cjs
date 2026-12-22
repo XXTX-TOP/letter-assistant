@@ -242,6 +242,40 @@ assert.deepEqual(committed,['合成园区','拼']);
  sync.reset();
  delete sandbox.window.webkit;delete sandbox.bodyPlan;
 }
+// A verified Mac edit at the end of the input event can paint without
+// waiting for a timer. A later input keeps the original frame budget.
+{
+ sync.reset();
+ sandbox.window.webkit={messageHandlers:{letterDesktop:{}}};
+ const micro=[],tick=()=>{while(micro.length)micro.shift()()};
+ sandbox.queueMicrotask=cb=>micro.push(cb);
+ const received=values.length,source='稿'.repeat(6400),root=$('entry');
+ function typed(ch){
+  sandbox.bodyPlan={plainKey:'plain',source};
+  area.value=source+ch;
+  root.send('input',area,{isTrusted:true,inputType:'insertText',data:ch});
+ }
+ typed('甲');
+ assert.equal(values.length,received);
+ tick();assert.deepEqual(values.slice(received),[source+'甲'],'waited for a later timer');
+ typed('乙');tick();clock(0);
+ assert.equal(values.length,received+1,'second advance before a frame');
+ frame();assert.deepEqual(values.slice(received),[source+'甲',source+'乙']);
+ typed('丙');sync.reset();tick();frame();clock(64);
+ assert.equal(values.length,received+2,'stale microtask painted a replaced draft');
+ typed('丁');typed('戊');tick();
+ assert.equal(values.length,received+2,'superseded queue item painted');
+ frame();assert.equal(values.at(-1),source+'戊');
+ typed('己');root.send('compositionstart',area);tick();
+ assert.equal(values.length,received+3,'new composition consumed an older priority hint');
+ sync.reset();typed('庚');clock(63);assert.equal(values.length,received+3);
+ clock(1);assert.equal(values.at(-1),source+'庚','stalled paint never recovered');
+ tick();frame();assert.equal(values.length,received+4);
+ typed('辛');sync.request(sandbox.render,'to');
+ tick();assert.equal(values.length,received+4,'retargeted paint advanced');
+ frame();assert.equal(values.length,received+5);
+ sync.reset();delete sandbox.queueMicrotask;delete sandbox.window.webkit;delete sandbox.bodyPlan;
+}
 // The single page label needs no scroll or sheet geometry. Multiple
 // pages still show the correct current page and retain the original label.
 {
