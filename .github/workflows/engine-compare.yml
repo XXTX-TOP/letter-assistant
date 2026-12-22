@@ -8,7 +8,7 @@ on:
         description: '对照对象。默认保留离线打包内核测试。'
         type: choice
         default: engine
-        options: [engine, profile, compare, compare15, appkit, isolate, startup, startup15, queue]
+        options: [engine, profile, compare, compare15, appkit, isolate, control, startup, startup15, queue]
 permissions:
   contents: read
 jobs:
@@ -94,6 +94,10 @@ jobs:
           set -euo pipefail
           cat tests/mac-perf/queue.js tests/mac-perf/appkit.js > "$RUNNER_TEMP/appkit.js"
           "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$RUNNER_TEMP/appkit.js" "$RUNNER_TEMP/preview/queue.json"
+      - name: Check the native textarea independently of the editor and preview
+        if: inputs.preview == 'control'
+        run: |
+          "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$PWD/tests/mac-perf/control.js" "$RUNNER_TEMP/preview/control.json"
       - name: Attribute synthetic AppKit input stalls on one long field
         if: inputs.preview == 'isolate'
         run: |

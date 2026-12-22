@@ -11,7 +11,7 @@ import WebKit
     // WKWebView. Never synthesize system events, activate another process, or
     // register an input bridge in the desktop product or a local test run.
     private var inputProbe: Bool {
-        hosted && ["appkit.js", "isolate.js"].contains(URL(fileURLWithPath: CommandLine.arguments[2]).lastPathComponent)
+        hosted && ["appkit.js", "isolate.js", "control.js"].contains(URL(fileURLWithPath: CommandLine.arguments[2]).lastPathComponent)
     }
     private var creating = 0.0, navigating = 0.0
     private var messages = 0
