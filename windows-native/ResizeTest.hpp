@@ -1,0 +1,121 @@
+// Called only by --self-check on a hosted Windows worker. No screen capture:
+// inspect the actual invalidation/child hit regions and our own GDI bitmap.
+struct ResizePaintProbe {
+    HWND hwnd;
+    int paints=0;
+    static LRESULT CALLBACK observe(HWND h,UINT m,WPARAM w,LPARAM l,UINT_PTR id,DWORD_PTR data){
+        if(m==WM_PAINT&&GetUpdateRect(h,nullptr,FALSE))++reinterpret_cast<ResizePaintProbe*>(data)->paints;
+        return DefSubclassProc(h,m,w,l);
+    }
+    explicit ResizePaintProbe(HWND h):hwnd(h){
+        if(!SetWindowSubclass(h,observe,1,reinterpret_cast<DWORD_PTR>(this)))
+            throw std::runtime_error("Cannot observe toolbar redraw");
+    }
+    ~ResizePaintProbe(){RemoveWindowSubclass(hwnd,observe,1);}
+};
+
+inline void Workspace::checkResize(HWND editor){
+    RECT initial{};GetWindowRect(win,&initial);
+    const int initialDpi=ui.dpi;
+    const auto saved=model.call("draft");
+    model.call("print");const auto print=model.commands;
+    const auto pages=canvas.book.pages;
+    const auto oldForm=form.offset;
+    focusField(lookup.at(editor));SendMessageW(editor,EM_SETSEL,3,7);
+    showNotice=true;SetWindowTextW(get(NOTE_TEXT),L"Synthetic resize check");
+    canvas.fit=false;canvas.zoom=120;resize();
+    auto bounds=[&](HWND item){
+        RECT r{};GetWindowRect(item,&r);MapWindowPoints(nullptr,win,(POINT*)&r,2);return r;
+    };
+    auto drain=[&]{
+        // Deliver pending paint only. Forcing invalidation here would mask stale pixels.
+        RedrawWindow(win,nullptr,nullptr,RDW_ALLCHILDREN|RDW_UPDATENOW);
+    };
+    auto size=[&](int w,int h){
+        if(!SetWindowPos(win,nullptr,0,0,px(w),px(h),SWP_NOZORDER|SWP_NOACTIVATE|SWP_NOMOVE))
+            throw std::runtime_error("Cannot resize test window");
+    };
+    std::string errors;
+    auto expect=[&](bool ok,const char* failure){
+        if(!ok&&errors.find(failure)==std::string::npos)errors+=" "+std::string(failure);
+    };
+    auto check=[&]{
+        const auto area=client(win),preview=bounds(view),formBounds=bounds(panel);
+        expect(preview.left==formWidth&&preview.right==area.right&&preview.top==formBounds.top&&
+               formBounds.right==formWidth-1&&preview.bottom==formBounds.bottom,"pane-bounds");
+        std::vector<RECT> controls;
+        for(int id:{BRAND,CHOOSER,NEW_DOC,OPEN_DOC,SAVE_DOC,ARCHIVE,PDF_DOC,WORD_DOC,BOLD_MARK,
+                    LINE_MARK,RED_MARK,CLEAR_MARK,EMBED,CHECK_DOC,COLLABORATE,PROOF,ZOOM_OUT,ZOOM_IN,
+                    ZOOM_FIT,NOTE_TEXT,SHOW_LOG,FONT_GUIDE,DISMISS_NOTE}){
+            HWND h=get(id);if(!IsWindowVisible(h))continue;
+            auto r=bounds(h);
+            expect(r.left>=0&&r.right<=area.right&&r.top>=0&&r.bottom<=preview.top,"toolbar-clipped");
+            for(const auto& prev:controls){
+                RECT overlap{};expect(!IntersectRect(&overlap,&prev,&r),"toolbar-overlap");
+            }
+            controls.push_back(r);
+            if(id!=BRAND&&id!=PROOF&&id!=NOTE_TEXT){
+                POINT center{(r.left+r.right)/2,(r.top+r.bottom)/2};
+                expect(ChildWindowFromPointEx(win,center,CWP_SKIPINVISIBLE)==h,"wrong-hit-target");
+            }
+        }
+        expect(IsWindowVisible(get(WORD_DOC))&&IsWindowVisible(get(ZOOM_FIT))&&
+               IsWindowVisible(get(DISMISS_NOTE)),"missing-actions");
+        if(!canvas.fit){
+            expect(canvas.zoom==120&&integer(canvas.scale*144000./ui.dpi)==120,"manual-120");
+            int lo=0,hi=0;
+            if(canvas.w>client(view).right)expect(GetScrollRange(view,SB_HORZ,&lo,&hi)&&hi>lo,"manual-pan");
+        }else{
+            const auto desired=std::min((client(view).right-2.*canvas.gap)/canvas.book.width,ui.dpi/1440.*1.4);
+            expect(std::abs(canvas.scale-desired)<1e-8,"fit-width");
+        }
+        DWORD a=0,b=0;SendMessageW(editor,EM_GETSEL,(WPARAM)&a,(LPARAM)&b);
+        expect(IsWindow(editor)&&a==3&&b==7,"lost-selection");
+    };
+    size(1120,720);drain();
+    ResizePaintProbe word(get(WORD_DOC)),fit(get(ZOOM_FIT)),note(get(DISMISS_NOTE));
+    SendMessageW(win,WM_ENTERSIZEMOVE,0,0);
+    for(int width:{1134,1120,1129,1113,1080,969,922,796,1040,1270}){
+        const auto prior=bounds(get(WORD_DOC));
+        const int w=word.paints,f=fit.paints,n=note.paints;
+        size(width,720);drain();check();
+        const auto moved=bounds(get(WORD_DOC));
+        if(prior.left!=moved.left)
+            expect(word.paints>w&&fit.paints>f&&note.paints>n,"stale-moving-controls");
+    }
+    SendMessageW(win,WM_EXITSIZEMOVE,0,0);
+    // A rounded owner-drawn button must erase even the corners of an old blue button.
+    {
+        const auto item=client(get(WORD_DOC));
+        HDC ref=GetDC(win);auto bitmap=CreateCompatibleBitmap(ref,item.right,item.bottom);ReleaseDC(win,ref);
+        DeviceContext target;
+        if(!bitmap||!target.dc)throw std::runtime_error("Cannot allocate toolbar probe");
+        auto old=SelectObject(target.dc,bitmap);
+        fillRect(target.dc,item,Theme::blue);
+        DRAWITEMSTRUCT draw{ODT_BUTTON,WORD_DOC,0,ODA_DRAWENTIRE,0,get(WORD_DOC),target.dc,item,0};
+        SendMessageW(win,WM_DRAWITEM,WORD_DOC,(LPARAM)&draw);
+        LOGBRUSH background{};GetObjectW(ui.toolbar,sizeof(background),&background);
+        expect(GetPixel(target.dc,0,0)==background.lbColor&&GetPixel(target.dc,item.right-1,item.bottom-1)==background.lbColor,
+               "stale-rounded-corners");
+        SelectObject(target.dc,old);DeleteObject(bitmap);
+    }
+    ShowWindow(win,SW_MAXIMIZE);drain();check();
+    ShowWindow(win,SW_RESTORE);drain();check();
+    auto dpiChange=[&](int dpi){
+        RECT suggested{0,0,MulDiv(1024,dpi,96),MulDiv(704,dpi,96)};
+        SendMessageW(win,WM_DPICHANGED,MAKELONG(dpi,dpi),(LPARAM)&suggested);
+        drain();expect(ui.dpi==dpi,"dpi-stale");check();
+    };
+    dpiChange(144);dpiChange(initialDpi);
+    SendMessageW(get(ZOOM_FIT),BM_CLICK,0,0);
+    expect(canvas.fit,"fit-click");size(970,637);drain();check();
+    size(1310,850);drain();check();
+    showNotice=false;
+    SetWindowPos(win,nullptr,initial.left,initial.top,initial.right-initial.left,initial.bottom-initial.top,
+                 SWP_NOZORDER|SWP_NOACTIVATE);
+    resize();arrangeFields(oldForm);drain();
+    expect(canvas.book.pages==pages&&model.call("draft")==saved,"changed-paper-or-draft");
+    model.call("print");expect(print==model.commands,"changed-print-instructions");
+    if(!errors.empty())throw std::runtime_error("Resize regression:"+errors);
+    storage::put(root/L"resize-proof.txt","Native drag, repainted buttons and corners, hit targets, maximize/restore, 144 DPI message, 120%, fit, selection, A4 and print model passed.");
+}

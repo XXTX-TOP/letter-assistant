@@ -974,6 +974,7 @@ class Workspace {
         DeleteObject(image);
         if(!ok)throw std::runtime_error("Screenshot error");
     }
+    void checkResize(HWND editor);
     void selfCheck(){
         if(!checkMode)return;
         if(showNotice||IsWindowVisible(get(NOTE_TEXT))||std::filesystem::exists(root/L"handbook-version.txt"))
@@ -1040,6 +1041,7 @@ class Workspace {
         for(const auto& s:canvas.book.pages.at(0))
             if(s.type==Content::TextLine&&s.text==L"现场复查"&&s.color==RGB(192,0,0)&&s.bold)red=true;
         if(!red)throw std::runtime_error("No marked text in preview");
+        checkResize(active);
         screenshot(root/L"editor.png");
         for(bool pdf:{false,true}){
             exports.begin(win,root,root/(pdf?L"marked.pdf":L"marked.docx"),model.snapshot(),pdf);
@@ -1104,6 +1106,7 @@ public:
         return int(msg.wParam);
     }
 };
+#include "ResizeTest.hpp"
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR cmd,int show){
     const bool testing=cmd&&Text(cmd)==L"--self-check";

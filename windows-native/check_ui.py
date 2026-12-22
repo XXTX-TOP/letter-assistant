@@ -20,5 +20,6 @@ assert (folder/'editor.png').stat().st_size>10000
 guide=(folder/'handbook.png').read_bytes()
 assert guide.startswith(b'\x89PNG\r\n\x1a\n') and unpack('>II',guide[16:24])==(640,192*8)
 assert len(guide)>10000 and not (folder/'handbook-version.txt').exists()
+print((folder/'resize-proof.txt').read_text(encoding='utf8'))
 print('Hidden native handbook verified with eight illustrated topics and no startup prompt.')
 print('Native editor retained selection, marks, two archived exports, and search text.')
