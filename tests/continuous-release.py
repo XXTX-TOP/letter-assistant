@@ -27,6 +27,98 @@ def simulated(folder):
                 inventory={"sha": SHA, "artifacts": build.inventory(folder, V)})
 
 
+class Capacity(unittest.TestCase):
+    """One-shot, fail-closed recovery for the unassigned ARM64 job only."""
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.file = Path(directory.name) / "order.json"
+        runs = {k: i for i, k in enumerate(["preflight", *client.JOBS], 11)}
+        self.state = dict(version=V, sha=SHA, status="HOLD", pinned=True, runs=runs,
+                          reason="platforms did not pass; run 13", finished=["preflight", "regression"])
+        self.controller = client.Controller(self.file, self.state)
+        self.dispatch = []
+        self.data = {"git/ref/heads/" + BRANCH: {"object": {"sha": SHA}}}
+        for key, n in {**runs, "review": 66}.items():
+            kind = "cloud" if key in ("preflight", "review") else key
+            self.data[f"actions/runs/{n}"] = dict(
+                id=n, head_branch=BRANCH, head_sha=OTHER if key == "review" else SHA, event="workflow_dispatch",
+                path=f".github/workflows/{kind}.yml", status="completed", run_attempt=1,
+                conclusion="failure" if key == "platforms" else "success")
+        self.arm = dict(id=400, name="apple-silicon", runner_id=0, runner_name="", labels=["macos-26"],
+                        status="completed", conclusion="cancelled", steps=[])
+        self.jobs = [self.arm] + [dict(name=k, status="completed", conclusion="success")
+                                  for k in ("intel", "build-arm", "windows-arm")]
+        self.data["actions/runs/13/attempts/1/jobs?per_page=100"] = dict(total_count=4, jobs=self.jobs)
+        self.annotations = [
+            dict(message="The job was not acquired by Runner of type hosted even after multiple attempts"),
+            dict(message="Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.")]
+        self.data["check-runs/400/annotations?per_page=100"] = self.annotations
+        api = patch.object(client, "api", self.api)
+        api.start()
+        self.addCleanup(api.stop)
+        self.receipt = dict(run=66, verifier=OTHER, incident=client.capacity_evidence(V, SHA, 13))
+        get = patch.object(client, "receipt", return_value=self.receipt)
+        get.start()
+        self.addCleanup(get.stop)
+
+    def api(self, path, *, method="GET", body=None):
+        if method == "POST":
+            self.assertEqual(path, "actions/workflows/platforms.yml/dispatches")
+            self.assertEqual(body, {"ref": BRANCH, "inputs": {"apple_locally": "false"}})
+            self.dispatch.append(body)
+            return {"workflow_run_id": 77}
+        self.assertEqual(method, "GET")
+        return self.data[path]
+
+    def test_retain_five_and_preflight(self):
+        retained = self.state["runs"].copy()
+        self.controller.retry_capacity(66, OTHER)
+        self.assertEqual(self.dispatch, [])
+        self.assertNotIn("platforms", self.state["runs"])
+        self.assertEqual(self.state["capacity_history"], [self.receipt])
+        self.assertEqual(self.file.read_bytes(), client.canonical(self.state))
+        for _ in range(2):
+            self.controller.start("preflight", {"version": V})
+            for key, inputs in client.JOBS.items():
+                self.controller.start(key, inputs)
+        self.assertEqual(len(self.dispatch), 1)
+        self.assertEqual(self.state["runs"], dict(retained, platforms=77))
+        self.assertEqual(self.state["finished"], ["preflight", "regression"])
+        with self.assertRaises(ValueError):
+            self.controller.retry_capacity(66, OTHER)
+        self.data["actions/runs/77"] = dict(self.data["actions/runs/13"], id=77)
+        with self.assertRaisesRegex(ValueError, "did not pass"):
+            self.controller.wait(["platforms"], 120)
+
+    def test_refuse_ambiguous_or_started_runs(self):
+        for target, key, bad in [
+            (self.state, "status", "ACTIVE"), (self.state, "dispatching", "platforms"),
+            (self.state, "publishing", True), (self.state, "draft", 8),
+            (self.state, "reason", "other incident"), (self.state, "finished", ["preflight", "platforms"]),
+            (self.state, "capacity_history", [self.receipt]),
+            (self.arm, "runner_id", 1), (self.arm, "runner_name", "assigned"), (self.arm, "steps", [{}]),
+            (self.arm, "labels", ["self-hosted"]), (self.arm, "conclusion", "failure"),
+            (self.jobs[1], "conclusion", "failure"), (self.jobs[2], "conclusion", "skipped"),
+            (self.annotations[0], "message", "cancelled manually"), (self.annotations[1], "message", ""),
+            (self.data["git/ref/heads/" + BRANCH]["object"], "sha", OTHER),
+            (self.data["actions/runs/13"], "path", ".github/workflows/peer.yml"),
+            (self.data["actions/runs/13"], "run_attempt", 2),
+            (self.data["actions/runs/13"], "head_sha", OTHER),
+            (self.data["actions/runs/13"], "head_branch", "main"),
+            (self.data["actions/runs/17"], "conclusion", "cancelled"),
+            (self.data["actions/runs/16"], "run_attempt", 2),
+            (self.data["actions/runs/66"], "head_sha", SHA),
+            (self.data["actions/runs/66"], "conclusion", "failure"),
+            (self.receipt["incident"], "failed", 90), (self.receipt["incident"], "client", "0" * 64),
+        ]:
+            with self.subTest(field=key, value=bad), patch.dict(target, {key: bad}):
+                with self.assertRaises(ValueError):
+                    self.controller.retry_capacity(66, OTHER)
+                self.assertFalse(self.file.exists())
+                self.assertEqual(self.dispatch, [])
+
+
 class Signing(unittest.TestCase):
     def test_binding(self):
         from cryptography.exceptions import InvalidSignature

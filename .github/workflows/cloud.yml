@@ -34,7 +34,7 @@ on:
         description: 'Run ID/attempt for regression,platforms,windows,win-native,peer,soak in order (intake)'
         type: string
       previous:
-        description: 'Prior origins (optional), intake or ready run ID'
+        description: 'Prior origins, intake or ready run ID. For capacity selftest only, the release commit SHA.'
         type: string
 permissions:
   contents: read
@@ -229,6 +229,35 @@ jobs:
         if: success() && inputs.phase != 'selftest'
         with:
           name: stable-${{ inputs.phase }}-${{ github.run_attempt }}
+          path: stable-evidence.json
+          if-no-files-found: error
+          retention-days: 30
+
+  capacity-proof:
+    needs: release-check
+    if: github.event_name == 'workflow_dispatch' && inputs.phase == 'selftest' && inputs.runs != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Exercise the unchanged order and negative recovery cases
+        run: /usr/bin/python3 -IB tests/continuous-release.py
+      - name: Confirm cancellation before an Apple runner was assigned
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          RUNS: ${{ inputs.runs }}
+          CANDIDATE: ${{ inputs.previous }}
+        run: /usr/bin/python3 -IB tests/capacity-review.py
+      - uses: actions/upload-artifact@v6
+        with:
+          name: stable-capacity-${{ github.run_attempt }}
           path: stable-evidence.json
           if-no-files-found: error
           retention-days: 30

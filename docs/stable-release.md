@@ -37,6 +37,16 @@
 
 重启设备或长时间断网后可用 resume 接续原单。校验失败、证据过期或发布内容变动时不得沿用旧批准。发布 1 处置异常并核清草稿与分支后，可用同一参数将命令改成 archive-failed，仅将尚未进入公开操作的 HOLD 单移到本地 failed 目录，保留所有远端证据。已开始切换的单据必须先查清公开状态。不要手工改状态文件、跳过托管检查或自动删除旧资产。
 
+### Apple 芯片托管容量异常
+
+只有 GitHub 同时明确标注 Apple 芯片容量不足、作业多次没有分到托管机器，且作业没有运行器、没有步骤、其他三项全过，才可恢复这一项。安装报错、用户取消、其他测试失败、已有草稿或已开始发布都不符合条件。取消仍记为取消。
+
+1. 统筹在独立的受审工具分支以 cloud.yml 的 selftest 提交版本、原 platforms 运行号加 /1 及原候选完整提交号。只读任务核对原记录并输出 stable-capacity-1。开发 4 独立复核工具提交和证据。不得改变已批准的产品候选。
+2. 发布 1 保留受控设备原客户端，使用经过复核的固定新副本。确认原单 HOLD、其他来源及 preflight 均成功、没有进程占用，指定托管复核编号和工具提交号执行一次下列命令。只有发布 1 可以执行。
+3. 旧取消记录进入同一订单的 capacity_history。原子保存后正常流程只补发一次 platforms，保留其他编号。仍须全套新平台检查通过，禁止对旧运行点重新执行。新检查再失败仍会暂停。若已保存重派请求后断线，只能按常规 resume 处理，不能重复授权同一旧编号。
+
+    "$SIGNER_PYTHON" -IB "$ORDER_CLIENT" retry-capacity "$VERSION" "$COMMIT" --proof "$PROOF_RUN" --verifier "$REVIEWED_TOOL_SHA"
+
 ## 托管核验接口
 
 以下为故障调查和已存在草稿的兼容接口。常规发单无需单独调用，任何单项通过都不产生公开发布权限。校验入口为 [Portable letter package](https://github.com/XXTX-TOP/letter-assistant/actions/workflows/cloud.yml)。

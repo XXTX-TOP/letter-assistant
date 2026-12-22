@@ -136,6 +136,38 @@ def save(path, data):
     os.replace(temp, path)
 
 
+def capacity_evidence(version, sha, failed):
+    """Identify a GitHub allocation failure. Never accept a cancelled installation."""
+    branch = version_sha(version, sha)
+    require(type(failed) is int and failed > 0, "bad previous run")
+    run = api(f"actions/runs/{failed}")
+    require(run["id"] == failed and run["path"] == ".github/workflows/platforms.yml"
+            and run["event"] == "workflow_dispatch" and run["run_attempt"] == 1
+            and run["head_sha"] == sha and run["head_branch"] == branch
+            and run["status"] == "completed" and run["conclusion"] == "failure",
+            "expected first failed platforms dispatch on the pinned release branch")
+    page = api(f"actions/runs/{failed}/attempts/1/jobs?per_page=100")
+    jobs = {job["name"]: job for job in page["jobs"]}
+    require(page["total_count"] == len(page["jobs"]) == len(jobs) == 4
+            and set(jobs) == {"apple-silicon", "intel", "build-arm", "windows-arm"},
+            "unexpected platform checks")
+    arm = jobs.pop("apple-silicon")
+    require(all(j["status"] == "completed" and j["conclusion"] == "success" for j in jobs.values()),
+            "another platform failed")
+    require(arm["status"] == "completed" and arm["conclusion"] == "cancelled"
+            and arm["labels"] == ["macos-26"] and arm["steps"] == []
+            and arm["runner_id"] == 0 and arm["runner_name"] == "",
+            "not a cancelled, unassigned Apple Silicon job")
+    job = arm["id"]
+    require(type(job) is int and job > 0, "unexpected job ID")
+    messages = {item["message"] for item in api(f"check-runs/{job}/annotations?per_page=100")}
+    require("The job was not acquired by Runner of type hosted even after multiple attempts" in messages
+            and "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+            in messages, "no affirmative hosted Apple allocation evidence")
+    return dict(failed=failed, job=job, version=version, sha=sha, branch=branch,
+                client=hashlib.sha256(Path(__file__).read_bytes()).hexdigest())
+
+
 class Controller:
     def __init__(self, path, order):
         self.path, self.state = path, order
@@ -150,6 +182,49 @@ class Controller:
         save(self.path, self.state)
         print(time.strftime("%Y-%m-%d %H:%M:%S"), self.tag, *changes.keys(),
               changes.get("status", ""), flush=True)
+
+    def retry_capacity(self, proof, verifier):
+        """Release 1 only, under the same lock as submit. No private key, POST or signing here."""
+        version_sha(self.v, verifier)
+        require(type(proof) is int and proof > 0, "expected hosted proof run")
+        state = self.state
+        runs = state["runs"]
+        failed = runs.get("platforms")
+        require(state["status"] == "HOLD" and state.get("pinned") is True
+                and not state.get("dispatching") and "draft" not in state and "publishing" not in state
+                and state.get("reason") == f"platforms did not pass; run {failed}"
+                and set(runs) == {"preflight", *JOBS} and len(set(runs.values())) == len(runs)
+                and all(type(n) is int and n > 0 for n in runs.values())
+                and "preflight" in state["finished"] and set(state["finished"]) <= set(runs) - {"platforms"},
+                "not an unassembled, capacity-blocked order")
+        check = api(f"actions/runs/{proof}")
+        require(check["id"] == proof and check["event"] == "workflow_dispatch"
+                and check["head_sha"] == verifier and check["path"] == ".github/workflows/cloud.yml"
+                and check["status"] == "completed" and check["conclusion"] == "success"
+                and check["run_attempt"] == 1, "unverified capacity review")
+        evidence = receipt(proof, "capacity")
+        require(evidence["verifier"] == verifier
+                and evidence["incident"] == capacity_evidence(self.v, self.sha, failed),
+                "wrong order, client, attempt or capacity evidence")
+        history = state.get("capacity_history", [])
+        require(not any(h["incident"]["failed"] == failed or h["run"] == proof for h in history),
+                "capacity recovery already used")
+        for key, rid in runs.items():
+            if key == "platforms":
+                continue
+            earlier = api(f"actions/runs/{rid}")
+            name = "cloud" if key == "preflight" else key
+            require(earlier["id"] == rid and earlier["status"] == "completed"
+                    and earlier["conclusion"] == "success" and earlier["run_attempt"] == 1
+                    and earlier["event"] == "workflow_dispatch" and earlier["head_sha"] == self.sha
+                    and earlier["head_branch"] == self.branch
+                    and earlier["path"] == f".github/workflows/{name}.yml",
+                    f"cannot retain run {rid}")
+        require(api("git/ref/heads/" + self.branch)["object"]["sha"] == self.sha, "ref moved")
+        # One durable transition. The regular worker will dispatch the missing
+        # slot with normal inputs, then subject it to all original checks.
+        self.record(runs={k: v for k, v in runs.items() if k != "platforms"},
+                    capacity_history=[*history, evidence], status="PLATFORMS_REQUEUED")
 
     def pin(self):
         if self.state.get("pinned"):
@@ -302,10 +377,14 @@ class Controller:
 def main():
     require(sys.platform == "darwin" and not os.environ.get("CI"), "use the designated Mac, not a CI runner")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["submit", "resume", "status", "archive-failed", "_worker"])
+    parser.add_argument("action", choices=["submit", "resume", "status", "archive-failed", "retry-capacity", "_worker"])
     parser.add_argument("version")
     parser.add_argument("commit")
+    parser.add_argument("--proof", type=int)
+    parser.add_argument("--verifier")
     args = parser.parse_args()
+    require((args.proof is not None and args.verifier is not None) if args.action == "retry-capacity"
+            else (args.proof is None and args.verifier is None), "capacity proof and verifier required together")
     version_sha(args.version, args.commit)
     os.umask(0o077)
     STATE.mkdir(parents=True, mode=0o700, exist_ok=True)
@@ -326,6 +405,8 @@ def main():
             save(file, dict(version=args.version, sha=args.commit, status="SUBMITTED", runs={}, finished=[]))
         order = json.loads(file.read_bytes())
         require(order["sha"] == args.commit and order["version"] == args.version, "different order")
+        if args.action == "retry-capacity":
+            Controller(file, order).retry_capacity(args.proof, args.verifier)
         if args.action == "archive-failed":
             require(order["status"] == "HOLD" and not order.get("publishing"),
                     "cannot archive an active or potentially public order")
