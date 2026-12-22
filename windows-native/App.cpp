@@ -996,8 +996,9 @@ class Workspace {
         if(command){SendMessageW(win,WM_COMMAND,command,0);return true;}
         return false;
     }
-    void screenshot(const Path& dest,bool manual=false){
+    void screenshot(const Path& dest,bool manual=false,bool toolbarOnly=false){
         RECT r=manual?RECT{0,0,Handbook::width,Handbook::band*Handbook::count}:client(win);
+        if(toolbarOnly)r.bottom=px(101)+(showNotice?px(40):0);
         HDC screen=GetDC(win);
         DeviceContext pixels;
         auto image=CreateCompatibleBitmap(screen,r.right,r.bottom);
@@ -1008,17 +1009,31 @@ class Workspace {
         if(manual){
             ok=Handbook(ui,{true,false}).proof(win,pixels.dc);
         }else{
-            RedrawWindow(win,nullptr,nullptr,RDW_ALLCHILDREN|RDW_ERASE|RDW_INVALIDATE|RDW_UPDATENOW);
-            // Render our own client area only. Never capture the desktop.
-            RECT windowRect{};GetWindowRect(win,&windowRect);
-            POINT start{0,0};ClientToScreen(win,&start);
-            const int saved=SaveDC(pixels.dc);
-            SetViewportOrgEx(pixels.dc,windowRect.left-start.x,windowRect.top-start.y,nullptr);
-            SendMessageW(win,WM_PRINT,(WPARAM)pixels.dc,PRF_CLIENT|PRF_ERASEBKGND|PRF_CHILDREN);
-            RestoreDC(pixels.dc,saved);
+            // Render only our client area. A single window-origin offset also
+            // shifts the background by the title/menu height and lets form rows
+            // outside their pane print into the footer. Do not force a repaint.
+            auto dc=pixels.dc;
+            SendMessageW(win,WM_ERASEBKGND,(WPARAM)dc,0);
+            for(HWND child=GetWindow(win,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT)){
+                if(!IsWindowVisible(child))continue;
+                RECT box{},visible{};
+                GetWindowRect(child,&box);MapWindowPoints(nullptr,win,(POINT*)&box,2);
+                if(!IntersectRect(&visible,&box,&r))continue;
+                const int saved=SaveDC(dc);
+                if(!saved){ok=false;break;}
+                IntersectClipRect(dc,visible.left,visible.top,visible.right,visible.bottom);
+                SetMetaRgn(dc);
+                SetViewportOrgEx(dc,box.left,box.top,nullptr);
+                SendMessageW(child,WM_PRINT,(WPARAM)dc,PRF_NONCLIENT|PRF_CLIENT|PRF_ERASEBKGND|PRF_CHILDREN);
+                RestoreDC(dc,saved);
+            }
+            LOGBRUSH bg{};GetObjectW(ui.toolbar,sizeof(bg),&bg);
+            ok=ok&&GetPixel(dc,r.right-1,px(28))==bg.lbColor&&GetPixel(dc,2,r.bottom-1)==bg.lbColor;
+            for(int line:{px(54),px(100)})ok=ok&&GetPixel(dc,2,line)==RGB(209,217,228);
         }
         SelectObject(pixels.dc,old);
-        if(!ok){DeleteObject(image);throw std::runtime_error("Handbook topics, buttons or illustration failed");}
+        if(!ok){DeleteObject(image);throw std::runtime_error(manual?
+            "Handbook topics, buttons or illustration failed":"Client proof has a shifted divider or edge");}
         const CLSID png={0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0x00,0x00,0xf8,0x1e,0xf3,0x2e}};
         {
             Gdiplus::Bitmap picture(image,nullptr);

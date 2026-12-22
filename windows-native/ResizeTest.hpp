@@ -138,6 +138,8 @@ inline void Workspace::checkResize(HWND editor){
         }
         if(prior.left!=moved.left)
             expect(word.paints>w&&fit.paints>f&&note.paints>n,"stale-moving-controls");
+        // Inspect pixels only after validating the real WM_PAINT and hit regions.
+        if(width==754)screenshot(root/L"resize-toolbar.png",false,true);
     }
     SendMessageW(win,WM_EXITSIZEMOVE,0,0);
     SendMessageW(view,WM_HSCROLL,SB_RIGHT,0);
