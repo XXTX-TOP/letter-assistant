@@ -20,6 +20,9 @@ import WebKit
     init(browser: WKWebView) {
         super.init()
         self.browser = browser
+        // AppKit's default run-loop groups do not identify one test edit.
+        // A message can be delivered in the same turn as a previous commit.
+        history.groupsByEvent = false
         text.delegate = self
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = false
@@ -55,14 +58,18 @@ import WebKit
             revision = 0
             offset = at
             browser.addSubview(scroll)
-            text.string = original
             history.removeAllActions()
+            history.disableUndoRegistration()
+            text.string = original
+            history.enableUndoRegistration()
             text.setSelectedRange(NSRange(location: at, length: 0))
             expect(window.makeFirstResponder(text), "no input client")
             text.scrollRangeToVisible(text.selectedRange())
             scroll.layoutSubtreeIfNeeded()
             scroll.displayIfNeeded()
             expect(text.textLayoutManager != nil && text.string == original, "configuration drift")
+            expect(history.groupingLevel == 0, "unclosed history")
+            history.beginUndoGrouping()
             respond("ready")
             return true
         }
@@ -75,13 +82,30 @@ import WebKit
                 with: String(repeating: "甲", count: revision - 1) + "家")
             expect(!text.hasMarkedText() && text.string == result, "final native body")
             text.breakUndoCoalescing()
+            history.endUndoGrouping()
+            expect(history.groupingLevel == 0 && history.canUndo, "typing group missing")
+            let insertion = NSRange(location: offset, length: 0)
+            let extended = (result as NSString).replacingCharacters(in: insertion, with: "乙")
+            expect(text.selectedRange() == insertion, "caret before undo fixture")
+            history.beginUndoGrouping()
             text.insertText("乙", replacementRange: current)
             text.breakUndoCoalescing()
-            let inserted = text.string == (result as NSString).replacingCharacters(
-                in: NSRange(location: offset, length: 0), with: "乙")
-            text.undoManager?.undo()
-            let undone = text.string == result && text.selectedRange() == NSRange(location: offset, length: 0)
-            expect(inserted && undone && text.textLayoutManager != nil, "undo or selection drift")
+            history.endUndoGrouping()
+            expect(text.string == extended, "extra edit missing")
+            expect(history.groupingLevel == 0 && history.canUndo, "extra history missing")
+            history.undo()
+            if text.string != result || text.selectedRange() != insertion {
+                print("Undo deltas", text.string.utf16.count - length,
+                      text.selectedRange().location - offset, text.selectedRange().length)
+            }
+            expect(text.string == result, "undo content")
+            expect(text.selectedRange() == insertion, "undo caret")
+            expect(history.canRedo, "redo missing")
+            history.redo()
+            expect(text.string == extended, "redo content")
+            history.undo()
+            expect(text.string == result && text.selectedRange() == insertion, "undo after redo")
+            expect(text.textLayoutManager != nil, "downgraded on undo")
             window.makeFirstResponder(browser)
             scroll.removeFromSuperview()
             respond("closed")
