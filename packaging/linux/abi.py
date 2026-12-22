@@ -6,16 +6,18 @@ import re
 import subprocess
 import sys
 
-from runtime import PLATFORMS, digest, require
+from runtime import LOONG, PLATFORMS, digest, require
 
 # Both v1.6.12-linux.2 artifacts needed GLIBC_2.25 and no libstdc++ symbol
 # versions. Keep that stricter floor even when building on newer runners.
 # The C++ values are diagnostic ceilings, never permission to add a dependency.
 LIMITS = {"GLIBC": (2, 25), "GLIBCXX": (3, 4, 25), "CXXABI": (1, 3, 11)}
 INTERPRETERS = {"amd64": "/lib64/ld-linux-x86-64.so.2", "arm64": "/lib/ld-linux-aarch64.so.1"}
+INTERPRETERS.update({k: v["loader"] for k, v in LOONG.items()})
 # Direct system providers only. A new SONAME requires a matching Debian provider
 # and testing on both old rootfs targets, even for an optional helper.
 PROVIDERS = {
+    "libpulse0": "libpulse.so.0", "libffi8": "libffi.so.8",
     "libc6": "libc.so.6 libdl.so.2 libpthread.so.0 librt.so.1 libm.so.6 libresolv.so.2",
     "libgcc-s1 | libgcc1": "libgcc_s.so.1",
     "libudev1": "libudev.so.1",
@@ -77,7 +79,8 @@ def inspect(text, arch, siblings):
         m = re.fullmatch(r"([A-Z]+)_([0-9]+(?:\.[0-9]+)+)", name)
         require(m, "unknown or nonpublic ABI " + name)
         version = tuple(map(int, m.group(2).split(".")))
-        require(version <= LIMITS[family], f"newer symbol {name}")
+        ceiling = LOONG[arch]["glibc"] if arch in LOONG and family == "GLIBC" else LIMITS[family]
+        require(version <= ceiling, f"newer symbol {name}")
         require(family == "GLIBC", "new C++ runtime requirement " + name)
         req.setdefault(family, []).append(m.group(2))
     for versions in req.values():
@@ -93,13 +96,16 @@ def report(root, arch):
         if not f.is_file():
             continue
         with f.open("rb") as stream:
-            header = stream.read(20)
+            header = stream.read(64)
         if header[:4] != b"\x7fELF":
             continue
         require(header[4:7] == b"\x02\x01\x01" and int.from_bytes(header[18:20], "little")
                 == PLATFORMS[arch][2], "ELF platform mismatch " + f.name)
         require(not re.match(r"(ld-linux|libc\.so|libstdc\+\+|libpthread\.so|libgcc_s)", f.name),
                 "unexpected runtime override " + f.name)
+        if arch in LOONG:
+            require(int.from_bytes(header[48:52], "little") == LOONG[arch]["flags"],
+                    "wrong LoongArch object ABI at " + f.name)
         candidates.append(f)
     errors = []
     for f in candidates:

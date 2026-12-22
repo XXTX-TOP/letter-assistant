@@ -50,21 +50,34 @@ concurrency:
 jobs:
   linux-loong-lab:
     if: github.event_name == 'workflow_dispatch' && inputs.linux_only && inputs.loong_lab && inputs.tag == '' && !inputs.linux_rootfs
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [loongarch64, loong64]
     runs-on: ubuntu-26.04
-    timeout-minutes: 14
+    timeout-minutes: 36
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Install the distribution system emulator
+      - uses: actions/cache/restore@v4
+        id: base
+        with:
+          path: ${{ runner.temp }}/loongnix
+          key: loong-v1-${{ matrix.arch }}-${{ hashFiles('tests/linux/loongarch/*.lock') }}
+      - name: Pin every Loongnix package before execution
+        run: python3 -IB tests/linux/loongarch/inputs.py "${{ matrix.arch }}"
+      - uses: actions/cache/save@v4
+        if: steps.base.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/loongnix
+          key: ${{ steps.base.outputs.cache-primary-key }}
+      - name: Cross-assemble the Debian preview from the exact pinned port
         run: |
-          sudo apt-get update -qq
-          pkg=qemu-system-misc
-          if apt-cache show qemu-system-loongarch64 | grep '^Package: qemu-system-loongarch64$'; then pkg=qemu-system-loongarch64; fi
-          sudo apt-get install -y --no-install-recommends "$pkg" cpio
-          qemu-system-loongarch64 --version
-      - name: Inspect both interpreters, independent ports and the isolated guest
-        run: python3 -IB tests/linux/loongarch/probe.py
+          set -eu
+          python3 -B packaging/linux/runtime.py "$RUNNER_TEMP" "${{ matrix.arch }}"
+          python3 -B packaging/linux/build.py "$RUNNER_TEMP" "${{ matrix.arch }}"
+          python3 -B packaging/linux/abi.py "$RUNNER_TEMP"/debs/*.deb "$RUNNER_TEMP"/abi.json
   linux-desktop:
     if: github.event_name == 'workflow_dispatch' && !inputs.loong_lab && inputs.linux_only && inputs.tag == ''
     strategy:
