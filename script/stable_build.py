@@ -43,17 +43,20 @@ def inventory(folder, version):
             for name in sorted(names)}
 
 
-def build(plan, folder):
+def build(plan, folder, *, historical_rehearsal=False):
     version = plan["version"]
     folder.mkdir()
     gate.origins(plan, folder)
-    command("build.py", "--forms")
-    command("build_cloud.py")
-    command("office/package.py")
-    prefix = f"LetterAssistant-{version}-"
-    for dest, source in {"Offline.html": "LetterAssistant.html", "Assessment.html": "Assessment.html",
-                         "Dot.zip": prefix + "Dot.zip", "LayoutLab.zip": prefix + "LayoutLab.zip"}.items():
-        shutil.copyfile(ROOT / "dist" / source, folder / (prefix + dest))
+    if historical_rehearsal:
+        # Read-only replay of older published tags predating the portable artifact.
+        # Actual release assembly must never fall back to a rebuild.
+        command("build.py", "--forms")
+        command("build_cloud.py")
+        command("office/package.py")
+        for name, source in gate.portable_sources(version).items():
+            shutil.copyfile(ROOT / "dist" / source, folder / name)
+    else:
+        plan["portable_origin"] = gate.portable_release(plan, folder)
     shutil.copyfile(ROOT / "LICENSE", folder / "LICENSE.txt")
     files = inventory(folder, version)
     gate.validate_files(files, version)

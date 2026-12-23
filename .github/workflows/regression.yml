@@ -194,3 +194,15 @@ jobs:
           path: metrics/**/*.json
           retention-days: 30
           if-no-files-found: ignore
+
+      - name: Seal the four tested portable release files
+        if: github.event_name == 'workflow_dispatch' && inputs.laboratory && !inputs.pane_only
+        run: python3 -IB script/portable_release.py
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.laboratory && !inputs.pane_only
+        with:
+          name: portable-release-${{ github.run_attempt }}
+          path: portable-release/
+          retention-days: 5
+          if-no-files-found: error
+          compression-level: 0

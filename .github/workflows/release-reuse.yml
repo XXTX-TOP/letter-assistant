@@ -1,0 +1,46 @@
+name: Portable release artifact reuse rehearsal
+on:
+  push:
+    branches: ['codex/release-artifact-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build-portable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and exercise portable outputs once
+        run: |
+          set -euo pipefail
+          python3 build.py --forms
+          python3 build_cloud.py
+          python3 tests/cloud.py dist/*-Dot.zip
+          python3 office/package.py
+          python3 office/package.py --verify
+          python3 -IB script/portable_release.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portable-release-${{ github.run_attempt }}
+          path: portable-release/
+          compression-level: 0
+          retention-days: 5
+          if-no-files-found: error
+  verify-reuse:
+    needs: build-portable
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check negative cases with synthetic files
+        run: python3 -IB tests/portable-release.py
+      - name: Read the real cross-job artifact without rebuilding
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -IB tests/portable-release.py --hosted
