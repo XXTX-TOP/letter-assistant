@@ -144,3 +144,5 @@
 | 否定词、毫米和磅混用、导入后切模板、超长要求、模拟超时或旧响应 | 输入摘要、规则来源、外发许可、校验结果、确认时选区 | 默认不外发，过期或未通过的规则不能写入，失败后原件仍可复核 |
 
 基线已有[托管工作流 · .github/workflows/regression.yml L12–26](https://github.com/XXTX-TOP/letter-assistant/blob/29a3ff36337f63bb4c76051857ddbb609c26052e/.github/workflows/regression.yml#L12-L26)、[LibreOffice 导出 · tests/visual.py L64–74](https://github.com/XXTX-TOP/letter-assistant/blob/29a3ff36337f63bb4c76051857ddbb609c26052e/tests/visual.py#L64-L74) 和[日期等位置的图像检查 · tests/visual.py L143–174](https://github.com/XXTX-TOP/letter-assistant/blob/29a3ff36337f63bb4c76051857ddbb609c26052e/tests/visual.py#L143-L174)。建议在托管运行器上把结构检查、渲染测量与失败样本分开保存，按样本编号、文件摘要和运行版本关联。Word 与 WPS 仍需各自真实宿主的结果，缺少宿主时注明未测。只提交合成输入，保留独立留出集，避免把调参样本当成最终验证证据。
+
+<!-- synthetic CI scope proof; do not merge -->
