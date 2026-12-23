@@ -1,0 +1,133 @@
+name: Hosted dependency cache proof
+on:
+  pull_request:
+    paths:
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/dependencies/**'
+      - '.github/actions/npm-test-cache/**'
+      - '.github/actions/python-test-wheels/**'
+      - '.github/workflows/dependency-cache-proof.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prime:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            python-path: bin/python
+          - runner: windows-2025
+            python-path: Scripts/python.exe
+          - runner: macos-26
+            python-path: bin/python
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Create clean Python environment
+        shell: bash
+        run: python -m venv "$RUNNER_TEMP/dependency-proof"
+      - uses: ./.github/actions/npm-test-cache
+        id: npm
+      - uses: ./.github/actions/python-test-wheels
+        id: reader
+        with:
+          package: pypdf
+          python: ${{ runner.temp }}/dependency-proof/${{ matrix.python-path }}
+      - uses: ./.github/actions/python-test-wheels
+        id: renderer
+        with:
+          package: pymupdf
+          python: ${{ runner.temp }}/dependency-proof/${{ matrix.python-path }}
+      - name: Exercise freshly installed dependencies
+        shell: bash
+        env:
+          PYTHON: ${{ runner.temp }}/dependency-proof/${{ matrix.python-path }}
+          NPM_HIT: ${{ steps.npm.outputs.cache-hit }}
+          PDF_HIT: ${{ steps.reader.outputs.cache-hit }}
+          RENDER_HIT: ${{ steps.renderer.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          node -e "if (typeof require('playwright-core').chromium.launch!=='function') throw Error('browser dependency not loaded')"
+          "$PYTHON" - <<'PY'
+          from io import BytesIO
+          from pypdf import PdfWriter, PdfReader
+          import pymupdf
+          writer = PdfWriter()
+          writer.add_blank_page(width=200, height=100)
+          out = BytesIO()
+          writer.write(out)
+          assert len(PdfReader(out, strict=True).pages) == 1
+          with pymupdf.open(stream=out.getvalue(), filetype="pdf") as document:
+              assert document.page_count == 1
+              pix = document[0].get_pixmap()
+              assert (pix.width, pix.height) == (200, 100)
+          PY
+          printf 'npm: %s, pypdf: %s, PyMuPDF: %s\n' "$NPM_HIT" "$PDF_HIT" "$RENDER_HIT" | tee -a "$GITHUB_STEP_SUMMARY"
+  restore:
+    needs: prime
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            python-path: bin/python
+          - runner: windows-2025
+            python-path: Scripts/python.exe
+          - runner: macos-26
+            python-path: bin/python
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Create clean Python environment
+        shell: bash
+        run: python -m venv "$RUNNER_TEMP/dependency-proof"
+      - uses: ./.github/actions/npm-test-cache
+        id: npm
+        with:
+          require-cache-hit: 'true'
+      - uses: ./.github/actions/python-test-wheels
+        id: reader
+        with:
+          package: pypdf
+          python: ${{ runner.temp }}/dependency-proof/${{ matrix.python-path }}
+          require-cache-hit: 'true'
+      - uses: ./.github/actions/python-test-wheels
+        id: renderer
+        with:
+          package: pymupdf
+          python: ${{ runner.temp }}/dependency-proof/${{ matrix.python-path }}
+          require-cache-hit: 'true'
+      - name: Exercise freshly installed dependencies
+        shell: bash
+        env:
+          PYTHON: ${{ runner.temp }}/dependency-proof/${{ matrix.python-path }}
+          NPM_HIT: ${{ steps.npm.outputs.cache-hit }}
+          PDF_HIT: ${{ steps.reader.outputs.cache-hit }}
+          RENDER_HIT: ${{ steps.renderer.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          node -e "if (typeof require('playwright-core').chromium.launch!=='function') throw Error('browser dependency not loaded')"
+          "$PYTHON" - <<'PY'
+          from io import BytesIO
+          from pypdf import PdfWriter, PdfReader
+          import pymupdf
+          writer = PdfWriter()
+          writer.add_blank_page(width=200, height=100)
+          out = BytesIO()
+          writer.write(out)
+          assert len(PdfReader(out, strict=True).pages) == 1
+          with pymupdf.open(stream=out.getvalue(), filetype="pdf") as document:
+              assert document.page_count == 1
+              pix = document[0].get_pixmap()
+              assert (pix.width, pix.height) == (200, 100)
+          PY
+          printf 'npm: %s, pypdf: %s, PyMuPDF: %s\n' "$NPM_HIT" "$PDF_HIT" "$RENDER_HIT" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -135,9 +135,11 @@ jobs:
       - name: Check every native template for form and layout round trip
         working-directory: dist/windows-native
         run: .\CoreTest.exe --catalog
+      - uses: ./.github/actions/python-test-wheels
+        with:
+          package: pypdf
       - name: Compare native, desktop and Office package contents
         run: |
-          python -m pip install --only-binary=:all: pypdf==5.9.0
           python windows-native/check.py
       - name: Install into a clean user profile and verify the binary
         working-directory: dist/windows-native
@@ -176,10 +178,13 @@ jobs:
           $p = Start-Process "$path\Uninstall.exe" -ArgumentList "/S _?=$path" -PassThru -Wait
           if ($p.ExitCode -ne 0 -or (Test-Path "$path\LetterNative.exe") -or (Test-Path "$path\LetterPeer.exe")) { throw 'Uninstall failed' }
           if (-not (Test-Path 'ui-proof\marked.docx')) { throw 'User output was lost' }
+      - uses: ./.github/actions/python-test-wheels
+        if: matrix.arch == 'x64'
+        with:
+          package: pymupdf
       - name: Render and inspect PDF output
         if: matrix.arch == 'x64'
         run: |
-          python -m pip install --only-binary=:all: pymupdf==1.26.5
           python windows-native/render.py
       - uses: actions/upload-artifact@v4
         if: always()
