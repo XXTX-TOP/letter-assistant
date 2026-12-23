@@ -4,6 +4,8 @@ set -euo pipefail
 test "$RUNNER_ENVIRONMENT" = github-hosted
 test "$GITHUB_ACTIONS" = true
 root=$1 work=$2 tag=$3 stage=$4
+profile="$work/profile"
+if [[ $stage == font ]]; then profile="$work/font-profile"; fi
 [[ $DISPLAY =~ ^:[0-9]+$ ]]
 socket=/tmp/.X11-unix/X${DISPLAY#:}
 test -S "$socket"
@@ -18,7 +20,7 @@ sudo /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/bwrap \
     --unshare-pid --unshare-ipc --unshare-uts --new-session --die-with-parent \
     --ro-bind "$root" / --dev /dev --bind "$shm" /dev/shm --proc /proc --bind "$temp" /tmp --tmpfs /run \
     --ro-bind "$socket" "$socket" --ro-bind "$XAUTHORITY" /tmp/xauthority \
-    --ro-bind "$work/harness" /case --bind "$work/profile" /proof --chdir /case \
+    --ro-bind "$work/harness" /case --bind "$profile" /proof --chdir /case \
     --cap-drop ALL --cap-add CAP_SETUID --cap-add CAP_SETGID \
     /usr/bin/setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
     /usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8 HOME=/proof/home DISPLAY="$DISPLAY" XAUTHORITY=/tmp/xauthority \

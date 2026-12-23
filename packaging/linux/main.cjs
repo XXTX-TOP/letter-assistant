@@ -1,10 +1,11 @@
 'use strict';
 // Keep the renderer as a document editor. It never receives a Node or general IPC
 // bridge, a directory listing, credentials, a remote URL or a file:// origin.
-const {app,BrowserWindow,Menu,dialog,protocol,session}=require('electron');
+const {app,BrowserWindow,Menu,dialog,protocol,session,ipcMain}=require('electron');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {registerPDF}=require('./pdf.cjs');
+const {register:registerFonts}=require('./fonts.cjs');
 const root='letterapp://editor/index.html';
 const title='工作联系函助手 · Linux 测试版';
 
@@ -52,6 +53,7 @@ async function open(){
 
 async function ready(){
  registerPDF(()=>main,root);
+ await registerFonts(ipcMain,()=>main,root,require('./faces.json'));
  const local=session.defaultSession;
  local.protocol.handle('letterapp',async req=>{
   if(req.method!=='GET'||req.url!==root)return new Response(null,{status:404});

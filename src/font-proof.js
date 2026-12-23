@@ -53,6 +53,7 @@ const fontProof=(()=>{
    heading.textContent=r.label;
    const target=r.defaults.join('、')+(r.selected?' · 稿件选择 '+officeFaces.get(r.selected).title:'');
    line(list,'模板',target);
+   if(r.system)line(list,'系统发现',r.system);
    line(list,'预览',r.preview);
    if(r.src){
     const meta=r.src.meta;
@@ -217,7 +218,15 @@ const fontProof=(()=>{
  }
  toggle.onclick=()=>{show(body.hidden);if(!body.hidden&&(!roles.childElementCount||previous!==stamp()))inspect()};
  $('proofPick').onclick=()=>$('fontFiles').click();
- $('proofInspect').onclick=inspect;
+ $('proofInspect').onclick=async()=>{
+  if(window.linuxFonts&&!running){
+   await personalFonts.refreshLinuxCatalog();
+   await personalFonts.activateBase();
+   await loadSong();
+   await new Promise(requestAnimationFrame);
+  }
+  await inspect();
+ };
  $('proofReopen').onclick=()=>upload.click();
  upload.onchange=()=>{const file=upload.files[0];upload.value='';reopen(file)};
  alternative.onclick=()=>{
