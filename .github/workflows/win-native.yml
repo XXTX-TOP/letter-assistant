@@ -2,8 +2,8 @@ name: Windows native editor
 on:
   workflow_dispatch:
   push:
-    branches: ['codex/letter-win-core']
-    paths: ['windows-native/**','src/**','packaging/build_peer.py','collab/**','.github/workflows/win-native.yml']
+    branches: ['codex/letter-win-core','codex/native-cache-1223']
+    paths: ['windows-native/**','src/**','packaging/build_peer.py','collab/**','.github/workflows/win-native.yml','.github/actions/**']
 permissions:
   contents: read
 concurrency:
@@ -16,7 +16,7 @@ jobs:
       matrix:
         arch: [x86,x64,arm64]
     runs-on: windows-2022
-    timeout-minutes: 16
+    timeout-minutes: 24
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,8 +26,21 @@ jobs:
           go-version: '1.26.12'
           cache: false
 
-      - run: windows-native\build.cmd ${{ matrix.arch }}
-        shell: cmd
+      - uses: ./.github/actions/go-build-cache
+        with:
+          target: windows-${{ matrix.arch }}
+      - uses: ./.github/actions/windows-native-cache
+        with:
+          arch: ${{ matrix.arch }}
+      - name: Build native executable and fresh resources
+        run: |
+          $timer = [Diagnostics.Stopwatch]::StartNew()
+          & .\windows-native\build.cmd ${{ matrix.arch }}
+          if ($LASTEXITCODE -ne 0) { throw 'Native build failed' }
+          $timer.Stop()
+          "LETTER_INITIAL_SECONDS=$($timer.Elapsed.TotalSeconds)" >> $env:GITHUB_ENV
+          sccache --show-stats
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot read compilation cache stats' }
       - name: Package a per-user setup with only the compiled app and licenses
         run: |
           $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
@@ -47,6 +60,56 @@ jobs:
             dist/windows-native/imports.txt
           if-no-files-found: error
           retention-days: 7
+      # Run only after the distribution artifacts have been uploaded: the
+      # synthetic resource edit is never included in a distributed package.
+      - name: Prove template-only build reuses compiled objects
+        if: matrix.arch == 'x64'
+        run: |
+          $file = (Resolve-Path src/catalog.js).Path
+          $original = [IO.File]::ReadAllBytes($file)
+          $root = 'dist/windows-native'
+          $resource = (Get-FileHash "$root/resource100.bin").Hash
+          $peer = (Get-FileHash "$root/LetterPeer.exe").Hash
+          try {
+            sccache --zero-stats
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot reset compilation cache stats' }
+            [IO.File]::AppendAllText($file, "`r`n// Synthetic CI cache proof`r`n", [Text.UTF8Encoding]::new($false))
+            $timer = [Diagnostics.Stopwatch]::StartNew()
+            & .\windows-native\build.cmd x64
+            if ($LASTEXITCODE -ne 0) { throw 'Warm build failed' }
+            $timer.Stop()
+            $newResource = (Get-FileHash "$root/resource100.bin").Hash
+            $newPeer = (Get-FileHash "$root/LetterPeer.exe").Hash
+            if ($resource -eq $newResource) { throw 'JS resource did not rebuild' }
+            if ($peer -ne $newPeer) { throw 'Go peer changed on a template-only edit' }
+            $stats = sccache --show-stats --stats-format json
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot read compilation cache stats' }
+            $parsed = ($stats | Out-String | ConvertFrom-Json)
+            $hits = [int]$parsed.stats.cache_hits.counts.'C/C++'
+            if ($hits -lt 1) { throw "Expected C/C++ cache hits; got $hits" }
+            @{
+              initialSeconds = [double]$env:LETTER_INITIAL_SECONDS
+              warmSeconds = $timer.Elapsed.TotalSeconds
+              nativeCacheHits = $hits
+              resourceChanged = $true
+              goPeerUnchanged = $true
+              stats = $parsed.stats
+            } | ConvertTo-Json -Depth 20 | Set-Content native-cache-proof.json
+            Get-Content native-cache-proof.json
+          } finally {
+            [IO.File]::WriteAllBytes($file, $original)
+          }
+      - uses: actions/upload-artifact@v4
+        if: matrix.arch == 'x64'
+        with:
+          name: native-cache-proof
+          path: native-cache-proof.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Flush compiler cache
+        if: always()
+        run: |
+          if (Get-Command sccache -ErrorAction SilentlyContinue) { sccache --stop-server }
   verify:
     needs: build
     strategy:
