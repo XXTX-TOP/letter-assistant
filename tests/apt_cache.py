@@ -106,7 +106,11 @@ def sha_from_index(rows):
     control = run("apt-cache", "show", *specs, capture=True)
     stanzas = {}
     for record in paragraphs(control):
-        key = tuple(record.get(k) for k in ("Package", "Version", "Architecture"))
+        # Ubuntu 25.10+ architecture variants preserve the ABI in the
+        # Architecture field and declare the optimized archive separately.
+        # Never conflate an amd64v3 archive with generic amd64 bytes.
+        effective_arch = record.get("Architecture-Variant") or record.get("Architecture")
+        key = record.get("Package"), record.get("Version"), effective_arch
         stanzas.setdefault(key, []).append(record)
     results = []
     for row in rows:
@@ -125,7 +129,11 @@ def sha_from_index(rows):
                     continue
             candidates.add(hash256)
         if len(candidates) != 1:
-            raise RuntimeError(f"Missing or ambiguous authenticated SHA-256: {key}")
+            observed = [(k[2], r.get("Architecture"), r.get("Architecture-Variant"), r.get("Size"),
+                         r.get("SHA256", "")[:12])
+                        for k, records in stanzas.items() if k[:2] == key[:2] for r in records]
+            raise RuntimeError(f"Missing or ambiguous authenticated SHA-256: {key}, "
+                               f"size {row['size']}, index records {observed}")
         row = dict(row, sha256=candidates.pop())
         results.append(row)
     return sorted(results, key=lambda row: row["file"])
