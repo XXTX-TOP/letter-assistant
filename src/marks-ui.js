@@ -34,9 +34,9 @@ const formatUI=(()=>{
   return (f.virtual||f.el.isConnected)&&f.el.value===f.original&&(!f.other||state(true)===f.state);
  }
  const list=f=>f.source?f.source.marks:f.state.ranges[f.path];
- function put(f,v){
+ function put(f,v,text){
   if(f.source){f.source.marks=v?.length?v:undefined;return}
-  if(v?.length){f.state.ranges[f.path]=v;f.state.text.set(f.path,f.el.value)}
+  if(v?.length){f.state.ranges[f.path]=v;f.state.text.set(f.path,text??f.el.value)}
   else{delete f.state.ranges[f.path];f.state.text.delete(f.path)}
  }
  function forget(){
@@ -123,21 +123,28 @@ const formatUI=(()=>{
   }
   return textMarks.on(r,a,b,bit,f.path==='subject');
  }
+ // The toolbar and inspector are observed by native hosts. A repeat
+ // setAttribute still dispatches a mutation even when the value is identical.
+ const colors=bar.querySelectorAll('[data-color]');
+ function pressed(el,on){
+  const value=on?'true':'false';
+  if(el.getAttribute('aria-pressed')!==value)el.setAttribute('aria-pressed',value);
+ }
  function paint(){
   const f=current,el=f?.el;
   const a=el?.selectionStart||0,b=el?.selectionEnd||0;
   if(typing&&a!==typing.at)typing=null;
   const style=a===b?typing?.range||f&&list(f)?.find(r=>r[0]<a&&a<=r[1]):null;
   const on=bit=>!f?false:a===b?!!(style?.[2]&bit):active(f,a,b,bit);
-  $('formatBold').setAttribute('aria-pressed',String(on(1)));
-  $('formatUnderline').setAttribute('aria-pressed',String(on(2)));
+  pressed($('formatBold'),on(1));
+  pressed($('formatUnderline'),on(2));
   const color=style?.[3]||f&&list(f)?.find(r=>r[0]<=a&&b<=r[1])?.[3]||'';
-  for(const el of bar.querySelectorAll('[data-color]'))el.setAttribute('aria-pressed',String(!!color&&color===el.dataset.color));
+  for(const el of colors)pressed(el,!!color&&color===el.dataset.color);
   if(color&&picker.value.toUpperCase()!=='#'+color)picker.value='#'+color;
   if(f?.preview){
    for(const el of preview.panel.children){
     const cmd=el.dataset.action;if(cmd==='replace'||cmd==='slot')continue;
-    el.setAttribute('aria-pressed',String(cmd==='color'?color==='FF0000':cmd==='bold'?on(1):cmd==='underline'&&on(2)));
+    pressed(el,cmd==='color'?color==='FF0000':cmd==='bold'?on(1):cmd==='underline'&&on(2));
    }
   }
   const next=!f?'在表单或预览中选中文字':a===b?(typing?'将用于接下来输入的文字':'选中文字，或先设置再输入'):'已选择 '+(b-a)+' 个字符';
@@ -190,7 +197,19 @@ const formatUI=(()=>{
  for(const ev of ['select','keyup','pointerup'])editor.addEventListener(ev,update,true);
  editor.addEventListener('beforeinput',e=>{
   const el=e.target;
-  if(current?.el===el)before={el,old:el.value,selection:[el.selectionStart,el.selectionEnd]};
+  // No range adjustment is needed when there are no runs and no pending
+  // typing style. In particular avoid asking WebKit to map the selection
+  // to two character offsets in a long focused multiline field.
+  if(current?.el!==el){before=null;return}
+  const ranges=list(current);
+  if(!typing&&!ranges?.length){before=null;return}
+  const start=el.selectionStart;
+  // Well beyond the last mark the precise end cannot affect inheritance.
+  // If the prefix changes unexpectedly the selected-range test would
+  // fail too, so let edit() compare the actual strings. Preserve both
+  // offsets for typing styles, selections near a mark and repeated text.
+  const trailing=!typing&&start>=ranges[ranges.length-1][1]+2;
+  before={el,old:el.value,selection:trailing?null:[start,el.selectionEnd]};
  },true);
  editor.addEventListener('input',e=>{
   const el=e.target,f=current?.el===el?current:field(el);
@@ -198,8 +217,9 @@ const formatUI=(()=>{
   const v=before?.el===el?before:null,old=v?.old??f.source?.value??f.state?.text.get(f.path);
   const pending=f===current&&typing;
   if((list(f)?.length||pending)&&old!=null){
-   const ranges=textMarks.edit(list(f),old,el.value,pending?.range,v?.selection);
-   put(f,ranges);
+   const text=el.value;
+   const ranges=textMarks.edit(list(f),old,text,pending?.range,v?.selection);
+   put(f,ranges,text);
    if(pending)typing.at=el.selectionEnd;
   }
   before=null;if(f===current){undo=[];redo=[];paint()}

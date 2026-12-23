@@ -15,7 +15,7 @@ const macWorkspace=(()=>{
  const only=()=>document.documentElement.classList.contains('macPaperOnly');
  function viewOnly(value){
   if(only()===value)return;
-  document.documentElement.classList.toggle('macPaperOnly',value);requestAnimationFrame(zoom);
+  document.documentElement.classList.toggle('macPaperOnly',value);schedulePreviewView(true);
  }
  function inspectorState(reading){
   const fonts=formatUI.typography(projectUI.active);
@@ -36,7 +36,7 @@ const macWorkspace=(()=>{
    disabled:letterGuide.active?controls:controls.filter(id=>$(id).disabled)};
   if(inspecting)state.options=inspectorState(reading);
   const value=JSON.stringify(state);
-  if(previous!==value){host.postMessage(state);previous=value}
+  if(previous!==value){host.postMessage(state);if(globalThis.letterTrace&&globalThis.letterLog.enabled("性能"))globalThis.letterLog.add("BRIDGE",{bytes:new TextEncoder().encode(value).length});previous=value}
  }
  function update(){if(!frame)frame=requestAnimationFrame(publish)}
  const watcher=new MutationObserver(update);
@@ -57,8 +57,8 @@ const macWorkspace=(()=>{
  const fonts=officeFaces.list.map(r=>[r.id,r.title,officeFaces.label(r.id)]);
  host.postMessage({names,catalog,fonts});
  $('bodyFontMenu').onclick=()=>host.postMessage({inspector:'format'});
- document.documentElement.classList.add('macOffice');
- publish();requestAnimationFrame(zoom);
+ if(!document.documentElement.classList.contains('macOffice'))document.documentElement.classList.add('macOffice');
+ publish();schedulePreviewView(true);
  return (command,key)=>{
   if((dispatchHub.active||letterGuide.active||document.querySelector('.tplBox[open]'))&&command!=='theme')return;
   const reading=document.body.classList.contains('reading');

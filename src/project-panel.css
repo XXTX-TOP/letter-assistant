@@ -89,6 +89,13 @@ body.reading #docEditor,body.composing #entry,body.composing #draftHeading,body:
 .docGrid{border-collapse:collapse;table-layout:fixed;width:100%;font-size:12pt;line-height:17pt;text-align:center}
 .docGrid td{border:.5pt solid #000;padding:1.5pt 4pt;vertical-align:middle;overflow-wrap:anywhere}
 .docGrid td.left{text-align:left}.docGrid.rateGrid{font-size:11pt}.docGrid.rateGrid td{text-align:center}.docGrid.form{line-height:22pt}
+.docP.groupPaperText,.groupPaperText.groupPaperHead,.docGrid.groupPaperTable{font-family:"Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif}
+.groupPaperText.groupPaperHead{position:absolute;text-align:right;line-height:12pt;font-size:9pt;white-space:pre;color:#647786}
+.docGrid.groupPaperTable{font-size:11.5pt;line-height:14.7pt;text-align:left;color:#253746}
+.docGrid.groupPaperTable td{border:0;padding:4pt}
+.docGrid.groupPaperTable td:first-child{font-weight:bold}
+.docGrid.groupPaperTable tr:nth-child(even){background:#f0f4f7}
+.docGrid.groupPaperTable tr:first-child{background:#38566e;color:#fff}
 .docGrid td.spread{text-align:justify;text-align-last:justify}
 .docBold,.docGrid.grid tr:first-child{font-weight:bold}
 /* WebKit prints synthesized bold as overlapping, separately selectable text.

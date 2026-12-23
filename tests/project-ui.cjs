@@ -68,8 +68,8 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
    assert.deepEqual(result,{calls:[2,2],members:[[1,2],[1,2],[1,9],[1,7],[1,7],[1,2]],unchanged:true});
   }
   await p.fill('#subject','联系函仍在本机');
-  assert.equal(await p.locator('#quickTypes button').count(),24);
-  for(const label of ['承接查验及整改进度汇报','项目合同','突发事件处理记录表','工作报事单','约谈记录表','考核单','警告通知书'])assert.equal(await p.locator('#quickTypes').getByRole('button',{name:label,exact:true}).count(),1);
+  assert.equal(await p.locator('#quickTypes button').count(),25);
+  for(const label of ['承接查验及整改进度汇报','工程整改进度汇报（集团版）','项目合同','突发事件处理记录表','工作报事单','约谈记录表','考核单','警告通知书'])assert.equal(await p.locator('#quickTypes').getByRole('button',{name:label,exact:true}).count(),1);
   assert.equal(await p.innerText('footer .version'),'v'+require('../.codex-plugin/plugin.json').version);
   await select('温馨提示');
   await p.click('#parseDraft');
@@ -80,7 +80,119 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   assert.equal(d.closing,'感谢您的理解！');assert.equal(d.issuer,'示例客户服务中心');
   assert.ok(!(await text()).includes('##'));assert.match(await text(),/6\+12A\+6 Low-E/);
   await check();await noEmbed();const warm=await save('#export','warm.docx');
-  await select('公告');await p.fill('#topicName','关于保养的公告');assert.equal((await draft()).title,'关于保养的公告');await p.fill('#docBody','甲 & 乙 <测试>');await p.fill('#docIssuer','示例中心');
+  await select('公告');
+  // A local body correction should not recreate the entire page, including
+  // its two header logos. The complete layout remains the independent oracle.
+  await p.evaluate(()=>{
+   const sheets=$('sheets'),check=(x,label)=>{if(!x)throw Error('notice: '+label)};
+   const draft={...projectDocs.blank('公告'),title:'合成复核公告',body:Array.from({length:250},(_,i)=>'第'+(i+1)+'项现场复检记录。').join('\n')};
+   const draw=(d,target)=>projectPreview.render(projectDocs.model(projectDocs.normalize(d)),target);
+   const equal=(d,label)=>{
+    draw(d,'docBody');
+    const markup=sheets.innerHTML;
+    resetMetrics();sheets.replaceChildren();draw(d);
+    check(sheets.innerHTML===markup,label);
+   };
+   try{
+    resetMetrics();draw(draft);
+    const rows=Array.from(sheets.querySelectorAll('.docP[data-offset]'));
+    const frame=rows.at(-1).closest('.frame'),logos=Array.from(frame.querySelectorAll('.noticeMark'));
+    const old=rows.at(-1).firstChild,html=textMarks.html,recount=countPages;
+    let formatted=0,recounts=0;
+    check(rows.length===250&&logos.length===2,'fixture');
+    const next={...draft,body:draft.body.slice(0,-1)+'甲'};
+    try{
+     textMarks.html=(...args)=>{formatted++;return html(...args)};
+     countPages=(...args)=>{recounts++;return recount(...args)};
+     draw(next,'docBody');
+    }finally{textMarks.html=html;countPages=recount}
+    check(formatted===1&&recounts===1,'unnecessary text or page count recomputation');
+    check(old.isConnected&&old.data.endsWith('甲')&&logos.every(el=>el.isConnected),'page replaced for one word');
+    check(rows.every(el=>el.isConnected),'lost prior paragraphs');
+    const snapshot=sheets.innerHTML;
+    resetMetrics();sheets.replaceChildren();draw(next);check(sheets.innerHTML===snapshot,'last word reflow');
+    const makeLogo=color=>{
+     const c=document.createElement('canvas');c.width=96;c.height=32;
+     const context=c.getContext('2d');context.fillStyle=color;context.fillRect(0,0,c.width,c.height);
+     return {w:c.width,h:c.height,url:c.toDataURL('image/png')};
+    };
+    const left=makeLogo('#662211'),right=makeLogo('#114488');
+    const custom={...draft,noticeLogos:{left,right},pageStyle:'total'};
+    draw(custom,'docBody');
+    const prior=Array.from(sheets.querySelectorAll('.noticeMark'));
+    check(sheets.childElementCount>1&&prior.length===sheets.childElementCount*2,'two custom marks per page');
+    const shared=noticeHeaders.get(sheets.firstElementChild);
+    check(shared&&Array.from(sheets.children).every(f=>noticeHeaders.get(f)===shared&&!frameMarkup.get(f).includes(left.url)),
+     'duplicate custom mark in cached page');
+    const edit={...custom,body:next.body};
+    draw(edit,'docBody');
+    check(prior.every(el=>el.isConnected)&&noticeHeaders.get(sheets.lastElementChild)===shared,'changed header without a change');
+    // An edit at the start moves every later UTF-16 offset. Keep the two
+    // images per page, but validate every position through insert and undo
+    // without clearing the cache between edits.
+    const changed=Array.from(sheets.querySelectorAll('.docP[data-offset]'));
+    const base=edit.body,first=base.slice(0,4)+'甲'+base.slice(4);
+    const middle=first.replace('第126项','第126项新增');
+    const samples=[],originalMarks={left:{...left},right:{...right}};
+    for(const body of [first,middle,first,base]){
+     formatted=0;
+     try{
+      textMarks.html=(...args)=>{formatted++;return html(...args)};
+      draw({...edit,body},'docBody');
+     }finally{textMarks.html=html}
+     check(formatted===1,'unchanged rows reformatted '+formatted);
+     check(prior.every(el=>el.isConnected),'replaced a mark after offset shift');
+     let at=0;
+     const lines=body.split('\n');
+     check(changed.length===lines.length&&changed.every((el,i)=>{
+      const ok=el.isConnected&&el.textContent===lines[i]&&el.dataset.offset===String(at);
+      at+=lines[i].length+1;return ok;
+     }),'stale text or offset after insert/delete');
+     samples.push([body,sheets.innerHTML]);
+    }
+    // The same objects and dimensions can carry different pixels. Check the
+    // actual URLs on every page after a logo swap, a removal and a re-enable.
+    [left.url,right.url]=[right.url,left.url];
+    draw(edit,'docBody');
+    check(prior.every(el=>!el.isConnected),'stale photos on another page');
+    check(Array.from(sheets.children).every(f=>{
+     const pair=f.querySelectorAll('.noticeMark');
+     return pair.length===2&&pair[0].src===left.url&&pair[1].src===right.url;
+    }),'replaced same-size images');
+    for(const [body,saved] of samples){
+     // Compare against the original pixels, not the swap above.
+     resetMetrics();sheets.replaceChildren();draw({...edit,noticeLogos:originalMarks,body});
+     check(sheets.innerHTML===saved,'shifted pages differ from cold layout');
+    }
+    // Same page count is insufficient when a paragraph is split or its
+    // text escapes, another paragraph changes or the footer changes.
+    const escaped=base.replace('第2项','第2项 & <附注>').replace('第3项','第3项📝');
+    equal({...edit,body:escaped},'escaped and multiple edits');
+    equal({...edit,body:'增'+escaped,pageStyle:'single'},'shift across escapes and footer change');
+    equal({...edit,body:'首段。\n'+'跨页段落'.repeat(635)+'\n尾段。'},'insert before a split');
+    equal({...edit,body:'增首段。\n'+'跨页段落'.repeat(635)+'\n尾段。'},'shift across split');
+    equal({...edit,branding:false},'remove stationery');
+    check(!sheets.querySelector('.noticeMark')&&Array.from(sheets.children).every(f=>!noticeHeaders.has(f)),
+     'cached logo survived unbranded edit');
+    equal(edit,'re-enable both custom marks');
+    equal({...edit,body:edit.body+'\n下一项。'.repeat(65)},'new pages and footer count');
+    equal({...next,body:next.body.replace('第8项','第8项新增')},'offsets and checkpoints');
+    equal({...draft,body:draft.body+'\n一、变更\n复查&补充<合成>'},'headings and entities');
+    equal({...draft,body:'长段'.repeat(1480)+'\n末段'},'split paragraph');
+    const short={...draft,body:'同步调整第一段。\n复查现场。'};
+    equal(short,'long to short');
+    equal({...short,body:short.body+'甲',noticeLogos:{left:'key',right:'none'}},'stationery with edit');
+    check(sheets.querySelectorAll('.noticeMark').length===1,'previous logo');
+    equal({...short,body:short.body+'乙',pageStyle:'single'},'footer with edit');
+    equal({...short,body:short.body+'丙',standard:'custom',size:16,leading:30},'size and line height');
+    equal({...short,marks:{body:[[0,2,1,'FF0000']]}},'red and bold');
+    equal({...short,marks:{body:[[0,2,2,'0000FF']]}},'mark change');
+    equal({...short,layout:'table',rows:[['待核','合成单位','复验']]},'table');
+    equal({...short,kind:'温馨提示'},'switch kind');
+    equal({...short,kind:'对外通知'},'external notice');
+   }finally{resetMetrics();projectUI.render()}
+  });
+  await p.fill('#topicName','关于保养的公告');assert.equal((await draft()).title,'关于保养的公告');await p.fill('#docBody','甲 & 乙 <测试>');await p.fill('#docIssuer','示例中心');
   await p.selectOption('#docStandard','official');await check();
   await p.selectOption('#docStandard','custom');await p.fill('[data-doc=leading]','14');
   assert.equal(await p.evaluate(()=>projectUI.check()),null);
@@ -355,12 +467,35 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   const carried=(await draft()).handover;
   assert.deepEqual([carried.year,carried.month,carried.day,carried.total,carried.closed],['2025','1','1','26','6']);
   assert(!carried.transfer&&!carried.systems[2].detail);
+  const groupKind='工程整改进度汇报（集团版）';
+  await select(groupKind);
+  assert.equal(await p.locator('.handoverTrades details').count(),13);
+  assert.equal(await p.locator('#dailyFields .dailyJump button').count(),8);
+  await handover('project').fill('演示苑');await handover('department').fill('样例事业部');
+  for(const [k,v] of Object.entries({year:'2024',month:'12',day:'31',total:'100',closed:'25',homes:'8',full:'4',
+   urgentTotal:'18',urgentClosed:'6',urgentHomes:'3',urgentFull:'2'}))await handover(k).fill(v);
+  await p.waitForFunction(()=>document.querySelector('#dailyFields [data-result=urgentHomeRate]')?.textContent==='66.7%');
+  const phone=p.locator('.handoverTrades details').nth(3);
+  await phone.locator('summary').click();
+  await phone.getByRole('button',{name:'＋ 添加点位',exact:true}).click();
+  await handover('location').last().fill('示例点位');
+  await handover('result').last().fill('两处待核');
+  await p.waitForFunction(()=>document.querySelector('#sheets')?.textContent.includes('两处待核'));
+  assert.match(await text(),/加急问题18条6条12条33\.3%/);
+  assert.equal(await p.locator('#sheets .groupPaperTable').count(),2);
+  assert.equal(await p.locator('#sheets .groupPaperHead.pagenum').count(),6);
+  assert.match(await text(),/样例事业部\s*\|\s*6/);
+  await p.getByRole('button',{name:'沿用至次日',exact:true}).click();await ready();
+  const newGroup=(await draft()).handover;
+  assert.deepEqual([newGroup.year,newGroup.month,newGroup.day,newGroup.total,newGroup.department],['2025','1','1','100','样例事业部']);
+  assert.deepEqual(newGroup.points[5],{location:'示例点位',result:''});
+  assert.doesNotMatch(await text(),/两处待核/);
   await loadDoc(warm);await toForm('温馨提示');assert.equal((await draft()).showDate,false);
   await p.fill('#docBody','保留此草稿');await p.reload();await ready();
   assert.equal((await draft()).body,'保留此草稿');
   for(const width of [1000,860,768,420,390,360]){
    await p.setViewportSize({width,height:830});
-   for(const name of ['会议纪要','温馨提示','整改通知书','工程维改工作报告','项目请示','户内整改日报',reportKind]){
+   for(const name of ['会议纪要','温馨提示','整改通知书','工程维改工作报告','项目请示','户内整改日报',reportKind,groupKind]){
     await select(name);
     assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll('#quickTypes button,#docEditor,.editor')].filter(n=>n.scrollWidth>n.clientWidth+2).map(n=>n.id||n.className)),[],width+' '+name);
    }

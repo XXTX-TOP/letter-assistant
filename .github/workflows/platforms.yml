@@ -3,12 +3,13 @@ on:
   release:
     types: [published]
   push:
-    branches: ['codex/letter16-platforms']
+    branches: ['codex/letter16-platforms','codex/shared-build-artifacts-1223']
     paths:
       - 'src/**'
       - 'collab/**'
       - 'fonts/**'
       - 'packaging/**'
+      - '.github/actions/swift-build-cache/**'
       - 'build.py'
       - 'distribution_fonts.py'
       - 'tests/native*'
@@ -20,10 +21,12 @@ on:
       - 'tests/hosted-only.cjs'
       - 'tests/UpdateTest.swift'
       - '.github/workflows/platforms.yml'
+      - '.github/actions/shared-editor/**'
+      - 'tests/shared_editor.py'
   workflow_dispatch:
     inputs:
-      preview_compare:
-        description: '在同一台托管 Apple Silicon Mac 对照 1.6.13 编辑器，含中文合成事件和四图函'
+      verify_shared_artifacts:
+        description: 'Verify reused editor bytes against fresh builds on Linux and Windows'
         type: boolean
         default: false
       apple_locally:
@@ -40,7 +43,53 @@ concurrency:
   group: platform-${{ github.ref }}-${{ github.event.release.tag_name || inputs.tag || '' }}
   cancel-in-progress: true
 jobs:
+  common:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    outputs:
+      artifact-name: ${{ steps.name.outputs.value }}
+      manifest-sha: ${{ steps.produce.outputs.manifest-sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: name
+        shell: bash
+        run: echo "value=shared-editor-${GITHUB_SHA}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+      - id: produce
+        name: Build portable and macOS editor variants once
+        run: python3 -B packaging/shared_editor.py produce "$RUNNER_TEMP/letter-shared-editor"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.name.outputs.value }}
+          path: ${{ runner.temp }}/letter-shared-editor/
+          compression-level: 6
+          if-no-files-found: error
+          retention-days: 5
+  shared-editor-proof:
+    needs: common
+    if: github.ref == 'refs/heads/codex/shared-build-artifacts-1223' || inputs.verify_shared_artifacts
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, windows-2022]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/shared-editor
+        with:
+          artifact-name: ${{ needs.common.outputs.artifact-name }}
+          manifest-sha: ${{ needs.common.outputs.manifest-sha }}
+      - name: Compare independent build bytes and reject synthetic tampering
+        shell: pwsh
+        run: |
+          if ($IsWindows) { python -B tests/shared_editor.py } else { python3 -B tests/shared_editor.py }
+          if ($LASTEXITCODE -ne 0) { throw 'Shared editor proof failed' }
   apple-silicon:
+    needs: common
     # Signed Apple packages are checked on the designated Apple silicon Mac.
     # Dispatch manually with a tag for an additional hosted verification.
     if: github.event_name != 'release' && !inputs.apple_locally
@@ -50,10 +99,22 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: ./.github/actions/shared-editor
+        with:
+          artifact-name: ${{ needs.common.outputs.artifact-name }}
+          manifest-sha: ${{ needs.common.outputs.manifest-sha }}
       - uses: actions/setup-go@v6
         with:
           go-version: '1.26.12'
           cache: false
+      - uses: ./.github/actions/go-build-cache
+        if: ${{ !github.event.release.tag_name && !inputs.tag }}
+        with:
+          target: darwin-arm64
+      - uses: ./.github/actions/swift-build-cache
+        if: ${{ !github.event.release.tag_name && !inputs.tag }}
+        with:
+          arch: arm64
       - name: Build or fetch the Apple Silicon package
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag || '' }}
@@ -69,23 +130,7 @@ jobs:
             (cd dist && grep -F -- '-macOS-arm64-Setup.pkg' SHA256SUMS.txt | shasum -a 256 -c -)
             python3 build.py --macos
           fi
-      - name: Obtain the pinned reference editor for the optional Mac comparison
-        if: github.event_name == 'workflow_dispatch' && inputs.preview_compare && inputs.tag == ''
-        uses: actions/checkout@v4
-        with:
-          ref: 7cfccd3c384af8dbdd98afe6ca1187451dc3e3a1
-          path: mac-reference
-          persist-credentials: false
-      - name: Compare WKWebView preview costs on the same Apple Silicon runner
-        if: github.event_name == 'workflow_dispatch' && inputs.preview_compare && inputs.tag == ''
-        run: bash tests/mac-perf/compare.sh mac-reference
-      - uses: actions/upload-artifact@v4
-        if: always() && github.event_name == 'workflow_dispatch' && inputs.preview_compare && inputs.tag == ''
-        with:
-          name: mac-preview-metrics
-          path: ${{ runner.temp }}/mac-perf/
-          retention-days: 7
-          if-no-files-found: error
+      - uses: ./.github/actions/npm-test-cache
       - name: Check the installed app, AppKit commands, DOCX, PDF and updates
         run: |
           set -euo pipefail
@@ -102,7 +147,6 @@ jobs:
           codesign --verify --strict "$app/Contents/MacOS/LetterPeer"
           cmp "$app/Contents/Resources/LetterAssistant.html" dist/macos/LetterAssistant.html
           node tests/live-preview.cjs
-          npm install --no-save --ignore-scripts playwright-core@1.55.0
           channel=chrome
           if [[ ! -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ]]; then
             node_modules/.bin/playwright-core install chromium --no-shell
@@ -150,12 +194,17 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   intel:
+    needs: common
     runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: ./.github/actions/shared-editor
+        with:
+          artifact-name: ${{ needs.common.outputs.artifact-name }}
+          manifest-sha: ${{ needs.common.outputs.manifest-sha }}
       - name: Select the latest stable SDK with native Liquid Glass support
         run: |
           set -euo pipefail
@@ -180,6 +229,14 @@ jobs:
         with:
           go-version: '1.26.12'
           cache: false
+      - uses: ./.github/actions/go-build-cache
+        if: ${{ !github.event.release.tag_name && !inputs.tag }}
+        with:
+          target: darwin-amd64
+      - uses: ./.github/actions/swift-build-cache
+        if: ${{ !github.event.release.tag_name && !inputs.tag }}
+        with:
+          arch: x86_64
       - name: Build or fetch Intel package
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag || '' }}
@@ -195,6 +252,7 @@ jobs:
             (cd dist && grep -F -- '-macOS-x86_64-Setup.pkg' SHA256SUMS.txt | shasum -a 256 -c -)
             python3 build.py --macos
           fi
+      - uses: ./.github/actions/npm-test-cache
       - name: Install on the disposable Intel runner and exercise the native editor
         run: |
           set -euo pipefail
@@ -211,7 +269,6 @@ jobs:
           codesign --verify --strict "$app/Contents/MacOS/LetterPeer"
           cmp "$app/Contents/Resources/LetterAssistant.html" dist/macos/LetterAssistant.html
           node tests/live-preview.cjs
-          npm install --no-save --ignore-scripts playwright-core@1.55.0
           channel=chrome
           if [[ ! -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ]]; then
             node_modules/.bin/playwright-core install chromium --no-shell
@@ -251,12 +308,17 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   build-arm:
+    needs: common
     runs-on: windows-2022
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: ./.github/actions/shared-editor
+        with:
+          artifact-name: ${{ needs.common.outputs.artifact-name }}
+          manifest-sha: ${{ needs.common.outputs.manifest-sha }}
       - name: Build native ARM64 launcher and MSI
         if: github.event_name != 'release' && inputs.tag == ''
         shell: cmd
@@ -276,22 +338,25 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   windows-arm:
-    needs: build-arm
+    needs: [build-arm, common]
     runs-on: windows-11-arm
     timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: ./.github/actions/shared-editor
+        with:
+          artifact-name: ${{ needs.common.outputs.artifact-name }}
+          manifest-sha: ${{ needs.common.outputs.manifest-sha }}
       - uses: actions/download-artifact@v4
         with:
           name: arm64-installer
           path: dist
+      - uses: ./.github/actions/npm-test-cache
       - name: Install, test and uninstall on Windows on Arm
         shell: pwsh
         run: |
           python build.py
           if ($LASTEXITCODE) { throw 'Build editor failed' }
-          npm install --no-save --ignore-scripts playwright-core@1.55.0
-          if ($LASTEXITCODE) { throw 'Playwright setup failed' }
           ./tests/windows-arm64.ps1

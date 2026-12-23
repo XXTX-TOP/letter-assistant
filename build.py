@@ -2,31 +2,46 @@ from pathlib import Path
 from base64 import b64encode
 import json
 import sys
+import os
 from distribution_fonts import check_distribution, LICENSES
 check_distribution()
 root=Path(__file__).resolve().parent
+# Only an explicit CI artifact transport may bypass generation. A missing or
+# mismatched manifest fails closed, rather than silently building stale output.
+if 'LETTER_SHARED_EDITOR_DIR' in os.environ or 'LETTER_SHARED_EDITOR_MANIFEST_SHA' in os.environ:
+    sys.path.insert(0,str(root/'packaging'))
+    from shared_editor import consume
+    consume(sys.argv[1:])
+    raise SystemExit(0)
 src=root/'src'
 dist=root/'dist'
 native = '--macos' in sys.argv
-diagnostics = '--diagnostics' in sys.argv
-if diagnostics and not native:
-    raise SystemExit('Performance diagnostics require --macos')
 if native:
-    dist = dist/('diagnostic-macos' if diagnostics else 'macos')
+    dist = dist/'macos'
 dist.mkdir(parents=True,exist_ok=True)
-parts = ('header.html','layout.js','font-library.js','marks.js','letter.js','rectification.js','maintenance.js','request.js','daily.js','contract-text.js','contract.js','contract-print.js','resident.js','interview.js','assessment.js','forms.js','forms-layout.js','catalog.js','project.js','project-docx.js','preview.js','project-preview.js','font-subset.js','docx.js','song-face.js','personal-fonts.js','song.js','font-availability.js','word-size.js','export-client.js',
+parts = ('header.html','diagnostics.js','layout.js','font-library.js','marks.js','letter.js','rectification.js','maintenance.js','request.js','daily.js','contract-text.js','contract.js','contract-print.js','resident.js','interview.js','assessment.js','forms.js','forms-layout.js','catalog.js','project.js','project-docx.js','preview.js','project-preview.js','font-subset.js','docx.js','song-face.js','personal-fonts.js','song.js','font-availability.js','word-size.js','export-client.js',
          'vendor/inflate.js','word-archive.js','word-provenance.js','word-sections.js','word-difference.js','word-audit.js','word-audit-view.js','word-style.js','word-font-report.js','word-font-ui.js','word-forms.js','word-source.js','word-letter.js',
          'word-review.js','word-view.js','preview-selection.js','marks-ui.js','workspace.js','draft-shelf.js','preflight.js','register.js','version-diff.js','filing.js','photo-drafts.js','archive-pack.js','save-client.js','editor.js','word-replacement.js','word-template.js','template-preset.js','issue-drafts.js','issue-editor.js','template-preset-ui.js','word-library.js','word-template-ui.js','word-editor.js','daily-ledger.js','daily-ledger-ui.js','daily-ui.js','contract-ui.js','forms-ui.js','notice-editor.js','notice-brand.js','team-editor.js','project-special.js','project-editor.js','layout-check.js','layout-snapshot.js','layout-proof-ui.js','backup-ui.js','guide.js','register-ui.js','finish-writes.js')
 if native:
     parts += ('peer-state.js','peer-media.js','peer.js','mac-vault.js','mac-workspace.js')
-if diagnostics:
-    parts += (root/'tests/mac-perf/diagnostics.js',)
+parts += ('log-trace.js','log-ui.js')
 html='\n'.join((src/p).read_text(encoding='utf-8') for p in parts)+'\n</script>\n</body>\n</html>\n'
 version=json.loads((root/'.codex-plugin/plugin.json').read_text(encoding='utf-8'))['version']
 sys.path.insert(0,str(root/'packaging'))
 import handbook
 html=html.replace('%%GUIDE_DATA%%',handbook.browser(native))
 html=html.replace('%%VERSION%%',version)
+# A checkout has a reproducible build identity. Source archives can lack Git metadata.
+import re, subprocess
+commit = 'unknown'
+if (root/'.git').exists():
+    try:
+        sha=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,stderr=subprocess.DEVNULL,text=True).strip()
+        if re.fullmatch('[0-9a-f]{40}',sha): commit=sha
+    except (OSError,subprocess.SubprocessError):
+        pass
+html=html.replace('%%DIAGNOSTIC_COMMIT%%',commit)
+html=html.replace('%%LOG_STYLE%%',(src/'log.css').read_text(encoding='utf-8'))
 thread=('layout.js','font-library.js','marks.js','letter.js','project-docx.js','font-subset.js','docx.js','export-thread.js')
 worker="'use strict';\n"+'\n'.join((src/p).read_text(encoding='utf-8') for p in thread)
 assert '</script' not in worker.lower()

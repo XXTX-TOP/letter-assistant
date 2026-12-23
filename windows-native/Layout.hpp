@@ -110,6 +110,8 @@ class PaperLayout {
     std::array<uint8_t,2048> selected;
     int l=0,t=0,w=0,bottom=0,y=0,art=0;
     int footer=1;
+    bool groupReport=false;
+    Text reportDepartment;
     Page heading;
     Page& current(){return book.pages.back();}
     void newPage(){
@@ -252,6 +254,13 @@ class PaperLayout {
     }
     void header(const Command& a){
         const auto& type=a.at(1);const int top=number(a.at(2)),logo=number(a.at(3));
+        if(type==L"groupReport"){
+            groupReport=true;
+            reportDepartment=a.at(5);
+            fixedText(a.at(4),l,top+180,w,180,2);
+            heading=current();
+            return;
+        }
         if(type==L"assessment"){
             if(logo)current().push_back({Content::Photo,l,top+405,1840,400,{},logo});
             fixedText(L"生效时间："+a.at(8),l+w/3,top+325,w-w/3,210,2,true);
@@ -357,7 +366,7 @@ class PaperLayout {
     }
 public:
     Book build(const Commands& parts){
-        book={};heading.clear();
+        book={};heading.clear();groupReport=false;reportDepartment.clear();
         for(size_t i=0;i<parts.size();i++){
             const auto& a=parts[i];const auto& op=a.at(0);
             if(op==L"page"){
@@ -380,8 +389,11 @@ public:
         if(footer){
             for(size_t i=0;i<book.pages.size();i++){
                 Text label=footer==2?std::to_wstring(i+1):L"第 "+std::to_wstring(i+1)+L" 页 共 "+std::to_wstring(book.pages.size())+L" 页";
+                if(groupReport&&footer==3)label=L"— "+std::to_wstring(i+1)+L" —";
+                if(groupReport&&!reportDepartment.empty())label=reportDepartment+L"  |  "+label;
                 SIZE dim{NominalMetrics::at(1).measure(label,180),180};
-                book.pages[i].push_back({Content::TextLine,integer((book.width-dim.cx)*.5),book.height-520,
+                const int x=groupReport?std::max(l,l+w-int(dim.cx)):integer((book.width-dim.cx)*.5);
+                book.pages[i].push_back({Content::TextLine,x,book.height-(groupReport?340:520),
                     int(dim.cx),180,label,1,false,RGB(75,75,75)});
             }
         }

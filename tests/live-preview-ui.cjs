@@ -25,8 +25,14 @@ const assert=require('node:assert/strict');
       throw Error(id+' '+where+' stale page or lost focus/selection');
     };
     const frame=()=>new Promise(requestAnimationFrame);
+    const changes=new MutationObserver(()=>{});
+    changes.observe(document.getElementById('state'),{childList:true});
     const before=performance.now();
     for(let i=0;i<12;i++){value(label+'即时'+i);send('input')}
+    const writes=changes.takeRecords().length;
+    changes.disconnect();
+    if(writes>1||document.getElementById('state').textContent!=='正在暂存…')
+     throw Error(id+' stale or repeatedly rewritten save indicator');
     await frame();check(label+'即时11','next frame');
     const burstMs=performance.now()-before;
     field.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));

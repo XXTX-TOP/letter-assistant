@@ -126,8 +126,8 @@ projectUI=(()=>{
   const eng=workForms.engineering.some(f=>f.kind===kind);
   for(const name of pins){
    if(items.get(name).group==='工程管理表单'||items.get(name).group===workForms.resident.group)continue;
-   const b=button(name===workForms.incident?'突发事件':name===dailyReport.handover.kind?'承接查验汇报':name,kind===name,$('quickTypes'),()=>choose(name));
-   if(name===workForms.incident||name===dailyReport.handover.kind){b.title=name;b.setAttribute('aria-label',name)}
+   const b=button(name===workForms.incident?'突发事件':name===dailyReport.handover.kind?'承接查验汇报':name===dailyReport.handover.group.kind?dailyReport.handover.group.shortcut:name,kind===name,$('quickTypes'),()=>choose(name));
+   if(name===workForms.incident||dailyReport.handover.matches(name)){b.title=name;b.setAttribute('aria-label',name)}
   }
   const notices=workForms.resident,resident=notices.kinds.includes(kind);
   const residentButton=button(notices.group,resident,$('quickTypes'),()=>{
@@ -159,7 +159,10 @@ projectUI=(()=>{
  function write(d){
   formatUI.load(d,true);
   for(const el of controls){
-   if(el.type==='checkbox')el.checked=d[el.dataset.doc];else el.value=d[el.dataset.doc];
+   const value=d[el.dataset.doc];
+   if(el.type==='checkbox')el.checked=value;
+   else if(el.id==='docBody')restoreBodyValue(el,value);
+   else el.value=value;
   }
   $('meetDate').value=d.date;
   d.headers.forEach((v,i)=>names[i].value=v);
@@ -186,16 +189,18 @@ projectUI=(()=>{
     $('state').textContent='正在保存带图草稿…';
     photoDrafts.save(d,draftShelf.title(d)).then(saved=>{
      if(largeJob!==job||stamp!==job.stamp||!saved)return;
-     unwritten=false;$('state').textContent='带图草稿已存本机 · '+kind;
+     globalThis.letterLog?.add("SAVE");unwritten=false;$('state').textContent='带图草稿已存本机 · '+kind;
     }).catch(e=>{
      if(largeJob!==job||stamp!==job.stamp)return;
+     globalThis.letterLog?.add('WRITE');
      $('state').textContent='未暂存，请保存草稿';say(e);
     }).finally(()=>{if(largeJob===job)largeJob=null});
     return false;
    }
    photoDrafts.saveText(kind,draftKey(kind,d.contract?.type),JSON.stringify(d));
-   unwritten=false;$('state').textContent='本机已暂存 · '+kind;return true;
+   globalThis.letterLog?.add('SAVE');unwritten=false;$('state').textContent='本机已暂存 · '+kind;return true;
   }catch(e){
+   globalThis.letterLog?.add(e.name==='DraftConflict'?'CONFLICT':'WRITE');
    if(e.name==='DraftConflict'){$('state').textContent='草稿冲突，请另存';say(e)}
    else $('state').textContent='未暂存，请保存草稿';
    return false;
@@ -345,13 +350,14 @@ projectUI=(()=>{
    if(warned){$('report').hidden=true;warned=false}
    return projectPreview.render(m,target);
   }catch(e){
+   if(globalThis.letterTrace)globalThis.letterTrace.failed();else globalThis.letterLog?.add('FAILED');
    warned=true;$('report').hidden=false;$('report').textContent=e.message+' 正在显示上次有效预览。';
   }
  }
- function changedDoc(target){
+ function changedDoc(target,event){
   window.letterPeers?.changed();
-  stamp++;unwritten=true;$('report').hidden=true;$('state').textContent='正在暂存…';
-  previewSync.request(renderDoc,target);
+  stamp++;unwritten=true;showPendingDraft();
+  previewSync.request(renderDoc,target,target==='docBody'&&previewSync.promptInput(event));
   clearTimeout(saveTimer);saveTimer=setTimeout(flush,350);
  }
  previewSync.bind(form,[
@@ -367,7 +373,7 @@ projectUI=(()=>{
   if(name==='date')$('meetDate').value=el.value;
   if(name==='grid')redrawRows();
   if(['grid','standard','layout','date','weekday','showDate'].includes(name))sync();
-  changedDoc(name==='body'?'docBody':name);
+  changedDoc(name==='body'?'docBody':name,e);
  };
  form.onchange=e=>{if(e.target.tagName==='SELECT'&&e.target.dataset.doc){sync();changedDoc(e.target.dataset.doc)}};
  window.addEventListener('pagehide',flush);
@@ -534,7 +540,7 @@ projectUI=(()=>{
    $('requestProject').value=r[0];
    $('requestProject').dispatchEvent(new Event('input'));
   }else if(current.daily||current.handover||current.job){
-   const q=current.daily||current.handover||current.job,base=current.handover?dailyReport.handover.fresh():current.daily?dailyReport.blank():maintenance.blank();
+   const q=current.daily||current.handover||current.job,base=current.handover?(dailyReport.handover.group.is(q)?dailyReport.handover.group.initial():dailyReport.handover.fresh()):current.daily?dailyReport.blank():maintenance.blank();
    const filled=Object.keys(q).some(k=>!['project','month','day','year','precision'].includes(k)&&
     JSON.stringify(q[k])!==JSON.stringify(base[k]))||current.job&&current.body;
    if(target!==projectKey(q.project)&&filled){
@@ -705,6 +711,7 @@ async function beginPDF(withDimensions=false){
  return withDimensions?[pages.length,width,height]:pages.length;
 }
 function finishPDF(ok){
+ globalThis.letterLog?.add(ok?'PDF':'PDF_FAIL');
  printPhotos(false);
  if(pdfPosition){
   document.body.classList.remove('pdfCapture');document.documentElement.classList.remove('pdfCapture');

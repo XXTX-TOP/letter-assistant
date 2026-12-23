@@ -10,7 +10,7 @@ const workspace=(()=>{
  if(!['light','dark'].includes(mode))mode='system';
  function applyTheme(){
   const effective=mode==='system'?(system.matches?'dark':'light'):mode;
-  root.dataset.theme=effective;
+  if(root.dataset.theme!==effective)root.dataset.theme=effective;
   $('themeIcon').setAttribute('href',effective==='dark'?'#moonIcon':'#sunIcon');
   for(const item of items){
    const selected=item.dataset.theme===mode;
@@ -39,7 +39,9 @@ const workspace=(()=>{
   show.setAttribute('aria-expanded',String(visible));
   if(small.matches)for(const el of [editor,document.querySelector('.view'),document.querySelector('.top')])el.toggleAttribute('inert',drawer);
   else for(const el of document.querySelectorAll('main>[inert],.top[inert]'))el.removeAttribute('inert');
-  requestAnimationFrame(zoom);
+  // Share the outstanding fit with window resize and the native inspector.
+  // A synchronous render (for example, initial restore) already fits the page.
+  schedulePreviewView(true);
  }
  function railOpen(open){
   if(small.matches)drawer=open;
@@ -57,13 +59,15 @@ const workspace=(()=>{
  });
  // Chromium can cache a platform fallback for a control created before
  // embedded fonts are ready, particularly on machines with no CJK font.
- Promise.all([document.fonts.load('14px "Letter Song"','文稿工作联系函'),document.fonts.load('14px "Letter Fang"','文稿工作联系函')])
-  .then(()=>document.fonts.ready).then(()=>document.body.classList.add('uiReady')).catch(()=>{});
+ // Keep the normal path for offline HTML and older hosts. If the CSS font
+ // set wasn't available in the head, retry at the original readiness barrier.
+ const faces=earlyEditorFaces?earlyEditorFaces.then(ok=>ok||loadEditorFaces()):loadEditorFaces();
+ faces.then(()=>document.fonts.ready).then(()=>document.body.classList.add('uiReady')).catch(()=>{});
  const grouping=[
   ['常用文书',[['工作联系函','mailIcon'],['会议纪要','pasteIcon'],['会议通知','dateIcon'],['约谈记录表','peopleIcon'],['项目请示','pen'],['项目合同','doc']]],
   ['员工考核',[['考核单','pasteIcon'],['警告通知书','doc']]],
   ['通知与提示',[['对外通知','newsIcon'],['公告','soundIcon'],['温馨提示','infoIcon'],['业主通知与提示','peopleIcon'],['整改通知书','doc']]],
-  ['工程与报事',[['人员分工','peopleIcon'],['工作日报','pasteIcon'],['户内整改日报','dateIcon'],['承接查验汇报','pasteIcon'],['工程维改工作报告','repairIcon'],['工程管理表单','grid'],['工作报事单','pasteIcon'],['突发事件','boltIcon']]],
+  ['工程与报事',[['人员分工','peopleIcon'],['工作日报','pasteIcon'],['户内整改日报','dateIcon'],['承接查验汇报','pasteIcon'],['集团整改汇报','grid'],['工程维改工作报告','repairIcon'],['工程管理表单','grid'],['工作报事单','pasteIcon'],['突发事件','boltIcon']]],
   ['电梯安全管理',[['每周电梯安全排查报告','pasteIcon'],['每月安全调度会议纪要','dateIcon'],['电梯月度维保安排表','dateIcon']]]
  ];
  function arrange(){

@@ -7,6 +7,13 @@ import WebKit
     private let start = ProcessInfo.processInfo.systemUptime
     private var browser: WKWebView!
     private var window: NSWindow?
+    // The hosted input probe talks only to the responder in this disposable
+    // WKWebView. Never synthesize system events, activate another process, or
+    // register an input bridge in the desktop product or a local test run.
+    private var inputProbe: Bool {
+        hosted && ["appkit.js", "isolate.js"].contains(URL(fileURLWithPath: CommandLine.arguments[2]).lastPathComponent)
+    }
+    private var creating = 0.0, navigating = 0.0
     private var messages = 0
     private var messageBytes = 0
     private let hosted = ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted"
@@ -34,18 +41,48 @@ import WebKit
         config.setURLSchemeHandler(media, forURLScheme: "letterfont")
         config.userContentController.addScriptMessageHandler(media, contentWorld: .page, name: "photoThumbnail")
         config.userContentController.add(self, name: "letterDesktop")
+        if inputProbe {
+            config.userContentController.add(self, name: "fixtureInput")
+        }
         let frame = NSRect(x: 0, y: 0, width: 1380, height: 920)
+        creating = elapsed
         browser = WKWebView(frame: frame, configuration: config)
         browser.navigationDelegate = self
         if hosted {
             window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
             window?.contentView = browser
-            window?.orderFront(nil)
+            if inputProbe {
+                window?.makeKeyAndOrderFront(nil)
+                window?.makeFirstResponder(browser)
+            } else {
+                window?.orderFront(nil)
+            }
         }
+        navigating = elapsed
         browser.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "fixtureInput" {
+            guard inputProbe, message.frameInfo.isMainFrame,
+                  let view = window?.firstResponder as? NSView,
+                  view === browser || view.isDescendant(of: browser),
+                  let client = view as? NSTextInputClient, let key = message.body as? String else {
+                print("No AppKit text client in the isolated WebKit responder")
+                exit(4)
+            }
+            let selection = NSRange(location: NSNotFound, length: 0)
+            switch key {
+            case "mark":
+                client.setMarkedText("jia", selectedRange: NSRange(location: 3, length: 0), replacementRange: selection)
+            case "commit":
+                client.insertText("家", replacementRange: selection)
+            case "plain":
+                client.insertText("甲", replacementRange: selection)
+            default: exit(5)
+            }
+            return
+        }
         messages += 1
         // Count only. Do not log or retain any message payload.
         if let data = try? JSONSerialization.data(withJSONObject: message.body, options: [.fragmentsAllowed]) {
@@ -69,6 +106,9 @@ import WebKit
                         data["hostVoluntarySwitches"] = usage.ru_nvcsw
                         data["hostInvoluntarySwitches"] = usage.ru_nivcsw
                     }
+                    data["appSetupMs"] = self.creating
+                    data["webViewSetupMs"] = self.navigating - self.creating
+                    data["webViewNavigationMs"] = loaded - self.navigating
                     data["webViewLoadMs"] = loaded
                     data["bridgeMessages"] = self.messages
                     data["desktopBridgeJsonBytes"] = self.messageBytes

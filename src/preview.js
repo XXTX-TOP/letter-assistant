@@ -4,42 +4,98 @@ let blocks=[],scale=0,flashTimeout,storeTimer,revision=0,pending=0;
 // One pending frame per editor, always showing the latest values. Repeated
 // input must not postpone the fallback when WebKit delays a frame.
 function createLivePreview(){
- let pending=null,generation=0;
- const seen=new WeakMap();
+ let pending=null,generation=0,advanced=null;
+ const seen=new WeakMap(),markedBody=new WeakMap();
  function cancel(){
+  globalThis.letterTrace?.cancel();unschedule();
+  if(advanced){cancelAnimationFrame(advanced.frame);advanced=null}
+ }
+ function unschedule(){
   if(!pending)return;
-  cancelAnimationFrame(pending.frame);clearTimeout(pending.timer);pending=null;
+  if(pending!==advanced)cancelAnimationFrame(pending.frame);
+  clearTimeout(pending.timer);pending=null;
  }
  function flush(ticket=pending){
   if(!ticket||pending!==ticket)return;
-  cancel();
+  unschedule();
   if(!document.body.classList.contains('reading'))ticket.paint(ticket.target);
  }
- function request(paint,target){
+ // Limit early updates to the two actual Mac body editors. Form tables,
+ // headers and other structured fields keep their own commit semantics.
+ function nativeBody(el){
+  return (el?.id==='body'||el?.id==='docBody')&&!!window.webkit?.messageHandlers?.letterDesktop;
+ }
+ function promptInput(e){
+  const field=e?.target;
+  if(e?.type!=='input'||e.isComposing||!nativeBody(field)||markedBody.get(field)===generation)return false;
+  if(e.inputType==='insertText')return e.isTrusted===true&&e.data?.length<=2;
+  // Corrections, deletions and change/input repair can arrive without
+  // insertText metadata. Prove a small edit against the last painted body
+  // before advancing it. This hint changes scheduling only, never trust,
+  // saving, or the layout checks. Avoid asking WebKit to resolve a caret.
+  if(field.id!=='body'||!bodyPlan?.plainKey)return false;
+  if(e.inputType&&(!e.isTrusted||!['deleteContentBackward','deleteContentForward','insertReplacementText'].includes(e.inputType)))return false;
+  const prior=bodyPlan.source;
+  // A bulk value write (including change-event recovery) has no editing
+  // metadata. On long bodies the early timer contends with WebKit's field
+  // layout. Leave the ordinary frame + timeout in charge and avoid scanning
+  // the field here. The compositionend callback advances a final commit.
+  if(!e.inputType&&prior.length>=2048)return false;
+  const next=field.value;
+  if(prior===next||Math.abs(next.length-prior.length)>2)return false;
+  const limit=Math.min(next.length,prior.length);
+  let i=0;
+  while(i<limit&&prior.charCodeAt(i)===next.charCodeAt(i))i++;
+  const shared=Math.max(0,Math.max(next.length,prior.length)-i-2);
+  return (!shared||prior.endsWith(next.slice(-shared)))&&
+   !/[\r\n]/.test(prior.slice(i,prior.length-shared)+next.slice(i,next.length-shared));
+ }
+ function advance(ticket){
+  if(advanced||pending!==ticket)return;
+  advanced=ticket;
+  flush(ticket);
+ }
+ function request(paint,target,prompt=false){
   if(pending){
    pending.target=target;pending.paint=paint;return;
   }
   const ticket=pending={paint,target};
-  ticket.frame=requestAnimationFrame(()=>flush(ticket));
-  ticket.timer=setTimeout(()=>flush(ticket),64);
+  // Give a small committed Mac edit a chance to reach the next paint
+  // instead of waiting for that frame to start. Use the same two callbacks.
+  // After an early paint, the outstanding frame only reopens the budget.
+  // Subsequent input coalesces under the ordinary frame / 64 ms schedule.
+  const early=prompt&&!advanced;
+  ticket.frame=requestAnimationFrame(()=>{
+   if(advanced===ticket)advanced=null;else flush(ticket);
+  });
+  ticket.timer=setTimeout(()=>early?advance(ticket):flush(ticket),early?0:64);
  }
- function reset(){generation++;cancel()}
+ function reset(){generation++;cancel();globalThis.letterLog?.newDocument()}
  function bind(root,selector){
   // Some input methods commit the final characters on compositionend without
   // a final input event. Go through the ordinary edit path once, preserving
   // marks and draft revision handling. Never use an old field after a switch.
   const accepts=el=>el.matches?.(selector);
-  function remember({target:el}){
-   if(accepts(el))seen.set(el,{value:el.value,generation});
+  function remember({target:el,type}){
+   if(!accepts(el))return;
+   if(type==='compositionstart'&&nativeBody(el))markedBody.set(el,generation);
+   seen.set(el,{value:el.value,generation});
   }
   function finish({target:el,type}){
    if(!accepts(el))return;
    const before=seen.get(el);
    if(before&&before.generation!==generation)return;
+   if(type==='compositionend')markedBody.delete(el);
    const epoch=generation;
+   // WebKit may deliver the final edit as a composing input before it
+   // confirms the text. Reuse the existing compositionend callback, even
+   // when there is no missing input to dispatch. Never commit twice.
+   const final=type==='compositionend'&&nativeBody(el)?el.value:null;
    function commit(){
     if(epoch!==generation||!el.isConnected||document.body.classList.contains('reading'))return;
-    if(seen.get(el)?.value!==el.value)el.dispatchEvent(new Event('input',{bubbles:true}));
+    const value=el.value;
+    if(seen.get(el)?.value!==value)el.dispatchEvent(new Event('input',{bubbles:true}));
+    if(final!==null&&final===value&&pending?.target===el.id)advance(pending);
    }
    if(type==='compositionend')setTimeout(commit,0);
    else commit();
@@ -66,9 +122,15 @@ function createLivePreview(){
    if(!active(el)&&el.isConnected)editors.get(el)(e);
   };
  }
- return {request,cancel,reset,flush,bind,field,composing:active};
+ return {request,cancel,reset,flush,bind,field,promptInput,composing:active};
 }
 const previewSync=createLivePreview();
+function showPendingDraft(){
+ // The native sidebar observes this node. Repeated assignments replace
+ // its text node and wake the bridge on every edit in an unsaved burst.
+ if(!$('report').hidden)$('report').hidden=true;
+ if($('state').textContent!=='正在暂存…')$('state').textContent='正在暂存…';
+}
 function notify(s){$('flash').textContent=s;$('flash').hidden=false;clearTimeout(flashTimeout);flashTimeout=setTimeout(()=>$('flash').hidden=true,4300)}
 function getDraft(){
  const d={version:1,embed:$('embed').checked,level:document.querySelector('[name=level]:checked').value,sync:$('sync').checked,blocks};
@@ -276,24 +338,39 @@ function measureParagraphs(measure,known,collect){
  });
  finish();
 }
-const frameMarkup=new WeakMap(),frameCursors=new WeakMap();
-// A body-only edit can replace the text of a single measured paragraph.
-// Only use this path when all its neighbours, offsets, page count and styles
-// are unchanged. A split, rich run or entity uses normal page rendering.
-function patchPlainParagraph(frame,before,after){
+const frameMarkup=new WeakMap(),frameCursors=new WeakMap(),noticeHeaders=new WeakMap();
+// A page may keep its text nodes when one plain paragraph changes.
+// In a notice the later paragraphs can also shift by UTF-16 offsets. Check
+// the whole page (including its original wrapper and footer) before writing
+// any offsets. Rich text, split paragraphs and changed styles fall back.
+function patchPlainParagraph(frame,before,after,priorMarkup){
  if(!before||before.length!==after.length)return false;
- let at=-1;
- for(let i=0;i<after.length;i++)if(before[i]!==after[i]){
-  if(at>=0)return false;
-  at=i;
+ if(priorMarkup&&frameMarkup.get(frame)!==priorMarkup)return false;
+ const simple=priorMarkup?
+  /^<div class="docP" data-field="body" data-offset="(\d+)"( data-block="\d+" data-shift="0" style="[^"]*")>([^<&]+)<\/div>$/:
+  /^<div data-offset="(\d+)" class="para( head)?">([^<&]+)<\/div>$/;
+ const nodes=frameCursors.get(frame);
+ if(!nodes)return false;
+ let edit=null,value,offsets,cursor=0;
+ for(let i=0;i<after.length;i++){
+  if(before[i]===after[i])continue;
+  const prev=simple.exec(before[i]),next=simple.exec(after[i]);
+  if(!prev||!next||prev[2]!==next[2])return false;
+  while(cursor<nodes.length&&nodes[cursor].dataset.offset!==prev[1])cursor++;
+  const el=nodes[cursor++];
+  if(!el||el.childNodes.length!==1||el.firstChild.nodeType!==3||el.firstChild.data!==prev[3])return false;
+  if(prev[1]!==next[1]){
+   if(!priorMarkup)return false;
+   (offsets??=[]).push(el,next[1]);
+  }
+  if(prev[3]!==next[3]){
+   if(edit)return false;
+   edit=el.firstChild;value=next[3];
+  }
  }
- if(at<0)return false;
- const simple=/^<div data-offset="(\d+)" class="para( head)?">([^<&]+)<\/div>$/;
- const prev=simple.exec(before[at]),next=simple.exec(after[at]);
- if(!prev||!next||prev[1]!==next[1]||prev[2]!==next[2])return false;
- const el=plainParagraphNode(frame,prev[1],prev[3]);
- if(!el)return false;
- el.firstChild.data=next[3];return el;
+ if(edit)edit.data=value;
+ if(offsets)for(let i=0;i<offsets.length;i+=2)offsets[i].setAttribute('data-offset',offsets[i+1]);
+ return !!(edit||offsets);
 }
 function plainParagraphNode(frame,offset,expected){
  const nodes=frameCursors.get(frame);
@@ -317,37 +394,74 @@ function needsCaretFollow(node){
 // A length-changing insertion can converge on the old page boundary. The
 // remaining characters are identical but all their selection offsets moved.
 // Retain the actual DOM and update only its cursor positions.
-function shiftedParts(parts,by){
+const offsetPrefix='<div data-offset="';
+function shiftedParts(parts,by,after=-1,positions=null){
  if(!by)return parts;
- return parts.map(s=>s.startsWith('<div data-offset="')?
-  s.replace(/^<div data-offset="(\d+)"/,(_,n)=>'<div data-offset="'+(Number(n)+by)+'"'):s);
+ return parts.map(s=>{
+  if(!s.startsWith(offsetPrefix))return s;
+  // The layout engine emits a decimal UTF-16 offset at this position.
+  // Only replace that prefix. User text and inline markup are opaque.
+  const end=s.indexOf('"',offsetPrefix.length);
+  const offset=Number(s.slice(offsetPrefix.length,end));
+  if(offset<=after){if(positions)positions.push(null);return s}
+  const next=String(offset+by);
+  if(positions)positions.push(next);
+  return offsetPrefix+next+s.slice(end);
+ });
 }
-function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0){
+function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0,after=-1){
  const root=$('sheets'),g=m.geo;
  const css=`width:${g.w*px}px;height:${g.h*px}px;padding:${(g.printTop||g.t)*px}px ${g.r*px}px ${g.b*px}px ${g.l*px}px`;
  const header=m.header&&m.project?projectPreview.header(m):'';
+ const start=`<article class="paper" style="${css}">${header}`;
+ // Two custom stationery images may account for almost all of a page's
+ // markup. Compare the exact prefix once and share it across these frames.
+ // Only the current frames hold it. A different logo, position or page size
+ // always requires fresh markup, even if the body did not change.
+ let stationery;
+ if(m.project&&m.header?.notice){
+  const prev=noticeHeaders.get(root.firstElementChild);
+  stationery=prev?.start===start?prev:{start};
+ }
  document.body.classList.toggle('requestPaper',!!g.original);
  document.body.classList.toggle('landscapePaper',!!g.landscape);
  while(root.childElementCount>pp.length)root.lastElementChild.remove();
  const stop=move?pp.length:until;
+ // The tail still has its old absolute offsets. Rebase each page once,
+ // using one short scratch list for both the canonical markup and DOM.
+ const positions=stop>until?[]:null;
  const added=stop>root.childElementCount?document.createDocumentFragment():null;
  for(let i=skip;i<stop;i++){
-  const parts=pp[i];
   if(i>=until){
-   const frame=root.children[i],nodes=frameCursors.get(frame),markup=frameMarkup.get(frame);
-   if(nodes&&markup){
-    for(const node of nodes)node.dataset.offset=String(Number(node.dataset.offset)+move);
-    frameMarkup.set(frame,markup.replace(/<div data-offset="(\d+)"/g,(_,n)=>'<div data-offset="'+(Number(n)+move)+'"'));
+   positions.length=0;
+   pp[i]=shiftedParts(pp[i],move,after,positions);
+  }
+  const parts=pp[i];
+  const footer=m.project?projectPreview.footer(m,i+1,pp.length):`<div class="pagenum ${m.footerMode}" style="bottom:${g.footer/20+13.1}pt">第<span class="latin"> ${i+1} </span>页<span class="latin"> </span>共<span class="latin"> ${pp.length} </span>页</div>`;
+  const markup=`${stationery?'':start}${parts.join('')}${footer}</article>`;
+  let frame=root.children[i];
+  if(!frame){frame=document.createElement('div');frame.className='frame';added.appendChild(frame)}
+  const changedHeader=noticeHeaders.get(frame)!==stationery;
+  if(i>=until&&!changedHeader){
+   const nodes=frameCursors.get(frame);
+   if(nodes&&nodes.length===positions.length&&frameMarkup.has(frame)){
+    // Keep the node order captured when this page was built. A differing
+    // count falls through to canonical rendering, never a partial rebase.
+    for(let j=0;j<positions.length;j++){
+     if(positions[j]!==null)nodes[j].setAttribute('data-offset',positions[j]);
+    }
+    frameMarkup.set(frame,markup);
     continue;
    }
   }
-  const footer=m.project?projectPreview.footer(m,i+1,pp.length):`<div class="pagenum ${m.footerMode}" style="bottom:${g.footer/20+13.1}pt">第<span class="latin"> ${i+1} </span>页<span class="latin"> </span>共<span class="latin"> ${pp.length} </span>页</div>`;
-  const markup=`<article class="paper" style="${css}">${header}${parts.join('')}${footer}</article>`;
-  let frame=root.children[i];
-  if(!frame){frame=document.createElement('div');frame.className='frame';added.appendChild(frame)}
-  if(frameMarkup.get(frame)!==markup){
-   if(!prior||!patchPlainParagraph(frame,prior[i],parts)){
-    frame.innerHTML=markup;
+  if(changedHeader||frameMarkup.get(frame)!==markup){
+   const before=!changedHeader&&prior?.[i];
+   const priorMarkup=before&&m.project&&(stationery?'':start)+before.join('')+footer+'</article>';
+   if(!before||!patchPlainParagraph(frame,before,parts,priorMarkup)){
+    frame.innerHTML=stationery?stationery.start+markup:markup;
+    if(changedHeader){
+     if(stationery)noticeHeaders.set(frame,stationery);else noticeHeaders.delete(frame);
+    }
     frameCursors.set(frame,frame.querySelectorAll('[data-offset]'));
    }
    frameMarkup.set(frame,markup);
@@ -371,9 +485,12 @@ function resumePoint(plan,source,length=Infinity){
 }
 // The cursor offset is not part of a paragraph's geometry. Keep only small
 // corrections outside the initial table, refreshing their order on every hit.
-function letterHeight(measure,known,prior,s){
+function letterHeight(measure,known,prior,s,primed){
  const paragraph=s.startsWith('<div data-offset='),key=paragraph?s.slice(s.indexOf('class=')):s;
  let h=known.get(key)??heights.get(key)??bodyPlan?.base.get(key)??prior?.recent?.get(key);
+ // A batch measured on this render is a miss on its first use. Count a
+ // genuine second use of the same geometry as a hit, like single reads.
+ globalThis.letterTrace?.height(h!==undefined&&!primed?.delete(key));
  if(h===undefined){measure.innerHTML=s;h=measure.getBoundingClientRect().height}
  if(prior&&paragraph&&key.length<=768&&!prior.base.has(key)){
   const recent=prior.recent||(prior.recent=new Map());
@@ -384,7 +501,11 @@ function letterHeight(measure,known,prior,s){
  known.set(key,h);return h;
 }
 function plainLetterKey(d){
- if(!d||!d.date||d.marks||d.typography)return '';
+ if(!d||!d.date||d.typography)return '';
+ // A title or an earlier highlight need not disable a plain paragraph edit.
+ // Include all ranges in the key. Font substitutions still use the normal
+ // load, eviction and invalidation path.
+ if(d.marks&&Object.values(d.marks).some(runs=>runs.some(r=>r[4])))return '';
  // Never serialize photo data on a keystroke. Check the mutable picture and
  // issue fields separately using the renderer's current source references.
  return JSON.stringify({...d,body:undefined,blocks:undefined});
@@ -393,7 +514,10 @@ const blockFields=['kind','caption','trade','drawing','place','problem','advice'
 function captureBlockLayout(){
  return blocks.map(b=>({
   fields:blockFields.map(k=>b[k]),
-  pics:b.pics.map(pic=>({entry:photoURLs.get(pic),w:pic.w,h:pic.h}))
+  pics:b.pics.map(pic=>{
+   const entry=photoURLs.get(pic);
+   return {src:entry?.small||entry?.original,w:pic.w,h:pic.h};
+  })
  }));
 }
 function sameBlockLayout(snapshot){
@@ -404,7 +528,7 @@ function sameBlockLayout(snapshot){
   for(let k=0;k<blockFields.length;k++)if(b[blockFields[k]]!==old.fields[k])return false;
   for(let j=0;j<b.pics.length;j++){
    const pic=b.pics[j],prior=old.pics[j],entry=photoURLs.get(pic);
-   if(!entry||entry!==prior.entry||entry.url!==pic.url||pic.w!==prior.w||pic.h!==prior.h)return false;
+   if(!entry||(entry.small||entry.original)!==prior.src||entry.url!==pic.url||pic.w!==prior.w||pic.h!==prior.h)return false;
   }
  }
  return true;
@@ -415,16 +539,21 @@ function editPlainLine(plan,point,source){
  if(document.fonts?.status==='loading')return false;
  const old=plan.source,following=plan.points[point.slot+1];
  const terminal=point.index===plan.lines.length-1;
- // Only the final paragraph can change length without moving any later
- // cursor or checkpoint. A new line or a removed paragraph must reflow.
- if(!terminal&&(!following||source.length!==old.length))return false;
+ // Before the last line, prove both boundaries around the one changed
+ // paragraph. Inserting a line, joining lines or editing elsewhere must
+ // go through pagination even if the total change is a single character.
+ if(!terminal&&!following)return false;
+ const move=source.length-old.length;
  const caret=$('body').selectionEnd,start=source.lastIndexOf('\n',caret-1)+1;
  const end=terminal?source.length:source.indexOf('\n',caret);
- if(start<point.offset||end<=start||end-start>768)return false;
+ if(start<point.offset||start<plan.markEnd||end<=start||end-start>768)return false;
+ const oldEnd=end-move;
+ if(oldEnd<=start||oldEnd-start>768)return false;
  if(terminal){
   if(start!==point.offset||old.length-start>768)return false;
- }else if(!source.startsWith(old.slice(point.offset,start),point.offset)||!source.endsWith(old.slice(end)))return false;
- const text=source.slice(start,end),before=old.slice(start,terminal?old.length:end);
+ }else if(old[oldEnd]!=='\n'||!source.startsWith(old.slice(point.offset,start),point.offset)||
+          !source.endsWith(old.slice(oldEnd)))return false;
+ const text=source.slice(start,end),before=old.slice(start,oldEnd);
  // Keep whitespace, escaped characters, scalar pairs and headings on
  // the ordinary path. Character deltas below are exact for this subset.
  // letterModel removes the closing if the final paragraph repeats it.
@@ -461,20 +590,29 @@ function editPlainLine(plan,point,source){
   if(next!==open+text+'</div>')return false;
   const node=plainParagraphNode(frame,String(start),before);
   if(!node)return false;
+  // Complete geometry reads before the write when every possible caret
+  // in this equal-height block fits. Clipped text still uses a live Range.
   const follow=needsCaretFollow(node);
-  // Stable geometry and scroll position. An actual scroll/resize also has
-  // its own listener. Finish any outstanding page count before the mutation.
-  if(!follow&&viewFrame)countPages();
+  if(!follow)countPages();
   node.firstChild.data=text;
-  frameMarkup.set(frame,markup.replace(prev,()=>next));
-  // The plan owns this page. As in plan.lines, no prior snapshots survive.
   parts[index]=next;plan.lines[row]=text;plan.source=source;plan.reusedFrom=i+1;
-  if(text.length!==before.length){
-   plan.characters+=text.length-before.length;
+  if(move&&!terminal){
+   // Equal-height, indivisible paragraphs keep exactly the same breaks.
+   // The suffix is byte-for-byte identical and after every style range.
+   // Update absolute UTF-16 coordinates, including later rows on this page.
+   for(let slot=point.slot+1;slot<plan.points.length;slot++){
+    const p=plan.points[slot];
+    p.searchAt+=move;p.offset+=move;p.characters+=move;
+   }
+   updateSheets(plan.pp,plan.paper,layout.units.px(1),i,null,i,move,start);
+  }else frameMarkup.set(frame,markup.replace(prev,()=>next));
+  if(move){
+   plan.characters+=move;
    $('count').textContent=plan.characters+' 字';
   }
   heights=known;
-  if(follow){followInput('body',node);countPages()}
+  if(follow){followInput('body',node,caret);countPages()}
+  if(globalThis.letterTrace)globalThis.letterLog.add('PATCH',{page:i+1,paragraph:row+1,reused:plan.pp.length-1});
   return true;
  }
  return false;
@@ -502,7 +640,7 @@ function render(target,m){
    body=bodyPlan.lines.slice(0,candidate.index+rest.length);
    for(let j=0;j<rest.length;j++)body[candidate.index+j]=rest[j];
   }
-  m=letterModel(draft,body);
+  m=letterModel(draft,body,{preview:true});
  }
  personalFonts.apply(m);
  releasePhotos();
@@ -542,23 +680,20 @@ function render(target,m){
   used=point.used;
  }
  const nextHeights=new Map();
- const size=s=>letterHeight(measure,nextHeights,prior,s);
- function next(){if(used){pp.push([]);used=0}}
+ let primed=null;
+ const size=s=>letterHeight(measure,nextHeights,prior,s,primed);
+ let paragraph=0,attachmentPhase=false;
+ function next(reason='PAGE',height=0,reserve=0){
+  if(used){
+   globalThis.letterTrace?.page(attachmentPhase?'ATTACH':reason,pp.length,paragraph,room-used,height,reserve);
+   pp.push([]);used=0;
+  }
+ }
  function put(s,h=size(s)){
-  if(used+h>room)next();
+  if(used+h>room)next('PAGE',h);
   pp[pp.length-1].push(s);used+=h;
  }
  const letterPara=(text,offset,head,marks,at=0)=>'<div '+(offset>=0?'data-offset="'+offset+'" ':'')+'class="para'+(head?' head':'')+'">'+textMarks.html(text,offset>=0?m.marks?.body:marks,esc,offset>=0?offset:at)+'</div>';
- // Prime cold runs only. Local updates retain the checkpoints and measure
- // just the short suffix, including its potentially fragmented last paragraph.
- if(!prior&&m.body.length>=24&&m.body.length>heights.size&&!m.marks?.body?.length){
-  measureParagraphs(measure,nextHeights,add=>{
-   for(const s of m.body)if(s.length<=1200){
-    const html=letterPara(s,0,isHeading(s));
-    add(html.slice(html.indexOf('class=')),html);
-   }
-  });
- }
  function para(s,reserve=0,offset=-1,marks=null){
   let start=0;
   let first=true;
@@ -573,37 +708,62 @@ function render(target,m){
    const whole=!positions||left<=1200;
    const chunk=positions?prefix(Math.min(left,1200)):wrap(s),h=size(chunk);
    if(whole&&h+used+reserve<=room){put(chunk,h);return}
-   if(isH||(whole&&h+reserve<=room&&h<=74)){next();put(chunk,h);return}
+   if(isH||(whole&&h+reserve<=room&&h<=74)){next(reserve&&!isH?'SIGN':'PAGE',h,reserve);put(chunk,h);return}
    if(!positions)split();
    const remaining=positions.count-index;
-   if(room-used<70){next();continue}
+   if(room-used<70){next('PAGE',h,reserve);continue}
    let a=0,b=Math.min(remaining,1200);
    while(a<b){const n=Math.ceil((a+b)/2);if(size(prefix(n))<=room-used)a=n;else b=n-1}
-   if(a===remaining&&reserve){if(h+reserve<=room&&h<180){next();continue}a=Math.max(0,a-32)}
+   if(a===remaining&&reserve){if(h+reserve<=room&&h<180){next('SIGN',h,reserve);continue}a=Math.max(0,a-32)}
    if(a>0&&a<remaining){
     let lo=0,hi=a,h0=size(prefix(a));
     while(lo<hi){const mid=(lo+hi)>>1;if(size(prefix(mid))>=h0)hi=mid;else lo=mid+1}
     if(remaining-a<19&&lo>1)a=lo-1;
     while(a>1&&/[，。！？）】、；：”》]/.test(s[positions.at(index+a)]))a--;
    }
-   if(!a&&used){next();continue}
+   if(!a&&used){next('SPLIT',h,reserve);continue}
    if(!a){put(chunk,h);return}
    put(prefix(a));const length=positions.at(index+a)-positions.at(index);
-   if(offset>=0)offset+=length;else start+=length;index+=a;first=false;next();
+   if(offset>=0)offset+=length;else start+=length;index+=a;first=false;next('SPLIT',h,reserve);
   }
  }
- if(!point)put(header);
  const sig='<div class="sign" style="width:'+m.signWidth+'em">'+m.sign.map((t,i)=>'<div class="sigline"><span>'+textMarks.html(t,m.rich?.sign[i],esc)+'</span></div>').join('')+'</div>';
  const tail=[m.closing,...m.attachments].filter(Boolean);
  const tailMarks=m.rich?[...(m.closing?[m.rich.closing]:[]),...m.rich.attachments]:[];
  const end=tail.map((t,i)=>'<div class="para" data-source="'+(i||!m.closing?'attachment':'closing')+'">'+textMarks.html(t,tailMarks[i],esc)+'</div>').join('')+sig;
- if(!m.body.length)put('<div class="para dim" data-offset="0">在左侧填写正文，内容将在这里自动排版。</div>');
+ const placeholder='<div class="para dim" data-offset="0">在左侧填写正文，内容将在这里自动排版。</div>';
+ // On a fresh letter the title, signature and placeholder are independent
+ // multi-element blocks. Give each its own formatting context at the same
+ // width and origin as #measure. One write before the first layout read.
+ // Keep the existing long-letter batch limit and never prime a local edit.
+ const cold=!prior&&!heights.size&&m.body.length<24;
+ if(cold||(!prior&&m.body.length>=24&&m.body.length>heights.size&&!m.marks?.body?.length)){
+  measureParagraphs(measure,nextHeights,add=>{
+   if(cold){
+    const block=s=>add(s,'<div style="position:absolute;top:0;left:0;width:100%">'+s+'</div>');
+    block(header);block(end);
+    if(!m.body.length)block(placeholder);
+    if(m.marks?.body?.length)return;
+   }
+   for(const s of m.body)if(s.length<=1200){
+    const html=letterPara(s,0,isHeading(s));
+    add(html.slice(html.indexOf('class=')),html);
+   }
+  });
+  // Only count keys during an active diagnostic session. The keys stay
+  // inside this render and never enter the diagnostic event or report.
+  if(globalThis.letterTrace)primed=new Set(nextHeights.keys());
+ }
+ if(!point)put(header);
+ if(!m.body.length)put(placeholder);
  const endSize=size(end);
  // Rejoin only at a verified common suffix with the same line, page,
- // vertical position and styling. Offset shifts never reuse marked text.
+ // vertical position and styling. Marks are validated in ascending order;
+ // after the last run both copies of a shifted suffix are completely plain.
+ const bodyRuns=m.marks?.body,markEnd=bodyRuns?.length?bodyRuns[bodyRuns.length-1][1]:0;
  let sameFrom=Infinity,reusedFrom=null;
  const move=prior?source.length-prior.source.length:0;
- if(prior&&((prior.noBlocks&&!blocks.length)||unchangedBlocks)&&end===prior.end&&(!move||!m.marks?.body?.length)&&
+ if(prior&&((prior.noBlocks&&!blocks.length)||unchangedBlocks)&&end===prior.end&&
   m.body.length===prior.lines.length&&prior.points.length>points.length+1){
   sameFrom=source.length;
   const from=point?.offset||0;
@@ -617,12 +777,13 @@ function render(target,m){
   // last paragraph is reflowed without its former signature reservation.
   if(track&&i&&(i%32===0||i===m.body.length-1)){
    const old=searchAt>=sameFrom&&prior.points[points.length];
-   if(old&&old.index===i&&old.offset+move===offset&&old.searchAt+move===searchAt&&old.page===pp.length-1&&old.used===used){
+   if(old&&old.index===i&&old.offset+move===offset&&old.searchAt+move===searchAt&&
+      (!move||markEnd<=Math.min(old.offset,offset))&&old.page===pp.length-1&&old.used===used){
     const current=pp[old.page],delta=characters-old.characters,shift=current.length-old.count;
     pp[old.page]=current.concat(shiftedParts(prior.pp[old.page].slice(old.count),move));
     reusedFrom=old.page+1;
     const tailPages=prior.pp.slice(reusedFrom);
-    pp=pp.concat(move?tailPages.map(page=>shiftedParts(page,move)):tailPages);
+    pp=pp.concat(tailPages);
     for(let j=old.slot;j<prior.points.length;j++){
      const p=prior.points[j];
      points.push({...p,offset:p.offset+move,searchAt:p.searchAt+move,characters:p.characters+delta,count:p.count+(p.page===old.page?shift:0)});
@@ -635,11 +796,13 @@ function render(target,m){
   // Match the previous Array.from count, including astral characters.
   characters+=layout.characters(s);
   searchAt=offset+s.length;
+  paragraph=i+1;
   para(s,isHeading(s)?36:i===m.body.length-1&&!blocks.length&&endSize<room*.65?endSize:0,offset);
  }
  const count=characters+' 字';
  if($('count').textContent!==count)$('count').textContent=count;
- // A verified suffix already contains the pictures, captions and signature.
+ paragraph=0;attachmentPhase=true;
+ // A matched suffix already owns all picture blocks and the signature.
  if(reusedFrom===null)for(const [i,b] of blocks.entries()){
   const marks=m.rich?.blocks[i],html=previewBlock(b,g,marks);
   const h=size(html);if(h<=room)put(html,h);
@@ -648,6 +811,7 @@ function render(target,m){
    for(const [label,k] of [['问题：','problem'],['建议：','advice']])para(label+b[k],0,-1,textMarks.clip(marks?.[k],0,b[k].length,label.length))
   }else{put(previewBlock({...b,caption:''},g,marks));para(b.caption,0,-1,marks?.caption)}
  }
+ attachmentPhase=false;
  if(reusedFrom===null){
   if(endSize<room*.65)put(end,endSize);
   else{tail.forEach((s,i)=>para(s,i===tail.length-1?size(sig):0,-1,tailMarks[i]));put(sig)}
@@ -660,8 +824,15 @@ function render(target,m){
  if(measure.firstChild)measure.replaceChildren();
  heights=nextHeights;
  // A change in the total page count also invalidates every preceding footer.
+ const logStart=globalThis.letterTrace&&performance.now();
  updateSheets(pp,m,px,unchangedPages&&point?point.page:0,unchangedPages?prior.pp:null,reusedFrom??pp.length,move);
- bodyPlan=track?{format,header,source,lines:m.body,pp,points,characters,end,recent:prior?.recent,plainKey,
+ if(globalThis.letterTrace&&globalThis.letterLog.enabled('排版')){
+  const elapsed=performance.now()-logStart;
+  globalThis.letterLog.add('SHEETS',{pages:pp.length,reused:(unchangedPages&&point?point.page:0)+(reusedFrom==null?0:pp.length-reusedFrom)},elapsed);
+  globalThis.letterLog.sample('SHEETS',elapsed);
+ }
+ bodyPlan=track?{format,header,source,lines:m.body,pp,points,characters,end,recent:prior?.recent,plainKey,markEnd,
+  paper:{geo:g,footerMode:m.footerMode},
   closing:plainKey?one(draft.closing):'',blockLayout:plainKey?captureBlockLayout():null,
   noBlocks:!blocks.length,reusedFrom,base:point||reusedFrom?prior.base:nextHeights}:null;
  if(!stableView){zoom(false);desk.scrollTop=oldY;desk.scrollLeft=oldX}
@@ -684,14 +855,14 @@ function schedulePreviewView(resize){
  });
 }
 $('desk').addEventListener('scroll',()=>schedulePreviewView(false),{passive:true});
-function followInput(target,edited=null){
+function followInput(target,edited=null,knownCaret){
  if(!target||!$('follow').checked||innerWidth<=760)return;
  const desk=$('desk'),s=$('sheets'),bounds=desk.getBoundingClientRect();
  let rect=null;
  if(target==='footerMode'){
   rect=s.querySelector('.pagenum').getBoundingClientRect();
  }else if(target==='body'||target==='docBody'){
-  const caret=$(target).selectionEnd;let node=edited;
+  const caret=knownCaret??$(target).selectionEnd;let node=edited;
   for(let i=s.childElementCount-1;i>=0&&!node;i--){
    const parts=frameCursors.get(s.children[i]);
    if(!parts?.length||+parts[0].dataset.offset>caret)continue;

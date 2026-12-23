@@ -2,7 +2,10 @@
 
 ## 版本与证据
 
-本页按 [1.6.13 源码版本](.codex-plugin/plugin.json)说明构建与验证范围。下载以[实际发布记录](https://github.com/XXTX-TOP/letter-assistant/releases)为准，验收请核对对应提交的[托管运行记录](https://github.com/XXTX-TOP/letter-assistant/actions)。下列历史结果只对应各自的版本。
+本页按 [1.6.16 源码版本](.codex-plugin/plugin.json)说明构建与验证范围。下载以[实际发布记录](https://github.com/XXTX-TOP/letter-assistant/releases)为准，验收请核对对应提交的[托管运行记录](https://github.com/XXTX-TOP/letter-assistant/actions)。下列历史结果只对应各自的版本。
+
+- 本版预览改动来自 [623a1ab](https://github.com/XXTX-TOP/letter-assistant/commit/623a1ab0ce8c73ed80dac918b0354dddba460cf3)。[托管 Mac 三轮对照](https://github.com/XXTX-TOP/letter-assistant/actions/runs/50952532965)中，百页合成联系函第 2 页和第 80 页插字后，收到输入至预览帧回调的 P95 中位数分别从 39、32 毫秒降至 23、22 毫秒。24 组中 15 组降低、3 组持平、6 组升高。短文组词确认及带图长文仍需跟踪。该记录仅适用于开发样本，正式发布另核同一提交的托管结果。
+- Mac 预览优化分支 [ffac8f8](https://github.com/XXTX-TOP/letter-assistant/commit/ffac8f85559988b83a5911bf19da8e87281468b5) 与 v1.6.14 的[输入与分页对照](https://github.com/XXTX-TOP/letter-assistant/actions/runs/50637099486)和[启动分段记录](https://github.com/XXTX-TOP/letter-assistant/actions/runs/50636847685)使用 GitHub 托管的 Apple Silicon 环境。计时终点为预览更新后的下一帧回调，设备实际显示时间需另测。详见[测试口径](docs/mac-preview-performance.md)。正式版的托管记录按发布提交号单独核对。
 
 - [正式版 1.6.5](https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.5) 来自 [5345df5](https://github.com/XXTX-TOP/letter-assistant/commit/5345df53e7b038345da5986b7e1c2996b8cd2ac5)。核验记录见[回归与版式](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49257312697)、[Mac 和 Windows ARM](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49257532472)、[Windows 完整编辑器](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49257532530)和[云端工具包](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49257532445)。
 
@@ -33,10 +36,10 @@
 
 ## 发行清单与 Mac 更新
 
-[发行白名单](packaging/release_assets.py)为 1.6.13 生成 16 个文件名，另加 `SHA256SUMS.txt`，共 17 件。包括 2 个带字体说明的 Mac Setup PKG、2 个基础 Mac PKG、1 个 LayoutLab ZIP、3 个 Windows 原生安装包、2 个 Windows 完整编辑器安装包、3 个独立 HTML、1 个 Dot ZIP、`LetterAssistant-Updates.json`、`LICENSE.txt` 和校验表。仅上传清单内的文件，勿将整个构建目录作为发行附件。
+[发行白名单](packaging/release_assets.py)为 1.6.16 生成 16 个文件名，另加 `SHA256SUMS.txt`，共 17 件。包括 2 个带字体说明的 Mac Setup PKG、2 个基础 Mac PKG、1 个 LayoutLab ZIP、3 个 Windows 原生安装包、2 个 Windows 完整编辑器安装包、3 个独立 HTML、1 个 Dot ZIP、`LetterAssistant-Updates.json`、`LICENSE.txt` 和校验表。仅上传清单内的文件，勿将整个构建目录作为发行附件。
 
-1. 备齐安装包和签名更新清单后，执行 `python3 packaging/release_assets.py --write` 生成校验表。已有校验表不会被覆盖。再执行 `python3 packaging/release_assets.py` 核对本地文件。
-2. 发布后执行 `gh release view v1.6.13 --json tagName,assets | python3 packaging/release_assets.py --remote`，核对标签、附件名称、上传状态、大小非零和 SHA-256 摘要。远端核对另需本地对应版本的校验表。
+1. 发布 1 在受控设备用固定版本的[发布单程序](script/release_order.py)提交版本和完整提交号。GitHub 托管运行器负责预检、构建、回归、长测、组装和验签。本机只签署同一发布单和 Mac 更新清单。
+2. 仅在[连续发布流程](docs/stable-release.md)的签发件与发布前核验全部通过后，程序才按发布 1 的身份快进主线并公开指定草稿。发布后托管任务回下载 17 件并复核现有渠道。任何异常先停下核对。
 3. [Mac 更新器](packaging/Updates.swift)从 1.6.9 起优先通过系统 HTTPS 获取公开更新清单和对应架构的安装包，无需安装或登录 GitHub CLI。仅下载失败时尝试已有的 `gh`。清单签名、版本、文件长度或摘要校验失败会拒绝更新。仍运行 1.6.8 的用户首次应用内升级需要已登录的 `gh`，也可手动安装。正式版在正常退出时执行已验证的更新，重新打开后再核对版本。
 
 ## 从需求找源码
@@ -69,6 +72,8 @@
 | 本机手册 | [正文](src/handbook.json)、[分端生成](packaging/handbook.py)、[Windows 帮助](windows-native/Help.hpp) | Mac 与 Windows 原生版列出同网协作。浏览器帮助仅显示可用操作，可搜索“归档时间”找到发文台账。检查明暗模式、键盘、缩放和白色预览纸面。 |
 
 ## 验收顺序
+
+发布校验统一使用 [GitHub Actions 正式版校验流程](docs/stable-release.md)。本机只执行必要的私钥签名，来源核验、签名验证、长测结果判定和发布后回下载都由托管任务完成。
 
 1. **先锁定待验提交。** 记录仓库、提交、基线、平台架构、生成包校验值和受影响功能。确认没有把个人文书或字库带入仓库。
 2. **规则与原稿。** 托管运行 [regression.yml](.github/workflows/regression.yml)。模板规则、样式、原稿保留、转换、离线预览、版式检查都要核对。检查实际 Word / PDF 内容与实际恢复的草稿。

@@ -32,9 +32,11 @@ function remember(){
   photoDrafts.save(d,draftShelf.title(d)).then(saved=>{
    if(letterWrite!==job||revision!==job.revision||!saved)return;
    savedRevision=revision;
+   globalThis.letterLog?.add("SAVE");
    if(!projectUI?.active)$('state').textContent='带图草稿已存本机';
   }).catch(err=>{
    if(letterWrite!==job||revision!==job.revision)return;
+   globalThis.letterLog?.add('WRITE');
    if(!projectUI?.active)$('state').textContent='未缓存，请保存草稿';
    notify(err.message||'带图草稿暂存失败，请另存草稿文件。');
   }).finally(()=>{if(letterWrite===job)letterWrite=null});
@@ -43,9 +45,11 @@ function remember(){
  try{
   photoDrafts.saveText('工作联系函',KEY,JSON.stringify(d));
   savedRevision=revision;
+  globalThis.letterLog?.add("SAVE");
   if(!projectUI?.active)$('state').textContent='草稿已存本机';
  }catch(e){
-  if(e.name==='DraftConflict'){
+  globalThis.letterLog?.add(e.name==='DraftConflict'?'CONFLICT':'WRITE');
+   if(e.name==='DraftConflict'){
    $('state').textContent='草稿冲突，请另存';notify(e.message);return;
   }
   $('state').textContent='未缓存，请保存草稿';
@@ -55,7 +59,7 @@ function remember(){
 function resumeLetter(){
  if(revision)return;
  photoDrafts.resume('工作联系函',()=>!projectUI.active&&!revision,d=>{
-  restore(d);revision++;savedRevision=revision;
+  restore(d);revision++;savedRevision=revision;globalThis.letterLog?.add('RESTORE');
  });
 }
 const letterCenter=$('letterCenter');
@@ -77,7 +81,6 @@ function changed(e){
   notify('已切换发文单位，请核对编号前缀和经办人。');
  }
  if(field===$('org')||field===$('branch'))syncLetterCenter();
- $('report').hidden=true;
  if(field?.id==='template'){
   const profile=layout.profiles[field.value];
   if(profile){$('mode').value=profile.mode;$('footerMode').value=profile.footerMode}
@@ -85,12 +88,14 @@ function changed(e){
  const item=field&&field.closest('.item');
  const target=typeof e==='string'?e:item?'block:'+Array.from($('materials').children).indexOf(item):field?(field.id||field.name):'';
  if((target==='date'||target==='sync')&&$('sync').checked)$('signDate').value=$('date').value;
- $('flash').hidden=true;
+ if(!$('flash').hidden)$('flash').hidden=true;
  revision++;
- previewSync.request(render,target);
- // The native sidebar observes this node. Do not replace its text node
- // and wake the bridge again on every key in the same unsaved burst.
- if($('state').textContent!=='正在暂存…')$('state').textContent='正在暂存…';
+ // Advance verified small edits only. The shared compositionend handler
+ // also covers WebKit commits without a final input.
+ const quick=target==='body'&&previewSync.promptInput(e)&&bodyPlan?.plainKey&&
+  Math.abs(bodyPlan.source.length-field.value.length)<=2;
+ previewSync.request(render,target,quick);
+ showPendingDraft();
  clearTimeout(storeTimer);storeTimer=setTimeout(remember,350);
 }
 $('entry').addEventListener('input',changed);$('mode').onchange=changed;
@@ -122,6 +127,20 @@ function receiveLetterEdit(d){
  for(const el of document.querySelectorAll('[name=level]'))el.checked=el.value===(d.level||'普通');
  syncLetterCenter();changed();
 }
+// Bulk restore only. In the macOS WebKit host, assigning a long multiline
+// value to a rendered textarea can make every subsequent native insertion
+// expensive. Populate the same control off-tree and return it synchronously.
+// Never detach a focused field, touch live input, or create another editor.
+function restoreBodyValue(field,value){
+ if(!window.webkit?.messageHandlers?.letterDesktop||typeof value!=='string'||value.length<2048||
+    !value.includes('\n')||!field.isConnected||field===document.activeElement){
+  field.value=value;return;
+ }
+ const parent=field.parentNode,next=field.nextSibling;
+ field.remove();
+ try{field.value=value}
+ finally{parent.insertBefore(field,next)}
+}
 function restore(d){
  filing.reset();
  workspace.resetPaste();
@@ -129,7 +148,10 @@ function restore(d){
  $('report').hidden=true;
  savedRevision=-1;letterWrite=null;resetMetrics();
  const def=defaults();
- for(const k of ids)$(k).value=d[k]??def[k];
+ for(const k of ids){
+  const value=d[k]??def[k];
+  if(k==='body')restoreBodyValue($(k),value);else $(k).value=value;
+ }
  syncLetterCenter();
  $('sync').checked=d.sync!==false;$('embed').checked=d.embed!==false;
  for(const el of document.querySelectorAll('[name=level]'))el.checked=el.value===(d.level||'普通');
@@ -266,11 +288,11 @@ $('export').onclick=async()=>{
   }
   const blob=await docx(m);if(snapshot!==revision||projectUI.active)return notify('内容已变动，请重新导出。');
   download(blob,name,'',filing.prepare(getDraft(),m,name,'Word'));if(!filing.nativeSave)documentCheck.record(m);remember();notify(m.seq?'已生成 Word 文件，请核对签发信息与分页。':'已生成 Word 文件，流水号留空供补填。')}
- catch(err){if(err.name==='AbortError'||err.message?.startsWith('精简嵌字'))return notify(err.message);notify('生成失败，请先保存草稿，并检查图片是否完整。');console.error(err)}finally{btn.disabled=false;btn.innerHTML=html}
+ catch(err){if(err.name==='AbortError'||err.message?.startsWith('精简嵌字'))return notify(err.message);notify('生成失败，请先保存草稿，并检查图片是否完整。')}finally{btn.disabled=false;btn.innerHTML=html}
 };
 window.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();$(document.body.classList.contains('reading')?'saveWord':'save').click()}});
 let initial={};
-try{const data=localStorage.getItem(KEY);photoDrafts.watchText('工作联系函',KEY,data);if(!photoDrafts.observe('工作联系函')&&data){initial=validDraft(data);$('state').textContent='已恢复本机草稿'}}catch(_){$('state').textContent='请手动保存草稿'}
+try{const data=localStorage.getItem(KEY);photoDrafts.watchText('工作联系函',KEY,data);if(!photoDrafts.observe('工作联系函')&&data){initial=validDraft(data);globalThis.letterLog?.add('RESTORE');$('state').textContent='已恢复本机草稿'}}catch(_){$('state').textContent='请手动保存草稿'}
 restore(initial);
 const songReady=Promise.all([loadSong(),personalFonts.activateBase()]);
 if(document.fonts){

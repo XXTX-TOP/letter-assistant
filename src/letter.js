@@ -54,7 +54,7 @@ const stripTo=s=>one(s).replace(/^致\s*[:：]\s*/,'').replace(/[：:]\s*$/,'').
 const lines=s=>clean(s).split('\n').map(p=>p.trim()).filter(Boolean);
 const symbols={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'};
 const esc=s=>clean(s).replace(/[&<>"']/g,c=>symbols[c]);
-function letterModel(d,body=lines(d.body)){
+function letterModel(d,body=lines(d.body),{preview=false}={}){
  const two=d.mode==='both';
  const [y,m,day]=(d.date||today()).split('-'),[yy,mm,dd]=((d.sync?d.date:d.signDate)||d.date||today()).split('-');
  const stem=one(d.stem).replace(/-+$/,'');
@@ -72,7 +72,9 @@ function letterModel(d,body=lines(d.body)){
  const signWidth=Math.min(31,Math.max(10,Array.from(issuer[0]||'').length)+0.25);
  const geo=layout.page(d);
  const subjectLines=d.template==='legacy'?['主题：'+subject]:layout.title(subject,geo);
- const rich=d.marks?letterMarks.letter(d,{subject,subjectLines,body,rows,greeting,closing,sign,attachments,to}):null;
+ // Preview reads absolute UTF-16 runs for each fragment it actually draws.
+ // Export uses the normal model and receives the full per-paragraph mapping.
+ const rich=d.marks?letterMarks.letter(d,{subject,subjectLines,body:preview?[]:body,rows,greeting,closing,sign,attachments,to}):null;
  return {...d,...(rich?{rich}:{}),subject,subjectLines,two,geo,to,stem,prefix,no,greeting,rows,body,closing:body[body.length-1]===closing?'':closing,attachments,sign,signWidth,stamp:y+'.'+Number(m)+'.'+Number(day)};
 }
 const col=[1199,3196,990,1278,993,1700],levels=['加急','紧急','普通'];

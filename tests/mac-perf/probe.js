@@ -140,29 +140,12 @@ const test=async(key,n,pics,desiredPages=0)=>{
  ensure(paper.querySelectorAll('.caption').length===(pics?4:0),'caption count');
  ensure(Array.from(paper.querySelectorAll('[data-offset]'),n=>n.textContent).join('\n')===input.value,'body mismatch');
  report.scenes[key]={hotspots,pages:paper.childElementCount,templateMs:load,fullMs:full,elapsedMs:elapsed,
+  inputFrames:delays.map(Math.round),commitFrames:compositions.map(Math.round),
   render:stats(timings),batchPerEdit:stats(batches),handler:stats(handlers),inputToFrame:stats(delays),
   compositionToFrame:stats(compositions),formats,blockFormats,measured,fullMatch:true};
 };
 await test('photoLetter',28,true);
-if(hosted&&window.letterDiagnostics){
- const info=window.letterDiagnostics.snapshot();
- ensure(info.completedSequence===info.requests&&!info.pending&&!info.counts.mismatches,'uncommitted diagnostic entry');
- ensure(info.measurements.input.n>=24&&info.measurements.compositionToDOM?.n===20,'missing samples');
- const panel=$('letterDiagnostics');
- ensure(panel,'no diagnostic controls');
- let captured=null;
- const original=download;
- try{
-  download=(blob,name)=>{ensure(name==='performance.json','bad filename');captured=blob};
-  panel.querySelector('button:last-child').click();
- }finally{download=original}
- const json=await captured.text(),saved=JSON.parse(json);
- ensure(!/[\u4e00-\u9fff]|https?:|data:image|file:\/\//.test(json)&&saved.schema===1,'non-numeric diagnostic data');
- ensure(saved.counts.heightHits+saved.counts.heightMisses>0,'missing cache observations');
- report.debug=saved;
- window.letterDiagnostics.reset();
- ensure(window.letterDiagnostics.snapshot().requests===0,'stale diagnostic session');
-}else if(hosted){
+if(hosted){
  await test('shortLetter',6,false,1);
  await test('tenPages',250,false,10);
  await test('longLetter',2770,false,100);

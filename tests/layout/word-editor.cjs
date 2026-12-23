@@ -246,7 +246,14 @@ async function run(){
        result.names.some(name=>/审批|签名|签字|签章/.test(name))))throw Error('paper copies were not safely linked');
      if(item.name==='工作报事单'&&!['报事事项','现场联系人','重点检查'].every(t=>result.names.includes(t)))throw Error('job form');
      if(item.name==='电梯保养通知'&&!['开始时间','结束时间','保养日期'].every(t=>result.names.includes(t)))throw Error('maintenance times');
-     if(!result.names.every(name=>name.trim())||result.names.length>100)throw Error('invalid field names');
+     const grouped=item.name==='工程整改进度汇报（集团版）';
+     if(grouped){
+      if(result.count!==128||result.names.length!==127||new Set(result.names).size!==127||
+       !['五方通话点位 5','五方通话测试情况 5','加急销户率','楼栋占比','13 承接查验资料移交 存在问题'].every(t=>result.names.includes(t)))
+       throw Error('group report controls '+result.count+'/'+result.names.length);
+      mock.groupReport=result.names;
+     }
+     if(!result.names.every(name=>name.trim())||!grouped&&result.names.length>100)throw Error('invalid field names');
      if(['工作报事单','户内整改日报','项目请示','人员分工','考核单','电梯保养通知','项目合同'].includes(item.name))
       console.log('Synthetic fields',item.name,result.names.join('|'));
      count++;
@@ -270,6 +277,23 @@ async function run(){
    await page.waitForFunction(mode=>document.querySelector('#documentKind').textContent==='户内整改日报'&&
     document.querySelectorAll('#fields textarea').length===mock[mode].length,mode);
   };
+  await page.evaluate(()=>{
+   const form=letterWordTemplates.forms.groupReport;
+   mock.controls=mock.groupReport.flatMap((title,i)=>Array.from({length:form.positions.get(title)||1},(_,n)=>({
+    id:i*2+n,tag:'la1-1234abcd-'+i+'~'+form.kind,title,text:'____',cannotEdit:false,
+    insertText(s){mock.writes++;this.text=s}
+   })));
+   mock.reportValue=t=>mock.controls.find(c=>c.title===t).text;
+   letterWordPane.open('edit');
+  });
+  await page.waitForFunction(()=>document.querySelector('#documentKind').textContent==='工程整改进度汇报（集团版）');
+  await set({'累计问题':'25','累计正式销项':'5','累计加急问题':'8','加急累计正式销项':'3','累计加急户数':'3','加急已整户销项':'1','加急施工单位1':'甲组','加急施工单位1未销项':'2'});
+  await assertReport({'尚未销项':'20','整体销项率':'20.0%','加急尚未销项':'5','加急施工单位占比':'40.0%','加急销户率':'33.3%'});
+  assert.deepEqual(await page.evaluate(()=>mock.controls.filter(c=>c.title==='加急尚未销项').map(c=>c.text)),['5','5']);
+  const homeRate=page.getByLabel('加急销户率（自动）',{exact:true});
+  assert(await homeRate.evaluate(n=>n.readOnly&&n.value==='33.3%'));
+  await set({'五方通话点位 5':'测试西侧','五方通话测试情况 5':'两处待复测'});
+  await assertReport({'五方通话点位 5':'测试西侧','五方通话测试情况 5':'两处待复测','尚未销项':'20'});
   await page.evaluate(()=>{
    const kind='承接查验及整改进度汇报',meta=letterWordTemplates.forms.handover;
    mock.controls=mock.handover.flatMap((title,i)=>Array.from({length:meta.positions.get(title)||1},(_,n)=>({

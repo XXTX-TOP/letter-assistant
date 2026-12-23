@@ -145,10 +145,20 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 %%REGISTER_CSS%%
 %%GUIDE_CSS%%
 %%PLATFORM_CSS%%
+%%LOG_STYLE%%
 </style>
 <script>
 try{const t=localStorage.getItem('bfwy.ui.theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(_){}
 if(!document.documentElement.dataset.theme)document.documentElement.dataset.theme=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';
+// The native sidebar is already present. Apply the final pane widths before
+// the first measurement and let both bundled faces load during HTML parsing.
+const loadEditorFaces=()=>Promise.all(['Letter Song','Letter Fang'].map(
+ family=>document.fonts.load('14px "'+family+'"','文稿工作联系函')));
+let earlyEditorFaces;
+if(window.webkit?.messageHandlers?.letterDesktop){
+ document.documentElement.classList.add('macOffice');
+ if(document.fonts?.load)earlyEditorFaces=loadEditorFaces().then(rows=>rows.every(row=>row.length),()=>false);
+}
 </script>
 </head>
 <body>
@@ -313,7 +323,7 @@ if(!document.documentElement.dataset.theme)document.documentElement.dataset.them
  <div id="report" role="status" hidden></div>
 </div>
 </section>
-<footer class="byline" aria-label="版本与草稿"><button type="button" class="link" id="wordLibrary" aria-haspopup="dialog">我的模板</button><button type="button" class="link" id="filingButton" aria-haspopup="dialog">发文台账</button><button type="button" class="link" id="shelfButton" aria-haspopup="dialog" aria-controls="draftShelf" aria-expanded="false">最近草稿</button><button type="button" class="link" id="guideButton" aria-label="使用手册" aria-haspopup="dialog" title="使用手册（F1）">手册</button><span class="byAuthor"><span>作者：<strong>熊世洁</strong></span><span class="email">邮箱：xxtxtop@gmail.com</span></span><button type="button" class="link version" id="changesButton" title="查看更新日志" aria-label="查看 v%%VERSION%% 更新日志">v%%VERSION%%</button></footer>
+<footer class="byline" aria-label="版本与草稿"><button type="button" class="link" id="wordLibrary" aria-haspopup="dialog">我的模板</button><button type="button" class="link" id="filingButton" aria-haspopup="dialog">发文台账</button><button type="button" class="link" id="shelfButton" aria-haspopup="dialog" aria-controls="draftShelf" aria-expanded="false">最近草稿</button><button type="button" class="link" id="guideButton" aria-label="使用手册" aria-haspopup="dialog" title="使用手册（F1）">手册</button><button type="button" class="link" id="logButton" aria-haspopup="dialog" title="开发者诊断中心">日志</button><span class="byAuthor"><span>作者：<strong>熊世洁</strong></span><span class="email">反馈邮箱：xiongshijie@dotmail.com</span></span><button type="button" class="link version" id="changesButton" title="查看更新日志" aria-label="查看 v%%VERSION%% 更新日志">v%%VERSION%%</button></footer>
 </main>
 <div id="draftShelf" hidden>
  <section role="dialog" aria-modal="true" aria-label="最近草稿">

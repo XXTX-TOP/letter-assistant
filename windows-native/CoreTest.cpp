@@ -186,6 +186,30 @@ static void testCatalog(Engine& engine){
     if(!contains(L"1月1日承接查验及整改进度汇报")||contains(L"核对调试单")||!contains(L"尚未销项20条"))
         throw std::runtime_error("Handover day transition failed");
 
+    engine.call("init","工程整改进度汇报（集团版）");
+    engine.call("append","handover:points");
+    engine.call("set",R"json({"handover.project":"模拟园区","handover.department":"示例部门","handover.year":"2024","handover.month":"12","handover.day":"31","handover.total":"25","handover.closed":"5","handover.urgentHomes":"3","handover.urgentFull":"1","handover.points.5.location":"模拟西区","handover.points.5.result":"现场待复测"})json");
+    engine.call("append","remove:handover:points:0");
+    engine.call("load",engine.call("draft"));
+    engine.call("print");
+    if(!contains(L"20.0%")||!contains(L"33.3%")||!contains(L"模拟西区")||!contains(L"现场待复测")||
+       !contains(L"13  承接查验资料移交"))throw std::runtime_error("Group report fields were lost");
+    {
+        size_t starts=0;
+        bool head=false;
+        for(const auto& op:engine.commands){
+            if(!op.empty()&&op[0]==L"break")++starts;
+            if(op.size()>5&&op[0]==L"head"&&op[1]==L"groupReport"&&op[5]==L"示例部门")head=true;
+        }
+        if(starts!=5||!head)throw std::runtime_error("Group report page breaks or head missing");
+        const auto file=engine.docx();
+        if(file.size()<22||memcmp(file.data(),"PK\003\004",4))throw std::runtime_error("Group report DOCX missing");
+    }
+    engine.call("append","handover:nextDay");
+    engine.call("preview");
+    if(!contains(L"截至1月1日")||!contains(L"模拟西区")||contains(L"现场待复测")||!contains(L"20.0%"))
+        throw std::runtime_error("Group report day transition failed");
+
     engine.call("init","户内整改日报");
     const std::string ledger="问题编号\t房号\t销售状态\t是否加急\t施工单位\t工种\t销项状态\n"
         "issue-1\tA-01\t已售\t是\t甲公司\t弱电\t正式销项\n"
