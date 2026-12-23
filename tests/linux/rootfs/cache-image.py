@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Reuse only pinned, unmodified registry image bytes; verify all content before import."""
 from hashlib import sha256
+from io import BytesIO
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tarfile
 import tempfile
 from time import monotonic
 
@@ -58,6 +60,50 @@ def verify(cache, expected, arch):
     return 'sha256:' + config.name
 
 
+def stream_archive(cache, expected, image, arch, out):
+    """Docker save-compatible OCI/legacy manifest envelope around original blobs.
+
+    Source bytes are independently verified by prepare() before this function.
+    Layer ordering follows the pinned registry manifest, never a directory scan.
+    """
+    manifest_path = cache/'manifest.json'
+    manifest = json.loads(manifest_path.read_text())
+    config = manifest['config']['digest'].split(':')[1]
+    layers = [row['digest'].split(':')[1] for row in manifest['layers']]
+    blob_path = lambda digest: 'blobs/sha256/'+digest
+    index = {
+        'schemaVersion': 2, 'mediaType': 'application/vnd.oci.image.index.v1+json',
+        'manifests': [{
+            'mediaType': manifest['mediaType'], 'digest': 'sha256:'+expected,
+            'size': manifest_path.stat().st_size,
+            'platform': {'os':'linux', 'architecture':arch},
+            'annotations': {
+                'io.containerd.image.name': 'docker.io/library/'+image,
+                'org.opencontainers.image.ref.name': image.split(':')[1]
+            }
+        }]
+    }
+    legacy = [{'Config':blob_path(config), 'RepoTags':[image], 'Layers':[blob_path(layer) for layer in layers]}]
+    layout = {'imageLayoutVersion':'1.0.0'}
+    with tarfile.open(fileobj=out, mode='w|', bufsize=1024*1024) as tar:
+        def add_bytes(name, obj):
+            data = json.dumps(obj, separators=(',',':')).encode()
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tar.addfile(info, BytesIO(data))
+        def add_file(name, file):
+            info = tarfile.TarInfo(name)
+            info.size = file.stat().st_size
+            with file.open('rb') as src:
+                tar.addfile(info, src)
+        add_bytes('oci-layout', layout)
+        add_bytes('index.json', index)
+        add_bytes('manifest.json', legacy)
+        add_file(blob_path(expected), manifest_path)
+        for digest in sorted({config, *layers}):
+            add_file(blob_path(digest), cache/digest)
+
+
 def run(*args):
     subprocess.run(args, check=True, stdout=sys.stderr)
 
@@ -84,13 +130,27 @@ def prepare(suite, arch, cache):
     verified = monotonic()
     print(f'Rootfs archive cache: {source}; verified {verified-start:.2f}s', file=sys.stderr)
     image = 'letter-rootfs-verified:' + digest
-    # Signed Ubuntu 22.04 skopeo speaks an older daemon API. Convert only
-    # the already-verified original input to a disposable docker-archive;
-    # use the hosted Docker CLI for import and discard the archive.
-    with tempfile.TemporaryDirectory(dir=cache.parent) as tmp:
-        archive = Path(tmp)/'image.tar'
-        run('skopeo', 'copy', 'dir:'+str(cache), 'docker-archive:'+str(archive)+':'+image)
-        run('docker', 'load', '-i', str(archive))
+    # Stream original verified compressed blobs into the Docker loader, whose
+    # layer import handles decompression; no second uncompressed image tar.
+    try:
+        with subprocess.Popen(['docker', 'load'], stdin=subprocess.PIPE, stdout=sys.stderr) as proc:
+            try:
+                stream_archive(cache, digest, image, arch, proc.stdin)
+            finally:
+                proc.stdin.close()
+            if proc.wait() != 0:
+                raise subprocess.CalledProcessError(proc.returncode, proc.args)
+        print('Rootfs loader: direct compressed stream', file=sys.stderr)
+    except (subprocess.CalledProcessError, BrokenPipeError, OSError) as error:
+        require(os.getenv('LETTER_ROOTFS_STREAM_REQUIRED') != '1', 'Required direct stream rejected: '+str(error))
+        # Portable fallback: same verified bytes, temporary docker-archive
+        # outside the cache. Never weaken the SHA or identity checks.
+        print('Rootfs loader: verified archive fallback: '+str(error), file=sys.stderr)
+        require(verify(cache, digest, arch) == config, 'Image changed before fallback')
+        with tempfile.TemporaryDirectory(dir=cache.parent) as tmp:
+            archive = Path(tmp)/'image.tar'
+            run('skopeo', 'copy', 'dir:'+str(cache), 'docker-archive:'+str(archive)+':'+image)
+            run('docker', 'load', '-i', str(archive))
     result = subprocess.check_output(['docker','image','inspect','--format','{{.Id}} {{.Architecture}}', image], text=True).strip()
     require(result == config+' '+arch, 'Daemon image identity or architecture mismatch')
     print(f'Rootfs import: {monotonic()-verified:.2f}s; config {config}', file=sys.stderr)

@@ -1,9 +1,11 @@
 """Synthetic proof that an original image cache rejects wrong content."""
 import hashlib
+from io import BytesIO
 import importlib.util
 import json
 from pathlib import Path
 import tempfile
+import tarfile
 import unittest
 
 spec = importlib.util.spec_from_file_location('image_cache', Path(__file__).with_name('cache-image.py'))
@@ -30,6 +32,14 @@ class CacheTests(unittest.TestCase):
             (p/'manifest.json').write_bytes(data)
             digest = hashlib.sha256(data).hexdigest()
             self.assertEqual(image.verify(p, digest, 'arm64'), config['digest'])
+            stream = BytesIO()
+            image.stream_archive(p, digest, 'letter:test', 'arm64', stream)
+            stream.seek(0)
+            with tarfile.open(fileobj=stream) as tar:
+                legacy = json.load(tar.extractfile('manifest.json'))[0]
+                self.assertEqual(legacy['Layers'], ['blobs/sha256/'+layer['digest'].split(':')[1]])
+                self.assertEqual(tar.extractfile(legacy['Layers'][0]).read(), b'synthetic compressed layer')
+                self.assertEqual(hashlib.sha256(tar.extractfile('blobs/sha256/'+digest).read()).hexdigest(), digest)
             with self.assertRaisesRegex(ValueError, 'platform mismatch'):
                 image.verify(p, digest, 'amd64')
             with self.assertRaisesRegex(ValueError, 'SHA-256 mismatch'):

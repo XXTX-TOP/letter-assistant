@@ -50,7 +50,7 @@
 
 平台构建和社区系统作业按架构及 `runtime.py` 的摘要复用 Electron 原始 ZIP。每次均重新核对发行文件 SHA-256、版本和 ELF ABI，重新解压打包；不缓存安装包、签名、字体资料或运行目录。
 
-社区 rootfs 只缓存来源表固定 SHA-256 的原始注册表镜像（skopeo dir transport）。每次还原后逐一重算镜像 manifest、config 和 layer 的 SHA-256 及大小，再将原始镜像导入临时 Docker daemon 并确认 config ID、系统架构。容器准备、签名源检查、依赖安装、离线验证和卸载仍从全新的容器执行；不缓存已修改的 rootfs、Docker 账号、合成测试数据或运行结果。
+社区 rootfs 只缓存来源表固定 SHA-256 的原始注册表镜像（skopeo dir transport）。每次还原后逐一重算镜像 manifest、config 和 layer 的 SHA-256 及大小，再将原始压缩层流式送入临时 Docker daemon（OCI/传统 Docker 双 manifest，不再展开额外磁盘副本）并确认 config ID、系统架构；不支持流式输入时保留已验证的临时 Docker archive 导入后备路径。专项工作流必须实测流式路径，不接受后备路径代验。容器准备、签名源检查、依赖安装、离线验证和卸载仍从全新的容器执行；不缓存已修改的 rootfs、Docker 账号、合成测试数据或运行结果。
 
 龙芯两种 ABI 缓存分离。既有系统 DEB 和旧世界 kernel、GRUB、BusyBox、UEFI 原始引导输入均按锁定摘要复查；VM 磁盘与测试状态每次重新建立。缓存损坏不能用于构建；更改受检输入或规则会切换缓存键。
 

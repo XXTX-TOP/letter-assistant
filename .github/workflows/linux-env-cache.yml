@@ -43,6 +43,7 @@ jobs:
         env:
           LETTER_LINUX_RUNTIME_CACHE: ${{ runner.temp }}/letter-linux-runtime
           LETTER_ROOTFS_CACHE: ${{ runner.temp }}/letter-rootfs-cache
+          LETTER_ROOTFS_STREAM_REQUIRED: '1'
         run: |
           set -euo pipefail
           test "$(dpkg --print-architecture)" = "${{ matrix.arch }}"
@@ -95,6 +96,7 @@ jobs:
         env:
           LETTER_LINUX_RUNTIME_CACHE: ${{ runner.temp }}/letter-linux-runtime
           LETTER_ROOTFS_CACHE: ${{ runner.temp }}/letter-rootfs-cache
+          LETTER_ROOTFS_STREAM_REQUIRED: '1'
           LETTER_LINUX_CACHE_REQUIRED: '1'
         run: |
           set -euo pipefail
