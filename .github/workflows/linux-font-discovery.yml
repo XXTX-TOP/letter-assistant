@@ -1,0 +1,84 @@
+name: Linux system font discovery
+on:
+  push:
+    branches: ['codex/linux-font-discovery-1223']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: linux-fonts-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  font-regression:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {image: ubuntu-22.04, arch: amd64, cpu: x86_64}
+          - {image: ubuntu-22.04-arm, arch: arm64, cpu: aarch64}
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify native runner architecture
+        run: |
+          set -eu
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(uname -m)" = '${{ matrix.cpu }}'
+          test "$(dpkg --print-architecture)" = '${{ matrix.arch }}'
+      - name: Test Fontconfig discovery with open synthetic fixtures
+        env:
+          FONT_TEST_SOURCE: fonts/Song.ttf
+          FONT_TEST_PYTHON: /usr/bin/python3
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fontconfig python3-fonttools
+          node tests/linux/font-discovery.cjs
+      - name: Build the candidate package
+        run: |
+          python3 -B packaging/linux/runtime.py "$RUNNER_TEMP"
+          python3 -IB tests/linux/test_abi.py
+          python3 -B packaging/linux/build.py "$RUNNER_TEMP"
+          mkdir -p "$RUNNER_TEMP/linux-evidence"
+          python3 -B packaging/linux/abi.py "$RUNNER_TEMP"/debs/*.deb "$RUNNER_TEMP/linux-evidence/abi.json"
+      - name: Test offline installed Electron, Word, PDF, and system font proof
+        env:
+          LETTER_TEST_SYSTEM_FONT: '1'
+        run: bash tests/linux/install.sh
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: linux-preview-${{ matrix.arch }}
+          path: ${{ runner.temp }}/debs/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+  deepin-rootfs:
+    needs: font-regression
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-22.04-arm' || 'ubuntu-22.04' }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-preview-${{ matrix.arch }}
+          path: ${{ runner.temp }}/candidate
+      - name: Validate candidate on native deepin rootfs, including installed font proof
+        env:
+          TEST_INPUT: candidate
+        run: bash tests/linux/rootfs/run.sh beige "${{ matrix.arch }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: deepin-font-proof-${{ matrix.arch }}
+          path: ${{ runner.temp }}/rootfs-report/
+          if-no-files-found: error
+          retention-days: 7

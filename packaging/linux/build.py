@@ -16,7 +16,7 @@ NAME = 'letter-assistant-preview'
 DEPENDENCIES = ('libc6 (>= 2.25), libstdc++6, libgcc-s1 | libgcc1, libexpat1, zlib1g, libudev1, libglib2.0-0, libnss3, libnspr4, libatk1.0-0, '
                 'libatk-bridge2.0-0, libcups2, libdbus-1-3, libdrm2, libgtk-3-0, libgbm1, libasound2, '
                 'libpango-1.0-0, libcairo2, libx11-6, libx11-xcb1, libxcb1, libxcomposite1, libxdamage1, '
-                'libxext6, libxfixes3, libxkbcommon0, libxrandr2, libxss1, libxtst6, libatspi2.0-0')
+                'libxext6, libxfixes3, libxkbcommon0, libxrandr2, libxss1, libxtst6, libatspi2.0-0, fontconfig')
 
 DESKTOP = """[Desktop Entry]
 Version=1.0
@@ -89,8 +89,9 @@ def package(base, cross=None):
         make_file(app/'package.json', json.dumps({
             'name':NAME, 'productName':NAME, 'version':build, 'main':'main.cjs'
         }))
-        for file in ('main.cjs', 'pdf.cjs', 'pdf-preload.cjs'):
+        for file in ('main.cjs', 'pdf.cjs', 'pdf-preload.cjs', 'fonts.cjs'):
             shutil.copyfile(HERE/file, app/file)
+        shutil.copyfile(ROOT/'src/faces.json', app/'faces.json')
         shutil.copyfile(editor, app/'index.html')
         shutil.copyfile(ROOT/'packaging/brand.png', app/'icon.png')
         launcher = LAUNCHER

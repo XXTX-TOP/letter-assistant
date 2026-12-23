@@ -64,8 +64,14 @@ const fontRoles=(()=>{
  async function inspect(m){
   const p=plan(m),bound=new Map();
   await document.fonts.ready;
+  let system;
+  if(window.linuxFonts)try{system=await window.linuxFonts.status(['宋体','SimSun','仿宋_GB2312','FangSong_GB2312','FangSong-GB2312','FangSongGB2312'])}catch(_){}
   for(const r of Object.values(p.roles)){
    const {text,families}=visible(r),issues=r.issues=[];
+   if(Array.isArray(system)&&[title,body].includes(r.target)){
+    const aliases=r.target===title?['宋体','SimSun']:['仿宋_GB2312','FangSong_GB2312','FangSong-GB2312','FangSongGB2312'];
+    r.system=system.some(n=>aliases.includes(n))?'已发现同名字体（不代表实际预览或嵌入）':'未发现匹配名称';
+   }
    if(!r.text)issues.push('暂无可核对文字');
    if(text!==r.text)issues.push('预览与当前稿件文字不一致');
    if(r.selected&&!letterSfnt.embedding(officeFaces.get(r.selected)?.bits).editable)issues.push('所选字款不支持可编辑嵌入');
@@ -83,7 +89,7 @@ const fontRoles=(()=>{
    }
    const absent=r.missing=src.meta.missing(r.text);
    const face=src.meta.family.join(' / ')+' · '+src.meta.postscript;
-   const source=src.origin==='open'?'内置备用':src.known?src.origin==='native'?'桌面字库已核验':'已导入':'字库版本未确认';
+   const source=src.origin==='open'?'内置备用':src.known?src.origin==='native'?'桌面字库已核验':'已导入':src.origin==='native'&&window.linuxFonts?'系统文件已载入，版本未确认':'字库版本未确认';
    r.preview=source+' '+face;
    if(absent.count){
     r.preview+=' · '+absent.count+' 个字形未覆盖，替代字体无法确认';

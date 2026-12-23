@@ -37,6 +37,7 @@ const fontSources=(()=>{
   if(name==='仿宋_GB2312')return binding(loaded.get('fang'))?.known?name+' · 已核验':'备用 Letter Fang';
   if(name==='宋体'){
    if(binding(originalFace)?.known)return '宋体 · 已核验';
+   if(window.linuxFonts&&binding(originalFace)?.origin==='native')return '系统宋体 · 已载入，版本待核';
    return originalFace?'宋体字名 · 待核':'备用 Letter Song';
   }
   return '实际字款待核';

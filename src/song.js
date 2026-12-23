@@ -5,11 +5,11 @@ function installSong(face){
  if(originalFace)document.fonts.delete(originalFace);
  document.fonts.add(face);originalFace=face;fontSources.songChanged(face);resetMetrics();
 }
-async function useSong(bytes,automatic=false,row=null,token=automatic?fontSources.token:fontSources.begin()){
+async function useSong(bytes,automatic=false,row=null,token=automatic?fontSources.token:fontSources.begin(),replaceUnbound=false){
  const data=songFace(bytes);
  const face=await new FontFace('OriginalSong',data).load();
- if(automatic&&originalFace)return;
- if(!await fontSources.importedSong(bytes,data,face,row,token,automatic)||automatic&&originalFace)return false;
+ if(automatic&&originalFace&&(!replaceUnbound||fontSources.current))return;
+ if(!await fontSources.importedSong(bytes,data,face,row,token,automatic)||automatic&&originalFace&&(!replaceUnbound||fontSources.current))return false;
  installSong(face);
  // A name match alone can assist preview, never identify an embeddable file.
  nativeSong=fontSources.current?.known?data:null;
@@ -28,6 +28,12 @@ async function loadSong(){
    .then(face=>{document.fonts.add(face);resetMetrics();render()}).catch(()=>{});
   if(originalFace)return;
   try{if(await useSong(await fontBytes('simsun'),true,null,token))return}catch(_){}
+ }
+ if(window.linuxFonts&&!fontSources.current&&fontSources.token===token){
+  try{
+   const bytes=await window.linuxFonts.song();
+   if(bytes&&await useSong(new Uint8Array(bytes),true,null,token,true))return;
+  }catch(_){}
  }
  if(originalFace||fontSources.token!==token)return;
  try{

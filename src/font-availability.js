@@ -28,6 +28,10 @@ const fontAvailability=(()=>{
    const answer=await native.postMessage(probes);
    if(Array.isArray(answer))for(const s of answer)if(probes.includes(s))found.add(s);
   }catch(_){}
+  else if(window.linuxFonts)try{
+   const answer=await window.linuxFonts.status(probes);
+   if(Array.isArray(answer))for(const s of answer)if(probes.includes(s))found.add(s);
+  }catch(_){}
   for(const name of targets){
    const possible=aliases(name);
    const installed=possible.some(n=>found.has(n));let web=false;
