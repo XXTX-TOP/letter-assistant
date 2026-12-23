@@ -55,7 +55,8 @@ jobs:
         shell: pwsh
         env:
           CACHE_HIT: ${{ steps.go-cache.outputs.cache-hit }}
-        run: Write-Host "Go build cache exact hit: $env:CACHE_HIT"
+        run: |
+          Write-Host "Go build cache exact hit: $env:CACHE_HIT"
       - name: Build anonymous draft shapes from the shared template model
         run: node tests/peer-fixtures.cjs
       - uses: ./.github/actions/npm-test-cache
