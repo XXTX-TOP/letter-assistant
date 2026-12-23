@@ -26,21 +26,44 @@ jobs:
           go-version: '1.26.12'
           cache: false
 
-      - uses: ./.github/actions/go-build-cache
+      - id: go-cache
+        uses: ./.github/actions/go-build-cache
         with:
           target: windows-${{ matrix.arch }}
-      - uses: ./.github/actions/windows-native-cache
+      - id: native-cache
+        uses: ./.github/actions/windows-native-cache
         with:
           arch: ${{ matrix.arch }}
       - name: Build native executable and fresh resources
+        env:
+          NATIVE_CACHE_EXACT: ${{ steps.native-cache.outputs.cache-hit }}
+          GO_CACHE_EXACT: ${{ steps.go-cache.outputs.cache-hit }}
         run: |
+          sccache --zero-stats
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot reset compilation cache stats' }
           $timer = [Diagnostics.Stopwatch]::StartNew()
           & .\windows-native\build.cmd ${{ matrix.arch }}
           if ($LASTEXITCODE -ne 0) { throw 'Native build failed' }
           $timer.Stop()
           "LETTER_INITIAL_SECONDS=$($timer.Elapsed.TotalSeconds)" >> $env:GITHUB_ENV
-          sccache --show-stats
+          $stats = sccache --show-stats --stats-format json
           if ($LASTEXITCODE -ne 0) { throw 'Cannot read compilation cache stats' }
+          $parsed = ($stats | Out-String | ConvertFrom-Json)
+          @{
+            arch = '${{ matrix.arch }}'
+            initialSeconds = $timer.Elapsed.TotalSeconds
+            exactNativeCacheRestored = ($env:NATIVE_CACHE_EXACT -eq 'true')
+            exactGoCacheRestored = ($env:GO_CACHE_EXACT -eq 'true')
+            initialNativeCacheHits = [int]$parsed.stats.cache_hits.counts.'C/C++'
+            stats = $parsed.stats
+          } | ConvertTo-Json -Depth 20 | Set-Content initial-native-cache-stats.json
+          Get-Content initial-native-cache-stats.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-cache-stats-${{ matrix.arch }}
+          path: initial-native-cache-stats.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Package a per-user setup with only the compiled app and licenses
         run: |
           $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"

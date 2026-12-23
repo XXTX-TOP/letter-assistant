@@ -2,7 +2,7 @@ name: Desktop collaboration
 on:
   workflow_dispatch:
   push:
-    branches: ['codex/desktop-reconcile-169','codex/letter-peers','codex/letter16-platforms']
+    branches: ['codex/desktop-reconcile-169','codex/letter-peers','codex/letter16-platforms','codex/native-cache-1223']
     paths:
       - 'collab/**'
       - 'tests/peer*'
@@ -21,6 +21,7 @@ on:
       - 'packaging/*Peer*'
       - 'packaging/build_peer.py'
       - '.github/workflows/peer.yml'
+      - '.github/actions/go-build-cache/action.yml'
 permissions:
   contents: read
 concurrency:
@@ -42,6 +43,17 @@ jobs:
         with:
           go-version: '1.26.12'
           cache: false
+      - name: Cache native Go test and compiler objects
+        id: go-cache
+        uses: ./.github/actions/go-build-cache
+        with:
+          target: peer-tests-${{ runner.os }}-${{ runner.arch }}
+      - name: Report Go compiler cache restoration
+        shell: pwsh
+        env:
+          CACHE_HIT: ${{ steps.go-cache.outputs.cache-hit }}
+        run: |
+          Write-Host "Go build cache exact hit: $env:CACHE_HIT"
       - name: Build anonymous draft shapes from the shared template model
         run: node tests/peer-fixtures.cjs
       - name: Offline desktop editor with a slow, synthetic second participant
