@@ -161,6 +161,8 @@ const wordSource=(()=>{
   if(!a||a.length>120||/[。！？；]/.test(a))return m.publicKind||'Word 原稿';
   if(a==='工作联系函'&&(m.label||m.meta))return '工作联系函';
   if(rectification.isTitle(a))return a.includes('整改告知书')?rectification.advisory:rectification.kind;
+  if(dailyReport.handover.group.isTitle(a,top[i+1]))return dailyReport.handover.group.kind;
+  if(dailyReport.handover.isTitle(a))return dailyReport.handover.kind;
   if(dailyReport.isTitle(a)||a.endsWith('户内整改进度汇报'))return dailyReport.kind;
   if(maintenance.isTitle(a))return maintenance.kind;
   if(/(?:会议通知|召开.{1,60}会(?:议)?的通知)$/.test(a))return '会议通知';
@@ -192,7 +194,7 @@ const wordSource=(()=>{
   if(request)model.requestHead=requestHead(model.pkg);
   const dailyTable=tables.length===1&&dailyReport.isTitle(title)&&dailyReport.isWorkGrid(table);
   const publicKind=!recognized&&!meeting&&(!tables.length||dailyTable)&&!model.unsupported&&title.length<96&&
-   (dailyReport.isTitle(title)?dailyReport.kind:request?projectRequest.kind:rectification.isTitle(title)?rectification.kind:maintenance.isTitle(title)?maintenance.kind:
+   (dailyReport.handover.isTitle(title)?dailyReport.handover.kind:dailyReport.isTitle(title)?dailyReport.kind:request?projectRequest.kind:rectification.isTitle(title)?rectification.kind:maintenance.isTitle(title)?maintenance.kind:
      ['温馨提示','公告','通告','公示','通知'].find(k=>title.endsWith(k))||'');
   const header=recognized?table:null;
   const nonempty=body.filter(p=>p.text().trim());

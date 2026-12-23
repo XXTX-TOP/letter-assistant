@@ -110,6 +110,8 @@ class PaperLayout {
     std::array<uint8_t,2048> selected;
     int l=0,t=0,w=0,bottom=0,y=0,art=0;
     int footer=1;
+    bool groupReport=false;
+    Text reportDepartment;
     Page heading;
     Page& current(){return book.pages.back();}
     void newPage(){
@@ -252,6 +254,13 @@ class PaperLayout {
     }
     void header(const Command& a){
         const auto& type=a.at(1);const int top=number(a.at(2)),logo=number(a.at(3));
+        if(type==L"groupReport"){
+            groupReport=true;
+            reportDepartment=a.at(5);
+            fixedText(a.at(4),l,top+180,w,180,2);
+            heading=current();
+            return;
+        }
         if(type==L"assessment"){
             if(logo)current().push_back({Content::Photo,l,top+405,1840,400,{},logo});
             fixedText(L"生效时间："+a.at(8),l+w/3,top+325,w-w/3,210,2,true);
@@ -357,7 +366,7 @@ class PaperLayout {
     }
 public:
     Book build(const Commands& parts){
-        book={};heading.clear();
+        book={};heading.clear();groupReport=false;reportDepartment.clear();
         for(size_t i=0;i<parts.size();i++){
             const auto& a=parts[i];const auto& op=a.at(0);
             if(op==L"page"){
@@ -380,8 +389,11 @@ public:
         if(footer){
             for(size_t i=0;i<book.pages.size();i++){
                 Text label=footer==2?std::to_wstring(i+1):L"第 "+std::to_wstring(i+1)+L" 页 共 "+std::to_wstring(book.pages.size())+L" 页";
+                if(groupReport&&footer==3)label=L"— "+std::to_wstring(i+1)+L" —";
+                if(groupReport&&!reportDepartment.empty())label=reportDepartment+L"  |  "+label;
                 SIZE dim{NominalMetrics::at(1).measure(label,180),180};
-                book.pages[i].push_back({Content::TextLine,integer((book.width-dim.cx)*.5),book.height-520,
+                const int x=groupReport?std::max(l,l+w-int(dim.cx)):integer((book.width-dim.cx)*.5);
+                book.pages[i].push_back({Content::TextLine,x,book.height-(groupReport?340:520),
                     int(dim.cx),180,label,1,false,RGB(75,75,75)});
             }
         }
@@ -446,17 +458,15 @@ struct PaperPainter {
     std::map<int,std::unique_ptr<Illustration>> art;
     std::vector<int> dx;
     Text glyphs;
-    struct GlyphPlan {
-        std::vector<int> dx;
-        Text glyphs;
-        SIZE extent{};
-        bool nominal=false;
-        bool paired=false;
-    };
+    // Only the immutable bundled-face nominal metrics are reusable. GDI
+    // fallback depends on the selected font/device, and is always measured.
+    struct GlyphPlan {std::vector<int> edges;Text glyphs;int extent=0;bool paired=false;};
+    static constexpr size_t maxPlans=512,maxPlanUnits=256;
     std::map<std::pair<int,Text>,GlyphPlan> plans;
+    size_t planHits=0;
+    void clearPlans(){plans.clear();dx.clear();glyphs.clear();planHits=0;}
     void draw(HDC dc,const Page& page,int left,int top,double scale,const std::map<int,Bytes>& images={}){
         if(fonts.handles.size()>80)fonts.clear();
-        if(plans.size()>512)plans.clear();
         RECT clip{};
         const int region=GetClipBox(dc,&clip);
         if(region==NULLREGION)return;
@@ -480,44 +490,41 @@ struct PaperPainter {
             else{
                 SelectObject(dc,fonts.get(h,s.font,s.bold));SetTextColor(dc,s.color);
                 const int n=int(s.text.size());
-                dx.resize(n);SIZE extent{};
-                int fit=0;bool paired=false;
-                const auto& metrics=NominalMetrics::at(s.font);
-                GlyphPlan* plan=nullptr;
-                if(n){
-                    const auto key=std::make_pair(s.font,s.text);
-                    auto found=plans.find(key);
-                    if(found==plans.end()){
-                        GlyphPlan next;
-                        next.dx.resize(n);
-                        if(metrics.line(s.text.c_str(),n,1000,INT_MAX,next.dx.data(),fit,nullptr,&next.paired)){
-                            next.nominal=true;next.extent.cx=next.dx.back();
-                            if(next.paired){
-                                next.glyphs.clear();
-                                std::vector<int> glyphEdges;
-                                glyphEdges.reserve(n);
-                                for(int i=0;i<n;){
-                                    const auto code=paperScalar(s.text.data()+i,n-i);
-                                    i+=code>65535?2:1;
-                                    glyphEdges.push_back(next.dx[i-1]);
-                                    next.glyphs+=wchar_t(metrics.read(code).glyph);
-                                }
-                                next.dx=std::move(glyphEdges);
+                SIZE extent{};
+                bool paired=false;
+                const bool cacheable=n>0&&size_t(n)<=maxPlanUnits;
+                const auto key=cacheable?std::make_pair(s.font,s.text):std::pair<int,Text>{};
+                const auto found=cacheable?plans.find(key):plans.end();
+                if(found!=plans.end()){
+                    // Copy unscaled edges: dx is converted to pixel advances
+                    // below and must never mutate the cached nominal plan.
+                    const auto& plan=found->second;
+                    dx=plan.edges;extent.cx=plan.extent;paired=plan.paired;
+                    if(paired)glyphs=plan.glyphs;
+                    ++planHits;
+                }else{
+                    dx.resize(n);
+                    int fit=0;
+                    const auto& metrics=NominalMetrics::at(s.font);
+                    if(n&&metrics.line(s.text.c_str(),n,1000,INT_MAX,dx.data(),fit,nullptr,&paired)){
+                        extent.cx=dx.back();
+                        if(paired){
+                            // GDI expects one dx per glyph with ETO_GLYPH_INDEX.
+                            glyphs.clear();
+                            for(int i=0;i<n;){
+                                const auto code=paperScalar(s.text.data()+i,n-i);
+                                i+=code>65535?2:1;
+                                dx[glyphs.size()]=dx[i-1];
+                                glyphs+=wchar_t(metrics.read(code).glyph);
                             }
+                            dx.resize(glyphs.size());
                         }
-                        if(next.nominal||plans.size()<512)found=plans.emplace(key,std::move(next)).first;
+                        if(cacheable&&plans.size()<maxPlans)
+                            plans.emplace(key,GlyphPlan{dx,paired?glyphs:Text{},extent.cx,paired});
+                    }else{
+                        paired=false;
+                        GetTextExtentExPointW(dc,s.text.c_str(),n,INT_MAX,nullptr,dx.data(),&extent);
                     }
-                    if(found!=plans.end()){
-                        plan=&found->second;
-                        if(plan->nominal){
-                            extent=plan->extent;paired=plan->paired;dx=plan->dx;
-                            if(paired)glyphs=plan->glyphs;
-                        }
-                    }
-                }
-                if(!plan||!plan->nominal){
-                    paired=false;
-                    GetTextExtentExPointW(dc,s.text.c_str(),n,INT_MAX,nullptr,dx.data(),&extent);
                 }
                 if(extent.cx){
                     int start=0;

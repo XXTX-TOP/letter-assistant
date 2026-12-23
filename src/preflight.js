@@ -85,6 +85,20 @@ const documentCheck=(()=>{
    if(q.issued&&q.issued!==letterTools.today())add('发布日期不是今天，请核对是否沿用了旧稿。','[data-sheet=issued]');
    const day=q.workDate||q.firstDay;
    if(day&&q.issued&&day<q.issued&&q.phase!=='done')add('通知日期晚于计划开始日，可能沿用了旧安排。',q.workDate?'[data-sheet=workDate]':'[data-sheet=firstDay]');
+  }else if(d.handover){
+   const h=d.handover,api=dailyReport.handover;
+   const field=k=>'[data-handover="'+k+'"]';
+   if(!h.project.trim())add('汇报项目未填写。',field('project'));
+   if(!h.year||!h.month||!h.day)add('请核对统计年月日。未注明年份时，归档日期留空。',field(!h.year?'year':!h.month?'month':'day'));
+   const grouped=api.group.is(h);
+   const missing=(grouped?api.group.numbers:api.numeric).find(k=>!h[k]);
+   if(missing)add('汇报中有未填写的数字，导出将保留空白线。',field(missing));
+   for(const note of api.calculate(h).notes)add(note,field(note.includes('日期')?'year':note.includes('公区')?'detail':note.includes('加急')?'urgentTotal':note.includes('五方通话')?'location':note.includes('复查')?grouped?'passed':'checked':'total'));
+   if(!h.systems.some(grouped?api.group.populated:api.active))add('公区专业尚未填写，请核对本次跟进范围。',h.systems.length?field('detail'):field('intro'));
+   if(grouped){
+    if(!h.systems[12].detail.trim())add('请补充资料移交情况，或注明仍待核实。','[data-rich-path="handover.systems.12.detail"]');
+    if(h.systems.some((r,i)=>i!==3&&!r.detail.trim()||!r.next.trim()))add('请核对专项的问题和整改要求，未填项将保留空白线。',field('detail'));
+   }else if(!h.transfer.trim())add('请补充资料移交情况，或注明仍待核实。',field('transfer'));
   }else if(d.daily){
    const {notes,reminder}=dailyReport.reconcile(d.daily);
    if(reminder){

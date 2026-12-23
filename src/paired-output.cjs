@@ -114,7 +114,7 @@ function inspect(entries,m,draft){
   const files=new Map(entries),xml=files.get('word/document.xml');
   requireValue(files.size===entries.length&&xml&&xml.endsWith('</w:document>')&&files.has('_rels/.rels'),'Word 部件');
   if(m.project&&!m.record&&require('./project.js').noticeBrand(m.kind))inspectNotice(files,m,draft);
-  if(m.project&&!m.assessment&&m.kind!=='户内整改日报')return;
+  if(m.project&&!m.assessment&&m.kind!=='户内整改日报'&&!require('./daily.js').handover.matches(m.kind))return;
   const paragraphs=xml.matchAll(/<w:p>([\s\S]*?)<\/w:p>/g);
   function expect(value,field,pictures=0){
     const next=paragraphs.next();
@@ -137,11 +137,19 @@ function inspect(entries,m,draft){
     return;
   }
   if(m.project){
+    if(m.groupReport){
+      requireValue(files.get('word/header1.xml')?.includes(esc(m.header.code)),'集团版页眉');
+      if(m.pageStyle!=='none'){
+        const footer=files.get('word/footer1.xml')||'';
+        requireValue(footer.includes(esc(m.groupReport.department))&&/\bPAGE\b/.test(footer),'集团版页脚部门和页码');
+      }
+      requireValue((xml.match(/<w:tbl>/g)||[]).length===2&&(xml.match(/<w:pageBreakBefore\/>/g)||[]).length===5,'集团版分组和表格');
+    }
     for(const block of m.items){
       if(block.type==='p')expect(block.text,'日报正文与统计');
       else{
-        requireValue(block.rateGrid&&block.type==='grid','单位工种表');
-        for(const row of block.rows)for(const cell of row)expect(cell,'单位工种表格和小计');
+        requireValue((block.rateGrid||block.groupGrid)&&block.type==='grid','汇报统计表');
+        for(const row of block.rows)for(const cell of row)expect(cell,block.groupGrid?'集团版统计或点位':'单位工种表格和小计');
         expect('','表格间距');
       }
     }

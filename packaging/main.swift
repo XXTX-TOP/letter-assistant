@@ -141,6 +141,14 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         let editItem = NSMenuItem();menu.addItem(editItem);editItem.submenu=edit
         NSApp.mainMenu = menu
         let config = WKWebViewConfiguration()
+#if arch(arm64)
+        let diagnosticArch = "arm64"
+#elseif arch(x86_64)
+        let diagnosticArch = "x86_64"
+#else
+        let diagnosticArch = "unknown"
+#endif
+        config.userContentController.addUserScript(WKUserScript(source:"window.letterCPU='\(diagnosticArch)'",injectionTime:.atDocumentStart,forMainFrameOnly:true))
         let media=NativeMedia(page)
         config.setURLSchemeHandler(media,forURLScheme:"letterfont")
         config.userContentController.addScriptMessageHandler(media,contentWorld:.page,name:"photoThumbnail")
@@ -189,7 +197,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         manual.keyEquivalentModifierMask=[.command,.shift]
         manual.target=self
         help.addItem(.separator())
-        for (title,key) in [("更新日志","updates"),("版权声明","copyright")] {
+        for (title,key) in [("诊断日志…","logs"),("更新日志","updates"),("版权声明","copyright")] {
             let entry=help.addItem(withTitle:title,action:#selector(showGuide(_:)),keyEquivalent:"")
             entry.identifier = .init(key)
             entry.target=self
@@ -234,13 +242,18 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     @objc private func showGuide(_ sender: Any?) {
         let id=(sender as? NSMenuItem)?.identifier?.rawValue
+        if id=="logs" {
+            window.makeFirstResponder(web)
+            web.evaluateJavaScript("window.showLetterLog?.()",completionHandler:nil)
+            return
+        }
         openTopic(id=="updates" ? "updates" : id=="copyright" ? "copyright" : "home")
     }
     private func openTopic(_ anchor:String) {
         if helpBook?.open(anchor)==true {return}
         if anchor=="copyright" {
             NSApp.orderFrontStandardAboutPanel(options:[.applicationName:"工作联系函助手",
-                NSApplication.AboutPanelOptionKey(rawValue:"Copyright"):"© 熊世洁   xxtxtop@gmail.com"])
+                NSApplication.AboutPanelOptionKey(rawValue:"Copyright"):"© 熊世洁   产品反馈：xiongshijie@dotmail.com"])
             return
         }
         window.makeFirstResponder(web)
@@ -340,6 +353,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.stopWatching();updates.applyOnExit()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        os_log("Letter WebContent process terminated",type:.error)
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.suspendTransfer()
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }

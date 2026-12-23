@@ -136,6 +136,13 @@ const textMarks=(()=>{
   if(old===next||!list?.length&&!typing)return list||[];
   let at=0,tail=0;
   const limit=Math.min(old.length,next.length);
+  // Without an exact selection the diff uses the longest common prefix.
+  // A match two UTF-16 units beyond the last range proves that even
+  // backing up one unit for a split surrogate leaves every mark untouched.
+  if(!typing&&!selection){
+   const bound=list[list.length-1][1]+2;
+   if(limit>=bound&&next.startsWith(old.slice(0,bound)))return list;
+  }
   if(selection&&next.startsWith(old.slice(0,selection[0]))&&next.endsWith(old.slice(selection[1]))&&
      next.length>=old.length-(selection[1]-selection[0])){at=selection[0];tail=old.length-selection[1]}
   else{
@@ -310,6 +317,7 @@ const textMarks=(()=>{
      if(refs)refs.push([source,0,b.text.length,b.offset]);
      b.marks=clip(doc.marks[source],b.offset,b.offset+b.text.length);
     }
+    else if(doc.handover&&b.paths)b.marks=link(b.paths,cursor,b.fieldStart||0);
     else if(b.paths)b.marks=link(b.paths,{},b.text.indexOf('：')<0||b.field==='wfarea'?0:b.text.indexOf('：')+1);
     else if(doc.contract){
      const k=key.slice(2),party=/^([ab])(name|code|address|rep|phone|contact|bank|account)$/.exec(k);
@@ -359,7 +367,7 @@ const textMarks=(()=>{
     if(doc.generated?.[id]===b.text&&doc.marks['generated.'+id])b.marks=overlay(b.marks,doc.marks['generated.'+id]);
    }else if(b.type==='grid'||b.type==='form'){
     b.marks=b.rows.map((row,i)=>row.map((s,j)=>{
-     if(b.rateGrid)return b.origins[i]?.[j]?bind(doc,s,[b.origins[i][j]]):[];
+     if(b.rateGrid||b.groupGrid)return b.origins[i]?.[j]?bind(doc,s,[b.origins[i][j]]):[];
      if(b.type==='form')return bind(doc,s,[['','title','','venue'],['','clock'],['','host','','recorder']][i].slice(j,j+1));
      if(doc.contract){
       if(!i)return [];

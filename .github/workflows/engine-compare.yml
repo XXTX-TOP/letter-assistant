@@ -3,22 +3,29 @@ on:
   push:
     branches: ['codex/desktop-reconcile-169',codex/letter-zip-bench]
   workflow_dispatch:
+    inputs:
+      preview:
+        description: '对照对象。默认保留离线打包内核测试。'
+        type: choice
+        default: engine
+        options: [engine, profile, compare, compare15, appkit, isolate, startup, startup15, queue]
 permissions:
   contents: read
 jobs:
   paired:
+    if: github.event_name != 'workflow_dispatch' || inputs.preview == 'engine'
     timeout-minutes: 14
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: ./.github/actions/npm-test-cache
       - name: Compile the isolated Rust candidate and build the offline editor
         run: |
           rustup target add wasm32-unknown-unknown
           rustc --version
           rustc --edition 2021 --crate-type cdylib --target wasm32-unknown-unknown -C opt-level=3 -C panic=abort -C strip=symbols -C link-arg=-zstack-size=65536 tests/engine/crc.rs -o "$RUNNER_TEMP/crc.wasm"
-          npm install --ignore-scripts --no-save playwright-core@1.55.0
           python3 build.py
       - name: Alternate four engines for the same 10-page letter and synthetic photos
         run: |
@@ -41,3 +48,73 @@ jobs:
           name: document-engine-timings
           path: ${{ runner.temp }}/metrics.json
           retention-days: 14
+
+  preview:
+    if: github.event_name == 'workflow_dispatch' && inputs.preview != 'engine'
+    runs-on: macos-26
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: inputs.preview == 'compare' || inputs.preview == 'compare15' || inputs.preview == 'appkit' || inputs.preview == 'startup' || inputs.preview == 'startup15'
+        with:
+          ref: ${{ (inputs.preview == 'compare15' || inputs.preview == 'startup15') && '432b7d08d41613c1581234a7003ffc9598dea0a5' || '18f90db3e30306ce063c87ff4f42ce20dd692e13' }}
+          persist-credentials: false
+          path: mac-reference
+      - name: Build an isolated hosted WebKit probe
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          python3 build.py --macos
+          cp fonts/{LetterFang,Song}.ttf dist/macos/
+          swiftc -parse-as-library -O -D LETTER_TEST_FIXTURES -framework Cocoa -framework WebKit \
+            packaging/Updates.swift packaging/NativeMedia.swift tests/mac-perf/PreviewProbe.swift -o "$RUNNER_TEMP/probe"
+          mkdir -p "$RUNNER_TEMP/preview"
+          sysctl -n machdep.cpu.brand_string | tee "$RUNNER_TEMP/preview/processor.txt"
+          sw_vers -productVersion | tee "$RUNNER_TEMP/preview/system.txt"
+      - name: Attribute editor startup stages in disposable copies
+        if: inputs.preview == 'startup' || inputs.preview == 'startup15'
+        env:
+          PREVIEW_COMPARISON: ${{ inputs.preview }}
+        run: python3 tests/mac-perf/startup.py mac-reference
+      - name: Isolate pending text field layout from paper updates
+        if: inputs.preview == 'profile' || inputs.preview == 'compare' || inputs.preview == 'compare15'
+        run: |
+          "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$PWD/tests/mac-perf/profile.js" "$RUNNER_TEMP/preview/profile.json"
+          cat "$RUNNER_TEMP/preview/profile.json"
+      - name: Split replacement latency into queuing, geometry and two frames
+        if: inputs.preview == 'profile' || inputs.preview == 'queue'
+        run: |
+          "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$PWD/tests/mac-perf/field-timing.js" "$RUNNER_TEMP/preview/field-timing.json"
+      - name: Compare next-turn policies with the same AppKit edit and follow-up frame
+        if: inputs.preview == 'queue'
+        run: |
+          set -euo pipefail
+          cat tests/mac-perf/queue.js tests/mac-perf/appkit.js > "$RUNNER_TEMP/appkit.js"
+          "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$RUNNER_TEMP/appkit.js" "$RUNNER_TEMP/preview/queue.json"
+      - name: Attribute synthetic AppKit input stalls on one long field
+        if: inputs.preview == 'isolate'
+        run: |
+          "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$PWD/tests/mac-perf/isolate.js" "$RUNNER_TEMP/preview/isolate.json"
+      - name: Measure AppKit editing separately from JavaScript text replacement
+        if: inputs.preview == 'appkit'
+        run: |
+          set -euo pipefail
+          (cd mac-reference && python3 build.py --macos)
+          cp fonts/{LetterFang,Song}.ttf mac-reference/dist/macos/
+          "$RUNNER_TEMP/probe" "$PWD/mac-reference/dist/macos/LetterAssistant.html" "$PWD/tests/mac-perf/appkit.js" "$RUNNER_TEMP/preview/base-appkit.json"
+          "$RUNNER_TEMP/probe" "$PWD/dist/macos/LetterAssistant.html" "$PWD/tests/mac-perf/appkit.js" "$RUNNER_TEMP/preview/new-appkit.json"
+      - name: Compare editing and full pagination with the pinned reference
+        if: inputs.preview == 'compare' || inputs.preview == 'compare15'
+        env:
+          PREVIEW_COMPARISON: ${{ inputs.preview }}
+        run: bash tests/mac-perf/compare.sh mac-reference
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preview-profile
+          path: ${{ runner.temp }}/preview/
+          retention-days: 7
+          if-no-files-found: error

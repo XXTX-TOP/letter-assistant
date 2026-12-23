@@ -36,6 +36,22 @@ assert.deepEqual(marks.edit(color,txt,'重复行。',null,[0,4]),[[0,3,0,'FF0000
 assert.deepEqual(marks.edit(color,txt,'重复行。',null,[4,8]),[]);
 assert.throws(()=>marks.validate({body:'💬消息',marks:{body:[[1,2,1,'']]}}));
 assert.throws(()=>marks.validate({body:'文字',marks:{body:[[0,2,1,'','unknown']]}}));
+// Without an explicit selection a change past the last formatted scalar
+// cannot affect earlier ranges. Verify the guarded shortcut against explicit
+// edits and keep ambiguous repeated text at the boundary selection-sensitive.
+{
+ const start=Object.freeze([Object.freeze([0,2,3,'FF0000'])]);
+ const text='甲甲甲甲𠮷丙丁戊';
+ for(const [a,b,s] of [[4,4,'🌿'],[4,6,'𠮸'],[6,8,'甲'],[7,9,''],[9,9,'甲']]){
+  const next=text.slice(0,a)+s+text.slice(b);
+  assert.equal(marks.edit(start,text,next),start);
+  assert.deepEqual(marks.edit(start,text,next),marks.edit(start,text,next,null,[a,b]));
+ }
+ assert.deepEqual(marks.edit(start,text,'甲'+text,null,[2,2]),[[0,3,3,'FF0000']]);
+ assert.deepEqual(marks.edit(start,text,'甲'+text,null,[0,0]),[[1,3,3,'FF0000']]);
+ assert.deepEqual(marks.edit(start,text,'乙'+text),[[1,3,3,'FF0000']]);
+ assert.deepEqual(marks.edit(start,text,text+'甲',[0,1,2,''],[9,9]),[[0,2,3,'FF0000'],[9,10,2,'']]);
+}
 // Edits can share untouched ranges, but must not mutate an undo snapshot.
 {
  const old='甲乙丙丁戊己庚辛壬癸';

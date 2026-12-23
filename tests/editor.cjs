@@ -45,6 +45,41 @@ const {execFileSync}=require('node:child_process');
      }
     }
    }
+   // Cursor shifts may change their decimal width. Text resembling an
+   // offset, headings, rich runs, footer markup and attachments stay opaque.
+   {
+    const suffix='" class="para head"><span>第 99 条 &lt;div data-offset="999"&gt;</span></div>';
+    const header='<div data-offset="',list=[header+'99'+suffix,header+'9999'+suffix,'<div class="sign">99</div>'];
+    const positions=[];
+    const partial=shiftedParts(list,1,99,positions);
+    check(partial[0]===list[0]&&partial[1]===header+'10000'+suffix&&partial[2]===list[2]&&
+     JSON.stringify(positions)==='[null,"10000"]','rebased positions disagree with markup');
+    const next=shiftedParts(list,1);
+    check(next[0]===header+'100'+suffix&&next[1]===header+'10000'+suffix&&next[2]===list[2],'offset digit transition');
+    check(shiftedParts(next,-1).every((s,i)=>s===list[i])&&shiftedParts(list,0)===list,'offset move back');
+   }
+   // The startup batch must match independent measurement of every block,
+   // not just another call through the same batch. Exercise both sides
+   // of the previous 24-paragraph threshold and a multi-line signature.
+   {
+    const batched=measureParagraphs,measure=$('measure');
+    for(const size of [0,1,8,23,24]){
+     const draft={subject:'关于本次合成现场复核记录的补充说明'.repeat(3),to:'示例收文单位',
+      body:Array.from({length:size},(_,i)=>i===1?'一、核对情况':'第'+i+'项。现场复查记录。'.repeat(3)).join('\n'),
+      closing:'请予复核。',attachment:'记录一\n记录二',org:'合成发文单位'.repeat(4)};
+     const changes=new MutationObserver(()=>{});
+     changes.observe(measure,{childList:true});
+     restore(draft);
+     const written=changes.takeRecords().filter(r=>r.addedNodes.length).length;
+     changes.disconnect();
+     const markup=$('sheets').innerHTML,sizes=new Map(heights);
+     check(!measure.firstChild,'retained cold measurements');
+     if(size<24)check(written===1,'sequential cold writes '+size+' '+written);
+     try{measureParagraphs=()=>{};restore(draft)}finally{measureParagraphs=batched}
+     check(markup===$('sheets').innerHTML&&sizes.size===heights.size&&
+      [...sizes].every(([key,h])=>h>0&&h===heights.get(key)),'independent cold geometry '+size);
+    }
+   }
    // A suffix update must produce exactly the same pages as a fresh, uncached layout.
    const long=Array.from({length:960},(_,i)=>i%97===0?'一、检查内容':i%51===0?'现场复核及跟进。'.repeat(55):
      i%5===0?'  相同段落🌿  \n':'第'+i+'项并请核实。').join('\n');
@@ -61,6 +96,111 @@ const {execFileSync}=require('node:child_process');
     check(snapshot()===partial,label+' changed pages, offsets or footers');
     check(reviewLayout(model()).length===0,label+' review');
    }
+   // Selection controls and native status are live, but repeating their
+   // existing values should not wake the observer for every key.
+   restore({subject:'状态回归',body:'合成输入。'});
+   input.focus();
+   const type=c=>{
+    input.setRangeText(c,2,3,'end');
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+    previewSync.flush();
+   };
+   // A text-only edit has no formatting history to shift. Measure actual
+   // reads separately from the following input event and cursor repaint.
+   const getters={value:0,selectionStart:0,selectionEnd:0};
+   try{
+    for(const key of Object.keys(getters)){
+     const descriptor=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,key);
+     Object.defineProperty(input,key,{...descriptor,get(){getters[key]++;return descriptor.get.call(this)}});
+    }
+    input.dispatchEvent(new InputEvent('beforeinput',{bubbles:true,inputType:'insertText',data:'甲'}));
+    check(Object.values(getters).every(n=>n===0),'read old plain-text state for an unused formatting delta');
+   }finally{for(const key of Object.keys(getters))delete input[key]}
+   type('甲');
+   const watch=new MutationObserver(()=>{});
+   watch.observe($('formatBar'),{subtree:true,attributes:true,attributeFilter:['aria-pressed']});
+   watch.observe($('state'),{childList:true});
+   watch.observe($('flash'),{attributes:true,attributeFilter:['hidden']});
+   watch.observe($('report'),{attributes:true,attributeFilter:['hidden']});
+   type('乙');type('丙');
+   check(watch.takeRecords().length===0,'redundant status or formatting changes');
+   watch.disconnect();
+   check($('state').textContent==='正在暂存…'&&sheets.textContent.includes('合成丙入。'),'stale text/status');
+   clearTimeout(storeTimer);
+   input.blur();
+   // Preserve the precise selection at a mark boundary, even across a
+   // repeated character. Farther on, do not ask WebKit to walk the long
+   // textarea twice. A replacement can differ from the announced range.
+   {
+    const repeated='甲甲甲甲甲甲𠮷甲甲';
+    const runs=[[0,2,1,'FF0000']];
+    const verifyRange=(start,end,value,reads,from=start,to=end)=>{
+     restore({subject:'合成选区',body:repeated,marks:{body:runs}});
+     input.focus();input.setSelectionRange(start,end);
+     let actual=0;
+     const descriptor=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'selectionEnd');
+     try{
+      Object.defineProperty(input,'selectionEnd',{...descriptor,get(){actual++;return descriptor.get.call(this)}});
+      input.dispatchEvent(new InputEvent('beforeinput',{bubbles:true,inputType:'insertText',data:value}));
+     }finally{delete input.selectionEnd}
+     check(actual===reads,'unneeded or missing selection end at '+start);
+     input.setRangeText(value,from,to,'end');
+     input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:value}));
+     previewSync.flush();
+     const text=repeated.slice(0,from)+value+repeated.slice(to);
+     const expected=textMarks.edit(runs,repeated,text,null,[start,end]);
+     const draft=getDraft();
+     check(draft.body===text&&JSON.stringify(draft.marks?.body||[])===JSON.stringify(expected),
+      'mark drift at '+start+'..'+end);
+     check(input.selectionEnd===from+value.length,'caret moved after edit at '+start);
+     input.blur();clearTimeout(storeTimer);
+    };
+    verifyRange(0,0,'甲',1);
+    verifyRange(2,2,'甲',1);
+    verifyRange(3,4,'乙',1);
+    verifyRange(4,5,'甲甲',0);
+    verifyRange(6,8,'🌿',0);
+    verifyRange(8,10,'',0);
+    verifyRange(10,10,'乙',0,0,1);
+   }
+   // The host optimization may operate only when loading an inactive
+   // multiline body. Retain native listeners, field association and focus.
+   {
+    const savedHost=window.webkit,holder=input.parentNode,next=input.nextSibling;
+    const text='合成草稿含𠮷和 ABC。\n'.repeat(350)+'最后一段。';
+    const monitor=new MutationObserver(()=>{});
+    const watch=el=>monitor.observe(el.parentNode,{childList:true});
+    const moved=el=>monitor.takeRecords().some(m=>[...m.removedNodes].includes(el));
+    let seen=0;
+    const listened=()=>seen++;
+    input.addEventListener('input',listened);
+    try{
+     window.webkit={messageHandlers:{letterDesktop:{}}};
+     $('subject').focus();
+     watch(input);
+     restore({subject:'合成长文',body:text});
+     check(moved(input)&&input===$('body')&&holder===input.parentNode&&next===input.nextSibling,'restore replaced or misplaced the control');
+     check(input.form===$('entry')&&document.activeElement===$('subject')&&getDraft().body===text&&!seen,'restore focus, form, or content');
+     input.focus();input.setSelectionRange(2,4);
+     restoreBodyValue(input,text);
+     check(!moved(input)&&input.selectionStart===2&&input.selectionEnd===4,'active field detached');
+     type('后');
+     check(seen===1&&!moved(input)&&sheets.textContent.includes('合成后稿'),'existing listeners after restore');
+     clearTimeout(storeTimer);input.blur();
+     restoreBodyValue(input,'短文。');
+     check(!moved(input),'short field detached');
+     const doc=$('docBody'),parent=doc.parentNode;
+     watch(doc);restoreBodyValue(doc,text);
+     check(moved(doc)&&doc===$('docBody')&&doc.parentNode===parent&&doc.value===text,'document control lost');
+     restoreBodyValue(doc,'');
+     window.webkit=undefined;
+     restoreBodyValue(input,text);
+     check(!moved(input),'non-Mac field detached');
+    }finally{
+     monitor.disconnect();input.removeEventListener('input',listened);
+     if(savedHost)window.webkit=savedHost;else delete window.webkit;
+    }
+   }
    // A short, unmarked line can be updated in isolation only after measuring
    // it. Cache hits must refresh the recency of the exact formatted line.
    const plain=Array.from({length:156},(_,i)=>i===96?'i'.repeat(70):'第'+i+'项现场复核。').join('\n');
@@ -74,6 +214,22 @@ const {execFileSync}=require('node:child_process');
     edit(at,at+1,'甲');
    }finally{textMarks.html=originalHTML}
    check(calls===1&&oldNode.isConnected&&oldNode.data[4]==='甲','one isolated paragraph expected');
+   // A second edit to the same fully visible block needs no post-write
+   // caret range. Scrolling it off screen must bring back exact tracking.
+   const deskView=$('desk'),visible=oldNode.parentElement;
+   deskView.scrollTop+=visible.getBoundingClientRect().top-deskView.getBoundingClientRect().top-90;
+   check(!needsCaretFollow(visible),'expected the whole paragraph inside the viewport');
+   let caretReads=0;
+   const rect=Range.prototype.getBoundingClientRect;
+   try{
+    Range.prototype.getBoundingClientRect=function(){caretReads++;return rect.call(this)};
+    edit(at,at+1,'现');
+    check(!caretReads,'forced caret layout for visible line');
+    deskView.scrollTop=0;
+    check(needsCaretFollow(visible),'offscreen line needs scrolling');
+    edit(at,at+1,'甲');
+    check(caretReads===1&&deskView.scrollTop>0,'failed to restore caret tracking');
+   }finally{Range.prototype.getBoundingClientRect=rect}
    for(let i=0;i<15;i++)edit(at,at+1,String.fromCharCode(0x5400+i));
    const [hot,cold]=bodyPlan.recent.keys();
    edit(at,at+1,'甲');
@@ -81,6 +237,57 @@ const {execFileSync}=require('node:child_process');
    edit(at,at+1,'乙');
    check(bodyPlan.recent.size===16&&bodyPlan.recent.has(hot)&&!bodyPlan.recent.has(cold),'evicted a recently reused line');
    compare('plain correction and cache reuse');
+   // Unequal-length edits can reuse a short line only if the entire raw
+   // suffix matches. Every later paragraph and checkpoint must still use
+   // the current absolute UTF-16 offsets, including rows on the same page.
+   {
+    const draft={subject:'正文前部改字',body:plain};
+    restore(draft);
+    const original=bodyPlan,points=JSON.stringify(original.points),markup=snapshot();
+    const before=Array.from(sheets.querySelectorAll('[data-offset]'));
+    const offsets=before.map(n=>+n.dataset.offset);
+    for(const row of [0,31,32,33,82,154]){
+     const pos=offsets[row]+3,old=before[row].firstChild;
+     const previous=Element.prototype.getAttribute;
+     let offsetReads=0;
+     try{
+      Element.prototype.getAttribute=function(name){
+       if(name==='data-offset')offsetReads++;
+       return previous.call(this,name);
+      };
+      edit(pos,pos,'甲乙');
+     }finally{Element.prototype.getAttribute=previous}
+     check(offsetReads===0,'read back all following offsets '+row);
+     check(bodyPlan===original&&old.isConnected&&old.data.includes('甲乙'),'rebuilt interior line '+row);
+     check(before.every((el,i)=>el.isConnected&&+el.dataset.offset===offsets[i]+(i>row?2:0)&&
+      input.value.startsWith(el.textContent,+el.dataset.offset)),'shifted cursor '+row);
+     check(original.points.every(p=>input.value.startsWith(original.lines[p.index],p.offset)&&
+      input.value.indexOf(original.lines[p.index],p.searchAt)===p.offset),'shifted checkpoint '+row);
+     edit(pos,pos+2,'');
+     check(bodyPlan===original&&input.value===plain&&markup===snapshot()&&
+      JSON.stringify(original.points)===points,'failed to undo interior edit '+row);
+    }
+    const near=offsets[31]+3;
+    edit(near,near,'加');
+    edit(offsets[32]+4,offsets[32]+4,'急');
+    edit(input.value.length,input.value.length,'末');
+    compare('successive shifts across an existing checkpoint');
+    restore(draft);
+    const old=bodyPlan;
+    input.setRangeText('改',offsets[110]+1,offsets[110]+2,'end');
+    edit(near,near,'加');
+    check(bodyPlan!==old,'accepted an unrelated later edit');
+    compare('single caret with two separate edits');
+    restore(draft);
+    edit(near,near,'\n');
+    compare('interior newline changes the paragraph count');
+    restore(draft);
+    edit(near,near,'字'.repeat(130));
+    compare('interior line changes height');
+    restore(draft);
+    edit(near,near,'𠮷');
+    compare('UTF-16 offsets and character count after a supplementary character');
+   }
    // A short final line has a checkpoint but no following checkpoint.
    // Its signature may stay in place only while its measured height agrees.
    restore({subject:'合成文稿',body:plain});
@@ -107,12 +314,85 @@ const {execFileSync}=require('node:child_process');
    edit(at,at+1,'甲');
    check(sheets.querySelector('.para .markedBold')?.textContent==='甲','new style was ignored');
    compare('marked correction');
+   // A distant highlight must not require a full array of paragraph marks
+   // on every repaint. Export still consumes this array with the original
+   // UTF-16 offsets, even when preview rejoined a shifted suffix.
+   {
+    const first=[0,3,1,'FF0000'],marks={body:[first],subject:[[0,2,1,'']]};
+    const original=textMarks.letter;
+    let projected=0;
+    try{
+     textMarks.letter=(...args)=>{
+      const mapped=original(...args);projected+=mapped.body.length;return mapped;
+     };
+     restore({subject:'合成文稿',body:plain,marks});
+     const plan=bodyPlan,tail=sheets.querySelectorAll('[data-offset]');
+     edit(plain.length,plain.length,'甲');
+     check(bodyPlan===plan&&tail[tail.length-1].textContent.endsWith('甲'),'plain tail after earlier highlight rebuilt');
+     const index=plain.indexOf('第9项')+3;
+     edit(index,index,'乙');
+     check(bodyPlan.reusedFrom>0&&projected===0,'unnecessary full style projection or no convergence');
+     check(sheets.querySelector('.para .markedBold')?.textContent===plain.slice(0,3),'preceding mark changed');
+     const full=model();
+     check(projected===full.body.length&&JSON.stringify(full.rich.body[0])===JSON.stringify([first])&&
+      full.rich.body.slice(1).every(row=>!row.length),'Word mark projection lost');
+    }finally{textMarks.letter=original}
+    compare('insert after body mark and before terminal paragraph');
+    // A second field may keep the same absolute ranges across a replacement.
+    // The text under the later range has moved. Do not just move the old DOM.
+    const fixed={body:[[at,at+1,1,'FF0000']]};
+    restore({subject:'合成文稿',body:plain,marks:fixed});
+    input.setRangeText('乙',2,2,'end');
+    formatUI.load({...getDraft(),marks:fixed},false);
+    render('body');
+    check(sheets.querySelector('.para .markedBold')?.textContent===input.value[at],'reused a shifted highlight');
+    compare('reflow across an unchanged absolute mark');
+    edit(1,1,'丙');
+    check(getDraft().marks.body[0][0]===at+1,'mark lost before edited paragraph');
+    compare('reflow when a later mark actually moves');
+   }
    restore({subject:'合成文稿',body:plain});
    $('closing').value='特此函告。';$('attachment').value='复核清单';
    edit(at,at+1,'乙');compare('changed closing and attachments');
    restore({subject:'合成文稿',body:plain,blocks:[{kind:'point',trade:'示例',drawing:'',place:'',problem:'问题',advice:'请复核',pics:[]}]});
    blocks[0].problem='更新后的问题';
    edit(at,at+1,'丙');compare('changed issue table');
+   // Changes to the closing, a photograph, caption or issue can land in the
+   // same frame as body typing. The incremental path must see all of them.
+   const pictures=Array.from({length:4},(_,i)=>({kind:'photo',caption:'合成图'+i,
+    pics:[{url:logo,w:247,h:71}]}));
+   for(const n of [1,6,30,128,156]){
+    const body=plain.split('\n').slice(0,n).join('\n');
+    restore({subject:'图文回归',body,blocks:pictures,closing:'特此函告。',attachment:'核对附件'});
+    const initial=bodyPlan,photo=sheets.querySelector('.picblock img');
+    const start=body.indexOf('现场');
+    const first=sheets.querySelector('[data-offset]').firstChild;
+    edit(start,start+1,'甲');
+    check(bodyPlan===initial&&first.isConnected&&first.data.includes('甲场')&&photo.isConnected,'first edit '+n);
+    edit(body.length,body.length,'乙');
+    check(bodyPlan===initial&&photo.isConnected,'terminal edit '+n);
+    compare('short or photo fast path '+n);
+    pictures[0].caption+='新';
+    edit(start,start+1,'丙');
+    check(sheets.querySelector('.caption').textContent===pictures[0].caption,'changed caption');
+    compare('caption in same frame '+n);
+    pictures[0].pics[0].w+=2;
+    edit(start,start+1,'丁');compare('resized picture '+n);
+   }
+   const beforeURL=pictures[0].pics[0].url;
+   pictures[0].pics[0].url=beforeURL.slice(0,beforeURL.indexOf(',')+1)+btoa(atob(beforeURL.split(',')[1])+'test');
+   edit(1,2,'乙');compare('replaced image in same frame');
+   check(photoURLs.get(pictures[0].pics[0]).url!==beforeURL,'stale original after replacement');
+   input.setSelectionRange(1,1);
+   edit(1,1,'新');compare('changed length with pictures');
+   check(sheets.querySelectorAll('.picblock').length===4,'duplicated photo suffix');
+   restore({subject:'结语回归',body:'现场复检。\n特此函告。',closing:'特此函告。'});
+   edit(input.value.length-1,input.value.length,'！');
+   check(sheets.querySelector('[data-source="closing"]'),'missing restored closing');
+   compare('restore closing');
+   edit(input.value.length-1,input.value.length,'。');
+   check(!sheets.querySelector('[data-source="closing"]'),'duplicate closing');
+   compare('deduplicate closing');
    restore({...data,body:long,closing:'特此函告。'});
    const lastPage=bodyPlan.pp.at(-1),change=input.value.indexOf('检查内容');
    edit(change,change+2,'查验');
@@ -182,7 +462,8 @@ const {execFileSync}=require('node:child_process');
    check(position===unbroken.length,'lost unbroken paragraph');
    check(northLayout.positions('🌿'.repeat(33000)).at(-1)===66000,'32-bit positions');
    resetMetrics();check(!bodyPlan&&!heights.size,'did not release cached measurements');
-   restore({...data,to:''});$('export').click();check(!bodyPlan,'stale plan');
+   restore({...data,to:''});check(!bodyPlan,'split middle paragraph retained short-letter state');
+   $('export').click();check(!bodyPlan,'stale plan');
    check($('flash').textContent.includes('收文单位'),'required field');
    restore({...data,body:'第一段\n复检正文和字库。',subject:'测试 & 复检'});
    revision++;remember();const small=localStorage.getItem(KEY);

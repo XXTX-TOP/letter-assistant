@@ -1,0 +1,40 @@
+name: Install pinned browser-test dependency
+description: Reuse only npm content-addressed downloads; always install from lockfile
+inputs:
+  require-cache-hit:
+    description: Require an exact restore and force offline installation (proof jobs)
+    default: 'false'
+outputs:
+  cache-hit:
+    description: Exact cache restore from a previous job or run
+    value: ${{ steps.cache.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - name: Record Node and npm identity
+      id: runtime
+      shell: bash
+      run: |
+        set -euo pipefail
+        runtime=$(node -p 'process.platform+"-"+process.arch+"-"+process.version')
+        npm_version=$(npm --version | tr -d '\r')
+        printf 'identity=%s-npm-%s\n' "$runtime" "$npm_version" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v4
+      id: cache
+      with:
+        path: ${{ runner.temp }}/letter-ci-npm/_cacache
+        key: letter-ci-npm-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.runtime.outputs.identity }}-${{ hashFiles('package.json', 'package-lock.json') }}
+    - name: Fresh locked npm install
+      shell: bash
+      env:
+        REQUIRE_HIT: ${{ inputs.require-cache-hit }}
+        CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+      run: |
+        set -euo pipefail
+        mode=--prefer-offline
+        if [[ "$REQUIRE_HIT" == true ]]; then
+          [[ "$CACHE_HIT" == true ]] || { echo "Expected exact npm cache restore"; exit 1; }
+          mode=--offline
+        fi
+        time npm ci --cache "$RUNNER_TEMP/letter-ci-npm" --ignore-scripts --no-audit --no-fund --include=dev "$mode"
+        node -e "const a=require('./package-lock.json').packages['node_modules/playwright-core'].version; const b=require('playwright-core/package.json').version; if(a!==b)throw Error('Browser dependency mismatch'); console.log('playwright-core',b)"

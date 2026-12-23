@@ -50,8 +50,8 @@ async function saveInChunks(bridge,blob,name,request){
   const final=await streamNative(bridge,blob,{name});
   if(final?.cancelled){done(false);notify('已取消保存。');return false}
   if(!final?.sha||!final.name)throw Error();
-  done(true,final);notify('已保存并校验 '+final.name);return true;
+  globalThis.letterLog?.add('FILE',{bytes:blob.size});done(true,final);notify('已保存并校验 '+final.name);return true;
  }catch(_){
-  done(false);notify('未完成保存，请核对目标位置和可用空间。当前编辑内容仍保留。');return false;
+  globalThis.letterLog?.add('FILE_FAIL');done(false);notify('未完成保存，请核对目标位置和可用空间。当前编辑内容仍保留。');return false;
  }
 }

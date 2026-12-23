@@ -512,6 +512,131 @@ def verify_notice_header(d, doc, root, require):
     require(used == set(links) and not unused, label+"多余引用或残留图片")
 
 
+def verify_group_report(d, doc, root, require):
+    """Recompute the totals from the draft, independently of the JS renderer."""
+    from decimal import Decimal, ROUND_HALF_UP
+    import unicodedata
+
+    w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    q = d["handover"]
+    require(q.get("edition") == "group" and len(q["systems"]) == 13, "集团版专项数不符")
+    title = (q["project"].strip() or "______")
+    day = (q["month"] or "__")+"月"+(q["day"] or "__")+"日"
+    require(d["title"] == title+day+d["kind"], "集团版归档标题不符")
+
+    def visible(p):
+        return "".join(t.text or "" for t in p.iter(w+"t"))
+
+    def part(name):
+        rel_id = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+        refs = list(root.iter(w+name+"Reference"))
+        links = ET.fromstring(doc.read("word/_rels/document.xml.rels"))
+        require(len(refs) == 1 and [r.get("Target") for r in links if r.get("Id") == refs[0].get(rel_id)
+                and r.get("Type", "").endswith("/"+name) and not r.get("TargetMode")] == [name+"1.xml"],
+                "集团版页眉或页脚引用不符")
+        return ET.fromstring(doc.read("word/"+name+"1.xml"))
+
+    require(visible(part("header")) == title+"  /  "+day+"整改进度", "集团版项目或页眉日期不符")
+    if d["pageStyle"] != "none":
+        foot = part("footer")
+        department = q["department"].strip()
+        fields = [t.text.split()[0] for t in foot.iter(w+"instrText") if (t.text or "").strip()]
+        suffix = {"single": "1", "total": "第 1 页 共 1 页", "dash": "— 1 —"}[d["pageStyle"]]
+        require(fields == (["PAGE", "NUMPAGES"] if d["pageStyle"] == "total" else ["PAGE"]) and
+                visible(foot) == (department+"  |  " if department else "")+suffix, "集团版部门或页码不符")
+    else:
+        require(not list(root.iter(w+"footerReference")), "集团版不应有页脚")
+
+    def show(s):
+        return str(s) if s != "" else "____"
+
+    def number(s, unit):
+        return re.sub(r"\B(?=(\d{3})+(?!\d))", ",", show(s))+unit
+
+    def percent(a, n):
+        if a == "" or n == "" or int(a) > int(n):
+            return "____"
+        if not int(n):
+            return "—"
+        return str((Decimal(a)*100/Decimal(n)).quantize(Decimal(".1"), rounding=ROUND_HALF_UP))+"%"
+
+    totals = [["统计口径", "累计", "已销项", "未销项", "销项率"]]
+    remaining = {}
+    for name, key, done, unit in (("全部问题", "total", "closed", "条"), ("涉及房屋", "homes", "full", "户"),
+                                   ("加急问题", "urgentTotal", "urgentClosed", "条"), ("加急房屋", "urgentHomes", "urgentFull", "户")):
+        a, b = q[key], q[done]
+        left = str(int(a)-int(b)) if a and b and int(a) >= int(b) else ""
+        remaining[key] = left
+        totals.append([name, number(a, unit), number(b, unit), number(left, unit), percent(b, a)])
+    points = [[show(r["location"]), show(r["result"])] for r in q["points"] if r["location"].strip() or r["result"].strip()]
+    tests = [["楼栋/点位", "测试情况"]]+(points or [["____", "____________"]])
+    tables = [[[visible(c) for c in r.findall(w+"tc")] for r in t.findall(w+"tr")] for t in root.iter(w+"tbl")]
+    require(tables == [totals, tests], "集团版四组统计或五方通话测试表不符")
+
+    def distribution(k):
+        base = remaining["urgentTotal" if k == "priority" else "total"]
+        entries, identities, count = [], set(), 0
+        complete = True
+        for row in q[k]:
+            name, n = row["name"].strip(), row["count"]
+            if not name and not n:
+                continue
+            if k == "buildings" and re.fullmatch("[0-9]+", name):
+                name += "栋"
+            ident = re.sub(r"\s+", "", unicodedata.normalize("NFKC", name)).lower()
+            if not ident or not n or ident in identities:
+                complete = False
+            identities.add(ident)
+            count += int(n or 0)
+            entries.append(show(name)+show(n)+"条")
+        if not entries:
+            return ""
+        total = str(count) if complete and (not base or count <= int(base)) else ""
+        scope = {"companies": "占未销项", "buildings": "占", "priority": "占"+show(base)+"条的"}[k]
+        note = q[k+"Note"].strip()
+        return ("、".join(entries)+"，"+("" if k == "companies" else "按分项")+"合计"+show(total)+"条，"+
+                scope+percent(total, base)+("（"+note+"）" if note else "")+"。")
+
+    body = root.find(w+"body")
+    paras = [visible(p) for p in body.findall(w+"p") if visible(p)]
+    expected = [title+"承接查验及整改进度汇报", "截至"+day+"  |  集团领导汇报及施工单位跟进版", "一、户内整改总体进度"]
+    def label(name, s):
+        lines = [line for line in s.strip().split("\n") if line]
+        if name and lines:
+            lines[0] = name+"："+lines[0]
+        expected.extend(lines)
+
+    label("今日进展", "当日新增{}条；{}家施工单位返单{}条，复查通过{}条、退回{}条；其中加急销项{}条。".format(
+        *(show(q[k]) for k in ("added", "returnedFirms", "returned", "passed", "failed", "urgentToday"))))
+    label("需重点协调", "仍有"+show(q["affected"])+"户因整改影响收房、装修或入住"+("，"+q["focus"] if q["focus"].strip() else "。"))
+    expected.extend(["加急数据已包含在总体统计中，不重复累加。房屋销项指整户销项。", "二、整改重点及施工单位"])
+    label("剩余问题集中", distribution("companies")+distribution("buildings") or "____")
+    label("加急未销项", distribution("priority") or "____")
+    label("跟进要求", show(q["follow"]))
+    expected.append("三、集团需优先协调事项")
+    label("安全功能", show(q["safety"]))
+    label("配套完善", show(q["support"]))
+    label("", "下一工作日计划跟进"+show(q["plan"])+"条"+("，"+q["planNote"] if q["planNote"].strip() else "。"))
+    chapters = {0:"消防及供配电", 2:"电梯", 4:"弱电及智能化", 6:"给排水、燃气及地坪", 9:"园区及资料移交"}
+    starts = [visible(p) for p in body.findall(w+"p") if p.find(w+"pPr/"+w+"pageBreakBefore") is not None]
+    require(starts == ["公区整改专项："+v for v in chapters.values()], "集团版专项换页或次序不符")
+    topics = ("消防系统", "供配电系统", "电梯运行及装饰问题", "电梯五方通话", "监控室及视频监控", "门禁及通信网络",
+              "给排水系统", "燃气系统", "地下车库地坪漆", "园区通行管控", "景观水景系统", "地下车库交通安全设施", "承接查验资料移交")
+    for i, item in enumerate(q["systems"]):
+        if i in chapters:
+            expected.append("公区整改专项："+chapters[i])
+        expected.append(f"{i+1:02d}  "+(item["name"].strip() or topics[i])+("｜"+item["status"] if item["status"].strip() else ""))
+        for key, caption in (("detail","存在问题"), ("metrics","现状数据"), ("impact","影响"), ("progress","当前进展"),
+                             ("next","整改建议" if i == 9 else "整改要求"), ("contact","协调单位")):
+            if item[key].strip() or key == "next" or (key == "detail" and i != 3):
+                label(caption, show(item[key]))
+        if i == 5:
+            label("", q["networkNote"])
+    label("后续重点", show(q["actions"]))
+    label("说明", q["intro"])
+    require(paras == expected, "集团版标题、日期、明细、次序或专项内容不符")
+
+
 def verify_project(d, doc, root):
     text = "".join(root.itertext())
 
@@ -526,7 +651,10 @@ def verify_project(d, doc, root):
     if "noticeLogos" in d and d.get("layout") != "minutes":
         verify_notice_header(d, doc, root, require)
     job = d.get("job")
-    fields = [("" if d.get("sheet") else d["title"]), d["body"], d["afterTable"], d["confirmation"]]
+    grouped = d.get("kind") == "工程整改进度汇报（集团版）"
+    if grouped:
+        verify_group_report(d, doc, root, require)
+    fields = [("" if d.get("sheet") or grouped else d["title"]), d["body"], d["afterTable"], d["confirmation"]]
     if d.get("contract"):
         verify_contract(d, doc, contents, require)
     if d.get("sheet"):

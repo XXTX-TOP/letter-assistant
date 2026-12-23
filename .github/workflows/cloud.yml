@@ -1,12 +1,242 @@
 name: Portable letter package
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('stable {0} {1}', inputs.phase, github.ref_name) || github.event.release.tag_name }}
 on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      phase:
+        description: 'Release 1 orders use preflight, assemble and stage. Stage can only upload drafts.'
+        type: choice
+        options: [archive, origins, intake, ready, public, selftest, preflight, assemble, stage, rehearsal]
+        default: archive
+      version:
+        description: 'Authorized three-part version for assembly'
+        type: string
+      envelope:
+        description: 'Signed release order and update manifest only. Never send a private key.'
+        type: string
+      source_phase:
+        description: 'Receipt source for intake'
+        type: choice
+        options: [origins, stage]
+        default: origins
+      release_id:
+        description: 'Numeric GitHub draft ID (origins, intake, ready)'
+        type: string
+      inventory:
+        description: 'Approved unsigned inventory.json, SHA and tree + public file names, sizes and hashes only (intake)'
+        type: string
+      seal:
+        description: 'Approved digest of SHA256SUMS.txt (intake)'
+        type: string
+      runs:
+        description: 'Run ID/attempt for regression,platforms,windows,win-native,peer,soak in order (intake)'
+        type: string
+      previous:
+        description: 'Prior origins (optional), intake or ready run ID'
+        type: string
 permissions:
   contents: read
 jobs:
+  prepare:
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      (inputs.phase == 'rehearsal' || (startsWith(github.ref, 'refs/heads/codex/ship-') &&
+      contains(fromJSON('["preflight","assemble","stage"]'), inputs.phase)))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Exercise order failures with synthetic data
+        run: |
+          /usr/bin/python3 -IB tests/stable-gate.py
+          /usr/bin/python3 -IB tests/portable-release.py
+          /usr/bin/python3 -IB tests/continuous-release.py
+      - name: Read-only rehearsal with no draft or live operations
+        if: inputs.phase == 'rehearsal'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNS: ${{ inputs.runs }}
+        run: /usr/bin/python3 -IB tests/rehearse-release.py
+      - name: Run preflight, assemble the 15 approved files or verify a signed order
+        if: inputs.phase != 'rehearsal'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PHASE: ${{ inputs.phase }}
+          ENVELOPE: ${{ inputs.envelope }}
+          PREVIOUS: ${{ inputs.previous }}
+          VERSION: ${{ inputs.version }}
+          RUNS: ${{ inputs.runs }}
+        run: /usr/bin/python3 -IB script/stable_build.py "$PHASE"
+      - uses: actions/upload-artifact@v6
+        if: inputs.phase == 'assemble'
+        with:
+          name: unsigned-${{ github.run_attempt }}
+          path: stable-files/
+          compression-level: 0
+          retention-days: 5
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        if: inputs.phase == 'preflight' || inputs.phase == 'assemble'
+        with:
+          name: stable-${{ inputs.phase }}-${{ github.run_attempt }}
+          path: stable-evidence.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        if: inputs.phase == 'stage'
+        with:
+          name: transfer-${{ github.run_attempt }}
+          path: |
+            stable-evidence.json
+            stable-files/
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  draft-upload:
+    if: github.event_name == 'workflow_dispatch' && inputs.phase == 'stage' && needs.prepare.result == 'success'
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: stable-draft-upload
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          name: transfer-${{ github.run_attempt }}
+      - name: Upload only the approved files to a pinned draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: /usr/bin/python3 -IB script/stable_build.py upload
+      - uses: actions/upload-artifact@v6
+        with:
+          name: stable-stage-${{ github.run_attempt }}
+          path: stable-evidence.json
+          if-no-files-found: error
+
+  # GitHub denies access to even a known draft ID with contents:read.
+  # No checkout, third-party actions, user-supplied code, writes or persisted draft files here.
+  draft-reader:
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      contains(fromJSON('["origins","intake","ready"]'), inputs.phase)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    outputs:
+      snapshot: ${{ steps.read.outputs.snapshot }}
+    steps:
+      - name: Read draft by numeric ID with GET only
+        id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT_ID: ${{ inputs.release_id }}
+          PHASE: ${{ inputs.phase }}
+        run: |
+          python3 -I - <<'PYTHON'
+          import base64, hashlib, json, os, re, subprocess
+          rid = os.environ["DRAFT_ID"]
+          if not re.fullmatch("[1-9][0-9]{0,18}", rid):
+              raise ValueError("Numeric release ID required")
+          def get(path, asset=False):
+              args = ["gh", "api", "--hostname", "github.com", "--method", "GET",
+                      "repos/XXTX-TOP/letter-assistant/releases/" + path]
+              if asset:
+                  args += ["-H", "Accept: application/octet-stream"]
+              return subprocess.check_output(args, timeout=120)
+          def snapshot():
+              r = json.loads(get(rid))
+              if not (r["draft"] and not r["prerelease"] and str(r["id"]) == rid
+                      and re.fullmatch(r"v[0-9]+[.][0-9]+[.][0-9]+", r["tag_name"])
+                      and re.fullmatch("[0-9a-f]{40}", r["target_commitish"])):
+                  raise ValueError("Not a stable draft pinned to a commit")
+              out = {k: r[k] for k in ("id", "tag_name", "draft", "prerelease", "target_commitish", "updated_at")}
+              out["text"] = hashlib.sha256(json.dumps([r["name"], r["body"]], separators=(",", ":")).encode()).hexdigest()
+              out["assets"] = sorted(({k: a[k] for k in ("id", "name", "state", "size", "digest")}
+                                      for a in r["assets"]), key=lambda a: a["id"])
+              return out
+          data = snapshot()
+          extra = {}
+          if os.environ["PHASE"] == "intake":
+              if len(data["assets"]) != 17:
+                  raise ValueError("Expected 17 complete draft assets")
+              for a in data["assets"]:
+                  if (type(a["id"]) is not int or a["state"] != "uploaded"
+                          or not 0 < a["size"] <= 400000000):
+                      raise ValueError("Draft asset unavailable")
+                  raw = get("assets/" + str(a["id"]), True)
+                  if len(raw) != a["size"] or "sha256:" + hashlib.sha256(raw).hexdigest() != a["digest"]:
+                      raise ValueError("Downloaded draft asset differs")
+                  if a["name"] in ("SHA256SUMS.txt", "LetterAssistant-Updates.json"):
+                      if len(raw) > 16384:
+                          raise ValueError("Oversized release metadata")
+                      extra[a["name"]] = base64.b64encode(raw).decode()
+              if snapshot() != data:
+                  raise ValueError("Draft changed during readback")
+              print("All draft asset bytes match their recorded hashes.")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print("snapshot=" + json.dumps([data, extra], separators=(",", ":")), file=out)
+          PYTHON
+
+  release-check:
+    needs: draft-reader
+    if: >-
+      always() && !cancelled() && github.event_name == 'workflow_dispatch' &&
+      github.repository == 'XXTX-TOP/letter-assistant' && contains(fromJSON('["origins","intake","ready","public","selftest"]'), inputs.phase) &&
+      (needs.draft-reader.result == 'success' || inputs.phase == 'selftest' || inputs.phase == 'public')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: verify-stable-${{ inputs.release_id || inputs.previous || github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Exercise failure paths and the existing release manifest contract
+        run: |
+          /usr/bin/python3 -IB tests/release-assets.py
+          /usr/bin/python3 -IB tests/stable-gate.py
+          /usr/bin/python3 -IB tests/portable-release.py
+      - name: Check the approved files and hosted evidence without publishing
+        if: inputs.phase != 'selftest'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT: ${{ needs.draft-reader.outputs.snapshot }}
+          SOURCE_PHASE: ${{ inputs.source_phase }}
+          PHASE: ${{ inputs.phase }}
+          RELEASE_ID: ${{ inputs.release_id }}
+          INVENTORY: ${{ inputs.inventory }}
+          SEAL: ${{ inputs.seal }}
+          RUNS: ${{ inputs.runs }}
+          PREVIOUS: ${{ inputs.previous }}
+        run: /usr/bin/python3 -IB script/stable_gate.py
+      - uses: actions/upload-artifact@v6
+        if: success() && inputs.phase != 'selftest'
+        with:
+          name: stable-${{ inputs.phase }}-${{ github.run_attempt }}
+          path: stable-evidence.json
+          if-no-files-found: error
+          retention-days: 30
+
   offline:
+    if: github.event_name == 'release' || inputs.phase == 'archive' || !inputs.phase
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -70,11 +300,13 @@ jobs:
           pages="repos/$GITHUB_REPOSITORY/pages"
           [[ "$(gh api "$pages" --jq '[.build_type,.source.branch,.source.path]|join(" ")')" == 'legacy codex/word-pages /' ]]
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" == "$TAG" ]]
+          [[ -d published && ! -L published ]]
           cd published
-          test -z "$(git ls-files | grep -vE '^([.]nojekyll|word/)' || :)"
-          test -z "$(find word -type l -print -quit)"
-          rsync -a --delete "$RUNNER_TEMP/public/word/" word/
-          git add -A -- word
+          guard=(python3 -IB ../script/check_word_pages.py "$RUNNER_TEMP/public")
+          plan=$("${guard[@]}" before)
+          rsync -ac --delete "$RUNNER_TEMP/public/word/" word/
+          git add -A -- word/
+          "${guard[@]}" staged "$plan"
           if ! git diff --cached --quiet; then
             git -c user.name=github-actions -c 'user.email=41898282+github-actions[bot]@users.noreply.github.com' commit -m "Publish Word assets for $TAG"
             git push origin HEAD:refs/heads/codex/word-pages

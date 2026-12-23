@@ -349,6 +349,8 @@ window.letterPeers=(()=>{
     receiveDraft(e);return;
    }
    if(e.event==='status'){
+    if(e.conflicts.length&&!current?.conflicts.length)globalThis.letterLog?.add('PEER',{count:e.conflicts.length});
+    if(!e.conflicts.length&&current?.conflicts.length)globalThis.letterLog?.add('RESOLVE');
     const alert=(e.pending.length&&!current?.pending.length)||(e.conflicts.length&&!current?.conflicts.length);
     starting=false;current=e;
     if(preparing&&e.mode==='host'){

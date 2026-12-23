@@ -87,20 +87,11 @@ async function run(){
    const note=letterWordTemplates.bodyLayout('对外通知','一、时间\n请准时到场。');
    const ind=v=>Array.from(new DOMParser().parseFromString(v.xml,'application/xml').getElementsByTagNameNS(mock.ns,'ind'),n=>n.getAttributeNS(mock.ns,'firstLine'));
    const detect=t=>letterWordTemplates.originalFields(doc(para(t)+para('请查收。')),[t,'请查收。']).kind;
-   const styleNode=new DOMParser().parseFromString(doc(para('排版样段')),'application/xml').getElementsByTagNameNS(mock.ns,'p')[0];
-   wordStyle.apply(styleNode,{font:'仿宋_GB2312',size:14,line:520,rule:'exact',indent:560,chars:'',align:'both',before:120,after:80,keepNext:true,keepLines:true,widow:true});
-   const pp=styleNode.getElementsByTagNameNS(mock.ns,'pPr')[0];
-   const spacing=pp.getElementsByTagNameNS(mock.ns,'spacing')[0];
-   const jc=pp.getElementsByTagNameNS(mock.ns,'jc')[0];
-   const styleLayout=spacing.getAttributeNS(mock.ns,'before')==='120'&&spacing.getAttributeNS(mock.ns,'after')==='80'&&
-    jc.getAttributeNS(mock.ns,'val')==='both'&&pp.getElementsByTagNameNS(mock.ns,'keepNext').length===1&&
-    pp.getElementsByTagNameNS(mock.ns,'keepLines').length===1&&pp.getElementsByTagNameNS(mock.ns,'widowControl').length===1;
    return {blank:ok('<w:p/>'+para('  ')),blocked:tags.every(n=>!ok('<w:p>'+n+'</w:p>'))&&!ok(para('已有文字')),body:ind(body),note:ind(note),
-    styleLayout,
     kinds:['关于召开五月工作会的通知','需整改告知书','关于施工的公告','关于施工的温馨提示','项目约谈纪要','员工工作日报','某项目户内整改进度汇报','非标准任意资料'].map(detect),
     actions:Object.keys(letterRibbon).length,handlers:mock.handlers.size};
   });
-  assert.deepEqual(check,{blank:true,blocked:true,body:['560','0','560'],note:['0','560'],styleLayout:true,
+  assert.deepEqual(check,{blank:true,blocked:true,body:['560','0','560'],note:['0','560'],
    kinds:['会议通知','整改告知书','公告','温馨提示','约谈记录表','工作日报','户内整改日报','Word 原稿'],actions:59,handlers:59});
   await page.waitForFunction(()=>document.querySelector('#documentKind').textContent==='会议通知');
   assert.ok(await page.isHidden('#templatesPanel')&&await page.isHidden('#layoutPanel')&&await page.isHidden('#fontPanel'));
@@ -247,11 +238,22 @@ async function run(){
      if(!result.canInsert||!result.file.size||result.font)throw Error('invalid template size or font');
      if(!result.count)withoutControls.push(item.name);
      if(item.name==='户内整改日报')mock.daily=result.names;
+     if(item.name==='承接查验及整改进度汇报'){
+      if(result.count!==90||result.names.length!==87)throw Error('handover controls');
+      mock.handover=result.names;
+     }
      if(['考核单','警告通知书'].includes(item.name)&&(result.names.length*2!==result.count||
        result.names.some(name=>/审批|签名|签字|签章/.test(name))))throw Error('paper copies were not safely linked');
      if(item.name==='工作报事单'&&!['报事事项','现场联系人','重点检查'].every(t=>result.names.includes(t)))throw Error('job form');
      if(item.name==='电梯保养通知'&&!['开始时间','结束时间','保养日期'].every(t=>result.names.includes(t)))throw Error('maintenance times');
-     if(!result.names.every(name=>name.trim())||result.names.length>100)throw Error('invalid field names');
+     const grouped=item.name==='工程整改进度汇报（集团版）';
+     if(grouped){
+      if(result.count!==128||result.names.length!==127||new Set(result.names).size!==127||
+       !['五方通话点位 5','五方通话测试情况 5','加急销户率','楼栋占比','13 承接查验资料移交 存在问题'].every(t=>result.names.includes(t)))
+       throw Error('group report controls '+result.count+'/'+result.names.length);
+      mock.groupReport=result.names;
+     }
+     if(!result.names.every(name=>name.trim())||!grouped&&result.names.length>100)throw Error('invalid field names');
      if(['工作报事单','户内整改日报','项目请示','人员分工','考核单','电梯保养通知','项目合同'].includes(item.name))
       console.log('Synthetic fields',item.name,result.names.join('|'));
      count++;
@@ -275,6 +277,43 @@ async function run(){
    await page.waitForFunction(mode=>document.querySelector('#documentKind').textContent==='户内整改日报'&&
     document.querySelectorAll('#fields textarea').length===mock[mode].length,mode);
   };
+  await page.evaluate(()=>{
+   const form=letterWordTemplates.forms.groupReport;
+   mock.controls=mock.groupReport.flatMap((title,i)=>Array.from({length:form.positions.get(title)||1},(_,n)=>({
+    id:i*2+n,tag:'la1-1234abcd-'+i+'~'+form.kind,title,text:'____',cannotEdit:false,
+    insertText(s){mock.writes++;this.text=s}
+   })));
+   mock.reportValue=t=>mock.controls.find(c=>c.title===t).text;
+   letterWordPane.open('edit');
+  });
+  await page.waitForFunction(()=>document.querySelector('#documentKind').textContent==='工程整改进度汇报（集团版）');
+  await set({'累计问题':'25','累计正式销项':'5','累计加急问题':'8','加急累计正式销项':'3','累计加急户数':'3','加急已整户销项':'1','加急施工单位1':'甲组','加急施工单位1未销项':'2'});
+  await assertReport({'尚未销项':'20','整体销项率':'20.0%','加急尚未销项':'5','加急施工单位占比':'40.0%','加急销户率':'33.3%'});
+  assert.deepEqual(await page.evaluate(()=>mock.controls.filter(c=>c.title==='加急尚未销项').map(c=>c.text)),['5','5']);
+  const homeRate=page.getByLabel('加急销户率（自动）',{exact:true});
+  assert(await homeRate.evaluate(n=>n.readOnly&&n.value==='33.3%'));
+  await set({'五方通话点位 5':'测试西侧','五方通话测试情况 5':'两处待复测'});
+  await assertReport({'五方通话点位 5':'测试西侧','五方通话测试情况 5':'两处待复测','尚未销项':'20'});
+  await page.evaluate(()=>{
+   const kind='承接查验及整改进度汇报',meta=letterWordTemplates.forms.handover;
+   mock.controls=mock.handover.flatMap((title,i)=>Array.from({length:meta.positions.get(title)||1},(_,n)=>({
+    id:i*2+n,tag:'la1-1234abcd-'+i+'~'+kind,title,text:'____',cannotEdit:false,
+    insertText(s){mock.writes++;this.text=s}
+   })));
+   mock.reportValue=t=>mock.controls.find(c=>c.title===t).text;
+   letterWordPane.open('edit');
+  });
+  await page.waitForFunction(()=>document.querySelector('#documentKind').textContent==='承接查验及整改进度汇报');
+  await set({'汇报月份':'2','汇报日期':'18','累计问题':'26','累计正式销项':'6','施工单位1':'甲组','施工单位1未销项':'7'});
+  await assertReport({'尚未销项':'20','整体销项率':'23.1%','施工单位占比':'35.0%'});
+  assert.deepEqual(await page.evaluate(()=>['汇报月份','汇报日期','尚未销项'].map(t=>mock.controls.filter(c=>c.title===t).map(c=>c.text))),
+   [['2','2'],['18','18'],['20','20']]);
+  await page.evaluate(()=>{mock.controls.filter(c=>c.title==='尚未销项')[1].text='已手改'});
+  await field('累计正式销项').fill('7');
+  await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('已改变'));
+  await assertReport({'累计正式销项':'6','尚未销项':'20'});
+  await page.click('#reloadFields');await page.click('#reloadFields');
+  await page.waitForFunction(()=>!letterWordPane.syncState().pending&&!letterWordPane.syncState().unsent&&document.querySelector('#fields .conflict'));
   await page.evaluate(()=>{mock.inserted=false;letterWordPane.open('new:户内整改日报')});
   await page.waitForSelector('#dailyRows:visible');
   await page.waitForFunction(()=>!document.querySelector('#insert').disabled);

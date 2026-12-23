@@ -48,7 +48,9 @@ const templatePreset=(()=>{
     }
    }
    if(rows)d.rows=src.rows.map(()=>['','','']);
-   if(d.daily){
+   if(d.handover){
+    d.handover=daily.handover.reset(src.handover,{organization:org,rows,iso:letter.today()});
+   }else if(d.daily){
     const q=d.daily,from=src.daily;
     if(org)q.project=from.project;
     q.omitCoordination=from.omitCoordination;
@@ -124,7 +126,7 @@ const templatePreset=(()=>{
   return normalize(d);
  }
  function allowsText(d){
-  return !d.daily&&!d.request&&!d.contract&&!d.job&&(!d.sheet||forms.records.get(d.kind).resident)&&!docs.team.is(d.kind);
+  return !d.daily&&!d.handover&&!d.request&&!d.contract&&!d.job&&(!d.sheet||forms.records.get(d.kind).resident)&&!docs.team.is(d.kind);
  }
  function validateName(name){
   ensure(typeof name==='string'&&name.length<=52&&name&&name===name.trim()&&!/^[.]|[\\/:*?"<>|\x00-\x1f]|[. ]$/.test(name),'请填写不超过 52 个字符的模板名称，不含特殊符号。');

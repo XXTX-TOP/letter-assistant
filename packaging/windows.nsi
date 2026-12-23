@@ -1,6 +1,7 @@
 Unicode true
 RequestExecutionLevel user
 !ifndef LAUNCH
+ SetCompressor /SOLID lzma
  !include "MUI2.nsh"
 !endif
 !include "WinVer.nsh"
@@ -11,23 +12,26 @@ RequestExecutionLevel user
 !ifndef VER
   !error "Set VER via packaging/windows.sh"
 !endif
-!ifdef LEGACY
- !define FLAVOR "Win7-8"
-!else
- !define FLAVOR "Win10-11"
-!endif
+!define FLAVOR "Win10-11"
 Name "${APP}"
 Icon "Letter.ico"
-ManifestSupportedOS all
+ManifestSupportedOS {8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}
 VIProductVersion "${VER}.0"
 VIAddVersionKey "ProductName" "${APP}"
 VIAddVersionKey "FileDescription" "${APP}"
 VIAddVersionKey "FileVersion" "${VER}"
 VIAddVersionKey "LegalCopyright" "作者：熊世洁　邮箱：xxtxtop@gmail.com"
 VIAddVersionKey "CompanyName" "熊世洁"
-VIAddVersionKey "Comments" "xxtxtop@gmail.com"
+VIAddVersionKey "Comments" "产品反馈：xiongshijie@dotmail.com"
+Function .onInit
+  ${IfNot} ${AtLeastWin10}
+    MessageBox MB_ICONSTOP "此版本需要 Windows 10 或 Windows 11。" /SD IDOK
+    SetErrorLevel 3
+    Abort
+  ${EndIf}
+FunctionEnd
 !ifdef LAUNCH
- OutFile "../dist/Launch-${FLAVOR}.exe"
+ OutFile "..\dist\Launch-${FLAVOR}.exe"
  SilentInstall silent
  ; Browsers in either registry view and either installation scope.
  !macro Browser exe
@@ -45,22 +49,16 @@ VIAddVersionKey "Comments" "xxtxtop@gmail.com"
   MessageBox MB_ICONSTOP "没有找到程序文件，请重新安装工作联系函助手。"
   Quit
   ok:
-  !ifdef LEGACY
-   !insertmacro Browser firefox
-   !insertmacro Browser msedge
-   !insertmacro Browser chrome
-  !else
-   !insertmacro Browser msedge
-   !insertmacro Browser chrome
-   !insertmacro Browser firefox
-  !endif
+  !insertmacro Browser msedge
+  !insertmacro Browser chrome
+  !insertmacro Browser firefox
   StrCpy $0 "$PROGRAMFILES\Mozilla Firefox\firefox.exe"
   IfFileExists "$0" run_firefox
   StrCpy $0 "$PROGRAMFILES\Microsoft\Edge\Application\msedge.exe"
   IfFileExists "$0" run_msedge
   StrCpy $0 "$LOCALAPPDATA\Google\Chrome\Application\chrome.exe"
   IfFileExists "$0" run_chrome
-  MessageBox MB_ICONINFORMATION "请先安装可用的浏览器再启动。Windows 7/8 可使用 Firefox 115 ESR，Windows 10/11 推荐 Edge。"
+  MessageBox MB_ICONINFORMATION "请使用本机的 Edge、Chrome 或 Firefox 打开完整编辑器，或使用无需浏览器的 Windows 原生版。"
   Quit
   run_firefox:
    Exec '"$0" -new-window "$EXEDIR\LetterAssistant.html"'
@@ -70,19 +68,14 @@ VIAddVersionKey "Comments" "xxtxtop@gmail.com"
    Exec '"$0" --app="file:///$EXEDIR/LetterAssistant.html"'
  SectionEnd
 !else
- OutFile "../dist/LetterAssistant-${VER}-${FLAVOR}-Setup.exe"
+ OutFile "..\dist\LetterAssistant-${VER}-${FLAVOR}-Setup.exe"
  InstallDir "$LOCALAPPDATA\Programs\XXTXLetterAssistant"
- SetCompressor /SOLID lzma
  !define MUI_ICON "Letter.ico"
  !define MUI_UNICON "Letter.ico"
  !define MUI_ABORTWARNING
  !define MUI_WELCOMEPAGE_TITLE "安装工作联系函助手"
  !define FONT_NOTICE "已内置备用字体，首次启动会检查字体。$\r$\n$\r$\n如需与原稿一致，可自备有权使用的宋体（SimSun）和仿宋_GB2312。$\r$\n$\r$\n无需另装。安装程序不会联网下载字体，也不会写入系统字库。"
- !ifdef LEGACY
-  !define MUI_WELCOMEPAGE_TEXT "Windows 7 / 8 / 8.1 版（32 位和 64 位）$\r$\n$\r$\n建议用本机 Firefox 115 ESR 离线运行。$\r$\n$\r$\n${FONT_NOTICE}"
- !else
-  !define MUI_WELCOMEPAGE_TEXT "Windows 10 / 11 版（32 位和 64 位）$\r$\n$\r$\n使用本机 Edge、Chrome 或 Firefox 离线运行。$\r$\n$\r$\n${FONT_NOTICE}"
- !endif
+ !define MUI_WELCOMEPAGE_TEXT "Windows 10 / 11 版（32 位和 64 位）$\r$\n$\r$\n使用本机 Edge、Chrome 或 Firefox 离线运行。$\r$\n$\r$\n${FONT_NOTICE}"
  !insertmacro MUI_PAGE_WELCOME
  !insertmacro MUI_PAGE_INSTFILES
  !define MUI_FINISHPAGE_RUN "$INSTDIR\LetterAssistant.exe"
@@ -93,11 +86,11 @@ VIAddVersionKey "Comments" "xxtxtop@gmail.com"
  Section
   SetShellVarContext current
   SetOutPath "$INSTDIR"
-  File "../dist/LetterAssistant.html"
-  File /oname=LetterAssistant.exe "../dist/Launch-${FLAVOR}.exe"
-  File "../fonts/Noto-OFL.txt"
-  File "../fonts/Zhuque-OFL.txt"
-  File "../fonts/Font-notice.txt"
+  File "..\dist\LetterAssistant.html"
+  File /oname=LetterAssistant.exe "..\dist\Launch-${FLAVOR}.exe"
+  File "..\fonts\Noto-OFL.txt"
+  File "..\fonts\Zhuque-OFL.txt"
+  File "..\fonts\Font-notice.txt"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$DESKTOP\${APP}.lnk" "$INSTDIR\LetterAssistant.exe"
   CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\LetterAssistant.exe"

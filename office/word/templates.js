@@ -34,7 +34,7 @@ globalThis.letterWordTemplates=(()=>{
     d.body||='{{现场情况}}';
     if(r.mode==='fields'){r.actions||='{{整改要求}}';r.due||='{{整改时限}}';r.review||='{{复查安排}}'}
    }
-  }else if(d.sheet||d.daily||d.contract||d.request||d.job||p.team.is(d.kind)){
+  }else if(d.sheet||d.daily||d.handover||d.contract||d.request||d.job||p.team.is(d.kind)){
    // The specialised print models already know the actual paper form,
    // merged cells, number of lines and where signatures must remain blank.
    if(!original&&p.catalog.pins.includes(d.kind))return letterFormBindings.builtIn(d,initial);
@@ -115,7 +115,7 @@ globalThis.letterWordTemplates=(()=>{
      const ctrl=text(doc,'sdt'),props=text(doc,'sdtPr'),area=text(doc,'sdtContent'),mode=text(doc,'richText');
      while(ids.has(String(id)))id++;
      props.append(text(doc,'alias',name),text(doc,'tag','la1-'+salt+'-'+hit[1]+(kind?'~'+kind.slice(0,32):'')),text(doc,'id',id++),mode);
-     const value=initial?.get(name)||(kind===letterFormBindings.dailyKind?'____':'〔'+name+'〕');
+     const value=initial?.get(name)||(kind===letterFormBindings.dailyKind||kind===letterFormBindings.handover.kind||kind===letterFormBindings.groupReport.kind?'____':'〔'+name+'〕');
      area.appendChild(copy(value));ctrl.append(props,area);fragment.appendChild(ctrl);
      count++;offset=hit.index+hit[0].length;
     }
@@ -180,6 +180,22 @@ globalThis.letterWordTemplates=(()=>{
   return {file:docx,names,count,font,canInsert:docx.size<=limit};
  }
  async function prepare(value,reduce=false,dailyRows){
+  if(value===letterFormBindings.groupReport.kind){
+   // The two occurrences of the urgent balance share one calculation.
+   // Only this built-in form may bypass the 100-field imported template limit.
+   const salt=crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8,'0');
+   const names=[],ids=new Map(),initial=new Map();
+   let count=0;
+   const form=letterFormBindings.groupReport;
+   const m=form.model(draft(value),initial,name=>{
+    wordTemplate.token(name);
+    if(!ids.has(name)){ids.set(name,names.length);names.push(name)}
+    count++;
+    return 'LATPL'+salt+'X'+ids.get(name)+'Z';
+   });
+   assert(count<=500&&count===names.length+1,'集团版填写项重复或超出范围。');
+   return finish(await createWord({...m,embed:false}),names,salt,count,false,value,initial);
+  }
   if(value===letterFormBindings.dailyKind&&dailyRows){
    // Only the built-in model supplies these field names. Install up to
    // 500 controls without relaxing the limits on user-provided templates.

@@ -25,14 +25,16 @@ const dispatchRules=(()=>{
   const issuer=clip(q.issuer||d.issuer||d.org),room=clip(r.room||q.room,80);
   const title=clip(m.subject||d.title||d.subject||q.headline||name.replace(/\.[^.]+$/,'')||d.kind||'原稿',300);
   const matches=[...new Set([issuer,title,d.dept,q.salutation].flatMap(x=>str(x).match(/紫境雅苑|融泽府|紫樾府/g)||[]))];
-  const explicit=clip(d.daily?.project||d.job?.project||q.project||d.request?.project||d.contract?.project,100);
+  const explicit=clip(d.daily?.project||d.handover?.project||d.job?.project||q.project||d.request?.project||d.contract?.project,100);
   const project=explicit||(matches.length&&new Set(matches.map(projectKey)).size===1?matches[0]:'');
   const num=clip(m.no||d.number||q.number||r.serial||d.request?.serial,140);
   const interview=d.kind==='约谈记录表';
   const assessment=d.kind==='考核单'||d.kind==='警告通知书';
-  const date=interview||assessment?q.day:d.showDate===false?'':d.date;
+  const report=d.handover;
+  const date=report&&report.year&&report.month&&report.day?[report.year,String(report.month).padStart(2,'0'),String(report.day).padStart(2,'0')].join('-'):
+   interview||assessment?q.day:d.showDate===false?'':d.date;
   return {kind:clip(d.kind||m.publicKind||m.sheetKind||(d.org?'工作联系函':'Word 原稿'),100),
-   title,number:num.includes('_')?'':num,project,room,issuer:interview?clip(q.organizer):issuer,recipient:clip(assessment?q.employee:interview?q.target:d.to||q.salutation),
+   title,number:num.includes('_')?'':num,project,room,issuer:report?.edition==='group'?clip(report.department):interview?clip(q.organizer):issuer,recipient:clip(assessment?q.employee:interview?q.target:d.to||q.salutation),
    date:day(date)?date:'',due:dateHint(interview?q.feedbackBy:r.due),requirement:clip(interview?q.feedback:r.actions||r.caseName||d.reason,600),limit:clip(interview?q.feedbackBy:r.due)};
  }
  function identity(meta){

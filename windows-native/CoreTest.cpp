@@ -115,8 +115,61 @@ static void testExtendedText(){
     }
     throw std::runtime_error("Missing glyph was not reported");
 }
+// Repeated real GDI draws, zoom changes, surrogate pairs and the uncached
+// missing glyph path must match fresh rendering pixel-for-pixel.
+static void testNominalPlanCache(){
+    TestSurface target;
+    PaperPainter cached;
+    const Page shapes={
+        {Content::TextLine,100,600,2600,280,L"常用字段测试",0},
+        {Content::TextLine,100,1200,2600,320,L"甲爨乙",1,true},
+        {Content::TextLine,100,1800,2600,300,L"甲爨乙",0},
+        {Content::TextLine,100,2400,2600,300,L"常用字段测试",1}
+    };
+    auto render=[&](PaperPainter& painter,double scale){
+        fillRect(target.memory.dc,{0,0,TestSurface::width,TestSurface::height},RGB(255,255,255));
+        painter.draw(target.memory.dc,shapes,0,0,scale);GdiFlush();
+        const auto* ptr=static_cast<const uint8_t*>(target.data);
+        Bytes out(ptr,ptr+TestSurface::width*TestSurface::height*4);
+        for(size_t i=3;i<out.size();i+=4)out[i]=0;
+        return out;
+    };
+    const auto cold=render(cached,.056);
+    if(cached.plans.size()!=3||cached.planHits||cached.plans.count({0,L"甲爨乙"}))
+        throw std::runtime_error("Glyph cache admitted GDI fallback or lost bundled plans");
+    const auto warm=render(cached,.056);
+    if(cold!=warm||cached.planHits!=3)throw std::runtime_error("Cached glyph pixels or hits differ");
+    PaperPainter fresh;
+    if(render(cached,.073)!=render(fresh,.073)||cached.planHits!=6)
+        throw std::runtime_error("Nominal pixel advances reused incorrectly after zoom");
+    if(cached.glyphs.empty())throw std::runtime_error("Supplementary glyph plan was lost");
+    const Page huge={{Content::TextLine,100,100,2600,280,Text(PaperPainter::maxPlanUnits+1,L'甲'),0}};
+    cached.draw(target.memory.dc,huge,0,0,.056);
+    if(cached.plans.size()!=3)throw std::runtime_error("Oversized key retained");
+    for(size_t i=0;i<PaperPainter::maxPlans+16;i++){
+        const Page line={{Content::TextLine,100,600,2600,280,L"字段"+std::to_wstring(i),0}};
+        cached.draw(target.memory.dc,line,0,0,.056);
+    }
+    if(cached.plans.size()!=PaperPainter::maxPlans)throw std::runtime_error("Nominal plan cache is unbounded");
+    cached.clearPlans();
+    if(!cached.plans.empty()||cached.planHits||!cached.glyphs.empty()||!cached.dx.empty())
+        throw std::runtime_error("Previous document glyph plans retained");
+    // Record same-machine repeated paint timings as diagnostic, without a
+    // flaky speed assertion. The hit count and exact pixels above are gates.
+    PaperPainter measured;
+    constexpr int turns=60;
+    const auto start=Meter::now();
+    for(int i=0;i<turns;i++){measured.clearPlans();measured.draw(target.memory.dc,shapes,0,0,.056);}
+    GdiFlush();const auto end=Meter::now();
+    measured.clearPlans();measured.draw(target.memory.dc,shapes,0,0,.056);
+    const auto warmed=Meter::now();
+    for(int i=0;i<turns;i++)measured.draw(target.memory.dc,shapes,0,0,.056);
+    GdiFlush();const auto finish=Meter::now();
+    if(measured.planHits!=size_t(turns*3))throw std::runtime_error("Warm benchmark missed nominal glyph plans");
+    std::printf("Nominal glyph plans: %zu hits, pixels match, 60 paints cold %.2f ms warm %.2f ms\n",measured.planHits,elapsed(start,end),elapsed(warmed,finish));
+}
 static void testCatalog(Engine& engine){
-    verifyMetrics();testExtendedText();
+    verifyMetrics();testExtendedText();testNominalPlanCache();
     testRedraw();testWorkers(engine);
     testPeerState(engine);
     engine.call("init",samples[0].kind);
@@ -166,6 +219,49 @@ static void testCatalog(Engine& engine){
     engine.call("load",dailyChanged);
     engine.call("preview");
     if(!contains(L"共1户、1条"))throw std::runtime_error("Daily subtotal did not change");
+
+    engine.call("init","承接查验及整改进度汇报");
+    engine.call("set",R"json({"handover.project":"示例园区","handover.year":"2024","handover.month":"12","handover.day":"31","handover.total":"26","handover.closed":"6","handover.urgentTotal":"10","handover.urgentClosed":"6","handover.systems.2.detail":"核对调试单"})json");
+    engine.call("append","handover:companies");
+    engine.call("set",R"json({"handover.companies.3.name":"示例乙","handover.companies.3.count":"7"})json");
+    engine.call("append","remove:handover:companies:1");
+    engine.call("load",engine.call("draft"));
+    engine.call("print");
+    if(!contains(L"尚未销项20条")||!contains(L"问题销项率23.1%")||!contains(L"问题销项率60.0%")||
+       !contains(L"占35.0%")||!contains(L"核对调试单"))throw std::runtime_error("Handover report detail or rate was lost");
+    {
+        const auto handoverFile=engine.docx();
+        if(handoverFile.size()<22||memcmp(handoverFile.data(),"PK\003\004",4))
+            throw std::runtime_error("Handover DOCX not generated");
+    }
+    engine.call("append","handover:nextDay");
+    engine.call("preview");
+    if(!contains(L"1月1日承接查验及整改进度汇报")||contains(L"核对调试单")||!contains(L"尚未销项20条"))
+        throw std::runtime_error("Handover day transition failed");
+
+    engine.call("init","工程整改进度汇报（集团版）");
+    engine.call("append","handover:points");
+    engine.call("set",R"json({"handover.project":"模拟园区","handover.department":"示例部门","handover.year":"2024","handover.month":"12","handover.day":"31","handover.total":"25","handover.closed":"5","handover.urgentHomes":"3","handover.urgentFull":"1","handover.points.5.location":"模拟西区","handover.points.5.result":"现场待复测"})json");
+    engine.call("append","remove:handover:points:0");
+    engine.call("load",engine.call("draft"));
+    engine.call("print");
+    if(!contains(L"20.0%")||!contains(L"33.3%")||!contains(L"模拟西区")||!contains(L"现场待复测")||
+       !contains(L"13  承接查验资料移交"))throw std::runtime_error("Group report fields were lost");
+    {
+        size_t starts=0;
+        bool head=false;
+        for(const auto& op:engine.commands){
+            if(!op.empty()&&op[0]==L"break")++starts;
+            if(op.size()>5&&op[0]==L"head"&&op[1]==L"groupReport"&&op[5]==L"示例部门")head=true;
+        }
+        if(starts!=5||!head)throw std::runtime_error("Group report page breaks or head missing");
+        const auto file=engine.docx();
+        if(file.size()<22||memcmp(file.data(),"PK\003\004",4))throw std::runtime_error("Group report DOCX missing");
+    }
+    engine.call("append","handover:nextDay");
+    engine.call("preview");
+    if(!contains(L"截至1月1日")||!contains(L"模拟西区")||contains(L"现场待复测")||!contains(L"20.0%"))
+        throw std::runtime_error("Group report day transition failed");
 
     engine.call("init","户内整改日报");
     const std::string ledger="问题编号\t房号\t销售状态\t是否加急\t施工单位\t工种\t销项状态\n"

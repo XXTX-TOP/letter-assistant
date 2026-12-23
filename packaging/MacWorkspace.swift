@@ -297,7 +297,7 @@ private final class TemplateSidebar: NSViewController, NSTableViewDelegate, NSTa
     }
     private let icons = ["工作联系函":"envelope","会议纪要":"list.clipboard","约谈记录表":"person.2","会议通知":"calendar.badge.clock","项目请示":"square.and.pencil",
         "项目合同":"doc.text","对外通知":"megaphone","公告":"speaker.wave.2","温馨提示":"info.circle",
-        "业主通知与提示":"person.2","整改通知书":"doc.badge.ellipsis","户内整改日报":"calendar",
+        "业主通知与提示":"person.2","整改通知书":"doc.badge.ellipsis","户内整改日报":"calendar","承接查验汇报":"checklist","集团整改汇报":"tablecells",
         "工程维改工作报告":"wrench.and.screwdriver","工程管理表单":"tablecells","工作报事单":"text.badge.plus","突发事件":"bolt"]
     private var pinned:[Row]=[], all:[Row]=[], rows:[Row]=[]
     private var kind="", pin=""

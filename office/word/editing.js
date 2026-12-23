@@ -270,7 +270,7 @@ globalThis.letterWordPane=(()=>{
   // Keep references to the field states, never a second copy of the initial
   // values. A prior successful edit may have filled, cleared or relinked one.
   for(const f of watch){
-   if(f.daily&&f.rows.length!==1)error('日报填写位置重复，请核对原稿后重新识别。');
+   if(f.daily&&f.rows.length!==(f.positions||1))error('日报填写位置缺失或重复，请核对原稿后重新识别。');
    for(const target of f.context||[]){
     if(!target)error('房号、主送或明细行标识缺失、重复或已锁定，请重新识别。');
     watch.add(target);
@@ -324,7 +324,7 @@ globalThis.letterWordPane=(()=>{
   const group=spec?null:forms.detailGroup(familyFields);
   if(group&&!group.complete)error('加急户明细字段缺失、重复或已锁定，请核对原稿后重新识别。');
   if(!spec&&!group)return {changes};
-  for(const key of group?group.keys:[spec.total,spec.done,spec.open,spec.rate].filter(Boolean)){
+  for(const key of group?group.keys:spec.keys||[spec.total,spec.done,spec.open,spec.rate].filter(Boolean)){
    const target=familyFields.get(key);
    if(!target)error('这组日报字段缺失、重复或已锁定，请核对原稿后重新识别。');
    watch.add(target);
@@ -365,7 +365,7 @@ globalThis.letterWordPane=(()=>{
    for(const title of titles){
     try{
      const diff=dailyChanges(forms,fields,title,null,watch);
-     if(diff.note)alerts.push('「'+title+'」与销项数不符。');
+     if(diff.note)alerts.push(forms.kind?diff.note:'「'+title+'」与销项数不符。');
      for(const [f,n] of diff.changes)changes.set(f,n);
     }catch(e){alerts.push(e.message)}
    }
@@ -454,6 +454,9 @@ globalThis.letterWordPane=(()=>{
     const tags=[...groups.keys()].filter(t=>t.startsWith(key));
     kinds.set(key,names.has('主题')&&names.has('收文单位')?'工作联系函':engine.kindFor(tags,headline));
    }
+   const formFor=kind=>kind===engine.forms?.dailyKind?engine.forms:
+    kind&&kind===engine.forms?.handover?.kind?engine.forms.handover:
+    kind&&kind===engine.forms?.groupReport?.kind?engine.forms.groupReport:null;
    let refreshReport;
    const editable=[];
    const fieldSets=new Map([...families.keys()].map(key=>[key,new Map()]));
@@ -466,7 +469,7 @@ globalThis.letterWordPane=(()=>{
     }
     input.placeholder=title;input.maxLength=30000;
     const kind=kinds.get(tag.slice(0,12));
-    const daily=kind===engine.forms?.dailyKind;
+    const forms=formFor(kind),daily=!!forms;
     const family=tag.slice(0,12),familyFields=fieldSets.get(family);
     const blank=daily?'____':'〔'+title+'〕';
     const old=first.text,trimmed=old.replace(/\n$/,'');
@@ -482,14 +485,13 @@ globalThis.letterWordPane=(()=>{
     }
     const body=title==='正文'||title==='会议内容'&&kind==='会议纪要';
     const letter=kind==='工作联系函'&&body;
-    const state={rows,tag,title,input,blank,daily};
-    editable.push({state,familyFields});
+    const state={rows,tag,title,input,blank,daily,positions:forms?.positions?.get(title)||1};
+    editable.push({state,familyFields,forms});
     if(familyFields.has(title))familyFields.set(title,null);
     else familyFields.set(title,state);
-    const forms=engine.forms;
     if(daily&&forms.outputs.has(title)){
      input.readOnly=true;input.placeholder='自动计算';
-     input.setAttribute('aria-description',forms.outputs.get(title).detail?'按已填的加急户明细计算。':'按对应的累计和正式销项自动计算。');
+     input.setAttribute('aria-description',forms===engine.forms.handover||forms===engine.forms.groupReport?'按查验汇报中的对应分组自动计算。':forms.outputs.get(title).detail?'按已填的加急户明细计算。':'按对应的累计和正式销项自动计算。');
      label.append('（自动）');continue;
     }
     const numeric=daily&&forms.numbers.has(title);
@@ -525,12 +527,12 @@ globalThis.letterWordPane=(()=>{
     const keys=[...fields.keys()].filter(k=>/^(?:房号|楼栋及房号(?:（选填）)?|房屋编号|主送|收文单位|收文部门|称谓或主送|项目名称|项目及班组|汇报月份|汇报日期)$/.test(k));
     identities.set(fields,keys.map(k=>fields.get(k)));
    }
-   for(const {state,familyFields} of editable){
-    const row=state.daily?engine.forms.identities.get(state.title):null;
+   for(const {state,familyFields,forms} of editable){
+    const row=forms?.identities.get(state.title);
     state.context=[...identities.get(familyFields),...(row||[]).map(k=>familyFields.get(k))];
    }
-   if(fieldSets.size===1&&[...kinds.values()][0]===engine.forms?.dailyKind)
-    refreshReport=dailyTools(engine.forms,[...fieldSets.values()][0],container);
+   const form=fieldSets.size===1&&formFor([...kinds.values()][0]);
+   if(form)refreshReport=dailyTools(form,[...fieldSets.values()][0],container);
    fieldDoc=true;
    id('fieldCount').textContent=groups.size+' 项 · 输入后自动同步';
    id('documentKind').textContent=new Set(kinds.values()).size===1?[...kinds.values()][0]:'组合文稿';

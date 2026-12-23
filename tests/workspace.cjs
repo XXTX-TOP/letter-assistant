@@ -69,8 +69,48 @@ const {pathToFileURL}=require('node:url');
   if(process.argv[4]){
    const mac=await browser.newPage({offline:true,colorScheme:'dark'});
    mac.on('pageerror',e=>errors.push(e.message));
-   await mac.addInitScript(()=>{window.webkit={messageHandlers:{letterDesktop:{postMessage(){}}}}});
+   assert.equal(await p.evaluate(()=>document.documentElement.classList.contains('macOffice')),false);
+   await mac.addInitScript(()=>{
+    window.webkit={messageHandlers:{letterDesktop:{postMessage(){}}}};
+    const load=document.fonts.load.bind(document.fonts);
+    window.initialFaces=[];
+    document.fonts.load=(name,...args)=>{
+     if(!document.body&&document.documentElement.classList.contains('macOffice'))window.initialFaces.push(name);
+     return load(name,...args);
+    };
+   });
    await mac.goto(pathToFileURL(process.argv[4]).href);
+   assert.deepEqual(await mac.evaluate(()=>window.initialFaces),['14px "Letter Song"','14px "Letter Fang"']);
+   // A native view change, scroll and resize burst must fit the final
+   // geometry once, including an immediate fit requested before the frame.
+   const burst=await mac.evaluate(async()=>{
+    const tick=()=>new Promise(requestAnimationFrame);
+    await songReady;await document.fonts.ready;await tick();await tick();
+    const original=zoom,paper=$('sheets').innerHTML;
+    let fits=0;
+    zoom=(...args)=>{fits++;return original(...args)};
+    const aligned=()=>{
+     const desk=$('desk'),page=document.querySelector('.paper');
+     const avail=desk.clientWidth-parseFloat(getComputedStyle(desk).paddingLeft)*2-2;
+     const factor=Math.min(1.14,avail/page.offsetWidth);
+     return Math.abs(Number($('sheets').style.getPropertyValue('--paper-scale'))-factor)<1e-8;
+    };
+    try{
+     const send=()=>{
+      macWorkspace('view','toggle');
+      $('desk').dispatchEvent(new Event('scroll'));
+      window.dispatchEvent(new Event('resize'));
+     };
+     send();await tick();await tick();
+     const wide=[fits,aligned(),document.documentElement.classList.contains('macPaperOnly')];
+     fits=0;send();$('fit').click();
+     const immediate=aligned();
+     await tick();await tick();
+     return [...wide,fits,immediate,aligned(),document.documentElement.classList.contains('macPaperOnly'),
+      paper===$('sheets').innerHTML];
+    }finally{zoom=original}
+   });
+   assert.deepEqual(burst,[1,true,true,1,true,true,false,true]);
    await mac.evaluate(()=>{projectUI.choose('工程维改工作报告')});
    for(const height of [625,796,810,811,960]){
     await mac.setViewportSize({width:1198,height});

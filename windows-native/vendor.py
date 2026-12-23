@@ -1,6 +1,8 @@
 """Build-time only. Verify pinned portable code before extracting regular files."""
 import hashlib
 import io
+import os
+import tempfile
 import tarfile
 import urllib.request
 from pathlib import Path, PurePosixPath
@@ -16,16 +18,29 @@ def fetch(folder):
         url = 'https://codeload.github.com/'+repo+'/tar.gz/refs/tags/'+version
         target = folder/key
         target.mkdir(exist_ok=True, parents=True)
-        for i in range(3):
-            try:
-                with urllib.request.urlopen(url, timeout=40) as response:
-                    data = response.read(9000000)
-                break
-            except OSError:
-                if i == 2:
-                    raise
-        if hashlib.sha256(data).hexdigest() != sha:
-            raise ValueError('Unexpected source digest for '+repo)
+        cache_dir = os.environ.get('LETTER_VENDOR_CACHE')
+        cached = Path(cache_dir)/f'{key}-{sha}.tar.gz' if cache_dir else None
+        data = cached.read_bytes() if cached and cached.is_file() else None
+        if data is None or hashlib.sha256(data).hexdigest() != sha:
+            for i in range(3):
+                try:
+                    with urllib.request.urlopen(url, timeout=40) as response:
+                        data = response.read(9000000)
+                    break
+                except OSError:
+                    if i == 2:
+                        raise
+            if hashlib.sha256(data).hexdigest() != sha:
+                raise ValueError('Unexpected source digest for '+repo)
+            if cached:
+                cached.parent.mkdir(parents=True, exist_ok=True)
+                with tempfile.NamedTemporaryFile(dir=cached.parent, delete=False) as tmp:
+                    tmp.write(data)
+                    temp_path = Path(tmp.name)
+                try:
+                    os.replace(temp_path, cached)
+                finally:
+                    temp_path.unlink(missing_ok=True)
         with tarfile.open(fileobj=io.BytesIO(data)) as tf:
             for entry in tf:
                 p = PurePosixPath(entry.name)

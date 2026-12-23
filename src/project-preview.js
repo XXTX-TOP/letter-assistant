@@ -3,6 +3,7 @@ const projectPreview=(()=>{
  function header(m){
   const g=m.geo,{effective,code,branding}=m.header;
   const h=`top:${g.header/20}pt;left:${g.l/20}pt;right:${g.r/20}pt`;
+  if(m.header.groupReport)return '<div data-field="handoverTitle" class="groupPaperText groupPaperHead" style="'+h+'">'+esc(code)+'</div>';
   if(m.liftPaper)return '<img class="liftBackdrop" alt="北方物业电梯维保底图" src="'+vectorData('paper')+'">';
   if(m.header.notice)return m.header.marks.map(({side,source,w,h,y,url})=>{
    const src=source==='custom'?url:vectorData(source==='north'?'gold':'seal');
@@ -46,23 +47,29 @@ const projectPreview=(()=>{
  function footer(m,index,total){
   if(m.pageStyle==='none')return '';
   const label=m.pageStyle==='single'?String(index):m.pageStyle==='dash'?'— '+index+' —':'第 '+index+' 页 共 '+total+' 页';
+  if(m.groupReport){
+   const dept=m.groupReport.department;
+   return `<div data-field="pageStyle" class="pagenum groupPaperText groupPaperHead" style="bottom:${m.geo.footer/20}pt;left:${m.geo.l/20}pt;right:${m.geo.r/20}pt">${dept?esc(dept)+'  |  ':''}${label}</div>`;
+  }
   return `<div data-field="pageStyle" class="pagenum" style="bottom:${m.geo.footer/20}pt">${label}</div>`;
  }
  function paragraph(b,s=b.text,offset=b.offset,continued=false,last=true){
   const anchor=' data-block="'+b.previewIndex+'" data-shift="'+((offset||0)-(b.offset||0))+'"';
   const tag=b.field==='body'&&offset!=null?' data-offset="'+offset+'"':'';
-  const adjust=b.underline?';text-decoration:underline':b.tracking?';letter-spacing:'+b.tracking/20+'pt':b.reportSpacing?(originalFace?';letter-spacing:-.025em':";font-feature-settings:'palt'"):'';
+  let adjust=b.underline?';text-decoration:underline':b.tracking?';letter-spacing:'+b.tracking/20+'pt':b.reportSpacing?(originalFace?';letter-spacing:-.025em':";font-feature-settings:'palt'"):'';
+  if(b.shade)adjust+=';background-color:#'+b.shade+';background-clip:content-box';
+  if(b.titleRule)adjust+=';border-bottom:1pt solid #4f81bd;padding-bottom:4pt;margin-bottom:5pt';
   const style=`font-size:${b.size}pt;line-height:${b.line/20}pt;color:#${b.color||'111111'};text-align:${b.align==='both'?'justify':b.align};text-indent:${continued?0:b.indent}em;padding-top:${continued?0:b.before/20}pt;padding-bottom:${last?b.after/20:0}pt;margin-left:${(b.left||0)/20}pt${adjust}`;
   const label=b.strong&&!continued&&/^[^：；。\n]{1,48}[：；]/.exec(s);
   const part=(v,at=0)=>textMarks.html(v,b.marks,esc,(offset||0)-(b.offset||0)+at);
-  let value=label?'<b>'+part(label[0])+'</b>'+part(s.slice(label[0].length),label[0].length):part(s);
+  let value=label?(b.labelColor?'<b style="color:#'+b.labelColor+'">':'<b>')+part(label[0])+'</b>'+part(s.slice(label[0].length),label[0].length):part(s);
   if(b.handLines)value=value.replace(/_{4,}/g,'<span class="song">$&</span>');
   const seq=b.list&&!continued?' data-seq="'+b.list.n+'."':'';
-  return `<div class="docP${b.role==='title'?' docMainTitle':''}${b.bold?' docBold':''}${b.font==='宋体'?' song':''}${b.rule?' docRule':''}${b.role==='receipt'?' docReceipt':''}" data-field="${b.field}"${tag}${seq}${anchor} style="${style}">${value}</div>`;
+  return `<div class="docP${b.role==='title'?' docMainTitle':''}${b.bold?' docBold':''}${b.font==='宋体'?' song':b.font==='Noto Sans CJK SC'?' groupPaperText':''}${b.rule?' docRule':''}${b.role==='receipt'?' docReceipt':''}" data-field="${b.field}"${tag}${seq}${anchor} style="${style}">${value}</div>`;
  }
  function tableOpen(b){
   const sum=b.widths.reduce((a,x)=>a+x,0);
-  return '<table class="docGrid '+b.type+(b.rateGrid?' rateGrid':'')+(b.contract?' song':'')+'" data-field="'+b.field+'"><colgroup>'+b.widths.map(w=>'<col style="width:'+100*w/sum+'%">').join('')+'</colgroup>';
+  return '<table class="docGrid '+b.type+(b.rateGrid?' rateGrid':b.groupGrid?' groupPaperTable groupPaperText':'')+(b.contract?' song':'')+'" data-field="'+b.field+'"><colgroup>'+b.widths.map(w=>'<col style="width:'+100*w/sum+'%">').join('')+'</colgroup>';
  }
  function row(b,i){
   const form=b.type==='form';
@@ -70,10 +77,10 @@ const projectPreview=(()=>{
    const name=form?[['','title','','venue'],['','date'],['','host','','recorder']][i][j]:b.field;
    const cls=form&&j%2===0?'spread':form&&i===1||!form&&i&&j===1?'left':'';
    const span=form&&i===1&&j===1?3:1;
-   const path=b.rateGrid?b.origins[i]?.[j]||'':form||!j||b.contract?'':i?'rows.'+b.indices[i-1]+'.'+(j-1):'headers.'+(j-1);
+   const path=b.rateGrid||b.groupGrid?b.origins[i]?.[j]||'':form||!j||b.contract?'':i?'rows.'+b.indices[i-1]+'.'+(j-1):'headers.'+(j-1);
    return `<td data-field="${name}" data-origin="${path}" data-start="" class="${cls}" colspan="${span}">${textMarks.html(s,b.marks?.[i]?.[j],esc)}</td>`;
   });
-  return `<tr class="${form||i===0?'song':b.rateGrid&&i>=b.subtotal?'docBold':''}" style="height:${b.heights[i]/20}pt">${cells.join('')}</tr>`;
+  return `<tr class="${form||!b.groupGrid&&i===0?'song':b.rateGrid&&i>=b.subtotal?'docBold':''}" style="height:${b.heights[i]/20}pt">${cells.join('')}</tr>`;
  }
  function workTable(b){
   const total=b.widths.reduce((a,n)=>a+n,0);
@@ -98,6 +105,23 @@ const projectPreview=(()=>{
   if(b.type==='contractSign')return '<div class="contractSign song" data-field="ctsign">'+b.signature.map(side=>'<div>'+side.map(s=>'<div>'+esc(s)+'</div>').join('')+'</div>').join('')+'</div>';
   if(b.type==='signBox')return `<div class="docSignBox song" data-field="box">${b.label}<div style="height:${b.height/20}pt"></div></div>`;
   return paragraph(b);
+ }
+ // The current measurement table owns exactly one notice snapshot. A
+ // document switch or font/width reset invalidates both at the same time.
+ const notices=new WeakMap();
+ function reuseParagraph(row,b){
+  const saved=row?.snapshot;
+  if(!saved||saved.text!==b.text)return null;
+  for(const k in b)if(k!=='offset'&&saved[k]!==b[k])return null;
+  for(const k in saved)if(!(k in b))return null;
+  if(saved.offset===b.offset)return row;
+  // Only the absolute cursor position changed. The original HTML key
+  // excludes this attribute. Do not modify the prior snapshot in place.
+  if(b.field!=='body'||!Number.isSafeInteger(saved.offset)||!Number.isSafeInteger(b.offset))return null;
+  const anchor=' data-field="body" data-offset="';
+  const from=anchor+saved.offset+'"';
+  if(!row.html.includes(from))return null;
+  return {html:row.html.replace(from,anchor+b.offset+'"'),key:row.key,snapshot:{...b}};
  }
  function render(m,target){
   personalFonts.apply(m);
@@ -154,15 +178,25 @@ const projectPreview=(()=>{
   }
   const paragraphs=[];
   m.items.forEach((b,i)=>{b.previewIndex=i});
-  if(m.items.length>=24){
-   measureParagraphs(measure,nextHeights,add=>{
-    m.items.forEach((b,i)=>{
-     if(b.type!=='p'||b.text.length>2000)return;
-     const html=single(b),key=geometryKey(html);
-     paragraphs[i]={html,key};
-     add(key,html);
-    });
+  const notice=projectDocs.noticeBrand(m.kind)&&m.items.every(b=>b.type==='p');
+  const previous=notice&&target==='docBody'?notices.get(heights):null;
+  const prior=previous?.kind===m.kind?previous:null;
+  if(m.items.length>=24||notice){
+   const collect=add=>m.items.forEach((b,i)=>{
+    if(b.type!=='p'||b.text.length>2000)return;
+    let row=reuseParagraph(prior?.paragraphs[i],b);
+    if(!row){
+     const html=single(b);
+     // Only primitive inputs. Rich runs, lists and font-dependent tracking
+     // always use the formatter. Never cache the whole draft or a logo URL.
+     const save=notice&&!b.reportSpacing&&Object.values(b).every(v=>typeof v!=='object');
+     row={html,key:geometryKey(html),snapshot:save?{...b}:null};
+    }
+    paragraphs[i]=row;
+    if(add)add(row.key,row.html);
    });
+   if(m.items.length>=24)measureParagraphs(measure,nextHeights,collect);
+   else collect(null);
   }
   const measured=(b,i)=>paragraphs[i]?size(paragraphs[i].html,paragraphs[i].key):size(single(b));
   m.items.forEach((b,i)=>{
@@ -182,8 +216,9 @@ const projectPreview=(()=>{
   });
   if(!m.items.length)put('<div class="dim">请在左侧填写标题和正文。</div>');
   measure.replaceChildren();heights=nextHeights;
-  updateSheets(pp,m,px,0);
-  zoom();desk.scrollTop=oldY;desk.scrollLeft=oldX;followInput(target);countPages();
+  updateSheets(pp,m,px,0,prior?.pages);
+  if(notice)notices.set(nextHeights,{kind:m.kind,paragraphs,pages:pp});
+  zoom(false);desk.scrollTop=oldY;desk.scrollLeft=oldX;followInput(target);countPages();
   return issues;
  }
  function review(m,issues){

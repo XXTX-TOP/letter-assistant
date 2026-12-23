@@ -1,6 +1,8 @@
 // All fixtures here are synthetic. Do not commit local documents or screenshots.
 'use strict';
 require('./hosted-only.cjs');
+require('./handover.cjs');
+const groupReportSample=require('./group-report.cjs');
 {
  const crc=require('../src/docx.js').crc;
  for(const count of [0,1,2,3,6,7,8,9,15,16,31,256,1033,99999]){
@@ -47,8 +49,10 @@ const {groups,items,standards,layouts}=p.catalog;
 assert.equal(groups.size,12);
 assert.deepEqual(groups.get('员工考核'),['考核单','警告通知书']);
 assert.deepEqual(groups.get('电梯安全管理'),require('../src/forms.js').elevator);
-assert.equal(items.size,145);
-assert.equal(p.catalog.pins.length,51);
+assert.equal(items.size,147);
+assert.equal(p.catalog.pins.length,53);
+assert(p.catalog.pins.includes('工程整改进度汇报（集团版）'));
+assert(p.catalog.pins.includes('承接查验及整改进度汇报'));
 assert.equal(groups.get('标准公文').length,15);
 assert.equal(new Set([...groups.values()].flat()).size,items.size);
 const base={title:'项目文件 & 校验 <样本>',issuer:'示例项目服务中心',dept:'项目部',to:'示例单位',
@@ -57,6 +61,7 @@ function sample(kind){
  const d={...p.blank(kind),...base};
  if(d.sheet){const raw=p.blank(kind);raw.embed=false;return raw}
  if(d.contract){const raw=p.blank(kind);raw.embed=false;raw.contract.project='测试园区';return raw}
+ if(d.handover){const raw=p.blank(kind);raw.embed=false;Object.assign(raw.handover,{project:'示例园区',total:'9',closed:'0'});return raw}
  if(d.daily){const raw=p.blank(kind);raw.embed=false;Object.assign(raw.daily,{project:'样本',month:'2',day:'29',total:'9',closed:'0'});return raw}
  if(p.isMeeting(d))Object.assign(d,{venue:'一楼',attendees:'甲\n乙',host:'甲',recorder:'乙',confirmation:'请另行签名。',box:'normal',rows:[['核对资料','例会小组','另行安排']]});
  if(d.rect)Object.assign(d.rect,{room:'1-101',actions:'核对记录',due:'约定时间内',serial:'8',receipt:'both',log:true});
@@ -383,7 +388,7 @@ for(const data of [{day:'1a'},{total:-1},{closed:'1%'},{plan:'3.1'},{firms:null}
    if(standard==='official'){assert.equal(s.geo.width,Math.round(156*1440/25.4));assert.equal(s.size,16)}
    await generate(d);
   }
-  await generate(warm);await generate(rectDraft);await generate(custom);
+  await generate(warm);await generate(rectDraft);await generate(custom);await generate(groupReportSample);
   for(const d of [demo,paper,zero,report({total:32,closed:1}).d])await generate(d);
   execFileSync(process.platform==='win32'?'python':'python3',['-B',path.join(__dirname,'project-files.py'),tmp,String(index)],{stdio:'inherit'});
  }finally{fs.rmSync(tmp,{recursive:true,force:true})}
