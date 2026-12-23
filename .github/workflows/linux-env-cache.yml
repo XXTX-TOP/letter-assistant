@@ -18,8 +18,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {arch: amd64, runner: ubuntu-22.04}
-          - {arch: arm64, runner: ubuntu-22.04-arm}
+          - {suite: beige, arch: amd64, runner: ubuntu-22.04, family: deepin}
+          - {suite: beige, arch: arm64, runner: ubuntu-22.04-arm, family: deepin}
+          - {suite: nile, arch: amd64, runner: ubuntu-22.04, family: openkylin}
+          - {suite: nile, arch: arm64, runner: ubuntu-22.04-arm, family: openkylin}
+          - {suite: yangtze, arch: amd64, runner: ubuntu-22.04, family: openkylin}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
     steps:
@@ -35,7 +38,7 @@ jobs:
         id: rootfs
         with:
           path: ${{ runner.temp }}/letter-rootfs-cache
-          key: linux-rootfs-v1-beige-${{ matrix.arch }}-${{ hashFiles('tests/linux/rootfs/sources.json', 'tests/linux/rootfs/cache-image.py') }}
+          key: linux-rootfs-v1-${{ matrix.suite }}-${{ matrix.arch }}-${{ hashFiles('tests/linux/rootfs/sources.json', 'tests/linux/rootfs/cache-image.py') }}
       - name: Check pins, negative fixtures and actual bytes
         env:
           LETTER_LINUX_RUNTIME_CACHE: ${{ runner.temp }}/letter-linux-runtime
@@ -49,8 +52,8 @@ jobs:
             sudo apt-get install -y --no-install-recommends skopeo
           fi
           time python3 -B packaging/linux/runtime.py "$RUNNER_TEMP"
-          image=$(python3 -IB tests/linux/rootfs/cache-image.py beige "${{ matrix.arch }}" "$LETTER_ROOTFS_CACHE")
-          docker run --rm --network none --entrypoint /bin/sh "$image" -ec 'test "$(dpkg --print-architecture)" = "$1"; grep -i "^ID=.*deepin" /etc/os-release; getconf GNU_LIBC_VERSION' check "${{ matrix.arch }}"
+          image=$(python3 -IB tests/linux/rootfs/cache-image.py "${{ matrix.suite }}" "${{ matrix.arch }}" "$LETTER_ROOTFS_CACHE")
+          docker run --rm --network none --entrypoint /bin/sh "$image" -ec 'test "$(dpkg --print-architecture)" = "$1"; grep -Eiq "^ID=\"?$2\"?$" /etc/os-release; getconf GNU_LIBC_VERSION' check "${{ matrix.arch }}" "${{ matrix.family }}"
       - uses: actions/cache/save@v4
         if: steps.runtime.outputs.cache-hit != 'true'
         with:
@@ -60,15 +63,18 @@ jobs:
         if: steps.rootfs.outputs.cache-hit != 'true'
         with:
           path: ${{ runner.temp }}/letter-rootfs-cache
-          key: linux-rootfs-v1-beige-${{ matrix.arch }}-${{ hashFiles('tests/linux/rootfs/sources.json', 'tests/linux/rootfs/cache-image.py') }}
+          key: linux-rootfs-v1-${{ matrix.suite }}-${{ matrix.arch }}-${{ hashFiles('tests/linux/rootfs/sources.json', 'tests/linux/rootfs/cache-image.py') }}
   restore:
     needs: prepare
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {arch: amd64, runner: ubuntu-22.04}
-          - {arch: arm64, runner: ubuntu-22.04-arm}
+          - {suite: beige, arch: amd64, runner: ubuntu-22.04, family: deepin}
+          - {suite: beige, arch: arm64, runner: ubuntu-22.04-arm, family: deepin}
+          - {suite: nile, arch: amd64, runner: ubuntu-22.04, family: openkylin}
+          - {suite: nile, arch: arm64, runner: ubuntu-22.04-arm, family: openkylin}
+          - {suite: yangtze, arch: amd64, runner: ubuntu-22.04, family: openkylin}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
     steps:
@@ -83,7 +89,7 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/letter-rootfs-cache
-          key: linux-rootfs-v1-beige-${{ matrix.arch }}-${{ hashFiles('tests/linux/rootfs/sources.json', 'tests/linux/rootfs/cache-image.py') }}
+          key: linux-rootfs-v1-${{ matrix.suite }}-${{ matrix.arch }}-${{ hashFiles('tests/linux/rootfs/sources.json', 'tests/linux/rootfs/cache-image.py') }}
           fail-on-cache-miss: true
       - name: Verify restored inputs on a fresh native runner without redownload
         env:
@@ -98,5 +104,5 @@ jobs:
             sudo apt-get install -y --no-install-recommends skopeo
           fi
           time python3 -B packaging/linux/runtime.py "$RUNNER_TEMP"
-          image=$(python3 -IB tests/linux/rootfs/cache-image.py beige "${{ matrix.arch }}" "$LETTER_ROOTFS_CACHE")
-          docker run --rm --network none --entrypoint /bin/sh "$image" -ec 'test "$(dpkg --print-architecture)" = "$1"; grep -i "^ID=.*deepin" /etc/os-release; getconf GNU_LIBC_VERSION' check "${{ matrix.arch }}"
+          image=$(python3 -IB tests/linux/rootfs/cache-image.py "${{ matrix.suite }}" "${{ matrix.arch }}" "$LETTER_ROOTFS_CACHE")
+          docker run --rm --network none --entrypoint /bin/sh "$image" -ec 'test "$(dpkg --print-architecture)" = "$1"; grep -Eiq "^ID=\"?$2\"?$" /etc/os-release; getconf GNU_LIBC_VERSION' check "${{ matrix.arch }}" "${{ matrix.family }}"

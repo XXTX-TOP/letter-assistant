@@ -73,8 +73,11 @@ def prepare(suite, arch, cache):
     else:
         require(os.getenv('LETTER_LINUX_CACHE_REQUIRED') != '1', 'Required registry image cache miss')
         cache.mkdir(parents=True)
+        # Ubuntu 22.04's signed skopeo lacks --preserve-digests. The dir
+        # transport retains the original compression; verify() rejects any
+        # manifest conversion before the image can be loaded or cached.
         run('skopeo', '--override-os', 'linux', '--override-arch', arch,
-            'copy', '--preserve-digests', 'docker://'+row['base']+'@sha256:'+digest, 'dir:'+str(cache))
+            'copy', 'docker://'+row['base']+'@sha256:'+digest, 'dir:'+str(cache))
         config = verify(cache, digest, arch)
         source = 'verified download'
     verified = monotonic()

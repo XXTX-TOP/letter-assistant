@@ -54,4 +54,4 @@
 
 龙芯两种 ABI 缓存分离。既有系统 DEB 和旧世界 kernel、GRUB、BusyBox、UEFI 原始引导输入均按锁定摘要复查；VM 磁盘与测试状态每次重新建立。缓存损坏不能用于构建；更改受检输入或规则会切换缓存键。
 
-独立的 Linux immutable environment cache 工作流通过两个原生架构的首次准备及另一批托管机的强制缓存恢复验证下载复用，不能替代现有完整发布验收。
+独立的 Linux immutable environment cache 工作流通过 deepin、openKylin 五个原生架构组合的首次准备及另一批托管机的强制缓存恢复验证下载复用，不能替代现有完整发布验收。
