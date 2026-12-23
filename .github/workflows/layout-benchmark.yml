@@ -1,0 +1,41 @@
+name: Offline layout benchmark controls
+on:
+  pull_request:
+    paths:
+      - 'tests/perf-impact.py'
+      - 'tests/layout_paired_gate.py'
+      - 'tests/layout-paired-perf.cjs'
+      - 'tests/compare.py'
+      - '.github/workflows/regression.yml'
+      - '.github/workflows/layout-benchmark.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  controls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check conservative impact rules and unchanged gate
+        run: |
+          python3 -B tests/perf-impact.py --self-test
+          python3 -B tests/layout_paired_gate.py --self-test
+      - name: Build one real offline editor and compare it to itself
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --no-save --ignore-scripts playwright-core@1.55.0
+          python3 -B build.py
+          mkdir -p benchmark-controls
+          node tests/layout-paired-perf.cjs dist/LetterAssistant.html dist/LetterAssistant.html chrome benchmark-controls/same.json --controls
+          python3 -B tests/layout_paired_gate.py --controls benchmark-controls/same.json benchmark-controls/same.json.slow.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: benchmark-controls
+          path: benchmark-controls/*.json
+          if-no-files-found: ignore
+          retention-days: 14
