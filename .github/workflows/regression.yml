@@ -147,7 +147,15 @@ jobs:
           path: notice-proof/*.png
           retention-days: 5
           if-no-files-found: ignore
-      - name: Compare three paired runs to the previous release
+      - name: Classify offline benchmark impact (functional tests always run)
+        id: perf_impact
+        shell: bash
+        run: |
+          python3 -B tests/perf-impact.py --self-test
+          python3 -B tests/layout_paired_gate.py --self-test
+          python3 -B tests/perf-impact.py
+      - name: Compare paired runs to the previous release
+        if: steps.perf_impact.outputs.required != 'false'
         shell: bash
         run: |
           set -euo pipefail
@@ -162,10 +170,16 @@ jobs:
           echo "两版均使用已核验的同一套开源字体。" >> "$GITHUB_STEP_SUMMARY"
           python3 previous/build.py
           for i in 1 2 3; do
-            LETTER_BASELINE=1 node tests/perf.cjs previous/dist/LetterAssistant.html chrome > "metrics/old/run$i.json"
-            node tests/perf.cjs dist/LetterAssistant.html chrome > "metrics/new/run$i.json"
+            if [[ $i == 2 ]]; then
+              node tests/perf.cjs dist/LetterAssistant.html chrome > "metrics/new/run$i.json"
+              LETTER_BASELINE=1 node tests/perf.cjs previous/dist/LetterAssistant.html chrome > "metrics/old/run$i.json"
+            else
+              LETTER_BASELINE=1 node tests/perf.cjs previous/dist/LetterAssistant.html chrome > "metrics/old/run$i.json"
+              node tests/perf.cjs dist/LetterAssistant.html chrome > "metrics/new/run$i.json"
+            fi
           done
-          python3 tests/compare.py metrics/old metrics/new previous/dist/LetterAssistant.html dist/LetterAssistant.html | tee -a "$GITHUB_STEP_SUMMARY"
+          node tests/layout-paired-perf.cjs previous/dist/LetterAssistant.html dist/LetterAssistant.html chrome metrics/layout-paired.json
+          python3 -B tests/compare.py metrics/old metrics/new previous/dist/LetterAssistant.html dist/LetterAssistant.html metrics/layout-paired.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
