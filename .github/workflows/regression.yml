@@ -25,9 +25,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: ./.github/actions/npm-test-cache
       - name: Exercise the packaged Word pane with offline synthetic documents
         run: |
-          npm install --no-save --ignore-scripts playwright-core@1.55.0
           python3 -B office/package.py
           python3 -B office/package.py --site dist/word-site
           node --check dist/word-site/word/engine.js
@@ -43,13 +43,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Check repeated Word to PDF renders and signature positions
+      - name: Prepare the visual regression environment
         run: |
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install --no-install-recommends -y libreoffice-writer fonts-noto-cjk python3-venv
           python3 -m venv "$RUNNER_TEMP/visual"
-          "$RUNNER_TEMP/visual/bin/pip" install pymupdf==1.26.5
+      - uses: ./.github/actions/python-test-wheels
+        with:
+          package: pymupdf
+          python: ${{ runner.temp }}/visual/bin/python
+      - name: Check repeated Word to PDF renders and signature positions
+        run: |
+          set -euo pipefail
           "$RUNNER_TEMP/visual/bin/python" tests/visual.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Check 100 synthetic OOXML samples and measure a real LibreOffice PDF
         run: |
@@ -108,11 +114,11 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends python3-fonttools
+      - uses: ./.github/actions/npm-test-cache
       - name: Run offline UI and document regression
         env:
           FONT_TEST_PYTHON: /usr/bin/python3
         run: |
-          npm install --no-save --ignore-scripts playwright-core@1.55.0
           mkdir -p notice-proof
           node tests/live-preview-ui.cjs dist/LetterAssistant.html chrome
           node tests/diagnostics-ui.cjs dist/LetterAssistant.html chrome

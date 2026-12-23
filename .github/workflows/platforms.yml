@@ -221,6 +221,10 @@ jobs:
         with:
           go-version: '1.26.12'
           cache: false
+      - uses: ./.github/actions/go-build-cache
+        if: ${{ !github.event.release.tag_name && !inputs.tag }}
+        with:
+          target: darwin-arm64
       - name: Build or fetch the Apple Silicon package
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag || '' }}
@@ -236,6 +240,7 @@ jobs:
             (cd dist && grep -F -- '-macOS-arm64-Setup.pkg' SHA256SUMS.txt | shasum -a 256 -c -)
             python3 build.py --macos
           fi
+      - uses: ./.github/actions/npm-test-cache
       - name: Check the installed app, AppKit commands, DOCX, PDF and updates
         run: |
           set -euo pipefail
@@ -252,7 +257,6 @@ jobs:
           codesign --verify --strict "$app/Contents/MacOS/LetterPeer"
           cmp "$app/Contents/Resources/LetterAssistant.html" dist/macos/LetterAssistant.html
           node tests/live-preview.cjs
-          npm install --no-save --ignore-scripts playwright-core@1.55.0
           channel=chrome
           if [[ ! -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ]]; then
             node_modules/.bin/playwright-core install chromium --no-shell
@@ -331,6 +335,10 @@ jobs:
         with:
           go-version: '1.26.12'
           cache: false
+      - uses: ./.github/actions/go-build-cache
+        if: ${{ !github.event.release.tag_name && !inputs.tag }}
+        with:
+          target: darwin-amd64
       - name: Build or fetch Intel package
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag || '' }}
@@ -346,6 +354,7 @@ jobs:
             (cd dist && grep -F -- '-macOS-x86_64-Setup.pkg' SHA256SUMS.txt | shasum -a 256 -c -)
             python3 build.py --macos
           fi
+      - uses: ./.github/actions/npm-test-cache
       - name: Install on the disposable Intel runner and exercise the native editor
         run: |
           set -euo pipefail
@@ -362,7 +371,6 @@ jobs:
           codesign --verify --strict "$app/Contents/MacOS/LetterPeer"
           cmp "$app/Contents/Resources/LetterAssistant.html" dist/macos/LetterAssistant.html
           node tests/live-preview.cjs
-          npm install --no-save --ignore-scripts playwright-core@1.55.0
           channel=chrome
           if [[ ! -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ]]; then
             node_modules/.bin/playwright-core install chromium --no-shell
@@ -439,13 +447,12 @@ jobs:
         with:
           name: arm64-installer
           path: dist
+      - uses: ./.github/actions/npm-test-cache
       - name: Install, test and uninstall on Windows on Arm
         shell: pwsh
         run: |
           python build.py
           if ($LASTEXITCODE) { throw 'Build editor failed' }
-          npm install --no-save --ignore-scripts playwright-core@1.55.0
-          if ($LASTEXITCODE) { throw 'Playwright setup failed' }
           ./tests/windows-arm64.ps1
   test-index:
     needs: [linux-desktop, linux-parity, linux-community, linux-loong]

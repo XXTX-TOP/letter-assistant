@@ -33,6 +33,9 @@ jobs:
           go-version: '1.26.12'
           cache: false
 
+      - uses: ./.github/actions/go-build-cache
+        with:
+          target: windows-${{ matrix.arch }}
       - name: Compile both revisions on the same build host
         run: |
           foreach ($dir in @('prior','.')) {

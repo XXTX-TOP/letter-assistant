@@ -21,6 +21,10 @@ on:
       - 'packaging/*Peer*'
       - 'packaging/build_peer.py'
       - '.github/workflows/peer.yml'
+      - '.github/actions/go-build-cache/action.yml'
+      - '.github/actions/npm-test-cache/action.yml'
+      - 'package.json'
+      - 'package-lock.json'
 permissions:
   contents: read
 concurrency:
@@ -42,12 +46,23 @@ jobs:
         with:
           go-version: '1.26.12'
           cache: false
+      - name: Cache native Go test and compiler objects
+        id: go-cache
+        uses: ./.github/actions/go-build-cache
+        with:
+          target: peer-tests-${{ runner.os }}-${{ runner.arch }}
+      - name: Report Go compiler cache restoration
+        shell: pwsh
+        env:
+          CACHE_HIT: ${{ steps.go-cache.outputs.cache-hit }}
+        run: Write-Host "Go build cache exact hit: $env:CACHE_HIT"
       - name: Build anonymous draft shapes from the shared template model
         run: node tests/peer-fixtures.cjs
+      - uses: ./.github/actions/npm-test-cache
+        if: runner.os == 'Linux'
       - name: Offline desktop editor with a slow, synthetic second participant
         if: runner.os == 'Linux'
         run: |
-          npm install --no-save --ignore-scripts playwright-core@1.55.0
           python3 build.py --macos
           node tests/peer-ui.cjs
       - name: Validate the peer with disposable keys and loopback connections

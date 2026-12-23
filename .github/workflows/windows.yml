@@ -29,6 +29,7 @@ jobs:
           if ($env:TAG -and $env:TAG -ne "v$version") { throw 'Tag mismatch' }
           gh release download "v$version" -p "LetterAssistant-$version-Win10-11-Setup.exe" -p "LetterAssistant-$version-Daily.html" -p 'SHA256SUMS.txt'
           if ($LASTEXITCODE) { throw 'Release download failed' }
+      - uses: ./.github/actions/npm-test-cache
       - name: Verify the Windows 10 and 11 editor
         env:
           SOURCE_CHECK: ${{ github.event_name == 'workflow_dispatch' && inputs.build_from_source }}
@@ -39,8 +40,6 @@ jobs:
           if ($LASTEXITCODE) { throw 'OFL allowlist or editor build failed' }
           node tests/letter.cjs
           if ($LASTEXITCODE) { throw 'Letter fields failed' }
-          npm install --no-save --ignore-scripts playwright-core@1.55.0
-          if ($LASTEXITCODE) { throw 'Browser test setup failed' }
           $version = (Get-Content .codex-plugin/plugin.json -Raw -Encoding UTF8 | ConvertFrom-Json).version
           $setup = "LetterAssistant-$version-Win10-11-Setup.exe"
           if ($env:SOURCE_CHECK -eq 'true') {

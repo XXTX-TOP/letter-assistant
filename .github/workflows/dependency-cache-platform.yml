@@ -1,0 +1,184 @@
+name: Verify dependency cache on one hosted platform
+on:
+  workflow_call:
+    inputs:
+      runner:
+        required: true
+        type: string
+      python-path:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  prime:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - uses: ./.github/actions/go-build-cache
+        id: go-cache
+        with:
+          target: dependency-proof-${{ runner.os }}-${{ runner.arch }}
+      - name: Create clean Python environment
+        shell: bash
+        run: python -m venv "$RUNNER_TEMP/dependency-proof"
+      - uses: ./.github/actions/npm-test-cache
+        id: npm
+      - uses: ./.github/actions/python-test-wheels
+        id: reader
+        with:
+          package: pypdf
+          python: ${{ runner.temp }}/dependency-proof/${{ inputs.python-path }}
+      - uses: ./.github/actions/python-test-wheels
+        id: renderer
+        with:
+          package: pymupdf
+          python: ${{ runner.temp }}/dependency-proof/${{ inputs.python-path }}
+      - name: Build and test Go collaboration code · prime
+        shell: bash
+        working-directory: collab
+        env:
+          GOTOOLCHAIN: local
+          GOPROXY: 'off'
+          GO_CACHE_HIT: ${{ steps.go-cache.outputs.cache-hit }}
+          REQUIRE_GO_HIT: 'false'
+        run: |
+          set -euo pipefail
+          if [[ "$REQUIRE_GO_HIT" == true ]]; then
+            [[ "$GO_CACHE_HIT" == true ]] || { echo 'Expected exact Go cache restore'; exit 1; }
+          fi
+          time go build -x -trimpath -buildvcs=false -o "$RUNNER_TEMP/dependency-proof/peer.exe" . 2>"$RUNNER_TEMP/dependency-proof/go-build.log"
+          python - <<'PY'
+          import os,re
+          from pathlib import Path
+          trace=(Path(os.environ["RUNNER_TEMP"])/"dependency-proof/go-build.log").read_text(errors="replace")
+          compiles=sum(bool(re.search(r"[/\\]compile(?:\.exe)?[\"']?\s+-", line)) for line in trace.splitlines())
+          print("Actual Go compiler invocations:", compiles)
+          print("Go cache exact hit:", os.environ["GO_CACHE_HIT"])
+          if os.environ["REQUIRE_GO_HIT"]=="true":
+              assert compiles == 0, "Restored Go objects were not reused"
+          elif os.environ["GO_CACHE_HIT"]!="true":
+              assert compiles > 0, "Cold compilation proof has no compiler invocation"
+          PY
+          go vet ./...
+          go test -timeout 90s -count 1 ./...
+      - name: Exercise freshly installed dependencies
+        shell: bash
+        env:
+          PYTHON: ${{ runner.temp }}/dependency-proof/${{ inputs.python-path }}
+          NPM_HIT: ${{ steps.npm.outputs.cache-hit }}
+          PDF_HIT: ${{ steps.reader.outputs.cache-hit }}
+          RENDER_HIT: ${{ steps.renderer.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          node -e "if (typeof require('playwright-core').chromium.launch!=='function') throw Error('browser dependency not loaded')"
+          "$PYTHON" - <<'PY'
+          from io import BytesIO
+          from pypdf import PdfWriter, PdfReader
+          import pymupdf
+          writer = PdfWriter()
+          writer.add_blank_page(width=200, height=100)
+          out = BytesIO()
+          writer.write(out)
+          assert len(PdfReader(out, strict=True).pages) == 1
+          with pymupdf.open(stream=out.getvalue(), filetype="pdf") as document:
+              assert document.page_count == 1
+              pix = document[0].get_pixmap()
+              assert (pix.width, pix.height) == (200, 100)
+          PY
+          printf 'npm: %s, pypdf: %s, PyMuPDF: %s\n' "$NPM_HIT" "$PDF_HIT" "$RENDER_HIT" | tee -a "$GITHUB_STEP_SUMMARY"
+  restore:
+    needs: prime
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - uses: ./.github/actions/go-build-cache
+        id: go-cache
+        with:
+          target: dependency-proof-${{ runner.os }}-${{ runner.arch }}
+      - name: Create clean Python environment
+        shell: bash
+        run: python -m venv "$RUNNER_TEMP/dependency-proof"
+      - uses: ./.github/actions/npm-test-cache
+        id: npm
+        with:
+          require-cache-hit: 'true'
+      - uses: ./.github/actions/python-test-wheels
+        id: reader
+        with:
+          package: pypdf
+          python: ${{ runner.temp }}/dependency-proof/${{ inputs.python-path }}
+          require-cache-hit: 'true'
+      - uses: ./.github/actions/python-test-wheels
+        id: renderer
+        with:
+          package: pymupdf
+          python: ${{ runner.temp }}/dependency-proof/${{ inputs.python-path }}
+          require-cache-hit: 'true'
+      - name: Build and test Go collaboration code · restored
+        shell: bash
+        working-directory: collab
+        env:
+          GOTOOLCHAIN: local
+          GOPROXY: 'off'
+          GO_CACHE_HIT: ${{ steps.go-cache.outputs.cache-hit }}
+          REQUIRE_GO_HIT: 'true'
+        run: |
+          set -euo pipefail
+          if [[ "$REQUIRE_GO_HIT" == true ]]; then
+            [[ "$GO_CACHE_HIT" == true ]] || { echo 'Expected exact Go cache restore'; exit 1; }
+          fi
+          time go build -x -trimpath -buildvcs=false -o "$RUNNER_TEMP/dependency-proof/peer.exe" . 2>"$RUNNER_TEMP/dependency-proof/go-build.log"
+          python - <<'PY'
+          import os,re
+          from pathlib import Path
+          trace=(Path(os.environ["RUNNER_TEMP"])/"dependency-proof/go-build.log").read_text(errors="replace")
+          compiles=sum(bool(re.search(r"[/\\]compile(?:\.exe)?[\"']?\s+-", line)) for line in trace.splitlines())
+          print("Actual Go compiler invocations:", compiles)
+          print("Go cache exact hit:", os.environ["GO_CACHE_HIT"])
+          if os.environ["REQUIRE_GO_HIT"]=="true":
+              assert compiles == 0, "Restored Go objects were not reused"
+          elif os.environ["GO_CACHE_HIT"]!="true":
+              assert compiles > 0, "Cold compilation proof has no compiler invocation"
+          PY
+          go vet ./...
+          go test -timeout 90s -count 1 ./...
+      - name: Exercise freshly installed dependencies
+        shell: bash
+        env:
+          PYTHON: ${{ runner.temp }}/dependency-proof/${{ inputs.python-path }}
+          NPM_HIT: ${{ steps.npm.outputs.cache-hit }}
+          PDF_HIT: ${{ steps.reader.outputs.cache-hit }}
+          RENDER_HIT: ${{ steps.renderer.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          node -e "if (typeof require('playwright-core').chromium.launch!=='function') throw Error('browser dependency not loaded')"
+          "$PYTHON" - <<'PY'
+          from io import BytesIO
+          from pypdf import PdfWriter, PdfReader
+          import pymupdf
+          writer = PdfWriter()
+          writer.add_blank_page(width=200, height=100)
+          out = BytesIO()
+          writer.write(out)
+          assert len(PdfReader(out, strict=True).pages) == 1
+          with pymupdf.open(stream=out.getvalue(), filetype="pdf") as document:
+              assert document.page_count == 1
+              pix = document[0].get_pixmap()
+              assert (pix.width, pix.height) == (200, 100)
+          PY
+          printf 'npm: %s, pypdf: %s, PyMuPDF: %s\n' "$NPM_HIT" "$PDF_HIT" "$RENDER_HIT" | tee -a "$GITHUB_STEP_SUMMARY"
