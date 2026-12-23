@@ -25,8 +25,10 @@ const list=require('../src/faces.json');
   const upload=async(files,n)=>{
    const cho=p.waitForEvent('filechooser');await p.click('#fontPick');
    await (await cho).setFiles(files);
-   await p.waitForFunction(n=>$('fontStatus').textContent.includes('已核对 '+n+' 个字库文件'),n,{timeout:45000});
-   return p.locator('#fontStatus').innerText();
+   await p.waitForFunction(()=>/^已核对 |^无法核对字体/.test($('fontStatus').textContent),undefined,{timeout:45000});
+   const message=await p.locator('#fontStatus').innerText();
+   assert(message.includes('已核对 '+n+' 个字库文件'),message);
+   return message;
   };
   const wrong={name:'simsun.ttf',mimeType:'font/ttf',buffer:Buffer.alloc(127)};
   assert.match(await upload([wrong],0),/跳过 1 个/);
@@ -93,8 +95,12 @@ with zipfile.ZipFile(sys.argv[1]) as a,zipfile.ZipFile(sys.argv[2]) as b:
   const fixture=await fs.readFile(fixturePath);
   const fingerprint=require('node:crypto').createHash('sha256').update(fixture).digest('hex');
   const current=list.find(row=>row.id==='fang');
+  const meta=require('../src/font-sfnt.js').parse(new Uint8Array(fixture));
+  // The OFL fixture retains its actual OS/2 fsType (editable embedding),
+  // which need not equal the commercial catalog entry. Never alter fsType.
+  assert(meta.match(current.cn)&&meta.editable&&meta.fsType===8,'unexpected OFL fixture identity or permissions');
   const original=await fs.readFile(process.argv[2],'utf8');
-  const changed=original.replaceAll(JSON.stringify(current),JSON.stringify({...current,sha:fingerprint,bytes:fixture.length}));
+  const changed=original.replaceAll(JSON.stringify(current),JSON.stringify({...current,sha:fingerprint,bytes:fixture.length,bits:meta.fsType}));
   assert(changed!==original,'test catalog was not isolated');
   const target=path.join(root,'isolated-licensed-fixture.html');
   await fs.writeFile(target,changed);
@@ -106,7 +112,13 @@ with zipfile.ZipFile(sys.argv[1]) as a,zipfile.ZipFile(sys.argv[2]) as b:
   assert.equal(await p.evaluate(()=>personalFonts.hasOriginalFang()),true);
   assert.equal(await p.evaluate(()=>getComputedStyle(document.querySelector('.paper')).fontFamily.includes('LA_fang')),true);
   const name=await p.evaluate(async()=>{
-   const file=new File([await docx(model())],'fixture.docx');
+   const m=model();m.embed=true;
+   // Imported editable fonts still require affirmative embedding authorization.
+   if($('proofRights').checked)throw Error('embedding permission unexpectedly enabled');
+   let denied=false;try{await docx(m)}catch(e){denied=e.name==='AbortError'&&e.message.includes('有权嵌入字体')}
+   if(!denied)throw Error('embedding without authorization was not rejected');
+   $('proofRights').checked=true;$('proofRights').onchange();
+   const file=new File([await docx(m)],'fixture.docx');
    const data=await wordArchive.open(file);
    return new TextDecoder().decode(data.read('word/fontTable.xml'));
   });
