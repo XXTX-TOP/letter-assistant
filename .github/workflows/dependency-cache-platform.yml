@@ -41,6 +41,8 @@ jobs:
         with:
           package: pymupdf
           python: ${{ runner.temp }}/dependency-proof/${{ inputs.python-path }}
+      - name: Generate the same anonymous fixtures as the peer workflow
+        run: node tests/peer-fixtures.cjs
       - name: Build and test Go collaboration code · prime
         shell: bash
         working-directory: collab
@@ -129,6 +131,8 @@ jobs:
           package: pymupdf
           python: ${{ runner.temp }}/dependency-proof/${{ inputs.python-path }}
           require-cache-hit: 'true'
+      - name: Generate the same anonymous fixtures as the peer workflow
+        run: node tests/peer-fixtures.cjs
       - name: Build and test Go collaboration code · restored
         shell: bash
         working-directory: collab
