@@ -3,6 +3,7 @@ No browser, HTML, DOM, JIT, font installer or network service is needed.
 """
 from pathlib import Path
 import json
+import os
 import shutil
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -16,6 +17,13 @@ out.mkdir(exist_ok=True,parents=True)
 sys.path.insert(0, str(root/'packaging'))
 import font_payload
 import handbook
+if 'LETTER_NATIVE_RESOURCE_DIR' in os.environ or 'LETTER_NATIVE_RESOURCE_MANIFEST_SHA' in os.environ:
+    from resource_artifact import consume
+    consume()
+    # Recheck licensed raw font digests and verify decompressed payloads without
+    # regenerating the resource bundle or recompiling any native code.
+    font_payload.build(out, check_only=True)
+    raise SystemExit(0)
 font_payload.build(out)
 import font_metrics
 font_metrics.build(out)
