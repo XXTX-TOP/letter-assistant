@@ -2,15 +2,48 @@ name: Windows native editor
 on:
   workflow_dispatch:
   push:
-    branches: ['codex/letter-win-core','codex/native-cache-1223']
-    paths: ['windows-native/**','src/**','packaging/build_peer.py','collab/**','.github/workflows/win-native.yml','.github/actions/**']
+    branches: ['codex/letter-win-core','codex/native-cache-1223','codex/windows-resource-artifact-1223']
+    paths: ['windows-native/**','src/**','packaging/build_peer.py','packaging/font_payload.py','packaging/font_metrics.py','packaging/handbook.py','fonts/**','distribution_fonts.py','packaging/Letter.ico','.codex-plugin/plugin.json','LICENSE','collab/**','.github/workflows/win-native.yml','.github/actions/**']
 permissions:
   contents: read
 concurrency:
   group: win-core-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  build-resources:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    outputs:
+      artifact-name: ${{ steps.name.outputs.value }}
+      manifest-sha: ${{ steps.produce.outputs.manifest-sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: name
+        shell: pwsh
+        run: |
+          "value=win-resources-$env:GITHUB_SHA-$env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_OUTPUT
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/letter-vendor-archives
+          key: native-source-archives-v1-${{ hashFiles('windows-native/vendor.py') }}
+      - id: produce
+        name: Generate architecture-independent Windows resources once
+        env:
+          LETTER_VENDOR_CACHE: ${{ runner.temp }}/letter-vendor-archives
+        run: |
+          python -B windows-native/resource_artifact.py produce "$env:RUNNER_TEMP/letter-native-resources"
+          if ($LASTEXITCODE -ne 0) { throw 'Native resource production failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.name.outputs.value }}
+          path: ${{ runner.temp }}/letter-native-resources/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 5
   build:
+    needs: build-resources
     strategy:
       fail-fast: false
       matrix:
@@ -21,6 +54,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build-resources.outputs.artifact-name }}
+          path: ${{ runner.temp }}/letter-native-resources
+      - name: Verify exact resource artifact and enable reuse
+        env:
+          RESOURCE_MANIFEST: ${{ needs.build-resources.outputs.manifest-sha }}
+        run: |
+          $dir = "$env:RUNNER_TEMP/letter-native-resources"
+          python -B windows-native/resource_artifact.py verify "$dir" --manifest-sha "$env:RESOURCE_MANIFEST"
+          if ($LASTEXITCODE -ne 0) { throw 'Native resource artifact verification failed' }
+          "LETTER_NATIVE_RESOURCE_DIR=$dir" >> $env:GITHUB_ENV
+          "LETTER_NATIVE_RESOURCE_MANIFEST_SHA=$env:RESOURCE_MANIFEST" >> $env:GITHUB_ENV
       - uses: actions/setup-go@v6
         with:
           go-version: '1.26.12'
@@ -64,6 +110,11 @@ jobs:
           path: initial-native-cache-stats.json
           if-no-files-found: error
           retention-days: 14
+      - name: Prove fresh resources match inherited artifact on this architecture
+        if: github.ref == 'refs/heads/codex/windows-resource-artifact-1223'
+        run: |
+          python -B windows-native/resource_artifact.py proof
+          if ($LASTEXITCODE -ne 0) { throw 'Native resource parity/tampering test failed' }
       - name: Package a per-user setup with only the compiled app and licenses
         run: |
           $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
@@ -93,7 +144,12 @@ jobs:
           $root = 'dist/windows-native'
           $resource = (Get-FileHash "$root/resource100.bin").Hash
           $peer = (Get-FileHash "$root/LetterPeer.exe").Hash
+          $savedResourceDir = $env:LETTER_NATIVE_RESOURCE_DIR
+          $savedResourceSha = $env:LETTER_NATIVE_RESOURCE_MANIFEST_SHA
           try {
+            # Synthetic source edit must rebuild its resources, not reuse a clean commit artifact.
+            Remove-Item Env:LETTER_NATIVE_RESOURCE_DIR -ErrorAction SilentlyContinue
+            Remove-Item Env:LETTER_NATIVE_RESOURCE_MANIFEST_SHA -ErrorAction SilentlyContinue
             sccache --zero-stats
             if ($LASTEXITCODE -ne 0) { throw 'Cannot reset compilation cache stats' }
             [IO.File]::AppendAllText($file, "`r`n// Synthetic CI cache proof`r`n", [Text.UTF8Encoding]::new($false))
@@ -121,6 +177,8 @@ jobs:
             Get-Content native-cache-proof.json
           } finally {
             [IO.File]::WriteAllBytes($file, $original)
+            $env:LETTER_NATIVE_RESOURCE_DIR = $savedResourceDir
+            $env:LETTER_NATIVE_RESOURCE_MANIFEST_SHA = $savedResourceSha
           }
       - uses: actions/upload-artifact@v4
         if: matrix.arch == 'x64'
