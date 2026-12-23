@@ -53,22 +53,20 @@ def requested(text):
     return packages
 
 
-def paragraphs(control):
-    for block in control.split("\n\n"):
-        row = {}
-        for line in block.splitlines():
-            if ": " in line and not line.startswith((" ", "\t")):
-                key, value = line.split(": ", 1)
-                row[key] = value
-        if row:
-            yield row
+def plan_sha256(value):
+    algorithm, _, value = value.partition(":")
+    if algorithm.lower() != "sha256" or not HEX.fullmatch(value.lower()):
+        raise ValueError("APT did not provide an authenticated SHA-256")
+    return value.lower()
 
 
 def print_plan(stage, packages):
-    # Empty isolated archive directory: do not accidentally omit archives that
-    # a runner happened to leave in /var/cache/apt/archives.
+    # APT itself resolves the exact architecture variant and hash from the
+    # authenticated indexes. Its compatibility default is MD5 when printing
+    # URIs; explicitly request SHA-256 and reject any other algorithm.
     command = ["sudo", "apt-get", *AUTH, "-o", f"Dir::Cache::archives={stage}",
-               "--print-uris", "--download-only", "--no-install-recommends",
+               "-o", "Acquire::ForceHash=SHA256", "--print-uris",
+               "--download-only", "--no-install-recommends",
                "-y", "install", *packages]
     output = run(*command, capture=True)
     rows = []
@@ -77,9 +75,9 @@ def print_plan(stage, packages):
         if not line.startswith("'"):
             continue
         fields = shlex.split(line)
-        if len(fields) not in (3, 4):
-            raise RuntimeError(f"Unexpected APT archive record: {line!r}")
-        uri, filename, length = fields[:3]
+        if len(fields) != 4:
+            raise RuntimeError("Unexpected APT archive record")
+        _, filename, length, selected_hash = fields
         if not FILE.fullmatch(filename) or filename in names:
             raise ValueError("Unsafe or duplicate APT archive filename")
         names.add(filename)
@@ -90,53 +88,8 @@ def print_plan(stage, packages):
         if size <= 0:
             raise ValueError("Invalid APT archive size")
         rows.append(dict(name=package, version=unquote(version), arch=arch,
-                         file=filename, size=size, uri=uri,
-                         apt_hash=fields[3] if len(fields) == 4 else ""))
-    return rows
-
-
-def sha_from_index(rows):
-    if not rows:
-        return []
-    specs = [
-        f"{row['name']}{':' + row['arch'] if row['arch'] != 'all' else ''}={row['version']}"
-        for row in rows
-    ]
-    # One apt-cache invocation rather than reparsing the index for each package.
-    control = run("apt-cache", "show", *specs, capture=True)
-    stanzas = {}
-    for record in paragraphs(control):
-        # Ubuntu 25.10+ architecture variants preserve the ABI in the
-        # Architecture field and declare the optimized archive separately.
-        # Never conflate an amd64v3 archive with generic amd64 bytes.
-        effective_arch = record.get("Architecture-Variant") or record.get("Architecture")
-        key = record.get("Package"), record.get("Version"), effective_arch
-        stanzas.setdefault(key, []).append(record)
-    results = []
-    for row in rows:
-        key = row["name"], row["version"], row["arch"]
-        candidates = set()
-        printed = row["apt_hash"]
-        for record in stanzas.get(key, []):
-            hash256 = record.get("SHA256", "").lower()
-            if not HEX.fullmatch(hash256) or record.get("Size") != str(row["size"]):
-                continue
-            if printed and ":" in printed:
-                algorithm, value = printed.split(":", 1)
-                # apt-get usually prints MD5Sum; matching it identifies the
-                # signed index record, but authenticity always uses SHA-256.
-                if value and {k.lower(): v for k, v in record.items()}.get(algorithm.lower(), "").lower() != value.lower():
-                    continue
-            candidates.add(hash256)
-        if len(candidates) != 1:
-            observed = [(k[2], r.get("Architecture"), r.get("Architecture-Variant"), r.get("Size"),
-                         r.get("SHA256", "")[:12])
-                        for k, records in stanzas.items() if k[:2] == key[:2] for r in records]
-            raise RuntimeError(f"Missing or ambiguous authenticated SHA-256: {key}, "
-                               f"size {row['size']}, index records {observed}")
-        row = dict(row, sha256=candidates.pop())
-        results.append(row)
-    return sorted(results, key=lambda row: row["file"])
+                         file=filename, size=size, sha256=plan_sha256(selected_hash)))
+    return sorted(rows, key=lambda row: row["file"])
 
 
 def prepare(args):
@@ -157,10 +110,10 @@ def prepare(args):
     run("sudo", "apt-get", *AUTH, "-o", "APT::Update::Error-Mode=any", "update", "-qq")
     stage = Path(tempfile.mkdtemp(prefix="letter-apt-stage-", dir=Path(os.environ["RUNNER_TEMP"]).resolve()))
     stage.chmod(0o755)
-    rows = sha_from_index(print_plan(stage, packages))
-    # URI is not needed in the cached plan. SHA-256 is from the signed index,
-    # not supplied by a cache object. Include the selected URL in the key via
-    # its hash so distinct mirror/resolution plans cannot be silently mixed.
+    rows = print_plan(stage, packages)
+    # The selected SHA-256 comes from the signed index, never the cache.
+    # Different authenticated mirrors serving identical bytes may safely reuse
+    # the cache; variant and exact archive filename still distinguish ABI targets.
     plan_identity = dict(host=identity, packages=packages, archives=rows)
     key = hashlib.sha256(compact(plan_identity)).hexdigest()
     plan = dict(identity=identity, key=key, packages=packages, stage=str(stage),
@@ -246,6 +199,13 @@ def install(args):
 
 def self_test():
     assert requested("fontconfig libreoffice-writer fontconfig") == ["fontconfig", "libreoffice-writer"]
+    assert plan_sha256("SHA256:" + "a" * 64) == "a" * 64
+    try:
+        plan_sha256("MD5Sum:" + "a" * 32)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("accepted a weak hash")
     try:
         requested("--allow-unauthenticated")
     except ValueError:

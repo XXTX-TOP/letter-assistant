@@ -4,7 +4,8 @@ The visual regression and layout laboratory use the same explicit package set:
 LibreOffice Writer, Noto CJK fonts, fontconfig and python3-venv. The composite
 action always refreshes authenticated APT metadata (`APT::Update::Error-Mode=any`
 and no insecure or unauthenticated packages). It asks APT for the installation
-plan in an empty isolated archive directory, then binds the OS suite, host
+plan in an empty isolated archive directory, using APT's explicit SHA-256 output rather than an independent package lookup,
+then binds the OS suite, host
 architecture, sorted requested packages, exact resolved versions, sizes and
 package-index SHA-256 values in a cache key. An index update is never skipped.
 
@@ -26,4 +27,4 @@ Total timing includes the signed metadata refresh, cache operation and native
 installation. Savings are reported only after measurement; the mirror may
 sometimes be faster than downloading an archive cache. See the
 [APT manual](https://manpages.debian.org/bookworm/apt/apt-get.8.en.html) and
-[apt-cache metadata](https://manpages.debian.org/trixie/apt/apt-cache.8.en.html).
+[APT source implementing the overridable print-URI hash choice](https://sources.debian.org/src/apt/3.3.3/apt-private/private-install.cc).
