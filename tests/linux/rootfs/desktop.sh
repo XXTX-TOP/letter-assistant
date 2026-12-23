@@ -11,6 +11,11 @@ test "$(wc -l </proc/net/dev)" -eq 3
 grep -q 'lo:' /proc/net/dev
 mkdir -p "$HOME/Downloads" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$RUNNER_TEMP/linux-evidence"
 name=letter-assistant-preview
+if [[ $1 == font ]]; then
+  fc-cache -f
+  timeout 100s dbus-run-session -- /case/runtime/electron /case/tests/linux/fonts-installed.cjs
+  exit
+fi
 if [[ $1 == write ]]; then
   /usr/bin/letter-assistant-preview --preflight | tee "$RUNNER_TEMP/linux-evidence/preflight.txt"
   grep -qx 'userns=available' "$RUNNER_TEMP/linux-evidence/preflight.txt"

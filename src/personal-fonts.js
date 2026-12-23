@@ -73,6 +73,7 @@ const personalFonts=(()=>{
    if(window.webkit?.messageHandlers?.saveFile){
     try{for(const key of new TextDecoder().decode(await fontBytes('catalog')).split('\n'))native.add(key)}catch(_){}
    }
+   if(window.linuxFonts)await refreshLinuxCatalog();
    if(!list.every(has))try{
     db=await new Promise((resolve,reject)=>{
      const req=indexedDB.open('LetterAssistant.fonts.1',1);
@@ -86,10 +87,25 @@ const personalFonts=(()=>{
   return library;
  }
  const digest=letterSfnt.fingerprint;
+ async function refreshLinuxCatalog(){
+  if(!window.linuxFonts)return;
+  try{
+   const keys=await window.linuxFonts.catalog();
+   for(const key of keys)if(list.some(row=>row.sha===key)){native.add(key);
+    for(const row of list)if(row.sha===key)failed.delete(row.id);
+   }
+   // Imported copies and already-bound preview faces keep independent evidence.
+   for(const key of [...native])if(!keys.includes(key))native.delete(key);
+   refresh();
+  }catch(_){}
+ }
  async function readStored(row){
   await catalog();
   let raw=temporary.get(row.sha);
-  if(!raw&&native.has(row.sha))raw=await fontBytes(row.sha); // verified by the native handler
+  if(!raw&&native.has(row.sha)){
+   if(window.linuxFonts){const bytes=await window.linuxFonts.read(row.sha);if(bytes)raw=new Uint8Array(bytes);}
+   else raw=await fontBytes(row.sha); // verified by the native handler
+  }
   if(!raw&&stored.has(row.sha))raw=await access('get',row.sha);
   if(!raw&&!has(row))return;
   if(!(raw instanceof Uint8Array)||raw.length!==row.bytes||await digest(raw)!==row.sha)throw Error('字体校验失败');
@@ -110,7 +126,7 @@ const personalFonts=(()=>{
   }
   // Keep the native compressed fast path only after validation. The handler
   // independently checks the raw digest before compressing the pinned face.
-  if(!unpacked&&confirmed(row)&&native.has(row.sha)&&!temporary.has(row.sha)&&row.source!=='simsun.ttc'){
+  if(!window.linuxFonts&&!unpacked&&confirmed(row)&&native.has(row.sha)&&!temporary.has(row.sha)&&row.source!=='simsun.ttc'){
    const key=wordFaceKeys[row.id==='fang'?0:1];
    try{return await fontBytes('word-'+key+'-'+row.sha)}catch(_){}
   }
@@ -315,5 +331,5 @@ const personalFonts=(()=>{
    fontProof.invalidate(true);
   }
  };
- return {apply,source,ready,data,forWord,mayEmbed,catalog,ensure,recheck,has:confirmed,listed:has,available,cacheRejected,close,activateBase,hasOriginalFang};
+ return {apply,source,ready,data,forWord,mayEmbed,catalog,ensure,recheck,has:confirmed,listed:has,available,cacheRejected,close,activateBase,hasOriginalFang,refreshLinuxCatalog};
 })();

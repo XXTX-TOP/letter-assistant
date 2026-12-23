@@ -75,6 +75,21 @@ run_editor restore
 python3 -B tests/linux/verify.py "$evidence"
 /usr/bin/python3 -B tests/linux/ofd-check.py
 /usr/bin/python3 -B tests/linux/pdf-check.py
+# Optional candidate-only test, after ordinary PDF/Word comparison has
+# completed. Never modify the baseline geometry inputs or user profiles.
+if [ "${LETTER_TEST_SYSTEM_FONT:-}" = 1 ]; then
+  fontHome="$RUNNER_TEMP/linux-font-synthetic"
+  mkdir -p "$fontHome"/{config,cache,data,Downloads}
+  fontDesktop=("${desktop[@]}" "HOME=$fontHome" "XDG_CONFIG_HOME=$fontHome/config"
+    "XDG_CACHE_HOME=$fontHome/cache" "XDG_DATA_HOME=$fontHome/data")
+  fixture="$fontHome/data/fonts/中文目录/二级/合成字体.ttf"
+  /usr/bin/python3 tests/linux/font-fixture.py fonts/Song.ttf "$fixture"
+  "${fontDesktop[@]}" fc-cache -f
+  "${fontDesktop[@]}" timeout 90s xvfb-run -a dbus-run-session -- \
+    "$RUNNER_TEMP/runtime/electron" "$PWD/tests/linux/fonts-installed.cjs"
+  rm -f "$fixture"
+  "${fontDesktop[@]}" fc-cache -f
+fi
 profile="$XDG_CONFIG_HOME/$name"
 test -d "$profile"
 # Compare bytes of the disposable draft stores, without logging their names.

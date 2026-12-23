@@ -167,6 +167,11 @@ sudo apt-get -qq install -y --no-install-recommends bubblewrap xvfb xauth xdotoo
 python3 -B packaging/linux/runtime.py "$work/harness"
 cp --parents tests/hosted-only.cjs tests/preview-input.cjs tests/linux/installed.cjs \
  "$here/desktop.sh" "$lock" "$work/harness"
+if [[ $TEST_INPUT == candidate && $suite == beige ]]; then
+  cp --parents tests/linux/fonts-installed.cjs "$work/harness"
+  mkdir -p "$work/font-profile"/{home,config,cache,data}
+  /usr/bin/python3 tests/linux/font-fixture.py fonts/Song.ttf "$work/font-profile/data/fonts/中文目录/二级/合成字体.ttf"
+fi
 # Docker's default seccomp can block Chromium user namespaces. Keep Docker
 # restrictions intact. Run the exported rootfs read-only in a fresh offline
 # mount, PID, IPC and network namespace, as a regular user. Never expose /home.
@@ -196,6 +201,11 @@ phase reinstall
 install_package
 phase restore
 desktop restore
+if [[ $TEST_INPUT == candidate && $suite == beige ]]; then
+  phase font-discovery
+  desktop font | tee "$report/font-discovery.txt"
+  grep -q '^PASS installed font source proof' "$report/font-discovery.txt"
+fi
 phase documents
 cp -R "$work/profile/linux-evidence" "$RUNNER_TEMP/"
 evidence="$RUNNER_TEMP/linux-evidence"
