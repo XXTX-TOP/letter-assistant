@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Reuse only pinned, unmodified registry image bytes; verify all content before import."""
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from time import monotonic
+
+HERE = Path(__file__).resolve().parent
+MANIFEST_TYPES = {'application/vnd.docker.distribution.manifest.v2+json',
+                  'application/vnd.oci.image.manifest.v1+json'}
+
+
+def require(ok, msg):
+    if not ok:
+        raise ValueError(msg)
+
+
+def sha(file):
+    with file.open('rb') as src:
+        hash_ = sha256()
+        for block in iter(lambda: src.read(1024 * 1024), b''):
+            hash_.update(block)
+    return hash_.hexdigest()
+
+
+def checked_file(path, expected, size=None):
+    require(path.is_file() and not path.is_symlink(), 'Missing or unsafe image input: ' + path.name)
+    require(size is None or path.stat().st_size == size, 'Wrong image input size: ' + path.name)
+    require(sha(path) == expected, 'Image SHA-256 mismatch: ' + path.name)
+    return path
+
+
+def verify(cache, expected, arch):
+    require(cache.is_dir() and not cache.is_symlink(), 'Unsafe image cache directory')
+    require(re.fullmatch('[0-9a-f]{64}', expected) is not None, 'Invalid pinned image digest')
+    manifest = json.loads(checked_file(cache/'manifest.json', expected).read_text())
+    require(manifest.get('schemaVersion') == 2 and manifest.get('mediaType') in MANIFEST_TYPES, 'Expected a pinned single-platform image manifest')
+    def blob(item):
+        match = re.fullmatch('sha256:([0-9a-f]{64})', item['digest'])
+        require(match is not None and isinstance(item['size'], int) and item['size'] > 0, 'Invalid layer descriptor')
+        return checked_file(cache/match[1], match[1], item['size'])
+    config = blob(manifest['config'])
+    metadata = json.loads(config.read_text())
+    require(metadata.get('os') == 'linux' and metadata.get('architecture') == arch, 'Cached image platform mismatch')
+    layers = [blob(row) for row in manifest['layers']]
+    require(len(layers) == len(metadata['rootfs']['diff_ids']) and bool(layers), 'Incomplete rootfs image')
+    # The dir transport includes a fixed version marker; never consume extra
+    # entries (especially a rootfs, test profile, credential or signature).
+    allowed = {'manifest.json', 'version', config.name} | {p.name for p in layers}
+    require({p.name for p in cache.iterdir()} <= allowed, 'Unexpected registry cache entry')
+    version = cache/'version'
+    require(version.is_file() and not version.is_symlink() and version.read_bytes().strip() == b'Directory Transport Version: 1.1', 'Wrong dir transport version')
+    return 'sha256:' + config.name
+
+
+def run(*args):
+    subprocess.run(args, check=True, stdout=sys.stderr)
+
+
+def prepare(suite, arch, cache):
+    require(os.getenv('RUNNER_ENVIRONMENT') == 'github-hosted' and os.getenv('GITHUB_ACTIONS') == 'true' and os.getuid() != 0, 'GitHub-hosted runner required')
+    row = json.loads((HERE/'sources.json').read_text())['images'][suite]
+    digest = row[arch]
+    require(re.fullmatch('[0-9a-f]{64}', digest) is not None, 'Invalid pinned digest')
+    start = monotonic()
+    if cache.exists() or cache.is_symlink():
+        config = verify(cache, digest, arch)
+        source = 'verified hit'
+    else:
+        require(os.getenv('LETTER_LINUX_CACHE_REQUIRED') != '1', 'Required registry image cache miss')
+        cache.mkdir(parents=True)
+        run('skopeo', '--override-os', 'linux', '--override-arch', arch,
+            'copy', '--preserve-digests', 'docker://'+row['base']+'@sha256:'+digest, 'dir:'+str(cache))
+        config = verify(cache, digest, arch)
+        source = 'verified download'
+    verified = monotonic()
+    print(f'Rootfs archive cache: {source}; verified {verified-start:.2f}s', file=sys.stderr)
+    image = 'letter-rootfs-verified:' + digest
+    run('skopeo', 'copy', 'dir:'+str(cache), 'docker-daemon:'+image)
+    result = subprocess.check_output(['docker','image','inspect','--format','{{.Id}} {{.Architecture}}', image], text=True).strip()
+    require(result == config+' '+arch, 'Daemon image identity or architecture mismatch')
+    print(f'Rootfs import: {monotonic()-verified:.2f}s; config {config}', file=sys.stderr)
+    print(image)
+
+
+if __name__ == '__main__':
+    if sys.argv[1] == 'verify':
+        print(verify(Path(sys.argv[2]), sys.argv[3], sys.argv[4]))
+    else:
+        prepare(sys.argv[1], sys.argv[2], Path(sys.argv[3]))

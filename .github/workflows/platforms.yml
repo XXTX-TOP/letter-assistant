@@ -58,9 +58,17 @@ jobs:
           persist-credentials: false
       - uses: actions/cache@v4
         with:
-          path: ${{ runner.temp }}/loongnix
-          key: loong-v2-${{ matrix.arch }}-${{ hashFiles('tests/linux/loongarch/*.lock') }}
+          path: |
+            ${{ runner.temp }}/loongnix
+            ${{ runner.temp }}/loongnix-legacy
+          key: loong-v3-${{ matrix.arch }}-${{ hashFiles('tests/linux/loongarch/*.lock', 'tests/linux/loongarch/inputs.py', 'tests/linux/loongarch/legacy.py') }}
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/letter-linux-runtime
+          key: linux-runtime-v1-${{ matrix.arch }}-${{ hashFiles('packaging/linux/runtime.py') }}
       - name: Pin the Loongnix system and cross-package the matching ABI
+        env:
+          LETTER_LINUX_RUNTIME_CACHE: ${{ runner.temp }}/letter-linux-runtime
         run: |
           set -eu
           python3 -IB tests/linux/loongarch/inputs.py "${{ matrix.arch }}"
@@ -99,7 +107,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/letter-linux-runtime
+          key: linux-runtime-v1-${{ matrix.arch }}-${{ hashFiles('packaging/linux/runtime.py') }}
       - name: Verify native architecture and pinned Linux runtime
+        env:
+          LETTER_LINUX_RUNTIME_CACHE: ${{ runner.temp }}/letter-linux-runtime
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted

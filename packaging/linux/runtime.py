@@ -67,11 +67,29 @@ def target(cross=None):
 def download(arch, folder):
     expected = PLATFORMS[arch][3]
     url = url_for(arch)
+    # Cache only the original upstream archive, never extracted runtime or installed data.
+    cache = os.environ.get('LETTER_LINUX_RUNTIME_CACHE')
+    if cache:
+        folder = Path(cache)
+        folder.mkdir(parents=True, exist_ok=True)
+        require(folder.is_dir() and not folder.is_symlink(), 'Unsafe runtime cache directory')
     file = folder/url.rsplit('/', 1)[-1]
-    if not file.exists():
-        subprocess.run(['curl', '-fsSL', '--proto', '=https', '--proto-redir', '=https',
-                        '--max-time', '240', '--retry', '2', '-o', str(file), url], check=True)
+    require(not file.is_symlink(), 'Unsafe runtime cache archive')
+    hit = file.is_file()
+    if not hit:
+        require(os.getenv('LETTER_LINUX_CACHE_REQUIRED') != '1', 'Required runtime archive cache miss')
+        part = file.with_suffix('.part')
+        require(not part.exists() and not part.is_symlink(), 'Unsafe partial runtime archive')
+        try:
+            subprocess.run(['curl', '-fsSL', '--proto', '=https', '--proto-redir', '=https',
+                            '--max-time', '240', '--retry', '2', '-o', str(part), url], check=True)
+            require(part.is_file() and not part.is_symlink() and digest(part) == expected,
+                    'Downloaded Electron distribution SHA-256 mismatch')
+            part.replace(file)
+        finally:
+            part.unlink(missing_ok=True)
     require(file.is_file() and not file.is_symlink() and digest(file) == expected, 'Electron distribution SHA-256 mismatch')
+    print('Electron archive cache:', 'verified hit' if hit else 'verified download', flush=True)
     print(f'Electron {version_for(arch)} {arch} SHA-256 {expected}', flush=True)
     return file
 
