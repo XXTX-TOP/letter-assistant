@@ -205,11 +205,14 @@ def portable_members(plan, z, destination, workflow="regression"):
     require(type(manifest) is dict and set(manifest) == files, "wrong portable manifest set")
     # Validate all files before copying any of them to the unsigned release.
     verified = {}
+    total = 0
     for name in sorted(files):
         info = manifest[name]
         require(type(info) is dict and set(info) == {"size", "sha256"} and type(info["size"]) is int
                 and 0 < info["size"] <= 400_000_000 and re.fullmatch("[0-9a-f]{64}", info["sha256"]),
                 "bad portable file metadata")
+        total += info["size"]
+        require(total <= 400_000_000, "oversized portable bundle")
         data = member(z, name, info["size"])
         compare(data, info, name)
         verified[name] = data
