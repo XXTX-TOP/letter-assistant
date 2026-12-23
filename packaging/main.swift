@@ -253,7 +253,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         if helpBook?.open(anchor)==true {return}
         if anchor=="copyright" {
             NSApp.orderFrontStandardAboutPanel(options:[.applicationName:"工作联系函助手",
-                NSApplication.AboutPanelOptionKey(rawValue:"Copyright"):"© 熊世洁   xxtxtop@gmail.com"])
+                NSApplication.AboutPanelOptionKey(rawValue:"Copyright"):"© 熊世洁   产品反馈：xiongshijie@dotmail.com"])
             return
         }
         window.makeFirstResponder(web)

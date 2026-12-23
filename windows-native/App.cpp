@@ -260,7 +260,7 @@ class Workspace {
         ui.add(win,L"BUTTON",L"嵌入字体",EMBED,WS_TABSTOP|BS_AUTOCHECKBOX,ui.caption);
         label(PROOF,L"实时预览",ui.strong);
         label(STATUS,L"就绪",ui.caption);
-        label(AUTHOR,L"作者  熊世洁    xxtxtop@gmail.com    v" LA_VERSION,ui.caption);
+        label(AUTHOR,L"作者  熊世洁    反馈 xiongshijie@dotmail.com    v" LA_VERSION,ui.caption);
         label(NOTE_TEXT,L"",ui.caption);
         button(SHOW_LOG,L"更新日志");button(FONT_GUIDE,L"字体说明");button(DISMISS_NOTE,L"知道了");
         panel=control(win,L"STATIC",L"",FORM_PANEL,WS_CLIPCHILDREN|WS_VSCROLL,WS_EX_CONTROLPARENT);
@@ -330,8 +330,8 @@ class Workspace {
         ShowWindow(panel,fullPage?SW_HIDE:SW_SHOWNA);
         if(!fullPage)moveControl(panel,0,y,formWidth-1,body);
         moveControl(view,formWidth,y,width-formWidth,body);
-        moveControl(get(STATUS),gutter,height-px(34),width-px(376),px(30));
-        moveControl(get(AUTHOR),width-px(325),height-px(34),px(315),px(30));
+        moveControl(get(STATUS),gutter,height-px(34),width-px(441),px(30));
+        moveControl(get(AUTHOR),width-px(390),height-px(34),px(380),px(30));
         if(!fullPage)arrangeFields(form.offset);
         canvas.arrange(view,ui);
         updateProof();

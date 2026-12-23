@@ -60,7 +60,7 @@ lines+=['1 VERSIONINFO','FILEVERSION '+numbers,'PRODUCTVERSION '+numbers,'FILEOS
         '  VALUE "Translation", 0x0804, 1200',' END','END']
 (out/'native.rc').write_text('\n'.join(lines)+'\n',encoding='utf-8')
 shutil.copyfile(here/'application.manifest',out/'application.manifest')
-notes=['项目文书助手 · Windows 原生版 '+version,'作者 熊世洁   xxtxtop@gmail.com','']
+notes=['项目文书助手 · Windows 原生版 '+version,'作者 熊世洁   产品反馈：xiongshijie@dotmail.com','']
 notes += ["Letter Assistant",read(root/"LICENSE")]
 for f in LICENSES:
     notes += [f,read(root/'fonts'/f)]

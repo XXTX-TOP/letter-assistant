@@ -18,6 +18,19 @@ on:
 permissions:
   contents: read
 jobs:
+  product-contact:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify feedback contact in generated products and offline editor
+        run: |
+          python3 -B build.py --daily --contract --forms
+          python3 -B build.py --macos
+          npm install --no-save --ignore-scripts playwright-core@1.55.0
+          node tests/product-contact.cjs
   word-pane:
     runs-on: ubuntu-latest
     timeout-minutes: 8
