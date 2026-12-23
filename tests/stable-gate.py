@@ -53,14 +53,16 @@ class GateTest(unittest.TestCase):
         required, skipped = g.dispatch_matrix(SHA)
         self.assertIn("product-contact", required["regression"])
         self.assertIn("common", required["platforms"])
+        self.assertIn("build-resources", required["win-native"])
         self.assertEqual(skipped["platforms"], ["shared-editor-proof"])
         run = {"id": 83, "run_attempt": 1}
-        for name in ("regression", "platforms"):
+        for name in ("regression", "platforms", "win-native"):
             jobs = [dict(name=j, status="completed", conclusion="success") for j in required[name]]
             jobs += [dict(name=j, status="completed", conclusion="skipped") for j in skipped.get(name, ())]
             with patch.object(g, "api", return_value={"jobs": jobs, "total_count": len(jobs)}):
                 g.checked_jobs(run, required[name], skipped.get(name, ()))
-            new_job = "product-contact" if name == "regression" else "common"
+            new_job = {"regression": "product-contact", "platforms": "common",
+                       "win-native": "build-resources"}[name]
             for bad in ([j for j in jobs if j["name"] != new_job],
                         [dict(j, conclusion="failure") if j["name"] == new_job else j for j in jobs],
                         [dict(j, conclusion="skipped") if j["name"] == new_job else j for j in jobs],

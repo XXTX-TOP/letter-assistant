@@ -24,7 +24,7 @@ JOBS = {
     "regression": ["product-contact", "visual", "word-pane", "regression", "laboratory / laboratory"],
     "platforms": ["common", "build-arm", "apple-silicon", "intel", "windows-arm"],
     "windows": ["test"],
-    "win-native": ["build (arm64)", "build (x86)", "build (x64)",
+    "win-native": ["build-resources", "build (arm64)", "build (x86)", "build (x64)",
                    "verify (x86, windows-2022)", "verify (x64, windows-2025)",
                    "verify (arm64, windows-11-arm)"],
     "peer": [f"peer ({s})" for s in ("macos-26", "ubuntu-24.04", "macos-15-intel",
@@ -39,7 +39,8 @@ DISPATCH_SKIPPED = {"platforms": ["shared-editor-proof"]}
 HISTORICAL_SHA = "27e1c843d6395c465feeedfa597ae288152ba3bf"
 HISTORICAL_JOBS = {**JOBS,
                    "regression": ["visual", "word-pane", "regression", "laboratory / laboratory"],
-                   "platforms": ["build-arm", "apple-silicon", "intel", "windows-arm"]}
+                   "platforms": ["build-arm", "apple-silicon", "intel", "windows-arm"],
+                   "win-native": [name for name in JOBS["win-native"] if name != "build-resources"]}
 RELEASE_SKIPPED = {"platforms": ["apple-silicon", "shared-editor-proof"],
                    "cloud": ["draft-reader", "release-check", "prepare", "draft-upload"]}
 RELEASE_JOBS = {"cloud": ["offline", "word-site"], "windows": JOBS["windows"],
