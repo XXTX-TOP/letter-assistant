@@ -49,6 +49,47 @@ class GateTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     g.checked_jobs({"id": 83, "run_attempt": 1}, ["offline"])
 
+    def test_current_dispatch_exact_required_jobs(self):
+        required, skipped = g.dispatch_matrix(SHA)
+        self.assertIn("product-contact", required["regression"])
+        self.assertIn("common", required["platforms"])
+        self.assertEqual(skipped["platforms"], ["shared-editor-proof"])
+        run = {"id": 83, "run_attempt": 1}
+        for name in ("regression", "platforms"):
+            jobs = [dict(name=j, status="completed", conclusion="success") for j in required[name]]
+            jobs += [dict(name=j, status="completed", conclusion="skipped") for j in skipped.get(name, ())]
+            with patch.object(g, "api", return_value={"jobs": jobs, "total_count": len(jobs)}):
+                g.checked_jobs(run, required[name], skipped.get(name, ()))
+            new_job = "product-contact" if name == "regression" else "common"
+            for bad in ([j for j in jobs if j["name"] != new_job],
+                        [dict(j, conclusion="failure") if j["name"] == new_job else j for j in jobs],
+                        [dict(j, conclusion="skipped") if j["name"] == new_job else j for j in jobs],
+                        jobs + [dict(name="unexpected", status="completed", conclusion="success")]):
+                with patch.object(g, "api", return_value={"jobs": bad, "total_count": len(bad)}):
+                    with self.assertRaises(ValueError):
+                        g.checked_jobs(run, required[name], skipped.get(name, ()))
+
+    def test_release_event_and_optional_matrix(self):
+        self.assertIn("common", g.RELEASE_JOBS["platforms"])
+        self.assertEqual(set(g.RELEASE_SKIPPED["platforms"]), {"apple-silicon", "shared-editor-proof"})
+        jobs = [dict(name=j, status="completed", conclusion="success") for j in g.RELEASE_JOBS["platforms"]]
+        jobs += [dict(name=j, status="completed", conclusion="skipped") for j in g.RELEASE_SKIPPED["platforms"]]
+        run = {"id": 83, "run_attempt": 1}
+        with patch.object(g, "api", return_value={"jobs": jobs, "total_count": len(jobs)}):
+            g.checked_jobs(run, g.RELEASE_JOBS["platforms"], g.RELEASE_SKIPPED["platforms"])
+        for bad in ([dict(j, conclusion="failure") if j["name"] == "common" else j for j in jobs],
+                    [dict(j, conclusion="success") if j["name"] == "apple-silicon" else j for j in jobs],
+                    [j for j in jobs if j["name"] != "shared-editor-proof"]):
+            with patch.object(g, "api", return_value={"jobs": bad, "total_count": len(bad)}):
+                with self.assertRaises(ValueError):
+                    g.checked_jobs(run, g.RELEASE_JOBS["platforms"], g.RELEASE_SKIPPED["platforms"])
+
+    def test_historical_matrix_only_for_read_only_pinned_replay(self):
+        self.assertEqual(g.dispatch_matrix(g.HISTORICAL_SHA, historical_rehearsal=True),
+                         (g.HISTORICAL_JOBS, {}))
+        self.assertEqual(g.dispatch_matrix(g.HISTORICAL_SHA), (g.JOBS, g.DISPATCH_SKIPPED))
+        self.assertEqual(g.dispatch_matrix(SHA, historical_rehearsal=True), (g.JOBS, g.DISPATCH_SKIPPED))
+
     def test_channel_and_binding(self):
         plan = dict(id=99, version="1.6.13", inventory={"sha": SHA}, seal=SEAL)
         draft = dict(id=99, name="candidate", tag_name="v1.6.13", target_commitish=SHA,
