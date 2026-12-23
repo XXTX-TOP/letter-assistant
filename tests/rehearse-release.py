@@ -21,7 +21,7 @@ def main():
     gate.suite(plan)
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp) / "files"
-        plan["inventory"]["artifacts"] = build.build(plan, folder)
+        plan["inventory"]["artifacts"] = build.build(plan, folder, historical_rehearsal=True)
         gate.suite(plan, soak=True)
         for name in (gate.UPDATE, gate.SUMS):
             (folder / name).write_bytes(gate.public(f"https://github.com/{gate.REPO}/releases/download/{tag}/{name}"))

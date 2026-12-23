@@ -4,6 +4,10 @@ inputs:
   target:
     description: Target OS and architecture (e.g. windows-x64 or darwin-arm64).
     required: true
+outputs:
+  cache-hit:
+    description: Whether the Go compiler cache was restored by the exact key.
+    value: ${{ steps.restore.outputs.cache-hit }}
 runs:
   using: composite
   steps:
@@ -15,7 +19,8 @@ runs:
         if (-not $cache -or -not $version -or $LASTEXITCODE -ne 0) { throw 'Cannot resolve Go compiler cache' }
         "path=$cache" >> $env:GITHUB_OUTPUT
         "version=$version" >> $env:GITHUB_OUTPUT
-    - uses: actions/cache@v4
+    - id: restore
+      uses: actions/cache@v4
       with:
         path: ${{ steps.go.outputs.path }}
         key: go-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-${{ steps.go.outputs.version }}-${{ hashFiles('collab/go.mod', 'collab/go.sum') }}-${{ hashFiles('collab/**/*.go', 'packaging/build_peer.py') }}

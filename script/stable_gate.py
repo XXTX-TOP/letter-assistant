@@ -140,12 +140,15 @@ def checked_jobs(run, expected, skipped=()):
     require(actual == sorted(expected), f"unexpected jobs/results in run {run['id']}")
 
 
-def archive(run_id, name):
+def archive(run_id, name, source_sha=None, source_branch=None):
     items = api(f"actions/runs/{run_id}/artifacts?per_page=100&name={quote(name, safe='')}")
     require(items["total_count"] == len(items["artifacts"]) == 1, f"missing or duplicate artifact {name}")
     item = items["artifacts"][0]
     require(item["name"] == name and not item["expired"] and item["workflow_run"]["id"] == run_id
             and 0 < item["size_in_bytes"] <= 400_000_000, f"invalid {name}")
+    if source_sha is not None:
+        require(item["workflow_run"]["head_sha"] == source_sha and
+                item["workflow_run"]["head_branch"] == source_branch, "artifact source mismatch")
     data = api(f"actions/artifacts/{number(item['id'])}/zip", binary=True)
     require(len(data) == item["size_in_bytes"] and item["digest"] == "sha256:" + fingerprint(data),
             f"artifact checksum failure {name}")
@@ -161,6 +164,74 @@ def member(z, name, limit):
 def compare(data, expected, name):
     require(len(data) == expected["size"] and fingerprint(data) == expected["sha256"],
             f"wrong bytes for {name}")
+
+
+# The complete regression job publishes exactly the portable files it built and
+# exercised. Keep its manifest independent of the unsigned release inventory.
+PORTABLE_MANIFEST = "portable-origin.json"
+
+
+def portable_sources(version):
+    prefix = f"LetterAssistant-{version}-"
+    return {prefix + "Offline.html": "LetterAssistant.html",
+            prefix + "Assessment.html": "Assessment.html",
+            prefix + "Dot.zip": prefix + "Dot.zip",
+            prefix + "LayoutLab.zip": prefix + "LayoutLab.zip"}
+
+
+def portable_members(plan, z, destination, workflow="regression"):
+    version = plan["version"]
+    files = set(portable_sources(version))
+    require(sorted(z.namelist()) == sorted(files | {PORTABLE_MANIFEST}), "unexpected portable archive members")
+    origin = load(member(z, PORTABLE_MANIFEST, 16_384))
+    run, attempt = plan["runs"][workflow]
+    require(set(origin) == {"schema", "sha", "tree", "version", "repo", "branch",
+                            "workflow", "run", "attempt", "target", "runner",
+                            "toolchain", "files"} and type(origin["schema"]) is int and origin["schema"] == 1,
+            "unexpected portable origin schema")
+    expected = {"sha": plan["inventory"]["sha"], "tree": plan["inventory"]["tree"],
+                "version": version, "repo": REPO, "branch": plan["branch"],
+                "workflow": f".github/workflows/{workflow}.yml", "run": run,
+                "attempt": attempt, "target": "portable", "runner": ["Linux", "X64"]}
+    require(all(origin[k] == v for k, v in expected.items())
+            and type(origin["run"]) is int and type(origin["attempt"]) is int,
+            "portable origin commit, run, platform or version mismatch")
+    tools = origin["toolchain"]
+    require(type(tools) is dict and set(tools) == {"python", "node", "machine"}
+            and re.fullmatch(r"Python [0-9]+\.[0-9]+\.[0-9]+", tools["python"])
+            and re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tools["node"]) and tools["machine"] == "x86_64",
+            "missing portable toolchain evidence")
+    manifest = origin["files"]
+    require(type(manifest) is dict and set(manifest) == files, "wrong portable manifest set")
+    # Validate all files before copying any of them to the unsigned release.
+    verified = {}
+    total = 0
+    for name in sorted(files):
+        info = manifest[name]
+        require(type(info) is dict and set(info) == {"size", "sha256"} and type(info["size"]) is int
+                and 0 < info["size"] <= 400_000_000 and re.fullmatch("[0-9a-f]{64}", info["sha256"]),
+                "bad portable file metadata")
+        total += info["size"]
+        require(total <= 400_000_000, "oversized portable bundle")
+        data = member(z, name, info["size"])
+        compare(data, info, name)
+        verified[name] = data
+    for name, data in verified.items():
+        with (destination / name).open("xb") as out:
+            out.write(data)
+    return origin
+
+
+def portable_release(plan, destination):
+    run, attempt = plan["runs"]["regression"]
+    # The successful complete regression has already been checked by suite().
+    # Recheck identity at retrieval, so a stale attempt cannot supply a bundle.
+    check_run(api(f"actions/runs/{run}"), "regression", plan["inventory"]["sha"], run, attempt)
+    with archive(run, f"portable-release-{attempt}", plan["inventory"]["sha"], plan["branch"]) as z:
+        origin = portable_members(plan, z, destination)
+    check_run(api(f"actions/runs/{run}"), "regression", plan["inventory"]["sha"], run, attempt)
+    summary(f"已复用完整回归托管档案 {run}/{attempt} 的 4 件便携成品，无需重复构建。")
+    return origin
 
 
 def origins(plan, destination=None):

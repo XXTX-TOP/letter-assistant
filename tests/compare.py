@@ -3,6 +3,7 @@ from pathlib import Path
 from statistics import median
 import json
 import sys
+from layout_paired_gate import read as paired_layout, LIMIT as LAYOUT_LIMIT
 
 def measurements(folder):
     data = [json.loads(f.read_text()) for f in sorted(Path(folder).glob('run*.json'))]
@@ -25,11 +26,16 @@ def compare(label,a,b,limit):
 for label,metric,limit in [
         ('页面和字体就绪 ms',lambda x: median(x['startup']),.15),
         ('空闲 JS 堆 bytes',lambda x: x['idleJsBytes'],.15),
-        ('首次 10 页 Word ms',lambda x: x['exportMs'][0],.1),
-        ('100 页排版 P95 ms',lambda x: x['hundred']['syncRenderMs']['p95'],.15)]:
+        ('首次 10 页 Word ms',lambda x: x['exportMs'][0],.1)]:
     compare(label,median(map(metric,old)),median(map(metric,new)),limit)
+a,b,observed=paired_layout(sys.argv[5], browser=new[0]['version'])
+compare('100 页排版 P95 ms',a,b,LAYOUT_LIMIT)
 compare('离线编辑器 bytes',*(Path(path).stat().st_size for path in sys.argv[3:5]),.15)
 print()
+print('- 100 页准确计时：独立隔离浏览器时钟，五组交错配对，每版每轮预热 16 次、采样 120 次；单位操作 P95 的三位以上精度由原始样本留存。15% 相对阈值不变。')
+for i,(base,candidate) in enumerate(observed,1):
+    print(f'- 配对 {i}：稳定版 {base:.4f} ms，本次 {candidate:.4f} ms')
+print('- 旧计时口径（普通离线浏览器 24 次输入）仍保留事件时延、同步渲染及正确性指标，仅用作观察，不用亚毫秒量化值代替高精度 P95。')
 for k in ['one','three','ten','hundred','photos','singleParagraph']:
     print('-',k,'同步排版 P95',median(x[k]['syncRenderMs']['p95'] for x in new),'ms')
 print('- 连续 100 份内存 Word',median(x['batch']['ms'] for x in new),'ms')

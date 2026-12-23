@@ -1,0 +1,32 @@
+name: Hosted dependency cache proof
+on:
+  pull_request:
+    paths:
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/dependencies/**'
+      - '.github/actions/npm-test-cache/**'
+      - '.github/actions/python-test-wheels/**'
+      - '.github/workflows/dependency-cache-proof.yml'
+      - '.github/workflows/dependency-cache-platform.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+# Each platform owns its prime -> restore chain. A slow or cancelled hosted
+# Mac queue must not suppress evidence from the Linux and Windows runners.
+jobs:
+  linux:
+    uses: ./.github/workflows/dependency-cache-platform.yml
+    with:
+      runner: ubuntu-latest
+      python-path: bin/python
+  windows:
+    uses: ./.github/workflows/dependency-cache-platform.yml
+    with:
+      runner: windows-2025
+      python-path: Scripts/python.exe
+  macos:
+    uses: ./.github/workflows/dependency-cache-platform.yml
+    with:
+      runner: macos-26
+      python-path: bin/python

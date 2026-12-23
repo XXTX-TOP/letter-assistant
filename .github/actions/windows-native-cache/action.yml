@@ -4,6 +4,10 @@ inputs:
   arch:
     description: Target architecture (x86, x64 or arm64).
     required: true
+outputs:
+  cache-hit:
+    description: Whether the compiler object cache was restored by the exact key.
+    value: ${{ steps.objects.outputs.cache-hit }}
 runs:
   using: composite
   steps:
@@ -38,7 +42,8 @@ runs:
         "LETTER_VENDOR_CACHE=$env:RUNNER_TEMP\letter-vendor-archives" >> $env:GITHUB_ENV
         & $binary[0].FullName --version
         if ($LASTEXITCODE -ne 0) { throw 'sccache executable unavailable' }
-    - uses: actions/cache@v4
+    - id: objects
+      uses: actions/cache@v4
       with:
         path: ${{ runner.temp }}/letter-sccache-objects
         key: msvc-sccache-v1-0.22.0-${{ runner.os }}-${{ runner.arch }}-${{ inputs.arch }}-${{ steps.toolchain.outputs.id }}-${{ hashFiles('windows-native/build.cmd', 'windows-native/vendor.py') }}-${{ hashFiles('windows-native/**/*.cpp', 'windows-native/**/*.c', 'windows-native/**/*.h', '.codex-plugin/plugin.json') }}

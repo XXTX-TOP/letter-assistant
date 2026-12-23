@@ -1,0 +1,124 @@
+name: macOS Swift object cache
+on:
+  pull_request:
+    paths:
+      - 'packaging/swift_build.py'
+      - 'packaging/macos.sh'
+      - 'packaging/*.swift'
+      - '.github/actions/swift-build-cache/**'
+      - '.github/workflows/mac-swift-cache.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: swift-cache-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  proof:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-26
+            arch: arm64
+            go: darwin-arm64
+          - os: macos-15-intel
+            arch: x86_64
+            go: darwin-amd64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select latest stable Xcode on Intel
+        if: matrix.arch == 'x86_64'
+        run: |
+          set -euo pipefail
+          xcode=$(python3 - <<'PY'
+          import re
+          from pathlib import Path
+          choices=[]
+          for path in Path('/Applications').glob('Xcode*.app'):
+              match=re.fullmatch(r'Xcode_(\d+(?:\.\d+)*)\.app',path.name)
+              if match:
+                  version=tuple(map(int,match[1].split('.')))
+                  if version[0]>=26: choices.append((version,path))
+          print(max(choices)[1] if choices else '/Applications/Xcode.app')
+          PY
+          )
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+          export DEVELOPER_DIR="$xcode/Contents/Developer"
+          xcodebuild -version
+          sdk=$(xcrun --sdk macosx --show-sdk-version)
+          test "${sdk%%.*}" -ge 26
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - uses: ./.github/actions/go-build-cache
+        with:
+          target: ${{ matrix.go }}
+      - uses: ./.github/actions/swift-build-cache
+        with:
+          arch: ${{ matrix.arch }}
+      - name: Build the original package and prove resource-only warm build
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$ARCH"
+          trap 'git checkout -- src/catalog.js' EXIT
+          start=$(date +%s)
+          bash packaging/macos.sh "$ARCH" | tee "$RUNNER_TEMP/swift-first.log"
+          first=$(tail -1 "$RUNNER_TEMP/swift-first.log")
+          first_seconds=$(($(date +%s)-start))
+          test -f "$first/Contents/MacOS/LetterAssistant"
+          codesign --verify --strict --deep "$first"
+          one=$(shasum -a 256 "$first/Contents/Resources/LetterAssistant.html" | cut -d' ' -f1)
+          printf '\n// swift-cache-proof-resource-only\n' >> src/catalog.js
+          start=$(date +%s)
+          bash packaging/macos.sh "$ARCH" | tee "$RUNNER_TEMP/swift-second.log"
+          second=$(tail -1 "$RUNNER_TEMP/swift-second.log")
+          second_seconds=$(($(date +%s)-start))
+          grep -F 'Swift object cache HIT: 12 objects' "$RUNNER_TEMP/swift-second.log"
+          grep -F 'Swift fresh link seconds:' "$RUNNER_TEMP/swift-second.log"
+          ! grep -F 'Swift object cache MISS' "$RUNNER_TEMP/swift-second.log"
+          test "$first" != "$second"
+          test "$(lipo -archs "$second/Contents/MacOS/LetterAssistant")" = "$ARCH"
+          xcrun vtool -show-build "$second/Contents/MacOS/LetterAssistant" | grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$'
+          codesign --verify --strict --deep "$second"
+          cmp "$second/Contents/Resources/LetterAssistant.html" dist/macos/LetterAssistant.html
+          grep -F 'swift-cache-proof-resource-only' "$second/Contents/Resources/LetterAssistant.html"
+          two=$(shasum -a 256 "$second/Contents/Resources/LetterAssistant.html" | cut -d' ' -f1)
+          test "$one" != "$two"
+          python3 packaging/mac-installer.py dist/*-macOS-"$ARCH".pkg --verify
+          {
+            echo "### $ARCH — actual Swift compile cache"
+            echo "First package: $first_seconds seconds; resource-only package: $second_seconds seconds"
+            echo 'First build:'
+            grep -F 'Swift object cache' "$RUNNER_TEMP/swift-first.log"
+            echo 'Resource-only build:'
+            grep -F 'Swift object cache' "$RUNNER_TEMP/swift-second.log"
+            grep -F 'Swift fresh link seconds:' "$RUNNER_TEMP/swift-second.log"
+            echo 'Resource digest changed; executable target and signed bundle verified.'
+          } >> "$GITHUB_STEP_SUMMARY"
+          # Install freshly packaged app in disposable hosted runner; launch preserved native entrypoint.
+          sudo installer -pkg dist/*-macOS-"$ARCH"-Setup.pkg -target /
+          app=/Applications/工作联系函助手.app
+          codesign --verify --strict --deep "$app"
+          cmp "$app/Contents/Resources/LetterAssistant.html" "$second/Contents/Resources/LetterAssistant.html"
+          open -n "$app"
+          sleep 4
+          pgrep -x LetterAssistant
+          osascript -e 'tell application id "com.xxtx.letter-assistant" to quit'
+      - name: Exercise native editor and document exports
+        run: bash tests/native.sh
+      - name: Preserve measured logs only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: swift-cache-proof-${{ matrix.arch }}
+          path: ${{ runner.temp }}/swift-*.log
+          if-no-files-found: warn
+          retention-days: 14

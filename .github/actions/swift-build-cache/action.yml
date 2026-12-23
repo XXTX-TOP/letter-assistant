@@ -1,0 +1,34 @@
+name: Cache native Swift compilation
+description: Restore only target-specific compiler modules and exact-input unsigned object files.
+inputs:
+  arch:
+    description: Native macOS architecture (arm64 or x86_64)
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Identify Swift, Xcode, SDK, target and source inputs
+      id: identity
+      shell: bash
+      env:
+        TARGET_ARCH: ${{ inputs.arch }}
+      run: |
+        set -euo pipefail
+        python3 -B packaging/swift_build.py "$TARGET_ARCH" --keys >> "$GITHUB_OUTPUT"
+        object_cache="$RUNNER_TEMP/letter-swift-objects-$TARGET_ARCH"
+        module_cache="$RUNNER_TEMP/letter-swift-modules-$TARGET_ARCH"
+        mkdir -p "$object_cache" "$module_cache"
+        echo "object_path=$object_cache" >> "$GITHUB_OUTPUT"
+        echo "module_path=$module_cache" >> "$GITHUB_OUTPUT"
+        echo "LETTER_SWIFT_OBJECT_CACHE=$object_cache" >> "$GITHUB_ENV"
+        echo "LETTER_SWIFT_CACHE=$module_cache" >> "$GITHUB_ENV"
+    - name: Restore exact Swift objects
+      uses: actions/cache@v4
+      with:
+        path: ${{ steps.identity.outputs.object_path }}
+        key: letter-swift-objects-v1-${{ steps.identity.outputs.objects }}
+    - name: Restore SDK compiler modules
+      uses: actions/cache@v4
+      with:
+        path: ${{ steps.identity.outputs.module_path }}
+        key: letter-swift-modules-v1-${{ steps.identity.outputs.toolchain }}
