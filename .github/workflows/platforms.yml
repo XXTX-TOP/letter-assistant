@@ -9,6 +9,7 @@ on:
       - 'collab/**'
       - 'fonts/**'
       - 'packaging/**'
+      - '.github/actions/swift-build-cache/**'
       - 'build.py'
       - 'distribution_fonts.py'
       - 'tests/native*'
@@ -54,6 +55,10 @@ jobs:
         if: ${{ !github.event.release.tag_name && !inputs.tag }}
         with:
           target: darwin-arm64
+      - uses: ./.github/actions/swift-build-cache
+        if: ${{ !github.event.release.tag_name && !inputs.tag }}
+        with:
+          arch: arm64
       - name: Build or fetch the Apple Silicon package
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag || '' }}
@@ -167,6 +172,10 @@ jobs:
         if: ${{ !github.event.release.tag_name && !inputs.tag }}
         with:
           target: darwin-amd64
+      - uses: ./.github/actions/swift-build-cache
+        if: ${{ !github.event.release.tag_name && !inputs.tag }}
+        with:
+          arch: x86_64
       - name: Build or fetch Intel package
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag || '' }}
