@@ -104,4 +104,4 @@ Mac 正式版在“帮助”菜单中提供“安装或更新 Word 文书助手�
 
 两套随附基础字体按 [SIL Open Font License 1.1](fonts/Font-notice.txt) 分发。[文档解压组件](src/vendor/README.md)、其他第三方代码、企业标识、图片和模板素材按各自许可或授权使用。用户独立创作的文稿权利归属不因使用本软件而改变。
 
-作者　熊世洁　·　[联系作者](mailto:xxtxtop@gmail.com)
+作者　熊世洁　·　[产品反馈](mailto:xiongshijie@dotmail.com)

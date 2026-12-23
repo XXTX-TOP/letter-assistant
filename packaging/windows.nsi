@@ -22,7 +22,7 @@ VIAddVersionKey "FileDescription" "${APP}"
 VIAddVersionKey "FileVersion" "${VER}"
 VIAddVersionKey "LegalCopyright" "作者：熊世洁　邮箱：xxtxtop@gmail.com"
 VIAddVersionKey "CompanyName" "熊世洁"
-VIAddVersionKey "Comments" "xxtxtop@gmail.com"
+VIAddVersionKey "Comments" "产品反馈：xiongshijie@dotmail.com"
 Function .onInit
   ${IfNot} ${AtLeastWin10}
     MessageBox MB_ICONSTOP "此版本需要 Windows 10 或 Windows 11。" /SD IDOK
