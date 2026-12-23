@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 from time import monotonic
 
 HERE = Path(__file__).resolve().parent
@@ -83,7 +84,13 @@ def prepare(suite, arch, cache):
     verified = monotonic()
     print(f'Rootfs archive cache: {source}; verified {verified-start:.2f}s', file=sys.stderr)
     image = 'letter-rootfs-verified:' + digest
-    run('skopeo', 'copy', 'dir:'+str(cache), 'docker-daemon:'+image)
+    # Signed Ubuntu 22.04 skopeo speaks an older daemon API. Convert only
+    # the already-verified original input to a disposable docker-archive;
+    # use the hosted Docker CLI for import and discard the archive.
+    with tempfile.TemporaryDirectory(dir=cache.parent) as tmp:
+        archive = Path(tmp)/'image.tar'
+        run('skopeo', 'copy', 'dir:'+str(cache), 'docker-archive:'+str(archive)+':'+image)
+        run('docker', 'load', '-i', str(archive))
     result = subprocess.check_output(['docker','image','inspect','--format','{{.Id}} {{.Architecture}}', image], text=True).strip()
     require(result == config+' '+arch, 'Daemon image identity or architecture mismatch')
     print(f'Rootfs import: {monotonic()-verified:.2f}s; config {config}', file=sys.stderr)
