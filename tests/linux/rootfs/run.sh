@@ -88,8 +88,13 @@ while IFS=$'\t' read -r path sha; do
   echo "Verified $path"
 done < <(jq -r 'to_entries[]|[.key,.value]|@tsv' "$report/recipes.json")
 phase image
-docker pull --platform "linux/$arch" "$image"
-test "$(docker image inspect --format '{{.Architecture}}' "$image")" = "$arch"
+runtime_image="$image"
+if [[ -n ${LETTER_ROOTFS_CACHE:-} ]]; then
+  runtime_image=$(python3 -IB "$here/cache-image.py" "$suite" "$arch" "$LETTER_ROOTFS_CACHE")
+else
+  docker pull --platform "linux/$arch" "$image"
+fi
+test "$(docker image inspect --format '{{.Architecture}}' "$runtime_image")" = "$arch"
 phase provision
 # No host volume, socket, environment, credentials or old Dockerfile login step.
 # The legacy desktop image ships unfinished udisks2 setup. Never let it
@@ -98,7 +103,7 @@ isolation=()
 if [[ $suite == yangtze ]]; then
   isolation+=(--tmpfs '/sys:size=1m,nosuid,nodev,noexec')
 fi
-container=$(docker create "${isolation[@]}" --user 0:0 --workdir / --entrypoint /bin/bash "$image" /prepare.sh "$suite" "$arch")
+container=$(docker create "${isolation[@]}" --user 0:0 --workdir / --entrypoint /bin/bash "$runtime_image" /prepare.sh "$suite" "$arch")
 docker cp "$work/$file" "$container:/test.deb"
 docker cp "$here/prepare.sh" "$container:/prepare.sh"
 docker cp /etc/ssl/certs/ca-certificates.crt "$container:/tmp/roots.crt"

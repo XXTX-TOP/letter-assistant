@@ -31,8 +31,24 @@ jobs:
         with:
           name: linux-preview-${{ matrix.arch }}
           path: ${{ runner.temp }}/candidate
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/letter-linux-runtime
+          key: linux-runtime-v1-${{ matrix.arch }}-${{ hashFiles('packaging/linux/runtime.py') }}
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/letter-rootfs-cache
+          key: linux-rootfs-v1-${{ matrix.suite }}-${{ matrix.arch }}-${{ hashFiles('tests/linux/rootfs/sources.json', 'tests/linux/rootfs/cache-image.py') }}
+      - name: Install original image transport if necessary
+        run: |
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends skopeo
+          fi
       - name: Verify the deb, run offline on the native rootfs and check exports
         env:
+          LETTER_LINUX_RUNTIME_CACHE: ${{ runner.temp }}/letter-linux-runtime
+          LETTER_ROOTFS_CACHE: ${{ runner.temp }}/letter-rootfs-cache
           TEST_INPUT: ${{ inputs.from_build && 'candidate' || 'published' }}
         run: bash tests/linux/rootfs/run.sh "${{ matrix.suite }}" "${{ matrix.arch }}"
       - uses: actions/upload-artifact@v4

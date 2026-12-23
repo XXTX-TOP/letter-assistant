@@ -1,5 +1,6 @@
 """Build an isolated boot image using Loongnix 20's own kernel, initrd and GRUB."""
 from pathlib import Path
+import os
 import shutil
 import subprocess
 import sys
@@ -23,10 +24,16 @@ def run(*args, **opts):
 
 def setup_legacy():
     hosted()
+    cache = Path(os.environ['RUNNER_TEMP']) / 'loongnix-legacy'
+    cache.mkdir(exist_ok=True)
+    require(cache.is_dir() and not cache.is_symlink(), 'Unsafe legacy input cache')
+    require({p.name for p in cache.iterdir()} <=
+            {name + '.deb' for name in ASSETS} | {'QEMU_EFI.fd'}, 'Extra input in legacy cache')
     for name, (url, digest) in ASSETS.items():
-        fetch(BASE+url, digest, Path(name+'.deb'))
-        run('dpkg-deb','-x',name+'.deb',name)
-    fw=Path('QEMU_EFI.fd')
+        pkg = cache/(name+'.deb')
+        fetch(BASE+url, digest, pkg)
+        run('dpkg-deb','-x',pkg,name)
+    fw=cache/'QEMU_EFI.fd'
     fetch('https://raw.githubusercontent.com/loongson/Firmware/1c55f43743b947e4c327716afc818ac5c65558ce/LoongArchVirtMachine/QEMU_EFI.fd',
           'b375639ebcf7a873d2cab67f0c9c1c6c208fc3f1bcba4083172fa20c4fb7e1ab', fw)
     conf = next(Path('kernel/boot').glob('config-*')).read_text().splitlines()
