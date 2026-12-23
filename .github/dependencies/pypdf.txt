@@ -1,0 +1,5 @@
+# Wheel digests from https://pypi.org/pypi/pypdf/5.9.0/json
+pypdf==5.9.0 --hash=sha256:be10a4c54202f46d9daceaa8788be07aa8cd5ea8c25c529c50dd509206382c35
+# pypdf depends on typing_extensions for Python < 3.11.
+# https://pypi.org/pypi/typing_extensions/4.12.2/json
+typing_extensions==4.12.2 ; python_version < "3.11" --hash=sha256:04e5ca0351e0f3f85c6853954072df659d0d13fac324d0072316b67d7794700d

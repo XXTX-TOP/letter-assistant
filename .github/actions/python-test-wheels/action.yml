@@ -1,0 +1,57 @@
+name: Install hash-pinned PDF test wheels
+description: Cache only verified wheel downloads; always install from the locked wheelhouse
+inputs:
+  package:
+    description: PDF test requirement name (pypdf or pymupdf)
+    required: true
+  python:
+    description: Python executable, possibly in a fresh virtual environment
+    default: python
+  require-cache-hit:
+    description: Require an exact restore for the proof job
+    default: 'false'
+outputs:
+  cache-hit:
+    description: Exact cache restore from a previous job or run
+    value: ${{ steps.cache.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - name: Record interpreter and wheel ABI
+      id: runtime
+      shell: bash
+      env:
+        PYTHON: ${{ inputs.python }}
+        PACKAGE: ${{ inputs.package }}
+      run: |
+        set -euo pipefail
+        case "$PACKAGE" in pypdf|pymupdf) ;; *) exit 1 ;; esac
+        identity=$("$PYTHON" -c 'import platform,sys,sysconfig,pip; print("-".join((sys.implementation.name,platform.python_version(),sysconfig.get_platform(),str(sysconfig.get_config_var("SOABI")),pip.__version__)))' | tr -d '\r')
+        printf 'identity=%s\n' "$identity" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v4
+      id: cache
+      with:
+        path: ${{ runner.temp }}/letter-ci-wheels/${{ inputs.package }}
+        key: letter-ci-wheel-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.package }}-${{ steps.runtime.outputs.identity }}-${{ hashFiles(format('.github/dependencies/{0}.txt', inputs.package)) }}
+    - name: Fetch checked wheels only on a cold cache
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        PYTHON: ${{ inputs.python }}
+        PACKAGE: ${{ inputs.package }}
+        REQUIRE_HIT: ${{ inputs.require-cache-hit }}
+      run: |
+        set -euo pipefail
+        [[ "$REQUIRE_HIT" != true ]] || { echo "Expected exact wheel cache restore"; exit 1; }
+        wheels="$RUNNER_TEMP/letter-ci-wheels/$PACKAGE"
+        "$PYTHON" -c 'from pathlib import Path; import sys; Path(sys.argv[1]).mkdir(parents=True,exist_ok=True)' "$wheels"
+        time "$PYTHON" -m pip --isolated download --disable-pip-version-check --no-cache-dir --only-binary=:all: --require-hashes --index-url https://pypi.org/simple --dest "$wheels" -r ".github/dependencies/$PACKAGE.txt"
+    - name: Reinstall from hash-verified wheels without network
+      shell: bash
+      env:
+        PYTHON: ${{ inputs.python }}
+        PACKAGE: ${{ inputs.package }}
+      run: |
+        set -euo pipefail
+        time "$PYTHON" -m pip --isolated install --disable-pip-version-check --no-cache-dir --only-binary=:all: --require-hashes --force-reinstall --no-index --find-links "$RUNNER_TEMP/letter-ci-wheels/$PACKAGE" -r ".github/dependencies/$PACKAGE.txt"
+        "$PYTHON" -c 'import importlib.metadata as m,sys; print(sys.argv[1],m.version(sys.argv[1]))' "$PACKAGE"
