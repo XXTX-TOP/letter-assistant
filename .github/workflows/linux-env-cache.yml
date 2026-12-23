@@ -22,9 +22,6 @@ jobs:
           - {arch: arm64, runner: ubuntu-22.04-arm}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
-    env:
-      LETTER_LINUX_RUNTIME_CACHE: ${{ runner.temp }}/letter-linux-runtime
-      LETTER_ROOTFS_CACHE: ${{ runner.temp }}/letter-rootfs-cache
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,6 +37,9 @@ jobs:
           path: ${{ runner.temp }}/letter-rootfs-cache
           key: linux-rootfs-v1-beige-${{ matrix.arch }}-${{ hashFiles('tests/linux/rootfs/sources.json', 'tests/linux/rootfs/cache-image.py') }}
       - name: Check pins, negative fixtures and actual bytes
+        env:
+          LETTER_LINUX_RUNTIME_CACHE: ${{ runner.temp }}/letter-linux-runtime
+          LETTER_ROOTFS_CACHE: ${{ runner.temp }}/letter-rootfs-cache
         run: |
           set -euo pipefail
           test "$(dpkg --print-architecture)" = "${{ matrix.arch }}"
@@ -71,10 +71,6 @@ jobs:
           - {arch: arm64, runner: ubuntu-22.04-arm}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
-    env:
-      LETTER_LINUX_RUNTIME_CACHE: ${{ runner.temp }}/letter-linux-runtime
-      LETTER_ROOTFS_CACHE: ${{ runner.temp }}/letter-rootfs-cache
-      LETTER_LINUX_CACHE_REQUIRED: '1'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -90,6 +86,10 @@ jobs:
           key: linux-rootfs-v1-beige-${{ matrix.arch }}-${{ hashFiles('tests/linux/rootfs/sources.json', 'tests/linux/rootfs/cache-image.py') }}
           fail-on-cache-miss: true
       - name: Verify restored inputs on a fresh native runner without redownload
+        env:
+          LETTER_LINUX_RUNTIME_CACHE: ${{ runner.temp }}/letter-linux-runtime
+          LETTER_ROOTFS_CACHE: ${{ runner.temp }}/letter-rootfs-cache
+          LETTER_LINUX_CACHE_REQUIRED: '1'
         run: |
           set -euo pipefail
           test "$(dpkg --print-architecture)" = "${{ matrix.arch }}"
