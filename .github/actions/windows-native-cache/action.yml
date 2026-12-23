@@ -1,0 +1,50 @@
+name: Restore Windows native compilation cache
+description: Install a digest-pinned sccache and restore C/C++ objects for the exact MSVC/SDK target.
+inputs:
+  arch:
+    description: Target architecture (x86, x64 or arm64).
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: toolchain
+      shell: pwsh
+      env:
+        LETTER_TARGET: ${{ inputs.arch }}
+      run: |
+        if ($env:LETTER_TARGET -notin @('x86','x64','arm64')) { throw 'Invalid target architecture' }
+        $lines = & .\windows-native\build.cmd $env:LETTER_TARGET --toolchain-info
+        if ($LASTEXITCODE -ne 0) { throw 'Could not resolve MSVC toolchain' }
+        $match = @($lines | Where-Object { $_ -like 'LETTER_CACHE_TOOLCHAIN=*' })
+        if ($match.Count -ne 1) { throw 'Missing MSVC/SDK version' }
+        $identity = ($match[0] -replace '^LETTER_CACHE_TOOLCHAIN=', '') -replace '[^a-zA-Z0-9.-]', ''
+        if (-not $identity) { throw 'Empty MSVC/SDK version' }
+        "id=$identity" >> $env:GITHUB_OUTPUT
+    - shell: pwsh
+      run: |
+        $version = '0.22.0'
+        $sha = '4a66f4175d9492f1b8912113713a4656521f90b9b3cd0189e2ce0f5ccd16ce7d'
+        $zip = Join-Path $env:RUNNER_TEMP 'letter-sccache.zip'
+        $dir = Join-Path $env:RUNNER_TEMP 'letter-sccache-bin'
+        Invoke-WebRequest "https://github.com/mozilla/sccache/releases/download/v$version/sccache-v$version-x86_64-pc-windows-msvc.zip" -OutFile $zip
+        if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne $sha) { throw 'sccache archive digest mismatch' }
+        Expand-Archive $zip $dir -Force
+        $binary = @(Get-ChildItem $dir -Recurse -Filter sccache.exe -File)
+        if ($binary.Count -ne 1) { throw 'Expected exactly one sccache executable' }
+        $binary[0].DirectoryName >> $env:GITHUB_PATH
+        "LETTER_USE_SCCACHE=1" >> $env:GITHUB_ENV
+        "SCCACHE_DIR=$env:RUNNER_TEMP\letter-sccache-objects" >> $env:GITHUB_ENV
+        "SCCACHE_CACHE_SIZE=768M" >> $env:GITHUB_ENV
+        "LETTER_VENDOR_CACHE=$env:RUNNER_TEMP\letter-vendor-archives" >> $env:GITHUB_ENV
+        & $binary[0].FullName --version
+        if ($LASTEXITCODE -ne 0) { throw 'sccache executable unavailable' }
+    - uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/letter-sccache-objects
+        key: msvc-sccache-v1-0.22.0-${{ runner.os }}-${{ runner.arch }}-${{ inputs.arch }}-${{ steps.toolchain.outputs.id }}-${{ hashFiles('windows-native/build.cmd', 'windows-native/vendor.py') }}-${{ hashFiles('windows-native/**/*.cpp', 'windows-native/**/*.c', 'windows-native/**/*.h', '.codex-plugin/plugin.json') }}
+        restore-keys: |
+          msvc-sccache-v1-0.22.0-${{ runner.os }}-${{ runner.arch }}-${{ inputs.arch }}-${{ steps.toolchain.outputs.id }}-${{ hashFiles('windows-native/build.cmd', 'windows-native/vendor.py') }}-
+    - uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/letter-vendor-archives
+        key: native-source-archives-v1-${{ hashFiles('windows-native/vendor.py') }}

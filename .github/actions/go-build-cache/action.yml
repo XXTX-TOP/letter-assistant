@@ -1,0 +1,23 @@
+name: Restore Go compilation cache
+description: Reuse Go content-addressed compilation objects for a particular toolchain and target.
+inputs:
+  target:
+    description: Target OS and architecture (e.g. windows-x64 or darwin-arm64).
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: go
+      shell: pwsh
+      run: |
+        $cache = (& go env GOCACHE).Trim()
+        $version = (& go env GOVERSION).Trim()
+        if (-not $cache -or -not $version -or $LASTEXITCODE -ne 0) { throw 'Cannot resolve Go compiler cache' }
+        "path=$cache" >> $env:GITHUB_OUTPUT
+        "version=$version" >> $env:GITHUB_OUTPUT
+    - uses: actions/cache@v4
+      with:
+        path: ${{ steps.go.outputs.path }}
+        key: go-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-${{ steps.go.outputs.version }}-${{ hashFiles('collab/go.mod', 'collab/go.sum') }}-${{ hashFiles('collab/**/*.go', 'packaging/build_peer.py') }}
+        restore-keys: |
+          go-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-${{ steps.go.outputs.version }}-${{ hashFiles('collab/go.mod', 'collab/go.sum') }}-
