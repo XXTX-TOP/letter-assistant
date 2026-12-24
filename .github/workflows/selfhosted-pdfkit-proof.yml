@@ -1,0 +1,39 @@
+name: One-time isolated self-hosted PDFKit review proof
+on:
+  push:
+    branches: [codex/selfhosted-pdfkit-proof-1224]
+permissions: {}
+jobs:
+  proof:
+    if: github.repository == 'XXTX-TOP/letter-assistant' && github.ref == 'refs/heads/codex/selfhosted-pdfkit-proof-1224' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' && github.event.created == true && github.event.deleted == false && github.event.forced == false && github.event.before == '0000000000000000000000000000000000000000' && github.sha == github.event.after && github.workflow_sha == github.sha && github.run_attempt == '1'
+    runs-on: [self-hosted, macOS, ARM64, letter-mac-arm64-compile-9]
+    timeout-minutes: 5
+    steps:
+      - name: Fixed PDFKit synthetic fixture
+        shell: bash --noprofile --norc -e {0}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(uname -m)" = arm64
+          root=$(mktemp -d /private/tmp/letter-pdfkit-proof.XXXXXXXX)
+          trap 'rm -rf -- "$root"' EXIT
+          trap 'exit 130' INT TERM
+          mkdir "$root/home" "$root/tmp" "$root/module-cache"
+          /usr/bin/curl -q --fail --silent --proto '=https' --max-time 30 "https://api.github.com/repos/XXTX-TOP/letter-assistant/commits/$GITHUB_SHA" -o "$root/commit.json"
+          test "$(/usr/bin/plutil -extract parents.0.sha raw "$root/commit.json")" = bfb9d3d82b20f113dcec3512a2c2548e2c7bef19
+          ! /usr/bin/plutil -extract parents.1.sha raw "$root/commit.json" >/dev/null 2>&1
+          fetch() { /usr/bin/curl -q --fail --silent --location --proto '=https' --proto-redir '=https' --max-time 60 "https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/bfb9d3d82b20f113dcec3512a2c2548e2c7bef19/$1" -o "$root/$2"; test "$(/usr/bin/git hash-object "$root/$2")" = "$3"; }
+          fetch packaging/NativePDFReview.swift NativePDFReview.swift 070fd0f7de516610cfe08d024151fe8bd714ba49
+          fetch tests/NativePDFReviewTest.swift NativePDFReviewTest.swift 2e98508027ba85aea20351a5f2488605f6ccf790
+          cat > "$root/proof.sb" <<EOF
+          (version 1)
+          (allow default)
+          (deny network*)
+          (deny file-read* (subpath "/Users") (subpath "/Volumes"))
+          (deny file-write* (require-not (require-any (subpath "$root") (literal "/dev/null"))))
+          EOF
+          cd "$root"
+          isolated() { /usr/bin/sandbox-exec -f "$root/proof.sb" /usr/bin/env -i HOME="$root/home" CFFIXED_USER_HOME="$root/home" TMPDIR="$root/tmp" PATH=/usr/bin:/bin CLANG_MODULE_CACHE_PATH="$root/module-cache" "$@"; }
+          isolated /usr/bin/swiftc -parse-as-library -target arm64-apple-macos11.0 -module-cache-path "$root/module-cache" -framework Cocoa -framework PDFKit NativePDFReview.swift NativePDFReviewTest.swift -o "$root/pdf-review" > "$root/compile.log" 2>&1 || { echo 'PDFKit isolated compile failed'; exit 1; }
+          isolated "$root/pdf-review" > "$root/fixture.log" 2>&1 || { echo 'PDFKit isolated fixture failed'; exit 1; }
+          grep -Fx 'PASS native PDF review menu / local selection / pages / zoom / search / cancellation / read-only source / invalid and remote rejection' "$root/fixture.log"
