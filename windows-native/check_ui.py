@@ -38,7 +38,7 @@ print('Native opt-in public preference history, real 2-second EDIT transaction, 
 # Test-only diagnostic. Log all actual samples before the original performance
 # thresholds are enforced, even if a timing bound fails. No document data.
 import csv, math, statistics, json
-diag={'rawSamples':[], 'clockEvents':[], 'timebase':{}, 'timingDetail':[], 'summary':{}, 'failures':[]}
+diag={'rawSamples':[], 'clockEvents':[], 'timebase':{}, 'timingDetail':[], 'steadyGuardDetail':[], 'summary':{}, 'failures':[]}
 def load_csv(name):
     with (folder/name).open(encoding='utf-8', newline='') as stream:
         return list(csv.DictReader(stream))
@@ -49,14 +49,20 @@ try:
     diag['clockEvents']=events=load_csv('ghost-idle-clock-events.csv')
     diag['timebase']=meta=json.loads((folder/'ghost-idle-qpc-meta.json').read_text(encoding='utf-8'))
     assert meta['qpcFrequency']>0 and meta['steadyPeriodNumerator']>0 and meta['steadyPeriodDenominator']>0
-    assert meta['defaultMs']==100 and meta['pairs']==24
-    assert (folder/'ghost-idle-guards.txt').read_text(encoding='utf-8') == 'PASS actual native timer/paint, short burst, synthetic multi-Han IME, premature/stale timer, Esc/focus/selection/edit cancellation, ambiguity/privacy, Tab/Undo; default 100.'
+    assert meta['defaultMs']==100 and meta['pairs']==24 and meta['testDeadline']=='steady_clock' and meta['rearmBound']==32
+    assert (folder/'ghost-idle-guards.txt').read_text(encoding='utf-8') == 'PASS actual native timer/paint, short burst, synthetic multi-Han IME, premature/stale timer, Esc/focus/selection/edit cancellation, ambiguity/privacy, Tab/Undo; steady deadline/rearm and reset proven; production default 100 old gate.'
     assert len(raw)==48, 'original 24 alternating real pairs missing'
     samples={100:[],75:[]}
     grouped={}
     for row in events:
         key=(int(row['pair']),int(row['case']),int(row['mode']))
-        grouped.setdefault(key,[]).append(dict(event=row['event'],qpc=int(row['qpc']),tick=int(row['tick_ms']),due=int(row['due_ms']),gate=int(row['gate'])))
+        grouped.setdefault(key,[]).append(dict(event=row['event'],qpc=int(row['qpc']),tick=int(row['tick_ms']),due=int(row['due_ms']),gate=int(row['gate']),steady=int(row['steady_ns']),steadyDue=int(row['steady_due_ns']),rearmMs=int(row['rearm_ms'])))
+    def check_gate(e):
+        assert e['steadyDue']>0 and e['gate']==int(e['steady']>=e['steadyDue']),'steady acceptance not exact'
+    def check_rearm(e,mode):
+        assert e['steadyDue']>e['steady'] and e['gate']==0,'rearm not on an early event'
+        remainder=(e['steadyDue']-e['steady']+999_999)//1_000_000
+        assert e['rearmMs']==max(1,min(mode,remainder)),'bounded ceil remaining rearm changed'
     for n in range(24):
         pair=raw[n*2:n*2+2]
         assert [int(x['mode']) for x in pair]==([100,75] if n%2==0 else [75,100]),'original alternating mode order changed'
@@ -73,8 +79,17 @@ try:
             accepted=next(e for e in sequence if e['event']=='timer' and e['gate']==1)
             paint=next(e for e in sequence if e['event']=='paint' and e['gate']==1)
             assert arm_after['due']==arm_after['tick']+mode,'actual due calculation changed'
-            assert accepted['due']==arm_after['due'] and accepted['tick']>=accepted['due'],'timer gate trace inconsistent'
-            assert all(e['gate']==int(e['tick']>=e['due']) for e in sequence if e['event']=='timer'),'timer acceptance trace inconsistent'
+            assert accepted['due']==arm_after['due'],'legacy tick snapshot changed during rearm'
+            assert arm_after['steadyDue']>0 and accepted['steadyDue']==arm_after['steadyDue'],'steady deadline moved'
+            assert accepted['steady']>=accepted['steadyDue'],'early steady deadline was accepted'
+            for e in sequence:
+                if e['event']=='timer':
+                    assert e['steadyDue']==arm_after['steadyDue'],'timer moved deadline'
+                    check_gate(e)
+                elif e['event']=='rearm':
+                    assert e['steadyDue']==arm_after['steadyDue'],'rearm moved deadline'
+                    check_rearm(e,mode)
+            assert sum(e['event']=='rearm' for e in sequence)<=meta['rearmBound'],'rearm bound exceeded'
             assert start['qpc']<=arm_before['qpc']<=arm_after['qpc']<=accepted['qpc']<=paint['qpc']<=end['qpc'],'QPC event order inconsistent'
             to_ms=lambda value:value*1000/meta['qpcFrequency']
             diag['timingDetail'].append({'pair':n,'case':n%6,'mode':mode,'elapsedMs':us/1000,
@@ -84,12 +99,48 @@ try:
                 'tickArmToGateMs':accepted['tick']-arm_after['tick'],
                 'tickGateVsDueMs':accepted['tick']-arm_after['due'],
                 'qpcGateToPaintMs':to_ms(paint['qpc']-accepted['qpc']),
+                'steadyGateVsDueMs':(accepted['steady']-accepted['steadyDue'])/1_000_000,
+                'rearms':sum(e['event']=='rearm' for e in sequence),
                 'rejectedTimers':sum(e['event']=='timer' and e['gate']==0 for e in sequence)})
+    # Separate real fixture guard runs: two actual burst commits establish
+    # two increasing deadlines; explicit early delivery is refused/rearmed.
+    # Cancellation controls produce no accepted timer or successful paint.
+    for mode in (100,75):
+        for case in range(8):
+            seq=grouped[(-2,case,mode)]
+            for e in seq:
+                if e['event']=='timer':check_gate(e)
+                elif e['event']=='rearm':check_rearm(e,mode)
+            deadlines={e['steadyDue'] for e in seq if e['event']=='arm-after'}
+            assert all(sum(e['event']=='rearm' and e['steadyDue']==due for e in seq)<=meta['rearmBound'] for due in deadlines),'guard rearm bound exceeded'
+        burst=grouped[(-2,0,mode)]
+        arms=[e for e in burst if e['event']=='arm-after']
+        assert len(arms)==2 and arms[0]['steadyDue']<arms[1]['steadyDue'],'burst did not restart deadline'
+        rejected=[e for e in burst if e['event']=='timer' and e['gate']==0 and e['steadyDue']==arms[1]['steadyDue']]
+        rearmed=[e for e in burst if e['event']=='rearm' and e['steadyDue']==arms[1]['steadyDue']]
+        assert rejected and rearmed,'synthetic early native message did not actually reject and rearm'
+        for e in rejected:check_gate(e)
+        for e in rearmed:check_rearm(e,mode)
+        assert any(e['event']=='timer' and e['gate']==1 and e['steadyDue']==arms[1]['steadyDue'] and e['steady']>=e['steadyDue'] for e in burst),'new burst never reached its actual deadline'
+        assert any(e['event']=='paint' and e['gate']==1 for e in burst),'burst real paint absent'
+        ime=grouped[(-2,1,mode)];imeArms=[e for e in ime if e['event']=='arm-after']
+        assert len(imeArms)==1 and any(e['event']=='paint' and e['gate']==1 for e in ime),'synthetic multi-Han commit did not arm once and paint'
+        for case in range(2,6):
+            seq=grouped[(-2,case,mode)]
+            assert any(e['event']=='arm-after' for e in seq) and any(e['event']=='timer-no-pending' for e in seq),'cancelled old message not exercised'
+            assert not any(e['event'] in ('timer','paint') and e['gate']==1 for e in seq),'cancelled deadline revived'
+        diag['steadyGuardDetail'].append({'mode':mode,'burstDeadlines':[e['steadyDue'] for e in arms],
+                                         'actualRejectedTimers':len(rejected),'actualRearms':len(rearmed),
+                                         'imeArms':len(imeArms),'cancelledScenarios':4})
     paired=[old-new for old,new in zip(samples[100],samples[75])]
     summary={'pairs':24,'oldMedianMs':statistics.median(samples[100]),'newMedianMs':statistics.median(samples[75]),
              'oldP95Ms':p95(samples[100]),'newP95Ms':p95(samples[75]),'pairedMedianGainMs':statistics.median(paired),
-             'oldMaxMs':max(samples[100]),'newMaxMs':max(samples[75]),'oldSamplesMs':samples[100],'newSamplesMs':samples[75]}
+             'oldMaxMs':max(samples[100]),'newMaxMs':max(samples[75]),'oldSamplesMs':samples[100],'newSamplesMs':samples[75],
+             'acceptedEarlySteady':sum(x['steadyGateVsDueMs']<0 for x in diag['timingDetail']),
+             'oldRearms':sum(x['rearms'] for x in diag['timingDetail'] if x['mode']==100),
+             'newRearms':sum(x['rearms'] for x in diag['timingDetail'] if x['mode']==75)}
     diag['summary']=summary
+    assert summary['acceptedEarlySteady']==0,'an accepted real timer preceded the monotonic deadline'
     # Exactly the prior thresholds, including the tail bound. Failure remains
     # a non-passing diagnostic, never an authorization to change production.
     if not(summary['pairedMedianGainMs']>=10 and summary['newMedianMs']<summary['oldMedianMs']):
@@ -101,6 +152,6 @@ except (AssertionError,ValueError,TypeError,KeyError,StopIteration,OSError) as e
 finally:
     payload=json.dumps(diag,separators=(',',':'))
     (folder/'ghost-idle-diagnostic.json').write_text(payload+'\n',encoding='utf-8')
-    print('Native idle ARM64 diagnostic raw: '+payload,flush=True)
+    print('Native idle steady diagnostic raw: '+payload,flush=True)
 assert not diag['failures'], 'Native idle diagnostic did not pass; preserve production 100ms'
-print('PASS native 75ms paired improvement, traced timebases, and unchanged cancellation boundaries; production remains 100ms.')
+print('PASS native 75ms paired improvement, exact steady deadline/rearm, cancellation boundaries; production remains old 100ms.')

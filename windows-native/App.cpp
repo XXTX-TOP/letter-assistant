@@ -72,19 +72,29 @@ class Workspace {
     HWND ghostPending=nullptr;
     ULONGLONG ghostDue=0;
     UINT ghostProbeIdle=GHOST_IDLE; // Only --self-check can change the experiment mode.
-    struct IdleClockEvent {int pair;unsigned sample;UINT mode;const char* event;long long qpc;ULONGLONG tick,due;int gate;};
+    using IdleSteadyClock=std::chrono::steady_clock;
+    bool ghostProbeSteady=false; // No production change; only the test toggles the new gate.
+    IdleSteadyClock::time_point ghostProbeDeadline{};
+    unsigned ghostProbeRearms=0;
+    static constexpr unsigned IDLE_REARM_BOUND=32;
+    static long long idleSteadyNs(IdleSteadyClock::time_point t){
+        return std::chrono::duration_cast<std::chrono::nanoseconds>(t.time_since_epoch()).count();
+    }
+    struct IdleClockEvent {int pair;unsigned sample;UINT mode;const char* event;long long qpc;ULONGLONG tick,due;int gate;long long steady,steadyDue;unsigned rearmMs;};
     std::vector<IdleClockEvent> idleClockEvents;
     bool idleClockTrace=false,idleClockTraceError=false;
     int idleClockPair=-1;
     unsigned idleClockCase=0;
     ULONGLONG idleClockDue=0;
-    void observeIdleClock(const char* event,ULONGLONG tick,ULONGLONG due,int gate) noexcept {
+    long long idleClockSteadyDue=0;
+    void observeIdleClock(const char* event,ULONGLONG tick,ULONGLONG due,int gate,long long sampledSteady=-1,unsigned rearmMs=0) noexcept {
         if(!checkMode||!idleClockTrace)return;
         LARGE_INTEGER counter{};
         if(!QueryPerformanceCounter(&counter)||idleClockEvents.size()>=1024){
             idleClockTraceError=true;return;
         }
-        try{idleClockEvents.push_back({idleClockPair,idleClockCase,ghostProbeIdle,event,counter.QuadPart,tick,due,gate});}
+        if(sampledSteady<0)sampledSteady=idleSteadyNs(IdleSteadyClock::now());
+        try{idleClockEvents.push_back({idleClockPair,idleClockCase,ghostProbeIdle,event,counter.QuadPart,tick,due,gate,sampledSteady,idleClockSteadyDue,rearmMs});}
         catch(...){idleClockTraceError=true;}
     }
     const char* ghostPhase="initial";
@@ -899,6 +909,7 @@ class Workspace {
         if(win)KillTimer(win,GHOST_TIMER);
         if(ghostPending)ghostPhase="cancelled-pending";
         ghostPending=nullptr;ghostDue=0;ghost.reset();ghostPainted=false;
+        if(checkMode&&ghostProbeSteady){ghostProbeDeadline={};ghostProbeRearms=0;}
         if(ghostView&&IsWindow(ghostView)&&IsWindowVisible(ghostView))ShowWindow(ghostView,SW_HIDE);
     }
     void queueGhost(HWND edit){
@@ -909,8 +920,11 @@ class Workspace {
             if(checkMode&&idleClockTrace)observeIdleClock("arm-before",GetTickCount64(),0,-1);
             if(SetTimer(win,GHOST_TIMER,idle,nullptr)){
                 ghostPending=edit;ghostDue=GetTickCount64()+idle;ghostPhase="armed";
+                if(checkMode&&ghostProbeSteady)
+                    ghostProbeDeadline=IdleSteadyClock::now()+std::chrono::milliseconds(idle);
                 if(checkMode&&idleClockTrace){
-                    idleClockDue=ghostDue;observeIdleClock("arm-after",ghostDue-idle,ghostDue,1);
+                    idleClockDue=ghostDue;idleClockSteadyDue=ghostProbeSteady?idleSteadyNs(ghostProbeDeadline):0;
+                    observeIdleClock("arm-after",ghostDue-idle,ghostDue,1);
                 }
             }else if(checkMode&&idleClockTrace)observeIdleClock("arm-failed",GetTickCount64(),0,0);
         }
@@ -987,8 +1001,26 @@ class Workspace {
             return;
         }
         const auto actualGateTick=GetTickCount64();
-        if(checkMode&&idleClockTrace)observeIdleClock("timer",actualGateTick,ghostDue,actualGateTick>=ghostDue?1:0);
-        if(actualGateTick<ghostDue)return;
+        if(checkMode&&ghostProbeSteady){
+            // Test-only alternative: a single monotonic clock for the actual
+            // deadline and acceptance gate. Never move the deadline on rearm.
+            const auto now=IdleSteadyClock::now();
+            const auto nowNs=idleSteadyNs(now);
+            const bool ready=now>=ghostProbeDeadline;
+            if(idleClockTrace)observeIdleClock("timer",actualGateTick,ghostDue,ready?1:0,nowNs);
+            if(!ready){
+                const auto remaining=std::chrono::ceil<std::chrono::milliseconds>(ghostProbeDeadline-now).count();
+                const UINT wait=static_cast<UINT>(std::clamp<long long>(remaining,1,ghostProbeIdle));
+                if(++ghostProbeRearms>IDLE_REARM_BOUND||!SetTimer(win,GHOST_TIMER,wait,nullptr)){
+                    clearGhost();return;
+                }
+                if(idleClockTrace)observeIdleClock("rearm",actualGateTick,ghostDue,0,nowNs,wait);
+                return; // Native timer will post the next message; no polling here.
+            }
+        }else{
+            if(checkMode&&idleClockTrace)observeIdleClock("timer",actualGateTick,ghostDue,actualGateTick>=ghostDue?1:0);
+            if(actualGateTick<ghostDue)return; // Ordinary app retains original tick behavior.
+        }
         HWND edit=ghostPending;
         clearGhost();
         if(!completionField(edit)){ghostPhase="refresh-ineligible";return;}
@@ -1720,19 +1752,20 @@ class Workspace {
             throw std::runtime_error("Idle diagnostic QPC frequency unavailable");
         storage::put(root/L"ghost-idle-qpc-meta.json",std::string("{\"qpcFrequency\":")+
             std::to_string(qpcFrequency.QuadPart)+",\"steadyPeriodNumerator\":"+std::to_string(GhostClock::period::num)+
-            ",\"steadyPeriodDenominator\":"+std::to_string(GhostClock::period::den)+",\"defaultMs\":100,\"pairs\":24}");
+            ",\"steadyPeriodDenominator\":"+std::to_string(GhostClock::period::den)+",\"defaultMs\":100,\"pairs\":24,\"testDeadline\":\"steady_clock\",\"rearmBound\":32}");
         auto saveIdleClock=[&]{
-            std::string csv="pair,case,mode,event,qpc,tick_ms,due_ms,gate\n";
+            std::string csv="pair,case,mode,event,qpc,tick_ms,due_ms,gate,steady_ns,steady_due_ns,rearm_ms\n";
             for(const auto& e:idleClockEvents)
                 csv+=std::to_string(e.pair)+","+std::to_string(e.sample)+","+std::to_string(e.mode)+","+
-                    e.event+","+std::to_string(e.qpc)+","+std::to_string(e.tick)+","+std::to_string(e.due)+","+std::to_string(e.gate)+"\n";
+                    e.event+","+std::to_string(e.qpc)+","+std::to_string(e.tick)+","+std::to_string(e.due)+","+std::to_string(e.gate)+","+
+                    std::to_string(e.steady)+","+std::to_string(e.steadyDue)+","+std::to_string(e.rearmMs)+"\n";
             storage::put(root/L"ghost-idle-clock-events.csv",csv);
             storage::put(root/L"ghost-idle-paired.csv",timingCsv);
             if(idleClockTraceError)throw std::runtime_error("Idle diagnostic trace incomplete");
         };
         auto timedGhost=[&](const IdleCase& c,UINT mode,int pair,unsigned index){
             ghostProbeIdle=mode;committed(c.prior);
-            idleClockPair=pair;idleClockCase=index;idleClockDue=0;idleClockTrace=true;
+            idleClockPair=pair;idleClockCase=index;idleClockDue=0;idleClockSteadyDue=0;idleClockTrace=true;
             const auto start=GhostClock::now();
             try{
                 observeIdleClock("sample-start",GetTickCount64(),0,-1);
@@ -1757,6 +1790,7 @@ class Workspace {
             }
         };
         // Warm and all 24 original alternating pairs, retaining every sample.
+        ghostProbeSteady=true;
         timedGhost(idleCases[0],100,-1,0);timedGhost(idleCases[0],75,-1,0);
         for(unsigned n=0;n<24;++n){
             unsigned index=n%unsigned(idleCases.size());
@@ -1777,23 +1811,32 @@ class Workspace {
             const auto until=GhostClock::now()+std::chrono::milliseconds(ms);
             while(GhostClock::now()<until){if(!pumpGhost())Sleep(1);noGhost();}
         };
+        try{
         for(UINT mode:{100u,75u}){
             ghostProbeIdle=mode;
+            idleClockPair=-2;idleClockCase=0;idleClockDue=0;idleClockSteadyDue=0;idleClockTrace=true;
             committed(L"");
             const auto burstStart=GhostClock::now();
             SendMessageW(completionBody,WM_CHAR,L'消',1);
+            const auto firstDeadline=ghostProbeDeadline;
+            if(firstDeadline<=IdleSteadyClock::now())throw std::runtime_error("Steady first burst deadline absent");
             waitNoGhost(20);
             if(std::chrono::duration_cast<std::chrono::milliseconds>(GhostClock::now()-burstStart).count()>=mode)
                 throw std::runtime_error("Idle comparison short-burst fixture exceeded its actual interval");
             SendMessageW(completionBody,WM_CHAR,L'防',1);
-            if(!ghostPending||GetTickCount64()>=ghostDue)
-                throw std::runtime_error("Idle comparison stale timer fixture is not early");
-            SendMessageW(win,WM_TIMER,GHOST_TIMER,0);noGhost(); // old queued timer guard
+            const auto restartedDeadline=ghostProbeDeadline;
+            if(!ghostPending||restartedDeadline<=firstDeadline||IdleSteadyClock::now()>=restartedDeadline)
+                throw std::runtime_error("Steady burst did not establish a new future deadline");
+            const unsigned initialRearms=ghostProbeRearms;
+            SendMessageW(win,WM_TIMER,GHOST_TIMER,0);noGhost(); // synthetic early/stale native message
+            if(!ghostPending||ghostProbeDeadline!=restartedDeadline||ghostProbeRearms!=initialRearms+1)
+                throw std::runtime_error("Steady early timer did not keep deadline and rearm exactly once");
             settleGhost();verifyGhost(L"消防",L"系统");
             if(!key(VK_TAB)||contents(completionBody)!=L"消防系统"||
                !SendMessageW(completionBody,EM_UNDO,0,0)||contents(completionBody)!=L"消防")
                 throw std::runtime_error("Idle comparison actual Tab/Undo failed");
 
+            idleClockCase=1;idleClockDue=0;idleClockSteadyDue=0;
             committed(L"");
             SendMessageW(completionBody,WM_IME_STARTCOMPOSITION,0,0);
             const Text multi=L"现场核查，电能计量回";
@@ -1803,14 +1846,15 @@ class Workspace {
                 throw std::runtime_error("Idle comparison synthetic multi-Han IME setup failed");
             waitNoGhost(mode+20);
             SendMessageW(completionBody,WM_IME_ENDCOMPOSITION,0,0);
-            if(inComposition||!ghostPending)
-                throw std::runtime_error("Idle comparison completed synthetic IME did not arm");
+            if(inComposition||!ghostPending||ghostProbeDeadline<=IdleSteadyClock::now())
+                throw std::runtime_error("Idle comparison completed synthetic IME did not arm future steady deadline");
             settleGhost();verifyGhost(multi,L"路");
             if(!key(VK_TAB)||contents(completionBody)!=multi+L"路"||
                !SendMessageW(completionBody,EM_UNDO,0,0)||contents(completionBody)!=multi)
                 throw std::runtime_error("Idle comparison synthetic IME actual Tab/Undo failed");
 
             for(int cancel=0;cancel<4;++cancel){
+                idleClockCase=unsigned(cancel)+2;idleClockDue=0;idleClockSteadyDue=0;
                 committed(L"");SendMessageW(completionBody,WM_CHAR,L'消',1);
                 if(cancel==0)key(VK_ESCAPE);
                 else if(cancel==1)focusField(lookup.at(field(L"closing")));
@@ -1818,16 +1862,20 @@ class Workspace {
                 else SendMessageW(completionBody,WM_SETTEXT,0,(LPARAM)L"另一正文");
                 SendMessageW(win,WM_TIMER,GHOST_TIMER,0);
                 waitNoGhost(mode+20);
-                if(ghostPending||takeGhost()||contents(completionBody)!=(cancel==3?L"另一正文":L"消"))
+                if(ghostPending||ghostProbeDeadline!=IdleSteadyClock::time_point{}||takeGhost()||contents(completionBody)!=(cancel==3?L"另一正文":L"消"))
                     throw std::runtime_error("Idle comparison cancelled timer stayed armed or source changed");
             }
+            idleClockCase=6;idleClockDue=0;idleClockSteadyDue=0;
             show(L"中央控",L'制');noGhost();
             if(contents(completionBody)!=L"中央控制")throw std::runtime_error("Idle comparison ambiguous text changed");
+            idleClockCase=7;idleClockDue=0;idleClockSteadyDue=0;
             show(L"账号，止",L'回');noGhost();
             if(contents(completionBody)!=L"账号，止回")throw std::runtime_error("Idle comparison privacy text changed");
+            idleClockTrace=false;saveIdleClock();
         }
-        ghostProbeIdle=GHOST_IDLE;clearGhost();
-        storage::put(root/L"ghost-idle-guards.txt","PASS actual native timer/paint, short burst, synthetic multi-Han IME, premature/stale timer, Esc/focus/selection/edit cancellation, ambiguity/privacy, Tab/Undo; default 100.");
+        }catch(...){idleClockTrace=false;try{saveIdleClock();}catch(...){}throw;}
+        clearGhost();ghostProbeIdle=GHOST_IDLE;ghostProbeSteady=false;
+        storage::put(root/L"ghost-idle-guards.txt","PASS actual native timer/paint, short burst, synthetic multi-Han IME, premature/stale timer, Esc/focus/selection/edit cancellation, ambiguity/privacy, Tab/Undo; steady deadline/rearm and reset proven; production default 100 old gate.");
 
         fill(L"subject",L"关于示例花园公共区域复查的函");
         fill(L"to",L"示例项目管理中心");fill(L"date",L"2026-12-01");fill(L"seq",L"016");

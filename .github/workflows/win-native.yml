@@ -1,4 +1,4 @@
-name: Windows native editor (ARM64 idle diagnostic only)
+name: Windows native editor (steady deadline test only)
 on:
   workflow_dispatch:
 permissions:
@@ -8,7 +8,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build-resources:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/win-native-idle-arm-diagnostic-1225' && github.run_attempt == '1'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/win-native-idle-steady-proof-1225' && github.run_attempt == '1'
     runs-on: windows-2022
     timeout-minutes: 10
     outputs:
@@ -45,7 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: [arm64]
+        arch: [x86,x64,arm64]
     runs-on: windows-2022
     timeout-minutes: 24
     steps:
@@ -194,6 +194,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - {arch: x86, runner: windows-2022}
+          - {arch: x64, runner: windows-2025}
           - {arch: arm64, runner: windows-11-arm}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
