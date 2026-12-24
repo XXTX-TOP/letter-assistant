@@ -20,6 +20,11 @@ const {execFileSync}=require('node:child_process'),assert=require('node:assert/s
   const printed=execFileSync('pdftotext',['-','-'],{input:await p.pdf({format:'A4',printBackground:true}),maxBuffer:1048576}).toString().replace(/\s/g,'');
   assert(printed.includes('变频恒压供水')&&!printed.includes('变频恒压供水机组'));
   await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'变频恒压供水机组');await undo();assert.equal(await field.inputValue(),'变频恒压供水');
+  await say('现场核查，值守交接清');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/开放术语：单/);
+  assert.doesNotMatch(await p.textContent('#sheets'),/值守交接清单/);await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'现场核查，值守交接清单');await undo();
+  await say('请协助明确异常事项的后续处理及反');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/常用表达：馈安排。/);await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'请协助明确异常事项的后续处理及反馈安排。');await undo();
+  await say('作业审批记');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/开放术语：录/);await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'作业审批记录');await undo();
+  await say('账号密码：作业审批记');await p.waitForTimeout(300);assert(await hint.isHidden(),'approval term does not relax account privacy');
   await say('现场发现，地坪漆起');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/开放术语：皮/);
   assert.doesNotMatch(await p.textContent('#sheets'),/地坪漆起皮/);await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'现场发现，地坪漆起皮');await undo();
   await say('请协助协调相关专业人员开展现');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/常用表达：场核验。/);await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'请协助协调相关专业人员开展现场核验。');await undo();
