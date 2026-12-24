@@ -5,6 +5,8 @@ on:
       - 'packaging/swift_build.py'
       - 'packaging/macos.sh'
       - 'packaging/*.swift'
+      - 'tests/NativeThumbnailsTest.swift'
+      - 'tests/mac-installed-lifecycle.sh'
       - '.github/actions/swift-build-cache/**'
       - '.github/workflows/mac-swift-cache.yml'
   workflow_dispatch:
@@ -113,10 +115,7 @@ jobs:
           app=/Applications/工作联系函助手.app
           codesign --verify --strict --deep "$app"
           cmp "$app/Contents/Resources/LetterAssistant.html" "$second/Contents/Resources/LetterAssistant.html"
-          open -n "$app"
-          sleep 4
-          pgrep -x LetterAssistant
-          osascript -e 'tell application id "com.xxtx.letter-assistant" to quit'
+          bash tests/mac-installed-lifecycle.sh
       - name: Exercise native editor and document exports
         run: bash tests/native.sh
       - name: Preserve measured logs only
