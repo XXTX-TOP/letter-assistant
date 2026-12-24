@@ -1,0 +1,65 @@
+name: macOS native speech tool proof
+on:
+  pull_request:
+    paths:
+      - 'packaging/NativeSpeech.swift'
+      - 'packaging/main.swift'
+      - 'packaging/swift_build.py'
+      - 'packaging/macos.sh'
+      - 'tests/NativeSpeechTest.swift'
+      - '.github/workflows/native-speech.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select SDK 26 on Intel
+        if: matrix.arch == 'x86_64'
+        run: |
+          set -euo pipefail
+          xcode=$(python3 - <<'PY'
+          import re
+          from pathlib import Path
+          choices=[]
+          for path in Path('/Applications').glob('Xcode*.app'):
+              match=re.fullmatch(r'Xcode_(\d+(?:\.\d+)*)\.app',path.name)
+              if match:
+                  version=tuple(map(int,match[1].split('.')))
+                  if version[0]>=26: choices.append((version,path))
+          print(max(choices)[1] if choices else '/Applications/Xcode.app')
+          PY
+          )
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+      - name: Verify SDK and actual native app integration
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$ARCH"
+          xcodebuild -version
+          sdk=$(xcrun --sdk macosx --show-sdk-version)
+          test "${sdk%%.*}" -ge 26
+          python3 -B packaging/swift_build.py "$ARCH" --module-cache "$RUNNER_TEMP/speech-module-cache" --output "$RUNNER_TEMP/LetterSpeechIntegration"
+          test "$(lipo -archs "$RUNNER_TEMP/LetterSpeechIntegration")" = "$ARCH"
+      - name: Actual native controls and limits (mock result, no recording)
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          swiftc -parse-as-library -target "$ARCH-apple-macos11.0" -D LETTER_TEST_FIXTURES \
+            packaging/NativeSpeech.swift tests/NativeSpeechTest.swift -o "$RUNNER_TEMP/SpeechChecks"
+          "$RUNNER_TEMP/SpeechChecks"
