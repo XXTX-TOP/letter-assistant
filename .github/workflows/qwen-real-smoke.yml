@@ -1,0 +1,62 @@
+name: Optional real Qwen Apple Silicon proof
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/qwen-real-smoke.yml'
+      - 'local_ai/requirements-macos-arm64-py312.txt'
+      - 'local_ai/qwen_manifest.json'
+      - 'local_ai/qwen.py'
+      - 'tests/qwen_real_smoke.py'
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Explicitly choose one model for real synthetic inference
+        type: choice
+        options: [qwen25, qwen3]
+        default: qwen25
+permissions:
+  contents: read
+concurrency:
+  group: qwen-smoke-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  real-qwen:
+    # This draft is the intentional opt-in smoke candidate. Other PRs only
+    # execute the tiny contract tests; real weight downloads need dispatch.
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'codex/qwen-local-review-1224'
+    runs-on: macos-26
+    timeout-minutes: 20
+    env:
+      MODEL: ${{ inputs.model || 'qwen25' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install exact hash-locked arm64 dependencies in disposable venv
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          python -m venv "$RUNNER_TEMP/qwen-env"
+          "$RUNNER_TEMP/qwen-env/bin/python" -m pip install --require-hashes --only-binary=:all: -r local_ai/requirements-macos-arm64-py312.txt
+          "$RUNNER_TEMP/qwen-env/bin/python" -m pip check
+      - name: Download the pinned public model and import after byte verification
+        run: |
+          set -euo pipefail
+          case "$MODEL" in
+            qwen25) repo=mlx-community/Qwen2.5-1.5B-Instruct-4bit; revision=8b403126fc14f14cfc99bb4cfa72ecbc129ea677 ;;
+            qwen3) repo=mlx-community/Qwen3-1.7B-4bit; revision=3b1b1768f8f8cf8351c712464f906e86c2b8269e ;;
+            *) exit 2 ;;
+          esac
+          "$RUNNER_TEMP/qwen-env/bin/hf" download "$repo" --revision "$revision" \
+            --include 'added_tokens.json' 'config.json' 'merges.txt' 'model.safetensors' \
+            'model.safetensors.index.json' 'special_tokens_map.json' 'tokenizer.json' \
+            'tokenizer_config.json' 'vocab.json' --local-dir "$RUNNER_TEMP/qwen-download"
+          "$RUNNER_TEMP/qwen-env/bin/python" -B local_ai/qwen.py import --model "$MODEL" \
+            --source "$RUNNER_TEMP/qwen-download" --model-dir "$RUNNER_TEMP/qwen-model"
+      - name: Run one real Chinese synthetic review with network denied
+        run: |
+          python -B tests/qwen_real_smoke.py --model "$MODEL" \
+            --model-dir "$RUNNER_TEMP/qwen-model" --python "$RUNNER_TEMP/qwen-env/bin/python"

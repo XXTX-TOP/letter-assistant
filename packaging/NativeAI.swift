@@ -1,4 +1,6 @@
 import Cocoa
+import CoreFoundation
+import Darwin
 import WebKit
 #if canImport(FoundationModels) && arch(arm64) && !LETTER_DISABLE_FOUNDATION_MODELS
 import FoundationModels
@@ -81,10 +83,224 @@ struct LocalAIReviewState {
     }
 }
 
+enum LocalAIBackend: Int, CaseIterable {
+    case apple, qwen25, qwen3
+    var label: String {
+        switch self {
+        case .apple: return "Apple Intelligence"
+        case .qwen25: return "Qwen2.5 1.5B（MLX）"
+        case .qwen3: return "Qwen3 1.7B（MLX）"
+        }
+    }
+    var modelID: String? {
+        switch self {
+        case .apple: return nil
+        case .qwen25: return "qwen25"
+        case .qwen3: return "qwen3"
+        }
+    }
+}
+
+struct QwenConfiguration: Sendable {
+    static let sandbox = URL(fileURLWithPath: "/usr/bin/sandbox-exec")
+    static let sandboxProfile = "(version 1) (allow default) (deny network*)"
+    let python: URL
+    let script: URL
+    let model: URL
+    let modelID: String
+    let home: URL
+    var arguments: [String] {
+        // No shell, user text, arbitrary executable, model name or URL in argv.
+        ["-I", "-B", script.path, "review", "--model", modelID, "--model-dir", model.path]
+    }
+    var environment: [String: String] {
+        // Do not forward parent credentials, proxy, PYTHONPATH or HF tokens.
+        ["HOME": home.path, "PATH": "/usr/bin:/bin", "HF_HUB_OFFLINE": "1",
+         "TRANSFORMERS_OFFLINE": "1", "HF_HUB_DISABLE_TELEMETRY": "1", "DO_NOT_TRACK": "1",
+         "TOKENIZERS_PARALLELISM": "false", "PYTHONNOUSERSITE": "1"]
+    }
+}
+
+enum LocalQwen {
+    private static let limit = 32768
+    enum Failure: Error { case unavailable, response, launch }
+    struct ModelEntry: Decodable {
+        struct File: Decodable { let size: Int64 }
+        let files: [String: File]
+    }
+
+    static func configuration(_ backend: LocalAIBackend, home: URL = FileManager.default.homeDirectoryForCurrentUser,
+                              resources: URL? = Bundle.main.resourceURL) -> QwenConfiguration? {
+#if arch(arm64)
+        guard #available(macOS 14.0, *), FileManager.default.isExecutableFile(atPath: QwenConfiguration.sandbox.path) else { return nil }
+        return discover(backend, home: home, resources: resources)
+#else
+        return nil
+#endif
+    }
+
+    // Only fixed bundle resources, a dedicated opt-in venv, and fixed model
+    // directories. The Python provider re-hashes every model file before use.
+    static func discover(_ backend: LocalAIBackend, home: URL, resources: URL?) -> QwenConfiguration? {
+        guard let id = backend.modelID, let resources else { return nil }
+        let fm = FileManager.default
+        let environment = home.appendingPathComponent(".letter-qwen-env", isDirectory: true)
+        let python = environment.appendingPathComponent("bin/python")
+        let model = home.appendingPathComponent(".letter-" + id + "-model", isDirectory: true)
+        let script = resources.appendingPathComponent("qwen.py")
+        let manifest = resources.appendingPathComponent("qwen_manifest.json")
+        let lock = resources.appendingPathComponent("requirements-macos-arm64-py312.txt")
+        guard fm.isExecutableFile(atPath: python.path),
+              fm.fileExists(atPath: environment.appendingPathComponent("pyvenv.cfg").path),
+              (try? environment.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]).isSymbolicLink) == false,
+              (try? model.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]).isSymbolicLink) == false,
+              (try? model.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true,
+              (try? script.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]).isRegularFile) == true,
+              (try? script.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
+              (try? lock.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]).isRegularFile) == true,
+              (try? lock.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
+              (try? manifest.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]).isRegularFile) == true,
+              (try? manifest.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
+              let bytes = try? Data(contentsOf: manifest), bytes.count <= 32768,
+              let registry = try? JSONDecoder().decode([String: ModelEntry].self, from: bytes),
+              let entry = registry[id],
+              let names = try? fm.contentsOfDirectory(atPath: model.path),
+              Set(names) == Set(entry.files.keys) else { return nil }
+        for (name, info) in entry.files {
+            guard !name.contains("/"), !name.hasPrefix(".") else { return nil }
+            let asset = model.appendingPathComponent(name)
+            guard let values = try? asset.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+                  values.isRegularFile == true, values.isSymbolicLink == false,
+                  let size = values.fileSize, Int64(size) == info.size else { return nil }
+        }
+        return QwenConfiguration(python: python, script: script, model: model, modelID: id, home: home)
+    }
+
+    static func requestData(_ request: LocalAIRequest, action: LocalAIAction) throws -> Data {
+        let names = ["polish", "summary", "title"]
+        let bytes = try JSONSerialization.data(withJSONObject: ["action": names[action.rawValue], "text": request.text])
+        guard bytes.count <= 8192 else { throw Failure.response }
+        return bytes
+    }
+
+    static func decode(_ response: Data) throws -> String {
+        guard response.count <= limit,
+              let message = try? JSONSerialization.jsonObject(with: response) as? [String: Any],
+              Set(message.keys) == Set(["ok", "suggestion"]),
+              let ok = message["ok"] as? NSNumber, CFGetTypeID(ok) == CFBooleanGetTypeID(), ok.boolValue,
+              let value = message["suggestion"] as? String,
+              !value.contains("<think>"), !value.contains("</think>"), !value.contains("<|im_"),
+              let checked = LocalAIRequest.checkedSuggestion(value) else { throw Failure.response }
+        return checked
+    }
+
+    static func generate(_ request: LocalAIRequest, action: LocalAIAction, backend: LocalAIBackend) async throws -> String {
+        guard let config = configuration(backend) else { throw Failure.unavailable }
+        let data = try requestData(request, action: action)
+        let job = QwenProcess()
+        return try await withTaskCancellationHandler(operation: {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<String, Error>) in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    do { continuation.resume(returning: try decode(job.execute(config, input: data))) }
+                    catch { continuation.resume(throwing: error) }
+                }
+            }
+        }, onCancel: { job.stop() })
+    }
+}
+
+// A single short-lived process per explicit request. No service/port, shell,
+// argument interpolation, background downloads, nor temporary document files.
+// Cancellation and timeout terminate only this child process.
+final class QwenProcess: @unchecked Sendable {
+    private let lock = NSLock()
+    private var child: Process?
+    private var stopped = false
+
+    func stop() {
+        lock.lock()
+        defer { lock.unlock() }
+        stopped = true
+        if let child, child.isRunning {
+            _ = Darwin.kill(child.processIdentifier, SIGKILL)
+        }
+    }
+
+    func execute(_ config: QwenConfiguration, input: Data) throws -> Data {
+        let process = Process()
+        let fromChild = Pipe()
+        let toChild = Pipe()
+        // Require an OS network-denying sandbox in the native App, in
+        // addition to the Python provider's offline flags/audit guard.
+        process.executableURL = QwenConfiguration.sandbox
+        process.arguments = ["-p", QwenConfiguration.sandboxProfile, config.python.path] + config.arguments
+        process.environment = config.environment
+        process.currentDirectoryURL = config.script.deletingLastPathComponent()
+        process.standardInput = toChild
+        process.standardOutput = fromChild
+        process.standardError = FileHandle.nullDevice
+        // Suppress SIGPIPE if the child rejects its environment and exits
+        // before the parent has written the bounded request.
+        guard fcntl(toChild.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) != -1 else { throw LocalQwen.Failure.launch }
+        lock.lock()
+        if stopped { lock.unlock(); throw CancellationError() }
+        do { try process.run() }
+        catch { lock.unlock(); throw LocalQwen.Failure.launch }
+        child = process
+        lock.unlock()
+        defer {
+            lock.lock()
+            child = nil
+            lock.unlock()
+            try? toChild.fileHandleForWriting.close()
+            try? fromChild.fileHandleForReading.close()
+        }
+        // Bound even a stuck local runtime; do not wait forever on a pipe.
+        let timeout = DispatchWorkItem { [weak self] in self?.stop() }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 180, execute: timeout)
+        defer { timeout.cancel() }
+        // Parent closes its inherited endpoints; this makes EOF observable.
+        try? toChild.fileHandleForReading.close()
+        try? fromChild.fileHandleForWriting.close()
+        do {
+            try toChild.fileHandleForWriting.write(contentsOf: input)
+            try toChild.fileHandleForWriting.close()
+            var output = Data()
+            while let chunk = try fromChild.fileHandleForReading.read(upToCount: 4096), !chunk.isEmpty {
+                guard output.count + chunk.count <= 32768 else {
+                    stop()
+                    throw LocalQwen.Failure.response
+                }
+                output.append(chunk)
+            }
+            process.waitUntilExit()
+            lock.lock()
+            let cancelled = stopped
+            lock.unlock()
+            guard !cancelled else { throw CancellationError() }
+            guard process.terminationStatus == 0 else { throw LocalQwen.Failure.launch }
+            return output
+        } catch {
+            stop()
+            process.waitUntilExit()
+            throw error
+        }
+    }
+}
+
 enum LocalAIProvider {
     // Availability is checked before selection capture and again at submit.
     // This is intentionally not an alternate provider router.
-    @MainActor static func unavailableReason() -> String? {
+    @MainActor static func unavailableReason(_ backend: LocalAIBackend = .apple) -> String? {
+        if backend != .apple {
+#if arch(arm64)
+            return LocalQwen.configuration(backend) == nil
+                ? "未检测到完整本地 Qwen 运行环境（模型、运行时或系统网络隔离工具）。请按开发预览说明主动安装并导入；不会自动下载。"
+                : nil
+#else
+            return "Qwen MLX 审阅需要 Apple 芯片 Mac。"
+#endif
+        }
 #if canImport(FoundationModels) && arch(arm64) && !LETTER_DISABLE_FOUNDATION_MODELS
         if #available(macOS 26.0, *) {
             let model = SystemLanguageModel.default
@@ -111,7 +327,11 @@ enum LocalAIProvider {
 
     enum Failure: Error { case unavailable, invalidResponse }
 
-    @MainActor static func generate(_ request: LocalAIRequest, action: LocalAIAction) async throws -> String {
+    @MainActor static func generate(_ request: LocalAIRequest, action: LocalAIAction,
+                                    backend: LocalAIBackend = .apple) async throws -> String {
+        if backend != .apple {
+            return try await LocalQwen.generate(request, action: action, backend: backend)
+        }
 #if canImport(FoundationModels) && arch(arm64) && !LETTER_DISABLE_FOUNDATION_MODELS
         if #available(macOS 26.0, *) {
             guard unavailableReason() == nil else { throw Failure.unavailable }
@@ -147,16 +367,13 @@ final class NativeAI: NSObject {
     private weak var resultView: NSTextView?
     private weak var status: NSTextField?
     private weak var picker: NSPopUpButton?
+    private weak var backendPicker: NSPopUpButton?
     private weak var generateButton: NSButton?
     private weak var copyButton: NSButton?
     private weak var cancelButton: NSButton?
 
     func open(window: NSWindow, web: WKWebView, trustedPage: URL) {
         guard panel == nil, capture == nil, window.attachedSheet == nil else { return }
-        if let reason = LocalAIProvider.unavailableReason() {
-            alert(window, reason + "\n不会改用云端 AI；原有功能不受影响。")
-            return
-        }
         guard web.url?.isFileURL == true,
               web.url?.resolvingSymlinksInPath() == trustedPage.resolvingSymlinksInPath() else { return }
         let token = UUID()
@@ -198,12 +415,16 @@ final class NativeAI: NSObject {
     }
 
     private func show(_ window: NSWindow, request: LocalAIRequest) {
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 600, height: 500),
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 600, height: 545),
                             styleMask: [.titled], backing: .buffered, defer: false)
-        panel.title = "本地 AI 审阅（Apple Intelligence）"
+        panel.title = "本地 AI 审阅"
         panel.isReleasedWhenClosed = false
         let notice = NSTextField(wrappingLabelWithString:
-            "仅在点击生成后，将下方所选文字交给 Apple 设备端系统模型处理。本工具不上传内容、不自动改写文稿。建议可能出错，请人工复核。")
+            "仅在点击生成后，将下方所选文字交给明确选择的本机模型处理。不会自动下载、上传或改写文稿。建议可能出错，请人工复核。")
+        let provider = NSPopUpButton(frame:.zero,pullsDown:false)
+        provider.addItems(withTitles: LocalAIBackend.allCases.map(\.label))
+        provider.target = self
+        provider.action = #selector(backendChanged)
         let picker = NSPopUpButton(frame:.zero,pullsDown:false)
         picker.addItems(withTitles: LocalAIAction.allCases.map(\.label))
         let original = textBox(request.text, height: 110)
@@ -217,7 +438,7 @@ final class NativeAI: NSObject {
         let row = NSStackView(views: [picker, generate, copy, cancel])
         row.orientation = .horizontal
         row.spacing = 12
-        let stack = NSStackView(views: [notice, NSTextField(labelWithString: "原文（只读）"),
+        let stack = NSStackView(views: [notice, provider, NSTextField(labelWithString: "原文（只读）"),
                                         original.0, NSTextField(labelWithString: "AI 建议（核对后可复制）"),
                                         suggestion.0, status, row])
         stack.orientation = .vertical
@@ -234,19 +455,38 @@ final class NativeAI: NSObject {
         self.resultView = suggestion.1
         self.status = status
         self.picker = picker
+        self.backendPicker = provider
         self.generateButton = generate
         self.copyButton = copy
         self.cancelButton = cancel
+        backendChanged()
         window.beginSheet(panel) { [weak self, weak panel] _ in
             guard let self, self.panel === panel else { return }
             self.reset()
         }
     }
 
+    @objc private func backendChanged() {
+        guard task == nil, let index = backendPicker?.indexOfSelectedItem,
+              let backend = LocalAIBackend(rawValue: index) else { return }
+        state.cancel()
+        resultView?.string = ""
+        copyButton?.isEnabled = false
+        if let reason = LocalAIProvider.unavailableReason(backend) {
+            generateButton?.isEnabled = false
+            status?.stringValue = reason
+        } else {
+            generateButton?.isEnabled = true
+            status?.stringValue = backend == .apple ? "请选择任务，点击生成建议。"
+                : "已检测到本地模型文件；每次生成前将校验完整性，不自动下载或切换。"
+        }
+    }
+
     @objc private func runGeneration() {
         guard let request, let index = picker?.indexOfSelectedItem,
-              let action = LocalAIAction(rawValue: index), task == nil else { return }
-        if let reason = LocalAIProvider.unavailableReason() {
+              let action = LocalAIAction(rawValue: index), let providerIndex = backendPicker?.indexOfSelectedItem,
+              let backend = LocalAIBackend(rawValue: providerIndex), task == nil else { return }
+        if let reason = LocalAIProvider.unavailableReason(backend) {
             state.cancel()
             resultView?.string = ""
             copyButton?.isEnabled = false
@@ -256,17 +496,19 @@ final class NativeAI: NSObject {
         let token = state.start()
         generateButton?.isEnabled = false
         picker?.isEnabled = false
+        backendPicker?.isEnabled = false
         copyButton?.isEnabled = false
         resultView?.string = ""
         status?.stringValue = "正在本机生成建议…"
         cancelButton?.title = "取消并关闭"
         task = Task { [weak self] in
-            let suggestion = try? await LocalAIProvider.generate(request, action: action)
+            let suggestion = try? await LocalAIProvider.generate(request, action: action, backend: backend)
             guard !Task.isCancelled, let self,
                   self.state.complete(token, suggestion: suggestion) else { return }
             self.task = nil
             self.generateButton?.isEnabled = true
             self.picker?.isEnabled = true
+            self.backendPicker?.isEnabled = true
             self.cancelButton?.title = "关闭"
             if let text = self.state.result {
                 self.resultView?.string = text
@@ -284,7 +526,7 @@ final class NativeAI: NSObject {
         // The app does not modify original text or trigger exports.
         NSPasteboard.general.clearContents()
         if NSPasteboard.general.setString(value, forType: .string) {
-            status?.stringValue = "已复制建议。关闭窗口后可手动粘贴到需要的位置。"
+            status?.stringValue = "已复制建议。可手动粘贴；系统通用剪贴板可能依照您的系统设置同步。"
         }
     }
 

@@ -394,3 +394,6 @@ Word / WPS 擅长各种自由排版和复杂文档，OA 擅长流转、权限、
 该功能仅调用 Apple Foundation Models 的设备端 `SystemLanguageModel.default`，不使用云模型、不读取完整文稿、不上传、不保存对话。要求 macOS 26 或更新版本、支持 Apple Intelligence 的设备与简体中文系统模型；实际可用性受系统版本、设备、地区和模型准备状态影响，以运行时提示为准。Intel、旧系统或没有相应 SDK 的构建不受影响，AI 不可用时原有编制、排版、导出和校验功能正常使用。
 
 AI 建议不代表事实核实或合规结论，日期、金额、文号、单位名称和其他事实必须人工复核；原有确定性校验仍是格式规范判断依据。详见 [Apple Foundation Models 文档](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel)。
+
+
+可选开源端侧模型（开发预览）：[Qwen2.5 / Qwen3 安装、文件完整性及网络隔离说明](local_ai/README.md)。用户主动安装后，可在同一本地 AI 审阅窗口显式选择；不自动下载、切换，不影响公文原稿。

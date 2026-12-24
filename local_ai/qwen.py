@@ -155,8 +155,16 @@ def configure_offline():
 def runtime_check():
     if sys.platform != "darwin" or platform.machine() != "arm64":
         fail("apple_silicon_required")
-    if importlib.metadata.version("mlx-lm") != MLX_LM_VERSION:
-        fail("runtime_version_mismatch")
+    if sys.version_info[:2] != (3, 12):
+        fail("runtime_python_version_mismatch")
+    lock = Path(__file__).with_name("requirements-macos-arm64-py312.txt")
+    for line in lock.read_text().splitlines():
+        if not line or line.startswith("#"):
+            continue
+        requirement, digest = line.split(" --hash=sha256:", 1)
+        name, version = requirement.split("==", 1)
+        if len(digest) != 64 or importlib.metadata.version(name) != version:
+            fail("runtime_version_mismatch")
 
 
 def format_prompt(tokenizer, manifest, action, text):
