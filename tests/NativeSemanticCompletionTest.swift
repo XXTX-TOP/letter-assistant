@@ -45,7 +45,8 @@ import Foundation
         for (recent,theme,suffix) in contextualExamples{
             let prefix="有关事项，敬请"
             guard let context=grammar.contextual(kind:"函",prefix:prefix,recent:recent,policy:policy) else{fatalError("expected context")}
-            precondition(context.group.id==theme&&grammar.acceptsContext(suffix,context:context))
+            precondition(context.group.id==theme&&grammar.accepts(suffix,group:context.group)&&grammar.rankedContext(context).contains(suffix))
+            if let first=grammar.contextualShortlist(context).first{precondition(grammar.acceptsContext(first,context:context))}
             precondition(!grammar.acceptsContext("结合实际情况"+suffix,context:context))
             if let repeated=grammar.contextual(kind:"函",prefix:prefix,recent:recent+suffix,policy:policy){
                 precondition(!grammar.acceptsContext(suffix,context:repeated))

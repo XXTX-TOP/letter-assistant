@@ -200,6 +200,16 @@ def pick_context(hints,grammar):
     return group,False
 
 
+def contextual_current(prefix,grammar):
+    hints=projected_hints(prefix,grammar)
+    group,ambiguous=pick_context(hints,grammar)
+    if ambiguous:return None,True
+    # A generic bridge sentence can match a weak topic word without any
+    # evidenced same-topic action. It must not override actual prior topics.
+    if group is not None and not contextual_shortlist(group,grammar,hints,[]):return None,False
+    return group,False
+
+
 def contextual_group(kind, prefix, hints, data, grammar):
     if kind not in data["kinds"] or not isinstance(prefix,str) or not 4<=len(prefix)<=MAX_PREFIX or not TEXT.fullmatch(prefix) or PRIVATE.search(prefix):
         return None
@@ -212,7 +222,7 @@ def contextual_group(kind, prefix, hints, data, grammar):
     public=set(public_context_words(grammar))
     if any(word not in public for word in hints):
         return None
-    current,ambiguous=pick_context(projected_hints(prefix,grammar),grammar)
+    current,ambiguous=contextual_current(prefix,grammar)
     if ambiguous:return None
     if current is not None:return current
     previous,ambiguous=pick_context(hints,grammar)
@@ -229,7 +239,7 @@ def project_context(kind,prefix,recent,data,grammar):
         return None
     focus=focused_recent(recent,grammar)
     if any(word in focus for word in grammar["contextAmbiguous"]):return None
-    current,ambiguous=pick_context(projected_hints(prefix,grammar),grammar)
+    current,ambiguous=contextual_current(prefix,grammar)
     if ambiguous:return None
     hints=projected_hints(prefix if current is not None else focus,grammar)
     group=contextual_group(kind,prefix,hints,data,grammar)
@@ -256,7 +266,7 @@ def contextual_accepts(suffix, group, grammar, used):
     return isinstance(suffix,str) and suffix in contextual_options(group,grammar,used) and composition_accepts(suffix,group,grammar)
 
 
-def contextual_rank_options(group,grammar,hints,used):
+def contextual_rank_scored(group,grammar,hints,used):
     options=contextual_options(group,grammar,used)
     # Rank shared literal topic signals first; keep a tiny set for the model
     # to resolve. An otherwise legitimate unrelated option is not forced.
@@ -270,11 +280,35 @@ def contextual_rank_options(group,grammar,hints,used):
         return sum(3+(len(word)>=4)*2 for word in matched)+sum(word in action for word in hints)
     scored=[(action_score(action),i,action) for i,action in enumerate(options)]
     scored.sort(key=lambda row:(-row[0],row[1]))
-    return [row[2] for row in scored[:3]]
+    return [(row[0],row[2]) for row in scored[:3]]
+
+
+def contextual_rank_options(group,grammar,hints,used):
+    return [action for _,action in contextual_rank_scored(group,grammar,hints,used)]
+
+
+def contextual_shortlist(group,grammar,hints,used):
+    # Strong positive evidence wins immediately. Model may resolve only near
+    # ties with actual positive evidence within the already selected domain.
+    scored=contextual_rank_scored(group,grammar,hints,used)
+    if not scored:return []
+    # A previously used same-domain action proves the domain but may remove
+    # all lexical scoring evidence. Retain one vetted non-repeating fallback;
+    # zero-evidence candidates never enter the model.
+    if scored[0][0]<=0:return [scored[0][1]] if used else []
+    top=scored[0][0]
+    return [action for score,action in scored if score>0 and top-score<=1]
+
+
+def contextual_fallback_options(group,grammar,hints,used):
+    # Experimental fallback only for a concrete single-domain projection
+    # that has no deterministic output; no model can replace a first choice.
+    if group not in grammar['contextGroups'] or contextual_shortlist(group,grammar,hints,used):return []
+    return contextual_rank_options(group,grammar,hints,used)
 
 
 def contextual_messages(kind,prefix,group,grammar,hints,used):
-    options=contextual_rank_options(group,grammar,hints,used)
+    options=contextual_fallback_options(group,grammar,hints,used)
     indexed="\n".join(f"{i+1}：{prefix[-28:]}{action}" for i,action in enumerate(options))
     return [
       {"role":"system","content":"你是公文编辑器的下一短语选择器。当前句「有关事项，敬请」是承接上一句，请依据前文公开线索补齐，不因当前句笼统就弃答。候选已经限定为安全主题表达，根据线索选择最直接的相关动作，若均无关才输出0。例一：前文线索为资料，候选1「敬请核对有关资料。」、2「敬请细化工作安排。」→1。例二：前文线索为消防，候选1「敬请核对相关要求。」、2「敬请检查消防设施。」→2。例三：前文线索为天气，候选1「敬请核对有关资料。」→0。只输出编号或0。不添加新事实，不输出文字或思考。"},
@@ -344,8 +378,8 @@ def serve(input_stream, output_stream, choose, data, idle_seconds=IDLE_SECONDS, 
                     mode="choose"
                 elif keys == {"id","kind","prefix","mode"} and item["mode"]=="compose":
                     mode="compose"
-                elif keys == {"id","kind","prefix","mode","hints","used"} and item["mode"]=="context":
-                    mode="context"
+                elif keys == {"id","kind","prefix","mode","hints","used"} and item["mode"] in ("context","context-fallback"):
+                    mode=item["mode"]
                     hints,used=item["hints"],item["used"]
                     if not isinstance(hints,list) or not isinstance(used,list) or len(hints)>24 or len(used)>16 or not all(isinstance(v,str) for v in hints+used):
                         raise ValueError("context")
@@ -386,15 +420,19 @@ def serve(input_stream, output_stream, choose, data, idle_seconds=IDLE_SECONDS, 
         ident, kind, prefix, mode, hints, used, cancel, deadline = item
         options = choices(kind, prefix, data)
         selected = None
-        if mode=="context" and contextual is not None and grammar is not None and not options and not cancel.is_set() and time.monotonic()<deadline:
+        if mode in ("context","context-fallback") and grammar is not None and not options and not cancel.is_set() and time.monotonic()<deadline:
             group=contextual_group(kind,prefix,hints,data,grammar)
             if group is not None and contextual_used(used,group):
-                try:
-                    suffix=contextual(kind,prefix,group,grammar,hints,used,cancel,deadline)
-                    if contextual_accepts(suffix,group,grammar,used) and suffix in contextual_rank_options(group,grammar,hints,used) and not prefix.endswith(suffix) and not cancel.is_set() and time.monotonic()<deadline:
-                        selected=suffix
-                except Exception:
-                    selected=None
+                shortlist=contextual_shortlist(group,grammar,hints,used)
+                suffix=shortlist[0] if shortlist else None
+                allowed=shortlist
+                if mode=="context-fallback" and not shortlist and contextual is not None:
+                    allowed=contextual_fallback_options(group,grammar,hints,used)
+                    if allowed:
+                        try:suffix=contextual(kind,prefix,group,grammar,hints,used,cancel,deadline)
+                        except Exception:suffix=None
+                if contextual_accepts(suffix,group,grammar,used) and suffix in allowed and not prefix.endswith(suffix) and not cancel.is_set() and time.monotonic()<deadline:
+                    selected=suffix
         elif mode=="compose" and compose is not None and grammar is not None and not options and not cancel.is_set() and time.monotonic()<deadline:
             group=composition_group(kind,prefix,data,grammar)
             if group is not None:
@@ -512,7 +550,7 @@ def make_chooser(model_dir):
     # Both paths close over the same one verified, warmed model instance.
     choose.compose=compose
     def contextual(kind,prefix,group,grammar,hints,used,cancel,deadline):
-        options=contextual_rank_options(group,grammar,hints,used)
+        options=contextual_fallback_options(group,grammar,hints,used)
         if not options:return None
         index=choose(kind,prefix,options,cancel,deadline,contextual_messages(kind,prefix,group,grammar,hints,used))
         return options[index-1] if type(index) is int and 1<=index<=len(options) else None

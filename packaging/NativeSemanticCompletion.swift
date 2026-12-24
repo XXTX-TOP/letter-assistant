@@ -188,8 +188,15 @@ struct SemanticCompositionGrammar:Decodable {
         // narrows signed cues, never bypasses privacy or repeated objects.
         let priorFocus=focused(recent)
         guard !contextAmbiguous.contains(where:priorFocus.contains) else{return nil}
-        let (current,ambiguous)=pick(projected(prefix))
+        let currentHints=projected(prefix)
+        let (currentCandidate,ambiguous)=pick(currentHints)
         guard !ambiguous else{return nil}
+        // Weak connective wording without action evidence never overrides
+        // the prior topic. This mirrors the worker's contextual_current.
+        let current:Group?=currentCandidate.flatMap{g in
+            let c=Context(group:g,hints:currentHints,used:[])
+            return contextualShortlist(c).isEmpty ? nil:g
+        }
         let hints=projected(current == nil ? priorFocus:prefix)
         guard (1...24).contains(hints.count) else{return nil}
         let (previous,previousAmbiguous)=pick(hints)
@@ -203,7 +210,7 @@ struct SemanticCompositionGrammar:Decodable {
         guard used.count<=16 else{return nil}
         return Context(group:group,hints:hints,used:used)
     }
-    func rankedContext(_ context:Context)->[String]{
+    private func rankedContextScored(_ context:Context)->[(score:Int,offset:Int,action:String)]{
         let priorObjects=context.group.objects.filter{noun in context.used.contains{action in action.hasSuffix(noun)}}
         let options=(contextActions[context.group.id] ?? []).filter{action in !priorObjects.contains(where:{action.hasSuffix($0+"。")})}
         let aliases=contextRankHints[context.group.id] ?? [:]
@@ -216,10 +223,24 @@ struct SemanticCompositionGrammar:Decodable {
             scored.append((score,offset,action))
         }
         scored.sort{a,b in a.score==b.score ? a.offset<b.offset:a.score>b.score}
-        return scored.prefix(3).map{$0.action}
+        return Array(scored.prefix(3))
+    }
+    func rankedContext(_ context:Context)->[String]{rankedContextScored(context).map{$0.action}}
+    func contextualShortlist(_ context:Context)->[String]{
+        let scored=rankedContextScored(context)
+        guard let first=scored.first else{return []}
+        if first.score<=0{return context.used.isEmpty ? []:[first.action]}
+        return scored.filter{$0.score>0 && first.score-$0.score<=1}.map{$0.action}
     }
     func acceptsContext(_ suffix:String,context:Context)->Bool{
-        return accepts(suffix,group:context.group) && rankedContext(context).contains(suffix)
+        return accepts(suffix,group:context.group) && contextualShortlist(context).first==suffix
+    }
+    func contextualFallbackOptions(_ context:Context)->[String]{
+        guard contextGroups.contains(where:{$0.id==context.group.id}),contextualShortlist(context).isEmpty else{return []}
+        return rankedContext(context)
+    }
+    func acceptsContextFallback(_ suffix:String,context:Context)->Bool{
+        accepts(suffix,group:context.group) && contextualFallbackOptions(context).contains(suffix)
     }
     func accepts(_ suffix:String,group:Group)->Bool{
         guard (3...24).contains(suffix.utf16.count),
@@ -277,6 +298,7 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     private func updateMenu(){
         menuItem?.title=enabled ? (ready ? "关闭本机 AI 行内补全" : "关闭本机 AI 行内补全（加载中）") : "启用本机 AI 行内补全（实验）"
         menuItem?.state=enabled ? .on:.off
+        expansionItem?.title="允许无确定候选时生成短续写（实验）"
         expansionItem?.state=expansionEnabled ? .on:.off
         if trusted(web){
             web?.evaluateJavaScript(ready ? "window.letterSemanticCompletion?.setReady(true)" : "window.letterSemanticCompletion?.setReady(false)",completionHandler:nil)
@@ -353,15 +375,27 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         if item.keys.contains("recent") && recent==nil {replyHandler(NSNull(),nil);return}
         // Recent raw text is used only transiently here; the model receives
         // the mapped signed public lexical cues, never these sentences.
-        let context=choices.isEmpty && expansionEnabled && recent != nil ? compositionGrammar?.contextual(kind:kind,prefix:prefix,recent:recent!,policy:policy):nil
+        let context=choices.isEmpty && recent != nil ? compositionGrammar?.contextual(kind:kind,prefix:prefix,recent:recent!,policy:policy):nil
         // If supplied prior context was private or ambiguous, do not
         // silently fall back to a generic generated continuation.
         let group=choices.isEmpty && expansionEnabled && recent==nil ? compositionGrammar?.group(kind:kind,prefix:prefix,policy:policy):nil
         guard !choices.isEmpty || group != nil || context != nil else{replyHandler(NSNull(),nil);return}
+        // The same signed positive-evidence shortlist is checked in the worker.
+        // Unique high-confidence choices never consume a model request or slot.
+        if let context,let grammar=compositionGrammar {
+            let shortlist=grammar.contextualShortlist(context)
+            if let candidate=shortlist.first {
+                replyHandler(!prefix.hasSuffix(candidate) && grammar.acceptsContext(candidate,context:context) ? candidate as Any : NSNull(),nil)
+                return
+            }
+            // Existing global generated-continuation opt-in controls only
+            // an explicitly bounded fallback when no deterministic result exists.
+            guard expansionEnabled,!grammar.contextualFallbackOptions(context).isEmpty else{replyHandler(NSNull(),nil);return}
+        }
         pending=Pending(id:id,choices:choices,composeGroup:group,contextual:context,reply:replyHandler)
         var request:[String:Any]=["id":id,"kind":kind,"prefix":prefix]
         if group != nil {request["mode"]="compose"}
-        if let context {request["mode"]="context";request["hints"]=context.hints;request["used"]=context.used}
+        if let context {request["mode"]="context-fallback";request["hints"]=context.hints;request["used"]=context.used}
         guard send(request) else{stop();return}
         let token=epoch
         // Do not block the editor, and do not reload on every cancelled
@@ -402,7 +436,7 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
             if item["suffix"] is NSNull {current.reply?(NSNull(),nil);continue}
             guard let suffix=item["suffix"] as? String else{current.reply?(NSNull(),nil);stop();return}
             let permitted:Bool
-            if let context=current.contextual {permitted=compositionGrammar?.acceptsContext(suffix,context:context)==true}
+            if let context=current.contextual {permitted=expansionEnabled && compositionGrammar?.acceptsContextFallback(suffix,context:context)==true}
             else if let group=current.composeGroup {permitted=compositionGrammar?.accepts(suffix,group:group)==true}
             else{permitted=current.choices.contains(suffix)}
             guard permitted else{current.reply?(NSNull(),nil);stop();return}

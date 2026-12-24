@@ -26,12 +26,13 @@ jobs:
           node tests/semantic-completion.cjs
           mkdir -p "$RUNNER_TEMP/paragraph-proof"
           p="$RUNNER_TEMP/paragraph-proof"
+          python3 -B tests/paragraph_policy_test.py "$p/independent64-results.json"
           python3 -B tests/paragraph_corpus.py "$p/corpus.jsonl"
           echo '039de7bb1cf38521aaf4cf8af5d53fec780d458b8c3d00f510c93c2396ebc0ff  tests/paragraph_blind.jsonl' | sha256sum -c -
           cat tests/paragraph_blind.jsonl >> "$p/corpus.jsonl"
           node tests/paragraph_context.cjs src/semantic-completion.js "$p/corpus.jsonl" "$p/contexts.jsonl"
           python3 -B tests/paragraph_eval.py . "$p/corpus.jsonl" "$p/contexts.jsonl" "$p/results.jsonl" "$p/summary.json" --gate
-          (cd "$p"; sha256sum corpus.jsonl contexts.jsonl results.jsonl summary.json > SHA256SUMS)
+          (cd "$p"; sha256sum corpus.jsonl contexts.jsonl results.jsonl summary.json independent64-results.json > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: paragraph-context-proof

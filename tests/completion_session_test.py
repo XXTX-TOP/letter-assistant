@@ -126,9 +126,9 @@ class CompletionSession(unittest.TestCase):
         seen=[]
         def contextual(kind,prefix,group,grammar,hints,used,cancel,deadline):
             seen.append((group["id"],hints,used))
-            if group["id"]=="water":return "排查渗漏原因。"
             if group["id"]=="power":return "核实供电情况。"
-            return "检查消防设施。"
+            # A model response from another domain is always rejected.
+            return "核实供电情况。"
         rr,rw=os.pipe();sr,sw=os.pipe()
         with os.fdopen(rr,"rb",buffering=0) as si,os.fdopen(sw,"wb",buffering=0) as so,os.fdopen(rw,"wb",buffering=0) as ci,os.fdopen(sr,"rb",buffering=0) as co:
             result=[]
@@ -137,13 +137,37 @@ class CompletionSession(unittest.TestCase):
             def recv():
                 self.assertTrue(select.select([co],[],[],3)[0]);return json.loads(co.readline())
             self.assertEqual(recv(),{"ready":True})
-            for i,hints,used,expected in [(1,["渗漏"],[],"排查渗漏原因。"),(2,["配电"],[],"核实供电情况。"),(3,["渗漏"],["排查渗漏原因"],None),(4,["渗漏","配电"],[],None),(5,["消防"],["发送文件"],None)]:
+            for i,hints,used,expected in [(1,["渗漏"],[],"排查渗漏原因。"),(2,["配电"],[],"检查配电设施。"),(3,["渗漏"],["排查渗漏原因"],"核实排水情况。"),(4,["渗漏","配电"],[],None),(5,["消防"],["发送文件"],None),(6,["协同","接口","衔接","需求"],[],"协调有关工作。"),(7,["移交清单","材料","清单","资料"],["整理资料清单"],"核对有关资料。")]:
                 ident=f"{i:032x}"
                 ci.write((json.dumps({"id":ident,"kind":"函","prefix":"有关事项，敬请","mode":"context","hints":hints,"used":used},ensure_ascii=False)+"\n").encode())
                 self.assertEqual(recv(),{"id":ident,"suffix":expected})
+            # Experimental fallback needs a valid concrete domain and no direct result.
+            for i,hints,mode,expected in [
+                (8,["变压器"],"context",None),
+                (9,["变压器"],"context-fallback","核实供电情况。"),
+                (10,["升降设备"],"context-fallback",None),
+                (11,["变压器","消防"],"context-fallback",None),
+                (12,["消防"],"context-fallback","检查消防设施。"),
+            ]:
+                ident=f"{i:032x}"
+                ci.write((json.dumps({"id":ident,"kind":"函","prefix":"有关事项，敬请","mode":mode,"hints":hints,"used":[]},ensure_ascii=False)+"\n").encode())
+                self.assertEqual(recv(),{"id":ident,"suffix":expected})
             ci.close();thread.join(3)
             self.assertEqual(result,[0])
-            self.assertEqual(len(seen),3)
+            self.assertEqual(len(seen),2) # Only 9/10 are model fallback requests.
+
+    def test_confident_context_and_repeat_fallback(self):
+        data=c.catalog();grammar=c.composition_grammar()
+        prefix='为便于后续推进，敬请'
+        projected=c.project_context('函',prefix,'消防联动响应还待验证。',data,grammar)
+        self.assertIsNotNone(projected)
+        group,hints,used=projected
+        self.assertEqual(group['id'],'fire')
+        self.assertEqual(c.contextual_shortlist(group,grammar,hints,used),['核实联动情况。'])
+        self.assertIsNone(c.project_context('函',prefix,'消防与配电事宜并列，均无主次。',data,grammar))
+        water=c.contextual_group('函','有关事项，敬请',['渗漏'],data,grammar)
+        self.assertEqual(c.contextual_shortlist(water,grammar,['渗漏'],['排查渗漏原因']),['核实排水情况。'])
+        self.assertEqual(c.contextual_shortlist(water,grammar,['协调'],[]),[])
 
     def test_persistent_composition_protocol(self):
         data=c.catalog();grammar=c.composition_grammar()

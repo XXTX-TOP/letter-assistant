@@ -16,6 +16,8 @@ struct NativeParagraphContextTest {
         let hints:[String]
         let used:[String]
         let ranked:[String]
+        let shortlist:[String]
+        let fallback:[String]
     }
     static func read<T:Decodable>(_ path:String,_ type:T.Type)throws->[T]{
         let raw=try String(contentsOfFile:path,encoding:.utf8)
@@ -42,11 +44,14 @@ struct NativeParagraphContextTest {
                 return grammar.contextual(kind:row.kind,prefix:row.prefix,recent:recent,policy:policy)
             }()
             let ranked=actual.map{grammar.rankedContext($0)} ?? []
+            let shortlist=actual.map{grammar.contextualShortlist($0)} ?? []
+            let fallback=actual.map{grammar.contextualFallbackOptions($0)} ?? []
             ns.append(DispatchTime.now().uptimeNanoseconds-began)
+            guard shortlist==want.shortlist && fallback==want.fallback else{fatalError("Native/worker route parity mismatch at "+row.id)}
             guard actual?.group.id==want.actual, ranked==want.ranked else{fatalError("Native/worker projection parity mismatch at "+row.id)}
             if let actual{
                 guard actual.hints==want.hints,actual.used==want.used else{fatalError("Cue parity mismatch at "+row.id)}
-                for suffix in ranked{precondition(grammar.acceptsContext(suffix,context:actual))}
+                for suffix in ranked{precondition(grammar.accepts(suffix,group:actual.group));precondition(grammar.acceptsContext(suffix,context:actual)==(suffix==shortlist.first));precondition(grammar.acceptsContextFallback(suffix,context:actual)==fallback.contains(suffix))}
                 for unsafe in ["金额100元。","已批准。","执行命令。","更改原文。"]{precondition(!grammar.acceptsContext(unsafe,context:actual))}
             }
             seen+=1
