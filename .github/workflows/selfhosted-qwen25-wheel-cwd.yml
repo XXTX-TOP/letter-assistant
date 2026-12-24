@@ -1,0 +1,91 @@
+name: One-time isolated Qwen wheel cwd proof
+on:
+  push:
+    branches: [codex/selfhosted-qwen25-wheel-cwd-1224]
+permissions: {}
+jobs:
+  proof:
+    if: github.repository == 'XXTX-TOP/letter-assistant' && github.ref == 'refs/heads/codex/selfhosted-qwen25-wheel-cwd-1224' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' && github.event.created == true && github.event.deleted == false && github.event.forced == false && github.event.before == '0000000000000000000000000000000000000000' && github.sha == github.event.after && github.workflow_sha == github.sha && github.run_attempt == '1'
+    runs-on: [self-hosted, macOS, ARM64, letter-mac-arm64-compile-4]
+    timeout-minutes: 8
+    steps:
+      - name: Diagnose pinned wheels in temporary home
+        shell: bash --noprofile --norc -e {0}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(uname -m)" = arm64
+          root=$(mktemp -d /private/tmp/letter-qwen-proof.XXXXXXXX)
+          trap 'rm -rf -- "$root"' EXIT
+          trap 'exit 130' INT TERM
+          mkdir "$root/home" "$root/tmp" "$root/local_ai" "$root/tests"
+          test "$(df -k "$root" | awk 'END{print $4}')" -gt 1048576
+          /usr/bin/curl -q --fail --silent --proto '=https' --max-time 30 "https://api.github.com/repos/XXTX-TOP/letter-assistant/commits/$GITHUB_SHA" -o "$root/commit.json"
+          test "$(/usr/bin/plutil -extract parents.0.sha raw "$root/commit.json")" = c8ab9bd19c571b11c7a3543db475b91749cb9323
+          ! /usr/bin/plutil -extract parents.1.sha raw "$root/commit.json" >/dev/null 2>&1
+          fetch() { /usr/bin/curl -q --fail --silent --location --proto '=https' --proto-redir '=https' --max-time 60 "https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/c8ab9bd19c571b11c7a3543db475b91749cb9323/$1" -o "$root/$1"; test "$(/usr/bin/git hash-object "$root/$1")" = "$2"; }
+          fetch local_ai/qwen.py c73ee6b1c8274e6dccf62f732c2b61d56e3a1735
+          fetch local_ai/model_manager.py 85a5c408b683c4806b96923e12389754cdead48e
+          fetch local_ai/qwen_manifest.json d4340454deb06e58bc3fa3247c06fe3d2f132cc6
+          fetch local_ai/qwen_runtime.json 2c26d3e79896ed290a9ccb09da498bf6d2ad1484
+          fetch local_ai/requirements-macos-arm64-py312.txt 338370f0e0ad4511f11f3ee621ac556ef400e3ca
+          fetch tests/qwen_real_smoke.py 3fec757d9f6fbfbb2be537f3df09a6be88f5f4c6
+          # Fail closed; read deny protects normal user homes and mounted volumes.
+          # Writes are restricted to the random scratch root and /dev/null.
+          cat > "$root/install.sb" <<EOF
+          (version 1)
+          (allow default)
+          (deny file-read* (subpath "/Users") (subpath "/Volumes"))
+          (deny file-write* (require-not (require-any (subpath "$root") (literal "/dev/null"))))
+          EOF
+          cp "$root/install.sb" "$root/review.sb"
+          printf '\n(deny network*)\n' >> "$root/review.sb"
+          isolated() { /usr/bin/sandbox-exec -f "$root/$1.sb" /usr/bin/env -i HOME="$root/home" CFFIXED_USER_HOME="$root/home" TMPDIR="$root/tmp" PATH=/usr/bin:/bin PYTHONNOUSERSITE=1 HF_HUB_DISABLE_TELEMETRY=1 DO_NOT_TRACK=1 "${@:2}" ; }
+          cd "$root"
+          archive="$root/python.tar.gz"
+          isolated install /usr/bin/curl -q --fail --silent --location --max-redirs 5 --proto '=https' --proto-redir '=https' --max-time 600 --max-filesize 22754654 'https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-aarch64-apple-darwin-install_only_stripped.tar.gz' -o "$archive"
+          test "$(stat -f %z "$archive")" = 22754654
+          test "$(shasum -a256 "$archive" | cut -d' ' -f1)" = 608715a9847420a9928bdf8d2fb8138b85fdd688880a5f957c25513160597255
+          tar -tzf "$archive" | awk '!/^python\// || /(^|\/)\.\.(\/|$)/ {bad=1} END{exit bad}'
+          isolated install /usr/bin/tar -xzf "$archive" -C "$root"
+          python="$root/python/bin/python3.12"
+          test "$(isolated install "$python" -I -B -c 'import sys;print(sys.version.split()[0])')" = 3.12.16
+          if ! isolated install "$python" -I -B -c 'from pathlib import Path; import os; assert Path.cwd()==Path(os.environ["TMPDIR"]).parent' > "$root/cwd.log" 2>&1; then echo 'WHEEL_FAILURE_CATEGORY=permission_cwd'; exit 1; fi
+          echo 'WHEEL_PREFLIGHT=cwd_ok'
+          if ! isolated install "$python" -I -B -c 'from pathlib import Path; import os,tempfile; assert Path(tempfile.gettempdir())==Path(os.environ["TMPDIR"]); f=tempfile.NamedTemporaryFile(); f.write(b"synthetic"); f.close()' > "$root/temp.log" 2>&1; then echo 'WHEEL_FAILURE_CATEGORY=permission_temp'; exit 1; fi
+          echo 'WHEEL_PREFLIGHT=temp_ok'
+          if ! isolated install "$python" -I -B -c 'from pathlib import Path; import sys; p=Path(sys.executable).parents[1]/"lib/python3.12/site-packages/.letter-proof"; p.touch(exist_ok=False); p.unlink()' > "$root/target.log" 2>&1; then echo 'WHEEL_FAILURE_CATEGORY=permission_target'; exit 1; fi
+          echo 'WHEEL_PREFLIGHT=target_ok'
+          classify() {
+            log="$1"
+            matched=0
+            category() { if LC_ALL=C grep -Eiq -- "$2" "$log"; then echo "WHEEL_FAILURE_CATEGORY=$1"; matched=1; fi; }
+            category permission 'Permission denied|Operation not permitted|EACCES|EPERM'
+            category ssl 'SSL|CERTIFICATE_VERIFY_FAILED|certificate verify failed'
+            category timeout 'timed out|timeout|ReadTimeout'
+            category network 'Connection refused|Network is unreachable|Temporary failure in name resolution|Name or service not known|Failed to establish a new connection|ConnectionError|ProxyError'
+            category http 'HTTP error|HTTPStatusError|[[:space:]](403|404|429|500|502|503)[[:space:]]'
+            category hash 'DO NOT MATCH THE HASHES|HashMismatch|hash mismatch|hashes are required'
+            category no_distribution 'No matching distribution|Could not find a version that satisfies'
+            category target 'not a supported wheel|not compatible with this Python|UnsupportedWheel'
+            category resolution 'ResolutionImpossible|conflicting dependencies|dependency conflict|requires .* which is not installed'
+            category disk 'No space left on device|ENOSPC'
+            # Only emit known literal pinned package names, never arbitrary log text.
+            while read -r spec rest; do
+              case "$spec" in \#*|'') continue;; esac
+              pkg="${spec%%==*}"
+              if [[ "$pkg" =~ ^[a-zA-Z0-9_-]{1,64}$ ]] && LC_ALL=C grep -Fiq -- "No matching distribution found for $spec" "$log"; then
+                printf 'WHEEL_FAILURE_PIN=%s\n' "$pkg"
+              fi
+            done < "$root/local_ai/requirements-macos-arm64-py312.txt"
+            if [[ "$matched" == 0 ]]; then echo 'WHEEL_FAILURE_CATEGORY=other_pip_error'; fi
+          }
+          if ! isolated install "$python" -I -B -m pip --isolated install --index-url https://pypi.org/simple --require-hashes --only-binary=:all: --disable-pip-version-check --no-cache-dir --target "$root/python/lib/python3.12/site-packages" -r "$root/local_ai/requirements-macos-arm64-py312.txt" > "$root/pip.log" 2>&1; then
+            classify "$root/pip.log"
+            exit 1
+          fi
+          if ! isolated install "$python" -I -B -m pip check > "$root/check.log" 2>&1; then
+            classify "$root/check.log"
+            exit 1
+          fi
+          echo 'PASS pinned wheel installation and pip check in isolated portable Python; no model downloaded'
