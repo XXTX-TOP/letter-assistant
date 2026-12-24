@@ -39,6 +39,14 @@ jobs:
         with:
           path: ${{ runner.temp }}/letter-rootfs-cache
           key: linux-rootfs-v1-${{ matrix.suite }}-${{ matrix.arch }}-${{ hashFiles('tests/linux/rootfs/sources.json', 'tests/linux/rootfs/cache-image.py') }}
+      - name: Check original image transport
+        id: skopeo
+        run: |
+          if command -v skopeo >/dev/null; then echo 'needed=false' >> "$GITHUB_OUTPUT"; else echo 'needed=true' >> "$GITHUB_OUTPUT"; fi
+      - uses: ./.github/actions/apt-test-archives
+        if: steps.skopeo.outputs.needed == 'true'
+        with:
+          packages: skopeo
       - name: Check pins, negative fixtures and actual bytes
         env:
           LETTER_LINUX_RUNTIME_CACHE: ${{ runner.temp }}/letter-linux-runtime
@@ -48,10 +56,6 @@ jobs:
           set -euo pipefail
           test "$(dpkg --print-architecture)" = "${{ matrix.arch }}"
           python3 -IB tests/linux/rootfs/test_cache_image.py
-          if ! command -v skopeo >/dev/null; then
-            sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends skopeo
-          fi
           time python3 -B packaging/linux/runtime.py "$RUNNER_TEMP"
           image=$(python3 -IB tests/linux/rootfs/cache-image.py "${{ matrix.suite }}" "${{ matrix.arch }}" "$LETTER_ROOTFS_CACHE")
           docker run --rm --network none --entrypoint /bin/sh "$image" -ec 'test "$(dpkg --print-architecture)" = "$1"; grep -Eiq "^ID=\"?$2\"?$" /etc/os-release; getconf GNU_LIBC_VERSION' check "${{ matrix.arch }}" "${{ matrix.family }}"
@@ -92,6 +96,14 @@ jobs:
           path: ${{ runner.temp }}/letter-rootfs-cache
           key: linux-rootfs-v1-${{ matrix.suite }}-${{ matrix.arch }}-${{ hashFiles('tests/linux/rootfs/sources.json', 'tests/linux/rootfs/cache-image.py') }}
           fail-on-cache-miss: true
+      - name: Check original image transport
+        id: skopeo
+        run: |
+          if command -v skopeo >/dev/null; then echo 'needed=false' >> "$GITHUB_OUTPUT"; else echo 'needed=true' >> "$GITHUB_OUTPUT"; fi
+      - uses: ./.github/actions/apt-test-archives
+        if: steps.skopeo.outputs.needed == 'true'
+        with:
+          packages: skopeo
       - name: Verify restored inputs on a fresh native runner without redownload
         env:
           LETTER_LINUX_RUNTIME_CACHE: ${{ runner.temp }}/letter-linux-runtime
@@ -101,10 +113,6 @@ jobs:
         run: |
           set -euo pipefail
           test "$(dpkg --print-architecture)" = "${{ matrix.arch }}"
-          if ! command -v skopeo >/dev/null; then
-            sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends skopeo
-          fi
           time python3 -B packaging/linux/runtime.py "$RUNNER_TEMP"
           image=$(python3 -IB tests/linux/rootfs/cache-image.py "${{ matrix.suite }}" "${{ matrix.arch }}" "$LETTER_ROOTFS_CACHE")
           docker run --rm --network none --entrypoint /bin/sh "$image" -ec 'test "$(dpkg --print-architecture)" = "$1"; grep -Eiq "^ID=\"?$2\"?$" /etc/os-release; getconf GNU_LIBC_VERSION' check "${{ matrix.arch }}" "${{ matrix.family }}"

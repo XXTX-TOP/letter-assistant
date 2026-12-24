@@ -1,0 +1,49 @@
+name: Authenticate and cache APT test archives
+description: Refresh signed package metadata on every run; restore only exact verified original .deb files.
+inputs:
+  packages:
+    description: Space-separated explicit binary packages (no options).
+    required: true
+  scope:
+    description: Isolated scope for cold/warm cache proof.
+    default: shared
+  require-cache-hit:
+    description: Require all resolved packages to be restored by the exact key, with no archive downloads.
+    default: 'false'
+outputs:
+  cache-hit:
+    description: Whether Actions restored the exact archive key.
+    value: ${{ steps.restore.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - name: Update signed APT metadata and resolve exact archive versions
+      id: plan
+      shell: bash
+      env:
+        APT_PACKAGES: ${{ inputs.packages }}
+        CACHE_SCOPE: ${{ inputs.scope }}
+      run: |
+        set -euo pipefail
+        [[ "$CACHE_SCOPE" =~ ^[a-zA-Z0-9-]+$ ]]
+        python3 -B tests/apt_cache.py self-test
+        python3 -B tests/apt_cache.py prepare --packages "$APT_PACKAGES" --plan "$RUNNER_TEMP/letter-apt-plan.json"
+    - name: Restore only original package archives
+      if: steps.plan.outputs.count != '0'
+      uses: actions/cache@v4
+      id: restore
+      with:
+        path: ${{ runner.temp }}/letter-apt-originals/
+        key: letter-apt-deb-v1-${{ inputs.scope }}-${{ steps.plan.outputs.key }}
+    - name: Verify every archive, fetch missing packages and install without downloading
+      shell: bash
+      env:
+        CACHE_HIT: ${{ steps.restore.outputs.cache-hit }}
+        REQUIRE_HIT: ${{ inputs.require-cache-hit }}
+      run: |
+        set -euo pipefail
+        args=()
+        if [[ "$REQUIRE_HIT" == true ]]; then args+=(--require-hit); fi
+        python3 -B tests/apt_cache.py install --plan "$RUNNER_TEMP/letter-apt-plan.json" \
+          --cache "$RUNNER_TEMP/letter-apt-originals" --metrics "$RUNNER_TEMP/letter-apt-metrics.json" \
+          --cache-hit "$CACHE_HIT" "${args[@]}"

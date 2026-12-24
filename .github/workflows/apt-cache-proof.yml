@@ -1,0 +1,108 @@
+name: Linux host APT archive cache proof
+on:
+  pull_request:
+    paths:
+      - '.github/actions/apt-test-archives/**'
+      - 'tests/apt_cache.py'
+      - 'tests/apt_cache_proof.sh'
+      - '.github/workflows/apt-cache-proof.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: apt-cache-proof-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  cold:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: loong-host
+            runner: ubuntu-26.04
+            packages: qemu-system-misc cpio mtools dosfstools binutils-loongarch64-linux-gnu
+          - label: rootfs-amd64
+            runner: ubuntu-22.04
+            packages: skopeo fontconfig python3-fonttools
+          - label: rootfs-arm64
+            runner: ubuntu-22.04-arm
+            packages: skopeo fontconfig python3-fonttools
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/apt-test-archives
+        with:
+          packages: ${{ matrix.packages }}
+          scope: linux-proof-${{ matrix.label }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Verify real installed test tools and cold download
+        run: |
+          set -euo pipefail
+          bash tests/apt_cache_proof.sh '${{ matrix.label }}'
+          python3 - "$RUNNER_TEMP/letter-apt-metrics.json" <<'PY'
+          import json,sys
+          m=json.load(open(sys.argv[1]))
+          assert m["archives"]>0 and m["restored"]==0 and m["downloaded"]==m["archives"]
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cold-apt-evidence-${{ matrix.label }}
+          path: ${{ runner.temp }}/letter-apt-metrics.json
+          if-no-files-found: error
+          retention-days: 7
+  warm:
+    needs: cold
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: loong-host
+            runner: ubuntu-26.04
+            packages: qemu-system-misc cpio mtools dosfstools binutils-loongarch64-linux-gnu
+          - label: rootfs-amd64
+            runner: ubuntu-22.04
+            packages: skopeo fontconfig python3-fonttools
+          - label: rootfs-arm64
+            runner: ubuntu-22.04-arm
+            packages: skopeo fontconfig python3-fonttools
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: cold-apt-evidence-${{ matrix.label }}
+          path: ${{ runner.temp }}/cold-apt
+      - uses: ./.github/actions/apt-test-archives
+        with:
+          packages: ${{ matrix.packages }}
+          scope: linux-proof-${{ matrix.label }}-${{ github.run_id }}-${{ github.run_attempt }}
+          require-cache-hit: 'true'
+      - name: Verify exact restore on a fresh runner and compare measured setup
+        run: |
+          set -euo pipefail
+          bash tests/apt_cache_proof.sh '${{ matrix.label }}'
+          python3 - "$RUNNER_TEMP/cold-apt/letter-apt-metrics.json" "$RUNNER_TEMP/letter-apt-metrics.json" <<'PY'
+          import json,os,sys
+          cold,warm=[json.load(open(p)) for p in sys.argv[1:]]
+          assert cold["key"]==warm["key"] and cold["identity"]==warm["identity"]
+          assert warm["action_cache_hit"] and warm["restored"]==warm["archives"]>0
+          assert warm["restored_bytes"]==warm["resolved_bytes"] and warm["downloaded"]==0
+          assert warm["download_seconds"]==0
+          print("Actual APT archive reuse on a fresh hosted runner:", warm["restored"], "archives;", warm["restored_bytes"], "bytes; zero archive downloads")
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as f:
+              f.write("\n| APT phase | Cold s | Warm s |\n|---|---:|---:|\n")
+              for name in ["download_seconds","install_seconds","total_seconds"]:
+                  f.write(f"| {name} | {cold[name]} | {warm[name]} |\n")
+              f.write(f"\nAuthenticated restored archive count: {warm['restored']}; bytes: {warm['restored_bytes']}. Total includes signed index refresh and Actions restore.\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: warm-apt-evidence-${{ matrix.label }}
+          path: ${{ runner.temp }}/letter-apt-metrics.json
+          if-no-files-found: error
+          retention-days: 7

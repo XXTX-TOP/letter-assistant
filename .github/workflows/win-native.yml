@@ -2,7 +2,7 @@ name: Windows native editor
 on:
   workflow_dispatch:
   push:
-    branches: ['codex/letter-win-core','codex/linux-dependency-cache-1223']
+    branches: ['codex/letter-win-core','codex/linux-native-bundle-compat-1223','codex/linux-dependency-cache-1223']
     paths: ['windows-native/**','src/**','packaging/build_peer.py','collab/**','.github/workflows/win-native.yml','.github/actions/go-build-cache/action.yml','.github/actions/python-test-wheels/action.yml','.github/dependencies/**']
 permissions:
   contents: read

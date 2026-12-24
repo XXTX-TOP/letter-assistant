@@ -23,7 +23,7 @@ read=lambda f:f.read_text(encoding='utf-8')
 source=(here/'prefix.js').read_text(encoding='utf-8')+'\n'
 for part in ('layout','font-library','marks','letter','rectification','maintenance','request','daily','daily-ledger',
              'contract-text','contract','contract-print','resident','interview','assessment','forms','forms-layout','catalog',
-             'project','template-preset','project-docx','register','docx','peer-state'):
+             'official-rules','government','dispatch-notice','project','template-preset','project-docx','register','docx','peer-state'):
     source+=read(src/(part+'.js'))+'\n'
 source+=read(here/'peer.js')+'\n'+read(here/'model.js')
 source=source.replace("'%%PRINT_RULES%%'",json.dumps(json.loads(read(src/'print-rules.json')),ensure_ascii=False,separators=(',',':')))

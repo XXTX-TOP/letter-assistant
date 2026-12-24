@@ -28,13 +28,14 @@ jobs:
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test "$(uname -m)" = '${{ matrix.cpu }}'
           test "$(dpkg --print-architecture)" = '${{ matrix.arch }}'
+      - uses: ./.github/actions/apt-test-archives
+        with:
+          packages: fontconfig python3-fonttools
       - name: Test Fontconfig discovery with open synthetic fixtures
         env:
           FONT_TEST_SOURCE: fonts/Song.ttf
           FONT_TEST_PYTHON: /usr/bin/python3
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends fontconfig python3-fonttools
           node tests/linux/font-discovery.cjs
       - name: Build the candidate package
         run: |
