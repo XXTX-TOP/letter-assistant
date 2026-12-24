@@ -98,7 +98,23 @@ static void testCompletion(Engine& engine){
             throw std::runtime_error("Ninth/tenth native vocabulary incorrectly entered history");
     }
     std::printf("PASS native compact 2201 ninth/tenth archive, quality, explicit choices and previous defaults; no document/history mutation\n");
-    for(const auto& denied:{L"请将相关处理情况及后续安排及",L"有关事项：请将相关处理情况及后续安排及",L"请将相关处理情况及后续安排及时反馈。",L"档案归还登记",L"姓名：档案归还登",L"质量抽查点位",L"姓名：质量抽查点",L"实验室设备台账",L"姓名：实验室设备台",L"门锁锁舌卡滞",L"姓名：门锁锁舌卡",L"固定资产卡片",L"账号密码：固定资产卡",L"姓名：浮球液位开",L"风量平衡",L"合同约定",L"账号密码：电能计量回",L"账号密码馈",L"施工方案交底",L"姓名系统管",L"账号密码中央控制",L"2027电力系",L"系统管理",L"检查门",L"甲\n消防"}){
+    // Exact final two reviewed batches, including no-default choices and a
+    // shared suffix, all without history admission or draft write.
+    one(L"幕墙胶缝开",{L"completion",L"general",L"裂",L"1",L"裂"});
+    one(L"车道反",{L"completion",L"general-shared",L"光",L"2",L"光道钉",L"光镜"});
+    one(L"承接查验",{L"completion",L"general-choices",L"",L"4",L"点位",L"签认",L"范围",L"资料"});
+    one(L"烦请协助核对有关复验点位与原整改记",{L"completion",L"dictionary",L"录。",L"1",L"录。"});
+    one(L"隔油池清",{L"completion",L"general",L"掏",L"1",L"掏"});
+    one(L"回风口",{L"completion",L"general-choices",L"",L"2",L"积灰",L"遮挡"});
+    one(L"烦请协助明确相关管线的现场核查及配合方",{L"completion",L"dictionary",L"式。",L"1",L"式。"});
+    one(L"温湿度记",{L"completion",L"general",L"录",L"1",L"录"});
+    for(const auto& prefix:{L"幕墙胶缝开",L"车道反",L"承接查验",L"烦请协助核对有关复验点位与原整改记",L"隔油池清",L"回风口",L"烦请协助明确相关管线的现场核查及配合方",L"温湿度记"}){
+        engine.call("completionLearningRows",std::string("{\"prefix\":")+quote(prefix)+"}");
+        if(!engine.commands.empty()||engine.snapshot()!=before)
+            throw std::runtime_error("Eleventh/twelfth native vocabulary incorrectly entered history");
+    }
+    std::printf("PASS native compact 2507 final facility, shared/explicit choices and old defaults; no document/history mutation\n");
+    for(const auto& denied:{L"请将相关处理情况及后续安排及",L"有关事项：请将相关处理情况及后续安排及",L"请将相关处理情况及后续安排及时反馈。",L"幕墙胶缝开裂",L"姓名：幕墙胶缝开",L"未核实实际情况，暂不作结论。",L"隔油池清掏",L"姓名：隔油池清",L"目前尚未取得专业检测意见。",L"档案归还登记",L"姓名：档案归还登",L"质量抽查点位",L"姓名：质量抽查点",L"实验室设备台账",L"姓名：实验室设备台",L"门锁锁舌卡滞",L"姓名：门锁锁舌卡",L"固定资产卡片",L"账号密码：固定资产卡",L"姓名：浮球液位开",L"风量平衡",L"合同约定",L"账号密码：电能计量回",L"账号密码馈",L"施工方案交底",L"姓名系统管",L"账号密码中央控制",L"2027电力系",L"系统管理",L"检查门",L"甲\n消防"}){
         engine.call("completion",std::string("{\"prefix\":")+quote(denied)+"}");
         if(!engine.commands.empty()||engine.snapshot()!=before)throw std::runtime_error("Unsafe native candidate");
     }

@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('nod
 const root=path.resolve(__dirname,'..'), dist=path.join(root,'dist/windows-native');
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex');
 const fixed=require('./windows-completion-matrix.cjs'), read=name=>JSON.parse(fs.readFileSync(path.join(__dirname,name),'utf8'));
-const cases=[...fixed,...read('original-office-completion-fixture.json'),...read('original-office-completion-natural-fixture.json'),...read('original-office-completion-third-fixture.json'),...read('original-office-completion-fourth-fixture.json'),...read('original-office-completion-fifth-fixture.json'),...read('original-office-completion-sixth-fixture.json'),...read('original-office-completion-seventh-fixture.json'),...read('original-office-completion-seventh-coverage-fixture.json'),...read('original-office-completion-eighth-fixture.json'),...read('original-office-completion-eighth-coverage-fixture.json'),...read('original-office-completion-ninth-fixture.json'),...read('original-office-completion-ninth-coverage-fixture.json'),...read('original-office-completion-tenth-fixture.json'),...read('original-office-completion-tenth-coverage-fixture.json')];
+const cases=[...fixed,...read('original-office-completion-fixture.json'),...read('original-office-completion-natural-fixture.json'),...read('original-office-completion-third-fixture.json'),...read('original-office-completion-fourth-fixture.json'),...read('original-office-completion-fifth-fixture.json'),...read('original-office-completion-sixth-fixture.json'),...read('original-office-completion-seventh-fixture.json'),...read('original-office-completion-seventh-coverage-fixture.json'),...read('original-office-completion-eighth-fixture.json'),...read('original-office-completion-eighth-coverage-fixture.json'),...read('original-office-completion-ninth-fixture.json'),...read('original-office-completion-ninth-coverage-fixture.json'),...read('original-office-completion-tenth-fixture.json'),...read('original-office-completion-tenth-coverage-fixture.json'),...read('original-office-completion-eleventh-fixture.json'),...read('original-office-completion-eleventh-coverage-fixture.json'),...read('original-office-completion-twelfth-fixture.json'),...read('original-office-completion-twelfth-coverage-fixture.json')];
 const shared=fs.readFileSync(path.join(dist,'shared.js'),'utf8');
 const modules=['phrase-index','general-office-lexicon','professional-word-candidates','original-office-completion','completion-policy'];
 const matching=execFileSync('python3',['-B','-c','from pathlib import Path; from completion_catalog import embed_completion; root=Path("."); parts=["phrase-index","general-office-lexicon","professional-word-candidates","original-office-completion","completion-policy"]; print(embed_completion("\\n".join((root/"src"/(p+".js")).read_text(encoding="utf-8") for p in parts),root),end="")'],{cwd:root,encoding:'utf8',maxBuffer:8*1024*1024});
@@ -60,7 +60,7 @@ try{
  // The previously verified #84 full 27,746 rows include actual native
  // request output and the old synthetic public-ID contract. Freeze those
  // byte-for-byte, in addition to the older 27,386 decision digest.
- assert.equal(summary.cases,30857+362+528+376+474);
+ assert.equal(summary.cases,32597+336+492+336+426);
  const oldSummary={nativeKinds:summary.nativeKinds,cases:27746,nativeCases:27746,learningIDs:summary.learningIDs,learningContract:summary.learningContract};
  const oldParity=sha(lines.slice(0,27746).join('\n')+'\n'+JSON.stringify(oldSummary)+'\n');
  assert.equal(oldParity,'f212a93ad0f15ef8f3fa5873aef846e0643d7820c6aaa4b3e9fa73f047bc684c','exact #84 old native and rule decisions');
@@ -79,6 +79,14 @@ try{
  const prior2043={nativeKinds:summary.nativeKinds,cases:31747,nativeCases:31747,learningIDs:summary.learningIDs,learningContract:summary.learningContract};
  const parity2043=sha(lines.slice(0,31747).join('\n')+'\n'+JSON.stringify(prior2043)+'\n');
  assert.equal(parity2043,'c8ecbf9acc1b910991f3ac379342770eda244aab0bf60d74c0f86a5cfd2eba76','exact locally verified #102 intermediate shared/native decisions');
+ const prior107={nativeKinds:summary.nativeKinds,cases:32597,nativeCases:32597,learningIDs:summary.learningIDs,learningContract:summary.learningContract};
+ const parity107=sha(lines.slice(0,32597).join('\n')+'\n'+JSON.stringify(prior107)+'\n');
+ assert.equal(parity107,'6005bd61eb2115c5ee33a11805dcd2d850d400ae69012dad190e09052a8a461d','exact #107 old native and shared decisions');
+ const prior2365={nativeKinds:summary.nativeKinds,cases:33425,nativeCases:33425,learningIDs:summary.learningIDs,learningContract:summary.learningContract};
+ const parity2365=sha(lines.slice(0,33425).join('\n')+'\n'+JSON.stringify(prior2365)+'\n');
+ assert.equal(parity2365,'e3957a337dea7b78cac24efc767426290d0375cde916f01b84a0ebc7df41927e','exact locally verified #108 intermediate shared/native decisions');
+
+
 
 
 
@@ -94,5 +102,5 @@ try{
  const prior=sha(old.map(x=>JSON.stringify(x)).join('\n')+'\n');
  assert.equal(prior,'9cf7e33ada0e6cc06c17d77716358bd9339872d54c8991f8b796ebf88bc8a987','frozen pre-extension decisions');
  assert(summary.nativeCases>0&&summary.nativeKinds.includes('工作联系函'));
- console.log(JSON.stringify({...summary,previous2043Cases:31747,previous2043SHA256:parity2043,previous101Cases:30857,previous101SHA256:parity101,previous97Cases:29962,previous97SHA256:parity97,previous94Cases:28530,previous94SHA256:parity94,previous88Cases:27978,previous88SHA256:parity88,previousParityCases:27746,previousParitySHA256:oldParity,frozenCases:fixed.length,frozenDecisionSHA256:prior,engineParitySHA256:sha(node),originalCases:cases.length-fixed.length,resourceSHA256:sha(shared)}));
+ console.log(JSON.stringify({...summary,previous2365Cases:33425,previous2365SHA256:parity2365,previous107Cases:32597,previous107SHA256:parity107,previous2043Cases:31747,previous2043SHA256:parity2043,previous101Cases:30857,previous101SHA256:parity101,previous97Cases:29962,previous97SHA256:parity97,previous94Cases:28530,previous94SHA256:parity94,previous88Cases:27978,previous88SHA256:parity88,previousParityCases:27746,previousParitySHA256:oldParity,frozenCases:fixed.length,frozenDecisionSHA256:prior,engineParitySHA256:sha(node),originalCases:cases.length-fixed.length,resourceSHA256:sha(shared)}));
 }finally{fs.rmSync(tmp,{recursive:true,force:true})}
