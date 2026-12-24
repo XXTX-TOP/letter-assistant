@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import CoreSpotlight
 import Darwin
+import CoreGraphics
 
 enum CheckFailure:Error {case query, deletion, unavailable}
 @main
@@ -61,11 +62,63 @@ struct NativeSpotlightTest {
             mark("UNDERLYING: domain="+nestedDomain+" code="+String(nested.code))
         }
     }
+    // LaunchServices does not expose the application's real exit status.
+    // The hosted watcher arms a kernel exit observation before this test
+    // touches Core Spotlight. Direct/Intel execution remains unchanged.
+    private static func launchProofDirectory() throws -> URL? {
+        let args=CommandLine.arguments
+        guard let position=args.firstIndex(of:"--launch-proof-dir") else {
+            guard !args.contains("--watch-exit-probe") else {throw CheckFailure.unavailable}
+            return nil
+        }
+        guard position+1<args.count else {throw CheckFailure.unavailable}
+        let path=args[position+1]
+        let directory=URL(fileURLWithPath:path,isDirectory:true)
+        var info=stat()
+        guard directory.resolvingSymlinksInPath().path==path,
+              path.withCString({Darwin.lstat($0,&info)})==0,
+              info.st_mode & mode_t(S_IFMT)==mode_t(S_IFDIR),
+              info.st_uid==getuid(),info.st_mode & 0o077==0 else {throw CheckFailure.unavailable}
+        let logfile=directory.appendingPathComponent("stages.log").path
+        let fd=logfile.withCString {Darwin.open($0,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,mode_t(0o600))}
+        guard fd>=0 else {throw CheckFailure.unavailable}
+        let redirected=dup2(fd,STDOUT_FILENO)
+        if fd != STDOUT_FILENO {Darwin.close(fd)}
+        guard redirected==STDOUT_FILENO else {throw CheckFailure.unavailable}
+        return directory
+    }
+    @MainActor private static func awaitLaunchGate(_ directory:URL) async throws {
+        let gate=directory.appendingPathComponent("begin").path
+        for _ in 0..<200 {
+            var info=stat()
+            if gate.withCString({Darwin.lstat($0,&info)})==0 {
+                guard info.st_mode & mode_t(S_IFMT)==mode_t(S_IFREG),info.st_uid==getuid(),
+                      info.st_mode & 0o077==0,info.st_size==0 else {throw CheckFailure.unavailable}
+                mark("BEGIN: kernel exit watch armed")
+                return
+            }
+            try await Task.sleep(nanoseconds:100_000_000)
+        }
+        mark("UNVERIFIED: kernel exit watch was not armed")
+        throw CheckFailure.unavailable
+    }
+    private static func markSession() {
+        let session=CGSessionCopyCurrentDictionary() as? [String:Any]
+        let console=session?[kCGSessionOnConsoleKey as String] as? Bool
+        let same=(session?[kCGSessionUserIDKey as String] as? NSNumber).map{$0.uint32Value==getuid()}
+        let gui=session==nil ? "no":"yes"
+        let onConsole=console.map{$0 ? "yes":"no"} ?? "unknown"
+        let uidMatch=same.map{$0 ? "yes":"no"} ?? "unknown"
+        mark("SESSION: gui=\(gui) on-console=\(onConsole) uid-match=\(uidMatch)")
+    }
     @MainActor private final class LaunchState {var began=false}
     @MainActor static func main() {
         // Match the production AppKit lifecycle rather than merely creating
         // NSApplication in a command-line async main. The protected index
         // belongs to an application; all actual index assertions are unchanged.
+        let proof:URL?
+        do {proof=try launchProofDirectory()}
+        catch {mark("UNVERIFIED: invalid private launch proof directory");exit(2)}
         let app=NSApplication.shared
         app.setActivationPolicy(.accessory)
         let state=LaunchState()
@@ -74,13 +127,28 @@ struct NativeSpotlightTest {
                 guard !state.began else{return}
                 state.began=true
                 mark("BEGIN: AppKit launch finished")
-                do {try await exercise();exit(0)}
+                do {
+                    if let proof {
+                        markSession()
+                        try await awaitLaunchGate(proof)
+                        if CommandLine.arguments.contains("--watch-exit-probe") {
+                            mark("PROBE: expected normal exit 7");exit(7)
+                        }
+                    }
+                    try await exercise();exit(0)
+                }
                 catch {failure("Spotlight fixture",error);exit(1)}
             }
         }
         DispatchQueue.main.asyncAfter(deadline:.now()+20) {
             if !state.began {
                 mark("UNVERIFIED: AppKit launch did not finish")
+                exit(2)
+            }
+        }
+        if proof != nil {
+            DispatchQueue.main.asyncAfter(deadline:.now()+110) {
+                mark("UNVERIFIED: synthetic fixture total timeout")
                 exit(2)
             }
         }
