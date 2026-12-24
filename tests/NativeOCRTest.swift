@@ -148,8 +148,7 @@ import Vision
         // change the clipboard. A subsequent sheet can still be used.
         ui.fixtureShow(png,language:.english,in:window)
         ui.fixtureClose()
-        try await until {window.attachedSheet==nil}
-        try await Task.sleep(nanoseconds:250_000_000)
+        try await until {window.attachedSheet==nil && ui.fixtureIdle}
         precondition(ui.fixtureResult==nil && !ui.fixtureCopyEnabled)
         ui.fixtureShow(invalid,language:.english,in:window)
         try await until {ui.fixtureDone}

@@ -605,6 +605,14 @@ final class NativeOCRPanel:NSObject {
 
     func open(in window:NSWindow) {
         guard panel==nil,window.attachedSheet==nil else {return}
+        guard task==nil else {
+            let notice=NSAlert()
+            notice.messageText="上次识别正在取消"
+            notice.informativeText="请稍候再选择图片，避免多份识别任务同时占用本机资源。"
+            notice.addButton(withTitle:"确定")
+            notice.beginSheetModal(for:window,completionHandler:nil)
+            return
+        }
         let picker=NSOpenPanel()
         picker.title="选择需要本机识别的图片"
         picker.message="请选择单页扫描件或清晰照片（最大 20 MB），不会上传或自动写入文稿。"
@@ -626,7 +634,7 @@ final class NativeOCRPanel:NSObject {
     }
 
     private func present(_ url:URL,language:NativeOCRLanguage,in window:NSWindow) {
-        guard panel==nil,window.attachedSheet==nil else {return}
+        guard panel==nil,task==nil,window.attachedSheet==nil else {return}
         let screen=window.screen?.visibleFrame.size ?? NSSize(width:1100,height:740)
         let size=NSSize(width:max(540,min(760,screen.width-60)),height:max(380,min(600,screen.height-120)))
         let sheet=NSPanel(contentRect:NSRect(origin:.zero,size:size),styleMask:[.titled],backing:.buffered,defer:false)
@@ -634,7 +642,7 @@ final class NativeOCRPanel:NSObject {
         sheet.isReleasedWhenClosed=false
         let content=NSView(frame:NSRect(origin:.zero,size:size))
         sheet.contentView=content
-        let note=NSTextField(wrappingLabelWithString:"请核对原图与识别文字，特别是姓名、日期、数字和标点。此结果仅为纯文本，不会自动修改当前文稿，也不会还原标题、表格或页面布局。")
+        let note=NSTextField(wrappingLabelWithString:"请核对原图与识别文字，特别是姓名、日期、数字和标点。此结果仅为纯文本，不会自动修改当前文稿，也不会还原原稿的标题样式、表格或页面布局。")
         note.font = .systemFont(ofSize:12)
         note.textColor = .secondaryLabelColor
         let left=NSImageView()
@@ -711,8 +719,10 @@ final class NativeOCRPanel:NSObject {
         task=running
         Task { [weak self] in
             let result=await running.value
-            guard let self,self.current===work,self.panel != nil else {return}
+            guard let self,self.current===work else {return}
             self.task=nil
+            self.current=nil
+            guard self.panel != nil else {return}
             self.closeButton?.title="关闭"
             switch result {
             case .success(let value):
@@ -747,8 +757,9 @@ final class NativeOCRPanel:NSObject {
     private func reset() {
         current?.cancel()
         task?.cancel()
-        current=nil
-        task=nil
+        // Keep a cancelled worker registered until Vision actually returns.
+        // Reopening does not accumulate several still-running OCR requests.
+        if task==nil {current=nil}
         imageView?.image=nil
         output?.string=""
         imageView=nil
@@ -764,6 +775,7 @@ final class NativeOCRPanel:NSObject {
     func fixtureShow(_ url:URL,language:NativeOCRLanguage,in window:NSWindow) {present(url,language:language,in:window)}
     var fixtureResult:String? {output?.string}
     var fixtureDone:Bool {panel != nil && task==nil}
+    var fixtureIdle:Bool {panel==nil && task==nil}
     var fixtureCopyEnabled:Bool {copyButton?.isEnabled==true}
     var fixtureStatus:String? {status?.stringValue}
     func fixtureCopy(to board:NSPasteboard)->Bool {copyResult(to:board)}
