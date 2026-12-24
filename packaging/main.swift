@@ -94,6 +94,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private var desktop: AnyObject?
 #endif
     private let updates = UpdateMenu()
+    private let speechTool = NativeSpeechTool()
     private let helpBook = NativeHelp()
     private lazy var peers = NativePeer(page)
     private lazy var vault = NativeVault(page)
@@ -186,6 +187,11 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 #else
         window.contentView=web
 #endif
+        let toolMenu=NSMenu(title:"工具")
+        let toolEntry=NSMenuItem()
+        menu.addItem(toolEntry);toolEntry.submenu=toolMenu
+        let speechItem=toolMenu.addItem(withTitle:"本地录音转文字…",action:#selector(showSpeechTool),keyEquivalent:"")
+        speechItem.target=self
         let help=NSMenu(title:"帮助")
         let helpEntry=NSMenuItem()
         menu.addItem(helpEntry)
@@ -356,6 +362,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         os_log("Letter WebContent process terminated",type:.error)
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.suspendTransfer()
     }
+    @objc private func showSpeechTool() {speechTool.open(for:window)}
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
     func webView(_ webView:WKWebView, decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping (WKNavigationActionPolicy)->Void) {
         decisionHandler(action.request.url?.resolvingSymlinksInPath() == page.resolvingSymlinksInPath() ? .allow : .cancel)
