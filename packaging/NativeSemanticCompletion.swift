@@ -372,7 +372,7 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     // Suspending releases the worker's memory and cancels any in-flight
     // suggestion. A not-yet-verified start or failure is not restart consent.
     func pauseForLocalTool(_ reason:SemanticSessionLifecycle.Reason)->SemanticSessionLifecycle.Pause? {
-        if session.phase == .starting {stop();return nil}
+        if session.phase == .starting || (session.phase == .ready && child?.isRunning != true) {stop();return nil}
         guard let token=session.suspend(reason) else{return nil}
         pausedChild=child
         tearDownWorker()
