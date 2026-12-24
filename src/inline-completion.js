@@ -2,36 +2,7 @@
 // existing textarea editor. No input-method replacement, model, network,
 // clipboard, history or document mutation until an explicit acceptance.
 ;(()=>{
- const groups=Object.freeze({
-  letter:Object.freeze([
-   '烦请贵中心协助核实相关情况。','烦请贵单位协助核实相关情况。',
-   '建议贵单位结合实际情况统筹安排。','请协助核实相关情况，并反馈处理意见。',
-   '现就有关事项函告如下：','以上事项，烦请协助核实并反馈。',
-   '敬请核实有关情况。','特此函达。','感谢贵单位的支持与配合。'
-  ]),
-  request:Object.freeze([
-   '现将有关事项请示如下：','妥否，请批示。','是否可行，请予批示。',
-   '拟请予以审议。','有关事项请予审核。'
-  ]),
-  report:Object.freeze([
-   '现将有关情况报告如下：','下一步，拟结合实际情况持续推进。',
-   '具体情况以实际核实结果为准。','以上情况，特此报告。'
-  ]),
-  notice:Object.freeze([
-   '现将有关事项通知如下：','请相关人员提前做好相关准备。',
-   '请结合实际合理安排。','感谢您的理解与配合。','具体安排以实际通知为准。'
-  ])
- });
- const types=Object.freeze({'工作联系函':'letter','函':'letter','协调函':'letter','整改函':'letter','催办函':'letter','回复函':'letter',
-  '请示':'request','项目请示':'request','报告':'report','工作报告':'report','专题报告':'report','通知':'notice','对外通知':'notice',
-  '公告':'notice','通告':'notice','会议通知':'notice','温馨提示':'notice','整改通知书':'notice','纪要':'minutes'});
- const owns=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
- // No inferred facts, amounts, codes, URLs, identifiers or line breaks in
- // any candidate; semantic providers pass the identical output gate.
- function validSuffix(s){return typeof s==='string'&&s.length>0&&s.length<=64&&/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]+$/u.test(s)}
- // Build-generated data is schema-checked and includes only dictionary fields.
- const indexed=letterPhraseIndex.create(groups,types,/* PROFESSIONAL_PHRASES_V1 */ null);
- const phrases=(kind,line)=>indexed.find(kind,line);
+ const {hasKind,eligible,resolve:resolveCandidate,validSuffix}=letterCompletionPolicy;
  let provider=null;
  function registerProvider(p){
   if(provider||!p||typeof p.enabled!=='function'||typeof p.suggest!=='function')return false;
@@ -137,13 +108,13 @@
      !field.isConnected||field.closest('[hidden],[inert]')||!field.getClientRects().length||
      document.body.classList.contains('reading')||typeof projectUI==='undefined')return null;
   const kind=activeKind(field);
-  if(!owns(types,kind))return null;
+  if(!hasKind(kind))return null;
   const pos=field.selectionStart,value=field.value;
   if(pos!==field.selectionEnd||pos<1||(pos!==value.length&&value[pos]!=='\n'))return null;
   const stamp=field.id==='body'?revision:projectUI.stamp;
   let prefix=value.slice(Math.max(0,pos-120),pos).split('\n').pop();
   if(prefix.charCodeAt(0)>=0xdc00&&prefix.charCodeAt(0)<=0xdfff)prefix=prefix.slice(1);
-  if(prefix.trim().length<3&&!indexed.findShort(kind,prefix)&&!letterProfessionalWordCandidates.find(kind,prefix).length)return null;
+  if(!eligible(kind,prefix))return null;
   return {field,kind,pos,value,stamp,prefix};
  }
  function same(s){
@@ -204,12 +175,12 @@
   if(!s)return;
   const token=generation;state=s;
   watch=setInterval(()=>{if(state===s&&!same(s))clear()},150);
-  const suggestion=phrases(s.kind,s.prefix);
-  const words=letterProfessionalWordCandidates.find(s.kind,s.prefix);
-  if(suggestion){show(s,suggestion,'dictionary',words);return;}
-  if(words.length){show(s,words[0],'word',words);return;}
-  const general=letterGeneralOfficeLexicon.resolve(s.prefix);
-  if(general){showGeneral(s,general);return;}
+  const decision=resolveCandidate(s.kind,s.prefix);
+  if(decision){
+   if(decision.source==='dictionary'||decision.source==='word')show(s,decision.suffix,decision.source,decision.alternatives);
+   else showGeneral(s,decision);
+   return;
+  }
   // Never load a model for each key. The optional provider is separately
   // registered and only considered after a committed-text idle interval.
   // No semantic catalog activation for the newly admitted minutes kind.

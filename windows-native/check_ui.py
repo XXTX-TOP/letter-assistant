@@ -22,3 +22,6 @@ assert guide.startswith(b'\x89PNG\r\n\x1a\n') and unpack('>II',guide[16:24])==(6
 assert len(guide)>10000 and not (folder/'handbook-version.txt').exists()
 print('Hidden native handbook verified with eight illustrated topics and no startup prompt.')
 print('Native editor retained selection, marks, two archived exports, and search text.')
+
+assert (folder/'completion.txt').read_text(encoding='utf-8') == 'PASS native edit candidate, shared/explicit choices, undo, IME, privacy and stale guards.'
+print('Native shared completion candidate acceptance/Undo verified in actual EDIT controls.')

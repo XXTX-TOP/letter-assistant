@@ -10,7 +10,7 @@ enum Action {
     NEW_DOC=101,OPEN_DOC,SAVE_DOC,WORD_DOC,PDF_DOC,ARCHIVE,ABOUT,EXIT_APP,CHOOSER,APPEND_ROW,
     EMBED,BOLD_MARK,LINE_MARK,RED_MARK,CLEAR_MARK,CHECK_DOC,ZOOM_OUT,ZOOM_IN,ZOOM_FIT,
     PRINT_VIEW,OPEN_HISTORY,COLLABORATE,RECENT_DOC,UNDO_EDIT,PASTE_EDIT,CUT_EDIT,COPY_EDIT,SELECT_ALL,SAVE_TEMPLATE,
-    SHOW_LOG,FONT_GUIDE,DISMISS_NOTE,NOTICE_SETUP,OPEN_STAGING,OPEN_REGISTER,
+    SHOW_LOG,FONT_GUIDE,DISMISS_NOTE,NOTICE_SETUP,OPEN_STAGING,OPEN_REGISTER,WORD_COMPLETION,
     FORM_PANEL=201,PREVIEW,BRAND,FORM_INFO,PROOF,STATUS,AUTHOR,NOTE_TEXT,FIELD_START=1000
 };
 constexpr UINT_PTR LAYOUT_TIMER=71,DRAFT_TIMER=72;
@@ -72,7 +72,7 @@ class Workspace {
           {0,L""},{EXIT_APP,L"退出\tAlt+F4"}});
         group(L"编辑(&E)",{{UNDO_EDIT,L"撤销输入\tCtrl+Z"},{CUT_EDIT,L"剪切\tCtrl+X"},{COPY_EDIT,L"复制\tCtrl+C"},
           {PASTE_EDIT,L"粘贴\tCtrl+V"},{SELECT_ALL,L"全选\tCtrl+A"},{0,L""},{BOLD_MARK,L"加粗\tCtrl+B"},
-          {LINE_MARK,L"下划线\tCtrl+U"},{RED_MARK,L"标红"},{CLEAR_MARK,L"清除格式"},{0,L""},{APPEND_ROW,L"添加明细"}});
+          {LINE_MARK,L"下划线\tCtrl+U"},{RED_MARK,L"标红"},{CLEAR_MARK,L"清除格式"},{0,L""},{WORD_COMPLETION,L"本地文字联想…\tF8"},{APPEND_ROW,L"添加明细"}});
         group(L"视图(&V)",{{ZOOM_FIT,L"适合宽度\tCtrl+0"},{ZOOM_OUT,L"缩小"},{ZOOM_IN,L"放大"},
           {PRINT_VIEW,L"切换整页预览\tF6"}});
         group(L"协作(&C)",{{COLLABORATE,L"同网协作…\tCtrl+J"}});
@@ -637,6 +637,103 @@ class Workspace {
         else if(y+f.height>form.height)arrangeFields(f.top+f.height-form.height+px(15));
         SetFocus(f.edit);
     }
+    // A transient read-only local candidate. Never stored, logged, sent to
+    // peers or inserted before a fresh explicit choice in the same field.
+    struct Completion {
+        HWND field=nullptr;
+        Text kind,value,source,primary;
+        size_t pos=0;
+        std::vector<Text> choices;
+    };
+    static bool safeSuffix(const Text& text){
+        if(text.empty()||text.size()>64)return false;
+        const Text punctuation=L"，。；：！？、（）《》“”‘’…—";
+        return std::all_of(text.begin(),text.end(),[&](wchar_t c){
+            return (c>=0x3400&&c<=0x9fff)||punctuation.find(c)!=Text::npos;
+        });
+    }
+    static bool caretVisible(HWND field,HWND panel,POINT& point){
+        RECT edit{},clip{};
+        if(!GetCaretPos(&point)||!ClientToScreen(field,&point)||
+           !GetWindowRect(field,&edit)||!GetWindowRect(panel,&clip))return false;
+        return PtInRect(&edit,point)&&PtInRect(&clip,point);
+    }
+    bool completionField(HWND field) const{
+        auto i=lookup.find(field);
+        return field&&IsWindow(field)&&GetFocus()==field&&IsWindowVisible(field)&&IsWindowEnabled(field)&&
+            !(GetWindowLongPtrW(field,GWL_STYLE)&ES_READONLY)&&!restoring&&!fullPage&&!ending&&!inComposition&&
+            !room.active()&&i!=lookup.end()&&fields.at(i->second).path==L"body"&&fields.at(i->second).choices.empty();
+    }
+    std::optional<Completion> completionFor(){
+        HWND field=GetFocus();
+        POINT caret{};
+        if(!completionField(field)||!caretVisible(field,panel,caret))return {};
+        DWORD a=0,b=0;SendMessageW(field,EM_GETSEL,(WPARAM)&a,(LPARAM)&b);
+        auto value=contents(field);
+        if(a!=b||a==0||a>value.size()||(a<value.size()&&value[a]!=L'\r'&&value[a]!=L'\n'))return {};
+        size_t start=a>120?a-120:0;
+        auto mark=value.find_last_of(L"\r\n",a-1);
+        if(mark!=Text::npos)start=std::max(start,mark+1);
+        if(start<a&&value[start]>=0xdc00&&value[start]<=0xdfff)++start;
+        if(start>=a)return {};
+        // Only the current committed line tail crosses to the existing
+        // typed QuickJS request. No arbitrary eval or raw model text.
+        model.call("completion",std::string("{\"prefix\":")+quote(value.substr(start,a-start))+"}");
+        if(model.commands.size()!=1)return {};
+        const auto& row=model.commands.front();
+        if(row.size()<5||row.size()>9||row[0]!=L"completion")return {};
+        const auto& source=row[1];const auto& primary=row[2];
+        const bool noDefault=source==L"general-choices";
+        if(source!=L"dictionary"&&source!=L"word"&&source!=L"general"&&source!=L"general-shared"&&!noDefault)return {};
+        if((noDefault&&!primary.empty())||(!noDefault&&!safeSuffix(primary)))return {};
+        int count=number(row[3]);
+        if(count<1||count>10000||size_t(count)<row.size()-4)return {};
+        Completion result{field,kind,std::move(value),source,primary,size_t(a),{}};
+        size_t limit=size_t(SendMessageW(field,EM_GETLIMITTEXT,0,0));
+        auto add=[&](const Text& text){
+            if(!safeSuffix(text)||result.value.size()>limit||text.size()>limit-result.value.size())return;
+            if(std::find(result.choices.begin(),result.choices.end(),text)==result.choices.end())result.choices.push_back(text);
+        };
+        if(!primary.empty())add(primary);
+        for(size_t i=4;i<row.size();++i){
+            if(!safeSuffix(row[i])||(source==L"general-shared"&&row[i].rfind(primary,0)!=0))return {};
+            add(row[i]);
+        }
+        return result.choices.empty()?std::optional<Completion>{}:std::optional<Completion>{std::move(result)};
+    }
+    bool acceptCompletion(const Completion& choice,size_t index){
+        HWND field=choice.field;
+        POINT caret{};
+        if(index>=choice.choices.size()||!completionField(field)||!caretVisible(field,panel,caret)||kind!=choice.kind||contents(field)!=choice.value)return false;
+        DWORD a=0,b=0;SendMessageW(field,EM_GETSEL,(WPARAM)&a,(LPARAM)&b);
+        if(a!=b||size_t(a)!=choice.pos||a>choice.value.size())return false;
+        const auto& suffix=choice.choices[index];
+        size_t limit=size_t(SendMessageW(field,EM_GETLIMITTEXT,0,0));
+        if(!safeSuffix(suffix)||choice.value.size()>limit||suffix.size()>limit-choice.value.size())return false;
+        Text expected=choice.value;expected.insert(choice.pos,suffix);
+        // The standard edit transaction retains native Undo and EN_CHANGE.
+        // Do not replace the whole field or bypass the editor if it fails.
+        SendMessageW(field,EM_REPLACESEL,TRUE,(LPARAM)suffix.c_str());
+        return contents(field)==expected;
+    }
+    void completionMenu(){
+        auto candidate=completionFor();
+        if(!candidate){status(L"当前正文没有可以安全联想的文字。");return;}
+        POINT caret{};
+        if(!caretVisible(candidate->field,panel,caret))return;
+        caret.y+=px(22);
+        HMENU popup=CreatePopupMenu();
+        if(!popup)return;
+        for(size_t i=0;i<candidate->choices.size();++i){
+            const auto& suffix=candidate->choices[i];
+            Text label=(candidate->source==L"general-shared"&&suffix==candidate->primary?L"采纳共同字：":L"采纳：")+suffix;
+            if(!AppendMenuW(popup,MF_STRING,UINT_PTR(i+1),label.c_str())){DestroyMenu(popup);return;}
+        }
+        // No auto-selection/default acceptance: the user must choose a row.
+        UINT selected=TrackPopupMenuEx(popup,TPM_RETURNCMD|TPM_NONOTIFY|TPM_LEFTALIGN|TPM_TOPALIGN,caret.x,caret.y,win,nullptr);
+        DestroyMenu(popup);
+        if(selected&&!acceptCompletion(*candidate,size_t(selected-1)))status(L"正文或光标已变化，未采纳联想。");
+    }
     void action(int id,int code,HWND from){
         if(restoring)return;
         if(from&&lookup.count(from)){
@@ -653,6 +750,7 @@ class Workspace {
             return;
         }
         switch(id){
+        case WORD_COMPLETION:completionMenu();break;
         case COLLABORATE:room.open();break;
         case CHOOSER:
             if(code==CBN_SELCHANGE){
@@ -934,6 +1032,7 @@ class Workspace {
             }
         }else if(msg.wParam==VK_F1)command=ABOUT;
         else if(msg.wParam==VK_F6)command=PRINT_VIEW;
+        else if(msg.wParam==VK_F8&&!shift&&GetKeyState(VK_MENU)>=0)command=WORD_COMPLETION;
         else if(msg.wParam==VK_TAB&&lookup.count(msg.hwnd)){
             int step=shift?-1:1;
             for(int i=int(lookup[msg.hwnd])+step;i>=0&&i<int(fields.size());i+=step){
@@ -997,6 +1096,42 @@ class Workspace {
             status(canvas.book.status);
         };
         chooseKind(L"工作联系函",true);
+        auto completionBody=field(L"body");
+        auto committed=[&](const Text& value){
+            SetWindowTextW(completionBody,value.c_str());focusField(lookup.at(completionBody));
+            SendMessageW(completionBody,EM_SETSEL,value.size(),value.size());
+        };
+        committed(L"消");
+        const auto beforeCandidate=model.snapshot();
+        auto word=completionFor();
+        if(!word||word->primary!=L"防"||contents(completionBody)!=L"消"||beforeCandidate!=model.snapshot())
+            throw std::runtime_error("Native candidate changed source");
+        if(!acceptCompletion(*word,0)||contents(completionBody)!=L"消防"||
+           !SendMessageW(completionBody,EM_UNDO,0,0)||contents(completionBody)!=L"消")
+            throw std::runtime_error("Native acceptance/undo failed");
+        committed(L"系统管");
+        auto common=completionFor();
+        if(!common||common->source!=L"general-shared"||common->primary!=L"理"||
+           !acceptCompletion(*common,0)||contents(completionBody)!=L"系统管理")
+            throw std::runtime_error("Native shared suffix failed");
+        committed(L"中央控制");
+        auto menuOnly=completionFor();
+        if(!menuOnly||menuOnly->source!=L"general-choices"||!menuOnly->primary.empty()||
+           menuOnly->choices!=std::vector<Text>{L"室",L"盘"}||contents(completionBody)!=L"中央控制")
+            throw std::runtime_error("Native ambiguous default not rejected");
+        if(!acceptCompletion(*menuOnly,1)||contents(completionBody)!=L"中央控制盘")
+            throw std::runtime_error("Native explicit alternative failed");
+        committed(L"姓名系统管");if(completionFor())throw std::runtime_error("Native privacy guard failed");
+        committed(L"渗漏");inComposition=true;
+        const bool duringIME=bool(completionFor());inComposition=false;
+        if(duringIME)throw std::runtime_error("Native IME candidate accepted");
+        auto stale=completionFor();committed(L"另一正文");
+        if(!stale||acceptCompletion(*stale,0)||contents(completionBody)!=L"另一正文")
+            throw std::runtime_error("Native stale candidate changed source");
+        committed(L"渗漏");SendMessageW(completionBody,EM_SETSEL,0,1);
+        if(completionFor())throw std::runtime_error("Native selection guard failed");
+        focusField(lookup.at(field(L"closing")));if(completionFor())throw std::runtime_error("Native non-body guard failed");
+        storage::put(root/L"completion.txt","PASS native edit candidate, shared/explicit choices, undo, IME, privacy and stale guards.");
         fill(L"subject",L"关于示例花园公共区域复查的函");
         fill(L"to",L"示例项目管理中心");fill(L"date",L"2026-12-01");fill(L"seq",L"016");
         fill(L"body",L"请安排现场复查，并于本周内反馈。\r\n一、复查范围\r\n请核对一号楼大堂照明及门窗情况。");

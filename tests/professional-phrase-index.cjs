@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {spawnSync}=require('node:child_process'),{performance}=require('node:perf_hooks');
 const {create}=require('../src/phrase-index.js');
-const source=fs.readFileSync(path.join(__dirname,'../src/inline-completion.js'),'utf8');
+const source=fs.readFileSync(path.join(__dirname,'../src/completion-policy.js'),'utf8');
 const a=source.indexOf(' const groups='),b=source.indexOf(' const owns=');
 assert(a>=0&&b>a);
 const {groups,types}=new Function(source.slice(a,b)+'return {groups,types}')();

@@ -6,6 +6,8 @@ on:
       - 'general_lexicon_catalog.py'
       - 'src/general-office-lexicon.js'
       - 'src/inline-completion.js'
+      - 'src/completion-policy.js'
+      - 'completion_catalog.py'
       - 'build.py'
       - 'tests/general-office-lexicon.cjs'
       - 'tests/general-office-lexicon-ui.cjs'

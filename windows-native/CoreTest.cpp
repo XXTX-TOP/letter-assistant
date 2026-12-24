@@ -19,6 +19,27 @@ static const struct Sample{const char* key;const char* kind;const char* fields;}
 #include "DisplayTest.hpp"
 #include "NoticeTest.hpp"
 #include "PeerRoom.hpp"
+static void testCompletion(Engine& engine){
+    engine.call("init","工作联系函");engine.call("set",R"json({"body":"合成原稿。","embed":"0"})json");
+    const auto before=engine.snapshot();
+    auto one=[&](const Text& input,const Command& expected){
+        engine.call("completion",std::string("{\"prefix\":")+quote(input)+"}");
+        if(engine.commands!=Commands{expected}||engine.snapshot()!=before||engine.call("draft")!=*before)
+            throw std::runtime_error("Shared candidate contract mismatch or modified draft");
+    };
+    one(L"消",{L"completion",L"word",L"防",L"4",L"防",L"除",L"耗",L"毒"});
+    one(L"集水井现场检查水",{L"completion",L"word",L"泵",L"5",L"泵",L"表",L"管",L"井",L"位"});
+    one(L"系统管",{L"completion",L"general-shared",L"理",L"3",L"理",L"理文件",L"理模式"});
+    one(L"中央控制",{L"completion",L"general-choices",L"",L"2",L"室",L"盘"});
+    one(L"绩效考核制",{L"completion",L"general",L"度",L"1",L"度"});
+    for(const auto& denied:{L"姓名系统管",L"账号密码中央控制",L"2027电力系",L"系统管理",L"检查门",L"甲\n消防"}){
+        engine.call("completion",std::string("{\"prefix\":")+quote(denied)+"}");
+        if(!engine.commands.empty()||engine.snapshot()!=before)throw std::runtime_error("Unsafe native candidate");
+    }
+    engine.call("completion",R"json({"prefix":"消","action":"send"})json");
+    if(!engine.commands.empty()||engine.snapshot()!=before)throw std::runtime_error("Non-candidate request accepted");
+    std::printf("PASS native QuickJS shared dictionary, engineering order, common/choices, private boundaries and immutable draft\n");
+}
 static void testPeerState(Engine& engine){
     for(const auto* phase:{L"connecting",L"waiting",L"confirm",L"offline",L"ended"}){
         const peers::Progress guest{L"guest",phase};
@@ -425,6 +446,7 @@ int main(int argc,char** argv){
         Imaging imaging;Fonts fonts;Engine engine;engine.call("list");
         if(argc==2&&std::string(argv[1])=="--catalog"){testCatalog(engine);return 0;}
         std::printf("Available native forms %zu\n",engine.commands.size());
+        testCompletion(engine);
         for(const auto& s:samples){
             auto start=GetTickCount64();
             auto a=Meter::now();
