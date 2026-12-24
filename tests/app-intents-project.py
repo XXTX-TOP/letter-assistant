@@ -16,6 +16,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "com.xxtx.letter-assistant.intents-preview" in source
     assert 'MACOSX_DEPLOYMENT_TARGET = "13.0"' in source
     assert "ENABLE_APP_INTENTS_METADATA_EXTRACTION" in source
+    assert "-parse-as-library" in source
     for path in build.SOURCES + build.RESOURCES:
         assert str(root / path) in source, path
     # The proof does not replace shipping compiler input or update identity.

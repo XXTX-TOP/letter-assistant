@@ -77,6 +77,9 @@ def generate_project(folder, root=ROOT):
         "INFOPLIST_KEY_CFBundleDevelopmentRegion": "zh_CN",
         "MARKETING_VERSION": "1.0", "CURRENT_PROJECT_VERSION": "1",
         "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "LETTER_APP_INTENTS_PREVIEW",
+        # The existing @main entry is in main.swift; preserve the shipping
+        # swiftc parse-as-library compilation mode in the Xcode target.
+        "OTHER_SWIFT_FLAGS": ["-parse-as-library"],
         "OTHER_LDFLAGS": ["-framework", "Cocoa", "-framework", "WebKit"],
         "INFOPLIST_KEY_NSAppleEventsUsageDescription": "预览仅供文种切换验证，用户主动选择核对时方可打开本机 Word 副本。",
         "INFOPLIST_KEY_NSLocalNetworkUsageDescription": "仅在用户选择同网协作时使用。",
