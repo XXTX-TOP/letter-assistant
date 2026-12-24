@@ -32,9 +32,9 @@
  // Build-generated data is schema-checked and includes only dictionary fields.
  // Parse the fixed catalogue as before, but do not allocate its prefix
  // search structures for an idle editor that has never requested a candidate.
- const catalogue=/* PROFESSIONAL_PHRASES_V1 */ null;
+ const catalogue=()=>(/* PROFESSIONAL_PHRASES_V1 */ null);
  let indexed=null;
- const index=()=>indexed||(indexed=letterPhraseIndex.create(groups,types,catalogue));
+ const index=()=>indexed||(indexed=letterPhraseIndex.create(groups,types,catalogue()));
  const phrases=(kind,line)=>index().find(kind,line);
  let provider=null;
  function registerProvider(p){

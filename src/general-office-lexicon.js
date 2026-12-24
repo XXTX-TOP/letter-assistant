@@ -2,7 +2,7 @@
 // time. Exact per-word source references and DF remain in the versioned
 // data catalog, not duplicated as a live runtime object or parsed on startup.
 const letterGeneralOfficeLexicon=(()=>{
- const catalog=/* GENERAL_OFFICE_LEXICON_V1 */ null;
+ const catalog=()=>(/* GENERAL_OFFICE_LEXICON_V1 */ null);
  const zh=/^[\u3400-\u9fff]{2,8}$/u;
  const lineText=/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…— \u3000]+$/u;
  const privateText=/姓名|身份证|手机|电话|联系方式|房号|门牌|文号|发文字号|先生|女士|住址|账号|账户|密码|密钥|金额|单价|银行卡|合同编号|(?:[零〇一二三四五六七八九十百千万亿两]+)(?:年|月|日|元|栋|室|号|层|台|件)/u;
@@ -59,7 +59,9 @@ const letterGeneralOfficeLexicon=(()=>{
   const find=line=>lookup(line,false),resolve=line=>lookup(line,true),allowsExtension=line=>lookup(line,true,true);
   return Object.freeze({find,resolve,allowsExtension,stats:()=>({loaded:words!==null,entries:words?.length??0,wordStringUnits:text.length})});
  }
- const runtime=create(catalog);
- return Object.freeze({create,find:runtime.find,resolve:runtime.resolve,allowsExtension:runtime.allowsExtension,stats:runtime.stats});
+ let runtime=null;
+ const active=()=>runtime||(runtime=create(catalog()));
+ return Object.freeze({create,find:(...args)=>active().find(...args),resolve:(...args)=>active().resolve(...args),
+  allowsExtension:(...args)=>active().allowsExtension(...args),stats:()=>active().stats()});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=letterGeneralOfficeLexicon;

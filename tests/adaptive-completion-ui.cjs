@@ -17,7 +17,6 @@ const {execFileSync}=require('node:child_process');
   const countIs=n=>page.waitForFunction(({key,n})=>{const raw=localStorage.getItem(key);return (raw?JSON.parse(raw).counts.reduce((s,r)=>s+r[1],0):0)===n},{key:KEY,n},{timeout:6000});
   const waitReady=async()=>{await page.evaluate(async()=>{await songReady;await document.fonts.ready;await new Promise(requestAnimationFrame)})};
   await page.goto(pathToFileURL(path.resolve(process.argv[2])).href);await waitReady();
-  await page.evaluate(()=>{projectUI.choose('工作联系函');restore({...defaults(),org:'虚构甲单位',branch:'示例部门',to:'虚构接收单位',stem:'DEMO',subject:'合成公共词实验',date:'2027-02-03',signDate:'2027-02-03',seq:'007',embed:false});render()});
   const field=page.locator('#body'),hint=page.locator('#body+.letterCompletion');
   const say=async text=>{await field.fill('');await field.focus();await page.keyboard.insertText(text)};
   const options=()=>hint.locator('.letterCompletionAlternatives button').allTextContents();
@@ -25,6 +24,18 @@ const {execFileSync}=require('node:child_process');
   const pick=async suffix=>{await hint.getByRole('button',{name:'采纳备选文字 '+suffix}).click();assert.equal(await field.inputValue(),'水'+suffix)};
   const settings=async()=>{await page.click('#letterLearnSettings');await page.locator('#letterLearnDialog').waitFor({state:'visible'})};
   const close=()=>page.click('#letterLearnClose');
+  // The hidden settings UI is not constructed or storage initialized at
+  // idle. Before first use, a synthetic foreign-window storage event must
+  // still invalidate the pending preference session without throwing.
+  assert.equal(await page.locator('#letterLearnDialog').count(),0);
+  await page.evaluate(key=>window.dispatchEvent(new StorageEvent('storage',{key,newValue:'{"v":1,"enabled":true,"counts":[]}'})),KEY);
+  await settings();assert(await page.locator('#letterLearnToggle').isDisabled());assert(!(await page.locator('#letterLearnToggle').isChecked()));
+  assert.equal(await stored(),null);await close();await page.reload();await waitReady();
+  assert.equal(await page.locator('#letterLearnDialog').count(),0);
+  // The storage-session test above deliberately reloads before the original
+  // independent writing fixture starts. Establish its complete synthetic
+  // document after that reload instead of relying on pending draft autosave.
+  await page.evaluate(()=>{projectUI.choose('工作联系函');restore({...defaults(),org:'虚构甲单位',branch:'示例部门',to:'虚构接收单位',stem:'DEMO',subject:'合成公共词实验',date:'2027-02-03',signDate:'2027-02-03',seq:'007',embed:false});render()});
   // Disabled by default; an actual acceptance never writes a preference.
   assert.equal(await stored(),null);await word();assert.deepEqual(await options(),['泵','管','井','位']);
   await pick('管');await page.waitForTimeout(2200);assert.equal(await stored(),null);
