@@ -1,0 +1,92 @@
+name: One-shot reviewed OFD Mac WebKit probe
+on:
+  push:
+    branches: [codex/once-ofd-mac-89260d1-1224]
+permissions: {}
+jobs:
+  one-shot:
+    if: >-
+      github.repository == 'XXTX-TOP/letter-assistant' &&
+      github.event_name == 'push' &&
+      github.actor == 'XXTX-TOP' &&
+      github.triggering_actor == 'XXTX-TOP' &&
+      github.ref == 'refs/heads/codex/once-ofd-mac-89260d1-1224' &&
+      github.run_attempt == 1 &&
+      github.event.created == true &&
+      github.event.deleted == false && github.event.forced == false &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.after == github.sha && github.workflow_sha == github.sha
+    runs-on: [self-hosted, macOS, ARM64, letter-mac-arm64]
+    timeout-minutes: 6
+    steps:
+      - name: Fixed source, isolated synthetic render
+        shell: bash --noprofile --norc -e -o pipefail {0}
+        env:
+          EVENT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          umask 077
+          root=$(/usr/bin/mktemp -d /private/tmp/letter-ofd-once.XXXXXXXX)
+          trap '/bin/rm -rf -- "$root"' EXIT
+          trap 'exit 130' INT TERM
+          /bin/mkdir -p "$root/home" "$root/tmp" "$root/cache" "$root/source"
+          /usr/bin/env -i HOME="$root/home" CFFIXED_USER_HOME="$root/home" TMPDIR="$root/tmp/" XDG_CACHE_HOME="$root/cache" CLANG_MODULE_CACHE_PATH="$root/cache" PATH=/usr/bin:/bin:/usr/sbin:/sbin LC_ALL=C ROOT="$root" EVENT_SHA="$EVENT_SHA" /bin/bash --noprofile --norc <<'SCRIPT'
+          set -euo pipefail
+          ulimit -c 0
+          exec 3>&1
+          exec > "$ROOT/run.log" 2>&1
+          stage=metadata
+          trap 'rc=$?; if [ "$rc" -ne 0 ]; then printf "FAIL OFD probe stage=%s\n" "$stage" >&3; fi; exit "$rc"' EXIT
+          test "$(/usr/bin/uname -m)" = arm64
+          source=89260d1ca874c6663ebc03a10af0492600fe406b
+          [[ "$EVENT_SHA" =~ ^[0-9a-f]{40}$ ]]
+          /usr/bin/curl -q --proto '=https' --fail --silent --show-error --connect-timeout 15 --max-time 40 --max-filesize 1000000 -o "$ROOT/commit.json" "https://api.github.com/repos/XXTX-TOP/letter-assistant/commits/$EVENT_SHA"
+          /usr/bin/python3 -IB - "$ROOT/commit.json" "$EVENT_SHA" "$source" <<'PY'
+          import json,sys
+          with open(sys.argv[1],encoding='utf-8') as f: c=json.load(f)
+          assert c['sha']==sys.argv[2]
+          assert [p['sha'] for p in c['parents']]==[sys.argv[3]]
+          assert [(x['filename'],x['status']) for x in c['files']]==[('.github/workflows/ofd-local-once.yml','added')]
+          PY
+          stage=verified_download
+          cd "$ROOT/source"
+          while read -r blob hash size path; do
+            /bin/mkdir -p "$(/usr/bin/dirname "$path")"
+            /usr/bin/curl -q --proto '=https' --fail --silent --show-error --connect-timeout 15 --max-time 40 --max-filesize "$size" -o "$path" "https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/$source/$path"
+            /usr/bin/python3 -IB - "$path" "$size" "$blob" "$hash" <<'PY'
+          import hashlib,sys
+          from pathlib import Path
+          data=Path(sys.argv[1]).read_bytes()
+          assert len(data)==int(sys.argv[2])
+          assert hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==sys.argv[3]
+          assert hashlib.sha256(data).hexdigest()==sys.argv[4]
+          PY
+          done <<'FILES'
+          08cc9e72a3ea0c7ad32399c291bf002238b5d9cb 1a5d7cf138ea8cfe5b39fba251ed6631bb171ca920fd3aa965a2a35eb55e9319 1196 packaging/ofd/build.py
+          695c41b43d32fbd6543f7eea78306ede9ce97f70 181e9cb0d99b43891999e7b487003c54b9bc32719ed79a2401c3d310f125b848 8446 packaging/ofd/reader.js
+          983c09f52066a9bb600fce8a6342a08e3f038209 6a037923c4f88204380514b451d581110629ce0ab5be39fa30e321ae2f04d907 2744 packaging/ofd/reader.html
+          25b6ee6bbc04ad54b30958a2ba1ec681c4c5efc4 74e38266eae902d571f603837a088982077fc75cd89e082048c6af4f8308da6d 806464 packaging/ofd/engine-0.3.2.min.js
+          452913dbb3851dd58e5f8a6f1ba5c42089a7b65b 28fab3a0f477e69727c7035698dbdac6541c60344e800fed59b72d105fc76349 47895 packaging/ofd/THIRD-PARTY-NOTICES.txt
+          637a407ca2d350114545bc448f575990a01a7774 7b01278e7df0c7d92d226c40713435d45bfd245b547b7e6a472f8b8a14ae45c8 4332 src/vendor/inflate.js
+          e141ea86feab959fd61cbccbd4a421b7ed8b77a4 f65fc45e6ac03f1bb846f5b11ddb2c6b5c5d4f3ccbeefe9e60eef11c5b58d39e 4717600 fonts/LetterFang.ttf
+          f02aaedf7b3dff7ea33f8d753e9267915dd6c6ed 29a65245736d67faa45d2a4b02ce63e9bb4735207e3473597bcce56ecef6de3b 2524 packaging/OFDReader.swift
+          2e4a447f941f4cd50e05283915cd823a5ece50e6 d0faf8e5e61fa6790bccb835dd983ac86c8a8be5daafe5f6e127d352cec5c7b5 2470 tests/ofd/NativeProbe.swift
+          336c040ad91a82fc48e1a99e002d3eef92e9da4a 1345e7532ac00bf5faeb7443fa0005063b6166f39edbc5119ad9227ed669456e 2682 tests/ofd/fixtures.py
+          FILES
+          stage=build_fixture
+          /usr/bin/python3 -IB packaging/ofd/build.py
+          /usr/bin/python3 -IB tests/ofd/fixtures.py "$ROOT/fixtures"
+          app="$ROOT/OFDProbe.app"
+          /bin/mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          /bin/cp dist/macos/OFDReader.html "$app/Contents/Resources/"
+          /bin/cat > "$app/Contents/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <plist version="1.0"><dict><key>CFBundleExecutable</key><string>OFDProbe</string><key>CFBundleIdentifier</key><string>com.xxtx.ofdprobe</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>
+          PLIST
+          stage=compile
+          /usr/bin/xcrun swiftc -parse-as-library -module-cache-path "$ROOT/cache" packaging/OFDReader.swift tests/ofd/NativeProbe.swift -framework Cocoa -framework WebKit -o "$app/Contents/MacOS/OFDProbe"
+          stage=render
+          "$app/Contents/MacOS/OFDProbe" "$ROOT/fixtures/valid.ofd" > "$ROOT/probe.log" 2>&1
+          /usr/bin/grep -qxF 'PASS native Mac WKWebView actual OFD two-page rendering' "$ROOT/probe.log"
+          printf 'PASS native Mac WKWebView actual OFD two-page rendering (fixed reviewed source)\n' >&3
+          SCRIPT
