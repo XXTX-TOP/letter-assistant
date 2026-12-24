@@ -6,6 +6,8 @@ the chosen model's pinned assets are published after full verification.
 import argparse
 import ctypes
 import hashlib
+import http.client
+import re
 import importlib.util
 import json
 import os
@@ -13,9 +15,12 @@ from pathlib import Path
 import platform
 import shutil
 import signal
+import socket
+import ssl
 import subprocess
 import sys
 import tempfile
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -66,6 +71,19 @@ def opener():
     return urllib.request.build_opener(urllib.request.ProxyHandler({}), VerifiedRedirect())
 
 
+def transient_network_error(error):
+    # Network reads/opens only. Do not retry certificate failures, rejected
+    # redirects, HTTP status failures, protocol violations or disk writes.
+    if isinstance(error, urllib.error.HTTPError):
+        return False
+    if isinstance(error, urllib.error.URLError):
+        error = error.reason
+    if isinstance(error, socket.gaierror):
+        return error.errno == socket.EAI_AGAIN
+    return isinstance(error, (TimeoutError, ConnectionError,
+                              http.client.IncompleteRead, ssl.SSLEOFError))
+
+
 def download_asset(manifest, name, target, downloaded, total, fetch):
     entry = manifest["files"][name]
     if Path(name).name != name or name.startswith("."):
@@ -76,16 +94,82 @@ def download_asset(manifest, name, target, downloaded, total, fetch):
     if not trusted_url(url):
         fail("unsafe_download_source")
     count = 0
-    with fetch.open(urllib.request.Request(url, headers={"User-Agent": "LetterAssistant-ModelManager"}), timeout=45) as response:
-        if not trusted_url(response.geturl()):
-            fail("unsafe_redirect")
-        with target.open("xb") as handle:
-            while chunk := response.read(1024 * 1024):
-                count += len(chunk)
-                if count > expected:
+    # Keep only this transaction's exclusive private staging file. At most
+    # three reconnects, always through the original pinned URL, not an old
+    # expiring CDN URL. Every final byte must still match the pinned digest.
+    with target.open("xb") as handle:
+        for attempt in range(4):
+            headers = {"User-Agent": "LetterAssistant-ModelManager", "Accept-Encoding": "identity"}
+            if count:
+                headers["Range"] = f"bytes={count}-"
+            try:
+                response = fetch.open(urllib.request.Request(url, headers=headers), timeout=45)
+            except Exception as error:
+                if not transient_network_error(error):
+                    raise
+                if attempt == 3:
                     fail("model_size_mismatch")
-                handle.write(chunk)
-                emit("download", done=downloaded + count, total=total)
+                continue
+            with response:
+                if not trusted_url(response.geturl()):
+                    fail("unsafe_redirect")
+                if response.headers.get("Content-Encoding", "identity").lower() != "identity":
+                    fail("model_size_mismatch")
+                range_header = response.headers.get("Content-Range")
+                if count:
+                    match = re.fullmatch(r"bytes ([0-9]+)-([0-9]+)/([0-9]+)", range_header or "")
+                    if response.status != 206 or not match:
+                        fail("model_size_mismatch")
+                    start, end, size = map(int, match.groups())
+                    if start != count or size != expected or not start <= end < expected:
+                        fail("model_size_mismatch")
+                    limit = end + 1
+                else:
+                    if response.status != 200 or range_header is not None:
+                        fail("model_size_mismatch")
+                    limit = expected
+                length = response.headers.get("Content-Length")
+                if length is not None and (
+                    not re.fullmatch(r"[0-9]+", length) or int(length) != limit - count
+                ):
+                    fail("model_size_mismatch")
+
+                # Keep all received partial bytes, but only advance after a
+                # successful full write. Disk and verification errors are fatal.
+                def write_chunk(chunk):
+                    nonlocal count
+                    if count + len(chunk) > limit:
+                        fail("model_size_mismatch")
+                    if handle.write(chunk) != len(chunk):
+                        fail("model_size_mismatch")
+                    count += len(chunk)
+                    emit("download", done=downloaded + count, total=total)
+
+                complete_response = False
+                while True:
+                    try:
+                        chunk = response.read(1024 * 1024)
+                    except http.client.IncompleteRead as error:
+                        # HTTP framing supplies the exact bytes read before EOF.
+                        if error.partial:
+                            write_chunk(error.partial)
+                        break
+                    except Exception as error:
+                        if not transient_network_error(error):
+                            raise
+                        break
+                    if not chunk:
+                        complete_response = count == limit
+                        break
+                    write_chunk(chunk)
+                if complete_response and count == expected:
+                    break
+                # A fully sized but incompletely terminated response is not
+                # trustworthy. Never request an impossible final byte range.
+                if count == expected or attempt == 3:
+                    fail("model_size_mismatch")
+        else:
+            fail("model_size_mismatch")
     if count != expected:
         fail("model_size_mismatch")
     qwen.file_digest(target, entry)
