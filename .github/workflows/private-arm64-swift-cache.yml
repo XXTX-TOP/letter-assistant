@@ -1,0 +1,364 @@
+name: Isolated ARM Swift object cache proof
+on:
+  push:
+    branches: ['codex/ci-private-arm64-swift-cache-34a01db-semantic-proof']
+permissions: {}
+jobs:
+  swift-cache-proof:
+    if: >-
+      github.repository == 'XXTX-TOP/letter-assistant' &&
+      github.repository_id == '1494600358' &&
+      github.actor == 'XXTX-TOP' &&
+      github.actor_id == '69441812' &&
+      github.triggering_actor == 'XXTX-TOP' &&
+      github.event_name == 'push' &&
+      github.event.created == true &&
+      github.event.deleted == false &&
+      github.event.forced == false &&
+      github.run_attempt == 1 &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.after == github.sha &&
+      github.ref == 'refs/heads/codex/ci-private-arm64-swift-cache-34a01db-semantic-proof' &&
+      github.workflow_sha == github.sha &&
+      github.workflow_ref == 'XXTX-TOP/letter-assistant/.github/workflows/private-arm64-swift-cache.yml@refs/heads/codex/ci-private-arm64-swift-cache-34a01db-semantic-proof'
+    runs-on: [self-hosted, macOS, ARM64, letter-mac-arm64-compile-10]
+    timeout-minutes: 12
+    steps:
+      - name: Compile cold and prove resource-only warm with exact input
+        shell: /bin/bash --noprofile --norc -e -o pipefail {0}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(/usr/bin/uname -s)" = Darwin
+          test "$(/usr/bin/uname -m)" = arm64
+          base=$(/usr/bin/mktemp -d /private/tmp/letter-swift-cache.XXXXXXXX)
+          trap '/bin/rm -rf "$base"' EXIT
+          /bin/mkdir -m 700 "$base/home" "$base/tmp" "$base/cache" "$base/modules" "$base/proof" "$base/source"
+          /usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$base/home" CFFIXED_USER_HOME="$base/home" TMPDIR="$base/tmp/" LC_ALL=C LANG=C PYTHONNOUSERSITE=1 LETTER_SWIFT_OBJECT_CACHE="$base/cache" LETTER_SWIFT_CACHE="$base/modules" /bin/bash --noprofile --norc -euo pipefail -s -- "$base" <<'SH'
+          base="$1"
+          stage=download
+          trap 'printf "FAIL: Swift object cache stage %s\n" "$stage" >&2' ERR
+          cd "$base/source"
+          cat > "$base/proof/manifest.txt" <<'MANIFEST'
+          7b0f4d26ae7d9997899feff8d7358746e6d4c107 2002 .codex-plugin/plugin.json
+          ed7b4aab92f024d761c37b8c9135f21b147f2c54 3083 LICENSE
+          4d5d694cf2a2f43248e5a4ea9242473bb1bebbce 9332 build.py
+          f90f472b5581024077461f073d95bb827309cd09 1456 distribution_fonts.py
+          36bc06f9d7de120c1104f3cc2d619cb022543e63 1134 fonts/Font-notice.txt
+          e141ea86feab959fd61cbccbd4a421b7ed8b77a4 4717600 fonts/LetterFang.ttf
+          94d1bf7b52481343e2983fb7751e8b7abe1ea07b 4350 fonts/Noto-OFL.txt
+          dee3136b44559211dbf2513ba43e5d35126ea71b 14854724 fonts/Song.ttf
+          96fc585697886de77ba689d54fff46c69b791a0f 4388 fonts/Zhuque-OFL.txt
+          6aa0b04adb154e445f18872a115a8fe06f7eabc4 24303 packaging/LayoutProof.swift
+          1370079f962498e397fe7d9b8c5afac8d7c466ee 11080 packaging/MacInspector.swift
+          5ef28e98a7d4a1de2b582187427df9e3a38c02d1 23092 packaging/MacWorkspace.swift
+          e9604899a2844a4441b51e6b0a414489ba8060c3 14533 packaging/NativeAI.swift
+          a2142a0695d96a3c570b7db3c31358bbcbbd239a 24316 packaging/NativeFiles.swift
+          569c06b4abe67f36a58be0e38dbeb3d3c586559d 3026 packaging/NativeHelp.swift
+          a45a55f84dda2ca2ded767413557c9f0f4b24209 20823 packaging/NativeMedia.swift
+          d7a1aba94327020e31def057f1f25d44a6766902 7207 packaging/NativePeer.swift
+          374fa2f2221c80b5e3032b53022728caa5d85bd8 12885 packaging/NativeQuickLook.swift
+          0c2ab6276fa4aa1ea0d7135733e941bbc9f74f8e 17171 packaging/NativeThumbnails.swift
+          55f366ab5357c1b6d8cd4cdafb184b2a5c1afbc5 8409 packaging/NativeVault.swift
+          a6c943c6bc97ac07703d50907397e87f824bd509 23550 packaging/Updates.swift
+          1b00343ffebd1bc56a54cff28f39216a8bab4d57 24239 packaging/VaultStore.swift
+          57c76167ac7c7d6f25c5c430fff4041852d568d3 4278 packaging/WordAddin.swift
+          d8ca2c0f477105349d47b8daf74b09cfb40d0db2 10873 packaging/brand.png
+          242294924b08f7b9d964e87fa9494d6393cebdf0 1587 packaging/handbook.py
+          13619f7dec94e6f51ee7fb5a54f3b182f886513f 32457 packaging/main.swift
+          b84f1b2cd56cf40f59b24c9c26f0a5fbe526f4e3 7481 packaging/swift_build.py
+          087a2ad17d5bb1b0d5f50980151d68659ff3304c 19821 src/archive-pack.js
+          889e36c25c9ce8f3863a9ee18163d4e6cf8e95d6 6410 src/assessment.js
+          bf377585b32c88555ad62aeaa8446db9f96b12dd 98291 src/assets/brand-vectors.json
+          95bf1ac0360733fa717e9b0213fadd6559520670 7488 src/assets/contract-job.jpg
+          6fb3cb1d181acb2585b4fe08d4f5baa14eedbf7b 5145 src/assets/contract-service.jpg
+          b5600d3e4587dbd1955e6a29f60d1b460bbfdab2 97789 src/assets/contract-watermark.jpg
+          1add07aae0e86ff1c2bb2d0f50e90bdc1837aeda 163499 src/assets/lift-paper.png
+          dad956f5379b0a736c8e54fe450fe55e55bdb9de 9239 src/assets/record-brand.png
+          615ea585bef137e600c3777a055af8070a8d240d 23037 src/assets/record-key.png
+          15acc13cb40516081af9ffd1b0a676f530ff6e1f 3838 src/assets/request-brand.jpg
+          dd7862964d665d0353a5016e44cedf750ee81f45 7883 src/backup-ui.js
+          eccae459c463aceae1e7868f7eef293461a5c002 9660 src/catalog.js
+          59d9e51bbf08ec54897c75e2073d6137f0efc665 10836 src/contract-print.js
+          d54533050e4bedca81b23fe08a527eccafcf61c1 9579 src/contract-text.js
+          86ea6d3d7622d6e93efbc301e81beed0f12f7f21 14154 src/contract-ui.js
+          cc9bd0e81c8b488de00d3e5eb0a370b5e9d42a3e 12440 src/contract.js
+          3b64a91acb5eb4def3f52b02b48cb0a3aeb50286 8808 src/daily-ledger-ui.js
+          bdcb6a0fe5077c75b034e1b8bc530b9fc4c0c53f 12945 src/daily-ledger.js
+          250614634a8e9601193faf6c413366a8fe6cfc3c 49313 src/daily-ui.js
+          221e610fee04f8d6289a37ded213c721661d6426 74590 src/daily.js
+          5cf68aa6f893e6ebf835301a7ad633b9ebee3a70 13177 src/diagnostics.js
+          13eea397794ecaef66498eb36541b013d1b455f1 28573 src/docx.js
+          6213d554524b9e29607aeaf2297ba08ec9b8f9c5 7081 src/draft-shelf.js
+          7c19c646bed10badd8821892ed4440a01a486293 18701 src/editor.js
+          feaa5ba74adc1d0e8ee2c6fcd904170b4e47f3e8 4292 src/export-client.js
+          dacb784641fc5eeb159c47d3f9a196c9898a37ab 1508 src/export-thread.js
+          b2d23ad3b9553656448356056279c3f7465c10d8 8041 src/extra.json
+          a789b2e2ed81110ed661256ef982938528bbc4ca 3430 src/faces.json
+          836db43e0e6adb4108c0445028752bab2ae24617 19036 src/filing.js
+          716a4434b31e0a78863c2d5785690141bc4686ce 1646 src/finish-writes.js
+          a06e3cee521c2e5daa905aa7290f75a70a9611c7 1706 src/font-availability.js
+          5ea9979678984ca79ab5ef08d1fc3ce5cb5a91af 1924 src/font-library.js
+          793d1a5847539395c12e785df29a2642ff0943b8 5096 src/font-subset.js
+          b1f5db949d27134bac1ac0c9931cd909a408e995 2964 src/footer.xml
+          b89f34e726eeddf5410858afdfeae45afdf6ed0e 17884 src/forms-layout.js
+          97b5969d83eafc8993cd9c7f80caad8a780fbb68 27058 src/forms-ui.js
+          b9d905d21f70969531fd7196322b80617fc71576 19135 src/forms.js
+          084bafdf5715af4697cd51a6ebcc04cf4b466449 2196 src/guide.css
+          73e9fce6e8a4e27fe7de2b8abbf50f4dad2df2e9 6243 src/guide.js
+          0a05ea87e253c864897cd29d9cb37c31bb87cfc1 29235 src/handbook.json
+          aa6a35e49f7a832aad27b28992968724524e9e80 37087 src/header.html
+          fa85165086861f85e6bc6c3b191eac1e30eed141 8427 src/interview.js
+          7e51437a4c2e5bf31234b3048d91fa061836e065 4459 src/issue-drafts.js
+          78b538aeee2ec613bb1286327a2150333967854e 4420 src/issue-editor.js
+          29909395c426373c438504d535648a80033f0778 2665 src/issue.css
+          1ff08ee2c8521b8cf47a66a416a6e9fd2f728389 9554 src/layout-check.js
+          f60ace8de3e9928502a9c01ec70530cb6ead32e7 27199 src/layout-proof-ui.js
+          bcd81e779c58932900c4a2fbf0324cc32b22cbff 4059 src/layout-proof.css
+          27db7f1580dc19dac92be5827dc4e807ed9675fa 4108 src/layout-snapshot.js
+          3b4e25a6f52228796eb19d76d149163798638b63 3485 src/layout.js
+          ec6ac421ec58f7004269987619ca4ff364cf83e4 928 src/ledger-digest-worker.js
+          3387a67e645e2106977e91086736aacf097b87e5 9958 src/letter.js
+          3eb5d019208faa7169678893a87c830a4c75f21a 4485 src/log-trace.js
+          d7a8eea9f76dd60e45c5aca845dfcdc0dcc58f5e 10477 src/log-ui.js
+          d32fa18ef24fc49207d336848135c7371fe5a5f1 2850 src/log.css
+          75fc827bf5b29f93134d5860a541d7552709ac48 5018 src/logo.jpg
+          2e38dff78a8fd2891b66b6fe7fc7ba2c1d0a4256 13602 src/mac-vault.js
+          158648f5121c7c74f5722ec75a9d3c9675e54427 1516 src/mac-workspace.css
+          64feb041699daac2f86e4975c0dc3e3ad133d81f 7111 src/mac-workspace.js
+          5d4811b6639e47d68776dd9b57f426e3263d5077 9358 src/maintenance.js
+          83dffcc9b87ce1375e78b2ecb43e2ee27e9c9555 11771 src/marks-ui.js
+          1597c46c786923526bcf28ba7f7e7124de0b3217 17483 src/marks.js
+          7e9172060bef09819c6a554d5b8d69d52d91d8bf 1061 src/notice-brand.css
+          d0c047c5361c2adc3383677cbc3e5f944a2d6435 5509 src/notice-brand.js
+          30730b4d2c84835969083eb8c204b12b04deed03 6646 src/notice-editor.js
+          53d20160f3e53b7c87a7bc00bc03e4332c15c748 5493 src/peer-media.js
+          67816e6f833d0bd43eb4931c1a601ced751bbbc8 8537 src/peer-state.js
+          5ad19aca84c7de0dcbc74dd292d1ae8e0013b7e3 3798 src/peer.css
+          e97a3a37699fd61aa7874465f3892b989d1f4e4f 22859 src/peer.js
+          3a0cd4463cc1321abc128f6904c0119eac96d449 12065 src/personal-fonts.js
+          0b0773bcc4e789131f529d70b88cb1c8b0194d97 9234 src/photo-drafts.js
+          f74e5b2dda3dfdc567985c84a83d1d207714bdb6 9970 src/preflight.js
+          03b1de576df55ebcab159b25fdbfe9bfca52342e 6927 src/preview-selection.js
+          3c921f2d73877ae1267f71293ced400e99823c1a 50435 src/preview.js
+          7539e596f54875065bc36b20164360df45beb9a5 1609 src/print-rules.json
+          3a461e75c287d3f6c973125949b927bb0a97eac8 14927 src/project-docx.js
+          f609aa82efb0b9ce98a286bb04580c23e4af1283 43528 src/project-editor.js
+          f56cc99ec9b7d329f97eca2eb7a1f737730b5ac4 25190 src/project-panel.css
+          a88c13f510865dbd1b1f53ec806f4bd09214f165 19622 src/project-panel.html
+          ddff99063fb2c23bc34a96210568865ec63d5024 15931 src/project-preview.js
+          db3bfaa4a9835eff3b595029c0d540ef8b6adaf7 17547 src/project-special.js
+          aefd0da36305d1b95a17de92a515b90c1175f1ad 37618 src/project.js
+          81eeebcf98ba4ce289ced6962bbfe7458ee17975 16799 src/rectification.js
+          e28d22c631dafed1702ccce0b9a4799b2ac2c7b4 30518 src/register-ui.js
+          9c9b5b2704150c4a4d310257fa16791b1fdc370c 9587 src/register.css
+          59fce29f92c1b011ae92973f7412e04d46d15fff 14074 src/register.js
+          5a3c110dba9ecc98ede5a50f4694f3b750b4b154 10953 src/request.js
+          bb27f9dd95ab6acbdae1ba562e4998ba72b0803f 29310 src/resident.js
+          ff45753bb06f8d6ea7a1616c95da6ba845ce2cdc 2525 src/save-client.js
+          4aa0a43c81ff2fe9a1f6dd096cf557ef6e19177a 1668 src/semantic-history.js
+          60fcb7020a29e65e00162671256eb60810a5d5b8 1754 src/song-face.js
+          8d8339823a8d351c39aa677c5f7ffc7244dd3f30 3550 src/song.js
+          967aef6c0ba03b5074c5476a31335613c9790df5 7023 src/team-editor.js
+          41544b8ea702186917984ff54c5f6396fa089d24 5274 src/template-preset-ui.js
+          c36904151824afd6dc6f4219c31432ad2829f4f4 7963 src/template-preset.js
+          bd36874f34b9ae537f2bbc383fdf6e320dfafe98 1069 src/vendor/fflate-LICENSE.txt
+          1dd917e9f2e72167de69e3b5dadbc4e7db417da1 1971 src/vendor/harfbuzz-LICENSE.txt
+          e72bd3baf59ef01acacdcd03532b616c3feb3ea4 683531 src/vendor/harfbuzz-subset.wasm
+          67036cbfa68fd87b3caa84cc052a9f7f801aa3a1 1079 src/vendor/harfbuzzjs-LICENSE.txt
+          637a407ca2d350114545bc448f575990a01a7774 4332 src/vendor/inflate.js
+          b7d785dcab7badbd2842b21ab02f8b557acd09c4 1076 src/vendor/sha256-LICENSE.txt
+          31523b907108aadad48a7e128941b35a10eacc6e 8388 src/vendor/sha256.min.js
+          4dbed84db095b0cd80a8cddc2a3432e30ca9b926 8837 src/version-diff.js
+          702e133c64e36d47f236a18ec1fab344afd2c84a 18640 src/word-archive.js
+          158bc6bc1cf7caaec2204dd875c8e701782055df 14071 src/word-audit-view.js
+          6412a265013c2e5a04ec419008fe31b93dacac19 2911 src/word-audit.css
+          9c5094165679d8c1cbb721cf70d0288829b2b5d1 17705 src/word-audit.js
+          16540e807860c53d26175ebce3668676f111c424 7308 src/word-difference.js
+          3045c686303df8f2a6c2837d080d4708c52735db 29694 src/word-editor.js
+          37ea45125f2c69227e38f7e7c6fd541785a30ad8 2922 src/word-fields.json
+          bf97e14137ba7342214240bf7ad3714a40c1d877 11437 src/word-font-report.js
+          f04ddfb180ad5e3cce6432d6e343d68fbd3ea84f 5865 src/word-font-ui.js
+          a1eb299441bfc05e403cf44255da9691ed403df2 16944 src/word-forms.js
+          c139d4bace1ac7f53c0a26338ba244504dfce48d 15750 src/word-letter.js
+          773f11fe124852576f8ee0dd89f5f638da8cb921 10851 src/word-library.js
+          f847281f069aab37e0026c44a6aaad4b21cf6228 9615 src/word-panel.css
+          5f38425abc9f3f68e1a656c4257feaaa71eceab3 6499 src/word-panel.html
+          3dff27d9adf67cd6e7fa09e206cbc698b6c387de 10555 src/word-provenance.js
+          e73285d1415c3b28780e984043f6f274caedde64 17277 src/word-replacement.js
+          c9cd29626dc291afe98fffe35106065104c8ce76 5924 src/word-review.js
+          ded37fc7b6c0aebaf63466db11816b92be5a1330 11129 src/word-sections.js
+          fa85b3b620c91e97486df24da75f35b71921db4d 2206 src/word-size.css
+          ec6e659339b922bca269ea49ab8e330d2d75e56a 1112 src/word-size.html
+          e95ab88d9bbe871aeecd8ca11da8307b82f18085 2865 src/word-size.js
+          fe3d51e3ea59df559d9c94ebf649a8ae2e8da312 27517 src/word-source.js
+          c8918103c2dcd59700cd0acb20acbe8e04ab318f 12268 src/word-style.js
+          7b8c51237ad8fd75aadb6de6e0e1439f75059fa9 12446 src/word-template-ui.js
+          e61baa851b09347af27e1a90d752becd09303154 4180 src/word-template.css
+          fe368fc8ed9e932cf7f12fba989b5f84fed61add 5564 src/word-template.html
+          6c2b4e0b127d7dd88dbb9b73c9cc248dd601fc0f 12136 src/word-template.js
+          d56185ca8b3d780326bdacae5109bb8493924562 8472 src/word-view.js
+          dbce2e54178b99d89c4ca2ce06bbb2aea46cd666 3201 src/workspace-icons.svg
+          5752b7075781daaf6d0d68aa7814a42f36cbb3ab 1146 src/workspace-nav.html
+          b2d9d6bf412c57f30235ddcc9e201e22f3832a75 19516 src/workspace.css
+          f49d18cbaea7b1d734efe22a3ced37bde3e29fcd 10218 src/workspace.js
+          MANIFEST
+          /usr/bin/python3 -I -B - "$base/proof/manifest.txt" >"$base/proof/download.log" 2>&1 <<'PY'
+          import concurrent.futures, hashlib, pathlib, re, subprocess, sys
+          source = '34a01db062a37ab79c87761f4d5d8fa4f41eda73'
+          tree = '50741ba15022c4528be4f73826f480ffb74d5388'
+          records = [line.split(' ', 2) for line in pathlib.Path(sys.argv[1]).read_text().splitlines()]
+          assert len(records) == 162 and len({r[2] for r in records}) == len(records)
+          def fetch(record):
+              digest, size, name = record
+              assert re.fullmatch(r'[0-9a-f]{40}', digest) and re.fullmatch(r'[0-9]+', size)
+              assert re.fullmatch(r'[.A-Za-z0-9_/-]+', name) and '..' not in pathlib.PurePosixPath(name).parts
+              assert not name.startswith('/') and not pathlib.Path(name).exists()
+              path = pathlib.Path(name)
+              path.parent.mkdir(parents=True, exist_ok=True)
+              subprocess.run(['/usr/bin/curl','-q','--fail','--silent','--show-error','--proto','=https','--max-redirs','0','--connect-timeout','20','--max-time','90',f'https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/{source}/{name}','-o',name], check=True)
+              data = path.read_bytes()
+              assert len(data) == int(size) and hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest() == digest
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+              list(pool.map(fetch,records))
+          print(f'PASS: {len(records)} pinned public build blobs verified for {source} tree {tree}')
+          PY
+          /usr/bin/grep -Fx 'PASS: 162 pinned public build blobs verified for 34a01db062a37ab79c87761f4d5d8fa4f41eda73 tree 50741ba15022c4528be4f73826f480ffb74d5388' "$base/proof/download.log"
+          stage=resource-initial
+          /usr/bin/python3 -B -s build.py --macos >"$base/proof/resource-first.log" 2>&1
+          /bin/cp dist/macos/LetterAssistant.html "$base/proof/first.html"
+          /usr/bin/python3 -B -s packaging/swift_build.py arm64 --keys >"$base/proof/first.keys" 2>&1
+          count=$(/usr/bin/python3 -B -s -c 'import runpy; print(len(runpy.run_path("packaging/swift_build.py")["SOURCES"]))')
+          test "$count" = 15
+          stage=cold
+          stage=cold-environment
+          test "$LETTER_SWIFT_OBJECT_CACHE" = "$base/cache"
+          test "$LETTER_SWIFT_CACHE" = "$base/modules"
+          stage=cold-empty-cache
+          test -z "$(/usr/bin/find "$base/cache" -mindepth 1 -print -quit)"
+          stage=cold-real-compiler
+          if ! /usr/bin/python3 -B -s packaging/swift_build.py arm64 --module-cache "$base/modules" --output "$base/proof/first" >"$base/proof/first.log" 2>&1; then
+            /usr/bin/python3 -I -B - "$base/proof/first.log" <<'PY'
+          import pathlib,re,sys
+          data=pathlib.Path(sys.argv[1]).read_text(errors='replace')
+          names={'LayoutProof','MacInspector','MacWorkspace','NativeAI','NativeFiles','NativeHelp','NativeMedia','NativePeer','NativeQuickLook','NativeThumbnails','NativeVault','Updates','VaultStore','WordAddin','main'}
+          categories={
+              'actor isolation':r'actor.isolated|actor isolation|main actor|concurrency',
+              'unavailable API':r'unavailable|availability|only available',
+              'missing symbol/type':r'cannot find .* in scope|has no member|cannot find type|no such module',
+              'type checking':r'cannot convert|type.check|ambiguous|does not conform|cannot infer',
+              'SDK or compiler target':r'SDK|deployment target|unknown argument|unsupported option',
+              'linker':r'undefined symbol|linker command failed|ld:|duplicate symbol',
+              'permission':r'permission denied|operation not permitted',
+              'filesystem':r'no such file|file not found|not a directory|cannot open',
+              'compiler crash':r'signal [0-9]+|segmentation fault|please submit a bug report|fatal error',
+              'object validation':r'produced invalid objects|wrong architecture',
+              'subprocess':r'CalledProcessError|returned non.zero|command failed',
+              'missing executable':r'FileNotFoundError|command not found'
+          }
+          found=set()
+          for line in data.splitlines():
+              if not re.search(r'error:|fatal error:|Error:|Exception:|failed|not found|undefined symbol',line,re.I):
+                  continue
+              kinds=[kind for kind,pattern in categories.items() if re.search(pattern,line,re.I)] or ['other error']
+              m=re.search(r'(?:^|[/])([A-Za-z]+)\.swift:(\d+):(?:\d+:)?',line)
+              file=(m.group(1)+'.swift:'+m.group(2)) if m and m.group(1) in names else 'no public Swift location'
+              if re.search(r'File "[^"]*swift_build\.py", line \d+',line):
+                  file='swift_build.py:'+re.search(r'File "[^"]*swift_build\.py", line (\d+)',line).group(1)
+              for category in kinds: found.add((file,category))
+          for file,category in sorted(found)[:50]: print('DIAGNOSTIC:',file,category)
+          if not found: print('DIAGNOSTIC: no compiler error category recognized')
+          PY
+            echo 'FAIL: cold-real-compiler nonzero' >&2
+            exit 1
+          fi
+          stage=cold-output-assertions
+          cat > "$base/proof/markers.py" <<'PY'
+          import pathlib,re,sys,math,json
+          log=pathlib.Path(sys.argv[1]).read_text(errors='replace')
+          mode=sys.argv[2]
+          keys=pathlib.Path(sys.argv[4]).read_text().splitlines()
+          keymatches=[m.group(1) for line in keys if (m:=re.search(r'\bobjects=([a-f0-9]{64})\b',line))]
+          assert len(keymatches)==1
+          key=keymatches[0]
+          cache=pathlib.Path(sys.argv[3])
+          entries=list(cache.iterdir())
+          assert len(entries)==1 and entries[0].name==key and not entries[0].is_symlink()
+          manifest=json.loads((entries[0]/'manifest.json').read_text())
+          assert manifest['key']==key and len(manifest['objects'])==15
+          assert {f.name for f in entries[0].iterdir()}==set(manifest['objects'])|{'manifest.json'}
+          print('Actual cache directory and manifest: 1 entry, 15 objects, key confirmed')
+          counts={name:log.count(text) for name,text in {
+              'MISS':'Swift object cache MISS',
+              'HIT':'Swift object cache HIT',
+              'compile-time':'Swift cached compilation seconds:',
+              'fresh-link':'Swift fresh link seconds:'
+          }.items()}
+          print('Cache output marker counts:',counts)
+          expected={'MISS':1,'HIT':0,'compile-time':1,'fresh-link':1} if mode=='cold' else {'MISS':0,'HIT':1,'compile-time':0,'fresh-link':1}
+          assert counts==expected
+          def unique_line(marker):
+              matches=[line for line in log.splitlines() if marker in line]
+              assert len(matches)==1
+              return matches[0].split(marker,1)[1]
+          kind='MISS' if mode=='cold' else 'HIT'
+          suffix=unique_line('Swift object cache '+kind)
+          number=re.search(r'\b(\d+)\b',suffix)
+          assert number is not None and int(number.group(1))==15
+          # The full helper key is checked against the actual path and manifest.
+          print(f'Swift object cache {kind}: 15 objects ({key[:12]})')
+          def seconds(marker):
+              suffix=unique_line(marker)
+              m=re.search(r'\s*([0-9]+(?:\.[0-9]+)?)',suffix)
+              assert m is not None and math.isfinite(float(m.group(1))) and float(m.group(1))>=0
+              print(f'{marker} {float(m.group(1)):.3f}')
+          if mode=='cold': seconds('Swift cached compilation seconds:')
+          seconds('Swift fresh link seconds:')
+          PY
+          /usr/bin/python3 -I -B "$base/proof/markers.py" "$base/proof/first.log" cold "$base/cache" "$base/proof/first.keys"
+          cat > "$base/proof/snapshot.py" <<'PY'
+          import hashlib, json, pathlib, sys
+          cache = pathlib.Path(sys.argv[1])
+          entries = list(cache.iterdir())
+          assert len(entries) == 1 and entries[0].is_dir() and not entries[0].is_symlink()
+          entry = entries[0]
+          manifest = json.loads((entry/'manifest.json').read_text())
+          assert manifest['key'] == entry.name and len(manifest['objects']) == 15
+          assert {p.name for p in entry.iterdir()} == set(manifest['objects']) | {'manifest.json'}
+          snapshot = {}
+          for path in entry.iterdir():
+              assert path.is_file() and not path.is_symlink()
+              digest=hashlib.sha256(path.read_bytes()).hexdigest()
+              if path.suffix == '.o':
+                  assert manifest['objects'][path.name] == digest
+              snapshot[path.name] = [digest, path.stat().st_mtime_ns, path.stat().st_ino]
+          print(json.dumps(snapshot,sort_keys=True))
+          PY
+          /usr/bin/python3 -I -B "$base/proof/snapshot.py" "$base/cache" >"$base/proof/cold.json"
+          stage=resource-edit
+          printf '\n// swift-cache-proof-resource-only\n' >> src/catalog.js
+          /usr/bin/python3 -B -s build.py --macos >"$base/proof/resource-second.log" 2>&1
+          /bin/cp dist/macos/LetterAssistant.html "$base/proof/second.html"
+          /usr/bin/python3 -I -B - "$base/proof/first.html" "$base/proof/second.html" <<'PY'
+          import hashlib,pathlib,sys
+          a,b=(pathlib.Path(p).read_bytes() for p in sys.argv[1:])
+          marker=b'\n// swift-cache-proof-resource-only\n'
+          assert b.count(marker)==1 and a.count(marker)==0 and a==b.replace(marker,b'',1)
+          assert hashlib.sha256(a).digest()!=hashlib.sha256(b).digest()
+          print('PASS: actual generated Mac editor resource changed only by the intended marker')
+          PY
+          /usr/bin/python3 -B -s packaging/swift_build.py arm64 --keys >"$base/proof/second.keys" 2>&1
+          /usr/bin/cmp "$base/proof/first.keys" "$base/proof/second.keys"
+          stage=warm
+          /usr/bin/python3 -B -s packaging/swift_build.py arm64 --module-cache "$base/modules" --output "$base/proof/second" >"$base/proof/second.log" 2>&1
+          /usr/bin/python3 -I -B "$base/proof/markers.py" "$base/proof/second.log" warm "$base/cache" "$base/proof/second.keys"
+          /usr/bin/python3 -I -B "$base/proof/snapshot.py" "$base/cache" >"$base/proof/warm.json"
+          /usr/bin/cmp "$base/proof/cold.json" "$base/proof/warm.json"
+          stage=linked-outputs
+          for target in first second; do
+            test -f "$base/proof/$target"
+            test "$(/usr/bin/lipo -archs "$base/proof/$target")" = arm64
+            /usr/bin/xcrun vtool -show-build "$base/proof/$target" | /usr/bin/grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$'
+          done
+          echo 'PASS: 15 exact Swift objects unchanged, resource-only key stable, two fresh ARM64 macOS links, no install or application launch'
+          SH
