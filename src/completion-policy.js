@@ -37,24 +37,38 @@ const letterCompletionPolicy=(()=>{
  const hasKind=kind=>typeof kind==='string'&&owns(types,kind);
  function eligible(kind,prefix){
   if(!hasKind(kind)||typeof prefix!=='string'||prefix.length>120||/[\r\n]/.test(prefix))return false;
-  return prefix.trim().length>=3||!!index().findShort(kind,prefix)||letterProfessionalWordCandidates.find(kind,prefix).length>0;
+  return prefix.trim().length>=3||!!index().findShort(kind,prefix)||letterProfessionalWordCandidates.find(kind,prefix).length>0||!!letterOriginalOfficeCompletion.short(kind,prefix);
+ }
+ function generalResult(decision,source='general'){
+  if(!decision)return null;
+  return {...decision,alternatives:decision.type==='unique'?[decision.suffix]:decision.alternatives,source:decision.type==='shared'?'general-shared':decision.type==='choices'?'general-choices':source};
  }
  function resolve(kind,prefix){
   if(!eligible(kind,prefix))return null;
   const suggestion=phrases(kind,prefix),words=letterProfessionalWordCandidates.find(kind,prefix);
+  // #75 explicit longer phrase is stronger than a shorter trailing hit.
+  // Preserve old equal-length authority and shared/no-default decisions.
+  const originalPhrase=letterOriginalOfficeCompletion.matchPhrase(kind,prefix);
+  if(originalPhrase&&originalPhrase.matchedLength>=8&&(!suggestion||(index().findMatch(kind,prefix)?.matchedLength??0)<originalPhrase.matchedLength)){
+   return generalResult(originalPhrase.decision,'dictionary');
+  }
   if(suggestion){
+   const ranked=words.length&&index().findShort(kind,prefix)===suggestion?letterProfessionalWordCandidates.rankDouble(kind,prefix,suggestion,words):null;
+   if(ranked){const alternatives=ranked.filter(validSuffix).slice(0,5);return alternatives.length?{source:'word',type:'unique',suffix:alternatives[0],alternatives,count:alternatives.length}:null}
    if(!validSuffix(suggestion))return null;
    const alternatives=[suggestion,...words.filter(x=>x!==suggestion&&validSuffix(x))].slice(0,5);
    return {source:'dictionary',type:'unique',suffix:suggestion,alternatives,count:alternatives.length};
   }
   if(words.length){
-   const alternatives=words.filter(validSuffix).slice(0,5);
+   const ranked=letterProfessionalWordCandidates.rankDouble(kind,prefix,words[0],words)||words;
+   const alternatives=ranked.filter(validSuffix).slice(0,5);
    if(!alternatives.length)return null;
    return {source:'word',type:'unique',suffix:alternatives[0],alternatives,count:alternatives.length};
   }
   const general=letterGeneralOfficeLexicon.resolve(prefix);
-  if(!general)return null;
-  return {...general,alternatives:general.type==='unique'?[general.suffix]:general.alternatives,source:general.type==='shared'?'general-shared':general.type==='choices'?'general-choices':'general'};
+  if(general)return generalResult(general);
+  const original=letterOriginalOfficeCompletion.resolve(kind,prefix,letterGeneralOfficeLexicon.allowsExtension(prefix));
+  return original?generalResult(original.decision,original.source==='phrase'?'dictionary':'general'):null;
  }
  return Object.freeze({hasKind,eligible,resolve,validSuffix});
 })();

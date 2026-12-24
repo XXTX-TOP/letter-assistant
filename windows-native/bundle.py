@@ -33,7 +33,7 @@ for part in ('layout','font-library','marks','letter','rectification','maintenan
              'contract-text','contract','contract-print','resident','interview','assessment','forms','forms-layout','catalog',
              'project','template-preset','project-docx','register','docx','peer-state'):
     source+=read(src/(part+'.js'))+'\n'
-for part in ('phrase-index','general-office-lexicon','professional-word-candidates','completion-policy'):
+for part in ('phrase-index','general-office-lexicon','professional-word-candidates','original-office-completion','completion-policy'):
     source+=read(src/(part+'.js'))+'\n'
 from completion_catalog import embed_completion
 source=embed_completion(source,root)

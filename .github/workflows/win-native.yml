@@ -8,10 +8,12 @@ on:
       - 'src/phrase-index.js'
       - 'src/professional-word-candidates.js'
       - 'src/general-office-lexicon.js'
+      - 'src/original-office-completion.js'
       - 'data/**'
       - 'completion_catalog.py'
       - 'phrase_catalog.py'
       - 'general_lexicon_catalog.py'
+      - 'original_completion_catalog.py'
       - '.github/workflows/win-native.yml'
   push:
     branches: ['codex/letter-win-core','codex/native-cache-1223','codex/windows-resource-artifact-1223','xxtx-top-fix-letter-assistant-bugs','codex/nsis-installer-cache-1223']

@@ -28,3 +28,5 @@ print('Native shared completion candidate acceptance/Undo verified in actual EDI
 
 assert (folder/'ghost.txt').read_text(encoding='utf-8') == 'PASS native painted caret ghost, real EDIT Tab/Undo, Esc, ambiguity, selection, IME, scroll, stale and clipping.'
 print('Native caret annotation painted in a real window; EDIT Tab/Undo and cancellation guards verified.')
+
+assert (folder/"latest-completion.txt").read_text(encoding="utf-8") == "PASS native original ghost Tab/Undo, qualified engineering order, ambiguity and protected context."

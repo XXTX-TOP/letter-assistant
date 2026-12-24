@@ -5,6 +5,9 @@ const letterPhraseIndex=(()=>{
  const text=/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]+$/u;
  const lineText=/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…— \u3000]+$/u;
  const privateText=/姓名|身份证|手机|电话|联系方式|房号|门牌|文号|发文字号|先生|女士|住址|(?:[零〇一二三四五六七八九十百千万亿两]+)(?:年|月|日|元|栋|室|号|层|台|件)/;
+ // Additional protected input markers are checked only on typed context,
+ // not on the public catalog source: generic terms are not private records.
+ const privateContext=/账号|账户|密码|密钥|金额|单价|银行卡|合同编号/u;
  const own=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
  const groupFor=Object.freeze({'函':'letter','请示':'request','报告':'report','通知':'notice','纪要':'minutes'});
  const roleOrder=Object.freeze({
@@ -74,7 +77,7 @@ const letterPhraseIndex=(()=>{
   // Bounded by at most 29 bucket lookups, catalog limit, and a 120-character admitted line.
   const maxPrefix=Math.min(31,longest),prefixes=Object.values(maps).reduce((n,m)=>n+m.size,0);
   function admitted(kind,line){
-   return typeof kind==='string'&&own(kinds,kind)&&typeof line==='string'&&line.length<=120&&lineText.test(line)&&!privateText.test(line);
+   return typeof kind==='string'&&own(kinds,kind)&&typeof line==='string'&&line.length<=120&&lineText.test(line)&&!privateText.test(line)&&!privateContext.test(line);
   }
   // Only reviewed two-Han anchors. Standalone/after punctuation is safe;
   // within a running sentence require a bounded neutral engineering context.
@@ -87,7 +90,7 @@ const letterPhraseIndex=(()=>{
    const before=line.slice(0,-2);
    return !before||boundary.test(before)||context.test(before)?suffix:null;
   }
-  function find(kind,line){
+  function find(kind,line,detail=false){
    if(!admitted(kind,line))return null;
    const map=maps[kinds[kind]];
    if(!map)return null;
@@ -96,11 +99,14 @@ const letterPhraseIndex=(()=>{
     if(!bucket)continue;
     const enoughHan=(prefix.match(han)||[]).length>=3;
     for(const row of bucket)
-     if(row.phrase.length>n&&row.phrase.startsWith(prefix)&&(row.legacyRow||enoughHan))return row.phrase.slice(n);
+     if(row.phrase.length>n&&row.phrase.startsWith(prefix)&&(row.legacyRow||enoughHan)){
+      const suffix=row.phrase.slice(n);return detail?{suffix,matchedLength:n}:suffix;
+     }
    }
-   return findShort(kind,line);
+   const suffix=findShort(kind,line);return detail&&suffix?{suffix,matchedLength:2}:suffix;
   }
-  return Object.freeze({find,findShort,stats:Object.freeze({entries,prefixes,maxPrefix,shortAnchors,maxBucket})});
+  const findMatch=(kind,line)=>find(kind,line,true);
+  return Object.freeze({find,findShort,findMatch,stats:Object.freeze({entries,prefixes,maxPrefix,shortAnchors,maxBucket})});
  }
  return Object.freeze({create});
 })();

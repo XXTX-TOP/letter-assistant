@@ -1,0 +1,56 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),vm=require('node:vm'),crypto=require('node:crypto'),{execFileSync}=require('node:child_process');
+const root=path.resolve(__dirname,'..'), dist=path.join(root,'dist/windows-native');
+const sha=x=>crypto.createHash('sha256').update(x).digest('hex');
+const fixed=require('./windows-completion-matrix.cjs'), read=name=>JSON.parse(fs.readFileSync(path.join(__dirname,name),'utf8'));
+const cases=[...fixed,...read('original-office-completion-fixture.json'),...read('original-office-completion-natural-fixture.json'),...read('original-office-completion-third-fixture.json')];
+const shared=fs.readFileSync(path.join(dist,'shared.js'),'utf8');
+const modules=['phrase-index','general-office-lexicon','professional-word-candidates','original-office-completion','completion-policy'];
+const matching=execFileSync('python3',['-B','-c','from pathlib import Path; from completion_catalog import embed_completion; root=Path("."); parts=["phrase-index","general-office-lexicon","professional-word-candidates","original-office-completion","completion-policy"]; print(embed_completion("\\n".join((root/"src"/(p+".js")).read_text(encoding="utf-8") for p in parts),root),end="")'],{cwd:root,encoding:'utf8',maxBuffer:8*1024*1024});
+assert(shared.includes(matching),'native shared completion source');
+assert(fs.readFileSync(path.join(root,'dist/LetterAssistant.html'),'utf8').includes(matching),'portable completion source');
+
+assert.deepEqual(fs.readFileSync(path.join(dist,'resource100.bin')),Buffer.concat([Buffer.from(shared),Buffer.from([0])]));
+const pre='var emitted=[];globalThis.__emit=(...a)=>emitted.push(a.map(String));';
+const post='var cases='+JSON.stringify(cases)+ ';\n'+String.raw`
+(function(){
+ const must=(v,label)=>{if(!v)throw Error(label)};
+ nativeRequest('list','');const menu=new Set(emitted.filter(r=>r[0]==='menu').map(r=>r[1]));
+ const ordered=new Map(),results=[],bodies=new Set();for(let i=0;i<cases.length;i++){const r=cases[i];if(!ordered.has(r.kind))ordered.set(r.kind,[]);ordered.get(r.kind).push(i)}
+ for(const [kind,ids] of ordered){
+   let native=false,before='';
+   if(menu.has(kind)){emitted=[];nativeRequest('init',kind);native=emitted.some(r=>r[0]==='field'&&r[1]==='body');
+    if(native){nativeRequest('set',JSON.stringify({body:'合成原稿。'}));before=nativeRequest('draft','');bodies.add(kind)}}
+   for(const i of ids){const c=cases[i],decision=letterCompletionPolicy.resolve(kind,c.input);let rows=null;
+    if(native){emitted=[];nativeRequest('completion',JSON.stringify({prefix:c.input}));rows=emitted;
+     const expected=decision?[['completion',decision.source,decision.suffix||'',String(decision.count),...decision.alternatives]]:[];
+     must(JSON.stringify(rows)===JSON.stringify(expected),'typed native decision '+i);must(nativeRequest('draft','')===before,'draft changed '+i)}
+    results[i]={decision,rows};
+   }
+ }
+ for(const r of results)print(JSON.stringify(r));
+ print(JSON.stringify({nativeKinds:[...bodies].sort(),cases:cases.length,nativeCases:results.filter(r=>r.rows!==null).length}));
+})();`;
+const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'letter-completion-parity-'));
+try{
+ const a=path.join(tmp,'pre.js'),b=path.join(tmp,'fixture.js');fs.writeFileSync(a,pre);fs.writeFileSync(b,post);
+ const lines=[];const ctx=vm.createContext({print:s=>lines.push(s)});
+ for(const s of [pre,shared,post])vm.runInContext(s,ctx,{timeout:180000});
+ const node=lines.join('\n')+'\n';
+ const quick=execFileSync(path.resolve(process.argv[2]),[a,path.join(dist,'shared.js'),b],{encoding:'utf8',maxBuffer:64*1024*1024,timeout:240000});
+ assert.equal(sha(quick),sha(node),'QuickJS vs Node JSONL');
+ const result=lines.map(JSON.parse),summary=result.pop();
+ const old=fixed.map((c,i)=>{const dec=result[i].decision,options=dec?.alternatives??[],type=dec?.type==='unique'?null:dec?.type??null,common=type==='shared'?dec.suffix:null,total=type?dec.count:null,first=type==='choices'?null:type==='shared'?common:options[0],match=options.some(x=>c.expected.includes(x));let outcome;
+  if(c.mode==='abstain')outcome=options.length?'falseHint':'correctAbstain';
+  else if(c.mode==='ambiguous'){
+   if(type){const within=options.every(x=>c.expected.includes(x))&&total===c.expected.length;
+    outcome=type==='shared'&&within&&c.expected.every(x=>x.startsWith(common))?'safeShared':type==='choices'&&within&&common===null?'safeChoices':'ambiguousWrong'}
+    else outcome=!options.length?'safeAmbiguousAbstain':match?'ambiguousCandidate':'ambiguousWrong';
+  }else outcome=match?(c.expected.includes(first)?'top1':'topK'):!options.length?'miss':'wrong';
+  return {...c,actual:options,actualSource:dec?.source??null,decisionType:type,common,total,outcome};
+ });
+ const prior=sha(old.map(x=>JSON.stringify(x)).join('\n')+'\n');
+ assert.equal(prior,'9cf7e33ada0e6cc06c17d77716358bd9339872d54c8991f8b796ebf88bc8a987','frozen pre-extension decisions');
+ assert(summary.nativeCases>0&&summary.nativeKinds.includes('工作联系函'));
+ console.log(JSON.stringify({...summary,frozenCases:fixed.length,frozenDecisionSHA256:prior,engineParitySHA256:sha(node),originalCases:cases.length-fixed.length,resourceSHA256:sha(shared)}));
+}finally{fs.rmSync(tmp,{recursive:true,force:true})}

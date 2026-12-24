@@ -32,7 +32,13 @@ static void testCompletion(Engine& engine){
     one(L"系统管",{L"completion",L"general-shared",L"理",L"3",L"理",L"理文件",L"理模式"});
     one(L"中央控制",{L"completion",L"general-choices",L"",L"2",L"室",L"盘"});
     one(L"绩效考核制",{L"completion",L"general",L"度",L"1",L"度"});
-    for(const auto& denied:{L"姓名系统管",L"账号密码中央控制",L"2027电力系",L"系统管理",L"检查门",L"甲\n消防"}){
+    one(L"止回",{L"completion",L"general",L"阀",L"1",L"阀"});
+    one(L"变频恒压供水",{L"completion",L"general",L"机组",L"1",L"机组"});
+    one(L"底坑积水，需电梯",{L"completion",L"word",L"底坑",L"5",L"底坑",L"井道",L"维保",L"调试",L"设备"});
+    one(L"馈",{L"completion",L"general-choices",L"",L"2",L"电",L"线"});
+    one(L"拟核对交接事项，值守交接",{L"completion",L"general",L"清单",L"1",L"清单"});
+    one(L"保养计划与门机参数，核查电梯",{L"completion",L"dictionary",L"井道",L"5",L"井道",L"维保",L"调试",L"设备",L"机房"});
+    for(const auto& denied:{L"账号密码馈",L"施工方案交底",L"姓名系统管",L"账号密码中央控制",L"2027电力系",L"系统管理",L"检查门",L"甲\n消防"}){
         engine.call("completion",std::string("{\"prefix\":")+quote(denied)+"}");
         if(!engine.commands.empty()||engine.snapshot()!=before)throw std::runtime_error("Unsafe native candidate");
     }

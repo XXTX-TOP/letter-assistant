@@ -1385,6 +1385,19 @@ class Workspace {
         committed(L"");SendMessageW(completionBody,WM_CHAR,L'消',1);clearGhost();
         SendMessageW(win,WM_TIMER,GHOST_TIMER,0);
         if(ghost||ghostPending)throw std::runtime_error("Native cancelled timer resurrected ghost");
+        show(L"止",L'回');
+        if(!ghost||ghost->primary!=L"阀"||!ghostPainted||contents(completionBody)!=L"止回"||
+            !key(VK_TAB)||contents(completionBody)!=L"止回阀"||
+            !SendMessageW(completionBody,EM_UNDO,0,0)||contents(completionBody)!=L"止回")
+            throw std::runtime_error("New original word ghost Tab/Undo failed");
+        show(L"底坑积水，需电",L'梯');
+        if(!ghost||ghost->primary!=L"底坑"||contents(completionBody)!=L"底坑积水，需电梯")
+            throw std::runtime_error("Qualified engineering context did not rank the shared ghost");
+        show(L"",L'馈');
+        if(ghost||contents(completionBody)!=L"馈")throw std::runtime_error("New ambiguous word guessed a default");
+        show(L"账号，止",L'回');
+        if(ghost||contents(completionBody)!=L"账号，止回")throw std::runtime_error("New protected context exposed a ghost");
+        storage::put(root/L"latest-completion.txt","PASS native original ghost Tab/Undo, qualified engineering order, ambiguity and protected context.");
         storage::put(root/L"ghost.txt","PASS native painted caret ghost, real EDIT Tab/Undo, Esc, ambiguity, selection, IME, scroll, stale and clipping.");
         fill(L"subject",L"关于示例花园公共区域复查的函");
         fill(L"to",L"示例项目管理中心");fill(L"date",L"2026-12-01");fill(L"seq",L"016");
