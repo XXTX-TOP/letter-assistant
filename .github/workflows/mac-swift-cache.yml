@@ -7,6 +7,7 @@ on:
       - 'packaging/*.swift'
       - '.github/actions/swift-build-cache/**'
       - '.github/workflows/mac-swift-cache.yml'
+      - 'tests/mac-installed-lifecycle.sh'
   workflow_dispatch:
 permissions:
   contents: read
@@ -109,10 +110,7 @@ jobs:
           app=/Applications/工作联系函助手.app
           codesign --verify --strict --deep "$app"
           cmp "$app/Contents/Resources/LetterAssistant.html" "$second/Contents/Resources/LetterAssistant.html"
-          open -n "$app"
-          sleep 4
-          pgrep -x LetterAssistant
-          osascript -e 'tell application id "com.xxtx.letter-assistant" to quit'
+          bash tests/mac-installed-lifecycle.sh
       - name: Exercise native editor and document exports
         run: bash tests/native.sh
       - name: Preserve measured logs only
