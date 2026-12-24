@@ -2,7 +2,7 @@ name: Windows native editor
 on:
   workflow_dispatch:
   push:
-    branches: ['codex/letter-win-core','codex/native-cache-1223','codex/windows-resource-artifact-1223']
+    branches: ['codex/letter-win-core','codex/native-cache-1223','codex/windows-resource-artifact-1223','xxtx-top-fix-letter-assistant-bugs','codex/nsis-installer-cache-1223']
     paths: ['windows-native/**','src/**','packaging/build_peer.py','packaging/font_payload.py','packaging/font_metrics.py','packaging/handbook.py','fonts/**','distribution_fonts.py','packaging/Letter.ico','.codex-plugin/plugin.json','LICENSE','collab/**','.github/workflows/win-native.yml','.github/actions/**']
 permissions:
   contents: read
@@ -115,15 +115,14 @@ jobs:
         run: |
           python -B windows-native/resource_artifact.py proof
           if ($LASTEXITCODE -ne 0) { throw 'Native resource parity/tampering test failed' }
+      - uses: ./.github/actions/nsis-tool
       - name: Package a per-user setup with only the compiled app and licenses
         run: |
-          $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
-          if (-not (Test-Path $nsis)) {
-            choco install nsis --version=3.11 --yes --no-progress
-            if ($LASTEXITCODE -ne 0) { throw 'Failed to acquire installer compiler' }
-          }
+          $nsis = $env:LETTER_NSIS_COMPILER
+          if (-not (Test-Path -LiteralPath $nsis -PathType Leaf)) { throw 'Missing NSIS compiler' }
           $ver = (Get-Content .codex-plugin/plugin.json -Raw | ConvertFrom-Json).version
           & $nsis /V2 /INPUTCHARSET UTF8 "/DARCH=${{ matrix.arch }}" "/DRELEASE=$ver" windows-native\installer.nsi
+          if ($LASTEXITCODE -ne 0) { throw 'NSIS packaging failed' }
       - uses: actions/upload-artifact@v4
         with:
           name: win-native-${{ matrix.arch }}

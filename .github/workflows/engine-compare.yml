@@ -2,18 +2,27 @@ name: Compare document engines
 on:
   push:
     branches: ['codex/desktop-reconcile-169',codex/letter-zip-bench]
+  pull_request:
+    paths:
+      - 'tests/engine/scalars/**'
+      - 'tests/mac-perf/legacy-report.py'
+      - '.github/workflows/engine-compare.yml'
   workflow_dispatch:
     inputs:
       preview:
         description: '对照对象。默认保留离线打包内核测试。'
         type: choice
         default: engine
-        options: [engine, profile, compare, compare15, appkit, isolate, startup, startup15, queue]
+        options: [engine, profile, compare, compare15, compare13, appkit, isolate, startup, startup15, queue]
+      apple_scalars:
+        description: '追加 Apple Silicon 的 UTF-16 跨语言内核实验'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   paired:
-    if: github.event_name != 'workflow_dispatch' || inputs.preview == 'engine'
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.preview == 'engine')
     timeout-minutes: 14
     runs-on: ubuntu-latest
     steps:
@@ -50,7 +59,7 @@ jobs:
           retention-days: 14
 
   preview:
-    if: github.event_name == 'workflow_dispatch' && inputs.preview != 'engine'
+    if: github.event_name == 'workflow_dispatch' && inputs.preview != 'engine' && inputs.preview != 'compare13'
     runs-on: macos-26
     timeout-minutes: 14
     steps:
@@ -118,3 +127,85 @@ jobs:
           path: ${{ runner.temp }}/preview/
           retention-days: 7
           if-no-files-found: error
+
+  # PR #3's original WKWebView comparison remains separate from the newer
+  # compare/compare15 AppKit, field, startup and offset probes.
+  legacy-preview-proof:
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.preview == 'compare13')
+    runs-on: macos-26
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          # PR checks compare the previously optimised revision. An explicit
+          # compare13 run retains the original 1.6.13 baseline.
+          ref: ${{ github.event_name == 'pull_request' && 'f2df0534c57a51da11ccf42ea1dd9abb5c3e37ce' || '7cfccd3c384af8dbdd98afe6ca1187451dc3e3a1' }}
+          path: mac-reference
+          persist-credentials: false
+      - name: Prove local paragraph rendering and four-photo reuse on the same Apple Silicon runner
+        env:
+          REFERENCE: ${{ github.event_name == 'pull_request' && 'f2df0534c57a51da11ccf42ea1dd9abb5c3e37ce' || '7cfccd3c384af8dbdd98afe6ca1187451dc3e3a1' }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          test "$(git -C mac-reference rev-parse HEAD)" = "$REFERENCE"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 build.py --macos
+          (cd mac-reference && python3 build.py --macos)
+          dir=$(mktemp -d "$RUNNER_TEMP/letter-legacy.XXXXXX")
+          out="$RUNNER_TEMP/legacy-preview"
+          mkdir -p "$out" "$dir"/{base,new}
+          cp mac-reference/dist/macos/LetterAssistant.html "$dir/base/"
+          cp dist/macos/LetterAssistant.html "$dir/new/"
+          for side in base new; do
+            cp fonts/{LetterFang,Song}.ttf "$dir/$side/"
+          done
+          ! grep -Fq 'window.letterDiagnostics=' "$dir/new/LetterAssistant.html"
+          swiftc -parse-as-library -O -D LETTER_TEST_FIXTURES -framework Cocoa -framework WebKit \
+            packaging/Updates.swift packaging/NativeMedia.swift tests/mac-perf/PreviewProbe.swift -o "$dir/probe"
+          printf '%s\n' "$REFERENCE" > "$out/base.sha"
+          printf '%s\n' "$GITHUB_SHA" > "$out/new.sha"
+          for round in 1 2 3; do
+            order="base new"
+            if [[ "$round" = 2 ]]; then order="new base"; fi
+            for side in $order; do
+              "$dir/probe" "$dir/$side/LetterAssistant.html" "$PWD/tests/mac-perf/probe.js" "$out/$side-$round.json"
+            done
+          done
+          python3 tests/mac-perf/legacy-report.py "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: legacy-preview-metrics
+          path: ${{ runner.temp }}/legacy-preview/
+          retention-days: 7
+          if-no-files-found: error
+
+  apple-scalars:
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.apple_scalars)
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare nine isolated implementations on the same ARM64 processor
+        run: |
+          set -euo pipefail
+          rustup target add wasm32-unknown-unknown
+          mkdir -p "$RUNNER_TEMP/scalars"
+          swiftc --version
+          clang++ --version
+          rustc --version
+          node --version
+          sysctl -n machdep.cpu.brand_string
+          python3 tests/engine/scalars/run.py "$RUNNER_TEMP/scalars" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scalar-kernel-metrics
+          path: ${{ runner.temp }}/scalars/kernel.json
+          if-no-files-found: error
+          retention-days: 7

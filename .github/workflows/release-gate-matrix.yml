@@ -1,0 +1,45 @@
+name: Stable release job matrix proof
+on:
+  push:
+    branches: ['codex/release-gate-matrix-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  # The production platforms job has a matrix under a job-level if. Prove
+  # the actual hosted API records only its single skipped job when disabled.
+  shared-editor-proof:
+    if: github.ref == 'refs/heads/codex/shared-build-artifacts-1223'
+    strategy:
+      matrix:
+        runner: [ubuntu-latest, windows-2022]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - run: echo "Optional proof"
+  verify:
+    needs: shared-editor-proof
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify strict expected jobs, provenance and artifact mismatch rejection
+        run: |
+          /usr/bin/python3 -IB tests/stable-gate.py
+          /usr/bin/python3 -IB tests/portable-release.py
+          /usr/bin/python3 -IB tests/continuous-release.py
+      - name: Confirm actual hosted skip record
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I - <<'PY'
+          import json, os, subprocess
+          path = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}/attempts/{os.environ['GITHUB_RUN_ATTEMPT']}/jobs?per_page=100"
+          data = json.loads(subprocess.check_output(["gh", "api", path]))
+          rows = [(j["name"], j["status"], j["conclusion"]) for j in data["jobs"] if j["name"].startswith("shared-editor-proof")]
+          assert rows == [("shared-editor-proof", "completed", "skipped")], rows
+          print("Hosted matrix job record:", rows)
+          PY
