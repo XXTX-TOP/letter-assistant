@@ -22,6 +22,7 @@ const {execFileSync}=require('node:child_process'),assert=require('node:assert/s
   assert.equal(await hint.getAttribute('data-candidate-source'),'word');
   assert.match(await hint.innerText(),/专业联想：防/);
   assert.equal(await hint.locator('.letterCompletionAlternatives button').count(),3);
+  assert.equal(await p.evaluate(()=>letterGeneralOfficeLexicon.stats().loaded),false,'single Han must not initialize general dictionary');
   const singleSaved=await p.evaluate(async()=>{const b=await docx(model());const doc=await wordSource.open(new File([b],'虚构单字.docx'));try{return doc.body.map(x=>x.text()).join('\n')}finally{wordLetter.release(doc)}});
   assert(singleSaved.includes('消')&&!singleSaved.includes('消防')&&!singleSaved.includes('消除'));
   const singlePrinted=execFileSync('pdftotext',['-','-'],{input:await p.pdf({format:'A4',printBackground:true}),maxBuffer:1048576}).toString().replace(/\s/g,'');
@@ -40,8 +41,7 @@ const {execFileSync}=require('node:child_process'),assert=require('node:assert/s
   await field.evaluate(el=>el.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'消'})));
   await hint.waitFor({state:'visible'});assert.equal(await hint.getAttribute('data-candidate-source'),'word');
   await say('消防');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/系统/);assert.equal(await hint.getAttribute('data-candidate-source'),'dictionary');
-  // Existing two-character professional term has strict precedence.
-  assert.equal(await p.evaluate(()=>letterGeneralOfficeLexicon.stats().loaded),false);
+  // Existing two-character professional term has strict precedence even after general lookup.
   await say('绩效考核制');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/开放术语：度/);assert.equal(await hint.getAttribute('data-candidate-source'),'general');
   assert.equal(await field.inputValue(),'绩效考核制');
   assert.doesNotMatch(await p.textContent('#sheets'),/绩效考核制度/);
