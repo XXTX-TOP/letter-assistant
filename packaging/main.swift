@@ -108,6 +108,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private lazy var vault = NativeVault(page)
     private lazy var transfers = NativeFiles(page)
     private let quickLook = NativeQuickLook()
+    private let docKind = NativeDocKind()
     private let thumbnails = NativeThumbnails()
     private let speechTool = NativeSpeechTool()
     private let fileIntegrity = NativeFileIntegrity()
@@ -236,6 +237,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         speechItem.target=self
         pdfReview.installMenu(menu)
         fileIntegrity.add(to:menu,owner:window)
+        docKind.add(to:menu,owner:window)
         let help=NSMenu(title:"帮助")
         let helpEntry=NSMenuItem()
         menu.addItem(helpEntry)
@@ -467,6 +469,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     func applicationDidBecomeActive(_ notification: Notification) { updates.activated() }
     func applicationWillTerminate(_ notification: Notification) {
+        docKind.stop()
         if let helpBook {NSApp.unregisterUserInterfaceItemSearchHandler(helpBook)}
         quickLook.stop()
         thumbnails.stop()

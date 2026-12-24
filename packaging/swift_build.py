@@ -21,7 +21,7 @@ SOURCES = (
     "packaging/WordAddin.swift", "packaging/Updates.swift",
     "packaging/NativeMedia.swift", "packaging/NativeFiles.swift",
     "packaging/LayoutProof.swift", "packaging/NativePeer.swift",
-    "packaging/VaultStore.swift", "packaging/NativeVault.swift", "packaging/NativeQuickLook.swift", "packaging/NativeAI.swift", "packaging/NativeThumbnails.swift", "packaging/NativeModelManager.swift", "packaging/NativeSpeech.swift", "packaging/NativePDFReview.swift", "packaging/NativeLanguage.swift", "packaging/NativeFileIntegrity.swift", "packaging/NativeSpotlight.swift",
+    "packaging/VaultStore.swift", "packaging/NativeVault.swift", "packaging/NativeQuickLook.swift", "packaging/NativeAI.swift", "packaging/NativeThumbnails.swift", "packaging/NativeModelManager.swift", "packaging/NativeSpeech.swift", "packaging/NativePDFReview.swift", "packaging/NativeLanguage.swift", "packaging/NativeFileIntegrity.swift", "packaging/NativeSpotlight.swift", "packaging/NativeDocKind.swift",
 )
 MODULE = "LetterAssistant"
 SCHEMA = "letter-swift-objects-v1"
