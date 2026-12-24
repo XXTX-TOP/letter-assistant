@@ -4,6 +4,7 @@
 #include "NoticeSettings.hpp"
 #include "Records.hpp"
 #include <unordered_map>
+#include <imm.h>
 
 namespace {
 enum Action {
@@ -13,7 +14,7 @@ enum Action {
     SHOW_LOG,FONT_GUIDE,DISMISS_NOTE,NOTICE_SETUP,OPEN_STAGING,OPEN_REGISTER,WORD_COMPLETION,
     FORM_PANEL=201,PREVIEW,BRAND,FORM_INFO,PROOF,STATUS,AUTHOR,NOTE_TEXT,FIELD_START=1000
 };
-constexpr UINT_PTR LAYOUT_TIMER=71,DRAFT_TIMER=72;
+constexpr UINT_PTR LAYOUT_TIMER=71,DRAFT_TIMER=72,GHOST_TIMER=73;
 constexpr UINT FOCUS_MOVE=WM_APP+3,SELF_CHECK=WM_APP+4;
 constexpr wchar_t CLASS_NAME[]=L"XXTX.Letter.Windows";
 constexpr wchar_t DRAFT_TYPE[]=L"可编辑文稿 (*.json)\0*.json\0\0";
@@ -49,7 +50,19 @@ class Workspace {
     Scroll form;
     bool restoring=false,unsaved=false,checkMode=false,fullPage=false,ending=false;
     int flushedEmbed=-1;
-    bool inComposition=false,showNotice=false;
+    bool inComposition=false,showNotice=false,imeCommitted=false;
+    struct Completion {
+        HWND field=nullptr;
+        Text kind,value,source,primary;
+        size_t pos=0;
+        std::vector<Text> choices;
+    };
+    HWND ghostView=nullptr;
+    std::optional<Completion> ghost;
+    bool ghostPainted=false;
+    HWND ghostPending=nullptr;
+    ULONGLONG ghostDue=0;
+
     size_t revision=0;
     int hot=-1,formWidth=450;
     int px(int x)const{return ui.px(x);}
@@ -120,6 +133,20 @@ class Workspace {
     }
     static LRESULT CALLBACK writing(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR id,DWORD_PTR data){
         Workspace& app=*(Workspace*)data;
+        // Cancel before changes to content, caret, selection or geometry.
+        switch(msg){
+        case WM_SETTEXT:case EM_REPLACESEL:case EM_UNDO:case WM_UNDO:
+        case WM_PASTE:case WM_CUT:case WM_CLEAR:case EM_SETSEL:
+        case WM_CHAR:case WM_KEYDOWN:case WM_SYSKEYDOWN:
+        case WM_LBUTTONDOWN:case WM_LBUTTONDBLCLK:case WM_RBUTTONDOWN:
+        case WM_KILLFOCUS:case WM_SETFOCUS:case WM_CANCELMODE:
+        case WM_MOUSEWHEEL:case WM_VSCROLL:case WM_HSCROLL:case EM_LINESCROLL:
+        case EM_SETRECT:case EM_SETRECTNP:case EM_SCROLL:case EM_SCROLLCARET:
+        case WM_SHOWWINDOW:case WM_ENABLE:case WM_CONTEXTMENU:
+        case WM_WINDOWPOSCHANGING:case WM_SETFONT:
+        case WM_IME_STARTCOMPOSITION:case WM_IME_COMPOSITION:case WM_IME_ENDCOMPOSITION:
+        case WM_NCDESTROY:app.clearGhost();break;
+        }
         // Multiline EDIT does not send EN_CHANGE for WM_SETTEXT. Mark it
         // explicitly for programmatic replacements and assistive input.
         if(msg==WM_SETTEXT&&!app.restoring&&app.lookup.count(h)){
@@ -127,9 +154,11 @@ class Workspace {
             if(ok){app.fields[app.lookup.at(h)].changed=true;app.unsaved=true;app.schedule();}
             return ok;
         }
-        if(msg==WM_IME_STARTCOMPOSITION){app.inComposition=true;app.room.composition(true);}
+        if(msg==WM_IME_STARTCOMPOSITION){app.imeCommitted=false;app.inComposition=true;app.room.composition(true);}
+        if(msg==WM_IME_COMPOSITION&&(l&GCS_RESULTSTR))app.imeCommitted=true;
+        const bool committedIME=msg==WM_IME_ENDCOMPOSITION&&app.imeCommitted;
         if(msg==WM_IME_ENDCOMPOSITION){
-            app.inComposition=false;app.room.composition(false);
+            app.imeCommitted=false;app.inComposition=false;app.room.composition(false);
             if(app.unsaved)app.schedule();
         }
         if(msg==WM_MOUSEWHEEL){
@@ -140,10 +169,16 @@ class Workspace {
                 return SendMessageW(app.win,msg,w,l);
         }
         if(msg==WM_NCDESTROY)RemoveWindowSubclass(h,writing,id);
-        return DefSubclassProc(h,msg,w,l);
+        auto result=DefSubclassProc(h,msg,w,l);
+        // Only real committed typing / IME completion triggers automatically.
+        // Programmatic text replacement, Undo, selection and navigation do not.
+        if((msg==WM_CHAR&&w>=0x20&&w!=0x7f&&GetKeyState(VK_CONTROL)>=0&&GetKeyState(VK_MENU)>=0)
+           ||committedIME)app.queueGhost(h);
+        return result;
     }
     void updateRoom(){
         bool online=room.active();
+        if(online)clearGhost();
         EnableWindow(combo,!online);
         EnableWindow(get(NEW_DOC),!online);EnableWindow(get(OPEN_DOC),!online);
         SetWindowTextW(get(COLLABORATE),online?L"协作中":L"同网协作");
@@ -346,6 +381,7 @@ class Workspace {
         SetWindowTextW(get(PROOF),label.c_str());
     }
     void arrangeFields(int pos){
+        clearGhost();
         if(!panel||fullPage)return;
         auto bounds=client(panel);
         int top=px(18);
@@ -385,7 +421,8 @@ class Workspace {
         }
     }
     void populate(int at=0){
-        restoring=true;active=nullptr;inComposition=false;room.composition(false);
+        clearGhost();
+        restoring=true;active=nullptr;inComposition=false;imeCommitted=false;room.composition(false);
         SendMessageW(panel,WM_SETREDRAW,FALSE,0);
         lookup.clear();
         for(auto& f:fields){
@@ -639,12 +676,6 @@ class Workspace {
     }
     // A transient read-only local candidate. Never stored, logged, sent to
     // peers or inserted before a fresh explicit choice in the same field.
-    struct Completion {
-        HWND field=nullptr;
-        Text kind,value,source,primary;
-        size_t pos=0;
-        std::vector<Text> choices;
-    };
     static bool safeSuffix(const Text& text){
         if(text.empty()||text.size()>64)return false;
         const Text punctuation=L"，。；：！？、（）《》“”‘’…—";
@@ -716,7 +747,114 @@ class Workspace {
         SendMessageW(field,EM_REPLACESEL,TRUE,(LPARAM)suffix.c_str());
         return contents(field)==expected;
     }
+    void clearGhost(){
+        if(win)KillTimer(win,GHOST_TIMER);
+        ghostPending=nullptr;ghostDue=0;ghost.reset();ghostPainted=false;
+        if(ghostView&&IsWindow(ghostView)&&IsWindowVisible(ghostView))ShowWindow(ghostView,SW_HIDE);
+    }
+    void queueGhost(HWND edit){
+        clearGhost();
+        if(completionField(edit)&&SetTimer(win,GHOST_TIMER,100,nullptr)){
+            ghostPending=edit;ghostDue=GetTickCount64()+100;
+        }
+    }
+    // A read-only one-line annotation, never part of EDIT text or layout.
+    // The whole measured glyph rectangle must fit the real formatting area,
+    // EDIT viewport and enclosing scroll pane; otherwise F8 remains available.
+    bool ghostRect(const Completion& choice,RECT& destination) const{
+        HWND field=choice.field;
+        if(choice.primary.empty()||choice.choices.empty()||choice.choices.front()!=choice.primary||
+           !completionField(field)||kind!=choice.kind||contents(field)!=choice.value)return false;
+        DWORD a=0,b=0;SendMessageW(field,EM_GETSEL,(WPARAM)&a,(LPARAM)&b);
+        if(a!=b||size_t(a)!=choice.pos)return false;
+        POINT point{};
+        if(!GetCaretPos(&point))return false;
+        RECT format{},bounds=client(field);
+        SendMessageW(field,EM_GETRECT,0,(LPARAM)&format);
+        RECT region{};
+        if(!IntersectRect(&region,&format,&bounds))return false;
+        HFONT font=(HFONT)SendMessageW(field,WM_GETFONT,0,0);
+        HDC dc=GetDC(field);if(!dc||!font){if(dc)ReleaseDC(field,dc);return false;}
+        auto prior=SelectObject(dc,font);SIZE measured{};TEXTMETRICW metrics{};
+        bool valid=prior&&prior!=HGDI_ERROR&&GetTextExtentPoint32W(dc,choice.primary.c_str(),int(choice.primary.size()),&measured)&&GetTextMetricsW(dc,&metrics);
+        if(prior&&prior!=HGDI_ERROR)SelectObject(dc,prior);ReleaseDC(field,dc);
+        if(!valid||measured.cx<=0||metrics.tmHeight<=0)return false;
+        // Leave the real caret unobscured. Never wrap the annotation.
+        RECT local{point.x+1,point.y,point.x+1+measured.cx,point.y+metrics.tmHeight};
+        if(local.left<region.left||local.top<region.top||local.right>region.right||local.bottom>region.bottom)return false;
+        POINT points[2]{{local.left,local.top},{local.right,local.bottom}};
+        if(!ClientToScreen(field,&points[0])||!ClientToScreen(field,&points[1])||
+           !ScreenToClient(panel,&points[0])||!ScreenToClient(panel,&points[1]))return false;
+        destination={points[0].x,points[0].y,points[1].x,points[1].y};
+        auto paneBounds=client(panel);
+        return destination.left>=0&&destination.top>=0&&destination.right<=paneBounds.right&&destination.bottom<=paneBounds.bottom;
+    }
+    static LRESULT CALLBACK ghostWindow(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR id,DWORD_PTR data){
+        auto& app=*(Workspace*)data;
+        if(msg==WM_NCHITTEST)return HTTRANSPARENT;
+        if(msg==WM_MOUSEACTIVATE)return MA_NOACTIVATE;
+        if(msg==WM_ERASEBKGND)return 1;
+        if(msg==WM_PAINT){
+            PAINTSTRUCT ps{};auto dc=BeginPaint(h,&ps);
+            auto r=client(h);FillRect(dc,&r,app.ui.entry);
+            app.ghostPainted=false;
+            if(app.ghost){
+                HFONT font=(HFONT)SendMessageW(app.ghost->field,WM_GETFONT,0,0);
+                auto prior=font?SelectObject(dc,font):nullptr;
+                if(prior&&prior!=HGDI_ERROR){
+                    SetTextColor(dc,RGB(125,137,152));SetBkMode(dc,TRANSPARENT);
+                    const auto& text=app.ghost->primary;
+                    app.ghostPainted=TextOutW(dc,0,0,text.c_str(),int(text.size()))!=FALSE;
+                    SelectObject(dc,prior);
+                }
+            }
+            EndPaint(h,&ps);return 0;
+        }
+        if(msg==WM_NCDESTROY)RemoveWindowSubclass(h,ghostWindow,id);
+        return DefSubclassProc(h,msg,w,l);
+    }
+    void refreshGhost(){
+        // KillTimer does not remove already queued messages. An old message
+        // after Esc/navigation cannot resurrect a dismissed suggestion.
+        if(!ghostPending||GetTickCount64()<ghostDue)return;
+        HWND edit=ghostPending;
+        clearGhost();
+        if(!completionField(edit))return;
+        auto next=completionFor();RECT r{};
+        if(!next||!ghostRect(*next,r))return;
+        if(!ghostView){
+            ghostView=CreateWindowExW(WS_EX_TRANSPARENT,L"STATIC",L"",WS_CHILD|WS_CLIPSIBLINGS,
+                0,0,1,1,panel,nullptr,GetModuleHandleW(nullptr),nullptr);
+            if(!ghostView)return;
+            if(!SetWindowSubclass(ghostView,ghostWindow,1,(DWORD_PTR)this)){
+                DestroyWindow(ghostView);ghostView=nullptr;return;
+            }
+        }
+        ghost=std::move(next);
+        if(!SetWindowPos(ghostView,HWND_TOP,r.left,r.top,r.right-r.left,r.bottom-r.top,SWP_NOACTIVATE|SWP_SHOWWINDOW)){
+            clearGhost();return;
+        }
+        InvalidateRect(ghostView,nullptr,FALSE);UpdateWindow(ghostView);
+        if(!ghostPainted)clearGhost();
+    }
+    bool takeGhost(){
+        RECT expected{},current{};
+        if(!ghost||!ghostView||!IsWindowVisible(ghostView)||!ghostPainted||
+            !ghostRect(*ghost,expected)||!GetWindowRect(ghostView,&current)){
+            clearGhost();return false;
+        }
+        POINT points[2]{{current.left,current.top},{current.right,current.bottom}};
+        if(!ScreenToClient(panel,&points[0])||!ScreenToClient(panel,&points[1])){
+            clearGhost();return false;
+        }
+        current={points[0].x,points[0].y,points[1].x,points[1].y};
+        if(!EqualRect(&expected,&current)){clearGhost();return false;}
+        auto candidate=std::move(*ghost);
+        clearGhost();
+        return acceptCompletion(candidate,0);
+    }
     void completionMenu(){
+        clearGhost();
         auto candidate=completionFor();
         if(!candidate){status(L"当前正文没有可以安全联想的文字。");return;}
         POINT caret{};
@@ -736,6 +874,7 @@ class Workspace {
     }
     void action(int id,int code,HWND from){
         if(restoring)return;
+        if(!from||code==EN_KILLFOCUS||code==EN_CHANGE)clearGhost();
         if(from&&lookup.count(from)){
             const auto& current=fields[lookup.at(from)];
             if((code==EN_SETFOCUS&&current.choices.empty())||(code==CBN_SETFOCUS&&!current.choices.empty()))
@@ -930,7 +1069,12 @@ class Workspace {
         case WM_GETMINMAXINFO:{
             auto mm=(MINMAXINFO*)l;mm->ptMinTrackSize={px(918),px(585)};return 0;
         }
+        case WM_ACTIVATE:
+            if(LOWORD(w)==WA_INACTIVE)clearGhost();
+            break;
+        case WM_CANCELMODE:clearGhost();break;
         case WM_SIZE:
+            clearGhost();
             if(w==SIZE_MINIMIZED)canvas.frame.release();else resize();
             return 0;
         case WM_DISPLAYCHANGE:canvas.frame.release();resize();return 0;
@@ -964,6 +1108,7 @@ class Workspace {
         }
         case peers::READY:room.ready();return 0;
         case WM_TIMER:
+            if(w==GHOST_TIMER){refreshGhost();return 0;}
             if(room.timer(w))return 0;
             if(w==LAYOUT_TIMER||w==DRAFT_TIMER){
                 KillTimer(win,w);
@@ -1016,6 +1161,9 @@ class Workspace {
     }
     bool shortcut(MSG& msg){
         if(msg.message!=WM_KEYDOWN||inComposition)return false;
+        if(msg.wParam==VK_ESCAPE&&ghost&&ghostPainted){clearGhost();return true;}
+        if(msg.wParam==VK_TAB&&GetKeyState(VK_SHIFT)>=0&&GetKeyState(VK_CONTROL)>=0&&GetKeyState(VK_MENU)>=0&&takeGhost())return true;
+        if(msg.wParam!=VK_SHIFT&&msg.wParam!=VK_CONTROL&&msg.wParam!=VK_MENU)clearGhost();
         int command=0;
         bool shift=GetKeyState(VK_SHIFT)<0;
         if(GetKeyState(VK_CONTROL)<0){
@@ -1132,6 +1280,70 @@ class Workspace {
         if(completionFor())throw std::runtime_error("Native selection guard failed");
         focusField(lookup.at(field(L"closing")));if(completionFor())throw std::runtime_error("Native non-body guard failed");
         storage::put(root/L"completion.txt","PASS native edit candidate, shared/explicit choices, undo, IME, privacy and stale guards.");
+        // Drive real EDIT typing, the real debounced timer, and the real
+        // annotation HWND. No fixture-only text insertion or fake paint.
+        auto key=[&](UINT vk){MSG m{};m.hwnd=completionBody;m.message=WM_KEYDOWN;m.wParam=vk;return shortcut(m);};
+        auto show=[&](const Text& prior,wchar_t last){
+            committed(prior);
+            SendMessageW(completionBody,WM_CHAR,last,1);
+            auto deadline=GetTickCount64()+800;
+            while(ghostPending&&GetTickCount64()<deadline){
+                MSG timer{};
+                if(PeekMessageW(&timer,win,WM_TIMER,WM_TIMER,PM_REMOVE))DispatchMessageW(&timer);
+                else Sleep(10);
+            }
+            if(ghostPending)throw std::runtime_error("Native completion debounce did not settle");
+        };
+        show(L"",L'消');
+        if(!ghost||!ghostPainted||!IsWindowVisible(ghostView)||ghost->primary!=L"防"||contents(completionBody)!=L"消")
+            throw std::runtime_error("Native visible ghost did not paint");
+        RECT shown=client(ghostView);HDC drawn=GetDC(ghostView);int paintedPixels=0;
+        if(drawn){
+            for(int y=0;y<shown.bottom;++y)for(int x=0;x<shown.right;++x){
+                auto color=GetPixel(drawn,x,y);
+                if(color!=CLR_INVALID&&color!=RGB(248,250,252))++paintedPixels;
+            }
+            ReleaseDC(ghostView,drawn);
+        }
+        if(paintedPixels<3)throw std::runtime_error("Native ghost pixels were not rendered");
+        if(!key(VK_TAB)||ghost||contents(completionBody)!=L"消防"||
+            !SendMessageW(completionBody,EM_UNDO,0,0)||contents(completionBody)!=L"消")
+            throw std::runtime_error("Native ghost Tab/Undo failed");
+        show(L"系统",L'管');
+        if(!ghost||ghost->primary!=L"理"||!key(VK_ESCAPE)||ghost||contents(completionBody)!=L"系统管")
+            throw std::runtime_error("Native ghost Esc/common suffix failed");
+        show(L"中央控",L'制');
+        if(ghost||contents(completionBody)!=L"中央控制")throw std::runtime_error("Native ambiguous ghost not rejected");
+        show(L"",L'消');SendMessageW(completionBody,EM_SETSEL,0,1);
+        if(ghost||IsWindowVisible(ghostView))throw std::runtime_error("Native selected ghost remained");
+        show(L"",L'消');SendMessageW(completionBody,WM_IME_STARTCOMPOSITION,0,0);
+        if(ghost||IsWindowVisible(ghostView)||takeGhost())throw std::runtime_error("Native IME ghost remained");
+        SendMessageW(completionBody,WM_IME_ENDCOMPOSITION,0,0);
+        if(ghostPending)throw std::runtime_error("Native cancelled IME armed ghost");
+        clearGhost();
+        show(L"",L'消');scroll(FORM_PANEL,form.offset);
+        if(ghost||IsWindowVisible(ghostView))throw std::runtime_error("Native scrolled ghost remained");
+        show(L"",L'消');SendMessageW(completionBody,WM_SETTEXT,0,(LPARAM)L"另一正文");
+        if(ghost||takeGhost()||contents(completionBody)!=L"另一正文")throw std::runtime_error("Native stale ghost changed text");
+        // A formatting rectangle too narrow for the completion is not an
+        // invitation to cover another control or synthetic extra line.
+        show(L"",L'消');if(!ghost)throw std::runtime_error("Native ghost geometry setup failed");
+        auto candidate=*ghost;RECT old{},narrow{},destination{};
+        SendMessageW(completionBody,EM_GETRECT,0,(LPARAM)&old);
+        narrow=old;narrow.right=narrow.left+1;
+        SendMessageW(completionBody,EM_SETRECTNP,0,(LPARAM)&narrow);
+        if(ghostRect(candidate,destination)||takeGhost())throw std::runtime_error("Native clipped ghost accepted");
+        SendMessageW(completionBody,EM_SETRECTNP,0,(LPARAM)&old);
+        clearGhost();
+        show(L"第一行\r\n",L'消');
+        if(!ghost||ghost->primary!=L"防"||contents(completionBody)!=L"第一行\r\n消")
+            throw std::runtime_error("Native second visible line ghost failed");
+        SendMessageW(completionBody,EM_LINESCROLL,0,1);
+        if(ghost||takeGhost())throw std::runtime_error("Native EDIT scroll ghost remained");
+        committed(L"");SendMessageW(completionBody,WM_CHAR,L'消',1);clearGhost();
+        SendMessageW(win,WM_TIMER,GHOST_TIMER,0);
+        if(ghost||ghostPending)throw std::runtime_error("Native cancelled timer resurrected ghost");
+        storage::put(root/L"ghost.txt","PASS native painted caret ghost, real EDIT Tab/Undo, Esc, ambiguity, selection, IME, scroll, stale and clipping.");
         fill(L"subject",L"关于示例花园公共区域复查的函");
         fill(L"to",L"示例项目管理中心");fill(L"date",L"2026-12-01");fill(L"seq",L"016");
         fill(L"body",L"请安排现场复查，并于本周内反馈。\r\n一、复查范围\r\n请核对一号楼大堂照明及门窗情况。");

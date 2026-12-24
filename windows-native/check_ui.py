@@ -25,3 +25,6 @@ print('Native editor retained selection, marks, two archived exports, and search
 
 assert (folder/'completion.txt').read_text(encoding='utf-8') == 'PASS native edit candidate, shared/explicit choices, undo, IME, privacy and stale guards.'
 print('Native shared completion candidate acceptance/Undo verified in actual EDIT controls.')
+
+assert (folder/'ghost.txt').read_text(encoding='utf-8') == 'PASS native painted caret ghost, real EDIT Tab/Undo, Esc, ambiguity, selection, IME, scroll, stale and clipping.'
+print('Native caret annotation painted in a real window; EDIT Tab/Undo and cancellation guards verified.')
