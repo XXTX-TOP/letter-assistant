@@ -1,0 +1,80 @@
+name: Dedicated macOS ARM64 Core Spotlight metadata proof
+on:
+  push:
+    branches: [codex/selfhost-mac-arm64-spotlight-1224]
+permissions: {}
+concurrency:
+  group: dedicated-selfhost-mac-arm64-spotlight
+  cancel-in-progress: false
+jobs:
+  spotlight-metadata:
+    if: >-
+      github.repository == 'XXTX-TOP/letter-assistant' &&
+      github.actor == 'XXTX-TOP' &&
+      github.triggering_actor == 'XXTX-TOP' &&
+      github.ref == 'refs/heads/codex/selfhost-mac-arm64-spotlight-1224' &&
+      github.event_name == 'push' &&
+      github.event.created == true &&
+      github.event.deleted == false &&
+      github.event.forced == false &&
+      github.workflow_sha == github.sha
+    runs-on: [self-hosted, macOS, ARM64, letter-mac-arm64-compile, letter-mac-arm64-compile-6]
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Verify fixed source and exercise synthetic Core Spotlight metadata
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(/usr/bin/uname -m)" = arm64
+          /usr/bin/uname -m
+          /usr/bin/xcrun swiftc --version
+          /usr/bin/xcrun --sdk macosx --show-sdk-version
+          tmp="$(/usr/bin/mktemp -d "${RUNNER_TEMP}/letter-spotlight-proof.XXXXXX")"
+          trap '/bin/rm -rf -- "$tmp"' EXIT
+          /bin/mkdir -p "$tmp/src/packaging" "$tmp/src/tests" "$tmp/home" "$tmp/temp" "$tmp/modules"
+          envsafe() { /usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$tmp/home" CFFIXED_USER_HOME="$tmp/home" TMPDIR="$tmp/temp/" LANG=en_US.UTF-8 "$@"; }
+          cd "$tmp/src"
+          fixed=cff5cbd40865e6d13125cf5be52597705e0ad563
+          while read -r hash path; do
+            if ! envsafe /usr/bin/curl --proto '=https' --fail --silent --show-error --max-time 60 --max-redirs 0 --output "$path" "https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/$fixed/$path" >"$tmp/download.log" 2>&1; then
+              echo 'Fixed source download failed'; exit 1
+            fi
+            test "$(envsafe /usr/bin/git hash-object --no-filters "$path")" = "$hash" || { echo 'Fixed source integrity failure'; exit 1; }
+          done <<'MANIFEST'
+          5047a07685f8477858bf16d70df0f210f6e9f411 packaging/swift_build.py
+          3fe19c243c644f9370f766bc88918ba787fb93b4 packaging/main.swift
+          5ef28e98a7d4a1de2b582187427df9e3a38c02d1 packaging/MacWorkspace.swift
+          1370079f962498e397fe7d9b8c5afac8d7c466ee packaging/MacInspector.swift
+          569c06b4abe67f36a58be0e38dbeb3d3c586559d packaging/NativeHelp.swift
+          57c76167ac7c7d6f25c5c430fff4041852d568d3 packaging/WordAddin.swift
+          a6c943c6bc97ac07703d50907397e87f824bd509 packaging/Updates.swift
+          a45a55f84dda2ca2ded767413557c9f0f4b24209 packaging/NativeMedia.swift
+          a2142a0695d96a3c570b7db3c31358bbcbbd239a packaging/NativeFiles.swift
+          6aa0b04adb154e445f18872a115a8fe06f7eabc4 packaging/LayoutProof.swift
+          d7a1aba94327020e31def057f1f25d44a6766902 packaging/NativePeer.swift
+          1b00343ffebd1bc56a54cff28f39216a8bab4d57 packaging/VaultStore.swift
+          55f366ab5357c1b6d8cd4cdafb184b2a5c1afbc5 packaging/NativeVault.swift
+          374fa2f2221c80b5e3032b53022728caa5d85bd8 packaging/NativeQuickLook.swift
+          e9604899a2844a4441b51e6b0a414489ba8060c3 packaging/NativeAI.swift
+          0c2ab6276fa4aa1ea0d7135733e941bbc9f74f8e packaging/NativeThumbnails.swift
+          84cbf3c3df44c2c4eb788b14750089388b600368 packaging/NativeSpotlight.swift
+          56e4daa430cc2201e89e3cc14b5a0bbdab672468 tests/NativeSpotlightTest.swift
+          MANIFEST
+          echo 'Fixed source integrity PASS (18 files)'
+          if ! envsafe /usr/bin/python3 -I -B packaging/swift_build.py arm64 --module-cache "$tmp/modules" --output "$tmp/LetterSpotlightIntegration" >"$tmp/compile.log" 2>&1; then
+            echo 'Native application compilation failed'; exit 1
+          fi
+          test "$(envsafe /usr/bin/lipo -archs "$tmp/LetterSpotlightIntegration")" = arm64
+          echo 'Native application arm64 compile PASS'
+          if ! envsafe /usr/bin/xcrun swiftc -parse-as-library -target arm64-apple-macos11.0 -D LETTER_TEST_FIXTURES \
+            -module-cache-path "$tmp/modules" packaging/NativeSpotlight.swift tests/NativeSpotlightTest.swift -o "$tmp/SpotlightChecks" >"$tmp/check-compile.log" 2>&1; then
+            echo 'Core Spotlight metadata fixture compilation failed'; exit 1
+          fi
+          if ! envsafe "$tmp/SpotlightChecks" >"$tmp/check.log" 2>&1; then
+            echo 'Core Spotlight metadata fixture failed or timed out'; exit 1
+          fi
+          /usr/bin/grep -Fx 'Registry, explicit title privacy, UUID bookmark and UI list PASS' "$tmp/check.log"
+          echo 'UNVERIFIED: real Core Spotlight indexing, query and deletion intentionally not run on shared user machine'
