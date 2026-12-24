@@ -29,3 +29,12 @@ assert.deepEqual(find(kind,'现场发现供'),matrix['供']);assert.deepEqual(fi
 console.log(JSON.stringify({tested:69,matched:matches,abstained:misses,distinctWordOptions:allWords.size,scope:'curated engineering document kinds only'}));
 
 for(const line of ['检查门','经核实，检查门','现场检查门'])assert.deepEqual(find(kind,line),[],'completed-term collision');assert.deepEqual(find(kind,'门'),matrix['门']);
+
+// Independent explicit-topic ranking pairs: same typed anchor, different known topic.
+const topicCases=[["集水井现场检查水","泵"],["抄表，需水","表"],["管网，现场检查水","管"],["读卡，核查门","禁"],["门窗安装，核查门","窗"],["锁芯，核查门","锁"],["传感器，核实控","制器"],["配电柜，检查控","制柜"],["饰面，检查收","口"],["完工，核查收","尾"],["值班，需交","接"],["业主收房，需交","付"],["施工图纸，需交","底"],["设备故障，需检","修"],["送样，需检","验"],["检测报告，需检","测"],["设备故障，需报","修"],["工作总结，需报","告"],["报备流程，需报","备"],["排烟，核查风","机"],["安全隐患，核查风","险"],["通风管道，核查风","管"],["保修期，需保","修"],["节能，需保","温"],["保养记录，需保","养"],["环境卫生，需保","洁"],["户内维修，需房","修"],["房屋质量，需房","屋"],["降雨，发现渗","漏水"]];
+const nonTopicCases=[["渗","漏"],["水","表"],["门","窗"],["控","制"],["收","尾"],["交","付"],["检","查"],["报","告"],["风","险"],["保","温"],["房","屋"],["关于水","表"],["现场检查水","表"],["集水井与抄表，需水","表"],["读卡与门窗安装，核查门","窗"],["设备故障与工作总结，需报","告"],["排烟与安全隐患，核查风","险"],["保修期与节能，需保","温"]];
+let better=0;
+for(const [line,preferred] of topicCases){const actual=find(kind,line),base=matrix[line.slice(-1)];assert.equal(actual[0],preferred,line);assert.deepEqual([...actual].sort(),[...base].sort(),line+' must preserve exact options');if(base[0]!==preferred)better++;}
+for(const [line,preferred] of nonTopicCases){const actual=find(kind,line);assert.equal(actual[0],preferred,line);assert.deepEqual(actual,matrix[line.slice(-1)],line+' no-confident-topic means original order');}
+for(const line of ['姓名集水井，需水','房号，排烟，核查风','金额，保修期，需保','未知设备故障报','2027抄表，需水','读卡，检查门'])assert.deepEqual(find(kind,line),[],line);
+console.log(JSON.stringify({topicPairs:topicCases.length,top1:topicCases.length,baseFirstAlreadyCorrect:topicCases.length-better,contextImproved:better,neutralOrConflicting:nonTopicCases.length,noNewCandidates:true}));

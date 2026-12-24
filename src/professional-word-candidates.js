@@ -80,6 +80,34 @@ const letterProfessionalWordCandidates=(()=>{
   '工程':['整改','验收','移交','进度','资料']
  });
  for(const row of [...Object.values(one),...Object.values(two)])Object.freeze(row);
+ // Only explicit, local, already committed topic cues can reorder reviewed
+ // word alternatives. Competing cues preserve the original order. Nothing
+ // new is generated; there is no model, document scan, or inferred fact.
+ const topicRules=Object.freeze({
+  '渗':[['漏水',/积水|漏水|降雨|地下水|顶板漏水/]],
+  '水':[['泵',/集水井|泵房|排水泵|水泵/],['表',/抄表|计量|水费|水电过户/],['管',/给排水管|管道接口|管网/]],
+  '门':[['禁',/读卡|访客通行|门禁系统|通行权限/],['窗',/门窗工程|窗框|玻璃密封|门窗安装/],['锁',/锁具|锁芯/]],
+  '控':[['制器',/传感器|温控模块|控制模块/],['制柜',/电控柜|配电柜|箱柜/]],
+  '收':[['口',/饰面|贴砖|门窗安装|墙砖/],['尾',/收尾计划|结项|完工/]],
+  '交':[['接',/值班|值守|岗位轮换|班组轮换/],['付',/交房|业主入住|业主收房/],['底',/技术交底|施工图纸|安全交底/]],
+  '检':[['修',/故障|维保|维修/],['验',/检验报告|送样|材料质量/],['测',/检测仪|检测报告|性能测试/]],
+  '报':[['修',/维修工单|设备故障|故障工单|报修记录/],['告',/汇报材料|工作总结|情况报告/],['备',/事前备案|报备流程/]],
+  '风':[['机',/排烟|通风机|送风系统|风机房/],['险',/安全隐患|风险排查|风险评估/],['管',/风管|通风管道/]],
+  '保':[['修',/质保|保修期|售后维修/],['温',/节能|保温|外墙结露/],['养',/维保计划|保养记录/],['洁',/清洁|环境卫生/]],
+  '房':[['修',/户内维修|返修记录|房修工单/],['屋',/房屋使用|房屋质量/]]
+ });
+ function orderByTopic(key,before,options){
+  const rules=topicRules[key];
+  if(!rules||!before)return options;
+  const recent=before.slice(-80);
+  let preferred=null;
+  for(const [suffix,pattern] of rules){
+   if(!options.includes(suffix)||!pattern.test(recent))continue;
+   if(preferred!==null&&preferred!==suffix)return options;
+   preferred=suffix;
+  }
+  return preferred!==null&&preferred!==options[0]?Object.freeze([preferred,...options.filter(x=>x!==preferred)]):options;
+ }
  const safe=/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…— \u3000]+$/u;
  const boundary=/[，。；：！？、（）《》“”‘’…— \u3000]$/u;
  const neutral=/(?:发现|存在|疑似|未见|排查|核实|处理|检查|核查|复查|观察|出现|协调|涉及|关于|针对|现场|组织|防止|需)$/u;
@@ -92,7 +120,8 @@ const letterProfessionalWordCandidates=(()=>{
   if(line.endsWith('检查门'))return none;
   for(const [len,table] of [[2,two],[1,one]]){
    if(line.length<len)continue;const key=line.slice(-len);
-   if(Object.prototype.hasOwnProperty.call(table,key)&&atBoundary(line.slice(0,-len)))return table[key];
+   const before=line.slice(0,-len);
+   if(Object.prototype.hasOwnProperty.call(table,key)&&atBoundary(before))return len===1?orderByTopic(key,before,table[key]):table[key];
   }
   return none;
  }

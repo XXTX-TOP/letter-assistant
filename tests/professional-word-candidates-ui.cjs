@@ -82,6 +82,19 @@ const {execFileSync}=require('node:child_process'),assert=require('node:assert/s
   for(const text of ['手机号，供','金额　给','未知施','消息设','账号，监','2027协','检查门','现场检查门']){
    await say(text);await p.waitForTimeout(250);assert(await hint.isHidden(),text);
   }
+  const topicCases=[["集水井现场检查水","泵"],["抄表，需水","表"],["管网，现场检查水","管"],["读卡，核查门","禁"],["门窗安装，核查门","窗"],["锁芯，核查门","锁"],["传感器，核实控","制器"],["配电柜，检查控","制柜"],["饰面，检查收","口"],["完工，核查收","尾"],["值班，需交","接"],["业主收房，需交","付"],["施工图纸，需交","底"],["设备故障，需检","修"],["送样，需检","验"],["检测报告，需检","测"],["设备故障，需报","修"],["工作总结，需报","告"],["报备流程，需报","备"],["排烟，核查风","机"],["安全隐患，核查风","险"],["通风管道，核查风","管"],["保修期，需保","修"],["节能，需保","温"],["保养记录，需保","养"],["环境卫生，需保","洁"],["户内维修，需房","修"],["房屋质量，需房","屋"],["降雨，发现渗","漏水"]],originalOrder=[["渗","漏"],["水","表"],["门","窗"],["控","制"],["收","尾"],["交","付"],["检","查"],["报","告"],["风","险"],["保","温"],["房","屋"],["关于水","表"],["现场检查水","表"],["集水井与抄表，需水","表"],["读卡与门窗安装，核查门","窗"],["设备故障与工作总结，需报","告"],["排烟与安全隐患，核查风","险"],["保修期与节能，需保","温"]];
+  for(const [input,preferred] of [...topicCases,...originalOrder]){
+   await say(input);await hint.waitFor({state:'visible'});
+   assert.equal(await hint.getAttribute('data-candidate-source'),'word',input);
+   assert.match(await hint.innerText(),new RegExp('专业联想：'+preferred));
+   assert.equal(await field.inputValue(),input);
+   const alternatives=await hint.locator('.letterCompletionAlternatives button').allTextContents();
+   assert.deepEqual([preferred,...alternatives].sort(),[...reviewed[input.slice(-1)]].sort(),input+' exact existing options');
+  }
+  for(const input of ['姓名集水井，需水','房号，排烟，核查风','金额，保修期，需保','2027抄表，需水','读卡，检查门']){
+   await say(input);await p.waitForTimeout(250);assert(await hint.isHidden(),input);
+  }
+  console.log('Actual contextual candidate rank: 29 explicit domain cases, 18 neutral/conflict cases; candidates unchanged, private contexts rejected.');
   console.log('Actual editor matrix: 64/69 committed single Han matched; five intentional abstentions, ordered alternatives, keyboard acceptance, undo, no private contexts.');
   assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
   console.log('Actual offline editor: single Han alternatives, Tab/click/Esc/undo, synthetic composition gating, rejected sensitive prefixes, existing professional/general candidates and Word/PDF exclusion PASS');
