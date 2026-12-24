@@ -247,13 +247,13 @@ final class SpotlightSheet:NSObject {
         let picker=NSOpenPanel();picker.canChooseFiles=true;picker.canChooseDirectories=false;picker.allowsMultipleSelection=false
         picker.allowedContentTypes=[UTType(filenameExtension:"docx"),UTType(filenameExtension:"dotx"),.json].compactMap{$0}
         picker.message="选择现有的本机 Word、模板或工作联系函助手草稿。不会读取正文。"
-        guard picker.runModal()==.OK,let url=picker.url else {return}
+        guard picker.runModal() == .OK,let url=picker.url else {return}
         guard SpotlightRegistry.eligible(url) else {status.stringValue="所选文件不是受支持的本机普通文书或草稿。";return}
         let alert=NSAlert();alert.messageText="确认向本机系统 Spotlight 添加一个标题"
         alert.informativeText="所选文件："+url.lastPathComponent+"。请输入不敏感的搜索别名（最多120个 UTF-16 单元），下方文字将成为系统搜索标题。文件位置仅保存在本助手的本机登记内。"
         let alias=NSTextField(frame:NSRect(x:0,y:0,width:360,height:24));alias.placeholderString="例如：资料移交协调（不填真实姓名或路径）"
         alert.accessoryView=alias;alert.addButton(withTitle:"确认添加");alert.addButton(withTitle:"取消")
-        guard alert.runModal()==.alertFirstButtonReturn else {return}
+        guard alert.runModal() == .alertFirstButtonReturn else {return}
         let title=alias.stringValue.trimmingCharacters(in:.whitespacesAndNewlines)
         guard SpotlightRegistry.validTitle(title) else {status.stringValue="搜索标题为空、过长或含路径符号。";return}
         perform{[self] in
@@ -280,7 +280,7 @@ final class SpotlightSheet:NSObject {
     @objc private func remove() {
         guard let record=selected else {return}
         let alert=NSAlert();alert.messageText="移除该 Spotlight 标题？";alert.informativeText="仅移除本工具的索引及定位登记，不删除原始文书。";alert.addButton(withTitle:"移除");alert.addButton(withTitle:"取消")
-        guard alert.runModal()==.alertFirstButtonReturn else {return}
+        guard alert.runModal() == .alertFirstButtonReturn else {return}
         perform{[self] in
             try await index.remove(record.id)
             try registry.save(try registry.load().filter{$0.id != record.id})
@@ -289,7 +289,7 @@ final class SpotlightSheet:NSObject {
     }
     @objc private func clear() {
         let alert=NSAlert();alert.messageText="清空本工具全部 Spotlight 标题？";alert.informativeText="不影响其他系统搜索内容或原始文书。系统搜索结果可能延迟更新。";alert.addButton(withTitle:"清空");alert.addButton(withTitle:"取消")
-        guard alert.runModal()==.alertFirstButtonReturn else {return}
+        guard alert.runModal() == .alertFirstButtonReturn else {return}
         perform{[self] in
             try await index.clear()
             try registry.clear()
