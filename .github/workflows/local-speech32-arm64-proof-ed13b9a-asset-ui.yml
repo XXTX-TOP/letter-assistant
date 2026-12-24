@@ -1,0 +1,117 @@
+name: One-off isolated local ARM64 SpeechAnalyzer consent UI (ed13b9a)
+on:
+  push:
+    branches: [codex/local-speech32-arm64-proof-ed13b9a-asset-ui-1224]
+    paths: [.github/workflows/local-speech32-arm64-proof-ed13b9a-asset-ui.yml]
+permissions: {}
+concurrency:
+  group: local-speech32-arm64-proof-ed13b9a-asset-ui
+  cancel-in-progress: false
+jobs:
+  speech-arm64-fixture:
+    if: >-
+      ${{ github.repository == 'XXTX-TOP/letter-assistant' &&
+          github.repository_id == '1494600358' &&
+          github.event_name == 'push' && github.event.created == true &&
+          github.event.deleted == false && github.event.forced == false &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
+          github.ref == 'refs/heads/codex/local-speech32-arm64-proof-ed13b9a-asset-ui-1224' &&
+          github.actor == 'XXTX-TOP' && github.actor_id == '69441812' &&
+          github.triggering_actor == 'XXTX-TOP' && github.run_attempt == '1' &&
+          github.workflow_ref == 'XXTX-TOP/letter-assistant/.github/workflows/local-speech32-arm64-proof-ed13b9a-asset-ui.yml@refs/heads/codex/local-speech32-arm64-proof-ed13b9a-asset-ui-1224' &&
+          github.workflow_sha == github.sha && github.event.after == github.sha &&
+          github.event.head_commit.id == github.sha }}
+    runs-on: [self-hosted, macOS, ARM64, letter-mac-arm64-compile, letter-mac-arm64-compile-8]
+    timeout-minutes: 10
+    steps:
+      - name: Verify exact native speech consent UI fixture
+        shell: /bin/bash --noprofile --norc -euo pipefail {0}
+        env:
+          BASH_ENV: /dev/null
+          ENV: /dev/null
+          PROOF_WORKFLOW_SHA: ${{ github.workflow_sha }}
+          PROOF_EVENT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(/usr/bin/uname -s)" = Darwin
+          test "$(/usr/bin/uname -m)" = arm64
+          test "${RUNNER_ENVIRONMENT:-}" = self-hosted
+          test "$PROOF_WORKFLOW_SHA" = "$PROOF_EVENT_SHA"
+          [[ "$PROOF_WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test -n "${RUNNER_TEMP:-}"
+          workroot=$(cd "$RUNNER_TEMP" && pwd -P)
+          base=$(/usr/bin/mktemp -d "$workroot/speech32.XXXXXXXX")
+          cleanup() {
+            local rc=$?
+            trap - EXIT
+            case "$base" in
+              "$workroot"/speech32.*)
+                /bin/rm -rf -- "$base" >/dev/null 2>&1 || {
+                  echo "::error::Temporary proof cleanup failed"
+                  if (( rc == 0 )); then rc=1; fi
+                }
+                ;;
+            esac
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' HUP TERM
+          /bin/mkdir -m 700 "$base/home" "$base/tmp" "$base/cache" "$base/src" "$base/cache/swift" "$base/cache/clang"
+          cd "$base"
+          clean() {
+            /usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin \
+              HOME="$base/home" CFFIXED_USER_HOME="$base/home" TMPDIR="$base/tmp/" XDG_CACHE_HOME="$base/cache" \
+              CLANG_MODULE_CACHE_PATH="$base/cache/clang" GIT_CONFIG_NOSYSTEM=1 \
+              GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0 \
+              LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 "$@"
+          }
+          run_quiet() {
+            local label="$1" logfile="$2" rc=0
+            shift 2
+            clean "$@" >"$logfile" 2>&1 || rc=$?
+            if (( rc != 0 )); then
+              printf '::error::%s failed (exit %d)\n' "$label" "$rc"
+              return "$rc"
+            fi
+          }
+          readonly candidate=ed13b9a4a1eb0a6ad76b7d30e0a7c75901e6c509
+          readonly raw="https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/$candidate"
+          fetch_checked() {
+            local origin="$1" path="$2" dest="$3" wanted="$4" seen
+            run_quiet "Pinned public source download" "$base/fetch.log" \
+              /usr/bin/curl --disable --fail --silent --show-error \
+              --proto '=https' --tlsv1.2 --max-time 60 --max-filesize 524288 --retry 1 \
+              --output "$dest" "$origin/$path"
+            run_quiet "Pinned blob identity" "$base/hash.log" /usr/bin/git hash-object --no-filters -- "$dest"
+            seen=$(<"$base/hash.log")
+            test "$seen" = "$wanted" || { echo "::error::Pinned Git blob mismatch"; exit 1; }
+            printf 'Verified public fixed Git blob %s (%s)\n' "$path" "$wanted"
+          }
+          fetch_checked "$raw" packaging/NativeSpeech.swift "$base/src/NativeSpeech.swift" 8547a5bd7ee42a54cc88350c703c6b6e22cd513a
+          fetch_checked "$raw" tests/NativeSpeechTest.swift "$base/src/NativeSpeechTest.swift" 9a1ac10b2427ba6e98ed3f35fa5bbedd6be9ab58
+          # The original mock fixture expects a deliberately nonexistent path.
+          # Fail before executing if that exact path is present; never read it.
+          test ! -e /this-test-audio-does-not-exist.wav && test ! -L /this-test-audio-does-not-exist.wav
+          run_quiet "macOS SDK discovery" "$base/sdk.log" /usr/bin/xcrun --sdk macosx --show-sdk-path
+          sdk=$(<"$base/sdk.log")
+          test -d "$sdk" || { echo "::error::macOS SDK path unavailable"; exit 1; }
+          run_quiet "macOS SDK version" "$base/sdkversion.log" /usr/bin/xcrun --sdk macosx --show-sdk-version
+          version=$(<"$base/sdkversion.log")
+          [[ "$version" =~ ^[0-9]+(\.[0-9]+)*$ ]] && (( ${version%%.*} >= 26 )) ||
+            { echo "::error::SDK 26 unavailable; actual SpeechAnalyzer build not verified"; exit 1; }
+          run_quiet "Native speech fixture compiler" "$base/compile.log" /usr/bin/xcrun --sdk macosx swiftc \
+            -parse-as-library -sdk "$sdk" -target arm64-apple-macos11.0 -D LETTER_TEST_FIXTURES \
+            -module-cache-path "$base/cache/swift" -framework Cocoa \
+            "$base/src/NativeSpeech.swift" "$base/src/NativeSpeechTest.swift" -o "$base/SpeechChecks"
+          run_quiet "Native speech executable architecture" "$base/arch.log" /usr/bin/lipo -archs "$base/SpeechChecks"
+          test "$(<"$base/arch.log")" = arm64
+          run_quiet "Original limits and native sheet fixture" "$base/fixture.log" "$base/SpeechChecks"
+          readonly marker='Limits and native sheet state PASS (mock transcription only; no audio inference)'
+          /usr/bin/grep -Fxq "$marker" "$base/fixture.log" || { echo "::error::Original fixture PASS marker absent"; exit 1; }
+          printf '%s\n' "$marker"
+          readonly asset_marker='Native speech asset explicit confirmation, progress, language switch, cancellation/stale completion and error UI PASS (synthetic asset state only; no asset download or audio inference)'
+          /usr/bin/grep -Fxq "$asset_marker" "$base/fixture.log" || { echo "::error::Asset consent UI fixture PASS marker absent"; exit 1; }
+          printf '%s\n' "$asset_marker"
+          printf 'PASS exact local ARM64 native speech original and asset consent UI fixtures at %s (supplemental compile and mock state only; no audio inference or asset installation)\n' "$candidate"
