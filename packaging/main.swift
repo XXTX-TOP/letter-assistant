@@ -96,12 +96,14 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private let updates = UpdateMenu()
     private let helpBook = NativeHelp()
     private let localAI = NativeAI()
+    private let languageTool = NativeLanguageTool()
     private lazy var peers = NativePeer(page)
     private lazy var vault = NativeVault(page)
     private lazy var transfers = NativeFiles(page)
     private let quickLook = NativeQuickLook()
     private let thumbnails = NativeThumbnails()
     private let fileIntegrity = NativeFileIntegrity()
+    private let speechTool = NativeSpeechTool()
     fileprivate var startup:NativeStage?
     // Explicit hosted validation only. Reuse the existing readiness check
     // and emit one static status to redirected stdout, never document data.
@@ -158,6 +160,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         edit.addItem(.separator())
         let ai = edit.addItem(withTitle:"本地 AI 审阅…",action:#selector(openLocalAI),keyEquivalent:"")
         ai.target=self
+        let languageItem=edit.addItem(withTitle:"本机文字复核…",action:#selector(showLanguageReview),keyEquivalent:"")
+        languageItem.target=self
         let editItem = NSMenuItem();menu.addItem(editItem);editItem.submenu=edit
         NSApp.mainMenu = menu
         let config = WKWebViewConfiguration()
@@ -209,6 +213,11 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         quickLook.add(to:menu,owner:window)
         thumbnails.add(to:menu,owner:window)
         fileIntegrity.add(to:menu,owner:window)
+        let toolMenu=NSMenu(title:"工具")
+        let toolEntry=NSMenuItem()
+        menu.addItem(toolEntry);toolEntry.submenu=toolMenu
+        let speechItem=toolMenu.addItem(withTitle:"本地录音转文字…",action:#selector(showSpeechTool),keyEquivalent:"")
+        speechItem.target=self
         let help=NSMenu(title:"帮助")
         let helpEntry=NSMenuItem()
         menu.addItem(helpEntry)
@@ -386,6 +395,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         thumbnails.stop()
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.suspendTransfer()
     }
+    @objc private func showLanguageReview() {languageTool.open(for:window)}
+    @objc private func showSpeechTool() {speechTool.open(for:window)}
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
     func webView(_ webView:WKWebView, decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping (WKNavigationActionPolicy)->Void) {
         decisionHandler(action.request.url?.resolvingSymlinksInPath() == page.resolvingSymlinksInPath() ? .allow : .cancel)
