@@ -6,6 +6,7 @@
 #include "CompletionHistory.hpp"
 #include <unordered_map>
 #include <imm.h>
+#include <chrono>
 
 namespace {
 enum Action {
@@ -16,6 +17,7 @@ enum Action {
     FORM_PANEL=201,PREVIEW,BRAND,FORM_INFO,PROOF,STATUS,AUTHOR,NOTE_TEXT,FIELD_START=1000
 };
 constexpr UINT_PTR LAYOUT_TIMER=71,DRAFT_TIMER=72,GHOST_TIMER=91,LEARN_TIMER=92;
+constexpr UINT GHOST_IDLE=100; // Production remains unchanged in this proof.
 constexpr UINT FOCUS_MOVE=WM_APP+3,SELF_CHECK=WM_APP+4;
 constexpr wchar_t CLASS_NAME[]=L"XXTX.Letter.Windows";
 constexpr wchar_t DRAFT_TYPE[]=L"可编辑文稿 (*.json)\0*.json\0\0";
@@ -69,6 +71,7 @@ class Workspace {
     bool ghostPainted=false;
     HWND ghostPending=nullptr;
     ULONGLONG ghostDue=0;
+    UINT ghostProbeIdle=GHOST_IDLE; // Only --self-check can change the experiment mode.
     const char* ghostPhase="initial";
     UINT ghostCancelMessage=0;
 
@@ -886,8 +889,9 @@ class Workspace {
     void queueGhost(HWND edit){
         clearGhost();
         ghostPhase="queue-ineligible";ghostCancelMessage=0;
-        if(completionField(edit)&&SetTimer(win,GHOST_TIMER,100,nullptr)){
-            ghostPending=edit;ghostDue=GetTickCount64()+100;ghostPhase="armed";
+        const UINT idle=checkMode?ghostProbeIdle:GHOST_IDLE;
+        if(completionField(edit)&&SetTimer(win,GHOST_TIMER,idle,nullptr)){
+            ghostPending=edit;ghostDue=GetTickCount64()+idle;ghostPhase="armed";
         }
     }
     // A read-only one-line annotation, never part of EDIT text or layout.
@@ -1639,6 +1643,135 @@ class Workspace {
            storage::read(sentinel)!="v1\n0\n")
             throw std::runtime_error("Native history linked file admitted");
         storage::put(root/L"history-learning.txt","PASS native public candidate history, actual stable timer, Undo, Backspace, IME/focus, primary, context, stale lock and off/clear.");
+        // Test-only paired 100/75 ms QPC timing of actual committed EDIT
+        // input to the existing painted HWND, on the same installed app and
+        // same native window. Never alter the release default during proof.
+        using GhostClock=std::chrono::steady_clock;
+        struct IdleCase {Text prior;wchar_t last;Text suffix;};
+        const std::array<IdleCase,6> idleCases{{
+            {L"",L'消',L"防"},{L"系统",L'管',L"理"},{L"止",L'回',L"阀"},
+            {L"底坑积水，需电",L'梯',L"底坑"},
+            {L"现场核查，电能计量",L'回',L"路"},{L"第一行\r\n",L'消',L"防"}
+        }};
+        auto pumpGhost=[&]{
+            MSG event{};
+            if(PeekMessageW(&event,win,WM_TIMER,WM_TIMER,PM_REMOVE)||
+               PeekMessageW(&event,nullptr,WM_PAINT,WM_PAINT,PM_REMOVE)){
+                DispatchMessageW(&event);return true;
+            }
+            return false;
+        };
+        auto settleGhost=[&]{
+            const auto deadline=GhostClock::now()+std::chrono::milliseconds(900);
+            while((ghostPending||(ghost&&!ghostPainted))&&GhostClock::now()<deadline)
+                if(!pumpGhost())Sleep(1);
+            if(ghostPending||(ghost&&!ghostPainted))
+                throw std::runtime_error("Idle comparison real timer/paint did not settle");
+        };
+        auto verifyGhost=[&](const Text& expected,const Text& suffix){
+            if(!ghost||!ghostPainted||!IsWindowVisible(ghostView)||ghost->primary!=suffix||
+               contents(completionBody)!=expected||GetFocus()!=completionBody||
+               SendMessageW(ghostView,WM_NCHITTEST,0,0)!=HTTRANSPARENT)
+                throw std::runtime_error("Idle comparison candidate, text, or focus changed");
+            RECT shown=client(ghostView);HDC drawn=GetDC(ghostView);unsigned pixels=0;
+            if(drawn){
+                for(int y=0;y<shown.bottom;++y)for(int x=0;x<shown.right;++x){
+                    auto color=GetPixel(drawn,x,y);
+                    if(color!=CLR_INVALID&&std::abs(int(GetRValue(color))-125)<=40&&
+                       std::abs(int(GetGValue(color))-137)<=40&&std::abs(int(GetBValue(color))-152)<=40)++pixels;
+                }
+                ReleaseDC(ghostView,drawn);
+            }
+            if(pixels<3)throw std::runtime_error("Idle comparison actual colored pixels absent");
+        };
+        auto timedGhost=[&](const IdleCase& c,UINT mode){
+            ghostProbeIdle=mode;committed(c.prior);
+            const auto start=GhostClock::now();
+            SendMessageW(completionBody,WM_CHAR,c.last,1);
+            if(!ghostPending||ghost||ghostPainted||(ghostView&&IsWindowVisible(ghostView)))
+                throw std::runtime_error("Idle comparison commit did not arm a clean timer");
+            // Exact production debounce and WM_PAINT; no synthetic clock,
+            // fast-forward, or manually forced paint. Measure before pixel scan.
+            settleGhost();
+            const auto elapsed=std::chrono::duration_cast<std::chrono::microseconds>(GhostClock::now()-start).count();
+            verifyGhost(c.prior+Text(1,c.last),c.suffix);clearGhost();
+            return elapsed;
+        };
+        // Warm the same native engine and visual path in each mode. All
+        // subsequent 24 paired measurements, including outliers, are saved.
+        timedGhost(idleCases[0],100);timedGhost(idleCases[0],75);
+        std::string timingCsv="pair,case,mode,microseconds\n";
+        for(unsigned n=0;n<24;++n){
+            unsigned index=n%unsigned(idleCases.size());
+            for(UINT mode:n%2==0?std::array<UINT,2>{100,75}:std::array<UINT,2>{75,100}){
+                const auto elapsed=timedGhost(idleCases[index],mode);
+                timingCsv+=std::to_string(n)+","+std::to_string(index)+","+std::to_string(mode)+","+std::to_string(elapsed)+"\n";
+            }
+        }
+        storage::put(root/L"ghost-idle-paired.csv",timingCsv);
+        // Repeat all cancellation/acceptance boundaries at both real timer
+        // values. The IME messages are explicitly synthetic, not a claim of
+        // human OS input-method coverage.
+        auto noGhost=[&]{
+            if(ghost||ghostPainted||(ghostView&&IsWindowVisible(ghostView)))
+                throw std::runtime_error("Idle comparison stale or premature annotation");
+        };
+        auto waitNoGhost=[&](unsigned ms){
+            const auto until=GhostClock::now()+std::chrono::milliseconds(ms);
+            while(GhostClock::now()<until){if(!pumpGhost())Sleep(1);noGhost();}
+        };
+        for(UINT mode:{100u,75u}){
+            ghostProbeIdle=mode;
+            committed(L"");
+            const auto burstStart=GhostClock::now();
+            SendMessageW(completionBody,WM_CHAR,L'消',1);
+            waitNoGhost(20);
+            if(std::chrono::duration_cast<std::chrono::milliseconds>(GhostClock::now()-burstStart).count()>=mode)
+                throw std::runtime_error("Idle comparison short-burst fixture exceeded its actual interval");
+            SendMessageW(completionBody,WM_CHAR,L'防',1);
+            if(!ghostPending||GetTickCount64()>=ghostDue)
+                throw std::runtime_error("Idle comparison stale timer fixture is not early");
+            SendMessageW(win,WM_TIMER,GHOST_TIMER,0);noGhost(); // old queued timer guard
+            settleGhost();verifyGhost(L"消防",L"系统");
+            if(!key(VK_TAB)||contents(completionBody)!=L"消防系统"||
+               !SendMessageW(completionBody,EM_UNDO,0,0)||contents(completionBody)!=L"消防")
+                throw std::runtime_error("Idle comparison actual Tab/Undo failed");
+
+            committed(L"");
+            SendMessageW(completionBody,WM_IME_STARTCOMPOSITION,0,0);
+            const Text multi=L"现场核查，电能计量回";
+            SendMessageW(completionBody,EM_REPLACESEL,TRUE,(LPARAM)multi.c_str());
+            SendMessageW(completionBody,WM_IME_COMPOSITION,0,GCS_RESULTSTR);
+            if(!inComposition||!imeCommitted||contents(completionBody)!=multi||ghostPending)
+                throw std::runtime_error("Idle comparison synthetic multi-Han IME setup failed");
+            waitNoGhost(mode+20);
+            SendMessageW(completionBody,WM_IME_ENDCOMPOSITION,0,0);
+            if(inComposition||!ghostPending)
+                throw std::runtime_error("Idle comparison completed synthetic IME did not arm");
+            settleGhost();verifyGhost(multi,L"路");
+            if(!key(VK_TAB)||contents(completionBody)!=multi+L"路"||
+               !SendMessageW(completionBody,EM_UNDO,0,0)||contents(completionBody)!=multi)
+                throw std::runtime_error("Idle comparison synthetic IME actual Tab/Undo failed");
+
+            for(int cancel=0;cancel<4;++cancel){
+                committed(L"");SendMessageW(completionBody,WM_CHAR,L'消',1);
+                if(cancel==0)key(VK_ESCAPE);
+                else if(cancel==1)focusField(lookup.at(field(L"closing")));
+                else if(cancel==2)SendMessageW(completionBody,EM_SETSEL,0,1);
+                else SendMessageW(completionBody,WM_SETTEXT,0,(LPARAM)L"另一正文");
+                SendMessageW(win,WM_TIMER,GHOST_TIMER,0);
+                waitNoGhost(mode+20);
+                if(ghostPending||takeGhost()||contents(completionBody)!=(cancel==3?L"另一正文":L"消"))
+                    throw std::runtime_error("Idle comparison cancelled timer stayed armed or source changed");
+            }
+            show(L"中央控",L'制');noGhost();
+            if(contents(completionBody)!=L"中央控制")throw std::runtime_error("Idle comparison ambiguous text changed");
+            show(L"账号，止",L'回');noGhost();
+            if(contents(completionBody)!=L"账号，止回")throw std::runtime_error("Idle comparison privacy text changed");
+        }
+        ghostProbeIdle=GHOST_IDLE;clearGhost();
+        storage::put(root/L"ghost-idle-guards.txt","PASS actual native timer/paint, short burst, synthetic multi-Han IME, premature/stale timer, Esc/focus/selection/edit cancellation, ambiguity/privacy, Tab/Undo; default 100.");
+
         fill(L"subject",L"关于示例花园公共区域复查的函");
         fill(L"to",L"示例项目管理中心");fill(L"date",L"2026-12-01");fill(L"seq",L"016");
         fill(L"body",L"请安排现场复查，并于本周内反馈。\r\n一、复查范围\r\n请核对一号楼大堂照明及门窗情况。");
