@@ -93,6 +93,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 #if compiler(>=6.2)
     private var desktop: AnyObject?
 #endif
+    private let ofdReader = OfflineOFDReader()
+    @objc private func openOFDReader(_ sender:Any?) {ofdReader.show()}
     private let updates = UpdateMenu()
     private let helpBook = NativeHelp()
     private lazy var peers = NativePeer(page)
@@ -139,6 +141,10 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             edit.addItem(withTitle:label,action:Selector(action),keyEquivalent:key)
         }
         let editItem = NSMenuItem();menu.addItem(editItem);editItem.submenu=edit
+        let viewMenu = NSMenu(title:"阅读")
+        let viewItem=NSMenuItem();menu.addItem(viewItem);viewItem.submenu=viewMenu
+        let ofdItem=viewMenu.addItem(withTitle:"打开 OFD 阅读器（实验版）…",action:#selector(openOFDReader(_:)),keyEquivalent:"")
+        ofdItem.target=self
         NSApp.mainMenu = menu
         let config = WKWebViewConfiguration()
 #if arch(arm64)

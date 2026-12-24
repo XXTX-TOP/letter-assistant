@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 python3 build.py --macos
+python3 packaging/ofd/build.py
 version=$(python3 -c 'import json; print(json.load(open(".codex-plugin/plugin.json"))["version"])')
 case "${1:-both}" in
   both) targets=(arm64 x86_64) ;;
@@ -17,6 +18,7 @@ app="$tmpdir/工作联系函助手.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp dist/macos/LetterAssistant.html fonts/LetterFang.ttf fonts/Song.ttf fonts/*-OFL.txt fonts/Font-notice.txt packaging/Letter.icns packaging/update-ed25519.pub "$app/Contents/Resources/"
 cp LICENSE "$app/Contents/Resources/LICENSE.txt"
+cp dist/macos/OFDReader.html packaging/ofd/THIRD-PARTY-NOTICES.txt "$app/Contents/Resources/"
 python3 -B office/package.py --word-manifest "$app/Contents/Resources/LetterAssistant.xml"
 python3 packaging/build_peer.py darwin "$arch" "$app/Contents/MacOS/LetterPeer" "$app/Contents/Resources/Go-LICENSE.txt"
 chmod 755 "$app/Contents/MacOS/LetterPeer"

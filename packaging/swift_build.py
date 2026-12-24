@@ -22,6 +22,7 @@ SOURCES = (
     "packaging/NativeMedia.swift", "packaging/NativeFiles.swift",
     "packaging/LayoutProof.swift", "packaging/NativePeer.swift",
     "packaging/VaultStore.swift", "packaging/NativeVault.swift",
+    "packaging/OFDReader.swift",
 )
 MODULE = "LetterAssistant"
 SCHEMA = "letter-swift-objects-v1"
