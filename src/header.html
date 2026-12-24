@@ -9,6 +9,12 @@
 <style id="officeBaseFonts">
 @font-face{font-family:"Letter Fang";src:url("data:font/ttf;base64,%%FANG%%") format("truetype")}
 @font-face{font-family:"Letter Song";src:url("data:font/ttf;base64,%%SONG%%") format("truetype")}
+
+.letterCompletion{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:2px 0 4px;padding:3px 6px;color:var(--sub);font-size:12px;border-left:2px solid var(--accent);background:var(--subtle)}
+.letterCompletion[hidden]{display:none!important}
+.letterCompletionText{flex:1;min-width:80px;overflow-wrap:anywhere}
+.letterCompletion button{font-size:12px;min-height:24px;padding:2px 7px;white-space:nowrap}
+@media print{.letterCompletion{display:none!important}}
 </style>
 <style>
 *{box-sizing:border-box}

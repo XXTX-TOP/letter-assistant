@@ -1,0 +1,204 @@
+// Lightweight inline-style phrase candidates for committed text in the
+// existing textarea editor. No input-method replacement, model, network,
+// clipboard, history or document mutation until an explicit acceptance.
+;(()=>{
+ const groups=Object.freeze({
+  letter:Object.freeze([
+   '烦请贵中心协助核实相关情况。','烦请贵单位协助核实相关情况。',
+   '建议贵单位结合实际情况统筹安排。','请协助核实相关情况，并反馈处理意见。',
+   '现就有关事项函告如下：','以上事项，烦请协助核实并反馈。',
+   '敬请核实有关情况。','特此函达。','感谢贵单位的支持与配合。'
+  ]),
+  request:Object.freeze([
+   '现将有关事项请示如下：','妥否，请批示。','是否可行，请予批示。',
+   '拟请予以审议。','有关事项请予审核。'
+  ]),
+  report:Object.freeze([
+   '现将有关情况报告如下：','下一步，拟结合实际情况持续推进。',
+   '具体情况以实际核实结果为准。','以上情况，特此报告。'
+  ]),
+  notice:Object.freeze([
+   '现将有关事项通知如下：','请相关人员提前做好相关准备。',
+   '请结合实际合理安排。','感谢您的理解与配合。','具体安排以实际通知为准。'
+  ])
+ });
+ const types=Object.freeze({'工作联系函':'letter','函':'letter','协调函':'letter','整改函':'letter','催办函':'letter','回复函':'letter',
+  '请示':'request','项目请示':'request','报告':'report','工作报告':'report','专题报告':'report','通知':'notice','对外通知':'notice',
+  '公告':'notice','通告':'notice','会议通知':'notice','温馨提示':'notice','整改通知书':'notice'});
+ const owns=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
+ // No inferred facts, amounts, codes, URLs, identifiers or line breaks in
+ // any candidate; semantic providers pass the identical output gate.
+ function validSuffix(s){return typeof s==='string'&&s.length>0&&s.length<=64&&/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]+$/u.test(s)}
+ function phrases(kind,line){
+  if(!owns(types,kind)||typeof line!=='string'||line.length>120)return null;
+  let best=null,span=0;
+  for(const phrase of groups[types[kind]]){
+   // A real committed prefix at the line end, not prediction on each
+   // pinyin key. Longest explicit matching prefix wins in dictionary order.
+   for(let n=Math.min(line.length,phrase.length-1);n>=3;n--){
+    if(n<=span)break;
+    if(line.endsWith(phrase.slice(0,n))){
+     const suffix=phrase.slice(n);
+     if(validSuffix(suffix)){best=suffix;span=n}
+     break;
+    }
+   }
+  }
+  return best;
+ }
+ let provider=null;
+ function registerProvider(p){
+  if(provider||!p||typeof p.enabled!=='function'||typeof p.suggest!=='function')return false;
+  provider=Object.freeze({enabled:p.enabled,suggest:p.suggest});
+  return true;
+ }
+ const attached=new Map();
+ const composing=new WeakSet();
+ let generation=0,timer=null,watch=null,controller=null,state=null,accepting=false,commitWait=null,commitTimer=null;
+ const beforeIME=new WeakMap();
+ function panel(field){
+  if(attached.has(field))return attached.get(field);
+  const el=document.createElement('div');el.className='letterCompletion';el.hidden=true;
+  el.setAttribute('role','status');el.setAttribute('aria-live','polite');
+  const text=document.createElement('span');text.className='letterCompletionText';
+  const button=document.createElement('button');button.type='button';button.textContent='采纳 Tab';button.tabIndex=-1;
+  button.setAttribute('aria-label','采纳当前文字候选');
+  // Keep the native textarea focus and native undo history intact.
+  button.addEventListener('pointerdown',e=>e.preventDefault());
+  button.addEventListener('click',()=>accept(field));
+  const cancel=document.createElement('button');cancel.type='button';cancel.textContent='关闭 Esc';cancel.tabIndex=-1;
+  cancel.setAttribute('aria-label','关闭当前文字候选');
+  cancel.addEventListener('pointerdown',e=>e.preventDefault());
+  cancel.addEventListener('click',()=>clear());
+  el.append(text,button,cancel);field.insertAdjacentElement('afterend',el);
+  const result={el,text,button};attached.set(field,result);return result;
+ }
+ function activeKind(field){return typeof projectUI==='undefined'?null:field.id==='body'&&!projectUI.active?'工作联系函':field.id==='docBody'&&projectUI.active?projectUI.kind:null}
+ function current(field){
+  if(!(field instanceof HTMLTextAreaElement)||!['body','docBody'].includes(field.id)||
+     document.activeElement!==field||composing.has(field)||document.hidden||field.disabled||field.readOnly||
+     !field.isConnected||field.closest('[hidden],[inert]')||!field.getClientRects().length||
+     document.body.classList.contains('reading')||typeof projectUI==='undefined')return null;
+  const kind=activeKind(field);
+  if(!owns(types,kind))return null;
+  const pos=field.selectionStart,value=field.value;
+  if(pos!==field.selectionEnd||pos<1||(pos!==value.length&&value[pos]!=='\n'))return null;
+  const stamp=field.id==='body'?revision:projectUI.stamp;
+  let prefix=value.slice(Math.max(0,pos-120),pos).split('\n').pop();
+  if(prefix.charCodeAt(0)>=0xdc00&&prefix.charCodeAt(0)<=0xdfff)prefix=prefix.slice(1);
+  if(prefix.trim().length<3)return null;
+  return {field,kind,pos,value,stamp,prefix};
+ }
+ function same(s){
+  const now=current(s.field);
+  return !!now&&now.kind===s.kind&&now.pos===s.pos&&now.value===s.value&&now.stamp===s.stamp;
+ }
+ function clear(){
+  generation++;
+  clearTimeout(timer);timer=null;clearInterval(watch);watch=null;clearTimeout(commitTimer);commitTimer=null;commitWait=null;
+  controller?.abort();controller=null;
+  if(state){const p=attached.get(state.field);if(p){p.el.hidden=true;p.text.textContent=''}}
+  state=null;
+ }
+ function show(s,suffix,source){
+  if(!same(s)||!validSuffix(suffix)||s.field.maxLength>=0&&s.value.length+suffix.length>s.field.maxLength)return;
+  s.suffix=suffix;s.source=source;
+  const p=panel(s.field);p.text.textContent=(source==='semantic'?'本地 AI 建议：':'常用表达：')+suffix;
+  p.el.hidden=false;
+ }
+ function schedule(field){
+  const s=current(field);
+  if(!s)return;
+  const token=generation;state=s;
+  watch=setInterval(()=>{if(state===s&&!same(s))clear()},150);
+  const suggestion=phrases(s.kind,s.prefix);
+  if(suggestion){show(s,suggestion,'dictionary');return;}
+  // Never load a model for each key. The optional provider is separately
+  // registered and only considered after a committed-text idle interval.
+  if(!provider){clear();return}
+  try{if(!provider.enabled()){clear();return}}catch(_){clear();return}
+  timer=setTimeout(async()=>{
+   timer=null;
+   if(token!==generation||!same(s))return clear();
+   const c=new AbortController();controller=c;
+   try{
+    if(!provider.enabled())return clear();
+    const context=Object.freeze({kind:s.kind,prefix:s.prefix});
+    const suffix=await provider.suggest(context,c.signal);
+    if(token!==generation||c.signal.aborted||state!==s)return;
+    if(!provider.enabled()||!validSuffix(suffix)||!same(s))return clear();
+    show(s,suffix,'semantic');
+   }catch(_){if(token===generation)clear()}
+   finally{if(controller===c)controller=null;}
+  },480);
+ }
+ // Wait briefly after committed input rather than resolving WebKit's caret on
+ // every key. A semantic provider waits another 480ms (600ms total idle).
+ function queue(field){
+  const token=generation;
+  timer=setTimeout(()=>{timer=null;if(token===generation)schedule(field)},120);
+ }
+ function accept(field){
+  const s=state;
+  if(!s||s.field!==field||!s.suffix||!same(s)||!validSuffix(s.suffix))return false;
+  if(s.source==='semantic'){try{if(!provider?.enabled()){clear();return false}}catch(_){clear();return false}}
+  const suffix=s.suffix,expected=s.value.slice(0,s.pos)+suffix+s.value.slice(s.pos);
+  clear();accepting=true;
+  try{
+   // insertText is the browser's native editing transaction, so existing
+   // document input handlers, preview, undo and autosave all see it. Do not
+   // substitute a direct .value write when native editing is unavailable.
+   if(typeof document.execCommand!=='function')return false;
+   const ok=document.execCommand('insertText',false,suffix);
+   return !!ok&&field.value===expected;
+  }catch(_){return false}
+  finally{accepting=false;}
+ }
+ const isBody=e=>['body','docBody'].includes(e?.id)&&e instanceof HTMLTextAreaElement;
+ document.addEventListener('compositionstart',e=>{
+  if(isBody(e.target)){composing.add(e.target);beforeIME.set(e.target,{value:e.target.value,kind:activeKind(e.target)});clear();}
+ },true);
+ document.addEventListener('compositionend',e=>{
+  const field=e.target;
+  if(!isBody(field))return;
+  const before=beforeIME.get(field);beforeIME.delete(field);composing.delete(field);clear();
+  if(!before||!e.data)return;
+  // The existing preview bind's capture listener queues its recovery
+  // input/commit at 0ms. As a document bubble listener, enqueue AFTER it;
+  // never predict from marked pinyin, and never synthesize another input.
+  const token=generation;commitWait={field};
+  commitTimer=setTimeout(()=>{
+   commitWait=null;commitTimer=null;
+   if(token!==generation||document.activeElement!==field||composing.has(field)||
+      before.kind!==activeKind(field)||before.value===field.value)return;
+   queue(field);
+  },0);
+ });
+ document.addEventListener('input',e=>{
+  if(!isBody(e.target)){if(state||timer||commitWait)clear();return}
+  // WebKit's missing final input recovery is an ordinary Event; allow the
+  // composition-end callback to observe that committed value afterward.
+  if(commitWait?.field===e.target&&!e.isComposing&&
+     (!e.inputType||e.inputType==='insertCompositionText'))return;
+  clear();
+  if(accepting||e.isComposing||composing.has(e.target)||!['insertText','insertFromComposition'].includes(e.inputType))return;
+  queue(e.target);
+ });
+ document.addEventListener('keydown',e=>{
+  if(!isBody(e.target)||e.isComposing||composing.has(e.target)||e.keyCode===229)return;
+  if(e.key==='Tab'&&!e.shiftKey&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&state?.suffix&&same(state)){
+   if(accept(e.target)){e.preventDefault();e.stopPropagation();}return;
+  }
+  if(e.key==='Escape'&&state?.suffix&&same(state)){
+   clear();e.preventDefault();e.stopPropagation();return;
+  }
+  if(state||timer||commitWait)clear();
+ },true);
+ document.addEventListener('selectionchange',()=>{if(state&&!same(state))clear()});
+ document.addEventListener('pointerdown',e=>{if((state||timer||commitWait)&&!e.target.closest('.letterCompletion'))clear()},true);
+ document.addEventListener('focusout',e=>{if(isBody(e.target)){composing.delete(e.target);beforeIME.delete(e.target);clear()}},true);
+ window.addEventListener('blur',clear);window.addEventListener('pagehide',clear);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});
+ function providerChanged(){if(state?.source!=='dictionary')clear()}
+ globalThis.letterCompletion=Object.freeze({registerProvider,providerChanged,clear});
+})();
