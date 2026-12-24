@@ -160,7 +160,11 @@
  }
  function show(s,suffix,source,options=[]){
   if(!same(s)||!validSuffix(suffix)||s.field.maxLength>=0&&s.value.length+suffix.length>s.field.maxLength){clear();return;}
-  s.suffix=suffix;s.source=source;s.options=Object.freeze([suffix,...options.filter(x=>x!==suffix&&validSuffix(x))].slice(0,5));
+  s.suffix=suffix;s.source=source;
+  const admitted=[suffix,...options.filter(x=>x!==suffix&&validSuffix(x))].slice(0,5);
+  let ordered=admitted;
+  try{ordered=letterAdaptiveCompletion.rank(s.kind,s.prefix,source,admitted)}catch(_){}
+  s.options=Object.freeze(ordered);
   const p=panel(s.field);p.text.textContent=(source==='semantic'?'本地 AI 建议：':source==='general'?'开放术语：':source==='word'?'专业联想：':'常用表达：')+suffix;p.el.dataset.candidateSource=source;
   p.button.hidden=false;p.button.textContent='采纳 Tab';p.button.setAttribute('aria-label','采纳当前文字候选');
   renderAlternatives(p,s,s.options.slice(1));
@@ -251,7 +255,12 @@
    // substitute a direct .value write when native editing is unavailable.
    if(typeof document.execCommand!=='function')return false;
    const ok=document.execCommand('insertText',false,suffix);
-   return !!ok&&field.value===expected;
+   if(!ok||field.value!==expected)return false;
+   const proofKind=s.kind,proofStamp=field.id==='body'?revision:projectUI.stamp;
+   try{letterAdaptiveCompletion.accepted({field,kind:proofKind,prefix:s.prefix,source:s.source,options:s.options,selected:suffix,
+     pos:s.pos,oldLength:s.value.length,sameContext:()=>activeKind(field)===proofKind&&
+       (field.id==='body'?revision:projectUI.stamp)===proofStamp})}catch(_){};
+   return true;
   }catch(_){return false}
   finally{accepting=false;}
  }
