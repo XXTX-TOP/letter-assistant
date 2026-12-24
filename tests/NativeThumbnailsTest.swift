@@ -59,7 +59,11 @@ import ImageIO
             if let url=gallery.preparedURL{staged.insert(url)}
             try await Task.sleep(nanoseconds:100_000_000)
         }
-        precondition(gallery.isPresenting && owner.isVisible && gallery.successes==2 && gallery.failures==1 && gallery.displayedImages==2)
+        let outcome="Quick Look actual fixture: gallery=\(gallery.isPresenting) owner=\(owner.isVisible) generated=\(gallery.successes) failed=\(gallery.failures) displayed=\(gallery.displayedImages) outcomes=\(gallery.fixtureOutcomes)\n"
+        FileHandle.standardError.write(Data(outcome.utf8))
+        precondition(gallery.isPresenting && owner.isVisible,"Native gallery or editor owner is not visible")
+        precondition(gallery.successes==2 && gallery.failures==1 && gallery.displayedImages==2,"Both valid files must produce actual native content thumbnails, invalid file must fail")
+        precondition(gallery.fixtureOutcomes.count==3 && gallery.fixtureOutcomes[0].hasPrefix("QuickLook type=") && gallery.fixtureOutcomes[1].hasPrefix("QuickLook type=") && gallery.fixtureOutcomes[2].hasPrefix("prepare error="),"Expected two real native image representations and one invalid-source rejection")
         for url in staged{precondition(!fm.fileExists(atPath:url.path))}
         gallery.dismiss();precondition(!gallery.isPresenting && gallery.displayedImages==0 && gallery.preparedURL==nil)
         // Cancellation never opens a stale gallery or changes the source.

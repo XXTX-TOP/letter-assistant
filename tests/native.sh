@@ -4,10 +4,30 @@ source "$(dirname "$0")/mac-test-env.sh"
 cd "$(dirname "$0")/.."
 base=$(mktemp -d "${TMPDIR:-/tmp}/letter-native.XXXXXXXX")
 trap 'rm -rf "$base"' EXIT
+# The real system Quick Look service needs the same app-bundle context as
+# the shipped App. Run the fixture as a separate signed, synthetic-only bundle.
+thumbapp="$base/ThumbnailChecks.app"
+mkdir -p "$thumbapp/Contents/MacOS"
+cat > "$thumbapp/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>ThumbnailChecks</string>
+<key>CFBundleIdentifier</key><string>com.xxtx.letter-assistant.thumbnail-fixture</string>
+<key>CFBundleName</key><string>ThumbnailChecks</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>LSMinimumSystemVersion</key><string>11.0</string>
+</dict></plist>
+PLIST
+plutil -lint "$thumbapp/Contents/Info.plist"
 swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
-  -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit -framework QuickLookThumbnailing \
-  packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeThumbnails.swift tests/NativeThumbnailsTest.swift -o "$base/ThumbnailChecks"
-"$base/ThumbnailChecks"
+  -D LETTER_TEST_FIXTURES -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit -framework QuickLookThumbnailing \
+  packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeThumbnails.swift tests/NativeThumbnailsTest.swift -o "$thumbapp/Contents/MacOS/ThumbnailChecks"
+codesign --force --sign - "$thumbapp"
+codesign --verify --strict "$thumbapp"
+"$thumbapp/Contents/MacOS/ThumbnailChecks"
 swiftc -parse-as-library -O -target "$(uname -m)-apple-macos11.0" \
   -D LETTER_TEST_FIXTURES -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
   packaging/Updates.swift packaging/NativeMedia.swift tests/NativeMediaTest.swift -o "$base/MediaChecks"

@@ -63,7 +63,7 @@ enum LocalThumbnailInput {
               CGImageSourceGetCount(input)==1 else {throw Failure.invalid}
         guard let (sanitized,_)=await renderer.thumbnail(raw,png:ext=="png") else {throw Failure.invalid}
         try Task.checkCancellation()
-        let folder=FileManager.default.temporaryDirectory.appendingPathComponent("letter-thumbnails-"+UUID().uuidString,isDirectory:true)
+        let folder=FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("letter-thumbnails-"+UUID().uuidString,isDirectory:true)
         try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
         let file=folder.appendingPathComponent(ext=="png" ? "Image.png":"Image.jpg")
         do {
@@ -92,6 +92,10 @@ final class NativeThumbnails:NSObject,NSWindowDelegate {
     private var index=0
     private(set) var successes=0
     private(set) var failures=0
+#if LETTER_TEST_FIXTURES
+    // Synthetic fixture diagnostics only; no user filenames or file content.
+    private(set) var fixtureOutcomes=[String]()
+#endif
     init(select:Selection?=nil){self.select=select ?? Self.choose}
     static func choose(_ owner:NSWindow,completion:@escaping ([URL])->Void){
         let panel=NSOpenPanel()
@@ -193,26 +197,46 @@ final class NativeThumbnails:NSObject,NSWindowDelegate {
                 self.stage=nil;self.prepared=input
                 let size=CGSize(width:LocalThumbnailInput.side,height:LocalThumbnailInput.side)
                 let scale=min(2,max(1,self.window?.backingScaleFactor ?? 1))
-                let request=QLThumbnailGenerator.Request(fileAt:input.url,size:size,scale:scale,representationTypes:.thumbnail)
+                // Ask for image-content representations, never a generic icon.
+                // Explicit UTI avoids provider selection relying on filename metadata.
+                let request=QLThumbnailGenerator.Request(fileAt:input.url,size:size,scale:scale,representationTypes:[.thumbnail,.lowQualityThumbnail])
+                request.iconMode=false
+                if #available(macOS 15,*) {request.contentType=input.url.pathExtension=="png" ? .png:.jpeg}
                 self.request=request
                 QLThumbnailGenerator.shared.generateBestRepresentation(for:request){[weak self] representation,error in
                     DispatchQueue.main.async{
                         guard let self,self.token==session,self.index==current else{return}
-                        self.request=nil;self.prepared?.remove();self.prepared=nil
-                        if error==nil,let picture=representation?.cgImage,picture.width>0,picture.height>0,
-                           picture.width<=640,picture.height<=640{
-                            self.cells[current].image.image=NSImage(cgImage:picture,size:.zero)
-                            self.finish(true)
-                        }else{self.finish(false)}
+                        self.request=nil
+                        // Keep the read-only staging file alive until the returned
+                        // representation has been materialized into an NSImage.
+                        let result:Bool,detail:String
+                        if error==nil,let representation,
+                           representation.type == .thumbnail || representation.type == .lowQualityThumbnail {
+                            let picture=representation.cgImage
+                            result=picture.width>0 && picture.height>0 && picture.width<=640 && picture.height<=640
+                            if result {self.cells[current].image.image=NSImage(cgImage:picture,size:.zero)}
+                            detail="QuickLook type=\(representation.type.rawValue) pixels=\(picture.width)x\(picture.height)"
+                        }else{
+                            result=false
+                            let failure=error as NSError?
+                            detail="QuickLook error=\(failure?.domain ?? "no-image"):\(failure?.code ?? -1) type=\(String(describing:representation?.type))"
+                        }
+                        self.prepared?.remove();self.prepared=nil
+                        self.finish(result,detail:detail)
                     }
                 }
             }catch{
                 guard let self,self.token==session else{return}
-                self.stage=nil;self.finish(false)
+                self.stage=nil
+                let failure=error as NSError
+                self.finish(false,detail:"prepare error=\(failure.domain):\(failure.code)")
             }
         }
     }
-    private func finish(_ ok:Bool){
+    private func finish(_ ok:Bool,detail:String){
+#if LETTER_TEST_FIXTURES
+        fixtureOutcomes.append(detail)
+#endif
         if ok{successes+=1;cells[index].status.stringValue="缩略图就绪"}
         else{failures+=1;cells[index].status.stringValue="无法生成（不支持或超限）"}
         index+=1;next()
@@ -226,6 +250,9 @@ final class NativeThumbnails:NSObject,NSWindowDelegate {
         if let request{QLThumbnailGenerator.shared.cancel(request)}
         request=nil;prepared?.remove();prepared=nil
         window=nil;files=[];cells=[];index=0;successes=0;failures=0
+#if LETTER_TEST_FIXTURES
+        fixtureOutcomes=[]
+#endif
     }
     func dismiss(){if let window{window.close()};clear()}
     func stop(){selecting=false;dismiss()}
