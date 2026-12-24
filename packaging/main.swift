@@ -109,6 +109,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private let quickLook = NativeQuickLook()
     private let thumbnails = NativeThumbnails()
     private let speechTool = NativeSpeechTool()
+    private let fileIntegrity = NativeFileIntegrity()
     fileprivate var startup:NativeStage?
     // Explicit hosted validation only. Reuse the existing readiness check
     // and emit one static status to redirected stdout, never document data.
@@ -233,6 +234,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         let speechItem=toolMenu.addItem(withTitle:"本地录音转文字…",action:#selector(showSpeechTool),keyEquivalent:"")
         speechItem.target=self
         pdfReview.installMenu(menu)
+        fileIntegrity.add(to:menu,owner:window)
         let help=NSMenu(title:"帮助")
         let helpEntry=NSMenuItem()
         menu.addItem(helpEntry)
@@ -464,6 +466,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         if let helpBook {NSApp.unregisterUserInterfaceItemSearchHandler(helpBook)}
         quickLook.stop()
         thumbnails.stop()
+        fileIntegrity.stop()
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.stopWatching();updates.applyOnExit()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
