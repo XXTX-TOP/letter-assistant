@@ -38,3 +38,15 @@ for(const [line,preferred] of topicCases){const actual=find(kind,line),base=matr
 for(const [line,preferred] of nonTopicCases){const actual=find(kind,line);assert.equal(actual[0],preferred,line);assert.deepEqual(actual,matrix[line.slice(-1)],line+' no-confident-topic means original order');}
 for(const line of ['姓名集水井，需水','房号，排烟，核查风','金额，保修期，需保','未知设备故障报','2027抄表，需水','读卡，检查门'])assert.deepEqual(find(kind,line),[],line);
 console.log(JSON.stringify({topicPairs:topicCases.length,top1:topicCases.length,baseFirstAlreadyCorrect:topicCases.length-better,contextImproved:better,neutralOrConflicting:nonTopicCases.length,noNewCandidates:true}));
+
+// Double-word reordering can promote the sixth candidate without changing
+// the default engineering dictionary or manufacturing a new suffix.
+const {rankDouble}=require('../src/professional-word-candidates.js');
+const elevator=['维保','调试','设备','机房','底坑'];
+assert.deepEqual(rankDouble(kind,'底坑积水，需电梯','井道',elevator),['底坑','井道','维保','调试','设备']);
+assert.deepEqual(rankDouble(kind,'保养周期，核查电梯','井道',elevator),['维保','井道','调试','设备','机房']);
+assert.equal(rankDouble(kind,'电梯','井道',elevator),null);
+assert.equal(rankDouble(kind,'保养周期与平层偏差，核查电梯','井道',elevator),null);
+for(const line of ['账号密码，核查电梯','账户，核查电梯','银行卡，核查电梯','金额，核查电梯']){assert.deepEqual(find(kind,line),[]);assert.equal(rankDouble(kind,line,'井道',elevator),null)}
+assert.equal(rankDouble(kind,'现场核查电梯','井道',['虚构词']),null,'unknown candidate must not be admitted');
+console.log('Explicit double-word context may promote existing sixth option; conflict/default/privacy and non-public option rejected.');

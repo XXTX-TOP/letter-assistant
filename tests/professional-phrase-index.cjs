@@ -90,3 +90,11 @@ for(let round=0;round<5;round++){
 assert(count>0);runs.sort((a,b)=>a-b);
 console.log(JSON.stringify({phrases:273,newPhrases:250,examples:examples.length,schemaRejections:10,shortAnchors:engine.stats.shortAnchors,shortKindChecks:terms.entries.reduce((n,x)=>n+x.kinds.length,0),prefixBuckets:engine.stats.prefixes,maxBucket:engine.stats.maxBucket,equivalentChecks,maxLookups:engine.stats.maxPrefix-2,lookup100kMedianMsPer20k:runs[2],samplesMs:runs}));
 console.log('PASS professional phrase index, legacy behavior, schema and privacy boundaries');
+
+// New typed-context protections also apply before dictionary short/long lookup.
+// Do not conflate public dictionary source words with actual private input.
+for(const kind of Object.keys(types))for(const marker of ['账号','账户','密码','密钥','金额','单价','银行卡','合同编号']){
+ assert.equal(engine.find(kind,marker+'，核查电梯'),null,kind+' '+marker+' short');
+ assert.equal(engine.find(kind,marker+'，需要进一步核实'),null,kind+' '+marker+' phrase');
+}
+console.log('PASS typed sensitive marker rejection across all existing document aliases');

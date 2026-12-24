@@ -5,6 +5,9 @@ const letterPhraseIndex=(()=>{
  const text=/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]+$/u;
  const lineText=/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…— \u3000]+$/u;
  const privateText=/姓名|身份证|手机|电话|联系方式|房号|门牌|文号|发文字号|先生|女士|住址|(?:[零〇一二三四五六七八九十百千万亿两]+)(?:年|月|日|元|栋|室|号|层|台|件)/;
+ // Additional protected input markers are checked only on typed context,
+ // not on the public catalog source: generic terms are not private records.
+ const privateContext=/账号|账户|密码|密钥|金额|单价|银行卡|合同编号/u;
  const own=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
  const groupFor=Object.freeze({'函':'letter','请示':'request','报告':'report','通知':'notice','纪要':'minutes'});
  const roleOrder=Object.freeze({
@@ -74,7 +77,7 @@ const letterPhraseIndex=(()=>{
   // Bounded by at most 29 bucket lookups, catalog limit, and a 120-character admitted line.
   const maxPrefix=Math.min(31,longest),prefixes=Object.values(maps).reduce((n,m)=>n+m.size,0);
   function admitted(kind,line){
-   return typeof kind==='string'&&own(kinds,kind)&&typeof line==='string'&&line.length<=120&&lineText.test(line)&&!privateText.test(line);
+   return typeof kind==='string'&&own(kinds,kind)&&typeof line==='string'&&line.length<=120&&lineText.test(line)&&!privateText.test(line)&&!privateContext.test(line);
   }
   // Only reviewed two-Han anchors. Standalone/after punctuation is safe;
   // within a running sentence require a bounded neutral engineering context.

@@ -96,8 +96,53 @@ const letterProfessionalWordCandidates=(()=>{
   '保':[['修',/质保|保修期|售后维修/],['温',/节能|保温|外墙结露/],['养',/维保计划|保养记录/],['洁',/清洁|环境卫生/]],
   '房':[['修',/户内维修|返修记录|房修工单/],['屋',/房屋使用|房屋质量/]]
  });
- function orderByTopic(key,before,options){
-  const rules=topicRules[key];
+ // The same evidence rule is useful when the two-character engineering
+ // dictionary has a legitimate default, but explicit domain context supports
+ // a different existing choice. Only the six already-reviewed pools qualify.
+ const doubleTopicRules=Object.freeze({
+  '电梯':[
+   ['维保',/维护保养|保养周期|保养计划|维保计划|维保记录|维保周期|维保合同|例行保养|润滑/],
+   ['调试',/平层|运行参数|门机|试运行|联调|调试记录|调试方案|参数设置/],
+   ['设备',/设备清单|设备移交|设备台账|零部件|设备铭牌/],
+   ['机房',/机房|曳引机房/],
+   ['底坑',/底坑|井底积水|缓冲器|底坑爬梯/],
+   ['井道',/井道|导轨|层站|井壁/]
+  ],
+  '消防':[
+   ['系统',/系统调试|系统功能|主机系统|消防主机|火灾报警系统|供水系统/],
+   ['设施',/设施清单|设施巡查|消防设施|设施台账|消火栓|喷淋末端/],
+   ['设备',/设备台账|器材台账|灭火器|设备铭牌|设备清单/],
+   ['联动',/联动|联锁|信号反馈/],
+   ['通道',/疏散路线|疏散通道|安全出口|疏散走道|逃生通道|通道堵塞/]
+  ],
+  '排水':[
+   ['管道',/管道接口|管道堵塞|管径|支管|管网接驳/],
+   ['系统',/集水井|泵组|污水泵|污水提升|自动抽排|泵站/],
+   ['立管',/立管|竖向排水|竖管/],
+   ['设施',/设施清单|排水设施|沟渠|地漏格栅|排水沟/]
+  ],
+  '渗漏':[
+   ['水',/水迹|湿痕|滴水|积水|水印|返潮/],
+   ['点',/漏点|点位定位|具体点位|定位检查/],
+   ['处理',/堵漏方案|止漏方案|封堵措施|修复方案|漏水修复|修补措施/],
+   ['检测',/检测报告|试验检测|淋水试验|红外检测|渗漏检测|测漏/]
+  ],
+  '整改':[
+   ['方案',/修复方法|施工方案|技术方案|整改方案|处理方案|修复路径/],
+   ['计划',/时间表|排期|计划安排|计划节点|整改计划|完成期限/],
+   ['措施',/防范办法|防护措施|安全措施|整改办法|处理措施/],
+   ['进度',/完成比例|进度汇报|已完成|未完成|销项进展|整改进度/]
+  ],
+  '工程':[
+   ['整改',/质量缺陷|工程问题|缺陷清单|整改事项|返修问题/],
+   ['验收',/竣工验收|联合验收|承接查验|验收标准|复验/],
+   ['移交',/移交清单|交接台账|资产移交|移交资料|移交手续/],
+   ['进度',/工期节点|施工进度|施工计划|工期安排|工程进展/],
+   ['资料',/归档资料|技术档案|竣工资料|资料清单|图纸资料/]
+  ]
+ });
+ function orderByTopic(key,before,options,ruleSet=topicRules){
+  const rules=ruleSet[key];
   if(!rules||!before)return options;
   const recent=before.slice(-80);
   let preferred=null;
@@ -111,7 +156,7 @@ const letterProfessionalWordCandidates=(()=>{
  const safe=/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…— \u3000]+$/u;
  const boundary=/[，。；：！？、（）《》“”‘’…— \u3000]$/u;
  const neutral=/(?:发现|存在|疑似|未见|排查|核实|处理|检查|核查|复查|观察|出现|协调|涉及|关于|针对|现场|组织|防止|需)$/u;
- const sensitive=/姓名|身份证|手机|电话|联系方式|房号|门牌|文号|发文字号|先生|女士|住址|账号|密码|密钥|金额|单价|(?:[零〇一二三四五六七八九十百千万亿两]+)(?:年|月|日|元|栋|室|号|层|台|件)/u;
+ const sensitive=/姓名|身份证|手机|电话|联系方式|房号|门牌|文号|发文字号|先生|女士|住址|账号|账户|密码|密钥|金额|单价|银行卡|合同编号|(?:[零〇一二三四五六七八九十百千万亿两]+)(?:年|月|日|元|栋|室|号|层|台|件)/u;
  function atBoundary(before){return !before||boundary.test(before)||neutral.test(before)}
  function find(kind,line){
   if(!kinds.has(kind)||typeof line!=='string'||line.length>120||!safe.test(line)||sensitive.test(line))return none;
@@ -125,6 +170,19 @@ const letterProfessionalWordCandidates=(()=>{
   }
   return none;
  }
- return Object.freeze({find});
+ // Return null unless a clear cue promotes an existing choice. The complete
+ // pool includes the dictionary default even when six choices exist; the
+ // user-visible result is still bounded to at most five by the controller.
+ function rankDouble(kind,line,primary,alternatives){
+  if(!kinds.has(kind)||typeof line!=='string'||line.length>120||!safe.test(line)||sensitive.test(line)||
+     typeof primary!=='string'||!Array.isArray(alternatives)||alternatives.length>5)return null;
+  const key=line.slice(-2),before=line.slice(0,-2),reviewed=two[key];
+  if(!Object.prototype.hasOwnProperty.call(two,key)||!reviewed||!atBoundary(before)||!before||
+     alternatives.some(x=>!reviewed.includes(x)))return null;
+  const pool=[primary,...alternatives.filter(x=>x!==primary)];
+  const ordered=orderByTopic(key,before,pool,doubleTopicRules);
+  return ordered===pool?null:Object.freeze(ordered.slice(0,5));
+ }
+ return Object.freeze({find,rankDouble});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=letterProfessionalWordCandidates;

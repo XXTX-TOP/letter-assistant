@@ -22,3 +22,9 @@ Rime思路参考而非直接复用代码或数据。保留原候选词列表、�
 - [librime TableTranslator](https://github.com/rime/librime/blob/d7292702c7177d080fca037bb372146c5fb4df5b/src/rime/gear/table_translator.cc#L250-L315) / [ScriptTranslator](https://github.com/rime/librime/blob/d7292702c7177d080fca037bb372146c5fb4df5b/src/rime/gear/script_translator.cc#L215-L242)：先词典候选，再可选语境加权；[前文](https://github.com/rime/librime/blob/d7292702c7177d080fca037bb372146c5fb4df5b/src/rime/gear/script_translator.cc#L327-L355)和[用户词频](https://github.com/rime/librime/blob/d7292702c7177d080fca037bb372146c5fb4df5b/src/rime/dict/user_dictionary.cc#L433-L474)依提交事件，另有[撤销学习会话](https://github.com/rime/librime/blob/d7292702c7177d080fca037bb372146c5fb4df5b/src/rime/gear/memory.cc#L128-L162)；BSD许可。
 - [librime-predict](https://github.com/rime/librime-predict/blob/920bd41ebf6f9bf6855d14fbe80212e54e749791/src/predict_engine.cc#L29-L70)：已上屏内容查预测数据库，独立于拼音编码；BSD-3-Clause。
 - [librime-octagram](https://github.com/lotem/librime-octagram/blob/57d18b9f58e5284bd891d559f6bdd16cf60341e9/src/octagram.cc#L107-L145)：有限尾部搭配评分与不足匹配惩罚；BSD许可。语法模型数据、第三方词库许可未假定随代码许可自动取得；THUOCL的DF不等同语境条件概率。此PR未复制任何上述源码或数据库，不对现有许可及底层输入法作变更。
+
+## 双字候选的领域证据优先（2026-12-25）
+
+旧固定27,386例的78非Top1中，65条是合法单字备选，6条是电梯井道这一已有专业首选不在测试目标多选集合中，7条为明确安全弃答；不能以测评目标替代真实语境。新规则仅当明确领域线索给出足够证据时，才把原审定六组双字词的已存在选项重排，例如保养周期→电梯维保、平层偏差→电梯调试、底坑积水→电梯底坑。拼接候选池时保留专业字典首选和词级备选，先看最多六个已公开审定选项后只展示五个；不会把原第六个“底坑”因为固定截断而永远排除。无证据/冲突按原序，长专业短语优先不变，词频未造假、未使用用户正文或未授权数据。保留此前所有单字、开放共同段、纯备选、IME和Tab安全。
+
+额外发现5个保护样本（账号密码/金额/账户/银行卡等）旧专业字典仍给灰字。新增输入语境护栏，与通用词的标识一致；只约束已输入文本，未改变公开词库数据许可/词条验证。冻结53条开发挑战 Git blob `041705ad3e80f6f2e9975ee015a72398dad7dd94` / SHA256 `332e9519ebe4838c243be5596ab34beb52d6d4cdad7d2dc8462f3399babc3a67`（28明确、13控制、12保护），旧6/28 Top1、27/28 Top5、13控制、5保护误提示。另有独立盲挑战37条在候选冻结前生成，SHA256 `b4004a930cf0f42f28617ca3e1ccb4a3394e665cbf58b9f064516ff8488f490b`，实现作者未见输入。原固定矩阵不更改，仍独立报告确定性、歧义和保护结果。所有测试为虚构示例。

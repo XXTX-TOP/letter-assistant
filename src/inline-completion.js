@@ -206,8 +206,12 @@
   watch=setInterval(()=>{if(state===s&&!same(s))clear()},150);
   const suggestion=phrases(s.kind,s.prefix);
   const words=letterProfessionalWordCandidates.find(s.kind,s.prefix);
-  if(suggestion){show(s,suggestion,'dictionary',words);return;}
-  if(words.length){show(s,words[0],'word',words);return;}
+  if(suggestion){
+   const ranked=words.length&&indexed.findShort(s.kind,s.prefix)===suggestion?letterProfessionalWordCandidates.rankDouble(s.kind,s.prefix,suggestion,words):null;
+   if(ranked){show(s,ranked[0],'word',ranked);return;}
+   show(s,suggestion,'dictionary',words);return;
+  }
+  if(words.length){const ranked=letterProfessionalWordCandidates.rankDouble(s.kind,s.prefix,words[0],words)||words;show(s,ranked[0],'word',ranked);return;}
   const general=letterGeneralOfficeLexicon.resolve(s.prefix);
   if(general){showGeneral(s,general);return;}
   // Never load a model for each key. The optional provider is separately

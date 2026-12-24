@@ -96,6 +96,32 @@ const {execFileSync}=require('node:child_process'),assert=require('node:assert/s
   }
   console.log('Actual contextual candidate rank: 29 explicit domain cases, 18 neutral/conflict cases; candidates unchanged, private contexts rejected.');
   console.log('Actual editor matrix: 64/69 committed single Han matched; five intentional abstentions, ordered alternatives, keyboard acceptance, undo, no private contexts.');
+  // Predeclared 53-case cross-template challenge, frozen before ranker changes.
+  const doubleChallenge=JSON.parse(fs.readFileSync(require('node:path').join(__dirname,'fixtures/professional-double-topic-v1.json'),'utf8'));
+  assert.equal(doubleChallenge.length,53);
+  let positives=0,controls=0,rejected=0;
+  for(const test of doubleChallenge){
+   assert(await p.evaluate(kind=>projectUI.choose(kind,null,true),test.kind),'actual template '+test.kind);
+   const actualField=p.locator(test.kind==='工作联系函'?'#body':'#docBody'),actualHint=p.locator(test.kind==='工作联系函'?'#body+.letterCompletion':'#docBody+.letterCompletion');
+   await actualField.fill('');await actualField.focus();await p.keyboard.insertText(test.input);
+   if(test.mode==='abstain'){await p.waitForTimeout(250);assert(await actualHint.isHidden(),test.input);rejected++;continue}
+   await actualHint.waitFor({state:'visible'});
+   const candidate=await actualHint.locator('.letterCompletionText').textContent();
+   assert(candidate.endsWith('：'+test.expected[0]),test.kind+' '+test.input+' '+candidate);
+   assert.equal(await actualField.inputValue(),test.input);
+   if(test.group==='explicit-double-topic')positives++;else controls++;
+  }
+  assert.equal(positives,28);assert.equal(controls,13);assert.equal(rejected,12);
+  // Actual structured document field acceptance and native undo.
+  assert(await p.evaluate(()=>projectUI.choose('专题报告',null,true)));
+  const structured=p.locator('#docBody'),structuredHint=p.locator('#docBody+.letterCompletion');
+  await structured.fill('');await structured.focus();await p.keyboard.insertText('底坑积水，需电梯');await structuredHint.waitFor({state:'visible'});
+  assert.match(await structuredHint.innerText(),/专业联想：底坑/);
+  assert.equal(await structured.inputValue(),'底坑积水，需电梯');
+  assert.doesNotMatch(await p.textContent('#sheets'),/需电梯底坑/);
+  await p.keyboard.press('Tab');assert.equal(await structured.inputValue(),'底坑积水，需电梯底坑');
+  await p.keyboard.press(process.platform==='darwin'?'Meta+z':'Control+z');assert.equal(await structured.inputValue(),'底坑积水，需电梯');
+  console.log('Actual 53-case cross-template double-word matrix: 28 explicit first choices, 13 neutral/conflict original defaults, 12 protected abstentions; structured-field Tab/native undo PASS.');
   assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
   console.log('Actual offline editor: single Han alternatives, Tab/click/Esc/undo, synthetic composition gating, rejected sensitive prefixes, existing professional/general candidates and Word/PDF exclusion PASS');
  }finally{await browser.close()}
