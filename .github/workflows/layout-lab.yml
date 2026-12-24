@@ -68,9 +68,7 @@ jobs:
           packages: libreoffice-writer fonts-noto-cjk fontconfig python3-venv
       - name: Prepare the visual regression environment
         timeout-minutes: 8
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/lab-env"
+        run: python3 -m venv "$RUNNER_TEMP/lab-env"
       - uses: ./.github/actions/python-test-wheels
         with:
           package: pymupdf

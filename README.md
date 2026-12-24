@@ -4,29 +4,116 @@
 
 **源码公开 · 限非商业使用 · 允许插件二次开发**　[查看许可](LICENSE)
 
-面向物业、工程和项目团队的离线文书工具。选一个模板，在左侧填写内容，右侧实时查看分页和落款，再导出可编辑的 Word 文档。
+面向高频、标准化文书场景的**离线公文编制与排版工具**。从选择文种、填写结构化内容到版式预览、导出和留档，把重复的格式操作交给模板和排版引擎，让经办人把精力放在事实、内容与审核上。
+
+**统一文书格式，不必每次从空白文档重新排版。**
 
 **[下载最新稳定版](https://github.com/XXTX-TOP/letter-assistant/releases/latest)**　·　[使用手册](GUIDE.md)　·　[模板目录](TEMPLATES.md)　·　[修改已有 Word](WORD-IMPORT.md)　·　[反馈问题](https://github.com/XXTX-TOP/letter-assistant/issues)
 
+![工作联系函助手完整离线编辑器：左侧模板库与结构化填写区，右侧显示带文号、主送单位、标题层级和落款的通用函。](docs/readme-screenshots/01-document-overview.webp)
+
+*真实软件界面：从文种和格式开始，到左侧输入、右侧实时看稿，再导出可编辑的 Word 文件。本文新增截图取自 v1.6.16 主线源码（提交 `57c326dc`）构建的完整离线编辑器（云端 Chromium），均使用虚构单位、事项、编号和演示统计；未使用真实业务资料、公章或企业标识。截图环境使用随附的开源备用字体，页脚的字体状态如实保留，不代表本机安装了原字库。*
+
+
+## 开发初衷与产品定位
+
+这个项目来自日常办公中一个很实际的问题：撰写工作联系函、通知、请示和会议纪要时，真正需要重新思考的是本次事项和内容，字体、页边距、行距、标题层级、表格、编号和落款却往往也要一遍遍调整。使用已经改过多次的旧文档，又容易漏改日期、文号、收件单位、附件和旧数据。对每天处理大量固定格式文书的基层工作人员，这些重复劳动会占用很多时间。
+
+工作联系函助手希望把**写内容**和**定版式**适当分离：由模板承载重复的规则，由使用人填写真实情况，由软件负责预览和输出，再由经办人核对、提交审批及发送。它不是为了替代每一种办公软件，而是希望让常用文书的编制更加稳定、可复用、可检查。
+
+设计时主要考虑以下场景：
+
+- 办公室、行政、综合管理岗位：有固定格式的通知、请示、报告、函及会议材料；
+- 工程、服务、项目管理等岗位：涉及跨部门协调、工作安排、整改、统计和跟进；
+- 定期汇报和表单填报：重复使用同一版式，但每次更新事实数据、日期和明细；
+- 需要沿用既有 Word 模板的使用者：希望减少重排，不希望整篇原稿因一次局部修改而变化。
+
+这些是产品的设计场景，不等于对任何单位或用途的额外授权。当前版本仅在许可允许的非商业范围内使用；经营性办公、收费部署及商用集成须获得另行授权，详见 [LICENSE](LICENSE)。
+
+### 我们重点解决什么问题
+
+| 传统编制中的常见问题 | 本项目的处理思路 |
+| --- | --- |
+| 每次从旧稿或空白页重新设置样式 | 将常用文书结构和版式固化成可选模板 |
+| 不同经办人的格式不一致 | 用统一的页面参数、标题层级、段落和字体规则生成预览与 Word |
+| 反复在正文、打印预览和 PDF 之间切换 | 左侧编辑、右侧实时预览，直观看到分页和落款变化 |
+| 同一份文件有多个编号、重复字段和历史数据 | 将可填写字段分别管理，提供模板复用和发送前核对 |
+| 导出后需要同事继续处理 | 提供可编辑 DOCX，不强迫使用者改变已有 Word、WPS 或 OA 流程 |
+| 生成成品后难以查找、复盘或续办 | 保存草稿、登记实际发出事项，按条件查找并备份 |
+
+### 五个核心环节
+
+| 环节 | 当前能力 |
+| --- | --- |
+| **编制** | 文种分类、结构化填写、粘贴整篇、局部文字样式、常用单位和项目；1.6.17 模板目录包含 12 类、147 个用途入口。 |
+| **规范** | 企业标准、国标参照、自定义版式；统一管理纸张、版心、字体、字号、段落、表格、标题和落款，实时预览实际内容。 |
+| **校验** | 发送前检查、原稿与修订稿对比、字体来源及格式核对等辅助工具；对明确的中文半角标点问题可按规则处理，不能代替人工审核。 |
+| **管理** | 常用模板保存、草稿恢复、本机发文台账、成品备份和恢复；具体入口、模板与操作因版本而异。 |
+| **输出** | 可编辑 Word（DOCX）、支持版本内的 PDF 导出或浏览器打印、空白表和离线脚本调用；原稿修订另存副本。 |
+
+标准公文模板参考 [《党政机关公文处理工作条例》](https://www.miit.gov.cn/xwdt/szyw/art/2020/art_6afb8ee6d07540dcacccbeb47dbc0fd4.html) 的文种分类及 [GB/T 9704—2012](https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=F3CC9BEF482524C895FDA7A08BB4A70E) 的页面排版要求。企业自有格式与党政公文版式分别设置；文种、纸型及格式参数正确，不代表整份文稿已经合规、获准发出或通过任何官方认证。单位细则、密级、用印、签发和实际打印等仍须由相应人员核对。
+
+12 类模板覆盖标准公文、商务函件、工程技术、行政制度、计划与汇报、会议管理、员工考核、法律及合同、公共通知与提示、设备安全管理、工程管理表单和标准化管理等场景。许多文种共用版式与数据校验逻辑，具体入口、填写要求及版本差异见 [模板目录](TEMPLATES.md)。
+
+### 软件的边界
+
+- **不是通用文字处理器。** 对于自由排版、复杂图形、宏、受保护控件或特殊签章等场景，继续使用原有 Word / WPS；本助手更适合高频、格式相对固定的文稿。
+- **不是审批或签章平台。** 软件支持编制、导出和登记，不自动代表单位送达、审签、用印、验收或销项。可把成品送入已有 OA、审批及归档流程；电子签名、电子印章和权限审批仍由具备授权的系统和经办人处理。
+- **不是自动作出业务判断的工具。** 版式检查和表单计算属于规则辅助。待核数据不默认为零，未确认结果不自动视为完成；模板提纲不是既成事实。
+
+**快速导航：** [安装](#安装) · [版本怎么选](#版本怎么选) · [Linux 预发布](#linux-与信创环境独立预发布) · [第一次使用](#第一次使用) · [功能实图](#功能图解从编制到管理) · [常用工作](#常用工作) · [常见问题](#常见问题) · [技术架构](#技术架构与开发理念) · [开发与授权](#开发与授权)
+
 ## 安装
 
-**初次使用建议先选一个版本。** Mac 用户在“关于本机”查看芯片，Windows 用户在“设置 → 系统 → 系统信息”查看系统类型。下表列出 1.6.16 对应的文件。请先在[发布页](https://github.com/XXTX-TOP/letter-assistant/releases)确认版本。若尚未列出，请使用上方的最新稳定版入口。
+**初次使用建议先选一个版本。** Mac 用户在“关于本机”查看芯片，Windows 用户在“设置 → 系统 → 系统信息”查看系统类型。下表列出 1.6.17 对应的文件。请先在[发布页](https://github.com/XXTX-TOP/letter-assistant/releases)确认版本。若尚未列出，请使用上方的最新稳定版入口。
 
 | 设备 | 安装包 | 适用场景 |
 | --- | --- | --- |
-| Mac，Apple 芯片 | [Apple Silicon · arm64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.16/LetterAssistant-1.6.16-macOS-arm64-Setup.pkg) | M 系列，macOS 11 及以上 |
-| Mac，Intel 芯片 | [Intel · x86_64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.16/LetterAssistant-1.6.16-macOS-x86_64-Setup.pkg) | macOS 11 及以上 |
-| Windows 10 / 11 | [原生版 · x64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.16/LetterAssistant-1.6.16-Native-Windows-x64-Setup.exe)　[ARM64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.16/LetterAssistant-1.6.16-Native-Windows-arm64-Setup.exe)　[x86](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.16/LetterAssistant-1.6.16-Native-Windows-x86-Setup.exe) | 无需浏览器，可同网合写文字和表格。常见的 64 位 Intel 和 AMD 电脑选 x64 |
-| Windows 完整编辑器 | [Windows 10 / 11](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.16/LetterAssistant-1.6.16-Win10-11-Setup.exe)　[Windows 11 ARM64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.16/LetterAssistant-1.6.16-Win10-11-ARM64.msi) | 浏览器运行，可修改 DOCX、附照片和管理发文台账，无同网协作 |
-| 免安装 | [完整离线编辑器](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.16/LetterAssistant-1.6.16-Offline.html)　[直接打开考核单](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.16/LetterAssistant-1.6.16-Assessment.html)　[直接打开整改日报](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.16/LetterAssistant-1.6.16-Daily.html) | 先保存到本机，再用兼容浏览器打开 |
+| Mac，Apple 芯片 | [Apple Silicon · arm64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.17/LetterAssistant-1.6.17-macOS-arm64-Setup.pkg) | M 系列，macOS 11 及以上 |
+| Mac，Intel 芯片 | [Intel · x86_64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.17/LetterAssistant-1.6.17-macOS-x86_64-Setup.pkg) | macOS 11 及以上 |
+| Windows 10 / 11 | [原生版 · x64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.17/LetterAssistant-1.6.17-Native-Windows-x64-Setup.exe)　[ARM64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.17/LetterAssistant-1.6.17-Native-Windows-arm64-Setup.exe)　[x86](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.17/LetterAssistant-1.6.17-Native-Windows-x86-Setup.exe) | 无需浏览器，可同网合写文字和表格。常见的 64 位 Intel 和 AMD 电脑选 x64 |
+| Windows 完整编辑器 | [Windows 10 / 11](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.17/LetterAssistant-1.6.17-Win10-11-Setup.exe)　[Windows 11 ARM64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.17/LetterAssistant-1.6.17-Win10-11-ARM64.msi) | 浏览器运行，可修改 DOCX、附照片和管理发文台账，无同网协作 |
+| 免安装 | [完整离线编辑器](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.17/LetterAssistant-1.6.17-Offline.html)　[直接打开考核单](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.17/LetterAssistant-1.6.17-Assessment.html)　[直接打开整改日报](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.17/LetterAssistant-1.6.17-Daily.html) | 先保存到本机，再用兼容浏览器打开 |
 
 模板填写和 Word 导出可离线完成，无需安装 Office、WPS、Python 或 Node.js。Mac 应用使用系统 WebKit。Windows 原生版无需浏览器，完整编辑器使用本机兼容的 Edge、Chrome 或 Firefox。
 
-安装前可对照 [SHA256SUMS.txt](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.16/SHA256SUMS.txt) 核对文件。Mac 应用使用临时签名，安装包尚未做 Developer ID 签名和公证。Windows 安装包尚未做 Authenticode 签名。请从本仓库的 [Releases](https://github.com/XXTX-TOP/letter-assistant/releases) 下载，遵循所在单位的安装要求。
+安装前可对照 [SHA256SUMS.txt](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.17/SHA256SUMS.txt) 核对文件。Mac 应用使用临时签名，安装包尚未做 Developer ID 签名和公证。Windows 安装包尚未做 Authenticode 签名。请从本仓库的 [Releases](https://github.com/XXTX-TOP/letter-assistant/releases) 下载，遵循所在单位的安装要求。
 
 首次安装 Mac 版请使用上表带 `Setup` 的安装包，可在安装时查看字体说明。应用内更新使用同架构的基础包。模板、预览和导出使用随附的可分发字体。要求严格还原原稿时请检查字体名称，并核对替代字体和换行。
 
-本版共 17 个文件，另提供 [Word 与 WPS 工具包](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.16/LetterAssistant-1.6.16-LayoutLab.zip)、[离线脚本工具包](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.16/LetterAssistant-1.6.16-Dot.zip)和[完整清单说明](ENGINEERING.md)。
+本版共 17 个文件，另提供 [Word 与 WPS 工具包](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.17/LetterAssistant-1.6.17-LayoutLab.zip)、[离线脚本工具包](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.17/LetterAssistant-1.6.17-Dot.zip)和[完整清单说明](ENGINEERING.md)。
+
+## 版本怎么选
+
+如果主要任务是固定格式文书，通常只需选择一次适合本机工作方式的版本。下表区分正式版三种形态；Linux 预发布版的适用环境、具体功能与验证范围见下一节，不以本表推定。
+
+| 能力 | macOS 应用 | Windows 原生版 | 完整离线编辑器（含 Windows 启动器） |
+| --- | --- | --- | --- |
+| 内置模板、结构化填写、实时预览、DOCX 导出 | 支持 | 支持 | 支持 |
+| PDF 输出 | 应用内生成 | 应用内生成 | 浏览器打印 / 另存 PDF |
+| 内置文种复用 | 本机模板库、模板文件 | 模板文件 | 本机模板库、模板文件 |
+| 导入普通 DOCX / DOTX，并按原稿修改或制作填写模板 | 支持 | 请使用完整编辑器 | 支持 |
+| 图文附件 | 支持 | 请使用完整编辑器 | 支持 |
+| 成品查找与台账 | 发文登记、历史与跟进 | 本机归档目录及文件核验；实际发出和跟进另记 | 发文登记、历史与跟进 |
+| 局域网合写 | 兼容文字、表格；Mac 之间支持带图稿件 | 兼容文字、表格 | 不支持 |
+| 断网填写、预览、导出 DOCX | 支持 | 支持 | 保存离线 HTML 后支持 |
+
+Word 加载项是另一种**在已有 Word 文档中填写和核对**的工作方式，它需要 Word 宿主、相关运行权限及在线载入组件，不等同于独立离线编辑器。若只是想体验排版效果，先下载完整离线 HTML 即可，无须安装桌面应用或 Office；若需要系统集成、直接输出 PDF 或同网协作，再按所需功能选择相应的桌面版本。
+
+## Linux 与信创环境（独立预发布）
+
+本项目另有 Linux 桌面测试渠道，与 Windows/macOS 正式发行和自动更新通道隔离。此前已发布 [1.6.16-linux.2](https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.16-linux.2)，提供如下 Debian 安装包：
+
+| 架构 | 对应环境 |
+| --- | --- |
+| `amd64` | 64 位 x86（Intel / AMD） |
+| `arm64` | 64 位 ARM（aarch64） |
+| `loongarch64` | 龙芯旧世界，须符合对应 ABI 及动态库条件 |
+| `loong64` | 龙芯新世界，须符合对应 ABI、动态库及指令集条件 |
+
+信创方向面向统信 UOS、银河麒麟等国产 Debian 系桌面环境的适配需求，现有公开 Linux 包为独立测试版，并非正式商用发行或信创认证。已进行的托管测试、QEMU 仿真与真实国产办公环境的兼容性须分别判断；统信 UOS、银河麒麟、Deepin 等具体发行版、真实设备、输入法、系统字体和 WPS 实际复排仍需依据对应运行与现场验证。不保证所有国产机型均可直接使用。
+
+请先查看 [Linux 离线部署和自检说明（对应 linux.2 源码）](https://github.com/XXTX-TOP/letter-assistant/blob/b5b852781f8cc65bb1b7328574e6affbc2d188da/docs/linux.md)，按 `dpkg --print-architecture`、加载器和系统依赖选择安装包。旧世界与新世界不可混装；旧世界运行时已超出上游支持周期，只适合隔离验证。预览版的开放字库 OFD 校样仅覆盖规定的文字和表格内容，不等同于全功能 OFD 或验签、签章能力。请使用独立阅读器检查，不在测试版输入生产、涉密或个人敏感资料。
 
 ## 在 Word 内直接填写
 
@@ -46,14 +133,127 @@ Mac 正式版在“帮助”菜单中提供“安装或更新 Word 文书助手�
 
 ## 第一次使用
 
-![工程维改工作报告示例。左侧录入各批次数据，右侧实时显示汇总和分项进度。](docs/maintenance-editor.png)
-
-*Mac 深色模式中的编辑与预览区。图中项目及数字为演示数据。*
+从首次使用的角度，可以把整个过程理解为五步：**选文种 → 写内容 → 统一格式并核对 → 导出成品 → 按实际工作流程登记与留存。** 已有 Word 原稿则可从“导入 Word”开始，不必重新创建文种。
 
 1. **选模板。** 从工作联系函、会议通知、纪要、约谈记录表、考核单、请示、公告、合同、工程表单或日报开始。新建后先核对项目、称呼与落款单位。
 2. **填内容。** 预览会随输入更新。写函时可单独修改文号的年月和流水号，选择正文文字可加粗、标红或加下划线。
 3. **存草稿，再导出。** 保存 JSON 草稿便于继续填写，导出 DOCX 便于交给同事修改。Mac 与 Windows 原生版可直接导出 PDF，完整离线编辑器可通过打印另存 PDF。
 4. **核对成品。** 用目标 Word 或 WPS 查看页码、图片、签字位置和落款。实际发出后再登记发送对象、时间与凭据。
+
+### 一份联系函怎样从草稿变为待发文件
+
+以虚构的跨部门协调事项为例，先选“工作联系函”，写明标题、收函单位和本次事项；再按照“情况说明 → 处理建议 → 需要协调的事项”组织正文。补齐文号、发文日期、经办信息、署名及确需随附的材料。右侧预览用于及时查看换页、签字区和落款位置；长文或图片请检查有无异常跨页。
+
+保存可重开草稿并导出 Word，送入原有内部审核流程。通过审核、签发后，实际发出时再登记渠道、时间、收件对象和依据；有后续复查需求时据实记录。**已导出不等于已发文，已发文也不等于事项已经完成。** 软件不能替用户确认这些状态。
+
+## 功能图解：从编制到管理
+
+下面沿同一套真实软件操作展示常用能力。点击图片可查看原尺寸高清界面。[截图来源说明](docs/readme-screenshots/README.md)记录了演示环境与复核范围。
+
+### 1. 找到合适的文种，而不是从空白 Word 开始
+
+选择左侧“全部模板”，可按类别筛选，也能直接搜索模板名称。常用入口显示在侧栏；选择文种后，软件按对应的结构提示填写。需要回到另一种文稿时，可切换文种并检查其独立暂存草稿。
+
+![模板库实图：标准公文的 15 个入口及 12 类模板筛选，底部显示共 147 种用途。](docs/readme-screenshots/02-template-catalog.webp)
+
+| 分类 | 用途入口数（1.6.17） | 适用文书举例 |
+| --- | ---: | --- |
+| 标准公文 | 15 | 通知、公告、函、请示、报告、纪要、决定、通报 |
+| 商务函件 | 16 | 工作联系函、协调函、催办函、回复函、询价函 |
+| 工程技术 | 24 | 检查报告、进度汇报、整改通知、技术联系单 |
+| 行政制度 | 16 | 管理办法、岗位职责、申请书、审批单 |
+| 计划与汇报 | 11 | 工作计划、工作总结、专题报告、实施方案 |
+| 会议管理 | 5 | 会议通知、会议纪要、会议议程、会议决议 |
+| 员工考核 | 2 | 考核单、警告通知书 |
+| 法律及合同 | 10 | 合同、协议书、承诺书、授权委托书 |
+| 业主通知与提示 | 23 | 设施保养、施工安排、天气及安全提示 |
+| 电梯安全管理 | 3 | 周排查、月度调度纪要、月度维保安排 |
+| 工程管理表单 | 7 | 进度、验收、整改、材料、维改与退款 |
+| 标准化管理 | 14 | 工作报事单、突发事件记录、作业指导书、移交清单 |
+
+这里的 147 是**用途入口数量**，并非 147 套完全独立的排版引擎。统一底层版式便于维持输出一致，专用表单则有各自的字段、版式约束和计算规则。完整入口以 [模板目录](TEMPLATES.md#分类版式与适用范围) 为准。
+
+### 2. 工作联系函：重点写清事实、建议与协调事项
+
+工作联系函将收文单位、主题、文号、日期、紧急程度、正文、结语、附件和落款等分开填写。支持单行 / 双行表头、独立修改编号年月及三位流水号，也可粘贴已有全文、核对提取结果后填入表单。长文段落、称谓和落款按对应版式处理。
+
+![工作联系函左侧表单局部：主题、收文单位、文件编号、发文日期、紧急程度及正文。](docs/readme-screenshots/13-contact-letter-fields.webp)
+
+*工作联系函专用模板的填写区局部，编号仅为示例。实际流水号以本单位台账为准，软件不承诺跨设备自动分配号码。可另选通用“函”模板，避免沿用不适用的专用表头。*
+
+### 3. 标准公文：同一套结构支持不同文种
+
+公文编制不仅是字体统一，也需要对应文种的行文结构。请示应明确需要决定的事项，报告用于汇报情况，通知明确范围与执行安排，函则表达商洽或协调事项。软件提供文种及提示，但实际内容、适用主体、发文权限、密级和签发要求须经人工审核。
+
+![请示示例：选国标参照、红头文件式，左侧填写缘由、拟办方案及请示事项，右侧实时呈现。](docs/readme-screenshots/03-official-request.webp)
+
+*虚构红头版头仅用于展示软件排版，不是政府机关公文，也不表示任何单位已批准。*
+
+![通知示例：时间、地点、参会范围和准备事项按标准文种形成独立文稿。](docs/readme-screenshots/15-official-notice.webp)
+
+*通知示例中的培训与时间只用于演示。*
+
+### 4. 排版统一：选择规则，保留必要的灵活性
+
+内置文种支持企业标准、国标参照及自定义设置（部分专用表单锁定版式）。标题、正文、段落、编号、表格、页码等遵循相应模板；自定义方式还可按可用范围设置字号、行距、缩进和四周页边距。单位有专属规则时，可以保存自己的内置文种模板，不必每个人都重复调参。
+
+![自定义版式实图：正文仿宋、16 磅、28 磅行距、两字缩进及上右下左四个页面边距输入，右侧即时预览报告。](docs/readme-screenshots/04-layout-settings.webp)
+
+例如图示 A4 文稿的上 / 右 / 下 / 左边距为 37 / 26 / 35 / 28 mm，版心宽 156 mm，正文 16 磅。该图演示**可编辑参数**，不是所有文书都必须套用这些数值，也不等于对整份文件的合规认证。正文或选定范围还可加粗、标红、下划线，按需使用合法的本地字体。
+
+### 5. 不只有纯文字：会议纪要、工作台账与统计报告
+
+会议纪要模板除了会议情况，还支持填写议定事项、跟进责任和办理时间。可逐行填写相应表格或从 Excel 粘贴三列，自动生成序号；手签与确认区按实际需要保留。不是简单地把一段文字放进 Word，而是把日常重复的记录结构复用起来。
+
+![会议纪要实图：左侧填写会议内容与事项，右侧自动形成含工作事项、责任主体和完成时限的表格。](docs/readme-screenshots/06-meeting-table.webp)
+
+工程维改报告以各板块的累计数量和已核实闭环数为输入，生成汇总及分项比例；日报还提供相应的加急户、施工单位、工种和状态口径。员工考核等专用表单可一次填写、同步存根及回执。所有业务数据须来源可靠，未核实的数字不自动按零处理。
+
+![工程维改报告实图：虚构的三个板块输入，界面自动复算累计 52 项、已闭环 36 项、未闭环 16 项及闭环率 69.2%。](docs/readme-screenshots/07-structured-report.webp)
+
+### 6. 我的模板：把一次调好的格式保存下来
+
+完成一份合适的内置文稿后，进入“我的模板 → 将当前文书存为模板”，分别选择是否保留表格结构、单位信息及固定文字。具体保留选项随文种变化；照片、附件、流水号、金额栏和已填写的签批等历史数据不会作为普通内置模板直接带入。使用者仍须检查固定文字及单位署名，避免误用旧内容。
+
+已经保存的模板可再次填写、导出或移除；支持按名称、填写项搜索，并批量导入支持的模板文件。模板 JSON、原稿 DOTX 和普通草稿是不同用途的文件，搬到另一台设备请先导出并核对。
+
+![我的模板实图：已实际存入一个虚构的通用协调函示例，可以再次填写、导出或移除。](docs/readme-screenshots/09-personal-library.webp)
+
+### 7. 已有 Word 原稿：保留原件，局部修订另存
+
+不想重做现有 Word 格式时，Mac 或完整编辑器可“导入 Word”打开普通 DOCX / DOTX。在左侧识别出的段落中修改内容，也可点击右侧预览定位；按需查看原稿字体、页面参数和正文样式，对确定的中文半角标点进行规则辅助修正，或仅替换选中文字。可从样稿提取可识别的正文参数、存为常用样式。
+
+![打开通过软件实际导出的 DOCX：原稿文字和页面连续预览，左侧格式检查显示段落属性、样式与标点统计。](docs/readme-screenshots/10-edit-original-word.webp)
+
+原稿采用连续预览，不代表 Word / WPS 物理分页；浮动对象、复杂表格、签章、宏、受保护内容和特殊结构请在原应用中处理。完成修改后点“另存 Word”，保留原件和修改版的独立文件。详见 [原稿编辑说明](WORD-IMPORT.md)。
+
+### 8. 校验：先看规则提示，再复核真正发出去的文件
+
+可在编制界面点“检查排版”，根据页面参数、版心、页数和文稿内容的提示进行核对；在原稿编辑或“我的模板”中还可使用“发送前检查”，读取一次所选 DOCX 或本次编辑副本，查看批注、修订、外部链接、字体声明、分节、页眉页脚及段落样式来源。对比旧稿还可核对文字和附图变化。
+
+![编辑界面的检查排版结果。界面明确提示当前为模拟排版预览，实际分页应另行核对。](docs/readme-screenshots/05-preflight-check.webp)
+
+![发送前检查对话框：读取真实导出文件的编辑副本，展示检查范围、文件体积、字体、分节、段落样式及原稿对比入口。](docs/readme-screenshots/11-word-audit.webp)
+
+<details>
+<summary>更多：精准校验入口实图</summary>
+
+![精准校验窗口中的实际分页核对入口和说明。](docs/readme-screenshots/14-precise-validation.webp)
+
+按对应平台及流程取得真正的 Word / WPS 分页或 PDF 证据后再对照，不能把模拟预览当成实际分页。
+</details>
+
+本次演示另将实际导出的函与请示在 LibreOffice 中打开并转为 PDF，两份均为一页 A4；这仅是演示文件的复核结果，不代表其他文稿或 Word / WPS 的分页一致。
+
+**检查通过不表示内容真实、签发有效或已送达。** 格式规则只能辅助发现特定问题，必须由经办人对照正式要求、业务事实、用印权限及目标软件进行最终审核。
+
+### 9. 输出和留档：把编制结果接入现有办公流程
+
+输出可编辑 DOCX 后，仍可使用 Word / WPS 继续修改、审核，或将成品提交到原有 OA；需要 PDF 时，按版本选择应用内直接导出或浏览器打印 / 另存。归档与发出分开，方便回看历史、自行管理多个版本和恢复草稿。
+
+![发文台账实图：两个实际导出的虚构 Word 成品，状态均为已生成，有效发出为 0；可按条件搜索、取回成品、恢复编辑及登记发出。](docs/readme-screenshots/12-filing-ledger.webp)
+
+在支持完整台账的版本中，真实发出后可按时间、渠道、接收对象、凭据和跟进期限登记。归档不自动替用户发送文件，实际送达、签收、回复、复查等状态需按依据记录。可按版本备份草稿、成品、模板和台账，换电脑前先核对备份范围。
 
 ## 把常用文书存成自己的模板
 
@@ -90,9 +290,89 @@ Mac 正式版在“帮助”菜单中提供“安装或更新 Word 文书助手�
 - 打开[帮助 → 诊断日志](GUIDE.md#诊断日志)查看本机记录，按模块和级别筛选。反馈前可导出脱敏报告，请先检查报告内容再决定是否分享。
 - 提交 [Issue](https://github.com/XXTX-TOP/letter-assistant/issues/new) 时请写明系统、芯片、软件版本、复现步骤和预期效果。公开示例请用虚构项目和数据，移除姓名、房号、签字、联系方式和现场照片。
 
+## 常见问题
+
+<details>
+<summary><strong>我已经使用 Word、WPS 或 OA，还有必要使用这个工具吗？</strong></summary>
+
+Word / WPS 擅长各种自由排版和复杂文档，OA 擅长流转、权限、签发、签章与归档。本项目面向格式相对固定的重复文书，目的是把格式预先做进模板，使每次编制少调参数、减少重复检查。可以导出 DOCX 进入已有流程，不要求替换办公软件或审批系统。
+</details>
+
+<details>
+<summary><strong>必须联网、安装 Office 或安装编程环境吗？</strong></summary>
+
+独立版或完整离线 HTML 可在对应本机环境中断网填写、预览、导出 DOCX，不要求用户安装 Python、Node.js、Office 或 WPS。需要实际复核成品时请使用目标阅读器；Word 加载项的载入、应用更新和另行配置的同网协作属于不同功能。
+</details>
+
+<details>
+<summary><strong>导出的 Word 为什么在不同电脑上换行略有不同？</strong></summary>
+
+系统字库、Word / WPS 版本、字体嵌入与替代机制、打印设备和宿主分页规则都可能影响物理版式。可以在界面核对字体来源，使用具有合法使用权的本地字体，并按适用条件决定是否嵌字。随附的开源备用字体不是专有宋体、仿宋原文件。正式发文前仍应打开导出的文件核对页数、正文、图片、落款和签字位置。
+</details>
+
+<details>
+<summary><strong>怎样让同单位不同经办人的版式尽量一致？</strong></summary>
+
+先确定适用文种和单位版式要求，再制作普通内置模板或将授权的 Word 原稿制成 DOTX 填写模板。导出模板文件给获准使用的同事，明确模板版本及发文核对要求，后续各自填写。软件不能代替中央权限控制、发布模板审批或强制远程更新。
+</details>
+
+<details>
+<summary><strong>Linux 或国产化桌面能不能使用？</strong></summary>
+
+请查看 [Linux 与信创环境](#linux-与信创环境独立预发布) 的独立预发布版本，按具体系统架构、发行版、运行时和系统依赖选择。托管测试、模拟器验证及实体机器实测是不同层次，不可互相替代；生产部署、商业使用与第三方素材还须单独获得授权。
+</details>
+
+<details>
+<summary><strong>可以商用、出售安装包、收费部署或把本项目集成到商业产品吗？</strong></summary>
+
+当前公开源码与软件许可仅授权非商业使用及符合条件的非商业插件开发，未授权这些商业用途，也未授权重新打包发布完整软件。可以分享官方发布链接。企业经营性办公、收费部署、销售软件、商业集成等均需权利人另行授权；详见 [LICENSE](LICENSE)。
+</details>
+
+## 技术架构与开发理念
+
+项目采用**共用文书模型、排版与导出规则，按平台适配界面和系统服务**的开发方式。相同文种尽量保持字段口径和输出结构一致，平台差异主要由原生窗口、文件选择、打印、字体、协作和安全权限处理，不要求各平台使用相同界面或提供全部相同功能。
+
+| 模块 | 主要职责与源码入口 |
+| --- | --- |
+| 文书与模板 | [文种目录](src/catalog.js)、[项目模型](src/project.js)、[表单](src/forms.js)：组织用途、字段、数据和版式。 |
+| 排版与实时预览 | [版式规则](src/layout.js)、[预览](src/preview.js)、[项目预览](src/project-preview.js)：按内容和页面参数生成页、段落及表格。 |
+| Word 导出与原稿 | [DOCX 生成](src/docx.js)、[项目导出](src/project-docx.js)、[原稿编辑](src/word-editor.js)：生成原生 OOXML 内容，尽量保护未改动的原稿部件。 |
+| 桌面适配 | [macOS Swift/AppKit](packaging/main.swift) 使用系统窗口及 WebKit；[Windows 原生引擎](windows-native/Engine.hpp) 及 [PDF](windows-native/Pdf.hpp) 提供本机操作；离线版由 [build.py](build.py) 生成可携带页面。Linux 桌面运行时在独立预发布分支维护。 |
+| 文件、台账与协作 | [本机登记](src/register.js)、[成品留档](src/filing.js)、[Go 协作组件](collab/go.mod) 及 [离线引擎](src/engine.cjs)：保存、恢复、登记和按权限共享。 |
+
+### 工程质量与验证方式
+
+性能优化不以牺牲排版或原始文档为代价。先建立可复现的合成测试，再比较同输入的输出文件结构、字体、页数、图片和落款。性能数据区分编辑响应、启动、分页、导出、峰值内存和构建耗时，并注明版本及环境。
+
+1. [回归测试](.github/workflows/regression.yml) 检查内置模板、原稿、Word 窗格、离线预览和实际 LibreOffice 版式。
+2. [Windows 原生三架构验证](.github/workflows/win-native.yml)、[平台验证](.github/workflows/platforms.yml) 和 [完整编辑器](.github/workflows/windows.yml) 检查各自安装包、桌面运行与输出。
+3. [协作回归](.github/workflows/peer.yml) 和 [离线长测](.github/workflows/soak.yml) 用合成文稿验证协作协议、数据一致性、持续编辑与恢复；实际双机环境另行核验。
+4. [正式版发布校验](docs/stable-release.md) 锁定源码提交与验收运行，签名、校验和正式发布授权分开。原生与 Go 构建缓存已开始复用，加速目标是减少重复计算而不是复用不明来源的安装包。每次发行仍须完成对应平台及工件验收。
+
+构建与验证也尽量复用经过验证的同源输入：共享离线编辑器及资源工件用于各自平台消费，Go、原生对象以及浏览器 / PDF 测试依赖按照实际工具链和目标架构隔离缓存。普通 PR 在保守影响范围分类下运行相关功能检查，源代码、公共模块、未知范围与 CI 配置等可能触及全局的变动仍需完整回归；正式发布仍执行完整校验、严格工件来源验证和平台验收。未合并或未形成实际运行证据的候选优化，不作为已发行能力宣传。详见 [功能测试范围说明](docs/functional-impact.md) 与 [正式版发布校验](docs/stable-release.md)。
+
+详细源码构建、组件对应和验收命令见 [ENGINEERING.md](ENGINEERING.md)，历史性能与结果见 [PERFORMANCE.md](PERFORMANCE.md)。运行中的、跳过的以及没有实际记录的项目不计入已通过项；实际发行状态以 [Releases](https://github.com/XXTX-TOP/letter-assistant/releases) 和对应提交的 [Actions](https://github.com/XXTX-TOP/letter-assistant/actions) 为准。
+
+### 后续开发方向
+
+以下为开发方向，**不是已经交付的功能或版本承诺**：
+
+- 丰富通用办公模板和自定义模板复用，持续改进国标参照和单位自有规则的适配；
+- 改进 Word/WPS 实际成品的排版差异定位，强化字体、页码、标点、附件及段落等检查；
+- 优化长文输入、分页、带图导出与低性能设备体验，增加跨平台的输出一致性证据；
+- 完善 Linux、国产桌面、龙芯和不同输入法的实际验证，保持测试渠道与正式发行分开；
+- 进一步复用依赖、运行环境和可验证的构建产物，缩短研发时间；严格保留各平台安装、签名和回归检查。
+- 持续改善草稿、台账、备份与恢复的兼容性，并完善面向使用者的帮助文档和故障反馈流程。
+
 ## 开发与授权
 
 [从源码构建](ENGINEERING.md)　·　[性能与版式记录](PERFORMANCE.md)　·　[托管测试](https://github.com/XXTX-TOP/letter-assistant/actions)　·　[版本历史](https://github.com/XXTX-TOP/letter-assistant/releases)
+
+### 问题反馈与参与开发
+
+在 [Issues](https://github.com/XXTX-TOP/letter-assistant/issues/new) 提交可复现的问题，或说明某类常用文书希望复用的结构、填写项及版式。不必提供原始业务档案；建议先制作使用虚构名称、数字和图片的最小示例，附系统架构、软件版本、操作步骤、预期效果与实际效果。与文件格式有关的问题请说明目标 Word / WPS 或 PDF 阅读器版本。
+
+开发者可从 [源码构建指南](ENGINEERING.md) 选择平台，先读 [AGENTS.md](AGENTS.md) 的托管测试与发布边界；提交改动时说明动机、变更范围、测试结果及未验证项。涉及字体、模板和第三方素材的变更仍须分别核对许可。不要将真实文书、原图、凭据、专有字体或签名私钥提交至仓库。
 
 本项目采用[非商业使用与插件开发许可](LICENSE)。商业使用不在本许可范围内。
 
@@ -104,4 +384,4 @@ Mac 正式版在“帮助”菜单中提供“安装或更新 Word 文书助手�
 
 两套随附基础字体按 [SIL Open Font License 1.1](fonts/Font-notice.txt) 分发。[文档解压组件](src/vendor/README.md)、其他第三方代码、企业标识、图片和模板素材按各自许可或授权使用。用户独立创作的文稿权利归属不因使用本软件而改变。
 
-作者　熊世洁　·　[联系作者](mailto:xxtxtop@gmail.com)
+作者　熊世洁　·　[产品反馈](mailto:xiongshijie@dotmail.com)

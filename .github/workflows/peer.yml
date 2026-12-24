@@ -2,7 +2,7 @@ name: Desktop collaboration
 on:
   workflow_dispatch:
   push:
-    branches: ['codex/desktop-reconcile-169','codex/letter-peers','codex/letter16-platforms']
+    branches: ['codex/desktop-reconcile-169','codex/letter-peers','codex/letter16-platforms','codex/native-cache-1223']
     paths:
       - 'collab/**'
       - 'tests/peer*'
@@ -22,9 +22,6 @@ on:
       - 'packaging/build_peer.py'
       - '.github/workflows/peer.yml'
       - '.github/actions/go-build-cache/action.yml'
-      - '.github/actions/npm-test-cache/action.yml'
-      - 'package.json'
-      - 'package-lock.json'
 permissions:
   contents: read
 concurrency:

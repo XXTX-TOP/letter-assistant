@@ -136,6 +136,13 @@ class Channel(unittest.TestCase):
         with self.assertRaises(ValueError):
             c.read_archive(fake,'amd64',src,self.folder)
 
+    def test_rootfs_transport_is_always_verified(self):
+        workflow = (ROOT/'.github/workflows/linux-rootfs.yml').read_text()
+        step = workflow.split('      - uses: ./.github/actions/apt-test-archives\n', 1)[1].split('      - ', 1)[0]
+        self.assertIn('packages: skopeo', step)
+        self.assertNotIn('if:', step)
+        self.assertIn('run: skopeo --version', workflow)
+
     def test_routes(self):
         self.assertEqual(c.TAG, 'v1.6.16-linux.3')
         self.assertIn(c.TAG, (ROOT/'docs/Linux-README.txt').read_text())

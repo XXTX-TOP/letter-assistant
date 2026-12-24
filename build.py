@@ -2,9 +2,17 @@ from pathlib import Path
 from base64 import b64encode
 import json
 import sys
+import os
 from distribution_fonts import check_distribution, LICENSES
 check_distribution()
 root=Path(__file__).resolve().parent
+# Only an explicit CI artifact transport may bypass generation. A missing or
+# mismatched manifest fails closed, rather than silently building stale output.
+if 'LETTER_SHARED_EDITOR_DIR' in os.environ or 'LETTER_SHARED_EDITOR_MANIFEST_SHA' in os.environ:
+    sys.path.insert(0,str(root/'packaging'))
+    from shared_editor import consume
+    consume(sys.argv[1:])
+    raise SystemExit(0)
 src=root/'src'
 dist=root/'dist'
 native = '--macos' in sys.argv

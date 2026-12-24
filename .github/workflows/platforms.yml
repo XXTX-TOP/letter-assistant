@@ -3,12 +3,13 @@ on:
   release:
     types: [published]
   push:
-    branches: ['codex/letter16-platforms']
+    branches: ['codex/letter16-platforms','codex/shared-build-artifacts-1223']
     paths:
       - 'src/**'
       - 'collab/**'
       - 'fonts/**'
       - 'packaging/**'
+      - '.github/actions/swift-build-cache/**'
       - 'build.py'
       - 'distribution_fonts.py'
       - 'tests/native*'
@@ -20,14 +21,20 @@ on:
       - 'tests/hosted-only.cjs'
       - 'tests/UpdateTest.swift'
       - '.github/workflows/platforms.yml'
+      - '.github/actions/shared-editor/**'
+      - 'tests/shared_editor.py'
   workflow_dispatch:
     inputs:
       linux_only:
-        description: '只测试统信 UOS V20 和银河麒麟 V10 桌面版的两种处理器架构'
+        description: '只测试统信 UOS V20 和银河麒麟 V10 桌面版的四个安装目标'
         type: boolean
         default: false
       linux_rootfs:
         description: '与 linux_only 同开，另验 deepin、openKylin 安装及排版和龙芯新旧世界离线安装'
+        type: boolean
+        default: false
+      verify_shared_artifacts:
+        description: 'Verify reused editor bytes against fresh builds on Linux and Windows'
         type: boolean
         default: false
       apple_locally:
@@ -208,7 +215,54 @@ jobs:
           if-no-files-found: error
       - uses: ./script/delivery/receipt
         if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && inputs.tag == '' && !inputs.apple_locally
+  common:
+    if: inputs.linux_only != true && (github.event_name != 'release' || !github.event.release.prerelease || !contains(github.event.release.tag_name, '-linux.'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    outputs:
+      artifact-name: ${{ steps.name.outputs.value }}
+      manifest-sha: ${{ steps.produce.outputs.manifest-sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: name
+        shell: bash
+        run: echo "value=shared-editor-${GITHUB_SHA}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+      - id: produce
+        name: Build portable and macOS editor variants once
+        run: python3 -B packaging/shared_editor.py produce "$RUNNER_TEMP/letter-shared-editor"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.name.outputs.value }}
+          path: ${{ runner.temp }}/letter-shared-editor/
+          compression-level: 6
+          if-no-files-found: error
+          retention-days: 5
+  shared-editor-proof:
+    needs: common
+    if: github.ref == 'refs/heads/codex/shared-build-artifacts-1223' || inputs.verify_shared_artifacts
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, windows-2022]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/shared-editor
+        with:
+          artifact-name: ${{ needs.common.outputs.artifact-name }}
+          manifest-sha: ${{ needs.common.outputs.manifest-sha }}
+      - name: Compare independent build bytes and reject synthetic tampering
+        shell: pwsh
+        run: |
+          if ($IsWindows) { python -B tests/shared_editor.py } else { python3 -B tests/shared_editor.py }
+          if ($LASTEXITCODE -ne 0) { throw 'Shared editor proof failed' }
   apple-silicon:
+    needs: common
     # Signed Apple packages are checked on the designated Apple silicon Mac.
     # Dispatch manually with a tag for an additional hosted verification.
     if: inputs.linux_only != true && github.event_name != 'release' && !inputs.apple_locally
@@ -218,6 +272,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: ./.github/actions/shared-editor
+        with:
+          artifact-name: ${{ needs.common.outputs.artifact-name }}
+          manifest-sha: ${{ needs.common.outputs.manifest-sha }}
       - uses: actions/setup-go@v6
         with:
           go-version: '1.26.12'
@@ -226,6 +284,10 @@ jobs:
         if: ${{ !github.event.release.tag_name && !inputs.tag }}
         with:
           target: darwin-arm64
+      - uses: ./.github/actions/swift-build-cache
+        if: ${{ !github.event.release.tag_name && !inputs.tag }}
+        with:
+          arch: arm64
       - name: Build or fetch the Apple Silicon package
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag || '' }}
@@ -306,12 +368,17 @@ jobs:
           retention-days: 5
   intel:
     if: inputs.linux_only != true && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.16-linux.3')
+    needs: common
     runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: ./.github/actions/shared-editor
+        with:
+          artifact-name: ${{ needs.common.outputs.artifact-name }}
+          manifest-sha: ${{ needs.common.outputs.manifest-sha }}
       - name: Select the latest stable SDK with native Liquid Glass support
         run: |
           set -euo pipefail
@@ -340,6 +407,10 @@ jobs:
         if: ${{ !github.event.release.tag_name && !inputs.tag }}
         with:
           target: darwin-amd64
+      - uses: ./.github/actions/swift-build-cache
+        if: ${{ !github.event.release.tag_name && !inputs.tag }}
+        with:
+          arch: x86_64
       - name: Build or fetch Intel package
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag || '' }}
@@ -412,12 +483,17 @@ jobs:
           retention-days: 5
   build-arm:
     if: inputs.linux_only != true && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.16-linux.3')
+    needs: common
     runs-on: windows-2022
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: ./.github/actions/shared-editor
+        with:
+          artifact-name: ${{ needs.common.outputs.artifact-name }}
+          manifest-sha: ${{ needs.common.outputs.manifest-sha }}
       - name: Build native ARM64 launcher and MSI
         if: github.event_name != 'release' && inputs.tag == ''
         shell: cmd
@@ -437,13 +513,17 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   windows-arm:
-    needs: build-arm
+    needs: [build-arm, common]
     runs-on: windows-11-arm
     timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: ./.github/actions/shared-editor
+        with:
+          artifact-name: ${{ needs.common.outputs.artifact-name }}
+          manifest-sha: ${{ needs.common.outputs.manifest-sha }}
       - uses: actions/download-artifact@v4
         with:
           name: arm64-installer
@@ -455,6 +535,7 @@ jobs:
           python build.py
           if ($LASTEXITCODE) { throw 'Build editor failed' }
           ./tests/windows-arm64.ps1
+
   test-index:
     needs: [linux-desktop, linux-parity, linux-community, linux-loong]
     if: always() && inputs.linux_only && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && inputs.tag == '' && !inputs.apple_locally

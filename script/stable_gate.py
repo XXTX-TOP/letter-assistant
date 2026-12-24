@@ -21,20 +21,30 @@ ASSETS = runpy.run_path(str(ROOT / "packaging/release_assets.py"))
 UPDATE = "LetterAssistant-Updates.json"
 SUMS = ASSETS["SUMS"]
 JOBS = {
-    "regression": ["visual", "word-pane", "regression", "laboratory / laboratory"],
-    "platforms": ["build-arm", "apple-silicon", "intel", "windows-arm"],
+    "regression": ["product-contact", "visual", "word-pane", "regression", "laboratory / laboratory"],
+    "platforms": ["common", "build-arm", "apple-silicon", "intel", "windows-arm"],
     "windows": ["test"],
-    "win-native": ["build (arm64)", "build (x86)", "build (x64)",
+    "win-native": ["build-resources", "build (arm64)", "build (x86)", "build (x64)",
                    "verify (x86, windows-2022)", "verify (x64, windows-2025)",
                    "verify (arm64, windows-11-arm)"],
     "peer": [f"peer ({s})" for s in ("macos-26", "ubuntu-24.04", "macos-15-intel",
                                     "windows-11-arm", "windows-2025")],
     "soak": ["offline"],
 }
-RELEASE_SKIPPED = {"platforms": ["apple-silicon"],
+# The controlled release order uses verify_shared_artifacts=false, and the
+# proof matrix is intentionally optional; the common producer is not optional.
+DISPATCH_SKIPPED = {"platforms": ["shared-editor-proof"]}
+# A read-only replay of the already-published v1.6.16 uses its original
+# exact job contract. Never use this matrix for a new release receipt.
+HISTORICAL_SHA = "27e1c843d6395c465feeedfa597ae288152ba3bf"
+HISTORICAL_JOBS = {**JOBS,
+                   "regression": ["visual", "word-pane", "regression", "laboratory / laboratory"],
+                   "platforms": ["build-arm", "apple-silicon", "intel", "windows-arm"],
+                   "win-native": [name for name in JOBS["win-native"] if name != "build-resources"]}
+RELEASE_SKIPPED = {"platforms": ["apple-silicon", "shared-editor-proof"],
                    "cloud": ["draft-reader", "release-check", "prepare", "draft-upload"]}
 RELEASE_JOBS = {"cloud": ["offline", "word-site"], "windows": JOBS["windows"],
-                "platforms": ["build-arm", "intel", "windows-arm"]}
+                "platforms": ["common", "build-arm", "intel", "windows-arm"]}
 ORIGINS = {
     "platforms": {"apple-installer": ["macOS-arm64.pkg", "macOS-arm64-Setup.pkg"],
                   "intel-installer": ["macOS-x86_64.pkg", "macOS-x86_64-Setup.pkg"],
@@ -140,12 +150,15 @@ def checked_jobs(run, expected, skipped=()):
     require(actual == sorted(expected), f"unexpected jobs/results in run {run['id']}")
 
 
-def archive(run_id, name):
+def archive(run_id, name, source_sha=None, source_branch=None):
     items = api(f"actions/runs/{run_id}/artifacts?per_page=100&name={quote(name, safe='')}")
     require(items["total_count"] == len(items["artifacts"]) == 1, f"missing or duplicate artifact {name}")
     item = items["artifacts"][0]
     require(item["name"] == name and not item["expired"] and item["workflow_run"]["id"] == run_id
             and 0 < item["size_in_bytes"] <= 400_000_000, f"invalid {name}")
+    if source_sha is not None:
+        require(item["workflow_run"]["head_sha"] == source_sha and
+                item["workflow_run"]["head_branch"] == source_branch, "artifact source mismatch")
     data = api(f"actions/artifacts/{number(item['id'])}/zip", binary=True)
     require(len(data) == item["size_in_bytes"] and item["digest"] == "sha256:" + fingerprint(data),
             f"artifact checksum failure {name}")
@@ -161,6 +174,74 @@ def member(z, name, limit):
 def compare(data, expected, name):
     require(len(data) == expected["size"] and fingerprint(data) == expected["sha256"],
             f"wrong bytes for {name}")
+
+
+# The complete regression job publishes exactly the portable files it built and
+# exercised. Keep its manifest independent of the unsigned release inventory.
+PORTABLE_MANIFEST = "portable-origin.json"
+
+
+def portable_sources(version):
+    prefix = f"LetterAssistant-{version}-"
+    return {prefix + "Offline.html": "LetterAssistant.html",
+            prefix + "Assessment.html": "Assessment.html",
+            prefix + "Dot.zip": prefix + "Dot.zip",
+            prefix + "LayoutLab.zip": prefix + "LayoutLab.zip"}
+
+
+def portable_members(plan, z, destination, workflow="regression"):
+    version = plan["version"]
+    files = set(portable_sources(version))
+    require(sorted(z.namelist()) == sorted(files | {PORTABLE_MANIFEST}), "unexpected portable archive members")
+    origin = load(member(z, PORTABLE_MANIFEST, 16_384))
+    run, attempt = plan["runs"][workflow]
+    require(set(origin) == {"schema", "sha", "tree", "version", "repo", "branch",
+                            "workflow", "run", "attempt", "target", "runner",
+                            "toolchain", "files"} and type(origin["schema"]) is int and origin["schema"] == 1,
+            "unexpected portable origin schema")
+    expected = {"sha": plan["inventory"]["sha"], "tree": plan["inventory"]["tree"],
+                "version": version, "repo": REPO, "branch": plan["branch"],
+                "workflow": f".github/workflows/{workflow}.yml", "run": run,
+                "attempt": attempt, "target": "portable", "runner": ["Linux", "X64"]}
+    require(all(origin[k] == v for k, v in expected.items())
+            and type(origin["run"]) is int and type(origin["attempt"]) is int,
+            "portable origin commit, run, platform or version mismatch")
+    tools = origin["toolchain"]
+    require(type(tools) is dict and set(tools) == {"python", "node", "machine"}
+            and re.fullmatch(r"Python [0-9]+\.[0-9]+\.[0-9]+", tools["python"])
+            and re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tools["node"]) and tools["machine"] == "x86_64",
+            "missing portable toolchain evidence")
+    manifest = origin["files"]
+    require(type(manifest) is dict and set(manifest) == files, "wrong portable manifest set")
+    # Validate all files before copying any of them to the unsigned release.
+    verified = {}
+    total = 0
+    for name in sorted(files):
+        info = manifest[name]
+        require(type(info) is dict and set(info) == {"size", "sha256"} and type(info["size"]) is int
+                and 0 < info["size"] <= 400_000_000 and re.fullmatch("[0-9a-f]{64}", info["sha256"]),
+                "bad portable file metadata")
+        total += info["size"]
+        require(total <= 400_000_000, "oversized portable bundle")
+        data = member(z, name, info["size"])
+        compare(data, info, name)
+        verified[name] = data
+    for name, data in verified.items():
+        with (destination / name).open("xb") as out:
+            out.write(data)
+    return origin
+
+
+def portable_release(plan, destination):
+    run, attempt = plan["runs"]["regression"]
+    # The successful complete regression has already been checked by suite().
+    # Recheck identity at retrieval, so a stale attempt cannot supply a bundle.
+    check_run(api(f"actions/runs/{run}"), "regression", plan["inventory"]["sha"], run, attempt)
+    with archive(run, f"portable-release-{attempt}", plan["inventory"]["sha"], plan["branch"]) as z:
+        origin = portable_members(plan, z, destination)
+    check_run(api(f"actions/runs/{run}"), "regression", plan["inventory"]["sha"], run, attempt)
+    summary(f"已复用完整回归托管档案 {run}/{attempt} 的 4 件便携成品，无需重复构建。")
+    return origin
 
 
 def origins(plan, destination=None):
@@ -181,18 +262,25 @@ def origins(plan, destination=None):
             "7 份托管档案中 10 个交付文件与签发前清单一致。")
 
 
-def suite(plan, soak=False):
+def dispatch_matrix(sha, *, historical_rehearsal=False):
+    if historical_rehearsal and sha == HISTORICAL_SHA:
+        return HISTORICAL_JOBS, {}
+    return JOBS, DISPATCH_SKIPPED
+
+
+def suite(plan, soak=False, *, historical_rehearsal=False):
+    jobs, skipped = dispatch_matrix(plan["inventory"]["sha"], historical_rehearsal=historical_rehearsal)
     for name, (rid, attempt) in plan["runs"].items():
         if (name == "soak") != soak:
             continue
         run = api(f"actions/runs/{rid}")
         check_run(run, name, plan["inventory"]["sha"], rid, attempt)
         require(run["head_branch"] == plan.setdefault("branch", run["head_branch"]), "mixed branches")
-        checked_jobs(run, JOBS[name])
+        checked_jobs(run, jobs[name], skipped.get(name, ()))
         if soak:
             endurance(run, plan)
         summary(f"[{name} · {rid}/{attempt}](https://github.com/{REPO}/actions/runs/{rid})"
-                f" · {len(JOBS[name])} 项通过。")
+                f" · {len(jobs[name])} 项通过。")
 
 
 def endurance(run, plan):

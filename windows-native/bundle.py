@@ -3,6 +3,7 @@ No browser, HTML, DOM, JIT, font installer or network service is needed.
 """
 from pathlib import Path
 import json
+import os
 import shutil
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -16,6 +17,13 @@ out.mkdir(exist_ok=True,parents=True)
 sys.path.insert(0, str(root/'packaging'))
 import font_payload
 import handbook
+if 'LETTER_NATIVE_RESOURCE_DIR' in os.environ or 'LETTER_NATIVE_RESOURCE_MANIFEST_SHA' in os.environ:
+    from resource_artifact import consume
+    consume()
+    # Recheck licensed raw font digests and verify decompressed payloads without
+    # regenerating the resource bundle or recompiling any native code.
+    font_payload.build(out, check_only=True)
+    raise SystemExit(0)
 font_payload.build(out)
 import font_metrics
 font_metrics.build(out)
@@ -60,7 +68,7 @@ lines+=['1 VERSIONINFO','FILEVERSION '+numbers,'PRODUCTVERSION '+numbers,'FILEOS
         '  VALUE "Translation", 0x0804, 1200',' END','END']
 (out/'native.rc').write_text('\n'.join(lines)+'\n',encoding='utf-8')
 shutil.copyfile(here/'application.manifest',out/'application.manifest')
-notes=['项目文书助手 · Windows 原生版 '+version,'作者 熊世洁   xxtxtop@gmail.com','']
+notes=['项目文书助手 · Windows 原生版 '+version,'作者 熊世洁   产品反馈：xiongshijie@dotmail.com','']
 notes += ["Letter Assistant",read(root/"LICENSE")]
 for f in LICENSES:
     notes += [f,read(root/'fonts'/f)]

@@ -18,11 +18,11 @@ def main():
     tag = release["tag_name"]
     sha = gate.ref("tags/" + tag)
     plan = dict(version=version, inventory={"sha": sha}, runs=gate.run_list(os.environ["RUNS"]))
-    gate.suite(plan)
+    gate.suite(plan, historical_rehearsal=True)
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp) / "files"
-        plan["inventory"]["artifacts"] = build.build(plan, folder)
-        gate.suite(plan, soak=True)
+        plan["inventory"]["artifacts"] = build.build(plan, folder, historical_rehearsal=True)
+        gate.suite(plan, soak=True, historical_rehearsal=True)
         for name in (gate.UPDATE, gate.SUMS):
             (folder / name).write_bytes(gate.public(f"https://github.com/{gate.REPO}/releases/download/{tag}/{name}"))
         plan["seal"] = gate.ASSETS["sha"](folder / gate.SUMS)

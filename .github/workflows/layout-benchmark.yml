@@ -23,11 +23,11 @@ jobs:
         run: |
           python3 -B tests/perf-impact.py --self-test
           python3 -B tests/layout_paired_gate.py --self-test
+      - uses: ./.github/actions/npm-test-cache
       - name: Build one real offline editor and compare it to itself
         shell: bash
         run: |
           set -euo pipefail
-          npm install --no-save --ignore-scripts playwright-core@1.55.0
           python3 -B build.py
           mkdir -p benchmark-controls
           node tests/layout-paired-perf.cjs dist/LetterAssistant.html dist/LetterAssistant.html chrome benchmark-controls/same.json --controls

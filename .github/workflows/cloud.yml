@@ -94,6 +94,7 @@ jobs:
       - name: Exercise order failures with synthetic data
         run: |
           /usr/bin/python3 -IB tests/stable-gate.py
+          /usr/bin/python3 -IB tests/portable-release.py
           /usr/bin/python3 -IB tests/continuous-release.py
       - name: Read-only rehearsal with no draft or live operations
         if: inputs.phase == 'rehearsal'
@@ -250,6 +251,7 @@ jobs:
         run: |
           /usr/bin/python3 -IB tests/release-assets.py
           /usr/bin/python3 -IB tests/stable-gate.py
+          /usr/bin/python3 -IB tests/portable-release.py
       - name: Test Linux companion routing in a temporary checkout
         if: inputs.phase == 'selftest'
         run: |

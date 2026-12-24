@@ -39,14 +39,13 @@ jobs:
         with:
           path: ${{ runner.temp }}/letter-rootfs-cache
           key: linux-rootfs-v1-${{ matrix.suite }}-${{ matrix.arch }}-${{ hashFiles('tests/linux/rootfs/sources.json', 'tests/linux/rootfs/cache-image.py') }}
-      - name: Check original image transport
-        id: skopeo
-        run: |
-          if command -v skopeo >/dev/null; then echo 'needed=false' >> "$GITHUB_OUTPUT"; else echo 'needed=true' >> "$GITHUB_OUTPUT"; fi
+      # Resolve an already installed transport as a zero-download APT plan.
+      # Release evidence must contain an executed dependency check on every host.
       - uses: ./.github/actions/apt-test-archives
-        if: steps.skopeo.outputs.needed == 'true'
         with:
           packages: skopeo
+      - name: Verify image transport on the actual host
+        run: skopeo --version
       - name: Verify the deb, run offline on the native rootfs and check exports
         env:
           LETTER_LINUX_RUNTIME_CACHE: ${{ runner.temp }}/letter-linux-runtime

@@ -1,0 +1,29 @@
+name: Consume shared editor build
+description: Download and verify both exact-source editor variants built once by this run.
+inputs:
+  artifact-name:
+    description: Artifact name from the common producer job.
+    required: true
+  manifest-sha:
+    description: Trusted manifest SHA256 from the common producer job.
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ runner.temp }}/letter-shared-editor
+    - shell: pwsh
+      env:
+        ARTIFACT_DIR: ${{ runner.temp }}/letter-shared-editor
+        ARTIFACT_MANIFEST: ${{ inputs.manifest-sha }}
+      run: |
+        if ($IsWindows) {
+          python packaging/shared_editor.py verify "$env:ARTIFACT_DIR" --manifest-sha "$env:ARTIFACT_MANIFEST"
+        } else {
+          python3 packaging/shared_editor.py verify "$env:ARTIFACT_DIR" --manifest-sha "$env:ARTIFACT_MANIFEST"
+        }
+        if ($LASTEXITCODE -ne 0) { throw 'Common editor artifact verification failed' }
+        "LETTER_SHARED_EDITOR_DIR=$env:ARTIFACT_DIR" >> $env:GITHUB_ENV
+        "LETTER_SHARED_EDITOR_MANIFEST_SHA=$env:ARTIFACT_MANIFEST" >> $env:GITHUB_ENV

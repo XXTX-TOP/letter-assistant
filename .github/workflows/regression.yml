@@ -18,7 +18,32 @@ on:
 permissions:
   contents: read
 jobs:
+  product-contact:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    outputs:
+      word-pane: ${{ steps.scope.outputs['word-pane'] }}
+      visual: ${{ steps.scope.outputs.visual }}
+      regression: ${{ steps.scope.outputs.regression }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Determine conservative functional regression scope
+        id: scope
+        run: |
+          python3 -B tests/functional-impact.py --self-test
+          python3 -B tests/functional-impact.py
+      - uses: ./.github/actions/npm-test-cache
+      - name: Verify feedback contact in generated products and offline editor
+        run: |
+          python3 -B build.py --daily --contract --forms
+          python3 -B build.py --macos
+          node tests/product-contact.cjs
   word-pane:
+    needs: product-contact
+    if: ${{ always() && !cancelled() && (needs['product-contact'].result != 'success' || needs['product-contact'].outputs['word-pane'] != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -36,7 +61,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.laboratory
     uses: ./.github/workflows/layout-lab.yml
   visual:
-    if: github.event_name != 'workflow_dispatch' || !inputs.pane_only
+    needs: product-contact
+    if: ${{ always() && !cancelled() && (github.event_name != 'workflow_dispatch' || !inputs.pane_only) && (needs['product-contact'].result != 'success' || needs['product-contact'].outputs.visual != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -47,9 +73,7 @@ jobs:
         with:
           packages: libreoffice-writer fonts-noto-cjk fontconfig python3-venv
       - name: Prepare the visual regression environment
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/visual"
+        run: python3 -m venv "$RUNNER_TEMP/visual"
       - uses: ./.github/actions/python-test-wheels
         with:
           package: pymupdf
@@ -76,7 +100,8 @@ jobs:
             ${{ runner.temp }}/layout-samples/manifest.json
           if-no-files-found: error
   regression:
-    if: github.event_name != 'workflow_dispatch' || !inputs.pane_only
+    needs: product-contact
+    if: ${{ always() && !cancelled() && (github.event_name != 'workflow_dispatch' || !inputs.pane_only) && (needs['product-contact'].result != 'success' || needs['product-contact'].outputs.regression != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -111,13 +136,8 @@ jobs:
           python3 build_cloud.py
           python3 tests/cloud.py dist/*-Dot.zip
           python3 tests/layout/subset-verify.py dist/*-Dot.zip
-      - uses: ./.github/actions/apt-test-archives
-        with:
-          packages: python3-fonttools
       - uses: ./.github/actions/npm-test-cache
       - name: Run offline UI and document regression
-        env:
-          FONT_TEST_PYTHON: /usr/bin/python3
         run: |
           mkdir -p notice-proof
           node tests/live-preview-ui.cjs dist/LetterAssistant.html chrome
@@ -153,7 +173,7 @@ jobs:
           path: notice-proof/*.png
           retention-days: 5
           if-no-files-found: ignore
-      - name: Classify offline benchmark impact (functional tests always run)
+      - name: Classify offline benchmark impact independently of functional scope
         id: perf_impact
         shell: bash
         run: |
@@ -193,3 +213,15 @@ jobs:
           path: metrics/**/*.json
           retention-days: 30
           if-no-files-found: ignore
+
+      - name: Seal the four tested portable release files
+        if: github.event_name == 'workflow_dispatch' && inputs.laboratory && !inputs.pane_only
+        run: python3 -IB script/portable_release.py
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.laboratory && !inputs.pane_only
+        with:
+          name: portable-release-${{ github.run_attempt }}
+          path: portable-release/
+          retention-days: 5
+          if-no-files-found: error
+          compression-level: 0

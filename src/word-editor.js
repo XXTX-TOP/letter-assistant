@@ -256,8 +256,7 @@ const wordSession=(()=>{
     $('savedStyle').hidden=true;$('reference').value=$('ownStyle').disabled?'letter':'own';
    }else{
     if(favorite&&!confirm('使用当前参数替换已保存的常用样式吗？'))return;
-    const {font,size,line,rule,indent,chars}=style;
-    const value={font,size,line,rule,indent,chars};
+    const value=wordReview.styleSample(style).style;
     localStorage.setItem(STYLE_KEY,JSON.stringify(value));favorite=value;
     $('savedStyle').hidden=false;$('reference').value='saved';notify('已存为常用样式。下次打开文档，可在“正文样式”里选择。');
    }
@@ -268,7 +267,7 @@ const wordSession=(()=>{
  $('applyBody').onclick=()=>{
   const style=target(),{format}=refreshReview();
   if(!format.length||!wordReview.compatible(style)||!confirm('将 '+format.length+' 段正文调整为 '+wordStyle.description(style)+'。不修改标题、表格及落款，继续吗？'))return;
-  for(const p of format){p.override=style;redraw(p)}
+  for(const p of format){p.override={...p.override,...wordReview.applicable(style,p.style)};redraw(p)}
   fields();updateDirty();refreshReview();wordView.focus(format[0]);notify('正文样式已更新，另存前可逐段还原。');
  };
  $('applyMarks').onclick=()=>{
