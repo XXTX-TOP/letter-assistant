@@ -1,0 +1,75 @@
+name: Dedicated macOS ARM64 offline functional regression
+on:
+  push:
+    branches: [codex/selfhost-mac-arm64-offline-regression-1224]
+permissions: {}
+concurrency:
+  group: dedicated-selfhost-mac-arm64-offline-regression
+  cancel-in-progress: false
+jobs:
+  functional-subset:
+    if: >-
+      github.repository == 'XXTX-TOP/letter-assistant' &&
+      github.actor == 'XXTX-TOP' &&
+      github.triggering_actor == 'XXTX-TOP' &&
+      github.ref == 'refs/heads/codex/selfhost-mac-arm64-offline-regression-1224' &&
+      github.event_name == 'push' &&
+      github.event.created == true &&
+      github.event.deleted == false &&
+      github.event.forced == false &&
+      github.run_attempt == 1 &&
+      github.workflow_sha == github.sha
+    runs-on: [self-hosted, macOS, ARM64, letter-mac-arm64-compile, letter-mac-arm64-compile-2]
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Verify fixed tree and execute approved offline functional tests
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(/usr/bin/uname -m)" = arm64
+          tmp="$(/usr/bin/mktemp -d "${RUNNER_TEMP}/letter-offline-regression.XXXXXX")"
+          trap '/bin/rm -rf -- "$tmp"' EXIT
+          /bin/mkdir -p "$tmp/src" "$tmp/home" "$tmp/temp"
+          envsafe() { /usr/bin/env -i PATH=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$tmp/home" CFFIXED_USER_HOME="$tmp/home" TMPDIR="$tmp/temp/" LANG=en_US.UTF-8 TZ=UTC GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_TERMINAL_PROMPT=0 GIT_NO_REPLACE_OBJECTS=1 "$@"; }
+          envsafe /opt/homebrew/bin/node --version
+          envsafe /usr/bin/python3 --version
+          fixed=34a01db062a37ab79c87761f4d5d8fa4f41eda73
+          tree=50741ba15022c4528be4f73826f480ffb74d5388
+          envsafe /usr/bin/git init --bare --template= "$tmp/git" >"$tmp/fetch.log" 2>&1
+          if ! envsafe /usr/bin/git --git-dir="$tmp/git" -c credential.helper= -c http.followRedirects=false -c gc.auto=0 -c protocol.file.allow=never -c protocol.ext.allow=never fetch --no-tags --depth=1 --no-recurse-submodules https://github.com/XXTX-TOP/letter-assistant.git "$fixed" >>"$tmp/fetch.log" 2>&1; then
+            echo 'Fixed public source fetch failed'; exit 1
+          fi
+          test "$(envsafe /usr/bin/git --git-dir="$tmp/git" rev-parse FETCH_HEAD)" = "$fixed"
+          test "$(envsafe /usr/bin/git --git-dir="$tmp/git" rev-parse "$fixed^{tree}")" = "$tree"
+          envsafe /usr/bin/git --git-dir="$tmp/git" ls-tree -r "$fixed" >"$tmp/tree"
+          /usr/bin/awk '$1 != "100644" && $1 != "100755" {bad=1} END {exit bad}' "$tmp/tree"
+          test "$(/usr/bin/wc -l <"$tmp/tree" | /usr/bin/tr -d ' ')" = 544
+          envsafe /usr/bin/git --git-dir="$tmp/git" archive --format=tar --output="$tmp/src.tar" "$fixed"
+          envsafe /usr/bin/tar -xf "$tmp/src.tar" -C "$tmp/src"
+          cd "$tmp/src"
+          echo 'Fixed commit, tree and 544 regular files verified'
+          run_check() {
+            label="$1"; shift
+            if ! envsafe "$@" >"$tmp/check.log" 2>&1; then
+              printf 'FAIL: %s\n' "$label"; exit 1
+            fi
+            printf 'PASS: %s\n' "$label"
+          }
+          run_check letter /opt/homebrew/bin/node tests/letter.cjs
+          run_check live-preview /opt/homebrew/bin/node tests/live-preview.cjs
+          run_check diagnostics /opt/homebrew/bin/node tests/diagnostics.cjs
+          run_check templates160 /opt/homebrew/bin/node tests/templates160.cjs
+          run_check resident /opt/homebrew/bin/node tests/resident.cjs
+          run_check word-font-report /opt/homebrew/bin/node tests/layout/word-font-report.cjs
+          run_check wps-mock /opt/homebrew/bin/node office/wps/test.cjs
+          run_check docx-templates /usr/bin/python3 -E -s -B tests/templates.py
+          run_check release-inventory-fixture /usr/bin/python3 -E -s -B tests/release-assets.py
+          run_check office-package /usr/bin/python3 -E -s -B office/package.py
+          run_check office-package-verify /usr/bin/python3 -E -s -B office/package.py --verify
+          run_check functional-impact-self-test /usr/bin/python3 -E -s -B tests/functional-impact.py --self-test
+          run_check perf-impact-self-test /usr/bin/python3 -E -s -B tests/perf-impact.py --self-test
+          run_check layout-gate-synthetic-self-test /usr/bin/python3 -E -s -B tests/layout_paired_gate.py --self-test
+          echo 'PASS: 14 original offline commands; hosted-only, Chrome, LibreOffice and measured performance were not run'
