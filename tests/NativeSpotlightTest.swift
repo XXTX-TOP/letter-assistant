@@ -1,8 +1,9 @@
 import AppKit
 import Foundation
 import CoreSpotlight
+import Darwin
 
-enum CheckFailure:Error {case query, deletion}
+enum CheckFailure:Error {case query, deletion, unavailable}
 @main
 struct NativeSpotlightTest {
     @MainActor static func matching(_ title:String,id:UUID) async throws -> Bool {
@@ -32,7 +33,23 @@ struct NativeSpotlightTest {
         }
         throw present ? CheckFailure.query:CheckFailure.deletion
     }
-    @MainActor static func main() async throws {
+    // A static stage marker is flushed even if an OS service fails, and
+    // no synthetic document text, identifier, path or NSError userInfo is logged.
+    static func mark(_ value:String) {
+        try? FileHandle.standardOutput.write(contentsOf:Data((value+"\n").utf8))
+    }
+    static func failure(_ stage:String,_ error:Error) {
+        let e=error as NSError
+        let known=["CSIndexErrorDomain","CSSearchQueryErrorDomain","NSCocoaErrorDomain","NSPOSIXErrorDomain"]
+        let domain=known.contains(e.domain) ? e.domain:"other"
+        mark("FAIL: "+stage+" domain="+domain+" code="+String(e.code))
+    }
+    @MainActor static func main() async {
+        do {try await exercise()}
+        catch {failure("Spotlight fixture",error);exit(1)}
+    }
+    @MainActor static func exercise() async throws {
+        mark("BEGIN: synthetic registry fixture")
         let root=FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("spotlight-proof-"+UUID().uuidString)
         try FileManager.default.createDirectory(at:root,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
         defer {try? FileManager.default.removeItem(at:root)}
@@ -63,25 +80,51 @@ struct NativeSpotlightTest {
         precondition(sheet.fixtureCount==1)
         try registry.clear()
         let remaining=try registry.load();precondition(remaining.isEmpty && FileManager.default.fileExists(atPath:file.path))
-        print("Registry, explicit title privacy, UUID bookmark and UI list PASS")
+        mark("Registry, explicit title privacy, UUID bookmark and UI list PASS")
         guard CommandLine.arguments.contains("--real") else {return}
         guard CSSearchableIndex.isIndexingAvailable() else {
-            print("UNVERIFIED: system Spotlight indexing unavailable on this hosted runner")
-            return
+            mark("UNVERIFIED: system Spotlight indexing unavailable on this hosted runner")
+            throw CheckFailure.unavailable
         }
+        var stage="first protected index submission"
         do {
+            mark("BEGIN: "+stage)
             try await index.submit(record)
+            mark("PASS: "+stage)
+            stage="first protected index search"
+            mark("BEGIN: "+stage)
             try await expect(record,present:true)
+            mark("PASS: "+stage)
+            stage="individual deletion"
+            mark("BEGIN: "+stage)
             try await index.remove(record.id)
+            mark("PASS: "+stage)
+            stage="search after individual deletion"
+            mark("BEGIN: "+stage)
             try await expect(record,present:false)
+            mark("PASS: "+stage)
+            stage="second protected index submission"
+            mark("BEGIN: "+stage)
             record=try SpotlightRegistry.make(file,title:"SyntheticSpotlight-"+UUID().uuidString)
             try await index.submit(record)
+            mark("PASS: "+stage)
+            stage="second protected index search"
+            mark("BEGIN: "+stage)
             try await expect(record,present:true)
+            mark("PASS: "+stage)
+            stage="domain deletion"
+            mark("BEGIN: "+stage)
             try await index.clear()
+            mark("PASS: "+stage)
+            stage="search after domain deletion"
+            mark("BEGIN: "+stage)
             try await expect(record,present:false)
-            print("Real protected Spotlight indexing, query, individual deletion and domain deletion PASS")
+            mark("PASS: "+stage)
+            mark("Real protected Spotlight indexing, query, individual deletion and domain deletion PASS")
         }catch{
-            try? await index.clear()
+            failure(stage,error)
+            do {try await index.clear();mark("PASS: cleanup of synthetic domain")}
+            catch {failure("cleanup of synthetic domain",error)}
             throw error
         }
     }
