@@ -95,6 +95,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 #endif
     private let updates = UpdateMenu()
     private let helpBook = NativeHelp()
+    private let pdfReview = NativePDFReview()
     private lazy var peers = NativePeer(page)
     private lazy var vault = NativeVault(page)
     private lazy var transfers = NativeFiles(page)
@@ -186,6 +187,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 #else
         window.contentView=web
 #endif
+        pdfReview.installMenu(menu)
         let help=NSMenu(title:"帮助")
         let helpEntry=NSMenuItem()
         menu.addItem(helpEntry)

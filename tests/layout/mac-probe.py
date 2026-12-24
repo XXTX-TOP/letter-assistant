@@ -34,6 +34,8 @@ def production_sources():
         files.append("NativeHelp")
     if (ROOT / "packaging/WordAddin.swift").is_file():
         files.append("WordAddin")
+    if (ROOT / "packaging/NativePDFReview.swift").is_file():
+        files.append("NativePDFReview")
     return [ROOT / "packaging" / (name + ".swift") for name in files]
 
 
