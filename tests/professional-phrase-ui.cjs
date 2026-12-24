@@ -11,7 +11,9 @@ const {execFileSync}=require('node:child_process');
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   await page.goto(pathToFileURL(path.resolve(process.argv[2])).href);
   await page.evaluate(async()=>{await songReady;await document.fonts.ready;await new Promise(requestAnimationFrame)});
-  await page.evaluate(()=>{projectUI.choose('工作联系函');restore({subject:'合成检索样稿',to:'示例单位',seq:'7',date:'2026-12-13',body:''});revision++;remember()});
+  // Explicit synthetic required fields: the neutral Linux editor does not
+  // inherit a company from the branded fixture. Keep the real export gate.
+  await page.evaluate(()=>{projectUI.choose('工作联系函');restore({...defaults(),org:'合成单位',branch:'示例部门',stem:'DEMO',subject:'合成检索样稿',to:'示例单位',seq:'007',date:'2026-12-13',signDate:'2026-12-13',body:'',embed:false});revision++;remember()});
   const body=page.locator('#body'),hint=page.locator('#body+.letterCompletion'),overlay=page.locator('.letterCompletionGhost');
   const type=async(t)=>{await body.fill('');await body.focus();await page.keyboard.insertText(t)};
   const prefix='请协助提供拟移交',suffix='资料清单。';
