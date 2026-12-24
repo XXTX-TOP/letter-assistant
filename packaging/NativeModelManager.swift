@@ -96,7 +96,8 @@ final class NativeModelManager:NSObject {
     private weak var owner:NSWindow?
     private var panel:NSPanel?
     private var modelCards:[NSButton]=[]
-    private var selected:LocalAIBackend = .qwen25
+    private var selected:LocalAIBackend = .qwen3
+    private var explicitlySelected=false
     private weak var status:NSTextField?
     private weak var progress:NSProgressIndicator?
     private weak var install:NSButton?
@@ -120,6 +121,9 @@ final class NativeModelManager:NSObject {
 
     func show(in window:NSWindow) {
         guard panel==nil,window.attachedSheet==nil else{return}
+        if !explicitlySelected {
+            selected=LocalAIBackend.preferredManagedReady(LocalAIProvider.readyBackends(LocalAIBackend.managedModels))
+        }
         let p=NSPanel(contentRect:NSRect(x:0,y:0,width:820,height:480),styleMask:[.titled],backing:.buffered,defer:false)
         p.title="本地 AI 模型管理";p.isReleasedWhenClosed=false
         let note=NSTextField(wrappingLabelWithString:"模型和运行环境均为可选组件。只有明确点击安装并确认后才联网下载；不会修改系统 Python 或自动切换模型。")
@@ -195,6 +199,7 @@ final class NativeModelManager:NSObject {
 
     @objc private func selectionChanged(_ sender:NSButton){
         guard task==nil,LocalAIBackend.managedModels.indices.contains(sender.tag) else{return}
+        explicitlySelected=true
         selected=LocalAIBackend.managedModels[sender.tag];progress?.doubleValue=0;refresh()
     }
 
