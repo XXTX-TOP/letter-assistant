@@ -101,6 +101,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private lazy var transfers = NativeFiles(page)
     private let quickLook = NativeQuickLook()
     private let thumbnails = NativeThumbnails()
+    private let fileIntegrity = NativeFileIntegrity()
     private let speechTool = NativeSpeechTool()
     fileprivate var startup:NativeStage?
     // Explicit hosted validation only. Reuse the existing readiness check
@@ -208,6 +209,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 #endif
         quickLook.add(to:menu,owner:window)
         thumbnails.add(to:menu,owner:window)
+        fileIntegrity.add(to:menu,owner:window)
         let toolMenu=NSMenu(title:"工具")
         let toolEntry=NSMenuItem()
         menu.addItem(toolEntry);toolEntry.submenu=toolMenu
@@ -382,6 +384,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         if let helpBook {NSApp.unregisterUserInterfaceItemSearchHandler(helpBook)}
         quickLook.stop()
         thumbnails.stop()
+        fileIntegrity.stop()
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.stopWatching();updates.applyOnExit()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
