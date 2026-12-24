@@ -109,6 +109,17 @@ const assert=require('node:assert/strict');
   assert.match(await ghost.innerText(),/协助核实相关情况/);
   assert.equal(await field.inputValue(),'烦请贵中心');
   assert.doesNotMatch(await page.textContent('#sheets'),/协助核实相关情况/);
+  const overlay=page.locator('.letterCompletionGhost');
+  await field.scrollIntoViewIfNeeded();await overlay.waitFor({state:'visible'});
+  assert.equal(await ghost.getAttribute('data-presentation'),'ghost');
+  assert.equal(await overlay.textContent(),'协助核实相关情况。');
+  assert.equal(await overlay.getAttribute('aria-hidden'),'true');
+  assert(await page.evaluate(()=>{
+   const field=$('body').getBoundingClientRect(),el=document.querySelector('.letterCompletionGhost'),g=el.getBoundingClientRect();
+   return g.left>field.left&&g.right<=field.right&&g.top>=field.top&&g.bottom<=field.bottom&&getComputedStyle(el).pointerEvents==='none';
+  }));
+  await page.emulateMedia({media:'print'});assert(await overlay.isHidden());
+  await page.emulateMedia({media:'screen'});await type(field,'烦请贵中心');await overlay.waitFor({state:'visible'});
   // Native edit event only: the old preview/autosave and the browser's undo
   // should see the accepted suffix, never the unaccepted row.
   await page.keyboard.press('Tab');
@@ -151,6 +162,8 @@ const assert=require('node:assert/strict');
   await type(body,'现将有关事项');await hint.waitFor({state:'visible'});
   assert.match(await hint.innerText(),/通知如下/);
   await page.keyboard.press('Backspace');assert(await hint.isHidden());
+  await type(body,'虚构'.repeat(40)+'现将有关事项');await hint.waitFor({state:'visible'});
+  assert.equal(await hint.getAttribute('data-presentation'),'strip');assert(await overlay.isHidden());
   await page.evaluate(()=>{
    window.completionCalls=[];window.completionEnabled=true;
    letterCompletion.registerProvider({enabled:()=>completionEnabled,suggest:(ctx,signal)=>

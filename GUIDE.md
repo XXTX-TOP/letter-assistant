@@ -28,7 +28,7 @@ Windows 安装包名含 `Native` 的为原生版。文件名带 `Win10-11` 的�
 4. 检查签发栏、落款和日期，核对最后两页。公司全称、分公司、日期共用一条中线。附照片时逐张检查内容、位置及图注。附件清单只写名称，实际文件要另附。
 5. 先保存草稿，再导出 Word。发出前用收件方实际使用的 Word 或 WPS 核对换行、签发栏、页码和附件。定稿可另存 PDF。核对发出的具体版本，在台账中登记。
 
-**正文常用表达补全（开发预览）**：在工作联系函、适用的函、请示、报告或通知正文行尾输入已有中文短语前缀，暂停后显示一条浅色候选。按 Tab 或“采纳”才插入真实正文；Esc、移开光标、开始组词、删除、切换文种会取消。没有候选时 Tab 正常导航。候选不写入暂存、文号、日期、正文或输出文件。首版词库使用独立编写的通用办公短语，不发明单位、编号、金额或完成情况，不调用云端或模型；只是在现有编辑器内增加下一词/短语提示，不替换中文输入法。思路参考 [librime-predict（BSD-3-Clause）](https://github.com/rime/librime-predict) 与 [VS Code inline completion 交互](https://github.com/microsoft/vscode-docs/blob/main/api/language-extensions/programmatic-language-features.md)，未复制其代码或词典。预留统一的可取消本地语义候选接口，未接入模型时无后台推理。
+**正文常用表达补全（开发预览）**：在工作联系函、适用的函、请示、报告或通知正文行尾输入已有中文短语前缀，暂停后显示一条浅色候选；对于单行中文、光标在行尾且宽度/滚动/裁剪可可靠测量的场景，灰字显示在正文输入框的光标末尾；较长、折行或不可靠定位时退回下方候选条。按 Tab 或“采纳”才插入真实正文；Esc、移开光标、开始组词、删除、切换文种会取消。没有候选时 Tab 正常导航。候选不写入暂存、文号、日期、正文或输出文件。首版词库使用独立编写的通用办公短语，不发明单位、编号、金额或完成情况，不调用云端或模型；只是在现有编辑器内增加下一词/短语提示，不替换中文输入法。思路参考 [librime-predict（BSD-3-Clause）](https://github.com/rime/librime-predict) 与 [VS Code inline completion 交互](https://github.com/microsoft/vscode-docs/blob/main/api/language-extensions/programmatic-language-features.md)，未复制其代码或词典。输入框灰字定位也参考 [textarea-caret-position（MIT）](https://github.com/component/textarea-caret-position) 的镜像测量思路，但为缩小隐私和性能范围独立实现，只测短单行并立即清除镜像，不直接引入完整源码或依赖。预留统一的可取消本地语义候选接口，未接入模型时无后台推理。
 
 ## 今天要做什么
 

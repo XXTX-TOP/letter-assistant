@@ -53,6 +53,7 @@
   return true;
  }
  const attached=new Map();
+ let overlay=null,mirror=null,mirrorPrefix=null,mirrorSuffix=null,ghostFrame=null;
  const composing=new WeakSet();
  let generation=0,timer=null,watch=null,controller=null,state=null,accepting=false,commitWait=null,commitTimer=null;
  const beforeIME=new WeakMap();
@@ -74,6 +75,75 @@
   const result={el,text,button};attached.set(field,result);return result;
  }
  function activeKind(field){return typeof projectUI==='undefined'?null:field.id==='body'&&!projectUI.active?'工作联系函':field.id==='docBody'&&projectUI.active?projectUI.kind:null}
+ // A candidate remains outside the textarea value. For the reliably
+ // measurable single-line Chinese case, show muted fixed-position ghost text
+ // at the actual caret's visual end. General technique also documented by
+ // component/textarea-caret-position (MIT); this narrow implementation is
+ // independently written, deliberately not importing its full-text mirror.
+ // All uncertain geometry falls back to
+ // the accessible below-field candidate. No mirrored document is retained.
+ function ensureGhost(){
+  if(overlay)return;
+  overlay=document.createElement('span');overlay.className='letterCompletionGhost';overlay.hidden=true;
+  overlay.setAttribute('aria-hidden','true');
+  mirror=document.createElement('div');mirror.className='letterCompletionMirror';mirror.setAttribute('aria-hidden','true');
+  mirrorPrefix=document.createElement('span');mirrorSuffix=document.createElement('span');
+  mirror.append(mirrorPrefix,mirrorSuffix);document.body.append(overlay,mirror);
+ }
+ function hideGhost(){
+  if(ghostFrame!=null){cancelAnimationFrame(ghostFrame);ghostFrame=null}
+  if(overlay){overlay.hidden=true;overlay.textContent=''}
+  if(mirrorPrefix){mirrorPrefix.textContent='';mirrorSuffix.textContent=''}
+ }
+ function reliableRect(field,rect){
+  if(rect.left<0||rect.top<0||rect.right>window.innerWidth||rect.bottom>window.innerHeight||rect.width<20)return false;
+  for(let node=field.parentElement;node&&node!==document.body;node=node.parentElement){
+   const cs=getComputedStyle(node),box=node.getBoundingClientRect();
+   if(/auto|scroll|hidden|clip/.test(cs.overflowX)&&(rect.left<box.left||rect.right>box.right))return false;
+   if(/auto|scroll|hidden|clip/.test(cs.overflowY)&&(rect.top<box.top||rect.bottom>box.bottom))return false;
+  }
+  return true;
+ }
+ function paintGhost(s){
+  const p=attached.get(s.field);
+  if(!p||!s.suffix)return;
+  hideGhost();p.text.classList.remove('letterCompletionTextHidden');p.el.dataset.presentation='strip';
+  // Only claim reliable inline placement if the actual textarea contains
+  // one entirely visible Chinese line, has no horizontal/vertical scroll,
+  // and both the existing prefix and candidate fit without wrapping.
+  const field=s.field;
+  if(!same(s)||s.pos!==s.value.length||s.value.length>120||!validSuffix(s.value)||
+     field.scrollTop!==0||field.scrollLeft!==0)return;
+  const cs=getComputedStyle(field),rect=field.getBoundingClientRect();
+  if(cs.direction!=='ltr'||cs.writingMode!=='horizontal-tb'||!reliableRect(field,rect)||
+     cs.transform!=='none'||cs.textAlign!=='start'&&cs.textAlign!=='left')return;
+  const px=k=>Number.parseFloat(cs[k]),line=px('lineHeight'),leftPad=px('paddingLeft'),rightPad=px('paddingRight'),
+    topPad=px('paddingTop'),bottomPad=px('paddingBottom'),indent=px('textIndent');
+  if(![line,leftPad,rightPad,topPad,bottomPad,indent].every(Number.isFinite)||line<=0||indent<0||
+     field.clientHeight-topPad-bottomPad<line)return;
+  const width=field.clientWidth-leftPad-rightPad;
+  if(width<=0)return;
+  ensureGhost();
+  const properties=['fontFamily','fontSize','fontStyle','fontWeight','fontStretch','fontVariant','fontKerning',
+   'fontFeatureSettings','fontVariationSettings','letterSpacing','wordSpacing','lineHeight','textRendering'];
+  for(const key of properties){mirror.style[key]=cs[key];overlay.style[key]=cs[key]}
+  mirror.style.textIndent=cs.textIndent;mirror.style.width=width+'px';mirror.style.direction='ltr';
+  mirrorPrefix.textContent=s.value;mirrorSuffix.textContent=s.suffix;
+  const a=mirror.getBoundingClientRect(),marker=mirrorSuffix.getBoundingClientRect();
+  const x=marker.left-a.left,w=marker.width;
+  mirrorPrefix.textContent='';mirrorSuffix.textContent='';
+  // Margin for platform textarea clipping and fractional glyph metrics.
+  if(!Number.isFinite(x)||!Number.isFinite(w)||x<0||w<=0||x+w+4>width)return;
+  overlay.style.left=(rect.left+field.clientLeft+leftPad+x)+'px';
+  overlay.style.top=(rect.top+field.clientTop+topPad)+'px';
+  overlay.style.maxWidth=(width-x)+'px';overlay.style.height=line+'px';
+  overlay.textContent=s.suffix;overlay.hidden=false;
+  p.text.classList.add('letterCompletionTextHidden');p.el.dataset.presentation='ghost';
+ }
+ function refreshGhost(){
+  if(!state?.suffix||ghostFrame!=null)return;
+  ghostFrame=requestAnimationFrame(()=>{ghostFrame=null;if(state?.suffix)paintGhost(state)});
+ }
  function current(field){
   if(!(field instanceof HTMLTextAreaElement)||!['body','docBody'].includes(field.id)||
      document.activeElement!==field||composing.has(field)||document.hidden||field.disabled||field.readOnly||
@@ -97,14 +167,15 @@
   generation++;
   clearTimeout(timer);timer=null;clearInterval(watch);watch=null;clearTimeout(commitTimer);commitTimer=null;commitWait=null;
   controller?.abort();controller=null;
-  if(state){const p=attached.get(state.field);if(p){p.el.hidden=true;p.text.textContent=''}}
+  hideGhost();
+  if(state){const p=attached.get(state.field);if(p){p.el.hidden=true;p.text.textContent='';p.text.classList.remove('letterCompletionTextHidden');delete p.el.dataset.presentation}}
   state=null;
  }
  function show(s,suffix,source){
-  if(!same(s)||!validSuffix(suffix)||s.field.maxLength>=0&&s.value.length+suffix.length>s.field.maxLength)return;
+  if(!same(s)||!validSuffix(suffix)||s.field.maxLength>=0&&s.value.length+suffix.length>s.field.maxLength){clear();return;}
   s.suffix=suffix;s.source=source;
   const p=panel(s.field);p.text.textContent=(source==='semantic'?'本地 AI 建议：':'常用表达：')+suffix;
-  p.el.hidden=false;
+  p.el.hidden=false;paintGhost(s);
  }
  function schedule(field){
   const s=current(field);
@@ -197,6 +268,7 @@
  document.addEventListener('selectionchange',()=>{if(state&&!same(state))clear()});
  document.addEventListener('pointerdown',e=>{if((state||timer||commitWait)&&!e.target.closest('.letterCompletion'))clear()},true);
  document.addEventListener('focusout',e=>{if(isBody(e.target)){composing.delete(e.target);beforeIME.delete(e.target);clear()}},true);
+ window.addEventListener('scroll',refreshGhost,true);window.addEventListener('resize',refreshGhost);
  window.addEventListener('blur',clear);window.addEventListener('pagehide',clear);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});
  function providerChanged(){if(state?.source!=='dictionary')clear()}
