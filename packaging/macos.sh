@@ -27,7 +27,11 @@ peerID=com.xxtx.letter-assistant.peer
 if [[ "${LETTER_PREVIEW:-0}" == 1 ]]; then peerID=com.xxtx.letter-assistant.preview.peer;fi
 codesign --force --sign - --identifier "$peerID" --options runtime "$app/Contents/MacOS/LetterPeer"
 codesign --verify --strict "$app/Contents/MacOS/LetterPeer"
+cp packaging/DocKindModel.json "$app/Contents/Resources/"
 chmod 644 "$app/Contents/Resources/"*
+python3 -B packaging/doc_kind_model.py "$tmpdir/DocKindModel.mlmodel"
+xcrun coremlcompiler compile "$tmpdir/DocKindModel.mlmodel" "$app/Contents/Resources"
+test -d "$app/Contents/Resources/DocKindModel.mlmodelc"
 python3 -B packaging/swift_build.py "$arch" --module-cache "$tmpdir/cache" --output "$app/Contents/MacOS/LetterAssistant"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
