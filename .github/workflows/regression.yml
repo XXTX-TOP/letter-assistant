@@ -21,10 +21,20 @@ jobs:
   product-contact:
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    outputs:
+      word-pane: ${{ steps.scope.outputs['word-pane'] }}
+      visual: ${{ steps.scope.outputs.visual }}
+      regression: ${{ steps.scope.outputs.regression }}
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - name: Determine conservative functional regression scope
+        id: scope
+        run: |
+          python3 -B tests/functional-impact.py --self-test
+          python3 -B tests/functional-impact.py
       - name: Verify feedback contact in generated products and offline editor
         run: |
           python3 -B build.py --daily --contract --forms
@@ -32,6 +42,8 @@ jobs:
           npm install --no-save --ignore-scripts playwright-core@1.55.0
           node tests/product-contact.cjs
   word-pane:
+    needs: product-contact
+    if: ${{ always() && !cancelled() && (needs['product-contact'].result != 'success' || needs['product-contact'].outputs['word-pane'] != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -49,7 +61,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.laboratory
     uses: ./.github/workflows/layout-lab.yml
   visual:
-    if: github.event_name != 'workflow_dispatch' || !inputs.pane_only
+    needs: product-contact
+    if: ${{ always() && !cancelled() && (github.event_name != 'workflow_dispatch' || !inputs.pane_only) && (needs['product-contact'].result != 'success' || needs['product-contact'].outputs.visual != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -88,7 +101,8 @@ jobs:
             ${{ runner.temp }}/layout-samples/manifest.json
           if-no-files-found: error
   regression:
-    if: github.event_name != 'workflow_dispatch' || !inputs.pane_only
+    needs: product-contact
+    if: ${{ always() && !cancelled() && (github.event_name != 'workflow_dispatch' || !inputs.pane_only) && (needs['product-contact'].result != 'success' || needs['product-contact'].outputs.regression != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -160,7 +174,7 @@ jobs:
           path: notice-proof/*.png
           retention-days: 5
           if-no-files-found: ignore
-      - name: Classify offline benchmark impact (functional tests always run)
+      - name: Classify offline benchmark impact independently of functional scope
         id: perf_impact
         shell: bash
         run: |

@@ -115,8 +115,61 @@ static void testExtendedText(){
     }
     throw std::runtime_error("Missing glyph was not reported");
 }
+// Repeated real GDI draws, zoom changes, surrogate pairs and the uncached
+// missing glyph path must match fresh rendering pixel-for-pixel.
+static void testNominalPlanCache(){
+    TestSurface target;
+    PaperPainter cached;
+    const Page shapes={
+        {Content::TextLine,100,600,2600,280,L"常用字段测试",0},
+        {Content::TextLine,100,1200,2600,320,L"甲爨乙",1,true},
+        {Content::TextLine,100,1800,2600,300,L"甲爨乙",0},
+        {Content::TextLine,100,2400,2600,300,L"常用字段测试",1}
+    };
+    auto render=[&](PaperPainter& painter,double scale){
+        fillRect(target.memory.dc,{0,0,TestSurface::width,TestSurface::height},RGB(255,255,255));
+        painter.draw(target.memory.dc,shapes,0,0,scale);GdiFlush();
+        const auto* ptr=static_cast<const uint8_t*>(target.data);
+        Bytes out(ptr,ptr+TestSurface::width*TestSurface::height*4);
+        for(size_t i=3;i<out.size();i+=4)out[i]=0;
+        return out;
+    };
+    const auto cold=render(cached,.056);
+    if(cached.plans.size()!=3||cached.planHits||cached.plans.count({0,L"甲爨乙"}))
+        throw std::runtime_error("Glyph cache admitted GDI fallback or lost bundled plans");
+    const auto warm=render(cached,.056);
+    if(cold!=warm||cached.planHits!=3)throw std::runtime_error("Cached glyph pixels or hits differ");
+    PaperPainter fresh;
+    if(render(cached,.073)!=render(fresh,.073)||cached.planHits!=6)
+        throw std::runtime_error("Nominal pixel advances reused incorrectly after zoom");
+    if(cached.glyphs.empty())throw std::runtime_error("Supplementary glyph plan was lost");
+    const Page huge={{Content::TextLine,100,100,2600,280,Text(PaperPainter::maxPlanUnits+1,L'甲'),0}};
+    cached.draw(target.memory.dc,huge,0,0,.056);
+    if(cached.plans.size()!=3)throw std::runtime_error("Oversized key retained");
+    for(size_t i=0;i<PaperPainter::maxPlans+16;i++){
+        const Page line={{Content::TextLine,100,600,2600,280,L"字段"+std::to_wstring(i),0}};
+        cached.draw(target.memory.dc,line,0,0,.056);
+    }
+    if(cached.plans.size()!=PaperPainter::maxPlans)throw std::runtime_error("Nominal plan cache is unbounded");
+    cached.clearPlans();
+    if(!cached.plans.empty()||cached.planHits||!cached.glyphs.empty()||!cached.dx.empty())
+        throw std::runtime_error("Previous document glyph plans retained");
+    // Record same-machine repeated paint timings as diagnostic, without a
+    // flaky speed assertion. The hit count and exact pixels above are gates.
+    PaperPainter measured;
+    constexpr int turns=60;
+    const auto start=Meter::now();
+    for(int i=0;i<turns;i++){measured.clearPlans();measured.draw(target.memory.dc,shapes,0,0,.056);}
+    GdiFlush();const auto end=Meter::now();
+    measured.clearPlans();measured.draw(target.memory.dc,shapes,0,0,.056);
+    const auto warmed=Meter::now();
+    for(int i=0;i<turns;i++)measured.draw(target.memory.dc,shapes,0,0,.056);
+    GdiFlush();const auto finish=Meter::now();
+    if(measured.planHits!=size_t(turns*3))throw std::runtime_error("Warm benchmark missed nominal glyph plans");
+    std::printf("Nominal glyph plans: %zu hits, pixels match, 60 paints cold %.2f ms warm %.2f ms\n",measured.planHits,elapsed(start,end),elapsed(warmed,finish));
+}
 static void testCatalog(Engine& engine){
-    verifyMetrics();testExtendedText();
+    verifyMetrics();testExtendedText();testNominalPlanCache();
     testRedraw();testWorkers(engine);
     testPeerState(engine);
     engine.call("init",samples[0].kind);
