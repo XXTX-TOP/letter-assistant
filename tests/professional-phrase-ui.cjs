@@ -60,6 +60,58 @@ const {execFileSync}=require('node:child_process');
   await hint.waitFor({state:'visible'});assert.equal(await body.inputValue(),'渗漏');assert.equal(await overlay.textContent(),'水');
   await page.keyboard.press('Tab');assert.equal(await body.inputValue(),'渗漏水');
   console.log('PASS actual two-Han engineering anchor, one-character ghost, Word before/after, IME and abstention');
+
+  // Real multiline ghost coordinates: same short anchor in first and fourth
+  // logical lines, including a blank line, must differ by actual line height.
+  await page.evaluate(()=>{const e=$('body');e.style.height='250px';e.style.width='100%';});
+  await body.scrollIntoViewIfNeeded();
+  const geometry=()=>page.evaluate(()=>{
+   const e=$('body'),g=document.querySelector('.letterCompletionGhost');
+   const a=e.getBoundingClientRect(),b=g.getBoundingClientRect(),cs=getComputedStyle(e);
+   return {x:b.left-a.left,y:b.top-a.top,bottom:b.bottom-a.top,line:parseFloat(cs.lineHeight),scale:a.width/e.offsetWidth,
+    scroll:e.scrollTop,clientHeight:e.clientHeight,offsetHeight:e.offsetHeight,visible:!g.hidden,
+    mirrorEmpty:document.querySelector('.letterCompletionMirror').textContent===''};
+  });
+  await type('消防');await overlay.waitFor({state:'visible'});const first=await geometry();
+  const earlier='示例业务协调事项。\n\n现请协助核实相关情况。\n';
+  await type(earlier+'消防');await overlay.waitFor({state:'visible'});
+  const fourth=await geometry();assert.equal(await overlay.textContent(),'系统');
+  assert(Math.abs(fourth.x-first.x)<2,JSON.stringify({first,fourth}));
+  assert(Math.abs(fourth.y-first.y-3*fourth.line*fourth.scale)<3,JSON.stringify({first,fourth}));
+  assert(fourth.mirrorEmpty&&fourth.bottom<fourth.offsetHeight);
+  const multiPDF=await savePDF('multi-before.pdf');assert(multiPDF.includes('消防'));assert(!multiPDF.includes('消防系统'));
+  const multiWord=await saveWord('multi-before.docx');assert(multiWord.includes('消防'));assert(!multiWord.includes('消防系统'));
+  // Caret before an existing paragraph, not at the end of the full document.
+  await body.fill(earlier+'\n后续事项另行说明。');await body.focus();
+  await body.evaluate((e,pos)=>e.setSelectionRange(pos,pos),earlier.length);
+  await page.keyboard.insertText('消防');await overlay.waitFor({state:'visible'});
+  assert.equal(await overlay.textContent(),'系统');const beforeNext=await geometry();
+  assert(Math.abs(beforeNext.y-fourth.y)<3,JSON.stringify({beforeNext,fourth}));
+  await page.keyboard.press('Tab');assert.equal(await body.inputValue(),earlier+'消防系统\n后续事项另行说明。');
+  // Soft wrapping above the active line, followed by a scrolled long body.
+  await page.evaluate(()=>{const e=$('body');e.style.width='240px';e.style.height='190px'});
+  await type('合成文字用于验证自动换行。'.repeat(8)+'\n消防');await overlay.waitFor({state:'visible'});
+  const scrolled=await geometry();assert(scrolled.scroll>0&&scrolled.mirrorEmpty,JSON.stringify(scrolled));
+  await body.evaluate(e=>{e.scrollTop=0});await page.waitForFunction(()=>document.querySelector('.letterCompletionGhost').hidden);
+  assert.equal(await hint.getAttribute('data-presentation'),'strip');
+  await body.evaluate(e=>{e.scrollTop=e.scrollHeight});await overlay.waitFor({state:'visible'});
+  await page.keyboard.press('Escape');assert(await hint.isHidden());
+  // A candidate that cannot fit horizontally stays in the strip rather
+  // than overwriting text on the next visual row.
+  await page.evaluate(()=>{const e=$('body');e.style.width='90px';e.style.height='200px'});
+  await type(prefix);await hint.waitFor({state:'visible'});
+  assert.equal(await hint.getAttribute('data-presentation'),'strip');assert(await overlay.isHidden());
+  // CSS zoom is representative of enlarged UI density; coordinate scale
+  // must track the field, not a fixed unscaled first-line offset.
+  await page.evaluate(()=>{const e=$('body');e.style.width='100%';e.style.height='240px';e.style.zoom='1.2'});
+  await body.scrollIntoViewIfNeeded();await type('消防');await overlay.waitFor({state:'visible'});const zFirst=await geometry();
+  await type(earlier+'消防');await overlay.waitFor({state:'visible'});const zFourth=await geometry();
+  assert(Math.abs(zFourth.x-zFirst.x)<3&&Math.abs(zFourth.y-zFirst.y-3*zFourth.line*zFourth.scale)<4,JSON.stringify({zFirst,zFourth}));
+  assert(zFourth.mirrorEmpty);await page.keyboard.press('Tab');assert.equal(await body.inputValue(),earlier+'消防系统');
+  const multiAfter=await saveWord('multi-after.docx');assert(multiAfter.includes('消防系统'));
+  const multiPDFAfter=await savePDF('multi-after.pdf');assert(multiPDFAfter.includes('消防系统'));
+  await page.evaluate(()=>{const e=$('body');e.style.width='';e.style.height='';e.style.zoom=''});
+  console.log('PASS multiline, empty line, nonterminal caret, soft wrap, vertical scroll, CSS zoom, clipping fallback and Word/PDF isolation');
   assert.deepEqual(errors,[]);
   console.log('PASS actual offline expanded phrase, real Word/PDF before and after explicit acceptance, sensitive token and Escape');
  }finally{await browser.close();await fs.rm(tmp,{recursive:true,force:true})}
