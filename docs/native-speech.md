@@ -5,18 +5,18 @@
 ## 使用
 
 1. 准备有权处理且已下载到本机的录音文件，支持 WAV、AIFF、M4A、MP3、CAF（实际可解码格式以 AVAudioFile 为准）。每份最多 30 分钟、200 MiB，限制单/双声道及 8–96 kHz。
-2. 打开工具菜单，选择本机录音及语种（普通话或英语）。只有硬件、系统和该语言模型满足条件时才能识别。旧系统或硬件不支持时明确提示，不改用其他识别方式。
-3. 点击「开始识别」。系统核查所选语种及模型状态，通过后才读取录音。转写时显示活动进度，可取消；取消或失败不保留未完成结果。
-4. 核对人名、数字、日期、关键事项及标点后，点击「复制文字」。工具不自动修改正在编辑的公文，不自动保存至台账。
-5. 关闭工具后，清除应用窗口内的录音位置和转写文字。主动复制后的内容属于系统剪贴板，系统同步及剪贴板历史由用户自行管理。
+2. 打开工具菜单，选择语种（普通话或英语），软件只读取系统模型可用状态。硬件、系统或语种不支持时会明确提示；所选语言已经为本应用就绪时可以直接使用。
+3. 若提示模型尚未就绪，点击「启用本机语音模型…」并确认。Apple 可能仅需为本应用保留已下载资源，也可能需要联网下载所选语种资源；显示系统提供的进度或等待状态。取消仅停止本应用等待，Apple 可能继续已授权的下载。点击「刷新模型状态」只检查是否就绪，不触发下载。
+4. 选择本机录音并点击「开始识别」。再次核查所选语种及模型状态，通过后才读取录音；识别可取消，失败或取消不保留未完成文字。
+5. 核对人名、数字、日期、关键事项、标点后主动复制；不自动修改编辑器或保存台账。关闭工具后清除录音位置及转写文字，主动复制内容属于系统剪贴板，请注意系统同步及剪贴板历史。
 
 ## 平台及隐私边界
 
-- Apple [SpeechAnalyzer](https://developer.apple.com/documentation/speech/speechanalyzer) 与 [SpeechTranscriber](https://developer.apple.com/documentation/speech/speechtranscriber) 负责本机转写；通过 `isAvailable`、受支持/已安装语言和 [AssetInventory](https://developer.apple.com/documentation/speech/assetinventory) 的 installed 状态判断。系统可能在自身策略下更新已安装模型；本工具不发起语言模型下载，不调用云端语音识别，不启用麦克风。
-- 只支持 macOS 26+ 的兼容设备和现有模型；不是所有 Apple Silicon 或 Intel 设备都支持全部语言。旧版 macOS 安全退化为提示。未安装模型时需先通过系统支持的方式准备；实验版不代为下载。
+- Apple [SpeechAnalyzer](https://developer.apple.com/documentation/speech/speechanalyzer) 与 [SpeechTranscriber](https://developer.apple.com/documentation/speech/speechtranscriber) 负责本机转写；通过 `isAvailable`、受支持/已安装语言和 [AssetInventory](https://developer.apple.com/documentation/speech/assetinventory) 的 installed 状态判断。语言列表包含某语种不等于当前应用配置模块可用；Apple 可能需为当前应用保留资源。仅在用户明确点击确认启用某一语种后，调用官方 AssetInventory 准备该语种；不自动下载、不调用云端语音识别、不启用麦克风。
+- 只支持 macOS 26+ 的兼容设备和现有模型；不是所有 Apple Silicon 或 Intel 设备都支持全部语言。旧版 macOS 安全退化为提示。模型未就绪时用户可显式确认启用；取消等待不保证系统下载中止，系统可能随后继续已授权操作。
 - 不自动读取录音库、远程链接、目录或尚未下载的云文件。不保存录音副本，不上传文件，不写入诊断日志，不与 WebKit 编辑器或其他文稿数据交换。避免使用共享或自动同步的云文件夹。
 - 不承诺识别准确率、实时性、方言识别或多说话人区分。语音识别结果必须人工复核。
 
 ## 验证
 
-独立托管 workflow `.github/workflows/native-speech.yml` 在 arm64 / Intel runner 选择 macOS SDK 26，编译完整原生应用（保持 macOS 11 部署目标），并实际执行本地文件元数据限制和原生界面状态检查。后者注入合成文字，不是实际语音识别结果，不生成录音或打开麦克风。真机、已安装模型、用户授权录音的断网推理准确性需要另外完成。以实际 Actions 结果为准；不要将编译或模拟结果宣传为真实语音验证。
+独立托管 workflow `.github/workflows/native-speech.yml` 在 arm64 / Intel runner 选择 macOS SDK 26，编译完整原生应用（保持 macOS 11 部署目标），并实际执行本地文件元数据限制和原生界面状态检查，包括只读模型核验、明确确认、进度、切换语种、取消以及忽略过期完成回调。注入合成文字和资产状态，不是实际语音识别结果，不下载语音资产、不生成录音或打开麦克风。真机、已安装模型、用户授权录音的断网推理准确性需要另外完成。以实际 Actions 结果为准；不要将编译或模拟结果宣传为真实语音验证。
