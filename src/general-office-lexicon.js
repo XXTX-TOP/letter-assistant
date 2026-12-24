@@ -23,7 +23,7 @@ const letterGeneralOfficeLexicon=(()=>{
    else words=list;
    return words;
   }
-  function find(line){
+  function lookup(line,choices=false){
    if(typeof line!=='string'||line.length>120||!lineText.test(line)||privateText.test(line))return null;
    // Only the actual contiguous Han tail counts; a safe committed punctuation
    // boundary must not suppress a legitimate unique term (现场：消防联动控制).
@@ -42,15 +42,23 @@ const letterGeneralOfficeLexicon=(()=>{
     const i=lowerBound(source,key),word=source[i];
     if(word===key)return null; // complete term: don't guess continuation
     if(word?.startsWith(key)){
-     if(source[i+1]?.startsWith(key))return null; // ambiguous: no shorter fallback
-     return word.slice(n);
+     if(!source[i+1]?.startsWith(key))return choices?{type:'unique',suffix:word.slice(n),alternatives:[],count:1}:word.slice(n);
+     if(!choices)return null; // legacy unique-only API; no shorter fallback
+     // Lexicographic prefix ranges are contiguous. Use both endpoints of the
+     // whole range to find its common continuation, not merely the top 5.
+     const end=lowerBound(source,key+'\uffff'),count=end-i,last=source[end-1];
+     let shared=n;
+     while(shared<word.length&&shared<last.length&&word[shared]===last[shared])shared++;
+     const suffix=word.slice(n,shared),alternatives=source.slice(i,Math.min(end,i+5)).map(term=>term.slice(n));
+     return {type:suffix?'shared':'choices',suffix:suffix||null,alternatives,count};
     }
    }
    return null;
   }
-  return Object.freeze({find,stats:()=>({loaded:words!==null,entries:words?.length??0,wordStringUnits:text.length})});
+  const find=line=>lookup(line,false),resolve=line=>lookup(line,true);
+  return Object.freeze({find,resolve,stats:()=>({loaded:words!==null,entries:words?.length??0,wordStringUnits:text.length})});
  }
  const runtime=create(catalog);
- return Object.freeze({create,find:runtime.find,stats:runtime.stats});
+ return Object.freeze({create,find:runtime.find,resolve:runtime.resolve,stats:runtime.stats});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=letterGeneralOfficeLexicon;

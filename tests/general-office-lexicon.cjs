@@ -53,3 +53,31 @@ assert.equal(catalog.terms.filter(x=>x[1].length).length,470);
 assert.equal(catalog.terms.filter(x=>x[2].length).length,3812);
 const packed=JSON.stringify({words:words.join('\n')});
 console.log(JSON.stringify({terms:words.length,comparisons,wordStringBytes:Buffer.byteLength(packed),iterations:100000,elapsedMs:Number(elapsed.toFixed(3)),note:'informational local timing only; release gate unchanged'}));
+
+// Independent sorted-reference ambiguity classification across the full catalog.
+const prefixGroups=new Map(),completed=new Set(words);
+for(const word of words)for(let n=3;n<word.length;n++){const p=word.slice(0,n);if(!prefixGroups.has(p))prefixGroups.set(p,[]);prefixGroups.get(p).push(word)}
+let sharedCases=0,choiceCases=0;const ambiguityEntries=[];
+for(const [prefix,group] of prefixGroups){
+ if(group.length<2||completed.has(prefix))continue;
+ const suffixes=group.map(word=>word.slice(prefix.length));
+ let common='';for(let i=0;i<suffixes[0].length;i++){const c=suffixes[0][i];if(!suffixes.every(s=>s[i]===c))break;common+=c}
+ for(const input of [prefix,'现场：'+prefix]){
+  const result=index.resolve(input);assert.deepEqual(result,{type:common?'shared':'choices',suffix:common||null,alternatives:suffixes.slice(0,5),count:suffixes.length},input);
+  assert.equal(index.find(input),null,'unique API must not change');if(common)sharedCases++;else choiceCases++;
+ }
+}
+assert.equal(sharedCases,288);assert.equal(choiceCases,312);
+// An unshown sixth candidate disagrees with the first five; no fake common prefix.
+const hiddenSix=['甲乙丙丁一','甲乙丙丁二','甲乙丙丁三','甲乙丙丁四','甲乙丙丁五','甲乙丙戊六'].sort();
+const hiddenIndex=moduleIndex.create({schema:catalog.schema,words:hiddenSix.join('\n')});
+assert.deepEqual(hiddenIndex.resolve('甲乙丙'),{type:'choices',suffix:null,alternatives:hiddenSix.slice(0,5).map(x=>x.slice(3)),count:6});
+assert.deepEqual(index.resolve('系统管'),{type:'shared',suffix:'理',alternatives:['理','理文件','理模式'],count:3});
+assert.deepEqual(index.resolve('中央控制'),{type:'choices',suffix:null,alternatives:['室','盘'],count:2});
+assert.equal(index.resolve('系统管理'),null,'completed recognized term is not extended');
+const blocked=moduleIndex.create({schema:catalog.schema,words:words.join('\n')});
+for(const input of ['姓名系统管','账号密码中央控制','2027电力系','文号中央控制','单扇滑轴内平开窗']){
+ assert.equal(blocked.resolve(input),null,input);
+}
+assert.equal(index.resolve('施工'),null,'two Han not opened indiscriminately');
+console.log(JSON.stringify({ambiguousCases:600,shared:sharedCases,choicesOnly:choiceCases,hiddenSixAbstainsFromPrimary:true,uniqueAPIUnchanged:true}));

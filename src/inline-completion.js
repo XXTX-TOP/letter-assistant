@@ -162,15 +162,42 @@
   if(!same(s)||!validSuffix(suffix)||s.field.maxLength>=0&&s.value.length+suffix.length>s.field.maxLength){clear();return;}
   s.suffix=suffix;s.source=source;s.options=Object.freeze([suffix,...options.filter(x=>x!==suffix&&validSuffix(x))].slice(0,5));
   const p=panel(s.field);p.text.textContent=(source==='semantic'?'本地 AI 建议：':source==='general'?'开放术语：':source==='word'?'专业联想：':'常用表达：')+suffix;p.el.dataset.candidateSource=source;
+  p.button.hidden=false;p.button.textContent='采纳 Tab';p.button.setAttribute('aria-label','采纳当前文字候选');
+  renderAlternatives(p,s,s.options.slice(1));
+  p.el.hidden=false;paintGhost(s);
+ }
+ function renderAlternatives(p,s,options,total=null){
   p.alternatives.replaceChildren();
-  for(const option of s.options.slice(1)){
+  p.alternatives.setAttribute('aria-label',total===null?'可选词语':'开放术语备选，共'+total+'项');
+  if(total!==null){
+   const count=document.createElement('span');count.textContent=total>5?'共'+total+'项 · 前5项':'共'+total+'项';p.alternatives.append(count);
+  }
+  for(const option of options){
    const choice=document.createElement('button');choice.type='button';choice.tabIndex=-1;
    choice.textContent=option;choice.setAttribute('aria-label','采纳备选文字 '+option);
    choice.addEventListener('pointerdown',e=>e.preventDefault());choice.addEventListener('click',()=>{if(state===s)accept(s.field,option)});
    p.alternatives.append(choice);
   }
-  p.alternatives.hidden=s.options.length<2;
-  p.el.hidden=false;paintGhost(s);
+  p.alternatives.hidden=!options.length&&total===null;
+ }
+ function showGeneral(s,decision){
+  if(decision?.type==='unique'){show(s,decision.suffix,'general');return}
+  if(!same(s)||!['shared','choices'].includes(decision?.type)||!Number.isSafeInteger(decision.count)||decision.count<2||
+     !Array.isArray(decision.alternatives)||decision.alternatives.length<2||decision.alternatives.length>5||
+     new Set(decision.alternatives).size!==decision.alternatives.length||!decision.alternatives.every(validSuffix)){clear();return}
+  const shared=decision.type==='shared'?decision.suffix:null;
+  const fits=suffix=>validSuffix(suffix)&&(s.field.maxLength<0||s.value.length+suffix.length<=s.field.maxLength);
+  if((decision.type==='shared'&&(!fits(shared)||!decision.alternatives.every(x=>x.startsWith(shared))))||
+     (decision.type==='choices'&&decision.suffix!==null)){clear();return}
+  const choices=decision.alternatives.filter(fits);
+  if(!choices.length&&!shared){clear();return}
+  s.suffix=shared;s.source=shared?'general-shared':'general-choices';s.options=Object.freeze(choices);
+  const p=panel(s.field);p.el.dataset.candidateSource=s.source;
+  p.text.textContent=shared?'共同补全：'+shared:'开放术语备选（请选择）：';
+  p.button.hidden=!shared;p.button.textContent='采纳共同字 Tab';p.button.setAttribute('aria-label','采纳共同文字');
+  renderAlternatives(p,s,choices.filter(x=>x!==shared),decision.count);
+  p.el.hidden=false;
+  if(shared){paintGhost(s)}else{hideGhost();p.text.classList.remove('letterCompletionTextHidden');p.el.dataset.presentation='strip'}
  }
  function schedule(field){
   const s=current(field);
@@ -181,8 +208,8 @@
   const words=letterProfessionalWordCandidates.find(s.kind,s.prefix);
   if(suggestion){show(s,suggestion,'dictionary',words);return;}
   if(words.length){show(s,words[0],'word',words);return;}
-  const general=letterGeneralOfficeLexicon.find(s.prefix);
-  if(general){show(s,general,'general');return;}
+  const general=letterGeneralOfficeLexicon.resolve(s.prefix);
+  if(general){showGeneral(s,general);return;}
   // Never load a model for each key. The optional provider is separately
   // registered and only considered after a committed-text idle interval.
   // No semantic catalog activation for the newly admitted minutes kind.
@@ -211,7 +238,7 @@
  }
  function accept(field,selected=null){
   const s=state;
-  if(!s||s.field!==field||!s.suffix||!same(s)||!validSuffix(s.suffix))return false;
+  if(!s||s.field!==field||!same(s))return false;
   if(s.source==='semantic'){try{if(!provider?.enabled()){clear();return false}}catch(_){clear();return false}}
   if(selected!==null&&!s.options?.includes(selected))return false;
   const suffix=selected??s.suffix;
@@ -263,7 +290,7 @@
   if(e.key==='Tab'&&!e.shiftKey&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&state?.suffix&&same(state)){
    if(accept(e.target)){e.preventDefault();e.stopPropagation();}return;
   }
-  if(e.key==='Escape'&&state?.suffix&&same(state)){
+  if(e.key==='Escape'&&(state?.suffix||state?.options?.length)&&same(state)){
    clear();e.preventDefault();e.stopPropagation();return;
   }
   if(state||timer||commitWait)clear();
@@ -274,6 +301,6 @@
  window.addEventListener('scroll',refreshGhost,true);window.addEventListener('resize',refreshGhost);
  window.addEventListener('blur',clear);window.addEventListener('pagehide',clear);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});
- function providerChanged(){if(!['dictionary','general','word'].includes(state?.source))clear()}
+ function providerChanged(){if(!['dictionary','general','general-shared','general-choices','word'].includes(state?.source))clear()}
  globalThis.letterCompletion=Object.freeze({registerProvider,providerChanged,clear});
 })();
