@@ -1,6 +1,6 @@
 # macOS App Intents / 快捷指令开发预览
 
-Apple 的 App Intents 允许系统「快捷指令」、Siri 等发现应用支持的操作。此候选以正式 1.6.17 源码为基线，不依赖其他 AI 或阅读器开发分支。
+Apple 的 App Intents 允许系统「快捷指令」、Siri 等发现应用支持的操作。此候选同步当前主线，Xcode 预览目标复用生产 Swift 源清单并仅追加 App Intents 实现；不修改其他原生功能。
 
 ## 预览动作
 
@@ -24,7 +24,7 @@ Apple 的 App Intents 允许系统「快捷指令」、Siri 等发现应用支�
 python3 -B prototypes/app-intents/build.py --output /tmp/letter-intents-proof
 ```
 
-该工具构建 macOS 编辑器资源、生成独立 Xcode project、执行 Xcode build，要求日志真实出现 `ExtractAppIntentsMetadata` 及应用内非空 `Metadata.appintents`，再进行开发用 ad-hoc 签名。任一环节失败即不产生可供发行的安装包。不要将此独立应用作为正式更新使用。
+该工具构建 macOS 编辑器资源、生成独立 Xcode project、执行 Xcode build，要求日志真实出现 `ExtractAppIntentsMetadata` 及应用内非空 `Metadata.appintents`，再进行开发用 ad-hoc 签名。任一环节失败即不产生可供发行的安装包。不要将此独立应用作为正式更新使用。仅验证编译器元数据而不对预览应用签名或启动时，可追加 `--metadata-only`；此模式不注册或调用系统快捷指令。
 
 可选地在专门的测试账户安装/运行预览，打开系统快捷指令并寻找五种预设操作。若系统未发现、调用不起或当前机器未提供已登录的系统会话，**仍记为未验证**，不能仅因 Xcode 编译/metadata 通过就称系统功能已可用。托管 GitHub Actions 只用合成测试，在 Mac runner 上验证 Swift 直接 perform/过期和忙碌处理，进行真实 Xcode metadata 提取，并尝试经系统 CLI 观察应用快捷指令。CLI 的用户快捷指令列表并不等于全部 App Intents；实际系统发现及实体设备体验要据实验收。
 

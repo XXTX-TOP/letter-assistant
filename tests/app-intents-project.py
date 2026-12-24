@@ -1,6 +1,7 @@
 """Static generated-Xcode-project contract, not an Xcode build."""
 from pathlib import Path
 import importlib.util
+import runpy
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
@@ -17,6 +18,8 @@ with tempfile.TemporaryDirectory() as tmp:
     assert 'MACOSX_DEPLOYMENT_TARGET = "13.0"' in source
     assert "ENABLE_APP_INTENTS_METADATA_EXTRACTION" in source
     assert "-parse-as-library" in source
+    expected = tuple(runpy.run_path(str(root / 'packaging/swift_build.py'))['SOURCES']) + ('packaging/NativeIntents.swift',)
+    assert build.SOURCES == expected and len(set(expected)) == len(expected)
     for path in build.SOURCES + build.RESOURCES:
         assert str(root / path) in source, path
     # The proof does not replace shipping compiler input or update identity.

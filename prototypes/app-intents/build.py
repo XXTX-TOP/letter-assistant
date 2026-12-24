@@ -7,14 +7,13 @@ import argparse
 import json
 from pathlib import Path
 import platform
+import runpy
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCES = (
-    "packaging/main.swift", "packaging/MacWorkspace.swift", "packaging/MacInspector.swift",
-    "packaging/NativeHelp.swift", "packaging/WordAddin.swift", "packaging/Updates.swift",
-    "packaging/NativeMedia.swift", "packaging/NativeFiles.swift", "packaging/LayoutProof.swift",
-    "packaging/NativePeer.swift", "packaging/VaultStore.swift", "packaging/NativeVault.swift",
+# Keep the preview's native source list identical to the canonical shipping
+# compiler input list, plus exactly this opt-in App Intents implementation.
+SOURCES = tuple(runpy.run_path(str(ROOT / "packaging/swift_build.py"))["SOURCES"]) + (
     "packaging/NativeIntents.swift",
 )
 RESOURCES = (
@@ -101,6 +100,7 @@ def generate_project(folder, root=ROOT):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, required=True, help="Dedicated non-existing preview build directory")
+    parser.add_argument("--metadata-only", action="store_true", help="Do not sign or launch the synthetic preview app")
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
@@ -129,6 +129,9 @@ def main():
     count = sum(1 for folder in metadata for p in folder.rglob("*") if p.is_file() and p.stat().st_size > 0)
     if not count:
         raise SystemExit("Xcode metadata files missing or empty. No production package is created.")
+    if args.metadata_only:
+        print(f"Xcode App Intents metadata extraction: {count} nonempty files; metadata-only proof, no signing or launch.")
+        return
     subprocess.run(["codesign", "--force", "--sign", "-", "--identifier", BUNDLE_ID, str(app)], check=True)
     subprocess.run(["codesign", "--verify", "--strict", "--deep", str(app)], check=True)
     print(f"Xcode App Intents metadata extraction: {count} nonempty files; preview app ad-hoc signed.")

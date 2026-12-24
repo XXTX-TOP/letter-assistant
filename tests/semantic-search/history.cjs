@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict');
+const h=require('../../src/semantic-history.js');
+const row={id:'synthetic-1',kind:'工作联系函',draft:'a'.repeat(64),title:'资料移交',recipient:'测试接收方'};
+const payload=h.source(row,{body:'请协助归还技术资料',photos:['SECRET'],org:'SECRET'});
+assert.deepEqual(Object.keys(payload),['schema','id','digest','title','body']);
+assert(!JSON.stringify(payload).includes('SECRET'));
+assert.throws(()=>h.source({...row,kind:'报告'},{body:'内容'}));
+let output={schema:'letter-semantic-results-v1',model:'BAAI/bge-small-zh-v1.5@7999e1d3359715c523056ef9478215996d62a620',results:[{id:row.id,digest:row.draft,score:.8},{id:'unknown',digest:row.draft,score:.5}]};
+assert.deepEqual(h.matches(output,[row]),[{row,score:.8}]);
+assert.deepEqual(h.matches(output,[{...row,draft:'b'.repeat(64)}]),[]);
+assert.throws(()=>h.matches({...output,results:[{...output.results[0],score:Infinity}]},[row]));
+assert.throws(()=>h.matches({...output,results:[output.results[0],output.results[0]]},[row]));
+console.log('Explicit local source handoff and digest-bound result import PASS');
