@@ -2,7 +2,7 @@ name: Windows native editor
 on:
   workflow_dispatch:
   push:
-    branches: ['codex/letter-win-core','codex/native-cache-1223','codex/windows-resource-artifact-1223']
+    branches: ['codex/letter-win-core','codex/native-cache-1223','codex/windows-resource-artifact-1223','xxtx-top-fix-letter-assistant-bugs']
     paths: ['windows-native/**','src/**','packaging/build_peer.py','packaging/font_payload.py','packaging/font_metrics.py','packaging/handbook.py','fonts/**','distribution_fonts.py','packaging/Letter.ico','.codex-plugin/plugin.json','LICENSE','collab/**','.github/workflows/win-native.yml','.github/actions/**']
 permissions:
   contents: read

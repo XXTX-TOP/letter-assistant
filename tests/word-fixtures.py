@@ -117,6 +117,33 @@ def make():
     # Alternate prefixes and data descriptors must work.
     original = original.replace('xmlns:w=', 'xmlns:x=').replace('<w:', '<x:').replace('</w:', '</x:').replace(' w:', ' x:')
     write('sample.docx', {**items, part: original})
+    # A separate style import fixture uses real inherited OOXML paragraph
+    # properties. The target contains opposite inherited switches and one
+    # auto/line spacing paragraph that must not be rewritten as twips.
+    def pstyle(name, props):
+        return '<w:style w:type="paragraph" w:styleId="'+name+'"><w:name w:val="'+name+'"/>' \
+            '<w:basedOn w:val="Normal"/><w:pPr>'+props+'</w:pPr></w:style>'
+    ref = pstyle('ReferenceLayout', '<w:keepNext w:val="0"/><w:keepLines/><w:widowControl w:val="0"/>'
+                 '<w:spacing w:before="120" w:after="80"/><w:jc w:val="both"/>')
+    target = pstyle('TargetLayout', '<w:keepNext/><w:keepLines w:val="0"/><w:widowControl/>'
+                    '<w:spacing w:before="20" w:after="40"/><w:jc w:val="left"/>')
+    layout_styles = items['word/styles.xml'].decode().replace('</w:styles>',ref+target+'</w:styles>')
+    def layout_p(text, properties):
+        return '<w:p><w:pPr>'+properties+'</w:pPr><w:r><w:rPr><w:rFonts w:eastAsia="仿宋_GB2312"/>' \
+            '<w:sz w:val="28"/><w:b/></w:rPr><w:t>'+text+'</w:t></w:r></w:p>'
+    title = layout_p('示例资料','<w:jc w:val="center"/>')
+    ending = layout_p('示例办公室','<w:jc w:val="right"/>')
+    ref_p = '<w:pStyle w:val="ReferenceLayout"/><w:spacing w:line="520" w:lineRule="exact"/><w:ind w:firstLine="560"/>'
+    target_p = '<w:pStyle w:val="TargetLayout"/><w:spacing w:line="520" w:lineRule="exact"/>' \
+        '<w:ind w:firstLine="560"/><w:contextualSpacing/>'
+    auto_p = target_p.replace('w:lineRule="exact"', 'w:lineRule="exact" w:beforeAutospacing="1" w:afterLines="100"')
+    def layout_doc(body):
+        return raw[:raw.index('<w:body>')+len('<w:body>')]+title+body+ending+raw[raw.index('<w:sectPr>'):]
+    ref_body = layout_p('请核对本次业务资料并保留真实记录。',ref_p)+layout_p('根据实际情况填写对应的协调事项。',ref_p)
+    target_body = layout_p('请核对本次业务资料并保留真实记录。',target_p)+layout_p('自动和按行的间距需要原样保留。',auto_p)
+    write('layout-reference.docx',{**items,part:layout_doc(ref_body),'word/styles.xml':layout_styles})
+    write('layout-target.docx',{**items,part:layout_doc(target_body),'word/styles.xml':layout_styles})
+
     selection = '<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>处理</w:t></w:r>' \
         '<w:r><w:rPr><w:u w:val="single"/></w:rPr><w:t>处理</w:t></w:r><w:r><w:t>✅</w:t></w:r></w:p>'
     write('selection.docx',{**items,part:raw.replace('<w:body>','<w:body>'+selection,1)})
@@ -171,6 +198,35 @@ def compare(before, after, changed=part):
 
 
 def verify():
+
+    # Original package entries, source contents, title and signature are
+    # unchanged. Direct false switches override the opposing inherited values.
+    layout = compare('layout-target.docx','layout-revised.docx')
+    with ZipFile(root/'layout-target.docx') as source:
+        original_layout = xml.fromstring(source.read(part))
+    saved_paras=list(layout.find(w+'body').findall(w+'p'))
+    prior=list(original_layout.find(w+'body').findall(w+'p'))
+    assert len(saved_paras)==len(prior)==4
+    assert xml.tostring(saved_paras[0])==xml.tostring(prior[0])
+    assert xml.tostring(saved_paras[-1])==xml.tostring(prior[-1])
+    for i in (1,2):
+        a,b=prior[i],saved_paras[i]
+        assert ''.join(a.itertext())==''.join(b.itertext())
+        # Original run bold stays intact.
+        assert b.find('.//'+w+'b') is not None
+        pp=b.find(w+'pPr')
+        assert [x.tag.split('}')[1] for x in pp]==['pStyle','keepNext','keepLines','widowControl','spacing','ind','contextualSpacing','jc']
+        assert pp.find(w+'keepNext').get(w+'val')=='0'
+        assert pp.find(w+'keepLines').get(w+'val')=='1'
+        assert pp.find(w+'widowControl').get(w+'val')=='0'
+        assert pp.find(w+'jc').get(w+'val')=='both'
+        spacing=pp.find(w+'spacing')
+        if i==1:
+            assert spacing.get(w+'before')=='120' and spacing.get(w+'after')=='80'
+        else:
+            assert spacing.get(w+'beforeAutospacing')=='1' and spacing.get(w+'afterLines')=='100'
+            assert spacing.get(w+'before') is None and spacing.get(w+'after') is None
+    print('Word paragraph layout: inherited attributes, explicit false, XML order, source and auto spacing preservation passed.')
     compare('photos.docx','photo-only.docx','word/media/photo.png')
     with ZipFile(root/'photo-only.docx') as saved:
         assert saved.read('word/media/photo.png')==(root/'replacement.png').read_bytes()

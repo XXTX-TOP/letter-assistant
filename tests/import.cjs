@@ -103,6 +103,36 @@ const {render}=require('../src/engine.cjs');
   await (await originalDownload).saveAs(file('ranges-revised.docx'));
   assert.ok(stats.open.partial&&stats.open.bytes<stats.open.size*.1&&stats.touched<stats.open.size*.2);
   console.log('DOCX initial range reads',stats.open.reads,stats.open.bytes,'of',stats.open.size);
+  // Reproduce the earlier Word-style PR through the actual desktop
+  // import UI, then inspect the exported OOXML in Python.
+  await open('layout-target.docx');
+  await p.click('#inspection summary');
+  await p.setInputFiles('#sampleFile',file('layout-reference.docx'));
+  await p.waitForFunction(()=>$('reference').value==='other');
+  const expectedStyle={font:'仿宋_GB2312',size:14,line:520,rule:'exact',indent:560,chars:'',
+   align:'both',before:120,after:80,keepNext:false,keepLines:true,widow:false};
+  assert.match(await p.innerText('#styleSummary'),/两端对齐.*段前 6 磅.*段后 4 磅.*与下段同页 关闭.*段中不分页 启用.*孤行控制 关闭/);
+  const isolated=await p.evaluate(style=>{
+   const legacy=wordReview.styleSample({font:style.font,size:style.size,line:style.line,rule:style.rule,indent:style.indent,chars:style.chars});
+   const safe=wordReview.styleSample({...style,unexpected:'not saved'});
+   const invalid=[{before:-1},{after:null},{align:'invalid'},{keepNext:0},{widow:'false'}]
+    .every(change=>wordReview.styleSample({...style,...change})===null);
+   return {legacy,safe,invalid};
+  },expectedStyle);
+  assert.deepEqual(Object.keys(isolated.legacy.style).sort(),['chars','font','indent','line','rule','size']);
+  assert.deepEqual(isolated.safe.style,expectedStyle);
+  assert.equal(isolated.invalid,true);
+  await p.click('#rememberStyle');
+  assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.getItem('bfwy.letter.bodyStyle.1'))),expectedStyle);
+  await p.click('#applyBody');
+  const paragraphs=p.locator('#wordPaper .wp');
+  assert.equal(await paragraphs.nth(1).evaluate(el=>el.style.textAlign),'justify');
+  assert.equal(await paragraphs.nth(1).evaluate(el=>el.style.paddingTop),'6pt');
+  assert.equal(await paragraphs.nth(1).evaluate(el=>el.style.paddingBottom),'4pt');
+  assert.ok(await p.isDisabled('#applyBody'),'explicit style must compare equal after apply');
+  await save('layout-revised.docx');
+  await p.click('#rememberStyle'); // remove only the test favorite
+  await p.click('#backDraft');
   await p.fill('#subject','保留原草稿');
   await p.fill('#body','保留旧正文');
   // Only one ordinary photo is independently replaceable. The letterhead,
@@ -280,7 +310,9 @@ const {render}=require('../src/engine.cjs');
   await p.click('#rememberStyle');
   assert.equal(await p.inputValue('#reference'),'saved');
   const keys=await p.evaluate(()=>Object.keys(JSON.parse(localStorage.getItem('bfwy.letter.bodyStyle.1'))).sort());
-  assert.deepEqual(keys,['chars','font','indent','line','rule','size']);
+  // Known optional paragraph properties may now accompany old six-field samples.
+  assert.ok(['chars','font','indent','line','rule','size'].every(key=>keys.includes(key)));
+  assert.ok(keys.every(key=>['chars','font','indent','line','rule','size','align','before','after','keepNext','keepLines','widow'].includes(key)));
   assert.equal(await p.innerText('#changedOnly'),'已改 0');
   await p.selectOption('#batchFile','0');await p.waitForFunction(()=>$('sourceName').textContent==='compressed.docx');
   await p.locator('#sourceList textarea').first().fill('主题：修订后标题');
