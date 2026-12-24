@@ -54,10 +54,21 @@ struct OfficeTextReview {
             return spans
         }
         let sentences=split(.sentence), words=split(.word)
-        let frequencies=Dictionary(grouping:words.filter { $0.value.unicodeScalars.contains(where:{CharacterSet.letters.contains($0)}) },
-                                   by:{ $0.value })
-        let repeated=frequencies.map { ($0.key,$0.value.count) }.filter{$0.1>1}
-            .sorted{$0.1==$1.1 ? $0.0<$1.0:$0.1>$1.1}
+        var frequencies: [String:Int] = [:]
+        for span in words {
+            let token = span.value
+            if token.unicodeScalars.contains(where: { CharacterSet.letters.contains($0) }) {
+                frequencies[token, default:0] += 1
+            }
+        }
+        var repeated: [(String,Int)] = []
+        for (token,count) in frequencies where count > 1 {
+            repeated.append((token,count))
+        }
+        repeated.sort { left, right in
+            if left.1 != right.1 { return left.1 > right.1 }
+            return left.0 < right.0
+        }
         func scriptCount(_ pattern:String) -> Int {
             guard let regex=try? NSRegularExpression(pattern:pattern) else {return 0}
             return regex.numberOfMatches(in:text,range:NSRange(all,in:text))
