@@ -40,7 +40,7 @@ def load_catalog(path=ROOT/"catalog.json"):
         return (isinstance(values,list) and 1<=len(values)<=n
                 and all(isinstance(v,str) and HAN.fullmatch(v) for v in values)
                 and len(set(values))==len(values))
-    if set(data)!={"version","kinds","hints","groups"} or data["version"]!=1:
+    if set(data)!={"version","kinds","hints","groups","aliases"} or data["version"]!=2:
         raise ValueError("catalog")
     if not terms(data["kinds"],16) or not terms(data["hints"],64):
         raise ValueError("catalog")
@@ -55,6 +55,15 @@ def load_catalog(path=ROOT/"catalog.json"):
             raise ValueError("row")
         if len({row[0] for row in rows})!=len(rows):
             raise ValueError("duplicate term")
+    aliases=data["aliases"]
+    if not isinstance(aliases,dict) or any(prefix not in groups for prefix in aliases):
+        raise ValueError("aliases")
+    for prefix,items in aliases.items():
+        known={row[0] for row in groups[prefix]}
+        if not isinstance(items,dict) or not 1<=len(items)<=8 or any(
+            cue not in data["hints"] or not isinstance(word,str) or word not in known for cue,word in items.items()
+        ):
+            raise ValueError("aliases")
     return data
 
 
@@ -100,6 +109,18 @@ def valid_vector(vec):
             and abs(sum(x*x for x in vec)-1)<.01)
 
 
+def protected_candidates(data,prefix,hints,candidates):
+    """Return all equally strong known domain matches, never new words.
+
+    A literal whole reviewed term in a public cue counts as explicit; a tiny
+    separately audited domain-alias map protects unambiguous safety context.
+    Multiple matches remain tied; generic similarity is not a strong rule.
+    """
+    aliases=data["aliases"].get(prefix,{})
+    return [i for i,word in enumerate(candidates)
+            if any(word in cue or aliases.get(cue)==word for cue in hints)]
+
+
 class Ranker:
     """One explicitly prepared in-memory session. Cache only public terms."""
     def __init__(self,data,encoder=None,clock=time.monotonic):
@@ -123,9 +144,15 @@ class Ranker:
         if admitted is None:
             return {"mode":"rejected","order":[]}
         kind,prefix,hints,candidates=admitted
-        baseline={"mode":"baseline","order":list(range(len(candidates)))}
-        if self.encoder is None:
+        strong=protected_candidates(self.data,prefix,hints,candidates)
+        rest=[i for i in range(len(candidates)) if i not in strong]
+        baseline={"mode":"rule" if len(strong)==1 else "baseline","order":strong+rest}
+        # A single clear professional match locks the first position. Do
+        # not even invoke the model. If multiple strong candidates are tied,
+        # only those candidates may be semantically reordered.
+        if len(strong)==1 or self.encoder is None:
             return baseline
+        eligible=strong or list(range(len(candidates)))
         start=self.clock()
         try:
             # The only query is public fixed labels and the reviewed prefix.
@@ -136,13 +163,13 @@ class Ranker:
                 return baseline
             q=result[0]
             scores=[sum(x*y for x,y in zip(q,self.vectors[c])) for c in candidates]
-            order=sorted(range(len(candidates)),key=lambda i:(-scores[i],i))
+            order=sorted(eligible,key=lambda i:(-scores[i],i))
             # Confidence rule deliberately conservative and provisional.
             # No forced reordering if similar, late or low-similarity.
             if (self.clock()-start>MAX_SECONDS or scores[order[0]]<MIN_SCORE
                     or scores[order[0]]-scores[order[1]]<MARGIN):
                 return baseline
-            return {"mode":"semantic","order":order}
+            return {"mode":"semantic","order":order+[i for i in baseline["order"] if i not in order]}
         except Exception:
             return baseline
 

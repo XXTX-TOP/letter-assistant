@@ -24,7 +24,7 @@ for i,(prefix,context,expected) in enumerate(cases,1):
     candidates=[row[0] for row in data["groups"][prefix]]
     request={"kind":"工作联系函","prefix":prefix,"hints":hints,"candidates":candidates}
     start=time.monotonic();out=ranker.rank(request);latencies.append(time.monotonic()-start)
-    assert out["mode"] in ("semantic","baseline","rejected")
+    assert out["mode"] in ("semantic","baseline","rule","rejected")
     if out["mode"]=="rejected":
         not_admitted+=1;result=candidates[0]
     else:

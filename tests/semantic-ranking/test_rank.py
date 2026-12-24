@@ -23,20 +23,20 @@ class Encoder:
         self.calls.append((len(texts),query))
         if query:
             assert len(texts)==1
-            assert "水泵运行" in texts[0]
+            assert "抽水设备" in texts[0]
             return [vector(self.words.index("水泵"))]
         assert len(texts)==len(self.words)
         return [vector(i) for i in range(len(texts))]
 
 
 def request(**kwargs):
-    return {"kind":"工作联系函","prefix":"水","hints":["水泵运行"],
+    return {"kind":"工作联系函","prefix":"水","hints":["抽水设备"],
             "candidates":["水表","水泵","水管","水井","水位"]}|kwargs
 
 
 class Contract(unittest.TestCase):
     def test_strict_request(self):
-        for invalid in [request(hints=["某真实小区"]),request(hints=["2026"]),request(hints=["水泵运行","水泵运行"]),
+        for invalid in [request(hints=["某真实小区"]),request(hints=["2026"]),request(hints=["抽水设备","抽水设备"]),
                         request(candidates=["水表","水泵","电表"]),request(candidates=["水表","水泵"]),
                         request(candidates=["水表","水泵","水泵"]),request(kind="私人文档"),request(prefix="未知"),
                         request(document="不得接收原稿"),request(hints=[]),request(hints=[{}])]:
@@ -51,6 +51,26 @@ class Contract(unittest.TestCase):
         self.assertEqual(fake.calls,[(len(fake.words),False),(1,True),(1,True),(1,True)])
         self.assertEqual(ranker.rank(request(hints=["非法"])),{"mode":"rejected","order":[]})
         self.assertEqual(len(fake.calls),4)
+
+    def test_unique_protection_and_equal_confidence_scope(self):
+        fake=Encoder();ranker=r.Ranker(data,fake)
+        # Even a model preferring another term never runs for explicit
+        # unique professional signal or the sprinkler/fire alias.
+        out=ranker.rank(request(hints=["水泵运行"]))
+        self.assertEqual(out,{"mode":"rule","order":[1,0,2,3,4]})
+        out=ranker.rank(request(prefix="消",hints=["喷淋"],candidates=["消除","消防","消耗","消毒"]))
+        self.assertEqual(out,{"mode":"rule","order":[1,0,2,3]})
+        self.assertEqual(len(fake.calls),1)
+        class Outside(Encoder):
+            def embed(self,texts,query=False):
+                if query:
+                    self.calls.append((len(texts),query))
+                    return [vector(self.words.index("水表"))]
+                return super().embed(texts,query)
+        outside=Outside()
+        out=r.Ranker(data,outside).rank(request(hints=["水泵运行","水位监测"]))
+        self.assertEqual(out,{"mode":"baseline","order":[1,4,0,2,3]})
+        self.assertEqual(len(outside.calls),2)
 
     def test_timeout_bad_vector_and_ties(self):
         fake=Encoder();times=iter([0.,1.])

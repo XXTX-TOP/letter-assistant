@@ -30,7 +30,7 @@ for prefix,hints,expected in cases:
     candidates=[row[0] for row in data["groups"][prefix]]
     request={"kind":"工作联系函","prefix":prefix,"hints":hints,"candidates":candidates}
     start=time.monotonic();out=ranker.rank(request);latencies.append(time.monotonic()-start)
-    assert out["mode"] in ("semantic","baseline") and sorted(out["order"])==list(range(len(candidates)))
+    assert out["mode"] in ("semantic","baseline","rule") and sorted(out["order"])==list(range(len(candidates)))
     b=candidates[0]==expected
     a=candidates[out["order"][0]]==expected
     base+=b;actual+=a;ranked+=out["mode"]=="semantic";regressed+=b and not a
