@@ -1,0 +1,61 @@
+name: One-time isolated PDFKit explicit temporary path proof
+on:
+  push:
+    branches: [codex/selfhosted-pdfkit-temp-1224]
+permissions: {}
+jobs:
+  proof:
+    if: github.repository == 'XXTX-TOP/letter-assistant' && github.ref == 'refs/heads/codex/selfhosted-pdfkit-temp-1224' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' && github.event.created == true && github.event.deleted == false && github.event.forced == false && github.event.before == '0000000000000000000000000000000000000000' && github.sha == github.event.after && github.workflow_sha == github.sha && github.run_attempt == '1'
+    runs-on: [self-hosted, macOS, ARM64, letter-mac-arm64-compile-9]
+    timeout-minutes: 5
+    steps:
+      - name: Fixed PDFKit synthetic fixture with explicit scratch path
+        shell: bash --noprofile --norc -e {0}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(uname -m)" = arm64
+          root=$(mktemp -d /private/tmp/letter-pdfkit-proof.XXXXXXXX)
+          trap 'rm -rf -- "$root"' EXIT
+          trap 'exit 130' INT TERM
+          mkdir "$root/home" "$root/tmp" "$root/module-cache"
+          /usr/bin/curl -q --fail --silent --proto '=https' --max-time 30 "https://api.github.com/repos/XXTX-TOP/letter-assistant/commits/$GITHUB_SHA" -o "$root/commit.json"
+          test "$(/usr/bin/plutil -extract parents.0.sha raw "$root/commit.json")" = bfb9d3d82b20f113dcec3512a2c2548e2c7bef19
+          ! /usr/bin/plutil -extract parents.1.sha raw "$root/commit.json" >/dev/null 2>&1
+          fetch() { /usr/bin/curl -q --fail --silent --location --proto '=https' --proto-redir '=https' --max-time 60 "https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/bfb9d3d82b20f113dcec3512a2c2548e2c7bef19/$1" -o "$root/$2"; test "$(/usr/bin/git hash-object "$root/$2")" = "$3"; }
+          fetch packaging/NativePDFReview.swift NativePDFReview.swift 070fd0f7de516610cfe08d024151fe8bd714ba49
+          fetch tests/NativePDFReviewTest.swift NativePDFReviewTest.swift 2e98508027ba85aea20351a5f2488605f6ccf790
+          cat > "$root/proof.sb" <<EOF
+          (version 1)
+          (allow default)
+          (deny network*)
+          (deny file-read* (subpath "/Users") (subpath "/Volumes"))
+          (deny file-write* (require-not (require-any (subpath "$root") (literal "/dev/null"))))
+          EOF
+          cd "$root"
+          isolated() { /usr/bin/sandbox-exec -f "$root/proof.sb" /usr/bin/env -i HOME="$root/home" CFFIXED_USER_HOME="$root/home" TMPDIR="$root/tmp" PATH=/usr/bin:/bin CLANG_MODULE_CACHE_PATH="$root/module-cache" "$@"; }
+          # Change only fixture temporary-directory source, with exact-line verification.
+          # Explicit TMPDIR supplied by sanitized environment, standardized and constrained to private scratch.
+          awk 'NR==39 {if ($0 != "        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)") exit 1; print "        let root = URL(fileURLWithPath: ProcessInfo.processInfo.environment[\"TMPDIR\"] ?? \"\", isDirectory: true).standardizedFileURL; precondition(root.path.hasPrefix(\"/private/tmp/letter-pdfkit-proof.\") && root.path.hasSuffix(\"/tmp\") && root.resolvingSymlinksInPath().path == root.path); let dir = root.appendingPathComponent(UUID().uuidString, isDirectory: true).standardizedFileURL; precondition(dir.path.hasPrefix(root.path + \"/\"))"; next} {print}' "$root/NativePDFReviewTest.swift" > "$root/NativePDFReviewTempTest.swift"
+          awk 'NR==39 {print "        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)"; next} {print}' "$root/NativePDFReviewTempTest.swift" > "$root/temp-reversed.swift"
+          cmp "$root/NativePDFReviewTest.swift" "$root/temp-reversed.swift"
+          # Only insert markers into a temporary copy of the blob-verified fixture.
+          # All existing statements and assertions are preserved byte-for-byte.
+          awk 'NR ~ /^(37|38|39|40|44|45|46|47|49|50|51|52|53|54|55|56|57|58|59|60|61|62|64|65|67|69|71|72|74|75|77|78|79|80|82|83|84|85|86|87|88|91|93|94|97|98|100)$/ {print "        FileHandle.standardError.write(Data(\"PDF_STAGE=" NR "\\n\".utf8))"} {print}' "$root/NativePDFReviewTempTest.swift" > "$root/NativePDFReviewStageTest.swift"
+          # Reverse only our specific marker lines and compare against the verified original.
+          sed '/^[[:space:]]*FileHandle\.standardError\.write(Data("PDF_STAGE=[0-9][0-9]*\\n"\.utf8))$/d' "$root/NativePDFReviewStageTest.swift" > "$root/reversed.swift"
+          cmp "$root/NativePDFReviewTempTest.swift" "$root/reversed.swift"
+          isolated /usr/bin/swiftc -parse-as-library -target arm64-apple-macos11.0 -module-cache-path "$root/module-cache" -framework Cocoa -framework PDFKit NativePDFReview.swift NativePDFReviewStageTest.swift -o "$root/pdf-review" > "$root/compile.log" 2>&1 || { echo 'PDFKit isolated compile failed'; exit 1; }
+          if ! isolated "$root/pdf-review" > "$root/fixture.log" 2>&1; then
+            stage=$(LC_ALL=C grep -Ex 'PDF_STAGE=(37|38|39|40|44|45|46|47|49|50|51|52|53|54|55|56|57|58|59|60|61|62|64|65|67|69|71|72|74|75|77|78|79|80|82|83|84|85|86|87|88|91|93|94|97|98|100)' "$root/fixture.log" | tail -1 || true)
+            printf '%s\n' "${stage:-PDF_STAGE=none}"
+            matched=0
+            category() { if LC_ALL=C grep -Eiq -- "$2" "$root/fixture.log"; then echo "PDF_FAILURE_CATEGORY=$1"; matched=1; fi; }
+            category permission 'Permission denied|Operation not permitted|EACCES|EPERM'
+            category assertion 'Precondition failed|Assertion failed|Fatal error'
+            category uncaught_error 'Error raised at top level|uncaught exception|Swift.Error'
+            category system_service 'WindowServer|window server|CGS|NSWindowServer|bootstrap|mach_port|NSInternalInconsistencyException'
+            if [[ "$matched" == 0 ]]; then echo 'PDF_FAILURE_CATEGORY=unclassified'; fi
+            exit 1
+          fi
+          grep -Fx 'PASS native PDF review menu / local selection / pages / zoom / search / cancellation / read-only source / invalid and remote rejection' "$root/fixture.log"
