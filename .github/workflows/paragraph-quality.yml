@@ -9,6 +9,8 @@ on:
       - 'tests/paragraph_*'
       - 'tests/fixed_route_safety*'
       - 'tests/NativeParagraphContextTest.swift'
+      - 'tests/NativeParagraphCacheTest.swift'
+      - 'tests/fixtures/paragraph-cache-alternate/**'
       - '.github/workflows/paragraph-quality.yml'
 permissions:
   contents: read
@@ -74,6 +76,6 @@ jobs:
         env:
           ARCH: ${{ matrix.arch }}
         run: |
-          swiftc -O -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$ARCH-apple-macos11.0" -framework Cocoa -framework WebKit packaging/NativeAI.swift packaging/NativeSemanticCompletion.swift tests/NativeParagraphContextTest.swift -o "$RUNNER_TEMP/paragraph-native-proof"
+          swiftc -O -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$ARCH-apple-macos11.0" -framework Cocoa -framework WebKit packaging/NativeAI.swift packaging/NativeSemanticCompletion.swift tests/NativeParagraphContextTest.swift tests/NativeParagraphCacheTest.swift -o "$RUNNER_TEMP/paragraph-native-proof"
           test "$(lipo -archs "$RUNNER_TEMP/paragraph-native-proof")" = "$ARCH"
           "$RUNNER_TEMP/paragraph-native-proof" local_ai "$RUNNER_TEMP/paragraph-proof/native-contexts.jsonl" "$RUNNER_TEMP/paragraph-proof/native-results.jsonl" "$RUNNER_TEMP/paragraph-proof/fixed-expected.jsonl"

@@ -7,7 +7,7 @@ import WebKit
 // One signed, neutral suffix vocabulary shared with the Python worker.
 // The model never supplies arbitrary text: the native bridge independently
 // recomputes the exact valid candidates from the bounded committed prefix.
-struct SemanticCompletionPolicy:Decodable {
+struct SemanticCompletionPolicy:Decodable,Sendable {
     let version:Int
     let kinds:[String]
     let phrases:[String]
@@ -64,8 +64,8 @@ struct SemanticCompletionPolicy:Decodable {
 // building blocks, not the original fixed 39 phrases. Both Python and Swift
 // independently apply the same signed policy; the model cannot introduce
 // arbitrary nouns, numbers, names, status claims or unsupported verbs.
-struct SemanticCompositionGrammar:Decodable {
-    struct Group:Decodable {
+struct SemanticCompositionGrammar:Decodable,Sendable {
+    struct Group:Decodable,Sendable {
         let id:String
         let signals:[String]
         let verbs:[String]
@@ -85,13 +85,22 @@ struct SemanticCompositionGrammar:Decodable {
     let contextTransitions:[String]
     let contextAmbiguous:[String]
 
+    // Derived only from the validated, signed public vocabulary. The index
+    // belongs to this decoded grammar, never to a document or prior request.
+    private var publicWordIndex:[String]=[]
+    private let rankingOwner=UUID()
+    private enum CodingKeys:String,CodingKey {
+        case version,modalTails,blocked,leads,modifiers,groups,contextGroups,contextTails
+        case contextActions,contextCueWeights,contextRankHints,contextTransitions,contextAmbiguous
+    }
+
     static func load(_ directory:URL?)->Self?{
         guard let directory else{return nil}
         let file=directory.appendingPathComponent("completion_grammar.json")
         guard (try? file.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey]).isRegularFile)==true,
               (try? file.resourceValues(forKeys:[.isSymbolicLinkKey]).isSymbolicLink)==false,
               let bytes=try? Data(contentsOf:file),bytes.count<=32000,
-              let value=try? JSONDecoder().decode(Self.self,from:bytes),value.version==1 else{return nil}
+              var value=try? JSONDecoder().decode(Self.self,from:bytes),value.version==1 else{return nil}
         func terms(_ values:[String])->Bool {
             (1...48).contains(values.count)&&Set(values).count==values.count&&values.allSatisfy {
                 (1...12).contains($0.utf16.count) && SemanticCompletionPolicy.matches($0,#"\A[\u3400-\u9fff]+\z"#)
@@ -110,6 +119,7 @@ struct SemanticCompositionGrammar:Decodable {
                   let hints=value.contextRankHints[group.id],Set(hints.keys)==Set(actions),hints.values.allSatisfy({$0.count<=12&&terms($0)})
             else{return nil}
         }
+        value.publicWordIndex=value.makePublicWords()
         return value
     }
     // Fixed suffix selection is not evidence that another request belongs
@@ -173,12 +183,25 @@ struct SemanticCompositionGrammar:Decodable {
         let matches=groups.filter{g in g.signals.contains(where:subject.contains)}
         return matches.count==1 ? matches.first:nil
     }
-    struct Context {
+    // A result may be reused only by the grammar instance that computed it.
+    // All fields are public dictionary terms and scores; no raw input is stored.
+    fileprivate struct RankingSnapshot:Sendable {
+        let owner:UUID
+        let rows:[(score:Int,offset:Int,action:String)]
+    }
+    struct Context:Sendable {
         let group:Group
         let hints:[String]
         let used:[String]
+        fileprivate let ranking:RankingSnapshot?
+        init(group:Group,hints:[String],used:[String]){
+            self.group=group;self.hints=hints;self.used=used;ranking=nil
+        }
+        fileprivate init(group:Group,hints:[String],used:[String],ranking:RankingSnapshot){
+            self.group=group;self.hints=hints;self.used=used;self.ranking=ranking
+        }
     }
-    private func publicWords()->[String]{
+    private func makePublicWords()->[String]{
         var words=Set<String>()
         for g in groups+contextGroups{
             words.formUnion(g.signals)
@@ -187,7 +210,12 @@ struct SemanticCompositionGrammar:Decodable {
         }
         return words.sorted{a,b in a.count==b.count ? a<b:a.count>b.count}
     }
-    private func projected(_ text:String)->[String]{publicWords().filter{text.contains($0)}}
+    private func projected(_ text:String)->[String]{
+        // Direct decoding without the validating loader remains behaviorally
+        // equivalent: compute locally if no derived index was populated.
+        let words=publicWordIndex.isEmpty ? makePublicWords():publicWordIndex
+        return words.filter{text.contains($0)}
+    }
     private func focused(_ recent:String)->String{
         var start:String.Index?=nil
         for marker in contextTransitions{
@@ -260,20 +288,29 @@ struct SemanticCompositionGrammar:Decodable {
             let c=Context(group:g,hints:currentHints,used:[])
             return contextualShortlist(c).isEmpty ? nil:g
         }
-        let hints=projected(current == nil ? priorFocus:prefix)
+        // The already-selected current group used this exact projection. A
+        // second projection/classification was pure but its result ignored.
+        let hints=current == nil ? projected(priorFocus):currentHints
         guard (1...24).contains(hints.count) else{return nil}
-        let (previous,previousAmbiguous)=pick(hints)
-        if current == nil && previousAmbiguous{return nil}
-        guard let group=current ?? previous else{return nil}
+        let group:Group
+        if let current {group=current}
+        else{
+            let (previous,previousAmbiguous)=pick(hints)
+            guard !previousAmbiguous,let previous else{return nil}
+            group=previous
+        }
         var used=[String]()
         let prior=recent+"。"+prefix
         for verb in group.verbs{
             for noun in group.objects where prior.contains(verb+noun){used.append(verb+noun)}
         }
         guard used.count<=16 else{return nil}
-        return Context(group:group,hints:hints,used:used)
+        let context=Context(group:group,hints:hints,used:used)
+        let ranking=RankingSnapshot(owner:rankingOwner,rows:rankedContextScored(context))
+        return Context(group:group,hints:hints,used:used,ranking:ranking)
     }
     private func rankedContextScored(_ context:Context)->[(score:Int,offset:Int,action:String)]{
+        if let ranking=context.ranking,ranking.owner==rankingOwner{return ranking.rows}
         let priorObjects=context.group.objects.filter{noun in context.used.contains{action in action.hasSuffix(noun)}}
         let options=(contextActions[context.group.id] ?? []).filter{action in !priorObjects.contains(where:{action.hasSuffix($0+"。")})}
         let aliases=contextRankHints[context.group.id] ?? [:]

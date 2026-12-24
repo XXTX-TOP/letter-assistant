@@ -93,5 +93,6 @@ struct NativeParagraphContextTest {
         if CommandLine.arguments.count==5 {
             try fixedSafety(CommandLine.arguments[4],policy:policy,grammar:grammar)
         }
+        try NativeParagraphCacheTest.run(URL(fileURLWithPath:CommandLine.arguments[1]))
     }
 }
