@@ -83,11 +83,20 @@
   if(mirrorPrefix){mirrorPrefix.textContent='';mirrorSuffix.textContent=''}
  }
  function reliableRect(field,rect){
-  if(rect.left<0||rect.top<0||rect.right>window.innerWidth||rect.bottom>window.innerHeight||rect.width<20)return false;
-  for(let node=field.parentElement;node&&node!==document.body;node=node.parentElement){
+  // Check the measured glyph rectangle, not the entire multiline textarea:
+  // a clipped lower row must not hide a fully visible first-line caret.
+  if(![rect.left,rect.top,rect.right,rect.bottom].every(Number.isFinite)||
+     rect.left<0||rect.top<0||rect.right>window.innerWidth||rect.bottom>window.innerHeight||
+     rect.right<=rect.left||rect.bottom<=rect.top)return false;
+  for(let node=field;node;node=node.parentElement){
    const cs=getComputedStyle(node),box=node.getBoundingClientRect();
-   if(/auto|scroll|hidden|clip/.test(cs.overflowX)&&(rect.left<box.left||rect.right>box.right))return false;
-   if(/auto|scroll|hidden|clip/.test(cs.overflowY)&&(rect.top<box.top||rect.bottom>box.bottom))return false;
+   // CSS transforms/zoom can change the relation between client metrics and
+   // viewport coordinates; retain the accessible strip if it is uncertain.
+   if(cs.transform!=='none'||cs.zoom&&cs.zoom!=='normal'&&Number(cs.zoom)!==1)return false;
+   if(node===field||node===document.body||node===document.documentElement)continue;
+   const left=box.left+node.clientLeft,top=box.top+node.clientTop;
+   if(/auto|scroll|hidden|clip/.test(cs.overflowX)&&(rect.left<left||rect.right>left+node.clientWidth))return false;
+   if(/auto|scroll|hidden|clip/.test(cs.overflowY)&&(rect.top<top||rect.bottom>top+node.clientHeight))return false;
   }
   return true;
  }
@@ -96,13 +105,13 @@
   if(!p||!s.suffix)return;
   hideGhost();p.text.classList.remove('letterCompletionTextHidden');p.el.dataset.presentation='strip';
   // Only claim reliable inline placement if the actual textarea contains
-  // one entirely visible Chinese line, has no horizontal/vertical scroll,
+  // one measurable Chinese line, has no horizontal/vertical scroll,
   // and both the existing prefix and candidate fit without wrapping.
   const field=s.field;
   if(!same(s)||s.pos!==s.value.length||s.value.length>120||!validSuffix(s.value)||
      field.scrollTop!==0||field.scrollLeft!==0)return;
   const cs=getComputedStyle(field),rect=field.getBoundingClientRect();
-  if(cs.direction!=='ltr'||cs.writingMode!=='horizontal-tb'||!reliableRect(field,rect)||
+  if(cs.direction!=='ltr'||cs.writingMode!=='horizontal-tb'||rect.width<20||
      cs.transform!=='none'||cs.textAlign!=='start'&&cs.textAlign!=='left')return;
   const px=k=>Number.parseFloat(cs[k]),line=px('lineHeight'),leftPad=px('paddingLeft'),rightPad=px('paddingRight'),
     topPad=px('paddingTop'),bottomPad=px('paddingBottom'),indent=px('textIndent');
@@ -121,8 +130,10 @@
   mirrorPrefix.textContent='';mirrorSuffix.textContent='';
   // Margin for platform textarea clipping and fractional glyph metrics.
   if(!Number.isFinite(x)||!Number.isFinite(w)||x<0||w<=0||x+w+4>width)return;
-  overlay.style.left=(rect.left+field.clientLeft+leftPad+x)+'px';
-  overlay.style.top=(rect.top+field.clientTop+topPad)+'px';
+  const left=rect.left+field.clientLeft+leftPad+x,top=rect.top+field.clientTop+topPad;
+  if(!reliableRect(field,{left,top,right:left+w,bottom:top+line}))return;
+  overlay.style.left=left+'px';
+  overlay.style.top=top+'px';
   overlay.style.maxWidth=(width-x)+'px';overlay.style.height=line+'px';
   overlay.textContent=s.suffix;overlay.hidden=false;
   p.text.classList.add('letterCompletionTextHidden');p.el.dataset.presentation='ghost';

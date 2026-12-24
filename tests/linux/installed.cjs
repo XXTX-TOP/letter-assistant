@@ -166,6 +166,54 @@ async function checkPDF(win,name,negative=false){
   return pages;
  }finally{dialog.showSaveDialog=original}
 }
+// Candidate-only real Electron window fixture; run after the original exports.
+async function testInstalledCompletion(wc){
+ const prepare=async()=>{
+  await songReady;await document.fonts.ready;
+  projectUI.choose('工作联系函');
+  restore({...getDraft(),subject:'离线联想测试函',org:'合成单位',to:'合成收文单位',seq:'124',embed:false,body:'',blocks:[]});
+  const field=$('body');field.focus();field.setSelectionRange(0,0);
+  field.scrollIntoView({block:'center',inline:'nearest'});
+ };
+ await wc.executeJavaScript('('+prepare.toString()+')()',true);
+ await wc.insertText('请协助提供拟移交');
+ const ghost=async()=>{
+  const end=performance.now()+8000;
+  for(;;){
+   const field=$('body'),g=document.querySelector('.letterCompletionGhost:not([hidden])');
+   if(g){
+    const r=g.getBoundingClientRect(),e=field.closest('.editor').getBoundingClientRect();
+    return {body:field.value,ghost:g.textContent,visible:r.left>=0&&r.right<=innerWidth&&r.top>=e.top&&r.bottom<=e.bottom,
+     draft:getDraft().body,preview:$('sheets').textContent.includes('资料清单。')};
+   }
+   if(performance.now()>end)throw Error('installed caret ghost not visible');
+   await new Promise(r=>setTimeout(r,30));
+  }
+ };
+ const result=await wc.executeJavaScript('('+ghost.toString()+')()',true);
+ assert.deepEqual(result,{body:'请协助提供拟移交',ghost:'资料清单。',visible:true,draft:'请协助提供拟移交',preview:false});
+ // Use Electron's real renderer keyboard path; acceptance must be one
+ // editable transaction and the exact suffix only.
+ wc.sendInputEvent({type:'keyDown',keyCode:'Tab'});
+ wc.sendInputEvent({type:'keyUp',keyCode:'Tab'});
+ const accepted=await wc.executeJavaScript(`new Promise((resolve,reject)=>{
+  const end=performance.now()+8000;const timer=setInterval(()=>{
+   if($('body').value==='请协助提供拟移交资料清单。'){clearInterval(timer);resolve(getDraft().body)}
+   else if(performance.now()>end){clearInterval(timer);reject(Error('installed Tab acceptance failed'))}
+  },25)
+ })`,true);
+ assert.equal(accepted,'请协助提供拟移交资料清单。');
+ wc.sendInputEvent({type:'keyDown',keyCode:'Z',modifiers:['control']});
+ wc.sendInputEvent({type:'keyUp',keyCode:'Z',modifiers:['control']});
+ const undone=await wc.executeJavaScript(`new Promise((resolve,reject)=>{
+  const end=performance.now()+8000;const timer=setInterval(()=>{
+   if($('body').value==='请协助提供拟移交'){clearInterval(timer);resolve(true)}
+   else if(performance.now()>end){clearInterval(timer);reject(Error('installed undo failed'))}
+  },25)
+ })`,true);
+ assert.equal(undone,true);
+ console.log('PASS installed Electron caret ghost, read-only candidate, real Tab acceptance and Undo');
+}
 app.on('browser-window-created',(_,win)=>{
  const wc=win.webContents,errors=[];
  // Electron 31 reports numeric severity. Newer hosts use structured events.
@@ -219,6 +267,7 @@ app.on('browser-window-created',(_,win)=>{
      const dispatch=await wc.executeJavaScript('('+testDispatch.toString()+')()',true);
      assert.equal(dispatch.publicRows,7);
      console.log('PASS installed dispatch notice',JSON.stringify(dispatch));
+     await testInstalledCompletion(wc);
     }
    }
    assert.deepEqual(errors,[]);

@@ -18,6 +18,7 @@ on:
       - 'tests/professional-phrase*.cjs'
       - 'tests/professional-word-candidates*.cjs'
       - 'tests/linux/inventory.py'
+      - 'tests/linux/installed.cjs'
       - '.github/workflows/linux-lexicon-proof.yml'
   workflow_dispatch:
 permissions:
@@ -51,3 +52,36 @@ jobs:
           node tests/general-office-lexicon-ui.cjs dist/linux/LetterAssistant.html chrome
           node tests/professional-word-candidates-ui.cjs dist/linux/LetterAssistant.html chrome
           node tests/professional-phrase-ui.cjs dist/linux/LetterAssistant.html chrome
+
+  native-window:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/letter-linux-runtime
+          key: linux-runtime-v1-amd64-${{ hashFiles('packaging/linux/runtime.py') }}
+      - name: Verify native amd64, package and check original Linux dependencies
+        env:
+          LETTER_LINUX_RUNTIME_CACHE: ${{ runner.temp }}/letter-linux-runtime
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$(dpkg --print-architecture)" = amd64
+          test "$(uname -m)" = x86_64
+          python3 -B packaging/linux/runtime.py "$RUNNER_TEMP"
+          python3 -IB tests/linux/test_abi.py
+          python3 -B packaging/linux/build.py "$RUNNER_TEMP"
+          mkdir -p "$RUNNER_TEMP/linux-evidence"
+          python3 -B packaging/linux/abi.py "$RUNNER_TEMP"/debs/*.deb "$RUNNER_TEMP/linux-evidence/abi.json"
+      - name: Actual isolated installed Electron, original Word/PDF/OFD and caret
+        run: bash tests/linux/install.sh
+      - name: Reopen the existing OFD proof independently
+        run: |
+          set -euo pipefail
+          mvn -q -B -ntp -f tests/linux/ofd-reader.xml org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -Dmdep.outputFile="$RUNNER_TEMP/reader-cp"
+          java -Djava.awt.headless=true -cp "$(cat "$RUNNER_TEMP/reader-cp")" tests/linux/ReadOFD.java
