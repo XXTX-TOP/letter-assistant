@@ -101,46 +101,76 @@ const letterProfessionalWordCandidates=(()=>{
  // a different existing choice. Only the six already-reviewed pools qualify.
  const doubleTopicRules=Object.freeze({
   '电梯':[
-   ['维保',/维护保养|保养周期|保养计划|维保计划|维保记录|维保周期|维保合同|例行保养|润滑/],
-   ['调试',/平层|运行参数|门机|试运行|联调|调试记录|调试方案|参数设置/],
-   ['设备',/设备清单|设备移交|设备台账|零部件|设备铭牌/],
-   ['机房',/机房|曳引机房/],
-   ['底坑',/底坑|井底积水|缓冲器|底坑爬梯/],
-   ['井道',/井道|导轨|层站|井壁/]
+   ['维保',/维护保养|例行保养|预防性保养|保养(?:周期|计划|工单|记录)|维保(?:计划|记录|周期|合同)|润滑/gu,/保养|维保|维护|检修|维修|巡检|润滑/gu],
+   ['调试',/平层(?:偏差|精度)?|运行参数|门机参数|门机|试运行|联调|调试记录|调试方案|参数设置|校准/gu,/调试|参数|校准|门机|平层|联调|试运行/gu],
+   ['设备',/资产清册|型号规格|设备(?:清单|移交|台账|铭牌)|零部件|备件清单/gu,/型号|规格|清册|铭牌|零部件|备件|设备清单|设备台账/gu],
+   ['机房',/曳引机房|机房(?:通风|温度|照明|门锁|地面|卫生)?/gu,/机房|曳引装置|控制柜/gu],
+   ['底坑',/井道(?:最下部|最低处|底部|下端|下部)|井底(?:积水)?|底坑(?:积水|爬梯|缓冲器)?|坑底|缓冲器/gu,/底坑|井底|坑底|缓冲器|积水|排水/gu],
+   ['井道',/井道(?:照明|构件|安装|检修)?|导轨|层站|井壁/gu,/井道|导轨|层站|井壁/gu]
   ],
   '消防':[
-   ['系统',/系统调试|系统功能|主机系统|消防主机|火灾报警系统|供水系统/],
-   ['设施',/设施清单|设施巡查|消防设施|设施台账|消火栓|喷淋末端/],
-   ['设备',/设备台账|器材台账|灭火器|设备铭牌|设备清单/],
-   ['联动',/联动|联锁|信号反馈/],
-   ['通道',/疏散路线|疏散通道|安全出口|疏散走道|逃生通道|通道堵塞/]
+   ['系统',/火灾报警系统|消防主机|主机系统|供水系统|系统(?:调试|功能)/gu,/报警主机|消防主机|系统功能|系统调试|供水系统/gu],
+   ['设施',/消防设施|设施(?:清单|巡查|台账)|消火栓|喷淋末端/gu,/设施|消火栓|喷淋|末端/gu],
+   ['设备',/消防设备|设备(?:台账|铭牌|清单)|器材台账|灭火器/gu,/设备清单|设备台账|器材|灭火器|铭牌/gu],
+   ['联动',/消防联动系统|联动(?:逻辑|控制|试验|测试)?|联锁|信号反馈/gu,/联动|联锁|动作逻辑|信号反馈|联合测试/gu],
+   ['通道',/疏散(?:路线|路径|通道|走道)|安全出口|逃生通道|通道堵塞/gu,/疏散|通道|出口|逃生/gu]
   ],
   '排水':[
-   ['管道',/管道接口|管道堵塞|管径|支管|管网接驳/],
-   ['系统',/集水井|泵组|污水泵|污水提升|自动抽排|泵站/],
-   ['立管',/立管|竖向排水|竖管/],
-   ['设施',/设施清单|排水设施|沟渠|地漏格栅|排水沟/]
+   ['管道',/管道(?:接口|堵塞)|管径|支管|管网接驳/gu,/接口|接头|管径|支管|管道|管网/gu],
+   ['系统',/集水井|泵组|污水泵|污水提升|自动抽排|泵站|汇水(?:与|和)?排放|汇水流程|排放流程/gu,/集水井|污水泵|泵组|泵站|汇水|排放流程|自动排水/gu],
+   ['立管',/排水立管|立管(?:接口|接头|位置)?|竖向(?:排水|管线)|竖管/gu,/立管|竖管|竖向/gu],
+   ['设施',/排水设施|设施清单|沟渠|地漏格栅|排水沟/gu,/设施|地漏|沟渠|排水沟/gu]
   ],
   '渗漏':[
-   ['水',/水迹|湿痕|滴水|积水|水印|返潮/],
-   ['点',/漏点|点位定位|具体点位|定位检查/],
-   ['处理',/堵漏方案|止漏方案|封堵措施|修复方案|漏水修复|修补措施/],
-   ['检测',/检测报告|试验检测|淋水试验|红外检测|渗漏检测|测漏/]
+   ['水',/水迹|湿痕|滴水|积水|水印|返潮/gu,/水迹|湿痕|潮湿|水珠|滴水|积水|返潮/gu],
+   ['点',/漏点|点位定位|具体点位|定位检查/gu,/漏点|点位|定位|渗漏部位/gu],
+   ['处理',/堵漏(?:方案|措施)|止漏(?:方案|维修)|封堵措施|修复方案|漏水修复|修补措施|防水恢复/gu,/修复|封堵|堵漏|止漏|修补|治理|整治/gu],
+   ['检测',/检测报告|试验检测|淋水试验|红外检测|渗漏检测|测漏|试验仪器|检测仪器/gu,/检测|试验|测试|红外|测漏/gu]
   ],
   '整改':[
-   ['方案',/修复方法|施工方案|技术方案|整改方案|处理方案|修复路径/],
-   ['计划',/时间表|排期|计划安排|计划节点|整改计划|完成期限/],
-   ['措施',/防范办法|防护措施|安全措施|整改办法|处理措施/],
-   ['进度',/完成比例|进度汇报|已完成|未完成|销项进展|整改进度/]
+   ['方案',/修复方法|施工方案|技术方案|整改方案|处理方案|修复路径|施工工法|技术路径|施工做法|修复工法/gu,/方案|修复方法|做法|工法|技术路径/gu],
+   ['计划',/时间表|排期|计划安排|计划节点|整改计划|完成期限|分阶段(?:完成|安排)|时间安排|完成日期/gu,/时间表|排期|计划|节点|期限|完成日期|分阶段/gu],
+   ['措施',/防范办法|防护措施|安全措施|整改办法|处理措施/gu,/措施|办法|防范|防护/gu],
+   ['进度',/完成比例|进度汇报|已完成|未完成|销项进展|整改进度|完成率/gu,/进度|比例|完成率|已完成|未完成|销项/gu]
   ],
   '工程':[
-   ['整改',/质量缺陷|工程问题|缺陷清单|整改事项|返修问题/],
-   ['验收',/竣工验收|联合验收|承接查验|验收标准|复验/],
-   ['移交',/移交清单|交接台账|资产移交|移交资料|移交手续/],
-   ['进度',/工期节点|施工进度|施工计划|工期安排|工程进展/],
-   ['资料',/归档资料|技术档案|竣工资料|资料清单|图纸资料/]
+   ['整改',/质量缺陷|工程问题|缺陷清单|整改事项|返修问题/gu,/质量缺陷|工程问题|缺陷|整改|返修/gu],
+   ['验收',/竣工验收|联合验收|承接查验|验收标准|复验/gu,/验收|查验|复验/gu],
+   ['移交',/移交清单|交接台账|资产移交|移交资料|移交手续|接收记录/gu,/移交|交接|接收记录/gu],
+   ['进度',/工期节点|施工进度|施工计划|工期安排|工程进展/gu,/工期|施工进度|施工计划|工程进展/gu],
+   ['资料',/归档资料|技术档案|竣工资料|资料清单|图纸资料|归档图纸|竣工文件|验收资料/gu,/资料|图纸|档案|归档|竣工文件/gu]
   ]
  });
+ // Explicit negative wording is not a positive signal. Since a small
+ // deterministic ranker cannot reliably scope arbitrary Chinese negation,
+ // keep the old default instead of interpreting it as affirmative evidence.
+ const negativeCue=/不涉及|未涉及|无需|无须|不需要|不必|不安排|不考虑|不包含|不属于|不包括|排除|并非|不是|而非|不做/u;
+ function evidenceRank(key,before,options){
+  const rules=doubleTopicRules[key];
+  if(!rules||!before)return options;
+  const recent=before.slice(-80);
+  if(negativeCue.test(recent))return options;
+  const hits=[];
+  for(const [suffix,strong,weak] of rules){
+   if(!options.includes(suffix))continue;
+   for(const [pattern,isStrong] of [[strong,true],[weak,false]])
+    for(const match of recent.matchAll(pattern)){
+     if(hits.length>=64)return options; // pathological repetition: abstain from reordering
+     hits.push({suffix,strong:isStrong,from:match.index,to:match.index+match[0].length});
+    }
+  }
+  // A longer strong compound can subsume a shorter label from another
+  // candidate (井道下部 includes 井道, but is one bottom-pit concept).
+  // Non-overlapping independent themes are always treated as conflicts;
+  // weak cues may cancel a promotion, never create one.
+  const active=hits.filter(h=>!hits.some(other=>other.strong&&other.suffix!==h.suffix&&
+   other.from<=h.from&&other.to>=h.to&&(other.from<h.from||other.to>h.to)));
+  const strongTopics=new Set(active.filter(h=>h.strong).map(h=>h.suffix));
+  if(strongTopics.size!==1)return options;
+  const preferred=strongTopics.values().next().value;
+  if(active.some(h=>h.suffix!==preferred)||preferred===options[0])return options;
+  return Object.freeze([preferred,...options.filter(x=>x!==preferred)]);
+ }
  function orderByTopic(key,before,options,ruleSet=topicRules){
   const rules=ruleSet[key];
   if(!rules||!before)return options;
@@ -180,7 +210,7 @@ const letterProfessionalWordCandidates=(()=>{
   if(!Object.prototype.hasOwnProperty.call(two,key)||!reviewed||!atBoundary(before)||!before||
      alternatives.some(x=>!reviewed.includes(x)))return null;
   const pool=[primary,...alternatives.filter(x=>x!==primary)];
-  const ordered=orderByTopic(key,before,pool,doubleTopicRules);
+  const ordered=evidenceRank(key,before,pool);
   return ordered===pool?null:Object.freeze(ordered.slice(0,5));
  }
  return Object.freeze({find,rankDouble});

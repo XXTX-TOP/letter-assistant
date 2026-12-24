@@ -50,3 +50,31 @@ assert.equal(rankDouble(kind,'保养周期与平层偏差，核查电梯','井�
 for(const line of ['账号密码，核查电梯','账户，核查电梯','银行卡，核查电梯','金额，核查电梯']){assert.deepEqual(find(kind,line),[]);assert.equal(rankDouble(kind,line,'井道',elevator),null)}
 assert.equal(rankDouble(kind,'现场核查电梯','井道',['虚构词']),null,'unknown candidate must not be admitted');
 console.log('Explicit double-word context may promote existing sixth option; conflict/default/privacy and non-public option rejected.');
+
+// Regress prior independent blind-set conflicts (now revealed) and prove
+// generalized strong/weak conflict cancellation, compound nesting, and negation.
+const pools={电梯:['井道',elevator],消防:['系统',['系统','设施','设备','联动','通道']],排水:['管道',['管道','系统','立管','设施']],渗漏:['水',['水','点','处理','检测']],整改:['措施',['方案','计划','措施','进度']],工程:['整改',['整改','验收','移交','进度','资料']]};
+const evidenceExamples={
+ 电梯:[['维保','保养计划','维护'],['调试','门机参数','参数'],['设备','设备台账','清册'],['机房','机房通风','控制柜'],['底坑','底坑积水','坑底'],['井道','导轨安装','井壁']],
+ 消防:[['系统','消防主机','报警主机'],['设施','设施清单','喷淋'],['设备','设备台账','器材'],['联动','联动试验','联合测试'],['通道','疏散路线','出口']],
+ 排水:[['管道','管道接口','接口'],['系统','集水井','汇水'],['立管','立管位置','竖管'],['设施','地漏格栅','沟渠']],
+ 渗漏:[['水','墙面水迹','潮湿'],['点','具体漏点','点位'],['处理','止漏方案','修补'],['检测','试验检测','测试']],
+ 整改:[['方案','施工方案','工法'],['计划','施工时间表','排期'],['措施','防护措施','防护'],['进度','完成比例','销项']],
+ 工程:[['整改','质量缺陷','缺陷'],['验收','竣工验收','查验'],['移交','移交清单','交接'],['进度','工期节点','工期'],['资料','归档资料','档案']]
+};
+let conflictChecks=0,negationChecks=0;
+for(const [key,rows] of Object.entries(evidenceExamples)){
+ const [primary,pool]=pools[key];
+ for(const [suffix,strong,weak] of rows){
+  const solo=rankDouble(kind,strong+'，核查'+key,primary,pool);assert.equal(solo?.[0]??primary,suffix,strong);
+  assert.equal(rankDouble(kind,'不涉及'+strong+'，核查'+key,primary,pool),null,strong+' negation');negationChecks++;
+  for(const [other,otherStrong,otherWeak] of rows){
+   if(suffix===other)continue;
+   for(const competing of [otherStrong,otherWeak]){assert.equal(rankDouble(kind,strong+'与'+competing+'，核查'+key,primary,pool),null,key+' '+strong+' '+competing);conflictChecks++;}
+  }
+ }
+}
+const regressions=[['电梯','现场同时需保养设备并校准门机参数，需电梯',null],['消防','联动逻辑与疏散路径均需核实，核查消防',null],['排水','接口漏水与立管位置均待复查，检查排水',null],['电梯','井道最下部积水待处理，检查电梯','底坑'],['电梯','井道底部积水及导轨损伤，核查电梯',null],['排水','立管接口，核查排水','立管'],['消防','消防联动系统，核查消防','联动'],['工程','验收资料，需工程','资料'],['电梯','不涉及底坑积水，核查电梯',null]];
+for(const [key,line,preferred] of regressions){const [primary,pool]=pools[key],actual=rankDouble(kind,line,primary,pool);assert.equal(actual?.[0]??null,preferred,line)}
+assert(conflictChecks>=200&&negationChecks>=25);
+console.log(JSON.stringify({conflictChecks,negationChecks,priorBlindRegressions:regressions.length,policy:'strong-only promotion, weak conflict cancellation, longer compound containment, explicit negation preserves default'}));

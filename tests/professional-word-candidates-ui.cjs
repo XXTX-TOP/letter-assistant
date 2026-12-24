@@ -121,6 +121,13 @@ const {execFileSync}=require('node:child_process'),assert=require('node:assert/s
   assert.doesNotMatch(await p.textContent('#sheets'),/需电梯底坑/);
   await p.keyboard.press('Tab');assert.equal(await structured.inputValue(),'底坑积水，需电梯底坑');
   await p.keyboard.press(process.platform==='darwin'?'Meta+z':'Control+z');assert.equal(await structured.inputValue(),'底坑积水，需电梯');
+  // Explicit multi-topic/weak conflict and nested topic cases. Examples
+  // include the earlier revealed blind failures, not the new held-out set.
+  assert(await p.evaluate(()=>projectUI.choose('工作联系函',null,true)));
+  for(const [input,want] of [['现场同时需保养设备并校准门机参数，需电梯','井道'],['联动逻辑与疏散路径均需核实，核查消防','系统'],['接口漏水与立管位置均待复查，检查排水','管道'],['井道最下部积水待处理，检查电梯','底坑'],['井道底部积水及导轨损伤，核查电梯','井道'],['立管接口，核查排水','立管'],['消防联动系统，核查消防','联动'],['验收资料，需工程','资料'],['不涉及底坑积水，核查电梯','井道']]){
+   await say(input);await hint.waitFor({state:'visible'});assert((await hint.locator('.letterCompletionText').textContent()).endsWith('：'+want),input);assert.equal(await field.inputValue(),input);
+  }
+  console.log('Actual weak/strong conflict cancellation, nested compound evidence and explicit negation PASS.');
   console.log('Actual 53-case cross-template double-word matrix: 28 explicit first choices, 13 neutral/conflict original defaults, 12 protected abstentions; structured-field Tab/native undo PASS.');
   assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
   console.log('Actual offline editor: single Han alternatives, Tab/click/Esc/undo, synthetic composition gating, rejected sensitive prefixes, existing professional/general candidates and Word/PDF exclusion PASS');
