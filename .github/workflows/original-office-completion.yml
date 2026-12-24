@@ -10,6 +10,7 @@ on:
       - 'src/inline-completion.js'
       - 'build.py'
       - 'tests/original-office-completion*'
+      - 'tests/inline-completion-latency-ui.cjs'
       - '.github/workflows/original-office-completion.yml'
   workflow_dispatch:
 permissions:
@@ -34,3 +35,4 @@ jobs:
         run: |
           python3 -B build.py
           node tests/original-office-completion-ui.cjs dist/LetterAssistant.html chrome
+          node tests/inline-completion-latency-ui.cjs --candidate-only dist/LetterAssistant.html

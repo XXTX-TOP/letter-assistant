@@ -219,31 +219,42 @@
   if(general){showGeneral(s,general);return;}
   const original=letterOriginalOfficeCompletion.resolve(s.kind,s.prefix,letterGeneralOfficeLexicon.allowsExtension(s.prefix));
   if(original){if(original.source==='phrase'&&original.decision.type==='unique'){show(s,original.decision.suffix,'dictionary');return;}showGeneral(s,original.decision);return;}
-  // Never load a model for each key. The optional provider is separately
-  // registered and only considered after a committed-text idle interval.
-  // No semantic catalog activation for the newly admitted minutes kind.
-  if(!provider||s.kind==='纪要'||s.prefix.trim().length<3){clear();return}
-  try{if(!provider.enabled()){clear();return}}catch(_){clear();return}
-  timer=setTimeout(async()=>{
-   timer=null;
-   if(token!==generation||!same(s))return clear();
-   const c=new AbortController();controller=c;
-   try{
-    if(!provider.enabled())return clear();
-    const context=Object.freeze({kind:s.kind,prefix:s.prefix});
-    const suffix=await provider.suggest(context,c.signal);
-    if(token!==generation||c.signal.aborted||state!==s)return;
-    if(!provider.enabled()||!validSuffix(suffix)||!same(s))return clear();
-    show(s,suffix,'semantic');
-   }catch(_){if(token===generation)clear()}
-   finally{if(controller===c)controller=null;}
-  },480);
+  // Never load a model for each key.
+  // Deterministic suggestions may appear after 75ms, but keep the existing
+  // semantic eligibility at 120ms and provider invocation at >=600ms idle.
+  // A committed burst that pauses only between 75 and 120ms never calls
+  // provider.enabled() or suggest(). Keep one cancellable timer and token.
+  if(s.kind==='纪要'||s.prefix.trim().length<3){clear();return}
+  const arm=setTimeout(()=>{
+   if(timer!==arm||token!==generation||state!==s)return;
+   timer=null;if(!same(s))return clear();
+   if(!provider){clear();return}
+   try{if(!provider.enabled()){clear();return}}catch(_){clear();return}
+   const semantic=setTimeout(async()=>{
+    if(timer!==semantic||token!==generation||state!==s)return;
+    timer=null;if(!same(s))return clear();
+    const c=new AbortController();controller=c;
+    try{
+     if(!provider.enabled())return clear();
+     const context=Object.freeze({kind:s.kind,prefix:s.prefix});
+     const suffix=await provider.suggest(context,c.signal);
+     if(token!==generation||c.signal.aborted||state!==s)return;
+     if(!provider.enabled()||!validSuffix(suffix)||!same(s))return clear();
+     show(s,suffix,'semantic');
+    }catch(_){if(token===generation)clear()}
+    finally{if(controller===c)controller=null;}
+   },SEMANTIC_IDLE_MS-SEMANTIC_ARM_MS);
+   timer=semantic;
+  },SEMANTIC_ARM_MS-DETERMINISTIC_IDLE_MS);
+  timer=arm;
  }
- // Wait briefly after committed input rather than resolving WebKit's caret on
- // every key. A semantic provider waits another 480ms (600ms total idle).
+ // Resolve deterministic dictionaries only on committed text after a brief
+ // pause. Semantic model eligibility/invocation retain their old totals.
+ const DETERMINISTIC_IDLE_MS=75,SEMANTIC_ARM_MS=120,SEMANTIC_IDLE_MS=600;
  function queue(field){
   const token=generation;
-  timer=setTimeout(()=>{timer=null;if(token===generation)schedule(field)},120);
+  const queued=setTimeout(()=>{if(timer!==queued||token!==generation)return;timer=null;schedule(field)},DETERMINISTIC_IDLE_MS);
+  timer=queued;
  }
  function accept(field,selected=null){
   const s=state;
