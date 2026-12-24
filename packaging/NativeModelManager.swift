@@ -301,8 +301,9 @@ final class NativeModelManager:NSObject {
                           "dependency_check_failed":"运行依赖校验不通过，未发布环境。",
                           "destination_exists":"模型目录已存在，不会覆盖，请先确认删除。",
                           "local_asset_or_network_error":"网络或本地文件读取失败；未安装未验证文件。"]
-            lastError=messages[event.code ?? ""] ?? "安装或校验未通过，未发布未验证文件。"
-            status?.stringValue=lastError
+            let message=messages[event.code ?? ""] ?? "安装或校验未通过，未发布未验证文件。"
+            lastError=message
+            status?.stringValue=message
         default:break
         }
     }
