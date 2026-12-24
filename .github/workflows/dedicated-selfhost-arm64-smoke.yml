@@ -1,0 +1,39 @@
+name: Dedicated macOS ARM64 self-hosted smoke
+on:
+  push:
+    branches: [codex/selfhost-mac-arm64-smoke-1224]
+permissions: {}
+concurrency:
+  group: dedicated-selfhost-mac-arm64-smoke
+  cancel-in-progress: false
+jobs:
+  smoke:
+    if: >-
+      github.repository == 'XXTX-TOP/letter-assistant' &&
+      github.actor == 'XXTX-TOP' &&
+      github.triggering_actor == 'XXTX-TOP' &&
+      github.ref == 'refs/heads/codex/selfhost-mac-arm64-smoke-1224' &&
+      github.event_name == 'push' &&
+      github.event.created == true &&
+      github.event.deleted == false &&
+      github.event.forced == false &&
+      github.workflow_sha == github.sha
+    runs-on: [self-hosted, macOS, ARM64, letter-mac-arm64]
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Compile and run fixed synthetic Swift
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(/usr/bin/uname -m)" = arm64
+          /usr/bin/uname -m
+          /usr/bin/xcrun swiftc --version
+          tmp="$(/usr/bin/mktemp -d "${RUNNER_TEMP}/letter-swift-smoke.XXXXXX")"
+          trap '/bin/rm -rf -- "$tmp"' EXIT
+          printf '%s\n' 'print("LETTER_ARM64_SWIFT_SMOKE_OK")' > "$tmp/main.swift"
+          /usr/bin/xcrun swiftc "$tmp/main.swift" -o "$tmp/smoke"
+          test "$("$tmp/smoke")" = LETTER_ARM64_SWIFT_SMOKE_OK
+          printf '%s\n' LETTER_ARM64_SWIFT_SMOKE_OK
