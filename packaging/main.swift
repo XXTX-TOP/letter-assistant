@@ -100,14 +100,27 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private lazy var transfers = NativeFiles(page)
     private let docKind = NativeDocKind()
     fileprivate var startup:NativeStage?
+    // Explicit hosted validation only. Reuse the existing readiness check
+    // and emit one static status to redirected stdout, never document data.
+    private var hostedStartupProbe:Bool = {
+        let env=ProcessInfo.processInfo.environment
+        return env["LETTER_HOSTED_STARTUP_PROBE"]=="1" &&
+            env["RUNNER_ENVIRONMENT"]=="github-hosted" && env["GITHUB_ACTIONS"]=="true"
+    }()
     private func finishStartup(_ ready:Bool){
         startup?.end(ready)
         startup=nil
+        if hostedStartupProbe {
+            hostedStartupProbe=false
+            let status=ready ? "LETTER_HOSTED_EDITOR_READY\n" : "LETTER_HOSTED_EDITOR_NOT_READY\n"
+            try? FileHandle.standardOutput.write(contentsOf:Data(status.utf8))
+        }
     }
     func webView(_ webView:WKWebView,didCommit navigation:WKNavigation!) {
-        guard startup != nil,webView===web,transfers.acceptsPage(webView.url) else {return}
-        // Only an active trace or the opted-in synthetic executable needs
-        // this check. Navigation alone can precede async draft restoration.
+        guard startup != nil || hostedStartupProbe,webView===web,transfers.acceptsPage(webView.url) else {return}
+        // Only an active trace, the opted-in synthetic executable, or the
+        // explicit hosted installed-app probe needs this check.
+        // Navigation alone can precede async draft restoration.
         webView.callAsyncJavaScript("""
             if(document.readyState==='loading')
               await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
