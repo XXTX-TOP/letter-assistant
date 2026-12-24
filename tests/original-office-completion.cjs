@@ -7,7 +7,7 @@ const root=path.resolve(__dirname,'..'),src=fs.readFileSync(path.join(root,'src/
 const [p,o,x]=JSON.parse(execFileSync('python3',['-B','-c','import json; from pathlib import Path; from phrase_catalog import compile_catalog; from general_lexicon_catalog import compile_general_catalog; from original_completion_catalog import compile_original; p=compile_catalog(Path("data/professional-phrases.v1.json"),Path("data/engineering-terms.v1.json")); o=compile_general_catalog(Path("data/general-office-lexicon")); print(json.dumps([p,o,compile_original(Path("data/original-completion.v1.json"),o,p)],ensure_ascii=False))'],{cwd:root,encoding:'utf8',maxBuffer:2*1024*1024}));
 const pi=require('../src/phrase-index.js'),gf=require('../src/general-office-lexicon.js').create, general=gf(o),words=require('../src/professional-word-candidates.js'),extra=require('../src/original-office-completion.js').create(x,gf);
 assert.equal(o.words.split('\n').length,4275);assert.equal(p.rows.length,250);assert.equal(p.terms.length,36);
-assert.equal(x.words.split('\n').length,294);assert.equal(x.phrases.length,190);assert.equal(x.anchors.length,28);
+assert.equal(x.words.split('\n').length,411);assert.equal(x.phrases.length,218);assert.equal(x.anchors.length,28);
 assert.equal(x.anchors.filter(r=>r[0].length===1).length,10);
 assert.equal(extra.stats().words.loaded,false);
 const a=src.indexOf(' const groups='),b=src.indexOf(' let provider=');
@@ -25,6 +25,12 @@ const lookup=invoke(pi,general,words,extra,p);
 const fixed=JSON.parse(fs.readFileSync(path.join(__dirname,'original-office-completion-fixture.json'),'utf8'));
 assert.equal(fixed.length,48);assert.equal(new Set(fixed.map(r=>r.kind+'\0'+r.input)).size,48);
 for(const r of fixed){const got=lookup(r.kind,r.input);if(r.mode==='abstain')assert.equal(got,null,r.input);else assert(got?.options.some(v=>r.expected.includes(v)),r.input)}
+const natural=JSON.parse(fs.readFileSync(path.join(__dirname,'original-office-completion-natural-fixture.json'),'utf8'));
+assert.equal(natural.length,164);assert.equal(new Set(natural.map(r=>r.kind+'\0'+r.input)).size,164);
+const preserved={消防电话分机:null,电气设备接地:'线核查',电梯信号覆盖:'盖复测'};
+let naturalHits=0,naturalProtected=0;
+for(const r of natural){const got=lookup(r.kind,r.input);if(r.mode==='abstain'){assert.equal(got,null,r.input);naturalProtected++;}else if(Object.hasOwn(preserved,r.term)){assert.equal(got?.primary??null,preserved[r.term],r.input);}else{assert.equal(got?.primary,r.expected[0],r.input);naturalHits++;}}
+assert.equal(naturalHits,145);assert.equal(naturalProtected,16);
 const asset=JSON.parse(fs.readFileSync(path.join(root,'data/original-completion.v1.json'),'utf8'));
 const alias={'函':'工作联系函','请示':'请示','报告':'专题报告','通知':'通知','纪要':'纪要'};
 let wordHits=0,wordCases=0,phraseHits=0,phraseCases=0,completed=0,anchorCases=0,negative=0;
@@ -36,7 +42,7 @@ for(const {term} of asset.words){
   if(got?.options.includes(want))wordHits++;
   else{assert(Object.hasOwn(expectedOld,prefix),'unexpected word miss '+prefix);assert.equal(got?.primary??null,expectedOld[prefix],prefix);}
  }
- assert.equal(lookup('工作报告',term),null,'completed term '+term);completed++;
+ const done=lookup('工作报告',term);if(term==='墙面垂直度'){assert.equal(done?.primary,'测量','retain previously known longer measurement term');}else assert.equal(done,null,'completed term '+term);completed++;
 }
 for(const row of asset.phrases){
  const n=Math.max(5,row.phrase.length-4),prefix=row.phrase.slice(0,n),want=row.phrase.slice(n),kind=alias[row.kinds[0]];
@@ -51,7 +57,7 @@ for(const row of asset.anchors){
  }
  for(const lead of ['姓名：','文号','2027年，']){assert.equal(lookup('工作联系函',lead+row.anchor),null);negative++}
 }
-assert.equal(wordHits,580);assert.equal(wordCases,588);assert.equal(phraseHits,380);assert.equal(phraseCases,380);assert.equal(anchorCases,84);assert.equal(negative,84);assert.equal(completed,484);
+assert.equal(wordHits,814);assert.equal(wordCases,822);assert.equal(phraseHits,436);assert.equal(phraseCases,436);assert.equal(anchorCases,84);assert.equal(negative,84);assert.equal(completed,629);
 // Existing exact priority and safety remain authoritative.
 assert.equal(lookup('工作联系函','绩效考核制').primary,'度');
 assert.equal(lookup('工作联系函','消防').primary,'系统');
@@ -59,4 +65,4 @@ assert.equal(lookup('工作联系函','系统管').primary,'理');
 assert.equal(lookup('工作联系函','中央控制').primary,null);
 for(const line of ['账号密码馈','未知馈','编号A100，止回','检查门','消防联动控制盘'])assert.equal(lookup('工作联系函',line),null,line);
 const perf=fixed.filter(r=>r.mode!=='abstain'),dur=[];for(let j=0;j<4;j++){const s=performance.now();for(let i=0;i<20000;i++){const r=perf[i%perf.length];lookup(r.kind,r.input)}dur.push(performance.now()-s)}
-dur.sort((a,b)=>a-b);console.log(JSON.stringify({catalogRows:512,wordCases,wordHits,phraseCases,phraseHits,completed,anchorCases,negative,fixed:48,pinnedPriorityExceptions:4,warm20000MedianMs:dur[2],note:'pure lookup informational; not a published latency threshold'}));
+dur.sort((a,b)=>a-b);console.log(JSON.stringify({catalogRows:657,wordCases,wordHits,phraseCases,phraseHits,completed,anchorCases,negative,fixed:48,natural:164,naturalHits,naturalProtected,pinnedPriorityExceptions:4,pinnedLongerCompleteTerm:1,warm20000MedianMs:dur[2],note:'pure lookup informational; not a published latency threshold'}));

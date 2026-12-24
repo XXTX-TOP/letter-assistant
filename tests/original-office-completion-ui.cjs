@@ -20,6 +20,11 @@ const {execFileSync}=require('node:child_process'),assert=require('node:assert/s
   const printed=execFileSync('pdftotext',['-','-'],{input:await p.pdf({format:'A4',printBackground:true}),maxBuffer:1048576}).toString().replace(/\s/g,'');
   assert(printed.includes('变频恒压供水')&&!printed.includes('变频恒压供水机组'));
   await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'变频恒压供水机组');await undo();assert.equal(await field.inputValue(),'变频恒压供水');
+  await say('现场发现，地坪漆起');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/开放术语：皮/);
+  assert.doesNotMatch(await p.textContent('#sheets'),/地坪漆起皮/);await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'现场发现，地坪漆起皮');await undo();
+  await say('请协助协调相关专业人员开展现');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/常用表达：场核验。/);await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'请协助协调相关专业人员开展现场核验。');await undo();
+  await say('施工方案交');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/开放术语：底/);await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'施工方案交底');await undo();
+  await say('消防电话分');await p.waitForTimeout(300);assert(await hint.isHidden(),'telephone privacy remains conservative');
   await say('建议根据核查结果完善后续工');await hint.waitFor({state:'visible'});
   assert.match(await hint.innerText(),/常用表达：作安排。/);await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'建议根据核查结果完善后续工作安排。');await undo();
   await say('馈');await hint.waitFor({state:'visible'});assert.equal(await hint.getAttribute('data-candidate-source'),'general-choices');assert(await hint.getByRole('button',{name:'采纳共同文字'}).isHidden());
