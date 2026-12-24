@@ -62,3 +62,8 @@ Apple 及 Qwen 原生审阅使用预置中文任务提示：不新增或改变�
 `python3 -B tests/qwen_provider_test.py` 和 `python3 -B tests/qwen_model_manager_test.py`、`node tests/local-ai-selection.cjs` 是合成的协议、安装清理、文件哈希校验、模型专用模板参数、结果边界和拒绝网络单元测试。它不下载模型，不调用推理，也不证明真实模型准确性。新增专用托管 Apple Silicon 便携运行时安装、模型管理器真实下载/验证及合成推理工作流（本开发 PR 自动选择 Qwen2.5，后续可手动调度Qwen两款；14B权重不会在共享CI自动下载），在网络隔离下检验日期、金额及尚未审批状态；当前结果待 CI。实体设备仍需核实冷/暖速度、内存及操作体验。正式发行前须通过真实 MLX 推理回归，包含日期、金额、否定表达、未审批状态和安全退出。
 
 MLX LM：[开源仓库](https://github.com/ml-explore/mlx-lm)；固定运行时：[PyPI 0.32.2](https://pypi.org/project/mlx-lm/0.32.2/)。
+
+### 本机语义补全实验
+`completion.py` 是独立 opt-in 持久 worker，复用固定 Qwen3 manifest/runtime 和操作系统拒网 sandbox。通过一次核验和加载后 JSON Lines 单飞工作，最多120字当前已提交行尾，模型仅从 `completion_candidates.json` 的中性连接语候选选择索引或0弃答；短生成、1秒协作截止，Swift在1.5秒丢弃旧请求、5秒卡死退出，5分钟空闲释放。原文不会写入磁盘，日志不含输入/结果，不读其他文件、文号、台账；不会自动下载模型。原生菜单用户明确启用，必须与共享行内补全 controller 配合才提供 UI。合成协议测试不代表真实 Qwen3 推理速度或准确率；设备冷暖时间需要真实已安装模型单独测量。
+
+组合验证：共享控制器固定候选集成后，先 `python3 build.py`，再在 GitHub hosted 或明确隔离的 cloud Chromium 运行 `node tests/semantic-completion-integration.cjs dist/LetterAssistant.html chrome`（在隔离 cloud fixture 中可显式用 `cloud-chromium`）。该真实编辑器测试使用合成原生桥，不代表真实模型推理。

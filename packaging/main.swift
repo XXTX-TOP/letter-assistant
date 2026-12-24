@@ -97,6 +97,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private let helpBook = NativeHelp()
     private let localAI = NativeAI()
     private let localFunctions = NativeFunctionDispatch()
+    private lazy var semanticCompletion=NativeSemanticCompletion(page:page)
     private let localModelManager = NativeModelManager()
     private lazy var peers = NativePeer(page)
     private lazy var vault = NativeVault(page)
@@ -108,6 +109,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         startup=nil
     }
     func webView(_ webView:WKWebView,didCommit navigation:WKNavigation!) {
+        if webView===web {semanticCompletion.stop()}
         guard startup != nil,webView===web,transfers.acceptsPage(webView.url) else {return}
         // Only an active trace or the opted-in synthetic executable needs
         // this check. Navigation alone can precede async draft restoration.
@@ -150,6 +152,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         for (title,selector) in [("本地 AI 润色当前文字…",#selector(localAIPolish)),("本地 AI 提炼摘要…",#selector(localAISummary)),("本地 AI 拟定标题…",#selector(localAITitle))] {
             let command=edit.addItem(withTitle:title,action:selector,keyEquivalent:"");command.target=self
         }
+        let semanticMenu=edit.addItem(withTitle:"启用本机 AI 行内补全（实验）",action:#selector(toggleSemanticCompletion),keyEquivalent:"")
+        semanticMenu.target=self
         let modelManager = edit.addItem(withTitle:"本地 AI 模型管理…",action:#selector(openModelManager),keyEquivalent:"")
         modelManager.target=self
         let editItem = NSMenuItem();menu.addItem(editItem);editItem.submenu=edit
@@ -167,6 +171,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         config.setURLSchemeHandler(media,forURLScheme:"letterfont")
         config.userContentController.addScriptMessageHandler(media,contentWorld:.page,name:"photoThumbnail")
         config.userContentController.add(self,name:"saveFile")
+        config.userContentController.addScriptMessageHandler(semanticCompletion,contentWorld:.page,name:"letterSemantic")
         if helpBook != nil {config.userContentController.add(self,name:"nativeGuide")}
         config.setURLSchemeHandler(transfers,forURLScheme:"letterfile")
         config.userContentController.addScriptMessageHandler(transfers,contentWorld:.page,name:"fileStream")
@@ -183,6 +188,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         }
 #endif
         web=WKWebView(frame:.zero,configuration:config)
+        semanticCompletion.bind(web:web,item:semanticMenu)
         web.uiDelegate=self
         web.navigationDelegate=self
         let screen=NSScreen.main?.visibleFrame.size ?? NSSize(width:1280,height:800)
@@ -233,15 +239,18 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         web.loadFileURL(page,allowingReadAccessTo:page)
     }
     @objc private func openModelManager() {
+        semanticCompletion.stop()
         localModelManager.show(in:window)
     }
-    @objc private func openLocalFunctions() {localFunctions.open(window:window,web:web,trustedPage:page)}
+    @objc private func toggleSemanticCompletion(){semanticCompletion.toggle(window:window)}
+    @objc private func openLocalFunctions() {semanticCompletion.stop();localFunctions.open(window:window,web:web,trustedPage:page)}
     @objc private func openLocalAI() {
+        semanticCompletion.stop()
         localAI.open(window:window,web:web,trustedPage:page)
     }
-    @objc private func localAIPolish() {localAI.open(window:window,web:web,trustedPage:page,requestedAction:.polish)}
-    @objc private func localAISummary() {localAI.open(window:window,web:web,trustedPage:page,requestedAction:.summary)}
-    @objc private func localAITitle() {localAI.open(window:window,web:web,trustedPage:page,requestedAction:.title)}
+    @objc private func localAIPolish() {semanticCompletion.stop();localAI.open(window:window,web:web,trustedPage:page,requestedAction:.polish)}
+    @objc private func localAISummary() {semanticCompletion.stop();localAI.open(window:window,web:web,trustedPage:page,requestedAction:.summary)}
+    @objc private func localAITitle() {semanticCompletion.stop();localAI.open(window:window,web:web,trustedPage:page,requestedAction:.title)}
     @objc private func installWordAddin() {
         let ask=NSAlert()
         ask.messageText="安装或更新 Word 文书助手"
@@ -374,12 +383,14 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     func applicationDidBecomeActive(_ notification: Notification) { updates.activated() }
     func applicationWillTerminate(_ notification: Notification) {
+        semanticCompletion.stop()
         localFunctions.stop()
         if let helpBook {NSApp.unregisterUserInterfaceItemSearchHandler(helpBook)}
         quickLook.stop()
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.stopWatching();updates.applyOnExit()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        semanticCompletion.stop()
         os_log("Letter WebContent process terminated",type:.error)
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.suspendTransfer()
     }

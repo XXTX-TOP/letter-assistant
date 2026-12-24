@@ -25,6 +25,8 @@ parts = ('header.html','diagnostics.js','layout.js','font-library.js','marks.js'
 if native:
     parts += ('peer-state.js','peer-media.js','peer.js','mac-vault.js','mac-workspace.js')
 parts += ('log-trace.js','log-ui.js')
+# The independent native semantic provider is loaded after the shared completion controller.
+parts += ('semantic-completion.js',)
 html='\n'.join((src/p).read_text(encoding='utf-8') for p in parts)+'\n</script>\n</body>\n</html>\n'
 version=json.loads((root/'.codex-plugin/plugin.json').read_text(encoding='utf-8'))['version']
 sys.path.insert(0,str(root/'packaging'))
