@@ -144,7 +144,10 @@ const letterProfessionalWordCandidates=(()=>{
  // Explicit negative wording is not a positive signal. Since a small
  // deterministic ranker cannot reliably scope arbitrary Chinese negation,
  // keep the old default instead of interpreting it as affirmative evidence.
- const negativeCue=/不涉及|未涉及|无需|无须|不需要|不必|不安排|不考虑|不包含|不属于|不包括|排除|并非|不是|而非|不做/u;
+ // General action negation, including ordinary office paraphrases. Do not
+ // treat every 未 as denial: 尚未完成/暂未完成 are progress states, not a
+ // rejection of the topic. This only cancels optional double-word ranking.
+ const negativeCue=/(?:暂无|尚无|并无|没有|暂缓|取消|停止安排|暂停开展|不再|不予|不必|不宜|不得|无需|无须|不需|并非|不是|而非|排除|(?:暂|尚|并|还)?(?:不|未)(?:涉及|要求|安排|计划|准备|启动|开展|进行|实施|执行|考虑|包含|包括|纳入|属于|建议|组织|做|采用|使用|保养|维保|维护|维修|检修|调试|安装|更换|处理|核查|检查|检测|验收|移交|交接))/u;
  function evidenceRank(key,before,options){
   const rules=doubleTopicRules[key];
   if(!rules||!before)return options;

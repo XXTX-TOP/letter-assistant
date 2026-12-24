@@ -78,3 +78,15 @@ const regressions=[['电梯','现场同时需保养设备并校准门机参数�
 for(const [key,line,preferred] of regressions){const [primary,pool]=pools[key],actual=rankDouble(kind,line,primary,pool);assert.equal(actual?.[0]??null,preferred,line)}
 assert(conflictChecks>=200&&negationChecks>=25);
 console.log(JSON.stringify({conflictChecks,negationChecks,priorBlindRegressions:regressions.length,policy:'strong-only promotion, weak conflict cancellation, longer compound containment, explicit negation preserves default'}));
+
+// Frozen action-negation paraphrase matrix: 23 general linguistic forms × 6
+// distinct topics. Status expressions still represent progress.
+const negFixture=require('./fixtures/professional-double-negation-v1.json');
+let actionDenials=0;for(const marker of negFixture.markers)for(const [key,cue,primary] of negFixture.cases){
+ const [,pool]=pools[key];const text=marker+cue+'，核查'+key;
+ assert.equal(rankDouble(kind,text,primary,pool),null,text);actionDenials++;
+}
+assert.equal(actionDenials,138);
+for(const status of negFixture.positiveStatus)assert.equal(rankDouble(kind,status+'，核查整改','措施',pools['整改'][1])?.[0],'进度',status);
+for(const text of negFixture.knownRevealed){const key=text.slice(-2),[primary,pool]=pools[key];assert.equal(rankDouble(kind,text,primary,pool),null,text)}
+console.log(JSON.stringify({actionDenials,progressStateRetained:negFixture.positiveStatus.length,secondBlindRevealedRegressions:negFixture.knownRevealed.length}));
