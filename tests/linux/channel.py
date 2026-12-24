@@ -49,7 +49,19 @@ class Channel(unittest.TestCase):
                             ('rootfs (buster, amd64)', 0), ('rootfs (buster, arm64)', 1),
                             ('rootfs (bionic, amd64)', 0), ('rootfs (bionic, arm64)', 1),
                             ('rootfs (yangtze, amd64)', 0), ('layout', 0)]:
-            self.jobs.append(dict(self.jobs[index], name='linux-community / ' + name))
+            rootfs_steps = [
+                dict(number=n, name=label, status='completed', conclusion='success')
+                for n, label in [
+                    (3, 'Run actions/download-artifact@v4'),
+                    (6, 'Check original image transport'),
+                    (7, 'Run ./.github/actions/apt-test-archives'),
+                    (8, 'Verify the deb, run offline on the native rootfs and check exports'),
+                    (9, 'Run actions/upload-artifact@v4'),
+                    (10, 'Run ./script/delivery/receipt'),
+                ]
+            ]
+            self.jobs.append(dict(self.jobs[index], name='linux-community / ' + name,
+                                  steps=rootfs_steps if name.startswith('rootfs (') else self.jobs[index]['steps']))
         self.jobs.append(dict(self.jobs[2], name='test-index'))
         self.api = {'commits/'+c.STABLE: dict(sha=c.STABLE_COMMIT), 'releases/tags/'+c.TAG: self.rel, 'git/ref/tags/'+c.TAG:
                     dict(object=dict(type='commit', sha=src.commit)),
@@ -92,6 +104,40 @@ class Channel(unittest.TestCase):
                                 (self.files[2],'name','linux-preview-arm64')]:
             with self.subTest(key=key), patch.dict(obj,{key:value}), self.assertRaises(ValueError):
                 c.provenance(src, run)
+
+    def test_only_preinstalled_skopeo_apt_skip_is_allowed(self):
+        rootfs = [j for j in self.jobs if j['name'].startswith('linux-community / rootfs (')]
+        self.assertEqual(len(rootfs), 9)
+        expected = {'amd64', 'arm64', 'parity', 'loongarch64', 'loong64'}
+        # Both installation and the preinstalled transport branch are valid.
+        for job in rootfs:
+            with self.subTest(job=job['name']):
+                self.assertEqual(set(c.provenance(src, run)), expected)
+                step = next(s for s in job['steps'] if s['number'] == 7)
+                with patch.dict(step, conclusion='skipped'):
+                    self.assertEqual(set(c.provenance(src, run)), expected)
+                    for required in [s for s in job['steps'] if s['number'] != 7]:
+                        with patch.dict(required, conclusion='skipped'), self.assertRaises(ValueError):
+                            c.provenance(src, run)
+                    for change in [
+                        dict(name='Unknown optional action'), dict(number=70),
+                        dict(status='in_progress'), dict(conclusion='failure'),
+                        dict(conclusion='cancelled'),
+                    ]:
+                        with patch.dict(step, change), self.assertRaises(ValueError):
+                            c.provenance(src, run)
+                    for altered in [
+                        [s for s in job['steps'] if s['number'] != 7],
+                        [s for s in job['steps'] if s['number'] != 8],
+                        job['steps'] + [dict(step)],
+                        job['steps'] + [dict(number=99, name='Unrecognized step', status='completed', conclusion='skipped')],
+                    ]:
+                        with patch.dict(job, steps=altered), self.assertRaises(ValueError):
+                            c.provenance(src, run)
+                # The exception must not apply to any unrelated job.
+                foreign = self.jobs[0]
+                with patch.dict(foreign, steps=[dict(step, conclusion='skipped')]), self.assertRaises(ValueError):
+                    c.provenance(src, run)
 
     def test_three_lines_six_exact_downloads(self):
         content = {src.deb(a): b'!<arch>\ndebian-binary   '+a.encode() for a in c.ARCHES}

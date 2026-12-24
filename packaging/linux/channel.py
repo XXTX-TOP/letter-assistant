@@ -118,20 +118,49 @@ def provenance(src, build):
     require(jobs['total_count'] == len(jobs['jobs']) and files['total_count'] == len(files['artifacts']),
             'incomplete GitHub inventory')
 
+    # Only the nine rootfs jobs conditionally install skopeo: when the runner
+    # already has it, linux-rootfs.yml skips that one APT archive step.
+    # Require the exact transport check, tested candidate, export/receipt and
+    # artifact steps; any other non-success step is still fatal.
+    rootfs = {f'linux-community / rootfs ({suite}, {arch})': ARCHES[arch][0]
+              for suite in ('beige', 'nile', 'yangtze', 'buster', 'bionic') for arch in NATIVE
+              if (suite, arch) != ('yangtze', 'arm64')}
+    optional = 'Run ./.github/actions/apt-test-archives'
+
+    def valid_steps(name, steps):
+        if not steps:
+            return False
+        if name not in rootfs:
+            return all(s['conclusion'] == 'success' for s in steps)
+        required = {
+            3: 'Run actions/download-artifact@v4',
+            6: 'Check original image transport',
+            7: optional,
+            8: 'Verify the deb, run offline on the native rootfs and check exports',
+            9: 'Run actions/upload-artifact@v4',
+            10: 'Run ./script/delivery/receipt',
+        }
+        for number, label in required.items():
+            matches = [s for s in steps if s.get('name') == label]
+            if (len(matches) != 1 or matches[0].get('number') != number or
+                    matches[0].get('status') != 'completed'):
+                return False
+        return all(s.get('status') == 'completed' and
+                   (s['conclusion'] == 'success' or
+                    (s.get('number') == 7 and s.get('name') == optional and
+                     s['conclusion'] == 'skipped')) for s in steps)
+
     def verified_job(name, image):
         job = unique(jobs['jobs'], 'name', name)
         require(job['run_id'] == run_id and job['run_attempt'] == attempt and
                 job['head_sha'] == src.commit and job['labels'] == [image] and
                 job['runner_group_id'] == 0 and job['runner_group_name'] == 'GitHub Actions' and
                 job['status'] == 'completed' and job['conclusion'] == 'success' and
-                job['steps'] and all(s['conclusion'] == 'success' for s in job['steps']), 'job: ' + name)
+                valid_steps(name, job['steps']), 'job: ' + name)
         return job
 
     # Do not accept a regular two-architecture run without the community matrix.
-    matrix = {f'linux-community / rootfs ({suite}, {arch})': ARCHES[arch][0]
-              for suite in ('beige', 'nile', 'yangtze', 'buster', 'bionic') for arch in NATIVE
-              if (suite, arch) != ('yangtze', 'arm64')}
-    matrix.update({'linux-community / layout': 'ubuntu-22.04', 'test-index': 'ubuntu-24.04'})
+    matrix = {**rootfs, 'linux-community / layout': 'ubuntu-22.04', 'test-index': 'ubuntu-24.04'}
     for name, image in matrix.items():
         verified_job(name, image)
     verified = {}
