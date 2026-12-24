@@ -27,7 +27,7 @@ import Foundation
         ]
         for (prefix,theme,suffix) in examples{
             guard let group=grammar.group(kind:"工作联系函",prefix:prefix,policy:policy) else{fatalError("expected theme")}
-            precondition(group.id==theme&&grammar.accepts(suffix,group:group)&&!policy.phrases.contains(suffix))
+            precondition(group.id==theme&&grammar.accepts(suffix,group:group) && !policy.phrases.contains(suffix))
             for unsafe in ["王某已完成整改。","核实2026年情况。","已批准相关事项。","将于明天完成工作。","一定承担责任。","核实有关情况。\n","请发送文件。","0"]{
                 precondition(!grammar.accepts(unsafe,group:group))
             }
