@@ -498,6 +498,25 @@ enum LocalAIProvider {
     }
 }
 
+// One manual tool owns one close notification. Drain its cancelled task
+// before permitting a previously authorized completion worker to restart.
+@MainActor final class LocalModelActivity {
+    private var callback:(()->Void)?
+    private var drain:Task<Void,Never>?
+    init(_ callback:@escaping ()->Void){self.callback=callback}
+    func cancel(_ task:Task<Void,Never>?) {
+        if let task{drain=task;task.cancel()}
+    }
+    func finish(){
+        guard let callback else{return}
+        let pending=drain;drain=nil;self.callback=nil
+        Task { @MainActor in
+            if let pending {await pending.value}
+            callback()
+        }
+    }
+}
+
 @MainActor
 final class NativeAI: NSObject {
     private weak var parent: NSWindow?
@@ -514,38 +533,50 @@ final class NativeAI: NSObject {
     private weak var copyButton: NSButton?
     private weak var cancelButton: NSButton?
 
-    func open(window: NSWindow, web: WKWebView, trustedPage: URL, requestedAction:LocalAIAction? = nil) {
-        guard panel == nil, capture == nil, window.attachedSheet == nil else { return }
+    private var activity:LocalModelActivity?
+    func open(window: NSWindow, web: WKWebView, trustedPage: URL, requestedAction:LocalAIAction? = nil,
+              finished:@escaping ()->Void = {}) {
+        guard panel == nil, capture == nil, window.attachedSheet == nil else { finished();return }
         guard web.url?.isFileURL == true,
-              web.url?.resolvingSymlinksInPath() == trustedPage.resolvingSymlinksInPath() else { return }
-        let token = UUID()
+              web.url?.resolvingSymlinksInPath() == trustedPage.resolvingSymlinksInPath() else { finished();return }
+        let token = UUID(), activity=LocalModelActivity(finished)
+        self.activity=activity
         capture = token
+        // A failed/stalled selection capture must not hold consent paused
+        // indefinitely; the late WebKit reply has no matching token.
+        DispatchQueue.main.asyncAfter(deadline:.now()+3){[weak self] in
+            guard let self,self.capture==token else{return}
+            self.capture=nil;self.activity=nil;activity.finish()
+        }
         web.callAsyncJavaScript(LocalAIRequest.selectionScript, arguments: [:], in: nil, in: .page) {
             [weak self, weak web, weak window] result in
-            guard let self, let window, let web, self.capture == token else { return }
+            guard let self,self.capture == token else { return }
             self.capture = nil
-            guard window.attachedSheet == nil,
+            guard let window, let web,window.attachedSheet == nil,
                   web.url?.isFileURL == true,
-                  web.url?.resolvingSymlinksInPath() == trustedPage.resolvingSymlinksInPath() else { return }
+                  web.url?.resolvingSymlinksInPath() == trustedPage.resolvingSymlinksInPath() else { self.activity=nil;activity.finish();return }
             let selection=try? result.get()
             if let item=selection as? [String:Any], item["tooLong"] as? Bool == true {
-                self.alert(window, "当前文字超过800个UTF-16字符，请选中较短的一段分次审阅；不会自动截断。")
+                self.alert(window, "当前文字超过800个UTF-16字符，请选中较短的一段分次审阅；不会自动截断。",activity:activity)
                 return
             }
             guard let request = LocalAIRequest(selection: selection) else {
-                self.alert(window, "请先点击正在编辑的标题或正文，或选中1–800个字符，再打开本地 AI。")
+                self.alert(window, "请先点击正在编辑的标题或正文，或选中1–800个字符，再打开本地 AI。",activity:activity)
                 return
             }
-            self.show(window, request: request, requestedAction:requestedAction)
+            self.show(window, request: request, requestedAction:requestedAction,activity:activity)
         }
     }
 
-    private func alert(_ window: NSWindow, _ message: String) {
+    private func alert(_ window: NSWindow, _ message: String,activity:LocalModelActivity) {
         let dialog = NSAlert()
         dialog.messageText = "本地 AI 审阅"
         dialog.informativeText = message
         dialog.addButton(withTitle: "知道了")
-        dialog.beginSheetModal(for: window, completionHandler: nil)
+        dialog.beginSheetModal(for: window){[weak self] _ in
+            if self?.activity === activity {self?.activity=nil}
+            activity.finish()
+        }
     }
 
     private func textBox(_ value: String, height: CGFloat) -> (NSScrollView, NSTextView) {
@@ -561,7 +592,7 @@ final class NativeAI: NSObject {
         return (scroll, text)
     }
 
-    private func show(_ window: NSWindow, request: LocalAIRequest,requestedAction:LocalAIAction?) {
+    private func show(_ window: NSWindow, request: LocalAIRequest,requestedAction:LocalAIAction?,activity:LocalModelActivity) {
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 600, height: 545),
                             styleMask: [.titled], backing: .buffered, defer: false)
         panel.title = "本地 AI 审阅"
@@ -611,8 +642,10 @@ final class NativeAI: NSObject {
         self.cancelButton = cancel
         backendChanged()
         window.beginSheet(panel) { [weak self, weak panel] _ in
-            guard let self, self.panel === panel else { return }
-            self.reset()
+            if let self,self.panel === panel {
+                activity.cancel(self.task);self.reset()
+            }
+            activity.finish()
         }
         // A direct menu command is an explicit request to generate, but only
         // reuse a previously submitted model. No saved provider means review
@@ -714,6 +747,7 @@ final class NativeAI: NSObject {
     }
 
     private func reset() {
+        activity?.cancel(task);activity=nil
         task?.cancel()
         task = nil
         state.cancel()
@@ -886,9 +920,11 @@ extension LocalAIProvider {
               url.isFileURL else{return false}
         return url.resolvingSymlinksInPath()==trustedPage.resolvingSymlinksInPath()
     }
-    func open(window:NSWindow,web:WKWebView,trustedPage:URL){
+    private var activity:LocalModelActivity?
+    func open(window:NSWindow,web:WKWebView,trustedPage:URL,finished:@escaping ()->Void = {}){
         guard panel==nil,window.attachedSheet==nil,web.url?.isFileURL==true,
-              web.url?.resolvingSymlinksInPath()==trustedPage.resolvingSymlinksInPath() else{return}
+              web.url?.resolvingSymlinksInPath()==trustedPage.resolvingSymlinksInPath() else{finished();return}
+        let activity=LocalModelActivity(finished);self.activity=activity
         self.owner=window;self.web=web;self.trustedPage=trustedPage
         let panel=NSPanel(contentRect:NSRect(x:0,y:0,width:570,height:245),styleMask:[.titled],backing:.buffered,defer:false)
         panel.title="智能功能 · 本机执行";panel.isReleasedWhenClosed=false
@@ -908,7 +944,8 @@ extension LocalAIProvider {
         for view in [note,input,status] {view.widthAnchor.constraint(equalTo:stack.widthAnchor,constant:-28).isActive=true}
         self.panel=panel;self.field=input;self.backendPicker=picker;self.runButton=button;self.status=status
         window.beginSheet(panel){[weak self,weak panel] _ in
-            guard let self,self.panel===panel else{return};self.clear()
+            if let self,self.panel===panel {activity.cancel(self.task);self.clear()}
+            activity.finish()
         }
         panel.makeFirstResponder(input)
     }
@@ -969,6 +1006,7 @@ extension LocalAIProvider {
         if let closing,let window {window.endSheet(closing)}
     }
     private func clear(){
+        activity?.cancel(task);activity=nil
         epoch=UUID();task?.cancel();task=nil;field?.stringValue=""
         panel=nil;owner=nil;web=nil;trustedPage=nil;field=nil;backendPicker=nil;runButton=nil;status=nil
     }

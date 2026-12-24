@@ -256,6 +256,44 @@ struct SemanticCompositionGrammar:Decodable {
     }
 }
 
+// Pure in-memory authorization state. A pause is not a new permission:
+// only a previously verified, explicitly enabled Qwen3 session can resume.
+struct SemanticSessionLifecycle {
+    struct ModelIdentity: Equatable {
+        let modelID:String
+        let python:String
+        let script:String
+        let model:String
+    }
+    enum Phase: Equatable {case off,starting,ready,paused}
+    enum Reason: Equatable {case review,function,modelManager}
+    struct Pause: Equatable {let id:UUID;let reason:Reason}
+    private(set) var phase:Phase = .off
+    private(set) var identity:ModelIdentity?
+    private(set) var pause:Pause?
+    var authorized:Bool {phase != .off}
+    mutating func authorize(_ candidate:ModelIdentity)->Bool {
+        guard phase == .off,candidate.modelID == "qwen3" else{return false}
+        identity=candidate;phase = .starting;return true
+    }
+    mutating func verified()->Bool {
+        guard phase == .starting,identity != nil else{return false}
+        phase = .ready;return true
+    }
+    mutating func suspend(_ reason:Reason)->Pause? {
+        guard phase == .ready else{return nil}
+        let token=Pause(id:UUID(),reason:reason)
+        pause=token;phase = .paused;return token
+    }
+    // A stale callback never consumes another pause or changes authorization.
+    mutating func resume(_ token:Pause,with candidate:ModelIdentity?)->Bool {
+        guard phase == .paused,pause==token else{return false}
+        guard let candidate,candidate==identity,candidate.modelID == "qwen3" else{revoke();return false}
+        pause=nil;phase = .starting;return true
+    }
+    mutating func revoke(){phase = .off;identity=nil;pause=nil}
+}
+
 @MainActor
 final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     typealias Reply = @MainActor @Sendable (Any?,String?)->Void
@@ -278,8 +316,11 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     private var output:FileHandle?
     private var buffer=Data()
     private var epoch=UUID()
-    private var enabled=false
-    private var ready=false
+    private var session=SemanticSessionLifecycle()
+    private var pausedChild:Process?
+    private var enabled:Bool {session.phase == .starting || session.phase == .ready}
+    private var ready:Bool {session.phase == .ready}
+    var isPaused:Bool {session.phase == .paused}
     private var pending:Pending?
 
     init(page:URL){trustedPage=page}
@@ -296,8 +337,13 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         updateMenu()
     }
     private func updateMenu(){
-        menuItem?.title=enabled ? (ready ? "关闭本机 AI 行内补全" : "关闭本机 AI 行内补全（加载中）") : "启用本机 AI 行内补全（实验）"
-        menuItem?.state=enabled ? .on:.off
+        switch session.phase {
+        case .off: menuItem?.title="启用本机 AI 行内补全（实验）"
+        case .starting: menuItem?.title="关闭本机 AI 行内补全（加载中）"
+        case .ready: menuItem?.title="关闭本机 AI 行内补全（就绪）"
+        case .paused: menuItem?.title="关闭本机 AI 行内补全（本地工具暂停）"
+        }
+        menuItem?.state=session.authorized ? .on:.off
         expansionItem?.title="允许无确定候选时生成短续写（实验）"
         expansionItem?.state=expansionEnabled ? .on:.off
         if trusted(web){
@@ -307,7 +353,7 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     // Never starts at app launch or on keystrokes; only explicit menu consent.
     // Existing model/runtime must be present. No install or alternate model.
     func toggle(window:NSWindow){
-        if enabled{stop();return}
+        if session.authorized{stop();return}
         guard window.attachedSheet==nil,trusted(web) else{return}
         guard let loaded=SemanticCompletionPolicy.load(Bundle.main.resourceURL),
               let config=LocalQwen.configuration(.qwen3) else{
@@ -316,8 +362,38 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
             alert.informativeText="此实验功能只使用已安装并核验的 Qwen3 1.7B（MLX）本机模型。请通过原模型管理功能主动准备；不会自动下载或切换。"
             alert.addButton(withTitle:"知道了");alert.beginSheetModal(for:window,completionHandler:nil);return
         }
-        // An explicit once-per-session opt-in. The model remains loaded across
-        // requests; inactivity terminates it and requires a fresh opt-in.
+        guard session.authorize(identity(config)) else{return}
+        start(config,policy:loaded)
+    }
+    private func identity(_ config:QwenConfiguration)->SemanticSessionLifecycle.ModelIdentity {
+        .init(modelID:config.modelID,python:config.python.standardizedFileURL.path,
+              script:config.script.standardizedFileURL.path,model:config.model.standardizedFileURL.path)
+    }
+    // Suspending releases the worker's memory and cancels any in-flight
+    // suggestion. A not-yet-verified start or failure is not restart consent.
+    func pauseForLocalTool(_ reason:SemanticSessionLifecycle.Reason)->SemanticSessionLifecycle.Pause? {
+        if session.phase == .starting {stop();return nil}
+        guard let token=session.suspend(reason) else{return nil}
+        pausedChild=child
+        tearDownWorker()
+        updateMenu()
+        return token
+    }
+    func resumeAfterLocalTool(_ token:SemanticSessionLifecycle.Pause,window:NSWindow) {
+        // Check the token before touching configuration. Close callbacks from
+        // an old or explicitly disabled authorization are ignored.
+        guard session.pause==token,session.phase == .paused else{return}
+        guard window.attachedSheet==nil,trusted(web),pausedChild?.isRunning != true,
+              let config=LocalQwen.configuration(.qwen3),
+              let loaded=SemanticCompletionPolicy.load(Bundle.main.resourceURL),
+              session.resume(token,with:identity(config)) else{stop();return}
+        pausedChild=nil
+        // The same signed worker re-verifies the fixed model files before
+        // becoming ready. No inference occurs until new committed input.
+        start(config,policy:loaded)
+    }
+    private func start(_ config:QwenConfiguration,policy loaded:SemanticCompletionPolicy) {
+        guard session.phase == .starting,child==nil else{stop();return}
         policy=loaded
         compositionGrammar=SemanticCompositionGrammar.load(Bundle.main.resourceURL)
         let worker=config.script.deletingLastPathComponent().appendingPathComponent("completion.py")
@@ -330,7 +406,7 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         process.currentDirectoryURL=worker.deletingLastPathComponent()
         process.standardInput=to;process.standardOutput=from;process.standardError=FileHandle.nullDevice
         guard fcntl(to.fileHandleForWriting.fileDescriptor,F_SETNOSIGPIPE,1) != -1 else{stop();return}
-        let token=UUID();epoch=token;enabled=true;ready=false;buffer.removeAll()
+        let token=UUID();epoch=token;buffer.removeAll()
         child=process;input=to.fileHandleForWriting;output=from.fileHandleForReading
         output?.readabilityHandler={ [weak self] handle in
             let data=handle.availableData
@@ -428,7 +504,8 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
             guard line.count<=2048,let item=try? JSONSerialization.jsonObject(with:line) as? [String:Any] else{stop();return}
             if !ready,Set(item.keys)==Set(["ready"]),let flag=item["ready"] as? NSNumber,
                CFGetTypeID(flag)==CFBooleanGetTypeID(),flag.boolValue {
-                ready=true;updateMenu();continue
+                guard session.verified() else{stop();return}
+                updateMenu();continue
             }
             guard ready,Set(item.keys)==Set(["id","suffix"]),let id=item["id"] as? String,
                   let current=pending,current.id==id else {stop();return}
@@ -444,11 +521,17 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         }
     }
     func stop(){
-        epoch=UUID();enabled=false;ready=false
+        session.revoke()
+        pausedChild=nil
+        tearDownWorker()
+        updateMenu()
+    }
+    private func tearDownWorker(){
+        epoch=UUID()
         let reply=pending?.reply;pending=nil;reply?(NSNull(),nil)
         output?.readabilityHandler=nil
         try? input?.close();try? output?.close();input=nil;output=nil
         if let child,child.isRunning{_ = Darwin.kill(child.processIdentifier,SIGKILL)}
-        child=nil;buffer.removeAll();policy=nil;compositionGrammar=nil;updateMenu()
+        child=nil;buffer.removeAll();policy=nil;compositionGrammar=nil
     }
 }

@@ -117,8 +117,9 @@ final class NativeModelManager:NSObject {
         return false
     }
 
-    func show(in window:NSWindow) {
-        guard panel==nil,window.attachedSheet==nil else{return}
+    func show(in window:NSWindow,finished:@escaping ()->Void = {}) {
+        guard panel==nil,window.attachedSheet==nil else{finished();return}
+        let activity=LocalModelActivity(finished)
         let p=NSPanel(contentRect:NSRect(x:0,y:0,width:760,height:430),styleMask:[.titled],backing:.buffered,defer:false)
         p.title="本地 AI 模型管理";p.isReleasedWhenClosed=false
         let note=NSTextField(wrappingLabelWithString:"模型和运行环境均为可选组件。只有明确点击安装并确认后才联网下载；不会修改系统 Python 或自动切换模型。")
@@ -145,8 +146,11 @@ final class NativeModelManager:NSObject {
         owner=window;panel=p;modelCards=cards;status=state;progress=meter;install=add;importButton=local;verify=check;remove=delete;close=done;cleanRuntime=cleanup
         refresh()
         window.beginSheet(p){[weak self,weak p] _ in
-            guard let self,self.panel===p else{return}
-            self.task?.cancel();self.task=nil;self.epoch=nil;self.panel=nil;self.owner=nil;self.modelCards=[]
+            if let self,self.panel===p {
+                activity.cancel(self.task)
+                self.task?.cancel();self.task=nil;self.epoch=nil;self.panel=nil;self.owner=nil;self.modelCards=[]
+            }
+            activity.finish()
         }
     }
 

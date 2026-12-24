@@ -266,20 +266,36 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         NSApp.activate(ignoringOtherApps:true)
         web.loadFileURL(page,allowingReadAccessTo:page)
     }
+    // All local manual model tools share one temporary pause. The callback
+    // comes from the actual selection/sheet lifecycle, after task cancellation
+    // has drained, and cannot resume an older or explicitly disabled session.
+    private func withLocalModelTool(_ reason:SemanticSessionLifecycle.Reason,
+                                    _ open:(@escaping ()->Void)->Void) {
+        guard window.attachedSheet==nil,!semanticCompletion.isPaused else{return}
+        let token=semanticCompletion.pauseForLocalTool(reason)
+        open { [weak self] in
+            guard let self,let token else{return}
+            DispatchQueue.main.async { [weak self] in
+                guard let self else{return}
+                self.semanticCompletion.resumeAfterLocalTool(token,window:self.window)
+            }
+        }
+    }
     @objc private func openModelManager() {
-        semanticCompletion.stop()
-        localModelManager.show(in:window)
+        withLocalModelTool(.modelManager){localModelManager.show(in:window,finished:$0)}
     }
     @objc private func toggleSemanticCompletion(){semanticCompletion.toggle(window:window)}
     @objc private func toggleSemanticExpansion(){semanticCompletion.toggleExpansion()}
-    @objc private func openLocalFunctions() {semanticCompletion.stop();localFunctions.open(window:window,web:web,trustedPage:page)}
-    @objc private func openLocalAI() {
-        semanticCompletion.stop()
-        localAI.open(window:window,web:web,trustedPage:page)
+    @objc private func openLocalFunctions() {
+        withLocalModelTool(.function){localFunctions.open(window:window,web:web,trustedPage:page,finished:$0)}
     }
-    @objc private func localAIPolish() {semanticCompletion.stop();localAI.open(window:window,web:web,trustedPage:page,requestedAction:.polish)}
-    @objc private func localAISummary() {semanticCompletion.stop();localAI.open(window:window,web:web,trustedPage:page,requestedAction:.summary)}
-    @objc private func localAITitle() {semanticCompletion.stop();localAI.open(window:window,web:web,trustedPage:page,requestedAction:.title)}
+    private func openReview(_ action:LocalAIAction? = nil) {
+        withLocalModelTool(.review){localAI.open(window:window,web:web,trustedPage:page,requestedAction:action,finished:$0)}
+    }
+    @objc private func openLocalAI() {openReview()}
+    @objc private func localAIPolish() {openReview(.polish)}
+    @objc private func localAISummary() {openReview(.summary)}
+    @objc private func localAITitle() {openReview(.title)}
     @objc private func installWordAddin() {
         let ask=NSAlert()
         ask.messageText="安装或更新 Word 文书助手"

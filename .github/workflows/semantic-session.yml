@@ -1,0 +1,29 @@
+name: Semantic session lifecycle
+on:
+  pull_request:
+    paths:
+      - 'packaging/NativeSemanticCompletion.swift'
+      - 'packaging/NativeAI.swift'
+      - 'packaging/NativeModelManager.swift'
+      - 'packaging/main.swift'
+      - 'src/semantic-completion.js'
+      - 'tests/NativeSemanticCompletionTest.swift'
+      - 'tests/semantic-completion.cjs'
+      - 'tests/semantic-session-browser.cjs'
+      - '.github/workflows/semantic-session.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-bridge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/npm-test-cache
+      - name: Verify actual production provider with synthetic browser messages
+        run: |
+          node tests/semantic-completion.cjs
+          node tests/semantic-session-browser.cjs chrome

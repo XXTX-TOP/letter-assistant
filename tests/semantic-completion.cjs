@@ -49,5 +49,18 @@ const source=fs.readFileSync(require('node:path').join(__dirname,'../src/semanti
  reply('核实配电设施。');
  pending=provider.suggest(good,new AbortController().signal);context.letterSemanticCompletion.setReady(false);reply('请协助核实。');
  assert.equal(await pending,null);assert(!provider.enabled());assert.equal(changes,2);
+ // Simulate a manual tool pause and resume before the old worker replies.
+ context.letterSemanticCompletion.setReady(true);
+ pending=provider.suggest(good,new AbortController().signal);const oldReply=reply,oldID=calls.at(-1).id;
+ context.letterSemanticCompletion.setReady(false);
+ assert.equal(await pending,null);assert(calls.some(c=>c.action==='cancel'&&c.id===oldID));
+ const beforeResume=calls.length;
+ context.letterSemanticCompletion.setReady(true);
+ assert.equal(calls.length,beforeResume,'resume must not initiate inference');
+ oldReply('请协助核实。');
+ pending=provider.suggest(good,new AbortController().signal);reply('请协助核实。');
+ assert.equal(await pending,'请协助核实。');
+ context.letterSemanticCompletion.setReady(false);
+
  console.log('PASS shared semantic provider opt-in, bounded context, stale/cancel, no arbitrary suffix data');
 })().catch(e=>{console.error(e);process.exitCode=1});

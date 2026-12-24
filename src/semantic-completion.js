@@ -7,10 +7,15 @@
  const prefixPattern=/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…— \u3000]+$/u;
  const privatePattern=/姓名|身份证|手机|电话|联系方式|房号|门牌|文号|发文字号|先生|女士|住址|(?:[零〇一二三四五六七八九十百千万亿两]+)(?:年|月|日|元|栋|室|号|层|台|件)/u;
  const suffixPattern=/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]+$/u;
- let ready=false;
+ let ready=false,sessionEpoch=0;
+ const active=new Set();
  const bridge=()=>globalThis.webkit?.messageHandlers?.letterSemantic;
  function setReady(value){
-  ready=value===true&&!!bridge();
+  const next=value===true&&!!bridge();
+  if(next!==ready){sessionEpoch++;ready=next;}
+  // Even if the editor controller has not yet delivered its AbortSignal,
+  // a pause/off transition settles every outstanding old bridge reply.
+  if(!ready)for(const cancel of [...active])cancel();
   controller.providerChanged?.();
  }
  function contextFor(kind,prefix,window){
@@ -32,15 +37,16 @@
  }
  function suggest(context,signal){
   const handler=bridge();
-  if(!ready||!handler||!valid(context)||!signal||signal.aborted)return Promise.resolve(null);
+  if(!ready||!handler||!valid(context)||!signal||signal.aborted||active.size)return Promise.resolve(null);
+  const epoch=sessionEpoch;
   let id;
   try{id=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('')}
   catch(_){return Promise.resolve(null)}
   return new Promise(resolve=>{
    let settled=false,timer;
    const finish=value=>{
-    if(settled)return;settled=true;clearTimeout(timer);signal.removeEventListener('abort',abort);
-    resolve(typeof value==='string'&&value.length>=1&&value.length<=32&&!/[\r\n]/.test(value)&&suffixPattern.test(value)&&!context.prefix.endsWith(value)&&ready&&!signal.aborted?value:null);
+    if(settled)return;settled=true;active.delete(abort);clearTimeout(timer);signal.removeEventListener('abort',abort);
+    resolve(typeof value==='string'&&value.length>=1&&value.length<=32&&!/[\r\n]/.test(value)&&suffixPattern.test(value)&&!context.prefix.endsWith(value)&&ready&&epoch===sessionEpoch&&!signal.aborted?value:null);
    };
    const abort=()=>{
     // Native replies once; async cancellation tells the persistent worker
@@ -48,7 +54,7 @@
     try{Promise.resolve(handler.postMessage({action:'cancel',id})).catch(()=>{})}catch(_){}
     finish(null);
    };
-   signal.addEventListener('abort',abort,{once:true});
+   active.add(abort);signal.addEventListener('abort',abort,{once:true});
    timer=setTimeout(abort,1700);
    try{const request={action:'suggest',id,kind:context.kind,prefix:context.prefix};if(Object.hasOwn(context,'recent'))request.recent=context.recent;
    Promise.resolve(handler.postMessage(request)).then(finish,()=>finish(null))}

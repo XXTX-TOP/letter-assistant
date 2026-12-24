@@ -1,7 +1,57 @@
 import Foundation
 
 @main struct NativeSemanticCompletionTest {
-    static func main(){
+    @MainActor static func main() async {
+        let q=SemanticSessionLifecycle.ModelIdentity(modelID:"qwen3",python:"fixture-python",script:"fixture-qwen",model:"fixture-model")
+        let alternate=SemanticSessionLifecycle.ModelIdentity(modelID:"qwen25",python:"fixture-python",script:"fixture-qwen",model:"fixture-model")
+        let changed=SemanticSessionLifecycle.ModelIdentity(modelID:"qwen3",python:"changed-python",script:"fixture-qwen",model:"fixture-model")
+        var session=SemanticSessionLifecycle()
+        precondition(!session.authorized && session.suspend(.review)==nil && !session.verified())
+        precondition(!session.authorize(alternate))
+        precondition(session.authorize(q) && session.phase == .starting)
+        precondition(session.suspend(.review)==nil)
+        precondition(session.verified() && session.phase == .ready)
+        let review=session.suspend(.review)!
+        precondition(session.authorized && session.phase == .paused && session.suspend(.function)==nil)
+        precondition(session.resume(review,with:q) && session.phase == .starting)
+        precondition(!session.resume(review,with:q) && session.verified())
+        let function=session.suspend(.function)!
+        precondition(!session.resume(review,with:q) && session.pause==function)
+        precondition(session.resume(function,with:q) && session.verified())
+        let manager=session.suspend(.modelManager)!
+        precondition(!session.resume(manager,with:changed) && !session.authorized)
+        precondition(!session.resume(manager,with:q))
+        precondition(session.authorize(q) && session.verified())
+        let missing=session.suspend(.modelManager)!
+        precondition(!session.resume(missing,with:nil) && session.phase == .off)
+        precondition(session.authorize(q) && session.verified())
+        let cancelled=session.suspend(.review)!
+        session.revoke()
+        precondition(!session.resume(cancelled,with:q) && !session.authorized)
+        precondition(session.authorize(q) && session.verified())
+        let replaced=session.suspend(.review)!
+        precondition(!session.resume(cancelled,with:q) && session.pause==replaced)
+        precondition(session.resume(replaced,with:q))
+        session.revoke() // failure/navigation while reloading
+        precondition(!session.verified() && !session.authorized)
+        print("PASS explicit session authorization, three bounded pauses, same model, stale/off/failure refusal")
+        // Actual manual-tool completion gate waits for the cancelled task,
+        // and cannot invoke a close callback twice.
+        var drained=false,finished=0
+        await withCheckedContinuation { (continuation:CheckedContinuation<Void,Never>) in
+            let activity=LocalModelActivity {
+                precondition(drained)
+                finished+=1;continuation.resume()
+            }
+            let work=Task { @MainActor in
+                defer {drained=true}
+                try? await Task.sleep(nanoseconds:100_000_000)
+            }
+            activity.cancel(work);activity.finish();activity.finish()
+        }
+        precondition(finished==1)
+        print("PASS actual cancelled manual task drained before one-time continuation")
+
         let root=URL(fileURLWithPath:CommandLine.arguments[1],isDirectory:true)
         guard let policy=SemanticCompletionPolicy.load(root) else{fatalError("catalog invalid")}
         precondition(policy.candidates(kind:"函",prefix:"请协助核").contains("实。"))
