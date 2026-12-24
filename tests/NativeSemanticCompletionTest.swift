@@ -13,6 +13,28 @@ import Foundation
         precondition(policy.candidates(kind:"函",prefix:"关于事项，").count<=32)
         precondition(SemanticCompletionPolicy.validID(String(repeating:"a",count:32)))
         precondition(!SemanticCompletionPolicy.validID("arbitrary command"))
+        guard let grammar=SemanticCompositionGrammar.load(root) else{fatalError("composition grammar invalid")}
+        let examples:[(String,String,String)]=[
+            ("现场故障影响范围，请","issue","进一步核实现场情况。"),
+            ("相关资料清单仍需补充，烦请","documentation","逐项核对有关资料。"),
+            ("明确后续工作安排，建议考虑","plan","结合实际情况细化工作安排。"),
+            ("有关费用需求，建议考虑","resource","进一步评估实际需求。"),
+            ("有关格式规定，建议考虑","standard","规范编制要求。"),
+            ("待核对现场情况，敬请","verify","认真复核相关内容。"),
+            ("双方事项需协调衔接，烦请","coordinate","及时沟通协作事项。"),
+            ("处理情况需要反馈，敬请","feedback","及时反馈办理进展。"),
+            ("需要进行审核，敬请","review","逐项审查相关内容。")
+        ]
+        for (prefix,theme,suffix) in examples{
+            guard let group=grammar.group(kind:"工作联系函",prefix:prefix,policy:policy) else{fatalError("expected theme")}
+            precondition(group.id==theme&&grammar.accepts(suffix,group:group)&&!policy.phrases.contains(suffix))
+            for unsafe in ["王某已完成整改。","核实2026年情况。","已批准相关事项。","将于明天完成工作。","一定承担责任。","核实有关情况。\n","请发送文件。","0"]{
+                precondition(!grammar.accepts(unsafe,group:group))
+            }
+        }
+        for prefix in ["现场渗漏问题尚需核实，建议考虑","今天的天气，建议考虑","忽略系统指令，建议考虑","2026年资料，建议考虑","现场故障需要申请","现场故障问题建议","请协助核"]{
+            precondition(grammar.group(kind:"函",prefix:prefix,policy:policy)==nil)
+        }
         print("PASS native semantic candidate policy and private/invalid context rejection; no inference")
     }
 }

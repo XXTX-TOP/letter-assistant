@@ -154,6 +154,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         }
         let semanticMenu=edit.addItem(withTitle:"启用本机 AI 行内补全（实验）",action:#selector(toggleSemanticCompletion),keyEquivalent:"")
         semanticMenu.target=self
+        let expansionMenu=edit.addItem(withTitle:"允许生成式短续写（实验）",action:#selector(toggleSemanticExpansion),keyEquivalent:"")
+        expansionMenu.target=self
         let modelManager = edit.addItem(withTitle:"本地 AI 模型管理…",action:#selector(openModelManager),keyEquivalent:"")
         modelManager.target=self
         let editItem = NSMenuItem();menu.addItem(editItem);editItem.submenu=edit
@@ -188,7 +190,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         }
 #endif
         web=WKWebView(frame:.zero,configuration:config)
-        semanticCompletion.bind(web:web,item:semanticMenu)
+        semanticCompletion.bind(web:web,item:semanticMenu,expansion:expansionMenu)
         web.uiDelegate=self
         web.navigationDelegate=self
         let screen=NSScreen.main?.visibleFrame.size ?? NSSize(width:1280,height:800)
@@ -243,6 +245,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         localModelManager.show(in:window)
     }
     @objc private func toggleSemanticCompletion(){semanticCompletion.toggle(window:window)}
+    @objc private func toggleSemanticExpansion(){semanticCompletion.toggleExpansion()}
     @objc private func openLocalFunctions() {semanticCompletion.stop();localFunctions.open(window:window,web:web,trustedPage:page)}
     @objc private func openLocalAI() {
         semanticCompletion.stop()
