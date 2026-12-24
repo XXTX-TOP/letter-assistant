@@ -1,0 +1,54 @@
+name: macOS local image recognition
+on:
+  pull_request:
+    paths:
+      - 'packaging/main.swift'
+      - 'packaging/NativeMedia.swift'
+      - 'packaging/swift_build.py'
+      - 'tests/NativeOCRTest.swift'
+      - '.github/workflows/mac-ocr.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mac-ocr-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  local-ocr:
+    name: OCR (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile the shipped native application with its existing deployment target
+        shell: bash
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = 'github-hosted'
+          test "$(uname -m)" = "$TARGET_ARCH"
+          python3 -B packaging/swift_build.py "$TARGET_ARCH" --module-cache "$RUNNER_TEMP/ocr-modules" --output "$RUNNER_TEMP/LetterAssistant"
+          test "$(lipo -archs "$RUNNER_TEMP/LetterAssistant")" = "$TARGET_ARCH"
+          # The real app must link Vision through Swift's module autolinking.
+          otool -L "$RUNNER_TEMP/LetterAssistant" | grep -F '/Vision.framework/'
+      - name: Exercise native Vision and the real AppKit result sheet with synthetic images
+        shell: bash
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          swiftc -parse-as-library -O -target "$TARGET_ARCH-apple-macos11.0" -D LETTER_TEST_FIXTURES \
+            -module-cache-path "$RUNNER_TEMP/ocr-modules" -framework Cocoa -framework WebKit -framework Vision \
+            packaging/Updates.swift packaging/NativeMedia.swift tests/NativeOCRTest.swift -o "$RUNNER_TEMP/NativeOCRChecks"
+          "$RUNNER_TEMP/NativeOCRChecks"

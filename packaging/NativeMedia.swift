@@ -6,6 +6,9 @@ import zlib
 import ImageIO
 import CoreImage
 import Metal
+import Vision
+import UniformTypeIdentifiers
+import Darwin
 
 // ImageIO limits decode size first, including EXIF orientation. The GPU is
 // optional and only used for the preview. Never modify the source photograph.
@@ -397,4 +400,385 @@ final class NativeMedia:NSObject,WKURLSchemeHandler,WKScriptMessageHandlerWithRe
         }
         throw URLError(.fileDoesNotExist)
     }
+}
+
+
+// Local OCR is deliberately separate from the WebKit/document bridge. It
+// reads only the image the user opened, never stores or logs recognized text,
+// and cannot write a document. Copy is an explicit, later user action.
+enum NativeOCRLanguage:Int,Sendable {
+    case simplified, traditional, english
+    static let titles=["简体中文 / 英文","繁体中文 / 英文","仅英文"]
+
+    func selection(from available:[String]) throws -> (codes:[String], fallback:Bool, description:String) {
+        let english=available.first(where:{$0=="en-US"}) ?? available.first(where:{$0.lowercased().hasPrefix("en-")})
+        if self != .english {
+            let chinese=self == .simplified ? "zh-Hans" : "zh-Hant"
+            if available.contains(chinese) {
+                let codes=[chinese]+(english.map {[$0]} ?? [])
+                return (codes,false,english == nil ? (self == .simplified ? "简体中文":"繁体中文"):Self.titles[rawValue])
+            }
+        }
+        guard let english else {throw NativeOCRError.language}
+        return ([english],self != .english,self == .english ? "英文":"当前系统不支持所选中文模型，已仅使用英文识别")
+    }
+}
+
+enum NativeOCRError:Error, Equatable {
+    case unreadable, tooLarge, image, dimensions, language, recognition, tooMuchText, cancelled
+
+    var explanation:String {
+        switch self {
+        case .unreadable: return "无法读取所选的本机普通文件。请重新选择已下载的图片。"
+        case .tooLarge: return "图片文件超过 20 MB 或为空，请压缩后重试。"
+        case .image: return "仅支持单张 JPEG、PNG、TIFF、HEIC/HEIF 图片；图片损坏或格式不支持。"
+        case .dimensions: return "图片尺寸超过安全上限（6000 万像素），请缩小后重试。"
+        case .language: return "此系统未提供所选语种的可用 OCR 模型。"
+        case .recognition: return "本机文字识别未能完成，请确认图片清晰并重试。"
+        case .tooMuchText: return "识别结果超过 60,000 字节，请将图片分段后再识别。"
+        case .cancelled: return "识别已取消。"
+        }
+    }
+}
+
+struct NativeOCRResult:@unchecked Sendable {
+    let image:CGImage
+    let text:String
+    let languageDescription:String
+    let languageFallback:Bool
+}
+
+final class NativeOCRWork:@unchecked Sendable {
+    static let maxFileBytes=20_000_000
+    static let maxPixels=60_000_000
+    static let maxDimension=16_000
+    static let maxPreviewDimension=4_200
+    static let maxTextBytes=60_000
+    private let lock=NSLock()
+    private var cancelled=false
+    private var request:VNRecognizeTextRequest?
+
+    static func allowedDimensions(_ width:Int,_ height:Int)->Bool {
+        width>0 && height>0 && width<=maxDimension && height<=maxDimension && width<=maxPixels/height
+    }
+
+    private func checkCancelled() throws {
+        lock.lock()
+        let stopped=cancelled
+        lock.unlock()
+        if stopped || Task.isCancelled {throw NativeOCRError.cancelled}
+    }
+
+    func cancel() {
+        lock.lock()
+        cancelled=true
+        let active=request
+        lock.unlock()
+        active?.cancel()
+    }
+
+    private func register(_ next:VNRecognizeTextRequest) throws {
+        lock.lock()
+        defer {lock.unlock()}
+        guard !cancelled,!Task.isCancelled else {throw NativeOCRError.cancelled}
+        request=next
+    }
+
+    private func clearRequest() {
+        lock.lock()
+        request=nil
+        lock.unlock()
+    }
+
+    private func readFile(_ url:URL)throws->Data {
+        try checkCancelled()
+        guard url.isFileURL else {throw NativeOCRError.unreadable}
+        let scoped=url.startAccessingSecurityScopedResource()
+        defer {if scoped {url.stopAccessingSecurityScopedResource()}}
+        // Open the selected path once, reject links and special files, and
+        // enforce the byte bound again while reading (including growing files).
+        let descriptor=url.withUnsafeFileSystemRepresentation { path -> Int32 in
+            guard let path else {return -1}
+            return Darwin.open(path,O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        }
+        guard descriptor>=0 else {throw NativeOCRError.unreadable}
+        let handle=FileHandle(fileDescriptor:descriptor,closeOnDealloc:true)
+        defer {try? handle.close()}
+        var metadata=stat()
+        guard fstat(descriptor,&metadata)==0,
+              (metadata.st_mode & mode_t(S_IFMT))==mode_t(S_IFREG) else {throw NativeOCRError.unreadable}
+        guard metadata.st_size>0,metadata.st_size<=Int64(Self.maxFileBytes) else {throw NativeOCRError.tooLarge}
+        var data=Data()
+        do {
+            while true {
+                try checkCancelled()
+                let allowance=Self.maxFileBytes+1-data.count
+                guard allowance>0 else {throw NativeOCRError.tooLarge}
+                guard let bytes=try handle.read(upToCount:min(262_144,allowance)),!bytes.isEmpty else {break}
+                data.append(bytes)
+                guard data.count<=Self.maxFileBytes else {throw NativeOCRError.tooLarge}
+            }
+        } catch let error as NativeOCRError {throw error}
+        catch {throw NativeOCRError.unreadable}
+        guard !data.isEmpty else {throw NativeOCRError.tooLarge}
+        return data
+    }
+
+    private func decode(_ url:URL)throws->CGImage {
+        let raw=try readFile(url)
+        try checkCancelled()
+        let sourceOptions=[kCGImageSourceShouldCache:false] as CFDictionary
+        guard let source=CGImageSourceCreateWithData(raw as CFData,sourceOptions),
+              let type=CGImageSourceGetType(source),
+              ["public.jpeg","public.png","public.tiff","public.heic","public.heif"].contains(type as String),
+              CGImageSourceGetCount(source)==1,
+              let properties=CGImageSourceCopyPropertiesAtIndex(source,0,sourceOptions) as? [CFString:Any],
+              let width=(properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
+              let height=(properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue else {throw NativeOCRError.image}
+        guard Self.allowedDimensions(width,height) else {throw NativeOCRError.dimensions}
+        let options=[kCGImageSourceCreateThumbnailFromImageAlways:true,
+                     kCGImageSourceCreateThumbnailWithTransform:true,
+                     kCGImageSourceShouldCacheImmediately:true,
+                     kCGImageSourceThumbnailMaxPixelSize:Self.maxPreviewDimension] as CFDictionary
+        guard let image=CGImageSourceCreateThumbnailAtIndex(source,0,options),
+              image.width<=Self.maxPreviewDimension,image.height<=Self.maxPreviewDimension else {throw NativeOCRError.image}
+        try checkCancelled()
+        return image
+    }
+
+    func run(_ url:URL,language:NativeOCRLanguage)throws->NativeOCRResult {
+        try autoreleasepool {
+            let image=try decode(url)
+            let vision=VNRecognizeTextRequest()
+            vision.recognitionLevel = .accurate
+            // Avoid language correction rewriting literal codes and amounts.
+            vision.usesLanguageCorrection=false
+            let available:[String]
+            do {
+                if #available(macOS 12.0, *) {
+                    available=try vision.supportedRecognitionLanguages()
+                } else {
+                    available=try VNRecognizeTextRequest.supportedRecognitionLanguages(for:.accurate,revision:vision.revision)
+                }
+            } catch {throw NativeOCRError.language}
+            let selection=try language.selection(from:available)
+            vision.recognitionLanguages=selection.codes
+            try register(vision)
+            defer {clearRequest()}
+            do {
+                try checkCancelled()
+                try VNImageRequestHandler(cgImage:image,orientation:.up,options:[:]).perform([vision])
+            } catch {
+                try checkCancelled()
+                throw NativeOCRError.recognition
+            }
+            try checkCancelled()
+            // Preserve Vision's recognized lines. This is plain text, not a
+            // reconstruction of the scanned document's columns or tables.
+            var lines=[String]()
+            var bytes=0
+            for observation in vision.results ?? [] {
+                try checkCancelled()
+                guard let line=observation.topCandidates(1).first?.string,!line.isEmpty else {continue}
+                bytes+=line.utf8.count+1
+                guard bytes<=Self.maxTextBytes else {throw NativeOCRError.tooMuchText}
+                lines.append(line)
+            }
+            try checkCancelled()
+            return NativeOCRResult(image:image,text:lines.joined(separator:"\n"),
+                                   languageDescription:selection.description,languageFallback:selection.fallback)
+        }
+    }
+}
+
+@MainActor
+final class NativeOCRPanel:NSObject {
+    private var panel:NSPanel?
+    private weak var parent:NSWindow?
+    private var current:NativeOCRWork?
+    private var task:Task<Result<NativeOCRResult,NativeOCRError>,Never>?
+    private var imageView:NSImageView?
+    private var output:NSTextView?
+    private var status:NSTextField?
+    private var copyButton:NSButton?
+    private var closeButton:NSButton?
+
+    func open(in window:NSWindow) {
+        guard panel==nil,window.attachedSheet==nil else {return}
+        guard task==nil else {
+            let notice=NSAlert()
+            notice.messageText="上次识别正在取消"
+            notice.informativeText="请稍候再选择图片，避免多份识别任务同时占用本机资源。"
+            notice.addButton(withTitle:"确定")
+            notice.beginSheetModal(for:window,completionHandler:nil)
+            return
+        }
+        let picker=NSOpenPanel()
+        picker.title="选择需要本机识别的图片"
+        picker.message="请选择单页扫描件或清晰照片（最大 20 MB），不会上传或自动写入文稿。"
+        picker.prompt="识别"
+        picker.canChooseDirectories=false
+        picker.canChooseFiles=true
+        picker.allowsMultipleSelection=false
+        picker.allowedContentTypes=[.jpeg,.png,.tiff,.heic,.heif]
+        let language=NSPopUpButton(frame:NSRect(x:0,y:0,width:230,height:28),pullsDown:false)
+        language.addItems(withTitles:NativeOCRLanguage.titles)
+        let accessory=NSStackView(views:[NSTextField(labelWithString:"识别语种："),language])
+        accessory.orientation = .horizontal
+        accessory.alignment = .centerY
+        accessory.frame=NSRect(x:0,y:0,width:350,height:36)
+        picker.accessoryView=accessory
+        guard picker.runModal() == .OK,let url=picker.url else {return}
+        let selected=NativeOCRLanguage(rawValue:language.indexOfSelectedItem) ?? .simplified
+        present(url,language:selected,in:window)
+    }
+
+    private func present(_ url:URL,language:NativeOCRLanguage,in window:NSWindow) {
+        guard panel==nil,task==nil,window.attachedSheet==nil else {return}
+        let screen=window.screen?.visibleFrame.size ?? NSSize(width:1100,height:740)
+        let size=NSSize(width:max(540,min(760,screen.width-60)),height:max(380,min(600,screen.height-120)))
+        let sheet=NSPanel(contentRect:NSRect(origin:.zero,size:size),styleMask:[.titled],backing:.buffered,defer:false)
+        sheet.title="本机图片文字识别"
+        sheet.isReleasedWhenClosed=false
+        let content=NSView(frame:NSRect(origin:.zero,size:size))
+        sheet.contentView=content
+        let note=NSTextField(wrappingLabelWithString:"请核对原图与识别文字，特别是姓名、日期、数字和标点。此结果仅为纯文本，不会自动修改当前文稿，也不会还原原稿的标题样式、表格或页面布局。")
+        note.font = .systemFont(ofSize:12)
+        note.textColor = .secondaryLabelColor
+        let left=NSImageView()
+        left.imageScaling = .scaleProportionallyUpOrDown
+        left.imageFrameStyle = .grayBezel
+        let right=NSTextView(frame:.zero)
+        right.isEditable=false
+        right.isSelectable=true
+        right.isRichText=false
+        right.font = .systemFont(ofSize:15)
+        right.isVerticallyResizable=true
+        right.isHorizontallyResizable=false
+        right.minSize=NSSize(width:0,height:0)
+        right.maxSize=NSSize(width:CGFloat.greatestFiniteMagnitude,height:CGFloat.greatestFiniteMagnitude)
+        right.autoresizingMask=[.width]
+        right.textContainer?.containerSize=NSSize(width:0,height:CGFloat.greatestFiniteMagnitude)
+        right.textContainer?.widthTracksTextView=true
+        right.textContainerInset=NSSize(width:8,height:8)
+        let scroll=NSScrollView()
+        scroll.borderType = .bezelBorder
+        scroll.hasVerticalScroller=true
+        scroll.documentView=right
+        let state=NSTextField(wrappingLabelWithString:"本机正在识别，请稍候……")
+        state.font = .systemFont(ofSize:12)
+        let copy=NSButton(title:"复制识别文字",target:self,action:#selector(copyText(_:)))
+        copy.bezelStyle = .rounded
+        copy.isEnabled=false
+        let close=NSButton(title:"取消",target:self,action:#selector(closeSheet(_:)))
+        close.bezelStyle = .rounded
+        close.keyEquivalent="\u{1b}"
+        let views:[NSView]=[note,left,scroll,state,copy,close]
+        for view in views {
+            view.translatesAutoresizingMaskIntoConstraints=false
+            content.addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            note.topAnchor.constraint(equalTo:content.topAnchor,constant:16),
+            note.leadingAnchor.constraint(equalTo:content.leadingAnchor,constant:16),
+            note.trailingAnchor.constraint(equalTo:content.trailingAnchor,constant:-16),
+            left.topAnchor.constraint(equalTo:note.bottomAnchor,constant:12),
+            left.leadingAnchor.constraint(equalTo:note.leadingAnchor),
+            left.trailingAnchor.constraint(equalTo:scroll.leadingAnchor,constant:-12),
+            left.widthAnchor.constraint(equalTo:scroll.widthAnchor,multiplier:0.85),
+            left.bottomAnchor.constraint(equalTo:state.topAnchor,constant:-12),
+            scroll.topAnchor.constraint(equalTo:left.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo:left.bottomAnchor),
+            scroll.trailingAnchor.constraint(equalTo:note.trailingAnchor),
+            state.leadingAnchor.constraint(equalTo:note.leadingAnchor),
+            state.trailingAnchor.constraint(equalTo:note.trailingAnchor),
+            state.bottomAnchor.constraint(equalTo:copy.topAnchor,constant:-12),
+            copy.trailingAnchor.constraint(equalTo:note.trailingAnchor),
+            copy.bottomAnchor.constraint(equalTo:content.bottomAnchor,constant:-16),
+            close.trailingAnchor.constraint(equalTo:copy.leadingAnchor,constant:-12),
+            close.centerYAnchor.constraint(equalTo:copy.centerYAnchor)
+        ])
+        panel=sheet
+        parent=window
+        imageView=left
+        output=right
+        status=state
+        copyButton=copy
+        closeButton=close
+        let work=NativeOCRWork()
+        current=work
+        window.beginSheet(sheet) { [weak self] _ in
+            // Also cancel if the parent dismisses the sheet externally.
+            if self?.panel===sheet {self?.reset()}
+        }
+        let running=Task.detached(priority:.userInitiated) { ()->Result<NativeOCRResult,NativeOCRError> in
+            do {return .success(try work.run(url,language:language))}
+            catch let error as NativeOCRError {return .failure(error)}
+            catch {return .failure(.recognition)}
+        }
+        task=running
+        Task { [weak self] in
+            let result=await running.value
+            guard let self,self.current===work else {return}
+            self.task=nil
+            self.current=nil
+            guard self.panel != nil else {return}
+            self.closeButton?.title="关闭"
+            switch result {
+            case .success(let value):
+                self.imageView?.image=NSImage(cgImage:value.image,size:.zero)
+                self.output?.string=value.text
+                self.copyButton?.isEnabled = !value.text.isEmpty
+                let summary=value.text.isEmpty ? "未识别到文字，请换用更清晰的图片。" : "识别完成，请核对后选择复制。"
+                self.status?.stringValue=summary+" "+value.languageDescription
+            case .failure(let error):
+                self.status?.stringValue=error.explanation
+            }
+        }
+    }
+
+    private func copyResult(to board:NSPasteboard)->Bool {
+        guard copyButton?.isEnabled==true,let text=output?.string,!text.isEmpty else {return false}
+        board.clearContents()
+        guard board.setString(text,forType:.string) else {return false}
+        status?.stringValue="已复制。请自行粘贴到需要的位置。剪贴板内容由系统管理。"
+        return true
+    }
+    @objc private func copyText(_ sender:Any?) {_=copyResult(to:.general)}
+    @objc private func closeSheet(_ sender:Any?) {
+        let sheet=panel
+        let owner=parent
+        reset()
+        if let sheet {
+            if let owner,owner.attachedSheet===sheet {owner.endSheet(sheet)}
+            sheet.orderOut(nil)
+        }
+    }
+    private func reset() {
+        current?.cancel()
+        task?.cancel()
+        // Keep a cancelled worker registered until Vision actually returns.
+        // Reopening does not accumulate several still-running OCR requests.
+        if task==nil {current=nil}
+        imageView?.image=nil
+        output?.string=""
+        imageView=nil
+        output=nil
+        status=nil
+        copyButton=nil
+        closeButton=nil
+        panel=nil
+        parent=nil
+    }
+#if LETTER_TEST_FIXTURES
+    // The same sheet path used by the picker, with a generated fixture URL.
+    func fixtureShow(_ url:URL,language:NativeOCRLanguage,in window:NSWindow) {present(url,language:language,in:window)}
+    var fixtureResult:String? {output?.string}
+    var fixtureDone:Bool {panel != nil && task==nil}
+    var fixtureIdle:Bool {panel==nil && task==nil}
+    var fixtureCopyEnabled:Bool {copyButton?.isEnabled==true}
+    var fixtureStatus:String? {status?.stringValue}
+    func fixtureCopy(to board:NSPasteboard)->Bool {copyResult(to:board)}
+    func fixtureClose() {closeSheet(nil)}
+#endif
 }
