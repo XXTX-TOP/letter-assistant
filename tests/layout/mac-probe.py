@@ -38,6 +38,8 @@ def production_sources():
         files.append("NativeAI")
     if (ROOT / "packaging/NativeModelManager.swift").is_file():
         files.append("NativeModelManager")
+    if (ROOT / "packaging/NativePDFReview.swift").is_file():
+        files.append("NativePDFReview")
     return [ROOT / "packaging" / (name + ".swift") for name in files]
 
 

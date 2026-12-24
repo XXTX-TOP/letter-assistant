@@ -96,6 +96,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 #endif
     private let updates = UpdateMenu()
     private let helpBook = NativeHelp()
+    private let pdfReview = NativePDFReview()
     private let localAI = NativeAI()
     private let localModelManager = NativeModelManager()
     private lazy var peers = NativePeer(page)
@@ -221,6 +222,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         let toolMenu=localTools
         let speechItem=toolMenu.addItem(withTitle:"本地录音转文字…",action:#selector(showSpeechTool),keyEquivalent:"")
         speechItem.target=self
+        pdfReview.installMenu(menu)
         let help=NSMenu(title:"帮助")
         let helpEntry=NSMenuItem()
         menu.addItem(helpEntry)
