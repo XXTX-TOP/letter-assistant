@@ -28,8 +28,25 @@ const post='var cases='+JSON.stringify(cases)+ ';\n'+String.raw`
     results[i]={decision,rows};
    }
  }
+ // Separate fixed public-ID contract. This query never changes the draft.
+ emitted=[];nativeRequest('completionLearningIds','{}');
+ const ids=new Set(emitted.map(r=>r[1]));
+ must(ids.size===emitted.length&&ids.size===letterProfessionalWordCandidates.learningIds.length&&
+   emitted.every(r=>r.length===2&&r[0]==='learning-id'&&/^w[0-9a-f]{8}$/.test(r[1])),'learning ID registry');
+ nativeRequest('init','工作联系函');nativeRequest('set',JSON.stringify({body:'合成原稿。'}));
+ const prior=nativeRequest('draft','');
+ const ask=(prefix,extra={})=>{
+   emitted=[];nativeRequest('completionLearningRows',JSON.stringify({prefix,...extra}));
+   must(nativeRequest('draft','')===prior,'learning query changed draft');return emitted;
+ };
+ const admitted=ask('水');
+ must(admitted.length===5&&admitted.every(r=>r.length===3&&r[0]==='learning-row'&&ids.has(r[2]))&&
+   admitted.map(r=>r[1]).join('')==='表泵管井位','learning admission');
+ must(JSON.stringify(ask('现场检查水'))===JSON.stringify(admitted),'stable public ID');
+ for(const line of ['账号需水','姓名需水','底坑积水，需电梯','工作联系函','水表',''])must(!ask(line).length,'learning abstains');
+ must(!ask('水',{extra:true}).length,'learning input schema');
  for(const r of results)print(JSON.stringify(r));
- print(JSON.stringify({nativeKinds:[...bodies].sort(),cases:cases.length,nativeCases:results.filter(r=>r.rows!==null).length}));
+ print(JSON.stringify({nativeKinds:[...bodies].sort(),cases:cases.length,nativeCases:results.filter(r=>r.rows!==null).length,learningIDs:ids.size,learningContract:"PASS"}));
 })();`;
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'letter-completion-parity-'));
 try{

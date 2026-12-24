@@ -235,6 +235,28 @@ const letterProfessionalWordCandidates=(()=>{
   const ordered=evidenceRank(key,before,pool);
   return ordered===pool?null:Object.freeze(ordered.slice(0,5));
  }
- return Object.freeze({find,rankDouble});
+ // Conservative first rollout: only coherent public engineering families,
+ // only the exact standalone/neutral anchor, never contextual or double-Han
+ // promotions. IDs are derived from fixed public word pairs, not input text.
+ const learningAnchors=Object.freeze(['水','电','门','窗','墙','管','阀','泵','井','线']);
+ const ids=new Map();
+ function publicId(anchor,suffix){
+  let h=2166136261;
+  for(const ch of anchor+'|'+suffix){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)}
+  return 'w'+(h>>>0).toString(16).padStart(8,'0');
+ }
+ for(const anchor of learningAnchors)for(const suffix of one[anchor]){
+  const id=publicId(anchor,suffix);if(ids.has(id))throw Error('public candidate ID collision');ids.set(id,true);
+ }
+ const learningIds=Object.freeze([...ids.keys()]);
+ function learningRows(kind,line,options){
+  if(typeof line!=='string'||!Array.isArray(options)||options.length<2||options.length>5||new Set(options).size!==options.length)return null;
+  const anchor=line.slice(-1),before=line.slice(0,-1);
+  if(!learningAnchors.includes(anchor)||!['','关于','需','检查','核实','排查','现场检查'].includes(before))return null;
+  const actual=find(kind,line);
+  if(!actual.length||actual.length!==options.length||actual[0]!==options[0]||options.some(x=>!actual.includes(x)))return null;
+  return Object.freeze(options.map(suffix=>Object.freeze({suffix,id:publicId(anchor,suffix)})));
+ }
+ return Object.freeze({find,rankDouble,learningRows,learningIds});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=letterProfessionalWordCandidates;

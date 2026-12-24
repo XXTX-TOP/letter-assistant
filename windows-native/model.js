@@ -603,6 +603,18 @@ const windowsModel=(()=>{
   // This runtime belongs to one worker. Compose only trusted snapshots
   // produced by the native editor. Files and peer input are validated first.
   // Explicit current-body candidate query. No writes or model inference.
+  if(op==='completionLearningIds'){
+   for(const id of letterProfessionalWordCandidates.learningIds)emit('learning-id',id);
+   return '';
+  }
+  if(op==='completionLearningRows'){
+   const input=JSON.parse(raw);
+   if(!d||!userKeys.has('body')||!input||Object.keys(input).length!==1||typeof input.prefix!=='string')return '';
+   const name=activeName(d),result=letterCompletionPolicy.resolve(name,input.prefix);
+   const rows=result?.source==='word'?letterProfessionalWordCandidates.learningRows(name,input.prefix,result.alternatives):null;
+   if(rows)for(const row of rows)emit('learning-row',row.suffix,row.id);
+   return '';
+  }
   if(op==='completion'){
    const input=JSON.parse(raw);
    if(!d||!userKeys.has('body')||!input||Object.keys(input).length!==1||typeof input.prefix!=='string')return '';

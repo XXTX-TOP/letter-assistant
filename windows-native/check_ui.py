@@ -30,3 +30,7 @@ assert (folder/'ghost.txt').read_text(encoding='utf-8') == 'PASS native painted 
 print('Native caret annotation painted in a real window; EDIT Tab/Undo and cancellation guards verified.')
 
 assert (folder/"latest-completion.txt").read_text(encoding="utf-8") == "PASS native original ghost Tab/Undo, qualified engineering order, ambiguity and protected context."
+
+assert (folder/'history-learning.txt').read_text(encoding='utf-8') == 'PASS native public candidate history, actual stable timer, Undo, Backspace, IME/focus, primary, context, stale lock and off/clear.'
+assert (folder/'completion-preferences.v1.txt').read_bytes() == b'v1\n0\n'
+print('Native opt-in public preference history, real 2-second EDIT transaction, Undo/Backspace and locked storage verified.')

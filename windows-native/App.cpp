@@ -3,6 +3,7 @@
 #include "Help.hpp"
 #include "NoticeSettings.hpp"
 #include "Records.hpp"
+#include "CompletionHistory.hpp"
 #include <unordered_map>
 #include <imm.h>
 
@@ -11,10 +12,10 @@ enum Action {
     NEW_DOC=101,OPEN_DOC,SAVE_DOC,WORD_DOC,PDF_DOC,ARCHIVE,ABOUT,EXIT_APP,CHOOSER,APPEND_ROW,
     EMBED,BOLD_MARK,LINE_MARK,RED_MARK,CLEAR_MARK,CHECK_DOC,ZOOM_OUT,ZOOM_IN,ZOOM_FIT,
     PRINT_VIEW,OPEN_HISTORY,COLLABORATE,RECENT_DOC,UNDO_EDIT,PASTE_EDIT,CUT_EDIT,COPY_EDIT,SELECT_ALL,SAVE_TEMPLATE,
-    SHOW_LOG,FONT_GUIDE,DISMISS_NOTE,NOTICE_SETUP,OPEN_STAGING,OPEN_REGISTER,WORD_COMPLETION,
+    SHOW_LOG,FONT_GUIDE,DISMISS_NOTE,NOTICE_SETUP,OPEN_STAGING,OPEN_REGISTER,WORD_COMPLETION,LEARN_TOGGLE,LEARN_CLEAR,
     FORM_PANEL=201,PREVIEW,BRAND,FORM_INFO,PROOF,STATUS,AUTHOR,NOTE_TEXT,FIELD_START=1000
 };
-constexpr UINT_PTR LAYOUT_TIMER=71,DRAFT_TIMER=72,GHOST_TIMER=91;
+constexpr UINT_PTR LAYOUT_TIMER=71,DRAFT_TIMER=72,GHOST_TIMER=91,LEARN_TIMER=92;
 constexpr UINT FOCUS_MOVE=WM_APP+3,SELF_CHECK=WM_APP+4;
 constexpr wchar_t CLASS_NAME[]=L"XXTX.Letter.Windows";
 constexpr wchar_t DRAFT_TYPE[]=L"可编辑文稿 (*.json)\0*.json\0\0";
@@ -43,6 +44,7 @@ class Workspace {
     Text lastKind;
     Exports exports;
     Path root;
+    CompletionHistory history;
     std::vector<Text> kinds;
     Text kind;
     std::vector<Field> fields;
@@ -55,8 +57,13 @@ class Workspace {
         HWND field=nullptr;
         Text kind,value,source,primary;
         size_t pos=0;
-        std::vector<Text> choices;
+        std::vector<Text> choices,learningIds;
     };
+    struct LearningProof {
+        HWND field=nullptr;Text id,suffix;size_t pos=0,length=0;ULONGLONG due=0;bool confirmed=false;
+    };
+    std::optional<LearningProof> learned;
+    unsigned rollbackDepth=0;
     HWND ghostView=nullptr;
     std::optional<Completion> ghost;
     bool ghostPainted=false;
@@ -87,7 +94,7 @@ class Workspace {
           {0,L""},{EXIT_APP,L"退出\tAlt+F4"}});
         group(L"编辑(&E)",{{UNDO_EDIT,L"撤销输入\tCtrl+Z"},{CUT_EDIT,L"剪切\tCtrl+X"},{COPY_EDIT,L"复制\tCtrl+C"},
           {PASTE_EDIT,L"粘贴\tCtrl+V"},{SELECT_ALL,L"全选\tCtrl+A"},{0,L""},{BOLD_MARK,L"加粗\tCtrl+B"},
-          {LINE_MARK,L"下划线\tCtrl+U"},{RED_MARK,L"标红"},{CLEAR_MARK,L"清除格式"},{0,L""},{WORD_COMPLETION,L"本地文字联想…\tF8"},{APPEND_ROW,L"添加明细"}});
+          {LINE_MARK,L"下划线\tCtrl+U"},{RED_MARK,L"标红"},{CLEAR_MARK,L"清除格式"},{0,L""},{WORD_COMPLETION,L"本地文字联想…\tF8"},{LEARN_TOGGLE,L"启用或停用本机备选词学习…"},{LEARN_CLEAR,L"清空本机备选词学习…"},{APPEND_ROW,L"添加明细"}});
         group(L"视图(&V)",{{ZOOM_FIT,L"适合宽度\tCtrl+0"},{ZOOM_OUT,L"缩小"},{ZOOM_IN,L"放大"},
           {PRINT_VIEW,L"切换整页预览\tF6"}});
         group(L"协作(&C)",{{COLLABORATE,L"同网协作…\tCtrl+J"}});
@@ -135,6 +142,26 @@ class Workspace {
     }
     static LRESULT CALLBACK writing(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR id,DWORD_PTR data){
         Workspace& app=*(Workspace*)data;
+        // Track only the immediately prior confirmed public insertion.
+        // Native Undo/backspace may synchronously re-enter this subclass
+        // and EN_CHANGE. Observe the outer transaction once.
+        const bool outer=app.rollbackDepth==0;
+        bool retract=false;
+        if(app.learned&&outer){
+            const bool same=app.learned->field==h;
+            const bool undo=msg==EM_UNDO||msg==WM_UNDO||
+                (msg==WM_KEYDOWN&&w=='Z'&&GetKeyState(VK_CONTROL)<0)||
+                (msg==WM_CHAR&&w==26);
+            const bool back=(msg==WM_CHAR&&w==VK_BACK)||
+                (msg==WM_KEYDOWN&&w==VK_BACK);
+            if(same&&(undo||back)&&app.learned->confirmed&&app.learningIntact()){
+                retract=true;++app.rollbackDepth;
+            }else if(app.learningCancels(msg,w)){
+                app.clearLearning();
+            }
+        }else if(app.learned&&!outer&&(msg==WM_SETTEXT||msg==WM_KILLFOCUS||msg==WM_IME_STARTCOMPOSITION||msg==WM_NCDESTROY)){
+            app.clearLearning();
+        }
         // Cancel before changes to content, caret, selection or geometry.
         switch(msg){
         case WM_SETTEXT:case EM_REPLACESEL:case EM_UNDO:case WM_UNDO:
@@ -172,6 +199,7 @@ class Workspace {
         }
         if(msg==WM_NCDESTROY)RemoveWindowSubclass(h,writing,id);
         auto result=DefSubclassProc(h,msg,w,l);
+        if(retract){--app.rollbackDepth;app.finishLearningUndo();}
         // Only real committed typing / IME completion triggers automatically.
         // Programmatic text replacement, Undo, selection and navigation do not.
         if((msg==WM_CHAR&&w>=0x20&&w!=0x7f&&GetKeyState(VK_CONTROL)>=0&&GetKeyState(VK_MENU)>=0)
@@ -180,7 +208,7 @@ class Workspace {
     }
     void updateRoom(){
         bool online=room.active();
-        if(online)clearGhost();
+        if(online){clearGhost();clearLearning();}
         EnableWindow(combo,!online);
         EnableWindow(get(NEW_DOC),!online);EnableWindow(get(OPEN_DOC),!online);
         SetWindowTextW(get(COLLABORATE),online?L"协作中":L"同网协作");
@@ -307,6 +335,10 @@ class Workspace {
         std::filesystem::create_directories(root/L"Drafts");
         std::filesystem::create_directories(root/L"Records");
         std::filesystem::create_directories(root/L"History");
+        try{
+            model.call("completionLearningIds","{}");
+            history.initialize(model.commands);
+        }catch(...){ /* Optional history never blocks the editor. */ }
         resize();
         Text last=kinds.front();
         const Path lastPath=root/L"active.txt";
@@ -423,7 +455,7 @@ class Workspace {
         }
     }
     void populate(int at=0){
-        clearGhost();
+        clearGhost();clearLearning();
         restoring=true;active=nullptr;inComposition=false;imeCommitted=false;room.composition(false);
         SendMessageW(panel,WM_SETREDRAW,FALSE,0);
         lookup.clear();
@@ -552,6 +584,7 @@ class Workspace {
         if(!CopyFileW(path.c_str(),other.c_str(),TRUE))throw std::runtime_error("无法保留原草稿，请检查磁盘空间。");
     }
     void chooseKind(const Text& choice,bool fresh){
+        clearLearning();
         if(room.active())throw std::runtime_error("请先结束协作，再切换文稿。");
         KillTimer(win,LAYOUT_TIMER);saveLast();
         auto next=targetFor(choice);
@@ -721,7 +754,7 @@ class Workspace {
         if((noDefault&&!primary.empty())||(!noDefault&&!safeSuffix(primary)))return {};
         int count=number(row[3]);
         if(count<1||count>10000||size_t(count)<row.size()-4)return {};
-        Completion result{field,kind,std::move(value),source,primary,size_t(a),{}};
+        Completion result{field,kind,std::move(value),source,primary,size_t(a),{}, {}};
         size_t limit=size_t(SendMessageW(field,EM_GETLIMITTEXT,0,0));
         auto add=[&](const Text& text){
             if(!safeSuffix(text)||result.value.size()>limit||text.size()>limit-result.value.size())return;
@@ -732,7 +765,96 @@ class Workspace {
             if(!safeSuffix(row[i])||(source==L"general-shared"&&row[i].rfind(primary,0)!=0))return {};
             add(row[i]);
         }
+        // The secondary fixed request only returns public IDs for exactly
+        // the same admitted choices. No broad dictionary or model learning.
+        if(result.source==L"word"&&history.fresh()){
+          try{
+            model.call("completionLearningRows",std::string("{\"prefix\":")+quote(result.value.substr(start,a-start))+"}");
+            if(model.commands.size()==result.choices.size()){
+                std::vector<Text> ids;
+                for(size_t i=0;i<result.choices.size();++i){
+                    const auto& row=model.commands[i];
+                    if(row.size()!=3||row[0]!=L"learning-row"||row[1]!=result.choices[i]||
+                       !history.known(row[2])||std::find(ids.begin(),ids.end(),row[2])!=ids.end()){ids.clear();break;}
+                    ids.push_back(row[2]);
+                }
+                if(ids.size()==result.choices.size()){
+                    // Preserve the primary. At most one adjacent move among
+                    // neutral alternatives, never a semantic override.
+                    for(size_t i=2;i<ids.size();++i){
+                        const int next=history.count(ids[i]),prev=history.count(ids[i-1]);
+                        if(next>=3&&next>=prev+2){std::swap(ids[i],ids[i-1]);std::swap(result.choices[i],result.choices[i-1]);break;}
+                    }
+                    result.learningIds=std::move(ids);
+                }
+            }
+        }catch(...){result.learningIds.clear();} // Existing candidate remains usable.
+        }
         return result.choices.empty()?std::optional<Completion>{}:std::optional<Completion>{std::move(result)};
+    }
+    bool learningIntact()const{
+        if(!learned||!history.on()||!completionField(learned->field))return false;
+        const auto& t=*learned;const auto value=contents(t.field);
+        if(value.size()!=t.length||t.pos>value.size()||value.compare(t.pos,t.suffix.size(),t.suffix)!=0)return false;
+        DWORD a=0,b=0;SendMessageW(t.field,EM_GETSEL,(WPARAM)&a,(LPARAM)&b);
+        return a==b&&a==t.pos+t.suffix.size();
+    }
+    void clearLearning(){
+        if(win)KillTimer(win,LEARN_TIMER);
+        learned.reset();
+    }
+    bool learningCancels(UINT msg,WPARAM w)const{
+        switch(msg){
+        case WM_KEYDOWN:
+            // Modifiers alone do not edit. Native backspace/Undo keydown
+            // may be followed by WM_CHAR; observe either real removal.
+            return w!=VK_SHIFT&&w!=VK_CONTROL&&w!=VK_MENU;
+        case WM_SETTEXT:case EM_REPLACESEL:case EM_UNDO:case WM_UNDO:
+        case WM_PASTE:case WM_CUT:case WM_CLEAR:case EM_SETSEL:
+        case WM_CHAR:case WM_SYSKEYDOWN:
+        case WM_LBUTTONDOWN:case WM_LBUTTONDBLCLK:case WM_RBUTTONDOWN:
+        case WM_KILLFOCUS:case WM_SETFOCUS:case WM_CANCELMODE:
+        case WM_MOUSEWHEEL:case WM_VSCROLL:case WM_HSCROLL:case EM_LINESCROLL:
+        case WM_SHOWWINDOW:case WM_ENABLE:case WM_CONTEXTMENU:
+        case WM_WINDOWPOSCHANGING:case WM_SETFONT:
+        case WM_IME_STARTCOMPOSITION:case WM_IME_COMPOSITION:case WM_IME_ENDCOMPOSITION:
+        case WM_NCDESTROY:return true;
+        default:return false;
+        }
+    }
+    void finishLearningUndo(){
+        if(!learned)return;
+        auto& t=*learned;
+        const auto value=contents(t.field);
+        DWORD a=0,b=0;SendMessageW(t.field,EM_GETSEL,(WPARAM)&a,(LPARAM)&b);
+        if(t.confirmed&&t.length>=t.suffix.size()&&value.size()==t.length-t.suffix.size()&&
+           a==b&&a==t.pos&&(a==value.size()||value[a]==L'\r'||value[a]==L'\n')){
+            const auto delta=history.change(t.id,-1);clearLearning();
+            if(delta!=-1)status(L"本机偏好撤计未保存，当前窗口已停止学习。");
+        }
+        // Some EDIT implementations perform the removal on the following
+        // WM_CHAR, not WM_KEYDOWN. Keep only an otherwise intact proof.
+        else if(!learningIntact())clearLearning();
+    }
+    void confirmLearning(){
+        if(!learned||learned->confirmed)return;
+        if(GetTickCount64()<learned->due)return; // Ignore cancelled/queued old timer.
+        KillTimer(win,LEARN_TIMER);
+        if(!learningIntact()||history.change(learned->id,1)!=1){clearLearning();return;}
+        learned->confirmed=true;
+    }
+    void learningSettings(bool clear){
+        clearGhost();clearLearning();
+        if(clear){
+            if(!history.canClear()){status(L"本机备选词偏好不可用，请重新打开软件。");return;}
+            if(MessageBoxW(win,L"仅清空本机已学习的公开候选词次数，不影响文稿。确定清空？",L"本机备选词学习",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)!=IDYES)return;
+            status(history.clear()?L"已清空本机备选词偏好。":L"清空未成功，请重新打开软件后重试。");return;
+        }
+        if(!history.available()){status(L"本机备选词偏好不可用，可尝试清空或重新打开软件。");return;}
+        const bool enable=!history.on();
+        const wchar_t* message=enable?L"默认关闭。启用后仅记录明确采纳的公开专业备选词编号及次数，不记录原文或键盘输入，不联网。首选、专业语境和隐私规则不变。是否启用？":L"是否停用本机备选词学习？已有次数可另行清空。";
+        if(MessageBoxW(win,message,L"本机备选词学习",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)!=IDYES)return;
+        status(history.setEnabled(enable)?(enable?L"已启用本机备选词学习（实验）。":L"已停用本机备选词学习。"):L"设置未保存，当前窗口已停用，请重新打开软件。");
     }
     bool acceptCompletion(const Completion& choice,size_t index){
         HWND field=choice.field;
@@ -746,8 +868,14 @@ class Workspace {
         Text expected=choice.value;expected.insert(choice.pos,suffix);
         // The standard edit transaction retains native Undo and EN_CHANGE.
         // Do not replace the whole field or bypass the editor if it fails.
+        clearLearning();
         SendMessageW(field,EM_REPLACESEL,TRUE,(LPARAM)suffix.c_str());
-        return contents(field)==expected;
+        if(contents(field)!=expected)return false;
+        if(choice.learningIds.size()==choice.choices.size()&&history.fresh()){
+            learned=LearningProof{field,choice.learningIds[index],suffix,choice.pos,expected.size(),GetTickCount64()+2000,false};
+            if(!learningIntact()||!SetTimer(win,LEARN_TIMER,2000,nullptr))clearLearning();
+        }
+        return true;
     }
     void clearGhost(){
         if(win)KillTimer(win,GHOST_TIMER);
@@ -896,6 +1024,7 @@ class Workspace {
     void action(int id,int code,HWND from){
         if(restoring)return;
         if(!from||code==EN_KILLFOCUS||code==EN_CHANGE)clearGhost();
+        if((!from&&id!=UNDO_EDIT)||(from&&code==EN_KILLFOCUS)||(from&&code==EN_CHANGE&&(!rollbackDepth||!learned||from!=learned->field)))clearLearning();
         if(from&&lookup.count(from)){
             const auto& current=fields[lookup.at(from)];
             if((code==EN_SETFOCUS&&current.choices.empty())||(code==CBN_SETFOCUS&&!current.choices.empty()))
@@ -911,6 +1040,8 @@ class Workspace {
         }
         switch(id){
         case WORD_COMPLETION:completionMenu();break;
+        case LEARN_TOGGLE:learningSettings(false);break;
+        case LEARN_CLEAR:learningSettings(true);break;
         case COLLABORATE:room.open();break;
         case CHOOSER:
             if(code==CBN_SELCHANGE){
@@ -1090,12 +1221,15 @@ class Workspace {
         case WM_GETMINMAXINFO:{
             auto mm=(MINMAXINFO*)l;mm->ptMinTrackSize={px(918),px(585)};return 0;
         }
-        case WM_ACTIVATE:
-            if(LOWORD(w)==WA_INACTIVE)clearGhost();
+        case WM_INITMENUPOPUP:
+            CheckMenuItem((HMENU)w,LEARN_TOGGLE,MF_BYCOMMAND|(history.on()?MF_CHECKED:MF_UNCHECKED));
             break;
-        case WM_CANCELMODE:clearGhost();break;
+        case WM_ACTIVATE:
+            if(LOWORD(w)==WA_INACTIVE){clearGhost();clearLearning();}
+            break;
+        case WM_CANCELMODE:clearGhost();clearLearning();break;
         case WM_SIZE:
-            clearGhost();
+            clearGhost();clearLearning();
             if(w==SIZE_MINIMIZED)canvas.frame.release();else resize();
             return 0;
         case WM_DISPLAYCHANGE:canvas.frame.release();resize();return 0;
@@ -1129,6 +1263,7 @@ class Workspace {
         }
         case peers::READY:room.ready();return 0;
         case WM_TIMER:
+            if(w==LEARN_TIMER){confirmLearning();return 0;}
             if(w==GHOST_TIMER){try{refreshGhost();}catch(const std::exception&){clearGhost();ghostPhase="refresh-error";}return 0;}
             if(room.timer(w))return 0;
             if(w==LAYOUT_TIMER||w==DRAFT_TIMER){
@@ -1157,6 +1292,7 @@ class Workspace {
             }
             return TRUE;
         case WM_CLOSE:
+            clearLearning();
             if(exports.busy()){
                 status(L"正在写入成品和存档，完成后即可退出。");return 0;
             }
@@ -1182,6 +1318,8 @@ class Workspace {
     }
     bool shortcut(MSG& msg){
         if(msg.message!=WM_KEYDOWN||inComposition)return false;
+        if(learned&&msg.wParam!=VK_SHIFT&&msg.wParam!=VK_CONTROL&&msg.wParam!=VK_MENU&&
+           msg.wParam!=VK_BACK&&!(msg.wParam=='Z'&&GetKeyState(VK_CONTROL)<0))clearLearning();
         if(msg.wParam==VK_ESCAPE&&ghost&&ghostPainted){clearGhost();return true;}
         if(msg.wParam==VK_TAB&&GetKeyState(VK_SHIFT)>=0&&GetKeyState(VK_CONTROL)>=0&&GetKeyState(VK_MENU)>=0&&takeGhost())return true;
         if(msg.wParam!=VK_SHIFT&&msg.wParam!=VK_CONTROL&&msg.wParam!=VK_MENU)clearGhost();
@@ -1399,6 +1537,108 @@ class Workspace {
         if(ghost||contents(completionBody)!=L"账号，止回")throw std::runtime_error("New protected context exposed a ghost");
         storage::put(root/L"latest-completion.txt","PASS native original ghost Tab/Undo, qualified engineering order, ambiguity and protected context.");
         storage::put(root/L"ghost.txt","PASS native painted caret ghost, real EDIT Tab/Undo, Esc, ambiguity, selection, IME, scroll, stale and clipping.");
+        // Actual native UI proof. Preference store starts absent and off,
+        // regardless of legacy fixture typing. All files are under ui-proof.
+        if(history.on()||!history.available()||std::filesystem::exists(root/L"completion-preferences.v1.txt"))
+            throw std::runtime_error("Native history default-off failed");
+        if(!history.setEnabled(true))throw std::runtime_error("Native history opt-in failed");
+        auto settleLearning=[&]{
+            const auto limit=GetTickCount64()+2700;
+            while(learned&&!learned->confirmed&&GetTickCount64()<limit){
+                MSG event{};
+                if(PeekMessageW(&event,win,WM_TIMER,WM_TIMER,PM_REMOVE)||
+                   PeekMessageW(&event,win,WM_PAINT,WM_PAINT,PM_REMOVE))DispatchMessageW(&event);
+                else Sleep(5);
+            }
+        };
+        auto trial=[&](size_t index)->Text{
+            committed(L"水");
+            auto proposal=completionFor();
+            if(!proposal||proposal->choices.size()!=5||proposal->learningIds.size()!=5||proposal->choices[0]!=L"表"||
+               index>=proposal->choices.size())throw std::runtime_error("Native history public admission failed");
+            Text id=proposal->learningIds[index];
+            if(!acceptCompletion(*proposal,index)||!learned||learned->confirmed)
+                throw std::runtime_error("Native history needs actual insertion");
+            return id;
+        };
+        Text id=trial(2);
+        if(history.count(id)!=0||!SendMessageW(completionBody,EM_UNDO,0,0)||learned||history.count(id)!=0)
+            throw std::runtime_error("Native history premature Undo counted");
+        id=trial(2);settleLearning();
+        if(!learned||!learned->confirmed||history.count(id)!=1)
+            throw std::runtime_error("Native history stable 2s count failed");
+        if(!SendMessageW(completionBody,EM_UNDO,0,0)||learned||history.count(id)!=0||contents(completionBody)!=L"水")
+            throw std::runtime_error("Native history real Undo retract failed");
+        id=trial(2);settleLearning();
+        if(history.count(id)!=1)throw std::runtime_error("Native history second stable count failed");
+        SendMessageW(completionBody,WM_CHAR,VK_BACK,1);
+        if(learned||history.count(id)!=0||contents(completionBody)!=L"水")
+            throw std::runtime_error("Native history real Backspace retract failed");
+        id=trial(2);SendMessageW(completionBody,WM_IME_STARTCOMPOSITION,0,0);
+        SendMessageW(completionBody,WM_IME_ENDCOMPOSITION,0,0);
+        if(learned||history.count(id)!=0)throw std::runtime_error("Native history IME cancellation failed");
+        id=trial(2);focusField(lookup.at(field(L"closing")));
+        if(learned||history.count(id)!=0)throw std::runtime_error("Native history focus cancellation failed");
+        id=trial(2);SendMessageW(completionBody,WM_CHAR,L'新',1);
+        if(learned||history.count(id)!=0)throw std::runtime_error("Native history intervening typing cancellation failed");
+        Text later=trial(1);settleLearning();
+        if(history.count(later)!=1||!learned||!learned->confirmed)throw std::runtime_error("Native history prior proof failed");
+        SendMessageW(completionBody,WM_CHAR,L'新',1);
+        if(learned||!SendMessageW(completionBody,EM_UNDO,0,0)||history.count(later)!=1)
+            throw std::runtime_error("Native history misattributed later Undo");
+        if(!history.clear())throw std::runtime_error("Native history clean test count failed");
+        for(int n=1;n<=3;++n){
+            id=trial(2);settleLearning();
+            if(!learned||!learned->confirmed||history.count(id)!=n)
+                throw std::runtime_error("Native history repeated actual explicit choice failed");
+        }
+        committed(L"水");auto ordered=completionFor();
+        if(!ordered||ordered->choices!=std::vector<Text>{L"表",L"管",L"泵",L"井",L"位"})
+            throw std::runtime_error("Native history changed primary or failed adjacent preference");
+        committed(L"底坑积水，需电梯");
+        auto contextual=completionFor();
+        if(!contextual||contextual->primary!=L"底坑"||!contextual->learningIds.empty())
+            throw std::runtime_error("Native history touched semantic ranking");
+        committed(L"账号，需水");if(completionFor())throw std::runtime_error("Native history protected context");
+        // Independent actual process-style file handles: stale snapshots and
+        // a held exclusive Win32 lock cannot overwrite a saved preference.
+        model.call("completionLearningIds","{}");Commands registry=model.commands;
+        CompletionHistory stalePrefs(root);stalePrefs.initialize(registry);
+        if(!stalePrefs.on()||stalePrefs.count(id)!=3||history.change(id,1)!=1||
+           stalePrefs.change(id,1)!=0||history.count(id)!=4)
+            throw std::runtime_error("Native history stale write guard failed");
+        CompletionHistory blockedPrefs(root);blockedPrefs.initialize(registry);
+        HANDLE lock=CreateFileW((root/L"completion-preferences.lock").c_str(),GENERIC_READ|GENERIC_WRITE,
+            0,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+        if(lock==INVALID_HANDLE_VALUE)throw std::runtime_error("Native history lock fixture failed");
+        const int blocked=blockedPrefs.change(id,1);CloseHandle(lock);
+        if(blocked!=0||history.count(id)!=4)throw std::runtime_error("Native history lock contention changed counts");
+        for(int n=5;n<=31;++n)if(history.change(id,1)!=1||history.count(id)!=n)
+            throw std::runtime_error("Native history bounded counter failed");
+        if(history.change(id,1)!=0||history.count(id)!=31)throw std::runtime_error("Native history quota failed");
+        if(!history.setEnabled(false)||history.on()||history.change(id,1)!=0||!history.clear())
+            throw std::runtime_error("Native history off/clear failed");
+        CompletionHistory reopened(root);reopened.initialize(registry);
+        if(!reopened.available()||reopened.on()||reopened.count(id)!=0)
+            throw std::runtime_error("Native history persistence failed");
+        const auto corrupt=root/L"prefs-corrupt";
+        if(!std::filesystem::create_directory(corrupt))throw std::runtime_error("Native history corrupt fixture path");
+        storage::put(corrupt/L"completion-preferences.v1.txt","v1\n1\nw00000000=99\n");
+        CompletionHistory malformed(corrupt);malformed.initialize(registry);
+        if(malformed.on()||malformed.available()||!malformed.canClear()||!malformed.clear()||
+           malformed.on()||storage::read(corrupt/L"completion-preferences.v1.txt")!="v1\n0\n")
+            throw std::runtime_error("Native history malformed recovery failed");
+        const auto linked=root/L"prefs-linked";
+        if(!std::filesystem::create_directory(linked))throw std::runtime_error("Native history linked fixture path");
+        const auto sentinel=root/L"synthetic-peer.txt";
+        storage::put(sentinel,"v1\n0\n");
+        if(!CreateHardLinkW((linked/L"completion-preferences.v1.txt").c_str(),sentinel.c_str(),nullptr))
+            throw std::runtime_error("Native history hardlink fixture unavailable");
+        CompletionHistory linkedPrefs(linked);linkedPrefs.initialize(registry);
+        if(linkedPrefs.available()||linkedPrefs.on()||linkedPrefs.canClear()||
+           storage::read(sentinel)!="v1\n0\n")
+            throw std::runtime_error("Native history linked file admitted");
+        storage::put(root/L"history-learning.txt","PASS native public candidate history, actual stable timer, Undo, Backspace, IME/focus, primary, context, stale lock and off/clear.");
         fill(L"subject",L"关于示例花园公共区域复查的函");
         fill(L"to",L"示例项目管理中心");fill(L"date",L"2026-12-01");fill(L"seq",L"016");
         fill(L"body",L"请安排现场复查，并于本周内反馈。\r\n一、复查范围\r\n请核对一号楼大堂照明及门窗情况。");
@@ -1479,7 +1719,7 @@ class Workspace {
         PostQuitMessage(0);
     }
 public:
-    Workspace(Path base,bool testing):root(std::move(base)),checkMode(testing){}
+    Workspace(Path base,bool testing):root(std::move(base)),history(root),checkMode(testing){}
     int run(HINSTANCE instance,int how){
         WNDCLASSEXW wc{sizeof(wc)};
         wc.hInstance=instance;wc.lpfnWndProc=window;wc.lpszClassName=CLASS_NAME;
