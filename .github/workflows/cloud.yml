@@ -40,7 +40,7 @@ permissions:
   contents: read
 jobs:
   linux-release:
-    if: github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.16-linux.3'
+    if: github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.17-linux.1'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -279,7 +279,7 @@ jobs:
           retention-days: 30
 
   offline:
-    if: (github.event_name == 'release' || inputs.phase == 'archive' || !inputs.phase) && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.16-linux.3')
+    if: (github.event_name == 'release' || inputs.phase == 'archive' || !inputs.phase) && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.17-linux.1')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
