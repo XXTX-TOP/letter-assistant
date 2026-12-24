@@ -96,9 +96,11 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private let updates = UpdateMenu()
     private let helpBook = NativeHelp()
     private let pdfReview = NativePDFReview()
+    private let localAI = NativeAI()
     private lazy var peers = NativePeer(page)
     private lazy var vault = NativeVault(page)
     private lazy var transfers = NativeFiles(page)
+    private let quickLook = NativeQuickLook()
     fileprivate var startup:NativeStage?
     private func finishStartup(_ ready:Bool){
         startup?.end(ready)
@@ -139,6 +141,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         for (label,action,key) in [("撤销","undo:","z"),("重做","redo:","Z"),("剪切","cut:","x"),("复制","copy:","c"),("粘贴","paste:","v"),("全选","selectAll:","a")] {
             edit.addItem(withTitle:label,action:Selector(action),keyEquivalent:key)
         }
+        edit.addItem(.separator())
+        let ai = edit.addItem(withTitle:"本地 AI 审阅…",action:#selector(openLocalAI),keyEquivalent:"")
+        ai.target=self
         let editItem = NSMenuItem();menu.addItem(editItem);editItem.submenu=edit
         NSApp.mainMenu = menu
         let config = WKWebViewConfiguration()
@@ -187,6 +192,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 #else
         window.contentView=web
 #endif
+        quickLook.add(to:menu,owner:window)
         pdfReview.installMenu(menu)
         let help=NSMenu(title:"帮助")
         let helpEntry=NSMenuItem()
@@ -218,6 +224,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps:true)
         web.loadFileURL(page,allowingReadAccessTo:page)
+    }
+    @objc private func openLocalAI() {
+        localAI.open(window:window,web:web,trustedPage:page)
     }
     @objc private func installWordAddin() {
         let ask=NSAlert()
@@ -352,6 +361,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     func applicationDidBecomeActive(_ notification: Notification) { updates.activated() }
     func applicationWillTerminate(_ notification: Notification) {
         if let helpBook {NSApp.unregisterUserInterfaceItemSearchHandler(helpBook)}
+        quickLook.stop()
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.stopWatching();updates.applyOnExit()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
