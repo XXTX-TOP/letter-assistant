@@ -1,0 +1,8 @@
+{
+  "name": "letter-assistant-ci",
+  "private": true,
+  "description": "Hosted synthetic browser test dependency; not distributed with the editor",
+  "devDependencies": {
+    "playwright-core": "1.55.0"
+  }
+}
