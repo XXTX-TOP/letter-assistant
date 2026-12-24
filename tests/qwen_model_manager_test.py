@@ -165,6 +165,7 @@ class ManagerTest(unittest.TestCase):
         self.assertEqual(len(manager.SPEC["sha256"]),64)
         self.assertEqual(manager.model_destination("qwen25",Path("/tmp")).name,".letter-qwen25-model")
         self.assertEqual(manager.model_destination("qwen3",Path("/tmp")).name,".letter-qwen3-model")
+        self.assertEqual(manager.model_destination("kimilinear",Path("/tmp")).name,".letter-kimilinear-model")
         with self.assertRaises(manager.qwen.Rejected): manager.model_destination("../file",Path("/tmp"))
         self.assertFalse(manager.trusted_url("https://huggingface.co.example.invalid/foo"))
         self.assertFalse(manager.trusted_url("https://user@huggingface.co/file"))

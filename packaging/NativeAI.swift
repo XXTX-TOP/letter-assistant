@@ -137,10 +137,17 @@ struct LocalAIReviewState {
 }
 
 enum LocalAIBackend: Int, CaseIterable {
-    case apple, qwen25, qwen3, deepseek14
-    static let managedModels: [LocalAIBackend] = [.qwen25, .qwen3, .deepseek14]
+    case apple, qwen25, qwen3, deepseek14, kimilinear
+    static let managedModels: [LocalAIBackend] = [.qwen25, .qwen3, .deepseek14, .kimilinear]
+    var memoryRequirementGiB: UInt64 {
+        switch self {
+        case .deepseek14: return 32
+        case .kimilinear: return 64
+        default: return 0
+        }
+    }
     var hasRequiredMemory: Bool {
-        self != .deepseek14 || ProcessInfo.processInfo.physicalMemory >= 32 * 1024 * 1024 * 1024
+        ProcessInfo.processInfo.physicalMemory >= memoryRequirementGiB * 1024 * 1024 * 1024
     }
     var downloadLabel: String {
         switch self {
@@ -148,6 +155,7 @@ enum LocalAIBackend: Int, CaseIterable {
         case .qwen25: return "约880 MB"
         case .qwen3: return "约984 MB"
         case .deepseek14: return "约8.32 GB · 实验"
+        case .kimilinear: return "约27.65 GB · 实验"
         }
     }
     var label: String {
@@ -156,6 +164,7 @@ enum LocalAIBackend: Int, CaseIterable {
         case .qwen25: return "Qwen2.5 1.5B（MLX）"
         case .qwen3: return "Qwen3 1.7B（MLX）"
         case .deepseek14: return "DeepSeek-R1 14B（MLX，实验）"
+        case .kimilinear: return "Kimi Linear 48B-A3B（MLX，实验）"
         }
     }
     var preferenceID: String { modelID ?? "apple" }
@@ -168,6 +177,7 @@ enum LocalAIBackend: Int, CaseIterable {
         case .qwen25: return "qwen25"
         case .qwen3: return "qwen3"
         case .deepseek14: return "deepseek14"
+        case .kimilinear: return "kimilinear"
         }
     }
 }
@@ -230,7 +240,7 @@ struct QwenConfiguration: Sendable {
     let model: URL
     let modelID: String
     let home: URL
-    var timeoutSeconds: TimeInterval { modelID == "deepseek14" ? 300 : 180 }
+    var timeoutSeconds: TimeInterval { modelID == "kimilinear" ? 600 : modelID == "deepseek14" ? 300 : 180 }
     var arguments: [String] {
         // No shell, user text, arbitrary executable, model name or URL in argv.
         ["-I", "-B", script.path, "review", "--model", modelID, "--model-dir", model.path]
@@ -434,7 +444,7 @@ enum LocalAIProvider {
     @MainActor static func unavailableReason(_ backend: LocalAIBackend = .apple) -> String? {
         if backend != .apple {
 #if arch(arm64)
-            if !backend.hasRequiredMemory { return "DeepSeek 14B 实验模型要求至少 32 GiB 物理内存；请主动选其他模型。" }
+            if !backend.hasRequiredMemory { return "\(backend.label) 要求至少 \(backend.memoryRequirementGiB) GiB 物理内存；请主动选其他模型。" }
             return LocalQwen.configuration(backend) == nil
                 ? "未检测到完整本地 MLX 运行环境（模型、运行时或系统网络隔离工具）。可打开「本地 AI 模型管理…」主动安装；不会自动下载。"
                 : nil
@@ -662,7 +672,7 @@ final class NativeAI: NSObject {
         backendPicker?.isEnabled = false
         copyButton?.isEnabled = false
         resultView?.string = ""
-        status?.stringValue = backend == .deepseek14 ? "正在本机生成最终建议（最长约5分钟，思考内容不显示，可取消）…" : "正在本机生成建议…"
+        status?.stringValue = backend == .kimilinear ? "正在本机加载并生成Kimi建议（最长约10分钟，可取消）…" : backend == .deepseek14 ? "正在本机生成最终建议（最长约5分钟，思考内容不显示，可取消）…" : "正在本机生成建议…"
         cancelButton?.title = "取消并关闭"
         task = Task { [weak self] in
             let suggestion: String?
@@ -676,7 +686,7 @@ final class NativeAI: NSObject {
                 blocked = "模型未完整生成最终建议，已拒绝截断结果；请缩短原文后重试或主动选择其他模型。"
             } catch LocalQwen.Failure.insufficientMemory {
                 suggestion = nil
-                blocked = "此模型需要至少 32 GiB 物理内存。"
+                blocked = "此模型需要至少 \(backend.memoryRequirementGiB) GiB 物理内存。"
             }catch{suggestion=nil}
             if let suggestion { blocked=LocalAIProtection.rejection(request.text,suggestion,action) }
             guard !Task.isCancelled, let self,

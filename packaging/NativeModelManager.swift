@@ -119,7 +119,7 @@ final class NativeModelManager:NSObject {
 
     func show(in window:NSWindow) {
         guard panel==nil,window.attachedSheet==nil else{return}
-        let p=NSPanel(contentRect:NSRect(x:0,y:0,width:760,height:430),styleMask:[.titled],backing:.buffered,defer:false)
+        let p=NSPanel(contentRect:NSRect(x:0,y:0,width:820,height:480),styleMask:[.titled],backing:.buffered,defer:false)
         p.title="本地 AI 模型管理";p.isReleasedWhenClosed=false
         let note=NSTextField(wrappingLabelWithString:"模型和运行环境均为可选组件。只有明确点击安装并确认后才联网下载；不会修改系统 Python 或自动切换模型。")
         let cards=LocalAIBackend.managedModels.enumerated().map { index,backend in
@@ -176,7 +176,7 @@ final class NativeModelManager:NSObject {
         close?.title="关闭"
         cleanRuntime?.isEnabled=supported && (managedRuntimeDirectory().map{FileManager.default.fileExists(atPath:$0.path)} ?? false)
         if !supported {status?.stringValue="此机需要 Apple 芯片、macOS 14+ 及系统网络隔离工具；原有功能正常使用。";return}
-        if !selected.hasRequiredMemory {status?.stringValue="DeepSeek 14B 实验模型要求至少32 GiB物理内存；已安装模型仍可校验或删除。";return}
+        if !selected.hasRequiredMemory {status?.stringValue="\(selected.label) 要求至少 \(selected.memoryRequirementGiB) GiB 物理内存；已安装模型仍可校验或删除。";return}
         status?.stringValue=(python() == nil ? "运行环境未安装。" : "已检测本地运行环境。") +
             (exists ? " 已发现所选模型目录；使用前仍需校验。" : " 尚未安装所选模型。")
     }
@@ -195,7 +195,7 @@ final class NativeModelManager:NSObject {
         let exists=FileManager.default.fileExists(atPath:dir.path)
         if exists && python() != nil {status?.stringValue="所选模型已存在。请先校验；若需重装，请明确删除该型号后再安装。";return}
         let label=selected.label
-        let download=selected == .deepseek14 ? "约8.32 GB模型，首次另需约105 MB运行环境；建议至少10.5 GB空闲磁盘。较慢，请使用稳定网络。" : "预计约1 GB网络流量，建议使用稳定网络。"
+        let download=selected == .kimilinear ? "约27.65 GB模型，最低64 GiB内存；建议至少32 GB空闲磁盘，运行可能较慢。请不要与其他大模型下载、推理并行。" : selected == .deepseek14 ? "约8.32 GB模型，首次另需约105 MB运行环境；建议至少10.5 GB空闲磁盘。较慢，请使用稳定网络。" : "预计约1 GB网络流量，建议使用稳定网络。"
         let text=exists ? "已发现模型目录，只准备独立运行环境并校验模型；不会覆盖模型。"
             : "将下载 "+label+" 的固定版本文件，以及所需的独立 Python/MLX 运行环境（若未安装）。"+download+"不会修改系统 Python。"
         guard confirm("联网安装 "+label,text,"开始安装") else{return}

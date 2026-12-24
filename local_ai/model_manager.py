@@ -200,7 +200,7 @@ def install_model(model, destination, manifest=None, fetch=None, staging=None):
     total = sum(entry["size"] for entry in manifest["files"].values())
     # Leave room for full download and a conservative margin; no duplicate
     # copy is required during atomic publication.
-    if shutil.disk_usage(destination.parent).free < total + (2 * 1024**3 if qwen.is_deepseek(manifest) else 128 * 1024**2):
+    if shutil.disk_usage(destination.parent).free < total + (4 * 1024**3 if qwen.is_kimi(manifest) else 2 * 1024**3 if qwen.is_deepseek(manifest) else 128 * 1024**2):
         fail("insufficient_disk")
     with tempfile.TemporaryDirectory(prefix=".letter-qwen-model-install-", dir=staging or destination.parent) as temporary:
         stage = Path(temporary) / "assets"
@@ -222,7 +222,7 @@ def import_model(model, source, destination, staging=None):
         fail("destination_exists")
     qwen.verify_model(source, manifest, strict=False)
     total = sum(entry["size"] for entry in manifest["files"].values())
-    if shutil.disk_usage(destination.parent).free < total + (2 * 1024**3 if qwen.is_deepseek(manifest) else 128 * 1024**2):
+    if shutil.disk_usage(destination.parent).free < total + (4 * 1024**3 if qwen.is_kimi(manifest) else 2 * 1024**3 if qwen.is_deepseek(manifest) else 128 * 1024**2):
         fail("insufficient_disk")
     with tempfile.TemporaryDirectory(prefix=".letter-qwen-model-install-", dir=staging or destination.parent) as temporary:
         stage = Path(temporary) / "assets"
@@ -310,6 +310,8 @@ def main(argv=None):
         if sys.platform != "darwin" or platform.machine() != "arm64":
             fail("apple_silicon_required")
         if args.command in ("install-model","import-model"):
+            if qwen.is_kimi(qwen.MODELS[args.model]) and qwen.deepseek_memory_bytes() < qwen.KIMI_MIN_MEMORY:
+                fail("insufficient_memory")
             staging=args.staging
             if (not staging.is_dir() or staging.is_symlink() or staging.resolve().parent != HOME.resolve()
                 or not staging.name.startswith(".letter-qwen-model-session-")):

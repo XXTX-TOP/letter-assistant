@@ -126,5 +126,68 @@
         "git_blob_sha1": "3240a4948682325cd96df18e9bf9eabbd3631a22"
       }
     }
+  },
+  "kimilinear": {
+    "repository": "mlx-community/Kimi-Linear-48B-A3B-Instruct-4bit",
+    "revision": "919175d75427f1c10cfc17e7254b53295edddf72",
+    "license": "MIT",
+    "base_model": "moonshotai/Kimi-Linear-48B-A3B-Instruct",
+    "upstream_revision": "e1df551a447157d4658b573f9a695d57658590e9",
+    "architecture": "kimi_linear",
+    "disable_thinking": false,
+    "files": {
+      "chat_template.jinja": {
+        "size": 1850,
+        "sha256": "75e3cd76bd26b77c02507eb35073b66c8ffd0c88eab185ebc6f8c6e425161809"
+      },
+      "config.json": {
+        "size": 7487,
+        "sha256": "40ca901b329d5b5d10804c6ce6a68be20f751966ad92a7fb604e9a2b3b02951d"
+      },
+      "generation_config.json": {
+        "size": 147,
+        "sha256": "5d7571b3479fd7263e52c4b2e829c2ae64143abcb0d8d9813258fc4b7994cffe"
+      },
+      "model-00001-of-00006.safetensors": {
+        "size": 5151587757,
+        "sha256": "c2e67b2c1b431e78a2331b837bb75b8c0e3cd80566379feb255a3663adb0f1e7"
+      },
+      "model-00002-of-00006.safetensors": {
+        "size": 5224824506,
+        "sha256": "d4f05018a6aec2ea12eb3866e3d31ba8477faca1396e18246f9581fffc7649f3"
+      },
+      "model-00003-of-00006.safetensors": {
+        "size": 5218888514,
+        "sha256": "f3724036209b2b49d4d9cbdd1d2f5e0702d8626441ac6c343144ee76deee9e2b"
+      },
+      "model-00004-of-00006.safetensors": {
+        "size": 5224824723,
+        "sha256": "f5170b87ec6456eec97104487bef4f5129f3ba13157b7c0cdd5c3f06fd3f79bb"
+      },
+      "model-00005-of-00006.safetensors": {
+        "size": 5224824701,
+        "sha256": "43428e7d22d9dde1377d0eee2544be9ed3a6a439cf27b2f3e5385b7baff450a1"
+      },
+      "model-00006-of-00006.safetensors": {
+        "size": 1596289084,
+        "sha256": "e36748ad3261fc25b54c34e384785d183fe61bd9603197d4e5097af2dd3546ee"
+      },
+      "model.safetensors.index.json": {
+        "size": 125538,
+        "sha256": "2e801d6ba423a83d117c2c6c59d24fd543ee3d2da548a22105f2b972a0a5a565"
+      },
+      "special_tokens_map.json": {
+        "size": 760,
+        "sha256": "3e1dbdccb7f20d5f7062493dd7e206fd6306d35a62e3e0b33897a697197e34ae"
+      },
+      "tiktoken.model": {
+        "size": 2795286,
+        "sha256": "b6c497a7469b33ced9c38afb1ad6e47f03f5e5dc05f15930799210ec050c5103"
+      },
+      "tokenizer_config.json": {
+        "size": 3695,
+        "sha256": "5ba77d5822137ac3cb9337d2b84561d10425562cf8b8f2c74c91a832516a778d"
+      }
+    }
   }
 }
