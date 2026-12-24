@@ -99,20 +99,36 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private let localFunctions = NativeFunctionDispatch()
     private lazy var semanticCompletion=NativeSemanticCompletion(page:page)
     private let localModelManager = NativeModelManager()
+    private let languageTool = NativeLanguageTool()
     private lazy var peers = NativePeer(page)
     private lazy var vault = NativeVault(page)
     private lazy var transfers = NativeFiles(page)
     private let quickLook = NativeQuickLook()
+    private let thumbnails = NativeThumbnails()
+    private let fileIntegrity = NativeFileIntegrity()
     fileprivate var startup:NativeStage?
+    // Explicit hosted validation only. Reuse the existing readiness check
+    // and emit one static status to redirected stdout, never document data.
+    private var hostedStartupProbe:Bool = {
+        let env=ProcessInfo.processInfo.environment
+        return env["LETTER_HOSTED_STARTUP_PROBE"]=="1" &&
+            env["RUNNER_ENVIRONMENT"]=="github-hosted" && env["GITHUB_ACTIONS"]=="true"
+    }()
     private func finishStartup(_ ready:Bool){
         startup?.end(ready)
         startup=nil
+        if hostedStartupProbe {
+            hostedStartupProbe=false
+            let status=ready ? "LETTER_HOSTED_EDITOR_READY\n" : "LETTER_HOSTED_EDITOR_NOT_READY\n"
+            try? FileHandle.standardOutput.write(contentsOf:Data(status.utf8))
+        }
     }
     func webView(_ webView:WKWebView,didCommit navigation:WKNavigation!) {
         if webView===web {semanticCompletion.stop()}
-        guard startup != nil,webView===web,transfers.acceptsPage(webView.url) else {return}
-        // Only an active trace or the opted-in synthetic executable needs
-        // this check. Navigation alone can precede async draft restoration.
+        guard startup != nil || hostedStartupProbe,webView===web,transfers.acceptsPage(webView.url) else {return}
+        // Only an active trace, the opted-in synthetic executable, or the
+        // explicit hosted installed-app probe needs this check.
+        // Navigation alone can precede async draft restoration.
         webView.callAsyncJavaScript("""
             if(document.readyState==='loading')
               await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
@@ -156,6 +172,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         semanticMenu.target=self
         let modelManager = edit.addItem(withTitle:"本地 AI 模型管理…",action:#selector(openModelManager),keyEquivalent:"")
         modelManager.target=self
+        let languageItem=edit.addItem(withTitle:"本机文字复核…",action:#selector(showLanguageReview),keyEquivalent:"")
+        languageItem.target=self
         let editItem = NSMenuItem();menu.addItem(editItem);editItem.submenu=edit
         NSApp.mainMenu = menu
         let config = WKWebViewConfiguration()
@@ -207,6 +225,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         window.contentView=web
 #endif
         quickLook.add(to:menu,owner:window)
+        thumbnails.add(to:menu,owner:window)
+        fileIntegrity.add(to:menu,owner:window)
         let help=NSMenu(title:"帮助")
         let helpEntry=NSMenuItem()
         menu.addItem(helpEntry)
@@ -387,13 +407,17 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         localFunctions.stop()
         if let helpBook {NSApp.unregisterUserInterfaceItemSearchHandler(helpBook)}
         quickLook.stop()
+        thumbnails.stop()
+        fileIntegrity.stop()
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.stopWatching();updates.applyOnExit()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         semanticCompletion.stop()
         os_log("Letter WebContent process terminated",type:.error)
+        thumbnails.stop()
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.suspendTransfer()
     }
+    @objc private func showLanguageReview() {languageTool.open(for:window)}
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
     func webView(_ webView:WKWebView, decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping (WKNavigationActionPolicy)->Void) {
         decisionHandler(action.request.url?.resolvingSymlinksInPath() == page.resolvingSymlinksInPath() ? .allow : .cancel)
