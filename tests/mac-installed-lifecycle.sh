@@ -1,7 +1,7 @@
 #!/bin/bash
 # Actual installed-app launch and orderly quit; disposable CI only.
-# StartupToEditable is the existing production signpost emitted only after
-# WebKit has an enabled editor, settled draft restoration and save/export hooks.
+# The explicit stdout status is emitted by the existing StartupToEditable
+# check after editable controls, draft restoration and save/export hooks.
 set -euo pipefail
 test "$(uname -s)" = Darwin
 test "${RUNNER_ENVIRONMENT:-}" = github-hosted
@@ -11,25 +11,10 @@ test -d "$app"
 test -n "${RUNNER_TEMP:-}"
 logs="$RUNNER_TEMP/swift-installed.log"
 diagnostics="$RUNNER_TEMP/swift-installed-diagnostics.log"
-subsystem=com.xxtx.letter-assistant
-category=Performance
-predicate='process == "LetterAssistant" AND subsystem == "com.xxtx.letter-assistant" AND category == "Performance"'
-logger=
 pid=
-configured=false
-
-# All events in this category carry only static performance stage names
-# and the completion integer, never content, paths or document identifiers.
-cleanup() {
-  if [[ -n "$logger" ]]; then
-    kill "$logger" 2>/dev/null || true
-    wait "$logger" 2>/dev/null || true
-  fi
-  if [[ "$configured" = true ]]; then
-    sudo /usr/bin/log config --reset --subsystem "$subsystem" --category "$category" || true
-  fi
-}
-trap cleanup EXIT
+umask 077
+: >"$logs"
+: >"$diagnostics"
 
 fail() {
   echo "::error::$1"
@@ -43,16 +28,14 @@ fail() {
 }
 
 if pgrep -x LetterAssistant >/dev/null; then fail "Unexpected existing app instance on disposable runner"; fi
-# Enable the existing app-scoped signpost explicitly; do not enable global
-# logging or change any release or app setting. Reset this mode on exit.
-sudo /usr/bin/log config --subsystem "$subsystem" --category "$category" --mode 'signpost-enabled:on,signpost-persisted:on'
-configured=true
-started=$(date '+%Y-%m-%d %H:%M:%S')
-/usr/bin/log stream --style ndjson --level info --signpost --predicate "$predicate" >"$logs" 2>"$diagnostics" &
-logger=$!
-sleep 1
-kill -0 "$logger" || fail "Could not subscribe to native startup signposts"
-open -n "$app"
+# Use the actual installed bundle via LaunchServices. The opt-in only
+# activates the unchanged native readiness query and a static marker;
+# no document, filename, address or content is logged.
+# open's stdout/env options are available on both targeted hosted macOS versions.
+open -n --stdout "$logs" --stderr /dev/null \
+  --env LETTER_HOSTED_STARTUP_PROBE=1 \
+  --env "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT" \
+  --env "GITHUB_ACTIONS=$GITHUB_ACTIONS" "$app"
 
 for ((i=0;i<20;i++)); do
   pid=$(pgrep -x LetterAssistant || true)
@@ -62,21 +45,19 @@ done
 [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null || fail "Installed native app did not launch"
 echo "Installed native app PID $pid"
 
-# An event must name the exact existing interval and its success integer.
-# The stream is NDJSON, one event per line. Persistent log is the equivalent
-# fallback if the stream buffers the line or the log daemon rotates it.
-ready() { grep -F 'StartupToEditable' "$1" | grep -F 'completed=1' >/dev/null; }
+# Exact complete lines from the current fresh process only; no clock-based
+# success fallback. The app itself checks the real WebKit editor readiness.
+ready() { grep -Fx 'LETTER_HOSTED_EDITOR_READY' "$logs" >/dev/null; }
 for ((i=0;i<45;i++)); do
   kill -0 "$pid" 2>/dev/null || fail "Installed app exited before becoming editable"
-  if ready "$logs"; then break; fi
+  if grep -Fx 'LETTER_HOSTED_EDITOR_NOT_READY' "$logs" >/dev/null; then
+    fail "Installed app readiness check rejected"
+  fi
+  if ready; then break; fi
   sleep 1
 done
-if ! ready "$logs"; then
-  snapshot="$RUNNER_TEMP/swift-installed-persisted.log"
-  /usr/bin/log show --style ndjson --signpost --start "$started" --predicate "$predicate" >"$snapshot" 2>>"$diagnostics" || fail "Could not inspect native startup signpost"
-  ready "$snapshot" || fail "Installed app did not confirm StartupToEditable"
-fi
-echo "Installed native app reported StartupToEditable completed=1"
+ready || fail "Installed app did not confirm StartupToEditable"
+echo "Installed native app reported StartupToEditable confirmed"
 
 # The same normal quit as the old proof, but only once the actual editor is
 # ready. A real save/quit failure still fails CI. Require process termination.
