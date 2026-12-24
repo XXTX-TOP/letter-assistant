@@ -96,9 +96,11 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 #endif
     private let updates = UpdateMenu()
     private let helpBook = NativeHelp()
+    private let localAI = NativeAI()
     private lazy var peers = NativePeer(page)
     private lazy var vault = NativeVault(page)
     private lazy var transfers = NativeFiles(page)
+    private let quickLook = NativeQuickLook()
     fileprivate var startup:NativeStage?
     // Explicit hosted validation only. Reuse the existing readiness check
     // and emit one static status to redirected stdout, never document data.
@@ -152,6 +154,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         for (label,action,key) in [("撤销","undo:","z"),("重做","redo:","Z"),("剪切","cut:","x"),("复制","copy:","c"),("粘贴","paste:","v"),("全选","selectAll:","a")] {
             edit.addItem(withTitle:label,action:Selector(action),keyEquivalent:key)
         }
+        edit.addItem(.separator())
+        let ai = edit.addItem(withTitle:"本地 AI 审阅…",action:#selector(openLocalAI),keyEquivalent:"")
+        ai.target=self
         let editItem = NSMenuItem();menu.addItem(editItem);editItem.submenu=edit
         NSApp.mainMenu = menu
         let config = WKWebViewConfiguration()
@@ -200,6 +205,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 #else
         window.contentView=web
 #endif
+        quickLook.add(to:menu,owner:window)
         let localTools=NSMenu(title:"本机工具")
         let toolsEntry=NSMenuItem()
         menu.addItem(toolsEntry)
@@ -236,6 +242,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps:true)
         web.loadFileURL(page,allowingReadAccessTo:page)
+    }
+    @objc private func openLocalAI() {
+        localAI.open(window:window,web:web,trustedPage:page)
     }
     @objc private func installWordAddin() {
         let ask=NSAlert()
@@ -373,6 +382,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     func applicationDidBecomeActive(_ notification: Notification) { updates.activated() }
     func applicationWillTerminate(_ notification: Notification) {
         if let helpBook {NSApp.unregisterUserInterfaceItemSearchHandler(helpBook)}
+        quickLook.stop()
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.stopWatching();updates.applyOnExit()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {

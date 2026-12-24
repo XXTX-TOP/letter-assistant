@@ -4,6 +4,10 @@ source "$(dirname "$0")/mac-test-env.sh"
 cd "$(dirname "$0")/.."
 base=$(mktemp -d "${TMPDIR:-/tmp}/letter-native.XXXXXXXX")
 trap 'rm -rf "$base"' EXIT
+swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
+  -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework Quartz \
+  packaging/NativeQuickLook.swift tests/NativeQuickLookTest.swift -o "$base/QuickLookChecks"
+"$base/QuickLookChecks"
 swiftc -parse-as-library -O -target "$(uname -m)-apple-macos11.0" \
   -D LETTER_TEST_FIXTURES -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
   packaging/Updates.swift packaging/NativeMedia.swift tests/NativeMediaTest.swift -o "$base/MediaChecks"
@@ -21,10 +25,19 @@ swiftc -parse-as-library -O -target "$(uname -m)-apple-macos11.0" \
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" \
   packaging/VaultStore.swift tests/VaultStoreTest.swift -o "$base/VaultChecks"
 "$base/VaultChecks"
+# Compile the real adapter on the current SDK plus its older-SDK fallback.
+for mode in normal disabled; do
+  flags=()
+  if [[ "$mode" == disabled ]]; then flags=(-D LETTER_DISABLE_FOUNDATION_MODELS); fi
+  swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
+    ${flags[@]+"${flags[@]}"} -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
+    packaging/NativeAI.swift tests/NativeAITest.swift -o "$base/AIChecks"
+  "$base/AIChecks"
+done
 python3 tests/native.py "$base"
 swiftc -parse-as-library -O -target "$(uname -m)-apple-macos11.0" \
   -D LETTER_TEST_FIXTURES -module-cache-path "$base/cache" -framework Cocoa -framework WebKit \
-  "$base/main.swift" packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/NativeHelp.swift packaging/WordAddin.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift packaging/LayoutProof.swift packaging/NativePeer.swift packaging/VaultStore.swift packaging/NativeVault.swift -o "$base/NativeQA"
+  "$base/main.swift" packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/NativeHelp.swift packaging/WordAddin.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift packaging/LayoutProof.swift packaging/NativePeer.swift packaging/VaultStore.swift packaging/NativeVault.swift packaging/NativeQuickLook.swift packaging/NativeAI.swift -o "$base/NativeQA"
 node - "$base" <<'JS'
 const p=require('./src/project.js'),fs=require('fs'),path=require('path');
 const {kinds,codes}=require('./src/resident.js');
