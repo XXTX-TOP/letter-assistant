@@ -30,6 +30,8 @@ Windows 安装包名含 `Native` 的为原生版。文件名带 `Win10-11` 的�
 
 **正文常用表达补全（开发预览）**：在工作联系函、适用的函、请示、报告或通知正文行尾输入已有中文短语前缀，暂停后显示一条浅色候选；对于单行中文、光标在行尾且宽度/滚动/裁剪可可靠测量的场景，灰字显示在正文输入框的光标末尾；较长、折行或不可靠定位时退回下方候选条。按 Tab 或“采纳”才插入真实正文；Esc、移开光标、开始组词、删除、切换文种会取消。没有候选时 Tab 正常导航。候选不写入暂存、文号、日期、正文或输出文件。首版词库使用独立编写的通用办公短语，不发明单位、编号、金额或完成情况，不调用云端或模型；只是在现有编辑器内增加下一词/短语提示，不替换中文输入法。思路参考 [librime-predict（BSD-3-Clause）](https://github.com/rime/librime-predict) 与 [VS Code inline completion 交互](https://github.com/microsoft/vscode-docs/blob/main/api/language-extensions/programmatic-language-features.md)，未复制其代码或词典。输入框灰字定位也参考 [textarea-caret-position（MIT）](https://github.com/component/textarea-caret-position) 的镜像测量思路，但为缩小隐私和性能范围独立实现，只测短单行并立即清除镜像，不直接引入完整源码或依赖。预留统一的可取消本地语义候选接口，未接入模型时无后台推理。
 
+**开放通用与工程术语（低优先级）**：原创专业短语和严格双字规则先匹配，若没有结果，已提交正文行尾至少三字前缀且只有一个合法后缀时才提示。来源为 [THUOCL，清华大学开放中文词库](https://github.com/thunlp/THUOCL)（MIT，470筛选词）和 [Chinese Standards Bilingual Term Bank by Bancheng Fengyu (banchengfengyu-maker)](https://github.com/banchengfengyu-maker/chinese-standards-termbank)（MIT，3,812筛选词，要求署名），去重4,275词。源标准号仅供追溯，不证明现行适用；完整许可随包、逐词来源在仓库版本化目录。通用词库不判断现场事实或自动改稿，未采纳的灰字不进入成品。
+
 ## 今天要做什么
 
 | 目标 | 入口与要点 |

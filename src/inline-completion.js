@@ -154,13 +154,13 @@
   clearTimeout(timer);timer=null;clearInterval(watch);watch=null;clearTimeout(commitTimer);commitTimer=null;commitWait=null;
   controller?.abort();controller=null;
   hideGhost();
-  if(state){const p=attached.get(state.field);if(p){p.el.hidden=true;p.text.textContent='';p.text.classList.remove('letterCompletionTextHidden');delete p.el.dataset.presentation}}
+  if(state){const p=attached.get(state.field);if(p){p.el.hidden=true;p.text.textContent='';p.text.classList.remove('letterCompletionTextHidden');delete p.el.dataset.presentation;delete p.el.dataset.candidateSource}}
   state=null;
  }
  function show(s,suffix,source){
   if(!same(s)||!validSuffix(suffix)||s.field.maxLength>=0&&s.value.length+suffix.length>s.field.maxLength){clear();return;}
   s.suffix=suffix;s.source=source;
-  const p=panel(s.field);p.text.textContent=(source==='semantic'?'本地 AI 建议：':'常用表达：')+suffix;
+  const p=panel(s.field);p.text.textContent=(source==='semantic'?'本地 AI 建议：':source==='general'?'开放术语：':'常用表达：')+suffix;p.el.dataset.candidateSource=source;
   p.el.hidden=false;paintGhost(s);
  }
  function schedule(field){
@@ -170,6 +170,8 @@
   watch=setInterval(()=>{if(state===s&&!same(s))clear()},150);
   const suggestion=phrases(s.kind,s.prefix);
   if(suggestion){show(s,suggestion,'dictionary');return;}
+  const general=letterGeneralOfficeLexicon.find(s.prefix);
+  if(general){show(s,general,'general');return;}
   // Never load a model for each key. The optional provider is separately
   // registered and only considered after a committed-text idle interval.
   // No semantic catalog activation for the newly admitted minutes kind.
@@ -258,6 +260,6 @@
  window.addEventListener('scroll',refreshGhost,true);window.addEventListener('resize',refreshGhost);
  window.addEventListener('blur',clear);window.addEventListener('pagehide',clear);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});
- function providerChanged(){if(state?.source!=='dictionary')clear()}
+ function providerChanged(){if(!['dictionary','general'].includes(state?.source))clear()}
  globalThis.letterCompletion=Object.freeze({registerProvider,providerChanged,clear});
 })();
