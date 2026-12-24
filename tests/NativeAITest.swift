@@ -7,6 +7,8 @@ struct NativeAITest {
             LocalAIRequest(selection: ["field":field,"text":text])
         }
         precondition(request("原文（示例）")?.text == "原文（示例）")
+        let factualFixture = "拟于2026年12月25日办理，金额100.20元，尚未审批。"
+        precondition(request(factualFixture)?.text == factualFixture) // input preserved, not an inference claim
         for field in LocalAIRequest.allowedFields { precondition(request("示例",field:field) != nil) }
         for field in ["password","sender","docDate","wordAfter","rawLetter"] {
             precondition(request("示例",field:field) == nil)
