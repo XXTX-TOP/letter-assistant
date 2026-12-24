@@ -87,6 +87,9 @@ const letterProfessionalWordCandidates=(()=>{
  function atBoundary(before){return !before||boundary.test(before)||neutral.test(before)}
  function find(kind,line){
   if(!kinds.has(kind)||typeof line!=='string'||line.length>120||!safe.test(line)||sensitive.test(line))return none;
+  // 检查门 is a completed standards term as well as a plausible beginning
+  // of 检查门窗. Without further user input, abstain rather than append 窗.
+  if(line.endsWith('检查门'))return none;
   for(const [len,table] of [[2,two],[1,one]]){
    if(line.length<len)continue;const key=line.slice(-len);
    if(Object.prototype.hasOwnProperty.call(table,key)&&atBoundary(line.slice(0,-len)))return table[key];

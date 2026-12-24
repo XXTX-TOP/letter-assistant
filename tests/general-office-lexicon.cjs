@@ -19,12 +19,18 @@ assert.equal(index.find('绩效考核制度'),null,'completed term not extended'
 assert.equal(index.find('虚构地点2027'),null);
 assert.equal(index.find('合同'),null);
 assert.equal(index.find('x'.repeat(121)+'消防联动控制'),null);
+for(const line of ['姓名绩效考核制','文号消防联动控制','金额消防联动控制','手机号渗漏检测','账号密码消防联动控制','2027消防联动控制','A-007消防联动控制','十元，消防联动控制','身份证：渗漏检测'])assert.equal(index.find(line),null,line);
+for(const term of ["单扇滑轴内平开窗","单扇滑轴外平开窗","灯泡式水轮发电机","电力系统暂态稳定","电力系统静态稳定","脱硫装置整套启动","高压直流输电系统"])for(const context of ['', '经核实，'])assert.equal(index.find(context+term),null,context+term);
+assert.equal(index.find('现场：消防联动控制'),'盘');assert.equal(index.find('现场，渗漏检测'),'层');assert.equal(index.find('近期安排绩效考核制'),'度');
+const untouched=moduleIndex.create({schema:catalog.schema,words:words.join('\n')});assert.equal(untouched.find('账号密码消防联动控制'),null);assert.equal(untouched.stats().loaded,false);
 assert.equal(index.stats().entries,4275);
 // Full exact comparison with a deliberately slow reference is offline only.
 const ref=line=>{
- if(typeof line!=='string'||line.length>120||!/[\u3400-\u9fff]{3}$/.test(line))return null;
- for(let n=Math.min(7,line.length);n>=3;n--){
-  const key=line.slice(-n);if(!/^[\u3400-\u9fff]{2,8}$/.test(key))break;
+ if(typeof line!=='string'||line.length>120||!/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…— \u3000]+$/u.test(line)||/姓名|身份证|手机|电话|联系方式|房号|门牌|文号|发文字号|先生|女士|住址|账号|账户|密码|密钥|金额|单价|银行卡|合同编号|(?:[零〇一二三四五六七八九十百千万亿两]+)(?:年|月|日|元|栋|室|号|层|台|件)/u.test(line))return null;
+ const last=line.match(/[\u3400-\u9fff]+$/u)?.[0]||'';
+ if(last.length>=8&&words.includes(last.slice(-8)))return null;
+ for(let n=Math.min(7,last.length);n>=3;n--){
+  const key=last.slice(-n);
   if(words.includes(key))return null;
   const matches=words.filter(word=>word.startsWith(key));
   if(matches.length)return matches.length===1?matches[0].slice(n):null;
@@ -34,7 +40,7 @@ const ref=line=>{
 const seen=new Set();let comparisons=0;
 for(const word of words)for(let n=3;n<=word.length;n++){
  const prefix=word.slice(0,n);if(seen.has(prefix))continue;seen.add(prefix);
- for(const text of [prefix,'背景'+prefix]){
+ for(const text of [prefix,'背景'+prefix,'现场：'+prefix,'现场，'+prefix,'姓名'+prefix]){
   assert.equal(index.find(text),ref(text),'binary lookup differs from strict reference');comparisons++;
  }
 }

@@ -27,3 +27,5 @@ for(const [prefix,expected] of Object.entries(matrix)){
 assert.equal(Object.keys(matrix).length,69);assert.equal(matches,64);assert.deepEqual(misses,['理','全','干','层','缆']);assert.equal(allWords.size,250);
 assert.deepEqual(find(kind,'现场发现供'),matrix['供']);assert.deepEqual(find(kind,'关于给'),matrix['给']);assert.deepEqual(find(kind,'存在问'),matrix['问']);
 console.log(JSON.stringify({tested:69,matched:matches,abstained:misses,distinctWordOptions:allWords.size,scope:'curated engineering document kinds only'}));
+
+for(const line of ['检查门','经核实，检查门','现场检查门'])assert.deepEqual(find(kind,line),[],'completed-term collision');assert.deepEqual(find(kind,'门'),matrix['门']);

@@ -4,6 +4,8 @@
 const letterGeneralOfficeLexicon=(()=>{
  const catalog=/* GENERAL_OFFICE_LEXICON_V1 */ null;
  const zh=/^[\u3400-\u9fff]{2,8}$/u;
+ const lineText=/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…— \u3000]+$/u;
+ const privateText=/姓名|身份证|手机|电话|联系方式|房号|门牌|文号|发文字号|先生|女士|住址|账号|账户|密码|密钥|金额|单价|银行卡|合同编号|(?:[零〇一二三四五六七八九十百千万亿两]+)(?:年|月|日|元|栋|室|号|层|台|件)/u;
  const sorted=(a,b)=>a<b?-1:a>b?1:0;
  function lowerBound(words,key){
   let lo=0,hi=words.length;
@@ -22,8 +24,18 @@ const letterGeneralOfficeLexicon=(()=>{
    return words;
   }
   function find(line){
-   if(typeof line!=='string'||line.length>120||!/[\u3400-\u9fff]{3}$/.test(line))return null;
-   const source=prepare(),tail=line.slice(-7);
+   if(typeof line!=='string'||line.length>120||!lineText.test(line)||privateText.test(line))return null;
+   // Only the actual contiguous Han tail counts; a safe committed punctuation
+   // boundary must not suppress a legitimate unique term (现场：消防联动控制).
+   // Any private-marked, numeric or mixed-code line abstains before index load.
+   const rawTail=line.match(/[\u3400-\u9fff]{3,8}$/u)?.[0];
+   if(!rawTail)return null;
+   const source=prepare();
+   // The catalog admits eight-Han completed terms, even though an insertable
+   // prefix can only be up to seven. Check the full eight before truncation.
+   // Otherwise e.g. 电力系统暂态稳定 is misread as a shorter suffix prefix.
+   if(rawTail.length===8&&source[lowerBound(source,rawTail)]===rawTail)return null;
+   const tail=rawTail.slice(-7);
    for(let n=Math.min(7,tail.length);n>=3;n--){
     const key=tail.slice(-n);
     if(!zh.test(key))break;

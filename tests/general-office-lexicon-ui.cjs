@@ -37,6 +37,15 @@ const {execFileSync}=require('node:child_process'),assert=require('node:assert/s
   assert.match(await hint.innerText(),/开放术语：盘/);assert.equal(await hint.getAttribute('data-candidate-source'),'general');
   await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'消防联动控制盘');
   await p.keyboard.press(process.platform==='darwin'?'Meta+z':'Control+z');assert.equal(await field.inputValue(),'消防联动控制');
+  // Prior reproducible defects: punctuation should preserve the actual tail,
+  // private-marked/mixed-code lines must abstain entirely.
+  for(const [input,suffix] of [['现场：消防联动控制','盘'],['现场，渗漏检测','层']]){
+   await say(input);await hint.waitFor({state:'visible'});assert.equal(await hint.getAttribute('data-candidate-source'),'general');assert.match(await hint.innerText(),new RegExp('开放术语：'+suffix));assert.equal(await field.inputValue(),input);
+  }
+  for(const input of ['姓名绩效考核制','文号消防联动控制','金额消防联动控制','手机号渗漏检测','账号密码消防联动控制','2027消防联动控制','A-007消防联动控制','十元，消防联动控制']){
+   await say(input);await p.waitForTimeout(250);assert(await hint.isHidden(),input);
+  }
+  for(const input of ['单扇滑轴内平开窗','经核实，电力系统暂态稳定','高压直流输电系统']){await say(input);await p.waitForTimeout(250);assert(await hint.isHidden(),input)}
   await say('系统管');await p.waitForTimeout(400);assert(await hint.isHidden(),'ambiguous generic prefix must not guess');
   await say('绩效');await p.waitForTimeout(400);assert(await hint.isHidden(),'general two-character prefix must not guess');
   assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);

@@ -79,7 +79,7 @@ const {execFileSync}=require('node:child_process'),assert=require('node:assert/s
    assert.equal(await field.inputValue(),prefix+reviewed[prefix][0],prefix);
    await p.keyboard.press(process.platform==='darwin'?'Meta+z':'Control+z');assert.equal(await field.inputValue(),prefix);
   }
-  for(const text of ['手机号，供','金额　给','未知施','消息设','账号，监','2027协']){
+  for(const text of ['手机号，供','金额　给','未知施','消息设','账号，监','2027协','检查门','现场检查门']){
    await say(text);await p.waitForTimeout(250);assert(await hint.isHidden(),text);
   }
   console.log('Actual editor matrix: 64/69 committed single Han matched; five intentional abstentions, ordered alternatives, keyboard acceptance, undo, no private contexts.');
