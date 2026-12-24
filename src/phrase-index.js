@@ -17,21 +17,19 @@ const letterPhraseIndex=(()=>{
  function create(legacy,kinds,compiled){
   const maps=Object.fromEntries(Object.keys(roleOrder).map(k=>[k,new Map()]));
   const shortMaps=Object.fromEntries(Object.keys(roleOrder).map(k=>[k,new Map()]));
-  let longest=0,entries=0,shortAnchors=0;
+  let longest=0,entries=0,shortAnchors=0,maxBucket=0;
   function add(group,phrase,order,role,legacyRow,id){
    if(!own(maps,group)||typeof phrase!=='string'||phrase.length<3||phrase.length>32||!text.test(phrase))throw Error('Invalid phrase entry');
    const rank=legacyRow?-1:roleOrder[group].indexOf(role);
    if(rank<0&&!legacyRow)throw Error('Invalid phrase role');
    longest=Math.max(longest,phrase.length-1);
-   for(let n=3;n<phrase.length;n++){
-    const prefix=phrase.slice(0,n);
-    // Preserve historical punctuation-complete "妥否，" as an existing
-    // three-character prefix. New entries require three actual Han chars.
-    if(!legacyRow&&(prefix.match(han)||[]).length<3)continue;
-    const candidate={suffix:phrase.slice(n),rank,order,id};
-    const map=maps[group],old=map.get(prefix);
-    if(!old||rank<old.rank||rank===old.rank&&(order<old.order||order===old.order&&id<old.id))map.set(prefix,candidate);
-   }
+   // Retain only one row per entire phrase per group, rather than a
+   // separate suffix object for every length of every prefix.
+   const key=phrase.slice(0,3),map=maps[group];
+   let bucket=map.get(key);
+   if(!bucket){bucket=[];map.set(key,bucket);}
+   bucket.push({phrase,rank,order,id,legacyRow});
+   maxBucket=Math.max(maxBucket,bucket.length);
    entries++;
   }
   for(const [group,phrases] of Object.entries(legacy)){
@@ -70,7 +68,10 @@ const letterPhraseIndex=(()=>{
     shortAnchors=anchors.size;
    }
   }
-  // Bounded by at most 31 lookups and a 120-character admitted line.
+  // Sort each short-prefix bucket once; longest valid prefix still wins.
+  for(const map of Object.values(maps))for(const bucket of map.values())
+   bucket.sort((a,b)=>a.rank-b.rank||a.order-b.order||(a.id<b.id?-1:a.id>b.id?1:0));
+  // Bounded by at most 29 bucket lookups, catalog limit, and a 120-character admitted line.
   const maxPrefix=Math.min(31,longest),prefixes=Object.values(maps).reduce((n,m)=>n+m.size,0);
   function admitted(kind,line){
    return typeof kind==='string'&&own(kinds,kind)&&typeof line==='string'&&line.length<=120&&lineText.test(line)&&!privateText.test(line);
@@ -91,11 +92,15 @@ const letterPhraseIndex=(()=>{
    const map=maps[kinds[kind]];
    if(!map)return null;
    for(let n=Math.min(line.length,maxPrefix);n>=3;n--){
-    const result=map.get(line.slice(-n));if(result)return result.suffix;
+    const prefix=line.slice(-n),bucket=map.get(prefix.slice(0,3));
+    if(!bucket)continue;
+    const enoughHan=(prefix.match(han)||[]).length>=3;
+    for(const row of bucket)
+     if(row.phrase.length>n&&row.phrase.startsWith(prefix)&&(row.legacyRow||enoughHan))return row.phrase.slice(n);
    }
    return findShort(kind,line);
   }
-  return Object.freeze({find,findShort,stats:Object.freeze({entries,prefixes,maxPrefix,shortAnchors})});
+  return Object.freeze({find,findShort,stats:Object.freeze({entries,prefixes,maxPrefix,shortAnchors,maxBucket})});
  }
  return Object.freeze({create});
 })();

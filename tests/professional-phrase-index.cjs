@@ -16,7 +16,7 @@ assert.equal(data.rows.length,250);assert.equal(Object.keys(data).sort().join(',
 const terms=JSON.parse(fs.readFileSync(termFile,'utf8'));
 assert.equal(data.terms.length,36);
 assert(!JSON.stringify(data).includes('semanticReviewShortlist'));
-const engine=create(groups,types,data);assert(engine.stats.maxPrefix<=31&&engine.stats.prefixes<30000);
+const engine=create(groups,types,data);assert(engine.stats.maxPrefix<=31&&engine.stats.prefixes<=engine.stats.entries&&engine.stats.maxBucket<=64);
 assert.equal(Object.values(groups).flat().length,23);
 const examples=[
  ['工作联系函','烦请贵中心','协助核实相关情况。'],
@@ -47,6 +47,29 @@ const examples=[
 ];
 for(const [kind,line,want] of examples)assert.equal(engine.find(kind,line),want,kind+': '+line);
 for(const term of terms.entries)for(const kind of term.kinds)assert.equal(engine.find(kind,term.anchor),term.suffix,kind+' '+term.anchor);
+// Exhaustive equivalent output for all catalog prefixes against a simple
+// reference that deliberately expands every prefix. It is test-only memory.
+const reference=new Map(),roles={letter:['coordination','suggestion','problem','closing'],request:['request','problem','suggestion','coordination'],report:['report','problem','suggestion','coordination','closing'],notice:['notice','problem'],minutes:['minutes','coordination','suggestion','problem']};
+const kindGroup={'函':'letter','请示':'request','报告':'report','通知':'notice','纪要':'minutes'};
+function add(group,phrase,rank,order,id,legacy){
+ for(let n=3;n<phrase.length;n++){
+  const prefix=phrase.slice(0,n);
+  if(!legacy&&(prefix.match(/[\u3400-\u9fff]/gu)||[]).length<3)continue;
+  const key=group+'|'+prefix,old=reference.get(key);
+  if(!old||rank<old.rank||rank===old.rank&&(order<old.order||order===old.order&&id<old.id))
+   reference.set(key,{rank,order,id,suffix:phrase.slice(n)});
+ }
+}
+for(const [group,phrases] of Object.entries(groups))phrases.forEach((phrase,i)=>add(group,phrase,-1,i,String(i),true));
+for(const [id,phrase,kinds,role,priority] of data.rows)for(const kind of kinds)add(kindGroup[kind],phrase,roles[kindGroup[kind]].indexOf(role),priority,id,false);
+let equivalentChecks=0;
+for(const text of [...Object.values(groups).flat(),...data.rows.map(row=>row[1])])
+ for(let n=3;n<=text.length;n++)for(const [kind,group] of Object.entries(types)){
+  const line=text.slice(0,n);let wanted=null;
+  for(let p=Math.min(line.length,31);p>=3;p--){const match=reference.get(group+'|'+line.slice(-p));if(match){wanted=match.suffix;break}}
+  assert.equal(engine.find(kind,line),wanted??engine.findShort(kind,line),kind+' '+line);
+  equivalentChecks++;
+ }
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'phrase-schema-'));
 try{
  for(const mutate of [
@@ -65,5 +88,5 @@ for(let round=0;round<5;round++){
  runs.push(performance.now()-start);
 }
 assert(count>0);runs.sort((a,b)=>a-b);
-console.log(JSON.stringify({phrases:273,newPhrases:250,examples:examples.length,schemaRejections:10,shortAnchors:engine.stats.shortAnchors,shortKindChecks:terms.entries.reduce((n,x)=>n+x.kinds.length,0),prefixes:engine.stats.prefixes,maxLookups:engine.stats.maxPrefix-2,lookup100kMedianMsPer20k:runs[2],samplesMs:runs}));
+console.log(JSON.stringify({phrases:273,newPhrases:250,examples:examples.length,schemaRejections:10,shortAnchors:engine.stats.shortAnchors,shortKindChecks:terms.entries.reduce((n,x)=>n+x.kinds.length,0),prefixBuckets:engine.stats.prefixes,maxBucket:engine.stats.maxBucket,equivalentChecks,maxLookups:engine.stats.maxPrefix-2,lookup100kMedianMsPer20k:runs[2],samplesMs:runs}));
 console.log('PASS professional phrase index, legacy behavior, schema and privacy boundaries');
