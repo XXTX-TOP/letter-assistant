@@ -38,7 +38,19 @@ static void testCompletion(Engine& engine){
     one(L"馈",{L"completion",L"general-choices",L"",L"2",L"电",L"线"});
     one(L"拟核对交接事项，值守交接",{L"completion",L"general",L"清单",L"1",L"清单"});
     one(L"保养计划与门机参数，核查电梯",{L"completion",L"dictionary",L"井道",L"5",L"井道",L"维保",L"调试",L"设备",L"机房"});
-    for(const auto& denied:{L"账号密码馈",L"施工方案交底",L"姓名系统管",L"账号密码中央控制",L"2027电力系",L"系统管理",L"检查门",L"甲\n消防"}){
+    // Fixed fourth-batch terms must reach the same actual native RCDATA
+    // QuickJS host, without mutating the active document or entering learning.
+    one(L"现场核查，电能计量回",{L"completion",L"general",L"路",L"1",L"路"});
+    one(L"请协助核对相关设备计量及运行记",{L"completion",L"dictionary",L"录。",L"1",L"录。"});
+    one(L"风量平衡调",{L"completion",L"general",L"节",L"1",L"节"});
+    one(L"合同约定事",{L"completion",L"general",L"项",L"1",L"项"});
+    for(const auto& prefix:{L"现场核查，电能计量回",L"合同约定事",L"请协助核对相关设备计量及运行记"}){
+        engine.call("completionLearningRows",std::string("{\"prefix\":")+quote(prefix)+"}");
+        if(!engine.commands.empty()||engine.snapshot()!=before)
+            throw std::runtime_error("Compact vocabulary incorrectly entered native history");
+    }
+    std::printf("PASS native compact 967 catalogue fourth-batch word and phrase queries; no document or history mutation\n");
+    for(const auto& denied:{L"风量平衡",L"合同约定",L"账号密码：电能计量回",L"账号密码馈",L"施工方案交底",L"姓名系统管",L"账号密码中央控制",L"2027电力系",L"系统管理",L"检查门",L"甲\n消防"}){
         engine.call("completion",std::string("{\"prefix\":")+quote(denied)+"}");
         if(!engine.commands.empty()||engine.snapshot()!=before)throw std::runtime_error("Unsafe native candidate");
     }

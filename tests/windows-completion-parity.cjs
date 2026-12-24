@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('nod
 const root=path.resolve(__dirname,'..'), dist=path.join(root,'dist/windows-native');
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex');
 const fixed=require('./windows-completion-matrix.cjs'), read=name=>JSON.parse(fs.readFileSync(path.join(__dirname,name),'utf8'));
-const cases=[...fixed,...read('original-office-completion-fixture.json'),...read('original-office-completion-natural-fixture.json'),...read('original-office-completion-third-fixture.json')];
+const cases=[...fixed,...read('original-office-completion-fixture.json'),...read('original-office-completion-natural-fixture.json'),...read('original-office-completion-third-fixture.json'),...read('original-office-completion-fourth-fixture.json')];
 const shared=fs.readFileSync(path.join(dist,'shared.js'),'utf8');
 const modules=['phrase-index','general-office-lexicon','professional-word-candidates','original-office-completion','completion-policy'];
 const matching=execFileSync('python3',['-B','-c','from pathlib import Path; from completion_catalog import embed_completion; root=Path("."); parts=["phrase-index","general-office-lexicon","professional-word-candidates","original-office-completion","completion-policy"]; print(embed_completion("\\n".join((root/"src"/(p+".js")).read_text(encoding="utf-8") for p in parts),root),end="")'],{cwd:root,encoding:'utf8',maxBuffer:8*1024*1024});
@@ -57,6 +57,14 @@ try{
  const quick=execFileSync(path.resolve(process.argv[2]),[a,path.join(dist,'shared.js'),b],{encoding:'utf8',maxBuffer:64*1024*1024,timeout:240000});
  assert.equal(sha(quick),sha(node),'QuickJS vs Node JSONL');
  const result=lines.map(JSON.parse),summary=result.pop();
+ // The previously verified #84 full 27,746 rows include actual native
+ // request output and the old synthetic public-ID contract. Freeze those
+ // byte-for-byte, in addition to the older 27,386 decision digest.
+ assert.equal(summary.cases,27746+232);
+ const oldSummary={nativeKinds:summary.nativeKinds,cases:27746,nativeCases:27746,learningIDs:summary.learningIDs,learningContract:summary.learningContract};
+ const oldParity=sha(lines.slice(0,27746).join('\n')+'\n'+JSON.stringify(oldSummary)+'\n');
+ assert.equal(oldParity,'f212a93ad0f15ef8f3fa5873aef846e0643d7820c6aaa4b3e9fa73f047bc684c','exact #84 old native and rule decisions');
+
  const old=fixed.map((c,i)=>{const dec=result[i].decision,options=dec?.alternatives??[],type=dec?.type==='unique'?null:dec?.type??null,common=type==='shared'?dec.suffix:null,total=type?dec.count:null,first=type==='choices'?null:type==='shared'?common:options[0],match=options.some(x=>c.expected.includes(x));let outcome;
   if(c.mode==='abstain')outcome=options.length?'falseHint':'correctAbstain';
   else if(c.mode==='ambiguous'){
@@ -69,5 +77,5 @@ try{
  const prior=sha(old.map(x=>JSON.stringify(x)).join('\n')+'\n');
  assert.equal(prior,'9cf7e33ada0e6cc06c17d77716358bd9339872d54c8991f8b796ebf88bc8a987','frozen pre-extension decisions');
  assert(summary.nativeCases>0&&summary.nativeKinds.includes('工作联系函'));
- console.log(JSON.stringify({...summary,frozenCases:fixed.length,frozenDecisionSHA256:prior,engineParitySHA256:sha(node),originalCases:cases.length-fixed.length,resourceSHA256:sha(shared)}));
+ console.log(JSON.stringify({...summary,previousParityCases:27746,previousParitySHA256:oldParity,frozenCases:fixed.length,frozenDecisionSHA256:prior,engineParitySHA256:sha(node),originalCases:cases.length-fixed.length,resourceSHA256:sha(shared)}));
 }finally{fs.rmSync(tmp,{recursive:true,force:true})}

@@ -13,7 +13,7 @@ def embed_completion(source,root):
     if source.count(general_marker)!=1: raise ValueError('General office lexicon marker missing or duplicate')
     general_data=compile_general_catalog(root/'data'/'general-office-lexicon')
     source=source.replace(general_marker,json.dumps(general_data,ensure_ascii=False,separators=(',',':')))
-    original_marker='/* ORIGINAL_COMPLETION_V1 */ null'
+    original_marker='/* ORIGINAL_COMPLETION_PACKED_V2 */ null'
     if source.count(original_marker)!=1: raise ValueError('Original completion marker missing or duplicate')
     original_data=compile_original(root/'data'/'original-completion.v1.json',general_data,phrase_data)
     source=source.replace(original_marker,json.dumps(original_data,ensure_ascii=False,separators=(',',':')))
