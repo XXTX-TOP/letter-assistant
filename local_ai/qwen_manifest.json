@@ -86,5 +86,45 @@
       }
     },
     "disable_thinking": true
+  },
+  "deepseek14": {
+    "repository": "mlx-community/DeepSeek-R1-Distill-Qwen-14B-4bit",
+    "revision": "b39611728ed604538a2a18212ce33b02f99d8de2",
+    "license": "MIT AND Apache-2.0",
+    "license_note": "DeepSeek upstream MIT, Qwen2.5 base Apache-2.0; conversion card does not separately declare a license",
+    "base_model": "deepseek-ai/DeepSeek-R1-Distill-Qwen-14B",
+    "upstream_revision": "1df8507178afcc1bef68cd8c393f61a886323761",
+    "disable_thinking": false,
+    "reasoning": "deepseek_r1",
+    "files": {
+      "config.json": {
+        "size": 868,
+        "git_blob_sha1": "1c72c7702157d4588fb410677d9c819cdda200d9"
+      },
+      "model-00001-of-00002.safetensors": {
+        "size": 5353840273,
+        "sha256": "b7376db4e170be396f25d643c0af7e53ed0ecee5828e60e4be7d8104cdddad76"
+      },
+      "model-00002-of-00002.safetensors": {
+        "size": 2955653960,
+        "sha256": "7a7fdc1c22df06b543ce482910ec1a1a00fb2e9836dd636d3c847dd5b98e42d2"
+      },
+      "model.safetensors.index.json": {
+        "size": 107336,
+        "git_blob_sha1": "7b762296a5ee48da56f5585b9c0e23ecf5c42cb8"
+      },
+      "special_tokens_map.json": {
+        "size": 485,
+        "git_blob_sha1": "1d385d62cf08bca35254547902b792c243656ec1"
+      },
+      "tokenizer.json": {
+        "size": 11422778,
+        "sha256": "e20ddafc659ba90242154b55275402edeca0715e5dbb30f56815a4ce081f4893"
+      },
+      "tokenizer_config.json": {
+        "size": 6764,
+        "git_blob_sha1": "3240a4948682325cd96df18e9bf9eabbd3631a22"
+      }
+    }
   }
 }

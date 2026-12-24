@@ -144,6 +144,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         edit.addItem(.separator())
         let ai = edit.addItem(withTitle:"本地 AI 审阅…",action:#selector(openLocalAI),keyEquivalent:"")
         ai.target=self
+        for (title,selector) in [("本地 AI 润色当前文字…",#selector(localAIPolish)),("本地 AI 提炼摘要…",#selector(localAISummary)),("本地 AI 拟定标题…",#selector(localAITitle))] {
+            let command=edit.addItem(withTitle:title,action:selector,keyEquivalent:"");command.target=self
+        }
         let modelManager = edit.addItem(withTitle:"本地 AI 模型管理…",action:#selector(openModelManager),keyEquivalent:"")
         modelManager.target=self
         let editItem = NSMenuItem();menu.addItem(editItem);editItem.submenu=edit
@@ -232,6 +235,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     @objc private func openLocalAI() {
         localAI.open(window:window,web:web,trustedPage:page)
     }
+    @objc private func localAIPolish() {localAI.open(window:window,web:web,trustedPage:page,requestedAction:.polish)}
+    @objc private func localAISummary() {localAI.open(window:window,web:web,trustedPage:page,requestedAction:.summary)}
+    @objc private func localAITitle() {localAI.open(window:window,web:web,trustedPage:page,requestedAction:.title)}
     @objc private func installWordAddin() {
         let ask=NSAlert()
         ask.messageText="安装或更新 Word 文书助手"

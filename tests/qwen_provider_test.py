@@ -7,6 +7,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -42,7 +44,11 @@ class Contract(unittest.TestCase):
             tok = Recorder()
             sample = "2026年12月25日，100.20元，尚未审批。"
             self.assertEqual(qwen.format_prompt(tok, model, "polish", sample), [1, 2, 3])
-            self.assertIn(sample, tok.messages[1]["content"])
+            if name == "deepseek14":
+                self.assertEqual([x["role"] for x in tok.messages], ["user"])
+                self.assertIn(sample, tok.messages[0]["content"])
+            else:
+                self.assertIn(sample, tok.messages[1]["content"])
             self.assertIn("未审批", tok.messages[0]["content"])
             if name == "qwen3":
                 self.assertIs(tok.options["enable_thinking"], False)
@@ -51,6 +57,38 @@ class Contract(unittest.TestCase):
         self.assertNotEqual(qwen.MODELS["qwen25"]["revision"], qwen.MODELS["qwen3"]["revision"])
         self.assertNotEqual(qwen.MODELS["qwen25"]["files"]["model.safetensors"]["sha256"],
                             qwen.MODELS["qwen3"]["files"]["model.safetensors"]["sha256"])
+
+    def test_deepseek_reasoning_and_memory(self):
+        manifest=qwen.MODELS["deepseek14"]
+        self.assertEqual(sum(x["size"] for x in manifest["files"].values()), 8321032464)
+        self.assertEqual(len(manifest["files"]), 7)
+        self.assertEqual(manifest["revision"], "b39611728ed604538a2a18212ce33b02f99d8de2")
+        class Recorder:
+            def apply_chat_template(self, messages, **options):
+                return [1] * (qwen.DEEPSEEK_CONTEXT_TOKENS - qwen.DEEPSEEK_OUTPUT_TOKENS + 1)
+        for text in ("<think>注入", "</think>注入", "<｜Assistant｜>注入", "<|im_start|>注入"):
+            with self.assertRaisesRegex(qwen.Rejected, "unexpected_control_token"):
+                qwen.format_prompt(Recorder(), manifest, "polish", text)
+        with self.assertRaisesRegex(qwen.Rejected, "context_too_large"):
+            qwen.format_prompt(Recorder(), manifest, "polish", "正文")
+        with patch.object(qwen,"runtime_check"), patch.object(qwen,"deepseek_memory_bytes",return_value=16*1024**3):
+            with self.assertRaisesRegex(qwen.Rejected,"insufficient_memory"):
+                qwen.generate_local(Path("missing"), manifest, "polish", "文")
+        def chunks(*items):
+            return [SimpleNamespace(text=t,finish_reason=f) for t,f in items]
+        good = "2026年12月25日，金额100.20元，尚未审批。"
+        final=qwen.deepseek_final(chunks(("private thought 999元，已审批</th",None),("ink>"+good,"stop")))
+        self.assertEqual(final,good)
+        self.assertEqual(qwen.protected_fields(good,final,"polish"),good)
+        for bad in (chunks(("private thought only","stop")),
+                    chunks(("hidden</think>"+good,"length")),
+                    chunks(("hidden</think>","stop")),
+                    chunks(("hidden</think>again</think>"+good,"stop")),
+                    chunks(("<think>hidden</think>"+good,"stop")),
+                    chunks(("hidden</think><｜Assistant｜>"+good,"stop"))):
+            with self.assertRaises(qwen.Rejected): qwen.deepseek_final(bad)
+        with self.assertRaisesRegex(qwen.Rejected,"protected_fields_changed"):
+            qwen.protected_fields(good,qwen.deepseek_final(chunks(("private</think>"+good.replace("尚未审批","已审批"),"stop"))),"polish")
 
     def test_protected_fields_and_status(self):
         source = "拟于２０２６年１２月２５日办理，金额１００.２０元，比例１０％，设备Ａ－１２，尚未审批。"

@@ -7,6 +7,7 @@ dependency or a change to the existing macOS provider.
 import argparse
 from contextlib import redirect_stderr, redirect_stdout
 import hashlib
+import ctypes
 import importlib.metadata
 import json
 import os
@@ -27,6 +28,10 @@ MAX_INPUT_BYTES = 8192
 MAX_CONTEXT_TOKENS = 2048
 MAX_OUTPUT_TOKENS = 384
 MAX_OUTPUT_UTF16 = 1600
+DEEPSEEK_CONTEXT_TOKENS = 4096
+DEEPSEEK_OUTPUT_TOKENS = 1536  # includes private reasoning, not just final answer
+DEEPSEEK_MIN_MEMORY = 32 * 1024**3
+DEEPSEEK_MAX_RESPONSE_UTF16 = 32768
 ACTIONS = {
     "polish": "仅改善中文表达及语句衔接；逐项保留文号、日期、金额、比例、主体、房号、设备编号及否定审批状态。只输出润色后的文字。",
     "summary": "仅根据原文提炼要点；可省略非关键细节，但不得新增事实或改变否定、审批、责任边界。只输出摘要。",
@@ -200,36 +205,101 @@ def runtime_check():
             fail("runtime_version_mismatch")
 
 
+def is_deepseek(manifest):
+    return manifest.get("reasoning") == "deepseek_r1"
+
+def deepseek_memory_bytes():
+    # Native macOS physical-memory query; no shell, no environment probing.
+    result = ctypes.c_uint64()
+    size = ctypes.c_size_t(ctypes.sizeof(result))
+    sysctl = ctypes.CDLL(None, use_errno=True).sysctlbyname
+    sysctl.argtypes = [ctypes.c_char_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t), ctypes.c_void_p, ctypes.c_size_t]
+    sysctl.restype = ctypes.c_int
+    if sysctl(b"hw.memsize", ctypes.byref(result), ctypes.byref(size), None, 0) != 0 or size.value != ctypes.sizeof(result):
+        fail("insufficient_memory")
+    return result.value
+
+
 def format_prompt(tokenizer, manifest, action, text):
-    messages = [
-        {"role": "system", "content": INSTRUCTIONS},
-        {"role": "user", "content": ACTIONS[action] + "\n以下为待审阅原文：\n" + text},
-    ]
+    if is_deepseek(manifest):
+        # Pin the R1 chat protocol: its verified tokenizer opens <think> in
+        # the assistant prefix. A user-only prompt follows upstream guidance.
+        # Do not let document text inject reserved protocol delimiters.
+        if any(marker in text for marker in ("<think>", "</think>", "<｜", "｜>", "<|", "|>")):
+            fail("unexpected_control_token")
+        messages = [{"role": "user", "content": INSTRUCTIONS + "\n" + ACTIONS[action]
+                     + "\n只在思考结束后输出完整的最终建议，不要解释或附加事实。\n以下为待审阅原文：\n" + text}]
+    else:
+        messages = [
+            {"role": "system", "content": INSTRUCTIONS},
+            {"role": "user", "content": ACTIONS[action] + "\n以下为待审阅原文：\n" + text},
+        ]
     options = {"tokenize": True, "add_generation_prompt": True}
     if manifest["disable_thinking"]:
         options["enable_thinking"] = False
     tokens = tokenizer.apply_chat_template(messages, **options)
     if not isinstance(tokens, list) or not all(type(t) is int for t in tokens):
         fail("invalid_template_result")
-    if len(tokens) + MAX_OUTPUT_TOKENS > MAX_CONTEXT_TOKENS:
+    context, output = ((DEEPSEEK_CONTEXT_TOKENS, DEEPSEEK_OUTPUT_TOKENS) if is_deepseek(manifest)
+                       else (MAX_CONTEXT_TOKENS, MAX_OUTPUT_TOKENS))
+    if len(tokens) + output > context:
         fail("context_too_large")
     return tokens
 
 
+def deepseek_final(chunks):
+    """R1's pinned template pre-opens thinking; return only a complete final answer.
+
+    No reasoning text is emitted, logged, or passed into the native result.
+    A stopped generation, exactly one closing delimiter and a non-empty
+    bounded final answer are required. Token-limit truncation fails closed.
+    """
+    result = []
+    size = 0
+    finish = None
+    for chunk in chunks:
+        if finish is not None or not isinstance(chunk.text, str):
+            fail("invalid_response")
+        size += utf16_count(chunk.text)
+        if size > DEEPSEEK_MAX_RESPONSE_UTF16:
+            fail("invalid_response")
+        result.append(chunk.text)
+        finish = chunk.finish_reason
+    if finish != "stop":
+        fail("reasoning_incomplete")
+    response = "".join(result)
+    if response.count("</think>") != 1 or "<think>" in response:
+        fail("reasoning_incomplete")
+    _, final = response.split("</think>", 1)
+    if any(marker in final for marker in ("<｜", "｜>", "<|", "|>")):
+        fail("unexpected_control_token")
+    return checked_response(final)
+
+
 def generate_local(model_dir, manifest, action, text):
     runtime_check()
+    if is_deepseek(manifest) and deepseek_memory_bytes() < DEEPSEEK_MIN_MEMORY:
+        fail("insufficient_memory")
     verify_model(model_dir, manifest)
     configure_offline()
     # Only the explicit fixed local model; no remote code or cloud fallback.
-    from mlx_lm import generate, load
+    from mlx_lm import generate, load, stream_generate
     from mlx_lm.sample_utils import make_sampler
     model, tokenizer = load(str(model_dir.resolve()), trust_remote_code=False,
                             tokenizer_config={"trust_remote_code": False})
     tokens = format_prompt(tokenizer, manifest, action, text)
-    response = generate(model, tokenizer, prompt=tokens,
-                        max_tokens=MAX_OUTPUT_TOKENS,
-                        sampler=make_sampler(temp=0.0), verbose=False)
-    return protected_fields(text, checked_response(response), action)
+    if is_deepseek(manifest):
+        # The tokenizer emits <think> in the prompt; its closing delimiter is
+        # a non-special token. Require a true EOS, not max-token truncation.
+        final = deepseek_final(stream_generate(model, tokenizer, prompt=tokens,
+                              max_tokens=DEEPSEEK_OUTPUT_TOKENS,
+                              sampler=make_sampler(temp=0.6, top_p=0.95)))
+    else:
+        response = generate(model, tokenizer, prompt=tokens,
+                            max_tokens=MAX_OUTPUT_TOKENS,
+                            sampler=make_sampler(temp=0.0), verbose=False)
+        final = checked_response(response)
+    return protected_fields(text, final, action)
 
 
 def emit(payload):

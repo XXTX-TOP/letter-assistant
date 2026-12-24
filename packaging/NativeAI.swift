@@ -8,7 +8,7 @@ import FoundationModels
 #endif
 
 // Never fetch a complete document, clipboard, file or arbitrary JavaScript.
-// Only the selected text of visible, editable title/body fields is admitted.
+// Only the selected text or bounded active visible, editable title/body field is admitted.
 enum LocalAIAction: Int, CaseIterable {
     case polish, summary, title
     var label: String {
@@ -56,8 +56,12 @@ struct LocalAIRequest {
             typeof el.selectionStart !== 'number' ||
             typeof el.selectionEnd !== 'number') return null;
         const count = el.selectionEnd - el.selectionStart;
-        if (!Number.isInteger(count) || count < 1 || count > 800) return null;
-        return {field:el.id,text:el.value.slice(el.selectionStart,el.selectionEnd)};
+        if (!Number.isInteger(count) || count < 0) return null;
+        const length = count === 0 ? el.value.length : count;
+        if (length > 800) return {field:el.id,tooLong:true};
+        if (length < 1) return null;
+        const text = count === 0 ? el.value : el.value.slice(el.selectionStart,el.selectionEnd);
+        return {field:el.id,text:text};
         """
 }
 
@@ -133,19 +137,37 @@ struct LocalAIReviewState {
 }
 
 enum LocalAIBackend: Int, CaseIterable {
-    case apple, qwen25, qwen3
+    case apple, qwen25, qwen3, deepseek14
+    static let managedModels: [LocalAIBackend] = [.qwen25, .qwen3, .deepseek14]
+    var hasRequiredMemory: Bool {
+        self != .deepseek14 || ProcessInfo.processInfo.physicalMemory >= 32 * 1024 * 1024 * 1024
+    }
+    var downloadLabel: String {
+        switch self {
+        case .apple: return "系统模型"
+        case .qwen25: return "约880 MB"
+        case .qwen3: return "约984 MB"
+        case .deepseek14: return "约8.32 GB · 实验"
+        }
+    }
     var label: String {
         switch self {
         case .apple: return "Apple Intelligence"
         case .qwen25: return "Qwen2.5 1.5B（MLX）"
         case .qwen3: return "Qwen3 1.7B（MLX）"
+        case .deepseek14: return "DeepSeek-R1 14B（MLX，实验）"
         }
+    }
+    var preferenceID: String { modelID ?? "apple" }
+    static func preferred(_ value: String?) -> LocalAIBackend {
+        allCases.first{ $0.preferenceID == value } ?? .apple
     }
     var modelID: String? {
         switch self {
         case .apple: return nil
         case .qwen25: return "qwen25"
         case .qwen3: return "qwen3"
+        case .deepseek14: return "deepseek14"
         }
     }
 }
@@ -208,6 +230,7 @@ struct QwenConfiguration: Sendable {
     let model: URL
     let modelID: String
     let home: URL
+    var timeoutSeconds: TimeInterval { modelID == "deepseek14" ? 300 : 180 }
     var arguments: [String] {
         // No shell, user text, arbitrary executable, model name or URL in argv.
         ["-I", "-B", script.path, "review", "--model", modelID, "--model-dir", model.path]
@@ -222,7 +245,7 @@ struct QwenConfiguration: Sendable {
 
 enum LocalQwen {
     private static let limit = 32768
-    enum Failure: Error { case unavailable, response, launch, protectedFields }
+    enum Failure: Error { case unavailable, response, launch, protectedFields, reasoningIncomplete, insufficientMemory }
     struct ModelEntry: Decodable {
         struct File: Decodable { let size: Int64 }
         let files: [String: File]
@@ -231,7 +254,7 @@ enum LocalQwen {
     static func configuration(_ backend: LocalAIBackend, home: URL = FileManager.default.homeDirectoryForCurrentUser,
                               resources: URL? = Bundle.main.resourceURL) -> QwenConfiguration? {
 #if arch(arm64)
-        guard #available(macOS 14.0, *), FileManager.default.isExecutableFile(atPath: QwenConfiguration.sandbox.path) else { return nil }
+        guard #available(macOS 14.0, *), backend.hasRequiredMemory, FileManager.default.isExecutableFile(atPath: QwenConfiguration.sandbox.path) else { return nil }
         return discover(backend, home: home, resources: resources)
 #else
         return nil
@@ -364,7 +387,7 @@ final class QwenProcess: @unchecked Sendable {
         }
         // Bound even a stuck local runtime; do not wait forever on a pipe.
         let timeout = DispatchWorkItem { [weak self] in self?.stop() }
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 180, execute: timeout)
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + config.timeoutSeconds, execute: timeout)
         defer { timeout.cancel() }
         // Parent closes its inherited endpoints; this makes EOF observable.
         try? toChild.fileHandleForReading.close()
@@ -386,8 +409,14 @@ final class QwenProcess: @unchecked Sendable {
             lock.unlock()
             guard !cancelled else { throw CancellationError() }
             if process.terminationStatus != 0 {
-                if let error=try? JSONSerialization.jsonObject(with:output) as? [String:Any],
-                   error["error"] as? String == "protected_fields_changed" {throw LocalQwen.Failure.protectedFields}
+                if let error=try? JSONSerialization.jsonObject(with:output) as? [String:Any], let code=error["error"] as? String {
+                    switch code {
+                    case "protected_fields_changed": throw LocalQwen.Failure.protectedFields
+                    case "reasoning_incomplete": throw LocalQwen.Failure.reasoningIncomplete
+                    case "insufficient_memory": throw LocalQwen.Failure.insufficientMemory
+                    default: break
+                    }
+                }
                 throw LocalQwen.Failure.launch
             }
             return output
@@ -405,11 +434,12 @@ enum LocalAIProvider {
     @MainActor static func unavailableReason(_ backend: LocalAIBackend = .apple) -> String? {
         if backend != .apple {
 #if arch(arm64)
+            if !backend.hasRequiredMemory { return "DeepSeek 14B 实验模型要求至少 32 GiB 物理内存；请主动选其他模型。" }
             return LocalQwen.configuration(backend) == nil
-                ? "未检测到完整本地 Qwen 运行环境（模型、运行时或系统网络隔离工具）。可从「编辑 → 本地 AI 模型管理…」主动安装；不会自动下载。"
+                ? "未检测到完整本地 MLX 运行环境（模型、运行时或系统网络隔离工具）。可打开「本地 AI 模型管理…」主动安装；不会自动下载。"
                 : nil
 #else
-            return "Qwen MLX 审阅需要 Apple 芯片 Mac。"
+            return "MLX 审阅需要 Apple 芯片 Mac。"
 #endif
         }
 #if canImport(FoundationModels) && arch(arm64) && !LETTER_DISABLE_FOUNDATION_MODELS
@@ -484,7 +514,7 @@ final class NativeAI: NSObject {
     private weak var copyButton: NSButton?
     private weak var cancelButton: NSButton?
 
-    func open(window: NSWindow, web: WKWebView, trustedPage: URL) {
+    func open(window: NSWindow, web: WKWebView, trustedPage: URL, requestedAction:LocalAIAction? = nil) {
         guard panel == nil, capture == nil, window.attachedSheet == nil else { return }
         guard web.url?.isFileURL == true,
               web.url?.resolvingSymlinksInPath() == trustedPage.resolvingSymlinksInPath() else { return }
@@ -497,11 +527,16 @@ final class NativeAI: NSObject {
             guard window.attachedSheet == nil,
                   web.url?.isFileURL == true,
                   web.url?.resolvingSymlinksInPath() == trustedPage.resolvingSymlinksInPath() else { return }
-            guard let request = LocalAIRequest(selection: try? result.get()) else {
-                self.alert(window, "请先在标题或正文中选中 1–800 个字符，再打开本地 AI。")
+            let selection=try? result.get()
+            if let item=selection as? [String:Any], item["tooLong"] as? Bool == true {
+                self.alert(window, "当前文字超过800个UTF-16字符，请选中较短的一段分次审阅；不会自动截断。")
                 return
             }
-            self.show(window, request: request)
+            guard let request = LocalAIRequest(selection: selection) else {
+                self.alert(window, "请先点击正在编辑的标题或正文，或选中1–800个字符，再打开本地 AI。")
+                return
+            }
+            self.show(window, request: request, requestedAction:requestedAction)
         }
     }
 
@@ -526,19 +561,22 @@ final class NativeAI: NSObject {
         return (scroll, text)
     }
 
-    private func show(_ window: NSWindow, request: LocalAIRequest) {
+    private func show(_ window: NSWindow, request: LocalAIRequest,requestedAction:LocalAIAction?) {
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 600, height: 545),
                             styleMask: [.titled], backing: .buffered, defer: false)
         panel.title = "本地 AI 审阅"
         panel.isReleasedWhenClosed = false
         let notice = NSTextField(wrappingLabelWithString:
-            "仅在点击生成后，将下方所选文字交给明确选择的本机模型处理。不会自动下载、上传或改写文稿。建议可能出错，请人工复核。")
+            "仅在您主动生成建议后，将下方选区或当前字段交给明确选择的本机模型处理。不会自动下载、上传或改写文稿。建议可能出错，请人工复核。")
         let provider = NSPopUpButton(frame:.zero,pullsDown:false)
         provider.addItems(withTitles: LocalAIBackend.allCases.map(\.label))
+        let savedProvider=UserDefaults.standard.string(forKey:"localAI.lastProvider")
+        provider.selectItem(at:LocalAIBackend.preferred(savedProvider).rawValue)
         provider.target = self
         provider.action = #selector(backendChanged)
         let picker = NSPopUpButton(frame:.zero,pullsDown:false)
         picker.addItems(withTitles: LocalAIAction.allCases.map(\.label))
+        if let action=requestedAction ?? LocalAIAction(rawValue:UserDefaults.standard.integer(forKey:"localAI.lastAction")) {picker.selectItem(at:action.rawValue)}
         let original = textBox(request.text, height: 110)
         let suggestion = textBox("", height: 150)
         let status = NSTextField(wrappingLabelWithString: "请选择任务，点击生成建议。")
@@ -576,6 +614,15 @@ final class NativeAI: NSObject {
             guard let self, self.panel === panel else { return }
             self.reset()
         }
+        // A direct menu command is an explicit request to generate, but only
+        // reuse a previously submitted model. No saved provider means review
+        // the choice first; an unavailable saved provider never auto-switches.
+        if requestedAction != nil, LocalAIBackend.allCases.contains(where:{$0.preferenceID == savedProvider}), generate.isEnabled {
+            DispatchQueue.main.async { [weak self,weak panel] in
+                guard let self,self.panel === panel else {return}
+                self.runGeneration()
+            }
+        }
     }
 
     @objc private func backendChanged() {
@@ -605,13 +652,17 @@ final class NativeAI: NSObject {
             status?.stringValue = reason
             return
         }
+        // Remember only the model/task the user explicitly submitted; next
+        // opening still requires a fresh Generate click and availability check.
+        UserDefaults.standard.set(backend.preferenceID,forKey:"localAI.lastProvider")
+        UserDefaults.standard.set(action.rawValue,forKey:"localAI.lastAction")
         let token = state.start()
         generateButton?.isEnabled = false
         picker?.isEnabled = false
         backendPicker?.isEnabled = false
         copyButton?.isEnabled = false
         resultView?.string = ""
-        status?.stringValue = "正在本机生成建议…"
+        status?.stringValue = backend == .deepseek14 ? "正在本机生成最终建议（最长约5分钟，思考内容不显示，可取消）…" : "正在本机生成建议…"
         cancelButton?.title = "取消并关闭"
         task = Task { [weak self] in
             let suggestion: String?
@@ -620,6 +671,12 @@ final class NativeAI: NSObject {
             catch LocalQwen.Failure.protectedFields {
                 suggestion = nil
                 blocked = "检测到关键字段或审批状态变化，已拒绝本次建议。"
+            } catch LocalQwen.Failure.reasoningIncomplete {
+                suggestion = nil
+                blocked = "模型未完整生成最终建议，已拒绝截断结果；请缩短原文后重试或主动选择其他模型。"
+            } catch LocalQwen.Failure.insufficientMemory {
+                suggestion = nil
+                blocked = "此模型需要至少 32 GiB 物理内存。"
             }catch{suggestion=nil}
             if let suggestion { blocked=LocalAIProtection.rejection(request.text,suggestion,action) }
             guard !Task.isCancelled, let self,

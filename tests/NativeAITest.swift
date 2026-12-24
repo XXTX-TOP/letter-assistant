@@ -62,6 +62,9 @@ struct NativeAITest {
             precondition(LocalAIProvider.unavailableReason() != nil)
         }
 #endif
+        precondition(LocalAIBackend.managedModels.compactMap(\.modelID) == ["qwen25","qwen3","deepseek14"])
+        precondition(LocalAIBackend.preferred("deepseek14") == .deepseek14)
+        precondition(LocalAIBackend.preferred("invalid") == .apple)
         // Fixed paths/argv, explicit backend, bounded JSON, non-executable
         // mock files only. The actual inference smoke is a separate job.
         let fm = FileManager.default
@@ -103,6 +106,7 @@ struct NativeAITest {
         try! Data("invalid".utf8).write(to:portableRoot.appendingPathComponent(".letter-runtime-ready"))
         precondition(LocalQwen.runtimePython(home:root,resources:resources)?.path==python.path)
         precondition(LocalQwen.discover(.qwen3, home: root, resources: resources) == nil)
+        precondition(LocalQwen.discover(.deepseek14, home: root, resources: resources) == nil)
         precondition(LocalQwen.discover(.apple, home: root, resources: resources) == nil)
         try! Data("more".utf8).write(to: model.appendingPathComponent("config.json"))
         precondition(LocalQwen.discover(.qwen25, home: root, resources: resources) == nil)

@@ -116,7 +116,7 @@ def install_model(model, destination, manifest=None, fetch=None, staging=None):
     total = sum(entry["size"] for entry in manifest["files"].values())
     # Leave room for full download and a conservative margin; no duplicate
     # copy is required during atomic publication.
-    if shutil.disk_usage(destination.parent).free < total + 128 * 1024 * 1024:
+    if shutil.disk_usage(destination.parent).free < total + (2 * 1024**3 if qwen.is_deepseek(manifest) else 128 * 1024**2):
         fail("insufficient_disk")
     with tempfile.TemporaryDirectory(prefix=".letter-qwen-model-install-", dir=staging or destination.parent) as temporary:
         stage = Path(temporary) / "assets"
@@ -138,7 +138,7 @@ def import_model(model, source, destination, staging=None):
         fail("destination_exists")
     qwen.verify_model(source, manifest, strict=False)
     total = sum(entry["size"] for entry in manifest["files"].values())
-    if shutil.disk_usage(destination.parent).free < total + 128 * 1024 * 1024:
+    if shutil.disk_usage(destination.parent).free < total + (2 * 1024**3 if qwen.is_deepseek(manifest) else 128 * 1024**2):
         fail("insufficient_disk")
     with tempfile.TemporaryDirectory(prefix=".letter-qwen-model-install-", dir=staging or destination.parent) as temporary:
         stage = Path(temporary) / "assets"
