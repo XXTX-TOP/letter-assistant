@@ -14,7 +14,7 @@ enum Action {
     SHOW_LOG,FONT_GUIDE,DISMISS_NOTE,NOTICE_SETUP,OPEN_STAGING,OPEN_REGISTER,WORD_COMPLETION,
     FORM_PANEL=201,PREVIEW,BRAND,FORM_INFO,PROOF,STATUS,AUTHOR,NOTE_TEXT,FIELD_START=1000
 };
-constexpr UINT_PTR LAYOUT_TIMER=71,DRAFT_TIMER=72,GHOST_TIMER=73;
+constexpr UINT_PTR LAYOUT_TIMER=71,DRAFT_TIMER=72,GHOST_TIMER=91;
 constexpr UINT FOCUS_MOVE=WM_APP+3,SELF_CHECK=WM_APP+4;
 constexpr wchar_t CLASS_NAME[]=L"XXTX.Letter.Windows";
 constexpr wchar_t DRAFT_TYPE[]=L"可编辑文稿 (*.json)\0*.json\0\0";
@@ -62,6 +62,8 @@ class Workspace {
     bool ghostPainted=false;
     HWND ghostPending=nullptr;
     ULONGLONG ghostDue=0;
+    const char* ghostPhase="initial";
+    UINT ghostCancelMessage=0;
 
     size_t revision=0;
     int hot=-1,formWidth=450;
@@ -145,7 +147,7 @@ class Workspace {
         case WM_SHOWWINDOW:case WM_ENABLE:case WM_CONTEXTMENU:
         case WM_WINDOWPOSCHANGING:case WM_SETFONT:
         case WM_IME_STARTCOMPOSITION:case WM_IME_COMPOSITION:case WM_IME_ENDCOMPOSITION:
-        case WM_NCDESTROY:app.clearGhost();break;
+        case WM_NCDESTROY:if(app.ghostPending)app.ghostCancelMessage=msg;app.clearGhost();break;
         }
         // Multiline EDIT does not send EN_CHANGE for WM_SETTEXT. Mark it
         // explicitly for programmatic replacements and assistive input.
@@ -749,45 +751,49 @@ class Workspace {
     }
     void clearGhost(){
         if(win)KillTimer(win,GHOST_TIMER);
+        if(ghostPending)ghostPhase="cancelled-pending";
         ghostPending=nullptr;ghostDue=0;ghost.reset();ghostPainted=false;
         if(ghostView&&IsWindow(ghostView)&&IsWindowVisible(ghostView))ShowWindow(ghostView,SW_HIDE);
     }
     void queueGhost(HWND edit){
         clearGhost();
+        ghostPhase="queue-ineligible";ghostCancelMessage=0;
         if(completionField(edit)&&SetTimer(win,GHOST_TIMER,100,nullptr)){
-            ghostPending=edit;ghostDue=GetTickCount64()+100;
+            ghostPending=edit;ghostDue=GetTickCount64()+100;ghostPhase="armed";
         }
     }
     // A read-only one-line annotation, never part of EDIT text or layout.
     // The whole measured glyph rectangle must fit the real formatting area,
     // EDIT viewport and enclosing scroll pane; otherwise F8 remains available.
-    bool ghostRect(const Completion& choice,RECT& destination) const{
+    bool ghostRect(const Completion& choice,RECT& destination,const char** reason=nullptr) const{
+        auto reject=[&](const char* why){if(reason)*reason=why;return false;};
         HWND field=choice.field;
         if(choice.primary.empty()||choice.choices.empty()||choice.choices.front()!=choice.primary||
-           !completionField(field)||kind!=choice.kind||contents(field)!=choice.value)return false;
+           !completionField(field)||kind!=choice.kind||contents(field)!=choice.value)return reject("candidate-ineligible");
         DWORD a=0,b=0;SendMessageW(field,EM_GETSEL,(WPARAM)&a,(LPARAM)&b);
-        if(a!=b||size_t(a)!=choice.pos)return false;
+        if(a!=b||size_t(a)!=choice.pos)return reject("caret-selection");
         POINT point{};
-        if(!GetCaretPos(&point))return false;
+        if(!GetCaretPos(&point))return reject("caret-unavailable");
         RECT format{},bounds=client(field);
         SendMessageW(field,EM_GETRECT,0,(LPARAM)&format);
         RECT region{};
-        if(!IntersectRect(&region,&format,&bounds))return false;
+        if(!IntersectRect(&region,&format,&bounds))return reject("format-empty");
         HFONT font=(HFONT)SendMessageW(field,WM_GETFONT,0,0);
-        HDC dc=GetDC(field);if(!dc||!font){if(dc)ReleaseDC(field,dc);return false;}
+        HDC dc=GetDC(field);if(!dc||!font){if(dc)ReleaseDC(field,dc);return reject("font-unavailable");}
         auto prior=SelectObject(dc,font);SIZE measured{};TEXTMETRICW metrics{};
         bool valid=prior&&prior!=HGDI_ERROR&&GetTextExtentPoint32W(dc,choice.primary.c_str(),int(choice.primary.size()),&measured)&&GetTextMetricsW(dc,&metrics);
         if(prior&&prior!=HGDI_ERROR)SelectObject(dc,prior);ReleaseDC(field,dc);
-        if(!valid||measured.cx<=0||metrics.tmHeight<=0)return false;
+        if(!valid||measured.cx<=0||metrics.tmHeight<=0)return reject("font-metrics");
         // Leave the real caret unobscured. Never wrap the annotation.
         RECT local{point.x+1,point.y,point.x+1+measured.cx,point.y+metrics.tmHeight};
-        if(local.left<region.left||local.top<region.top||local.right>region.right||local.bottom>region.bottom)return false;
+        if(local.left<region.left||local.top<region.top||local.right>region.right||local.bottom>region.bottom)return reject("edit-clipped");
         POINT points[2]{{local.left,local.top},{local.right,local.bottom}};
         if(!ClientToScreen(field,&points[0])||!ClientToScreen(field,&points[1])||
-           !ScreenToClient(panel,&points[0])||!ScreenToClient(panel,&points[1]))return false;
+           !ScreenToClient(panel,&points[0])||!ScreenToClient(panel,&points[1]))return reject("coordinate-map");
         destination={points[0].x,points[0].y,points[1].x,points[1].y};
         auto paneBounds=client(panel);
-        return destination.left>=0&&destination.top>=0&&destination.right<=paneBounds.right&&destination.bottom<=paneBounds.bottom;
+        if(destination.left<0||destination.top<0||destination.right>paneBounds.right||destination.bottom>paneBounds.bottom)return reject("panel-clipped");
+        return true;
     }
     static LRESULT CALLBACK ghostWindow(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR id,DWORD_PTR data){
         auto& app=*(Workspace*)data;
@@ -819,23 +825,26 @@ class Workspace {
         if(!ghostPending||GetTickCount64()<ghostDue)return;
         HWND edit=ghostPending;
         clearGhost();
-        if(!completionField(edit))return;
+        if(!completionField(edit)){ghostPhase="refresh-ineligible";return;}
         auto next=completionFor();RECT r{};
-        if(!next||!ghostRect(*next,r))return;
+        if(!next){ghostPhase="no-candidate";return;}
+        if(!ghostRect(*next,r,&ghostPhase))return;
+        ghostPhase="geometry-valid";
         if(!ghostView){
             ghostView=CreateWindowExW(WS_EX_TRANSPARENT,L"STATIC",L"",WS_CHILD|WS_CLIPSIBLINGS,
                 0,0,1,1,panel,nullptr,GetModuleHandleW(nullptr),nullptr);
-            if(!ghostView)return;
+            if(!ghostView){ghostPhase="window-create";return;}
             if(!SetWindowSubclass(ghostView,ghostWindow,1,(DWORD_PTR)this)){
-                DestroyWindow(ghostView);ghostView=nullptr;return;
+                DestroyWindow(ghostView);ghostView=nullptr;ghostPhase="subclass-create";return;
             }
         }
         ghost=std::move(next);
         if(!SetWindowPos(ghostView,HWND_TOP,r.left,r.top,r.right-r.left,r.bottom-r.top,SWP_NOACTIVATE|SWP_SHOWWINDOW)){
-            clearGhost();return;
+            ghostPhase="window-position";clearGhost();return;
         }
         InvalidateRect(ghostView,nullptr,FALSE);UpdateWindow(ghostView);
-        if(!ghostPainted)clearGhost();
+        if(!ghostPainted){ghostPhase="paint-missing";clearGhost();}
+        else ghostPhase="painted";
     }
     bool takeGhost(){
         RECT expected{},current{};
@@ -1108,7 +1117,7 @@ class Workspace {
         }
         case peers::READY:room.ready();return 0;
         case WM_TIMER:
-            if(w==GHOST_TIMER){refreshGhost();return 0;}
+            if(w==GHOST_TIMER){try{refreshGhost();}catch(const std::exception&){clearGhost();ghostPhase="refresh-error";}return 0;}
             if(room.timer(w))return 0;
             if(w==LAYOUT_TIMER||w==DRAFT_TIMER){
                 KillTimer(win,w);
@@ -1296,7 +1305,8 @@ class Workspace {
         };
         show(L"",L'消');
         if(!ghost||!ghostPainted||!IsWindowVisible(ghostView)||ghost->primary!=L"防"||contents(completionBody)!=L"消")
-            throw std::runtime_error("Native visible ghost did not paint");
+            throw std::runtime_error(std::string("Native visible ghost did not paint: ")+ghostPhase+
+                ", cancel="+std::to_string(ghostCancelMessage)+", typed="+std::to_string(contents(completionBody)==L"消")+", candidate="+std::to_string(bool(ghost))+", drawn="+std::to_string(ghostPainted)+", visible="+std::to_string(ghostView&&IsWindowVisible(ghostView)));
         RECT shown=client(ghostView);HDC drawn=GetDC(ghostView);int paintedPixels=0;
         if(drawn){
             for(int y=0;y<shown.bottom;++y)for(int x=0;x<shown.right;++x){
