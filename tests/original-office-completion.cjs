@@ -7,7 +7,7 @@ const root=path.resolve(__dirname,'..'),src=fs.readFileSync(path.join(root,'src/
 const [p,o,x]=JSON.parse(execFileSync('python3',['-B','-c','import json; from pathlib import Path; from phrase_catalog import compile_catalog; from general_lexicon_catalog import compile_general_catalog; from original_completion_catalog import compile_original; p=compile_catalog(Path("data/professional-phrases.v1.json"),Path("data/engineering-terms.v1.json")); o=compile_general_catalog(Path("data/general-office-lexicon")); print(json.dumps([p,o,compile_original(Path("data/original-completion.v1.json"),o,p)],ensure_ascii=False))'],{cwd:root,encoding:'utf8',maxBuffer:2*1024*1024}));
 const pi=require('../src/phrase-index.js'),gf=require('../src/general-office-lexicon.js').create, general=gf(o),words=require('../src/professional-word-candidates.js'),extra=require('../src/original-office-completion.js').create(x,gf);
 assert.equal(o.words.split('\n').length,4275);assert.equal(p.rows.length,250);assert.equal(p.terms.length,36);
-assert.equal(x.wordCount,1244);assert.equal(x.phraseCount,420);assert.equal(x.anchors.length,28);
+assert.equal(x.wordCount,1385);assert.equal(x.phraseCount,454);assert.equal(x.anchors.length,28);
 assert.equal(x.anchors.filter(r=>r[0].length===1).length,10);
 assert.equal(extra.stats().words.loaded,false);
 const a=src.indexOf(' const groups='),b=src.indexOf(' let provider=');
@@ -88,8 +88,38 @@ const seventhCoverage=JSON.parse(coverageBytes);assert.equal(seventhCoverage.len
 let seventhCoverageHits=0,seventhCoverageComplete=0,seventhCoverageWithdrawn=0;
 for(const r of seventhCoverage){const got=lookup(r.kind,r.input);if(r.mode==='abstain'){assert.equal(got,null,r.input);seventhCoverageComplete++;}else if(r.term===withdrawnSeventh){assert.deepEqual(r.expected,['时反馈。']);assert.equal(got,null,r.input);seventhCoverageWithdrawn++;}else{assert.equal(got?.primary,r.expected[0],r.input);seventhCoverageHits++;}}
 assert.equal(seventhCoverageHits,624);assert.equal(seventhCoverageComplete,313);assert.equal(seventhCoverageWithdrawn,2);
+// Eighth extension: protect the complete already corrected seventh decisions
+// (including intentionally withdrawn prior targets), not merely target contains.
+const digestDecisions=rs=>require('node:crypto').createHash('sha256').update(rs.map(r=>JSON.stringify(lookup(r.kind,r.input))).join('\n')+'\n').digest('hex');
+assert.equal(digestDecisions([...seventh,...seventhCoverage]),'c1722aac912fd8dcbf470cf3dd8067b92ec95a5285e5a323ab6b9f51f138f78b','all prior 493+939 full decisions');
+const eighthAccepted=new Set(JSON.parse(fs.readFileSync(path.join(__dirname,'original-office-completion-eighth-accepted.json'),'utf8')));assert.equal(eighthAccepted.size,175);
+const eighthBytes=fs.readFileSync(path.join(__dirname,'original-office-completion-eighth-fixture.json'));
+assert.equal(require('node:crypto').createHash('sha256').update(eighthBytes).digest('hex'),'b1cc681209aeade3d6fb83e8fc5be41bd9ee5f68eeea2efd09cc452f440391fc');
+const eighth=JSON.parse(eighthBytes);assert.equal(eighth.length,370);assert.equal(new Set(eighth.map(r=>r.kind+'\0'+r.input)).size,370);
+const eighthUnselected=eighth.filter(r=>!eighthAccepted.has(r.term));assert.equal(eighthUnselected.length,195);
+assert.equal(digestDecisions(eighthUnselected),'7f4cee6488158329d89fafb3e2ea910200c04fdca7a5c3719ee71a9d2c7848c0','all unselected/old/sensitive full decisions');
+const eighthChoices={"办公设备领用":["报废","调拨","领用"],"办公设备报废":["报废","调拨","领用"],"征求意见汇总":["反馈","汇总"]};
+let eighthHits=0,eighthChoiceHits=0,eighthProtected=0;
+for(const r of eighth){const got=lookup(r.kind,r.input);if(r.mode==='abstain'){assert.equal(got,null,r.input);eighthProtected++;}else if(eighthAccepted.has(r.term)){if(Object.hasOwn(eighthChoices,r.term)){assert.deepEqual(got,{primary:null,options:eighthChoices[r.term],source:'general-choices',type:'choices',count:eighthChoices[r.term].length},r.input);assert(got.options.includes(r.expected[0]));eighthChoiceHits++;}else{assert.equal(got?.primary,r.expected[0],r.input);eighthHits++;}}}
+assert.equal(eighthHits,172);assert.equal(eighthChoiceHits,3);assert.equal(eighthProtected,36);
+const eighthCoverageBytes=fs.readFileSync(path.join(__dirname,'original-office-completion-eighth-coverage-fixture.json'));
+assert.equal(require('node:crypto').createHash('sha256').update(eighthCoverageBytes).digest('hex'),'184091e09a41daed6655a19af6ecb3e97baddf492557eb1acdd2e5fb1978e978');
+const eighthCoverage=JSON.parse(eighthCoverageBytes);assert.equal(eighthCoverage.length,525);let eighthCoverageHits=0,eighthCoverageComplete=0;
+for(const r of eighthCoverage){const got=lookup(r.kind,r.input);if(r.mode==='abstain'){assert.equal(got,null,r.input);eighthCoverageComplete++;}else{assert.equal(got?.primary,r.expected[0],r.input);eighthCoverageHits++;}}
+assert.equal(eighthCoverageHits,350);assert.equal(eighthCoverageComplete,175);
 const asset=JSON.parse(fs.readFileSync(path.join(root,'data/original-completion.v1.json'),'utf8'));
 const alias={'函':'工作联系函','请示':'请示','报告':'专题报告','通知':'通知','纪要':'纪要'};
+// Exact former asset coverage generated independently of eighth acceptance:
+// keep the prior input digest as well as full decision digest. This catches
+// old defaults, alternatives, source and counts even where a target still exists.
+const priorAssetRows=[];
+function priorAssetAdd(kind,input,term,mode,expected){priorAssetRows.push({kind,input,term,mode,expected})}
+for(const {term:t} of asset.words)if(!eighthAccepted.has(t)){for(const [k,lead]of [['工作联系函',''],['整改函','现场核查，']])priorAssetAdd(k,lead+t.slice(0,-1),t,'exact',[t.slice(-1)]);priorAssetAdd('工作报告',t,t,'abstain',[]);}
+for(const row of asset.phrases)if(!eighthAccepted.has(row.phrase)){const t=row.phrase,n=Math.max(5,t.length-4),k=alias[row.kinds[0]];for(const lead of ['', '有关事项：'])priorAssetAdd(k,lead+t.slice(0,n),t,'exact',[t.slice(n)]);priorAssetAdd(k,t,t,'abstain',[]);}
+const priorAssets=[...new Map(priorAssetRows.map(r=>[r.kind+'\0'+r.input,r])).values()];
+assert.equal(priorAssets.length,4990);
+assert.equal(require('node:crypto').createHash('sha256').update(JSON.stringify(priorAssets)+'\n').digest('hex'),'558cdfd8f3aed02ff30d09ca9d1f1d7c59a831f569e8d3fe55b3b2aff46f5551','exact corrected prior asset inputs');
+assert.equal(digestDecisions(priorAssets),'07890ac02a1b2f7b6ca8643ffa3550a86610c42211430c690ed886ed7d2dcdd9','all prior assets complete decision baseline');
 let wordHits=0,wordCases=0,phraseHits=0,phraseCases=0,completed=0,anchorCases=0,negative=0;
 const expectedOld={'交通导向标':'志','高压柜操作指':'南','室外排水沟':null,'水箱溢流管':null};
 for(const {term} of asset.words){
@@ -114,7 +144,7 @@ for(const row of asset.anchors){
  }
  for(const lead of ['姓名：','文号','2027年，']){assert.equal(lookup('工作联系函',lead+row.anchor),null);negative++}
 }
-assert.equal(wordHits,2480);assert.equal(wordCases,2488);assert.equal(phraseHits,840);assert.equal(phraseCases,840);assert.equal(anchorCases,84);assert.equal(negative,84);assert.equal(completed,1664);
+assert.equal(wordHits,2762);assert.equal(wordCases,2770);assert.equal(phraseHits,908);assert.equal(phraseCases,908);assert.equal(anchorCases,84);assert.equal(negative,84);assert.equal(completed,1839);
 // Existing exact priority and safety remain authoritative.
 assert.equal(lookup('工作联系函','绩效考核制').primary,'度');
 assert.equal(lookup('工作联系函','消防').primary,'系统');
@@ -122,4 +152,4 @@ assert.equal(lookup('工作联系函','系统管').primary,'理');
 assert.equal(lookup('工作联系函','中央控制').primary,null);
 for(const line of ['账号密码馈','未知馈','编号A100，止回','检查门','消防联动控制盘'])assert.equal(lookup('工作联系函',line),null,line);
 const perf=fixed.filter(r=>r.mode!=='abstain'),dur=[];for(let j=0;j<4;j++){const s=performance.now();for(let i=0;i<20000;i++){const r=perf[i%perf.length];lookup(r.kind,r.input)}dur.push(performance.now()-s)}
-dur.sort((a,b)=>a-b);console.log(JSON.stringify({catalogRows:1692,wordCases,wordHits,phraseCases,phraseHits,completed,anchorCases,negative,fixed:48,natural:164,naturalHits,naturalProtected,third:148,thirdHits,thirdProtected,fourth:232,fourthHits,fourthProtected,fifth:248,fifthHits,fifthChoices,fifthProtected,sixth:304,sixthHits,sixthChoices,sixthProtected,sixthOther,seventh:493,seventhHits,seventhChoices,seventhProtected,seventhOther,seventhWithdrawn,strictOld:28530,strictOldSHA256,seventhCoverage:939,seventhCoverageHits,seventhCoverageComplete,seventhCoverageWithdrawn,pinnedPriorityExceptions:4,pinnedLongerCompleteTerm:4,warm20000MedianMs:dur[2],note:'pure lookup informational; not a published latency threshold'}));
+dur.sort((a,b)=>a-b);console.log(JSON.stringify({catalogRows:1867,wordCases,wordHits,phraseCases,phraseHits,completed,anchorCases,negative,fixed:48,natural:164,naturalHits,naturalProtected,third:148,thirdHits,thirdProtected,fourth:232,fourthHits,fourthProtected,fifth:248,fifthHits,fifthChoices,fifthProtected,sixth:304,sixthHits,sixthChoices,sixthProtected,sixthOther,seventh:493,seventhHits,seventhChoices,seventhProtected,seventhOther,seventhWithdrawn,strictOld:28530,strictOldSHA256,seventhCoverage:939,seventhCoverageHits,seventhCoverageComplete,seventhCoverageWithdrawn,priorSeventhStrict:1432,priorAssetStrict:4990,eighth:370,eighthHits,eighthChoiceHits,eighthProtected,eighthUnselected:195,eighthCoverage:525,eighthCoverageHits,eighthCoverageComplete,pinnedPriorityExceptions:4,pinnedLongerCompleteTerm:4,warm20000MedianMs:dur[2],note:'pure lookup informational; not a published latency threshold'}));

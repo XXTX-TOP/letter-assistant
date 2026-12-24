@@ -20,6 +20,18 @@ const {execFileSync}=require('node:child_process'),assert=require('node:assert/s
   const printed=execFileSync('pdftotext',['-','-'],{input:await p.pdf({format:'A4',printBackground:true}),maxBuffer:1048576}).toString().replace(/\s/g,'');
   assert(printed.includes('变频恒压供水')&&!printed.includes('变频恒压供水机组'));
   await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'变频恒压供水机组');await undo();assert.equal(await field.inputValue(),'变频恒压供水');
+  await say('实验室设备台');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/开放术语：账/);
+  assert.doesNotMatch(await p.textContent('#sheets'),/实验室设备台账/);
+  const eighthSaved=await p.evaluate(async()=>{const b=await docx(model());const doc=await wordSource.open(new File([b],'虚构教学设施.docx'));try{return doc.body.map(x=>x.text()).join('\n')}finally{wordLetter.release(doc)}});
+  assert(eighthSaved.includes('实验室设备台')&&!eighthSaved.includes('实验室设备台账'));
+  const eighthPrinted=execFileSync('pdftotext',['-','-'],{input:await p.pdf({format:'A4',printBackground:true}),maxBuffer:1048576}).toString().replace(/\s/g,'');
+  assert(eighthPrinted.includes('实验室设备台')&&!eighthPrinted.includes('实验室设备台账'));
+  await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'实验室设备台账');await undo();assert.equal(await field.inputValue(),'实验室设备台');
+  await say('办公设备');await hint.waitFor({state:'visible'});assert.equal(await hint.getAttribute('data-candidate-source'),'general-choices');
+  assert.deepEqual(new Set(await hint.locator('.letterCompletionAlternatives button').allTextContents()),new Set(['报废','调拨','领用']));
+  assert(await hint.getByRole('button',{name:'采纳共同文字'}).isHidden());await hint.getByRole('button',{name:'采纳备选文字 领用'}).click();assert.equal(await field.inputValue(),'办公设备领用');await undo();
+  await say('建议结合教学安排明确设施检修时');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/常用表达：段。/);await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'建议结合教学安排明确设施检修时段。');await undo();
+  await say('姓名：实验室设备台');await p.waitForTimeout(240);assert(await hint.isHidden());
   await say('请将相关处理情况');await hint.waitFor({state:'visible'});assert.equal(await hint.getAttribute('data-candidate-source'),'dictionary');
   assert.match(await hint.innerText(),/常用表达：书面反馈。/);assert.equal(await hint.locator('.letterCompletionAlternatives button').count(),0);
   await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'请将相关处理情况书面反馈。');await undo();
