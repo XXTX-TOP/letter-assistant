@@ -385,3 +385,12 @@ Word / WPS 擅长各种自由排版和复杂文档，OA 擅长流转、权限、
 两套随附基础字体按 [SIL Open Font License 1.1](fonts/Font-notice.txt) 分发。[文档解压组件](src/vendor/README.md)、其他第三方代码、企业标识、图片和模板素材按各自许可或授权使用。用户独立创作的文稿权利归属不因使用本软件而改变。
 
 作者　熊世洁　·　[产品反馈](mailto:xiongshijie@dotmail.com)
+
+
+### macOS 本地 AI 审阅（可选）
+
+在支持 Apple Intelligence 且系统模型已就绪的 Apple 芯片 Mac 上，选中标题或正文中的文字（最多 800 个 UTF-16 字符），使用系统菜单「编辑 → 本地 AI 审阅…」。确认选中文字后，可选择润色、摘要或拟定标题，再点击「生成建议」。结果只读预览，经人工核对后点击「复制建议」并自行粘贴；不会自动改写、签发或发送文稿。
+
+该功能仅调用 Apple Foundation Models 的设备端 `SystemLanguageModel.default`，不使用云模型、不读取完整文稿、不上传、不保存对话。要求 macOS 26 或更新版本、支持 Apple Intelligence 的设备与简体中文系统模型；实际可用性受系统版本、设备、地区和模型准备状态影响，以运行时提示为准。Intel、旧系统或没有相应 SDK 的构建不受影响，AI 不可用时原有编制、排版、导出和校验功能正常使用。
+
+AI 建议不代表事实核实或合规结论，日期、金额、文号、单位名称和其他事实必须人工复核；原有确定性校验仍是格式规范判断依据。详见 [Apple Foundation Models 文档](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel)。
