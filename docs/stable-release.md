@@ -90,6 +90,8 @@ gh workflow run cloud.yml -R XXTX-TOP/letter-assistant --ref "$VERIFIER_REF" \
 
 ## 故障处理与复用
 
+- 当前正式回归矩阵必须包含 product-contact，平台矩阵必须包含 common 公共成品生成任务，Windows 原生矩阵必须包含 build-resources 公共资源生成任务及原有三架构构建、三架构复验；正式预发单采用默认 verify_shared_artifacts=false，额外 shared-editor-proof 作为可选专项验证，以单项 skipped 记录与其他必需成功项严格区分。公开发布事件也要求 common 成功，Apple 芯片和该额外专项按既定条件跳过。不得用 PR、可选专项或跳步结果代替正式完整回归。仅针对已发布 v1.6.16 的固定历史提交，只读 rehearsal 保留它原来的精确矩阵，不用于签发或发布。
+
 - 工作流摘要给出失败步骤。失败时保留原任务链接，从首个错误查起。缺少读取草稿的权限时停止，不能通过先公开把问题绕过去。
 - 回执以 stable-阶段-尝试次数 命名。下阶段校验托管任务身份和回执压缩包摘要。保存期为 30 天，上游安装包、长测附件各有更短有效期，应在发版窗口内完成。已核验过的 7 份原生原始档案无需重新打包。完整 regression（laboratory=true、pane_only=false）成功时另上传 portable-release-尝试次数，包含实际生成并验证的 Offline.html、Assessment.html、Dot.zip、LayoutLab.zip 的版本化成品及 portable-origin.json。assemble 从已锁定的回归运行取回此档案，核对 GitHub ZIP 摘要、来源提交/分支/树、运行编号及尝试、目标架构、工具链记录、准确文件清单及逐件 SHA-256、字节数，避免重复运行三套生成器。缺档、旧尝试、异常内容或摘要不一致直接停止，不回退重建。120 分钟长测编辑器与原始成品仍须逐字节摘要一致；签名、草稿、发布前后门禁不变。
 - selftest 使用合成输入。rehearsal 复用已发布版本的六组托管记录，允许为了只读复演历史版本而重建便携件并比对真实公开件；该历史兼容入口不用于正式 assemble。release-reuse.yml 提供无签名、无发布权限的跨任务复用试验与负例。archive 沿用正式离线版的旧检查入口。三个入口均不能生成正式放行回执。

@@ -151,6 +151,8 @@ struct Canvas {
                 if(i>=int(next.pages.size())||i>=int(book.pages.size())||next.pages[i]!=book.pages[i]){reuse=false;break;}
             }
         }
+        // Bounded redraw cache is local to this Book, not a store of old drafts.
+        painter.clearPlans();
         book=std::move(next);
         arrange(hwnd,ui,-1,reuse);
     }

@@ -458,6 +458,13 @@ struct PaperPainter {
     std::map<int,std::unique_ptr<Illustration>> art;
     std::vector<int> dx;
     Text glyphs;
+    // Only the immutable bundled-face nominal metrics are reusable. GDI
+    // fallback depends on the selected font/device, and is always measured.
+    struct GlyphPlan {std::vector<int> edges;Text glyphs;int extent=0;bool paired=false;};
+    static constexpr size_t maxPlans=512,maxPlanUnits=256;
+    std::map<std::pair<int,Text>,GlyphPlan> plans;
+    size_t planHits=0;
+    void clearPlans(){plans.clear();dx.clear();glyphs.clear();planHits=0;}
     void draw(HDC dc,const Page& page,int left,int top,double scale,const std::map<int,Bytes>& images={}){
         if(fonts.handles.size()>80)fonts.clear();
         RECT clip{};
@@ -483,25 +490,41 @@ struct PaperPainter {
             else{
                 SelectObject(dc,fonts.get(h,s.font,s.bold));SetTextColor(dc,s.color);
                 const int n=int(s.text.size());
-                dx.resize(n);SIZE extent{};
-                int fit=0;bool paired=false;
-                const auto& metrics=NominalMetrics::at(s.font);
-                if(n&&metrics.line(s.text.c_str(),n,1000,INT_MAX,dx.data(),fit,nullptr,&paired)){
-                    extent.cx=dx.back();
-                    if(paired){
-                        // GDI expects one dx per glyph with ETO_GLYPH_INDEX.
-                        glyphs.clear();
-                        for(int i=0;i<n;){
-                            const auto code=paperScalar(s.text.data()+i,n-i);
-                            i+=code>65535?2:1;
-                            dx[glyphs.size()]=dx[i-1];
-                            glyphs+=wchar_t(metrics.read(code).glyph);
-                        }
-                        dx.resize(glyphs.size());
-                    }
+                SIZE extent{};
+                bool paired=false;
+                const bool cacheable=n>0&&size_t(n)<=maxPlanUnits;
+                const auto key=cacheable?std::make_pair(s.font,s.text):std::pair<int,Text>{};
+                const auto found=cacheable?plans.find(key):plans.end();
+                if(found!=plans.end()){
+                    // Copy unscaled edges: dx is converted to pixel advances
+                    // below and must never mutate the cached nominal plan.
+                    const auto& plan=found->second;
+                    dx=plan.edges;extent.cx=plan.extent;paired=plan.paired;
+                    if(paired)glyphs=plan.glyphs;
+                    ++planHits;
                 }else{
-                    paired=false;
-                    GetTextExtentExPointW(dc,s.text.c_str(),n,INT_MAX,nullptr,dx.data(),&extent);
+                    dx.resize(n);
+                    int fit=0;
+                    const auto& metrics=NominalMetrics::at(s.font);
+                    if(n&&metrics.line(s.text.c_str(),n,1000,INT_MAX,dx.data(),fit,nullptr,&paired)){
+                        extent.cx=dx.back();
+                        if(paired){
+                            // GDI expects one dx per glyph with ETO_GLYPH_INDEX.
+                            glyphs.clear();
+                            for(int i=0;i<n;){
+                                const auto code=paperScalar(s.text.data()+i,n-i);
+                                i+=code>65535?2:1;
+                                dx[glyphs.size()]=dx[i-1];
+                                glyphs+=wchar_t(metrics.read(code).glyph);
+                            }
+                            dx.resize(glyphs.size());
+                        }
+                        if(cacheable&&plans.size()<maxPlans)
+                            plans.emplace(key,GlyphPlan{dx,paired?glyphs:Text{},extent.cx,paired});
+                    }else{
+                        paired=false;
+                        GetTextExtentExPointW(dc,s.text.c_str(),n,INT_MAX,nullptr,dx.data(),&extent);
+                    }
                 }
                 if(extent.cx){
                     int start=0;

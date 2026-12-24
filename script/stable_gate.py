@@ -21,20 +21,30 @@ ASSETS = runpy.run_path(str(ROOT / "packaging/release_assets.py"))
 UPDATE = "LetterAssistant-Updates.json"
 SUMS = ASSETS["SUMS"]
 JOBS = {
-    "regression": ["visual", "word-pane", "regression", "laboratory / laboratory"],
-    "platforms": ["build-arm", "apple-silicon", "intel", "windows-arm"],
+    "regression": ["product-contact", "visual", "word-pane", "regression", "laboratory / laboratory"],
+    "platforms": ["common", "build-arm", "apple-silicon", "intel", "windows-arm"],
     "windows": ["test"],
-    "win-native": ["build (arm64)", "build (x86)", "build (x64)",
+    "win-native": ["build-resources", "build (arm64)", "build (x86)", "build (x64)",
                    "verify (x86, windows-2022)", "verify (x64, windows-2025)",
                    "verify (arm64, windows-11-arm)"],
     "peer": [f"peer ({s})" for s in ("macos-26", "ubuntu-24.04", "macos-15-intel",
                                     "windows-11-arm", "windows-2025")],
     "soak": ["offline"],
 }
-RELEASE_SKIPPED = {"platforms": ["apple-silicon"],
+# The controlled release order uses verify_shared_artifacts=false, and the
+# proof matrix is intentionally optional; the common producer is not optional.
+DISPATCH_SKIPPED = {"platforms": ["shared-editor-proof"]}
+# A read-only replay of the already-published v1.6.16 uses its original
+# exact job contract. Never use this matrix for a new release receipt.
+HISTORICAL_SHA = "27e1c843d6395c465feeedfa597ae288152ba3bf"
+HISTORICAL_JOBS = {**JOBS,
+                   "regression": ["visual", "word-pane", "regression", "laboratory / laboratory"],
+                   "platforms": ["build-arm", "apple-silicon", "intel", "windows-arm"],
+                   "win-native": [name for name in JOBS["win-native"] if name != "build-resources"]}
+RELEASE_SKIPPED = {"platforms": ["apple-silicon", "shared-editor-proof"],
                    "cloud": ["draft-reader", "release-check", "prepare", "draft-upload"]}
 RELEASE_JOBS = {"cloud": ["offline", "word-site"], "windows": JOBS["windows"],
-                "platforms": ["build-arm", "intel", "windows-arm"]}
+                "platforms": ["common", "build-arm", "intel", "windows-arm"]}
 ORIGINS = {
     "platforms": {"apple-installer": ["macOS-arm64.pkg", "macOS-arm64-Setup.pkg"],
                   "intel-installer": ["macOS-x86_64.pkg", "macOS-x86_64-Setup.pkg"],
@@ -252,18 +262,25 @@ def origins(plan, destination=None):
             "7 份托管档案中 10 个交付文件与签发前清单一致。")
 
 
-def suite(plan, soak=False):
+def dispatch_matrix(sha, *, historical_rehearsal=False):
+    if historical_rehearsal and sha == HISTORICAL_SHA:
+        return HISTORICAL_JOBS, {}
+    return JOBS, DISPATCH_SKIPPED
+
+
+def suite(plan, soak=False, *, historical_rehearsal=False):
+    jobs, skipped = dispatch_matrix(plan["inventory"]["sha"], historical_rehearsal=historical_rehearsal)
     for name, (rid, attempt) in plan["runs"].items():
         if (name == "soak") != soak:
             continue
         run = api(f"actions/runs/{rid}")
         check_run(run, name, plan["inventory"]["sha"], rid, attempt)
         require(run["head_branch"] == plan.setdefault("branch", run["head_branch"]), "mixed branches")
-        checked_jobs(run, JOBS[name])
+        checked_jobs(run, jobs[name], skipped.get(name, ()))
         if soak:
             endurance(run, plan)
         summary(f"[{name} · {rid}/{attempt}](https://github.com/{REPO}/actions/runs/{rid})"
-                f" · {len(JOBS[name])} 项通过。")
+                f" · {len(jobs[name])} 项通过。")
 
 
 def endurance(run, plan):

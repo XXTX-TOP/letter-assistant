@@ -1,24 +1,40 @@
 // Conservative rules for property letters. Diagnostics are read-only; any fix is explicit.
 const wordReview=(()=>{
  const standard={font:'仿宋_GB2312',size:14,line:520,rule:'exact',indent:560,chars:''};
+ const layoutKeys=['align','before','after','keepNext','keepLines','widow'];
+ const has=(s,key)=>Object.prototype.hasOwnProperty.call(s,key);
+ const optional=(s,key,check)=>!has(s,key)||check(s[key]);
  function compatible(s){
   return !!(s&&typeof s.font==='string'&&typeof s.chars==='string'&&Number.isFinite(s.size)&&/^[\u3400-\u9fffA-Za-z0-9_ .()（）-]{1,64}$/.test(s.font)&&
    s.size>=5&&s.size<=48&&Number.isInteger(s.size*2)&&
    ['atLeast','exact','auto'].includes(s.rule)&&Number.isInteger(s.line)&&
    (s.line===0||s.line>=(s.rule==='auto'?120:s.size*20)&&s.line<=2000)&&
    Number.isInteger(s.indent)&&s.indent>=0&&s.indent<=2880&&
-   (s.chars===''||/^\d{1,4}$/.test(s.chars)&&+s.chars<=600));
+   (s.chars===''||/^\d{1,4}$/.test(s.chars)&&+s.chars<=600)&&
+   optional(s,'align',v=>['left','right','center','both','distribute'].includes(v))&&
+   ['before','after'].every(key=>optional(s,key,v=>Number.isInteger(v)&&v>=0&&v<=6000))&&
+   ['keepNext','keepLines','widow'].every(key=>optional(s,key,v=>typeof v==='boolean')));
  }
  // Portable styles are data only. Never import markup, file paths, document
  // content, script or arbitrary keys from a Word inspector export.
  function styleSample(value){
   if(!compatible(value))return null;
   const {font,size,line,rule,indent,chars}=value;
-  return {format:'letter-body-style/1',style:{font,size,line,rule,indent,chars}};
+  const style={font,size,line,rule,indent,chars};
+  for(const key of layoutKeys)if(has(value,key))style[key]=value[key];
+  return {format:'letter-body-style/1',style};
+ }
+ // Legacy six-field samples and the built-in standard must not silently
+ // change paragraph layout. Preserve spacing based on line units or auto.
+ function applicable(style,original){
+  const result={...style};
+  for(const key of ['before','after'])if(original[key+'Mode'])delete result[key];
+  return result;
  }
  function mismatch(a,b){
   const indent=s=>s.chars!==''?+s.chars:s.size?Math.round(s.indent*5/s.size):s.indent;
-  return a.font!==b.font||a.size!==b.size||b.line&&(a.line!==b.line||a.rule!==b.rule)||indent(a)!==indent(b);
+  return a.font!==b.font||a.size!==b.size||b.line&&(a.line!==b.line||a.rule!==b.rule)||indent(a)!==indent(b)||
+   layoutKeys.some(key=>has(b,key)&&a[key]!==b[key]);
  }
  function punctuation(s){
   // Neither change Latin text nor reinterpret dots, ranges, URLs, number/time punctuation or identifiers.
@@ -41,7 +57,11 @@ const wordReview=(()=>{
    const value=punctuation(t.value);
    if(value!==t.value)punct.push({t,value});
   }
-  if(style)for(const p of body)if(mismatch(p.override||p.style,style))format.push(p);
+  if(style){
+   for(const p of body)if(mismatch({...p.style,...p.override},applicable(style,p.style)))format.push(p);
+   if(['before','after'].some(key=>has(style,key)&&body.some(p=>p.style[key+'Mode'])))
+    notes.push('正文含自动或按行设置的段前后间距，保留这些间距；其他明确样式仍可调整。');
+  }
   if(m.unsupported)notes.push('含 '+m.unsupported+' 处特殊结构，仅原样保留，预览可能省略。');
   if(m.box.sections>1)notes.push('文档含多节，各节页眉、页脚和页面设置保留在副本中。');
   if(m.hiddenImages)notes.push(m.hiddenImages+' 张图片无法预览，原图随副本保留。');
@@ -74,5 +94,5 @@ const wordReview=(()=>{
   }
   return {punct,format,notes,body:body.length};
  }
- return {standard,compatible,styleSample,inspect,punctuation};
+ return {standard,compatible,styleSample,applicable,inspect,punctuation};
 })();

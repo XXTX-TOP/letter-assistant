@@ -1,0 +1,75 @@
+name: NSIS portable cache proof
+on:
+  push:
+    branches: ['codex/nsis-installer-cache-1223']
+    paths: ['packaging/nsis_ci.ps1','.github/actions/nsis-tool/**','.github/workflows/nsis-cache-proof.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preinstalled:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: nsis
+        uses: ./.github/actions/nsis-tool
+      - name: Record preinstalled compiler without touching fallback cache
+        env:
+          PORTABLE: ${{ steps.nsis.outputs.portable }}
+          CACHE_HIT: ${{ steps.nsis.outputs.cache-hit }}
+        run: |
+          if ($env:PORTABLE -ne 'false' -or $env:CACHE_HIT) { throw 'Expected runner-preinstalled compiler without fallback cache' }
+          if ((Test-Path "$env:RUNNER_TEMP/letter-nsis-archive")) { throw 'Unnecessary archive download' }
+          Write-Host 'Preinstalled compiler reused; zero dependency downloads'
+  seed:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/nsis-tool
+        with:
+          force-portable: 'true'
+      - name: Verify portable fallback compiles and rejects modified ZIP
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $script = "$env:RUNNER_TEMP/proof.nsi"
+          $out = "$env:RUNNER_TEMP/proof.exe"
+          @("Name `"Synthetic NSIS proof`"", "OutFile `"$out`"", 'Section', 'SectionEnd') | Set-Content -LiteralPath $script -Encoding utf8
+          & $env:LETTER_NSIS_COMPILER /V2 /INPUTCHARSET UTF8 "$script"
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $out -PathType Leaf)) { throw 'Portable compiler smoke test failed' }
+          $tampered = "$env:RUNNER_TEMP/tampered-nsis.zip"
+          Copy-Item "$env:RUNNER_TEMP/letter-nsis-archive/nsis-3.11.zip" $tampered
+          $stream = [IO.File]::Open($tampered, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite)
+          try {
+            $original = $stream.ReadByte(); $stream.Position = 0
+            $stream.WriteByte([byte]($original -bxor 1))
+          } finally { $stream.Dispose() }
+          $rejected = $false
+          try { & ./packaging/nsis_ci.ps1 -ArchivePath $tampered -VerifyOnly }
+          catch { if ($_.Exception.Message -match 'SHA256 mismatch') { $rejected = $true } else { throw } }
+          if (-not $rejected) { throw 'Tampered ZIP was accepted' }
+          Write-Host 'Portable compiler real build succeeded; tampered ZIP rejected before extraction.'
+  restore:
+    needs: seed
+    runs-on: windows-2022
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: nsis
+        uses: ./.github/actions/nsis-tool
+        with:
+          force-portable: 'true'
+      - name: Confirm exact raw archive reuse on a fresh runner
+        env:
+          CACHE_HIT: ${{ steps.nsis.outputs.cache-hit }}
+        run: |
+          if ($env:CACHE_HIT -ne 'true') { throw 'No exact portable ZIP restore on the fresh runner' }
+          & ./packaging/nsis_ci.ps1 -ArchivePath "$env:RUNNER_TEMP/letter-nsis-archive/nsis-3.11.zip" -VerifyOnly
+          Write-Host 'Fresh runner exact cache hit; official ZIP reverified.'
