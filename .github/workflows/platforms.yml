@@ -305,7 +305,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   intel:
-    if: inputs.linux_only != true && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.16-linux.2')
+    if: inputs.linux_only != true && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.16-linux.3')
     runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
@@ -411,7 +411,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   build-arm:
-    if: inputs.linux_only != true && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.16-linux.2')
+    if: inputs.linux_only != true && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.16-linux.3')
     runs-on: windows-2022
     timeout-minutes: 12
     steps:

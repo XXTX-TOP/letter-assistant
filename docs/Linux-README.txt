@@ -1,4 +1,4 @@
-工作联系函助手   |   Linux 测试版 · 含龙芯新旧世界   |   v1.6.16-linux.2
+工作联系函助手   |   Linux 测试版 · 含龙芯新旧世界   |   v1.6.16-linux.3
 
 适用范围
 
@@ -28,7 +28,7 @@
 如系统信息、指令集或依赖不匹配，请停止安装，不改架构、不替换系统库。龙芯 MIPS、RPM 系统不在本版范围。
 旧世界包使用 Loongnix 发行的 Electron 31.7.7，已过上游维护期，只在隔离环境处理可信合成稿。
 新世界包使用社区移植的 Electron 43.7.7。请勿打开来源不明的文件或使用生产数据。
-从本项目 GitHub Releases 的 v1.6.16-linux.2 页面下载对应安装包和 SHA256SUMS.txt。
+从本项目 GitHub Releases 的 v1.6.16-linux.3 页面下载对应安装包和 SHA256SUMS.txt。
 在独立目录保存该包并核对文件名和 SHA-256。只下载一个包时可用
 
     sha256sum letter-assistant-preview_*.deb
@@ -79,7 +79,7 @@
     /usr/share/letter-assistant-preview/
 
 请勿在公开反馈中提交文稿、台账、照片、用户目录、私有字库、账号或密钥。
-项目发布页 https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.16-linux.2
+项目发布页 https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.16-linux.3
 
 本版与 v1.6.16 桌面版配套，独立安装。旧系统兼容性以同架构、同系统补丁和依赖实测为准。
 各安装包的 glibc 最低要求见第一节。只核对 libc6 版本不能确认图形组件、输入法和权限。

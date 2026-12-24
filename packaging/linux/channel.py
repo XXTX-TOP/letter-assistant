@@ -19,7 +19,7 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[2]
 REPO = 'XXTX-TOP/letter-assistant'
 REPO_ID = 1494600358
-TAG = 'v1.6.16-linux.2'
+TAG = 'v1.6.16-linux.3'
 STABLE = 'v1.6.16'
 STABLE_COMMIT = '27e1c843d6395c465feeedfa597ae288152ba3bf'
 PACKAGE = 'letter-assistant-preview'

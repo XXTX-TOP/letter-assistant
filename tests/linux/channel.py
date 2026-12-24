@@ -137,9 +137,9 @@ class Channel(unittest.TestCase):
             c.read_archive(fake,'amd64',src,self.folder)
 
     def test_routes(self):
-        self.assertEqual(c.TAG, 'v1.6.16-linux.2')
+        self.assertEqual(c.TAG, 'v1.6.16-linux.3')
         self.assertIn(c.TAG, (ROOT/'docs/Linux-README.txt').read_text())
-        match="github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.16-linux.2'"
+        match="github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.16-linux.3'"
         for file, count in (('cloud',1),('windows',1),('platforms',2)):
             y=(ROOT/'.github/workflows'/f'{file}.yml').read_text()
             self.assertEqual(y.count('!('+match+')'),count)
