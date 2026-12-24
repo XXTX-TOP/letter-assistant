@@ -23,7 +23,7 @@ def main():
     with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf8") as summary:
         print(f'同单容量复核 · v{incident["version"]} · {incident["sha"]}\n\n'
               f'原任务 {incident["failed"]} 的 Apple 芯片作业 {incident["job"]} 未分配运行器，'
-              '其余三项已通过。此记录仅允许发布 1 申请重派平台检查，原取消记录仍然有效。\n\n'
+              '其余必需作业已通过，未执行的可选作业不计通过。此记录仅允许发布 1 申请重派平台检查，原取消记录仍然有效。\n\n'
               f'受审客户端 SHA-256 为 \x60{incident["client"]}\x60', file=summary)
 
 

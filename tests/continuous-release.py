@@ -91,6 +91,33 @@ class Capacity(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "did not pass"):
             self.controller.wait(["platforms"], 120)
 
+    def test_ga17_specific_platform_contract(self):
+        version = "1.6.17"
+        sha = "4955821bd8b4c09481827dd3f3c403eedf4aa5c2"
+        branch = client.version_sha(version, sha)
+        run = self.data["actions/runs/13"]
+        run.update(head_sha=sha, head_branch=branch)
+        page = self.data["actions/runs/13/attempts/1/jobs?per_page=100"]
+        common = dict(name="common", status="completed", conclusion="success")
+        proof = dict(name="shared-editor-proof", status="completed", conclusion="skipped", steps=[])
+        for j in [*self.jobs, common, proof]:
+            j.update(run_id=13, run_attempt=1, head_sha=sha)
+        with self.assertRaises(ValueError):
+            client.capacity_evidence(version, sha, 13)
+        self.jobs.extend([common, proof])
+        page["total_count"] = 6
+        self.assertEqual(client.capacity_evidence(version, sha, 13)["job"], self.arm["id"])
+        for target, field, value in [
+            (common, "conclusion", "failure"), (common, "conclusion", "skipped"),
+            (proof, "conclusion", "success"), (proof, "conclusion", "failure"), (proof, "steps", [{}]),
+            (proof, "name", "common"), (page, "total_count", 7), (common, "head_sha", OTHER),
+            (self.arm, "run_attempt", 2), (self.arm, "run_id", 3), (self.arm, "runner_id", 1),
+            (self.arm, "steps", [{}]), (self.annotations[1], "message", "unknown"),
+        ]:
+            with self.subTest(field=field, value=value), patch.dict(target, {field: value}):
+                with self.assertRaises(ValueError):
+                    client.capacity_evidence(version, sha, 13)
+
     def test_refuse_ambiguous_or_started_runs(self):
         for target, key, bad in [
             (self.state, "status", "ACTIVE"), (self.state, "dispatching", "platforms"),

@@ -148,9 +148,22 @@ def capacity_evidence(version, sha, failed):
             "expected first failed platforms dispatch on the pinned release branch")
     page = api(f"actions/runs/{failed}/attempts/1/jobs?per_page=100")
     jobs = {job["name"]: job for job in page["jobs"]}
-    require(page["total_count"] == len(page["jobs"]) == len(jobs) == 4
-            and set(jobs) == {"apple-silicon", "intel", "build-arm", "windows-arm"},
-            "unexpected platform checks")
+    # The 1.6.17 dispatch adds one required producer and a proof matrix
+    # which must be skipped when verify_shared_artifacts defaults to false.
+    required = {"apple-silicon", "intel", "build-arm", "windows-arm"}
+    if version == "1.6.17":
+        require(sha == "4955821bd8b4c09481827dd3f3c403eedf4aa5c2", "unreviewed candidate")
+        required.add("common")
+        require(page["total_count"] == len(page["jobs"]) == len(jobs) == 6
+                and set(jobs) == required | {"shared-editor-proof"}
+                and all(j["run_id"] == failed and j["run_attempt"] == 1 and j["head_sha"] == sha
+                        for j in jobs.values()), "unexpected 1.6.17 platform checks")
+        proof = jobs.pop("shared-editor-proof")
+        require(proof["status"] == "completed" and proof["conclusion"] == "skipped"
+                and proof["steps"] == [], "unexpected shared-artifact proof")
+    else:
+        require(page["total_count"] == len(page["jobs"]) == len(jobs) == 4 and set(jobs) == required,
+                "unexpected platform checks")
     arm = jobs.pop("apple-silicon")
     require(all(j["status"] == "completed" and j["conclusion"] == "success" for j in jobs.values()),
             "another platform failed")
