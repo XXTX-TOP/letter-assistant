@@ -13,7 +13,7 @@ def main():
     source=json.loads((ROOT/'data/original-completion.v1.json').read_text(encoding='utf-8'))
     general=compile_general_catalog(ROOT/'data/general-office-lexicon')
     phrases=compile_catalog(ROOT/'data/professional-phrases.v1.json',ROOT/'data/engineering-terms.v1.json')
-    normal=compile_original(ROOT/'data/original-completion.v1.json',general,phrases)
+    normal=compile_original(ROOT/'data/original-completion.v1.json',general,phrases,allow_sharded=False)
     # Rare Han characters deliberately make these synthetic, not quality
     # vocabulary. Hundreds share one prefix to stress whole-range decisions.
     extra_words=min(800,MAX_WORDS-normal['wordCount'])
@@ -28,7 +28,7 @@ def main():
         f=Path(temp)/'synthetic.json'
         def pack(x):
             f.write_text(json.dumps(x,ensure_ascii=False,separators=(',',':')),encoding='utf-8')
-            return compile_original(f,general,phrases)
+            return compile_original(f,general,phrases,allow_sharded=False)
         scale=pack(source)
         assert scale['wordCount']==normal['wordCount']+len(words) and scale['phraseCount']==normal['phraseCount']+len(sentences)
         # Reject actual schema violations, not merely syntactically valid ones.

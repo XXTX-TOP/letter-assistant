@@ -27,6 +27,7 @@ jobs:
         run: |
           node tests/original-office-completion.cjs
           node tests/original-office-completion-compact.cjs
+          node tests/original-office-completion-sharded.cjs
       - uses: ./.github/actions/npm-test-cache
       - uses: ./.github/actions/apt-test-archives
         with:
@@ -36,3 +37,8 @@ jobs:
           python3 -B build.py
           node tests/original-office-completion-ui.cjs dist/LetterAssistant.html chrome
           node tests/inline-completion-latency-ui.cjs --candidate-only dist/LetterAssistant.html
+          # Isolated synthetic pages: never replace or package production data.
+          scale_dir="$(mktemp -d)"
+          trap 'rm -rf "$scale_dir"' EXIT
+          python3 -B tests/original-office-completion-sharded-fixture.py --scale-html dist/LetterAssistant.html "$scale_dir/sharded.html"
+          node tests/original-office-completion-sharded-browser.cjs dist/LetterAssistant.html dist/LetterAssistant.html "$scale_dir/sharded.html" 3 2

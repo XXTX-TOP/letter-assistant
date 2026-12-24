@@ -1,6 +1,6 @@
 // Bounded compact original completion index. The build validates and sorts
-// every record. Runtime holds two fixed-width strings, not one object per
-// word or phrase. All prefix ranges are found by binary search and only the
+// every record. Runtime holds fixed-width strings or bounded physical pages,
+// never one object per word or phrase. Prefix ranges use binary search and only the
 // at-most-five visible alternatives are materialized.
 const letterOriginalOfficeCompletion=(()=>{
  const catalog=/* ORIGINAL_COMPLETION_PACKED_V2 */ null;
@@ -13,6 +13,7 @@ const letterOriginalOfficeCompletion=(()=>{
  const codes=Object.freeze({'函':'0','请示':'1','报告':'2','通知':'3','纪要':'4'});
  const engineering=new Set(['工作联系函','协调函','整改函','整改通知书','项目请示','工作报告','专题报告']);
  const WORD_WIDTH=8, PHRASE_WIDTH=33, MAX_WORDS=2048, MAX_PHRASES=768, MAX_PHRASE_RECORDS=3072, MAX_ANCHORS=64;
+ const WORD_PAGE_SIZE=2048, PHRASE_PAGE_SIZE=1024, MAX_WORD_PAGES=4, MAX_PHRASE_PAGES=8, MAX_SHARDED_PHRASES=2048, MAX_SHARDED_UNITS=160000;
  const blocked=Symbol('complete or invalid record');
  function admitted(line){return typeof line==='string'&&line.length<=120&&text.test(line)&&!privateText.test(line)}
  function decision(options){
@@ -24,7 +25,10 @@ const letterOriginalOfficeCompletion=(()=>{
   return {type:shared?'shared':'choices',suffix:shared||null,alternatives:values.slice(0,5),count:values.length};
  }
  function countOK(n,max){return Number.isSafeInteger(n)&&n>0&&n<=max}
- function at(table,width,i){return table.slice(i*width,(i+1)*width).trimEnd()}
+ function at(table,width,i){
+  if(typeof table!=='string'){const page=Math.floor(i/table.size);i-=page*table.size;table=table.pages[page]}
+  return table.slice(i*width,(i+1)*width).trimEnd()
+ }
  function lessAt(table,width,i,key){
   const start=i*width,limit=Math.min(width,key.length);
   for(let j=0;j<limit;j++){
@@ -35,6 +39,16 @@ const letterOriginalOfficeCompletion=(()=>{
   return width<key.length;
  }
  function lowerBound(table,width,count,key){
+  if(typeof table!=='string'){
+   // Page tails are ordered by the compiler. Locate exactly one physical
+   // page before binary-searching it; ranges and indices remain global.
+   let lo=0,hi=table.pages.length;
+   while(lo<hi){const mid=(lo+hi)>>>1;const page=table.pages[mid];
+    if(lessAt(page,width,page.length/width-1,key))lo=mid+1;else hi=mid;
+   }
+   if(lo===table.pages.length)return count;
+   const page=table.pages[lo];return lo*table.size+lowerBound(page,width,page.length/width,key)
+  }
   let lo=0,hi=count;
   while(lo<hi){const mid=(lo+hi)>>>1;if(lessAt(table,width,mid,key))lo=mid+1;else hi=mid}
   return lo;
@@ -59,21 +73,56 @@ const letterOriginalOfficeCompletion=(()=>{
   }
   return {type:suffix?'shared':'choices',suffix:suffix||null,alternatives,count:size};
  }
+ function pageTable(pages,width,size,count,maxPages,valid){
+  if(!Array.isArray(pages)||pages.length!==Math.ceil(count/size)||pages.length>maxPages)return null;
+  let previous=null;
+  for(let i=0;i<pages.length;i++){
+   const page=pages[i],n=Math.min(size,count-i*size);
+   if(typeof page!=='string'||page.length!==n*width)return null;
+   // Validate every v3 record before enabling either table, including
+   // interior order, duplicates, invalid text and exact padding. No data
+   // from a damaged page or any other page can be partially accepted.
+   for(let j=0;j<n;j++){
+    const record=at(page,width,j);
+    if(!valid(record)||record.padEnd(width) !== page.slice(j*width,(j+1)*width)||(previous!==null&&previous>=record))return null;
+    previous=record;
+   }
+  }
+  return {pages:Object.freeze(pages.slice()),size};
+ }
  function create(data){
-  const enabled=data?.schema==='letter-original-completion/packed-v2'&&countOK(data.wordCount,MAX_WORDS)&&
+  const legacy=data?.schema==='letter-original-completion/packed-v2'&&countOK(data.wordCount,MAX_WORDS)&&
    typeof data.wordTable==='string'&&data.wordTable.length===data.wordCount*WORD_WIDTH&&
    countOK(data.phraseCount,MAX_PHRASES)&&countOK(data.phraseRecordCount,MAX_PHRASE_RECORDS)&&
    data.phraseRecordCount>=data.phraseCount&&data.phraseRecordCount<=data.phraseCount*5&&
    typeof data.phraseTable==='string'&&data.phraseTable.length===data.phraseRecordCount*PHRASE_WIDTH&&
    Array.isArray(data.anchors)&&data.anchors.length<=MAX_ANCHORS;
-  const wordTable=enabled?data.wordTable:'',wordCount=enabled?data.wordCount:0;
-  const phraseTable=enabled?data.phraseTable:'',phraseCount=enabled?data.phraseCount:0,phraseRecordCount=enabled?data.phraseRecordCount:0;
+  const sharded=data?.schema==='letter-original-completion/packed-v3'&&countOK(data.wordCount,WORD_PAGE_SIZE*MAX_WORD_PAGES)&&
+   countOK(data.phraseCount,MAX_SHARDED_PHRASES)&&countOK(data.phraseRecordCount,PHRASE_PAGE_SIZE*MAX_PHRASE_PAGES)&&
+   data.phraseRecordCount>=data.phraseCount&&data.phraseRecordCount<=data.phraseCount*5&&
+   data.wordCount*WORD_WIDTH+data.phraseRecordCount*PHRASE_WIDTH<=MAX_SHARDED_UNITS&&
+   Array.isArray(data.anchors)&&countOK(data.anchors.length,MAX_ANCHORS)&&
+   Object.keys(data).sort().join(',')==='anchors,phraseCount,phrasePages,phraseRecordCount,schema,wordCount,wordPages';
+  const wp=sharded?pageTable(data.wordPages,WORD_WIDTH,WORD_PAGE_SIZE,data.wordCount,MAX_WORD_PAGES,wordOK):null;
+  // Temporary unique-body counting verifies the declared unexpanded phrase
+  // count. Not retained as an index, and never runs on the v2 hot path.
+  function checkedPhrases(){
+   if(!sharded)return null;
+   const bodies=new Set();
+   const pages=pageTable(data.phrasePages,PHRASE_WIDTH,PHRASE_PAGE_SIZE,data.phraseRecordCount,MAX_PHRASE_PAGES,
+    r=>{if(!phraseOK(r))return false;bodies.add(r.slice(1));return true});
+   return pages&&bodies.size===data.phraseCount?pages:null;
+  }
+  const pp=checkedPhrases();
+  const enabled=legacy||!!(wp&&pp);
+  const wordTable=legacy?data.wordTable:wp||'',wordCount=enabled?data.wordCount:0;
+  const phraseTable=legacy?data.phraseTable:pp||'',phraseCount=enabled?data.phraseCount:0,phraseRecordCount=enabled?data.phraseRecordCount:0;
   const anchors=new Map();
   if(enabled)for(const row of data.anchors){
    if(!Array.isArray(row)||row.length!==2||typeof row[0]!=='string'||!han.test(row[0])||row[0].length>2||anchors.has(row[0])||
       !Array.isArray(row[1])||row[1].length<(row[0].length===1?2:1)||row[1].length>5||row[1].some(x=>typeof x!=='string'||!han.test(x)||x.length>5||privateText.test(row[0]+x))||
       new Set(row[1]).size!==row[1].length)throw Error('invalid original anchor');
-   anchors.set(row[0],row[1]);
+   anchors.set(row[0],legacy?row[1]:Object.freeze(row[1].slice()));
   }
   function short(kind,line){
    if(!enabled||!engineering.has(kind)||!admitted(line))return null;
@@ -122,7 +171,7 @@ const letterOriginalOfficeCompletion=(()=>{
    if(w)return {source:'word',decision:w};
    const s=short(kind,line);return s?{source:'anchor',decision:s}:null;
   }
-  return Object.freeze({short,resolve,matchPhrase,stats:()=>({phrases:phraseCount,phraseRecords:phraseRecordCount,anchors:anchors.size,words:{loaded:false,entries:wordCount,wordStringUnits:wordTable.length},phraseStringUnits:phraseTable.length,representation:'fixed-width strings; no per-record index objects'})});
+  return Object.freeze({short,resolve,matchPhrase,stats:()=>({phrases:phraseCount,phraseRecords:phraseRecordCount,anchors:anchors.size,words:{loaded:false,entries:wordCount,wordStringUnits:wordCount*WORD_WIDTH},phraseStringUnits:phraseRecordCount*PHRASE_WIDTH,representation:enabled&&!legacy?'bounded fixed-width pages; no per-record index objects':'fixed-width strings; no per-record index objects',...(enabled&&!legacy?{wordPages:wp.pages.length,phrasePages:pp.pages.length}:{})})});
  }
  const runtime=create(catalog);
  return Object.freeze({create,short:runtime.short,resolve:runtime.resolve,matchPhrase:runtime.matchPhrase,stats:runtime.stats});
