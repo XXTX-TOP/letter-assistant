@@ -244,6 +244,16 @@ async function testInstalledCompletion(wc){
  assert.equal(term.suffix,'路');assert(!term.shown);assert.equal(term.draft,term.value);assert.equal(term.value,'现场核查，电能计量回');
  wc.sendInputEvent({type:'keyDown',keyCode:'Tab'});wc.sendInputEvent({type:'keyUp',keyCode:'Tab'});
  assert.equal(await wc.executeJavaScript('('+waitValue.toString()+')('+JSON.stringify('现场核查，电能计量回路')+')',true),'现场核查，电能计量回路');
+ // Independently exercise one exact new fifth/sixth-batch term in the actual
+ // installed renderer, including no draft/preview mutation before acceptance.
+ for(const [before,suffix] of [['现场核查，值守交接清','单'],['现场发现，地坪漆起','皮']]){
+  await wc.executeJavaScript('('+reset.toString()+')()',true);await wc.insertText(before);
+  const added=await wc.executeJavaScript('('+measure.toString()+')()',true);
+  assert.equal(added.value,before);assert.equal(added.suffix,suffix);assert.equal(added.draft,before);assert(!added.shown);
+  wc.sendInputEvent({type:'keyDown',keyCode:'Tab'});wc.sendInputEvent({type:'keyUp',keyCode:'Tab'});
+  assert.equal(await wc.executeJavaScript('('+waitValue.toString()+')('+JSON.stringify(before+suffix)+')',true),before+suffix);
+ }
+ console.log('PASS installed fifth/sixth original terms, non-mutating ghost and real acceptance');
  // The settings use only fixed public candidate IDs and counters. Verify
  // default-off in this isolated synthetic profile; detailed opt-in/2s/undo
  // behavior is separately exercised by the original hosted/browser fixture.
