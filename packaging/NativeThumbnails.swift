@@ -53,6 +53,27 @@ enum LocalThumbnailInput {
               after.st_mtimespec.tv_nsec==before.st_mtimespec.tv_nsec else {throw Failure.invalid}
         return bytes
     }
+    // Fallback only from the already bounded, normalized and privately
+    // staged JPEG/PNG. Never open the source again or return a generic icon.
+    static func rasterThumbnail(_ prepared:Prepared,scale:CGFloat)->CGImage?{
+        let maximumPixels=Int(side*min(2,max(1,scale)))
+        let ext=prepared.url.pathExtension.lowercased()
+        guard ["png","jpg"].contains(ext),
+              let input=CGImageSourceCreateWithURL(prepared.url as CFURL,[kCGImageSourceShouldCache:false] as CFDictionary),
+              CGImageSourceGetCount(input)==1,
+              let kind=CGImageSourceGetType(input) as String?,
+              kind==(ext=="png" ? "public.png":"public.jpeg") else{return nil}
+        let options:[CFString:Any]=[
+            kCGImageSourceCreateThumbnailFromImageAlways:true,
+            kCGImageSourceCreateThumbnailWithTransform:true,
+            kCGImageSourceThumbnailMaxPixelSize:maximumPixels,
+            kCGImageSourceShouldCacheImmediately:true
+        ]
+        guard let picture=CGImageSourceCreateThumbnailAtIndex(input,0,options as CFDictionary),
+              picture.width>0,picture.height>0,
+              picture.width<=maximumPixels,picture.height<=maximumPixels else{return nil}
+        return picture
+    }
     static func prepare(_ source:URL,renderer:PhotoRenderer)async throws->Prepared {
         let ext=source.pathExtension.lowercased()
         guard ["jpg","jpeg","png"].contains(ext) else {throw Failure.invalid}
@@ -90,11 +111,13 @@ final class NativeThumbnails:NSObject,NSWindowDelegate {
     private var files:[URL]=[]
     private var cells:[(image:NSImageView,status:NSTextField)]=[]
     private var index=0
+    private enum Backend:Equatable {case quickLook,imageIO}
     private(set) var successes=0
     private(set) var failures=0
 #if LETTER_TEST_FIXTURES
     // Synthetic fixture diagnostics only; no user filenames or file content.
     private(set) var fixtureOutcomes=[String]()
+    var fixtureImages:[NSImage?] {cells.map{$0.image.image}}
 #endif
     init(select:Selection?=nil){self.select=select ?? Self.choose}
     static func choose(_ owner:NSWindow,completion:@escaping ([URL])->Void){
@@ -209,36 +232,53 @@ final class NativeThumbnails:NSObject,NSWindowDelegate {
                         self.request=nil
                         // Keep the read-only staging file alive until the returned
                         // representation has been materialized into an NSImage.
-                        let result:Bool,detail:String
+                        var backend:Backend?=nil
+                        var detail:String
                         if error==nil,let representation,
                            representation.type == .thumbnail || representation.type == .lowQualityThumbnail {
                             let picture=representation.cgImage
-                            result=picture.width>0 && picture.height>0 && picture.width<=640 && picture.height<=640
-                            if result {self.cells[current].image.image=NSImage(cgImage:picture,size:.zero)}
+                            if picture.width>0 && picture.height>0 && picture.width<=640 && picture.height<=640 {
+                                self.cells[current].image.image=NSImage(cgImage:picture,size:.zero)
+                                backend = .quickLook
+                            }
                             detail="QuickLook type=\(representation.type.rawValue) pixels=\(picture.width)x\(picture.height)"
                         }else{
-                            result=false
                             let failure=error as NSError?
                             detail="QuickLook error=\(failure?.domain ?? "no-image"):\(failure?.code ?? -1) type=\(String(describing:representation?.type))"
                         }
+                        // Some installed macOS providers reject a healthy JPEG.
+                        // Recover only from our private validated raster; never
+                        // label an ImageIO thumbnail as a Quick Look success.
+                        if backend==nil,let prepared=self.prepared,
+                           let picture=LocalThumbnailInput.rasterThumbnail(prepared,scale:scale){
+                            self.cells[current].image.image=NSImage(cgImage:picture,size:.zero)
+                            backend = .imageIO
+                            detail="ImageIO pixels=\(picture.width)x\(picture.height) after "+detail
+                        }
                         self.prepared?.remove();self.prepared=nil
-                        self.finish(result,detail:detail)
+                        self.finish(backend,detail:detail)
                     }
                 }
             }catch{
                 guard let self,self.token==session else{return}
                 self.stage=nil
                 let failure=error as NSError
-                self.finish(false,detail:"prepare error=\(failure.domain):\(failure.code)")
+                self.finish(nil,detail:"prepare error=\(failure.domain):\(failure.code)")
             }
         }
     }
-    private func finish(_ ok:Bool,detail:String){
+    private func finish(_ backend:Backend?,detail:String){
 #if LETTER_TEST_FIXTURES
         fixtureOutcomes.append(detail)
 #endif
-        if ok{successes+=1;cells[index].status.stringValue="缩略图就绪"}
-        else{failures+=1;cells[index].status.stringValue="无法生成（不支持或超限）"}
+        switch backend{
+        case .quickLook:
+            successes+=1;cells[index].status.stringValue="Quick Look 缩略图就绪"
+        case .imageIO:
+            successes+=1;cells[index].status.stringValue="本机图片缩略图（ImageIO）"
+        case nil:
+            failures+=1;cells[index].status.stringValue="无法生成（不支持或超限）"
+        }
         index+=1;next()
     }
     func windowWillClose(_ notification:Notification){
