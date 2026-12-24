@@ -96,18 +96,34 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private let updates = UpdateMenu()
     private let spotlightTool = NativeSpotlightTool()
     private let helpBook = NativeHelp()
+    private let localAI = NativeAI()
     private lazy var peers = NativePeer(page)
     private lazy var vault = NativeVault(page)
     private lazy var transfers = NativeFiles(page)
+    private let quickLook = NativeQuickLook()
+    private let thumbnails = NativeThumbnails()
     fileprivate var startup:NativeStage?
+    // Explicit hosted validation only. Reuse the existing readiness check
+    // and emit one static status to redirected stdout, never document data.
+    private var hostedStartupProbe:Bool = {
+        let env=ProcessInfo.processInfo.environment
+        return env["LETTER_HOSTED_STARTUP_PROBE"]=="1" &&
+            env["RUNNER_ENVIRONMENT"]=="github-hosted" && env["GITHUB_ACTIONS"]=="true"
+    }()
     private func finishStartup(_ ready:Bool){
         startup?.end(ready)
         startup=nil
+        if hostedStartupProbe {
+            hostedStartupProbe=false
+            let status=ready ? "LETTER_HOSTED_EDITOR_READY\n" : "LETTER_HOSTED_EDITOR_NOT_READY\n"
+            try? FileHandle.standardOutput.write(contentsOf:Data(status.utf8))
+        }
     }
     func webView(_ webView:WKWebView,didCommit navigation:WKNavigation!) {
-        guard startup != nil,webView===web,transfers.acceptsPage(webView.url) else {return}
-        // Only an active trace or the opted-in synthetic executable needs
-        // this check. Navigation alone can precede async draft restoration.
+        guard startup != nil || hostedStartupProbe,webView===web,transfers.acceptsPage(webView.url) else {return}
+        // Only an active trace, the opted-in synthetic executable, or the
+        // explicit hosted installed-app probe needs this check.
+        // Navigation alone can precede async draft restoration.
         webView.callAsyncJavaScript("""
             if(document.readyState==='loading')
               await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
@@ -139,6 +155,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         for (label,action,key) in [("撤销","undo:","z"),("重做","redo:","Z"),("剪切","cut:","x"),("复制","copy:","c"),("粘贴","paste:","v"),("全选","selectAll:","a")] {
             edit.addItem(withTitle:label,action:Selector(action),keyEquivalent:key)
         }
+        edit.addItem(.separator())
+        let ai = edit.addItem(withTitle:"本地 AI 审阅…",action:#selector(openLocalAI),keyEquivalent:"")
+        ai.target=self
         let editItem = NSMenuItem();menu.addItem(editItem);editItem.submenu=edit
         NSApp.mainMenu = menu
         let config = WKWebViewConfiguration()
@@ -187,6 +206,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 #else
         window.contentView=web
 #endif
+        quickLook.add(to:menu,owner:window)
+        thumbnails.add(to:menu,owner:window)
         let help=NSMenu(title:"帮助")
         let helpEntry=NSMenuItem()
         menu.addItem(helpEntry)
@@ -220,6 +241,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps:true)
         web.loadFileURL(page,allowingReadAccessTo:page)
+    }
+    @objc private func openLocalAI() {
+        localAI.open(window:window,web:web,trustedPage:page)
     }
     @objc private func installWordAddin() {
         let ask=NSAlert()
@@ -354,10 +378,13 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     func applicationDidBecomeActive(_ notification: Notification) { updates.activated() }
     func applicationWillTerminate(_ notification: Notification) {
         if let helpBook {NSApp.unregisterUserInterfaceItemSearchHandler(helpBook)}
+        quickLook.stop()
+        thumbnails.stop()
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.stopWatching();updates.applyOnExit()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         os_log("Letter WebContent process terminated",type:.error)
+        thumbnails.stop()
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.suspendTransfer()
     }
     @objc private func showSpotlightTitles() {spotlightTool.open(for:window)}

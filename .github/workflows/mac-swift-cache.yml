@@ -5,6 +5,8 @@ on:
       - 'packaging/swift_build.py'
       - 'packaging/macos.sh'
       - 'packaging/*.swift'
+      - 'tests/NativeThumbnailsTest.swift'
+      - 'tests/mac-installed-lifecycle.sh'
       - '.github/actions/swift-build-cache/**'
       - '.github/workflows/mac-swift-cache.yml'
   workflow_dispatch:
@@ -81,8 +83,8 @@ jobs:
           bash packaging/macos.sh "$ARCH" | tee "$RUNNER_TEMP/swift-second.log"
           second=$(tail -1 "$RUNNER_TEMP/swift-second.log")
           second_seconds=$(($(date +%s)-start))
-          count=$(python3 -c 'import runpy; print(len(runpy.run_path("packaging/swift_build.py")["SOURCES"]))')
-          grep -F "Swift object cache HIT: $count objects" "$RUNNER_TEMP/swift-second.log"
+          object_count=$(python3 -c 'import runpy; print(len(runpy.run_path("packaging/swift_build.py")["SOURCES"]))')
+          grep -F "Swift object cache HIT: $object_count objects" "$RUNNER_TEMP/swift-second.log"
           grep -F 'Swift fresh link seconds:' "$RUNNER_TEMP/swift-second.log"
           ! grep -F 'Swift object cache MISS' "$RUNNER_TEMP/swift-second.log"
           test "$first" != "$second"
@@ -109,10 +111,7 @@ jobs:
           app=/Applications/工作联系函助手.app
           codesign --verify --strict --deep "$app"
           cmp "$app/Contents/Resources/LetterAssistant.html" "$second/Contents/Resources/LetterAssistant.html"
-          open -n "$app"
-          sleep 4
-          pgrep -x LetterAssistant
-          osascript -e 'tell application id "com.xxtx.letter-assistant" to quit'
+          bash tests/mac-installed-lifecycle.sh
       - name: Exercise native editor and document exports
         run: bash tests/native.sh
       - name: Preserve measured logs only
