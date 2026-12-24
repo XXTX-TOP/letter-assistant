@@ -99,6 +99,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private let pdfReview = NativePDFReview()
     private let localAI = NativeAI()
     private let localModelManager = NativeModelManager()
+    private let languageTool = NativeLanguageTool()
     private lazy var peers = NativePeer(page)
     private lazy var vault = NativeVault(page)
     private lazy var transfers = NativeFiles(page)
@@ -163,6 +164,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         ai.target=self
         let modelManager = edit.addItem(withTitle:"本地 AI 模型管理…",action:#selector(openModelManager),keyEquivalent:"")
         modelManager.target=self
+        let languageItem=edit.addItem(withTitle:"本机文字复核…",action:#selector(showLanguageReview),keyEquivalent:"")
+        languageItem.target=self
         let editItem = NSMenuItem();menu.addItem(editItem);editItem.submenu=edit
         NSApp.mainMenu = menu
         let config = WKWebViewConfiguration()
@@ -406,6 +409,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.suspendTransfer()
     }
     @objc private func showSpeechTool() {speechTool.open(for:window)}
+    @objc private func showLanguageReview() {languageTool.open(for:window)}
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
     func webView(_ webView:WKWebView, decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping (WKNavigationActionPolicy)->Void) {
         decisionHandler(action.request.url?.resolvingSymlinksInPath() == page.resolvingSymlinksInPath() ? .allow : .cancel)
