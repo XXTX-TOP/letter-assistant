@@ -1,0 +1,58 @@
+name: Select trusted NSIS compiler
+description: Prefer hosted runner NSIS; cache only the independently pinned official portable ZIP if missing.
+inputs:
+  force-portable:
+    description: Test-only switch for exercising the fallback on hosted runners.
+    default: 'false'
+outputs:
+  compiler:
+    description: Verified compiler location.
+    value: ${{ steps.select.outputs.compiler }}
+  portable:
+    description: Whether the optional portable fallback was needed.
+    value: ${{ steps.detect.outputs.portable }}
+  cache-hit:
+    description: Exact portable package cache hit; empty if preinstalled NSIS was used.
+    value: ${{ steps.cache.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - id: detect
+      shell: pwsh
+      env:
+        FORCE_PORTABLE: ${{ inputs.force-portable }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or -not $IsWindows) {
+          throw 'NSIS acquisition is limited to disposable GitHub-hosted Windows runners'
+        }
+        $compiler = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+        $portable = $env:FORCE_PORTABLE -eq 'true' -or -not (Test-Path -LiteralPath $compiler -PathType Leaf)
+        "portable=$($portable.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+        if (-not $portable) { Write-Host "Runner NSIS present: $compiler (no network or cache needed)" }
+    - id: cache
+      if: steps.detect.outputs.portable == 'true'
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/letter-nsis-archive/nsis-3.11.zip
+        key: nsis-official-zip-v1-${{ runner.os }}-${{ runner.arch }}-x86-3.11-c7d27f780ddb6cffb4730138cd1591e841f4b7edb155856901cdf5f214394fa1
+    - id: select
+      shell: pwsh
+      env:
+        USE_PORTABLE: ${{ steps.detect.outputs.portable }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        if ($env:USE_PORTABLE -eq 'true') {
+          $archive = Join-Path $env:RUNNER_TEMP 'letter-nsis-archive/nsis-3.11.zip'
+          $target = Join-Path $env:RUNNER_TEMP ('letter-nsis-unpacked-' + [Guid]::NewGuid().ToString('N'))
+          $compiler = & ./packaging/nsis_ci.ps1 -ArchivePath $archive -Destination $target
+        } else {
+          $compiler = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+        }
+        if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) { throw 'NSIS compiler missing' }
+        $version = (& $compiler /VERSION | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0 -or $version -notmatch '^v?3\.\d+') { throw "Unexpected NSIS version: $version" }
+        if ($env:USE_PORTABLE -eq 'true' -and $version -notmatch '^v?3\.11(?:\b|$)') { throw "Expected pinned NSIS 3.11, got $version" }
+        Write-Host "NSIS compiler $version (portable=$env:USE_PORTABLE) at $compiler"
+        "compiler=$compiler" >> $env:GITHUB_OUTPUT
+        "LETTER_NSIS_COMPILER=$compiler" >> $env:GITHUB_ENV
