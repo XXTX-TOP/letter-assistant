@@ -121,7 +121,8 @@ fi
         make_file(docs/'copyright', (ROOT/'LICENSE').read_text()+'\n\nElectron\n'+(install/'LICENSE').read_text()+
                   '\nChromium: /opt/'+NAME+'/LICENSES.chromium.html\n'+
                   '\n'.join(p.read_text() for p in sorted((ROOT/'fonts').glob('*.txt')))+
-                  '\n'.join(p.read_text() for p in sorted((ROOT/'src/vendor').glob('*LICENSE.txt'))))
+                  '\n'.join(p.read_text() for p in sorted((ROOT/'src/vendor').glob('*LICENSE.txt')))+
+                  '\n'+'\n'.join(p.read_text(encoding='utf-8') for p in sorted((ROOT/'data/general-office-lexicon').glob('LICENSE-*.txt'))))
         record = dict(channel='linux-preview', version=version, commit=sha, arch=arch, runtime=version_for(arch),
                       abi={k: '.'.join(map(str, v[0])) for k,v in levels.items()}, editor=digest(editor))
         # Match the control file to the actual ELF floor of this architecture.

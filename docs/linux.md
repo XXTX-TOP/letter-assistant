@@ -76,3 +76,7 @@ sudo dpkg --remove letter-assistant-preview
 - `/usr/share/letter-assistant-preview/` 下的 build.json 记录版本、架构、提交、运行时、ABI 和编辑器及清单摘要。sbom.json 按 CycloneDX 1.5 列明直接组件、已知版本、输入摘要及 Debian 依赖。图标随应用分发，来源和原始提交见 sbom.json。
 - `/usr/share/doc/letter-assistant-preview/copyright` 含应用许可、Electron、字体、解压、摘要与字体子集组件声明。Chromium 明细见 `/opt/letter-assistant-preview/LICENSES.chromium.html`。系统依赖以目标机实际安装版本和各包 copyright 为准。清单没有逐项展开 Chromium 内嵌依赖，也不代表签名、漏洞扫描或分发批准。
 - 托管测试先联网准备系统库和测试工具。安装、启动、草稿写入、模拟升级（amd64 和 arm64）、重装、重开导出及卸载通过独立无外网网络命名空间执行。升级夹具只降低同一程序的包控制版本，不能证明历史版本迁移。保存路径由测试代选，原生对话框的人工操作待验。独立阅读器和 PDF 检查器在测试环境运行，不随包安装。仅以同提交同成品的实际运行回执判定通过。
+
+## 离线文字联想（候选功能）
+
+工程联系函等限定文种中的已提交文字可本地显示专业短词、短语和开放术语建议；Tab 只采纳明确的首选或所有候选共同拥有的后缀，无共同段则仅展示备选供点击。Esc 关闭，撤销按原编辑器事务处理。未采纳建议不写入正文、Word、PDF或台账；不读取其他字段、历史稿或系统输入法词库，不联网，不需要 AI 模型。现有 Linux 字体、OFD、印发通知和原生 PDF 路径不变。模型语义生成和各安装架构的验证另行处理。词库来源、许可与行为界限见 [专业短词联想](professional-word-candidates.md)及[开放术语](general-office-lexicon.md)。

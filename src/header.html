@@ -11,6 +11,18 @@
 @font-face{font-family:"Letter Song";src:url("data:font/ttf;base64,%%SONG%%") format("truetype")}
 </style>
 <style>
+.letterCompletion{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:2px 0 4px;padding:3px 6px;color:var(--sub);font-size:12px;border-left:2px solid var(--accent);background:var(--subtle)}
+.letterCompletion[hidden]{display:none!important}
+.letterCompletionText{flex:1;min-width:80px;overflow-wrap:anywhere}
+.letterCompletionTextHidden{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+.letterCompletion[data-presentation=ghost]{justify-content:flex-end;background:transparent;border-left:0}
+.letterCompletionGhost{position:fixed;z-index:20;color:var(--sub);opacity:.62;pointer-events:none;user-select:none;white-space:pre;overflow:hidden;text-align:left;font-variant-ligatures:none}
+.letterCompletionGhost[hidden]{display:none!important}
+.letterCompletionMirror{position:fixed;left:-10000px;top:0;visibility:hidden;white-space:pre;pointer-events:none;box-sizing:content-box;margin:0;padding:0;border:0;text-align:left}
+.letterCompletion button{font-size:12px;min-height:24px;padding:2px 7px;white-space:nowrap}
+.letterCompletionAlternatives{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;max-width:100%}
+.letterCompletionAlternatives[hidden]{display:none}
+@media print{.letterCompletion,.letterCompletionGhost,.letterCompletionMirror{display:none!important}}
 *{box-sizing:border-box}
 body{margin:0;color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Segoe UI",Arial,"Letter Song",sans-serif;background:#fff;min-width:320px}
 button,input,textarea,select{color:inherit;font:inherit}

@@ -1,0 +1,53 @@
+name: Linux offline word completion
+on:
+  pull_request:
+    branches: ['codex/linux-preview-1617']
+    paths:
+      - 'src/header.html'
+      - 'src/phrase-index.js'
+      - 'src/general-office-lexicon.js'
+      - 'src/professional-word-candidates.js'
+      - 'src/inline-completion.js'
+      - 'data/**'
+      - 'phrase_catalog.py'
+      - 'general_lexicon_catalog.py'
+      - 'build.py'
+      - 'packaging/linux/build.py'
+      - 'packaging/linux/sbom.py'
+      - 'tests/general-office-lexicon*.cjs'
+      - 'tests/professional-phrase*.cjs'
+      - 'tests/professional-word-candidates*.cjs'
+      - 'tests/linux/inventory.py'
+      - '.github/workflows/linux-lexicon-proof.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/npm-test-cache
+      - uses: ./.github/actions/apt-test-archives
+        with:
+          packages: poppler-utils fontconfig python3-fonttools
+      - name: Verify shared public catalog and preserved Linux specialist contracts
+        env:
+          FONT_TEST_SOURCE: fonts/Song.ttf
+          FONT_TEST_PYTHON: /usr/bin/python3
+        run: |
+          python3 -B build.py --linux
+          node tests/general-office-lexicon.cjs
+          node tests/professional-word-candidates.cjs
+          node tests/professional-phrase-index.cjs
+          node tests/dispatch-notice.cjs
+          node tests/linux/font-discovery.cjs
+          python3 -IB tests/linux/test_abi.py
+      - name: Exercise actual neutral Linux HTML without network or unaccepted exports
+        run: |
+          node tests/general-office-lexicon-ui.cjs dist/linux/LetterAssistant.html chrome
+          node tests/professional-word-candidates-ui.cjs dist/linux/LetterAssistant.html chrome
+          node tests/professional-phrase-ui.cjs dist/linux/LetterAssistant.html chrome
