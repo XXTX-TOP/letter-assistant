@@ -67,3 +67,5 @@ MLX LM：[开源仓库](https://github.com/ml-explore/mlx-lm)；固定运行时�
 `completion.py` 是独立 opt-in 持久 worker，复用固定 Qwen3 manifest/runtime 和操作系统拒网 sandbox。通过一次核验和加载后 JSON Lines 单飞工作，最多120字当前已提交行尾，模型仅从 `completion_candidates.json` 的中性连接语候选选择索引或0弃答；短生成、1秒协作截止，Swift在1.5秒丢弃旧请求、5秒卡死退出，5分钟空闲释放。原文不会写入磁盘，日志不含输入/结果，不读其他文件、文号、台账；不会自动下载模型。原生菜单用户明确启用，必须与共享行内补全 controller 配合才提供 UI。合成协议测试不代表真实 Qwen3 推理速度或准确率；设备冷暖时间需要真实已安装模型单独测量。
 
 组合验证：共享控制器固定候选集成后，先 `python3 build.py`，再在 GitHub hosted 或明确隔离的 cloud Chromium 运行 `node tests/semantic-completion-integration.cjs dist/LetterAssistant.html chrome`（在隔离 cloud fixture 中可显式用 `cloud-chromium`）。该真实编辑器测试使用合成原生桥，不代表真实模型推理。
+
+2026-12-24 真实固定 Qwen3 合成设备复验：原先的提示让短后缀被当作独立表达，6项均返回合法0。提示改为展示最后28个已提交字符与候选拼接后的完整结果，并给出选择/弃答示例；仍只接受审核目录索引、严格自然终止及原有时间/取消/隐私门禁。用已核验的隔离模型与运行时副本、拒网/拒用户文件沙箱测试实际持久JSONL worker，14项预设合成结果符合（8项清晰表达选中，包括2项多候选；4项模糊或无关弃答，2项敏感前缀无候选）。设备冷启动约1.218秒、首请求0.614秒、暖明确请求0.129–0.183秒、暖宽泛请求0.260–0.285秒。此为小样本设备实测，不是完整自由续写能力或所有设备的性能保证；多义语境仍可能不选或选择通用候选。

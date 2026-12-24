@@ -27,6 +27,20 @@ class CompletionSession(unittest.TestCase):
             self.assertFalse(c.PRIVATE.search(phrase))
         self.assertLessEqual(len(c.choices("函","关于事项，",data)),32)
 
+    def test_prompt_uses_joined_candidate_preview(self):
+        messages=c.completion_messages("函","请协助核",["实。"])
+        self.assertEqual([m["role"] for m in messages],["system","user"])
+        self.assertIn("1：请协助核实。",messages[1]["content"])
+        self.assertIn("选择0",messages[0]["content"])
+        self.assertIn("不默认选择第一个",messages[0]["content"])
+        prefix="甲"*60+"请协助核"
+        long_preview=c.completion_messages("函",prefix,["实。","对。"])[1]["content"]
+        # Only the admitted committed prefix appears once in full. Each
+        # joined preview repeats at most 28 characters, not another document.
+        self.assertEqual(long_preview.count(prefix),1)
+        self.assertIn("1："+prefix[-28:]+"实。",long_preview)
+        self.assertIn("2："+prefix[-28:]+"对。",long_preview)
+
     def test_duplicate_keys(self):
         with self.assertRaises(ValueError):
             c.strict_json(b'{"id":"a","id":"b"}')
