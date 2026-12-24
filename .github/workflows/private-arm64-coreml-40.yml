@@ -1,0 +1,70 @@
+name: Isolated ARM Core ML synthetic proof 40
+on:
+  push:
+    branches: ['codex/ci-private-arm64-coreml-40-2708742']
+permissions: {}
+jobs:
+  native-coreml:
+    if: >-
+      github.repository == 'XXTX-TOP/letter-assistant' &&
+      github.repository_id == '1494600358' &&
+      github.actor == 'XXTX-TOP' &&
+      github.actor_id == '69441812' &&
+      github.triggering_actor == 'XXTX-TOP' &&
+      github.event_name == 'push' &&
+      github.event.created == true &&
+      github.event.deleted == false &&
+      github.event.forced == false &&
+      github.run_attempt == 1 &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.after == github.sha &&
+      github.ref == 'refs/heads/codex/ci-private-arm64-coreml-40-2708742' &&
+      github.workflow_sha == github.sha &&
+      github.workflow_ref == 'XXTX-TOP/letter-assistant/.github/workflows/private-arm64-coreml-40.yml@refs/heads/codex/ci-private-arm64-coreml-40-2708742'
+    runs-on: [self-hosted, macOS, ARM64, letter-mac-arm64-compile-5]
+    timeout-minutes: 8
+    steps:
+      - name: Verify pinned synthetic source and exercise real Core ML
+        shell: /bin/bash --noprofile --norc -e -o pipefail {0}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(/usr/bin/uname -s)" = Darwin
+          test "$(/usr/bin/uname -m)" = arm64
+          base=$(/usr/bin/mktemp -d /private/tmp/letter-coreml-40.XXXXXXXX)
+          trap '/bin/rm -rf "$base"' EXIT
+          /bin/mkdir -m 700 "$base/home" "$base/tmp" "$base/cache" "$base/packaging" "$base/tests"
+          /usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$base/home" CFFIXED_USER_HOME="$base/home" TMPDIR="$base/tmp/" LC_ALL=C LANG=C PYTHONNOUSERSITE=1 /bin/bash --noprofile --norc -euo pipefail -s -- "$base" <<'SH'
+          base="$1"
+          cd "$base"
+          readonly source='27087424c09582c9a1c1dfd3e24a8c49ea4de782'
+          fetch() {
+            local path="$1" expected="$2"
+            /usr/bin/curl -q --fail --silent --show-error --proto '=https' --max-redirs 0 --connect-timeout 20 --max-time 60 "https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/$source/$path" -o "$path"
+            test "$(/usr/bin/git hash-object --no-filters "$path")" = "$expected"
+          }
+          fetch packaging/DocKindModel.json b5d16aeca7ec823a56e92eeb8b605861efbf5117
+          fetch packaging/doc_kind_model.py e0e8d50addca8692f733be32554434161ac44c71
+          fetch packaging/NativeDocKind.swift aec038237c3ec5410df194affd7d315f51effe47
+          fetch tests/doc-kind-model.py c75a9ccd212436fc99717da4ac2229aeebad26b6
+          fetch tests/NativeDocKindTest.swift b626cd82fb605afa7b8267011a8d40f46cef6f11
+          stage=toolchain
+          trap 'printf "FAIL: Core ML synthetic proof stage %s\n" "$stage" >&2' ERR
+          /usr/bin/xcodebuild -version >"$base/toolchain.log" 2>&1
+          /usr/bin/xcrun --sdk macosx --show-sdk-version >>"$base/toolchain.log" 2>&1
+          stage=wire-check
+          /usr/bin/python3 -I -B tests/doc-kind-model.py >"$base/wire.log" 2>&1
+          /usr/bin/grep -Fx 'Core ML model wire 418 bytes, 76 reviewed weights and 8 synthetic scoring cases passed; native inference not executed here' "$base/wire.log"
+          stage=model-compile
+          /usr/bin/python3 -I -B packaging/doc_kind_model.py "$base/DocKindModel.mlmodel"
+          /usr/bin/xcrun coremlcompiler compile "$base/DocKindModel.mlmodel" "$base" >"$base/model.log" 2>&1
+          test -d "$base/DocKindModel.mlmodelc"
+          stage=fixture-compile
+          /usr/bin/xcrun swiftc -parse-as-library -target arm64-apple-macos11.0 \
+            -D LETTER_TEST_FIXTURES -module-cache-path "$base/cache" -framework Cocoa -framework CoreML -framework Accelerate \
+            packaging/NativeDocKind.swift tests/NativeDocKindTest.swift -o "$base/DocKindChecks" >"$base/compile.log" 2>&1
+          test "$(/usr/bin/lipo -archs "$base/DocKindChecks")" = arm64
+          stage=actual-native-fixture
+          "$base/DocKindChecks" "$base/packaging/DocKindModel.json" "$base/DocKindModel.mlmodelc" >"$base/native.log" 2>&1
+          /usr/bin/grep -Fx 'Core ML actual CPU/default inference, Accelerate equivalence, abstention, and native template recommendation passed' "$base/native.log"
+          SH
