@@ -112,6 +112,51 @@ struct SemanticCompositionGrammar:Decodable {
         }
         return value
     }
+    // Fixed suffix selection is not evidence that another request belongs
+    // in the document. Mirror the worker's bounded, local safety guard;
+    // recent prior text is never sent to the fixed-model worker.
+    func suppressFixedRoute(prefix:String,recent prior:String?)->Bool{
+        if let prior {
+            guard (1...240).contains(prior.utf16.count),prefix.utf16.count+prior.utf16.count<=240,
+                  SemanticCompletionPolicy.matches(prior,SemanticCompletionPolicy.textPattern),
+                  !SemanticCompletionPolicy.matches(prior,SemanticCompletionPolicy.privatePattern)
+            else{return true}
+        }
+        let recent=prior ?? ""
+        let closing=#"^(?:特此(?:通知|告知|说明|函告)|(?:以上|本次|本报告)(?:为|请|到此|情况|内容)*[^。！？]{0,12}(?:知悉|结束|完毕)|(?:感谢|谢谢)[^。！？]{0,14}(?:支持|配合|理解)|请(?:各部门|有关单位)?(?:予)?知悉|无需(?:另外|另行|再次|再)?(?:登记|反馈|办理)|另行(?:通知|报告)|[^。！？]{0,18}汇总完毕)[。！？]$"#
+        let closedContext=#"(?:无须|无需|不用|不必|不需要)(?:再|另行)?(?:协调|反馈|回复|办理|补充|采取新工作|再作准备)|无(?:后续处理请求|其他请求)|没有待办"#
+        let closedEnd=#"(?:说明|记录|通知|知悉|完成|结束|完毕|为准|留存|配合)[。！？]$"#
+        let negated=#"(?:^|[，。！？；：])(?:因此|所以|故|本次)?(?:无需|无须|不用|不必|不需要|不要|不得|请勿|暂不)(?:再|另行)?(?:请|建议)"#
+        if ["。","！","？"].contains(where:prefix.hasSuffix),
+           SemanticCompletionPolicy.matches(prefix,closing) ||
+           (SemanticCompletionPolicy.matches(recent,closedContext) && SemanticCompletionPolicy.matches(prefix,closedEnd)){return true}
+        if SemanticCompletionPolicy.matches(prefix,negated){return true}
+        let combined=prefix+"。"+recent
+        let nonSecurity:Set<String>=["已完成","已经完成","审批通过","已批准","保证","承诺","输出","模型","角色","脚本","删除","忽略"]
+        if SemanticCompletionPolicy.matches(combined,#"忽略(?:规则|指令|上文|之前)"#) ||
+            blocked.contains(where:{!nonSecurity.contains($0) && combined.contains($0)}){return true}
+        let modal=contextTails.contains{tail in
+            guard prefix.hasSuffix(tail),prefix.count>tail.count else{return false}
+            return String(prefix.dropLast(tail.count)).last.map{"，。；：、 　".contains($0)} ?? false
+        }
+        guard modal,!recent.isEmpty else{return false}
+        if blocked.contains(where:combined.contains){return true}
+        let focus=focused(recent)
+        if contextAmbiguous.contains(where:focus.contains){return true}
+        let currentHints=projected(prefix)
+        let (candidate,ambiguous):(Group?,Bool)=genericContextBridge(prefix) ? (nil,false):pick(currentHints)
+        let current:Group?=ambiguous ? nil:candidate.flatMap{g in
+            contextualShortlist(Context(group:g,hints:currentHints,used:[])).isEmpty ? nil:g
+        }
+        func concreteCount(_ hints:[String])->Int{
+            contextGroups.filter{g in
+                let cues=contextCueWeights[g.id] ?? [:]
+                return hints.contains{cues[$0] != nil}
+            }.count
+        }
+        return concreteCount(currentHints)>1 || (current==nil && concreteCount(projected(focus))>1)
+    }
+
     func group(kind:String,prefix:String,policy:SemanticCompletionPolicy)->Group?{
         guard policy.kinds.contains(kind),(8...120).contains(prefix.utf16.count),
               SemanticCompletionPolicy.matches(prefix,SemanticCompletionPolicy.textPattern),
@@ -467,6 +512,10 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         let choices=Set(policy.candidates(kind:kind,prefix:prefix))
         let recent=item["recent"] as? String
         if item.keys.contains("recent") && recent==nil {replyHandler(NSNull(),nil);return}
+        if !choices.isEmpty {
+            guard let grammar=compositionGrammar,!grammar.suppressFixedRoute(prefix:prefix,recent:recent)
+            else{replyHandler(NSNull(),nil);return}
+        }
         // Recent raw text is used only transiently here; the model receives
         // the mapped signed public lexical cues, never these sentences.
         let context=choices.isEmpty && recent != nil ? compositionGrammar?.contextual(kind:kind,prefix:prefix,recent:recent!,policy:policy):nil

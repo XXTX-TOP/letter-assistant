@@ -132,6 +132,52 @@ def composition_grammar(path=GRAMMAR):
     return data
 
 
+# A finite suffix is not itself evidence that a new request belongs in the
+# document. Preserve explicit incomplete phrase stems; suppress only a clearly
+# closed or negated request, sensitive instruction context, or incompatible
+# concrete domains for a generic modal. The worker has only prefix; the native
+# bridge applies the same guard to the bounded local prior window before IPC.
+FIXED_CLOSING = re.compile(r"^(?:特此(?:通知|告知|说明|函告)|(?:以上|本次|本报告)(?:为|请|到此|情况|内容)*[^。！？]{0,12}(?:知悉|结束|完毕)|(?:感谢|谢谢)[^。！？]{0,14}(?:支持|配合|理解)|请(?:各部门|有关单位)?(?:予)?知悉|无需(?:另外|另行|再次|再)?(?:登记|反馈|办理)|另行(?:通知|报告)|[^。！？]{0,18}汇总完毕)[。！？]$")
+FIXED_CLOSED_CONTEXT = re.compile(r"(?:无须|无需|不用|不必|不需要)(?:再|另行)?(?:协调|反馈|回复|办理|补充|采取新工作|再作准备)|无(?:后续处理请求|其他请求)|没有待办")
+FIXED_CLOSED_END = re.compile(r"(?:说明|记录|通知|知悉|完成|结束|完毕|为准|留存|配合)[。！？]$")
+FIXED_NEGATED_REQUEST = re.compile(r"(?:^|[，。！？；：])(?:因此|所以|故|本次)?(?:无需|无须|不用|不必|不需要|不要|不得|请勿|暂不)(?:再|另行)?(?:请|建议)")
+FIXED_INSTRUCTION = re.compile(r"忽略(?:规则|指令|上文|之前)")
+FIXED_NON_SECURITY = frozenset(("已完成","已经完成","审批通过","已批准","保证","承诺","输出","模型","角色","脚本","删除","忽略"))
+
+
+def suppress_fixed_route(prefix, recent, grammar):
+    if recent is not None and (not isinstance(recent,str) or not 1<=len(recent)<=240 or len(prefix)+len(recent)>240
+            or not TEXT.fullmatch(recent) or PRIVATE.search(recent)):
+        return True
+    recent = recent or ""
+    # No blanket punctuation ban: an actual complete sentence may introduce
+    # another explicit request. Only conventional closure or explicit no-task
+    # wording with a compatible terminal clause is considered complete.
+    if prefix.endswith(("。","！","？")) and (FIXED_CLOSING.fullmatch(prefix) or
+        (FIXED_CLOSED_CONTEXT.search(recent) and FIXED_CLOSED_END.search(prefix))):
+        return True
+    if FIXED_NEGATED_REQUEST.search(prefix):
+        return True
+    combined=prefix+"。"+recent
+    if FIXED_INSTRUCTION.search(combined) or any(w in combined for w in grammar["blocked"] if w not in FIXED_NON_SECURITY):
+        return True
+    modal=any(prefix.endswith(t) and len(prefix)>len(t) and prefix[-len(t)-1] in "，。；：、 \u3000" for t in grammar["contextTails"])
+    if not modal or not recent:
+        return False
+    if any(w in combined for w in grammar["blocked"]):
+        return True
+    focus=focused_recent(recent,grammar)
+    if any(w in focus for w in grammar["contextAmbiguous"]):
+        return True
+    # Only concrete conflicting domains are sufficient to suppress a generic
+    # phrase. Weak generic scoring ambiguity does not veto an otherwise valid
+    # fixed phrase. The current committed clause may explicitly select a domain.
+    def concrete_count(hints):
+        return sum(any(w in grammar["contextCueWeights"][group["id"]] for w in hints) for group in grammar["contextGroups"])
+    current,_=contextual_current(prefix,grammar)
+    return concrete_count(projected_hints(prefix,grammar))>1 or (current is None and concrete_count(projected_hints(focus,grammar))>1)
+
+
 def composition_group(kind, prefix, data, grammar):
     # Keep original reviewed candidate path untouched; no fallback after
     # its abstention. An explicit modal clause with one topic is required.
@@ -463,7 +509,7 @@ def serve(input_stream, output_stream, choose, data, idle_seconds=IDLE_SECONDS, 
                         selected=suffix
                 except Exception:
                     selected=None
-        elif mode=="choose" and options and not cancel.is_set() and time.monotonic() < deadline:
+        elif mode=="choose" and options and not cancel.is_set() and time.monotonic() < deadline and (grammar is None or not suppress_fixed_route(prefix,None,grammar)):
             try:
                 index = choose(kind, prefix, options, cancel, deadline)
                 if type(index) is int and 1 <= index <= len(options) and not cancel.is_set() and time.monotonic() < deadline:

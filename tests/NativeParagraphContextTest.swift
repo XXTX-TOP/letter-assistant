@@ -19,12 +19,41 @@ struct NativeParagraphContextTest {
         let shortlist:[String]
         let fallback:[String]
     }
+    struct FixedSafety:Decodable {
+        let id:String
+        let kind:String
+        let prefix:String
+        let recent:String?
+        let admitted:Bool
+        let choices:[String]
+        let suppressed:Bool
+        let prefixSuppressed:Bool
+    }
+    static func fixedSafety(_ path:String,policy:SemanticCompletionPolicy,grammar:SemanticCompositionGrammar)throws{
+        let rows=try read(path,FixedSafety.self)
+        precondition(rows.count==232)
+        var suppressed=0,attempt=0
+        for row in rows {
+            let options=row.admitted ? policy.candidates(kind:row.kind,prefix:row.prefix):[]
+            let stop = !options.isEmpty && grammar.suppressFixedRoute(prefix:row.prefix,recent:row.recent)
+            let prefixStop = !options.isEmpty && grammar.suppressFixedRoute(prefix:row.prefix,recent:nil)
+            guard options==row.choices,stop==row.suppressed,prefixStop==row.prefixSuppressed
+            else{fatalError("Fixed route safety parity mismatch: "+row.id)}
+            if stop{suppressed+=1}
+            if !options.isEmpty{attempt+=1}
+        }
+        for unsafe in ["姓名待核实。",String(repeating:"文",count:241),"包含数字123。","不合法\n"]{
+            precondition(grammar.suppressFixedRoute(prefix:"请协助核",recent:unsafe))
+        }
+        precondition(attempt==202 && suppressed==61)
+        print("PASS native fixed safety parity: \(rows.count) rows; \(suppressed) suppressed; no inference")
+    }
     static func read<T:Decodable>(_ path:String,_ type:T.Type)throws->[T]{
         let raw=try String(contentsOfFile:path,encoding:.utf8)
         return try raw.split(separator:"\n").map{try JSONDecoder().decode(T.self,from:Data($0.utf8))}
     }
     static func main() throws {
-        guard CommandLine.arguments.count==4,
+        guard (CommandLine.arguments.count==4 || CommandLine.arguments.count==5),
               let policy=SemanticCompletionPolicy.load(URL(fileURLWithPath:CommandLine.arguments[1])),
               let grammar=SemanticCompositionGrammar.load(URL(fileURLWithPath:CommandLine.arguments[1])) else{fatalError("fixture policy invalid")}
         let rows=try read(CommandLine.arguments[2],Input.self)
@@ -61,5 +90,8 @@ struct NativeParagraphContextTest {
         let p95=Double(sorted[Int(Double(sorted.count-1)*0.95)])/1e6
         print("PASS native/worker exact projection and ranked candidate parity: \(seen) cases, \(admitted) bridge-admitted; pure native P50 \(p50) ms P95 \(p95) ms; no inference")
         precondition(p95<10,"Native deterministic paragraph analysis exceeded 10 ms P95")
+        if CommandLine.arguments.count==5 {
+            try fixedSafety(CommandLine.arguments[4],policy:policy,grammar:grammar)
+        }
     }
 }
