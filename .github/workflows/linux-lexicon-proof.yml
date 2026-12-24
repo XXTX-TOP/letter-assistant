@@ -1,7 +1,7 @@
 name: Linux offline word completion
 on:
   pull_request:
-    branches: ['codex/linux-preview-1617','codex/linux-lexicon-completion-1225','codex/linux-completion-integrated-1225','codex/linux-original-completion-sixth-1225','codex/linux-original-completion-seventh-1225']
+    branches: ['codex/linux-preview-1617','codex/linux-lexicon-completion-1225','codex/linux-completion-integrated-1225','codex/linux-original-completion-sixth-1225','codex/linux-original-completion-seventh-1225','codex/linux-original-completion-eighth-1225']
     paths:
       - 'src/header.html'
       - 'src/phrase-index.js'

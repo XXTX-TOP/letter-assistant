@@ -283,6 +283,24 @@ async function testInstalledCompletion(wc){
  wc.sendInputEvent({type:'keyDown',keyCode:'Tab'});wc.sendInputEvent({type:'keyUp',keyCode:'Tab'});
  assert.equal(await wc.executeJavaScript(`new Promise(resolve=>setTimeout(()=>resolve($('body').value),200))`,true),'办公设备');
  console.log('PASS installed eighth terms and explicit alternatives have no guessed Tab default');
+ // Ninth/tenth approved data: test the installed native editor against two
+ // new exact completions and a new genuinely ambiguous input.
+ for(const [before,suffix] of [['档案归还登','记'],['质量抽查点','位'],['烦请协助核对有关检验记录及对应设备资','料。']]){
+  await wc.executeJavaScript('('+reset.toString()+')()',true);await wc.insertText(before);
+  const added=await wc.executeJavaScript('('+measure.toString()+')()',true);
+  assert.equal(added.value,before);assert.equal(added.suffix,suffix);assert.equal(added.draft,before);assert(!added.shown);
+  wc.sendInputEvent({type:'keyDown',keyCode:'Tab'});wc.sendInputEvent({type:'keyUp',keyCode:'Tab'});
+  assert.equal(await wc.executeJavaScript('('+waitValue.toString()+')('+JSON.stringify(before+suffix)+')',true),before+suffix);
+ }
+ await wc.executeJavaScript('('+reset.toString()+')()',true);await wc.insertText('议案审议');
+ const newChoices=await wc.executeJavaScript(`new Promise((resolve,reject)=>{const end=performance.now()+8000,timer=setInterval(()=>{
+   const el=document.querySelector('.letterCompletion:not([hidden])');if(el){clearInterval(timer);resolve({source:el.dataset.candidateSource,choices:[...el.querySelectorAll('.letterCompletionAlternatives button')].map(x=>x.textContent),noGhost:!document.querySelector('.letterCompletionGhost:not([hidden])'),value:$('body').value,draft:getDraft().body});}
+   else if(performance.now()>end){clearInterval(timer);reject(Error('installed tenth-batch explicit choices missing'));}},25)})`,true);
+ assert.deepEqual(newChoices,{source:'general-choices',choices:['意见','程序'],noGhost:true,value:'议案审议',draft:'议案审议'});
+ wc.sendInputEvent({type:'keyDown',keyCode:'Tab'});wc.sendInputEvent({type:'keyUp',keyCode:'Tab'});
+ assert.equal(await wc.executeJavaScript(`new Promise(resolve=>setTimeout(()=>resolve($('body').value),200))`,true),'议案审议');
+ console.log('PASS installed ninth/tenth terms and explicit alternatives have no guessed Tab default');
+
  // The settings use only fixed public candidate IDs and counters. Verify
  // default-off in this isolated synthetic profile; detailed opt-in/2s/undo
  // behavior is separately exercised by the original hosted/browser fixture.
