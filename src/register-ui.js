@@ -32,7 +32,7 @@ const dispatchHub=(()=>{
    <button type="button" id="archiveManual">补录历史文书</button>
    <button type="button" id="archiveExport">导出筛选结果</button>
    <button type="button" id="archiveBackup">备份与同步</button>
-   <button type="button" id="archiveClose" class="link">关闭</button></div>
+   <button type="button" id="archiveSemantic">导入语义检索结果（实验）</button><button type="button" id="archiveClose" class="link">关闭</button></div>
    <nav class="archiveActions" aria-label="台账视图">
    <button data-scope="all">全部成品</button><button data-scope="letters">工作联系函</button>
    <button data-scope="notice">通知与公告</button><button data-scope="rect">装修整改</button>
@@ -76,6 +76,24 @@ const dispatchHub=(()=>{
   $('archiveBackup').onclick=()=>{
    if(!discard())return;
    syncScope();backupUI.open(pane,filtered.map(r=>r.id),$('archiveProject').value.trim());
+  };
+  $('archiveSemantic').onclick=()=>{
+   if(!discard())return;
+   const input=el('input');input.type='file';input.accept='.json,application/json';
+   input.onchange=async()=>{
+    try{
+     const file=input.files?.[0];if(!file)return;
+     if(file.size>100000)throw Error('检索结果文件过大。');
+     const hits=semanticHistory.matches(JSON.parse(await file.text()),rows);
+     if(pane.hidden)return;
+     viewing=null;detail.replaceChildren(el('h3','','本机语义检索结果（实验）'),el('p','','只显示当前台账中摘要一致的函件；相似度不是准确率。'));
+     for(const {row,score} of hits){
+      const button=control(row.title+' · '+score.toFixed(3),()=>{if(discard())show(row,true)});
+      const line=el('div','archiveTime');line.append(button);detail.append(line);
+     }
+     if(!hits.length)detail.append(el('p','','未匹配当前台账中的函件。请重新生成索引。'));
+    }catch(e){fail(e)}
+   };input.click();
   };
   $('archiveReload').onclick=()=>{if(discard())refresh()};
   $('archiveManual').onclick=()=>{if(discard())form(null)};
@@ -339,6 +357,13 @@ const dispatchHub=(()=>{
    const blob=await archive.checked(r.sha);
    download(blob,archivePack.fileName(r));message('已核对 SHA-256。取回副本不会增加发出记录。');
   },'','archiveOriginal'));
+  if(r.draft&&r.kind==='工作联系函')tools.append(control('导出语义检索材料（实验）',async()=>{
+   if(!confirm('仅导出当前函件的标题、正文和本地记录标识，供可选的离线语义检索工具使用。正文可能包含敏感信息，请仅保存在受保护的本机目录；不上传。继续吗？'))return;
+   const original=await archive.original(r.id),raw=await (await archive.checked(original.draft)).text();
+   if(pane.hidden||viewing!==r)return;
+   const value=semanticHistory.source(original,JSON.parse(raw));
+   if(await download(new Blob([JSON.stringify(value)],{type:'application/json'}),'语义检索材料.json')!==false)message('已请求保存材料。请确认本机位置；无需该材料时请删除文件。');
+  },'','archiveSemanticSource'));
   if(r.draft)tools.append(control('恢复编辑',()=>restoreDraft(r),'','archiveEdit'));
   else if(r.sha&&R.isWordCopy(r))tools.append(control(r.output==='Word 填报件'?'打开填报件':'打开修订稿',async()=>{
    const file=new File([await archive.checked(r.sha)],archivePack.fileName(r));close();await importFiles([file]);
