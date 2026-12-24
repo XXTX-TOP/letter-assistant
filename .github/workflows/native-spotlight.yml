@@ -1,0 +1,58 @@
+name: macOS protected Spotlight proof
+on:
+  pull_request:
+    paths:
+      - 'packaging/NativeSpotlight.swift'
+      - 'packaging/main.swift'
+      - 'packaging/swift_build.py'
+      - 'tests/NativeSpotlightTest.swift'
+      - '.github/workflows/native-spotlight.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile full native app
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$ARCH"
+          python3 -B packaging/swift_build.py "$ARCH" --module-cache "$RUNNER_TEMP/spotlight-module-cache" --output "$RUNNER_TEMP/LetterSpotlightIntegration"
+          test "$(lipo -archs "$RUNNER_TEMP/LetterSpotlightIntegration")" = "$ARCH"
+      - name: Test protected metadata and actual isolated Spotlight service
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/SpotlightFixture.app"
+          mkdir -p "$app/Contents/MacOS"
+          cat > "$app/Contents/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>CFBundleExecutable</key><string>SpotlightChecks</string>
+          <key>CFBundleIdentifier</key><string>com.xxtx.letter-spotlight-test</string>
+          <key>CFBundleName</key><string>SpotlightFixture</string>
+          <key>CFBundlePackageType</key><string>APPL</string>
+          </dict></plist>
+          PLIST
+          swiftc -parse-as-library -target "$ARCH-apple-macos11.0" -D LETTER_TEST_FIXTURES \
+            packaging/NativeSpotlight.swift tests/NativeSpotlightTest.swift -o "$app/Contents/MacOS/SpotlightChecks"
+          codesign --force --sign - "$app"
+          codesign --verify --strict "$app"
+          "$app/Contents/MacOS/SpotlightChecks" --real

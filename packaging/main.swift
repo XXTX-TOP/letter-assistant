@@ -94,6 +94,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private var desktop: AnyObject?
 #endif
     private let updates = UpdateMenu()
+    private let spotlightTool = NativeSpotlightTool()
     private let helpBook = NativeHelp()
     private lazy var peers = NativePeer(page)
     private lazy var vault = NativeVault(page)
@@ -191,6 +192,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         menu.addItem(helpEntry)
         helpEntry.submenu=help
         NSApp.helpMenu=help
+        let indexItem=help.addItem(withTitle:"本机 Spotlight 标题索引…",action:#selector(showSpotlightTitles),keyEquivalent:"")
+        indexItem.target=self
+        help.addItem(.separator())
         let manual=help.addItem(withTitle:"工作联系函助手帮助",action:#selector(showGuide(_:)),keyEquivalent:"/")
         manual.image=NSImage(systemSymbolName:"lightbulb",accessibilityDescription:nil)
         manual.identifier = .init("guideButton")
@@ -355,6 +359,11 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         os_log("Letter WebContent process terminated",type:.error)
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.suspendTransfer()
+    }
+    @objc private func showSpotlightTitles() {spotlightTool.open(for:window)}
+    func application(_ application:NSApplication,continue userActivity:NSUserActivity,restorationHandler:@escaping ([NSUserActivityRestoring])->Void)->Bool {
+        guard let window else {return false}
+        return spotlightTool.continueActivity(userActivity,for:window)
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
     func webView(_ webView:WKWebView, decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping (WKNavigationActionPolicy)->Void) {
