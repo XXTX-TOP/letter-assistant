@@ -20,6 +20,16 @@ const {execFileSync}=require('node:child_process'),assert=require('node:assert/s
   const printed=execFileSync('pdftotext',['-','-'],{input:await p.pdf({format:'A4',printBackground:true}),maxBuffer:1048576}).toString().replace(/\s/g,'');
   assert(printed.includes('变频恒压供水')&&!printed.includes('变频恒压供水机组'));
   await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'变频恒压供水机组');await undo();assert.equal(await field.inputValue(),'变频恒压供水');
+  await say('档案归还登');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/开放术语：记/);
+  assert.doesNotMatch(await p.textContent('#sheets'),/档案归还登记/);
+  const ninthSaved=await p.evaluate(async()=>{const b=await docx(model());const doc=await wordSource.open(new File([b],'虚构档案.docx'));try{return doc.body.map(x=>x.text()).join('\n')}finally{wordLetter.release(doc)}});
+  assert(ninthSaved.includes('档案归还登')&&!ninthSaved.includes('档案归还登记'));
+  const ninthPrinted=execFileSync('pdftotext',['-','-'],{input:await p.pdf({format:'A4',printBackground:true}),maxBuffer:1048576}).toString().replace(/\s/g,'');
+  assert(ninthPrinted.includes('档案归还登')&&!ninthPrinted.includes('档案归还登记'));
+  await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'档案归还登记');await undo();assert.equal(await field.inputValue(),'档案归还登');
+  await say('烦请协助核实有关档案资料的保存及移交条');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/常用表达：件。/);await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'烦请协助核实有关档案资料的保存及移交条件。');await undo();
+  await say('姓名：档案归还登');await p.waitForTimeout(240);assert(await hint.isHidden());
+  await say('水泵出水');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/开放术语：管/);assert.equal(await hint.locator('.letterCompletionAlternatives button').count(),0);
   await say('实验室设备台');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/开放术语：账/);
   assert.doesNotMatch(await p.textContent('#sheets'),/实验室设备台账/);
   const eighthSaved=await p.evaluate(async()=>{const b=await docx(model());const doc=await wordSource.open(new File([b],'虚构教学设施.docx'));try{return doc.body.map(x=>x.text()).join('\n')}finally{wordLetter.release(doc)}});
