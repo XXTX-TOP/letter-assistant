@@ -75,11 +75,12 @@ jobs:
           python3 -B packaging/linux/runtime.py "$RUNNER_TEMP" "${{ matrix.arch }}"
           python3 -B packaging/linux/build.py "$RUNNER_TEMP" "${{ matrix.arch }}"
           python3 -B packaging/linux/abi.py "$RUNNER_TEMP"/debs/*.deb "$RUNNER_TEMP/abi.json"
+      - uses: ./.github/actions/apt-test-archives
+        with:
+          packages: qemu-system-misc cpio mtools dosfstools binutils-loongarch64-linux-gnu
       - name: Install offline in Loongnix under QEMU, launch, save four photos, reinstall, reopen, export Word and remove
         run: |
           set -eu
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-misc cpio mtools dosfstools binutils-loongarch64-linux-gnu
           python3 -IB tests/linux/loongarch/vm.py "${{ matrix.arch }}"
       - uses: actions/upload-artifact@v4
         with:

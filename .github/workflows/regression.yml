@@ -43,11 +43,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: ./.github/actions/apt-test-archives
+        with:
+          packages: libreoffice-writer fonts-noto-cjk fontconfig python3-venv
       - name: Check repeated Word to PDF renders and signature positions
         run: |
           set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install --no-install-recommends -y libreoffice-writer fonts-noto-cjk python3-venv
           python3 -m venv "$RUNNER_TEMP/visual"
           "$RUNNER_TEMP/visual/bin/pip" install pymupdf==1.26.5
           "$RUNNER_TEMP/visual/bin/python" tests/visual.py | tee -a "$GITHUB_STEP_SUMMARY"
@@ -104,10 +105,9 @@ jobs:
           python3 build_cloud.py
           python3 tests/cloud.py dist/*-Dot.zip
           python3 tests/layout/subset-verify.py dist/*-Dot.zip
-      - name: Prepare synthetic font fixture tooling
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends python3-fonttools
+      - uses: ./.github/actions/apt-test-archives
+        with:
+          packages: python3-fonttools
       - name: Run offline UI and document regression
         env:
           FONT_TEST_PYTHON: /usr/bin/python3
