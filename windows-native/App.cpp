@@ -5,6 +5,7 @@
 #include "Records.hpp"
 #include "CompletionHistory.hpp"
 #include <unordered_map>
+#include <chrono>
 #include <imm.h>
 
 namespace {
@@ -16,6 +17,14 @@ enum Action {
     FORM_PANEL=201,PREVIEW,BRAND,FORM_INFO,PROOF,STATUS,AUTHOR,NOTE_TEXT,FIELD_START=1000
 };
 constexpr UINT_PTR LAYOUT_TIMER=71,DRAFT_TIMER=72,GHOST_TIMER=91,LEARN_TIMER=92;
+constexpr UINT GHOST_IDLE_MS=75;
+constexpr unsigned GHOST_REARM_LIMIT=32;
+using GhostClock=std::chrono::steady_clock;
+// Round only the remaining time up; the real deadline is never rounded/moved.
+UINT ghostRemaining(GhostClock::duration remaining,UINT idle){
+    const auto ms=std::chrono::ceil<std::chrono::milliseconds>(remaining).count();
+    return static_cast<UINT>(std::clamp<long long>(ms,1,idle));
+}
 constexpr UINT FOCUS_MOVE=WM_APP+3,SELF_CHECK=WM_APP+4;
 constexpr wchar_t CLASS_NAME[]=L"XXTX.Letter.Windows";
 constexpr wchar_t DRAFT_TYPE[]=L"可编辑文稿 (*.json)\0*.json\0\0";
@@ -68,7 +77,9 @@ class Workspace {
     std::optional<Completion> ghost;
     bool ghostPainted=false;
     HWND ghostPending=nullptr;
-    ULONGLONG ghostDue=0;
+    GhostClock::time_point ghostDeadline{};
+    unsigned ghostRearms=0;
+    UINT ghostIdleMs=GHOST_IDLE_MS; // Only the private synthetic self-check overrides this interval.
     const char* ghostPhase="initial";
     UINT ghostCancelMessage=0;
 
@@ -880,14 +891,14 @@ class Workspace {
     void clearGhost(){
         if(win)KillTimer(win,GHOST_TIMER);
         if(ghostPending)ghostPhase="cancelled-pending";
-        ghostPending=nullptr;ghostDue=0;ghost.reset();ghostPainted=false;
+        ghostPending=nullptr;ghostDeadline={};ghostRearms=0;ghost.reset();ghostPainted=false;
         if(ghostView&&IsWindow(ghostView)&&IsWindowVisible(ghostView))ShowWindow(ghostView,SW_HIDE);
     }
     void queueGhost(HWND edit){
         clearGhost();
         ghostPhase="queue-ineligible";ghostCancelMessage=0;
-        if(completionField(edit)&&SetTimer(win,GHOST_TIMER,100,nullptr)){
-            ghostPending=edit;ghostDue=GetTickCount64()+100;ghostPhase="armed";
+        if(completionField(edit)&&SetTimer(win,GHOST_TIMER,ghostIdleMs,nullptr)){
+            ghostPending=edit;ghostDeadline=GhostClock::now()+std::chrono::milliseconds(ghostIdleMs);ghostPhase="armed";
         }
     }
     // A read-only one-line annotation, never part of EDIT text or layout.
@@ -955,7 +966,17 @@ class Workspace {
     void refreshGhost(){
         // KillTimer does not remove already queued messages. An old message
         // after Esc/navigation cannot resurrect a dismissed suggestion.
-        if(!ghostPending||GetTickCount64()<ghostDue)return;
+        if(!ghostPending)return;
+        const auto now=GhostClock::now();
+        if(now<ghostDeadline){
+            // WM_TIMER is low priority and can be stale/early. Preserve the
+            // one monotonic deadline and request only the remaining interval.
+            // A native timer wake is required: no polling, spin or resolution change.
+            if(++ghostRearms>GHOST_REARM_LIMIT||
+               !SetTimer(win,GHOST_TIMER,ghostRemaining(ghostDeadline-now,ghostIdleMs),nullptr))
+                clearGhost();
+            return;
+        }
         HWND edit=ghostPending;
         clearGhost();
         if(!completionField(edit)){ghostPhase="refresh-ineligible";return;}
@@ -1639,6 +1660,176 @@ class Workspace {
            storage::read(sentinel)!="v1\n0\n")
             throw std::runtime_error("Native history linked file admitted");
         storage::put(root/L"history-learning.txt","PASS native public candidate history, actual stable timer, Undo, Backspace, IME/focus, primary, context, stale lock and off/clear.");
+        // Installed self-check only: actual 24 alternating 100/75ms pairs on
+        // the same production steady-clock path. No hot-path instrumentation.
+        {
+            if(ghostIdleMs!=GHOST_IDLE_MS||GHOST_IDLE_MS!=75)
+                throw std::runtime_error("Production idle default changed");
+            struct TestIdleReset {UINT& value;~TestIdleReset(){value=GHOST_IDLE_MS;}} restoreIdle{ghostIdleMs};
+            if(ghostRemaining(std::chrono::nanoseconds(1),75)!=1||
+               ghostRemaining(std::chrono::microseconds(10001),75)!=11||
+               ghostRemaining(std::chrono::milliseconds(76),75)!=75)
+                throw std::runtime_error("Bounded ceil remaining failed");
+            struct IdleCase {Text prior;wchar_t last;Text suffix;};
+            const std::array<IdleCase,6> idleCases{{
+                {L"",L'消',L"防"},{L"系统",L'管',L"理"},{L"止",L'回',L"阀"},
+                {L"底坑积水，需电",L'梯',L"底坑"},
+                {L"现场核查，电能计量",L'回',L"路"},{L"第一行\r\n",L'消',L"防"}
+            }};
+            std::string pairedCsv="pair,case,mode,microseconds,start_ns,deadline_ns,completed_ns,early_rearms\n";
+            std::string guardCsv="mode,guard,first_deadline_ns,last_deadline_ns,before_ns,after_ns,rearms,passed\n";
+            auto ns=[](GhostClock::time_point t){
+                return std::chrono::duration_cast<std::chrono::nanoseconds>(t.time_since_epoch()).count();
+            };
+            auto saveIdleEvidence=[&]{
+                storage::put(root/L"ghost-production-paired.csv",pairedCsv);
+                storage::put(root/L"ghost-production-guards.csv",guardCsv);
+            };
+            auto guard=[&](UINT mode,const char* name,GhostClock::time_point first,GhostClock::time_point last,
+                           GhostClock::time_point before,GhostClock::time_point after,unsigned rearms,bool pass){
+                guardCsv+=std::to_string(mode)+","+name+","+std::to_string(ns(first))+","+std::to_string(ns(last))+","+
+                    std::to_string(ns(before))+","+std::to_string(ns(after))+","+std::to_string(rearms)+","+
+                    (pass?"1\n":"0\n");
+                if(!pass)throw std::runtime_error(std::string("Production idle guard: ")+name);
+            };
+            unsigned observedRearms=0;
+            auto pumpGhost=[&]{
+                MSG event{};
+                if(PeekMessageW(&event,win,WM_TIMER,WM_TIMER,PM_REMOVE)||
+                   PeekMessageW(&event,nullptr,WM_PAINT,WM_PAINT,PM_REMOVE)){
+                    const auto priorDeadline=ghostDeadline;const bool pending=bool(ghostPending);
+                    const unsigned previous=ghostRearms;
+                    DispatchMessageW(&event);
+                    if(event.message==WM_TIMER&&event.hwnd==win&&event.wParam==GHOST_TIMER&&pending){
+                        if(ghostPending){
+                            if(ghostDeadline!=priorDeadline||ghostRearms!=previous+1||ghostRearms>GHOST_REARM_LIMIT)
+                                throw std::runtime_error("Actual timer rearm moved deadline or exceeded bound");
+                            ++observedRearms;
+                        }else if(GhostClock::now()<priorDeadline&&(ghost||ghostPainted))
+                            throw std::runtime_error("Actual timer exposed ghost before steady deadline");
+                    }
+                    return true;
+                }
+                return false;
+            };
+            auto settleGhost=[&]{
+                const auto deadline=GhostClock::now()+std::chrono::milliseconds(900);
+                while((ghostPending||(ghost&&!ghostPainted))&&GhostClock::now()<deadline)
+                    if(!pumpGhost())Sleep(1);
+                if(ghostPending||(ghost&&!ghostPainted))
+                    throw std::runtime_error("Production idle real timer/paint did not settle");
+            };
+            auto verifyGhost=[&](const Text& expected,const Text& suffix){
+                if(!ghost||!ghostPainted||!IsWindowVisible(ghostView)||ghost->primary!=suffix||
+                   contents(completionBody)!=expected||GetFocus()!=completionBody||
+                   SendMessageW(ghostView,WM_NCHITTEST,0,0)!=HTTRANSPARENT)
+                    throw std::runtime_error("Production idle candidate, text, or focus changed");
+                RECT shown=client(ghostView);HDC drawn=GetDC(ghostView);unsigned pixels=0;
+                if(drawn){
+                    for(int y=0;y<shown.bottom;++y)for(int x=0;x<shown.right;++x){
+                        auto color=GetPixel(drawn,x,y);
+                        if(color!=CLR_INVALID&&std::abs(int(GetRValue(color))-125)<=40&&
+                           std::abs(int(GetGValue(color))-137)<=40&&std::abs(int(GetBValue(color))-152)<=40)++pixels;
+                    }
+                    ReleaseDC(ghostView,drawn);
+                }
+                if(pixels<3)throw std::runtime_error("Production idle actual colored pixels absent");
+            };
+            auto noGhost=[&]{
+                if(ghost||ghostPainted||(ghostView&&IsWindowVisible(ghostView)))
+                    throw std::runtime_error("Production idle stale or premature annotation");
+            };
+            auto waitNoGhost=[&](unsigned ms){
+                const auto until=GhostClock::now()+std::chrono::milliseconds(ms);
+                while(GhostClock::now()<until){if(!pumpGhost())Sleep(1);noGhost();}
+            };
+            auto timedGhost=[&](const IdleCase& c,UINT mode,int pair,unsigned index){
+                clearGhost();ghostIdleMs=mode;committed(c.prior);observedRearms=0;
+                const auto start=GhostClock::now();
+                SendMessageW(completionBody,WM_CHAR,c.last,1);
+                const auto due=ghostDeadline;
+                if(!ghostPending||ghost||ghostPainted||due<=start||(ghostView&&IsWindowVisible(ghostView)))
+                    throw std::runtime_error("Production idle input failed to arm clean timer");
+                settleGhost();
+                const auto end=GhostClock::now();
+                const auto elapsed=std::chrono::duration_cast<std::chrono::microseconds>(end-start).count();
+                if(pair>=0)pairedCsv+=std::to_string(pair)+","+std::to_string(index)+","+std::to_string(mode)+","+
+                    std::to_string(elapsed)+","+std::to_string(ns(start))+","+std::to_string(ns(due))+","+
+                    std::to_string(ns(end))+","+std::to_string(observedRearms)+"\n";
+                if(end<due)throw std::runtime_error("Production paint observed before exact steady deadline");
+                verifyGhost(c.prior+Text(1,c.last),c.suffix);
+                clearGhost();
+            };
+            try{
+                saveIdleEvidence();
+                timedGhost(idleCases[0],100,-1,0);timedGhost(idleCases[0],75,-1,0);
+                for(unsigned n=0;n<24;++n){
+                    unsigned index=n%unsigned(idleCases.size());
+                    for(UINT mode:n%2==0?std::array<UINT,2>{100,75}:std::array<UINT,2>{75,100})
+                        timedGhost(idleCases[index],mode,int(n),index);
+                    saveIdleEvidence(); // outside all timing intervals
+                }
+                for(UINT mode:{100u,75u}){
+                    ghostIdleMs=mode;committed(L"");
+                    const auto burstStart=GhostClock::now();
+                    SendMessageW(completionBody,WM_CHAR,L'消',1);
+                    const auto first=ghostDeadline;
+                    if(first<=GhostClock::now())throw std::runtime_error("Production first burst deadline absent");
+                    waitNoGhost(20);
+                    if(std::chrono::duration_cast<std::chrono::milliseconds>(GhostClock::now()-burstStart).count()>=mode)
+                        throw std::runtime_error("Production short-burst fixture exceeded actual interval");
+                    SendMessageW(completionBody,WM_CHAR,L'防',1);
+                    const auto restarted=ghostDeadline,beforeEarly=GhostClock::now();const auto priorRearms=ghostRearms;
+                    if(!ghostPending||restarted<=first||beforeEarly>=restarted)
+                        throw std::runtime_error("Production burst did not restart future deadline");
+                    SendMessageW(win,WM_TIMER,GHOST_TIMER,0);const auto afterEarly=GhostClock::now();noGhost();
+                    guard(mode,"burst-early",first,restarted,beforeEarly,afterEarly,ghostRearms-priorRearms,
+                          ghostPending&&ghostDeadline==restarted&&ghostRearms==priorRearms+1&&afterEarly<restarted);
+                    settleGhost();verifyGhost(L"消防",L"系统");
+                    guard(mode,"burst-paint",first,restarted,beforeEarly,GhostClock::now(),0,
+                          GhostClock::now()>=restarted&&key(VK_TAB)&&contents(completionBody)==L"消防系统"&&
+                          SendMessageW(completionBody,EM_UNDO,0,0)&&contents(completionBody)==L"消防");
+                    committed(L"");
+                    SendMessageW(completionBody,WM_IME_STARTCOMPOSITION,0,0);
+                    const Text multi=L"现场核查，电能计量回";
+                    SendMessageW(completionBody,EM_REPLACESEL,TRUE,(LPARAM)multi.c_str());
+                    SendMessageW(completionBody,WM_IME_COMPOSITION,0,GCS_RESULTSTR);
+                    if(!inComposition||!imeCommitted||contents(completionBody)!=multi||ghostPending||ghostDeadline!=GhostClock::time_point{})
+                        throw std::runtime_error("Production synthetic multi-Han IME setup failed");
+                    waitNoGhost(mode+20);
+                    SendMessageW(completionBody,WM_IME_ENDCOMPOSITION,0,0);
+                    const auto imeDue=ghostDeadline,imeCommit=GhostClock::now();
+                    if(inComposition||!ghostPending||imeDue<=imeCommit||ghostRearms)
+                        throw std::runtime_error("Production synthetic IME commit lacked clean deadline");
+                    settleGhost();verifyGhost(multi,L"路");
+                    guard(mode,"ime-paint",{},imeDue,imeCommit,GhostClock::now(),0,
+                          GhostClock::now()>=imeDue&&key(VK_TAB)&&contents(completionBody)==multi+L"路"&&
+                          SendMessageW(completionBody,EM_UNDO,0,0)&&contents(completionBody)==multi);
+                    constexpr std::array<const char*,4> cancellations={"esc","focus","select","replace"};
+                    for(int cancel=0;cancel<4;++cancel){
+                        committed(L"");SendMessageW(completionBody,WM_CHAR,L'消',1);
+                        const auto due=ghostDeadline,before=GhostClock::now();
+                        if(!ghostPending||due<=before)throw std::runtime_error("Production cancellation did not arm");
+                        if(cancel==0)key(VK_ESCAPE);
+                        else if(cancel==1)focusField(lookup.at(field(L"closing")));
+                        else if(cancel==2)SendMessageW(completionBody,EM_SETSEL,0,1);
+                        else SendMessageW(completionBody,WM_SETTEXT,0,(LPARAM)L"另一正文");
+                        SendMessageW(win,WM_TIMER,GHOST_TIMER,0);waitNoGhost(mode+20);
+                        guard(mode,cancellations[cancel],due,ghostDeadline,before,GhostClock::now(),ghostRearms,
+                              !ghostPending&&ghostDeadline==GhostClock::time_point{}&&!takeGhost()&&
+                              contents(completionBody)==(cancel==3?L"另一正文":L"消"));
+                    }
+                    show(L"中央控",L'制');noGhost();
+                    guard(mode,"ambiguity",{},{},{},{},0,contents(completionBody)==L"中央控制");
+                    show(L"账号，止",L'回');noGhost();
+                    guard(mode,"privacy",{},{},{},{},0,contents(completionBody)==L"账号，止回");
+                    saveIdleEvidence();
+                }
+            }catch(...){try{saveIdleEvidence();}catch(...){}throw;}
+            clearGhost();storage::put(root/L"ghost-production-guards.txt","PASS native production steady 75 default; paired steady 100 reference, 24 alternating real pairs, exact future deadline, early rearm, cancellation, real paint, synthetic IME and Tab/Undo.");
+        }
+        if(ghostIdleMs!=75||ghostPending||ghostDeadline!=GhostClock::time_point{})
+            throw std::runtime_error("Native timing self-check failed to restore actual production default");
         fill(L"subject",L"关于示例花园公共区域复查的函");
         fill(L"to",L"示例项目管理中心");fill(L"date",L"2026-12-01");fill(L"seq",L"016");
         fill(L"body",L"请安排现场复查，并于本周内反馈。\r\n一、复查范围\r\n请核对一号楼大堂照明及门窗情况。");

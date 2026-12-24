@@ -289,5 +289,10 @@ jobs:
             dist/windows-native/*.png
             dist/windows-native/ui-proof/*.png
             dist/windows-native/ui-proof/*.pdf
+            dist/windows-native/ui-proof/ghost-production-paired.csv
+            dist/windows-native/ui-proof/ghost-production-guards.csv
+            dist/windows-native/ui-proof/ghost-production-guards.txt
+            dist/windows-native/ui-proof/ghost-production-timing.json
+            dist/windows-native/ui-proof/failure.txt
           retention-days: 5
           if-no-files-found: ignore
