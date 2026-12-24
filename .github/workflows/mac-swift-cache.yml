@@ -9,6 +9,7 @@ on:
       - 'tests/mac-installed-lifecycle.sh'
       - '.github/actions/swift-build-cache/**'
       - '.github/workflows/mac-swift-cache.yml'
+      - 'tests/mac-installed-lifecycle.sh'
   workflow_dispatch:
 permissions:
   contents: read
