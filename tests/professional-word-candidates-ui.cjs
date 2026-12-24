@@ -59,6 +59,30 @@ const {execFileSync}=require('node:child_process'),assert=require('node:assert/s
   await p.keyboard.press(process.platform==='darwin'?'Meta+z':'Control+z');assert.equal(await field.inputValue(),'消防联动控制');
   await say('系统管');await p.waitForTimeout(400);assert(await hint.isHidden(),'ambiguous generic prefix must not guess');
   await say('绩效');await p.waitForTimeout(400);assert(await hint.isHidden(),'general two-character prefix must not guess');
+  // Full input-entry proof, including five intentionally abstained anchors.
+  const reviewed={"给":["水","排水","予"],"供":["电","水","配电","暖","应"],"配":["电","套","置","合"],"门":["窗","禁","锁","框","扇"],"窗":["户","框","扇","台","边"],"墙":["体","面","砖","板"],"地":["坪","面","下","漏"],"屋":["面","顶","檐"],"防":["水","火","护","冻","堵"],"漏":["水","电","点","项"],"泵":["房","站","组","体"],"井":["道","盖","壁"],"阀":["门","组","体","位"],"管":["道","线","井","理","网"],"强":["电","度","制"],"弱":["电","电井","电系统"],"监":["控","测","理","督"],"控":["制","制柜","制器"],"装":["修","饰","置","配"],"设":["备","施","计","置"],"施":["工","工方","工单位","工方案"],"验":["收","证","算"],"收":["尾","口","房","集","悉"],"移":["交","位","除","动"],"交":["付","接","底"],"清":["理","单","洗","运","点"],"查":["验","明","阅","看"],"复":["查","核","验","测","位"],"检":["查","修","验","测","定"],"报":["告","修","备","送"],"请":["协助","核实","确认","配合","示"],"建":["议","设","筑","档"],"议":["题","程"],"协":["调","助","商","同"],"调":["试","整","度","节"],"问":["题","询"],"处":["理","置"],"理":[],"安":["全","装","排","置"],"全":[],"风":["险","机","管","口","量"],"排":["水","查","污","风"],"消":["防","除","耗","毒"],"渗":["漏","漏水","水","透"],"电":["梯","气","源","缆","表"],"水":["表","泵","管","井","位"],"整":["改","理","修"],"改":["造","善","进","动","正"],"核":["实","查","对","验"],"修":["复","缮","改","理"],"通":["风","道","行","电","知"],"工":["程","作","序","期","艺"],"热":["水","源","量","交换"],"冷":["凝","却","水","媒"],"湿":["度","区","润"],"干":[],"保":["温","护","修","养","洁"],"温":["度","控","差"],"层":[],"砂":["浆","石","砾"],"石":["材","膏","板"],"玻":["璃","璃门","璃窗"],"线":["路","缆","槽","管"],"缆":[],"机":["房","械","电","组","柜"],"房":["屋","间","修","门"],"燃":["气","烧","料"],"雨":["水","棚"],"污":["水","染","物"]};
+  let hits=0;
+  for(const [prefix,options] of Object.entries(reviewed)){
+   await say(prefix);
+   if(options.length){
+    await hint.waitFor({state:'visible'});
+    assert.equal(await hint.getAttribute('data-candidate-source'),'word',prefix);
+    assert.equal(await field.inputValue(),prefix);
+    assert.match(await hint.innerText(),new RegExp('专业联想：'+options[0]));
+    assert.deepEqual(await hint.locator('.letterCompletionAlternatives button').allTextContents(),options.slice(1),prefix);
+    hits++;
+   }else{await p.waitForTimeout(250);assert(await hint.isHidden(),prefix)}
+  }
+  assert.equal(hits,64);
+  for(const prefix of ['供','给','设','施','协','监']){
+   await say(prefix);await hint.waitFor({state:'visible'});await p.keyboard.press('Tab');
+   assert.equal(await field.inputValue(),prefix+reviewed[prefix][0],prefix);
+   await p.keyboard.press(process.platform==='darwin'?'Meta+z':'Control+z');assert.equal(await field.inputValue(),prefix);
+  }
+  for(const text of ['手机号，供','金额　给','未知施','消息设','账号，监','2027协']){
+   await say(text);await p.waitForTimeout(250);assert(await hint.isHidden(),text);
+  }
+  console.log('Actual editor matrix: 64/69 committed single Han matched; five intentional abstentions, ordered alternatives, keyboard acceptance, undo, no private contexts.');
   assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
   console.log('Actual offline editor: single Han alternatives, Tab/click/Esc/undo, synthetic composition gating, rejected sensitive prefixes, existing professional/general candidates and Word/PDF exclusion PASS');
  }finally{await browser.close()}
