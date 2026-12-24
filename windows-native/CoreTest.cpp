@@ -50,7 +50,20 @@ static void testCompletion(Engine& engine){
             throw std::runtime_error("Compact vocabulary incorrectly entered native history");
     }
     std::printf("PASS native compact 967 catalogue fourth-batch word and phrase queries; no document or history mutation\n");
-    for(const auto& denied:{L"风量平衡",L"合同约定",L"账号密码：电能计量回",L"账号密码馈",L"施工方案交底",L"姓名系统管",L"账号密码中央控制",L"2027电力系",L"系统管理",L"检查门",L"甲\n消防"}){
+    // Fifth/sixth fixed public word/phrase cases in the actual native host.
+    one(L"固定资产卡",{L"completion",L"general",L"片",L"1",L"片"});
+    one(L"审批权限",{L"completion",L"general-choices",L"",L"2",L"划分",L"清单"});
+    one(L"请协助明确相关资料的提供范围及交接方",{L"completion",L"dictionary",L"式。",L"1",L"式。"});
+    one(L"现场核查，浮球液位开",{L"completion",L"general",L"关",L"1",L"关"});
+    one(L"加压送风",{L"completion",L"general-choices",L"",L"2",L"口",L"机"});
+    one(L"未取得检测结论前不宜直接认定故障原",{L"completion",L"dictionary",L"因。",L"1",L"因。"});
+    for(const auto& prefix:{L"固定资产卡",L"审批权限",L"现场核查，浮球液位开",L"加压送风",L"未取得检测结论前不宜直接认定故障原"}){
+        engine.call("completionLearningRows",std::string("{\"prefix\":")+quote(prefix)+"}");
+        if(!engine.commands.empty()||engine.snapshot()!=before)
+            throw std::runtime_error("Expanded native vocabulary incorrectly entered history");
+    }
+    std::printf("PASS native compact 1380 word, phrase, ambiguous and factual-boundary queries; no document or history mutation\n");
+    for(const auto& denied:{L"固定资产卡片",L"账号密码：固定资产卡",L"姓名：浮球液位开",L"风量平衡",L"合同约定",L"账号密码：电能计量回",L"账号密码馈",L"施工方案交底",L"姓名系统管",L"账号密码中央控制",L"2027电力系",L"系统管理",L"检查门",L"甲\n消防"}){
         engine.call("completion",std::string("{\"prefix\":")+quote(denied)+"}");
         if(!engine.commands.empty()||engine.snapshot()!=before)throw std::runtime_error("Unsafe native candidate");
     }
