@@ -20,6 +20,18 @@ const {execFileSync}=require('node:child_process'),assert=require('node:assert/s
   const printed=execFileSync('pdftotext',['-','-'],{input:await p.pdf({format:'A4',printBackground:true}),maxBuffer:1048576}).toString().replace(/\s/g,'');
   assert(printed.includes('变频恒压供水')&&!printed.includes('变频恒压供水机组'));
   await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'变频恒压供水机组');await undo();assert.equal(await field.inputValue(),'变频恒压供水');
+  await say('固定资产卡');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/开放术语：片/);
+  assert.doesNotMatch(await p.textContent('#sheets'),/固定资产卡片/);
+  const sixthSaved=await p.evaluate(async()=>{const b=await docx(model());const doc=await wordSource.open(new File([b],'虚构资产.docx'));try{return doc.body.map(x=>x.text()).join('\n')}finally{wordLetter.release(doc)}});
+  assert(sixthSaved.includes('固定资产卡')&&!sixthSaved.includes('固定资产卡片'));
+  const sixthPrinted=execFileSync('pdftotext',['-','-'],{input:await p.pdf({format:'A4',printBackground:true}),maxBuffer:1048576}).toString().replace(/\s/g,'');
+  assert(sixthPrinted.includes('固定资产卡')&&!sixthPrinted.includes('固定资产卡片'));
+  await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'固定资产卡片');await undo();assert.equal(await field.inputValue(),'固定资产卡');
+  await say('审批权限');await hint.waitFor({state:'visible'});assert.equal(await hint.getAttribute('data-candidate-source'),'general-choices');
+  assert.deepEqual(new Set(await hint.locator('.letterCompletionAlternatives button').allTextContents()),new Set(['划分','清单']));
+  await hint.getByRole('button',{name:'采纳备选文字 清单'}).click();assert.equal(await field.inputValue(),'审批权限清单');await undo();
+  await say('请协助明确相关资料的提供范围及交接方');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/常用表达：式。/);await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'请协助明确相关资料的提供范围及交接方式。');await undo();
+  await say('账号密码：固定资产卡');await p.waitForTimeout(240);assert(await hint.isHidden());
   await say('现场核查，浮球液位开');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/开放术语：关/);
   assert.doesNotMatch(await p.textContent('#sheets'),/浮球液位开关/);await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'现场核查，浮球液位开关');await undo();
   await say('加压送风');await hint.waitFor({state:'visible'});assert.equal(await hint.getAttribute('data-candidate-source'),'general-choices');assert.deepEqual(await hint.locator('.letterCompletionAlternatives button').allTextContents(),['口','机']);

@@ -7,7 +7,7 @@ const root=path.resolve(__dirname,'..'),src=fs.readFileSync(path.join(root,'src/
 const [p,o,x]=JSON.parse(execFileSync('python3',['-B','-c','import json; from pathlib import Path; from phrase_catalog import compile_catalog; from general_lexicon_catalog import compile_general_catalog; from original_completion_catalog import compile_original; p=compile_catalog(Path("data/professional-phrases.v1.json"),Path("data/engineering-terms.v1.json")); o=compile_general_catalog(Path("data/general-office-lexicon")); print(json.dumps([p,o,compile_original(Path("data/original-completion.v1.json"),o,p)],ensure_ascii=False))'],{cwd:root,encoding:'utf8',maxBuffer:2*1024*1024}));
 const pi=require('../src/phrase-index.js'),gf=require('../src/general-office-lexicon.js').create, general=gf(o),words=require('../src/professional-word-candidates.js'),extra=require('../src/original-office-completion.js').create(x,gf);
 assert.equal(o.words.split('\n').length,4275);assert.equal(p.rows.length,250);assert.equal(p.terms.length,36);
-assert.equal(x.wordCount,800);assert.equal(x.phraseCount,336);assert.equal(x.anchors.length,28);
+assert.equal(x.wordCount,977);assert.equal(x.phraseCount,375);assert.equal(x.anchors.length,28);
 assert.equal(x.anchors.filter(r=>r[0].length===1).length,10);
 assert.equal(extra.stats().words.loaded,false);
 const a=src.indexOf(' const groups='),b=src.indexOf(' let provider=');
@@ -52,6 +52,14 @@ const fifthAmbiguous={"加压送风口":["口","机"],"加压送风机":["口","
 let fifthHits=0,fifthChoices=0,fifthProtected=0;
 for(const r of fifth){const got=lookup(r.kind,r.input);if(r.mode==='abstain'){assert.equal(got,null,r.input);fifthProtected++;}else if(Object.hasOwn(fifthPreserved,r.term)){const wanted=fifthPreserved[r.term];assert.deepEqual(got?{options:got.options,primary:got.primary}:null,wanted,r.input);}else if(Object.hasOwn(fifthAmbiguous,r.term)){assert.equal(got?.primary,null,r.input);assert.deepEqual(got.options,fifthAmbiguous[r.term],r.input);assert(got.options.includes(r.expected[0]));fifthChoices++;}else{assert.equal(got?.primary,r.expected[0],r.input);fifthHits++;}}
 assert.equal(fifthHits,199);assert.equal(fifthChoices,3);assert.equal(fifthProtected,24);
+const sixth=JSON.parse(fs.readFileSync(path.join(__dirname,'original-office-completion-sixth-fixture.json'),'utf8'));
+assert.equal(sixth.length,304);assert.equal(new Set(sixth.map(r=>r.kind+'\0'+r.input)).size,304);
+// Existing #86 authoritative results pinned; retained misses and explicit choices
+// must never be manufactured as unique matches just to raise top-one scores.
+const sixthPreserved={"审批权限划分":{"options":["划分","清单"],"primary":null},"主副送单位":null,"设备出厂编号":{"options":["资料"],"primary":"资料"},"设备检修履历":null,"空调回风过滤网":null,"空调检修口":{"options":["空间"],"primary":"空间"},"风机电机防护":null,"风机皮带张紧":{"options":["张力"],"primary":"张力"},"空调水系统排气":null,"风口调节阀":null,"新风百叶防雨":null,"冷冻水过滤器":null,"风机震动测量":null,"机房通风量":{"options":["散热"],"primary":"散热"},"摄像机供电模块":null,"监控存储周期":{"options":["容量"],"primary":"容量"},"门禁控制箱":{"options":["模块","电源"],"primary":null},"门禁电源模块":null,"电梯层门地坎":{"options":["门锁"],"primary":"门锁"},"轿厢照明电源":{"options":["状态"],"primary":"状态"},"电梯紧急报警":{"options":["通话"],"primary":"通话"},"电梯缓冲器":{"options":["冲装置"],"primary":"冲装置"},"电梯检修开关":{"options":["开关","装置"],"primary":null},"电梯曳引轮":{"options":["机"],"primary":"机"},"电梯底坑照明":{"options":["排水","照明"],"primary":null},"电梯底坑爬梯":null,"电梯限速器":{"options":["位开关"],"primary":"位开关"},"园林树池盖板":null,"室外排水坡":{"options":["水沟盖"],"primary":"水沟盖"},"院墙压顶石":null,"水景循环泵":{"options":["环装置"],"primary":"环装置"},"室外设施防锈":{"options":["巡检"],"primary":"巡检"},"分项能耗分析":{"options":["统计"],"primary":"统计"},"设备运行台数":{"options":["交接","参数"],"primary":null},"能耗计量点位":{"options":["分区"],"primary":"分区"},"水表计量误差":{"options":["核对"],"primary":"核对"},"公区用能类型":{"options":["类型","边界"],"primary":null},"材料进场复验":{"options":["验收"],"primary":"验收"},"外窗密封胶缝":{"options":["修复"],"primary":"修复"},"地坪漆基层":{"options":["色差","起皮"],"primary":null},"墙面饰面接缝":{"options":["层"],"primary":"层"},"吊顶检修空间":null,"合同履约节点":{"options":["情况","评价"],"primary":null},"服务质量抽检":{"options":["评价"],"primary":"评价"},"项目结算资料":{"options":["料审核"],"primary":"料审核"},"合同履约期限":null,"集水坑盖板":{"options":["格栅","液位计","盖板"],"primary":null},"水箱溢流水位":{"options":["管口"],"primary":"管口"},"消防管道支架":{"options":["吊架"],"primary":"吊架"},"有关技术和费用条件尚需进一步核实。":{"options":["步明确具体影响范围。"],"primary":"步明确具体影响范围。"}};
+let sixthHits=0,sixthChoices=0,sixthProtected=0,sixthOther=0;
+for(const r of sixth){const got=lookup(r.kind,r.input);if(r.mode==='abstain'){assert.equal(got,null,r.input);sixthProtected++;}else if(Object.hasOwn(sixthPreserved,r.term)){assert.deepEqual(got?{options:got.options,primary:got.primary}:null,sixthPreserved[r.term],r.input);if(got?.options.includes(r.expected[0]))sixthChoices++;else sixthOther++;}else{assert.equal(got?.primary,r.expected[0],r.input);sixthHits++;}}
+assert.equal(sixthHits,230);assert.equal(sixthChoices,5);assert.equal(sixthProtected,24);assert.equal(sixthOther,45);
 const asset=JSON.parse(fs.readFileSync(path.join(root,'data/original-completion.v1.json'),'utf8'));
 const alias={'函':'工作联系函','请示':'请示','报告':'专题报告','通知':'通知','纪要':'纪要'};
 let wordHits=0,wordCases=0,phraseHits=0,phraseCases=0,completed=0,anchorCases=0,negative=0;
@@ -78,7 +86,7 @@ for(const row of asset.anchors){
  }
  for(const lead of ['姓名：','文号','2027年，']){assert.equal(lookup('工作联系函',lead+row.anchor),null);negative++}
 }
-assert.equal(wordHits,1592);assert.equal(wordCases,1600);assert.equal(phraseHits,672);assert.equal(phraseCases,672);assert.equal(anchorCases,84);assert.equal(negative,84);assert.equal(completed,1136);
+assert.equal(wordHits,1946);assert.equal(wordCases,1954);assert.equal(phraseHits,750);assert.equal(phraseCases,750);assert.equal(anchorCases,84);assert.equal(negative,84);assert.equal(completed,1352);
 // Existing exact priority and safety remain authoritative.
 assert.equal(lookup('工作联系函','绩效考核制').primary,'度');
 assert.equal(lookup('工作联系函','消防').primary,'系统');
@@ -86,4 +94,4 @@ assert.equal(lookup('工作联系函','系统管').primary,'理');
 assert.equal(lookup('工作联系函','中央控制').primary,null);
 for(const line of ['账号密码馈','未知馈','编号A100，止回','检查门','消防联动控制盘'])assert.equal(lookup('工作联系函',line),null,line);
 const perf=fixed.filter(r=>r.mode!=='abstain'),dur=[];for(let j=0;j<4;j++){const s=performance.now();for(let i=0;i<20000;i++){const r=perf[i%perf.length];lookup(r.kind,r.input)}dur.push(performance.now()-s)}
-dur.sort((a,b)=>a-b);console.log(JSON.stringify({catalogRows:1164,wordCases,wordHits,phraseCases,phraseHits,completed,anchorCases,negative,fixed:48,natural:164,naturalHits,naturalProtected,third:148,thirdHits,thirdProtected,fourth:232,fourthHits,fourthProtected,fifth:248,fifthHits,fifthChoices,fifthProtected,pinnedPriorityExceptions:4,pinnedLongerCompleteTerm:4,warm20000MedianMs:dur[2],note:'pure lookup informational; not a published latency threshold'}));
+dur.sort((a,b)=>a-b);console.log(JSON.stringify({catalogRows:1380,wordCases,wordHits,phraseCases,phraseHits,completed,anchorCases,negative,fixed:48,natural:164,naturalHits,naturalProtected,third:148,thirdHits,thirdProtected,fourth:232,fourthHits,fourthProtected,fifth:248,fifthHits,fifthChoices,fifthProtected,sixth:304,sixthHits,sixthChoices,sixthProtected,sixthOther,pinnedPriorityExceptions:4,pinnedLongerCompleteTerm:4,warm20000MedianMs:dur[2],note:'pure lookup informational; not a published latency threshold'}));
