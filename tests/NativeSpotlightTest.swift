@@ -40,13 +40,54 @@ struct NativeSpotlightTest {
     }
     static func failure(_ stage:String,_ error:Error) {
         let e=error as NSError
-        let known=["CSIndexErrorDomain","CSSearchQueryErrorDomain","NSCocoaErrorDomain","NSPOSIXErrorDomain"]
+        let known=["CSIndexErrorDomain","CSSearchQueryErrorDomain","NSCocoaErrorDomain","NSPOSIXErrorDomain","NSMachErrorDomain","NSOSStatusErrorDomain"]
         let domain=known.contains(e.domain) ? e.domain:"other"
         mark("FAIL: "+stage+" domain="+domain+" code="+String(e.code))
+        if e.domain==CSIndexErrorDomain {
+            let code=CSIndexError.Code(rawValue:e.code)
+            let category:String
+            switch code {
+            case .unknownError?:category="unknown"
+            case .indexUnavailableError?:category="index-unavailable"
+            case .indexingUnsupported?:category="unsupported"
+            case .invalidItemError?:category="invalid-item"
+            case .remoteConnectionError?:category="remote-connection"
+            default:category="other"
+            }
+            mark("INDEX_CATEGORY: "+category)
+        }
+        if let nested=e.userInfo[NSUnderlyingErrorKey] as? NSError {
+            let nestedDomain=known.contains(nested.domain) ? nested.domain:"other"
+            mark("UNDERLYING: domain="+nestedDomain+" code="+String(nested.code))
+        }
     }
-    @MainActor static func main() async {
-        do {try await exercise()}
-        catch {failure("Spotlight fixture",error);exit(1)}
+    @MainActor private final class LaunchState {var began=false}
+    @MainActor static func main() {
+        // Match the production AppKit lifecycle rather than merely creating
+        // NSApplication in a command-line async main. The protected index
+        // belongs to an application; all actual index assertions are unchanged.
+        let app=NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        let state=LaunchState()
+        let observer=NotificationCenter.default.addObserver(forName:NSApplication.didFinishLaunchingNotification,object:app,queue:.main) { _ in
+            Task { @MainActor in
+                guard !state.began else{return}
+                state.began=true
+                mark("BEGIN: AppKit launch finished")
+                do {try await exercise();exit(0)}
+                catch {failure("Spotlight fixture",error);exit(1)}
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline:.now()+20) {
+            if !state.began {
+                mark("UNVERIFIED: AppKit launch did not finish")
+                exit(2)
+            }
+        }
+        app.run()
+        NotificationCenter.default.removeObserver(observer)
+        mark("UNVERIFIED: application event loop ended before proof")
+        exit(2)
     }
     @MainActor static func exercise() async throws {
         mark("BEGIN: synthetic registry fixture")
