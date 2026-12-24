@@ -147,7 +147,7 @@ class Workspace {
         case WM_SHOWWINDOW:case WM_ENABLE:case WM_CONTEXTMENU:
         case WM_WINDOWPOSCHANGING:case WM_SETFONT:
         case WM_IME_STARTCOMPOSITION:case WM_IME_COMPOSITION:case WM_IME_ENDCOMPOSITION:
-        case WM_NCDESTROY:if(app.ghostPending)app.ghostCancelMessage=msg;app.clearGhost();break;
+        case WM_NCDESTROY:if(app.ghostPending||app.ghost)app.ghostCancelMessage=msg;app.clearGhost();break;
         }
         // Multiline EDIT does not send EN_CHANGE for WM_SETTEXT. Mark it
         // explicitly for programmatic replacements and assistive input.
@@ -802,9 +802,9 @@ class Workspace {
         if(msg==WM_ERASEBKGND)return 1;
         if(msg==WM_PAINT){
             PAINTSTRUCT ps{};auto dc=BeginPaint(h,&ps);
-            auto r=client(h);FillRect(dc,&r,app.ui.entry);
+            auto r=client(h);if(dc)FillRect(dc,&r,app.ui.entry);
             app.ghostPainted=false;
-            if(app.ghost){
+            if(app.ghost&&dc){
                 HFONT font=(HFONT)SendMessageW(app.ghost->field,WM_GETFONT,0,0);
                 auto prior=font?SelectObject(dc,font):nullptr;
                 if(prior&&prior!=HGDI_ERROR){
@@ -814,7 +814,12 @@ class Workspace {
                     SelectObject(dc,prior);
                 }
             }
-            EndPaint(h,&ps);return 0;
+            EndPaint(h,&ps);
+            if(app.ghost){
+                if(app.ghostPainted)app.ghostPhase="painted";
+                else{app.ghostPhase="paint-failed";app.clearGhost();}
+            }
+            return 0;
         }
         if(msg==WM_NCDESTROY)RemoveWindowSubclass(h,ghostWindow,id);
         return DefSubclassProc(h,msg,w,l);
@@ -831,7 +836,9 @@ class Workspace {
         if(!ghostRect(*next,r,&ghostPhase))return;
         ghostPhase="geometry-valid";
         if(!ghostView){
-            ghostView=CreateWindowExW(WS_EX_TRANSPARENT,L"STATIC",L"",WS_CHILD|WS_CLIPSIBLINGS,
+            // WS_EX_TRANSPARENT delays paint behind siblings; hit-testing
+            // transparency is provided by the subclass instead.
+            ghostView=CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_CLIPSIBLINGS,
                 0,0,1,1,panel,nullptr,GetModuleHandleW(nullptr),nullptr);
             if(!ghostView){ghostPhase="window-create";return;}
             if(!SetWindowSubclass(ghostView,ghostWindow,1,(DWORD_PTR)this)){
@@ -842,9 +849,14 @@ class Workspace {
         if(!SetWindowPos(ghostView,HWND_TOP,r.left,r.top,r.right-r.left,r.bottom-r.top,SWP_NOACTIVATE|SWP_SHOWWINDOW)){
             ghostPhase="window-position";clearGhost();return;
         }
-        InvalidateRect(ghostView,nullptr,FALSE);UpdateWindow(ghostView);
-        if(!ghostPainted){ghostPhase="paint-missing";clearGhost();}
-        else ghostPhase="painted";
+        if(!ghost){ghostPhase="cancelled-during-position";return;}
+        // A normal WM_PAINT may arrive on the next message-loop iteration.
+        // Do not discard an eligible candidate merely because it was not
+        // painted synchronously; Tab remains forbidden until genuine paint.
+        ghostPhase=ghostPainted?"painted":"paint-pending";
+        if(!RedrawWindow(ghostView,nullptr,nullptr,RDW_INVALIDATE|RDW_UPDATENOW|RDW_NOERASE)){
+            ghostPhase="redraw-failed";clearGhost();
+        }
     }
     bool takeGhost(){
         RECT expected{},current{};
@@ -1296,22 +1308,29 @@ class Workspace {
             committed(prior);
             SendMessageW(completionBody,WM_CHAR,last,1);
             auto deadline=GetTickCount64()+800;
-            while(ghostPending&&GetTickCount64()<deadline){
-                MSG timer{};
-                if(PeekMessageW(&timer,win,WM_TIMER,WM_TIMER,PM_REMOVE))DispatchMessageW(&timer);
-                else Sleep(10);
+            while((ghostPending||(ghost&&!ghostPainted))&&GetTickCount64()<deadline){
+                MSG event{};
+                if(PeekMessageW(&event,win,WM_TIMER,WM_TIMER,PM_REMOVE)||
+                   PeekMessageW(&event,nullptr,WM_PAINT,WM_PAINT,PM_REMOVE)){
+                    DispatchMessageW(&event);
+                }else Sleep(10);
             }
             if(ghostPending)throw std::runtime_error("Native completion debounce did not settle");
+            if(ghost&&!ghostPainted)throw std::runtime_error(std::string("Native annotation WM_PAINT did not settle: ")+ghostPhase);
         };
         show(L"",L'消');
         if(!ghost||!ghostPainted||!IsWindowVisible(ghostView)||ghost->primary!=L"防"||contents(completionBody)!=L"消")
             throw std::runtime_error(std::string("Native visible ghost did not paint: ")+ghostPhase+
                 ", cancel="+std::to_string(ghostCancelMessage)+", typed="+std::to_string(contents(completionBody)==L"消")+", candidate="+std::to_string(bool(ghost))+", drawn="+std::to_string(ghostPainted)+", visible="+std::to_string(ghostView&&IsWindowVisible(ghostView)));
+        if(GetFocus()!=completionBody||(GetWindowLongPtrW(ghostView,GWL_STYLE)&WS_TABSTOP)||
+            SendMessageW(ghostView,WM_NCHITTEST,0,0)!=HTTRANSPARENT)
+            throw std::runtime_error("Native ghost captured focus or hit testing");
         RECT shown=client(ghostView);HDC drawn=GetDC(ghostView);int paintedPixels=0;
         if(drawn){
             for(int y=0;y<shown.bottom;++y)for(int x=0;x<shown.right;++x){
                 auto color=GetPixel(drawn,x,y);
-                if(color!=CLR_INVALID&&color!=RGB(248,250,252))++paintedPixels;
+                if(color!=CLR_INVALID&&std::abs(int(GetRValue(color))-125)<=40&&
+                   std::abs(int(GetGValue(color))-137)<=40&&std::abs(int(GetBValue(color))-152)<=40)++paintedPixels;
             }
             ReleaseDC(ghostView,drawn);
         }
