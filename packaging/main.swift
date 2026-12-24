@@ -90,6 +90,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     var window: NSWindow!
     var web: WKWebView!
     var wordDirty=false
+    private let localOCR=NativeOCRPanel()
 #if compiler(>=6.2)
     private var desktop: AnyObject?
 #endif
@@ -186,6 +187,12 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 #else
         window.contentView=web
 #endif
+        let localTools=NSMenu(title:"本机工具")
+        let toolsEntry=NSMenuItem()
+        menu.addItem(toolsEntry)
+        toolsEntry.submenu=localTools
+        let ocr=localTools.addItem(withTitle:"图片文字识别…",action:#selector(openLocalOCR(_:)),keyEquivalent:"")
+        ocr.target=self
         let help=NSMenu(title:"帮助")
         let helpEntry=NSMenuItem()
         menu.addItem(helpEntry)
@@ -239,6 +246,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             result.informativeText="未能写入 Word 加载项目录。请确认当前账户有访问权限后重试。"
         }
         result.runModal()
+    }
+    @objc private func openLocalOCR(_ sender:Any?) {
+        localOCR.open(in:window)
     }
     @objc private func showGuide(_ sender: Any?) {
         let id=(sender as? NSMenuItem)?.identifier?.rawValue
