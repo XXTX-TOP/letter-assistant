@@ -300,6 +300,26 @@ async function testInstalledCompletion(wc){
  wc.sendInputEvent({type:'keyDown',keyCode:'Tab'});wc.sendInputEvent({type:'keyUp',keyCode:'Tab'});
  assert.equal(await wc.executeJavaScript(`new Promise(resolve=>setTimeout(()=>resolve($('body').value),200))`,true),'议案审议');
  console.log('PASS installed ninth/tenth terms and explicit alternatives have no guessed Tab default');
+ // Eleventh/twelfth exact approved entries: preserve the independent
+ // installed-app acceptance boundary and common-prefix/ambiguity policy.
+ for(const [before,suffix] of [['幕墙胶缝开','裂'],['隔油池清','掏'],['车道反','光']]){
+  await wc.executeJavaScript('('+reset.toString()+')()',true);await wc.insertText(before);
+  const added=await wc.executeJavaScript('('+measure.toString()+')()',true);
+  assert.equal(added.value,before);assert.equal(added.suffix,suffix);assert.equal(added.draft,before);assert(!added.shown);
+  wc.sendInputEvent({type:'keyDown',keyCode:'Tab'});wc.sendInputEvent({type:'keyUp',keyCode:'Tab'});
+  assert.equal(await wc.executeJavaScript('('+waitValue.toString()+')('+JSON.stringify(before+suffix)+')',true),before+suffix);
+ }
+ for(const [before,options] of [['承接查验',['点位','签认','范围','资料']],['回风口',['积灰','遮挡']]]){
+  await wc.executeJavaScript('('+reset.toString()+')()',true);await wc.insertText(before);
+  const choices=await wc.executeJavaScript(`new Promise((resolve,reject)=>{const end=performance.now()+8000,timer=setInterval(()=>{
+   const el=document.querySelector('.letterCompletion:not([hidden])');if(el){clearInterval(timer);resolve({source:el.dataset.candidateSource,choices:[...el.querySelectorAll('.letterCompletionAlternatives button')].map(x=>x.textContent),noGhost:!document.querySelector('.letterCompletionGhost:not([hidden])'),value:$('body').value,draft:getDraft().body});}
+   else if(performance.now()>end){clearInterval(timer);reject(Error('installed final-batch explicit choices missing'));}},25)})`,true);
+  assert.deepEqual(choices,{source:'general-choices',choices:options,noGhost:true,value:before,draft:before});
+  wc.sendInputEvent({type:'keyDown',keyCode:'Tab'});wc.sendInputEvent({type:'keyUp',keyCode:'Tab'});
+  assert.equal(await wc.executeJavaScript(`new Promise(resolve=>setTimeout(()=>resolve($('body').value),200))`,true),before);
+ }
+ console.log('PASS installed eleventh/twelfth unique, common-prefix and explicitly ambiguous terms');
+
 
  // The settings use only fixed public candidate IDs and counters. Verify
  // default-off in this isolated synthetic profile; detailed opt-in/2s/undo
