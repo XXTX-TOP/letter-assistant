@@ -38,3 +38,78 @@ for(const [line,preferred] of topicCases){const actual=find(kind,line),base=matr
 for(const [line,preferred] of nonTopicCases){const actual=find(kind,line);assert.equal(actual[0],preferred,line);assert.deepEqual(actual,matrix[line.slice(-1)],line+' no-confident-topic means original order');}
 for(const line of ['姓名集水井，需水','房号，排烟，核查风','金额，保修期，需保','未知设备故障报','2027抄表，需水','读卡，检查门'])assert.deepEqual(find(kind,line),[],line);
 console.log(JSON.stringify({topicPairs:topicCases.length,top1:topicCases.length,baseFirstAlreadyCorrect:topicCases.length-better,contextImproved:better,neutralOrConflicting:nonTopicCases.length,noNewCandidates:true}));
+
+// Double-word reordering can promote the sixth candidate without changing
+// the default engineering dictionary or manufacturing a new suffix.
+const {rankDouble}=require('../src/professional-word-candidates.js');
+const elevator=['维保','调试','设备','机房','底坑'];
+assert.deepEqual(rankDouble(kind,'底坑积水，需电梯','井道',elevator),['底坑','井道','维保','调试','设备']);
+assert.deepEqual(rankDouble(kind,'保养周期，核查电梯','井道',elevator),['维保','井道','调试','设备','机房']);
+assert.equal(rankDouble(kind,'电梯','井道',elevator),null);
+assert.equal(rankDouble(kind,'保养周期与平层偏差，核查电梯','井道',elevator),null);
+for(const line of ['账号密码，核查电梯','账户，核查电梯','银行卡，核查电梯','金额，核查电梯']){assert.deepEqual(find(kind,line),[]);assert.equal(rankDouble(kind,line,'井道',elevator),null)}
+assert.equal(rankDouble(kind,'现场核查电梯','井道',['虚构词']),null,'unknown candidate must not be admitted');
+console.log('Explicit double-word context may promote existing sixth option; conflict/default/privacy and non-public option rejected.');
+
+// Regress prior independent blind-set conflicts (now revealed) and prove
+// generalized strong/weak conflict cancellation, compound nesting, and negation.
+const pools={电梯:['井道',elevator],消防:['系统',['系统','设施','设备','联动','通道']],排水:['管道',['管道','系统','立管','设施']],渗漏:['水',['水','点','处理','检测']],整改:['措施',['方案','计划','措施','进度']],工程:['整改',['整改','验收','移交','进度','资料']]};
+const evidenceExamples={
+ 电梯:[['维保','保养计划','维护'],['调试','门机参数','参数'],['设备','设备台账','清册'],['机房','机房通风','控制柜'],['底坑','底坑积水','坑底'],['井道','导轨安装','井壁']],
+ 消防:[['系统','消防主机','报警主机'],['设施','设施清单','喷淋'],['设备','设备台账','器材'],['联动','联动试验','联合测试'],['通道','疏散路线','出口']],
+ 排水:[['管道','管道接口','接口'],['系统','集水井','汇水'],['立管','立管位置','竖管'],['设施','地漏格栅','沟渠']],
+ 渗漏:[['水','墙面水迹','潮湿'],['点','具体漏点','点位'],['处理','止漏方案','修补'],['检测','试验检测','测试']],
+ 整改:[['方案','施工方案','工法'],['计划','施工时间表','排期'],['措施','防护措施','防护'],['进度','完成比例','销项']],
+ 工程:[['整改','质量缺陷','缺陷'],['验收','竣工验收','查验'],['移交','移交清单','交接'],['进度','工期节点','工期'],['资料','归档资料','档案']]
+};
+let conflictChecks=0,negationChecks=0;
+for(const [key,rows] of Object.entries(evidenceExamples)){
+ const [primary,pool]=pools[key];
+ for(const [suffix,strong,weak] of rows){
+  const solo=rankDouble(kind,strong+'，核查'+key,primary,pool);assert.equal(solo?.[0]??primary,suffix,strong);
+  assert.equal(rankDouble(kind,'不涉及'+strong+'，核查'+key,primary,pool),null,strong+' negation');negationChecks++;
+  for(const [other,otherStrong,otherWeak] of rows){
+   if(suffix===other)continue;
+   for(const competing of [otherStrong,otherWeak]){assert.equal(rankDouble(kind,strong+'与'+competing+'，核查'+key,primary,pool),null,key+' '+strong+' '+competing);conflictChecks++;}
+  }
+ }
+}
+const regressions=[['电梯','现场同时需保养设备并校准门机参数，需电梯',null],['消防','联动逻辑与疏散路径均需核实，核查消防',null],['排水','接口漏水与立管位置均待复查，检查排水',null],['电梯','井道最下部积水待处理，检查电梯','底坑'],['电梯','井道底部积水及导轨损伤，核查电梯',null],['排水','立管接口，核查排水','立管'],['消防','消防联动系统，核查消防','联动'],['工程','验收资料，需工程','资料'],['电梯','不涉及底坑积水，核查电梯',null]];
+for(const [key,line,preferred] of regressions){const [primary,pool]=pools[key],actual=rankDouble(kind,line,primary,pool);assert.equal(actual?.[0]??null,preferred,line)}
+assert(conflictChecks>=200&&negationChecks>=25);
+console.log(JSON.stringify({conflictChecks,negationChecks,priorBlindRegressions:regressions.length,policy:'strong-only promotion, weak conflict cancellation, longer compound containment, explicit negation preserves default'}));
+
+// Frozen action-negation paraphrase matrix: 23 general linguistic forms × 6
+// distinct topics. Status expressions still represent progress.
+const negFixture=require('./fixtures/professional-double-negation-v1.json');
+let actionDenials=0;for(const marker of negFixture.markers)for(const [key,cue,primary] of negFixture.cases){
+ const [,pool]=pools[key];const text=marker+cue+'，核查'+key;
+ assert.equal(rankDouble(kind,text,primary,pool),null,text);actionDenials++;
+}
+assert.equal(actionDenials,138);
+for(const status of negFixture.positiveStatus)assert.equal(rankDouble(kind,status+'，核查整改','措施',pools['整改'][1])?.[0],'进度',status);
+for(const text of negFixture.knownRevealed){const key=text.slice(-2),[primary,pool]=pools[key];assert.equal(rankDouble(kind,text,primary,pool),null,text)}
+console.log(JSON.stringify({actionDenials,progressStateRetained:negFixture.positiveStatus.length,secondBlindRevealedRegressions:negFixture.knownRevealed.length}));
+
+// Generic explicit parallel structure with an unresolved second item must
+// preserve the old order, not assume the known first topic is primary.
+const sameTopicLists={电梯:['维保','保养计划','维保记录'],消防:['联动','联动试验','信号反馈'],排水:['立管','立管位置','竖向排水'],渗漏:['点','漏点定位','具体点位'],整改:['计划','时间表','排期'],工程:['资料','归档资料','竣工文件']};
+const constructions=[['及','均需'],['与','均待'],['和','均应'],['以及','分别'],['、','都需']];
+let unknownParallel=0,consistentParallel=0;
+for(const [key,[desired,a,b]] of Object.entries(sameTopicLists)){
+ const [primary,pool]=pools[key];
+ for(const [join,marker] of constructions){
+  for(const [left,right] of [[a,'其他事项'],['其他事项',a]]){
+   const line=left+join+right+marker+'明确，核查'+key;assert.equal(rankDouble(kind,line,primary,pool),null,line);unknownParallel++;
+  }
+  const line=a+join+b+marker+'明确，核查'+key;assert.equal(rankDouble(kind,line,primary,pool)?.[0],desired,line);consistentParallel++;
+ }
+ const front='分别'+a+'及其他事项，核查'+key;assert.equal(rankDouble(kind,front,primary,pool),null,front);unknownParallel++;
+ const sameFront='分别'+a+'及'+b+'，核查'+key;assert.equal(rankDouble(kind,sameFront,primary,pool)?.[0],desired,sameFront);consistentParallel++;
+}
+assert.equal(unknownParallel,66);assert.equal(consistentParallel,36);
+assert.equal(rankDouble(kind,'漏点定位及维修处理均需明确，核查渗漏','水',pools['渗漏'][1]),null);
+// A plain neutral invocation is not a second topic; true nested concepts are unaffected.
+assert.equal(rankDouble(kind,'具体漏点，处理渗漏','水',pools['渗漏'][1])?.[0],'点');
+assert.equal(rankDouble(kind,'井道底部积水，核查电梯','井道',elevator)?.[0],'底坑');
+console.log(JSON.stringify({unknownParallel,consistentSameTopicParallel:consistentParallel,revealedThirdBlindRegression:1,neutralInvocationAndCompoundPreserved:true}));

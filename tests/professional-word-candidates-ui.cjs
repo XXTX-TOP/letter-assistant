@@ -96,6 +96,47 @@ const {execFileSync}=require('node:child_process'),assert=require('node:assert/s
   }
   console.log('Actual contextual candidate rank: 29 explicit domain cases, 18 neutral/conflict cases; candidates unchanged, private contexts rejected.');
   console.log('Actual editor matrix: 64/69 committed single Han matched; five intentional abstentions, ordered alternatives, keyboard acceptance, undo, no private contexts.');
+  // Predeclared 53-case cross-template challenge, frozen before ranker changes.
+  const doubleChallenge=JSON.parse(fs.readFileSync(require('node:path').join(__dirname,'fixtures/professional-double-topic-v1.json'),'utf8'));
+  assert.equal(doubleChallenge.length,53);
+  let positives=0,controls=0,rejected=0;
+  for(const test of doubleChallenge){
+   assert(await p.evaluate(kind=>projectUI.choose(kind,null,true),test.kind),'actual template '+test.kind);
+   const actualField=p.locator(test.kind==='工作联系函'?'#body':'#docBody'),actualHint=p.locator(test.kind==='工作联系函'?'#body+.letterCompletion':'#docBody+.letterCompletion');
+   await actualField.fill('');await actualField.focus();await p.keyboard.insertText(test.input);
+   if(test.mode==='abstain'){await p.waitForTimeout(250);assert(await actualHint.isHidden(),test.input);rejected++;continue}
+   await actualHint.waitFor({state:'visible'});
+   const candidate=await actualHint.locator('.letterCompletionText').textContent();
+   assert(candidate.endsWith('：'+test.expected[0]),test.kind+' '+test.input+' '+candidate);
+   assert.equal(await actualField.inputValue(),test.input);
+   if(test.group==='explicit-double-topic')positives++;else controls++;
+  }
+  assert.equal(positives,28);assert.equal(controls,13);assert.equal(rejected,12);
+  // Actual structured document field acceptance and native undo.
+  assert(await p.evaluate(()=>projectUI.choose('专题报告',null,true)));
+  const structured=p.locator('#docBody'),structuredHint=p.locator('#docBody+.letterCompletion');
+  await structured.fill('');await structured.focus();await p.keyboard.insertText('底坑积水，需电梯');await structuredHint.waitFor({state:'visible'});
+  assert.match(await structuredHint.innerText(),/专业联想：底坑/);
+  assert.equal(await structured.inputValue(),'底坑积水，需电梯');
+  assert.doesNotMatch(await p.textContent('#sheets'),/需电梯底坑/);
+  await p.keyboard.press('Tab');assert.equal(await structured.inputValue(),'底坑积水，需电梯底坑');
+  await p.keyboard.press(process.platform==='darwin'?'Meta+z':'Control+z');assert.equal(await structured.inputValue(),'底坑积水，需电梯');
+  // Explicit multi-topic/weak conflict and nested topic cases. Examples
+  // include the earlier revealed blind failures, not the new held-out set.
+  assert(await p.evaluate(()=>projectUI.choose('工作联系函',null,true)));
+  for(const [input,want] of [['现场同时需保养设备并校准门机参数，需电梯','井道'],['联动逻辑与疏散路径均需核实，核查消防','系统'],['接口漏水与立管位置均待复查，检查排水','管道'],['井道最下部积水待处理，检查电梯','底坑'],['井道底部积水及导轨损伤，核查电梯','井道'],['立管接口，核查排水','立管'],['消防联动系统，核查消防','联动'],['验收资料，需工程','资料'],['不涉及底坑积水，核查电梯','井道']]){
+   await say(input);await hint.waitFor({state:'visible'});assert((await hint.locator('.letterCompletionText').textContent()).endsWith('：'+want),input);assert.equal(await field.inputValue(),input);
+  }
+  for(const [input,want] of [['暂无污水泵及泵组作业，仅常规查看，检查排水','管道'],['目前不要求进度汇报，仅核查相关情况，检查整改','措施'],['尚未安排保养计划，核查电梯','井道'],['暂缓联动试验，核查消防','系统'],['未计划集水井，核查排水','管道'],['不再实施堵漏方案，核查渗漏','水'],['停止安排移交清单，核查工程','整改'],['没有安排进度汇报，核查整改','措施'],['未完成，核查整改','进度'],['尚未完成，核查整改','进度'],['暂未完成，核查整改','进度'],['已完成，核查整改','进度']]){
+   await say(input);await hint.waitFor({state:'visible'});assert((await hint.locator('.letterCompletionText').textContent()).endsWith('：'+want),input);assert.equal(await field.inputValue(),input);
+  }
+  for(const [input,want] of [['漏点定位及维修处理均需明确，核查渗漏','水'],['保养计划及其他事项均需明确，核查电梯','井道'],['联动试验与其他事项均待明确，核查消防','系统'],['其他事项和立管位置均应明确，核查排水','管道'],['分别时间表及其他事项，核查整改','措施'],['保养计划及维保记录均需明确，核查电梯','维保'],['归档资料与竣工文件均需明确，核查工程','资料'],['具体漏点，处理渗漏','点'],['井道底部积水，核查电梯','底坑']]){
+   await say(input);await hint.waitFor({state:'visible'});assert((await hint.locator('.letterCompletionText').textContent()).endsWith('：'+want),input);assert.equal(await field.inputValue(),input);
+  }
+  console.log('Actual explicit parallel unknown item preserves original default; same-topic list, neutral invocation and compound remain usable.');
+  console.log('Actual action-negation variants preserve default, unfinished/completed progress status still ranks correctly.');
+  console.log('Actual weak/strong conflict cancellation, nested compound evidence and explicit negation PASS.');
+  console.log('Actual 53-case cross-template double-word matrix: 28 explicit first choices, 13 neutral/conflict original defaults, 12 protected abstentions; structured-field Tab/native undo PASS.');
   assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
   console.log('Actual offline editor: single Han alternatives, Tab/click/Esc/undo, synthetic composition gating, rejected sensitive prefixes, existing professional/general candidates and Word/PDF exclusion PASS');
  }finally{await browser.close()}

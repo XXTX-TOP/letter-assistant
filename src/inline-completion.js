@@ -66,13 +66,9 @@
   const result={el,text,button,alternatives};attached.set(field,result);return result;
  }
  function activeKind(field){return typeof projectUI==='undefined'?null:field.id==='body'&&!projectUI.active?'工作联系函':field.id==='docBody'&&projectUI.active?projectUI.kind:null}
- // A candidate remains outside the textarea value. For the reliably
- // measurable single-line Chinese case, show muted fixed-position ghost text
- // at the actual caret's visual end. General technique also documented by
- // component/textarea-caret-position (MIT); this narrow implementation is
- // independently written, deliberately not importing its full-text mirror.
- // All uncertain geometry falls back to
- // the accessible below-field candidate. No mirrored document is retained.
+ // A candidate remains outside the textarea value. A temporary mirror
+ // follows the actual wrap geometry up to the committed caret; no document
+ // content is retained by the mirror after measurement.
  function ensureGhost(){
   if(overlay)return;
   overlay=document.createElement('span');overlay.className='letterCompletionGhost';overlay.hidden=true;
@@ -96,7 +92,7 @@
    const cs=getComputedStyle(node),box=node.getBoundingClientRect();
    // CSS transforms/zoom can change the relation between client metrics and
    // viewport coordinates; retain the accessible strip if it is uncertain.
-   if(cs.transform!=='none'||cs.zoom&&cs.zoom!=='normal'&&Number(cs.zoom)!==1)return false;
+   if(cs.transform!=='none'||node!==field&&cs.zoom&&cs.zoom!=='normal'&&Number(cs.zoom)!==1)return false;
    if(node===field||node===document.body||node===document.documentElement)continue;
    const left=box.left+node.clientLeft,top=box.top+node.clientTop;
    if(/auto|scroll|hidden|clip/.test(cs.overflowX)&&(rect.left<left||rect.right>left+node.clientWidth))return false;
@@ -108,15 +104,21 @@
   const p=attached.get(s.field);
   if(!p||!s.suffix)return;
   hideGhost();p.text.classList.remove('letterCompletionTextHidden');p.el.dataset.presentation='strip';
-  // Only claim reliable inline placement if the actual textarea contains
-  // one measurable Chinese line, has no horizontal/vertical scroll,
-  // and both the existing prefix and candidate fit without wrapping.
   const field=s.field;
-  if(!same(s)||s.pos!==s.value.length||s.value.length>120||!validSuffix(s.value)||
-     field.scrollTop!==0||field.scrollLeft!==0)return;
+  // current() already admits only end of the active logical line, including
+  // a caret before a newline. Never position over existing same-line text.
+  if(!same(s)||s.pos>54000||!/[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]$/u.test(s.prefix))return;
   const cs=getComputedStyle(field),rect=field.getBoundingClientRect();
-  if(cs.direction!=='ltr'||cs.writingMode!=='horizontal-tb'||rect.width<20||
+  if(cs.direction!=='ltr'||cs.writingMode!=='horizontal-tb'||
      cs.transform!=='none'||cs.textAlign!=='start'&&cs.textAlign!=='left')return;
+  // Native scrolling/client metrics use unzoomed CSS pixels. The element
+  // rectangle maps them into viewport pixels, including inherited CSS zoom.
+  const sx=rect.width/field.offsetWidth,sy=rect.height/field.offsetHeight;
+  if(!Number.isFinite(sx)||!Number.isFinite(sy)||sx<=0||sy<=0||Math.abs(sx-sy)>.06)return;
+  // Reject actual CSS transforms (rotation/perspective) on ancestors rather
+  // than pretending that a scale-only coordinate mapping is reliable.
+  for(let node=field.parentElement;node;node=node.parentElement)
+   if(getComputedStyle(node).transform!=='none')return;
   const px=k=>Number.parseFloat(cs[k]),line=px('lineHeight'),leftPad=px('paddingLeft'),rightPad=px('paddingRight'),
     topPad=px('paddingTop'),bottomPad=px('paddingBottom'),indent=px('textIndent');
   if(![line,leftPad,rightPad,topPad,bottomPad,indent].every(Number.isFinite)||line<=0||indent<0||
@@ -128,17 +130,41 @@
    'fontFeatureSettings','fontVariationSettings','letterSpacing','wordSpacing','lineHeight','textRendering'];
   for(const key of properties){mirror.style[key]=cs[key];overlay.style[key]=cs[key]}
   mirror.style.textIndent=cs.textIndent;mirror.style.width=width+'px';mirror.style.direction='ltr';
-  mirrorPrefix.textContent=s.value;mirrorSuffix.textContent=s.suffix;
-  const a=mirror.getBoundingClientRect(),marker=mirrorSuffix.getBoundingClientRect();
-  const x=marker.left-a.left,w=marker.width;
-  mirrorPrefix.textContent='';mirrorSuffix.textContent='';
-  // Margin for platform textarea clipping and fractional glyph metrics.
-  if(!Number.isFinite(x)||!Number.isFinite(w)||x<0||w<=0||x+w+4>width)return;
-  const left=rect.left+field.clientLeft+leftPad+x,top=rect.top+field.clientTop+topPad;
-  if(!reliableRect(field,{left,top,right:left+w,bottom:top+line}))return;
-  overlay.style.left=left+'px';
-  overlay.style.top=top+'px';
-  overlay.style.maxWidth=(width-x)+'px';overlay.style.height=line+'px';
+  const wrap=field.wrap!=='off';
+  mirror.style.whiteSpace=wrap?'pre-wrap':'pre';
+  for(const key of ['overflowWrap','wordBreak','lineBreak','hyphens','tabSize'])mirror.style[key]=cs[key];
+  // A zero-width inline-block of one full line marks the insertion point,
+  // while the preceding glyph Range proves it has not moved to the next
+  // visual row. Measure the suggestion separately so it cannot reflow text.
+  let x,y,w,mirrorScale;
+  try{
+   mirrorPrefix.textContent=s.value.slice(0,s.pos);
+   mirrorSuffix.style.cssText='display:inline-block;width:0;height:'+line+'px;vertical-align:top;padding:0;margin:0;border:0';
+   const a=mirror.getBoundingClientRect(),marker=mirrorSuffix.getBoundingClientRect(),last=mirrorPrefix.firstChild;
+   if(!last||last.nodeType!==Node.TEXT_NODE)return;
+   const range=document.createRange();range.setStart(last,last.length-1);range.setEnd(last,last.length);
+   const glyph=range.getBoundingClientRect();
+   mirrorScale=a.width/width;
+   if(!Number.isFinite(mirrorScale)||mirrorScale<=0)return;
+   y=(marker.top-a.top)/mirrorScale;x=(marker.left-a.left)/mirrorScale;
+   // A marker that wrapped or was displaced must not paint on the next
+   // visible row. Font glyph bounds may be smaller than the actual linebox.
+   if(glyph.width<=0||Math.abs(glyph.right-marker.left)>1.5*mirrorScale||
+      glyph.top+glyph.height/2<marker.top||glyph.top+glyph.height/2>marker.bottom)return;
+   mirrorSuffix.style.cssText='position:absolute;display:inline-block;white-space:pre;width:max-content;height:'+line+'px;text-indent:0;left:0;top:0';
+   mirrorSuffix.textContent=s.suffix;w=mirrorSuffix.getBoundingClientRect().width/mirrorScale;
+  }finally{mirrorPrefix.textContent='';mirrorSuffix.textContent='';mirrorSuffix.style.cssText=''}
+  if(![x,y,w].every(Number.isFinite)||x<0||y<0||w<=0)return;
+  const visibleX=x-field.scrollLeft,visibleY=y-field.scrollTop;
+  // Do not paint a wrapped or clipped candidate on top of another line;
+  // the accessible strip remains available in these cases.
+  if(visibleX<0||visibleY<0||visibleX+w+4>width||
+     visibleY+line>field.clientHeight-topPad-bottomPad)return;
+  const left=rect.left+(field.clientLeft+leftPad+visibleX)*sx,top=rect.top+(field.clientTop+topPad+visibleY)*sy;
+  if(!reliableRect(field,{left,top,right:left+w*sx,bottom:top+line*sy,width:w*sx}))return;
+  overlay.style.left=(left/mirrorScale)+'px';overlay.style.top=(top/mirrorScale)+'px';
+  overlay.style.maxWidth=(width-visibleX)+'px';overlay.style.height=line+'px';
+  overlay.style.transformOrigin='top left';overlay.style.transform='scale('+(sx/mirrorScale)+','+(sy/mirrorScale)+')';
   overlay.textContent=s.suffix;overlay.hidden=false;
   p.text.classList.add('letterCompletionTextHidden');p.el.dataset.presentation='ghost';
  }
@@ -158,7 +184,7 @@
   const stamp=field.id==='body'?revision:projectUI.stamp;
   let prefix=value.slice(Math.max(0,pos-120),pos).split('\n').pop();
   if(prefix.charCodeAt(0)>=0xdc00&&prefix.charCodeAt(0)<=0xdfff)prefix=prefix.slice(1);
-  if(prefix.trim().length<3&&!index().findShort(kind,prefix)&&!letterProfessionalWordCandidates.find(kind,prefix).length)return null;
+  if(prefix.trim().length<3&&!index().findShort(kind,prefix)&&!letterProfessionalWordCandidates.find(kind,prefix).length&&!letterOriginalOfficeCompletion.short(kind,prefix))return null;
   return {field,kind,pos,value,stamp,prefix};
  }
  function same(s){
@@ -175,7 +201,11 @@
  }
  function show(s,suffix,source,options=[]){
   if(!same(s)||!validSuffix(suffix)||s.field.maxLength>=0&&s.value.length+suffix.length>s.field.maxLength){clear();return;}
-  s.suffix=suffix;s.source=source;s.options=Object.freeze([suffix,...options.filter(x=>x!==suffix&&validSuffix(x))].slice(0,5));
+  s.suffix=suffix;s.source=source;
+  const admitted=[suffix,...options.filter(x=>x!==suffix&&validSuffix(x))].slice(0,5);
+  let ordered=admitted;
+  try{ordered=letterAdaptiveCompletion.rank(s.kind,s.prefix,source,admitted)}catch(_){}
+  s.options=Object.freeze(ordered);
   const p=panel(s.field);p.text.textContent=(source==='semantic'?'本地 AI 建议：':source==='general'?'开放术语：':source==='word'?'专业联想：':'常用表达：')+suffix;p.el.dataset.candidateSource=source;
   p.button.hidden=false;p.button.textContent='采纳 Tab';p.button.setAttribute('aria-label','采纳当前文字候选');
   renderAlternatives(p,s,s.options.slice(1));
@@ -221,10 +251,23 @@
   watch=setInterval(()=>{if(state===s&&!same(s))clear()},150);
   const suggestion=phrases(s.kind,s.prefix);
   const words=letterProfessionalWordCandidates.find(s.kind,s.prefix);
-  if(suggestion){show(s,suggestion,'dictionary',words);return;}
-  if(words.length){show(s,words[0],'word',words);return;}
+  // A much longer explicit original phrase prefix is stronger evidence than
+  // a trailing short dictionary hit; equal-length reviewed hits retain
+  // their original priority. No model or unbounded fuzzy match.
+  const originalPhrase=letterOriginalOfficeCompletion.matchPhrase(s.kind,s.prefix);
+  if(originalPhrase&&originalPhrase.matchedLength>=8&&(!suggestion||(index().findMatch(s.kind,s.prefix)?.matchedLength??0)<originalPhrase.matchedLength)){
+   if(originalPhrase.decision.type==='unique'){show(s,originalPhrase.decision.suffix,'dictionary');return;}showGeneral(s,originalPhrase.decision);return;
+  }
+  if(suggestion){
+   const ranked=words.length&&index().findShort(s.kind,s.prefix)===suggestion?letterProfessionalWordCandidates.rankDouble(s.kind,s.prefix,suggestion,words):null;
+   if(ranked){show(s,ranked[0],'word',ranked);return;}
+   show(s,suggestion,'dictionary',words);return;
+  }
+  if(words.length){const ranked=letterProfessionalWordCandidates.rankDouble(s.kind,s.prefix,words[0],words)||words;show(s,ranked[0],'word',ranked);return;}
   const general=letterGeneralOfficeLexicon.resolve(s.prefix);
   if(general){showGeneral(s,general);return;}
+  const original=letterOriginalOfficeCompletion.resolve(s.kind,s.prefix,letterGeneralOfficeLexicon.allowsExtension(s.prefix));
+  if(original){if(original.source==='phrase'&&original.decision.type==='unique'){show(s,original.decision.suffix,'dictionary');return;}showGeneral(s,original.decision);return;}
   // Never load a model for each key. The optional provider is separately
   // registered and only considered after a committed-text idle interval.
   // No semantic catalog activation for the newly admitted minutes kind.
@@ -266,7 +309,12 @@
    // substitute a direct .value write when native editing is unavailable.
    if(typeof document.execCommand!=='function')return false;
    const ok=document.execCommand('insertText',false,suffix);
-   return !!ok&&field.value===expected;
+   if(!ok||field.value!==expected)return false;
+   const proofKind=s.kind,proofStamp=field.id==='body'?revision:projectUI.stamp;
+   try{letterAdaptiveCompletion.accepted({field,kind:proofKind,prefix:s.prefix,source:s.source,options:s.options,selected:suffix,
+     pos:s.pos,oldLength:s.value.length,sameContext:()=>activeKind(field)===proofKind&&
+       (field.id==='body'?revision:projectUI.stamp)===proofStamp})}catch(_){};
+   return true;
   }catch(_){return false}
   finally{accepting=false;}
  }

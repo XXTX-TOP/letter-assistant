@@ -212,6 +212,46 @@ async function testInstalledCompletion(wc){
   },25)
  })`,true);
  assert.equal(undone,true);
+ // Multi-line caret and fourth-batch term in the real installed renderer.
+ const reset=async()=>{
+  const f=$('body');f.style.height='250px';f.value='';f.focus();f.setSelectionRange(0,0);
+  f.dispatchEvent(new Event('input',{bubbles:true}));f.scrollIntoView({block:'center',inline:'nearest'});
+ };
+ const waitValue=async expected=>{const end=performance.now()+8000;while($('body').value!==expected){if(performance.now()>end)throw Error('installed Tab acceptance failed');await new Promise(r=>setTimeout(r,25));}return $('body').value;};
+ const measure=async()=>{
+  const end=performance.now()+8000;
+  for(;;){
+   const f=$('body'),g=document.querySelector('.letterCompletionGhost:not([hidden])');if(g&&getDraft().body===f.value){
+    const a=f.getBoundingClientRect(),b=g.getBoundingClientRect(),line=parseFloat(getComputedStyle(f).lineHeight),scale=a.height/f.offsetHeight;
+    return {value:f.value,suffix:g.textContent,logicalY:(b.top-a.top)+f.scrollTop*scale,line:line*scale,inside:b.top>=a.top&&b.bottom<=a.bottom,
+      mirrorEmpty:document.querySelector('.letterCompletionMirror').textContent==='',draft:getDraft().body,shown:$('sheets').textContent.includes(f.value.split('\n').pop()+g.textContent)};
+   }
+   if(performance.now()>end)throw Error('installed multiline ghost not visible');
+   await new Promise(r=>setTimeout(r,25));
+  }
+ };
+ await wc.executeJavaScript('('+reset.toString()+')()',true);await wc.insertText('消防');
+ const first=await wc.executeJavaScript('('+measure.toString()+')()',true);
+ await wc.executeJavaScript('('+reset.toString()+')()',true);await wc.insertText('合成事项。\n\n消防');
+ const multi=await wc.executeJavaScript('('+measure.toString()+')()',true);
+ assert.equal(first.suffix,'系统');assert.equal(multi.suffix,'系统');
+ assert.equal(multi.value,'合成事项。\n\n消防');assert(multi.inside&&multi.mirrorEmpty&&!multi.shown);assert.equal(multi.draft,multi.value);
+ assert(Math.abs(multi.logicalY-first.logicalY-2*multi.line)<4,JSON.stringify({first,multi}));
+ wc.sendInputEvent({type:'keyDown',keyCode:'Tab'});wc.sendInputEvent({type:'keyUp',keyCode:'Tab'});
+ assert.equal(await wc.executeJavaScript('('+waitValue.toString()+')('+JSON.stringify('合成事项。\n\n消防系统')+')',true),'合成事项。\n\n消防系统');
+ await wc.executeJavaScript('('+reset.toString()+')()',true);await wc.insertText('现场核查，电能计量回');
+ const term=await wc.executeJavaScript('('+measure.toString()+')()',true);
+ assert.equal(term.suffix,'路');assert(!term.shown);assert.equal(term.draft,term.value);assert.equal(term.value,'现场核查，电能计量回');
+ wc.sendInputEvent({type:'keyDown',keyCode:'Tab'});wc.sendInputEvent({type:'keyUp',keyCode:'Tab'});
+ assert.equal(await wc.executeJavaScript('('+waitValue.toString()+')('+JSON.stringify('现场核查，电能计量回路')+')',true),'现场核查，电能计量回路');
+ // The settings use only fixed public candidate IDs and counters. Verify
+ // default-off in this isolated synthetic profile; detailed opt-in/2s/undo
+ // behavior is separately exercised by the original hosted/browser fixture.
+ assert.equal(await wc.executeJavaScript(`localStorage.getItem('letter.completion.preferences.v1')`,true),null);
+ await wc.executeJavaScript("$('letterLearnSettings').click()",true);
+ assert.equal(await wc.executeJavaScript("$('letterLearnDialog').open&&!$('letterLearnToggle').checked",true),true);
+ await wc.executeJavaScript("$('letterLearnClose').click();$('body').style.height=''",true);
+ console.log('PASS installed multiline ghost, fourth-batch term, explicit default-off preferences');
  console.log('PASS installed Electron caret ghost, read-only candidate, real Tab acceptance and Undo');
 }
 app.on('browser-window-created',(_,win)=>{

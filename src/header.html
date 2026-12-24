@@ -22,7 +22,10 @@
 .letterCompletion button{font-size:12px;min-height:24px;padding:2px 7px;white-space:nowrap}
 .letterCompletionAlternatives{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;max-width:100%}
 .letterCompletionAlternatives[hidden]{display:none}
-@media print{.letterCompletion,.letterCompletionGhost,.letterCompletionMirror{display:none!important}}
+#letterLearnDialog{max-width:min(460px,90vw);padding:20px;border:1px solid var(--line);border-radius:12px;background:var(--subtle,#fff);color:var(--text);box-shadow:0 8px 36px #0003}
+#letterLearnDialog:not([open]){display:none}#letterLearnDialog::backdrop{background:#0004}
+#letterLearnDialog h3{margin-top:0}#letterLearnDialog p{line-height:1.5}#letterLearnDialog button{margin-right:8px}
+@media print{.letterCompletion,.letterCompletionGhost,.letterCompletionMirror,#letterLearnDialog,#letterLearnSettings{display:none!important}}
 *{box-sizing:border-box}
 body{margin:0;color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Segoe UI",Arial,"Letter Song",sans-serif;background:#fff;min-width:320px}
 button,input,textarea,select{color:inherit;font:inherit}
