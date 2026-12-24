@@ -97,6 +97,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private let helpBook = NativeHelp()
     private let localAI = NativeAI()
     private let localModelManager = NativeModelManager()
+    private lazy var diagnosticAI = NativeDiagnosticAI(page:page)
     private lazy var peers = NativePeer(page)
     private lazy var vault = NativeVault(page)
     private lazy var transfers = NativeFiles(page)
@@ -172,6 +173,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         if #available(macOS 12,*) {
             config.userContentController.addScriptMessageHandler(peers,contentWorld:.page,name:"letterPeer")
         }
+        config.userContentController.addScriptMessageHandler(diagnosticAI,contentWorld:.page,name:"letterDiagnosticAI")
         config.userContentController.add(self,name:"wordDirty")
         config.userContentController.add(self,name:"printDoc")
 #if compiler(>=6.2)
@@ -372,9 +374,11 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     func applicationWillTerminate(_ notification: Notification) {
         if let helpBook {NSApp.unregisterUserInterfaceItemSearchHandler(helpBook)}
         quickLook.stop()
+        diagnosticAI.stop()
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.stopWatching();updates.applyOnExit()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        diagnosticAI.stop()
         os_log("Letter WebContent process terminated",type:.error)
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.suspendTransfer()
     }

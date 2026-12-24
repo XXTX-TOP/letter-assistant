@@ -63,6 +63,40 @@ const {pathToFileURL}=require('node:url');
   assert.match(await p.innerText('#logList'),/草稿保存失败/);
   await p.click('[data-logtab=profile]');assert.match(await p.innerText('#logList'),/P95/);
   await p.click('[data-logtab=issues]');
+  // Genuine diagnostic panel and current-session whitelist; local AI bridge
+  // is synthetic, never invokes an actual model or reads private data.
+  await p.click('[data-logtab=diagnosis]');
+  assert.match(await p.innerText('#logList'),/固定排查建议/);
+  assert(await p.locator('#logAIEnable').isDisabled());
+  await p.evaluate(secret=>{
+   window.diagCalls=[];window.diagResolve=null;
+   window.webkit={messageHandlers:{letterDiagnosticAI:{postMessage(message){
+    window.diagCalls.push(message);if(message.op==='cancel')return Promise.resolve({ok:true});
+    return new Promise(resolve=>window.diagResolve=resolve);
+   }}}};
+   letterLog.add('JS',{message:secret,path:'/private/'+secret,token:secret},999);
+   letterLog.add(secret,{message:secret},1);
+  },privacy);
+  await p.click('[data-logtab=diagnosis]');
+  assert.equal(await p.evaluate(()=>diagCalls.filter(x=>x.op==='review').length),0);
+  await p.check('#logAIEnable');
+  await p.waitForFunction(()=>diagCalls.some(x=>x.op==='review'));
+  const payload=await p.evaluate(()=>diagCalls.find(x=>x.op==='review'));
+  assert.deepEqual(Object.keys(payload).sort(),['events','op']);
+  assert(payload.events.every(e=>Object.keys(e).sort().join(',')==='code,count,latency'));
+  assert(payload.events.some(e=>e.code==='WRITE')&&payload.events.some(e=>e.code==='JS'));
+  assert(!JSON.stringify(payload).includes(privacy));
+  await p.click('#logAICancel');
+  await p.evaluate(()=>diagResolve({ok:true,text:'取消后不得显示'}));
+  await p.waitForFunction(()=>$('logList').textContent.includes('已取消'));
+  assert(!(await p.innerText('#logList')).includes('取消后不得显示'));
+  // Different severe code only; simulate elapsed throttle window.
+  await p.evaluate(()=>{const now=Date.now;Date.now=()=>now()+61000;letterLog.add('DIFF')});
+  await p.waitForFunction(()=>diagCalls.filter(x=>x.op==='review').length===2);
+  await p.evaluate(()=>diagResolve({ok:false}));
+  await p.waitForFunction(()=>$('logList').textContent.includes('本地模型未就绪'));
+  await p.uncheck('#logAIEnable');
+  await p.click('[data-logtab=issues]');
   for(const id of ['logExport','logSummary']){
    const [file]=await Promise.all([p.waitForEvent('download'),p.click('#'+id)]);
    const text=await fs.readFile(await file.path(),'utf8');

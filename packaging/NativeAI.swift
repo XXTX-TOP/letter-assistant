@@ -724,3 +724,103 @@ final class NativeAI: NSObject {
         parent = nil
     }
 }
+
+// The diagnostic bridge accepts a tiny closed schema, not general text or
+// exported logs. It has no file APIs or document-selection callbacks.
+struct LocalDiagnosticEvidence {
+    static let codes:Set<String> = ["PROCESS","JS","PROMISE","STALE","FAILED","DIFF","WRITE","WORD_FAIL","FILE_FAIL"]
+    let prompt:String
+    init?(body:Any,version:String) {
+        guard let message=body as? [String:Any],Set(message.keys)==Set(["op","events"]),
+              message["op"] as? String=="review",let rows=message["events"] as? [[String:Any]],
+              (1...6).contains(rows.count) else{return nil}
+        let safeVersion=version.range(of:#"^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$"#,options:.regularExpression) != nil &&
+                        version.unicodeScalars.allSatisfy({$0.value==46 || (48...57).contains($0.value)}) ? version:"unknown"
+        var seen=Set<String>(),parts=["v="+safeVersion]
+        for row in rows {
+            guard Set(row.keys)==Set(["code","count","latency"]),
+                  let code=row["code"] as? String,Self.codes.contains(code),seen.insert(code).inserted,
+                  let count=row["count"] as? String,["one","few","many"].contains(count),
+                  let latency=row["latency"] as? String,["short","medium","slow"].contains(latency)
+            else{return nil}
+            parts.append(code+":"+count+":"+latency)
+        }
+        prompt=parts.joined(separator:";")
+    }
+}
+
+extension LocalAIProvider {
+    @MainActor static func diagnose(_ evidence:LocalDiagnosticEvidence,backend:LocalAIBackend) async throws -> String {
+        guard unavailableReason(backend)==nil else{throw Failure.unavailable}
+        if backend != .apple {
+            guard let config=LocalQwen.configuration(backend) else{throw Failure.unavailable}
+            let data=try JSONSerialization.data(withJSONObject:["action":"diagnostic","text":evidence.prompt])
+            let job=QwenProcess()
+            return try await withTaskCancellationHandler(operation:{
+                try await withCheckedThrowingContinuation{(continuation:CheckedContinuation<String,Error>) in
+                    DispatchQueue.global(qos:.utility).async {
+                        do{continuation.resume(returning:try LocalQwen.decode(job.execute(config,input:data)))}
+                        catch{continuation.resume(throwing:error)}
+                    }
+                }
+            },onCancel:{job.stop()})
+        }
+#if canImport(FoundationModels) && arch(arm64) && !LETTER_DISABLE_FOUNDATION_MODELS
+        if #available(macOS 26.0, *) {
+            let session=LanguageModelSession(model:SystemLanguageModel.default,instructions:"""
+               你是本机故障分析辅助工具。输入仅含已脱敏的固定严重故障代码、版本、粗略次数和耗时档。
+               只输出可能原因、使用合成文稿的人工复现步骤、安全排查建议。所有原因标注推断和待核实。
+               不执行命令，不改系统设置，不要求上传日志、文稿、账号、路径、密钥或个人信息，不声称修复或确定根因。
+               one/few/many 是次数分类，short/medium/slow 是耗时分类，不是精确数据。
+               固定代码含义：PROCESS=网页进程异常退出；JS=脚本异常；PROMISE=异步任务失败；STALE=预览版本不一致；FAILED=预览更新失败；DIFF=完整重排发现差异；WRITE=草稿保存失败；WORD_FAIL=Word生成失败；FILE_FAIL=原生保存失败。
+               """)
+            let result=try await session.respond(to:evidence.prompt,options:GenerationOptions(maximumResponseTokens:512))
+            try Task.checkCancellation()
+            guard let text=LocalAIRequest.checkedSuggestion(result.content) else{throw Failure.invalidResponse}
+            return text
+        }
+#endif
+        throw Failure.unavailable
+    }
+}
+
+@MainActor
+final class NativeDiagnosticAI:NSObject,WKScriptMessageHandlerWithReply {
+    private let page:URL
+    private var task:Task<Void,Never>?
+    private var lastTime:TimeInterval = -Double.infinity
+    private var ticket=UUID()
+    init(page:URL){self.page=page}
+    func stop(){
+        // Keep the task occupied until its actual asynchronous work returns.
+        // This prevents starting another model while cancellation is pending.
+        ticket=UUID();task?.cancel()
+    }
+    func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage,
+                               replyHandler:@escaping @MainActor @Sendable (Any?,String?)->Void){
+        guard message.frameInfo.isMainFrame,message.webView?.url?.isFileURL==true,
+              message.webView?.url?.resolvingSymlinksInPath()==page.resolvingSymlinksInPath(),
+              let body=message.body as? [String:Any] else{replyHandler(nil,"Invalid source");return}
+        if Set(body.keys)==Set(["op"]),body["op"] as? String=="cancel" {
+            stop();replyHandler(["ok":true],nil);return
+        }
+        guard let evidence=LocalDiagnosticEvidence(body:body,version:Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "unknown"),
+              let selected=UserDefaults.standard.string(forKey:"localAI.lastProvider"),
+              let backend=LocalAIBackend.allCases.first(where:{$0.preferenceID==selected}),
+              task==nil,
+              ProcessInfo.processInfo.systemUptime-lastTime>=60,
+              LocalAIProvider.unavailableReason(backend)==nil
+        else{replyHandler(["ok":false],nil);return}
+        lastTime=ProcessInfo.processInfo.systemUptime
+        let token=UUID();ticket=token
+        task=Task{[weak self] in
+            let output=try? await LocalAIProvider.diagnose(evidence,backend:backend)
+            guard let self else{replyHandler(["ok":false],nil);return}
+            self.task=nil
+            if self.ticket==token,!Task.isCancelled,let output,
+               let text=LocalAIRequest.checkedSuggestion(output){
+                replyHandler(["ok":true,"text":text],nil)
+            }else{replyHandler(["ok":false],nil)}
+        }
+    }
+}
