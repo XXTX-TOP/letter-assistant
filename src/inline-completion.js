@@ -24,28 +24,14 @@
  });
  const types=Object.freeze({'工作联系函':'letter','函':'letter','协调函':'letter','整改函':'letter','催办函':'letter','回复函':'letter',
   '请示':'request','项目请示':'request','报告':'report','工作报告':'report','专题报告':'report','通知':'notice','对外通知':'notice',
-  '公告':'notice','通告':'notice','会议通知':'notice','温馨提示':'notice','整改通知书':'notice'});
+  '公告':'notice','通告':'notice','会议通知':'notice','温馨提示':'notice','整改通知书':'notice','纪要':'minutes'});
  const owns=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
  // No inferred facts, amounts, codes, URLs, identifiers or line breaks in
  // any candidate; semantic providers pass the identical output gate.
  function validSuffix(s){return typeof s==='string'&&s.length>0&&s.length<=64&&/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]+$/u.test(s)}
- function phrases(kind,line){
-  if(!owns(types,kind)||typeof line!=='string'||line.length>120)return null;
-  let best=null,span=0;
-  for(const phrase of groups[types[kind]]){
-   // A real committed prefix at the line end, not prediction on each
-   // pinyin key. Longest explicit matching prefix wins in dictionary order.
-   for(let n=Math.min(line.length,phrase.length-1);n>=3;n--){
-    if(n<=span)break;
-    if(line.endsWith(phrase.slice(0,n))){
-     const suffix=phrase.slice(n);
-     if(validSuffix(suffix)){best=suffix;span=n}
-     break;
-    }
-   }
-  }
-  return best;
- }
+ // Build-generated data is schema-checked and includes only dictionary fields.
+ const indexed=letterPhraseIndex.create(groups,types,/* PROFESSIONAL_PHRASES_V1 */ null);
+ const phrases=(kind,line)=>indexed.find(kind,line);
  let provider=null;
  function registerProvider(p){
   if(provider||!p||typeof p.enabled!=='function'||typeof p.suggest!=='function')return false;
@@ -186,7 +172,8 @@
   if(suggestion){show(s,suggestion,'dictionary');return;}
   // Never load a model for each key. The optional provider is separately
   // registered and only considered after a committed-text idle interval.
-  if(!provider){clear();return}
+  // No semantic catalog activation for the newly admitted minutes kind.
+  if(!provider||s.kind==='纪要'){clear();return}
   try{if(!provider.enabled()){clear();return}}catch(_){clear();return}
   timer=setTimeout(async()=>{
    timer=null;
