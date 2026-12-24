@@ -1,0 +1,13 @@
+'use strict';
+const assert=require('node:assert/strict'),{find}=require('../src/professional-word-candidates.js');
+const kind='工作联系函';
+assert.deepEqual(find(kind,'消'),['防','除','耗','毒']);
+assert.deepEqual(find(kind,'渗'),['漏','漏水','水','透']);
+assert.deepEqual(find(kind,'现场发现消'),['防','除','耗','毒']);
+assert.deepEqual(find(kind,'消防'),['系统','设施','设备','联动','通道']);
+assert.deepEqual(find(kind,'系统管'),[]);
+for(const line of ['你','好','已消','消息消','房号消','电话消','金额消','账号消','密码消','2027消','十元，消','虚构姓名，消','消A','消😊','消\n','x'.repeat(121)+'消']) assert.deepEqual(find(kind,line),[],line);
+for(const documentKind of ['函','通知','纪要','报告','请示','公告','合同',''])assert.deepEqual(find(documentKind,'消'),[]);
+for(const c of '消渗排电水验整核修通工')assert(find(kind,c).length>=3&&find(kind,c).length<=5);
+assert(Object.isFrozen(find(kind,'消')));
+console.log('Curated single-Han and ambiguous engineering suffixes PASS; bounded context, sensitive text, unsupported document types, immutable alternatives.');

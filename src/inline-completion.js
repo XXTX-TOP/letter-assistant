@@ -48,6 +48,7 @@
   const el=document.createElement('div');el.className='letterCompletion';el.hidden=true;
   el.setAttribute('role','status');el.setAttribute('aria-live','polite');
   const text=document.createElement('span');text.className='letterCompletionText';
+  const alternatives=document.createElement('span');alternatives.className='letterCompletionAlternatives';alternatives.hidden=true;alternatives.setAttribute('aria-label','可选词语');
   const button=document.createElement('button');button.type='button';button.textContent='采纳 Tab';button.tabIndex=-1;
   button.setAttribute('aria-label','采纳当前文字候选');
   // Keep the native textarea focus and native undo history intact.
@@ -57,8 +58,8 @@
   cancel.setAttribute('aria-label','关闭当前文字候选');
   cancel.addEventListener('pointerdown',e=>e.preventDefault());
   cancel.addEventListener('click',()=>clear());
-  el.append(text,button,cancel);field.insertAdjacentElement('afterend',el);
-  const result={el,text,button};attached.set(field,result);return result;
+  el.append(text,button,alternatives,cancel);field.insertAdjacentElement('afterend',el);
+  const result={el,text,button,alternatives};attached.set(field,result);return result;
  }
  function activeKind(field){return typeof projectUI==='undefined'?null:field.id==='body'&&!projectUI.active?'工作联系函':field.id==='docBody'&&projectUI.active?projectUI.kind:null}
  // A candidate remains outside the textarea value. For the reliably
@@ -142,7 +143,7 @@
   const stamp=field.id==='body'?revision:projectUI.stamp;
   let prefix=value.slice(Math.max(0,pos-120),pos).split('\n').pop();
   if(prefix.charCodeAt(0)>=0xdc00&&prefix.charCodeAt(0)<=0xdfff)prefix=prefix.slice(1);
-  if(prefix.trim().length<3&&!indexed.findShort(kind,prefix))return null;
+  if(prefix.trim().length<3&&!indexed.findShort(kind,prefix)&&!letterProfessionalWordCandidates.find(kind,prefix).length)return null;
   return {field,kind,pos,value,stamp,prefix};
  }
  function same(s){
@@ -154,13 +155,21 @@
   clearTimeout(timer);timer=null;clearInterval(watch);watch=null;clearTimeout(commitTimer);commitTimer=null;commitWait=null;
   controller?.abort();controller=null;
   hideGhost();
-  if(state){const p=attached.get(state.field);if(p){p.el.hidden=true;p.text.textContent='';p.text.classList.remove('letterCompletionTextHidden');delete p.el.dataset.presentation;delete p.el.dataset.candidateSource}}
+  if(state){const p=attached.get(state.field);if(p){p.el.hidden=true;p.text.textContent='';p.alternatives.replaceChildren();p.alternatives.hidden=true;p.text.classList.remove('letterCompletionTextHidden');delete p.el.dataset.presentation;delete p.el.dataset.candidateSource}}
   state=null;
  }
- function show(s,suffix,source){
+ function show(s,suffix,source,options=[]){
   if(!same(s)||!validSuffix(suffix)||s.field.maxLength>=0&&s.value.length+suffix.length>s.field.maxLength){clear();return;}
-  s.suffix=suffix;s.source=source;
-  const p=panel(s.field);p.text.textContent=(source==='semantic'?'本地 AI 建议：':source==='general'?'开放术语：':'常用表达：')+suffix;p.el.dataset.candidateSource=source;
+  s.suffix=suffix;s.source=source;s.options=Object.freeze([suffix,...options.filter(x=>x!==suffix&&validSuffix(x))].slice(0,5));
+  const p=panel(s.field);p.text.textContent=(source==='semantic'?'本地 AI 建议：':source==='general'?'开放术语：':source==='word'?'专业联想：':'常用表达：')+suffix;p.el.dataset.candidateSource=source;
+  p.alternatives.replaceChildren();
+  for(const option of s.options.slice(1)){
+   const choice=document.createElement('button');choice.type='button';choice.tabIndex=-1;
+   choice.textContent=option;choice.setAttribute('aria-label','采纳备选文字 '+option);
+   choice.addEventListener('pointerdown',e=>e.preventDefault());choice.addEventListener('click',()=>{if(state===s)accept(s.field,option)});
+   p.alternatives.append(choice);
+  }
+  p.alternatives.hidden=s.options.length<2;
   p.el.hidden=false;paintGhost(s);
  }
  function schedule(field){
@@ -169,7 +178,9 @@
   const token=generation;state=s;
   watch=setInterval(()=>{if(state===s&&!same(s))clear()},150);
   const suggestion=phrases(s.kind,s.prefix);
-  if(suggestion){show(s,suggestion,'dictionary');return;}
+  const words=letterProfessionalWordCandidates.find(s.kind,s.prefix);
+  if(suggestion){show(s,suggestion,'dictionary',words);return;}
+  if(words.length){show(s,words[0],'word',words);return;}
   const general=letterGeneralOfficeLexicon.find(s.prefix);
   if(general){show(s,general,'general');return;}
   // Never load a model for each key. The optional provider is separately
@@ -198,11 +209,14 @@
   const token=generation;
   timer=setTimeout(()=>{timer=null;if(token===generation)schedule(field)},120);
  }
- function accept(field){
+ function accept(field,selected=null){
   const s=state;
   if(!s||s.field!==field||!s.suffix||!same(s)||!validSuffix(s.suffix))return false;
   if(s.source==='semantic'){try{if(!provider?.enabled()){clear();return false}}catch(_){clear();return false}}
-  const suffix=s.suffix,expected=s.value.slice(0,s.pos)+suffix+s.value.slice(s.pos);
+  if(selected!==null&&!s.options?.includes(selected))return false;
+  const suffix=selected??s.suffix;
+  if(!validSuffix(suffix)||field.maxLength>=0&&s.value.length+suffix.length>field.maxLength)return false;
+  const expected=s.value.slice(0,s.pos)+suffix+s.value.slice(s.pos);
   clear();accepting=true;
   try{
    // insertText is the browser's native editing transaction, so existing
@@ -260,6 +274,6 @@
  window.addEventListener('scroll',refreshGhost,true);window.addEventListener('resize',refreshGhost);
  window.addEventListener('blur',clear);window.addEventListener('pagehide',clear);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});
- function providerChanged(){if(!['dictionary','general'].includes(state?.source))clear()}
+ function providerChanged(){if(!['dictionary','general','word'].includes(state?.source))clear()}
  globalThis.letterCompletion=Object.freeze({registerProvider,providerChanged,clear});
 })();

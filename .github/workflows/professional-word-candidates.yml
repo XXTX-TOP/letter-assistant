@@ -1,0 +1,33 @@
+name: Professional short word candidates
+on:
+  pull_request:
+    paths:
+      - 'src/professional-word-candidates.js'
+      - 'src/header.html'
+      - 'src/inline-completion.js'
+      - 'build.py'
+      - 'tests/professional-word-candidates.cjs'
+      - 'tests/professional-word-candidates-ui.cjs'
+      - '.github/workflows/professional-word-candidates.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify curated professional short word lookup
+        run: |
+          node tests/professional-word-candidates.cjs
+      - uses: ./.github/actions/npm-test-cache
+      - uses: ./.github/actions/apt-test-archives
+        with:
+          packages: poppler-utils
+      - name: Build editor and verify real offline candidates and exports
+        run: |
+          python3 -B build.py
+          node tests/professional-word-candidates-ui.cjs dist/LetterAssistant.html chrome
