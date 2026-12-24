@@ -5,6 +5,7 @@ on:
       - 'packaging/swift_build.py'
       - 'packaging/macos.sh'
       - 'packaging/*.swift'
+      - 'tests/NativeThumbnailsTest.swift'
       - 'packaging/DocKindModel.json'
       - 'packaging/doc_kind_model.py'
       - 'tests/doc-kind-model.py'
