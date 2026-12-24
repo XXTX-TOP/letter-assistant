@@ -96,6 +96,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private let updates = UpdateMenu()
     private let helpBook = NativeHelp()
     private let localAI = NativeAI()
+    private let localFunctions = NativeFunctionDispatch()
     private let localModelManager = NativeModelManager()
     private lazy var peers = NativePeer(page)
     private lazy var vault = NativeVault(page)
@@ -142,6 +143,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             edit.addItem(withTitle:label,action:Selector(action),keyEquivalent:key)
         }
         edit.addItem(.separator())
+        let smart = edit.addItem(withTitle:"智能功能（本机）…",action:#selector(openLocalFunctions),keyEquivalent:"")
+        smart.target=self
         let ai = edit.addItem(withTitle:"本地 AI 审阅…",action:#selector(openLocalAI),keyEquivalent:"")
         ai.target=self
         for (title,selector) in [("本地 AI 润色当前文字…",#selector(localAIPolish)),("本地 AI 提炼摘要…",#selector(localAISummary)),("本地 AI 拟定标题…",#selector(localAITitle))] {
@@ -232,6 +235,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     @objc private func openModelManager() {
         localModelManager.show(in:window)
     }
+    @objc private func openLocalFunctions() {localFunctions.open(window:window,web:web,trustedPage:page)}
     @objc private func openLocalAI() {
         localAI.open(window:window,web:web,trustedPage:page)
     }
@@ -370,6 +374,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     func applicationDidBecomeActive(_ notification: Notification) { updates.activated() }
     func applicationWillTerminate(_ notification: Notification) {
+        localFunctions.stop()
         if let helpBook {NSApp.unregisterUserInterfaceItemSearchHandler(helpBook)}
         quickLook.stop()
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.stopWatching();updates.applyOnExit()

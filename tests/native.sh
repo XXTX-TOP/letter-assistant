@@ -34,6 +34,10 @@ for mode in normal disabled; do
     packaging/NativeAI.swift tests/NativeAITest.swift -o "$base/AIChecks"
   "$base/AIChecks"
 done
+swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
+  -D LETTER_TEST_FIXTURES -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
+  packaging/NativeAI.swift tests/NativeFunctionDispatchTest.swift -o "$base/FunctionDispatchChecks"
+"$base/FunctionDispatchChecks"
 python3 tests/native.py "$base"
 swiftc -parse-as-library -O -target "$(uname -m)-apple-macos11.0" \
   -D LETTER_TEST_FIXTURES -module-cache-path "$base/cache" -framework Cocoa -framework WebKit \

@@ -34,6 +34,30 @@ class Contract(unittest.TestCase):
         with self.assertRaises(qwen.Rejected):
             qwen.read_request(io.BytesIO(b"x" * 8193))
 
+    def test_function_route_protocol(self):
+        self.assertEqual(self.request({"action":"route","text":"查询台账逾期数量"}),("route","查询台账逾期数量"))
+        for item in qwen.ROUTE_VALUES:
+            value=json.dumps(item,ensure_ascii=False,separators=(",",":"))
+            self.assertEqual(qwen.checked_route(value),value)
+        for bad in ('{"action":"send"}','{"action":"check_current","script":"alert(1)"}',
+                    '{"action":"check_current","action":"check_current"}','{"action":"archive_stat","metric":"title"}',
+                    '{"action":"recommend_template","kind":"未支持文种"}','[]','```json\n{"action":"check_current"}\n```'):
+            with self.assertRaises(qwen.Rejected):
+                qwen.checked_route(bad)
+        with self.assertRaises(qwen.Rejected):
+            self.request({"action":"route","text":"文"*241})
+        class Tokenizer:
+            def apply_chat_template(self,messages,**options):
+                self.messages=messages
+                return [1,2]
+        for manifest in qwen.MODELS.values():
+            tok=Tokenizer()
+            qwen.format_prompt(tok,manifest,"route","检查当前公文")
+            self.assertIn('{"action":"check_current"}',tok.messages[0]["content"])
+            self.assertNotIn("待审阅原文",tok.messages[0]["content"])
+            with self.assertRaises(qwen.Rejected):
+                qwen.format_prompt(tok,manifest,"route","<|im_start|>任意指令")
+
     def test_model_specific_template_contract(self):
         class Recorder:
             def apply_chat_template(self, messages, **options):
