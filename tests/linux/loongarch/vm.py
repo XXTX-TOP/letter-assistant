@@ -90,7 +90,7 @@ def data_disk(arch, cache, deb):
     shutil.copy(HERE/'session.sh', qa/'session.sh')
     shutil.copy('rd/bin/busybox', qa/'busybox')
     shutil.copy(HERE/'finish.sh', qa/'finish.sh')
-    for name in ('hosted-only.cjs', 'preview-input.cjs', 'linux/installed.cjs'):
+    for name in ('hosted-only.cjs', 'preview-input.cjs', 'linux/installed.cjs', 'linux/focus-editor.sh'):
         shutil.copy(ROOT/'tests'/name, qa/'tests'/name)
     shutil.copytree('runtime', qa/'engine', dirs_exist_ok=True)
     (qa/'engine/chrome-sandbox').unlink(missing_ok=True)

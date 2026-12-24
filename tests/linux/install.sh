@@ -65,8 +65,7 @@ for mode in default software; do
     if [ "$1" = software ]; then set -- --software-render; else set --; fi
     /usr/bin/letter-assistant-preview "$@" &
     pid=$!
-    win=$(xdotool search --sync --onlyvisible --name "工作联系函助手" | head -1)
-    xdotool windowfocus "$win"
+    bash tests/linux/focus-editor.sh 35
     xdotool key ctrl+w
     wait "$pid"
   ' launcher "$mode"

@@ -203,6 +203,7 @@ jobs:
           path: ${{ runner.temp }}/parity
       - name: Reject incorrect Linux release identities and package substitutions (synthetic)
         run: |
+          python3 -IB tests/linux/test_launch.py
           python3 -IB tests/linux/test_pair.py
           python3 -IB tests/linux/channel.py > "$RUNNER_TEMP/channel-fixtures.log"
       - name: Compare exported pages and package inputs across Linux architectures

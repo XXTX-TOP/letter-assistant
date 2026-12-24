@@ -443,8 +443,10 @@ def baseline(lane: str) -> str:
 def lane_for(workflow: str, inputs: dict) -> str:
     values = {k: str(v).lower() if isinstance(v, bool) else str(v) for k, v in inputs.items()}
     # GitHub includes newly added default-false inputs even on the old paths.
-    if workflow == "platforms.yml" and values.get("linux_rootfs") == "false":
-        del values["linux_rootfs"]
+    if workflow == "platforms.yml":
+        for option in ("linux_rootfs", "verify_shared_artifacts"):
+            if values.get(option) == "false":
+                del values[option]
     for lane, (name, params, _, _) in SUITES.items():
         if name + ".yml" == workflow and params == {
             **{k: "" for k, v in params.items() if not v},

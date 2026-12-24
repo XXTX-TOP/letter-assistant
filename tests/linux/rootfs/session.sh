@@ -35,25 +35,7 @@ if [[ $stage == write ]]; then
       if ! kill -0 "$pid" 2>/dev/null; then wait "$pid"; exit 1; fi
       sleep 0.2
     done
-    # X11 can destroy a transient window between enumerating it and
-    # querying its title. Retry only that lookup, never restart the app.
-    deadline=$((SECONDS + 34))
-    while true; do
-      remaining=$((deadline - SECONDS))
-      if (( remaining <= 0 )); then echo "Window missing ($mode)"; wait "$pid"; exit 1; fi
-      if wins=$(timeout "${remaining}s" xdotool search --sync --onlyvisible --name "工作联系函助手" 2>"$work/search.log"); then
-        win=${wins%%$'\n'*}
-        break
-      fi
-      cat "$work/search.log" >&2
-      if ! grep -q 'BadWindow' "$work/search.log"; then
-        echo "Window missing ($mode)"
-        wait "$pid"
-        exit 1
-      fi
-      sleep 0.1
-    done
-    xdotool windowfocus "$win"
+    bash tests/linux/focus-editor.sh 34
     mkdir "$temp/observed-$mode"
     xdotool key ctrl+w
     echo "PASS installed launcher on private X11 display ($mode)"

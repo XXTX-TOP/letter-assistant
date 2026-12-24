@@ -88,8 +88,7 @@ echo 'LA-LAUNCH'
 "${desktop[@]}" timeout 210s xvfb-run -a dbus-run-session -- bash -eu -c '
    /usr/bin/letter-assistant-preview &
    pid=$!
-   win=$(xdotool search --sync --onlyvisible --name "工作联系函助手" | head -1)
-   xdotool windowfocus "$win"
+   bash tests/linux/focus-editor.sh 210
    xdotool key ctrl+w
    wait "$pid"
 '
