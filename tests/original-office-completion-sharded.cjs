@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),path=require('node:path'),{execFileSy
 const root=path.resolve(__dirname,'..'),payload=JSON.parse(execFileSync('python3',['-B',path.join(__dirname,'original-office-completion-sharded-fixture.py')],{cwd:root,encoding:'utf8',maxBuffer:4*1024*1024}));
 const api=require('../src/original-office-completion.js'),data=payload.scale,scale=api.create(data),normal=api.create(payload.normal);
 const normalRows=payload.normal.wordCount+payload.normal.phraseCount+payload.normal.anchors.length,scaleRows=data.wordCount+data.phraseCount+data.anchors.length;
-assert.equal(normalRows,1693);assert(scaleRows>=5000);assert.equal(scaleRows-normalRows,payload.syntheticWords.length+payload.syntheticPhrases.length);
+assert.equal(normalRows,1692);assert(scaleRows>=5000);assert.equal(scaleRows-normalRows,payload.syntheticWords.length+payload.syntheticPhrases.length);
 assert.equal(scale.stats().words.loaded,false);assert.equal(data.schema,'letter-original-completion/packed-v3');assert.equal(payload.schemaRejections.length,11);
 assert.equal(scale.stats().wordPages,3);assert.equal(scale.stats().phrasePages,4);
 const wordUnits=data.wordPages.reduce((n,v)=>n+v.length,0),phraseUnits=data.phrasePages.reduce((n,v)=>n+v.length,0);

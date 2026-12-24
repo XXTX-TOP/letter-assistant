@@ -1,6 +1,6 @@
 {
   "schema": "letter-original-completion/v1",
-  "edition": "2026-12-25-original-expansion-7",
+  "edition": "2026-12-25-original-expansion-7-correction",
   "source": "原创通用工程词、办文动作和段落衔接语；无私人原文、第三方定义或未确认事实；与外部许可目录分开。",
   "words": [
     {
@@ -8437,14 +8437,6 @@
     },
     {
       "phrase": "请协助明确拟处理事项的具体内容及办理节点。",
-      "kinds": [
-        "函"
-      ],
-      "role": "coordination",
-      "topic": "现场缺陷与专业协作"
-    },
-    {
-      "phrase": "请将相关处理情况及后续安排及时反馈。",
       "kinds": [
         "函"
       ],
