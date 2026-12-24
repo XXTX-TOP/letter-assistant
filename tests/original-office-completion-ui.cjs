@@ -20,6 +20,12 @@ const {execFileSync}=require('node:child_process'),assert=require('node:assert/s
   const printed=execFileSync('pdftotext',['-','-'],{input:await p.pdf({format:'A4',printBackground:true}),maxBuffer:1048576}).toString().replace(/\s/g,'');
   assert(printed.includes('变频恒压供水')&&!printed.includes('变频恒压供水机组'));
   await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'变频恒压供水机组');await undo();assert.equal(await field.inputValue(),'变频恒压供水');
+  await say('现场核查，浮球液位开');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/开放术语：关/);
+  assert.doesNotMatch(await p.textContent('#sheets'),/浮球液位开关/);await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'现场核查，浮球液位开关');await undo();
+  await say('加压送风');await hint.waitFor({state:'visible'});assert.equal(await hint.getAttribute('data-candidate-source'),'general-choices');assert.deepEqual(await hint.locator('.letterCompletionAlternatives button').allTextContents(),['口','机']);
+  assert(await hint.getByRole('button',{name:'采纳共同文字'}).isHidden());await hint.getByRole('button',{name:'采纳备选文字 机'}).click();assert.equal(await field.inputValue(),'加压送风机');await undo();assert.equal(await field.inputValue(),'加压送风');
+  await say('未取得检测结论前不宜直接认定故障原');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/常用表达：因。/);await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'未取得检测结论前不宜直接认定故障原因。');await undo();
+  await say('姓名：浮球液位开');await p.waitForTimeout(240);assert(await hint.isHidden(),'new equipment term cannot bypass sensitive input');
   await say('现场核查，电能计量回');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/开放术语：路/);
   assert.doesNotMatch(await p.textContent('#sheets'),/电能计量回路/);await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'现场核查，电能计量回路');await undo();
   await say('请协助核对相关设备计量及运行记');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/常用表达：录。/);await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'请协助核对相关设备计量及运行记录。');await undo();
