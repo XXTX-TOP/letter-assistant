@@ -5,9 +5,10 @@ on:
       - 'packaging/swift_build.py'
       - 'packaging/macos.sh'
       - 'packaging/*.swift'
+      - 'tests/NativeThumbnailsTest.swift'
+      - 'tests/mac-installed-lifecycle.sh'
       - '.github/actions/swift-build-cache/**'
       - '.github/workflows/mac-swift-cache.yml'
-      - 'tests/mac-installed-lifecycle.sh'
   workflow_dispatch:
 permissions:
   contents: read

@@ -101,6 +101,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private lazy var vault = NativeVault(page)
     private lazy var transfers = NativeFiles(page)
     private let quickLook = NativeQuickLook()
+    private let thumbnails = NativeThumbnails()
+    private let fileIntegrity = NativeFileIntegrity()
     fileprivate var startup:NativeStage?
     // Explicit hosted validation only. Reuse the existing readiness check
     // and emit one static status to redirected stdout, never document data.
@@ -206,6 +208,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         window.contentView=web
 #endif
         quickLook.add(to:menu,owner:window)
+        thumbnails.add(to:menu,owner:window)
+        fileIntegrity.add(to:menu,owner:window)
         let localTools=NSMenu(title:"本机工具")
         let toolsEntry=NSMenuItem()
         menu.addItem(toolsEntry)
@@ -383,10 +387,13 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     func applicationWillTerminate(_ notification: Notification) {
         if let helpBook {NSApp.unregisterUserInterfaceItemSearchHandler(helpBook)}
         quickLook.stop()
+        thumbnails.stop()
+        fileIntegrity.stop()
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.stopWatching();updates.applyOnExit()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         os_log("Letter WebContent process terminated",type:.error)
+        thumbnails.stop()
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.suspendTransfer()
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
