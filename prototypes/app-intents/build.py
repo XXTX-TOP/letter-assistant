@@ -80,6 +80,7 @@ def generate_project(folder, root=ROOT):
         # swiftc parse-as-library compilation mode in the Xcode target.
         "OTHER_SWIFT_FLAGS": ["-parse-as-library"],
         "OTHER_LDFLAGS": ["-framework", "Cocoa", "-framework", "WebKit"],
+        "INFOPLIST_KEY_NSSpeechRecognitionUsageDescription": "仅在您选定本机录音并开始识别时，使用本地语音模型转写，不启动麦克风或上传录音。",
         "INFOPLIST_KEY_NSAppleEventsUsageDescription": "预览仅供文种切换验证，用户主动选择核对时方可打开本机 Word 副本。",
         "INFOPLIST_KEY_NSLocalNetworkUsageDescription": "仅在用户选择同网协作时使用。",
     }, name="Debug")

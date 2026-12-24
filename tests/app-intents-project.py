@@ -25,5 +25,10 @@ with tempfile.TemporaryDirectory() as tmp:
     # The proof does not replace shipping compiler input or update identity.
     shipping = (root / "packaging/swift_build.py").read_text()
     packaging = (root / "packaging/macos.sh").read_text()
+    import re
+    speech_usage = re.search(r"<key>NSSpeechRecognitionUsageDescription</key><string>([^<]+)</string>", packaging).group(1)
+    assert ('INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "' + speech_usage + '";') in source
+    assert "INFOPLIST_KEY_NSMicrophoneUsageDescription" not in source
+    assert "packaging/NativeSpeech.swift" in build.SOURCES
     assert "NativeIntents.swift" not in shipping and "LETTER_APP_INTENTS_PREVIEW" not in packaging
 print("PASS isolated Xcode preview project contract (not compiled on Linux)")
