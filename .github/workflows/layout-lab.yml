@@ -63,13 +63,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: ./.github/actions/apt-test-archives
+        with:
+          packages: libreoffice-writer fonts-noto-cjk fontconfig python3-venv
       - name: Prepare the visual regression environment
         timeout-minutes: 8
-        run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install --no-install-recommends -y libreoffice-writer fonts-noto-cjk fontconfig python3-venv
-          python3 -m venv "$RUNNER_TEMP/lab-env"
+        run: python3 -m venv "$RUNNER_TEMP/lab-env"
       - uses: ./.github/actions/python-test-wheels
         with:
           package: pymupdf
