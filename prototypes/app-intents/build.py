@@ -1,0 +1,142 @@
+"""Independent Xcode target for App Intents metadata, never a release build.
+
+Xcode generates and embeds the App Intents metadata; the ordinary swiftc
+packaging/cache and signing/release pipeline are intentionally unchanged.
+"""
+import argparse
+import json
+from pathlib import Path
+import platform
+import runpy
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[2]
+# Keep the preview's native source list identical to the canonical shipping
+# compiler input list, plus exactly this opt-in App Intents implementation.
+SOURCES = tuple(runpy.run_path(str(ROOT / "packaging/swift_build.py"))["SOURCES"]) + (
+    "packaging/NativeIntents.swift",
+)
+RESOURCES = (
+    "dist/macos/LetterAssistant.html", "fonts/LetterFang.ttf", "fonts/Song.ttf",
+    "fonts/Font-notice.txt", "fonts/Noto-OFL.txt", "fonts/Zhuque-OFL.txt", "packaging/Letter.icns",
+)
+TARGET = "LetterIntentsPreview"
+BUNDLE_ID = "com.xxtx.letter-assistant.intents-preview"
+
+
+def q(s):
+    return json.dumps(str(s), ensure_ascii=False)
+
+
+def plist(value):
+    if isinstance(value, dict):
+        return "{ " + " ".join(f"{key} = {plist(item)};" for key, item in value.items()) + " }"
+    if isinstance(value, (list, tuple)):
+        return "(" + ",".join(plist(item) for item in value) + ")"
+    return q(value)
+
+
+def generate_project(folder, root=ROOT):
+    objects = {}
+
+    def obj(isa, **fields):
+        key = f"{len(objects)+1:024X}"
+        objects[key] = {"isa": isa, **fields}
+        return key
+
+    source_refs, source_builds = [], []
+    resource_refs, resource_builds = [], []
+    for name in SOURCES:
+        ref = obj("PBXFileReference", lastKnownFileType="sourcecode.swift", path=str(root / name), sourceTree="<absolute>")
+        source_refs.append(ref)
+        source_builds.append(obj("PBXBuildFile", fileRef=ref))
+    for name in RESOURCES:
+        ref = obj("PBXFileReference", lastKnownFileType="file", path=str(root / name), sourceTree="<absolute>")
+        resource_refs.append(ref)
+        resource_builds.append(obj("PBXBuildFile", fileRef=ref))
+    product = obj("PBXFileReference", explicitFileType="wrapper.application", path=TARGET + ".app",
+                  includeInIndex="0", sourceTree="BUILT_PRODUCTS_DIR")
+    products = obj("PBXGroup", children=[product], name="Products", sourceTree="<group>")
+    group = obj("PBXGroup", children=source_refs + resource_refs + [products], sourceTree="<group>")
+    sources = obj("PBXSourcesBuildPhase", buildActionMask="2147483647", files=source_builds, runOnlyForDeploymentPostprocessing="0")
+    frameworks = obj("PBXFrameworksBuildPhase", buildActionMask="2147483647", files=[], runOnlyForDeploymentPostprocessing="0")
+    resources = obj("PBXResourcesBuildPhase", buildActionMask="2147483647", files=resource_builds, runOnlyForDeploymentPostprocessing="0")
+    common = {
+        "SDKROOT": "macosx", "MACOSX_DEPLOYMENT_TARGET": "13.0", "SWIFT_VERSION": "5.0",
+        "SWIFT_OPTIMIZATION_LEVEL": "-Onone", "CODE_SIGNING_ALLOWED": "NO",
+        "CODE_SIGNING_REQUIRED": "NO", "ENABLE_APP_INTENTS_METADATA_EXTRACTION": "YES",
+    }
+    project_config = obj("XCBuildConfiguration", buildSettings=common, name="Debug")
+    project_configs = obj("XCConfigurationList", buildConfigurations=[project_config], defaultConfigurationIsVisible="0", defaultConfigurationName="Debug")
+    target_config = obj("XCBuildConfiguration", buildSettings={
+        **common, "PRODUCT_NAME": TARGET, "PRODUCT_BUNDLE_IDENTIFIER": BUNDLE_ID,
+        "PRODUCT_MODULE_NAME": TARGET, "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_KEY_CFBundleDisplayName": "工作联系函助手快捷指令预览",
+        "INFOPLIST_KEY_CFBundleName": "工作联系函助手快捷指令预览",
+        "INFOPLIST_KEY_CFBundleDevelopmentRegion": "zh_CN",
+        "MARKETING_VERSION": "1.0", "CURRENT_PROJECT_VERSION": "1",
+        "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "LETTER_APP_INTENTS_PREVIEW",
+        # The existing @main entry is in main.swift; preserve the shipping
+        # swiftc parse-as-library compilation mode in the Xcode target.
+        "OTHER_SWIFT_FLAGS": ["-parse-as-library"],
+        "OTHER_LDFLAGS": ["-framework", "Cocoa", "-framework", "WebKit"],
+        "INFOPLIST_KEY_NSAppleEventsUsageDescription": "预览仅供文种切换验证，用户主动选择核对时方可打开本机 Word 副本。",
+        "INFOPLIST_KEY_NSLocalNetworkUsageDescription": "仅在用户选择同网协作时使用。",
+    }, name="Debug")
+    target_configs = obj("XCConfigurationList", buildConfigurations=[target_config], defaultConfigurationIsVisible="0", defaultConfigurationName="Debug")
+    target = obj("PBXNativeTarget", buildConfigurationList=target_configs, buildPhases=[sources, frameworks, resources],
+                 buildRules=[], dependencies=[], name=TARGET, productName=TARGET, productReference=product,
+                 productType="com.apple.product-type.application")
+    project = obj("PBXProject", attributes={"LastUpgradeCheck":"2600"}, buildConfigurationList=project_configs,
+                  compatibilityVersion="Xcode 14.0", developmentRegion="zh_CN", hasScannedForEncodings="0",
+                  knownRegions=["zh_CN", "en", "Base"], mainGroup=group, productRefGroup=products,
+                  projectDirPath="", projectRoot="", targets=[target])
+    folder.mkdir(parents=True, exist_ok=False)
+    (folder / "project.pbxproj").write_text("// !$*UTF8*$!\n" + plist({
+        "archiveVersion": "1", "classes": {}, "objectVersion": "56", "objects": objects, "rootObject": project,
+    }) + "\n", encoding="utf-8")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output", type=Path, required=True, help="Dedicated non-existing preview build directory")
+    parser.add_argument("--metadata-only", action="store_true", help="Do not sign or launch the synthetic preview app")
+    args = parser.parse_args()
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=False)
+    project = output / (TARGET + ".xcodeproj")
+    generate_project(project)
+    if platform.system() != "Darwin":
+        raise SystemExit("App Intents metadata proof requires macOS Xcode.")
+    subprocess.run(["python3", "build.py", "--macos"], cwd=ROOT, check=True)
+    for name in list(SOURCES) + list(RESOURCES):
+        if not (ROOT / name).is_file():
+            raise SystemExit(f"Required preview input missing: {name}")
+    command = ["xcodebuild", "-project", str(project), "-target", TARGET, "-configuration", "Debug",
+               "-sdk", "macosx", "-arch", platform.machine(), f"CONFIGURATION_BUILD_DIR={output / 'Build'}",
+               f"OBJROOT={output / 'Obj'}", f"SYMROOT={output / 'Sym'}", "build"]
+    with (output / "build.log").open("w") as log:
+        result = subprocess.run(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
+    if result.returncode:
+        # Hosted runner uses source-only synthetic data. Keep build errors visible.
+        print((output / "build.log").read_text()[-16000:])
+        raise SystemExit(result.returncode)
+    app = output / "Build" / (TARGET + ".app")
+    metadata = [p for p in app.rglob("*") if p.is_dir() and p.name.lower() == "metadata.appintents"]
+    extracted = (output / "build.log").read_text()
+    if "ExtractAppIntentsMetadata" not in extracted or not metadata:
+        raise SystemExit("Xcode did not prove App Intents metadata extraction. No production package is created.")
+    count = sum(1 for folder in metadata for p in folder.rglob("*") if p.is_file() and p.stat().st_size > 0)
+    if not count:
+        raise SystemExit("Xcode metadata files missing or empty. No production package is created.")
+    if args.metadata_only:
+        print(f"Xcode App Intents metadata extraction: {count} nonempty files; metadata-only proof, no signing or launch.")
+        return
+    subprocess.run(["codesign", "--force", "--sign", "-", "--identifier", BUNDLE_ID, str(app)], check=True)
+    subprocess.run(["codesign", "--verify", "--strict", "--deep", str(app)], check=True)
+    print(f"Xcode App Intents metadata extraction: {count} nonempty files; preview app ad-hoc signed.")
+    print(app)
+
+
+if __name__ == "__main__":
+    main()
