@@ -1,0 +1,19 @@
+name: Qwen local provider contract
+on:
+  pull_request:
+    paths:
+      - 'local_ai/**'
+      - 'tests/qwen_provider_test.py'
+      - '.github/workflows/qwen-local-provider.yml'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify protocol and pinned file integrity checks without model downloads
+        run: python3 -B tests/qwen_provider_test.py
