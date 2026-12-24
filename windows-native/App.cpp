@@ -1354,15 +1354,28 @@ class Workspace {
         if(ghost||IsWindowVisible(ghostView))throw std::runtime_error("Native scrolled ghost remained");
         show(L"",L'消');SendMessageW(completionBody,WM_SETTEXT,0,(LPARAM)L"另一正文");
         if(ghost||takeGhost()||contents(completionBody)!=L"另一正文")throw std::runtime_error("Native stale ghost changed text");
-        // A formatting rectangle too narrow for the completion is not an
-        // invitation to cover another control or synthetic extra line.
-        show(L"",L'消');if(!ghost)throw std::runtime_error("Native ghost geometry setup failed");
-        auto candidate=*ghost;RECT old{},narrow{},destination{};
-        SendMessageW(completionBody,EM_GETRECT,0,(LPARAM)&old);
-        narrow=old;narrow.right=narrow.left+1;
-        SendMessageW(completionBody,EM_SETRECTNP,0,(LPARAM)&narrow);
-        if(ghostRect(candidate,destination)||takeGhost())throw std::runtime_error("Native clipped ghost accepted");
-        SendMessageW(completionBody,EM_SETRECTNP,0,(LPARAM)&old);
+        // Windows EDIT normalizes extremely small EM_SETRECTNP values.
+        // Resize the actual HWND instead and verify its client rectangle
+        // really shrinks before exercising the unchanged geometry guard.
+        show(L"",L'消');if(!ghost||!ghostPainted)throw std::runtime_error("Native ghost geometry setup failed");
+        auto candidate=*ghost;RECT old{},destination{};
+        if(!GetWindowRect(completionBody,&old))throw std::runtime_error("Native resize setup failed");
+        auto originalClient=client(completionBody);
+        POINT caret{};if(!GetCaretPos(&caret))throw std::runtime_error("Native resize caret failed");
+        int border=(old.right-old.left)-originalClient.right;
+        int narrow=std::max(1,std::min(int(old.right-old.left)-1,int(caret.x)+border+1));
+        if(!SetWindowPos(completionBody,nullptr,0,0,narrow,old.bottom-old.top,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE))
+            throw std::runtime_error("Native actual EDIT resize failed");
+        auto reduced=client(completionBody);RECT actualFormat{},intersection{};
+        SendMessageW(completionBody,EM_GETRECT,0,(LPARAM)&actualFormat);
+        bool hasFormat=IntersectRect(&intersection,&actualFormat,&reduced)!=FALSE;
+        if(reduced.right>=originalClient.right||reduced.right>caret.x+1||
+            (hasFormat&&intersection.right>caret.x+1))
+            throw std::runtime_error("Native fixture did not really narrow EDIT");
+        if(ghostRect(candidate,destination)||takeGhost()||ghost||ghostPending||IsWindowVisible(ghostView)||contents(completionBody)!=L"消")
+            throw std::runtime_error("Native clipped ghost accepted");
+        if(!SetWindowPos(completionBody,nullptr,0,0,old.right-old.left,old.bottom-old.top,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE))
+            throw std::runtime_error("Native restore EDIT size failed");
         clearGhost();
         show(L"第一行\r\n",L'消');
         if(!ghost||ghost->primary!=L"防"||contents(completionBody)!=L"第一行\r\n消")
