@@ -84,7 +84,21 @@ static void testCompletion(Engine& engine){
             throw std::runtime_error("Eighth native vocabulary incorrectly entered history");
     }
     std::printf("PASS native compact 1867 eighth-batch education and explicit choices; no document/history mutation\n");
-    for(const auto& denied:{L"请将相关处理情况及后续安排及",L"有关事项：请将相关处理情况及后续安排及",L"请将相关处理情况及后续安排及时反馈。",L"实验室设备台账",L"姓名：实验室设备台",L"门锁锁舌卡滞",L"姓名：门锁锁舌卡",L"固定资产卡片",L"账号密码：固定资产卡",L"姓名：浮球液位开",L"风量平衡",L"合同约定",L"账号密码：电能计量回",L"账号密码馈",L"施工方案交底",L"姓名系统管",L"账号密码中央控制",L"2027电力系",L"系统管理",L"检查门",L"甲\n消防"}){
+    // Fixed ninth/tenth authored records and exact prior choices in real QuickJS.
+    one(L"档案归还登",{L"completion",L"general",L"记",L"1",L"记"});
+    one(L"烦请协助核实有关档案资料的保存及移交条",{L"completion",L"dictionary",L"件。",L"1",L"件。"});
+    one(L"水泵出水",{L"completion",L"general",L"管",L"1",L"管"});
+    one(L"质量抽查点",{L"completion",L"general",L"位",L"1",L"位"});
+    one(L"议案审议",{L"completion",L"general-choices",L"",L"2",L"意见",L"程序"});
+    one(L"烦请协助核对有关检验记录及对应设备资",{L"completion",L"dictionary",L"料。",L"1",L"料。"});
+    one(L"会议纪要",{L"completion",L"general",L"核对",L"1",L"核对"});
+    for(const auto& prefix:{L"档案归还登",L"烦请协助核实有关档案资料的保存及移交条",L"水泵出水",L"质量抽查点",L"议案审议",L"烦请协助核对有关检验记录及对应设备资",L"会议纪要"}){
+        engine.call("completionLearningRows",std::string("{\"prefix\":")+quote(prefix)+"}");
+        if(!engine.commands.empty()||engine.snapshot()!=before)
+            throw std::runtime_error("Ninth/tenth native vocabulary incorrectly entered history");
+    }
+    std::printf("PASS native compact 2201 ninth/tenth archive, quality, explicit choices and previous defaults; no document/history mutation\n");
+    for(const auto& denied:{L"请将相关处理情况及后续安排及",L"有关事项：请将相关处理情况及后续安排及",L"请将相关处理情况及后续安排及时反馈。",L"档案归还登记",L"姓名：档案归还登",L"质量抽查点位",L"姓名：质量抽查点",L"实验室设备台账",L"姓名：实验室设备台",L"门锁锁舌卡滞",L"姓名：门锁锁舌卡",L"固定资产卡片",L"账号密码：固定资产卡",L"姓名：浮球液位开",L"风量平衡",L"合同约定",L"账号密码：电能计量回",L"账号密码馈",L"施工方案交底",L"姓名系统管",L"账号密码中央控制",L"2027电力系",L"系统管理",L"检查门",L"甲\n消防"}){
         engine.call("completion",std::string("{\"prefix\":")+quote(denied)+"}");
         if(!engine.commands.empty()||engine.snapshot()!=before)throw std::runtime_error("Unsafe native candidate");
     }
