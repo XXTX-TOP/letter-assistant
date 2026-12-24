@@ -5,6 +5,10 @@ on:
       - 'packaging/swift_build.py'
       - 'packaging/macos.sh'
       - 'packaging/*.swift'
+      - 'packaging/DocKindModel.json'
+      - 'packaging/doc_kind_model.py'
+      - 'tests/doc-kind-model.py'
+      - 'tests/NativeDocKindTest.swift'
       - '.github/actions/swift-build-cache/**'
       - '.github/workflows/mac-swift-cache.yml'
   workflow_dispatch:
@@ -81,7 +85,8 @@ jobs:
           bash packaging/macos.sh "$ARCH" | tee "$RUNNER_TEMP/swift-second.log"
           second=$(tail -1 "$RUNNER_TEMP/swift-second.log")
           second_seconds=$(($(date +%s)-start))
-          grep -F 'Swift object cache HIT: 12 objects' "$RUNNER_TEMP/swift-second.log"
+          object_count=$(python3 -c 'import runpy; print(len(runpy.run_path("packaging/swift_build.py")["SOURCES"]))')
+          grep -F "Swift object cache HIT: $object_count objects" "$RUNNER_TEMP/swift-second.log"
           grep -F 'Swift fresh link seconds:' "$RUNNER_TEMP/swift-second.log"
           ! grep -F 'Swift object cache MISS' "$RUNNER_TEMP/swift-second.log"
           test "$first" != "$second"
