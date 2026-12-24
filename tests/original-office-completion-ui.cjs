@@ -20,6 +20,13 @@ const {execFileSync}=require('node:child_process'),assert=require('node:assert/s
   const printed=execFileSync('pdftotext',['-','-'],{input:await p.pdf({format:'A4',printBackground:true}),maxBuffer:1048576}).toString().replace(/\s/g,'');
   assert(printed.includes('变频恒压供水')&&!printed.includes('变频恒压供水机组'));
   await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'变频恒压供水机组');await undo();assert.equal(await field.inputValue(),'变频恒压供水');
+  await say('现场核查，电能计量回');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/开放术语：路/);
+  assert.doesNotMatch(await p.textContent('#sheets'),/电能计量回路/);await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'现场核查，电能计量回路');await undo();
+  await say('请协助核对相关设备计量及运行记');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/常用表达：录。/);await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'请协助核对相关设备计量及运行记录。');await undo();
+  await say('风量平衡');await p.waitForTimeout(250);assert(await hint.isHidden(),'existing complete term stays complete');
+  await say('风量平衡调');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/开放术语：节/);await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'风量平衡调节');await undo();
+  await say('合同约定');await p.waitForTimeout(250);assert(await hint.isHidden(),'existing complete contract term stays complete');
+  await say('合同约定事');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/开放术语：项/);await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'合同约定事项');await undo();
   await say('现场核查，值守交接清');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/开放术语：单/);
   assert.doesNotMatch(await p.textContent('#sheets'),/值守交接清单/);await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'现场核查，值守交接清单');await undo();
   await say('请协助明确异常事项的后续处理及反');await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/常用表达：馈安排。/);await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'请协助明确异常事项的后续处理及反馈安排。');await undo();

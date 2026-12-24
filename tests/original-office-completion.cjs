@@ -7,7 +7,7 @@ const root=path.resolve(__dirname,'..'),src=fs.readFileSync(path.join(root,'src/
 const [p,o,x]=JSON.parse(execFileSync('python3',['-B','-c','import json; from pathlib import Path; from phrase_catalog import compile_catalog; from general_lexicon_catalog import compile_general_catalog; from original_completion_catalog import compile_original; p=compile_catalog(Path("data/professional-phrases.v1.json"),Path("data/engineering-terms.v1.json")); o=compile_general_catalog(Path("data/general-office-lexicon")); print(json.dumps([p,o,compile_original(Path("data/original-completion.v1.json"),o,p)],ensure_ascii=False))'],{cwd:root,encoding:'utf8',maxBuffer:2*1024*1024}));
 const pi=require('../src/phrase-index.js'),gf=require('../src/general-office-lexicon.js').create, general=gf(o),words=require('../src/professional-word-candidates.js'),extra=require('../src/original-office-completion.js').create(x,gf);
 assert.equal(o.words.split('\n').length,4275);assert.equal(p.rows.length,250);assert.equal(p.terms.length,36);
-assert.equal(x.wordCount,504);assert.equal(x.phraseCount,250);assert.equal(x.anchors.length,28);
+assert.equal(x.wordCount,646);assert.equal(x.phraseCount,293);assert.equal(x.anchors.length,28);
 assert.equal(x.anchors.filter(r=>r[0].length===1).length,10);
 assert.equal(extra.stats().words.loaded,false);
 const a=src.indexOf(' const groups='),b=src.indexOf(' let provider=');
@@ -37,6 +37,14 @@ const thirdPreserved={值守工作记录:'录归档',临时作业许可:'可手�
 let thirdHits=0,thirdProtected=0;
 for(const r of third){const got=lookup(r.kind,r.input);if(r.mode==='abstain'){assert.equal(got,null,r.input);thirdProtected++;}else if(Object.hasOwn(thirdPreserved,r.term)){assert.equal(got?.primary??null,thirdPreserved[r.term],r.input);}else{assert.equal(got?.primary,r.expected[0],r.input);thirdHits++;}}
 assert.equal(thirdHits,125);assert.equal(thirdProtected,20);
+const fourth=JSON.parse(fs.readFileSync(path.join(__dirname,'original-office-completion-fourth-fixture.json'),'utf8'));
+assert.equal(fourth.length,232);assert.equal(new Set(fourth.map(r=>r.kind+'\0'+r.input)).size,232);
+const fourthPreserved={"电缆桥架盖板":{"options":["支吊架"],"primary":"支吊架"},"电气设备台账":{"options":["账编码"],"primary":"账编码"},"消防阀门启闭":{"options":["闭状态"],"primary":"闭状态"},"消火栓箱门":{"options":["给水系统"],"primary":"给水系统"},"消防设备状态":{"options":["态信息"],"primary":"态信息"},"消防联动反馈":{"options":["控制盘"],"primary":"控制盘"},"污水泵运行状态":{"options":["态交接"],"primary":"态交接"},"风机运行电流":{"options":["反馈"],"primary":"反馈"},"排风设备检修":{"options":["修计划","验报告"],"primary":null},"冷凝水排放":{"options":["水坡度"],"primary":"水坡度"},"除湿设备维护":{"options":["保手册","修记录"],"primary":null},"电梯厅门保护":{"options":["地坎"],"primary":"地坎"},"电梯门锁装置":{"options":["回路"],"primary":"回路"},"监控设备清册":{"options":["单核对"],"primary":"单核对"},"摄像机安装位置":{"options":["支架"],"primary":"支架"},"工程质量缺陷":{"options":["保修书"],"primary":"保修书"},"服务验收意见":{"options":["见反馈"],"primary":"见反馈"},"拟结合实际使用情况完善设备维护安排。":{"options":["保手册","修记录"],"primary":null},"请在开展相关检查前做好现场安全准备。":{"options":["全确认"],"primary":"全确认"},"请根据实际安排准备相关工作记录及资料。":{"options":["归档"],"primary":"归档"},"会议建议根据实际情况完善设备维护计划。":{"options":["保手册","修记录"],"primary":null},"设备接地标识":null,"风量平衡调节":null,"合同约定事项":null,"请将需要协调的事项及时汇总并反馈。":null};
+let fourthHits=0,fourthProtected=0;
+for(const r of fourth){const got=lookup(r.kind,r.input);if(r.mode==='abstain'){assert.equal(got,null,r.input);fourthProtected++;}else if(Object.hasOwn(fourthPreserved,r.term)){const wanted=fourthPreserved[r.term];assert.deepEqual(got?{options:got.options,primary:got.primary}:null,wanted,r.input);}else{assert.equal(got?.primary,r.expected[0],r.input);fourthHits++;}}
+assert.equal(fourthHits,183);assert.equal(fourthProtected,24);
+assert.equal(lookup('工作联系函','风量平衡'),null);assert.equal(lookup('工作联系函','合同约定'),null);
+assert.equal(lookup('工作联系函','风量平衡调')?.primary,'节');assert.equal(lookup('工作联系函','合同约定事')?.primary,'项');
 const asset=JSON.parse(fs.readFileSync(path.join(root,'data/original-completion.v1.json'),'utf8'));
 const alias={'函':'工作联系函','请示':'请示','报告':'专题报告','通知':'通知','纪要':'纪要'};
 let wordHits=0,wordCases=0,phraseHits=0,phraseCases=0,completed=0,anchorCases=0,negative=0;
@@ -48,7 +56,7 @@ for(const {term} of asset.words){
   if(got?.options.includes(want))wordHits++;
   else{assert(Object.hasOwn(expectedOld,prefix),'unexpected word miss '+prefix);assert.equal(got?.primary??null,expectedOld[prefix],prefix);}
  }
- const done=lookup('工作报告',term);if(term==='墙面垂直度'){assert.equal(done?.primary,'测量','retain previously known longer measurement term');}else assert.equal(done,null,'completed term '+term);completed++;
+ const done=lookup('工作报告',term);if(term==='墙面垂直度'){assert.equal(done?.primary,'测量','retain previously known longer measurement term');}else if(['管道保温层','风管保温层'].includes(term)){assert.equal(done?.primary,null);assert.deepEqual(done.options,['喷涂施工','施工','浇注施工','经济厚度'],'retain old legal insulation alternatives');}else assert.equal(done,null,'completed term '+term);completed++;
 }
 for(const row of asset.phrases){
  const n=Math.max(5,row.phrase.length-4),prefix=row.phrase.slice(0,n),want=row.phrase.slice(n),kind=alias[row.kinds[0]];
@@ -63,7 +71,7 @@ for(const row of asset.anchors){
  }
  for(const lead of ['姓名：','文号','2027年，']){assert.equal(lookup('工作联系函',lead+row.anchor),null);negative++}
 }
-assert.equal(wordHits,1000);assert.equal(wordCases,1008);assert.equal(phraseHits,500);assert.equal(phraseCases,500);assert.equal(anchorCases,84);assert.equal(negative,84);assert.equal(completed,754);
+assert.equal(wordHits,1284);assert.equal(wordCases,1292);assert.equal(phraseHits,586);assert.equal(phraseCases,586);assert.equal(anchorCases,84);assert.equal(negative,84);assert.equal(completed,939);
 // Existing exact priority and safety remain authoritative.
 assert.equal(lookup('工作联系函','绩效考核制').primary,'度');
 assert.equal(lookup('工作联系函','消防').primary,'系统');
@@ -71,4 +79,4 @@ assert.equal(lookup('工作联系函','系统管').primary,'理');
 assert.equal(lookup('工作联系函','中央控制').primary,null);
 for(const line of ['账号密码馈','未知馈','编号A100，止回','检查门','消防联动控制盘'])assert.equal(lookup('工作联系函',line),null,line);
 const perf=fixed.filter(r=>r.mode!=='abstain'),dur=[];for(let j=0;j<4;j++){const s=performance.now();for(let i=0;i<20000;i++){const r=perf[i%perf.length];lookup(r.kind,r.input)}dur.push(performance.now()-s)}
-dur.sort((a,b)=>a-b);console.log(JSON.stringify({catalogRows:782,wordCases,wordHits,phraseCases,phraseHits,completed,anchorCases,negative,fixed:48,natural:164,naturalHits,naturalProtected,third:148,thirdHits,thirdProtected,pinnedPriorityExceptions:4,pinnedLongerCompleteTerm:1,warm20000MedianMs:dur[2],note:'pure lookup informational; not a published latency threshold'}));
+dur.sort((a,b)=>a-b);console.log(JSON.stringify({catalogRows:967,wordCases,wordHits,phraseCases,phraseHits,completed,anchorCases,negative,fixed:48,natural:164,naturalHits,naturalProtected,third:148,thirdHits,thirdProtected,fourth:232,fourthHits,fourthProtected,pinnedPriorityExceptions:4,pinnedLongerCompleteTerm:3,warm20000MedianMs:dur[2],note:'pure lookup informational; not a published latency threshold'}));
