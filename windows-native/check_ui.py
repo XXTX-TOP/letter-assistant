@@ -35,30 +35,72 @@ assert (folder/'history-learning.txt').read_text(encoding='utf-8') == 'PASS nati
 assert (folder/'completion-preferences.v1.txt').read_bytes() == b'v1\n0\n'
 print('Native opt-in public preference history, real 2-second EDIT transaction, Undo/Backspace and locked storage verified.')
 
-# Test-only native QPC experiment: fixed 24 alternating 100/75-ms pairs.
-# Keep every real sample. No synthetic timer or browser timing as substitute.
-import csv, math, statistics
-assert (folder/'ghost-idle-guards.txt').read_text(encoding='utf-8') == 'PASS actual native timer/paint, short burst, synthetic multi-Han IME, premature/stale timer, Esc/focus/selection/edit cancellation, ambiguity/privacy, Tab/Undo; default 100.'
-with (folder/'ghost-idle-paired.csv').open(encoding='utf-8', newline='') as stream:
-    raw = list(csv.DictReader(stream))
-assert len(raw)==48
-samples={100:[],75:[]}
-for n in range(24):
-    pair=raw[n*2:n*2+2]
-    assert [int(x['mode']) for x in pair]==([100,75] if n%2==0 else [75,100])
-    assert all(int(x['pair'])==n and int(x['case'])==n%6 for x in pair)
-    for row in pair:
-        mode=int(row['mode']); us=int(row['microseconds'])
-        assert (mode-5)*1_000<=us<1_000_000, "unexpected early/invalid native timer sample"
-        samples[mode].append(us/1000)
+# Test-only diagnostic. Log all actual samples before the original performance
+# thresholds are enforced, even if a timing bound fails. No document data.
+import csv, math, statistics, json
+diag={'rawSamples':[], 'clockEvents':[], 'timebase':{}, 'timingDetail':[], 'summary':{}, 'failures':[]}
+def load_csv(name):
+    with (folder/name).open(encoding='utf-8', newline='') as stream:
+        return list(csv.DictReader(stream))
 def p95(values):
     return sorted(values)[math.ceil(.95*len(values))-1]
-paired=[old-new for old,new in zip(samples[100],samples[75])]
-summary={'pairs':24,'oldMedianMs':statistics.median(samples[100]),'newMedianMs':statistics.median(samples[75]),
-         'oldP95Ms':p95(samples[100]),'newP95Ms':p95(samples[75]),'pairedMedianGainMs':statistics.median(paired),
-         'oldMaxMs':max(samples[100]),'newMaxMs':max(samples[75]),'oldSamplesMs':samples[100],'newSamplesMs':samples[75]}
-import json
-print('Native idle paired actual QPC: '+json.dumps(summary,separators=(',',':')),flush=True)
-assert summary['pairedMedianGainMs']>=10 and summary['newMedianMs']<summary['oldMedianMs']
-assert summary['newP95Ms']<=summary['oldP95Ms'], 'No proven native tail gain; preserve production 100ms'
-print('PASS native 75ms paired improvement and unchanged cancellation boundaries; production remains 100ms.')
+try:
+    diag['rawSamples']=raw=load_csv('ghost-idle-paired.csv')
+    diag['clockEvents']=events=load_csv('ghost-idle-clock-events.csv')
+    diag['timebase']=meta=json.loads((folder/'ghost-idle-qpc-meta.json').read_text(encoding='utf-8'))
+    assert meta['qpcFrequency']>0 and meta['steadyPeriodNumerator']>0 and meta['steadyPeriodDenominator']>0
+    assert meta['defaultMs']==100 and meta['pairs']==24
+    assert (folder/'ghost-idle-guards.txt').read_text(encoding='utf-8') == 'PASS actual native timer/paint, short burst, synthetic multi-Han IME, premature/stale timer, Esc/focus/selection/edit cancellation, ambiguity/privacy, Tab/Undo; default 100.'
+    assert len(raw)==48, 'original 24 alternating real pairs missing'
+    samples={100:[],75:[]}
+    grouped={}
+    for row in events:
+        key=(int(row['pair']),int(row['case']),int(row['mode']))
+        grouped.setdefault(key,[]).append(dict(event=row['event'],qpc=int(row['qpc']),tick=int(row['tick_ms']),due=int(row['due_ms']),gate=int(row['gate'])))
+    for n in range(24):
+        pair=raw[n*2:n*2+2]
+        assert [int(x['mode']) for x in pair]==([100,75] if n%2==0 else [75,100]),'original alternating mode order changed'
+        assert all(int(x['pair'])==n and int(x['case'])==n%6 for x in pair),'original pair/scenario changed'
+        for row in pair:
+            mode=int(row['mode']); us=int(row['microseconds']); samples[mode].append(us/1000)
+            # Preserve the unchanged original timing bound, but do not
+            # abort before saving the other 47 measurements.
+            if not (mode-5)*1000<=us<1_000_000:
+                diag['failures'].append({'reason':'unexpected early/invalid native timer sample','pair':n,'case':n%6,'mode':mode,'microseconds':us})
+            sequence=grouped[(n,n%6,mode)]
+            first=lambda name:next(e for e in sequence if e['event']==name)
+            start,arm_before,arm_after,end=[first(name) for name in ('sample-start','arm-before','arm-after','sample-end')]
+            accepted=next(e for e in sequence if e['event']=='timer' and e['gate']==1)
+            paint=next(e for e in sequence if e['event']=='paint' and e['gate']==1)
+            assert arm_after['due']==arm_after['tick']+mode,'actual due calculation changed'
+            assert accepted['due']==arm_after['due'] and accepted['tick']>=accepted['due'],'timer gate trace inconsistent'
+            assert all(e['gate']==int(e['tick']>=e['due']) for e in sequence if e['event']=='timer'),'timer acceptance trace inconsistent'
+            assert start['qpc']<=arm_before['qpc']<=arm_after['qpc']<=accepted['qpc']<=paint['qpc']<=end['qpc'],'QPC event order inconsistent'
+            to_ms=lambda value:value*1000/meta['qpcFrequency']
+            diag['timingDetail'].append({'pair':n,'case':n%6,'mode':mode,'elapsedMs':us/1000,
+                'qpcSampleMs':to_ms(end['qpc']-start['qpc']),
+                'qpcArmBeforeToGateMs':to_ms(accepted['qpc']-arm_before['qpc']),
+                'qpcArmAfterToGateMs':to_ms(accepted['qpc']-arm_after['qpc']),
+                'tickArmToGateMs':accepted['tick']-arm_after['tick'],
+                'tickGateVsDueMs':accepted['tick']-arm_after['due'],
+                'qpcGateToPaintMs':to_ms(paint['qpc']-accepted['qpc']),
+                'rejectedTimers':sum(e['event']=='timer' and e['gate']==0 for e in sequence)})
+    paired=[old-new for old,new in zip(samples[100],samples[75])]
+    summary={'pairs':24,'oldMedianMs':statistics.median(samples[100]),'newMedianMs':statistics.median(samples[75]),
+             'oldP95Ms':p95(samples[100]),'newP95Ms':p95(samples[75]),'pairedMedianGainMs':statistics.median(paired),
+             'oldMaxMs':max(samples[100]),'newMaxMs':max(samples[75]),'oldSamplesMs':samples[100],'newSamplesMs':samples[75]}
+    diag['summary']=summary
+    # Exactly the prior thresholds, including the tail bound. Failure remains
+    # a non-passing diagnostic, never an authorization to change production.
+    if not(summary['pairedMedianGainMs']>=10 and summary['newMedianMs']<summary['oldMedianMs']):
+        diag['failures'].append({'reason':'No proven native median gain; preserve production 100ms'})
+    if not summary['newP95Ms']<=summary['oldP95Ms']:
+        diag['failures'].append({'reason':'No proven native tail gain; preserve production 100ms'})
+except (AssertionError,ValueError,TypeError,KeyError,StopIteration,OSError) as exc:
+    diag['failures'].append({'reason':'diagnostic validation failed','detail':str(exc) or type(exc).__name__})
+finally:
+    payload=json.dumps(diag,separators=(',',':'))
+    (folder/'ghost-idle-diagnostic.json').write_text(payload+'\n',encoding='utf-8')
+    print('Native idle ARM64 diagnostic raw: '+payload,flush=True)
+assert not diag['failures'], 'Native idle diagnostic did not pass; preserve production 100ms'
+print('PASS native 75ms paired improvement, traced timebases, and unchanged cancellation boundaries; production remains 100ms.')

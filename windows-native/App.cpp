@@ -72,6 +72,21 @@ class Workspace {
     HWND ghostPending=nullptr;
     ULONGLONG ghostDue=0;
     UINT ghostProbeIdle=GHOST_IDLE; // Only --self-check can change the experiment mode.
+    struct IdleClockEvent {int pair;unsigned sample;UINT mode;const char* event;long long qpc;ULONGLONG tick,due;int gate;};
+    std::vector<IdleClockEvent> idleClockEvents;
+    bool idleClockTrace=false,idleClockTraceError=false;
+    int idleClockPair=-1;
+    unsigned idleClockCase=0;
+    ULONGLONG idleClockDue=0;
+    void observeIdleClock(const char* event,ULONGLONG tick,ULONGLONG due,int gate) noexcept {
+        if(!checkMode||!idleClockTrace)return;
+        LARGE_INTEGER counter{};
+        if(!QueryPerformanceCounter(&counter)||idleClockEvents.size()>=1024){
+            idleClockTraceError=true;return;
+        }
+        try{idleClockEvents.push_back({idleClockPair,idleClockCase,ghostProbeIdle,event,counter.QuadPart,tick,due,gate});}
+        catch(...){idleClockTraceError=true;}
+    }
     const char* ghostPhase="initial";
     UINT ghostCancelMessage=0;
 
@@ -890,8 +905,14 @@ class Workspace {
         clearGhost();
         ghostPhase="queue-ineligible";ghostCancelMessage=0;
         const UINT idle=checkMode?ghostProbeIdle:GHOST_IDLE;
-        if(completionField(edit)&&SetTimer(win,GHOST_TIMER,idle,nullptr)){
-            ghostPending=edit;ghostDue=GetTickCount64()+idle;ghostPhase="armed";
+        if(completionField(edit)){
+            if(checkMode&&idleClockTrace)observeIdleClock("arm-before",GetTickCount64(),0,-1);
+            if(SetTimer(win,GHOST_TIMER,idle,nullptr)){
+                ghostPending=edit;ghostDue=GetTickCount64()+idle;ghostPhase="armed";
+                if(checkMode&&idleClockTrace){
+                    idleClockDue=ghostDue;observeIdleClock("arm-after",ghostDue-idle,ghostDue,1);
+                }
+            }else if(checkMode&&idleClockTrace)observeIdleClock("arm-failed",GetTickCount64(),0,0);
         }
     }
     // A read-only one-line annotation, never part of EDIT text or layout.
@@ -947,6 +968,8 @@ class Workspace {
                 }
             }
             EndPaint(h,&ps);
+            if(app.checkMode&&app.idleClockTrace)
+                app.observeIdleClock("paint",GetTickCount64(),app.idleClockDue,app.ghostPainted?1:0);
             if(app.ghost){
                 if(app.ghostPainted)app.ghostPhase="painted";
                 else{app.ghostPhase="paint-failed";app.clearGhost();}
@@ -959,7 +982,13 @@ class Workspace {
     void refreshGhost(){
         // KillTimer does not remove already queued messages. An old message
         // after Esc/navigation cannot resurrect a dismissed suggestion.
-        if(!ghostPending||GetTickCount64()<ghostDue)return;
+        if(!ghostPending){
+            if(checkMode&&idleClockTrace)observeIdleClock("timer-no-pending",GetTickCount64(),idleClockDue,0);
+            return;
+        }
+        const auto actualGateTick=GetTickCount64();
+        if(checkMode&&idleClockTrace)observeIdleClock("timer",actualGateTick,ghostDue,actualGateTick>=ghostDue?1:0);
+        if(actualGateTick<ghostDue)return;
         HWND edit=ghostPending;
         clearGhost();
         if(!completionField(edit)){ghostPhase="refresh-ineligible";return;}
@@ -1684,31 +1713,59 @@ class Workspace {
             }
             if(pixels<3)throw std::runtime_error("Idle comparison actual colored pixels absent");
         };
-        auto timedGhost=[&](const IdleCase& c,UINT mode){
-            ghostProbeIdle=mode;committed(c.prior);
-            const auto start=GhostClock::now();
-            SendMessageW(completionBody,WM_CHAR,c.last,1);
-            if(!ghostPending||ghost||ghostPainted||(ghostView&&IsWindowVisible(ghostView)))
-                throw std::runtime_error("Idle comparison commit did not arm a clean timer");
-            // Exact production debounce and WM_PAINT; no synthetic clock,
-            // fast-forward, or manually forced paint. Measure before pixel scan.
-            settleGhost();
-            const auto elapsed=std::chrono::duration_cast<std::chrono::microseconds>(GhostClock::now()-start).count();
-            verifyGhost(c.prior+Text(1,c.last),c.suffix);clearGhost();
-            return elapsed;
-        };
-        // Warm the same native engine and visual path in each mode. All
-        // subsequent 24 paired measurements, including outliers, are saved.
-        timedGhost(idleCases[0],100);timedGhost(idleCases[0],75);
         std::string timingCsv="pair,case,mode,microseconds\n";
+        idleClockEvents.clear();idleClockEvents.reserve(1024);idleClockTraceError=false;
+        LARGE_INTEGER qpcFrequency{};
+        if(!QueryPerformanceFrequency(&qpcFrequency)||qpcFrequency.QuadPart<=0)
+            throw std::runtime_error("Idle diagnostic QPC frequency unavailable");
+        storage::put(root/L"ghost-idle-qpc-meta.json",std::string("{\"qpcFrequency\":")+
+            std::to_string(qpcFrequency.QuadPart)+",\"steadyPeriodNumerator\":"+std::to_string(GhostClock::period::num)+
+            ",\"steadyPeriodDenominator\":"+std::to_string(GhostClock::period::den)+",\"defaultMs\":100,\"pairs\":24}");
+        auto saveIdleClock=[&]{
+            std::string csv="pair,case,mode,event,qpc,tick_ms,due_ms,gate\n";
+            for(const auto& e:idleClockEvents)
+                csv+=std::to_string(e.pair)+","+std::to_string(e.sample)+","+std::to_string(e.mode)+","+
+                    e.event+","+std::to_string(e.qpc)+","+std::to_string(e.tick)+","+std::to_string(e.due)+","+std::to_string(e.gate)+"\n";
+            storage::put(root/L"ghost-idle-clock-events.csv",csv);
+            storage::put(root/L"ghost-idle-paired.csv",timingCsv);
+            if(idleClockTraceError)throw std::runtime_error("Idle diagnostic trace incomplete");
+        };
+        auto timedGhost=[&](const IdleCase& c,UINT mode,int pair,unsigned index){
+            ghostProbeIdle=mode;committed(c.prior);
+            idleClockPair=pair;idleClockCase=index;idleClockDue=0;idleClockTrace=true;
+            const auto start=GhostClock::now();
+            try{
+                observeIdleClock("sample-start",GetTickCount64(),0,-1);
+                SendMessageW(completionBody,WM_CHAR,c.last,1);
+                observeIdleClock("commit-return",GetTickCount64(),ghostDue,ghostPending?1:0);
+                if(!ghostPending||ghost||ghostPainted||(ghostView&&IsWindowVisible(ghostView)))
+                    throw std::runtime_error("Idle comparison commit did not arm a clean timer");
+                // Exact production debounce and WM_PAINT, measured before pixel scan.
+                settleGhost();
+                const auto elapsed=std::chrono::duration_cast<std::chrono::microseconds>(GhostClock::now()-start).count();
+                observeIdleClock("sample-end",GetTickCount64(),idleClockDue,ghostPainted?1:0);
+                // Preserve the actual measured row even if the original pixel assertion fails.
+                if(pair>=0)timingCsv+=std::to_string(pair)+","+std::to_string(index)+","+std::to_string(mode)+","+std::to_string(elapsed)+"\n";
+                verifyGhost(c.prior+Text(1,c.last),c.suffix);
+                idleClockTrace=false;clearGhost();
+                return elapsed;
+            }catch(...){
+                try{observeIdleClock("sample-aborted",GetTickCount64(),idleClockDue,0);}catch(...){}
+                idleClockTrace=false;
+                try{saveIdleClock();}catch(...){}
+                throw;
+            }
+        };
+        // Warm and all 24 original alternating pairs, retaining every sample.
+        timedGhost(idleCases[0],100,-1,0);timedGhost(idleCases[0],75,-1,0);
         for(unsigned n=0;n<24;++n){
             unsigned index=n%unsigned(idleCases.size());
-            for(UINT mode:n%2==0?std::array<UINT,2>{100,75}:std::array<UINT,2>{75,100}){
-                const auto elapsed=timedGhost(idleCases[index],mode);
-                timingCsv+=std::to_string(n)+","+std::to_string(index)+","+std::to_string(mode)+","+std::to_string(elapsed)+"\n";
-            }
+            for(UINT mode:n%2==0?std::array<UINT,2>{100,75}:std::array<UINT,2>{75,100})
+                timedGhost(idleCases[index],mode,int(n),index);
+            // Flush completed paired evidence only outside measured intervals.
+            // If the fixture aborts mid-pair, its exception path saves partial rows.
+            saveIdleClock();
         }
-        storage::put(root/L"ghost-idle-paired.csv",timingCsv);
         // Repeat all cancellation/acceptance boundaries at both real timer
         // values. The IME messages are explicitly synthetic, not a claim of
         // human OS input-method coverage.

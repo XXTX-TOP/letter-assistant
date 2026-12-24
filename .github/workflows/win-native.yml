@@ -1,23 +1,6 @@
-name: Windows native editor
+name: Windows native editor (ARM64 idle diagnostic only)
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - 'windows-native/**'
-      - 'src/completion-policy.js'
-      - 'src/phrase-index.js'
-      - 'src/professional-word-candidates.js'
-      - 'src/general-office-lexicon.js'
-      - 'src/original-office-completion.js'
-      - 'data/**'
-      - 'completion_catalog.py'
-      - 'phrase_catalog.py'
-      - 'general_lexicon_catalog.py'
-      - 'original_completion_catalog.py'
-      - '.github/workflows/win-native.yml'
-  push:
-    branches: ['codex/letter-win-core','codex/native-cache-1223','codex/windows-resource-artifact-1223','xxtx-top-fix-letter-assistant-bugs','codex/nsis-installer-cache-1223']
-    paths: ['windows-native/**','src/**','packaging/build_peer.py','packaging/font_payload.py','packaging/font_metrics.py','packaging/handbook.py','fonts/**','distribution_fonts.py','packaging/Letter.ico','.codex-plugin/plugin.json','LICENSE','collab/**','.github/workflows/win-native.yml','.github/actions/**']
 permissions:
   contents: read
 concurrency:
@@ -25,6 +8,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build-resources:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/win-native-idle-arm-diagnostic-1225' && github.run_attempt == '1'
     runs-on: windows-2022
     timeout-minutes: 10
     outputs:
@@ -61,7 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: [x86,x64,arm64]
+        arch: [arm64]
     runs-on: windows-2022
     timeout-minutes: 24
     steps:
@@ -210,8 +194,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {arch: x86, runner: windows-2022}
-          - {arch: x64, runner: windows-2025}
           - {arch: arm64, runner: windows-11-arm}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
@@ -265,6 +247,17 @@ jobs:
           if ($process.ExitCode -ne 0) { throw "Window exit $($process.ExitCode)" }
           Get-Content ui-proof/success.txt
           python ../../windows-native/check_ui.py
+      - name: Preserve raw synthetic native timing and failure even on test failure
+        if: always()
+        working-directory: dist/windows-native
+        run: |
+          foreach ($name in @('ghost-idle-paired.csv','ghost-idle-clock-events.csv','ghost-idle-qpc-meta.json','ghost-idle-diagnostic.json','ghost-idle-guards.txt','failure.txt')) {
+            $file = Join-Path 'ui-proof' $name
+            if (Test-Path -LiteralPath $file -PathType Leaf) {
+              Write-Output "----- $name -----"
+              Get-Content -Raw -LiteralPath $file
+            } else { Write-Output "No $name (stage not reached)" }
+          }
       - name: Uninstall without touching documents
         working-directory: dist/windows-native
         run: |
@@ -289,5 +282,11 @@ jobs:
             dist/windows-native/*.png
             dist/windows-native/ui-proof/*.png
             dist/windows-native/ui-proof/*.pdf
+            dist/windows-native/ui-proof/ghost-idle-paired.csv
+            dist/windows-native/ui-proof/ghost-idle-clock-events.csv
+            dist/windows-native/ui-proof/ghost-idle-qpc-meta.json
+            dist/windows-native/ui-proof/ghost-idle-diagnostic.json
+            dist/windows-native/ui-proof/ghost-idle-guards.txt
+            dist/windows-native/ui-proof/failure.txt
           retention-days: 5
           if-no-files-found: ignore
