@@ -130,6 +130,10 @@ const {execFileSync}=require('node:child_process'),assert=require('node:assert/s
   for(const [input,want] of [['暂无污水泵及泵组作业，仅常规查看，检查排水','管道'],['目前不要求进度汇报，仅核查相关情况，检查整改','措施'],['尚未安排保养计划，核查电梯','井道'],['暂缓联动试验，核查消防','系统'],['未计划集水井，核查排水','管道'],['不再实施堵漏方案，核查渗漏','水'],['停止安排移交清单，核查工程','整改'],['没有安排进度汇报，核查整改','措施'],['未完成，核查整改','进度'],['尚未完成，核查整改','进度'],['暂未完成，核查整改','进度'],['已完成，核查整改','进度']]){
    await say(input);await hint.waitFor({state:'visible'});assert((await hint.locator('.letterCompletionText').textContent()).endsWith('：'+want),input);assert.equal(await field.inputValue(),input);
   }
+  for(const [input,want] of [['漏点定位及维修处理均需明确，核查渗漏','水'],['保养计划及其他事项均需明确，核查电梯','井道'],['联动试验与其他事项均待明确，核查消防','系统'],['其他事项和立管位置均应明确，核查排水','管道'],['分别时间表及其他事项，核查整改','措施'],['保养计划及维保记录均需明确，核查电梯','维保'],['归档资料与竣工文件均需明确，核查工程','资料'],['具体漏点，处理渗漏','点'],['井道底部积水，核查电梯','底坑']]){
+   await say(input);await hint.waitFor({state:'visible'});assert((await hint.locator('.letterCompletionText').textContent()).endsWith('：'+want),input);assert.equal(await field.inputValue(),input);
+  }
+  console.log('Actual explicit parallel unknown item preserves original default; same-topic list, neutral invocation and compound remain usable.');
   console.log('Actual action-negation variants preserve default, unfinished/completed progress status still ranks correctly.');
   console.log('Actual weak/strong conflict cancellation, nested compound evidence and explicit negation PASS.');
   console.log('Actual 53-case cross-template double-word matrix: 28 explicit first choices, 13 neutral/conflict original defaults, 12 protected abstentions; structured-field Tab/native undo PASS.');

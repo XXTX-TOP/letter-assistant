@@ -148,6 +148,25 @@ const letterProfessionalWordCandidates=(()=>{
  // treat every 未 as denial: 尚未完成/暂未完成 are progress states, not a
  // rejection of the topic. This only cancels optional double-word ranking.
  const negativeCue=/(?:暂无|尚无|并无|没有|暂缓|取消|停止安排|暂停开展|不再|不予|不必|不宜|不得|无需|无须|不需|并非|不是|而非|排除|(?:暂|尚|并|还)?(?:不|未)(?:涉及|要求|安排|计划|准备|启动|开展|进行|实施|执行|考虑|包含|包括|纳入|属于|建议|组织|做|采用|使用|保养|维保|维护|维修|检修|调试|安装|更换|处理|核查|检查|检测|验收|移交|交接))/u;
+ // A declared parallel multi-item clause with an explicit all-items marker
+ // does not tell us which item the next term refers to. Only allow ranking
+ // when every conjunct independently carries evidence for the same topic.
+ // A plain compound (井道底部、立管接口等) without such a parallel construction
+ // is unaffected, and same-topic lists are not treated as different themes.
+ function allowsParallel(recent,rules,preferred){
+  const topic=rules.find(row=>row[0]===preferred);
+  if(!topic)return false;
+  for(const clause of recent.split(/[，。；：！？]/u)){
+   const before=clause.match(/^(.+?)(?:均需|均待|均应|均要|均须|都需|都要|分别|一并)/u)?.[1];
+   const after=clause.match(/^(?:分别|一并)(.+)$/u)?.[1];
+   const subject=before||after;
+   if(!subject)continue;
+   const parts=subject.split(/(?:以及|及|与|和|并|、)/u).map(x=>x.trim()).filter(Boolean);
+   if(parts.length<2)continue;
+   if(parts.some(part=>![topic[1],topic[2]].some(pattern=>!part.matchAll(pattern).next().done)))return false;
+  }
+  return true;
+ }
  function evidenceRank(key,before,options){
   const rules=doubleTopicRules[key];
   if(!rules||!before)return options;
@@ -171,7 +190,7 @@ const letterProfessionalWordCandidates=(()=>{
   const strongTopics=new Set(active.filter(h=>h.strong).map(h=>h.suffix));
   if(strongTopics.size!==1)return options;
   const preferred=strongTopics.values().next().value;
-  if(active.some(h=>h.suffix!==preferred)||preferred===options[0])return options;
+  if(active.some(h=>h.suffix!==preferred)||preferred===options[0]||!allowsParallel(recent,rules,preferred))return options;
   return Object.freeze([preferred,...options.filter(x=>x!==preferred)]);
  }
  function orderByTopic(key,before,options,ruleSet=topicRules){

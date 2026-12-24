@@ -90,3 +90,26 @@ assert.equal(actionDenials,138);
 for(const status of negFixture.positiveStatus)assert.equal(rankDouble(kind,status+'，核查整改','措施',pools['整改'][1])?.[0],'进度',status);
 for(const text of negFixture.knownRevealed){const key=text.slice(-2),[primary,pool]=pools[key];assert.equal(rankDouble(kind,text,primary,pool),null,text)}
 console.log(JSON.stringify({actionDenials,progressStateRetained:negFixture.positiveStatus.length,secondBlindRevealedRegressions:negFixture.knownRevealed.length}));
+
+// Generic explicit parallel structure with an unresolved second item must
+// preserve the old order, not assume the known first topic is primary.
+const sameTopicLists={电梯:['维保','保养计划','维保记录'],消防:['联动','联动试验','信号反馈'],排水:['立管','立管位置','竖向排水'],渗漏:['点','漏点定位','具体点位'],整改:['计划','时间表','排期'],工程:['资料','归档资料','竣工文件']};
+const constructions=[['及','均需'],['与','均待'],['和','均应'],['以及','分别'],['、','都需']];
+let unknownParallel=0,consistentParallel=0;
+for(const [key,[desired,a,b]] of Object.entries(sameTopicLists)){
+ const [primary,pool]=pools[key];
+ for(const [join,marker] of constructions){
+  for(const [left,right] of [[a,'其他事项'],['其他事项',a]]){
+   const line=left+join+right+marker+'明确，核查'+key;assert.equal(rankDouble(kind,line,primary,pool),null,line);unknownParallel++;
+  }
+  const line=a+join+b+marker+'明确，核查'+key;assert.equal(rankDouble(kind,line,primary,pool)?.[0],desired,line);consistentParallel++;
+ }
+ const front='分别'+a+'及其他事项，核查'+key;assert.equal(rankDouble(kind,front,primary,pool),null,front);unknownParallel++;
+ const sameFront='分别'+a+'及'+b+'，核查'+key;assert.equal(rankDouble(kind,sameFront,primary,pool)?.[0],desired,sameFront);consistentParallel++;
+}
+assert.equal(unknownParallel,66);assert.equal(consistentParallel,36);
+assert.equal(rankDouble(kind,'漏点定位及维修处理均需明确，核查渗漏','水',pools['渗漏'][1]),null);
+// A plain neutral invocation is not a second topic; true nested concepts are unaffected.
+assert.equal(rankDouble(kind,'具体漏点，处理渗漏','水',pools['渗漏'][1])?.[0],'点');
+assert.equal(rankDouble(kind,'井道底部积水，核查电梯','井道',elevator)?.[0],'底坑');
+console.log(JSON.stringify({unknownParallel,consistentSameTopicParallel:consistentParallel,revealedThirdBlindRegression:1,neutralInvocationAndCompoundPreserved:true}));
