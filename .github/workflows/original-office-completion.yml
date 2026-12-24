@@ -23,7 +23,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify original catalog, actual selection and fixed protection cases
-        run: node tests/original-office-completion.cjs
+        run: |
+          node tests/original-office-completion.cjs
+          node tests/original-office-completion-compact.cjs
       - uses: ./.github/actions/npm-test-cache
       - uses: ./.github/actions/apt-test-archives
         with:

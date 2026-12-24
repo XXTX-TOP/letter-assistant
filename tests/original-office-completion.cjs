@@ -7,7 +7,7 @@ const root=path.resolve(__dirname,'..'),src=fs.readFileSync(path.join(root,'src/
 const [p,o,x]=JSON.parse(execFileSync('python3',['-B','-c','import json; from pathlib import Path; from phrase_catalog import compile_catalog; from general_lexicon_catalog import compile_general_catalog; from original_completion_catalog import compile_original; p=compile_catalog(Path("data/professional-phrases.v1.json"),Path("data/engineering-terms.v1.json")); o=compile_general_catalog(Path("data/general-office-lexicon")); print(json.dumps([p,o,compile_original(Path("data/original-completion.v1.json"),o,p)],ensure_ascii=False))'],{cwd:root,encoding:'utf8',maxBuffer:2*1024*1024}));
 const pi=require('../src/phrase-index.js'),gf=require('../src/general-office-lexicon.js').create, general=gf(o),words=require('../src/professional-word-candidates.js'),extra=require('../src/original-office-completion.js').create(x,gf);
 assert.equal(o.words.split('\n').length,4275);assert.equal(p.rows.length,250);assert.equal(p.terms.length,36);
-assert.equal(x.words.split('\n').length,504);assert.equal(x.phrases.length,250);assert.equal(x.anchors.length,28);
+assert.equal(x.wordCount,504);assert.equal(x.phraseCount,250);assert.equal(x.anchors.length,28);
 assert.equal(x.anchors.filter(r=>r[0].length===1).length,10);
 assert.equal(extra.stats().words.loaded,false);
 const a=src.indexOf(' const groups='),b=src.indexOf(' let provider=');

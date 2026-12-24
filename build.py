@@ -37,7 +37,7 @@ if html.count(general_marker)!=1: raise ValueError('General office lexicon marke
 general_data=compile_general_catalog(root/'data'/'general-office-lexicon')
 html=html.replace(general_marker,json.dumps(general_data,ensure_ascii=False,separators=(',',':')))
 from original_completion_catalog import compile_original
-original_marker='/* ORIGINAL_COMPLETION_V1 */ null'
+original_marker='/* ORIGINAL_COMPLETION_PACKED_V2 */ null'
 if html.count(original_marker)!=1: raise ValueError('Original completion marker missing or duplicate')
 html=html.replace(original_marker,json.dumps(compile_original(root/'data'/'original-completion.v1.json',general_data,phrase_data),ensure_ascii=False,separators=(',',':')))
 
