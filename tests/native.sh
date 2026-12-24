@@ -8,6 +8,14 @@ swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
   -D LETTER_TEST_FIXTURES -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa \
   packaging/NativeFileIntegrity.swift tests/NativeFileIntegrityTest.swift -o "$base/IntegrityChecks"
 "$base/IntegrityChecks"
+
+python3 -B tests/doc-kind-model.py
+python3 -B packaging/doc_kind_model.py "$base/DocKindModel.mlmodel"
+xcrun coremlcompiler compile "$base/DocKindModel.mlmodel" "$base"
+swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
+  -D LETTER_TEST_FIXTURES -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework CoreML -framework Accelerate \
+  packaging/NativeDocKind.swift tests/NativeDocKindTest.swift -o "$base/DocKindChecks"
+"$base/DocKindChecks" packaging/DocKindModel.json "$base/DocKindModel.mlmodelc"
 # The real system Quick Look service needs the same app-bundle context as
 # the shipped App. Run the fixture as a separate signed, synthetic-only bundle.
 thumbapp="$base/ThumbnailChecks.app"
@@ -65,7 +73,7 @@ done
 python3 tests/native.py "$base"
 swiftc -parse-as-library -O -target "$(uname -m)-apple-macos11.0" \
   -D LETTER_TEST_FIXTURES -module-cache-path "$base/cache" -framework Cocoa -framework WebKit \
-  "$base/main.swift" packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/NativeHelp.swift packaging/WordAddin.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift packaging/LayoutProof.swift packaging/NativePeer.swift packaging/VaultStore.swift packaging/NativeVault.swift packaging/NativeQuickLook.swift packaging/NativeAI.swift packaging/NativeThumbnails.swift packaging/NativeFileIntegrity.swift packaging/NativeLanguage.swift packaging/NativeSpeech.swift -o "$base/NativeQA"
+  "$base/main.swift" packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/NativeHelp.swift packaging/WordAddin.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift packaging/LayoutProof.swift packaging/NativePeer.swift packaging/VaultStore.swift packaging/NativeVault.swift packaging/NativeQuickLook.swift packaging/NativeAI.swift packaging/NativeThumbnails.swift packaging/NativeFileIntegrity.swift packaging/NativeLanguage.swift packaging/NativeSpeech.swift packaging/NativeDocKind.swift -o "$base/NativeQA"
 node - "$base" <<'JS'
 const p=require('./src/project.js'),fs=require('fs'),path=require('path');
 const {kinds,codes}=require('./src/resident.js');
