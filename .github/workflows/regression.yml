@@ -35,11 +35,11 @@ jobs:
         run: |
           python3 -B tests/functional-impact.py --self-test
           python3 -B tests/functional-impact.py
+      - uses: ./.github/actions/npm-test-cache
       - name: Verify feedback contact in generated products and offline editor
         run: |
           python3 -B build.py --daily --contract --forms
           python3 -B build.py --macos
-          npm install --no-save --ignore-scripts playwright-core@1.55.0
           node tests/product-contact.cjs
   word-pane:
     needs: product-contact
