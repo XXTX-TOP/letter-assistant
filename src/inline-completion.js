@@ -143,7 +143,7 @@
   const stamp=field.id==='body'?revision:projectUI.stamp;
   let prefix=value.slice(Math.max(0,pos-120),pos).split('\n').pop();
   if(prefix.charCodeAt(0)>=0xdc00&&prefix.charCodeAt(0)<=0xdfff)prefix=prefix.slice(1);
-  if(prefix.trim().length<3&&!indexed.findShort(kind,prefix)&&!letterProfessionalWordCandidates.find(kind,prefix).length)return null;
+  if(prefix.trim().length<3&&!indexed.findShort(kind,prefix)&&!letterProfessionalWordCandidates.find(kind,prefix).length&&!letterOriginalOfficeCompletion.short(kind,prefix))return null;
   return {field,kind,pos,value,stamp,prefix};
  }
  function same(s){
@@ -206,10 +206,19 @@
   watch=setInterval(()=>{if(state===s&&!same(s))clear()},150);
   const suggestion=phrases(s.kind,s.prefix);
   const words=letterProfessionalWordCandidates.find(s.kind,s.prefix);
+  // A much longer explicit original phrase prefix is stronger evidence than
+  // a trailing short dictionary hit; equal-length reviewed hits retain
+  // their original priority. No model or unbounded fuzzy match.
+  const originalPhrase=letterOriginalOfficeCompletion.matchPhrase(s.kind,s.prefix);
+  if(originalPhrase&&originalPhrase.matchedLength>=8&&(!suggestion||(indexed.findMatch(s.kind,s.prefix)?.matchedLength??0)<originalPhrase.matchedLength)){
+   if(originalPhrase.decision.type==='unique'){show(s,originalPhrase.decision.suffix,'dictionary');return;}showGeneral(s,originalPhrase.decision);return;
+  }
   if(suggestion){show(s,suggestion,'dictionary',words);return;}
   if(words.length){show(s,words[0],'word',words);return;}
   const general=letterGeneralOfficeLexicon.resolve(s.prefix);
   if(general){showGeneral(s,general);return;}
+  const original=letterOriginalOfficeCompletion.resolve(s.kind,s.prefix,letterGeneralOfficeLexicon.allowsExtension(s.prefix));
+  if(original){if(original.source==='phrase'&&original.decision.type==='unique'){show(s,original.decision.suffix,'dictionary');return;}showGeneral(s,original.decision);return;}
   // Never load a model for each key. The optional provider is separately
   // registered and only considered after a committed-text idle interval.
   // No semantic catalog activation for the newly admitted minutes kind.

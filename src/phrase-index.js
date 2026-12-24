@@ -87,7 +87,7 @@ const letterPhraseIndex=(()=>{
    const before=line.slice(0,-2);
    return !before||boundary.test(before)||context.test(before)?suffix:null;
   }
-  function find(kind,line){
+  function find(kind,line,detail=false){
    if(!admitted(kind,line))return null;
    const map=maps[kinds[kind]];
    if(!map)return null;
@@ -96,11 +96,14 @@ const letterPhraseIndex=(()=>{
     if(!bucket)continue;
     const enoughHan=(prefix.match(han)||[]).length>=3;
     for(const row of bucket)
-     if(row.phrase.length>n&&row.phrase.startsWith(prefix)&&(row.legacyRow||enoughHan))return row.phrase.slice(n);
+     if(row.phrase.length>n&&row.phrase.startsWith(prefix)&&(row.legacyRow||enoughHan)){
+      const suffix=row.phrase.slice(n);return detail?{suffix,matchedLength:n}:suffix;
+     }
    }
-   return findShort(kind,line);
+   const suffix=findShort(kind,line);return detail&&suffix?{suffix,matchedLength:2}:suffix;
   }
-  return Object.freeze({find,findShort,stats:Object.freeze({entries,prefixes,maxPrefix,shortAnchors,maxBucket})});
+  const findMatch=(kind,line)=>find(kind,line,true);
+  return Object.freeze({find,findShort,findMatch,stats:Object.freeze({entries,prefixes,maxPrefix,shortAnchors,maxBucket})});
  }
  return Object.freeze({create});
 })();

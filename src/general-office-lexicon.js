@@ -23,25 +23,26 @@ const letterGeneralOfficeLexicon=(()=>{
    else words=list;
    return words;
   }
-  function lookup(line,choices=false){
-   if(typeof line!=='string'||line.length>120||!lineText.test(line)||privateText.test(line))return null;
+  function lookup(line,choices=false,allowFallback=false){
+   if(typeof line!=='string'||line.length>120||!lineText.test(line)||privateText.test(line))return allowFallback?false:null;
    // Only the actual contiguous Han tail counts; a safe committed punctuation
    // boundary must not suppress a legitimate unique term (现场：消防联动控制).
    // Any private-marked, numeric or mixed-code line abstains before index load.
    const rawTail=line.match(/[\u3400-\u9fff]{3,8}$/u)?.[0];
-   if(!rawTail)return null;
+   if(!rawTail)return allowFallback?true:null;
    const source=prepare();
    // The catalog admits eight-Han completed terms, even though an insertable
    // prefix can only be up to seven. Check the full eight before truncation.
    // Otherwise e.g. 电力系统暂态稳定 is misread as a shorter suffix prefix.
-   if(rawTail.length===8&&source[lowerBound(source,rawTail)]===rawTail)return null;
+   if(rawTail.length===8&&source[lowerBound(source,rawTail)]===rawTail)return allowFallback?false:null;
    const tail=rawTail.slice(-7);
    for(let n=Math.min(7,tail.length);n>=3;n--){
     const key=tail.slice(-n);
     if(!zh.test(key))break;
     const i=lowerBound(source,key),word=source[i];
-    if(word===key)return null; // complete term: don't guess continuation
+    if(word===key)return allowFallback?false:null; // complete term: don't guess continuation
     if(word?.startsWith(key)){
+     if(allowFallback)return false;
      if(!source[i+1]?.startsWith(key))return choices?{type:'unique',suffix:word.slice(n),alternatives:[],count:1}:word.slice(n);
      if(!choices)return null; // legacy unique-only API; no shorter fallback
      // Lexicographic prefix ranges are contiguous. Use both endpoints of the
@@ -53,12 +54,12 @@ const letterGeneralOfficeLexicon=(()=>{
      return {type:suffix?'shared':'choices',suffix:suffix||null,alternatives,count};
     }
    }
-   return null;
+   return allowFallback?true:null;
   }
-  const find=line=>lookup(line,false),resolve=line=>lookup(line,true);
-  return Object.freeze({find,resolve,stats:()=>({loaded:words!==null,entries:words?.length??0,wordStringUnits:text.length})});
+  const find=line=>lookup(line,false),resolve=line=>lookup(line,true),allowsExtension=line=>lookup(line,true,true);
+  return Object.freeze({find,resolve,allowsExtension,stats:()=>({loaded:words!==null,entries:words?.length??0,wordStringUnits:text.length})});
  }
  const runtime=create(catalog);
- return Object.freeze({create,find:runtime.find,resolve:runtime.resolve,stats:runtime.stats});
+ return Object.freeze({create,find:runtime.find,resolve:runtime.resolve,allowsExtension:runtime.allowsExtension,stats:runtime.stats});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=letterGeneralOfficeLexicon;
