@@ -44,7 +44,13 @@ struct NativeAITest {
         }
         precondition(LocalDiagnosticEvidence(body:["op":"review","events":[safeRow,safeRow]],version:"1.6.17")==nil)
         precondition(LocalDiagnosticEvidence(body:["op":"review","events":[safeRow],"text":"private"],version:"1.6.17")==nil)
-        print("Native diagnostic exact schema and secret rejection PASS (no inference)")
+        precondition(evidence?.checkedOrder(#"{"order":["WRITE"]}"#)==["WRITE"])
+        for raw in ["清理缓存",#"{"order":["FILE_FAIL"]}"#,#"{"order":["WRITE","WRITE"]}"#,
+                    #"{"order":["WRITE"],"path":"/synthetic"}"#,#"{"order":[{"path":"/synthetic"}]}"#,
+                    #"{"order":["WRITE"],"order":["WRITE"]}"#] {
+            precondition(evidence?.checkedOrder(raw)==nil)
+        }
+        print("Native diagnostic exact schema and closed order rejection PASS (no inference)")
         var state = LocalAIReviewState()
         let cancelled = state.start()
         state.cancel()

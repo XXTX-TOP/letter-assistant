@@ -730,6 +730,7 @@ final class NativeAI: NSObject {
 struct LocalDiagnosticEvidence {
     static let codes:Set<String> = ["PROCESS","JS","PROMISE","STALE","FAILED","DIFF","WRITE","WORD_FAIL","FILE_FAIL"]
     let prompt:String
+    let present:Set<String>
     init?(body:Any,version:String) {
         guard let message=body as? [String:Any],Set(message.keys)==Set(["op","events"]),
               message["op"] as? String=="review",let rows=message["events"] as? [[String:Any]],
@@ -746,6 +747,16 @@ struct LocalDiagnosticEvidence {
             parts.append(code+":"+count+":"+latency)
         }
         prompt=parts.joined(separator:";")
+        present=seen
+    }
+    func checkedOrder(_ raw:String)->[String]? {
+        guard raw.utf8.count<=1024,
+              raw.range(of:#"^\s*\{\s*"order"\s*:\s*\[\s*"[A-Z_]+"(?:\s*,\s*"[A-Z_]+")*\s*\]\s*\}\s*$"#,options:.regularExpression) != nil,
+              let data=raw.data(using:.utf8),
+              let value=(try? JSONSerialization.jsonObject(with:data)) as? [String:Any],
+              Set(value.keys)==Set(["order"]),let order=value["order"] as? [String],
+              order.count==present.count,Set(order)==present else{return nil}
+        return order
     }
 }
 
@@ -769,8 +780,8 @@ extension LocalAIProvider {
         if #available(macOS 26.0, *) {
             let session=LanguageModelSession(model:SystemLanguageModel.default,instructions:"""
                你是本机故障分析辅助工具。输入仅含已脱敏的固定严重故障代码、版本、粗略次数和耗时档。
-               只输出可能原因、使用合成文稿的人工复现步骤、安全排查建议。所有原因标注推断和待核实。
-               不执行命令，不改系统设置，不要求上传日志、文稿、账号、路径、密钥或个人信息，不声称修复或确定根因。
+               仅按排查优先顺序排列输入的事件代码，绝不判断根因、关系或提出操作。
+               输出 JSON 对象，唯一键 order，值为全部输入代码的无重复排列，例如 {"order":["STALE","DIFF"]}。不输出解释、指令、路径或事实。
                one/few/many 是次数分类，short/medium/slow 是耗时分类，不是精确数据。
                固定代码含义：PROCESS=网页进程异常退出；JS=脚本异常；PROMISE=异步任务失败；STALE=预览版本不一致；FAILED=预览更新失败；DIFF=完整重排发现差异；WRITE=草稿保存失败；WORD_FAIL=Word生成失败；FILE_FAIL=原生保存失败。
                """)
@@ -807,7 +818,7 @@ final class NativeDiagnosticAI:NSObject,WKScriptMessageHandlerWithReply {
         guard let evidence=LocalDiagnosticEvidence(body:body,version:Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "unknown"),
               let selected=UserDefaults.standard.string(forKey:"localAI.lastProvider"),
               let backend=LocalAIBackend.allCases.first(where:{$0.preferenceID==selected}),
-              task==nil,
+              task==nil,evidence.present.count>=2,
               ProcessInfo.processInfo.systemUptime-lastTime>=60,
               LocalAIProvider.unavailableReason(backend)==nil
         else{replyHandler(["ok":false],nil);return}
@@ -818,8 +829,8 @@ final class NativeDiagnosticAI:NSObject,WKScriptMessageHandlerWithReply {
             guard let self else{replyHandler(["ok":false],nil);return}
             self.task=nil
             if self.ticket==token,!Task.isCancelled,let output,
-               let text=LocalAIRequest.checkedSuggestion(output){
-                replyHandler(["ok":true,"text":text],nil)
+               let order=evidence.checkedOrder(output){
+                replyHandler(["ok":true,"order":order],nil)
             }else{replyHandler(["ok":false],nil)}
         }
     }

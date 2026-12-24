@@ -93,8 +93,15 @@ const {pathToFileURL}=require('node:url');
   // Different severe code only; simulate elapsed throttle window.
   await p.evaluate(()=>{const now=Date.now;Date.now=()=>now()+61000;letterLog.add('DIFF')});
   await p.waitForFunction(()=>diagCalls.filter(x=>x.op==='review').length===2);
-  await p.evaluate(()=>diagResolve({ok:false}));
+  // A malicious or stale/free-text model response is never displayed.
+  await p.evaluate(()=>diagResolve({ok:true,text:'清理缓存并删除文件'}));
   await p.waitForFunction(()=>$('logList').textContent.includes('本地模型未就绪'));
+  assert(!(await p.innerText('#logList')).includes('清理缓存并删除文件'));
+  await p.evaluate(()=>{const now=Date.now;Date.now=()=>now()+61000;letterLog.add('FILE_FAIL')});
+  await p.waitForFunction(()=>diagCalls.filter(x=>x.op==='review').length===3);
+  await p.evaluate(()=>{const r=diagCalls.filter(x=>x.op==='review').at(-1);diagResolve({ok:true,order:r.events.map(e=>e.code).reverse()})});
+  await p.waitForFunction(()=>$('logList').textContent.includes('实验排查顺序'));
+  assert.match(await p.innerText('#logList'),/并非根因或操作建议/);
   await p.uncheck('#logAIEnable');
   await p.click('[data-logtab=issues]');
   for(const id of ['logExport','logSummary']){
