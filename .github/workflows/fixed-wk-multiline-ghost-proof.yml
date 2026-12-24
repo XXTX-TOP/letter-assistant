@@ -1,0 +1,138 @@
+name: Fixed WebKit multiline ghost proof
+on:
+  push:
+    branches: ['codex/selfhost-wk-ghost-1225']
+permissions: {}
+jobs:
+  wk-ghost:
+    if: github.repository == 'XXTX-TOP/letter-assistant' && github.actor == 'XXTX-TOP' && github.ref == 'refs/heads/codex/selfhost-wk-ghost-1225' && github.event.created == true && github.run_attempt == '1'
+    runs-on: [self-hosted, macOS, ARM64, letter-mac-arm64]
+    timeout-minutes: 5
+    steps:
+      - name: Fixed public-source synthetic WebKit probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          t="$(/usr/bin/mktemp -d "${RUNNER_TEMP}/wk-ghost.XXXXXX")"
+          trap '/bin/rm -rf "$t"' EXIT
+          /bin/mkdir -p "$t/home" "$t/tmp" "$t/src" "$t/data"
+          cd "$t"
+          # Write fixed probe sources before running in an isolated environment.
+          /bin/cat > Probe.swift <<'SWIFT'
+          import AppKit
+          import WebKit
+          @main @MainActor final class Probe:NSObject,WKNavigationDelegate {
+           private var web:WKWebView!
+           private var panel:NSPanel!
+           private var started=false
+           static func main() throws {
+            guard CommandLine.arguments.count==3 else {exit(64)}
+            let app=NSApplication.shared
+            app.setActivationPolicy(.accessory)
+            let probe=Probe()
+            try probe.start()
+            DispatchQueue.main.asyncAfter(deadline:.now()+35){print("FAIL timeout");fflush(stdout);exit(2)}
+            withExtendedLifetime(probe){app.run()}
+           }
+           func start() throws {
+            let config=WKWebViewConfiguration()
+            config.websiteDataStore = .nonPersistent()
+            let frame=NSRect(x:0,y:0,width:900,height:800)
+            web=WKWebView(frame:frame,configuration:config)
+            web.navigationDelegate=self
+            panel=NSPanel(contentRect:frame,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+            panel.ignoresMouseEvents=true
+            panel.hidesOnDeactivate=false
+            panel.contentView=web
+            panel.orderBack(nil)
+            web.loadHTMLString(try String(contentsOfFile:CommandLine.arguments[1],encoding:.utf8),baseURL:nil)
+           }
+           func webView(_ view:WKWebView,decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping (WKNavigationActionPolicy)->Void) {
+            decisionHandler(action.request.url?.scheme=="about" ? .allow : .cancel)
+           }
+           func webView(_ view:WKWebView,didFinish navigation:WKNavigation!) {
+            guard !started else{return};started=true
+            guard let code=try? String(contentsOfFile:CommandLine.arguments[2],encoding:.utf8) else{exit(3)}
+            view.callAsyncJavaScript(code,arguments:[:],in:nil,in:.page){result in
+             defer{self.panel.orderOut(nil);self.panel.close();self.web=nil}
+             switch result {
+             case .success(let value):
+              guard let report=value as? String else{print("FAIL report");exit(4)}
+              print("ACTUAL_WKWEBVIEW "+report);fflush(stdout);self.panel.orderOut(nil);self.panel.close();exit(0)
+             case .failure(let error):
+              let e=error as NSError; print("FAIL WebKit",e.domain,e.code,e.userInfo["WKJavaScriptExceptionMessage"] ?? "");fflush(stdout)
+              self.panel.orderOut(nil);self.panel.close();exit(5)
+             }
+            }
+           }
+          }
+          SWIFT
+          /bin/cat > fixture.py <<'PY'
+          import json
+          from pathlib import Path
+          from phrase_catalog import compile_catalog
+          p=Path.cwd()
+          data=compile_catalog(p/"data/professional-phrases.v1.json",p/"data/engineering-terms.v1.json")
+          inline=(p/"src/inline-completion.js").read_text()
+          needle="/* PROFESSIONAL_PHRASES_V1 */ null"
+          assert inline.count(needle)==1
+          inline=inline.replace(needle,json.dumps(data,ensure_ascii=False,separators=(",",":")))
+          idx=(p/"src/phrase-index.js").read_text()
+          css="\n".join(line for line in (p/"src/header.html").read_text().splitlines() if line.startswith((".letterCompletion","@media print{.letterCompletion","button,input,textarea","select,input","textarea{","#body{")))
+          assert ".letterCompletionMirror" in css and "#body{" in css and "url(" not in css
+          assert "</script" not in idx.lower() and "</script" not in inline.lower()
+          html="""<!doctype html><html><head><meta charset='utf-8'><meta http-equiv='Content-Security-Policy' content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline'"><style>body{font:15px -apple-system,sans-serif;--sub:#999;--accent:#aaa;--control:#fff;--edge:#aaa;--subtle:#eee}*{box-sizing:border-box}.wrap{width:560px;height:560px;overflow:auto;padding:20px}"""+css+"""</style></head><body><div class="wrap"><textarea id="body" maxlength="50000"></textarea></div><script>const projectUI={active:false};let revision=0;"""+idx+";"+inline+"</script></body></html>"
+          (p/"fixture.html").write_text(html,encoding="utf-8")
+          PY
+          /bin/cat > checks.js <<'JS'
+          const check=(x,code)=>{if(!x)throw Error(code)};
+          const wait=async(fn,code)=>{const end=performance.now()+5000;while(performance.now()<end){if(fn())return;await new Promise(r=>setTimeout(r,40))}throw Error(code)};
+          await document.fonts.ready;
+          check(!document.hidden,'nonvisible probe—not tested');
+          const e=document.getElementById('body'),ghost=()=>document.querySelector('.letterCompletionGhost'),hint=()=>e.nextElementSibling;
+          const geo=()=>{const a=e.getBoundingClientRect(),b=ghost().getBoundingClientRect();return {x:b.left-a.left,y:b.top-a.top,h:b.height,scroll:e.scrollTop,scale:a.width/e.offsetWidth,line:parseFloat(getComputedStyle(e).lineHeight),empty:document.querySelector('.letterCompletionMirror').textContent===''}};
+          const show=()=>!ghost()?.hidden&&hint()?.dataset.presentation==='ghost';
+          const set=(text,pos=text.length)=>{letterCompletion.clear();e.value=text;e.focus();e.setSelectionRange(pos,pos);e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}))};
+          const expected=()=>ghost()?.textContent==='系统';
+          e.style.width='420px';e.style.height='250px';
+          set('消防');await wait(()=>show()&&expected(),'first line');
+          const first=geo();
+          const head='示例业务协调事项。\n\n现请协助核实相关情况。\n';
+          set(head+'消防');await wait(()=>show()&&expected(),'fourth line');
+          const fourth=geo();
+          check(Math.abs(fourth.x-first.x)<2&&Math.abs(fourth.y-first.y-3*fourth.line*fourth.scale)<3&&fourth.empty,'multiline position');
+          const trailing=head+'消防\n后续事项另行说明。';
+          set(trailing,(head+'消防').length);await wait(()=>show()&&expected(),'nonterminal caret');const nonterminal=geo();
+          check(Math.abs(nonterminal.y-fourth.y)<3&&e.value===trailing,'next line and isolation');
+          e.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',bubbles:true,cancelable:true}));
+          check(e.value===head+'消防系统\n后续事项另行说明。','native WebKit explicit accept');
+          e.style.width='240px';e.style.height='190px';
+          const long='合成文字用于验证自动换行。'.repeat(8)+'\n消防';
+          set(long);await wait(()=>hint()?.dataset.presentation,'scrolled candidate');e.scrollTop=e.scrollHeight;
+          await wait(()=>show()&&expected(),'scrolled visible');const scrolled=geo();check(scrolled.scroll>0&&scrolled.empty&&e.value===long,'scroll amount');
+          e.scrollTop=0;await wait(()=>ghost()?.hidden&&hint()?.dataset.presentation==='strip','clipped strip');
+          e.scrollTop=e.scrollHeight;await wait(()=>show()&&expected(),'scroll back');
+          e.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));check(hint().hidden&&e.value===long,'escape');
+          e.style.width='420px';e.style.height='240px';e.style.zoom='1.2';set('消防');await wait(()=>show()&&expected(),'zoom first');const zfirst=geo();
+          set(head+'消防');await wait(()=>show()&&expected(),'zoom fourth');const zfourth=geo();
+          check(Math.abs(zfourth.x-zfirst.x)<3&&Math.abs(zfourth.y-zfirst.y-3*zfourth.line*zfourth.scale)<4&&zfourth.empty,'zoom position');
+          letterCompletion.clear();
+          return JSON.stringify({first,fourth,nonterminal,scrolled,zfirst,zfourth,passed:true,source:'actual WKWebView synthetic fixture',nativeIME:false,fullApp:false});
+          JS
+          /usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$t/home" TMPDIR="$t/tmp/" LANG=en_US.UTF-8 /bin/bash -eu <<'RUN'
+          /usr/bin/curl --fail --silent --show-error --location --proto '=https' --max-time 20 'https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/02ace483a80b004dacbabc8394be4e73429bf0af/src/inline-completion.js' -o 'src/inline-completion.js'
+          test "$(/usr/bin/git hash-object 'src/inline-completion.js')" = '4ca9daccd8c9524a3db7cc0908f951831ce4f2b9'
+          /usr/bin/curl --fail --silent --show-error --location --proto '=https' --max-time 20 'https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/02ace483a80b004dacbabc8394be4e73429bf0af/src/phrase-index.js' -o 'src/phrase-index.js'
+          test "$(/usr/bin/git hash-object 'src/phrase-index.js')" = 'dde9f670d2463cd7099263fbaeb591631555d37f'
+          /usr/bin/curl --fail --silent --show-error --location --proto '=https' --max-time 20 'https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/02ace483a80b004dacbabc8394be4e73429bf0af/src/header.html' -o 'src/header.html'
+          test "$(/usr/bin/git hash-object 'src/header.html')" = '8998b45f0eead82c93de02c07d5c36e91bc5bac7'
+          /usr/bin/curl --fail --silent --show-error --location --proto '=https' --max-time 20 'https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/02ace483a80b004dacbabc8394be4e73429bf0af/phrase_catalog.py' -o 'phrase_catalog.py'
+          test "$(/usr/bin/git hash-object 'phrase_catalog.py')" = '665a8d4ee0a5563792721ee86f57283ba93f0674'
+          /usr/bin/curl --fail --silent --show-error --location --proto '=https' --max-time 20 'https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/02ace483a80b004dacbabc8394be4e73429bf0af/data/professional-phrases.v1.json' -o 'data/professional-phrases.v1.json'
+          test "$(/usr/bin/git hash-object 'data/professional-phrases.v1.json')" = '5e8fe6d329e371ca2b01ec4eca99d21a35ef4506'
+          /usr/bin/curl --fail --silent --show-error --location --proto '=https' --max-time 20 'https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/02ace483a80b004dacbabc8394be4e73429bf0af/data/engineering-terms.v1.json' -o 'data/engineering-terms.v1.json'
+          test "$(/usr/bin/git hash-object 'data/engineering-terms.v1.json')" = '22bbaed692d397699df770a8004e4c3d82b3e372'
+          /usr/bin/python3 -B fixture.py
+          /usr/bin/xcrun swiftc -parse-as-library -O -framework AppKit -framework WebKit Probe.swift -o probe
+          ./probe fixture.html checks.js
+          RUN
