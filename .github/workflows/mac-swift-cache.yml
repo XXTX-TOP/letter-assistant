@@ -75,7 +75,7 @@ jobs:
           first_seconds=$(($(date +%s)-start))
           test -f "$first/Contents/MacOS/LetterAssistant"
           codesign --verify --strict --deep "$first"
-          for resource in qwen.py qwen_manifest.json requirements-macos-arm64-py312.txt; do
+          for resource in qwen.py qwen_manifest.json requirements-macos-arm64-py312.txt qwen_runtime.json model_manager.py; do
             cmp "local_ai/$resource" "$first/Contents/Resources/$resource"
           done
           test -z "$(find "$first/Contents/Resources" -name '*.safetensors' -print)"
@@ -85,7 +85,7 @@ jobs:
           bash packaging/macos.sh "$ARCH" | tee "$RUNNER_TEMP/swift-second.log"
           second=$(tail -1 "$RUNNER_TEMP/swift-second.log")
           second_seconds=$(($(date +%s)-start))
-          grep -F 'Swift object cache HIT: 13 objects' "$RUNNER_TEMP/swift-second.log"
+          grep -F 'Swift object cache HIT: 14 objects' "$RUNNER_TEMP/swift-second.log"
           grep -F 'Swift fresh link seconds:' "$RUNNER_TEMP/swift-second.log"
           ! grep -F 'Swift object cache MISS' "$RUNNER_TEMP/swift-second.log"
           test "$first" != "$second"

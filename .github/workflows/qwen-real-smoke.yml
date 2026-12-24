@@ -6,6 +6,8 @@ on:
       - 'local_ai/requirements-macos-arm64-py312.txt'
       - 'local_ai/qwen_manifest.json'
       - 'local_ai/qwen.py'
+      - 'local_ai/model_manager.py'
+      - 'local_ai/qwen_runtime.json'
       - 'tests/qwen_real_smoke.py'
   workflow_dispatch:
     inputs:
@@ -32,31 +34,35 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Install exact hash-locked arm64 dependencies in disposable venv
+      - name: Bootstrap pinned portable Python without preinstalled Python runtime
         run: |
           set -euo pipefail
           test "$(uname -m)" = arm64
-          python -m venv "$RUNNER_TEMP/qwen-env"
-          "$RUNNER_TEMP/qwen-env/bin/python" -m pip install --require-hashes --only-binary=:all: -r local_ai/requirements-macos-arm64-py312.txt
-          "$RUNNER_TEMP/qwen-env/bin/python" -m pip check
-      - name: Download the pinned public model and import after byte verification
+          mkdir "$RUNNER_TEMP/qwen-home"
+          testhome=$(cd "$RUNNER_TEMP/qwen-home" && pwd -P)
+          stage="$testhome/.letter-qwen-runtime-install-ci"
+          mkdir -p "$stage/runtime"
+          curl -q --fail --silent --location --proto '=https' --proto-redir '=https' --max-filesize 22754654 --output "$stage/python.tar.gz" 'https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-aarch64-apple-darwin-install_only_stripped.tar.gz'
+          test "$(stat -f %z "$stage/python.tar.gz")" = 22754654
+          test "$(shasum -a256 "$stage/python.tar.gz" | cut -d' ' -f1)" = 608715a9847420a9928bdf8d2fb8138b85fdd688880a5f957c25513160597255
+          tar -tzf "$stage/python.tar.gz" | awk '!/^python\// || /(^|\/)\.\.(\/|$)/ {bad=1} END{exit bad}'
+          tar -xzf "$stage/python.tar.gz" -C "$stage/runtime"
+          HOME="$testhome" "$stage/runtime/python/bin/python3.12" -I -B local_ai/model_manager.py prepare-runtime
+          mv "$stage/runtime" "$testhome/.letter-qwen-runtime-3.12.16-20261215"
+          runtime="$testhome/.letter-qwen-runtime-3.12.16-20261215/python/bin/python3.12"
+          "$runtime" -I -B -c 'import sys; print(sys.version.split()[0])'
+          echo "QWEN_TEST_HOME=$testhome" >> "$GITHUB_ENV"
+          echo "QWEN_PYTHON=$runtime" >> "$GITHUB_ENV"
+      - name: GUI worker downloads only selected pinned model and atomically publishes
         run: |
-          set -euo pipefail
-          case "$MODEL" in
-            qwen25) repo=mlx-community/Qwen2.5-1.5B-Instruct-4bit; revision=8b403126fc14f14cfc99bb4cfa72ecbc129ea677 ;;
-            qwen3) repo=mlx-community/Qwen3-1.7B-4bit; revision=3b1b1768f8f8cf8351c712464f906e86c2b8269e ;;
-            *) exit 2 ;;
-          esac
-          "$RUNNER_TEMP/qwen-env/bin/hf" download "$repo" --revision "$revision" \
-            --include 'added_tokens.json' 'config.json' 'merges.txt' 'model.safetensors' \
-            'model.safetensors.index.json' 'special_tokens_map.json' 'tokenizer.json' \
-            'tokenizer_config.json' 'vocab.json' --local-dir "$RUNNER_TEMP/qwen-download"
-          "$RUNNER_TEMP/qwen-env/bin/python" -B local_ai/qwen.py import --model "$MODEL" \
-            --source "$RUNNER_TEMP/qwen-download" --model-dir "$RUNNER_TEMP/qwen-model"
+          stage="$QWEN_TEST_HOME/.letter-qwen-model-session-ci"
+          mkdir -m 700 "$stage"
+          HOME="$QWEN_TEST_HOME" "$QWEN_PYTHON" -I -B local_ai/model_manager.py install-model --model "$MODEL" --staging "$stage" > "$RUNNER_TEMP/qwen-install-progress.jsonl" || { tail -1 "$RUNNER_TEMP/qwen-install-progress.jsonl"; exit 1; }
+          tail -1 "$RUNNER_TEMP/qwen-install-progress.jsonl"
+          test -z "$(ls -A "$stage")"
+          rmdir "$stage"
+          HOME="$QWEN_TEST_HOME" "$QWEN_PYTHON" -I -B local_ai/model_manager.py verify-model --model "$MODEL"
       - name: Run one real Chinese synthetic review with network denied
         run: |
-          python -B tests/qwen_real_smoke.py --model "$MODEL" \
-            --model-dir "$RUNNER_TEMP/qwen-model" --python "$RUNNER_TEMP/qwen-env/bin/python"
+          HOME="$QWEN_TEST_HOME" "$QWEN_PYTHON" -I -B tests/qwen_real_smoke.py --model "$MODEL" \
+            --model-dir "$QWEN_TEST_HOME/.letter-$MODEL-model" --python "$QWEN_PYTHON"

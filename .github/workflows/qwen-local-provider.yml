@@ -4,6 +4,7 @@ on:
     paths:
       - 'local_ai/**'
       - 'tests/qwen_provider_test.py'
+      - 'tests/qwen_model_manager_test.py'
       - '.github/workflows/qwen-local-provider.yml'
 permissions:
   contents: read
@@ -16,4 +17,6 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify protocol and pinned file integrity checks without model downloads
-        run: python3 -B tests/qwen_provider_test.py
+        run: |
+          python3 -B tests/qwen_provider_test.py
+          python3 -B tests/qwen_model_manager_test.py

@@ -13,43 +13,27 @@
 
 - 权重、缓存、用户内容都不进入仓库。导入时从用户指定的本地目录只复制固定清单，暂存后复核，正式推理前再逐项读取并验证。拒绝缺失、不一致、直接符号链接及未列出的模型文件；不允许远程代码加载。
 
-## 仅在用户主动选择时安装
+## 图形化安装与管理（无需终端）
 
-要求 Apple Silicon Mac、macOS 14+、原生 arm64 Python 3.12、适配的 MLX 运行时及系统 `/usr/bin/sandbox-exec` 网络隔离工具。若该系统工具不可用，App 中 Qwen 功能暂不可用，不会绕过。下列首次安装会联网下载依赖及模型；**非应用后台执行**。使用自有目录，系统 Python 无需修改。已为该指定平台解析并下载 40 个官方 PyPI wheel，按实际 wheel SHA-256 锁定；Darwin 依赖关系静态复核通过。正式发行前仍需许可/SBOM/版本安全及实机安装复核。Apple 原生 MLX Swift 若直接链接到现有 swiftc 原生构建，需明确 SwiftPM 包、Metal shader、签名、Intel 与旧系统回退等约束，故本预览不将其打入应用。
+要求 Apple Silicon Mac、macOS 14+ 和系统 `/usr/bin/sandbox-exec`。旧系统或不满足平台条件时原办公功能照常使用。
 
-在仓库根目录选择一款模型安装。以下以体积更小、非思考模式的 Qwen2.5 为例：
+1. 打开菜单「编辑 → 本地 AI 模型管理…」，选择 Qwen2.5 或 Qwen3。
+2. 点击「安装所选模型」，确认网络下载。软件自动准备专用、独立的便携 CPython/MLX 运行环境（不用系统 Python、管理员密码或终端），随后下载所选模型的固定 revision 文件。安装阶段可见进度、可取消；Runtime 能共用，两款模型分别存储。
+3. 本地已有指定版本模型时可用「导入本地目录」，只复制哈希匹配的固定文件；若运行环境缺失，明确确认后只联网准备运行环境。不会自动下载模型。
+4. 「校验」逐个复核文件哈希；「删除所选模型」经二次确认仅删除所选型号。也可移除本应用独立运行环境并保留模型；系统及手动 Python 环境不变。
+5. 选中文字→「本地 AI 审阅…」→主动选择 Qwen2.5 或 Qwen3→生成建议。Qwen 运行期间系统 sandbox 拒绝网络；原文不自动修改。
 
-```sh
-python3.12 -m venv "$HOME/.letter-qwen-env"
-"$HOME/.letter-qwen-env/bin/python" -m pip install --require-hashes --only-binary=:all: -r local_ai/requirements-macos-arm64-py312.txt
-"$HOME/.letter-qwen-env/bin/hf" download mlx-community/Qwen2.5-1.5B-Instruct-4bit \
-  --revision 8b403126fc14f14cfc99bb4cfa72ecbc129ea677 \
-  --include 'added_tokens.json' 'config.json' 'merges.txt' 'model.safetensors' \
-    'model.safetensors.index.json' 'special_tokens_map.json' 'tokenizer.json' \
-    'tokenizer_config.json' 'vocab.json' \
-  --local-dir "$HOME/.letter-qwen25-download"
-"$HOME/.letter-qwen-env/bin/python" -B local_ai/qwen.py import --model qwen25 \
-  --source "$HOME/.letter-qwen25-download" --model-dir "$HOME/.letter-qwen25-model"
-```
+便携运行时来自 [Astral python-build-standalone 20261215 immutable release](https://github.com/astral-sh/python-build-standalone/releases/tag/20261215)，固定 CPython 3.12.16 Apple arm64、22,754,654 字节、SHA-256 `608715a9847420a9928bdf8d2fb8138b85fdd688880a5f957c25513160597255`，实际下载校验及归档结构检查完成。40 个 CPython 3.12 arm64 wheel 固定版本/平台/哈希（82,048,035 B），pip require-hashes 校验。首次准备环境再安装 Qwen2.5 约 985 MB 网络流量，Qwen3 约 1.09 GB；运行时和模型不放入默认安装包。正式发行仍须实机运行、依赖许可/SBOM、版本安全和打包复核。
 
-如选择 Qwen3，将下载仓库和 revision 改为上表对应值，下载目录及目标目录换为独立的 Qwen3 路径，导入及审阅参数改成 `--model qwen3`；不得混用两款模型文件。
-
-如果能从可信的离线介质取得相同 revision 文件，跳过 `hf download`，直接把对应文件所在目录作为 `--source`。导入失败不会删除现有模型。模型目录必须为用户独立管理的本地目录，不应与其他用户共享写权限。
-
-## App 内使用（显式选择）
-
-1. 安装后打开工作联系函助手，选中标题或正文内容，点击「编辑 → 本地 AI 审阅…」。
-2. 选择 Apple Intelligence、Qwen2.5、Qwen3 之一，默认保持 Apple。无模型则提示安装，不会自动切换。
-3. 选择润色、摘要或拟标题，明确点击「生成建议」。本机模型文件每次推理前进行哈希验证；Qwen 子进程由 macOS 网络拒绝规则隔离。
-4. 只读查看并核对日期、金额、未审批等关键事实；如采纳，点「复制建议」后手动粘贴。系统通用剪贴板可能依照您自己的系统设置跨设备同步，和本地模型推理不同。取消会终止当前子进程，超时上限 180 秒。
+安装写入独立私有暂存目录，检查来源、大小、哈希；完整通过后才发布。同名目录不会覆盖。普通取消和错误会清理当前暂存，若系统强制杀死应用可能保留未发布的独立暂存目录，不会被识别为可用模型。恢复可重新安装/删除明确选定的模型或独立运行时。旧手工安装 venv 保留兼容，不由管理器自动删除。
 
 ## 单次本地审阅示例
 
-先断网进一步确认无网络依赖（已安装模型及运行时后），示例不涉及真实业务资料：
+仅用于开发者验证：图形安装后，先断网确认无网络依赖，使用专用便携 Python；示例不涉及真实业务资料：
 
 ```sh
 /usr/bin/sandbox-exec -p '(version 1) (allow default) (deny network*)' \
-  "$HOME/.letter-qwen-env/bin/python" -I -B local_ai/qwen.py review --model qwen25 \
+  "$HOME/.letter-qwen-runtime-3.12.16-20261215/python/bin/python3.12" -I -B local_ai/qwen.py review --model qwen25 \
   --model-dir "$HOME/.letter-qwen25-model" <<'JSON'
 {"action":"polish","text":"示例事项拟于2026年12月25日办理，预计费用100.20元，现尚未审批。"}
 JSON
@@ -64,8 +48,14 @@ JSON
 
 Qwen2.5 使用原本的非思考聊天模板，Qwen3 显式关闭 thinking；最多 2048 tokens 总上下文、384 tokens 输出、1600 UTF-16 单元结果，单次独立会话。通过已验证本地模型路径、HF/Transformers 离线变量、遥测关闭及 Python 网络审计钩子拒绝联网；审计钩子并非原生第三方代码的 OS 沙箱；App 入口另要求固定 `sandbox-exec` profile 拒绝网络，直接 CLI 则请主动通过同一 profile 执行。运行时无内容日志、持久聊天记录、工具调用、HTTP 服务器或云端替代。用户主动在终端输入的文字可能被终端本身保存；处理真实文书应优先采用本候选的原生只读界面，不把文字放在 shell 参数中。
 
+## 公文关键字段防护
+
+Apple 及 Qwen 原生审阅使用预置中文任务提示：不新增或改变文号、日期、金额、比例、主体、房号、设备编号、否定与审批状态、责任边界；原文仅是非可信数据。润色要求识别出的数字类字段计数一致；摘要/拟标题可以省略，但不得引入新增字段。全角/半角文字先做兼容标准化，对已识别的日期、金额、比例、标识号等数字 token 及显式未审批、未完成、未整改、未销项、待核实状态进行本地确定性比较，不通过则拒绝展示结果。
+
+该比较是保守的有限规则，不是实体识别或语义事实验证：不能保证中文数字、单位名称、设备与房号关联、责任归属或复杂否定等全部准确，可能拒绝部分合法重写。每条结果仍需人工核对，默认不修改原稿。测试包含数字/日期/金额/全半角、否定反转、明显提示注入、错误和取消样例。
+
 ## 验证边界
 
-`python3 -B tests/qwen_provider_test.py` 是合成的协议、文件哈希校验、模型专用模板参数、结果边界和拒绝网络单元测试。它不下载模型，不调用推理，也不证明真实模型准确性。新增专用托管 Apple Silicon 真实合成推理工作流（本开发 PR 自动选择 Qwen2.5，后续可手动调度任一款），在网络隔离下检验日期、金额及尚未审批状态；当前结果待 CI。实体设备仍需核实冷/暖速度、内存及操作体验。正式发行前须通过真实 MLX 推理回归，包含日期、金额、否定表达、未审批状态和安全退出。
+`python3 -B tests/qwen_provider_test.py` 和 `python3 -B tests/qwen_model_manager_test.py` 是合成的协议、安装清理、文件哈希校验、模型专用模板参数、结果边界和拒绝网络单元测试。它不下载模型，不调用推理，也不证明真实模型准确性。新增专用托管 Apple Silicon 便携运行时安装、模型管理器真实下载/验证及合成推理工作流（本开发 PR 自动选择 Qwen2.5，后续可手动调度任一款），在网络隔离下检验日期、金额及尚未审批状态；当前结果待 CI。实体设备仍需核实冷/暖速度、内存及操作体验。正式发行前须通过真实 MLX 推理回归，包含日期、金额、否定表达、未审批状态和安全退出。
 
 MLX LM：[开源仓库](https://github.com/ml-explore/mlx-lm)；固定运行时：[PyPI 0.32.2](https://pypi.org/project/mlx-lm/0.32.2/)。
