@@ -142,7 +142,7 @@
   const stamp=field.id==='body'?revision:projectUI.stamp;
   let prefix=value.slice(Math.max(0,pos-120),pos).split('\n').pop();
   if(prefix.charCodeAt(0)>=0xdc00&&prefix.charCodeAt(0)<=0xdfff)prefix=prefix.slice(1);
-  if(prefix.trim().length<3)return null;
+  if(prefix.trim().length<3&&!indexed.findShort(kind,prefix))return null;
   return {field,kind,pos,value,stamp,prefix};
  }
  function same(s){
@@ -173,7 +173,7 @@
   // Never load a model for each key. The optional provider is separately
   // registered and only considered after a committed-text idle interval.
   // No semantic catalog activation for the newly admitted minutes kind.
-  if(!provider||s.kind==='纪要'){clear();return}
+  if(!provider||s.kind==='纪要'||s.prefix.trim().length<3){clear();return}
   try{if(!provider.enabled()){clear();return}}catch(_){clear();return}
   timer=setTimeout(async()=>{
    timer=null;

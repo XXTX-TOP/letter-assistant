@@ -35,6 +35,31 @@ const {execFileSync}=require('node:child_process');
   const wordAfter=await saveWord('after.docx');assert(wordAfter.includes(suffix));
   await type('房号，'+prefix);await page.waitForTimeout(350);assert(await hint.isHidden());
   await type(prefix);await hint.waitFor({state:'visible'});await page.keyboard.press('Escape');assert(await hint.isHidden());assert.equal(await body.inputValue(),prefix);
+  // Two-character high-confidence term anchors, including one-character suffix.
+  await type('渗漏');await hint.waitFor({state:'visible'});await overlay.waitFor({state:'visible'});
+  assert.equal(await body.inputValue(),'渗漏');assert.equal(await overlay.textContent(),'水');
+  const shortBefore=await saveWord('short-before.docx');assert(shortBefore.includes('渗漏'));assert(!shortBefore.includes('渗漏水'));
+  await type('渗漏');await hint.waitFor({state:'visible'});await page.keyboard.press('Tab');assert.equal(await body.inputValue(),'渗漏水');
+  const shortAfter=await saveWord('short-after.docx');assert(shortAfter.includes('渗漏水'));
+  await type('多数渗漏');await page.waitForTimeout(350);assert(await hint.isHidden());
+  await type('房号：渗漏');await page.waitForTimeout(350);assert(await hint.isHidden());
+  await type('渗漏');await hint.waitFor({state:'visible'});await page.keyboard.press('Escape');assert(await hint.isHidden());assert.equal(await body.inputValue(),'渗漏');
+  await body.focus();
+  await page.evaluate(()=>{
+   const el=$('body');el.value='';el.setSelectionRange(0,0);
+   el.dispatchEvent(new Event('input',{bubbles:true}));
+   el.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+   el.value='shenlou';el.setSelectionRange(el.value.length,el.value.length);
+   el.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true,inputType:'insertCompositionText'}));
+  });
+  await page.waitForTimeout(250);assert(await hint.isHidden());
+  await page.evaluate(()=>{
+   const el=$('body');el.value='渗漏';el.setSelectionRange(el.value.length,el.value.length);
+   el.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'渗漏'}));
+  });
+  await hint.waitFor({state:'visible'});assert.equal(await body.inputValue(),'渗漏');assert.equal(await overlay.textContent(),'水');
+  await page.keyboard.press('Tab');assert.equal(await body.inputValue(),'渗漏水');
+  console.log('PASS actual two-Han engineering anchor, one-character ghost, Word before/after, IME and abstention');
   assert.deepEqual(errors,[]);
   console.log('PASS actual offline expanded phrase, real Word/PDF before and after explicit acceptance, sensitive token and Escape');
  }finally{await browser.close();await fs.rm(tmp,{recursive:true,force:true})}

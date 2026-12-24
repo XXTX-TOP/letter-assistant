@@ -29,7 +29,7 @@ def require(condition):
     if not condition:
         raise ValueError("Invalid professional phrase catalog")
 
-def compile_catalog(path):
+def compile_catalog(path, terms_path=None):
     path = Path(path)
     require(path.is_file() and not path.is_symlink() and path.stat().st_size <= 512_000)
     data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
@@ -56,4 +56,26 @@ def compile_catalog(path):
     require(type(choices) is list and all(type(k) is str for k in choices) and len(choices) == len(shortlist) and set(choices) == shortlist)
     # Only deterministic selector fields travel to the HTML; never inject
     # the semantic shortlist or infer an AI context from placement labels.
-    return {"schema": 1, "rows": rows}
+    result={"schema": 1, "rows": rows}
+    if terms_path is not None:
+        result["terms"] = compile_terms(terms_path)
+    return result
+
+
+def compile_terms(path):
+    path=Path(path)
+    require(path.is_file() and not path.is_symlink() and path.stat().st_size <= 64_000)
+    data=json.loads(path.read_text(encoding="utf-8"),object_pairs_hook=unique)
+    require(type(data) is dict and set(data)=={"schema","edition","source","entries"} and data["schema"]=="letter-engineering-terms/v1")
+    require(type(data["entries"]) is list and 1<=len(data["entries"])<=64)
+    anchors,ids,rows=set(),set(),[]
+    for row in data["entries"]:
+        require(type(row) is dict and set(row)=={"id","anchor","suffix","topic","kinds"})
+        ident,anchor,suffix,kinds=(row[k] for k in ("id","anchor","suffix","kinds"))
+        require(type(ident) is str and re.fullmatch(r"eng-\d{2,3}",ident) and ident not in ids)
+        require(type(anchor) is str and re.fullmatch(r"[\u3400-\u9fff]{2}",anchor) and anchor not in anchors)
+        require(type(suffix) is str and re.fullmatch(r"[\u3400-\u9fff]{1,5}",suffix) and not PRIVATE.search(anchor+suffix))
+        require(type(kinds) is list and 1<=len(kinds)<=5 and all(type(k) is str and k in ROLES for k in kinds) and len(set(kinds))==len(kinds))
+        require(type(row["topic"]) is str and 1<=len(row["topic"])<=30)
+        ids.add(ident);anchors.add(anchor);rows.append([anchor,suffix,kinds])
+    return rows

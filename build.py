@@ -29,7 +29,7 @@ html='\n'.join((src/p).read_text(encoding='utf-8') for p in parts)+'\n</script>\
 from phrase_catalog import compile_catalog
 marker='/* PROFESSIONAL_PHRASES_V1 */ null'
 if html.count(marker) != 1: raise ValueError('Professional phrase marker missing or duplicate')
-html=html.replace(marker,json.dumps(compile_catalog(root/'data'/'professional-phrases.v1.json'),ensure_ascii=False,separators=(',',':')))
+html=html.replace(marker,json.dumps(compile_catalog(root/'data'/'professional-phrases.v1.json',root/'data'/'engineering-terms.v1.json'),ensure_ascii=False,separators=(',',':')))
 
 version=json.loads((root/'.codex-plugin/plugin.json').read_text(encoding='utf-8'))['version']
 sys.path.insert(0,str(root/'packaging'))

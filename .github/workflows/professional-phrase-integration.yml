@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'data/professional-phrases.v1.json'
+      - 'data/engineering-terms.v1.json'
       - 'phrase_catalog.py'
       - 'src/phrase-index.js'
       - 'src/inline-completion.js'

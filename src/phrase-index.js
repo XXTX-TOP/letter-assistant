@@ -16,7 +16,8 @@ const letterPhraseIndex=(()=>{
  });
  function create(legacy,kinds,compiled){
   const maps=Object.fromEntries(Object.keys(roleOrder).map(k=>[k,new Map()]));
-  let longest=0,entries=0;
+  const shortMaps=Object.fromEntries(Object.keys(roleOrder).map(k=>[k,new Map()]));
+  let longest=0,entries=0,shortAnchors=0;
   function add(group,phrase,order,role,legacyRow,id){
    if(!own(maps,group)||typeof phrase!=='string'||phrase.length<3||phrase.length>32||!text.test(phrase))throw Error('Invalid phrase entry');
    const rank=legacyRow?-1:roleOrder[group].indexOf(role);
@@ -51,19 +52,50 @@ const letterPhraseIndex=(()=>{
      add(groupFor[kind],phrase,priority,role,false,id);
     }
    }
+   if(compiled.terms!==undefined){
+    if(!Array.isArray(compiled.terms)||compiled.terms.length>64)throw Error('Invalid short engineering terms');
+    const anchors=new Set();
+    for(const row of compiled.terms){
+     if(!Array.isArray(row)||row.length!==3)throw Error('Invalid short engineering term');
+     const [anchor,suffix,allowed]=row;
+     if(typeof anchor!=='string'||!/^[\u3400-\u9fff]{2}$/u.test(anchor)||anchors.has(anchor)||
+        typeof suffix!=='string'||!/^[\u3400-\u9fff]{1,5}$/u.test(suffix)||privateText.test(anchor+suffix)||
+        !Array.isArray(allowed)||allowed.length<1||allowed.length>5||new Set(allowed).size!==allowed.length)throw Error('Invalid short engineering term');
+     anchors.add(anchor);
+     for(const kind of allowed){
+      if(!own(groupFor,kind))throw Error('Invalid short engineering kind');
+      shortMaps[groupFor[kind]].set(anchor,suffix);
+     }
+    }
+    shortAnchors=anchors.size;
+   }
   }
   // Bounded by at most 31 lookups and a 120-character admitted line.
   const maxPrefix=Math.min(31,longest),prefixes=Object.values(maps).reduce((n,m)=>n+m.size,0);
+  function admitted(kind,line){
+   return typeof kind==='string'&&own(kinds,kind)&&typeof line==='string'&&line.length<=120&&lineText.test(line)&&!privateText.test(line);
+  }
+  // Only reviewed two-Han anchors. Standalone/after punctuation is safe;
+  // within a running sentence require a bounded neutral engineering context.
+  const boundary=/[，。；：！？、（）《》“”‘’…— \u3000]$/u;
+  const context=/(?:发现|存在|疑似|未见|排查|核实|处理|检查|核查|复查|观察|出现|协调|涉及|关于|针对|现场|组织|检查了|防止|需|对|与|及|和|无|的)$/u;
+  function findShort(kind,line){
+   if(!admitted(kind,line)||line.length<2)return null;
+   const suffix=shortMaps[kinds[kind]]?.get(line.slice(-2));
+   if(!suffix)return null;
+   const before=line.slice(0,-2);
+   return !before||boundary.test(before)||context.test(before)?suffix:null;
+  }
   function find(kind,line){
-   if(typeof kind!=='string'||!own(kinds,kind)||typeof line!=='string'||line.length>120||!lineText.test(line)||privateText.test(line))return null;
+   if(!admitted(kind,line))return null;
    const map=maps[kinds[kind]];
    if(!map)return null;
    for(let n=Math.min(line.length,maxPrefix);n>=3;n--){
     const result=map.get(line.slice(-n));if(result)return result.suffix;
    }
-   return null;
+   return findShort(kind,line);
   }
-  return Object.freeze({find,stats:Object.freeze({entries,prefixes,maxPrefix})});
+  return Object.freeze({find,findShort,stats:Object.freeze({entries,prefixes,maxPrefix,shortAnchors})});
  }
  return Object.freeze({create});
 })();

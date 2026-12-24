@@ -7,11 +7,14 @@ const a=source.indexOf(' const groups='),b=source.indexOf(' const owns=');
 assert(a>=0&&b>a);
 const {groups,types}=new Function(source.slice(a,b)+'return {groups,types}')();
 const file=path.resolve(__dirname,'../data/professional-phrases.v1.json');
-const compile=path=>spawnSync('python3',['-B','-c','import json,sys; from phrase_catalog import compile_catalog; print(json.dumps(compile_catalog(sys.argv[1])))',path],{encoding:'utf-8',cwd:pathRoot});
+const termFile=path.resolve(__dirname,'../data/engineering-terms.v1.json');
+const compile=(path,terms=termFile)=>spawnSync('python3',['-B','-c','import json,sys; from phrase_catalog import compile_catalog; print(json.dumps(compile_catalog(sys.argv[1],sys.argv[2])))',path,terms],{encoding:'utf-8',cwd:pathRoot});
 const pathRoot=path.resolve(__dirname,'..');
 const run=compile(file);assert.equal(run.status,0,run.stderr);
 const data=JSON.parse(run.stdout),asset=JSON.parse(fs.readFileSync(file,'utf8'));
-assert.equal(data.rows.length,250);assert.equal(Object.keys(data).sort().join(','),'rows,schema');
+assert.equal(data.rows.length,250);assert.equal(Object.keys(data).sort().join(','),'rows,schema,terms');
+const terms=JSON.parse(fs.readFileSync(termFile,'utf8'));
+assert.equal(data.terms.length,36);
 assert(!JSON.stringify(data).includes('semanticReviewShortlist'));
 const engine=create(groups,types,data);assert(engine.stats.maxPrefix<=31&&engine.stats.prefixes<30000);
 assert.equal(Object.values(groups).flat().length,23);
@@ -36,15 +39,21 @@ const examples=[
  ['函','请协助提供拟移交资料清单。',null],
  ['纪要','拟将',null],
  ['函','文号：烦请贵中心',null],
- ['函','请协助提供拟移交\n',null]
+ ['函','请协助提供拟移交\n',null],
+ ['工作联系函','渗漏','水'],['函','发现渗漏','水'],['函','未见渗漏','水'],
+ ['函','排水','管道'],['函','消防','系统'],['函','墙面','基层'],
+ ['函','多数渗漏',null],['函','渗漏水',null],['函','房号：渗漏',null],['函','编号A100渗漏',null],
+ ['未知','渗漏',null],['函','情况',null],['函','建议明确整改','措施及实施条件。']
 ];
 for(const [kind,line,want] of examples)assert.equal(engine.find(kind,line),want,kind+': '+line);
+for(const term of terms.entries)for(const kind of term.kinds)assert.equal(engine.find(kind,term.anchor),term.suffix,kind+' '+term.anchor);
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'phrase-schema-'));
 try{
  for(const mutate of [
   a=>{a.schema='unknown'},a=>{a.entries[0].text='手机号码：'},a=>{a.entries[0].id=a.entries[1].id},
   a=>{a.entries[0].text='坏</script>'},a=>{a.entries[0].kinds=['未知']},a=>{a.entries[0].minPrefix=1}
  ]){const q=JSON.parse(JSON.stringify(asset));mutate(q);const p=path.join(tmp,'input.json');fs.writeFileSync(p,JSON.stringify(q));assert.notEqual(compile(p).status,0)}
+ for(const mutate of [a=>{a.entries[0].anchor='渗'},a=>{a.entries[0].suffix='水123'},a=>{a.entries[1].anchor=a.entries[0].anchor},a=>{a.entries[0].suffix='身份证'}]){const q=JSON.parse(JSON.stringify(terms));mutate(q);const p=path.join(tmp,'terms.json');fs.writeFileSync(p,JSON.stringify(q));assert.notEqual(compile(file,p).status,0)}
 }finally{fs.rmSync(tmp,{recursive:true,force:true})}
 // A measured, informational microbenchmark, not a release performance claim.
 const lines=examples.map(([k,l])=>[k,l]);
@@ -56,5 +65,5 @@ for(let round=0;round<5;round++){
  runs.push(performance.now()-start);
 }
 assert(count>0);runs.sort((a,b)=>a-b);
-console.log(JSON.stringify({phrases:273,newPhrases:250,examples:examples.length,schemaRejections:6,prefixes:engine.stats.prefixes,maxLookups:engine.stats.maxPrefix-2,lookup100kMedianMsPer20k:runs[2],samplesMs:runs}));
+console.log(JSON.stringify({phrases:273,newPhrases:250,examples:examples.length,schemaRejections:10,shortAnchors:engine.stats.shortAnchors,shortKindChecks:terms.entries.reduce((n,x)=>n+x.kinds.length,0),prefixes:engine.stats.prefixes,maxLookups:engine.stats.maxPrefix-2,lookup100kMedianMsPer20k:runs[2],samplesMs:runs}));
 console.log('PASS professional phrase index, legacy behavior, schema and privacy boundaries');
