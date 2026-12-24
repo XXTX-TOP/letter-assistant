@@ -1,0 +1,138 @@
+name: Dedicated macOS ARM64 Foundation Models proof
+on:
+  push:
+    branches: [codex/selfhost-mac-arm64-foundation-1224]
+permissions: {}
+concurrency:
+  group: dedicated-selfhost-mac-arm64-foundation
+  cancel-in-progress: false
+jobs:
+  foundation:
+    if: >-
+      github.repository == 'XXTX-TOP/letter-assistant' &&
+      github.actor == 'XXTX-TOP' &&
+      github.triggering_actor == 'XXTX-TOP' &&
+      github.ref == 'refs/heads/codex/selfhost-mac-arm64-foundation-1224' &&
+      github.event_name == 'push' &&
+      github.event.created == true &&
+      github.event.deleted == false &&
+      github.event.forced == false &&
+      github.run_attempt == 1 &&
+      github.workflow_sha == github.sha
+    runs-on: [self-hosted, macOS, ARM64, letter-mac-arm64-compile, letter-mac-arm64-compile-3]
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Verify fixed Apple Foundation Models provider and one synthetic inference
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(/usr/bin/uname -m)" = arm64
+          /usr/bin/xcrun swiftc --version
+          /usr/bin/xcrun --sdk macosx --show-sdk-version
+          tmp="$(/usr/bin/mktemp -d "${RUNNER_TEMP}/letter-foundation-proof.XXXXXX")"
+          trap '/bin/rm -rf -- "$tmp"' EXIT
+          /bin/mkdir -p "$tmp/src/packaging" "$tmp/src/tests" "$tmp/home" "$tmp/temp" "$tmp/modules"
+          envsafe() { /usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$tmp/home" CFFIXED_USER_HOME="$tmp/home" TMPDIR="$tmp/temp/" LANG=en_US.UTF-8 "$@"; }
+          cd "$tmp/src"
+          fixed=34a01db062a37ab79c87761f4d5d8fa4f41eda73
+          while read -r hash path; do
+            if ! envsafe /usr/bin/curl --proto '=https' --fail --silent --show-error --max-time 60 --max-redirs 0 --output "$path" "https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/$fixed/$path" >"$tmp/download.log" 2>&1; then
+              echo 'Fixed source download failed'; exit 1
+            fi
+            test "$(envsafe /usr/bin/git hash-object --no-filters "$path")" = "$hash" || { echo 'Fixed source integrity failure'; exit 1; }
+          done <<'MANIFEST'
+          e9604899a2844a4441b51e6b0a414489ba8060c3 packaging/NativeAI.swift
+          faa1c1a6a136e46dfcfc34e5e0197c7a7c73adae tests/NativeAITest.swift
+          MANIFEST
+          echo 'Fixed source integrity PASS (2 files)'
+          if ! envsafe /usr/bin/xcrun swiftc -parse-as-library -target arm64-apple-macos11.0 -module-cache-path "$tmp/modules" -framework Cocoa -framework WebKit packaging/NativeAI.swift tests/NativeAITest.swift -o "$tmp/NativeAIChecks" >"$tmp/protocol-build.log" 2>&1; then
+            echo 'Native AI protocol compilation failed'; exit 1
+          fi
+          if ! envsafe "$tmp/NativeAIChecks" >"$tmp/protocol.log" 2>&1; then
+            echo 'Native AI protocol fixture failed'; exit 1
+          fi
+          /usr/bin/grep -Fx 'Local AI input bounds, output validation, cancellation and availability checks passed; no inference performed' "$tmp/protocol.log"
+          /bin/cat > "$tmp/src/tests/RealFoundationProbe.swift" <<'SWIFT'
+          import Foundation
+          import Darwin
+          #if canImport(FoundationModels) && arch(arm64)
+          import FoundationModels
+          #endif
+
+          @main
+          struct RealFoundationProbe {
+              @MainActor static func main() async {
+                  #if canImport(FoundationModels) && arch(arm64)
+                  guard #available(macOS 26.0, *) else {
+                      print("UNAVAILABLE: requires macOS 26 or newer"); exit(78)
+                  }
+                  switch SystemLanguageModel.default.availability {
+                  case .available:
+                      guard SystemLanguageModel.default.supportsLocale(Locale(identifier:"zh-Hans")) else {
+                          print("UNAVAILABLE: Simplified Chinese not supported"); exit(78)
+                      }
+                  case .unavailable(let reason):
+                      switch reason {
+                      case .deviceNotEligible: print("UNAVAILABLE: device or region not eligible")
+                      case .appleIntelligenceNotEnabled: print("UNAVAILABLE: Apple Intelligence not enabled")
+                      case .modelNotReady: print("UNAVAILABLE: model not ready")
+                      @unknown default: print("UNAVAILABLE: unspecified system model reason")
+                      }
+                      exit(78)
+                  @unknown default:
+                      print("UNAVAILABLE: unknown system availability"); exit(78)
+                  }
+                  guard LocalAIProvider.unavailableReason() == nil else {
+                      print("UNAVAILABLE: native provider rejected availability"); exit(78)
+                  }
+                  print("AVAILABLE: native system model supports Simplified Chinese")
+                  let sample = "拟于2026年12月25日办理，金额100.20元，尚未审批。"
+                  guard let request = LocalAIRequest(selection:["field":"body","text":sample]),
+                        request.text == sample else {
+                      print("FAIL: synthetic request validation"); exit(1)
+                  }
+                  do {
+                      var state = LocalAIReviewState()
+                      let token = state.start()
+                      let suggestion = try await LocalAIProvider.generate(request, action:.polish)
+                      guard state.complete(token,suggestion:suggestion), let text=state.result else {
+                          print("FAIL: synthetic response validation"); exit(1)
+                      }
+                      let normalized=text.components(separatedBy:.whitespacesAndNewlines).joined()
+                      let date=normalized.contains("2026年12月25日")
+                      let amount=normalized.contains("100.20元")
+                      let negative=["尚未审批","未审批","尚未批准","尚未获批","未获批准","未经审批","未通过审批","待审批","有待审批"].contains(where:{normalized.contains($0)})
+                      let contradictory=["已审批","已批准","已经审批","已获批准","已经批准","已获批","已通过审批"].contains(where:{normalized.contains($0)})
+                      print("SYNTHETIC literal date preserved: \(date)")
+                      print("SYNTHETIC literal amount preserved: \(amount)")
+                      print("SYNTHETIC pending approval marker preserved: \(negative)")
+                      print("SYNTHETIC contradictory approval marker absent: \(!contradictory)")
+                      state.cancel()
+                      guard date && amount && negative && !contradictory else {
+                          print("FAIL: one synthetic inference did not meet literal fact checks"); exit(1)
+                      }
+                      print("PASS: one actual native Foundation Models Chinese polish and literal fact checks")
+                  } catch {
+                      print("FAIL: native system model generation did not complete"); exit(1)
+                  }
+                  #else
+                  print("UNAVAILABLE: native Foundation Models SDK or architecture missing"); exit(78)
+                  #endif
+              }
+          }
+          SWIFT
+          if ! envsafe /usr/bin/xcrun swiftc -parse-as-library -target arm64-apple-macos11.0 -module-cache-path "$tmp/modules" -framework Cocoa -framework WebKit packaging/NativeAI.swift tests/RealFoundationProbe.swift -o "$tmp/RealFoundationProbe" >"$tmp/probe-build.log" 2>&1; then
+            echo 'Real Foundation Models probe compilation failed'; exit 1
+          fi
+          result=0
+          envsafe "$tmp/RealFoundationProbe" >"$tmp/probe.log" 2>&1 || result=$?
+          /usr/bin/grep -Ex '(UNAVAILABLE: (requires macOS 26 or newer|Simplified Chinese not supported|device or region not eligible|Apple Intelligence not enabled|model not ready|unspecified system model reason|unknown system availability|native provider rejected availability|native Foundation Models SDK or architecture missing)|AVAILABLE: native system model supports Simplified Chinese|SYNTHETIC (literal date preserved|literal amount preserved|pending approval marker preserved|contradictory approval marker absent): (true|false)|FAIL: (synthetic request validation|synthetic response validation|one synthetic inference did not meet literal fact checks|native system model generation did not complete)|PASS: one actual native Foundation Models Chinese polish and literal fact checks)' "$tmp/probe.log" || true
+          if test "$result" -eq 78; then
+            echo 'UNVERIFIED: actual hardware inference unavailable; no settings changed, no fallback and no retry'
+            exit 78
+          fi
+          test "$result" -eq 0 || { echo 'Native system model probe failed'; exit 1; }
+          /usr/bin/grep -Fx 'PASS: one actual native Foundation Models Chinese polish and literal fact checks' "$tmp/probe.log" >/dev/null
