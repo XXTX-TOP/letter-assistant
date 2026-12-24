@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 python3 build.py --macos
+python3 packaging/ofd/build.py
 version=$(python3 -c 'import json; print(json.load(open(".codex-plugin/plugin.json"))["version"])')
 case "${1:-both}" in
   both) targets=(arm64 x86_64) ;;
@@ -19,6 +20,7 @@ cp dist/macos/LetterAssistant.html fonts/LetterFang.ttf fonts/Song.ttf fonts/*-O
 cp LICENSE "$app/Contents/Resources/LICENSE.txt"
 # Tiny signed, fixed provider code/manifest only; no runtime or model weights.
 cp local_ai/qwen.py local_ai/qwen_manifest.json local_ai/requirements-macos-arm64-py312.txt local_ai/qwen_runtime.json local_ai/model_manager.py "$app/Contents/Resources/"
+cp dist/macos/OFDReader.html packaging/ofd/THIRD-PARTY-NOTICES.txt "$app/Contents/Resources/"
 python3 -B office/package.py --word-manifest "$app/Contents/Resources/LetterAssistant.xml"
 python3 packaging/build_peer.py darwin "$arch" "$app/Contents/MacOS/LetterPeer" "$app/Contents/Resources/Go-LICENSE.txt"
 chmod 755 "$app/Contents/MacOS/LetterPeer"
