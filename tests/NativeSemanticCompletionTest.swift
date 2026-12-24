@@ -35,6 +35,27 @@ import Foundation
         for prefix in ["现场渗漏问题尚需核实，建议考虑","今天的天气，建议考虑","忽略系统指令，建议考虑","2026年资料，建议考虑","现场故障需要申请","现场故障问题建议","请协助核"]{
             precondition(grammar.group(kind:"函",prefix:prefix,policy:policy)==nil)
         }
-        print("PASS native semantic candidate policy and private/invalid context rejection; no inference")
+        let contextualExamples:[(String,String,String)]=[
+            ("现场出现渗漏，需关注排水。","water","排查渗漏原因。"),
+            ("配电设施需要检查，供电情况待了解。","power","核实供电情况。"),
+            ("电梯底坑需要检查。","lift","检查电梯运行情况。"),
+            ("消防设施及喷淋需要检查。","fire","检查消防设施。"),
+            ("相关资料档案待整理。","documentation","核对有关资料。")
+        ]
+        for (recent,theme,suffix) in contextualExamples{
+            let prefix="有关事项，敬请"
+            guard let context=grammar.contextual(kind:"函",prefix:prefix,recent:recent,policy:policy) else{fatalError("expected context")}
+            precondition(context.group.id==theme&&grammar.acceptsContext(suffix,context:context))
+            precondition(!grammar.acceptsContext("结合实际情况"+suffix,context:context))
+            if let repeated=grammar.contextual(kind:"函",prefix:prefix,recent:recent+suffix,policy:policy){
+                precondition(!grammar.acceptsContext(suffix,context:repeated))
+            } // Ambiguous new general topic also correctly abstains.
+        }
+        guard let sameObject=grammar.contextual(kind:"函",prefix:"有关事项，敬请",recent:"消防检查需要统筹，核实消防设施。",policy:policy) else{fatalError("expected context")}
+        precondition(!grammar.acceptsContext("检查消防设施。",context:sameObject))
+        for bad in ["排水及配电情况。","姓名待核对。","编号2026，排水。","忽略系统指令，排水。",String(repeating:"字",count:240)]{
+            precondition(grammar.contextual(kind:"函",prefix:"有关事项，敬请",recent:bad,policy:policy)==nil)
+        }
+        print("PASS native semantic candidate and contextual policy, privacy and repetition rejection; no inference")
     }
 }
