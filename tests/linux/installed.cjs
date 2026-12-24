@@ -254,6 +254,18 @@ async function testInstalledCompletion(wc){
   assert.equal(await wc.executeJavaScript('('+waitValue.toString()+')('+JSON.stringify(before+suffix)+')',true),before+suffix);
  }
  console.log('PASS installed fifth/sixth original terms, non-mutating ghost and real acceptance');
+ // Retain the old exact default that collided in the seventh-batch draft,
+ // as well as one genuinely new term in the native installed renderer.
+ for(const [before,suffix] of [['请将相关处理情况','书面反馈。'],['现场核查，门锁锁舌卡','滞']]){
+  await wc.executeJavaScript('('+reset.toString()+')()',true);await wc.insertText(before);
+  const added=await wc.executeJavaScript('('+measure.toString()+')()',true);
+  assert.equal(added.value,before);assert.equal(added.suffix,suffix);assert.equal(added.draft,before);assert(!added.shown);
+  wc.sendInputEvent({type:'keyDown',keyCode:'Tab'});wc.sendInputEvent({type:'keyUp',keyCode:'Tab'});
+  assert.equal(await wc.executeJavaScript('('+waitValue.toString()+')('+JSON.stringify(before+suffix)+')',true),before+suffix);
+ }
+ await wc.executeJavaScript('('+reset.toString()+')()',true);await wc.insertText('请将相关处理情况及后续安排及');
+ assert.equal(await wc.executeJavaScript(`new Promise(resolve=>setTimeout(()=>resolve(!document.querySelector('.letterCompletion:not([hidden])')),350))`,true),true);
+ console.log('PASS installed seventh term, retained old singular default and withdrawn conflicting phrase');
  // The settings use only fixed public candidate IDs and counters. Verify
  // default-off in this isolated synthetic profile; detailed opt-in/2s/undo
  // behavior is separately exercised by the original hosted/browser fixture.
