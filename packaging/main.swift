@@ -94,6 +94,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private var desktop: AnyObject?
 #endif
     private let updates = UpdateMenu()
+    private let languageTool = NativeLanguageTool()
     private let helpBook = NativeHelp()
     private lazy var peers = NativePeer(page)
     private lazy var vault = NativeVault(page)
@@ -138,6 +139,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         for (label,action,key) in [("撤销","undo:","z"),("重做","redo:","Z"),("剪切","cut:","x"),("复制","copy:","c"),("粘贴","paste:","v"),("全选","selectAll:","a")] {
             edit.addItem(withTitle:label,action:Selector(action),keyEquivalent:key)
         }
+        edit.addItem(.separator())
+        let languageItem=edit.addItem(withTitle:"本机文字复核…",action:#selector(showLanguageReview),keyEquivalent:"")
+        languageItem.target=self
         let editItem = NSMenuItem();menu.addItem(editItem);editItem.submenu=edit
         NSApp.mainMenu = menu
         let config = WKWebViewConfiguration()
@@ -356,6 +360,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         os_log("Letter WebContent process terminated",type:.error)
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.suspendTransfer()
     }
+    @objc private func showLanguageReview() {languageTool.open(for:window)}
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
     func webView(_ webView:WKWebView, decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping (WKNavigationActionPolicy)->Void) {
         decisionHandler(action.request.url?.resolvingSymlinksInPath() == page.resolvingSymlinksInPath() ? .allow : .cancel)
