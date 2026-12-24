@@ -216,8 +216,8 @@ final class NativePDFReview: NSObject, NSWindowDelegate, PDFViewDelegate {
     }
 
     // Deliberately never hand URL or remote GoTo actions to the workspace.
-    func pdfViewWillClick(onLink sender: PDFView, with url: URL) {}
-    func pdfViewOpenPDF(_ sender: PDFView, forRemoteGoToAction action: PDFActionRemoteGoTo) {}
+    nonisolated func pdfViewWillClick(onLink sender: PDFView, with url: URL) {}
+    nonisolated func pdfViewOpenPDF(_ sender: PDFView, forRemoteGoToAction action: PDFActionRemoteGoTo) {}
 }
 
 final class ReviewPDFView: PDFView {
