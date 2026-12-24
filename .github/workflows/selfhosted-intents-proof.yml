@@ -1,0 +1,100 @@
+name: One-time synthetic App Intents metadata proof (compile-7)
+on:
+  push:
+    branches: ['codex/selfhosted-intents-proof-eab09ec56f-1224']
+permissions: {}
+concurrency:
+  group: single-intents-proof-eab09ec56f
+  cancel-in-progress: false
+jobs:
+  metadata:
+    if: >-
+      github.repository == 'XXTX-TOP/letter-assistant' &&
+      github.repository_id == '1494600358' &&
+      github.actor == 'XXTX-TOP' && github.actor_id == '69441812' &&
+      github.triggering_actor == 'XXTX-TOP' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/codex/selfhosted-intents-proof-eab09ec56f-1224' &&
+      github.workflow_ref == 'XXTX-TOP/letter-assistant/.github/workflows/selfhosted-intents-proof.yml@refs/heads/codex/selfhosted-intents-proof-eab09ec56f-1224' &&
+      github.workflow_sha == github.sha &&
+      github.event.after == github.sha &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.created == true && github.event.forced == false && github.event.deleted == false &&
+      github.run_attempt == '1'
+    runs-on: [self-hosted, macOS, ARM64, letter-mac-arm64-compile, letter-mac-arm64-compile-7]
+    timeout-minutes: 20
+    steps:
+      - name: Verify pinned source, synthetic typed handoff and actual metadata (no system registration)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_OS" = macOS
+          test "$RUNNER_ARCH" = ARM64
+          test "$(uname -m)" = arm64
+          isolated="$(/usr/bin/mktemp -d "$RUNNER_TEMP/intents-proof.XXXXXXXX")"
+          trap '/bin/rm -rf -- "$isolated"' EXIT
+          src="$isolated/src"
+          /bin/mkdir -p "$isolated/home" "$isolated/tmp" "$isolated/cache" "$isolated/swift-modules" "$src"
+          /bin/chmod 700 "$isolated" "$isolated/home" "$isolated/tmp" "$isolated/cache"
+          safe() {
+            /usr/bin/env -i HOME="$isolated/home" CFFIXED_USER_HOME="$isolated/home" \
+              TMPDIR="$isolated/tmp/" XDG_CACHE_HOME="$isolated/cache" LC_ALL=en_US.UTF-8 \
+              PATH="/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin" \
+              GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_OPTIONAL_LOCKS=0 \
+              GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=0 \
+              PYTHONDONTWRITEBYTECODE=1 "$@"
+          }
+          check() {
+            local name="$1"; shift
+            if ! safe "$@" > "$isolated/$name.log" 2>&1; then
+              printf 'FAILED: %s (raw host logs not published)\n' "$name" >&2
+              exit 1
+            fi
+          }
+          cd "$src"
+          check source-init /usr/bin/git -c core.hooksPath=/dev/null init --template= --quiet
+          check source-fetch /usr/bin/git -c core.hooksPath=/dev/null -c credential.helper= -c fetch.recurseSubmodules=false -c protocol.file.allow=never -c protocol.ext.allow=never fetch --no-tags --no-recurse-submodules --depth=1 https://github.com/XXTX-TOP/letter-assistant.git eab09ec56fca242354785b54d2ff89b8fa554be2
+          check source-checkout /usr/bin/git -c core.hooksPath=/dev/null -c submodule.recurse=false checkout --detach FETCH_HEAD
+          test "$(safe /usr/bin/git rev-parse HEAD)" = eab09ec56fca242354785b54d2ff89b8fa554be2
+          test "$(safe /usr/bin/git rev-parse 'HEAD^{tree}')" = c0c91db242ab05ecfb40664fe8c42e38d5c6b6f1
+          test -z "$(safe /usr/bin/git -c core.fsmonitor=false -c core.untrackedCache=false status --porcelain --untracked-files=all)"
+          safe /usr/bin/shasum -a 256 -c <<'SHA256'
+          9a63a6f57902fa708067423478c0ee4f43613bde9890df0e6c7f49014693d442  packaging/main.swift
+          cb94f7be227f5d90d8d7e17bc4db55a4089230ef9f317f99e3ff8caaa36b569a  packaging/NativeIntents.swift
+          2fc53aba3c287bd38c1c1f8eba168ebe314f53f1142e808da876ba170f0db62f  packaging/swift_build.py
+          3b8e342db60701073e8812def80dcfe114f972808a399266dab67e5e49c6c651  prototypes/app-intents/build.py
+          9ae889d44a7d47511b47d3c8b9e1da403a5705a153accaac87be4b833e308832  tests/AppIntentsPreviewTest.swift
+          eb93079c4c93d45e1bb36d652f1f78654f9efcff6a9c98dea081de13ef583053  tests/app-intents-bridge.cjs
+          48a9c24f7dbfcccdd5f892d0e0cc8a4dc40f0e284eed96b769a8f066cfe3d866  tests/app-intents-project.py
+          2c20598771168952f34f7c5fe85e37bebd5aa18330817ba77de2370b6ae92449  build.py
+          d4e1b53386e6bb8feee22638d0fcb9d7617502bb3045ad15c36f395fa740736b  distribution_fonts.py
+          4de4a6926f4e7f8fb75f3ec82e7b6635b110ac7ed47f43d6d7c01debe549c555  packaging/handbook.py
+          SHA256
+          check project /usr/bin/python3 -B tests/app-intents-project.py
+          grep -Fx 'PASS isolated Xcode preview project contract (not compiled on Linux)' "$isolated/project.log"
+          node=''
+          for bin in /opt/homebrew/bin/node /usr/local/bin/node; do
+            if [ -x "$bin" ]; then node="$bin"; break; fi
+          done
+          test -n "$node" || { echo 'Node not preinstalled; no installation attempted.'; exit 1; }
+          check bridge "$node" tests/app-intents-bridge.cjs
+          grep -Fx 'PASS typed template handoff: five allowed, rejected unsafe/busy, preserved guard, no fresh/export/overwrite calls' "$isolated/bridge.log"
+          check compile /usr/bin/xcrun swiftc -parse-as-library -target arm64-apple-macos13.0 \
+            -module-cache-path "$isolated/swift-modules" -D LETTER_APP_INTENTS_PREVIEW \
+            packaging/NativeIntents.swift tests/AppIntentsPreviewTest.swift -o "$isolated/intent-fixture"
+          check direct "$isolated/intent-fixture"
+          grep -Fx 'App Intent typed dispatch, latest/expired startup, busy and direct perform fixture passed; no system Shortcut invoked' "$isolated/direct.log"
+          check metadata /usr/bin/python3 -B prototypes/app-intents/build.py --metadata-only --output "$isolated/proof"
+          grep -E '^Xcode App Intents metadata extraction: [1-9][0-9]* nonempty files; metadata-only proof, no signing or launch\.$' "$isolated/metadata.log"
+          grep -q 'ExtractAppIntentsMetadata' "$isolated/proof/build.log"
+          app="$isolated/proof/Build/LetterIntentsPreview.app"
+          test "$(/usr/bin/plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = com.xxtx.letter-assistant.intents-preview
+          safe /usr/bin/python3 -B - "$app" <<'PY'
+          import pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          folders = [p for p in root.rglob('*') if p.is_dir() and p.name.lower() == 'metadata.appintents']
+          count = sum(1 for folder in folders for p in folder.rglob('*') if p.is_file() and p.stat().st_size > 0)
+          assert count > 0, 'No actual metadata files'
+          print(f'PASS independently counted {count} nonempty App Intents metadata files')
+          PY
+          echo 'PASS immutable synthetic App Intents metadata only; no system shortcut discovery/invocation attempted'
