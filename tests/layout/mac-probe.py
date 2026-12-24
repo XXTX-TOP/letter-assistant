@@ -36,7 +36,7 @@ def production_sources():
         files.append("WordAddin")
     if (ROOT / "packaging/NativeAI.swift").is_file():
         files.append("NativeAI")
-    for name in ("NativeQuickLook", "NativeThumbnails", "NativeFileIntegrity", "NativeLanguage", "NativeSpeech", "NativeSpotlight"):
+    for name in ("NativeQuickLook", "NativeThumbnails", "NativeFileIntegrity", "NativeLanguage", "NativeSpeech", "NativeDocKind", "NativeSpotlight"):
         if (ROOT / "packaging" / (name + ".swift")).is_file():
             files.append(name)
     return [ROOT / "packaging" / (name + ".swift") for name in files]
