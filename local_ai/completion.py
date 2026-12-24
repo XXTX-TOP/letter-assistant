@@ -175,7 +175,26 @@ def focused_recent(recent,grammar):
         at=recent.rfind(marker)
         if at>=0:
             start=max(start,at+len(marker))
+    # Additional natural, explicit sectional switch: sentence boundary,
+    # bounded marker + an active work verb. Quoted/negated prose cannot
+    # introduce a switch. Existing signed transition phrases are unchanged.
+    for match in re.finditer(r"(?:^|[。！？；])[ 　]*本段(?:单独|仅|只|另行)(?=(?:需要|讨论|关注|说明|核对|研究|评估|明确|汇集|处理|梳理|核实))", recent):
+        before=recent[:match.start()]
+        if before.count("“")==before.count("”") and before.count("‘")==before.count("’"):
+            start=max(start,match.end())
     return recent[start:] if start>=0 else recent
+
+
+def generic_context_bridge(prefix,grammar):
+    # A connector about preparing generic paperwork or communicating is
+    # not itself a new topic. Concrete documents, entities or requested
+    # actions are not within this exact small grammar.
+    for tail in grammar["contextTails"]:
+        if prefix.endswith(tail) and len(prefix)>len(tail) and prefix[-len(tail)-1] in "，。；：、 \u3000":
+            lead=prefix[:-len(tail)-1]
+            if re.fullmatch(r"(?:(?:为便于|便于|为)(?:进一步)?沟通|为(?:完善|形成|补齐|准备)(?:(?:准确|完整|必要)(?:申请|报审|报送|汇报)?|(?:申请|报审|报送|汇报))材料)",lead):
+                return True
+    return False
 
 
 def pick_context(hints,grammar):
@@ -201,6 +220,8 @@ def pick_context(hints,grammar):
 
 
 def contextual_current(prefix,grammar):
+    if generic_context_bridge(prefix,grammar):
+        return None,False
     hints=projected_hints(prefix,grammar)
     group,ambiguous=pick_context(hints,grammar)
     if ambiguous:return None,True

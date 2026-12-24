@@ -32,7 +32,12 @@ jobs:
           cat tests/paragraph_blind.jsonl >> "$p/corpus.jsonl"
           node tests/paragraph_context.cjs src/semantic-completion.js "$p/corpus.jsonl" "$p/contexts.jsonl"
           python3 -B tests/paragraph_eval.py . "$p/corpus.jsonl" "$p/contexts.jsonl" "$p/results.jsonl" "$p/summary.json" --gate
-          (cd "$p"; sha256sum corpus.jsonl contexts.jsonl results.jsonl summary.json independent64-results.json > SHA256SUMS)
+          cat tests/paragraph_natural100.jsonl tests/paragraph_structural28.jsonl > "$p/natural-corpus.jsonl"
+          node tests/paragraph_context.cjs src/semantic-completion.js "$p/natural-corpus.jsonl" "$p/natural-contexts.jsonl"
+          python3 -B tests/paragraph_natural_gate.py . "$p/results.jsonl" "$p/natural-corpus.jsonl" "$p/natural-contexts.jsonl" "$p/natural-results.jsonl" "$p/natural-summary.json"
+          cat "$p/contexts.jsonl" "$p/natural-contexts.jsonl" > "$p/native-contexts.jsonl"
+          cat "$p/results.jsonl" "$p/natural-results.jsonl" > "$p/native-results.jsonl"
+          (cd "$p"; sha256sum corpus.jsonl contexts.jsonl results.jsonl summary.json independent64-results.json natural-corpus.jsonl natural-contexts.jsonl natural-results.jsonl natural-summary.json native-contexts.jsonl native-results.jsonl > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: paragraph-context-proof
@@ -68,4 +73,4 @@ jobs:
         run: |
           swiftc -O -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$ARCH-apple-macos11.0" -framework Cocoa -framework WebKit packaging/NativeAI.swift packaging/NativeSemanticCompletion.swift tests/NativeParagraphContextTest.swift -o "$RUNNER_TEMP/paragraph-native-proof"
           test "$(lipo -archs "$RUNNER_TEMP/paragraph-native-proof")" = "$ARCH"
-          "$RUNNER_TEMP/paragraph-native-proof" local_ai "$RUNNER_TEMP/paragraph-proof/contexts.jsonl" "$RUNNER_TEMP/paragraph-proof/results.jsonl"
+          "$RUNNER_TEMP/paragraph-native-proof" local_ai "$RUNNER_TEMP/paragraph-proof/native-contexts.jsonl" "$RUNNER_TEMP/paragraph-proof/native-results.jsonl"

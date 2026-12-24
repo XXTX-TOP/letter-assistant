@@ -150,7 +150,25 @@ struct SemanticCompositionGrammar:Decodable {
             if let old=start {if r.upperBound>old {start=r.upperBound}}
             else {start=r.upperBound}
         }
+        if let pattern=try? NSRegularExpression(pattern:#"(?:^|[。！？；])[ 　]*本段(?:单独|仅|只|另行)(?=(?:需要|讨论|关注|说明|核对|研究|评估|明确|汇集|处理|梳理|核实))"#){
+            for match in pattern.matches(in:recent,range:NSRange(recent.startIndex..<recent.endIndex,in:recent)){
+                guard let r=Range(match.range,in:recent) else{continue}
+                let before=recent[..<r.lowerBound]
+                guard before.filter({$0=="“"}).count==before.filter({$0=="”"}).count,
+                      before.filter({$0=="‘"}).count==before.filter({$0=="’"}).count else{continue}
+                if let old=start {if r.upperBound>old {start=r.upperBound}}
+                else {start=r.upperBound}
+            }
+        }
         return start.map{String(recent[$0...])} ?? recent
+    }
+    private func genericContextBridge(_ prefix:String)->Bool{
+        contextTails.contains{tail in
+            guard prefix.hasSuffix(tail),prefix.count>tail.count else{return false}
+            let lead=prefix.dropLast(tail.count)
+            guard let separator=lead.last,"，。；：、 　".contains(separator) else{return false}
+            return SemanticCompletionPolicy.matches(String(lead.dropLast()),#"\A(?:(?:为便于|便于|为)(?:进一步)?沟通|为(?:完善|形成|补齐|准备)(?:(?:准确|完整|必要)(?:申请|报审|报送|汇报)?|(?:申请|报审|报送|汇报))材料)\z"#)
+        }
     }
     private func longest(_ words:[String])->[String]{
         var values=[String]()
@@ -189,7 +207,7 @@ struct SemanticCompositionGrammar:Decodable {
         let priorFocus=focused(recent)
         guard !contextAmbiguous.contains(where:priorFocus.contains) else{return nil}
         let currentHints=projected(prefix)
-        let (currentCandidate,ambiguous)=pick(currentHints)
+        let (currentCandidate,ambiguous):(Group?,Bool)=genericContextBridge(prefix) ? (nil,false):pick(currentHints)
         guard !ambiguous else{return nil}
         // Weak connective wording without action evidence never overrides
         // the prior topic. This mirrors the worker's contextual_current.
