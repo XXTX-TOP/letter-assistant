@@ -1,0 +1,82 @@
+name: Paragraph Intel diagnostic (one-time, no release)
+on:
+  push:
+    branches:
+      - codex/paragraph-intel-diagnostic-1225
+permissions:
+  contents: read
+  actions: read
+jobs:
+  intel-diagnostic:
+    if: github.repository == 'XXTX-TOP/letter-assistant' && github.actor == 'XXTX-TOP' && github.ref == 'refs/heads/codex/paragraph-intel-diagnostic-1225' && github.event.created == true && github.run_attempt == '1'
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify unchanged production sources and exact diagnostic fixture
+        run: |
+          set -euo pipefail
+          test "$(git hash-object packaging/NativeAI.swift)" = 0ac4809d39819a723c7008d3e3b87badbfaec16e
+          test "$(git hash-object packaging/NativeSemanticCompletion.swift)" = 239957a0a8f221920f59b197671a1bb74978820d
+          test "$(git hash-object local_ai/completion_candidates.json)" = 721f50f6bb79003d1e268e09d8fee0dc616761b8
+          test "$(git hash-object local_ai/completion_grammar.json)" = 4c98de0271c066367b48c828b949e5232e23f23d
+          test "$(git hash-object tests/NativeParagraphContextTest.swift)" = e09d5512b3dc8fd0c216245604ccf5705179da6d
+          echo '51ea600e42bf8689cfa93b2b6323d1a88747576dc07c78ca2a55dccbe0f7ce94  tests/NativeParagraphIntelDiagnostic.swift' | shasum -a 256 -c -
+          mkdir -p "$RUNNER_TEMP/paragraph-intel-diagnostic"
+          d="$RUNNER_TEMP/paragraph-intel-diagnostic"
+          {
+            uname -m
+            sw_vers
+            xcodebuild -version
+            swiftc --version
+            sysctl -n hw.ncpu
+            sysctl -n machdep.cpu.brand_string || true
+            git log -1 --format=%H
+          } 2>&1 | tee "$d/host.txt"
+          test "$(uname -m)" = x86_64
+      - name: Download original verified PR92 deterministic artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/paragraph-intel-diagnostic"
+          curl --fail --silent --show-error --location --proto '=https' --max-time 60 \
+            -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+            -o "$d/original-proof.zip" 'https://api.github.com/repos/XXTX-TOP/letter-assistant/actions/artifacts/17795377167/zip'
+          cd "$d"
+          echo '2a9c24652e6169be492a5ccb3423dfa0379306c7aa5dcfd15e6da2c63a60edca  original-proof.zip' | shasum -a 256 -c -
+          mkdir proof
+          unzip -q original-proof.zip -d proof
+          cd proof
+          shasum -a 256 -c SHA256SUMS
+          echo '7294d83693026609c0124b56e0b62da6ef65d143e6dea4847457180ada50a96b  native-contexts.jsonl' | shasum -a 256 -c -
+          echo 'adca349a572e7e40ae667cf3d4d944c5656dae1a324659eda4b4c4ac92f177d9  native-results.jsonl' | shasum -a 256 -c -
+          test "$(wc -l < native-contexts.jsonl | tr -d ' ')" = 17842
+          test "$(wc -l < native-results.jsonl | tr -d ' ')" = 17842
+      - name: Run the original optimized assertions with unbuffered phase diagnostics
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/paragraph-intel-diagnostic"
+          /usr/bin/time -p swiftc -O -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target x86_64-apple-macos11.0 -framework Cocoa -framework WebKit packaging/NativeAI.swift packaging/NativeSemanticCompletion.swift tests/NativeParagraphIntelDiagnostic.swift -o "$d/paragraph-native-proof" 2>&1 | tee "$d/compile.log"
+          test "$(lipo -archs "$d/paragraph-native-proof")" = x86_64
+          export PARAGRAPH_DIAG_TIMINGS="$d/timings.tsv"
+          set +e
+          /usr/bin/time -p "$d/paragraph-native-proof" local_ai "$d/proof/native-contexts.jsonl" "$d/proof/native-results.jsonl" 2>&1 | tee "$d/native.log"
+          status=${PIPESTATUS[0]}
+          set -e
+          printf 'native exit status %s\n' "$status" | tee "$d/exit.txt"
+          exit "$status"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: paragraph-intel-diagnostic-evidence
+          path: |
+            ${{ runner.temp }}/paragraph-intel-diagnostic/host.txt
+            ${{ runner.temp }}/paragraph-intel-diagnostic/compile.log
+            ${{ runner.temp }}/paragraph-intel-diagnostic/native.log
+            ${{ runner.temp }}/paragraph-intel-diagnostic/timings.tsv
+            ${{ runner.temp }}/paragraph-intel-diagnostic/exit.txt
+          if-no-files-found: warn
+          retention-days: 7
