@@ -1,0 +1,109 @@
+name: One-off isolated local ARM64 CryptoKit fixture (197b069)
+on:
+  push:
+    branches: [codex/local-crypto38-arm64-proof-197b069-1224]
+    paths: [.github/workflows/local-crypto38-arm64-proof-197b069.yml]
+permissions: {}
+concurrency:
+  group: local-crypto38-arm64-proof-197b069
+  cancel-in-progress: false
+jobs:
+  cryptokit-arm64-fixture:
+    if: >-
+      ${{ github.repository == 'XXTX-TOP/letter-assistant' &&
+          github.repository_id == '1494600358' &&
+          github.event_name == 'push' && github.event.created == true &&
+          github.event.deleted == false &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
+          github.ref == 'refs/heads/codex/local-crypto38-arm64-proof-197b069-1224' &&
+          github.actor == 'XXTX-TOP' && github.actor_id == '69441812' &&
+          github.triggering_actor == 'XXTX-TOP' && github.run_attempt == '1' &&
+          github.workflow_ref == 'XXTX-TOP/letter-assistant/.github/workflows/local-crypto38-arm64-proof-197b069.yml@refs/heads/codex/local-crypto38-arm64-proof-197b069-1224' &&
+          github.workflow_sha == github.sha && github.event.after == github.sha &&
+          github.event.head_commit.id == github.sha }}
+    runs-on: [self-hosted, macOS, ARM64, letter-mac-arm64-compile, letter-mac-arm64-compile-2]
+    timeout-minutes: 8
+    steps:
+      - name: Compile and run exact synthetic CryptoKit fixture
+        shell: /bin/bash --noprofile --norc -euo pipefail {0}
+        env:
+          BASH_ENV: /dev/null
+          ENV: /dev/null
+          PROOF_WORKFLOW_SHA: ${{ github.workflow_sha }}
+          PROOF_EVENT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(/usr/bin/uname -s)" = Darwin
+          test "$(/usr/bin/uname -m)" = arm64
+          test "${RUNNER_ENVIRONMENT:-}" = self-hosted
+          test "$PROOF_WORKFLOW_SHA" = "$PROOF_EVENT_SHA"
+          [[ "$PROOF_WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test -n "${RUNNER_TEMP:-}"
+          workroot=$(cd "$RUNNER_TEMP" && pwd -P)
+          base=$(/usr/bin/mktemp -d "$workroot/crypto38.XXXXXXXX")
+          cleanup() {
+            local rc=$?
+            trap - EXIT
+            case "$base" in
+              "$workroot"/crypto38.*)
+                /bin/rm -rf -- "$base" >/dev/null 2>&1 || {
+                  echo "::error::Temporary proof cleanup failed"
+                  if (( rc == 0 )); then rc=1; fi
+                }
+                ;;
+            esac
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' HUP TERM
+          /bin/mkdir -m 700 "$base/home" "$base/tmp" "$base/cache" "$base/src" "$base/cache/swift" "$base/cache/clang"
+          cd "$base"
+          clean() {
+            /usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin \
+              HOME="$base/home" CFFIXED_USER_HOME="$base/home" TMPDIR="$base/tmp/" XDG_CACHE_HOME="$base/cache" \
+              CLANG_MODULE_CACHE_PATH="$base/cache/clang" GIT_CONFIG_NOSYSTEM=1 \
+              GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0 \
+              LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 "$@"
+          }
+          run_quiet() {
+            local label="$1" logfile="$2" rc=0
+            shift 2
+            clean "$@" >"$logfile" 2>&1 || rc=$?
+            if (( rc != 0 )); then
+              printf '::error::%s failed (exit %d)\n' "$label" "$rc"
+              return "$rc"
+            fi
+          }
+          readonly candidate=197b069a04f174d62b9c2a1d147db9d840917cb6
+          readonly raw="https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/$candidate"
+          fetch_checked() {
+            local path="$1" dest="$2" wanted="$3" seen
+            run_quiet "Pinned public source download" "$base/fetch.log" \
+              /usr/bin/curl --disable --fail --silent --show-error \
+              --proto '=https' --tlsv1.2 --max-time 60 --max-filesize 131072 --retry 1 \
+              --output "$dest" "$raw/$path"
+            run_quiet "Pinned blob identity" "$base/hash.log" /usr/bin/git hash-object --no-filters -- "$dest"
+            seen=$(<"$base/hash.log")
+            test "$seen" = "$wanted" || { echo "::error::Pinned Git blob mismatch"; exit 1; }
+            printf 'Verified public fixed Git blob %s (%s)\n' "$path" "$wanted"
+          }
+          fetch_checked packaging/NativeFileIntegrity.swift "$base/src/NativeFileIntegrity.swift" d283566c081d995d9f2c45061ab1bb3ccff90942
+          fetch_checked tests/NativeFileIntegrityTest.swift "$base/src/NativeFileIntegrityTest.swift" fdec77f16237d950e7e5a089be14d9c378e4432f
+          run_quiet "macOS SDK discovery" "$base/sdk.log" /usr/bin/xcrun --sdk macosx --show-sdk-path
+          sdk=$(<"$base/sdk.log")
+          test -d "$sdk" || { echo "::error::macOS SDK path unavailable"; exit 1; }
+          run_quiet "Native compiler inspection" "$base/compiler-version.log" /usr/bin/xcrun --sdk macosx swiftc -version
+          run_quiet "Native compiler" "$base/compile.log" /usr/bin/xcrun --sdk macosx swiftc -parse-as-library \
+            -sdk "$sdk" -target arm64-apple-macos11.0 -D LETTER_TEST_FIXTURES \
+            -module-cache-path "$base/cache/swift" -framework Cocoa \
+            "$base/src/NativeFileIntegrity.swift" "$base/src/NativeFileIntegrityTest.swift" \
+            -o "$base/IntegrityChecks"
+          run_quiet "Native executable architecture" "$base/arch.log" /usr/bin/lipo -archs "$base/IntegrityChecks"
+          test "$(<"$base/arch.log")" = arm64 || { echo "::error::Unexpected executable architecture"; exit 1; }
+          run_quiet "Original synthetic CryptoKit fixture" "$base/fixture.log" "$base/IntegrityChecks"
+          readonly marker='Local CryptoKit SHA-256 vectors, mismatch, menu, cancellation, and path-free report passed'
+          /usr/bin/grep -Fxq "$marker" "$base/fixture.log" || { echo "::error::Original fixture PASS marker absent"; exit 1; }
+          printf '%s\n' "$marker"
+          printf 'PASS isolated exact synthetic ARM64 CryptoKit fixture at %s (local supplemental proof only, not hosted release gate)\n' "$candidate"
