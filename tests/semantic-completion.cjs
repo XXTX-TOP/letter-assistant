@@ -42,6 +42,8 @@ const source=fs.readFileSync(require('node:path').join(__dirname,'../src/semanti
  assert.deepEqual(Object.keys(calls.at(-1)).sort(),['action','id','kind','prefix','recent']);
  assert.equal(calls.at(-1).recent,wrapped.recent);
  reply('排查渗漏原因。');assert.equal(await pending,'排查渗漏原因。');
+ const minutes=make('纪要',prefix,'消防联动需要核对。\n'+prefix);
+ pending=provider.suggest(minutes,new AbortController().signal);assert.equal(calls.at(-1).kind,'纪要');reply('核实联动情况。');assert.equal(await pending,'核实联动情况。');
  signal=new AbortController();pending=provider.suggest(different,signal.signal);const contextualID=calls.at(-1).id;signal.abort();
  assert.equal(await pending,null);assert.deepEqual(calls.at(-1),{action:'cancel',id:contextualID});
  reply('核实配电设施。');

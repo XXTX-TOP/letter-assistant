@@ -80,6 +80,10 @@ struct SemanticCompositionGrammar:Decodable {
     let contextGroups:[Group]
     let contextTails:[String]
     let contextActions:[String:[String]]
+    let contextCueWeights:[String:[String:Int]]
+    let contextRankHints:[String:[String:[String]]]
+    let contextTransitions:[String]
+    let contextAmbiguous:[String]
 
     static func load(_ directory:URL?)->Self?{
         guard let directory else{return nil}
@@ -93,14 +97,17 @@ struct SemanticCompositionGrammar:Decodable {
                 (1...12).contains($0.utf16.count) && SemanticCompletionPolicy.matches($0,#"\A[\u3400-\u9fff]+\z"#)
             }
         }
-        guard [value.modalTails,value.blocked,value.leads,value.modifiers,value.contextTails].allSatisfy(terms),
+        guard [value.modalTails,value.blocked,value.leads,value.modifiers,value.contextTails,value.contextTransitions,value.contextAmbiguous].allSatisfy(terms),
               (1...20).contains((value.groups+value.contextGroups).count),Set((value.groups+value.contextGroups).map(\.id)).count==(value.groups+value.contextGroups).count,
               (value.groups+value.contextGroups).allSatisfy({SemanticCompletionPolicy.matches($0.id,#"\A[a-z]{1,16}\z"#)&&terms($0.signals)&&terms($0.verbs)&&terms($0.objects)})
         else{return nil}
-        guard Set(value.contextActions.keys)==Set((value.groups+value.contextGroups).map(\.id)) else{return nil}
+        let ids=Set((value.groups+value.contextGroups).map(\.id))
+        guard Set(value.contextActions.keys)==ids,Set(value.contextCueWeights.keys)==ids,Set(value.contextRankHints.keys)==ids else{return nil}
         for group in value.groups+value.contextGroups{
             guard let actions=value.contextActions[group.id],(1...8).contains(actions.count),Set(actions).count==actions.count,
-                  actions.allSatisfy({action in group.verbs.contains{verb in group.objects.contains{noun in verb+noun+"。"==action}}})
+                  actions.allSatisfy({action in group.verbs.contains{verb in group.objects.contains{noun in verb+noun+"。"==action}}}),
+                  let weights=value.contextCueWeights[group.id],terms(Array(weights.keys)),weights.values.allSatisfy({(1...5).contains($0)}),
+                  let hints=value.contextRankHints[group.id],Set(hints.keys)==Set(actions),hints.values.allSatisfy({$0.count<=12&&terms($0)})
             else{return nil}
         }
         return value
@@ -126,6 +133,43 @@ struct SemanticCompositionGrammar:Decodable {
         let hints:[String]
         let used:[String]
     }
+    private func publicWords()->[String]{
+        var words=Set<String>()
+        for g in groups+contextGroups{
+            words.formUnion(g.signals)
+            if let weights=contextCueWeights[g.id]{words.formUnion(weights.keys)}
+            if let ranking=contextRankHints[g.id]{for terms in ranking.values{words.formUnion(terms)}}
+        }
+        return words.sorted{a,b in a.count==b.count ? a<b:a.count>b.count}
+    }
+    private func projected(_ text:String)->[String]{publicWords().filter{text.contains($0)}}
+    private func focused(_ recent:String)->String{
+        var start:String.Index?=nil
+        for marker in contextTransitions{
+            guard let r=recent.range(of:marker,options:.backwards) else{continue}
+            if let old=start {if r.upperBound>old {start=r.upperBound}}
+            else {start=r.upperBound}
+        }
+        return start.map{String(recent[$0...])} ?? recent
+    }
+    private func longest(_ words:[String])->[String]{
+        var values=[String]()
+        for word in words.sorted(by:{a,b in a.count==b.count ? a<b:a.count>b.count}) where !values.contains(where:{$0.contains(word)}){values.append(word)}
+        return values
+    }
+    private func pick(_ hints:[String])->(Group?,Bool){
+        func score(_ g:Group)->Int{
+            let cues=contextCueWeights[g.id] ?? [:]
+            let matched=longest(cues.keys.filter{hints.contains($0)})
+            return matched.reduce(0){$0+(cues[$1] ?? 0)}
+        }
+        let concrete=contextGroups.filter{score($0)>0}
+        if !concrete.isEmpty{return concrete.count==1 ? (concrete[0],false):(nil,true)}
+        let ranked=groups.map{(score($0),$0)}.sorted{$0.0>$1.0}
+        guard let first=ranked.first,first.0>=2 else{return (nil,false)}
+        guard ranked.count>=2,first.0-ranked[1].0>=2 else{return (nil,true)}
+        return (first.1,false)
+    }
     func contextual(kind:String,prefix:String,recent:String,policy:SemanticCompletionPolicy)->Context?{
         guard policy.kinds.contains(kind),(4...120).contains(prefix.utf16.count),
               (1...240).contains(recent.utf16.count),prefix.utf16.count+recent.utf16.count<=240,
@@ -135,23 +179,22 @@ struct SemanticCompositionGrammar:Decodable {
               !SemanticCompletionPolicy.matches(recent,SemanticCompletionPolicy.privatePattern),
               policy.candidates(kind:kind,prefix:prefix).isEmpty,
               !blocked.contains(where:prefix.contains),!blocked.contains(where:recent.contains),
+              !contextAmbiguous.contains(where:prefix.contains),
               contextTails.contains(where:{tail in
                   guard prefix.hasSuffix(tail),prefix.count>tail.count else{return false}
                   return String(prefix.dropLast(tail.count)).last.map{"，。；：、 \u{3000}".contains($0)} ?? false
               }) else{return nil}
-        var hints=[String]()
-        for g in groups+contextGroups{
-            for signal in g.signals where recent.contains(signal) && !hints.contains(signal){hints.append(signal)}
-        }
+        // Full-window sensitivity was checked above. Topic transition only
+        // narrows signed cues, never bypasses privacy or repeated objects.
+        let priorFocus=focused(recent)
+        guard !contextAmbiguous.contains(where:priorFocus.contains) else{return nil}
+        let (current,ambiguous)=pick(projected(prefix))
+        guard !ambiguous else{return nil}
+        let hints=projected(current == nil ? priorFocus:prefix)
         guard (1...24).contains(hints.count) else{return nil}
-        var found:Group?=nil
-        for candidates in [contextGroups,groups]{
-            let current=candidates.filter{g in g.signals.contains(where:prefix.contains)}
-            if !current.isEmpty {guard current.count==1 else{return nil};found=current[0];break}
-            let previous=candidates.filter{g in g.signals.contains(where:hints.contains)}
-            if !previous.isEmpty {guard previous.count==1 else{return nil};found=previous[0];break}
-        }
-        guard let group=found else{return nil}
+        let (previous,previousAmbiguous)=pick(hints)
+        if current == nil && previousAmbiguous{return nil}
+        guard let group=current ?? previous else{return nil}
         var used=[String]()
         let prior=recent+"。"+prefix
         for verb in group.verbs{
@@ -160,18 +203,23 @@ struct SemanticCompositionGrammar:Decodable {
         guard used.count<=16 else{return nil}
         return Context(group:group,hints:hints,used:used)
     }
-    func acceptsContext(_ suffix:String,context:Context)->Bool{
+    func rankedContext(_ context:Context)->[String]{
         let priorObjects=context.group.objects.filter{noun in context.used.contains{action in action.hasSuffix(noun)}}
         let options=(contextActions[context.group.id] ?? []).filter{action in !priorObjects.contains(where:{action.hasSuffix($0+"。")})}
+        let aliases=contextRankHints[context.group.id] ?? [:]
         var scored:[(score:Int,offset:Int,action:String)]=[]
         for (offset,action) in options.enumerated(){
-            let score=context.hints.filter{word in action.contains(word)}.count
+            let matched=longest((aliases[action] ?? []).filter{context.hints.contains($0)})
+            let cueScore:Int=matched.reduce(0){$0+3+($1.count>=4 ? 2:0)}
+            let literalScore=context.hints.filter{word in action.contains(word)}.count
+            let score=cueScore+literalScore
             scored.append((score,offset,action))
         }
         scored.sort{a,b in a.score==b.score ? a.offset<b.offset:a.score>b.score}
-        let exact=scored.filter{$0.score>0}
-        let ranked=(exact.count>=2 ? exact:scored).prefix(3).map{$0.action}
-        return accepts(suffix,group:context.group) && ranked.contains(suffix)
+        return scored.prefix(3).map{$0.action}
+    }
+    func acceptsContext(_ suffix:String,context:Context)->Bool{
+        return accepts(suffix,group:context.group) && rankedContext(context).contains(suffix)
     }
     func accepts(_ suffix:String,group:Group)->Bool{
         guard (3...24).contains(suffix.utf16.count),

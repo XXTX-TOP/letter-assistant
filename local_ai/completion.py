@@ -93,13 +93,13 @@ def composition_grammar(path=GRAMMAR):
     if len(raw) > 32000:
         raise ValueError("grammar")
     data = strict_json(raw)
-    if set(data) != {"version","modalTails","blocked","leads","modifiers","groups","contextGroups","contextTails","contextActions"} or data["version"] != 1:
+    if set(data) != {"version","modalTails","blocked","leads","modifiers","groups","contextGroups","contextTails","contextActions","contextCueWeights","contextRankHints","contextTransitions","contextAmbiguous"} or data["version"] != 1:
         raise ValueError("grammar")
     def terms(values, limit=48):
         return isinstance(values,list) and 1<=len(values)<=limit and all(
             isinstance(v,str) and 1<=len(v)<=12 and re.fullmatch(r"[\u3400-\u9fff]+",v) for v in values
         ) and len(set(values))==len(values)
-    if not all(terms(data[k]) for k in ("modalTails","blocked","leads","modifiers","contextTails")):
+    if not all(terms(data[k]) for k in ("modalTails","blocked","leads","modifiers","contextTails","contextTransitions","contextAmbiguous")):
         raise ValueError("terms")
     groups=data["groups"]+data["contextGroups"]
     if not isinstance(groups,list) or not 1<=len(groups)<=20:
@@ -119,6 +119,16 @@ def composition_grammar(path=GRAMMAR):
         allowed={v+o+"。" for v in group["verbs"] for o in group["objects"]}
         if not isinstance(values,list) or not 1<=len(values)<=8 or not all(isinstance(a,str) and a in allowed for a in values) or len(set(values))!=len(values):
             raise ValueError("context actions")
+    weights,hints=data["contextCueWeights"],data["contextRankHints"]
+    if not isinstance(weights,dict) or set(weights)!=ids or not isinstance(hints,dict) or set(hints)!=ids:
+        raise ValueError("context vocabulary")
+    for group in groups:
+        ident=group["id"]
+        cues=weights[ident]
+        if not isinstance(cues,dict) or not terms(list(cues)) or not all(type(v) is int and 1<=v<=5 for v in cues.values()):
+            raise ValueError("context cue weights")
+        if not isinstance(hints[ident],dict) or set(hints[ident])!=set(actions[ident]) or not all(terms(v,12) for v in hints[ident].values()):
+            raise ValueError("context ranking hints")
     return data
 
 
@@ -140,29 +150,94 @@ def composition_group(kind, prefix, data, grammar):
     return groups[0] if len(groups)==1 else None
 
 
+def public_context_words(grammar):
+    words=set()
+    for group in grammar["groups"]+grammar["contextGroups"]:
+        ident=group["id"]
+        words.update(group["signals"])
+        words.update(grammar["contextCueWeights"][ident])
+        for values in grammar["contextRankHints"][ident].values():
+            words.update(values)
+    # Longest first, with stable lexical tie-break. No raw paragraph goes
+    # to the worker/model; only bounded, signed public lexical cues.
+    return sorted(words,key=lambda w:(-len(w),w))
+
+
+def projected_hints(text,grammar):
+    return [word for word in public_context_words(grammar) if word in text]
+
+
+def focused_recent(recent,grammar):
+    # Explicit scope change only; do not presume the latest topic wins just
+    # because it appears last. Full-window privacy checks happen BEFORE this.
+    start=-1
+    for marker in grammar["contextTransitions"]:
+        at=recent.rfind(marker)
+        if at>=0:
+            start=max(start,at+len(marker))
+    return recent[start:] if start>=0 else recent
+
+
+def pick_context(hints,grammar):
+    # Match longest compound cue once; weak everyday verbs cannot outweigh
+    # a concrete domain object. Conflicting concrete domains always abstain.
+    def score(group):
+        cues=grammar["contextCueWeights"][group["id"]]
+        matched=[]
+        for word in sorted((w for w in cues if w in hints),key=lambda w:(-len(w),w)):
+            if not any(word in bigger for bigger in matched):
+                matched.append(word)
+        return sum(cues[word] for word in matched)
+    concrete=[g for g in grammar["contextGroups"] if score(g)>0]
+    if concrete:
+        return (concrete[0],False) if len(concrete)==1 else (None,True)
+    ranked=sorted([(score(g),g) for g in grammar["groups"]],key=lambda pair:-pair[0])
+    top,group=ranked[0]
+    if top<2:
+        return None,False
+    if top-ranked[1][0]<2:
+        return None,True
+    return group,False
+
+
 def contextual_group(kind, prefix, hints, data, grammar):
-    # Only signed public lexical signals ever cross the worker boundary.
     if kind not in data["kinds"] or not isinstance(prefix,str) or not 4<=len(prefix)<=MAX_PREFIX or not TEXT.fullmatch(prefix) or PRIVATE.search(prefix):
         return None
-    if choices(kind,prefix,data) or any(word in prefix for word in grammar["blocked"]):
+    if choices(kind,prefix,data) or any(word in prefix for word in grammar["blocked"]+grammar["contextAmbiguous"]):
         return None
     if not any(prefix.endswith(t) and len(prefix)>len(t) and prefix[-len(t)-1] in "，。；：、 \u3000" for t in grammar["contextTails"]):
         return None
     if not isinstance(hints,list) or not 1<=len(hints)<=24 or not all(isinstance(v,str) for v in hints) or len(hints)!=len(set(hints)):
         return None
-    public={word for g in grammar["groups"]+grammar["contextGroups"] for word in g["signals"]}
-    if any(not isinstance(word,str) or word not in public for word in hints):
+    public=set(public_context_words(grammar))
+    if any(word not in public for word in hints):
         return None
-    # A specific engineering topic beats generic issue/coordination words.
-    # Conflicting concrete topics, or ambiguous general topics, abstain.
-    for groups in (grammar["contextGroups"],grammar["groups"]):
-        current=[g for g in groups if any(word in prefix for word in g["signals"])]
-        if current:
-            return current[0] if len(current)==1 else None
-        previous=[g for g in groups if any(word in hints for word in g["signals"])]
-        if previous:
-            return previous[0] if len(previous)==1 else None
-    return None
+    current,ambiguous=pick_context(projected_hints(prefix,grammar),grammar)
+    if ambiguous:return None
+    if current is not None:return current
+    previous,ambiguous=pick_context(hints,grammar)
+    return None if ambiguous else previous
+
+
+def project_context(kind,prefix,recent,data,grammar):
+    # Python counterpart of NativeSemanticCompletion's local projection, used
+    # by deterministic cross-platform fixtures. Never called on actual user
+    # documents by the worker; only the native bridge handles the raw window.
+    if (not isinstance(recent,str) or not 1<=len(recent)<=240 or len(prefix)+len(recent)>240
+            or not TEXT.fullmatch(recent) or PRIVATE.search(recent)
+            or any(word in recent for word in grammar["blocked"])):
+        return None
+    focus=focused_recent(recent,grammar)
+    if any(word in focus for word in grammar["contextAmbiguous"]):return None
+    current,ambiguous=pick_context(projected_hints(prefix,grammar),grammar)
+    if ambiguous:return None
+    hints=projected_hints(prefix if current is not None else focus,grammar)
+    group=contextual_group(kind,prefix,hints,data,grammar)
+    if group is None:return None
+    prior=recent+"。"+prefix
+    used=[v+o for v in group["verbs"] for o in group["objects"] if v+o in prior]
+    if not contextual_used(used,group):return None
+    return group,hints,used
 
 
 def contextual_used(used, group):
@@ -185,10 +260,17 @@ def contextual_rank_options(group,grammar,hints,used):
     options=contextual_options(group,grammar,used)
     # Rank shared literal topic signals first; keep a tiny set for the model
     # to resolve. An otherwise legitimate unrelated option is not forced.
-    scored=[(sum(word in action for word in hints),i,action) for i,action in enumerate(options)]
+    aliases=grammar["contextRankHints"][group["id"]]
+    def action_score(action):
+        # Compound evidence is stronger than generic literal overlap; never
+        # count a nested shorter alias twice.
+        matched=[]
+        for word in sorted((w for w in aliases[action] if w in hints),key=lambda w:(-len(w),w)):
+            if not any(word in bigger for bigger in matched):matched.append(word)
+        return sum(3+(len(word)>=4)*2 for word in matched)+sum(word in action for word in hints)
+    scored=[(action_score(action),i,action) for i,action in enumerate(options)]
     scored.sort(key=lambda row:(-row[0],row[1]))
-    exact=[row[2] for row in scored if row[0]>0]
-    return (exact if len(exact)>=2 else [row[2] for row in scored])[:3]
+    return [row[2] for row in scored[:3]]
 
 
 def contextual_messages(kind,prefix,group,grammar,hints,used):
