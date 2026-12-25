@@ -5,6 +5,8 @@ on:
       - 'src/professional-word-candidates.js'
       - 'src/header.html'
       - 'src/inline-completion.js'
+      - 'src/completion-policy.js'
+      - 'completion_catalog.py'
       - 'src/adaptive-completion.js'
       - 'build.py'
       - 'tests/professional-word-candidates.cjs'

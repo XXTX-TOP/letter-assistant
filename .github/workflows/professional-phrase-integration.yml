@@ -7,6 +7,8 @@ on:
       - 'phrase_catalog.py'
       - 'src/phrase-index.js'
       - 'src/inline-completion.js'
+      - 'src/completion-policy.js'
+      - 'completion_catalog.py'
       - 'build.py'
       - 'tests/professional-phrase-index.cjs'
       - 'tests/professional-phrase-ui.cjs'

@@ -24,22 +24,10 @@ parts = ('header.html','diagnostics.js','layout.js','font-library.js','marks.js'
          'word-review.js','word-view.js','preview-selection.js','marks-ui.js','workspace.js','draft-shelf.js','professional-review.js','preflight.js','register.js','version-diff.js','filing.js','photo-drafts.js','archive-pack.js','save-client.js','editor.js','word-replacement.js','word-template.js','template-preset.js','issue-drafts.js','issue-editor.js','template-preset-ui.js','word-library.js','word-template-ui.js','word-editor.js','daily-ledger.js','daily-ledger-ui.js','daily-ui.js','contract-ui.js','forms-ui.js','notice-editor.js','notice-brand.js','team-editor.js','project-special.js','project-editor.js','layout-check.js','layout-snapshot.js','layout-proof-ui.js','backup-ui.js','guide.js','semantic-history.js','register-ui.js','finish-writes.js')
 if native:
     parts += ('peer-state.js','peer-media.js','peer.js','mac-vault.js','mac-workspace.js')
-parts += ('log-trace.js','log-ui.js','phrase-index.js','general-office-lexicon.js','professional-word-candidates.js','original-office-completion.js','adaptive-completion.js','inline-completion.js')
+parts += ('log-trace.js','log-ui.js','phrase-index.js','general-office-lexicon.js','professional-word-candidates.js','original-office-completion.js','completion-policy.js','adaptive-completion.js','inline-completion.js')
 html='\n'.join((src/p).read_text(encoding='utf-8') for p in parts)+'\n</script>\n</body>\n</html>\n'
-from phrase_catalog import compile_catalog
-marker='/* PROFESSIONAL_PHRASES_V1 */ null'
-if html.count(marker) != 1: raise ValueError('Professional phrase marker missing or duplicate')
-phrase_data=compile_catalog(root/'data'/'professional-phrases.v1.json',root/'data'/'engineering-terms.v1.json')
-html=html.replace(marker,json.dumps(phrase_data,ensure_ascii=False,separators=(',',':')))
-from general_lexicon_catalog import compile_general_catalog
-general_marker='/* GENERAL_OFFICE_LEXICON_V1 */ null'
-if html.count(general_marker)!=1: raise ValueError('General office lexicon marker missing or duplicate')
-general_data=compile_general_catalog(root/'data'/'general-office-lexicon')
-html=html.replace(general_marker,json.dumps(general_data,ensure_ascii=False,separators=(',',':')))
-from original_completion_catalog import compile_original
-original_marker='/* ORIGINAL_COMPLETION_PACKED_V2 */ null'
-if html.count(original_marker)!=1: raise ValueError('Original completion marker missing or duplicate')
-html=html.replace(original_marker,json.dumps(compile_original(root/'data'/'original-completion.v1.json',general_data,phrase_data),ensure_ascii=False,separators=(',',':')))
+from completion_catalog import embed_completion
+html=embed_completion(html,root)
 
 version=json.loads((root/'.codex-plugin/plugin.json').read_text(encoding='utf-8'))['version']
 sys.path.insert(0,str(root/'packaging'))
