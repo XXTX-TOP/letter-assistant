@@ -6,6 +6,10 @@ on:
       - 'packaging/macos.sh'
       - 'packaging/*.swift'
       - 'tests/NativeThumbnailsTest.swift'
+      - 'packaging/DocKindModel.json'
+      - 'packaging/doc_kind_model.py'
+      - 'tests/doc-kind-model.py'
+      - 'tests/NativeDocKindTest.swift'
       - 'tests/mac-installed-lifecycle.sh'
       - '.github/actions/swift-build-cache/**'
       - '.github/workflows/mac-swift-cache.yml'
@@ -77,6 +81,10 @@ jobs:
           first_seconds=$(($(date +%s)-start))
           test -f "$first/Contents/MacOS/LetterAssistant"
           codesign --verify --strict --deep "$first"
+          for resource in qwen.py qwen_manifest.json requirements-macos-arm64-py312.txt qwen_runtime.json model_manager.py; do
+            cmp "local_ai/$resource" "$first/Contents/Resources/$resource"
+          done
+          test -z "$(find "$first/Contents/Resources" -name '*.safetensors' -print)"
           one=$(shasum -a 256 "$first/Contents/Resources/LetterAssistant.html" | cut -d' ' -f1)
           printf '\n// swift-cache-proof-resource-only\n' >> src/catalog.js
           start=$(date +%s)

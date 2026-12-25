@@ -17,6 +17,8 @@ app="$tmpdir/工作联系函助手.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp dist/macos/LetterAssistant.html fonts/LetterFang.ttf fonts/Song.ttf fonts/*-OFL.txt fonts/Font-notice.txt packaging/Letter.icns packaging/update-ed25519.pub "$app/Contents/Resources/"
 cp LICENSE "$app/Contents/Resources/LICENSE.txt"
+# Tiny signed, fixed provider code/manifest only; no runtime or model weights.
+cp local_ai/qwen.py local_ai/qwen_manifest.json local_ai/requirements-macos-arm64-py312.txt local_ai/qwen_runtime.json local_ai/model_manager.py "$app/Contents/Resources/"
 python3 -B office/package.py --word-manifest "$app/Contents/Resources/LetterAssistant.xml"
 python3 packaging/build_peer.py darwin "$arch" "$app/Contents/MacOS/LetterPeer" "$app/Contents/Resources/Go-LICENSE.txt"
 chmod 755 "$app/Contents/MacOS/LetterPeer"
@@ -25,7 +27,11 @@ peerID=com.xxtx.letter-assistant.peer
 if [[ "${LETTER_PREVIEW:-0}" == 1 ]]; then peerID=com.xxtx.letter-assistant.preview.peer;fi
 codesign --force --sign - --identifier "$peerID" --options runtime "$app/Contents/MacOS/LetterPeer"
 codesign --verify --strict "$app/Contents/MacOS/LetterPeer"
+cp packaging/DocKindModel.json "$app/Contents/Resources/"
 chmod 644 "$app/Contents/Resources/"*
+python3 -B packaging/doc_kind_model.py "$tmpdir/DocKindModel.mlmodel"
+xcrun coremlcompiler compile "$tmpdir/DocKindModel.mlmodel" "$app/Contents/Resources"
+test -d "$app/Contents/Resources/DocKindModel.mlmodelc"
 python3 -B packaging/swift_build.py "$arch" --module-cache "$tmpdir/cache" --output "$app/Contents/MacOS/LetterAssistant"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -40,6 +46,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleVersion</key><string>20</string>
 <key>CFBundleSupportedPlatforms</key><array><string>MacOSX</string></array>
 <key>NSAppleEventsUsageDescription</key><string>仅在您选择 Word 核页或逐页核对时，只读打开本机副本。不会让 Word 写入文件夹或另存文件。</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>仅在您选定本机录音并开始识别时，使用本地语音模型转写，不启动麦克风或上传录音。</string>
 <key>NSLocalNetworkUsageDescription</key><string>仅在您选择查找或共享时发现同网的文书助手。双方核对设备后，可共同编辑所选文稿。</string>
 <key>CFBundleIconFile</key><string>Letter.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>

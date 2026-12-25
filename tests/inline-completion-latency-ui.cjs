@@ -92,7 +92,51 @@ async function safety(browser,file,idle){
   await p.waitForTimeout(300);assert(await hint.isHidden());assert.equal(await p.evaluate(()=>fakeCompletion.calls.length),0);
   await f.evaluate(el=>{el.value='变频恒压供水';el.setSelectionRange(el.value.length,el.value.length);el.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'变频恒压供水'}))});
   await hint.waitFor({state:'visible'});assert.match(await hint.innerText(),/机组/);await p.keyboard.press('Escape');
-  await type('虚构'.repeat(55)+'\n变频恒压供水');await hint.waitFor({state:'visible'});assert.equal(await hint.getAttribute('data-presentation'),'strip');assert(await ghost.isHidden());await p.keyboard.press('Escape');
+  // The historical 120ms single-line baseline retains its old conservative
+  // strip requirement. The integrated 75ms candidate includes #54's actual
+  // multiline geometry. Prove alignment and containment, not simply presence.
+  const longPrefix='虚构'.repeat(55)+'\n',lastLine='变频恒压供水';
+  let multilineGeometry=null;
+  if(idle===120){
+   await type(longPrefix+lastLine);await hint.waitFor({state:'visible'});
+   assert.equal(await hint.getAttribute('data-presentation'),'strip');assert(await ghost.isHidden());
+   await p.keyboard.press('Escape');
+  }else{
+   const geom=()=>p.evaluate(()=>{
+    const e=document.getElementById('body'),g=document.querySelector('.letterCompletionGhost'),a=e.getBoundingClientRect(),b=g.getBoundingClientRect(),cs=getComputedStyle(e);
+    const scale=a.height/e.offsetHeight;
+    return {x:b.left-a.left+e.scrollLeft*scale,y:b.top-a.top+e.scrollTop*scale,
+      line:parseFloat(cs.lineHeight)*scale,width:b.width,
+      inside:b.left>=a.left&&b.top>=a.top&&b.right<=a.right&&b.bottom<=a.bottom,
+      mirrorEmpty:document.querySelector('.letterCompletionMirror').textContent===''}
+   });
+   const check=async(input)=>{
+    await type(input);await ghost.waitFor({state:'visible'});
+    assert.equal(await hint.getAttribute('data-presentation'),'ghost');
+    assert.equal(await ghost.textContent(),'机组');assert.equal(await f.inputValue(),input);
+    assert.doesNotMatch(await p.textContent('#sheets'),/变频恒压供水机组/);
+    const r=await geom();assert(r.inside&&r.mirrorEmpty&&r.width>0);
+    await p.keyboard.press('Escape');assert(await ghost.isHidden());assert.equal(await f.inputValue(),input);return r;
+   };
+   // Increase textarea height only to expose real glyph rows. The extra blank
+   // line changes the real caret row, but never its column or completion width.
+   const prior=await f.evaluate(e=>({height:e.style.height,width:e.style.width}));
+   await f.evaluate(e=>{e.style.height='350px'});
+   const one=await check(lastLine),many=await check(longPrefix+lastLine),extra=await check(longPrefix+'\n'+lastLine);
+   assert(Math.abs(many.x-one.x)<2&&Math.abs(extra.x-many.x)<2,'same committed final-line caret column');
+   assert(many.y>one.y+one.line&&Math.abs(extra.y-many.y-many.line)<3,'actual new blank-line displacement');
+   assert(Math.abs(extra.width-many.width)<2);
+   // A physically too-narrow field cannot contain the two-Han suffix. Require
+   // the exact same unaccepted candidate in the accessible strip instead.
+   await f.evaluate(e=>{e.style.width='28px'});
+   await type(lastLine);await hint.waitFor({state:'visible'});
+   assert.equal(await hint.getAttribute('data-presentation'),'strip');assert(await ghost.isHidden());
+   assert.match(await hint.innerText(),/机组/);assert.equal(await f.inputValue(),lastLine);
+   assert(await p.evaluate(()=>!document.querySelector('.letterCompletionMirror')?.textContent));
+   multilineGeometry={one,many,extra,clippedWidth:await f.evaluate(e=>e.clientWidth),clippedPresentation:await hint.getAttribute('data-presentation')};
+   await p.keyboard.press('Escape');assert(await hint.isHidden());assert.equal(await f.inputValue(),lastLine);
+   await f.evaluate((e,style)=>{e.style.width=style.width;e.style.height=style.height},prior);
+  }
   // Real focusout during a semantic pending window prevents a model call.
   await type('㐲㐳㐴㐵');await p.waitForTimeout(100);await p.locator('#subject').focus();await p.waitForTimeout(650);assert.equal(await p.evaluate(()=>fakeCompletion.calls.length),0);assert(await hint.isHidden());
   await p.evaluate(()=>{fakeCompletion.checks=[]});
@@ -117,7 +161,7 @@ async function safety(browser,file,idle){
   await p.evaluate(()=>fakeCompletion.calls[1].resolve('安全建议。'));await hint.waitFor({state:'visible'});assert.equal(await hint.getAttribute('data-candidate-source'),'semantic');
   await p.evaluate(()=>{fakeCompletion.enabled=false;letterCompletion.providerChanged()});assert(await hint.isHidden());assert.doesNotMatch(await f.inputValue(),/安全建议/);
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-  return {idle,burst,armBurst,firstSemanticDelay:first.delay,firstEligibilityDelay:first.eligible,secondSemanticDelay:second,realModelCalls:0,syntheticProviderCalls:2};
+  return {idle,burst,armBurst,multilineGeometry,firstSemanticDelay:first.delay,firstEligibilityDelay:first.eligible,secondSemanticDelay:second,realModelCalls:0,syntheticProviderCalls:2};
  }finally{await ctx.close()}
 }
 (async()=>{
