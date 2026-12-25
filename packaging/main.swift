@@ -94,8 +94,11 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 #if compiler(>=6.2)
     private var desktop: AnyObject?
 #endif
+    private let ofdReader = OfflineOFDReader()
+    @objc private func openOFDReader(_ sender:Any?) {ofdReader.show()}
     private let updates = UpdateMenu()
     private let helpBook = NativeHelp()
+    private let pdfReview = NativePDFReview()
     private let localAI = NativeAI()
     private let localFunctions = NativeFunctionDispatch()
     private lazy var semanticCompletion=NativeSemanticCompletion(page:page)
@@ -186,6 +189,10 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         let languageItem=edit.addItem(withTitle:"本机文字复核…",action:#selector(showLanguageReview),keyEquivalent:"")
         languageItem.target=self
         let editItem = NSMenuItem();menu.addItem(editItem);editItem.submenu=edit
+        let viewMenu = NSMenu(title:"阅读")
+        let viewItem=NSMenuItem();menu.addItem(viewItem);viewItem.submenu=viewMenu
+        let ofdItem=viewMenu.addItem(withTitle:"打开 OFD 阅读器（实验版）…",action:#selector(openOFDReader(_:)),keyEquivalent:"")
+        ofdItem.target=self
         NSApp.mainMenu = menu
         let config = WKWebViewConfiguration()
 #if arch(arm64)
@@ -241,6 +248,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         fileIntegrity.add(to:menu,owner:window)
 
         docKind.add(to:menu,owner:window)
+        pdfReview.installMenu(menu)
         let toolMenu=NSMenu(title:"工具")
         let toolEntry=NSMenuItem()
         menu.addItem(toolEntry);toolEntry.submenu=toolMenu
