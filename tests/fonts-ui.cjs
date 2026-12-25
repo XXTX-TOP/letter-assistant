@@ -39,6 +39,37 @@ const list=require('../src/faces.json');
   await p.waitForFunction(()=>$('fontStatus').textContent.includes('默认预览使用 Letter Song'));
   await p.click('#fontReset');await p.click('#fontDismiss');
   await p.fill('#subject','关于样式复核的函');await p.fill('#body','核对文字样式。');
+  // Repeated unchanged font-export labels must preserve the existing DOM node.
+  const labelMutations=await p.evaluate(async()=>{
+   const fallback=$('proofFallback'),field=$('body'),initial=field.value;
+   const normal='仅本次导出替代版（不嵌字）',blank='仅本次导出空白模板替代版（不嵌字）';
+   const next=()=>new Promise(r=>setTimeout(r,0)),records=[];
+   const observer=new MutationObserver(rows=>records.push(...rows));
+   observer.observe(fallback,{childList:true});
+   const edit=value=>{field.value=value;field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}))};
+   try{
+    const original=fallback.firstChild;
+    for(let i=0;i<3;i++){edit(initial+(i%2?'。':'！'));await next()}
+    const same=records.length,retained=fallback.firstChild===original;
+    $('proofStrict').checked=true;$('proofStrict').onchange();await next();records.length=0;
+    const attempt=async()=>{
+     try{await fontProof.write(model(),'strict',true)}
+     catch(e){if(e.name==='AbortError'&&e.message.includes('空白模板')&&fallback.textContent===blank)return}
+     throw Error('strict blank export must stop');
+    };
+    await attempt();await next();const enter=records.length;records.length=0;
+    await attempt();await next();const repeat=records.length;records.length=0;
+    edit(initial);await next();const exit=records.length;
+    if(fallback.textContent!==normal)throw Error('normal fallback label not restored');
+    return {same,retained,enter,repeat,exit};
+   }finally{
+    observer.disconnect();
+    $('proofStrict').checked=false;$('proofStrict').onchange();edit(initial);
+    if(!$('proofBody').hidden)$('proofToggle').click();
+    await next();
+   }
+  });
+  assert.deepEqual(labelMutations,{same:0,retained:true,enter:1,repeat:0,exit:1});
   const select=async(sel,a,b)=>p.locator(sel).evaluate((el,[a,b])=>{el.focus();el.setSelectionRange(a,b)},[a,b]);
   await select('#body',2,4);await p.click('#fontToggle');
   await p.selectOption('#fontTitle','fang');
