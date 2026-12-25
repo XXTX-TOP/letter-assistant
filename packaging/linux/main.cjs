@@ -105,7 +105,7 @@ async function ready(){
    {role:'zoomOut',label:'缩小'},{role:'togglefullscreen',label:'全屏'}]},
   {label:'帮助',submenu:[{label:'桌面兼容性',click:()=>{
    if(main&&!main.isDestroyed())void dialog.showMessageBox(main,{type:'info',message:'桌面兼容性',
-    detail:desktop.description(desktopProfile,process.env,nativeTheme),buttons:['关闭']}).catch(()=>{});
+    detail:desktop.description(desktopProfile,process.env,nativeTheme,app.commandLine.getSwitchValue('ozone-platform')),buttons:['关闭']}).catch(()=>{});
   }}]}
  ]));
  await open();

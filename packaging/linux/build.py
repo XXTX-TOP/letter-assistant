@@ -44,7 +44,31 @@ case "$#:${1-}" in
     0:) ;;
     1:--software-render) set -- --disable-gpu ;;
     1:--preflight) exec /usr/bin/letter-assistant-preflight ;;
-    *) echo "仅支持 --preflight 或 --software-render。" >&2; exit 2 ;;
+    1:--wayland)
+        # A socket is only a prerequisite, not a verified compositor/backend.
+        if [ "${XDG_SESSION_TYPE-}" != wayland ] || [ -n "${WAYLAND_SOCKET-}" ]; then
+            echo "未确认独立 Wayland 会话；请使用普通启动，或在 XWayland 可用时明确选择 --x11。" >&2; exit 2
+        fi
+        wayland_display=${WAYLAND_DISPLAY:-wayland-0}
+        case "$wayland_display" in
+            /*) socket=$wayland_display ;;
+            */*|.|..) echo "Wayland 显示名称无效，请检查桌面会话。" >&2; exit 2 ;;
+            *)
+                case "${XDG_RUNTIME_DIR-}" in
+                    /*) socket=$XDG_RUNTIME_DIR/$wayland_display ;;
+                    *) echo "Wayland 运行目录未确认，请检查桌面会话。" >&2; exit 2 ;;
+                esac ;;
+        esac
+        if [ ! -S "$socket" ]; then
+            echo "未发现 Wayland 显示套接字；请检查桌面会话，或在 XWayland 可用时明确选择 --x11。" >&2; exit 2
+        fi
+        set -- --ozone-platform=wayland ;;
+    1:--x11)
+        if [ -z "${DISPLAY-}" ]; then
+            echo "未发现 X11/XWayland 显示提示；请使用普通启动或 --wayland。" >&2; exit 2
+        fi
+        set -- --ozone-platform=x11 ;;
+    *) echo "仅支持 --preflight、--software-render、--wayland 或 --x11。" >&2; exit 2 ;;
 esac
 exec /opt/letter-assistant-preview/electron --class=letter-assistant-preview "$@"
 """
@@ -91,7 +115,7 @@ def package(base, cross=None):
             'name':NAME, 'productName':NAME, 'version':build, 'main':'main.cjs',
             'desktopName':NAME+'.desktop'
         }))
-        for file in ('main.cjs', 'pdf.cjs', 'dtk-pdf-dialog.cjs', 'pdf-preload.cjs', 'fonts.cjs', 'desktop.cjs'):
+        for file in ('main.cjs', 'pdf.cjs', 'dtk-pdf-dialog.cjs', 'ukui-pdf-dialog.cjs', 'pdf-preload.cjs', 'fonts.cjs', 'desktop.cjs'):
             shutil.copyfile(HERE/file, app/file)
         shutil.copyfile(ROOT/'src/faces.json', app/'faces.json')
         shutil.copyfile(editor, app/'index.html')

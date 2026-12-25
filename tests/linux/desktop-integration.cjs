@@ -20,6 +20,15 @@ assert.ok(!Object.hasOwn(save,'showOverwriteConfirmation'));
 assert.equal(d.displayHint({XDG_SESSION_TYPE:'wayland'}),'wayland');
 assert.equal(d.displayHint({XDG_SESSION_TYPE:'x11'}),'x11');
 assert.equal(d.displayHint({XDG_SESSION_TYPE:'/private/secret'}),'unknown');
+assert.equal(d.compositorHint({XDG_SESSION_TYPE:'wayland',XDG_SESSION_DESKTOP:'treeland'}),'treeland');
+assert.equal(d.compositorHint({XDG_SESSION_TYPE:'x11',XDG_SESSION_DESKTOP:'treeland'}),'unknown');
+assert.equal(d.compositorHint({XDG_SESSION_TYPE:'wayland',XDG_SESSION_DESKTOP:'treeland-fake'}),'unknown');
+assert.equal(d.compositorHint({XDG_SESSION_TYPE:'wayland',DESKTOP_SESSION:'treeland:'+'x'.repeat(260)}),'unknown');
+assert.match(d.description('dde',{XDG_SESSION_TYPE:'wayland',DESKTOP_SESSION:'treeland'},null,'wayland'),/Treeland（仅会话名称）[\s\S]*请求显示后端：Wayland（不代表已核实实际后端）/);
+assert.match(d.description('generic',{},null,'x11'),/请求显示后端：X11\/XWayland（不代表已核实实际后端）/);
+assert.ok(!d.description('dde',{},null,'/private/secret').includes('secret'));
+assert.match(d.description('dde',{},null,'__proto__'),/由 Electron 决定/);
+
 class Win extends EventEmitter {
  constructor(){super();this.colors=[];this.closed=false}
  isDestroyed(){return this.closed}

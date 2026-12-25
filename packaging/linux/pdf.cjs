@@ -28,10 +28,13 @@ function registerPDF(windowFor,root){
   busy=true;
   try{
    if(!await current())return 'changed';
+   const explicitWayland=app.commandLine?.hasSwitch?.('wayland')||
+    app.commandLine?.getSwitchValue?.('ozone-platform-hint')==='wayland';
+   const requestedBackend=explicitWayland?'wayland':app.commandLine?.getSwitchValue?.('ozone-platform');
    const {canceled,filePath,changed}=await choosePDFSaveDialog(win,{
     title:'另存 A4 PDF（请使用新文件名）',defaultPath:path.join(app.getPath('downloads'),'文书.pdf'),
     filters:[{name:'PDF',extensions:['pdf']}],properties:['showOverwriteConfirmation']
-   },(parent,options)=>dialog.showSaveDialog(parent,options),current);
+   },(parent,options)=>dialog.showSaveDialog(parent,options),current,requestedBackend);
    if(changed)return 'changed';
    if(canceled||!filePath)return 'canceled';
    if(!path.isAbsolute(filePath))return 'failed';

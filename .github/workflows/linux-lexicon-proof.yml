@@ -16,6 +16,20 @@ on:
       - 'original_completion_catalog.py'
       - 'build.py'
       - 'packaging/linux/build.py'
+      - 'packaging/linux/main.cjs'
+      - 'packaging/linux/desktop.cjs'
+      - 'packaging/linux/pdf.cjs'
+      - 'packaging/linux/dtk-pdf-dialog.cjs'
+      - 'packaging/linux/ukui-pdf-dialog.cjs'
+      - 'packaging/linux/dtk/**'
+      - 'packaging/linux/ukui/**'
+      - 'tests/linux/desktop-integration.cjs'
+      - 'tests/linux/dtk-pdf-dialog.cjs'
+      - 'tests/linux/dtk-pdf-dialog-real.cjs'
+      - 'tests/linux/dtk6-dualabi.cjs'
+      - 'tests/linux/ukui-pdf-dialog.cjs'
+      - 'tests/linux/desktop-pdf-router.cjs'
+      - 'tests/linux/test_launch.py'
       - 'packaging/linux/sbom.py'
       - 'tests/general-office-lexicon*.cjs'
       - 'tests/professional-phrase*.cjs'
@@ -57,6 +71,12 @@ jobs:
           node tests/dispatch-notice.cjs
           node tests/linux/font-discovery.cjs
           python3 -IB tests/linux/test_abi.py
+          node tests/linux/desktop-integration.cjs
+          node tests/linux/dtk-pdf-dialog.cjs
+          node tests/linux/dtk6-dualabi.cjs
+          node tests/linux/ukui-pdf-dialog.cjs
+          node tests/linux/desktop-pdf-router.cjs
+          python3 -IB tests/linux/test_launch.py
       - name: Exercise actual neutral Linux HTML without network or unaccepted exports
         run: |
           node tests/general-office-lexicon-ui.cjs dist/linux/LetterAssistant.html chrome

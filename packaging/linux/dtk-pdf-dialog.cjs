@@ -3,7 +3,8 @@
 const fs=require('node:fs/promises'), {constants}=require('node:fs'), path=require('node:path').posix;
 const {spawn}=require('node:child_process'),{createHash,randomBytes}=require('node:crypto'),{TextDecoder}=require('node:util');
 const {profile:desktopProfile}=require('./desktop.cjs');
-const directory='/usr/libexec/letter-assistant-dtk5',helper=directory+'/choose-pdf',manifest=directory+'/bridge.json';
+const directories=Object.freeze({'5':'/usr/libexec/letter-assistant-dtk5','6':'/usr/libexec/letter-assistant-dtk6'});
+function fixedDirectory(abi='5'){return abi==='5'||abi==='6'?directories[abi]:null}
 const title='另存 A4 PDF（请使用新文件名）',limit=8192;
 const hex32=/^[a-f0-9]{32}$/,hex64=/^[a-f0-9]{64}$/,xid=/^[1-9a-f][a-f0-9]{0,7}$/;
 function canonical(obj){const ordered={};for(const k of Object.keys(obj).sort())ordered[k]=obj[k];return Buffer.from(JSON.stringify(ordered),'utf8')}
@@ -39,7 +40,11 @@ function desktop(env,os,arch){
  const id=read('ID'),version=read('VERSION_ID');
  if(id!=='deepin'||!/^((23|25)(\.\d+)*)$/.test(version||''))return null;
  const target={x64:'x86_64',arm64:'arm64'}[arch];if(!target)return null;
- return {major:version.split('.')[0],arch:target};
+ const major=version.split('.')[0],abi=env.LETTER_DTK_PDF_ABI??'5';
+ // Qt6 is an independently built Deepin 25 X11 helper. Never substitute DTK5.
+ if(abi==='6')return major==='25'?{major,arch:target,abi:'6'}:null;
+ if(abi!=='5')return null;
+ return {major,arch:target};
 }
 function parentId(win){
  try{
@@ -66,12 +71,16 @@ async function readBounded(p,max){
 }
 function manifestPolicy(m,target){
  const keys='arch,dtkBuild,dtkRuntime,major,qt,sha256,verifiedSession,version';
+ const abi=target?.abi??'5';if(!fixedDirectory(abi)||(abi==='6'&&target.major!=='25'))return false;
+ const six=abi==='6',verifiedSession=six?'dde-x11-dtk6-transient-v1':'dde-x11-transient-v1';
  return m&&Object.keys(m).sort().join(',')===keys&&m.version===1&&m.major===target.major&&m.arch===target.arch&&
-  m.verifiedSession==='dde-x11-transient-v1'&&hex64.test(m.sha256||'')&&/^5\.15\.\d+$/.test(m.qt||'')&&
-  Number.isSafeInteger(m.dtkBuild)&&m.dtkBuild>=0x05000000&&m.dtkBuild<0x06000000&&m.dtkBuild===m.dtkRuntime;
+  m.verifiedSession===verifiedSession&&hex64.test(m.sha256||'')&&(six?/^6\.\d+\.\d+$/:/^5\.15\.\d+$/).test(m.qt||'')&&
+  Number.isSafeInteger(m.dtkBuild)&&m.dtkBuild>=(six?0x06000000:0x05000000)&&m.dtkBuild<(six?0x07000000:0x06000000)&&m.dtkBuild===m.dtkRuntime;
 }
 async function verified(target){
  try {
+  const directory=fixedDirectory(target?.abi??'5');if(!directory)return null;
+  const helper=directory+'/choose-pdf',manifest=directory+'/bridge.json';
   for(const p of ['/','/usr','/usr/libexec',directory])await rootOwned(p,true);
   await rootOwned(helper,false,true);await rootOwned(manifest,false);
   const raw=await readBounded(manifest,4096),m=decode(raw,4096);
@@ -81,7 +90,9 @@ async function verified(target){
   return m;
  }catch{return null}
 }
-function createRunner(spawner=spawn){
+function createRunner(spawner=spawn,abi='5'){
+ const directory=fixedDirectory(abi);if(!directory)throw Error('invalid-abi');
+ const helper=directory+'/choose-pdf';
  return function runFixed(flag,input,env,timeout,signal){
  // Helper, argv and executable path are fixed. No shell, PATH lookup or
  // renderer data. Bounded stdout/stderr, fail closed once chooser is started.
@@ -106,13 +117,13 @@ function createRunner(spawner=spawn){
  });
  };
 }
-const runFixed=createRunner();
+const runFixed=createRunner(),runFixed6=createRunner(spawn,'6');
 function probeMatches(result,m){
  try{const r=decode(result.stdout);
   return result.code===0&&Object.keys(r).sort().join(',')==='arch,dtkBuild,dtkRuntime,qt,version'&&r.version===1&&r.arch===m.arch&&r.qt===m.qt&&r.dtkBuild===m.dtkBuild&&r.dtkRuntime===m.dtkRuntime;
  }catch{return false}
 }
-function createChooser({env=process.env,arch=process.arch,platform=process.platform,readOS=()=>fs.readFile('/etc/os-release','utf8'),check=verified,run=runFixed,nonce=()=>randomBytes(16).toString('hex')}={}){
+function createChooser({env=process.env,arch=process.arch,platform=process.platform,readOS=()=>fs.readFile('/etc/os-release','utf8'),check=verified,run,nonce=()=>randomBytes(16).toString('hex')}={}){
  return async function choose(win,options,ordinary,current){
   let target=null;
   try{if(platform==='linux'&&env.LETTER_DTK_PDF_CHOOSER==='1')target=desktop(env,await readOS(),arch)}catch{}
@@ -122,21 +133,46 @@ function createChooser({env=process.env,arch=process.arch,platform=process.platf
   let m;try{m=await check(target)}catch{}
   if(win.isDestroyed())return {canceled:true};
   if(!m||!manifestPolicy(m,target))return ordinary(win,options);
+  const execute=run??(target.abi==='6'?runFixed6:runFixed);
   const controller=new AbortController(),abort=()=>controller.abort(),view=win.webContents;
   win.once('closed',abort);view?.once('render-process-gone',abort);
   try{
    const clean=safeEnvironment(env);
-   let probe;try{probe=await run('--probe',null,clean,5000,controller.signal)}catch{}
+   let probe;try{probe=await execute('--probe',null,clean,5000,controller.signal)}catch{}
    if(controller.signal.aborted||win.isDestroyed())return {canceled:true};
    if(!probeMatches(probe||{},m))return ordinary(win,options); // No chooser shown yet.
    if(!await current())return {changed:true};
    if(controller.signal.aborted||win.isDestroyed())return {canceled:true};
    const n=nonce(),body=request(options,n,parent);
    // No fallback after this boundary: failure or cancel is final.
-   const selected=await run('--choose-pdf',body,clean,180000,controller.signal);
+   const selected=await execute('--choose-pdf',body,clean,180000,controller.signal);
    if(controller.signal.aborted||win.isDestroyed())return {canceled:true};
    return response(selected,n);
   }finally{win.removeListener('closed',abort);view?.removeListener('render-process-gone',abort)}
  };
 }
-module.exports={choosePDFSaveDialog:createChooser(),createChooser,desktop,manifestPolicy,safeEnvironment,request,response,probeMatches,parentId,createRunner};
+// A single route for each explicit opt-in, never an X11 helper on Wayland.
+// Adapter verification/fallback still owns its own target receipt and probe.
+function createRouter({env=process.env,dtk=createChooser({env}),ukui=require('./ukui-pdf-dialog.cjs').createChooser({env})}={}){
+ return async function route(win,options,ordinary,current,requestedBackend=''){
+  const fallback=async()=>{
+   if(win.isDestroyed())return {canceled:true};
+   if(!await current())return {changed:true};
+   if(win.isDestroyed())return {canceled:true};
+   return ordinary(win,options);
+  };
+  const wantDtk=env.LETTER_DTK_PDF_CHOOSER==='1',wantUkui=env.LETTER_UKUI_PDF_CHOOSER==='1';
+  if(wantDtk===wantUkui||env.XDG_SESSION_TYPE!=='x11'||env.WAYLAND_DISPLAY||env.WAYLAND_SOCKET||
+     !['','x11'].includes(requestedBackend))return fallback();
+  const kind=desktopProfile(env);
+  const selected=wantDtk&&kind==='dde'?dtk:wantUkui&&kind==='ukui'?ukui:null;
+  if(!selected)return fallback();
+  if(win.isDestroyed())return {canceled:true};
+  if(!await current())return {changed:true};
+  if(win.isDestroyed())return {canceled:true};
+  // A selected adapter is responsible for rejecting errors after dispatch.
+  // Never retry through another adapter or a second ordinary dialog.
+  return selected(win,options,fallback,current);
+ };
+}
+module.exports={choosePDFSaveDialog:createRouter(),createRouter,createChooser,desktop,manifestPolicy,safeEnvironment,request,response,probeMatches,parentId,createRunner};

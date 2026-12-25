@@ -1,5 +1,11 @@
 #include <DApplication>
 #include <DFileDialog>
+#include <QtGlobal>
+#ifndef LETTER_DTK_ABI
+#define LETTER_DTK_ABI (QT_VERSION >> 16)
+#endif
+static_assert((DTK_VERSION >> 24)==LETTER_DTK_ABI && (QT_VERSION >> 16)==LETTER_DTK_ABI && (LETTER_DTK_ABI==5||LETTER_DTK_ABI==6), "DTK/Qt ABI mismatch");
+namespace LetterDtk = DTK_WIDGET_NAMESPACE;
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -52,7 +58,7 @@ static int reply(const char* status,const QString& path=QString(),const QString&
     return std::strcmp(status,"error")==0?1:0;
 }
 #ifdef LETTER_DTK_FIXTURE
-class FixtureDialog final: public Dtk::Widget::DFileDialog {
+class FixtureDialog final: public LetterDtk::DFileDialog {
 public:
     using DFileDialog::DFileDialog;
     using QFileDialog::accept;
@@ -62,9 +68,13 @@ public:
 int main(int argc,char** argv) {
     // No GUI and no document input in the ABI attestation.
     if(argc==2&&std::strcmp(argv[1],"--probe")==0){
+#if QT_VERSION >= QT_VERSION_CHECK(6,0,0)
+        // A separately built Qt6 helper cannot claim another Qt runtime ABI.
+        if(QString::fromLatin1(QT_VERSION_STR)!=QString::fromLatin1(qVersion()))return 2;
+#endif
         QJsonObject values{{QStringLiteral("arch"),QSysInfo::currentCpuArchitecture()},
-                           {QStringLiteral("dtkBuild"),Dtk::Widget::DApplication::buildDtkVersion()},
-                           {QStringLiteral("dtkRuntime"),Dtk::Widget::DApplication::runtimeDtkVersion()},
+                           {QStringLiteral("dtkBuild"),LetterDtk::DApplication::buildDtkVersion()},
+                           {QStringLiteral("dtkRuntime"),LetterDtk::DApplication::runtimeDtkVersion()},
                            {QStringLiteral("qt"),QString::fromLatin1(qVersion())},
                            {QStringLiteral("version"),1}};
         auto b=QJsonDocument(values).toJson(QJsonDocument::Compact);std::cout.write(b.constData(),b.size());std::cout.flush();return 0;
@@ -92,7 +102,7 @@ int main(int argc,char** argv) {
 #endif
     // Discard argv before Qt, so the helper exposes no Qt command line flags.
     int qtArgc=1; char* qtArgv[]={argv[0],nullptr};
-    Dtk::Widget::DApplication app(qtArgc,qtArgv);
+    LetterDtk::DApplication app(qtArgc,qtArgv);
     app.setApplicationName(QStringLiteral("letter-pdf-chooser"));
     app.setProductName(QStringLiteral("Letter PDF chooser"));
     const QFileInfo info(req.defaultPath);
@@ -108,7 +118,7 @@ int main(int argc,char** argv) {
 #ifdef LETTER_DTK_FIXTURE
     FixtureDialog dialog(nullptr,QStringLiteral("另存 A4 PDF（请使用新文件名）"),info.absolutePath(),QStringLiteral("PDF (*.pdf)"));
 #else
-    Dtk::Widget::DFileDialog dialog(nullptr,QStringLiteral("另存 A4 PDF（请使用新文件名）"),info.absolutePath(),QStringLiteral("PDF (*.pdf)"));
+    LetterDtk::DFileDialog dialog(nullptr,QStringLiteral("另存 A4 PDF（请使用新文件名）"),info.absolutePath(),QStringLiteral("PDF (*.pdf)"));
 #endif
     dialog.setAcceptMode(QFileDialog::AcceptSave);
     dialog.setFileMode(QFileDialog::AnyFile);
