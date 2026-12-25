@@ -1,0 +1,46 @@
+name: macOS native language review proof
+on:
+  pull_request:
+    paths:
+      - 'packaging/NativeLanguage.swift'
+      - 'packaging/main.swift'
+      - 'packaging/swift_build.py'
+      - 'tests/NativeLanguageTest.swift'
+      - '.github/workflows/native-language.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Full native app integration compile
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$ARCH"
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+          python3 -B packaging/swift_build.py "$ARCH" --module-cache "$RUNNER_TEMP/language-module-cache" --output "$RUNNER_TEMP/LetterLanguageIntegration"
+          test "$(lipo -archs "$RUNNER_TEMP/LetterLanguageIntegration")" = "$ARCH"
+      - name: Actual local NaturalLanguage and native controls
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          swiftc -parse-as-library -target "$ARCH-apple-macos11.0" -D LETTER_TEST_FIXTURES \
+            packaging/NativeLanguage.swift tests/NativeLanguageTest.swift -o "$RUNNER_TEMP/LanguageChecks"
+          "$RUNNER_TEMP/LanguageChecks"

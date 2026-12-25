@@ -7,9 +7,12 @@ on:
       - 'src/inline-completion.js'
       - 'src/completion-policy.js'
       - 'completion_catalog.py'
+      - 'src/adaptive-completion.js'
       - 'build.py'
       - 'tests/professional-word-candidates.cjs'
       - 'tests/professional-word-candidates-ui.cjs'
+      - 'tests/adaptive-completion.cjs'
+      - 'tests/adaptive-completion-ui.cjs'
       - '.github/workflows/professional-word-candidates.yml'
   workflow_dispatch:
 permissions:
@@ -25,6 +28,7 @@ jobs:
       - name: Verify curated professional short word lookup
         run: |
           node tests/professional-word-candidates.cjs
+          node tests/adaptive-completion.cjs
       - uses: ./.github/actions/npm-test-cache
       - uses: ./.github/actions/apt-test-archives
         with:
@@ -33,3 +37,4 @@ jobs:
         run: |
           python3 -B build.py
           node tests/professional-word-candidates-ui.cjs dist/LetterAssistant.html chrome
+          node tests/adaptive-completion-ui.cjs dist/LetterAssistant.html chrome

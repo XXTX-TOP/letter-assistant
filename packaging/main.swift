@@ -90,18 +90,23 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     var window: NSWindow!
     var web: WKWebView!
     var wordDirty=false
+    private let localOCR=NativeOCRPanel()
 #if compiler(>=6.2)
     private var desktop: AnyObject?
 #endif
     private let updates = UpdateMenu()
     private let helpBook = NativeHelp()
     private let localAI = NativeAI()
+    private let localModelManager = NativeModelManager()
+    private let languageTool = NativeLanguageTool()
     private lazy var peers = NativePeer(page)
     private lazy var vault = NativeVault(page)
     private lazy var transfers = NativeFiles(page)
     private let quickLook = NativeQuickLook()
+    private let docKind = NativeDocKind()
     private let thumbnails = NativeThumbnails()
     private let fileIntegrity = NativeFileIntegrity()
+    private let speechTool = NativeSpeechTool()
     fileprivate var startup:NativeStage?
     // Explicit hosted validation only. Reuse the existing readiness check
     // and emit one static status to redirected stdout, never document data.
@@ -158,6 +163,10 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         edit.addItem(.separator())
         let ai = edit.addItem(withTitle:"本地 AI 审阅…",action:#selector(openLocalAI),keyEquivalent:"")
         ai.target=self
+        let modelManager = edit.addItem(withTitle:"本地 AI 模型管理…",action:#selector(openModelManager),keyEquivalent:"")
+        modelManager.target=self
+        let languageItem=edit.addItem(withTitle:"本机文字复核…",action:#selector(showLanguageReview),keyEquivalent:"")
+        languageItem.target=self
         let editItem = NSMenuItem();menu.addItem(editItem);editItem.submenu=edit
         NSApp.mainMenu = menu
         let config = WKWebViewConfiguration()
@@ -209,6 +218,19 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         quickLook.add(to:menu,owner:window)
         thumbnails.add(to:menu,owner:window)
         fileIntegrity.add(to:menu,owner:window)
+
+        docKind.add(to:menu,owner:window)
+        let toolMenu=NSMenu(title:"工具")
+        let toolEntry=NSMenuItem()
+        menu.addItem(toolEntry);toolEntry.submenu=toolMenu
+        let speechItem=toolMenu.addItem(withTitle:"本地录音转文字…",action:#selector(showSpeechTool),keyEquivalent:"")
+        speechItem.target=self
+        let localTools=NSMenu(title:"本机工具")
+        let toolsEntry=NSMenuItem()
+        menu.addItem(toolsEntry)
+        toolsEntry.submenu=localTools
+        let ocr=localTools.addItem(withTitle:"图片文字识别…",action:#selector(openLocalOCR(_:)),keyEquivalent:"")
+        ocr.target=self
         let help=NSMenu(title:"帮助")
         let helpEntry=NSMenuItem()
         menu.addItem(helpEntry)
@@ -240,6 +262,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         NSApp.activate(ignoringOtherApps:true)
         web.loadFileURL(page,allowingReadAccessTo:page)
     }
+    @objc private func openModelManager() {
+        localModelManager.show(in:window)
+    }
     @objc private func openLocalAI() {
         localAI.open(window:window,web:web,trustedPage:page)
     }
@@ -265,6 +290,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             result.informativeText="未能写入 Word 加载项目录。请确认当前账户有访问权限后重试。"
         }
         result.runModal()
+    }
+    @objc private func openLocalOCR(_ sender:Any?) {
+        localOCR.open(in:window)
     }
     @objc private func showGuide(_ sender: Any?) {
         let id=(sender as? NSMenuItem)?.identifier?.rawValue
@@ -375,6 +403,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     func applicationDidBecomeActive(_ notification: Notification) { updates.activated() }
     func applicationWillTerminate(_ notification: Notification) {
+        docKind.stop()
         if let helpBook {NSApp.unregisterUserInterfaceItemSearchHandler(helpBook)}
         quickLook.stop()
         thumbnails.stop()
@@ -386,6 +415,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         thumbnails.stop()
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.suspendTransfer()
     }
+    @objc private func showLanguageReview() {languageTool.open(for:window)}
+    @objc private func showSpeechTool() {speechTool.open(for:window)}
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
     func webView(_ webView:WKWebView, decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping (WKNavigationActionPolicy)->Void) {
         decisionHandler(action.request.url?.resolvingSymlinksInPath() == page.resolvingSymlinksInPath() ? .allow : .cancel)

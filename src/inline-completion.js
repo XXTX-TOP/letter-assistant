@@ -33,13 +33,9 @@
   const result={el,text,button,alternatives};attached.set(field,result);return result;
  }
  function activeKind(field){return typeof projectUI==='undefined'?null:field.id==='body'&&!projectUI.active?'工作联系函':field.id==='docBody'&&projectUI.active?projectUI.kind:null}
- // A candidate remains outside the textarea value. For the reliably
- // measurable single-line Chinese case, show muted fixed-position ghost text
- // at the actual caret's visual end. General technique also documented by
- // component/textarea-caret-position (MIT); this narrow implementation is
- // independently written, deliberately not importing its full-text mirror.
- // All uncertain geometry falls back to
- // the accessible below-field candidate. No mirrored document is retained.
+ // A candidate remains outside the textarea value. A temporary mirror
+ // follows the actual wrap geometry up to the committed caret; no document
+ // content is retained by the mirror after measurement.
  function ensureGhost(){
   if(overlay)return;
   overlay=document.createElement('span');overlay.className='letterCompletionGhost';overlay.hidden=true;
@@ -54,7 +50,7 @@
   if(mirrorPrefix){mirrorPrefix.textContent='';mirrorSuffix.textContent=''}
  }
  function reliableRect(field,rect){
-  if(rect.left<0||rect.top<0||rect.right>window.innerWidth||rect.bottom>window.innerHeight||rect.width<20)return false;
+  if(rect.left<0||rect.top<0||rect.right>window.innerWidth||rect.bottom>window.innerHeight||rect.width<=0)return false;
   for(let node=field.parentElement;node&&node!==document.body;node=node.parentElement){
    const cs=getComputedStyle(node),box=node.getBoundingClientRect();
    if(/auto|scroll|hidden|clip/.test(cs.overflowX)&&(rect.left<box.left||rect.right>box.right))return false;
@@ -66,15 +62,21 @@
   const p=attached.get(s.field);
   if(!p||!s.suffix)return;
   hideGhost();p.text.classList.remove('letterCompletionTextHidden');p.el.dataset.presentation='strip';
-  // Only claim reliable inline placement if the actual textarea contains
-  // one entirely visible Chinese line, has no horizontal/vertical scroll,
-  // and both the existing prefix and candidate fit without wrapping.
   const field=s.field;
-  if(!same(s)||s.pos!==s.value.length||s.value.length>120||!validSuffix(s.value)||
-     field.scrollTop!==0||field.scrollLeft!==0)return;
+  // current() already admits only end of the active logical line, including
+  // a caret before a newline. Never position over existing same-line text.
+  if(!same(s)||s.pos>54000||!/[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]$/u.test(s.prefix))return;
   const cs=getComputedStyle(field),rect=field.getBoundingClientRect();
-  if(cs.direction!=='ltr'||cs.writingMode!=='horizontal-tb'||!reliableRect(field,rect)||
+  if(cs.direction!=='ltr'||cs.writingMode!=='horizontal-tb'||
      cs.transform!=='none'||cs.textAlign!=='start'&&cs.textAlign!=='left')return;
+  // Native scrolling/client metrics use unzoomed CSS pixels. The element
+  // rectangle maps them into viewport pixels, including inherited CSS zoom.
+  const sx=rect.width/field.offsetWidth,sy=rect.height/field.offsetHeight;
+  if(!Number.isFinite(sx)||!Number.isFinite(sy)||sx<=0||sy<=0||Math.abs(sx-sy)>.06)return;
+  // Reject actual CSS transforms (rotation/perspective) on ancestors rather
+  // than pretending that a scale-only coordinate mapping is reliable.
+  for(let node=field.parentElement;node;node=node.parentElement)
+   if(getComputedStyle(node).transform!=='none')return;
   const px=k=>Number.parseFloat(cs[k]),line=px('lineHeight'),leftPad=px('paddingLeft'),rightPad=px('paddingRight'),
     topPad=px('paddingTop'),bottomPad=px('paddingBottom'),indent=px('textIndent');
   if(![line,leftPad,rightPad,topPad,bottomPad,indent].every(Number.isFinite)||line<=0||indent<0||
@@ -86,15 +88,41 @@
    'fontFeatureSettings','fontVariationSettings','letterSpacing','wordSpacing','lineHeight','textRendering'];
   for(const key of properties){mirror.style[key]=cs[key];overlay.style[key]=cs[key]}
   mirror.style.textIndent=cs.textIndent;mirror.style.width=width+'px';mirror.style.direction='ltr';
-  mirrorPrefix.textContent=s.value;mirrorSuffix.textContent=s.suffix;
-  const a=mirror.getBoundingClientRect(),marker=mirrorSuffix.getBoundingClientRect();
-  const x=marker.left-a.left,w=marker.width;
-  mirrorPrefix.textContent='';mirrorSuffix.textContent='';
-  // Margin for platform textarea clipping and fractional glyph metrics.
-  if(!Number.isFinite(x)||!Number.isFinite(w)||x<0||w<=0||x+w+4>width)return;
-  overlay.style.left=(rect.left+field.clientLeft+leftPad+x)+'px';
-  overlay.style.top=(rect.top+field.clientTop+topPad)+'px';
-  overlay.style.maxWidth=(width-x)+'px';overlay.style.height=line+'px';
+  const wrap=field.wrap!=='off';
+  mirror.style.whiteSpace=wrap?'pre-wrap':'pre';
+  for(const key of ['overflowWrap','wordBreak','lineBreak','hyphens','tabSize'])mirror.style[key]=cs[key];
+  // A zero-width inline-block of one full line marks the insertion point,
+  // while the preceding glyph Range proves it has not moved to the next
+  // visual row. Measure the suggestion separately so it cannot reflow text.
+  let x,y,w,mirrorScale;
+  try{
+   mirrorPrefix.textContent=s.value.slice(0,s.pos);
+   mirrorSuffix.style.cssText='display:inline-block;width:0;height:'+line+'px;vertical-align:top;padding:0;margin:0;border:0';
+   const a=mirror.getBoundingClientRect(),marker=mirrorSuffix.getBoundingClientRect(),last=mirrorPrefix.firstChild;
+   if(!last||last.nodeType!==Node.TEXT_NODE)return;
+   const range=document.createRange();range.setStart(last,last.length-1);range.setEnd(last,last.length);
+   const glyph=range.getBoundingClientRect();
+   mirrorScale=a.width/width;
+   if(!Number.isFinite(mirrorScale)||mirrorScale<=0)return;
+   y=(marker.top-a.top)/mirrorScale;x=(marker.left-a.left)/mirrorScale;
+   // A marker that wrapped or was displaced must not paint on the next
+   // visible row. Font glyph bounds may be smaller than the actual linebox.
+   if(glyph.width<=0||Math.abs(glyph.right-marker.left)>1.5*mirrorScale||
+      glyph.top+glyph.height/2<marker.top||glyph.top+glyph.height/2>marker.bottom)return;
+   mirrorSuffix.style.cssText='position:absolute;display:inline-block;white-space:pre;width:max-content;height:'+line+'px;text-indent:0;left:0;top:0';
+   mirrorSuffix.textContent=s.suffix;w=mirrorSuffix.getBoundingClientRect().width/mirrorScale;
+  }finally{mirrorPrefix.textContent='';mirrorSuffix.textContent='';mirrorSuffix.style.cssText=''}
+  if(![x,y,w].every(Number.isFinite)||x<0||y<0||w<=0)return;
+  const visibleX=x-field.scrollLeft,visibleY=y-field.scrollTop;
+  // Do not paint a wrapped or clipped candidate on top of another line;
+  // the accessible strip remains available in these cases.
+  if(visibleX<0||visibleY<0||visibleX+w+4>width||
+     visibleY+line>field.clientHeight-topPad-bottomPad)return;
+  const left=rect.left+(field.clientLeft+leftPad+visibleX)*sx,top=rect.top+(field.clientTop+topPad+visibleY)*sy;
+  if(!reliableRect(field,{left,top,right:left+w*sx,bottom:top+line*sy,width:w*sx}))return;
+  overlay.style.left=(left/mirrorScale)+'px';overlay.style.top=(top/mirrorScale)+'px';
+  overlay.style.maxWidth=(width-visibleX)+'px';overlay.style.height=line+'px';
+  overlay.style.transformOrigin='top left';overlay.style.transform='scale('+(sx/mirrorScale)+','+(sy/mirrorScale)+')';
   overlay.textContent=s.suffix;overlay.hidden=false;
   p.text.classList.add('letterCompletionTextHidden');p.el.dataset.presentation='ghost';
  }
@@ -131,7 +159,11 @@
  }
  function show(s,suffix,source,options=[]){
   if(!same(s)||!validSuffix(suffix)||s.field.maxLength>=0&&s.value.length+suffix.length>s.field.maxLength){clear();return;}
-  s.suffix=suffix;s.source=source;s.options=Object.freeze([suffix,...options.filter(x=>x!==suffix&&validSuffix(x))].slice(0,5));
+  s.suffix=suffix;s.source=source;
+  const admitted=[suffix,...options.filter(x=>x!==suffix&&validSuffix(x))].slice(0,5);
+  let ordered=admitted;
+  try{ordered=letterAdaptiveCompletion.rank(s.kind,s.prefix,source,admitted)}catch(_){}
+  s.options=Object.freeze(ordered);
   const p=panel(s.field);p.text.textContent=(source==='semantic'?'本地 AI 建议：':source==='general'?'开放术语：':source==='word'?'专业联想：':'常用表达：')+suffix;p.el.dataset.candidateSource=source;
   p.button.hidden=false;p.button.textContent='采纳 Tab';p.button.setAttribute('aria-label','采纳当前文字候选');
   renderAlternatives(p,s,s.options.slice(1));
@@ -177,35 +209,46 @@
   watch=setInterval(()=>{if(state===s&&!same(s))clear()},150);
   const decision=resolveCandidate(s.kind,s.prefix);
   if(decision){
-   if(decision.source==='dictionary'||decision.source==='word')show(s,decision.suffix,decision.source,decision.alternatives);
+   if(decision.type==='unique')show(s,decision.suffix,decision.source,decision.alternatives);
    else showGeneral(s,decision);
    return;
   }
-  // Never load a model for each key. The optional provider is separately
-  // registered and only considered after a committed-text idle interval.
-  // No semantic catalog activation for the newly admitted minutes kind.
-  if(!provider||s.kind==='纪要'||s.prefix.trim().length<3){clear();return}
-  try{if(!provider.enabled()){clear();return}}catch(_){clear();return}
-  timer=setTimeout(async()=>{
-   timer=null;
-   if(token!==generation||!same(s))return clear();
-   const c=new AbortController();controller=c;
-   try{
-    if(!provider.enabled())return clear();
-    const context=Object.freeze({kind:s.kind,prefix:s.prefix});
-    const suffix=await provider.suggest(context,c.signal);
-    if(token!==generation||c.signal.aborted||state!==s)return;
-    if(!provider.enabled()||!validSuffix(suffix)||!same(s))return clear();
-    show(s,suffix,'semantic');
-   }catch(_){if(token===generation)clear()}
-   finally{if(controller===c)controller=null;}
-  },480);
+  // Never load a model for each key.
+  // Deterministic suggestions may appear after 75ms, but keep the existing
+  // semantic eligibility at 120ms and provider invocation at >=600ms idle.
+  // A committed burst that pauses only between 75 and 120ms never calls
+  // provider.enabled() or suggest(). Keep one cancellable timer and token.
+  if(s.kind==='纪要'||s.prefix.trim().length<3){clear();return}
+  const arm=setTimeout(()=>{
+   if(timer!==arm||token!==generation||state!==s)return;
+   timer=null;if(!same(s))return clear();
+   if(!provider){clear();return}
+   try{if(!provider.enabled()){clear();return}}catch(_){clear();return}
+   const semantic=setTimeout(async()=>{
+    if(timer!==semantic||token!==generation||state!==s)return;
+    timer=null;if(!same(s))return clear();
+    const c=new AbortController();controller=c;
+    try{
+     if(!provider.enabled())return clear();
+     const context=Object.freeze({kind:s.kind,prefix:s.prefix});
+     const suffix=await provider.suggest(context,c.signal);
+     if(token!==generation||c.signal.aborted||state!==s)return;
+     if(!provider.enabled()||!validSuffix(suffix)||!same(s))return clear();
+     show(s,suffix,'semantic');
+    }catch(_){if(token===generation)clear()}
+    finally{if(controller===c)controller=null;}
+   },SEMANTIC_IDLE_MS-SEMANTIC_ARM_MS);
+   timer=semantic;
+  },SEMANTIC_ARM_MS-DETERMINISTIC_IDLE_MS);
+  timer=arm;
  }
- // Wait briefly after committed input rather than resolving WebKit's caret on
- // every key. A semantic provider waits another 480ms (600ms total idle).
+ // Resolve deterministic dictionaries only on committed text after a brief
+ // pause. Semantic model eligibility/invocation retain their old totals.
+ const DETERMINISTIC_IDLE_MS=75,SEMANTIC_ARM_MS=120,SEMANTIC_IDLE_MS=600;
  function queue(field){
   const token=generation;
-  timer=setTimeout(()=>{timer=null;if(token===generation)schedule(field)},120);
+  const queued=setTimeout(()=>{if(timer!==queued||token!==generation)return;timer=null;schedule(field)},DETERMINISTIC_IDLE_MS);
+  timer=queued;
  }
  function accept(field,selected=null){
   const s=state;
@@ -222,7 +265,12 @@
    // substitute a direct .value write when native editing is unavailable.
    if(typeof document.execCommand!=='function')return false;
    const ok=document.execCommand('insertText',false,suffix);
-   return !!ok&&field.value===expected;
+   if(!ok||field.value!==expected)return false;
+   const proofKind=s.kind,proofStamp=field.id==='body'?revision:projectUI.stamp;
+   try{letterAdaptiveCompletion.accepted({field,kind:proofKind,prefix:s.prefix,source:s.source,options:s.options,selected:suffix,
+     pos:s.pos,oldLength:s.value.length,sameContext:()=>activeKind(field)===proofKind&&
+       (field.id==='body'?revision:projectUI.stamp)===proofStamp})}catch(_){};
+   return true;
   }catch(_){return false}
   finally{accepting=false;}
  }

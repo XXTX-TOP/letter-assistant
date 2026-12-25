@@ -162,8 +162,11 @@ const assert=require('node:assert/strict');
   await type(body,'现将有关事项');await hint.waitFor({state:'visible'});
   assert.match(await hint.innerText(),/通知如下/);
   await page.keyboard.press('Backspace');assert(await hint.isHidden());
+  // Deliberately constrain the content width so the suffix is clipped.
+  await body.evaluate(e=>{e.style.width='90px'});
   await type(body,'虚构'.repeat(40)+'现将有关事项');await hint.waitFor({state:'visible'});
   assert.equal(await hint.getAttribute('data-presentation'),'strip');assert(await overlay.isHidden());
+  await body.evaluate(e=>{e.style.width=''})
   await page.evaluate(()=>{
    window.completionCalls=[];window.completionEnabled=true;
    letterCompletion.registerProvider({enabled:()=>completionEnabled,suggest:(ctx,signal)=>

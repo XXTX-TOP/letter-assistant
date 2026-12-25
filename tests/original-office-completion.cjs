@@ -55,7 +55,7 @@ assert.equal(sixthHits,230);assert.equal(sixthChoices,5);assert.equal(sixthProte
 // appears in the first five. Digest includes ordered options, default/null,
 // source, decision type and full count. The inputs are independently frozen:
 // 27,386 exact SHA plus the original six existing fixtures.
-const strictOld=[...require('./windows-completion-matrix.cjs'),...fixed,...natural,...third,...fourth,...fifth,...sixth];
+const strictOld=[...require('./original-office-completion-matrix.cjs'),...fixed,...natural,...third,...fourth,...fifth,...sixth];
 assert.equal(strictOld.length,28530);
 const strictLines=strictOld.map(r=>JSON.stringify(lookup(r.kind,r.input))).join('\n')+'\n';
 const strictOldSHA256=require('node:crypto').createHash('sha256').update(strictLines).digest('hex');
