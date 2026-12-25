@@ -2,7 +2,7 @@
 // Loaded only by the pinned runtime's test entry. No test flags, debug port,
 // renderer bridge or automation code is shipped in the package.
 require('../hosted-only.cjs');
-const {app,session,dialog}=require('electron');
+const {app,session,dialog,Menu}=require('electron');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
@@ -343,6 +343,20 @@ app.on('browser-window-created',(_,win)=>{
  wc.once('did-finish-load',async()=>{
   try{
    assert.equal(wc.getURL(),'letterapp://editor/index.html');
+   // Historical released package rootfs tests intentionally do not require new files.
+   if(!process.env.LETTER_LINUX_TAG){
+    const d=require(root+'/desktop.cjs');
+    const packaged=JSON.parse(fs.readFileSync(root+'/package.json','utf8'));
+    const entry=fs.readFileSync('/usr/share/applications/letter-assistant-preview.desktop','utf8');
+    assert.equal(packaged.desktopName,d.desktopName);
+    assert.match(entry,/^StartupWMClass=letter-assistant-preview$/m);
+    assert.equal(d.profile({XDG_CURRENT_DESKTOP:'Deepin'}),'dde');
+    assert.equal(d.profile({XDG_CURRENT_DESKTOP:'UKUI'}),'ukui');
+    const help=Menu.getApplicationMenu().items.find(item=>item.label==='帮助');
+    assert.ok(help?.submenu.items.some(item=>item.label==='桌面兼容性'));
+    console.log('PASS installed desktop identity and native compatibility menu; not a DDE/UKUI session test');
+   }
+
    if(loong){
     // Verify the running port also applied process isolation in the guest.
     const status=fs.readFileSync('/proc/'+wc.getOSProcessId()+'/status','utf8');
@@ -355,6 +369,11 @@ app.on('browser-window-created',(_,win)=>{
    const file=path.join(out,stage+'.docx');
    const saving=target=>new Promise((resolve,reject)=>session.defaultSession.once('will-download',(e,item,from)=>{
     if(e.defaultPrevented||from!==wc){reject(Error('unexpected save origin'));return}
+    if(!process.env.LETTER_LINUX_TAG){
+     const opts=item.getSaveDialogOptions();
+     assert.ok(opts.properties?.includes('showOverwriteConfirmation'));
+     assert.ok(!Object.prototype.hasOwnProperty.call(opts,'showOverwriteConfirmation'));
+    }
     item.setSavePath(target);
     item.once('done',(_,state)=>state==='completed'?resolve():reject(Error(state)));
    }));

@@ -32,7 +32,7 @@ if [ -r /etc/os-release ]; then
     $1=="ID" {id=tolower($2); gsub(/"/,"",id)}
     $1=="VERSION_ID" {version=$2; gsub(/"/,"",version)}
     END {
-        if (id!="uos" && id!="kylin") id="other"
+        if (id!="uos" && id!="kylin" && id!="deepin" && id!="openkylin") id="other"
         if (version !~ /^[0-9]+([.][0-9]+)*$/ || length(version)>20) version="unknown"
         print "os_hint=" id
         print "os_version_hint=" version

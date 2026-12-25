@@ -1,15 +1,19 @@
 'use strict';
 // Keep the renderer as a document editor. It never receives a Node or general IPC
 // bridge, a directory listing, credentials, a remote URL or a file:// origin.
-const {app,BrowserWindow,Menu,dialog,protocol,session,ipcMain}=require('electron');
+const {app,BrowserWindow,Menu,dialog,protocol,session,ipcMain,nativeTheme}=require('electron');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {registerPDF}=require('./pdf.cjs');
 const {register:registerFonts}=require('./fonts.cjs');
+const desktop=require('./desktop.cjs');
+const desktopProfile=desktop.profile(process.env);
 const root='letterapp://editor/index.html';
 const title='工作联系函助手 · Linux 测试版';
 
 app.setName('letter-assistant-preview');
+// Older Linux runtimes can use the identical package.json desktopName.
+if(typeof app.setDesktopName==='function')app.setDesktopName(desktop.desktopName);
 app.setPath('userData',path.join(app.getPath('appData'),'letter-assistant-preview'));
 app.enableSandbox();
 protocol.registerSchemesAsPrivileged([{scheme:'letterapp',privileges:{standard:true,secure:true}}]);
@@ -18,10 +22,11 @@ let main;
 async function open(){
  const win=main=new BrowserWindow({
   title,width:1370,height:882,minWidth:740,minHeight:530,show:false,
-  backgroundColor:'#f5f6f8',icon:path.join(__dirname,'icon.png'),
+  backgroundColor:desktop.shellColor(desktopProfile,nativeTheme),icon:path.join(__dirname,'icon.png'),
   webPreferences:{preload:path.join(__dirname,'pdf-preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,
    devTools:false,webviewTag:false,allowRunningInsecureContent:false,spellcheck:false}
  });
+ desktop.followShell(win,desktopProfile,nativeTheme);
  const view=win.webContents;
  view.setWindowOpenHandler(()=>({action:'deny'}));
  view.on('will-attach-webview',e=>e.preventDefault());
@@ -72,14 +77,18 @@ async function ready(){
   }
   // All output locations are chosen by the user. Never silently replace a file.
   const name=path.basename(item.getFilename()).replace(/[\0-\x1f\x7f]/g,'_');
-  item.setSaveDialogOptions({title:'另存文件',defaultPath:path.join(app.getPath('downloads'),name),showOverwriteConfirmation:true});
+  item.setSaveDialogOptions(desktop.downloadSaveOptions(path.join(app.getPath('downloads'),name)));
  });
  Menu.setApplicationMenu(Menu.buildFromTemplate([
   {label:'文件',submenu:[{label:'关闭',role:'close'}]},
   {label:'编辑',submenu:[{role:'undo',label:'撤销'},{role:'redo',label:'重做'},{type:'separator'},
    {role:'cut',label:'剪切'},{role:'copy',label:'复制'},{role:'paste',label:'粘贴'},{role:'selectAll',label:'全选'}]},
   {label:'显示',submenu:[{role:'resetZoom',label:'实际大小'},{role:'zoomIn',label:'放大'},
-   {role:'zoomOut',label:'缩小'},{role:'togglefullscreen',label:'全屏'}]}
+   {role:'zoomOut',label:'缩小'},{role:'togglefullscreen',label:'全屏'}]},
+  {label:'帮助',submenu:[{label:'桌面兼容性',click:()=>{
+   if(main&&!main.isDestroyed())void dialog.showMessageBox(main,{type:'info',message:'桌面兼容性',
+    detail:desktop.description(desktopProfile,process.env,nativeTheme),buttons:['关闭']}).catch(()=>{});
+  }}]}
  ]));
  await open();
 }

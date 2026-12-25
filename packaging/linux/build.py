@@ -29,6 +29,7 @@ TryExec=/usr/bin/letter-assistant-preview
 Icon=letter-assistant-preview
 Terminal=false
 StartupNotify=true
+StartupWMClass=letter-assistant-preview
 Categories=Office;WordProcessor;
 Keywords=公文;工作联系函;通知;草稿;Word;
 """
@@ -87,9 +88,10 @@ def package(base, cross=None):
             (install/name).unlink(missing_ok=True)
         app = install/'resources/app'
         make_file(app/'package.json', json.dumps({
-            'name':NAME, 'productName':NAME, 'version':build, 'main':'main.cjs'
+            'name':NAME, 'productName':NAME, 'version':build, 'main':'main.cjs',
+            'desktopName':NAME+'.desktop'
         }))
-        for file in ('main.cjs', 'pdf.cjs', 'pdf-preload.cjs', 'fonts.cjs'):
+        for file in ('main.cjs', 'pdf.cjs', 'pdf-preload.cjs', 'fonts.cjs', 'desktop.cjs'):
             shutil.copyfile(HERE/file, app/file)
         shutil.copyfile(ROOT/'src/faces.json', app/'faces.json')
         shutil.copyfile(editor, app/'index.html')
