@@ -133,7 +133,7 @@ function showPendingDraft(){
 }
 function notify(s){$('flash').textContent=s;$('flash').hidden=false;clearTimeout(flashTimeout);flashTimeout=setTimeout(()=>$('flash').hidden=true,4300)}
 function getDraft(){
- const d={version:1,embed:$('embed').checked,level:document.querySelector('[name=level]:checked').value,sync:$('sync').checked,blocks};
+ const d={version:1,embed:$('embed').checked,level:$('entry').querySelector('[name=level]:checked').value,sync:$('sync').checked,blocks};
  for(const k of ids)d[k]=$(k).value;
  return formatUI.collect(d,false);
 }
@@ -582,12 +582,13 @@ function editPlainLine(plan,point,source){
   const parts=plan.pp[i],index=parts.indexOf(prev);
   if(index<0)continue;
   const frame=$('sheets').children[i],markup=frameMarkup.get(frame);
-  if(!markup?.includes(prev))return false;
-  const next=open+textMarks.html(text,null,esc,start)+'</div>',measure=$('measure'),known=new Map();
+  const markAt=markup?.indexOf(prev)??-1;
+  if(markAt<0)return false;
+  // The plain-line guard above excludes every character changed by clean/esc.
+  const next=open+text+'</div>',measure=$('measure'),known=new Map();
   const measured=letterHeight(measure,known,plan,next);
   if(measure.firstChild)measure.replaceChildren();
   if(measured!==height)return false;
-  if(next!==open+text+'</div>')return false;
   const node=plainParagraphNode(frame,String(start),before);
   if(!node)return false;
   // Complete geometry reads before the write when every possible caret
@@ -605,7 +606,7 @@ function editPlainLine(plan,point,source){
     p.searchAt+=move;p.offset+=move;p.characters+=move;
    }
    updateSheets(plan.pp,plan.paper,layout.units.px(1),i,null,i,move,start);
-  }else frameMarkup.set(frame,markup.replace(prev,()=>next));
+  }else frameMarkup.set(frame,markup.slice(0,markAt)+next+markup.slice(markAt+prev.length));
   if(move){
    plan.characters+=move;
    $('count').textContent=plan.characters+' 字';
