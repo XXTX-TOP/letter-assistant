@@ -1,0 +1,38 @@
+name: Original office completion proof
+on:
+  pull_request:
+    paths:
+      - 'data/original-completion.v1.json'
+      - 'original_completion_catalog.py'
+      - 'src/original-office-completion.js'
+      - 'src/general-office-lexicon.js'
+      - 'src/phrase-index.js'
+      - 'src/inline-completion.js'
+      - 'build.py'
+      - 'tests/original-office-completion*'
+      - 'tests/inline-completion-latency-ui.cjs'
+      - '.github/workflows/original-office-completion.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify original catalog, actual selection and fixed protection cases
+        run: |
+          node tests/original-office-completion.cjs
+          node tests/original-office-completion-compact.cjs
+      - uses: ./.github/actions/npm-test-cache
+      - uses: ./.github/actions/apt-test-archives
+        with:
+          packages: poppler-utils
+      - name: Build editor and verify real offline candidates and exports
+        run: |
+          python3 -B build.py
+          node tests/original-office-completion-ui.cjs dist/LetterAssistant.html chrome
+          node tests/inline-completion-latency-ui.cjs --candidate-only dist/LetterAssistant.html

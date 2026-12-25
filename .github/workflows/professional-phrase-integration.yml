@@ -1,0 +1,35 @@
+name: Expanded professional phrase completion
+on:
+  pull_request:
+    paths:
+      - 'data/professional-phrases.v1.json'
+      - 'data/engineering-terms.v1.json'
+      - 'phrase_catalog.py'
+      - 'src/phrase-index.js'
+      - 'src/inline-completion.js'
+      - 'build.py'
+      - 'tests/professional-phrase-index.cjs'
+      - 'tests/professional-phrase-ui.cjs'
+      - '.github/workflows/professional-phrase-integration.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify schema, bounded lookup and informational timing
+        run: node tests/professional-phrase-index.cjs
+      - uses: ./.github/actions/npm-test-cache
+      - uses: ./.github/actions/apt-test-archives
+        with:
+          packages: poppler-utils
+      - name: Build the actual offline editor and exercise the original and expanded routes
+        run: |
+          python3 -B build.py
+          node tests/live-preview-ui.cjs dist/LetterAssistant.html chrome
+          node tests/professional-phrase-ui.cjs dist/LetterAssistant.html chrome
