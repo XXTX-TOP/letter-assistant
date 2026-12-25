@@ -16,7 +16,20 @@ const {chromium}=require('playwright-core');
  await page.locator('#next').click();await page.waitForFunction(()=>!document.querySelector('#file').disabled);assert.equal(await page.locator('#page').innerText(),'2 / 2');
  await page.locator('#zoom').selectOption('1.5');await page.waitForFunction(()=>!document.querySelector('#file').disabled);assert((await pixels()).w>a.w);
  await page.locator('#close').click();await page.waitForFunction(()=>!document.querySelector('#file').disabled);
+ // Real baseline and progressive JPEGs must render actual red and text pixels.
+ for(const name of ['valid-jpeg','progressive-jpeg']){
+  await open(name);assert.match(await status.innerText(),/已显示第 1 页/);
+  assert.equal(await page.locator('#page').innerText(),'1 / 2');
+  const p=await pixels();assert(p.red>100&&p.dark>100,name+' must really render image and text');
+  await page.locator('#next').click();await page.waitForFunction(()=>!document.querySelector('#file').disabled);
+  const q=await pixels();assert.equal(await page.locator('#page').innerText(),'2 / 2');assert(q.red>100&&q.dark>100,name+' must render page two');
+  await page.locator('#close').click();await page.waitForFunction(()=>!document.querySelector('#file').disabled);
+ }
+ for(const [name,expected] of [['jpeg-pixels',/图片像素超限/],['jpeg-segments',/普通 JPEG/],['jpeg-no-sof',/普通 JPEG/],['png-signature',/支持的 PNG/]]){
+  await open(name);assert.match(await status.innerText(),/无法阅读/);assert.match(await status.innerText(),expected);
+  assert.equal(await page.locator('#paper').isVisible(),false);console.log(name,await status.innerText());
+ }
  for(const name of ['traversal','entity','external','signed','action','bomb','encrypted']){await open(name);assert.match(await status.innerText(),/无法阅读/);assert.equal(await page.locator('#paper').isVisible(),false);console.log(name,await status.innerText())}
- assert.deepEqual(errors,[]);assert.deepEqual(network,[]);console.log('PASS real offline two-page OFD, text/image canvas pixels, page/zoom/search, 7 hostile fixtures, no network');
+ assert.deepEqual(errors,[]);assert.deepEqual(network,[]);console.log('PASS real offline two-page OFD, text/image canvas pixels, page/zoom/search, PNG and baseline/progressive JPEG, 11 hostile fixtures, no network');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
