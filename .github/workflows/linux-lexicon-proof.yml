@@ -40,8 +40,17 @@ on:
       - 'tests/linux/inventory.py'
       - 'tests/linux/installed.cjs'
       - 'tests/linux/install.sh'
+      - 'tests/linux/wayland-installed.cjs'
+      - 'tests/linux/wayland-installed.sh'
+      - 'tests/linux/wayland-protocol.py'
       - '.github/workflows/linux-lexicon-proof.yml'
   workflow_dispatch:
+    inputs:
+      standard_wayland:
+        description: 'Also verify installed editor on an actual standard Weston Wayland compositor'
+        type: boolean
+        required: false
+        default: false
 permissions:
   contents: read
 jobs:
@@ -210,3 +219,72 @@ jobs:
           set -euo pipefail
           mvn -q -B -ntp -f tests/linux/ofd-reader.xml org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -Dmdep.outputFile="$RUNNER_TEMP/reader-cp"
           java -Djava.awt.headless=true -cp "$(cat "$RUNNER_TEMP/reader-cp")" tests/linux/ReadOFD.java
+
+  standard-wayland:
+    if: (github.event_name == 'pull_request' && github.base_ref == 'codex/linux-preview-1617') || (github.event_name == 'workflow_dispatch' && inputs.standard_wayland == true)
+    needs: native-dependencies
+    env:
+      LETTER_NATIVE_SEED_SHA256: ${{ needs.native-dependencies.outputs.package-sha256 }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/letter-linux-runtime
+          key: linux-runtime-v1-amd64-${{ hashFiles('packaging/linux/runtime.py') }}
+      - name: Verify real hosted amd64 and pinned runtime
+        env:
+          LETTER_LINUX_RUNTIME_CACHE: ${{ runner.temp }}/letter-linux-runtime
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$(dpkg --print-architecture)" = amd64
+          test "$(uname -m)" = x86_64
+          python3 -B packaging/linux/runtime.py "$RUNNER_TEMP"
+          python3 -IB tests/linux/test_abi.py
+          python3 -B tests/linux/wayland-protocol.py --self-test
+      - name: Require same-run successful seed identity
+        env:
+          SEED_ARTIFACT_ID: ${{ needs.native-dependencies.outputs.artifact-id }}
+          SEED_PACKAGES: ${{ needs.native-dependencies.outputs.packages }}
+        run: |
+          set -euo pipefail
+          [[ "$SEED_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$LETTER_NATIVE_SEED_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$SEED_PACKAGES" != *$'\n'* && -n "$SEED_PACKAGES" ]]
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.native-dependencies.outputs.artifact-id }}
+          path: ${{ runner.temp }}/debs
+          merge-multiple: true
+      - name: Verify the original package and exact dependencies, add Weston test-only
+        id: host-packages
+        env:
+          EXPECTED_PACKAGES: ${{ needs.native-dependencies.outputs.packages }}
+        run: |
+          set -euo pipefail
+          packages=$(bash tests/linux/install.sh --apt-packages)
+          [[ "$packages" != *$'\n'* && -n "$packages" && "$packages" = "$EXPECTED_PACKAGES" ]]
+          mkdir -p "$RUNNER_TEMP/linux-evidence"
+          python3 -B packaging/linux/abi.py "$RUNNER_TEMP"/debs/*.deb "$RUNNER_TEMP/linux-evidence/abi.json"
+          printf 'packages=%s weston\n' "$packages" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/apt-test-archives
+        with:
+          packages: ${{ steps.host-packages.outputs.packages }}
+          scope: linux-standard-wayland-host
+      - name: Real native Wayland installed editor on private nested Weston
+        run: bash tests/linux/wayland-installed.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: standard-wayland-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/linux-evidence/wayland-protocol-*.json
+            ${{ runner.temp }}/linux-evidence/wayland-view-*.json
+            ${{ runner.temp }}/linux-evidence/abi.json
+          if-no-files-found: ignore
+          retention-days: 14
