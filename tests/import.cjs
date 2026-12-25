@@ -265,6 +265,14 @@ const {render}=require('../src/engine.cjs');
   await selectPart(dateAt,dateAt+2);await p.fill('#wordAfter','22');await p.click('#wordReplaceApply');
   assert.equal(await p.innerText('#changedOnly'),'已改 1');
   await save('date-only.docx');
+  await open('relative.docx');
+  assert.equal(await p.innerText('#sourceName'),'relative.docx');
+  assert.equal(await p.locator('#wordPaper img').count(),4);
+  await p.fill('#wordSearch','2025年11月21日');
+  const relativeSign=await entry.locator('textarea').inputValue(),relativeAt=relativeSign.indexOf('21日');
+  assert(relativeAt>=0); await selectPart(relativeAt,relativeAt+2);
+  await p.fill('#wordAfter','22'); await p.click('#wordReplaceApply');
+  await save('relative-revised.docx');
   // Two identical dates in one run with a photo between them. Edit just
   // the first date; a shorter date must leave the following photo in place.
   await p.setInputFiles('#rangesSource',file('compressed.docx'));
@@ -372,7 +380,7 @@ const {render}=require('../src/engine.cjs');
   await open('letter.docx','#load');
   assert.ok(await p.isVisible('#wordPanel'));
   const initial=await p.innerText('#wordPaper');
-  for(const f of ['invalid','blocked','locked','external','oversize','declaration','unsafe-path','short','crc']){
+  for(const f of ['invalid','blocked','locked','external','oversize','declaration','unsafe-path','short','crc','opc-escape','opc-percent','opc-scheme']){
    await open(f+'.docx');
    assert.equal(await p.innerText('#wordPaper'),initial);
    assert.equal(await p.innerText('#sourceName'),'letter.docx');
