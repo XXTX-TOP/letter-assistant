@@ -21,7 +21,7 @@ SOURCES = (
     "packaging/WordAddin.swift", "packaging/Updates.swift",
     "packaging/NativeMedia.swift", "packaging/NativeFiles.swift",
     "packaging/LayoutProof.swift", "packaging/NativePeer.swift",
-    "packaging/VaultStore.swift", "packaging/NativeVault.swift", "packaging/NativeQuickLook.swift", "packaging/NativeAI.swift", "packaging/NativeThumbnails.swift", "packaging/NativeFileIntegrity.swift", "packaging/NativeLanguage.swift", "packaging/NativeSpeech.swift", "packaging/NativeDocKind.swift", "packaging/NativeModelManager.swift", "packaging/OFDReader.swift", "packaging/NativePDFReview.swift",
+    "packaging/VaultStore.swift", "packaging/NativeVault.swift", "packaging/NativeQuickLook.swift", "packaging/NativeAI.swift", "packaging/NativeThumbnails.swift", "packaging/NativeFileIntegrity.swift", "packaging/NativeLanguage.swift", "packaging/NativeSpeech.swift", "packaging/NativeDocKind.swift", "packaging/NativeModelManager.swift", "packaging/OFDReader.swift", "packaging/NativePDFReview.swift", "packaging/NativeFilingSQLite.swift",
 )
 MODULE = "LetterAssistant"
 SCHEMA = "letter-swift-objects-v1"
@@ -52,6 +52,7 @@ def compiler_inputs(arch):
     swift = output(["xcrun", "--sdk", "macosx", "--find", "swiftc"])
     common = ["-sdk", sdk, "-target", arch + "-apple-macos11.0", "-module-name", MODULE,
               "-framework", "Cocoa", "-framework", "WebKit"]
+    link_flags = [*common, "-lsqlite3"]
     compile_flags = ["-parse-as-library", "-O", *common, "-emit-object"]
     identity = {
         "schema": SCHEMA, "host": platform.machine(), "target": arch,
@@ -61,7 +62,7 @@ def compiler_inputs(arch):
         "sdkBuild": output(["xcrun", "--sdk", "macosx", "--show-sdk-build-version"]),
         "developerDir": os.environ.get("DEVELOPER_DIR", ""),
         "toolchains": os.environ.get("TOOLCHAINS", ""),
-        "compileFlags": compile_flags, "linkFlags": common,
+        "compileFlags": compile_flags, "linkFlags": link_flags,
         # Swift #file macros may include the checkout path.
         "sourceRoot": str(ROOT),
     }
@@ -69,7 +70,7 @@ def compiler_inputs(arch):
     source_hashes = {name: sha(ROOT / name) for name in SOURCES}
     inputs = {"toolchain": toolchain, "sources": source_hashes,
               "helper": sha(Path(__file__)), "orderedSources": SOURCES}
-    return swift, common, compile_flags, toolchain, hash_json(inputs)
+    return swift, link_flags, compile_flags, toolchain, hash_json(inputs)
 
 
 def object_names():
@@ -104,7 +105,7 @@ def build(arch, destination, local_modules):
         # Preserve the ordinary one-shot compilation when caching is not requested.
         run(["swiftc", "-parse-as-library", "-O", "-target", arch + "-apple-macos11.0",
              "-module-cache-path", str(local_modules), "-framework", "Cocoa", "-framework", "WebKit",
-             *SOURCES, "-o", str(destination)])
+             *SOURCES, "-lsqlite3", "-o", str(destination)])
         return
 
     swift, link_flags, compile_flags, toolchain, key = compiler_inputs(arch)

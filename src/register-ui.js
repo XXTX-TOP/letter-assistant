@@ -4,6 +4,44 @@ const dispatchHub=(()=>{
  const R=dispatchRules,archive=filing;
  let pane,body,list,detail,summary,note,rows=[],filtered=[],selected='',section='all',requestToken=0,editing=false,focusBefore;
  let index=R.catalog([]),pager,currentPage=0,viewing=null;
+ const sqlMeta=filingSQLite.create({send:filingSQLite.native(),normalize:R.projectKey});
+ let advancedToken=0,advancedPending=false,advancedResult=null,metadataDirty=false,metadataEnabled=false;
+ function cancelAdvanced(clearIndex=false){
+  advancedToken++;advancedPending=false;advancedResult=null;
+  if(clearIndex&&metadataEnabled){metadataEnabled=false;sqlMeta.clear()}
+ }
+ function installRows(found){
+  rows=found;index=R.catalog(found);
+  const kind=$('archiveKind'),prior=kind.value;
+  options(kind,[['','全部文种'],...new Set(rows.map(r=>r.kind))]);
+  if(prior&&rows.some(r=>r.kind===prior))kind.value=prior;
+  options($('archiveSenders'),[...new Set(rows.map(r=>r.sender).filter(Boolean))]);
+  options($('archiveProjects'),[...new Set(rows.map(r=>r.project).filter(Boolean))]);
+ }
+ async function advancedSearch(mode){
+  if(!sqlMeta.available()||pane.hidden||!discard())return;
+  if(!metadataEnabled){
+   if(!confirm('在本机内存 SQLite 中使用标题、完整文号、项目、收发单位和日期搜索？元数据可能含敏感信息。不读取正文或附件，不落盘、新建索引仅在本窗口有效。关闭台账时清除。'))return;
+   archive.watchMetadata();metadataEnabled=true;
+  }
+  cancelAdvanced(false);advancedPending=true;
+  const token=advancedToken,epoch=archive.metadataEpoch,search=$('archiveSearch').value;
+  const snapshot=fields.map(k=>$('archive'+k).value),scope=section;
+  const live=()=>token===advancedToken&&!pane.hidden&&!editing&&epoch===archive.metadataEpoch&&scope===section&&fields.every((k,i)=>snapshot[i]===$('archive'+k).value);
+  message('正在核对最新台账并执行本机高级搜索…');
+  try{
+   await archive.flush();const found=await archive.summary();if(!live())return;
+   const result=await sqlMeta.run(found,search,live,mode);if(!live()||!result)return;
+   const latest=await archive.summary();if(!live())return;
+   const after=filingSQLite.projection(latest,R.projectKey);
+   const same=filingSQLite.same(result.projection,after);
+   if(!same){await sqlMeta.clear();if(!live())return}
+   const ids=same?result.ids:filingSQLite.fallback(latest,search,R.projectKey,mode);
+   installRows(latest);advancedResult={ids:new Set(ids),source:same?result.source:'js',mode};
+   advancedPending=false;selected='';render(true,true);
+  }catch(_){if(live()){cancelAdvanced(false);sqlMeta.clear();render(true);message('本机高级索引无法读取，已恢复原普通搜索。',true)}}
+  finally{if(token===advancedToken)advancedPending=false}
+ }
  let period='',viewDay='',rollover;
  const pageSize=60,lastFilter={};
  const fields=['Search','Kind','Project','Room','Sender','State','By','From','To'];
@@ -48,6 +86,7 @@ const dispatchHub=(()=>{
     <input id="archiveFrom" type="date" aria-label="开始日期"><input id="archiveTo" type="date" aria-label="结束日期">
     <button type="button" class="link" id="archiveClear">清除</button>
    </div>
+   <div class="archiveAdvanced" id="archiveAdvanced" hidden><button type="button" id="archiveMetaSearch">本机元数据查询（实验）</button><button type="button" id="archiveExactNumber">精确完整文号查询（实验）</button></div>
    <div id="archiveFailures" hidden></div><div class="archiveSummary" aria-live="polite"></div>
    <div class="archiveBody">
     <div class="archiveColumn">
@@ -68,12 +107,16 @@ const dispatchHub=(()=>{
    if(!discard()){e.target.value=lastFilter[field]??'';return}
    selected='';render(true);
   };
+  $('archiveAdvanced').hidden=!sqlMeta.available();
+  $('archiveMetaSearch').onclick=()=>advancedSearch('metadata');
+  $('archiveExactNumber').onclick=()=>advancedSearch('number');
   $('archiveClear').onclick=()=>{if(discard()){clear();render(true)}};
   $('archiveClose').onclick=close;
   // Some input methods commit on blur without a final non-composing
   // input event. Reconcile the visible selection before either export.
   const syncScope=()=>{if(fields.some(k=>lastFilter[k]!==$('archive'+k).value))render()};
   $('archiveBackup').onclick=()=>{
+   if(advancedPending)return message('高级搜索尚在核对，请稍候。',true);
    if(!discard())return;
    syncScope();backupUI.open(pane,filtered.map(r=>r.id),$('archiveProject').value.trim());
   };
@@ -98,6 +141,7 @@ const dispatchHub=(()=>{
   $('archiveReload').onclick=()=>{if(discard())refresh()};
   $('archiveManual').onclick=()=>{if(discard())form(null)};
   $('archiveExport').onclick=async()=>{
+   if(advancedPending)return message('高级搜索尚在核对，请稍候。',true);
    syncScope();
    if(!filtered.length)return message('当前筛选没有可导出的记录。',true);
    const follow=section==='today',count=filtered.length;
@@ -117,6 +161,10 @@ const dispatchHub=(()=>{
    section=btn.dataset.scope;clear();$('archiveProject').value=project;render(true);
   };
   document.addEventListener('filingchange',()=>{if(!pane.hidden&&!editing)refresh()});
+  document.addEventListener('filingmetadatachange',e=>{
+   if(metadataEnabled){metadataDirty=true;cancelAdvanced(false);sqlMeta.clear();if(!pane.hidden&&!editing){render(true);message('台账正在更新，高级索引已清除，请重新查询。')}}
+   if(e.detail==='settled'&&metadataDirty){metadataDirty=false;if(!pane.hidden&&!editing)refresh()}
+  });
   document.dispatchEvent(new CustomEvent('registerready'));
  }
  function discard(){
@@ -131,6 +179,7 @@ const dispatchHub=(()=>{
  function close(){
   if(!pane||pane.hidden||!discard())return;
   if(backupUI.visible){backupUI.close();return}
+  cancelAdvanced(true);metadataDirty=false;
   clearTimeout(rollover);pane.hidden=true;requestToken++;rows=[];filtered=[];viewing=null;index=R.catalog([]);
   detail.replaceChildren();list.replaceChildren();pager.replaceChildren();pager.hidden=true;
   $('filingButton').setAttribute('aria-expanded','false');
@@ -156,21 +205,18 @@ const dispatchHub=(()=>{
  }
  async function refresh(){
   if(!pane||pane.hidden)return;
+  cancelAdvanced(false);
   const token=++requestToken;recovery();
   try{
    await archive.flush();const found=await archive.summary();
    if(token!==requestToken||pane.hidden||editing)return;
-   rows=found;index=R.catalog(found);
-   const kind=$('archiveKind'),prior=kind.value;
-   options(kind,[['','全部文种'],...new Set(rows.map(r=>r.kind))]);
-   if(prior&&rows.some(r=>r.kind===prior))kind.value=prior;
-   options($('archiveSenders'),[...new Set(rows.map(r=>r.sender).filter(Boolean))]);
-   options($('archiveProjects'),[...new Set(rows.map(r=>r.project).filter(Boolean))]);
+   installRows(found);
    render();return true;
   }catch(e){fail(e)}
  }
  // Refresh the date at local midnight without discarding a registration in progress.
- function render(top=false){
+ function render(top=false,keepAdvanced=false){
+  if(!keepAdvanced)cancelAdvanced(false);
   const today=R.local().slice(0,10),follow=section==='today';
   viewDay=today;
   clearTimeout(rollover);
@@ -186,8 +232,9 @@ const dispatchHub=(()=>{
   const from=val('From'),to=val('To');
   for(const t of pane.querySelectorAll('[data-scope]'))t.setAttribute('aria-pressed',String(t.dataset.scope===section));
   for(const field of fields)lastFilter[field]=val(field);
-  filtered=index.list({scope:follow?'pending':section,q:val('Search'),project:val('Project'),room:val('Room'),kind:val('Kind'),
+  filtered=index.list({scope:follow?'pending':section,q:advancedResult?'':val('Search'),project:val('Project'),room:val('Room'),kind:val('Kind'),
    sender:val('Sender'),state:val('State'),by:val('By'),from,to},today);
+  if(advancedResult)filtered=filtered.filter(r=>advancedResult.ids.has(r.id));
   summary.replaceChildren();summary.classList.toggle('archivePeriods',follow);
   if(follow){
    const {items,counts}=R.followList(filtered,today,period);
@@ -211,6 +258,7 @@ const dispatchHub=(()=>{
   message(from&&to&&from>to?'起始日期不得晚于结束日期。':follow?
    today+' · 按有效发出版本计。整改件跟进至销项，其他文书跟进至回复。未来7天从明天算起。清单含项目、房号及编号，请妥善保管。':
    (window.letterVault?.active?'已连接同步目录。':'保存在本机。')+'生成、复制和保存均不自动登记发出。整改户数按项目与房号去重，撤回另列。',!!(from&&to&&from>to));
+  if(advancedResult&&!(from&&to&&from>to))message((advancedResult.source==='sqlite'?'本机 SQLite 内存索引':'本机兼容查询')+' · '+(advancedResult.mode==='number'?'完整文号精确匹配':'仅标题、编号、项目、收发单位、日期字面匹配')+'；原有筛选和版本口径不变。');
   const position=selected?filtered.findIndex(r=>r.id===selected):-1;
   drawPage(Math.max(0,position),top);
  }
