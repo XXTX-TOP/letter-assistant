@@ -99,6 +99,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private let updates = UpdateMenu()
     private let helpBook = NativeHelp()
     private let pdfReview = NativePDFReview()
+    private let officeLinks = NativeOfficeLinks()
     private let localAI = NativeAI()
     private let localModelManager = NativeModelManager()
     private let languageTool = NativeLanguageTool()
@@ -228,6 +229,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 
         docKind.add(to:menu,owner:window)
         pdfReview.installMenu(menu)
+        officeLinks.add(to:menu,owner:window)
         let toolMenu=NSMenu(title:"工具")
         let toolEntry=NSMenuItem()
         menu.addItem(toolEntry);toolEntry.submenu=toolMenu
@@ -346,11 +348,13 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private var closingProof=false
     private var closeTimeout: Timer?
     func windowShouldClose(_ sender:NSWindow) -> Bool {
+        if officeLinks.blocksQuit {officeLinks.bringScanForQuit();return false}
         if approvedClose {return true}
         if closeCheck == nil {DispatchQueue.main.async {NSApp.terminate(nil)}}
         return false
     }
     func applicationShouldTerminate(_ sender:NSApplication) -> NSApplication.TerminateReply {
+        if officeLinks.blocksQuit {officeLinks.bringScanForQuit();return .terminateCancel}
         if approvedClose {return .terminateNow}
         if closeCheck != nil {return .terminateLater}
         if closingProof {return .terminateCancel}
@@ -406,11 +410,13 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             prompt.addButton(withTitle:"仍然退出")
             allowed=prompt.runModal() == .alertSecondButtonReturn
         }
-        approvedClose=allowed && !transfers.proofInProgress && confirmClose()
+        approvedClose=allowed && !transfers.proofInProgress && !officeLinks.blocksQuit && confirmClose()
+        if officeLinks.blocksQuit {officeLinks.bringScanForQuit()}
         NSApp.reply(toApplicationShouldTerminate:approvedClose)
     }
     func applicationDidBecomeActive(_ notification: Notification) { updates.activated() }
     func applicationWillTerminate(_ notification: Notification) {
+        officeLinks.stop()
         docKind.stop()
         if let helpBook {NSApp.unregisterUserInterfaceItemSearchHandler(helpBook)}
         quickLook.stop()
