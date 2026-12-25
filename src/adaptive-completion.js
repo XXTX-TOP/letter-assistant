@@ -86,7 +86,21 @@ const letterAdaptiveCompletion=(()=>{
  }
  if(typeof document==='undefined')return Object.freeze({createPreferences,KEY,WAIT});
  let storage=null;try{storage=window.localStorage}catch(_){}
- const prefs=createPreferences(letterProfessionalWordCandidates.learningIds,storage);
+ // Keep the default-off path allocation-free until the settings are opened.
+ // An existing explicitly saved preference is still restored immediately.
+ // Cross-window changes before initialization fail closed, just like a
+ // change after initialization; do not adopt another window's state.
+ let prefs=null,initialRaw=null,invalidated=false;
+ try{initialRaw=storage?.getItem(KEY)??null}catch(_){invalidated=true}
+ function prepare(){
+  if(!prefs){
+   try{if((storage?.getItem(KEY)??null)!==initialRaw)invalidated=true}catch(_){invalidated=true}
+   prefs=createPreferences(letterProfessionalWordCandidates.learningIds,storage);
+   if(invalidated)prefs.invalidate();
+  }
+  return prefs;
+ }
+ if(initialRaw!==null||invalidated)prepare();
  let tracker=null,timer=null,dialog=null,checkbox=null,status=null,clearButton=null;
  function reset(){
   if(timer!==null){clearTimeout(timer);timer=null}
@@ -102,6 +116,10 @@ const letterAdaptiveCompletion=(()=>{
   if(!footer||document.getElementById('letterLearnSettings'))return;
   const open=document.createElement('button');open.type='button';open.id='letterLearnSettings';open.className='link';open.textContent='联想设置';open.setAttribute('aria-haspopup','dialog');
   footer.insertBefore(open,footer.querySelector('#guideButton'));
+  open.addEventListener('click',()=>{reset();prepare();mountDialog();refresh();if(typeof dialog.showModal==='function'){if(!dialog.open)dialog.showModal()}else dialog.setAttribute('open','')});
+ }
+ function mountDialog(){
+  if(dialog)return;
   dialog=document.createElement('dialog');dialog.id='letterLearnDialog';dialog.setAttribute('aria-label','本机词语联想偏好');
   const title=document.createElement('h3');title.textContent='本机词语联想偏好';
   const explain=document.createElement('p');explain.textContent='默认关闭。仅记住明确采纳的公开专业词编号和次数，原文不保存、不联网、不读取历史稿。首选和专业语境规则不变。';
@@ -110,7 +128,6 @@ const letterAdaptiveCompletion=(()=>{
   clearButton=document.createElement('button');clearButton.type='button';clearButton.id='letterLearnClear';clearButton.textContent='清空已学习次数';
   const close=document.createElement('button');close.type='button';close.id='letterLearnClose';close.textContent='关闭';
   dialog.append(title,explain,label,status,clearButton,close);document.body.append(dialog);
-  open.addEventListener('click',()=>{reset();refresh();if(typeof dialog.showModal==='function'){if(!dialog.open)dialog.showModal()}else dialog.setAttribute('open','')});
   close.addEventListener('click',()=>{if(typeof dialog.close==='function')dialog.close();else dialog.removeAttribute('open')});
   checkbox.addEventListener('change',()=>{reset();prefs.setEnabled(checkbox.checked);refresh();globalThis.letterCompletion?.clear()});
   clearButton.addEventListener('click',()=>{reset();prefs.clear();refresh();globalThis.letterCompletion?.clear()});
@@ -118,7 +135,7 @@ const letterAdaptiveCompletion=(()=>{
  }
  mounted();
  function rows(kind,prefix,source,options){
-  return source==='word'&&prefs.enabled()?letterProfessionalWordCandidates.learningRows(kind,prefix,options):null;
+  return source==='word'&&prefs?.enabled()?letterProfessionalWordCandidates.learningRows(kind,prefix,options):null;
  }
  function rank(kind,prefix,source,options){
   const r=rows(kind,prefix,source,options);return r?prefs.rank(r).map(x=>x.suffix):options;
@@ -174,7 +191,7 @@ const letterAdaptiveCompletion=(()=>{
  document.addEventListener('focusout',e=>{if(tracker?.field===e.target)reset()},true);
  window.addEventListener('blur',reset);window.addEventListener('pagehide',reset);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)reset()});
- window.addEventListener('storage',e=>{if(e.key===KEY||e.key===null){reset();prefs.invalidate();refresh();globalThis.letterCompletion?.clear()}});
+ window.addEventListener('storage',e=>{if(e.key===KEY||e.key===null){reset();invalidated=true;prefs?.invalidate();refresh();globalThis.letterCompletion?.clear()}});
  return Object.freeze({rank,accepted,contextChanged:reset});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=letterAdaptiveCompletion;

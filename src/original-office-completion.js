@@ -3,6 +3,10 @@
 // word or phrase. All prefix ranges are found by binary search and only the
 // at-most-five visible alternatives are materialized.
 const letterOriginalOfficeCompletion=(()=>{
+ // Delay the catalogue and its regex/anchor setup until a completion lookup.
+ let runtime=null;
+ const active=()=>runtime||(runtime=initialize());
+ function initialize(){
  const catalog=/* ORIGINAL_COMPLETION_PACKED_V2 */ null;
  const han=/^[\u3400-\u9fff]+$/u, text=/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…— \u3000]+$/u;
  const assetText=/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]+$/u;
@@ -124,7 +128,10 @@ const letterOriginalOfficeCompletion=(()=>{
   }
   return Object.freeze({short,resolve,matchPhrase,stats:()=>({phrases:phraseCount,phraseRecords:phraseRecordCount,anchors:anchors.size,words:{loaded:false,entries:wordCount,wordStringUnits:wordTable.length},phraseStringUnits:phraseTable.length,representation:'fixed-width strings; no per-record index objects'})});
  }
- const runtime=create(catalog);
- return Object.freeze({create,short:runtime.short,resolve:runtime.resolve,matchPhrase:runtime.matchPhrase,stats:runtime.stats});
+ const index=create(catalog);
+ return Object.freeze({create,short:index.short,resolve:index.resolve,matchPhrase:index.matchPhrase,stats:index.stats});
+ }
+ return Object.freeze({create:(...args)=>active().create(...args),short:(...args)=>active().short(...args),
+  resolve:(...args)=>active().resolve(...args),matchPhrase:(...args)=>active().matchPhrase(...args),stats:()=>active().stats()});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=letterOriginalOfficeCompletion;

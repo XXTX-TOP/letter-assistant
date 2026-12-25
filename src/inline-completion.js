@@ -30,8 +30,12 @@
  // any candidate; semantic providers pass the identical output gate.
  function validSuffix(s){return typeof s==='string'&&s.length>0&&s.length<=64&&/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]+$/u.test(s)}
  // Build-generated data is schema-checked and includes only dictionary fields.
- const indexed=letterPhraseIndex.create(groups,types,/* PROFESSIONAL_PHRASES_V1 */ null);
- const phrases=(kind,line)=>indexed.find(kind,line);
+ // Parse the fixed catalogue as before, but do not allocate its prefix
+ // search structures for an idle editor that has never requested a candidate.
+ const catalogue=()=>(/* PROFESSIONAL_PHRASES_V1 */ null);
+ let indexed=null;
+ const index=()=>indexed||(indexed=letterPhraseIndex.create(groups,types,catalogue()));
+ const phrases=(kind,line)=>index().find(kind,line);
  let provider=null;
  function registerProvider(p){
   if(provider||!p||typeof p.enabled!=='function'||typeof p.suggest!=='function')return false;
@@ -171,7 +175,7 @@
   const stamp=field.id==='body'?revision:projectUI.stamp;
   let prefix=value.slice(Math.max(0,pos-120),pos).split('\n').pop();
   if(prefix.charCodeAt(0)>=0xdc00&&prefix.charCodeAt(0)<=0xdfff)prefix=prefix.slice(1);
-  if(prefix.trim().length<3&&!indexed.findShort(kind,prefix)&&!letterProfessionalWordCandidates.find(kind,prefix).length&&!letterOriginalOfficeCompletion.short(kind,prefix))return null;
+  if(prefix.trim().length<3&&!index().findShort(kind,prefix)&&!letterProfessionalWordCandidates.find(kind,prefix).length&&!letterOriginalOfficeCompletion.short(kind,prefix))return null;
   return {field,kind,pos,value,stamp,prefix};
  }
  function same(s){
@@ -242,11 +246,11 @@
   // a trailing short dictionary hit; equal-length reviewed hits retain
   // their original priority. No model or unbounded fuzzy match.
   const originalPhrase=letterOriginalOfficeCompletion.matchPhrase(s.kind,s.prefix);
-  if(originalPhrase&&originalPhrase.matchedLength>=8&&(!suggestion||(indexed.findMatch(s.kind,s.prefix)?.matchedLength??0)<originalPhrase.matchedLength)){
+  if(originalPhrase&&originalPhrase.matchedLength>=8&&(!suggestion||(index().findMatch(s.kind,s.prefix)?.matchedLength??0)<originalPhrase.matchedLength)){
    if(originalPhrase.decision.type==='unique'){show(s,originalPhrase.decision.suffix,'dictionary');return;}showGeneral(s,originalPhrase.decision);return;
   }
   if(suggestion){
-   const ranked=words.length&&indexed.findShort(s.kind,s.prefix)===suggestion?letterProfessionalWordCandidates.rankDouble(s.kind,s.prefix,suggestion,words):null;
+   const ranked=words.length&&index().findShort(s.kind,s.prefix)===suggestion?letterProfessionalWordCandidates.rankDouble(s.kind,s.prefix,suggestion,words):null;
    if(ranked){show(s,ranked[0],'word',ranked);return;}
    show(s,suggestion,'dictionary',words);return;
   }

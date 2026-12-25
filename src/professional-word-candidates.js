@@ -3,6 +3,9 @@
 // standalone short committed prefixes or a bounded neutral domain boundary.
 // All entries are public vocabulary only; rank is explicit, not a probability.
 const letterProfessionalWordCandidates=(()=>{
+ let runtime=null;
+ const active=()=>runtime||(runtime=initialize());
+ function initialize(){
  const kinds=new Set(['工作联系函','协调函','整改函','整改通知书','项目请示','工作报告','专题报告']);
  const none=Object.freeze([]);
  const one=Object.freeze({
@@ -258,5 +261,8 @@ const letterProfessionalWordCandidates=(()=>{
   return Object.freeze(options.map(suffix=>Object.freeze({suffix,id:publicId(anchor,suffix)})));
  }
  return Object.freeze({find,rankDouble,learningRows,learningIds});
+ }
+ return Object.freeze({find:(...args)=>active().find(...args),rankDouble:(...args)=>active().rankDouble(...args),
+  learningRows:(...args)=>active().learningRows(...args),get learningIds(){return active().learningIds;}});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=letterProfessionalWordCandidates;
