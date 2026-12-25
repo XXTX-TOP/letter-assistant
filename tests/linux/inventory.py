@@ -44,7 +44,8 @@ assert 'libx11-xcb1' in query('Depends').split(', '), 'undeclared Chromium X11 b
 assert {'libudev1', 'libgcc-s1 | libgcc1'} <= set(query('Depends').split(', ')), 'old distro providers'
 assert {props(c)['requirement'] for key,c in items.items() if key.startswith('deb:')} == set(query('Depends').split(', '))
 assert {key for key in items if not key.startswith('deb:')} == {
-    'electron','Letter Song','Letter Fang','js-sha256','fflate','harfbuzzjs','harfbuzz','icon'}
+    'electron','Letter Song','Letter Fang','js-sha256','fflate','harfbuzzjs','harfbuzz','icon',
+    'THUOCL-derived-terms','Standards-derived-terms'}
 for key,it in items.items():
     ref = props(it)
     if 'source' in ref:

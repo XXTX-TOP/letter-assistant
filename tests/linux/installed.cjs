@@ -166,6 +166,171 @@ async function checkPDF(win,name,negative=false){
   return pages;
  }finally{dialog.showSaveDialog=original}
 }
+// Candidate-only real Electron window fixture; run after the original exports.
+async function testInstalledCompletion(wc){
+ const prepare=async()=>{
+  await songReady;await document.fonts.ready;
+  projectUI.choose('工作联系函');
+  restore({...getDraft(),subject:'离线联想测试函',org:'合成单位',to:'合成收文单位',seq:'124',embed:false,body:'',blocks:[]});
+  const field=$('body');field.focus();field.setSelectionRange(0,0);
+  field.scrollIntoView({block:'center',inline:'nearest'});
+ };
+ await wc.executeJavaScript('('+prepare.toString()+')()',true);
+ await wc.insertText('请协助提供拟移交');
+ const ghost=async()=>{
+  const end=performance.now()+8000;
+  for(;;){
+   const field=$('body'),g=document.querySelector('.letterCompletionGhost:not([hidden])');
+   if(g){
+    const r=g.getBoundingClientRect(),e=field.closest('.editor').getBoundingClientRect();
+    return {body:field.value,ghost:g.textContent,visible:r.left>=0&&r.right<=innerWidth&&r.top>=e.top&&r.bottom<=e.bottom,
+     draft:getDraft().body,preview:$('sheets').textContent.includes('资料清单。')};
+   }
+   if(performance.now()>end)throw Error('installed caret ghost not visible');
+   await new Promise(r=>setTimeout(r,30));
+  }
+ };
+ const result=await wc.executeJavaScript('('+ghost.toString()+')()',true);
+ assert.deepEqual(result,{body:'请协助提供拟移交',ghost:'资料清单。',visible:true,draft:'请协助提供拟移交',preview:false});
+ // Use Electron's real renderer keyboard path; acceptance must be one
+ // editable transaction and the exact suffix only.
+ wc.sendInputEvent({type:'keyDown',keyCode:'Tab'});
+ wc.sendInputEvent({type:'keyUp',keyCode:'Tab'});
+ const accepted=await wc.executeJavaScript(`new Promise((resolve,reject)=>{
+  const end=performance.now()+8000;const timer=setInterval(()=>{
+   if($('body').value==='请协助提供拟移交资料清单。'){clearInterval(timer);resolve(getDraft().body)}
+   else if(performance.now()>end){clearInterval(timer);reject(Error('installed Tab acceptance failed'))}
+  },25)
+ })`,true);
+ assert.equal(accepted,'请协助提供拟移交资料清单。');
+ wc.sendInputEvent({type:'keyDown',keyCode:'Z',modifiers:['control']});
+ wc.sendInputEvent({type:'keyUp',keyCode:'Z',modifiers:['control']});
+ const undone=await wc.executeJavaScript(`new Promise((resolve,reject)=>{
+  const end=performance.now()+8000;const timer=setInterval(()=>{
+   if($('body').value==='请协助提供拟移交'){clearInterval(timer);resolve(true)}
+   else if(performance.now()>end){clearInterval(timer);reject(Error('installed undo failed'))}
+  },25)
+ })`,true);
+ assert.equal(undone,true);
+ // Multi-line caret and fourth-batch term in the real installed renderer.
+ const reset=async()=>{
+  const f=$('body');f.style.height='250px';f.value='';f.focus();f.setSelectionRange(0,0);
+  f.dispatchEvent(new Event('input',{bubbles:true}));f.scrollIntoView({block:'center',inline:'nearest'});
+ };
+ const waitValue=async expected=>{const end=performance.now()+8000;while($('body').value!==expected){if(performance.now()>end)throw Error('installed Tab acceptance failed');await new Promise(r=>setTimeout(r,25));}return $('body').value;};
+ const measure=async()=>{
+  const end=performance.now()+8000;
+  for(;;){
+   const f=$('body'),g=document.querySelector('.letterCompletionGhost:not([hidden])');if(g&&getDraft().body===f.value){
+    const a=f.getBoundingClientRect(),b=g.getBoundingClientRect(),line=parseFloat(getComputedStyle(f).lineHeight),scale=a.height/f.offsetHeight;
+    return {value:f.value,suffix:g.textContent,logicalY:(b.top-a.top)+f.scrollTop*scale,line:line*scale,inside:b.top>=a.top&&b.bottom<=a.bottom,
+      mirrorEmpty:document.querySelector('.letterCompletionMirror').textContent==='',draft:getDraft().body,shown:$('sheets').textContent.includes(f.value.split('\n').pop()+g.textContent)};
+   }
+   if(performance.now()>end)throw Error('installed multiline ghost not visible');
+   await new Promise(r=>setTimeout(r,25));
+  }
+ };
+ await wc.executeJavaScript('('+reset.toString()+')()',true);await wc.insertText('消防');
+ const first=await wc.executeJavaScript('('+measure.toString()+')()',true);
+ await wc.executeJavaScript('('+reset.toString()+')()',true);await wc.insertText('合成事项。\n\n消防');
+ const multi=await wc.executeJavaScript('('+measure.toString()+')()',true);
+ assert.equal(first.suffix,'系统');assert.equal(multi.suffix,'系统');
+ assert.equal(multi.value,'合成事项。\n\n消防');assert(multi.inside&&multi.mirrorEmpty&&!multi.shown);assert.equal(multi.draft,multi.value);
+ assert(Math.abs(multi.logicalY-first.logicalY-2*multi.line)<4,JSON.stringify({first,multi}));
+ wc.sendInputEvent({type:'keyDown',keyCode:'Tab'});wc.sendInputEvent({type:'keyUp',keyCode:'Tab'});
+ assert.equal(await wc.executeJavaScript('('+waitValue.toString()+')('+JSON.stringify('合成事项。\n\n消防系统')+')',true),'合成事项。\n\n消防系统');
+ await wc.executeJavaScript('('+reset.toString()+')()',true);await wc.insertText('现场核查，电能计量回');
+ const term=await wc.executeJavaScript('('+measure.toString()+')()',true);
+ assert.equal(term.suffix,'路');assert(!term.shown);assert.equal(term.draft,term.value);assert.equal(term.value,'现场核查，电能计量回');
+ wc.sendInputEvent({type:'keyDown',keyCode:'Tab'});wc.sendInputEvent({type:'keyUp',keyCode:'Tab'});
+ assert.equal(await wc.executeJavaScript('('+waitValue.toString()+')('+JSON.stringify('现场核查，电能计量回路')+')',true),'现场核查，电能计量回路');
+ // Independently exercise one exact new fifth/sixth-batch term in the actual
+ // installed renderer, including no draft/preview mutation before acceptance.
+ for(const [before,suffix] of [['现场核查，值守交接清','单'],['现场发现，地坪漆起','皮']]){
+  await wc.executeJavaScript('('+reset.toString()+')()',true);await wc.insertText(before);
+  const added=await wc.executeJavaScript('('+measure.toString()+')()',true);
+  assert.equal(added.value,before);assert.equal(added.suffix,suffix);assert.equal(added.draft,before);assert(!added.shown);
+  wc.sendInputEvent({type:'keyDown',keyCode:'Tab'});wc.sendInputEvent({type:'keyUp',keyCode:'Tab'});
+  assert.equal(await wc.executeJavaScript('('+waitValue.toString()+')('+JSON.stringify(before+suffix)+')',true),before+suffix);
+ }
+ console.log('PASS installed fifth/sixth original terms, non-mutating ghost and real acceptance');
+ // Retain the old exact default that collided in the seventh-batch draft,
+ // as well as one genuinely new term in the native installed renderer.
+ for(const [before,suffix] of [['请将相关处理情况','书面反馈。'],['现场核查，门锁锁舌卡','滞']]){
+  await wc.executeJavaScript('('+reset.toString()+')()',true);await wc.insertText(before);
+  const added=await wc.executeJavaScript('('+measure.toString()+')()',true);
+  assert.equal(added.value,before);assert.equal(added.suffix,suffix);assert.equal(added.draft,before);assert(!added.shown);
+  wc.sendInputEvent({type:'keyDown',keyCode:'Tab'});wc.sendInputEvent({type:'keyUp',keyCode:'Tab'});
+  assert.equal(await wc.executeJavaScript('('+waitValue.toString()+')('+JSON.stringify(before+suffix)+')',true),before+suffix);
+ }
+ await wc.executeJavaScript('('+reset.toString()+')()',true);await wc.insertText('请将相关处理情况及后续安排及');
+ assert.equal(await wc.executeJavaScript(`new Promise(resolve=>setTimeout(()=>resolve(!document.querySelector('.letterCompletion:not([hidden])')),350))`,true),true);
+ console.log('PASS installed seventh term, retained old singular default and withdrawn conflicting phrase');
+ // Eighth-batch education/public-service terms are the same source used by
+ // the portable proof, and must remain absent from the draft until accepted.
+ for(const [before,suffix] of [['实验室设备台','账'],['建议结合教学安排明确设施检修时','段。']]){
+  await wc.executeJavaScript('('+reset.toString()+')()',true);await wc.insertText(before);
+  const added=await wc.executeJavaScript('('+measure.toString()+')()',true);
+  assert.equal(added.value,before);assert.equal(added.suffix,suffix);assert.equal(added.draft,before);assert(!added.shown);
+  wc.sendInputEvent({type:'keyDown',keyCode:'Tab'});wc.sendInputEvent({type:'keyUp',keyCode:'Tab'});
+  assert.equal(await wc.executeJavaScript('('+waitValue.toString()+')('+JSON.stringify(before+suffix)+')',true),before+suffix);
+ }
+ await wc.executeJavaScript('('+reset.toString()+')()',true);await wc.insertText('办公设备');
+ const explicit=await wc.executeJavaScript(`new Promise((resolve,reject)=>{const end=performance.now()+8000,timer=setInterval(()=>{
+   const el=document.querySelector('.letterCompletion:not([hidden])');if(el){clearInterval(timer);resolve({source:el.dataset.candidateSource,choices:[...el.querySelectorAll('.letterCompletionAlternatives button')].map(x=>x.textContent),noGhost:!document.querySelector('.letterCompletionGhost:not([hidden])'),value:$('body').value,draft:getDraft().body});}
+   else if(performance.now()>end){clearInterval(timer);reject(Error('installed eighth-batch explicit choices missing'));}},25)})`,true);
+ assert.deepEqual(explicit,{source:'general-choices',choices:['报废','调拨','领用'],noGhost:true,value:'办公设备',draft:'办公设备'});
+ wc.sendInputEvent({type:'keyDown',keyCode:'Tab'});wc.sendInputEvent({type:'keyUp',keyCode:'Tab'});
+ assert.equal(await wc.executeJavaScript(`new Promise(resolve=>setTimeout(()=>resolve($('body').value),200))`,true),'办公设备');
+ console.log('PASS installed eighth terms and explicit alternatives have no guessed Tab default');
+ // Ninth/tenth approved data: test the installed native editor against two
+ // new exact completions and a new genuinely ambiguous input.
+ for(const [before,suffix] of [['档案归还登','记'],['质量抽查点','位'],['烦请协助核对有关检验记录及对应设备资','料。']]){
+  await wc.executeJavaScript('('+reset.toString()+')()',true);await wc.insertText(before);
+  const added=await wc.executeJavaScript('('+measure.toString()+')()',true);
+  assert.equal(added.value,before);assert.equal(added.suffix,suffix);assert.equal(added.draft,before);assert(!added.shown);
+  wc.sendInputEvent({type:'keyDown',keyCode:'Tab'});wc.sendInputEvent({type:'keyUp',keyCode:'Tab'});
+  assert.equal(await wc.executeJavaScript('('+waitValue.toString()+')('+JSON.stringify(before+suffix)+')',true),before+suffix);
+ }
+ await wc.executeJavaScript('('+reset.toString()+')()',true);await wc.insertText('议案审议');
+ const newChoices=await wc.executeJavaScript(`new Promise((resolve,reject)=>{const end=performance.now()+8000,timer=setInterval(()=>{
+   const el=document.querySelector('.letterCompletion:not([hidden])');if(el){clearInterval(timer);resolve({source:el.dataset.candidateSource,choices:[...el.querySelectorAll('.letterCompletionAlternatives button')].map(x=>x.textContent),noGhost:!document.querySelector('.letterCompletionGhost:not([hidden])'),value:$('body').value,draft:getDraft().body});}
+   else if(performance.now()>end){clearInterval(timer);reject(Error('installed tenth-batch explicit choices missing'));}},25)})`,true);
+ assert.deepEqual(newChoices,{source:'general-choices',choices:['意见','程序'],noGhost:true,value:'议案审议',draft:'议案审议'});
+ wc.sendInputEvent({type:'keyDown',keyCode:'Tab'});wc.sendInputEvent({type:'keyUp',keyCode:'Tab'});
+ assert.equal(await wc.executeJavaScript(`new Promise(resolve=>setTimeout(()=>resolve($('body').value),200))`,true),'议案审议');
+ console.log('PASS installed ninth/tenth terms and explicit alternatives have no guessed Tab default');
+ // Eleventh/twelfth exact approved entries: preserve the independent
+ // installed-app acceptance boundary and common-prefix/ambiguity policy.
+ for(const [before,suffix] of [['幕墙胶缝开','裂'],['隔油池清','掏'],['车道反','光']]){
+  await wc.executeJavaScript('('+reset.toString()+')()',true);await wc.insertText(before);
+  const added=await wc.executeJavaScript('('+measure.toString()+')()',true);
+  assert.equal(added.value,before);assert.equal(added.suffix,suffix);assert.equal(added.draft,before);assert(!added.shown);
+  wc.sendInputEvent({type:'keyDown',keyCode:'Tab'});wc.sendInputEvent({type:'keyUp',keyCode:'Tab'});
+  assert.equal(await wc.executeJavaScript('('+waitValue.toString()+')('+JSON.stringify(before+suffix)+')',true),before+suffix);
+ }
+ for(const [before,options] of [['承接查验',['点位','签认','范围','资料']],['回风口',['积灰','遮挡']]]){
+  await wc.executeJavaScript('('+reset.toString()+')()',true);await wc.insertText(before);
+  const choices=await wc.executeJavaScript(`new Promise((resolve,reject)=>{const end=performance.now()+8000,timer=setInterval(()=>{
+   const el=document.querySelector('.letterCompletion:not([hidden])');if(el){clearInterval(timer);resolve({source:el.dataset.candidateSource,choices:[...el.querySelectorAll('.letterCompletionAlternatives button')].map(x=>x.textContent),noGhost:!document.querySelector('.letterCompletionGhost:not([hidden])'),value:$('body').value,draft:getDraft().body});}
+   else if(performance.now()>end){clearInterval(timer);reject(Error('installed final-batch explicit choices missing'));}},25)})`,true);
+  assert.deepEqual(choices,{source:'general-choices',choices:options,noGhost:true,value:before,draft:before});
+  wc.sendInputEvent({type:'keyDown',keyCode:'Tab'});wc.sendInputEvent({type:'keyUp',keyCode:'Tab'});
+  assert.equal(await wc.executeJavaScript(`new Promise(resolve=>setTimeout(()=>resolve($('body').value),200))`,true),before);
+ }
+ console.log('PASS installed eleventh/twelfth unique, common-prefix and explicitly ambiguous terms');
+
+
+ // The settings use only fixed public candidate IDs and counters. Verify
+ // default-off in this isolated synthetic profile; detailed opt-in/2s/undo
+ // behavior is separately exercised by the original hosted/browser fixture.
+ assert.equal(await wc.executeJavaScript(`localStorage.getItem('letter.completion.preferences.v1')`,true),null);
+ await wc.executeJavaScript("$('letterLearnSettings').click()",true);
+ assert.equal(await wc.executeJavaScript("$('letterLearnDialog').open&&!$('letterLearnToggle').checked",true),true);
+ await wc.executeJavaScript("$('letterLearnClose').click();$('body').style.height=''",true);
+ console.log('PASS installed multiline ghost, fourth-batch term, explicit default-off preferences');
+ console.log('PASS installed Electron caret ghost, read-only candidate, real Tab acceptance and Undo');
+}
 app.on('browser-window-created',(_,win)=>{
  const wc=win.webContents,errors=[];
  // Electron 31 reports numeric severity. Newer hosts use structured events.
@@ -219,6 +384,7 @@ app.on('browser-window-created',(_,win)=>{
      const dispatch=await wc.executeJavaScript('('+testDispatch.toString()+')()',true);
      assert.equal(dispatch.publicRows,7);
      console.log('PASS installed dispatch notice',JSON.stringify(dispatch));
+     await testInstalledCompletion(wc);
     }
    }
    assert.deepEqual(errors,[]);

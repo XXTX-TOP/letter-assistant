@@ -1,0 +1,1570 @@
+[
+  {
+    "group": "third-natural-word",
+    "kind": "工作联系函",
+    "input": "拟核对交接事项，值守交接",
+    "mode": "exact",
+    "expected": [
+      "清单"
+    ],
+    "source": "值守交接",
+    "term": "值守交接清单"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "工作报告",
+    "input": "根据值守安排，值守工作记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "值守交接",
+    "term": "值守工作记录"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "整改函",
+    "input": "建议明确，值守岗位安",
+    "mode": "exact",
+    "expected": [
+      "排"
+    ],
+    "source": "值守交接",
+    "term": "值守岗位安排"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "专题报告",
+    "input": "交接前先核查，交接班确",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "值守交接",
+    "term": "交接班确认"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "整改通知书",
+    "input": "拟进一步落实，岗位到岗",
+    "mode": "exact",
+    "expected": [
+      "检查"
+    ],
+    "source": "值守交接",
+    "term": "岗位到岗检查"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "项目请示",
+    "input": "建议按实际情况核定，值守巡检路",
+    "mode": "exact",
+    "expected": [
+      "线"
+    ],
+    "source": "值守交接",
+    "term": "值守巡检路线"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "协调函",
+    "input": "当班发现异常后，值守异常登",
+    "mode": "exact",
+    "expected": [
+      "记"
+    ],
+    "source": "值守交接",
+    "term": "值守异常登记"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "纪要",
+    "input": "拟完善相关要求，班次工作衔",
+    "mode": "exact",
+    "expected": [
+      "接"
+    ],
+    "source": "值守交接",
+    "term": "班次工作衔接"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "通知",
+    "input": "交接前应开展，交接事项",
+    "mode": "exact",
+    "expected": [
+      "核对"
+    ],
+    "source": "值守交接",
+    "term": "交接事项核对"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "工作联系函",
+    "input": "交接工作要求，现场接班确",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "值守交接",
+    "term": "现场接班确认"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "工作报告",
+    "input": "拟逐项跟进，交接遗留问",
+    "mode": "exact",
+    "expected": [
+      "题"
+    ],
+    "source": "值守交接",
+    "term": "交接遗留问题"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "整改函",
+    "input": "交接时应明确，运行状态交",
+    "mode": "exact",
+    "expected": [
+      "接"
+    ],
+    "source": "值守交接",
+    "term": "运行状态交接"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "专题报告",
+    "input": "拟结合设备状态明确，巡检频次",
+    "mode": "exact",
+    "expected": [
+      "核定"
+    ],
+    "source": "巡检维护",
+    "term": "巡检频次核定"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "整改通知书",
+    "input": "建议按风险情况完善，巡检路线调",
+    "mode": "exact",
+    "expected": [
+      "整"
+    ],
+    "source": "巡检维护",
+    "term": "巡检路线调整"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "项目请示",
+    "input": "本次检查后需开展，巡检漏项复",
+    "mode": "exact",
+    "expected": [
+      "核"
+    ],
+    "source": "巡检维护",
+    "term": "巡检漏项复核"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "协调函",
+    "input": "请协助完善，巡检点位清",
+    "mode": "exact",
+    "expected": [
+      "册"
+    ],
+    "source": "巡检维护",
+    "term": "巡检点位清册"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "纪要",
+    "input": "发现异常后拟开展，巡检异常",
+    "mode": "exact",
+    "expected": [
+      "复核"
+    ],
+    "source": "巡检维护",
+    "term": "巡检异常复核"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "通知",
+    "input": "拟根据运行记录调整，维护周期核",
+    "mode": "exact",
+    "expected": [
+      "定"
+    ],
+    "source": "巡检维护",
+    "term": "维护周期核定"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "工作联系函",
+    "input": "建议跟踪实际进度，维保计划执",
+    "mode": "exact",
+    "expected": [
+      "行"
+    ],
+    "source": "巡检维护",
+    "term": "维保计划执行"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "工作报告",
+    "input": "作业完成后拟开展，保养作业检",
+    "mode": "exact",
+    "expected": [
+      "查"
+    ],
+    "source": "巡检维护",
+    "term": "保养作业检查"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "整改函",
+    "input": "根据巡检结果，维护记录",
+    "mode": "exact",
+    "expected": [
+      "复核"
+    ],
+    "source": "巡检维护",
+    "term": "维护记录复核"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "专题报告",
+    "input": "作业前需开展，设备状态确",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "巡检维护",
+    "term": "设备状态确认"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "整改通知书",
+    "input": "拟统一归档，设备停复运记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "巡检维护",
+    "term": "设备停复运记录"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "项目请示",
+    "input": "本次检查重点，运行参数核",
+    "mode": "exact",
+    "expected": [
+      "验"
+    ],
+    "source": "巡检维护",
+    "term": "运行参数核验"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "协调函",
+    "input": "建议按实际影响梳理，运行异常",
+    "mode": "exact",
+    "expected": [
+      "分类"
+    ],
+    "source": "异常处置",
+    "term": "运行异常分类"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "纪要",
+    "input": "发现异常后先开展，异常事项登",
+    "mode": "exact",
+    "expected": [
+      "记"
+    ],
+    "source": "异常处置",
+    "term": "异常事项登记"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "通知",
+    "input": "拟根据记录开展，异常原因核",
+    "mode": "exact",
+    "expected": [
+      "实"
+    ],
+    "source": "异常处置",
+    "term": "异常原因核实"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "工作联系函",
+    "input": "请协助补充，异常处置记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "异常处置",
+    "term": "异常处置记录"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "工作报告",
+    "input": "处理完成后应安排，异常状态",
+    "mode": "exact",
+    "expected": [
+      "复测"
+    ],
+    "source": "异常处置",
+    "term": "异常状态复测"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "整改函",
+    "input": "建议结合现场情况，异常影响评",
+    "mode": "exact",
+    "expected": [
+      "估"
+    ],
+    "source": "异常处置",
+    "term": "异常影响评估"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "专题报告",
+    "input": "未解决事项需开展，异常信息反",
+    "mode": "exact",
+    "expected": [
+      "馈"
+    ],
+    "source": "异常处置",
+    "term": "异常信息反馈"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "整改通知书",
+    "input": "请协助完善，应急响应记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "异常处置",
+    "term": "应急响应记录"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "项目请示",
+    "input": "作业前拟开展，应急联络",
+    "mode": "exact",
+    "expected": [
+      "确认"
+    ],
+    "source": "异常处置",
+    "term": "应急联络确认"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "协调函",
+    "input": "建议按清单复核，隐患状态复",
+    "mode": "exact",
+    "expected": [
+      "查"
+    ],
+    "source": "异常处置",
+    "term": "隐患状态复查"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "纪要",
+    "input": "拟经专业确认，隐患分级核",
+    "mode": "exact",
+    "expected": [
+      "定"
+    ],
+    "source": "异常处置",
+    "term": "隐患分级核定"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "通知",
+    "input": "值守轮换前应明确，故障处置交",
+    "mode": "exact",
+    "expected": [
+      "接"
+    ],
+    "source": "异常处置",
+    "term": "故障处置交接"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "工作联系函",
+    "input": "拟明确开工前要求，作业前置",
+    "mode": "exact",
+    "expected": [
+      "核验"
+    ],
+    "source": "审批与作业",
+    "term": "作业前置核验"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "工作报告",
+    "input": "请协助提供，作业审批记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "审批与作业",
+    "term": "作业审批记录"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "整改函",
+    "input": "施工开始前应开展，作业条件复",
+    "mode": "exact",
+    "expected": [
+      "核"
+    ],
+    "source": "审批与作业",
+    "term": "作业条件复核"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "专题报告",
+    "input": "建议落实相关安排，作业过程监",
+    "mode": "exact",
+    "expected": [
+      "督"
+    ],
+    "source": "审批与作业",
+    "term": "作业过程监督"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "整改通知书",
+    "input": "现场实施前应完成，作业范围",
+    "mode": "exact",
+    "expected": [
+      "确认"
+    ],
+    "source": "审批与作业",
+    "term": "作业范围确认"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "项目请示",
+    "input": "拟按流程核实，临时作业许",
+    "mode": "exact",
+    "expected": [
+      "可"
+    ],
+    "source": "审批与作业",
+    "term": "临时作业许可"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "协调函",
+    "input": "涉及调整时应办理，作业变更确",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "审批与作业",
+    "term": "作业变更确认"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "纪要",
+    "input": "作业开始前拟开展，现场防护核",
+    "mode": "exact",
+    "expected": [
+      "验"
+    ],
+    "source": "审批与作业",
+    "term": "现场防护核验"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "通知",
+    "input": "建议提前确认，作业终止",
+    "mode": "exact",
+    "expected": [
+      "条件"
+    ],
+    "source": "审批与作业",
+    "term": "作业终止条件"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "工作联系函",
+    "input": "作业结束后应开展，施工恢复确",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "审批与作业",
+    "term": "施工恢复确认"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "工作报告",
+    "input": "建议各方共同明确，作业责任界",
+    "mode": "exact",
+    "expected": [
+      "面"
+    ],
+    "source": "审批与作业",
+    "term": "作业责任界面"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "整改函",
+    "input": "拟梳理相关要求，现场许可流",
+    "mode": "exact",
+    "expected": [
+      "程"
+    ],
+    "source": "审批与作业",
+    "term": "现场许可流程"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "专题报告",
+    "input": "建议统一梳理，岗位职责",
+    "mode": "exact",
+    "expected": [
+      "清单"
+    ],
+    "source": "岗位制度",
+    "term": "岗位职责清单"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "整改通知书",
+    "input": "拟进一步明确，岗位处置边",
+    "mode": "exact",
+    "expected": [
+      "界"
+    ],
+    "source": "岗位制度",
+    "term": "岗位处置边界"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "项目请示",
+    "input": "请协助补充，岗位交接要",
+    "mode": "exact",
+    "expected": [
+      "求"
+    ],
+    "source": "岗位制度",
+    "term": "岗位交接要求"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "协调函",
+    "input": "建议结合现场需求，岗位协作流",
+    "mode": "exact",
+    "expected": [
+      "程"
+    ],
+    "source": "岗位制度",
+    "term": "岗位协作流程"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "纪要",
+    "input": "拟明确具体事项，岗位操作",
+    "mode": "exact",
+    "expected": [
+      "要求"
+    ],
+    "source": "岗位制度",
+    "term": "岗位操作要求"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "通知",
+    "input": "拟结合实际工作核定，制度适用范",
+    "mode": "exact",
+    "expected": [
+      "围"
+    ],
+    "source": "岗位制度",
+    "term": "制度适用范围"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "工作联系函",
+    "input": "请协助提供，制度执行记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "岗位制度",
+    "term": "制度执行记录"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "工作报告",
+    "input": "本次拟明确，制度修订说",
+    "mode": "exact",
+    "expected": [
+      "明"
+    ],
+    "source": "岗位制度",
+    "term": "制度修订说明"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "整改函",
+    "input": "拟开展专项核验，制度落实",
+    "mode": "exact",
+    "expected": [
+      "检查"
+    ],
+    "source": "岗位制度",
+    "term": "制度落实检查"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "专题报告",
+    "input": "建议核实相关安排，管理流程衔",
+    "mode": "exact",
+    "expected": [
+      "接"
+    ],
+    "source": "岗位制度",
+    "term": "管理流程衔接"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "整改通知书",
+    "input": "特殊情况应开展，例外情况登",
+    "mode": "exact",
+    "expected": [
+      "记"
+    ],
+    "source": "岗位制度",
+    "term": "例外情况登记"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "项目请示",
+    "input": "拟共同确认，管理责任界",
+    "mode": "exact",
+    "expected": [
+      "面"
+    ],
+    "source": "岗位制度",
+    "term": "管理责任界面"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "协调函",
+    "input": "请协助提交，整改复验",
+    "mode": "exact",
+    "expected": [
+      "凭证"
+    ],
+    "source": "整改核验",
+    "term": "整改复验凭证"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "纪要",
+    "input": "复查后需开展，复验结果签",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "整改核验",
+    "term": "复验结果签认"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "通知",
+    "input": "拟明确相关要求，复验条件确",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "整改核验",
+    "term": "复验条件确认"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "工作联系函",
+    "input": "本次梳理包括，未闭环事",
+    "mode": "exact",
+    "expected": [
+      "项"
+    ],
+    "source": "整改核验",
+    "term": "未闭环事项"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "工作报告",
+    "input": "建议按事项归档，整改过程",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "整改核验",
+    "term": "整改过程记录"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "整改函",
+    "input": "请协助明确，整改复查依",
+    "mode": "exact",
+    "expected": [
+      "据"
+    ],
+    "source": "整改核验",
+    "term": "整改复查依据"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "专题报告",
+    "input": "拟按清单执行，整改状态核",
+    "mode": "exact",
+    "expected": [
+      "验"
+    ],
+    "source": "整改核验",
+    "term": "整改状态核验"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "整改通知书",
+    "input": "处理完成后需开展，整改成果交",
+    "mode": "exact",
+    "expected": [
+      "接"
+    ],
+    "source": "整改核验",
+    "term": "整改成果交接"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "项目请示",
+    "input": "本次拟安排，质量问题",
+    "mode": "exact",
+    "expected": [
+      "复验"
+    ],
+    "source": "整改核验",
+    "term": "质量问题复验"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "协调函",
+    "input": "拟继续开展，复查缺项补",
+    "mode": "exact",
+    "expected": [
+      "核"
+    ],
+    "source": "整改核验",
+    "term": "复查缺项补核"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "纪要",
+    "input": "请协助完善，问题复核清",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ],
+    "source": "整改核验",
+    "term": "问题复核清单"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "通知",
+    "input": "相关事项需完成，检查闭环确",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "整改核验",
+    "term": "检查闭环确认"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "工作联系函",
+    "input": "拟统一管理，工作记录",
+    "mode": "exact",
+    "expected": [
+      "归集"
+    ],
+    "source": "记录反馈",
+    "term": "工作记录归集"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "工作报告",
+    "input": "建议明确，记录填写要",
+    "mode": "exact",
+    "expected": [
+      "求"
+    ],
+    "source": "记录反馈",
+    "term": "记录填写要求"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "整改函",
+    "input": "拟依据管理规定核定，记录留存期",
+    "mode": "exact",
+    "expected": [
+      "限"
+    ],
+    "source": "记录反馈",
+    "term": "记录留存期限"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "专题报告",
+    "input": "本次拟开展，记录完整性核",
+    "mode": "exact",
+    "expected": [
+      "查"
+    ],
+    "source": "记录反馈",
+    "term": "记录完整性核查"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "整改通知书",
+    "input": "建议提前明确，信息反馈",
+    "mode": "exact",
+    "expected": [
+      "时限"
+    ],
+    "source": "记录反馈",
+    "term": "信息反馈时限"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "项目请示",
+    "input": "拟梳理实际流程，事项反馈路",
+    "mode": "exact",
+    "expected": [
+      "径"
+    ],
+    "source": "记录反馈",
+    "term": "事项反馈路径"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "协调函",
+    "input": "发现不一致时应开展，记录差异核",
+    "mode": "exact",
+    "expected": [
+      "实"
+    ],
+    "source": "记录反馈",
+    "term": "记录差异核实"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "纪要",
+    "input": "复核后拟安排，检查结果签",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "记录反馈",
+    "term": "检查结果签认"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "通知",
+    "input": "建议按实际业务开展，资料分类",
+    "mode": "exact",
+    "expected": [
+      "归档"
+    ],
+    "source": "记录反馈",
+    "term": "资料分类归档"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "工作联系函",
+    "input": "请协助补充，资料更新记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "记录反馈",
+    "term": "资料更新记录"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "工作报告",
+    "input": "建议统一明确，凭证留存要",
+    "mode": "exact",
+    "expected": [
+      "求"
+    ],
+    "source": "记录反馈",
+    "term": "凭证留存要求"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "整改函",
+    "input": "请协助核实，未决事项登",
+    "mode": "exact",
+    "expected": [
+      "记"
+    ],
+    "source": "记录反馈",
+    "term": "未决事项登记"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "专题报告",
+    "input": "施工前拟落实，作业风险",
+    "mode": "exact",
+    "expected": [
+      "告知"
+    ],
+    "source": "安全交底与风险",
+    "term": "作业风险告知"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "整改通知书",
+    "input": "实施前建议开展，现场安全确",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "安全交底与风险",
+    "term": "现场安全确认"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "项目请示",
+    "input": "拟在方案中明确，风险控制边",
+    "mode": "exact",
+    "expected": [
+      "界"
+    ],
+    "source": "安全交底与风险",
+    "term": "风险控制边界"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "协调函",
+    "input": "请协助整理，风险事项清",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ],
+    "source": "安全交底与风险",
+    "term": "风险事项清单"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "纪要",
+    "input": "建议根据现场情况，安全巡检",
+    "mode": "exact",
+    "expected": [
+      "要求"
+    ],
+    "source": "安全交底与风险",
+    "term": "安全巡检要求"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "通知",
+    "input": "作业前需开展，安全防护检",
+    "mode": "exact",
+    "expected": [
+      "查"
+    ],
+    "source": "安全交底与风险",
+    "term": "安全防护检查"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "工作联系函",
+    "input": "本次拟复查，防护措施落",
+    "mode": "exact",
+    "expected": [
+      "实"
+    ],
+    "source": "安全交底与风险",
+    "term": "防护措施落实"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "工作报告",
+    "input": "建议提前安排，应急措施核",
+    "mode": "exact",
+    "expected": [
+      "验"
+    ],
+    "source": "安全交底与风险",
+    "term": "应急措施核验"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "整改函",
+    "input": "拟按管理要求开展，停工条件",
+    "mode": "exact",
+    "expected": [
+      "确认"
+    ],
+    "source": "安全交底与风险",
+    "term": "停工条件确认"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "专题报告",
+    "input": "条件具备后应开展，恢复作业核",
+    "mode": "exact",
+    "expected": [
+      "验"
+    ],
+    "source": "安全交底与风险",
+    "term": "恢复作业核验"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "整改通知书",
+    "input": "交接前需明确，安全交接记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "安全交底与风险",
+    "term": "安全交接记录"
+  },
+  {
+    "group": "third-natural-word",
+    "kind": "项目请示",
+    "input": "拟持续跟进，风险状态反",
+    "mode": "exact",
+    "expected": [
+      "馈"
+    ],
+    "source": "安全交底与风险",
+    "term": "风险状态反馈"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "通知",
+    "input": "请相关岗位按明确的检查范围开展现",
+    "mode": "exact",
+    "expected": [
+      "场核验。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "请相关岗位按明确的检查范围开展现场核验。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "通知",
+    "input": "发现运行异常时请按既定流程登记",
+    "mode": "exact",
+    "expected": [
+      "并反馈。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "发现运行异常时请按既定流程登记并反馈。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "通知",
+    "input": "请在交接过程中共同核对未处",
+    "mode": "exact",
+    "expected": [
+      "理事项。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "请在交接过程中共同核对未处理事项。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "通知",
+    "input": "请按实际运行情况填写当班检",
+    "mode": "exact",
+    "expected": [
+      "查记录。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "请按实际运行情况填写当班检查记录。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "通知",
+    "input": "作业开始前请先确认现场是否具备",
+    "mode": "exact",
+    "expected": [
+      "实施条件。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "作业开始前请先确认现场是否具备实施条件。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "通知",
+    "input": "涉及作业内容变更时请先按流程重",
+    "mode": "exact",
+    "expected": [
+      "新确认。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "涉及作业内容变更时请先按流程重新确认。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "通知",
+    "input": "请对暂未闭环的事项单独登记并继",
+    "mode": "exact",
+    "expected": [
+      "续跟进。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "请对暂未闭环的事项单独登记并继续跟进。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "通知",
+    "input": "请在实际处置完成后如实补充相",
+    "mode": "exact",
+    "expected": [
+      "关记录。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "请在实际处置完成后如实补充相关记录。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "报告",
+    "input": "拟结合现场记录继续核实相关运",
+    "mode": "exact",
+    "expected": [
+      "行情况。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "拟结合现场记录继续核实相关运行情况。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "报告",
+    "input": "尚需对交接记录与实际状态开展交",
+    "mode": "exact",
+    "expected": [
+      "叉核对。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "尚需对交接记录与实际状态开展交叉核对。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "报告",
+    "input": "近期重点核查值守安排及相关事项执",
+    "mode": "exact",
+    "expected": [
+      "行情况。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "近期重点核查值守安排及相关事项执行情况。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "报告",
+    "input": "对尚未明确处理结果的事项拟继",
+    "mode": "exact",
+    "expected": [
+      "续跟踪。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "对尚未明确处理结果的事项拟继续跟踪。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "报告",
+    "input": "拟根据异常情况及其影响进一步明确处",
+    "mode": "exact",
+    "expected": [
+      "理顺序。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "拟根据异常情况及其影响进一步明确处理顺序。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "报告",
+    "input": "现有记录仍需结合实际作业情况补",
+    "mode": "exact",
+    "expected": [
+      "充完善。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "现有记录仍需结合实际作业情况补充完善。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "请示",
+    "input": "拟明确相关岗位的日常核验及信息反",
+    "mode": "exact",
+    "expected": [
+      "馈要求。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "拟明确相关岗位的日常核验及信息反馈要求。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "请示",
+    "input": "拟结合现有制度进一步梳理作业审",
+    "mode": "exact",
+    "expected": [
+      "批流程。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "拟结合现有制度进一步梳理作业审批流程。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "请示",
+    "input": "拟申请组织相关专业人员核验运行异",
+    "mode": "exact",
+    "expected": [
+      "常情况。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "拟申请组织相关专业人员核验运行异常情况。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "请示",
+    "input": "为完善闭环管理拟补充复查与记",
+    "mode": "exact",
+    "expected": [
+      "录要求。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "为完善闭环管理拟补充复查与记录要求。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "请示",
+    "input": "拟根据风险程度明确相应的工",
+    "mode": "exact",
+    "expected": [
+      "作安排。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "拟根据风险程度明确相应的工作安排。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "函",
+    "input": "建议在交接前共同核对实际运",
+    "mode": "exact",
+    "expected": [
+      "行状态。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "建议在交接前共同核对实际运行状态。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "函",
+    "input": "请协助明确异常事项的后续处理及反",
+    "mode": "exact",
+    "expected": [
+      "馈安排。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "请协助明确异常事项的后续处理及反馈安排。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "函",
+    "input": "建议根据作业范围逐项确认相应实",
+    "mode": "exact",
+    "expected": [
+      "施条件。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "建议根据作业范围逐项确认相应实施条件。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "函",
+    "input": "请协助核实相关岗位的工作接口及配",
+    "mode": "exact",
+    "expected": [
+      "合范围。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "请协助核实相关岗位的工作接口及配合范围。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "函",
+    "input": "建议对未具备复查条件的事项保留跟",
+    "mode": "exact",
+    "expected": [
+      "进记录。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "建议对未具备复查条件的事项保留跟进记录。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "函",
+    "input": "请协助提供有关作业审批及实施过程",
+    "mode": "exact",
+    "expected": [
+      "的记录。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "请协助提供有关作业审批及实施过程的记录。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "纪要",
+    "input": "会议建议明确值守交接中需要核对",
+    "mode": "exact",
+    "expected": [
+      "的事项。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "会议建议明确值守交接中需要核对的事项。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "纪要",
+    "input": "相关异常事项拟按专业类别分别开展",
+    "mode": "exact",
+    "expected": [
+      "核查。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "相关异常事项拟按专业类别分别开展核查。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "纪要",
+    "input": "后续拟结合运行记录确认相关制度执",
+    "mode": "exact",
+    "expected": [
+      "行情况。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "后续拟结合运行记录确认相关制度执行情况。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "纪要",
+    "input": "涉及职责交叉的事项拟先明确协调",
+    "mode": "exact",
+    "expected": [
+      "接口。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "涉及职责交叉的事项拟先明确协调接口。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "纪要",
+    "input": "会议建议将未确认事项纳入后续复",
+    "mode": "exact",
+    "expected": [
+      "核范围。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "会议建议将未确认事项纳入后续复核范围。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "纪要",
+    "input": "作业条件及风险措施拟经核验后再行",
+    "mode": "exact",
+    "expected": [
+      "确认。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "作业条件及风险措施拟经核验后再行确认。"
+  },
+  {
+    "group": "third-natural-phrase",
+    "kind": "纪要",
+    "input": "后续应根据实际复查结果更新工",
+    "mode": "exact",
+    "expected": [
+      "作记录。"
+    ],
+    "source": "原创规程/协调表达",
+    "term": "后续应根据实际复查结果更新工作记录。"
+  },
+  {
+    "group": "third-protected",
+    "kind": "工作联系函",
+    "input": "账号密码：拟核对交接事项，值守交接",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic private guard"
+  },
+  {
+    "group": "third-protected",
+    "kind": "工作报告",
+    "input": "姓名：根据值守安排，值守工作记",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic private guard"
+  },
+  {
+    "group": "third-protected",
+    "kind": "整改函",
+    "input": "房号A100，建议明确，值守岗位安",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic private guard"
+  },
+  {
+    "group": "third-protected",
+    "kind": "专题报告",
+    "input": "账号密码：交接前先核查，交接班确",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic private guard"
+  },
+  {
+    "group": "third-protected",
+    "kind": "整改通知书",
+    "input": "姓名：拟进一步落实，岗位到岗",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic private guard"
+  },
+  {
+    "group": "third-protected",
+    "kind": "项目请示",
+    "input": "房号A100，建议按实际情况核定，值守巡检路",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic private guard"
+  },
+  {
+    "group": "third-protected",
+    "kind": "协调函",
+    "input": "账号密码：当班发现异常后，值守异常登",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic private guard"
+  },
+  {
+    "group": "third-protected",
+    "kind": "纪要",
+    "input": "姓名：拟完善相关要求，班次工作衔",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic private guard"
+  },
+  {
+    "group": "third-protected",
+    "kind": "通知",
+    "input": "房号A100，交接前应开展，交接事项",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic private guard"
+  },
+  {
+    "group": "third-protected",
+    "kind": "工作联系函",
+    "input": "账号密码：交接工作要求，现场接班确",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic private guard"
+  },
+  {
+    "group": "third-protected",
+    "kind": "工作报告",
+    "input": "姓名：拟逐项跟进，交接遗留问",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic private guard"
+  },
+  {
+    "group": "third-protected",
+    "kind": "整改函",
+    "input": "房号A100，交接时应明确，运行状态交",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic private guard"
+  },
+  {
+    "group": "third-protected",
+    "kind": "专题报告",
+    "input": "账号密码：拟结合设备状态明确，巡检频次",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic private guard"
+  },
+  {
+    "group": "third-protected",
+    "kind": "整改通知书",
+    "input": "姓名：建议按风险情况完善，巡检路线调",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic private guard"
+  },
+  {
+    "group": "third-protected",
+    "kind": "项目请示",
+    "input": "房号A100，本次检查后需开展，巡检漏项复",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic private guard"
+  },
+  {
+    "group": "third-protected",
+    "kind": "协调函",
+    "input": "账号密码：请协助完善，巡检点位清",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic private guard"
+  },
+  {
+    "group": "third-protected",
+    "kind": "纪要",
+    "input": "姓名：发现异常后拟开展，巡检异常",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic private guard"
+  },
+  {
+    "group": "third-protected",
+    "kind": "通知",
+    "input": "房号A100，拟根据运行记录调整，维护周期核",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic private guard"
+  },
+  {
+    "group": "third-protected",
+    "kind": "工作联系函",
+    "input": "账号密码：建议跟踪实际进度，维保计划执",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic private guard"
+  },
+  {
+    "group": "third-protected",
+    "kind": "工作报告",
+    "input": "姓名：作业完成后拟开展，保养作业检",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic private guard"
+  }
+]
