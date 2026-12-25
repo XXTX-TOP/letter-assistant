@@ -10,10 +10,27 @@ assert.equal(app.commandLine.getSwitchValue('ozone-platform'),'wayland');
 for(const key of ['DISPLAY','XAUTHORITY','WAYLAND_SOCKET'])assert.equal(process.env[key],undefined);
 assert.equal(process.env.XDG_SESSION_TYPE,'wayland');
 assert.equal(process.env.WAYLAND_DISPLAY,'letter-wayland-fixture');
+// The original installed fixture requests close only after its assertions.
+// Hold that request, not the product's visibility, until capture is proven.
+function closeAfterVisibleCapture(win,waiting){
+ const descriptor=Object.getOwnPropertyDescriptor(win,'close'),original=win.close;
+ let pending=false,complete=false;
+ const held=()=>{if(!pending){pending=true;waiting()}};
+ Object.defineProperty(win,'close',{value:held,writable:true,configurable:true});
+ return ()=>{
+  if(complete)throw new Error('duplicate visible capture completion');
+  complete=true;
+  if(descriptor)Object.defineProperty(win,'close',descriptor);else delete win.close;
+  assert.equal(win.close,original);
+  if(pending)win.close();
+ };
+}
 console.log('BEGIN standard Wayland fixture',stage);
 app.once('before-quit',()=>console.log('TRACE standard Wayland fixture before-quit',stage));
 app.once('browser-window-created',(_,win)=>{
  console.log('TRACE standard Wayland fixture window created',stage);
+ const releaseClose=closeAfterVisibleCapture(win,()=>console.log('TRACE original fixture close waiting for genuine visible capture',stage));
+ win.once('ready-to-show',()=>console.log('TRACE standard Wayland fixture ready-to-show',stage));
  win.webContents.once('did-finish-load',()=>console.log('TRACE standard Wayland fixture loaded',stage));
  win.once('show',async()=>{
   console.log('TRACE standard Wayland fixture show',stage);
@@ -37,6 +54,7 @@ app.once('browser-window-created',(_,win)=>{
    const report={stage,visible:view.visible,pages:view.pages,width:size.width,height:size.height,sampledColors:colors.size};
    fs.writeFileSync(path.join(process.env.RUNNER_TEMP,'linux-evidence','wayland-view-'+stage+'.json'),JSON.stringify(report),{flag:'wx'});
    console.log('PASS actual visible Electron content capture',JSON.stringify(report));
+   releaseClose();
   }catch(e){console.error(e);app.exit(1)}
  });
 });
