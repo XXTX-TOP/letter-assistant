@@ -117,6 +117,7 @@ jobs:
           node tests/assessment.cjs
           node tests/ledger-catalog.cjs
           node tests/letter.cjs
+          node tests/professional-review.cjs
           node tests/live-preview.cjs
           node tests/diagnostics.cjs
           node tests/repertoire.cjs
@@ -142,6 +143,7 @@ jobs:
           mkdir -p notice-proof
           node tests/live-preview-ui.cjs dist/LetterAssistant.html chrome
           node tests/diagnostics-ui.cjs dist/LetterAssistant.html chrome
+          node tests/professional-review-ui.cjs dist/LetterAssistant.html "$RUNNER_TEMP/professional-review-proof"
           node tests/layout/word-host.cjs chrome
           node tests/layout/word-font-ui.cjs dist/LetterAssistant.html chrome
           node tests/layout/size-ui.cjs dist/LetterAssistant.html chrome

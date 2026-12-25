@@ -1,0 +1,5317 @@
+[
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "户内复查发现：入户门扇变",
+    "mode": "exact",
+    "expected": [
+      "形"
+    ],
+    "source": "室内交付与门窗缺陷",
+    "term": "入户门扇变形"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "门窗查验项目包括：入户门闭合",
+    "mode": "exact",
+    "expected": [
+      "不严"
+    ],
+    "source": "室内交付与门窗缺陷",
+    "term": "入户门闭合不严"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "待核对的饰面问题：门框饰面脱",
+    "mode": "exact",
+    "expected": [
+      "落"
+    ],
+    "source": "室内交付与门窗缺陷",
+    "term": "门框饰面脱落"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "户内复查发现：门锁锁舌",
+    "mode": "exact",
+    "expected": [
+      "卡滞"
+    ],
+    "source": "室内交付与门窗缺陷",
+    "term": "门锁锁舌卡滞"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "门窗查验项目包括：门扇下沉剐",
+    "mode": "exact",
+    "expected": [
+      "蹭"
+    ],
+    "source": "室内交付与门窗缺陷",
+    "term": "门扇下沉剐蹭"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "待核对的饰面问题：门扇密封",
+    "mode": "exact",
+    "expected": [
+      "胶条"
+    ],
+    "source": "室内交付与门窗缺陷",
+    "term": "门扇密封胶条"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "户内复查发现：窗扇开启受",
+    "mode": "exact",
+    "expected": [
+      "阻"
+    ],
+    "source": "室内交付与门窗缺陷",
+    "term": "窗扇开启受阻"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "门窗查验项目包括：窗框连接",
+    "mode": "exact",
+    "expected": [
+      "螺钉"
+    ],
+    "source": "室内交付与门窗缺陷",
+    "term": "窗框连接螺钉"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "待核对的饰面问题：窗扇限位装",
+    "mode": "exact",
+    "expected": [
+      "置"
+    ],
+    "source": "室内交付与门窗缺陷",
+    "term": "窗扇限位装置"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "户内复查发现：窗扇执手",
+    "mode": "exact",
+    "expected": [
+      "松动"
+    ],
+    "source": "室内交付与门窗缺陷",
+    "term": "窗扇执手松动"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "门窗查验项目包括：窗框排水",
+    "mode": "exact",
+    "expected": [
+      "孔"
+    ],
+    "source": "室内交付与门窗缺陷",
+    "term": "窗框排水孔"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "待核对的饰面问题：窗框接缝",
+    "mode": "exact",
+    "expected": [
+      "渗水"
+    ],
+    "source": "室内交付与门窗缺陷",
+    "term": "窗框接缝渗水"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "户内复查发现：外窗胶条老",
+    "mode": "exact",
+    "expected": [
+      "化"
+    ],
+    "source": "室内交付与门窗缺陷",
+    "term": "外窗胶条老化"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "门窗查验项目包括：中空玻璃",
+    "mode": "exact",
+    "expected": [
+      "起雾"
+    ],
+    "source": "室内交付与门窗缺陷",
+    "term": "中空玻璃起雾"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "待核对的饰面问题：玻璃表面划",
+    "mode": "exact",
+    "expected": [
+      "痕"
+    ],
+    "source": "室内交付与门窗缺陷",
+    "term": "玻璃表面划痕"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "户内复查发现：飘窗窗台",
+    "mode": "exact",
+    "expected": [
+      "积水"
+    ],
+    "source": "室内交付与门窗缺陷",
+    "term": "飘窗窗台积水"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "门窗查验项目包括：门窗框保护",
+    "mode": "exact",
+    "expected": [
+      "膜"
+    ],
+    "source": "室内交付与门窗缺陷",
+    "term": "门窗框保护膜"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "待核对的饰面问题：地板拼缝",
+    "mode": "exact",
+    "expected": [
+      "高差"
+    ],
+    "source": "室内交付与门窗缺陷",
+    "term": "地板拼缝高差"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "户内复查发现：踢脚线松",
+    "mode": "exact",
+    "expected": [
+      "脱"
+    ],
+    "source": "室内交付与门窗缺陷",
+    "term": "踢脚线松脱"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "门窗查验项目包括：踢脚线收",
+    "mode": "exact",
+    "expected": [
+      "口缝"
+    ],
+    "source": "室内交付与门窗缺陷",
+    "term": "踢脚线收口缝"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "待核对的饰面问题：墙面腻子脱",
+    "mode": "exact",
+    "expected": [
+      "粉"
+    ],
+    "source": "室内交付与门窗缺陷",
+    "term": "墙面腻子脱粉"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "户内复查发现：顶棚饰面",
+    "mode": "exact",
+    "expected": [
+      "开裂"
+    ],
+    "source": "室内交付与门窗缺陷",
+    "term": "顶棚饰面开裂"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "门窗查验项目包括：地砖接缝松",
+    "mode": "exact",
+    "expected": [
+      "散"
+    ],
+    "source": "室内交付与门窗缺陷",
+    "term": "地砖接缝松散"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "待核对的饰面问题：饰面空鼓",
+    "mode": "exact",
+    "expected": [
+      "范围"
+    ],
+    "source": "室内交付与门窗缺陷",
+    "term": "饰面空鼓范围"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "渗漏复核需关注：屋面排水口堵",
+    "mode": "exact",
+    "expected": [
+      "塞"
+    ],
+    "source": "防水渗漏及结构观察",
+    "term": "屋面排水口堵塞"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "现场检查发现：屋面防水",
+    "mode": "exact",
+    "expected": [
+      "鼓包"
+    ],
+    "source": "防水渗漏及结构观察",
+    "term": "屋面防水鼓包"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "待核实点位包括：屋面卷材收",
+    "mode": "exact",
+    "expected": [
+      "头"
+    ],
+    "source": "防水渗漏及结构观察",
+    "term": "屋面卷材收头"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "渗漏复核需关注：屋面女儿墙",
+    "mode": "exact",
+    "expected": [
+      "根部"
+    ],
+    "source": "防水渗漏及结构观察",
+    "term": "屋面女儿墙根部"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "现场检查发现：地下室顶板湿",
+    "mode": "exact",
+    "expected": [
+      "痕"
+    ],
+    "source": "防水渗漏及结构观察",
+    "term": "地下室顶板湿痕"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "待核实点位包括：地下室墙根",
+    "mode": "exact",
+    "expected": [
+      "积水"
+    ],
+    "source": "防水渗漏及结构观察",
+    "term": "地下室墙根积水"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "渗漏复核需关注：变形缝止水构",
+    "mode": "exact",
+    "expected": [
+      "造"
+    ],
+    "source": "防水渗漏及结构观察",
+    "term": "变形缝止水构造"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "现场检查发现：穿墙套管",
+    "mode": "exact",
+    "expected": [
+      "渗水"
+    ],
+    "source": "防水渗漏及结构观察",
+    "term": "穿墙套管渗水"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "待核实点位包括：穿楼板管",
+    "mode": "exact",
+    "expected": [
+      "根"
+    ],
+    "source": "防水渗漏及结构观察",
+    "term": "穿楼板管根"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "渗漏复核需关注：渗水路径",
+    "mode": "exact",
+    "expected": [
+      "核对"
+    ],
+    "source": "防水渗漏及结构观察",
+    "term": "渗水路径核对"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "现场检查发现：潮湿印迹范",
+    "mode": "exact",
+    "expected": [
+      "围"
+    ],
+    "source": "防水渗漏及结构观察",
+    "term": "潮湿印迹范围"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "待核实点位包括：渗漏复现",
+    "mode": "exact",
+    "expected": [
+      "条件"
+    ],
+    "source": "防水渗漏及结构观察",
+    "term": "渗漏复现条件"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "渗漏复核需关注：墙角返潮发",
+    "mode": "exact",
+    "expected": [
+      "霉"
+    ],
+    "source": "防水渗漏及结构观察",
+    "term": "墙角返潮发霉"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "现场检查发现：防水层保",
+    "mode": "exact",
+    "expected": [
+      "护面"
+    ],
+    "source": "防水渗漏及结构观察",
+    "term": "防水层保护面"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "待核实点位包括：排水坡向倒",
+    "mode": "exact",
+    "expected": [
+      "置"
+    ],
+    "source": "防水渗漏及结构观察",
+    "term": "排水坡向倒置"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "渗漏复核需关注：墙面渗水",
+    "mode": "exact",
+    "expected": [
+      "痕迹"
+    ],
+    "source": "防水渗漏及结构观察",
+    "term": "墙面渗水痕迹"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "现场检查发现：外墙饰面裂",
+    "mode": "exact",
+    "expected": [
+      "缝"
+    ],
+    "source": "防水渗漏及结构观察",
+    "term": "外墙饰面裂缝"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "待核实点位包括：墙体斜向",
+    "mode": "exact",
+    "expected": [
+      "裂缝"
+    ],
+    "source": "防水渗漏及结构观察",
+    "term": "墙体斜向裂缝"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "渗漏复核需关注：墙面水平裂",
+    "mode": "exact",
+    "expected": [
+      "缝"
+    ],
+    "source": "防水渗漏及结构观察",
+    "term": "墙面水平裂缝"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "现场检查发现：地面贯通",
+    "mode": "exact",
+    "expected": [
+      "裂缝"
+    ],
+    "source": "防水渗漏及结构观察",
+    "term": "地面贯通裂缝"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "待核实点位包括：裂缝宽度记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "防水渗漏及结构观察",
+    "term": "裂缝宽度记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "渗漏复核需关注：裂缝走向",
+    "mode": "exact",
+    "expected": [
+      "标记"
+    ],
+    "source": "防水渗漏及结构观察",
+    "term": "裂缝走向标记"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "现场检查发现：结构变形迹",
+    "mode": "exact",
+    "expected": [
+      "象"
+    ],
+    "source": "防水渗漏及结构观察",
+    "term": "结构变形迹象"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "待核实点位包括：接缝密封",
+    "mode": "exact",
+    "expected": [
+      "失效"
+    ],
+    "source": "防水渗漏及结构观察",
+    "term": "接缝密封失效"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "车库巡视重点：车道限高标",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ],
+    "source": "车库与道路安全",
+    "term": "车道限高标识"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "车行区域需检查：车道入口反",
+    "mode": "exact",
+    "expected": [
+      "光镜"
+    ],
+    "source": "车库与道路安全",
+    "term": "车道入口反光镜"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "停车设施存在问题：地库行车导向",
+    "mode": "exact",
+    "expected": [
+      "牌"
+    ],
+    "source": "车库与道路安全",
+    "term": "地库行车导向牌"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "车库巡视重点：地库地坪",
+    "mode": "exact",
+    "expected": [
+      "脱皮"
+    ],
+    "source": "车库与道路安全",
+    "term": "地库地坪脱皮"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "车行区域需检查：停车挡车器松",
+    "mode": "exact",
+    "expected": [
+      "动"
+    ],
+    "source": "车库与道路安全",
+    "term": "停车挡车器松动"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "停车设施存在问题：车位线",
+    "mode": "exact",
+    "expected": [
+      "磨损"
+    ],
+    "source": "车库与道路安全",
+    "term": "车位线磨损"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "车库巡视重点：坡道防滑凹",
+    "mode": "exact",
+    "expected": [
+      "槽"
+    ],
+    "source": "车库与道路安全",
+    "term": "坡道防滑凹槽"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "车行区域需检查：坡道积水",
+    "mode": "exact",
+    "expected": [
+      "范围"
+    ],
+    "source": "车库与道路安全",
+    "term": "坡道积水范围"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "停车设施存在问题：坡道截水沟盖",
+    "mode": "exact",
+    "expected": [
+      "板"
+    ],
+    "source": "车库与道路安全",
+    "term": "坡道截水沟盖板"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "车库巡视重点：车道转弯",
+    "mode": "exact",
+    "expected": [
+      "视距"
+    ],
+    "source": "车库与道路安全",
+    "term": "车道转弯视距"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "车行区域需检查：地库排水沟沉",
+    "mode": "exact",
+    "expected": [
+      "积"
+    ],
+    "source": "车库与道路安全",
+    "term": "地库排水沟沉积"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "停车设施存在问题：车库诱导显",
+    "mode": "exact",
+    "expected": [
+      "示屏"
+    ],
+    "source": "车库与道路安全",
+    "term": "车库诱导显示屏"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "车库巡视重点：道闸杆防护",
+    "mode": "exact",
+    "expected": [
+      "条"
+    ],
+    "source": "车库与道路安全",
+    "term": "道闸杆防护条"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "车行区域需检查：道闸抬杆",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "车库与道路安全",
+    "term": "道闸抬杆记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "停车设施存在问题：车行出入口门",
+    "mode": "exact",
+    "expected": [
+      "岗"
+    ],
+    "source": "车库与道路安全",
+    "term": "车行出入口门岗"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "车库巡视重点：车辆通行",
+    "mode": "exact",
+    "expected": [
+      "识别"
+    ],
+    "source": "车库与道路安全",
+    "term": "车辆通行识别"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "车行区域需检查：车库通行净",
+    "mode": "exact",
+    "expected": [
+      "高"
+    ],
+    "source": "车库与道路安全",
+    "term": "车库通行净高"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "停车设施存在问题：车位标线",
+    "mode": "exact",
+    "expected": [
+      "缺损"
+    ],
+    "source": "车库与道路安全",
+    "term": "车位标线缺损"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "车库巡视重点：车位编号重",
+    "mode": "exact",
+    "expected": [
+      "复"
+    ],
+    "source": "车库与道路安全",
+    "term": "车位编号重复"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "车行区域需检查：车行道井盖",
+    "mode": "exact",
+    "expected": [
+      "沉陷"
+    ],
+    "source": "车库与道路安全",
+    "term": "车行道井盖沉陷"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "停车设施存在问题：车道减速带松",
+    "mode": "exact",
+    "expected": [
+      "动"
+    ],
+    "source": "车库与道路安全",
+    "term": "车道减速带松动"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "车库巡视重点：停车场照明",
+    "mode": "exact",
+    "expected": [
+      "盲区"
+    ],
+    "source": "车库与道路安全",
+    "term": "停车场照明盲区"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "车行区域需检查：车道通行障",
+    "mode": "exact",
+    "expected": [
+      "碍"
+    ],
+    "source": "车库与道路安全",
+    "term": "车道通行障碍"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "停车设施存在问题：地库反光",
+    "mode": "exact",
+    "expected": [
+      "护角"
+    ],
+    "source": "车库与道路安全",
+    "term": "地库反光护角"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "公区移交时核对：大堂墙面石",
+    "mode": "exact",
+    "expected": [
+      "材"
+    ],
+    "source": "公区成品与装饰",
+    "term": "大堂墙面石材"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "大堂设施待复查：大堂吊顶检",
+    "mode": "exact",
+    "expected": [
+      "修口"
+    ],
+    "source": "公区成品与装饰",
+    "term": "大堂吊顶检修口"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "装饰成品检查发现：大堂玻璃门地弹",
+    "mode": "exact",
+    "expected": [
+      "簧"
+    ],
+    "source": "公区成品与装饰",
+    "term": "大堂玻璃门地弹簧"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "公区移交时核对：大堂门禁",
+    "mode": "exact",
+    "expected": [
+      "通行"
+    ],
+    "source": "公区成品与装饰",
+    "term": "大堂门禁通行"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "大堂设施待复查：石材拼缝勾",
+    "mode": "exact",
+    "expected": [
+      "缝"
+    ],
+    "source": "公区成品与装饰",
+    "term": "石材拼缝勾缝"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "装饰成品检查发现：石材边角",
+    "mode": "exact",
+    "expected": [
+      "崩损"
+    ],
+    "source": "公区成品与装饰",
+    "term": "石材边角崩损"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "公区移交时核对：石材表面泛",
+    "mode": "exact",
+    "expected": [
+      "碱"
+    ],
+    "source": "公区成品与装饰",
+    "term": "石材表面泛碱"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "大堂设施待复查：墙面收边",
+    "mode": "exact",
+    "expected": [
+      "压条"
+    ],
+    "source": "公区成品与装饰",
+    "term": "墙面收边压条"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "装饰成品检查发现：墙面装饰挂",
+    "mode": "exact",
+    "expected": [
+      "件"
+    ],
+    "source": "公区成品与装饰",
+    "term": "墙面装饰挂件"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "公区移交时核对：金属收边",
+    "mode": "exact",
+    "expected": [
+      "划伤"
+    ],
+    "source": "公区成品与装饰",
+    "term": "金属收边划伤"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "大堂设施待复查：地砖边角破",
+    "mode": "exact",
+    "expected": [
+      "损"
+    ],
+    "source": "公区成品与装饰",
+    "term": "地砖边角破损"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "装饰成品检查发现：墙砖接缝",
+    "mode": "exact",
+    "expected": [
+      "污染"
+    ],
+    "source": "公区成品与装饰",
+    "term": "墙砖接缝污染"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "公区移交时核对：水磨石表面磨",
+    "mode": "exact",
+    "expected": [
+      "损"
+    ],
+    "source": "公区成品与装饰",
+    "term": "水磨石表面磨损"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "大堂设施待复查：公区墙面",
+    "mode": "exact",
+    "expected": [
+      "污染"
+    ],
+    "source": "公区成品与装饰",
+    "term": "公区墙面污染"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "装饰成品检查发现：饰面板拼接高",
+    "mode": "exact",
+    "expected": [
+      "差"
+    ],
+    "source": "公区成品与装饰",
+    "term": "饰面板拼接高差"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "公区移交时核对：公区成品保",
+    "mode": "exact",
+    "expected": [
+      "护膜"
+    ],
+    "source": "公区成品与装饰",
+    "term": "公区成品保护膜"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "大堂设施待复查：公区构件松",
+    "mode": "exact",
+    "expected": [
+      "动"
+    ],
+    "source": "公区成品与装饰",
+    "term": "公区构件松动"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "装饰成品检查发现：电梯厅门套",
+    "mode": "exact",
+    "expected": [
+      "划伤"
+    ],
+    "source": "公区成品与装饰",
+    "term": "电梯厅门套划伤"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "公区移交时核对：楼梯扶手松",
+    "mode": "exact",
+    "expected": [
+      "动"
+    ],
+    "source": "公区成品与装饰",
+    "term": "楼梯扶手松动"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "大堂设施待复查：栏杆连",
+    "mode": "exact",
+    "expected": [
+      "接件"
+    ],
+    "source": "公区成品与装饰",
+    "term": "栏杆连接件"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "装饰成品检查发现：楼梯踏步缺",
+    "mode": "exact",
+    "expected": [
+      "角"
+    ],
+    "source": "公区成品与装饰",
+    "term": "楼梯踏步缺角"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "公区移交时核对：踏步防滑条",
+    "mode": "exact",
+    "expected": [
+      "脱落"
+    ],
+    "source": "公区成品与装饰",
+    "term": "踏步防滑条脱落"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "大堂设施待复查：楼层标识安",
+    "mode": "exact",
+    "expected": [
+      "装"
+    ],
+    "source": "公区成品与装饰",
+    "term": "楼层标识安装"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "装饰成品检查发现：设备箱面板",
+    "mode": "exact",
+    "expected": [
+      "缺失"
+    ],
+    "source": "公区成品与装饰",
+    "term": "设备箱面板缺失"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "配电设施查验：配电柜回路标",
+    "mode": "exact",
+    "expected": [
+      "牌"
+    ],
+    "source": "配电运维与标识",
+    "term": "配电柜回路标牌"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "供电资料需补充：配电柜门锁",
+    "mode": "exact",
+    "expected": [
+      "异常"
+    ],
+    "source": "配电运维与标识",
+    "term": "配电柜门锁异常"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "设备巡查发现：配电柜底部封",
+    "mode": "exact",
+    "expected": [
+      "堵"
+    ],
+    "source": "配电运维与标识",
+    "term": "配电柜底部封堵"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "配电设施查验：配电柜通风",
+    "mode": "exact",
+    "expected": [
+      "滤网"
+    ],
+    "source": "配电运维与标识",
+    "term": "配电柜通风滤网"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "供电资料需补充：配电柜接地标",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ],
+    "source": "配电运维与标识",
+    "term": "配电柜接地标识"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "设备巡查发现：配电箱盖板",
+    "mode": "exact",
+    "expected": [
+      "缺失"
+    ],
+    "source": "配电运维与标识",
+    "term": "配电箱盖板缺失"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "配电设施查验：配电箱回路标",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ],
+    "source": "配电运维与标识",
+    "term": "配电箱回路标识"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "供电资料需补充：配电房防鼠",
+    "mode": "exact",
+    "expected": [
+      "挡板"
+    ],
+    "source": "配电运维与标识",
+    "term": "配电房防鼠挡板"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "设备巡查发现：配电房绝缘",
+    "mode": "exact",
+    "expected": [
+      "垫"
+    ],
+    "source": "配电运维与标识",
+    "term": "配电房绝缘垫"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "配电设施查验：配电房警示",
+    "mode": "exact",
+    "expected": [
+      "标牌"
+    ],
+    "source": "配电运维与标识",
+    "term": "配电房警示标牌"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "供电资料需补充：电缆沟盖",
+    "mode": "exact",
+    "expected": [
+      "板"
+    ],
+    "source": "配电运维与标识",
+    "term": "电缆沟盖板"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "设备巡查发现：电缆穿管",
+    "mode": "exact",
+    "expected": [
+      "防护"
+    ],
+    "source": "配电运维与标识",
+    "term": "电缆穿管防护"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "配电设施查验：电缆支架标",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ],
+    "source": "配电运维与标识",
+    "term": "电缆支架标识"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "供电资料需补充：电缆端头",
+    "mode": "exact",
+    "expected": [
+      "封护"
+    ],
+    "source": "配电运维与标识",
+    "term": "电缆端头封护"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "设备巡查发现：电缆桥架盖",
+    "mode": "exact",
+    "expected": [
+      "板"
+    ],
+    "source": "配电运维与标识",
+    "term": "电缆桥架盖板"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "配电设施查验：母线连接",
+    "mode": "exact",
+    "expected": [
+      "标识"
+    ],
+    "source": "配电运维与标识",
+    "term": "母线连接标识"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "供电资料需补充：电气回路命",
+    "mode": "exact",
+    "expected": [
+      "名"
+    ],
+    "source": "配电运维与标识",
+    "term": "电气回路命名"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "设备巡查发现：电气柜温",
+    "mode": "exact",
+    "expected": [
+      "湿度"
+    ],
+    "source": "配电运维与标识",
+    "term": "电气柜温湿度"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "配电设施查验：接地连接端",
+    "mode": "exact",
+    "expected": [
+      "子"
+    ],
+    "source": "配电运维与标识",
+    "term": "接地连接端子"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "供电资料需补充：电源回路",
+    "mode": "exact",
+    "expected": [
+      "清册"
+    ],
+    "source": "配电运维与标识",
+    "term": "电源回路清册"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "设备巡查发现：备用回路预",
+    "mode": "exact",
+    "expected": [
+      "留"
+    ],
+    "source": "配电运维与标识",
+    "term": "备用回路预留"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "配电设施查验：用电设备",
+    "mode": "exact",
+    "expected": [
+      "标识"
+    ],
+    "source": "配电运维与标识",
+    "term": "用电设备标识"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "供电资料需补充：配电图纸版",
+    "mode": "exact",
+    "expected": [
+      "本"
+    ],
+    "source": "配电运维与标识",
+    "term": "配电图纸版本"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "设备巡查发现：停供电记",
+    "mode": "exact",
+    "expected": [
+      "录表"
+    ],
+    "source": "配电运维与标识",
+    "term": "停供电记录表"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "泵房查验待确认：集水井液位异",
+    "mode": "exact",
+    "expected": [
+      "常"
+    ],
+    "source": "给排水管网与泵房",
+    "term": "集水井液位异常"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "管线巡视项目：集水井淤泥",
+    "mode": "exact",
+    "expected": [
+      "沉积"
+    ],
+    "source": "给排水管网与泵房",
+    "term": "集水井淤泥沉积"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "给排水设施异常：集水井泵位标",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ],
+    "source": "给排水管网与泵房",
+    "term": "集水井泵位标识"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "泵房查验待确认：排水泵自动",
+    "mode": "exact",
+    "expected": [
+      "状态"
+    ],
+    "source": "给排水管网与泵房",
+    "term": "排水泵自动状态"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "管线巡视项目：排水泵运行反",
+    "mode": "exact",
+    "expected": [
+      "馈"
+    ],
+    "source": "给排水管网与泵房",
+    "term": "排水泵运行反馈"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "给排水设施异常：排水泵故障",
+    "mode": "exact",
+    "expected": [
+      "告警"
+    ],
+    "source": "给排水管网与泵房",
+    "term": "排水泵故障告警"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "泵房查验待确认：排水泵轮换记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "给排水管网与泵房",
+    "term": "排水泵轮换记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "管线巡视项目：污水泵出",
+    "mode": "exact",
+    "expected": [
+      "水管"
+    ],
+    "source": "给排水管网与泵房",
+    "term": "污水泵出水管"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "给排水设施异常：生活泵启停状",
+    "mode": "exact",
+    "expected": [
+      "态"
+    ],
+    "source": "给排水管网与泵房",
+    "term": "生活泵启停状态"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "泵房查验待确认：供水压力",
+    "mode": "exact",
+    "expected": [
+      "波动"
+    ],
+    "source": "给排水管网与泵房",
+    "term": "供水压力波动"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "管线巡视项目：水泵机组振",
+    "mode": "exact",
+    "expected": [
+      "动"
+    ],
+    "source": "给排水管网与泵房",
+    "term": "水泵机组振动"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "给排水设施异常：水泵密封",
+    "mode": "exact",
+    "expected": [
+      "渗水"
+    ],
+    "source": "给排水管网与泵房",
+    "term": "水泵密封渗水"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "泵房查验待确认：水泵管路标",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ],
+    "source": "给排水管网与泵房",
+    "term": "水泵管路标识"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "管线巡视项目：水泵基础",
+    "mode": "exact",
+    "expected": [
+      "积水"
+    ],
+    "source": "给排水管网与泵房",
+    "term": "水泵基础积水"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "给排水设施异常：水箱液位告",
+    "mode": "exact",
+    "expected": [
+      "警"
+    ],
+    "source": "给排水管网与泵房",
+    "term": "水箱液位告警"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "泵房查验待确认：水箱人孔",
+    "mode": "exact",
+    "expected": [
+      "盖板"
+    ],
+    "source": "给排水管网与泵房",
+    "term": "水箱人孔盖板"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "管线巡视项目：水箱进水控",
+    "mode": "exact",
+    "expected": [
+      "制"
+    ],
+    "source": "给排水管网与泵房",
+    "term": "水箱进水控制"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "给排水设施异常：水箱排污",
+    "mode": "exact",
+    "expected": [
+      "接口"
+    ],
+    "source": "给排水管网与泵房",
+    "term": "水箱排污接口"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "泵房查验待确认：排水管接口滴",
+    "mode": "exact",
+    "expected": [
+      "漏"
+    ],
+    "source": "给排水管网与泵房",
+    "term": "排水管接口滴漏"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "管线巡视项目：排水立管",
+    "mode": "exact",
+    "expected": [
+      "异响"
+    ],
+    "source": "给排水管网与泵房",
+    "term": "排水立管异响"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "给排水设施异常：排水口防异",
+    "mode": "exact",
+    "expected": [
+      "物"
+    ],
+    "source": "给排水管网与泵房",
+    "term": "排水口防异物"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "泵房查验待确认：给水阀门",
+    "mode": "exact",
+    "expected": [
+      "启闭"
+    ],
+    "source": "给排水管网与泵房",
+    "term": "给水阀门启闭"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "管线巡视项目：排水井盖破",
+    "mode": "exact",
+    "expected": [
+      "损"
+    ],
+    "source": "给排水管网与泵房",
+    "term": "排水井盖破损"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "给排水设施异常：给水管支架",
+    "mode": "exact",
+    "expected": [
+      "松动"
+    ],
+    "source": "给排水管网与泵房",
+    "term": "给水管支架松动"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "消防系统待查验：消火栓箱标",
+    "mode": "exact",
+    "expected": [
+      "牌"
+    ],
+    "source": "消防运行及设施状态",
+    "term": "消火栓箱标牌"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "消防设备记录：消火栓箱门",
+    "mode": "exact",
+    "expected": [
+      "损坏"
+    ],
+    "source": "消防运行及设施状态",
+    "term": "消火栓箱门损坏"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "疏散设施巡查发现：消火栓水带收",
+    "mode": "exact",
+    "expected": [
+      "纳"
+    ],
+    "source": "消防运行及设施状态",
+    "term": "消火栓水带收纳"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "消防系统待查验：消火栓栓口",
+    "mode": "exact",
+    "expected": [
+      "渗漏"
+    ],
+    "source": "消防运行及设施状态",
+    "term": "消火栓栓口渗漏"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "消防设备记录：消火栓压力记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "消防运行及设施状态",
+    "term": "消火栓压力记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "疏散设施巡查发现：喷淋末端",
+    "mode": "exact",
+    "expected": [
+      "压力"
+    ],
+    "source": "消防运行及设施状态",
+    "term": "喷淋末端压力"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "消防系统待查验：喷淋末端标",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ],
+    "source": "消防运行及设施状态",
+    "term": "喷淋末端标识"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "消防设备记录：消防水泵",
+    "mode": "exact",
+    "expected": [
+      "铭牌"
+    ],
+    "source": "消防运行及设施状态",
+    "term": "消防水泵铭牌"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "疏散设施巡查发现：消防泵运行反",
+    "mode": "exact",
+    "expected": [
+      "馈"
+    ],
+    "source": "消防运行及设施状态",
+    "term": "消防泵运行反馈"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "消防系统待查验：消防控制柜",
+    "mode": "exact",
+    "expected": [
+      "状态"
+    ],
+    "source": "消防运行及设施状态",
+    "term": "消防控制柜状态"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "消防设备记录：消防信号反",
+    "mode": "exact",
+    "expected": [
+      "馈"
+    ],
+    "source": "消防运行及设施状态",
+    "term": "消防信号反馈"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "疏散设施巡查发现：消防电话",
+    "mode": "exact",
+    "expected": [
+      "标识"
+    ],
+    "source": "消防运行及设施状态",
+    "term": "消防电话标识"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "消防系统待查验：消防广播分",
+    "mode": "exact",
+    "expected": [
+      "区"
+    ],
+    "source": "消防运行及设施状态",
+    "term": "消防广播分区"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "消防设备记录：应急广播",
+    "mode": "exact",
+    "expected": [
+      "音量"
+    ],
+    "source": "消防运行及设施状态",
+    "term": "应急广播音量"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "疏散设施巡查发现：疏散门开启方",
+    "mode": "exact",
+    "expected": [
+      "向"
+    ],
+    "source": "消防运行及设施状态",
+    "term": "疏散门开启方向"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "消防系统待查验：疏散门闭",
+    "mode": "exact",
+    "expected": [
+      "门器"
+    ],
+    "source": "消防运行及设施状态",
+    "term": "疏散门闭门器"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "消防设备记录：防火门常闭标",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ],
+    "source": "消防运行及设施状态",
+    "term": "防火门常闭标识"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "疏散设施巡查发现：防火门顺",
+    "mode": "exact",
+    "expected": [
+      "序器"
+    ],
+    "source": "消防运行及设施状态",
+    "term": "防火门顺序器"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "消防系统待查验：防火门缝",
+    "mode": "exact",
+    "expected": [
+      "隙"
+    ],
+    "source": "消防运行及设施状态",
+    "term": "防火门缝隙"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "消防设备记录：防火封堵",
+    "mode": "exact",
+    "expected": [
+      "缺失"
+    ],
+    "source": "消防运行及设施状态",
+    "term": "防火封堵缺失"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "疏散设施巡查发现：烟感探测器遮",
+    "mode": "exact",
+    "expected": [
+      "挡"
+    ],
+    "source": "消防运行及设施状态",
+    "term": "烟感探测器遮挡"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "消防系统待查验：火警信息",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "消防运行及设施状态",
+    "term": "火警信息记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "消防设备记录：应急灯充电状",
+    "mode": "exact",
+    "expected": [
+      "态"
+    ],
+    "source": "消防运行及设施状态",
+    "term": "应急灯充电状态"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "疏散设施巡查发现：灭火器压力",
+    "mode": "exact",
+    "expected": [
+      "指示"
+    ],
+    "source": "消防运行及设施状态",
+    "term": "灭火器压力指示"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "智能化运行复核：监控画面丢",
+    "mode": "exact",
+    "expected": [
+      "失"
+    ],
+    "source": "弱电对讲与监控异常",
+    "term": "监控画面丢失"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "门禁与监控查验：监控时间",
+    "mode": "exact",
+    "expected": [
+      "偏差"
+    ],
+    "source": "弱电对讲与监控异常",
+    "term": "监控时间偏差"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "系统记录显示：监控点位名",
+    "mode": "exact",
+    "expected": [
+      "称"
+    ],
+    "source": "弱电对讲与监控异常",
+    "term": "监控点位名称"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "智能化运行复核：监控画面",
+    "mode": "exact",
+    "expected": [
+      "遮挡"
+    ],
+    "source": "弱电对讲与监控异常",
+    "term": "监控画面遮挡"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "门禁与监控查验：夜间监控清晰",
+    "mode": "exact",
+    "expected": [
+      "度"
+    ],
+    "source": "弱电对讲与监控异常",
+    "term": "夜间监控清晰度"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "系统记录显示：摄像机视角",
+    "mode": "exact",
+    "expected": [
+      "偏移"
+    ],
+    "source": "弱电对讲与监控异常",
+    "term": "摄像机视角偏移"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "智能化运行复核：录像回放异",
+    "mode": "exact",
+    "expected": [
+      "常"
+    ],
+    "source": "弱电对讲与监控异常",
+    "term": "录像回放异常"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "门禁与监控查验：录像检索",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "弱电对讲与监控异常",
+    "term": "录像检索记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "系统记录显示：门禁权限清",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ],
+    "source": "弱电对讲与监控异常",
+    "term": "门禁权限清单"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "智能化运行复核：门禁读卡",
+    "mode": "exact",
+    "expected": [
+      "异常"
+    ],
+    "source": "弱电对讲与监控异常",
+    "term": "门禁读卡异常"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "门禁与监控查验：门禁开门反",
+    "mode": "exact",
+    "expected": [
+      "馈"
+    ],
+    "source": "弱电对讲与监控异常",
+    "term": "门禁开门反馈"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "系统记录显示：门禁锁闭",
+    "mode": "exact",
+    "expected": [
+      "异常"
+    ],
+    "source": "弱电对讲与监控异常",
+    "term": "门禁锁闭异常"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "智能化运行复核：门禁按钮损",
+    "mode": "exact",
+    "expected": [
+      "坏"
+    ],
+    "source": "弱电对讲与监控异常",
+    "term": "门禁按钮损坏"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "门禁与监控查验：门禁联动",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "弱电对讲与监控异常",
+    "term": "门禁联动记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "系统记录显示：楼宇对讲音",
+    "mode": "exact",
+    "expected": [
+      "量"
+    ],
+    "source": "弱电对讲与监控异常",
+    "term": "楼宇对讲音量"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "智能化运行复核：对讲呼叫无",
+    "mode": "exact",
+    "expected": [
+      "响应"
+    ],
+    "source": "弱电对讲与监控异常",
+    "term": "对讲呼叫无响应"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "门禁与监控查验：对讲画面异",
+    "mode": "exact",
+    "expected": [
+      "常"
+    ],
+    "source": "弱电对讲与监控异常",
+    "term": "对讲画面异常"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "系统记录显示：对讲通话",
+    "mode": "exact",
+    "expected": [
+      "中断"
+    ],
+    "source": "弱电对讲与监控异常",
+    "term": "对讲通话中断"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "智能化运行复核：对讲设备清",
+    "mode": "exact",
+    "expected": [
+      "册"
+    ],
+    "source": "弱电对讲与监控异常",
+    "term": "对讲设备清册"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "门禁与监控查验：机柜线缆",
+    "mode": "exact",
+    "expected": [
+      "整理"
+    ],
+    "source": "弱电对讲与监控异常",
+    "term": "机柜线缆整理"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "系统记录显示：光纤链路告",
+    "mode": "exact",
+    "expected": [
+      "警"
+    ],
+    "source": "弱电对讲与监控异常",
+    "term": "光纤链路告警"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "智能化运行复核：网络端口",
+    "mode": "exact",
+    "expected": [
+      "标识"
+    ],
+    "source": "弱电对讲与监控异常",
+    "term": "网络端口标识"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "门禁与监控查验：弱电点位清",
+    "mode": "exact",
+    "expected": [
+      "册"
+    ],
+    "source": "弱电对讲与监控异常",
+    "term": "弱电点位清册"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "系统记录显示：设备联网",
+    "mode": "exact",
+    "expected": [
+      "状态"
+    ],
+    "source": "弱电对讲与监控异常",
+    "term": "设备联网状态"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "电梯巡查关注：电梯层站显",
+    "mode": "exact",
+    "expected": [
+      "示"
+    ],
+    "source": "电梯运行与服务记录",
+    "term": "电梯层站显示"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "停梯协调涉及：电梯门扇",
+    "mode": "exact",
+    "expected": [
+      "剐蹭"
+    ],
+    "source": "电梯运行与服务记录",
+    "term": "电梯门扇剐蹭"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "维保复核记录：电梯关门卡",
+    "mode": "exact",
+    "expected": [
+      "阻"
+    ],
+    "source": "电梯运行与服务记录",
+    "term": "电梯关门卡阻"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "电梯巡查关注：电梯运行",
+    "mode": "exact",
+    "expected": [
+      "异响"
+    ],
+    "source": "电梯运行与服务记录",
+    "term": "电梯运行异响"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "停梯协调涉及：电梯平层偏",
+    "mode": "exact",
+    "expected": [
+      "差"
+    ],
+    "source": "电梯运行与服务记录",
+    "term": "电梯平层偏差"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "维保复核记录：电梯停梯",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "电梯运行与服务记录",
+    "term": "电梯停梯记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "电梯巡查关注：电梯启用状",
+    "mode": "exact",
+    "expected": [
+      "态"
+    ],
+    "source": "电梯运行与服务记录",
+    "term": "电梯启用状态"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "停梯协调涉及：电梯轿厢",
+    "mode": "exact",
+    "expected": [
+      "载重"
+    ],
+    "source": "电梯运行与服务记录",
+    "term": "电梯轿厢载重"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "维保复核记录：电梯轿厢划",
+    "mode": "exact",
+    "expected": [
+      "伤"
+    ],
+    "source": "电梯运行与服务记录",
+    "term": "电梯轿厢划伤"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "电梯巡查关注：电梯轿顶",
+    "mode": "exact",
+    "expected": [
+      "积尘"
+    ],
+    "source": "电梯运行与服务记录",
+    "term": "电梯轿顶积尘"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "停梯协调涉及：电梯井道积",
+    "mode": "exact",
+    "expected": [
+      "水"
+    ],
+    "source": "电梯运行与服务记录",
+    "term": "电梯井道积水"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "维保复核记录：电梯底坑",
+    "mode": "exact",
+    "expected": [
+      "杂物"
+    ],
+    "source": "电梯运行与服务记录",
+    "term": "电梯底坑杂物"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "电梯巡查关注：电梯底坑渗",
+    "mode": "exact",
+    "expected": [
+      "漏"
+    ],
+    "source": "电梯运行与服务记录",
+    "term": "电梯底坑渗漏"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "停梯协调涉及：电梯机房",
+    "mode": "exact",
+    "expected": [
+      "温度"
+    ],
+    "source": "电梯运行与服务记录",
+    "term": "电梯机房温度"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "维保复核记录：电梯机房标",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ],
+    "source": "电梯运行与服务记录",
+    "term": "电梯机房标识"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "电梯巡查关注：电梯维护",
+    "mode": "exact",
+    "expected": [
+      "台账"
+    ],
+    "source": "电梯运行与服务记录",
+    "term": "电梯维护台账"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "停梯协调涉及：电梯救援联",
+    "mode": "exact",
+    "expected": [
+      "络"
+    ],
+    "source": "电梯运行与服务记录",
+    "term": "电梯救援联络"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "维保复核记录：电梯运行",
+    "mode": "exact",
+    "expected": [
+      "告警"
+    ],
+    "source": "电梯运行与服务记录",
+    "term": "电梯运行告警"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "电梯巡查关注：电梯对讲呼",
+    "mode": "exact",
+    "expected": [
+      "叫"
+    ],
+    "source": "电梯运行与服务记录",
+    "term": "电梯对讲呼叫"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "停梯协调涉及：电梯安装",
+    "mode": "exact",
+    "expected": [
+      "资料"
+    ],
+    "source": "电梯运行与服务记录",
+    "term": "电梯安装资料"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "维保复核记录：电梯检验标",
+    "mode": "exact",
+    "expected": [
+      "志"
+    ],
+    "source": "电梯运行与服务记录",
+    "term": "电梯检验标志"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "停梯协调涉及：电梯异常复",
+    "mode": "exact",
+    "expected": [
+      "测"
+    ],
+    "source": "电梯运行与服务记录",
+    "term": "电梯异常复测"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "维保复核记录：电梯厅门",
+    "mode": "exact",
+    "expected": [
+      "地坎"
+    ],
+    "source": "电梯运行与服务记录",
+    "term": "电梯厅门地坎"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "暖通现场复查：风机运行异",
+    "mode": "exact",
+    "expected": [
+      "响"
+    ],
+    "source": "通风空调与环境缺陷",
+    "term": "风机运行异响"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "通风机房核验：风机支架",
+    "mode": "exact",
+    "expected": [
+      "松动"
+    ],
+    "source": "通风空调与环境缺陷",
+    "term": "风机支架松动"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "环境运行问题：风机防护",
+    "mode": "exact",
+    "expected": [
+      "罩"
+    ],
+    "source": "通风空调与环境缺陷",
+    "term": "风机防护罩"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "暖通现场复查：风机排风",
+    "mode": "exact",
+    "expected": [
+      "方向"
+    ],
+    "source": "通风空调与环境缺陷",
+    "term": "风机排风方向"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "通风机房核验：风机电源标",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ],
+    "source": "通风空调与环境缺陷",
+    "term": "风机电源标识"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "环境运行问题：风机控制",
+    "mode": "exact",
+    "expected": [
+      "回路"
+    ],
+    "source": "通风空调与环境缺陷",
+    "term": "风机控制回路"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "暖通现场复查：排风口积",
+    "mode": "exact",
+    "expected": [
+      "尘"
+    ],
+    "source": "通风空调与环境缺陷",
+    "term": "排风口积尘"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "通风机房核验：排风口",
+    "mode": "exact",
+    "expected": [
+      "堵塞"
+    ],
+    "source": "通风空调与环境缺陷",
+    "term": "排风口堵塞"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "环境运行问题：排风口防雨",
+    "mode": "exact",
+    "expected": [
+      "罩"
+    ],
+    "source": "通风空调与环境缺陷",
+    "term": "排风口防雨罩"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "暖通现场复查：送风口",
+    "mode": "exact",
+    "expected": [
+      "积尘"
+    ],
+    "source": "通风空调与环境缺陷",
+    "term": "送风口积尘"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "通风机房核验：送风口固定",
+    "mode": "exact",
+    "expected": [
+      "件"
+    ],
+    "source": "通风空调与环境缺陷",
+    "term": "送风口固定件"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "环境运行问题：风管吊杆",
+    "mode": "exact",
+    "expected": [
+      "松动"
+    ],
+    "source": "通风空调与环境缺陷",
+    "term": "风管吊杆松动"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "暖通现场复查：风管接口漏",
+    "mode": "exact",
+    "expected": [
+      "风"
+    ],
+    "source": "通风空调与环境缺陷",
+    "term": "风管接口漏风"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "通风机房核验：风管保温",
+    "mode": "exact",
+    "expected": [
+      "脱落"
+    ],
+    "source": "通风空调与环境缺陷",
+    "term": "风管保温脱落"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "环境运行问题：保温接缝开",
+    "mode": "exact",
+    "expected": [
+      "裂"
+    ],
+    "source": "通风空调与环境缺陷",
+    "term": "保温接缝开裂"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "暖通现场复查：水管保温",
+    "mode": "exact",
+    "expected": [
+      "破损"
+    ],
+    "source": "通风空调与环境缺陷",
+    "term": "水管保温破损"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "通风机房核验：冷凝水排放",
+    "mode": "exact",
+    "expected": [
+      "口"
+    ],
+    "source": "通风空调与环境缺陷",
+    "term": "冷凝水排放口"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "环境运行问题：冷凝水",
+    "mode": "exact",
+    "expected": [
+      "倒流"
+    ],
+    "source": "通风空调与环境缺陷",
+    "term": "冷凝水倒流"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "暖通现场复查：空调排水不",
+    "mode": "exact",
+    "expected": [
+      "畅"
+    ],
+    "source": "通风空调与环境缺陷",
+    "term": "空调排水不畅"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "通风机房核验：空调回风",
+    "mode": "exact",
+    "expected": [
+      "受阻"
+    ],
+    "source": "通风空调与环境缺陷",
+    "term": "空调回风受阻"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "环境运行问题：设备机房闷",
+    "mode": "exact",
+    "expected": [
+      "热"
+    ],
+    "source": "通风空调与环境缺陷",
+    "term": "设备机房闷热"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "暖通现场复查：机房湿度",
+    "mode": "exact",
+    "expected": [
+      "偏高"
+    ],
+    "source": "通风空调与环境缺陷",
+    "term": "机房湿度偏高"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "通风机房核验：设备散热空",
+    "mode": "exact",
+    "expected": [
+      "间"
+    ],
+    "source": "通风空调与环境缺陷",
+    "term": "设备散热空间"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "环境运行问题：风量检测",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "通风空调与环境缺陷",
+    "term": "风量检测记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "室外设施例行巡视：植物长势异",
+    "mode": "exact",
+    "expected": [
+      "常"
+    ],
+    "source": "外部环境与园林养护",
+    "term": "植物长势异常"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "绿化养护问题：乔木枯",
+    "mode": "exact",
+    "expected": [
+      "梢"
+    ],
+    "source": "外部环境与园林养护",
+    "term": "乔木枯梢"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "景观系统检查内容：清除枯死植",
+    "mode": "exact",
+    "expected": [
+      "株"
+    ],
+    "source": "外部环境与园林养护",
+    "term": "清除枯死植株"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "室外设施例行巡视：灌木缺株",
+    "mode": "exact",
+    "expected": [
+      "补植"
+    ],
+    "source": "外部环境与园林养护",
+    "term": "灌木缺株补植"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "绿化养护问题：草坪裸露区",
+    "mode": "exact",
+    "expected": [
+      "域"
+    ],
+    "source": "外部环境与园林养护",
+    "term": "草坪裸露区域"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "景观系统检查内容：草坪地面",
+    "mode": "exact",
+    "expected": [
+      "积水"
+    ],
+    "source": "外部环境与园林养护",
+    "term": "草坪地面积水"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "室外设施例行巡视：土壤冲刷痕",
+    "mode": "exact",
+    "expected": [
+      "迹"
+    ],
+    "source": "外部环境与园林养护",
+    "term": "土壤冲刷痕迹"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "绿化养护问题：绿地排水",
+    "mode": "exact",
+    "expected": [
+      "不畅"
+    ],
+    "source": "外部环境与园林养护",
+    "term": "绿地排水不畅"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "景观系统检查内容：绿篱修剪不",
+    "mode": "exact",
+    "expected": [
+      "齐"
+    ],
+    "source": "外部环境与园林养护",
+    "term": "绿篱修剪不齐"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "室外设施例行巡视：园区灌溉",
+    "mode": "exact",
+    "expected": [
+      "漏水"
+    ],
+    "source": "外部环境与园林养护",
+    "term": "园区灌溉漏水"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "绿化养护问题：灌溉阀门",
+    "mode": "exact",
+    "expected": [
+      "箱"
+    ],
+    "source": "外部环境与园林养护",
+    "term": "灌溉阀门箱"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "景观系统检查内容：景观喷泉",
+    "mode": "exact",
+    "expected": [
+      "溅水"
+    ],
+    "source": "外部环境与园林养护",
+    "term": "景观喷泉溅水"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "室外设施例行巡视：景观池底沉",
+    "mode": "exact",
+    "expected": [
+      "积"
+    ],
+    "source": "外部环境与园林养护",
+    "term": "景观池底沉积"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "绿化养护问题：水景循环",
+    "mode": "exact",
+    "expected": [
+      "异常"
+    ],
+    "source": "外部环境与园林养护",
+    "term": "水景循环异常"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "景观系统检查内容：景观池水位偏",
+    "mode": "exact",
+    "expected": [
+      "低"
+    ],
+    "source": "外部环境与园林养护",
+    "term": "景观池水位偏低"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "室外设施例行巡视：园区石材",
+    "mode": "exact",
+    "expected": [
+      "松动"
+    ],
+    "source": "外部环境与园林养护",
+    "term": "园区石材松动"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "绿化养护问题：园路砖面松",
+    "mode": "exact",
+    "expected": [
+      "动"
+    ],
+    "source": "外部环境与园林养护",
+    "term": "园路砖面松动"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "景观系统检查内容：园路井盖",
+    "mode": "exact",
+    "expected": [
+      "高差"
+    ],
+    "source": "外部环境与园林养护",
+    "term": "园路井盖高差"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "室外设施例行巡视：园区护栏变",
+    "mode": "exact",
+    "expected": [
+      "形"
+    ],
+    "source": "外部环境与园林养护",
+    "term": "园区护栏变形"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "绿化养护问题：室外栏杆",
+    "mode": "exact",
+    "expected": [
+      "锈蚀"
+    ],
+    "source": "外部环境与园林养护",
+    "term": "室外栏杆锈蚀"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "景观系统检查内容：室外标识褪",
+    "mode": "exact",
+    "expected": [
+      "色"
+    ],
+    "source": "外部环境与园林养护",
+    "term": "室外标识褪色"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "室外设施例行巡视：景观灯罩",
+    "mode": "exact",
+    "expected": [
+      "破损"
+    ],
+    "source": "外部环境与园林养护",
+    "term": "景观灯罩破损"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "绿化养护问题：园区照明缺",
+    "mode": "exact",
+    "expected": [
+      "失"
+    ],
+    "source": "外部环境与园林养护",
+    "term": "园区照明缺失"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "景观系统检查内容：室外雨篦",
+    "mode": "exact",
+    "expected": [
+      "堵塞"
+    ],
+    "source": "外部环境与园林养护",
+    "term": "室外雨篦堵塞"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "装修巡查记录：装修报备资",
+    "mode": "exact",
+    "expected": [
+      "料"
+    ],
+    "source": "装修管理与施工交接",
+    "term": "装修报备资料"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "施工协调需明确：装修图纸",
+    "mode": "exact",
+    "expected": [
+      "版本"
+    ],
+    "source": "装修管理与施工交接",
+    "term": "装修图纸版本"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "阶段性作业安排：装修审核记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "装修管理与施工交接",
+    "term": "装修审核记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "装修巡查记录：装修施工",
+    "mode": "exact",
+    "expected": [
+      "计划"
+    ],
+    "source": "装修管理与施工交接",
+    "term": "装修施工计划"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "施工协调需明确：施工人员登",
+    "mode": "exact",
+    "expected": [
+      "记"
+    ],
+    "source": "装修管理与施工交接",
+    "term": "施工人员登记"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "阶段性作业安排：施工范围",
+    "mode": "exact",
+    "expected": [
+      "核对"
+    ],
+    "source": "装修管理与施工交接",
+    "term": "施工范围核对"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "装修巡查记录：施工现场围",
+    "mode": "exact",
+    "expected": [
+      "护"
+    ],
+    "source": "装修管理与施工交接",
+    "term": "施工现场围护"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "施工协调需明确：装修垃圾",
+    "mode": "exact",
+    "expected": [
+      "堆放"
+    ],
+    "source": "装修管理与施工交接",
+    "term": "装修垃圾堆放"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "阶段性作业安排：装修垃圾清",
+    "mode": "exact",
+    "expected": [
+      "运"
+    ],
+    "source": "装修管理与施工交接",
+    "term": "装修垃圾清运"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "装修巡查记录：装修材料",
+    "mode": "exact",
+    "expected": [
+      "堆放"
+    ],
+    "source": "装修管理与施工交接",
+    "term": "装修材料堆放"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "施工协调需明确：材料进场通",
+    "mode": "exact",
+    "expected": [
+      "道"
+    ],
+    "source": "装修管理与施工交接",
+    "term": "材料进场通道"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "阶段性作业安排：公共通道",
+    "mode": "exact",
+    "expected": [
+      "占用"
+    ],
+    "source": "装修管理与施工交接",
+    "term": "公共通道占用"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "装修巡查记录：公区地面保",
+    "mode": "exact",
+    "expected": [
+      "护"
+    ],
+    "source": "装修管理与施工交接",
+    "term": "公区地面保护"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "施工协调需明确：公区墙面",
+    "mode": "exact",
+    "expected": [
+      "保护"
+    ],
+    "source": "装修管理与施工交接",
+    "term": "公区墙面保护"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "阶段性作业安排：电梯轿厢保",
+    "mode": "exact",
+    "expected": [
+      "护"
+    ],
+    "source": "装修管理与施工交接",
+    "term": "电梯轿厢保护"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "装修巡查记录：管道排水",
+    "mode": "exact",
+    "expected": [
+      "保护"
+    ],
+    "source": "装修管理与施工交接",
+    "term": "管道排水保护"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "施工协调需明确：下水口临时封",
+    "mode": "exact",
+    "expected": [
+      "护"
+    ],
+    "source": "装修管理与施工交接",
+    "term": "下水口临时封护"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "阶段性作业安排：窗户拆改",
+    "mode": "exact",
+    "expected": [
+      "范围"
+    ],
+    "source": "装修管理与施工交接",
+    "term": "窗户拆改范围"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "装修巡查记录：墙体拆改图",
+    "mode": "exact",
+    "expected": [
+      "纸"
+    ],
+    "source": "装修管理与施工交接",
+    "term": "墙体拆改图纸"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "施工协调需明确：装修过程",
+    "mode": "exact",
+    "expected": [
+      "巡查"
+    ],
+    "source": "装修管理与施工交接",
+    "term": "装修过程巡查"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "阶段性作业安排：违规事项记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "装修管理与施工交接",
+    "term": "违规事项记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "装修巡查记录：施工整改",
+    "mode": "exact",
+    "expected": [
+      "复核"
+    ],
+    "source": "装修管理与施工交接",
+    "term": "施工整改复核"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "施工协调需明确：装修暂停记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "装修管理与施工交接",
+    "term": "装修暂停记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "阶段性作业安排：装修退场",
+    "mode": "exact",
+    "expected": [
+      "检查"
+    ],
+    "source": "装修管理与施工交接",
+    "term": "装修退场检查"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "初步核实情况：异常发生条",
+    "mode": "exact",
+    "expected": [
+      "件"
+    ],
+    "source": "现场事件与问题描述",
+    "term": "异常发生条件"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "事件记录重点：异常出现",
+    "mode": "exact",
+    "expected": [
+      "频次"
+    ],
+    "source": "现场事件与问题描述",
+    "term": "异常出现频次"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "工作函说明事项：异常持续范",
+    "mode": "exact",
+    "expected": [
+      "围"
+    ],
+    "source": "现场事件与问题描述",
+    "term": "异常持续范围"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "初步核实情况：现场影响",
+    "mode": "exact",
+    "expected": [
+      "区域"
+    ],
+    "source": "现场事件与问题描述",
+    "term": "现场影响区域"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "事件记录重点：影响对象范",
+    "mode": "exact",
+    "expected": [
+      "围"
+    ],
+    "source": "现场事件与问题描述",
+    "term": "影响对象范围"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "工作函说明事项：问题发生",
+    "mode": "exact",
+    "expected": [
+      "部位"
+    ],
+    "source": "现场事件与问题描述",
+    "term": "问题发生部位"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "初步核实情况：问题复现记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "现场事件与问题描述",
+    "term": "问题复现记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "事件记录重点：现场处置",
+    "mode": "exact",
+    "expected": [
+      "经过"
+    ],
+    "source": "现场事件与问题描述",
+    "term": "现场处置经过"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "工作函说明事项：临时处置记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "现场事件与问题描述",
+    "term": "临时处置记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "初步核实情况：应急处置",
+    "mode": "exact",
+    "expected": [
+      "反馈"
+    ],
+    "source": "现场事件与问题描述",
+    "term": "应急处置反馈"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "事件记录重点：现场恢复情",
+    "mode": "exact",
+    "expected": [
+      "况"
+    ],
+    "source": "现场事件与问题描述",
+    "term": "现场恢复情况"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "工作函说明事项：现场异常",
+    "mode": "exact",
+    "expected": [
+      "变化"
+    ],
+    "source": "现场事件与问题描述",
+    "term": "现场异常变化"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "初步核实情况：风险警示措",
+    "mode": "exact",
+    "expected": [
+      "施"
+    ],
+    "source": "现场事件与问题描述",
+    "term": "风险警示措施"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "事件记录重点：风险隔离",
+    "mode": "exact",
+    "expected": [
+      "范围"
+    ],
+    "source": "现场事件与问题描述",
+    "term": "风险隔离范围"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "工作函说明事项：暂停使用安",
+    "mode": "exact",
+    "expected": [
+      "排"
+    ],
+    "source": "现场事件与问题描述",
+    "term": "暂停使用安排"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "初步核实情况：实际受影响",
+    "mode": "exact",
+    "expected": [
+      "范围"
+    ],
+    "source": "现场事件与问题描述",
+    "term": "实际受影响范围"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "事件记录重点：原因核实进",
+    "mode": "exact",
+    "expected": [
+      "展"
+    ],
+    "source": "现场事件与问题描述",
+    "term": "原因核实进展"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "工作函说明事项：检测报告",
+    "mode": "exact",
+    "expected": [
+      "结论"
+    ],
+    "source": "现场事件与问题描述",
+    "term": "检测报告结论"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "初步核实情况：现场复验条",
+    "mode": "exact",
+    "expected": [
+      "件"
+    ],
+    "source": "现场事件与问题描述",
+    "term": "现场复验条件"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "事件记录重点：专业核实",
+    "mode": "exact",
+    "expected": [
+      "意见"
+    ],
+    "source": "现场事件与问题描述",
+    "term": "专业核实意见"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "工作函说明事项：现场图片记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "现场事件与问题描述",
+    "term": "现场图片记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "初步核实情况：处理过程",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "现场事件与问题描述",
+    "term": "处理过程记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "事件记录重点：异常复查结",
+    "mode": "exact",
+    "expected": [
+      "论"
+    ],
+    "source": "现场事件与问题描述",
+    "term": "异常复查结论"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "工作函说明事项：后续跟进",
+    "mode": "exact",
+    "expected": [
+      "计划"
+    ],
+    "source": "现场事件与问题描述",
+    "term": "后续跟进计划"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "待办理整改事项：整改事项清",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ],
+    "source": "整改查验与销项流程",
+    "term": "整改事项清单"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "联合复查资料：整改派工",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "整改查验与销项流程",
+    "term": "整改派工记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "整改协调需记录：整改方案反",
+    "mode": "exact",
+    "expected": [
+      "馈"
+    ],
+    "source": "整改查验与销项流程",
+    "term": "整改方案反馈"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "待办理整改事项：整改完成",
+    "mode": "exact",
+    "expected": [
+      "反馈"
+    ],
+    "source": "整改查验与销项流程",
+    "term": "整改完成反馈"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "联合复查资料：整改复核记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "整改查验与销项流程",
+    "term": "整改复核记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "整改协调需记录：整改工序",
+    "mode": "exact",
+    "expected": [
+      "确认"
+    ],
+    "source": "整改查验与销项流程",
+    "term": "整改工序确认"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "待办理整改事项：整改资料缺",
+    "mode": "exact",
+    "expected": [
+      "失"
+    ],
+    "source": "整改查验与销项流程",
+    "term": "整改资料缺失"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "联合复查资料：复查排期",
+    "mode": "exact",
+    "expected": [
+      "确认"
+    ],
+    "source": "整改查验与销项流程",
+    "term": "复查排期确认"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "整改协调需记录：复验范围核",
+    "mode": "exact",
+    "expected": [
+      "实"
+    ],
+    "source": "整改查验与销项流程",
+    "term": "复验范围核实"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "待办理整改事项：复验结果",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "整改查验与销项流程",
+    "term": "复验结果记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "联合复查资料：约定事项跟",
+    "mode": "exact",
+    "expected": [
+      "踪"
+    ],
+    "source": "整改查验与销项流程",
+    "term": "约定事项跟踪"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "整改协调需记录：销项依据",
+    "mode": "exact",
+    "expected": [
+      "核对"
+    ],
+    "source": "整改查验与销项流程",
+    "term": "销项依据核对"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "待办理整改事项：销项状态确",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "整改查验与销项流程",
+    "term": "销项状态确认"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "联合复查资料：已整改待",
+    "mode": "exact",
+    "expected": [
+      "复查"
+    ],
+    "source": "整改查验与销项流程",
+    "term": "已整改待复查"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "整改协调需记录：未整改事",
+    "mode": "exact",
+    "expected": [
+      "项"
+    ],
+    "source": "整改查验与销项流程",
+    "term": "未整改事项"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "待办理整改事项：重复报修",
+    "mode": "exact",
+    "expected": [
+      "登记"
+    ],
+    "source": "整改查验与销项流程",
+    "term": "重复报修登记"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "联合复查资料：问题退回记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "整改查验与销项流程",
+    "term": "问题退回记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "整改协调需记录：整改延期",
+    "mode": "exact",
+    "expected": [
+      "说明"
+    ],
+    "source": "整改查验与销项流程",
+    "term": "整改延期说明"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "待办理整改事项：整改跟踪",
+    "mode": "exact",
+    "expected": [
+      "表"
+    ],
+    "source": "整改查验与销项流程",
+    "term": "整改跟踪表"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "联合复查资料：未决事项",
+    "mode": "exact",
+    "expected": [
+      "清册"
+    ],
+    "source": "整改查验与销项流程",
+    "term": "未决事项清册"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "整改协调需记录：处理意见台",
+    "mode": "exact",
+    "expected": [
+      "账"
+    ],
+    "source": "整改查验与销项流程",
+    "term": "处理意见台账"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "待办理整改事项：现场复查",
+    "mode": "exact",
+    "expected": [
+      "签认"
+    ],
+    "source": "整改查验与销项流程",
+    "term": "现场复查签认"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "联合复查资料：材料移交签",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "整改查验与销项流程",
+    "term": "材料移交签认"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "整改协调需记录：复查条件",
+    "mode": "exact",
+    "expected": [
+      "不足"
+    ],
+    "source": "整改查验与销项流程",
+    "term": "复查条件不足"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "服务协调事项：服务反馈渠",
+    "mode": "exact",
+    "expected": [
+      "道"
+    ],
+    "source": "客户服务与公共沟通",
+    "term": "服务反馈渠道"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "业主意见办理：服务事项",
+    "mode": "exact",
+    "expected": [
+      "受理"
+    ],
+    "source": "客户服务与公共沟通",
+    "term": "服务事项受理"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "内部服务记录：报修受理记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "客户服务与公共沟通",
+    "term": "报修受理记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "服务协调事项：报修进展",
+    "mode": "exact",
+    "expected": [
+      "查询"
+    ],
+    "source": "客户服务与公共沟通",
+    "term": "报修进展查询"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "业主意见办理：报修结果反",
+    "mode": "exact",
+    "expected": [
+      "馈"
+    ],
+    "source": "客户服务与公共沟通",
+    "term": "报修结果反馈"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "内部服务记录：服务回访",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "客户服务与公共沟通",
+    "term": "服务回访记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "服务协调事项：回访意见汇",
+    "mode": "exact",
+    "expected": [
+      "总"
+    ],
+    "source": "客户服务与公共沟通",
+    "term": "回访意见汇总"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "业主意见办理：意见处理",
+    "mode": "exact",
+    "expected": [
+      "台账"
+    ],
+    "source": "客户服务与公共沟通",
+    "term": "意见处理台账"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "内部服务记录：诉求分类登",
+    "mode": "exact",
+    "expected": [
+      "记"
+    ],
+    "source": "客户服务与公共沟通",
+    "term": "诉求分类登记"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "服务协调事项：诉求处理",
+    "mode": "exact",
+    "expected": [
+      "进度"
+    ],
+    "source": "客户服务与公共沟通",
+    "term": "诉求处理进度"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "业主意见办理：预约查验安",
+    "mode": "exact",
+    "expected": [
+      "排"
+    ],
+    "source": "客户服务与公共沟通",
+    "term": "预约查验安排"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "内部服务记录：现场查验",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "客户服务与公共沟通",
+    "term": "现场查验记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "服务协调事项：预约维修时",
+    "mode": "exact",
+    "expected": [
+      "段"
+    ],
+    "source": "客户服务与公共沟通",
+    "term": "预约维修时段"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "业主意见办理：公共设施",
+    "mode": "exact",
+    "expected": [
+      "使用"
+    ],
+    "source": "客户服务与公共沟通",
+    "term": "公共设施使用"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "内部服务记录：出行提示事",
+    "mode": "exact",
+    "expected": [
+      "项"
+    ],
+    "source": "客户服务与公共沟通",
+    "term": "出行提示事项"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "服务协调事项：施工告知",
+    "mode": "exact",
+    "expected": [
+      "范围"
+    ],
+    "source": "客户服务与公共沟通",
+    "term": "施工告知范围"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "业主意见办理：服务通知记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "客户服务与公共沟通",
+    "term": "服务通知记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "内部服务记录：业主反馈",
+    "mode": "exact",
+    "expected": [
+      "核实"
+    ],
+    "source": "客户服务与公共沟通",
+    "term": "业主反馈核实"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "服务协调事项：临时通行安",
+    "mode": "exact",
+    "expected": [
+      "排"
+    ],
+    "source": "客户服务与公共沟通",
+    "term": "临时通行安排"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "业主意见办理：公共秩序",
+    "mode": "exact",
+    "expected": [
+      "维护"
+    ],
+    "source": "客户服务与公共沟通",
+    "term": "公共秩序维护"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "内部服务记录：服务沟通记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "客户服务与公共沟通",
+    "term": "服务沟通记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "服务协调事项：家庭装修",
+    "mode": "exact",
+    "expected": [
+      "咨询"
+    ],
+    "source": "客户服务与公共沟通",
+    "term": "家庭装修咨询"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "业主意见办理：事项解释说",
+    "mode": "exact",
+    "expected": [
+      "明"
+    ],
+    "source": "客户服务与公共沟通",
+    "term": "事项解释说明"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "内部服务记录：待反馈事项",
+    "mode": "exact",
+    "expected": [
+      "清单"
+    ],
+    "source": "客户服务与公共沟通",
+    "term": "待反馈事项清单"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "合同事项核对：工程量复核记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "合同工程资料与费用说明",
+    "term": "工程量复核记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "交付资料需整理：工程变更",
+    "mode": "exact",
+    "expected": [
+      "说明"
+    ],
+    "source": "合同工程资料与费用说明",
+    "term": "工程变更说明"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "费用协调范围：合同计量清",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ],
+    "source": "合同工程资料与费用说明",
+    "term": "合同计量清单"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "合同事项核对：服务项目",
+    "mode": "exact",
+    "expected": [
+      "明细"
+    ],
+    "source": "合同工程资料与费用说明",
+    "term": "服务项目明细"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "交付资料需整理：费用测算依",
+    "mode": "exact",
+    "expected": [
+      "据"
+    ],
+    "source": "合同工程资料与费用说明",
+    "term": "费用测算依据"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "费用协调范围：费用支出",
+    "mode": "exact",
+    "expected": [
+      "范围"
+    ],
+    "source": "合同工程资料与费用说明",
+    "term": "费用支出范围"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "合同事项核对：费用归集口",
+    "mode": "exact",
+    "expected": [
+      "径"
+    ],
+    "source": "合同工程资料与费用说明",
+    "term": "费用归集口径"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "交付资料需整理：预算执行",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "合同工程资料与费用说明",
+    "term": "预算执行记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "费用协调范围：预算调整方",
+    "mode": "exact",
+    "expected": [
+      "案"
+    ],
+    "source": "合同工程资料与费用说明",
+    "term": "预算调整方案"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "合同事项核对：预计费用",
+    "mode": "exact",
+    "expected": [
+      "说明"
+    ],
+    "source": "合同工程资料与费用说明",
+    "term": "预计费用说明"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "交付资料需整理：实际支出核",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ],
+    "source": "合同工程资料与费用说明",
+    "term": "实际支出核对"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "费用协调范围：结算费用",
+    "mode": "exact",
+    "expected": [
+      "差异"
+    ],
+    "source": "合同工程资料与费用说明",
+    "term": "结算费用差异"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "合同事项核对：付款条件确",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "合同工程资料与费用说明",
+    "term": "付款条件确认"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "交付资料需整理：结算节点",
+    "mode": "exact",
+    "expected": [
+      "安排"
+    ],
+    "source": "合同工程资料与费用说明",
+    "term": "结算节点安排"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "费用协调范围：付款审批记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "合同工程资料与费用说明",
+    "term": "付款审批记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "合同事项核对：报价资料",
+    "mode": "exact",
+    "expected": [
+      "清单"
+    ],
+    "source": "合同工程资料与费用说明",
+    "term": "报价资料清单"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "交付资料需整理：采购需求确",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "合同工程资料与费用说明",
+    "term": "采购需求确认"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "费用协调范围：采购验收",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "合同工程资料与费用说明",
+    "term": "采购验收记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "合同事项核对：物资签收记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "合同工程资料与费用说明",
+    "term": "物资签收记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "交付资料需整理：备件领用",
+    "mode": "exact",
+    "expected": [
+      "台账"
+    ],
+    "source": "合同工程资料与费用说明",
+    "term": "备件领用台账"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "费用协调范围：备品备件移",
+    "mode": "exact",
+    "expected": [
+      "交"
+    ],
+    "source": "合同工程资料与费用说明",
+    "term": "备品备件移交"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "合同事项核对：维保费用",
+    "mode": "exact",
+    "expected": [
+      "明细"
+    ],
+    "source": "合同工程资料与费用说明",
+    "term": "维保费用明细"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "交付资料需整理：报价范围核",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ],
+    "source": "合同工程资料与费用说明",
+    "term": "报价范围核对"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "费用协调范围：费用确认",
+    "mode": "exact",
+    "expected": [
+      "依据"
+    ],
+    "source": "合同工程资料与费用说明",
+    "term": "费用确认依据"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "办文环节需明确：发文主题确",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "行政公文与协同办理",
+    "term": "发文主题确认"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "跨部门协调记录：文稿拟制",
+    "mode": "exact",
+    "expected": [
+      "流程"
+    ],
+    "source": "行政公文与协同办理",
+    "term": "文稿拟制流程"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "会议安排涉及：文稿内容核",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ],
+    "source": "行政公文与协同办理",
+    "term": "文稿内容核对"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "办文环节需明确：文书办理",
+    "mode": "exact",
+    "expected": [
+      "期限"
+    ],
+    "source": "行政公文与协同办理",
+    "term": "文书办理期限"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "跨部门协调记录：公文送审流",
+    "mode": "exact",
+    "expected": [
+      "程"
+    ],
+    "source": "行政公文与协同办理",
+    "term": "公文送审流程"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "会议安排涉及：审核意见",
+    "mode": "exact",
+    "expected": [
+      "确认"
+    ],
+    "source": "行政公文与协同办理",
+    "term": "审核意见确认"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "办文环节需明确：会签意见汇",
+    "mode": "exact",
+    "expected": [
+      "总"
+    ],
+    "source": "行政公文与协同办理",
+    "term": "会签意见汇总"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "跨部门协调记录：文件签收",
+    "mode": "exact",
+    "expected": [
+      "登记"
+    ],
+    "source": "行政公文与协同办理",
+    "term": "文件签收登记"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "会议安排涉及：文件阅办记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "行政公文与协同办理",
+    "term": "文件阅办记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "办文环节需明确：文件版本",
+    "mode": "exact",
+    "expected": [
+      "管理"
+    ],
+    "source": "行政公文与协同办理",
+    "term": "文件版本管理"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "跨部门协调记录：文件归档目",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "行政公文与协同办理",
+    "term": "文件归档目录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "会议安排涉及：附件清单",
+    "mode": "exact",
+    "expected": [
+      "核对"
+    ],
+    "source": "行政公文与协同办理",
+    "term": "附件清单核对"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "办文环节需明确：收件部门核",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ],
+    "source": "行政公文与协同办理",
+    "term": "收件部门核对"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "跨部门协调记录：事项协调",
+    "mode": "exact",
+    "expected": [
+      "对象"
+    ],
+    "source": "行政公文与协同办理",
+    "term": "事项协调对象"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "会议安排涉及：事项反馈节",
+    "mode": "exact",
+    "expected": [
+      "点"
+    ],
+    "source": "行政公文与协同办理",
+    "term": "事项反馈节点"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "办文环节需明确：事项办理",
+    "mode": "exact",
+    "expected": [
+      "依据"
+    ],
+    "source": "行政公文与协同办理",
+    "term": "事项办理依据"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "跨部门协调记录：工作安排清",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ],
+    "source": "行政公文与协同办理",
+    "term": "工作安排清单"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "会议安排涉及：工作任务",
+    "mode": "exact",
+    "expected": [
+      "分解"
+    ],
+    "source": "行政公文与协同办理",
+    "term": "工作任务分解"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "工作联系函",
+    "input": "办文环节需明确：工作成果记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "行政公文与协同办理",
+    "term": "工作成果记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "专题报告",
+    "input": "跨部门协调记录：会议意见",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "行政公文与协同办理",
+    "term": "会议意见记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "整改函",
+    "input": "会议安排涉及：会议决议反",
+    "mode": "exact",
+    "expected": [
+      "馈"
+    ],
+    "source": "行政公文与协同办理",
+    "term": "会议决议反馈"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "协调函",
+    "input": "办文环节需明确：会议事项",
+    "mode": "exact",
+    "expected": [
+      "跟踪"
+    ],
+    "source": "行政公文与协同办理",
+    "term": "会议事项跟踪"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "项目请示",
+    "input": "跨部门协调记录：跨部门沟通记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "行政公文与协同办理",
+    "term": "跨部门沟通记录"
+  },
+  {
+    "group": "seventh-natural-word",
+    "kind": "通知",
+    "input": "会议安排涉及：办公流程",
+    "mode": "exact",
+    "expected": [
+      "优化"
+    ],
+    "source": "行政公文与协同办理",
+    "term": "办公流程优化"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "函",
+    "input": "目前现场已发现相关异常，具体原因尚",
+    "mode": "exact",
+    "expected": [
+      "待核实。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "目前现场已发现相关异常，具体原因尚待核实。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "函",
+    "input": "受现有作业条件限制，部分事项暂无法开",
+    "mode": "exact",
+    "expected": [
+      "展复查。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "受现有作业条件限制，部分事项暂无法开展复查。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "函",
+    "input": "现阶段尚无法依据外观情况确认设备功",
+    "mode": "exact",
+    "expected": [
+      "能状态。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "现阶段尚无法依据外观情况确认设备功能状态。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "函",
+    "input": "现场情况与现有资料存在差异，需进一",
+    "mode": "exact",
+    "expected": [
+      "步核对。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "现场情况与现有资料存在差异，需进一步核对。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "函",
+    "input": "建议在现场条件明确后再安排相关专",
+    "mode": "exact",
+    "expected": [
+      "业复验。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "建议在现场条件明确后再安排相关专业复验。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "函",
+    "input": "建议先核实现场实际影响范围，再明确处",
+    "mode": "exact",
+    "expected": [
+      "理措施。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "建议先核实现场实际影响范围，再明确处理措施。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "函",
+    "input": "建议对相关点位分别记录并逐项核查处",
+    "mode": "exact",
+    "expected": [
+      "理情况。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "建议对相关点位分别记录并逐项核查处理情况。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "函",
+    "input": "建议将不能开展查验的事项纳入后续跟",
+    "mode": "exact",
+    "expected": [
+      "踪清单。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "建议将不能开展查验的事项纳入后续跟踪清单。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "函",
+    "input": "建议结合相关资料确认本次作业的具",
+    "mode": "exact",
+    "expected": [
+      "体范围。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "建议结合相关资料确认本次作业的具体范围。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "函",
+    "input": "烦请协助落实相关专业人员的现场核",
+    "mode": "exact",
+    "expected": [
+      "查安排。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "烦请协助落实相关专业人员的现场核查安排。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "函",
+    "input": "请协助明确拟处理事项的具体内容及办",
+    "mode": "exact",
+    "expected": [
+      "理节点。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "请协助明确拟处理事项的具体内容及办理节点。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "函",
+    "input": "请将相关处理情况及后续安排及",
+    "mode": "exact",
+    "expected": [
+      "时反馈。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "请将相关处理情况及后续安排及时反馈。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "函",
+    "input": "请协助确认相关资料是否具备正式移",
+    "mode": "exact",
+    "expected": [
+      "交条件。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "请协助确认相关资料是否具备正式移交条件。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "函",
+    "input": "烦请协助对已发现事项组织相关单位进",
+    "mode": "exact",
+    "expected": [
+      "行核实。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "烦请协助对已发现事项组织相关单位进行核实。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "函",
+    "input": "请协助明确现场恢复后的检查及资料反",
+    "mode": "exact",
+    "expected": [
+      "馈方式。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "请协助明确现场恢复后的检查及资料反馈方式。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "函",
+    "input": "具体复查安排可根据现场条件另行沟",
+    "mode": "exact",
+    "expected": [
+      "通确认。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "具体复查安排可根据现场条件另行沟通确认。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "请示",
+    "input": "目前相关工作条件尚需结合实际情况进一",
+    "mode": "exact",
+    "expected": [
+      "步明确。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "目前相关工作条件尚需结合实际情况进一步明确。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "请示",
+    "input": "有关投入及实施范围仍需进一步核",
+    "mode": "exact",
+    "expected": [
+      "对确认。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "有关投入及实施范围仍需进一步核对确认。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "请示",
+    "input": "拟请审议是否同意开展上述事项的前",
+    "mode": "exact",
+    "expected": [
+      "期准备。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "拟请审议是否同意开展上述事项的前期准备。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "请示",
+    "input": "拟请明确有关事项的办理原则和实",
+    "mode": "exact",
+    "expected": [
+      "施范围。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "拟请明确有关事项的办理原则和实施范围。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "请示",
+    "input": "拟将具体实施方案完善后另行提",
+    "mode": "exact",
+    "expected": [
+      "交审议。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "拟将具体实施方案完善后另行提交审议。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "请示",
+    "input": "建议结合实际需求分阶段落实相",
+    "mode": "exact",
+    "expected": [
+      "关工作。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "建议结合实际需求分阶段落实相关工作。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "请示",
+    "input": "以上事项拟在审批意见明确后继",
+    "mode": "exact",
+    "expected": [
+      "续推进。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "以上事项拟在审批意见明确后继续推进。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "请示",
+    "input": "相关费用拟依据审定的实施范围另",
+    "mode": "exact",
+    "expected": [
+      "行测算。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "相关费用拟依据审定的实施范围另行测算。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "报告",
+    "input": "本阶段工作主要围绕现场核查和问题跟",
+    "mode": "exact",
+    "expected": [
+      "踪开展。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "本阶段工作主要围绕现场核查和问题跟踪开展。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "报告",
+    "input": "现将相关事项的核查情况及后续安排汇",
+    "mode": "exact",
+    "expected": [
+      "报如下。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "现将相关事项的核查情况及后续安排汇报如下。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "报告",
+    "input": "目前已记录相关问题，正在进一步核实具",
+    "mode": "exact",
+    "expected": [
+      "体情况。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "目前已记录相关问题，正在进一步核实具体情况。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "报告",
+    "input": "部分事项因资料尚未齐备，暂未形成核",
+    "mode": "exact",
+    "expected": [
+      "对结论。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "部分事项因资料尚未齐备，暂未形成核对结论。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "报告",
+    "input": "现有记录暂不足以确认相关事项的实际处",
+    "mode": "exact",
+    "expected": [
+      "理结果。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "现有记录暂不足以确认相关事项的实际处理结果。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "报告",
+    "input": "相关情况拟以现场核查及书面确认记录",
+    "mode": "exact",
+    "expected": [
+      "为依据。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "相关情况拟以现场核查及书面确认记录为依据。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "报告",
+    "input": "后续将结合核查结果继续完善事",
+    "mode": "exact",
+    "expected": [
+      "项记录。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "后续将结合核查结果继续完善事项记录。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "报告",
+    "input": "拟根据现场条件分批开展相关设",
+    "mode": "exact",
+    "expected": [
+      "施复查。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "拟根据现场条件分批开展相关设施复查。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "报告",
+    "input": "已完成核查和待复核事项拟分别整",
+    "mode": "exact",
+    "expected": [
+      "理汇总。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "已完成核查和待复核事项拟分别整理汇总。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "报告",
+    "input": "下一阶段工作进展拟根据实际情况及",
+    "mode": "exact",
+    "expected": [
+      "时补充。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "下一阶段工作进展拟根据实际情况及时补充。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "通知",
+    "input": "请相关人员结合实际安排提前做好工",
+    "mode": "exact",
+    "expected": [
+      "作准备。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "请相关人员结合实际安排提前做好工作准备。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "通知",
+    "input": "请在相关作业期间保持公共通",
+    "mode": "exact",
+    "expected": [
+      "道畅通。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "请在相关作业期间保持公共通道畅通。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "通知",
+    "input": "如发现现场异常，请及时反馈并做",
+    "mode": "exact",
+    "expected": [
+      "好记录。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "如发现现场异常，请及时反馈并做好记录。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "通知",
+    "input": "请按实际查验结果如实填写相",
+    "mode": "exact",
+    "expected": [
+      "关记录。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "请按实际查验结果如实填写相关记录。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "通知",
+    "input": "请勿将尚未确认的事项登记为",
+    "mode": "exact",
+    "expected": [
+      "已完成。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "请勿将尚未确认的事项登记为已完成。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "通知",
+    "input": "请在施工前确认现场保护措施落",
+    "mode": "exact",
+    "expected": [
+      "实情况。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "请在施工前确认现场保护措施落实情况。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "通知",
+    "input": "请将本次办理事项的相关资料整",
+    "mode": "exact",
+    "expected": [
+      "理归档。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "请将本次办理事项的相关资料整理归档。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "通知",
+    "input": "具体工作时间如有调整，将另",
+    "mode": "exact",
+    "expected": [
+      "行通知。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "具体工作时间如有调整，将另行通知。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "纪要",
+    "input": "会议建议根据核查结果逐项明确后续处",
+    "mode": "exact",
+    "expected": [
+      "理安排。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "会议建议根据核查结果逐项明确后续处理安排。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "纪要",
+    "input": "会议明确有关事项仍需结合现场情",
+    "mode": "exact",
+    "expected": [
+      "况核实。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "会议明确有关事项仍需结合现场情况核实。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "纪要",
+    "input": "会议建议对暂不具备条件的事项持",
+    "mode": "exact",
+    "expected": [
+      "续跟进。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "会议建议对暂不具备条件的事项持续跟进。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "纪要",
+    "input": "涉及现场恢复的事项拟在复查后记",
+    "mode": "exact",
+    "expected": [
+      "录确认。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "涉及现场恢复的事项拟在复查后记录确认。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "纪要",
+    "input": "会议建议同步核对相关资料及实",
+    "mode": "exact",
+    "expected": [
+      "际点位。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "会议建议同步核对相关资料及实际点位。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "纪要",
+    "input": "各项工作拟按已明确的办理范",
+    "mode": "exact",
+    "expected": [
+      "围推进。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "各项工作拟按已明确的办理范围推进。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "纪要",
+    "input": "尚未形成结论的事项暂不作为完成事",
+    "mode": "exact",
+    "expected": [
+      "项记录。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "尚未形成结论的事项暂不作为完成事项记录。"
+  },
+  {
+    "group": "seventh-natural-phrase",
+    "kind": "纪要",
+    "input": "有关后续安排拟结合实际执行情况及",
+    "mode": "exact",
+    "expected": [
+      "时更新。"
+    ],
+    "source": "原创事件及协作表达",
+    "term": "有关后续安排拟结合实际执行情况及时更新。"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "工作联系函",
+    "input": "房号：户内复查发现：入户门扇变",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "协调函",
+    "input": "姓名：户内复查发现：窗扇执手",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "工作联系函",
+    "input": "电话号码：户内复查发现：踢脚线松",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "协调函",
+    "input": "文号：渗漏复核需关注：屋面女儿墙",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "工作联系函",
+    "input": "账号密码：渗漏复核需关注：墙角返潮发",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "协调函",
+    "input": "金额：渗漏复核需关注：裂缝走向",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "工作联系函",
+    "input": "编号A100，车库巡视重点：坡道防滑凹",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "协调函",
+    "input": "2027年，车库巡视重点：车辆通行",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "工作联系函",
+    "input": "联系方式：公区移交时核对：大堂墙面石",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "协调函",
+    "input": "身份证：公区移交时核对：金属收边",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "工作联系函",
+    "input": "住址：公区移交时核对：楼梯扶手松",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "协调函",
+    "input": "密钥：配电设施查验：配电柜通风",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "工作联系函",
+    "input": "房号：配电设施查验：电缆支架标",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "协调函",
+    "input": "姓名：配电设施查验：用电设备",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "工作联系函",
+    "input": "电话号码：泵房查验待确认：排水泵轮换记",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "协调函",
+    "input": "文号：泵房查验待确认：水箱人孔",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "工作联系函",
+    "input": "账号密码：消防系统待查验：消火栓箱标",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "协调函",
+    "input": "金额：消防系统待查验：消防控制柜",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "工作联系函",
+    "input": "编号A100，消防系统待查验：防火门缝",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "协调函",
+    "input": "2027年，智能化运行复核：监控画面",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "工作联系函",
+    "input": "联系方式：智能化运行复核：门禁按钮损",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "协调函",
+    "input": "身份证：智能化运行复核：网络端口",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "工作联系函",
+    "input": "住址：电梯巡查关注：电梯启用状",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "协调函",
+    "input": "密钥：电梯巡查关注：电梯维护",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "工作联系函",
+    "input": "房号：暖通现场复查：风机运行异",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "协调函",
+    "input": "姓名：暖通现场复查：送风口",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "工作联系函",
+    "input": "电话号码：暖通现场复查：空调排水不",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "协调函",
+    "input": "文号：室外设施例行巡视：灌木缺株",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "工作联系函",
+    "input": "账号密码：室外设施例行巡视：景观池底沉",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "协调函",
+    "input": "金额：室外设施例行巡视：景观灯罩",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "工作联系函",
+    "input": "编号A100，装修巡查记录：施工现场围",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "协调函",
+    "input": "2027年，装修巡查记录：管道排水",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "工作联系函",
+    "input": "联系方式：初步核实情况：异常发生条",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "协调函",
+    "input": "身份证：初步核实情况：应急处置",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "工作联系函",
+    "input": "住址：初步核实情况：现场复验条",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "seventh-protected",
+    "kind": "协调函",
+    "input": "密钥：待办理整改事项：整改完成",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  }
+]
