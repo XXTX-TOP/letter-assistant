@@ -3,6 +3,7 @@ const fs=require('node:fs/promises');
 const path=require('node:path');
 const {randomUUID}=require('node:crypto');
 const {app,dialog,ipcMain}=require('electron');
+const {choosePDFSaveDialog}=require('./dtk-pdf-dialog.cjs');
 
 // Write out of sight, then publish atomically without replacing an existing
 // file, even if the chosen name appeared after the user dismissed the dialog.
@@ -27,10 +28,11 @@ function registerPDF(windowFor,root){
   busy=true;
   try{
    if(!await current())return 'changed';
-   const {canceled,filePath}=await dialog.showSaveDialog(win,{
+   const {canceled,filePath,changed}=await choosePDFSaveDialog(win,{
     title:'另存 A4 PDF（请使用新文件名）',defaultPath:path.join(app.getPath('downloads'),'文书.pdf'),
     filters:[{name:'PDF',extensions:['pdf']}],properties:['showOverwriteConfirmation']
-   });
+   },(parent,options)=>dialog.showSaveDialog(parent,options),current);
+   if(changed)return 'changed';
    if(canceled||!filePath)return 'canceled';
    if(!path.isAbsolute(filePath))return 'failed';
    const target=/\.pdf$/i.test(filePath)?filePath:filePath+'.pdf';
