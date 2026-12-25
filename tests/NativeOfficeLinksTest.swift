@@ -55,7 +55,7 @@ import PDFKit
         // Use a unique disposable service pasteboard, never the general clipboard.
         let paste=NSPasteboard(name:NSPasteboard.Name("letter-office-fixture-"+UUID().uuidString))
         defer{paste.releaseGlobally()}
-        let bitmap=NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:4,pixelsHigh:4,bitsPerSample:8,samplesPerPixel:3,hasAlpha:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0)!
+        let bitmap=NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:4,pixelsHigh:4,bitsPerSample:8,samplesPerPixel:3,hasAlpha:false,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0)!
         bitmap.setColor(.red,atX:0,y:0)
         let png=bitmap.representation(using:.png,properties:[:])!
         let image=NSImage(size:NSSize(width:32,height:32))
