@@ -584,11 +584,11 @@ function editPlainLine(plan,point,source){
   const frame=$('sheets').children[i],markup=frameMarkup.get(frame);
   const markAt=markup?.indexOf(prev)??-1;
   if(markAt<0)return false;
-  // The plain-line guard above excludes every character changed by clean/esc.
-  const next=open+text+'</div>',measure=$('measure'),known=new Map();
+  const next=open+textMarks.html(text,null,esc,start)+'</div>',measure=$('measure'),known=new Map();
   const measured=letterHeight(measure,known,plan,next);
   if(measure.firstChild)measure.replaceChildren();
   if(measured!==height)return false;
+  if(next!==open+text+'</div>')return false;
   const node=plainParagraphNode(frame,String(start),before);
   if(!node)return false;
   // Complete geometry reads before the write when every possible caret
