@@ -6,6 +6,44 @@ const limits={maxPackageBytes:32*MB,maxEntries:1000,maxEntryBytes:16*MB,maxTotal
 const fail=(ok,what)=>{if(!ok)throw Error(what)};
 const invalid='文件不是可支持的普通 OFD 压缩包，或文件已损坏。';
 function crc(bytes){let val=0xffffffff;for(const b of bytes){val^=b;for(let i=0;i<8;i++)val=(val>>>1)^(0xedb88320&-(val&1))}return (~val)>>>0}
+function imageDimensions(bytes,name){
+ const pixelBudget=limits.maxImagePixels;
+ const d=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ const size=(w,h)=>fail(Number.isInteger(w)&&Number.isInteger(h)&&w>0&&h>0&&w<=pixelBudget&&h<=Math.floor(pixelBudget/w),'图片像素超限。');
+ if(/\.png$/i.test(name)){
+  fail(bytes.length>=33&&[137,80,78,71,13,10,26,10].every((b,i)=>bytes[i]===b)&&d.getUint32(8)===13&&d.getUint32(12)===0x49484452,'图片不是支持的 PNG。');
+  size(d.getUint32(16),d.getUint32(20));return;
+ }
+ const malformed='图片不是支持的普通 JPEG。';
+ fail(bytes.length>=4&&bytes[0]===0xff&&bytes[1]===0xd8,malformed);
+ let p=2,frame=false,segments=0;
+ while(p<bytes.length){
+  fail(++segments<=4096&&p<=4*MB,malformed);
+  fail(bytes[p++]===0xff,malformed);
+  while(p<bytes.length&&bytes[p]===0xff){fail(p<4*MB,malformed);p++}
+  fail(p<bytes.length&&p<=4*MB,malformed);
+  const marker=bytes[p++];
+  fail(marker!==0x00&&marker!==0x01&&!(marker>=0xd0&&marker<=0xd9)&&p+2<=bytes.length,malformed);
+  const length=d.getUint16(p);
+  fail(length>=2&&p+length<=bytes.length&&p+length<=4*MB,malformed);
+  if(marker>=0xc0&&marker<=0xcf&&![0xc4,0xc8,0xcc].includes(marker)){
+   // Baseline, extended sequential and progressive DCT frames only.
+   fail(!frame&&[0xc0,0xc1,0xc2].includes(marker)&&length>=8,malformed);
+   const components=bytes[p+7];
+   fail([1,3,4].includes(components)&&length===8+3*components&&bytes[p+2]===8,malformed);
+   size(d.getUint16(p+5),d.getUint16(p+3));frame=true;
+  }
+  if(marker===0xda){
+   fail(frame&&length>=6,malformed);
+   const components=bytes[p+2];
+   fail(components>0&&components<=4&&length===6+2*components,malformed);
+   // Header bounds, not entropy decoding or file authentication.
+   return;
+  }
+  p+=length;
+ }
+ fail(false,malformed);
+}
 function xmlSafety(bytes,name){
  const s=strict.decode(bytes);
  fail(!/<\s*[!?](?!\?xml\s)|<!\s*(?:doctype|entity)|\b(?:https?|ftp|file|javascript|data):/i.test(s.replace(/https?:\/\/www\.ofdstandard\.org(?:\/[^\s"'<>]*)?/ig,'')),'不支持外部资源、DTD、处理指令或活动内容。');
@@ -49,11 +87,7 @@ function preflight(bytes){
    if(/\.xml$/i.test(name)){fail(len<=limits.maxXmlBytes,'OFD XML 过大。');xmlSafety(out,name)}
    else if(/\.(ttf|otf)$/i.test(name)){
     fail(out.length>=12&&((out[0]===0&&out[1]===1&&out[2]===0&&out[3]===0)||String.fromCharCode(...out.subarray(0,4))==='OTTO'),'仅支持普通 TTF/OTF 内嵌字体。');
-   }else if(/\.png$/i.test(name)){
-    fail(out.length>=24&&out[0]===137&&out[1]===80&&out[2]===78&&out[3]===71,'图片不是支持的 PNG。');
-    const im=new DataView(out.buffer,out.byteOffset,out.byteLength),w=im.getUint32(16),h=im.getUint32(20);
-    fail(w>0&&h>0&&w*h<=limits.maxImagePixels,'图片像素超限。');
-   }else fail(out.length>=4&&out[0]===255&&out[1]===216&&out[2]===255,'图片不是支持的 JPEG。');
+   }else imageDimensions(out,name);
   }
   pos=next;
  }
