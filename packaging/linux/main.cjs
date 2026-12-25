@@ -71,13 +71,31 @@ async function ready(){
  local.webRequest.onBeforeRequest((d,reply)=>{
   reply({cancel:d.url!==root&&!d.url.startsWith('blob:letterapp://editor/')&&!d.url.startsWith('data:')});
  });
+ let choosingDownload=false;
  local.on('will-download',(e,item,wc)=>{
-  if(wc!==main?.webContents||wc.getURL()!==root||!item.getURL().startsWith('blob:letterapp://editor/')){
+  if(wc!==main?.webContents||wc.getURL()!==root){
    e.preventDefault();return;
   }
-  // All output locations are chosen by the user. Never silently replace a file.
-  const name=path.basename(item.getFilename()).replace(/[\0-\x1f\x7f]/g,'_');
-  item.setSaveDialogOptions(desktop.downloadSaveOptions(path.join(app.getPath('downloads'),name)));
+  // Use the public dialog wrapper: DownloadItem's native conversion in the
+  // pinned runtime does not reliably accept/return named property arrays.
+  // Selecting a path must finish inside will-download, before setSavePath.
+  // Cancel reentrant exports rather than opening a nested second chooser.
+  if(choosingDownload){e.preventDefault();return}
+  const parent=main;
+  choosingDownload=true;
+  try{
+   const source=item.getURL();
+   if(!source.startsWith('blob:letterapp://editor/')){e.preventDefault();return}
+   const name=path.basename(item.getFilename()).replace(/[\0-\x1f\x7f]/g,'_');
+   const selected=dialog.showSaveDialogSync(parent,desktop.downloadSaveOptions(path.join(app.getPath('downloads'),name)));
+   if(typeof selected!=='string'||!path.isAbsolute(selected)||selected.includes('\0')||
+      main!==parent||parent.isDestroyed()||wc!==parent.webContents||wc.isDestroyed()||wc.getURL()!==root||
+      item.getURL()!==source){
+    e.preventDefault();return;
+   }
+   item.setSavePath(selected);
+  }catch{e.preventDefault()}
+  finally{choosingDownload=false}
  });
  Menu.setApplicationMenu(Menu.buildFromTemplate([
   {label:'文件',submenu:[{label:'关闭',role:'close'}]},
