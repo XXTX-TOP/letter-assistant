@@ -7,16 +7,25 @@
  const prefixPattern=/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…— \u3000]+$/u;
  const privatePattern=/姓名|身份证|手机|电话|联系方式|房号|门牌|文号|发文字号|先生|女士|住址|(?:[零〇一二三四五六七八九十百千万亿两]+)(?:年|月|日|元|栋|室|号|层|台|件)/u;
  const suffixPattern=/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]+$/u;
- let ready=false,sessionEpoch=0;
+ let ready=false,registered=false,sessionEpoch=0;
  const active=new Set();
- const bridge=()=>globalThis.webkit?.messageHandlers?.letterSemantic;
+ const bridge=()=>{const h=globalThis.webkit?.messageHandlers?.letterSemantic;return typeof h?.postMessage==='function'?h:null};
+ function ensureProvider(){
+  if(registered)return true;
+  // Portable editors without this native capability must not reserve the
+  // single provider slot. A late bridge may acquire it only on explicit
+  // readiness; another registered provider is never replaced.
+  if(!bridge())return false;
+  registered=controller.registerProvider(Object.freeze({enabled:()=>ready&&!!bridge(),suggest}))===true;
+  return registered;
+ }
  function setReady(value){
-  const next=value===true&&!!bridge();
+  const next=value===true&&!!bridge()&&ensureProvider();
   if(next!==ready){sessionEpoch++;ready=next;}
   // Even if the editor controller has not yet delivered its AbortSignal,
   // a pause/off transition settles every outstanding old bridge reply.
   if(!ready)for(const cancel of [...active])cancel();
-  controller.providerChanged?.();
+  if(registered)controller.providerChanged?.();
  }
  function contextFor(kind,prefix,window){
   const basic={kind,prefix};
@@ -61,5 +70,5 @@
    catch(_){finish(null)}
   });
  }
- controller.registerProvider(Object.freeze({enabled:()=>ready&&!!bridge(),suggest}));
+ ensureProvider();
 })();

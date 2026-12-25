@@ -12,7 +12,7 @@ const source=fs.readFileSync(path.join(__dirname,'../src/semantic-completion.js'
   const page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto('https://letter.invalid/');
   await page.evaluate(()=>{
    window.calls=[];window.provider=null;window.changes=0;
-   window.letterCompletion={registerProvider(p){provider=p},providerChanged(){changes++}};
+   window.letterCompletion={registerProvider(p){if(provider)return false;provider=p;return true},providerChanged(){changes++}};
    window.webkit={messageHandlers:{letterSemantic:{postMessage(m){if(m.action==='cancel'){calls.push({m});return Promise.resolve(true)}return new Promise(resolve=>calls.push({m,resolve}))}}}};
   });
   await page.addScriptTag({content:source});

@@ -2,7 +2,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),{webcrypto}=require('node:crypto');
 const args=process.argv.slice(2),source=fs.readFileSync(args[0],'utf8');
 let provider, calls=0;
-const ctx={letterCompletion:{registerProvider(p){provider=p},providerChanged(){}},webkit:{messageHandlers:{letterSemantic:{postMessage(m){calls++;return Promise.resolve(null)}}}},crypto:webcrypto,setTimeout,clearTimeout,Promise,Uint8Array,AbortController};
+const ctx={letterCompletion:{registerProvider(p){if(provider)return false;provider=p;return true},providerChanged(){}},webkit:{messageHandlers:{letterSemantic:{postMessage(m){calls++;return Promise.resolve(null)}}}},crypto:webcrypto,setTimeout,clearTimeout,Promise,Uint8Array,AbortController};
 vm.runInNewContext(source,ctx);ctx.letterSemanticCompletion.setReady(true);
 const now=()=>process.hrtime.bigint();
 (async()=>{

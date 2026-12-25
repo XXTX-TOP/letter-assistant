@@ -4,7 +4,7 @@ const {webcrypto}=require('node:crypto');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../src/semantic-completion.js'),'utf8');
 (async()=>{
  let provider,changes=0,calls=[],reply;
- const context={letterCompletion:{registerProvider(p){assert(!provider);provider=p},providerChanged(){changes++}},
+ const context={letterCompletion:{registerProvider(p){if(provider)return false;provider=p;return true},providerChanged(){changes++}},
   webkit:{messageHandlers:{letterSemantic:{postMessage(m){calls.push(JSON.parse(JSON.stringify(m)));return m.action==='suggest'?new Promise(r=>reply=r):Promise.resolve(true)}}}},
   crypto:webcrypto,setTimeout,clearTimeout,Promise,Uint8Array,AbortController};
  vm.runInNewContext(source,context);
@@ -61,6 +61,22 @@ const source=fs.readFileSync(require('node:path').join(__dirname,'../src/semanti
  pending=provider.suggest(good,new AbortController().signal);reply('请协助核实。');
  assert.equal(await pending,'请协助核实。');
  context.letterSemanticCompletion.setReady(false);
+ // Portable startup must not claim the shared slot without a real capability.
+ let late,attempts=0,lateChanges=0,lateCalls=0;
+ const lateContext={letterCompletion:{registerProvider(p){attempts++;if(late)return false;late=p;return true},providerChanged(){lateChanges++}},crypto:webcrypto,setTimeout,clearTimeout,Promise,Uint8Array,AbortController};
+ vm.runInNewContext(source,lateContext);assert.equal(attempts,0);assert.equal(late,undefined);
+ lateContext.letterSemanticCompletion.setReady(true);assert.equal(attempts,0);assert.equal(lateChanges,0);
+ lateContext.webkit={messageHandlers:{letterSemantic:{}}};lateContext.letterSemanticCompletion.setReady(true);assert.equal(attempts,0);
+ lateContext.webkit.messageHandlers.letterSemantic={postMessage(){lateCalls++;return Promise.resolve(null)}};
+ lateContext.letterSemanticCompletion.setReady(false);assert.equal(attempts,0,'late disabled bridge does not claim slot');
+ lateContext.letterSemanticCompletion.setReady(true);assert.equal(attempts,1);assert(late.enabled());assert.equal(lateCalls,0);
+ lateContext.letterSemanticCompletion.setReady(false);assert(!late.enabled());
+ lateContext.letterSemanticCompletion.setReady(true);assert.equal(attempts,1,'same provider only');assert.equal(lateCalls,0);
+ // A preexisting provider owns the slot; the native adapter cannot replace it,
+ // mark itself ready or cause a cancellation of an unrelated provider.
+ let rejected=0,foreignChanges=0;
+ const occupied={...lateContext,letterCompletion:{registerProvider(){rejected++;return false},providerChanged(){foreignChanges++}}};
+ vm.runInNewContext(source,occupied);assert.equal(rejected,1);occupied.letterSemanticCompletion.setReady(true);assert.equal(rejected,2);assert.equal(foreignChanges,0);assert.equal(lateCalls,0);
 
  console.log('PASS shared semantic provider opt-in, bounded context, stale/cancel, no arbitrary suffix data');
 })().catch(e=>{console.error(e);process.exitCode=1});
