@@ -10,8 +10,13 @@ assert.equal(app.commandLine.getSwitchValue('ozone-platform'),'wayland');
 for(const key of ['DISPLAY','XAUTHORITY','WAYLAND_SOCKET'])assert.equal(process.env[key],undefined);
 assert.equal(process.env.XDG_SESSION_TYPE,'wayland');
 assert.equal(process.env.WAYLAND_DISPLAY,'letter-wayland-fixture');
+console.log('BEGIN standard Wayland fixture',stage);
+app.once('before-quit',()=>console.log('TRACE standard Wayland fixture before-quit',stage));
 app.once('browser-window-created',(_,win)=>{
+ console.log('TRACE standard Wayland fixture window created',stage);
+ win.webContents.once('did-finish-load',()=>console.log('TRACE standard Wayland fixture loaded',stage));
  win.once('show',async()=>{
+  console.log('TRACE standard Wayland fixture show',stage);
   try{
    assert.ok(win.isVisible()&&!win.isDestroyed());
    const wc=win.webContents;
@@ -21,6 +26,7 @@ app.once('browser-window-created',(_,win)=>{
     return {visible:document.visibilityState==='visible',pages:document.querySelectorAll('.paper').length,secure:isSecureContext};
    })()`);
    assert.ok(view.visible&&view.secure&&view.pages>0&&win.isVisible());
+   console.log('TRACE standard Wayland fixture visible DOM',stage);
    const image=await wc.capturePage(),size=image.getSize(),bits=image.toBitmap();
    assert.ok(!image.isEmpty()&&size.width>200&&size.height>200);
    assert.equal(bits.length,size.width*size.height*4);
