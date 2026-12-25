@@ -90,6 +90,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     var window: NSWindow!
     var web: WKWebView!
     var wordDirty=false
+    private let localOCR=NativeOCRPanel()
 #if compiler(>=6.2)
     private var desktop: AnyObject?
 #endif
@@ -99,11 +100,18 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private let localFunctions = NativeFunctionDispatch()
     private lazy var semanticCompletion=NativeSemanticCompletion(page:page)
     private let localModelManager = NativeModelManager()
+    private var localAIInterlock=LocalAIModelInterlock()
+    private lazy var diagnosticAI = NativeDiagnosticAI(page:page,admit:{[weak self] in
+        guard let self,self.window != nil else{return false}
+        return self.localAIInterlock.permitsDiagnostic(semanticBusy:self.semanticCompletion.isBusyForDiagnostic,
+                   diagnosticBusy:false,sheetVisible:self.window.attachedSheet != nil)
+    })
     private let languageTool = NativeLanguageTool()
     private lazy var peers = NativePeer(page)
     private lazy var vault = NativeVault(page)
     private lazy var transfers = NativeFiles(page)
     private let quickLook = NativeQuickLook()
+    private let docKind = NativeDocKind()
     private let thumbnails = NativeThumbnails()
     private let fileIntegrity = NativeFileIntegrity()
     private let speechTool = NativeSpeechTool()
@@ -201,6 +209,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         if #available(macOS 12,*) {
             config.userContentController.addScriptMessageHandler(peers,contentWorld:.page,name:"letterPeer")
         }
+        config.userContentController.addScriptMessageHandler(diagnosticAI,contentWorld:.page,name:"letterDiagnosticAI")
         config.userContentController.add(self,name:"wordDirty")
         config.userContentController.add(self,name:"printDoc")
 #if compiler(>=6.2)
@@ -230,11 +239,19 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         quickLook.add(to:menu,owner:window)
         thumbnails.add(to:menu,owner:window)
         fileIntegrity.add(to:menu,owner:window)
+
+        docKind.add(to:menu,owner:window)
         let toolMenu=NSMenu(title:"工具")
         let toolEntry=NSMenuItem()
         menu.addItem(toolEntry);toolEntry.submenu=toolMenu
         let speechItem=toolMenu.addItem(withTitle:"本地录音转文字…",action:#selector(showSpeechTool),keyEquivalent:"")
         speechItem.target=self
+        let localTools=NSMenu(title:"本机工具")
+        let toolsEntry=NSMenuItem()
+        menu.addItem(toolsEntry)
+        toolsEntry.submenu=localTools
+        let ocr=localTools.addItem(withTitle:"图片文字识别…",action:#selector(openLocalOCR(_:)),keyEquivalent:"")
+        ocr.target=self
         let help=NSMenu(title:"帮助")
         let helpEntry=NSMenuItem()
         menu.addItem(helpEntry)
@@ -272,19 +289,38 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private func withLocalModelTool(_ reason:SemanticSessionLifecycle.Reason,
                                     _ open:(@escaping ()->Void)->Void) {
         guard window.attachedSheet==nil,!semanticCompletion.isPaused else{return}
+        guard let invocation=localAIInterlock.beginManual(diagnosticBusy:diagnosticAI.isBusy,
+                                                         sheetVisible:window.attachedSheet != nil) else{
+            if diagnosticAI.isBusy {showDiagnosticBusy()}
+            return
+        }
         let token=semanticCompletion.pauseForLocalTool(reason)
         open { [weak self] in
-            guard let self,let token else{return}
             DispatchQueue.main.async { [weak self] in
-                guard let self else{return}
-                self.semanticCompletion.resumeAfterLocalTool(token,window:self.window)
+                guard let self,self.localAIInterlock.finishManual(invocation) else{return}
+                if let token {self.semanticCompletion.resumeAfterLocalTool(token,window:self.window)}
             }
         }
     }
     @objc private func openModelManager() {
         withLocalModelTool(.modelManager){localModelManager.show(in:window,finished:$0)}
     }
-    @objc private func toggleSemanticCompletion(){semanticCompletion.toggle(window:window)}
+    private func showDiagnosticBusy(){
+        guard window.attachedSheet==nil else{return}
+        let alert=NSAlert()
+        alert.messageText="本机诊断正在运行"
+        alert.informativeText="请等待本机诊断完成，或在日志面板取消实验分析后再使用此功能。不会自动启动其他模型。"
+        alert.addButton(withTitle:"确定")
+        alert.beginSheetModal(for:window,completionHandler:nil)
+    }
+    @objc private func toggleSemanticCompletion(){
+        guard localAIInterlock.permitsSemanticToggle(semanticAuthorized:semanticCompletion.isAuthorized,diagnosticBusy:diagnosticAI.isBusy,
+                                                      sheetVisible:window.attachedSheet != nil) else{
+            if diagnosticAI.isBusy {showDiagnosticBusy()}
+            return
+        }
+        semanticCompletion.toggle(window:window)
+    }
     @objc private func toggleSemanticExpansion(){semanticCompletion.toggleExpansion()}
     @objc private func openLocalFunctions() {
         withLocalModelTool(.function){localFunctions.open(window:window,web:web,trustedPage:page,finished:$0)}
@@ -318,6 +354,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             result.informativeText="未能写入 Word 加载项目录。请确认当前账户有访问权限后重试。"
         }
         result.runModal()
+    }
+    @objc private func openLocalOCR(_ sender:Any?) {
+        localOCR.open(in:window)
     }
     @objc private func showGuide(_ sender: Any?) {
         let id=(sender as? NSMenuItem)?.identifier?.rawValue
@@ -428,16 +467,20 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     func applicationDidBecomeActive(_ notification: Notification) { updates.activated() }
     func applicationWillTerminate(_ notification: Notification) {
+        localAIInterlock.close()
+        docKind.stop()
         semanticCompletion.stop()
         localFunctions.stop()
         if let helpBook {NSApp.unregisterUserInterfaceItemSearchHandler(helpBook)}
         quickLook.stop()
+        diagnosticAI.stop()
         thumbnails.stop()
         fileIntegrity.stop()
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.stopWatching();updates.applyOnExit()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         semanticCompletion.stop()
+        diagnosticAI.stop()
         os_log("Letter WebContent process terminated",type:.error)
         thumbnails.stop()
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.suspendTransfer()

@@ -80,7 +80,11 @@ const wordSession=(()=>{
   if(info.format.length)summary.push(info.format.length+' 段样式不同');
   if(info.punct.length)summary.push(info.punct.length+' 段标点');
   $('issueCount').textContent=summary.join(' · ')||'查看样式';
-  $('diagnostics').replaceChildren(...info.notes.map(s=>make('p','',s)));
+  $('diagnostics').replaceChildren(...info.notes.map(s=>{
+   const row=make('p','',s),issue=info.consistency.find(item=>item.note===s);
+   if(issue){row.dataset.wordIssueCode=issue.code;row.dataset.wordIssueField=issue.field}
+   return row;
+  }));
   $('styleSummary').textContent=style?wordStyle.description(style):'没有找到可识别的正文样式，请选择其他来源。';
   $('styleAction').hidden=!wordReview.compatible(style);
   $('rememberStyle').textContent=$('reference').value==='saved'?'删除常用':'存为常用';
@@ -334,9 +338,9 @@ const wordSession=(()=>{
   $('ownStyle').disabled=!wordReview.compatible(model.sample?.style);
   $('reference').value=$('ownStyle').disabled?'letter':'own';
   previewSync.reset();workspace.leave();$('wordPanel').hidden=false;document.body.classList.add('reading');
-  wordView.preview(model,()=>{if(active===model)refreshReview()});photos.start(model);facts(model);fields();updateDirty();refreshReview();editor.scrollTop=0;
+  wordView.preview(model,()=>{if(active===model)refreshReview()});photos.start(model);facts(model);fields();updateDirty();const review=refreshReview();editor.scrollTop=0;
   fontReview.start();
-  if((model.meeting||model.publicKind||model.contractType||model.sheetKind)&&$('diagnostics').childElementCount)$('inspection').open=true;
+  if((review?.consistency.length||model.meeting||model.publicKind||model.contractType||model.sheetKind)&&$('diagnostics').childElementCount)$('inspection').open=true;
   notify(templates.loaded()||'已打开原稿。可点击右侧文字定位，另存副本不会替换草稿。');
  }
  function goForm(d,name=''){

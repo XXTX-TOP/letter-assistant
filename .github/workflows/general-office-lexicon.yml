@@ -1,0 +1,37 @@
+name: Open office lexicon integration
+on:
+  pull_request:
+    paths:
+      - 'data/general-office-lexicon/**'
+      - 'general_lexicon_catalog.py'
+      - 'src/general-office-lexicon.js'
+      - 'src/inline-completion.js'
+      - 'src/completion-policy.js'
+      - 'completion_catalog.py'
+      - 'build.py'
+      - 'tests/general-office-lexicon.cjs'
+      - 'tests/general-office-lexicon-ui.cjs'
+      - '.github/workflows/general-office-lexicon.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify compact catalog and binary lookup
+        run: |
+          python3 -B -c 'from general_lexicon_catalog import compile_general_catalog,ROOT; d=compile_general_catalog(ROOT); assert len(d["words"].splitlines())==4275'
+          node tests/general-office-lexicon.cjs
+      - uses: ./.github/actions/npm-test-cache
+      - uses: ./.github/actions/apt-test-archives
+        with:
+          packages: poppler-utils
+      - name: Build editor and verify real offline candidates and exports
+        run: |
+          python3 -B build.py
+          node tests/general-office-lexicon-ui.cjs dist/LetterAssistant.html chrome

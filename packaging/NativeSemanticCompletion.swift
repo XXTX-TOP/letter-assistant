@@ -418,9 +418,13 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     private var epoch=UUID()
     private var session=SemanticSessionLifecycle()
     private var pausedChild:Process?
+    private var drainingWorker:Process?
     private var enabled:Bool {session.phase == .starting || session.phase == .ready}
     private var ready:Bool {session.phase == .ready}
     var isPaused:Bool {session.phase == .paused}
+    // Diagnostic experiments are refused during any active/paused session.
+    var isAuthorized:Bool {session.authorized}
+    var isBusyForDiagnostic:Bool {session.authorized || child?.isRunning == true || pausedChild?.isRunning == true || drainingWorker?.isRunning == true}
     private var pending:Pending?
 
     init(page:URL){trustedPage=page}
@@ -454,7 +458,8 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     // Existing model/runtime must be present. No install or alternate model.
     func toggle(window:NSWindow){
         if session.authorized{stop();return}
-        guard window.attachedSheet==nil,trusted(web) else{return}
+        guard window.attachedSheet==nil,trusted(web),drainingWorker?.isRunning != true else{return}
+        drainingWorker=nil
         guard let loaded=SemanticCompletionPolicy.load(Bundle.main.resourceURL),
               let config=LocalQwen.configuration(.qwen3) else{
             let alert=NSAlert()
@@ -493,7 +498,8 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         start(config,policy:loaded)
     }
     private func start(_ config:QwenConfiguration,policy loaded:SemanticCompletionPolicy) {
-        guard session.phase == .starting,child==nil else{stop();return}
+        guard session.phase == .starting,child==nil,drainingWorker?.isRunning != true else{stop();return}
+        drainingWorker=nil
         policy=loaded
         compositionGrammar=SemanticCompositionGrammar.load(Bundle.main.resourceURL)
         let worker=config.script.deletingLastPathComponent().appendingPathComponent("completion.py")
@@ -626,6 +632,7 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     }
     func stop(){
         session.revoke()
+        if let pausedChild,pausedChild.isRunning{drainingWorker=pausedChild}
         pausedChild=nil
         tearDownWorker()
         updateMenu()
@@ -635,7 +642,7 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         let reply=pending?.reply;pending=nil;reply?(NSNull(),nil)
         output?.readabilityHandler=nil
         try? input?.close();try? output?.close();input=nil;output=nil
-        if let child,child.isRunning{_ = Darwin.kill(child.processIdentifier,SIGKILL)}
+        if let child,child.isRunning{drainingWorker=child;_ = Darwin.kill(child.processIdentifier,SIGKILL)}
         child=nil;buffer.removeAll();policy=nil;compositionGrammar=nil
     }
 }

@@ -123,12 +123,30 @@ const documentCheck=(()=>{
   }else if(d.rect){
    if(/_{3,}|待填/.test(d.body+'\n'+d.rect.due))add('现场情况或整改期限仍有待填项。',d.rect.due.includes('_')?'[data-rect=due]':'#docBody');
   }
+  // Only the editable plain body is reviewed, never imported Word,
+  // specialized multi-field forms, image blocks, or history.
+  const simple=!d.sheet&&!d.handover&&!d.daily&&!d.rect&&!d.request&&!d.job&&!d.contract&&
+      !(d.rows?.length)&&!(d.blocks?.length);
+  const control=d.kind?'#docBody':'#body',body=document.querySelector(control);
+  if(simple&&typeof d.body==='string'&&body?.value===d.body&&typeof body.setSelectionRange==='function'){
+   const names=typeof d.attachments==='string'?d.attachments:typeof d.attachment==='string'?d.attachment:null;
+   const attachments=names===null?null:names.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+   for(const row of professionalReview.review({kind:d.kind||'工作联系函',body:d.body,attachments})){
+    issues.push({label:row.label,control,advisory:true,evidence:row.evidence});
+   }
+  }
   return issues;
  }
- function locate(selector){
+ function locate(selector,evidence=null,source=null){
   const el=document.querySelector(selector);if(!el)return;
   for(let parent=el.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;
   el.scrollIntoView({block:'center'});el.focus({preventScroll:true});
+  if(evidence){
+   if(el.value!==source||el.value.slice(evidence.start,evidence.end)!==evidence.quote){
+    $('report').textContent='正文已变动，请重新检查文稿后定位原文。';return;
+   }
+   el.setSelectionRange(evidence.start,evidence.end);
+  }
  }
  function inspect(d,m,output=false){
   const rows=review(d,m),box=$('report');
@@ -136,16 +154,26 @@ const documentCheck=(()=>{
   if(!m){box.replaceChildren();box.hidden=true}
   if(!rows.length)return true;
   const pages=m?box.textContent.replace(/^(预览)?检查通过[ ·]*/,''):'';
-  box.textContent=(m?'排版通过，':'')+'有 '+rows.length+' 项内容待核对。'+pages;
+  const required=rows.filter(r=>!r.advisory),advice=rows.filter(r=>r.advisory);
+  box.textContent=(m?'排版通过，':'')+
+   (required.length?'有 '+required.length+' 项内容待核对。':'')+
+   (advice.length?'有 '+advice.length+' 项公文推敲建议（仅供人工核对，不影响导出）。':'')+pages;
   box.hidden=false;
-  for(const {label,control} of rows){
-   const b=document.createElement('button');b.type='button';b.className='reviewLink';b.textContent=label;
-   b.onclick=()=>locate(control);box.append(b);
+  for(const {label,control,advisory,evidence} of rows){
+   const b=document.createElement('button');b.type='button';b.className='reviewLink';
+   b.textContent=advisory?'推敲建议：'+label+(evidence.length>1?'（依次定位原文）':'（定位原文）'):label;
+   if(advisory){
+    const source=d.body;let at=0;
+    b.onclick=()=>{locate(control,evidence[at],source);at=(at+1)%evidence.length};
+   }else b.onclick=()=>locate(control);
+   box.append(b);
   }
-  if(!output)return true;
-  const text=rows.slice(0,4).map(({label})=>'· '+label).join('\n');
-  if(confirm('发文前请核对（'+rows.length+' 处）\n'+text+'\n\n确认按当前内容继续吗？'))return true;
-  locate(rows[0].control);return false;
+  // Suggestions are not new export gates. Only the original checks keep
+  // their existing confirmation/locator behavior.
+  if(!output||!required.length)return true;
+  const text=required.slice(0,4).map(({label})=>'· '+label).join('\n');
+  if(confirm('发文前请核对（'+required.length+' 处）\n'+text+'\n\n确认按当前内容继续吗？'))return true;
+  locate(required[0].control);return false;
  }
  return {inspect,review,record};
 })();
