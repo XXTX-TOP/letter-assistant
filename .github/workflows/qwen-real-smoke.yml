@@ -1,0 +1,68 @@
+name: Optional real Qwen Apple Silicon proof
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/qwen-real-smoke.yml'
+      - 'local_ai/requirements-macos-arm64-py312.txt'
+      - 'local_ai/qwen_manifest.json'
+      - 'local_ai/qwen.py'
+      - 'local_ai/model_manager.py'
+      - 'local_ai/qwen_runtime.json'
+      - 'tests/qwen_real_smoke.py'
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Explicitly choose one model for real synthetic inference
+        type: choice
+        options: [qwen25, qwen3]
+        default: qwen25
+permissions:
+  contents: read
+concurrency:
+  group: qwen-smoke-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  real-qwen:
+    # This draft is the intentional opt-in smoke candidate. Other PRs only
+    # execute the tiny contract tests; real weight downloads need dispatch.
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'codex/qwen-local-review-1224'
+    runs-on: macos-26
+    timeout-minutes: 20
+    env:
+      MODEL: ${{ inputs.model || 'qwen25' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Bootstrap pinned portable Python without preinstalled Python runtime
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          mkdir "$RUNNER_TEMP/qwen-home"
+          testhome=$(cd "$RUNNER_TEMP/qwen-home" && pwd -P)
+          stage="$testhome/.letter-qwen-runtime-install-ci"
+          mkdir -p "$stage/runtime"
+          curl -q --fail --silent --location --proto '=https' --proto-redir '=https' --max-filesize 22754654 --output "$stage/python.tar.gz" 'https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-aarch64-apple-darwin-install_only_stripped.tar.gz'
+          test "$(stat -f %z "$stage/python.tar.gz")" = 22754654
+          test "$(shasum -a256 "$stage/python.tar.gz" | cut -d' ' -f1)" = 608715a9847420a9928bdf8d2fb8138b85fdd688880a5f957c25513160597255
+          tar -tzf "$stage/python.tar.gz" | awk '!/^python\// || /(^|\/)\.\.(\/|$)/ {bad=1} END{exit bad}'
+          tar -xzf "$stage/python.tar.gz" -C "$stage/runtime"
+          HOME="$testhome" "$stage/runtime/python/bin/python3.12" -I -B local_ai/model_manager.py prepare-runtime
+          mv "$stage/runtime" "$testhome/.letter-qwen-runtime-3.12.16-20261215"
+          runtime="$testhome/.letter-qwen-runtime-3.12.16-20261215/python/bin/python3.12"
+          "$runtime" -I -B -c 'import sys; print(sys.version.split()[0])'
+          echo "QWEN_TEST_HOME=$testhome" >> "$GITHUB_ENV"
+          echo "QWEN_PYTHON=$runtime" >> "$GITHUB_ENV"
+      - name: GUI worker downloads only selected pinned model and atomically publishes
+        run: |
+          stage="$QWEN_TEST_HOME/.letter-qwen-model-session-ci"
+          mkdir -m 700 "$stage"
+          HOME="$QWEN_TEST_HOME" "$QWEN_PYTHON" -I -B local_ai/model_manager.py install-model --model "$MODEL" --staging "$stage" > "$RUNNER_TEMP/qwen-install-progress.jsonl" || { tail -1 "$RUNNER_TEMP/qwen-install-progress.jsonl"; exit 1; }
+          tail -1 "$RUNNER_TEMP/qwen-install-progress.jsonl"
+          test -z "$(ls -A "$stage")"
+          rmdir "$stage"
+          HOME="$QWEN_TEST_HOME" "$QWEN_PYTHON" -I -B local_ai/model_manager.py verify-model --model "$MODEL"
+      - name: Run one real Chinese synthetic review with network denied
+        run: |
+          HOME="$QWEN_TEST_HOME" "$QWEN_PYTHON" -I -B tests/qwen_real_smoke.py --model "$MODEL" \
+            --model-dir "$QWEN_TEST_HOME/.letter-$MODEL-model" --python "$QWEN_PYTHON"

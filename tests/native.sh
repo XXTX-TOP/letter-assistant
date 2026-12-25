@@ -70,10 +70,14 @@ for mode in normal disabled; do
     packaging/NativeAI.swift tests/NativeAITest.swift -o "$base/AIChecks"
   "$base/AIChecks"
 done
+swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
+  -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework PDFKit \
+  packaging/NativePDFReview.swift tests/NativePDFReviewTest.swift -o "$base/PDFReviewChecks"
+"$base/PDFReviewChecks"
 python3 tests/native.py "$base"
 swiftc -parse-as-library -O -target "$(uname -m)-apple-macos11.0" \
   -D LETTER_TEST_FIXTURES -module-cache-path "$base/cache" -framework Cocoa -framework WebKit \
-  "$base/main.swift" packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/NativeHelp.swift packaging/WordAddin.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift packaging/LayoutProof.swift packaging/NativePeer.swift packaging/VaultStore.swift packaging/NativeVault.swift packaging/NativeQuickLook.swift packaging/NativeAI.swift packaging/NativeThumbnails.swift packaging/NativeFileIntegrity.swift packaging/NativeLanguage.swift packaging/NativeSpeech.swift packaging/NativeDocKind.swift packaging/OFDReader.swift -o "$base/NativeQA"
+  "$base/main.swift" packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/NativeHelp.swift packaging/WordAddin.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift packaging/LayoutProof.swift packaging/NativePeer.swift packaging/VaultStore.swift packaging/NativeVault.swift packaging/NativeQuickLook.swift packaging/NativeAI.swift packaging/NativeThumbnails.swift packaging/NativeFileIntegrity.swift packaging/NativeLanguage.swift packaging/NativeSpeech.swift packaging/NativeDocKind.swift packaging/NativeModelManager.swift packaging/OFDReader.swift packaging/NativePDFReview.swift -o "$base/NativeQA"
 node - "$base" <<'JS'
 const p=require('./src/project.js'),fs=require('fs'),path=require('path');
 const {kinds,codes}=require('./src/resident.js');

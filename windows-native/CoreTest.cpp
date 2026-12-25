@@ -19,6 +19,109 @@ static const struct Sample{const char* key;const char* kind;const char* fields;}
 #include "DisplayTest.hpp"
 #include "NoticeTest.hpp"
 #include "PeerRoom.hpp"
+static void testCompletion(Engine& engine){
+    engine.call("init","工作联系函");engine.call("set",R"json({"body":"合成原稿。","embed":"0"})json");
+    const auto before=engine.snapshot();
+    auto one=[&](const Text& input,const Command& expected){
+        engine.call("completion",std::string("{\"prefix\":")+quote(input)+"}");
+        if(engine.commands!=Commands{expected}||engine.snapshot()!=before||engine.call("draft")!=*before)
+            throw std::runtime_error("Shared candidate contract mismatch or modified draft");
+    };
+    one(L"消",{L"completion",L"word",L"防",L"4",L"防",L"除",L"耗",L"毒"});
+    one(L"集水井现场检查水",{L"completion",L"word",L"泵",L"5",L"泵",L"表",L"管",L"井",L"位"});
+    one(L"系统管",{L"completion",L"general-shared",L"理",L"3",L"理",L"理文件",L"理模式"});
+    one(L"中央控制",{L"completion",L"general-choices",L"",L"2",L"室",L"盘"});
+    one(L"绩效考核制",{L"completion",L"general",L"度",L"1",L"度"});
+    one(L"止回",{L"completion",L"general",L"阀",L"1",L"阀"});
+    one(L"变频恒压供水",{L"completion",L"general",L"机组",L"1",L"机组"});
+    one(L"底坑积水，需电梯",{L"completion",L"word",L"底坑",L"5",L"底坑",L"井道",L"维保",L"调试",L"设备"});
+    one(L"馈",{L"completion",L"general-choices",L"",L"2",L"电",L"线"});
+    one(L"拟核对交接事项，值守交接",{L"completion",L"general",L"清单",L"1",L"清单"});
+    one(L"保养计划与门机参数，核查电梯",{L"completion",L"dictionary",L"井道",L"5",L"井道",L"维保",L"调试",L"设备",L"机房"});
+    // Fixed fourth-batch terms must reach the same actual native RCDATA
+    // QuickJS host, without mutating the active document or entering learning.
+    one(L"现场核查，电能计量回",{L"completion",L"general",L"路",L"1",L"路"});
+    one(L"请协助核对相关设备计量及运行记",{L"completion",L"dictionary",L"录。",L"1",L"录。"});
+    one(L"风量平衡调",{L"completion",L"general",L"节",L"1",L"节"});
+    one(L"合同约定事",{L"completion",L"general",L"项",L"1",L"项"});
+    for(const auto& prefix:{L"现场核查，电能计量回",L"合同约定事",L"请协助核对相关设备计量及运行记"}){
+        engine.call("completionLearningRows",std::string("{\"prefix\":")+quote(prefix)+"}");
+        if(!engine.commands.empty()||engine.snapshot()!=before)
+            throw std::runtime_error("Compact vocabulary incorrectly entered native history");
+    }
+    std::printf("PASS native compact 967 catalogue fourth-batch word and phrase queries; no document or history mutation\n");
+    // Fifth/sixth fixed public word/phrase cases in the actual native host.
+    one(L"固定资产卡",{L"completion",L"general",L"片",L"1",L"片"});
+    one(L"审批权限",{L"completion",L"general-choices",L"",L"2",L"划分",L"清单"});
+    one(L"请协助明确相关资料的提供范围及交接方",{L"completion",L"dictionary",L"式。",L"1",L"式。"});
+    one(L"现场核查，浮球液位开",{L"completion",L"general",L"关",L"1",L"关"});
+    one(L"加压送风",{L"completion",L"general-choices",L"",L"2",L"口",L"机"});
+    one(L"未取得检测结论前不宜直接认定故障原",{L"completion",L"dictionary",L"因。",L"1",L"因。"});
+    for(const auto& prefix:{L"固定资产卡",L"审批权限",L"现场核查，浮球液位开",L"加压送风",L"未取得检测结论前不宜直接认定故障原"}){
+        engine.call("completionLearningRows",std::string("{\"prefix\":")+quote(prefix)+"}");
+        if(!engine.commands.empty()||engine.snapshot()!=before)
+            throw std::runtime_error("Expanded native vocabulary incorrectly entered history");
+    }
+    std::printf("PASS native compact 1380 word, phrase, ambiguous and factual-boundary queries; no document or history mutation\n");
+    // Seventh-batch exact new public terminology, ambiguity and a
+    // non-asserting handover sentence in the actual native engine.
+    one(L"请将相关处理情况",{L"completion",L"dictionary",L"书面反馈。",L"1",L"书面反馈。"});
+    one(L"现场核查，门锁锁舌卡",{L"completion",L"general",L"滞",L"1",L"滞"});
+    one(L"公区墙面",{L"completion",L"general-choices",L"",L"2",L"保护",L"污染"});
+    one(L"请协助确认相关资料是否具备正式移交条",{L"completion",L"dictionary",L"件。",L"1",L"件。"});
+    for(const auto& prefix:{L"现场核查，门锁锁舌卡",L"公区墙面",L"请协助确认相关资料是否具备正式移交条"}){
+        engine.call("completionLearningRows",std::string("{\"prefix\":")+quote(prefix)+"}");
+        if(!engine.commands.empty()||engine.snapshot()!=before)
+            throw std::runtime_error("Seventh native vocabulary incorrectly entered history");
+    }
+    std::printf("PASS native compact 1692 seventh-batch term, ambiguous and handover phrase; no document/history mutation\n");
+    // Exact authored eighth-batch words and explicit ambiguity in real QuickJS.
+    one(L"实验室设备台",{L"completion",L"general",L"账",L"1",L"账"});
+    one(L"办公设备",{L"completion",L"general-choices",L"",L"3",L"报废",L"调拨",L"领用"});
+    for(const auto& prefix:{L"实验室设备台",L"办公设备"}){
+        engine.call("completionLearningRows",std::string("{\"prefix\":")+quote(prefix)+"}");
+        if(!engine.commands.empty()||engine.snapshot()!=before)
+            throw std::runtime_error("Eighth native vocabulary incorrectly entered history");
+    }
+    std::printf("PASS native compact 1867 eighth-batch education and explicit choices; no document/history mutation\n");
+    // Fixed ninth/tenth authored records and exact prior choices in real QuickJS.
+    one(L"档案归还登",{L"completion",L"general",L"记",L"1",L"记"});
+    one(L"烦请协助核实有关档案资料的保存及移交条",{L"completion",L"dictionary",L"件。",L"1",L"件。"});
+    one(L"水泵出水",{L"completion",L"general",L"管",L"1",L"管"});
+    one(L"质量抽查点",{L"completion",L"general",L"位",L"1",L"位"});
+    one(L"议案审议",{L"completion",L"general-choices",L"",L"2",L"意见",L"程序"});
+    one(L"烦请协助核对有关检验记录及对应设备资",{L"completion",L"dictionary",L"料。",L"1",L"料。"});
+    one(L"会议纪要",{L"completion",L"general",L"核对",L"1",L"核对"});
+    for(const auto& prefix:{L"档案归还登",L"烦请协助核实有关档案资料的保存及移交条",L"水泵出水",L"质量抽查点",L"议案审议",L"烦请协助核对有关检验记录及对应设备资",L"会议纪要"}){
+        engine.call("completionLearningRows",std::string("{\"prefix\":")+quote(prefix)+"}");
+        if(!engine.commands.empty()||engine.snapshot()!=before)
+            throw std::runtime_error("Ninth/tenth native vocabulary incorrectly entered history");
+    }
+    std::printf("PASS native compact 2201 ninth/tenth archive, quality, explicit choices and previous defaults; no document/history mutation\n");
+    // Exact final two reviewed batches, including no-default choices and a
+    // shared suffix, all without history admission or draft write.
+    one(L"幕墙胶缝开",{L"completion",L"general",L"裂",L"1",L"裂"});
+    one(L"车道反",{L"completion",L"general-shared",L"光",L"2",L"光道钉",L"光镜"});
+    one(L"承接查验",{L"completion",L"general-choices",L"",L"4",L"点位",L"签认",L"范围",L"资料"});
+    one(L"烦请协助核对有关复验点位与原整改记",{L"completion",L"dictionary",L"录。",L"1",L"录。"});
+    one(L"隔油池清",{L"completion",L"general",L"掏",L"1",L"掏"});
+    one(L"回风口",{L"completion",L"general-choices",L"",L"2",L"积灰",L"遮挡"});
+    one(L"烦请协助明确相关管线的现场核查及配合方",{L"completion",L"dictionary",L"式。",L"1",L"式。"});
+    one(L"温湿度记",{L"completion",L"general",L"录",L"1",L"录"});
+    for(const auto& prefix:{L"幕墙胶缝开",L"车道反",L"承接查验",L"烦请协助核对有关复验点位与原整改记",L"隔油池清",L"回风口",L"烦请协助明确相关管线的现场核查及配合方",L"温湿度记"}){
+        engine.call("completionLearningRows",std::string("{\"prefix\":")+quote(prefix)+"}");
+        if(!engine.commands.empty()||engine.snapshot()!=before)
+            throw std::runtime_error("Eleventh/twelfth native vocabulary incorrectly entered history");
+    }
+    std::printf("PASS native compact 2507 final facility, shared/explicit choices and old defaults; no document/history mutation\n");
+    for(const auto& denied:{L"请将相关处理情况及后续安排及",L"有关事项：请将相关处理情况及后续安排及",L"请将相关处理情况及后续安排及时反馈。",L"幕墙胶缝开裂",L"姓名：幕墙胶缝开",L"未核实实际情况，暂不作结论。",L"隔油池清掏",L"姓名：隔油池清",L"目前尚未取得专业检测意见。",L"档案归还登记",L"姓名：档案归还登",L"质量抽查点位",L"姓名：质量抽查点",L"实验室设备台账",L"姓名：实验室设备台",L"门锁锁舌卡滞",L"姓名：门锁锁舌卡",L"固定资产卡片",L"账号密码：固定资产卡",L"姓名：浮球液位开",L"风量平衡",L"合同约定",L"账号密码：电能计量回",L"账号密码馈",L"施工方案交底",L"姓名系统管",L"账号密码中央控制",L"2027电力系",L"系统管理",L"检查门",L"甲\n消防"}){
+        engine.call("completion",std::string("{\"prefix\":")+quote(denied)+"}");
+        if(!engine.commands.empty()||engine.snapshot()!=before)throw std::runtime_error("Unsafe native candidate");
+    }
+    engine.call("completion",R"json({"prefix":"消","action":"send"})json");
+    if(!engine.commands.empty()||engine.snapshot()!=before)throw std::runtime_error("Non-candidate request accepted");
+    std::printf("PASS native QuickJS shared dictionary, engineering order, common/choices, private boundaries and immutable draft\n");
+}
 static void testPeerState(Engine& engine){
     for(const auto* phase:{L"connecting",L"waiting",L"confirm",L"offline",L"ended"}){
         const peers::Progress guest{L"guest",phase};
@@ -425,6 +528,7 @@ int main(int argc,char** argv){
         Imaging imaging;Fonts fonts;Engine engine;engine.call("list");
         if(argc==2&&std::string(argv[1])=="--catalog"){testCatalog(engine);return 0;}
         std::printf("Available native forms %zu\n",engine.commands.size());
+        testCompletion(engine);
         for(const auto& s:samples){
             auto start=GetTickCount64();
             auto a=Meter::now();

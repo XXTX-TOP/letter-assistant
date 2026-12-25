@@ -99,6 +99,90 @@ const assert=require('node:assert/strict');
   });
   assert.deepEqual(table,['复查台账','工程组','']);
   console.log('PASS table IME commit, change-only, switch and reopen');
+  // Real textarea editing transaction and offline preview, plus explicit
+  // synthetic IME / async-provider boundary. No real MLX invocation.
+  const field=page.locator('#body'),ghost=page.locator('#body+.letterCompletion');
+  const type=async(el,text)=>{await el.fill('');await el.focus();await page.keyboard.insertText(text)};
+  await page.evaluate(()=>projectUI.choose('工作联系函'));
+  await type(field,'烦请贵中心');
+  await ghost.waitFor({state:'visible'});
+  assert.match(await ghost.innerText(),/协助核实相关情况/);
+  assert.equal(await field.inputValue(),'烦请贵中心');
+  assert.doesNotMatch(await page.textContent('#sheets'),/协助核实相关情况/);
+  const overlay=page.locator('.letterCompletionGhost');
+  await field.scrollIntoViewIfNeeded();await overlay.waitFor({state:'visible'});
+  assert.equal(await ghost.getAttribute('data-presentation'),'ghost');
+  assert.equal(await overlay.textContent(),'协助核实相关情况。');
+  assert.equal(await overlay.getAttribute('aria-hidden'),'true');
+  assert(await page.evaluate(()=>{
+   const field=$('body').getBoundingClientRect(),el=document.querySelector('.letterCompletionGhost'),g=el.getBoundingClientRect();
+   return g.left>field.left&&g.right<=field.right&&g.top>=field.top&&g.bottom<=field.bottom&&getComputedStyle(el).pointerEvents==='none';
+  }));
+  await page.emulateMedia({media:'print'});assert(await overlay.isHidden());
+  await page.emulateMedia({media:'screen'});await type(field,'烦请贵中心');await overlay.waitFor({state:'visible'});
+  // Native edit event only: the old preview/autosave and the browser's undo
+  // should see the accepted suffix, never the unaccepted row.
+  await page.keyboard.press('Tab');
+  assert.equal(await field.inputValue(),'烦请贵中心协助核实相关情况。');
+  await page.waitForFunction(()=>$('sheets').textContent.includes('协助核实相关情况'));
+  await page.keyboard.press(process.platform==='darwin'?'Meta+z':'Control+z');
+  assert.equal(await field.inputValue(),'烦请贵中心');
+  await ghost.waitFor({state:'hidden'});
+  await type(field,'烦请贵中心');await ghost.waitFor({state:'visible'});
+  await page.keyboard.press('Escape');assert(await ghost.isHidden());
+  assert.equal(await field.inputValue(),'烦请贵中心');
+  await page.keyboard.press('Tab');assert.notEqual(await page.evaluate(()=>document.activeElement.id),'body');
+  // Exercise the WebKit-marked body path using synthetic browser events,
+  // including a final composition without an independent input event.
+  await field.focus();await page.evaluate(()=>{
+   window.webkit={messageHandlers:{letterDesktop:{postMessage(){}}}};
+   const el=$('body');el.value='';el.setSelectionRange(0,0);
+   el.dispatchEvent(new Event('input',{bubbles:true}));
+   el.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+   el.value='fanqingguizhongxin';el.setSelectionRange(el.value.length,el.value.length);
+   el.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true,inputType:'insertCompositionText'}));
+  });
+  await page.waitForTimeout(250);assert(await ghost.isHidden());
+  await page.evaluate(()=>{
+   const el=$('body');el.value='烦请贵中心';el.setSelectionRange(el.value.length,el.value.length);
+   el.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'烦请贵中心'}));
+  });
+  await ghost.waitFor({state:'visible'});assert.equal(await field.inputValue(),'烦请贵中心');
+  await page.keyboard.press('ArrowLeft');assert(await ghost.isHidden());
+  await page.evaluate(()=>{delete window.webkit;projectUI.choose('请示')});
+  const body=page.locator('#docBody'),hint=page.locator('#docBody+.letterCompletion');
+  await type(body,'妥否，');await hint.waitFor({state:'visible'});
+  assert.match(await hint.innerText(),/请批示/);
+  await hint.getByRole('button',{name:'采纳当前文字候选'}).click();
+  assert.equal(await body.inputValue(),'妥否，请批示。');
+  await page.evaluate(()=>projectUI.choose('报告'));
+  await type(body,'现将有关情况');await hint.waitFor({state:'visible'});
+  assert.match(await hint.innerText(),/报告如下/);
+  await page.evaluate(()=>projectUI.choose('公告'));await hint.waitFor({state:'hidden'});
+  await type(body,'现将有关事项');await hint.waitFor({state:'visible'});
+  assert.match(await hint.innerText(),/通知如下/);
+  await page.keyboard.press('Backspace');assert(await hint.isHidden());
+  // Deliberately constrain the content width so the suffix is clipped.
+  await body.evaluate(e=>{e.style.width='90px'});
+  await type(body,'虚构'.repeat(40)+'现将有关事项');await hint.waitFor({state:'visible'});
+  assert.equal(await hint.getAttribute('data-presentation'),'strip');assert(await overlay.isHidden());
+  await body.evaluate(e=>{e.style.width=''})
+  await page.evaluate(()=>{
+   window.completionCalls=[];window.completionEnabled=true;
+   letterCompletion.registerProvider({enabled:()=>completionEnabled,suggest:(ctx,signal)=>
+     new Promise(resolve=>completionCalls.push({ctx,signal,resolve}))});
+  });
+  await type(body,'这是虚构的其他表达');
+  await page.waitForTimeout(250);assert.equal(await page.evaluate(()=>completionCalls.length),0);
+  await page.waitForFunction(()=>completionCalls.length===1);
+  assert.deepEqual(Object.keys(await page.evaluate(()=>completionCalls[0].ctx)).sort(),['kind','prefix']);
+  await page.keyboard.insertText('继续');assert(await page.evaluate(()=>completionCalls[0].signal.aborted));
+  await page.evaluate(()=>completionCalls[0].resolve('旧建议。'));
+  await hint.waitFor({state:'hidden'});await page.waitForFunction(()=>completionCalls.length===2);
+  await page.evaluate(()=>completionCalls[1].resolve('安全建议。'));await hint.waitFor({state:'visible'});
+  await page.evaluate(()=>{completionEnabled=false;letterCompletion.providerChanged()});
+  assert(await hint.isHidden());assert.doesNotMatch(await body.inputValue(),/安全建议/);
+  console.log('PASS actual editor phrase completion, native undo, explicit acceptance, synthetic IME and optional provider cancellation');
   assert.deepEqual(errors,[]);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

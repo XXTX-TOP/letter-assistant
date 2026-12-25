@@ -1,0 +1,44 @@
+name: macOS PDFKit read-only review
+on:
+  pull_request:
+    paths:
+      - 'packaging/main.swift'
+      - 'packaging/NativePDFReview.swift'
+      - 'packaging/swift_build.py'
+      - 'tests/NativePDFReviewTest.swift'
+      - '.github/workflows/mac-pdf-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-pdf-review:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check native PDF menu, page and text operations
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$ARCH"
+          swiftc -parse-as-library -target "$ARCH-apple-macos11.0" -framework Cocoa -framework PDFKit packaging/NativePDFReview.swift tests/NativePDFReviewTest.swift -o "$RUNNER_TEMP/pdf-review"
+          "$RUNNER_TEMP/pdf-review"
+      - name: Compile and link the complete application for macOS 11+
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          python3 -B packaging/swift_build.py "$ARCH" --module-cache "$RUNNER_TEMP/swift-modules" --output "$RUNNER_TEMP/LetterAssistant"
+          test "$(lipo -archs "$RUNNER_TEMP/LetterAssistant")" = "$ARCH"
+          xcrun vtool -show-build "$RUNNER_TEMP/LetterAssistant" | grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$'
