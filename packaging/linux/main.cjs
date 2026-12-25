@@ -52,8 +52,14 @@ async function open(){
   }finally{closing=false}
  });
  view.on('will-prevent-unload',()=>{finished=false});
- win.once('ready-to-show',()=>win.show());
+ // Explicit native Wayland must not wait indefinitely for a hidden first paint.
+ // Only show after the trusted local editor has loaded; other backends retain
+ // their existing ready-to-show startup path.
+ const explicitWayland=app.commandLine.getSwitchValue('ozone-platform')==='wayland';
+ if(!explicitWayland)win.once('ready-to-show',()=>win.show());
  await win.loadURL(root);
+ if(explicitWayland&&main===win&&!win.isDestroyed()&&!view.isDestroyed()&&!view.isCrashed()&&
+    !closing&&!finished&&view.getURL()===root&&!win.isVisible())win.show();
 }
 
 async function ready(){
