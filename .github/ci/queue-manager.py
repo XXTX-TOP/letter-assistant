@@ -21,58 +21,217 @@ def timestamp(value):
     return dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
-def retry_candidates(prs, runs_by_pr, now):
+# Explicit opt-in only. Publishing, signing, deployment and unknown workflows
+# are never targets, even when a run reports the pull_request event.
+PR_CHECKS = {".github/workflows/regression.yml"}
+
+
+def positive(value):
+    return type(value) is int and value > 0
+
+
+def local_pr(pr):
+    head, base = pr.get("head") or {}, pr.get("base") or {}
+    source, target = head.get("repo") or {}, base.get("repo") or {}
+    return (positive(pr.get("number")) and pr.get("state") == "open"
+            and type(pr.get("draft")) is bool and pr.get("mergeable") is not False
+            and positive(target.get("id")) and source.get("id") == target["id"]
+            and source.get("full_name") == target.get("full_name") == os.environ.get("GITHUB_REPOSITORY")
+            and bool(target.get("full_name"))
+            and all(side.get("ref") and side.get("sha") for side in (head, base)))
+
+
+def bound(pr, run, *, current=True):
+    """A SHA or branch is not an owner. Require exactly one matching PR link."""
+    links = run.get("pull_requests")
+    if (not isinstance(links, list) or len(links) != 1 or not isinstance(links[0], dict)
+            or links[0].get("number") != pr["number"] or run.get("event") != "pull_request"
+            or run.get("path") not in PR_CHECKS or not run.get("head_sha")
+            or (run["head_sha"] == pr["head"]["sha"]) != current
+            or run.get("head_branch") != pr["head"]["ref"]
+            or not all(positive(run.get(k)) for k in ("id", "workflow_id", "run_number", "run_attempt"))):
+        return False
+    for side, key in (("head", "head_repository"), ("base", "repository")):
+        expected = pr[side]["repo"]
+        actual = run.get(key) or {}
+        link = links[0].get(side) or {}
+        linked_repo = link.get("repo") or {}
+        # Compact run links may supply only the repository id.
+        if (actual.get("full_name") != expected["full_name"] or actual.get("id") != expected["id"]
+                or linked_repo.get("id") != expected["id"]
+                or linked_repo.get("full_name", expected["full_name"]) != expected["full_name"]
+                or link.get("ref") != pr[side]["ref"]
+                or link.get("sha") != (run["head_sha"] if side == "head" else pr["base"]["sha"])):
+            return False
+    return True
+
+
+def newer(check, old):
+    # A branch can return to an earlier SHA. Require agreement of both
+    # identifiers and the creation clock, never the last update of a rerun.
+    try:
+        return (check["id"] > old["id"] and check["run_number"] > old["run_number"]
+                and timestamp(check["created_at"]) > timestamp(old["created_at"]))
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return False
+
+
+def current_checks(pr, runs):
+    """Return only checks for this PR. Ambiguous evidence cannot authorize a write."""
+    if not local_pr(pr):
+        return {}
+    latest, uncertain, paths = {}, set(), {}
+    for run in runs:
+        if run.get("event") not in (None, "pull_request"):
+            continue
+        key = run.get("workflow_id")
+        if not bound(pr, run):
+            # A row without an id cannot be quarantined under the key None:
+            # it may be the latest result for the very check being considered.
+            if run.get("head_branch") in (None, "", pr["head"]["ref"]):
+                if not positive(key) or run.get("path") in PR_CHECKS:
+                    return {}
+                uncertain.add(key)
+            continue
+        if paths.setdefault(run["path"], key) != key:
+            return {}  # Two workflow ids for one path cannot prove replacement.
+        previous = latest.get(key)
+        if previous is None or newer(run, previous):
+            latest[key] = run
+        elif not newer(previous, run):
+            uncertain.add(key)
+    return {k: r for k, r in latest.items() if k not in uncertain}
+
+
+def active_runs(repo):
+    # Observe queued before in_progress to catch jobs starting mid-scan.
+    for status in sorted(ACTIVE, key=lambda name: (name == "in_progress", name)):
+        yield from pages(repo + "/actions/runs?status=" + status, "workflow_runs", verify_count=True)
+
+
+def competing(pr, check, runs):
+    # A -> B -> A: the head-only list cannot see B. An ambiguous active
+    # record on this branch must not authorize another attempt either.
+    for run in runs:
+        if run.get("event") not in (None, "pull_request"):
+            continue
+        if run.get("head_branch") not in (None, "", pr["head"]["ref"]):
+            continue
+        if (not positive(run.get("workflow_id")) or run["workflow_id"] == check["workflow_id"]
+                or run.get("path") == check["path"]):
+            return True
+    return False
+
+
+def retry_candidates(prs, runs_by_pr, now, activity=()):
     result = []
     for pr in prs:
-        if (pr["head"].get("repo") or {}).get("full_name") != pr["base"]["repo"]["full_name"]:
+        runs = runs_by_pr[pr["number"]]
+        latest = current_checks(pr, runs)
+        if not latest:
             continue
-        if pr.get("mergeable") is False:
-            continue
-        latest = {}
-        active = set()
-        for run in runs_by_pr[pr["number"]]:
-            if run["head_sha"] != pr["head"]["sha"] or run["event"] != "pull_request":
-                continue
-            key = run["workflow_id"]
-            if run["status"] in ACTIVE:
-                active.add(key)
-            if key not in latest or run["id"] > latest[key]["id"]:
-                latest[key] = run
+        active = {r.get("workflow_id") for r in runs if r.get("status") in ACTIVE
+                  and r.get("head_branch") == pr["head"]["ref"]}
         labels = {i["name"] for i in pr.get("labels", [])}
         for key, run in latest.items():
-            if key in active or run["status"] != "completed" or run["run_attempt"] != 1:
+            if (key in active or run.get("status") != "completed" or run["run_attempt"] != 1
+                    or competing(pr, run, activity)):
                 continue
             # Never retry deterministic failures or manual cancellation by default.
-            if run["conclusion"] != "timed_out" and not (
-                run["conclusion"] == "cancelled" and "ci:retry-interrupted" in labels
+            if run.get("conclusion") != "timed_out" and not (
+                run.get("conclusion") == "cancelled" and "ci:retry-interrupted" in labels
             ):
                 continue
-            if now - timestamp(run["updated_at"]) < MIN_AGE:
+            try:
+                updated = timestamp(run["updated_at"])
+                if now - updated < MIN_AGE:
+                    continue
+            except (KeyError, TypeError, ValueError, AttributeError):
                 continue
             if pr["draft"] and "ci:retry-interrupted" not in labels:
                 continue
             priority = 0 if "ci:priority" in labels else 1 if not pr["draft"] else 2
-            result.append((priority, timestamp(run["updated_at"]), pr["number"], run["id"]))
+            result.append((priority, updated, pr["number"], run["id"]))
     return sorted(result)
 
 
 def superseded_runs(prs, runs_by_pr, active):
-    """Only queued PR runs with an existing newer check of the same workflow."""
+    """Only queued PR runs with a demonstrably newer current replacement."""
     result = []
     for pr in prs:
-        head = pr["head"]
-        if (head.get("repo") or {}).get("full_name") != pr["base"]["repo"]["full_name"]:
-            continue
-        current = {r["workflow_id"] for r in runs_by_pr[pr["number"]]
-                   if r["head_sha"] == head["sha"] and r["event"] == "pull_request"
-                   and (r["status"] in ACTIVE or r["conclusion"] == "success")}
-        for r in active.values():
-            if (r["event"] == "pull_request" and r["status"] == "queued"
-                    and r["head_branch"] == head["ref"] and r["head_sha"] != head["sha"]
-                    and r["workflow_id"] in current
-                    and (r.get("head_repository") or {}).get("full_name") == head["repo"]["full_name"]):
-                result.append((pr["number"], r["id"], r["workflow_id"]))
+        current = current_checks(pr, runs_by_pr[pr["number"]])
+        for old in active.values():
+            check = current.get(old.get("workflow_id"))
+            if (check and old.get("status") == "queued" and "conclusion" in old and old["conclusion"] is None
+                    and old.get("run_attempt") == 1 and bound(pr, old, current=False)
+                    and check["path"] == old["path"] and newer(check, old)
+                    and ((check.get("status") in ACTIVE and "conclusion" in check and check["conclusion"] is None)
+                         or (check.get("status") == "completed" and check.get("conclusion") == "success"))):
+                result.append((pr["number"], old["id"], old["workflow_id"]))
     return sorted(set(result))
+
+
+def unassigned(repo, run_id):
+    # A queued workflow may already have assigned or completed matrix jobs.
+    # A partial, empty or changing list is never evidence that nothing started.
+    data = api(repo + f"/actions/runs/{run_id}/jobs?filter=latest&per_page=100")
+    jobs = data.get("jobs") or []
+    return (bool(jobs) and positive(data.get("total_count")) and data["total_count"] == len(jobs)
+            and len({j.get("id") for j in jobs}) == len(jobs)
+            and all(positive(j.get("id")) and positive(j.get("run_id")) and j["run_id"] == run_id
+                    and j.get("status") == "queued" and positive(j.get("run_attempt")) and j["run_attempt"] == 1
+                    and "conclusion" in j and j["conclusion"] is None
+                    and "runner_id" in j and j["runner_id"] in (None, 0)
+                    and "runner_name" in j and j["runner_name"] in (None, "")
+                    and "started_at" in j and j["started_at"] is None
+                    and "completed_at" in j and j["completed_at"] is None and j.get("steps") == [] for j in jobs))
+
+
+def head_runs(repo, pr):
+    path = repo + "/actions/runs?event=pull_request&head_sha=" + pr["head"]["sha"]
+    return list(pages(path, "workflow_runs", verify_count=True))
+
+
+def same_run(a, b):
+    return all(a.get(k) == b.get(k) for k in (
+        "id", "workflow_id", "path", "head_sha", "head_branch", "event", "run_number",
+        "run_attempt", "created_at", "updated_at", "status", "conclusion"))
+
+
+def recheck(repo, original, target, now, *, cancel=False):
+    if not local_pr(original) or not bound(original, target, current=not cancel):
+        return False
+    n, run_id = original["number"], target["id"]
+    if cancel:
+        if not unassigned(repo, run_id):
+            return False
+    else:
+        busy = [r for r in active_runs(repo) if str(r["id"]) != os.environ.get("GITHUB_RUN_ID")]
+        if len({r["id"] for r in busy}) >= MAX_ACTIVE or competing(original, target, busy):
+            return False
+    runs = head_runs(repo, original)
+    # Jobs and list reads can race with assignment, closing or relabelling.
+    # Finish with the two live records, not the ones preceding those reads.
+    # Read the target last for cancellation, label authority last for retry.
+    # These GETs and the subsequent action are not an atomic operation.
+    detail_path = repo + f"/actions/runs/{run_id}"
+    if not cancel:
+        detail = api(detail_path)
+    pr = api(repo + f"/pulls/{n}")
+    if (not local_pr(pr) or pr.get("mergeable") is not True or pr["number"] != n
+            or pr["base"]["repo"]["id"] != original["base"]["repo"]["id"]
+            or any(pr[side][k] != original[side][k] for side in ("head", "base") for k in ("ref", "sha"))):
+        return False
+    if cancel:
+        detail = api(detail_path)
+    if not same_run(detail, target) or not bound(pr, detail, current=not cancel):
+        return False
+    if cancel:
+        return bool(superseded_runs([pr], {n: runs}, {run_id: detail}))
+    # Reapply all eligibility checks, including the live label and any
+    # successful, running or newer attempt that appeared after discovery.
+    return (any(same_run(r, detail) for r in runs)
+            and any(item[-1] == run_id for item in retry_candidates([pr], {n: runs}, now)))
 
 
 def select_quality(history, sha, active_count, pending_ready, budget):
@@ -101,11 +260,18 @@ def api(path, method="GET", payload=None, token=None):
         return json.loads(data) if data else None
 
 
-def pages(path, key=None, max_pages=10):
+def pages(path, key=None, max_pages=10, *, verify_count=False):
+    expected = None
     for page in range(1, max_pages + 1):
         sep = "&" if "?" in path else "?"
         data = api(f"{path}{sep}per_page=100&page={page}")
         rows = data[key] if key else data
+        if verify_count:
+            if page == 1:
+                expected = data.get("total_count")
+            if (type(expected) is not int or expected != data.get("total_count")
+                    or (len(rows) < 100 and expected != (page - 1) * 100 + len(rows))):
+                raise RuntimeError("Incomplete or changing workflow list; refusing to act")
         yield from rows
         if len(rows) < 100:
             return
@@ -123,25 +289,23 @@ def main():
         raise RuntimeError("Mutations are restricted to the default branch")
     sha = api(repo + "/git/ref/heads/" + urllib.parse.quote(default, safe=""))["object"]["sha"]
     now = dt.datetime.now(dt.timezone.utc)
-    active = {}
-    for status in sorted(ACTIVE):
-        for run in pages(repo + "/actions/runs?status=" + status, "workflow_runs"):
-            if str(run["id"]) != os.environ["GITHUB_RUN_ID"]:
-                active[run["id"]] = run
-    prs = list(pages(repo + "/pulls?state=open"))
+    active = {run["id"]: run for run in active_runs(repo)
+              if str(run["id"]) != os.environ["GITHUB_RUN_ID"]}
+    owners = {pr["number"]: pr for pr in pages(repo + "/pulls?state=open")}
+    prs = list(owners.values())
     runs_by_pr = {}
+    by_sha = {}
     pending_ready = False
     lines = ["## CI queue report", f"Open PRs: {len(prs)}; active workflow runs: {len(active)}",
-             "", "| PR | State | Current-head workflow runs | Active | Non-success terminal |",
+             "", "| PR | State | Bound current-head checks | Active | Non-success terminal |",
              "|---|---|---:|---:|---:|"]
     for pr in prs:
         n = pr["number"]
-        runs = list(pages(repo + "/actions/runs?event=pull_request&head_sha=" + pr["head"]["sha"], "workflow_runs"))
-        runs_by_pr[n] = runs
-        latest = {}
-        for r in runs:
-            if r["workflow_id"] not in latest or r["id"] > latest[r["workflow_id"]]["id"]:
-                latest[r["workflow_id"]] = r
+        head = pr["head"]["sha"]
+        if head not in by_sha:
+            by_sha[head] = head_runs(repo, pr)
+        runs_by_pr[n] = by_sha[head]
+        latest = current_checks(pr, runs_by_pr[n])
         active_count = sum(r["status"] in ACTIVE for r in latest.values())
         terminal = sum(r["status"] == "completed" and r["conclusion"] not in ("success", "skipped", "neutral") for r in latest.values())
         if not pr["draft"] and (not latest or active_count):
@@ -150,16 +314,13 @@ def main():
     lines += ["", "No runs may mean a path filter, conflict, approval requirement or missing trigger; not treated as passing.",
               "Current-head queued runs are not duplicated or cancelled. Required checks are never replaced."]
     limit = min(MAX_RETRIES, env_int("CI_RETRY_LIMIT", 1, MAX_RETRIES), max(0, MAX_ACTIVE - len(active)))
-    candidates = retry_candidates(prs, runs_by_pr, now)
+    candidates = retry_candidates(prs, runs_by_pr, now, active.values())
     lines.append(f"Eligible interrupted runs: {len(candidates)}; retry slots: {limit}")
     apply = os.environ.get("CI_APPLY") == "true"
     stale = superseded_runs(prs, runs_by_pr, active)
     lines.append(f"Superseded queued runs: {len(stale)} (only same workflow with current-head evidence)")
-    for n, run_id, workflow_id in stale[:3]:
-        pr = api(repo + f"/pulls/{n}")
-        old = api(repo + f"/actions/runs/{run_id}")
-        current_runs = list(pages(repo + "/actions/runs?event=pull_request&head_sha=" + pr["head"]["sha"], "workflow_runs"))
-        if not superseded_runs([pr], {n: current_runs}, {run_id: old}) or pr["state"] != "open":
+    for n, run_id, _ in stale[:3]:
+        if not recheck(repo, owners[n], active[run_id], now, cancel=True):
             continue
         lines.append(f"{'Cancel' if apply else 'Would cancel'} superseded run {run_id} for #{n}")
         if apply:
@@ -167,9 +328,8 @@ def main():
     # Race check: ensure the PR is still open and the same head is current immediately before retry.
     retried = 0
     for _, _, n, run_id in candidates[:limit]:
-        current = api(repo + f"/pulls/{n}")
-        run = api(repo + f"/actions/runs/{run_id}")
-        if current["state"] != "open" or current["head"]["sha"] != run["head_sha"] or run["status"] != "completed" or run["run_attempt"] != 1:
+        target = next(r for r in runs_by_pr[n] if r["id"] == run_id)
+        if not recheck(repo, owners[n], target, now):
             continue
         lines.append(f"{'Retry' if apply else 'Would retry'} #{n}: [run {run_id}](https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{run_id})")
         if apply:
@@ -198,24 +358,43 @@ def main():
 
 
 def self_test():
+    from unittest.mock import patch
+    with patch.dict(os.environ, {"GITHUB_REPOSITORY": "x/y"}):
+        _test_policy()
+
+
+def _test_policy():
     sha = "a" * 40
     now = dt.datetime(2026, 1, 2, tzinfo=dt.timezone.utc)
-    pr = {"number": 1, "head": {"sha": sha, "repo": {"full_name": "x/y"}},
-          "base": {"repo": {"full_name": "x/y"}}, "draft": False}
+    repo = {"full_name": "x/y", "id": 77}
+    pr = {"number": 1, "state": "open", "draft": False, "mergeable": True,
+          "head": {"sha": sha, "repo": repo, "ref": "branch"},
+          "base": {"repo": repo, "ref": "main", "sha": "b" * 40}}
     r = dict(id=4, workflow_id=3, head_sha=sha, event="pull_request", status="completed",
-             conclusion="timed_out", run_attempt=1, updated_at="2026-01-01T00:00:00Z")
+             conclusion="timed_out", run_attempt=1, updated_at="2026-01-01T00:00:00Z",
+             path=".github/workflows/regression.yml", run_number=4, head_branch="branch",
+             created_at="2026-01-01T00:00:00Z", repository=repo, head_repository=repo, pull_requests=[pr])
     assert len(retry_candidates([pr], {1: [r]}, now)) == 1
     for change in (dict(conclusion="failure"), dict(conclusion="cancelled"),
                    dict(run_attempt=2), dict(head_sha="old"), dict(status="queued")):
         assert not retry_candidates([pr], {1: [dict(r, **change)]}, now)
-    assert not retry_candidates([pr], {1: [r, dict(r, id=5, status="queued")]}, now)
+    later = dict(r, id=5, run_number=5, created_at="2026-01-01T00:01:00Z", status="queued", conclusion=None)
+    assert not retry_candidates([pr], {1: [r, later]}, now)
     assert not retry_candidates([dict(pr, draft=True)], {1: [r]}, now)
-    pr["head"]["ref"] = "branch"
-    old = dict(r, id=3, head_sha="old", head_branch="branch", status="queued",
-               head_repository={"full_name": "x/y"})
-    assert superseded_runs([pr], {1: [dict(r, status="queued")]}, {3: old}) == [(1, 3, 3)]
+    labelled = dict(pr, labels=[{"name": "ci:retry-interrupted"}])
+    assert len(retry_candidates([labelled], {1: [dict(r, conclusion="cancelled")]}, now)) == 1
+    for change in (dict(pull_requests=[]), dict(pull_requests=[pr, labelled]),
+                   dict(path=".github/workflows/release.yml"), dict(head_repository={"id": 78})):
+        assert not retry_candidates([pr], {1: [dict(r, **change)]}, now)
+    old = dict(r, id=3, head_sha="old", status="queued", conclusion=None, run_number=3,
+               created_at="2025-12-31T23:00:00Z", pull_requests=[dict(pr, head=dict(pr["head"], sha="old"))])
+    assert superseded_runs([pr], {1: [dict(r, status="queued", conclusion=None)]}, {3: old}) == [(1, 3, 3)]
     assert not superseded_runs([pr], {1: [r]}, {3: old})
-    assert not superseded_runs([pr], {1: [dict(r, status="queued")]}, {3: dict(old, status="in_progress")})
+    success = dict(r, conclusion="success")
+    assert superseded_runs([pr], {1: [success]}, {3: old}) == [(1, 3, 3)]
+    assert not superseded_runs([pr], {1: [success]}, {3: dict(old, run_number=6)})
+    assert not superseded_runs([pr], {1: [success]}, {3: dict(old, pull_requests=[])})
+    assert not superseded_runs([pr], {1: [dict(r, status="queued", conclusion=None)]}, {3: dict(old, status="in_progress")})
     assert select_quality([], sha, 0, False, 1) == WORKLOADS[0]
     history = [dict(head_sha=sha, display_title="quality/" + "/".join(WORKLOADS[0]) + "/" + sha)]
     assert select_quality(history, sha, 0, False, 1) == WORKLOADS[1]
