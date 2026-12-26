@@ -24,6 +24,26 @@ import AppKit
         func check(_ condition: Bool, line: Int = #line) {
             if !condition { print("FAIL NativeBodyInput", line, view.bindState, "sent", sent.count); exit(1) }
         }
+        // UTF-16 range coordinates are shared by WebKit and TextKit. Reject
+        // partial graphemes, wrap both ways and cover a caret inside a match.
+        let sample: NSString = "𠮷正文🥇正文"
+        let left = NSRange(location: 2, length: 2), right = NSRange(location: 6, length: 2)
+        check(NativeBodyFind.match("正文", in: sample, from: left) == right)
+        check(NativeBodyFind.match("正文", in: sample, from: right) == left)
+        check(NativeBodyFind.match("正文", in: sample, from: left, backwards: true) == right)
+        check(NativeBodyFind.match("正文", in: sample, from: right, backwards: true) == left)
+        check(NativeBodyFind.match("正文", in: "正文", from: NSRange(location: 1, length: 0)) == NSRange(location: 0, length: 2))
+        check(NativeBodyFind.match("𠮷", in: sample, from: right) == NSRange(location: 0, length: 2))
+        check(NativeBodyFind.match("正文", in: sample, from: current) == nil)
+        check(NativeBodyFind.match("", in: sample, from: left) == nil)
+        check(NativeBodyFind.match("丙", in: sample, from: left) == nil)
+        let start = NSRange(location: 0, length: 0)
+        check(NativeBodyFind.match("e", in: "e\u{301}e", from: start) == NSRange(location: 2, length: 1))
+        check(NativeBodyFind.match("👨", in: "👨‍👩‍👧", from: start) == nil)
+        check(NativeBodyFind.match("e", in: "ee\u{301}", from: start, backwards: true) == NSRange(location: 0, length: 1))
+        let longSample = (String(repeating: "甲", count: 49_998) + "𠮷") as NSString
+        check(NativeBodyFind.match("𠮷", in: longSample, from: start) == NSRange(location: 49_998, length: 2))
+        print("PASS literal native find, UTF-16, composed boundaries, bidirectional wrap and 50k")
         func open(_ id: Int, _ text: String, _ range: NSRange) -> Bool {
             view.load(session: id, text: text, selection: range) { sent.append($0) }
         }

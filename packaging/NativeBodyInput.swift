@@ -258,3 +258,38 @@ import AppKit
         super.insertText(plain, replacementRange: target)
     }
 }
+
+/// Scan only on an explicit find command. No text index, global find
+/// pasteboard or search history. All offsets are native UTF-16 positions.
+enum NativeBodyFind {
+    static func match(_ query: String, in text: NSString, from selection: NSRange,
+                      backwards: Bool = false) -> NSRange? {
+        let length = text.length
+        guard !query.isEmpty, query.utf16.count <= length, selection.location >= 0,
+              selection.location <= length, selection.length >= 0,
+              selection.length <= length - selection.location else { return nil }
+        let options: NSString.CompareOptions = backwards ? [.literal, .backwards] : [.literal]
+        func search(_ first: Int, _ last: Int) -> NSRange? {
+            var low = first, high = last
+            while low < high {
+                let hit = text.range(of: query, options: options, range: NSRange(location: low, length: high - low))
+                guard hit.location != NSNotFound, hit.length > 0 else { return nil }
+                // Never select just the base of an accented letter, an emoji
+                // fragment, or a combining mark without its base.
+                let whole = text.rangeOfComposedCharacterSequences(for: hit)
+                if hit == whole { return hit }
+                if backwards {
+                    high = text.rangeOfComposedCharacterSequence(at: NSMaxRange(hit) - 1).location
+                } else {
+                    low = NSMaxRange(text.rangeOfComposedCharacterSequence(at: hit.location))
+                }
+            }
+            return nil
+        }
+        let start = backwards ? 0 : NSMaxRange(selection)
+        let end = backwards ? selection.location : length
+        if let hit = search(start, end) { return hit }
+        // A match can straddle the initial caret, so wrapping must include it.
+        return start == 0 && end == length ? nil : search(0, length)
+    }
+}

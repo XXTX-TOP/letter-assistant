@@ -61,7 +61,9 @@ try{
   report.phases.push('draft '+n);
  }
  await open();
- await run('mark');await pause(430);
+ await run('find');
+ check(changes.length===0&&good(original,0)&&saved(original),'find changed the letter');
+ await run('mark');await run('find-marked');await pause(430);
  check(!leaked&&changes.length===0&&good(original,0)&&saved(original),'preedit leaked');
  await run('cancel');
  await run('mark');
@@ -109,7 +111,9 @@ try{
  doc.focus();doc.setSelectionRange(3,5);
  await run('menu');await wait(()=>docButton.disabled,'announcement lock');
  await pause(450);await run('ready');
- await run('mark');await run('cancel');await run('mark');
+ await run('find');
+ check(doc.value===original&&projectUI.stamp===stamp&&docSaved().body===original,'find changed the announcement');
+ await run('mark');await run('find-marked');await run('cancel');await run('mark');
  check(doc.value===original&&projectUI.stamp===stamp&&docSaved().body===original,'announcement preedit');
  await run('commit');
  async function verifyDoc(text,seq){

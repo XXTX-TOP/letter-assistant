@@ -10,6 +10,7 @@ import WebKit
     private var opening: UUID?
     private var sheet: NSPanel?
     private var input: NativeBodyInput?
+    private var finder: NativeBodyFindBar?
     // Created with the sheet, never during routine app startup.
     private lazy var note = NSTextField(wrappingLabelWithString: "")
     private lazy var done = NSButton(title: "完成", target: self, action: #selector(finish))
@@ -127,14 +128,12 @@ import WebKit
         sheet = panel
         let root = NSView(frame: NSRect(x: 0, y: 0, width: width, height: height))
         panel.contentView = root
-        let heading = NSTextField(labelWithString: "正文")
-        heading.font = .systemFont(ofSize: 16, weight: .semibold)
-        let hint = NSTextField(labelWithString: "纯文本  ·  确认输入后同步到预览")
-        hint.font = .systemFont(ofSize: 12)
-        hint.textColor = .secondaryLabelColor
-        let title = NSStackView(views: [heading, hint])
-        title.spacing = 10
-        title.alignment = .firstBaseline
+        let search = NativeBodyFindBar(editor) { [weak self] text in
+            guard let self, !blocked, !finishing else { return }
+            status(text)
+        }
+        finder = search
+        let title = search.row
         let scroll = NSScrollView()
         scroll.borderType = .bezelBorder
         scroll.hasVerticalScroller = true
@@ -177,6 +176,7 @@ import WebKit
         }
         NSLayoutConstraint.activate([
             title.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 18),
+            title.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -18),
             title.topAnchor.constraint(equalTo: root.topAnchor, constant: 15),
             scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
             scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
@@ -258,6 +258,7 @@ import WebKit
         pending = nil
         deadline?.cancel()
         operation = nil
+        finder?.disable()
         input?.isEditable = false
         status("同步中断。请复制正文后再关闭。", warning: true)
         done.title = "关闭…"
@@ -286,7 +287,7 @@ import WebKit
             }
             return
         }
-        guard !input.hasMarkedText() else {
+        guard !input.hasMarkedText(), finder?.composing != true else {
             status("请先确认或取消正在输入的文字。")
             return
         }
@@ -315,6 +316,7 @@ import WebKit
         deadline?.cancel()
         deadline = nil
         operation = nil
+        finder = nil
         input?.endSession()
         if let sheet { sheet.sheetParent?.endSheet(sheet) }
         sheet = nil
@@ -326,6 +328,7 @@ import WebKit
     func windowShouldClose(_ sender: NSWindow) -> Bool { finish(); return false }
 
     #if LETTER_TEST_FIXTURES
+    var fixtureFinder: NativeBodyFindBar? { finder }
     var fixtureView: NativeBodyInput? { input }
     var fixtureSheet: NSPanel? { sheet }
     var fixtureRevision: Int { revision }
@@ -333,4 +336,110 @@ import WebKit
     func fixtureDone() { done.performClick(nil) }
     func fixtureRelease() { if blocked { detach() } }
     #endif
+}
+
+/// One private query per sheet. Explicit navigation only, with no global
+/// find pasteboard, recent searches, document changes or WebKit round trips.
+@MainActor final class NativeBodyFindBar: NSObject, NSTextFieldDelegate {
+    let row = NSStackView()
+    let query = NSTextField()
+    let show = NSButton()
+    let previous = NSButton()
+    let next = NSButton()
+    let done = NSButton()
+    private let heading = NSTextField(labelWithString: "正文")
+    private let hint = NSTextField(labelWithString: "纯文本  ·  确认输入后同步到预览")
+    private weak var input: NativeBodyInput?
+    private let report: (String) -> Void
+
+    init(_ input: NativeBodyInput, report: @escaping (String) -> Void) {
+        self.input = input
+        self.report = report
+        super.init()
+        heading.font = .systemFont(ofSize: 16, weight: .semibold)
+        hint.font = .systemFont(ofSize: 12)
+        hint.textColor = .secondaryLabelColor
+        hint.lineBreakMode = .byTruncatingTail
+        query.placeholderString = "在正文中查找"
+        query.setAccessibilityLabel("查找正文")
+        query.delegate = self
+        for field in [hint, query] {
+            field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+            field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        }
+        func button(_ b: NSButton, _ title: String, _ action: Selector, _ key: String, _ tip: String) {
+            b.title = title
+            b.bezelStyle = .rounded
+            b.target = self
+            b.action = action
+            b.keyEquivalent = key
+            if !key.isEmpty { b.keyEquivalentModifierMask = .command }
+            b.toolTip = tip
+        }
+        button(show, "查找…", #selector(openSearch), "f", "查找正文（⌘F）")
+        button(previous, "上一处", #selector(step(_:)), "g", "查找上一处（⇧⌘G）")
+        previous.keyEquivalentModifierMask = [.command, .shift]
+        button(next, "下一处", #selector(step(_:)), "g", "查找下一处（⌘G）")
+        button(done, "收起", #selector(hideSearch), "", "返回正文（Esc）")
+        row.orientation = .horizontal
+        row.alignment = .centerY
+        row.spacing = 6
+        row.detachesHiddenViews = true
+        for view in [heading, hint, show, query, previous, next, done] as [NSView] {
+            row.addArrangedSubview(view)
+        }
+        reveal(false)
+    }
+
+    var composing: Bool { (query.currentEditor() as? NSTextView)?.hasMarkedText() == true }
+
+    func disable() {
+        for control in [query, show, previous, next, done] as [NSControl] { control.isEnabled = false }
+    }
+
+    private func reveal(_ visible: Bool) {
+        for view in [heading, hint, show] as [NSView] { view.isHidden = visible }
+        for view in [query, previous, next, done] as [NSView] { view.isHidden = !visible }
+        row.layoutSubtreeIfNeeded()
+    }
+
+    @objc private func openSearch() {
+        guard let input, input.canLeave, input.isEditable, let window = input.window else { return }
+        reveal(true)
+        guard window.makeFirstResponder(query) else { reveal(false); return }
+        query.selectText(nil)
+        report("回车查找下一处  ·  Esc 返回正文")
+    }
+
+    @objc private func hideSearch() {
+        guard !composing, let input, input.isEditable, input.window?.makeFirstResponder(input) == true else { return }
+        reveal(false)
+        input.scrollRangeToVisible(input.selectedRange())
+        report("⌘ ↩  完成编辑")
+    }
+
+    @objc private func step(_ sender: NSButton) {
+        guard !query.isHidden, !composing, let input, input.isEditable, input.canLeave,
+              let body = input.textStorage?.mutableString else { return }
+        let text = query.stringValue
+        guard !text.isEmpty else { report("请输入要查找的内容。"); return }
+        guard let hit = NativeBodyFind.match(text, in: body, from: input.selectedRange(),
+                                            backwards: sender === previous) else {
+            report("正文中没有匹配的文字。")
+            return
+        }
+        input.setSelectedRange(hit)
+        input.scrollRangeToVisible(hit)
+        report("已选中匹配文字  ·  Esc 返回正文")
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard control === query, !textView.hasMarkedText() else { return false }
+        switch selector {
+        case #selector(NSResponder.insertNewline(_:)): step(next)
+        case #selector(NSResponder.cancelOperation(_:)): hideSearch()
+        default: return false
+        }
+        return true
+    }
 }

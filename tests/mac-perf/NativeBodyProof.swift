@@ -37,6 +37,7 @@ import WebKit
             return
         }
         guard let input = bridge.fixtureView, let panel = bridge.fixtureSheet, panel.sheetParent === parent,
+              let find = bridge.fixtureFinder,
               let history = input.undoManager, input.textLayoutManager != nil else {
             replyHandler(nil, "missing TextKit sheet")
             return
@@ -73,7 +74,48 @@ import WebKit
         #endif
         case "ready":
             ok = !bridge.validateMenuItem(menu.items[0]) && panel.isVisible && panel.firstResponder === input && input.string == original &&
-                 input.selectedRange() == selected && input.canLeave && !history.canUndo
+                 input.selectedRange() == selected && input.canLeave && !history.canUndo &&
+                 find.query.isHidden && find.query.stringValue.isEmpty && find.show.window === panel
+        case "find-marked":
+            let marked = input.markedRange()
+            find.show.performClick(nil)
+            ok = input.hasMarkedText() && marked == input.markedRange() && panel.firstResponder === input &&
+                 find.query.isHidden && bridge.fixtureRevision == 0
+        case "find":
+            guard find.show.keyEquivalent == "f", find.show.keyEquivalentModifierMask == .command,
+                  find.previous.keyEquivalent == "g", find.previous.keyEquivalentModifierMask == [.command, .shift],
+                  find.next.keyEquivalent == "g", find.next.keyEquivalentModifierMask == .command else {
+                replyHandler(nil, "find keys"); return
+            }
+            find.show.performClick(nil)
+            guard let field = find.query.currentEditor() as? NSTextView, panel.firstResponder === field,
+                  find.query.stringValue.isEmpty, find.query.bounds.width > 40, !find.query.isHidden else {
+                replyHandler(nil, "find focus"); return
+            }
+            field.setMarkedText("jiu", selectedRange: NSRange(location: 3, length: 0), replacementRange: current)
+            guard find.composing else { replyHandler(nil, "query composition"); return }
+            find.next.performClick(nil)
+            bridge.fixtureDone()
+            guard bridge.presented, find.composing, input.selectedRange() == selected, input.isEditable else {
+                replyHandler(nil, "query preedit escaped"); return
+            }
+            field.insertText("𠮷", replacementRange: current)
+            find.previous.performClick(nil)
+            let found = NSRange(location: 1, length: 2)
+            guard input.selectedRange() == found, let content = panel.contentView,
+                  snapshot(content, "finding") else { replyHandler(nil, "previous scalar"); return }
+            func setQuery(_ text: String) {
+                field.insertText(text, replacementRange: NSRange(location: 0, length: field.string.utf16.count))
+            }
+            setQuery("无此词")
+            find.next.performClick(nil)
+            guard input.selectedRange() == found else { replyHandler(nil, "missing changed caret"); return }
+            setQuery("旧稿")
+            field.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+            guard input.selectedRange() == selected else { replyHandler(nil, "return to match"); return }
+            field.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+            ok = input.canLeave && panel.firstResponder === input && find.query.isHidden && input.string == original &&
+                 input.selectedRange() == selected && !history.canUndo && bridge.fixtureRevision == 0
         case "mark":
             mark()
             ok = input.hasMarkedText() && input.markedRange() == NSRange(location: 3, length: 3) &&
@@ -114,7 +156,8 @@ import WebKit
         case "navigation":
             let old = input.string
             bridge.pageLost()
-            ok = !input.isEditable && bridge.fixtureBlocked && input.string == old && bridge.presented
+            ok = !input.isEditable && !find.show.isEnabled && !find.query.isEnabled &&
+                 bridge.fixtureBlocked && input.string == old && bridge.presented
         case "discard":
             bridge.fixtureRelease()
             ok = true
