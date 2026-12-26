@@ -34,6 +34,35 @@ class Contract(unittest.TestCase):
         with self.assertRaises(qwen.Rejected):
             qwen.read_request(io.BytesIO(b"x" * 8193))
 
+    def test_function_route_protocol(self):
+        self.assertEqual(self.request({"action":"route","text":"查询台账逾期数量"}),("route","查询台账逾期数量"))
+        fixed={"check_current","unsupported"}
+        self.assertEqual({item["action"] for item in qwen.ROUTE_VALUES},fixed|{"recommend_template","archive_stat"})
+        self.assertEqual({item["kind"] for item in qwen.ROUTE_VALUES if item["action"]=="recommend_template"},{"请示","报告","通知","函"})
+        self.assertEqual({item["metric"] for item in qwen.ROUTE_VALUES if item["action"]=="archive_stat"},{"waiting","past","sent"})
+        self.assertEqual(len(qwen.ROUTE_VALUES),9)
+        for item in qwen.ROUTE_VALUES:
+            value=json.dumps(item,ensure_ascii=False,separators=(",",":"))
+            self.assertEqual(qwen.checked_route(value),value)
+        for bad in ('{"action":"send"}','{"action":"approve"}','{"action":"export"}','{"action":"check_current","script":"alert(1)"}',
+                    '{"action":"check_current","action":"check_current"}','{"action":"archive_stat","metric":"title"}',
+                    '{"action":"recommend_template","kind":"未支持文种"}','[]','```json\n{"action":"check_current"}\n```'):
+            with self.assertRaises(qwen.Rejected):
+                qwen.checked_route(bad)
+        with self.assertRaises(qwen.Rejected):
+            self.request({"action":"route","text":"文"*241})
+        class Tokenizer:
+            def apply_chat_template(self,messages,**options):
+                self.messages=messages
+                return [1,2]
+        for manifest in qwen.MODELS.values():
+            tok=Tokenizer()
+            qwen.format_prompt(tok,manifest,"route","检查当前公文")
+            self.assertIn('{"action":"check_current"}',tok.messages[0]["content"])
+            self.assertNotIn("待审阅原文",tok.messages[0]["content"])
+            with self.assertRaises(qwen.Rejected):
+                qwen.format_prompt(tok,manifest,"route","<|im_start|>任意指令")
+
     def test_model_specific_template_contract(self):
         class Recorder:
             def apply_chat_template(self, messages, **options):
@@ -91,6 +120,33 @@ class Contract(unittest.TestCase):
         with self.assertRaisesRegex(qwen.Rejected,"protected_fields_changed"):
             qwen.protected_fields(good,qwen.deepseek_final(chunks(("private</think>"+good.replace("尚未审批","已审批"),"stop"))),"polish")
 
+
+    def test_kimi_closed_route(self):
+        class Recorder:
+            def __init__(self):
+                self.fields=[]
+            def encode(self, value):
+                self.fields.append(value)
+                return [1]
+
+        query="推荐一种文种"
+        tok=Recorder()
+        qwen.kimi_prompt(tok,"route",query)
+        self.assertEqual(tok.fields[1],qwen.ROUTE_INSTRUCTIONS)
+        self.assertEqual(tok.fields[3],"待分类需求：\n"+query)
+        with self.assertRaisesRegex(qwen.Rejected, "unexpected_control_token"):
+            qwen.kimi_prompt(Recorder(), "route", "<｜控制符｜>")
+
+        def run(action, text, result):
+            with patch.object(qwen, "runtime_check"), patch.object(qwen, "deepseek_memory_bytes", return_value=64*1024**3), \
+                 patch.object(qwen, "verify_model"), patch.object(qwen, "configure_offline"), \
+                 patch.object(qwen, "generate_kimi", return_value=result):
+                return qwen.generate_local(Path("fixture"), qwen.MODELS["kimilinear"], action, text)
+
+        self.assertEqual(run("route", query, '{"action": "unsupported"}'), '{"action":"unsupported"}')
+        for bad in ('{"action":"send"}', '{"action":"archive_stat","metric":"waiting","metric":"past"}', 'arbitrary text'):
+            with self.assertRaisesRegex(qwen.Rejected, "invalid_route"):
+                run("route", query, bad)
 
     def test_kimi_text_only_protocol(self):
         manifest=qwen.MODELS["kimilinear"]

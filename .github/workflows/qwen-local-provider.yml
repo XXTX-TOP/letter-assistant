@@ -6,6 +6,10 @@ on:
       - 'tests/qwen_provider_test.py'
       - 'tests/qwen_model_manager_test.py'
       - 'tests/local-ai-selection.cjs'
+      - 'tests/semantic-completion.cjs'
+      - 'tests/completion_session_test.py'
+      - 'src/semantic-completion.js'
+      - 'packaging/NativeSemanticCompletion.swift'
       - 'packaging/NativeAI.swift'
       - '.github/workflows/qwen-local-provider.yml'
 permissions:
@@ -23,3 +27,5 @@ jobs:
           python3 -B tests/qwen_provider_test.py
           python3 -B tests/qwen_model_manager_test.py
           node tests/local-ai-selection.cjs
+          python3 -B tests/completion_session_test.py
+          node tests/semantic-completion.cjs

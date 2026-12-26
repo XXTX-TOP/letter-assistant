@@ -8,6 +8,7 @@ on:
       - 'tests/NativeAITest.swift'
       - 'tests/kimi_tokenizer_reference.py'
       - '.github/workflows/kimi-local-adapter.yml'
+      - 'tests/mac-hosted-sdk.sh'
 permissions:
   contents: read
 jobs:
@@ -64,6 +65,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Verify native architecture and select SDK 26 on the disposable VM
+        run: bash tests/mac-hosted-sdk.sh "${{ matrix.arch }}"
       - name: Native model card and review protocol (synthetic only)
         env:
           ARCH: ${{ matrix.arch }}
