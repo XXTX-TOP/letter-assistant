@@ -45,7 +45,7 @@ const {pathToFileURL}=require('node:url');
   await p.click('#wordFonts summary');
   const list=await p.textContent('#wordFontList');
   assert.match(list,/助手字库可用，系统未核实/);
-  assert.match(list,/本机系统可用/);
+  assert.match(list,/系统确认字名，版本待核/);
   assert.match(list,/Fixture<img src=x>/);
   assert.equal(await p.locator('#wordFonts img').count(),0);
   const note=await p.inputValue('#wordFontNote');

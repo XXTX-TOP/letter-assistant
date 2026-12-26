@@ -9,10 +9,12 @@ function songFace(bytes,faceIndex=0){
  for(let i=0;i<n;i++){
   const pos=at+12+16*i,off=U(pos+8),size=U(pos+12);
   if(off+size>bytes.length||len+size>50000000)throw Error('Invalid font');
-  tags[U(pos)]=off;len+=Math.ceil(size/4)*4;
+  const tag=U(pos);
+  if(tag===0x4f532f32&&(tags[tag]!==undefined||size<10||off<at+header))throw Error('Invalid OS/2 table');
+  tags[tag]=off;len+=Math.ceil(size/4)*4;
  }
  const names=tags[0x6e616d65],os2=tags[0x4f532f32];
- if(!names||!os2||(S(os2+8)&0x0206))throw Error('Unsupported embedding');
+ if(!names||!os2||![0,8,0x100,0x108].includes(S(os2+8)))throw Error('Unsupported embedding');
  let simsun=false;
  for(let i=0;i<S(names+2);i++){
   const r=names+6+12*i;if(S(r+6)!==1||S(r)!==3)continue;

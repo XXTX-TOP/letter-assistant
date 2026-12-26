@@ -8,17 +8,36 @@ const personalFonts=(()=>{
  let requested=[],lastStyle='',sample='',db,library,frame=0;
  const reading=()=>document.body.classList.contains('reading');
  const has=row=>native.has(row.sha)||stored.has(row.sha)||temporary.has(row.sha);
+ // A catalog key may outlive its bytes. Only a loaded face backed by
+ // validated bytes is usable. Never rewrite a failed record on a probe.
+ function confirmed(row){
+  if(!row||get(row.id)!==row||failed.has(row.id))return false;
+  const face=loaded.get(row.id);
+  return face?.status==='loaded'&&document.fonts.has(face);
+ }
+ const cacheRejected=name=>list.some(row=>row.cn===name&&has(row)&&failed.has(row.id));
+ async function available(names){
+  for(const row of list){
+   if(!names.includes(row.cn)||!has(row)||failed.has(row.id))continue;
+   if(confirmed(row)){
+    try{if(await data(row)&&confirmed(row))return true}catch(_){}
+   }else if(await load(row.id)&&confirmed(row))return true;
+  }
+  return false;
+ }
  const options=[title,body,selection];
  for(const el of options){
   el.add(new Option(el===selection?'跟随所在段落':'按模板',''));
   for(const row of list)el.add(new Option(row.title,row.id));
  }
  function refresh(){
-  const count=list.filter(has).length;
-  $('fontCount').textContent='本机 '+count+' / '+list.length+' 款';
+  const count=list.filter(confirmed).length,listed=list.filter(has);
+  const invalid=listed.filter(r=>failed.has(r.id)).length,pending=listed.length-count-invalid;
+  $('fontCount').textContent='已加载 '+count+' / '+list.length+' 款'+
+   (pending?' · 待核验 '+pending+' 款':'')+(invalid?' · 校验失败 '+invalid+' 款':'');
   for(const el of options)for(const [i,row] of list.entries()){
    const option=el.options[i+1];
-   option.textContent=row.title+(failed.has(row.id)?'（预览失败）':has(row)?'':'（待导入）');
+   option.textContent=row.title+(!has(row)?'（待导入）':failed.has(row.id)?'（校验失败）':confirmed(row)?'':'（待核验）');
   }
  }
  function access(method,...args){
@@ -50,19 +69,30 @@ const personalFonts=(()=>{
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
  }
  async function data(row){
-  if(get(row.id)!==row)return;
+  if(!row||get(row.id)!==row)return;
   await catalog();
-  let raw=temporary.get(row.sha);
-  if(!raw&&native.has(row.sha))raw=await fontBytes(row.sha); // verified by the native handler
-  if(!raw&&stored.has(row.sha)){
-   raw=await access('get',row.sha);
+  if(!has(row))return;
+  try{
+   let raw=temporary.get(row.sha);
+   if(!raw&&native.has(row.sha))raw=await fontBytes(row.sha);
+   if(!raw&&stored.has(row.sha))raw=await access('get',row.sha);
    if(!(raw instanceof Uint8Array)||raw.length!==row.bytes||await digest(raw)!==row.sha)throw Error('字体校验失败');
+   return row.source==='simsun.ttc'?songFace(raw,row.part):raw;
+  }catch(_){
+   for(const entry of list){
+    if(entry.sha!==row.sha)continue;
+    failed.add(entry.id);
+    if(loaded.has(entry.id)){
+     document.fonts.delete(loaded.get(entry.id));loaded.delete(entry.id);
+     if(entry.id==='fang')document.documentElement.style.removeProperty('--face-fang');
+     redraw();
+    }
+   }
+   refresh();throw Error('字体校验失败');
   }
-  if(!raw||raw.length!==row.bytes)return;
-  return row.source==='simsun.ttc'?songFace(raw,row.part):raw;
  }
  async function forWord(row,unpacked=false){
-  if(get(row.id)!==row||!officeFaces.editable(row))return;
+  if(!row||get(row.id)!==row||!officeFaces.editable(row)||failed.has(row.id))return;
   await catalog();
   if(!unpacked&&native.has(row.sha)&&!temporary.has(row.sha)&&row.source!=='simsun.ttc'){
    const key=row.id==='fang'?wordFaceKeys[0]:row.cn==='宋体'?wordFaceKeys[1]:row.sha.slice(0,32).toUpperCase();
@@ -72,10 +102,12 @@ const personalFonts=(()=>{
  }
  function evict(){
   if(loaded.size<=4)return;
+  const before=loaded.size;
   for(const [id,face] of loaded){
    if(id==='fang'||requested.includes(id)||sample===id||loaded.size<=4)continue;
    document.fonts.delete(face);loaded.delete(id);
   }
+  if(before!==loaded.size)refresh();
  }
  function redraw(){
   if(frame)return;
@@ -126,7 +158,7 @@ const personalFonts=(()=>{
  }
  function load(id){
   if(!valid(id)||failed.has(id))return false;
-  if(loaded.has(id))return true;
+  if(confirmed(get(id)))return true;
   if(pending.has(id))return pending.get(id);
   const task=(async()=>{
    try{
@@ -135,7 +167,7 @@ const personalFonts=(()=>{
     const face=await new FontFace('LA_'+id,previewBytes(id,raw)).load();
     document.fonts.add(face);loaded.set(id,face);
     if(id==='fang')document.documentElement.style.setProperty('--face-fang','LA_fang');
-    evict();redraw();return true;
+    evict();refresh();redraw();return true;
    }catch(_){
     failed.add(id);refresh();return false;
    }finally{pending.delete(id)}
@@ -143,7 +175,7 @@ const personalFonts=(()=>{
   pending.set(id,task);return task;
  }
  const ensure=ids=>Promise.all(ids.map(load));
- const hasOriginalFang=()=>loaded.has('fang');
+ const hasOriginalFang=()=>confirmed(get('fang'));
  async function activateBase(){
   await catalog();
   if(has(get('fang')))await load('fang');
@@ -159,7 +191,8 @@ const personalFonts=(()=>{
   wordOutput.sync(m);
   const {title:t,body:b}=m.typography||{},key=(t||'')+'|'+(b||'');
   const bodyName=officeFaces.name(b,m.family||'仿宋_GB2312');
-  const label=(bodyName==='仿宋_GB2312'&&!hasOriginalFang()?'仿宋（开源备用）':bodyName)+' '+(m.size||14)+' 磅';
+  const label=(bodyName==='仿宋_GB2312'&&!hasOriginalFang()?'仿宋（开源备用）':
+   valid(b)&&!confirmed(get(b))?bodyName+'（所选字库未确认）':bodyName)+' '+(m.size||14)+' 磅';
   if($('bodyFont').textContent!==label)$('bodyFont').textContent=label;
   if(key!==lastStyle){
    for(const root of [$('sheets'),$('measure')]){
@@ -239,16 +272,19 @@ const personalFonts=(()=>{
     const raw=new Uint8Array(await file.arrayBuffer()),sha=await digest(raw);
     const rows=list.filter(row=>row.sha===sha);
     if(!rows.length){other++;continue}
-    if(!native.has(sha)){
+    if(native.has(sha)&&rows.some(r=>failed.has(r.id))){
+     temporary.set(sha,raw);session++;
+    }else if(!native.has(sha)){
      try{await access('put',raw,sha);stored.add(sha)}
      catch(_){temporary.set(sha,raw);session++}
     }
     accepted.add(sha);for(const row of rows)failed.delete(row.id);
    }
    refresh();await activateBase();await ensure(requested);
-   status.textContent='已核对 '+accepted.size+' 个字库文件。'+(other?'跳过 '+other+' 个版本不匹配的文件。':'')+(session?session+' 个仅在本次窗口有效。':'');
+   const invalid=new Set(list.filter(row=>accepted.has(row.sha)&&failed.has(row.id)).map(row=>row.sha));
+   status.textContent='已核对 '+(accepted.size-invalid.size)+' 个字库文件。'+(invalid.size?'有 '+invalid.size+' 个未通过核验。':'')+(other?'跳过 '+other+' 个版本不匹配的文件。':'')+(session?session+' 个仅在本次窗口有效。':'');
   }catch(_){status.textContent='无法核对字体，请在本机应用或支持安全摘要的浏览器打开。'}
   finally{button.disabled=false}
  };
- return {apply,source,ready,data,forWord,catalog,ensure,has,close,activateBase,hasOriginalFang};
+ return {apply,source,ready,data,forWord,catalog,ensure,has:confirmed,available,cacheRejected,close,activateBase,hasOriginalFang};
 })();

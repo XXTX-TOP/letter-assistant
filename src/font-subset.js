@@ -47,10 +47,10 @@ const letterFontSubset=(()=>{
   for(let off=12;off<12+count*16;off+=16){
    if(v.getUint32(off)!==0x4f532f32)continue;
    const at=v.getUint32(off+8),size=v.getUint32(off+12);
-   if(mask!==undefined||size<10||at+size>bytes.length)throw Error('字库许可字段不完整。');
+   if(mask!==undefined||size<10||at<12+count*16||at+size>bytes.length)throw Error('字库许可字段不完整。');
    mask=v.getUint16(at+8);
   }
-  if(mask===undefined||mask&0x206)throw Error('此字体不允许嵌入可编辑文档。');
+  if(![0,8,0x100,0x108].includes(mask))throw Error('此字体不允许嵌入可编辑文档，或嵌入权限未确认。');
   return mask;
  }
  function reduce(hb,bytes,points){

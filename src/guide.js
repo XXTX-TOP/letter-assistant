@@ -110,18 +110,18 @@ const letterGuide=(()=>{
   $('fontPick').focus({preventScroll:true});
  };
  async function load(){
-  await songReady;
+  try{await songReady}catch(_){} // A failed lookup is not evidence of absence.
   if(dismissed)return;
   const known=await fontAvailability.check(missing);
   if(dismissed)return;
-  const list=missing.filter(k=>known.get(k)==='unconfirmed'&&
-    !(k==='宋体'&&(nativeSong||originalFace))&&!(k==='仿宋_GB2312'&&personalFonts.hasOriginalFang()));
+  const list=missing.filter(k=>known.get(k)!=='library'&&
+    !(k==='宋体'&&nativeSong)&&!(k==='仿宋_GB2312'&&personalFonts.hasOriginalFang()));
   globalThis.letterLog?.add(list.length?'FALLBACK':'FONT',{count:list.length});
-  const mark=list.join('、'),warn=!!mark&&read(fontKey)!==mark;
+  const {mark,text}=fontAvailability.reminder(list),warn=!!mark&&read(fontKey)!==mark;
   remember(fontKey,mark);
   if(seen&&!warn)return;
   if(warn){
-   note.textContent='未检出'+mark+'。可继续使用内置备用字体，也可导入有权使用的原字库。';
+   note.textContent=text;
    note.hidden=manage.hidden=false;
   }
   news.hidden=false;remember(key,version);
