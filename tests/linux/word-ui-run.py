@@ -22,6 +22,7 @@ def screenshot(name):
     image = ImageGrab.grab(xdisplay=os.environ['DISPLAY'])
     assert image.size == (1600, 1000)
     image.save(OUT/(name+'.png'))
+    return image
 
 
 def xdo(*args, search=False):
@@ -57,6 +58,22 @@ def dialog():
                '--name', '^另存文件$', search=True)
 
 
+def chooser_point(image, geometry, cancel):
+    # The pinned Ubuntu GTK theme has bottom-right LTR action buttons. Require
+    # both labels inside the mapped chooser, never click an unrecognised surface.
+    x, y, w, h = [int(geometry[k]) for k in ('X', 'Y', 'WIDTH', 'HEIGHT')]
+    assert w >= 480 and h >= 260 and x >= 0 and y >= 0
+    assert x+w <= image.width and y+h <= image.height
+    points = [(x+w-dx, y+h-23) for dx in (139, 49)]
+    for cx, cy in points:
+        label = image.crop((cx-35, cy-11, cx+35, cy+11)).convert('L')
+        # Exact title and process id are checked independently. Dark label
+        # pixels and a light button background protect against a blank chooser.
+        black, white = label.getextrema()
+        assert black < 140 and white > 194, ('missing chooser label', cx, cy, black, white)
+    return points[0 if cancel else 1]
+
+
 def choose(target, cancel):
     assert not dialog() and not list(DOWNLOADS.iterdir())
     main = target['window']
@@ -86,7 +103,7 @@ def choose(target, cancel):
     assert window.isdecimal() and int(window) != main
     xdo('windowfocus', '--sync', window)
     time.sleep(.5)  # chooser directory load, paint and screenshot outside both spans
-    screenshot('cancel-dialog' if cancel else 'save-dialog')
+    screen = screenshot('cancel-dialog' if cancel else 'save-dialog')
     active = dialog()
     private, = RUNTIME.glob('letter-private-*')
     assert private.is_dir() and not private.is_symlink() and private.stat().st_mode & 0o077 == 0
@@ -98,14 +115,25 @@ def choose(target, cancel):
     assert active == window, 'The verified save dialog changed while loading'
     assert not entries, 'An output appeared before the user chose a destination'
     spans = {'menuInsetPx': menu, 'hoverConfirmed': True, 'clickToDialogMs': (shown-start)/1e6, 'dialogXid': int(window)}
+    # Escape can be consumed by GTK's filename field on a bare X server.
+    # Use the actual buttons for both operations, independent of keyboard focus.
+    bounds = dict(s.split('=', 1) for s in xdo('getwindowgeometry', '--shell', window).splitlines())
+    x, y = chooser_point(screen, bounds, cancel)
+    xdo('mousemove', '--sync', x, y)
+    assert dialog() == window
+    pointer = dict(s.split('=', 1) for s in xdo('getmouselocation', '--shell').splitlines())
+    assert (int(pointer['X']), int(pointer['Y'])) == (x, y)
+    spans['action'] = 'Cancel' if cancel else 'Save'
+    spans['buttonCenter'] = [x, y]
     if cancel:
-        xdo('key', '--delay', 0, 'Escape')
+        xdo('mousedown', 1, 'mouseup', 1)
+        wait_for(lambda: not dialog(), 'GTK Cancel button did not close chooser')
         return spans
     # Keep the default synthetic filename in the isolated Downloads directory.
     # Production publishes via link(2) after the completed download. Read exactly
     # once. Reject a partial publication rather than retrying until it looks good.
     start = clock()
-    xdo('key', '--delay', 0, 'Return')
+    xdo('mousedown', 1, 'mouseup', 1)
     file = wait_for(lambda: next(DOWNLOADS.glob('*.docx'), None), 'DOCX publication', .001)
     raw = file.read_bytes()
     read = clock()
