@@ -159,6 +159,14 @@ struct NativeSpotlightTest {
     }
     @MainActor static func exercise() async throws {
         mark("BEGIN: synthetic registry fixture")
+        let unavailable=SpotlightFeedback.failure(LocalSpotlightError.unavailable)
+        let payload=[NSLocalizedDescriptionKey:"synthetic-private-title"]
+        let refused=NSError(domain:CSIndexErrorDomain,code:-1000,userInfo:payload)
+        precondition(SpotlightFeedback.failure(refused)==unavailable && !unavailable.contains("synthetic-private-title"))
+        let unsupported=SpotlightFeedback.failure(NSError(domain:CSIndexErrorDomain,code:-1005))
+        let other=SpotlightFeedback.failure(NSError(domain:NSURLErrorDomain,code:-1000))
+        precondition(Set([unavailable,unsupported,other]).count==3)
+        precondition(SpotlightFeedback.failure(NSError(domain:CSIndexErrorDomain,code:-1001))==other)
         for id in ["com.xxtx.letter-assistant","com.xxtx.letter-assistant.preview"] {
             precondition(NativeSpotlightTool.registryID(id)==id)
         }
@@ -238,6 +246,12 @@ struct NativeSpotlightTest {
             mark("Real protected Spotlight indexing, query, individual deletion and domain deletion PASS")
         }catch{
             failure(stage,error)
+            if stage=="first protected index submission" {
+                // Both capability checks passed if the write callback delivered -1000.
+                // Record the post-failure signal without another write or a new index.
+                mark("SESSION: after-first-submit-error indexing-available=" +
+                     (CSSearchableIndex.isIndexingAvailable() ? "yes":"no"))
+            }
             do {try await index.clear();mark("PASS: cleanup of synthetic domain")}
             catch {failure("cleanup of synthetic domain",error)}
             throw error
