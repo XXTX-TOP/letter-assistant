@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-letter-assistant-draft">
+    <comment>Letter Assistant draft</comment>
+    <comment xml:lang="zh_CN">工作联系函助手草稿</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.ladraft" case-sensitive="true"/>
+  </mime-type>
+</mime-info>

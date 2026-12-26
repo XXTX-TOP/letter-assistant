@@ -41,11 +41,27 @@ def exercise(api):
 
     saved = home / 'vm-revision.ladraft'
     other = home / 'vm-test.ladraft'
-    copy = home / 'vm-toolbar.ladraft'
+    copy = home / '值班 复核 #1.ladraft'
     original = saved.read_bytes(), other.read_bytes()
     draft = json.loads(original[0])
     if saved.name not in name() or '•' in name() or copy.exists():
         raise AssertionError('expected a clean, reopened revision in a fresh display')
+
+    # Verify actual focus, including the read-only preview, using distinct
+    # title/body strings and a complete cycle in both directions.
+    key('alt+t', 'F6')
+    copied(draft['body'])
+    key('F6')
+    copied(draft['body'])
+    key('F6')
+    copied(draft['title'])
+    key('shift+F6')
+    copied(draft['body'])
+    key('shift+F6', 'shift+F6')
+    copied(draft['title'])
+    if '•' in name():
+        raise AssertionError('pane navigation changed the saved draft')
+    print('PASS narrow F6 and Shift+F6 wrap through title, body and preview')
 
     # Leave a selection in the edit field. Hiding the focused read-only pane
     # must return to that exact selection, not the first titlebar action.
@@ -98,6 +114,15 @@ def exercise(api):
     cancel('open dialog', '打开草稿')
     key('ctrl+s')
     cancel('save dialog', '另存草稿')
+    key('F10')
+    time.sleep(.25)
+    frame('dde-menu')
+    key('Home', 'Return')
+    cancel('native menu new')
+    key('ctrl+w')
+    cancel('close shortcut')
+    key('ctrl+q')
+    cancel('quit shortcut')
     key('alt+F4')
     cancel('close')
     key('ctrl+z')

@@ -5,24 +5,32 @@
 #include <QAction>
 #include <QCloseEvent>
 #include <QDir>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QEvent>
 #include <QFileInfo>
+#include <QFont>
 #include <QFontMetrics>
+#include <QIcon>
 #include <QInputMethodEvent>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
+#include <QMimeData>
 #include <QMessageBox>
 #include <QShortcut>
 #include <QScopedValueRollback>
 #include <QScreen>
 #include <QSplitter>
 #include <QResizeEvent>
+#include <QStyle>
 #include <QTemporaryDir>
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QTimer>
 #include <QToolButton>
+#include <QUrl>
 #include <QVBoxLayout>
 #include <cstdio>
 #include <cstring>
@@ -87,6 +95,25 @@ private:
     }
 };
 
+// File managers pass one absolute local file (%f). Do not normalize through
+// symlinks or collapse ".."; the file layer checks every path component.
+bool draftPath(const QString &path) {
+    return path.startsWith(QLatin1Char('/')) && !path.startsWith(QStringLiteral("//"))
+        && path.endsWith(QStringLiteral(".ladraft")) && !path.contains(QChar::Null)
+        && !path.contains(QStringLiteral("/../"));
+}
+
+QString droppedDraft(const QDropEvent *event) {
+    if (!event->possibleActions().testFlag(Qt::CopyAction) || !event->mimeData()) return {};
+    const auto urls = event->mimeData()->urls();
+    if (urls.size() != 1) return {};
+    const auto &url = urls.front();
+    if (!url.isValid() || !url.isLocalFile() || !url.authority().isEmpty()
+        || url.hasQuery() || url.hasFragment()) return {};
+    const auto path = url.toLocalFile();
+    return draftPath(path) ? path : QString();
+}
+
 class EditorWindow : public DtkUi::DMainWindow {
 public:
     EditorWindow() {
@@ -98,10 +125,16 @@ public:
         auto *layout = new QVBoxLayout(page);
         title = new TitleEdit(page);
         title->setAccessibleName(QStringLiteral("草稿标题"));
+        title->setAccessibleDescription(QStringLiteral("按 F6 转到正文"));
         title->setPlaceholderText(QStringLiteral("输入草稿标题"));
         title->setClearButtonEnabled(true);
+        // Let the window open an explicit file drop. Never type a file URL
+        // into the title or silently insert it in the document.
+        title->setAcceptDrops(false);
+        setAcceptDrops(true);
         body = new LetterBodyEditor(page);
         body->setAccessibleName(QStringLiteral("草稿正文"));
+        body->setAccessibleDescription(QStringLiteral("按 F6 切换区域，按 Shift+F6 返回标题"));
         body->setPlaceholderText(QStringLiteral("在这里填写正文…"));
         body->setTabChangesFocus(true);
         status = new QLabel(page);
@@ -155,14 +188,38 @@ public:
         refresh();
     }
 
+    bool openLocalDraft(const QString &path) {
+        return draftPath(path) && changeDocument(true, path);
+    }
+
 protected:
+    void dragEnterEvent(QDragEnterEvent *event) override {
+        event->ignore();
+        if (!busy && !composing() && !droppedDraft(event).isEmpty()) {
+            event->setDropAction(Qt::CopyAction);
+            event->accept();
+        }
+    }
+
+    void dropEvent(QDropEvent *event) override {
+        event->ignore();
+        const QString path = droppedDraft(event);
+        if (!path.isEmpty() && openLocalDraft(path)) {
+            event->setDropAction(Qt::CopyAction);
+            event->accept();
+        }
+    }
+
     void resizeEvent(QResizeEvent *event) override {
         DtkUi::DMainWindow::resizeEvent(event);
-        if (panes) {
-            const int threshold = qMax(640, fontMetrics().horizontalAdvance(QStringLiteral("文")) * 42);
-            const auto orientation = event->size().width() < threshold ? Qt::Vertical : Qt::Horizontal;
-            if (panes->orientation() != orientation) panes->setOrientation(orientation);
-        }
+        updatePaneLayout();
+    }
+
+    // A DDE font or style preference may change without resizing the window.
+    void changeEvent(QEvent *event) override {
+        DtkUi::DMainWindow::changeEvent(event);
+        if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)
+            updatePaneLayout();
     }
 
     using Answer = QMessageBox::StandardButton;
@@ -218,6 +275,13 @@ private:
     QSplitter *panes = nullptr;
     LetterBodyPreview *preview;
     QAction *newDraft, *openDraft, *saveCopy, *togglePreview, *closeDraft, *focusNextPane;
+
+    void updatePaneLayout() {
+        if (!panes) return;
+        const int threshold = qMax(640, fontMetrics().horizontalAdvance(QStringLiteral("文")) * 42);
+        const auto orientation = width() < threshold ? Qt::Vertical : Qt::Horizontal;
+        if (panes->orientation() != orientation) panes->setOrientation(orientation);
+    }
 
     void configureMenu() {
         // Keep the DTK menu and its native theme/about entries. DTK 6.7's
@@ -401,27 +465,28 @@ private:
         return answer == QMessageBox::Discard || (answer == QMessageBox::Save && saveAs());
     }
 
-    void changeDocument(bool opening) {
-        if (!ready()) return;
+    bool changeDocument(bool opening, QString path = {}) {
+        if (!ready()) return false;
         QScopedValueRollback<bool> guard(busy, true);
-        QString path, error;
+        QString error;
         LetterDraft::Draft next;
         if (opening) {
-            path = choose(false);
-            if (path.isEmpty() || composing()) return;
+            if (path.isEmpty()) path = choose(false);
+            if (path.isEmpty() || composing()) return false;
             if (!LetterDraft::load(path, next, error)) {
                 report(error);
-                return;
+                return false;
             }
-            if (!checkTitle(next.title)) return;
+            if (!checkTitle(next.title)) return false;
         }
         // Never clear the working copy or undo history before both checks pass.
-        if (!mayLeave()) return;
+        if (!mayLeave()) return false;
         breaks = normalizeBody(next.body);
         title->setText(next.title);
         body->setPlainText(next.body);
         checkpoint(path);
         title->setFocus();
+        return true;
     }
 };
 
@@ -464,6 +529,14 @@ public:
         setViewport({qMax(1024, fontMetrics().horizontalAdvance(QStringLiteral("文")) * 45), 640});
         CHECK_WINDOW(panes->orientation() == Qt::Horizontal);
         CHECK_WINDOW(!isVisible() && !dirty() && title->width() > 0 && body->height() > 0);
+        const QFont originalFont = font();
+        QFont largeFont = originalFont;
+        largeFont.setPixelSize(qMax(70, width() / 12));
+        setFont(largeFont);
+        CHECK_WINDOW(panes->orientation() == Qt::Vertical && !dirty());
+        setFont(originalFont);
+        CHECK_WINDOW(panes->orientation() == Qt::Horizontal && !dirty());
+        CHECK_WINDOW(preview->focusProxy() && !preview->focusProxy()->accessibleDescription().isEmpty());
         const auto items = titlebar()->menu()->actions();
         for (auto *item : {newDraft, openDraft, saveCopy, togglePreview, focusNextPane, closeDraft})
             CHECK_WINDOW(items.count(item) == 1 && actions().contains(item));
@@ -628,6 +701,47 @@ public:
         answer = QMessageBox::Discard;
         openDraft->trigger();
         CHECK_WINDOW(errors == oldErrors + 2 && dirty() && title->text() == heading);
+        // Exercise local file-manager input without an actual desktop.
+        const QString cnDir = dir + QStringLiteral("/值班 记录");
+        const QString cnPath = cnDir + QStringLiteral("/门岗校核 #1.ladraft");
+        CHECK_WINDOW(QDir().mkdir(cnDir));
+        CHECK_WINDOW(LetterDraft::saveNew(cnPath, {heading, unusual}, error));
+        QMimeData mime;
+        const auto local = QUrl::fromLocalFile(cnPath);
+        mime.setUrls({local});
+        const auto drop = [this, &mime](Qt::DropActions actions) {
+            QDropEvent event(QPointF(5, 5), actions, &mime, Qt::LeftButton, Qt::NoModifier);
+            dropEvent(&event);
+            return event.isAccepted() && event.dropAction() == Qt::CopyAction;
+        };
+        answer = QMessageBox::Cancel;
+        const int oldPrompts = prompts;
+        const auto pendingText = body->document()->toRawText();
+        CHECK_WINDOW(!drop(Qt::MoveAction) && prompts == oldPrompts);
+        CHECK_WINDOW(!drop(Qt::CopyAction) && prompts == oldPrompts + 1);
+        CHECK_WINDOW(dirty() && title->text() == heading && body->document()->toRawText() == pendingText);
+        mime.setUrls({local, local});
+        CHECK_WINDOW(!drop(Qt::CopyAction));
+        mime.setUrls({QUrl(QStringLiteral("file://remote/draft.ladraft"))});
+        CHECK_WINDOW(!drop(Qt::CopyAction) && prompts == oldPrompts + 1);
+        mime.setUrls({local});
+        answer = QMessageBox::Discard;
+        CHECK_WINDOW(drop(Qt::CopyAction | Qt::MoveAction) && !dirty());
+        CHECK_WINDOW(fileName == QFileInfo(cnPath).fileName() && title->text() == heading);
+        const auto cnPreview = preview->previewBody();
+        CHECK_WINDOW(cnPreview == QStringLiteral("首段\n第二段\u00a0中\u2028文\n末段"));
+        body->moveCursor(QTextCursor::End);
+        body->insertPlainText(QStringLiteral("复查"));
+        destination = cnPath;
+        const int conflicts = errors;
+        saveCopy->trigger();
+        CHECK_WINDOW(errors == conflicts + 1 && dirty() && preview->previewBody() == cnPreview + QStringLiteral("复查"));
+        CHECK_WINDOW(LetterDraft::load(cnPath, copy, error) && copy.body == unusual);
+        body->undo();
+        CHECK_WINDOW(!dirty() && preview->previewBody() == cnPreview);
+        CHECK_WINDOW(!openLocalDraft(dir + QStringLiteral("/../bad.ladraft")) && !dirty());
+        CHECK_WINDOW(openLocalDraft(cnPath) && preview->previewTitle() == heading);
+        std::puts("DTK6 Chinese local draft, copy-only drop, cancel, duplicate and undo OK");
         CHECK_WINDOW(checkBodyPreview(body, title, preview));
 #undef CHECK_WINDOW
         std::puts("DTK6 window self-test OK");
@@ -635,7 +749,7 @@ public:
     }
 };
 
-int start(char *program, const QString &testRoot = {}) {
+int start(char *program, const QString &testRoot = {}, const QString &initial = {}) {
     int argc = 1;
     char *argv[] = {program, nullptr};
     DtkUi::DApplication app(argc, argv);
@@ -643,7 +757,12 @@ int start(char *program, const QString &testRoot = {}) {
     app.setProductName(QStringLiteral("工作联系函助手 · 草稿"));
     app.setApplicationDescription(QStringLiteral("编辑和预览标题与正文，另存为 .ladraft 草稿。"));
     app.setVisibleMenuShortcutText(true);
-    if (testRoot.isEmpty()) app.loadTranslator();
+    app.setDesktopFileName(QStringLiteral("io.github.XXTX_TOP.LetterDraft"));
+    if (testRoot.isEmpty()) {
+        app.loadTranslator();
+        app.setProductIcon(QIcon::fromTheme(QStringLiteral("accessories-text-editor"),
+                                            app.style()->standardIcon(QStyle::SP_FileIcon)));
+    }
     if (!testRoot.isEmpty()) {
         if (app.platformName() != QStringLiteral("offscreen")) return 2;
         WindowCheck window;
@@ -651,12 +770,20 @@ int start(char *program, const QString &testRoot = {}) {
     }
     EditorWindow window;
     window.show();
+    if (!initial.isEmpty()) {
+        QTimer::singleShot(0, &window, [&window, initial] { window.openLocalDraft(initial); });
+    }
     return app.exec();
 }
 } // namespace
 
 int main(int argc, char **argv) {
     if (argc == 1) return start(argv[0]);
+    if (argc == 2 && argv[1][0] == '/') {
+        const auto path = QString::fromUtf8(argv[1]);
+        if (!draftPath(path) || path.toUtf8() != argv[1]) return 2;
+        return start(argv[0], {}, path);
+    }
     // No Qt argument forwarding or inherited user profile in test mode.
     if (argc != 2 || std::strcmp(argv[1], "--self-test") != 0 ||
         qgetenv("QT_QPA_PLATFORM") != "offscreen") return 2;

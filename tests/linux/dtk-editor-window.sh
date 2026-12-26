@@ -26,10 +26,17 @@ with tempfile.TemporaryDirectory(prefix='letter-window-smoke-', dir=os.path.real
     for args in [('offscreen;minimal',), ('offscreen', '-platform', 'minimal')]:
         if run(*args).returncode != 2:
             sys.exit('expected platform or argument rejection before GUI startup')
+    for bad in ('relative.ladraft', '/tmp/../ambiguous.ladraft', '//host/path.ladraft',
+                '/tmp/other.json', '/tmp/upper.LADRAFT', 'file:///tmp/remote.ladraft'):
+        if subprocess.run([binary, bad], cwd=root, timeout=3,
+                          env=dict(env, QT_QPA_PLATFORM='offscreen')).returncode != 2:
+            sys.exit('unexpected command-line input accepted')
     result = run('offscreen')
     print(result.stdout, end='')
     result.check_returncode()
-    for marker in ('DTK6 native menu actions, pane focus and cancelled close OK', 'DTK6 body integration OK', 'DTK6 window self-test OK'):
+    for marker in ('DTK6 native menu actions, pane focus and cancelled close OK',
+                   'DTK6 Chinese local draft, copy-only drop, cancel, duplicate and undo OK',
+                   'DTK6 body integration OK', 'DTK6 window self-test OK'):
         if marker not in result.stdout.splitlines():
             sys.exit('missing receipt: ' + marker)
 PY

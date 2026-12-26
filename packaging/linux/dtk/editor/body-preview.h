@@ -16,6 +16,7 @@ public:
         auto *column = new QVBoxLayout(this);
         column->setContentsMargins(0, 0, 0, 0);
         column->addWidget(new QLabel(QStringLiteral("实时预览"), this));
+        heading_->setAccessibleDescription(QStringLiteral("标题预览"));
         heading_->setTextFormat(Qt::PlainText);
         heading_->setAlignment(Qt::AlignCenter);
         heading_->setWordWrap(true);
@@ -24,6 +25,7 @@ public:
         heading_->setFont(font);
         column->addWidget(heading_);
         paper_->setAccessibleName(QStringLiteral("正文预览"));
+        paper_->setAccessibleDescription(QStringLiteral("只读，按 F6 返回标题，按 Shift+F6 返回正文"));
         setFocusProxy(paper_);
         paper_->setReadOnly(true);
         paper_->setAcceptDrops(false);

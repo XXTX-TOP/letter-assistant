@@ -41,6 +41,7 @@ jobs:
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -IB tests/linux/dtk-launcher.py
           test "$(uname -m)" = "$CPU"
           test "$(dpkg --print-architecture)" = "$ARCH"
           echo "Deepin 25 ($IMAGE), GitHub hosted kernel $(uname -sr), commit $GITHUB_SHA"
@@ -75,7 +76,7 @@ jobs:
                   narrow hidden original-restored reopened revision-restored revision
                   compose-{title,body}-{zhong,guo,commit}
                   body-{cancel,replace}-{before,pending,after}
-                  save-cancel save-exists open-broken actions-hidden actions-confirm actions-reopened
+                  save-cancel save-exists open-broken dde-menu actions-hidden actions-confirm actions-reopened
                   restart-recovered failure-{baseline,preedit,body,file,window,restart})
           for label in "${labels[@]}"; do
             for scale in 1 2; do
