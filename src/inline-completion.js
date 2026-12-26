@@ -63,8 +63,8 @@
   if(!p||!s.suffix)return;
   hideGhost();p.text.classList.remove('letterCompletionTextHidden');p.el.dataset.presentation='strip';
   const field=s.field;
-  // current() already admits only end of the active logical line, including
-  // a caret before a newline. Never position over existing same-line text.
+  // Inside a line use only the strip, never cover text to the right.
+  if(s.middle)return;
   if(!same(s)||s.pos>54000||!/[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]$/u.test(s.prefix))return;
   const cs=getComputedStyle(field),rect=field.getBoundingClientRect();
   if(cs.direction!=='ltr'||cs.writingMode!=='horizontal-tb'||
@@ -138,12 +138,17 @@
   const kind=activeKind(field);
   if(!hasKind(kind))return null;
   const pos=field.selectionStart,value=field.value;
-  if(pos!==field.selectionEnd||pos<1||(pos!==value.length&&value[pos]!=='\n'))return null;
+  if(pos!==field.selectionEnd||pos<1)return null;
+  const middle=pos<value.length&&value[pos]!=='\n';
   const stamp=field.id==='body'?revision:projectUI.stamp;
   let prefix=value.slice(Math.max(0,pos-120),pos).split('\n').pop();
   if(prefix.charCodeAt(0)>=0xdc00&&prefix.charCodeAt(0)<=0xdfff)prefix=prefix.slice(1);
   if(!eligible(kind,prefix))return null;
-  return {field,kind,pos,value,stamp,prefix};
+  if(middle){
+   const head=prefix.match(/(?:消防?|存|故|施(?:工单?)?|给排?|空|往(?:后余?)?)$/u)?.[0];
+   if(!head||value.startsWith(head,pos))return null;
+  }
+  return {field,kind,pos,value,stamp,prefix,middle};
  }
  function same(s){
   const now=current(s.field);
@@ -208,6 +213,14 @@
   const token=generation;state=s;
   watch=setInterval(()=>{if(state===s&&!same(s))clear()},150);
   const decision=resolveCandidate(s.kind,s.prefix);
+  // Same-line completions are local short words only. An existing
+  // continuation is never removed or replaced to accept a candidate.
+  if(s.middle){
+   const next=s.value[s.pos];
+   // Also abstain on partial overlap (施工|单 or 消防|统). Do not
+   // silently promote another alternative to the Tab default.
+   if(!decision||decision.alternatives.some(x=>x.length>4||x.startsWith(next)||x.endsWith(next)))return clear();
+  }
   if(decision){
    if(decision.type==='unique')show(s,decision.suffix,decision.source,decision.alternatives);
    else showGeneral(s,decision);
@@ -306,7 +319,7 @@
  });
  document.addEventListener('keydown',e=>{
   if(!isBody(e.target)||e.isComposing||composing.has(e.target)||e.keyCode===229)return;
-  if(e.key==='Tab'&&!e.shiftKey&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&state?.suffix&&same(state)){
+  if(e.key==='Tab'&&!e.repeat&&!e.defaultPrevented&&!e.shiftKey&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&state?.suffix&&same(state)){
    if(accept(e.target)){e.preventDefault();e.stopPropagation();}return;
   }
   if(e.key==='Escape'&&(state?.suffix||state?.options?.length)&&same(state)){
