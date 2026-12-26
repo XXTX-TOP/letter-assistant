@@ -31,7 +31,7 @@ def mark(phase):
 def fetch(item):
     path, (sha, size, expected) = item
     assert re.fullmatch(r"[a-f0-9]{40}", sha)
-    assert re.fullmatch(r"(packaging|tests|local_ai|tools/apple-reviewed-fixtures)/[A-Za-z0-9_-]+[.](swift|py|json)",path)
+    assert path=="tests/fixtures/paragraph-cache-alternate/completion_grammar.json" or re.fullmatch(r"(packaging|tests|local_ai|tools/apple-reviewed-fixtures)/[A-Za-z0-9_-]+[.](swift|py|json)",path)
     assert 0 < size < 500000
     url = f"https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/{sha}/{path}"
     # A failed HTTP response must never be concatenated with a successful retry.
@@ -158,7 +158,7 @@ else: raise SystemExit(3)""", negative.name)
     elif case == "pdf":
         args += ["-framework","Cocoa","-framework","PDFKit","packaging/NativePDFReview.swift","tools/apple-reviewed-fixtures/pdf-core.swift"]
         token="PASS native PDFKit generated two-page import, annotation stripping, text search, source bytes and invalid/remote rejection; non-GUI"
-    elif case in ("policy","policy74"):
+    elif case in ("policy","policy74","policycombo"):
         args += ["-O","-D","LETTER_DISABLE_FOUNDATION_MODELS","-framework","Cocoa","-framework","WebKit",
                  "packaging/NativeAI.swift","tests/NativeFunctionPolicyTest.swift"]
         inputs = ["tests/route-policy-90.json"]
@@ -168,6 +168,20 @@ else: raise SystemExit(3)""", negative.name)
                  "packaging/NativeSemanticCompletion.swift","tests/NativeSemanticCompletionTest.swift"]
         inputs = ["local_ai"]
         token="PASS native semantic candidate and contextual policy, privacy and repetition rejection; no inference"
+    elif case == "rankcache":
+        # The full timed corpus stays on hosted runners. Share all cache invariants
+        # with that test, including the unrelated grammar and concurrency cases.
+        Path("CacheMain.swift").write_text("""import Foundation
+@main struct CacheOnly {
+    static func main() throws {
+        try NativeParagraphCacheTest.run(URL(fileURLWithPath: "local_ai"))
+    }
+}
+""")
+        args += ["-O","-D","LETTER_DISABLE_FOUNDATION_MODELS","-framework","Cocoa","-framework","WebKit",
+                 "packaging/NativeAI.swift","packaging/NativeSemanticCompletion.swift",
+                 "tests/NativeParagraphCacheTest.swift","CacheMain.swift"]
+        token="PASS immutable grammar index, direct decode, uncached and cross-owner ranking, repeat and concurrent semantic cache invariants"
     elif case == "language":
         args += ["packaging/NativeLanguage.swift","tests/NativeLanguageTest.swift"]
         token="NaturalLanguage actual Chinese/English segments, supported tag schemes, safe UTF16/emoji ranges, bounds and native UI PASS"
@@ -202,13 +216,13 @@ else: raise SystemExit(3)""", negative.name)
     if case=="kimi70":
         assert b"Qwen OS-sandboxed synthetic subprocess, byte limit and cancellation checks passed" in evidence.splitlines()
         mark("PASS PR 70 arm64 native card, limits and cancellation; synthetic only, no inference")
-    if case in ("policy","policy74"):
+    if case in ("policy","policy74","policycombo"):
         report=json.loads(evidence)
         assert report["failures"]==[] and report["wrongly_allowed"]==0 and len(report["rows"])==90
         assert report["real_model_calls"]==0 and report["actual_tools_executed"]==0
         assert (report["strong"],report["weak_model_gate"],report["negative_rejected"])==(42,4,44)
         mark("PASS 90 routes, 44 rejected, no model or tool invocation")
-    if case in ("semantic","context87","context92","context98"):
+    if case in ("semantic","context87","context92","context98","contextcombo"):
         assert b"PASS actual cancelled manual task drained before one-time continuation" in evidence.splitlines()
         mark("PASS cancelled task, context and privacy checks without model calls")
     if case=="speech":
@@ -228,7 +242,7 @@ def launch():
     os.umask(0o077)
     case=sys.argv[1]
     lock=json.loads(Path("lock.json").read_bytes())
-    assert case in ('compile105', 'compile112', 'compile37', 'compile39', 'compile43', 'compile44', 'compile45', 'compile49', 'compile53', 'compile61', 'compile70', 'compile72', 'compile74', 'compile87', 'compilecombo', 'compileintents', 'consent105', 'consent70', 'consentcombo', 'context56', 'context66', 'context72', 'context87', 'context92', 'context98', 'intent', 'kimi70', 'language', 'metadata', 'pdf', 'policy', 'policy74', 'semantic', 'speech', 'sqlite', 'vision') and case in lock
+    assert case in ('compile105', 'compile112', 'compile37', 'compile39', 'compile43', 'compile44', 'compile45', 'compile46', 'compile49', 'compile53', 'compile61', 'compile66', 'compile70', 'compile72', 'compile74', 'compile87', 'compile92', 'compile98', 'compilecombo', 'compileintents', 'consent105', 'consent70', 'consentcombo', 'context56', 'context66', 'context72', 'context87', 'context92', 'context98', 'contextcombo', 'intent', 'kimi70', 'language', 'metadata', 'pdf', 'policy', 'policy74', 'policycombo', 'rankcache', 'semantic', 'speech', 'sqlite', 'vision') and case in lock
     prefix="letter-"+("ocr" if case=="vision" else case)+"-reviewed."
     with tempfile.TemporaryDirectory(dir="/private/tmp",prefix=prefix) as root, \
          tempfile.NamedTemporaryFile(dir="/private/tmp",prefix="letter-deny-") as negative:

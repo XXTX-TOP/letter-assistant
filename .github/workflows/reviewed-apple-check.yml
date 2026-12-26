@@ -14,7 +14,7 @@ jobs:
       github.repository_id == '1494600358' && github.actor_id == '69441812' &&
       github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       github.ref == 'refs/heads/codex/selfhost-mac-arm64-smoke-1224' &&
-      github.event.before == '0f4753140b55ef30a58a44b800c7c147df4b5ccb' &&
+      github.event.before == 'b9ad06cd3f1e69d81b5a24ed5b7697c605eadfab' &&
       !github.event.created && !github.event.deleted && !github.event.forced &&
       github.run_attempt == '1' && github.workflow_sha == github.sha
     name: ARM64 · ${{ matrix.target }}
@@ -23,13 +23,19 @@ jobs:
       max-parallel: 10
       matrix:
         include:
-          - target: compilecombo
+          - target: compile98
             pool: letter-mac-pool-build
-          - target: compileintents
+          - target: compile92
             pool: letter-mac-pool-build
-          - target: compile43
+          - target: compile66
             pool: letter-mac-pool-build
-          - target: consentcombo
+          - target: compile46
+            pool: letter-mac-pool-build
+          - target: policycombo
+            pool: letter-mac-pool-check
+          - target: contextcombo
+            pool: letter-mac-pool-check
+          - target: rankcache
             pool: letter-mac-pool-check
     runs-on: [self-hosted, macOS, ARM64, '${{ matrix.pool }}']
     timeout-minutes: 12
@@ -62,7 +68,7 @@ jobs:
             test "$(/usr/bin/wc -c < "$file")" -eq "$size"
             printf '%s  %s\n' "$digest" "$file" | isolated /usr/bin/shasum -a 256 -c -
           done <<'PIN'
-          8de365c426989e9cb4a65c5f69c32cd5d6490f8dbb92ee38dc1c1c1c70237315 15725 proof.py
-          e88bf38117e13fe90309889a22cd2b7ecf800be60adeffc0273ef0f1a3cc9060 67394 lock.json
+          49328d6b617df4462dbfacb20904fc3ec3ae368811a0bb49736c773f8282275e 16756 proof.py
+          c7e534545a34f75e4eda1dfef3b7a5bc0c7650a9f3b90a37ab01776dc0ffc461 82640 lock.json
           PIN
           isolated /usr/bin/python3 -I -B proof.py "$CASE_NAME"
