@@ -93,7 +93,8 @@ jobs:
     # Use a disposable GitHub-managed ARM64 VM for formal installation checks.
     if: github.event_name != 'release' && !inputs.apple_locally
     runs-on: macos-26
-    timeout-minutes: 18
+    # Allow the complete native Swift and installer suite to finish on a cold official runner.
+    timeout-minutes: 35
     steps:
       - name: Require GitHub-hosted Apple Silicon before checkout
         shell: bash
@@ -202,7 +203,8 @@ jobs:
   intel:
     needs: common
     runs-on: macos-15-intel
-    timeout-minutes: 15
+    # Cold Swift compilation exhausted the former 15-minute job budget; retain every assertion.
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
