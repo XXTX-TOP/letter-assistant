@@ -45,7 +45,7 @@
 
 | 环节 | 当前能力 |
 | --- | --- |
-| **编制** | 文种分类、结构化填写、粘贴整篇、局部文字样式、常用单位和项目；1.6.17 模板目录包含 12 类、147 个用途入口。 |
+| **编制** | 文种分类、结构化填写、粘贴整篇、局部文字样式、常用单位和项目；1.6.18 模板目录包含 13 类、148 个用途入口。 |
 | **规范** | 企业标准、国标参照、自定义版式；统一管理纸张、版心、字体、字号、段落、表格、标题和落款，实时预览实际内容。 |
 | **校验** | 发送前检查、原稿与修订稿对比、字体来源及格式核对等辅助工具；对明确的中文半角标点问题可按规则处理，不能代替人工审核。 |
 | **管理** | 常用模板保存、草稿恢复、本机发文台账、成品备份和恢复；具体入口、模板与操作因版本而异。 |
@@ -53,7 +53,7 @@
 
 标准公文模板参考 [《党政机关公文处理工作条例》](https://www.miit.gov.cn/xwdt/szyw/art/2020/art_6afb8ee6d07540dcacccbeb47dbc0fd4.html) 的文种分类及 [GB/T 9704—2012](https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=F3CC9BEF482524C895FDA7A08BB4A70E) 的页面排版要求。企业自有格式与党政公文版式分别设置；文种、纸型及格式参数正确，不代表整份文稿已经合规、获准发出或通过任何官方认证。单位细则、密级、用印、签发和实际打印等仍须由相应人员核对。
 
-12 类模板覆盖标准公文、商务函件、工程技术、行政制度、计划与汇报、会议管理、员工考核、法律及合同、公共通知与提示、设备安全管理、工程管理表单和标准化管理等场景。许多文种共用版式与数据校验逻辑，具体入口、填写要求及版本差异见 [模板目录](TEMPLATES.md)。
+13 类模板覆盖标准公文、公文范本、商务函件、工程技术、行政制度、计划与汇报、会议管理、员工考核、法律及合同、公共通知与提示、设备安全管理、工程管理表单和标准化管理等场景。许多文种共用版式与数据校验逻辑，具体入口、填写要求及版本差异见 [模板目录](TEMPLATES.md)。
 
 ### 软件的边界
 
@@ -65,23 +65,23 @@
 
 ## 安装
 
-**初次使用建议先选一个版本。** Mac 用户在“关于本机”查看芯片，Windows 用户在“设置 → 系统 → 系统信息”查看系统类型。下表列出 1.6.17 对应的文件。请先在[发布页](https://github.com/XXTX-TOP/letter-assistant/releases)确认版本。若尚未列出，请使用上方的最新稳定版入口。
+**初次使用建议先选一个版本。** Mac 用户在“关于本机”查看芯片，Windows 用户在“设置 → 系统 → 系统信息”查看系统类型。下表列出 1.6.18 对应的文件。请先在[发布页](https://github.com/XXTX-TOP/letter-assistant/releases)确认版本。若尚未列出，请使用上方的最新稳定版入口。
 
 | 设备 | 安装包 | 适用场景 |
 | --- | --- | --- |
-| Mac，Apple 芯片 | [Apple Silicon · arm64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.17/LetterAssistant-1.6.17-macOS-arm64-Setup.pkg) | M 系列，macOS 11 及以上 |
-| Mac，Intel 芯片 | [Intel · x86_64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.17/LetterAssistant-1.6.17-macOS-x86_64-Setup.pkg) | macOS 11 及以上 |
-| Windows 10 / 11 | [原生版 · x64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.17/LetterAssistant-1.6.17-Native-Windows-x64-Setup.exe)　[ARM64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.17/LetterAssistant-1.6.17-Native-Windows-arm64-Setup.exe)　[x86](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.17/LetterAssistant-1.6.17-Native-Windows-x86-Setup.exe) | 无需浏览器，可同网合写文字和表格。常见的 64 位 Intel 和 AMD 电脑选 x64 |
-| Windows 完整编辑器 | [Windows 10 / 11](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.17/LetterAssistant-1.6.17-Win10-11-Setup.exe)　[Windows 11 ARM64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.17/LetterAssistant-1.6.17-Win10-11-ARM64.msi) | 浏览器运行，可修改 DOCX、附照片和管理发文台账，无同网协作 |
-| 免安装 | [完整离线编辑器](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.17/LetterAssistant-1.6.17-Offline.html)　[直接打开考核单](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.17/LetterAssistant-1.6.17-Assessment.html)　[直接打开整改日报](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.17/LetterAssistant-1.6.17-Daily.html) | 先保存到本机，再用兼容浏览器打开 |
+| Mac，Apple 芯片 | [Apple Silicon · arm64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-macOS-arm64-Setup.pkg) | M 系列，macOS 11 及以上 |
+| Mac，Intel 芯片 | [Intel · x86_64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-macOS-x86_64-Setup.pkg) | macOS 11 及以上 |
+| Windows 10 / 11 | [原生版 · x64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Native-Windows-x64-Setup.exe)　[ARM64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Native-Windows-arm64-Setup.exe)　[x86](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Native-Windows-x86-Setup.exe) | 无需浏览器，可同网合写文字和表格。常见的 64 位 Intel 和 AMD 电脑选 x64 |
+| Windows 完整编辑器 | [Windows 10 / 11](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Win10-11-Setup.exe)　[Windows 11 ARM64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Win10-11-ARM64.msi) | 浏览器运行，可修改 DOCX、附照片和管理发文台账，无同网协作 |
+| 免安装 | [完整离线编辑器](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Offline.html)　[直接打开考核单](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Assessment.html)　[直接打开整改日报](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Daily.html) | 先保存到本机，再用兼容浏览器打开 |
 
 模板填写和 Word 导出可离线完成，无需安装 Office、WPS、Python 或 Node.js。Mac 应用使用系统 WebKit。Windows 原生版无需浏览器，完整编辑器使用本机兼容的 Edge、Chrome 或 Firefox。
 
-安装前可对照 [SHA256SUMS.txt](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.17/SHA256SUMS.txt) 核对文件。Mac 应用使用临时签名，安装包尚未做 Developer ID 签名和公证。Windows 安装包尚未做 Authenticode 签名。请从本仓库的 [Releases](https://github.com/XXTX-TOP/letter-assistant/releases) 下载，遵循所在单位的安装要求。
+安装前可对照 [SHA256SUMS.txt](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/SHA256SUMS.txt) 核对文件。Mac 应用使用临时签名，安装包尚未做 Developer ID 签名和公证。Windows 安装包尚未做 Authenticode 签名。请从本仓库的 [Releases](https://github.com/XXTX-TOP/letter-assistant/releases) 下载，遵循所在单位的安装要求。
 
 首次安装 Mac 版请使用上表带 `Setup` 的安装包，可在安装时查看字体说明。应用内更新使用同架构的基础包。模板、预览和导出使用随附的可分发字体。要求严格还原原稿时请检查字体名称，并核对替代字体和换行。
 
-本版共 17 个文件，另提供 [Word 与 WPS 工具包](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.17/LetterAssistant-1.6.17-LayoutLab.zip)、[离线脚本工具包](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.17/LetterAssistant-1.6.17-Dot.zip)和[完整清单说明](ENGINEERING.md)。
+本版共 17 个文件，另提供 [Word 与 WPS 工具包](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-LayoutLab.zip)、[离线脚本工具包](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Dot.zip)和[完整清单说明](ENGINEERING.md)。
 
 ## 版本怎么选
 
@@ -154,11 +154,12 @@ Mac 正式版在“帮助”菜单中提供“安装或更新 Word 文书助手�
 
 选择左侧“全部模板”，可按类别筛选，也能直接搜索模板名称。常用入口显示在侧栏；选择文种后，软件按对应的结构提示填写。需要回到另一种文稿时，可切换文种并检查其独立暂存草稿。
 
-![模板库实图：标准公文的 15 个入口及 12 类模板筛选，底部显示共 147 种用途。](docs/readme-screenshots/02-template-catalog.webp)
+![旧版模板库实图：标准公文的 15 个入口及 12 类模板筛选，底部显示共 147 种用途。](docs/readme-screenshots/02-template-catalog.webp)
 
-| 分类 | 用途入口数（1.6.17） | 适用文书举例 |
+| 分类 | 用途入口数（1.6.18） | 适用文书举例 |
 | --- | ---: | --- |
 | 标准公文 | 15 | 通知、公告、函、请示、报告、纪要、决定、通报 |
+| 公文范本 | 1 | 印发通知，支持单独和联合署名 |
 | 商务函件 | 16 | 工作联系函、协调函、催办函、回复函、询价函 |
 | 工程技术 | 24 | 检查报告、进度汇报、整改通知、技术联系单 |
 | 行政制度 | 16 | 管理办法、岗位职责、申请书、审批单 |
@@ -171,7 +172,7 @@ Mac 正式版在“帮助”菜单中提供“安装或更新 Word 文书助手�
 | 工程管理表单 | 7 | 进度、验收、整改、材料、维改与退款 |
 | 标准化管理 | 14 | 工作报事单、突发事件记录、作业指导书、移交清单 |
 
-这里的 147 是**用途入口数量**，并非 147 套完全独立的排版引擎。统一底层版式便于维持输出一致，专用表单则有各自的字段、版式约束和计算规则。完整入口以 [模板目录](TEMPLATES.md#分类版式与适用范围) 为准。
+目录共计 **148 个用途入口**，多个文种可以共用同一套排版引擎。统一底层版式便于维持输出一致，专用表单则有各自的字段、版式约束和计算规则。完整入口以 [模板目录](TEMPLATES.md#分类版式与适用范围) 为准。
 
 ### 2. 工作联系函：重点写清事实、建议与协调事项
 
