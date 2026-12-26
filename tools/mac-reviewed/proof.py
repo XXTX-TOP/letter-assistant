@@ -103,6 +103,14 @@ else: raise SystemExit(3)""", negative.name)
     version=versions[0]
     assert re.fullmatch(r"[0-9.]+",version) and int(version.split('.')[0])>=26
     mark("SDK "+version)
+    if case in ("applanguage", "appspeech"):
+        # Run the original deployment-target build and the complete control
+        # assertions. No bundle signing, model, audio or displayed window.
+        stage("Xcode version", "/usr/bin/xcodebuild", "-version")
+        stage("complete app", *py, "packaging/swift_build.py", "arm64",
+              "--module-cache", str(base/"modules"), "--output", str(base/"one"), seconds=360)
+        stage("application architecture", "/usr/bin/lipo", "-archs", "one", marker="arm64")
+        case = case[3:]
     if case=="compileintents":
         # Match the preview-specific condition and deployment target. No signing,
         # metadata extraction, shortcut invocation or launching an app here.
@@ -242,7 +250,15 @@ def launch():
     os.umask(0o077)
     case=sys.argv[1]
     lock=json.loads(Path("lock.json").read_bytes())
-    assert case in ('compile105', 'compile112', 'compile37', 'compile39', 'compile43', 'compile44', 'compile45', 'compile46', 'compile49', 'compile53', 'compile61', 'compile66', 'compile70', 'compile72', 'compile74', 'compile87', 'compile92', 'compile98', 'compilecombo', 'compileintents', 'consent105', 'consent70', 'consentcombo', 'context56', 'context66', 'context72', 'context87', 'context92', 'context98', 'contextcombo', 'intent', 'kimi70', 'language', 'metadata', 'pdf', 'policy', 'policy74', 'policycombo', 'rankcache', 'semantic', 'speech', 'sqlite', 'vision') and case in lock
+    if case in ("applanguage", "appspeech"):
+        if len(sys.argv) != 3 or not re.fullmatch("[a-f0-9]{40}",sys.argv[2]):
+            raise ValueError("exact candidate commit required")
+        # Read the requested commit, never a branch name or the review copy.
+        # Sizes and hashes stay those of the independently reviewed inputs.
+        for record in lock[case].values():
+            record[0] = sys.argv[2]
+        mark("Exact input commit " + sys.argv[2])
+    assert case in ('applanguage', 'appspeech', 'compile105', 'compile112', 'compile37', 'compile39', 'compile43', 'compile44', 'compile45', 'compile46', 'compile49', 'compile53', 'compile61', 'compile66', 'compile70', 'compile72', 'compile74', 'compile87', 'compile92', 'compile98', 'compilecombo', 'compileintents', 'consent105', 'consent70', 'consentcombo', 'context56', 'context66', 'context72', 'context87', 'context92', 'context98', 'contextcombo', 'intent', 'kimi70', 'language', 'metadata', 'pdf', 'policy', 'policy74', 'policycombo', 'rankcache', 'semantic', 'speech', 'sqlite', 'vision') and case in lock
     prefix="letter-"+("ocr" if case=="vision" else case)+"-reviewed."
     with tempfile.TemporaryDirectory(dir="/private/tmp",prefix=prefix) as root, \
          tempfile.NamedTemporaryFile(dir="/private/tmp",prefix="letter-deny-") as negative:
