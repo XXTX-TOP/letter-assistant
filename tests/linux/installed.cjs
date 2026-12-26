@@ -2,7 +2,7 @@
 // Loaded only by the pinned runtime's test entry. No test flags, debug port,
 // renderer bridge or automation code is shipped in the package.
 require('../hosted-only.cjs');
-const {app,session,dialog}=require('electron');
+const {app,session,dialog,Menu}=require('electron');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
@@ -343,6 +343,20 @@ app.on('browser-window-created',(_,win)=>{
  wc.once('did-finish-load',async()=>{
   try{
    assert.equal(wc.getURL(),'letterapp://editor/index.html');
+   // Historical released package rootfs tests intentionally do not require new files.
+   if(!process.env.LETTER_LINUX_TAG){
+    const d=require(root+'/desktop.cjs');
+    const packaged=JSON.parse(fs.readFileSync(root+'/package.json','utf8'));
+    const entry=fs.readFileSync('/usr/share/applications/letter-assistant-preview.desktop','utf8');
+    assert.equal(packaged.desktopName,d.desktopName);
+    assert.match(entry,/^StartupWMClass=letter-assistant-preview$/m);
+    assert.equal(d.profile({XDG_CURRENT_DESKTOP:'Deepin'}),'dde');
+    assert.equal(d.profile({XDG_CURRENT_DESKTOP:'UKUI'}),'ukui');
+    const help=Menu.getApplicationMenu().items.find(item=>item.label==='帮助');
+    assert.ok(help?.submenu.items.some(item=>item.label==='桌面兼容性'));
+    console.log('PASS installed desktop identity and native compatibility menu; not a DDE/UKUI session test');
+   }
+
    if(loong){
     // Verify the running port also applied process isolation in the guest.
     const status=fs.readFileSync('/proc/'+wc.getOSProcessId()+'/status','utf8');
@@ -353,16 +367,154 @@ app.on('browser-window-created',(_,win)=>{
    const last=wc.getLastWebPreferences();
    assert.ok(last.sandbox&&!last.nodeIntegration&&last.contextIsolation&&last.webSecurity);
    const file=path.join(out,stage+'.docx');
-   const saving=target=>new Promise((resolve,reject)=>session.defaultSession.once('will-download',(e,item,from)=>{
-    if(e.defaultPrevented||from!==wc){reject(Error('unexpected save origin'));return}
-    item.setSavePath(target);
-    item.once('done',(_,state)=>state==='completed'?resolve():reject(Error(state)));
-   }));
+   // Never let duplicate/unexpected synthetic downloads open a second modal.
+   // The expected request temporarily replaces this guard until its real event.
+   if(!process.env.LETTER_LINUX_TAG)dialog.showSaveDialogSync=()=>{
+    errors.push('unexpected native download picker');throw Error('unexpected native download picker');
+   };
+   const originalMessage=dialog.showMessageBox,warnings=[];
+   if(!process.env.LETTER_LINUX_TAG)dialog.showMessageBox=async(parent,opts)=>{
+    warnings.push({sameWindow:parent===win,message:opts.message});return {response:0};
+   };
+   async function waitPublished(dir){
+    for(let i=0;i<500&&fs.existsSync(dir);i++)await new Promise(resolve=>setTimeout(resolve,10));
+    assert.equal(fs.existsSync(dir),false,'download staging directory was not removed');
+   }
+   function staged(item,target){
+    const temp=item.getSavePath(),dir=path.dirname(temp);
+    assert.notEqual(temp,target);
+    assert.equal(path.dirname(dir),path.dirname(target));
+    assert.match(path.basename(dir),/^\.letter-export-[a-zA-Z0-9]{6}$/);
+    assert.equal(fs.statSync(dir).mode&0o777,0o700);
+    assert.equal(temp,path.join(dir,'payload'));
+    assert.equal(fs.statSync(temp).mode&0o777,0o600);
+    assert.equal(fs.existsSync(target),false);
+    return dir;
+   }
+   function saving(target){
+    // Candidate uses the documented synchronous picker wrapper. Inject only
+    // the synthetic selection; the actual DownloadItem/path/file are real.
+    const historical=!!process.env.LETTER_LINUX_TAG;
+    const original=dialog.showSaveDialogSync;
+    let picks=0,pickerError;
+    if(!historical)dialog.showSaveDialogSync=(parent,opts)=>{
+     try{
+      assert.equal(++picks,1);
+      assert.equal(parent,win);
+      assert.ok(opts.properties?.includes('showOverwriteConfirmation'));
+      assert.ok(!Object.prototype.hasOwnProperty.call(opts,'showOverwriteConfirmation'));
+      assert.equal(opts.title,'另存文件');
+      assert.equal(path.dirname(opts.defaultPath),app.getPath('downloads'));
+      assert.ok(path.basename(opts.defaultPath).endsWith(path.extname(target)));
+      return target;
+     }catch(error){pickerError=error;throw error}
+    };
+    return new Promise((resolve,reject)=>session.defaultSession.once('will-download',(e,item,from)=>{
+     try{
+      if(pickerError)throw pickerError;
+      if(e.defaultPrevented||from!==wc)throw Error('unexpected save origin');
+      let dir;
+      if(historical)item.setSavePath(target);
+      else{
+       assert.equal(picks,1);
+       dir=staged(item,target);
+      }
+      item.once('done',async(_,state)=>{
+       try{
+        assert.equal(state,'completed');
+        if(!historical){
+         const bytes=item.getReceivedBytes(),hash=digest(item.getSavePath());
+         await waitPublished(dir);
+         assert.deepEqual(warnings,[]);
+         assert.equal(fs.statSync(target).mode&0o777,0o600);
+         assert.equal(fs.statSync(target).size,bytes);
+         assert.equal(digest(target),hash);
+         console.log('PASS actual download item staged then published byte-identically at chosen path',path.extname(target));
+        }
+        resolve();
+       }catch(error){reject(error)}
+      });
+     }catch(error){e.preventDefault();reject(error)}
+     finally{dialog.showSaveDialogSync=original}
+    }));
+   }
    const saved=saving(file);
-   const report=await wc.executeJavaScript('('+testPage.toString()+')('+JSON.stringify(stage)+')',true);
-   await saved;
+   const [report]=await Promise.all([
+    wc.executeJavaScript('('+testPage.toString()+')('+JSON.stringify(stage)+')',true),saved
+   ]);
    assert.ok(report.worker&&report.pages>0);
    assert.equal(fs.statSync(file).size,report.wordBytes);
+   if(stage==='write'&&!process.env.LETTER_LINUX_TAG){
+    const original=dialog.showSaveDialogSync;
+    const sentinel=path.join(app.getPath('downloads'),'cancel-sentinel.docx');
+    fs.writeFileSync(sentinel,'existing synthetic file',{flag:'wx'});
+    const expected=digest(sentinel);
+    for(const mode of ['cancel','error']){
+     let calls=0,pickerError;
+     dialog.showSaveDialogSync=(parent,opts)=>{
+      try{
+       assert.equal(++calls,1);assert.equal(parent,win);
+       assert.equal(opts.defaultPath,sentinel);
+       assert.ok(opts.properties?.includes('showOverwriteConfirmation'));
+       assert.ok(!Object.prototype.hasOwnProperty.call(opts,'showOverwriteConfirmation'));
+      }catch(error){pickerError=error;throw error}
+      if(mode==='error')throw Error('synthetic chooser failed');
+      return undefined;
+     };
+     const cancelled=new Promise((resolve,reject)=>session.defaultSession.once('will-download',(e,item,from)=>{
+      try{
+       if(pickerError)throw pickerError;
+       assert.equal(from,wc);assert.equal(calls,1);assert.equal(e.defaultPrevented,true);
+       assert.equal(item.getSavePath(),'');
+       resolve();
+      }catch(error){e.preventDefault();reject(error)}
+      finally{dialog.showSaveDialogSync=original}
+     }));
+     await Promise.all([wc.executeJavaScript(`(()=>{
+      const a=document.createElement('a'),u=URL.createObjectURL(new Blob(['synthetic'],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}));
+      a.download='cancel-sentinel.docx';a.href=u;document.body.append(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(u),3000);
+     })()`,true),cancelled]);
+     assert.equal(digest(sentinel),expected);
+    }
+    assert.equal(warnings.length,1);
+    assert.equal(warnings[0].sameWindow,true);
+    assert.match(warnings.shift().message,/未能保存/);
+    fs.unlinkSync(sentinel);
+    console.log('PASS actual native download cancellation and chooser error; existing synthetic file untouched');
+    // After the real chooser returns but before Chromium writes, another
+    // process wins the target. Closing must not race a pending export.
+    dialog.showSaveDialogSync=()=>sentinel;
+    const conflict=new Promise((resolve,reject)=>session.defaultSession.once('will-download',(e,item,from)=>{
+     try{
+      assert.equal(from,wc);assert.ok(!e.defaultPrevented);
+      const dir=staged(item,sentinel);
+      fs.writeFileSync(sentinel,'existing synthetic file',{flag:'wx'});
+      win.close();
+      assert.equal(win.isDestroyed(),false);
+      item.once('done',async(_,state)=>{
+       try{
+        assert.equal(state,'completed');
+        await waitPublished(dir);
+        assert.equal(digest(sentinel),expected);
+        assert.equal(warnings.length,2);
+        assert.ok(warnings.every(w=>w.sameWindow));
+        assert.match(warnings.shift().message,/正在另存/);
+        assert.match(warnings.shift().message,/同名文件已保留/);
+        resolve();
+       }catch(error){reject(error)}
+      });
+     }catch(error){e.preventDefault();reject(error)}
+     finally{dialog.showSaveDialogSync=original}
+    }));
+    await Promise.all([wc.executeJavaScript(`(()=>{
+     const a=document.createElement('a'),u=URL.createObjectURL(new Blob(['different synthetic payload']));
+     a.download='cancel-sentinel.docx';a.href=u;document.body.append(a);a.click();a.remove();
+     setTimeout(()=>URL.revokeObjectURL(u),3000);
+    })()`,true),conflict]);
+    fs.unlinkSync(sentinel);
+    console.log('PASS actual installed export rejects a late target collision and defers window close');
+   }
    if(stage==='restore'){
     const photoPages=await checkPDF(win,'photos',true);
     // Exercise the actual installed editor and its restored pictures. Only the
@@ -373,8 +525,7 @@ app.on('browser-window-created',(_,win)=>{
     assert.deepEqual(await wc.executeJavaScript('getDraft().blocks.map(b=>b.caption)'),['图注1','图注2','图注3','图注4']);
     console.log('PASS installed Linux preview on four-photo draft, synthetic input',JSON.stringify(live));
     const ofd=path.join(out,'unsigned.ofd'),fixed=saving(ofd);
-    const details=await wc.executeJavaScript('('+testOFD.toString()+')()',true);
-    await fixed;
+    const [details]=await Promise.all([wc.executeJavaScript('('+testOFD.toString()+')()',true),fixed]);
     assert.equal(fs.statSync(ofd).size,details.bytes);
     const noticePages=await checkPDF(win,'notice');
     assert.equal(noticePages,details.count);
@@ -387,6 +538,8 @@ app.on('browser-window-created',(_,win)=>{
      await testInstalledCompletion(wc);
     }
    }
+   dialog.showMessageBox=originalMessage;
+   assert.deepEqual(warnings,[]);
    assert.deepEqual(errors,[]);
    console.log('installed editor',JSON.stringify({...report,sha256:digest(file)}));
    win.close();

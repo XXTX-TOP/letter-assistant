@@ -1,9 +1,13 @@
 name: Linux offline word completion
 on:
+  push:
+    branches: ['codex/fix-113-download-1226']
   pull_request:
     branches: ['codex/linux-preview-1617','codex/linux-lexicon-completion-1225','codex/linux-completion-integrated-1225','codex/linux-original-completion-sixth-1225','codex/linux-original-completion-seventh-1225','codex/linux-original-completion-eighth-1225','codex/linux-original-completion-tenth-1225']
     paths:
       - 'src/header.html'
+      - 'src/font-proof.js'
+      - 'src/preview.js'
       - 'src/phrase-index.js'
       - 'src/general-office-lexicon.js'
       - 'src/professional-word-candidates.js'
@@ -16,6 +20,23 @@ on:
       - 'original_completion_catalog.py'
       - 'build.py'
       - 'packaging/linux/build.py'
+      - 'packaging/linux/main.cjs'
+      - 'packaging/linux/download.cjs'
+      - 'packaging/linux/preflight.sh'
+      - 'packaging/linux/desktop.cjs'
+      - 'packaging/linux/pdf.cjs'
+      - 'packaging/linux/dtk-pdf-dialog.cjs'
+      - 'packaging/linux/ukui-pdf-dialog.cjs'
+      - 'packaging/linux/dtk/**'
+      - 'packaging/linux/ukui/**'
+      - 'tests/linux/desktop-integration.cjs'
+      - 'tests/linux/download.cjs'
+      - 'tests/linux/dtk-pdf-dialog.cjs'
+      - 'tests/linux/dtk-pdf-dialog-real.cjs'
+      - 'tests/linux/dtk6-dualabi.cjs'
+      - 'tests/linux/ukui-pdf-dialog.cjs'
+      - 'tests/linux/desktop-pdf-router.cjs'
+      - 'tests/linux/test_launch.py'
       - 'packaging/linux/sbom.py'
       - 'tests/general-office-lexicon*.cjs'
       - 'tests/professional-phrase*.cjs'
@@ -25,8 +46,18 @@ on:
       - 'tests/fixtures/professional-double*.json'
       - 'tests/linux/inventory.py'
       - 'tests/linux/installed.cjs'
+      - 'tests/linux/install.sh'
+      - 'tests/linux/wayland-installed.cjs'
+      - 'tests/linux/wayland-installed.sh'
+      - 'tests/linux/wayland-protocol.py'
       - '.github/workflows/linux-lexicon-proof.yml'
   workflow_dispatch:
+    inputs:
+      standard_wayland:
+        description: 'Also verify installed editor on an actual standard Weston Wayland compositor'
+        type: boolean
+        required: false
+        default: false
 permissions:
   contents: read
 jobs:
@@ -56,6 +87,13 @@ jobs:
           node tests/dispatch-notice.cjs
           node tests/linux/font-discovery.cjs
           python3 -IB tests/linux/test_abi.py
+          node tests/linux/desktop-integration.cjs
+          node tests/linux/download.cjs
+          node tests/linux/dtk-pdf-dialog.cjs
+          node tests/linux/dtk6-dualabi.cjs
+          node tests/linux/ukui-pdf-dialog.cjs
+          node tests/linux/desktop-pdf-router.cjs
+          python3 -IB tests/linux/test_launch.py
       - name: Exercise actual neutral Linux HTML without network or unaccepted exports
         run: |
           node tests/general-office-lexicon-ui.cjs dist/linux/LetterAssistant.html chrome
@@ -64,9 +102,13 @@ jobs:
           node tests/adaptive-completion-ui.cjs dist/linux/LetterAssistant.html chrome
           node tests/original-office-completion-ui.cjs dist/linux/LetterAssistant.html chrome
 
-  native-window:
+  native-dependencies:
+    outputs:
+      artifact-id: ${{ steps.seed-artifact.outputs.artifact-id }}
+      package-sha256: ${{ steps.seed-package.outputs.sha256 }}
+      packages: ${{ steps.host-packages.outputs.packages }}
     runs-on: ubuntu-22.04
-    timeout-minutes: 22
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -89,10 +131,168 @@ jobs:
           python3 -B packaging/linux/build.py "$RUNNER_TEMP"
           mkdir -p "$RUNNER_TEMP/linux-evidence"
           python3 -B packaging/linux/abi.py "$RUNNER_TEMP"/debs/*.deb "$RUNNER_TEMP/linux-evidence/abi.json"
+      - name: Resolve exact native test package inputs from the verified deb
+        id: host-packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          packages=$(bash tests/linux/install.sh --apt-packages)
+          [[ "$packages" != *$'\n'* && -n "$packages" ]]
+          printf 'packages=%s\n' "$packages" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/apt-test-archives
+        with:
+          packages: ${{ steps.host-packages.outputs.packages }}
+          scope: linux-installed-host-${{ github.event.pull_request && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+      - name: Bind the exact tested package bytes for the native gate
+        id: seed-package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t debs < <(find "$RUNNER_TEMP/debs" -maxdepth 1 -name '*.deb' -type f)
+          test "${#debs[@]}" = 1
+          sha=$(sha256sum "${debs[0]}" | cut -d' ' -f1)
+          [[ "$sha" =~ ^[0-9a-f]{64}$ ]]
+          printf 'sha256=%s\n' "$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        id: seed-artifact
+        with:
+          name: native-amd64-deb-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/debs/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  native-window:
+    needs: native-dependencies
+    env:
+      LETTER_NATIVE_SEED_SHA256: ${{ needs.native-dependencies.outputs.package-sha256 }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/letter-linux-runtime
+          key: linux-runtime-v1-amd64-${{ hashFiles('packaging/linux/runtime.py') }}
+      - name: Verify native amd64 and pinned original runtime
+        env:
+          LETTER_LINUX_RUNTIME_CACHE: ${{ runner.temp }}/letter-linux-runtime
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$(dpkg --print-architecture)" = amd64
+          test "$(uname -m)" = x86_64
+          python3 -B packaging/linux/runtime.py "$RUNNER_TEMP"
+          python3 -IB tests/linux/test_abi.py
+      - name: Require the successful seed job's actual artifact identity
+        shell: bash
+        env:
+          SEED_ARTIFACT_ID: ${{ needs.native-dependencies.outputs.artifact-id }}
+          SEED_PACKAGES: ${{ needs.native-dependencies.outputs.packages }}
+        run: |
+          set -euo pipefail
+          [[ "$SEED_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$LETTER_NATIVE_SEED_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$SEED_PACKAGES" != *$'\n'* && -n "$SEED_PACKAGES" ]]
+      - name: Restore the same verified package from this workflow dependency job
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.native-dependencies.outputs.artifact-id }}
+          path: ${{ runner.temp }}/debs
+          merge-multiple: true
+      - name: Independently verify original packaged ABI and exact dependency input
+        id: host-packages
+        shell: bash
+        env:
+          EXPECTED_PACKAGES: ${{ needs.native-dependencies.outputs.packages }}
+        run: |
+          set -euo pipefail
+          packages=$(bash tests/linux/install.sh --apt-packages)
+          [[ "$packages" != *$'\n'* && -n "$packages" && "$packages" = "$EXPECTED_PACKAGES" ]]
+          mkdir -p "$RUNNER_TEMP/linux-evidence"
+          python3 -B packaging/linux/abi.py "$RUNNER_TEMP"/debs/*.deb "$RUNNER_TEMP/linux-evidence/abi.json"
+          printf 'packages=%s\n' "$packages" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/apt-test-archives
+        with:
+          packages: ${{ steps.host-packages.outputs.packages }}
+          scope: linux-installed-host-${{ github.event.pull_request && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+          require-cache-hit: 'true'
       - name: Actual isolated installed Electron, original Word/PDF/OFD and caret
-        run: bash tests/linux/install.sh
+        run: bash tests/linux/install.sh --cached-apt
       - name: Reopen the existing OFD proof independently
         run: |
           set -euo pipefail
           mvn -q -B -ntp -f tests/linux/ofd-reader.xml org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -Dmdep.outputFile="$RUNNER_TEMP/reader-cp"
           java -Djava.awt.headless=true -cp "$(cat "$RUNNER_TEMP/reader-cp")" tests/linux/ReadOFD.java
+
+  standard-wayland:
+    if: (github.event_name == 'pull_request' && github.base_ref == 'codex/linux-preview-1617') || (github.event_name == 'workflow_dispatch' && inputs.standard_wayland == true) || (github.event_name == 'push' && github.ref == 'refs/heads/codex/fix-113-download-1226')
+    needs: native-dependencies
+    env:
+      LETTER_NATIVE_SEED_SHA256: ${{ needs.native-dependencies.outputs.package-sha256 }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/letter-linux-runtime
+          key: linux-runtime-v1-amd64-${{ hashFiles('packaging/linux/runtime.py') }}
+      - name: Verify real hosted amd64 and pinned runtime
+        env:
+          LETTER_LINUX_RUNTIME_CACHE: ${{ runner.temp }}/letter-linux-runtime
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$(dpkg --print-architecture)" = amd64
+          test "$(uname -m)" = x86_64
+          python3 -B packaging/linux/runtime.py "$RUNNER_TEMP"
+          python3 -IB tests/linux/test_abi.py
+          python3 -B tests/linux/wayland-protocol.py --self-test
+      - name: Require same-run successful seed identity
+        env:
+          SEED_ARTIFACT_ID: ${{ needs.native-dependencies.outputs.artifact-id }}
+          SEED_PACKAGES: ${{ needs.native-dependencies.outputs.packages }}
+        run: |
+          set -euo pipefail
+          [[ "$SEED_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$LETTER_NATIVE_SEED_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$SEED_PACKAGES" != *$'\n'* && -n "$SEED_PACKAGES" ]]
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.native-dependencies.outputs.artifact-id }}
+          path: ${{ runner.temp }}/debs
+          merge-multiple: true
+      - name: Verify the original package and exact dependencies, add Weston test-only
+        id: host-packages
+        env:
+          EXPECTED_PACKAGES: ${{ needs.native-dependencies.outputs.packages }}
+        run: |
+          set -euo pipefail
+          packages=$(bash tests/linux/install.sh --apt-packages)
+          [[ "$packages" != *$'\n'* && -n "$packages" && "$packages" = "$EXPECTED_PACKAGES" ]]
+          mkdir -p "$RUNNER_TEMP/linux-evidence"
+          python3 -B packaging/linux/abi.py "$RUNNER_TEMP"/debs/*.deb "$RUNNER_TEMP/linux-evidence/abi.json"
+          printf 'packages=%s weston\n' "$packages" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/apt-test-archives
+        with:
+          packages: ${{ steps.host-packages.outputs.packages }}
+          scope: linux-standard-wayland-host
+      - name: Real native Wayland installed editor on private nested Weston
+        run: bash tests/linux/wayland-installed.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: standard-wayland-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/linux-evidence/wayland-protocol-*.json
+            ${{ runner.temp }}/linux-evidence/wayland-view-*.json
+            ${{ runner.temp }}/linux-evidence/abi.json
+          if-no-files-found: ignore
+          retention-days: 14

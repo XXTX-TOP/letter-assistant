@@ -132,8 +132,14 @@ function showPendingDraft(){
  if($('state').textContent!=='正在暂存…')$('state').textContent='正在暂存…';
 }
 function notify(s){$('flash').textContent=s;$('flash').hidden=false;clearTimeout(flashTimeout);flashTimeout=setTimeout(()=>$('flash').hidden=true,4300)}
+// Reuse the radio, never its value. Restoring a draft can switch it without an input event.
+let checkedLevel;
 function getDraft(){
- const d={version:1,embed:$('embed').checked,level:document.querySelector('[name=level]:checked').value,sync:$('sync').checked,blocks};
+ const entry=$('entry');
+ if(!checkedLevel?.checked||checkedLevel.name!=='level'||!entry.contains(checkedLevel)){
+  checkedLevel=entry.querySelector('[name=level]:checked');
+ }
+ const d={version:1,embed:$('embed').checked,level:checkedLevel.value,sync:$('sync').checked,blocks};
  for(const k of ids)d[k]=$(k).value;
  return formatUI.collect(d,false);
 }
@@ -582,7 +588,8 @@ function editPlainLine(plan,point,source){
   const parts=plan.pp[i],index=parts.indexOf(prev);
   if(index<0)continue;
   const frame=$('sheets').children[i],markup=frameMarkup.get(frame);
-  if(!markup?.includes(prev))return false;
+  const markAt=markup?.indexOf(prev)??-1;
+  if(markAt<0)return false;
   const next=open+textMarks.html(text,null,esc,start)+'</div>',measure=$('measure'),known=new Map();
   const measured=letterHeight(measure,known,plan,next);
   if(measure.firstChild)measure.replaceChildren();
@@ -605,7 +612,7 @@ function editPlainLine(plan,point,source){
     p.searchAt+=move;p.offset+=move;p.characters+=move;
    }
    updateSheets(plan.pp,plan.paper,layout.units.px(1),i,null,i,move,start);
-  }else frameMarkup.set(frame,markup.replace(prev,()=>next));
+  }else frameMarkup.set(frame,markup.slice(0,markAt)+next+markup.slice(markAt+prev.length));
   if(move){
    plan.characters+=move;
    $('count').textContent=plan.characters+' 字';
