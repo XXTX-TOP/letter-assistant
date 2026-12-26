@@ -5,18 +5,31 @@ const dispatchHub=(()=>{
  let pane,body,list,detail,summary,note,rows=[],filtered=[],selected='',section='all',requestToken=0,editing=false,focusBefore;
  let index=R.catalog([]),pager,currentPage=0,viewing=null;
  const sqlMeta=filingSQLite.create({send:filingSQLite.native(),normalize:R.projectKey});
- let advancedToken=0,advancedPending=false,advancedResult=null,metadataDirty=false,metadataEnabled=false;
- function cancelAdvanced(clearIndex=false){
-  advancedToken++;advancedPending=false;advancedResult=null;
-  if(clearIndex&&metadataEnabled){metadataEnabled=false;sqlMeta.clear()}
+ let advancedToken=0,advancedPending=false,advancedResult=null,metadataDirty=false,metadataEnabled=false,exporting=false;
+ function syncActions(){
+  $('archiveBackup').disabled=advancedPending||metadataDirty;
+  $('archiveExport').disabled=advancedPending||metadataDirty||exporting;
  }
- function installRows(found){
+ function cancelAdvanced(clearIndex=false){
+  advancedToken++;advancedPending=false;
+  // A refresh or period change cancels work, not the user's exact-number filter.
+  if(clearIndex||advancedResult?.search!==$('archiveSearch').value)advancedResult=null;
+  if(clearIndex&&metadataEnabled){metadataEnabled=false;sqlMeta.clear()}
+  syncActions();
+ }
+ function installRows(found,result=null){
   rows=found;index=R.catalog(found);
+  if(!result&&advancedResult){
+   const {search,mode}=advancedResult;
+   result={search,mode,ids:new Set(filingSQLite.fallback(found,search,R.projectKey,mode)),source:'js'};
+  }
+  advancedResult=result;
   const kind=$('archiveKind'),prior=kind.value;
   options(kind,[['','全部文种'],...new Set(rows.map(r=>r.kind))]);
   if(prior&&rows.some(r=>r.kind===prior))kind.value=prior;
   options($('archiveSenders'),[...new Set(rows.map(r=>r.sender).filter(Boolean))]);
   options($('archiveProjects'),[...new Set(rows.map(r=>r.project).filter(Boolean))]);
+  metadataDirty=false;syncActions();
  }
  async function advancedSearch(mode){
   if(!sqlMeta.available()||pane.hidden||!discard())return;
@@ -24,7 +37,7 @@ const dispatchHub=(()=>{
    if(!confirm('在本机内存 SQLite 中使用标题、完整文号、项目、收发单位和日期搜索？元数据可能含敏感信息。不读取正文或附件，不落盘、新建索引仅在本窗口有效。关闭台账时清除。'))return;
    archive.watchMetadata();metadataEnabled=true;
   }
-  cancelAdvanced(false);advancedPending=true;
+  requestToken++;cancelAdvanced(false);advancedPending=true;syncActions();
   const token=advancedToken,epoch=archive.metadataEpoch,search=$('archiveSearch').value;
   const snapshot=fields.map(k=>$('archive'+k).value),scope=section;
   const live=()=>token===advancedToken&&!pane.hidden&&!editing&&epoch===archive.metadataEpoch&&scope===section&&fields.every((k,i)=>snapshot[i]===$('archive'+k).value);
@@ -37,10 +50,13 @@ const dispatchHub=(()=>{
    const same=filingSQLite.same(result.projection,after);
    if(!same){await sqlMeta.clear();if(!live())return}
    const ids=same?result.ids:filingSQLite.fallback(latest,search,R.projectKey,mode);
-   installRows(latest);advancedResult={ids:new Set(ids),source:same?result.source:'js',mode};
-   advancedPending=false;selected='';render(true,true);
-  }catch(_){if(live()){cancelAdvanced(false);sqlMeta.clear();render(true);message('本机高级索引无法读取，已恢复原普通搜索。',true)}}
-  finally{if(token===advancedToken)advancedPending=false}
+   installRows(latest,{ids:new Set(ids),source:same?result.source:'js',mode,search});
+   selected='';render(true,true);
+  }catch(_){if(live()){
+   metadataDirty=true;cancelAdvanced(false);sqlMeta.clear();
+   message('未能核对最新台账，请刷新并重新查询后再导出。',true);
+  }}
+  finally{if(token===advancedToken){advancedPending=false;syncActions()}}
  }
  let period='',viewDay='',rollover;
  const pageSize=60,lastFilter={};
@@ -114,11 +130,16 @@ const dispatchHub=(()=>{
   $('archiveClose').onclick=close;
   // Some input methods commit on blur without a final non-composing
   // input event. Reconcile the visible selection before either export.
-  const syncScope=()=>{if(fields.some(k=>lastFilter[k]!==$('archive'+k).value))render()};
+  const syncScope=()=>{
+   const changed=advancedResult&&advancedResult.search!==$('archiveSearch').value;
+   if(fields.some(k=>lastFilter[k]!==$('archive'+k).value))render();
+   if(changed)message('搜索内容已改变，请重新核对查询范围。',true);
+   return !changed;
+  };
   $('archiveBackup').onclick=()=>{
-   if(advancedPending)return message('高级搜索尚在核对，请稍候。',true);
-   if(!discard())return;
-   syncScope();backupUI.open(pane,filtered.map(r=>r.id),$('archiveProject').value.trim());
+   if(advancedPending||metadataDirty)return message('请先完成台账刷新和查询。',true);
+   if(!discard()||!syncScope())return;
+   backupUI.open(pane,filtered.map(r=>r.id),$('archiveProject').value.trim(),advancedResult?archive.metadataEpoch:null);
   };
   $('archiveSemantic').onclick=()=>{
    if(!discard())return;
@@ -141,45 +162,53 @@ const dispatchHub=(()=>{
   $('archiveReload').onclick=()=>{if(discard())refresh()};
   $('archiveManual').onclick=()=>{if(discard())form(null)};
   $('archiveExport').onclick=async()=>{
-   if(advancedPending)return message('高级搜索尚在核对，请稍候。',true);
-   syncScope();
+   if(advancedPending||metadataDirty)return message('请先完成台账刷新和查询。',true);
+   if(!syncScope())return;
    if(!filtered.length)return message('当前筛选没有可导出的记录。',true);
    const follow=section==='today',count=filtered.length;
    const file=new Blob([follow?R.followCsv(filtered,viewDay):R.csv(filtered,viewDay)],{type:'text/csv;charset=utf-8'});
    const button=$('archiveExport');
    if(button.disabled)return;
-   button.disabled=true;
+   exporting=true;syncActions();
    try{
     if(await download(file,(follow?'跟进清单-':'发文登记-')+viewDay+'.csv')===false)
      return message('未完成保存，请核对保存位置或重新导出。');
     message('已生成 '+count+' 条'+(follow?'跟进明细，未附标题、':'登记，未附')+'原稿、经办人、接收方及跟进依据。');
-   }catch(e){fail(e)}finally{button.disabled=false}
+   }catch(e){fail(e)}finally{exporting=false;syncActions()}
   };
   for(const btn of pane.querySelectorAll('[data-scope]'))btn.onclick=()=>{
    if(!discard())return;
    const project=$('archiveProject').value;
    section=btn.dataset.scope;clear();$('archiveProject').value=project;render(true);
   };
-  document.addEventListener('filingchange',()=>{if(!pane.hidden&&!editing)refresh()});
+  document.addEventListener('filingchange',()=>{
+   if(pane.hidden)return;
+   if(!editing)refresh();
+   else{metadataDirty=true;syncActions()}
+  });
   document.addEventListener('filingmetadatachange',e=>{
-   if(metadataEnabled){metadataDirty=true;cancelAdvanced(false);sqlMeta.clear();if(!pane.hidden&&!editing){render(true);message('台账正在更新，高级索引已清除，请重新查询。')}}
-   if(e.detail==='settled'&&metadataDirty){metadataDirty=false;if(!pane.hidden&&!editing)refresh()}
+   if(!metadataEnabled||pane.hidden)return;
+   requestToken++;metadataDirty=true;cancelAdvanced(false);sqlMeta.clear();
+   // Do not discard the open form or mark stale data as refreshed on 'settled'.
+   if(e.detail==='settled'&&!editing)refresh();
+   else message(editing?'台账已有变动，保留本次填写，返回后刷新。':'正在更新台账，暂不能导出。');
   });
   document.dispatchEvent(new CustomEvent('registerready'));
  }
- function discard(){
+ function discard(closing=false){
   if(editing&&!confirm('放弃尚未登记的内容？'))return false;
+  if(editing&&metadataDirty&&!closing){editing=false;refresh();return false}
   editing=false;return true;
  }
  function clear(){
-  period='';viewing=null;
+  period='';viewing=null;advancedResult=null;
   for(const key of fields)$('archive'+key).value=key==='By'?(section==='today'?'due':'created'):'';
   selected='';currentPage=0;
  }
  function close(){
-  if(!pane||pane.hidden||!discard())return;
+  if(!pane||pane.hidden||!discard(true))return;
   if(backupUI.visible){backupUI.close();return}
-  cancelAdvanced(true);metadataDirty=false;
+  metadataDirty=false;cancelAdvanced(true);
   clearTimeout(rollover);pane.hidden=true;requestToken++;rows=[];filtered=[];viewing=null;index=R.catalog([]);
   detail.replaceChildren();list.replaceChildren();pager.replaceChildren();pager.hidden=true;
   $('filingButton').setAttribute('aria-expanded','false');
@@ -205,6 +234,7 @@ const dispatchHub=(()=>{
  }
  async function refresh(){
   if(!pane||pane.hidden)return;
+  if(metadataEnabled)metadataDirty=true;
   cancelAdvanced(false);
   const token=++requestToken;recovery();
   try{
@@ -212,7 +242,7 @@ const dispatchHub=(()=>{
    if(token!==requestToken||pane.hidden||editing)return;
    installRows(found);
    render();return true;
-  }catch(e){fail(e)}
+  }catch(e){if(token===requestToken&&!pane.hidden)fail(e)}
  }
  // Refresh the date at local midnight without discarding a registration in progress.
  function render(top=false,keepAdvanced=false){
@@ -509,7 +539,11 @@ const dispatchHub=(()=>{
     if(deadlineOnly)note.placeholder='请说明补录期限的依据';
    }
    const tools=el('div','archiveTags wide');
-   tools.append(control('返回',()=>{editing=false;if(r&&viewDay===R.local().slice(0,10))show(r,true);else render()}));
+   tools.append(control('返回',()=>{
+    editing=false;
+    if(metadataDirty)return refresh();
+    if(r&&viewDay===R.local().slice(0,10))show(r,true);else render();
+   }));
    const b=el('button','primary',manual?'保存补录':'确认登记');b.id='archiveConfirm';b.type='submit';
    tools.append(b);f.append(tools);
   }
