@@ -33,11 +33,18 @@ finish() {
     kill "$ime" "$wm" 2>/dev/null || true
 }
 trap finish EXIT
+# Do not activate a competing input service while our daemon starts.
+owns_input_bus() {
+    dbus-send --session --print-reply --reply-timeout=2000 --dest=org.freedesktop.DBus \
+        /org/freedesktop/DBus org.freedesktop.DBus.GetConnectionUnixProcessID \
+        string:org.fcitx.Fcitx5 2>/dev/null | grep -Eq "uint32[[:space:]]+$ime[[:space:]]*$"
+}
 for _ in {1..60}; do
-    if xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id' &&
+    if xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id' && owns_input_bus &&
         fcitx5-remote >/dev/null 2>&1; then break; fi
     sleep .1
 done
 kill -0 "$ime" "$wm"
+owns_input_bus
 export QT_IM_MODULE=fcitx XMODIFIERS=@im=fcitx
 python3 -IBu tests/linux/dtk-desktop.py "$1"

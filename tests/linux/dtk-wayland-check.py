@@ -58,6 +58,13 @@ print('PASS synthetic environment, trace and dual-pane checks only; no Wayland s
 
 # A final screenshot alone must not certify keyboard composition or exact text.
 ime = wl['PINYIN']
+main_focus = b'wl_keyboard#14.enter(5, wl_surface#16, array[0])'
+dialog_focus = b'wl_keyboard#14.enter(125, wl_surface#28, array[8])'
+assert not ime['editor_focused'](b'')
+assert ime['editor_focused'](main_focus)
+assert not ime['editor_focused'](main_focus + dialog_focus + b'wl_surface#28.destroy()')
+assert not ime['editor_focused'](main_focus + b'wl_keyboard#14.leave(8, wl_surface#16)')
+assert ime['editor_focused'](main_focus + dialog_focus + main_focus)
 hidden = blank.copy()
 ImageDraw.Draw(hidden).line((9, 104, 1270, 104), fill=(177, 177, 177))
 assert ime['preview_hidden'](hidden)

@@ -165,7 +165,22 @@ def exercise(binary, home):
 
     with running(weston, home / 'server.log', os.environ) as server, \
             running(['fcitx5', '--disable=cloudpinyin'], home / 'ime.log', os.environ) as ime:
-        wait('private Fcitx bus', lambda: sp.run(
+        # Calling fcitx5-remote before registration can activate a second
+        # daemon. Query the bus itself, binding readiness to our own PID.
+        def owns_bus():
+            reply = sp.run(['dbus-send', '--session', '--print-reply', '--reply-timeout=2000',
+                            '--dest=org.freedesktop.DBus', '/org/freedesktop/DBus',
+                            'org.freedesktop.DBus.GetConnectionUnixProcessID',
+                            'string:org.fcitx.Fcitx5'], timeout=3, capture_output=True)
+            if reply.returncode:
+                return False
+            match = re.search(rb'uint32\s+(\d+)\s*$', reply.stdout)
+            if not match or int(match[1]) != ime.pid:
+                raise AssertionError('unexpected Fcitx5 owner on the private session bus')
+            return True
+
+        wait('own private Fcitx bus', owns_bus)
+        wait('responsive Fcitx', lambda: sp.run(
             ['fcitx5-remote'], timeout=3, capture_output=True).returncode == 0)
         sp.run(['fcitx5-remote', '-c'], timeout=3, check=True)
         win = wait('Weston output', output)

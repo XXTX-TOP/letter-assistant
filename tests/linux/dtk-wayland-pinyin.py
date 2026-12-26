@@ -21,6 +21,14 @@ def check_keys(log):
     return downs
 
 
+def editor_focused(log):
+    # The first keyboard enter belongs to the main editor, before any modal.
+    # Weston kiosk-shell may drop focus instead of restoring it when a
+    # dialog surface is destroyed. Do not send Undo to an unfocused shell.
+    events = re.findall(rb'wl_keyboard[@#]\d+\.(enter|leave)\(\d+,\s*wl_surface[@#](\d+)', log)
+    return bool(events and events[0][0] == b'enter' and events[-1] == events[0])
+
+
 def check_copy(data, expected):
     draft = json.loads(data)
     if draft.get('title') != 'draft731' or draft.get('body') != 'letter731\n' + expected:
@@ -116,6 +124,13 @@ def exercise(home, trace, process, wait, keys, frame, save):
     # Only read the files written through the real dialog. The expected
     # Chinese string is never passed to any input command.
     confirmed = copy('confirmed731', '中国')
+    # Composition, preview, and the saved draft were all verified above.
+    # A click on the empty part of the same text line reactivates the
+    # window without a key, selection, mutation, or second Undo.
+    reactivated = not editor_focused(trace.read_bytes())
+    if reactivated:
+        sp.run(['xdotool', 'mousemove', '270', '165', 'click', '1'], check=True, timeout=4)
+        wait('editor activated after save', lambda: editor_focused(trace.read_bytes()))
     offset = trace.stat().st_size
     keys('alt+b', 'ctrl+z')
     undo_trace = trace.read_bytes()[offset:]
@@ -130,4 +145,4 @@ def exercise(home, trace, process, wait, keys, frame, save):
     reverted = copy('reverted731', '')
     print('PASS DTK Wayland Fcitx5 zhong / toggle / guo / toggle / space, exact 中国 and one undo')
     return dict(plugin=plugin[1], engine='pinyin', presses=events, confirmed=confirmed,
-                undoPresses=pressed, undone=reverted)
+                reactivatedAfterSave=reactivated, undoPresses=pressed, undone=reverted)
