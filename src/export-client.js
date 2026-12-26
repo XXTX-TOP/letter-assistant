@@ -3,7 +3,16 @@
 const exportThread=(()=>{
  let thread=null,job=null,counter=0,idle=0,priorSong=null;
  const sentArt=new Set();
- const direct=m=>writeLetter(m,nativeSong);
+ // A fallback writer may keep computing after Cancel. Only its own live
+ // job may publish a result or release the slot for the next export.
+ async function direct(active){
+  try{
+   const file=await writeLetter(active.model,nativeSong);
+   if(job===active){job=null;active.resolve(file)}
+  }catch(error){
+   if(job===active){job=null;active.reject(error)}
+  }
+ }
  function stop(){
   clearTimeout(idle);thread?.terminate();thread=null;priorSong=null;sentArt.clear();
  }
@@ -14,8 +23,8 @@ const exportThread=(()=>{
  }
  function failed(){
   globalThis.letterLog?.add("WORKER");
-  const active=job;job=null;stop();
-  if(active)direct(active.model).then(active.resolve,active.reject);
+  stop();
+  if(job)direct(job);
  }
  async function receive({target,data}){
   if(!job||target!==thread||data.job!==job.id)return;
@@ -27,7 +36,7 @@ const exportThread=(()=>{
     // may refer to the current preview and must not be detached.
     if(target===thread&&job?.id===data.job)target.postMessage({token:data.token,bytes},
      data.type==='bundled'&&bytes instanceof Uint8Array?[bytes.buffer]:[]);
-   }catch(e){if(target===thread)target.postMessage({token:data.token,error:true})}
+   }catch(e){if(target===thread&&job?.id===data.job)target.postMessage({token:data.token,error:true})}
    return;
   }
   const current=job;job=null;clearTimeout(idle);
@@ -50,11 +59,12 @@ const exportThread=(()=>{
  }
  function send(model){
   if(job)return Promise.reject(Error('另一份文稿正在生成，请稍候。'));
-  if(typeof Worker==='undefined')return direct(model);
-  const id=++counter,task={job:id,model:binaryPhotos(model),originalFang:personalFonts.hasOriginalFang()};
+  const id=++counter;
   return new Promise((resolve,reject)=>{
    job={id,model,resolve,reject};clearTimeout(idle);
+   if(typeof Worker==='undefined'){direct(job);return}
    try{
+    const task={job:id,model:binaryPhotos(model),originalFang:personalFonts.hasOriginalFang()};
     if(!thread){
      const code=$('exportWorkerSource').textContent;
      const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));

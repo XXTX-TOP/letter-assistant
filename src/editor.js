@@ -21,7 +21,7 @@ function download(blob,name,request="",archive=null){
  setTimeout(()=>URL.revokeObjectURL(a.href),60000);
 }
 function fileName(m=model()){return m.date.replace(/-/g,'')+(m.seq?'-'+m.seq.padStart(3,'0'):'')+'-'+Array.from(m.subject||'工作联系函').slice(0,64).join('').replace(/[\\/:*?"<>|]/g,'_').replace(/[. ]+$/,'')}
-let savedRevision=-1,letterWrite=null;
+let savedRevision=-1,letterWrite=null,letterIdentity;
 function remember(){
  clearTimeout(storeTimer);
  if(savedRevision===revision||letterWrite?.revision===revision)return;
@@ -146,6 +146,8 @@ function restore(d){
  workspace.resetPaste();
  formatUI.load(d,false);
  $('report').hidden=true;
+ // A restored or new letter can reuse the previous revision number.
+ letterIdentity=Symbol();
  savedRevision=-1;letterWrite=null;resetMetrics();
  const def=defaults();
  for(const k of ids){
@@ -261,7 +263,7 @@ let allowFallback=false;
 $('export').onclick=async()=>{
  if(!ready())return;
  if(projectUI?.active)return projectUI.exportWord();
- const m=model();
+ const draft=getDraft(),m=letterModel(draft);
  const req=[['subject',m.subject],['to',m.to],['body',m.body.length],['org',one(m.org)],['stem',one(m.stem).replace(/-+$/,'')]];
  for(const [k,ok] of req)if(!ok){if($('more').contains($(k)))$('more').open=true;$(k).focus();notify('请先填写'+({subject:'函件主题',to:'收文单位',body:'正文',org:'公司名称',stem:'编号前缀'})[k]+'。');return}
  if($('more').querySelector(':invalid'))$('more').open=true;
@@ -275,19 +277,21 @@ $('export').onclick=async()=>{
  const name=fileName(m)+'.docx',btn=$('export'),html=btn.innerHTML;
  btn.disabled=true;btn.textContent='正在生成…';
  try{
-  const snapshot=revision;
+  const source=letterIdentity,snapshot=revision,stamp=projectUI.stamp;
+  const current=()=>source===letterIdentity&&snapshot===revision&&stamp===projectUI.stamp&&
+   !projectUI.active&&!document.body.classList.contains('reading');
   await songReady;if(!await personalFonts.ready(false,m))return;
-  if(snapshot!==revision)return notify('内容已变动，请重新导出。');
+  if(!current())return notify('内容已变动，请重新导出。');
   previewSync.cancel();render('',m);
   const issues=reviewLayout(m);
   if(issues.length)return notify(issues[0]+'，请检查排版后再导出。');
-  if(!documentCheck.inspect(getDraft(),m,true))return;
+  if(!documentCheck.inspect(draft,m,true))return;
   if(m.embed&&!nativeSong&&!allowFallback){
    if(!confirm('未加载可嵌入的 SimSun 宋体。使用内置备用宋体 Letter Song 导出吗？取消后可选择本机宋体。'))return;
    allowFallback=true;
   }
-  const blob=await docx(m);if(snapshot!==revision||projectUI.active)return notify('内容已变动，请重新导出。');
-  download(blob,name,'',filing.prepare(getDraft(),m,name,'Word'));if(!filing.nativeSave)documentCheck.record(m);remember();notify(m.seq?'已生成 Word 文件，请核对签发信息与分页。':'已生成 Word 文件，流水号留空供补填。')}
+  const blob=await docx(m);if(!current())return notify('内容已变动，请重新导出。');
+  download(blob,name,'',filing.prepare(draft,m,name,'Word'));if(!filing.nativeSave)documentCheck.record(m);remember();notify(m.seq?'已生成 Word 文件，请核对签发信息与分页。':'已生成 Word 文件，流水号留空供补填。')}
  catch(err){if(err.name==='AbortError'||err.message?.startsWith('精简嵌字'))return notify(err.message);notify('生成失败，请先保存草稿，并检查图片是否完整。')}finally{btn.disabled=false;btn.innerHTML=html}
 };
 window.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();$(document.body.classList.contains('reading')?'saveWord':'save').click()}});
