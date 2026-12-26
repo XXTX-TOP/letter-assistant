@@ -1,0 +1,161 @@
+"""One-shot, approved sources only. No checkout, PR commands, keys or raw logs."""
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+
+# Same technical isolation as tools/apple-reviewed-local.py, with an outside-file probe.
+
+def profile_text(base):
+    assert base.parent==Path("/private/tmp") and re.fullmatch(r"letter-[a-z0-9]+-reviewed[.][A-Za-z0-9_-]+",base.name)
+    return f'''(version 1)
+(allow default)
+(deny network*)
+(deny file-read* (subpath "/Users") (subpath "/Volumes") (subpath "/Library/Keychains") (subpath "/private/var/Keychains") (subpath "/private/var/db/Keychains") (subpath "/private/var/db/SystemKey") (subpath "/private/var/db/dslocal") (subpath "/private/var/folders"))
+(deny file-read-data (require-all (subpath "/private/tmp") (require-not (subpath "{base}"))))
+(deny file-write* (require-not (require-any (subpath "{base}") (literal "/dev/null"))))
+(deny mach-lookup (global-name "com.apple.securityd") (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc"))
+(deny process-exec (literal "/usr/bin/security") (literal "/usr/bin/codesign") (literal "/usr/bin/productsign") (literal "/usr/bin/productbuild"))
+'''
+
+def mark(phase):
+    print(phase, flush=True)
+
+
+def fetch(item):
+    path, (sha, size, expected) = item
+    assert re.fullmatch(r"[a-f0-9]{40}", sha)
+    assert re.fullmatch(r"(packaging|tests|tools/apple-reviewed-fixtures)/[A-Za-z0-9_-]+[.](swift|py)",path)
+    assert 0 < size < 500000
+    url = f"https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/{sha}/{path}"
+    data = subprocess.check_output(
+        ["/usr/bin/curl", "-q", "--proto", "=https", "-fsS", "--retry", "2",
+         "--connect-timeout", "10", "--max-time", "35", "--max-filesize", str(size), url],
+        stderr=subprocess.DEVNULL, timeout=115)
+    assert len(data)==size and hashlib.sha256(data).hexdigest()==expected
+    target = Path(path)
+    target.parent.mkdir(exist_ok=True, parents=True)
+    with target.open("xb") as stream:
+        stream.write(data)
+
+
+def stage(label, *cmd, seconds=130, marker=None, extra=None):
+    mark("START "+label)
+    with open("private.log", "wb") as log:
+        process = subprocess.Popen(
+            ["/usr/bin/sandbox-exec", "-f", "review.sb", *cmd],
+            stdout=log, stderr=log, start_new_session=True, env={**env, **(extra or {})})
+        try:
+            code = process.wait(timeout=seconds)
+        finally:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+    data = Path("private.log").read_bytes()
+    if code or marker is not None and marker.encode() not in data.splitlines():
+        reasons = [s for s in ("permission denied", "operation not permitted", "sandbox",
+                               "precondition failed", "assertion failed", "error:", "fatal error")
+                   if s.encode() in data.lower()]
+        mark(f"FAIL {label} exit={code} reason={','.join(reasons) or 'result'}")
+        sys.exit(1)
+    mark("PASS "+label)
+    return data
+
+
+def checks(case):
+    py = ["/usr/bin/python3", "-I", "-B"]
+    stage("isolation", *py, "-c", """import os,socket,sys
+for flags in (os.O_RDONLY,os.O_WRONLY):
+    try: os.close(os.open(sys.argv[1], flags))
+    except PermissionError: pass
+    else: raise SystemExit(2)
+try: socket.socket().bind(('127.0.0.1',0))
+except PermissionError: pass
+else: raise SystemExit(3)""", negative.name)
+    stage("ARM64", "/usr/bin/uname", "-m", marker="arm64")
+    sdk = stage("SDK", "/usr/bin/xcrun","--sdk","macosx","--show-sdk-version")
+    version = sdk.decode().strip()
+    assert re.fullmatch(r"[0-9.]+",version) and int(version.split('.')[0])>=26
+    mark("SDK "+version)
+    if case in ("compile105","compile112","compilecombo"):
+        build = [*py,"packaging/swift_build.py","arm64","--module-cache",str(base/"modules")]
+        options = {"LETTER_SWIFT_OBJECT_CACHE":str(base/"objects")} if case=="compile105" else {}
+        result = stage(case, *build,"--output",str(base/"one"), extra=options,seconds=360)
+        stage("application architecture","/usr/bin/lipo","-archs","one",marker="arm64")
+        if case=="compile105":
+            assert b"Swift object cache MISS:" in result
+            relink = stage("repeat from isolated cache",*build,"--output",str(base/"two"),extra=options)
+            assert b"Swift object cache HIT: 24 objects" in relink and b"Swift object cache MISS" not in relink
+            stage("relinked architecture","/usr/bin/lipo","-archs","two",marker="arm64")
+            mark("PASS fresh link and 24 object cache hit (no install)")
+        else:
+            libs = stage("linked frameworks","/usr/bin/otool","-L","one")
+            assert b"/Vision.framework/" in libs and b"libsqlite3" in libs
+            mark("PASS Vision and SQLite present")
+        return
+    args = ["/usr/bin/xcrun","swiftc","-parse-as-library","-target","arm64-apple-macos11.0",
+            "-D","LETTER_TEST_FIXTURES","-module-cache-path",str(base/"modules")]
+    if case == "language":
+        args += ["packaging/NativeLanguage.swift","tests/NativeLanguageTest.swift"]
+        token="NaturalLanguage actual Chinese/English segments, supported tag schemes, safe UTF16/emoji ranges, bounds and native UI PASS"
+    elif case == "speech":
+        assert not os.path.lexists("/this-test-audio-does-not-exist.wav")
+        args += ["packaging/NativeSpeech.swift","tests/NativeSpeechTest.swift"]
+        token="Limits and native sheet state PASS (mock transcription only; no audio inference)"
+    elif case == "vision":
+        args += ["-O","-framework","Cocoa","-framework","WebKit","-framework","Vision",
+                 "packaging/Updates.swift","packaging/NativeMedia.swift","tools/apple-reviewed-fixtures/ocr-core.swift"]
+        token="PASS native Vision synthetic bilingual image, bounds, language fallback and cancellation; non-GUI"
+    else:
+        raise ValueError("unknown case")
+    stage("fixture build",*args,"-o","Test")
+    stage("test architecture","/usr/bin/lipo","-archs","Test",marker="arm64")
+    evidence=stage(case,"./Test",marker=token,seconds=160)
+    if case=="speech":
+        assert b"Native speech asset explicit confirmation, progress, language switch, cancellation/stale completion and error UI PASS (synthetic asset state only; no asset download or audio inference)" in evidence.splitlines()
+    if case=="vision":
+        if b"Synthetic Chinese model available: true" in evidence.splitlines():
+            mark("PASS Chinese recognition")
+        elif b"Synthetic Chinese model available: false" in evidence.splitlines():
+            mark("UNVERIFIED Chinese model not present")
+        else:
+            raise ValueError("missing language state")
+
+
+def launch():
+    global negative, base, env
+    os.umask(0o077)
+    case=sys.argv[1]
+    lock=json.loads(Path("lock.json").read_bytes())
+    assert case in {"language","speech","vision","compile105","compile112","compilecombo"}
+    prefix="letter-"+("ocr" if case=="vision" else case)+"-reviewed."
+    with tempfile.TemporaryDirectory(dir="/private/tmp",prefix=prefix) as root, \
+         tempfile.NamedTemporaryFile(dir="/private/tmp",prefix="letter-deny-") as negative:
+        base=Path(root)
+        os.chdir(base)
+        for child in ("tmp","home","modules"):
+            Path(child).mkdir(mode=0o700)
+        env=dict(PATH="/usr/bin:/bin:/usr/sbin:/sbin",HOME=str(base/"home"),
+                 CFFIXED_USER_HOME=str(base/"home"),TMPDIR=str(base/"tmp")+"/",LANG="en_US.UTF-8")
+        Path("review.sb").write_text(profile_text(base))
+        mark(f"START {case} pinned files")
+        with ThreadPoolExecutor(3) as pool:
+            list(pool.map(fetch,lock[case].items()))
+        mark(f"PASS {len(lock[case])} SHA256 checks")
+        checks(case)
+        mark("COMPLETE "+case)
+
+
+if __name__ == "__main__":
+    try:
+        launch()
+    except Exception as error:
+        mark("STOP "+type(error).__name__)
+        sys.exit(1)

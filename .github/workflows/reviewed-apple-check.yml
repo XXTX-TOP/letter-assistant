@@ -1,0 +1,70 @@
+name: Reviewed Apple Silicon checks
+on:
+  push:
+    branches: ['codex/selfhost-mac-arm64-smoke-1224']
+    paths: ['.github/workflows/reviewed-apple-check.yml']
+permissions: {}
+concurrency:
+  group: reviewed-mac-arm64-1226
+  cancel-in-progress: false
+jobs:
+  check:
+    if: >-
+      github.event_name == 'push' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      github.repository_id == '1494600358' && github.actor_id == '69441812' &&
+      github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
+      github.ref == 'refs/heads/codex/selfhost-mac-arm64-smoke-1224' &&
+      github.event.before == 'fac05e6669d6a3643aab1ccc499434f676dd0958' &&
+      !github.event.created && !github.event.deleted && !github.event.forced &&
+      github.run_attempt == '1' && github.workflow_sha == github.sha
+    name: ARM64 · ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        include:
+          - target: language
+            pool: letter-mac-pool-check
+          - target: speech
+            pool: letter-mac-pool-check
+          - target: compilecombo
+            pool: letter-mac-pool-build
+          - target: vision
+            pool: letter-mac-pool-check
+          - target: compile105
+            pool: letter-mac-pool-build
+          - target: compile112
+            pool: letter-mac-pool-build
+    runs-on: [self-hosted, macOS, ARM64, '${{ matrix.pool }}']
+    timeout-minutes: 12
+    steps:
+      - name: Verify pinned inputs and run the isolated synthetic case
+        env:
+          CASE_NAME: ${{ matrix.target }}
+          RUN_POOL: ${{ matrix.pool }}
+          CONTROL_COMMIT: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$RUNNER_ENVIRONMENT" = self-hosted
+          case "$RUN_POOL:$RUNNER_NAME" in
+            letter-mac-pool-check:letter-mac-arm64|letter-mac-pool-check:letter-mac-arm64-compile-[2-5]) ;;
+            letter-mac-pool-build:letter-mac-arm64-compile-[6-9]|letter-mac-pool-build:letter-mac-arm64-compile-10) ;;
+            *) exit 2 ;;
+          esac
+          test "$(/usr/bin/uname -m)" = arm64
+          echo "Confirmed $RUN_POOL, $CASE_NAME on $RUNNER_NAME"
+          scratch=$(/usr/bin/mktemp -d /private/tmp/letter-mac-control.XXXXXXXX)
+          trap '/bin/rm -rf -- "$scratch"' EXIT
+          cd "$scratch"
+          isolated() { /usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$scratch" CFFIXED_USER_HOME="$scratch" TMPDIR="$scratch/" LANG=en_US.UTF-8 "$@"; }
+          while read -r digest file; do
+            isolated /usr/bin/curl -q --proto '=https' -fsS --retry 2 --retry-all-errors --max-time 30 --max-filesize 65536 \
+              -o "$file" "https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/$CONTROL_COMMIT/tools/mac-reviewed/$file"
+            printf '%s  %s\n' "$digest" "$file" | isolated /usr/bin/shasum -a 256 -c -
+          done <<'PIN'
+          62f37688bdc50f4af32d6d27b64c487630dccafcc4d4c76f18bdb31c5f45098b proof.py
+          a4a7b9c1efb9634e09aae4e06a5ca0cc2a8ed30f42359762d81dcdf5cfeaa837 lock.json
+          PIN
+          isolated /usr/bin/python3 -I -B proof.py "$CASE_NAME"
