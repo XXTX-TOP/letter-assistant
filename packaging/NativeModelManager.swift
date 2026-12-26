@@ -93,9 +93,19 @@ private final class ModelInstallProcess: @unchecked Sendable {
 
 @MainActor
 final class NativeModelManager:NSObject {
+    // Re-check at execution, but never broaden the permission captured at confirmation.
+    static func resolveRuntime(current:URL?,allowRuntimeDownload:Bool,
+                               prepare:() async throws -> URL) async throws -> URL? {
+        try Task.checkCancellation()
+        if let current {return current}
+        guard allowRuntimeDownload else{return nil}
+        return try await prepare()
+    }
+
     private weak var owner:NSWindow?
     private var panel:NSPanel?
-    private weak var picker:NSPopUpButton?
+    private var modelCards:[NSButton]=[]
+    private var selected:LocalAIBackend = .qwen25
     private weak var status:NSTextField?
     private weak var progress:NSProgressIndicator?
     private weak var install:NSButton?
@@ -109,7 +119,6 @@ final class NativeModelManager:NSObject {
     private var lastError:String?
     private let home=FileManager.default.homeDirectoryForCurrentUser
     private var resources:URL? { Bundle.main.resourceURL }
-    private var selected:LocalAIBackend {picker?.indexOfSelectedItem==1 ? .qwen3:.qwen25}
     private var supported:Bool {
 #if arch(arm64)
         if #available(macOS 14.0,*) {return FileManager.default.isExecutableFile(atPath:QwenConfiguration.sandbox.path)}
@@ -117,32 +126,40 @@ final class NativeModelManager:NSObject {
         return false
     }
 
-    func show(in window:NSWindow) {
-        guard panel==nil,window.attachedSheet==nil else{return}
-        let p=NSPanel(contentRect:NSRect(x:0,y:0,width:700,height:360),styleMask:[.titled],backing:.buffered,defer:false)
+    func show(in window:NSWindow,finished:@escaping ()->Void = {}) {
+        guard panel==nil,window.attachedSheet==nil else{finished();return}
+        let activity=LocalModelActivity(finished)
+        let p=NSPanel(contentRect:NSRect(x:0,y:0,width:760,height:430),styleMask:[.titled],backing:.buffered,defer:false)
         p.title="本地 AI 模型管理";p.isReleasedWhenClosed=false
         let note=NSTextField(wrappingLabelWithString:"模型和运行环境均为可选组件。只有明确点击安装并确认后才联网下载；不会修改系统 Python 或自动切换模型。")
-        let choices=NSPopUpButton(frame:.zero,pullsDown:false)
-        choices.addItems(withTitles:["Qwen2.5 1.5B · 约880 MB","Qwen3 1.7B · 约984 MB"])
-        choices.target=self;choices.action=#selector(selectionChanged)
+        let cards=LocalAIBackend.managedModels.enumerated().map { index,backend in
+            let button=NSButton(radioButtonWithTitle:backend.label+" · "+backend.downloadLabel,target:self,action:#selector(selectionChanged(_:)))
+            button.tag=index
+            return button
+        }
+        let choices=NSStackView(views:cards);choices.orientation = .vertical;choices.alignment = .leading;choices.spacing=10
         let state=NSTextField(wrappingLabelWithString:"")
         let meter=NSProgressIndicator();meter.minValue=0;meter.maxValue=100;meter.isIndeterminate=false;meter.doubleValue=0
-        let add=NSButton(title:"安装所选模型",target:self,action:#selector(installSelected))
+        let add=NSButton(title:"下载所选模型",target:self,action:#selector(installSelected))
         let local=NSButton(title:"导入本地目录",target:self,action:#selector(importSelected))
         let check=NSButton(title:"校验",target:self,action:#selector(verifySelected))
         let delete=NSButton(title:"删除所选模型",target:self,action:#selector(deleteSelected))
         let done=NSButton(title:"关闭",target:self,action:#selector(closeOrCancel))
         let row=NSStackView(views:[add,local,check,delete,done]);row.orientation = .horizontal;row.spacing=12
+        for button in [add,local,check,delete,done] {button.setContentCompressionResistancePriority(.required,for:.horizontal)}
         let cleanup=NSButton(title:"移除独立运行环境（保留模型）",target:self,action:#selector(deleteRuntime))
         let stack=NSStackView(views:[note,choices,state,meter,row,cleanup]);stack.orientation = .vertical;stack.alignment = .leading
         stack.edgeInsets=NSEdgeInsets(top:18,left:18,bottom:18,right:18);stack.spacing=12
         p.contentView=stack
         for v in [note,state,meter] {v.widthAnchor.constraint(equalTo:stack.widthAnchor,constant:-36).isActive=true}
-        owner=window;panel=p;picker=choices;status=state;progress=meter;install=add;importButton=local;verify=check;remove=delete;close=done;cleanRuntime=cleanup
+        owner=window;panel=p;modelCards=cards;status=state;progress=meter;install=add;importButton=local;verify=check;remove=delete;close=done;cleanRuntime=cleanup
         refresh()
         window.beginSheet(p){[weak self,weak p] _ in
-            guard let self,self.panel===p else{return}
-            self.task?.cancel();self.task=nil;self.epoch=nil;self.panel=nil;self.owner=nil
+            if let self,self.panel===p {
+                activity.cancel(self.task)
+                self.task?.cancel();self.task=nil;self.epoch=nil;self.panel=nil;self.owner=nil;self.modelCards=[]
+            }
+            activity.finish()
         }
     }
 
@@ -156,49 +173,63 @@ final class NativeModelManager:NSObject {
     private func refresh() {
         guard task==nil else{return}
         let exists=modelDirectory(selected).map{FileManager.default.fileExists(atPath:$0.path)} ?? false
-        picker?.isEnabled=true
-        install?.isEnabled=supported
-        importButton?.isEnabled=supported && !exists
+        for (index,button) in modelCards.enumerated() {
+            let backend=LocalAIBackend.managedModels[index]
+            let found=modelDirectory(backend).map{FileManager.default.fileExists(atPath:$0.path)} ?? false
+            let availability=found ? "已安装目录 · 使用前校验" : (backend.hasRequiredMemory ? "可下载" : "内存不足")
+            button.title=backend.label+" · "+backend.downloadLabel+" · "+availability
+            button.state = backend == selected ? .on:.off
+            button.isEnabled=true
+        }
+        install?.title=exists ? (python()==nil ? "准备运行环境" : "已安装目录") : "下载所选模型"
+        install?.isEnabled=supported && selected.hasRequiredMemory && (!exists || python()==nil)
+        importButton?.isEnabled=supported && selected.hasRequiredMemory && !exists
         verify?.isEnabled=supported && exists && python() != nil
         remove?.isEnabled=supported && exists
         close?.title="关闭"
         cleanRuntime?.isEnabled=supported && (managedRuntimeDirectory().map{FileManager.default.fileExists(atPath:$0.path)} ?? false)
         if !supported {status?.stringValue="此机需要 Apple 芯片、macOS 14+ 及系统网络隔离工具；原有功能正常使用。";return}
+        if !selected.hasRequiredMemory {status?.stringValue="DeepSeek 14B 实验模型要求至少32 GiB物理内存；已安装模型仍可校验或删除。";return}
         status?.stringValue=(python() == nil ? "运行环境未安装。" : "已检测本地运行环境。") +
             (exists ? " 已发现所选模型目录；使用前仍需校验。" : " 尚未安装所选模型。")
     }
 
-    @objc private func selectionChanged(){progress?.doubleValue=0;refresh()}
+    @objc private func selectionChanged(_ sender:NSButton){
+        guard task==nil,LocalAIBackend.managedModels.indices.contains(sender.tag) else{return}
+        selected=LocalAIBackend.managedModels[sender.tag];progress?.doubleValue=0;refresh()
+    }
 
     private func confirm(_ title:String,_ message:String,_ button:String)->Bool {
         let ask=NSAlert();ask.messageText=title;ask.informativeText=message;ask.addButton(withTitle:"取消");ask.addButton(withTitle:button)
         return ask.runModal() == .alertSecondButtonReturn
     }
     @objc private func installSelected(){
-        guard task==nil,supported,let dir=modelDirectory(selected) else{return}
+        guard task==nil,supported,selected.hasRequiredMemory,let dir=modelDirectory(selected) else{return}
         let exists=FileManager.default.fileExists(atPath:dir.path)
         if exists && python() != nil {status?.stringValue="所选模型已存在。请先校验；若需重装，请明确删除该型号后再安装。";return}
         let label=selected.label
+        let download=selected == .deepseek14 ? "约8.32 GB模型，首次另需约105 MB运行环境；建议至少10.5 GB空闲磁盘。较慢，请使用稳定网络。" : "预计约1 GB网络流量，建议使用稳定网络。"
         let text=exists ? "已发现模型目录，只准备独立运行环境并校验模型；不会覆盖模型。"
-            : "将下载 "+label+" 的固定版本文件，以及所需的独立 Python/MLX 运行环境（若未安装）。预计约 1 GB 网络流量，建议使用稳定网络。不会修改系统 Python。"
+            : "将下载 "+label+" 的固定版本文件，以及所需的独立 Python/MLX 运行环境（若未安装）。"+download+"不会修改系统 Python。"
         guard confirm("联网安装 "+label,text,"开始安装") else{return}
-        start(backend:selected,verifyOnly:exists)
+        start(backend:selected,verifyOnly:exists,allowRuntimeDownload:true)
     }
     @objc private func importSelected(){
-        guard task==nil,supported,let dest=modelDirectory(selected),!FileManager.default.fileExists(atPath:dest.path) else{return}
+        guard task==nil,supported,selected.hasRequiredMemory,let dest=modelDirectory(selected),!FileManager.default.fileExists(atPath:dest.path) else{return}
         let dialog=NSOpenPanel()
         dialog.canChooseDirectories=true;dialog.canChooseFiles=false;dialog.allowsMultipleSelection=false
         dialog.message="请选择与所选模型固定版本对应的本地文件目录。仅导入清单内文件。"
         guard dialog.runModal() == .OK,let source=dialog.url else{return}
-        let message=python()==nil ? "将核对并复制本地模型文件，同时联网准备独立 Python/MLX 环境；不从网络下载模型。" :
+        let allowRuntimeDownload=python()==nil
+        let message=allowRuntimeDownload ? "将核对并复制本地模型文件，同时联网准备独立 Python/MLX 环境；不从网络下载模型。" :
             "将逐文件核对并复制所选本地模型，不联网下载模型、不覆盖任何文稿。"
         guard confirm("导入 "+selected.label,message,"开始导入") else{return}
-        start(backend:selected,verifyOnly:false,source:source)
+        start(backend:selected,verifyOnly:false,allowRuntimeDownload:allowRuntimeDownload,source:source)
     }
 
     @objc private func verifySelected(){
         guard task==nil,supported,python() != nil else{return}
-        start(backend:selected,verifyOnly:true)
+        start(backend:selected,verifyOnly:true,allowRuntimeDownload:false)
     }
     @objc private func deleteSelected(){
         guard task==nil,supported,let dir=modelDirectory(selected),let id=selected.modelID,
@@ -211,7 +242,7 @@ final class NativeModelManager:NSObject {
               names.allSatisfy({(try? dir.appendingPathComponent($0).resourceValues(forKeys:[.isSymbolicLinkKey]).isSymbolicLink)==false}) else{
             status?.stringValue="目录结构异常，未删除任何内容。";return
         }
-        guard confirm("删除 "+selected.label+"？","只删除已确认的所选模型目录，保留另一个模型、运行环境及所有文稿。此操作不可撤销。","删除所选模型") else{return}
+        guard confirm("删除 "+selected.label+"？","只删除已确认的所选模型目录，保留其他模型、运行环境及所有文稿。此操作不可撤销。","删除所选模型") else{return}
         do{
             let trash=home.appendingPathComponent(".letter-qwen-delete-"+UUID().uuidString)
             try FileManager.default.moveItem(at:dir,to:trash)
@@ -231,16 +262,16 @@ final class NativeModelManager:NSObject {
               Set(names).isSubset(of:Set(["python",".letter-runtime-ready"])) else{
             status?.stringValue="独立运行环境目录结构异常，未删除任何内容。";return
         }
-        guard confirm("移除独立 Python/MLX 环境？","只删除本应用专用环境，系统 Python、用户手动安装的环境、两款模型与文稿均保留。下次可重新安装。","确认移除") else{return}
+        guard confirm("移除独立 Python/MLX 环境？","只删除本应用专用环境，系统 Python、用户手动安装的环境、所有模型与文稿均保留。下次可重新安装。","确认移除") else{return}
         do{let trash=home.appendingPathComponent(".letter-qwen-runtime-delete-"+UUID().uuidString)
             try FileManager.default.moveItem(at:dir,to:trash);try FileManager.default.removeItem(at:trash)
             refresh();status?.stringValue="独立运行环境已移除，模型和文稿保留。"
         }catch{status?.stringValue="未能完成运行环境移除，请检查权限。"}
     }
 
-    private func start(backend:LocalAIBackend,verifyOnly:Bool,source:URL?=nil) {
+    private func start(backend:LocalAIBackend,verifyOnly:Bool,allowRuntimeDownload:Bool,source:URL?=nil) {
         guard let id=backend.modelID,let resources else{return}
-        let token=UUID();epoch=token;lastError=nil;picker?.isEnabled=false;install?.isEnabled=false;importButton?.isEnabled=false;verify?.isEnabled=false;remove?.isEnabled=false;cleanRuntime?.isEnabled=false
+        let token=UUID();epoch=token;lastError=nil;modelCards.forEach{$0.isEnabled=false};install?.isEnabled=false;importButton?.isEnabled=false;verify?.isEnabled=false;remove?.isEnabled=false;cleanRuntime?.isEnabled=false
         close?.title="取消任务";progress?.doubleValue=0
         let handler:@Sendable(ModelInstallEvent)->Void = { [weak self] event in
             Task{@MainActor [weak self] in
@@ -251,9 +282,12 @@ final class NativeModelManager:NSObject {
         task=Task{[weak self] in
             guard let self else{return}
             do{
-                let executable:URL
-                if let current=self.python(){executable=current}
-                else{executable=try await self.prepareRuntime(resources:resources,token:token,events:handler)}
+                guard let executable=try await Self.resolveRuntime(current:self.python(),allowRuntimeDownload:allowRuntimeDownload,prepare:{
+                    try await self.prepareRuntime(resources:resources,token:token,events:handler)
+                }) else{
+                    self.lastError="本地运行环境已不可用，未联网。请确认运行环境后重试。"
+                    throw ModelInstallFailure.unavailable
+                }
                 try Task.checkCancellation()
                 let command=verifyOnly ? "verify-model":(source==nil ? "install-model":"import-model")
                 var arguments=["-I","-B",resources.appendingPathComponent("model_manager.py").path,command,"--model",id]

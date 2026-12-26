@@ -25,6 +25,8 @@ parts = ('header.html','diagnostics.js','layout.js','font-library.js','marks.js'
 if native:
     parts += ('peer-state.js','peer-media.js','peer.js','mac-vault.js','mac-workspace.js')
 parts += ('log-trace.js','log-ui.js','phrase-index.js','general-office-lexicon.js','professional-word-candidates.js','original-office-completion.js','completion-policy.js','adaptive-completion.js','inline-completion.js')
+# The independent native semantic provider is loaded after the shared completion controller.
+parts += ('semantic-completion.js',)
 html='\n'.join((src/p).read_text(encoding='utf-8') for p in parts)+'\n</script>\n</body>\n</html>\n'
 from completion_catalog import embed_completion
 html=embed_completion(html,root)

@@ -61,6 +61,11 @@ swiftc -parse-as-library -O -target "$(uname -m)-apple-macos11.0" \
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" \
   packaging/VaultStore.swift tests/VaultStoreTest.swift -o "$base/VaultChecks"
 "$base/VaultChecks"
+# A local confirmation must not acquire download permission if the runtime disappears.
+swiftc -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$(uname -m)-apple-macos11.0" \
+  -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
+  packaging/NativeAI.swift packaging/NativeModelManager.swift tests/ModelRuntimeConsentTest.swift -o "$base/ConsentChecks"
+"$base/ConsentChecks"
 # Compile the real adapter on the current SDK plus its older-SDK fallback.
 for mode in normal disabled; do
   flags=()
@@ -70,6 +75,18 @@ for mode in normal disabled; do
     packaging/NativeAI.swift tests/NativeAITest.swift -o "$base/AIChecks"
   "$base/AIChecks"
 done
+swiftc -O -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$(uname -m)-apple-macos11.0" \
+  -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
+  packaging/NativeAI.swift tests/NativeFunctionPolicyTest.swift -o "$base/FunctionPolicyChecks"
+"$base/FunctionPolicyChecks" tests/route-policy-90.json
+swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
+  -D LETTER_TEST_FIXTURES -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
+  packaging/NativeAI.swift tests/NativeFunctionDispatchTest.swift -o "$base/FunctionDispatchChecks"
+"$base/FunctionDispatchChecks"
+swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
+  -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
+  packaging/NativeAI.swift packaging/NativeSemanticCompletion.swift tests/NativeSemanticCompletionTest.swift -o "$base/SemanticCompletionChecks"
+"$base/SemanticCompletionChecks" local_ai
 swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework PDFKit \
   packaging/NativePDFReview.swift tests/NativePDFReviewTest.swift -o "$base/PDFReviewChecks"
@@ -85,7 +102,7 @@ swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
 "$base/FilingSQLiteChecks"
 swiftc -parse-as-library -O -target "$(uname -m)-apple-macos11.0" \
   -D LETTER_TEST_FIXTURES -module-cache-path "$base/cache" -framework Cocoa -framework WebKit \
-  "$base/main.swift" packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/NativeHelp.swift packaging/WordAddin.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift packaging/LayoutProof.swift packaging/NativePeer.swift packaging/VaultStore.swift packaging/NativeVault.swift packaging/NativeQuickLook.swift packaging/NativeAI.swift packaging/NativeThumbnails.swift packaging/NativeFileIntegrity.swift packaging/NativeLanguage.swift packaging/NativeSpeech.swift packaging/NativeDocKind.swift packaging/NativeModelManager.swift packaging/OFDReader.swift packaging/NativePDFReview.swift packaging/NativeOfficeLinks.swift packaging/NativeFilingSQLite.swift -lsqlite3 -o "$base/NativeQA"
+  "$base/main.swift" packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/NativeHelp.swift packaging/WordAddin.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift packaging/LayoutProof.swift packaging/NativePeer.swift packaging/VaultStore.swift packaging/NativeVault.swift packaging/NativeQuickLook.swift packaging/NativeAI.swift packaging/NativeThumbnails.swift packaging/NativeFileIntegrity.swift packaging/NativeLanguage.swift packaging/NativeSpeech.swift packaging/NativeDocKind.swift packaging/NativeModelManager.swift packaging/NativeSemanticCompletion.swift packaging/OFDReader.swift packaging/NativePDFReview.swift packaging/NativeOfficeLinks.swift packaging/NativeFilingSQLite.swift -lsqlite3 -o "$base/NativeQA"
 node - "$base" <<'JS'
 const p=require('./src/project.js'),fs=require('fs'),path=require('path');
 const {kinds,codes}=require('./src/resident.js');

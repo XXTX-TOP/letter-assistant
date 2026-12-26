@@ -230,7 +230,7 @@
     const c=new AbortController();controller=c;
     try{
      if(!provider.enabled())return clear();
-     const context=Object.freeze({kind:s.kind,prefix:s.prefix});
+     const context=globalThis.letterSemanticCompletion?.contextFor?.(s.kind,s.prefix,s.value.slice(Math.max(0,s.pos-240),s.pos))??Object.freeze({kind:s.kind,prefix:s.prefix});
      const suffix=await provider.suggest(context,c.signal);
      if(token!==generation||c.signal.aborted||state!==s)return;
      if(!provider.enabled()||!validSuffix(suffix)||!same(s))return clear();
