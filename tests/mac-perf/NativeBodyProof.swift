@@ -54,6 +54,16 @@ import WebKit
             input.insertText(text, replacementRange: current)
             input.breakUndoCoalescing()
         }
+        // Measure the real controls, not a fixed raster crop. Status length
+        // must not move the primary button, even at the minimum sheet width.
+        func trailing(_ button: NSButton) -> Bool {
+            guard let content = panel.contentView else { return false }
+            content.layoutSubtreeIfNeeded()
+            let rect = button.convert(button.bounds, to: content)
+            let gap = content.bounds.maxX - rect.maxX
+            return button.window === panel && !button.isHiddenOrHasHiddenAncestor &&
+                (8...25).contains(gap) && rect.width > 30 && rect.width < 130 && content.bounds.contains(rect)
+        }
         let ok: Bool
         switch operation {
         #if LETTER_BODY_PROFILE
@@ -75,13 +85,18 @@ import WebKit
         case "ready":
             ok = !bridge.validateMenuItem(menu.items[0]) && panel.isVisible && panel.firstResponder === input && input.string == original &&
                  input.selectedRange() == selected && input.canLeave && !history.canUndo &&
-                 find.query.isHidden && find.query.stringValue.isEmpty && find.show.window === panel
+                 find.query.isHidden && find.query.stringValue.isEmpty && trailing(find.show) && trailing(bridge.fixtureDoneButton)
+        case "narrow":
+            panel.setContentSize(NSSize(width: panel.contentMinSize.width, height: 325))
+            ok = trailing(find.show) && trailing(bridge.fixtureDoneButton) &&
+                input.selectedRange() == selected && history.canUndo == false
         case "find-marked":
             let marked = input.markedRange()
             find.show.performClick(nil)
             ok = input.hasMarkedText() && marked == input.markedRange() && panel.firstResponder === input &&
                  find.query.isHidden && bridge.fixtureRevision == 0
         case "find":
+            let initial = bridge.fixtureDoneButton.convert(bridge.fixtureDoneButton.bounds, to: panel.contentView)
             guard find.show.keyEquivalent == "f", find.show.keyEquivalentModifierMask == .command,
                   find.previous.keyEquivalent == "g", find.previous.keyEquivalentModifierMask == [.command, .shift],
                   find.next.keyEquivalent == "g", find.next.keyEquivalentModifierMask == .command else {
@@ -103,7 +118,11 @@ import WebKit
             find.previous.performClick(nil)
             let found = NSRange(location: 1, length: 2)
             guard input.selectedRange() == found, let content = panel.contentView,
-                  snapshot(content, "finding") else { replyHandler(nil, "previous scalar"); return }
+                  trailing(find.done), trailing(bridge.fixtureDoneButton),
+                  initial == bridge.fixtureDoneButton.convert(bridge.fixtureDoneButton.bounds, to: content),
+                  snapshot(content, content.bounds.width < 390 ? "finding-narrow" : "finding") else {
+                replyHandler(nil, "previous scalar or shifted controls"); return
+            }
             func setQuery(_ text: String) {
                 field.insertText(text, replacementRange: NSRange(location: 0, length: field.string.utf16.count))
             }
@@ -114,7 +133,9 @@ import WebKit
             field.doCommand(by: #selector(NSResponder.insertNewline(_:)))
             guard input.selectedRange() == selected else { replyHandler(nil, "return to match"); return }
             field.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
-            ok = input.canLeave && panel.firstResponder === input && find.query.isHidden && input.string == original &&
+            ok = trailing(find.show) && trailing(bridge.fixtureDoneButton) &&
+                 initial == bridge.fixtureDoneButton.convert(bridge.fixtureDoneButton.bounds, to: content) &&
+                 input.canLeave && panel.firstResponder === input && find.query.isHidden && input.string == original &&
                  input.selectedRange() == selected && !history.canUndo && bridge.fixtureRevision == 0
         case "mark":
             mark()
@@ -132,7 +153,7 @@ import WebKit
             guard let content = panel.contentView, input.string == committed, input.canLeave else {
                 replyHandler(false, nil); return
             }
-            ok = snapshot(content, "committed")
+            ok = trailing(bridge.fixtureDoneButton) && snapshot(content, "committed")
         case "undo":
             guard history.canUndo else { replyHandler(false, nil); return }
             history.undo()

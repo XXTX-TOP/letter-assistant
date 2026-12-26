@@ -46,6 +46,7 @@ fi
 "$dir/probe" "$dir/LetterAssistant.html" "$PWD/tests/mac-perf/native-body-window.js" "$out/result.json"
 test -s "$out/committed.png"
 test -s "$out/finding.png"
+test -s "$out/finding-narrow.png"
 # Link the actual app separately, without adding test hooks or test-only flags.
 python3 -B - "$dir" <<'PY'
 from pathlib import Path

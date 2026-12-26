@@ -162,6 +162,7 @@ import WebKit
         scroll.documentView = editor
         note.font = .systemFont(ofSize: 12)
         note.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        note.setContentHuggingPriority(.init(230), for: .horizontal)
         status("⌘ ↩  完成编辑")
         copy.isHidden = true
         done.title = "完成"
@@ -170,6 +171,10 @@ import WebKit
         done.keyEquivalentModifierMask = .command
         let controls = NSStackView(views: [copy, done])
         controls.spacing = 8
+        controls.distribution = .fill
+        for button in [copy, done] {
+            button.setContentHuggingPriority(.required, for: .horizontal)
+        }
         for item in [title, scroll, note, controls] as [NSView] {
             item.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(item)
@@ -328,6 +333,7 @@ import WebKit
     func windowShouldClose(_ sender: NSWindow) -> Bool { finish(); return false }
 
     #if LETTER_TEST_FIXTURES
+    var fixtureDoneButton: NSButton { done }
     var fixtureFinder: NativeBodyFindBar? { finder }
     var fixtureView: NativeBodyInput? { input }
     var fixtureSheet: NSPanel? { sheet }
@@ -364,12 +370,13 @@ import WebKit
         query.setAccessibilityLabel("查找正文")
         query.delegate = self
         for field in [hint, query] {
-            field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+            field.setContentHuggingPriority(.init(230), for: .horizontal)
             field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         }
         func button(_ b: NSButton, _ title: String, _ action: Selector, _ key: String, _ tip: String) {
             b.title = title
             b.bezelStyle = .rounded
+            b.setContentHuggingPriority(.required, for: .horizontal)
             b.target = self
             b.action = action
             b.keyEquivalent = key
@@ -382,6 +389,7 @@ import WebKit
         button(next, "下一处", #selector(step(_:)), "g", "查找下一处（⌘G）")
         button(done, "收起", #selector(hideSearch), "", "返回正文（Esc）")
         row.orientation = .horizontal
+        row.distribution = .fill
         row.alignment = .centerY
         row.spacing = 6
         row.detachesHiddenViews = true

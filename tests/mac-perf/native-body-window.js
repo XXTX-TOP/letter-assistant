@@ -111,7 +111,7 @@ try{
  doc.focus();doc.setSelectionRange(3,5);
  await run('menu');await wait(()=>docButton.disabled,'announcement lock');
  await pause(450);await run('ready');
- await run('find');
+ await run('narrow');await run('find');
  check(doc.value===original&&projectUI.stamp===stamp&&docSaved().body===original,'find changed the announcement');
  await run('mark');await run('find-marked');await run('cancel');await run('mark');
  check(doc.value===original&&projectUI.stamp===stamp&&docSaved().body===original,'announcement preedit');
