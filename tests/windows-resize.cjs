@@ -1,7 +1,7 @@
 // Runs in the existing Windows workflow against its installed, offline editor.
 require('./hosted-only.cjs');
 const assert=require('node:assert/strict');
-module.exports=async function resize(page){
+module.exports=async function resize(page,resizeViewport=size=>page.setViewportSize(size)){
  const snapshot=await page.evaluate(()=>{
   const body=document.getElementById('body');
   body.focus({preventScroll:true});body.setSelectionRange(3,7);
@@ -34,7 +34,7 @@ module.exports=async function resize(page){
  await page.evaluate(()=>document.getElementById('plus').click());
  const manual=await geometry();
  for(const [width,height] of [[1000,690],[795,610],[1590,950],[1280,800]]){
-  await page.setViewportSize({width,height});
+  await resizeViewport({width,height});
   const state=await geometry();
   assert.deepEqual(state.hits,[],'moved or blocked actions at '+width);
   assert.deepEqual(state.selection,[true,3,7]);
@@ -43,12 +43,12 @@ module.exports=async function resize(page){
  }
  await page.evaluate(()=>document.getElementById('fit').click());
  await fit('restore');
- await page.setViewportSize({width:945,height:705});await fit('resize');
+ await resizeViewport({width:945,height:705});await fit('resize');
  // A resized inspector or a native scrollbar can change the workspace without window.resize.
  await page.evaluate(()=>document.querySelector('.view').style.width='86%');
  await fit('container-only');
  await page.evaluate(()=>document.querySelector('.view').style.removeProperty('width'));
- await page.setViewportSize({width:1280,height:800});await fit('restore split');
+ await resizeViewport({width:1280,height:800});await fit('restore split');
  const failed=await testInnerWidth(page);
  if(await testCapture(page))failed.push('capture');
  assert.deepEqual(failed,[],'fit must settle after changing only the inside of the preview');

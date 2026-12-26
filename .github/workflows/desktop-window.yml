@@ -1,0 +1,37 @@
+name: Desktop window resizing in Windows VM
+on:
+  push:
+    branches: ['codex/integrate-105-112-1226']
+    paths:
+      - 'src/workspace.css'
+      - 'src/preview.js'
+      - 'src/editor.js'
+      - 'tests/windows-resize.cjs'
+      - 'tests/windows-desktop.cjs'
+      - '.github/workflows/desktop-window.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  visible-edge:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/npm-test-cache
+      - name: Test real window resizing in the offline editor
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne "github-hosted") { throw "Requires an isolated hosted VM" }
+          python -B build.py
+          if ($LASTEXITCODE) { throw "Editor build failed" }
+          node tests/windows-desktop.cjs dist/LetterAssistant.html
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: edge-window-${{ github.sha }}
+          path: ${{ runner.temp }}/edge-window/
+          retention-days: 5
+          if-no-files-found: warn
