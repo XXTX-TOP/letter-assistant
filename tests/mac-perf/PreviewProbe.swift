@@ -16,8 +16,13 @@ import WebKit
     private var creating = 0.0, navigating = 0.0
     private var messages = 0
     private var messageBytes = 0
-    private let hosted = ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted"
-        && ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true"
+    // Existing JS uses "hosted" for disposable UI mode, not the runner provider.
+    private let hosted: Bool = {
+        let env = ProcessInfo.processInfo.environment
+        return env["GITHUB_ACTIONS"]=="true" && ((env["RUNNER_ENVIRONMENT"]=="github-hosted" && env["RUNNER_ARCH"]=="X64") ||
+             (env["RUNNER_ENVIRONMENT"]=="self-hosted" && env["RUNNER_ARCH"]=="ARM64" &&
+              env["LETTER_MAC_ISOLATED"]=="1" && env["GITHUB_REPOSITORY_ID"]=="1494600358"))
+    }()
     private var elapsed: Double { (ProcessInfo.processInfo.systemUptime-start)*1000 }
 
     static func main() throws {
@@ -114,6 +119,7 @@ import WebKit
                     data["desktopBridgeJsonBytes"] = self.messageBytes
                     data["probeWallMs"] = self.elapsed
                     data["hosted"] = self.hosted
+                    data["runnerEnvironment"] = ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] ?? "standalone"
                     data["webProcessRssBytes"] = NSNull()
                     let report = try JSONSerialization.data(withJSONObject: data, options: [.sortedKeys])
                     try report.write(to: URL(fileURLWithPath: CommandLine.arguments[3]), options: .atomic)

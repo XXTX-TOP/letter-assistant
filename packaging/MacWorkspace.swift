@@ -20,6 +20,7 @@ final class MacWorkspace: NSObject, NSToolbarDelegate {
     private var ready = false
     private var appearance = ""
     private var beforeReading = false
+    var openReviewCenter:(()->Void)?
 
     typealias ID = NSToolbarItem.Identifier
     private static let commands: [(String, String, String, String)] = [
@@ -139,9 +140,17 @@ final class MacWorkspace: NSObject, NSToolbarDelegate {
     func toolbarDefaultItemIdentifiers(_ toolbar:NSToolbar) -> [ID] {
         [.toggleSidebar,.sidebarTrackingSeparator,.flexibleSpace,ID("appearance"),.space,
          ID("fresh"),ID("open"),ID("importWord"),ID("save"),ID("peerButton"),.space,ID("printPdf"),ID("export"),
-         .space,ID("format"),ID("document")]
+         .space,ID("reviewCenter"),ID("format"),ID("document")]
     }
     func toolbar(_ toolbar:NSToolbar, itemForItemIdentifier id:ID, willBeInsertedIntoToolbar flag:Bool) -> NSToolbarItem? {
+        if id.rawValue=="reviewCenter" {
+            let item=NSToolbarItem(itemIdentifier:id)
+            item.label="审阅中心";item.title=item.label
+            item.image=NSImage(systemSymbolName:"doc.text.magnifyingglass",accessibilityDescription:item.label)
+            item.toolTip="打开文档审阅中心";item.target=self;item.action=#selector(showReviewCenter)
+            item.isBordered=true;item.visibilityPriority = .high
+            return item
+        }
         if ["format","document"].contains(id.rawValue) {
             let item=NSToolbarItem(itemIdentifier:id)
             let format=id.rawValue=="format"
@@ -235,6 +244,7 @@ final class MacWorkspace: NSObject, NSToolbarDelegate {
         if let fields=info["options"] as? [String:Any] { inspector.refresh(fields,kind:active,reading:mode) }
     }
 
+    @objc private func showReviewCenter() {openReviewCenter?()}
     @objc private func switchInspector(_ sender:AnyObject) {
         let key=(sender as? NSToolbarItem)?.itemIdentifier.rawValue ?? (sender as? NSMenuItem)?.identifier?.rawValue
         guard let key,["format","document"].contains(key) else {return}

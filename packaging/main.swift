@@ -114,13 +114,18 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private let thumbnails = NativeThumbnails()
     private let speechTool = NativeSpeechTool()
     private let fileIntegrity = NativeFileIntegrity()
+    private let reviewActionMenu=NSMenu()
+    private var reviewCommands=[String:NSMenuItem]()
+    private weak var reviewPanel:NSPanel?
     fileprivate var startup:NativeStage?
-    // Explicit hosted validation only. Reuse the existing readiness check
+    // Explicit isolated CI validation only. Reuse the existing readiness check
     // and emit one static status to redirected stdout, never document data.
     private var hostedStartupProbe:Bool = {
         let env=ProcessInfo.processInfo.environment
         return env["LETTER_HOSTED_STARTUP_PROBE"]=="1" &&
-            env["RUNNER_ENVIRONMENT"]=="github-hosted" && env["GITHUB_ACTIONS"]=="true"
+            ((env["RUNNER_ENVIRONMENT"]=="github-hosted" && env["RUNNER_ARCH"]=="X64") ||
+             (env["RUNNER_ENVIRONMENT"]=="self-hosted" && env["RUNNER_ARCH"]=="ARM64" &&
+              env["LETTER_MAC_ISOLATED"]=="1" && env["GITHUB_REPOSITORY_ID"]=="1494600358")) && env["GITHUB_ACTIONS"]=="true"
     }()
     private func finishStartup(_ ready:Bool){
         startup?.end(ready)
@@ -174,15 +179,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         edit.addItem(.separator())
         let ai = edit.addItem(withTitle:"本地 AI 审阅…",action:#selector(openLocalAI),keyEquivalent:"")
         ai.target=self
-        let modelManager = edit.addItem(withTitle:"本地 AI 模型管理…",action:#selector(openModelManager),keyEquivalent:"")
-        modelManager.target=self
         let languageItem=edit.addItem(withTitle:"本机文字复核…",action:#selector(showLanguageReview),keyEquivalent:"")
         languageItem.target=self
         let editItem = NSMenuItem();menu.addItem(editItem);editItem.submenu=edit
-        let viewMenu = NSMenu(title:"阅读")
-        let viewItem=NSMenuItem();menu.addItem(viewItem);viewItem.submenu=viewMenu
-        let ofdItem=viewMenu.addItem(withTitle:"打开 OFD 阅读器（实验版）…",action:#selector(openOFDReader(_:)),keyEquivalent:"")
-        ofdItem.target=self
         NSApp.mainMenu = menu
         let config = WKWebViewConfiguration()
 #if arch(arm64)
@@ -223,35 +222,43 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         window.minSize=NSSize(width:860,height:590)
 #if compiler(>=6.2)
         if #available(macOS 26, *) {
-            desktop=MacWorkspace(window:window,web:web,menu:menu)
+            let workspace=MacWorkspace(window:window,web:web,menu:menu)
+            workspace.openReviewCenter={ [weak self] in self?.showReviewCenter() }
+            desktop=workspace
         } else {
             window.contentView=web
         }
 #else
         window.contentView=web
 #endif
-        quickLook.add(to:menu,owner:window)
-        thumbnails.add(to:menu,owner:window)
-        let localTools=NSMenu(title:"本机工具")
-        let toolsEntry=NSMenuItem()
-        menu.addItem(toolsEntry)
-        toolsEntry.submenu=localTools
-        let ocr=localTools.addItem(withTitle:"图片文字识别…",action:#selector(openLocalOCR(_:)),keyEquivalent:"")
-        ocr.target=self
-        let toolMenu=localTools
-        let speechItem=toolMenu.addItem(withTitle:"本地录音转文字…",action:#selector(showSpeechTool),keyEquivalent:"")
-        speechItem.target=self
-        pdfReview.installMenu(menu)
-        fileIntegrity.add(to:menu,owner:window)
-        docKind.add(to:menu,owner:window)
+        // Existing feature targets are reused instead of duplicating their I/O.
+        reviewCommands["quicklook"]=quickLook.add(to:reviewActionMenu,owner:window)
+        reviewCommands["attachments"]=thumbnails.add(to:reviewActionMenu,owner:window)
+        reviewCommands["integrity"]=fileIntegrity.add(to:reviewActionMenu,owner:window)
+        reviewCommands["kind"]=docKind.add(to:reviewActionMenu,owner:window)
+        func command(_ id:String,_ title:String,_ action:Selector,_ target:AnyObject) {
+            let item=NSMenuItem(title:title,action:action,keyEquivalent:"")
+            item.target=target
+            reviewCommands[id]=item
+        }
+        command("pdf","PDF 文档复核",#selector(NativePDFReview.openPDF(_:)),pdfReview)
+        command("ofd","OFD 阅读器（实验版）",#selector(openOFDReader(_:)),self)
+        command("ocr","图片文字识别",#selector(openLocalOCR(_:)),self)
+        command("speech","本地录音转文字",#selector(showSpeechTool),self)
+        command("ai","本地 AI 审阅",#selector(openLocalAI),self)
+        command("language","本机文字复核",#selector(showLanguageReview),self)
+        command("models","本地 AI 模型管理",#selector(openModelManager),self)
+        command("spotlight","本机标题索引",#selector(showSpotlightTitles),self)
+        let review=NSMenu(title:"审阅")
+        let reviewEntry=NSMenuItem()
+        menu.addItem(reviewEntry);reviewEntry.submenu=review
+        let center=review.addItem(withTitle:"打开文档审阅中心…",action:#selector(showReviewCenter),keyEquivalent:"")
+        center.target=self
         let help=NSMenu(title:"帮助")
         let helpEntry=NSMenuItem()
         menu.addItem(helpEntry)
         helpEntry.submenu=help
         NSApp.helpMenu=help
-        let indexItem=help.addItem(withTitle:"本机 Spotlight 标题索引…",action:#selector(showSpotlightTitles),keyEquivalent:"")
-        indexItem.target=self
-        help.addItem(.separator())
         let manual=help.addItem(withTitle:"工作联系函助手帮助",action:#selector(showGuide(_:)),keyEquivalent:"/")
         manual.image=NSImage(systemSymbolName:"lightbulb",accessibilityDescription:nil)
         manual.identifier = .init("guideButton")
@@ -277,6 +284,78 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps:true)
         web.loadFileURL(page,allowingReadAccessTo:page)
+    }
+    @objc private func showReviewCenter() {
+        guard let window,window.attachedSheet==nil,reviewPanel==nil else{return}
+        let panel=NSPanel(contentRect:NSRect(x:0,y:0,width:750,height:500),styleMask:[.titled],backing:.buffered,defer:false)
+        panel.title="文档审阅中心"
+        panel.isReleasedWhenClosed=false
+        let root=NSStackView()
+        root.orientation = .vertical
+        root.alignment = .leading
+        root.spacing=12
+        root.edgeInsets=NSEdgeInsets(top:22,left:24,bottom:20,right:24)
+        let headline=NSTextField(labelWithString:"文档审阅中心")
+        headline.font=NSFont.systemFont(ofSize:24,weight:.semibold)
+        root.addArrangedSubview(headline)
+        let subtitle=NSTextField(wrappingLabelWithString:"集中阅读、提取信息和复核文稿。所有操作按需启动；不会自动修改原文。")
+        subtitle.textColor = .secondaryLabelColor
+        root.addArrangedSubview(subtitle)
+        let sections:[(String,[(String,String,String,String)])]=[
+            ("阅读与附件",[("pdf","PDF 复核","doc.richtext","本机浏览、缩放与搜索"),("ofd","OFD 阅读器","doc.text","实验版离线预览"),("quicklook","文件快览","eye","系统原生只读预览"),("attachments","图片附件","photo.on.rectangle","浏览本机缩略图")]),
+            ("智能审阅",[("ai","本地 AI 审阅","sparkles","选中文字后生成审阅建议"),("language","文字复核","text.magnifyingglass","语言与标点检查"),("ocr","图片转文字","text.viewfinder","本机扫描图片识别"),("speech","录音转文字","waveform","本机语音识别")]),
+            ("文书与安全",[("kind","文种推荐","list.bullet.rectangle","确认适合的公文文种"),("integrity","文件校验","checkmark.shield","本机 SHA-256 完整性"),("spotlight","标题索引","magnifyingglass","自选文件的本机索引"),("models","模型管理","cpu","安装、校验与选择模型")])
+        ]
+        for (title,entries) in sections {
+            let heading=NSTextField(labelWithString:title)
+            heading.font = .systemFont(ofSize:12,weight:.semibold)
+            heading.textColor = .secondaryLabelColor
+            root.addArrangedSubview(heading)
+            let row=NSStackView()
+            row.orientation = .horizontal
+            row.distribution = .fillEqually
+            row.spacing=10
+            for (id,label,icon,detail) in entries {
+                let button=NSButton(title:label,target:self,action:#selector(reviewAction(_:)))
+                button.identifier = .init(id)
+                button.image=NSImage(systemSymbolName:icon,accessibilityDescription:nil)
+                button.imagePosition = .imageLeading
+                button.bezelStyle = .rounded
+                button.controlSize = .large
+                button.toolTip=detail
+                button.heightAnchor.constraint(equalToConstant:40).isActive=true
+                button.setAccessibilityLabel(label+"，"+detail)
+                let caption=NSTextField(wrappingLabelWithString:detail)
+                caption.font = .systemFont(ofSize:10)
+                caption.textColor = .secondaryLabelColor
+                caption.alignment = .center
+                let cell=NSStackView(views:[button,caption])
+                cell.orientation = .vertical;cell.alignment = .width;cell.spacing=3
+                row.addArrangedSubview(cell)
+            }
+            root.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo:root.widthAnchor,constant:-48).isActive=true
+        }
+        let close=NSButton(title:"关闭",target:self,action:#selector(closeReviewCenter))
+        close.bezelStyle = .rounded;close.keyEquivalent="\u{1b}"
+        root.addArrangedSubview(close)
+        panel.contentView=root
+        reviewPanel=panel
+        window.beginSheet(panel){[weak self] _ in self?.reviewPanel=nil}
+    }
+    @objc private func closeReviewCenter() {
+        if let panel=reviewPanel,let window {window.endSheet(panel)}
+    }
+    @objc private func reviewAction(_ sender:NSButton) {
+        guard let id=sender.identifier?.rawValue,let item=reviewCommands[id],
+              let action=item.action,let panel=reviewPanel,let window else{return}
+        window.endSheet(panel)
+        // Next run-loop turn lets the native sheet detach before an existing
+        // feature opens its own picker or sheet; this does not access files.
+        DispatchQueue.main.async { [weak self] in
+            guard let self,self.window.attachedSheet==nil else{return}
+            NSApp.sendAction(action,to:item.target,from:item)
+        }
     }
     @objc private func openModelManager() {
         localModelManager.show(in:window)
