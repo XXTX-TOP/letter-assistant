@@ -17,7 +17,7 @@ on:
         options: [self-hosted]
       reviewed_sha:
         description: Exact reviewed branch HEAD (required for self-hosted)
-        required: false
+        required: true
         type: string
 permissions:
   contents: read
@@ -27,7 +27,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: letter-mac-arm64-isolated
+          - runner: ${{ github.event_name == 'workflow_dispatch' && 'letter-mac-pool-build' || 'letter-mac-arm64-isolated' }}
             arch: arm64
           - runner: macos-15-intel
             arch: x86_64
@@ -40,7 +40,7 @@ jobs:
       github.ref == 'refs/heads/codex/integrate-105-112-1226' &&
       github.ref_type == 'branch' && github.run_attempt == 1 && github.sha == inputs.reviewed_sha &&
       github.workflow_sha == github.sha) && '["self-hosted","macOS","ARM64","letter-mac-pool-build"]' ||
-      (github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      (github.event_name != 'workflow_dispatch' && github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
       github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.id == 1494600358 &&
       github.event.pull_request.user.id == 69441812)) && github.event_name != 'pull_request_target') &&
@@ -69,7 +69,7 @@ jobs:
       - name: Verify reviewed route and run the pinned sources without checkout
         if: github.event_name == 'workflow_dispatch' && matrix.arch == 'arm64'
         env:
-          CONTROL_COMMIT: 714c115abbbdd94daea7d63db1941e4381d00a6c
+          CONTROL_COMMIT: 629cb62c158d2face6808b7ed6c511c0a8e673b2
           VERIFIED_WORKFLOW: ${{ github.workflow_sha }}
           REVIEWED_SHA: ${{ inputs.reviewed_sha }}
         run: |
@@ -102,8 +102,8 @@ jobs:
             test "$(/usr/bin/wc -c < "$file")" -eq "$size"
             printf '%s  %s\n' "$digest" "$file" | isolated /usr/bin/shasum -a 256 -c -
           done <<'PIN'
-          ba4b09a124b35e8f351a42aa7bd24a4b2d6e945f9c3f639dff37e421c61b3e46 17799 proof.py proof.py
-          d75036cee46acca6b463c3672be91e977c44093740ab1fc3a32f415c3923d637 10201 lock.json native.json
+          5ef11f54b75fdb1ec080a7517a30c330e804b81df4c5e48e48c8454298c16669 17979 proof.py proof.py
+          ca1bb6a4f7fc492ce99e130ef4c20fec6c17775ec6af58413ebaaa315cadf8d2 10201 lock.json native.json
           PIN
           isolated /usr/bin/python3 -I -B proof.py applanguage "$GITHUB_SHA"
       - uses: actions/checkout@v4
