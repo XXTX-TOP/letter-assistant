@@ -14,7 +14,7 @@ jobs:
       github.repository_id == '1494600358' && github.actor_id == '69441812' &&
       github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       github.ref == 'refs/heads/codex/selfhost-mac-arm64-smoke-1224' &&
-      github.event.before == '846442ff74063ea47abf718c3e7087eedac9cd51' &&
+      github.event.before == '4bfe549ce95b5c4153c7c85e2313b5554979f772' &&
       !github.event.created && !github.event.deleted && !github.event.forced &&
       github.run_attempt == '1' && github.workflow_sha == github.sha
     name: Deepin ARM64 · ${{ matrix.task }}
@@ -57,8 +57,8 @@ jobs:
           }
           case "$TASK:$RUNNER_NAME" in
             dtkeditor:letter-deepin-arm64-compile-3)
-              ref=cbc7dc35b79c7ef03db10a07e651247caa0b23ef
-              pinned packaging/linux/dtk/editor/main.cpp d2e84bd6bd924f57f911a3e477948ad315a98514a4967539789835e3d6892ce3 25183
+              ref=3d49d76953b750b2f900da39421e56444b8028e8
+              pinned packaging/linux/dtk/editor/main.cpp 739c9c4d807df76a093a8919461154f3612c73d6bf3f357aee0c0ab7ef9112cf 26889
               pinned packaging/linux/dtk/editor/body-editor.h 530d63b69eb7572ea242f4bad1a8152cf07061a202a5b2cfcbc83c1309f61311 3739
               pinned packaging/linux/dtk/editor/body-preview.h f1bb44e861488398498c9e7324c6a38822b5e261b4cc4a4433594955a9949bec 2918
               pinned packaging/linux/dtk/editor/body-preview-check.h b5bd88cf49428508e3884f4f0aa571997507bb6ad6f1b72e94bffda7bad4148d 4011
