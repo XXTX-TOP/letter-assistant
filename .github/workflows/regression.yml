@@ -155,7 +155,7 @@ jobs:
           node tests/export-identity-ui.cjs dist/LetterAssistant.html chrome
           node tests/resize-roundtrip.cjs dist/LetterAssistant.html chrome
           node tests/short-completion-ui.cjs dist/LetterAssistant.html chrome
-          node tests/daily-room-scope-ui.cjs dist/LetterAssistant.html chrome
+          node tests/daily-room-scope-ui.cjs dist/DailyReport.html chrome
           node tests/local-ai-intent-ui.cjs dist/LetterAssistant.html chrome
           node tests/diagnostics-ui.cjs dist/LetterAssistant.html chrome
           node tests/diagnostic-interlock-ui.cjs dist/LetterAssistant.html chrome
