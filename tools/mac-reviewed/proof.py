@@ -165,6 +165,18 @@ else: raise SystemExit(3)""", negative.name)
         token="PASS native Vision synthetic bilingual image, bounds, language fallback and cancellation; non-GUI"
     else:
         raise ValueError("unknown case")
+    if case in ("metadata", "kimi70"):
+        # Foundation can resolve NSTemporaryDirectory outside the assigned
+        # folder under seatbelt. Do not grant access to the user's temp dir.
+        # Relocate only the test fixture; assertions and product sources stay intact.
+        fixture = Path(args[-1])
+        source = fixture.read_text()
+        root = "fm.temporaryDirectory" if case == "kimi70" else "FileManager.default.temporaryDirectory"
+        assert source.count(root)==1
+        changed = source.replace(root, 'URL(fileURLWithPath:ProcessInfo.processInfo.environment["TMPDIR"]!,isDirectory:true)')
+        assert changed.count("precondition(") == source.count("precondition(")
+        fixture.write_text(changed)
+        mark("Scope: temporary fixture root inside private case folder; no product edits")
     stage("fixture build",*args,"-o","Test")
     stage("test architecture","/usr/bin/lipo","-archs","Test",marker="arm64")
     evidence=stage(case,"./Test",*inputs,marker=token,seconds=160)
