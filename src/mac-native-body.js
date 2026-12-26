@@ -1,16 +1,9 @@
-// Opt-in Mac editor only. The normal build contains neither the control
-// nor this receiver. Reuse the tested TextKit delta contract from f790ae76.
+// Only the Mac desktop advertises this capability. Keep the existing
+// form as the single owner of formatting, preview, undo history and saving.
 ;(()=>{
 'use strict';
 const bridge=globalThis.webkit?.messageHandlers?.nativeBody;
 if(!bridge||globalThis.letterNativeBody)return;
-const field=$('body'),button=document.createElement('button');
-button.type='button';
-button.className='link';
-button.id='nativeBodyOpen';
-button.textContent='原生编辑（试用）';
-button.title='在 Mac 原生输入框中编辑纯文本正文，预览和草稿随确认的文字更新';
-field.nextElementSibling.insertBefore(button,$('count'));
 let active=null,nextID=0;
 function decodeEdit(d,id,seq,source,max){
  const units=s=>typeof s==='string'&&s.length<=4096&&!/[\r\u0000]|[\ud800-\udfff]/u.test(s);
@@ -79,30 +72,48 @@ function decodeBulk(d,id,seq,source,limit){
  if(!Number.isSafeInteger(d.count)||d.count<0||!edge(d.start)||!edge(d.start+d.count))return null;
  return {pieces:[{location:0,end:source.length,inserted:d.text}]};
 }
+function editing(field,other){
+ return field.isConnected&&field===$(other?'docBody':'body')&&projectUI.active===other&&
+  !field.disabled&&!field.readOnly&&!field.closest('[hidden],[inert]')&&
+  !document.body.classList.contains('reading')&&!document.body.classList.contains('pdfCapture')&&
+  !document.body.classList.contains('preparingPrint')&&!globalThis.letterPeers?.summary();
+}
+function writing(kind){
+ try{photoDrafts.checkWriter(kind);return true}catch{return false}
+}
 function current(s){
- return active===s&&s.identity===letterIdentity&&s.rev===revision&&s.stamp===projectUI.stamp&&
-  field.isConnected&&$('body')===field&&!field.disabled&&!field.readOnly&&!projectUI.active&&
-  !document.body.classList.contains('reading')&&!previewSync.composing(field)&&
-  previewSync.read(field)===s.source&&field.value===s.source;
+ const {field,other}=s;
+ return active===s&&!s.displaced&&s.identity===letterIdentity&&s.rev===revision&&s.stamp===projectUI.stamp&&
+  (!other||s.kind===projectUI.kind)&&editing(field,other)&&!formatUI.bodyStyled(other)&&
+  !previewSync.imePending&&!previewSync.composing(field)&&previewSync.read(field)===s.source&&field.value===s.source;
 }
 function release(s){
- if(active===s){active=null;button.disabled=false}
+ if(active===s){active=null;s.button.disabled=false}
 }
-async function open(){
- if(active||!ready(true)||activeSaves||projectUI.active||pending||
-    document.body.classList.contains('reading')||field.readOnly||field.disabled)return;
- if(previewSync.composing(field)||previewSync.read(field)!==field.value){
+// Avoid synchronous storage reads on each keystroke. A concurrent write in
+// another window invalidates this session; checkWriter also runs at save/exit.
+globalThis.addEventListener('storage',()=>{
+ if(active&&!writing(active.kind))active.displaced=true;
+});
+async function open(field,button,other){
+ if(active||!editing(field,other)||!field.getClientRects().length||!ready(true)||activeSaves||pending||
+    globalThis.letterVault?.busy||document.querySelector('dialog[open],.tplBox[open]'))return;
+ if(previewSync.imePending||previewSync.composing(field)||previewSync.read(field)!==field.value){
   notify('请先确认或取消当前输入。');return;
  }
- if(getDraft().marks?.body?.length){
+ if(formatUI.bodyStyled(other)){
   notify('正文有局部格式，请继续在原输入框编辑，已有格式会保留。');return;
  }
  const source=field.value,start=field.selectionStart,count=field.selectionEnd-start;
+ const kind=other?projectUI.kind:'工作联系函';
+ if(!writing(kind)){notify('当前草稿的存储状态已变化，请先另存一份。');return}
+ if(other&&projectUI.get().body!==source){notify('该模板有专用正文，请继续在原输入框编辑。');return}
  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(count)||count<0||start<0||start+count>source.length||
-    /[\udc00-\udfff]/.test(source.charAt(start)+source.charAt(start+count))||source.length>field.maxLength||/[\r\u0000]|[\ud800-\udfff]/u.test(source)){
+    /[\udc00-\udfff]/.test(source.charAt(start)+source.charAt(start+count))||source.length>field.maxLength||
+    source.length>50000||/[\r\u0000]|[\ud800-\udfff]/u.test(source)){
   notify('正文超长或含不支持的字符，请继续在原输入框编辑。');return;
  }
- const s=active={id:++nextID,identity:letterIdentity,rev:revision,stamp:projectUI.stamp,seq:0,source};
+ const s=active={id:++nextID,identity:letterIdentity,rev:revision,stamp:projectUI.stamp,seq:0,source,field,other,button,kind};
  button.disabled=true;
  try{
   const ok=await bridge.postMessage({key:'open',id:s.id,text:source,start,count});
@@ -115,7 +126,7 @@ async function open(){
 function apply(d){
  const s=active;
  if(!s||s.applying||!['edit','bulk'].includes(d?.key)||!current(s))return false;
- const source=s.source,limit=field.maxLength;
+ const {source,field}=s,limit=Math.min(field.maxLength,50000);
  const patch=d.key==='bulk'?decodeBulk(d,s.id,s.seq,source,limit):d.changes===undefined?decodeEdit(d,s.id,s.seq,source,limit):
   decodeSparse(d,s.id,s.seq,source,limit);
  if(!patch)return false;
@@ -139,7 +150,7 @@ function apply(d){
   // A programmatic event is not trusted input. It travels through the
   // normal preview, autosave, collaboration and revision handlers.
   field.dispatchEvent(new Event('input',{bubbles:true}));
-  s.rev++;
+  if(s.other)s.stamp++;else s.rev++;
   if(!current(s))return false;
   s.seq=d.revision;
   return true;
@@ -147,7 +158,8 @@ function apply(d){
 }
 function finish(id,seq,start,count){
  const s=active;
- if(!s||s.applying||id!==s.id||seq!==s.seq||!current(s))return false;
+ if(!s||s.applying||id!==s.id||seq!==s.seq||!current(s)||!writing(s.kind))return false;
+ const {field}=s;
  const boundary=i=>Number.isSafeInteger(i)&&i>=0&&i<=s.source.length&&!/[\udc00-\udfff]/.test(s.source.charAt(i));
  if(!Number.isSafeInteger(count)||count<0||!boundary(start)||!boundary(start+count))return false;
  field.setSelectionRange(start,start+count);
@@ -159,6 +171,17 @@ function detach(id){
  if(!active||active.applying||active.id!==id)return false;
  release(active);return true;
 }
-button.addEventListener('click',open);
+for(const other of [false,true]){
+ const field=$(other?'docBody':'body'),button=document.createElement('button');
+ button.type='button';
+ button.className='link';
+ button.id=other?'nativeDocBodyOpen':'nativeBodyOpen';
+ button.textContent='原生编辑（试用）';
+ button.title='在 Mac 原生输入框中编辑纯文本正文，预览和草稿随确认的文字更新';
+ button.addEventListener('mousedown',e=>{if(previewSync.imePending)e.preventDefault()});
+ button.addEventListener('click',()=>open(field,button,other));
+ // Completion panels may also be inserted immediately after the textarea.
+ $(other?'docCount':'count').before(button);
+}
 Object.defineProperty(globalThis,'letterNativeBody',{value:Object.freeze({apply,finish,detach})});
 })();

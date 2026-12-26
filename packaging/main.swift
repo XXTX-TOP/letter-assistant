@@ -145,6 +145,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     func webView(_ webView:WKWebView,didCommit navigation:WKNavigation!) {
         if webView===web {
+            nativeBody?.pageLost()
             semanticCompletion.stop()
             filingSQLite.stop()
         }
@@ -228,9 +229,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         NSApp.activate(ignoringOtherApps:true)
     }
     let page = Bundle.main.url(forResource:"LetterAssistant",withExtension:"html")!
-#if PREVIEW_TEXTKIT
-    private lazy var nativeBody = NativeBodyBridge(page: page)
-#endif
+    private var nativeBody: NativeBodyBridge?
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         let first = NSMenuItem()
@@ -282,9 +281,11 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         config.userContentController.addUserScript(WKUserScript(source:"window.letterCPU='\(diagnosticArch)'",injectionTime:.atDocumentStart,forMainFrameOnly:true))
         let media=NativeMedia(page)
         config.setURLSchemeHandler(media,forURLScheme:"letterfont")
-#if PREVIEW_TEXTKIT
-        config.userContentController.addScriptMessageHandler(nativeBody,contentWorld:.page,name:"nativeBody")
-#endif
+        if #available(macOS 14.0, *) {
+            let nativeBody = NativeBodyBridge(page: page)
+            self.nativeBody = nativeBody
+            config.userContentController.addScriptMessageHandler(nativeBody,contentWorld:.page,name:"nativeBody")
+        }
         config.userContentController.addScriptMessageHandler(media,contentWorld:.page,name:"photoThumbnail")
         config.userContentController.add(self,name:"saveFile")
         config.userContentController.addScriptMessageHandler(semanticCompletion,contentWorld:.page,name:"letterSemantic")
@@ -496,18 +497,14 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private var closingProof=false
     private var closeTimeout: Timer?
     func windowShouldClose(_ sender:NSWindow) -> Bool {
-#if PREVIEW_TEXTKIT
-        if nativeBody.presented { return false }
-#endif
+        if nativeBody?.presented == true { return false }
         if officeLinks.blocksQuit {officeLinks.bringScanForQuit();return false}
         if approvedClose {return true}
         if closeCheck == nil {DispatchQueue.main.async {NSApp.terminate(nil)}}
         return false
     }
     func applicationShouldTerminate(_ sender:NSApplication) -> NSApplication.TerminateReply {
-#if PREVIEW_TEXTKIT
-        if nativeBody.presented { return .terminateCancel }
-#endif
+        if nativeBody?.presented == true { return .terminateCancel }
         if officeLinks.blocksQuit {officeLinks.bringScanForQuit();return .terminateCancel}
         if approvedClose {return .terminateNow}
         if closeCheck != nil {return .terminateLater}
@@ -570,6 +567,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     func applicationDidBecomeActive(_ notification: Notification) { updates.activated() }
     func applicationWillTerminate(_ notification: Notification) {
+        nativeBody?.pageLost()
         localAIInterlock.close()
         officeLinks.stop()
         docKind.stop()
@@ -583,6 +581,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.stopWatching();filingSQLite.stop();updates.applyOnExit()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if webView===web { nativeBody?.pageLost() }
         semanticCompletion.stop()
         diagnosticAI.stop()
         os_log("Letter WebContent process terminated",type:.error)

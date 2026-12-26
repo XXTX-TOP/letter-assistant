@@ -13,7 +13,7 @@ on:
         description: '对照对象。默认保留离线打包内核测试。'
         type: choice
         default: engine
-        options: [engine, profile, compare, compare15, compare13, appkit, isolate, startup, startup15, queue, window-intel, window-arm64, native-body-arm64, native-profile-arm64, word-intel, word-files-arm64, spotlight-control]
+        options: [engine, profile, compare, compare15, compare13, appkit, isolate, startup, startup15, queue, window-intel, window-arm64, native-body-intel, native-body-arm64, native-profile-arm64, word-intel, word-files-arm64, spotlight-control]
       apple_scalars:
         description: '追加 Apple Silicon 的 UTF-16 跨语言内核实验'
         type: boolean
@@ -59,7 +59,7 @@ jobs:
           retention-days: 14
 
   preview:
-    if: github.event_name == 'workflow_dispatch' && inputs.preview != 'engine' && inputs.preview != 'compare13' && inputs.preview != 'window-intel' && inputs.preview != 'window-arm64' && inputs.preview != 'native-body-arm64' && inputs.preview != 'native-profile-arm64' && inputs.preview != 'word-intel' && inputs.preview != 'word-files-arm64' && inputs.preview != 'spotlight-control'
+    if: github.event_name == 'workflow_dispatch' && inputs.preview != 'engine' && inputs.preview != 'compare13' && inputs.preview != 'window-intel' && inputs.preview != 'window-arm64' && inputs.preview != 'native-body-intel' && inputs.preview != 'native-body-arm64' && inputs.preview != 'native-profile-arm64' && inputs.preview != 'word-intel' && inputs.preview != 'word-files-arm64' && inputs.preview != 'spotlight-control'
     runs-on: >-
       ${{ fromJSON((github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
       github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
@@ -262,7 +262,7 @@ jobs:
 
   window-proof:
     name: AppKit · ${{ inputs.preview }} · disposable VM
-    if: github.event_name == 'workflow_dispatch' && (inputs.preview == 'window-intel' || inputs.preview == 'window-arm64' || inputs.preview == 'word-intel' || inputs.preview == 'word-files-arm64' || inputs.preview == 'native-body-arm64' || inputs.preview == 'native-profile-arm64')
+    if: github.event_name == 'workflow_dispatch' && (inputs.preview == 'window-intel' || inputs.preview == 'window-arm64' || inputs.preview == 'word-intel' || inputs.preview == 'word-files-arm64' || inputs.preview == 'native-body-intel' || inputs.preview == 'native-body-arm64' || inputs.preview == 'native-profile-arm64')
     # GUI tests need a separate desktop. Never attach a sheet to a user's session.
     runs-on: >-
       ${{ fromJSON(!((inputs.preview == 'word-files-arm64' || inputs.preview == 'window-arm64' || inputs.preview == 'native-body-arm64' || inputs.preview == 'native-profile-arm64')) && format('["{0}"]', 'macos-15-intel') ||
@@ -303,14 +303,14 @@ jobs:
           PY
           )
           echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
-      - name: Exercise real TextKit 2 input, composition, acknowledgements and undo on ARM64
-        if: inputs.preview == 'native-body-arm64'
+      - name: Exercise real TextKit 2 input, composition, acknowledgements and undo
+        if: inputs.preview == 'native-body-arm64' || inputs.preview == 'native-body-intel'
         run: bash tests/mac-perf/native-body-hosted.sh
       - name: Compare the two ARM64 input paths on identical synthetic pages
         if: inputs.preview == 'native-profile-arm64'
         run: bash tests/mac-perf/native-body-hosted.sh profile
       - name: Collect only the synthetic TextKit sheet, revision checks and source SHA
-        if: always() && (inputs.preview == 'native-body-arm64' || inputs.preview == 'native-profile-arm64')
+        if: always() && (inputs.preview == 'native-body-intel' || inputs.preview == 'native-body-arm64' || inputs.preview == 'native-profile-arm64')
         uses: actions/upload-artifact@v4
         with:
           name: mac-native-body-${{ github.sha }}

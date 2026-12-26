@@ -1,17 +1,17 @@
-#if PREVIEW_TEXTKIT
 import AppKit
 import WebKit
 
 /// One plain body, one attached editor, one in-flight WebKit revision.
-/// The ordinary macOS build does not link this opt-in controller.
+/// Registered only for the local desktop page on macOS 14 or newer.
 @MainActor final class NativeBodyBridge: NSObject, WKScriptMessageHandlerWithReply, NSWindowDelegate {
     private let page: URL
     private weak var web: WKWebView?
     private var sheet: NSPanel?
     private var input: NativeBodyInput?
-    private var note = NSTextField(labelWithString: "")
-    private var done = NSButton()
-    private var copy = NSButton()
+    // Created with the sheet, never during routine app startup.
+    private lazy var note = NSTextField(wrappingLabelWithString: "")
+    private lazy var done = NSButton(title: "完成", target: self, action: #selector(finish))
+    private lazy var copy = NSButton(title: "复制正文", target: self, action: #selector(copyText))
     private var token = UUID()
     private var id = 0
     private var revision = 0
@@ -39,7 +39,7 @@ import WebKit
             let start: Int
             let count: Int
         }
-        guard !presented, message.name == "nativeBody", message.frameInfo.isMainFrame,
+        guard #available(macOS 14.0, *), !presented, message.name == "nativeBody", message.frameInfo.isMainFrame,
               let view = message.webView, accepts(view), let parent = view.window,
               parent.attachedSheet == nil, parent.isVisible,
               let body = message.body as? [String: Any], body["key"] as? String == "open",
@@ -122,15 +122,14 @@ import WebKit
         editor.isContinuousSpellCheckingEnabled = false
         editor.isGrammarCheckingEnabled = false
         editor.usesFindPanel = false
-        editor.setAccessibilityLabel("工作联系函正文")
+        editor.setAccessibilityLabel("文稿正文")
         scroll.documentView = editor
-        note = NSTextField(wrappingLabelWithString: "")
         note.font = .systemFont(ofSize: 12)
         note.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         status("⌘ ↩  完成编辑")
-        copy = NSButton(title: "复制正文", target: self, action: #selector(copyText))
         copy.isHidden = true
-        done = NSButton(title: "完成", target: self, action: #selector(finish))
+        done.title = "完成"
+        done.isEnabled = true
         done.keyEquivalent = "\r"
         done.keyEquivalentModifierMask = .command
         let controls = NSStackView(views: [copy, done])
@@ -203,6 +202,15 @@ import WebKit
             guard input.acknowledge(session: id, revision: seq) else { stop(); return }
             if closeRequested && pending == nil { finish() }
         }
+    }
+
+    // A new page can reuse a numeric session ID. Never send a late patch
+    // or a detach into it. Keep the old text copyable until the user closes.
+    func pageLost() {
+        guard presented else { return }
+        token = UUID()
+        web = nil
+        stop()
     }
 
     private func stop() {
@@ -287,4 +295,3 @@ import WebKit
     func fixtureRelease() { if blocked { detach() } }
     #endif
 }
-#endif

@@ -32,7 +32,8 @@ if native:
 parts += ('log-trace.js','log-ui.js','phrase-index.js','general-office-lexicon.js','professional-word-candidates.js','original-office-completion.js','completion-policy.js','adaptive-completion.js','inline-completion.js')
 # The independent native semantic provider is loaded after the shared completion controller.
 parts += ('semantic-completion.js',)
-if native_body:
+# Only a capable Mac host advertises the optional plain-text sheet.
+if native:
     parts += ('mac-native-body.js',)
 html='\n'.join((src/p).read_text(encoding='utf-8') for p in parts)+'\n</script>\n</body>\n</html>\n'
 from completion_catalog import embed_completion

@@ -1,26 +1,31 @@
-// The production, opt-in WebKit receiver, backed by a single synthetic field.
+// The production, opt-in WebKit receiver, backed by synthetic fields.
 // No file, app, clipboard, input method, model or real document is accessed.
 'use strict';
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const source=fs.readFileSync('src/mac-native-body.js','utf8');
 function fixture(value='甲𠮷旧稿乙'){
- let button,notifyCount=0,message;
- const input={value,isConnected:true,disabled:false,readOnly:false,selectionStart:3,selectionEnd:5,
+ let button,projectButton,notifyCount=0,message,listener;
+ const input={id:'body',value,closest:()=>null,getClientRects:()=>[{}],isConnected:true,disabled:false,readOnly:false,selectionStart:3,selectionEnd:5,
   maxLength:50000,focus(){this.focused=true},
-  nextElementSibling:{insertBefore(node){button=node}},
   setSelectionRange(a,b){this.selectionStart=a;this.selectionEnd=b},
   setRangeText(insert,start,end){this.value=this.value.slice(0,start)+insert+this.value.slice(end)},
   dispatchEvent(e){assert.equal(e.type,'input');assert.equal(e.bubbles,true);++ctx.revision;this.onInput?.()}
  };
- const ctx={Event,revision:13,letterIdentity:Symbol(),pending:0,activeSaves:0,
-  $:key=>key==='body'?input:{},ready:()=>true,projectUI:{active:false,stamp:3},
-  previewSync:{read:()=>input.value,composing:()=>false},
+ const project={...input,id:'docBody',value:'通知𠮷待修',selectionStart:4,selectionEnd:6,
+  dispatchEvent(e){assert.equal(e.type,'input');assert(e.bubbles);++ctx.projectUI.stamp}
+ };
+ const ctx={Event,addEventListener:(k,fn)=>{if(k==='storage')listener=fn},
+  photoDrafts:{checkWriter(){}},letterPeers:{summary:()=>''},
+  formatUI:{bodyStyled:other=>!!(other?ctx.projectUI.get():ctx.getDraft()).marks?.body?.length},revision:13,letterIdentity:Symbol(),pending:0,activeSaves:0,
+  $:key=>({body:input,docBody:project,count:{before(node){button=node}},docCount:{before(node){projectButton=node}}})[key],ready:()=>true,
+  projectUI:{active:false,kind:'对外通知',stamp:3,get:()=>({body:project.value})},
+  previewSync:{read:el=>el.value,composing:()=>false},
   getDraft:()=>({}),notify:()=>{notifyCount++},
-  document:{body:{classList:{contains:()=>false}},createElement(){return {addEventListener(k,fn){this[k]=fn}}}},
+  document:{querySelector:()=>null,body:{classList:{contains:()=>false}},createElement(){return {addEventListener(k,fn){this[k]=fn}}}},
   webkit:{messageHandlers:{nativeBody:{postMessage:async m=>{message=m;return true}}}}
  };
  vm.runInNewContext(source,ctx);
- return {ctx,input,button,receiver:ctx.letterNativeBody,get message(){return message},get warnings(){return notifyCount}};
+ return {ctx,input,button,project,projectButton,external:()=>listener?.({}),receiver:ctx.letterNativeBody,get message(){return message},get warnings(){return notifyCount}};
 }
 (async()=>{
  vm.runInNewContext(source,{}); // not registered without the native capability
@@ -90,6 +95,37 @@ function fixture(value='甲𠮷旧稿乙'){
  assert.equal(bulk.receiver.apply(big),true);
  assert.equal(bulk.input.value,big.text);
  assert.equal(bulk.receiver.finish(1,1,50000,0),true);
+ const doc=fixture();doc.ctx.projectUI.active=true;
+ assert(doc.projectButton,'existing project body also has the Mac entry');
+ await doc.button.click();assert.equal(doc.message,undefined,'hidden letter may not open');
+ await doc.projectButton.click();
+ assert.equal(doc.message.text,'通知𠮷待修');
+ assert.equal(doc.message.start,4);assert.equal(doc.message.count,2);
+ const edit={...one,location:4,removed:'待修',inserted:'核对',length:6,start:6};
+ assert(doc.receiver.apply(edit));
+ assert.deepEqual([doc.ctx.revision,doc.ctx.projectUI.stamp,doc.project.value,doc.input.value],
+                  [13,4,'通知𠮷核对','甲𠮷旧稿乙']);
+ assert(doc.receiver.finish(1,1,4,2));
+ assert.deepEqual([doc.project.selectionStart,doc.project.selectionEnd,doc.project.focused],[4,6,true]);
+ for(const change of [
+  x=>x.ctx.projectUI.kind='会议纪要',x=>x.ctx.projectUI.stamp++,x=>x.ctx.projectUI.active=false,
+  x=>x.project.readOnly=true,x=>x.project.closest=()=>({}),x=>x.ctx.letterPeers.summary=()=>'协作中',
+  x=>x.ctx.formatUI.bodyStyled=()=>true,x=>{x.ctx.photoDrafts.checkWriter=()=>{throw Error()};x.external()}
+ ]){
+  const x=fixture();x.ctx.projectUI.active=true;await x.projectButton.click();change(x);
+  assert(!x.receiver.apply(edit));assert(!x.receiver.finish(1,0,0,0));
+  assert.equal(x.project.value,'通知𠮷待修');assert.equal(x.input.value,'甲𠮷旧稿乙');
+  assert(x.receiver.detach(1));
+ }
+ for(const change of [x=>x.project.getClientRects=()=>[],x=>x.ctx.formatUI.bodyStyled=()=>true,
+  x=>x.ctx.projectUI.get=()=>({body:'专用表格'}),x=>x.ctx.photoDrafts.checkWriter=()=>{throw Error()}]){
+  const x=fixture();x.ctx.projectUI.active=true;change(x);await x.projectButton.click();
+  assert.equal(x.message,undefined);
+ }
+ const delayed=fixture();await delayed.button.click();
+ delayed.ctx.photoDrafts.checkWriter=()=>{throw Error('other window')};
+ assert(!delayed.receiver.finish(1,0,0,0),'verify again even if storage event has not arrived');
+ assert(delayed.receiver.detach(1));
  const rejected=fixture();
  rejected.ctx.webkit.messageHandlers.nativeBody.postMessage=()=>Promise.reject(Error());
  await rejected.button.click();

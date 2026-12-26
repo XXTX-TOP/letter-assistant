@@ -102,6 +102,7 @@ swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
 "$base/FilingSQLiteChecks"
 swiftc -parse-as-library -O -target "$(uname -m)-apple-macos11.0" \
   packaging/NativeSpotlight.swift \
+  packaging/NativeBodyDelta.swift packaging/NativeBodyInput.swift packaging/NativeBodyBridge.swift \
   -D LETTER_TEST_FIXTURES -module-cache-path "$base/cache" -framework Cocoa -framework WebKit \
   "$base/main.swift" packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/NativeHelp.swift packaging/WordAddin.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift packaging/LayoutProof.swift packaging/NativePeer.swift packaging/VaultStore.swift packaging/NativeVault.swift packaging/NativeQuickLook.swift packaging/NativeAI.swift packaging/NativeThumbnails.swift packaging/NativeFileIntegrity.swift packaging/NativeLanguage.swift packaging/NativeSpeech.swift packaging/NativeDocKind.swift packaging/NativeModelManager.swift packaging/NativeSemanticCompletion.swift packaging/OFDReader.swift packaging/NativePDFReview.swift packaging/NativeOfficeLinks.swift packaging/NativeFilingSQLite.swift -lsqlite3 -o "$base/NativeQA"
 node - "$base" <<'JS'

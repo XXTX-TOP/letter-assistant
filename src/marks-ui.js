@@ -245,5 +245,8 @@ const formatUI=(()=>{
   const {selectionStart:a,selectionEnd:b}=current.el;
   return (a===b&&typing?typing.range:list(current)?.find(r=>r[0]<=a&&r[1]>=b))?.[4]||'';
  }
- return {collect,load,arrangeLines,reindex,forget,command,selectionFace,setTypography,typography:other=>state(other).typography||{}};
+ // A plain TextKit session may never flatten ranges or a pending style.
+ const bodyStyled=other=>!!(state(other).ranges.body?.length||
+  typing&&current?.path==='body'&&!!current.other===other);
+ return {collect,load,arrangeLines,reindex,forget,command,selectionFace,bodyStyled,setTypography,typography:other=>state(other).typography||{}};
 })();

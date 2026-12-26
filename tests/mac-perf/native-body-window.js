@@ -1,4 +1,4 @@
-// Apple Silicon, an actual TextKit sheet and WebKit editor on a disposable hosted VM.
+// Real TextKit sheet and WebKit editor on a disposable Mac VM.
 // No keyboard injection. The NSResponder calls below model an input client.
 const report = {passed:false, visibleWebView:false, physicalDisplay:null, systemIME:null,
  input:'NSTextInputClient / TextKit 2', phases:[]};
@@ -94,6 +94,39 @@ try{
  await run('discard');await wait(()=>native('closed'),'safe release');
  check(!button.disabled&&field.value==='已切换的合成稿'&&revision===before,'stale release');
  observer.disconnect();
+ // Drive the second, independent body through the same real TextKit sheet.
+ // The first draft and its selection must not inherit an announcement edit.
+ phase='announcement';
+ check(projectUI.choose('公告')&&projectUI.active,'open announcement');
+ const doc=$('docBody'),docButton=$('nativeDocBodyOpen');
+ check(docButton&&docButton.getClientRects().length&&doc.getClientRects().length,'visible announcement entry');
+ const change=(el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}))};
+ change($('topicName'),'合成复验');change(doc,original);
+ const model=projectUI.get(),stamp=projectUI.stamp;
+ const docSaved=()=>JSON.parse(localStorage.getItem('bfwy.project.document.1.公告')||'null');
+ const visible=text=>paper.textContent.replace(/\s/g,'').includes(text);
+ await wait(()=>visible(original)&&docSaved()?.body===original,'initial announcement');
+ doc.focus();doc.setSelectionRange(3,5);
+ docButton.click();await wait(()=>docButton.disabled,'announcement lock');
+ await pause(450);await run('ready');
+ await run('mark');await run('cancel');await run('mark');
+ check(doc.value===original&&projectUI.stamp===stamp&&docSaved().body===original,'announcement preedit');
+ await run('commit');
+ async function verifyDoc(text,seq){
+  await wait(async()=>{
+   const s=await native('sync');
+   check(!s.blocked,'announcement sync interrupted');
+   return s.n===seq&&s.settled&&visible(text)&&docSaved()?.body===text;
+  },'announcement revision '+seq);
+  check(projectUI.stamp===stamp+seq&&doc.value===text&&
+        JSON.stringify(projectUI.get())===JSON.stringify({...model,body:text}),'independent announcement revision');
+  check(getDraft().body==='已切换的合成稿'&&field.value==='已切换的合成稿'&&revision===before,'letter changed');
+ }
+ await verifyDoc(next,1);await run('undo');await verifyDoc(original,2);
+ await run('redo');await verifyDoc(next,3);
+ await run('done');await wait(()=>native('closed'),'close announcement');
+ check(!docButton.disabled&&document.activeElement===doc&&doc.selectionStart===4&&doc.selectionEnd===4,'announcement caret');
+ report.phases.push('announcement saved, restored selection, letter intact');
  report.passed=true;
 }catch(e){
  report.failure=String(e?.message||e).slice(0,156);report.phase=phase;

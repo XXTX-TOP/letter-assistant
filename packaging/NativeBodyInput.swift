@@ -1,4 +1,3 @@
-#if PREVIEW_TEXTKIT
 import AppKit
 
 /// Opt-in plain-text view. The host owns focus, mounting and transport.
@@ -57,6 +56,7 @@ import AppKit
         breakUndoCoalescing()
         history.removeAllActions()
         isRichText = false
+        importsGraphics = false
         allowsUndo = true
         withoutHistory {
             self.string = text
@@ -258,4 +258,3 @@ import AppKit
         super.insertText(plain, replacementRange: target)
     }
 }
-#endif

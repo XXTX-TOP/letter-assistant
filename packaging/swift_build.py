@@ -20,6 +20,7 @@ SOURCES = (
     "packaging/MacInspector.swift", "packaging/NativeHelp.swift",
     "packaging/WordAddin.swift", "packaging/Updates.swift",
     "packaging/NativeSpotlight.swift",
+    "packaging/NativeBodyDelta.swift", "packaging/NativeBodyInput.swift", "packaging/NativeBodyBridge.swift",
     "packaging/NativeMedia.swift", "packaging/NativeFiles.swift",
     "packaging/LayoutProof.swift", "packaging/NativePeer.swift",
     "packaging/VaultStore.swift", "packaging/NativeVault.swift", "packaging/NativeQuickLook.swift", "packaging/NativeAI.swift", "packaging/NativeThumbnails.swift", "packaging/NativeFileIntegrity.swift", "packaging/NativeLanguage.swift", "packaging/NativeSpeech.swift", "packaging/NativeDocKind.swift", "packaging/NativeModelManager.swift", "packaging/NativeSemanticCompletion.swift", "packaging/OFDReader.swift", "packaging/NativePDFReview.swift", "packaging/NativeOfficeLinks.swift",

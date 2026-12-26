@@ -5,6 +5,12 @@ on:
     paths:
       - 'src/semantic-completion.js'
       - 'src/inline-completion.js'
+      - 'src/completion-policy.js'
+      - 'src/mac-native-body.js'
+      - 'src/preview.js'
+      - 'src/marks-ui.js'
+      - 'tests/mac-perf/native-body-*.cjs'
+      - 'tests/short-completion*.cjs'
       - 'tests/semantic-*.cjs'
       - 'packaging/*.swift'
       - 'packaging/swift_build.py'
@@ -29,6 +35,12 @@ on:
       - 'tests/semantic-session-browser.cjs'
       - 'tests/semantic-completion-integration.cjs'
       - 'src/inline-completion.js'
+      - 'src/completion-policy.js'
+      - 'src/mac-native-body.js'
+      - 'src/preview.js'
+      - 'src/marks-ui.js'
+      - 'tests/mac-perf/native-body-*.cjs'
+      - 'tests/short-completion*.cjs'
       - 'build.py'
       - '.github/workflows/semantic-session.yml'
   workflow_dispatch:
@@ -53,6 +65,13 @@ jobs:
         run: |
           python3 -B build.py
           node tests/semantic-completion-integration.cjs dist/LetterAssistant.html chrome
+      - name: Exercise ordinary Mac build and web fallback with offline synthetic drafts
+        run: |
+          node tests/short-completion.cjs
+          node tests/short-completion-ui.cjs dist/LetterAssistant.html chrome
+          node tests/mac-perf/native-body-bridge.cjs
+          python3 -B build.py --macos
+          node tests/mac-perf/native-body-editor.cjs chrome
       - name: Check read-only local commands alongside exact filing search (synthetic bridges)
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
         run: |

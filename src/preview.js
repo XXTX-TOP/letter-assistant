@@ -204,7 +204,7 @@ function createLivePreview(){
    if(!active(el)&&el.isConnected)editors.get(el)(e);
   };
  }
- return {request,cancel,reset,flush,bind,field,read,held,promptInput,composing:active};
+ return {request,cancel,reset,flush,bind,field,read,held,promptInput,composing:active,get imePending(){return !!draftIME}};
 }
 const previewSync=createLivePreview();
 function showPendingDraft(){

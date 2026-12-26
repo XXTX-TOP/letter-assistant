@@ -20,7 +20,7 @@ def load(name, path):
 builder = load("swift_build", "packaging/swift_build.py")
 probe = load("mac_probe", "tests/layout/mac-probe.py")
 sources = Counter(builder.SOURCES)
-for name in ("NativeFilingSQLite", "NativeSemanticCompletion"):
+for name in ("NativeFilingSQLite", "NativeSemanticCompletion", "NativeBodyBridge", "NativeBodyInput", "NativeBodyDelta"):
     assert sources[f"packaging/{name}.swift"] == 1, name
 
 
@@ -56,9 +56,13 @@ for script, executable in [("native.sh", "NativeQA"), ("desktop.sh", "DesktopQA"
     assert link.count("-lsqlite3") == 1, executable
 check_sources("layout probe", [str(p.relative_to(ROOT)) for p in probe.production_sources()])
 main = (ROOT / "packaging/main.swift").read_text()
-for obj, channel in [("semanticCompletion", "letterSemantic"), ("filingSQLite", "filingSQLiteMetadata")]:
+for obj, channel in [("semanticCompletion", "letterSemantic"), ("filingSQLite", "filingSQLiteMetadata"), ("nativeBody", "nativeBody")]:
     assert main.count(f'addScriptMessageHandler({obj},contentWorld:.page,name:"{channel}")') == 1, channel
     for hook in ("didCommit navigation:", "func applicationWillTerminate(", "func webViewWebContentProcessDidTerminate("):
         block = main.split(hook, 1)[1].split("\n    }", 1)[0]
-        assert obj + ".stop()" in block, (hook, obj)
-print(f"PASS {len(sources)} Swift sources, direct/cached links, NativeQA/DesktopQA, probe sources and both bridge lifecycles (no compiler)")
+        shutdown = "nativeBody?.pageLost()" if obj == "nativeBody" else obj + ".stop()"
+        assert shutdown in block, (hook, obj)
+assert "PREVIEW_TEXTKIT" not in main
+assert main.count("if nativeBody?.presented == true") == 2
+assert 'if #available(macOS 14.0, *) {\n            let nativeBody = NativeBodyBridge(page: page)' in main
+print(f"PASS {len(sources)} Swift sources, direct/cached links, NativeQA/DesktopQA, probe sources and three bridge lifecycles (no compiler)")

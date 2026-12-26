@@ -1,16 +1,21 @@
 #!/bin/bash
 set -euo pipefail
 bash "$(dirname "$0")/../mac-ci-runtime.sh" || exit 64
-test "$GITHUB_ACTIONS:$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH:$(uname -m)" = true:self-hosted:macOS:ARM64:arm64
-echo "Apple Silicon TextKit 2 / $(sw_vers -productVersion) / $GITHUB_SHA"
+arch=$(uname -m)
 mode=${1:-window}
+case "$GITHUB_ACTIONS:$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH:$arch:$mode" in
+  true:self-hosted:macOS:ARM64:arm64:window|true:self-hosted:macOS:ARM64:arm64:profile) ;;
+  true:github-hosted:macOS:X64:x86_64:window) ;;
+  *) exit 64 ;;
+esac
+echo "$arch TextKit 2 / $(sw_vers -productVersion) / $GITHUB_SHA"
 case "$mode" in
   window) node tests/mac-perf/native-body-bridge.cjs ;;
   profile) ;;
   *) exit 64 ;;
 esac
 dir=$(mktemp -d "$RUNNER_TEMP/body-input.XXXXXXXX")
-swift=(xcrun swiftc -parse-as-library -O -target arm64-apple-macos14.0 -D PREVIEW_TEXTKIT -D LETTER_TEST_FIXTURES)
+swift=(xcrun swiftc -parse-as-library -O -target "$arch-apple-macos14.0" -D PREVIEW_TEXTKIT -D LETTER_TEST_FIXTURES)
 if [[ "$mode" == window ]]; then
   "${swift[@]}" packaging/NativeBodyDelta.swift tests/mac-perf/NativeDeltaChecks.swift -o "$dir/delta"
   "$dir/delta"
@@ -18,14 +23,13 @@ if [[ "$mode" == window ]]; then
     tests/mac-perf/NativeBodyInputChecks.swift -o "$dir/input"
   "$dir/input"
 fi
-# Visible only on the GitHub VM. Build a separate page; do not replace the
-# regular macOS resource, feed the object cache, install or sign any app.
+# Exercise the ordinary Mac page inside a disposable VM. No installed app is modified.
 test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 out="$RUNNER_TEMP/native-body-proof"
 mkdir "$out"
 printf '%s\n' "$GITHUB_SHA" > "$out/source.sha"
-python3 -B build.py --macos --native-body-preview
-cp dist/macos-body-preview/LetterAssistant.html fonts/{LetterFang,Song}.ttf "$dir/"
+python3 -B build.py --macos
+cp dist/macos/LetterAssistant.html fonts/{LetterFang,Song}.ttf "$dir/"
 native=(packaging/NativeBody{Delta,Input,Bridge}.swift)
 if [[ "$mode" == profile ]]; then
   swift+=(-D LETTER_BODY_PROFILE)
@@ -44,18 +48,20 @@ test -s "$out/committed.png"
 # Link the actual app separately, without adding test hooks or test-only flags.
 python3 -B - "$dir" <<'PY'
 from pathlib import Path
+import platform
 import runpy
 import subprocess
 import sys
 
 sources = runpy.run_path('packaging/swift_build.py')['SOURCES']
 added = [f'packaging/NativeBody{part}.swift' for part in ('Delta','Input','Bridge')]
-assert not set(sources).intersection(added)
+assert all(sources.count(name) == 1 for name in added)
+arch = platform.machine()
 out = Path(sys.argv[1]) / 'main-preview'
-subprocess.run(['xcrun','swiftc','-parse-as-library','-Onone','-D','PREVIEW_TEXTKIT',
-                '-target','arm64-apple-macos14.0','-framework','Cocoa','-framework','WebKit',
-                *sources,*added,'-lsqlite3','-o',str(out)],check=True)
-if subprocess.check_output(['lipo','-archs',str(out)],text=True).strip()!='arm64':
-    raise SystemExit('expected arm64 app')
-print('PASS native preview main linked without test fixtures on ARM64')
+subprocess.run(['xcrun','swiftc','-parse-as-library','-Onone',
+                '-target',arch+'-apple-macos11.0','-framework','Cocoa','-framework','WebKit',
+                *sources,'-lsqlite3','-o',str(out)],check=True)
+if subprocess.check_output(['lipo','-archs',str(out)],text=True).strip()!=arch:
+    raise SystemExit('wrong native app architecture')
+print('PASS ordinary app linked without test fixtures on', arch)
 PY
