@@ -62,6 +62,10 @@ for mode in normal disabled; do
     packaging/NativeAI.swift tests/NativeAITest.swift -o "$base/AIChecks"
   "$base/AIChecks"
 done
+swiftc -O -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$(uname -m)-apple-macos11.0" \
+  -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
+  packaging/NativeAI.swift tests/NativeFunctionPolicyTest.swift -o "$base/FunctionPolicyChecks"
+"$base/FunctionPolicyChecks" tests/route-policy-90.json
 swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
   -D LETTER_TEST_FIXTURES -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
   packaging/NativeAI.swift tests/NativeFunctionDispatchTest.swift -o "$base/FunctionDispatchChecks"
