@@ -120,10 +120,19 @@ jobs:
           node tests/letter.cjs
           node tests/professional-review.cjs
           node tests/live-preview.cjs
+          node tests/export-identity.cjs
+          node tests/font-availability.cjs
+          node tests/font-permissions.cjs
+          node tests/short-completion.cjs
           node tests/diagnostics.cjs
           node tests/repertoire.cjs
           node tests/project.cjs
           node tests/daily-ledger.cjs
+          node tests/daily-room-scope.cjs
+          node tests/dispatch-notice.cjs
+          node tests/peer-recovery.cjs
+          node tests/peer-media.cjs
+          node tests/peer-pictures.cjs
           node tests/templates160.cjs
           node tests/resident.cjs
           python3 tests/templates.py
@@ -143,6 +152,10 @@ jobs:
         run: |
           mkdir -p notice-proof
           node tests/live-preview-ui.cjs dist/LetterAssistant.html chrome
+          node tests/export-identity-ui.cjs dist/LetterAssistant.html chrome
+          node tests/resize-roundtrip.cjs dist/LetterAssistant.html chrome
+          node tests/short-completion-ui.cjs dist/LetterAssistant.html chrome
+          node tests/daily-room-scope-ui.cjs dist/LetterAssistant.html chrome
           node tests/local-ai-intent-ui.cjs dist/LetterAssistant.html chrome
           node tests/diagnostics-ui.cjs dist/LetterAssistant.html chrome
           node tests/diagnostic-interlock-ui.cjs dist/LetterAssistant.html chrome
