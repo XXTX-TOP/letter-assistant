@@ -445,8 +445,16 @@ def kimi_prompt(tokenizer, action, text):
     # Roles and EOS are fixed IDs, not strings copied from a document.
     if any(mark in text for mark in ("<|", "|>", "<think>", "</think>", "[BOS]", "[EOS]", "[EOT]", "[PAD]", "[UNK]")):
         fail("unexpected_control_token")
-    user = ACTIONS[action] + "\n以下为待审阅原文：\n" + text
-    tokens = ([163594] + tokenizer.encode("system") + [163601] + tokenizer.encode(INSTRUCTIONS) +
+
+    if action == "route":
+        if "<｜" in text or "｜>" in text:
+            fail("unexpected_control_token")
+        instructions = ROUTE_INSTRUCTIONS
+        user = "待分类需求：\n" + text
+    else:
+        instructions = INSTRUCTIONS
+        user = ACTIONS[action] + "\n以下为待审阅原文：\n" + text
+    tokens = ([163594] + tokenizer.encode("system") + [163601] + tokenizer.encode(instructions) +
               [163586, 163587] + tokenizer.encode("user") + [163601] + tokenizer.encode(user) +
               [163586, 163588] + tokenizer.encode("assistant") + [163601])
     if len(tokens) + KIMI_OUTPUT_TOKENS > KIMI_CONTEXT_TOKENS:
@@ -495,6 +503,12 @@ def generate_kimi(model_dir, manifest, action, text):
             stream.close()
 
 
+def checked_result(action, text, final):
+    if action == "route":
+        return checked_route(final)
+    return protected_fields(text, final, action)
+
+
 def generate_local(model_dir, manifest, action, text):
     runtime_check()
     if is_deepseek(manifest) and deepseek_memory_bytes() < DEEPSEEK_MIN_MEMORY:
@@ -505,7 +519,7 @@ def generate_local(model_dir, manifest, action, text):
     configure_offline()
     if is_kimi(manifest):
         final = generate_kimi(model_dir, manifest, action, text)
-        return protected_fields(text, final, action)
+        return checked_result(action, text, final)
     # Only the explicit fixed local model; no remote code or cloud fallback.
     from mlx_lm import generate, load, stream_generate
     from mlx_lm.sample_utils import make_sampler
@@ -523,7 +537,7 @@ def generate_local(model_dir, manifest, action, text):
                             max_tokens=MAX_OUTPUT_TOKENS,
                             sampler=make_sampler(temp=0.0), verbose=False)
         final = checked_response(response)
-    return checked_route(final) if action == "route" else protected_fields(text, final, action)
+    return checked_result(action, text, final)
 
 
 def emit(payload):

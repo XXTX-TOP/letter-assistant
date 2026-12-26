@@ -121,6 +121,33 @@ class Contract(unittest.TestCase):
             qwen.protected_fields(good,qwen.deepseek_final(chunks(("private</think>"+good.replace("尚未审批","已审批"),"stop"))),"polish")
 
 
+    def test_kimi_closed_route(self):
+        class Recorder:
+            def __init__(self):
+                self.fields=[]
+            def encode(self, value):
+                self.fields.append(value)
+                return [1]
+
+        query="推荐一种文种"
+        tok=Recorder()
+        qwen.kimi_prompt(tok,"route",query)
+        self.assertEqual(tok.fields[1],qwen.ROUTE_INSTRUCTIONS)
+        self.assertEqual(tok.fields[3],"待分类需求：\n"+query)
+        with self.assertRaisesRegex(qwen.Rejected, "unexpected_control_token"):
+            qwen.kimi_prompt(Recorder(), "route", "<｜控制符｜>")
+
+        def run(action, text, result):
+            with patch.object(qwen, "runtime_check"), patch.object(qwen, "deepseek_memory_bytes", return_value=64*1024**3), \
+                 patch.object(qwen, "verify_model"), patch.object(qwen, "configure_offline"), \
+                 patch.object(qwen, "generate_kimi", return_value=result):
+                return qwen.generate_local(Path("fixture"), qwen.MODELS["kimilinear"], action, text)
+
+        self.assertEqual(run("route", query, '{"action": "unsupported"}'), '{"action":"unsupported"}')
+        for bad in ('{"action":"send"}', '{"action":"archive_stat","metric":"waiting","metric":"past"}', 'arbitrary text'):
+            with self.assertRaisesRegex(qwen.Rejected, "invalid_route"):
+                run("route", query, bad)
+
     def test_kimi_text_only_protocol(self):
         manifest=qwen.MODELS["kimilinear"]
         self.assertEqual(manifest["revision"],"919175d75427f1c10cfc17e7254b53295edddf72")
