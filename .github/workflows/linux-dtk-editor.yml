@@ -137,6 +137,13 @@ jobs:
               cp -P -- "$file" "$RUNNER_TEMP/frames/"
             fi
           done
+      - name: Require both narrow preview pages at both pixel densities
+        if: success()
+        run: |
+          set -eu
+          for file in "$RUNNER_TEMP"/frames/letter-narrow-{1,2}-{1,2}x.png; do
+            test -s "$file" && test ! -L "$file" || exit 1
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

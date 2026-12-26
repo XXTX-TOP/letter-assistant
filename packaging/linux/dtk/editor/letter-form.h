@@ -560,6 +560,17 @@ private:
         if (seq.size() > 3 || std::any_of(seq.cbegin(), seq.cend(), [](QChar c) {
                 return c < QLatin1Char('0') || c > QLatin1Char('9');
             })) return reject(lines.value(QStringLiteral("seq")), QStringLiteral("流水号限 1 至 3 位数字，也可留空。"));
+        // Both file formats use the same UTF-16 limits. Keep pasted text
+        // intact so the user can correct it before choosing a destination.
+        for (const auto &spec : LetterDraftFile::detail::schema) {
+            const auto key = QString::fromLatin1(spec.key);
+            const auto length = value.value(key).toString().size();
+            if (length <= spec.limit) continue;
+            auto *field = scroll->widget()->findChild<QWidget *>(key, Qt::FindDirectChildrenOnly);
+            if (!field) continue; // File writers still reject unknown fields.
+            return reject(field, QStringLiteral("%1最多可填 %2 位，当前 %3 位。部分汉字和表情占两位。请缩短后重试。")
+                          .arg(field->accessibleName()).arg(spec.limit).arg(length));
+        }
         return true;
     }
     bool write(Operation kind) {
@@ -738,6 +749,20 @@ public:
         seqField->setText(QStringLiteral("0A7"));
         CHECK_LETTER(!submit(Operation::Save) && choices == count && focusWidget() == seqField);
         CHECK_LETTER(seqField->text() == QStringLiteral("0A7") && errors == 5);
+        restore(first, original);
+        auto *recipient = lines.value(QStringLiteral("to"));
+        const QString tooLong(91, QChar(u'示'));
+        recipient->setText(tooLong);
+        for (const auto op : {Operation::Save, Operation::Word}) {
+            body->setFocus();
+            CHECK_LETTER(!submit(op) && choices == count && focusWidget() == recipient);
+            CHECK_LETTER(recipient->text() == tooLong && saved == first);
+        }
+        CHECK_LETTER(errors == 7);
+        recipient->setText(tooLong.left(90));
+        CHECK_LETTER(validForWrite(fields(), false) && validForWrite(fields(), true));
+        CHECK_LETTER(choices == count && errors == 7);
+        std::puts("DTK6 long recipient kept, focused and corrected before chooser OK");
         std::puts("DTK6 letter reset and draft validation before chooser OK");
         std::puts("DTK6 toolbar, return to field, caption and preedit protection OK");
         std::puts("DTK6 letter form OK: 13 fields, draft, Word, no overwrite, cancel, undo, IME");

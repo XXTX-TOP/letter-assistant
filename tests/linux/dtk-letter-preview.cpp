@@ -1,6 +1,7 @@
 // Standalone Qt6Widgets probe. No desktop, clipboard, real input or file I/O.
 #include "../../packaging/linux/dtk/editor/letter-preview.h"
 #include "../../packaging/linux/dtk/editor/body-editor.h"
+#include <QtCore/QFile>
 #include <QtWidgets/QApplication>
 #include <cstdio>
 
@@ -104,7 +105,13 @@ struct LetterPreviewCheck {
                     if (width == 310 && qEnvironmentVariableIsSet("DTK_CAPTURE_LETTER_PROBE")) {
                         const auto path = QStringLiteral("/evidence/letter-narrow-%1-%2x.png")
                                               .arg(page+1).arg(dpr);
-                        CHECK(image.save(path, "PNG"));
+                        // The isolated test user and the artifact collector have
+                        // different UIDs. Share only our four synthetic PNGs.
+                        QFile shot(path);
+                        CHECK(shot.open(QIODevice::NewOnly | QIODevice::WriteOnly));
+                        CHECK(image.save(&shot, "PNG") && shot.flush());
+                        CHECK(shot.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                                                  QFileDevice::ReadGroup | QFileDevice::ReadOther));
                     }
                     int ink = 0, white = 0, faint = 0;
                     for (int y = y0*dpr; y < y1*dpr; ++y)
