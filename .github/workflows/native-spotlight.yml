@@ -6,6 +6,7 @@ on:
       - 'packaging/main.swift'
       - 'packaging/swift_build.py'
       - 'tests/NativeSpotlightTest.swift'
+      - 'tests/SpotlightLaunchWatch.m'
       - '.github/workflows/native-spotlight.yml'
   workflow_dispatch:
 permissions:
@@ -55,4 +56,50 @@ jobs:
             packaging/NativeSpotlight.swift tests/NativeSpotlightTest.swift -o "$app/Contents/MacOS/SpotlightChecks"
           codesign --force --sign - "$app"
           codesign --verify --strict "$app"
-          "$app/Contents/MacOS/SpotlightChecks" --real
+          if [ "$ARCH" = arm64 ]; then
+            # Launch the exact signed app via LaunchServices, not its internal
+            # executable. Reject a missing kernel exit status, even if it logs PASS.
+            watcher="$RUNNER_TEMP/SpotlightLaunchWatch"
+            clang -fobjc-arc -fblocks -framework AppKit tests/SpotlightLaunchWatch.m -o "$watcher"
+            test "$(lipo -archs "$watcher")" = "$ARCH"
+            probe="$(mktemp -d "$RUNNER_TEMP/spotlight-watch-probe.XXXXXX")"
+            proof="$(mktemp -d "$RUNNER_TEMP/spotlight-watch-real.XXXXXX")"
+            chmod 700 "$probe" "$proof"
+            probe="$(cd "$probe" && pwd -P)"
+            proof="$(cd "$proof" && pwd -P)"
+            trap 'rm -rf "$probe" "$proof"' EXIT
+            rc=0
+            "$watcher" "$app" "$probe" probe || rc=$?
+            if [ -f "$probe/stages.log" ]; then
+              grep -E '^(BEGIN: |SESSION: |PROBE: |UNVERIFIED: |FAIL: )' "$probe/stages.log" || true
+            fi
+            test "$rc" = 7
+            grep -Fx 'PROBE: expected normal exit 7' "$probe/stages.log"
+            echo 'PASS: actual kernel status preserved for deliberate nonzero exit'
+            rc=0
+            "$watcher" "$app" "$proof" real || rc=$?
+            if [ -f "$proof/stages.log" ]; then
+              grep -E '^(BEGIN: |PASS: |FAIL: |INDEX_CATEGORY: |UNDERLYING: |UNVERIFIED: |SESSION: |Registry, explicit title privacy|Real protected Spotlight indexing)' "$proof/stages.log" || true
+            fi
+            test "$rc" = 0
+            for marker in \
+              'BEGIN: kernel exit watch armed' \
+              'Registry, explicit title privacy, UUID bookmark and UI list PASS' \
+              'PASS: first protected index submission' \
+              'PASS: first protected index search' \
+              'PASS: individual deletion' \
+              'PASS: search after individual deletion' \
+              'PASS: second protected index submission' \
+              'PASS: second protected index search' \
+              'PASS: domain deletion' \
+              'PASS: search after domain deletion' \
+              'Real protected Spotlight indexing, query, individual deletion and domain deletion PASS'
+            do
+              grep -Fx "$marker" "$proof/stages.log" >/dev/null
+            done
+            if grep -Eq '^(FAIL: |UNVERIFIED: )' "$proof/stages.log"; then
+              exit 1
+            fi
+          else
+            "$app/Contents/MacOS/SpotlightChecks" --real
+          fi

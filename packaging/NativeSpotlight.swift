@@ -140,9 +140,15 @@ final class LocalSpotlightIndex {
 @MainActor
 final class NativeSpotlightTool {
     private var sheet:SpotlightSheet?
+    // Never map test tools, App Intents or an unknown bundle to the shipping registry.
+    static func registryID(_ bundleID:String?)->String? {
+        guard let bundleID,
+              bundleID=="com.xxtx.letter-assistant" || bundleID=="com.xxtx.letter-assistant.preview" else {return nil}
+        return bundleID
+    }
     private func registry()->SpotlightRegistry? {
-        guard let base=FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask).first else {return nil}
-        let id=Bundle.main.bundleIdentifier=="com.xxtx.letter-assistant.preview" ? "com.xxtx.letter-assistant.preview":"com.xxtx.letter-assistant"
+        guard let id=Self.registryID(Bundle.main.bundleIdentifier),
+              let base=FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask).first else {return nil}
         let root=base.appendingPathComponent(id,isDirectory:true).appendingPathComponent("PrivateSpotlightTitles",isDirectory:true)
         return SpotlightRegistry(root:root)
     }
