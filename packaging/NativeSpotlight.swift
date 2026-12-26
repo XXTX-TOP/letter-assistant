@@ -11,7 +11,10 @@ enum SpotlightFeedback {
         let e=error as NSError
         let code=e.domain==CSIndexErrorDomain ? CSIndexError.Code(rawValue:e.code):nil
         if (error as? LocalSpotlightError) == .unavailable || code == .indexUnavailableError {
-            return "Spotlight 索引服务暂不可用，操作未获确认。本机登记已保留，原文件未改动。请稍后核对登记，避免重复添加。"
+            return "Spotlight 索引服务暂不可用，操作未获确认。本机登记已保留，原文件未改动。请稍后重试。未确认项可重新选择同一文件和别名，待移除项请再次移除。"
+        }
+        if (error as? LocalSpotlightError) == .capacity {
+            return "已达登记上限。请移除不再需要的标题后再添加。"
         }
         if code == .indexingUnsupported {
             return "此设备不支持 Spotlight 索引。本机登记已保留，原文件未改动。"
@@ -24,6 +27,8 @@ struct SpotlightRecord: Codable {
     let title: String
     let bookmark: Data
     var submitted: Bool
+    var removalPending: Bool? // absent in v1 registries
+    var state:String { removalPending == true ? "待移除" : (submitted ? "已提交" : "未确认") }
 }
 struct SpotlightRegistry {
     let root: URL
@@ -109,7 +114,81 @@ struct SpotlightRegistry {
 }
 
 @MainActor
-final class LocalSpotlightIndex {
+protocol SpotlightWriting {
+    func submit(_ record:SpotlightRecord) async throws
+    func remove(_ id:UUID) async throws
+    func clear() async throws
+}
+
+extension SpotlightRegistry {
+    enum Change { case add(URL,String), remove(UUID), clear }
+
+    // No background resubmission. A retry requires a new explicit decision.
+    @MainActor func apply(_ change:Change, confirmed:Bool, using index:SpotlightWriting) async throws -> String? {
+        guard confirmed else {return nil}
+        switch change {
+        case let .add(url,title):
+            var rows=try load()
+            let fresh=try Self.make(url,title:title)
+            let record:SpotlightRecord
+            if let prior=rows.first(where:{
+                $0.title==title && ($0.bookmark==fresh.bookmark ||
+                    (try? Self.resolve($0).standardizedFileURL)==url.standardizedFileURL)
+            }) {
+                guard prior.removalPending != true else {return "该项待移除，请先完成移除。"}
+                guard !prior.submitted else {return "该文件和标题已有提交登记，未重复添加。"}
+                record=prior
+            } else {
+                guard rows.count<Self.maximum else {throw LocalSpotlightError.capacity}
+                record=fresh
+                rows.append(record)
+                try save(rows)
+            }
+            try await index.submit(record)
+            // Never write a pre-await snapshot back over a newer local decision.
+            rows=try load()
+            guard let i=rows.firstIndex(where:{$0.id==record.id && $0.title==record.title &&
+                $0.bookmark==record.bookmark && $0.removalPending != true}) else {
+                // A concurrent revocation can finish before the delayed write.
+                // Compensate only for this UUID, never restore its authorization.
+                try await index.remove(record.id)
+                throw LocalSpotlightError.unsafeRegistry
+            }
+            rows[i].submitted=true
+            try save(rows)
+            return "已向系统提交此标题，等待系统搜索刷新。"
+        case let .remove(id):
+            var rows=try load()
+            guard let i=rows.firstIndex(where:{$0.id==id}) else {throw LocalSpotlightError.unsafeRegistry}
+            rows[i].removalPending=true
+            try save(rows)
+            try await index.remove(id)
+            try save(try load().filter{$0.id != id})
+            return "已请求移除该标题及本机定位登记。"
+        case .clear:
+            // Keep domain removal available even when the journal is unreadable.
+            let before=try? load()
+            if var rows=before, !rows.isEmpty {
+                for i in rows.indices {rows[i].removalPending=true}
+                try save(rows)
+            }
+            try await index.clear()
+            if let now=try? load() {
+                let old=Set((before ?? []).map(\.id))
+                let added=now.filter{!old.contains($0.id)}
+                if !added.isEmpty {
+                    try save(added)
+                    return "清空期间登记发生变化，请核对新增项。"
+                }
+            }
+            try clear()
+            return "已请求清空本工具索引及本机定位登记。"
+        }
+    }
+}
+
+@MainActor
+final class LocalSpotlightIndex: SpotlightWriting {
     let domain:String
     private let index:CSSearchableIndex
     init(name:String="letter-assistant-opt-in-titles-v1",domain:String="letter-assistant-opt-in-titles-v1") {
@@ -242,30 +321,31 @@ final class SpotlightSheet:NSObject {
         let id=selected?.id
         do {rows=try registry.load();readFailed=false} catch {rows=[];readFailed=true}
         items.removeAllItems()
-        items.addItems(withTitles:rows.map{$0.title+($0.submitted ? " · 已提交":" · 未确认")})
+        // NSPopUpButton removes duplicate titles. Keep the same positions as the registry.
+        items.addItems(withTitles:rows.enumerated().map{"\($0.offset+1). \($0.element.title) · \($0.element.state)"})
         if let id,let i=rows.firstIndex(where:{$0.id==id}) {items.selectItem(at:i)}
         let hint=CSSearchableIndex.isIndexingAvailable() ? "系统搜索可能延迟更新。":"系统暂不支持添加索引。"
         status.stringValue=readFailed ? "本地登记无法核实。请检查受保护的目录或清空本工具的索引。":
-            "本机登记 \(rows.count) 项，未确认 \(rows.filter{!$0.submitted}.count) 项。"+hint
+            "本机登记 \(rows.count) 项，未确认 \(rows.filter{!$0.submitted && $0.removalPending != true}.count) 项，待移除 \(rows.filter{$0.removalPending == true}.count) 项。"+hint
         update()
     }
     private func update() {
-        addButton.isEnabled = !busy && !readFailed && rows.count<SpotlightRegistry.maximum && CSSearchableIndex.isIndexingAvailable()
+        addButton.isEnabled = !busy && !readFailed && CSSearchableIndex.isIndexingAvailable()
         removeButton.isEnabled = !busy && selected != nil;revealButton.isEnabled = !busy && selected != nil
         clearButton.isEnabled = !busy;closeButton.isEnabled = !busy;items.isEnabled = !busy
     }
     @objc private func changed(){update()}
-    private func perform(_ operation:@escaping @MainActor ()async throws->String) {
-        guard !busy else {return};busy=true;update();status.stringValue="正在处理本机索引…"
+    private func perform(_ change:SpotlightRegistry.Change, confirmed:Bool) {
+        guard confirmed,!busy else {return};busy=true;update();status.stringValue="正在处理本机索引…"
         Task{[weak self] in
             guard let self else {return}
-            let message:String
-            do {message=try await operation()} catch {message=SpotlightFeedback.failure(error)}
-            busy=false;reload();status.stringValue=message
+            let message:String?
+            do {message=try await registry.apply(change,confirmed:confirmed,using:index)} catch {message=SpotlightFeedback.failure(error)}
+            busy=false;reload();if let message {status.stringValue=message}
         }
     }
     @objc private func add() {
-        guard !busy,!readFailed,rows.count<SpotlightRegistry.maximum else {return}
+        guard !busy,!readFailed else {return}
         let picker=NSOpenPanel();picker.canChooseFiles=true;picker.canChooseDirectories=false;picker.allowsMultipleSelection=false
         picker.allowedContentTypes=[UTType(filenameExtension:"docx"),UTType(filenameExtension:"dotx"),.json].compactMap{$0}
         picker.message="选择现有的本机 Word、模板或工作联系函助手草稿。不会读取正文。"
@@ -275,20 +355,10 @@ final class SpotlightSheet:NSObject {
         alert.informativeText="所选文件："+url.lastPathComponent+"。请输入不敏感的搜索别名（最多120个 UTF-16 单元），下方文字将成为系统搜索标题。文件位置仅保存在本助手的本机登记内。"
         let alias=NSTextField(frame:NSRect(x:0,y:0,width:360,height:24));alias.placeholderString="例如：资料移交协调（不填真实姓名或路径）"
         alert.accessoryView=alias;alert.addButton(withTitle:"确认添加");alert.addButton(withTitle:"取消")
-        guard alert.runModal() == .alertFirstButtonReturn else {return}
+        let confirmed=alert.runModal() == .alertFirstButtonReturn
         let title=alias.stringValue.trimmingCharacters(in:.whitespacesAndNewlines)
-        guard SpotlightRegistry.validTitle(title) else {status.stringValue="搜索标题为空、过长或含路径符号。";return}
-        perform{[self] in
-            var entries=try registry.load()
-            guard entries.count<SpotlightRegistry.maximum else {throw LocalSpotlightError.capacity}
-            var record=try SpotlightRegistry.make(url,title:title)
-            // Journal authorization before requesting index; if the system
-            // or app fails, the pending row remains available for removal.
-            entries.append(record);try registry.save(entries)
-            try await index.submit(record)
-            record.submitted=true;entries[entries.count-1]=record;try registry.save(entries)
-            return "已向系统提交此标题，等待系统搜索刷新。"
-        }
+        if confirmed && !SpotlightRegistry.validTitle(title) {status.stringValue="搜索标题为空、过长或含路径符号。";return}
+        perform(.add(url,title),confirmed:confirmed)
     }
     @objc private func reveal() {
         guard !busy,let selected else {return}
@@ -301,25 +371,15 @@ final class SpotlightSheet:NSObject {
     }
     @objc private func remove() {
         guard let record=selected else {return}
-        let alert=NSAlert();alert.messageText="移除该 Spotlight 标题？";alert.informativeText="仅移除本工具的索引及定位登记，不删除原始文书。";alert.addButton(withTitle:"移除");alert.addButton(withTitle:"取消")
-        guard alert.runModal() == .alertFirstButtonReturn else {return}
-        perform{[self] in
-            try await index.remove(record.id)
-            try registry.save(try registry.load().filter{$0.id != record.id})
-            return "已请求移除该标题及本机定位登记。"
-        }
+        let alert=NSAlert();alert.messageText="移除该 Spotlight 标题？";alert.informativeText="所选标题："+(items.titleOfSelectedItem ?? record.title)+"。仅移除索引及定位登记，不删除原始文书。";alert.addButton(withTitle:"移除");alert.addButton(withTitle:"取消")
+        perform(.remove(record.id),confirmed:alert.runModal() == .alertFirstButtonReturn)
     }
     @objc private func clear() {
         let alert=NSAlert();alert.messageText="清空本工具全部 Spotlight 标题？";alert.informativeText="不影响其他系统搜索内容或原始文书。系统搜索结果可能延迟更新。";alert.addButton(withTitle:"清空");alert.addButton(withTitle:"取消")
-        guard alert.runModal() == .alertFirstButtonReturn else {return}
-        perform{[self] in
-            try await index.clear()
-            try registry.clear()
-            return "已请求清空本工具索引及本机定位登记。"
-        }
+        perform(.clear,confirmed:alert.runModal() == .alertFirstButtonReturn)
     }
     @objc private func close() {guard !busy else {return};parent?.endSheet(panel);panel.orderOut(nil)}
 #if LETTER_TEST_FIXTURES
-    var fixtureCount:Int {rows.count}
+    var fixtureCount:Int {items.numberOfItems}
 #endif
 }

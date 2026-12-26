@@ -7,6 +7,107 @@ import CoreGraphics
 enum CheckFailure:Error {case query, deletion, unavailable}
 @main
 struct NativeSpotlightTest {
+    @MainActor private final class SyntheticIndex:SpotlightWriting {
+        var reject=true
+        var calls=[String]()
+        var live=Set<UUID>()
+        var onSubmit:(()throws->Void)?
+        private func check(_ key:String)throws {
+            calls.append(key)
+            if reject {throw NSError(domain:CSIndexErrorDomain,code:-1000,
+                userInfo:[NSLocalizedDescriptionKey:"synthetic-private-title"])}
+        }
+        func submit(_ record:SpotlightRecord) async throws {
+            try check(record.id.uuidString)
+            live.insert(record.id)
+            try onSubmit?()
+        }
+        func remove(_ id:UUID) async throws {
+            try check("remove")
+            live.remove(id)
+        }
+        func clear() async throws {
+            try check("clear")
+            live.removeAll()
+        }
+    }
+    @MainActor private static func journalChecks() async throws {
+        let root=FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+            .appendingPathComponent("spotlight-journal-"+UUID().uuidString)
+        try FileManager.default.createDirectory(at:root,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
+        defer {try? FileManager.default.removeItem(at:root)}
+        let a=root.appendingPathComponent("A.草稿.json"), b=root.appendingPathComponent("B.草稿.json")
+        let bytes=Data("{\"body\":\"synthetic-private-body\"}".utf8)
+        for file in [a,b] {try bytes.write(to:file)}
+        let registry=SpotlightRegistry(root:root.appendingPathComponent("journal"))
+        let secret="synthetic-private-title"
+        let nested=NSError(domain:secret,code:7,userInfo:[NSFilePathErrorKey:a.path])
+        let problem=NSError(domain:CSIndexErrorDomain,code:-1000,
+                            userInfo:[NSUnderlyingErrorKey:nested,NSLocalizedDescriptionKey:secret])
+        precondition(diagnostics("submit",problem)==["FAIL: submit domain=CSIndexErrorDomain code=-1000",
+            "INDEX_CATEGORY: index-unavailable","UNDERLYING: domain=other code=7"])
+        precondition(diagnostics("submit",nested)==["FAIL: submit domain=other code=7"])
+        let index=SyntheticIndex()
+        let first=SpotlightRegistry.Change.add(a,"Alias")
+        let second=SpotlightRegistry.Change.add(b,"Alias")
+        func run(_ op:SpotlightRegistry.Change,_ consent:Bool=true) async throws {
+            let result=try await registry.apply(op,confirmed:consent,using:index)
+            precondition((result != nil)==consent)
+        }
+        func denied(_ op:SpotlightRegistry.Change) async throws {
+            index.reject=true
+            defer {index.reject=false}
+            do {try await run(op);throw CheckFailure.unavailable}
+            catch let e as NSError where e.domain==CSIndexErrorDomain && e.code == -1000 {
+                precondition(SpotlightFeedback.failure(e)==SpotlightFeedback.failure(LocalSpotlightError.unavailable))
+            }
+        }
+        try await run(first,false)
+        let initial=try registry.load()
+        precondition(initial.isEmpty && index.calls.isEmpty)
+        try await denied(first)
+        let pending=try registry.load()
+        precondition(pending.count==1 && !pending[0].submitted && index.live.isEmpty)
+        let id=pending[0].id
+        try await run(first)
+        try await run(first)
+        try await run(second,false)
+        let one=try registry.load()
+        precondition(one.count==1 && one[0].id==id && one[0].submitted && index.calls==[id.uuidString,id.uuidString])
+        let attrs=LocalSpotlightIndex.item(one[0],domain:"synthetic").attributeSet
+        precondition(attrs.title=="Alias" && attrs.displayName=="Alias" && attrs.contentURL==nil &&
+                     attrs.path==nil && attrs.contentDescription==nil && attrs.textContent==nil &&
+                     attrs.thumbnailData==nil && attrs.thumbnailURL==nil && attrs.authorNames==nil && attrs.keywords==nil)
+        try await run(second)
+        let both=try registry.load()
+        precondition(both.count==2 && both[1].id != id && index.live.count==2)
+        try await run(.remove(id),false)
+        try await run(.clear,false)
+        precondition(index.calls.count==3)
+        try await denied(.remove(id))
+        let removing=try registry.load()
+        precondition(removing[0].removalPending==true && removing[1].removalPending != true)
+        try await run(first)
+        precondition(index.calls.count==4)
+        try await run(.remove(id))
+        let remaining=try registry.load()
+        precondition(remaining.map(\.id)==[both[1].id] && index.live==[both[1].id])
+        try await run(first)
+        try await denied(.clear)
+        let clearing=try registry.load()
+        precondition(clearing.count==2 && clearing.allSatisfy{$0.removalPending==true})
+        try await run(.clear)
+        let empty=try registry.load()
+        precondition(empty.isEmpty && index.live.isEmpty)
+        index.onSubmit={try registry.clear()}
+        do {try await run(first);throw CheckFailure.unavailable}
+        catch LocalSpotlightError.unsafeRegistry {}
+        let afterLateReply=try registry.load()
+        precondition(afterLateReply.isEmpty && index.live.isEmpty)
+        try await run(.clear)
+        for file in [a,b] {let data=try Data(contentsOf:file);precondition(data==bytes)}
+        mark("PASS: synthetic consent, title only, retry, revocation, late reply; no system index")
+    }
     @MainActor static func matching(_ title:String,id:UUID) async throws -> Bool {
         // Only controlled ASCII synthetic title is used in this query.
         let query=CSSearchQuery(queryString:"title == \"\(title)\"",attributes:["title","displayName"])
@@ -40,10 +141,13 @@ struct NativeSpotlightTest {
         try? FileHandle.standardOutput.write(contentsOf:Data((value+"\n").utf8))
     }
     static func failure(_ stage:String,_ error:Error) {
+        diagnostics(stage,error).forEach(mark)
+    }
+    static func diagnostics(_ stage:String,_ error:Error)->[String] {
         let e=error as NSError
         let known=["CSIndexErrorDomain","CSSearchQueryErrorDomain","NSCocoaErrorDomain","NSPOSIXErrorDomain","NSMachErrorDomain","NSOSStatusErrorDomain"]
         let domain=known.contains(e.domain) ? e.domain:"other"
-        mark("FAIL: "+stage+" domain="+domain+" code="+String(e.code))
+        var lines=["FAIL: "+stage+" domain="+domain+" code="+String(e.code)]
         if e.domain==CSIndexErrorDomain {
             let code=CSIndexError.Code(rawValue:e.code)
             let category:String
@@ -55,12 +159,13 @@ struct NativeSpotlightTest {
             case .remoteConnectionError?:category="remote-connection"
             default:category="other"
             }
-            mark("INDEX_CATEGORY: "+category)
+            lines.append("INDEX_CATEGORY: "+category)
         }
         if let nested=e.userInfo[NSUnderlyingErrorKey] as? NSError {
             let nestedDomain=known.contains(nested.domain) ? nested.domain:"other"
-            mark("UNDERLYING: domain="+nestedDomain+" code="+String(nested.code))
+            lines.append("UNDERLYING: domain="+nestedDomain+" code="+String(nested.code))
         }
+        return lines
     }
     // LaunchServices does not expose the application's real exit status.
     // The hosted watcher arms a kernel exit observation before this test
@@ -119,6 +224,14 @@ struct NativeSpotlightTest {
     }
     @MainActor private final class LaunchState {var began=false}
     @MainActor static func main() {
+        if CommandLine.arguments.contains("--journal-only") {
+            guard CommandLine.arguments.count==2 else {exit(2)}
+            Task { @MainActor in
+                do {try await journalChecks();exit(0)}
+                catch {failure("synthetic authorization journal",error);exit(1)}
+            }
+            dispatchMain()
+        }
         // Match the production AppKit lifecycle rather than merely creating
         // NSApplication in a command-line async main. The protected index
         // belongs to an application; all actual index assertions are unchanged.
@@ -165,6 +278,7 @@ struct NativeSpotlightTest {
     }
     @MainActor static func exercise() async throws {
         mark("BEGIN: synthetic registry fixture")
+        try await journalChecks()
         let unavailable=SpotlightFeedback.failure(LocalSpotlightError.unavailable)
         let payload=[NSLocalizedDescriptionKey:"synthetic-private-title"]
         let refused=NSError(domain:CSIndexErrorDomain,code:-1000,userInfo:payload)
@@ -205,8 +319,10 @@ struct NativeSpotlightTest {
         precondition(item.attributeSet.keywords==nil && item.attributeSet.authorNames==nil)
         _=NSApplication.shared
         let index=LocalSpotlightIndex(name:domain,domain:domain)
+        let duplicate=SpotlightRecord(id:UUID(),title:record.title,bookmark:record.bookmark,submitted:false)
+        try registry.save([record,duplicate])
         let sheet=SpotlightSheet(registry:registry,index:index)
-        precondition(sheet.fixtureCount==1)
+        precondition(sheet.fixtureCount==2)
         try registry.clear()
         let remaining=try registry.load();precondition(remaining.isEmpty && FileManager.default.fileExists(atPath:file.path))
         mark("Registry, explicit title privacy, UUID bookmark and UI list PASS")
