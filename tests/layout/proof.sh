@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
-if [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_ENVIRONMENT:-}" != github-hosted || "$(uname -s)" != Darwin ]]; then
-  echo '本项含 WebKit 集成测试，只在 GitHub 托管的 macOS 运行器执行。' >&2
+if ! bash "$(dirname "$0")/../mac-ci-runtime.sh"; then
+  echo '本项含 WebKit 集成测试，须由 GitHub Actions 的 Intel 运行器或隔离的本机 Apple 芯片虚拟机执行。' >&2
   exit 2
 fi
 cd "$(dirname "$0")/../.."
@@ -16,5 +16,6 @@ swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
   -o "$base/ProofChecks"
 env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin LANG=en_US.UTF-8 \
   HOME="$base/home" CFFIXED_USER_HOME="$base/home" TMPDIR="$base/tmp" \
-  GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+  GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" RUNNER_ARCH="$RUNNER_ARCH" \
+  LETTER_MAC_ISOLATED="${LETTER_MAC_ISOLATED:-}" GITHUB_REPOSITORY_ID="$GITHUB_REPOSITORY_ID" \
   "$base/ProofChecks"
