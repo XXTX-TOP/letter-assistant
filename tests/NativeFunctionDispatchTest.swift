@@ -16,13 +16,31 @@ import WebKit
         try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
         defer {try? FileManager.default.removeItem(at:dir)}
         let page=dir.appendingPathComponent("synthetic.html")
+        // Use the shipped JS dispatcher and counting rules. Only the backing
+        // store, document controls and template catalog are synthetic.
+        let register=try String(contentsOfFile:"src/register.js",encoding:.utf8)
+        let preflight=try String(contentsOfFile:"src/preflight.js",encoding:.utf8)
+        let start=preflight.range(of:"const localFunctionDispatch=")!.lowerBound
         try Data("""
-            <!doctype html><meta charset="utf-8"><script>
+            <!doctype html><meta charset="utf-8"><body><script>
+            const letterTools={};
+            \(register)
+            const filing={summary:async()=>[
+                {kind:'函',sent:true,due:'2000-01-01'},
+                {kind:'函',sent:true},
+                {kind:'函',sent:true,replied:true},
+                {kind:'函',sent:true,withdrawn:true},
+                {kind:'函'}
+            ]};
+            const dispatchHub={}, $=()=>({onclick:async()=>{}});
+            const documentCatalog={items:new Map()};
+            \(preflight[start...])
             let calls=0;
-            const localFunctionDispatch={execute:async r=>{
+            const execute=localFunctionDispatch.execute;
+            localFunctionDispatch.execute=async r=>{
                 calls++;
-                return {message:r.action==='check_current'?'现有检查已调用':'Unexpected'};
-            }};
+                return await execute(r);
+            };
             </script>
             """.utf8).write(to:page)
         let web=WKWebView(frame:NSRect(x:0,y:0,width:800,height:600))
@@ -34,16 +52,18 @@ import WebKit
             try await Task.sleep(nanoseconds:50_000_000)
         }
         precondition(web.url?.resolvingSymlinksInPath()==page.resolvingSymlinksInPath())
+        let reviewChoice=UserDefaults.standard.string(forKey:"localAI.lastProvider")
         let tool=NativeFunctionDispatch()
         var modelCalls=0
         tool.open(window:owner,web:web,trustedPage:page)
         precondition(tool.fixtureVisible && owner.attachedSheet != nil)
+        let checked="已调用现有排版与内容检查。关闭此窗口后查看编辑器的检查结果；不等同于审批或签发。"
         tool.fixtureField?.stringValue="检查当前公文"
         // No injected provider and no model availability required: actual
         // native deterministic route must invoke the existing readonly bridge.
         tool.fixtureRunButton?.performClick(nil)
-        for _ in 0..<300 where tool.fixtureStatus != "现有检查已调用" {try await Task.sleep(nanoseconds:50_000_000)}
-        precondition(tool.fixtureStatus=="现有检查已调用" && modelCalls==0)
+        for _ in 0..<300 where tool.fixtureStatus != checked {try await Task.sleep(nanoseconds:50_000_000)}
+        precondition(tool.fixtureStatus==checked && modelCalls==0)
         func calls() async throws -> Int {
             let result:Any?=try await withCheckedThrowingContinuation { continuation in
                 web.evaluateJavaScript("calls"){value,error in
@@ -62,8 +82,8 @@ import WebKit
             return LocalFunctionRoute.check.wire
         }
         tool.fixtureRunButton?.performClick(nil)
-        for _ in 0..<300 where tool.fixtureStatus != "现有检查已调用" {try await Task.sleep(nanoseconds:50_000_000)}
-        precondition(tool.fixtureStatus=="现有检查已调用" && modelCalls==1)
+        for _ in 0..<300 where tool.fixtureStatus != checked {try await Task.sleep(nanoseconds:50_000_000)}
+        precondition(tool.fixtureStatus==checked && modelCalls==1)
         let first=try await calls();precondition(first==2)
         // An explicit unsafe request never invokes even the synthetic model.
         tool.fixtureField?.stringValue="检查当前公文然后发送"
@@ -93,6 +113,59 @@ import WebKit
         }
         precondition(tool.fixtureStatus?.contains("未执行：本机模型")==true && modelCalls==3)
         let rejected=try await calls();precondition(rejected==2)
+        // No fallback to a model or an unfiltered query for unsupported requests.
+        tool.fixtureProvider={_,_ in preconditionFailure("Ambiguous archive request reached a provider")}
+        for command in [
+            "不要查询台账逾期数量","统计台账未逾期数量","统计台账待跟进、逾期未跟进各有多少份",
+            "统计本月台账逾期数量","统计台账逾期未跟进、待跟进数量","统计台账待跟进和逾期数量",
+            "查询台账未超过跟进期限的记录数量","统计台账逾期数量（仅本月）","请统计示例项目台账有效发出数量"
+        ] {
+            tool.fixtureField?.stringValue=command
+            tool.fixtureRunButton?.performClick(nil)
+            let message=tool.fixtureStatus ?? ""
+            precondition(message.hasPrefix("未执行") && message.contains("只选一项") && message.contains("筛选"))
+            let after=try await calls()
+            precondition(after==rejected && tool.fixtureRunButton?.isEnabled==true)
+        }
+        // Check the exact route received by WebKit, response and call count.
+        tool.fixtureProvider=nil
+        let counts=[("查询台账逾期数量","逾期：1"),("请统计台账待跟进数量","待跟进：2"),
+                    ("统计台账逾期未跟进数量","逾期：1"),("统计有效发出数量","有效发出：3")]
+        for (index, pair) in counts.enumerated() {
+            let expected="本机台账 · "+pair.1+" 份（按台账现有登记口径）。未读取文件正文、未登记或发送。"
+            tool.fixtureField?.stringValue=pair.0
+            tool.fixtureRunButton?.performClick(nil)
+            for _ in 0..<200 where tool.fixtureStatus != expected {try await Task.sleep(nanoseconds:50_000_000)}
+            let after=try await calls()
+            precondition(tool.fixtureStatus==expected && after==rejected+index+1 && modelCalls==3)
+        }
+        tool.fixtureField?.stringValue="汇报工作进展，请推荐文种"
+        precondition(tool.fixtureConfirmed==nil)
+        // A weak request with a valid response remembers only its own choice.
+        tool.fixtureBackend?.selectItem(at:LocalAIBackend.qwen3.rawValue)
+        tool.fixtureProvider={request,backend in
+            precondition(request.immediate==nil && backend == .qwen3)
+            return LocalFunctionRoute.templateReport.wire
+        }
+        // A supported route can still fail in the editor (missing template).
+        tool.fixtureRunButton?.performClick(nil)
+        for _ in 0..<200 where tool.fixtureRunButton?.isEnabled != true {
+            try await Task.sleep(nanoseconds:50_000_000)
+        }
+        precondition(tool.fixtureConfirmed==nil && tool.fixtureStatus?.contains("未返回有效结果")==true)
+        try await withCheckedThrowingContinuation { (continuation:CheckedContinuation<Void,Error>) in
+            web.evaluateJavaScript("documentCatalog.items.set('报告',{name:'报告',guide:'合成结构'}); true"){_,error in
+                if let error {continuation.resume(throwing:error)} else {continuation.resume()}
+            }
+        }
+        tool.fixtureRunButton?.performClick(nil)
+        for _ in 0..<200 where tool.fixtureConfirmed==nil {
+            try await Task.sleep(nanoseconds:50_000_000)
+        }
+        precondition(tool.fixtureConfirmed == .qwen3)
+        precondition(tool.fixtureStatus=="建议文种：报告。现有模板结构：合成结构。请在模板中心人工确认选择；当前文稿未改变。")
+        let routed=try await calls();precondition(routed==rejected+counts.count+2)
+        tool.fixtureBackend?.selectItem(at:LocalAIBackend.qwen25.rawValue)
         // Even if a cancelled provider later yields a valid action, its epoch
         // has expired and nothing invokes the production bridge.
         tool.fixtureProvider={_,_ in try? await Task.sleep(nanoseconds:1_000_000_000);return LocalFunctionRoute.templateReport.wire}
@@ -100,7 +173,8 @@ import WebKit
         tool.stop()
         try await Task.sleep(nanoseconds:200_000_000)
         let third=try await calls()
-        precondition(!tool.fixtureVisible && third==2)
+        precondition(!tool.fixtureVisible && third==routed && tool.fixtureConfirmed == .qwen3)
+        precondition(UserDefaults.standard.string(forKey:"localAI.lastProvider")==reviewChoice)
         owner.close()
     }
 }
