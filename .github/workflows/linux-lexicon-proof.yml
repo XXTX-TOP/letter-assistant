@@ -46,6 +46,7 @@ on:
       - 'tests/fixtures/professional-double*.json'
       - 'tests/linux/inventory.py'
       - 'tests/linux/installed.cjs'
+      - 'tests/linux/word-ui-*'
       - 'tests/linux/install.sh'
       - 'tests/linux/wayland-installed.cjs'
       - 'tests/linux/wayland-installed.sh'
@@ -227,6 +228,17 @@ jobs:
           set -euo pipefail
           mvn -q -B -ntp -f tests/linux/ofd-reader.xml org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -Dmdep.outputFile="$RUNNER_TEMP/reader-cp"
           java -Djava.awt.headless=true -cp "$(cat "$RUNNER_TEMP/reader-cp")" tests/linux/ReadOFD.java
+
+      - name: Drive real Word save dialogs against the same package on a fresh offline desktop
+        run: bash tests/linux/word-ui-run.sh "$RUNNER_TEMP"/debs/*.deb
+      - name: Preserve synthetic Word documents, native dialogs and timing
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: word-dialog-amd64-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/linux-evidence/word-ui/
+          retention-days: 7
+          if-no-files-found: error
 
   standard-wayland:
     if: (github.event_name == 'pull_request' && github.base_ref == 'codex/linux-preview-1617') || (github.event_name == 'workflow_dispatch' && inputs.standard_wayland == true) || (github.event_name == 'push' && github.ref == 'refs/heads/codex/fix-113-download-1226')

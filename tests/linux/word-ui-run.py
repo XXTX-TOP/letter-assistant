@@ -1,0 +1,137 @@
+"""One disposable Xvfb session per case. Never run against an existing desktop."""
+import json
+import os
+import runpy
+import subprocess as sp
+import sys
+import time
+from pathlib import Path
+
+from PIL import ImageGrab
+
+HOME = Path.home()
+OUT = Path(sys.argv[2])
+DOWNLOADS = HOME/'Downloads'
+verify = runpy.run_path(str(Path(__file__).with_name('word-ui-verify.py')))['verify']
+clock = time.monotonic_ns
+
+
+def screenshot(name):
+    image = ImageGrab.grab(xdisplay=os.environ['DISPLAY'])
+    assert image.size == (1600, 1000)
+    image.save(OUT/(name+'.png'))
+
+
+def xdo(*args, search=False):
+    result = sp.run(['xdotool', *map(str, args)], text=True, stdout=sp.PIPE, timeout=3)
+    if search and result.returncode == 1:
+        return ''
+    result.check_returncode()
+    return result.stdout.strip()
+
+
+def wait_for(probe, label, interval=.005):
+    deadline = clock()+20_000_000_000
+    while clock() < deadline:
+        if app.poll() is not None:
+            raise RuntimeError('editor exited with '+str(app.returncode))
+        value = probe()
+        if value:
+            return value
+        time.sleep(interval)
+    raise TimeoutError(label)
+
+
+def signal(name):
+    path = HOME/(name+'.json')
+    wait_for(path.exists, name)
+    return json.loads(path.read_bytes())
+
+
+def dialog():
+    # PID and mapped X window title together exclude renderer modals and
+    # other processes. No window manager is required on the bare X server.
+    return xdo('search', '--onlyvisible', '--all', '--pid', app.pid,
+               '--name', '^另存文件$', search=True)
+
+
+def choose(target, cancel):
+    assert not dialog() and not list(DOWNLOADS.iterdir())
+    main = target['window']
+    xdo('windowfocus', '--sync', main, 'mousemove', '--window', main, *target['point'])
+    time.sleep(.1)
+    start = clock()
+    xdo('mousedown', 1, 'mouseup', 1)
+    window = wait_for(dialog, 'native save dialog')
+    shown = clock()
+    assert window.isdecimal() and int(window) != main
+    xdo('windowfocus', '--sync', window)
+    time.sleep(.5)  # chooser directory load, paint and screenshot outside both spans
+    screenshot('cancel-dialog' if cancel else 'save-dialog')
+    assert dialog() == window and not list(DOWNLOADS.iterdir())
+    spans = {'clickToDialogMs': (shown-start)/1e6, 'dialogXid': int(window)}
+    if cancel:
+        xdo('key', '--delay', 0, 'Escape')
+        return spans
+    # Keep the default synthetic filename in the isolated Downloads directory.
+    # Production publishes via link(2) after the completed download. Read exactly
+    # once. Reject a partial publication rather than retrying until it looks good.
+    start = clock()
+    xdo('key', '--delay', 0, 'Return')
+    file = wait_for(lambda: next(DOWNLOADS.glob('*.docx'), None), 'DOCX publication', .001)
+    raw = file.read_bytes()
+    read = clock()
+    assert file.is_file() and not file.is_symlink()
+    (OUT/'export.docx').write_bytes(raw)
+    spans['confirmToReadMs'] = (read-start)/1e6
+    spans['excludedDialogMs'] = (start-shown)/1e6
+    evidence = verify(raw, target)
+    assert signal('done') == {'state': 'completed', 'bytes': len(raw)}
+    wait_for(lambda: list(DOWNLOADS.iterdir()) == [file] and not dialog(), 'download cleanup')
+    screenshot('saved')
+    return spans, evidence
+
+
+def exercise():
+    count = {'plain': 1, 'photos': 3}[HOME.name]
+    for page in range(count, 0, -1):
+        signal('page'+str(page))
+        time.sleep(.2)
+        screenshot('preview-'+str(page))
+        (HOME/('shot'+str(page))).touch()
+    spec = signal('ready')
+    assert spec['previewPages'] == count
+    cancelled = choose(spec, True)
+    current = signal('cancelled')
+    assert not dialog() and not list(DOWNLOADS.iterdir())
+    assert current['window'] == spec['window']
+    screenshot('cancelled')
+    timings, evidence = choose({**spec, **current}, False)
+    xdo('windowfocus', '--sync', current['window'], 'key', 'ctrl+w')
+    assert app.wait(timeout=10) == 0
+    return {**spec, 'sample': HOME.name, 'run': os.environ['GITHUB_RUN_ID'],
+            'cancelled': cancelled, 'save': timings, 'verified': evidence, 'embeddedFonts': False,
+            'measurement': 'Monotonic X11 input command to visible chooser / first DOCX read; '
+                           'includes xdotool dispatch and polling. Save is a retry after cancel.',
+            'wordPagination': 'not measured'}
+
+
+if __name__ == '__main__':
+    if (not __debug__ or os.getenv('GITHUB_ACTIONS') != 'true' or
+            os.getenv('RUNNER_ENVIRONMENT') != 'github-hosted' or
+            not HOME.parent.name.startswith('word-ui.') or not os.environ['DISPLAY'].startswith(':') or
+            os.getuid() == 0 or [s.split(':')[0].strip() for s in Path('/proc/net/dev').read_text().splitlines()[2:]] != ['lo']):
+        raise SystemExit('requires isolated GitHub-hosted word-ui-run.sh')
+    app = sp.Popen([sys.argv[1], '--ozone-platform=x11', '--force-device-scale-factor=1',
+                    str(Path(__file__).with_name('word-ui-entry.cjs'))])
+    try:
+        report = json.dumps(exercise(), ensure_ascii=False, indent=2)
+        (OUT/'result.json').write_text(report+'\n')
+        print(report, flush=True)
+    except Exception:
+        screenshot('failure')
+        raise
+    finally:
+        if app.poll() is None:
+            app.kill()
+            app.wait()
