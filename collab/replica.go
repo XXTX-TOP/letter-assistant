@@ -22,7 +22,7 @@ type replica struct {
 	history            journal
 	conflicts          []conflict
 	conflictKey        string
-	serial             uint64
+	serial, delivery   uint64
 	views              []view
 }
 
@@ -45,9 +45,12 @@ func (s *session) display() {
 	if len(s.views) > 1 {
 		return
 	}
-	key := s.working.hash
+	// A reconnect can deliver the same bytes with the same edit serial.
+	// Only the receipt for this delivery may release its view.
+	s.delivery++
+	key := randomHex(16)
 	s.views = append(s.views, view{key, s.working})
-	s.emit(event{"event": "draft", "seen": key, "serial": s.serial, "draft": s.working.raw, "rev": s.rev, "kind": s.working.kind})
+	s.emit(event{"event": "draft", "seen": key, "delivery": s.delivery, "serial": s.serial, "draft": s.working.raw, "rev": s.rev, "kind": s.working.kind})
 }
 func (s *session) displayed(cmd command) {
 	if cmd.Serial != s.serial || len(s.views) != 2 || s.views[1].id != cmd.Seen {

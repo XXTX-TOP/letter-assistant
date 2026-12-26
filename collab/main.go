@@ -121,12 +121,21 @@ func (s *session) do(c command) error {
 		s.displayed(c)
 	case "edit":
 		return s.edit(c)
-	case "resolve":
-		return s.resolve(c)
-	case "restore":
+	case "resolve", "restore":
+		// A copy of the displayed view cannot protect a newer, unseen edit.
+		if s.noNetwork || (s.mode == "guest" && s.activeHost() == nil) ||
+			len(s.views) != 1 || !same(s.views[0].draft, s.working) {
+			return errors.New("请重连并等待当前文稿显示完整，再重新核对。")
+		}
+		if c.Cmd == "resolve" {
+			return s.resolve(c)
+		}
+		if c.Rev != s.rev {
+			return errors.New("文稿版本已变化，请重新查看修改记录。")
+		}
 		return s.restore(c.Key)
 	case "history":
-		s.emit(event{"event": "history", "entries": s.historyJSON()})
+		s.emit(event{"event": "history", "key": c.Key, "rev": s.rev, "entries": s.historyJSON()})
 	case "status":
 		s.status()
 	case "refresh":

@@ -5,7 +5,7 @@ function desktopPeerEvent(raw,emit,nameOf,kinds){
  if(e.event==='draft'){
   const d=p.check(e.draft),dest=nameOf(d);
   if(!kinds.includes(dest))throw Error('此文种暂不能在原生版协作。');
-  emit('draft',e.serial,e.seen,dest);
+  emit('draft',e.serial,e.seen,dest,e.delivery??0);
   return JSON.stringify(d);
  }
  const cmd=(cmd,key,more)=>JSON.stringify({cmd,key,...more});
@@ -33,7 +33,7 @@ function desktopPeerEvent(raw,emit,nameOf,kinds){
   for(const a of e.entries){
    const more=a.changes.length<a.count?'\n另有 '+(a.count-a.changes.length)+' 处修改。':'';
    emit('row','edit'+a.token,a.time+p.revision(a)+'　'+p.name(a.actor)+'　'+(a.changes[0]?.name||'修改'),
-    a.changes.map(p.compact).join('\n')+more,a.own?'恢复此次修改前':'',a.own?cmd('restore',a.token):'','','');
+    a.changes.map(p.compact).join('\n')+more,a.own?'恢复此次修改前':'',a.own?cmd('restore',a.token,{rev:e.rev}):'','','');
   }
  }else if(e.event==='change'){
   const a=e.entry;

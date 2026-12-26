@@ -31,7 +31,7 @@ class Room {
     std::function<void()> collect,show;
     std::function<void(bool)> preserve;
     std::function<bool(const Text&,const std::string&,bool)> load;
-    uint64_t sent=0,ack=0;
+    uint64_t sent=0,ack=0,lastDelivery=0;
     bool joined=false,dirty=false,pending=false,closing=false,receiving=false;
     bool composing=false,confirming=false;
     bool confirm(const Text& message){
@@ -46,7 +46,7 @@ class Room {
     void clear(){
         const bool save=joined;
         for(UINT_PTR id:{EDIT_TIMER,LOG_TIMER,FIELD_TIMER,STOP_TIMER})KillTimer(owner,id);
-        wire.reset();joined=dirty=pending=closing=false;sent=ack=0;
+        wire.reset();joined=dirty=pending=closing=false;sent=ack=lastDelivery=0;
         progress={};
         name.clear();seen.clear();summary.clear();latest.clear();field.clear();lastField.clear();deferred.clear();
         panel.offline();
@@ -106,13 +106,15 @@ class Room {
         auto& tag=first.at(0);
         if(tag==L"draft"){
             if(std::stoull(first.at(1))!=sent)return;
+            const auto delivery=std::stoull(first.at(4));
+            if(delivery?delivery<=lastDelivery:lastDelivery||first.at(2)==seen)return;
             if(dirty||composing){deferred=line;return;}
             if(joined&&!name.empty()&&name!=first.at(3))throw std::runtime_error("共享的文种已改变，请保留本机草稿。");
             if(!joined&&!confirm(L"打开对方共享的“"+first.at(3)+L"”？将保留被替换草稿的历史版本。当前文稿不会发送。")){
                 stop(false);return;
             }
             if(!load(first.at(3),draft,!joined)){stop(false);return;}
-            joined=true;name=first.at(3);seen=first.at(2);
+            joined=true;name=first.at(3);seen=first.at(2);lastDelivery=delivery;
             wire->send("{\"cmd\":\"seen\",\"seen\":"+quote(seen)+",\"serial\":"+std::to_string(sent)+"}");
         }else if(tag==L"status"){
             summary=first.at(1);ack=std::stoull(first.at(5));pending=first.at(6)==L"1";

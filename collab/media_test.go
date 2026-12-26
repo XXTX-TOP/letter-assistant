@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"image"
 	"image/png"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -115,6 +116,7 @@ func TestNoPartialPhotoDocument(t *testing.T) {
 func TestPictureValidation(t *testing.T) {
 	d, r, b := sampleAttachment(t)
 	edits := []string{
+		`[{"p":["blocks","0","caption"],"v":"不可见"}]`,
 		`[{"p":["blocks","0","pics"],"v":[]}]`,
 		`[{"p":["blocks","0","kind"],"v":"photo"}]`,
 		`[{"p":["blocks","0","pics","0","w"],"v":123}]`,
@@ -143,6 +145,99 @@ func TestPictureValidation(t *testing.T) {
 		}
 	}
 }
+// Keep the guest's first view pending, just as the editor does until every
+// image is verified. The new caption must arrive only on the matching view.
+func TestFourOriginalsResumeWithUpdatedCaption(t *testing.T) {
+	captions := []string{"北侧", "东侧", "南侧", "西侧"}
+	blocks := make([]any, len(captions))
+	var originals [][]byte
+	var parts []command
+	for i, caption := range captions {
+		pic := image.NewNRGBA(image.Rect(0, 0, 256, 270))
+		pic.Pix[0], pic.Pix[3] = byte(i+1), 255
+		var out bytes.Buffer
+		enc := png.Encoder{CompressionLevel: png.NoCompression}
+		if err := enc.Encode(&out, pic); err != nil {
+			t.Fatal(err)
+		}
+		b := out.Bytes()
+		r := asset{SHA: digest(b), Size: len(b), Kind: "png", W: 256, H: 270}
+		originals = append(originals, b)
+		blocks[i] = map[string]any{"kind": "photo", "caption": caption, "drawing": "", "place": "", "trade": "", "problem": "", "advice": "", "pics": []asset{r}}
+		for part := range seedCommands(r, b) {
+			parts = append(parts, part)
+		}
+	}
+	raw, err := json.Marshal(map[string]any{"version": 1, "body": "合成正文", "subject": "合成标题", "date": "", "to": "示例单位", "blocks": blocks})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := readDoc(raw)
+	if err != nil || len(d.attach.order) != 4 || len(parts) != 8 {
+		t.Fatal("expected four two-piece originals", err)
+	}
+	host, guest := desktop(t, d), desktop(t, nil)
+	guest.media, guest.paused = true, true
+	seed := func(parts []command) error {
+		in := make(chan command, len(parts))
+		for _, c := range parts {
+			in <- c
+		}
+		close(in)
+		return host.seed(in)
+	}
+	if seed(parts[:7]) == nil || len(host.assets) != 0 {
+		t.Fatal("published partial set of originals")
+	}
+	if err := seed(parts); err != nil {
+		t.Fatal(err)
+	}
+	received := make(map[string][]byte)
+	display := guest.emit
+	guest.emit = func(e event) {
+		if e["event"] != "chunk" {
+			display(e)
+			return
+		}
+		key := e["key"].(string)
+		if e["offset"] != uint64(len(received[key])) {
+			t.Fatal("piece repeated or missing")
+		}
+		received[key] = append(received[key], e["bytes"].([]byte)...)
+	}
+	x, y := paired(t, host, guest)
+	first := guest.latest
+	for i, part := range parts {
+		if i == 5 {
+			host.drop(x, false)
+			guest.drop(y, false)
+			captions[2] = "南侧复查"
+			host.change(t, "blocks.2.caption", captions[2])
+			u, v := linkUp(t, host, guest)
+			drive(t, host, guest, func() bool { return u.ready && v.ready && guest.rev == host.rev })
+		}
+		if err := guest.fetch(command{Key: part.Key, Offset: part.Offset}); err != nil {
+			t.Fatal(err)
+		}
+		drive(t, host, guest, func() bool { return len(received[part.Key]) == int(part.Offset)+len(part.Body) })
+	}
+	if guest.latest != first || guest.paints != 1 {
+		t.Fatal("replaced the draft while receiving photos")
+	}
+	guest.displayedAck()
+	guest.displayedFrom(first, 0)
+	if len(guest.views) != 2 || guest.paints != 2 {
+		t.Fatal("late receipt consumed the caption update")
+	}
+	guest.displayedAck()
+	for i, key := range d.attach.order {
+		if guest.displayed.attach.order[i] != key || !bytes.Equal(received[key], originals[i]) ||
+			field(guest.displayed.fields, []string{"blocks", strconv.Itoa(i), "caption"}).value != captions[i] {
+			t.Fatalf("original or caption changed in slot %d", i)
+		}
+	}
+}
+
 func BenchmarkSharedBinaryPhotoPiece(b *testing.B) {
 	m := packet{Type: "chunk", Hash: strings.Repeat("a", 64), Binary: bytes.Repeat([]byte{1}, pieceSize)}
 	b.SetBytes(pieceSize)
