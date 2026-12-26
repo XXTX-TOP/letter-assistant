@@ -1,12 +1,14 @@
 """Deterministic local-only Mac ARM policy. No candidate scripts are executed."""
 import re
+import runpy
 from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / '.github/workflows'
-HOSTED = re.compile(r'(?<![A-Za-z0-9_-])macos-(?:latest|\d+)(?!-intel(?:\b|$))(?=[^A-Za-z0-9]|$)', re.I)
-VM = 'letter-mac-arm64-isolated'
+POLICY = runpy.run_path(str(ROOT / "script/mac_runner_policy.py"))
+HOSTED = POLICY["HOSTED"]
+VM = POLICY["VM"]
 
 
 class MacPolicy(unittest.TestCase):
@@ -16,6 +18,25 @@ class MacPolicy(unittest.TestCase):
             self.assertRegex('runs-on: ' + label, HOSTED)
         for label in ('macos-15-intel', 'macos-26-intel', 'macos-arm64', VM):
             self.assertNotRegex(label, HOSTED)
+
+    def test_preflight_rejects_legacy_routes_and_broken_release_guards(self):
+        sources = POLICY['workflow_sources'](ROOT)
+        scan = POLICY['scan']
+        self.assertEqual(scan(sources), [])
+        for example in ['runs-on: macos-latest', 'os: [macos-26,macos-15-intel]',
+                        'runner: macos-15', 'runs-on: ${{ inputs.runner }}',
+                        "runs-on: ${{ format('macos-{0}', inputs.os) }}"]:
+            case = dict(sources, **{'.github/actions/fixture/action.yml': example})
+            self.assertTrue(scan(case), example)
+        for name in ('peer', 'platforms'):
+            path = f'.github/workflows/{name}.yml'
+            for expected in ('VirtualMac*', 'LETTER_MAC_ISOLATED=1', POLICY['GUARD'], VM):
+                case = dict(sources)
+                case[path] = sources[path].replace(expected, 'invalid')
+                self.assertTrue(scan(case), (name, expected))
+            case = dict(sources)
+            case.pop(path)
+            self.assertTrue(scan(case))
 
     def test_every_workflow_and_composite(self):
         paths = [p for folder in (WORKFLOWS, ROOT / '.github/actions')
@@ -53,6 +74,11 @@ class MacPolicy(unittest.TestCase):
         file = WORKFLOWS / 'dependency-cache-platform.yml'
         source = file.read_text()
         self.assertEqual(source.count('test "$REQUESTED" = ' + VM), 2)
+        self.assertEqual(source.count("github.workflow_ref == format('{0}/.github/workflows/dependency-cache-proof.yml@{1}'"), 2)
+        self.assertEqual(source.count("github.workflow_sha == github.sha"), 2)
+        self.assertEqual(source.count('test "$WORKFLOW_SHA" = "$GITHUB_SHA"'), 2)
+        self.assertEqual(source.count('test "$PYTHON_RELATIVE" = bin/python'), 2)
+        self.assertNotRegex(source, r'format\([^)]*inputs[.]runner')
         self.assertNotIn('runs-on: '+chr(36)+'{{ inputs.runner }}', source)
         self.assertIn("runner: "+VM, (WORKFLOWS / 'dependency-cache-proof.yml').read_text())
 

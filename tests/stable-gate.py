@@ -76,12 +76,24 @@ class GateTest(unittest.TestCase):
         expected = ["self-hosted", "macOS", "ARM64", vm]
         for name in ("apple-silicon", f"peer ({vm})"):
             job = dict(name=name, status="completed", conclusion="success",
-                       runner_id=123, runner_name=vm+"-example", labels=expected)
+                       runner_id=123, runner_name=vm+"-example", labels=expected,
+                       run_id=83, run_attempt=1, head_sha=SHA,
+                       steps=[dict(name="Require local Apple Silicon VM before checkout", number=2,
+                                   status="completed", conclusion="success"),
+                              dict(name="Run actions/checkout@v4", number=3,
+                                   status="completed", conclusion="success")])
             def check(record):
                 with patch.object(g, "api", return_value={"jobs": [record], "total_count": 1}):
-                    g.checked_jobs({"id": 83, "run_attempt": 1}, [name], local_mac=name)
+                    g.checked_jobs({"id": 83, "run_attempt": 1, "head_sha": SHA}, [name], local_mac=name)
             check(job)
-            for bad in (dict(job, runner_id=0), dict(job, runner_name="GitHub Actions 1"),
+            guard, checkout = job["steps"]
+            for steps in (None, [], [None], [checkout], [guard], [guard, guard, checkout],
+                          [dict(guard, number=4), checkout], [dict(guard, conclusion="skipped"), checkout],
+                          [dict(guard, status="in_progress"), checkout], [guard, dict(checkout, conclusion="failure")]):
+                with self.assertRaises(ValueError):
+                    check(dict(job, steps=steps))
+            for bad in (dict(job, head_sha="9"*40), dict(job, run_attempt=2), dict(job, run_id=84),
+                        dict(job, runner_id=0), dict(job, runner_name="GitHub Actions 1"),
                         dict(job, runner_name="letter-mac-arm64-compile-2"),
                         dict(job, labels=["macos-26"]), dict(job, labels=["macos-15"]),
                         dict(job, labels=expected[:-1]), dict(job, labels=None)):

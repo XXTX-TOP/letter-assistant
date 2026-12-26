@@ -158,6 +158,18 @@ def checked_jobs(run, expected, skipped=(), *, local_mac=None):
                 and isinstance(job.get("runner_name"), str)
                 and (job["runner_name"] == vm or job["runner_name"].startswith(vm + "-")),
                 "missing isolated local Apple Silicon runner evidence")
+        require(job.get("run_id") == run["id"] and job.get("run_attempt") == run["run_attempt"]
+                and job.get("head_sha") == run["head_sha"], "different local Mac source or attempt")
+        steps = job.get("steps")
+        require(isinstance(steps, list) and all(isinstance(step, dict) for step in steps),
+                "missing local Mac step evidence")
+        guards = [step for step in steps if step.get("name") == "Require local Apple Silicon VM before checkout"]
+        checkouts = [step for step in steps if str(step.get("name", "")).startswith("Run actions/checkout@")]
+        require(len(guards) == len(checkouts) == 1
+                and all(s.get("conclusion") == "success" and s.get("status") == "completed"
+                        and type(s.get("number")) is int for s in (guards[0], checkouts[0]))
+                and 0 < guards[0]["number"] < checkouts[0]["number"],
+                "local Mac VM guard or checkout missing, skipped, failed or out of order")
     actual = sorted((j["name"], j["status"], j["conclusion"]) for j in data["jobs"])
     expected = [(name, "completed", "success") for name in expected]
     expected.extend((name, "completed", "skipped") for name in skipped)

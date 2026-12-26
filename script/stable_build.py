@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import mac_runner_policy
 import stable_gate as gate
 from release_order import canonical, signature_input, version_sha
 
@@ -64,6 +65,7 @@ def build(plan, folder, *, historical_rehearsal=False):
 
 
 def preflight(env):
+    mac_runner_policy.check(ROOT)
     sha, version = env["GITHUB_SHA"], env["VERSION"]
     require(version_sha(version, sha) == env["GITHUB_REF_NAME"], "not the immutable order ref")
     require(gate.load((ROOT / ".codex-plugin/plugin.json").read_bytes())["version"] == version, "wrong version")

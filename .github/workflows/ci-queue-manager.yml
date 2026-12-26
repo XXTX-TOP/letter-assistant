@@ -16,6 +16,8 @@ on:
       - '.github/actions/**'
       - 'tests/mac-ci-runtime.sh'
       - 'script/stable_gate.py'
+      - 'script/stable_build.py'
+      - 'script/mac_runner_policy.py'
 permissions:
   contents: read
 concurrency:
