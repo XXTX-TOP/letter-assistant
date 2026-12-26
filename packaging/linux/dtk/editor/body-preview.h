@@ -24,6 +24,7 @@ public:
         heading_->setFont(font);
         column->addWidget(heading_);
         paper_->setAccessibleName(QStringLiteral("正文预览"));
+        setFocusProxy(paper_);
         paper_->setReadOnly(true);
         paper_->setAcceptDrops(false);
         paper_->setUndoRedoEnabled(false);

@@ -11,7 +11,9 @@
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMessageBox>
+#include <QShortcut>
 #include <QScopedValueRollback>
 #include <QScreen>
 #include <QSplitter>
@@ -95,12 +97,15 @@ public:
         panes->addWidget(page);
         auto *layout = new QVBoxLayout(page);
         title = new TitleEdit(page);
+        title->setAccessibleName(QStringLiteral("草稿标题"));
         title->setPlaceholderText(QStringLiteral("输入草稿标题"));
         title->setClearButtonEnabled(true);
         body = new LetterBodyEditor(page);
+        body->setAccessibleName(QStringLiteral("草稿正文"));
         body->setPlaceholderText(QStringLiteral("在这里填写正文…"));
         body->setTabChangesFocus(true);
         status = new QLabel(page);
+        status->setAccessibleName(QStringLiteral("保存状态"));
         status->setTextFormat(Qt::PlainText);
         status->setWordWrap(true);
         auto field = [layout, page](const QString &text, QWidget *widget, int stretch) {
@@ -115,7 +120,7 @@ public:
         preview = new LetterBodyPreview(title, body, panes);
         panes->addWidget(preview);
         panes->setSizes({1, 1});
-        titlebar()->setMenuVisible(false);
+        titlebar()->setMenuVisible(true);
         // Qt checks the button's parents for ClickFocus before the press.
         // DTK's StrongFocus titlebar would commit preedit before our action.
         titlebar()->setFocusPolicy(Qt::TabFocus);
@@ -140,6 +145,7 @@ public:
             QScopedValueRollback<bool> guard(busy, true);
             saveAs();
         });
+        configureMenu();
         connect(title, &QLineEdit::textChanged, this, [this] { refresh(); });
         connect(body->document(), &QTextDocument::modificationChanged, this, [this] { refresh(); });
         const QFontMetrics metrics(font());
@@ -211,7 +217,54 @@ private:
     QLabel *status;
     QSplitter *panes = nullptr;
     LetterBodyPreview *preview;
-    QAction *newDraft, *openDraft, *saveCopy, *togglePreview;
+    QAction *newDraft, *openDraft, *saveCopy, *togglePreview, *closeDraft, *focusNextPane;
+
+    void configureMenu() {
+        // Keep the DTK menu and its native theme/about entries. DTK 6.7's
+        // default Exit calls quit(); route our only exit through closeEvent.
+        auto *bar = titlebar();
+        auto *menu = bar->menu();
+        menu->addAction(newDraft);
+        menu->addAction(openDraft);
+        menu->addAction(saveCopy);
+        menu->addSeparator();
+        menu->addAction(togglePreview);
+        focusNextPane = menu->addAction(QStringLiteral("切换编辑区域"));
+        focusNextPane->setShortcut(QKeySequence(Qt::Key_F6));
+        addAction(focusNextPane);
+        connect(focusNextPane, &QAction::triggered, this, [this] { cycleFocus(false); });
+        auto *previous = new QShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F6), this);
+        connect(previous, &QShortcut::activated, this, [this] { cycleFocus(true); });
+        menu->addSeparator();
+        closeDraft = menu->addAction(QStringLiteral("关闭窗口"));
+        closeDraft->setShortcuts({QKeySequence(QKeySequence::Close), QKeySequence(Qt::CTRL | Qt::Key_Q)});
+        addAction(closeDraft);
+        connect(closeDraft, &QAction::triggered, this, [this] { close(); });
+        menu->addSeparator();
+        bar->setQuitMenuVisible(false);
+
+        // Use the same native popup for F10 and the titlebar button.
+        auto *openMenu = new QShortcut(QKeySequence(Qt::Key_F10), this);
+        connect(openMenu, &QShortcut::activated, this, [this, bar] {
+            if (ready() && !bar->menuIsDisabled()) bar->optionClicked();
+        });
+    }
+
+    void cycleFocus(bool reverse) {
+        if (!ready()) return;
+        auto *current = focusWidget();
+        const bool onPreview = current == preview || preview->isAncestorOf(current);
+        QWidget *next = body;
+        if (current == title) {
+            if (reverse && !preview->isHidden()) next = preview;
+        } else if (current == body) {
+            if (reverse || preview->isHidden()) next = title;
+            else next = preview;
+        } else if (onPreview && !reverse) {
+            next = title;
+        }
+        next->setFocus(reverse ? Qt::BacktabFocusReason : Qt::TabFocusReason);
+    }
     QByteArray breaks;
     QString savedTitle, fileName;
     bool busy = false;
@@ -223,7 +276,9 @@ private:
         auto *button = new QToolButton(titlebar());
         button->setAutoRaise(true);
         button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        action->setToolTip(name + QStringLiteral("  ") + key.toString(QKeySequence::NativeText));
         button->setDefaultAction(action);
+        button->setAccessibleName(name);
         // A mouse click must not commit the input method by taking focus first.
         button->setFocusPolicy(Qt::TabFocus);
         titlebar()->addWidget(button, Qt::AlignLeft);
@@ -409,6 +464,22 @@ public:
         setViewport({qMax(1024, fontMetrics().horizontalAdvance(QStringLiteral("文")) * 45), 640});
         CHECK_WINDOW(panes->orientation() == Qt::Horizontal);
         CHECK_WINDOW(!isVisible() && !dirty() && title->width() > 0 && body->height() > 0);
+        const auto items = titlebar()->menu()->actions();
+        for (auto *item : {newDraft, openDraft, saveCopy, togglePreview, focusNextPane, closeDraft})
+            CHECK_WINDOW(items.count(item) == 1 && actions().contains(item));
+        CHECK_WINDOW(!titlebar()->menuIsDisabled() && togglePreview->isChecked());
+        title->setFocus();
+        focusNextPane->trigger();
+        CHECK_WINDOW(focusWidget() == body);
+        focusNextPane->trigger();
+        CHECK_WINDOW(preview->isAncestorOf(focusWidget()));
+        cycleFocus(true);
+        CHECK_WINDOW(focusWidget() == body);
+        togglePreview->trigger();
+        focusNextPane->trigger();
+        CHECK_WINDOW(focusWidget() == title && !dirty() && !togglePreview->isChecked());
+        togglePreview->trigger();
+        CHECK_WINDOW(togglePreview->isChecked() && !dirty());
         title->setText(heading);
         CHECK_WINDOW(dirty());
         body->insertPlainText(text);
@@ -420,6 +491,9 @@ public:
         newDraft->trigger();
         CHECK_WINDOW(prompts == 1 && matches() && dirty());
         CHECK_WINDOW(!requestClose() && prompts == 2 && matches());
+        closeDraft->trigger();
+        CHECK_WINDOW(prompts == 3 && dirty() && matches());
+        std::puts("DTK6 native menu actions, pane focus and cancelled close OK");
         answer = QMessageBox::Save;
         CHECK_WINDOW(!requestClose() && choices == 1 && dirty() && matches());
         destination = dir + QStringLiteral("/sample");
@@ -476,6 +550,7 @@ public:
         const int before = choices;
         QInputMethodEvent preedit(QStringLiteral("pin"), {});
         QCoreApplication::sendEvent(body, &preedit);
+        focusNextPane->trigger();
         CHECK_WINDOW(retainsPreedit(body));
         CHECK_WINDOW(body->composing());
         newDraft->trigger();
@@ -566,6 +641,9 @@ int start(char *program, const QString &testRoot = {}) {
     DtkUi::DApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("letter-draft-editor"));
     app.setProductName(QStringLiteral("工作联系函助手 · 草稿"));
+    app.setApplicationDescription(QStringLiteral("编辑和预览标题与正文，另存为 .ladraft 草稿。"));
+    app.setVisibleMenuShortcutText(true);
+    if (testRoot.isEmpty()) app.loadTranslator();
     if (!testRoot.isEmpty()) {
         if (app.platformName() != QStringLiteral("offscreen")) return 2;
         WindowCheck window;
