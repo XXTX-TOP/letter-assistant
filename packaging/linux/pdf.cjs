@@ -18,7 +18,7 @@ async function publish(target,data,current){
  }finally{await fs.unlink(tmp).catch(()=>{})}
 }
 
-function registerPDF(windowFor,root){
+function registerPDF(windowFor,root,publicDownloads=app.getPath('downloads')){
  let busy=false;
  ipcMain.handle('preview:pdf',async event=>{
   const win=windowFor(),view=win?.webContents,frame=event.senderFrame;
@@ -32,7 +32,7 @@ function registerPDF(windowFor,root){
     app.commandLine?.getSwitchValue?.('ozone-platform-hint')==='wayland';
    const requestedBackend=explicitWayland?'wayland':app.commandLine?.getSwitchValue?.('ozone-platform');
    const {canceled,filePath,changed}=await choosePDFSaveDialog(win,{
-    title:'另存 A4 PDF（请使用新文件名）',defaultPath:path.join(app.getPath('downloads'),'文书.pdf'),
+    title:'另存 A4 PDF（请使用新文件名）',defaultPath:path.join(publicDownloads,'文书.pdf'),
     filters:[{name:'PDF',extensions:['pdf']}],properties:['showOverwriteConfirmation']
    },(parent,options)=>dialog.showSaveDialog(parent,options),current,requestedBackend);
    if(changed)return 'changed';

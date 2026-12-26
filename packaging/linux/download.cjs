@@ -23,7 +23,7 @@ function stage(target){
  }catch(error){cleanup();throw error}
 }
 
-async function publish(file,target,bytes,current){
+async function publish(file,target,bytes,current,verify){
  const handle=await fs.promises.open(file,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK);
  try{
   const stat=await handle.stat();
@@ -35,11 +35,39 @@ async function publish(file,target,bytes,current){
   // No check-then-rename or overwrite fallback. Even a new dangling symlink
   // at the destination must cause EEXIST. No asynchronous gap after current().
   fs.linkSync(file,target);
+  if(verify){
+   const dest=fs.lstatSync(target);
+   if(!dest.isFile()||dest.dev!==stat.dev||dest.ino!==stat.ino||dest.size!==bytes)throw Error('wrong output');
+  }
  }finally{await handle.close()}
 }
 
-function createDownloads(app,dialog,windowFor,root){
- let choosing=false,active=0;
+function createDownloads(app,dialog,windowFor,root,publicDownloads=app.getPath('downloads')){
+ let choosing=false,active=0,pending=null;
+ // A URL can be claimed only once during this window's lifetime. Ordinary
+ // unregistered downloads (drafts, attachments, other templates) stay separate.
+ const used=new Set();
+ function invalidate(){pending?.finish('failed')}
+ function watch(event,url,bytes){
+  const parent=windowFor(),wc=event.sender,frame=event.senderFrame;
+  const valid=()=>parent&&parent===windowFor()&&!parent.isDestroyed()&&wc===parent.webContents&&
+   !wc.isDestroyed()&&!wc.isCrashed()&&frame&&wc.mainFrame===frame&&frame.url===root&&wc.getURL()===root;
+  if(pending||choosing||!valid()||!Number.isSafeInteger(bytes)||bytes<=0||
+     typeof url!=='string'||!/^blob:letterapp:\/\/editor\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(url)||
+     used.has(url))return 'failed';
+  used.add(url);
+  return new Promise(resolve=>{
+   const ticket=pending={url,bytes,claimed:false,current:()=>pending===ticket&&valid(),finish(status){
+    if(pending!==ticket)return;
+    clearTimeout(ticket.timer);
+    pending=null;
+    resolve(status);
+   }};
+   // Only bound the handoff. Never time out a user choosing a location.
+   ticket.timer=setTimeout(()=>ticket.finish('failed'),15000);
+   try{frame.send('letter:ready',url)}catch{ticket.finish('failed')}
+  });
+ }
  function warn(parent,message){
   if(!parent.isDestroyed())void dialog.showMessageBox(parent,{type:'warning',message,buttons:['确定']}).catch(()=>{});
  }
@@ -49,7 +77,8 @@ function createDownloads(app,dialog,windowFor,root){
  }
  function handle(event,item,wc){
   const parent=windowFor();
-  const current=()=>parent&&parent===windowFor()&&!parent.isDestroyed()&&wc===parent.webContents&&
+  let ticket;
+  const current=()=>parent&&(!ticket||ticket.current())&&parent===windowFor()&&!parent.isDestroyed()&&wc===parent.webContents&&
    !wc.isDestroyed()&&!wc.isCrashed()&&wc.getURL()===root;
   if(choosing||!current()){event.preventDefault();return}
   // The public picker must finish inside will-download. A nested native
@@ -58,10 +87,20 @@ function createDownloads(app,dialog,windowFor,root){
   try{
    const source=item.getURL();
    if(!source.startsWith('blob:letterapp://editor/')){event.preventDefault();return}
+   if(used.has(source)){
+    if(pending?.url!==source||pending.claimed){event.preventDefault();return}
+    ticket=pending;
+    ticket.claimed=true;
+    clearTimeout(ticket.timer);
+    if(!current()){event.preventDefault();ticket.finish('failed');return}
+   }
    const name=path.basename(item.getFilename()).replace(/[\0-\x1f\x7f]/g,'_');
-   const target=dialog.showSaveDialogSync(parent,downloadSaveOptions(path.join(app.getPath('downloads'),name)));
+   if(ticket&&!/\.docx$/i.test(name)){event.preventDefault();ticket.finish('failed');return}
+   const target=dialog.showSaveDialogSync(parent,downloadSaveOptions(path.join(publicDownloads,name)));
    if(typeof target!=='string'||!path.isAbsolute(target)||target.includes('\0')||!current()||item.getURL()!==source){
-    event.preventDefault();return;
+    event.preventDefault();
+    ticket?.finish(!target&&current()?'canceled':'failed');
+    return;
    }
    const tmp=stage(target);
    active++;
@@ -75,12 +114,17 @@ function createDownloads(app,dialog,windowFor,root){
     if(ended)return;
     ended=true;
     try{
-     if(state==='cancelled')return;
+     if(state==='cancelled'){ticket?.finish('canceled');return}
      if(state!=='completed'||!current()||item.getURL()!==source||item.getSavePath()!==tmp.file)throw Error('interrupted');
      const bytes=item.getReceivedBytes(),total=item.getTotalBytes();
      if(!Number.isSafeInteger(bytes)||bytes<0||(total>0&&total!==bytes))throw Error('short download');
-     await publish(tmp.file,target,bytes,current);
-    }catch(error){failed(parent,error)}
+     if(ticket&&bytes!==ticket.bytes)throw Error('wrong blob size');
+     await publish(tmp.file,target,bytes,current,!!ticket);
+     if(ticket)ticket.finish(current()?'saved':'failed');
+    }catch(error){
+     ticket?.finish(error.code==='EEXIST'?'exists':'failed');
+     failed(parent,error);
+    }
     finally{release()}
    }
    function abort(){
@@ -96,9 +140,9 @@ function createDownloads(app,dialog,windowFor,root){
     if(!ended){ended=true;release()}
     throw error;
    }
-  }catch(error){event.preventDefault();failed(parent,error)}
+  }catch(error){event.preventDefault();ticket?.finish('failed');failed(parent,error)}
   finally{choosing=false}
  }
- return {handle,busy:()=>choosing||active>0};
+ return {handle,watch,invalidate,busy:()=>choosing||active>0||!!pending};
 }
 module.exports={createDownloads};

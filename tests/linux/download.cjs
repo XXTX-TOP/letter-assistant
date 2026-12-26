@@ -55,7 +55,110 @@ async function settled(expected){
  assert.equal(warnings.length,expected?1:0);
  if(expected)assert.match(warnings.shift(),expected);
 }
+// The UI test drives the actual picker. Here isolate the IPC boundary, URL
+// ownership and the difference between a completed transfer and publication.
+async function receipts(){
+ const ready=[];
+ const frame=wc.mainFrame={url:root,send:(key,url)=>ready.push([key,url])};
+ const event={sender:wc,senderFrame:frame};
+ const watch=(url,n=data.length)=>downloads.watch(event,url,n);
+ const make=()=>{
+  const url='blob:letterapp://editor/'+require('node:crypto').randomUUID();
+  return {url,item:Object.assign(new Item(),{getURL:()=>url})};
+ };
+ const arm=(entry,n)=>{
+  const result=watch(entry.url,n);
+  assert.deepEqual(ready.shift(),['letter:ready',entry.url]);
+  assert.equal(downloads.busy(),true);
+  return result;
+ };
+ const first=make();
+ assert.equal(downloads.watch({...event,senderFrame:{...frame}},first.url,data.length),'failed');
+ assert.equal(downloads.watch({...event,sender:{...wc}},first.url,data.length),'failed');
+ assert.equal(watch(first.url.replace('editor/','other/')),'failed');
+ assert.equal(watch(first.url+'?x'),'failed');
+ assert.equal(watch(first.url,0),'failed');
+ assert.equal(ready.length,0);
+ const picker=dialog.showSaveDialogSync;
+ dialog.showSaveDialogSync=()=>undefined;
+ const cancel=arm(first);
+ assert.equal(watch(make().url),'failed');
+ begin(new Item(),true); // unrelated blob must not consume the letter's receipt
+ assert.ok(downloads.busy());
+ begin(first.item,true);
+ assert.equal(await cancel,'canceled');
+ assert.equal(watch(first.url),'failed');
+ begin(first.item,true);
+ dialog.showSaveDialogSync=picker;
+ await settled();
+ assert.equal(fs.existsSync(target),false);
+
+ const old=make(),stale=arm(old);
+ downloads.invalidate();
+ assert.equal(await stale,'failed');
+ const changed=make(),wrong=arm(changed,data.length+1);
+ begin(old.item,true);
+ begin(changed.item).finish();
+ assert.equal(await wrong,'failed');
+ await settled(/未能保存/);
+ assert.equal(fs.existsSync(target),false);
+
+ const swapped=make(),badFrame=arm(swapped);
+ const transfer=begin(swapped.item);
+ wc.mainFrame={...frame};
+ transfer.finish();
+ assert.equal(await badFrame,'failed');
+ await settled(/未能保存/);
+ wc.mainFrame=frame;
+ assert.equal(fs.existsSync(target),false);
+
+ const last=make(),saved=arm(last);
+ const file=begin(last.item);
+ begin(Object.assign(new Item(),{getURL:()=>last.url}),true);
+ file.finish();
+ assert.ok(!fs.existsSync(target),'done is not a publication receipt');
+ assert.equal(await saved,'saved');
+ assert.deepEqual(fs.readFileSync(target),data);
+ file.emit('done',{},'cancelled');
+ await settled();
+ const collision=make(),conflict=arm(collision);
+ begin(collision.item).finish();
+ assert.equal(await conflict,'exists');
+ await settled(/同名文件已保留/);
+ assert.deepEqual(fs.readFileSync(target),data);
+ fs.unlinkSync(target);
+ console.log('PASS top frame, once-only Word receipt, cancel, stale, size, publish and collision');
+}
+async function rendererReceipts(){
+ // Hold the renderer at the bridge boundary. No number or archive action is
+ // allowed before the receipt, and an unknown reply cannot count as success.
+ const messages=[],decisions=[],events=[];
+ let reply;
+ const ctx={
+  window:{saveLetterWord:(_url,_size,start)=>new Promise(resolve=>{reply=resolve;start()})},
+  document:{createElement:()=>({click(){},remove(){}}),body:{appendChild(){}}},
+  URL,revision:1,projectUI:{active:false},$:()=>({}),notify:s=>messages.push(s),getDraft:()=>({}),
+  documentCheck:{record(){events.push('early number')}},
+  filing:{prepare:()=>({}),capture(_b,_n,_r,_draft,pending){
+   if(!pending)events.push('generated');
+   return 'request';
+  },saved(id,ok){assert.equal(id,'request');decisions.push(ok)}}
+ };
+ const save=require('node:vm').runInNewContext(fs.readFileSync(
+  path.join(__dirname,'../../packaging/linux/word-renderer.js'),'utf8')+'\nsaveLetterWordFile',ctx);
+ for(const status of ['canceled','exists','failed',undefined,'saved']){
+  const job=save(new Blob([data]),'test.docx',{seq:'123'},1);
+  assert.deepEqual(decisions,[]);assert.deepEqual(messages,[]);
+  reply(status);
+  await job;
+  assert.deepEqual(decisions.splice(0),[status==='saved']);
+  assert.match(messages.shift(),status==='saved'?/已保存/:/未登记发文号/);
+ }
+ assert.deepEqual(events,[]);
+}
 async function test(){
+ await receipts();
+ await rendererReceipts();
  begin(new Item(),true,{...wc});
  begin(Object.assign(new Item(),{getURL:()=>'data:mock'}),true);
  const original=dialog.showSaveDialogSync;

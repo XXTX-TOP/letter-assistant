@@ -1,4 +1,5 @@
 """One disposable Xvfb session per case. Never run against an existing desktop."""
+import hashlib
 import json
 import os
 import runpy
@@ -113,7 +114,10 @@ def choose(target, cancel):
     spans['confirmToReadMs'] = (read-start)/1e6
     spans['excludedDialogMs'] = (start-shown)/1e6
     evidence = verify(raw, target)
-    assert signal('done') == {'state': 'completed', 'bytes': len(raw)}
+    receipt = signal('done')
+    assert receipt == {'state': 'completed', 'received': len(raw), 'bytes': len(raw),
+                       'registered': 1, 'archives': 1, 'sha': hashlib.sha256(raw).hexdigest()}, receipt
+    evidence['receipt'] = receipt
     wait_for(lambda: list(DOWNLOADS.iterdir()) == [file] and not dialog(), 'download cleanup')
     screenshot('saved')
     return spans, evidence
@@ -133,6 +137,8 @@ def exercise():
     assert not dialog(), 'Save dialog still visible after cancellation'
     assert not list(DOWNLOADS.iterdir()), 'Unexpected file after cancelling export'
     wait_for(lambda: not any(RUNTIME.glob('letter-private-*/*')), 'discard private bytes after cancellation')
+    assert current['registered'] == current['archives'] == 0
+    cancelled.update(registered=0, archives=0)
     assert current['window'] == spec['window']
     screenshot('cancelled')
     timings, evidence = choose({**spec, **current}, False)

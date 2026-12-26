@@ -19,6 +19,22 @@ def source(name, text):
         result = result.replace('connect-src letterfont:;', "connect-src 'none';")
         result = result.replace('<title>工作联系函助手</title>', '<title>工作联系函助手 · Linux 测试版</title>')
         result = result.replace('<span>打印 / PDF</span>', '<span>导出 PDF</span>')
+    if name == 'filing.js':
+        # Use the existing pending/saved queue just for requests with a receipt.
+        original = " function capture(file,name,request,p){\n  if(!p)return request;\n  if(!nativeSave()){"
+        if result.count(original) != 1:
+            raise ValueError('Check Linux pending archive binding')
+        result = result.replace(original, " function capture(file,name,request,p,waitForDisk=false){\n"
+                                "  if(!p)return request;\n  if(!nativeSave()&&!waitForDisk){")
+    if name == 'editor.js':
+        # Keep the shared web download for standalone HTML. A packaged editor
+        # with a missing preload must fail closed instead of taking that path.
+        original = "  download(blob,name,'',filing.prepare(getDraft(),m,name,'Word'));"
+        if result.count(original) != 1:
+            raise ValueError('Check Linux Word export binding')
+        result = result.replace(original, "  if(location.protocol==='letterapp:'){remember();"
+                                "return await saveLetterWordFile(blob,name,m,snapshot)}\n" + original)
+        result += '\n' + Path(__file__).with_name('word-renderer.js').read_text(encoding='utf-8')
     if name == 'project-editor.js':
         result = neutral_assets.section(result, '  const bridge=window.webkit?.messageHandlers?.printDoc;',
                                         ' }catch(_){filing.finishPDF(false);',

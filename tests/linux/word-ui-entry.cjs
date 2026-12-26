@@ -81,6 +81,33 @@ app.once('browser-window-created',(_,win)=>{
    spec.images=spec.images.map(data=>digest(Buffer.from(data,'base64')));
    assert.equal(await wc.executeJavaScript('model().embed'),false);
    const initial=await wc.executeJavaScript('JSON.stringify(getDraft())');
+   const receipt=async saved=>{
+    const state=await wc.executeJavaScript(`(async()=>{
+     const deadline=performance.now()+8000;
+     while($('export').disabled||filing.pending){
+      if(performance.now()>deadline)throw Error('export receipt timeout');
+      await new Promise(r=>setTimeout(r,20));
+     }
+     await filing.flush();
+     const rows=await filing.summary();
+     return {numbers:JSON.parse(localStorage.getItem('bfwy.document.numbers.1')||'[]'),
+      rows:rows.map(({number,title,mode,sha,bytes})=>({number,title,mode,sha,bytes})),
+      failed:filing.failures.size,message:$('flash').textContent};
+    })()`);
+    assert.equal(state.failed,0);
+    assert.equal(state.rows.length,Number(saved));
+    assert.equal(state.numbers.length,Number(saved));
+    if(!saved){
+     assert.match(state.message,/已取消另存 Word/);
+     return {registered:0,archives:0};
+    }
+    const [row]=state.rows;
+    assert.equal(row.mode,'saved');
+    assert.ok(row.number&&row.title);
+    assert.deepEqual(state.numbers,[[row.number,row.title]]);
+    assert.match(state.message,/Word 文件已保存/);
+    return {registered:1,archives:1,sha:row.sha,bytes:row.bytes};
+   };
    const position=async()=>{
     const rect=await wc.executeJavaScript(`(()=>{
      const button=$('export'),r=button.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
@@ -103,13 +130,17 @@ app.once('browser-window-created',(_,win)=>{
      assert.equal(from,wc);assert.ok(++count<=2);
      if(count===1){
       assert.equal(event.defaultPrevented,true);
+      const canceled=await receipt(false);
       assert.equal(await wc.executeJavaScript('JSON.stringify(getDraft())'),initial);
-      emit('cancelled',await position());
+      emit('cancelled',{...await position(),...canceled});
       await observe('save-hover');
      }else{
       assert.ok(!event.defaultPrevented);
       assert.ok(item.getFilename().endsWith('.docx'));
-      item.once('done',(_,state)=>emit('done',{state,bytes:item.getReceivedBytes()}));
+      item.once('done',(_,state)=>{
+       const bytes=item.getReceivedBytes();
+       receipt(true).then(proof=>emit('done',{state,received:bytes,...proof})).catch(fail);
+      });
      }
     }catch(error){fail(error)}
    });

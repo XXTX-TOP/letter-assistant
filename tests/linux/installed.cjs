@@ -3,6 +3,7 @@
 // renderer bridge or automation code is shipped in the package.
 require('../hosted-only.cjs');
 const {app,session,dialog,Menu}=require('electron');
+const userDownloads=app.getPath('downloads'); // before private Chromium staging is configured
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
@@ -404,7 +405,7 @@ app.on('browser-window-created',(_,win)=>{
       assert.ok(opts.properties?.includes('showOverwriteConfirmation'));
       assert.ok(!Object.prototype.hasOwnProperty.call(opts,'showOverwriteConfirmation'));
       assert.equal(opts.title,'另存文件');
-      assert.equal(path.dirname(opts.defaultPath),app.getPath('downloads'));
+      assert.equal(path.dirname(opts.defaultPath),userDownloads);
       assert.ok(path.basename(opts.defaultPath).endsWith(path.extname(target)));
       return target;
      }catch(error){pickerError=error;throw error}
@@ -446,7 +447,7 @@ app.on('browser-window-created',(_,win)=>{
    assert.equal(fs.statSync(file).size,report.wordBytes);
    if(stage==='write'&&!process.env.LETTER_LINUX_TAG){
     const original=dialog.showSaveDialogSync;
-    const sentinel=path.join(app.getPath('downloads'),'cancel-sentinel.docx');
+    const sentinel=path.join(userDownloads,'cancel-sentinel.docx');
     fs.writeFileSync(sentinel,'existing synthetic file',{flag:'wx'});
     const expected=digest(sentinel);
     for(const mode of ['cancel','error']){
