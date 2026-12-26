@@ -25,7 +25,21 @@ async function click(cancel,name){
  }
  await filing.flush();
  check(!filing.failures.size,'filing failure');
- check($('flash').textContent===(cancel?'已取消保存。':'已保存并校验 '+name),'save response');
+ const expected=cancel?'已取消保存。':'已保存并校验 '+name;
+ if($('flash').textContent!==expected){
+  // This program only runs on the hosted synthetic samples. Keep the
+  // exact preflight and layout failure instead of an opaque button error.
+  const clip=text=>String(text).replace(/data:[^ ]+/g,'[redacted]').slice(0,140);
+  result.notice=clip($('flash').textContent);
+  result.preflight=clip($('report').textContent);
+  result.pageCount=$('sheets').childElementCount;
+  result.invalid=Array.from($('entry').querySelectorAll(':invalid'),el=>el.id||el.tagName);
+  if(result.notice.includes('生成失败')){
+   try{await docx(letterModel(getDraft()));result.zipOnly='generated'}
+   catch(error){result.zipOnly=clip(error.name+' '+error.message)}
+  }
+  throw Error('save response');
+ }
 }
 try {
  await songReady;await document.fonts.ready;
@@ -40,6 +54,9 @@ try {
   restore({subject,to:'模拟收文组',body,org:'合成单位',branch:'测试组',date:'2026-01-02',
            signDate:'2026-01-02',closing:'特此函告。',seq,stem:'TEST',embed:false,blocks:structuredClone(images)});
   await document.fonts.ready;
+  await new Promise(resolve=>requestAnimationFrame(resolve));
+  const pictures=Array.from($('sheets').querySelectorAll('img'));
+  await Promise.all(pictures.map(pic=>pic.decode()));
   await new Promise(resolve=>requestAnimationFrame(resolve));
   const pages=$('sheets').childElementCount;
   check(pages>0 && (i || pages===1) && $('sheets').textContent.includes(body),'preview');
