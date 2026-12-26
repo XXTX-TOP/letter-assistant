@@ -226,6 +226,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         NSApp.activate(ignoringOtherApps:true)
     }
     let page = Bundle.main.url(forResource:"LetterAssistant",withExtension:"html")!
+#if PREVIEW_TEXTKIT
+    private lazy var nativeBody = NativeBodyBridge(page: page)
+#endif
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         let first = NSMenuItem()
@@ -277,6 +280,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         config.userContentController.addUserScript(WKUserScript(source:"window.letterCPU='\(diagnosticArch)'",injectionTime:.atDocumentStart,forMainFrameOnly:true))
         let media=NativeMedia(page)
         config.setURLSchemeHandler(media,forURLScheme:"letterfont")
+#if PREVIEW_TEXTKIT
+        config.userContentController.addScriptMessageHandler(nativeBody,contentWorld:.page,name:"nativeBody")
+#endif
         config.userContentController.addScriptMessageHandler(media,contentWorld:.page,name:"photoThumbnail")
         config.userContentController.add(self,name:"saveFile")
         config.userContentController.addScriptMessageHandler(semanticCompletion,contentWorld:.page,name:"letterSemantic")
@@ -488,12 +494,18 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private var closingProof=false
     private var closeTimeout: Timer?
     func windowShouldClose(_ sender:NSWindow) -> Bool {
+#if PREVIEW_TEXTKIT
+        if nativeBody.presented { return false }
+#endif
         if officeLinks.blocksQuit {officeLinks.bringScanForQuit();return false}
         if approvedClose {return true}
         if closeCheck == nil {DispatchQueue.main.async {NSApp.terminate(nil)}}
         return false
     }
     func applicationShouldTerminate(_ sender:NSApplication) -> NSApplication.TerminateReply {
+#if PREVIEW_TEXTKIT
+        if nativeBody.presented { return .terminateCancel }
+#endif
         if officeLinks.blocksQuit {officeLinks.bringScanForQuit();return .terminateCancel}
         if approvedClose {return .terminateNow}
         if closeCheck != nil {return .terminateLater}

@@ -27,10 +27,15 @@ import WebKit
     static func main() throws {
         guard CommandLine.arguments.count == 4 else { exit(64) }
         let probe = PreviewProbe()
-        #if LETTER_WINDOW_PROOF
+        #if LETTER_BODY_PROOF || LETTER_WINDOW_PROOF
+        #if LETTER_BODY_PROOF
+        let expectedScript = "native-body-window.js"
+        #else
+        let expectedScript = "window-gui.js"
+        #endif
         guard probe.hosted, ProcessInfo.processInfo.environment["RUNNER_OS"] == "macOS",
               URL(fileURLWithPath: CommandLine.arguments[1]).lastPathComponent == "LetterAssistant.html",
-              URL(fileURLWithPath: CommandLine.arguments[2]).lastPathComponent == "window-gui.js" else { exit(64) }
+              URL(fileURLWithPath: CommandLine.arguments[2]).lastPathComponent == expectedScript else { exit(64) }
         // Leave a negative result even for navigation failure or a timeout.
         try Data(#"{"passed":false,"visibleWebView":false,"failure":"probe incomplete"}"#.utf8)
             .write(to: URL(fileURLWithPath: CommandLine.arguments[3]), options: .atomic)
@@ -56,7 +61,12 @@ import WebKit
         if inputProbe {
             config.userContentController.add(self, name: "fixtureInput")
         }
-        #if LETTER_WINDOW_PROOF
+        #if LETTER_BODY_PROOF
+        let bridge = NativeBodyBridge(page: page)
+        config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "nativeBody")
+        config.userContentController.addScriptMessageHandler(NativeBodyProof(bridge), contentWorld: .page, name: "fixtureBody")
+        let frame = NSRect(x: 0, y: 0, width: 1120, height: 748)
+        #elseif LETTER_WINDOW_PROOF
         let proof = WindowProof()
         config.userContentController.addScriptMessageHandler(proof, contentWorld: .page, name: "fixtureWindow")
         let frame = proof.normal
@@ -67,14 +77,14 @@ import WebKit
         browser = WKWebView(frame: frame, configuration: config)
         browser.navigationDelegate = self
         if hosted {
-            #if LETTER_WINDOW_PROOF
+            #if LETTER_WINDOW_PROOF || LETTER_BODY_PROOF
             window = NSWindow(contentRect: frame, styleMask: [.titled, .resizable], backing: .buffered, defer: false)
             window?.center()
             #else
             window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
             #endif
             window?.contentView = browser
-            if inputProbe {
+            if inputProbe || window?.styleMask.contains(.titled) == true {
                 window?.makeKeyAndOrderFront(nil)
                 window?.makeFirstResponder(browser)
             } else {
@@ -141,7 +151,7 @@ import WebKit
                     let report = try JSONSerialization.data(withJSONObject: data, options: [.sortedKeys])
                     try report.write(to: URL(fileURLWithPath: CommandLine.arguments[3]), options: .atomic)
                     print(String(decoding: report, as: UTF8.self))
-                    #if LETTER_WINDOW_PROOF
+                    #if LETTER_WINDOW_PROOF || LETTER_BODY_PROOF
                     guard data["passed"] as? Bool == true, data["visibleWebView"] as? Bool == true else { exit(6) }
                     #endif
                     exit(0)

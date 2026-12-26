@@ -1,0 +1,290 @@
+#if PREVIEW_TEXTKIT
+import AppKit
+import WebKit
+
+/// One plain body, one attached editor, one in-flight WebKit revision.
+/// The ordinary macOS build does not link this opt-in controller.
+@MainActor final class NativeBodyBridge: NSObject, WKScriptMessageHandlerWithReply, NSWindowDelegate {
+    private let page: URL
+    private weak var web: WKWebView?
+    private var sheet: NSPanel?
+    private var input: NativeBodyInput?
+    private var note = NSTextField(labelWithString: "")
+    private var done = NSButton()
+    private var copy = NSButton()
+    private var token = UUID()
+    private var id = 0
+    private var revision = 0
+    private var pending: Int?
+    private var deadline: Task<Void, Never>?
+    private var blocked = false
+    private var finishing = false
+    private var closeRequested = false
+    var presented: Bool { sheet != nil }
+
+    init(page: URL) {
+        self.page = page.standardizedFileURL.resolvingSymlinksInPath()
+        super.init()
+    }
+
+    private func accepts(_ view: WKWebView?) -> Bool {
+        guard let url = view?.url, url.isFileURL, url.host?.isEmpty != false else { return false }
+        return url.standardizedFileURL.resolvingSymlinksInPath() == page
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
+        struct Request: Decodable {
+            let id: Int
+            let start: Int
+            let count: Int
+        }
+        guard !presented, message.name == "nativeBody", message.frameInfo.isMainFrame,
+              let view = message.webView, accepts(view), let parent = view.window,
+              parent.attachedSheet == nil, parent.isVisible,
+              let body = message.body as? [String: Any], body["key"] as? String == "open",
+              body.count == 5, let text = body["text"] as? String,
+              text.utf16.count <= NativeBodyDelta.bodyLimit, !text.contains("\r"), !text.contains("\0"),
+              let info = try? JSONSerialization.data(withJSONObject: body.filter { $0.key != "text" }),
+              let msg = try? JSONDecoder().decode(Request.self, from: info), msg.id > 0 else {
+            replyHandler(false, nil)
+            return
+        }
+        let editor = NativeBodyInput(usingTextLayoutManager: true)
+        let nonce = UUID()
+        guard editor.load(session: msg.id, text: text, selection: NSRange(location: msg.start, length: msg.count),
+                          send: { [weak self] delta in
+                              guard let self, token == nonce else { return }
+                              publish(delta)
+                          }) else {
+            replyHandler(false, nil)
+            return
+        }
+        web = view
+        id = msg.id
+        token = nonce
+        input = editor
+        blocked = false
+        finishing = false
+        closeRequested = false
+        revision = 0
+        pending = nil
+        editor.onProblem = { [weak self, weak editor] reason in
+            guard let self, token == nonce else { return }
+            if editor?.failure != nil { stop() } else { status(reason, warning: true) }
+        }
+        present(editor, in: parent)
+        replyHandler(true, nil)
+    }
+
+    private func present(_ editor: NativeBodyInput, in parent: NSWindow) {
+        let width = min(560, max(400, (parent.contentLayoutRect.width * 0.44).rounded()))
+        let height = min(610, max(300, parent.contentLayoutRect.height - 100))
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: width, height: height),
+                            styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        panel.title = "编辑正文"
+        panel.isReleasedWhenClosed = false
+        panel.hidesOnDeactivate = false
+        panel.contentMinSize = NSSize(width: 380, height: 260)
+        panel.delegate = self
+        sheet = panel
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        panel.contentView = root
+        let heading = NSTextField(labelWithString: "正文")
+        heading.font = .systemFont(ofSize: 16, weight: .semibold)
+        let hint = NSTextField(labelWithString: "纯文本  ·  确认输入后同步到预览")
+        hint.font = .systemFont(ofSize: 12)
+        hint.textColor = .secondaryLabelColor
+        let title = NSStackView(views: [heading, hint])
+        title.spacing = 10
+        title.alignment = .firstBaseline
+        let scroll = NSScrollView()
+        scroll.borderType = .bezelBorder
+        scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = false
+        scroll.autohidesScrollers = true
+        editor.isHorizontallyResizable = false
+        editor.isVerticallyResizable = true
+        editor.minSize = NSSize(width: 0, height: 100)
+        editor.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        editor.autoresizingMask = [.width]
+        editor.textContainer?.containerSize = NSSize(width: width - 36, height: CGFloat.greatestFiniteMagnitude)
+        editor.textContainer?.widthTracksTextView = true
+        editor.textContainerInset = NSSize(width: 13, height: 12)
+        editor.font = .systemFont(ofSize: 17)
+        editor.textColor = .textColor
+        editor.backgroundColor = .textBackgroundColor
+        editor.isAutomaticQuoteSubstitutionEnabled = false
+        editor.isAutomaticDashSubstitutionEnabled = false
+        editor.isAutomaticTextReplacementEnabled = false
+        editor.isAutomaticSpellingCorrectionEnabled = false
+        editor.isAutomaticLinkDetectionEnabled = false
+        editor.isContinuousSpellCheckingEnabled = false
+        editor.isGrammarCheckingEnabled = false
+        editor.usesFindPanel = false
+        editor.setAccessibilityLabel("工作联系函正文")
+        scroll.documentView = editor
+        note = NSTextField(wrappingLabelWithString: "")
+        note.font = .systemFont(ofSize: 12)
+        note.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        status("⌘ ↩  完成编辑")
+        copy = NSButton(title: "复制正文", target: self, action: #selector(copyText))
+        copy.isHidden = true
+        done = NSButton(title: "完成", target: self, action: #selector(finish))
+        done.keyEquivalent = "\r"
+        done.keyEquivalentModifierMask = .command
+        let controls = NSStackView(views: [copy, done])
+        controls.spacing = 8
+        for item in [title, scroll, note, controls] as [NSView] {
+            item.translatesAutoresizingMaskIntoConstraints = false
+            root.addSubview(item)
+        }
+        NSLayoutConstraint.activate([
+            title.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 18),
+            title.topAnchor.constraint(equalTo: root.topAnchor, constant: 15),
+            scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
+            scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
+            scroll.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 12),
+            scroll.bottomAnchor.constraint(equalTo: controls.topAnchor, constant: -14),
+            note.leadingAnchor.constraint(equalTo: scroll.leadingAnchor, constant: 2),
+            note.trailingAnchor.constraint(equalTo: controls.leadingAnchor, constant: -10),
+            note.centerYAnchor.constraint(equalTo: controls.centerYAnchor),
+            controls.trailingAnchor.constraint(equalTo: scroll.trailingAnchor),
+            controls.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -16)
+        ])
+        root.layoutSubtreeIfNeeded()
+        editor.setFrameSize(scroll.contentSize)
+        panel.initialFirstResponder = editor
+        parent.beginSheet(panel)
+        panel.makeFirstResponder(editor)
+        editor.scrollRangeToVisible(editor.selectedRange())
+    }
+
+    private func status(_ text: String, warning: Bool = false) {
+        note.textColor = warning ? .systemRed : .secondaryLabelColor
+        note.stringValue = text
+    }
+
+    private func call(_ body: String, _ args: [String: Any], then: @escaping (Bool) -> Void) {
+        guard let web, accepts(web) else { then(false); return }
+        let current = token
+        let op = UUID()
+        operation = op
+        deadline?.cancel()
+        deadline = Task { [weak self] in
+            do { try await Task.sleep(nanoseconds: 10_000_000_000) } catch { return }
+            guard let self, current == token, operation == op else { return }
+            operation = nil
+            then(false)
+        }
+        web.callAsyncJavaScript(body, arguments: args, in: nil, in: .page) { [weak self] result in
+            guard let self, current == token, operation == op else { return }
+            operation = nil
+            deadline?.cancel()
+            deadline = nil
+            if case .success(let value) = result, let flag = value as? NSNumber,
+               CFGetTypeID(flag) == CFBooleanGetTypeID(), flag.boolValue, accepts(web) {
+                then(true)
+            } else { then(false) }
+        }
+    }
+    private var operation: UUID?
+
+    private func publish(_ delta: [String: Any]) {
+        guard !blocked, !finishing, pending == nil, let seq = delta["revision"] as? Int,
+              seq == revision + 1, delta["id"] as? Int == id else { stop(); return }
+        pending = seq
+        call("return globalThis.letterNativeBody.apply(delta)", ["delta": delta]) { [weak self] ok in
+            guard let self, !blocked else { return }
+            guard ok, pending == seq, let input else { stop(); return }
+            pending = nil
+            revision = seq
+            // Acknowledge may synchronously publish a queued second edit.
+            guard input.acknowledge(session: id, revision: seq) else { stop(); return }
+            if closeRequested && pending == nil { finish() }
+        }
+    }
+
+    private func stop() {
+        blocked = true
+        closeRequested = false
+        finishing = false
+        pending = nil
+        deadline?.cancel()
+        operation = nil
+        input?.isEditable = false
+        status("同步中断。请复制正文后再关闭。", warning: true)
+        done.title = "关闭…"
+        done.isEnabled = true
+        done.keyEquivalent = ""
+        copy.isHidden = false
+    }
+
+    @objc private func copyText() {
+        guard blocked, let input else { return }
+        NSPasteboard.general.clearContents()
+        let saved = NSPasteboard.general.setString(input.string, forType: .string)
+        status(saved ? "正文已复制，未强行覆盖原稿。" : "复制失败，请先保留文字。", warning: !saved)
+    }
+
+    @objc private func finish() {
+        guard !finishing, let input, let sheet else { return }
+        if blocked {
+            let alert = NSAlert()
+            alert.messageText = "关闭原生编辑窗口？"
+            alert.informativeText = "未同步的修改会丢失。请先复制需要保留的文字。"
+            alert.addButton(withTitle: "继续保留")
+            alert.addButton(withTitle: "放弃未同步的修改")
+            alert.beginSheetModal(for: sheet) { [weak self] answer in
+                if answer == .alertSecondButtonReturn { self?.detach() }
+            }
+            return
+        }
+        guard !input.hasMarkedText() else {
+            status("请先确认或取消正在输入的文字。")
+            return
+        }
+        guard pending == nil else { closeRequested = true; status("正在同步最后一笔…"); return }
+        guard input.canLeave else { stop(); return }
+        finishing = true
+        input.isEditable = false
+        done.isEnabled = false
+        let selection = input.selectedRange()
+        call("return globalThis.letterNativeBody.finish(sid, seq, start, count)",
+             ["sid": id, "seq": revision, "start": selection.location, "count": selection.length]) { [weak self] ok in
+            if ok { self?.close() } else { self?.stop() }
+        }
+    }
+
+    private func detach() {
+        guard blocked, !finishing else { return }
+        finishing = true
+        done.isEnabled = false
+        call("return globalThis.letterNativeBody.detach(sid)", ["sid": id]) { [weak self] _ in self?.close() }
+    }
+
+    private func close() {
+        token = UUID()
+        deadline?.cancel()
+        deadline = nil
+        operation = nil
+        input?.endSession()
+        if let sheet { sheet.sheetParent?.endSheet(sheet) }
+        sheet = nil
+        web?.window?.makeFirstResponder(web)
+        input = nil
+        web = nil
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool { finish(); return false }
+
+    #if LETTER_TEST_FIXTURES
+    var fixtureView: NativeBodyInput? { input }
+    var fixtureSheet: NSPanel? { sheet }
+    var fixtureRevision: Int { revision }
+    var fixtureBlocked: Bool { blocked }
+    func fixtureDone() { done.performClick(nil) }
+    func fixtureRelease() { if blocked { detach() } }
+    #endif
+}
+#endif

@@ -244,6 +244,17 @@ jobs:
       - name: Exercise real TextKit 2 input, composition, acknowledgements and undo on ARM64
         if: inputs.preview == 'native-body-arm64'
         run: bash tests/mac-perf/native-body-hosted.sh
+      - name: Collect only the synthetic TextKit sheet, revision checks and source SHA
+        if: always() && inputs.preview == 'native-body-arm64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-native-body-${{ github.sha }}
+          retention-days: 5
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/native-body-proof/source.sha
+            ${{ runner.temp }}/native-body-proof/result.json
+            ${{ runner.temp }}/native-body-proof/committed.png
       - name: Verify composing and confirming the final character across a window resize
         if: inputs.preview == 'window-intel'
         run: |

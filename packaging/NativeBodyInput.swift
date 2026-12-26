@@ -77,7 +77,33 @@ import AppKit
         return true
     }
 
+    // End only after a verified finish or an explicit discard. Disconnect
+    // the observer before AppKit can emit teardown edits or switch focus.
+    private var ending = false
+    func endSession() {
+        ending = true
+        changing = true
+        deliver = nil
+        onProblem = nil
+        NotificationCenter.default.removeObserver(self, name: nil, object: history)
+        tracker?.close()
+        tracker = nil
+        mailbox = nil
+        composition = nil
+        history.removeAllActions()
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if composition != nil, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+           event.charactersIgnoringModifiers == "z" {
+            cancelComposition()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
     override func resignFirstResponder() -> Bool {
+        if ending { return super.resignFirstResponder() }
         guard canLeave else { return false }
         return super.resignFirstResponder()
     }
