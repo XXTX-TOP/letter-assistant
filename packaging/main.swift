@@ -94,6 +94,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 #if compiler(>=6.2)
     private var desktop: AnyObject?
 #endif
+#if LETTER_APP_INTENTS_PREVIEW && canImport(AppIntents)
+    private var shortcutNavigation: UUID?
+#endif
     private let ofdReader = OfflineOFDReader()
     @objc private func openOFDReader(_ sender:Any?) {ofdReader.show()}
     private let updates = UpdateMenu()
@@ -162,6 +165,65 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     func webView(_ webView:WKWebView,didFailProvisionalNavigation navigation:WKNavigation!,withError error:Error) {finishStartup(false)}
     func webView(_ webView:WKWebView,didFail navigation:WKNavigation!,withError error:Error) {finishStartup(false)}
+#if LETTER_APP_INTENTS_PREVIEW && canImport(AppIntents)
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard #available(macOS 13.0, *), webView === web, transfers.acceptsPage(webView.url) else { return }
+        LetterIntentHandoff.attach { [weak self] template in
+            self?.offerShortcut(template) ?? false
+        }
+    }
+
+    @available(macOS 13.0, *)
+    private func offerShortcut(_ template: LetterIntentTemplate) -> Bool {
+        guard shortcutNavigation == nil, window != nil, window.attachedSheet == nil,
+              transfers.acceptsPage(web.url) else { return false }
+        let token = UUID()
+        shortcutNavigation = token
+        presentEditorWindow()
+        let ask = NSAlert()
+        ask.messageText = "打开「" + template.rawValue + "」模板"
+        ask.informativeText = "仅切换到对应文种或恢复已暂存文稿，不自动新建、清空、签发或发送。请先保存当前文稿；软件原有切换保护仍然有效。"
+        ask.addButton(withTitle: "取消")
+        ask.addButton(withTitle: "打开文种")
+        ask.beginSheetModal(for: window) { [weak self] response in
+            guard let self, self.shortcutNavigation == token else { return }
+            guard response == .alertSecondButtonReturn, self.transfers.acceptsPage(self.web.url) else {
+                self.shortcutNavigation = nil
+                return
+            }
+            // Fixed script and typed argument; existing editor chooses or
+            // restores a template, never invokes fresh/openDraft/export.
+            self.web.callAsyncJavaScript("""
+                if(document.readyState==='loading')
+                  await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
+                const end=performance.now()+30000;
+                while((typeof pending!=='undefined'&&pending)&&performance.now()<end)
+                  await new Promise(resolve=>setTimeout(resolve,30));
+                if(typeof pending!=='undefined'&&pending)return false;
+                if(document.body.classList.contains('reading')||
+                   dispatchHub.active||letterGuide.active||document.querySelector('.tplBox[open]'))return false;
+                if(!['工作联系函','通知','请示','报告','函'].includes(kind)||
+                   !projectDocs.catalog.items.has(kind))return false;
+                return projectUI.choose(kind)===true;
+                """, arguments: ["kind": template.rawValue], in: nil, in: .page) { [weak self] result in
+                guard let self, self.shortcutNavigation == token else { return }
+                self.shortcutNavigation = nil
+                if (try? result.get() as? Bool) != true, self.window.attachedSheet == nil {
+                    let note = NSAlert()
+                    note.messageText = "未切换文种"
+                    note.informativeText = "请返回编辑区域，完成当前操作或保存文稿后重试。"
+                    note.addButton(withTitle: "知道了")
+                    note.beginSheetModal(for: self.window, completionHandler: nil)
+                }
+            }
+        }
+        return true
+    }
+#endif
+    private func presentEditorWindow() {
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps:true)
+    }
     let page = Bundle.main.url(forResource:"LetterAssistant",withExtension:"html")!
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
@@ -169,7 +231,11 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         menu.addItem(first)
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "关于工作联系函助手", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+#if LETTER_APP_INTENTS_PREVIEW
+        let preview=true
+#else
         let preview=Bundle.main.bundleIdentifier=="com.xxtx.letter-assistant.preview"
+#endif
         if !preview {updates.add(to: appMenu)}
         appMenu.addItem(withTitle: "退出工作联系函助手", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         first.submenu = appMenu
@@ -294,8 +360,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         }
         if let helpBook {NSApp.registerUserInterfaceItemSearchHandler(helpBook)}
         window.center()
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps:true)
+        presentEditorWindow()
         web.loadFileURL(page,allowingReadAccessTo:page)
     }
     // All local manual model tools share one temporary pause. The callback
