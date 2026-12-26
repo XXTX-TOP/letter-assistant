@@ -121,7 +121,7 @@ jobs:
                   body-{cancel,replace}-{before,pending,after}
                   save-cancel save-exists open-broken dde-menu actions-hidden actions-confirm actions-reopened
                   letter-{empty,preview,repaint,hidden,exported,reopened,restarted,standalone,blank-blocked,failure}
-                  letter-{cancel,protected}-{laletter,docx}
+                  letter-narrow-{1,2} letter-{cancel,protected}-{laletter,docx}
                   restart-recovered failure-{baseline,preedit,body,file,window,restart})
           for label in "${labels[@]}"; do
             for scale in 1 2; do

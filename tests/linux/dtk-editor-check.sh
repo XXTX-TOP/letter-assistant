@@ -40,6 +40,9 @@ run_case() {
             read -r -a flags <<<"$(pkg-config --cflags --libs "$module")"
             g++ -std=c++17 -Wall -Wextra -fPIC -pthread "tests/linux/dtk-$name.cpp" \
                 "${flags[@]}" -o "$work/$1"
+            if [[ "$1" == letter-preview ]]; then
+                export DTK_CAPTURE_LETTER_PROBE=1
+            fi
             timeout 30s "$work/$1" ;;
         window)
             python3 -IB "$editor/build-editor.py" "$work/compiled"

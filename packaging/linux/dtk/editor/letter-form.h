@@ -1,6 +1,8 @@
 #pragma once
 #include <DFileDialog>
 #include <DMainWindow>
+#include <DIconTheme>
+#include <DToolButton>
 #include <DTitlebar>
 #include <QAction>
 #include <QCoreApplication>
@@ -149,10 +151,11 @@ public:
         column->setContentsMargins(18, 12, 18, 20);
         column->setSpacing(10);
         QWidget *last = nullptr;
-        const auto bind = [&last](QWidget *field, const QString &key, const QString &label) {
+        const auto bind = [this, &last](QWidget *field, const QString &key, const QString &label) {
             field->setObjectName(key);
             field->setAccessibleName(label);
             field->setAcceptDrops(false);
+            field->installEventFilter(this);
             if (last) QWidget::setTabOrder(last, field);
             last = field;
         };
@@ -286,13 +289,27 @@ protected:
         event->accept();
         Ui::DMainWindow::closeEvent(event);
     }
+    bool eventFilter(QObject *watched, QEvent *event) override {
+        // Only the 13 input widgets register here. Do not track focus globally.
+        if (event->type() == QEvent::FocusIn && !loading && scroll &&
+                watched->parent() == scroll->widget()) {
+            lastField = qobject_cast<QWidget *>(watched);
+            if (lastField == lines.value(QStringLiteral("subject")))
+                scroll->verticalScrollBar()->setValue(0);
+        }
+        return Ui::DMainWindow::eventFilter(watched, event);
+    }
     void resizeEvent(QResizeEvent *event) override {
         Ui::DMainWindow::resizeEvent(event);
         updateLayout();
     }
     void changeEvent(QEvent *event) override {
         Ui::DMainWindow::changeEvent(event);
-        if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)
+        const auto type = event->type();
+        if (type == QEvent::PaletteChange || type == QEvent::StyleChange ||
+                type == QEvent::ThemeChange || type == QEvent::ApplicationPaletteChange)
+            for (const auto &tool : tools) tool.refresh();
+        if (type == QEvent::FontChange || type == QEvent::StyleChange || type == QEvent::ThemeChange)
             updateLayout();
     }
 
@@ -305,7 +322,18 @@ private:
     QComboBox *level = nullptr;
     LetterPreview *preview = nullptr;
     QLabel *status = nullptr;
-    QList<QToolButton *> buttons;
+    struct Tool {
+        Ui::DToolButton *button;
+        QString name;
+        QStyle::StandardPixmap fallback;
+        void refresh() const {
+            button->defaultAction()->setIcon(DTK_GUI_NAMESPACE::DIconTheme::findQIcon(
+                name, button->style()->standardIcon(fallback, nullptr, button)));
+        }
+    };
+    QList<Tool> tools;
+    QWidget *lastField = nullptr;
+    QAction *switchPane = nullptr, *toggle = nullptr, *exportWord = nullptr;
     QTimer redraw;
     QJsonObject saved;
     QString fileName;
@@ -319,16 +347,47 @@ private:
             panes->setOrientation(orientation);
             panes->setSizes(orientation == Qt::Vertical ? QList<int>{330, 400} : QList<int>{420, 740});
         }
-        for (auto *button : buttons)
-            button->setToolButtonStyle(width() < 210 + em * 21 ? Qt::ToolButtonIconOnly
-                                                              : Qt::ToolButtonTextBesideIcon);
+        // Reserve the titlebar's system controls. Prioritize the Word caption
+        // when fitting the remaining actions at large font sizes or narrow widths.
+        int icons = qMax(204, 4 * titlebar()->height());
+        int labels = 0, primary = 0;
+        for (const auto &tool : tools) {
+            auto *button = tool.button;
+            icons += button->iconSize().width() + 18;
+            const int label = button->fontMetrics().horizontalAdvance(button->defaultAction()->text()) + 6;
+            labels += label;
+            if (button->defaultAction() == exportWord) primary = label;
+        }
+        for (const auto &tool : tools) {
+            auto *button = tool.button;
+            if (button->defaultAction() == exportWord) {
+                const bool shortLabel = width() < icons + primary;
+                exportWord->setIconText(shortLabel ? QStringLiteral("Word") : exportWord->text());
+                button->setToolButtonStyle(shortLabel || button->icon().isNull()
+                    ? Qt::ToolButtonTextOnly : Qt::ToolButtonTextBesideIcon);
+            } else {
+                button->setToolButtonStyle(button->icon().isNull() ? Qt::ToolButtonTextOnly :
+                    width() >= icons + labels ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly);
+            }
+        }
+    }
+    void reveal(QWidget *field) {
+        lastField = field;
+        field->setFocus(Qt::ShortcutFocusReason);
+        // ensureWidgetVisible(field) alone can crop the group caption above it.
+        if (field == lines.value(QStringLiteral("subject")))
+            scroll->verticalScrollBar()->setValue(0);
+        else
+            scroll->ensureWidgetVisible(field, 0, 20);
+    }
+    bool reading() const {
+        return focusWidget() == preview || (focusWidget() && preview->isAncestorOf(focusWidget()));
     }
     void shortcut(QWidget *target, const char *key) {
         auto *action = new QShortcut(QKeySequence(QString::fromLatin1(key)), this);
         connect(action, &QShortcut::activated, this, [this, target] {
             if (!ready()) return;
-            target->setFocus(Qt::ShortcutFocusReason);
-            scroll->ensureWidgetVisible(target, 0, 20);
+            reveal(target);
         });
     }
 
@@ -341,29 +400,43 @@ private:
                                             const char *icon, QStyle::StandardPixmap fallback) {
             auto *action = menu->addAction(name);
             action->setShortcut(QKeySequence(key));
-            action->setIcon(QIcon::fromTheme(QString::fromLatin1(icon), style()->standardIcon(fallback)));
             action->setToolTip(name + QStringLiteral("  ") + key);
             addAction(action);
-            auto *button = new QToolButton(bar);
+            auto *button = new Ui::DToolButton(bar);
             button->setDefaultAction(action);
             button->setAccessibleName(name);
             button->setAutoRaise(true);
             button->setFocusPolicy(Qt::TabFocus);
+            tools.append(Tool{button, QString::fromLatin1(icon), fallback});
+            tools.last().refresh();
             bar->addWidget(button, Qt::AlignLeft);
-            buttons.append(button);
             return action;
         };
         auto *fresh = tool(QStringLiteral("新建"), QStringLiteral("Ctrl+N"), "document-new", QStyle::SP_FileIcon);
         auto *open = tool(QStringLiteral("打开"), QStringLiteral("Ctrl+O"), "document-open", QStyle::SP_DialogOpenButton);
         auto *save = tool(QStringLiteral("另存草稿"), QStringLiteral("Ctrl+S"), "document-save-as", QStyle::SP_DialogSaveButton);
         save->setShortcuts({QKeySequence(QStringLiteral("Ctrl+S")), QKeySequence(QStringLiteral("Ctrl+Shift+S"))});
-        auto *toggle = tool(QStringLiteral("预览"), QStringLiteral("Ctrl+Shift+P"), "document-print-preview", QStyle::SP_FileDialogDetailedView);
+        toggle = tool(QStringLiteral("预览"), QStringLiteral("Ctrl+Shift+P"), "document-print-preview", QStyle::SP_FileDialogDetailedView);
         toggle->setCheckable(true);
         toggle->setChecked(true);
-        auto *word = tool(QStringLiteral("导出 Word"), QStringLiteral("Ctrl+E"), "document-export", QStyle::SP_ArrowForward);
-        word->setAutoRepeat(false);
-        for (auto *line : lines) line->wordExport = word;
+        exportWord = tool(QStringLiteral("导出 Word"), QStringLiteral("Ctrl+E"), "document-export", QStyle::SP_ArrowForward);
+        exportWord->setAutoRepeat(false);
+        for (auto *line : lines) line->wordExport = exportWord;
         menu->addSeparator();
+        switchPane = menu->addAction(QStringLiteral("切换填写和预览"));
+        switchPane->setShortcuts({QKeySequence(Qt::Key_F6), QKeySequence(Qt::SHIFT | Qt::Key_F6)});
+        addAction(switchPane);
+        connect(switchPane, &QAction::triggered, this, [this] {
+            if (!ready()) return;
+            if (reading()) {
+                reveal(lastField);
+            } else {
+                if (focusWidget() && focusWidget()->parent() == scroll->widget())
+                    lastField = focusWidget();
+                if (!toggle->isChecked()) toggle->setChecked(true);
+                preview->setFocus(Qt::ShortcutFocusReason);
+            }
+        });
         auto *leave = menu->addAction(QStringLiteral("关闭联系函"));
         leave->setShortcuts({QKeySequence(QStringLiteral("Ctrl+W")), QKeySequence(QStringLiteral("Ctrl+Q"))});
         addAction(leave);
@@ -372,11 +445,10 @@ private:
         connect(fresh, &QAction::triggered, this, [this] { changeDraft(false); });
         connect(open, &QAction::triggered, this, [this] { changeDraft(true); });
         connect(save, &QAction::triggered, this, [this] { submit(Operation::Save); });
-        connect(word, &QAction::triggered, this, [this] { submit(Operation::Word); });
+        connect(exportWord, &QAction::triggered, this, [this] { submit(Operation::Word); });
         connect(leave, &QAction::triggered, this, [this] { close(); });
         connect(toggle, &QAction::toggled, this, [this](bool visible) {
-            if (!visible && (focusWidget() == preview || preview->isAncestorOf(focusWidget())))
-                body->setFocus(Qt::OtherFocusReason);
+            if (!visible && reading()) reveal(lastField);
             preview->setVisible(visible);
             if (visible) updatePreview();
         });
@@ -454,7 +526,8 @@ private:
         body->setPlainText(next.value(QStringLiteral("body")).toString());
         attachment->setPlainText(next.value(QStringLiteral("attachment")).toString());
         updatePreview();
-        lines.value(QStringLiteral("subject"))->setFocus();
+        lastField = lines.value(QStringLiteral("subject"));
+        lastField->setFocus();
         // A new document starts at its own heading. Keep the reading position
         // for ordinary edits, preview toggles and exports of the same letter.
         scroll->verticalScrollBar()->setValue(0);
@@ -467,8 +540,7 @@ private:
         };
         const auto reject = [this](QWidget *field, const QString &problem) {
             report(problem);
-            field->setFocus(Qt::OtherFocusReason);
-            scroll->ensureWidgetVisible(field, 0, 20);
+            reveal(field);
             return false;
         };
         if (word) {
@@ -620,10 +692,37 @@ public:
         body->undo();
         CHECK_LETTER(fields() == first && changeDraft(false));
         CHECK_LETTER(changeDraft(true, original) && fields() == first && saved == first);
-        body->setFocus();
         const int count = choices;
+        auto *dateInput = lines.value(QStringLiteral("date"));
+        reveal(dateInput);
+        switchPane->trigger();
+        CHECK_LETTER(reading());
+        switchPane->trigger();
+        CHECK_LETTER(focusWidget() == dateInput && fields() == first);
+        switchPane->trigger();
+        toggle->setChecked(false);
+        CHECK_LETTER(preview->isHidden() && focusWidget() == dateInput && fields() == first);
+        toggle->setChecked(true);
+        reveal(subject);
+        CHECK_LETTER(focusWidget() == subject && scroll->verticalScrollBar()->value() == 0);
+        CHECK_LETTER(tools.size() == 5 && !exportWord->icon().isNull());
+        for (const auto &tool : tools)
+            CHECK_LETTER(!tool.button->accessibleName().isEmpty() && tool.button->focusPolicy() == Qt::TabFocus);
+        const auto originalSize = size();
+        resize(440, 660);
+        updateLayout();
+        CHECK_LETTER(panes->orientation() == Qt::Vertical && !exportWord->iconText().isEmpty());
+        CHECK_LETTER(tools.last().button->toolButtonStyle() != Qt::ToolButtonIconOnly);
+        QEvent changedPalette(QEvent::ApplicationPaletteChange);
+        QCoreApplication::sendEvent(this, &changedPalette);
+        resize(originalSize);
+        updateLayout();
+        CHECK_LETTER(fields() == first && first == saved && choices == count);
+        body->setFocus();
         QInputMethodEvent pending(QStringLiteral("zhong"), {});
         QCoreApplication::sendEvent(body, &pending);
+        switchPane->trigger();
+        CHECK_LETTER(focusWidget() == body);
         CHECK_LETTER(composing() && !submit(Operation::Word) && !changeDraft(false) && choices == count);
         QInputMethodEvent cancel;
         QCoreApplication::sendEvent(body, &cancel);
@@ -640,6 +739,7 @@ public:
         CHECK_LETTER(!submit(Operation::Save) && choices == count && focusWidget() == seqField);
         CHECK_LETTER(seqField->text() == QStringLiteral("0A7") && errors == 5);
         std::puts("DTK6 letter reset and draft validation before chooser OK");
+        std::puts("DTK6 toolbar, return to field, caption and preedit protection OK");
         std::puts("DTK6 letter form OK: 13 fields, draft, Word, no overwrite, cancel, undo, IME");
 #undef CHECK_LETTER
         return 0;

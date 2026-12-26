@@ -4,6 +4,7 @@
 #include <QtCore/QJsonObject>
 #include <QtCore/QRegularExpression>
 #include <QtCore/QtMath>
+#include <QtGui/QImage>
 #include <QtGui/QPainter>
 #include <QtGui/QResizeEvent>
 #include <QtGui/QTextLayout>
@@ -64,7 +65,7 @@ protected:
             painter.setPen(QPen(Qt::black, 1.0));
             if (!i) painter.drawLine(QLineF(left, start, left + widthBody, start));
             for (const auto &cell : pages_[i].cells) painter.drawRect(cell);
-            for (const auto &run : pages_[i].runs) run.line().draw(&painter, run.origin);
+            paintText(painter, pages_[i].runs);
             painter.setFont(face(18));
             painter.drawText(QRectF(left, heightA4-78, widthBody, 27), Qt::AlignCenter,
                              QStringLiteral("第 %1 页 共 %2 页").arg(i+1).arg(pages_.size()));
@@ -101,6 +102,43 @@ private:
         bar->setSingleStep(std::max(1, qRound(52*scale_)));
         bar->setRange(0, std::max(0, int(pages_.size())*stride_ + gap - viewport()->height()));
         bar->setValue(qRound(anchor * stride_));
+    }
+
+    // At fit-to-width on a narrow 1x display, 28 document units may
+    // be only six device pixels. Thin CJK strokes then wash out against
+    // white. Render glyphs once and composite the same coverage twice
+    // (remaining white = (1 - alpha)^2). Do not move, widen or reflow
+    // glyphs, darken table rules, or change the document/export fonts.
+    static void paintText(QPainter &painter, const Lines &lines)
+    {
+        const auto draw = [&lines](QPainter &target) {
+            for (const auto &run : lines) run.line().draw(&target, run.origin);
+        };
+        const qreal zoom = qAbs(painter.deviceTransform().m11());
+        if (zoom <= 0 || zoom * 28 >= 8) {
+            draw(painter);
+            return;
+        }
+        // At most 341 x 482 pixels, transient and only for visible pages.
+        QImage ink(qCeil(widthA4 * zoom), qCeil(heightA4 * zoom),
+                   QImage::Format_ARGB32_Premultiplied);
+        if (ink.isNull()) {
+            draw(painter);
+            return;
+        }
+        ink.fill(Qt::transparent);
+        {
+            QPainter layer(&ink);
+            layer.setPen(painter.pen());
+            layer.setRenderHint(QPainter::TextAntialiasing);
+            layer.scale(zoom, zoom);
+            draw(layer);
+        }
+        painter.save();
+        painter.scale(1/zoom, 1/zoom);
+        painter.drawImage(QPointF(), ink);
+        painter.drawImage(QPointF(), ink);
+        painter.restore();
     }
 
     static QFont face(int size, bool body = false)

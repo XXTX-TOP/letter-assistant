@@ -101,6 +101,11 @@ struct LetterPreviewCheck {
                     image.setDevicePixelRatio(dpr);
                     image.fill(Qt::transparent);
                     view->render(&image);
+                    if (width == 310 && qEnvironmentVariableIsSet("DTK_CAPTURE_LETTER_PROBE")) {
+                        const auto path = QStringLiteral("/evidence/letter-narrow-%1-%2x.png")
+                                              .arg(page+1).arg(dpr);
+                        CHECK(image.save(path, "PNG"));
+                    }
                     int ink = 0, white = 0, faint = 0;
                     for (int y = y0*dpr; y < y1*dpr; ++y)
                         for (int x = view->width()*dpr/4; x < view->width()*dpr*3/4; ++x) {
