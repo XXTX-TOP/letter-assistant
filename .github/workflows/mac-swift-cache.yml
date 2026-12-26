@@ -22,15 +22,32 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15
+          - os: letter-mac-arm64-isolated
             arch: arm64
             go: darwin-arm64
           - os: macos-15-intel
             arch: x86_64
             go: darwin-amd64
-    runs-on: ${{ matrix.os }}
+    runs-on: >-
+      ${{ fromJSON(!(matrix.os == 'letter-mac-arm64-isolated') && format('["{0}"]', matrix.os) ||
+      (github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
+      (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.id == 1494600358 &&
+      github.event.pull_request.user.id == 69441812)) && github.event_name != 'pull_request_target') &&
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]' || '["ubuntu-24.04"]') }}
     timeout-minutes: 20
     steps:
+      - name: Require local Apple Silicon VM before checkout
+        if: matrix.os == 'letter-mac-arm64-isolated'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY_ID:$GITHUB_ACTOR_ID:$GITHUB_TRIGGERING_ACTOR" = '1494600358:69441812:XXTX-TOP'
+          test "$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH" = self-hosted:macOS:ARM64
+          case "$RUNNER_NAME" in letter-mac-arm64-isolated|letter-mac-arm64-isolated-*) ;; *) exit 1 ;; esac
+          test "$(/usr/bin/uname -m)" = arm64
+          case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
+          echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -97,7 +114,7 @@ jobs:
             grep -F 'Swift fresh link seconds:' "$RUNNER_TEMP/swift-second.log"
             echo 'Resource digest changed; executable target and signed bundle verified.'
           } >> "$GITHUB_STEP_SUMMARY"
-          # Install freshly packaged app in disposable hosted runner; launch preserved native entrypoint.
+          # Install freshly packaged app in disposable runner; launch preserved native entrypoint.
           sudo installer -pkg dist/*-macOS-"$ARCH"-Setup.pkg -target /
           app=/Applications/工作联系函助手.app
           codesign --verify --strict --deep "$app"
