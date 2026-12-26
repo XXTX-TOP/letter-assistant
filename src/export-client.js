@@ -1,7 +1,7 @@
 // Allocate on demand and keep at most one export in flight. A warm worker
 // can reuse the already-obfuscated, compressed base faces for a short batch.
 const exportThread=(()=>{
- let thread=null,job=null,counter=0,idle=0,priorSong=null;
+ let thread=null,job=null,counter=0,idle=0,priorSong=null,useBlobs=true;
  const sentArt=new Set();
  // A fallback writer may keep computing after Cancel. Only its own live
  // job may publish a result or release the slot for the next export.
@@ -14,7 +14,7 @@ const exportThread=(()=>{
   }
  }
  function stop(){
-  clearTimeout(idle);thread?.terminate();thread=null;priorSong=null;sentArt.clear();
+  clearTimeout(idle);thread?.terminate();thread=null;priorSong=null;useBlobs=true;sentArt.clear();
  }
  function cancel(){
   if(!job)return;
@@ -39,6 +39,14 @@ const exportThread=(()=>{
    }catch(e){if(target===thread&&job?.id===data.job)target.postMessage({token:data.token,error:true})}
    return;
   }
+  if(data.error&&data.retryPhotos===true&&job.usedBlobs){
+   // Keep the immutable editor model and loaded worker resources. No save
+   // has begun yet. Retire the failed id before accepting a single replay.
+   useBlobs=false;job.usedBlobs=false;job.id=++counter;
+   try{target.postMessage({job:job.id,model:job.model,originalFang:job.originalFang})}
+   catch(_){failed()}
+   return;
+  }
   const current=job;job=null;clearTimeout(idle);
   idle=setTimeout(stop,90000);
   if(data.error)current.reject(Error(data.error));
@@ -46,11 +54,12 @@ const exportThread=(()=>{
  }
  // Replace just the photo leaves for structured clone. Do not walk or copy
  // the body, marks or other immutable model data on the editor thread.
- function binaryPhotos(m){
-  if(!photoSources.size||typeof Blob.prototype.arrayBuffer!=='function')return m;
+ function binaryPhotos(m,active){
+  if(!useBlobs||!photoSources.size||typeof Blob.prototype.arrayBuffer!=='function')return m;
   const asBinary=pic=>{
    const blob=photoSources.get(pic.url)?.source;
-   return blob?{...pic,url:blob}:pic;
+   if(!blob)return pic;
+   active.usedBlobs=true;return {...pic,url:blob};
   };
   if(!m.project)return m.blocks?.length?{...m,blocks:m.blocks.map(b=>({...b,pics:b.pics.map(asBinary)}))}:m;
   const line=b=>b.pics?{...b,pics:b.pics.map(p=>({...p,photo:asBinary(p.photo)}))}:b;
@@ -64,7 +73,8 @@ const exportThread=(()=>{
    job={id,model,resolve,reject};clearTimeout(idle);
    if(typeof Worker==='undefined'){direct(job);return}
    try{
-    const task={job:id,model:binaryPhotos(model),originalFang:personalFonts.hasOriginalFang()};
+    job.originalFang=personalFonts.hasOriginalFang();
+    const task={job:id,model:binaryPhotos(model,job),originalFang:job.originalFang};
     if(!thread){
      const code=$('exportWorkerSource').textContent;
      const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));

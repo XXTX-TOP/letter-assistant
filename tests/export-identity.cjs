@@ -22,7 +22,8 @@ function editor({worker=true,fonts=true}={}){
  const getDraft=()=>Object.fromEntries(ids.map(k=>[k,$(k).value]));
  class Worker{
   postMessage({job,model}){
-   sent.push({finish:()=>this.onmessage({target:this,data:{job,file:model.subject}}),
+   sent.push({job,model,die:(retry=true)=>this.onmessage({target:this,data:{job,error:'read failed',retryPhotos:retry}}),
+    finish:()=>this.onmessage({target:this,data:{job,file:model.subject}}),
     fail:()=>this.onerror({target:this,preventDefault:noop})});
   }
   terminate(){}
@@ -105,4 +106,48 @@ test('without Worker, Cancel and pagehide both retire the outstanding direct wri
   h.fallback[0].resolve('甲函');await a;
   assert.deepEqual(h.archived,[]);assert.deepEqual(h.sizes,[]);
  }
+});
+
+function photoExport(){
+ const h=editor(),url='data:image/png;base64,iVBORw0KGgo=';
+ const source=new Blob([Uint8Array.from(Buffer.from(url.split(',')[1],'base64'))],{type:'image/png'});
+ h.ctx.photoSources.set(url,{source});
+ h.ctx.sample={subject:'合成图片',blocks:[{caption:'四图之一',pics:[{url,w:10,h:20}]}]};
+ const run=()=>vm.runInContext('exportThread.write(sample)',h.ctx);
+ const first=run();
+ assert.equal(h.sent[0].model.blocks[0].pics[0].url,source);
+ return {h,url,run,first};
+}
+test('retry only an unreadable worker photo using the original and a fresh job id',async()=>{
+ const {h,url,run,first}=photoExport();
+ const outcome=first.catch(e=>e);
+ await h.sent[0].die();
+ assert.equal(h.sent.length,2);
+ assert.notEqual(h.sent[0].job,h.sent[1].job);
+ assert.equal(h.sent[1].model.blocks[0].pics[0].url,url);
+ await h.sent[0].finish();await h.sent[0].die();
+ await assert.rejects(run(),/另一份文稿/);
+ h.sent[1].finish();
+ assert.equal(await outcome,'合成图片');
+ const another=run();
+ assert.equal(h.sent[2].model.blocks[0].pics[0].url,url);
+ h.sent[2].finish();assert.equal(await another,'合成图片');
+});
+test('photo failure must not mask other errors, loop or outlive cancellation',async()=>{
+ for(const mode of ['cancel','again','other']){
+  const {h,first}=photoExport();
+  const rejected=assert.rejects(first,mode==='cancel'?{name:'AbortError'}:/read failed/);
+  await h.sent[0].die(mode!=='other');
+  if(mode==='cancel'){h.cancel();await h.sent[1].finish()}
+  if(mode==='again')await h.sent[1].die();
+  await rejected;
+  assert.equal(h.sent.length,mode==='other'?1:2);
+  assert.deepEqual(h.archived,[]);assert.deepEqual(h.sizes,[]);
+ }
+});
+test('do not retry a photo-free job even with an unexpected retry flag',async()=>{
+ const h=editor(),request=vm.runInContext('exportThread.write({subject:"单页"})',h.ctx);
+ const rejected=assert.rejects(request,/read failed/);
+ await h.sent[0].die();await rejected;
+ assert.equal(h.sent.length,1);
 });

@@ -12,6 +12,24 @@ function photo(i){
  return {kind:'photo',caption:'合成附图'+(i+1),trade:'',drawing:'',place:'',problem:'',advice:'',
          pics:[{url:c.toDataURL('image/jpeg'),w:c.width,h:c.height}]};
 }
+// Compare the same preview source in the host and an isolated worker.
+// No editor responses are patched or intercepted by this diagnostic.
+async function blobProbe(source){
+ const url=URL.createObjectURL(new Blob([
+  "self.onmessage=async ({data})=>{const result=[];for(const part of [data,data.slice(0,1<<20)]){",
+  "try{result.push((await part.arrayBuffer()).byteLength)}catch(e){result.push(String(e.name).slice(0,40))}}",
+  "postMessage(result)}"
+ ],{type:'text/javascript'}));
+ let worker;
+ try{
+  worker=new Worker(url);
+  const workerBytes=await Promise.race([
+   new Promise((ok,no)=>{worker.onmessage=e=>ok(e.data);worker.onerror=()=>no(Error('probe worker'));worker.postMessage(source)}),
+   sleep(4000).then(()=>{throw Error('probe worker timeout')})
+  ]);
+  return {host:(await source.arrayBuffer()).byteLength,workerBytes};
+ }finally{worker?.terminate();URL.revokeObjectURL(url)}
+}
 async function click(cancel,name){
  const button=$('export'),b=button.getBoundingClientRect();
  check(!button.disabled && b.width && b.height &&
@@ -61,6 +79,7 @@ try {
   check(pictures.length===images.length,'preview photos');
   if(pictures.length){
    result.stage='decode '+seq;
+   result.photoRead=await blobProbe(photoSource(images[0].pics[0].url));
    await Promise.race([
     Promise.all(pictures.map(async pic=>{
      const detached=new Image();

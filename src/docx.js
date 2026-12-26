@@ -100,7 +100,16 @@ async function zipPayload(data,compress){
   let c=-1;
   const step=1<<20;
   for(let i=0;i<data.size;i+=step){
-   const chunk=await data.slice(i,i+step).arrayBuffer();
+   let chunk;
+   try{
+    chunk=await (data.size<=step?data:data.slice(i,i+step)).arrayBuffer();
+    if(chunk.byteLength!==Math.min(step,data.size-i))throw Error('图片读取不完整。');
+   }catch(reason){
+    // WebKit may clone a Blob successfully but reject reads inside a worker.
+    // Only this path can request the original image strings for the same job.
+    if(data.type!=='image/jpeg'&&data.type!=='image/png')throw reason;
+    throw Object.assign(Error('无法读取图片数据。'),{name:'PhotoBlobReadError'});
+   }
    c=documentCRC(new Uint8Array(chunk),c);
   }
   return {c,method:0,size:data.size,packed:data};
