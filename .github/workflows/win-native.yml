@@ -5,6 +5,7 @@ on:
     paths:
       - 'windows-native/**'
       - 'tests/windows-visible-toolbar.ps1'
+      - 'tests/windows-docx-gui.py'
       - 'src/completion-policy.js'
       - 'src/phrase-index.js'
       - 'src/professional-word-candidates.js'
@@ -18,7 +19,7 @@ on:
       - '.github/workflows/win-native.yml'
   push:
     branches: ['codex/letter-win-core','codex/native-cache-1223','codex/windows-resource-artifact-1223','xxtx-top-fix-letter-assistant-bugs','codex/nsis-installer-cache-1223']
-    paths: ['windows-native/**','tests/windows-visible-toolbar.ps1','src/**','packaging/build_peer.py','packaging/font_payload.py','packaging/font_metrics.py','packaging/handbook.py','fonts/**','distribution_fonts.py','packaging/Letter.ico','.codex-plugin/plugin.json','LICENSE','collab/**','.github/workflows/win-native.yml','.github/actions/**']
+    paths: ['windows-native/**','tests/windows-visible-toolbar.ps1','tests/windows-docx-gui.py','src/**','packaging/build_peer.py','packaging/font_payload.py','packaging/font_metrics.py','packaging/handbook.py','fonts/**','distribution_fonts.py','packaging/Letter.ico','.codex-plugin/plugin.json','LICENSE','collab/**','.github/workflows/win-native.yml','.github/actions/**']
 permissions:
   contents: read
 concurrency:
@@ -273,6 +274,9 @@ jobs:
         working-directory: dist/windows-native
         timeout-minutes: 2
         run: ../../tests/windows-visible-toolbar.ps1
+      - name: Measure real Word save dialogs and verify cancellation and archived output
+        timeout-minutes: 5
+        run: python tests/windows-docx-gui.py
       - name: Uninstall without touching documents
         working-directory: dist/windows-native
         run: |
@@ -301,6 +305,7 @@ jobs:
             dist/windows-native/ui-proof/ghost-production-guards.csv
             dist/windows-native/ui-proof/ghost-production-guards.txt
             dist/windows-native/ui-proof/resize-proof.txt
+            dist/windows-native/ui-proof/docx-gui-timing.json
             dist/windows-native/ui-proof/ghost-production-timing.json
             dist/windows-native/ui-proof/failure.txt
           retention-days: 5

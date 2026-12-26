@@ -2018,7 +2018,7 @@ class Workspace {
     }
 public:
     Workspace(Path base,bool testing):root(std::move(base)),history(root),checkMode(testing){}
-    int run(HINSTANCE instance,int how){
+    int run(HINSTANCE instance,int how,bool externalProbe){
         WNDCLASSEXW wc{sizeof(wc)};
         wc.hInstance=instance;wc.lpfnWndProc=window;wc.lpszClassName=CLASS_NAME;
         wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));wc.hIconSm=wc.hIcon;
@@ -2033,7 +2033,7 @@ public:
         ShowWindow(win,checkMode?SW_SHOWNOACTIVATE:how);
         if(!checkMode&&how!=SW_HIDE&&IsWindowVisible(win))announce();
         UpdateWindow(win);
-        if(checkMode)PostMessageW(win,SELF_CHECK,0,0);
+        if(checkMode&&!externalProbe)PostMessageW(win,SELF_CHECK,0,0);
         MSG msg{};
         while(GetMessageW(&msg,nullptr,0,0)>0){
             if(room.handle(msg)||shortcut(msg)||IsDialogMessageW(win,&msg))continue;
@@ -2047,7 +2047,16 @@ public:
 #include "ResizeTest.hpp"
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR cmd,int show){
-    const bool testing=cmd&&Text(cmd)==L"--self-check";
+    // Hosted dialog probe uses the real message loop, with the same fresh,
+    // working-directory-only profile as --self-check. Never fall back to AppData.
+    const bool externalProbe=cmd&&Text(cmd)==L"--self-check-docx";
+    if(externalProbe){
+        constexpr std::wstring_view hosted=L"github-hosted";
+        wchar_t runner[32]{};
+        if(GetEnvironmentVariableW(L"RUNNER_ENVIRONMENT",runner,32)!=hosted.size()||
+           std::wstring_view(runner)!=hosted)return 3;
+    }
+    const bool testing=externalProbe||(cmd&&Text(cmd)==L"--self-check");
     Path base;
     try{
         INITCOMMONCONTROLSEX common{sizeof(common),ICC_STANDARD_CLASSES|ICC_WIN95_CLASSES};
@@ -2057,7 +2066,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR cmd,int show){
         Imaging imaging;
         Fonts fonts;
         Workspace app(base,testing);
-        return app.run(instance,show);
+        return app.run(instance,show,externalProbe);
     }catch(const std::exception& e){
         if(testing){try{storage::put(base/L"failure.txt",e.what());}catch(...){}}
         else MessageBoxW(nullptr,wide(e.what()).c_str(),L"项目文书助手",MB_OK|MB_ICONERROR);
