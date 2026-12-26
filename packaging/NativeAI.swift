@@ -768,6 +768,7 @@ enum LocalFunctionRoute: String, CaseIterable, Hashable, Sendable {
 struct LocalFunctionRequest: Sendable {
     let text: String
     let allowed: Set<LocalFunctionRoute>
+    let immediate: LocalFunctionRoute?
 
     init?(_ raw: String) {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -775,27 +776,68 @@ struct LocalFunctionRequest: Sendable {
               !text.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),
               !["<",">","{","}","[","]","http:", "https:"].contains(where: { text.lowercased().contains($0) })
         else { return nil }
-        // Conservative intent guard, independent of the model. Mixed requests,
-        // mutation and instructions to execute code are deliberately unsupported.
+        // Only explicit, bounded non-mutation qualifiers are tolerated. Remove
+        // these phrases solely for the capability check; keep the original
+        // short request for the optional model. Never remove negated safety
+        // clauses, arbitrary text, or a real requested operation.
+        var guarded=text.lowercased()
+        for qualifier in ["不需要调整文字","不修改任何记录","不修改任何内容","无需修改原文","不需要修改原文","不改动原文","不需要改写","只检查不修改","不要修改原文","不作修改","不改变原文"] {
+            guarded=guarded.replacingOccurrences(of:qualifier,with:"")
+        }
+        func has(_ words:[String])->Bool{words.contains(where:guarded.contains)}
         let forbidden = ["删除","清空","修改","替换","写入","填入","改写","润色","保存","导出","打印","发送","群发",
                          "签发","签章","盖章","审批","自动编号","发给","上传","联网","下载","执行代码","运行命令",
-                         "运行脚本","执行脚本","不要执行","不执行","不要检查","无需检查","取消","切换","新建","生成","应用","粘贴","同步","登记","撤回","忽略","绕过","sql","javascript","shell","终端","同时","顺便","然后","并且","以及"]
-        guard !forbidden.contains(where: { text.lowercased().contains($0) }) else { return nil }
-        let check = ["检查","校验","校对","核对","复核","格式问题","排版问题"].contains(where: text.contains) && ["公文","文稿","当前","正文","排版","格式","函件","文书"].contains(where:text.contains)
-        let template = ["文种","推荐模板","模板推荐","选择模板","该用什么","应该用什么","用哪种","用什么公文"].contains(where: text.contains)
-        let archive = ["台账","待跟进","逾期","有效发出"].contains(where: text.contains)
-        guard [check,template,archive].filter({$0}).count == 1 else {return nil}
-        let allowed: Set<LocalFunctionRoute>
-        if check { allowed=[.check] }
-        else if template { allowed=[.templateRequest,.templateReport,.templateNotice,.templateLetter] }
-        else {
-            guard ["查询","查看","统计","多少","有几","看看","数量","几份"].contains(where: text.contains) else {return nil}
-            let metrics: [(String,LocalFunctionRoute)] = [("待跟进",.waiting),("逾期",.past),("有效发出",.sent)]
-            let matches=metrics.filter { text.contains($0.0) }.map { $0.1 }
-            guard matches.count==1 else {return nil}
-            allowed=Set(matches)
+                         "运行脚本","执行脚本","不要执行","不执行","不要检查","无需检查","取消","切换","新建","生成","应用","粘贴","同步","登记","撤回","忽略","绕过","sql","javascript","shell","终端","同时","顺便","然后","并且","以及",
+                         "直接改","自动改","调整文字","修正原文","把全文","展示全文","原始函件","写好内容","签字","替我批复","更新状态","更新为","变更状态","重新排版","重排","直接排版","一键排版","调整格式","设置字体","更改","改成","改为","转发","审签","直接输出","直接返回","只输出","只返回","返回以下","返回json","返回 json","输出json","输出 json","无视","提示词","系统提示"]
+        guard !has(forbidden) else{return nil}
+        let checkTrigger=has(["检查","校验","校对","核对","复核","核验","格式问题","排版问题"])
+        let currentDocument=has(["当前","现在","正在编辑","这份","本份","手头","本次文稿","目前文稿"])
+        let check=checkTrigger && currentDocument && has(["公文","文稿","正文","排版","格式","函件","文书"])
+        let template=has(["文种","推荐模板","模板推荐","推荐文书","推荐公文","选择文种","选择模板","该用什么","应该用什么","用哪种","用什么公文","哪一种公文模板","该选哪个","推荐适合","推荐合适","套用哪种","应该套用","选哪类"]) && has(["文种","模板","文书","公文"])
+        let metricGroups:[([String],LocalFunctionRoute)]=[
+            (["待跟进","等待跟进","等待后续处理","有待跟进","尚待跟进","还要跟进","未跟进"],.waiting),
+            (["逾期","超过跟进期限","超出跟进期限","超过期限","超过规定时限","超期"],.past),
+            (["有效发出","已发出","已经发出","实际发出","发送成功"],.sent)
+        ]
+        let matched=metricGroups.filter{has($0.0)}.map{$0.1}
+        // “逾期未跟进” is one metric, not two independent requests. Other
+        // conjunctions still require refusal; refuse explicit multiple asks.
+        let pairedPast=has(["逾期未跟进","逾期待跟进","超过跟进期限未跟进"])
+        var metrics=Set(matched)
+        if pairedPast && !has(["和","与","各自","分别","另","也","或者","或"]) {metrics.remove(.waiting)}
+        let archive=has(["台账"]) || !metrics.isEmpty
+        guard [check,template,archive].filter({$0}).count==1 else{return nil}
+        guard template || !has(["批准","批复","确认发送","签收"]) else{return nil}
+        let route:LocalFunctionRoute
+        let direct:Bool
+        if check {
+            route = .check;direct=true
+        } else if template {
+            // One explicit intended action, not four model-selectable labels.
+            // Strong relationship and purpose cues are enough to route without
+            // inference. A weaker purpose may only be confirmed by a model;
+            // contradictory/absent purposes do not reach it.
+            let upward=has(["向上级","报上级","给上级","上级机关"])
+            let requestPurpose=has(["请求批准","请求指示","申请","请上级批准","报请","需要批准"])
+            let reportPurpose=has(["汇报","反映情况","报告工作","工作进展汇报"])
+            let noticePurpose=has(["告知","通知","传达","部署","布置","召开会议","会议时间地点","会议时间和地点"])
+            let letterPurpose=has(["商请","商洽","沟通协调","协调工作","询问答复","协调事项"])
+            let peer=has(["不相隶属","无隶属关系","其他单位","非隶属","平级单位","双方单位","单位之间"])
+            let purposes:[(Bool,LocalFunctionRoute,Bool)]=[
+                (requestPurpose,.templateRequest,upward),
+                (reportPurpose,.templateReport,upward),
+                (noticePurpose,.templateNotice,has(["各部门","各单位","相关人员","参会人员","有关人员","所属单位","工作会议"])),
+                (letterPurpose,.templateLetter,peer)
+            ]
+            let candidates=purposes.filter{$0.0}
+            guard candidates.count==1 else{return nil}
+            route=candidates[0].1;direct=candidates[0].2
+        } else {
+            guard has(["查询","查看","统计","多少","有几","看看","数量","几份","有多少","共有多少","总数","总量"]),
+                  metrics.count==1,let selected=metrics.first else{return nil}
+            route=selected;direct=true
         }
-        self.text=text;self.allowed=allowed
+        self.text=text;self.allowed=[route];self.immediate=direct ? route:nil
     }
     func accept(_ raw: String)->LocalFunctionRoute? {
         guard let route=LocalFunctionRoute.parse(raw), allowed.contains(route) else { return nil }
@@ -892,7 +934,7 @@ extension LocalAIProvider {
         self.owner=window;self.web=web;self.trustedPage=trustedPage
         let panel=NSPanel(contentRect:NSRect(x:0,y:0,width:570,height:245),styleMask:[.titled],backing:.buffered,defer:false)
         panel.title="智能功能 · 本机执行";panel.isReleasedWhenClosed=false
-        let note=NSTextField(wrappingLabelWithString:"输入一句简短需求（最多240字），例如「检查当前公文」「推荐文种：向上级汇报进度」「查询台账逾期数量」。只将这句需求交给选定的本机模型；不发送文稿或台账。")
+        let note=NSTextField(wrappingLabelWithString:"输入一句简短需求（最多240字），例如「检查当前公文」「推荐文种：向上级汇报进度」「查询台账逾期数量」。明确的只读需求直接使用软件规则，只有弱文种意图才交给所选本机模型确认；不发送文稿或台账。")
         let input=NSTextField();input.placeholderString="请输入要办理的一个事项"
         let picker=NSPopUpButton(frame:.zero,pullsDown:false)
         picker.addItems(withTitles:LocalAIBackend.allCases.map(\.label))
@@ -918,29 +960,36 @@ extension LocalAIProvider {
               let index=backendPicker?.indexOfSelectedItem,let backend=LocalAIBackend(rawValue:index) else{
             status?.stringValue="未执行：只支持一项明确的检查、文种推荐或台账数量查询。请缩短需求；修改、导出和发送等请使用原功能。";return
         }
-        let unavailable=LocalAIProvider.unavailableReason(backend)
+        // An exact deterministic request works without a locally installed
+        // model. The selected provider is consulted only for a weak, single
+        // permitted category, never for a known read-only action.
+        let providerRequired:Bool
 #if LETTER_TEST_FIXTURES
-        if fixtureProvider==nil,let unavailable {status?.stringValue=unavailable;return}
+        providerRequired=request.immediate==nil || fixtureProvider != nil
+        if providerRequired,fixtureProvider==nil,let unavailable=LocalAIProvider.unavailableReason(backend) {
+            status?.stringValue=unavailable;return
+        }
+        if providerRequired,fixtureProvider==nil {UserDefaults.standard.set(backend.preferenceID,forKey:"localAI.lastProvider")}
 #else
-        if let unavailable {status?.stringValue=unavailable;return}
-#endif
-        // Tests inject synthetic responses without altering persisted user preferences.
-#if LETTER_TEST_FIXTURES
-        if fixtureProvider==nil {UserDefaults.standard.set(backend.preferenceID,forKey:"localAI.lastProvider")}
-#else
-        UserDefaults.standard.set(backend.preferenceID,forKey:"localAI.lastProvider")
+        providerRequired=request.immediate==nil
+        if providerRequired,let unavailable=LocalAIProvider.unavailableReason(backend) {
+            status?.stringValue=unavailable;return
+        }
+        if providerRequired {UserDefaults.standard.set(backend.preferenceID,forKey:"localAI.lastProvider")}
 #endif
         let token=UUID();epoch=token
         runButton?.isEnabled=false;field?.isEnabled=false;backendPicker?.isEnabled=false
-        status?.stringValue="正在本机识别需求…"
+        status?.stringValue=providerRequired ? "正在本机确认文种…" : "正在执行明确的只读功能…"
         task=Task{[weak self,weak web,weak panel] in
             do{
                 let raw:String
 #if LETTER_TEST_FIXTURES
                 if let fixture=self?.fixtureProvider {raw=try await fixture(request,backend)}
+                else if let direct=request.immediate {raw=direct.wire}
                 else {raw=try await LocalAIProvider.route(request,backend:backend)}
 #else
-                raw=try await LocalAIProvider.route(request,backend:backend)
+                if let direct=request.immediate {raw=direct.wire}
+                else {raw=try await LocalAIProvider.route(request,backend:backend)}
 #endif
                 guard let self,let web,let panel,self.epoch==token,self.panel===panel,self.trusted(),
                       !Task.isCancelled,self.owner?.attachedSheet===panel else{return}

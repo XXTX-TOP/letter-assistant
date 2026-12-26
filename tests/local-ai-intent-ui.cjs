@@ -23,7 +23,8 @@ const {pathToFileURL}=require('node:url'),path=require('node:path');
    const denied=[];
    for(const route of [{action:'send'},{action:'check_current',script:'alert(1)'},{action:'archive_stat',metric:'title'},
      {action:'recommend_template',kind:'未知'},{action:'recommend_template',kind:'函',apply:'true'},{action:'delete'},
-     {action:'archive_stat',metric:'past',q:'*'}])denied.push((await execute(route)).message);
+     {action:'archive_stat',metric:'past',q:'*'},{action:'unsupported'},{action:'approve'},{action:'export'},
+     {action:'check_current',kind:'请示'},{action:'archive_stat',metric:'waiting',write:true}])denied.push((await execute(route)).message);
    const checkResult=await execute({action:'check_current'});
    const draftAfterCheck=JSON.stringify(getDraft());
    const templates=[];

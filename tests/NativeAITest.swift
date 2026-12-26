@@ -147,6 +147,7 @@ struct NativeAITest {
         ]
         for (command,route) in routeChecks{
             let request=LocalFunctionRequest(command)!
+            precondition(request.immediate==route && request.allowed==Set([route]))
             precondition(request.accept(route.wire)==route)
             precondition(request.accept(LocalFunctionRoute.unsupported.wire)==nil)
             precondition(request.accept(#"{"action":"send"}"#)==nil)

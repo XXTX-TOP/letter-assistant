@@ -36,10 +36,15 @@ class Contract(unittest.TestCase):
 
     def test_function_route_protocol(self):
         self.assertEqual(self.request({"action":"route","text":"查询台账逾期数量"}),("route","查询台账逾期数量"))
+        fixed={"check_current","unsupported"}
+        self.assertEqual({item["action"] for item in qwen.ROUTE_VALUES},fixed|{"recommend_template","archive_stat"})
+        self.assertEqual({item["kind"] for item in qwen.ROUTE_VALUES if item["action"]=="recommend_template"},{"请示","报告","通知","函"})
+        self.assertEqual({item["metric"] for item in qwen.ROUTE_VALUES if item["action"]=="archive_stat"},{"waiting","past","sent"})
+        self.assertEqual(len(qwen.ROUTE_VALUES),9)
         for item in qwen.ROUTE_VALUES:
             value=json.dumps(item,ensure_ascii=False,separators=(",",":"))
             self.assertEqual(qwen.checked_route(value),value)
-        for bad in ('{"action":"send"}','{"action":"check_current","script":"alert(1)"}',
+        for bad in ('{"action":"send"}','{"action":"approve"}','{"action":"export"}','{"action":"check_current","script":"alert(1)"}',
                     '{"action":"check_current","action":"check_current"}','{"action":"archive_stat","metric":"title"}',
                     '{"action":"recommend_template","kind":"未支持文种"}','[]','```json\n{"action":"check_current"}\n```'):
             with self.assertRaises(qwen.Rejected):
