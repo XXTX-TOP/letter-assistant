@@ -126,16 +126,24 @@ def exercise():
     # The live preview must repaint after commit, without a click or next key.
     # Count pixels only inside the right document pane, excluding the IME popup.
     left, top, w, h = geometry()
-    box = (left + w * 55 // 100, top + h // 5, left + w * 95 // 100, top + h * 9 // 10)
+    # Window-manager decoration height is in X pixels, not Qt device units.
+    # Include the first rows at both scales (the third row can end before h/5).
+    box = (left + w * 57 // 100, top + h // 10, left + w * 97 // 100, top + h * 9 // 10)
     before = frame('filled').crop(box)
+    if before.convert('L').getextrema()[0] >= 180:
+        raise AssertionError('preview check did not include any text')
     run('fcitx5-remote', '-o')
     run('fcitx5-remote', '-s', 'pinyin')
     wait_for('active pinyin', lambda: run('fcitx5-remote', '-n') == 'pinyin')
     x('type', '--delay', '85', 'zhongguo')
     time.sleep(.25)
-    frame('candidate')
+    composing = frame('candidate')
+    if ImageChops.difference(composing.crop(box), before).getbbox():
+        raise AssertionError('preedit changed the visible preview')
     key('space')
-    wait_for('paint right pane', lambda: ImageChops.difference(frame(None).crop(box), before).getbbox())
+    change = wait_for('paint right pane', lambda: ImageChops.difference(
+        frame(None).crop(box), before).getbbox())
+    print('Committed ink within preview', box, change)
     frame('committed')
     run('fcitx5-remote', '-c')
     click(.74, .5)
@@ -155,6 +163,17 @@ def exercise():
     copied(TITLE[:2], select=False)
     copied(TITLE)
     print('PASS cancel preedit restores selected title and full text')
+    key('Home', 'shift+Right', 'shift+Right')
+    run('fcitx5-remote', '-o')
+    run('fcitx5-remote', '-s', 'pinyin')
+    wait_for('active title replacement', lambda: run('fcitx5-remote', '-n') == 'pinyin')
+    x('type', '--delay', '85', 'zhongguo')
+    key('space')
+    run('fcitx5-remote', '-c')
+    copied('中国' + TITLE[2:])
+    key('ctrl+z')
+    copied(TITLE)
+    print('PASS confirmed title replaces selected text once and one undo restores it')
 
     resize(490, 680)
     frame('narrow')
@@ -184,6 +203,33 @@ def exercise():
     copied(TEXT)
     frame('reopened')
     print('PASS visible save dialog, file contents, new draft, open dialog and exact preview')
+
+    # Continue from the reopened file. Do not seed the revision from JSON.
+    original = dest.read_bytes()
+    revision = HOME / 'vm-revision.ladraft'
+    note = '（复核稿）'
+    extra = '\n复核结果：第 12 项已登记。'
+    key('alt+t', 'End')
+    paste(note)
+    key('alt+b', 'ctrl+End')
+    paste(extra)
+    dialog('ctrl+s', revision)
+    wait_for('save edited copy', revision.is_file)
+    revised = dict(expected, title=TITLE + note, body=TEXT + extra)
+    if dest.read_bytes() != original or json.loads(revision.read_text(encoding='utf8')) != revised:
+        raise AssertionError('edited draft lost changes or altered the original')
+    key('ctrl+n')
+    wait_for('clear revision', lambda: '新草稿' in x('getwindowname', window))
+    dialog('ctrl+o', revision)
+    wait_for('reopen revision', lambda: revision.name in x('getwindowname', window))
+    key('alt+t')
+    copied(revised['title'])
+    key('alt+b')
+    copied(revised['body'])
+    click(.75, .55)
+    copied(revised['body'])
+    frame('revision')
+    print('PASS edit reopened file, save a revision, original bytes unchanged and revision reloaded')
 
 
 if __name__ == '__main__':

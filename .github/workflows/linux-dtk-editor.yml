@@ -70,7 +70,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/frames"
-          for label in filled candidate committed narrow hidden reopened failure; do
+          for label in filled candidate committed narrow hidden reopened revision failure; do
             for scale in 1 2; do
               file="$RUNNER_TEMP/dtk-ui/$label-${scale}x.png"
               if [[ -f $file && ! -L $file ]]; then
