@@ -163,7 +163,7 @@ print("two bounded failures verified")""", marker="two bounded failures verified
             count = len(pinned)-1
             assert f"Swift object cache HIT: {count} objects".encode() in relink and b"Swift object cache MISS" not in relink
             stage("relinked architecture","/usr/bin/lipo","-archs","two",marker="arm64")
-            if case == "compilemain":
+            if case in ("compilemain", "compiletextkit"):
                 for binary in ("one", "two"):
                     linked = stage("SQLite linkage " + binary, "/usr/bin/otool", "-L", binary)
                     assert b"libsqlite3" in linked
@@ -176,7 +176,11 @@ print("two bounded failures verified")""", marker="two bounded failures verified
     args = ["/usr/bin/xcrun","swiftc","-parse-as-library","-target","arm64-apple-macos11.0",
             "-D","LETTER_TEST_FIXTURES","-module-cache-path",str(base/"modules")]
     inputs = []
-    if case in ("consent70","consent105","consentcombo"):
+    if case == "palette":
+        args += ["-framework","Cocoa","-framework","WebKit","packaging/MacWorkspace.swift",
+                 "packaging/MacInspector.swift","tests/MacWorkspacePaletteTest.swift"]
+        token="PASS macOS palette allowlist, mode, disabled items and literal search"
+    elif case in ("consent70","consent105","consentcombo"):
         args+=["-D","LETTER_DISABLE_FOUNDATION_MODELS","-framework","Cocoa","-framework","WebKit",
                "packaging/NativeAI.swift","packaging/NativeModelManager.swift","tests/ModelRuntimeConsentTest.swift"]
         token="PASS 6 runtime decisions, 1 stub preparation, no network or model"
@@ -197,7 +201,7 @@ print("two bounded failures verified")""", marker="two bounded failures verified
     elif case == "pdf":
         args += ["-framework","Cocoa","-framework","PDFKit","packaging/NativePDFReview.swift","tools/apple-reviewed-fixtures/pdf-core.swift"]
         token="PASS native PDFKit generated two-page import, annotation stripping, text search, source bytes and invalid/remote rejection; non-GUI"
-    elif case in ("policy","policy74","policycombo","policy46live"):
+    elif case in ("policy","policy74","policycombo","policy46live","policytextkit"):
         args += ["-O","-D","LETTER_DISABLE_FOUNDATION_MODELS","-framework","Cocoa","-framework","WebKit",
                  "packaging/NativeAI.swift","tests/NativeFunctionPolicyTest.swift"]
         inputs = ["tests/route-policy-90.json"]
@@ -255,11 +259,13 @@ print("two bounded failures verified")""", marker="two bounded failures verified
     if case=="kimi70":
         assert b"Qwen OS-sandboxed synthetic subprocess, byte limit and cancellation checks passed" in evidence.splitlines()
         mark("PASS PR 70 arm64 native card, limits and cancellation; synthetic only, no inference")
-    if case in ("policy","policy74","policycombo","policy46live"):
+    if case in ("policy","policy74","policycombo","policy46live","policytextkit"):
         report=json.loads(evidence)
         assert report["failures"]==[] and report["wrongly_allowed"]==0 and len(report["rows"])==90
         assert report["real_model_calls"]==0 and report["actual_tools_executed"]==0
         assert (report["strong"],report["weak_model_gate"],report["negative_rejected"])==(42,4,44)
+        if case=="policytextkit":
+            mark("PASS 90 routes plus ledger guard cases; no model or tool calls")
         mark("PASS 90 routes, 44 rejected, no model or tool invocation")
     if case in ("semantic","context87","context92","context98","contextcombo"):
         assert b"PASS actual cancelled manual task drained before one-time continuation" in evidence.splitlines()
@@ -289,8 +295,8 @@ def launch():
         for record in lock[case].values():
             record[0] = sys.argv[2]
         mark("Exact input commit " + sys.argv[2])
-    assert case in ('timingreceipt', 'parityguard', 'compilemain', 'compile46live', 'policy46live', 'applanguage', 'appspeech', 'compile105', 'compile112', 'compile37', 'compile39', 'compile43', 'compile44', 'compile45', 'compile46', 'compile49', 'compile53', 'compile61', 'compile66', 'compile70', 'compile72', 'compile74', 'compile87', 'compile92', 'compile98', 'compilecombo', 'compileintents', 'consent105', 'consent70', 'consentcombo', 'context56', 'context66', 'context72', 'context87', 'context92', 'context98', 'contextcombo', 'intent', 'kimi70', 'language', 'metadata', 'pdf', 'policy', 'policy74', 'policycombo', 'rankcache', 'semantic', 'speech', 'sqlite', 'vision') and case in lock
-    if case.startswith("compile") or case in ("timingreceipt", "parityguard"):
+    assert case in ('compiletextkit', 'palette', 'policytextkit', 'timingreceipt', 'parityguard', 'compilemain', 'compile46live', 'policy46live', 'applanguage', 'appspeech', 'compile105', 'compile112', 'compile37', 'compile39', 'compile43', 'compile44', 'compile45', 'compile46', 'compile49', 'compile53', 'compile61', 'compile66', 'compile70', 'compile72', 'compile74', 'compile87', 'compile92', 'compile98', 'compilecombo', 'compileintents', 'consent105', 'consent70', 'consentcombo', 'context56', 'context66', 'context72', 'context87', 'context92', 'context98', 'contextcombo', 'intent', 'kimi70', 'language', 'metadata', 'pdf', 'policy', 'policy74', 'policycombo', 'rankcache', 'semantic', 'speech', 'sqlite', 'vision') and case in lock
+    if case.startswith("compile") or case in ("palette", "policytextkit", "timingreceipt", "parityguard"):
         commits = {v[0] for v in lock[case].values()}
         if len(commits) != 1 or not re.fullmatch("[0-9a-f]{40}", next(iter(commits))):
             raise ValueError("mixed or missing compiler commit")

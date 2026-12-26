@@ -26,6 +26,18 @@ class ControllerTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'mixed or missing'):
                 batch([case], self.lock, lane)
 
+    def test_mac_editor_proofs_pin_each_source_and_never_run_product_gui(self):
+        cases = ['palette', 'policytextkit']
+        lane = ([self.check], True)
+        self.assertEqual([item[1] for item in batch(cases, self.lock, lane)],
+                         ['letter-mac-pool-check'] * 2)
+        self.assertIn('packaging/NativeBodyBridge.swift', self.lock['compiletextkit'])
+        for case in cases:
+            self.assertNotIn('packaging/main.swift', self.lock[case])
+            next(iter(self.lock[case].values()))[0] = '0' * 40
+            with self.assertRaisesRegex(ValueError, 'mixed or missing'):
+                batch([case], self.lock, lane)
+
     def test_missing_build_pool_stops_and_cannot_forge_hosted(self):
         with self.assertRaisesRegex(ValueError,'no_matching_online_runner'):
             batch(['metadata','compile39'], self.lock, ([self.check], True))
