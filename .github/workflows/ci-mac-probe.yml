@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   route:
-    if: github.ref_name == github.event.repository.default_branch && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.repository == 'XXTX-TOP/letter-assistant' && github.actor_id == '69441812' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.run_attempt == '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     outputs:
@@ -27,17 +27,28 @@ jobs:
           python3 - <<'PY'
           import json, os, urllib.request
           selected = 'macos-26'
-          if os.environ.get('ENABLED') == 'true' and os.environ.get('PREFER') == 'true' and os.environ.get('RUNNER_READ_TOKEN'):
+          if os.environ.get('ENABLED') == 'true' and os.environ.get('PREFER') == 'true':
+              if not os.environ.get('RUNNER_READ_TOKEN'):
+                  raise SystemExit("Missing inventory access. No route was selected.")
               try:
                   url = os.environ['GITHUB_API_URL'] + '/repos/' + os.environ['GITHUB_REPOSITORY'] + '/actions/runners?per_page=100'
                   req = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + os.environ['RUNNER_READ_TOKEN'], 'Accept': 'application/vnd.github+json'})
                   with urllib.request.urlopen(req, timeout=10) as response:
-                      runners = json.load(response)['runners']
+                      payload = json.load(response)
+                  runners = payload['runners']
+                  if (not isinstance(runners, list) or type(payload['total_count']) is not int
+                          or len(runners) != payload['total_count'] or
+                          len({r['id'] for r in runners}) != len(runners)):
+                      raise ValueError()
                   required = {'self-hosted', 'macOS', 'ARM64', 'letter-mac-arm64-isolated'}
-                  if any(r['status'] == 'online' and not r['busy'] and required <= {l['name'] for l in r['labels']} for r in runners):
-                      selected = sorted(required)
+                  for r in runners:
+                      labels = {item['name'].lower() for item in r['labels']}
+                      if r['status'] not in ('online', 'offline') or type(r['busy']) is not bool:
+                          raise ValueError()
+                      if r['status'] == 'online' and {s.lower() for s in required} <= labels:
+                          selected = sorted(required)
               except Exception:
-                  print('Runner status unavailable; choose standard hosted runner.')
+                  raise SystemExit('Runner inventory unavailable. Do not infer an outage.')
           with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
               f.write('runner=' + json.dumps(selected) + '\n')
           PY
