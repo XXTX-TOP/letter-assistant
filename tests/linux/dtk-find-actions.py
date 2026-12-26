@@ -112,6 +112,9 @@ def check(api, root, letter):
             start('门禁')
             key('Escape')
             # No field shortcut here: Escape itself must return to the date.
+            # Qt may already select the date on ShortcutFocusReason. Collapse
+            # it in the returned field before measuring Ctrl+A's visible change.
+            key('End')
             time.sleep(.25)
             left, top, w, h = api['geometry']()
             # At 490 x 680 the last row is below the client midpoint
