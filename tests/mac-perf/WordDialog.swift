@@ -1,0 +1,160 @@
+import Cocoa
+import WebKit
+import CryptoKit
+
+// Hosted fixture only. Use the shipping stream and filename delegate. The
+// destination hook is solely for confining and operating the real sheet.
+@main @MainActor final class WordDialog: NSObject, WKNavigationDelegate {
+    let files = FileManager.default
+    var web: WKWebView!
+    var window: NSWindow!
+    var folder: URL!
+    var report: URL!
+    var page: URL!
+    var rows = [[String:Any]]()
+    var progress = "setup"
+    var previous = [String:String]()
+    let names = ["20260102-001-合成单页核对函.docx", "20260102-002-合成附图核对函.docx"]
+
+    static func main() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard env["RUNNER_ENVIRONMENT"] == "github-hosted", env["GITHUB_ACTIONS"] == "true",
+              env["RUNNER_OS"] == "macOS", let tmp = env["RUNNER_TEMP"], tmp.hasPrefix("/"),
+              CommandLine.arguments.count == 2 else { exit(64) }
+        let root = URL(fileURLWithPath: tmp).resolvingSymlinksInPath()
+        let dir = URL(fileURLWithPath: CommandLine.arguments[1]).resolvingSymlinksInPath()
+        guard root.path != "/", dir.deletingLastPathComponent().path == root.path,
+              dir.lastPathComponent.hasPrefix("word-dialog.") else { exit(64) }
+        let probe = WordDialog()
+        probe.folder = dir.appendingPathComponent("exports", isDirectory:true)
+        try probe.files.createDirectory(at:probe.folder,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
+        probe.page = dir.appendingPathComponent("app/LetterAssistant.html")
+        probe.report = dir.appendingPathComponent("proof.json")
+        guard probe.page.resolvingSymlinksInPath().path == probe.page.path,
+              !probe.files.fileExists(atPath:probe.report.path) else { exit(64) }
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        probe.start()
+        DispatchQueue.main.asyncAfter(deadline:.now()+90) { probe.fail("timeout") }
+        withExtendedLifetime(probe) { app.run() }
+    }
+
+    func record(_ status:String, _ editor:[String:Any] = [:]) {
+        let data:[String:Any] = ["stage":progress, "status":status, "panels":rows, "editor":editor]
+        do {
+            try JSONSerialization.data(withJSONObject:data,options:[.sortedKeys]).write(to:report,options:.atomic)
+        } catch { exit(3) }
+    }
+    func fail(_ reason:String) -> Never {
+        record(reason)
+        print("FAIL",progress,reason); fflush(stdout); exit(4)
+    }
+    func start() {
+        let config=WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let media=NativeMedia(page)
+        config.setURLSchemeHandler(media,forURLScheme:"letterfont")
+        config.userContentController.addScriptMessageHandler(media,contentWorld:.page,name:"photoThumbnail")
+        let transfer=NativeFiles(page,choose:{ [unowned self] name, host in
+            await self.choose(name,host)
+        })
+        config.setURLSchemeHandler(transfer,forURLScheme:"letterfile")
+        config.userContentController.addScriptMessageHandler(transfer,contentWorld:.page,name:"fileStream")
+        let frame=NSRect(x:0,y:0,width:1140,height:730)
+        web=WKWebView(frame:frame,configuration:config)
+        web.navigationDelegate=self
+        window=NSWindow(contentRect:frame,styleMask:[.titled,.resizable],backing:.buffered,defer:false)
+        window.contentView=web; window.center(); window.makeKeyAndOrderFront(nil)
+        progress="navigation"; record("pending")
+        web.loadFileURL(page,allowingReadAccessTo:page.deletingLastPathComponent())
+    }
+
+    func contents() -> [String:String] {
+        guard folder.resolvingSymlinksInPath().path==folder.path else {fail("redirected folder")}
+        var result=[String:String]()
+        do {
+            for url in try files.contentsOfDirectory(at:folder,includingPropertiesForKeys:nil) {
+                guard names.contains(url.lastPathComponent), url.resolvingSymlinksInPath().path==url.path,
+                      try url.resourceValues(forKeys:[.isRegularFileKey]).isRegularFile==true else {fail("unexpected file")}
+                result[url.lastPathComponent]=SHA256.hash(data:try Data(contentsOf:url)).map{String(format:"%02x",$0)}.joined()
+            }
+        } catch {fail("disk readback")}
+        return result
+    }
+
+    func choose(_ name:String,_ host:NSWindow) async -> URL? {
+        let index=rows.count, cancel=index%2==0
+        guard index<4, host===window, web.window===host, name==names[index/2] else {fail("unexpected destination")}
+        let initial=contents()
+        if cancel {
+            guard initial.count==index/2 else {fail("unexpected file before cancel")}
+            previous=initial
+        } else if initial != previous {fail("cancel changed disk")}
+        let target=folder.appendingPathComponent(name)
+        guard initial[name]==nil, target.deletingLastPathComponent().path==folder.path else {fail("occupied target")}
+        let panel=NSSavePanel()
+        panel.directoryURL=folder
+        progress="sheet-\(index)"
+        rows.append(["name":name,"intent":cancel ? "cancel":"save","visible":false])
+        record("pending")
+        var acted=false
+        let selected:URL? = await withCheckedContinuation { continuation in
+            NativeSaveName(name).begin(panel,for:host) { url in
+                guard acted else {self.fail("panel dismissed before action")}
+                continuation.resume(returning:url)
+            }
+            Task { @MainActor in
+                var readyPolls=0
+                for _ in 0..<160 {
+                    try? await Task.sleep(nanoseconds:50_000_000)
+                    let attached=panel.sheetParent===host || host.attachedSheet===panel
+                    let visible=panel.isVisible && host.isVisible && attached && !panel.frame.isEmpty
+                    let located=panel.directoryURL?.resolvingSymlinksInPath().path==self.folder.path
+                    let named=panel.nameFieldStringValue==name
+                    self.rows[index]["attached"]=attached
+                    self.rows[index]["located"]=located
+                    self.rows[index]["named"]=named
+                    self.rows[index]["visible"]=visible
+                    if visible && self.rows[index]["shownMs"]==nil {
+                        self.rows[index]["shownMs"]=Date().timeIntervalSince1970*1000
+                    }
+                    // Let the sheet finish attaching before sending its action.
+                    readyPolls = visible && located && named ? readyPolls+1 : 0
+                    guard readyPolls>=5 else {continue}
+                    guard self.contents()==initial else {self.fail("changed before action")}
+                    acted=true
+                    self.progress="response-\(index)"; self.record("pending")
+                    if cancel {panel.cancel(nil)} else {panel.ok(nil)}
+                    return
+                }
+                self.fail("no visible attached sheet at expected location")
+            }
+        }
+        if cancel {
+            guard selected==nil else {fail("cancel returned a destination")}
+        } else {
+            guard let selected, selected.isFileURL, selected.lastPathComponent==name,
+                  selected.deletingLastPathComponent().resolvingSymlinksInPath().path==folder.path,
+                  selected.resolvingSymlinksInPath().path==target.path else {fail("unsafe destination")}
+        }
+        guard contents()==initial else {fail("disk changed during sheet")}
+        rows[index]["response"]=selected==nil ? "cancelled":"approved"
+        progress="editor-\(index)"; record("pending")
+        return selected
+    }
+
+    func webView(_ view:WKWebView,didFinish navigation:WKNavigation!) {
+        guard progress=="navigation",view.url?.resolvingSymlinksInPath().path==page.path else {fail("page")}
+        progress="export";record("pending")
+        guard let js=try? String(contentsOfFile:"tests/mac-perf/word-dialog.js",encoding:.utf8) else {fail("fixture")}
+        view.callAsyncJavaScript(js,arguments:[:],in:nil,in:.page) { result in
+            guard let value=try? result.get() as? String,
+                  let data=try? JSONSerialization.jsonObject(with:Data(value.utf8)) as? [String:Any] else {self.fail("script")}
+            guard data["ok"] as? Bool==true, self.rows.count==4,
+                  let hashes=data["hashes"] as? [String:String], hashes.count==2, hashes==self.contents() else {
+                self.record("editor or disk mismatch",data);exit(5)
+            }
+            self.progress="zip pending";self.record("saved",data);exit(0)
+        }
+    }
+}

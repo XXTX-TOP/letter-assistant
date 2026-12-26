@@ -13,7 +13,7 @@ on:
         description: '对照对象。默认保留离线打包内核测试。'
         type: choice
         default: engine
-        options: [engine, profile, compare, compare15, compare13, appkit, isolate, startup, startup15, queue, window-intel, spotlight-control]
+        options: [engine, profile, compare, compare15, compare13, appkit, isolate, startup, startup15, queue, window-intel, word-intel, spotlight-control]
       apple_scalars:
         description: '追加 Apple Silicon 的 UTF-16 跨语言内核实验'
         type: boolean
@@ -59,7 +59,7 @@ jobs:
           retention-days: 14
 
   preview:
-    if: github.event_name == 'workflow_dispatch' && inputs.preview != 'engine' && inputs.preview != 'compare13' && inputs.preview != 'window-intel' && inputs.preview != 'spotlight-control'
+    if: github.event_name == 'workflow_dispatch' && inputs.preview != 'engine' && inputs.preview != 'compare13' && inputs.preview != 'window-intel' && inputs.preview != 'word-intel' && inputs.preview != 'spotlight-control'
     runs-on: macos-26
     timeout-minutes: 14
     steps:
@@ -216,8 +216,8 @@ jobs:
           retention-days: 7
 
   window-proof:
-    name: AppKit input and visible WebKit preview in a disposable Intel VM
-    if: github.event_name == 'workflow_dispatch' && inputs.preview == 'window-intel'
+    name: AppKit · ${{ inputs.preview }} · disposable Intel VM
+    if: github.event_name == 'workflow_dispatch' && (inputs.preview == 'window-intel' || inputs.preview == 'word-intel')
     runs-on: macos-15-intel
     timeout-minutes: 10
     steps:
@@ -241,11 +241,12 @@ jobs:
           )
           echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
       - name: Verify composing and confirming the final character across a window resize
+        if: inputs.preview == 'window-intel'
         run: |
           test "$(uname -m)" = x86_64
           bash tests/mac-perf/window-hosted.sh
       - name: Save only the synthetic WebView and its assertions
-        if: always()
+        if: always() && inputs.preview == 'window-intel'
         uses: actions/upload-artifact@v4
         with:
           name: mac-window-${{ github.sha }}
@@ -255,6 +256,22 @@ jobs:
             ${{ runner.temp }}/mac-gui26/*.png
             ${{ runner.temp }}/mac-gui26/source.sha
             ${{ runner.temp }}/mac-gui26/result.json
+      - name: Cancel and save both Word fixtures in the native save panel
+        if: inputs.preview == 'word-intel'
+        run: |
+          test "$(uname -m)" = x86_64
+          bash tests/mac-perf/word-dialog-hosted.sh
+      - name: Archive synthetic receipt and independent DOCX inspection
+        if: always() && inputs.preview == 'word-intel'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-word-${{ github.sha }}
+          retention-days: 5
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/mac-word26/source.sha
+            ${{ runner.temp }}/mac-word26/proof.json
+            ${{ runner.temp }}/mac-word26/verified.json
   spotlight-control:
     if: github.event_name == 'workflow_dispatch' && inputs.preview == 'spotlight-control'
     uses: ./.github/workflows/native-spotlight.yml
