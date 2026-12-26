@@ -4,7 +4,8 @@ const dispatchHub=(()=>{
  const R=dispatchRules,archive=filing;
  let pane,body,list,detail,summary,note,rows=[],filtered=[],selected='',section='all',requestToken=0,editing=false,focusBefore;
  let index=R.catalog([]),pager,currentPage=0,viewing=null;
- const sqlMeta=filingSQLite.create({send:filingSQLite.native(),normalize:R.projectKey});
+ const sqlMeta=filingSQLite.create({send:filingSQLite.native(),normalize:R.projectKey,numberKey:R.numberKey});
+ const keyFor=mode=>mode==='number'?R.numberKey:R.projectKey;
  let advancedToken=0,advancedPending=false,advancedResult=null,metadataDirty=false,metadataEnabled=false,exporting=false;
  function syncActions(){
   $('archiveBackup').disabled=advancedPending||metadataDirty;
@@ -21,7 +22,7 @@ const dispatchHub=(()=>{
   rows=found;index=R.catalog(found);
   if(!result&&advancedResult){
    const {search,mode}=advancedResult;
-   result={search,mode,ids:new Set(filingSQLite.fallback(found,search,R.projectKey,mode)),source:'js'};
+   result={search,mode,ids:new Set(filingSQLite.fallback(found,search,keyFor(mode),mode)),source:'js'};
   }
   advancedResult=result;
   const kind=$('archiveKind'),prior=kind.value;
@@ -46,10 +47,10 @@ const dispatchHub=(()=>{
    await archive.flush();const found=await archive.summary();if(!live())return;
    const result=await sqlMeta.run(found,search,live,mode);if(!live()||!result)return;
    const latest=await archive.summary();if(!live())return;
-   const after=filingSQLite.projection(latest,R.projectKey);
+   const after=filingSQLite.projection(latest,keyFor(mode));
    const same=filingSQLite.same(result.projection,after);
    if(!same){await sqlMeta.clear();if(!live())return}
-   const ids=same?result.ids:filingSQLite.fallback(latest,search,R.projectKey,mode);
+   const ids=same?result.ids:filingSQLite.fallback(latest,search,keyFor(mode),mode);
    installRows(latest,{ids:new Set(ids),source:same?result.source:'js',mode,search});
    selected='';render(true,true);
   }catch(_){if(live()){
@@ -139,7 +140,7 @@ const dispatchHub=(()=>{
   $('archiveBackup').onclick=()=>{
    if(advancedPending||metadataDirty)return message('请先完成台账刷新和查询。',true);
    if(!discard()||!syncScope())return;
-   backupUI.open(pane,filtered.map(r=>r.id),$('archiveProject').value.trim(),advancedResult?archive.metadataEpoch:null);
+   backupUI.open(pane,filtered.map(r=>r.id),$('archiveProject').value.trim(),advancedResult?archive.metadataEpoch:null,new Map(filtered.map(r=>[r.id,r])));
   };
   $('archiveSemantic').onclick=()=>{
    if(!discard())return;
@@ -165,12 +166,23 @@ const dispatchHub=(()=>{
    if(advancedPending||metadataDirty)return message('请先完成台账刷新和查询。',true);
    if(!syncScope())return;
    if(!filtered.length)return message('当前筛选没有可导出的记录。',true);
+   const snapshot=filtered,advanced=advancedResult;
    const follow=section==='today',count=filtered.length;
    const file=new Blob([follow?R.followCsv(filtered,viewDay):R.csv(filtered,viewDay)],{type:'text/csv;charset=utf-8'});
    const button=$('archiveExport');
    if(button.disabled)return;
    exporting=true;syncActions();
    try{
+    // Older windows do not broadcast commits. Verify the chosen rows against IndexedDB.
+    if(advanced){
+     const latest=await archive.summary();
+     if(pane.hidden||advanced!==advancedResult||advancedPending||metadataDirty||!syncScope()||snapshot!==filtered)return;
+     const current=new Map(latest.map(r=>[r.id,r]));
+     if(snapshot.some(r=>!archivePack.sameRow(r,current.get(r.id)))){
+      metadataDirty=true;syncActions();sqlMeta.clear();
+      return message('台账已变动，请刷新并重新核对筛选范围后再导出。',true);
+     }
+    }
     if(await download(file,(follow?'跟进清单-':'发文登记-')+viewDay+'.csv')===false)
      return message('未完成保存，请核对保存位置或重新导出。');
     message('已生成 '+count+' 条'+(follow?'跟进明细，未附标题、':'登记，未附')+'原稿、经办人、接收方及跟进依据。');

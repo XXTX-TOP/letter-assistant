@@ -1,6 +1,6 @@
 // Build only on demand. Secrets and pending files are scoped to this view.
 const backupUI=(()=>{
- let panel,home,filtered=[],project='',pending=null,busy=false,scopeEpoch=null;
+ let panel,home,filtered=[],project='',pending=null,busy=false,scopeEpoch=null,scopeSnapshot=null;
  const progress=(what,n,count)=>say(what+'　'+n+' / '+count);
  const say=(message='',error=false)=>{
   const line=$('packInfo');line.textContent=message;line.classList.toggle('error',error);
@@ -42,7 +42,7 @@ const backupUI=(()=>{
   if(project&&!scoped&&!confirm('当前筛选项目为“'+project+'”。选择“全部留档”将同时备份其他项目的原稿、照片和跟进依据。确认备份全部项目？'))return say('已取消。');
   if(!password&&!confirm('备份含原件、照片和跟进依据。留空口令将保存未加密的文件，仅适合由你保管的位置。继续吗？'))return say('已取消。');
   say('正在读取台账…');
-  const {file,data,count}=await archivePack.pack(scoped?filtered:null,password,progress);
+  const {file,data,count}=await archivePack.pack(scoped?filtered:null,password,progress,scoped?scopeSnapshot:null);
   if(stale())return say(changed,true);
   const name='发文台账-'+dispatchRules.local().replace(/[-:]/g,'')+(password?'-加密':'')+'.letterpack';
   say('正在准备保存…');
@@ -120,11 +120,11 @@ const backupUI=(()=>{
    input.onchange=()=>{const files=Array.from(input.files);input.value='';run(()=>preview(files,id!=='packSelect'))};
   }
  }
- function open(pane,ids,selectedProject='',queryEpoch=null){
+ function open(pane,ids,selectedProject='',queryEpoch=null,snapshot=null){
   if(!panel)build(pane);
   filtered=ids;project=selectedProject;home.hidden=true;panel.hidden=false;
   $('packScope').options[1].text='当前筛选 · '+ids.length+' 份'+(project?' · '+project:'');
-  scopeEpoch=queryEpoch;
+  scopeEpoch=queryEpoch;scopeSnapshot=snapshot;
   $('packScope').value=project||scopeEpoch!==null?'filtered':'all';
   panel.querySelector('.packContent').scrollTop=0;
   say('打开文件不会立即改动台账。');$('packBack').focus();
@@ -132,7 +132,7 @@ const backupUI=(()=>{
  }
  function close(){
   if(busy)return say('操作进行中，请稍候。');
-  clear();reset();filtered=[];project='';scopeEpoch=null;panel.hidden=true;home.hidden=false;
+  clear();reset();filtered=[];project='';scopeEpoch=null;scopeSnapshot=null;panel.hidden=true;home.hidden=false;
   $('archiveBackup').focus();
  }
  return {open,close,get busy(){return busy},get visible(){return !!panel&&!panel.hidden}};

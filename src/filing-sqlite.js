@@ -25,16 +25,18 @@ const filingSQLite=(()=>{
   const h=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
   return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
  }
- function create({send,normalize,nonce=newGeneration}){
+ function create({send,normalize,numberKey=normalize,nonce=newGeneration}){
   const available=()=>typeof send==='function';
   let sequence=Promise.resolve(),epoch=0,cache=null;
   function enqueue(task){const job=sequence.then(task);sequence=job.catch(()=>{});return job}
   async function reset(){cache=null;if(available())try{await send({version,op:'clear'})}catch(_){}}
   const clear=()=>{epoch++;return enqueue(reset)};
   async function run(rows,query,current=()=>true,mode='metadata'){
-   const ticket=epoch,p=projection(rows,normalize),q=text(query,normalize);
+   // Keep project aliases out of document numbers, consistent with catalog.duplicate.
+   const key=mode==='number'?numberKey:normalize;
+   const ticket=epoch,p=projection(rows,key),q=text(query,key);
    const live=()=>ticket===epoch&&current();
-   const local=()=>({ids:fallback(rows,query,normalize,mode),source:'js',projection:p});
+   const local=()=>({ids:fallback(rows,query,key,mode),source:'js',projection:p});
    if(!live())return null;
    return enqueue(async()=>{
     if(!live())return null;

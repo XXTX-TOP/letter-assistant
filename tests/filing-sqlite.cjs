@@ -43,6 +43,16 @@ let serial=0,nonce=()=> '01234567-89ab-cdef-0123-'+(++serial).toString(16).padSt
  const unlock=delayResolve;delayResolve=null;unlock();assert.equal(await old,null);await cleared;assert.equal((await next).source,'sqlite');
  assert.deepEqual(calls.slice(-4),['replace','clear','replace','search']);
  await engine.clear();assert.equal(records.length,0);assert.equal(rows.length,5);
+ const aliases=[row(21,'虚构函','紫樾府〔2026〕017号','虚构甲'),row(22,'虚构函','紫境雅苑〔2026〕017号','虚构甲')];
+ for(const bridge of [send,null]){
+  const probe=F.create({send:bridge,normalize:norm,numberKey:R.numberKey,nonce});
+  for(const item of aliases){
+   const result=await probe.run(aliases,item.number,()=>true,'number');
+   assert.deepEqual(result.ids,[item.id]);
+   assert.equal(result.source,bridge?'sqlite':'js');
+  }
+  await probe.clear();
+ }
  const noBridge=F.create({send:null,normalize:norm});assert.equal((await noBridge.run(rows,'公')).source,'js');
  const bad=F.create({send:async q=>q.op==='replace'?{version:1,generation:q.generation}:{version:1,generation:q.generation,ids:[id(9)]},normalize:norm,nonce});
  assert.equal((await bad.run(rows,'公')).source,'js');
