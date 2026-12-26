@@ -71,14 +71,14 @@ class GateTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         g.checked_jobs(run, required[name], skipped.get(name, ()))
 
-    def test_arm_job_needs_actual_isolated_runner(self):
-        vm = "letter-mac-arm64-isolated"
-        expected = ["self-hosted", "macOS", "ARM64", vm]
-        for name in ("apple-silicon", f"peer ({vm})"):
+    def test_arm_job_needs_actual_hosted_runner(self):
+        expected = ["macos-26"]
+        for name in ("apple-silicon", "peer (macos-26)"):
             job = dict(name=name, status="completed", conclusion="success",
-                       runner_id=123, runner_name=vm+"-example", labels=expected,
+                       runner_id=123, runner_name="GitHub Actions 5",
+                       runner_group_name="GitHub Actions", labels=expected,
                        run_id=83, run_attempt=1, head_sha=SHA,
-                       steps=[dict(name="Require local Apple Silicon VM before checkout", number=2,
+                       steps=[dict(name="Require GitHub-hosted Apple Silicon before checkout", number=2,
                                    status="completed", conclusion="success"),
                               dict(name="Run actions/checkout@v4", number=3,
                                    status="completed", conclusion="success")])
@@ -93,15 +93,17 @@ class GateTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     check(dict(job, steps=steps))
             for bad in (dict(job, head_sha="9"*40), dict(job, run_attempt=2), dict(job, run_id=84),
-                        dict(job, runner_id=0), dict(job, runner_name="GitHub Actions 1"),
+                        dict(job, runner_id=0), dict(job, runner_name="letter-mac-arm64-isolated-1"),
                         dict(job, runner_name="letter-mac-arm64-compile-2"),
-                        dict(job, labels=["macos-26"]), dict(job, labels=["macos-15"]),
-                        dict(job, labels=expected[:-1]), dict(job, labels=None)):
+                        dict(job, runner_group_name="Default"),
+                        dict(job, labels=["self-hosted", "macOS", "ARM64", "letter-mac-arm64-isolated"]),
+                        dict(job, labels=["macos-15-intel"]), dict(job, labels=["macos-26", "self-hosted"]),
+                        dict(job, labels=None)):
                 with self.assertRaises(ValueError):
                     check(bad)
-        self.assertIn(f"peer ({vm})", g.JOBS["peer"])
+        self.assertIn("peer (macos-26)", g.JOBS["peer"])
         self.assertIn("peer (macos-26)", g.HISTORICAL_JOBS["peer"])
-        self.assertNotIn("peer (macos-26)", g.JOBS["peer"])
+        self.assertNotIn("peer (letter-mac-arm64-isolated)", g.JOBS["peer"])
 
     def test_release_event_and_optional_matrix(self):
         self.assertIn("common", g.RELEASE_JOBS["platforms"])

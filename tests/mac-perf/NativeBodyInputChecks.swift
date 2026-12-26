@@ -8,8 +8,9 @@ import AppKit
         guard env["GITHUB_ACTIONS"] == "true", env["GITHUB_REPOSITORY_ID"] == "1494600358",
               env["RUNNER_OS"] == "macOS" else { exit(64) }
         #if arch(arm64)
-        guard env["RUNNER_ENVIRONMENT"] == "self-hosted", env["RUNNER_ARCH"] == "ARM64",
-              env["LETTER_MAC_ISOLATED"] == "1" else { exit(64) }
+        guard env["RUNNER_ARCH"] == "ARM64",
+              env["RUNNER_ENVIRONMENT"] == "github-hosted" ||
+              (env["RUNNER_ENVIRONMENT"] == "self-hosted" && env["LETTER_MAC_ISOLATED"] == "1") else { exit(64) }
         #elseif arch(x86_64)
         guard env["RUNNER_ENVIRONMENT"] == "github-hosted", env["RUNNER_ARCH"] == "X64" else { exit(64) }
         #else

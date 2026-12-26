@@ -1,4 +1,4 @@
-"""Deterministic local-only Mac ARM policy. No candidate scripts are executed."""
+"""Deterministic restricted Mac ARM policy with hosted release lanes. No candidate scripts are executed."""
 import json
 import re
 import runpy
@@ -45,10 +45,14 @@ class MacPolicy(unittest.TestCase):
             self.assertTrue(scan(case), example)
         for name in ('peer', 'platforms'):
             path = f'.github/workflows/{name}.yml'
-            for expected in ('VirtualMac*', 'LETTER_MAC_ISOLATED=1', POLICY['GUARD'], VM):
+            for expected in ('github-hosted:macOS:ARM64', '1494600358', POLICY['HOSTED_GUARD'], 'macos-26', '$(/usr/bin/uname -m)'):
                 case = dict(sources)
                 case[path] = sources[path].replace(expected, 'invalid')
                 self.assertTrue(scan(case), (name, expected))
+            case = dict(sources)
+            case[path] = sources[path].replace('- name: ' + POLICY['HOSTED_GUARD'],
+                '- name: ' + POLICY['HOSTED_GUARD'] + '\n        continue-on-error: true')
+            self.assertTrue(scan(case))
             case = dict(sources)
             case.pop(path)
             self.assertTrue(scan(case))
@@ -77,7 +81,10 @@ class MacPolicy(unittest.TestCase):
         for file in paths:
             source = file.read_text(encoding='utf-8')
             with self.subTest(file=file.name):
-                self.assertNotRegex(source, HOSTED)
+                if file.name not in ("platforms.yml", "peer.yml"):
+                    self.assertNotRegex(source, HOSTED)
+                else:
+                    self.assertEqual(POLICY["scan"](POLICY["workflow_sources"](ROOT)), [])
                 self.assertNotRegex(source, r"(?i)runs-on:\s*\$\{\{\s*inputs\.[\w-]+\s*}}")
                 self.assertNotRegex(source, r"(?i)format\(\s*['\"]macos-\{")
                 self.assertNotRegex(source, r"(?i)macos-\$\{\{")
@@ -117,12 +124,12 @@ class MacPolicy(unittest.TestCase):
     def test_release_and_runtime_have_distinct_lanes(self):
         peer = (WORKFLOWS / 'peer.yml').read_text()
         self.assertIn('macos-15-intel', peer)
-        self.assertIn(VM, peer)
-        self.assertIn(VM, (ROOT / 'script/stable_gate.py').read_text().split('HISTORICAL_SHA', 1)[0])
+        self.assertIn("macos-26", peer)
+        self.assertIn('macos-26', (ROOT / 'script/stable_gate.py').read_text().split('HISTORICAL_SHA', 1)[0])
         script = (ROOT / 'tests/mac-ci-runtime.sh').read_text()
         self.assertIn('github-hosted:X64:x86_64', script)
         self.assertIn('self-hosted:ARM64:arm64', script)
-        self.assertNotIn('github-hosted:ARM64', script)
+        self.assertIn('github-hosted:ARM64:arm64', script)
         self.assertIn('VirtualMac*', script)
         self.assertIn('LETTER_MAC_ISOLATED', script)
 

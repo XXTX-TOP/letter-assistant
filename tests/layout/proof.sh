@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 if ! bash "$(dirname "$0")/../mac-ci-runtime.sh"; then
-  echo '本项含 WebKit 集成测试，须由 GitHub Actions 的 Intel 运行器或隔离的本机 Apple 芯片虚拟机执行。' >&2
+  echo '本项含 WebKit 集成测试，须由 GitHub Actions 的官方 Mac 运行器或隔离的本机 Apple 芯片虚拟机执行。' >&2
   exit 2
 fi
 cd "$(dirname "$0")/../.."

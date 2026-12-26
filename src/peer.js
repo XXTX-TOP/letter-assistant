@@ -40,7 +40,7 @@ window.letterPeers=(()=>{
  foot.append(refresh,leave);foot.hidden=true;
  let media=null,transferLabel='',preparing=false,launched=false,protecting=null;
  let current=null,joined=false,starting=false,closing=false,applying=false,ime=false,serial=0,seen='',template='';
- let pendingEdit=false,sendTimer,focusTimer,lastField='',deferred=null,showTimer,showHistory=false,historyTimer,entries=[];
+ let imeSequence=0,pendingEdit=false,sendTimer,focusTimer,lastField='',deferred=null,showTimer,showHistory=false,historyTimer,entries=[];
  let drawing=0,lastSummary='',lastView='',latest='',invalid='';
  let localWrite=null,connection=0,lastDelivery=0,historyID=0,historyKey='',historyReady=false;
  const stream=peer.editStream();
@@ -107,7 +107,7 @@ window.letterPeers=(()=>{
   clearTimeout(sendTimer);clearTimeout(showTimer);clearTimeout(focusTimer);
   media?.close();media=null;protecting=null;transferLabel='';preparing=launched=false;
   current=deferred=null;pendingEdit=joined=closing=starting=showHistory=false;
-  connection++;clearHistory();stream.reset();serial=lastDelivery=0;latest=template=lastView=invalid=seen=lastField='';redraw();
+  connection++;ime=false;imeSequence++;clearHistory();stream.reset();serial=lastDelivery=0;latest=template=lastView=invalid=seen=lastField='';redraw();
  }
  function post(data){
   const result=bridge.postMessage(JSON.stringify(data));
@@ -516,10 +516,19 @@ window.letterPeers=(()=>{
  document.addEventListener('focusin',scheduleFocus);document.addEventListener('focusout',scheduleFocus);
  window.addEventListener('blur',()=>{if(joined&&!closing&&lastField){clearTimeout(focusTimer);lastField='';send({cmd:'focus',field:''})}});
  window.addEventListener('focus',scheduleFocus);
- document.addEventListener('compositionstart',e=>{if(e.target.closest('.editor'))ime=true},true);
- document.addEventListener('compositionend',()=>{
-  ime=false;
-  if(pendingEdit)changed();else if(deferred)setTimeout(resume,0);
+ document.addEventListener('compositionstart',e=>{
+  if(e.target.closest('.editor')){ime=true;imeSequence++}
+ },true);
+ document.addEventListener('compositionend',e=>{
+  if(!ime||!e.target.closest('.editor'))return;
+  const sequence=imeSequence,owner=connection;
+  // Capture precedes the form's committed-input repair timer. Keep delivery
+  // deferred until that repair has notified the peer of a genuine local edit.
+  queueMicrotask(()=>setTimeout(()=>{
+   if(sequence!==imeSequence||owner!==connection)return;
+   ime=false;
+   if(pendingEdit)changed();else if(deferred)resume();
+  },0));
  },true);
  document.addEventListener('click',e=>{
   if(!running()||applying)return;

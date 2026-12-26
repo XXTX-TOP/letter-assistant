@@ -23,10 +23,10 @@ import CryptoKit
 
     static func main() throws {
         let env = ProcessInfo.processInfo.environment
-        let intel = env["RUNNER_ENVIRONMENT"] == "github-hosted" && env["RUNNER_ARCH"] == "X64"
+        let githubHosted = env["RUNNER_ENVIRONMENT"] == "github-hosted" && ["X64", "ARM64"].contains(env["RUNNER_ARCH"] ?? "")
         let localVM = env["RUNNER_ENVIRONMENT"] == "self-hosted" && env["RUNNER_ARCH"] == "ARM64"
             && env["LETTER_MAC_ISOLATED"] == "1" && env["GITHUB_REPOSITORY_ID"] == "1494600358"
-        guard intel || localVM, env["GITHUB_ACTIONS"] == "true",
+        guard githubHosted || localVM, env["GITHUB_ACTIONS"] == "true",
               env["RUNNER_OS"] == "macOS", let tmp = env["RUNNER_TEMP"], tmp.hasPrefix("/"),
               CommandLine.arguments.count == 2 else { exit(64) }
         let root = URL(fileURLWithPath: tmp).resolvingSymlinksInPath()

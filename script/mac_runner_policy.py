@@ -11,14 +11,24 @@ DYNAMIC = re.compile(
 )
 VM = "letter-mac-arm64-isolated"
 GUARD = "Require local Apple Silicon VM before checkout"
+HOSTED_GUARD = "Require GitHub-hosted Apple Silicon before checkout"
+HOSTED_RELEASE = {'.github/workflows/platforms.yml': 'apple-silicon',
+                  '.github/workflows/peer.yml': 'peer'}
 
 
 def scan(sources):
-    """Reject hosted Apple labels anywhere, including unused matrix rows and aliases."""
+    """Allow the fixed official release lanes only; reject other hosted ARM routes."""
     issues = []
     for path, source in sorted(sources.items()):
         for pattern, reason in ((HOSTED, 'hosted Mac ARM label'), (DYNAMIC, 'unbounded runner expression')):
             for hit in pattern.finditer(source):
+                if pattern is HOSTED and path in HOSTED_RELEASE and hit.group() == 'macos-26':
+                    line = source.splitlines()[source.count(chr(10), 0, hit.start())].strip()
+                    if (path.endswith('/platforms.yml') and line == 'runs-on: macos-26') or (
+                            path.endswith('/peer.yml') and line in (
+                                '\'["ubuntu-24.04"]\' || \'["ubuntu-24.04","macos-26","macos-15-intel","windows-2025","windows-11-arm"]\') }}',
+                                "if: matrix.os == 'macos-26'")):
+                        continue
                 issues.append(f"{path}:{1 + source.count(chr(10), 0, hit.start())} {reason}")
         # Check each direct isolated job independently, including matrix jobs.
         # A guard in another job, a comment or a later step is not evidence.
@@ -38,18 +48,27 @@ def scan(sources):
                 "echo 'LETTER_MAC_ISOLATED=1' >> \"$GITHUB_ENV\"",
             } <= lines:
                 issues.append(f'{path} {job[1]} incomplete first-step VM guard')
-    for workflow, name in (('platforms', 'apple-silicon'), ('peer', 'peer')):
-        path = f'.github/workflows/{workflow}.yml'
-        match = re.search(rf'(?ms)^  {name}: *\n(.*?)(?=^  [\w-]+:|\Z)', sources.get(path, ''))
+    for path, name in HOSTED_RELEASE.items():
+        source = sources.get(path, '')
+        match = re.search(rf'(?ms)^  {name}: *\n(.*?)(?=^  [\w-]+:|\Z)', source)
         job = match[1] if match else ''
         plan, separator, steps = job.partition('    steps:\n')
         first = steps.split('\n      - ', 1)[0]
-        if not (separator and f'["self-hosted","macOS","ARM64","{VM}"]' in plan
-                and "github.repository_id == '1494600358'" in plan and "github.actor_id == '69441812'" in plan
-                and first.strip().startswith('- name: ' + GUARD + '\n') and 'uses:' not in first
-                and 'self-hosted:macOS:ARM64' in first and 'VirtualMac*' in first
-                and 'LETTER_MAC_ISOLATED=1' in first):
-            issues.append(f'{path} {name} requires the local Mac VM guard before checkout')
+        lines = {line.strip() for line in first.splitlines()}
+        route = ('runs-on: macos-26' in plan and source.count('macos-26') == 1
+                 if name == 'apple-silicon' else
+                 'runs-on: ${{ matrix.os }}' in plan and source.count('macos-26') == 2
+                 and "if: matrix.os == 'macos-26'" in lines
+                 and '["ubuntu-24.04","macos-26","macos-15-intel","windows-2025","windows-11-arm"]' in plan)
+        if not (separator and route and first.strip().startswith('- name: ' + HOSTED_GUARD + '\n')
+                and 'uses:' not in first and 'continue-on-error:' not in first
+                and ('if:' not in first if name == 'apple-silicon' else first.count('if:') == 1)
+                and {
+                    'test "$GITHUB_REPOSITORY_ID" = \'1494600358\'',
+                    'test "$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH" = github-hosted:macOS:ARM64',
+                    'test "$(/usr/bin/uname -m)" = arm64',
+                } <= lines):
+            issues.append(f'{path} {name} requires the official ARM guard before checkout')
     return issues
 
 

@@ -5,7 +5,7 @@ arch=$(uname -m)
 mode=${1:-window}
 case "$GITHUB_ACTIONS:$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH:$arch:$mode" in
   true:self-hosted:macOS:ARM64:arm64:window|true:self-hosted:macOS:ARM64:arm64:profile) ;;
-  true:github-hosted:macOS:X64:x86_64:window) ;;
+  true:github-hosted:macOS:X64:x86_64:window|true:github-hosted:macOS:ARM64:arm64:window|true:github-hosted:macOS:ARM64:arm64:profile) ;;
   *) exit 64 ;;
 esac
 echo "$arch TextKit 2 / $(sw_vers -productVersion) / $GITHUB_SHA"

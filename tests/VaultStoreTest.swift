@@ -18,7 +18,7 @@ import CryptoKit
     }
     static func main() async throws {
         let env=ProcessInfo.processInfo.environment
-        let hosted = env["GITHUB_ACTIONS"]=="true" && ((env["RUNNER_ENVIRONMENT"]=="github-hosted" && env["RUNNER_ARCH"]=="X64") ||
+        let hosted = env["GITHUB_ACTIONS"]=="true" && ((env["RUNNER_ENVIRONMENT"]=="github-hosted" && ["X64", "ARM64"].contains(env["RUNNER_ARCH"] ?? "")) ||
              (env["RUNNER_ENVIRONMENT"]=="self-hosted" && env["RUNNER_ARCH"]=="ARM64" &&
               env["LETTER_MAC_ISOLATED"]=="1" && env["GITHUB_REPOSITORY_ID"]=="1494600358"))
         #if os(macOS) && arch(arm64)
