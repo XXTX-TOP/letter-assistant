@@ -93,6 +93,15 @@ private final class ModelInstallProcess: @unchecked Sendable {
 
 @MainActor
 final class NativeModelManager:NSObject {
+    // Re-check at execution, but never broaden the permission captured at confirmation.
+    static func resolveRuntime(current:URL?,allowRuntimeDownload:Bool,
+                               prepare:() async throws -> URL) async throws -> URL? {
+        try Task.checkCancellation()
+        if let current {return current}
+        guard allowRuntimeDownload else{return nil}
+        return try await prepare()
+    }
+
     private weak var owner:NSWindow?
     private var panel:NSPanel?
     private var modelCards:[NSButton]=[]
@@ -203,7 +212,7 @@ final class NativeModelManager:NSObject {
         let text=exists ? "已发现模型目录，只准备独立运行环境并校验模型；不会覆盖模型。"
             : "将下载 "+label+" 的固定版本文件，以及所需的独立 Python/MLX 运行环境（若未安装）。"+download+"不会修改系统 Python。"
         guard confirm("联网安装 "+label,text,"开始安装") else{return}
-        start(backend:selected,verifyOnly:exists)
+        start(backend:selected,verifyOnly:exists,allowRuntimeDownload:true)
     }
     @objc private func importSelected(){
         guard task==nil,supported,selected.hasRequiredMemory,let dest=modelDirectory(selected),!FileManager.default.fileExists(atPath:dest.path) else{return}
@@ -211,15 +220,16 @@ final class NativeModelManager:NSObject {
         dialog.canChooseDirectories=true;dialog.canChooseFiles=false;dialog.allowsMultipleSelection=false
         dialog.message="请选择与所选模型固定版本对应的本地文件目录。仅导入清单内文件。"
         guard dialog.runModal() == .OK,let source=dialog.url else{return}
-        let message=python()==nil ? "将核对并复制本地模型文件，同时联网准备独立 Python/MLX 环境；不从网络下载模型。" :
+        let allowRuntimeDownload=python()==nil
+        let message=allowRuntimeDownload ? "将核对并复制本地模型文件，同时联网准备独立 Python/MLX 环境；不从网络下载模型。" :
             "将逐文件核对并复制所选本地模型，不联网下载模型、不覆盖任何文稿。"
         guard confirm("导入 "+selected.label,message,"开始导入") else{return}
-        start(backend:selected,verifyOnly:false,source:source)
+        start(backend:selected,verifyOnly:false,allowRuntimeDownload:allowRuntimeDownload,source:source)
     }
 
     @objc private func verifySelected(){
         guard task==nil,supported,python() != nil else{return}
-        start(backend:selected,verifyOnly:true)
+        start(backend:selected,verifyOnly:true,allowRuntimeDownload:false)
     }
     @objc private func deleteSelected(){
         guard task==nil,supported,let dir=modelDirectory(selected),let id=selected.modelID,
@@ -259,7 +269,7 @@ final class NativeModelManager:NSObject {
         }catch{status?.stringValue="未能完成运行环境移除，请检查权限。"}
     }
 
-    private func start(backend:LocalAIBackend,verifyOnly:Bool,source:URL?=nil) {
+    private func start(backend:LocalAIBackend,verifyOnly:Bool,allowRuntimeDownload:Bool,source:URL?=nil) {
         guard let id=backend.modelID,let resources else{return}
         let token=UUID();epoch=token;lastError=nil;modelCards.forEach{$0.isEnabled=false};install?.isEnabled=false;importButton?.isEnabled=false;verify?.isEnabled=false;remove?.isEnabled=false;cleanRuntime?.isEnabled=false
         close?.title="取消任务";progress?.doubleValue=0
@@ -272,9 +282,12 @@ final class NativeModelManager:NSObject {
         task=Task{[weak self] in
             guard let self else{return}
             do{
-                let executable:URL
-                if let current=self.python(){executable=current}
-                else{executable=try await self.prepareRuntime(resources:resources,token:token,events:handler)}
+                guard let executable=try await Self.resolveRuntime(current:self.python(),allowRuntimeDownload:allowRuntimeDownload,prepare:{
+                    try await self.prepareRuntime(resources:resources,token:token,events:handler)
+                }) else{
+                    self.lastError="本地运行环境已不可用，未联网。请确认运行环境后重试。"
+                    throw ModelInstallFailure.unavailable
+                }
                 try Task.checkCancellation()
                 let command=verifyOnly ? "verify-model":(source==nil ? "install-model":"import-model")
                 var arguments=["-I","-B",resources.appendingPathComponent("model_manager.py").path,command,"--model",id]
