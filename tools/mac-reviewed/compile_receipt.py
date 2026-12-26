@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Read one completed reviewed build batch. No retries, dispatch, status writes or checkout."""
 import argparse
+from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
@@ -109,9 +110,20 @@ def collect(sha, run_id, expected, read):
     return dict(scope='reviewed-arm64-compile-only', controller=sha, run=run_id, jobs=results)
 
 
+@lru_cache(maxsize=1)
+def log_options():
+    # New gh releases reject raw control sequences even when stdout is a
+    # pipe. Only capture them in memory. Never send job output to a terminal.
+    help_text = subprocess.check_output(['gh', 'api', '--help'], timeout=10, text=True)
+    return ('--allow-escape-sequences',) if '--allow-escape-sequences' in help_text else ()
+
+
 def fetch(api_path):
-    return subprocess.check_output(['gh', 'api', '--method', 'GET', f'repos/{REPO}/actions/{api_path}'],
-                                   timeout=40, text=True)
+    args = ['gh', 'api', '--method', 'GET']
+    if re.fullmatch(r'jobs/[1-9][0-9]*/logs', api_path):
+        args.extend(log_options())
+    args.append(f'repos/{REPO}/actions/{api_path}')
+    return subprocess.check_output(args, timeout=40, text=True)
 
 
 if __name__ == '__main__':

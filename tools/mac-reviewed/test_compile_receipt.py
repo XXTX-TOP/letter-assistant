@@ -1,11 +1,13 @@
 import json
 import unittest
+from unittest.mock import patch
 
-from compile_receipt import BRANCH, LABELS, POOL, REPO, STEP, WORKFLOW, collect
+from compile_receipt import BRANCH, LABELS, POOL, REPO, STEP, WORKFLOW, collect, fetch, log_options
 
 
 class CompileReceipt(unittest.TestCase):
     def setUp(self):
+        log_options.cache_clear()
         self.sha = 'b' * 40
         self.head = 'a' * 40
         self.runner = 'letter-mac-arm64-compile-9'
@@ -33,6 +35,20 @@ class CompileReceipt(unittest.TestCase):
             self.assertEqual(url, 'jobs/42/logs')
             return '\n'.join('2026-10-15T01:02:03Z ' + line for line in self.lines)
         return collect(self.sha, 41, {case: (self.head, 21)}, read)
+
+    @patch("compile_receipt.subprocess.check_output")
+    def test_only_capture_terminal_sequences_for_job_logs(self, command):
+        command.side_effect = ["{}", "--allow-escape-sequences[=true|false]", "\x1b[32mline\x1b[0m"]
+        self.assertEqual(fetch("runs/41"), "{}")
+        self.assertNotIn("--allow-escape-sequences", command.call_args.args[0])
+        self.assertEqual(fetch("jobs/42/logs"), "\x1b[32mline\x1b[0m")
+        self.assertIn("--allow-escape-sequences", command.call_args.args[0])
+
+    @patch("compile_receipt.subprocess.check_output")
+    def test_older_cli_never_gets_unknown_option(self, command):
+        command.side_effect = ["usage: gh api", "log"]
+        self.assertEqual(fetch("jobs/42/logs"), "log")
+        self.assertNotIn("--allow-escape-sequences", command.call_args.args[0])
 
     def test_compile_never_certifies_install(self):
         row, = self.check()['jobs']
