@@ -76,7 +76,7 @@ def measure_copy(root, target):
 
 
 def compare():
-    assert os.environ["RUNNER_ENVIRONMENT"] == "github-hosted" and os.environ["GITHUB_ACTIONS"] == "true"
+    subprocess.run(["/bin/bash", str(Path(__file__).resolve().parents[1] / "mac-ci-runtime.sh")], check=True)
     assert (platform.system(), platform.machine()) == ("Darwin", "arm64")
     temp = Path(os.environ["RUNNER_TEMP"])
     base = Path(sys.argv[1]).resolve()
