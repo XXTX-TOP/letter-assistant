@@ -26,6 +26,38 @@ class Orders(unittest.TestCase):
                 probe.assert_not_called()
             return result
 
+    def test_reviewed_pr_is_bound_to_one_exact_commit(self):
+        target = orders.profile(orders.FUNCTION_SHA)
+        self.assertEqual(target.manifest, 'native46.json')
+        self.assertNotEqual(target.branch, orders.REF)
+        self.assertIs(orders.profile(SHA), orders.INTEGRATION)
+        self.assertNotEqual(target.workflows['language'], orders.WORKFLOWS['language'])
+        with patch.object(orders, 'validate', return_value=FILE), \
+                patch.object(orders, 'repository', return_value=HEAD), \
+                patch.object(orders, 'probe') as probe:
+            with self.assertRaisesRegex(ValueError, 'moved'):
+                orders.preflight('language', orders.FUNCTION_SHA)
+            probe.assert_not_called()
+
+    def test_previous_pr_run_also_blocks_a_duplicate_manual_order(self):
+        sha = orders.FUNCTION_SHA
+        ref = dict(ref='refs/heads/' + orders.FUNCTION.branch, object=dict(type='commit', sha=sha))
+        listing = dict(total_count=1, workflow_runs=[dict(id=222, head_sha=sha, event='pull_request',
+                       status='queued', path='.github/workflows/' + FILE)])
+        with patch.object(orders, 'validate', return_value=FILE), \
+                patch.object(orders, 'repository', side_effect=[ref, listing]), \
+                patch.object(orders, 'probe') as probe:
+            result = orders.preflight('language', sha)
+            self.assertEqual(orders.submit(result)['decision'], 'keep_existing')
+            probe.assert_not_called()
+
+    def test_forged_profile_does_not_dispatch(self):
+        forged = dict(self.plan(), branch=orders.FUNCTION.branch)
+        with patch.object(orders, 'call', return_value=b'{"login":"XXTX-TOP","id":69441812}') as cmd:
+            with self.assertRaisesRegex(ValueError, 'target mismatch'):
+                orders.submit(forged)
+            self.assertEqual(cmd.call_count, 1)
+
     def test_busy_runner_routes_locally(self):
         self.assertEqual(self.plan([dict(MAC, busy=True)])['decision'], 'self_hosted')
 

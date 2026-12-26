@@ -11,16 +11,42 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from typing import NamedTuple
 
 from runner_route import REPO, pick, probe
 
 REF = 'codex/integrate-105-112-1226'
 BASE = '6b7a9b9f7a7406e593eb94d502ccb9ee460e00d0'
-MANIFEST = 'd75036cee46acca6b463c3672be91e977c44093740ab1fc3a32f415c3923d637'
+MANIFEST = 'ca1bb6a4f7fc492ce99e130ef4c20fec6c17775ec6af58413ebaaa315cadf8d2'
 WORKFLOWS = {
-    'language': 'aa6e47635a727e9927cf0596d69d2c3185163fccd8bc753148216b451b29c197',
-    'speech': '93670a9130030aa24870d0ee1e0c411fd61870ea351b0c45ad82baa5efdd33b3',
+    'language': '6d19ca7d74718671bd804cb968f4601a070a6be5edaa1b66f11924bd1c8c30b2',
+    'speech': '94f6e5e111b5f5a346eaa7743702244da807b71146a28b3d4c91d209ca13bde7',
 }
+
+
+class Profile(NamedTuple):
+    branch: str
+    base: str
+    manifest: str
+    digest: str
+    workflows: dict
+
+
+# Select only from operator-reviewed records. No ref, pin, file path or workflow
+# is supplied by a candidate. Changes to the PR head require a separate review.
+INTEGRATION = Profile(REF, BASE, 'native.json', MANIFEST, WORKFLOWS)
+FUNCTION_SHA = 'f639ebd44c6f766a1cf22c908e4bc0314f02fac5'
+FUNCTION = Profile(
+    'codex/local-function-dispatch-1224', 'ddcece683a99bc0dc89be3441526afec73132280',
+    'native46.json', '8d09dfa6b24b8af8069ccd393d7fab8338dd0fe9ca30b347cb2b98d4fff1414f',
+    {
+        'language': '9498c5c651369cc5fc32bc0ef590c9004d261fafc59bb4a382c3200e49563c22',
+        'speech': 'c444c97611080ba9f6bc272172dcf959395499683b3dfa7b73bb181549f7dfa3',
+    })
+
+
+def profile(sha):
+    return FUNCTION if sha == FUNCTION_SHA else INTEGRATION
 
 
 def require(condition, reason):
@@ -44,12 +70,13 @@ def source(sha, path):
 def validate(case, sha):
     require(case in WORKFLOWS and re.fullmatch('[0-9a-f]{40}', sha), 'invalid target')
     # Never import the candidate, resolve a tag, materialise its tree or execute its hooks.
-    call('git', 'merge-base', '--is-ancestor', BASE, sha)
+    target = profile(sha)
+    call('git', 'merge-base', '--is-ancestor', target.base, sha)
     filename = 'native-' + case + '.yml'
     wf = source(sha, '.github/workflows/' + filename)
-    require(hashlib.sha256(wf).hexdigest() == WORKFLOWS[case], 'workflow changed; review again')
-    manifest = Path(__file__).with_name('native.json').read_bytes()
-    require(hashlib.sha256(manifest).hexdigest() == MANIFEST, 'reviewed manifest changed')
+    require(hashlib.sha256(wf).hexdigest() == target.workflows[case], 'workflow changed; review again')
+    manifest = Path(__file__).with_name(target.manifest).read_bytes()
+    require(hashlib.sha256(manifest).hexdigest() == target.digest, 'reviewed manifest changed')
     items = json.loads(manifest)['app' + case]
     for name, (_, size, digest) in items.items():
         data = source(sha, name)
@@ -72,11 +99,12 @@ def existing(filename, sha):
 
 def preflight(case, sha):
     filename = validate(case, sha)
-    head = repository('/git/ref/heads/' + REF)
-    require(head['ref'] == 'refs/heads/' + REF and head['object']['type'] == 'commit'
+    branch = profile(sha).branch
+    head = repository('/git/ref/heads/' + branch)
+    require(head['ref'] == 'refs/heads/' + branch and head['object']['type'] == 'commit'
             and head['object']['sha'] == sha, 'integration branch moved')
     runs = existing(filename, sha)
-    report = dict(workflow=filename, branch=REF, sha=sha, previous=runs)
+    report = dict(workflow=filename, branch=branch, sha=sha, previous=runs)
     if runs:
         return dict(report, decision='keep_existing')
     rows, ok = probe()
@@ -92,6 +120,9 @@ def submit(plan):
     who = json.loads(call('gh', 'api', 'user'))
     require(who['login'] == 'XXTX-TOP' and who['id'] == 69441812, 'not the reviewed operator')
     sha, filename = plan['sha'], plan['workflow']
+    target = profile(sha)
+    require(plan['branch'] == target.branch and filename in {'native-' + k + '.yml' for k in target.workflows},
+            'reviewed order target mismatch')
     # Share the reservation across worktrees. Retain it on timeout as the request may have reached GitHub.
     root = Path(call('git', 'rev-parse', '--path-format=absolute', '--git-common-dir').decode().strip())
     directory = root / 'letter-reviewed-orders'
@@ -100,10 +131,11 @@ def submit(plan):
     fresh = preflight(filename[7:-4], sha)
     if fresh['decision'] == 'keep_existing':
         return fresh
+    require(all(fresh.get(k) == plan[k] for k in ('branch', 'sha', 'workflow')), 'reviewed order changed')
     require(fresh['decision'] == 'self_hosted' and fresh['decision'] == plan['decision'], 'route changed; inspect the latest inventory')
     with (directory / (sha + '-' + filename + '.json')).open('x', encoding='utf-8') as stream:
         json.dump(fresh, stream)
-    result = call('gh', 'workflow', 'run', filename, '--repo', REPO, '--ref', REF,
+    result = call('gh', 'workflow', 'run', filename, '--repo', REPO, '--ref', target.branch,
                   '-f', 'arm64_route=self-hosted',
                   '-f', 'reviewed_sha=' + sha)
     url = re.search(rb'https://github[.]com/XXTX-TOP/letter-assistant/actions/runs/[0-9]+', result)
