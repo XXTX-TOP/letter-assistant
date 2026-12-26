@@ -14,7 +14,7 @@ jobs:
       github.repository_id == '1494600358' && github.actor_id == '69441812' &&
       github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       github.ref == 'refs/heads/codex/selfhost-mac-arm64-smoke-1224' &&
-      github.event.before == '2a6dc8a4490557c9fbf52745762848e934b26dfd' &&
+      github.event.before == 'f300532fbc95b68d4bff0e467c34ea9b80555b25' &&
       !github.event.created && !github.event.deleted && !github.event.forced &&
       github.run_attempt == '1' && github.workflow_sha == github.sha
     name: Deepin ARM64 · ${{ matrix.task }}
@@ -22,11 +22,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - task: preview
+          - task: daily
             machine: letter-deepin-arm64
-          - task: export
+          - task: dispatch
             machine: letter-deepin-arm64-compile-2
-          - task: dtk6
+          - task: font
             machine: letter-deepin-arm64-compile-3
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 7
@@ -60,26 +60,71 @@ jobs:
             printf '%s  %s\n' "$2" "$1" | isolated sha256sum -c -
           }
           case "$TASK:$RUNNER_NAME" in
-            preview:letter-deepin-arm64)
-              ref=d71cbb05b2007bb527ba905facd920bafed07aef
-              pinned src/preview.js 2996b65342f0bb193617fa5b8028f24568827894ad4a00294b665bf8a2c7a4b3 53368
-              pinned src/editor.js c4216881ef2158ee8ccef743943d591e0efb3dd11b1f585d369a678ae6d42d05 18997
-              pinned tests/live-preview.cjs f0fe9167866c006b5007cf620c82b392f43751fb0ecc889918ab2b87537f832a 13004
-              isolated node tests/live-preview.cjs
+            daily:letter-deepin-arm64)
+              ref=63e911e98dd6a613ea14e00aca6cd70f01d2da80
+              pinned src/assessment.js dc504374b0928ae02f06d3fc2311236dcb53dbc284cfa625ecbba30331466122 6410
+              pinned src/catalog.js 8f539d32c31e2c672b3d10c974aa6eae3c37a1615085348f35ba4d3c305a6a0d 9820
+              pinned src/contract-print.js ffee6092936d261b0bbffdd329fa4acdeefdcfe2446ced95a39012b1e30fdcbc 10836
+              pinned src/contract-text.js ceadb95cac91cdfcc09574997d431ac5548df42e4c6b230b0bd4e82aa4302dcc 9579
+              pinned src/contract.js 04ed5ef87875882bdabb9079eb5082569c81cd8d83c8e883a9057893f35e6a3e 12440
+              pinned src/daily-ledger.js 5c3d98eeb12a7f3c6ed345902c1354e0f3c4e615c94387da53383cb04a964495 14640
+              pinned src/daily.js b37045b81a51738bffc1951eee736ac7a3f92064cea57625b3d79a7f6a155807 75256
+              pinned src/faces.json 4bdf66b64c47fd435f66f9a1d110814d68ac48a8b3182082eea9d9bf08d05e53 3430
+              pinned src/font-library.js dd51d79dc1da7e377c0397dd8c4ab28be9201cf6d7833bdb5b01079caf0ebfba 2023
+              pinned src/forms-layout.js 55604e8bdc58a4a8d15a28fd3ab8c6be934c4b09287f08988c67946f4d004e16 17884
+              pinned src/forms.js b53ce31950947748d9d1acc7c2dff556e6c9e22e5e2a73681f23e6186f923b66 19135
+              pinned src/interview.js 5d5cae79be1bd0dc5616f15d114e15d825f90840e478650392ca536c962dd848 8427
+              pinned src/layout.js a5ff20e4364330dd7b0f9f5162b40270d69816b97769f0c26ce2bb67a1297598 3485
+              pinned src/letter.js 8f4eb0d6787dce3ad3c1efa313bf4d89e8bfe90e5695d3da2701a1193fbc2a48 9958
+              pinned src/maintenance.js 4ec665ce2d6f8a3f751596fa8349404770064f056c3ccd95d4530a6c7b863679 9358
+              pinned src/marks.js 44b19c8d1f414c1695b7c95c62533f1cf54296bd5c664b8e357378c85d783610 17483
+              pinned src/print-rules.json 29068ffb6fc000131ea45c5d0bb21ae60625bed39f55b2b27b519b90db39edfd 1609
+              pinned src/project.js 346ad31c53181466e0e4099601b5cce68d8ea5e3e056c1f9dfe41929f4339eb8 47273
+              pinned src/rectification.js 6720231b9667782f8719f36a1cf7d8e6488c6c9d0f70d8810f4cee39392d003f 16799
+              pinned src/request.js c0e617cffe9196d284092c7621b169eb4b1daaf2ab8a48337edd36c2881ae414 10953
+              pinned src/resident.js c4e895a7071667205d45261c86dabda52396f30b8b88caddda0b60bcea4e2146 29310
+              pinned tests/daily-room-scope.cjs 55cde7ea0a54aacd9b22493f78af91e2e3b8b237c1fc88a9d46e982cec72fd7e 4947
+              isolated node tests/daily-room-scope.cjs
               ;;
-            export:letter-deepin-arm64-compile-2)
-              ref=d71cbb05b2007bb527ba905facd920bafed07aef
-              pinned src/export-client.js a803fdcba5fcc333854eaa983c4ba4a51308bd78914ca0caa8182b416dc6702f 4572
-              pinned src/editor.js c4216881ef2158ee8ccef743943d591e0efb3dd11b1f585d369a678ae6d42d05 18997
-              pinned tests/export-identity.cjs cd570915b18f3ce3542038ec3373b9f51d3499aad19b2a9dd86f4968846baaa9 6292
-              isolated node tests/export-identity.cjs
+            dispatch:letter-deepin-arm64-compile-2)
+              ref=63e911e98dd6a613ea14e00aca6cd70f01d2da80
+              pinned src/assessment.js dc504374b0928ae02f06d3fc2311236dcb53dbc284cfa625ecbba30331466122 6410
+              pinned src/catalog.js 8f539d32c31e2c672b3d10c974aa6eae3c37a1615085348f35ba4d3c305a6a0d 9820
+              pinned src/contract-print.js ffee6092936d261b0bbffdd329fa4acdeefdcfe2446ced95a39012b1e30fdcbc 10836
+              pinned src/contract-text.js ceadb95cac91cdfcc09574997d431ac5548df42e4c6b230b0bd4e82aa4302dcc 9579
+              pinned src/contract.js 04ed5ef87875882bdabb9079eb5082569c81cd8d83c8e883a9057893f35e6a3e 12440
+              pinned src/daily.js b37045b81a51738bffc1951eee736ac7a3f92064cea57625b3d79a7f6a155807 75256
+              pinned src/faces.json 4bdf66b64c47fd435f66f9a1d110814d68ac48a8b3182082eea9d9bf08d05e53 3430
+              pinned src/font-library.js dd51d79dc1da7e377c0397dd8c4ab28be9201cf6d7833bdb5b01079caf0ebfba 2023
+              pinned src/forms-layout.js 55604e8bdc58a4a8d15a28fd3ab8c6be934c4b09287f08988c67946f4d004e16 17884
+              pinned src/forms.js b53ce31950947748d9d1acc7c2dff556e6c9e22e5e2a73681f23e6186f923b66 19135
+              pinned src/interview.js 5d5cae79be1bd0dc5616f15d114e15d825f90840e478650392ca536c962dd848 8427
+              pinned src/layout.js a5ff20e4364330dd7b0f9f5162b40270d69816b97769f0c26ce2bb67a1297598 3485
+              pinned src/letter.js 8f4eb0d6787dce3ad3c1efa313bf4d89e8bfe90e5695d3da2701a1193fbc2a48 9958
+              pinned src/maintenance.js 4ec665ce2d6f8a3f751596fa8349404770064f056c3ccd95d4530a6c7b863679 9358
+              pinned src/marks.js 44b19c8d1f414c1695b7c95c62533f1cf54296bd5c664b8e357378c85d783610 17483
+              pinned src/print-rules.json 29068ffb6fc000131ea45c5d0bb21ae60625bed39f55b2b27b519b90db39edfd 1609
+              pinned src/project.js 346ad31c53181466e0e4099601b5cce68d8ea5e3e056c1f9dfe41929f4339eb8 47273
+              pinned src/rectification.js 6720231b9667782f8719f36a1cf7d8e6488c6c9d0f70d8810f4cee39392d003f 16799
+              pinned src/request.js c0e617cffe9196d284092c7621b169eb4b1daaf2ab8a48337edd36c2881ae414 10953
+              pinned src/resident.js c4e895a7071667205d45261c86dabda52396f30b8b88caddda0b60bcea4e2146 29310
+              pinned tests/dispatch-notice.cjs d53c8ccaaea3a9989a93e8338e20542054ba5de2a374d45a18ffc7db8f6605e5 2714
+              isolated node tests/dispatch-notice.cjs
               ;;
-            dtk6:letter-deepin-arm64-compile-3)
-              ref=e986336a5ee99731e7d95c6bca99754b9abf0320
-              pinned packaging/linux/dtk/build-helper.py b271a1b5973590f45fd54e75c3e2224ec3e60bd9d1d77ff0d3a016a82f05acc7 2109
-              pinned packaging/linux/dtk/choose-pdf.cpp 2c29d3c29b0868a3f808a88359907b063355e122afe112922eea6790b46fbb33 9027
-              isolated python3 -IB packaging/linux/dtk/build-helper.py 6 compiled
-              isolated readelf -h compiled/choose-pdf | grep -E "Machine: *AArch64"
+            font:letter-deepin-arm64-compile-3)
+              ref=63e911e98dd6a613ea14e00aca6cd70f01d2da80
+              pinned src/faces.json 4bdf66b64c47fd435f66f9a1d110814d68ac48a8b3182082eea9d9bf08d05e53 3430
+              pinned src/font-availability.js 60b2ec29307a098d5c78d501ce1300644cc35b53e072a00eb521169aab6f9cb4 3481
+              pinned src/font-library.js dd51d79dc1da7e377c0397dd8c4ab28be9201cf6d7833bdb5b01079caf0ebfba 2023
+              pinned src/font-subset.js 0814c17231b64e483f646a1a2d6633baeaa633a1d0c68e61b6bc90a2f85537d1 5144
+              pinned src/guide.js ac08cb68fac188050d5329df7b0e79197c9b400ba64f924b9c71e237331c9d47 6213
+              pinned src/personal-fonts.js f270a2e3b2c5f18a965787bccc56fce6366824d0747278aea4a2b8af47053aa6 13873
+              pinned src/song-face.js f4f647b87ecd1c3965fa877777c57b29eda4f654330bddd90973e0f6a33198e6 1897
+              pinned src/song.js e15720497a3ea2d69514236f9c7cf74f9b8e1dcf5c15143178729e71999302e3 3597
+              pinned tests/font-availability.cjs a5891e089d859f56f49d21af68db6d1777202030213b7e85634f857c904cf8f4 6591
+              pinned tests/font-permissions.cjs 261485a7471f9f6314993925a595f6c83714f4667c51b38a2903d08b1079302e 2676
+              isolated node tests/font-availability.cjs
+              isolated node tests/font-permissions.cjs
               ;;
             *) exit 2 ;;
           esac
