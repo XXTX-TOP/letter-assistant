@@ -666,5 +666,18 @@
     "packaging/WordAddin.swift": ["859daa415c86907f19bf37532988d2a556c16741",4278,"d22dc5e124654d332988b92dff9881243888891d232fc3ebac115a20f79c0f3d"],
     "packaging/main.swift": ["859daa415c86907f19bf37532988d2a556c16741",40113,"c03b62f77a8f0abeed3e481d343d37129bcfddcf884e849cc52081d8fe3e010e"],
     "packaging/swift_build.py": ["859daa415c86907f19bf37532988d2a556c16741",7905,"f052b12a21297bbb6d134a4505f34255a1edb964f41cb444c73331c6ef6def17"]
+  },
+  "timingreceipt": {
+    "tests/NativeParagraphReport.swift": ["46f73ddc4adfac34ed60601cdd069ed15dc475f7",1329,"04af2090dc23b6f920cab272007491f6b4bdc1c1b1cfc0c0035a513812cf1d3f"],
+    "tests/paragraph_report_check.sh": ["46f73ddc4adfac34ed60601cdd069ed15dc475f7",1801,"ea7a69f16c5a39cf9121299a53836713958a1730ad04b96e85b82214ca71a588"]
+  },
+  "parityguard": {
+    "local_ai/completion_candidates.json": ["46f73ddc4adfac34ed60601cdd069ed15dc475f7",1827,"4bc5645ba38cd60ee4ba5be23830d7b6dcf77aadabc272f9a95a7f8330263c2e"],
+    "local_ai/completion_grammar.json": ["46f73ddc4adfac34ed60601cdd069ed15dc475f7",21653,"88759ab9f4b2b5498bdc208275757ee18f929330a5241f10ec3e6b865d0d9632"],
+    "packaging/NativeAI.swift": ["46f73ddc4adfac34ed60601cdd069ed15dc475f7",67375,"f082443bc2b87f3a26b3ed2b3f09e172a6549b4feabda47c5120c14e1d37998d"],
+    "packaging/NativeSemanticCompletion.swift": ["46f73ddc4adfac34ed60601cdd069ed15dc475f7",38695,"b587f96fbfd520cb33cc5c3b2024157932117835d66b87b3558a140c6324912c"],
+    "tests/NativeParagraphCacheTest.swift": ["46f73ddc4adfac34ed60601cdd069ed15dc475f7",5631,"5bae4d4ef853ce44d32d43d1868af93f360b999f1228346c38102ddf71854c64"],
+    "tests/NativeParagraphContextTest.swift": ["46f73ddc4adfac34ed60601cdd069ed15dc475f7",6737,"a307b39b195fd5080492d3f1720bd42a597544041d9bf82c7979ab970d9354eb"],
+    "tests/NativeParagraphReport.swift": ["46f73ddc4adfac34ed60601cdd069ed15dc475f7",1329,"04af2090dc23b6f920cab272007491f6b4bdc1c1b1cfc0c0035a513812cf1d3f"]
   }
 }

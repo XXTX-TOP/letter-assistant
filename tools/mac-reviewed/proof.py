@@ -31,7 +31,7 @@ def mark(phase):
 def fetch(item):
     path, (sha, size, expected) = item
     assert re.fullmatch(r"[a-f0-9]{40}", sha)
-    assert path=="tests/fixtures/paragraph-cache-alternate/completion_grammar.json" or re.fullmatch(r"(packaging|tests|local_ai|tools/apple-reviewed-fixtures)/[A-Za-z0-9_-]+[.](swift|py|json)",path)
+    assert path in ("tests/fixtures/paragraph-cache-alternate/completion_grammar.json", "tests/paragraph_report_check.sh") or re.fullmatch(r"(packaging|tests|local_ai|tools/apple-reviewed-fixtures)/[A-Za-z0-9_-]+[.](swift|py|json)",path)
     assert 0 < size < 500000
     url = f"https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/{sha}/{path}"
     # A failed HTTP response must never be concatenated with a successful retry.
@@ -103,6 +103,32 @@ else: raise SystemExit(3)""", negative.name)
     version=versions[0]
     assert re.fullmatch(r"[0-9.]+",version) and int(version.split('.')[0])>=26
     mark("SDK "+version)
+    if case == "timingreceipt":
+        stage("five synthetic timing and late failure cases", "/bin/bash", "tests/paragraph_report_check.sh",
+              extra={"CLANG_MODULE_CACHE_PATH": str(base/"modules"), "SWIFT_MODULE_CACHE_PATH": str(base/"modules")},
+              marker="Verified timing, count and late-failure diagnostics on five synthetic cases")
+        return
+    if case == "parityguard":
+        # No production model, IPC, corpus or timing benchmark. Only rejected tiny fixtures.
+        stage("optimized paragraph proof", "/usr/bin/xcrun", "swiftc", "-O", "-parse-as-library",
+              "-D", "LETTER_DISABLE_FOUNDATION_MODELS", "-target", "arm64-apple-macos11.0",
+              "-framework", "Cocoa", "-framework", "WebKit", "-module-cache-path", str(base/"modules"),
+              "packaging/NativeAI.swift", "packaging/NativeSemanticCompletion.swift",
+              "tests/NativeParagraphContextTest.swift", "tests/NativeParagraphCacheTest.swift",
+              "tests/NativeParagraphReport.swift", "-o", "guard-proof")
+        stage("proof architecture", "/usr/bin/lipo", "-archs", "guard-proof", marker="arm64")
+        stage("bad fixture rejection and redaction", *py, "-c", """from pathlib import Path
+import subprocess
+Path("empty").write_bytes(b"")
+Path("invalid").write_bytes(b'{"id":"SYNTHETIC_VALUE_MUST_NOT_APPEAR"}')
+for source,expected in (("empty","fixture-count"),("invalid","fixture-decode sample=1")):
+    p=subprocess.run(["./guard-proof","local_ai",source,"empty","empty"],
+                     stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=15)
+    if (p.returncode!=1 or "PASS" in p.stdout or "SYNTHETIC_VALUE_MUST_NOT_APPEAR" in p.stdout
+        or p.stdout.splitlines()[-1]!="FAIL native/worker stage="+expected):
+        raise SystemExit(2)
+print("two bounded failures verified")""", marker="two bounded failures verified")
+        return
     if case in ("applanguage", "appspeech"):
         # Run the original deployment-target build and the complete control
         # assertions. No bundle signing, model, audio or displayed window.
@@ -263,8 +289,8 @@ def launch():
         for record in lock[case].values():
             record[0] = sys.argv[2]
         mark("Exact input commit " + sys.argv[2])
-    assert case in ('compilemain', 'compile46live', 'policy46live', 'applanguage', 'appspeech', 'compile105', 'compile112', 'compile37', 'compile39', 'compile43', 'compile44', 'compile45', 'compile46', 'compile49', 'compile53', 'compile61', 'compile66', 'compile70', 'compile72', 'compile74', 'compile87', 'compile92', 'compile98', 'compilecombo', 'compileintents', 'consent105', 'consent70', 'consentcombo', 'context56', 'context66', 'context72', 'context87', 'context92', 'context98', 'contextcombo', 'intent', 'kimi70', 'language', 'metadata', 'pdf', 'policy', 'policy74', 'policycombo', 'rankcache', 'semantic', 'speech', 'sqlite', 'vision') and case in lock
-    if case.startswith("compile"):
+    assert case in ('timingreceipt', 'parityguard', 'compilemain', 'compile46live', 'policy46live', 'applanguage', 'appspeech', 'compile105', 'compile112', 'compile37', 'compile39', 'compile43', 'compile44', 'compile45', 'compile46', 'compile49', 'compile53', 'compile61', 'compile66', 'compile70', 'compile72', 'compile74', 'compile87', 'compile92', 'compile98', 'compilecombo', 'compileintents', 'consent105', 'consent70', 'consentcombo', 'context56', 'context66', 'context72', 'context87', 'context92', 'context98', 'contextcombo', 'intent', 'kimi70', 'language', 'metadata', 'pdf', 'policy', 'policy74', 'policycombo', 'rankcache', 'semantic', 'speech', 'sqlite', 'vision') and case in lock
+    if case.startswith("compile") or case in ("timingreceipt", "parityguard"):
         commits = {v[0] for v in lock[case].values()}
         if len(commits) != 1 or not re.fullmatch("[0-9a-f]{40}", next(iter(commits))):
             raise ValueError("mixed or missing compiler commit")

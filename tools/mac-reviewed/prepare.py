@@ -43,10 +43,11 @@ def batch(cases, lock, inventory):
         if labels != info['runs_on']:
             raise ValueError('unexpected label set')
         family = re.sub('[0-9]+$', '', case)
-        if pool == 'build':
+        if pool == 'build' or case in ('timingreceipt', 'parityguard'):
             sources = {item[0] for item in lock[case].values()}
             if len(sources) != 1 or not re.fullmatch('[a-f0-9]{40}', next(iter(sources))):
                 raise ValueError('mixed or missing compiler commit')
+        if pool == 'build':
             # A different case suffix is not a reason to compile the same files twice.
             family = 'compile'
         key = (family, tuple(sorted(

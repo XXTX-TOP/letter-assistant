@@ -14,6 +14,18 @@ class ControllerTest(unittest.TestCase):
         self.check = dict(name='letter-mac-arm64', status='online', busy=True,
                           labels=['self-hosted','macOS','ARM64','letter-mac-pool-check'])
 
+    def test_negative_paragraph_proofs_are_pinned_to_one_revision_and_check_pool(self):
+        cases = ['timingreceipt', 'parityguard']
+        lane = ([self.check], True)
+        self.assertEqual([row[1] for row in batch(cases, self.lock, lane)],
+                         ['letter-mac-pool-check'] * 2)
+        path = 'tests/NativeParagraphReport.swift'
+        self.assertEqual(self.lock[cases[0]][path], self.lock[cases[1]][path])
+        for case in cases:
+            self.lock[case][path][0] = '0' * 40
+            with self.assertRaisesRegex(ValueError, 'mixed or missing'):
+                batch([case], self.lock, lane)
+
     def test_missing_build_pool_stops_and_cannot_forge_hosted(self):
         with self.assertRaisesRegex(ValueError,'no_matching_online_runner'):
             batch(['metadata','compile39'], self.lock, ([self.check], True))
