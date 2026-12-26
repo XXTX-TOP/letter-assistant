@@ -33,11 +33,28 @@
  let panel,previous,unsubscribe,refreshTimer,tab='events',prior,stored=[],shown=[];
  let diagnosticEpoch=0,diagnosticPending=false,diagnosticResult='',diagnosticKey='',diagnosticLast=0,diagnosticOptIn=false,diagnosticRetryTimer=null;
  const bridge=()=>window.webkit?.messageHandlers?.letterDiagnosticAI;
- const guidance=Object.freeze({PROCESS:'网页进程异常退出；先另存草稿，再尝试正常重启并复现。',JS:'脚本异常；记录当时操作并尝试相同步骤，勿直接认定根因。',PROMISE:'异步任务失败；核对刚触发操作是否完成。',STALE:'预览请求与版本不一致；确认输入结束后重新预览。',FAILED:'预览失败；另存草稿，再测试简短合成文字。',DIFF:'增量排版和完整重排有差异；保留完整重排结果并复核。',WRITE:'草稿保存失败；请先另存副本，核对本机存储状态。',WORD_FAIL:'Word 生成失败；先另存草稿，用合成短文复测。',FILE_FAIL:'原生保存失败；选择可写位置另存副本。'});
+ const guidance=Object.freeze({
+  PROCESS:'网页进程异常退出；可能涉及进程生命周期或资源状态，尚不可定位。先另存草稿，再在合成短文中复现一次；记录是否再次出现，不主动制造崩溃。',
+  JS:'脚本异常；可能是输入边界或处理逻辑异常，尚不可定位。只用合成文字重复一次相同操作，检查是否重现。',
+  PROMISE:'异步任务失败；可能涉及任务完成、取消或异常处理。检查合成任务是否结束，不重复提交真实业务。',
+  STALE:'预览请求与版本不一致；可能涉及输入更新和预览同步。用合成短文结束输入后重新预览，比对显示与编辑内容。',
+  FAILED:'预览更新失败；原因待核实。用另建的合成短文复测预览，不修改原稿。',
+  DIFF:'完整重排比对发现差异；可能涉及增量排版状态。仅用合成文稿比对增量与完整重排，勿覆盖原稿。',
+  WRITE:'草稿保存失败；存储位置、写入状态待核实。先保留原稿，另存合成副本，人工确认保存是否成功。',
+  WORD_FAIL:'Word 生成失败；生成阶段原因待核实。保留原稿，用合成短文导出至独立测试文件并打开复核。',
+  FILE_FAIL:'原生保存失败；目标位置可写性或文件占用情况待核实。保留原稿，用合成副本尝试既有可写位置，不改系统权限。'
+ });
+ function diagnosticOrder(reply,rows){
+  if(!reply||reply.ok!==true||Object.keys(reply).sort().join(',')!=='ok,order'||!Array.isArray(reply.order))return null;
+  const expected=new Set(rows.map(r=>r.code)),order=reply.order;
+  if(order.length!==expected.size||new Set(order).size!==expected.size||
+     !order.every(code=>typeof code==='string'&&expected.has(code)&&Object.hasOwn(guidance,code)))return null;
+  return order;
+ }
  function cancelDiagnostic(){clearTimeout(diagnosticRetryTimer);diagnosticRetryTimer=null;diagnosticEpoch++;diagnosticPending=false;diagnosticResult='';try{bridge()?.postMessage({op:'cancel'}).catch(()=>{})}catch(_){}}
  function analysisRows(){return journal.diagnosticSnapshot()}
  function maybeReview(rows){
-  if(!diagnosticOptIn||!bridge()||!rows.length||diagnosticPending)return;
+  if(!diagnosticOptIn||!bridge()||rows.length<2||diagnosticPending)return;
   const key=JSON.stringify(rows);
   if(key===diagnosticKey)return;
   const wait=60000-(Date.now()-diagnosticLast);
@@ -48,8 +65,9 @@
   Promise.resolve().then(()=>bridge().postMessage({op:'review',events:rows})).then(reply=>{
    if(ticket!==diagnosticEpoch)return;
    diagnosticPending=false;
-   diagnosticResult=reply?.ok===true&&typeof reply.text==='string'&&reply.text.length<=1600?
-      '本地 AI 推断（待人工验证）：\\n'+reply.text:'本地模型未就绪、忙碌或无法完成；以下固定排查建议仍可使用。';
+   const order=diagnosticOrder(reply,rows);
+   diagnosticResult=order?
+      '本地 AI 实验排查顺序（并非根因或操作建议）：\n'+order.join(' → '):'本地模型未就绪、忙碌或无法完成；固定排查建议仍可使用。';
    draw();
   },()=>{if(ticket!==diagnosticEpoch)return;diagnosticPending=false;diagnosticResult='本地模型不可用；固定排查建议仍可使用。';draw()});
  }
@@ -93,17 +111,17 @@
    unseen=false;logButton.title=normalButtonTitle;logButton.style.outline='';logButton.setAttribute('aria-label','诊断日志');
    const rows=prior?[]:analysisRows();
    box.append(node('h3','智能故障诊断 · 当前会话'));
-   box.append(node('p','仅使用严重事件代码与粗分档次数、耗时。不会读取文稿、路径、账号、历史日志或传给云端。建议不代表根因，不会自动执行。'));
+   box.append(node('p','仅使用严重事件代码与粗分档次数、耗时。不会读取文稿、路径、账号、历史日志或传给云端。固定指导不代表根因，不会自动执行。实验 AI 仅反馈已出现事件的排列，绝不显示生成文本或建议命令。'));
    if(prior)box.append(node('p','历史会话不参与智能分析，请选择当前会话。'));
    else if(!rows.length)box.append(node('p','当前没有需要分析的严重异常。'));
    else for(const row of rows)box.append(node('p',row.code+' · '+({one:'1次',few:'2–4次',many:'≥5次'}[row.count])+' · '+guidance[row.code]));
    byId('logAIOptions').hidden=!!prior;byId('logAIEnable').disabled=!bridge();
    byId('logAIEnable').checked=diagnosticOptIn;byId('logAICancel').disabled=!diagnosticPending;
-   if(!prior&&rows.length){maybeReview(rows);byId('logAICancel').disabled=!diagnosticPending;}
+   if(!prior&&rows.length>=2){maybeReview(rows);byId('logAICancel').disabled=!diagnosticPending;}
    if(!bridge())box.append(node('p','此平台尚无本地 AI 接口；固定排查建议不依赖模型。'));
    else if(diagnosticPending)box.append(node('p','正在本机分析…可取消或关闭。'));
    else if(diagnosticResult&&!prior&&diagnosticKey===JSON.stringify(rows))box.append(node('pre',diagnosticResult));
-   else if(!prior&&diagnosticOptIn&&rows.length&&diagnosticKey!==JSON.stringify(rows))box.append(node('p','有新异常，等待本机分析间隔；固定建议已更新。'));
+   else if(!prior&&diagnosticOptIn&&rows.length>=2&&diagnosticKey!==JSON.stringify(rows))box.append(node('p','有新异常，等待本机分析间隔；固定建议已更新。'));
   }else if(tab==='issues'){
    box.append(node('pre',current.markdown));
   }else if(tab==='profile'){
@@ -153,7 +171,7 @@
     <div id="logFilters" class="logRow"><select id="logModule" aria-label="筛选模块"><option value="">所有模块</option></select>
     <select id="logLevel" aria-label="筛选级别"><option value="">所有级别</option></select>
     <input type="search" id="logFind" aria-label="搜索日志" placeholder="搜索事件、函数或编号" autocomplete="off"></div></div>
-   <div id="logAIOptions" class="logRow" hidden><label><input type="checkbox" id="logAIEnable">本次会话启用本地 AI 分析（沿用已选模型）</label><button id="logAICancel" type="button">取消分析</button></div>
+   <div id="logAIOptions" class="logRow" hidden><label><input type="checkbox" id="logAIEnable">本次会话试验本地 AI 排查顺序（沿用已选模型）</label><button id="logAICancel" type="button">取消分析</button></div>
    <div id="logList" tabindex="0"></div>
    <small id="logFeedback" role="status"></small>
    <div class="logRow logBottom"><button type="button" class="link" id="logClear">清空日志</button>

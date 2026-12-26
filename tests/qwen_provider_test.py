@@ -56,6 +56,17 @@ class Contract(unittest.TestCase):
             with self.assertRaises(qwen.Rejected):
                 qwen.format_prompt(t,model,"diagnostic","/private/secret")
 
+    def test_diagnostic_output_closed_order(self):
+        evidence="v=1.6.17;WRITE:one:short;DIFF:few:slow"
+        self.assertEqual(qwen.diagnostic_order(evidence,'{"order":["DIFF","WRITE"]}'),'{"order":["DIFF","WRITE"]}')
+        for bad in ('清理缓存', '{"order":["WRITE","FILE_FAIL"]}', '{"order":["WRITE","WRITE"]}',
+                    '{"order":["WRITE"]}', '{"order":["WRITE","DIFF"],"action":"delete"}',
+                    '{"order":["WRITE","DIFF"],"order":["WRITE","DIFF"]}',
+                    '{"order":["WRITE",{"path":"/synthetic"}]}', '{"order":"WRITE"}',
+                    '{"order":["WRITE","DIFF"]} extra'):
+            with self.assertRaises(qwen.Rejected):
+                qwen.diagnostic_order(evidence,bad)
+
     def test_model_specific_template_contract(self):
         class Recorder:
             def apply_chat_template(self, messages, **options):
