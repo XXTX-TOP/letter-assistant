@@ -22,19 +22,20 @@ const fontAvailability=(()=>{
   let readable=true;
   try{await personalFonts.catalog()}catch(_){readable=false}
   const targets=[...new Set(names)].slice(0,64);
-  const probes=[...new Set(targets.flatMap(aliases))].filter(s=>s.length<=128);
+  // Linux may report just the PostScript name. These aliases are for
+  // discovery only, never for CSS, catalog identity or embedding rights.
+  const linux=!native&&window.linuxFonts;
+  const fang=['仿宋_GB2312','FangSong_GB2312','FangSong-GB2312','FangSongGB2312'];
+  const systemNames=name=>linux&&fang.includes(name)?fang:aliases(name);
+  const probes=[...new Set(targets.flatMap(systemNames))].filter(s=>s.length<=128);
   const found=new Set();
-  if(native)try{
-   const answer=await native.postMessage(probes);
-   if(Array.isArray(answer))for(const s of answer)if(probes.includes(s))found.add(s);
-  }catch(_){}
-  else if(window.linuxFonts)try{
-   const answer=await window.linuxFonts.status(probes);
+  if(native||linux)try{
+   const answer=await (native?native.postMessage(probes):linux.status(probes));
    if(Array.isArray(answer))for(const s of answer)if(probes.includes(s))found.add(s);
   }catch(_){}
   for(const name of targets){
    const possible=aliases(name);
-   const installed=possible.some(n=>found.has(n));let web=false;
+   const installed=systemNames(name).some(n=>found.has(n));let web=false;
    if(!installed)for(const n of possible){
     if(await local(n)){web=true;break}
    }
@@ -61,7 +62,8 @@ const fontAvailability=(()=>{
   // even when the list of families has not changed.
   const mark=failed.length?JSON.stringify([pending,failed]):names;
   const cache=failed.length?'本地缓存中的'+failed.join('、')+'未通过核验，请重新导入。':'';
-  const hint=window.webkit?.messageHandlers?.saveFile?'系统可用的字体也可能未用于本稿。':'浏览器可能无法访问已安装的字体。';
+  const hint=window.linuxFonts?'系统字名、预览用字和嵌入权限需分别核对。':
+   window.webkit?.messageHandlers?.saveFile?'系统可用的字体也可能未用于本稿。':'浏览器可能无法访问已安装的字体。';
   return {mark,text:'尚未确认'+names+'的字库版本。'+cache+hint+'展开「字体核对」可查看预览与 Word 用字。'};
  }
  return {check,reminder};

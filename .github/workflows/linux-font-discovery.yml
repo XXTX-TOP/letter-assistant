@@ -37,6 +37,7 @@ jobs:
           FONT_TEST_PYTHON: /usr/bin/python3
         run: |
           node tests/linux/font-discovery.cjs
+          node tests/linux/font-linux-status.cjs
       - name: Build the candidate package
         run: |
           python3 -B packaging/linux/runtime.py "$RUNNER_TEMP"

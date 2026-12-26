@@ -136,6 +136,7 @@ jobs:
         run: |
           python3 -IB tests/linux/test_abi.py
           python3 -IB tests/linux/test_preview_artifact.py
+          node tests/linux/font-linux-status.cjs
       - name: Build isolated native desktop Debian package
         run: python3 -B packaging/linux/build.py "$RUNNER_TEMP"
       - name: Check every ELF in the final deb before installing
@@ -322,7 +323,7 @@ jobs:
           sudo installer -pkg dist/*-macOS-arm64-Setup.pkg -target /
           codesign --verify --strict --deep "$app"
           test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$app/Contents/Info.plist")" = MacOSX
-          xcrun vtool -show-build "$app/Contents/MacOS/LetterAssistant" | grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$'
+          xcrun vtool -show-build "$app/Contents/MacOS/LetterAssistant" | grep -E 'platform[[:space:]]+MACOS[[:space:]]*$' >/dev/null
           test "$(lipo -archs "$app/Contents/MacOS/LetterAssistant")" = arm64
           test "$(lipo -archs "$app/Contents/MacOS/LetterPeer")" = "$(uname -m)"
           test -s "$app/Contents/Resources/Go-LICENSE.txt"
@@ -445,7 +446,7 @@ jobs:
           sudo installer -pkg dist/*-macOS-x86_64-Setup.pkg -target /
           codesign --verify --strict --deep "$app"
           test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$app/Contents/Info.plist")" = MacOSX
-          xcrun vtool -show-build "$app/Contents/MacOS/LetterAssistant" | grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$'
+          xcrun vtool -show-build "$app/Contents/MacOS/LetterAssistant" | grep -E 'platform[[:space:]]+MACOS[[:space:]]*$' >/dev/null
           test "$(lipo -archs "$app/Contents/MacOS/LetterAssistant")" = x86_64
           test "$(lipo -archs "$app/Contents/MacOS/LetterPeer")" = "$(uname -m)"
           test -s "$app/Contents/Resources/Go-LICENSE.txt"
