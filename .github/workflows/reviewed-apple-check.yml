@@ -14,7 +14,7 @@ jobs:
       github.repository_id == '1494600358' && github.actor_id == '69441812' &&
       github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       github.ref == 'refs/heads/codex/selfhost-mac-arm64-smoke-1224' &&
-      github.event.before == '620451e7c2a734401d0073546bc920f4cf46634b' &&
+      github.event.before == '231e01d0a1c75ddef29e59de798a27e854c1bfaa' &&
       !github.event.created && !github.event.deleted && !github.event.forced &&
       github.run_attempt == '1' && github.workflow_sha == github.sha
     name: ARM64 · ${{ matrix.target }}
@@ -24,12 +24,21 @@ jobs:
       matrix:
         include:
           # reviewed matrix begins
+          - target: compilemain
+            pool: letter-mac-pool-build
+            labels: '["self-hosted","macOS","ARM64","letter-mac-pool-build"]'
           - target: compile46live
             pool: letter-mac-pool-build
             labels: '["self-hosted","macOS","ARM64","letter-mac-pool-build"]'
-          - target: policy46live
-            pool: letter-mac-pool-check
-            labels: '["self-hosted","macOS","ARM64","letter-mac-pool-check"]'
+          - target: compile87
+            pool: letter-mac-pool-build
+            labels: '["self-hosted","macOS","ARM64","letter-mac-pool-build"]'
+          - target: compile37
+            pool: letter-mac-pool-build
+            labels: '["self-hosted","macOS","ARM64","letter-mac-pool-build"]'
+          - target: compile39
+            pool: letter-mac-pool-build
+            labels: '["self-hosted","macOS","ARM64","letter-mac-pool-build"]'
           # reviewed matrix ends
     runs-on: ${{ fromJSON(matrix.labels) }}
     timeout-minutes: 12
@@ -62,7 +71,7 @@ jobs:
             test "$(/usr/bin/wc -c < "$file")" -eq "$size"
             printf '%s  %s\n' "$digest" "$file" | isolated /usr/bin/shasum -a 256 -c -
           done <<'PIN'
-          5ef11f54b75fdb1ec080a7517a30c330e804b81df4c5e48e48c8454298c16669 17979 proof.py
-          df53ea62930f39b45c1b5d5c57630cb41162ad7a88a637fce12979f1b9618aa3 86453 lock.json
+          1fe3af4cab7843022e04c9e194cfe59aad5ae00b6a8266b640bc5e88ec1bc99d 18549 proof.py
+          aee22b902a3dcf24c31d064fbc43b04789923a6a747a06cfa3c0148ea310491b 90470 lock.json
           PIN
           isolated /usr/bin/python3 -I -B proof.py "$CASE_NAME"

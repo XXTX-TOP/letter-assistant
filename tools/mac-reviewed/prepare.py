@@ -42,7 +42,14 @@ def batch(cases, lock, inventory):
         labels = ['self-hosted', 'macOS', 'ARM64', label]
         if labels != info['runs_on']:
             raise ValueError('unexpected label set')
-        key = (re.sub('[0-9]+$', '', case), tuple(sorted(
+        family = re.sub('[0-9]+$', '', case)
+        if pool == 'build':
+            sources = {item[0] for item in lock[case].values()}
+            if len(sources) != 1 or not re.fullmatch('[a-f0-9]{40}', next(iter(sources))):
+                raise ValueError('mixed or missing compiler commit')
+            # A different case suffix is not a reason to compile the same files twice.
+            family = 'compile'
+        key = (family, tuple(sorted(
             (path, item[2]) for path, item in lock[case].items())))
         if key in seen:
             raise ValueError('two cases would repeat identical inputs')

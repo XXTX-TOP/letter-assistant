@@ -34,6 +34,16 @@ class ControllerTest(unittest.TestCase):
         self.assertNotIn('actions/checkout', text)
         self.assertEqual(render(text, '1'*40, plan, self.files), text)
 
+    def test_compiler_alias_and_cross_commit_mix_are_blocked(self):
+        build = dict(self.check, name='letter-mac-arm64-compile-6',
+                     labels=['self-hosted','macOS','ARM64','letter-mac-pool-build'])
+        self.lock['compileother'] = self.lock['compilemain']
+        with self.assertRaisesRegex(ValueError, 'repeat identical'):
+            batch(['compilemain', 'compileother'], self.lock, ([build], True))
+        self.lock['compilemain']['packaging/main.swift'][0] = '0'*40
+        with self.assertRaisesRegex(ValueError, 'mixed or missing'):
+            batch(['compilemain'], self.lock, ([build], True))
+
     def test_unknown_runner_state_blocks_all(self):
         with self.assertRaises(ValueError):
             batch(['metadata','compile39'], self.lock, ([],False))

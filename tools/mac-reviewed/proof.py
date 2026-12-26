@@ -125,6 +125,7 @@ else: raise SystemExit(3)""", negative.name)
         stage("preview architecture","/usr/bin/lipo","-archs","one",marker="arm64")
         return
     if case.startswith("compile"):
+        pinned = json.loads((control/"lock.json").read_bytes())[case]
         build = [*py,"packaging/swift_build.py","arm64","--module-cache",str(base/"modules")]
         cached=case not in {"compile112","compilecombo","compile43"}
         options = {"LETTER_SWIFT_OBJECT_CACHE":str(base/"objects")} if cached else {}
@@ -133,9 +134,13 @@ else: raise SystemExit(3)""", negative.name)
         if cached:
             assert b"Swift object cache MISS:" in result
             relink = stage("repeat from isolated cache",*build,"--output",str(base/"two"),extra=options)
-            count = len(json.loads((control/"lock.json").read_bytes())[case])-1
+            count = len(pinned)-1
             assert f"Swift object cache HIT: {count} objects".encode() in relink and b"Swift object cache MISS" not in relink
             stage("relinked architecture","/usr/bin/lipo","-archs","two",marker="arm64")
+            if case == "compilemain":
+                for binary in ("one", "two"):
+                    linked = stage("SQLite linkage " + binary, "/usr/bin/otool", "-L", binary)
+                    assert b"libsqlite3" in linked
             mark(f"PASS fresh link and {count} object cache hit (no install)")
         elif case in ("compile112","compilecombo"):
             libs = stage("linked frameworks","/usr/bin/otool","-L","one")
@@ -258,7 +263,12 @@ def launch():
         for record in lock[case].values():
             record[0] = sys.argv[2]
         mark("Exact input commit " + sys.argv[2])
-    assert case in ('compile46live', 'policy46live', 'applanguage', 'appspeech', 'compile105', 'compile112', 'compile37', 'compile39', 'compile43', 'compile44', 'compile45', 'compile46', 'compile49', 'compile53', 'compile61', 'compile66', 'compile70', 'compile72', 'compile74', 'compile87', 'compile92', 'compile98', 'compilecombo', 'compileintents', 'consent105', 'consent70', 'consentcombo', 'context56', 'context66', 'context72', 'context87', 'context92', 'context98', 'contextcombo', 'intent', 'kimi70', 'language', 'metadata', 'pdf', 'policy', 'policy74', 'policycombo', 'rankcache', 'semantic', 'speech', 'sqlite', 'vision') and case in lock
+    assert case in ('compilemain', 'compile46live', 'policy46live', 'applanguage', 'appspeech', 'compile105', 'compile112', 'compile37', 'compile39', 'compile43', 'compile44', 'compile45', 'compile46', 'compile49', 'compile53', 'compile61', 'compile66', 'compile70', 'compile72', 'compile74', 'compile87', 'compile92', 'compile98', 'compilecombo', 'compileintents', 'consent105', 'consent70', 'consentcombo', 'context56', 'context66', 'context72', 'context87', 'context92', 'context98', 'contextcombo', 'intent', 'kimi70', 'language', 'metadata', 'pdf', 'policy', 'policy74', 'policycombo', 'rankcache', 'semantic', 'speech', 'sqlite', 'vision') and case in lock
+    if case.startswith("compile"):
+        commits = {v[0] for v in lock[case].values()}
+        if len(commits) != 1 or not re.fullmatch("[0-9a-f]{40}", next(iter(commits))):
+            raise ValueError("mixed or missing compiler commit")
+        mark("Exact compiler input " + next(iter(commits)))
     prefix="letter-"+("ocr" if case=="vision" else case)+"-reviewed."
     with tempfile.TemporaryDirectory(dir="/private/tmp",prefix=prefix) as root, \
          tempfile.NamedTemporaryFile(dir="/private/tmp",prefix="letter-deny-") as negative:
