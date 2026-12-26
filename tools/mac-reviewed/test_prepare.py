@@ -14,14 +14,21 @@ class ControllerTest(unittest.TestCase):
         self.check = dict(name='letter-mac-arm64', status='online', busy=True,
                           labels=['self-hosted','macOS','ARM64','letter-mac-pool-check'])
 
-    def test_only_missing_pool_goes_hosted(self):
-        plan = batch(['metadata','compile39'], self.lock, ([self.check], True))
+    def test_missing_build_pool_stops_and_cannot_forge_hosted(self):
+        with self.assertRaisesRegex(ValueError,'no_matching_online_runner'):
+            batch(['metadata','compile39'], self.lock, ([self.check], True))
+        for label in ['macos-15','macos-26','macos-latest','macos-14','self-hosted']:
+            with self.assertRaisesRegex(ValueError, 'approved local'):
+                render(JOB.read_text(), '1'*40, [('metadata',label,[label],'x')], self.files)
+        build=dict(self.check, name='letter-mac-arm64-compile-6',
+                   labels=['self-hosted','macOS','ARM64','letter-mac-pool-build'])
+        plan = batch(['metadata','compile39'], self.lock, ([self.check,build], True))
         self.assertEqual(plan[0][2][-1], 'letter-mac-pool-check')
-        self.assertEqual(plan[1][2], ['macos-26'])
+        self.assertEqual(plan[1][2], ['self-hosted','macOS','ARM64','letter-mac-pool-build'])
         text = render(JOB.read_text(), '1'*40, plan, self.files)
-        self.assertIn("labels: '[\"macos-26\"]'", text)
+        self.assertNotIn("macos-26", text)
         self.assertIn("github.event.before == '" + '1'*40 + "'", text)
-        self.assertIn('github-hosted:macos-26:', text)
+        self.assertNotIn('github-hosted:', text)
         self.assertIn('self-hosted:letter-mac-pool-check:letter-mac-arm64', text)
         self.assertIn("permissions: {}", text)
         self.assertNotIn('actions/checkout', text)
@@ -43,8 +50,10 @@ class ControllerTest(unittest.TestCase):
 
     def test_reject_duplicate_jobs(self):
         self.lock['compile40'] = self.lock['compile39']
-        with self.assertRaises(ValueError):
-            batch(['compile40','compile39'],self.lock,([],True))
+        build=dict(self.check, name='letter-mac-arm64-compile-6',
+                   labels=['self-hosted','macOS','ARM64','letter-mac-pool-build'])
+        with self.assertRaisesRegex(ValueError, 'identical inputs'):
+            batch(['compile40','compile39'],self.lock,([build],True))
 
     def test_partial_or_moving_inventory_never_means_offline(self):
         page = {'total_count': 1, 'runners': [self.check]}
@@ -54,7 +63,7 @@ class ControllerTest(unittest.TestCase):
                 self.assertEqual(probe(), ([],False))
 
     def test_missing_guards(self):
-        plan = batch(['metadata'], self.lock, ([], True))
+        plan = batch(['metadata'], self.lock, ([self.check], True))
         for token in ("github.ref ==", 'github.run_attempt', 'lock.json\n          PIN', '# reviewed matrix begins'):
             bad = JOB.read_text().replace(token,'')
             self.assertNotEqual(bad, JOB.read_text())

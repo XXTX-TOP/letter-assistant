@@ -35,12 +35,11 @@ def batch(cases, lock, inventory):
             raise ValueError('unknown approved case')
         pool = 'build' if case.startswith('compile') else 'check'
         info = pick(rows, pool, 'arm64', True, ok)
-        if info['route'] == 'hold':
+        if info['route'] != 'self_hosted':
             raise ValueError('no verified capacity report: ' + info['reason'])
         # No runner label comes from the REST result or from a PR.
-        local = info['route'] == 'self_hosted'
-        label = 'letter-mac-pool-' + pool if local else 'macos-26'
-        labels = ['self-hosted', 'macOS', 'ARM64', label] if local else [label]
+        label = 'letter-mac-pool-' + pool
+        labels = ['self-hosted', 'macOS', 'ARM64', label]
         if labels != info['runs_on']:
             raise ValueError('unexpected label set')
         key = (re.sub('[0-9]+$', '', case), tuple(sorted(
@@ -57,6 +56,13 @@ def render(source, parent, plan, resources):
             or source.count(END) != 1 or 'github.ref == ' + repr(REF) not in source
             or 'github.run_attempt == \'1\'' not in source):
         raise ValueError('unrecognised reviewed workflow')
+    if not plan or len(plan)>10:
+        raise ValueError('empty or oversize batch')
+    for case, lane, labels, _ in plan:
+        pool = 'build' if case.startswith('compile') else 'check'
+        if (not re.fullmatch('[a-z][a-z0-9]{0,30}', case) or lane != 'letter-mac-pool-' + pool
+                or labels != ['self-hosted','macOS','ARM64',lane]):
+            raise ValueError('Mac ARM64 requires an approved local pool')
     before, region = source.split(START)
     _, after = region.split(END)
     matrix = ''.join('          - target: ' + case + '\n            pool: ' + label

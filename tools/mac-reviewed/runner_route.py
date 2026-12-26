@@ -8,11 +8,10 @@ POOL_NAMES = {'check': {'letter-mac-arm64', *(f'letter-mac-arm64-compile-{n}' fo
 def pick(rows, pool, arch, reviewed, probe_ok=True):
     if pool not in POOL_NAMES or arch not in ('arm64','x86_64') or type(reviewed) is not bool:
         raise ValueError('invalid routing options')
-    hosted = ['macos-15-intel'] if arch == 'x86_64' else ['macos-26']
     def report(route, reason, labels, online=0, idle=0):
         return {'route':route,'reason':reason,'runs_on':labels,'pool':pool,'arch':arch,'online':online,'idle':idle}
-    if arch == 'x86_64': return report('hosted','intel_architecture',hosted)
-    if not reviewed: return report('hosted','unreviewed_or_external',hosted)
+    if arch == 'x86_64': return report('hosted','intel_architecture',['macos-15-intel'])
+    if not reviewed: return report('hold','unreviewed_or_external',[])
     if not probe_ok or not isinstance(rows,list): return report('hold','runner_status_unknown',[])
     required = {'self-hosted','macos','arm64', 'letter-mac-pool-'+pool}
     seen=set(); online=[]
@@ -27,7 +26,7 @@ def pick(rows, pool, arch, reviewed, probe_ok=True):
         labels={x['name'].lower() if isinstance(x,dict) and isinstance(x.get('name'),str) else x.lower() if isinstance(x,str) else '' for x in r['labels']}
         if any(not label.strip() for label in labels): return report('hold','runner_status_invalid',[])
         if required.issubset(labels) and r['status']=='online': online.append(r)
-    if not online: return report('hosted','no_matching_online_runner',hosted)
+    if not online: return report('hold','no_matching_online_runner',[])
     idle=sum(not r['busy'] for r in online)
     return report('self_hosted','matching_idle_runner' if idle else 'matching_runners_busy_queue_locally',['self-hosted','macOS','ARM64','letter-mac-pool-'+pool],len(online),idle)
 

@@ -166,7 +166,7 @@ else: raise SystemExit(3)""", negative.name)
     elif case == "pdf":
         args += ["-framework","Cocoa","-framework","PDFKit","packaging/NativePDFReview.swift","tools/apple-reviewed-fixtures/pdf-core.swift"]
         token="PASS native PDFKit generated two-page import, annotation stripping, text search, source bytes and invalid/remote rejection; non-GUI"
-    elif case in ("policy","policy74","policycombo"):
+    elif case in ("policy","policy74","policycombo","policy46live"):
         args += ["-O","-D","LETTER_DISABLE_FOUNDATION_MODELS","-framework","Cocoa","-framework","WebKit",
                  "packaging/NativeAI.swift","tests/NativeFunctionPolicyTest.swift"]
         inputs = ["tests/route-policy-90.json"]
@@ -224,7 +224,7 @@ else: raise SystemExit(3)""", negative.name)
     if case=="kimi70":
         assert b"Qwen OS-sandboxed synthetic subprocess, byte limit and cancellation checks passed" in evidence.splitlines()
         mark("PASS PR 70 arm64 native card, limits and cancellation; synthetic only, no inference")
-    if case in ("policy","policy74","policycombo"):
+    if case in ("policy","policy74","policycombo","policy46live"):
         report=json.loads(evidence)
         assert report["failures"]==[] and report["wrongly_allowed"]==0 and len(report["rows"])==90
         assert report["real_model_calls"]==0 and report["actual_tools_executed"]==0
@@ -258,7 +258,7 @@ def launch():
         for record in lock[case].values():
             record[0] = sys.argv[2]
         mark("Exact input commit " + sys.argv[2])
-    assert case in ('applanguage', 'appspeech', 'compile105', 'compile112', 'compile37', 'compile39', 'compile43', 'compile44', 'compile45', 'compile46', 'compile49', 'compile53', 'compile61', 'compile66', 'compile70', 'compile72', 'compile74', 'compile87', 'compile92', 'compile98', 'compilecombo', 'compileintents', 'consent105', 'consent70', 'consentcombo', 'context56', 'context66', 'context72', 'context87', 'context92', 'context98', 'contextcombo', 'intent', 'kimi70', 'language', 'metadata', 'pdf', 'policy', 'policy74', 'policycombo', 'rankcache', 'semantic', 'speech', 'sqlite', 'vision') and case in lock
+    assert case in ('compile46live', 'policy46live', 'applanguage', 'appspeech', 'compile105', 'compile112', 'compile37', 'compile39', 'compile43', 'compile44', 'compile45', 'compile46', 'compile49', 'compile53', 'compile61', 'compile66', 'compile70', 'compile72', 'compile74', 'compile87', 'compile92', 'compile98', 'compilecombo', 'compileintents', 'consent105', 'consent70', 'consentcombo', 'context56', 'context66', 'context72', 'context87', 'context92', 'context98', 'contextcombo', 'intent', 'kimi70', 'language', 'metadata', 'pdf', 'policy', 'policy74', 'policycombo', 'rankcache', 'semantic', 'speech', 'sqlite', 'vision') and case in lock
     prefix="letter-"+("ocr" if case=="vision" else case)+"-reviewed."
     with tempfile.TemporaryDirectory(dir="/private/tmp",prefix=prefix) as root, \
          tempfile.NamedTemporaryFile(dir="/private/tmp",prefix="letter-deny-") as negative:
@@ -270,6 +270,8 @@ def launch():
                  CFFIXED_USER_HOME=str(base/"home"),TMPDIR=str(base/"tmp")+"/",LANG="en_US.UTF-8")
         Path("review.sb").write_text(profile_text(base))
         mark(f"START {case} pinned files")
+        for target_sha in sorted({item[0] for item in lock[case].values()}):
+            mark("INPUT " + target_sha)
         with ThreadPoolExecutor(3) as pool:
             list(pool.map(fetch,lock[case].items()))
         mark(f"PASS {len(lock[case])} SHA256 checks")

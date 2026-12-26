@@ -610,5 +610,33 @@
     "packaging/NativeMedia.swift": ["2efd183d992947c92b32e722c4884d1feec4c258",39257,"85218433520a7cac8e904d568b9ed706e1f6829b827c2a1adc4980f9cd911d66"],
     "packaging/Updates.swift": ["2efd183d992947c92b32e722c4884d1feec4c258",23550,"4142ea17c09ce13fd6aa13fc3c18493bf7e0df8a6bcead1676a2b1a5aa954a62"],
     "tools/apple-reviewed-fixtures/ocr-core.swift": ["63a57ac268328ecc1000519e740377835452bca8",6475,"9bca5d58dd5d47feb912d2f1f9a1b1e08fab1cd1d8207e5bcebab6ac70da0342"]
+  },
+  "compile46live": {
+    "packaging/LayoutProof.swift": ["32fe8b89fae97151deb04ac5a428f86acdaa8a79", 24303, "721f33a75aa45a0cbe9d44ae5b1da9177c8bb824769594d37aadb7f6fadcbc75"],
+    "packaging/MacInspector.swift": ["32fe8b89fae97151deb04ac5a428f86acdaa8a79", 11080, "4543e55077e52d3199c94b0d35cd7a6743c89c3e79b71a2d07abaf159c19c69a"],
+    "packaging/MacWorkspace.swift": ["32fe8b89fae97151deb04ac5a428f86acdaa8a79", 23092, "b2935143bf0831365c02be1f2da10cd63fac50ef17bfcedf05313642db0432fa"],
+    "packaging/NativeAI.swift": ["32fe8b89fae97151deb04ac5a428f86acdaa8a79", 61819, "6e5884d55ba2ced3dc4944f054e80200b6bdd219ce0069f273d53d17f6ca03d4"],
+    "packaging/NativeFileIntegrity.swift": ["32fe8b89fae97151deb04ac5a428f86acdaa8a79", 13969, "08d331eeae20bf50fbad1207ed598d38d167cce6e255bea3b0b589ffab4ae016"],
+    "packaging/NativeFiles.swift": ["32fe8b89fae97151deb04ac5a428f86acdaa8a79", 24316, "5ca5bc2c5e6307c79a9d343bd5932c34b0435b184ea1d5479bdbe04b096e52dc"],
+    "packaging/NativeHelp.swift": ["32fe8b89fae97151deb04ac5a428f86acdaa8a79", 3026, "ea155d3cac387a544976f1611aedba939779a4414b3b5606c99f5afae7c11f24"],
+    "packaging/NativeLanguage.swift": ["32fe8b89fae97151deb04ac5a428f86acdaa8a79", 14276, "19e4cc527d5a1797ba7637967a29138cece35eb7cd1b271f43465fe2c94be58a"],
+    "packaging/NativeMedia.swift": ["32fe8b89fae97151deb04ac5a428f86acdaa8a79", 20823, "ffb1a5ded244293e93109b3d4d4d600a91e4d7caa4a2560629c5d660dbadadde"],
+    "packaging/NativeModelManager.swift": ["32fe8b89fae97151deb04ac5a428f86acdaa8a79", 28528, "0934169078e9bc569a95aa8f2270f8c4fd0c1dfdc18c9e906592b7c9bb080bb9"],
+    "packaging/NativePeer.swift": ["32fe8b89fae97151deb04ac5a428f86acdaa8a79", 7207, "2853877d978fd5f7cc1be3e3c49b2ee2a3385773bca2fb496bc8e5a09b9a9068"],
+    "packaging/NativeQuickLook.swift": ["32fe8b89fae97151deb04ac5a428f86acdaa8a79", 12885, "6fb47a7001888cbcf929c52644f97be27905da66ba107793b526384b0f08fc87"],
+    "packaging/NativeSemanticCompletion.swift": ["32fe8b89fae97151deb04ac5a428f86acdaa8a79", 21644, "7384ea5d6bd3de80997ded565debbd3648559bd8b87bbd7b58fbc7557d77e3bf"],
+    "packaging/NativeSpeech.swift": ["32fe8b89fae97151deb04ac5a428f86acdaa8a79", 25382, "f5903f5915c5b8d8acddad9d3ba5ffd562ff89c540cc9259cc1095ccae710948"],
+    "packaging/NativeThumbnails.swift": ["32fe8b89fae97151deb04ac5a428f86acdaa8a79", 17171, "fbf9d627a7d0f3c0018491a47194c11a6b3b40e928b07f692a000c01f4c3b0d8"],
+    "packaging/NativeVault.swift": ["32fe8b89fae97151deb04ac5a428f86acdaa8a79", 8409, "b8cd2c256392899fff3109482e050715ca199524106d6a8b8bbfaea001b26bd7"],
+    "packaging/Updates.swift": ["32fe8b89fae97151deb04ac5a428f86acdaa8a79", 23550, "4142ea17c09ce13fd6aa13fc3c18493bf7e0df8a6bcead1676a2b1a5aa954a62"],
+    "packaging/VaultStore.swift": ["32fe8b89fae97151deb04ac5a428f86acdaa8a79", 24239, "3c0d9106142997f82d09620a7cf96bbb7da1595a7e769ee1a1e90e9bdb90672a"],
+    "packaging/WordAddin.swift": ["32fe8b89fae97151deb04ac5a428f86acdaa8a79", 4278, "d22dc5e124654d332988b92dff9881243888891d232fc3ebac115a20f79c0f3d"],
+    "packaging/main.swift": ["32fe8b89fae97151deb04ac5a428f86acdaa8a79", 35750, "1096d42fc342959076e83399d39c22bc86481db863afc0847f0fecc0fbe5c08e"],
+    "packaging/swift_build.py": ["32fe8b89fae97151deb04ac5a428f86acdaa8a79", 7668, "604bdfbe320c21ef95368ee11a2e236aa77904c341eff69e8a5780e5863862fa"]
+  },
+  "policy46live": {
+    "packaging/NativeAI.swift": ["32fe8b89fae97151deb04ac5a428f86acdaa8a79", 61819, "6e5884d55ba2ced3dc4944f054e80200b6bdd219ce0069f273d53d17f6ca03d4"],
+    "tests/NativeFunctionPolicyTest.swift": ["32fe8b89fae97151deb04ac5a428f86acdaa8a79", 3161, "aa33880cee3138be2e78b85c4c985d948636c3b74cced67bad6d2a3897051102"],
+    "tests/route-policy-90.json": ["32fe8b89fae97151deb04ac5a428f86acdaa8a79", 13473, "df6c588dd346c18f7696292f3ff970f8e1e57bac2427d288380ab312fd41cc24"]
   }
 }

@@ -13,7 +13,7 @@ ACTIVE = {'QUEUED', 'PENDING', 'WAITING', 'IN_PROGRESS', 'REQUESTED', 'EXPECTED'
 BAD = {'FAILURE', 'CANCELLED', 'TIMED_OUT', 'ACTION_REQUIRED', 'STALE', 'STARTUP_FAILURE', 'ERROR'}
 NATIVE = {'macOS native language review proof', 'macOS native speech tool proof'}
 MAC_FLOW = re.compile('macos|apple|swift|pdfkit|spotlight|ofd|paragraph|kimi|deepseek', re.I)
-ARM = re.compile(r'\barm64\b|darwin-arm64|macos-26', re.I)
+ARM = re.compile(r'\barm64\b|darwin-arm64|macos-(?:15|26|latest)\b', re.I)
 INTEL = re.compile('x86_64|amd64|macos-15-intel', re.I)
 
 
@@ -83,11 +83,11 @@ def queue(prs, runners, probe_ok, reviewed_heads=frozenset(), existing_keys=froz
             if state not in ACTIVE or state == 'IN_PROGRESS' or key in existing_keys:
                 continue
             if INTEL.search(job) or not (ARM.search(job) and (MAC_FLOW.search(flow)
-                                                            or 'macos-26' in job.lower())):
+                                                            or 'macos-' in job.lower())):
                 hosted.append(dict(entry, reason='no_local_lane'))
                 continue
-            if flow not in NATIVE or job != 'native (macos-26, arm64)':
-                hosted.append(dict(entry, reason='requires_hosted_or_separate_review'))
+            if flow not in NATIVE or job not in ('native (macos-26, arm64)', 'native (macos-15, arm64)', 'native (letter-mac-pool-build, arm64)'):
+                attention.append(dict(entry, reason='hold_until_local_review', route='hold'))
                 continue
             trusted = (trusted_source and sha in reviewed_heads and sha_count[sha] == 1
                        and state == 'QUEUED' and pr.get('mergeable') == 'MERGEABLE')
@@ -103,7 +103,7 @@ def queue(prs, runners, probe_ok, reviewed_heads=frozenset(), existing_keys=froz
     proposed = []
     seen = set(existing_keys)
     for item in candidates:
-        if item['key'] in seen or slots[item['pool']] <= 0:
+        if item['route'] == 'hold' or item['key'] in seen or slots[item['pool']] <= 0:
             continue
         slots[item['pool']] -= 1
         seen.add(item['key'])

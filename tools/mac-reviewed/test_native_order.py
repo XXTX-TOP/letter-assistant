@@ -29,8 +29,8 @@ class Orders(unittest.TestCase):
     def test_busy_runner_routes_locally(self):
         self.assertEqual(self.plan([dict(MAC, busy=True)])['decision'], 'self_hosted')
 
-    def test_explicit_offline_only(self):
-        self.assertEqual(self.plan([dict(MAC, status='offline')])['decision'], 'hosted')
+    def test_offline_always_holds(self):
+        self.assertEqual(self.plan([dict(MAC, status='offline')])['decision'], 'hold')
         self.assertEqual(self.plan([], False)['decision'], 'hold')
         self.assertEqual(self.plan([MAC, MAC])['decision'], 'hold')
         self.assertEqual(self.plan([dict(MAC, busy=None)])['decision'], 'hold')
@@ -93,6 +93,13 @@ class Orders(unittest.TestCase):
                     orders.submit(plan)
             self.assertEqual(len(requests), 1)
             self.assertEqual(len(list(Path(root).rglob('*.json'))), 1)
+
+    def test_reject_even_forged_hosted_order(self):
+        plan = dict(self.plan(), decision='hosted')
+        with patch.object(orders, 'call') as cmd:
+            with self.assertRaisesRegex(ValueError, 'verified local Mac'):
+                orders.submit(plan)
+            cmd.assert_not_called()
 
     def test_latest_route_changed(self):
         plan = self.plan()

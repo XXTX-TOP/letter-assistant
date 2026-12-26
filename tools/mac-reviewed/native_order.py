@@ -88,7 +88,7 @@ def preflight(case, sha):
 def submit(plan):
     if plan['decision'] == 'keep_existing':
         return plan
-    require(plan['decision'] in ('self_hosted', 'hosted'), 'runner inventory unavailable')
+    require(plan['decision'] == 'self_hosted', 'only a verified local Mac can run ARM64')
     who = json.loads(call('gh', 'api', 'user'))
     require(who['login'] == 'XXTX-TOP' and who['id'] == 69441812, 'not the reviewed operator')
     sha, filename = plan['sha'], plan['workflow']
@@ -100,11 +100,11 @@ def submit(plan):
     fresh = preflight(filename[7:-4], sha)
     if fresh['decision'] == 'keep_existing':
         return fresh
-    require(fresh['decision'] == plan['decision'], 'route changed; inspect the latest inventory')
+    require(fresh['decision'] == 'self_hosted' and fresh['decision'] == plan['decision'], 'route changed; inspect the latest inventory')
     with (directory / (sha + '-' + filename + '.json')).open('x', encoding='utf-8') as stream:
         json.dump(fresh, stream)
     result = call('gh', 'workflow', 'run', filename, '--repo', REPO, '--ref', REF,
-                  '-f', 'arm64_route=' + fresh['decision'].replace('_', '-'),
+                  '-f', 'arm64_route=self-hosted',
                   '-f', 'reviewed_sha=' + sha)
     url = re.search(rb'https://github[.]com/XXTX-TOP/letter-assistant/actions/runs/[0-9]+', result)
     return dict(fresh, submitted=True, run_url=url[0].decode() if url else None)
