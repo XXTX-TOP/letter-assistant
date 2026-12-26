@@ -69,21 +69,54 @@ struct LetterPreviewCheck {
         const int count = int(paper.pages_.size());
         CHECK(count > 1 && paper.pages_.last().runs.size() >= 4);
         const auto *first = paper.layouts_.front().get();
+        // WA_DontShowOnScreen + offscreen only. Settle scroll-area layout
+        // before sampling the viewport, including after the second resize.
+        paper.show();
         qreal wideScale = 0;
         for (int width : {720, 310, 720}) {
+            paper.verticalScrollBar()->setValue(0);
             paper.resize(width,420);
-            QImage image(paper.size(), QImage::Format_ARGB32_Premultiplied);
-            paper.render(&image);
+            QApplication::processEvents();
+            auto *view = paper.viewport();
+            CHECK(view->isVisible() && view->width() > 0 && view->width() <= width);
             CHECK(paper.pages_.size()==count && first==paper.layouts_.front().get());
             CHECK(paper.verticalScrollBar()->maximum()>0);
             if (!wideScale) wideScale = paper.scale_;
             CHECK(width == 310 ? paper.scale_ < wideScale : paper.scale_ == wideScale);
-            // Check painted ink inside the sheet, away from the viewport frame.
-            int ink = 0;
-            for (int y=80; y<380; ++y)
-                for (int x=width/4; x<width*3/4; ++x)
-                    if (qGray(image.pixel(x,y)) < 100) ++ink;
-            CHECK(ink > 50);
+            // Check both the first page and a body page without table rules.
+            // Sample the visible A4 content, not the scroll area's outer frame.
+            CHECK(paper.pages_[1].cells.isEmpty());
+            bool painted = true;
+            for (int page : {0, 1}) {
+                paper.verticalScrollBar()->setValue(page * paper.stride_);
+                const auto glyphs = paper.pages_[page].runs.first().line().glyphRuns();
+                CHECK(!glyphs.isEmpty() && glyphs.first().rawFont().isValid());
+                const auto family = glyphs.first().rawFont().familyName().toUtf8();
+                const int top = paper.gap + page*paper.stride_ - paper.verticalScrollBar()->value();
+                const int y0 = qCeil(top + paper.start*paper.scale_);
+                const int y1 = qMin(view->height(), qFloor(top + paper.bottom*paper.scale_));
+                CHECK(y0 >= 0 && y1 > y0);
+                for (int dpr : {1, 2}) {
+                    QImage image(view->size()*dpr, QImage::Format_ARGB32_Premultiplied);
+                    image.setDevicePixelRatio(dpr);
+                    image.fill(Qt::transparent);
+                    view->render(&image);
+                    int ink = 0, white = 0, faint = 0;
+                    for (int y = y0*dpr; y < y1*dpr; ++y)
+                        for (int x = view->width()*dpr/4; x < view->width()*dpr*3/4; ++x) {
+                            const auto pixel = image.pixel(x,y);
+                            if (qAlpha(pixel) != 255) continue;
+                            if (qGray(pixel) < 100) ++ink;
+                            else if (qGray(pixel) == 255) ++white;
+                            else ++faint;
+                        }
+                    std::fprintf(stderr, "preview width=%d view=%dx%d page=%d dpr=%d y=%d..%d "
+                                 "font=%s ink=%d white=%d faint=%d\n",width,view->width(),view->height(),
+                                 page+1,dpr,y0,y1,family.constData(),ink,white,faint);
+                    painted = painted && white > 50 && ink > 50*dpr*dpr;
+                }
+            }
+            CHECK(painted);
             CHECK(paper.scale_*paper.widthA4 <= paper.viewport()->width());
             for (const auto &page : paper.pages_) {
                 CHECK(!page.runs.isEmpty());

@@ -797,8 +797,8 @@ int start(char *program, const QString &testRoot = {}, const QString &initial = 
     char *argv[] = {program, nullptr};
     DtkUi::DApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("letter-draft-editor"));
-    app.setProductName(QStringLiteral("工作联系函助手 · 草稿"));
-    app.setApplicationDescription(QStringLiteral("编辑和预览标题与正文，另存为 .ladraft 草稿。"));
+    app.setProductName(QStringLiteral("工作联系函助手（原生预览版）"));
+    app.setApplicationDescription(QStringLiteral("编辑本地草稿，填写工作联系函并导出 Word 文档。"));
     app.setVisibleMenuShortcutText(true);
     app.setDesktopFileName(QStringLiteral("io.github.XXTX_TOP.LetterDraft"));
     if (testRoot.isEmpty()) {

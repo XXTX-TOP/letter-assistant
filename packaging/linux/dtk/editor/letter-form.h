@@ -19,6 +19,7 @@
 #include <QGuiApplication>
 #include <QInputMethodEvent>
 #include <QJsonObject>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -27,6 +28,7 @@
 #include <QScopedValueRollback>
 #include <QScreen>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QShortcut>
 #include <QSplitter>
 #include <QTimer>
@@ -59,8 +61,21 @@ public:
         connect(this, &QLineEdit::cursorPositionChanged, this, reset);
     }
     bool composing = false;
+    QAction *wordExport = nullptr;
 
 protected:
+    void keyPressEvent(QKeyEvent *event) override {
+        // On X11 QLineEdit can take Ctrl+E as MoveToEndOfLine before
+        // the window shortcut runs. Route just that consumed key through
+        // the same action. The old draft title has no export action.
+        if (wordExport && event->keyCombination() == wordExport->shortcut()[0]) {
+            event->accept();
+            if (!event->isAutoRepeat()) wordExport->trigger();
+            return;
+        }
+        QLineEdit::keyPressEvent(event);
+    }
+
     void inputMethodEvent(QInputMethodEvent *event) override {
         QScopedValueRollback<bool> inside(receiving, true);
         const bool pending = !event->preeditString().isEmpty();
@@ -346,6 +361,8 @@ private:
         toggle->setCheckable(true);
         toggle->setChecked(true);
         auto *word = tool(QStringLiteral("导出 Word"), QStringLiteral("Ctrl+E"), "document-export", QStyle::SP_ArrowForward);
+        word->setAutoRepeat(false);
+        for (auto *line : lines) line->wordExport = word;
         menu->addSeparator();
         auto *leave = menu->addAction(QStringLiteral("关闭联系函"));
         leave->setShortcuts({QKeySequence(QStringLiteral("Ctrl+W")), QKeySequence(QStringLiteral("Ctrl+Q"))});
@@ -437,37 +454,46 @@ private:
         body->setPlainText(next.value(QStringLiteral("body")).toString());
         attachment->setPlainText(next.value(QStringLiteral("attachment")).toString());
         updatePreview();
-        auto *subject = lines.value(QStringLiteral("subject"));
-        subject->setFocus();
-        scroll->ensureWidgetVisible(subject, 0, 30);
+        lines.value(QStringLiteral("subject"))->setFocus();
+        // A new document starts at its own heading. Keep the reading position
+        // for ordinary edits, preview toggles and exports of the same letter.
+        scroll->verticalScrollBar()->setValue(0);
+        preview->verticalScrollBar()->setValue(0);
     }
 
-    bool validForWord(const QJsonObject &value) {
+    bool validForWrite(const QJsonObject &value, bool word) {
         const auto missing = [&](const char *key) {
             return value.value(QLatin1String(key)).toString().trimmed().isEmpty();
         };
+        const auto reject = [this](QWidget *field, const QString &problem) {
+            report(problem);
+            field->setFocus(Qt::OtherFocusReason);
+            scroll->ensureWidgetVisible(field, 0, 20);
+            return false;
+        };
+        if (word) {
+            if (missing("subject")) return reject(lines.value(QStringLiteral("subject")), QStringLiteral("请填写主题。"));
+            if (missing("to")) return reject(lines.value(QStringLiteral("to")), QStringLiteral("请填写收文单位。"));
+            if (missing("body")) return reject(body, QStringLiteral("请填写正文。"));
+            if (missing("org")) return reject(lines.value(QStringLiteral("org")), QStringLiteral("请填写发文单位。"));
+            if (missing("stem")) return reject(lines.value(QStringLiteral("stem")), QStringLiteral("请填写编号前缀。"));
+        }
+        // A draft can be incomplete, but its format requires a valid date and
+        // optional 1–3 digit sequence. Catch these before the file chooser.
         const auto date = value.value(QStringLiteral("date")).toString();
         const auto parsed = QDate::fromString(date, Qt::ISODate);
         const auto seq = value.value(QStringLiteral("seq")).toString();
-        QString problem;
-        if (missing("subject")) problem = QStringLiteral("请填写主题。");
-        else if (missing("to")) problem = QStringLiteral("请填写收文单位。");
-        else if (missing("body")) problem = QStringLiteral("请填写正文。");
-        else if (missing("org")) problem = QStringLiteral("请填写发文单位。");
-        else if (missing("stem")) problem = QStringLiteral("请填写编号前缀。");
-        else if (!parsed.isValid() || parsed.year() < 1900 || parsed.toString(Qt::ISODate) != date)
-            problem = QStringLiteral("请填写有效的发文日期，例如 2026-01-08。");
-        else if (seq.size() > 3 || std::any_of(seq.cbegin(), seq.cend(), [](QChar c) {
-                     return c < QLatin1Char('0') || c > QLatin1Char('9');
-                 })) problem = QStringLiteral("流水号限 1 至 3 位数字，也可留空。");
-        if (problem.isEmpty()) return true;
-        report(problem);
-        return false;
+        if (!parsed.isValid() || parsed.year() < 1900 || parsed.toString(Qt::ISODate) != date)
+            return reject(lines.value(QStringLiteral("date")), QStringLiteral("请填写有效发文日期，例如 2026-01-08。"));
+        if (seq.size() > 3 || std::any_of(seq.cbegin(), seq.cend(), [](QChar c) {
+                return c < QLatin1Char('0') || c > QLatin1Char('9');
+            })) return reject(lines.value(QStringLiteral("seq")), QStringLiteral("流水号限 1 至 3 位数字，也可留空。"));
+        return true;
     }
     bool write(Operation kind) {
         const bool word = kind == Operation::Word;
         const auto value = fields();
-        if (word && !validForWord(value)) return false;
+        if (!validForWrite(value, word)) return false;
         auto path = choose(kind);
         if (path.isEmpty() || composing() || fields() != value) return false;
         const auto suffix = word ? QStringLiteral(".docx") : QStringLiteral(".laletter");
@@ -559,7 +585,15 @@ public:
     int run(const QString &root) {
 #define CHECK_LETTER(ok) do { if (!(ok)) { std::fprintf(stderr, "letter form failed at %d\n", __LINE__); return 1; } } while (false)
         CHECK_LETTER(!isVisible() && fields() == blank() && lines.size() == 10);
-        CHECK_LETTER(!submit(Operation::Word) && choices == 0 && errors == 1);
+        // Deliver the key directly as on an X11 single-line shortcut override.
+        auto *subject = lines.value(QStringLiteral("subject"));
+        QKeyEvent invoke(QEvent::KeyPress, Qt::Key_E, Qt::ControlModifier);
+        QCoreApplication::sendEvent(subject, &invoke);
+        CHECK_LETTER(invoke.isAccepted() && choices == 0 && errors == 1 && fields() == saved);
+        QKeyEvent held(QEvent::KeyPress, Qt::Key_E, Qt::ControlModifier, QString(), true);
+        QCoreApplication::sendEvent(subject, &held);
+        CHECK_LETTER(choices == 0 && errors == 1 && fields() == saved);
+        std::puts("DTK6 blank letter Ctrl+E from subject blocked once before chooser OK");
         lines.value(QStringLiteral("subject"))->setText(QStringLiteral("合成联测 A&B <西区>"));
         lines.value(QStringLiteral("to"))->setText(QStringLiteral("模拟收文组"));
         lines.value(QStringLiteral("org"))->setText(QStringLiteral("模拟发文组"));
@@ -594,6 +628,18 @@ public:
         QInputMethodEvent cancel;
         QCoreApplication::sendEvent(body, &cancel);
         CHECK_LETTER(!composing() && fields() == first && !isVisible());
+        auto *bar = preview->verticalScrollBar();
+        bar->setValue(bar->maximum());
+        CHECK_LETTER(changeDraft(false) && bar->value() == 0);
+        auto *dateField = lines.value(QStringLiteral("date"));
+        dateField->setText(QStringLiteral("2025-02-29"));
+        CHECK_LETTER(!submit(Operation::Save) && choices == count && focusWidget() == dateField);
+        dateField->setText(QStringLiteral("2024-02-29"));
+        auto *seqField = lines.value(QStringLiteral("seq"));
+        seqField->setText(QStringLiteral("0A7"));
+        CHECK_LETTER(!submit(Operation::Save) && choices == count && focusWidget() == seqField);
+        CHECK_LETTER(seqField->text() == QStringLiteral("0A7") && errors == 5);
+        std::puts("DTK6 letter reset and draft validation before chooser OK");
         std::puts("DTK6 letter form OK: 13 fields, draft, Word, no overwrite, cancel, undo, IME");
 #undef CHECK_LETTER
         return 0;
