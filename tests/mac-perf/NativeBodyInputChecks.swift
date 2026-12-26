@@ -1,0 +1,110 @@
+#if PREVIEW_TEXTKIT
+import AppKit
+
+// No window, real input source, file data, pasteboard or accessibility access.
+@main @MainActor struct NativeBodyInputChecks {
+    static func main() {
+        let env = ProcessInfo.processInfo.environment
+        guard env["GITHUB_ACTIONS"] == "true", env["RUNNER_ENVIRONMENT"] == "github-hosted",
+              env["RUNNER_OS"] == "macOS" else { exit(64) }
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let view = NativeBodyInput(usingTextLayoutManager: true)
+        let current = NSRange(location: NSNotFound, length: 0)
+        let original = "甲𠮷旧稿乙"
+        let selected = NSRange(location: 3, length: 2)
+        var sent = [[String: Any]]()
+        func check(_ condition: Bool, line: Int = #line) {
+            if !condition { print("FAIL NativeBodyInput", line); exit(1) }
+        }
+        func open(_ id: Int, _ text: String, _ range: NSRange) -> Bool {
+            view.load(session: id, text: text, selection: range) { sent.append($0) }
+        }
+        func mark(_ word: String) {
+            view.setMarkedText(word, selectedRange: NSRange(location: word.utf16.count, length: 0),
+                               replacementRange: current)
+            check(view.hasMarkedText() && !view.canLeave && view.failure == nil)
+        }
+        func insert(_ text: String) { view.insertText(text, replacementRange: current) }
+
+        check(open(7, original, selected) && view.canLeave && view.textLayoutManager != nil)
+        guard let history = view.undoManager else { exit(2) }
+        history.groupsByEvent = false
+        func edit(_ action: () -> Void) {
+            view.breakUndoCoalescing()
+            history.beginUndoGrouping()
+            action()
+            view.breakUndoCoalescing()
+            history.endUndoGrouping()
+        }
+        for cancel in 0..<4 {
+            edit {
+                mark("x")
+                mark("xin")
+                check(!view.resignFirstResponder() && !open(8, "别稿", NSRange()))
+                switch cancel {
+                case 0: insert("")
+                case 1: view.cancelOperation(nil)
+                case 2: view.unmarkText()
+                default: view.setMarkedText("", selectedRange: NSRange(), replacementRange: current)
+                }
+            }
+            check(view.canLeave && view.string == original && view.selectedRange() == selected)
+            check(sent.isEmpty && !history.canUndo)
+        }
+        edit { mark("xin"); insert("新") }
+        check(view.string == "甲𠮷新乙" && !view.hasMarkedText() && sent.count == 1)
+        check(sent[0]["id"] as? Int == 7 && sent[0]["revision"] as? Int == 1 &&
+              sent[0]["location"] as? Int == 3 && sent[0]["removed"] as? String == "旧稿" &&
+              sent[0]["inserted"] as? String == "新" && sent[0]["start"] as? Int == 4)
+        check(!view.resignFirstResponder() && !open(8, "别稿", NSRange()))
+        check(!view.acknowledge(session: 6, revision: 1) && !view.acknowledge(session: 7, revision: 2))
+        edit {
+            mark("gao")
+            check(view.acknowledge(session: 7, revision: 1))
+            check(!view.canLeave && sent.count == 1)
+            insert("")
+        }
+        check(view.canLeave && view.string == "甲𠮷新乙" && sent.count == 1)
+        history.undo()
+        check(view.string == original && sent.count == 2 && sent[1]["inserted"] as? String == "旧稿")
+        history.redo()
+        check(!view.canLeave && view.string == "甲𠮷新乙" && sent.count == 2)
+        check(view.acknowledge(session: 7, revision: 2) && sent.count == 3)
+        check(!view.acknowledge(session: 7, revision: 2) && !view.canLeave)
+        check(view.acknowledge(session: 7, revision: 3) && view.canLeave)
+        check(!open(7, "别稿", NSRange()) && !open(8, original, NSRange(location: 2, length: 0)))
+        check(open(8, "别稿", NSRange()) && !history.canUndo && !history.canRedo)
+        edit { insert("文") }
+        check(!view.acknowledge(session: 7, revision: 1) && !view.canLeave)
+        check(view.acknowledge(session: 8, revision: 1) && view.canLeave && sent.count == 4)
+        check(view.window == nil && view.failure == nil)
+        // Two distant edits while awaiting the same acknowledgement. The
+        // original controller sent 3,001 characters for this case.
+        check(open(9, String(repeating: "核查", count: 19000), NSRange()))
+        edit { insert("始") }
+        edit {
+            view.setSelectedRange(NSRange(location: 400, length: 1))
+            insert("改")
+            view.setSelectedRange(NSRange(location: 3400, length: 1))
+            insert("终")
+        }
+        check(sent.count == 5 && !view.canLeave)
+        check(view.acknowledge(session: 9, revision: 1) && sent.count == 6)
+        let parts = sent[5]["changes"] as? [[String: Any]]
+        check(parts?.compactMap { $0["location"] as? Int } == [400, 3400])
+        check(parts?.compactMap { $0["inserted"] as? String } == ["改", "终"])
+        check(sent[5]["length"] as? Int == 38001 && sent[5]["baseRevision"] as? Int == 1)
+        check(view.acknowledge(session: 9, revision: 2) && view.canLeave)
+        // A second writer changed the storage. Do not guess where the old
+        // selection belongs, even if the replacement kept the same length.
+        check(open(10, original, selected))
+        edit { mark("xin") }
+        view.textStorage?.replaceCharacters(in: NSRange(location: 0, length: 1), with: "丙")
+        let altered = view.string
+        view.cancelOperation(nil)
+        check(view.string == altered && sent.count == 6 && !view.canLeave && view.failure == .outOfSync)
+        check(!open(11, "新稿", NSRange()))
+        print("OK NativeBodyInput: cancel x4, UTF-16 selection, commit, undo/redo, stale ack, switch, sparse replay, stale mark")
+    }
+}
+#endif
