@@ -26,6 +26,7 @@ struct NativeParagraphContextTest {
         let prefix:String
         let recent:String?
         let admitted:Bool
+        let referenceAdmitted:Bool
         let choices:[String]
         let suppressed:Bool
         let prefixSuppressed:Bool
@@ -33,13 +34,24 @@ struct NativeParagraphContextTest {
     static func fixedSafety(_ path:String,policy:SemanticCompletionPolicy,grammar:SemanticCompositionGrammar){
         let rows=read(path,FixedSafety.self)
         guard rows.count==232, Set(rows.map(\.id)).count==rows.count else { Report.fail("fixed-count") }
-        var suppressed=0,attempt=0
+        var suppressed=0,attempt=0,live=0,late=0
+        var early=Set<String>()
         for (index,row) in rows.enumerated() {
-            let options=row.admitted ? policy.candidates(kind:row.kind,prefix:row.prefix):[]
+            // Exercise the original fixed policy even for the synthetic cases
+            // the newer editor blocks before they can reach the native worker.
+            let options=row.referenceAdmitted ? policy.candidates(kind:row.kind,prefix:row.prefix):[]
             let stop = !options.isEmpty && grammar.suppressFixedRoute(prefix:row.prefix,recent:row.recent)
             let prefixStop = !options.isEmpty && grammar.suppressFixedRoute(prefix:row.prefix,recent:nil)
             guard options==row.choices,stop==row.suppressed,prefixStop==row.prefixSuppressed
             else { Report.fail("fixed-parity", sample:index+1) }
+            if row.admitted {
+                guard row.referenceAdmitted else { Report.fail("fixed-admission", sample:index+1) }
+                if !options.isEmpty { live+=1 }
+                if stop { late+=1 }
+            } else if row.referenceAdmitted {
+                guard stop, row.recent?.contains("金额")==true else { Report.fail("fixed-privacy", sample:index+1) }
+                early.insert(row.id)
+            }
             if stop{suppressed+=1}
             if !options.isEmpty{attempt+=1}
         }
@@ -47,6 +59,7 @@ struct NativeParagraphContextTest {
             guard grammar.suppressFixedRoute(prefix:"请协助核",recent:unsafe) else { Report.fail("fixed-unsafe") }
         }
         guard attempt==202 && suppressed==61 else { Report.fail("fixed-totals") }
+        guard early==["Z75","Y41","W41"], live==199, late==58 else { Report.fail("fixed-privacy-totals") }
         for text in ["材料已移交。无需反馈。","材料已移交；　特此通知。","已收到， 请知悉。","请阅。无须另行回复。"]{
             guard !policy.candidates(kind:"函",prefix:text).isEmpty,
                   grammar.suppressFixedRoute(prefix:text,recent:nil) else { Report.fail("fixed-suppress") }

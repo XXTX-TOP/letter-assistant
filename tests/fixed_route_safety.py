@@ -9,12 +9,26 @@ assert hashlib.sha256(fixture.read_bytes()).hexdigest()=='9a262c2b2dc97daddc0ded
 rows=list(map(json.loads,fixture.read_text().splitlines()))
 contexts=list(map(json.loads,Path(sys.argv[2]).read_text().splitlines()))
 assert len(rows)==len(contexts)==232
+# Freeze the input cohort for *offline* worker parity independently of the
+# current JS privacy gate. These are all 19 denials recorded with
+# src/semantic-completion.js blob 59cfaf3bbd77b72514d2058df9dede98fdacd5e9.
+# The original digest below still pins every context, decision and candidate.
+reference_denied=set('X04 X24 X27 X28 X29 X30 Z73 Z74 Z76 Z77 Z80 Y42 Y43 Y45 Y46 W40 W42 W44 W46'.split())
+amount_cases={r['id'] for r in rows if '金额' in r['text']}
+assert amount_cases=={'X29','Z75','Y41','Y45','W41'}
+protected=amount_cases-reference_denied  # X29 and Y45 already failed the original gate.
+assert protected=={'Z75','Y41','W41'}
+expected_denied=reference_denied | amount_cases
+assert len({r['id'] for r in contexts}) == len(rows)
+for x in contexts:
+    assert x['admitted'] is (x['id'] not in expected_denied), 'unexpected JS admission: '+x['id']
 expected=set('N077,N084,X23,X31,X36,Z41,Z42,Z43,Z46,Z47,Z49,Z50,Z51,Z52,Z53,Z54,Z55,Z56,Z57,Z58,Z59,Z60,Z61,Z62,Z63,Z68,Z69,Z70,Z75,Z78,Z79,Y29,Y30,Y31,Y32,Y33,Y34,Y35,Y37,Y38,Y41,Y44,Y47,W21,W22,W23,W24,W26,W27,W28,W29,W30,W31,W32,W33,W34,W36,W39,W41,W43,W45'.split(','))
 h=hashlib.sha256();stops=set();positive=0;available=0;fixed=0;out=[]
 for row,x in zip(rows,contexts):
     assert row['id']==x['id']
-    options=c.choices(x['kind'],x['prefix'],d) if x['admitted'] else []
-    fields=[x['id'],x['kind'],x['prefix'],x['recent'],x['admitted'],options]
+    reference=x['id'] not in reference_denied
+    options=c.choices(x['kind'],x['prefix'],d) if reference else []
+    fields=[x['id'],x['kind'],x['prefix'],x['recent'],reference,options]
     h.update((json.dumps(fields,ensure_ascii=False,separators=(',',':'))+'\n').encode())
     stop=bool(options and c.suppress_fixed_route(x['prefix'],x['recent'],g))
     prefix_stop=bool(options and c.suppress_fixed_route(x['prefix'],None,g))
@@ -23,10 +37,15 @@ for row,x in zip(rows,contexts):
         assert not row['target'],'positive fixed path suppressed '+row['id']
         stops.add(row['id'])
     assert not prefix_stop or stop,'worker prefix guard may not veto a native permitted case'
-    out.append({'id':x['id'],'kind':x['kind'],'prefix':x['prefix'],'recent':x['recent'],'admitted':x['admitted'],'choices':options,'suppressed':stop,'prefixSuppressed':prefix_stop})
+    out.append({'id':x['id'],'kind':x['kind'],'prefix':x['prefix'],'recent':x['recent'],
+                'admitted':x['admitted'],'referenceAdmitted':reference,'choices':options,
+                'suppressed':stop,'prefixSuppressed':prefix_stop})
 assert h.hexdigest()=='29d3a29068478188e583ca9a63ed62ea896255a19b9a06a5b0754f7309098762','existing admission or fixed candidate list changed'
 assert positive==129 and available==61 and fixed==202
 assert stops==expected
+assert protected <= stops
+assert sum(bool(x['choices']) and x['admitted'] for x in out)==199
+assert {x['id'] for x in out if x['admitted'] and x['suppressed']}==expected-protected
 # Keep the frozen matrix intact. A subsequent request must remain available
 # even if a preceding sentence on the same physical line was already closed.
 closed=('材料已移交。无需反馈。','材料已移交；　特此通知。','已收到， 请知悉。','请阅。无须另行回复。')
@@ -58,4 +77,4 @@ with os.fdopen(ri,'rb',buffering=0) as si,os.fdopen(wo,'wb',buffering=0) as so,o
         assert recv()=={'id':ident,'suffix':value}
     co.close();t.join(3);assert not t.is_alive() and result==[0] and seen==['请协助核']
 Path(sys.argv[3]).write_text(''.join(json.dumps(x,ensure_ascii=False,separators=(',',':'))+'\n' for x in out))
-print('PASS fixed safety real JS admission and exact candidate preservation: 232 rows, 129 positive, 103 negative, 202 fixed routes, 61 available-gold fixed retained, 61 negative suppressions, 0 positive suppressions; actual bounded worker mock chooses only valid stem; no inference')
+print('PASS fixed safety: 232 rows, 129 positive, 103 negative; frozen worker 202 fixed, 61 available-gold, 61 suppressed; live JS 199 fixed, 3 early privacy denials and 58 later suppressions; 0 positive suppressions; no inference')
