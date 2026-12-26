@@ -103,17 +103,19 @@ else: raise SystemExit(3)""", negative.name)
     version=versions[0]
     assert re.fullmatch(r"[0-9.]+",version) and int(version.split('.')[0])>=26
     mark("SDK "+version)
-    if case in ("compile105","compile112","compilecombo","compile39","compile43"):
+    if case.startswith("compile"):
         build = [*py,"packaging/swift_build.py","arm64","--module-cache",str(base/"modules")]
-        options = {"LETTER_SWIFT_OBJECT_CACHE":str(base/"objects")} if case=="compile105" else {}
+        cached=case not in {"compile112","compilecombo","compile39","compile43"}
+        options = {"LETTER_SWIFT_OBJECT_CACHE":str(base/"objects")} if cached else {}
         result = stage(case, *build,"--output",str(base/"one"), extra=options,seconds=360)
         stage("application architecture","/usr/bin/lipo","-archs","one",marker="arm64")
-        if case=="compile105":
+        if cached:
             assert b"Swift object cache MISS:" in result
             relink = stage("repeat from isolated cache",*build,"--output",str(base/"two"),extra=options)
-            assert b"Swift object cache HIT: 24 objects" in relink and b"Swift object cache MISS" not in relink
+            count = len(json.loads((control/"lock.json").read_bytes())[case])-1
+            assert f"Swift object cache HIT: {count} objects".encode() in relink and b"Swift object cache MISS" not in relink
             stage("relinked architecture","/usr/bin/lipo","-archs","two",marker="arm64")
-            mark("PASS fresh link and 24 object cache hit (no install)")
+            mark(f"PASS fresh link and {count} object cache hit (no install)")
         elif case in ("compile112","compilecombo"):
             libs = stage("linked frameworks","/usr/bin/otool","-L","one")
             assert b"/Vision.framework/" in libs and b"libsqlite3" in libs
@@ -139,12 +141,12 @@ else: raise SystemExit(3)""", negative.name)
     elif case == "pdf":
         args += ["-framework","Cocoa","-framework","PDFKit","packaging/NativePDFReview.swift","tools/apple-reviewed-fixtures/pdf-core.swift"]
         token="PASS native PDFKit generated two-page import, annotation stripping, text search, source bytes and invalid/remote rejection; non-GUI"
-    elif case == "policy":
+    elif case in ("policy","policy74"):
         args += ["-O","-D","LETTER_DISABLE_FOUNDATION_MODELS","-framework","Cocoa","-framework","WebKit",
                  "packaging/NativeAI.swift","tests/NativeFunctionPolicyTest.swift"]
         inputs = ["tests/route-policy-90.json"]
         token=None
-    elif case == "semantic":
+    elif case == "semantic" or case.startswith("context"):
         args += ["-framework","Cocoa","-framework","WebKit","packaging/NativeAI.swift",
                  "packaging/NativeSemanticCompletion.swift","tests/NativeSemanticCompletionTest.swift"]
         inputs = ["local_ai"]
@@ -183,13 +185,13 @@ else: raise SystemExit(3)""", negative.name)
     if case=="kimi70":
         assert b"Qwen OS-sandboxed synthetic subprocess, byte limit and cancellation checks passed" in evidence.splitlines()
         mark("PASS PR 70 arm64 native card, limits and cancellation; synthetic only, no inference")
-    if case=="policy":
+    if case in ("policy","policy74"):
         report=json.loads(evidence)
         assert report["failures"]==[] and report["wrongly_allowed"]==0 and len(report["rows"])==90
         assert report["real_model_calls"]==0 and report["actual_tools_executed"]==0
         assert (report["strong"],report["weak_model_gate"],report["negative_rejected"])==(42,4,44)
         mark("PASS 90 routes, 44 rejected, no model or tool invocation")
-    if case=="semantic":
+    if case in ("semantic","context87","context92","context98"):
         assert b"PASS actual cancelled manual task drained before one-time continuation" in evidence.splitlines()
         mark("PASS cancelled task, context and privacy checks without model calls")
     if case=="speech":
@@ -204,11 +206,12 @@ else: raise SystemExit(3)""", negative.name)
 
 
 def launch():
-    global negative, base, env
+    global negative, base, env, control
+    control = Path.cwd()
     os.umask(0o077)
     case=sys.argv[1]
     lock=json.loads(Path("lock.json").read_bytes())
-    assert case in {"kimi70","language","speech","vision","sqlite","intent","metadata","pdf","semantic","policy","compile105","compile112","compilecombo","compile39","compile43"}
+    assert case in ('compile105', 'compile112', 'compile39', 'compile43', 'compile44', 'compile49', 'compile61', 'compile72', 'compile74', 'compile87', 'compilecombo', 'context56', 'context66', 'context72', 'context87', 'context92', 'context98', 'intent', 'kimi70', 'language', 'metadata', 'pdf', 'policy', 'policy74', 'semantic', 'speech', 'sqlite', 'vision') and case in lock
     prefix="letter-"+("ocr" if case=="vision" else case)+"-reviewed."
     with tempfile.TemporaryDirectory(dir="/private/tmp",prefix=prefix) as root, \
          tempfile.NamedTemporaryFile(dir="/private/tmp",prefix="letter-deny-") as negative:

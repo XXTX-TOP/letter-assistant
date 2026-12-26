@@ -14,18 +14,40 @@ jobs:
       github.repository_id == '1494600358' && github.actor_id == '69441812' &&
       github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       github.ref == 'refs/heads/codex/selfhost-mac-arm64-smoke-1224' &&
-      github.event.before == 'ad8b5cdf5fd52cde8cdcf1fc887537dbbe08547b' &&
+      github.event.before == '16205289aac7eab4364fa0c7054c6746e04da7c5' &&
       !github.event.created && !github.event.deleted && !github.event.forced &&
       github.run_attempt == '1' && github.workflow_sha == github.sha
     name: ARM64 · ${{ matrix.target }}
     strategy:
       fail-fast: false
-      max-parallel: 7
+      max-parallel: 10
       matrix:
         include:
-          - target: kimi70
+          - target: compile44
+            pool: letter-mac-pool-build
+          - target: context66
             pool: letter-mac-pool-check
-          - target: metadata
+          - target: compile49
+            pool: letter-mac-pool-build
+          - target: context72
+            pool: letter-mac-pool-check
+          - target: compile61
+            pool: letter-mac-pool-build
+          - target: context87
+            pool: letter-mac-pool-check
+          - target: compile72
+            pool: letter-mac-pool-build
+          - target: context98
+            pool: letter-mac-pool-check
+          - target: compile87
+            pool: letter-mac-pool-build
+          - target: policy74
+            pool: letter-mac-pool-check
+          - target: context56
+            pool: letter-mac-pool-check
+          - target: compile74
+            pool: letter-mac-pool-build
+          - target: context92
             pool: letter-mac-pool-check
     runs-on: [self-hosted, macOS, ARM64, '${{ matrix.pool }}']
     timeout-minutes: 12
@@ -56,7 +78,7 @@ jobs:
               -o "$file" "https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/$CONTROL_COMMIT/tools/mac-reviewed/$file"
             printf '%s  %s\n' "$digest" "$file" | isolated /usr/bin/shasum -a 256 -c -
           done <<'PIN'
-          19c90dd58cf38e563bf986bf0cdc8cc4298620e6f05cb2e39341917a78507185 proof.py
-          fa723efdf63e6512260273454eb1865ce1522d84dd96c04daa796821aecde6b2 lock.json
+          0771c7bf7d7a6f04e3c33319d873fad995aa21f671dfed8d9466b37d721f8252 proof.py
+          16a882f639d3372a44515951811414347b90918abd4bd77564963e456acbe79f lock.json
           PIN
           isolated /usr/bin/python3 -I -B proof.py "$CASE_NAME"
