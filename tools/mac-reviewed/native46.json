@@ -1,0 +1,226 @@
+{
+  "applanguage": {
+    "packaging/LayoutProof.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      24303,
+      "721f33a75aa45a0cbe9d44ae5b1da9177c8bb824769594d37aadb7f6fadcbc75"
+    ],
+    "packaging/MacInspector.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      11080,
+      "4543e55077e52d3199c94b0d35cd7a6743c89c3e79b71a2d07abaf159c19c69a"
+    ],
+    "packaging/MacWorkspace.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      23092,
+      "b2935143bf0831365c02be1f2da10cd63fac50ef17bfcedf05313642db0432fa"
+    ],
+    "packaging/NativeAI.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      61819,
+      "6e5884d55ba2ced3dc4944f054e80200b6bdd219ce0069f273d53d17f6ca03d4"
+    ],
+    "packaging/NativeFileIntegrity.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      13969,
+      "08d331eeae20bf50fbad1207ed598d38d167cce6e255bea3b0b589ffab4ae016"
+    ],
+    "packaging/NativeFiles.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      24316,
+      "5ca5bc2c5e6307c79a9d343bd5932c34b0435b184ea1d5479bdbe04b096e52dc"
+    ],
+    "packaging/NativeHelp.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      3026,
+      "ea155d3cac387a544976f1611aedba939779a4414b3b5606c99f5afae7c11f24"
+    ],
+    "packaging/NativeLanguage.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      14276,
+      "19e4cc527d5a1797ba7637967a29138cece35eb7cd1b271f43465fe2c94be58a"
+    ],
+    "packaging/NativeMedia.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      20823,
+      "ffb1a5ded244293e93109b3d4d4d600a91e4d7caa4a2560629c5d660dbadadde"
+    ],
+    "packaging/NativeModelManager.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      28528,
+      "0934169078e9bc569a95aa8f2270f8c4fd0c1dfdc18c9e906592b7c9bb080bb9"
+    ],
+    "packaging/NativePeer.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      7207,
+      "2853877d978fd5f7cc1be3e3c49b2ee2a3385773bca2fb496bc8e5a09b9a9068"
+    ],
+    "packaging/NativeQuickLook.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      12885,
+      "6fb47a7001888cbcf929c52644f97be27905da66ba107793b526384b0f08fc87"
+    ],
+    "packaging/NativeSemanticCompletion.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      21644,
+      "7384ea5d6bd3de80997ded565debbd3648559bd8b87bbd7b58fbc7557d77e3bf"
+    ],
+    "packaging/NativeSpeech.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      25382,
+      "f5903f5915c5b8d8acddad9d3ba5ffd562ff89c540cc9259cc1095ccae710948"
+    ],
+    "packaging/NativeThumbnails.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      17171,
+      "fbf9d627a7d0f3c0018491a47194c11a6b3b40e928b07f692a000c01f4c3b0d8"
+    ],
+    "packaging/NativeVault.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      8409,
+      "b8cd2c256392899fff3109482e050715ca199524106d6a8b8bbfaea001b26bd7"
+    ],
+    "packaging/Updates.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      23550,
+      "4142ea17c09ce13fd6aa13fc3c18493bf7e0df8a6bcead1676a2b1a5aa954a62"
+    ],
+    "packaging/VaultStore.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      24239,
+      "3c0d9106142997f82d09620a7cf96bbb7da1595a7e769ee1a1e90e9bdb90672a"
+    ],
+    "packaging/WordAddin.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      4278,
+      "d22dc5e124654d332988b92dff9881243888891d232fc3ebac115a20f79c0f3d"
+    ],
+    "packaging/main.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      35972,
+      "6389862a1711a62f9aba38a5982037b822ee1aa0a7852ab1013808e067f1dc5a"
+    ],
+    "packaging/swift_build.py": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      7668,
+      "604bdfbe320c21ef95368ee11a2e236aa77904c341eff69e8a5780e5863862fa"
+    ],
+    "tests/NativeLanguageTest.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      2981,
+      "2f1a1c5f6c30077d3b9f470ec1a582d175042441a673af3d49037ff319ca5123"
+    ]
+  },
+  "appspeech": {
+    "packaging/LayoutProof.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      24303,
+      "721f33a75aa45a0cbe9d44ae5b1da9177c8bb824769594d37aadb7f6fadcbc75"
+    ],
+    "packaging/MacInspector.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      11080,
+      "4543e55077e52d3199c94b0d35cd7a6743c89c3e79b71a2d07abaf159c19c69a"
+    ],
+    "packaging/MacWorkspace.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      23092,
+      "b2935143bf0831365c02be1f2da10cd63fac50ef17bfcedf05313642db0432fa"
+    ],
+    "packaging/NativeAI.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      61819,
+      "6e5884d55ba2ced3dc4944f054e80200b6bdd219ce0069f273d53d17f6ca03d4"
+    ],
+    "packaging/NativeFileIntegrity.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      13969,
+      "08d331eeae20bf50fbad1207ed598d38d167cce6e255bea3b0b589ffab4ae016"
+    ],
+    "packaging/NativeFiles.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      24316,
+      "5ca5bc2c5e6307c79a9d343bd5932c34b0435b184ea1d5479bdbe04b096e52dc"
+    ],
+    "packaging/NativeHelp.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      3026,
+      "ea155d3cac387a544976f1611aedba939779a4414b3b5606c99f5afae7c11f24"
+    ],
+    "packaging/NativeLanguage.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      14276,
+      "19e4cc527d5a1797ba7637967a29138cece35eb7cd1b271f43465fe2c94be58a"
+    ],
+    "packaging/NativeMedia.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      20823,
+      "ffb1a5ded244293e93109b3d4d4d600a91e4d7caa4a2560629c5d660dbadadde"
+    ],
+    "packaging/NativeModelManager.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      28528,
+      "0934169078e9bc569a95aa8f2270f8c4fd0c1dfdc18c9e906592b7c9bb080bb9"
+    ],
+    "packaging/NativePeer.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      7207,
+      "2853877d978fd5f7cc1be3e3c49b2ee2a3385773bca2fb496bc8e5a09b9a9068"
+    ],
+    "packaging/NativeQuickLook.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      12885,
+      "6fb47a7001888cbcf929c52644f97be27905da66ba107793b526384b0f08fc87"
+    ],
+    "packaging/NativeSemanticCompletion.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      21644,
+      "7384ea5d6bd3de80997ded565debbd3648559bd8b87bbd7b58fbc7557d77e3bf"
+    ],
+    "packaging/NativeSpeech.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      25382,
+      "f5903f5915c5b8d8acddad9d3ba5ffd562ff89c540cc9259cc1095ccae710948"
+    ],
+    "packaging/NativeThumbnails.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      17171,
+      "fbf9d627a7d0f3c0018491a47194c11a6b3b40e928b07f692a000c01f4c3b0d8"
+    ],
+    "packaging/NativeVault.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      8409,
+      "b8cd2c256392899fff3109482e050715ca199524106d6a8b8bbfaea001b26bd7"
+    ],
+    "packaging/Updates.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      23550,
+      "4142ea17c09ce13fd6aa13fc3c18493bf7e0df8a6bcead1676a2b1a5aa954a62"
+    ],
+    "packaging/VaultStore.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      24239,
+      "3c0d9106142997f82d09620a7cf96bbb7da1595a7e769ee1a1e90e9bdb90672a"
+    ],
+    "packaging/WordAddin.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      4278,
+      "d22dc5e124654d332988b92dff9881243888891d232fc3ebac115a20f79c0f3d"
+    ],
+    "packaging/main.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      35972,
+      "6389862a1711a62f9aba38a5982037b822ee1aa0a7852ab1013808e067f1dc5a"
+    ],
+    "packaging/swift_build.py": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      7668,
+      "604bdfbe320c21ef95368ee11a2e236aa77904c341eff69e8a5780e5863862fa"
+    ],
+    "tests/NativeSpeechTest.swift": [
+      "ddcece683a99bc0dc89be3441526afec73132280",
+      9426,
+      "ee85c4c28cbf25adc46e09dc0329a34d1897c3891b7ca9f1c01524cd805b08ba"
+    ]
+  }
+}
