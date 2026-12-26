@@ -34,11 +34,22 @@ def fetch(item):
     assert re.fullmatch(r"(packaging|tests|tools/apple-reviewed-fixtures)/[A-Za-z0-9_-]+[.](swift|py)",path)
     assert 0 < size < 500000
     url = f"https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/{sha}/{path}"
-    data = subprocess.check_output(
-        ["/usr/bin/curl", "-q", "--proto", "=https", "-fsS", "--retry", "2",
-         "--connect-timeout", "10", "--max-time", "35", "--max-filesize", str(size), url],
-        stderr=subprocess.DEVNULL, timeout=115)
-    assert len(data)==size and hashlib.sha256(data).hexdigest()==expected
+    # A failed HTTP response must never be concatenated with a successful retry.
+    for trial in range(3):
+        request = subprocess.run(
+            ["/usr/bin/curl", "-q", "--proto", "=https", "-fsS", "--connect-timeout", "10",
+             "--max-time", "35", "--max-filesize", str(size), "--header","Accept-Encoding: identity",
+             "--write-out", "%{response_code}", url],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=45)
+        data, status = request.stdout[:-3], request.stdout[-3:]
+        if request.returncode==0 and status==b"200" and len(data)==size:
+            break
+        mark(f"Retry {path} transfer {trial+1}: code={request.returncode} bytes={len(data)}/{size} status={int(status) if status.isdigit() else 0}")
+    else:
+        raise RuntimeError("source transfer")
+    if hashlib.sha256(data).hexdigest()!=expected:
+        mark("REJECTED source digest: "+path)
+        raise ValueError("source integrity")
     target = Path(path)
     target.parent.mkdir(exist_ok=True, parents=True)
     with target.open("xb") as stream:
@@ -47,7 +58,7 @@ def fetch(item):
 
 def stage(label, *cmd, seconds=130, marker=None, extra=None):
     mark("START "+label)
-    with open("private.log", "wb") as log:
+    with open("private.log", "wb") as log, open("errors.log","wb") as errors:
         process = subprocess.Popen(
             ["/usr/bin/sandbox-exec", "-f", "review.sb", *cmd],
             stdout=log, stderr=log, start_new_session=True, env={**env, **(extra or {})})
@@ -62,7 +73,7 @@ def stage(label, *cmd, seconds=130, marker=None, extra=None):
     if code or marker is not None and marker.encode() not in data.splitlines():
         reasons = [s for s in ("permission denied", "operation not permitted", "sandbox",
                                "precondition failed", "assertion failed", "error:", "fatal error")
-                   if s.encode() in data.lower()]
+                   if s.encode() in (data+Path("errors.log").read_bytes()).lower()]
         mark(f"FAIL {label} exit={code} reason={','.join(reasons) or 'result'}")
         sys.exit(1)
     mark("PASS "+label)
@@ -81,7 +92,11 @@ except PermissionError: pass
 else: raise SystemExit(3)""", negative.name)
     stage("ARM64", "/usr/bin/uname", "-m", marker="arm64")
     sdk = stage("SDK", "/usr/bin/xcrun","--sdk","macosx","--show-sdk-version")
-    version = sdk.decode().strip()
+    versions = re.findall(r"(?m)^([0-9]+[.][0-9]+(?:[.][0-9]+)?)\s*$",sdk.decode())
+    if len(versions)!=1:
+        mark(f"SDK response lines={len(sdk.splitlines())} numericVersions={len(versions)}")
+        raise RuntimeError("SDK detection")
+    version=versions[0]
     assert re.fullmatch(r"[0-9.]+",version) and int(version.split('.')[0])>=26
     mark("SDK "+version)
     if case in ("compile105","compile112","compilecombo"):
@@ -109,6 +124,9 @@ else: raise SystemExit(3)""", negative.name)
         assert not os.path.lexists("/this-test-audio-does-not-exist.wav")
         args += ["packaging/NativeSpeech.swift","tests/NativeSpeechTest.swift"]
         token="Limits and native sheet state PASS (mock transcription only; no audio inference)"
+    elif case == "sqlite":
+        args += ["-framework","WebKit","-lsqlite3","packaging/NativeFilingSQLite.swift","tests/NativeFilingSQLiteTest.swift"]
+        token="PASS actual in-memory SQLite literal Han, exact number/date isolation, rollback, stale generation, privacy schema, deletion/rebuild; stop epoch, clear barrier, queue and failure state"
     elif case == "vision":
         args += ["-O","-framework","Cocoa","-framework","WebKit","-framework","Vision",
                  "packaging/Updates.swift","packaging/NativeMedia.swift","tools/apple-reviewed-fixtures/ocr-core.swift"]
@@ -134,7 +152,7 @@ def launch():
     os.umask(0o077)
     case=sys.argv[1]
     lock=json.loads(Path("lock.json").read_bytes())
-    assert case in {"language","speech","vision","compile105","compile112","compilecombo"}
+    assert case in {"language","speech","vision","sqlite","compile105","compile112","compilecombo"}
     prefix="letter-"+("ocr" if case=="vision" else case)+"-reviewed."
     with tempfile.TemporaryDirectory(dir="/private/tmp",prefix=prefix) as root, \
          tempfile.NamedTemporaryFile(dir="/private/tmp",prefix="letter-deny-") as negative:
@@ -157,5 +175,7 @@ if __name__ == "__main__":
     try:
         launch()
     except Exception as error:
-        mark("STOP "+type(error).__name__)
+        import traceback
+        trace = traceback.extract_tb(error.__traceback__)
+        mark("STOP "+type(error).__name__+" at "+",".join(str(row.lineno) for row in trace if row.filename.endswith("proof.py")))
         sys.exit(1)

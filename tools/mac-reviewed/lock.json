@@ -409,6 +409,18 @@
       "ee85c4c28cbf25adc46e09dc0329a34d1897c3891b7ca9f1c01524cd805b08ba"
     ]
   },
+  "sqlite": {
+    "packaging/NativeFilingSQLite.swift": [
+      "11c1db2ce0f55627afdee21ec289724ecd011d4c",
+      12035,
+      "97346e3d8164c7cd8155699bed791fc6451138b6087ee75dfcbf933a37b315ef"
+    ],
+    "tests/NativeFilingSQLiteTest.swift": [
+      "11c1db2ce0f55627afdee21ec289724ecd011d4c",
+      4724,
+      "cb943ceeea9b8696a34599b7ca2207af6cfad26c7a28cf5cb987eee01fb09532"
+    ]
+  },
   "vision": {
     "packaging/NativeMedia.swift": [
       "2efd183d992947c92b32e722c4884d1feec4c258",
