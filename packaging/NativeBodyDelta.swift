@@ -122,6 +122,34 @@ import AppKit
         return change
     }
 
+    // Called only when the compact delta exceeded its transport limit.
+    // A long cancelled composition must not create a synthetic revision.
+    fileprivate func bulk(from observed: NSTextStorage?, selection caret: NSRange,
+                          base: Int, session: Int) throws -> [String: Any]? {
+        guard !broken, let storage, storage === observed, size == storage.length,
+              base == revision, dirty != nil else { throw Fault.outOfSync }
+        let before = shadow.length
+        guard size <= Self.bodyLimit, before <= Self.bodyLimit else { throw Fault.oversized }
+        let current = storage.mutableString
+        guard valid(caret, size), boundary(current, caret.location), boundary(current, NSMaxRange(caret))
+        else { throw Fault.invalidRange }
+        let text = current.substring(with: NSRange(location: 0, length: size))
+        if before == size && (shadow as String).utf16.elementsEqual(text.utf16) {
+            dirty = nil
+            regions.removeAll(keepingCapacity: true)
+            return nil
+        }
+        guard max(size, before) > 4096 else { throw Fault.oversized }
+        shadow.setString(text)
+        dirty = nil
+        regions.removeAll(keepingCapacity: true)
+        revision += 1
+        return ["key": "bulk", "id": session, "baseRevision": base, "revision": revision,
+                "beforeLength": before, "length": size, "text": text,
+                "start": caret.location, "count": caret.length]
+    }
+    static let bodyLimit = 50_000
+
     var isSettled: Bool { !broken && dirty == nil && storage?.length == shadow.length }
     private(set) var revision = 0
     private(set) var events = 0
@@ -289,6 +317,19 @@ import AppKit
             return try sparse(from: storage, selection: selection, marked: marked).map(Delivery.batch)
         }
         return try next(from: storage, selection: selection, marked: marked).map(Delivery.single)
+    }
+
+    func inputMessage(from storage: NSTextStorage?, selection: NSRange,
+                      marked: Bool) throws -> [String: Any]? {
+        guard !marked, confirmed == source.revision else { return nil }
+        guard let storage else { throw NativeBodyDelta.Fault.outOfSync }
+        guard storage.length <= NativeBodyDelta.bodyLimit else { throw NativeBodyDelta.Fault.oversized }
+        do {
+            return try delivery(from: storage, selection: selection, marked: false,
+                                plainText: true)?.message(session: session)
+        } catch NativeBodyDelta.Fault.oversized {
+            return try source.bulk(from: storage, selection: selection, base: confirmed, session: session)
+        }
     }
 
     func acknowledge(session id: Int, revision sequence: Int) -> Bool {

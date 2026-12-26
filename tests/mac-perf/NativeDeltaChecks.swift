@@ -165,7 +165,42 @@ import AppKit
         return bytes
     }
 
+    private static func longSelection() throws {
+        let original = String(repeating: "甲乙", count: 5800)
+        let source = NSTextStorage(string: original)
+        let recorder = NativeBodyDelta(source)
+        defer { recorder.close() }
+        let box = NativeBodyMailbox(session: 89, source: recorder)
+        func message(_ marked: Bool = false) throws -> [String: Any]? {
+            try box.inputMessage(from: source, selection: NSRange(location: source.length, length: 0), marked: marked)
+        }
+        source.replaceCharacters(in: NSRange(location: 0, length: source.length), with: "he")
+        let preedit = try message(true)
+        check(preedit == nil)
+        source.replaceCharacters(in: NSRange(location: 0, length: 2), with: original)
+        let cancel = try message()
+        check(cancel == nil && box.canFinish(marked: false) && recorder.revision == 0)
+        source.replaceCharacters(in: NSRange(location: 0, length: source.length), with: "核")
+        let first = try message()
+        check(first?["text"] as? String == "核" && first?["beforeLength"] as? Int == 11600)
+        source.replaceCharacters(in: NSRange(location: 1, length: 0), with: String(repeating:"乙",count:49999))
+        let pending = try message()
+        check(pending == nil && !box.acknowledge(session: 89, revision: 2))
+        check(box.acknowledge(session: 89, revision: 1))
+        let second = try message()
+        check(second?["key"] as? String == "bulk" && second?["length"] as? Int == 50000)
+        check(box.acknowledge(session: 89, revision: 2))
+        source.replaceCharacters(in: NSRange(location: 0, length: 0), with: "余")
+        do { _ = try message(); failure("accepted oversized input") }
+        catch NativeBodyDelta.Fault.oversized { check(recorder.revision == 2) }
+        source.deleteCharacters(in: NSRange(location: 0, length: 1))
+        let resumed = try message()
+        check(resumed == nil && box.canFinish(marked: false))
+        print("PASS 11600-unit cancellation, bulk replace, delayed acknowledgement, 50000 bound and recovery")
+    }
+
     static func main() throws {
+        try longSelection()
         let contiguous = try transport(plain: false), adaptive = try transport(plain: true)
         check(adaptive < contiguous)
         print("JSON edit fields, UTF-16 source length 38000, edits 400/3400, contiguous bytes \(contiguous), adaptive bytes \(adaptive)")

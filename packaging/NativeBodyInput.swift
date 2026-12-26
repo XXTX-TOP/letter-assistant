@@ -20,7 +20,10 @@ import AppKit
     private var deliver: (([String: Any]) -> Void)?
     private let history = UndoManager()
     override var undoManager: UndoManager? { history }
-    private(set) var failure: NativeBodyDelta.Fault?
+    var onProblem: ((String) -> Void)?
+    private(set) var failure: NativeBodyDelta.Fault? {
+        didSet { if failure != nil { onProblem?("同步已暂停。请先保留原生输入框内的正文。") } }
+    }
 
 #if LETTER_TEST_FIXTURES
     // Counts and UTF-16 positions only. Never print a document or marked text.
@@ -40,10 +43,16 @@ import AppKit
     @discardableResult
     func load(session: Int, text: String, selection: NSRange,
               send: @escaping ([String: Any]) -> Void) -> Bool {
-        guard canLeave, session > (mailbox?.session ?? -1),
+        guard canLeave, text.utf16.count <= NativeBodyDelta.bodyLimit, session > (mailbox?.session ?? -1),
               let storage = textStorage, valid(selection, in: text as NSString) else { return false }
         changing = true
         defer { changing = false }
+        if mailbox == nil {
+            for name in [Notification.Name.NSUndoManagerDidUndoChange, Notification.Name.NSUndoManagerDidRedoChange] {
+                NotificationCenter.default.addObserver(self, selector: #selector(historyChanged(_:)),
+                                                       name: name, object: history)
+            }
+        }
         tracker?.close()
         breakUndoCoalescing()
         history.removeAllActions()
@@ -73,9 +82,29 @@ import AppKit
         return super.resignFirstResponder()
     }
 
+    // TextKit can restore the text storage during undo without sending
+    // didChangeText to a detached/resigning view. Publish the entire group
+    // once. Already-flushed deltas and late acknowledgements are no-ops.
+    @objc private func historyChanged(_ note: Notification) {
+        guard note.object as? UndoManager === history else { return }
+        flush()
+    }
+
+    override func shouldChangeText(in range: NSRange, replacementString value: String?) -> Bool {
+        if let value, let storage = textStorage, !changing, composition == nil {
+            guard valid(range, in: storage.mutableString),
+                  value.utf16.count <= NativeBodyDelta.bodyLimit - (storage.length - range.length),
+                  !value.contains("\0") && !value.contains("\r") else {
+                onProblem?("正文最多 50000 个 UTF-16 单元。请检查篇幅及换行符，原文已保留。")
+                return false
+            }
+        }
+        return super.shouldChangeText(in: range, replacementString: value)
+    }
+
     override func didChangeText() {
         super.didChangeText()
-        flush()
+        if !history.isUndoing && !history.isRedoing { flush() }
     }
 
     // The mailbox owns sequencing, including edits made while awaiting an ack.
@@ -85,9 +114,9 @@ import AppKit
               let box = mailbox, let storage = textStorage, let deliver else { return }
         let selection = selectedRange()
         do {
-            guard let change = try box.delivery(from: storage, selection: selection,
-                                                marked: false, plainText: true) else { return }
-            deliver(change.message(session: box.session))
+            if let message = try box.inputMessage(from: storage, selection: selection, marked: false) {
+                deliver(message)
+            }
         } catch {
             failure = error as? NativeBodyDelta.Fault ?? .outOfSync
         }
@@ -179,17 +208,28 @@ import AppKit
     }
 
     override func insertText(_ value: Any, replacementRange range: NSRange) {
-        guard !changing, failure == nil else { return }
+        guard !changing, failure == nil, let storage = textStorage,
+              let raw = (value as? NSAttributedString)?.string ?? (value as? String) else { return }
         changing = true
         defer { changing = false; flush() }
+        let target: NSRange
         if let saved = composition {
             guard range.location == NSNotFound || range == saved.marked || range == saved.replaced
             else { failure = .outOfSync; return }
-            guard restore(saved), !empty(value) else { return }
-            super.insertText(value, replacementRange: saved.replaced)
+            guard restore(saved), !raw.isEmpty else { return }
+            target = saved.replaced
         } else {
-            super.insertText(value, replacementRange: range)
+            target = range.location == NSNotFound ? selectedRange() : range
         }
+        // NSTextView accepts paste as an attributed string. The shared editor
+        // has a plain LF-only field; refuse overflow before replacing a selection.
+        let plain = raw.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        guard valid(target, in: storage.mutableString), !plain.contains("\0"),
+              plain.utf16.count <= NativeBodyDelta.bodyLimit - (storage.length - target.length) else {
+            onProblem?("正文过长或含不支持的字符，原文已保留。")
+            return
+        }
+        super.insertText(plain, replacementRange: target)
     }
 }
 #endif

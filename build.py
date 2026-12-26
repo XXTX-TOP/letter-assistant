@@ -10,14 +10,19 @@ root=Path(__file__).resolve().parent
 # mismatched manifest fails closed, rather than silently building stale output.
 if 'LETTER_SHARED_EDITOR_DIR' in os.environ or 'LETTER_SHARED_EDITOR_MANIFEST_SHA' in os.environ:
     sys.path.insert(0,str(root/'packaging'))
+    if "--native-body-preview" in sys.argv:
+        raise SystemExit("Native body preview needs an isolated build")
     from shared_editor import consume
     consume(sys.argv[1:])
     raise SystemExit(0)
 src=root/'src'
 dist=root/'dist'
 native = '--macos' in sys.argv
+native_body = '--native-body-preview' in sys.argv
+if native_body and not native:
+    raise SystemExit('The native body preview requires --macos')
 if native:
-    dist = dist/'macos'
+    dist = dist/('macos-body-preview' if native_body else 'macos')
 dist.mkdir(parents=True,exist_ok=True)
 parts = ('header.html','diagnostics.js','layout.js','font-library.js','marks.js','letter.js','rectification.js','maintenance.js','request.js','daily.js','contract-text.js','contract.js','contract-print.js','resident.js','interview.js','assessment.js','forms.js','forms-layout.js','catalog.js','project.js','project-docx.js','preview.js','project-preview.js','font-subset.js','docx.js','song-face.js','personal-fonts.js','song.js','font-availability.js','word-size.js','export-client.js',
          'vendor/inflate.js','word-archive.js','word-provenance.js','word-sections.js','word-difference.js','word-audit.js','word-audit-view.js','word-style.js','word-font-report.js','word-font-ui.js','word-forms.js','word-source.js','word-letter.js',
@@ -27,6 +32,8 @@ if native:
 parts += ('log-trace.js','log-ui.js','phrase-index.js','general-office-lexicon.js','professional-word-candidates.js','original-office-completion.js','completion-policy.js','adaptive-completion.js','inline-completion.js')
 # The independent native semantic provider is loaded after the shared completion controller.
 parts += ('semantic-completion.js',)
+if native_body:
+    parts += ('mac-native-body.js',)
 html='\n'.join((src/p).read_text(encoding='utf-8') for p in parts)+'\n</script>\n</body>\n</html>\n'
 from completion_catalog import embed_completion
 html=embed_completion(html,root)

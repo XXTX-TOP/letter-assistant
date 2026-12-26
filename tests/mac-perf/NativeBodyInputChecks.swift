@@ -70,6 +70,10 @@ import AppKit
         check(view.canLeave && view.string == "甲𠮷新乙" && sent.count == 1)
         history.undo()
         check(view.string == original && sent.count == 2 && sent[1]["inserted"] as? String == "旧稿")
+        // Provisional composition between undo and redo cannot consume redo.
+        mark("shi")
+        view.cancelOperation(nil)
+        check(view.string == original && history.canRedo && sent.count == 2)
         history.redo()
         check(!view.canLeave && view.string == "甲𠮷新乙" && sent.count == 2)
         check(view.acknowledge(session: 7, revision: 2) && sent.count == 3)
@@ -98,15 +102,31 @@ import AppKit
         check(parts?.compactMap { $0["inserted"] as? String } == ["改", "终"])
         check(sent[5]["length"] as? Int == 38001 && sent[5]["baseRevision"] as? Int == 1)
         check(view.acknowledge(session: 9, revision: 2) && view.canLeave)
+        // Long selection cancellation is a zero-change operation, even if
+        // it exceeds the size of the compact delivery channel.
+        let long = String(repeating: "甲乙", count: 5800)
+        let whole = NSRange(location: 0, length: long.utf16.count)
+        check(open(10, long, whole))
+        mark("he")
+        view.unmarkText()
+        check(view.canLeave && !history.canUndo && view.string == long && view.selectedRange() == whole)
+        check(sent.count == 6)
+        var notices = 0
+        view.onProblem = { _ in notices += 1 }
+        insert(String(repeating: "超", count: 50001))
+        check(view.canLeave && view.string == long && notices == 1 && sent.count == 6)
+        edit { insert("单\r\n行") }
+        check(view.string == "单\n行" && sent.count == 7 && sent[6]["key"] as? String == "bulk")
+        check(view.acknowledge(session: 10, revision: 1) && view.canLeave)
         // A second writer changed the storage. Do not guess where the old
         // selection belongs, even if the replacement kept the same length.
-        check(open(10, original, selected))
+        check(open(11, original, selected))
         mark("xin")
         view.textStorage?.replaceCharacters(in: NSRange(location: 0, length: 1), with: "丙")
         let altered = view.string
         view.cancelOperation(nil)
-        check(view.string == altered && sent.count == 6 && !view.canLeave && view.failure == .outOfSync)
-        check(!open(11, "新稿", NSRange()))
+        check(view.string == altered && sent.count == 7 && !view.canLeave && view.failure == .outOfSync)
+        check(!open(12, "新稿", NSRange()))
         print("OK NativeBodyInput: cancel x4, UTF-16 selection, commit, undo/redo, stale ack, switch, sparse replay, stale mark")
     }
 }
