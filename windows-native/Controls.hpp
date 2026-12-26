@@ -38,9 +38,9 @@ struct Theme {
     static int CALLBACK detect(const LOGFONTW*,const TEXTMETRICW*,DWORD,LPARAM item){
         *(bool*)item=true;return 0;
     }
-    Theme(){
+    explicit Theme(int requested=0){
         DeviceContext measure;
-        dpi=GetDeviceCaps(measure.dc,LOGPIXELSY);
+        dpi=requested?requested:GetDeviceCaps(measure.dc,LOGPIXELSY);
         if(dpi<72||dpi>768)dpi=96;
         LOGFONTW f{};f.lfCharSet=DEFAULT_CHARSET;wcscpy_s(f.lfFaceName,L"Microsoft YaHei UI");
         bool found=false;
@@ -51,6 +51,29 @@ struct Theme {
         };
         normal=face(15,FW_NORMAL);strong=face(14,FW_SEMIBOLD);
         heading=face(18,FW_BOLD);caption=face(13,FW_NORMAL);
+    }
+    void changeDpi(HWND parent,int next){
+        if(dpi==next||next<72||next>768)return;
+        Theme fresh(next);
+        if(!fresh.normal||!fresh.strong||!fresh.heading||!fresh.caption)
+            throw std::runtime_error("无法调整窗口字体，请重试。");
+        // Keep class brushes alive. Rebind every live child before releasing the old fonts.
+        struct FontPair{HFONT before,after;};
+        const FontPair fonts[]={{normal,fresh.normal},{strong,fresh.strong},
+                                {heading,fresh.heading},{caption,fresh.caption}};
+        struct Bind {
+            static BOOL CALLBACK apply(HWND h,LPARAM p){
+                auto current=(HFONT)SendMessageW(h,WM_GETFONT,0,0);
+                auto pairs=reinterpret_cast<const FontPair*>(p);
+                for(int i=0;i<4;++i)if(current==pairs[i].before){
+                    SendMessageW(h,WM_SETFONT,(WPARAM)pairs[i].after,FALSE);break;
+                }
+                return TRUE;
+            }
+        };
+        EnumChildWindows(parent,Bind::apply,(LPARAM)fonts);
+        std::swap(normal,fresh.normal);std::swap(strong,fresh.strong);
+        std::swap(heading,fresh.heading);std::swap(caption,fresh.caption);dpi=next;
     }
     ~Theme(){
         for(auto f:{normal,strong,heading,caption})DeleteObject(f);
@@ -78,12 +101,13 @@ struct Theme {
 struct Scroll {
     int offset=0,extent=0,height=0;
     int limit()const{return std::max(0,extent-height);}
-    void adjust(HWND h,int total,int visible,int pos){
+    void adjust(HWND h,int total,int visible,int pos,int bar=SB_VERT,bool reserve=false){
         extent=total;height=std::max(1,visible);offset=std::clamp(pos,0,limit());
         SCROLLINFO s{sizeof(s),SIF_PAGE|SIF_RANGE|SIF_POS,0,std::max(total-1,0),UINT(height),offset,0};
-        SetScrollInfo(h,SB_VERT,&s,TRUE);
+        if(reserve)s.fMask|=SIF_DISABLENOSCROLL;
+        SetScrollInfo(h,bar,&s,TRUE);
     }
-    int to(HWND h,int code,int unit)const{
+    int to(HWND h,int code,int unit,int bar=SB_VERT)const{
         switch(code){
         case SB_TOP:return 0;
         case SB_BOTTOM:return limit();
@@ -94,7 +118,7 @@ struct Scroll {
         case SB_THUMBTRACK:
         case SB_THUMBPOSITION:{
             SCROLLINFO s{sizeof(s),SIF_TRACKPOS};
-            GetScrollInfo(h,SB_VERT,&s);return s.nTrackPos;
+            GetScrollInfo(h,bar,&s);return s.nTrackPos;
         }}
         return offset;
     }
@@ -129,11 +153,15 @@ struct Canvas {
     Viewport frame;
     PaperPainter painter;
     Book book;
-    Scroll scroll;
+    Scroll scroll,horizontal;
     int zoom=100;
     bool fit=true;
     double scale=1;
     int w=1,h=1,gap=1;
+    void resetPosition(){
+        scroll.offset=horizontal.offset=0;
+        frame.offset=-1;
+    }
     void replace(HWND hwnd,const Theme& ui,Book next){
         bool reuse=frame.offset>=0&&next.width==book.width&&next.height==book.height;
         if(book.noticeImages!=next.noticeImages){
@@ -160,20 +188,33 @@ struct Canvas {
         if(!reuse)frame.offset=-1;
         auto r=client(hwnd);
         if(!r.right||!r.bottom||book.pages.empty())return;
-        const auto prev=h+gap;
+        const int prev=h+gap,oldTop=scroll.offset,oldLeft=horizontal.offset;
+        const double oldScale=scale;
         gap=ui.px(22);
-        double available=std::max(1,int(r.right)-2*gap);
-        const double next=std::min(available/book.width,ui.dpi/1440.*(fit?1.4:zoom/100.));
-        if(scale!=next)frame.offset=-1;
-        scale=next;
-        w=integer(scale*book.width);h=integer(scale*book.height);
-        int position=anchor>=0?anchor:integer(scroll.offset*double(h+gap)/prev);
-        scroll.adjust(hwnd,gap+int(book.pages.size())*(h+gap),r.bottom,position);
+        // A scrollbar appearing on one axis can change the other client dimension.
+        // Keep a stable vertical gutter if an exact fit would toggle it on every pass.
+        for(int pass=0;pass<4;++pass){
+            const double available=std::max(1,int(r.right)-2*gap);
+            scale=fit?std::min(available/book.width,ui.dpi/1440.*1.4):ui.dpi/1440.*zoom/100.;
+            w=integer(scale*book.width);h=integer(scale*book.height);
+            const int position=anchor>=0?anchor:integer(oldTop*double(h+gap)/prev);
+            horizontal.adjust(hwnd,fit?0:w+2*gap,r.right,integer(oldLeft*scale/oldScale),SB_HORZ);
+            scroll.adjust(hwnd,gap+int(book.pages.size())*(h+gap),r.bottom,position,SB_VERT,fit&&pass>=2);
+            const RECT after=client(hwnd);
+            if(after.right==r.right&&after.bottom==r.bottom)break;
+            r=after;
+        }
+        if(scale!=oldScale||horizontal.offset!=oldLeft)frame.offset=-1;
         InvalidateRect(hwnd,nullptr,FALSE);
+    }
+    void pan(HWND hwnd,int pos){
+        if(horizontal.offset==std::clamp(pos,0,horizontal.limit()))return;
+        horizontal.adjust(hwnd,horizontal.extent,horizontal.height,pos,SB_HORZ);
+        frame.offset=-1;InvalidateRect(hwnd,nullptr,FALSE);
     }
     void render(HDC dc,const RECT& r){
         fillRect(dc,r,Theme::sky);
-        const int x=(r.right-w)/2;
+        const int x=horizontal.limit()?gap-horizontal.offset:(r.right-w)/2;
         for(int i=std::max(0,(scroll.offset+int(r.top)-3)/(h+gap));i<int(book.pages.size());i++){
             int y=gap+i*(h+gap)-scroll.offset;
             if(y>=r.bottom)break;

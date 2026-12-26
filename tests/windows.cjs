@@ -3,7 +3,8 @@ const {chromium}=require('playwright-core');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
 (async()=>{
- const browser=await chromium.launch({channel:'msedge',headless:true});
+ // A classic Windows scrollbar must consume real space in the offline editor.
+ const browser=await chromium.launch({channel:'msedge',headless:true,ignoreDefaultArgs:['--hide-scrollbars']});
  try{
  const p=await browser.newPage({offline:true,viewport:{width:1280,height:800},acceptDownloads:true});
  const errors=[];p.on('pageerror',e=>errors.push(e.message));
@@ -25,6 +26,8 @@ const assert=require('node:assert/strict');
  await p.fill('#body',Array.from({length:32},(_,i)=>(i+1)+'、'+'请核对图纸与照片。'.repeat(8)).join('\n'));
  await p.waitForFunction(()=>document.querySelector('#desk').scrollTop>500 && document.querySelectorAll('.paper').length>1);
  assert.match(await p.innerText('#sheets'),/离线排版测试/);
+ await require('./windows-resize.cjs')(p);
+ await require('./resize-roundtrip.cjs')(browser,process.argv[2]);
  p.once('dialog',dialog=>{assert.match(dialog.message(),/Letter Song/);return dialog.accept()});
  const file=p.waitForEvent('download');await p.click('#export');await (await file).saveAs('test.docx');
  assert.deepEqual(errors,[]);
