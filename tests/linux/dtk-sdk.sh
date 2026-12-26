@@ -31,6 +31,16 @@ case "$mode" in
         deps=$(dpkg-deb -f /letter-preview.deb Depends)
         test -n "$deps"
         ;;
+    legacy)
+        # Only extend the clean runtime copy. Never install either application online.
+        test "$(id -u letter-vm)" = 10001
+        test "$(dpkg-deb -f /legacy.deb Package)" = letter-assistant-preview
+        test "$(dpkg-deb -f /legacy.deb Architecture)" = "$1"
+        packages=(desktop-file-utils shared-mime-info)
+        deps=$(dpkg-deb -f /legacy.deb Depends)
+        test -n "$deps"
+        opts+=(--no-remove)
+        ;;
     *) exit 64 ;;
 esac
 for base in https://community-packages.deepin.com/beige https://mirror.nju.edu.cn/deepin/beige; do
@@ -40,7 +50,9 @@ for base in https://community-packages.deepin.com/beige https://mirror.nju.edu.c
         apt-get "${opts[@]}" install -y --no-install-recommends "${packages[@]}" &&
         { [[ "$mode" == sdk ]] || apt-get "${opts[@]}" -y --no-install-recommends satisfy "$deps"; }; then
         dpkg-query -W "${packages[@]}"
-        useradd --no-create-home --uid 10001 --home-dir /tmp/letter-vm --shell /usr/sbin/nologin letter-vm
+        if [[ "$mode" != legacy ]]; then
+            useradd --no-create-home --uid 10001 --home-dir /tmp/letter-vm --shell /usr/sbin/nologin letter-vm
+        fi
         exit 0
     fi
 done

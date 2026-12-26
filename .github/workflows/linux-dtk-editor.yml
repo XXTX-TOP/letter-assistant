@@ -9,8 +9,15 @@ on:
       - 'tests/linux/wayland-protocol.py'
       - '.github/workflows/linux-dtk-editor.yml'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Include the pinned preview.1 upgrade while its artifact is available
+        type: choice
+        default: coexist
+        options: [coexist, upgrade]
 permissions:
   contents: read
+  actions: read
 jobs:
   editor:
     name: Deepin 25 DTK6 (${{ matrix.arch }})
@@ -29,6 +36,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     env:
+      DTK_MODE: ${{ ((github.event_name == 'push' && github.event.before == 'e12f2f1cf525776678cca146f8d2f816ab67db25') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'upgrade')) && 'upgrade' || 'coexist' }}
       ARCH: ${{ matrix.arch }}
       CPU: ${{ matrix.cpu }}
       IMAGE: linuxdeepin/deepin@sha256:${{ matrix.digest }}
@@ -109,6 +117,39 @@ jobs:
             --env RUNNER_ENVIRONMENT --env GITHUB_ACTIONS \
             --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/src,readonly" --workdir /src \
             dtk-runtime:checked /bin/bash tests/linux/dtk-installed.sh "$ARCH" "$CPU" "$sha" "$elf"
+      - name: Fetch the prior DTK package only for the explicit upgrade check
+        if: env.DTK_MODE == 'upgrade'
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51922229792
+          name: dtk-preview-${{ matrix.arch }}-21a383a1f870d73db117df765f5b93dfa25e5adc
+          path: ${{ runner.temp }}/dtk-prior
+      - name: Check offline coexistence, draft preservation and selected upgrade in a separate runtime
+        run: |
+          set -euo pipefail
+          legacy="$RUNNER_TEMP/legacy.deb"
+          curl --proto '=https' --proto-redir '=https' --fail --location --silent --show-error --retry 2 --max-time 180 \
+            "https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.16-linux.1/letter-assistant-preview_1.6.16%2Bpreview.1797933988.c8d7cf77e_${ARCH}.deb" -o "$legacy"
+          printf '%s  %s\n' "$(python3 -IB tests/linux/dtk-upgrade.py --legacy-sha "$ARCH")" "$legacy" | sha256sum --check -
+          docker create --name coexist dtk-runtime:checked /bin/bash /tmp/setup-runtime.sh "$ARCH" "$CPU" legacy
+          docker cp "$legacy" coexist:/legacy.deb
+          docker start --attach coexist
+          test "$(docker inspect -f '{{.State.ExitCode}}' coexist)" = 0
+          docker commit coexist dtk-coexist:checked
+          mounts=()
+          if [[ $DTK_MODE == upgrade ]]; then
+            prior=("$RUNNER_TEMP"/dtk-prior/*.deb)
+            test "${#prior[@]}" = 1
+            test -f "${prior[0]}" && test ! -L "${prior[0]}"
+            mounts+=(--mount "type=bind,src=${prior[0]},dst=/previous.deb,readonly")
+          fi
+          sha=$(cut -d' ' -f1 "$RUNNER_TEMP/dtk-pack/SHA256SUMS.txt")
+          elf=$(cat "$RUNNER_TEMP/dtk-pack/editor.sha")
+          docker run --rm --network none --security-opt no-new-privileges \
+            --env RUNNER_ENVIRONMENT --env GITHUB_ACTIONS "${mounts[@]}" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/src,readonly" --workdir /src \
+            dtk-coexist:checked python3 -IB tests/linux/dtk-upgrade.py "$DTK_MODE" "$sha" "$elf"
       - name: Collect only the installed and tested trial package
         uses: actions/upload-artifact@v4
         with:
