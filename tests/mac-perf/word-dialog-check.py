@@ -51,7 +51,7 @@ def verify_doc(path, case, sha):
         require([s for s in text if s.startswith('合成附图')] == case['captions'], 'extra captions')
 
 
-def verify(root):
+def verify(root, *, fixture=False):
     proof = json.loads((root/'proof.json').read_text(encoding='utf-8'))
     editor, panels = proof['editor'], proof['panels']
     require(proof['status'] == 'saved' and editor['ok'] and len(editor['cases']) == 2, 'editor')
@@ -68,9 +68,18 @@ def verify(root):
         require(case['pages'] > 0 and (i or case['pages'] == 1), 'preview page count')
         require(case['captions'] == ['合成附图'+str(j+1) for j in range(4*i)], 'expected captions')
         delays = []
+        fixture_delay = None
         for offset, response in enumerate(('cancelled', 'approved')):
             index = 2*i + offset
             panel = panels[index]
+            if fixture and offset == 1:
+                require(panel['intent'] == 'fixture' and panel['response'] == 'test-destination'
+                        and panel['name'] == name and panel['visible'] is False
+                        and 'shownMs' not in panel and 'callback' not in panel, 'explicit test destination')
+                selected = panel['selectedMs']
+                require(editor['clicks'][index] <= selected <= case['receiptMs'] + 1, 'destination timing')
+                fixture_delay = round(max(0, case['receiptMs'] - selected), 2)
+                continue
             require(panel['name'] == name and panel['response'] == response and
                     all(panel[k] for k in ('attached', 'visible', 'located', 'named')), 'real sheet')
             delay = panel['shownMs']-editor['clicks'][index]
@@ -80,8 +89,12 @@ def verify(root):
         verify_doc(folder/name, case, sha)
         checked.append(dict(name=name, number=case['number'], sha256=sha, previewPages=case['pages'],
                             photos=len(case['photos']), clickToSheetMs=delays))
-    return dict(status='verified', documents=checked)
+        if fixture:
+            checked[-1]['testDestinationToReceiptMs'] = fixture_delay
+    return dict(status='verified-fixture-destination' if fixture else 'verified',
+                nativeCancel=True, nativeSaveConfirmed=not fixture, documents=checked)
 
 
 if __name__ == '__main__':
-    print(json.dumps(verify(Path(sys.argv[1])), ensure_ascii=False))
+    require(len(sys.argv) == 2 or (len(sys.argv) == 3 and sys.argv[2] == '--test-destination'), 'usage')
+    print(json.dumps(verify(Path(sys.argv[1]), fixture=len(sys.argv) == 3), ensure_ascii=False))

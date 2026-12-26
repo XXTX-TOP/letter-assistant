@@ -3,7 +3,9 @@ import WebKit
 import CryptoKit
 
 // Hosted fixture only. Use the shipping stream and filename delegate. The
-// destination hook is solely for confining and operating the real sheet.
+// default path requires genuine responses to both panel actions. The separate
+// test-destination build exercises the writer even on a VM where no user can
+// approve a remote sheet. It still requires real native cancellation.
 @main @MainActor final class WordDialog: NSObject, WKNavigationDelegate {
     let files = FileManager.default
     var web: WKWebView!
@@ -130,6 +132,18 @@ import CryptoKit
         } else if initial != previous {fail("cancel changed disk")}
         let target=folder.appendingPathComponent(name)
         guard initial[name]==nil, target.deletingLastPathComponent().path==folder.path else {fail("occupied target")}
+        #if LETTER_WORD_TEST_DESTINATION
+        if !cancel {
+            // Production still chooses the name and streams the complete file.
+            // Never synthesize a panel result or a file/ledger acknowledgement.
+            guard !files.fileExists(atPath:target.path), target.resolvingSymlinksInPath().path==target.path,
+                  contents()==initial else {fail("destination changed")}
+            rows.append(["name":name,"intent":"fixture","visible":false,
+                         "response":"test-destination","selectedMs":Date().timeIntervalSince1970*1000])
+            progress="test-destination-\(index)"; record("pending")
+            return target
+        }
+        #endif
         let panel=NSSavePanel()
         panel.directoryURL=folder
         progress="sheet-\(index)"

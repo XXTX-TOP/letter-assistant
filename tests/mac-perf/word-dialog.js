@@ -50,6 +50,7 @@ try {
   check(prior===numbers() && json(before)===json(await filing.summary()),'cancel changed records');
   result.stage='save '+seq;
   await click(false,name);
+  const receiptMs=Date.now();
   expected.unshift([number,subject]);
   const rows=await filing.summary(),row=rows.find(r=>r.number===number);
   check(json(JSON.parse(numbers()))===json(expected),'number mismatch');
@@ -67,7 +68,7 @@ try {
    return saved.caption===img.caption && saved.pics.length===1 && saved.pics[0].url===img.pics[0].url;
   }),'original photos or captions');
   result.hashes[name]=row.sha;
-  result.cases.push({name,number,subject,body,pages,bytes:row.bytes,photos:row.photos,
+  result.cases.push({name,number,subject,body,pages,receiptMs,bytes:row.bytes,photos:row.photos,
                      captions:images.map(img=>img.caption),afterCancel:before.length,afterSave:rows.length});
  }
  result.stage='complete';result.ok=true;

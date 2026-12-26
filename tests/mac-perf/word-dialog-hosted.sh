@@ -13,7 +13,13 @@ git archive "$GITHUB_SHA" | tar -xf - -C "$dir/source"
 cd "$dir/source"
 python3 build.py --macos
 cp dist/macos/LetterAssistant.html fonts/{LetterFang,Song}.ttf "$dir/app/"
-swiftc -parse-as-library -O -D LETTER_TEST_FIXTURES -framework Cocoa -framework WebKit \
+case "$#:${1:-}" in
+  0:) set -- ;;
+  1:--test-destination) set -- -D LETTER_WORD_TEST_DESTINATION ;;
+  *) exit 64 ;;
+esac
+swiftc -parse-as-library -O -D LETTER_TEST_FIXTURES "$@" -framework Cocoa -framework WebKit \
   packaging/{Updates,NativeMedia,NativeFiles,LayoutProof}.swift tests/mac-perf/WordDialog.swift -o "$dir/probe"
 "$dir/probe" "$dir"
-python3 tests/mac-perf/word-dialog-check.py "$dir" | tee "$out/verified.json"
+if (( $# )); then set -- --test-destination; fi
+python3 tests/mac-perf/word-dialog-check.py "$dir" "$@" | tee "$out/verified.json"
