@@ -18,7 +18,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp dist/macos/LetterAssistant.html fonts/LetterFang.ttf fonts/Song.ttf fonts/*-OFL.txt fonts/Font-notice.txt packaging/Letter.icns packaging/update-ed25519.pub "$app/Contents/Resources/"
 cp LICENSE "$app/Contents/Resources/LICENSE.txt"
 # Tiny signed, fixed provider code/manifest only; no runtime or model weights.
-cp local_ai/qwen.py local_ai/qwen_manifest.json local_ai/requirements-macos-arm64-py312.txt local_ai/qwen_runtime.json local_ai/model_manager.py "$app/Contents/Resources/"
+cp local_ai/qwen.py local_ai/qwen_manifest.json local_ai/requirements-macos-arm64-py312.txt local_ai/qwen_runtime.json local_ai/model_manager.py local_ai/completion.py local_ai/completion_candidates.json local_ai/completion_grammar.json "$app/Contents/Resources/"
 python3 -B office/package.py --word-manifest "$app/Contents/Resources/LetterAssistant.xml"
 python3 packaging/build_peer.py darwin "$arch" "$app/Contents/MacOS/LetterPeer" "$app/Contents/Resources/Go-LICENSE.txt"
 chmod 755 "$app/Contents/MacOS/LetterPeer"
