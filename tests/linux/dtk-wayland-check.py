@@ -58,6 +58,14 @@ print('PASS synthetic environment, trace and dual-pane checks only; no Wayland s
 
 # A final screenshot alone must not certify keyboard composition or exact text.
 ime = wl['PINYIN']
+hidden = blank.copy()
+ImageDraw.Draw(hidden).line((9, 104, 1270, 104), fill=(177, 177, 177))
+assert ime['preview_hidden'](hidden)
+assert not ime['preview_hidden'](blank)
+for point in [(754, 75), (746, 102), (800, 104), (756, 113), (712, 240)]:
+    residual = hidden.copy()
+    residual.putpixel(point, (77, 77, 77))
+    assert not ime['preview_hidden'](residual)
 assert inner['QT_IM_MODULE'] == 'fcitx' and 'DISPLAY' not in inner
 presses = ''.join(f'wl_keyboard#14.key(1, 2, {code}, 1)\n' if code else
                   'wl_pointer#7.button(3, 4, 272, 1)\n'

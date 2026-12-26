@@ -28,6 +28,18 @@ def check_copy(data, expected):
     return draft['body']
 
 
+def preview_hidden(now):
+    # In the single-pane layout the title field spans the old preview.
+    # Its lower edge crosses the first text row. Accept that edge only if
+    # it is a continuous grey rule. Require empty title, body and gutter.
+    image = now.convert('L')
+    edge = image.crop((640, 104, 1200, 105)).getextrema()
+    empty = ((718, 55, 1100, 83), (718, 98, 1100, 104),
+             (718, 105, 1100, 225), (710, 170, 716, 474))
+    return (edge[0] == edge[1] and 150 <= edge[0] <= 190
+            and all(image.crop(box).getextrema()[0] > 190 for box in empty))
+
+
 def same_paper(base, now):
     return not ImageChops.difference(base.crop(PAPER), now.crop(PAPER)).getbbox()
 
@@ -83,7 +95,7 @@ def exercise(home, trace, process, wait, keys, frame, save):
         if not same_paper(base, first) or not letters(base, first, EDIT):
             raise AssertionError('missing preedit or premature preview update')
         toggle()
-        wait('preview hidden during preedit', lambda: frame().crop(PAPER).convert('L').getextrema()[0] > 190)
+        wait('preview hidden during preedit', lambda: preview_hidden(frame()))
         save('ime-hidden.png', frame())
         keys(*'guo')
         toggle()
