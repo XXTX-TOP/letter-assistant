@@ -447,9 +447,33 @@ public:
         openDraft->trigger();
         CHECK_WINDOW(matches() && !dirty());
 
+        // At rest there may be no last-focused child (e.g. an inactive
+        // window). A visibility change alone must not create a focus target.
+        if (auto *last = focusWidget()) last->clearFocus();
+        CHECK_WINDOW(!focusWidget());
+        togglePreview->trigger();
+        CHECK_WINDOW(preview->isHidden() && !focusWidget());
+        togglePreview->trigger();
+        CHECK_WINDOW(!preview->isHidden() && !focusWidget() && !dirty());
+        const auto retainsPreedit = [this, &matches, &heading, &text](QWidget *field) {
+            for (const bool hidden : {true, false}) {
+                togglePreview->trigger();
+                if (preview->isHidden() != hidden || focusWidget() != field || !matches() || dirty()
+                    || preview->previewBody() != text || preview->previewTitle() != heading)
+                    return false;
+                if (field == body) {
+                    const auto *layout = body->textCursor().block().layout();
+                    if (!body->composing() || !layout || layout->preeditAreaText() != QStringLiteral("pin"))
+                        return false;
+                } else if (!title->composing) return false;
+            }
+            return true;
+        };
+        body->setFocus(Qt::OtherFocusReason);
         const int before = choices;
         QInputMethodEvent preedit(QStringLiteral("pin"), {});
         QCoreApplication::sendEvent(body, &preedit);
+        CHECK_WINDOW(retainsPreedit(body));
         CHECK_WINDOW(body->composing());
         newDraft->trigger();
         openDraft->trigger();
@@ -458,10 +482,12 @@ public:
         QInputMethodEvent cancel;
         QCoreApplication::sendEvent(body, &cancel);
         CHECK_WINDOW(!body->composing());
+        title->setFocus(Qt::OtherFocusReason);
         title->setSelection(2, -2);
         QInputMethodEvent pendingTitle(QStringLiteral("cao"), {});
         QCoreApplication::sendEvent(title, &pendingTitle);
         newDraft->trigger();
+        CHECK_WINDOW(retainsPreedit(title));
         CHECK_WINDOW(title->composing && !requestClose() && matches());
         QInputMethodEvent cancelTitle;
         QCoreApplication::sendEvent(title, &cancelTitle);
@@ -477,6 +503,7 @@ public:
         CHECK_WINDOW(preview->previewTitle() == title->text());
         title->undo();
         CHECK_WINDOW(matches() && !dirty() && preview->previewTitle() == heading);
+        std::puts("DTK6 preview toggles keep null focus, title and body preedit OK");
         const QString unusual = QStringLiteral("首段\r\n第二段\u00a0中\u2028文\u2029末段");
         const QString fixture = dir + QStringLiteral("/mixed.ladraft");
         QString error;

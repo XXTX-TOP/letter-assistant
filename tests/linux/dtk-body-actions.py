@@ -44,7 +44,8 @@ def exercise(api):
         moves = ['Right'] * 5 + ['shift+Left'] * 2 if cancel else ['Right'] * 3 + ['shift+Right'] * 2
         key('alt+b', 'ctrl+End', 'Home', *moves)
         copied(old, select=False)
-        before = preview()
+        stage = 'cancel' if cancel else 'replace'
+        before = api['frame']('body-' + stage + '-before').crop(box)
 
         def changed():
             return api['ImageChops'].difference(preview(), before).getbbox()
@@ -55,14 +56,17 @@ def exercise(api):
             wait('body pinyin', lambda: run('fcitx5-remote', '-n') == 'pinyin')
             x('type', '--delay', '85', 'zhongguo')
             api['time'].sleep(.25)
-            if changed():
-                raise AssertionError('uncommitted body selection changed the preview')
+            pending = api['frame']('body-' + stage + '-pending').crop(box)
+            diff = api['ImageChops'].difference(pending, before).getbbox()
+            if diff:
+                raise AssertionError(f'uncommitted body selection changed the preview: {box} {diff}')
             key('Escape' if cancel else 'space')
             if cancel:
                 if changed():
                     raise AssertionError('cancel changed the preview')
             else:
                 wait('body selection commit repaints before next key', changed)
+            api['frame']('body-' + stage + '-after')
         finally:
             run('fcitx5-remote', '-c')
 

@@ -70,7 +70,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/frames"
-          for label in filled candidate committed narrow hidden reopened revision save-cancel save-exists open-broken actions-hidden actions-confirm actions-reopened failure; do
+          labels=(filled candidate committed undone title-cancelled title-committed title-undone
+                  narrow hidden original-restored reopened revision-restored revision
+                  body-{cancel,replace}-{before,pending,after}
+                  save-cancel save-exists open-broken actions-hidden actions-confirm actions-reopened
+                  failure-{baseline,preedit,body,file,window})
+          for label in "${labels[@]}"; do
             for scale in 1 2; do
               file="$RUNNER_TEMP/dtk-ui/$label-${scale}x.png"
               if [[ -f $file && ! -L $file ]]; then

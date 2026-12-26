@@ -6,6 +6,7 @@ import runpy
 import subprocess as sp
 import sys
 import time
+import traceback
 from pathlib import Path
 
 from PIL import Image, ImageChops
@@ -59,14 +60,18 @@ def copied(expected, *, select=True):
     if select:
         key('ctrl+a')
     key('ctrl+c')
-    got = run('xclip', '-selection', 'clipboard', '-out')
+    # xclip writes the selection verbatim. Do not strip boundary whitespace.
+    got = sp.check_output(['xclip', '-selection', 'clipboard', '-out'], timeout=5).decode('utf-8')
     if got != expected:
         raise AssertionError(f'expected {expected!r}, clipboard read {got!r}')
 
 
 def geometry():
-    fields = dict(line.split('=', 1) for line in x('getwindowgeometry', '--shell', window).splitlines())
-    return [int(fields[k]) for k in ('X', 'Y', 'WIDTH', 'HEIGHT')]
+    # Xdotool double counts the Openbox decoration on these reparented
+    # clients. Use the client origin on the root window for pixel probes.
+    info = run('xwininfo', '-id', window, '-stats')
+    return [int(re.search(re.escape(field) + r':\s*(-?\d+)', info)[1])
+            for field in ('Absolute upper-left X', 'Absolute upper-left Y', 'Width', 'Height')]
 
 
 def frame(name):
@@ -109,12 +114,43 @@ def dialog(action, filename):
     wait_for('return to editor', lambda: x('getactivewindow') == window)
 
 
-def exercise():
+def appended_ink(before, after, scale):
+    # For this short, unwrapped fixture the two characters must add ink just
+    # beyond the last line. A changed border, title or caret is insufficient.
+    gray = before.convert('L')
+    ink = gray.point(lambda v: 255 if v < 180 else 0)
+    bounds = ink.getbbox()
+    if not bounds:
+        return False
+    bottom = bounds[3]
+    top = max(0, bottom - 16 * scale)
+    right = ink.crop((0, top, ink.width, bottom)).getbbox()[2]
+    area = (right, top, right + 38 * scale, bottom + 3 * scale)
+    added = ImageChops.subtract(gray.crop(area), after.crop(area).convert('L'))
+    mask = added.point(lambda v: 255 if v > 64 else 0)
+    rect = mask.getbbox()
+    return bool(rect and rect[2] - rect[0] >= 12 * scale
+                and rect[3] - rect[1] >= 6 * scale and mask.histogram()[255] >= 20 * scale**2)
+
+
+def expect_pane(label, box, expected):
+    def match():
+        current = frame(None).crop(box)
+        return not ImageChops.difference(current, expected).getbbox()
+    wait_for(label, match)
+    if ImageChops.difference(frame(label).crop(box), expected).getbbox():
+        raise AssertionError(label + ' changed again before capture')
+
+
+def map_window():
     global window
     window = x('search', '--sync', '--onlyvisible', '--all', '--pid', app.pid, '--name', '新草稿').splitlines()[0]
     x('windowactivate', '--sync', window)
     wait_for('initial focus', lambda: x('getactivewindow') == window)
     resize(1080, 680)
+
+
+def exercise():
     key('alt+t')
     paste(TITLE)
     copied(TITLE)
@@ -127,7 +163,7 @@ def exercise():
     # The live preview must repaint after commit, without a click or next key.
     # Count pixels only inside the right document pane, excluding the IME popup.
     left, top, w, h = geometry()
-    # Window-manager decoration height is in X pixels, not Qt device units.
+    # This is the client area; exclude the toolbar and the window decoration.
     # Include the first rows at both scales (the third row can end before h/5).
     box = (left + w * 57 // 100, top + h // 10, left + w * 97 // 100, top + h * 9 // 10)
     before = frame('filled').crop(box)
@@ -142,14 +178,18 @@ def exercise():
     if ImageChops.difference(composing.crop(box), before).getbbox():
         raise AssertionError('preedit changed the visible preview')
     key('space')
-    change = wait_for('paint right pane', lambda: ImageChops.difference(
-        frame(None).crop(box), before).getbbox())
-    print('Committed ink within preview', box, change)
-    frame('committed')
+    wait_for('append two glyphs in preview',
+             lambda: appended_ink(before, frame(None).crop(box), SCALE))
+    committed = frame('committed').crop(box)
+    if not appended_ink(before, committed, SCALE):
+        raise AssertionError('commit not visible in captured frame')
     run('fcitx5-remote', '-c')
     click(.74, .5)
     copied(TEXT + '中国')
+    # Clear the read-only pane's selection before comparing its rendered text.
+    click(.84, .64)
     key('alt+b', 'ctrl+z')
+    expect_pane('undone', box, before)
     copied(TEXT)
     print('PASS Fcitx 5 Pinyin → 中国, preview repaint and exact text, undo')
 
@@ -161,6 +201,7 @@ def exercise():
     time.sleep(.25)
     key('Escape')
     run('fcitx5-remote', '-c')
+    expect_pane('title-cancelled', box, before)
     copied(TITLE[:2], select=False)
     copied(TITLE)
     print('PASS cancel preedit restores selected title and full text')
@@ -170,9 +211,23 @@ def exercise():
     wait_for('active title replacement', lambda: run('fcitx5-remote', '-n') == 'pinyin')
     x('type', '--delay', '85', 'zhongguo')
     key('space')
+    # The preview heading is a QLabel, so copying the title editor cannot
+    # establish that its 2-character replacement also reached the preview.
+    heading = (box[0], box[1], box[2], top + h * 14 // 100)
+    original_heading = before.crop((0, 0, before.width, heading[3] - heading[1]))
+    if original_heading.convert('L').getextrema()[0] >= 180:
+        raise AssertionError('title sample missed original ink')
+
+    def changed_heading():
+        visible = frame(None).crop(heading)
+        return (visible.convert('L').getextrema()[0] < 180 and
+                ImageChops.difference(visible, original_heading).getbbox())
+    wait_for('changed heading before another key', changed_heading)
+    frame('title-committed')
     run('fcitx5-remote', '-c')
     copied('中国' + TITLE[2:])
     key('ctrl+z')
+    expect_pane('title-undone', heading, original_heading)
     copied(TITLE)
     print('PASS confirmed title replaces selected text once and one undo restores it')
 
@@ -187,7 +242,10 @@ def exercise():
     resize(1080, 680)
     click(.75, .55)
     copied(TEXT)
-    print('PASS vertical preview at narrow width, hide/show, restore wide preview')
+    click(.84, .64)
+    key('alt+t')
+    saved_view = frame(None).crop(box)
+    print('PASS restore wide preview text after viewport changes')
     dest = HOME / 'vm-test.ladraft'
     dialog('ctrl+s', dest)
     wait_for('new saved copy', dest.is_file)
@@ -198,11 +256,15 @@ def exercise():
     wait_for('new draft', lambda: '新草稿' in x('getwindowname', window))
     dialog('ctrl+o', dest)
     wait_for('reopened', lambda: dest.name in x('getwindowname', window))
+    expect_pane('original-restored', box, saved_view)
     key('alt+t')
     copied(TITLE)
+    key('alt+b')
+    copied(TEXT)
     click(.75, .55)
     copied(TEXT)
     frame('reopened')
+    click(.84, .64)
     print('PASS visible save dialog, file contents, new draft, open dialog and exact preview')
 
     # Continue from the reopened file. Do not seed the revision from JSON.
@@ -214,6 +276,14 @@ def exercise():
     paste(note)
     key('alt+b', 'ctrl+End')
     paste(extra)
+    def repainted_revision():
+        visible = frame(None).crop(box)
+        diff = ImageChops.difference(saved_view, visible)
+        split = heading[3] - heading[1]
+        if (diff.crop((0, 0, diff.width, split)).getbbox() and
+                diff.crop((0, split, diff.width, diff.height)).getbbox()):
+            return visible
+    revised_view = wait_for('edited title and body', repainted_revision)
     dialog('ctrl+s', revision)
     wait_for('save edited copy', revision.is_file)
     revised = dict(expected, title=TITLE + note, body=TEXT + extra)
@@ -223,6 +293,7 @@ def exercise():
     wait_for('clear revision', lambda: '新草稿' in x('getwindowname', window))
     dialog('ctrl+o', revision)
     wait_for('reopen revision', lambda: revision.name in x('getwindowname', window))
+    expect_pane('revision-restored', box, revised_view)
     key('alt+t')
     copied(revised['title'])
     key('alt+b')
@@ -233,29 +304,58 @@ def exercise():
     print('PASS edit reopened file, save a revision, original bytes unchanged and revision reloaded')
 
 
-if __name__ == '__main__':
-    if (not Path('/.dockerenv').exists() or os.getuid() == 0 or not HOME.is_relative_to('/tmp')
-            or os.environ.get('QT_QPA_PLATFORM') != 'xcb' or SCALE not in (1, 2)
-            or not re.fullmatch(r':[0-9]+', os.environ['DISPLAY'])):
-        sys.exit('only a private virtual X11 display is supported')
-    dpy = display.Display()
+def run_window(part, originals=None):
+    global app
+    print('X11 exercise', part)
     app = sp.Popen([sys.argv[1]], cwd=HOME)
     try:
-        exercise()
-        for part in ('body', 'file', 'window'):
-            print('X11 exercise', part)
+        map_window()
+        run('fcitx5-remote', '-c')
+        if part == 'baseline':
+            exercise()
+        else:
+            revision = HOME / 'vm-revision.ladraft'
+            dialog('ctrl+o', revision)
+            wait_for('clean revision', lambda: revision.name in x('getwindowname', window))
             actions = Path(__file__).with_name(f'dtk-{part}-actions.py')
             runpy.run_path(str(actions))['exercise'](globals())
         key('alt+F4')
         if app.wait(timeout=5) != 0:
             raise RuntimeError('unclean window close')
-        print(f'PASS real X11 desktop {SCALE}x')
+        if originals and any(path.read_bytes() != data for path, data in originals.items()):
+            raise AssertionError('an original was modified by ' + part)
     except Exception:
-        frame('failure')
+        frame('failure-' + part)
         sp.run(['xwininfo', '-root', '-tree'], timeout=3)
         raise
     finally:
         if app.poll() is None:
             app.terminate()
             app.wait(timeout=5)
+
+
+if __name__ == '__main__':
+    if (not Path('/.dockerenv').exists() or os.getuid() == 0 or not HOME.is_relative_to('/tmp')
+            or os.environ.get('QT_QPA_PLATFORM') != 'xcb' or SCALE not in (1, 2)
+            or not re.fullmatch(r':[0-9]+', os.environ['DISPLAY'])):
+        sys.exit('only a private virtual X11 display is supported')
+    dpy = display.Display()
+    try:
+        run_window('baseline')
+        # Start a fresh editor with the actual files written above for each
+        # scenario. One broken interaction must not mask the other failures.
+        originals = {p: p.read_bytes() for p in (HOME / 'vm-test.ladraft', HOME / 'vm-revision.ladraft')}
+        failures = []
+        for part in ('preedit', 'body', 'file', 'window'):
+            try:
+                run_window(part, originals)
+            except Exception:
+                failures.append(part)
+                traceback.print_exc()
+                if any(not p.is_file() or p.read_bytes() != data for p, data in originals.items()):
+                    raise AssertionError('cannot continue with damaged fixture drafts')
+        if failures:
+            raise AssertionError('failed interactions: ' + ', '.join(failures))
+        print(f'PASS real X11 desktop {SCALE}x')
+    finally:
         dpy.close()
