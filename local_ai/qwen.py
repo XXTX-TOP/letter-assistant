@@ -7,6 +7,7 @@ dependency or a change to the existing macOS provider.
 import argparse
 from contextlib import redirect_stderr, redirect_stdout
 import hashlib
+import ctypes
 import importlib.metadata
 import json
 import os
@@ -27,6 +28,10 @@ MAX_INPUT_BYTES = 8192
 MAX_CONTEXT_TOKENS = 2048
 MAX_OUTPUT_TOKENS = 384
 MAX_OUTPUT_UTF16 = 1600
+DEEPSEEK_CONTEXT_TOKENS = 4096
+DEEPSEEK_OUTPUT_TOKENS = 1536  # includes private reasoning, not just final answer
+DEEPSEEK_MIN_MEMORY = 32 * 1024**3
+DEEPSEEK_MAX_RESPONSE_UTF16 = 32768
 ACTIONS = {
     "polish": "仅改善中文表达及语句衔接；逐项保留文号、日期、金额、比例、主体、房号、设备编号及否定审批状态。只输出润色后的文字。",
     "summary": "仅根据原文提炼要点；可省略非关键细节，但不得新增事实或改变否定、审批、责任边界。只输出摘要。",
@@ -154,6 +159,8 @@ def install_local(source, destination, manifest):
         fail("destination_exists")
     verify_model(source, manifest, strict=False)
     destination.parent.mkdir(parents=True, exist_ok=True)
+    if is_kimi(manifest) and shutil.disk_usage(destination.parent).free < sum(x['size'] for x in manifest['files'].values()) + 4 * 1024**3:
+        fail("insufficient_disk")
     with tempfile.TemporaryDirectory(prefix=".qwen-import-", dir=destination.parent) as tmp:
         stage = Path(tmp) / "model"
         stage.mkdir(mode=0o700)
@@ -200,36 +207,273 @@ def runtime_check():
             fail("runtime_version_mismatch")
 
 
+def is_deepseek(manifest):
+    return manifest.get("reasoning") == "deepseek_r1"
+
+def deepseek_memory_bytes():
+    # Native macOS physical-memory query; no shell, no environment probing.
+    result = ctypes.c_uint64()
+    size = ctypes.c_size_t(ctypes.sizeof(result))
+    sysctl = ctypes.CDLL(None, use_errno=True).sysctlbyname
+    sysctl.argtypes = [ctypes.c_char_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t), ctypes.c_void_p, ctypes.c_size_t]
+    sysctl.restype = ctypes.c_int
+    if sysctl(b"hw.memsize", ctypes.byref(result), ctypes.byref(size), None, 0) != 0 or size.value != ctypes.sizeof(result):
+        fail("insufficient_memory")
+    return result.value
+
+
 def format_prompt(tokenizer, manifest, action, text):
-    messages = [
-        {"role": "system", "content": INSTRUCTIONS},
-        {"role": "user", "content": ACTIONS[action] + "\n以下为待审阅原文：\n" + text},
-    ]
+    if is_deepseek(manifest):
+        # Pin the R1 chat protocol: its verified tokenizer opens <think> in
+        # the assistant prefix. A user-only prompt follows upstream guidance.
+        # Do not let document text inject reserved protocol delimiters.
+        if any(marker in text for marker in ("<think>", "</think>", "<｜", "｜>", "<|", "|>")):
+            fail("unexpected_control_token")
+        messages = [{"role": "user", "content": INSTRUCTIONS + "\n" + ACTIONS[action]
+                     + "\n只在思考结束后输出完整的最终建议，不要解释或附加事实。\n以下为待审阅原文：\n" + text}]
+    else:
+        messages = [
+            {"role": "system", "content": INSTRUCTIONS},
+            {"role": "user", "content": ACTIONS[action] + "\n以下为待审阅原文：\n" + text},
+        ]
     options = {"tokenize": True, "add_generation_prompt": True}
     if manifest["disable_thinking"]:
         options["enable_thinking"] = False
     tokens = tokenizer.apply_chat_template(messages, **options)
     if not isinstance(tokens, list) or not all(type(t) is int for t in tokens):
         fail("invalid_template_result")
-    if len(tokens) + MAX_OUTPUT_TOKENS > MAX_CONTEXT_TOKENS:
+    context, output = ((DEEPSEEK_CONTEXT_TOKENS, DEEPSEEK_OUTPUT_TOKENS) if is_deepseek(manifest)
+                       else (MAX_CONTEXT_TOKENS, MAX_OUTPUT_TOKENS))
+    if len(tokens) + output > context:
         fail("context_too_large")
     return tokens
 
 
+def deepseek_final(chunks):
+    """R1's pinned template pre-opens thinking; return only a complete final answer.
+
+    No reasoning text is emitted, logged, or passed into the native result.
+    A stopped generation, exactly one closing delimiter and a non-empty
+    bounded final answer are required. Token-limit truncation fails closed.
+    """
+    result = []
+    size = 0
+    finish = None
+    for chunk in chunks:
+        if finish is not None or not isinstance(chunk.text, str):
+            fail("invalid_response")
+        size += utf16_count(chunk.text)
+        if size > DEEPSEEK_MAX_RESPONSE_UTF16:
+            fail("invalid_response")
+        result.append(chunk.text)
+        finish = chunk.finish_reason
+    if finish != "stop":
+        fail("reasoning_incomplete")
+    response = "".join(result)
+    if response.count("</think>") != 1 or "<think>" in response:
+        fail("reasoning_incomplete")
+    _, final = response.split("</think>", 1)
+    if any(marker in final for marker in ("<｜", "｜>", "<|", "|>")):
+        fail("unexpected_control_token")
+    return checked_response(final)
+
+
+
+# Kimi Linear upstream uses a local tiktoken rank table and a fixed Unicode
+# segmentation pattern; its HF checkpoint also contains executable Python.
+# We deliberately neither fetch nor execute those .py files. This bounded
+# byte-pair adapter independently implements the documented rank merge and
+# fixed text-only chat protocol using the already pinned regex dependency.
+# Pattern/role token IDs verified against Moonshot's MIT-licensed tokenizer
+# at mlx-community revision 919175d75427f1c10cfc17e7254b53295edddf72.
+# MIT License
+# 
+# Copyright (c) 2025 Moonshot AI
+# 
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+# 
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+# 
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+KIMI_PATTERN = "|".join([
+    r"[\p{Han}]+",
+    r"[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}&&[^\p{Han}]]*[\p{Ll}\p{Lm}\p{Lo}\p{M}&&[^\p{Han}]]+(?i:'s|'t|'re|'ve|'m|'ll|'d)?",
+    r"[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}&&[^\p{Han}]]+[\p{Ll}\p{Lm}\p{Lo}\p{M}&&[^\p{Han}]]*(?i:'s|'t|'re|'ve|'m|'ll|'d)?",
+    r"\p{N}{1,3}", r" ?[^\s\p{L}\p{N}]+[\r\n]*", r"\s*[\r\n]+", r"\s+(?!\S)", r"\s+",
+])
+KIMI_BASE_VOCAB = 163584
+KIMI_EOS = frozenset((163585, 163586))
+KIMI_MIN_MEMORY = 64 * 1024**3
+KIMI_CONTEXT_TOKENS = 4096
+KIMI_OUTPUT_TOKENS = 512
+
+
+def is_kimi(manifest):
+    return manifest.get("architecture") == "kimi_linear"
+
+
+def kimi_ranks(path, expected=KIMI_BASE_VOCAB):
+    import base64
+    ranks = {}
+    ids = set()
+    with path.open("rb") as handle:
+        for line in handle:
+            try:
+                b64, rank = line.split()
+                piece = base64.b64decode(b64, validate=True)
+                rank = int(rank)
+            except (ValueError, TypeError):
+                fail("invalid_kimi_tokenizer")
+            if not piece or rank < 0 or rank >= expected or piece in ranks or rank in ids:
+                fail("invalid_kimi_tokenizer")
+            ranks[piece] = rank
+            ids.add(rank)
+    if len(ranks) != expected or any(bytes((b,)) not in ranks for b in range(256)):
+        fail("invalid_kimi_tokenizer")
+    return ranks
+
+
+class KimiTokenizer:
+    def __init__(self, ranks):
+        import regex
+        self.pattern = regex.compile(KIMI_PATTERN, regex.VERSION1)
+        self.ranks = ranks
+        self.pieces = {rank: piece for piece, rank in ranks.items()}
+
+    def encode(self, text):
+        # Every character must be covered. Treat input as ordinary data;
+        # reserved role markers are injected only by our own prompt builder.
+        if not isinstance(text, str) or len(text.encode("utf-8")) > 16000:
+            fail("invalid_text")
+        result = []
+        last = 0
+        for match in self.pattern.finditer(text):
+            if match.start() != last:
+                fail("invalid_kimi_tokenizer")
+            last = match.end()
+            raw = match.group().encode("utf-8")
+            if raw in self.ranks:
+                result.append(self.ranks[raw])
+                continue
+            parts = [bytes((b,)) for b in raw]
+            # Standard rank-ordered byte-pair merge, leftmost ties.
+            while len(parts) > 1:
+                best_rank = KIMI_BASE_VOCAB
+                best = None
+                for i in range(len(parts) - 1):
+                    rank = self.ranks.get(parts[i] + parts[i+1], KIMI_BASE_VOCAB)
+                    if rank < best_rank:
+                        best_rank, best = rank, i
+                if best is None:
+                    break
+                parts[best:best+2] = [parts[best] + parts[best+1]]
+            result.extend(self.ranks[p] for p in parts)
+        if last != len(text):
+            fail("invalid_kimi_tokenizer")
+        return result
+
+    def decode(self, tokens):
+        try:
+            return b"".join(self.pieces[t] for t in tokens).decode("utf-8", "strict")
+        except (KeyError, UnicodeError):
+            fail("invalid_response")
+
+
+def kimi_prompt(tokenizer, action, text):
+    # Roles and EOS are fixed IDs, not strings copied from a document.
+    if any(mark in text for mark in ("<|", "|>", "<think>", "</think>", "[BOS]", "[EOS]", "[EOT]", "[PAD]", "[UNK]")):
+        fail("unexpected_control_token")
+    user = ACTIONS[action] + "\n以下为待审阅原文：\n" + text
+    tokens = ([163594] + tokenizer.encode("system") + [163601] + tokenizer.encode(INSTRUCTIONS) +
+              [163586, 163587] + tokenizer.encode("user") + [163601] + tokenizer.encode(user) +
+              [163586, 163588] + tokenizer.encode("assistant") + [163601])
+    if len(tokens) + KIMI_OUTPUT_TOKENS > KIMI_CONTEXT_TOKENS:
+        fail("context_too_large")
+    return tokens
+
+
+def kimi_complete(tokenizer, token_stream):
+    # One EOS-terminated plain result. No reasoning, tool calls, reserved IDs,
+    # incomplete decoding or length-truncated output is ever returned.
+    tokens = []
+    for raw in token_stream:
+        token = int(raw)
+        if token in KIMI_EOS:
+            final = tokenizer.decode(tokens)
+            if "\ufffd" in final or any(mark in final for mark in ("<|", "|>", "[BOS]", "[EOS]", "[EOT]", "[PAD]", "[UNK]")):
+                fail("unexpected_control_token")
+            return checked_response(final)
+        if token < 0 or token >= KIMI_BASE_VOCAB or len(tokens) >= KIMI_OUTPUT_TOKENS:
+            fail("unexpected_control_token")
+        tokens.append(token)
+    fail("reasoning_incomplete")
+
+
+def generate_kimi(model_dir, manifest, action, text):
+    # Avoid AutoTokenizer and all upstream remote code. The MLX 0.32.2 native
+    # model implementation has explicit kimi_linear support; strict weight
+    # loading, no downloaded Python and no model_file override.
+    config = json.loads((model_dir / "config.json").read_text())
+    if (config.get("model_type") != "kimi_linear" or "model_file" in config
+            or config.get("vocab_size") != 163840 or config.get("eos_token_id") != 163586):
+        fail("invalid_model_file")
+    tokenizer = KimiTokenizer(kimi_ranks(model_dir / "tiktoken.model"))
+    prompt = kimi_prompt(tokenizer, action, text)
+    import mlx.core as mx
+    from mlx_lm.utils import load_model
+    from mlx_lm.generate import generate_step, wired_limit, generation_stream
+    from mlx_lm.sample_utils import make_sampler
+    model, _ = load_model(model_dir.resolve(), strict=True, trust_remote_code=False)
+    with wired_limit(model, [generation_stream]):
+        stream = generate_step(mx.array(prompt), model, max_tokens=KIMI_OUTPUT_TOKENS,
+                               prefill_step_size=512, sampler=make_sampler(temp=0.0))
+        try:
+            return kimi_complete(tokenizer, (token for token, _ in stream))
+        finally:
+            stream.close()
+
+
 def generate_local(model_dir, manifest, action, text):
     runtime_check()
+    if is_deepseek(manifest) and deepseek_memory_bytes() < DEEPSEEK_MIN_MEMORY:
+        fail("insufficient_memory")
+    if is_kimi(manifest) and deepseek_memory_bytes() < KIMI_MIN_MEMORY:
+        fail("insufficient_memory")
     verify_model(model_dir, manifest)
     configure_offline()
+    if is_kimi(manifest):
+        final = generate_kimi(model_dir, manifest, action, text)
+        return protected_fields(text, final, action)
     # Only the explicit fixed local model; no remote code or cloud fallback.
-    from mlx_lm import generate, load
+    from mlx_lm import generate, load, stream_generate
     from mlx_lm.sample_utils import make_sampler
     model, tokenizer = load(str(model_dir.resolve()), trust_remote_code=False,
                             tokenizer_config={"trust_remote_code": False})
     tokens = format_prompt(tokenizer, manifest, action, text)
-    response = generate(model, tokenizer, prompt=tokens,
-                        max_tokens=MAX_OUTPUT_TOKENS,
-                        sampler=make_sampler(temp=0.0), verbose=False)
-    return protected_fields(text, checked_response(response), action)
+    if is_deepseek(manifest):
+        # The tokenizer emits <think> in the prompt; its closing delimiter is
+        # a non-special token. Require a true EOS, not max-token truncation.
+        final = deepseek_final(stream_generate(model, tokenizer, prompt=tokens,
+                              max_tokens=DEEPSEEK_OUTPUT_TOKENS,
+                              sampler=make_sampler(temp=0.6, top_p=0.95)))
+    else:
+        response = generate(model, tokenizer, prompt=tokens,
+                            max_tokens=MAX_OUTPUT_TOKENS,
+                            sampler=make_sampler(temp=0.0), verbose=False)
+        final = checked_response(response)
+    return protected_fields(text, final, action)
 
 
 def emit(payload):

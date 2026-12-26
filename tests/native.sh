@@ -61,6 +61,11 @@ swiftc -parse-as-library -O -target "$(uname -m)-apple-macos11.0" \
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" \
   packaging/VaultStore.swift tests/VaultStoreTest.swift -o "$base/VaultChecks"
 "$base/VaultChecks"
+# A local confirmation must not acquire download permission if the runtime disappears.
+swiftc -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$(uname -m)-apple-macos11.0" \
+  -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
+  packaging/NativeAI.swift packaging/NativeModelManager.swift tests/ModelRuntimeConsentTest.swift -o "$base/ConsentChecks"
+"$base/ConsentChecks"
 # Compile the real adapter on the current SDK plus its older-SDK fallback.
 for mode in normal disabled; do
   flags=()
