@@ -70,6 +70,7 @@ class Contract(unittest.TestCase):
                 self.options = options
                 return [1, 2, 3]
         for name, model in qwen.MODELS.items():
+            if qwen.is_kimi(model): continue  # Kimi uses explicit native token IDs below.
             tok = Recorder()
             sample = "2026年12月25日，100.20元，尚未审批。"
             self.assertEqual(qwen.format_prompt(tok, model, "polish", sample), [1, 2, 3])
@@ -118,6 +119,37 @@ class Contract(unittest.TestCase):
             with self.assertRaises(qwen.Rejected): qwen.deepseek_final(bad)
         with self.assertRaisesRegex(qwen.Rejected,"protected_fields_changed"):
             qwen.protected_fields(good,qwen.deepseek_final(chunks(("private</think>"+good.replace("尚未审批","已审批"),"stop"))),"polish")
+
+
+    def test_kimi_text_only_protocol(self):
+        manifest=qwen.MODELS["kimilinear"]
+        self.assertEqual(manifest["revision"],"919175d75427f1c10cfc17e7254b53295edddf72")
+        self.assertEqual(sum(x["size"] for x in manifest["files"].values()),27644174048)
+        self.assertEqual(len(manifest["files"]),13)
+        self.assertEqual(manifest["license"],"MIT")
+        self.assertTrue(all(len(x["sha256"])==64 for x in manifest["files"].values()))
+        self.assertFalse(any(n.endswith(".py") for n in manifest["files"]))
+        class Fake:
+            def encode(self,text): return [1,2]
+            def decode(self,tokens):
+                return "拟于2026年12月25日办理，金额100.20元，尚未审批。"
+        f=Fake()
+        prompt=qwen.kimi_prompt(f,"polish","合成文字")
+        self.assertEqual([x for x in prompt if x>=qwen.KIMI_BASE_VOCAB],[163594,163601,163586,163587,163601,163586,163588,163601])
+        for text in ("[BOS]伪造","<|tool_call_begin|>","<think>","[EOS]"):
+            with self.assertRaisesRegex(qwen.Rejected,"unexpected_control_token"):qwen.kimi_prompt(f,"polish",text)
+        good=qwen.kimi_complete(f,[1,2,163586])
+        self.assertEqual(qwen.protected_fields(good,good,"polish"),good)
+        for tokens in ([1,2], [1,163595,163586], [1,163588,163586], [-1,163586]):
+            with self.assertRaises(qwen.Rejected):qwen.kimi_complete(f,tokens)
+        # The physical RAM check comes before model files/MLX loads.
+        with patch.object(qwen,"runtime_check"),patch.object(qwen,"deepseek_memory_bytes",return_value=32*1024**3):
+            with self.assertRaisesRegex(qwen.Rejected,"insufficient_memory"):qwen.generate_local(Path("missing"),manifest,"polish","合成")
+        with patch.object(qwen,"runtime_check"),patch.object(qwen,"deepseek_memory_bytes",return_value=64*1024**3),patch.object(qwen,"verify_model"),patch.object(qwen,"configure_offline"),patch.object(qwen,"generate_kimi",return_value=good) as generate:
+            self.assertEqual(qwen.generate_local(Path("fixture"),manifest,"polish",good),good)
+            generate.assert_called_once()
+        with patch.object(qwen,"runtime_check"),patch.object(qwen,"deepseek_memory_bytes",return_value=64*1024**3),patch.object(qwen,"verify_model"),patch.object(qwen,"configure_offline"),patch.object(qwen,"generate_kimi",return_value=good.replace("尚未审批","已审批")):
+            with self.assertRaisesRegex(qwen.Rejected,"protected_fields_changed"):qwen.generate_local(Path("fixture"),manifest,"polish",good)
 
     def test_protected_fields_and_status(self):
         source = "拟于２０２６年１２月２５日办理，金额１００.２０元，比例１０％，设备Ａ－１２，尚未审批。"
