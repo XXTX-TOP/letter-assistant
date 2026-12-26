@@ -1,6 +1,7 @@
-#if compiler(>=6.2)
 import AppKit
 import WebKit
+
+#if compiler(>=6.2)
 
 /// The system provides Liquid Glass for the split sidebar and toolbar. Leave
 /// contrast, vibrancy and Reduce Transparency to AppKit. Keep the paper opaque.
@@ -92,6 +93,7 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
         window.toolbar = bar
     }
 
+    var openReviewCenter: (() -> Void)?
     private var paletteItems: [String:NSMenuItem] = [:]
     private var palette: WorkspacePalette?
     private var checkingPalette = false
@@ -113,17 +115,10 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
         checkingPalette = true
         let responder = window?.firstResponder
         let mode = reading
-        web.callAsyncJavaScript("""
-            return !dispatchHub.active && !letterGuide.active && !filing.printing &&
-                document.body.classList.contains('reading') === reading &&
-                !previewSync.imePending && !previewSync.composing(document.activeElement) &&
-                !document.querySelector('dialog[open]') &&
-                !Array.from(document.querySelectorAll('[aria-modal=true]')).some(el => el.getClientRects().length);
-            """, arguments:["reading":mode], in:nil, in:.page) { [weak self] result in
+        inspectEditor(web, reading:mode) { [weak self] allowed in
             guard let self else { return }
             self.checkingPalette = false
-            guard case .success(let allowed) = result, allowed as? Bool == true,
-                  self.canPresentPalette, self.window?.firstResponder === responder,
+            guard allowed, self.canPresentPalette, self.window?.firstResponder === responder,
                   self.reading == mode else { NSSound.beep(); return }
             perform()
         }
@@ -222,9 +217,20 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
     func toolbarDefaultItemIdentifiers(_ toolbar:NSToolbar) -> [ID] {
         [.toggleSidebar,.sidebarTrackingSeparator,.flexibleSpace,ID("appearance"),.space,
          ID("fresh"),ID("open"),ID("importWord"),ID("save"),ID("peerButton"),.space,ID("printPdf"),ID("export"),
-         .space,ID("format"),ID("document")]
+         .space,ID("reviewCenter"),ID("format"),ID("document")]
     }
     func toolbar(_ toolbar:NSToolbar, itemForItemIdentifier id:ID, willBeInsertedIntoToolbar flag:Bool) -> NSToolbarItem? {
+        if id.rawValue == "reviewCenter" {
+            let item = NSToolbarItem(itemIdentifier:id)
+            item.label = "审阅中心"
+            item.image = NSImage(systemSymbolName:"doc.text.magnifyingglass",accessibilityDescription:item.label)
+            item.toolTip = "打开文档审阅中心"
+            item.target = self
+            item.action = #selector(showReviewCenter)
+            item.isBordered = true
+            item.visibilityPriority = .high
+            return item
+        }
         if ["format","document"].contains(id.rawValue) {
             let item=NSToolbarItem(itemIdentifier:id)
             let format=id.rawValue=="format"
@@ -260,6 +266,8 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
         item.isEnabled = ready
         return item
     }
+    @objc private func showReviewCenter() { openReviewCenter?() }
+
     private func mapped(_ key:String) -> String {
         guard reading else {return key}
         return ["open":"backDraft","export":"saveWord"][key] ?? key
@@ -695,3 +703,211 @@ private final class WorkspacePalette: NSPanel, NSSearchFieldDelegate, NSTableVie
 }
 
 #endif
+
+// Both surfaces check the same editing state. No text, filenames, selected
+// action or search string crosses the bridge.
+@MainActor private func inspectEditor(_ web: WKWebView, reading: Bool?,
+                                      reply: @escaping @MainActor (Bool) -> Void) {
+    web.callAsyncJavaScript("""
+        return !dispatchHub.active && !letterGuide.active && !filing.printing &&
+            (ignoreMode || document.body.classList.contains('reading') === reading) &&
+            !previewSync.imePending && !previewSync.composing(document.activeElement) &&
+            !document.querySelector('dialog[open]') &&
+            !Array.from(document.querySelectorAll('[aria-modal=true]')).some(el => el.getClientRects().length);
+        """, arguments:["reading":reading ?? false, "ignoreMode":reading == nil], in:nil, in:.page) { result in
+        guard case .success(let allowed) = result else { reply(false); return }
+        reply(allowed as? Bool == true)
+    }
+}
+
+/// A native launcher only. Each tool keeps its own permission, confirmation
+/// and file handling path. Bind the actual menu item, not a title or selector
+/// supplied by the page. Build the views only if the user opens the center.
+@MainActor
+final class DocumentReviewCenter: NSObject, NSMenuItemValidation {
+    enum Tool: String, CaseIterable {
+        case pdf, ofd, quicklook, attachments, ai, language, ocr, speech, kind, integrity, spotlight, models
+    }
+
+    private struct Binding {
+        let item: NSMenuItem
+        weak var menu: NSMenu?
+        weak var target: AnyObject?
+        let action: Selector
+
+        init?(_ item: NSMenuItem) {
+            guard let menu = item.menu, let target = item.target, let action = item.action else { return nil }
+            self.item = item
+            self.menu = menu
+            self.target = target
+            self.action = action
+        }
+
+        @MainActor var available: Bool {
+            guard let menu, let target, item.menu === menu, item.target === target,
+                  item.action == action, !item.isHidden, item.isEnabled else { return false }
+            return !item.isHiddenOrHasHiddenAncestor
+        }
+    }
+
+    private weak var web: WKWebView?
+    private weak var owner: NSWindow?
+    private var page: URL?
+    private var tools: [Tool:Binding] = [:]
+    private var panel: NSPanel?
+    private var checking = false
+    private var choice: Tool?
+
+    func install(in menu: NSMenu, owner: NSWindow, web: WKWebView, page: URL, items: [Tool:NSMenuItem]) {
+        guard self.page == nil else { return }
+        self.owner = owner
+        self.web = web
+        self.page = page.standardizedFileURL.resolvingSymlinksInPath()
+        tools = items.compactMapValues(Binding.init)
+        let item = menu.insertItem(withTitle:"文档审阅中心…", action:#selector(show), keyEquivalent:"", at:0)
+        item.target = self
+        if menu.items.count > 1 { menu.insertItem(.separator(), at:1) }
+    }
+
+    private var ready: Bool {
+        guard panel == nil, !checking, let owner, owner.isVisible, owner.attachedSheet == nil,
+              NSApp.modalWindow == nil, NSApp.keyWindow == nil || NSApp.keyWindow === owner,
+              (owner.firstResponder as? NSTextInputClient)?.hasMarkedText() != true,
+              let web, web.window === owner, !web.isLoading, let url = web.url, url.isFileURL,
+              url.host?.isEmpty != false, url.standardizedFileURL.resolvingSymlinksInPath() == page else { return false }
+        return true
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        item.action == #selector(show) && ready
+    }
+
+    private func whenReady(_ action: @escaping @MainActor (NSWindow) -> Void) {
+        guard ready, let web else { return }
+        let focus = owner?.firstResponder
+        checking = true
+        inspectEditor(web, reading:nil) { [weak self] allowed in
+            guard let self else { return }
+            self.checking = false
+            guard allowed, self.ready, let window = self.owner, window.firstResponder === focus else { return }
+            action(window)
+        }
+    }
+
+    @objc func show() {
+        whenReady { [weak self] window in
+            guard let self else { return }
+            let sheet = self.makePanel()
+            let focus = window.firstResponder
+            self.panel = sheet
+            self.choice = nil
+            window.beginSheet(sheet) { [weak self, weak window] response in
+                guard let self else { return }
+                let tool = self.choice
+                self.panel = nil
+                self.choice = nil
+                guard let window, window === self.owner else { return }
+                if let view = focus as? NSView, view.window === window { window.makeFirstResponder(view) }
+                guard response == .OK, let tool else { return }
+                // The original menu action may present its own sheet. Wait
+                // for AppKit to restore the main window before revalidation.
+                DispatchQueue.main.async { [weak self] in
+                    self?.whenReady { [weak self] _ in
+                        guard let binding = self?.tools[tool], let menu = binding.menu else { return }
+                        menu.update()
+                        guard binding.available, let index = menu.items.firstIndex(of: binding.item) else { return }
+                        menu.performActionForItem(at:index)
+                    }
+                }
+            }
+        }
+    }
+
+    @objc private func select(_ button: NSButton) {
+        guard let panel, button.window === panel, panel.sheetParent === owner, choice == nil,
+              let id = button.identifier?.rawValue, let tool = Tool(rawValue:id),
+              tools[tool]?.available == true else { return }
+        choice = tool
+        owner?.endSheet(panel, returnCode:.OK)
+    }
+
+    @objc private func cancel() {
+        if let panel, choice == nil { owner?.endSheet(panel, returnCode:.cancel) }
+    }
+
+    private func makePanel() -> NSPanel {
+        let sheet = NSPanel(contentRect:NSRect(x:0,y:0,width:732,height:452),
+                            styleMask:[.titled], backing:.buffered, defer:false)
+        sheet.title = "文档审阅中心"
+        sheet.isReleasedWhenClosed = false
+        let root = NSStackView()
+        root.orientation = .vertical
+        root.alignment = .leading
+        root.spacing = 12
+        root.edgeInsets = NSEdgeInsets(top:18,left:22,bottom:16,right:22)
+        let headline = NSTextField(labelWithString:"文档审阅中心")
+        headline.font = .systemFont(ofSize:22,weight:.semibold)
+        root.addArrangedSubview(headline)
+        let note = NSTextField(labelWithString:"选择工具后再指定文件或文字。打开此窗口不会读取文稿内容。")
+        note.textColor = .secondaryLabelColor
+        root.addArrangedSubview(note)
+        let groups: [(String,[(Tool,String,String,String)])] = [
+            ("阅读与附件", [
+                (.pdf,"PDF 复核","doc.richtext","浏览、缩放与搜索"),
+                (.ofd,"OFD 阅读器","doc.text","离线预览（实验）"),
+                (.quicklook,"文件快览","eye","只读预览本机文件"),
+                (.attachments,"图片附件","photo.on.rectangle","浏览图片缩略图")
+            ]),
+            ("文字与语音", [
+                (.ai,"本地 AI 审阅","sparkles","审阅选中的文字"),
+                (.language,"文字复核","text.magnifyingglass","检查语言与标点"),
+                (.ocr,"图片转文字","text.viewfinder","识别本机图片"),
+                (.speech,"录音转文字","waveform","转写录音文件")
+            ]),
+            ("文书与管理", [
+                (.kind,"文种推荐","list.bullet.rectangle","按用途推荐文种"),
+                (.integrity,"文件校验","checkmark.shield","比对 SHA-256 摘要"),
+                (.spotlight,"标题索引","magnifyingglass","管理已选文件的索引"),
+                (.models,"模型管理","cpu","安装、校验与选择模型")
+            ])
+        ]
+        for (title, entries) in groups {
+            let items = entries.filter { tools[$0.0] != nil }
+            guard !items.isEmpty else { continue }
+            let heading = NSTextField(labelWithString:title)
+            heading.font = .systemFont(ofSize:13,weight:.semibold)
+            root.addArrangedSubview(heading)
+            let row = NSStackView()
+            row.orientation = .horizontal
+            row.distribution = .fillEqually
+            row.spacing = 10
+            for (id, label, icon, detail) in items {
+                let button = NSButton(title:label, target:self, action:#selector(select(_:)))
+                button.identifier = .init(id.rawValue)
+                button.image = NSImage(systemSymbolName:icon,accessibilityDescription:nil)
+                button.imagePosition = .imageLeading
+                button.bezelStyle = .rounded
+                button.controlSize = .large
+                button.toolTip = detail
+                button.isEnabled = tools[id]?.available == true
+                button.setAccessibilityLabel(label + "，" + detail)
+                let caption = NSTextField(labelWithString:detail)
+                caption.font = .systemFont(ofSize:11)
+                caption.textColor = .secondaryLabelColor
+                caption.alignment = .center
+                let cell = NSStackView(views:[button,caption])
+                cell.orientation = .vertical
+                cell.alignment = .width
+                cell.spacing = 3
+                row.addArrangedSubview(cell)
+            }
+            root.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo:root.widthAnchor,constant:-44).isActive = true
+        }
+        let close = NSButton(title:"关闭", target:self, action:#selector(cancel))
+        close.keyEquivalent = "\u{1b}"
+        root.addArrangedSubview(close)
+        sheet.contentView = root
+        return sheet
+    }
+}

@@ -214,7 +214,8 @@ for(const other of [false,true]){
   sideButton.className='link nativeSideButton';
   sideButton.id=other?'nativeDocBodySide':'nativeBodySide';
   sideButton.textContent='分栏编辑';
-  sideButton.title='左侧原生输入，右侧查看排版；完成后返回表单';
+  sideButton.title='左侧原生输入，右侧查看排版（⇧⌥⌘E）';
+  sideButton.setAttribute('aria-keyshortcuts','Shift+Alt+Meta+E');
   sideButton.addEventListener('mousedown',e=>{if(previewSync.imePending)e.preventDefault()});
   sideButton.addEventListener('click',()=>projectUI.active===other&&openCurrent(true));
   const modes=document.createElement('span');

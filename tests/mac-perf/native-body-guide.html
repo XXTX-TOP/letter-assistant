@@ -82,7 +82,7 @@ a{color:var(--blue);text-underline-offset:3px}
  <p id="route"></p>
  <ol id="steps"></ol>
  <div class="shortcuts" id="shortcuts">
-  <span><kbd>⌥⌘E</kbd>打开正文</span><span><kbd>⌘↩</kbd>完成编辑</span>
+  <span><kbd>⇧⌥⌘E</kbd>分栏编辑</span><span><kbd>⌥⌘E</kbd>独立窗口</span><span><kbd>⌘↩</kbd>完成编辑</span>
   <span><kbd>⌘F</kbd>查找</span><span><kbd>⌘G</kbd>下一处</span>
   <span><kbd>⇧⌘G</kbd>上一处</span><span><kbd>Esc</kbd>返回正文</span>
  </div>
@@ -124,7 +124,7 @@ function show(row){
  ]:[
   '在工作台打开“'+row.kind+'”。',
   ...(mode==='fulltext'?['点击“编辑全文”，显示完整正文。']:[]),
-  '在“编辑”菜单选择“原生编辑正文（试用）…”，也可点击正文下方的“原生编辑（试用）”。',
+  '点正文下方的“分栏编辑”，左边输入，右边看排版。空间不足时，可点“原生编辑（试用）”打开独立窗口。',
   '输入后点“完成”返回原稿，在工作台保存或导出。'
  ];
  for(const text of steps){const li=document.createElement('li');li.textContent=text;el('steps').append(li)}

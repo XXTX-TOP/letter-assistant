@@ -103,6 +103,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private let spotlightTool = NativeSpotlightTool()
     private let helpBook = NativeHelp()
     private let pdfReview = NativePDFReview()
+    private let reviewCenter = DocumentReviewCenter()
     private let officeLinks = NativeOfficeLinks()
     private let localAI = NativeAI()
     private let localFunctions = NativeFunctionDispatch()
@@ -319,19 +320,22 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         window.minSize=NSSize(width:860,height:590)
 #if compiler(>=6.2)
         if #available(macOS 26, *) {
-            desktop=MacWorkspace(window:window,web:web,menu:menu)
+            let workspace = MacWorkspace(window:window,web:web,menu:menu)
+            workspace.openReviewCenter = { [weak self] in self?.reviewCenter.show() }
+            desktop = workspace
         } else {
             window.contentView=web
         }
 #else
         window.contentView=web
 #endif
-        quickLook.add(to:menu,owner:window)
-        thumbnails.add(to:menu,owner:window)
-        fileIntegrity.add(to:menu,owner:window)
-
-        docKind.add(to:menu,owner:window)
-        pdfReview.installMenu(menu)
+        // Keep the original menus and their targets. The center can only
+        // activate items that are already installed for this application.
+        let quickItem = quickLook.add(to:menu,owner:window)
+        let imageItem = thumbnails.add(to:menu,owner:window)
+        let integrityItem = fileIntegrity.add(to:menu,owner:window)
+        let kindItem = docKind.add(to:menu,owner:window)
+        let pdfItem = pdfReview.installMenu(menu)
         officeLinks.add(to:menu,owner:window)
         let toolMenu=NSMenu(title:"工具")
         let toolEntry=NSMenuItem()
@@ -349,11 +353,18 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         menu.addItem(helpEntry)
         helpEntry.submenu=help
         NSApp.helpMenu=help
+        var reviewItems: [DocumentReviewCenter.Tool:NSMenuItem] = [
+            .pdf:pdfItem, .ofd:ofdItem, .quicklook:quickItem, .attachments:imageItem,
+            .ai:ai, .language:languageItem, .ocr:ocr, .speech:speechItem,
+            .kind:kindItem, .integrity:integrityItem, .models:modelManager
+        ]
         if NativeSpotlightTool.registryID(Bundle.main.bundleIdentifier) != nil {
             let indexItem=help.addItem(withTitle:"本机 Spotlight 标题索引…",action:#selector(showSpotlightTitles),keyEquivalent:"")
             indexItem.target=self
+            reviewItems[.spotlight] = indexItem
             help.addItem(.separator())
         }
+        reviewCenter.install(in:localTools, owner:window, web:web, page:page, items:reviewItems)
         let manual=help.addItem(withTitle:"工作联系函助手帮助",action:#selector(showGuide(_:)),keyEquivalent:"/")
         manual.image=NSImage(systemSymbolName:"lightbulb",accessibilityDescription:nil)
         manual.identifier = .init("guideButton")

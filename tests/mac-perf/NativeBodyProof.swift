@@ -5,6 +5,7 @@ import WebKit
 /// Strictly synthetic UI driver. No pasteboard, HID, accessibility or system events.
 @MainActor final class NativeBodyProof: NSObject, WKScriptMessageHandlerWithReply {
     let menu = NSMenu(title: "编辑")
+    private let review = NativeReviewProof()
     let bridge: NativeBodyBridge
     init(_ bridge: NativeBodyBridge) { self.bridge = bridge }
 
@@ -23,12 +24,22 @@ import WebKit
                                replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
         guard message.frameInfo.isMainFrame, let web = message.webView, let parent = web.window, parent.isVisible,
               let operation = message.body as? String else { replyHandler(nil, "test source"); return }
-        if operation == "menu" {
-            guard menu.items.count == 1, let entry = menu.items.first,
+        if operation.hasPrefix("review-") {
+            if operation == "review-snapshot", let root = parent.attachedSheet?.contentView {
+                replyHandler(snapshot(root,"review-center"),nil)
+            } else {
+                replyHandler(review.exercise(operation, web:web, owner:parent),nil)
+            }
+            return
+        }
+        if operation == "menu" || operation == "menu-side" {
+            guard menu.items.count == 2, let entry = menu.items.first, let split = menu.items.last,
                   entry.title == "原生编辑正文（试用）…", entry.target === bridge,
                   entry.keyEquivalent == "e", entry.keyEquivalentModifierMask == [.command, .option],
-                  bridge.validateMenuItem(entry) else { replyHandler(false, nil); return }
-            menu.performActionForItem(at: 0)
+                  split.title == "分栏编辑正文…", split.target === bridge,
+                  split.keyEquivalent == "e", split.keyEquivalentModifierMask == [.command, .option, .shift],
+                  bridge.validateMenuItem(entry), bridge.validateMenuItem(split) else { replyHandler(false, nil); return }
+            menu.performActionForItem(at: operation == "menu" ? 0 : 1)
             replyHandler(true, nil)
             return
         }

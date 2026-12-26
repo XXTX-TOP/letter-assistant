@@ -122,6 +122,18 @@ try{
  await closeLetter();
  check(document.activeElement===field&&field.selectionStart===4&&field.selectionEnd===4,'side caret');
  report.phases.push('side letter synced and visible');
+ // The Edit menu must reach the very same side session without a
+ // button click. Opening and immediately closing must not write the draft.
+ load();
+ const menuRevision=revision;
+ await run('menu-side');
+ await wait(()=>button.disabled&&document.documentElement.classList.contains('nativeBodySide'),'split command');
+ await pause(450);await run('ready');
+ check((await native('side-frame')).right<=document.querySelector('main .view').getBoundingClientRect().left,
+       'split menu covered the preview');
+ await closeLetter();
+ check(revision===menuRevision&&field.value===original&&field.selectionStart===3&&field.selectionEnd===5,
+       'split menu changed the draft');
  // A sheet must refuse to overwrite an independently changed document.
  load();await open();
  field.value='已切换的合成稿';field.dispatchEvent(new Event('input',{bubbles:true}));
@@ -180,6 +192,39 @@ try{
  await closeDoc();
  check(getDraft().body==='已切换的合成稿'&&revision===before,'side announcement touched letter');
  report.phases.push('side announcement synced, undone and isolated');
+ // Use a real center and AppKit menu items. The final targets only count
+ // invocations so this fixture cannot open a file picker or start a service.
+ phase='review center';
+ doc.focus();doc.setSelectionRange(3,5);
+ const reviewStamp=projectUI.stamp;
+ const openReview=async()=>{
+  await run('review-open');
+  await wait(()=>native('review-visible'),'review panel');
+  await pause(300);
+ };
+ const returned=async()=>{
+  await wait(()=>native('review-closed'),'review end');
+  check(doc.value===original&&projectUI.stamp===reviewStamp&&doc.selectionStart===3&&doc.selectionEnd===5,
+        'review changed synthetic selection or draft');
+ };
+ await openReview();
+ await run('review-layout');await run('review-snapshot');
+ await run('review-cancel');await returned();
+ await run('review-no-action');
+ // A menu item that lost its old action must not run a replacement.
+ await openReview();await run('review-stale');await returned();
+ await wait(()=>native('review-settled'),'stale review response');
+ await run('review-no-action');
+ await openReview();await run('review-pdf');await returned();
+ await wait(()=>native('review-once'),'single explicit review action');
+ await run('review-restored');
+ const blocking=document.createElement('dialog');
+ document.body.append(blocking);blocking.showModal();
+ await run('review-modal');
+ await wait(()=>native('review-settled'),'review web modal');
+ check(blocking.open&&await native('review-closed')&&await native('review-once'),'review over web modal');
+ blocking.close();blocking.remove();
+ report.phases.push('review sheet cancel, selection, stale action, single routing and modal guards');
  // Force the production page-loss hook without navigating this test driver.
  // Do not detach a session with the same numeric id from a replacement page.
  change(doc,original);

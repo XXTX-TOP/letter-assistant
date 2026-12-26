@@ -49,6 +49,14 @@ import WebKit
         let item = editMenu.addItem(withTitle: "原生编辑正文（试用）…", action: #selector(openCurrent), keyEquivalent: "e")
         item.keyEquivalentModifierMask = [.command, .option]
         item.target = self
+        let split = editMenu.addItem(withTitle:"分栏编辑正文…", action:#selector(openSide), keyEquivalent:"e")
+        split.keyEquivalentModifierMask = [.command, .option, .shift]
+        split.target = self
+    }
+
+    // Use identical geometry checks at validation and at message delivery.
+    private func supportsSide(_ view: WKWebView) -> Bool {
+        view.bounds.width > 760 && view.bounds.height >= 360 && view.pageZoom == 1 && view.magnification == 1
     }
 
     private var canOpen: Bool {
@@ -61,15 +69,20 @@ import WebKit
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        menuItem.action == #selector(openCurrent) && canOpen
+        guard canOpen, let host else { return false }
+        return menuItem.action == #selector(openCurrent) ||
+            (menuItem.action == #selector(openSide) && supportsSide(host))
     }
 
-    @objc private func openCurrent() {
-        guard canOpen, let host else { return }
+    @objc private func openCurrent() { requestEditor(side:false) }
+    @objc private func openSide() { requestEditor(side:true) }
+
+    private func requestEditor(side: Bool) {
+        guard canOpen, let host, !side || supportsSide(host) else { return }
         let ticket = UUID()
         opening = ticket
-        host.callAsyncJavaScript("return await globalThis.letterNativeBody.openCurrent()",
-                                  arguments: [:], in: nil, in: .page) { [weak self] result in
+        host.callAsyncJavaScript("return await globalThis.letterNativeBody.openCurrent(side)",
+                                  arguments: ["side":side], in: nil, in: .page) { [weak self] result in
             guard let self, self.opening == ticket else { return }
             self.opening = nil
             if case .failure = result { NSSound.beep() }
@@ -92,8 +105,7 @@ import WebKit
               let view = message.webView, accepts(view), let parent = view.window,
               parent.attachedSheet == nil, parent.isVisible,
               let body = message.body as? [String: Any], let action = body["key"] as? String,
-              action == "open" || (action == "openSide" && view.bounds.width > 760 &&
-                 view.bounds.height >= 360 && view.pageZoom == 1 && view.magnification == 1),
+              action == "open" || (action == "openSide" && supportsSide(view)),
               body.count == 5, let text = body["text"] as? String,
               text.utf16.count <= NativeBodyDelta.bodyLimit, !text.contains("\r"), !text.contains("\0"),
               let info = try? JSONSerialization.data(withJSONObject: body.filter { $0.key != "text" }),

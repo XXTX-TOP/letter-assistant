@@ -45,6 +45,7 @@ function fields(kind){
     const web=globalThis.letterNativeBody;
     const letter=mode==='letter';
     const el=$(letter?'body':'docBody'),button=$(letter?'nativeBodyOpen':'nativeDocBodyOpen');
+    const side=$(letter?'nativeBodySide':'nativeDocBodySide');
     const visible=control=>!!control?.getClientRects().length;
     if(!web||!projectUI.choose(kind)||projectUI.kind!==kind)return 'could not load';
     const model=()=>letter?getDraft():projectUI.get();
@@ -53,7 +54,7 @@ function fields(kind){
     // No hidden, stale, or structured body may be edited through the menu.
     if(mode==='separate'||mode==='fulltext'){
      const prior=JSON.stringify(model()),at=stamp();
-     if(visible(el)||visible(button)||await web.openCurrent()||openings.length!==count||
+     if(visible(el)||visible(button)||visible(side)||await web.openCurrent()||await web.openCurrent(true)||openings.length!==count||
         stamp()!==at||JSON.stringify(model())!==prior)return 'structured guard';
      if(mode==='separate')return 'protected';
      const toggle=$(kind===projectDocs.meetingNotice.kind?'meetEdit':'teamMode');
@@ -78,6 +79,14 @@ function fields(kind){
     if(!send(2,marker,'')||model().body!==before||stamp()!==base+2)return 'undo edit';
     if(!web.finish(id,2,pos,0)||button.disabled||el.value!==before||el.selectionStart!==pos||
        el.selectionEnd!==pos||document.activeElement!==el)return 'return focus';
+    const checkpoint=stamp();
+    if(!visible(side)||side.disabled||side.getAttribute('aria-keyshortcuts')!=='Shift+Alt+Meta+E'||
+       !await web.openCurrent(true))return 'missing side command';
+    const split=openings.at(-1);
+    if(openings.length!==count+2||split.key!=='openSide'||split.text!==before||split.start!==pos||
+       split.count!==0||!side.disabled||!button.disabled||!document.documentElement.classList.contains('nativeBodySide')||
+       !web.finish(split.id,0,pos,0)||side.disabled||button.disabled||stamp()!==checkpoint||
+       model().body!==before||document.documentElement.classList.contains('nativeBodySide'))return 'split cleanup';
     return 'edited';
    },{kind,mode});
    assert.equal(outcome,mode==='separate'?'protected':'edited',kind+' / '+mode+' / '+outcome);
@@ -137,10 +146,12 @@ function fields(kind){
     await search.fill('会议通知');
     assert.equal(await items.count(),1);
     assert((await guide.locator('#steps').textContent()).includes('编辑全文'));
+    assert((await guide.locator('#steps').textContent()).includes('分栏编辑'));
     await guide.locator('#clear').click();
     await search.fill('工程整改进度汇报');
     assert.equal(await title.textContent(),'工程整改进度汇报（集团版）');
     assert(!await guide.locator('#shortcuts').isVisible());
+    assert(!(await guide.locator('#steps').textContent()).includes('分栏编辑'));
     assert(await wideEnough());
     await search.fill('不匹配的合成用例');
     assert.equal(await items.count(),0);
@@ -153,6 +164,7 @@ function fields(kind){
     assert.equal(await title.textContent(),'公告');
     await checkChineseTitle();
     assert(await guide.locator('#shortcuts').isVisible());
+    assert((await guide.locator('#shortcuts').textContent()).includes('⇧⌥⌘E'));
    }
    assert.deepEqual(failures,[]);
    console.log('PASS offline template guide, name search, filter states and wide/narrow layouts');

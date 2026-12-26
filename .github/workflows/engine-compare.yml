@@ -323,6 +323,7 @@ jobs:
             ${{ runner.temp }}/native-body-proof/committed.png
             ${{ runner.temp }}/native-body-proof/finding.png
             ${{ runner.temp }}/native-body-proof/finding-narrow.png
+            ${{ runner.temp }}/native-body-proof/review-center.png
       - name: Verify composing and confirming the final character across a window resize
         if: inputs.preview == 'window-intel'
         run: |

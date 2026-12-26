@@ -37,7 +37,8 @@ if [[ "$mode" == profile ]]; then
 fi
 "${swift[@]}" -D LETTER_BODY_PROOF -framework Cocoa -framework WebKit \
   "${native[@]}" packaging/Updates.swift packaging/NativeMedia.swift \
-  tests/mac-perf/{PreviewProbe,NativeBodyProof}.swift -o "$dir/probe"
+  packaging/Mac{Workspace,Inspector}.swift \
+  tests/mac-perf/{PreviewProbe,NativeBodyProof,NativeReviewProof}.swift -o "$dir/probe"
 if [[ "$mode" == profile ]]; then
   "$dir/probe" "$dir/LetterAssistant.html" "$dir/native-body-profile.js" "$out/result.json"
   python3 -IB tests/mac-perf/native-body-report.py "$out/result.json" "$out/comparison.json"
@@ -47,6 +48,7 @@ fi
 test -s "$out/committed.png"
 test -s "$out/finding.png"
 test -s "$out/finding-narrow.png"
+test -s "$out/review-center.png"
 # Link the actual app separately, without adding test hooks or test-only flags.
 python3 -B - "$dir" <<'PY'
 from pathlib import Path
