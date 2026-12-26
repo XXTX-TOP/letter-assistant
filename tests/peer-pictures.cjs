@@ -23,3 +23,24 @@ const original=()=>({...letter.defaults(),version:1,level:'普通',embed:true,sy
   trade:'',place:'',drawing:'',problem:'',advice:'',pics:[picture(i+1)]}))});
 const bytes=p=>Buffer.from(p.url.slice(p.url.indexOf(',')+1),'base64');
 module.exports={step,w,h,picture,original,bytes};
+
+// The standalone fixture check also catches caption swaps and repeated originals.
+if(require.main===module){
+ const {blocks}=original();
+ assert.deepEqual(blocks.map(b=>b.caption),['北侧','东侧','南侧','西侧']);
+ for(const [index,block] of blocks.entries()){
+  assert.equal(block.pics.length,1);
+  const png=bytes(block.pics[0]);
+  assert.equal(png.readUInt32BE(16),w);
+  assert.equal(png.readUInt32BE(20),h);
+  assert.equal(png.subarray(37,41).toString(),'IDAT');
+  const pixels=require('node:zlib').inflateSync(png.subarray(41,41+png.readUInt32BE(33)));
+  assert.equal(pixels.length,h*(w*3+1));
+  for(let row=0;row<h;row++){
+   const start=row*(w*3+1);
+   assert.equal(pixels[start],0);
+   assert.ok(pixels.subarray(start+1,start+1+w*3).equals(Buffer.alloc(w*3,index+1)));
+  }
+ }
+ console.log('Four synthetic PNG originals match their dimensions, captions and pixel values.');
+}
