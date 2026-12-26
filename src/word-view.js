@@ -168,15 +168,19 @@ const wordView=(()=>{
   }
   root.replaceChildren(frag);zoom();$('desk').scrollTop=0;$('desk').scrollLeft=0;
  }
- function zoom(){
-  const root=$('wordPaper');if(!root.offsetWidth)return;
-  const frame=$('wordFrame'),desk=$('desk');
-  const avail=desk.clientWidth-parseFloat(getComputedStyle(desk).paddingLeft)*2-2;
-  const f=scale||Math.max(.2,Math.min(1.14,avail/root.offsetWidth));
+ function zoom(width=previewDeskWidth($('desk'))){
+  const avail=width-2;
+  if(avail<=0)return;
+  // Use the same content box as the draft. Padding can be asymmetric
+  // and a scrollbar can appear without a window resize.
+  const root=$('wordPaper'),frame=$('wordFrame'),w=root.offsetWidth,h=root.offsetHeight;
+  if(!w)return;
+  const f=scale||Math.max(.2,Math.min(1.14,avail/w));
   root.style.transform='scale('+f+')';
-  frame.style.width=root.offsetWidth*f+'px';
-  frame.style.height=Math.ceil(root.offsetHeight*f)+'px';
-  $('zoom').textContent=Math.round(f*100)+'%';
+  frame.style.width=w*f+'px';
+  frame.style.height=Math.ceil(h*f)+'px';
+  const label=Math.round(f*100)+'%';
+  if($('zoom').textContent!==label)$('zoom').textContent=label;
  }
  function focus(p){
   $('wordPaper').querySelector('.active')?.classList.remove('active');
@@ -186,6 +190,6 @@ const wordView=(()=>{
   if(a.top<b.top+12||a.bottom>b.bottom-12)desk.scrollTop+=a.top-b.top-Math.max(14,(b.height-a.height)*.38);
   if(a.left<b.left||a.right>b.right)desk.scrollLeft+=a.left-b.left-Math.max(8,(b.width-a.width)/2);
  }
- if(typeof ResizeObserver!=='undefined')new ResizeObserver(zoom).observe($('wordPaper'));
+ if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>zoom()).observe($('wordPaper'));
  return {make,preview,styleParagraph,drawText,zoom,focus};
 })();
