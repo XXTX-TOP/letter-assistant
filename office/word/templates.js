@@ -6,10 +6,18 @@ globalThis.letterWordTemplates=(()=>{
  const limit=4*1024*1024;
  const assert=wordArchive.ensure;
  const kinds=[...new Set([contact,'对外通知','公告','温馨提示',fix.advisory,'会议通知','会议纪要','工作报事单','户内整改日报',...p.catalog.pins,...p.catalog.items.keys()])];
- const catalog=kinds.map(name=>({name,group:p.catalog.items.get(name)?.group||'常用文书'}));
+ // Separate Word stationery avoids leaving an empty second signature on
+ // a single-issuer document. Both forms use the desktop's dispatch model.
+ const jointDispatch=p.dispatch.kind+'（联合发文）';
+ kinds.splice(kinds.indexOf(p.dispatch.kind)+1,0,jointDispatch);
+ const family=name=>name===jointDispatch?p.dispatch.kind:name;
+ const catalog=kinds.map(name=>({name,group:p.catalog.items.get(family(name))?.group||'常用文书'}));
  function draft(kind){
   assert(kinds.includes(kind),'没有找到这个模板，请重新选择。');
-  const d=templatePreset.fresh(kind===fix.advisory?fix.kind:kind);
+  const d=templatePreset.fresh(kind===fix.advisory?fix.kind:family(kind));
+  if(kind===jointDispatch){
+   d.title='{{印发文件名}}';d.dept='{{联合发文机关}}';
+  }
   if(kind===fix.advisory)fix.chooseTitle(d,kind);
   return d;
  }
@@ -23,6 +31,7 @@ globalThis.letterWordTemplates=(()=>{
    if(!d.seq)m.no=m.no.replace(/___$/,'{{流水号}}');
    return m;
   }
+  if(d.dispatch)return p.dispatch.fillable(d,p.model);
   if(d.rect){
    const r=d.rect;
    d.issuer||='{{发文单位}}';
@@ -43,6 +52,7 @@ globalThis.letterWordTemplates=(()=>{
    d.title||='{{会议名称}}';d.venue='{{会议地点}}';d.clock||='{{会议时间}}';
    d.host||='{{主持人}}';d.recorder||='{{记录人}}';d.attendees||='{{参会人员}}';d.body||='{{会议内容}}';
   }else{
+   if(!original&&d.kind==='通知')d.number=p.dispatch.issueTemplate;
    const ending=p.noticeEnding(d.kind);
    d.title||=ending?'关于{{事项}}'+ending:d.kind==='温馨提示'?'关于{{事项}}的温馨提示':'{{标题}}';
    if(!d.to&&!['公告','通告','公示'].includes(d.kind))d.to='{{称谓或主送}}';
@@ -87,7 +97,7 @@ globalThis.letterWordTemplates=(()=>{
  };
  // Put real Word controls around the marked ranges only. Preserve the
  // surrounding run properties, breaks, drawings and table structure.
- const styledKinds=new Set([contact,'通知','对外通知','公告','公示','通告','温馨提示','会议通知','会议纪要']);
+ const styledKinds=new Set([contact,p.dispatch.kind,jointDispatch,'通知','对外通知','公告','公示','通告','温馨提示','会议通知','会议纪要']);
  function controls(doc,names,salt,expected,letter,kind,initial){
   const marker=new RegExp('LATPL'+salt+'X([0-9]+)Z','g');
   const ids=new Set([...doc.getElementsByTagNameNS(ns,'id')].map(n=>n.getAttributeNS(ns,'val')));
@@ -280,5 +290,5 @@ globalThis.letterWordTemplates=(()=>{
   const model=d.version===1?letterTools.letterModel(d):p.model(d);
   return asFile(await createWord({...model,embed:false}),templatePreset.kind(d)+'.docx');
  }
- return {issueEditor,issueFile,provenance:wordProvenance,sections:wordSections,audit:wordAudit,auditView:wordAuditView,catalog,prepare,material,limit,letterBody,bodyLayout,originalFields,originalRangeSafe,kindFor,selectionStyles,forms:letterFormBindings};
+ return {issueEditor,issueFile,dispatch:p.dispatch,jointDispatch,provenance:wordProvenance,sections:wordSections,audit:wordAudit,auditView:wordAuditView,catalog,prepare,material,limit,letterBody,bodyLayout,originalFields,originalRangeSafe,kindFor,selectionStyles,forms:letterFormBindings};
 })();

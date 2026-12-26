@@ -37,6 +37,9 @@ const documentCatalog=(()=>{
   ['函','letter','来函缘由、商洽事项、回复要求',true],
   ['纪要','brief','会议情况、讨论事项、议定事项']
  ]);
+ group('公文范本',[
+  ['印发通知','plain','发文字号、印发文件、主送机关、执行要求、单独或联合署名',true]
+ ]);
  group('商务函件',[
   ['工作联系函','letter','使用项目原稿表头、签发栏和图文附件'],
   ['对外通知','plain','事由、具体时间、影响范围、配合事项、联系方式'],
@@ -110,7 +113,7 @@ const documentCatalog=(()=>{
   ['巡检标准 服务标准 技术标准','report','适用范围、检查项目、判定依据、记录与复核'],
   ['移交清单 移交确认书 签收单 交接记录 档案目录','table','交接双方、移交范围、明细、遗留问题、签收']
  ]);
- const pins=['工作联系函','会议纪要','会议通知',forms.interview.kind,...forms.assessment.kinds,'人员分工','工作日报','对外通知','公告','温馨提示','整改通知书','项目请示','工程维改工作报告','户内整改日报','承接查验及整改进度汇报','工程整改进度汇报（集团版）','项目合同',forms.incident,forms.ticket,...forms.elevator,...forms.resident.kinds,...forms.engineering.map(def=>def.kind)];
+ const pins=['工作联系函','会议纪要','会议通知','印发通知',forms.interview.kind,...forms.assessment.kinds,'人员分工','工作日报','对外通知','公告','温馨提示','整改通知书','项目请示','工程维改工作报告','户内整改日报','承接查验及整改进度汇报','工程整改进度汇报（集团版）','项目合同',forms.incident,forms.ticket,...forms.elevator,...forms.resident.kinds,...forms.engineering.map(def=>def.kind)];
  return {groups,items,layouts,standards,pins};
 })();
 if(typeof module!=='undefined')module.exports=documentCatalog;

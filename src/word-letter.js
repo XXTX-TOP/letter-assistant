@@ -142,7 +142,7 @@ const wordLetter=(()=>{
   if(m.publicKind&&!m.media.length&&!m.tables.length){
    if(m.publicKind===projectRequest.kind)return requestDraft(m);
    const raw=m.body.map(marked).filter(Boolean).join('\n');
-   return projectUI.parseExternal(raw,projectDocs.blank(m.publicKind));
+   return projectUI.parseExternal(raw,projectDocs.blank(m.publicKind),m.dispatchMarker);
   }
   if(!m.recognized){
    ensure(!m.tables.length&&!m.media.length,'普通 Word 包含表格或图片，请使用原稿编辑以免丢失内容。');

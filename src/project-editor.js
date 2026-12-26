@@ -26,6 +26,7 @@ projectUI=(()=>{
  const controls=Array.from(form.querySelectorAll('[data-doc]'));
  const brandEditor=makeNoticeBrand({input,changedDoc,kind:()=>kind});
  const noticeEditor=makeNoticeEditor({changedDoc,kind:()=>kind});
+ const dispatchEditor=makeDispatchEditor({api,visible,input,changedDoc,sync,kind:()=>kind});
  const teamEditor=makeTeamEditor({changedDoc,get,choose,openDraft});
  let special;
  for(const el of controls)if(api.schema[el.dataset.doc]&&el.type!=='date')el.maxLength=api.schema[el.dataset.doc];
@@ -77,7 +78,7 @@ projectUI=(()=>{
  }
  function reflectCenter(d){
   const resident=notices.kinds.includes(d.kind);
-  const available=resident||(!d.sheet&&!d.contract&&!d.daily&&!d.handover&&!api.isMeeting(d));
+  const available=resident||(!d.dispatch&&!d.sheet&&!d.contract&&!d.daily&&!d.handover&&!api.isMeeting(d));
   visible('centerPicker',available);
   if(!available)return;
   const unit=resident?d.sheet.issuer:d.request?projectRequest.center(d.request):d.issuer;
@@ -146,14 +147,14 @@ projectUI=(()=>{
   $('categoryName').textContent=items.get(kind).group+'　/　'+kind;
   $('docName').textContent=kind;
   visible('blankForm',pins.includes(kind)&&active());
-  $('blankForm').title=workForms.records.has(kind)?'生成原版空白表，不带入旧数据、图片或签名。':kind===projectContract.kind?'生成该类合同的标准空白模板，不带入本稿的签约方、条款改动、价格或账户。':'沿用当前项目、板块名称、发文单位或会议表头。正文与数据留空。';
+  $('blankForm').title=kind===api.dispatch.kind?'导出空白印发通知，保留版式，清空文号、机关、日期及附注。':workForms.records.has(kind)?'生成原版空白表，不带入旧数据、图片或签名。':kind===projectContract.kind?'生成该类合同的标准空白模板，不带入本稿的签约方、条款改动、价格或账户。':'沿用当前项目、板块名称、发文单位或会议表头。正文与数据留空。';
   document.body.classList.toggle('composing',active());form.hidden=!active();
   browse(false);
  }
  function get(){
   const d={format:api.format,kind,rows,headers:names.map(el=>el.value)};
   for(const el of controls)d[el.dataset.doc]=el.type==='checkbox'?el.checked:el.type==='number'?el.valueAsNumber:el.value;
-  special?.get(d);brandEditor.get(d);
+  special?.get(d);brandEditor.get(d);dispatchEditor.get(d);
   return formatUI.collect(d,true);
  }
  function write(d){
@@ -174,7 +175,7 @@ projectUI=(()=>{
   $('meetingEnd').open=!!d.confirmation;
   $('projectOptions').open=!!(!d.rect&&(d.number||d.contact)||d.attachments||d.masthead);
   if(!special)special=makeProjectSections({form,visible,input,changedDoc,choose,getDocument:get,kind:()=>kind});
-  special.write(d);brandEditor.write(d);noticeEditor.write(d);teamEditor.write(d);
+  special.write(d);brandEditor.write(d);noticeEditor.write(d);teamEditor.write(d);dispatchEditor.write(d);
   redrawRows();sync();
  }
  let largeJob=null;
@@ -336,13 +337,13 @@ projectUI=(()=>{
   $('quickClose').textContent=c.ends;visible('quickClose',!!c.ends);
   $('docDate').disabled=!d.showDate;
   $('dayText').textContent=d.weekday&&d.date?api.cnDate(d.date,true).slice(-3):'';
-  special.sync(d);brandEditor.sync();reflectCenter(d);
+  special.sync(d);brandEditor.sync();reflectCenter(d);dispatchEditor.sync(d);
  }
  function renderDoc(target){
   if(!active()||document.body.classList.contains('reading'))return;
   try{
    const d=api.normalize(get()),m=api.model(d);
-   reflectCenter(d);special.update(d);
+   reflectCenter(d);special.update(d);dispatchEditor.update(d);
    const count=layout.characters(m.resident?m.items.map(i=>i.text).join(''):d.body)+' 字';
    const rows=d.rows.length?d.rows.length+' 行':'选填';
    if($('docCount').textContent!==count)$('docCount').textContent=count;
@@ -362,13 +363,14 @@ projectUI=(()=>{
  }
  previewSync.bind(form,[
   'textarea[data-doc]','input[data-doc][type="text"]','input[data-doc]:not([type])',
-  '#columnNames input','textarea[data-request]','input[data-request]','textarea[data-rect]','input[data-rect]',
+  '#columnNames input','input[data-dispatch]:not([type])','textarea[data-request]','input[data-request]','textarea[data-rect]','input[data-rect]',
   '#jobProject','#govSigner','#govClass','#govReason'
  ].join(','));
  form.onsubmit=e=>e.preventDefault();
  form.oninput=e=>{
   const el=e.target,name=el.dataset.doc;
   if(el===$('meetDate')){$('docDate').value=el.value;sync();changedDoc('date');return}
+  if(el.dataset.dispatch){changedDoc('number',e);return}
   if(!name)return;
   if(name==='date')$('meetDate').value=el.value;
   if(name==='grid')redrawRows();
@@ -437,7 +439,8 @@ projectUI=(()=>{
   if(rows.length>=200)return notify('明细表最多 200 行。');
   rows.push(['','','']);redrawRows();changedDoc('rows');$('gridRows').lastElementChild.querySelector('input').focus();
  };
- function parseExternal(raw,d){
+ function parseExternal(raw,d,marker){
+  if(d.kind===api.dispatch.kind)return api.normalize(api.dispatch.parse(raw,api.blank(d.kind),marker));
   if(d.sheet)throw Error('请使用专用表单或打开已保存的草稿。');
   if(d.contract)throw Error('请使用合同专用表单或打开合同草稿。');
   if(d.handover)return api.normalize({...api.blank(d.kind),handover:dailyReport.handover.parse(raw)});
@@ -448,6 +451,17 @@ projectUI=(()=>{
   const a=lines(raw);
   if(a.length<2)throw Error('请至少粘贴标题和正文两行。');
   const out={...d,title:a.shift().replace(/^#\s+/,''),body:''};
+  if(d.kind==='通知'&&d.layout==='plain'){
+   // Earlier exports put the number before the title. Only consume a
+   // complete, unambiguous issue next to the title, never a body reference.
+   const before=api.dispatch.parseNumber(out.title),after=api.dispatch.parseNumber(a[0]);
+   if(before&&after)throw Error('发现多条发文字号，请先核对。');
+   if(before||after){
+    out.number=api.dispatch.number(before||after,'');
+    if(before)out.title=a.shift();else a.shift();
+    if(!a.length)throw Error('请补充正文。');
+   }
+  }
   if(api.team.is(d.kind)){
    const next=api.blank(d.kind);
    return api.normalize({...next,embed:d.embed,title:out.title,body:a.join('\n')});

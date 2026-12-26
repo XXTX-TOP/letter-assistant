@@ -38,6 +38,29 @@ for i in range(int(sys.argv[2])):
         assert len(list(xml.iter(w+'sectPr'))) == 1
         if data.get('format') != 'project-document/v1':
             continue
+        if 'dispatch' in data or (data['kind'] == '通知' and data['title'] == '关于巡查的通知'):
+            paragraphs = xml.findall(w+'body/'+w+'p')
+            lines = [''.join(t.text or '' for t in p.iter(w+'t')) for p in paragraphs]
+            red = data['layout'] == 'red'
+            title = data['title']
+            if 'dispatch' in data:
+                q = data['dispatch']
+                issue = q['prefix']+'〔'+(q['year'] or data['date'][:4])+'〕'+q['serial']+'号'
+                authors = '　　'.join(filter(None, (data['issuer'], data['dept'])))
+                title = authors+'关于印发《'+title+'》的通知'
+                bookmark = paragraphs[1].find(w+'bookmarkStart')
+                assert bookmark.get(w+'name') == 'LA_dispatchGeneratedFixedYear'
+            else:
+                issue = '国办发〔2025〕41号'
+                assert data['number'] == issue
+                assert paragraphs[1].find(w+'bookmarkStart').get(w+'name') == 'LA_noticeNumber'
+            assert lines.count(issue) == 1 and lines[1] == issue
+            assert lines[2 if red else 0] == title
+            assert lines[3 if red else 2] == data['to'].rstrip('：:')+'：'
+            props = paragraphs[1].find(w+'pPr')
+            assert props.find(w+'jc').get(w+'val') == 'center'
+            assert props.find(w+'keepNext') is not None
+            assert (props.find(w+'pBdr') is not None) == red
         size = xml.find('.//'+w+'pgSz')
         original = data.get('request', {}).get('paper') == 'original'
         assert (size.get(w+'w'), size.get(w+'h')) == (('10320', '12940') if original else ('16838','11906') if data['kind']=='工程进度记录表' else ('11906', '16838'))

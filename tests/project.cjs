@@ -2,6 +2,7 @@
 'use strict';
 require('./hosted-only.cjs');
 require('./handover.cjs');
+require('./dispatch-notice.cjs');
 const groupReportSample=require('./group-report.cjs');
 {
  const crc=require('../src/docx.js').crc;
@@ -46,11 +47,12 @@ const {prepare,render}=require('../src/engine.cjs');
  assert.deepEqual(combined.at(-2),[3*size-2,3*size-1,3,'']);
 }
 const {groups,items,standards,layouts}=p.catalog;
-assert.equal(groups.size,12);
+assert.equal(groups.size,13);
+assert.deepEqual(groups.get('公文范本'),['印发通知']);
 assert.deepEqual(groups.get('员工考核'),['考核单','警告通知书']);
 assert.deepEqual(groups.get('电梯安全管理'),require('../src/forms.js').elevator);
-assert.equal(items.size,147);
-assert.equal(p.catalog.pins.length,53);
+assert.equal(items.size,148);
+assert.equal(p.catalog.pins.length,54);
 assert(p.catalog.pins.includes('工程整改进度汇报（集团版）'));
 assert(p.catalog.pins.includes('承接查验及整改进度汇报'));
 assert.equal(groups.get('标准公文').length,15);
@@ -59,6 +61,7 @@ const base={title:'项目文件 & 校验 <样本>',issuer:'示例项目服务中
  date:'2024-02-29',body:'一、事项\n## 第二层\n工序 A & B <测试> 请核对。\n1.25 倍。',number:'第 2 号',embed:false};
 function sample(kind){
  const d={...p.blank(kind),...base};
+ if(d.dispatch)Object.assign(d,{number:'示办〔2024〕2号',title:'示例管理办法'});
  if(d.sheet){const raw=p.blank(kind);raw.embed=false;return raw}
  if(d.contract){const raw=p.blank(kind);raw.embed=false;raw.contract.project='测试园区';return raw}
  if(d.handover){const raw=p.blank(kind);raw.embed=false;Object.assign(raw.handover,{project:'示例园区',total:'9',closed:'0'});return raw}
@@ -388,6 +391,10 @@ for(const data of [{day:'1a'},{total:-1},{closed:'1%'},{plan:'3.1'},{firms:null}
    if(standard==='official'){assert.equal(s.geo.width,Math.round(156*1440/25.4));assert.equal(s.size,16)}
    await generate(d);
   }
+  await generate({...sample('通知'),title:'关于巡查的通知',number:'国办发（２０２５）第００４１号'});
+  const dispatch=sample('印发通知');
+  dispatch.dispatch.note=true;
+  await generate({...dispatch,layout:'red',dept:''});
   await generate(warm);await generate(rectDraft);await generate(custom);await generate(groupReportSample);
   for(const d of [demo,paper,zero,report({total:32,closed:1}).d])await generate(d);
   execFileSync(process.platform==='win32'?'python':'python3',['-B',path.join(__dirname,'project-files.py'),tmp,String(index)],{stdio:'inherit'});

@@ -68,7 +68,9 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
    assert.deepEqual(result,{calls:[2,2],members:[[1,2],[1,2],[1,9],[1,7],[1,7],[1,2]],unchanged:true});
   }
   await p.fill('#subject','联系函仍在本机');
-  assert.equal(await p.locator('#quickTypes button').count(),25);
+  assert.equal(await p.locator('#quickTypes button').count(),26);
+  assert.equal(await p.locator('#quickTypes button').first().textContent(),'工作联系函');
+  assert.equal(await p.locator('#quickTypes').getByRole('button',{name:'印发通知',exact:true}).evaluate(b=>b.previousElementSibling.textContent),'通知与提示');
   for(const label of ['承接查验及整改进度汇报','工程整改进度汇报（集团版）','项目合同','突发事件处理记录表','工作报事单','约谈记录表','考核单','警告通知书'])assert.equal(await p.locator('#quickTypes').getByRole('button',{name:label,exact:true}).count(),1);
   assert.equal(await p.innerText('footer .version'),'v'+require('../.codex-plugin/plugin.json').version);
   await select('温馨提示');
@@ -490,7 +492,57 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   assert.deepEqual([newGroup.year,newGroup.month,newGroup.day,newGroup.total,newGroup.department],['2025','1','1','100','样例事业部']);
   assert.deepEqual(newGroup.points[5],{location:'示例点位',result:''});
   assert.doesNotMatch(await text(),/两处待核/);
+  assert(await p.evaluate(()=>projectUI.openDraft({...projectDocs.blank('通知'),title:'巡查安排',
+   issuer:'示例办公室',dept:'',to:'各站',body:'请执行。',embed:false,branding:false},true)));
+  await p.fill('#docNumber input','国办发〔2025〕第0041号');
+  await p.waitForFunction(()=>$('sheets').textContent.includes('国办发〔2025〕41号'));
+  const regular=await save('#export','regular-notice.docx');
+  await loadDoc(regular);await toForm('通知');
+  const normalNotice=await draft();
+  assert.equal(normalNotice.title,'巡查安排');assert.equal(normalNotice.number,'国办发〔2025〕41号');
+  assert.equal(normalNotice.body,'请执行。');
+  await select('印发通知');
+  assert(await p.isHidden('#centerPicker')&&await p.isHidden('#docNumber')&&await p.isVisible('#dispatchFields'));
+  await p.fill('#docIssuer','示例办公室');await p.fill('[data-doc=dept]','示例管理处');
+  await p.fill('#docTitle','巡查工作规定');await p.fill('#docTo','各站：');
+  await p.fill('#docDate','2026-02-06');await p.fill('#docBody','请认真执行。');
+  await p.fill('#dispatchPrefix','示办发');await p.fill('#dispatchSerial','0012');
+  await p.waitForFunction(()=>$('sheets').textContent.includes('示办发〔2026〕12号'));
+  await p.fill('#docDate','2027-02-06');
+  await p.waitForFunction(()=>$('sheets').textContent.includes('示办发〔2027〕12号'));
+  await p.evaluate(()=>{
+   const data=new DataTransfer();data.setData('text/plain','示办发[2025]0041号');
+   $('dispatchPrefix').dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,cancelable:true,bubbles:true}));
+  });
+  await p.check('#dispatchNote');await ready();await check();
+  const issue='示办发〔2025〕41号',signature='示例办公室　　示例管理处';
+  const expected=[signature+'关于印发《巡查工作规定》的通知',issue,'各站：','请认真执行。',signature+'2027年2月6日','（此件公开发布）'];
+  const paragraphs=()=>p.locator('#sheets .docP').evaluateAll(ps=>ps.map(q=>q.textContent.replace(/\n/g,'')));
+  assert.deepEqual(await paragraphs(),expected);
+  assert.equal(await p.locator('#sheets .docRule').count(),0);
+  assert.equal(await p.locator('#sheets [data-field=number]').evaluate(n=>getComputedStyle(n).textAlign),'center');
+  const beforeIssue=await draft();
+  const copy=await save('#export','dispatch.docx'),savedNotice=await save('#save','dispatch.json');
+  await p.selectOption('#dispatchLayout','red');await ready();await check();
+  assert.equal(await p.locator('#sheets .docRule').count(),1);
+  assert.deepEqual((await paragraphs()).slice(0,3),['示例办公室文件',issue,expected[0]]);
+  await p.setInputFiles('#load',savedNotice);
+  await p.waitForFunction(()=>$('dispatchLayout').value==='plain');
+  assert.deepEqual((await draft()).dispatch,beforeIssue.dispatch);
+  await loadDoc(copy);await toForm('印发通知');
+  assert.deepEqual((await draft()).dispatch,beforeIssue.dispatch);
+  assert.equal((await draft()).title,'巡查工作规定');
+  assert.equal((await draft()).dept,'示例管理处');assert.deepEqual(await paragraphs(),expected);
+  await p.fill('[data-doc=dept]','示例二处');await p.fill('#dispatchSerial','0007');
+  await p.waitForFunction(()=>$('sheets').textContent.includes('示办发〔2025〕7号'));
+  assert.deepEqual((await paragraphs()).slice(0,2),[expected[0].replace('示例管理处','示例二处'),'示办发〔2025〕7号']);
+  await p.click('#parseDraft');
+  await p.fill('#pasteText','示例办公室关于印发《核对办法》的通知\n示办函〔2026〕3号\n各部门：\n请核对。\n示例办公室\n2026年4月1日');
+  await p.click('#fillText');await ready();await check();
+  assert.deepEqual((await draft()).dispatch,{prefix:'示办函',year:'2026',serial:'3',note:false});
+  assert.equal((await draft()).dept,'');assert(!(await text()).includes('示例管理处'));
   await loadDoc(warm);await toForm('温馨提示');assert.equal((await draft()).showDate,false);
+  assert(await p.isHidden('#dispatchFields')&&await p.isVisible('#signFields #docIssuer'));
   await p.fill('#docBody','保留此草稿');await p.reload();await ready();
   assert.equal((await draft()).body,'保留此草稿');
   for(const width of [1000,860,768,420,390,360]){
