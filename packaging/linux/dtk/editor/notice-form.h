@@ -18,6 +18,7 @@ class Window : public Ui::DMainWindow {
     QSplitter *panes = nullptr;
     QScrollArea *scroll = nullptr;
     QTextEdit *paper = nullptr;
+    QLabel *topicLabel = nullptr;
     Line *topic, *to, *issuer, *date;
     LetterBodyEditor *body;
     QLabel *status;
@@ -29,7 +30,7 @@ class Window : public Ui::DMainWindow {
     enum class Op { Open, Save, Word };
 
 public:
-    Window() {
+    explicit Window(const QString &kind = notice) {
         panes = new QSplitter(Qt::Horizontal, this);
         panes->setChildrenCollapsible(false);
         setCentralWidget(panes);
@@ -47,6 +48,7 @@ public:
             layout->addWidget(caption);
             layout->addWidget(edit);
             new EditorTheme::FocusEdge(edit);
+            return caption;
         };
         auto line = [&](const QString &label, const QString &hint) {
             auto *edit = new Line(page);
@@ -54,7 +56,8 @@ public:
             field(label,edit);
             return edit;
         };
-        topic = line("通知主题","只填事项，例如电梯保养");
+        topic = new Line(page);
+        topicLabel = field("主题",topic);
         to = line("称谓","例如各位业主");
         body = new LetterBodyEditor(page);
         body->setPlaceholderText("每行一段，段首自动缩进两字");
@@ -66,10 +69,10 @@ public:
         status = new QLabel(page);
         status->setWordWrap(true);
         status->setTextFormat(Qt::PlainText);
-        status->setAccessibleName("通知保存状态");
+        status->setAccessibleName("草稿保存状态");
         layout->addWidget(status);
         paper = new QTextEdit(panes);
-        paper->setAccessibleName("通知内容预览");
+        paper->setAccessibleName("文稿预览");
         paper->setReadOnly(true);
         paper->setAcceptDrops(false);
         paper->setUndoRedoEnabled(false);
@@ -97,10 +100,10 @@ public:
             });
             return action;
         };
-        tool("打开通知草稿","Ctrl+O","document-open",QStyle::SP_DialogOpenButton,Op::Open);
+        tool("打开草稿","Ctrl+O","document-open",QStyle::SP_DialogOpenButton,Op::Open);
         tool("另存草稿","Ctrl+S","document-save-as",QStyle::SP_DialogSaveButton,Op::Save);
         auto *wordAction = tool("导出 Word","Ctrl+E","document-export",QStyle::SP_ArrowForward,Op::Word);
-        auto *closeAction = menu->addAction("关闭通知");
+        auto *closeAction = menu->addAction("关闭文稿");
         closeAction->setShortcut(QKeySequence::Close);
         addAction(closeAction);
         connect(closeAction,&QAction::triggered,this,[this] { close(); });
@@ -118,7 +121,7 @@ public:
         setMinimumSize(430,420);
         resize(QSize(1080,720).boundedTo(screen()->availableGeometry().size()));
         styleForm();
-        restore(blank(),{});
+        restore(blank(kind),{});
     }
 
 protected:
@@ -164,8 +167,10 @@ private:
     QJsonObject values() const {
         auto text = body->document()->toRawText();
         text.replace(QChar::ParagraphSeparator,'\n');
-        return {{"topic",topic->text()},{"to",to->text()},{"body",text},
-                {"issuer",issuer->text()},{"date",date->text()}};
+        QJsonObject result{{"topic",topic->text()},{"to",to->text()},{"body",text},
+                           {"issuer",issuer->text()},{"date",date->text()}};
+        if (saved.contains("kind")) result.insert("kind",saved["kind"]);
+        return result;
     }
     bool ready() {
         if (busy) return false;
@@ -181,10 +186,11 @@ private:
     }
     void reflect() {
         const bool dirty = saved != values();
+        const auto kind = kindOf(saved);
         setWindowTitle((dirty ? QStringLiteral("• ") : QString()) +
-            (name.isEmpty() ? QStringLiteral("新对外通知") : name));
-        status->setText(dirty ? "通知未保存 · Ctrl+S 另存草稿" :
-            name.isEmpty() ? "对外通知 · Ctrl+O 打开 .lanotice 草稿" : "草稿已保存");
+            (name.isEmpty() ? QStringLiteral("新") + kind : name + QStringLiteral(" · ") + kind));
+        status->setText(dirty ? QStringLiteral("草稿未保存 · Ctrl+S 另存草稿") :
+            name.isEmpty() ? kind + QStringLiteral(" · Ctrl+O 打开 .lanotice 草稿") : QStringLiteral("草稿已保存"));
     }
     void render() {
         debounce.stop();
@@ -219,25 +225,39 @@ private:
     }
     void restore(const QJsonObject &f, const QString &path) {
         QScopedValueRollback<bool> guard(busy,true);
+        // Reset all editors, including their undo stacks, before exposing the
+        // new draft. A pending preview can only render the restored fields.
+        debounce.stop();
+        saved = f;
+        const auto kind = kindOf(f);
+        const bool full = kind == reminder;
+        topicLabel->setText(full ? QStringLiteral("完整标题") : QStringLiteral("主题"));
+        topic->setAccessibleName(topicLabel->text());
+        topic->setPlaceholderText(full ? QStringLiteral("例如 装修用水防渗漏温馨提示") :
+            kind == announcement ? QStringLiteral("只填事项，自动生成关于…的公告") :
+                                   QStringLiteral("只填事项，自动生成关于…的通知"));
+        paper->setAccessibleName(kind + QStringLiteral("内容预览"));
         topic->setText(f["topic"].toString());
         to->setText(f["to"].toString());
         body->setPlainText(f["body"].toString());
         issuer->setText(f["issuer"].toString());
         date->setText(f["date"].toString());
-        saved = f;
         name = QFileInfo(path).fileName();
         topic->setFocus();
         scroll->verticalScrollBar()->setValue(0);
         reflect();
         render();
+        paper->verticalScrollBar()->setValue(0);
     }
     QString choose(Op op) {
         const bool writing = op != Op::Open, docx = op == Op::Word;
         Ui::DFileDialog dialog(this);
         dialog.setOption(QFileDialog::DontResolveSymlinks);
         dialog.setSupportedSchemes({"file"});
-        dialog.setWindowTitle(docx ? "导出通知 Word" : writing ? "另存通知草稿" : "打开通知草稿");
-        dialog.setNameFilter(docx ? "Word 文档 (*.docx)" : "对外通知草稿 (*.lanotice)");
+        const auto kind = kindOf(saved);
+        dialog.setWindowTitle(docx ? QStringLiteral("导出") + kind + QStringLiteral(" Word") :
+            writing ? QStringLiteral("另存") + kind + QStringLiteral("草稿") : QStringLiteral("打开草稿"));
+        dialog.setNameFilter(docx ? "Word 文档 (*.docx)" : "通知、公告和温馨提示 (*.lanotice)");
         dialog.setAcceptMode(writing ? QFileDialog::AcceptSave : QFileDialog::AcceptOpen);
         dialog.setFileMode(writing ? QFileDialog::AnyFile : QFileDialog::ExistingFile);
         if (writing) {
@@ -267,8 +287,8 @@ private:
                 name = QFileInfo(path).fileName();
                 reflect();
             }
-            status->setText(docx ? (saved == f ? "Word 已导出。" : "Word 已导出，通知草稿仍未保存。")
-                                 : "通知草稿已另存。");
+            status->setText(docx ? (saved == f ? "Word 已导出。" : "Word 已导出，草稿仍未保存。")
+                                 : "草稿已另存。");
             return true;
         }
         status->setText(why);
@@ -278,7 +298,7 @@ private:
     bool mayLeave() {
         const auto before = values();
         if (before == saved) return true;
-        const auto answer = QMessageBox::question(this,"通知尚未保存","是否先另存通知草稿？",
+        const auto answer = QMessageBox::question(this,kindOf(saved) + QStringLiteral("尚未保存"),"是否先另存草稿？",
             QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel,QMessageBox::Cancel);
         return before == values() && (answer == QMessageBox::Discard ||
             (answer == QMessageBox::Save && save(Op::Save)));
@@ -289,7 +309,7 @@ private:
         if (path.isEmpty() || before != values()) return;
         QJsonObject next;
         if (!load(path,next)) {
-            status->setText("无法打开此通知草稿，当前内容已保留。");
+            status->setText("无法完整读取此文稿。当前草稿已保留，请检查文种、版本或扩展内容。");
             scroll->ensureWidgetVisible(status);
             return;
         }
@@ -336,12 +356,38 @@ inline int selfTest(const QString &root) {
     if (!load(file,next) || next != original) return failure(__LINE__);
     w.restore(next,file);
     if (w.paper->toPlainText() != view || w.body->document()->isUndoAvailable()) return failure(__LINE__);
+    // Use this very window across types. A queued preview and undo stack
+    // must never show the previous draft after a successful open.
+    for (const auto &kind : {announcement,reminder}) {
+        auto typed = blank(kind);
+        typed["topic"] = "临时通行";
+        typed["body"] = kind + "正文";
+        typed["issuer"] = "另一单位";
+        typed["date"] = "2024-03-01";
+        typed["to"] = "各位住户";
+        const auto other = temp.filePath(kind + ".lanotice");
+        if (!write(other,typed,false).isEmpty() || !load(other,next)) return failure(__LINE__);
+        w.topic->insert("旧标题");
+        w.body->insertPlainText("旧段落");
+        w.restore(next,other);
+        const auto text = w.paper->toPlainText();
+        if (w.values() != typed || w.saved != typed || !w.windowTitle().contains(kind) ||
+            w.debounce.isActive() || w.topic->isUndoAvailable() || w.body->document()->isUndoAvailable() ||
+            text.contains("旧") || text.contains("合成服务中心") ||
+            !text.startsWith(kind == announcement ? "关于临时通行的公告\n" : "临时通行\n"))
+            return failure(__LINE__);
+    }
+    if (!load(file,next)) return failure(__LINE__);
+    w.restore(next,file);
+    if (w.values() != original || w.paper->toPlainText() != view ||
+        !w.windowTitle().contains(notice) || w.saved.contains("kind")) return failure(__LINE__);
+    std::puts("DTK6 announcement, reminder and N1 notice isolated across restore OK");
     std::puts("DTK6 notice fields, composition, preview, new-only export, undo and reopen OK");
     return 0;
 }
 
-inline void launch() {
-    auto *window = new Window;
+inline void launch(const QString &kind = notice) {
+    auto *window = new Window(kind);
     window->setAttribute(Qt::WA_DeleteOnClose);
     window->show();
 }

@@ -8,22 +8,35 @@
 // Plain public notice. Separate schema: no conversion of full desktop JSON,
 // .laletter or .ladraft. The same paragraphs drive preview and Word.
 namespace PublicNotice {
-inline QJsonObject blank() {
-    return {{"topic",""},{"to",""},{"body",""},{"issuer",""},
-            {"date",QDate::currentDate().toString(Qt::ISODate)}};
+// N1 wrote five fields with no kind. Only that exact schema is a notice.
+// A typed draft must not be guessed from its title or the active window.
+inline const QString notice = QStringLiteral("对外通知");
+inline const QString announcement = QStringLiteral("公告");
+inline const QString reminder = QStringLiteral("温馨提示");
+inline QString kindOf(const QJsonObject &f) {
+    return f.contains("kind") ? f["kind"].toString() : notice;
+}
+inline QJsonObject blank(const QString &kind = notice) {
+    QJsonObject f{{"topic",""},{"to",""},{"body",""},{"issuer",""},
+                  {"date",QDate::currentDate().toString(Qt::ISODate)}};
+    if (kind != notice) f.insert("kind",kind);
+    return f;
 }
 
-// src/project.js completeTitle("对外通知", topic).
-inline QString title(QString topic) {
+// src/project.js completeTitle. Reminders keep their full entered title.
+inline QString title(QString topic, const QString &kind = notice) {
     topic = topic.trimmed();
+    if (kind == reminder) return topic;
+    if (kind != notice && kind != announcement) return {};
+    const auto end = kind == notice ? QStringLiteral("的通知") : QStringLiteral("的公告");
     if (!topic.isEmpty() && QStringLiteral("：:。").contains(topic.back())) topic.chop(1);
     topic = topic.trimmed();
     if (topic.startsWith(QStringLiteral("关于"))) topic = topic.mid(2).trimmed();
-    if (topic.endsWith(QStringLiteral("的通知"))) {
-        topic.chop(3);
+    if (topic.endsWith(end)) {
+        topic.chop(end.size());
         topic = topic.trimmed();
     }
-    return topic.isEmpty() ? QString() : QStringLiteral("关于") + topic + QStringLiteral("的通知");
+    return topic.isEmpty() ? QString() : QStringLiteral("关于") + topic + end;
 }
 
 inline QString address(QString to) {
@@ -40,13 +53,15 @@ inline QString dateLabel(const QString &iso) {
 }
 
 inline QString problem(const QJsonObject &f, bool publishing) {
-    if (f.size() != 5) return QStringLiteral("请检查通知字段。");
+    const auto kind = kindOf(f);
+    if (f.contains("kind") ? (f.size() != 6 || (kind != announcement && kind != reminder)) : f.size() != 5)
+        return QStringLiteral("不支持此文种或扩展字段，当前草稿已保留。");
     for (const auto key : {"topic","to","issuer","date","body"}) {
         const auto value = f.value(key);
         const auto text = value.toString();
         const bool body = std::string_view(key) == "body";
         if (!value.isString() || !text.isValidUtf16() || text.size() > (body ? 50000 : 180))
-            return QStringLiteral("通知正文最多 50000 字，单行最多 180 字。");
+            return QStringLiteral("正文最多 50000 字，单行最多 180 字。");
         for (const auto ch : text) {
             if ((ch.unicode() < 32 && !(body && (ch == '\n' || ch == '\t'))) ||
                 ch.unicode() >= 0xfffe || ch == QChar::ParagraphSeparator ||
@@ -55,9 +70,9 @@ inline QString problem(const QJsonObject &f, bool publishing) {
         }
         if (publishing && text.trimmed().isEmpty()) return QStringLiteral("请填全主题、称谓、正文、落款和日期。");
     }
-    if (publishing && (title(f["topic"].toString()).isEmpty() ||
+    if (publishing && (title(f["topic"].toString(),kindOf(f)).isEmpty() ||
                        address(f["to"].toString()).size() < 2))
-        return QStringLiteral("请补全通知主题和称谓。");
+        return QStringLiteral("请补全标题和称谓。");
     if (publishing && dateLabel(f["date"].toString()).isEmpty())
         return QStringLiteral("请填写有效的发文日期，如 2026-12-01。");
     return {};
@@ -67,7 +82,7 @@ struct Content {
     QString heading, greeting, issuer, date;
     QStringList paragraphs;
     explicit Content(const QJsonObject &f)
-        : heading(title(f["topic"].toString())), greeting(address(f["to"].toString())),
+        : heading(title(f["topic"].toString(),kindOf(f))), greeting(address(f["to"].toString())),
           issuer(f["issuer"].toString().trimmed()), date(dateLabel(f["date"].toString())) {
         QString body = f["body"].toString();
         body.replace(QChar::LineSeparator, '\n');
@@ -98,7 +113,7 @@ inline std::string word(const Content &c) {
 }
 
 inline QByteArray encode(const QJsonObject &f) {
-    return QJsonDocument(QJsonObject{{"format","letter-assistant.dtk.notice"},{"version",1},{"fields",f}})
+    return QJsonDocument(QJsonObject{{"format","letter-assistant.dtk.notice"},{"version",f.contains("kind") ? 2 : 1},{"fields",f}})
             .toJson(QJsonDocument::Compact);
 }
 
@@ -118,7 +133,7 @@ inline bool load(const QString &path, QJsonObject &out) {
     if (!target(path,file) || !LetterDraft::detail::readAll(file,data)) return false;
     const auto bytes = QByteArray::fromStdString(data);
     const auto fields = QJsonDocument::fromJson(bytes).object()["fields"].toObject();
-    // Version 1 is written only by this editor. Verify the entire canonical
+    // The schema determines the version. Verify the entire canonical
     // envelope, including duplicate keys, unsupported escapes and field types.
     if (!problem(fields,false).isEmpty() || encode(fields) != bytes) return false;
     out = fields;

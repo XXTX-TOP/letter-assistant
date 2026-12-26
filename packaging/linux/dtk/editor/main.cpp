@@ -24,7 +24,7 @@
 #include <QShortcut>
 #include <QScopedValueRollback>
 #include <QScreen>
-#include <QHBoxLayout>
+#include <QGridLayout>
 #include <QSplitter>
 #include <QResizeEvent>
 #include <QStyle>
@@ -135,25 +135,31 @@ public:
             saveAs();
         });
         configureMenu();
-        auto *notice = titlebar()->menu()->addAction(QStringLiteral("新建对外通知"));
-        notice->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+T")));
-        notice->setAutoRepeat(false);
-        addAction(notice);
-        connect(notice, &QAction::triggered, this, [this] {
-            if (ready()) PublicNotice::launch();
-        });
+        auto entry = [this](const QString &kind, const QString &key) {
+            auto *action = titlebar()->menu()->addAction(QStringLiteral("新建") + kind);
+            action->setShortcut(QKeySequence(key));
+            action->setAutoRepeat(false);
+            addAction(action);
+            connect(action, &QAction::triggered, this, [this,kind] {
+                if (ready()) PublicNotice::launch(kind);
+            });
+            return action;
+        };
         shortcuts = new QWidget(page);
-        auto *row = new QHBoxLayout(shortcuts);
-        row->setContentsMargins(0, 0, 0, 0);
-        for (auto *command : {newLetter, notice}) {
+        auto *grid = new QGridLayout(shortcuts);
+        grid->setContentsMargins(0, 0, 0, 0);
+        const QList<QAction *> commands{
+            newLetter, entry(PublicNotice::notice, QStringLiteral("Ctrl+Shift+T")),
+            entry(PublicNotice::announcement, QStringLiteral("Ctrl+Shift+G")),
+            entry(PublicNotice::reminder, QStringLiteral("Ctrl+Shift+H"))};
+        for (int i = 0; i < commands.size(); ++i) {
             auto *button = new DtkUi::DToolButton(shortcuts);
-            button->setDefaultAction(command);
+            button->setDefaultAction(commands[i]);
             button->setToolButtonStyle(Qt::ToolButtonTextOnly);
-            button->setAccessibleName(command->text());
+            button->setAccessibleName(commands[i]->text());
             button->setFocusPolicy(Qt::TabFocus);
-            row->addWidget(button);
+            grid->addWidget(button, i / 2, i % 2);
         }
-        row->addStretch();
         layout->insertWidget(layout->indexOf(status), shortcuts);
         new EditorTheme::FocusEdge(title);
         new EditorTheme::FocusEdge(body);
