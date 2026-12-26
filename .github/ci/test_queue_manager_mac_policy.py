@@ -1,4 +1,5 @@
 """Deterministic local-only Mac ARM policy. No candidate scripts are executed."""
+import json
 import re
 import runpy
 from pathlib import Path
@@ -12,6 +13,20 @@ VM = POLICY["VM"]
 
 
 class MacPolicy(unittest.TestCase):
+    def test_manual_intel_diagnosis_cannot_replace_pr_parity(self):
+        text = (WORKFLOWS / 'paragraph-quality.yml').read_text()
+        self.assertIn("type: boolean\n        default: false", text)
+        self.assertIn("Intel timing diagnostic only (not a PR check)", text)
+        condition = "github.event_name == 'workflow_dispatch' && inputs.intel_diagnostic &&"
+        self.assertEqual(text.count(condition), 2)
+        matrix = text.split("include: >-", 1)[1].split("runs-on:", 1)[0]
+        self.assertIn("fromJSON(" + condition, matrix)
+        routes = [json.loads(row) for row in re.findall(r"'(\[.*?\])'", matrix)]
+        intel = {"os": "macos-15-intel", "arch": "x86_64"}
+        self.assertEqual(routes, [[intel], [{"os": VM, "arch": "arm64"}, intel]])
+        self.assertIn("run: bash tests/paragraph_report_check.sh", text)
+        self.assertIn('tests/NativeParagraphReport.swift -o', text)
+
     def test_known_labels(self):
         for label in ('macos-15', 'macos-26', 'macos-latest', 'macOS-14', 'macos-15-xlarge',
                       'macos-26-arm64', 'macos-26-large', 'macos-15-intelX'):
