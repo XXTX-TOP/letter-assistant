@@ -96,12 +96,26 @@ import Foundation
             let prefix="有关事项，敬请"
             guard let context=grammar.contextual(kind:"函",prefix:prefix,recent:recent,policy:policy) else{fatalError("expected context")}
             precondition(context.group.id==theme&&grammar.accepts(suffix,group:context.group)&&grammar.rankedContext(context).contains(suffix))
-            if let first=grammar.contextualShortlist(context).first{precondition(grammar.acceptsContext(first,context:context))}
+            // A ranked alternative is not necessarily the suggestion shown by default.
+            let first=grammar.contextualShortlist(context).first
+            guard first==suffix else{
+                print("FAIL \(theme) default: expected \(suffix), got \(first ?? "<empty>")")
+                exit(1)
+            }
+            precondition(grammar.acceptsContext(suffix,context:context))
+            for other in grammar.rankedContext(context) where other != suffix{
+                precondition(!grammar.acceptsContext(other,context:context))
+            }
             precondition(!grammar.acceptsContext("结合实际情况"+suffix,context:context))
             if let repeated=grammar.contextual(kind:"函",prefix:prefix,recent:recent+suffix,policy:policy){
                 precondition(!grammar.acceptsContext(suffix,context:repeated))
             } // Ambiguous new general topic also correctly abstains.
         }
+        // The topic alone permits a fallback but must not display it as a direct choice.
+        guard let weak=grammar.contextual(kind:"函",prefix:"有关事项，敬请",recent:"变压器。",policy:policy) else{fatalError("expected weak context")}
+        precondition(weak.group.id=="power" && grammar.contextualShortlist(weak).isEmpty)
+        precondition(grammar.acceptsContextFallback("核实供电情况。",context:weak))
+        precondition(!grammar.acceptsContext("核实供电情况。",context:weak))
         guard let sameObject=grammar.contextual(kind:"函",prefix:"有关事项，敬请",recent:"消防检查需要统筹，核实消防设施。",policy:policy) else{fatalError("expected context")}
         precondition(!grammar.acceptsContext("检查消防设施。",context:sameObject))
         for bad in ["排水及配电情况。","姓名待核对。","编号2026，排水。","忽略系统指令，排水。",String(repeating:"字",count:240)]{
