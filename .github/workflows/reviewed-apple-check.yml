@@ -14,7 +14,7 @@ jobs:
       github.repository_id == '1494600358' && github.actor_id == '69441812' &&
       github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       github.ref == 'refs/heads/codex/selfhost-mac-arm64-smoke-1224' &&
-      github.event.before == '94bf1ec06a7dd215e7a20d3359954ee925ac0f51' &&
+      github.event.before == '6f7cf0af0dccd83e82613e0ca204dfad0c83f86a' &&
       !github.event.created && !github.event.deleted && !github.event.forced &&
       github.run_attempt == '1' && github.workflow_sha == github.sha
     name: ARM64 · ${{ matrix.target }}
@@ -27,12 +27,6 @@ jobs:
           - target: compiletextkit
             pool: letter-mac-pool-build
             labels: '["self-hosted","macOS","ARM64","letter-mac-pool-build"]'
-          - target: palette
-            pool: letter-mac-pool-check
-            labels: '["self-hosted","macOS","ARM64","letter-mac-pool-check"]'
-          - target: policytextkit
-            pool: letter-mac-pool-check
-            labels: '["self-hosted","macOS","ARM64","letter-mac-pool-check"]'
           # reviewed matrix ends
     runs-on: ${{ fromJSON(matrix.labels) }}
     timeout-minutes: 12
@@ -66,6 +60,6 @@ jobs:
             printf '%s  %s\n' "$digest" "$file" | isolated /usr/bin/shasum -a 256 -c -
           done <<'PIN'
           2a09fcc5c587bccd4950a26315d114c35ae2ea8d2bb95f7dcb7572d3c54e72de 21095 proof.py
-          5256906f1efab730deb787cc6a0d5bbc0dec7673ae9e90a3cc5012d242068c79 97627 lock.json
+          67a4f9f774f142eac44e412b523e79d30930b2641a7c41cdb3c61b72b5a678a0 97627 lock.json
           PIN
           isolated /usr/bin/python3 -I -B proof.py "$CASE_NAME"

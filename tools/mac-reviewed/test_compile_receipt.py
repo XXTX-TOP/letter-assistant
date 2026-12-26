@@ -24,7 +24,7 @@ class CompileReceipt(unittest.TestCase):
                       'PASS relinked architecture', 'PASS SQLite linkage one', 'PASS SQLite linkage two',
                       'PASS fresh link and 20 object cache hit (no install)']
 
-    def check(self):
+    def check(self, case="compilemain"):
         def read(url):
             if url == 'runs/41':
                 return json.dumps(self.run)
@@ -32,12 +32,20 @@ class CompileReceipt(unittest.TestCase):
                 return json.dumps(self.jobs)
             self.assertEqual(url, 'jobs/42/logs')
             return '\n'.join('2026-10-15T01:02:03Z ' + line for line in self.lines)
-        return collect(self.sha, 41, {'compilemain': (self.head, 21)}, read)
+        return collect(self.sha, 41, {case: (self.head, 21)}, read)
 
     def test_compile_never_certifies_install(self):
         row, = self.check()['jobs']
         self.assertEqual((row['runner'], row['source'], row['cached_objects'], row['installation']),
                          (self.runner, self.head, 20, 'not_tested'))
+
+    def test_textkit_requires_both_sqlite_links(self):
+        self.job['name'] = 'ARM64 · compiletextkit'
+        self.lines = [line.replace('compilemain', 'compiletextkit') for line in self.lines]
+        self.assertEqual(self.check('compiletextkit')['jobs'][0]['installation'], 'not_tested')
+        self.lines.remove('PASS SQLite linkage two')
+        with self.assertRaisesRegex(ValueError, 'SQLite linkage two'):
+            self.check('compiletextkit')
 
     def test_stale_or_competing_record(self):
         for field, wrong in [('run_attempt', 2), ('head_sha', self.head), ('head_branch', 'main'),

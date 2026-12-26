@@ -73,7 +73,7 @@ def proof(case, job, inputs, raw):
                 'PASS isolation', 'PASS ARM64', 'PASS SDK', 'SDK ' + versions[0],
                 'PASS ' + case, 'PASS application architecture', 'PASS repeat from isolated cache',
                 'PASS relinked architecture']
-    if case == 'compilemain':
+    if case in ('compilemain', 'compiletextkit'):
         evidence.extend(['PASS SQLite linkage one', 'PASS SQLite linkage two'])
     evidence.append(f'PASS fresh link and {count-1} object cache hit (no install)')
     cursor = -1
