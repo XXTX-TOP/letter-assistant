@@ -2,7 +2,7 @@
 // existing textarea editor. No input-method replacement, model, network,
 // clipboard, history or document mutation until an explicit acceptance.
 ;(()=>{
- const {hasKind,eligible,resolve:resolveCandidate,validSuffix}=letterCompletionPolicy;
+ const {hasKind,eligible,shortWord,resolveInline:resolveCandidate,validSuffix}=letterCompletionPolicy;
  let provider=null;
  function registerProvider(p){
   if(provider||!p||typeof p.enabled!=='function'||typeof p.suggest!=='function')return false;
@@ -143,11 +143,10 @@
   const stamp=field.id==='body'?revision:projectUI.stamp;
   let prefix=value.slice(Math.max(0,pos-120),pos).split('\n').pop();
   if(prefix.charCodeAt(0)>=0xdc00&&prefix.charCodeAt(0)<=0xdfff)prefix=prefix.slice(1);
-  if(!eligible(kind,prefix))return null;
   if(middle){
-   const head=prefix.match(/(?:消防?|存|故|施(?:工单?)?|给排?|空|往(?:后余?)?)$/u)?.[0];
+   const head=shortWord(kind,prefix)?.head;
    if(!head||value.startsWith(head,pos))return null;
-  }
+  }else if(!eligible(kind,prefix)&&!shortWord(kind,prefix))return null;
   return {field,kind,pos,value,stamp,prefix,middle};
  }
  function same(s){
@@ -207,7 +206,7 @@
   p.el.hidden=false;
   if(shared){paintGhost(s)}else{hideGhost();p.text.classList.remove('letterCompletionTextHidden');p.el.dataset.presentation='strip'}
  }
- function schedule(field){
+ function schedule(field,localOnly){
   const s=current(field);
   if(!s)return;
   const token=generation;state=s;
@@ -231,7 +230,7 @@
   // semantic eligibility at 120ms and provider invocation at >=600ms idle.
   // A committed burst that pauses only between 75 and 120ms never calls
   // provider.enabled() or suggest(). Keep one cancellable timer and token.
-  if(s.kind==='纪要'||s.prefix.trim().length<3){clear();return}
+  if(localOnly||s.kind==='纪要'||s.prefix.trim().length<3){clear();return}
   const arm=setTimeout(()=>{
    if(timer!==arm||token!==generation||state!==s)return;
    timer=null;if(!same(s))return clear();
@@ -260,9 +259,20 @@
  // Resolve deterministic dictionaries only on committed text after a brief
  // pause. Semantic model eligibility/invocation retain their old totals.
  const DETERMINISTIC_IDLE_MS=75,SEMANTIC_ARM_MS=120,SEMANTIC_IDLE_MS=600;
- function queue(field){
+ function queue(field,localOnly=false){
   const token=generation;
-  const queued=setTimeout(()=>{if(timer!==queued||token!==generation)return;timer=null;schedule(field)},DETERMINISTIC_IDLE_MS);
+  // Bind the debounce to this edit, without loading a dictionary in input.
+  // A programmatic restore or selection change need not fire another input.
+  const pos=field.selectionStart,value=field.value,kind=activeKind(field);
+  const stamp=field.id==='body'?revision:projectUI.stamp;
+  if(pos!==field.selectionEnd)return;
+  const queued=setTimeout(()=>{
+   if(timer!==queued||token!==generation)return;
+   timer=null;
+   if(pos!==field.selectionStart||pos!==field.selectionEnd||kind!==activeKind(field)||
+      stamp!==(field.id==='body'?revision:projectUI.stamp)||value!==field.value)return;
+   schedule(field,localOnly);
+  },DETERMINISTIC_IDLE_MS);
   timer=queued;
  }
  function accept(field,selected=null){
@@ -281,6 +291,10 @@
    if(typeof document.execCommand!=='function')return false;
    const ok=document.execCommand('insertText',false,suffix);
    if(!ok||field.value!==expected)return false;
+   // The native insertText input was deliberately ignored above. Continue
+   // only after verified single-character acceptance, never call the model
+   // on this path or automatically commit the next suggestion.
+   if(!s.middle&&s.source==='word'&&suffix.length===1&&field.selectionStart===s.pos+1)queue(field,true);
    const proofKind=s.kind,proofStamp=field.id==='body'?revision:projectUI.stamp;
    try{letterAdaptiveCompletion.accepted({field,kind:proofKind,prefix:s.prefix,source:s.source,options:s.options,selected:suffix,
      pos:s.pos,oldLength:s.value.length,sameContext:()=>activeKind(field)===proofKind&&
