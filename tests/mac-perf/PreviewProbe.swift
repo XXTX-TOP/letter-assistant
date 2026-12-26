@@ -11,7 +11,11 @@ import WebKit
     // WKWebView. Never synthesize system events, activate another process, or
     // register an input bridge in the desktop product or a local test run.
     private var inputProbe: Bool {
+        #if LETTER_WINDOW_PROOF
+        hosted
+        #else
         hosted && ["appkit.js", "isolate.js"].contains(URL(fileURLWithPath: CommandLine.arguments[2]).lastPathComponent)
+        #endif
     }
     private var creating = 0.0, navigating = 0.0
     private var messages = 0
@@ -22,8 +26,16 @@ import WebKit
 
     static func main() throws {
         guard CommandLine.arguments.count == 4 else { exit(64) }
-        let app = NSApplication.shared
         let probe = PreviewProbe()
+        #if LETTER_WINDOW_PROOF
+        guard probe.hosted, ProcessInfo.processInfo.environment["RUNNER_OS"] == "macOS",
+              URL(fileURLWithPath: CommandLine.arguments[1]).lastPathComponent == "LetterAssistant.html",
+              URL(fileURLWithPath: CommandLine.arguments[2]).lastPathComponent == "window-gui.js" else { exit(64) }
+        // Leave a negative result even for navigation failure or a timeout.
+        try Data(#"{"passed":false,"visibleWebView":false,"failure":"probe incomplete"}"#.utf8)
+            .write(to: URL(fileURLWithPath: CommandLine.arguments[3]), options: .atomic)
+        #endif
+        let app = NSApplication.shared
         app.setActivationPolicy(probe.hosted ? .accessory : .prohibited)
         try probe.startProbe()
         DispatchQueue.main.asyncAfter(deadline: .now() + (probe.hosted ? 90 : 16)) {
@@ -44,12 +56,23 @@ import WebKit
         if inputProbe {
             config.userContentController.add(self, name: "fixtureInput")
         }
+        #if LETTER_WINDOW_PROOF
+        let proof = WindowProof()
+        config.userContentController.addScriptMessageHandler(proof, contentWorld: .page, name: "fixtureWindow")
+        let frame = proof.normal
+        #else
         let frame = NSRect(x: 0, y: 0, width: 1380, height: 920)
+        #endif
         creating = elapsed
         browser = WKWebView(frame: frame, configuration: config)
         browser.navigationDelegate = self
         if hosted {
+            #if LETTER_WINDOW_PROOF
+            window = NSWindow(contentRect: frame, styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+            window?.center()
+            #else
             window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            #endif
             window?.contentView = browser
             if inputProbe {
                 window?.makeKeyAndOrderFront(nil)
@@ -118,6 +141,9 @@ import WebKit
                     let report = try JSONSerialization.data(withJSONObject: data, options: [.sortedKeys])
                     try report.write(to: URL(fileURLWithPath: CommandLine.arguments[3]), options: .atomic)
                     print(String(decoding: report, as: UTF8.self))
+                    #if LETTER_WINDOW_PROOF
+                    guard data["passed"] as? Bool == true, data["visibleWebView"] as? Bool == true else { exit(6) }
+                    #endif
                     exit(0)
                 } catch {
                     let err = error as NSError

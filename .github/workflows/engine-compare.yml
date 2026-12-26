@@ -13,7 +13,7 @@ on:
         description: '对照对象。默认保留离线打包内核测试。'
         type: choice
         default: engine
-        options: [engine, profile, compare, compare15, compare13, appkit, isolate, startup, startup15, queue]
+        options: [engine, profile, compare, compare15, compare13, appkit, isolate, startup, startup15, queue, window-intel]
       apple_scalars:
         description: '追加 Apple Silicon 的 UTF-16 跨语言内核实验'
         type: boolean
@@ -59,7 +59,7 @@ jobs:
           retention-days: 14
 
   preview:
-    if: github.event_name == 'workflow_dispatch' && inputs.preview != 'engine' && inputs.preview != 'compare13'
+    if: github.event_name == 'workflow_dispatch' && inputs.preview != 'engine' && inputs.preview != 'compare13' && inputs.preview != 'window-intel'
     runs-on: macos-26
     timeout-minutes: 14
     steps:
@@ -163,7 +163,12 @@ jobs:
           for side in base new; do
             cp fonts/{LetterFang,Song}.ttf "$dir/$side/"
           done
-          ! grep -Fq 'window.letterDiagnostics=' "$dir/new/LetterAssistant.html"
+          if grep -Fq 'window.letterDiagnostics=' "$dir/new/LetterAssistant.html"; then
+            echo 'Unexpected diagnostic bridge in the release build' >&2
+            exit 1
+          else
+            test "$?" -eq 1
+          fi
           swiftc -parse-as-library -O -D LETTER_TEST_FIXTURES -framework Cocoa -framework WebKit \
             packaging/Updates.swift packaging/NativeMedia.swift tests/mac-perf/PreviewProbe.swift -o "$dir/probe"
           printf '%s\n' "$REFERENCE" > "$out/base.sha"
@@ -209,3 +214,44 @@ jobs:
           path: ${{ runner.temp }}/scalars/kernel.json
           if-no-files-found: error
           retention-days: 7
+
+  window-proof:
+    name: AppKit input and visible WebKit preview in a disposable Intel VM
+    if: github.event_name == 'workflow_dispatch' && inputs.preview == 'window-intel'
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select SDK 26 on Intel
+        run: |
+          set -euo pipefail
+          xcode=$(python3 - <<'PY'
+          import re
+          from pathlib import Path
+          choices=[]
+          for path in Path('/Applications').glob('Xcode*.app'):
+              match=re.fullmatch(r'Xcode_(\d+(?:\.\d+)*)\.app',path.name)
+              if match:
+                  version=tuple(map(int,match[1].split('.')))
+                  if version[0]>=26: choices.append((version,path))
+          print(max(choices)[1] if choices else '/Applications/Xcode.app')
+          PY
+          )
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+      - name: Verify composing and confirming the final character across a window resize
+        run: |
+          test "$(uname -m)" = x86_64
+          bash tests/mac-perf/window-hosted.sh
+      - name: Save only the synthetic WebView and its assertions
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-window-${{ github.sha }}
+          retention-days: 5
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/mac-gui26/*.png
+            ${{ runner.temp }}/mac-gui26/source.sha
+            ${{ runner.temp }}/mac-gui26/result.json
