@@ -14,7 +14,7 @@ jobs:
       github.repository_id == '1494600358' && github.actor_id == '69441812' &&
       github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       github.ref == 'refs/heads/codex/selfhost-mac-arm64-smoke-1224' &&
-      github.event.before == '16205289aac7eab4364fa0c7054c6746e04da7c5' &&
+      github.event.before == '407ffe17f3e8aa0000600c57597d0e73de6d61b2' &&
       !github.event.created && !github.event.deleted && !github.event.forced &&
       github.run_attempt == '1' && github.workflow_sha == github.sha
     name: ARM64 · ${{ matrix.target }}
@@ -23,31 +23,17 @@ jobs:
       max-parallel: 10
       matrix:
         include:
-          - target: compile44
+          - target: compile37
             pool: letter-mac-pool-build
-          - target: context66
-            pool: letter-mac-pool-check
-          - target: compile49
+          - target: compileintents
             pool: letter-mac-pool-build
-          - target: context72
-            pool: letter-mac-pool-check
-          - target: compile61
+          - target: compile39
             pool: letter-mac-pool-build
-          - target: context87
-            pool: letter-mac-pool-check
-          - target: compile72
+          - target: compile45
             pool: letter-mac-pool-build
-          - target: context98
-            pool: letter-mac-pool-check
-          - target: compile87
+          - target: compile53
             pool: letter-mac-pool-build
-          - target: policy74
-            pool: letter-mac-pool-check
-          - target: context56
-            pool: letter-mac-pool-check
-          - target: compile74
-            pool: letter-mac-pool-build
-          - target: context92
+          - target: metadata
             pool: letter-mac-pool-check
     runs-on: [self-hosted, macOS, ARM64, '${{ matrix.pool }}']
     timeout-minutes: 12
@@ -78,7 +64,7 @@ jobs:
               -o "$file" "https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/$CONTROL_COMMIT/tools/mac-reviewed/$file"
             printf '%s  %s\n' "$digest" "$file" | isolated /usr/bin/shasum -a 256 -c -
           done <<'PIN'
-          0771c7bf7d7a6f04e3c33319d873fad995aa21f671dfed8d9466b37d721f8252 proof.py
-          16a882f639d3372a44515951811414347b90918abd4bd77564963e456acbe79f lock.json
+          90ffe6093497151c9bd8d8c51e8a9a7bea0c07b82369dad8b16422f022b39dbd proof.py
+          68098e9b37d9eb336103151a8ebfb9086344377ecc1b0ae5032cc1be2ed62819 lock.json
           PIN
           isolated /usr/bin/python3 -I -B proof.py "$CASE_NAME"
