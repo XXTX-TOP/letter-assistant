@@ -4,7 +4,7 @@
 # check after editable controls, draft restoration and save/export hooks.
 set -euo pipefail
 test "$(uname -s)" = Darwin
-test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+bash "$(dirname "$0")/mac-ci-runtime.sh"
 test "${GITHUB_ACTIONS:-}" = true
 app=/Applications/工作联系函助手.app
 test -d "$app"
@@ -34,7 +34,8 @@ if pgrep -x LetterAssistant >/dev/null; then fail "Unexpected existing app insta
 # open's stdout/env options are available on both targeted hosted macOS versions.
 open -n --stdout "$logs" --stderr /dev/null \
   --env LETTER_HOSTED_STARTUP_PROBE=1 \
-  --env "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT" \
+  --env "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT" --env "RUNNER_ARCH=$RUNNER_ARCH" \
+  --env "LETTER_MAC_ISOLATED=${LETTER_MAC_ISOLATED:-}" --env "GITHUB_REPOSITORY_ID=$GITHUB_REPOSITORY_ID" \
   --env "GITHUB_ACTIONS=$GITHUB_ACTIONS" "$app"
 
 for ((i=0;i<20;i++)); do

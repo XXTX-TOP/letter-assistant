@@ -11,7 +11,7 @@ import sys
 import time
 from pathlib import Path
 
-assert os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted' and os.environ.get('GITHUB_ACTIONS') == 'true'
+subprocess.run(["/bin/bash", str(Path(__file__).resolve().parents[2] / "mac-ci-runtime.sh")], check=True)
 folder = Path(__file__).resolve().parent
 out = Path(sys.argv[1]).resolve()
 
