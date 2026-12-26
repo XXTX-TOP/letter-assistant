@@ -35,7 +35,8 @@ def digest(path):
 
 
 def fixtures():
-    # Reuse the two known synthetic drafts from this same native build.
+    # All drafts and the independent PDF page count come from this native build.
+    from pypdf import PdfReader
     letter = json.loads((SAMPLES / 'letter.json').read_bytes())
     require(letter['seq'] == '012' and letter['subject'] == '关于示例花园公共设施检查的函'
             and not letter.get('blocks'), 'Expected CoreTest letter')
@@ -43,9 +44,14 @@ def fixtures():
     require(notice['kind'] == '印发通知' and notice['title'] == '实施细则'
             and [b['caption'] for b in notice['blocks']] == ['甲图', '乙图', '丙图', '丁图复核'],
             'Expected CoreTest dispatch photos')
-    # The native letter reader rejects blocks. Only 印发通知 accepts original photos.
+    with_photos = json.loads((SAMPLES / 'letter-photos.json').read_bytes())
+    require(with_photos['subject'] == letter['subject'] and with_photos['seq'] == letter['seq']
+            and [b['caption'] for b in with_photos['blocks']] == ['甲图', '乙图', '丙图', '丁图复核']
+            and all(len(b['pics']) == 1 for b in with_photos['blocks']), 'Wrong illustrated letter')
+    pages = len(PdfReader(SAMPLES / 'letter-photos.pdf', strict=True).pages)
+    require(pages >= 2, 'Expected a multipage illustrated letter')
     notice['blocks'] = [notice['blocks'][0], notice['blocks'][2]]
-    return [('letter', letter, 1), ('dispatch', notice, 3)]
+    return [('letter', letter, 1), ('dispatch', notice, 3), ('letter-photos', with_photos, pages)]
 
 
 def reopen(path):
@@ -71,9 +77,11 @@ def verify(path, draft, root):
         positions = [i for i, p in enumerate(paras) if p.find('.//{*}inline') is not None]
         breaks = [i for i, p in enumerate(paras) if p.find('{*}pPr/{*}pageBreakBefore') is not None]
         blocks = draft.get('blocks', [])
-        require(len(positions) == len(root.findall('.//{*}blip')) == (len(blocks) or 1), 'Unexpected image count')
-        require(breaks == (positions if blocks else []), 'Unexpected explicit page breaks')
-        if blocks:
+        is_notice = draft.get('kind') == '印发通知'
+        logo = 0 if is_notice else 1
+        require(len(positions) == len(root.findall('.//{*}blip')) == len(blocks)+logo, 'Unexpected image count')
+        require(breaks == (positions if is_notice else []), 'Unexpected explicit page breaks')
+        if is_notice:
             require(all(s in text for s in ('甲发〔2026〕12号', '实施细则', '合成测试。')), 'Wrong notice')
         else:
             require(all(s in text for s in ('BFWY/HN-2026-10-012', draft['subject'], '复核并提供记录')), 'Wrong letter')
@@ -81,15 +89,17 @@ def verify(path, draft, root):
             p = paras[pos]
             rid = p.find('.//{*}blip').get('{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed')
             image = z.read('word/' + links[rid])
-            if not blocks:
+            if i < logo:
                 with ZipFile(SAMPLES / 'letter.docx') as sample:
                     require(image == sample.read('word/' + links[rid]), 'Letter logo mismatch')
                 continue
-            pic = blocks[i]['pics'][0]
+            block = blocks[i-logo]
+            pic = block['pics'][0]
             require(image == base64.b64decode(pic['url'].split(',', 1)[1], validate=True), 'Original image mismatch')
             require(p.find('{*}pPr/{*}keepNext') is not None, 'Photo detached from caption')
             label = ''.join(''.join(paras[pos + 1].itertext()).split())
-            require(label == f"附图{i+1}{blocks[i]['caption']}", 'Caption order mismatch')
+            expected = (f'附图{i+1}' if is_notice else '') + block['caption']
+            require(label == expected, 'Caption order mismatch')
         return len(positions)
 
 
@@ -307,12 +317,11 @@ class Editor:
         return root, {'button_to_dialog_ms': (ready-start)/1e6, 'path_excluded_ms': (confirm-ready)/1e6,
                       'confirm_to_reopen_ms': (done-confirm)/1e6}
 
-    def load(self, path, pages):
+    def load(self, path, pages, number):
         self.main = self.wait(lambda: next((h for h in self.windows()
                               if self.cls(h) == 'xxtx.letter.windows' and self.ready(h)), None), 'No editor')
         self.wait(lambda: self.ready(self.user.GetDlgItem(self.main, 102)), 'Missing open button')
         self.choose(102, path)
-        number = 'BFWY/HN-2026-10-012' if pages == 1 else '甲发〔2026〕12号'
         self.wait(lambda: number in self.text(self.item(206))
                   and re.search(rf'(?<!\d){pages}\s*页', self.text(self.item(205)))
                   and self.ready(self.item(104)), 'Unexpected preview pages')
@@ -340,7 +349,7 @@ def run_case(exe, folder, name, draft, pages):
     app = Editor(exe, folder)
     success = False
     try:
-        app.load(source, pages)
+        app.load(source, pages, '甲发〔2026〕12号' if name == 'dispatch' else 'BFWY/HN-2026-10-012')
         root, timing = app.choose(104, saved)
         count = verify(saved, draft, root)
         checksum = digest(saved)

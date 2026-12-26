@@ -16,6 +16,83 @@ static Bytes colorImage(Gdiplus::Color color,int w,int h,bool jpeg=false){
 static notice::Imported colorMark(Gdiplus::Color color,int w=96,int h=32){
     return notice::importImage(colorImage(color,w,h));
 }
+// Load a copy, edit only a caption, reject incomplete replacements and
+// round-trip through the same draft, paper and export paths as the editor.
+static void testLetterPhotos(Engine& engine,Engine& worker,const std::vector<Bytes>& originals){
+    auto require=[](bool ok){if(!ok)throw std::runtime_error("Letter image or caption mismatch");};
+    engine.call("init",samples[0].kind);
+    engine.call("set",samples[0].fields);
+    engine.call("set",R"({"embed":"0"})");
+    const auto plain=engine.call("draft");
+    const std::string tag="\"blocks\":[]";
+    auto withGroups=[&](const std::string& groups){
+        auto copy=plain;
+        copy.replace(copy.find(tag),tag.size(),"\"blocks\":["+groups+"]");
+        return copy;
+    };
+    auto group=[](const std::string& caption,const std::string& pics){
+        return std::string(R"({"kind":"photo","trade":"","drawing":"","place":"","problem":"","advice":"","caption":")")+
+            caption+R"(","pics":[)"+pics+"]}";
+    };
+    auto pic=[&](size_t i){
+        const auto& data=originals.at(i);
+        return std::string("{\"url\":\"")+notice::encode(data,notice::png(data)?notice::prefix:notice::jpegPrefix)+
+            (i==2?R"(","w":32,"h":96})":R"(","w":96,"h":32})");
+    };
+    const auto raw=withGroups(group("甲图",pic(0))+","+group("乙图",pic(1))+","+
+                              group("丙图",pic(2))+","+group("丁图",pic(3)));
+    save("letter-photos-source.json",raw);
+    engine.call("load",storage::read(L"letter-photos-source.json"));
+    engine.call("set",R"({"blocks.3.caption":"丁图复核"})");
+    const auto edited=engine.call("draft");
+    save("letter-photos.json",edited);
+    engine.call("load",storage::read(L"letter-photos.json"));
+    require(engine.call("draft")==edited);
+    auto reject=[&](const std::string& invalid){
+        try{engine.call("load",withGroups(group("甲图",pic(0))+","+invalid));}
+        catch(const std::exception&){require(engine.call("draft")==edited);return;}
+        throw std::runtime_error("Invalid letter image accepted");
+    };
+    reject(group("乙图",""));
+    reject(group("乙图",R"({"url":"data:image/gif;base64,R0lG","w":1,"h":1})"));
+    reject(R"({"kind":"point","trade":"","drawing":"","place":"","problem":"问题","advice":"建议","caption":"","pics":[]})");
+    auto wrong=pic(2);
+    wrong.replace(wrong.find("\"w\":32"),6,"\"w\":31");
+    reject(group("乙图",wrong));
+    worker.call("compose",edited);
+    const auto preview=PaperLayout().build(worker.commands);
+    worker.call("prepareFile",edited);
+    worker.call("print");
+    auto paper=PaperLayout().build(worker.commands);
+    require(preview.pages==paper.pages&&preview.noticeImages==paper.noticeImages);
+    require(paper.noticeImages.size()==originals.size());
+    size_t count=0;
+    for(const auto& page:paper.pages)for(const auto& shape:page){
+        if(shape.type!=Content::Photo||!notice::figure(shape.font))continue;
+        require(shape.font==notice::firstFigure+int(count)&&paper.noticeImages.at(shape.font)==originals.at(count));
+        ++count;
+    }
+    require(count==originals.size());
+    const auto word=worker.docx();
+    save("letter-photos.docx",{reinterpret_cast<const char*>(word.data()),word.size()});
+    save("letter-photos.pdf",paperpdf::Writer().render(paper));
+    require(storage::read(L"letter-photos-source.json")==raw);
+    engine.call("load",withGroups(group("并排",pic(0)+","+pic(1))));
+    engine.call("preview");
+    const auto pair=PaperLayout().build(engine.commands);
+    bool together=false;
+    for(const auto& page:pair.pages){
+        const Shape* left=nullptr;
+        for(const auto& s:page)if(s.type==Content::Photo){
+            if(s.font==notice::firstFigure)left=&s;
+            if(s.font==notice::firstFigure+1&&left)together=left->y==s.y&&left->x+left->w<=s.x;
+        }
+    }
+    require(together&&pair.noticeImages.size()==2);
+    engine.call("load",plain);
+    engine.call("preview");
+    require(PaperLayout().build(engine.commands).noticeImages.empty()&&engine.call("draft")==plain);
+}
 // Hosted native regression. Two QuickJS contexts and the actual decoder,
 // word writer, paper model and PDF writer. No network or workstation data.
 static void testDispatchPhotos(Engine& host){
@@ -34,6 +111,7 @@ static void testDispatchPhotos(Engine& host){
     try{notice::inspect(cut,true);}catch(const std::runtime_error&){rejected=true;}
     require(rejected&&notice::dimensions(12000,2000,true)&&!notice::dimensions(12001,1,true));
     const std::vector<Bytes> originals{red,blue,green,red};
+    testLetterPhotos(host,guest,originals);
     host.call("peerReset");
     host.call("init","印发通知");
     host.call("set",R"json({"issuer":"甲局","dept":"乙局","dispatch.prefix":"甲发","dispatch.serial":"12","dispatch.note":"false","showDate":"true","date":"2026-12-26","title":"实施细则","to":"各站：","body":"合成测试。","embed":"0"})json");

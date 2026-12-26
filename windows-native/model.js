@@ -36,6 +36,20 @@ const windowsModel=(()=>{
   if(Object.isFrozen(pic))inspected.set(pic,ref);
   return ref;
  }
+ // Validate a temporary one-image view against the existing native budgets.
+ // Never flatten the actual letter: two pictures may share one caption.
+ function checkLetterPhotos(doc){
+  peerPresentation.checkMedia(doc);
+  const slots=[];
+  for(const b of doc.blocks){
+   if(b.kind!=='photo'||!b.pics.length)
+    throw Error('联系函附图缺失或含问题建议表，请用完整编辑器打开。原稿未替换。');
+   for(const pic of b.pics)slots.push({kind:'photo',id:String(slots.length),caption:b.caption,pics:[pic]});
+  }
+  const api=projectDocs.dispatch;
+  if(slots.length>api.photoLimit)throw Error('联系函最多读取 '+api.photoLimit+' 张附图，请用完整编辑器打开原稿。');
+  for(const b of api.photos(slots))inspectPhoto(b.pics[0]);
+ }
  let media=desktopPeerPhotos(inspectPhoto);
  const blank=kind=>{
   if(!available.includes(kind))throw Error('此版本暂未开放该文种。');
@@ -160,7 +174,9 @@ const windowsModel=(()=>{
   }
   if(!d.kind){
    field('subject','函件主题',1,180);field('to','收文单位',1,90);
-   field('body','正文',10,50000);field('closing','结语',2,300);
+   field('body','正文',10,50000);
+   d.blocks.forEach((b,i)=>field('blocks.'+i+'.caption','附图 '+(i+1)+' 图注（'+b.pics.length+' 张）',1,projectDocs.dispatch.captionLimit));
+   field('closing','结语',2,300);
    section('编号与日期');
    date('date','发文日期');field('seq','流水号',1,3);field('numberYear','编号年份 · 留空跟随发文日期',1,4);
    field('numberMonth','编号月份 · 留空跟随发文日期',1,2);
@@ -467,7 +483,7 @@ const windowsModel=(()=>{
   q[key]=prior.concat(rows);
  }
  function inputs(values){
-  if(d.dispatch)for(const [key,value] of Object.entries(values)){
+  if(d.dispatch||(!d.kind&&d.blocks?.length))for(const [key,value] of Object.entries(values)){
    if(!projectDocs.dispatch.xmlText(value)||(/^blocks\.\d+\.caption$/.test(key)&&!projectDocs.dispatch.captionOK(value)))
     throw Error('文字含不完整字符或图注过长，请核对原稿。');
   }
@@ -556,6 +572,17 @@ const windowsModel=(()=>{
     const heading=isHeading(p);
     put(p,14,{indent:heading?0:2,keep:heading,marks:m.rich?.body[i]});
    });
+   let figure=0;
+   m.blocks.forEach((b,i)=>{
+    if(b.kind!=='photo'||!b.pics.length)throw Error('无法显示此附页，请保留原稿。');
+    const row=b.pics.flatMap(pic=>{
+     const [w,h]=picDimensions(b,pic,g);
+     return [Math.max(1,Math.floor(w*20)),Math.max(1,Math.floor(h*20)),pic.url];
+    });
+    emit('letterPhotos',figure,b.caption?1:0,...row);
+    figure+=b.pics.length;
+    put(b.caption,12,{align:'center',line:400,marks:m.rich?.blocks[i]?.caption});
+   });
    put(m.closing,14,{indent:2,marks:m.rich?.closing});
    m.attachments.forEach((s,i)=>put(s,14,{indent:2,marks:m.rich?.attachments[i]}));
    put(m.sign.join('\n'),14,{align:'center',left:Math.max(0,g.width-Math.round(280*m.signWidth)),before:520,line:480,marks:textMarks.join(m.sign,m.rich?.sign)});
@@ -610,10 +637,21 @@ const windowsModel=(()=>{
   const input=JSON.parse(raw),preset=input?.format===templatePreset.format;
   if(requireTemplate&&!preset)throw Error('请选择本软件导出的 .模板.json，普通草稿请使用 .json 文件名。');
   const saved=preset?templatePreset.start(input):input;
-  const next=saved.format===projectDocs.format?projectDocs.normalize(saved):validateDraft(saved);
+  let next;
+  try{next=saved.format===projectDocs.format?projectDocs.normalize(saved):validateDraft(saved)}
+  catch(e){
+   if(!e.message&&!saved?.kind&&saved?.blocks?.length)
+    throw Error('联系函草稿格式不完整，请核对附图及图注。仅支持 JPG 或 PNG 原图，当前稿未替换。');
+   throw e;
+  }
   if(!available.includes(activeName(next)))throw Error('该文种请用完整编辑器打开。');
-  if(next.dispatch)for(const b of next.blocks||[])inspectPhoto(b.pics[0]);
-  if((!next.dispatch&&next.blocks?.length)||next.sheet?.photos?.length)throw Error('带现场图片的草稿请用完整编辑器打开，避免遗漏附件。');
+  if(next.sheet?.photos?.length)throw Error('带现场图片的草稿请用完整编辑器打开，避免遗漏附件。');
+  if(next.blocks?.length){
+   if(next.format===projectDocs.format&&next.kind===projectDocs.dispatch.kind&&next.dispatch){
+    for(const b of next.blocks)inspectPhoto(b.pics[0]);
+   }else if(!next.kind&&!next.dispatch&&next.version===1)checkLetterPhotos(next);
+   else throw Error('此类附页请用完整编辑器打开，避免遗漏附件。');
+  }
   checkNotice(next);
   return {next,preset};
  }
