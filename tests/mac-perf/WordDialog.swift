@@ -82,6 +82,44 @@ import CryptoKit
         return result
     }
 
+    // macOS 10.15+ hosts Save in another process. NSSavePanel.ok(_:)
+    // cannot confirm it programmatically. Exercise the sheet's normal Return
+    // path only. Never post to the system or treat key handling as approval.
+    func pressReturn(_ panel:NSSavePanel, _ index:Int) {
+        let number=panel.windowNumber
+        rows[index]["panelClass"]=NSStringFromClass(type(of:panel))
+        rows[index]["appActive"]=NSApp.isActive
+        rows[index]["keyWindow"]=panel.isKeyWindow
+        rows[index]["defaultButton"]=panel.defaultButtonCell == nil ? "absent" :
+            (panel.defaultButtonCell?.isEnabled == true ? "enabled":"disabled")
+        guard panel.isVisible, panel.sheetParent===window || window.attachedSheet===panel,
+              panel.attachedSheet==nil, panel.nameFieldStringValue==names[index/2],
+              panel.directoryURL?.resolvingSymlinksInPath().path==folder.path,
+              let key=NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],
+                  timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:number,context:nil,
+                  characters:"\r",charactersIgnoringModifiers:"\r",isARepeat:false,keyCode:36)
+              else {fail("cannot target Return to the expected sheet")}
+        // The out-of-process sheet may lack a local window-number mapping.
+        // Deliver only to the retained sheet, never through NSApp or a queue.
+        rows[index]["localWindowMapping"]=key.window===panel
+        guard key.window==nil || key.window===panel else {fail("unexpected event window")}
+        rows[index]["action"]="Return"
+        record("pending")
+        let handled=panel.performKeyEquivalent(with:key)
+        rows[index]["keyEquivalent"]=handled
+        // As in normal AppKit dispatch, only an unclaimed key goes to the
+        // window's responder chain. Never retry after dismissal or a new sheet.
+        if !handled, rows[index]["callback"]==nil, panel.isVisible,
+           panel.attachedSheet==nil, key.window==nil || key.window===panel,
+           panel.sheetParent===window || window.attachedSheet===panel,
+           panel.nameFieldStringValue==names[index/2],
+           panel.directoryURL?.resolvingSymlinksInPath().path==folder.path {
+            rows[index]["responderDispatch"]=true
+            panel.sendEvent(key)
+        }
+        record("pending")
+    }
+
     func choose(_ name:String,_ host:NSWindow) async -> URL? {
         let index=rows.count, cancel=index%2==0
         guard index<4, host===window, web.window===host, name==names[index/2] else {fail("unexpected destination")}
@@ -101,6 +139,7 @@ import CryptoKit
         let selected:URL? = await withCheckedContinuation { continuation in
             NativeSaveName(name).begin(panel,for:host) { url in
                 guard acted else {self.fail("panel dismissed before action")}
+                self.rows[index]["callback"]=url==nil ? "no URL":"URL"
                 continuation.resume(returning:url)
             }
             Task { @MainActor in
@@ -120,11 +159,26 @@ import CryptoKit
                     }
                     // Let the sheet finish attaching before sending its action.
                     readyPolls = visible && located && named ? readyPolls+1 : 0
+                    if !cancel && readyPolls==1 {
+                        if #available(macOS 14.0, *), !NSApp.isActive {NSApp.activate()}
+                        if !panel.isKeyWindow {panel.makeKey()}
+                    }
                     guard readyPolls>=5 else {continue}
                     guard self.contents()==initial else {self.fail("changed before action")}
                     acted=true
                     self.progress="response-\(index)"; self.record("pending")
-                    if cancel {panel.cancel(nil)} else {panel.ok(nil)}
+                    if cancel {panel.cancel(nil);return}
+                    self.pressReturn(panel,index)
+                    try? await Task.sleep(nanoseconds:6_000_000_000)
+                    guard self.rows[index]["callback"]==nil else {return}
+                    self.rows[index]["stillVisible"]=panel.isVisible
+                    self.rows[index]["stillAttached"]=panel.sheetParent===host || host.attachedSheet===panel
+                    self.rows[index]["nestedSheet"]=panel.attachedSheet != nil
+                    self.rows[index]["diskUnchanged"]=self.contents()==initial
+                    // Evidence only. Keep the original editor deadline, including
+                    // for slow remote sheets. A late callback still has to validate.
+                    self.progress="awaiting-native-confirmation-\(index)"
+                    self.record("pending")
                     return
                 }
                 self.fail("no visible attached sheet at expected location")
