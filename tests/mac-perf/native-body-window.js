@@ -215,6 +215,22 @@ try{
  await openReview();await run('review-stale');await returned();
  await wait(()=>native('review-settled'),'stale review response');
  await run('review-no-action');
+ await openReview();await run('review-disabled');await returned();
+ await wait(()=>native('review-settled'),'disabled menu command');
+ await run('review-no-action');
+ // Removing a range must not turn an AI selection request into a
+ // whole-field request. The synthetic target only counts invocations.
+ doc.focus();doc.setSelectionRange(3,5);
+ await openReview();
+ doc.setSelectionRange(5,5);
+ await run('review-cleared');
+ await wait(()=>native('review-closed'),'selection changed');
+ await wait(()=>native('review-settled'),'stale selection response');
+ await run('review-no-action');
+ doc.focus();doc.setSelectionRange(3,5);
+ await openReview();await run('review-invalidated');await returned();
+ await wait(()=>native('review-settled'),'dismissed session');
+ await run('review-no-action');
  await openReview();await run('review-pdf');await returned();
  await wait(()=>native('review-once'),'single explicit review action');
  await run('review-restored');

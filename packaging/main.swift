@@ -512,6 +512,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         nativeBody?.attachment(for: sheet, in: window, proposed: rect) ?? rect
     }
     func windowShouldClose(_ sender:NSWindow) -> Bool {
+        if sender === window { reviewCenter.invalidate() }
         if nativeBody?.presented == true { return false }
         if officeLinks.blocksQuit {officeLinks.bringScanForQuit();return false}
         if approvedClose {return true}
@@ -519,6 +520,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         return false
     }
     func applicationShouldTerminate(_ sender:NSApplication) -> NSApplication.TerminateReply {
+        reviewCenter.invalidate()
         if nativeBody?.presented == true { return .terminateCancel }
         if officeLinks.blocksQuit {officeLinks.bringScanForQuit();return .terminateCancel}
         if approvedClose {return .terminateNow}
@@ -596,7 +598,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.stopWatching();filingSQLite.stop();updates.applyOnExit()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        if webView===web { nativeBody?.pageLost() }
+        if webView===web { reviewCenter.invalidate(); nativeBody?.pageLost() }
         semanticCompletion.stop()
         diagnosticAI.stop()
         os_log("Letter WebContent process terminated",type:.error)

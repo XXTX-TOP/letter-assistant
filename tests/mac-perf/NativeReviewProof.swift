@@ -82,9 +82,24 @@ import WebKit
             // AppKit is still dismissing the sheet. Swap the command before
             // the next run-loop turn and require revalidation to reject it.
             items[.ocr]?.action = #selector(unexpected(_:))
+        case "review-disabled":
+            guard let target = button(.kind), target.isEnabled else { return false }
+            target.performClick(nil)
+            items[.kind]?.isEnabled = false
+        case "review-cleared":
+            guard let target = button(.ai), target.isEnabled else { return false }
+            target.performClick(nil)
+        case "review-invalidated":
+            guard let target = button(.pdf), target.isEnabled else { return false }
+            target.performClick(nil)
+            // Invalidate during dismissal, without closing the fixture window.
+            center.invalidate()
         case "review-pdf":
             guard let target = button(.pdf), target.isEnabled else { return false }
             target.performClick(nil)
+            // Deliver a duplicate event for the same control, even if detached.
+            guard let action = target.action else { return false }
+            _ = target.sendAction(action, to:target.target)
         default: return false
         }
         return true

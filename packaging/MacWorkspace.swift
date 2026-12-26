@@ -707,17 +707,51 @@ private final class WorkspacePalette: NSPanel, NSSearchFieldDelegate, NSTableVie
 // Both surfaces check the same editing state. No text, filenames, selected
 // action or search string crosses the bridge.
 @MainActor private func inspectEditor(_ web: WKWebView, reading: Bool?,
-                                      reply: @escaping @MainActor (Bool) -> Void) {
+                                      reviewID: String, verifying: Bool,
+                                      reply: @escaping @MainActor (Bool, Bool) -> Void) {
+    // Only an availability code leaves the page. The document identity and
+    // selection offsets stay local. Weak keys cannot retain a replaced draft.
     web.callAsyncJavaScript("""
-        return !dispatchHub.active && !letterGuide.active && !filing.printing &&
-            (ignoreMode || document.body.classList.contains('reading') === reading) &&
-            !previewSync.imePending && !previewSync.composing(document.activeElement) &&
-            !document.querySelector('dialog[open]') &&
-            !Array.from(document.querySelectorAll('[aria-modal=true]')).some(el => el.getClientRects().length);
-        """, arguments:["reading":reading ?? false, "ignoreMode":reading == nil], in:nil, in:.page) { result in
-        guard case .success(let allowed) = result else { reply(false); return }
-        reply(allowed as? Bool == true)
+        const mode = document.body.classList.contains('reading');
+        if (dispatchHub.active || letterGuide.active || filing.printing ||
+            previewSync.imePending || previewSync.composing(document.activeElement) ||
+            document.querySelector('dialog[open]') ||
+            Array.from(document.querySelectorAll('[aria-modal=true]')).some(el => el.getClientRects().length)) return 0;
+        if (!ignoreMode) return mode === reading ? 1 : 0;
+        if (pending || wordSession.busy) return 0;
+        const key = Symbol.for('letter.review.context');
+        const anchor = mode ? document.getElementById('sourceName')?.firstChild : document.body;
+        if (!anchor) return 0;
+        const el = document.activeElement;
+        const editable = !mode && el && ['subject','body','docTitle','docBody'].includes(el.id) &&
+            el.matches('textarea,input[type=text],input:not([type])') && !el.disabled && !el.readOnly &&
+            !el.closest('[inert],[hidden]') && el.getClientRects().length &&
+            Number.isInteger(el.selectionStart) && Number.isInteger(el.selectionEnd);
+        if (!verifying) {
+            const nodes = new WeakSet([anchor]);
+            if (editable) nodes.add(el);
+            globalThis[key] = {reviewID, nodes, mode, revision, identity:letterIdentity,
+                stamp:projectUI.stamp, kind:projectUI.kind,
+                range:editable ? [el.selectionStart,el.selectionEnd] : null};
+            return editable ? 2 : 1;
+        }
+        const old = globalThis[key];
+        if (!old || old.reviewID !== reviewID) return 0;
+        delete globalThis[key];
+        if (old.mode !== mode || !old.nodes.has(anchor) || old.identity !== letterIdentity ||
+            old.revision !== revision || old.stamp !== projectUI.stamp || old.kind !== projectUI.kind) return 0;
+        return editable && old.nodes.has(el) && old.range &&
+            old.range[0] === el.selectionStart && old.range[1] === el.selectionEnd ? 2 : 1;
+        """, arguments:["reading":reading ?? false, "ignoreMode":reading == nil,
+                        "reviewID":reviewID, "verifying":verifying], in:nil, in:.page) { result in
+        guard case .success(let raw) = result, let code = raw as? Int else { reply(false,false); return }
+        reply(code == 1 || code == 2, code == 2)
     }
+}
+
+@MainActor private func inspectEditor(_ web: WKWebView, reading: Bool,
+                                      reply: @escaping @MainActor (Bool) -> Void) {
+    inspectEditor(web, reading:reading, reviewID:"", verifying:false) { allowed, _ in reply(allowed) }
 }
 
 /// A native launcher only. Each tool keeps its own permission, confirmation
@@ -755,12 +789,14 @@ final class DocumentReviewCenter: NSObject, NSMenuItemValidation {
     private var page: URL?
     private var tools: [Tool:Binding] = [:]
     private var panel: NSPanel?
-    private var checking = false
+    private var request: UUID?
     private var choice: Tool?
 
     func install(in menu: NSMenu, owner: NSWindow, web: WKWebView, page: URL, items: [Tool:NSMenuItem]) {
         guard self.page == nil else { return }
         self.owner = owner
+        NotificationCenter.default.addObserver(self, selector:#selector(ownerWillClose(_:)),
+            name:NSWindow.willCloseNotification, object:owner)
         self.web = web
         self.page = page.standardizedFileURL.resolvingSymlinksInPath()
         tools = items.compactMapValues(Binding.init)
@@ -770,7 +806,7 @@ final class DocumentReviewCenter: NSObject, NSMenuItemValidation {
     }
 
     private var ready: Bool {
-        guard panel == nil, !checking, let owner, owner.isVisible, owner.attachedSheet == nil,
+        guard panel == nil, let owner, owner.isVisible, owner.attachedSheet == nil,
               NSApp.modalWindow == nil, NSApp.keyWindow == nil || NSApp.keyWindow === owner,
               (owner.firstResponder as? NSTextInputClient)?.hasMarkedText() != true,
               let web, web.window === owner, !web.isLoading, let url = web.url, url.isFileURL,
@@ -779,43 +815,62 @@ final class DocumentReviewCenter: NSObject, NSMenuItemValidation {
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        item.action == #selector(show) && ready
+        item.action == #selector(show) && request == nil && ready
     }
 
-    private func whenReady(_ action: @escaping @MainActor (NSWindow) -> Void) {
-        guard ready, let web else { return }
+    @objc private func ownerWillClose(_ note: Notification) { invalidate() }
+
+    func invalidate() {
+        request = nil
+        if let panel, panel.sheetParent === owner, choice == nil {
+            owner?.endSheet(panel, returnCode:.cancel)
+        }
+        panel = nil
+        choice = nil
+    }
+
+    private func check(_ id: UUID, tool: Tool? = nil,
+                       action: @escaping @MainActor (NSWindow, Bool) -> Void) {
+        guard request == id else { return }
+        guard ready, let web else { request = nil; return }
         let focus = owner?.firstResponder
-        checking = true
-        inspectEditor(web, reading:nil) { [weak self] allowed in
-            guard let self else { return }
-            self.checking = false
-            guard allowed, self.ready, let window = self.owner, window.firstResponder === focus else { return }
-            action(window)
+        inspectEditor(web, reading:nil, reviewID:id.uuidString, verifying:tool != nil) { [weak self] allowed, text in
+            guard let self, self.request == id else { return }
+            guard allowed, self.ready, let window = self.owner, window.firstResponder === focus,
+                  tool != .ai || text else { self.request = nil; return }
+            action(window, text)
         }
     }
 
     @objc func show() {
-        whenReady { [weak self] window in
+        guard request == nil, ready else { return }
+        let id = UUID()
+        request = id
+        check(id) { [weak self] window, text in
             guard let self else { return }
-            let sheet = self.makePanel()
+            let sheet = self.makePanel(text:text)
             let focus = window.firstResponder
             self.panel = sheet
             self.choice = nil
-            window.beginSheet(sheet) { [weak self, weak window] response in
-                guard let self else { return }
+            window.beginSheet(sheet) { [weak self, weak window, weak sheet] response in
+                guard let self, self.request == id, let sheet, sheet === self.panel else { return }
                 let tool = self.choice
                 self.panel = nil
                 self.choice = nil
-                guard let window, window === self.owner else { return }
+                guard let window, window === self.owner else { self.request = nil; return }
                 if let view = focus as? NSView, view.window === window { window.makeFirstResponder(view) }
-                guard response == .OK, let tool else { return }
-                // The original menu action may present its own sheet. Wait
-                // for AppKit to restore the main window before revalidation.
+                guard response == .OK, let tool else { self.request = nil; return }
+                // Keep this ticket reserved across dismissal and the asynchronous
+                // page check. A late reply cannot consume a newer sheet's choice.
                 DispatchQueue.main.async { [weak self] in
-                    self?.whenReady { [weak self] _ in
-                        guard let binding = self?.tools[tool], let menu = binding.menu else { return }
+                    self?.check(id, tool:tool) { [weak self] _, _ in
+                        guard let self else { return }
+                        defer { if self.request == id { self.request = nil } }
+                        guard let binding = self.tools[tool], binding.available, let menu = binding.menu else { return }
                         menu.update()
-                        guard binding.available, let index = menu.items.firstIndex(of: binding.item) else { return }
+                        guard self.request == id, self.ready, binding.available,
+                              let index = menu.items.firstIndex(where:{ $0 === binding.item }) else { return }
+                        self.request = nil
                         menu.performActionForItem(at:index)
                     }
                 }
@@ -824,18 +879,19 @@ final class DocumentReviewCenter: NSObject, NSMenuItemValidation {
     }
 
     @objc private func select(_ button: NSButton) {
-        guard let panel, button.window === panel, panel.sheetParent === owner, choice == nil,
+        guard request != nil, button.isEnabled, let panel, button.window === panel, panel.sheetParent === owner, choice == nil,
               let id = button.identifier?.rawValue, let tool = Tool(rawValue:id),
               tools[tool]?.available == true else { return }
         choice = tool
         owner?.endSheet(panel, returnCode:.OK)
     }
 
-    @objc private func cancel() {
-        if let panel, choice == nil { owner?.endSheet(panel, returnCode:.cancel) }
+    @objc private func cancel(_ sender: NSButton) {
+        guard let panel, sender.window === panel, choice == nil else { return }
+        owner?.endSheet(panel, returnCode:.cancel)
     }
 
-    private func makePanel() -> NSPanel {
+    private func makePanel(text: Bool) -> NSPanel {
         let sheet = NSPanel(contentRect:NSRect(x:0,y:0,width:732,height:452),
                             styleMask:[.titled], backing:.buffered, defer:false)
         sheet.title = "文档审阅中心"
@@ -859,7 +915,7 @@ final class DocumentReviewCenter: NSObject, NSMenuItemValidation {
                 (.attachments,"图片附件","photo.on.rectangle","浏览图片缩略图")
             ]),
             ("文字与语音", [
-                (.ai,"本地 AI 审阅","sparkles","审阅选中的文字"),
+                (.ai,"本地 AI 审阅","sparkles","审阅选区或当前字段"),
                 (.language,"文字复核","text.magnifyingglass","检查语言与标点"),
                 (.ocr,"图片转文字","text.viewfinder","识别本机图片"),
                 (.speech,"录音转文字","waveform","转写录音文件")
@@ -889,7 +945,7 @@ final class DocumentReviewCenter: NSObject, NSMenuItemValidation {
                 button.bezelStyle = .rounded
                 button.controlSize = .large
                 button.toolTip = detail
-                button.isEnabled = tools[id]?.available == true
+                button.isEnabled = tools[id]?.available == true && (id != .ai || text)
                 button.setAccessibilityLabel(label + "，" + detail)
                 let caption = NSTextField(labelWithString:detail)
                 caption.font = .systemFont(ofSize:11)
@@ -904,7 +960,7 @@ final class DocumentReviewCenter: NSObject, NSMenuItemValidation {
             root.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo:root.widthAnchor,constant:-44).isActive = true
         }
-        let close = NSButton(title:"关闭", target:self, action:#selector(cancel))
+        let close = NSButton(title:"关闭", target:self, action:#selector(cancel(_:)))
         close.keyEquivalent = "\u{1b}"
         root.addArrangedSubview(close)
         sheet.contentView = root
