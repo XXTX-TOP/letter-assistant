@@ -21,7 +21,9 @@ import WebKit
             let calls=0;
             const localFunctionDispatch={execute:async r=>{
                 calls++;
-                return {message:r.action==='check_current'?'现有检查已调用':'Unexpected'};
+                if (r.action==='archive_stat' && Object.keys(r).sort().join(',')==='action,metric')
+                    return {message:'archive_stat/'+r.metric};
+                return {message:r.action==='check_current'?'现有检查已调用':r.action==='recommend_template'?'建议文种：报告。':'Unexpected'};
             }};
             </script>
             """.utf8).write(to:page)
@@ -34,6 +36,7 @@ import WebKit
             try await Task.sleep(nanoseconds:50_000_000)
         }
         precondition(web.url?.resolvingSymlinksInPath()==page.resolvingSymlinksInPath())
+        let reviewChoice=UserDefaults.standard.string(forKey:"localAI.lastProvider")
         let tool=NativeFunctionDispatch()
         var modelCalls=0
         tool.open(window:owner,web:web,trustedPage:page)
@@ -93,6 +96,47 @@ import WebKit
         }
         precondition(tool.fixtureStatus?.contains("未执行：本机模型")==true && modelCalls==3)
         let rejected=try await calls();precondition(rejected==2)
+        // No fallback to a model or an unfiltered query for unsupported requests.
+        tool.fixtureProvider={_,_ in preconditionFailure("Ambiguous archive request reached a provider")}
+        for command in [
+            "不要查询台账逾期数量","统计台账未逾期数量","统计台账待跟进、逾期未跟进各有多少份",
+            "统计本月台账逾期数量","统计台账逾期未跟进、待跟进数量","统计台账待跟进和逾期数量",
+            "查询台账未超过跟进期限的记录数量","统计台账逾期数量（仅本月）","请统计示例项目台账有效发出数量"
+        ] {
+            tool.fixtureField?.stringValue=command
+            tool.fixtureRunButton?.performClick(nil)
+            let message=tool.fixtureStatus ?? ""
+            precondition(message.hasPrefix("未执行") && message.contains("只选一项") && message.contains("筛选"))
+            let after=try await calls()
+            precondition(after==rejected && tool.fixtureRunButton?.isEnabled==true)
+        }
+        // Check the exact route received by WebKit, response and call count.
+        tool.fixtureProvider=nil
+        let counts=[("查询台账逾期数量","past"),("请统计台账待跟进数量","waiting"),
+                    ("统计台账逾期未跟进数量","past"),("统计有效发出数量","sent")]
+        for (index, pair) in counts.enumerated() {
+            let expected="archive_stat/"+pair.1
+            tool.fixtureField?.stringValue=pair.0
+            tool.fixtureRunButton?.performClick(nil)
+            for _ in 0..<200 where tool.fixtureStatus != expected {try await Task.sleep(nanoseconds:50_000_000)}
+            let after=try await calls()
+            precondition(tool.fixtureStatus==expected && after==rejected+index+1 && modelCalls==3)
+        }
+        tool.fixtureField?.stringValue="汇报工作进展，请推荐文种"
+        precondition(tool.fixtureConfirmed==nil)
+        // A weak request with a valid response remembers only its own choice.
+        tool.fixtureBackend?.selectItem(at:LocalAIBackend.qwen3.rawValue)
+        tool.fixtureProvider={request,backend in
+            precondition(request.immediate==nil && backend == .qwen3)
+            return LocalFunctionRoute.templateReport.wire
+        }
+        tool.fixtureRunButton?.performClick(nil)
+        for _ in 0..<200 where tool.fixtureConfirmed==nil {
+            try await Task.sleep(nanoseconds:50_000_000)
+        }
+        precondition(tool.fixtureConfirmed == .qwen3)
+        let routed=try await calls();precondition(routed==rejected+counts.count+1)
+        tool.fixtureBackend?.selectItem(at:LocalAIBackend.qwen25.rawValue)
         // Even if a cancelled provider later yields a valid action, its epoch
         // has expired and nothing invokes the production bridge.
         tool.fixtureProvider={_,_ in try? await Task.sleep(nanoseconds:1_000_000_000);return LocalFunctionRoute.templateReport.wire}
@@ -100,7 +144,8 @@ import WebKit
         tool.stop()
         try await Task.sleep(nanoseconds:200_000_000)
         let third=try await calls()
-        precondition(!tool.fixtureVisible && third==2)
+        precondition(!tool.fixtureVisible && third==routed && tool.fixtureConfirmed == .qwen3)
+        precondition(UserDefaults.standard.string(forKey:"localAI.lastProvider")==reviewChoice)
         owner.close()
     }
 }

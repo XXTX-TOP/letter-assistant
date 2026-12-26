@@ -807,6 +807,46 @@ struct LocalFunctionRequest: Sendable {
     let allowed: Set<LocalFunctionRoute>
     let immediate: LocalFunctionRoute?
 
+    // Only a single whole-ledger count can be represented on the bridge.
+    // Consume compounds at their own position, never suppress a second metric.
+    private static let archiveTerms: [(String, LocalFunctionRoute)] = [
+        ("逾期未跟进", .past), ("逾期待跟进", .past), ("超过跟进期限未跟进", .past),
+        ("逾期", .past), ("超过跟进期限", .past), ("超出跟进期限", .past),
+        ("超过期限", .past), ("超过规定时限", .past), ("超期", .past),
+        ("待跟进", .waiting), ("等待跟进", .waiting), ("等待后续处理", .waiting),
+        ("有待跟进", .waiting), ("尚待跟进", .waiting), ("还要跟进", .waiting), ("未跟进", .waiting),
+        ("有效发出", .sent), ("已发出", .sent), ("已经发出", .sent), ("实际发出", .sent), ("发送成功", .sent)
+    ]
+    private static func archiveMetric(_ text: String) -> LocalFunctionRoute? {
+        // Unconsumed words (negations, dates, project names, other filters)
+        // require clarification. Do not silently discard them or ask a model.
+        let neutral = ["请问","请","帮我","告诉我","我只想","我想","列一下","一下","只",
+                       "目前","当前","现在","本机","全部","所有","那些","全台账","台账","里面","里","中",
+                       "联系函","函件","记录","份","件","条","的","已经","已","还","共","一共",
+                       "有","是","还剩","吗","呢","，",",","。","？","?","：",":"]
+        let queries = ["查询","查看","统计","多少","有几","看看","数量","几份","总数","总量"]
+        var rest = text[...], metric: LocalFunctionRoute?
+        var asked = false
+        while let first = rest.first {
+            if first.isWhitespace { rest = rest.dropFirst(); continue }
+            if let (term, route) = archiveTerms.first(where: { rest.hasPrefix($0.0) }) {
+                guard metric == nil else { return nil }
+                metric = route
+                rest = rest.dropFirst(term.count)
+            } else if let query = queries.first(where: { rest.hasPrefix($0) }) {
+                asked = true
+                rest = rest.dropFirst(query.count)
+            } else if let word = neutral.first(where: { rest.hasPrefix($0) }) {
+                rest = rest.dropFirst(word.count)
+            } else { return nil }
+        }
+        return asked ? metric : nil
+    }
+
+    static func mentionsArchive(_ text: String) -> Bool {
+        text.contains("台账") || archiveTerms.contains { text.contains($0.0) }
+    }
+
     init?(_ raw: String) {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, text.utf16.count <= 240,
@@ -831,18 +871,7 @@ struct LocalFunctionRequest: Sendable {
         let currentDocument=has(["当前","现在","正在编辑","这份","本份","手头","本次文稿","目前文稿"])
         let check=checkTrigger && currentDocument && has(["公文","文稿","正文","排版","格式","函件","文书"])
         let template=has(["文种","推荐模板","模板推荐","推荐文书","推荐公文","选择文种","选择模板","该用什么","应该用什么","用哪种","用什么公文","哪一种公文模板","该选哪个","推荐适合","推荐合适","套用哪种","应该套用","选哪类"]) && has(["文种","模板","文书","公文"])
-        let metricGroups:[([String],LocalFunctionRoute)]=[
-            (["待跟进","等待跟进","等待后续处理","有待跟进","尚待跟进","还要跟进","未跟进"],.waiting),
-            (["逾期","超过跟进期限","超出跟进期限","超过期限","超过规定时限","超期"],.past),
-            (["有效发出","已发出","已经发出","实际发出","发送成功"],.sent)
-        ]
-        let matched=metricGroups.filter{has($0.0)}.map{$0.1}
-        // “逾期未跟进” is one metric, not two independent requests. Other
-        // conjunctions still require refusal; refuse explicit multiple asks.
-        let pairedPast=has(["逾期未跟进","逾期待跟进","超过跟进期限未跟进"])
-        var metrics=Set(matched)
-        if pairedPast && !has(["和","与","各自","分别","另","也","或者","或"]) {metrics.remove(.waiting)}
-        let archive=has(["台账"]) || !metrics.isEmpty
+        let archive=Self.mentionsArchive(guarded)
         guard [check,template,archive].filter({$0}).count==1 else{return nil}
         guard template || !has(["批准","批复","确认发送","签收"]) else{return nil}
         let route:LocalFunctionRoute
@@ -870,8 +899,7 @@ struct LocalFunctionRequest: Sendable {
             guard candidates.count==1 else{return nil}
             route=candidates[0].1;direct=candidates[0].2
         } else {
-            guard has(["查询","查看","统计","多少","有几","看看","数量","几份","有多少","共有多少","总数","总量"]),
-                  metrics.count==1,let selected=metrics.first else{return nil}
+            guard let selected = Self.archiveMetric(guarded) else { return nil }
             route=selected;direct=true
         }
         self.text=text;self.allowed=[route];self.immediate=direct ? route:nil
@@ -940,8 +968,11 @@ extension LocalAIProvider {
 }
 
 // A single compact command entry, not a conversation or document-rewrite UI.
-// The selected backend is remembered only when the user explicitly submits.
+// This read-only dispatcher must never change the provider for document review.
 @MainActor final class NativeFunctionDispatch: NSObject {
+    // Keep this choice local to this command controller. Only a valid model
+    // route followed by a live, checked result may update it.
+    private var confirmedBackend:LocalAIBackend?
     private weak var owner:NSWindow?
     private weak var web:WKWebView?
     private var trustedPage:URL?
@@ -959,6 +990,8 @@ extension LocalAIProvider {
     var fixtureRunButton:NSButton?{runButton}
     var fixtureStatus:String?{status?.stringValue}
     var fixtureVisible:Bool{panel != nil}
+    var fixtureBackend:NSPopUpButton?{backendPicker}
+    var fixtureConfirmed:LocalAIBackend?{confirmedBackend}
 #endif
     private func trusted()->Bool {
         guard let url=web?.url,let trustedPage,
@@ -975,7 +1008,7 @@ extension LocalAIProvider {
         let input=NSTextField();input.placeholderString="请输入要办理的一个事项"
         let picker=NSPopUpButton(frame:.zero,pullsDown:false)
         picker.addItems(withTitles:LocalAIBackend.allCases.map(\.label))
-        picker.selectItem(at:LocalAIBackend.preferred(UserDefaults.standard.string(forKey:"localAI.lastProvider")).rawValue)
+        picker.selectItem(at:(confirmedBackend ?? .apple).rawValue)
         let button=NSButton(title:"执行功能",target:self,action:#selector(run))
         let close=NSButton(title:"关闭／取消",target:self,action:#selector(stop));close.keyEquivalent="\u{1b}"
         let status=NSTextField(wrappingLabelWithString:"仅执行已支持的只读功能，不会自动修改、导出、登记或发送。")
@@ -995,7 +1028,12 @@ extension LocalAIProvider {
         guard task==nil, trusted(),let web,let panel,owner?.attachedSheet===panel,
               let raw=field?.stringValue,let request=LocalFunctionRequest(raw),
               let index=backendPicker?.indexOfSelectedItem,let backend=LocalAIBackend(rawValue:index) else{
-            status?.stringValue="未执行：只支持一项明确的检查、文种推荐或台账数量查询。请缩短需求；修改、导出和发送等请使用原功能。";return
+            if let text=field?.stringValue, text.utf16.count<=240, LocalFunctionRequest.mentionsArchive(text) {
+                status?.stringValue="未执行。请明确查询范围。全台账统计每次只选一项（待跟进、逾期或有效发出数量）。如需按月份、项目等条件筛选，请打开台账。"
+            } else {
+                status?.stringValue="未执行：只支持一项明确的检查、文种推荐或台账数量查询。请缩短需求；修改、导出和发送等请使用原功能。"
+            }
+            return
         }
         // An exact deterministic request works without a locally installed
         // model. The selected provider is consulted only for a weak, single
@@ -1006,13 +1044,11 @@ extension LocalAIProvider {
         if providerRequired,fixtureProvider==nil,let unavailable=LocalAIProvider.unavailableReason(backend) {
             status?.stringValue=unavailable;return
         }
-        if providerRequired,fixtureProvider==nil {UserDefaults.standard.set(backend.preferenceID,forKey:"localAI.lastProvider")}
 #else
         providerRequired=request.immediate==nil
         if providerRequired,let unavailable=LocalAIProvider.unavailableReason(backend) {
             status?.stringValue=unavailable;return
         }
-        if providerRequired {UserDefaults.standard.set(backend.preferenceID,forKey:"localAI.lastProvider")}
 #endif
         let token=UUID();epoch=token
         runButton?.isEnabled=false;field?.isEnabled=false;backendPicker?.isEnabled=false
@@ -1034,8 +1070,10 @@ extension LocalAIProvider {
                     self.finish(token,"未执行：本机模型未能确认一个受支持的只读功能。请使用对应的原有功能。");return
                 }
                 web.callAsyncJavaScript(LocalFunctionRequest.bridge,arguments:["route":arguments],in:nil,in:.page){[weak self,weak panel] result in
-                    guard let self,let panel,self.epoch==token,self.panel===panel,self.trusted() else{return}
+                    guard let self,let panel,self.epoch==token,self.panel===panel,self.trusted(),
+                          self.owner?.attachedSheet===panel else{return}
                     let message=LocalFunctionRequest.checkedResult(try? result.get())
+                    if request.immediate==nil, message != nil {self.confirmedBackend=backend}
                     self.finish(token,message ?? "功能未返回有效结果，请使用原有功能手动操作。")
                 }
             }catch{
