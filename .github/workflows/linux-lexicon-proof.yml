@@ -1,9 +1,13 @@
 name: Linux offline word completion
 on:
+  push:
+    branches: ['codex/fix-113-download-1226']
   pull_request:
     branches: ['codex/linux-preview-1617','codex/linux-lexicon-completion-1225','codex/linux-completion-integrated-1225','codex/linux-original-completion-sixth-1225','codex/linux-original-completion-seventh-1225','codex/linux-original-completion-eighth-1225','codex/linux-original-completion-tenth-1225']
     paths:
       - 'src/header.html'
+      - 'src/font-proof.js'
+      - 'src/preview.js'
       - 'src/phrase-index.js'
       - 'src/general-office-lexicon.js'
       - 'src/professional-word-candidates.js'
@@ -17,6 +21,8 @@ on:
       - 'build.py'
       - 'packaging/linux/build.py'
       - 'packaging/linux/main.cjs'
+      - 'packaging/linux/download.cjs'
+      - 'packaging/linux/preflight.sh'
       - 'packaging/linux/desktop.cjs'
       - 'packaging/linux/pdf.cjs'
       - 'packaging/linux/dtk-pdf-dialog.cjs'
@@ -24,6 +30,7 @@ on:
       - 'packaging/linux/dtk/**'
       - 'packaging/linux/ukui/**'
       - 'tests/linux/desktop-integration.cjs'
+      - 'tests/linux/download.cjs'
       - 'tests/linux/dtk-pdf-dialog.cjs'
       - 'tests/linux/dtk-pdf-dialog-real.cjs'
       - 'tests/linux/dtk6-dualabi.cjs'
@@ -81,6 +88,7 @@ jobs:
           node tests/linux/font-discovery.cjs
           python3 -IB tests/linux/test_abi.py
           node tests/linux/desktop-integration.cjs
+          node tests/linux/download.cjs
           node tests/linux/dtk-pdf-dialog.cjs
           node tests/linux/dtk6-dualabi.cjs
           node tests/linux/ukui-pdf-dialog.cjs
@@ -221,7 +229,7 @@ jobs:
           java -Djava.awt.headless=true -cp "$(cat "$RUNNER_TEMP/reader-cp")" tests/linux/ReadOFD.java
 
   standard-wayland:
-    if: (github.event_name == 'pull_request' && github.base_ref == 'codex/linux-preview-1617') || (github.event_name == 'workflow_dispatch' && inputs.standard_wayland == true)
+    if: (github.event_name == 'pull_request' && github.base_ref == 'codex/linux-preview-1617') || (github.event_name == 'workflow_dispatch' && inputs.standard_wayland == true) || (github.event_name == 'push' && github.ref == 'refs/heads/codex/fix-113-download-1226')
     needs: native-dependencies
     env:
       LETTER_NATIVE_SEED_SHA256: ${{ needs.native-dependencies.outputs.package-sha256 }}

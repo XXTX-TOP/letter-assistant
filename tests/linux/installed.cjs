@@ -372,6 +372,25 @@ app.on('browser-window-created',(_,win)=>{
    if(!process.env.LETTER_LINUX_TAG)dialog.showSaveDialogSync=()=>{
     errors.push('unexpected native download picker');throw Error('unexpected native download picker');
    };
+   const originalMessage=dialog.showMessageBox,warnings=[];
+   if(!process.env.LETTER_LINUX_TAG)dialog.showMessageBox=async(parent,opts)=>{
+    warnings.push({sameWindow:parent===win,message:opts.message});return {response:0};
+   };
+   async function waitPublished(dir){
+    for(let i=0;i<500&&fs.existsSync(dir);i++)await new Promise(resolve=>setTimeout(resolve,10));
+    assert.equal(fs.existsSync(dir),false,'download staging directory was not removed');
+   }
+   function staged(item,target){
+    const temp=item.getSavePath(),dir=path.dirname(temp);
+    assert.notEqual(temp,target);
+    assert.equal(path.dirname(dir),path.dirname(target));
+    assert.match(path.basename(dir),/^\.letter-export-[a-zA-Z0-9]{6}$/);
+    assert.equal(fs.statSync(dir).mode&0o777,0o700);
+    assert.equal(temp,path.join(dir,'payload'));
+    assert.equal(fs.statSync(temp).mode&0o777,0o600);
+    assert.equal(fs.existsSync(target),false);
+    return dir;
+   }
    function saving(target){
     // Candidate uses the documented synchronous picker wrapper. Inject only
     // the synthetic selection; the actual DownloadItem/path/file are real.
@@ -394,13 +413,27 @@ app.on('browser-window-created',(_,win)=>{
      try{
       if(pickerError)throw pickerError;
       if(e.defaultPrevented||from!==wc)throw Error('unexpected save origin');
+      let dir;
       if(historical)item.setSavePath(target);
       else{
        assert.equal(picks,1);
-       assert.equal(item.getSavePath(),target);
-       console.log('PASS actual download item uses synthetic explicit native chooser path',path.extname(target));
+       dir=staged(item,target);
       }
-      item.once('done',(_,state)=>state==='completed'?resolve():reject(Error(state)));
+      item.once('done',async(_,state)=>{
+       try{
+        assert.equal(state,'completed');
+        if(!historical){
+         const bytes=item.getReceivedBytes(),hash=digest(item.getSavePath());
+         await waitPublished(dir);
+         assert.deepEqual(warnings,[]);
+         assert.equal(fs.statSync(target).mode&0o777,0o600);
+         assert.equal(fs.statSync(target).size,bytes);
+         assert.equal(digest(target),hash);
+         console.log('PASS actual download item staged then published byte-identically at chosen path',path.extname(target));
+        }
+        resolve();
+       }catch(error){reject(error)}
+      });
      }catch(error){e.preventDefault();reject(error)}
      finally{dialog.showSaveDialogSync=original}
     }));
@@ -444,8 +477,43 @@ app.on('browser-window-created',(_,win)=>{
      })()`,true),cancelled]);
      assert.equal(digest(sentinel),expected);
     }
+    assert.equal(warnings.length,1);
+    assert.equal(warnings[0].sameWindow,true);
+    assert.match(warnings.shift().message,/未能保存/);
     fs.unlinkSync(sentinel);
     console.log('PASS actual native download cancellation and chooser error; existing synthetic file untouched');
+    // After the real chooser returns but before Chromium writes, another
+    // process wins the target. Closing must not race a pending export.
+    dialog.showSaveDialogSync=()=>sentinel;
+    const conflict=new Promise((resolve,reject)=>session.defaultSession.once('will-download',(e,item,from)=>{
+     try{
+      assert.equal(from,wc);assert.ok(!e.defaultPrevented);
+      const dir=staged(item,sentinel);
+      fs.writeFileSync(sentinel,'existing synthetic file',{flag:'wx'});
+      win.close();
+      assert.equal(win.isDestroyed(),false);
+      item.once('done',async(_,state)=>{
+       try{
+        assert.equal(state,'completed');
+        await waitPublished(dir);
+        assert.equal(digest(sentinel),expected);
+        assert.equal(warnings.length,2);
+        assert.ok(warnings.every(w=>w.sameWindow));
+        assert.match(warnings.shift().message,/正在另存/);
+        assert.match(warnings.shift().message,/同名文件已保留/);
+        resolve();
+       }catch(error){reject(error)}
+      });
+     }catch(error){e.preventDefault();reject(error)}
+     finally{dialog.showSaveDialogSync=original}
+    }));
+    await Promise.all([wc.executeJavaScript(`(()=>{
+     const a=document.createElement('a'),u=URL.createObjectURL(new Blob(['different synthetic payload']));
+     a.download='cancel-sentinel.docx';a.href=u;document.body.append(a);a.click();a.remove();
+     setTimeout(()=>URL.revokeObjectURL(u),3000);
+    })()`,true),conflict]);
+    fs.unlinkSync(sentinel);
+    console.log('PASS actual installed export rejects a late target collision and defers window close');
    }
    if(stage==='restore'){
     const photoPages=await checkPDF(win,'photos',true);
@@ -470,6 +538,8 @@ app.on('browser-window-created',(_,win)=>{
      await testInstalledCompletion(wc);
     }
    }
+   dialog.showMessageBox=originalMessage;
+   assert.deepEqual(warnings,[]);
    assert.deepEqual(errors,[]);
    console.log('installed editor',JSON.stringify({...report,sha256:digest(file)}));
    win.close();

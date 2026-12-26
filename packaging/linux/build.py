@@ -115,7 +115,7 @@ def package(base, cross=None):
             'name':NAME, 'productName':NAME, 'version':build, 'main':'main.cjs',
             'desktopName':NAME+'.desktop'
         }))
-        for file in ('main.cjs', 'pdf.cjs', 'dtk-pdf-dialog.cjs', 'ukui-pdf-dialog.cjs', 'pdf-preload.cjs', 'fonts.cjs', 'desktop.cjs'):
+        for file in ('main.cjs', 'download.cjs', 'pdf.cjs', 'dtk-pdf-dialog.cjs', 'ukui-pdf-dialog.cjs', 'pdf-preload.cjs', 'fonts.cjs', 'desktop.cjs'):
             shutil.copyfile(HERE/file, app/file)
         shutil.copyfile(ROOT/'src/faces.json', app/'faces.json')
         shutil.copyfile(editor, app/'index.html')

@@ -58,7 +58,7 @@ letter-assistant-preview --preflight
 
 - 启动器与窗口共享相同应用标识，补充 StartupWMClass；Wayland 仍需实际桌面验证。
 - DDE 与 UKUI 窗口外壳背景读取系统主题并随其变化；文稿页面、字库、打印和 Word/PDF/OFD 仍原样。
-- 文件选择继续使用 Electron 系统对话框；Word/OFD 下载按官方 SaveDialogOptions 请求同名确认，PDF 保留原子排他保存保护。不强制 GTK、KDE、Portal 或 Qt 后端。实际 Portal FileChooser 版本须在目标会话核实：Electron 使用 Portal 时，低于 v4 不保证默认目录，后端也可忽略建议目录。
+- 文件选择继续使用 Electron 系统对话框；Word、OFD 和 PDF 请使用新文件名。即使系统询问是否覆盖并选择了确认，程序也会保留已有文件，提示改名重试。下载先写入目标目录下的私有临时目录，完成后以硬链接生成最终文件。请使用允许创建目录和硬链接的本地文件系统。不强制 GTK、KDE、Portal 或 Qt 后端。实际 Portal FileChooser 版本须在目标会话核实：Electron 使用 Portal 时，低于 v4 不保证默认目录，后端也可忽略建议目录。
 - 在原生菜单“帮助 → 桌面兼容性”查看桌面/会话/主题提示，不展示用户目录或系统配置原文。
 
 这里不代表原生 Qt 界面，也未链接 [DTK Widget](https://github.com/linuxdeepin/dtkwidget)、[DTK Core](https://github.com/linuxdeepin/dtkcore) 或 [UKUI Qt 平台主题](https://github.com/ukui/qt5-ukui-platformtheme)。DTK Widget/Core 上游说明 LGPL-3.0-or-later，UKUI Qt 平台主题上游标注 LGPL-3.0，实际 openKylin 包版权文件具体区分 LGPL-3+、部分 GPL-3+ 及 GPL-2+ 源码；没有将这些库随包分发。未来若有特定的原生对话框需要，可独立评估系统原生版本、架构、ABI、许可证和署名，不能把其他发行版的 Qt 库复制到目标机。

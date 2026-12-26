@@ -7,6 +7,7 @@ const path=require('node:path');
 const {registerPDF}=require('./pdf.cjs');
 const {register:registerFonts}=require('./fonts.cjs');
 const desktop=require('./desktop.cjs');
+const {createDownloads}=require('./download.cjs');
 const desktopProfile=desktop.profile(process.env);
 const root='letterapp://editor/index.html';
 const title='工作联系函助手 · Linux 测试版';
@@ -33,10 +34,16 @@ async function open(){
  for(const key of ['will-navigate','will-frame-navigate','will-redirect'])view.on(key,e=>e.preventDefault());
  win.on('closed',()=>{main=null});
  let finished=false,closing=false;
+ const downloads=createDownloads(app,dialog,()=>closing||finished?null:main,root);
+ session.defaultSession.on('will-download',downloads.handle);
  win.on('close',async e=>{
   if(finished)return;
   e.preventDefault();
   if(closing)return;
+  if(downloads.busy()){
+   void dialog.showMessageBox(win,{type:'warning',message:'正在另存文件，请等保存结束后再关闭。',buttons:['返回编辑']}).catch(()=>{});
+   return;
+  }
   closing=true;
   try{
    if(view.getURL()!==root||view.isCrashed()){win.destroy();return}
@@ -76,32 +83,6 @@ async function ready(){
  local.setPermissionCheckHandler(()=>false);
  local.webRequest.onBeforeRequest((d,reply)=>{
   reply({cancel:d.url!==root&&!d.url.startsWith('blob:letterapp://editor/')&&!d.url.startsWith('data:')});
- });
- let choosingDownload=false;
- local.on('will-download',(e,item,wc)=>{
-  if(wc!==main?.webContents||wc.getURL()!==root){
-   e.preventDefault();return;
-  }
-  // Use the public dialog wrapper: DownloadItem's native conversion in the
-  // pinned runtime does not reliably accept/return named property arrays.
-  // Selecting a path must finish inside will-download, before setSavePath.
-  // Cancel reentrant exports rather than opening a nested second chooser.
-  if(choosingDownload){e.preventDefault();return}
-  const parent=main;
-  choosingDownload=true;
-  try{
-   const source=item.getURL();
-   if(!source.startsWith('blob:letterapp://editor/')){e.preventDefault();return}
-   const name=path.basename(item.getFilename()).replace(/[\0-\x1f\x7f]/g,'_');
-   const selected=dialog.showSaveDialogSync(parent,desktop.downloadSaveOptions(path.join(app.getPath('downloads'),name)));
-   if(typeof selected!=='string'||!path.isAbsolute(selected)||selected.includes('\0')||
-      main!==parent||parent.isDestroyed()||wc!==parent.webContents||wc.isDestroyed()||wc.getURL()!==root||
-      item.getURL()!==source){
-    e.preventDefault();return;
-   }
-   item.setSavePath(selected);
-  }catch{e.preventDefault()}
-  finally{choosingDownload=false}
  });
  Menu.setApplicationMenu(Menu.buildFromTemplate([
   {label:'文件',submenu:[{label:'关闭',role:'close'}]},
