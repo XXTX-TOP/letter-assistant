@@ -183,6 +183,19 @@ def exercise(api, work):
             protected[path] = fingerprint(path)
         unchanged()
 
+    def finish_open(dialog, title, cancel):
+        require(active(title, True) == dialog, 'open dialog lost focus')
+        if not cancel:
+            key('Return')
+            return
+        # QCompleter can consume the first Escape on a matching file. Only
+        # cancel again if the original modal still owns focus in this process.
+        key('Escape')
+        if active(title, True) == dialog:
+            print('Open dialog still focused after Escape:', title, dialog)
+            key('Escape')
+        wait('open dialog cancelled: ' + title, lambda: active() == api['window'])
+
     def unsaved(shortcut):
         key(shortcut)
         wait('unsaved letter', lambda: active('联系函尚未保存', True))
@@ -346,8 +359,7 @@ def exercise(api, work):
         key('ctrl+a')
         paste(str(draft))
         copied(str(draft))
-        require(active() == dialog, 'mixed chooser lost focus')
-        key('Escape' if cancel else 'Return')
+        finish_open(dialog, '打开草稿', cancel)
         if not cancel:
             focus(draft.name)
             require(api['window'] != old, 'original draft window was replaced')
@@ -381,8 +393,7 @@ def exercise(api, work):
         key('ctrl+a')
         paste(str(legacy))
         copied(str(legacy))
-        require(active() == dialog, 'letter chooser lost focus')
-        key('Escape' if cancel else 'Return')
+        finish_open(dialog, '打开联系函草稿', cancel)
         if not cancel:
             focus(legacy.name)
             require(api['window'] != letter_id, 'letter replaced by plain draft')
@@ -423,6 +434,9 @@ def exercise(api, work):
     wait('blank draft retained', lambda: active('新工作联系函') == api['window'])
     close()
     print('PASS standalone letter launch and clean exit')
+    opener = runpy.run_path(str(Path(__file__).with_name('dtk-open-with.py')))
+    opener['exercise'](api, legacy, draft, revision, FIELDS['body'], revised['body'])
+    unchanged()
 
 
 if __name__ == '__main__':

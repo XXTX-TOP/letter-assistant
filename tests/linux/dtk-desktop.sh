@@ -29,7 +29,9 @@ wm=$!
 fcitx5 --disable=cloudpinyin >"$HOME/ime.log" 2>&1 &
 ime=$!
 finish() {
-    if test "$?" != 0; then tail -25 "$HOME/wm.log" "$HOME/ime.log"; fi
+    if test "$?" != 0; then
+        tail -n 25 -- "$HOME/wm.log" "$HOME/ime.log" || true
+    fi
     kill "$ime" "$wm" 2>/dev/null || true
 }
 trap finish EXIT
