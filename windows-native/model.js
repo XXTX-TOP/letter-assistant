@@ -602,6 +602,26 @@ const windowsModel=(()=>{
   if(['init','set','load','loadTemplate','mark','applyLogos','append','compose','prepareFile','ledgerApply'].includes(op))prepared=null;
   // This runtime belongs to one worker. Compose only trusted snapshots
   // produced by the native editor. Files and peer input are validated first.
+  // Explicit current-body candidate query. No writes or model inference.
+  if(op==='completionLearningIds'){
+   for(const id of letterProfessionalWordCandidates.learningIds)emit('learning-id',id);
+   return '';
+  }
+  if(op==='completionLearningRows'){
+   const input=JSON.parse(raw);
+   if(!d||!userKeys.has('body')||!input||Object.keys(input).length!==1||typeof input.prefix!=='string')return '';
+   const name=activeName(d),result=letterCompletionPolicy.resolve(name,input.prefix);
+   const rows=result?.source==='word'?letterProfessionalWordCandidates.learningRows(name,input.prefix,result.alternatives):null;
+   if(rows)for(const row of rows)emit('learning-row',row.suffix,row.id);
+   return '';
+  }
+  if(op==='completion'){
+   const input=JSON.parse(raw);
+   if(!d||!userKeys.has('body')||!input||Object.keys(input).length!==1||typeof input.prefix!=='string')return '';
+   const result=letterCompletionPolicy.resolve(activeName(d),input.prefix);
+   if(result)emit('completion',result.source,result.suffix||'',result.count,...result.alternatives);
+   return '';
+  }
   if(op==='recordSummary')return recordSummary(raw);
   if(op==='compose'){d=JSON.parse(raw);draw(modelFor(d,false));return ''}
   if(op==='prepareFile'){d=readDraft(raw).next;return JSON.stringify(dispatchRules.extract(d,strictModel()))}

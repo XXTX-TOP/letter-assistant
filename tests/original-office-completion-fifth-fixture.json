@@ -1,0 +1,2658 @@
+[
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作联系函",
+    "input": "拟核对给排水设备：浮球液位",
+    "mode": "exact",
+    "expected": [
+      "开关"
+    ],
+    "source": "给排水与水泵",
+    "term": "浮球液位开关"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "专题报告",
+    "input": "排水专项检查项目包括：排污泵止回",
+    "mode": "exact",
+    "expected": [
+      "阀"
+    ],
+    "source": "给排水与水泵",
+    "term": "排污泵止回阀"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改函",
+    "input": "泵房运行核验内容：水泵机械密",
+    "mode": "exact",
+    "expected": [
+      "封"
+    ],
+    "source": "给排水与水泵",
+    "term": "水泵机械密封"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "协调函",
+    "input": "拟核对给排水设备：水泵联轴",
+    "mode": "exact",
+    "expected": [
+      "器"
+    ],
+    "source": "给排水与水泵",
+    "term": "水泵联轴器"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "项目请示",
+    "input": "排水专项检查项目包括：水泵吸水",
+    "mode": "exact",
+    "expected": [
+      "管"
+    ],
+    "source": "给排水与水泵",
+    "term": "水泵吸水管"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改通知书",
+    "input": "泵房运行核验内容：水泵出水",
+    "mode": "exact",
+    "expected": [
+      "管"
+    ],
+    "source": "给排水与水泵",
+    "term": "水泵出水管"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作报告",
+    "input": "拟核对给排水设备：水泵控",
+    "mode": "exact",
+    "expected": [
+      "制柜"
+    ],
+    "source": "给排水与水泵",
+    "term": "水泵控制柜"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "纪要",
+    "input": "排水专项检查项目包括：水泵运行电",
+    "mode": "exact",
+    "expected": [
+      "流"
+    ],
+    "source": "给排水与水泵",
+    "term": "水泵运行电流"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "通知",
+    "input": "泵房运行核验内容：水泵故障指",
+    "mode": "exact",
+    "expected": [
+      "示"
+    ],
+    "source": "给排水与水泵",
+    "term": "水泵故障指示"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作联系函",
+    "input": "拟核对给排水设备：水泵基础螺",
+    "mode": "exact",
+    "expected": [
+      "栓"
+    ],
+    "source": "给排水与水泵",
+    "term": "水泵基础螺栓"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "专题报告",
+    "input": "排水专项检查项目包括：水箱通气",
+    "mode": "exact",
+    "expected": [
+      "管"
+    ],
+    "source": "给排水与水泵",
+    "term": "水箱通气管"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改函",
+    "input": "泵房运行核验内容：水箱检修人",
+    "mode": "exact",
+    "expected": [
+      "孔"
+    ],
+    "source": "给排水与水泵",
+    "term": "水箱检修人孔"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "协调函",
+    "input": "拟核对给排水设备：供水减",
+    "mode": "exact",
+    "expected": [
+      "压阀"
+    ],
+    "source": "给排水与水泵",
+    "term": "供水减压阀"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "项目请示",
+    "input": "排水专项检查项目包括：压力表缓冲",
+    "mode": "exact",
+    "expected": [
+      "管"
+    ],
+    "source": "给排水与水泵",
+    "term": "压力表缓冲管"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改通知书",
+    "input": "泵房运行核验内容：排水管伸缩",
+    "mode": "exact",
+    "expected": [
+      "节"
+    ],
+    "source": "给排水与水泵",
+    "term": "排水管伸缩节"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作报告",
+    "input": "拟核对给排水设备：排水立管检查",
+    "mode": "exact",
+    "expected": [
+      "口"
+    ],
+    "source": "给排水与水泵",
+    "term": "排水立管检查口"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "纪要",
+    "input": "排水专项检查项目包括：排水通球试",
+    "mode": "exact",
+    "expected": [
+      "验"
+    ],
+    "source": "给排水与水泵",
+    "term": "排水通球试验"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "通知",
+    "input": "泵房运行核验内容：污水泵液位控",
+    "mode": "exact",
+    "expected": [
+      "制"
+    ],
+    "source": "给排水与水泵",
+    "term": "污水泵液位控制"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作联系函",
+    "input": "拟核对给排水设备：地下室排",
+    "mode": "exact",
+    "expected": [
+      "水沟"
+    ],
+    "source": "给排水与水泵",
+    "term": "地下室排水沟"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "专题报告",
+    "input": "排水专项检查项目包括：集水井盖",
+    "mode": "exact",
+    "expected": [
+      "板"
+    ],
+    "source": "给排水与水泵",
+    "term": "集水井盖板"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改函",
+    "input": "请协助核对消防设施：喷淋水流指示",
+    "mode": "exact",
+    "expected": [
+      "器"
+    ],
+    "source": "消防设施与联动",
+    "term": "喷淋水流指示器"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "协调函",
+    "input": "拟开展消防专项核验：消防压力开",
+    "mode": "exact",
+    "expected": [
+      "关"
+    ],
+    "source": "消防设施与联动",
+    "term": "消防压力开关"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "项目请示",
+    "input": "消防联动现场检查：湿式报警阀压力",
+    "mode": "exact",
+    "expected": [
+      "表"
+    ],
+    "source": "消防设施与联动",
+    "term": "湿式报警阀压力表"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改通知书",
+    "input": "请协助核对消防设施：消防管网末端试",
+    "mode": "exact",
+    "expected": [
+      "水"
+    ],
+    "source": "消防设施与联动",
+    "term": "消防管网末端试水"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作报告",
+    "input": "拟开展消防专项核验：消火栓栓口",
+    "mode": "exact",
+    "expected": [
+      "压力"
+    ],
+    "source": "消防设施与联动",
+    "term": "消火栓栓口压力"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "纪要",
+    "input": "消防联动现场检查：室内消火栓",
+    "mode": "exact",
+    "expected": [
+      "箱"
+    ],
+    "source": "消防设施与联动",
+    "term": "室内消火栓箱"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "通知",
+    "input": "请协助核对消防设施：消防水泵巡",
+    "mode": "exact",
+    "expected": [
+      "检"
+    ],
+    "source": "消防设施与联动",
+    "term": "消防水泵巡检"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作联系函",
+    "input": "拟开展消防专项核验：消防水泵远程控",
+    "mode": "exact",
+    "expected": [
+      "制"
+    ],
+    "source": "消防设施与联动",
+    "term": "消防水泵远程控制"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "专题报告",
+    "input": "消防联动现场检查：防火卷帘控制",
+    "mode": "exact",
+    "expected": [
+      "箱"
+    ],
+    "source": "消防设施与联动",
+    "term": "防火卷帘控制箱"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改函",
+    "input": "请协助核对消防设施：防火阀执行机",
+    "mode": "exact",
+    "expected": [
+      "构"
+    ],
+    "source": "消防设施与联动",
+    "term": "防火阀执行机构"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "协调函",
+    "input": "拟开展消防专项核验：排烟口反馈",
+    "mode": "exact",
+    "expected": [
+      "信号"
+    ],
+    "source": "消防设施与联动",
+    "term": "排烟口反馈信号"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "项目请示",
+    "input": "消防联动现场检查：加压送风",
+    "mode": "exact",
+    "expected": [
+      "口"
+    ],
+    "source": "消防设施与联动",
+    "term": "加压送风口"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改通知书",
+    "input": "请协助核对消防设施：加压送风",
+    "mode": "exact",
+    "expected": [
+      "机"
+    ],
+    "source": "消防设施与联动",
+    "term": "加压送风机"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作报告",
+    "input": "拟开展消防专项核验：消防应急广",
+    "mode": "exact",
+    "expected": [
+      "播"
+    ],
+    "source": "消防设施与联动",
+    "term": "消防应急广播"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "纪要",
+    "input": "消防联动现场检查：火灾报警探测",
+    "mode": "exact",
+    "expected": [
+      "器"
+    ],
+    "source": "消防设施与联动",
+    "term": "火灾报警探测器"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "通知",
+    "input": "请协助核对消防设施：消防电源切",
+    "mode": "exact",
+    "expected": [
+      "换"
+    ],
+    "source": "消防设施与联动",
+    "term": "消防电源切换"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作联系函",
+    "input": "拟开展消防专项核验：消防控制室",
+    "mode": "exact",
+    "expected": [
+      "联动"
+    ],
+    "source": "消防设施与联动",
+    "term": "消防控制室联动"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "专题报告",
+    "input": "消防联动现场检查：疏散指示",
+    "mode": "exact",
+    "expected": [
+      "灯"
+    ],
+    "source": "消防设施与联动",
+    "term": "疏散指示灯"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改函",
+    "input": "请协助核对消防设施：消防标识设",
+    "mode": "exact",
+    "expected": [
+      "置"
+    ],
+    "source": "消防设施与联动",
+    "term": "消防标识设置"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "协调函",
+    "input": "拟开展消防专项核验：防火门磁装",
+    "mode": "exact",
+    "expected": [
+      "置"
+    ],
+    "source": "消防设施与联动",
+    "term": "防火门磁装置"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "项目请示",
+    "input": "本次供配电复核重点：低压配电母",
+    "mode": "exact",
+    "expected": [
+      "线"
+    ],
+    "source": "供配电与电缆",
+    "term": "低压配电母线"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改通知书",
+    "input": "拟由专业人员核验：低压配电回",
+    "mode": "exact",
+    "expected": [
+      "路"
+    ],
+    "source": "供配电与电缆",
+    "term": "低压配电回路"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作报告",
+    "input": "配电设备核查事项：电缆绝",
+    "mode": "exact",
+    "expected": [
+      "缘层"
+    ],
+    "source": "供配电与电缆",
+    "term": "电缆绝缘层"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "纪要",
+    "input": "本次供配电复核重点：电气端子",
+    "mode": "exact",
+    "expected": [
+      "排"
+    ],
+    "source": "供配电与电缆",
+    "term": "电气端子排"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "通知",
+    "input": "拟由专业人员核验：配电柜电源指",
+    "mode": "exact",
+    "expected": [
+      "示"
+    ],
+    "source": "供配电与电缆",
+    "term": "配电柜电源指示"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作联系函",
+    "input": "配电设备核查事项：断路器脱扣",
+    "mode": "exact",
+    "expected": [
+      "器"
+    ],
+    "source": "供配电与电缆",
+    "term": "断路器脱扣器"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "专题报告",
+    "input": "本次供配电复核重点：过电流保",
+    "mode": "exact",
+    "expected": [
+      "护"
+    ],
+    "source": "供配电与电缆",
+    "term": "过电流保护"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改函",
+    "input": "拟由专业人员核验：欠电压保",
+    "mode": "exact",
+    "expected": [
+      "护"
+    ],
+    "source": "供配电与电缆",
+    "term": "欠电压保护"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "协调函",
+    "input": "配电设备核查事项：浪涌保",
+    "mode": "exact",
+    "expected": [
+      "护器"
+    ],
+    "source": "供配电与电缆",
+    "term": "浪涌保护器"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "项目请示",
+    "input": "本次供配电复核重点：双电源切换开",
+    "mode": "exact",
+    "expected": [
+      "关"
+    ],
+    "source": "供配电与电缆",
+    "term": "双电源切换开关"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改通知书",
+    "input": "拟由专业人员核验：电气接地母",
+    "mode": "exact",
+    "expected": [
+      "排"
+    ],
+    "source": "供配电与电缆",
+    "term": "电气接地母排"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作报告",
+    "input": "配电设备核查事项：电缆穿墙套",
+    "mode": "exact",
+    "expected": [
+      "管"
+    ],
+    "source": "供配电与电缆",
+    "term": "电缆穿墙套管"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "纪要",
+    "input": "本次供配电复核重点：电气柜散热风",
+    "mode": "exact",
+    "expected": [
+      "扇"
+    ],
+    "source": "供配电与电缆",
+    "term": "电气柜散热风扇"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "通知",
+    "input": "拟由专业人员核验：配电柜防凝",
+    "mode": "exact",
+    "expected": [
+      "露"
+    ],
+    "source": "供配电与电缆",
+    "term": "配电柜防凝露"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作联系函",
+    "input": "配电设备核查事项：电力电缆",
+    "mode": "exact",
+    "expected": [
+      "标识"
+    ],
+    "source": "供配电与电缆",
+    "term": "电力电缆标识"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "专题报告",
+    "input": "本次供配电复核重点：电缆桥架转",
+    "mode": "exact",
+    "expected": [
+      "弯"
+    ],
+    "source": "供配电与电缆",
+    "term": "电缆桥架转弯"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改函",
+    "input": "拟由专业人员核验：接地测试端",
+    "mode": "exact",
+    "expected": [
+      "子"
+    ],
+    "source": "供配电与电缆",
+    "term": "接地测试端子"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "协调函",
+    "input": "配电设备核查事项：电气设备运行温",
+    "mode": "exact",
+    "expected": [
+      "度"
+    ],
+    "source": "供配电与电缆",
+    "term": "电气设备运行温度"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "项目请示",
+    "input": "本次供配电复核重点：电气设备防",
+    "mode": "exact",
+    "expected": [
+      "潮"
+    ],
+    "source": "供配电与电缆",
+    "term": "电气设备防潮"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改通知书",
+    "input": "拟由专业人员核验：配电设备检修记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "供配电与电缆",
+    "term": "配电设备检修记录"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作报告",
+    "input": "暖通设备检查内容：冷媒管",
+    "mode": "exact",
+    "expected": [
+      "保温"
+    ],
+    "source": "暖通空调与环境",
+    "term": "冷媒管保温"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "纪要",
+    "input": "通风空调运行核查：风机皮带张",
+    "mode": "exact",
+    "expected": [
+      "力"
+    ],
+    "source": "暖通空调与环境",
+    "term": "风机皮带张力"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "通知",
+    "input": "拟进一步检测：风机轴承温",
+    "mode": "exact",
+    "expected": [
+      "升"
+    ],
+    "source": "暖通空调与环境",
+    "term": "风机轴承温升"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作联系函",
+    "input": "暖通设备检查内容：送风机风",
+    "mode": "exact",
+    "expected": [
+      "压"
+    ],
+    "source": "暖通空调与环境",
+    "term": "送风机风压"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "专题报告",
+    "input": "通风空调运行核查：排风机风",
+    "mode": "exact",
+    "expected": [
+      "压"
+    ],
+    "source": "暖通空调与环境",
+    "term": "排风机风压"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改函",
+    "input": "拟进一步检测：新风过滤",
+    "mode": "exact",
+    "expected": [
+      "网"
+    ],
+    "source": "暖通空调与环境",
+    "term": "新风过滤网"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "协调函",
+    "input": "暖通设备检查内容：温度传",
+    "mode": "exact",
+    "expected": [
+      "感器"
+    ],
+    "source": "暖通空调与环境",
+    "term": "温度传感器"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "项目请示",
+    "input": "通风空调运行核查：湿度传感",
+    "mode": "exact",
+    "expected": [
+      "器"
+    ],
+    "source": "暖通空调与环境",
+    "term": "湿度传感器"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改通知书",
+    "input": "拟进一步检测：压差传感",
+    "mode": "exact",
+    "expected": [
+      "器"
+    ],
+    "source": "暖通空调与环境",
+    "term": "压差传感器"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作报告",
+    "input": "暖通设备检查内容：冷凝水提升",
+    "mode": "exact",
+    "expected": [
+      "泵"
+    ],
+    "source": "暖通空调与环境",
+    "term": "冷凝水提升泵"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "纪要",
+    "input": "通风空调运行核查：空调风管接",
+    "mode": "exact",
+    "expected": [
+      "口"
+    ],
+    "source": "暖通空调与环境",
+    "term": "空调风管接口"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "通知",
+    "input": "拟进一步检测：空调风口调",
+    "mode": "exact",
+    "expected": [
+      "节"
+    ],
+    "source": "暖通空调与环境",
+    "term": "空调风口调节"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作联系函",
+    "input": "暖通设备检查内容：空调机组",
+    "mode": "exact",
+    "expected": [
+      "滤网"
+    ],
+    "source": "暖通空调与环境",
+    "term": "空调机组滤网"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "专题报告",
+    "input": "通风空调运行核查：风管风量检",
+    "mode": "exact",
+    "expected": [
+      "测"
+    ],
+    "source": "暖通空调与环境",
+    "term": "风管风量检测"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改函",
+    "input": "拟进一步检测：设备机房排",
+    "mode": "exact",
+    "expected": [
+      "风"
+    ],
+    "source": "暖通空调与环境",
+    "term": "设备机房排风"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "协调函",
+    "input": "暖通设备检查内容：设备机房温",
+    "mode": "exact",
+    "expected": [
+      "度"
+    ],
+    "source": "暖通空调与环境",
+    "term": "设备机房温度"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "项目请示",
+    "input": "通风空调运行核查：风机叶轮检",
+    "mode": "exact",
+    "expected": [
+      "查"
+    ],
+    "source": "暖通空调与环境",
+    "term": "风机叶轮检查"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改通知书",
+    "input": "拟进一步检测：风管法兰连",
+    "mode": "exact",
+    "expected": [
+      "接"
+    ],
+    "source": "暖通空调与环境",
+    "term": "风管法兰连接"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作报告",
+    "input": "暖通设备检查内容：保温管道",
+    "mode": "exact",
+    "expected": [
+      "结露"
+    ],
+    "source": "暖通空调与环境",
+    "term": "保温管道结露"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "纪要",
+    "input": "通风空调运行核查：除湿机排水",
+    "mode": "exact",
+    "expected": [
+      "管"
+    ],
+    "source": "暖通空调与环境",
+    "term": "除湿机排水管"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "通知",
+    "input": "请协助明确设备现状：电梯曳引",
+    "mode": "exact",
+    "expected": [
+      "机"
+    ],
+    "source": "电梯及弱电设备",
+    "term": "电梯曳引机"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作联系函",
+    "input": "电梯及弱电检查事项：限速器安全",
+    "mode": "exact",
+    "expected": [
+      "钳"
+    ],
+    "source": "电梯及弱电设备",
+    "term": "限速器安全钳"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "专题报告",
+    "input": "拟开展设备调试复核：电梯导轨支",
+    "mode": "exact",
+    "expected": [
+      "架"
+    ],
+    "source": "电梯及弱电设备",
+    "term": "电梯导轨支架"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改函",
+    "input": "请协助明确设备现状：电梯钢丝绳检",
+    "mode": "exact",
+    "expected": [
+      "查"
+    ],
+    "source": "电梯及弱电设备",
+    "term": "电梯钢丝绳检查"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "协调函",
+    "input": "电梯及弱电检查事项：电梯门机",
+    "mode": "exact",
+    "expected": [
+      "皮带"
+    ],
+    "source": "电梯及弱电设备",
+    "term": "电梯门机皮带"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "项目请示",
+    "input": "拟开展设备调试复核：电梯光幕装",
+    "mode": "exact",
+    "expected": [
+      "置"
+    ],
+    "source": "电梯及弱电设备",
+    "term": "电梯光幕装置"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改通知书",
+    "input": "请协助明确设备现状：电梯轿厢扶",
+    "mode": "exact",
+    "expected": [
+      "手"
+    ],
+    "source": "电梯及弱电设备",
+    "term": "电梯轿厢扶手"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作报告",
+    "input": "电梯及弱电检查事项：电梯井道检",
+    "mode": "exact",
+    "expected": [
+      "修"
+    ],
+    "source": "电梯及弱电设备",
+    "term": "电梯井道检修"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "纪要",
+    "input": "拟开展设备调试复核：电梯平层装",
+    "mode": "exact",
+    "expected": [
+      "置"
+    ],
+    "source": "电梯及弱电设备",
+    "term": "电梯平层装置"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "通知",
+    "input": "请协助明确设备现状：电梯层门门",
+    "mode": "exact",
+    "expected": [
+      "锁"
+    ],
+    "source": "电梯及弱电设备",
+    "term": "电梯层门门锁"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作联系函",
+    "input": "电梯及弱电检查事项：电梯轿厢",
+    "mode": "exact",
+    "expected": [
+      "视频"
+    ],
+    "source": "电梯及弱电设备",
+    "term": "电梯轿厢视频"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "专题报告",
+    "input": "拟开展设备调试复核：电梯五方通",
+    "mode": "exact",
+    "expected": [
+      "话"
+    ],
+    "source": "电梯及弱电设备",
+    "term": "电梯五方通话"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改函",
+    "input": "请协助明确设备现状：门禁电磁",
+    "mode": "exact",
+    "expected": [
+      "锁"
+    ],
+    "source": "电梯及弱电设备",
+    "term": "门禁电磁锁"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "协调函",
+    "input": "电梯及弱电检查事项：门禁出门按",
+    "mode": "exact",
+    "expected": [
+      "钮"
+    ],
+    "source": "电梯及弱电设备",
+    "term": "门禁出门按钮"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "项目请示",
+    "input": "拟开展设备调试复核：门禁断电通",
+    "mode": "exact",
+    "expected": [
+      "行"
+    ],
+    "source": "电梯及弱电设备",
+    "term": "门禁断电通行"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改通知书",
+    "input": "请协助明确设备现状：对讲线路测",
+    "mode": "exact",
+    "expected": [
+      "试"
+    ],
+    "source": "电梯及弱电设备",
+    "term": "对讲线路测试"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作报告",
+    "input": "电梯及弱电检查事项：监控球机",
+    "mode": "exact",
+    "expected": [
+      "支架"
+    ],
+    "source": "电梯及弱电设备",
+    "term": "监控球机支架"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "纪要",
+    "input": "拟开展设备调试复核：网络配线",
+    "mode": "exact",
+    "expected": [
+      "架"
+    ],
+    "source": "电梯及弱电设备",
+    "term": "网络配线架"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "通知",
+    "input": "请协助明确设备现状：光纤接续",
+    "mode": "exact",
+    "expected": [
+      "盒"
+    ],
+    "source": "电梯及弱电设备",
+    "term": "光纤接续盒"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作联系函",
+    "input": "电梯及弱电检查事项：弱电桥架盖",
+    "mode": "exact",
+    "expected": [
+      "板"
+    ],
+    "source": "电梯及弱电设备",
+    "term": "弱电桥架盖板"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "专题报告",
+    "input": "外立面及公区查验事项：沉降观测",
+    "mode": "exact",
+    "expected": [
+      "点"
+    ],
+    "source": "土建门窗与室外",
+    "term": "沉降观测点"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改函",
+    "input": "拟复核现场构造：变形缝盖",
+    "mode": "exact",
+    "expected": [
+      "板"
+    ],
+    "source": "土建门窗与室外",
+    "term": "变形缝盖板"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "协调函",
+    "input": "现场装饰整改核查：地下室顶板",
+    "mode": "exact",
+    "expected": [
+      "渗水"
+    ],
+    "source": "土建门窗与室外",
+    "term": "地下室顶板渗水"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "项目请示",
+    "input": "外立面及公区查验事项：外墙密封胶",
+    "mode": "exact",
+    "expected": [
+      "缝"
+    ],
+    "source": "土建门窗与室外",
+    "term": "外墙密封胶缝"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改通知书",
+    "input": "拟复核现场构造：铝合金窗执",
+    "mode": "exact",
+    "expected": [
+      "手"
+    ],
+    "source": "土建门窗与室外",
+    "term": "铝合金窗执手"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作报告",
+    "input": "现场装饰整改核查：幕墙排水",
+    "mode": "exact",
+    "expected": [
+      "孔"
+    ],
+    "source": "土建门窗与室外",
+    "term": "幕墙排水孔"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "纪要",
+    "input": "外立面及公区查验事项：窗台滴水",
+    "mode": "exact",
+    "expected": [
+      "线"
+    ],
+    "source": "土建门窗与室外",
+    "term": "窗台滴水线"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "通知",
+    "input": "拟复核现场构造：防火密封材",
+    "mode": "exact",
+    "expected": [
+      "料"
+    ],
+    "source": "土建门窗与室外",
+    "term": "防火密封材料"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作联系函",
+    "input": "现场装饰整改核查：墙面饰",
+    "mode": "exact",
+    "expected": [
+      "面层"
+    ],
+    "source": "土建门窗与室外",
+    "term": "墙面饰面层"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "专题报告",
+    "input": "外立面及公区查验事项：地面伸缩",
+    "mode": "exact",
+    "expected": [
+      "缝"
+    ],
+    "source": "土建门窗与室外",
+    "term": "地面伸缩缝"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改函",
+    "input": "拟复核现场构造：石材干挂",
+    "mode": "exact",
+    "expected": [
+      "件"
+    ],
+    "source": "土建门窗与室外",
+    "term": "石材干挂件"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "协调函",
+    "input": "现场装饰整改核查：墙面抹灰",
+    "mode": "exact",
+    "expected": [
+      "层"
+    ],
+    "source": "土建门窗与室外",
+    "term": "墙面抹灰层"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "项目请示",
+    "input": "外立面及公区查验事项：阴阳角顺直",
+    "mode": "exact",
+    "expected": [
+      "度"
+    ],
+    "source": "土建门窗与室外",
+    "term": "阴阳角顺直度"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改通知书",
+    "input": "拟复核现场构造：门窗框填",
+    "mode": "exact",
+    "expected": [
+      "缝"
+    ],
+    "source": "土建门窗与室外",
+    "term": "门窗框填缝"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作报告",
+    "input": "现场装饰整改核查：外窗排",
+    "mode": "exact",
+    "expected": [
+      "水槽"
+    ],
+    "source": "土建门窗与室外",
+    "term": "外窗排水槽"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "纪要",
+    "input": "外立面及公区查验事项：外墙排水坡",
+    "mode": "exact",
+    "expected": [
+      "度"
+    ],
+    "source": "土建门窗与室外",
+    "term": "外墙排水坡度"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "通知",
+    "input": "拟复核现场构造：屋面防水卷",
+    "mode": "exact",
+    "expected": [
+      "材"
+    ],
+    "source": "土建门窗与室外",
+    "term": "屋面防水卷材"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作联系函",
+    "input": "现场装饰整改核查：屋面雨水",
+    "mode": "exact",
+    "expected": [
+      "口"
+    ],
+    "source": "土建门窗与室外",
+    "term": "屋面雨水口"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "专题报告",
+    "input": "外立面及公区查验事项：道路井盖标",
+    "mode": "exact",
+    "expected": [
+      "高"
+    ],
+    "source": "土建门窗与室外",
+    "term": "道路井盖标高"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改函",
+    "input": "拟复核现场构造：地库轮",
+    "mode": "exact",
+    "expected": [
+      "挡"
+    ],
+    "source": "土建门窗与室外",
+    "term": "地库轮挡"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "协调函",
+    "input": "工程资料核验内容：系统调试",
+    "mode": "exact",
+    "expected": [
+      "报告"
+    ],
+    "source": "工程查验及技术资料",
+    "term": "系统调试报告"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "项目请示",
+    "input": "现场移交需确认：设备产品铭",
+    "mode": "exact",
+    "expected": [
+      "牌"
+    ],
+    "source": "工程查验及技术资料",
+    "term": "设备产品铭牌"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改通知书",
+    "input": "请协助补充相关资料：设备出厂资",
+    "mode": "exact",
+    "expected": [
+      "料"
+    ],
+    "source": "工程查验及技术资料",
+    "term": "设备出厂资料"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作报告",
+    "input": "工程资料核验内容：设备试运行记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "工程查验及技术资料",
+    "term": "设备试运行记录"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "纪要",
+    "input": "现场移交需确认：材料检验报",
+    "mode": "exact",
+    "expected": [
+      "告"
+    ],
+    "source": "工程查验及技术资料",
+    "term": "材料检验报告"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "通知",
+    "input": "请协助补充相关资料：工程技术交",
+    "mode": "exact",
+    "expected": [
+      "底"
+    ],
+    "source": "工程查验及技术资料",
+    "term": "工程技术交底"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作联系函",
+    "input": "工程资料核验内容：工程现场",
+    "mode": "exact",
+    "expected": [
+      "签证"
+    ],
+    "source": "工程查验及技术资料",
+    "term": "工程现场签证"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "专题报告",
+    "input": "现场移交需确认：工程变更洽",
+    "mode": "exact",
+    "expected": [
+      "商"
+    ],
+    "source": "工程查验及技术资料",
+    "term": "工程变更洽商"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改函",
+    "input": "请协助补充相关资料：设备移交签",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "工程查验及技术资料",
+    "term": "设备移交签认"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "协调函",
+    "input": "工程资料核验内容：原始检测数",
+    "mode": "exact",
+    "expected": [
+      "据"
+    ],
+    "source": "工程查验及技术资料",
+    "term": "原始检测数据"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "项目请示",
+    "input": "现场移交需确认：缺陷整改记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "工程查验及技术资料",
+    "term": "缺陷整改记录"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改通知书",
+    "input": "请协助补充相关资料：竣工验收资",
+    "mode": "exact",
+    "expected": [
+      "料"
+    ],
+    "source": "工程查验及技术资料",
+    "term": "竣工验收资料"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作报告",
+    "input": "工程资料核验内容：移交范围",
+    "mode": "exact",
+    "expected": [
+      "清单"
+    ],
+    "source": "工程查验及技术资料",
+    "term": "移交范围清单"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "纪要",
+    "input": "现场移交需确认：设备保修凭",
+    "mode": "exact",
+    "expected": [
+      "证"
+    ],
+    "source": "工程查验及技术资料",
+    "term": "设备保修凭证"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "通知",
+    "input": "请协助补充相关资料：设备检验合",
+    "mode": "exact",
+    "expected": [
+      "格"
+    ],
+    "source": "工程查验及技术资料",
+    "term": "设备检验合格"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作联系函",
+    "input": "工程资料核验内容：图纸会审记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "工程查验及技术资料",
+    "term": "图纸会审记录"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "专题报告",
+    "input": "现场移交需确认：现场签认资",
+    "mode": "exact",
+    "expected": [
+      "料"
+    ],
+    "source": "工程查验及技术资料",
+    "term": "现场签认资料"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改函",
+    "input": "请协助补充相关资料：质量问题清",
+    "mode": "exact",
+    "expected": [
+      "册"
+    ],
+    "source": "工程查验及技术资料",
+    "term": "质量问题清册"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "协调函",
+    "input": "工程资料核验内容：安装偏差",
+    "mode": "exact",
+    "expected": [
+      "复测"
+    ],
+    "source": "工程查验及技术资料",
+    "term": "安装偏差复测"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "项目请示",
+    "input": "现场移交需确认：隐蔽部位核",
+    "mode": "exact",
+    "expected": [
+      "验"
+    ],
+    "source": "工程查验及技术资料",
+    "term": "隐蔽部位核验"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改通知书",
+    "input": "请协助核对合同事项：服务验收清",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ],
+    "source": "合同计量与能耗",
+    "term": "服务验收清单"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作报告",
+    "input": "相关计量及合同核查：履约验收记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "合同计量与能耗",
+    "term": "履约验收记录"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "纪要",
+    "input": "拟补充测算依据：付款审批条",
+    "mode": "exact",
+    "expected": [
+      "件"
+    ],
+    "source": "合同计量与能耗",
+    "term": "付款审批条件"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "通知",
+    "input": "请协助核对合同事项：工程计量依",
+    "mode": "exact",
+    "expected": [
+      "据"
+    ],
+    "source": "合同计量与能耗",
+    "term": "工程计量依据"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作联系函",
+    "input": "相关计量及合同核查：工程量计算",
+    "mode": "exact",
+    "expected": [
+      "规则"
+    ],
+    "source": "合同计量与能耗",
+    "term": "工程量计算规则"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "专题报告",
+    "input": "拟补充测算依据：费用分摊依",
+    "mode": "exact",
+    "expected": [
+      "据"
+    ],
+    "source": "合同计量与能耗",
+    "term": "费用分摊依据"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改函",
+    "input": "请协助核对合同事项：合同履约评",
+    "mode": "exact",
+    "expected": [
+      "价"
+    ],
+    "source": "合同计量与能耗",
+    "term": "合同履约评价"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "协调函",
+    "input": "相关计量及合同核查：维保服务协",
+    "mode": "exact",
+    "expected": [
+      "议"
+    ],
+    "source": "合同计量与能耗",
+    "term": "维保服务协议"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "项目请示",
+    "input": "拟补充测算依据：运行成本测",
+    "mode": "exact",
+    "expected": [
+      "算"
+    ],
+    "source": "合同计量与能耗",
+    "term": "运行成本测算"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改通知书",
+    "input": "请协助核对合同事项：能耗统计口",
+    "mode": "exact",
+    "expected": [
+      "径"
+    ],
+    "source": "合同计量与能耗",
+    "term": "能耗统计口径"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作报告",
+    "input": "相关计量及合同核查：电费计量",
+    "mode": "exact",
+    "expected": [
+      "范围"
+    ],
+    "source": "合同计量与能耗",
+    "term": "电费计量范围"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "纪要",
+    "input": "拟补充测算依据：分项能耗统",
+    "mode": "exact",
+    "expected": [
+      "计"
+    ],
+    "source": "合同计量与能耗",
+    "term": "分项能耗统计"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "通知",
+    "input": "请协助核对合同事项：抄表记录复",
+    "mode": "exact",
+    "expected": [
+      "核"
+    ],
+    "source": "合同计量与能耗",
+    "term": "抄表记录复核"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作联系函",
+    "input": "相关计量及合同核查：设备耗电",
+    "mode": "exact",
+    "expected": [
+      "量"
+    ],
+    "source": "合同计量与能耗",
+    "term": "设备耗电量"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "专题报告",
+    "input": "拟补充测算依据：水电过户资",
+    "mode": "exact",
+    "expected": [
+      "料"
+    ],
+    "source": "合同计量与能耗",
+    "term": "水电过户资料"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改函",
+    "input": "请协助核对合同事项：水电底数核",
+    "mode": "exact",
+    "expected": [
+      "实"
+    ],
+    "source": "合同计量与能耗",
+    "term": "水电底数核实"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "协调函",
+    "input": "相关计量及合同核查：能耗计量",
+    "mode": "exact",
+    "expected": [
+      "分区"
+    ],
+    "source": "合同计量与能耗",
+    "term": "能耗计量分区"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "项目请示",
+    "input": "拟补充测算依据：服务合同期",
+    "mode": "exact",
+    "expected": [
+      "限"
+    ],
+    "source": "合同计量与能耗",
+    "term": "服务合同期限"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改通知书",
+    "input": "请协助核对合同事项：材料价格核",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ],
+    "source": "合同计量与能耗",
+    "term": "材料价格核对"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作报告",
+    "input": "相关计量及合同核查：合同验收条",
+    "mode": "exact",
+    "expected": [
+      "款"
+    ],
+    "source": "合同计量与能耗",
+    "term": "合同验收条款"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "纪要",
+    "input": "有关办理事项包括：发文事项范",
+    "mode": "exact",
+    "expected": [
+      "围"
+    ],
+    "source": "正式公文及办理",
+    "term": "发文事项范围"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "通知",
+    "input": "请协助完善记录：文件签收记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "正式公文及办理",
+    "term": "文件签收记录"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作联系函",
+    "input": "拟核对文书资料：文件流转",
+    "mode": "exact",
+    "expected": [
+      "台账"
+    ],
+    "source": "正式公文及办理",
+    "term": "文件流转台账"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "专题报告",
+    "input": "有关办理事项包括：主送机关核",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ],
+    "source": "正式公文及办理",
+    "term": "主送机关核对"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改函",
+    "input": "请协助完善记录：附件清单核",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ],
+    "source": "正式公文及办理",
+    "term": "附件清单核对"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "协调函",
+    "input": "拟核对文书资料：成文日期核",
+    "mode": "exact",
+    "expected": [
+      "验"
+    ],
+    "source": "正式公文及办理",
+    "term": "成文日期核验"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "项目请示",
+    "input": "有关办理事项包括：报告数据复",
+    "mode": "exact",
+    "expected": [
+      "核"
+    ],
+    "source": "正式公文及办理",
+    "term": "报告数据复核"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改通知书",
+    "input": "请协助完善记录：会议决议记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "正式公文及办理",
+    "term": "会议决议记录"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作报告",
+    "input": "拟核对文书资料：意见征询",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "正式公文及办理",
+    "term": "意见征询记录"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "纪要",
+    "input": "有关办理事项包括：办理期限确",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "正式公文及办理",
+    "term": "办理期限确认"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "通知",
+    "input": "请协助完善记录：签批意见记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "正式公文及办理",
+    "term": "签批意见记录"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作联系函",
+    "input": "拟核对文书资料：签审流程确",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "正式公文及办理",
+    "term": "签审流程确认"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "专题报告",
+    "input": "有关办理事项包括：会议议题清",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ],
+    "source": "正式公文及办理",
+    "term": "会议议题清单"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改函",
+    "input": "请协助完善记录：纪要事项分",
+    "mode": "exact",
+    "expected": [
+      "工"
+    ],
+    "source": "正式公文及办理",
+    "term": "纪要事项分工"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "协调函",
+    "input": "拟核对文书资料：会议纪要",
+    "mode": "exact",
+    "expected": [
+      "核对"
+    ],
+    "source": "正式公文及办理",
+    "term": "会议纪要核对"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "项目请示",
+    "input": "有关办理事项包括：送审材料清",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ],
+    "source": "正式公文及办理",
+    "term": "送审材料清单"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "整改通知书",
+    "input": "请协助完善记录：工作情况说",
+    "mode": "exact",
+    "expected": [
+      "明"
+    ],
+    "source": "正式公文及办理",
+    "term": "工作情况说明"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "工作报告",
+    "input": "拟核对文书资料：办理意见汇",
+    "mode": "exact",
+    "expected": [
+      "总"
+    ],
+    "source": "正式公文及办理",
+    "term": "办理意见汇总"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "纪要",
+    "input": "有关办理事项包括：工作事项督",
+    "mode": "exact",
+    "expected": [
+      "办"
+    ],
+    "source": "正式公文及办理",
+    "term": "工作事项督办"
+  },
+  {
+    "group": "fifth-natural-word",
+    "kind": "通知",
+    "input": "请协助完善记录：相关材料归",
+    "mode": "exact",
+    "expected": [
+      "档"
+    ],
+    "source": "正式公文及办理",
+    "term": "相关材料归档"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "函",
+    "input": "在处理方案明确之前建议继续落实必",
+    "mode": "exact",
+    "expected": [
+      "要防护。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "在处理方案明确之前建议继续落实必要防护。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "函",
+    "input": "未取得检测结论前不宜直接认定故",
+    "mode": "exact",
+    "expected": [
+      "障原因。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "未取得检测结论前不宜直接认定故障原因。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "函",
+    "input": "请协助核对相关设备实际接线及运",
+    "mode": "exact",
+    "expected": [
+      "行状态。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "请协助核对相关设备实际接线及运行状态。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "函",
+    "input": "建议结合现场条件核实维修作业的实",
+    "mode": "exact",
+    "expected": [
+      "施范围。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "建议结合现场条件核实维修作业的实施范围。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "函",
+    "input": "涉及临时停运的事项建议提前明确影",
+    "mode": "exact",
+    "expected": [
+      "响范围。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "涉及临时停运的事项建议提前明确影响范围。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "函",
+    "input": "请协助提供能够反映实际检查情况",
+    "mode": "exact",
+    "expected": [
+      "的记录。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "请协助提供能够反映实际检查情况的记录。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "函",
+    "input": "建议对有关整改事项逐项明确复",
+    "mode": "exact",
+    "expected": [
+      "查条件。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "建议对有关整改事项逐项明确复查条件。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "函",
+    "input": "请协助核实相关工程资料与实物是",
+    "mode": "exact",
+    "expected": [
+      "否一致。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "请协助核实相关工程资料与实物是否一致。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "函",
+    "input": "涉及新增费用的事项建议另行核实测",
+    "mode": "exact",
+    "expected": [
+      "算依据。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "涉及新增费用的事项建议另行核实测算依据。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "函",
+    "input": "建议在取得双方确认后再办理相关交",
+    "mode": "exact",
+    "expected": [
+      "接手续。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "建议在取得双方确认后再办理相关交接手续。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "报告",
+    "input": "现有检查结果尚不足以确定异常发",
+    "mode": "exact",
+    "expected": [
+      "生原因。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "现有检查结果尚不足以确定异常发生原因。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "报告",
+    "input": "后续拟结合专业检测结果进一步分",
+    "mode": "exact",
+    "expected": [
+      "析判断。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "后续拟结合专业检测结果进一步分析判断。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "报告",
+    "input": "本次拟按设备类别汇总检查发现",
+    "mode": "exact",
+    "expected": [
+      "的问题。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "本次拟按设备类别汇总检查发现的问题。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "报告",
+    "input": "拟对涉及运行安全的事项优先开",
+    "mode": "exact",
+    "expected": [
+      "展核查。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "拟对涉及运行安全的事项优先开展核查。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "报告",
+    "input": "相关整改进度拟以实际复查结",
+    "mode": "exact",
+    "expected": [
+      "果为准。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "相关整改进度拟以实际复查结果为准。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "报告",
+    "input": "暂未核实的情况拟单独记录并继",
+    "mode": "exact",
+    "expected": [
+      "续跟进。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "暂未核实的情况拟单独记录并继续跟进。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "报告",
+    "input": "拟依据原有记录对运行数据进行交",
+    "mode": "exact",
+    "expected": [
+      "叉复核。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "拟依据原有记录对运行数据进行交叉复核。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "报告",
+    "input": "下一阶段拟完善设备资料和运",
+    "mode": "exact",
+    "expected": [
+      "行记录。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "下一阶段拟完善设备资料和运行记录。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "报告",
+    "input": "现阶段尚需核对有关费用测算的基",
+    "mode": "exact",
+    "expected": [
+      "础资料。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "现阶段尚需核对有关费用测算的基础资料。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "报告",
+    "input": "拟结合实际办理进度更新未决事",
+    "mode": "exact",
+    "expected": [
+      "项清单。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "拟结合实际办理进度更新未决事项清单。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "请示",
+    "input": "为明确后续维修安排拟申请组织专",
+    "mode": "exact",
+    "expected": [
+      "业检测。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "为明确后续维修安排拟申请组织专业检测。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "请示",
+    "input": "鉴于涉及设备运行安全拟请明确核",
+    "mode": "exact",
+    "expected": [
+      "查安排。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "鉴于涉及设备运行安全拟请明确核查安排。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "请示",
+    "input": "拟根据实际使用需求进一步核定维",
+    "mode": "exact",
+    "expected": [
+      "护范围。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "拟根据实际使用需求进一步核定维护范围。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "请示",
+    "input": "有关费用测算拟在核实基础资料后提",
+    "mode": "exact",
+    "expected": [
+      "交审议。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "有关费用测算拟在核实基础资料后提交审议。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "请示",
+    "input": "拟请审议相关工作事项的后续实",
+    "mode": "exact",
+    "expected": [
+      "施安排。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "拟请审议相关工作事项的后续实施安排。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "请示",
+    "input": "为便于落实工作拟明确各环节的协",
+    "mode": "exact",
+    "expected": [
+      "同要求。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "为便于落实工作拟明确各环节的协同要求。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "请示",
+    "input": "对于跨专业事项拟申请组织相关人员共",
+    "mode": "exact",
+    "expected": [
+      "同核验。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "对于跨专业事项拟申请组织相关人员共同核验。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "请示",
+    "input": "拟结合资料交接情况完善后续工",
+    "mode": "exact",
+    "expected": [
+      "作方案。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "拟结合资料交接情况完善后续工作方案。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "通知",
+    "input": "相关作业实施前请先完成必要的安",
+    "mode": "exact",
+    "expected": [
+      "全确认。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "相关作业实施前请先完成必要的安全确认。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "通知",
+    "input": "请核对检查范围并做好现场配",
+    "mode": "exact",
+    "expected": [
+      "合准备。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "请核对检查范围并做好现场配合准备。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "通知",
+    "input": "如发现运行异常请先按原有流",
+    "mode": "exact",
+    "expected": [
+      "程反馈。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "如发现运行异常请先按原有流程反馈。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "通知",
+    "input": "请勿在未确认条件的区域擅自开展相",
+    "mode": "exact",
+    "expected": [
+      "关作业。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "请勿在未确认条件的区域擅自开展相关作业。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "通知",
+    "input": "请按照已明确的要求做好设备保护",
+    "mode": "exact",
+    "expected": [
+      "和记录。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "请按照已明确的要求做好设备保护和记录。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "通知",
+    "input": "请将暂无法核实的事项单独标明并后",
+    "mode": "exact",
+    "expected": [
+      "续反馈。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "请将暂无法核实的事项单独标明并后续反馈。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "通知",
+    "input": "请在检查完成后及时整理有关资料",
+    "mode": "exact",
+    "expected": [
+      "和记录。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "请在检查完成后及时整理有关资料和记录。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "通知",
+    "input": "有关事项的实际完成情况请据",
+    "mode": "exact",
+    "expected": [
+      "实记录。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "有关事项的实际完成情况请据实记录。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "纪要",
+    "input": "会议建议在明确检测结论后再确定处",
+    "mode": "exact",
+    "expected": [
+      "理方案。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "会议建议在明确检测结论后再确定处理方案。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "纪要",
+    "input": "有关专业接口拟由各方结合实际情",
+    "mode": "exact",
+    "expected": [
+      "况确认。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "有关专业接口拟由各方结合实际情况确认。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "纪要",
+    "input": "相关工作拟按已确认的事项范",
+    "mode": "exact",
+    "expected": [
+      "围推进。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "相关工作拟按已确认的事项范围推进。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "纪要",
+    "input": "暂未明确的安全事项拟列入后续核",
+    "mode": "exact",
+    "expected": [
+      "查清单。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "暂未明确的安全事项拟列入后续核查清单。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "纪要",
+    "input": "涉及费用的事项拟另行核对相",
+    "mode": "exact",
+    "expected": [
+      "关依据。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "涉及费用的事项拟另行核对相关依据。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "纪要",
+    "input": "后续拟根据实际检查结果明确复",
+    "mode": "exact",
+    "expected": [
+      "查安排。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "后续拟根据实际检查结果明确复查安排。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "纪要",
+    "input": "会议建议分别记录已确认和待核实",
+    "mode": "exact",
+    "expected": [
+      "的事项。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "会议建议分别记录已确认和待核实的事项。"
+  },
+  {
+    "group": "fifth-natural-phrase",
+    "kind": "纪要",
+    "input": "相关材料拟在完成核对后按要求办",
+    "mode": "exact",
+    "expected": [
+      "理交接。"
+    ],
+    "source": "原创事实边界与执行表达",
+    "term": "相关材料拟在完成核对后按要求办理交接。"
+  },
+  {
+    "group": "fifth-protected",
+    "kind": "工作联系函",
+    "input": "账号密码：拟核对给排水设备：浮球液位",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fifth-protected",
+    "kind": "专题报告",
+    "input": "姓名：排水专项检查项目包括：排污泵止回",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fifth-protected",
+    "kind": "整改函",
+    "input": "房号A100，泵房运行核验内容：水泵机械密",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fifth-protected",
+    "kind": "协调函",
+    "input": "金额：拟核对给排水设备：水泵联轴",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fifth-protected",
+    "kind": "项目请示",
+    "input": "账号密码：排水专项检查项目包括：水泵吸水",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fifth-protected",
+    "kind": "整改通知书",
+    "input": "姓名：泵房运行核验内容：水泵出水",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fifth-protected",
+    "kind": "工作报告",
+    "input": "房号A100，拟核对给排水设备：水泵控",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fifth-protected",
+    "kind": "纪要",
+    "input": "金额：排水专项检查项目包括：水泵运行电",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fifth-protected",
+    "kind": "通知",
+    "input": "账号密码：泵房运行核验内容：水泵故障指",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fifth-protected",
+    "kind": "工作联系函",
+    "input": "姓名：拟核对给排水设备：水泵基础螺",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fifth-protected",
+    "kind": "专题报告",
+    "input": "房号A100，排水专项检查项目包括：水箱通气",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fifth-protected",
+    "kind": "整改函",
+    "input": "金额：泵房运行核验内容：水箱检修人",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fifth-protected",
+    "kind": "协调函",
+    "input": "账号密码：拟核对给排水设备：供水减",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fifth-protected",
+    "kind": "项目请示",
+    "input": "姓名：排水专项检查项目包括：压力表缓冲",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fifth-protected",
+    "kind": "整改通知书",
+    "input": "房号A100，泵房运行核验内容：排水管伸缩",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fifth-protected",
+    "kind": "工作报告",
+    "input": "金额：拟核对给排水设备：排水立管检查",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fifth-protected",
+    "kind": "纪要",
+    "input": "账号密码：排水专项检查项目包括：排水通球试",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fifth-protected",
+    "kind": "通知",
+    "input": "姓名：泵房运行核验内容：污水泵液位控",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fifth-protected",
+    "kind": "工作联系函",
+    "input": "房号A100，拟核对给排水设备：地下室排",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fifth-protected",
+    "kind": "专题报告",
+    "input": "金额：排水专项检查项目包括：集水井盖",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fifth-protected",
+    "kind": "整改函",
+    "input": "账号密码：请协助核对消防设施：喷淋水流指示",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fifth-protected",
+    "kind": "协调函",
+    "input": "姓名：拟开展消防专项核验：消防压力开",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fifth-protected",
+    "kind": "项目请示",
+    "input": "房号A100，消防联动现场检查：湿式报警阀压力",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fifth-protected",
+    "kind": "整改通知书",
+    "input": "金额：请协助核对消防设施：消防管网末端试",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  }
+]

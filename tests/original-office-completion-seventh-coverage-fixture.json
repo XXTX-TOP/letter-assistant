@@ -1,0 +1,9705 @@
+[
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "下水口临时封",
+    "expected": [
+      "护"
+    ],
+    "source": "原创编校固定",
+    "term": "下水口临时封护",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，下水口临时封",
+    "expected": [
+      "护"
+    ],
+    "source": "原创编校固定",
+    "term": "下水口临时封护",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "下水口临时封护",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "下水口临时封护",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "专业核实意",
+    "expected": [
+      "见"
+    ],
+    "source": "原创编校固定",
+    "term": "专业核实意见",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，专业核实意",
+    "expected": [
+      "见"
+    ],
+    "source": "原创编校固定",
+    "term": "专业核实意见",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "专业核实意见",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "专业核实意见",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "业主反馈核",
+    "expected": [
+      "实"
+    ],
+    "source": "原创编校固定",
+    "term": "业主反馈核实",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，业主反馈核",
+    "expected": [
+      "实"
+    ],
+    "source": "原创编校固定",
+    "term": "业主反馈核实",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "业主反馈核实",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "业主反馈核实",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "中空玻璃起",
+    "expected": [
+      "雾"
+    ],
+    "source": "原创编校固定",
+    "term": "中空玻璃起雾",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，中空玻璃起",
+    "expected": [
+      "雾"
+    ],
+    "source": "原创编校固定",
+    "term": "中空玻璃起雾",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "中空玻璃起雾",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "中空玻璃起雾",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "临时处置记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "临时处置记录",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，临时处置记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "临时处置记录",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "临时处置记录",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "临时处置记录",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "临时通行安",
+    "expected": [
+      "排"
+    ],
+    "source": "原创编校固定",
+    "term": "临时通行安排",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，临时通行安",
+    "expected": [
+      "排"
+    ],
+    "source": "原创编校固定",
+    "term": "临时通行安排",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "临时通行安排",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "临时通行安排",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "乔木枯",
+    "expected": [
+      "梢"
+    ],
+    "source": "原创编校固定",
+    "term": "乔木枯梢",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，乔木枯",
+    "expected": [
+      "梢"
+    ],
+    "source": "原创编校固定",
+    "term": "乔木枯梢",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "乔木枯梢",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "乔木枯梢",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "事项反馈节",
+    "expected": [
+      "点"
+    ],
+    "source": "原创编校固定",
+    "term": "事项反馈节点",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，事项反馈节",
+    "expected": [
+      "点"
+    ],
+    "source": "原创编校固定",
+    "term": "事项反馈节点",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "事项反馈节点",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "事项反馈节点",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "付款审批记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "付款审批记录",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，付款审批记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "付款审批记录",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "付款审批记录",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "付款审批记录",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "付款条件确",
+    "expected": [
+      "认"
+    ],
+    "source": "原创编校固定",
+    "term": "付款条件确认",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，付款条件确",
+    "expected": [
+      "认"
+    ],
+    "source": "原创编校固定",
+    "term": "付款条件确认",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "付款条件确认",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "付款条件确认",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "会签意见汇",
+    "expected": [
+      "总"
+    ],
+    "source": "原创编校固定",
+    "term": "会签意见汇总",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，会签意见汇",
+    "expected": [
+      "总"
+    ],
+    "source": "原创编校固定",
+    "term": "会签意见汇总",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "会签意见汇总",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "会签意见汇总",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "会议决议反",
+    "expected": [
+      "馈"
+    ],
+    "source": "原创编校固定",
+    "term": "会议决议反馈",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，会议决议反",
+    "expected": [
+      "馈"
+    ],
+    "source": "原创编校固定",
+    "term": "会议决议反馈",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "会议决议反馈",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "会议决议反馈",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "保温接缝开",
+    "expected": [
+      "裂"
+    ],
+    "source": "原创编校固定",
+    "term": "保温接缝开裂",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，保温接缝开",
+    "expected": [
+      "裂"
+    ],
+    "source": "原创编校固定",
+    "term": "保温接缝开裂",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "保温接缝开裂",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "保温接缝开裂",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "停车场照明盲",
+    "expected": [
+      "区"
+    ],
+    "source": "原创编校固定",
+    "term": "停车场照明盲区",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，停车场照明盲",
+    "expected": [
+      "区"
+    ],
+    "source": "原创编校固定",
+    "term": "停车场照明盲区",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "停车场照明盲区",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "停车场照明盲区",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "停车挡车器松",
+    "expected": [
+      "动"
+    ],
+    "source": "原创编校固定",
+    "term": "停车挡车器松动",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，停车挡车器松",
+    "expected": [
+      "动"
+    ],
+    "source": "原创编校固定",
+    "term": "停车挡车器松动",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "停车挡车器松动",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "停车挡车器松动",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "光纤链路告",
+    "expected": [
+      "警"
+    ],
+    "source": "原创编校固定",
+    "term": "光纤链路告警",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，光纤链路告",
+    "expected": [
+      "警"
+    ],
+    "source": "原创编校固定",
+    "term": "光纤链路告警",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "光纤链路告警",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "光纤链路告警",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "入户门扇变",
+    "expected": [
+      "形"
+    ],
+    "source": "原创编校固定",
+    "term": "入户门扇变形",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，入户门扇变",
+    "expected": [
+      "形"
+    ],
+    "source": "原创编校固定",
+    "term": "入户门扇变形",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "入户门扇变形",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "入户门扇变形",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "入户门闭合不",
+    "expected": [
+      "严"
+    ],
+    "source": "原创编校固定",
+    "term": "入户门闭合不严",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，入户门闭合不",
+    "expected": [
+      "严"
+    ],
+    "source": "原创编校固定",
+    "term": "入户门闭合不严",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "入户门闭合不严",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "入户门闭合不严",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "公共秩序维",
+    "expected": [
+      "护"
+    ],
+    "source": "原创编校固定",
+    "term": "公共秩序维护",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，公共秩序维",
+    "expected": [
+      "护"
+    ],
+    "source": "原创编校固定",
+    "term": "公共秩序维护",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "公共秩序维护",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "公共秩序维护",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "公共通道占",
+    "expected": [
+      "用"
+    ],
+    "source": "原创编校固定",
+    "term": "公共通道占用",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，公共通道占",
+    "expected": [
+      "用"
+    ],
+    "source": "原创编校固定",
+    "term": "公共通道占用",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "公共通道占用",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "公共通道占用",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "公区地面保",
+    "expected": [
+      "护"
+    ],
+    "source": "原创编校固定",
+    "term": "公区地面保护",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，公区地面保",
+    "expected": [
+      "护"
+    ],
+    "source": "原创编校固定",
+    "term": "公区地面保护",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "公区地面保护",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "公区地面保护",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "公区墙面保",
+    "expected": [
+      "护"
+    ],
+    "source": "原创编校固定",
+    "term": "公区墙面保护",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，公区墙面保",
+    "expected": [
+      "护"
+    ],
+    "source": "原创编校固定",
+    "term": "公区墙面保护",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "公区墙面保护",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "公区墙面保护",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "公区墙面污",
+    "expected": [
+      "染"
+    ],
+    "source": "原创编校固定",
+    "term": "公区墙面污染",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，公区墙面污",
+    "expected": [
+      "染"
+    ],
+    "source": "原创编校固定",
+    "term": "公区墙面污染",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "公区墙面污染",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "公区墙面污染",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "公文送审流",
+    "expected": [
+      "程"
+    ],
+    "source": "原创编校固定",
+    "term": "公文送审流程",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，公文送审流",
+    "expected": [
+      "程"
+    ],
+    "source": "原创编校固定",
+    "term": "公文送审流程",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "公文送审流程",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "公文送审流程",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "原因核实进",
+    "expected": [
+      "展"
+    ],
+    "source": "原创编校固定",
+    "term": "原因核实进展",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，原因核实进",
+    "expected": [
+      "展"
+    ],
+    "source": "原创编校固定",
+    "term": "原因核实进展",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "原因核实进展",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "原因核实进展",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "发文主题确",
+    "expected": [
+      "认"
+    ],
+    "source": "原创编校固定",
+    "term": "发文主题确认",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，发文主题确",
+    "expected": [
+      "认"
+    ],
+    "source": "原创编校固定",
+    "term": "发文主题确认",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "发文主题确认",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "发文主题确认",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "变形缝止水构",
+    "expected": [
+      "造"
+    ],
+    "source": "原创编校固定",
+    "term": "变形缝止水构造",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，变形缝止水构",
+    "expected": [
+      "造"
+    ],
+    "source": "原创编校固定",
+    "term": "变形缝止水构造",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "变形缝止水构造",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "变形缝止水构造",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "合同计量清",
+    "expected": [
+      "单"
+    ],
+    "source": "原创编校固定",
+    "term": "合同计量清单",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，合同计量清",
+    "expected": [
+      "单"
+    ],
+    "source": "原创编校固定",
+    "term": "合同计量清单",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "合同计量清单",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "合同计量清单",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "后续跟进计",
+    "expected": [
+      "划"
+    ],
+    "source": "原创编校固定",
+    "term": "后续跟进计划",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，后续跟进计",
+    "expected": [
+      "划"
+    ],
+    "source": "原创编校固定",
+    "term": "后续跟进计划",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "后续跟进计划",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "后续跟进计划",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "回访意见汇",
+    "expected": [
+      "总"
+    ],
+    "source": "原创编校固定",
+    "term": "回访意见汇总",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，回访意见汇",
+    "expected": [
+      "总"
+    ],
+    "source": "原创编校固定",
+    "term": "回访意见汇总",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "回访意见汇总",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "回访意见汇总",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "园区护栏变",
+    "expected": [
+      "形"
+    ],
+    "source": "原创编校固定",
+    "term": "园区护栏变形",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，园区护栏变",
+    "expected": [
+      "形"
+    ],
+    "source": "原创编校固定",
+    "term": "园区护栏变形",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "园区护栏变形",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "园区护栏变形",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "园区灌溉漏",
+    "expected": [
+      "水"
+    ],
+    "source": "原创编校固定",
+    "term": "园区灌溉漏水",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，园区灌溉漏",
+    "expected": [
+      "水"
+    ],
+    "source": "原创编校固定",
+    "term": "园区灌溉漏水",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "园区灌溉漏水",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "园区灌溉漏水",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "园区照明缺",
+    "expected": [
+      "失"
+    ],
+    "source": "原创编校固定",
+    "term": "园区照明缺失",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，园区照明缺",
+    "expected": [
+      "失"
+    ],
+    "source": "原创编校固定",
+    "term": "园区照明缺失",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "园区照明缺失",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "园区照明缺失",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "园路井盖高",
+    "expected": [
+      "差"
+    ],
+    "source": "原创编校固定",
+    "term": "园路井盖高差",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，园路井盖高",
+    "expected": [
+      "差"
+    ],
+    "source": "原创编校固定",
+    "term": "园路井盖高差",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "园路井盖高差",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "园路井盖高差",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "园路砖面松",
+    "expected": [
+      "动"
+    ],
+    "source": "原创编校固定",
+    "term": "园路砖面松动",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，园路砖面松",
+    "expected": [
+      "动"
+    ],
+    "source": "原创编校固定",
+    "term": "园路砖面松动",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "园路砖面松动",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "园路砖面松动",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "土壤冲刷痕",
+    "expected": [
+      "迹"
+    ],
+    "source": "原创编校固定",
+    "term": "土壤冲刷痕迹",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，土壤冲刷痕",
+    "expected": [
+      "迹"
+    ],
+    "source": "原创编校固定",
+    "term": "土壤冲刷痕迹",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "土壤冲刷痕迹",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "土壤冲刷痕迹",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "地下室墙根积",
+    "expected": [
+      "水"
+    ],
+    "source": "原创编校固定",
+    "term": "地下室墙根积水",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，地下室墙根积",
+    "expected": [
+      "水"
+    ],
+    "source": "原创编校固定",
+    "term": "地下室墙根积水",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "地下室墙根积水",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "地下室墙根积水",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "地库行车导向",
+    "expected": [
+      "牌"
+    ],
+    "source": "原创编校固定",
+    "term": "地库行车导向牌",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，地库行车导向",
+    "expected": [
+      "牌"
+    ],
+    "source": "原创编校固定",
+    "term": "地库行车导向牌",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "地库行车导向牌",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "地库行车导向牌",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "地板拼缝高",
+    "expected": [
+      "差"
+    ],
+    "source": "原创编校固定",
+    "term": "地板拼缝高差",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，地板拼缝高",
+    "expected": [
+      "差"
+    ],
+    "source": "原创编校固定",
+    "term": "地板拼缝高差",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "地板拼缝高差",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "地板拼缝高差",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "地砖边角破",
+    "expected": [
+      "损"
+    ],
+    "source": "原创编校固定",
+    "term": "地砖边角破损",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，地砖边角破",
+    "expected": [
+      "损"
+    ],
+    "source": "原创编校固定",
+    "term": "地砖边角破损",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "地砖边角破损",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "地砖边角破损",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "坡道截水沟盖",
+    "expected": [
+      "板"
+    ],
+    "source": "原创编校固定",
+    "term": "坡道截水沟盖板",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，坡道截水沟盖",
+    "expected": [
+      "板"
+    ],
+    "source": "原创编校固定",
+    "term": "坡道截水沟盖板",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "坡道截水沟盖板",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "坡道截水沟盖板",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "坡道积水范",
+    "expected": [
+      "围"
+    ],
+    "source": "原创编校固定",
+    "term": "坡道积水范围",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，坡道积水范",
+    "expected": [
+      "围"
+    ],
+    "source": "原创编校固定",
+    "term": "坡道积水范围",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "坡道积水范围",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "坡道积水范围",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "坡道防滑凹",
+    "expected": [
+      "槽"
+    ],
+    "source": "原创编校固定",
+    "term": "坡道防滑凹槽",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，坡道防滑凹",
+    "expected": [
+      "槽"
+    ],
+    "source": "原创编校固定",
+    "term": "坡道防滑凹槽",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "坡道防滑凹槽",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "坡道防滑凹槽",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "墙体拆改图",
+    "expected": [
+      "纸"
+    ],
+    "source": "原创编校固定",
+    "term": "墙体拆改图纸",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，墙体拆改图",
+    "expected": [
+      "纸"
+    ],
+    "source": "原创编校固定",
+    "term": "墙体拆改图纸",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "墙体拆改图纸",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "墙体拆改图纸",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "墙体斜向裂",
+    "expected": [
+      "缝"
+    ],
+    "source": "原创编校固定",
+    "term": "墙体斜向裂缝",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，墙体斜向裂",
+    "expected": [
+      "缝"
+    ],
+    "source": "原创编校固定",
+    "term": "墙体斜向裂缝",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "墙体斜向裂缝",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "墙体斜向裂缝",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "墙砖接缝污",
+    "expected": [
+      "染"
+    ],
+    "source": "原创编校固定",
+    "term": "墙砖接缝污染",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，墙砖接缝污",
+    "expected": [
+      "染"
+    ],
+    "source": "原创编校固定",
+    "term": "墙砖接缝污染",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "墙砖接缝污染",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "墙砖接缝污染",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "墙角返潮发",
+    "expected": [
+      "霉"
+    ],
+    "source": "原创编校固定",
+    "term": "墙角返潮发霉",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，墙角返潮发",
+    "expected": [
+      "霉"
+    ],
+    "source": "原创编校固定",
+    "term": "墙角返潮发霉",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "墙角返潮发霉",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "墙角返潮发霉",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "墙面收边压",
+    "expected": [
+      "条"
+    ],
+    "source": "原创编校固定",
+    "term": "墙面收边压条",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，墙面收边压",
+    "expected": [
+      "条"
+    ],
+    "source": "原创编校固定",
+    "term": "墙面收边压条",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "墙面收边压条",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "墙面收边压条",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "墙面水平裂",
+    "expected": [
+      "缝"
+    ],
+    "source": "原创编校固定",
+    "term": "墙面水平裂缝",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，墙面水平裂",
+    "expected": [
+      "缝"
+    ],
+    "source": "原创编校固定",
+    "term": "墙面水平裂缝",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "墙面水平裂缝",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "墙面水平裂缝",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "墙面渗水痕",
+    "expected": [
+      "迹"
+    ],
+    "source": "原创编校固定",
+    "term": "墙面渗水痕迹",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，墙面渗水痕",
+    "expected": [
+      "迹"
+    ],
+    "source": "原创编校固定",
+    "term": "墙面渗水痕迹",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "墙面渗水痕迹",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "墙面渗水痕迹",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "墙面腻子脱",
+    "expected": [
+      "粉"
+    ],
+    "source": "原创编校固定",
+    "term": "墙面腻子脱粉",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，墙面腻子脱",
+    "expected": [
+      "粉"
+    ],
+    "source": "原创编校固定",
+    "term": "墙面腻子脱粉",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "墙面腻子脱粉",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "墙面腻子脱粉",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "墙面装饰挂",
+    "expected": [
+      "件"
+    ],
+    "source": "原创编校固定",
+    "term": "墙面装饰挂件",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，墙面装饰挂",
+    "expected": [
+      "件"
+    ],
+    "source": "原创编校固定",
+    "term": "墙面装饰挂件",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "墙面装饰挂件",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "墙面装饰挂件",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "备件领用台",
+    "expected": [
+      "账"
+    ],
+    "source": "原创编校固定",
+    "term": "备件领用台账",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，备件领用台",
+    "expected": [
+      "账"
+    ],
+    "source": "原创编校固定",
+    "term": "备件领用台账",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "备件领用台账",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "备件领用台账",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "备用回路预",
+    "expected": [
+      "留"
+    ],
+    "source": "原创编校固定",
+    "term": "备用回路预留",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，备用回路预",
+    "expected": [
+      "留"
+    ],
+    "source": "原创编校固定",
+    "term": "备用回路预留",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "备用回路预留",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "备用回路预留",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "复查排期确",
+    "expected": [
+      "认"
+    ],
+    "source": "原创编校固定",
+    "term": "复查排期确认",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，复查排期确",
+    "expected": [
+      "认"
+    ],
+    "source": "原创编校固定",
+    "term": "复查排期确认",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "复查排期确认",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "复查排期确认",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "复查条件不",
+    "expected": [
+      "足"
+    ],
+    "source": "原创编校固定",
+    "term": "复查条件不足",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，复查条件不",
+    "expected": [
+      "足"
+    ],
+    "source": "原创编校固定",
+    "term": "复查条件不足",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "复查条件不足",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "复查条件不足",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "复验范围核",
+    "expected": [
+      "实"
+    ],
+    "source": "原创编校固定",
+    "term": "复验范围核实",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，复验范围核",
+    "expected": [
+      "实"
+    ],
+    "source": "原创编校固定",
+    "term": "复验范围核实",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "复验范围核实",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "复验范围核实",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "外墙饰面裂",
+    "expected": [
+      "缝"
+    ],
+    "source": "原创编校固定",
+    "term": "外墙饰面裂缝",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，外墙饰面裂",
+    "expected": [
+      "缝"
+    ],
+    "source": "原创编校固定",
+    "term": "外墙饰面裂缝",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "外墙饰面裂缝",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "外墙饰面裂缝",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "外窗胶条老",
+    "expected": [
+      "化"
+    ],
+    "source": "原创编校固定",
+    "term": "外窗胶条老化",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，外窗胶条老",
+    "expected": [
+      "化"
+    ],
+    "source": "原创编校固定",
+    "term": "外窗胶条老化",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "外窗胶条老化",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "外窗胶条老化",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "夜间监控清晰",
+    "expected": [
+      "度"
+    ],
+    "source": "原创编校固定",
+    "term": "夜间监控清晰度",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，夜间监控清晰",
+    "expected": [
+      "度"
+    ],
+    "source": "原创编校固定",
+    "term": "夜间监控清晰度",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "夜间监控清晰度",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "夜间监控清晰度",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "大堂墙面石",
+    "expected": [
+      "材"
+    ],
+    "source": "原创编校固定",
+    "term": "大堂墙面石材",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，大堂墙面石",
+    "expected": [
+      "材"
+    ],
+    "source": "原创编校固定",
+    "term": "大堂墙面石材",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "大堂墙面石材",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "大堂墙面石材",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "大堂玻璃门地弹",
+    "expected": [
+      "簧"
+    ],
+    "source": "原创编校固定",
+    "term": "大堂玻璃门地弹簧",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，大堂玻璃门地弹",
+    "expected": [
+      "簧"
+    ],
+    "source": "原创编校固定",
+    "term": "大堂玻璃门地弹簧",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "大堂玻璃门地弹簧",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "大堂玻璃门地弹簧",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "审核意见确",
+    "expected": [
+      "认"
+    ],
+    "source": "原创编校固定",
+    "term": "审核意见确认",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，审核意见确",
+    "expected": [
+      "认"
+    ],
+    "source": "原创编校固定",
+    "term": "审核意见确认",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "审核意见确认",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "审核意见确认",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "室外标识褪",
+    "expected": [
+      "色"
+    ],
+    "source": "原创编校固定",
+    "term": "室外标识褪色",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，室外标识褪",
+    "expected": [
+      "色"
+    ],
+    "source": "原创编校固定",
+    "term": "室外标识褪色",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "室外标识褪色",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "室外标识褪色",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "室外栏杆锈",
+    "expected": [
+      "蚀"
+    ],
+    "source": "原创编校固定",
+    "term": "室外栏杆锈蚀",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，室外栏杆锈",
+    "expected": [
+      "蚀"
+    ],
+    "source": "原创编校固定",
+    "term": "室外栏杆锈蚀",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "室外栏杆锈蚀",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "室外栏杆锈蚀",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "室外雨篦堵",
+    "expected": [
+      "塞"
+    ],
+    "source": "原创编校固定",
+    "term": "室外雨篦堵塞",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，室外雨篦堵",
+    "expected": [
+      "塞"
+    ],
+    "source": "原创编校固定",
+    "term": "室外雨篦堵塞",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "室外雨篦堵塞",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "室外雨篦堵塞",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "对讲呼叫无响",
+    "expected": [
+      "应"
+    ],
+    "source": "原创编校固定",
+    "term": "对讲呼叫无响应",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，对讲呼叫无响",
+    "expected": [
+      "应"
+    ],
+    "source": "原创编校固定",
+    "term": "对讲呼叫无响应",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "对讲呼叫无响应",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "对讲呼叫无响应",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "对讲画面异",
+    "expected": [
+      "常"
+    ],
+    "source": "原创编校固定",
+    "term": "对讲画面异常",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，对讲画面异",
+    "expected": [
+      "常"
+    ],
+    "source": "原创编校固定",
+    "term": "对讲画面异常",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "对讲画面异常",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "对讲画面异常",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "屋面卷材收",
+    "expected": [
+      "头"
+    ],
+    "source": "原创编校固定",
+    "term": "屋面卷材收头",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，屋面卷材收",
+    "expected": [
+      "头"
+    ],
+    "source": "原创编校固定",
+    "term": "屋面卷材收头",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "屋面卷材收头",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "屋面卷材收头",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "屋面女儿墙根",
+    "expected": [
+      "部"
+    ],
+    "source": "原创编校固定",
+    "term": "屋面女儿墙根部",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，屋面女儿墙根",
+    "expected": [
+      "部"
+    ],
+    "source": "原创编校固定",
+    "term": "屋面女儿墙根部",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "屋面女儿墙根部",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "屋面女儿墙根部",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "屋面排水口堵",
+    "expected": [
+      "塞"
+    ],
+    "source": "原创编校固定",
+    "term": "屋面排水口堵塞",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，屋面排水口堵",
+    "expected": [
+      "塞"
+    ],
+    "source": "原创编校固定",
+    "term": "屋面排水口堵塞",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "屋面排水口堵塞",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "屋面排水口堵塞",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "工作安排清",
+    "expected": [
+      "单"
+    ],
+    "source": "原创编校固定",
+    "term": "工作安排清单",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，工作安排清",
+    "expected": [
+      "单"
+    ],
+    "source": "原创编校固定",
+    "term": "工作安排清单",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "工作安排清单",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "工作安排清单",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "工作成果记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "工作成果记录",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，工作成果记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "工作成果记录",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "工作成果记录",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "工作成果记录",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "工程量复核记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "工程量复核记录",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，工程量复核记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "工程量复核记录",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "工程量复核记录",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "工程量复核记录",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "已整改待复",
+    "expected": [
+      "查"
+    ],
+    "source": "原创编校固定",
+    "term": "已整改待复查",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，已整改待复",
+    "expected": [
+      "查"
+    ],
+    "source": "原创编校固定",
+    "term": "已整改待复查",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "已整改待复查",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "已整改待复查",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "应急广播音",
+    "expected": [
+      "量"
+    ],
+    "source": "原创编校固定",
+    "term": "应急广播音量",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，应急广播音",
+    "expected": [
+      "量"
+    ],
+    "source": "原创编校固定",
+    "term": "应急广播音量",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "应急广播音量",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "应急广播音量",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "应急灯充电状",
+    "expected": [
+      "态"
+    ],
+    "source": "原创编校固定",
+    "term": "应急灯充电状态",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，应急灯充电状",
+    "expected": [
+      "态"
+    ],
+    "source": "原创编校固定",
+    "term": "应急灯充电状态",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "应急灯充电状态",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "应急灯充电状态",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "异常出现频",
+    "expected": [
+      "次"
+    ],
+    "source": "原创编校固定",
+    "term": "异常出现频次",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，异常出现频",
+    "expected": [
+      "次"
+    ],
+    "source": "原创编校固定",
+    "term": "异常出现频次",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "异常出现频次",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "异常出现频次",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "异常发生条",
+    "expected": [
+      "件"
+    ],
+    "source": "原创编校固定",
+    "term": "异常发生条件",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，异常发生条",
+    "expected": [
+      "件"
+    ],
+    "source": "原创编校固定",
+    "term": "异常发生条件",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "异常发生条件",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "异常发生条件",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "异常复查结",
+    "expected": [
+      "论"
+    ],
+    "source": "原创编校固定",
+    "term": "异常复查结论",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，异常复查结",
+    "expected": [
+      "论"
+    ],
+    "source": "原创编校固定",
+    "term": "异常复查结论",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "异常复查结论",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "异常复查结论",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "弱电点位清",
+    "expected": [
+      "册"
+    ],
+    "source": "原创编校固定",
+    "term": "弱电点位清册",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，弱电点位清",
+    "expected": [
+      "册"
+    ],
+    "source": "原创编校固定",
+    "term": "弱电点位清册",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "弱电点位清册",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "弱电点位清册",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "录像回放异",
+    "expected": [
+      "常"
+    ],
+    "source": "原创编校固定",
+    "term": "录像回放异常",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，录像回放异",
+    "expected": [
+      "常"
+    ],
+    "source": "原创编校固定",
+    "term": "录像回放异常",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "录像回放异常",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "录像回放异常",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "录像检索记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "录像检索记录",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，录像检索记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "录像检索记录",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "录像检索记录",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "录像检索记录",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "待反馈事项清",
+    "expected": [
+      "单"
+    ],
+    "source": "原创编校固定",
+    "term": "待反馈事项清单",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，待反馈事项清",
+    "expected": [
+      "单"
+    ],
+    "source": "原创编校固定",
+    "term": "待反馈事项清单",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "待反馈事项清单",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "待反馈事项清单",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "意见处理台",
+    "expected": [
+      "账"
+    ],
+    "source": "原创编校固定",
+    "term": "意见处理台账",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，意见处理台",
+    "expected": [
+      "账"
+    ],
+    "source": "原创编校固定",
+    "term": "意见处理台账",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "意见处理台账",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "意见处理台账",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "报价范围核",
+    "expected": [
+      "对"
+    ],
+    "source": "原创编校固定",
+    "term": "报价范围核对",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，报价范围核",
+    "expected": [
+      "对"
+    ],
+    "source": "原创编校固定",
+    "term": "报价范围核对",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "报价范围核对",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "报价范围核对",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "报价资料清",
+    "expected": [
+      "单"
+    ],
+    "source": "原创编校固定",
+    "term": "报价资料清单",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，报价资料清",
+    "expected": [
+      "单"
+    ],
+    "source": "原创编校固定",
+    "term": "报价资料清单",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "报价资料清单",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "报价资料清单",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "报修受理记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "报修受理记录",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，报修受理记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "报修受理记录",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "报修受理记录",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "报修受理记录",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "报修结果反",
+    "expected": [
+      "馈"
+    ],
+    "source": "原创编校固定",
+    "term": "报修结果反馈",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，报修结果反",
+    "expected": [
+      "馈"
+    ],
+    "source": "原创编校固定",
+    "term": "报修结果反馈",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "报修结果反馈",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "报修结果反馈",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "报修进展查",
+    "expected": [
+      "询"
+    ],
+    "source": "原创编校固定",
+    "term": "报修进展查询",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，报修进展查",
+    "expected": [
+      "询"
+    ],
+    "source": "原创编校固定",
+    "term": "报修进展查询",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "报修进展查询",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "报修进展查询",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "排水泵轮换记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "排水泵轮换记录",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，排水泵轮换记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "排水泵轮换记录",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "排水泵轮换记录",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "排水泵轮换记录",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "排水管接口滴",
+    "expected": [
+      "漏"
+    ],
+    "source": "原创编校固定",
+    "term": "排水管接口滴漏",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，排水管接口滴",
+    "expected": [
+      "漏"
+    ],
+    "source": "原创编校固定",
+    "term": "排水管接口滴漏",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "排水管接口滴漏",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "排水管接口滴漏",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "排风口积",
+    "expected": [
+      "尘"
+    ],
+    "source": "原创编校固定",
+    "term": "排风口积尘",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，排风口积",
+    "expected": [
+      "尘"
+    ],
+    "source": "原创编校固定",
+    "term": "排风口积尘",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "排风口积尘",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "排风口积尘",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "排风口防雨",
+    "expected": [
+      "罩"
+    ],
+    "source": "原创编校固定",
+    "term": "排风口防雨罩",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，排风口防雨",
+    "expected": [
+      "罩"
+    ],
+    "source": "原创编校固定",
+    "term": "排风口防雨罩",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "排风口防雨罩",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "排风口防雨罩",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "接地连接端",
+    "expected": [
+      "子"
+    ],
+    "source": "原创编校固定",
+    "term": "接地连接端子",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，接地连接端",
+    "expected": [
+      "子"
+    ],
+    "source": "原创编校固定",
+    "term": "接地连接端子",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "接地连接端子",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "接地连接端子",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "接缝密封失",
+    "expected": [
+      "效"
+    ],
+    "source": "原创编校固定",
+    "term": "接缝密封失效",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，接缝密封失",
+    "expected": [
+      "效"
+    ],
+    "source": "原创编校固定",
+    "term": "接缝密封失效",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "接缝密封失效",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "接缝密封失效",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "摄像机视角偏",
+    "expected": [
+      "移"
+    ],
+    "source": "原创编校固定",
+    "term": "摄像机视角偏移",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，摄像机视角偏",
+    "expected": [
+      "移"
+    ],
+    "source": "原创编校固定",
+    "term": "摄像机视角偏移",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "摄像机视角偏移",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "摄像机视角偏移",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "整改复核记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "整改复核记录",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，整改复核记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "整改复核记录",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "整改复核记录",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "整改复核记录",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "整改延期说",
+    "expected": [
+      "明"
+    ],
+    "source": "原创编校固定",
+    "term": "整改延期说明",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，整改延期说",
+    "expected": [
+      "明"
+    ],
+    "source": "原创编校固定",
+    "term": "整改延期说明",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "整改延期说明",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "整改延期说明",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "整改方案反",
+    "expected": [
+      "馈"
+    ],
+    "source": "原创编校固定",
+    "term": "整改方案反馈",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，整改方案反",
+    "expected": [
+      "馈"
+    ],
+    "source": "原创编校固定",
+    "term": "整改方案反馈",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "整改方案反馈",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "整改方案反馈",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "整改派工记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "整改派工记录",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，整改派工记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "整改派工记录",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "整改派工记录",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "整改派工记录",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "整改跟踪",
+    "expected": [
+      "表"
+    ],
+    "source": "原创编校固定",
+    "term": "整改跟踪表",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，整改跟踪",
+    "expected": [
+      "表"
+    ],
+    "source": "原创编校固定",
+    "term": "整改跟踪表",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "整改跟踪表",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "整改跟踪表",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "文书办理期",
+    "expected": [
+      "限"
+    ],
+    "source": "原创编校固定",
+    "term": "文书办理期限",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，文书办理期",
+    "expected": [
+      "限"
+    ],
+    "source": "原创编校固定",
+    "term": "文书办理期限",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "文书办理期限",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "文书办理期限",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "文件归档目",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "文件归档目录",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，文件归档目",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "文件归档目录",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "文件归档目录",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "文件归档目录",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "文件版本管",
+    "expected": [
+      "理"
+    ],
+    "source": "原创编校固定",
+    "term": "文件版本管理",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，文件版本管",
+    "expected": [
+      "理"
+    ],
+    "source": "原创编校固定",
+    "term": "文件版本管理",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "文件版本管理",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "文件版本管理",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "文件阅办记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "文件阅办记录",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，文件阅办记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "文件阅办记录",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "文件阅办记录",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "文件阅办记录",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "文稿拟制流",
+    "expected": [
+      "程"
+    ],
+    "source": "原创编校固定",
+    "term": "文稿拟制流程",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，文稿拟制流",
+    "expected": [
+      "程"
+    ],
+    "source": "原创编校固定",
+    "term": "文稿拟制流程",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "文稿拟制流程",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "文稿拟制流程",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "施工人员登",
+    "expected": [
+      "记"
+    ],
+    "source": "原创编校固定",
+    "term": "施工人员登记",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，施工人员登",
+    "expected": [
+      "记"
+    ],
+    "source": "原创编校固定",
+    "term": "施工人员登记",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "施工人员登记",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "施工人员登记",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "施工告知范",
+    "expected": [
+      "围"
+    ],
+    "source": "原创编校固定",
+    "term": "施工告知范围",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，施工告知范",
+    "expected": [
+      "围"
+    ],
+    "source": "原创编校固定",
+    "term": "施工告知范围",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "施工告知范围",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "施工告知范围",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "施工整改复",
+    "expected": [
+      "核"
+    ],
+    "source": "原创编校固定",
+    "term": "施工整改复核",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，施工整改复",
+    "expected": [
+      "核"
+    ],
+    "source": "原创编校固定",
+    "term": "施工整改复核",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "施工整改复核",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "施工整改复核",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "施工现场围",
+    "expected": [
+      "护"
+    ],
+    "source": "原创编校固定",
+    "term": "施工现场围护",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，施工现场围",
+    "expected": [
+      "护"
+    ],
+    "source": "原创编校固定",
+    "term": "施工现场围护",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "施工现场围护",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "施工现场围护",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "景观喷泉溅",
+    "expected": [
+      "水"
+    ],
+    "source": "原创编校固定",
+    "term": "景观喷泉溅水",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，景观喷泉溅",
+    "expected": [
+      "水"
+    ],
+    "source": "原创编校固定",
+    "term": "景观喷泉溅水",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "景观喷泉溅水",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "景观喷泉溅水",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "景观池水位偏",
+    "expected": [
+      "低"
+    ],
+    "source": "原创编校固定",
+    "term": "景观池水位偏低",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，景观池水位偏",
+    "expected": [
+      "低"
+    ],
+    "source": "原创编校固定",
+    "term": "景观池水位偏低",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "景观池水位偏低",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "景观池水位偏低",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "景观灯罩破",
+    "expected": [
+      "损"
+    ],
+    "source": "原创编校固定",
+    "term": "景观灯罩破损",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，景观灯罩破",
+    "expected": [
+      "损"
+    ],
+    "source": "原创编校固定",
+    "term": "景观灯罩破损",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "景观灯罩破损",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "景观灯罩破损",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "暂停使用安",
+    "expected": [
+      "排"
+    ],
+    "source": "原创编校固定",
+    "term": "暂停使用安排",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，暂停使用安",
+    "expected": [
+      "排"
+    ],
+    "source": "原创编校固定",
+    "term": "暂停使用安排",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "暂停使用安排",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "暂停使用安排",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "服务反馈渠",
+    "expected": [
+      "道"
+    ],
+    "source": "原创编校固定",
+    "term": "服务反馈渠道",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，服务反馈渠",
+    "expected": [
+      "道"
+    ],
+    "source": "原创编校固定",
+    "term": "服务反馈渠道",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "服务反馈渠道",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "服务反馈渠道",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "服务回访记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "服务回访记录",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，服务回访记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "服务回访记录",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "服务回访记录",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "服务回访记录",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "机房湿度偏",
+    "expected": [
+      "高"
+    ],
+    "source": "原创编校固定",
+    "term": "机房湿度偏高",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，机房湿度偏",
+    "expected": [
+      "高"
+    ],
+    "source": "原创编校固定",
+    "term": "机房湿度偏高",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "机房湿度偏高",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "机房湿度偏高",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "机柜线缆整",
+    "expected": [
+      "理"
+    ],
+    "source": "原创编校固定",
+    "term": "机柜线缆整理",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，机柜线缆整",
+    "expected": [
+      "理"
+    ],
+    "source": "原创编校固定",
+    "term": "机柜线缆整理",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "机柜线缆整理",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "机柜线缆整理",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "材料移交签",
+    "expected": [
+      "认"
+    ],
+    "source": "原创编校固定",
+    "term": "材料移交签认",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，材料移交签",
+    "expected": [
+      "认"
+    ],
+    "source": "原创编校固定",
+    "term": "材料移交签认",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "材料移交签认",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "材料移交签认",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "栏杆连接",
+    "expected": [
+      "件"
+    ],
+    "source": "原创编校固定",
+    "term": "栏杆连接件",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，栏杆连接",
+    "expected": [
+      "件"
+    ],
+    "source": "原创编校固定",
+    "term": "栏杆连接件",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "栏杆连接件",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "栏杆连接件",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "检测报告结",
+    "expected": [
+      "论"
+    ],
+    "source": "原创编校固定",
+    "term": "检测报告结论",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，检测报告结",
+    "expected": [
+      "论"
+    ],
+    "source": "原创编校固定",
+    "term": "检测报告结论",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "检测报告结论",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "检测报告结论",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "楼宇对讲音",
+    "expected": [
+      "量"
+    ],
+    "source": "原创编校固定",
+    "term": "楼宇对讲音量",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，楼宇对讲音",
+    "expected": [
+      "量"
+    ],
+    "source": "原创编校固定",
+    "term": "楼宇对讲音量",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "楼宇对讲音量",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "楼宇对讲音量",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "楼梯扶手松",
+    "expected": [
+      "动"
+    ],
+    "source": "原创编校固定",
+    "term": "楼梯扶手松动",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，楼梯扶手松",
+    "expected": [
+      "动"
+    ],
+    "source": "原创编校固定",
+    "term": "楼梯扶手松动",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "楼梯扶手松动",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "楼梯扶手松动",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "楼梯踏步缺",
+    "expected": [
+      "角"
+    ],
+    "source": "原创编校固定",
+    "term": "楼梯踏步缺角",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，楼梯踏步缺",
+    "expected": [
+      "角"
+    ],
+    "source": "原创编校固定",
+    "term": "楼梯踏步缺角",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "楼梯踏步缺角",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "楼梯踏步缺角",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "母线连接标",
+    "expected": [
+      "识"
+    ],
+    "source": "原创编校固定",
+    "term": "母线连接标识",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，母线连接标",
+    "expected": [
+      "识"
+    ],
+    "source": "原创编校固定",
+    "term": "母线连接标识",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "母线连接标识",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "母线连接标识",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "水泵密封渗",
+    "expected": [
+      "水"
+    ],
+    "source": "原创编校固定",
+    "term": "水泵密封渗水",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，水泵密封渗",
+    "expected": [
+      "水"
+    ],
+    "source": "原创编校固定",
+    "term": "水泵密封渗水",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "水泵密封渗水",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "水泵密封渗水",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "水泵机组振",
+    "expected": [
+      "动"
+    ],
+    "source": "原创编校固定",
+    "term": "水泵机组振动",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，水泵机组振",
+    "expected": [
+      "动"
+    ],
+    "source": "原创编校固定",
+    "term": "水泵机组振动",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "水泵机组振动",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "水泵机组振动",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "水泵管路标",
+    "expected": [
+      "识"
+    ],
+    "source": "原创编校固定",
+    "term": "水泵管路标识",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，水泵管路标",
+    "expected": [
+      "识"
+    ],
+    "source": "原创编校固定",
+    "term": "水泵管路标识",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "水泵管路标识",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "水泵管路标识",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "水磨石表面磨",
+    "expected": [
+      "损"
+    ],
+    "source": "原创编校固定",
+    "term": "水磨石表面磨损",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，水磨石表面磨",
+    "expected": [
+      "损"
+    ],
+    "source": "原创编校固定",
+    "term": "水磨石表面磨损",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "水磨石表面磨损",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "水磨石表面磨损",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "水管保温破",
+    "expected": [
+      "损"
+    ],
+    "source": "原创编校固定",
+    "term": "水管保温破损",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，水管保温破",
+    "expected": [
+      "损"
+    ],
+    "source": "原创编校固定",
+    "term": "水管保温破损",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "水管保温破损",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "水管保温破损",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "水箱人孔盖",
+    "expected": [
+      "板"
+    ],
+    "source": "原创编校固定",
+    "term": "水箱人孔盖板",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，水箱人孔盖",
+    "expected": [
+      "板"
+    ],
+    "source": "原创编校固定",
+    "term": "水箱人孔盖板",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "水箱人孔盖板",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "水箱人孔盖板",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "水箱排污接",
+    "expected": [
+      "口"
+    ],
+    "source": "原创编校固定",
+    "term": "水箱排污接口",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，水箱排污接",
+    "expected": [
+      "口"
+    ],
+    "source": "原创编校固定",
+    "term": "水箱排污接口",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "水箱排污接口",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "水箱排污接口",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "水箱液位告",
+    "expected": [
+      "警"
+    ],
+    "source": "原创编校固定",
+    "term": "水箱液位告警",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，水箱液位告",
+    "expected": [
+      "警"
+    ],
+    "source": "原创编校固定",
+    "term": "水箱液位告警",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "水箱液位告警",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "水箱液位告警",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "消火栓压力记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "消火栓压力记录",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，消火栓压力记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "消火栓压力记录",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "消火栓压力记录",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "消火栓压力记录",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "消火栓水带收",
+    "expected": [
+      "纳"
+    ],
+    "source": "原创编校固定",
+    "term": "消火栓水带收纳",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，消火栓水带收",
+    "expected": [
+      "纳"
+    ],
+    "source": "原创编校固定",
+    "term": "消火栓水带收纳",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "消火栓水带收纳",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "消火栓水带收纳",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "消火栓箱门损",
+    "expected": [
+      "坏"
+    ],
+    "source": "原创编校固定",
+    "term": "消火栓箱门损坏",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，消火栓箱门损",
+    "expected": [
+      "坏"
+    ],
+    "source": "原创编校固定",
+    "term": "消火栓箱门损坏",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "消火栓箱门损坏",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "消火栓箱门损坏",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "消防泵运行反",
+    "expected": [
+      "馈"
+    ],
+    "source": "原创编校固定",
+    "term": "消防泵运行反馈",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，消防泵运行反",
+    "expected": [
+      "馈"
+    ],
+    "source": "原创编校固定",
+    "term": "消防泵运行反馈",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "消防泵运行反馈",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "消防泵运行反馈",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "渗水路径核",
+    "expected": [
+      "对"
+    ],
+    "source": "原创编校固定",
+    "term": "渗水路径核对",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，渗水路径核",
+    "expected": [
+      "对"
+    ],
+    "source": "原创编校固定",
+    "term": "渗水路径核对",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "渗水路径核对",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "渗水路径核对",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "渗漏复现条",
+    "expected": [
+      "件"
+    ],
+    "source": "原创编校固定",
+    "term": "渗漏复现条件",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，渗漏复现条",
+    "expected": [
+      "件"
+    ],
+    "source": "原创编校固定",
+    "term": "渗漏复现条件",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "渗漏复现条件",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "渗漏复现条件",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "灌木缺株补",
+    "expected": [
+      "植"
+    ],
+    "source": "原创编校固定",
+    "term": "灌木缺株补植",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，灌木缺株补",
+    "expected": [
+      "植"
+    ],
+    "source": "原创编校固定",
+    "term": "灌木缺株补植",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "灌木缺株补植",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "灌木缺株补植",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "灌溉阀门",
+    "expected": [
+      "箱"
+    ],
+    "source": "原创编校固定",
+    "term": "灌溉阀门箱",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，灌溉阀门",
+    "expected": [
+      "箱"
+    ],
+    "source": "原创编校固定",
+    "term": "灌溉阀门箱",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "灌溉阀门箱",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "灌溉阀门箱",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "火警信息记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "火警信息记录",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，火警信息记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "火警信息记录",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "火警信息记录",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "火警信息记录",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "灭火器压力指",
+    "expected": [
+      "示"
+    ],
+    "source": "原创编校固定",
+    "term": "灭火器压力指示",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，灭火器压力指",
+    "expected": [
+      "示"
+    ],
+    "source": "原创编校固定",
+    "term": "灭火器压力指示",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "灭火器压力指示",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "灭火器压力指示",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "烟感探测器遮",
+    "expected": [
+      "挡"
+    ],
+    "source": "原创编校固定",
+    "term": "烟感探测器遮挡",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，烟感探测器遮",
+    "expected": [
+      "挡"
+    ],
+    "source": "原创编校固定",
+    "term": "烟感探测器遮挡",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "烟感探测器遮挡",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "烟感探测器遮挡",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "物资签收记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "物资签收记录",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，物资签收记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "物资签收记录",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "物资签收记录",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "物资签收记录",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "现场处置经",
+    "expected": [
+      "过"
+    ],
+    "source": "原创编校固定",
+    "term": "现场处置经过",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，现场处置经",
+    "expected": [
+      "过"
+    ],
+    "source": "原创编校固定",
+    "term": "现场处置经过",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "现场处置经过",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "现场处置经过",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "现场影响区",
+    "expected": [
+      "域"
+    ],
+    "source": "原创编校固定",
+    "term": "现场影响区域",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，现场影响区",
+    "expected": [
+      "域"
+    ],
+    "source": "原创编校固定",
+    "term": "现场影响区域",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "现场影响区域",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "现场影响区域",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "现场恢复情",
+    "expected": [
+      "况"
+    ],
+    "source": "原创编校固定",
+    "term": "现场恢复情况",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，现场恢复情",
+    "expected": [
+      "况"
+    ],
+    "source": "原创编校固定",
+    "term": "现场恢复情况",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "现场恢复情况",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "现场恢复情况",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "玻璃表面划",
+    "expected": [
+      "痕"
+    ],
+    "source": "原创编校固定",
+    "term": "玻璃表面划痕",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，玻璃表面划",
+    "expected": [
+      "痕"
+    ],
+    "source": "原创编校固定",
+    "term": "玻璃表面划痕",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "玻璃表面划痕",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "玻璃表面划痕",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "生活泵启停状",
+    "expected": [
+      "态"
+    ],
+    "source": "原创编校固定",
+    "term": "生活泵启停状态",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，生活泵启停状",
+    "expected": [
+      "态"
+    ],
+    "source": "原创编校固定",
+    "term": "生活泵启停状态",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "生活泵启停状态",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "生活泵启停状态",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "用电设备标",
+    "expected": [
+      "识"
+    ],
+    "source": "原创编校固定",
+    "term": "用电设备标识",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，用电设备标",
+    "expected": [
+      "识"
+    ],
+    "source": "原创编校固定",
+    "term": "用电设备标识",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "用电设备标识",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "用电设备标识",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "电梯井道积",
+    "expected": [
+      "水"
+    ],
+    "source": "原创编校固定",
+    "term": "电梯井道积水",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，电梯井道积",
+    "expected": [
+      "水"
+    ],
+    "source": "原创编校固定",
+    "term": "电梯井道积水",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "电梯井道积水",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "电梯井道积水",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "电梯停梯记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "电梯停梯记录",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，电梯停梯记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "电梯停梯记录",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "电梯停梯记录",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "电梯停梯记录",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "电梯关门卡",
+    "expected": [
+      "阻"
+    ],
+    "source": "原创编校固定",
+    "term": "电梯关门卡阻",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，电梯关门卡",
+    "expected": [
+      "阻"
+    ],
+    "source": "原创编校固定",
+    "term": "电梯关门卡阻",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "电梯关门卡阻",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "电梯关门卡阻",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "电梯安装资",
+    "expected": [
+      "料"
+    ],
+    "source": "原创编校固定",
+    "term": "电梯安装资料",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，电梯安装资",
+    "expected": [
+      "料"
+    ],
+    "source": "原创编校固定",
+    "term": "电梯安装资料",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "电梯安装资料",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "电梯安装资料",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "电梯对讲呼",
+    "expected": [
+      "叫"
+    ],
+    "source": "原创编校固定",
+    "term": "电梯对讲呼叫",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，电梯对讲呼",
+    "expected": [
+      "叫"
+    ],
+    "source": "原创编校固定",
+    "term": "电梯对讲呼叫",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "电梯对讲呼叫",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "电梯对讲呼叫",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "电梯平层偏",
+    "expected": [
+      "差"
+    ],
+    "source": "原创编校固定",
+    "term": "电梯平层偏差",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，电梯平层偏",
+    "expected": [
+      "差"
+    ],
+    "source": "原创编校固定",
+    "term": "电梯平层偏差",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "电梯平层偏差",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "电梯平层偏差",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "电梯异常复",
+    "expected": [
+      "测"
+    ],
+    "source": "原创编校固定",
+    "term": "电梯异常复测",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，电梯异常复",
+    "expected": [
+      "测"
+    ],
+    "source": "原创编校固定",
+    "term": "电梯异常复测",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "电梯异常复测",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "电梯异常复测",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "电梯救援联",
+    "expected": [
+      "络"
+    ],
+    "source": "原创编校固定",
+    "term": "电梯救援联络",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，电梯救援联",
+    "expected": [
+      "络"
+    ],
+    "source": "原创编校固定",
+    "term": "电梯救援联络",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "电梯救援联络",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "电梯救援联络",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "电梯维护台",
+    "expected": [
+      "账"
+    ],
+    "source": "原创编校固定",
+    "term": "电梯维护台账",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，电梯维护台",
+    "expected": [
+      "账"
+    ],
+    "source": "原创编校固定",
+    "term": "电梯维护台账",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "电梯维护台账",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "电梯维护台账",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "电梯门扇剐",
+    "expected": [
+      "蹭"
+    ],
+    "source": "原创编校固定",
+    "term": "电梯门扇剐蹭",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，电梯门扇剐",
+    "expected": [
+      "蹭"
+    ],
+    "source": "原创编校固定",
+    "term": "电梯门扇剐蹭",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "电梯门扇剐蹭",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "电梯门扇剐蹭",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "电气柜温湿",
+    "expected": [
+      "度"
+    ],
+    "source": "原创编校固定",
+    "term": "电气柜温湿度",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，电气柜温湿",
+    "expected": [
+      "度"
+    ],
+    "source": "原创编校固定",
+    "term": "电气柜温湿度",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "电气柜温湿度",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "电气柜温湿度",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "电源回路清",
+    "expected": [
+      "册"
+    ],
+    "source": "原创编校固定",
+    "term": "电源回路清册",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，电源回路清",
+    "expected": [
+      "册"
+    ],
+    "source": "原创编校固定",
+    "term": "电源回路清册",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "电源回路清册",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "电源回路清册",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "电缆支架标",
+    "expected": [
+      "识"
+    ],
+    "source": "原创编校固定",
+    "term": "电缆支架标识",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，电缆支架标",
+    "expected": [
+      "识"
+    ],
+    "source": "原创编校固定",
+    "term": "电缆支架标识",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "电缆支架标识",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "电缆支架标识",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "电缆穿管防",
+    "expected": [
+      "护"
+    ],
+    "source": "原创编校固定",
+    "term": "电缆穿管防护",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，电缆穿管防",
+    "expected": [
+      "护"
+    ],
+    "source": "原创编校固定",
+    "term": "电缆穿管防护",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "电缆穿管防护",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "电缆穿管防护",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "疏散门开启方",
+    "expected": [
+      "向"
+    ],
+    "source": "原创编校固定",
+    "term": "疏散门开启方向",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，疏散门开启方",
+    "expected": [
+      "向"
+    ],
+    "source": "原创编校固定",
+    "term": "疏散门开启方向",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "疏散门开启方向",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "疏散门开启方向",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "疏散门闭门",
+    "expected": [
+      "器"
+    ],
+    "source": "原创编校固定",
+    "term": "疏散门闭门器",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，疏散门闭门",
+    "expected": [
+      "器"
+    ],
+    "source": "原创编校固定",
+    "term": "疏散门闭门器",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "疏散门闭门器",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "疏散门闭门器",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "监控时间偏",
+    "expected": [
+      "差"
+    ],
+    "source": "原创编校固定",
+    "term": "监控时间偏差",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，监控时间偏",
+    "expected": [
+      "差"
+    ],
+    "source": "原创编校固定",
+    "term": "监控时间偏差",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "监控时间偏差",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "监控时间偏差",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "监控点位名",
+    "expected": [
+      "称"
+    ],
+    "source": "原创编校固定",
+    "term": "监控点位名称",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，监控点位名",
+    "expected": [
+      "称"
+    ],
+    "source": "原创编校固定",
+    "term": "监控点位名称",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "监控点位名称",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "监控点位名称",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "石材表面泛",
+    "expected": [
+      "碱"
+    ],
+    "source": "原创编校固定",
+    "term": "石材表面泛碱",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，石材表面泛",
+    "expected": [
+      "碱"
+    ],
+    "source": "原创编校固定",
+    "term": "石材表面泛碱",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "石材表面泛碱",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "石材表面泛碱",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "石材边角崩",
+    "expected": [
+      "损"
+    ],
+    "source": "原创编校固定",
+    "term": "石材边角崩损",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，石材边角崩",
+    "expected": [
+      "损"
+    ],
+    "source": "原创编校固定",
+    "term": "石材边角崩损",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "石材边角崩损",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "石材边角崩损",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "空调排水不",
+    "expected": [
+      "畅"
+    ],
+    "source": "原创编校固定",
+    "term": "空调排水不畅",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，空调排水不",
+    "expected": [
+      "畅"
+    ],
+    "source": "原创编校固定",
+    "term": "空调排水不畅",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "空调排水不畅",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "空调排水不畅",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "穿墙套管渗",
+    "expected": [
+      "水"
+    ],
+    "source": "原创编校固定",
+    "term": "穿墙套管渗水",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，穿墙套管渗",
+    "expected": [
+      "水"
+    ],
+    "source": "原创编校固定",
+    "term": "穿墙套管渗水",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "穿墙套管渗水",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "穿墙套管渗水",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "穿楼板管",
+    "expected": [
+      "根"
+    ],
+    "source": "原创编校固定",
+    "term": "穿楼板管根",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，穿楼板管",
+    "expected": [
+      "根"
+    ],
+    "source": "原创编校固定",
+    "term": "穿楼板管根",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "穿楼板管根",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "穿楼板管根",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "窗户拆改范",
+    "expected": [
+      "围"
+    ],
+    "source": "原创编校固定",
+    "term": "窗户拆改范围",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，窗户拆改范",
+    "expected": [
+      "围"
+    ],
+    "source": "原创编校固定",
+    "term": "窗户拆改范围",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "窗户拆改范围",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "窗户拆改范围",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "窗扇开启受",
+    "expected": [
+      "阻"
+    ],
+    "source": "原创编校固定",
+    "term": "窗扇开启受阻",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，窗扇开启受",
+    "expected": [
+      "阻"
+    ],
+    "source": "原创编校固定",
+    "term": "窗扇开启受阻",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "窗扇开启受阻",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "窗扇开启受阻",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "窗扇执手松",
+    "expected": [
+      "动"
+    ],
+    "source": "原创编校固定",
+    "term": "窗扇执手松动",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，窗扇执手松",
+    "expected": [
+      "动"
+    ],
+    "source": "原创编校固定",
+    "term": "窗扇执手松动",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "窗扇执手松动",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "窗扇执手松动",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "窗扇限位装",
+    "expected": [
+      "置"
+    ],
+    "source": "原创编校固定",
+    "term": "窗扇限位装置",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，窗扇限位装",
+    "expected": [
+      "置"
+    ],
+    "source": "原创编校固定",
+    "term": "窗扇限位装置",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "窗扇限位装置",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "窗扇限位装置",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "窗框接缝渗",
+    "expected": [
+      "水"
+    ],
+    "source": "原创编校固定",
+    "term": "窗框接缝渗水",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，窗框接缝渗",
+    "expected": [
+      "水"
+    ],
+    "source": "原创编校固定",
+    "term": "窗框接缝渗水",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "窗框接缝渗水",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "窗框接缝渗水",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "窗框连接螺",
+    "expected": [
+      "钉"
+    ],
+    "source": "原创编校固定",
+    "term": "窗框连接螺钉",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，窗框连接螺",
+    "expected": [
+      "钉"
+    ],
+    "source": "原创编校固定",
+    "term": "窗框连接螺钉",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "窗框连接螺钉",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "窗框连接螺钉",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "结构变形迹",
+    "expected": [
+      "象"
+    ],
+    "source": "原创编校固定",
+    "term": "结构变形迹象",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，结构变形迹",
+    "expected": [
+      "象"
+    ],
+    "source": "原创编校固定",
+    "term": "结构变形迹象",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "结构变形迹象",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "结构变形迹象",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "结算节点安",
+    "expected": [
+      "排"
+    ],
+    "source": "原创编校固定",
+    "term": "结算节点安排",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，结算节点安",
+    "expected": [
+      "排"
+    ],
+    "source": "原创编校固定",
+    "term": "结算节点安排",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "结算节点安排",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "结算节点安排",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "结算费用差",
+    "expected": [
+      "异"
+    ],
+    "source": "原创编校固定",
+    "term": "结算费用差异",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，结算费用差",
+    "expected": [
+      "异"
+    ],
+    "source": "原创编校固定",
+    "term": "结算费用差异",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "结算费用差异",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "结算费用差异",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "给水管支架松",
+    "expected": [
+      "动"
+    ],
+    "source": "原创编校固定",
+    "term": "给水管支架松动",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，给水管支架松",
+    "expected": [
+      "动"
+    ],
+    "source": "原创编校固定",
+    "term": "给水管支架松动",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "给水管支架松动",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "给水管支架松动",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "维保费用明",
+    "expected": [
+      "细"
+    ],
+    "source": "原创编校固定",
+    "term": "维保费用明细",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，维保费用明",
+    "expected": [
+      "细"
+    ],
+    "source": "原创编校固定",
+    "term": "维保费用明细",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "维保费用明细",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "维保费用明细",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "绿篱修剪不",
+    "expected": [
+      "齐"
+    ],
+    "source": "原创编校固定",
+    "term": "绿篱修剪不齐",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，绿篱修剪不",
+    "expected": [
+      "齐"
+    ],
+    "source": "原创编校固定",
+    "term": "绿篱修剪不齐",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "绿篱修剪不齐",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "绿篱修剪不齐",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "网络端口标",
+    "expected": [
+      "识"
+    ],
+    "source": "原创编校固定",
+    "term": "网络端口标识",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，网络端口标",
+    "expected": [
+      "识"
+    ],
+    "source": "原创编校固定",
+    "term": "网络端口标识",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "网络端口标识",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "网络端口标识",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "草坪地面积",
+    "expected": [
+      "水"
+    ],
+    "source": "原创编校固定",
+    "term": "草坪地面积水",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，草坪地面积",
+    "expected": [
+      "水"
+    ],
+    "source": "原创编校固定",
+    "term": "草坪地面积水",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "草坪地面积水",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "草坪地面积水",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "草坪裸露区",
+    "expected": [
+      "域"
+    ],
+    "source": "原创编校固定",
+    "term": "草坪裸露区域",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，草坪裸露区",
+    "expected": [
+      "域"
+    ],
+    "source": "原创编校固定",
+    "term": "草坪裸露区域",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "草坪裸露区域",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "草坪裸露区域",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "裂缝宽度记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "裂缝宽度记录",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，裂缝宽度记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "裂缝宽度记录",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "裂缝宽度记录",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "裂缝宽度记录",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "裂缝走向标",
+    "expected": [
+      "记"
+    ],
+    "source": "原创编校固定",
+    "term": "裂缝走向标记",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，裂缝走向标",
+    "expected": [
+      "记"
+    ],
+    "source": "原创编校固定",
+    "term": "裂缝走向标记",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "裂缝走向标记",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "裂缝走向标记",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "装修图纸版",
+    "expected": [
+      "本"
+    ],
+    "source": "原创编校固定",
+    "term": "装修图纸版本",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，装修图纸版",
+    "expected": [
+      "本"
+    ],
+    "source": "原创编校固定",
+    "term": "装修图纸版本",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "装修图纸版本",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "装修图纸版本",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "装修垃圾堆",
+    "expected": [
+      "放"
+    ],
+    "source": "原创编校固定",
+    "term": "装修垃圾堆放",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，装修垃圾堆",
+    "expected": [
+      "放"
+    ],
+    "source": "原创编校固定",
+    "term": "装修垃圾堆放",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "装修垃圾堆放",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "装修垃圾堆放",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "装修垃圾清",
+    "expected": [
+      "运"
+    ],
+    "source": "原创编校固定",
+    "term": "装修垃圾清运",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，装修垃圾清",
+    "expected": [
+      "运"
+    ],
+    "source": "原创编校固定",
+    "term": "装修垃圾清运",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "装修垃圾清运",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "装修垃圾清运",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "装修审核记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "装修审核记录",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，装修审核记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "装修审核记录",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "装修审核记录",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "装修审核记录",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "装修报备资",
+    "expected": [
+      "料"
+    ],
+    "source": "原创编校固定",
+    "term": "装修报备资料",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，装修报备资",
+    "expected": [
+      "料"
+    ],
+    "source": "原创编校固定",
+    "term": "装修报备资料",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "装修报备资料",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "装修报备资料",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "装修暂停记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "装修暂停记录",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，装修暂停记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "装修暂停记录",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "装修暂停记录",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "装修暂停记录",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "装修材料堆",
+    "expected": [
+      "放"
+    ],
+    "source": "原创编校固定",
+    "term": "装修材料堆放",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，装修材料堆",
+    "expected": [
+      "放"
+    ],
+    "source": "原创编校固定",
+    "term": "装修材料堆放",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "装修材料堆放",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "装修材料堆放",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "装修退场检",
+    "expected": [
+      "查"
+    ],
+    "source": "原创编校固定",
+    "term": "装修退场检查",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，装修退场检",
+    "expected": [
+      "查"
+    ],
+    "source": "原创编校固定",
+    "term": "装修退场检查",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "装修退场检查",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "装修退场检查",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "设备箱面板缺",
+    "expected": [
+      "失"
+    ],
+    "source": "原创编校固定",
+    "term": "设备箱面板缺失",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，设备箱面板缺",
+    "expected": [
+      "失"
+    ],
+    "source": "原创编校固定",
+    "term": "设备箱面板缺失",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "设备箱面板缺失",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "设备箱面板缺失",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "诉求分类登",
+    "expected": [
+      "记"
+    ],
+    "source": "原创编校固定",
+    "term": "诉求分类登记",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，诉求分类登",
+    "expected": [
+      "记"
+    ],
+    "source": "原创编校固定",
+    "term": "诉求分类登记",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "诉求分类登记",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "诉求分类登记",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "诉求处理进",
+    "expected": [
+      "度"
+    ],
+    "source": "原创编校固定",
+    "term": "诉求处理进度",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，诉求处理进",
+    "expected": [
+      "度"
+    ],
+    "source": "原创编校固定",
+    "term": "诉求处理进度",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "诉求处理进度",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "诉求处理进度",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "费用归集口",
+    "expected": [
+      "径"
+    ],
+    "source": "原创编校固定",
+    "term": "费用归集口径",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，费用归集口",
+    "expected": [
+      "径"
+    ],
+    "source": "原创编校固定",
+    "term": "费用归集口径",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "费用归集口径",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "费用归集口径",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "费用支出范",
+    "expected": [
+      "围"
+    ],
+    "source": "原创编校固定",
+    "term": "费用支出范围",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，费用支出范",
+    "expected": [
+      "围"
+    ],
+    "source": "原创编校固定",
+    "term": "费用支出范围",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "费用支出范围",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "费用支出范围",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "费用确认依",
+    "expected": [
+      "据"
+    ],
+    "source": "原创编校固定",
+    "term": "费用确认依据",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，费用确认依",
+    "expected": [
+      "据"
+    ],
+    "source": "原创编校固定",
+    "term": "费用确认依据",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "费用确认依据",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "费用确认依据",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "跨部门沟通记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "跨部门沟通记录",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，跨部门沟通记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "跨部门沟通记录",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "跨部门沟通记录",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "跨部门沟通记录",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "踏步防滑条脱",
+    "expected": [
+      "落"
+    ],
+    "source": "原创编校固定",
+    "term": "踏步防滑条脱落",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，踏步防滑条脱",
+    "expected": [
+      "落"
+    ],
+    "source": "原创编校固定",
+    "term": "踏步防滑条脱落",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "踏步防滑条脱落",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "踏步防滑条脱落",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "踢脚线收口",
+    "expected": [
+      "缝"
+    ],
+    "source": "原创编校固定",
+    "term": "踢脚线收口缝",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，踢脚线收口",
+    "expected": [
+      "缝"
+    ],
+    "source": "原创编校固定",
+    "term": "踢脚线收口缝",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "踢脚线收口缝",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "踢脚线收口缝",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "踢脚线松",
+    "expected": [
+      "脱"
+    ],
+    "source": "原创编校固定",
+    "term": "踢脚线松脱",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，踢脚线松",
+    "expected": [
+      "脱"
+    ],
+    "source": "原创编校固定",
+    "term": "踢脚线松脱",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "踢脚线松脱",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "踢脚线松脱",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "车位线磨",
+    "expected": [
+      "损"
+    ],
+    "source": "原创编校固定",
+    "term": "车位线磨损",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，车位线磨",
+    "expected": [
+      "损"
+    ],
+    "source": "原创编校固定",
+    "term": "车位线磨损",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "车位线磨损",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "车位线磨损",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "车位编号重",
+    "expected": [
+      "复"
+    ],
+    "source": "原创编校固定",
+    "term": "车位编号重复",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，车位编号重",
+    "expected": [
+      "复"
+    ],
+    "source": "原创编校固定",
+    "term": "车位编号重复",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "车位编号重复",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "车位编号重复",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "车库诱导显示",
+    "expected": [
+      "屏"
+    ],
+    "source": "原创编校固定",
+    "term": "车库诱导显示屏",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，车库诱导显示",
+    "expected": [
+      "屏"
+    ],
+    "source": "原创编校固定",
+    "term": "车库诱导显示屏",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "车库诱导显示屏",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "车库诱导显示屏",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "车库通行净",
+    "expected": [
+      "高"
+    ],
+    "source": "原创编校固定",
+    "term": "车库通行净高",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，车库通行净",
+    "expected": [
+      "高"
+    ],
+    "source": "原创编校固定",
+    "term": "车库通行净高",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "车库通行净高",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "车库通行净高",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "车行道井盖沉",
+    "expected": [
+      "陷"
+    ],
+    "source": "原创编校固定",
+    "term": "车行道井盖沉陷",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，车行道井盖沉",
+    "expected": [
+      "陷"
+    ],
+    "source": "原创编校固定",
+    "term": "车行道井盖沉陷",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "车行道井盖沉陷",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "车行道井盖沉陷",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "车道入口反光",
+    "expected": [
+      "镜"
+    ],
+    "source": "原创编校固定",
+    "term": "车道入口反光镜",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，车道入口反光",
+    "expected": [
+      "镜"
+    ],
+    "source": "原创编校固定",
+    "term": "车道入口反光镜",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "车道入口反光镜",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "车道入口反光镜",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "车道减速带松",
+    "expected": [
+      "动"
+    ],
+    "source": "原创编校固定",
+    "term": "车道减速带松动",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，车道减速带松",
+    "expected": [
+      "动"
+    ],
+    "source": "原创编校固定",
+    "term": "车道减速带松动",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "车道减速带松动",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "车道减速带松动",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "车道转弯视",
+    "expected": [
+      "距"
+    ],
+    "source": "原创编校固定",
+    "term": "车道转弯视距",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，车道转弯视",
+    "expected": [
+      "距"
+    ],
+    "source": "原创编校固定",
+    "term": "车道转弯视距",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "车道转弯视距",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "车道转弯视距",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "车道限高标",
+    "expected": [
+      "识"
+    ],
+    "source": "原创编校固定",
+    "term": "车道限高标识",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，车道限高标",
+    "expected": [
+      "识"
+    ],
+    "source": "原创编校固定",
+    "term": "车道限高标识",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "车道限高标识",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "车道限高标识",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "违规事项记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "违规事项记录",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，违规事项记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "违规事项记录",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "违规事项记录",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "违规事项记录",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "道闸抬杆记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "道闸抬杆记录",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，道闸抬杆记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "道闸抬杆记录",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "道闸抬杆记录",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "道闸抬杆记录",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "道闸杆防护",
+    "expected": [
+      "条"
+    ],
+    "source": "原创编校固定",
+    "term": "道闸杆防护条",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，道闸杆防护",
+    "expected": [
+      "条"
+    ],
+    "source": "原创编校固定",
+    "term": "道闸杆防护条",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "道闸杆防护条",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "道闸杆防护条",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "配电房绝缘",
+    "expected": [
+      "垫"
+    ],
+    "source": "原创编校固定",
+    "term": "配电房绝缘垫",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，配电房绝缘",
+    "expected": [
+      "垫"
+    ],
+    "source": "原创编校固定",
+    "term": "配电房绝缘垫",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "配电房绝缘垫",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "配电房绝缘垫",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "配电房警示标",
+    "expected": [
+      "牌"
+    ],
+    "source": "原创编校固定",
+    "term": "配电房警示标牌",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，配电房警示标",
+    "expected": [
+      "牌"
+    ],
+    "source": "原创编校固定",
+    "term": "配电房警示标牌",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "配电房警示标牌",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "配电房警示标牌",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "配电房防鼠挡",
+    "expected": [
+      "板"
+    ],
+    "source": "原创编校固定",
+    "term": "配电房防鼠挡板",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，配电房防鼠挡",
+    "expected": [
+      "板"
+    ],
+    "source": "原创编校固定",
+    "term": "配电房防鼠挡板",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "配电房防鼠挡板",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "配电房防鼠挡板",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "配电柜回路标",
+    "expected": [
+      "牌"
+    ],
+    "source": "原创编校固定",
+    "term": "配电柜回路标牌",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，配电柜回路标",
+    "expected": [
+      "牌"
+    ],
+    "source": "原创编校固定",
+    "term": "配电柜回路标牌",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "配电柜回路标牌",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "配电柜回路标牌",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "配电柜底部封",
+    "expected": [
+      "堵"
+    ],
+    "source": "原创编校固定",
+    "term": "配电柜底部封堵",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，配电柜底部封",
+    "expected": [
+      "堵"
+    ],
+    "source": "原创编校固定",
+    "term": "配电柜底部封堵",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "配电柜底部封堵",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "配电柜底部封堵",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "配电柜接地标",
+    "expected": [
+      "识"
+    ],
+    "source": "原创编校固定",
+    "term": "配电柜接地标识",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，配电柜接地标",
+    "expected": [
+      "识"
+    ],
+    "source": "原创编校固定",
+    "term": "配电柜接地标识",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "配电柜接地标识",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "配电柜接地标识",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "配电柜通风滤",
+    "expected": [
+      "网"
+    ],
+    "source": "原创编校固定",
+    "term": "配电柜通风滤网",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，配电柜通风滤",
+    "expected": [
+      "网"
+    ],
+    "source": "原创编校固定",
+    "term": "配电柜通风滤网",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "配电柜通风滤网",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "配电柜通风滤网",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "配电柜门锁异",
+    "expected": [
+      "常"
+    ],
+    "source": "原创编校固定",
+    "term": "配电柜门锁异常",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，配电柜门锁异",
+    "expected": [
+      "常"
+    ],
+    "source": "原创编校固定",
+    "term": "配电柜门锁异常",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "配电柜门锁异常",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "配电柜门锁异常",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "配电箱回路标",
+    "expected": [
+      "识"
+    ],
+    "source": "原创编校固定",
+    "term": "配电箱回路标识",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，配电箱回路标",
+    "expected": [
+      "识"
+    ],
+    "source": "原创编校固定",
+    "term": "配电箱回路标识",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "配电箱回路标识",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "配电箱回路标识",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "配电箱盖板缺",
+    "expected": [
+      "失"
+    ],
+    "source": "原创编校固定",
+    "term": "配电箱盖板缺失",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，配电箱盖板缺",
+    "expected": [
+      "失"
+    ],
+    "source": "原创编校固定",
+    "term": "配电箱盖板缺失",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "配电箱盖板缺失",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "配电箱盖板缺失",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "采购需求确",
+    "expected": [
+      "认"
+    ],
+    "source": "原创编校固定",
+    "term": "采购需求确认",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，采购需求确",
+    "expected": [
+      "认"
+    ],
+    "source": "原创编校固定",
+    "term": "采购需求确认",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "采购需求确认",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "采购需求确认",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "重复报修登",
+    "expected": [
+      "记"
+    ],
+    "source": "原创编校固定",
+    "term": "重复报修登记",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，重复报修登",
+    "expected": [
+      "记"
+    ],
+    "source": "原创编校固定",
+    "term": "重复报修登记",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "重复报修登记",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "重复报修登记",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "金属收边划",
+    "expected": [
+      "伤"
+    ],
+    "source": "原创编校固定",
+    "term": "金属收边划伤",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，金属收边划",
+    "expected": [
+      "伤"
+    ],
+    "source": "原创编校固定",
+    "term": "金属收边划伤",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "金属收边划伤",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "金属收边划伤",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "销项依据核",
+    "expected": [
+      "对"
+    ],
+    "source": "原创编校固定",
+    "term": "销项依据核对",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，销项依据核",
+    "expected": [
+      "对"
+    ],
+    "source": "原创编校固定",
+    "term": "销项依据核对",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "销项依据核对",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "销项依据核对",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "销项状态确",
+    "expected": [
+      "认"
+    ],
+    "source": "原创编校固定",
+    "term": "销项状态确认",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，销项状态确",
+    "expected": [
+      "认"
+    ],
+    "source": "原创编校固定",
+    "term": "销项状态确认",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "销项状态确认",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "销项状态确认",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "门扇下沉剐",
+    "expected": [
+      "蹭"
+    ],
+    "source": "原创编校固定",
+    "term": "门扇下沉剐蹭",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，门扇下沉剐",
+    "expected": [
+      "蹭"
+    ],
+    "source": "原创编校固定",
+    "term": "门扇下沉剐蹭",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "门扇下沉剐蹭",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "门扇下沉剐蹭",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "门扇密封胶",
+    "expected": [
+      "条"
+    ],
+    "source": "原创编校固定",
+    "term": "门扇密封胶条",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，门扇密封胶",
+    "expected": [
+      "条"
+    ],
+    "source": "原创编校固定",
+    "term": "门扇密封胶条",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "门扇密封胶条",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "门扇密封胶条",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "门框饰面脱",
+    "expected": [
+      "落"
+    ],
+    "source": "原创编校固定",
+    "term": "门框饰面脱落",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，门框饰面脱",
+    "expected": [
+      "落"
+    ],
+    "source": "原创编校固定",
+    "term": "门框饰面脱落",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "门框饰面脱落",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "门框饰面脱落",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "门禁开门反",
+    "expected": [
+      "馈"
+    ],
+    "source": "原创编校固定",
+    "term": "门禁开门反馈",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，门禁开门反",
+    "expected": [
+      "馈"
+    ],
+    "source": "原创编校固定",
+    "term": "门禁开门反馈",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "门禁开门反馈",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "门禁开门反馈",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "门禁按钮损",
+    "expected": [
+      "坏"
+    ],
+    "source": "原创编校固定",
+    "term": "门禁按钮损坏",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，门禁按钮损",
+    "expected": [
+      "坏"
+    ],
+    "source": "原创编校固定",
+    "term": "门禁按钮损坏",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "门禁按钮损坏",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "门禁按钮损坏",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "门禁权限清",
+    "expected": [
+      "单"
+    ],
+    "source": "原创编校固定",
+    "term": "门禁权限清单",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，门禁权限清",
+    "expected": [
+      "单"
+    ],
+    "source": "原创编校固定",
+    "term": "门禁权限清单",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "门禁权限清单",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "门禁权限清单",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "门禁锁闭异",
+    "expected": [
+      "常"
+    ],
+    "source": "原创编校固定",
+    "term": "门禁锁闭异常",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，门禁锁闭异",
+    "expected": [
+      "常"
+    ],
+    "source": "原创编校固定",
+    "term": "门禁锁闭异常",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "门禁锁闭异常",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "门禁锁闭异常",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "门窗框保护",
+    "expected": [
+      "膜"
+    ],
+    "source": "原创编校固定",
+    "term": "门窗框保护膜",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，门窗框保护",
+    "expected": [
+      "膜"
+    ],
+    "source": "原创编校固定",
+    "term": "门窗框保护膜",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "门窗框保护膜",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "门窗框保护膜",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "门锁锁舌卡",
+    "expected": [
+      "滞"
+    ],
+    "source": "原创编校固定",
+    "term": "门锁锁舌卡滞",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，门锁锁舌卡",
+    "expected": [
+      "滞"
+    ],
+    "source": "原创编校固定",
+    "term": "门锁锁舌卡滞",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "门锁锁舌卡滞",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "门锁锁舌卡滞",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "问题发生部",
+    "expected": [
+      "位"
+    ],
+    "source": "原创编校固定",
+    "term": "问题发生部位",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，问题发生部",
+    "expected": [
+      "位"
+    ],
+    "source": "原创编校固定",
+    "term": "问题发生部位",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "问题发生部位",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "问题发生部位",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "问题复现记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "问题复现记录",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，问题复现记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "问题复现记录",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "问题复现记录",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "问题复现记录",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "问题退回记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "问题退回记录",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，问题退回记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "问题退回记录",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "问题退回记录",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "问题退回记录",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "防火门常闭标",
+    "expected": [
+      "识"
+    ],
+    "source": "原创编校固定",
+    "term": "防火门常闭标识",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，防火门常闭标",
+    "expected": [
+      "识"
+    ],
+    "source": "原创编校固定",
+    "term": "防火门常闭标识",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "防火门常闭标识",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "防火门常闭标识",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "防火门缝",
+    "expected": [
+      "隙"
+    ],
+    "source": "原创编校固定",
+    "term": "防火门缝隙",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，防火门缝",
+    "expected": [
+      "隙"
+    ],
+    "source": "原创编校固定",
+    "term": "防火门缝隙",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "防火门缝隙",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "防火门缝隙",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "集水井泵位标",
+    "expected": [
+      "识"
+    ],
+    "source": "原创编校固定",
+    "term": "集水井泵位标识",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，集水井泵位标",
+    "expected": [
+      "识"
+    ],
+    "source": "原创编校固定",
+    "term": "集水井泵位标识",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "集水井泵位标识",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "集水井泵位标识",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "集水井淤泥沉",
+    "expected": [
+      "积"
+    ],
+    "source": "原创编校固定",
+    "term": "集水井淤泥沉积",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，集水井淤泥沉",
+    "expected": [
+      "积"
+    ],
+    "source": "原创编校固定",
+    "term": "集水井淤泥沉积",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "集水井淤泥沉积",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "集水井淤泥沉积",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "顶棚饰面开",
+    "expected": [
+      "裂"
+    ],
+    "source": "原创编校固定",
+    "term": "顶棚饰面开裂",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，顶棚饰面开",
+    "expected": [
+      "裂"
+    ],
+    "source": "原创编校固定",
+    "term": "顶棚饰面开裂",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "顶棚饰面开裂",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "顶棚饰面开裂",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "预算执行记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "预算执行记录",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，预算执行记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "预算执行记录",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "预算执行记录",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "预算执行记录",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "预算调整方",
+    "expected": [
+      "案"
+    ],
+    "source": "原创编校固定",
+    "term": "预算调整方案",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，预算调整方",
+    "expected": [
+      "案"
+    ],
+    "source": "原创编校固定",
+    "term": "预算调整方案",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "预算调整方案",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "预算调整方案",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "预约查验安",
+    "expected": [
+      "排"
+    ],
+    "source": "原创编校固定",
+    "term": "预约查验安排",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，预约查验安",
+    "expected": [
+      "排"
+    ],
+    "source": "原创编校固定",
+    "term": "预约查验安排",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "预约查验安排",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "预约查验安排",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "预约维修时",
+    "expected": [
+      "段"
+    ],
+    "source": "原创编校固定",
+    "term": "预约维修时段",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，预约维修时",
+    "expected": [
+      "段"
+    ],
+    "source": "原创编校固定",
+    "term": "预约维修时段",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "预约维修时段",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "预约维修时段",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "风机控制回",
+    "expected": [
+      "路"
+    ],
+    "source": "原创编校固定",
+    "term": "风机控制回路",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，风机控制回",
+    "expected": [
+      "路"
+    ],
+    "source": "原创编校固定",
+    "term": "风机控制回路",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "风机控制回路",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "风机控制回路",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "风机支架松",
+    "expected": [
+      "动"
+    ],
+    "source": "原创编校固定",
+    "term": "风机支架松动",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，风机支架松",
+    "expected": [
+      "动"
+    ],
+    "source": "原创编校固定",
+    "term": "风机支架松动",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "风机支架松动",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "风机支架松动",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "风机电源标",
+    "expected": [
+      "识"
+    ],
+    "source": "原创编校固定",
+    "term": "风机电源标识",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，风机电源标",
+    "expected": [
+      "识"
+    ],
+    "source": "原创编校固定",
+    "term": "风机电源标识",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "风机电源标识",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "风机电源标识",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "风机防护",
+    "expected": [
+      "罩"
+    ],
+    "source": "原创编校固定",
+    "term": "风机防护罩",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，风机防护",
+    "expected": [
+      "罩"
+    ],
+    "source": "原创编校固定",
+    "term": "风机防护罩",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "风机防护罩",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "风机防护罩",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "风管吊杆松",
+    "expected": [
+      "动"
+    ],
+    "source": "原创编校固定",
+    "term": "风管吊杆松动",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，风管吊杆松",
+    "expected": [
+      "动"
+    ],
+    "source": "原创编校固定",
+    "term": "风管吊杆松动",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "风管吊杆松动",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "风管吊杆松动",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "风量检测记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "风量检测记录",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，风量检测记",
+    "expected": [
+      "录"
+    ],
+    "source": "原创编校固定",
+    "term": "风量检测记录",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "风量检测记录",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "风量检测记录",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "风险警示措",
+    "expected": [
+      "施"
+    ],
+    "source": "原创编校固定",
+    "term": "风险警示措施",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，风险警示措",
+    "expected": [
+      "施"
+    ],
+    "source": "原创编校固定",
+    "term": "风险警示措施",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "风险警示措施",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "风险警示措施",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "风险隔离范",
+    "expected": [
+      "围"
+    ],
+    "source": "原创编校固定",
+    "term": "风险隔离范围",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，风险隔离范",
+    "expected": [
+      "围"
+    ],
+    "source": "原创编校固定",
+    "term": "风险隔离范围",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "风险隔离范围",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "风险隔离范围",
+    "mode": "abstain"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "工作联系函",
+    "input": "饰面空鼓范",
+    "expected": [
+      "围"
+    ],
+    "source": "原创编校固定",
+    "term": "饰面空鼓范围",
+    "mode": "exact"
+  },
+  {
+    "group": "word-prefix",
+    "kind": "整改函",
+    "input": "现场核查，饰面空鼓范",
+    "expected": [
+      "围"
+    ],
+    "source": "原创编校固定",
+    "term": "饰面空鼓范围",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作报告",
+    "input": "饰面空鼓范围",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "饰面空鼓范围",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "目前现场已发现相关异常，具体原因尚",
+    "expected": [
+      "待核实。"
+    ],
+    "source": "原创编校固定",
+    "term": "目前现场已发现相关异常，具体原因尚待核实。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "有关事项：目前现场已发现相关异常，具体原因尚",
+    "expected": [
+      "待核实。"
+    ],
+    "source": "原创编校固定",
+    "term": "目前现场已发现相关异常，具体原因尚待核实。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作联系函",
+    "input": "目前现场已发现相关异常，具体原因尚待核实。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "目前现场已发现相关异常，具体原因尚待核实。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "受现有作业条件限制，部分事项暂无法开",
+    "expected": [
+      "展复查。"
+    ],
+    "source": "原创编校固定",
+    "term": "受现有作业条件限制，部分事项暂无法开展复查。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "有关事项：受现有作业条件限制，部分事项暂无法开",
+    "expected": [
+      "展复查。"
+    ],
+    "source": "原创编校固定",
+    "term": "受现有作业条件限制，部分事项暂无法开展复查。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作联系函",
+    "input": "受现有作业条件限制，部分事项暂无法开展复查。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "受现有作业条件限制，部分事项暂无法开展复查。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "建议在现场条件明确后再安排相关专",
+    "expected": [
+      "业复验。"
+    ],
+    "source": "原创编校固定",
+    "term": "建议在现场条件明确后再安排相关专业复验。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "有关事项：建议在现场条件明确后再安排相关专",
+    "expected": [
+      "业复验。"
+    ],
+    "source": "原创编校固定",
+    "term": "建议在现场条件明确后再安排相关专业复验。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作联系函",
+    "input": "建议在现场条件明确后再安排相关专业复验。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "建议在现场条件明确后再安排相关专业复验。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "建议先核实现场实际影响范围，再明确处",
+    "expected": [
+      "理措施。"
+    ],
+    "source": "原创编校固定",
+    "term": "建议先核实现场实际影响范围，再明确处理措施。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "有关事项：建议先核实现场实际影响范围，再明确处",
+    "expected": [
+      "理措施。"
+    ],
+    "source": "原创编校固定",
+    "term": "建议先核实现场实际影响范围，再明确处理措施。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作联系函",
+    "input": "建议先核实现场实际影响范围，再明确处理措施。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "建议先核实现场实际影响范围，再明确处理措施。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "建议对相关点位分别记录并逐项核查处",
+    "expected": [
+      "理情况。"
+    ],
+    "source": "原创编校固定",
+    "term": "建议对相关点位分别记录并逐项核查处理情况。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "有关事项：建议对相关点位分别记录并逐项核查处",
+    "expected": [
+      "理情况。"
+    ],
+    "source": "原创编校固定",
+    "term": "建议对相关点位分别记录并逐项核查处理情况。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作联系函",
+    "input": "建议对相关点位分别记录并逐项核查处理情况。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "建议对相关点位分别记录并逐项核查处理情况。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "建议将不能开展查验的事项纳入后续跟",
+    "expected": [
+      "踪清单。"
+    ],
+    "source": "原创编校固定",
+    "term": "建议将不能开展查验的事项纳入后续跟踪清单。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "有关事项：建议将不能开展查验的事项纳入后续跟",
+    "expected": [
+      "踪清单。"
+    ],
+    "source": "原创编校固定",
+    "term": "建议将不能开展查验的事项纳入后续跟踪清单。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作联系函",
+    "input": "建议将不能开展查验的事项纳入后续跟踪清单。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "建议将不能开展查验的事项纳入后续跟踪清单。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "建议结合相关资料确认本次作业的具",
+    "expected": [
+      "体范围。"
+    ],
+    "source": "原创编校固定",
+    "term": "建议结合相关资料确认本次作业的具体范围。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "有关事项：建议结合相关资料确认本次作业的具",
+    "expected": [
+      "体范围。"
+    ],
+    "source": "原创编校固定",
+    "term": "建议结合相关资料确认本次作业的具体范围。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作联系函",
+    "input": "建议结合相关资料确认本次作业的具体范围。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "建议结合相关资料确认本次作业的具体范围。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "烦请协助落实相关专业人员的现场核",
+    "expected": [
+      "查安排。"
+    ],
+    "source": "原创编校固定",
+    "term": "烦请协助落实相关专业人员的现场核查安排。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "有关事项：烦请协助落实相关专业人员的现场核",
+    "expected": [
+      "查安排。"
+    ],
+    "source": "原创编校固定",
+    "term": "烦请协助落实相关专业人员的现场核查安排。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作联系函",
+    "input": "烦请协助落实相关专业人员的现场核查安排。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "烦请协助落实相关专业人员的现场核查安排。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "请协助明确拟处理事项的具体内容及办",
+    "expected": [
+      "理节点。"
+    ],
+    "source": "原创编校固定",
+    "term": "请协助明确拟处理事项的具体内容及办理节点。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "有关事项：请协助明确拟处理事项的具体内容及办",
+    "expected": [
+      "理节点。"
+    ],
+    "source": "原创编校固定",
+    "term": "请协助明确拟处理事项的具体内容及办理节点。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作联系函",
+    "input": "请协助明确拟处理事项的具体内容及办理节点。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "请协助明确拟处理事项的具体内容及办理节点。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "请将相关处理情况及后续安排及",
+    "expected": [
+      "时反馈。"
+    ],
+    "source": "原创编校固定",
+    "term": "请将相关处理情况及后续安排及时反馈。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "有关事项：请将相关处理情况及后续安排及",
+    "expected": [
+      "时反馈。"
+    ],
+    "source": "原创编校固定",
+    "term": "请将相关处理情况及后续安排及时反馈。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作联系函",
+    "input": "请将相关处理情况及后续安排及时反馈。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "请将相关处理情况及后续安排及时反馈。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "请协助确认相关资料是否具备正式移",
+    "expected": [
+      "交条件。"
+    ],
+    "source": "原创编校固定",
+    "term": "请协助确认相关资料是否具备正式移交条件。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "有关事项：请协助确认相关资料是否具备正式移",
+    "expected": [
+      "交条件。"
+    ],
+    "source": "原创编校固定",
+    "term": "请协助确认相关资料是否具备正式移交条件。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作联系函",
+    "input": "请协助确认相关资料是否具备正式移交条件。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "请协助确认相关资料是否具备正式移交条件。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "烦请协助对已发现事项组织相关单位进",
+    "expected": [
+      "行核实。"
+    ],
+    "source": "原创编校固定",
+    "term": "烦请协助对已发现事项组织相关单位进行核实。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "有关事项：烦请协助对已发现事项组织相关单位进",
+    "expected": [
+      "行核实。"
+    ],
+    "source": "原创编校固定",
+    "term": "烦请协助对已发现事项组织相关单位进行核实。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作联系函",
+    "input": "烦请协助对已发现事项组织相关单位进行核实。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "烦请协助对已发现事项组织相关单位进行核实。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "请协助明确现场恢复后的检查及资料反",
+    "expected": [
+      "馈方式。"
+    ],
+    "source": "原创编校固定",
+    "term": "请协助明确现场恢复后的检查及资料反馈方式。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "有关事项：请协助明确现场恢复后的检查及资料反",
+    "expected": [
+      "馈方式。"
+    ],
+    "source": "原创编校固定",
+    "term": "请协助明确现场恢复后的检查及资料反馈方式。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作联系函",
+    "input": "请协助明确现场恢复后的检查及资料反馈方式。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "请协助明确现场恢复后的检查及资料反馈方式。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "具体复查安排可根据现场条件另行沟",
+    "expected": [
+      "通确认。"
+    ],
+    "source": "原创编校固定",
+    "term": "具体复查安排可根据现场条件另行沟通确认。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "工作联系函",
+    "input": "有关事项：具体复查安排可根据现场条件另行沟",
+    "expected": [
+      "通确认。"
+    ],
+    "source": "原创编校固定",
+    "term": "具体复查安排可根据现场条件另行沟通确认。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "工作联系函",
+    "input": "具体复查安排可根据现场条件另行沟通确认。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "具体复查安排可根据现场条件另行沟通确认。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "请示",
+    "input": "目前相关工作条件尚需结合实际情况进一",
+    "expected": [
+      "步明确。"
+    ],
+    "source": "原创编校固定",
+    "term": "目前相关工作条件尚需结合实际情况进一步明确。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "请示",
+    "input": "有关事项：目前相关工作条件尚需结合实际情况进一",
+    "expected": [
+      "步明确。"
+    ],
+    "source": "原创编校固定",
+    "term": "目前相关工作条件尚需结合实际情况进一步明确。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "请示",
+    "input": "目前相关工作条件尚需结合实际情况进一步明确。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "目前相关工作条件尚需结合实际情况进一步明确。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "请示",
+    "input": "有关投入及实施范围仍需进一步核",
+    "expected": [
+      "对确认。"
+    ],
+    "source": "原创编校固定",
+    "term": "有关投入及实施范围仍需进一步核对确认。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "请示",
+    "input": "有关事项：有关投入及实施范围仍需进一步核",
+    "expected": [
+      "对确认。"
+    ],
+    "source": "原创编校固定",
+    "term": "有关投入及实施范围仍需进一步核对确认。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "请示",
+    "input": "有关投入及实施范围仍需进一步核对确认。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "有关投入及实施范围仍需进一步核对确认。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "请示",
+    "input": "拟请审议是否同意开展上述事项的前",
+    "expected": [
+      "期准备。"
+    ],
+    "source": "原创编校固定",
+    "term": "拟请审议是否同意开展上述事项的前期准备。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "请示",
+    "input": "有关事项：拟请审议是否同意开展上述事项的前",
+    "expected": [
+      "期准备。"
+    ],
+    "source": "原创编校固定",
+    "term": "拟请审议是否同意开展上述事项的前期准备。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "请示",
+    "input": "拟请审议是否同意开展上述事项的前期准备。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "拟请审议是否同意开展上述事项的前期准备。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "请示",
+    "input": "拟请明确有关事项的办理原则和实",
+    "expected": [
+      "施范围。"
+    ],
+    "source": "原创编校固定",
+    "term": "拟请明确有关事项的办理原则和实施范围。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "请示",
+    "input": "有关事项：拟请明确有关事项的办理原则和实",
+    "expected": [
+      "施范围。"
+    ],
+    "source": "原创编校固定",
+    "term": "拟请明确有关事项的办理原则和实施范围。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "请示",
+    "input": "拟请明确有关事项的办理原则和实施范围。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "拟请明确有关事项的办理原则和实施范围。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "请示",
+    "input": "拟将具体实施方案完善后另行提",
+    "expected": [
+      "交审议。"
+    ],
+    "source": "原创编校固定",
+    "term": "拟将具体实施方案完善后另行提交审议。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "请示",
+    "input": "有关事项：拟将具体实施方案完善后另行提",
+    "expected": [
+      "交审议。"
+    ],
+    "source": "原创编校固定",
+    "term": "拟将具体实施方案完善后另行提交审议。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "请示",
+    "input": "拟将具体实施方案完善后另行提交审议。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "拟将具体实施方案完善后另行提交审议。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "请示",
+    "input": "建议结合实际需求分阶段落实相",
+    "expected": [
+      "关工作。"
+    ],
+    "source": "原创编校固定",
+    "term": "建议结合实际需求分阶段落实相关工作。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "请示",
+    "input": "有关事项：建议结合实际需求分阶段落实相",
+    "expected": [
+      "关工作。"
+    ],
+    "source": "原创编校固定",
+    "term": "建议结合实际需求分阶段落实相关工作。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "请示",
+    "input": "建议结合实际需求分阶段落实相关工作。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "建议结合实际需求分阶段落实相关工作。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "请示",
+    "input": "以上事项拟在审批意见明确后继",
+    "expected": [
+      "续推进。"
+    ],
+    "source": "原创编校固定",
+    "term": "以上事项拟在审批意见明确后继续推进。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "请示",
+    "input": "有关事项：以上事项拟在审批意见明确后继",
+    "expected": [
+      "续推进。"
+    ],
+    "source": "原创编校固定",
+    "term": "以上事项拟在审批意见明确后继续推进。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "请示",
+    "input": "以上事项拟在审批意见明确后继续推进。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "以上事项拟在审批意见明确后继续推进。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "请示",
+    "input": "相关费用拟依据审定的实施范围另",
+    "expected": [
+      "行测算。"
+    ],
+    "source": "原创编校固定",
+    "term": "相关费用拟依据审定的实施范围另行测算。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "请示",
+    "input": "有关事项：相关费用拟依据审定的实施范围另",
+    "expected": [
+      "行测算。"
+    ],
+    "source": "原创编校固定",
+    "term": "相关费用拟依据审定的实施范围另行测算。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "请示",
+    "input": "相关费用拟依据审定的实施范围另行测算。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "相关费用拟依据审定的实施范围另行测算。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "专题报告",
+    "input": "本阶段工作主要围绕现场核查和问题跟",
+    "expected": [
+      "踪开展。"
+    ],
+    "source": "原创编校固定",
+    "term": "本阶段工作主要围绕现场核查和问题跟踪开展。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "专题报告",
+    "input": "有关事项：本阶段工作主要围绕现场核查和问题跟",
+    "expected": [
+      "踪开展。"
+    ],
+    "source": "原创编校固定",
+    "term": "本阶段工作主要围绕现场核查和问题跟踪开展。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "专题报告",
+    "input": "本阶段工作主要围绕现场核查和问题跟踪开展。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "本阶段工作主要围绕现场核查和问题跟踪开展。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "专题报告",
+    "input": "现将相关事项的核查情况及后续安排汇",
+    "expected": [
+      "报如下。"
+    ],
+    "source": "原创编校固定",
+    "term": "现将相关事项的核查情况及后续安排汇报如下。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "专题报告",
+    "input": "有关事项：现将相关事项的核查情况及后续安排汇",
+    "expected": [
+      "报如下。"
+    ],
+    "source": "原创编校固定",
+    "term": "现将相关事项的核查情况及后续安排汇报如下。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "专题报告",
+    "input": "现将相关事项的核查情况及后续安排汇报如下。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "现将相关事项的核查情况及后续安排汇报如下。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "专题报告",
+    "input": "目前已记录相关问题，正在进一步核实具",
+    "expected": [
+      "体情况。"
+    ],
+    "source": "原创编校固定",
+    "term": "目前已记录相关问题，正在进一步核实具体情况。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "专题报告",
+    "input": "有关事项：目前已记录相关问题，正在进一步核实具",
+    "expected": [
+      "体情况。"
+    ],
+    "source": "原创编校固定",
+    "term": "目前已记录相关问题，正在进一步核实具体情况。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "专题报告",
+    "input": "目前已记录相关问题，正在进一步核实具体情况。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "目前已记录相关问题，正在进一步核实具体情况。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "专题报告",
+    "input": "部分事项因资料尚未齐备，暂未形成核",
+    "expected": [
+      "对结论。"
+    ],
+    "source": "原创编校固定",
+    "term": "部分事项因资料尚未齐备，暂未形成核对结论。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "专题报告",
+    "input": "有关事项：部分事项因资料尚未齐备，暂未形成核",
+    "expected": [
+      "对结论。"
+    ],
+    "source": "原创编校固定",
+    "term": "部分事项因资料尚未齐备，暂未形成核对结论。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "专题报告",
+    "input": "部分事项因资料尚未齐备，暂未形成核对结论。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "部分事项因资料尚未齐备，暂未形成核对结论。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "专题报告",
+    "input": "现有记录暂不足以确认相关事项的实际处",
+    "expected": [
+      "理结果。"
+    ],
+    "source": "原创编校固定",
+    "term": "现有记录暂不足以确认相关事项的实际处理结果。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "专题报告",
+    "input": "有关事项：现有记录暂不足以确认相关事项的实际处",
+    "expected": [
+      "理结果。"
+    ],
+    "source": "原创编校固定",
+    "term": "现有记录暂不足以确认相关事项的实际处理结果。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "专题报告",
+    "input": "现有记录暂不足以确认相关事项的实际处理结果。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "现有记录暂不足以确认相关事项的实际处理结果。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "专题报告",
+    "input": "相关情况拟以现场核查及书面确认记录",
+    "expected": [
+      "为依据。"
+    ],
+    "source": "原创编校固定",
+    "term": "相关情况拟以现场核查及书面确认记录为依据。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "专题报告",
+    "input": "有关事项：相关情况拟以现场核查及书面确认记录",
+    "expected": [
+      "为依据。"
+    ],
+    "source": "原创编校固定",
+    "term": "相关情况拟以现场核查及书面确认记录为依据。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "专题报告",
+    "input": "相关情况拟以现场核查及书面确认记录为依据。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "相关情况拟以现场核查及书面确认记录为依据。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "专题报告",
+    "input": "后续将结合核查结果继续完善事",
+    "expected": [
+      "项记录。"
+    ],
+    "source": "原创编校固定",
+    "term": "后续将结合核查结果继续完善事项记录。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "专题报告",
+    "input": "有关事项：后续将结合核查结果继续完善事",
+    "expected": [
+      "项记录。"
+    ],
+    "source": "原创编校固定",
+    "term": "后续将结合核查结果继续完善事项记录。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "专题报告",
+    "input": "后续将结合核查结果继续完善事项记录。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "后续将结合核查结果继续完善事项记录。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "专题报告",
+    "input": "拟根据现场条件分批开展相关设",
+    "expected": [
+      "施复查。"
+    ],
+    "source": "原创编校固定",
+    "term": "拟根据现场条件分批开展相关设施复查。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "专题报告",
+    "input": "有关事项：拟根据现场条件分批开展相关设",
+    "expected": [
+      "施复查。"
+    ],
+    "source": "原创编校固定",
+    "term": "拟根据现场条件分批开展相关设施复查。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "专题报告",
+    "input": "拟根据现场条件分批开展相关设施复查。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "拟根据现场条件分批开展相关设施复查。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "专题报告",
+    "input": "已完成核查和待复核事项拟分别整",
+    "expected": [
+      "理汇总。"
+    ],
+    "source": "原创编校固定",
+    "term": "已完成核查和待复核事项拟分别整理汇总。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "专题报告",
+    "input": "有关事项：已完成核查和待复核事项拟分别整",
+    "expected": [
+      "理汇总。"
+    ],
+    "source": "原创编校固定",
+    "term": "已完成核查和待复核事项拟分别整理汇总。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "专题报告",
+    "input": "已完成核查和待复核事项拟分别整理汇总。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "已完成核查和待复核事项拟分别整理汇总。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "专题报告",
+    "input": "下一阶段工作进展拟根据实际情况及",
+    "expected": [
+      "时补充。"
+    ],
+    "source": "原创编校固定",
+    "term": "下一阶段工作进展拟根据实际情况及时补充。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "专题报告",
+    "input": "有关事项：下一阶段工作进展拟根据实际情况及",
+    "expected": [
+      "时补充。"
+    ],
+    "source": "原创编校固定",
+    "term": "下一阶段工作进展拟根据实际情况及时补充。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "专题报告",
+    "input": "下一阶段工作进展拟根据实际情况及时补充。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "下一阶段工作进展拟根据实际情况及时补充。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "通知",
+    "input": "请相关人员结合实际安排提前做好工",
+    "expected": [
+      "作准备。"
+    ],
+    "source": "原创编校固定",
+    "term": "请相关人员结合实际安排提前做好工作准备。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "通知",
+    "input": "有关事项：请相关人员结合实际安排提前做好工",
+    "expected": [
+      "作准备。"
+    ],
+    "source": "原创编校固定",
+    "term": "请相关人员结合实际安排提前做好工作准备。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "通知",
+    "input": "请相关人员结合实际安排提前做好工作准备。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "请相关人员结合实际安排提前做好工作准备。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "通知",
+    "input": "请在相关作业期间保持公共通",
+    "expected": [
+      "道畅通。"
+    ],
+    "source": "原创编校固定",
+    "term": "请在相关作业期间保持公共通道畅通。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "通知",
+    "input": "有关事项：请在相关作业期间保持公共通",
+    "expected": [
+      "道畅通。"
+    ],
+    "source": "原创编校固定",
+    "term": "请在相关作业期间保持公共通道畅通。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "通知",
+    "input": "请在相关作业期间保持公共通道畅通。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "请在相关作业期间保持公共通道畅通。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "通知",
+    "input": "如发现现场异常，请及时反馈并做",
+    "expected": [
+      "好记录。"
+    ],
+    "source": "原创编校固定",
+    "term": "如发现现场异常，请及时反馈并做好记录。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "通知",
+    "input": "有关事项：如发现现场异常，请及时反馈并做",
+    "expected": [
+      "好记录。"
+    ],
+    "source": "原创编校固定",
+    "term": "如发现现场异常，请及时反馈并做好记录。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "通知",
+    "input": "如发现现场异常，请及时反馈并做好记录。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "如发现现场异常，请及时反馈并做好记录。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "通知",
+    "input": "请按实际查验结果如实填写相",
+    "expected": [
+      "关记录。"
+    ],
+    "source": "原创编校固定",
+    "term": "请按实际查验结果如实填写相关记录。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "通知",
+    "input": "有关事项：请按实际查验结果如实填写相",
+    "expected": [
+      "关记录。"
+    ],
+    "source": "原创编校固定",
+    "term": "请按实际查验结果如实填写相关记录。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "通知",
+    "input": "请按实际查验结果如实填写相关记录。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "请按实际查验结果如实填写相关记录。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "通知",
+    "input": "请勿将尚未确认的事项登记为",
+    "expected": [
+      "已完成。"
+    ],
+    "source": "原创编校固定",
+    "term": "请勿将尚未确认的事项登记为已完成。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "通知",
+    "input": "有关事项：请勿将尚未确认的事项登记为",
+    "expected": [
+      "已完成。"
+    ],
+    "source": "原创编校固定",
+    "term": "请勿将尚未确认的事项登记为已完成。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "通知",
+    "input": "请勿将尚未确认的事项登记为已完成。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "请勿将尚未确认的事项登记为已完成。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "通知",
+    "input": "请在施工前确认现场保护措施落",
+    "expected": [
+      "实情况。"
+    ],
+    "source": "原创编校固定",
+    "term": "请在施工前确认现场保护措施落实情况。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "通知",
+    "input": "有关事项：请在施工前确认现场保护措施落",
+    "expected": [
+      "实情况。"
+    ],
+    "source": "原创编校固定",
+    "term": "请在施工前确认现场保护措施落实情况。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "通知",
+    "input": "请在施工前确认现场保护措施落实情况。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "请在施工前确认现场保护措施落实情况。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "通知",
+    "input": "请将本次办理事项的相关资料整",
+    "expected": [
+      "理归档。"
+    ],
+    "source": "原创编校固定",
+    "term": "请将本次办理事项的相关资料整理归档。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "通知",
+    "input": "有关事项：请将本次办理事项的相关资料整",
+    "expected": [
+      "理归档。"
+    ],
+    "source": "原创编校固定",
+    "term": "请将本次办理事项的相关资料整理归档。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "通知",
+    "input": "请将本次办理事项的相关资料整理归档。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "请将本次办理事项的相关资料整理归档。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "通知",
+    "input": "具体工作时间如有调整，将另",
+    "expected": [
+      "行通知。"
+    ],
+    "source": "原创编校固定",
+    "term": "具体工作时间如有调整，将另行通知。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "通知",
+    "input": "有关事项：具体工作时间如有调整，将另",
+    "expected": [
+      "行通知。"
+    ],
+    "source": "原创编校固定",
+    "term": "具体工作时间如有调整，将另行通知。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "通知",
+    "input": "具体工作时间如有调整，将另行通知。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "具体工作时间如有调整，将另行通知。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "纪要",
+    "input": "会议建议对暂不具备条件的事项持",
+    "expected": [
+      "续跟进。"
+    ],
+    "source": "原创编校固定",
+    "term": "会议建议对暂不具备条件的事项持续跟进。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "纪要",
+    "input": "有关事项：会议建议对暂不具备条件的事项持",
+    "expected": [
+      "续跟进。"
+    ],
+    "source": "原创编校固定",
+    "term": "会议建议对暂不具备条件的事项持续跟进。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "纪要",
+    "input": "会议建议对暂不具备条件的事项持续跟进。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "会议建议对暂不具备条件的事项持续跟进。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "纪要",
+    "input": "涉及现场恢复的事项拟在复查后记",
+    "expected": [
+      "录确认。"
+    ],
+    "source": "原创编校固定",
+    "term": "涉及现场恢复的事项拟在复查后记录确认。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "纪要",
+    "input": "有关事项：涉及现场恢复的事项拟在复查后记",
+    "expected": [
+      "录确认。"
+    ],
+    "source": "原创编校固定",
+    "term": "涉及现场恢复的事项拟在复查后记录确认。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "纪要",
+    "input": "涉及现场恢复的事项拟在复查后记录确认。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "涉及现场恢复的事项拟在复查后记录确认。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "纪要",
+    "input": "会议建议同步核对相关资料及实",
+    "expected": [
+      "际点位。"
+    ],
+    "source": "原创编校固定",
+    "term": "会议建议同步核对相关资料及实际点位。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "纪要",
+    "input": "有关事项：会议建议同步核对相关资料及实",
+    "expected": [
+      "际点位。"
+    ],
+    "source": "原创编校固定",
+    "term": "会议建议同步核对相关资料及实际点位。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "纪要",
+    "input": "会议建议同步核对相关资料及实际点位。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "会议建议同步核对相关资料及实际点位。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "纪要",
+    "input": "各项工作拟按已明确的办理范",
+    "expected": [
+      "围推进。"
+    ],
+    "source": "原创编校固定",
+    "term": "各项工作拟按已明确的办理范围推进。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "纪要",
+    "input": "有关事项：各项工作拟按已明确的办理范",
+    "expected": [
+      "围推进。"
+    ],
+    "source": "原创编校固定",
+    "term": "各项工作拟按已明确的办理范围推进。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "纪要",
+    "input": "各项工作拟按已明确的办理范围推进。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "各项工作拟按已明确的办理范围推进。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "纪要",
+    "input": "尚未形成结论的事项暂不作为完成事",
+    "expected": [
+      "项记录。"
+    ],
+    "source": "原创编校固定",
+    "term": "尚未形成结论的事项暂不作为完成事项记录。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "纪要",
+    "input": "有关事项：尚未形成结论的事项暂不作为完成事",
+    "expected": [
+      "项记录。"
+    ],
+    "source": "原创编校固定",
+    "term": "尚未形成结论的事项暂不作为完成事项记录。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "纪要",
+    "input": "尚未形成结论的事项暂不作为完成事项记录。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "尚未形成结论的事项暂不作为完成事项记录。",
+    "mode": "abstain"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "纪要",
+    "input": "有关后续安排拟结合实际执行情况及",
+    "expected": [
+      "时更新。"
+    ],
+    "source": "原创编校固定",
+    "term": "有关后续安排拟结合实际执行情况及时更新。",
+    "mode": "exact"
+  },
+  {
+    "group": "phrase-prefix",
+    "kind": "纪要",
+    "input": "有关事项：有关后续安排拟结合实际执行情况及",
+    "expected": [
+      "时更新。"
+    ],
+    "source": "原创编校固定",
+    "term": "有关后续安排拟结合实际执行情况及时更新。",
+    "mode": "exact"
+  },
+  {
+    "group": "complete",
+    "kind": "纪要",
+    "input": "有关后续安排拟结合实际执行情况及时更新。",
+    "expected": [],
+    "source": "原创编校固定",
+    "term": "有关后续安排拟结合实际执行情况及时更新。",
+    "mode": "abstain"
+  }
+]

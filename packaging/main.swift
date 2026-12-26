@@ -97,9 +97,14 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 #if LETTER_APP_INTENTS_PREVIEW && canImport(AppIntents)
     private var shortcutNavigation: UUID?
 #endif
+    private let ofdReader = OfflineOFDReader()
+    @objc private func openOFDReader(_ sender:Any?) {ofdReader.show()}
     private let updates = UpdateMenu()
     private let helpBook = NativeHelp()
+    private let pdfReview = NativePDFReview()
+    private let officeLinks = NativeOfficeLinks()
     private let localAI = NativeAI()
+    private let localModelManager = NativeModelManager()
     private let languageTool = NativeLanguageTool()
     private lazy var peers = NativePeer(page)
     private lazy var vault = NativeVault(page)
@@ -147,6 +152,65 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     func webView(_ webView:WKWebView,didFailProvisionalNavigation navigation:WKNavigation!,withError error:Error) {finishStartup(false)}
     func webView(_ webView:WKWebView,didFail navigation:WKNavigation!,withError error:Error) {finishStartup(false)}
+#if LETTER_APP_INTENTS_PREVIEW && canImport(AppIntents)
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard #available(macOS 13.0, *), webView === web, transfers.acceptsPage(webView.url) else { return }
+        LetterIntentHandoff.attach { [weak self] template in
+            self?.offerShortcut(template) ?? false
+        }
+    }
+
+    @available(macOS 13.0, *)
+    private func offerShortcut(_ template: LetterIntentTemplate) -> Bool {
+        guard shortcutNavigation == nil, window != nil, window.attachedSheet == nil,
+              transfers.acceptsPage(web.url) else { return false }
+        let token = UUID()
+        shortcutNavigation = token
+        presentEditorWindow()
+        let ask = NSAlert()
+        ask.messageText = "打开「" + template.rawValue + "」模板"
+        ask.informativeText = "仅切换到对应文种或恢复已暂存文稿，不自动新建、清空、签发或发送。请先保存当前文稿；软件原有切换保护仍然有效。"
+        ask.addButton(withTitle: "取消")
+        ask.addButton(withTitle: "打开文种")
+        ask.beginSheetModal(for: window) { [weak self] response in
+            guard let self, self.shortcutNavigation == token else { return }
+            guard response == .alertSecondButtonReturn, self.transfers.acceptsPage(self.web.url) else {
+                self.shortcutNavigation = nil
+                return
+            }
+            // Fixed script and typed argument; existing editor chooses or
+            // restores a template, never invokes fresh/openDraft/export.
+            self.web.callAsyncJavaScript("""
+                if(document.readyState==='loading')
+                  await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
+                const end=performance.now()+30000;
+                while((typeof pending!=='undefined'&&pending)&&performance.now()<end)
+                  await new Promise(resolve=>setTimeout(resolve,30));
+                if(typeof pending!=='undefined'&&pending)return false;
+                if(document.body.classList.contains('reading')||
+                   dispatchHub.active||letterGuide.active||document.querySelector('.tplBox[open]'))return false;
+                if(!['工作联系函','通知','请示','报告','函'].includes(kind)||
+                   !projectDocs.catalog.items.has(kind))return false;
+                return projectUI.choose(kind)===true;
+                """, arguments: ["kind": template.rawValue], in: nil, in: .page) { [weak self] result in
+                guard let self, self.shortcutNavigation == token else { return }
+                self.shortcutNavigation = nil
+                if (try? result.get() as? Bool) != true, self.window.attachedSheet == nil {
+                    let note = NSAlert()
+                    note.messageText = "未切换文种"
+                    note.informativeText = "请返回编辑区域，完成当前操作或保存文稿后重试。"
+                    note.addButton(withTitle: "知道了")
+                    note.beginSheetModal(for: self.window, completionHandler: nil)
+                }
+            }
+        }
+        return true
+    }
+#endif
+    private func presentEditorWindow() {
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps:true)
+    }
     let page = Bundle.main.url(forResource:"LetterAssistant",withExtension:"html")!
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
@@ -169,9 +233,15 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         edit.addItem(.separator())
         let ai = edit.addItem(withTitle:"本地 AI 审阅…",action:#selector(openLocalAI),keyEquivalent:"")
         ai.target=self
+        let modelManager = edit.addItem(withTitle:"本地 AI 模型管理…",action:#selector(openModelManager),keyEquivalent:"")
+        modelManager.target=self
         let languageItem=edit.addItem(withTitle:"本机文字复核…",action:#selector(showLanguageReview),keyEquivalent:"")
         languageItem.target=self
         let editItem = NSMenuItem();menu.addItem(editItem);editItem.submenu=edit
+        let viewMenu = NSMenu(title:"阅读")
+        let viewItem=NSMenuItem();menu.addItem(viewItem);viewItem.submenu=viewMenu
+        let ofdItem=viewMenu.addItem(withTitle:"打开 OFD 阅读器（实验版）…",action:#selector(openOFDReader(_:)),keyEquivalent:"")
+        ofdItem.target=self
         NSApp.mainMenu = menu
         let config = WKWebViewConfiguration()
 #if arch(arm64)
@@ -224,6 +294,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         fileIntegrity.add(to:menu,owner:window)
 
         docKind.add(to:menu,owner:window)
+        pdfReview.installMenu(menu)
+        officeLinks.add(to:menu,owner:window)
         let toolMenu=NSMenu(title:"工具")
         let toolEntry=NSMenuItem()
         menu.addItem(toolEntry);toolEntry.submenu=toolMenu
@@ -262,69 +334,15 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         }
         if let helpBook {NSApp.registerUserInterfaceItemSearchHandler(helpBook)}
         window.center()
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps:true)
+        presentEditorWindow()
         web.loadFileURL(page,allowingReadAccessTo:page)
+    }
+    @objc private func openModelManager() {
+        localModelManager.show(in:window)
     }
     @objc private func openLocalAI() {
         localAI.open(window:window,web:web,trustedPage:page)
     }
-#if LETTER_APP_INTENTS_PREVIEW && canImport(AppIntents)
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        guard #available(macOS 13.0, *), webView === web, transfers.acceptsPage(webView.url) else { return }
-        LetterIntentHandoff.attach { [weak self] template in
-            self?.offerShortcut(template) ?? false
-        }
-    }
-
-    @available(macOS 13.0, *)
-    private func offerShortcut(_ template: LetterIntentTemplate) -> Bool {
-        guard shortcutNavigation == nil, window != nil, window.attachedSheet == nil,
-              transfers.acceptsPage(web.url) else { return false }
-        let token = UUID()
-        shortcutNavigation = token
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-        let ask = NSAlert()
-        ask.messageText = "打开「" + template.rawValue + "」模板"
-        ask.informativeText = "仅切换到对应文种或恢复已暂存文稿，不自动新建、清空、签发或发送。请先保存当前文稿；软件原有切换保护仍然有效。"
-        ask.addButton(withTitle: "取消")
-        ask.addButton(withTitle: "打开文种")
-        ask.beginSheetModal(for: window) { [weak self] response in
-            guard let self, self.shortcutNavigation == token else { return }
-            guard response == .alertSecondButtonReturn, self.transfers.acceptsPage(self.web.url) else {
-                self.shortcutNavigation = nil
-                return
-            }
-            // Fixed script and typed argument; existing editor chooses or
-            // restores a template, never invokes fresh/openDraft/export.
-            self.web.callAsyncJavaScript("""
-                if(document.readyState==='loading')
-                  await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
-                const end=performance.now()+30000;
-                while((typeof pending!=='undefined'&&pending)&&performance.now()<end)
-                  await new Promise(resolve=>setTimeout(resolve,30));
-                if(typeof pending!=='undefined'&&pending)return false;
-                if(document.body.classList.contains('reading')||
-                   dispatchHub.active||letterGuide.active||document.querySelector('.tplBox[open]'))return false;
-                if(!['工作联系函','通知','请示','报告','函'].includes(kind)||
-                   !projectDocs.catalog.items.has(kind))return false;
-                return projectUI.choose(kind)===true;
-                """, arguments: ["kind": template.rawValue], in: nil, in: .page) { [weak self] result in
-                guard let self, self.shortcutNavigation == token else { return }
-                self.shortcutNavigation = nil
-                if (try? result.get() as? Bool) != true, self.window.attachedSheet == nil {
-                    let note = NSAlert()
-                    note.messageText = "未切换文种"
-                    note.informativeText = "请返回编辑区域，完成当前操作或保存文稿后重试。"
-                    note.addButton(withTitle: "知道了")
-                    note.beginSheetModal(for: self.window, completionHandler: nil)
-                }
-            }
-        }
-        return true
-    }
-#endif
     @objc private func installWordAddin() {
         let ask=NSAlert()
         ask.messageText="安装或更新 Word 文书助手"
@@ -395,11 +413,13 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private var closingProof=false
     private var closeTimeout: Timer?
     func windowShouldClose(_ sender:NSWindow) -> Bool {
+        if officeLinks.blocksQuit {officeLinks.bringScanForQuit();return false}
         if approvedClose {return true}
         if closeCheck == nil {DispatchQueue.main.async {NSApp.terminate(nil)}}
         return false
     }
     func applicationShouldTerminate(_ sender:NSApplication) -> NSApplication.TerminateReply {
+        if officeLinks.blocksQuit {officeLinks.bringScanForQuit();return .terminateCancel}
         if approvedClose {return .terminateNow}
         if closeCheck != nil {return .terminateLater}
         if closingProof {return .terminateCancel}
@@ -455,11 +475,13 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             prompt.addButton(withTitle:"仍然退出")
             allowed=prompt.runModal() == .alertSecondButtonReturn
         }
-        approvedClose=allowed && !transfers.proofInProgress && confirmClose()
+        approvedClose=allowed && !transfers.proofInProgress && !officeLinks.blocksQuit && confirmClose()
+        if officeLinks.blocksQuit {officeLinks.bringScanForQuit()}
         NSApp.reply(toApplicationShouldTerminate:approvedClose)
     }
     func applicationDidBecomeActive(_ notification: Notification) { updates.activated() }
     func applicationWillTerminate(_ notification: Notification) {
+        officeLinks.stop()
         docKind.stop()
         if let helpBook {NSApp.unregisterUserInterfaceItemSearchHandler(helpBook)}
         quickLook.stop()
