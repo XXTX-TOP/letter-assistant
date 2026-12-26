@@ -11,10 +11,10 @@ struct SemanticCompletionPolicy:Decodable {
     let version:Int
     let kinds:[String]
     let phrases:[String]
-    private static let textPattern = #"\A[\u3400-\u9fff，。；：！？、（）《》“”‘’…— \u3000]+\z"#
-    private static let suffixPattern = #"\A[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]+\z"#
-    private static let privatePattern = #"姓名|身份证|手机|电话|联系方式|房号|门牌|文号|发文字号|先生|女士|住址|(?:[零〇一二三四五六七八九十百千万亿两]+)(?:年|月|日|元|栋|室|号|层|台|件)"#
-    private static func matches(_ text:String,_ pattern:String)->Bool{
+    fileprivate static let textPattern = #"\A[\u3400-\u9fff，。；：！？、（）《》“”‘’…— \u3000]+\z"#
+    fileprivate static let suffixPattern = #"\A[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]+\z"#
+    fileprivate static let privatePattern = #"姓名|身份证|手机|电话|联系方式|房号|门牌|文号|发文字号|先生|女士|住址|(?:[零〇一二三四五六七八九十百千万亿两]+)(?:年|月|日|元|栋|室|号|层|台|件)"#
+    fileprivate static func matches(_ text:String,_ pattern:String)->Bool{
         text.range(of:pattern,options:.regularExpression) != nil
     }
     static func load(_ directory:URL?) -> Self? {
@@ -59,18 +59,151 @@ struct SemanticCompletionPolicy:Decodable {
     }
 }
 
+
+// The optional generated suffix path is constrained by neutral grammatical
+// building blocks, not the original fixed 39 phrases. Both Python and Swift
+// independently apply the same signed policy; the model cannot introduce
+// arbitrary nouns, numbers, names, status claims or unsupported verbs.
+struct SemanticCompositionGrammar:Decodable {
+    struct Group:Decodable {
+        let id:String
+        let signals:[String]
+        let verbs:[String]
+        let objects:[String]
+    }
+    let version:Int
+    let modalTails:[String]
+    let blocked:[String]
+    let leads:[String]
+    let modifiers:[String]
+    let groups:[Group]
+    let contextGroups:[Group]
+    let contextTails:[String]
+    let contextActions:[String:[String]]
+
+    static func load(_ directory:URL?)->Self?{
+        guard let directory else{return nil}
+        let file=directory.appendingPathComponent("completion_grammar.json")
+        guard (try? file.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey]).isRegularFile)==true,
+              (try? file.resourceValues(forKeys:[.isSymbolicLinkKey]).isSymbolicLink)==false,
+              let bytes=try? Data(contentsOf:file),bytes.count<=32000,
+              let value=try? JSONDecoder().decode(Self.self,from:bytes),value.version==1 else{return nil}
+        func terms(_ values:[String])->Bool {
+            (1...48).contains(values.count)&&Set(values).count==values.count&&values.allSatisfy {
+                (1...12).contains($0.utf16.count) && SemanticCompletionPolicy.matches($0,#"\A[\u3400-\u9fff]+\z"#)
+            }
+        }
+        guard [value.modalTails,value.blocked,value.leads,value.modifiers,value.contextTails].allSatisfy(terms),
+              (1...20).contains((value.groups+value.contextGroups).count),Set((value.groups+value.contextGroups).map(\.id)).count==(value.groups+value.contextGroups).count,
+              (value.groups+value.contextGroups).allSatisfy({SemanticCompletionPolicy.matches($0.id,#"\A[a-z]{1,16}\z"#)&&terms($0.signals)&&terms($0.verbs)&&terms($0.objects)})
+        else{return nil}
+        guard Set(value.contextActions.keys)==Set((value.groups+value.contextGroups).map(\.id)) else{return nil}
+        for group in value.groups+value.contextGroups{
+            guard let actions=value.contextActions[group.id],(1...8).contains(actions.count),Set(actions).count==actions.count,
+                  actions.allSatisfy({action in group.verbs.contains{verb in group.objects.contains{noun in verb+noun+"。"==action}}})
+            else{return nil}
+        }
+        return value
+    }
+    func group(kind:String,prefix:String,policy:SemanticCompletionPolicy)->Group?{
+        guard policy.kinds.contains(kind),(8...120).contains(prefix.utf16.count),
+              SemanticCompletionPolicy.matches(prefix,SemanticCompletionPolicy.textPattern),
+              !SemanticCompletionPolicy.matches(prefix,SemanticCompletionPolicy.privatePattern),
+              policy.candidates(kind:kind,prefix:prefix).isEmpty,
+              !blocked.contains(where:prefix.contains) else{return nil}
+        var subject:String?=nil
+        for tail in modalTails.sorted(by:{$0.count>$1.count}){
+            guard prefix.hasSuffix(tail),prefix.count>tail.count else{continue}
+            let before=String(prefix.dropLast(tail.count))
+            if let last=before.last,"，。；：、 \u{3000}".contains(last){subject=before;break}
+        }
+        guard let subject else{return nil}
+        let matches=groups.filter{g in g.signals.contains(where:subject.contains)}
+        return matches.count==1 ? matches.first:nil
+    }
+    struct Context {
+        let group:Group
+        let hints:[String]
+        let used:[String]
+    }
+    func contextual(kind:String,prefix:String,recent:String,policy:SemanticCompletionPolicy)->Context?{
+        guard policy.kinds.contains(kind),(4...120).contains(prefix.utf16.count),
+              (1...240).contains(recent.utf16.count),prefix.utf16.count+recent.utf16.count<=240,
+              SemanticCompletionPolicy.matches(prefix,SemanticCompletionPolicy.textPattern),
+              SemanticCompletionPolicy.matches(recent,SemanticCompletionPolicy.textPattern),
+              !SemanticCompletionPolicy.matches(prefix,SemanticCompletionPolicy.privatePattern),
+              !SemanticCompletionPolicy.matches(recent,SemanticCompletionPolicy.privatePattern),
+              policy.candidates(kind:kind,prefix:prefix).isEmpty,
+              !blocked.contains(where:prefix.contains),!blocked.contains(where:recent.contains),
+              contextTails.contains(where:{tail in
+                  guard prefix.hasSuffix(tail),prefix.count>tail.count else{return false}
+                  return String(prefix.dropLast(tail.count)).last.map{"，。；：、 \u{3000}".contains($0)} ?? false
+              }) else{return nil}
+        var hints=[String]()
+        for g in groups+contextGroups{
+            for signal in g.signals where recent.contains(signal) && !hints.contains(signal){hints.append(signal)}
+        }
+        guard (1...24).contains(hints.count) else{return nil}
+        var found:Group?=nil
+        for candidates in [contextGroups,groups]{
+            let current=candidates.filter{g in g.signals.contains(where:prefix.contains)}
+            if !current.isEmpty {guard current.count==1 else{return nil};found=current[0];break}
+            let previous=candidates.filter{g in g.signals.contains(where:hints.contains)}
+            if !previous.isEmpty {guard previous.count==1 else{return nil};found=previous[0];break}
+        }
+        guard let group=found else{return nil}
+        var used=[String]()
+        let prior=recent+"。"+prefix
+        for verb in group.verbs{
+            for noun in group.objects where prior.contains(verb+noun){used.append(verb+noun)}
+        }
+        guard used.count<=16 else{return nil}
+        return Context(group:group,hints:hints,used:used)
+    }
+    func acceptsContext(_ suffix:String,context:Context)->Bool{
+        let priorObjects=context.group.objects.filter{noun in context.used.contains{action in action.hasSuffix(noun)}}
+        let options=(contextActions[context.group.id] ?? []).filter{action in !priorObjects.contains(where:{action.hasSuffix($0+"。")})}
+        var scored:[(score:Int,offset:Int,action:String)]=[]
+        for (offset,action) in options.enumerated(){
+            let score=context.hints.filter{word in action.contains(word)}.count
+            scored.append((score,offset,action))
+        }
+        scored.sort{a,b in a.score==b.score ? a.offset<b.offset:a.score>b.score}
+        let exact=scored.filter{$0.score>0}
+        let ranked=(exact.count>=2 ? exact:scored).prefix(3).map{$0.action}
+        return accepts(suffix,group:context.group) && ranked.contains(suffix)
+    }
+    func accepts(_ suffix:String,group:Group)->Bool{
+        guard (3...24).contains(suffix.utf16.count),
+              SemanticCompletionPolicy.matches(suffix,SemanticCompletionPolicy.suffixPattern),
+              !SemanticCompletionPolicy.matches(suffix,SemanticCompletionPolicy.privatePattern),
+              !blocked.contains(where:suffix.contains) else{return false}
+        func alt(_ terms:[String])->String {
+            "(?:"+terms.map{NSRegularExpression.escapedPattern(for:$0)}.joined(separator:"|")+")"
+        }
+        let lead=alt(leads),mod=alt(modifiers),action=alt(group.verbs)+alt(group.objects)
+        let pattern=#"\A(?:"# + lead + "，?)?" + mod + "?" + action + "(?:，" + mod + "?" + action + #")?。\z"#
+        return SemanticCompletionPolicy.matches(suffix,pattern)
+    }
+}
+
 @MainActor
 final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     typealias Reply = @MainActor @Sendable (Any?,String?)->Void
     private struct Pending {
         let id:String
         let choices:Set<String>
+        let composeGroup:SemanticCompositionGrammar.Group?
+        let contextual:SemanticCompositionGrammar.Context?
         var reply:Reply?
     }
     private let trustedPage:URL
     private weak var web:WKWebView?
     private weak var menuItem:NSMenuItem?
+    private weak var expansionItem:NSMenuItem?
     private var policy:SemanticCompletionPolicy?
+    private var compositionGrammar:SemanticCompositionGrammar?
+    private var expansionEnabled:Bool{UserDefaults.standard.bool(forKey:"localAI.semanticComposition")}
     private var child:Process?
     private var input:FileHandle?
     private var output:FileHandle?
@@ -85,12 +218,18 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         guard let url=web?.url,url.isFileURL else{return false}
         return url.resolvingSymlinksInPath()==trustedPage.resolvingSymlinksInPath()
     }
-    func bind(web:WKWebView,item:NSMenuItem){
-        self.web=web;menuItem=item;updateMenu()
+    func bind(web:WKWebView,item:NSMenuItem,expansion:NSMenuItem){
+        self.web=web;menuItem=item;expansionItem=expansion;updateMenu()
+    }
+    func toggleExpansion(){
+        UserDefaults.standard.set(!expansionEnabled,forKey:"localAI.semanticComposition")
+        if !expansionEnabled,let current=pending,(current.composeGroup != nil || current.contextual != nil) {cancel(current.id)}
+        updateMenu()
     }
     private func updateMenu(){
         menuItem?.title=enabled ? (ready ? "关闭本机 AI 行内补全" : "关闭本机 AI 行内补全（加载中）") : "启用本机 AI 行内补全（实验）"
         menuItem?.state=enabled ? .on:.off
+        expansionItem?.state=expansionEnabled ? .on:.off
         if trusted(web){
             web?.evaluateJavaScript(ready ? "window.letterSemanticCompletion?.setReady(true)" : "window.letterSemanticCompletion?.setReady(false)",completionHandler:nil)
         }
@@ -110,6 +249,7 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         // An explicit once-per-session opt-in. The model remains loaded across
         // requests; inactivity terminates it and requires a fresh opt-in.
         policy=loaded
+        compositionGrammar=SemanticCompositionGrammar.load(Bundle.main.resourceURL)
         let worker=config.script.deletingLastPathComponent().appendingPathComponent("completion.py")
         guard (try? worker.resourceValues(forKeys:[.isRegularFileKey]).isRegularFile)==true,
               (try? worker.resourceValues(forKeys:[.isSymbolicLinkKey]).isSymbolicLink)==false else {stop();return}
@@ -157,13 +297,24 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
             cancel(id);replyHandler(true,nil);return
         }
         guard enabled,ready,pending==nil,action=="suggest",
-              Set(item.keys)==Set(["action","id","kind","prefix"]),
+              (Set(item.keys)==Set(["action","id","kind","prefix"]) || Set(item.keys)==Set(["action","id","kind","prefix","recent"])),
               let kind=item["kind"] as? String,let prefix=item["prefix"] as? String,let policy
         else {replyHandler(NSNull(),nil);return}
         let choices=Set(policy.candidates(kind:kind,prefix:prefix))
-        guard !choices.isEmpty else{replyHandler(NSNull(),nil);return}
-        pending=Pending(id:id,choices:choices,reply:replyHandler)
-        guard send(["id":id,"kind":kind,"prefix":prefix]) else{stop();return}
+        let recent=item["recent"] as? String
+        if item.keys.contains("recent") && recent==nil {replyHandler(NSNull(),nil);return}
+        // Recent raw text is used only transiently here; the model receives
+        // the mapped signed public lexical cues, never these sentences.
+        let context=choices.isEmpty && expansionEnabled && recent != nil ? compositionGrammar?.contextual(kind:kind,prefix:prefix,recent:recent!,policy:policy):nil
+        // If supplied prior context was private or ambiguous, do not
+        // silently fall back to a generic generated continuation.
+        let group=choices.isEmpty && expansionEnabled && recent==nil ? compositionGrammar?.group(kind:kind,prefix:prefix,policy:policy):nil
+        guard !choices.isEmpty || group != nil || context != nil else{replyHandler(NSNull(),nil);return}
+        pending=Pending(id:id,choices:choices,composeGroup:group,contextual:context,reply:replyHandler)
+        var request:[String:Any]=["id":id,"kind":kind,"prefix":prefix]
+        if group != nil {request["mode"]="compose"}
+        if let context {request["mode"]="context";request["hints"]=context.hints;request["used"]=context.used}
+        guard send(request) else{stop();return}
         let token=epoch
         // Do not block the editor, and do not reload on every cancelled
         // suggestion. A late answer releases the single active worker slot.
@@ -176,7 +327,7 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
             guard let self,self.epoch==token,self.pending?.id==id else{return};self.stop()
         }
     }
-    private func send(_ value:[String:String])->Bool{
+    private func send(_ value:[String:Any])->Bool{
         guard let input,let bytes=try? JSONSerialization.data(withJSONObject:value),bytes.count<=2047 else{return false}
         do {var line=bytes;line.append(10);try input.write(contentsOf:line);return true}
         catch{return false}
@@ -201,9 +352,12 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
                   let current=pending,current.id==id else {stop();return}
             pending=nil
             if item["suffix"] is NSNull {current.reply?(NSNull(),nil);continue}
-            guard let suffix=item["suffix"] as? String,current.choices.contains(suffix) else{
-                current.reply?(NSNull(),nil);stop();return
-            }
+            guard let suffix=item["suffix"] as? String else{current.reply?(NSNull(),nil);stop();return}
+            let permitted:Bool
+            if let context=current.contextual {permitted=compositionGrammar?.acceptsContext(suffix,context:context)==true}
+            else if let group=current.composeGroup {permitted=compositionGrammar?.accepts(suffix,group:group)==true}
+            else{permitted=current.choices.contains(suffix)}
+            guard permitted else{current.reply?(NSNull(),nil);stop();return}
             current.reply?(suffix,nil)
         }
     }
@@ -213,6 +367,6 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         output?.readabilityHandler=nil
         try? input?.close();try? output?.close();input=nil;output=nil
         if let child,child.isRunning{_ = Darwin.kill(child.processIdentifier,SIGKILL)}
-        child=nil;buffer.removeAll();policy=nil;updateMenu()
+        child=nil;buffer.removeAll();policy=nil;compositionGrammar=nil;updateMenu()
     }
 }

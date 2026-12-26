@@ -71,6 +71,29 @@ const assert=require('node:assert/strict'),{chromium}=require('playwright-core')
   const privacyBefore=await page.evaluate(()=>semanticCalls.filter(c=>c.m.action==='suggest').length);
   for(const value of ['关于2026年事项，','关于房号有关事项，']){await type(value);await page.waitForTimeout(750)}
   assert.equal(await page.evaluate(()=>semanticCalls.filter(c=>c.m.action==='suggest').length),privacyBefore);
+  // Combined controller must use only the last committed 240 left units,
+  // even when the active line is in middle of the document.
+  const prior='现场发现渗漏，排水情况需要检查。';
+  const current='有关事项，建议考虑';
+  const right='右侧内容不得交给语义桥。';
+  const beforeContext=await page.evaluate(()=>semanticCalls.filter(c=>c.m.action==='suggest').length);
+  await body.fill(prior+'\n'+current+'\n'+right);await body.focus();
+  await page.evaluate(({prior,current})=>{
+    const el=$('body'),p=prior.length+1+current.length;
+    el.setSelectionRange(p,p);
+    el.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:'虑'}));
+  },{prior,current});
+  await page.waitForFunction(n=>semanticCalls.filter(c=>c.m.action==='suggest').length>n,beforeContext);
+  const contextual=await page.evaluate(()=>semanticCalls.filter(c=>c.m.action==='suggest').at(-1).m);
+  assert.equal(contextual.prefix,current);assert(contextual.recent.includes('渗漏'));assert(!JSON.stringify(contextual).includes(right));
+  await page.evaluate(()=>semanticCalls.filter(c=>c.resolve).at(-1).resolve('核实排水情况。'));
+  await ghost.waitFor({state:'visible'});
+  assert.equal(await body.inputValue(),prior+'\n'+current+'\n'+right);
+  await page.keyboard.press('Tab');
+  assert.equal(await body.inputValue(),prior+'\n'+current+'核实排水情况。\n'+right);
+  const noPrivate=await page.evaluate(()=>semanticCalls.filter(c=>c.m.action==='suggest').length);
+  await type('房号待核实。\n'+current);await page.waitForTimeout(800);
+  assert.equal(await page.evaluate(()=>semanticCalls.filter(c=>c.m.action==='suggest').length),noPrivate);
   assert.deepEqual(errors,[]);assert.equal(downloads,0);assert.equal(network,0);
   console.log('PASS integrated real editor: default off, 600ms idle, native bridge mock, ghost-only before Tab, actual preview+undo, stale/IME cancel, private prefix blocked');
  }finally{await browser.close()}
