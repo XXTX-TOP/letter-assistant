@@ -11,6 +11,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: native-speech-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   native:
     strategy:
@@ -44,6 +47,9 @@ jobs:
           PY
           )
           echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/swift-build-cache
+        with:
+          arch: ${{ matrix.arch }}
       - name: Verify SDK and actual native app integration
         env:
           ARCH: ${{ matrix.arch }}

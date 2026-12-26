@@ -1,0 +1,60 @@
+name: Trusted macOS runner routing probe
+on:
+  workflow_dispatch:
+    inputs:
+      prefer_self_hosted:
+        type: boolean
+        default: true
+        description: Prefer an explicitly enabled isolated runner for this fixed lightweight probe
+permissions: {}
+concurrency:
+  group: ci-mac-fixed-probe
+  cancel-in-progress: false
+jobs:
+  route:
+    if: github.ref_name == github.event.repository.default_branch && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      runner: ${{ steps.choose.outputs.runner }}
+    steps:
+      - id: choose
+        env:
+          ENABLED: ${{ vars.CI_EPHEMERAL_MAC_ENABLED }}
+          PREFER: ${{ inputs.prefer_self_hosted }}
+          RUNNER_READ_TOKEN: ${{ secrets.CI_RUNNER_READ_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          selected = 'macos-26'
+          if os.environ.get('ENABLED') == 'true' and os.environ.get('PREFER') == 'true' and os.environ.get('RUNNER_READ_TOKEN'):
+              try:
+                  url = os.environ['GITHUB_API_URL'] + '/repos/' + os.environ['GITHUB_REPOSITORY'] + '/actions/runners?per_page=100'
+                  req = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + os.environ['RUNNER_READ_TOKEN'], 'Accept': 'application/vnd.github+json'})
+                  with urllib.request.urlopen(req, timeout=10) as response:
+                      runners = json.load(response)['runners']
+                  required = {'self-hosted', 'macOS', 'ARM64', 'letter-mac-arm64-isolated'}
+                  if any(r['status'] == 'online' and not r['busy'] and required <= {l['name'] for l in r['labels']} for r in runners):
+                      selected = sorted(required)
+              except Exception:
+                  print('Runner status unavailable; choose standard hosted runner.')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              f.write('runner=' + json.dumps(selected) + '\n')
+          PY
+  smoke:
+    needs: route
+    runs-on: ${{ fromJSON(needs.route.outputs.runner) }}
+    timeout-minutes: 5
+    steps:
+      - name: Fixed synthetic Swift probe (no candidate checkout or secrets)
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(uname -m)" = arm64
+          xcrun swiftc --version
+          tmp="$(mktemp -d "${RUNNER_TEMP}/letter-ci-smoke.XXXXXX")"
+          trap 'rm -rf -- "$tmp"' EXIT
+          printf '%s\n' 'print("LETTER_ARM64_SWIFT_SMOKE_OK")' > "$tmp/main.swift"
+          xcrun swiftc "$tmp/main.swift" -o "$tmp/smoke"
+          test "$("$tmp/smoke")" = LETTER_ARM64_SWIFT_SMOKE_OK

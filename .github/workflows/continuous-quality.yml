@@ -1,0 +1,96 @@
+name: Continuous platform quality
+run-name: quality/${{ inputs.platform }}/${{ inputs.scenario }}/${{ inputs.revision }}
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        type: choice
+        required: true
+        options: [linux-x64, linux-arm64, windows-x64, windows-arm64, mac-arm64, mac-x64]
+      scenario:
+        type: choice
+        required: true
+        options: [projects, letters]
+      revision:
+        type: string
+        required: true
+        description: Exact default-branch commit SHA selected by the queue manager
+permissions:
+  contents: read
+concurrency:
+  group: continuous-platform-quality
+  cancel-in-progress: false
+jobs:
+  plan:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      runner: ${{ steps.route.outputs.runner }}
+    steps:
+      - id: route
+        env:
+          PLATFORM: ${{ inputs.platform }}
+          REVISION: ${{ inputs.revision }}
+          SCENARIO: ${{ inputs.scenario }}
+        run: |
+          set -euo pipefail
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ && "$REVISION" == "$GITHUB_SHA" ]]
+          case "$SCENARIO" in projects|letters) ;; *) exit 1 ;; esac
+          case "$PLATFORM" in
+            linux-x64) runner=ubuntu-24.04 ;;
+            linux-arm64) runner=ubuntu-24.04-arm ;;
+            windows-x64) runner=windows-2022 ;;
+            windows-arm64) runner=windows-11-arm ;;
+            mac-arm64) runner=macos-26 ;;
+            mac-x64) runner=macos-15-intel ;;
+            *) exit 1 ;;
+          esac
+          echo "runner=$runner" >> "$GITHUB_OUTPUT"
+  endurance:
+    needs: plan
+    runs-on: ${{ needs.plan.outputs.runner }}
+    timeout-minutes: 48
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/npm-test-cache
+      - name: Build once and select an offline browser
+        run: |
+          set -euo pipefail
+          mkdir -p metrics
+          python3 -B build.py
+          git rev-parse HEAD > metrics/revision.txt
+          case "$RUNNER_OS" in
+            Windows) channel=msedge ;;
+            Linux)
+              if command -v google-chrome >/dev/null; then channel=chrome
+              else node node_modules/playwright-core/cli.js install --with-deps chromium --no-shell; channel=chromium; fi ;;
+            macOS)
+              if [[ -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ]]; then channel=chrome
+              else node node_modules/playwright-core/cli.js install chromium --no-shell; channel=chromium; fi ;;
+            *) exit 1 ;;
+          esac
+          echo "CHANNEL=$channel" >> "$GITHUB_ENV"
+      - name: Replay synthetic documents for 30 minutes
+        env:
+          SCENARIO: ${{ inputs.scenario }}
+        run: |
+          set -euo pipefail
+          if [[ "$SCENARIO" == letters ]]; then
+            node tests/soak.cjs dist/LetterAssistant.html "$CHANNEL" 30 | tee metrics/edits.jsonl
+          else
+            node tests/project-stress.cjs dist/LetterAssistant.html "$CHANNEL" 30 | tee metrics/edits.jsonl
+          fi
+          python3 -B tests/endurance.py metrics/edits.jsonl 30 "$SCENARIO" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quality-${{ inputs.platform }}-${{ inputs.scenario }}-${{ github.run_attempt }}
+          path: metrics/
+          retention-days: 7
+          if-no-files-found: warn
