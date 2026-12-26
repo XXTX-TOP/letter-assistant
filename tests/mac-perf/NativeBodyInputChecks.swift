@@ -60,12 +60,13 @@ import AppKit
               sent[0]["inserted"] as? String == "新" && sent[0]["start"] as? Int == 4)
         check(!view.resignFirstResponder() && !open(8, "别稿", NSRange()))
         check(!view.acknowledge(session: 6, revision: 1) && !view.acknowledge(session: 7, revision: 2))
-        edit {
-            mark("gao")
-            check(view.acknowledge(session: 7, revision: 1))
-            check(!view.canLeave && sent.count == 1)
-            insert("")
-        }
+        // No undo group for the second cancellation either. Undo must
+        // reach the single commit immediately before this composition.
+        mark("gao")
+        check(view.acknowledge(session: 7, revision: 1))
+        check(!view.canLeave && sent.count == 1)
+        insert("")
+        check(history.canUndo && !history.canRedo)
         check(view.canLeave && view.string == "甲𠮷新乙" && sent.count == 1)
         history.undo()
         check(view.string == original && sent.count == 2 && sent[1]["inserted"] as? String == "旧稿")
@@ -100,7 +101,7 @@ import AppKit
         // A second writer changed the storage. Do not guess where the old
         // selection belongs, even if the replacement kept the same length.
         check(open(10, original, selected))
-        edit { mark("xin") }
+        mark("xin")
         view.textStorage?.replaceCharacters(in: NSRange(location: 0, length: 1), with: "丙")
         let altered = view.string
         view.cancelOperation(nil)
