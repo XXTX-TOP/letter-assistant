@@ -14,6 +14,10 @@ case "$mode" in
   profile) ;;
   *) exit 64 ;;
 esac
+test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+out="$RUNNER_TEMP/native-body-proof"
+mkdir "$out"
+printf '%s\n' "$GITHUB_SHA" > "$out/source.sha"
 dir=$(mktemp -d "$RUNNER_TEMP/body-input.XXXXXXXX")
 swift=(xcrun swiftc -parse-as-library -O -target "$arch-apple-macos14.0" -D PREVIEW_TEXTKIT -D LETTER_TEST_FIXTURES)
 if [[ "$mode" == window ]]; then
@@ -24,10 +28,6 @@ if [[ "$mode" == window ]]; then
   "$dir/input"
 fi
 # Exercise the ordinary Mac page inside a disposable VM. No installed app is modified.
-test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-out="$RUNNER_TEMP/native-body-proof"
-mkdir "$out"
-printf '%s\n' "$GITHUB_SHA" > "$out/source.sha"
 python3 -B build.py --macos
 cp dist/macos/LetterAssistant.html fonts/{LetterFang,Song}.ttf "$dir/"
 native=(packaging/NativeBody{Delta,Input,Bridge}.swift)
