@@ -42,6 +42,16 @@ class Pair(unittest.TestCase):
                 self.assertNotIn('git push', patch)
                 self.assertEqual(pair.files(), self.source)
 
+    def test_reject_prefix_match(self):
+        for name in pair.COUNTS:
+            if name == pair.CHANNEL:
+                continue
+            for suffix in ('0', '-rc', '.extra'):
+                changed = dict(self.source)
+                changed[name] = changed[name].replace(self.tag, self.tag + suffix, 1)
+                with self.subTest(name=name, suffix=suffix), self.assertRaises(ValueError):
+                    pair.generate(changed, self.bump, self.fake, '拒绝错误标签')
+
     def test_refuse_drift(self):
         for version, sha, note in [(self.version, self.fake, '同版本换源'), ('0.0.0', self.fake, '倒退'),
                                    (self.bump, self.sha, '沿用旧源'), (self.bump, 'main', '分支冒充源码'),

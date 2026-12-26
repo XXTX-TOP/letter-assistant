@@ -82,6 +82,7 @@ jobs:
           python3 -B packaging/linux/runtime.py "$RUNNER_TEMP" "${{ matrix.arch }}"
           python3 -B packaging/linux/build.py "$RUNNER_TEMP" "${{ matrix.arch }}"
           python3 -B packaging/linux/abi.py "$RUNNER_TEMP"/debs/*.deb "$RUNNER_TEMP/abi.json"
+          python3 -IB tests/linux/preview_artifact.py bind "${{ matrix.arch }}"
       - uses: ./.github/actions/apt-test-archives
         with:
           packages: qemu-system-misc cpio mtools dosfstools binutils-loongarch64-linux-gnu
@@ -89,6 +90,8 @@ jobs:
         run: |
           set -eu
           python3 -IB tests/linux/loongarch/vm.py "${{ matrix.arch }}"
+      - name: Match the tested package to the preview version and build before upload
+        run: python3 -IB tests/linux/preview_artifact.py verify "${{ matrix.arch }}"
       - uses: actions/upload-artifact@v4
         with:
           name: linux-preview-${{ matrix.arch }}
@@ -130,7 +133,9 @@ jobs:
           test "$(uname -m)" = '${{ matrix.cpu }}'
           python3 -B packaging/linux/runtime.py "$RUNNER_TEMP"
       - name: Check dependency and loader policy against negative fixtures
-        run: python3 -IB tests/linux/test_abi.py
+        run: |
+          python3 -IB tests/linux/test_abi.py
+          python3 -IB tests/linux/test_preview_artifact.py
       - name: Build isolated native desktop Debian package
         run: python3 -B packaging/linux/build.py "$RUNNER_TEMP"
       - name: Check every ELF in the final deb before installing
@@ -140,6 +145,7 @@ jobs:
           # upload-artifact nests the PDF receipts below a different prefix.
           mkdir -p "$RUNNER_TEMP/linux-evidence"
           python3 -B packaging/linux/abi.py "$RUNNER_TEMP"/debs/*.deb "$RUNNER_TEMP/linux-evidence/abi.json"
+          python3 -IB tests/linux/preview_artifact.py bind "${{ matrix.arch }}"
       - name: Install, run offline, verify Word, reopen after reinstall and uninstall
         run: bash tests/linux/install.sh
       - name: Reopen and render every exported OFD page with a separate reader
@@ -156,6 +162,8 @@ jobs:
             ${{ runner.temp }}/linux-evidence/render-*.png
           if-no-files-found: ignore
           retention-days: 1
+      - name: Match the tested package to the preview version and build before upload
+        run: python3 -IB tests/linux/preview_artifact.py verify "${{ matrix.arch }}"
       - uses: actions/upload-artifact@v4
         if: success()
         with:
@@ -163,7 +171,7 @@ jobs:
           path: ${{ runner.temp }}/debs/
           compression-level: 0
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         if: success()
         with:

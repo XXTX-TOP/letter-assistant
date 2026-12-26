@@ -22,10 +22,9 @@ def check(folder, lock, sha, suite, arch):
     require(origin['test'] == sha and origin['arch'] == build['arch'] == arch, 'test revision or arch')
     require(origin['suite'] == suite and origin['image'] == image['base'] + '@sha256:' + image[arch], 'image')
     require(origin['source'] == build['commit'] == lock['commit'], 'source')
-    if os.environ['TEST_INPUT'] == 'candidate':
-        require(build['version'].endswith('.' + sha[:9]), 'candidate version')
-    else:
-        require(build['version'] == lock['version'], 'public version')
+    require(build['version'] == lock['version'], 'unexpected package version')
+    require(origin['file'] == f"letter-assistant-preview_{lock['version']}_{arch}.deb",
+            'unexpected package file')
     pdf = json.loads((folder / 'pdf-check.json').read_text())
     for name in ('notice', 'photos'):
         data = pdf[name]
@@ -39,9 +38,14 @@ def check(folder, lock, sha, suite, arch):
 
 def main(root, sha):
     lock = json.loads((HERE / 'sources.json').read_text())
-    candidate = os.environ['TEST_INPUT'] == 'candidate'
-    if candidate:
-        lock['commit'] = sha
+    mode = os.environ['TEST_INPUT']
+    require(mode in ('candidate', 'published'), 'unknown rootfs input')
+    if mode == 'candidate':
+        # Use the same full Debian identity as prepare, never just its SHA suffix.
+        channel = runpy.run_path(str(HERE.parents[2] / 'packaging/linux/channel.py'))
+        source = channel['source']()
+        require(source.commit == sha, 'candidate checkout')
+        lock = dict(lock, commit=sha, version=source.version)
     baseline, packages = None, {}
     for suite, image in lock['images'].items():
         for arch in sorted(image.keys() - {'base'}):
