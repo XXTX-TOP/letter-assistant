@@ -27,7 +27,7 @@ JOBS = {
     "win-native": ["build-resources", "build (arm64)", "build (x86)", "build (x64)",
                    "verify (x86, windows-2022)", "verify (x64, windows-2025)",
                    "verify (arm64, windows-11-arm)"],
-    "peer": [f"peer ({s})" for s in ("macos-26", "ubuntu-24.04", "macos-15-intel",
+    "peer": [f"peer ({s})" for s in ("letter-mac-arm64-isolated", "ubuntu-24.04", "macos-15-intel",
                                     "windows-11-arm", "windows-2025")],
     "soak": ["offline"],
 }
@@ -38,6 +38,8 @@ DISPATCH_SKIPPED = {"platforms": ["shared-editor-proof"]}
 # exact job contract. Never use this matrix for a new release receipt.
 HISTORICAL_SHA = "27e1c843d6395c465feeedfa597ae288152ba3bf"
 HISTORICAL_JOBS = {**JOBS,
+                   "peer": [f"peer ({s})" for s in ("macos-26", "ubuntu-24.04", "macos-15-intel",
+                                                    "windows-11-arm", "windows-2025")],
                    "regression": ["visual", "word-pane", "regression", "laboratory / laboratory"],
                    "platforms": ["build-arm", "apple-silicon", "intel", "windows-arm"],
                    "win-native": [name for name in JOBS["win-native"] if name != "build-resources"]}

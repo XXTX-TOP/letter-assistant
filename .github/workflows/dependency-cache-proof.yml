@@ -28,5 +28,5 @@ jobs:
   macos:
     uses: ./.github/workflows/dependency-cache-platform.yml
     with:
-      runner: macos-26
+      runner: letter-mac-arm64-isolated
       python-path: bin/python

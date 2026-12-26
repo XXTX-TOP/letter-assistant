@@ -12,9 +12,10 @@ on:
     paths:
       - '.github/ci/queue-manager.py'
       - '.github/ci/test_queue_manager_*.py'
-      - '.github/workflows/ci-queue-manager.yml'
-      - '.github/workflows/continuous-quality.yml'
-      - '.github/workflows/ci-mac-probe.yml'
+      - '.github/workflows/**'
+      - '.github/actions/**'
+      - 'tests/mac-ci-runtime.sh'
+      - 'script/stable_gate.py'
 permissions:
   contents: read
 concurrency:

@@ -23,7 +23,7 @@ def route(rows, total=None, credential='synthetic'):
     with tempfile.TemporaryDirectory() as folder:
         output = Path(folder) / 'route'
         fake = io.StringIO(json.dumps(dict(total_count=len(rows) if total is None else total, runners=rows)))
-        with patch.dict(os.environ, dict(ENABLED='true', PREFER='true', RUNNER_READ_TOKEN=credential,
+        with patch.dict(os.environ, dict(ENABLED='true', RUNNER_READ_TOKEN=credential,
                 GITHUB_API_URL='https://invalid.example', GITHUB_REPOSITORY='fixture/repo',
                 GITHUB_OUTPUT=str(output)), clear=True), patch('urllib.request.urlopen', return_value=fake):
             exec(compile(CODE, 'isolated-probe', 'exec'), {})
@@ -36,9 +36,10 @@ class PolicyBoundaries(unittest.TestCase):
         self.assertEqual(route([machine(labels=[s.upper() for s in LABELS])]), sorted(LABELS))
 
     def test_valid_outage(self):
-        self.assertEqual(route([machine('offline')]), 'macos-26')
         regular = LABELS[:-1] + ['letter-mac-pool-build']
-        self.assertEqual(route([machine(labels=regular)]), 'macos-26')
+        for machines in ([], [machine('offline')], [machine(labels=regular)]):
+            with self.subTest(machines=machines), self.assertRaisesRegex(SystemExit, 'HOLD'):
+                route(machines)
 
     def test_hold_when_unverified(self):
         for rows, total in (([machine()], 2), ([machine('unknown')], 1),

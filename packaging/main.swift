@@ -121,12 +121,14 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private let fileIntegrity = NativeFileIntegrity()
     private let speechTool = NativeSpeechTool()
     fileprivate var startup:NativeStage?
-    // Explicit hosted validation only. Reuse the existing readiness check
+    // Explicit isolated CI validation only. Reuse the existing readiness check
     // and emit one static status to redirected stdout, never document data.
     private var hostedStartupProbe:Bool = {
         let env=ProcessInfo.processInfo.environment
         return env["LETTER_HOSTED_STARTUP_PROBE"]=="1" &&
-            env["RUNNER_ENVIRONMENT"]=="github-hosted" && env["GITHUB_ACTIONS"]=="true"
+            ((env["RUNNER_ENVIRONMENT"]=="github-hosted" && env["RUNNER_ARCH"]=="X64") ||
+             (env["RUNNER_ENVIRONMENT"]=="self-hosted" && env["RUNNER_ARCH"]=="ARM64" &&
+              env["LETTER_MAC_ISOLATED"]=="1" && env["GITHUB_REPOSITORY_ID"]=="1494600358")) && env["GITHUB_ACTIONS"]=="true"
     }()
     private func finishStartup(_ ready:Bool){
         startup?.end(ready)
