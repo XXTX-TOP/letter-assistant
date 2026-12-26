@@ -34,7 +34,7 @@ def run(i, owner, *, status='completed', conclusion='timed_out', path=PATH,
                 head_repository=REPO, repository=REPO, pull_requests=[owner],
                 created_at=when, updated_at=when, run_number=i,
                 jobs=jobs if jobs is not None else [
-                    dict(id=100+i, run_id=i, run_attempt=1, conclusion=conclusion,
+                    dict(id=100+i, run_id=i, run_attempt=1, conclusion=conclusion, labels=["ubuntu-latest"],
                          completed_at=None, status=status, runner_id=None,
                          runner_name=None, started_at=None, steps=[])])
 

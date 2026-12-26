@@ -238,6 +238,25 @@ def superseded_runs(prs, runs_by_pr, active):
     return sorted(set(result))
 
 
+def linux_regression_only(repo, run_id):
+    """A retry reuses the *old* workflow. Only retry a proven Linux job set."""
+    data = api(repo + f"/actions/runs/{run_id}/jobs?filter=latest&per_page=100")
+    if not isinstance(data, dict) or not positive(data.get("total_count")):
+        return False
+    jobs = data.get("jobs")
+    if not isinstance(jobs, list) or len(jobs) != data["total_count"]:
+        return False
+    seen = set()
+    for job in jobs:
+        if (not isinstance(job, dict) or not positive(job.get("id")) or job["id"] in seen
+                or job.get("run_id") != run_id or job.get("run_attempt") != 1
+                or job.get("status") != "completed" or job.get("labels") not in
+                (["ubuntu-latest"], ["ubuntu-24.04"], ["ubuntu-22.04"])):
+            return False
+        seen.add(job["id"])
+    return True
+
+
 def unassigned(repo, run_id):
     # A queued workflow may already have assigned or completed matrix jobs.
     # A partial, empty or changing list is never evidence that nothing started.
@@ -428,6 +447,9 @@ def main():
     retried = 0
     for _, _, n, run_id in candidates[:limit]:
         target = next(r for r in runs_by_pr[n] if r["id"] == run_id)
+        if not linux_regression_only(repo, run_id):
+            lines.append(f"Hold #{n} run {run_id}: historical job labels are not verified Linux-only")
+            continue
         if not recheck(repo, owners[n], target, now):
             continue
         lines.append(f"{'Retry' if apply else 'Would retry'} #{n}: [run {run_id}](https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{run_id})")

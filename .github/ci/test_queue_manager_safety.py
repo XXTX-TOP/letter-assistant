@@ -17,6 +17,16 @@ retry = [('POST', '/actions/runs/11/rerun-failed-jobs')]
 
 
 class Extra(TestCase):
+    def test_legacy_workflow_cannot_retry_mac_or_unknown(self):
+        job = timeout['jobs'][0]
+        for labels in (['macos-15'], ['macos-26'], ['macos-latest'], ['macos-15-intel'],
+                       ['self-hosted', 'macOS', 'ARM64'], [], None):
+            with self.subTest(labels=labels):
+                other = dict(job, id=2001, labels=labels)
+                self.assertEqual(exercise([owner], [dict(timeout, jobs=[job, other])]), [])
+        for jobs in ([], [job, job], [dict(job, run_id=2)], [dict(job, run_attempt=2)]):
+            self.assertEqual(exercise([owner], [dict(timeout, jobs=jobs)]), [])
+
     def test_valid_cancel(self):
         self.assertEqual(exercise([owner], [queued(), success]), cancel)
         self.assertEqual(exercise([owner], [queued(), queued(11, owner)]), cancel)

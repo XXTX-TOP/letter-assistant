@@ -71,6 +71,26 @@ class GateTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         g.checked_jobs(run, required[name], skipped.get(name, ()))
 
+    def test_arm_job_needs_actual_isolated_runner(self):
+        vm = "letter-mac-arm64-isolated"
+        expected = ["self-hosted", "macOS", "ARM64", vm]
+        for name in ("apple-silicon", f"peer ({vm})"):
+            job = dict(name=name, status="completed", conclusion="success",
+                       runner_id=123, runner_name=vm+"-example", labels=expected)
+            def check(record):
+                with patch.object(g, "api", return_value={"jobs": [record], "total_count": 1}):
+                    g.checked_jobs({"id": 83, "run_attempt": 1}, [name], local_mac=name)
+            check(job)
+            for bad in (dict(job, runner_id=0), dict(job, runner_name="GitHub Actions 1"),
+                        dict(job, runner_name="letter-mac-arm64-compile-2"),
+                        dict(job, labels=["macos-26"]), dict(job, labels=["macos-15"]),
+                        dict(job, labels=expected[:-1]), dict(job, labels=None)):
+                with self.assertRaises(ValueError):
+                    check(bad)
+        self.assertIn(f"peer ({vm})", g.JOBS["peer"])
+        self.assertIn("peer (macos-26)", g.HISTORICAL_JOBS["peer"])
+        self.assertNotIn("peer (macos-26)", g.JOBS["peer"])
+
     def test_release_event_and_optional_matrix(self):
         self.assertIn("common", g.RELEASE_JOBS["platforms"])
         self.assertEqual(set(g.RELEASE_SKIPPED["platforms"]), {"apple-silicon", "shared-editor-proof"})

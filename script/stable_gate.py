@@ -143,9 +143,21 @@ def check_run(run, workflow, sha, run_id, attempt, event="workflow_dispatch"):
             f"{workflow} {run_id} is not successful ({run['status']}, {run['conclusion']})")
 
 
-def checked_jobs(run, expected, skipped=()):
+def checked_jobs(run, expected, skipped=(), *, local_mac=None):
     data = api(f"actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100")
     require(data["total_count"] == len(data["jobs"]), "incomplete job list")
+    if local_mac:
+        selected = [j for j in data["jobs"] if j.get("name") == local_mac]
+        require(len(selected) == 1, "missing or duplicate local Apple Silicon job")
+        job = selected[0]
+        labels = job.get("labels")
+        vm = "letter-mac-arm64-isolated"
+        require(isinstance(labels, list) and all(isinstance(s, str) for s in labels)
+                and sorted(s.lower() for s in labels) == sorted(["self-hosted", "macos", "arm64", vm])
+                and type(job.get("runner_id")) is int and job["runner_id"] > 0
+                and isinstance(job.get("runner_name"), str)
+                and (job["runner_name"] == vm or job["runner_name"].startswith(vm + "-")),
+                "missing isolated local Apple Silicon runner evidence")
     actual = sorted((j["name"], j["status"], j["conclusion"]) for j in data["jobs"])
     expected = [(name, "completed", "success") for name in expected]
     expected.extend((name, "completed", "skipped") for name in skipped)
@@ -278,7 +290,10 @@ def suite(plan, soak=False, *, historical_rehearsal=False):
         run = api(f"actions/runs/{rid}")
         check_run(run, name, plan["inventory"]["sha"], rid, attempt)
         require(run["head_branch"] == plan.setdefault("branch", run["head_branch"]), "mixed branches")
-        checked_jobs(run, jobs[name], skipped.get(name, ()))
+        # Only the immutable historical rehearsal can read the old hosted ARM receipts.
+        mac = {"platforms": "apple-silicon", "peer": "peer (letter-mac-arm64-isolated)"}
+        checked_jobs(run, jobs[name], skipped.get(name, ()),
+                     local_mac=mac.get(name) if jobs is JOBS else None)
         if soak:
             endurance(run, plan)
         summary(f"[{name} · {rid}/{attempt}](https://github.com/{REPO}/actions/runs/{rid})"
