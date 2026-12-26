@@ -10,6 +10,17 @@ on:
       - '.github/workflows/native-speech.yml'
       - 'tests/mac-hosted-sdk.sh'
   workflow_dispatch:
+    inputs:
+      arm64_route:
+        description: Route selected by the separately reviewed owner controller
+        required: true
+        default: self-hosted
+        type: choice
+        options: [self-hosted]
+      reviewed_sha:
+        description: Exact reviewed branch HEAD (required for self-hosted)
+        required: true
+        type: string
 permissions:
   contents: read
 jobs:
@@ -18,13 +29,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: letter-mac-arm64-isolated
+          - runner: ${{ github.event_name == 'workflow_dispatch' && 'letter-mac-pool-build' || 'letter-mac-arm64-isolated' }}
             arch: arm64
           - runner: macos-15-intel
             arch: x86_64
     runs-on: >-
-      ${{ fromJSON(!(matrix.runner == 'letter-mac-arm64-isolated') && format('["{0}"]', matrix.runner) ||
-      (github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      ${{ fromJSON(matrix.arch == 'x86_64' && '["macos-15-intel"]' ||
+      (matrix.arch == 'arm64' && github.event_name == 'workflow_dispatch' &&
+      inputs.arm64_route == 'self-hosted' && github.repository_id == '1494600358' &&
+      github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
+      github.repository == 'XXTX-TOP/letter-assistant' &&
+      github.ref == 'refs/heads/codex/local-function-dispatch-1224' &&
+      github.ref_type == 'branch' && github.run_attempt == 1 && github.sha == inputs.reviewed_sha &&
+      github.workflow_sha == github.sha) && '["self-hosted","macOS","ARM64","letter-mac-pool-build"]' ||
+      (github.event_name != 'workflow_dispatch' && github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
       github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.id == 1494600358 &&
       github.event.pull_request.user.id == 69441812)) && github.event_name != 'pull_request_target') &&
@@ -32,7 +50,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Require local Apple Silicon VM before checkout
-        if: matrix.runner == 'letter-mac-arm64-isolated'
+        if: matrix.arch == 'arm64' && github.event_name != 'workflow_dispatch'
         shell: bash
         run: |
           set -euo pipefail
@@ -42,12 +60,63 @@ jobs:
           test "$(/usr/bin/uname -m)" = arm64
           case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
           echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
+      - name: Require exactly one execution lane
+        env:
+          EXPECTED: ${{ matrix.arch == 'arm64' && 'self-hosted' || 'github-hosted' }}
+          ACTUAL: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          test "$ACTUAL" = "$EXPECTED"
+          test "$RUNNER_ENVIRONMENT" = "$EXPECTED"
+      - name: Verify reviewed route and run the pinned sources without checkout
+        if: github.event_name == 'workflow_dispatch' && matrix.arch == 'arm64'
+        env:
+          CONTROL_COMMIT: 629cb62c158d2face6808b7ed6c511c0a8e673b2
+          VERIFIED_WORKFLOW: ${{ github.workflow_sha }}
+          REVIEWED_SHA: ${{ inputs.reviewed_sha }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$GITHUB_REPOSITORY" = 'XXTX-TOP/letter-assistant'
+          test "$GITHUB_REF" = 'refs/heads/codex/local-function-dispatch-1224'
+          test "$RUNNER_OS:$RUNNER_ARCH" = macOS:ARM64
+          test "$GITHUB_REPOSITORY_ID" = 1494600358
+          test "$GITHUB_ACTOR_ID" = 69441812
+          test "$GITHUB_ACTOR" = XXTX-TOP
+          test "$GITHUB_TRIGGERING_ACTOR" = XXTX-TOP
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_SHA" = "$REVIEWED_SHA"
+          test "$VERIFIED_WORKFLOW" = "$GITHUB_SHA"
+          test "$RUNNER_ENVIRONMENT" = self-hosted
+          case "$RUNNER_NAME" in
+            letter-mac-arm64-compile-6|letter-mac-arm64-compile-7|letter-mac-arm64-compile-8|letter-mac-arm64-compile-9|letter-mac-arm64-compile-10) ;;
+            *) exit 1 ;;
+          esac
+          echo "Reviewed ARM64 inputs on $RUNNER_NAME at $GITHUB_SHA"
+          scratch=$(/usr/bin/mktemp -d /private/tmp/letter-mac-control.XXXXXXXX)
+          trap '/bin/rm -rf -- "$scratch"' EXIT
+          cd "$scratch"
+          isolated() { /usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$scratch" CFFIXED_USER_HOME="$scratch" TMPDIR="$scratch/" LANG=en_US.UTF-8 "$@"; }
+          while read -r digest size file remote; do
+            test "$size" -gt 0 && test "$size" -le 131072 || exit 2
+            isolated /usr/bin/curl -q --proto '=https' -fsS --retry 2 --retry-all-errors --max-time 30 --max-filesize "$size" \
+              -o "$file" "https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/$CONTROL_COMMIT/tools/mac-reviewed/$remote"
+            test "$(/usr/bin/wc -c < "$file")" -eq "$size"
+            printf '%s  %s\n' "$digest" "$file" | isolated /usr/bin/shasum -a 256 -c -
+          done <<'PIN'
+          5ef11f54b75fdb1ec080a7517a30c330e804b81df4c5e48e48c8454298c16669 17979 proof.py proof.py
+          8d09dfa6b24b8af8069ccd393d7fab8338dd0fe9ca30b347cb2b98d4fff1414f 8001 lock.json native46.json
+          PIN
+          isolated /usr/bin/python3 -I -B proof.py appspeech "$GITHUB_SHA"
       - uses: actions/checkout@v4
+        if: matrix.arch == 'x86_64' || github.event_name != 'workflow_dispatch'
         with:
           persist-credentials: false
       - name: Verify native architecture and select SDK 26 on the disposable VM
+        if: matrix.arch == 'x86_64' || github.event_name != 'workflow_dispatch'
         run: bash tests/mac-hosted-sdk.sh "${{ matrix.arch }}"
       - name: Verify SDK and actual native app integration
+        if: matrix.arch == 'x86_64' || github.event_name != 'workflow_dispatch'
         env:
           ARCH: ${{ matrix.arch }}
         run: |
@@ -59,6 +128,7 @@ jobs:
           python3 -B packaging/swift_build.py "$ARCH" --module-cache "$RUNNER_TEMP/speech-module-cache" --output "$RUNNER_TEMP/LetterSpeechIntegration"
           test "$(lipo -archs "$RUNNER_TEMP/LetterSpeechIntegration")" = "$ARCH"
       - name: Actual native controls and limits (mock result, no recording)
+        if: matrix.arch == 'x86_64' || github.event_name != 'workflow_dispatch'
         env:
           ARCH: ${{ matrix.arch }}
         run: |

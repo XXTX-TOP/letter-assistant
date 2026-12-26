@@ -1,9 +1,10 @@
 #!/bin/bash
 # PR inputs, install tests and native windows stay on disposable VMs.
 set -euo pipefail
-test "$RUNNER_ENVIRONMENT:$RUNNER_OS" = github-hosted:macOS
+test "$RUNNER_OS" = macOS
+bash "$(dirname "$0")/mac-ci-runtime.sh"
 test "$(uname -m)" = "$1"
-echo "Hosted $(sw_vers -productVersion) $1 / $GITHUB_SHA"
+echo "CI $RUNNER_ENVIRONMENT $(sw_vers -productVersion) $1 / $GITHUB_SHA"
 xcode=$(python3 - <<'PY'
 import re
 from pathlib import Path
