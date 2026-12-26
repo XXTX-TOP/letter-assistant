@@ -1,0 +1,56 @@
+name: Apple App Intents preview proof
+on:
+  pull_request:
+    paths:
+      - 'packaging/NativeIntents.swift'
+      - 'prototypes/app-intents/**'
+      - 'tests/AppIntentsPreviewTest.swift'
+      - 'tests/app-intents-bridge.cjs'
+      - 'tests/app-intents-project.py'
+      - '.github/workflows/apple-intents-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  metadata:
+    runs-on: >-
+      ${{ fromJSON((github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
+      (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.id == 1494600358 &&
+      github.event.pull_request.user.id == 69441812)) && github.event_name != 'pull_request_target') &&
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]' || '["ubuntu-24.04"]') }}
+    timeout-minutes: 15
+    steps:
+      - name: Require local Apple Silicon VM before checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY_ID:$GITHUB_ACTOR_ID:$GITHUB_TRIGGERING_ACTOR" = '1494600358:69441812:XXTX-TOP'
+          test "$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH" = self-hosted:macOS:ARM64
+          case "$RUNNER_NAME" in letter-mac-arm64-isolated|letter-mac-arm64-isolated-*) ;; *) exit 1 ;; esac
+          test "$(/usr/bin/uname -m)" = arm64
+          case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
+          echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify project generation and fixed editor bridge
+        run: |
+          python3 -B tests/app-intents-project.py
+          node tests/app-intents-bridge.cjs
+      - name: Verify typed handoff without invoking system Shortcuts
+        run: |
+          swiftc -parse-as-library -target "$(uname -m)-apple-macos13.0" -D LETTER_APP_INTENTS_PREVIEW \
+            packaging/NativeIntents.swift tests/AppIntentsPreviewTest.swift -o "$RUNNER_TEMP/intent-fixture"
+          "$RUNNER_TEMP/intent-fixture"
+      - name: Build isolated Xcode preview and require real App Intents metadata
+        run: python3 -B prototypes/app-intents/build.py --output "$RUNNER_TEMP/letter-intents-proof"
+      - name: Check actual system Shortcuts availability without editing documents
+        run: python3 -B prototypes/app-intents/check_system.py --app "$RUNNER_TEMP/letter-intents-proof/Build/LetterIntentsPreview.app"
+      - name: Preserve preview build diagnostic log only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-intents-build-log
+          path: ${{ runner.temp }}/letter-intents-proof/build.log
+          if-no-files-found: ignore
