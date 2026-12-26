@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Mac 原生正文 · 文种查询</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--blue:#195fb2;--ink:#112b41;--muted:#51667b;--line:#d9e2ec}
+body{margin:0;color:var(--ink);background:#edf2f7;font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1090px;margin:auto;padding:40px 26px}
+header,.eyebrow,.top,.choices,.tag,.bar{display:flex;align-items:center;gap:10px}
+header,.bar{justify-content:space-between}
+.eyebrow{font-size:14px;letter-spacing:.05em;font-weight:600}
+svg{width:28px;flex:none}
+.tag{font-size:12px;color:#5a4c16;background:#fff7d9;box-shadow:inset 0 0 0 1px #e6daaf;padding:4px 11px;border-radius:7px}
+h1{margin:22px 0 6px;font-size:clamp(26px,3.1vw,36px);line-height:1.35;letter-spacing:.005em}
+p{margin:0}
+.intro,footer,.group,.bar,.help{color:var(--muted)}
+.workspace{margin:26px 0 20px;display:grid;grid-template-columns:365px minmax(0,1fr);background:white;border:1px solid var(--line);border-radius:18px;box-shadow:0 5px 26px #183a5810;overflow:hidden}
+aside{padding:18px 14px 12px;background:#f7f9fc;border-right:1px solid var(--line)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:none;background:none;border-radius:8px}
+button:focus-visible,input:focus-visible{outline:3px solid #247ddd;outline-offset:1px}
+input{padding:10px 13px;width:100%;background:white;border:1px solid #bccde0;border-radius:10px;font-size:16px}
+input::placeholder{color:#667b90}
+.choices{gap:3px;margin-top:12px;padding:3px;border-radius:10px;background:#e6ecf3}
+.choices button{flex:auto;padding:5px 1px;font-size:13px;white-space:nowrap}
+.choices button[aria-pressed=true]{background:white;font-weight:600;color:#164b82;box-shadow:0 1px 4px #12294022}
+.bar{font-size:13px;margin:10px 4px 6px}
+.bar button{padding:3px;color:var(--blue)}
+#list{height:366px;overflow:auto;scrollbar-gutter:stable;overscroll-behavior:contain}
+#list button{display:grid;grid-template-columns:1fr auto;text-align:left;width:100%;padding:9px 11px;gap:7px;align-items:center}
+#list button:hover{background:#e9eff7}
+#list button[aria-current=true]{color:white;background:#165daa}
+#list small{font-size:12px;color:var(--muted)}
+#list button[aria-current=true] small{color:#e2eeff}
+article{padding:clamp(23px,3.2vw,42px);min-width:0}
+.group{font-weight:500;font-size:14px}
+h2{font-size:clamp(24px,2.6vw,33px);line-height:1.4;margin:7px 0 18px}
+#route{display:inline-flex;align-items:center;color:#146049;background:#e6f6ef;padding:6px 12px;border-radius:7px;font-size:14px;font-weight:600}
+#route[data-mode=fulltext]{background:#e8f0fd;color:#124b8b}
+#route[data-mode=separate]{background:#f1eff7;color:#58457d}
+ol{margin:24px 0;padding:0;counter-reset:step;list-style:none}
+li{display:flex;align-items:baseline;gap:12px;margin:14px 0;font-size:16px}
+li:before{counter-increment:step;content:counter(step);text-align:center;font-size:13px;font-weight:600;line-height:23px;color:#214f82;background:#edf3fa;border-radius:50%;flex:0 0 23px}
+.shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:26px 0 18px;padding-top:21px;border-top:1px solid var(--line)}
+.shortcuts span{display:flex;align-items:center;gap:8px;font-size:14px}
+kbd{font:600 14px/1.6 -apple-system,BlinkMacSystemFont,sans-serif;white-space:nowrap;min-width:60px;letter-spacing:.08em;text-align:center;padding:1px 6px;background:#f4f7fa;border:1px solid #d3dfeb;border-bottom-width:2px;border-radius:6px}
+.help{font-size:14px}
+footer{font-size:13px;line-height:1.85}
+a{color:var(--blue);text-underline-offset:3px}
+[hidden]{display:none!important}
+@media(max-width:800px){
+ main{padding:22px 14px}.workspace{grid-template-columns:auto;margin:18px 0}
+ aside{border:0;border-bottom:1px solid var(--line);padding:14px}
+ #list{height:145px}article{padding:22px 18px}
+ .shortcuts{gap:10px 7px}.shortcuts span{font-size:13px}
+ .tag{font-size:11px;padding:3px 7px}.eyebrow{font-size:13px;gap:6px}
+}
+@media(max-width:350px){.shortcuts{grid-template-columns:auto}.choices button{font-size:12px}}
+</style>
+<main>
+<header>
+ <div class="eyebrow"><svg viewBox="0 0 28 30" aria-hidden="true" fill="none" stroke="#195fb2" stroke-width="1.9" stroke-linejoin="round"><path d="M5 2h13l6 6v20H5Z" fill="white"/><path d="M17 2v7h7M9 13h11M9 18h11M9 23h7"/></svg>工作联系函助手</div>
+ <span class="tag">Mac 开发版 · 未发布</span>
+</header>
+<h1>这个文种怎么打开原生正文？</h1>
+<p class="intro">按名称或分类查找。适用于支持原生编辑的 macOS 14 及以上开发版，已发布的 1.6.17 未包含此入口。</p>
+<div class="workspace">
+<aside aria-label="选择文种">
+ <input id="search" type="search" aria-label="查找文种或分类" placeholder="查找文种或分类，如“工作日报”" autocomplete="off" spellcheck="false">
+ <div class="choices" role="group" aria-label="按编辑方式筛选">
+ <button data-mode="all" aria-pressed="true">全部</button><button data-mode="direct">直接编辑</button><button data-mode="fulltext">先切全文</button><button data-mode="separate">专用表单</button>
+ </div>
+ <div class="bar"><span id="count" role="status"></span><button id="clear">清除筛选</button></div>
+ <div id="list" aria-label="匹配文种"></div>
+</aside>
+<article aria-live="polite">
+ <p id="group" class="group"></p>
+ <h2 id="title"></h2>
+ <p id="route"></p>
+ <ol id="steps"></ol>
+ <div class="shortcuts" id="shortcuts">
+  <span><kbd>⌥⌘E</kbd>打开正文</span><span><kbd>⌘↩</kbd>完成编辑</span>
+  <span><kbd>⌘F</kbd>查找</span><span><kbd>⌘G</kbd>下一处</span>
+  <span><kbd>⇧⌘G</kbd>上一处</span><span><kbd>Esc</kbd>返回正文</span>
+ </div>
+ <p class="help" id="help"></p>
+</article>
+</div>
+<footer>
+ <p id="scope"></p>
+ <p>逐项结果来自离线页面和模拟 Mac 接口。实窗覆盖范围、系统输入法与安装验证须另行确认。</p>
+ <p>本页离线查询，搜索内容不保存。<a id="proof" target="_blank" rel="noopener noreferrer">在 GitHub 查看对应检查</a></p>
+</footer>
+</main>
+<script>
+'use strict';
+const report=/*RESULT*/null;
+const el=id=>document.getElementById(id);
+const rows=report.results.slice().sort((a,b)=>Number(b.mode==='letter')-Number(a.mode==='letter'));
+const category=r=>r.mode==='letter'||r.mode==='body'?'direct':r.mode;
+const names={direct:'直接编辑',fulltext:'先切全文',separate:'专用表单'};
+const modes=[...document.querySelectorAll('button[data-mode]')];
+const totals=report.counts;
+el('scope').textContent=report.groups+' 类共 '+rows.length+' 个文种。可直接编辑 '+(totals.body+totals.letter)+' 个，先切全文 '+totals.fulltext+' 个，使用专用表单 '+totals.separate+' 个。';
+el('proof').href='https://github.com/XXTX-TOP/letter-assistant/actions/runs/'+report.run;
+let filter='all',active='工作联系函';
+function show(row){
+ const mode=row&&category(row);
+ el('route').hidden=!row;
+ el('shortcuts').hidden=!row||mode==='separate';
+ el('group').textContent=row?row.group:'';
+ el('title').textContent=row?row.kind:'没找到这个文种';
+ el('steps').replaceChildren();
+ if(!row){el('help').textContent='试试缩短搜索词，或清除筛选查看全部文种。';return}
+ active=row.kind;
+ el('route').textContent=mode==='separate'?'在专用表单填写':mode==='fulltext'?'先切换到全文模式':'可直接打开原生正文';
+ el('route').dataset.mode=mode;
+ const steps=mode==='separate'?[
+  '在工作台选择“'+row.kind+'”。',
+  '在原表单逐项填写，保留各字段、表格结构和计算规则。'
+ ]:[
+  '在工作台打开“'+row.kind+'”。',
+  ...(mode==='fulltext'?['点击“编辑全文”，显示完整正文。']:[]),
+  '在“编辑”菜单选择“原生编辑正文（试用）…”，也可点击正文下方的“原生编辑（试用）”。',
+  '输入后点“完成”返回原稿，在工作台保存或导出。'
+ ];
+ for(const text of steps){const li=document.createElement('li');li.textContent=text;el('steps').append(li)}
+ el('help').textContent=mode==='separate'?'这个文种没有可独立替换的普通正文栏，原生正文快捷键不会改写表单。':'原生窗口只编辑纯文字。已有局部格式、正在协作或处于只读状态时，请留在原编辑界面。';
+}
+function refresh(){
+ const term=el('search').value.trim().toLowerCase();
+ const options=rows.filter(r=>(filter==='all'||category(r)===filter)&&(r.group+' '+r.kind).toLowerCase().includes(term));
+ for(const b of modes)b.setAttribute('aria-pressed',String(b.dataset.mode===filter));
+ const selected=options.find(r=>r.kind===active)||options[0];
+ show(selected);
+ el('count').textContent='匹配 '+options.length+' 个文种';
+ el('list').replaceChildren();
+ for(const r of options){
+  const b=document.createElement('button'),label=document.createElement('span'),type=document.createElement('small');
+  label.textContent=r.kind;type.textContent=names[category(r)];b.append(label,type);
+  b.setAttribute('aria-current',String(selected===r));
+  b.onclick=()=>{el('list').querySelector('[aria-current=true]')?.setAttribute('aria-current','false');b.setAttribute('aria-current','true');show(r)};
+  el('list').append(b);
+ }
+ el('list').scrollTop=0;
+ const cur=el('list').querySelector('[aria-current=true]');
+ if(cur&&cur.offsetTop-el('list').offsetTop>el('list').clientHeight-cur.offsetHeight)
+  el('list').scrollTop=cur.offsetTop-el('list').offsetTop;
+}
+for(const b of modes)b.onclick=()=>{filter=b.dataset.mode;refresh()};
+el('search').oninput=refresh;
+el('clear').onclick=()=>{el('search').value='';filter='all';active='工作联系函';refresh();el('search').focus()};
+refresh();
+</script>
+</html>

@@ -5,7 +5,7 @@ require('../hosted-only.cjs');
 const {chromium}=require('playwright-core');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
-const {writeFileSync}=require('node:fs');
+const {readFileSync,writeFileSync}=require('node:fs');
 const path=require('node:path');
 const api=require('../../src/project.js');
 
@@ -91,7 +91,56 @@ function fields(kind){
   }
   const report={sha:process.env.GITHUB_SHA,suite:'mac-body-catalog',environment:'offline-chromium-mock',
    templates:results.length,groups:api.catalog.groups.size,counts,results};
-  if(process.argv[3])writeFileSync(process.argv[3],JSON.stringify(report,null,2)+'\n',{flag:'wx'});
+  if(process.argv[3]){
+   const json=process.argv[3],html=json.replace(/\.json$/,'.html');
+   assert.notEqual(html,json);
+   assert.match(process.env.GITHUB_RUN_ID,/^[1-9]\d*$/);
+   report.run=process.env.GITHUB_RUN_ID;
+   const template=readFileSync(path.join(__dirname,'native-body-guide.html'),'utf8');
+   const slot='/*RESULT*/null';
+   assert.equal(template.split(slot).length,2);
+   const data=JSON.stringify(report).replaceAll('<','\\u003c');
+   writeFileSync(json,JSON.stringify(report,null,2)+'\n',{flag:'wx'});
+   writeFileSync(html,template.replace(slot,()=>data),{flag:'wx'});
+   // Read the actual self-contained file offline, including narrow screens.
+   const guide=await browser.newPage({offline:true});
+   guide.setDefaultTimeout(4000);
+   guide.on('pageerror',()=>failures.push('guide exception'));
+   guide.on('request',r=>{if(!r.url().startsWith('file:'))failures.push('guide network request')});
+   await guide.goto(pathToFileURL(path.resolve(html)).href);
+   const search=guide.locator('#search'),title=guide.locator('#title'),items=guide.locator('#list button');
+   const wideEnough=()=>guide.evaluate(()=>document.documentElement.scrollWidth<=innerWidth);
+   for(const [size,width,height] of [['desktop',1240,940],['mobile',390,844]]){
+    await guide.setViewportSize({width,height});
+    await guide.locator('#clear').click();
+    assert.equal(await items.count(),results.length);
+    assert.equal(await title.textContent(),'工作联系函');
+    assert(await wideEnough());
+    await guide.screenshot({path:html.replace('.html','-'+size+'.png'),fullPage:true});
+    await guide.locator('button[data-mode=fulltext]').click();
+    assert.equal(await items.count(),counts.fulltext);
+    await search.fill('会议通知');
+    assert.equal(await items.count(),1);
+    assert((await guide.locator('#steps').textContent()).includes('编辑全文'));
+    await guide.locator('#clear').click();
+    await search.fill('工程整改进度汇报');
+    assert.equal(await title.textContent(),'工程整改进度汇报（集团版）');
+    assert(!await guide.locator('#shortcuts').isVisible());
+    assert(await wideEnough());
+    await search.fill('不匹配的合成用例');
+    assert.equal(await items.count(),0);
+    assert(!await guide.locator('#route').isVisible());
+    await guide.locator('#clear').click();
+    await guide.locator('button[data-mode=direct]').click();
+    assert.equal(await items.count(),counts.letter+counts.body);
+    await search.fill('公告');
+    await guide.locator('#list').getByText('公告',{exact:true}).click();
+    assert.equal(await title.textContent(),'公告');
+    assert(await guide.locator('#shortcuts').isVisible());
+   }
+   assert.deepEqual(failures,[]);
+   console.log('PASS offline template guide, name search, filter states and wide/narrow layouts');
+  }
   console.log('PASS offline Mac template entry and protected specialized inputs',results.length,counts);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -10,6 +10,7 @@ on:
       - 'src/preview.js'
       - 'src/marks-ui.js'
       - 'tests/mac-perf/native-body-*.cjs'
+      - 'tests/mac-perf/native-body-guide.html'
       - 'tests/short-completion*.cjs'
       - 'tests/semantic-*.cjs'
       - 'packaging/*.swift'
@@ -40,6 +41,7 @@ on:
       - 'src/preview.js'
       - 'src/marks-ui.js'
       - 'tests/mac-perf/native-body-*.cjs'
+      - 'tests/mac-perf/native-body-guide.html'
       - 'tests/short-completion*.cjs'
       - 'build.py'
       - '.github/workflows/semantic-session.yml'
@@ -77,7 +79,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: mac-body-catalog-${{ github.sha }}
-          path: ${{ runner.temp }}/mac-body-catalog.json
+          path: |
+            ${{ runner.temp }}/mac-body-catalog.json
+            ${{ runner.temp }}/mac-body-catalog.html
+            ${{ runner.temp }}/mac-body-catalog-desktop.png
+            ${{ runner.temp }}/mac-body-catalog-mobile.png
           if-no-files-found: error
           retention-days: 10
       - name: Check read-only local commands alongside exact filing search (synthetic bridges)
