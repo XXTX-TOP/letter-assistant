@@ -217,10 +217,34 @@ projectUI=(()=>{
   }
   return true;
  }
- function choose(name,supplied=null,discard=false,variant=''){
+ let opening=0;
+ function choose(name,supplied=null,discard=false,variant='',verified=null){
+  const ticket=++opening;
   if(window.letterPeers?.guard())return false;
   if(!items.has(name))return false;
   if(name===kind&&!supplied&&!variant){browse(false);workspace.leave();return true}
+  // Small auto-saves can live in text storage. Decode before touching the
+  // current editor. Superseded restoration must not switch or save a draft.
+  if(!supplied&&name===api.dispatch.kind&&!photoDrafts.active(name)){
+   const raw=read(draftKey(name,''));
+   if(verified&&verified.raw!==raw)return false;
+   if(raw&&!verified){
+    try{
+     const d=api.normalize(JSON.parse(raw));
+     if(d.kind!==name)throw Error('草稿文种不符。');
+     if(d.blocks?.length){
+      const at=stamp,rev=revision;
+      const valid=()=>ticket===opening&&stamp===at&&revision===rev&&!photoDrafts.active(name);
+      api.dispatch.verifyImages(d,undefined,valid).then(()=>{
+       if(valid())
+        choose(name,null,discard,variant,{raw,d});
+      }).catch(e=>{if(ticket===opening)say(e)});
+      return false;
+     }
+     verified={raw,d};
+    }catch(e){say(e);return false}
+   }
+  }
   if(!discard&&!canSwitch())return false;
   let d=supplied,recovered=false,baseline;
   if(name!==original&&!d){
@@ -228,8 +252,9 @@ projectUI=(()=>{
    if(type&&!projectContract.variants.includes(type))return false;
    baseline=read(draftKey(name,type));
    const s=photoDrafts.active(name)?null:baseline;
+   if(verified&&verified.raw!==s)return false;
    if(s){
-    try{d=api.normalize(JSON.parse(s));if(d.kind!==name||type&&d.contract.type!==type)throw Error();recovered=true}
+    try{d=verified?verified.d:api.normalize(JSON.parse(s));if(d.kind!==name||type&&d.contract.type!==type)throw Error();recovered=true}
     catch(_){notify('该文种的本机草稿读取失败，请打开已保存的文件。');return false}
    }else{
     d=api.blank(name);

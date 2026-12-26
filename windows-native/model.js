@@ -467,6 +467,10 @@ const windowsModel=(()=>{
   q[key]=prior.concat(rows);
  }
  function inputs(values){
+  if(d.dispatch)for(const [key,value] of Object.entries(values)){
+   if(!projectDocs.dispatch.xmlText(value)||(/^blocks\.\d+\.caption$/.test(key)&&!projectDocs.dispatch.captionOK(value)))
+    throw Error('文字含不完整字符或图注过长，请核对原稿。');
+  }
   for(const [path,value] of Object.entries(values)){
    if(path==='embed'){d.embed=value==='1';continue}
    if(!userKeys.has(path)||typeof value!=='string')throw Error('字段格式错误');

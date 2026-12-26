@@ -203,6 +203,123 @@ func inspectAttachments(data map[string]any) (manifest, error) {
 	return result, nil
 }
 
+// Only an EXIF orientation of 5..8 exchanges the displayed axes.
+// Exif offsets are relative to the TIFF header, never the JPEG itself.
+func dispatchAxes(data []byte) (bool, error) {
+	var rotate, found bool
+	if len(data) < 16 || !bytes.HasPrefix(data, []byte{0xff, 0xd8}) || !bytes.HasSuffix(data, []byte{0xff, 0xd9}) {
+		return false, errAttachment
+	}
+	for pos := 2; pos+4 <= len(data); {
+		if data[pos] != 0xff {
+			return false, errAttachment
+		}
+		for pos < len(data) && data[pos] == 0xff {
+			pos++
+		}
+		if pos+3 > len(data) {
+			return false, errAttachment
+		}
+		tag := data[pos]
+		pos++
+		length := int(binary.BigEndian.Uint16(data[pos:]))
+		if length < 2 || length > len(data)-pos-2 {
+			return false, errAttachment
+		}
+		part := data[pos+2 : pos+length]
+		pos += length
+		if tag == 0xda {
+			return rotate, nil
+		}
+		if tag != 0xe1 || len(part) < 14 || !bytes.HasPrefix(part, []byte("Exif\x00\x00")) {
+			continue
+		}
+		t := part[6:]
+		var order binary.ByteOrder
+		switch string(t[:2]) {
+		case "II":
+			order = binary.LittleEndian
+		case "MM":
+			order = binary.BigEndian
+		default:
+			return false, errAttachment
+		}
+		start := order.Uint32(t[4:])
+		if order.Uint16(t[2:]) != 42 || start < 8 || start > uint32(len(t)-2) {
+			return false, errAttachment
+		}
+		entries := int(order.Uint16(t[start:]))
+		records := t[start+2:]
+		if entries > len(records)/12 {
+			return false, errAttachment
+		}
+		for i := 0; i < entries; i++ {
+			entry := records[i*12:]
+			if order.Uint16(entry) != 274 {
+				continue
+			}
+			value := order.Uint16(entry[8:])
+			if found || order.Uint16(entry[2:]) != 3 || order.Uint32(entry[4:]) != 1 || value < 1 || value > 8 {
+				return false, errAttachment
+			}
+			found = true
+			rotate = value >= 5
+		}
+	}
+	return false, errAttachment
+}
+
+// Decode only once, during host seeding. DecodeConfig alone accepts a
+// truncated image. Bound the raw dimensions before allocating pixel buffers.
+func verifyOriginal(data []byte, a asset, dispatch bool) error {
+	cfg, kind, e := image.DecodeConfig(bytes.NewReader(data))
+	if e != nil || kind != a.Kind {
+		return errAttachment
+	}
+	w, h := cfg.Width, cfg.Height
+	if !dispatch {
+		if w == a.W && h == a.H || w == a.H && h == a.W {
+			return nil
+		}
+		return errAttachment
+	}
+	if w <= 0 || h <= 0 || w > 12000 || h > 12000 || w*h > 24000000 {
+		return errAttachment
+	}
+	switch kind {
+	case "jpeg":
+		rotate, err := dispatchAxes(data)
+		if err != nil {
+			return err
+		}
+		if rotate {
+			w, h = h, w
+		}
+	case "png":
+		if !bytes.HasSuffix(data, []byte("\x00\x00\x00\x00IEND\xae\x42\x60\x82")) {
+			return errAttachment
+		}
+		for off := 8; off+12 <= len(data); {
+			n := binary.BigEndian.Uint32(data[off:])
+			if n > uint32(len(data)-off-12) || string(data[off+4:off+8]) == "acTL" {
+				return errAttachment
+			}
+			off += 12 + int(n)
+		}
+	default:
+		return errAttachment
+	}
+	if w != a.W || h != a.H {
+		return errAttachment
+	}
+	reader := bytes.NewReader(data)
+	decoded, actual, err := image.Decode(reader)
+	if err != nil || actual != kind || decoded.Bounds().Dx() != cfg.Width || decoded.Bounds().Dy() != cfg.Height || kind == "png" && reader.Len() != 0 {
+		return errAttachment
+	}
+	return nil
+}
+
 func (s *session) seed(lines <-chan command) error {
 	if !s.me.Host || s.working == nil || len(s.working.attach.order) == 0 {
 		return nil
@@ -232,8 +349,7 @@ func (s *session) seed(lines <-chan command) error {
 		if digest(data) != id {
 			return errAttachment
 		}
-		cfg, kind, e := image.DecodeConfig(bytes.NewReader(data))
-		if e != nil || kind != a.Kind || !(cfg.Width == a.W && cfg.Height == a.H || cfg.Width == a.H && cfg.Height == a.W) {
+		if verifyOriginal(data, a, s.working.dispatchImages()) != nil {
 			return errAttachment
 		}
 		files[id] = data

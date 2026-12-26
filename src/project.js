@@ -142,13 +142,81 @@ const projectDocs=(()=>{
   const defaults=()=>({prefix:'',year:'',serial:'',note:false});
   // An occurrence owns its caption. Reusing an original never links captions.
   const photoLimit=12,photoBytes=10*1024*1024,captionLimit=240;
+  const xmlText=s=>typeof s==='string'&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff\ufffe\uffff]/u.test(s);
+  const captionOK=s=>xmlText(s)&&s.length<=captionLimit&&!/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(s);
   const validSlot=b=>b&&typeof b==='object'&&!Array.isArray(b)&&Object.keys(b).length===4&&
    b.kind==='photo'&&typeof b.id==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(b.id)&&
-   typeof b.caption==='string'&&b.caption.length<=captionLimit&&!/[\u0000-\u001f\u007f-\u009f\u2028\u2029\ufffe\uffff]/.test(b.caption)&&
+   captionOK(b.caption)&&
    Array.isArray(b.pics)&&b.pics.length===1;
   // Peer originals are frozen and shared across successive caption edits.
   // Reuse the validated picture without scanning megabytes on each keystroke.
-  const frozenPhotos=new WeakMap();
+  // Minimal synchronous envelope check for draft preparation, including
+  // standalone JS. Decode pixels separately at I/O boundaries, never on typing.
+  function checkOriginal(p){
+   const invalid=()=>{throw Error('附图尺寸与原图不符，或图片不完整，请核对原稿。')};
+   const data=node?Buffer.from(p.url.slice(p.url.indexOf(',')+1),'base64'):from64(p.url);
+   const v=new DataView(data.buffer,data.byteOffset,data.byteLength),end=data.length;
+   const u16=i=>v.getUint16(i),u32=i=>v.getUint32(i);
+   let w=0,h=0;
+   if(p.url.startsWith('data:image/png;')){
+    if(end<57||u32(0)!==0x89504e47||u32(4)!==0x0d0a1a0a||u32(8)!==13||u32(12)!==0x49484452)invalid();
+    w=u32(16);h=u32(20);
+    let content=false,complete=false;
+    for(let pos=33;pos+12<=end;){
+     const n=u32(pos),type=u32(pos+4);
+     if(n>end-pos-12||type===0x49484452||type===0x6163544c)invalid();
+     if(type===0x49444154&&n)content=true;
+     pos+=n+12;
+     if(type===0x49454e44){complete=!n&&pos===end&&u32(pos-4)===0xae426082;break}
+    }
+    if(!content||!complete)invalid();
+   }else{
+    if(end<16||u16(0)!==0xffd8||u16(end-2)!==0xffd9)invalid();
+    let scan=false,rotate=false,orientation=false;
+    for(let pos=2;pos+4<=end;){
+     if(data[pos]!==255)invalid();
+     while(data[pos]===255)pos++;
+     if(pos+3>end)invalid();
+     const tag=data[pos++],n=u16(pos),next=pos+n;
+     if(n<2||next>end-2)invalid();
+     if(tag>=0xc0&&tag<=0xc2){
+      if(n<8||w)invalid();
+      h=u16(pos+3);w=u16(pos+5);
+     }else if(tag===0xe1&&n>=16&&u32(pos+2)===0x45786966&&u16(pos+6)===0){
+      const start=pos+8,little=u16(start)===0x4949;
+      const short=i=>v.getUint16(i,little),long=i=>v.getUint32(i,little);
+      if((!little&&u16(start)!==0x4d4d)||short(start+2)!==42)invalid();
+      const dir=start+long(start+4);
+      if(dir<start+8||dir+2>next||dir+2+short(dir)*12>next)invalid();
+      for(let j=dir+2;j<dir+2+short(dir)*12;j+=12){
+       if(short(j)!==274)continue;
+       const value=short(j+8);
+       if(orientation||short(j+2)!==3||long(j+4)!==1||value<1||value>8)invalid();
+       orientation=true;rotate=value>=5;
+      }
+     }else if(tag===0xda){scan=n>=6&&next<end-2;break}
+     pos=next;
+    }
+    if(!scan)invalid();
+    if(rotate)[w,h]=[h,w];
+   }
+   if(w!==p.w||h!==p.h)invalid();
+  }
+  const decoded=new WeakSet();
+  async function verifyImages(d,create=()=>new Image(),active=()=>true){
+   if(d.kind!==kind||!d.blocks?.length)return;
+   const verified=new Set();
+   for(const b of photos(d.blocks)){
+    if(!active())return;
+    const p=b.pics[0];
+    if(decoded.has(p)||verified.has(p.url))continue;
+    const image=create();image.src=p.url;
+    try{await image.decode()}catch(_){throw Error('附图无法完整解码，已保留原稿。')}
+    if(image.naturalWidth!==p.w||image.naturalHeight!==p.h)throw Error('附图尺寸与原图不符，已保留原稿。');
+    verified.add(p.url);decoded.add(p);
+   }
+  }
+  const frozenPhotos=new WeakMap(),inspected=new WeakSet();
   function original(pic){
    if(!pic||typeof pic!=='object'||!Object.isFrozen(pic))return forms.picture(pic);
    if(!frozenPhotos.has(pic))frozenPhotos.set(pic,forms.picture(pic));
@@ -167,6 +235,7 @@ const projectDocs=(()=>{
     const size=refs?p.size:(p.url.length-p.url.indexOf(',')-1)*.75-(p.url.endsWith('==')?2:p.url.endsWith('=')?1:0);
     if(!Number.isInteger(size)||size<1||size>8388608||(left-=size)<0)
      throw Error('请使用单张不超过 8 MB、合计不超过 10 MB 的 JPG 或 PNG 附图。');
+    if(!refs&&!inspected.has(p)){checkOriginal(p);inspected.add(p)}
     return {kind:'photo',id:b.id,caption:b.caption,pics:[p]};
    });
   }
@@ -217,7 +286,7 @@ const projectDocs=(()=>{
    if(!q||typeof q!=='object'||Array.isArray(q)||typeof q.note!=='boolean'||
     Object.keys(q).some(k=>!Object.prototype.hasOwnProperty.call(defaults(),k))||
     Object.entries({prefix:36,year:4,serial:20}).some(([k,len])=>
-     typeof q[k]!=='string'||q[k].length>len||/[\u0000-\u001f\u0085\u2028\u2029\ufffe\uffff]/.test(q[k])))
+     !xmlText(q[k])||q[k].length>len||/[\u0000-\u001f\u0085\u2028\u2029\ufffe\uffff]/.test(q[k])))
     throw Error('印发通知的发文字号或附注格式有误。');
    if(!['plain','red'].includes(d.layout)||d.standard!=='official')throw Error('印发通知请选择公开稿或红头印发稿。');
    d.dispatch={...q};
@@ -332,7 +401,7 @@ const projectDocs=(()=>{
    d.body=rest.join('\n');
    return d;
   }
-  return {kind,blank,photos,appendPhotos,photoLimit,photoBytes,captionLimit,number,issuePart,issueTemplate,parseNumber,normalize,fullTitle,parse,fillable,gap};
+  return {kind,blank,xmlText,captionOK,photos,verifyImages,appendPhotos,photoLimit,photoBytes,captionLimit,number,issuePart,issueTemplate,parseNumber,normalize,fullTitle,parse,fillable,gap};
  })();
  const noticeEnding=kind=>kind==='公告'?'的公告':kind==='对外通知'?'的通知':'';
  function completeTitle(kind,value){
@@ -421,6 +490,7 @@ const projectDocs=(()=>{
   for(const k of Object.keys(input))check(k==='marks'||k==='typography'||k==='generated'||(k==='blocks'&&d.kind===dispatch.kind)||Object.hasOwnProperty.call(base,k),'未知文书字段 '+k);
   for(const [k,max] of Object.entries(schema)){
    check(typeof d[k]==='string'&&d[k].length<=max,'字段缺失或过长 '+k);
+   if(d.kind===dispatch.kind)check(dispatch.xmlText(d[k]),'文字含不完整字符，请核对 '+k);
    d[k]=clean(d[k]);
    if(!['body','attachments','afterTable','confirmation','attendees','excused'].includes(k))check(!d[k].includes('\n'),'请使用单行字段 '+k);
   }
@@ -437,7 +507,7 @@ const projectDocs=(()=>{
   }
   if(d.kind===fix.kind)d.rect=fix.normalize(d,strict);
   if(d.kind===work.kind)d.job=work.normalize(d,strict);
-  const row=(r,limit)=>Array.isArray(r)&&r.length===3&&r.every(s=>typeof s==='string'&&s.length<=limit&&!/[\r\n]/.test(s));
+  const row=(r,limit)=>Array.isArray(r)&&r.length===3&&r.every(s=>typeof s==='string'&&s.length<=limit&&(d.kind!==dispatch.kind||dispatch.xmlText(s))&&!/[\r\n]/.test(s));
   check(row(d.headers,28)&&d.headers.every(s=>s.trim()),'请填写三列表头。');
   check(Array.isArray(d.rows)&&d.rows.length<=200&&d.rows.every(r=>row(r,200)),'最多 200 行，每个单元格最多 200 字。');
   if(d.kind===request.kind)d.request=request.normalize(d,strict);
@@ -464,7 +534,7 @@ const projectDocs=(()=>{
   if(strict&&d.request)check(!request.header(d,style(d).geo).wide,'页眉文号过长，请缩短项目简称或改用简短的自定文号。');
   if(d.generated!==undefined){
    check(d.generated&&typeof d.generated==='object'&&!Array.isArray(d.generated)&&Object.keys(d.generated).length<=1000,'预览标记格式错误。');
-   for(const [key,s] of Object.entries(d.generated))check(/^p\d{1,5}$/.test(key)&&typeof s==='string'&&s.length<=50000,'预览标记内容错误。');
+   for(const [key,s] of Object.entries(d.generated))check(/^p\d{1,5}$/.test(key)&&typeof s==='string'&&s.length<=50000&&(d.kind!==dispatch.kind||dispatch.xmlText(s)),'预览标记内容错误。');
   }
   marks.normalize(input,d);
   if(d.generated){

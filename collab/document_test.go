@@ -341,3 +341,53 @@ func TestJointDispatchCompatibilityAndConflict(t *testing.T) {
 		t.Fatal("foreign photo slots", err)
 	}
 }
+
+func TestDispatchHeaderBeforePhotos(t *testing.T) {
+	_, ref, _ := sampleAttachment(t)
+	fields := dispatchWithPhotos([]any{map[string]any{"id": "a", "kind": "photo", "caption": "北侧", "pics": []asset{ref}}})
+	raw, err := json.Marshal(fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, err := readDoc(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []struct{ path, s string }{
+		{"dispatch.prefix", strings.Repeat("甲", 37)}, {"dispatch.prefix", "甲\n发"}, {"dispatch.prefix", "甲〔"},
+		{"dispatch.year", "12345"}, {"dispatch.year", "２０２Ａ"}, {"dispatch.year", "0000"},
+		{"dispatch.serial", "0"}, {"dispatch.serial", "01号"}, {"dispatch.serial", strings.Repeat("1", 21)},
+		{"title", "含\uffff字符"}, {"date", "2026-02-30"}, {"body", "含\u0002字符"},
+	} {
+		value, _ := json.Marshal(bad.s)
+		patch, e := json.Marshal([]change{{Path: strings.Split(bad.path, "."), Replace: value}})
+		if e != nil {
+			t.Fatal(e)
+		}
+		if _, e = applyPatch(base, patch); e == nil {
+			t.Fatal("accepted invalid", bad.path)
+		}
+	}
+	for _, tc := range []struct {
+		caption string
+		valid   bool
+	}{
+		{strings.Repeat("中", 238) + `\uD83D\uDE00`, true},
+		{strings.Repeat("中", 239) + `\uD83D\uDE00`, false},
+		{strings.Repeat("中", 239) + `\uD83D`, false}, {`\uDE00`, false}, {`\uD83D\u0041`, false},
+		{`\\uD83D`, true}, {"\ufffd", true},
+	} {
+		_, e := readDoc(bytes.Replace(raw, []byte("北侧"), []byte(tc.caption), 1))
+		if (e == nil) != tc.valid {
+			t.Fatal("escaped UTF-16", tc.valid, e)
+		}
+	}
+	q := fields["dispatch"].(map[string]any)
+	for _, serial := range []string{"", "００１"} {
+		q["prefix"], q["year"], q["serial"] = "甲发", "２０２６", serial
+		b, _ := json.Marshal(fields)
+		if _, e := readDoc(b); e != nil {
+			t.Fatal("editable or full-width", e)
+		}
+	}
+}

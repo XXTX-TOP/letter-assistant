@@ -42,15 +42,7 @@ function desktopPeerPhotos(inspect){
  }
  function stage(d,emit,event){
   if(!dispatch(d)||d.blocks===undefined){ensure(!slots?.length);slots=[];return false}
-  p.checkMedia(d,true);ensure(d.blocks.length);
-  const header={...d};delete header.blocks;
-  if(d.marks){
-   // Validate caption offsets while the reference list still exists.
-   // A header without pictures cannot resolve blocks.N.caption by itself.
-   textMarks.validate(d);
-   header.marks=Object.fromEntries(Object.entries(d.marks).filter(([path])=>!path.startsWith('blocks.')));
-  }
-  p.check(header);
+  p.checkOffer(d);
   if(slots){
    ensure(slots.length===d.blocks.length&&slots.every(({id,ref},i)=>
     id===d.blocks[i].id&&p.matches(ref,d.blocks[i].pics[0])));

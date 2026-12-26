@@ -78,6 +78,19 @@ const peerPresentation=(()=>{
    }
   }else pictures(doc.sheet.photos,12);
  }
+ // Validate the whole view before consent or fetch. The document model
+ // expects URLs, so validate marks against the original slots first.
+ function checkOffer(d){
+  checkMedia(d,true);
+  if(d.kind!=='印发通知')return;
+  if(d.number!==''||!d.blocks?.length)throw Error('共享印发通知的文号或附图不完整。');
+  const header={...d};delete header.blocks;
+  if(d.marks!==undefined){
+   (node?require('./marks.js'):textMarks).validate(d);
+   header.marks=Object.fromEntries(Object.entries(d.marks).filter(([key])=>!key.startsWith('blocks.')));
+  }
+  check(header);
+ }
  function check(doc,media=false){
   if(!doc||typeof doc!=='object')throw Error('请先打开文书。');
   if(!media&&(doc.blocks?.length||doc.sheet?.photos?.length))throw Error('当前客户端不支持共享附页和现场照片。');
@@ -90,6 +103,8 @@ const peerPresentation=(()=>{
       ['issuer','dept','date','attachments','title','body','to','number','standard','layout'].some(k=>typeof doc[k]!=='string')))
     throw Error('印发通知的署名、日期或附件字段不完整，请双方更新后再共享。');
    const draft=docs.normalize(doc);
+   if(doc.kind==='印发通知'&&['prefix','year','serial'].some(k=>docs.dispatch.issuePart(k,draft.dispatch[k])===null))
+    throw Error('印发通知的发文字号有误，请核对机关代字、年份和序号。');
    if(draft.noticeLogos&&Object.values(draft.noticeLogos).some(v=>typeof v!=='string'))
     throw Error('自定义页眉图片仅随本机文稿保存。请在副本中选择内置标识后再共享。');
    // A missing section must not turn into local project defaults. An
@@ -263,6 +278,6 @@ const peerPresentation=(()=>{
   const up=(s.out/1024).toFixed(1),down=(s.in/1024).toFixed(1);
   return '版本 '+s.rev+'   ·   已发 '+up+' KB   ·   收到 '+down+' KB';
  }
- return {name,member,status,compact,editStream,decision,summary,revision,check,checkMedia,wire,mapPictures,photoTransfer,step,encoded,matches,match,move,heading,description};
+ return {name,member,status,compact,editStream,decision,summary,revision,check,checkMedia,checkOffer,verifyDispatchImages:(...args)=>docs.dispatch.verifyImages(...args),wire,mapPictures,photoTransfer,step,encoded,matches,match,move,heading,description};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=peerPresentation;

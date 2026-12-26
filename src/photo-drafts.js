@@ -178,6 +178,7 @@ const photoDrafts=(()=>{
   }
   const draft=A.unpack(raw,h.photos.map(key=>urls.get(key)));
   ensure((draft.kind||'工作联系函')===h.kind,'文种与保存记录不符。');
+  if(draft.kind==='印发通知'&&draft.blocks?.length)await projectDocs.dispatch.verifyImages(draft);
   return draft;
  }
  async function remove(h){

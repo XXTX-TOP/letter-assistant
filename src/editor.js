@@ -183,7 +183,12 @@ $('load').onchange=async e=>{
  if(/\.(?:docx?|dotx|wps|docm)$/i.test(f.name))return importFiles([f]);
  if(f.size>120*1024*1024)return notify('草稿超过 120 MB，无法读取。');
  try{
+  const rev=revision,at=projectUI.stamp;
   const doc=JSON.parse(await f.text());
+  if(doc?.format===projectDocs.format&&doc.kind===projectDocs.dispatch.kind&&doc.blocks?.length){
+   await projectDocs.dispatch.verifyImages(doc);
+   if(at!==projectUI.stamp||rev!==revision||!ready(true))return;
+  }
   if(doc?.format===templatePreset.format)return wordSession.presets.open(doc);
   if(doc?.format===projectDocs.format)return projectUI.openDraft(doc,false,f.name);
   const d=validDraft(doc);

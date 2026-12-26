@@ -13,7 +13,8 @@ function roomPhotos(post,progress,accept,fail){
  // Hosts pin data URLs before backup. Guests pin references before fetching.
  function pin(d,remote){
   ensure(alive&&!slots);
-  peerPresentation.checkMedia(d,remote);
+  if(remote&&d.kind==='印发通知'&&d.blocks!==undefined)peerPresentation.checkOffer(d);
+  else peerPresentation.checkMedia(d,remote);
   slots=groups(d).map(({kind,id,pics})=>({kind,id,pics:pics.map(p=>Object.freeze({...p}))}));
   return slots.flatMap(b=>b.pics);
  }
@@ -56,6 +57,10 @@ function roomPhotos(post,progress,accept,fail){
  // Never put original bytes in a draft change or the revision history.
  async function host(command,d){
   verify(d);
+  if(d.kind==='印发通知'){
+   await peerPresentation.verifyDispatchImages(d,()=>new Image(),()=>alive);
+   if(!alive)return;
+  }
   const all=slots.flatMap(b=>b.pics);
   for(const [index,p] of all.entries()){
    if(!alive)return;

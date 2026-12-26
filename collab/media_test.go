@@ -2,9 +2,11 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"image"
+	"image/jpeg"
 	"image/png"
 	"strconv"
 	"strings"
@@ -328,4 +330,53 @@ func BenchmarkSharedBinaryPhotoPiece(b *testing.B) {
 			b.Fatal("frame")
 		}
 	}
+}
+
+func TestDispatchOriginalPreflight(t *testing.T) {
+	_, ref, pngData := sampleAttachment(t)
+	// Only a real orientation tag can exchange axes. Recompute each digest
+	// so a checksum mismatch cannot hide a dimension or decoding defect.
+	verify := func(label string, b []byte, kind string, w, h int, valid bool) {
+		t.Helper()
+		r := asset{SHA: digest(b), Size: len(b), Kind: kind, W: w, H: h}
+		raw, e := json.Marshal(dispatchWithPhotos([]any{map[string]any{"id": "p", "kind": "photo", "caption": "北侧", "pics": []asset{r}}}))
+		if e != nil {
+			t.Fatal(e)
+		}
+		doc, e := readDoc(raw)
+		if e != nil {
+			t.Fatal(label, e)
+		}
+		s := session{ctx: context.Background(), me: person{ID: strings.Repeat("a", 64), Name: "甲", Host: true}, emit: func(event) {}, dispatch: true, dispatchPhotos: true}
+		s.startDocument(doc, 1)
+		err := s.seed(seedCommands(r, b))
+		if valid {
+			if err != nil || !bytes.Equal(s.assets[r.SHA], b) {
+				t.Fatal(label, "lost original", err)
+			}
+		} else if err == nil || len(s.assets) != 0 {
+			t.Fatal(label, "invalid file published")
+		}
+	}
+	verify("png", pngData, "png", ref.W, ref.H, true)
+	verify("swapped png", pngData, "png", ref.H, ref.W, false)
+	verify("cut png", pngData[:len(pngData)-1], "png", ref.W, ref.H, false)
+	damaged := bytes.Clone(pngData)
+	damaged[48] ^= 1
+	verify("bad pixels with valid file digest", damaged, "png", ref.W, ref.H, false)
+	var out bytes.Buffer
+	if err := jpeg.Encode(&out, image.NewRGBA(image.Rect(0, 0, 31, 17)), nil); err != nil {
+		t.Fatal(err)
+	}
+	jpg := out.Bytes()
+	verify("jpeg", jpg, "jpeg", 31, 17, true)
+	verify("swapped jpeg", jpg, "jpeg", 17, 31, false)
+	verify("cut jpeg", jpg[:len(jpg)-2], "jpeg", 31, 17, false)
+	// APP1, little-endian TIFF, orientation=6, no next directory.
+	tag := []byte{255, 225, 0, 34, 'E', 'x', 'i', 'f', 0, 0, 'I', 'I', 42, 0, 8, 0, 0, 0, 1, 0, 18, 1, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0}
+	rotated := append(append(bytes.Clone(jpg[:2]), tag...), jpg[2:]...)
+	verify("rotated jpeg", rotated, "jpeg", 17, 31, true)
+	verify("raw axes despite rotation", rotated, "jpeg", 31, 17, false)
+	rotated[16] = 255
+	verify("invalid TIFF offset", rotated, "jpeg", 17, 31, false)
 }

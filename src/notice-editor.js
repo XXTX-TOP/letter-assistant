@@ -143,7 +143,10 @@ function makeDispatchEditor({api,visible,input,changedDoc,sync,kind}){
    caption.id='dispatchPhoto'+i;caption.dataset.richPath='blocks.'+i+'.caption';
    caption.maxLength=rule.captionLimit;caption.value=b.caption;
    caption.placeholder='例如：东侧出入口施工范围';
-   caption.oninput=e=>{b.caption=caption.value;changedDoc(caption.id,e)};
+   caption.oninput=e=>{
+    if(!rule.captionOK(caption.value)){caption.value=b.caption;notify('图注含不完整字符或超过长度，请保留完整文字。');return}
+    b.caption=caption.value;changedDoc(caption.id,e);
+   };
    field.append(caption);row.append(image,field);
    function action(text,remove){
     const button=document.createElement('button');

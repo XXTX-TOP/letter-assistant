@@ -10,16 +10,17 @@ const program=new vm.Script(source('word-letter')+'\n'+source('peer-media'));
 const {step,w,h,picture,original,bytes}=require('./peer-pictures.cjs');
 const hash=async blob=>createHash('sha256').update(Buffer.from(await blob.arrayBuffer())).digest('hex');
 const copy=value=>JSON.parse(JSON.stringify(value));
-function end({consent=true,post,digest=hash}={}){
+function end({consent=true,post,digest=hash,decode}={}){
  const sent=[],opened=[],errors=[],jobs=[];
  const ctx={peerPresentation:peer,wordArchive:{},Blob,from64:url=>bytes({url}),
   photoSource:url=>new Blob([bytes({url})],{type:'image/png'}),filing:{photoDigest:hash,digest},
   Image:class{async decode(){
+   if(decode)return decode(this);
    const png=bytes({url:this.src});
    assert.equal(inflateSync(png.subarray(41,41+png.readUInt32BE(33))).length,(w*3+1)*h);
    this.naturalWidth=png.readUInt32BE(16);this.naturalHeight=png.readUInt32BE(20);
   }},
-  confirm:()=>consent,setTimeout:cb=>jobs.push(cb),clearTimeout:()=>{jobs.length=0}};
+  confirm:()=>typeof consent==='function'?consent():consent,setTimeout:cb=>jobs.push(cb),clearTimeout:()=>{jobs.length=0}};
  vm.createContext(ctx);program.runInContext(ctx);
  const media=ctx.roomPhotos(async msg=>{sent.push(copy(msg));return post?.(msg)},()=>{},
   e=>opened.push(media.unpack(e.draft)),reason=>errors.push(reason));
@@ -373,4 +374,105 @@ test('joint dispatch retains a formatted caption through reordering, reconnect a
  assert(!figures[2].includes('<w:b/>'));
  guest.call('figure','figure:remove:pos-4');
  assert.equal(JSON.parse(guest.call('draft')).marks,undefined);
+});
+
+test('joint dispatch checks the full header and XML before consent and fetch',async t=>{
+ const docs=require('../src/project.js'),d=noticeWithFigures(),win=nativeDispatch(),sender=end();
+ const limit='甲'.repeat(238)+'\ud83d\ude00',cut='甲'.repeat(239)+'\ud83d';
+ d.blocks[1].caption=limit;d.marks={'blocks.1.caption':[[238,240,1,'']]};
+ win.call('load',d);const prior=win.call('draft');
+ win.call('docx');assert(Buffer.from(win.parts.get('word/document.xml')).toString().includes('\ud83d\ude00'));
+ sender.media.notice(d);await sender.media.host({cmd:'host'},d);
+ const [msg,...parts]=sender.sent;
+ assert.equal(parts.length,8);
+ let prompts=0;
+ const invalid=[
+  x=>x.dispatch.year='12345',x=>x.dispatch.year='20x6',x=>x.dispatch.year='0000',
+  x=>x.dispatch.prefix='甲'.repeat(37),x=>x.dispatch.prefix='甲\n发',x=>x.dispatch.prefix='甲〔',
+  x=>x.dispatch.serial='1'.repeat(21),x=>x.dispatch.serial='0',x=>x.dispatch.serial='1号',
+  x=>x.dispatch.note='false',x=>x.date='2026-02-30',x=>x.issuer='甲\udc00',
+  x=>x.body='中\ud800文',x=>x.blocks[1].caption=cut,x=>x.blocks[1].caption='甲'.repeat(239)+'\ud83d\ude00',
+  x=>x.marks['blocks.1.caption'][0][0]=239,x=>x.marks['blocks.4.caption']=[[0,1,1,'']]
+ ];
+ for(const mutate of invalid){
+  const bad=copy(msg.draft),guest=end({consent:()=>{prompts++;return true}});
+  mutate(bad);guest.status('online');
+  assert.throws(()=>guest.media.receive({draft:bad}),mutate.toString());
+  assert.equal(guest.sent.length+guest.opened.length+prompts,0);
+  win.call('peerReset');win.status('online');
+  assert.throws(()=>win.call('peerEvent',win.frame(bad)),mutate.toString());
+  assert.equal(win.call('peerFetch','accept'),'');assert.equal(win.call('draft'),prior);
+  const local=copy(d);mutate(local);assert.throws(()=>peer.check(local,true),mutate.toString());
+ }
+ for(const caption of [cut,'\udddd','\ud83d\ud83d','含\uffff字']){
+  const bad=copy(d);delete bad.marks;bad.blocks[1].caption=caption;
+  assert.throws(()=>docs.prepare(bad));assert.throws(()=>win.call('load',bad));
+  assert.throws(()=>win.call('set',{'title':'不能部分修改','blocks.1.caption':caption}));
+  assert.equal(win.call('draft'),prior);
+ }
+ for(const q of [{prefix:'',year:'',serial:''},{prefix:'甲发',year:'２０２６',serial:'００１'}])
+  peer.checkOffer({...msg.draft,dispatch:{...q,note:false}});
+ const guest=end();guest.status('online');guest.media.receive(msg);
+ for(const part of parts)await guest.piece(part);
+ assert.equal(guest.opened.length,1);assert.deepEqual(copy(guest.opened[0].blocks),d.blocks);
+ assert.deepEqual(copy(guest.opened[0].marks),d.marks);
+ t.diagnostic(invalid.length+' invalid manifests, zero prompts or fetches; 240 UTF-16 with intact emoji and four originals preserved');
+});
+test('joint dispatch rejects wrong dimensions and incomplete originals before sending',async t=>{
+ const docs=require('../src/project.js'),win=nativeDispatch(),d=noticeWithFigures();
+ win.call('load',d);const before=win.call('draft');
+ for(const edit of [p=>{[p.w,p.h]=[p.h,p.w]},p=>p.url='data:image/png;base64,iVBORw0KGgoAAAAA',
+  p=>p.url='data:image/png;base64,'+bytes(p).subarray(0,-1).toString('base64'),
+  p=>p.url='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==']){
+  const local=copy(d),s=end();edit(local.blocks.at(-1).pics[0]);
+  assert.throws(()=>docs.prepare(local));assert.throws(()=>win.call('load',local));
+  assert.equal(win.call('draft'),before);
+  await assert.rejects(async()=>{s.media.notice(local);await s.media.host({cmd:'host'},local)});
+  assert.equal(s.sent.length,0);
+ }
+ for(const decode of [()=>{throw Error('corrupt pixels')},im=>{im.naturalWidth=h;im.naturalHeight=w}]){
+  const s=end({decode});s.media.notice(d);await assert.rejects(s.media.host({cmd:'host'},d));
+  assert.equal(s.sent.length,0);
+ }
+ let release;
+ const owner=end({decode:im=>new Promise(done=>{release=()=>{im.naturalWidth=w;im.naturalHeight=h;done()}})});
+ owner.media.notice(d);const uploading=owner.media.host({cmd:'host'},d);
+ owner.media.close();release();await uploading;assert.equal(owner.sent.length,0);
+ t.diagnostic('wrong dimensions, PNG/JPEG truncation, decode mismatch and cancellation: zero host frames');
+});
+
+test('joint dispatch cancelled recovery cannot apply or persist a stale view',async t=>{
+ const docs=require('../src/project.js'),d=noticeWithFigures();
+ const code=source('project-editor'),from=code.indexOf('let opening=0;'),until=code.indexOf('function mayReplace(',from);
+ assert(from>=0&&until>from);
+ const tick=()=>new Promise(done=>setImmediate(done));
+ let finish,switches=0,failures=0,original=JSON.stringify(d);
+ const api={...docs,dispatch:{...docs.dispatch,verifyImages:(doc,_,valid)=>docs.dispatch.verifyImages(doc,()=>({
+  naturalWidth:w,naturalHeight:h,decode:()=>new Promise(r=>{finish=r})
+ }),valid)}};
+ const ctx={api,kind:'工作联系函',stamp:0,revision:0,items:docs.catalog.items,window:{},
+  photoDrafts:{active:()=>false},draftKey:()=>'',read:()=>original,browse:()=>{},workspace:{leave(){}},
+  canSwitch(){switches++;return false},say(){failures++}};
+ vm.runInNewContext(code.slice(from,until),ctx);
+ for(const cancel of [()=>ctx.choose(ctx.kind),()=>ctx.revision++,()=>ctx.stamp++]){
+  ctx.choose(d.kind);assert.equal(typeof finish,'function');const done=finish;finish=null;
+  cancel();done();await tick();assert.equal(finish,null);assert.equal(switches,0);
+ }
+ ctx.choose(d.kind);const pending=finish;original='';pending();
+ for(let i=1;i<4;i++){await tick();finish()}
+ await tick();assert.equal(switches,0);assert.equal(failures,0);
+ original=JSON.stringify(d);ctx.choose(d.kind);
+ for(let i=0;i<4;i++){finish();await tick()}
+ assert.equal(switches,1,'unchanged restore must reach the normal replacement guard');
+ assert.equal(ctx.kind,'工作联系函','denied switch must leave the editor unchanged');
+ const sender=end();sender.media.notice(d);await sender.media.host({cmd:'host'},d);
+ const [frame,...parts]=sender.sent;
+ let release,n=0;
+ const guest=end({digest:b=>++n===4?new Promise(done=>{release=()=>done(hash(b))}):hash(b)});
+ guest.status('online');guest.media.receive(frame);
+ for(const part of parts.slice(0,-1))await guest.piece(part);
+ const last=guest.piece(parts.at(-1));guest.status('ended');release();await last;guest.status('online');
+ assert.equal(guest.opened.length,0);assert.equal(guest.errors.length,1);
+ assert.equal(guest.sent.length,8);assert(!guest.media.busy);
+ t.diagnostic('no switch after cancellation, typing, slot revision or replacement; ended while last digest pending: no reopen');
 });
