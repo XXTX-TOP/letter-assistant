@@ -69,6 +69,13 @@ function documentFields(result,raw){
  }
  const common={title:'文书标题',to:'称谓 / 主送',number:'文号',body:'正文',closing:'结语',attachments:'附件说明',
   issuer:'署名单位 / 签署人',dept:'分公司 / 部门',date:'落款日期',contact:'联系方式'};
+ if(raw.dispatch){
+  result.fields={...common,title:'印发文件名或完整通知标题',to:'主送机关',issuer:'主办机关',dept:'联合发文机关（单独发文留空）',
+   date:'成文日期',number:'完整发文字号（与分项二选一）','dispatch.prefix':'主办机关代字','dispatch.year':'年份（留空随成文日期）',
+   'dispatch.serial':'发文序号（不加第、不补零）','dispatch.note':'附注此件公开发布（默认关闭）'};
+  Object.assign(result.fieldTypes,{'dispatch.year':'digits','dispatch.serial':'digits','dispatch.note':'boolean'});
+  return;
+ }
  if(raw.request){
   result.fields={...common,body:'请示缘由与拟办方案','request.project':'项目简称','request.category':'请示类别','request.year':'文号年份',
    'request.serial':'流水号','request.center':'客户服务中心','request.terms':'费用及主要条件','request.decision':'费用来源与请示事项'};

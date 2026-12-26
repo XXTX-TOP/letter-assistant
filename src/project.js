@@ -205,8 +205,27 @@ const projectDocs=(()=>{
    if(!d.showDate||!d.date)throw Error('请填写并显示成文日期。');
    if(!d.to.replace(/[：:\s]/g,''))throw Error('请填写主送机关。');
    if(d.dept.trim()&&d.dept.trim()===d.issuer.trim())throw Error('联合发文机关与主办机关相同，单独发文请将联合机关留空。');
+   if(d.title.trim().endsWith('通知'))checkAuthors(d);
   }
   const agencies=d=>[d.issuer.trim(),d.dept.trim()].filter(Boolean);
+  const institution=s=>/^[\u3400-\u9fffA-Za-z0-9·（）()]+(?:局|厅|部|办|委|处|室|院|署|中心|政府|委员会|公司|管理所|集团|协会|学校)$/.test(s);
+  // Verify the entire issuer prefix. Never infer a signature from line length
+  // or accept just a prefix of the second name (e.g. 乙局 vs 乙局办公室).
+  function byline(title){
+   const t=title.trim(),at=t.indexOf('关于');
+   return at>0&&t.endsWith('通知')?t.slice(0,at).trim():'';
+  }
+  function pairMatches(prefix,a,b){
+   if(!a||!b||!prefix.startsWith(a)||!prefix.endsWith(b)||prefix.length<a.length+b.length)return false;
+   const join=prefix.slice(a.length,-b.length);
+   return join?(/^\s+$|^\s*[、和与及]\s*$/.test(join)):institution(a)&&institution(b);
+  }
+  function checkAuthors(d){
+   const prefix=byline(d.title),[a,b]=agencies(d);
+   if(!prefix||!a||(!b?prefix===a:pairMatches(prefix,a,b)))return;
+   if(institution(prefix)||/[、\s]/.test(prefix)||prefix.startsWith(a)||prefix.endsWith(a))
+    throw Error('通知标题中的发文机关与落款不一致，请核对机关全称和顺序。原文已保留。');
+  }
   function fullTitle(d){
    const title=d.title.trim();
    if(!title||title==='{{完整标题}}'||/通知$/.test(title))return title;
@@ -228,6 +247,7 @@ const projectDocs=(()=>{
    return m;
   }
   function parse(raw,d,marker=''){
+   d={...d}; // A refused conversion must leave the caller's original intact.
    const rows=raw.split(/\r\n?|\n/).map(s=>s.trim()).filter(Boolean);
    const ids=rows.map((s,i)=>parseNumber(s)?i:-1).filter(i=>i>=0);
    if(ids.length!==1)throw Error('请将一条完整发文字号单独放在一行。');
@@ -248,12 +268,20 @@ const projectDocs=(()=>{
    if(!stamp||rest.length<3)throw Error('请核对正文、署名和成文日期，分别单列。');
    rest.pop();
    d.date=stamp[1]+'-'+stamp[2].padStart(2,'0')+'-'+stamp[3].padStart(2,'0');
-   const sign=rest.pop().split(/(?:　+| {2,}|\t+)/);
-   if(sign.length===1&&rest.length>1&&rest.at(-1).length<=36&&d.title.startsWith(rest.at(-1))&&
-      d.title.slice(rest.at(-1).length).trimStart().startsWith(sign[0]))sign.unshift(rest.pop());
+   const prefix=byline(d.title),last=rest.pop(),previous=rest.at(-1);
+   const sign=last.split(/(?:　+| {2,}|\t+)/);
+   if(sign.length===1){
+    if(pairMatches(prefix,previous,last))sign.unshift(rest.pop());
+    else if(!prefix&&institution(previous)&&institution(last))
+     throw Error('日期前有两行可能是署名，无法从标题核实。请保留原文并核对正文与两家机关的分界。');
+    else if(prefix===last){
+     const pair=last.split(/[、 ]/);
+     if(pair.length===2&&pair.every(institution))sign.splice(0,1,...pair);
+    }
+   }
    if(sign.length>2||!rest.length)throw Error('请核对正文与署名。');
-   d.issuer=sign.shift();
-   d.dept=sign.join(gap);
+   [d.issuer,d.dept='']=sign;
+   checkAuthors(d);
    // Keep the link between both agencies and a generated title on reimport.
    // Never overwrite a manually edited title or an explicitly chosen year.
    if(marker.endsWith('AutoYear')&&stamp[1]===d.dispatch.year)d.dispatch.year='';

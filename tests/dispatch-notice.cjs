@@ -35,3 +35,27 @@ const normal={...p.blank('通知'),title:'关于巡查的通知',issuer:d.issuer
 assert.deepEqual(paragraphs(p.prepare(normal).m).slice(0,2),[normal.title,issue]);
 assert.equal(p.prepare({...normal,number:'BFWY/HN-2025-12-001'}).m.items[0].text,'BFWY/HN-2025-12-001');
 assert.equal(p.prepare({...p.blank('公告'),title:'巡查公告',issuer:d.issuer,body:d.body,number:normal.number}).m.items[0].text,normal.number);
+
+// Require corroboration from the entire title before consuming an extra line.
+const source=(authors,sign,body='请执行。')=>[authors+'关于印发《巡查工作规定》的通知',issue,'各站：',body,sign,'2026年2月6日'].join('\n');
+const read=raw=>rule.parse(raw,p.blank(kind));
+for(const title of ['甲局　　乙局','甲局、乙局','甲局和乙局','甲局乙局']){
+ const pair=read(source(title,'甲局\n乙局'));
+ assert.deepEqual([pair.issuer,pair.dept,pair.body],['甲局','乙局','请执行。']);
+ assert.equal(p.prepare(pair).m.no,issue);
+ assert.throws(()=>read(source(title,'甲局\n丙局')),/不一致/);
+ assert.throws(()=>read(source(title,'甲局　　丙局')),/不一致/);
+ assert.throws(()=>p.prepare({...pair,dept:'丙局'}),/不一致/);
+}
+const previous=JSON.stringify(d);
+assert.throws(()=>rule.parse(source('甲局　　乙局办公室','甲局\n乙局'),d),/不一致/);
+assert.equal(JSON.stringify(d),previous);
+assert.throws(()=>read(source('','甲局\n乙局')),/无法从标题核实/);
+assert.equal(read(source('','乙局','第一行。\n请执行')).body,'第一行。\n请执行');
+assert.equal(read(source('乙局','乙局','第一行。\n甲局')).body,'第一行。\n甲局');
+const peer=require('../src/peer-state.js');
+const revoked=peer.check(peer.wire({...d,dispatch:{...d.dispatch,note:false}}));
+assert.equal(revoked.dispatch.note,false);
+assert(!paragraphs(p.prepare(revoked).m).includes('（此件公开发布）'));
+const incomplete={...revoked};delete incomplete.dispatch;
+assert.throws(()=>peer.check(incomplete),/表单字段不完整/);

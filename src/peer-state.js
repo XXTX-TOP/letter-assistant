@@ -82,7 +82,7 @@ const peerPresentation=(()=>{
    // explicitly empty table is valid. Optional formatting may be removed.
    if(!Array.isArray(doc.rows)||!Array.isArray(doc.headers))
     throw Error('表格字段不完整，请核对协作版本和原稿。');
-   for(const key of ['daily','job','sheet','contract','request','rect','handover','noticeLogos']){
+   for(const key of ['daily','job','sheet','contract','request','rect','handover','noticeLogos','dispatch']){
     if(draft[key]&&(!doc[key]||!Object.keys(doc[key]).length))throw Error('专用表单字段不完整，请核对协作版本和原稿。');
    }
    return draft;

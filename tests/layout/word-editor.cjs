@@ -307,6 +307,10 @@ async function run(){
    const raw=new DOMParser().parseFromString(xml,'application/xml');
    const tags=[...raw.getElementsByTagNameNS(mock.ns,'tag')].map(t=>t.getAttributeNS(mock.ns,'val'));
    if(tags.length!==11||tags[0]!==tags[8]||tags[1]!==tags[9]||tags[0]===tags[1])throw Error('joint issuer bindings');
+   const issue=raw.getElementsByTagNameNS(mock.ns,'p')[1];
+   const aliases=[...issue.getElementsByTagNameNS(mock.ns,'alias')].map(a=>a.getAttributeNS(mock.ns,'val'));
+   if(aliases.join('|')!=='机关代字|年份|发文序号'||issue.getElementsByTagNameNS(mock.ns,'jc')[0]?.getAttributeNS(mock.ns,'val')!=='center')
+    throw Error('joint dispatch number must have three editable fields directly under the title');
    mock.controls=tags.map((tag,i)=>{
     const title=mock.jointNames[Number(tag.split('~')[0].split('-').at(-1))];
     return {id:i,tag,title,text:'〔'+title+'〕',cannotEdit:false,insertText(s){mock.writes++;this.text=s}};

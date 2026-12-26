@@ -633,7 +633,7 @@ projectUI=(()=>{
  function receiveEdit(d){
   if(!active()||d.kind!==kind)throw Error('当前文种已变更。');
   const prior=get();
-  const complex=['contract','request','job','rect','daily','handover','sheet','rows','headers','noticeLogos'];
+  const complex=['contract','request','job','rect','daily','handover','sheet','rows','headers','noticeLogos','dispatch'];
   // Picture slots are immutable for the room. Keep megabytes of data URLs
   // out of the text comparison and preserve existing preview object URLs.
   const comparable=(value,k)=>k==='sheet'&&value?.photos?{...value,photos:undefined}:value;

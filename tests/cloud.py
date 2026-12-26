@@ -99,6 +99,10 @@ with TemporaryDirectory() as tmp:
             assert.deepEqual(Object.keys(row.columns).sort(),Object.keys(sample).sort(),row.name);
         }
     """], cwd=cwd, env=env, input=json.dumps(meta).encode(), check=True)
+    dispatch = info["印发通知"]
+    assert "联合发文机关" in dispatch["fields"]["dept"]
+    for key, field_type in {"prefix": "text", "year": "digits", "serial": "digits", "note": "boolean"}.items():
+        assert dispatch["fieldTypes"]["dispatch." + key] == field_type
     daily = info["户内整改日报"]
     assert daily == json.loads(subprocess.check_output(
         ["node","scripts/preset.cjs","describe","户内整改日报"], cwd=cwd, env=env))
@@ -155,6 +159,8 @@ with TemporaryDirectory() as tmp:
     from paired_output import exercise
     exercise(cwd, env, folder)
     projects = [
+        dict(kind="印发通知", title="巡查工作规定", issuer="甲局", dept="乙局", to="各站", body="请执行。",
+             dispatch=dict(prefix="国办发", year="2025", serial="００４１", note=False)),
         dict(kind="户内整改日报", daily=dict(project="示例园区", month="2", day="29", homes="2", total="4", closed="0",
             firms=[dict(name="示例单位", issues=[dict(label="例项", count="2")], dueHour="0")])),
         dict(kind="项目请示", title="关于样本项目采购固定资产的请示", body="请核对设施现状和拟购数量。",
@@ -269,6 +275,12 @@ with TemporaryDirectory() as tmp:
             root = ET.fromstring(z.read("word/document.xml"))
             text = "".join("".join(root.itertext()).split())
             w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+            if item["kind"] == "印发通知":
+                ps = root.findall(w+"body/"+w+"p")
+                lines = ["".join(t.text or "" for t in p.iter(w+"t")) for p in ps]
+                assert lines[:3] == ["甲局　　乙局关于印发《巡查工作规定》的通知", "国办发〔2025〕41号", "各站："]
+                assert ps[1].find(w+"pPr/"+w+"jc").get(w+"val") == "center"
+                assert "此件公开发布" not in text and draft["dispatch"]["serial"] == "41"
             if "sheet" in item:
                 assert expected_forms[item["kind"]] in text, item["kind"]
                 if item["kind"] == "装修用水防渗漏温馨提示":

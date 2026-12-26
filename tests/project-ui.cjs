@@ -522,6 +522,13 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   assert.equal(await p.locator('#sheets .docRule').count(),0);
   assert.equal(await p.locator('#sheets [data-field=number]').evaluate(n=>getComputedStyle(n).textAlign),'center');
   const beforeIssue=await draft();
+  await p.evaluate(d=>projectUI.receiveEdit({...d,dispatch:{...d.dispatch,note:false,serial:'52'}}),beforeIssue);
+  await p.waitForFunction(()=>$('sheets').textContent.includes('示办发〔2025〕52号')&&!$('sheets').textContent.includes('此件公开发布'));
+  assert.equal(await p.isChecked('#dispatchNote'),false);
+  assert.equal((await draft()).dispatch.note,false);
+  await p.evaluate(d=>projectUI.receiveEdit(d),beforeIssue);
+  await p.waitForFunction(()=>$('sheets').textContent.includes('此件公开发布'));
+  assert.deepEqual((await draft()).dispatch,beforeIssue.dispatch);
   const copy=await save('#export','dispatch.docx'),savedNotice=await save('#save','dispatch.json');
   await p.selectOption('#dispatchLayout','red');await ready();await check();
   assert.equal(await p.locator('#sheets .docRule').count(),1);

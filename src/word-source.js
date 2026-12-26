@@ -207,7 +207,10 @@ const wordSource=(()=>{
     model.dispatchMarker=marker;
     numbered=marker==='LA_noticeNumber'?'通知':rule.kind;
    }else if(rule.parseNumber(title)&&line?.endsWith('通知')||
-     title.endsWith('通知')&&rule.parseNumber(line))numbered='通知';
+     title.endsWith('通知')&&rule.parseNumber(line)){
+    const heading=rule.parseNumber(title)?line:title;
+    numbered=/关于(?:联合)?印发《.+》的通知$/.test(heading)?rule.kind:'通知';
+   }
   }
   const publicKind=numbered||!recognized&&!meeting&&(!tables.length||dailyTable)&&!model.unsupported&&title.length<96&&
    (dailyReport.handover.isTitle(title)?dailyReport.handover.kind:dailyReport.isTitle(title)?dailyReport.kind:request?projectRequest.kind:rectification.isTitle(title)?rectification.kind:maintenance.isTitle(title)?maintenance.kind:
