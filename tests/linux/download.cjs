@@ -63,52 +63,74 @@ async function receipts(){
  const ready=[];
  const frame=wc.mainFrame={url:root,send:(key,url)=>ready.push([key,url])};
  const event={sender:wc,senderFrame:frame};
- const watch=(url,n=data.length)=>downloads.watch(event,url,n,sha);
+ const watch=(url,n=data.length,name='合成样本.docx')=>downloads.watch(event,url,n,sha,name);
+ const choose=dialog.showSaveDialog=async(parent,opts)=>{
+  assert.equal(parent,win);assert.equal(opts.defaultPath,path.join(dir,'合成样本.docx'));
+  return {canceled:false,filePath:target};
+ };
  const make=()=>{
   const url='blob:letterapp://editor/'+require('node:crypto').randomUUID();
   return {url,item:Object.assign(new Item(),{getURL:()=>url})};
  };
- const arm=(entry,n)=>{
+ const arm=async(entry,n)=>{
   const result=watch(entry.url,n);
+  await new Promise(ok=>setImmediate(ok));
   assert.deepEqual(ready.shift(),['letter:ready',entry.url]);
   assert.equal(downloads.busy(),true);
-  return result;
+  return {result};
  };
  const first=make();
- assert.equal(downloads.watch({...event,senderFrame:{...frame}},first.url,data.length,sha),'failed');
- assert.equal(downloads.watch({...event,sender:{...wc}},first.url,data.length,sha),'failed');
+ assert.equal(downloads.watch({...event,senderFrame:{...frame}},first.url,data.length,sha,'合成样本.docx'),'failed');
+ assert.equal(downloads.watch({...event,sender:{...wc}},first.url,data.length,sha,'合成样本.docx'),'failed');
  assert.equal(watch(first.url.replace('editor/','other/')),'failed');
  assert.equal(watch(first.url+'?x'),'failed');
  assert.equal(watch(first.url,0),'failed');
  for(const invalid of [null,sha.toUpperCase(),sha+'0','0'.repeat(63),undefined]){
-  assert.equal(downloads.watch(event,first.url,data.length,invalid),'failed');
+  assert.equal(downloads.watch(event,first.url,data.length,invalid,'合成样本.docx'),'failed');
  }
  assert.equal(ready.length,0);
- const picker=dialog.showSaveDialogSync;
- dialog.showSaveDialogSync=()=>undefined;
- const cancel=arm(first);
+ for(const name of ['../a.docx','/tmp/b.docx','c.exe','test\0.docx','file\\name.docx']){
+  assert.equal(watch(first.url,data.length,name),'failed');
+ }
+ let finish;
+ dialog.showSaveDialog=()=>new Promise(ok=>{finish=ok});
+ const cancel=watch(first.url);
  assert.equal(watch(make().url),'failed');
  begin(new Item(),true); // unrelated blob must not consume the letter's receipt
  assert.ok(downloads.busy());
  begin(first.item,true);
+ finish({canceled:true});
  assert.equal(await cancel,'canceled');
  assert.equal(watch(first.url),'failed');
  begin(first.item,true);
- dialog.showSaveDialogSync=picker;
+ assert.deepEqual(ready,[],'cancel must not start any download');
+ const waiting=make(),late=watch(waiting.url);
+ downloads.invalidate();
+ finish({canceled:false,filePath:target});
+ assert.equal(await late,'failed');
+ await settled();
+ assert.deepEqual(ready,[]);
+ for(const invalid of [{canceled:false,filePath:'relative.docx'},{filePath:target},
+     {canceled:false,filePath:target+'.exe'}]){
+  dialog.showSaveDialog=async()=>invalid;
+  assert.equal(await watch(make().url),'failed');
+  assert.deepEqual(ready,[]);
+ }
+ dialog.showSaveDialog=choose;
  await settled();
  assert.equal(fs.existsSync(target),false);
 
- const old=make(),stale=arm(old);
+ const old=make(),{result:stale}=await arm(old);
  downloads.invalidate();
  assert.equal(await stale,'failed');
- const changed=make(),wrong=arm(changed,data.length+1);
+ const changed=make(),{result:wrong}=await arm(changed,data.length+1);
  begin(old.item,true);
  begin(changed.item).finish();
  assert.equal(await wrong,'failed');
  await settled(/未能保存/);
  assert.equal(fs.existsSync(target),false);
 
- const swapped=make(),badFrame=arm(swapped);
+ const swapped=make(),{result:badFrame}=await arm(swapped);
  const transfer=begin(swapped.item);
  wc.mainFrame={...frame};
  transfer.finish();
@@ -117,7 +139,7 @@ async function receipts(){
  wc.mainFrame=frame;
  assert.equal(fs.existsSync(target),false);
 
- const last=make(),saved=arm(last);
+ const last=make(),{result:saved}=await arm(last);
  const file=begin(last.item);
  begin(Object.assign(new Item(),{getURL:()=>last.url}),true);
  file.finish();
@@ -126,7 +148,7 @@ async function receipts(){
  assert.deepEqual(fs.readFileSync(target),data);
  file.emit('done',{},'cancelled');
  await settled();
- const collision=make(),conflict=arm(collision);
+ const collision=make(),{result:conflict}=await arm(collision);
  begin(collision.item).finish();
  assert.equal(await conflict,'exists');
  await settled(/同名文件已保留/);
@@ -140,7 +162,7 @@ async function rendererReceipts(){
  const messages=[],decisions=[],events=[];
  let reply;
  const ctx={
-  window:{saveLetterWord:(_url,_size,sum,start)=>new Promise(resolve=>{assert.equal(sum,sha);reply=resolve;start()})},
+  window:{saveLetterWord:(_url,_size,sum,name,start)=>new Promise(resolve=>{assert.equal(name,'test.docx');assert.equal(sum,sha);reply=resolve;start()})},
   document:{createElement:()=>({click(){},remove(){}}),body:{appendChild(){}}},
   URL,revision:1,projectUI:{active:false},$:()=>({}),notify:s=>messages.push(s),getDraft:()=>({}),
   documentCheck:{record(){events.push('early number')}},

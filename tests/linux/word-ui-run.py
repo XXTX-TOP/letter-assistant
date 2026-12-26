@@ -128,6 +128,7 @@ def choose(target, cancel):
                                 output=entries, privateCount=len(list(private.iterdir()))), flush=True)
     assert active == window, 'The verified save dialog changed while loading'
     assert not entries, 'An output appeared before the user chose a destination'
+    assert not list(private.iterdir()), 'Download started before confirmation'
     spans = {'menuInsetPx': menu, 'hoverConfirmed': True, 'clickToDialogMs': (shown-start)/1e6, 'dialogXid': int(window)}
     # Escape can be consumed by GTK's filename field on a bare X server.
     # Use the actual buttons for both operations, independent of keyboard focus.
@@ -144,13 +145,23 @@ def choose(target, cancel):
     spans['buttonCenter'] = [x, y]
     if cancel:
         xdo('mousedown', 1, 'sleep', '.09', 'mouseup', 1)
-        wait_for(lambda: not dialog(), 'GTK Cancel button did not close chooser')
+        # A window disappearing in the middle of an X_QueryTree search is
+        # not a reliable closed signal. Check this specific client's map state.
+        def closed():
+            info = sp.run(['xwininfo', '-id', window], capture_output=True, text=True, timeout=3)
+            return info.returncode != 0 or 'Map State: IsUnMapped' in info.stdout
+        try:
+            wait_for(closed, 'GTK Cancel button did not close chooser', .04)
+        except TimeoutError:
+            print('After cancel', xdo('getactivewindow'), dialog(), flush=True)
+            raise
+        (HOME/'cancel.picked').touch()
         return spans
     # Keep the default synthetic filename in the isolated Downloads directory.
     # Production publishes via link(2) after the completed download. Read exactly
     # once. Reject a partial publication rather than retrying until it looks good.
     start = clock()
-    xdo('mousedown', 1, 'mouseup', 1)
+    xdo('mousedown', 1, 'sleep', '.055', 'mouseup', 1)
     file = wait_for(lambda: next(DOWNLOADS.glob('*.docx'), None), 'DOCX publication', .001)
     raw = file.read_bytes()
     read = clock()
@@ -182,8 +193,8 @@ def exercise():
     assert not dialog(), 'Save dialog still visible after cancellation'
     assert not list(DOWNLOADS.iterdir()), 'Unexpected file after cancelling export'
     wait_for(lambda: not any(RUNTIME.glob('letter-private-*/*')), 'discard private bytes after cancellation')
-    assert current['registered'] == current['archives'] == 0
-    cancelled.update(registered=0, archives=0)
+    assert current['transfers'] == current['registered'] == current['archives'] == 0
+    cancelled.update(registered=0, archives=0, transfers=0)
     assert current['window'] == spec['window']
     screenshot('cancelled')
     timings, evidence = choose({**spec, **current}, False)

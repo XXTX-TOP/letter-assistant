@@ -121,27 +121,22 @@ app.once('browser-window-created',(_,win)=>{
    const observe=async key=>{
     while(!fs.existsSync(path.join(home,key+'.moved')))await new Promise(r=>setTimeout(r,20));
     const hit=await wc.executeJavaScript("!$('export').disabled && $('export').matches(':hover')");
+    if(key==='save-hover')permitted=true;
     emit(key,{hit});
    };
-   // Registered AFTER the production handler. Never replace or invoke a picker.
-   let count=0;
-   session.defaultSession.on('will-download',async(event,item,from)=>{
+   // Only a confirmed file choice can initiate a Chromium transfer. Never
+   // replace or invoke the native picker from this test.
+   let count=0,permitted=false;
+   session.defaultSession.on('will-download',(event,item,from)=>{
     try{
-     assert.equal(from,wc);assert.ok(++count<=2);
-     if(count===1){
-      assert.equal(event.defaultPrevented,true);
-      const canceled=await receipt(false);
-      assert.equal(await wc.executeJavaScript('JSON.stringify(getDraft())'),initial);
-      emit('cancelled',{...await position(),...canceled});
-      await observe('save-hover');
-     }else{
-      assert.ok(!event.defaultPrevented);
-      assert.ok(item.getFilename().endsWith('.docx'));
-      item.once('done',(_,state)=>{
-       const bytes=item.getReceivedBytes();
-       receipt(true).then(proof=>emit('done',{state,received:bytes,...proof})).catch(fail);
-      });
-     }
+     assert.ok(permitted,'unexpected download before save');
+     assert.equal(from,wc);assert.equal(++count,1);
+     assert.ok(!event.defaultPrevented);
+     assert.ok(item.getFilename().endsWith('.docx'));
+     item.once('done',(_,state)=>{
+      const bytes=item.getReceivedBytes();
+      receipt(true).then(proof=>emit('done',{state,received:bytes,...proof})).catch(fail);
+     });
     }catch(error){fail(error)}
    });
    for(let page=spec.previewPages;page>0;page--){
@@ -151,6 +146,12 @@ app.once('browser-window-created',(_,win)=>{
    }
    emit('ready',{...spec,...await position(),commit:meta.commit,editor:meta.editor,runtime:meta.runtime,arch:meta.arch});
    await observe('cancel-hover');
+   while(!fs.existsSync(path.join(home,'cancel.picked')))await new Promise(r=>setTimeout(r,15));
+   const canceled=await receipt(false);
+   assert.equal(count,0);
+   assert.equal(await wc.executeJavaScript('JSON.stringify(getDraft())'),initial);
+   emit('cancelled',{...await position(),...canceled,transfers:count});
+   await observe('save-hover');
   }catch(error){fail(error)}
  });
 });

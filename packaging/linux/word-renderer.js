@@ -11,7 +11,7 @@ async function saveLetterWordFile(blob,name,m,snapshot){
   document.body.appendChild(a);
   $('export').textContent='等待保存…';
   const sha=await filing.digest(blob);
-  const result=await window.saveLetterWord(url,blob.size,sha,()=>a.click());
+  const result=await window.saveLetterWord(url,blob.size,sha,name,()=>a.click());
   if(result?.status==='saved'&&result.sha===sha&&typeof result.name==='string'&&
     /\.docx$/i.test(result.name)&&!/[\\/\x00-\x1f\x7f]/.test(result.name)){
    receipt={name:result.name,sha};

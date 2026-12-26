@@ -15,12 +15,20 @@ const source=Buffer.from('synthetic-A'),other=Buffer.from('synthetic-B');
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 const fresh=()=> 'blob:letterapp://editor/'+randomUUID();
 function session(folder){
- const frame={url:page,send(){}};
+ const ready=[];
+ const frame={url:page,send:(key,url)=>ready.push([key,url])};
  const wc={mainFrame:frame,getURL:()=>page,isCrashed:()=>false,isDestroyed:()=>false};
  const win=Object.assign(new EventEmitter(),{webContents:wc,isDestroyed:()=>false});
  const event={sender:wc,senderFrame:frame};
  let destination;
- const dialog={showSaveDialogSync:()=>destination,showMessageBox:async()=>{}};
+ const dialog={showSaveDialog:async()=>({canceled:!destination,filePath:destination}),showMessageBox:async()=>{}};
+ async function arm(url,target){
+  destination=target;
+  const reply=dl.watch(event,url,source.length,digest(source),suggested);
+  await new Promise(ok=>setImmediate(ok));
+  assert.deepEqual(ready.splice(0),target?[['letter:ready',url]]:[]);
+  return {reply};
+ }
  const dl=createDownloads({getPath:k=>k==='userData'?path.join(folder,'letter-assistant-preview'):folder},dialog,()=>win,page);
  function begin(url,target,from=wc){
   destination=target;
@@ -32,7 +40,7 @@ function session(folder){
   dl.handle({preventDefault(){item.prevented=true}},item,from);
   return item;
  }
- return {dl,event,wc,win,begin};
+ return {dl,event,wc,win,begin,arm};
 }
 function ledger(folder){
  const rows=[],numbers=[],answers=[],s=session(folder);
@@ -58,10 +66,11 @@ function ledger(folder){
   '({saveLetterWordFile,filing})'].join('\n');
  const model=vm.runInNewContext(script,ctx);
  async function save(target,bytes=source,interrupt=false){
-  ctx.window.saveLetterWord=async(url,length,sha,start)=>{
-   assert.equal(sha,digest(source));
-   const reply=s.dl.watch(s.event,url,length,sha);start();
-   const item=s.begin(url,target);
+  ctx.window.saveLetterWord=async(url,length,sha,name,start)=>{
+   assert.equal(sha,digest(source));assert.equal(length,source.length);assert.equal(name,suggested);
+   const {reply}=await s.arm(url,target);
+   if(target)start();
+   const item=target?s.begin(url,target):{};
    if(item.file){
     fs.writeFileSync(item.file,bytes);
     item.emit('done',{},interrupt?'cancelled':'completed');
@@ -97,8 +106,8 @@ async function probe(dir){
  }
  const target=path.join(dir,suggested),s=session(dir),url=fresh();
  const foreign=session(dir);
- assert.equal(s.dl.watch(foreign.event,url,source.length,digest(source)),'failed');
- const reply=s.dl.watch(s.event,url,source.length,digest(source));
+ assert.equal(s.dl.watch(foreign.event,url,source.length,digest(source),suggested),'failed');
+ const {reply}=await s.arm(url,target);
  assert(s.begin(url,target,foreign.wc).prevented);
  const item=s.begin(url,target);fs.writeFileSync(item.file,source);
  s.wc.mainFrame={...s.event.senderFrame};item.emit('done',{},'completed');
@@ -122,7 +131,7 @@ async function probe(dir){
   {status,rows:b.rows.length,numbers:b.numbers.length,bytes:other.length,
    archiveEqualsInput:b.rows[0]?.sha===digest(source),
    archiveEqualsDisk:fs.existsSync(damaged)&&b.rows[0]?.sha===digest(fs.readFileSync(damaged))});
- const lost=session(dir),u=fresh(),answer=lost.dl.watch(lost.event,u,source.length,digest(source));
+ const lost=session(dir),u=fresh(),{reply:answer}=await lost.arm(u,path.join(dir,'lost.docx'));
  const pending=lost.begin(u,path.join(dir,'lost.docx'));
  fs.writeFileSync(pending.file,source);
  pending.cancel=()=>{pending.cancelled=true}; // the host can omit the terminal event
@@ -173,10 +182,12 @@ async function probe(dir){
 if(process.argv[2]==='--stage-child'){
  const dir=process.cwd();
  assert(/^lx-receipt-/.test(path.basename(dir)));
- const s=session(dir),url=fresh();s.dl.watch(s.event,url,source.length,digest(source));
+ const s=session(dir),url=fresh();
+ s.arm(url,path.join(dir,'interrupted.docx')).then(()=>{
  const item=s.begin(url,path.join(dir,'interrupted.docx'));
  fs.writeFileSync(item.file,source);
  fs.writeSync(1,path.basename(path.dirname(item.file)));process.exit(0);
+ }).catch(error=>{console.error(error);process.exit(1)});
 }else{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lx-receipt-'));
  probe(dir).catch(e=>{console.error(e);process.exitCode=2})

@@ -52,12 +52,16 @@ function createDownloads(app,dialog,windowFor,root,publicDownloads=app.getPath('
   pending?.finish('failed');
   for(const abort of [...transfers])abort();
  }
- function watch(event,url,bytes,sha){
+ function safeWordName(name){
+  return typeof name==='string'&&Buffer.byteLength(name)<=255&&/\.docx$/i.test(name)&&
+   !/[\\/\0-\x1f\x7f]/.test(name)&&name!=='.docx';
+ }
+ function watch(event,url,bytes,sha,name){
   const parent=windowFor(),wc=event.sender,frame=event.senderFrame;
   const valid=()=>parent&&parent===windowFor()&&!parent.isDestroyed()&&wc===parent.webContents&&
    !wc.isDestroyed()&&!wc.isCrashed()&&frame&&wc.mainFrame===frame&&frame.url===root&&wc.getURL()===root;
   if(pending||choosing||!valid()||!Number.isSafeInteger(bytes)||bytes<=0||
-     typeof sha!=='string'||!/^[0-9a-f]{64}$/.test(sha)||
+     !safeWordName(name)||typeof sha!=='string'||!/^[0-9a-f]{64}$/.test(sha)||
      typeof url!=='string'||!/^blob:letterapp:\/\/editor\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(url)||
      used.has(url))return 'failed';
   used.add(url);
@@ -68,10 +72,28 @@ function createDownloads(app,dialog,windowFor,root,publicDownloads=app.getPath('
     pending=null;
     resolve(status);
    }};
-   // Only bound the handoff. Never time out a user choosing a location.
-   ticket.timer=setTimeout(()=>ticket.finish('failed'),15000);
-   try{frame.send('letter:ready',url)}catch{ticket.finish('failed')}
+   // Choose before telling the renderer to click its anchor. A cancelled
+   // Word export must not start a download or leave even a private payload.
+   void choose(ticket,parent,name);
   });
+ }
+ async function choose(ticket,parent,name){
+  choosing=true;
+  try{
+   const {canceled,filePath}=await dialog.showSaveDialog(parent,
+    downloadSaveOptions(path.join(publicDownloads,name)));
+   if(!ticket.current()){ticket.finish('failed');return}
+   if(canceled===true){ticket.finish('canceled');return}
+   if(canceled!==false||typeof filePath!=='string'||!path.isAbsolute(filePath)||
+      filePath.includes('\0')||!safeWordName(path.basename(filePath))){
+    ticket.finish('failed');return;
+   }
+   ticket.target=filePath;
+   // Only bound the handoff after confirmation, never a person's choice.
+   ticket.timer=setTimeout(()=>ticket.finish('failed'),15000);
+   parent.webContents.mainFrame.send('letter:ready',ticket.url);
+  }catch{ticket.finish('failed')}
+  finally{choosing=false}
  }
  function warn(parent,message){
   if(!parent.isDestroyed())void dialog.showMessageBox(parent,{type:'warning',message,buttons:['确定']}).catch(()=>{});
@@ -86,14 +108,14 @@ function createDownloads(app,dialog,windowFor,root,publicDownloads=app.getPath('
   const current=()=>generation===epoch&&parent&&(!ticket||ticket.current())&&parent===windowFor()&&!parent.isDestroyed()&&wc===parent.webContents&&
    !wc.isDestroyed()&&!wc.isCrashed()&&wc.getURL()===root;
   if(choosing||!current()){event.preventDefault();return}
-  // The public picker must finish inside will-download. A nested native
-  // dialog can reenter this handler or invalidate the original window.
+  // For ordinary downloads the legacy synchronous picker still runs inside
+  // will-download. A pending Word ticket can only use its confirmed path.
   choosing=true;
   try{
    const source=item.getURL();
    if(!source.startsWith('blob:letterapp://editor/')){event.preventDefault();return}
    if(used.has(source)){
-    if(pending?.url!==source||pending.claimed){event.preventDefault();return}
+    if(pending?.url!==source||pending.claimed||!pending.target){event.preventDefault();return}
     ticket=pending;
     ticket.claimed=true;
     clearTimeout(ticket.timer);
@@ -101,16 +123,13 @@ function createDownloads(app,dialog,windowFor,root,publicDownloads=app.getPath('
    }
    const name=path.basename(item.getFilename()).replace(/[\0-\x1f\x7f]/g,'_');
    if(ticket&&!/\.docx$/i.test(name)){event.preventDefault();ticket.finish('failed');return}
-   const target=dialog.showSaveDialogSync(parent,downloadSaveOptions(path.join(publicDownloads,name)));
+   const target=ticket?ticket.target:dialog.showSaveDialogSync(parent,downloadSaveOptions(path.join(publicDownloads,name)));
    if(typeof target!=='string'||!path.isAbsolute(target)||target.includes('\0')||!current()||item.getURL()!==source){
     event.preventDefault();
     ticket?.finish(!target&&current()?'canceled':'failed');
     return;
    }
    const actualName=path.basename(target);
-   if(ticket&&(!/\.docx$/i.test(actualName)||/[\\\x00-\x1f\x7f]/.test(actualName))){
-    event.preventDefault();ticket.finish('failed');return;
-   }
    const tmp=stage(app,target);
    let ended=false;
    function release(){
