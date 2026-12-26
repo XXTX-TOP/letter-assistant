@@ -5,8 +5,18 @@ from pathlib import Path
 
 SCHEMA = "letter-original-completion/v1"
 PACKED_SCHEMA = "letter-original-completion/packed-v2"
+SHARDED_SCHEMA = "letter-original-completion/packed-v3"
 WORD_WIDTH, PHRASE_WIDTH = 8, 33
 MAX_WORDS, MAX_PHRASES, MAX_PHRASE_RECORDS, MAX_ANCHORS = 2048, 768, 3072, 64
+# Legacy caps remain unchanged. Expanded data uses bounded physical pages,
+# never one unbounded global table. Widths and maximum page counts are fixed.
+WORD_PAGE_SIZE, PHRASE_PAGE_SIZE = 2048, 1024
+MAX_WORD_PAGES, MAX_PHRASE_PAGES = 4, 8
+MAX_SHARDED_WORDS, MAX_SHARDED_PHRASES = WORD_PAGE_SIZE * MAX_WORD_PAGES, 2048
+MAX_SHARDED_RECORDS = PHRASE_PAGE_SIZE * MAX_PHRASE_PAGES
+MAX_SOURCE, MAX_SHARDED_SOURCE = 480_000, 1_200_000
+# Independent packed byte ceiling even if each page/count limit is satisfied.
+MAX_SHARDED_UNITS = 160_000
 CODES = {"函":"0","请示":"1","报告":"2","通知":"3","纪要":"4"}
 TEXT = re.compile(r"[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]+")
 HAN = re.compile(r"[\u3400-\u9fff]+")
@@ -27,13 +37,13 @@ def unique(pairs):
         out[key] = value
     return out
 
-def compile_original(path, general_data, existing_phrases):
+def compile_original(path, general_data, existing_phrases, *, allow_sharded=True):
     path = Path(path)
-    require(path.is_file() and not path.is_symlink() and path.stat().st_size <= 480_000)
+    require(path.is_file() and not path.is_symlink() and path.stat().st_size <= (MAX_SHARDED_SOURCE if allow_sharded else MAX_SOURCE))
     raw = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
     require(type(raw) is dict and set(raw) == {'schema','edition','source','words','phrases','anchors'}
             and raw['schema']==SCHEMA and all(type(raw[k]) is str and 1<=len(raw[k])<=150 for k in ('edition','source')))
-    for name, cap in [('words',MAX_WORDS),('phrases',MAX_PHRASES),('anchors',MAX_ANCHORS)]:
+    for name, cap in [('words',MAX_SHARDED_WORDS if allow_sharded else MAX_WORDS),('phrases',MAX_SHARDED_PHRASES if allow_sharded else MAX_PHRASES),('anchors',MAX_ANCHORS)]:
         require(type(raw[name]) is list and 0<len(raw[name])<=cap)
     old_words = set(general_data['words'].splitlines())
     old_phrases = {r[1] for r in existing_phrases['rows']}
@@ -65,10 +75,21 @@ def compile_original(path, general_data, existing_phrases):
         require(len(set(opts))==len(opts) and type(row['topic']) is str and 1<=len(row['topic'])<=30)
         seen_anchors.add(key);anchors.append([key,opts])
     records = sorted(CODES[k] + text for text,kinds in phrases for k in kinds)
-    require(len(records) <= MAX_PHRASE_RECORDS and len(records)==len(set(records)))
+    require(len(records) <= (MAX_SHARDED_RECORDS if allow_sharded else MAX_PHRASE_RECORDS) and len(records)==len(set(records)))
     # Fixed-width BMP-only records provide binary-search access without
     # materializing thousands of JS strings/arrays/Maps at startup. Space is
     # padding only (source regex excludes it), never part of a record.
+    legacy = len(words) <= MAX_WORDS and len(phrases) <= MAX_PHRASES and len(records) <= MAX_PHRASE_RECORDS
+    if not legacy:
+        require(allow_sharded and len(words)*WORD_WIDTH + len(records)*PHRASE_WIDTH <= MAX_SHARDED_UNITS)
+        def pages(items,width,size):
+            return [''.join(v.ljust(width) for v in items[i:i+size]) for i in range(0,len(items),size)]
+        return {'schema':SHARDED_SCHEMA,
+                'wordCount':len(words),'wordPages':pages(words,WORD_WIDTH,WORD_PAGE_SIZE),
+                'phraseCount':len(phrases),'phraseRecordCount':len(records),
+                'phrasePages':pages(records,PHRASE_WIDTH,PHRASE_PAGE_SIZE),'anchors':anchors}
+    # In particular, larger source padding never bypasses legacy size cap.
+    require(path.stat().st_size <= MAX_SOURCE)
     return {'schema':PACKED_SCHEMA,
             'wordCount':len(words),'wordTable':''.join(w.ljust(WORD_WIDTH) for w in words),
             'phraseCount':len(phrases),'phraseRecordCount':len(records),
