@@ -109,12 +109,27 @@ function fields(kind){
    guide.on('request',r=>{if(!r.url().startsWith('file:'))failures.push('guide network request')});
    await guide.goto(pathToFileURL(path.resolve(html)).href);
    const search=guide.locator('#search'),title=guide.locator('#title'),items=guide.locator('#list button');
+   // Text content alone cannot detect missing CJK glyphs in the screenshots.
+   await guide.evaluate(()=>document.fonts.ready.then(()=>true));
+   const cdp=await guide.context().newCDPSession(guide);
+   await cdp.send('DOM.enable');await cdp.send('CSS.enable');
+   const {root}=await cdp.send('DOM.getDocument');
+   async function checkChineseTitle(){
+    const {nodeId}=await cdp.send('DOM.querySelector',{nodeId:root.nodeId,selector:'#title'});
+    const {fonts}=await cdp.send('CSS.getPlatformFontsForNode',{nodeId});
+    const chinese=fonts.filter(f=>f.familyName.includes('Noto Sans CJK')&&!f.isCustomFont);
+    const glyphs=chinese.reduce((sum,font)=>sum+font.glyphCount,0);
+    assert.equal(glyphs,[...await title.textContent()].length,
+     'Missing CJK glyphs on the offline guide: '+JSON.stringify(fonts));
+    console.log('PASS offline guide CJK rendering',chinese.map(f=>f.familyName),glyphs);
+   }
    const wideEnough=()=>guide.evaluate(()=>document.documentElement.scrollWidth<=innerWidth);
    for(const [size,width,height] of [['desktop',1240,940],['mobile',390,844]]){
     await guide.setViewportSize({width,height});
     await guide.locator('#clear').click();
     assert.equal(await items.count(),results.length);
     assert.equal(await title.textContent(),'工作联系函');
+    await checkChineseTitle();
     assert(await wideEnough());
     await guide.screenshot({path:html.replace('.html','-'+size+'.png'),fullPage:true});
     await guide.locator('button[data-mode=fulltext]').click();
@@ -136,6 +151,7 @@ function fields(kind){
     await search.fill('公告');
     await guide.locator('#list').getByText('公告',{exact:true}).click();
     assert.equal(await title.textContent(),'公告');
+    await checkChineseTitle();
     assert(await guide.locator('#shortcuts').isVisible());
    }
    assert.deepEqual(failures,[]);
