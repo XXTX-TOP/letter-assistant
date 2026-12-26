@@ -114,13 +114,17 @@ def check(api, root, letter):
             # No field shortcut here: Escape itself must return to the date.
             time.sleep(.25)
             left, top, w, h = api['geometry']()
-            box = (left, top+52*api['SCALE'], left+w, top+h//2)
-            before = frame(None).crop(box).convert('L')
+            # At 490 x 680 the last row is below the client midpoint
+            # (DTK titlebar and the split handle are not part of the form).
+            # Restrict the probe to the date text, away from the body and preview.
+            box = (left+w//5, top+h*48//100, left+w*4//5, top+h*55//100)
+            before = frame('find-date-before').crop(box).convert('L')
             copied(DATE)
             after = frame('find-date').crop(box).convert('L')
             delta = api['ImageChops'].difference(before, after)
-            require(sum(delta.histogram()[32:]) > 180*api['SCALE']**2,
-                    'date selection not visible in the narrow form')
+            changed = sum(delta.histogram()[32:])
+            print('Date selection region', box, 'changed pixels', changed, flush=True)
+            require(changed > 180*api['SCALE']**2, 'date selection not visible in the narrow form')
             state(first)
             print('PASS find letter date focus and visible selection after Escape')
 
