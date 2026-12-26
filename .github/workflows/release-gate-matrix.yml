@@ -35,11 +35,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python3 -I - <<'PY'
-          import json, os, subprocess
-          path = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}/attempts/{os.environ['GITHUB_RUN_ATTEMPT']}/jobs?per_page=100"
-          data = json.loads(subprocess.check_output(["gh", "api", path]))
-          rows = [(j["name"], j["status"], j["conclusion"]) for j in data["jobs"] if j["name"].startswith("shared-editor-proof")]
-          assert rows == [("shared-editor-proof", "completed", "skipped")], rows
-          print("Hosted matrix job record:", rows)
-          PY
+          python3 -IB tests/hosted-matrix-receipt.py
