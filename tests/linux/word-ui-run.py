@@ -58,18 +58,35 @@ def dialog():
 def choose(target, cancel):
     assert not dialog() and not list(DOWNLOADS.iterdir())
     main = target['window']
-    xdo('windowfocus', '--sync', main, 'mousemove', '--window', main, *target['point'])
-    time.sleep(.1)
+    # The native menu bar is outside the renderer viewport. On this bare
+    # Xvfb display there is no window-manager frame or horizontal inset.
+    geometry = dict(s.split('=', 1) for s in xdo('getwindowgeometry', '--shell', main).splitlines())
+    rect = target['rect']
+    menu = int(geometry['HEIGHT']) - rect['h']
+    assert int(geometry['WIDTH']) == rect['w'] and 0 <= menu < 100, (geometry, rect)
+    point = (rect['x'], rect['y'] + menu)
+    print('X11 menu inset', menu, 'target', point, flush=True)
+    xdo('windowfocus', '--sync', main, 'mousemove', '--window', main, *point)
+    time.sleep(.15)
+    hover = 'cancel-hover' if cancel else 'save-hover'
+    (HOME/(hover+'.moved')).touch()
+    assert signal(hover)['hit'], 'pointer missed the visible export button'
     start = clock()
     xdo('mousedown', 1, 'mouseup', 1)
-    window = wait_for(dialog, 'native save dialog')
+    try:
+        window = wait_for(dialog, 'native save dialog')
+    except TimeoutError:
+        # Isolated synthetic Electron process only. Do not inspect a host desktop.
+        print('Mapped editor windows', xdo('search', '--onlyvisible', '--pid', app.pid,
+              'getwindowname', '%@', search=True), flush=True)
+        raise
     shown = clock()
     assert window.isdecimal() and int(window) != main
     xdo('windowfocus', '--sync', window)
     time.sleep(.5)  # chooser directory load, paint and screenshot outside both spans
     screenshot('cancel-dialog' if cancel else 'save-dialog')
     assert dialog() == window and not list(DOWNLOADS.iterdir())
-    spans = {'clickToDialogMs': (shown-start)/1e6, 'dialogXid': int(window)}
+    spans = {'menuInsetPx': menu, 'hoverConfirmed': True, 'clickToDialogMs': (shown-start)/1e6, 'dialogXid': int(window)}
     if cancel:
         xdo('key', '--delay', 0, 'Escape')
         return spans

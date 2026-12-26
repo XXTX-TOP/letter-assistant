@@ -82,8 +82,19 @@ app.once('browser-window-created',(_,win)=>{
    assert.equal(await wc.executeJavaScript('model().embed'),false);
    const initial=await wc.executeJavaScript('JSON.stringify(getDraft())');
    const position=async()=>{
-    const point=await wc.executeJavaScript("(()=>{const b=$('export'),r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;if(b.disabled||!b.contains(document.elementFromPoint(x,y)))throw Error('export not clickable');return [Math.floor(x),Math.floor(y)]})()");
-    return {window:win.getNativeWindowHandle().readUInt32LE(0),point};
+    const rect=await wc.executeJavaScript(`(()=>{
+     const button=$('export'),r=button.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+     if(button.disabled||!button.contains(document.elementFromPoint(x,y)))throw Error('export not clickable');
+     return {x:Math.floor(x),y:Math.floor(y),w:innerWidth,h:innerHeight,dpr:devicePixelRatio};
+    })()`);
+    assert.equal(rect.dpr,1);
+    return {window:win.getNativeWindowHandle().readUInt32LE(0),rect};
+   };
+   // Wait for a genuine X11 pointer move onto the button. Never click via JS.
+   const observe=async key=>{
+    while(!fs.existsSync(path.join(home,key+'.moved')))await new Promise(r=>setTimeout(r,20));
+    const hit=await wc.executeJavaScript("!$('export').disabled && $('export').matches(':hover')");
+    emit(key,{hit});
    };
    // Registered AFTER the production handler. Never replace or invoke a picker.
    let count=0;
@@ -94,6 +105,7 @@ app.once('browser-window-created',(_,win)=>{
       assert.equal(event.defaultPrevented,true);
       assert.equal(await wc.executeJavaScript('JSON.stringify(getDraft())'),initial);
       emit('cancelled',await position());
+      await observe('save-hover');
      }else{
       assert.ok(!event.defaultPrevented);
       assert.ok(item.getFilename().endsWith('.docx'));
@@ -107,6 +119,7 @@ app.once('browser-window-created',(_,win)=>{
     while(!fs.existsSync(path.join(home,'shot'+page)))await new Promise(r=>setTimeout(r,25));
    }
    emit('ready',{...spec,...await position(),commit:meta.commit,editor:meta.editor,runtime:meta.runtime,arch:meta.arch});
+   await observe('cancel-hover');
   }catch(error){fail(error)}
  });
 });
