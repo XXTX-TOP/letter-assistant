@@ -127,6 +127,15 @@ import WebKit
             let after=try await calls()
             precondition(after==rejected && tool.fixtureRunButton?.isEnabled==true)
         }
+        for command in ["统计已办和逾期","统计当前函件的逾期数量","检查当前公文和上一份公文",
+                        "现在检查另一份文稿","不要 核对当前文稿","不要推荐模板，向上级汇报进度"] {
+            tool.fixtureField?.stringValue=command
+            tool.fixtureRunButton?.performClick(nil)
+            precondition(tool.fixtureStatus?.hasPrefix("未执行")==true && tool.fixtureRunButton?.isEnabled==true)
+            let after=try await calls()
+            precondition(after==rejected && tool.fixtureConfirmed==nil)
+            precondition(UserDefaults.standard.string(forKey:"localAI.lastProvider")==reviewChoice)
+        }
         // Check the exact route received by WebKit, response and call count.
         tool.fixtureProvider=nil
         let counts=[("查询台账逾期数量","逾期：1"),("请统计台账待跟进数量","待跟进：2"),

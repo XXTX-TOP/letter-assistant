@@ -34,6 +34,13 @@ class Contract(unittest.TestCase):
         with self.assertRaises(qwen.Rejected):
             qwen.read_request(io.BytesIO(b"x" * 8193))
 
+    def test_route_duplicate_input(self):
+        for raw in ('{"action":"route","text":"不要查询","text":"查询逾期数量"}',
+                    '{"action":"summary","action":"route","text":"查询逾期数量"}',
+                    '{"action":"route","action":"summary","text":"查询逾期数量"}'):
+            with self.assertRaises(qwen.Rejected):
+                qwen.read_request(io.BytesIO(raw.encode()))
+
     def test_function_route_protocol(self):
         self.assertEqual(self.request({"action":"route","text":"查询台账逾期数量"}),("route","查询台账逾期数量"))
         fixed={"check_current","unsupported"}
@@ -184,8 +191,10 @@ class Contract(unittest.TestCase):
 
         self.assertEqual(run("route", query, '{"action": "unsupported"}'), '{"action":"unsupported"}')
         self.assertEqual(run("diagnostic", sample, '{"order": ["DIFF", "WRITE"]}'), '{"order":["DIFF","WRITE"]}')
-        with self.assertRaisesRegex(qwen.Rejected, "invalid_route"):
-            run("route", query, '{"action":"send"}')
+        for bad in ('{"action":"send"}', '{"action":"archive_stat","metric":"waiting","metric":"past"}',
+                    '{"action":"recommend_template","kind":"报告","apply":true}', 'arbitrary text'):
+            with self.assertRaisesRegex(qwen.Rejected, "invalid_route"):
+                run("route", query, bad)
         for bad in ("unexpected prose", '{"order":["WRITE","PROCESS"]}'):
             with self.assertRaisesRegex(qwen.Rejected, "invalid_diagnostic_order"):
                 run("diagnostic", sample, bad)
