@@ -21,7 +21,11 @@ on:
       - 'build.py'
       - 'packaging/linux/build.py'
       - 'packaging/linux/main.cjs'
+      - 'packaging/linux/editor.py'
+      - 'packaging/linux/pdf-preload.cjs'
       - 'packaging/linux/download.cjs'
+      - 'packaging/linux/download-staging.cjs'
+      - 'packaging/linux/word-renderer.js'
       - 'packaging/linux/preflight.sh'
       - 'packaging/linux/desktop.cjs'
       - 'packaging/linux/pdf.cjs'
@@ -31,6 +35,7 @@ on:
       - 'packaging/linux/ukui/**'
       - 'tests/linux/desktop-integration.cjs'
       - 'tests/linux/download.cjs'
+      - 'tests/linux/word-receipt-offline.cjs'
       - 'tests/linux/dtk-pdf-dialog.cjs'
       - 'tests/linux/dtk-pdf-dialog-real.cjs'
       - 'tests/linux/dtk6-dualabi.cjs'
@@ -90,6 +95,7 @@ jobs:
           python3 -IB tests/linux/test_abi.py
           node tests/linux/desktop-integration.cjs
           node tests/linux/download.cjs
+          node tests/linux/word-receipt-offline.cjs
           node tests/linux/dtk-pdf-dialog.cjs
           node tests/linux/dtk6-dualabi.cjs
           node tests/linux/ukui-pdf-dialog.cjs

@@ -114,14 +114,7 @@ async function ready(){
 
 if(!app.requestSingleInstanceLock())app.quit();
 else{
- const sync=require('node:fs');
- spool=sync.mkdtempSync(path.join(app.getPath('temp'),'letter-private-'));
- app.once('quit',()=>{
-  // Remove only an empty, per-process directory, never any user-selected file.
-  try{sync.rmdirSync(spool)}catch(error){
-   if(error.code!=='ENOENT')console.warn('未清理下载暂存目录',error.code);
-  }
- });
+ spool=require('./download-staging.cjs').openSpool(app);
  app.setPath('downloads',spool);
  app.on('second-instance',()=>{if(main?.isMinimized())main.restore();main?.focus()});
  app.on('window-all-closed',()=>app.quit());

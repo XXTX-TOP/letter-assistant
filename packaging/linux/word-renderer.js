@@ -4,18 +4,24 @@ async function saveLetterWordFile(blob,name,m,snapshot){
  const draft=filing.prepare(getDraft(),m,name,'Word');
  const a=document.createElement('a');
  const url=URL.createObjectURL(blob);
- let request,status;
+ let request,status,receipt;
  try{
   request=filing.capture(blob,name,'',draft,true);
   a.href=url;a.download=name;
   document.body.appendChild(a);
   $('export').textContent='等待保存…';
-  status=await window.saveLetterWord(url,blob.size,()=>a.click());
+  const sha=await filing.digest(blob);
+  const result=await window.saveLetterWord(url,blob.size,sha,()=>a.click());
+  if(result?.status==='saved'&&result.sha===sha&&typeof result.name==='string'&&
+    /\.docx$/i.test(result.name)&&!/[\\/\x00-\x1f\x7f]/.test(result.name)){
+   receipt={name:result.name,sha};
+   status='saved';
+  }else status=['canceled','exists'].includes(result)?result:'failed';
  }catch{status='failed'}
  finally{
   a.remove();
   URL.revokeObjectURL(url);
-  if(request)filing.saved(request,status==='saved');
+  if(request)filing.saved(request,status==='saved',receipt);
  }
  if(status==='saved'){
   const changed=revision!==snapshot||projectUI.active;

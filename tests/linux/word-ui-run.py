@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import runpy
+import re
 import subprocess as sp
 import sys
 import time
@@ -53,9 +54,21 @@ def signal(name):
 
 def dialog():
     # PID and mapped X window title together exclude renderer modals and
-    # other processes. No window manager is required on the bare X server.
+    # other processes in the disposable X session.
     return xdo('search', '--onlyvisible', '--all', '--pid', app.pid,
                '--name', '^另存文件$', search=True)
+
+
+def geometry_of(window):
+    info = sp.check_output(['xwininfo', '-id', str(window)], text=True, timeout=3)
+    fields = ('Absolute upper-left X', 'Absolute upper-left Y', 'Width', 'Height')
+    return {key: int(re.search(re.escape(label) + r':\s*(-?\d+)', info)[1])
+            for key, label in zip(('X', 'Y', 'WIDTH', 'HEIGHT'), fields)}
+
+
+def activate(window):
+    xdo('windowactivate', '--sync', window)
+    assert xdo('getactivewindow') == str(window)
 
 
 def chooser_point(image, geometry, cancel):
@@ -77,15 +90,16 @@ def chooser_point(image, geometry, cancel):
 def choose(target, cancel):
     assert not dialog() and not list(DOWNLOADS.iterdir())
     main = target['window']
-    # The native menu bar is outside the renderer viewport. On this bare
-    # Xvfb display there is no window-manager frame or horizontal inset.
-    geometry = dict(s.split('=', 1) for s in xdo('getwindowgeometry', '--shell', main).splitlines())
+    # The window manager reparents both windows. Read client geometry, not
+    # the title bars, and do not send any input until the right one is active.
+    activate(main)
+    geometry = geometry_of(main)
     rect = target['rect']
     menu = int(geometry['HEIGHT']) - rect['h']
     assert int(geometry['WIDTH']) == rect['w'] and 0 <= menu < 100, (geometry, rect)
     point = (rect['x'], rect['y'] + menu)
     print('X11 menu inset', menu, 'target', point, flush=True)
-    xdo('windowfocus', '--sync', main, 'mousemove', '--window', main, *point)
+    xdo('mousemove', '--window', main, *point)
     time.sleep(.15)
     hover = 'cancel-hover' if cancel else 'save-hover'
     (HOME/(hover+'.moved')).touch()
@@ -101,7 +115,7 @@ def choose(target, cancel):
         raise
     shown = clock()
     assert window.isdecimal() and int(window) != main
-    xdo('windowfocus', '--sync', window)
+    activate(window)
     time.sleep(.5)  # chooser directory load, paint and screenshot outside both spans
     screen = screenshot('cancel-dialog' if cancel else 'save-dialog')
     active = dialog()
@@ -117,16 +131,19 @@ def choose(target, cancel):
     spans = {'menuInsetPx': menu, 'hoverConfirmed': True, 'clickToDialogMs': (shown-start)/1e6, 'dialogXid': int(window)}
     # Escape can be consumed by GTK's filename field on a bare X server.
     # Use the actual buttons for both operations, independent of keyboard focus.
-    bounds = dict(s.split('=', 1) for s in xdo('getwindowgeometry', '--shell', window).splitlines())
+    bounds = geometry_of(window)
     x, y = chooser_point(screen, bounds, cancel)
     xdo('mousemove', '--sync', x, y)
     assert dialog() == window
     pointer = dict(s.split('=', 1) for s in xdo('getmouselocation', '--shell').splitlines())
     assert (int(pointer['X']), int(pointer['Y'])) == (x, y)
+    assert xdo('getactivewindow') == window
+    time.sleep(.18)
+    print('Active chooser', window, bounds, pointer, flush=True)
     spans['action'] = 'Cancel' if cancel else 'Save'
     spans['buttonCenter'] = [x, y]
     if cancel:
-        xdo('mousedown', 1, 'mouseup', 1)
+        xdo('mousedown', 1, 'sleep', '.09', 'mouseup', 1)
         wait_for(lambda: not dialog(), 'GTK Cancel button did not close chooser')
         return spans
     # Keep the default synthetic filename in the isolated Downloads directory.
@@ -144,7 +161,7 @@ def choose(target, cancel):
     evidence = verify(raw, target)
     receipt = signal('done')
     assert receipt == {'state': 'completed', 'received': len(raw), 'bytes': len(raw),
-                       'registered': 1, 'archives': 1, 'sha': hashlib.sha256(raw).hexdigest()}, receipt
+                       'registered': 1, 'archives': 1, 'name': file.name, 'sha': hashlib.sha256(raw).hexdigest()}, receipt
     evidence['receipt'] = receipt
     wait_for(lambda: list(DOWNLOADS.iterdir()) == [file] and not dialog(), 'download cleanup')
     screenshot('saved')
@@ -170,7 +187,8 @@ def exercise():
     assert current['window'] == spec['window']
     screenshot('cancelled')
     timings, evidence = choose({**spec, **current}, False)
-    xdo('windowfocus', '--sync', current['window'], 'key', 'ctrl+w')
+    activate(current['window'])
+    xdo('key', 'ctrl+w')
     assert app.wait(timeout=10) == 0
     assert not list(RUNTIME.glob('letter-private-*')), 'private downloads remain after exit'
     return {**spec, 'sample': HOME.name, 'run': os.environ['GITHUB_RUN_ID'],
@@ -186,6 +204,15 @@ if __name__ == '__main__':
             not HOME.parent.name.startswith('word-ui.') or not os.environ['DISPLAY'].startswith(':') or
             os.getuid() == 0 or [s.split(':')[0].strip() for s in Path('/proc/net/dev').read_text().splitlines()[2:]] != ['lo']):
         raise SystemExit('requires isolated GitHub-hosted word-ui-run.sh')
+    # A bare X server lacks WM_TAKE_FOCUS for the GTK modal transient.
+    wm = sp.Popen(['openbox', '--sm-disable'])
+    for _ in range(150):
+        if '_NET_SUPPORTING_WM_CHECK(WINDOW)' in sp.check_output(
+                ['xprop', '-root', '_NET_SUPPORTING_WM_CHECK'], text=True, timeout=3):
+            break
+        time.sleep(.02)
+    else:
+        raise RuntimeError('missing disposable window manager')
     app = sp.Popen([sys.argv[1], '--ozone-platform=x11', '--force-device-scale-factor=1',
                     str(Path(__file__).with_name('word-ui-entry.cjs'))])
     try:
@@ -199,3 +226,6 @@ if __name__ == '__main__':
         if app.poll() is None:
             app.kill()
             app.wait()
+        if wm.poll() is None:
+            wm.terminate()
+            wm.wait(timeout=4)

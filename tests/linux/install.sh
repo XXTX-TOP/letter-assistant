@@ -33,7 +33,7 @@ test "$(ar t "$deb" | tail -1)" = data.tar.xz
 # Provision the distribution libraries and test tools before isolation. Do not
 # install the editor through apt, or relax the sandbox on a restricted runner.
 mapfile -t libs < <(dpkg-deb -f "$deb" Depends | tr ',' '\n' | awk '{print $1}')
-packages=("${libs[@]}" xvfb xauth xdotool desktop-file-utils fonts-noto-cjk dbus-x11 python3-fonttools poppler-utils python3-pil)
+packages=("${libs[@]}" xvfb xauth xdotool x11-utils openbox desktop-file-utils fonts-noto-cjk dbus-x11 python3-fonttools poppler-utils python3-pil)
 if [[ "$mode" == --apt-packages ]]; then
   # Data-only output consumed by the existing authenticated APT cache action.
   # This is exactly the same resolver input as the ordinary installation.

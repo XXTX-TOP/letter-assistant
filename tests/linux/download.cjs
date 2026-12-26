@@ -11,6 +11,8 @@ const root='letterapp://editor/index.html';
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'synthetic-export-'));
 const target=path.join(dir,'测试文件.docx');
 const data=Buffer.from('synthetic word payload');
+const sha=require('node:crypto').createHash('sha256').update(data).digest('hex');
+const profile=fs.mkdtempSync(path.join(os.tmpdir(),'synthetic-profile-'));
 const warnings=[];
 const wc={getURL:()=>root,isDestroyed:()=>false,isCrashed:()=>false};
 const win=Object.assign(new EventEmitter(),{webContents:wc,isDestroyed:()=>false});
@@ -18,7 +20,7 @@ let current=win;
 const dialog={showSaveDialogSync:()=>target,showMessageBox:async(parent,opts)=>{
  assert.equal(parent,win);warnings.push(opts.message);
 }};
-const downloads=createDownloads({getPath:()=>dir},dialog,()=>current,root);
+const downloads=createDownloads({getPath:k=>k==='userData'?profile:dir},dialog,()=>current,root);
 class Item extends EventEmitter{
  constructor(bytes=data){super();this.bytes=bytes}
  getFilename(){return '合成样本.docx'}
@@ -61,7 +63,7 @@ async function receipts(){
  const ready=[];
  const frame=wc.mainFrame={url:root,send:(key,url)=>ready.push([key,url])};
  const event={sender:wc,senderFrame:frame};
- const watch=(url,n=data.length)=>downloads.watch(event,url,n);
+ const watch=(url,n=data.length)=>downloads.watch(event,url,n,sha);
  const make=()=>{
   const url='blob:letterapp://editor/'+require('node:crypto').randomUUID();
   return {url,item:Object.assign(new Item(),{getURL:()=>url})};
@@ -73,11 +75,14 @@ async function receipts(){
   return result;
  };
  const first=make();
- assert.equal(downloads.watch({...event,senderFrame:{...frame}},first.url,data.length),'failed');
- assert.equal(downloads.watch({...event,sender:{...wc}},first.url,data.length),'failed');
+ assert.equal(downloads.watch({...event,senderFrame:{...frame}},first.url,data.length,sha),'failed');
+ assert.equal(downloads.watch({...event,sender:{...wc}},first.url,data.length,sha),'failed');
  assert.equal(watch(first.url.replace('editor/','other/')),'failed');
  assert.equal(watch(first.url+'?x'),'failed');
  assert.equal(watch(first.url,0),'failed');
+ for(const invalid of [null,sha.toUpperCase(),sha+'0','0'.repeat(63),undefined]){
+  assert.equal(downloads.watch(event,first.url,data.length,invalid),'failed');
+ }
  assert.equal(ready.length,0);
  const picker=dialog.showSaveDialogSync;
  dialog.showSaveDialogSync=()=>undefined;
@@ -117,7 +122,7 @@ async function receipts(){
  begin(Object.assign(new Item(),{getURL:()=>last.url}),true);
  file.finish();
  assert.ok(!fs.existsSync(target),'done is not a publication receipt');
- assert.equal(await saved,'saved');
+ assert.deepEqual(await saved,{status:'saved',name:path.basename(target),sha});
  assert.deepEqual(fs.readFileSync(target),data);
  file.emit('done',{},'cancelled');
  await settled();
@@ -135,24 +140,33 @@ async function rendererReceipts(){
  const messages=[],decisions=[],events=[];
  let reply;
  const ctx={
-  window:{saveLetterWord:(_url,_size,start)=>new Promise(resolve=>{reply=resolve;start()})},
+  window:{saveLetterWord:(_url,_size,sum,start)=>new Promise(resolve=>{assert.equal(sum,sha);reply=resolve;start()})},
   document:{createElement:()=>({click(){},remove(){}}),body:{appendChild(){}}},
   URL,revision:1,projectUI:{active:false},$:()=>({}),notify:s=>messages.push(s),getDraft:()=>({}),
   documentCheck:{record(){events.push('early number')}},
-  filing:{prepare:()=>({}),capture(_b,_n,_r,_draft,pending){
+  filing:{digest:async()=>sha,prepare:()=>({}),capture(_b,_n,_r,_draft,pending){
    if(!pending)events.push('generated');
    return 'request';
-  },saved(id,ok){assert.equal(id,'request');decisions.push(ok)}}
+  },saved(id,ok,out){
+   assert.equal(id,'request');
+   if(ok)assert.deepEqual({...out},{name:'chosen.docx',sha});
+   else assert.equal(out,undefined);
+   decisions.push(ok);
+  }}
  };
  const save=require('node:vm').runInNewContext(fs.readFileSync(
   path.join(__dirname,'../../packaging/linux/word-renderer.js'),'utf8')+'\nsaveLetterWordFile',ctx);
- for(const status of ['canceled','exists','failed',undefined,'saved']){
+ const approved={status:'saved',name:'chosen.docx',sha};
+ for(const status of ['canceled','exists','failed',undefined,'saved',{...approved,sha:'0'.repeat(64)},
+  {...approved,name:'private/path.docx'},{status:'saved'},approved]){
+  reply=null;
   const job=save(new Blob([data]),'test.docx',{seq:'123'},1);
   assert.deepEqual(decisions,[]);assert.deepEqual(messages,[]);
-  reply(status);
+  await new Promise(ok=>setImmediate(ok));
+  assert.equal(typeof reply,'function');reply(status);
   await job;
-  assert.deepEqual(decisions.splice(0),[status==='saved']);
-  assert.match(messages.shift(),status==='saved'?/已保存/:/未登记发文号/);
+  assert.deepEqual(decisions.splice(0),[status===approved]);
+  assert.match(messages.shift(),status===approved?/已保存/:/未登记发文号/);
  }
  assert.deepEqual(events,[]);
 }
@@ -232,4 +246,7 @@ async function test(){
  assert.deepEqual(fs.readFileSync(target),data);
  console.log('PASS concurrent, existing, late and symlink collisions, no hard-link fallback, clean retry');
 }
-test().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>fs.rmSync(dir,{recursive:true,force:true}));
+test().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{
+ fs.rmSync(dir,{recursive:true,force:true});
+ fs.rmSync(profile,{recursive:true,force:true});
+});

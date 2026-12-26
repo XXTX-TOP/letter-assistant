@@ -91,7 +91,7 @@ app.once('browser-window-created',(_,win)=>{
      await filing.flush();
      const rows=await filing.summary();
      return {numbers:JSON.parse(localStorage.getItem('bfwy.document.numbers.1')||'[]'),
-      rows:rows.map(({number,title,mode,sha,bytes})=>({number,title,mode,sha,bytes})),
+      rows:rows.map(({number,title,mode,sha,bytes,name})=>({number,title,mode,sha,bytes,name})),
       failed:filing.failures.size,message:$('flash').textContent};
     })()`);
     assert.equal(state.failed,0);
@@ -106,7 +106,7 @@ app.once('browser-window-created',(_,win)=>{
     assert.ok(row.number&&row.title);
     assert.deepEqual(state.numbers,[[row.number,row.title]]);
     assert.match(state.message,/Word 文件已保存/);
-    return {registered:1,archives:1,sha:row.sha,bytes:row.bytes};
+    return {registered:1,archives:1,sha:row.sha,bytes:row.bytes,name:row.name};
    };
    const position=async()=>{
     const rect=await wc.executeJavaScript(`(()=>{
