@@ -12,8 +12,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-# Each platform owns its prime -> restore chain. A slow or cancelled hosted
-# Mac queue must not suppress evidence from the Linux and Windows runners.
+# A pending local Mac VM must not suppress Linux and Windows evidence.
 jobs:
   linux:
     uses: ./.github/workflows/dependency-cache-platform.yml

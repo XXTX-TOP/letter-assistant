@@ -1,6 +1,11 @@
 name: Paragraph context quality and native parity
 on:
   workflow_dispatch:
+    inputs:
+      intel_diagnostic:
+        description: 'Only diagnose Intel timing. This manual result cannot validate ARM or replace a PR run.'
+        type: boolean
+        default: false
   pull_request:
     paths:
       - 'local_ai/completion*.py'
@@ -11,6 +16,7 @@ on:
       - 'tests/fixed_route_safety*'
       - 'tests/NativeParagraphContextTest.swift'
       - 'tests/NativeParagraphCacheTest.swift'
+      - 'tests/NativeParagraphReport.swift'
       - 'tests/fixtures/paragraph-cache-alternate/**'
       - '.github/workflows/paragraph-quality.yml'
 permissions:
@@ -50,15 +56,18 @@ jobs:
           path: ${{ runner.temp }}/paragraph-proof/
           retention-days: 14
   native-parity:
+    name: >-
+      ${{ github.event_name == 'workflow_dispatch' && inputs.intel_diagnostic &&
+      'Intel timing diagnostic only (not a PR check)' || format('native-parity ({0}, {1})', matrix.os, matrix.arch) }}
     needs: deterministic
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: letter-mac-arm64-isolated
-            arch: arm64
-          - os: macos-15-intel
-            arch: x86_64
+        # Every PR and every default dispatch keeps both mandatory architectures.
+        include: >-
+          ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.intel_diagnostic &&
+          '[{"os":"macos-15-intel","arch":"x86_64"}]' ||
+          '[{"os":"letter-mac-arm64-isolated","arch":"arm64"},{"os":"macos-15-intel","arch":"x86_64"}]') }}
     runs-on: >-
       ${{ fromJSON(!(matrix.os == 'letter-mac-arm64-isolated') && format('["{0}"]', matrix.os) ||
       (github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
@@ -90,10 +99,12 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/paragraph-proof"
           shasum -a 256 -c SHA256SUMS
+      - name: Verify strict timing threshold and late failure reporting
+        run: bash tests/paragraph_report_check.sh
       - name: Compile and run actual Swift native context route and parity
         env:
           ARCH: ${{ matrix.arch }}
         run: |
-          swiftc -O -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$ARCH-apple-macos11.0" -framework Cocoa -framework WebKit packaging/NativeAI.swift packaging/NativeSemanticCompletion.swift tests/NativeParagraphContextTest.swift tests/NativeParagraphCacheTest.swift -o "$RUNNER_TEMP/paragraph-native-proof"
+          swiftc -O -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$ARCH-apple-macos11.0" -framework Cocoa -framework WebKit packaging/NativeAI.swift packaging/NativeSemanticCompletion.swift tests/NativeParagraphContextTest.swift tests/NativeParagraphCacheTest.swift tests/NativeParagraphReport.swift -o "$RUNNER_TEMP/paragraph-native-proof"
           test "$(lipo -archs "$RUNNER_TEMP/paragraph-native-proof")" = "$ARCH"
           "$RUNNER_TEMP/paragraph-native-proof" local_ai "$RUNNER_TEMP/paragraph-proof/native-contexts.jsonl" "$RUNNER_TEMP/paragraph-proof/native-results.jsonl" "$RUNNER_TEMP/paragraph-proof/fixed-expected.jsonl"

@@ -47,6 +47,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: ./.github/actions/swift-build-cache
+        with:
+          arch: ${{ matrix.arch }}
       - name: Compile the shipped native application with its existing deployment target
         shell: bash
         env:

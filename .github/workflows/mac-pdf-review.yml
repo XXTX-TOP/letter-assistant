@@ -10,6 +10,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: mac-pdf-review-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   native-pdf-review:
     strategy:
@@ -51,6 +54,9 @@ jobs:
           test "$(uname -m)" = "$ARCH"
           swiftc -parse-as-library -target "$ARCH-apple-macos11.0" -framework Cocoa -framework PDFKit packaging/NativePDFReview.swift tests/NativePDFReviewTest.swift -o "$RUNNER_TEMP/pdf-review"
           "$RUNNER_TEMP/pdf-review"
+      - uses: ./.github/actions/swift-build-cache
+        with:
+          arch: ${{ matrix.arch }}
       - name: Compile and link the complete application for macOS 11+
         env:
           ARCH: ${{ matrix.arch }}
