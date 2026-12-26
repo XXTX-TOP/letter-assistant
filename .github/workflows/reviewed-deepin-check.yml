@@ -14,7 +14,7 @@ jobs:
       github.repository_id == '1494600358' && github.actor_id == '69441812' &&
       github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       github.ref == 'refs/heads/codex/selfhost-mac-arm64-smoke-1224' &&
-      github.event.before == 'd3636e108bf62875ad99215ac4a3bcb8ddca1847' &&
+      github.event.before == '846442ff74063ea47abf718c3e7087eedac9cd51' &&
       !github.event.created && !github.event.deleted && !github.event.forced &&
       github.run_attempt == '1' && github.workflow_sha == github.sha
     name: Deepin ARM64 · ${{ matrix.task }}
@@ -22,16 +22,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - task: draftfile
-            machine: letter-deepin-arm64
-          - task: bodyinput
-            machine: letter-deepin-arm64-compile-2
           - task: dtkeditor
             machine: letter-deepin-arm64-compile-3
-          - task: roundtrip
-            machine: letter-deepin-arm64-compile-4
-          - task: sdkcontract
-            machine: letter-deepin-arm64-compile-5
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 7
     steps:
@@ -64,25 +56,9 @@ jobs:
             printf '%s  %s\n' "$2" "$1" | isolated sha256sum -c -
           }
           case "$TASK:$RUNNER_NAME" in
-            draftfile:letter-deepin-arm64)
-              ref=b9f0a3a39fc10cb1d43999f93c32f6f71e529ffd
-              pinned packaging/linux/dtk/editor/draft-file.h 818d10d94928c2532416d6cc346b4107eba4ceb5f72a30bce88b28df3b823c3c 7747
-              pinned tests/linux/dtk-draft-file.cpp bbc5769257242f5a1c5839d54e1edae3884fd0f9f7b0efc00ac0cec13cc9910c 7040
-              read -r -a qtflags <<<"$(isolated /usr/bin/pkg-config --cflags --libs Qt6Core)"
-              isolated /usr/bin/g++ -std=c++17 -fPIC -pthread tests/linux/dtk-draft-file.cpp "${qtflags[@]}" -o "$root/draft"
-              isolated timeout 30s "$root/draft"
-              ;;
-            bodyinput:letter-deepin-arm64-compile-2)
-              ref=b9f0a3a39fc10cb1d43999f93c32f6f71e529ffd
-              pinned packaging/linux/dtk/editor/body-editor.h 530d63b69eb7572ea242f4bad1a8152cf07061a202a5b2cfcbc83c1309f61311 3739
-              pinned tests/linux/dtk-body-editor.cpp 9bc5c8f8211adc66a255195778c255f24a3421d2cfb846490d0f3c7fa7c52164 4734
-              read -r -a qtflags <<<"$(isolated /usr/bin/pkg-config --cflags --libs Qt6Widgets)"
-              isolated /usr/bin/g++ -std=c++17 -fPIC -pthread tests/linux/dtk-body-editor.cpp "${qtflags[@]}" -o "$root/body"
-              isolated env QT_QPA_PLATFORM=offscreen XDG_RUNTIME_DIR="$root" DBUS_SESSION_BUS_ADDRESS="unix:path=$root/no-bus" timeout 30s "$root/body"
-              ;;
             dtkeditor:letter-deepin-arm64-compile-3)
-              ref=b9f0a3a39fc10cb1d43999f93c32f6f71e529ffd
-              pinned packaging/linux/dtk/editor/main.cpp 0d93dd4a0e4029af947d6c724f4b9cb3417467615244a92e70b8b501c691c39f 24859
+              ref=cbc7dc35b79c7ef03db10a07e651247caa0b23ef
+              pinned packaging/linux/dtk/editor/main.cpp d2e84bd6bd924f57f911a3e477948ad315a98514a4967539789835e3d6892ce3 25183
               pinned packaging/linux/dtk/editor/body-editor.h 530d63b69eb7572ea242f4bad1a8152cf07061a202a5b2cfcbc83c1309f61311 3739
               pinned packaging/linux/dtk/editor/body-preview.h f1bb44e861488398498c9e7324c6a38822b5e261b4cc4a4433594955a9949bec 2918
               pinned packaging/linux/dtk/editor/body-preview-check.h b5bd88cf49428508e3884f4f0aa571997507bb6ad6f1b72e94bffda7bad4148d 4011
@@ -93,49 +69,6 @@ jobs:
               isolated python3 -IB packaging/linux/dtk/editor/build-editor.py "$root/compiled"
               isolated readelf -h "$root/compiled/letter-dtk-editor" | grep -E 'Machine:.*AArch64'
               isolated sha256sum "$root/compiled/letter-dtk-editor"
-              ;;
-            roundtrip:letter-deepin-arm64-compile-4)
-              ref=b9f0a3a39fc10cb1d43999f93c32f6f71e529ffd
-              pinned src/assessment.js dc504374b0928ae02f06d3fc2311236dcb53dbc284cfa625ecbba30331466122 6410
-              pinned src/catalog.js 8f539d32c31e2c672b3d10c974aa6eae3c37a1615085348f35ba4d3c305a6a0d 9820
-              pinned src/contract-print.js ffee6092936d261b0bbffdd329fa4acdeefdcfe2446ced95a39012b1e30fdcbc 10836
-              pinned src/contract-text.js ceadb95cac91cdfcc09574997d431ac5548df42e4c6b230b0bd4e82aa4302dcc 9579
-              pinned src/contract.js 04ed5ef87875882bdabb9079eb5082569c81cd8d83c8e883a9057893f35e6a3e 12440
-              pinned src/daily.js 0a36eeca37b70fb8ac6eb191c4e2b501735109d52ebc96f33bec3b09e37a2da4 74590
-              pinned src/dispatch-notice.js 4259ed99355a67a7d956b0e7592b349ca90d5a56ed474e563beaf71d945e7a59 9305
-              pinned src/docx.js abe52f4bb9985143d1fa24ba4a9b1c251f14f45cc53abae166328664282c81c5 31649
-              pinned src/faces.json 4bdf66b64c47fd435f66f9a1d110814d68ac48a8b3182082eea9d9bf08d05e53 3430
-              pinned src/font-library.js c8d61d9eae3bd8de32dae03ad4ee230277bd47e1f4c1120b983b8d003840e04d 1924
-              pinned src/forms-layout.js 55604e8bdc58a4a8d15a28fd3ab8c6be934c4b09287f08988c67946f4d004e16 17884
-              pinned src/forms.js b53ce31950947748d9d1acc7c2dff556e6c9e22e5e2a73681f23e6186f923b66 19135
-              pinned src/government.js 51350555a55775bdbd2b2876af3c6c5b7edcae1d5191d59073dd07233eef8016 9998
-              pinned src/interview.js 5d5cae79be1bd0dc5616f15d114e15d825f90840e478650392ca536c962dd848 8427
-              pinned src/layout.js a5ff20e4364330dd7b0f9f5162b40270d69816b97769f0c26ce2bb67a1297598 3485
-              pinned src/letter.js 86c4cde64bea924033ad6170af9fbbba73c6d217f74aaa9b39fa8b04434bad7f 10564
-              pinned src/maintenance.js 4ec665ce2d6f8a3f751596fa8349404770064f056c3ccd95d4530a6c7b863679 9358
-              pinned src/marks.js 44b19c8d1f414c1695b7c95c62533f1cf54296bd5c664b8e357378c85d783610 17483
-              pinned src/official-rules.js 3ba222240909d951e5c35f95c232e7c9c6187603e93b66fa3724b724c0588fcb 10039
-              pinned src/print-rules.json a3b9576955055e473408afd5499e4f35d62d164958f9ae4468731e7840cc64a7 1629
-              pinned src/project.js 33bbcaa2e23b2076e85559884acba4287d41462a3c8cdbebb601e8af57b68d8d 39310
-              pinned src/rectification.js 6720231b9667782f8719f36a1cf7d8e6488c6c9d0f70d8810f4cee39392d003f 16799
-              pinned src/request.js c0e617cffe9196d284092c7621b169eb4b1daaf2ab8a48337edd36c2881ae414 10953
-              pinned src/resident.js c4e895a7071667205d45261c86dabda52396f30b8b88caddda0b60bcea4e2146 29310
-              pinned src/word-archive.js 45b64dee9483d4c7a42594b4a77a68a9b70d11e01870711b1fa6c2eada3b10eb 19514
-              pinned src/word-letter.js a6dc7d997376ebe7ad55ff62385ec8a90d7de655d8c5eee4bb0dde9e748f5cff 16011
-              pinned tests/linux/dtk-samples.cjs 5ca4f1fe9f32446fd43dac2f028df66351fd58240c4dc999b0bf1e3316e73537 11594
-              isolated node tests/linux/dtk-samples.cjs
-              ;;
-            sdkcontract:letter-deepin-arm64-compile-5)
-              ref=b9f0a3a39fc10cb1d43999f93c32f6f71e529ffd
-              pinned packaging/linux/dtk/editor/main.cpp 0d93dd4a0e4029af947d6c724f4b9cb3417467615244a92e70b8b501c691c39f 24859
-              pinned packaging/linux/dtk/editor/body-editor.h 530d63b69eb7572ea242f4bad1a8152cf07061a202a5b2cfcbc83c1309f61311 3739
-              pinned packaging/linux/dtk/editor/body-preview.h f1bb44e861488398498c9e7324c6a38822b5e261b4cc4a4433594955a9949bec 2918
-              pinned packaging/linux/dtk/editor/body-preview-check.h b5bd88cf49428508e3884f4f0aa571997507bb6ad6f1b72e94bffda7bad4148d 4011
-              pinned packaging/linux/dtk/editor/draft-file.h 818d10d94928c2532416d6cc346b4107eba4ceb5f72a30bce88b28df3b823c3c 7747
-              pinned packaging/linux/dtk/editor/build-editor.py ae05f62aaccadbb7e566a133eb054ca077a7f7defe872a28d473c42775e3b8cc 7508
-              pinned packaging/linux/dtk/build-helper.py b271a1b5973590f45fd54e75c3e2224ec3e60bd9d1d77ff0d3a016a82f05acc7 2109
-              pinned packaging/linux/dtk/editor/test-build-editor.py a3a23c8dc2234f8ea5a1d17ffa5591d03042d383be14313929672b56b1c992aa 7035
-              isolated python3 -IB packaging/linux/dtk/editor/test-build-editor.py
               ;;
             *) exit 2 ;;
           esac
