@@ -43,6 +43,9 @@ run_case() {
             readelf -h -d "$binary" | grep -E 'Machine:|NEEDED'
             sha256sum "$binary"
             sh tests/linux/dtk-editor-window.sh "$binary" ;;
+        wayland)
+            python3 -IB tests/linux/dtk-wayland-check.py
+            bash tests/linux/dtk-wayland.sh "$work/compiled/letter-dtk-editor" ;;
         desktop-1|desktop-2)
             scale=${1#desktop-}
             private="$work/$1"
@@ -59,7 +62,7 @@ run_case() {
     esac
 }
 status=0
-for part in draft input window desktop-1 desktop-2; do
+for part in draft input window wayland desktop-1 desktop-2; do
     echo "DTK $part start"
     set +e
     (set -e; run_case "$part")

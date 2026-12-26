@@ -6,6 +6,7 @@ on:
       - 'packaging/linux/dtk/editor/**'
       - 'packaging/linux/dtk/build-helper.py'
       - 'tests/linux/dtk-*'
+      - 'tests/linux/wayland-protocol.py'
       - '.github/workflows/linux-dtk-editor.yml'
   workflow_dispatch:
 permissions:
@@ -56,14 +57,14 @@ jobs:
           docker commit sdk dtk-sdk:checked
       - name: Check synthetic draft and attachment contracts
         run: node tests/linux/dtk-samples.cjs
-      - name: Compile, run offline checks and drive the native window on a private X11 desktop
+      - name: Compile, run offline checks and drive the native window on private Wayland and X11 desktops
         run: |
           set -euo pipefail
           mkdir -m 1733 "$RUNNER_TEMP/dtk-ui"
           docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
             --read-only --tmpfs /tmp:exec,nosuid,nodev,mode=1777,size=1400m \
             --mount "type=bind,src=$RUNNER_TEMP/dtk-ui,dst=/evidence" \
-            --user 10001:10001 --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/src,readonly" \
+            --env RUNNER_ENVIRONMENT --env GITHUB_ACTIONS --user 10001:10001 --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/src,readonly" \
             --workdir /src dtk-sdk:checked /bin/bash tests/linux/dtk-editor-check.sh "$ARCH" "$CPU"
       - name: Archive private-display screenshots of synthetic drafts
         if: always()
@@ -84,10 +85,19 @@ jobs:
               fi
             done
           done
+          for suffix in base.png typed.png restored.png failure.png result.json protocol.log; do
+            file="$RUNNER_TEMP/dtk-ui/dtk-wayland-$suffix"
+            if [[ -f $file && ! -L $file ]]; then
+              cp -P -- "$file" "$RUNNER_TEMP/frames/"
+            fi
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: dtk-desktop-${{ matrix.arch }}-${{ github.sha }}
-          path: ${{ runner.temp }}/frames/*.png
+          path: |
+            ${{ runner.temp }}/frames/*.png
+            ${{ runner.temp }}/frames/dtk-wayland-result.json
+            ${{ runner.temp }}/frames/dtk-wayland-protocol.log
           retention-days: 5
           if-no-files-found: warn
