@@ -14,7 +14,7 @@ jobs:
       github.repository_id == '1494600358' && github.actor_id == '69441812' &&
       github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       github.ref == 'refs/heads/codex/selfhost-mac-arm64-smoke-1224' &&
-      github.event.before == '231e01d0a1c75ddef29e59de798a27e854c1bfaa' &&
+      github.event.before == 'ecb3483eb05e79d2f75ef863caeecd9a107cde68' &&
       !github.event.created && !github.event.deleted && !github.event.forced &&
       github.run_attempt == '1' && github.workflow_sha == github.sha
     name: ARM64 · ${{ matrix.target }}
@@ -24,19 +24,25 @@ jobs:
       matrix:
         include:
           # reviewed matrix begins
-          - target: compilemain
+          - target: compile43
             pool: letter-mac-pool-build
             labels: '["self-hosted","macOS","ARM64","letter-mac-pool-build"]'
-          - target: compile46live
+          - target: compile44
             pool: letter-mac-pool-build
             labels: '["self-hosted","macOS","ARM64","letter-mac-pool-build"]'
-          - target: compile87
+          - target: compile45
             pool: letter-mac-pool-build
             labels: '["self-hosted","macOS","ARM64","letter-mac-pool-build"]'
-          - target: compile37
+          - target: compile66
             pool: letter-mac-pool-build
             labels: '["self-hosted","macOS","ARM64","letter-mac-pool-build"]'
-          - target: compile39
+          - target: compile72
+            pool: letter-mac-pool-build
+            labels: '["self-hosted","macOS","ARM64","letter-mac-pool-build"]'
+          - target: compile92
+            pool: letter-mac-pool-build
+            labels: '["self-hosted","macOS","ARM64","letter-mac-pool-build"]'
+          - target: compile98
             pool: letter-mac-pool-build
             labels: '["self-hosted","macOS","ARM64","letter-mac-pool-build"]'
           # reviewed matrix ends
@@ -71,7 +77,7 @@ jobs:
             test "$(/usr/bin/wc -c < "$file")" -eq "$size"
             printf '%s  %s\n' "$digest" "$file" | isolated /usr/bin/shasum -a 256 -c -
           done <<'PIN'
-          1fe3af4cab7843022e04c9e194cfe59aad5ae00b6a8266b640bc5e88ec1bc99d 18549 proof.py
+          baae9ba8120670354d18036717fdcb402124a414f8b339d38b5c588e031c7e01 18537 proof.py
           aee22b902a3dcf24c31d064fbc43b04789923a6a747a06cfa3c0148ea310491b 90470 lock.json
           PIN
           isolated /usr/bin/python3 -I -B proof.py "$CASE_NAME"

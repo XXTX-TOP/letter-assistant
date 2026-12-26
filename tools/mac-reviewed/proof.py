@@ -127,7 +127,7 @@ else: raise SystemExit(3)""", negative.name)
     if case.startswith("compile"):
         pinned = json.loads((control/"lock.json").read_bytes())[case]
         build = [*py,"packaging/swift_build.py","arm64","--module-cache",str(base/"modules")]
-        cached=case not in {"compile112","compilecombo","compile43"}
+        cached=case not in {"compile112","compilecombo"}
         options = {"LETTER_SWIFT_OBJECT_CACHE":str(base/"objects")} if cached else {}
         result = stage(case, *build,"--output",str(base/"one"), extra=options,seconds=360)
         stage("application architecture","/usr/bin/lipo","-archs","one",marker="arm64")
