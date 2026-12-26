@@ -1,7 +1,8 @@
 #!/bin/bash
-# Run from the checkout root, exclusively on a disposable hosted Mac.
+# Synthetic input only. Require an isolated local Apple Silicon VM or hosted Intel.
 set -euo pipefail
-[[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted && ${RUNNER_OS:-} == macOS && $(uname -s) == Darwin ]] || exit 64
+[[ ${RUNNER_OS:-} == macOS ]] || exit 64
+bash "$(dirname "$0")/../mac-ci-runtime.sh" || exit 64
 : "${RUNNER_TEMP:?}" "${GITHUB_SHA:?}"
 [[ "$RUNNER_TEMP" == /* && "$(cd "$RUNNER_TEMP" && pwd -P)" != / && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]] || exit 65
 dir=$(mktemp -d "$RUNNER_TEMP/word-dialog.XXXXXXXX")

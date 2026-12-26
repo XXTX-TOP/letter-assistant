@@ -5,7 +5,9 @@ import AppKit
 @main @MainActor struct NativeBodyInputChecks {
     static func main() {
         let env = ProcessInfo.processInfo.environment
-        guard env["GITHUB_ACTIONS"] == "true", env["RUNNER_ENVIRONMENT"] == "github-hosted",
+        guard env["GITHUB_ACTIONS"] == "true", env["RUNNER_ENVIRONMENT"] == "self-hosted",
+              env["RUNNER_ARCH"] == "ARM64", env["LETTER_MAC_ISOLATED"] == "1",
+              env["GITHUB_REPOSITORY_ID"] == "1494600358",
               env["RUNNER_OS"] == "macOS" else { exit(64) }
         NSApplication.shared.setActivationPolicy(.prohibited)
         let view = NativeBodyInput(usingTextLayoutManager: true)

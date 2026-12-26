@@ -1,7 +1,8 @@
 #!/bin/bash
-# Display only the synthetic editor on an isolated GitHub-hosted macOS desktop.
+# Synthetic input only. Require an isolated local Apple Silicon VM or hosted Intel.
 set -euo pipefail
-[[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted && ${RUNNER_OS:-} == macOS && $(uname -s) == Darwin ]] || exit 64
+[[ ${RUNNER_OS:-} == macOS ]] || exit 64
+bash "$(dirname "$0")/../mac-ci-runtime.sh" || exit 64
 : "${RUNNER_TEMP:?}" "${GITHUB_SHA:?}"
 [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]] || exit 65
 dir=$(mktemp -d "$RUNNER_TEMP/letter-gui.XXXXXX")

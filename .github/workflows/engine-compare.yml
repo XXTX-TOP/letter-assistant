@@ -60,9 +60,24 @@ jobs:
 
   preview:
     if: github.event_name == 'workflow_dispatch' && inputs.preview != 'engine' && inputs.preview != 'compare13' && inputs.preview != 'window-intel' && inputs.preview != 'window-arm64' && inputs.preview != 'native-body-arm64' && inputs.preview != 'native-profile-arm64' && inputs.preview != 'word-intel' && inputs.preview != 'word-files-arm64' && inputs.preview != 'spotlight-control'
-    runs-on: macos-26
+    runs-on: >-
+      ${{ fromJSON((github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
+      (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.id == 1494600358 &&
+      github.event.pull_request.user.id == 69441812)) && github.event_name != 'pull_request_target') &&
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]' || '["ubuntu-24.04"]') }}
     timeout-minutes: 14
     steps:
+      - name: Require local Apple Silicon VM before checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY_ID:$GITHUB_ACTOR_ID:$GITHUB_TRIGGERING_ACTOR" = '1494600358:69441812:XXTX-TOP'
+          test "$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH" = self-hosted:macOS:ARM64
+          case "$RUNNER_NAME" in letter-mac-arm64-isolated|letter-mac-arm64-isolated-*) ;; *) exit 1 ;; esac
+          test "$(/usr/bin/uname -m)" = arm64
+          case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
+          echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -132,9 +147,24 @@ jobs:
   # compare/compare15 AppKit, field, startup and offset probes.
   legacy-preview-proof:
     if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.preview == 'compare13')
-    runs-on: macos-26
+    runs-on: >-
+      ${{ fromJSON((github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
+      (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.id == 1494600358 &&
+      github.event.pull_request.user.id == 69441812)) && github.event_name != 'pull_request_target') &&
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]' || '["ubuntu-24.04"]') }}
     timeout-minutes: 16
     steps:
+      - name: Require local Apple Silicon VM before checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY_ID:$GITHUB_ACTOR_ID:$GITHUB_TRIGGERING_ACTOR" = '1494600358:69441812:XXTX-TOP'
+          test "$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH" = self-hosted:macOS:ARM64
+          case "$RUNNER_NAME" in letter-mac-arm64-isolated|letter-mac-arm64-isolated-*) ;; *) exit 1 ;; esac
+          test "$(/usr/bin/uname -m)" = arm64
+          case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
+          echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -191,9 +221,24 @@ jobs:
 
   apple-scalars:
     if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.apple_scalars)
-    runs-on: macos-26
+    runs-on: >-
+      ${{ fromJSON((github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
+      (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.id == 1494600358 &&
+      github.event.pull_request.user.id == 69441812)) && github.event_name != 'pull_request_target') &&
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]' || '["ubuntu-24.04"]') }}
     timeout-minutes: 12
     steps:
+      - name: Require local Apple Silicon VM before checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY_ID:$GITHUB_ACTOR_ID:$GITHUB_TRIGGERING_ACTOR" = '1494600358:69441812:XXTX-TOP'
+          test "$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH" = self-hosted:macOS:ARM64
+          case "$RUNNER_NAME" in letter-mac-arm64-isolated|letter-mac-arm64-isolated-*) ;; *) exit 1 ;; esac
+          test "$(/usr/bin/uname -m)" = arm64
+          case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
+          echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -219,9 +264,26 @@ jobs:
     name: AppKit · ${{ inputs.preview }} · disposable VM
     if: github.event_name == 'workflow_dispatch' && (inputs.preview == 'window-intel' || inputs.preview == 'window-arm64' || inputs.preview == 'word-intel' || inputs.preview == 'word-files-arm64' || inputs.preview == 'native-body-arm64' || inputs.preview == 'native-profile-arm64')
     # GUI tests need a separate desktop. Never attach a sheet to a user's session.
-    runs-on: ${{ (inputs.preview == 'word-files-arm64' || inputs.preview == 'window-arm64' || inputs.preview == 'native-body-arm64' || inputs.preview == 'native-profile-arm64') && 'macos-15' || 'macos-15-intel' }}
+    runs-on: >-
+      ${{ fromJSON(!((inputs.preview == 'word-files-arm64' || inputs.preview == 'window-arm64' || inputs.preview == 'native-body-arm64' || inputs.preview == 'native-profile-arm64')) && format('["{0}"]', 'macos-15-intel') ||
+      (github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
+      (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.id == 1494600358 &&
+      github.event.pull_request.user.id == 69441812)) && github.event_name != 'pull_request_target') &&
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]' || '["ubuntu-24.04"]') }}
     timeout-minutes: 10
     steps:
+      - name: Require local Apple Silicon VM before checkout
+        if: (inputs.preview == 'word-files-arm64' || inputs.preview == 'window-arm64' || inputs.preview == 'native-body-arm64' || inputs.preview == 'native-profile-arm64')
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY_ID:$GITHUB_ACTOR_ID:$GITHUB_TRIGGERING_ACTOR" = '1494600358:69441812:XXTX-TOP'
+          test "$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH" = self-hosted:macOS:ARM64
+          case "$RUNNER_NAME" in letter-mac-arm64-isolated|letter-mac-arm64-isolated-*) ;; *) exit 1 ;; esac
+          test "$(/usr/bin/uname -m)" = arm64
+          case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
+          echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -268,7 +330,7 @@ jobs:
         if: inputs.preview == 'window-arm64'
         run: |
           set -euo pipefail
-          test "$RUNNER_ENVIRONMENT:$RUNNER_ARCH:$(uname -m)" = github-hosted:ARM64:arm64
+          test "$RUNNER_ENVIRONMENT:$RUNNER_ARCH:$(uname -m)" = self-hosted:ARM64:arm64
           echo "Apple Silicon virtual desktop / macOS $(sw_vers -productVersion) / $GITHUB_SHA"
           node tests/ime-committed-draft.cjs
           node tests/live-preview.cjs
@@ -293,7 +355,7 @@ jobs:
         if: inputs.preview == 'word-files-arm64'
         run: |
           set -euo pipefail
-          test "$RUNNER_ENVIRONMENT:$RUNNER_ARCH:$(uname -m)" = github-hosted:ARM64:arm64
+          test "$RUNNER_ENVIRONMENT:$RUNNER_ARCH:$(uname -m)" = self-hosted:ARM64:arm64
           echo "Apple Silicon virtual desktop / macOS $(sw_vers -productVersion) / $GITHUB_SHA"
           bash tests/mac-perf/word-dialog-hosted.sh --test-destination
       - name: Archive synthetic receipt and independent DOCX inspection

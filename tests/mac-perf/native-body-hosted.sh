@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
-test "$GITHUB_ACTIONS:$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH:$(uname -m)" = true:github-hosted:macOS:ARM64:arm64
+bash "$(dirname "$0")/../mac-ci-runtime.sh" || exit 64
+test "$GITHUB_ACTIONS:$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH:$(uname -m)" = true:self-hosted:macOS:ARM64:arm64
 echo "Apple Silicon TextKit 2 / $(sw_vers -productVersion) / $GITHUB_SHA"
 mode=${1:-window}
 case "$mode" in

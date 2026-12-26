@@ -12,9 +12,9 @@ on:
       arm64_route:
         description: Route selected by the separately reviewed owner controller
         required: true
-        default: hosted
+        default: self-hosted
         type: choice
-        options: [hosted, self-hosted]
+        options: [self-hosted]
       reviewed_sha:
         description: Exact reviewed branch HEAD (required for self-hosted)
         required: false
@@ -27,31 +27,47 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-26
+          - runner: letter-mac-arm64-isolated
             arch: arm64
           - runner: macos-15-intel
             arch: x86_64
     runs-on: >-
-      ${{ fromJSON(matrix.arch == 'arm64' && github.event_name == 'workflow_dispatch' &&
+      ${{ fromJSON(matrix.arch == 'x86_64' && '["macos-15-intel"]' ||
+      (matrix.arch == 'arm64' && github.event_name == 'workflow_dispatch' &&
       inputs.arm64_route == 'self-hosted' && github.repository_id == '1494600358' &&
       github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       github.repository == 'XXTX-TOP/letter-assistant' &&
       github.ref == 'refs/heads/codex/integrate-105-112-1226' &&
       github.ref_type == 'branch' && github.run_attempt == 1 && github.sha == inputs.reviewed_sha &&
-      github.workflow_sha == github.sha &&
-      '["self-hosted","macOS","ARM64","letter-mac-pool-build"]' || format('["{0}"]', matrix.runner)) }}
+      github.workflow_sha == github.sha) && '["self-hosted","macOS","ARM64","letter-mac-pool-build"]' ||
+      (github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
+      (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.id == 1494600358 &&
+      github.event.pull_request.user.id == 69441812)) && github.event_name != 'pull_request_target') &&
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]' || '["ubuntu-24.04"]') }}
     timeout-minutes: 15
     steps:
+      - name: Require local Apple Silicon VM before checkout
+        if: matrix.arch == 'arm64' && github.event_name != 'workflow_dispatch'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY_ID:$GITHUB_ACTOR_ID:$GITHUB_TRIGGERING_ACTOR" = '1494600358:69441812:XXTX-TOP'
+          test "$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH" = self-hosted:macOS:ARM64
+          case "$RUNNER_NAME" in letter-mac-arm64-isolated|letter-mac-arm64-isolated-*) ;; *) exit 1 ;; esac
+          test "$(/usr/bin/uname -m)" = arm64
+          case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
+          echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
       - name: Require exactly one execution lane
         env:
-          EXPECTED: ${{ github.event_name == 'workflow_dispatch' && inputs.arm64_route == 'self-hosted' && matrix.arch == 'arm64' && 'self-hosted' || 'github-hosted' }}
+          EXPECTED: ${{ matrix.arch == 'arm64' && 'self-hosted' || 'github-hosted' }}
           ACTUAL: ${{ runner.environment }}
         run: |
           set -euo pipefail
           test "$ACTUAL" = "$EXPECTED"
           test "$RUNNER_ENVIRONMENT" = "$EXPECTED"
       - name: Verify reviewed route and run the pinned sources without checkout
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.arm64_route == 'self-hosted' && matrix.arch == 'arm64' }}
+        if: github.event_name == 'workflow_dispatch' && matrix.arch == 'arm64'
         env:
           CONTROL_COMMIT: 714c115abbbdd94daea7d63db1941e4381d00a6c
           VERIFIED_WORKFLOW: ${{ github.workflow_sha }}
@@ -91,11 +107,11 @@ jobs:
           PIN
           isolated /usr/bin/python3 -I -B proof.py applanguage "$GITHUB_SHA"
       - uses: actions/checkout@v4
-        if: runner.environment == 'github-hosted'
+        if: matrix.arch == 'x86_64' || github.event_name != 'workflow_dispatch'
         with:
           persist-credentials: false
       - name: Full native app integration compile
-        if: runner.environment == 'github-hosted'
+        if: matrix.arch == 'x86_64' || github.event_name != 'workflow_dispatch'
         env:
           ARCH: ${{ matrix.arch }}
         run: |
@@ -106,7 +122,7 @@ jobs:
           python3 -B packaging/swift_build.py "$ARCH" --module-cache "$RUNNER_TEMP/language-module-cache" --output "$RUNNER_TEMP/LetterLanguageIntegration"
           test "$(lipo -archs "$RUNNER_TEMP/LetterLanguageIntegration")" = "$ARCH"
       - name: Actual local NaturalLanguage and native controls
-        if: runner.environment == 'github-hosted'
+        if: matrix.arch == 'x86_64' || github.event_name != 'workflow_dispatch'
         env:
           ARCH: ${{ matrix.arch }}
         run: |
