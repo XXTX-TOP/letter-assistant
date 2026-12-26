@@ -152,15 +152,17 @@ def read_request(stream):
     if len(raw) > MAX_INPUT_BYTES:
         fail("request_too_large")
 
-    def route_fields(pairs):
+    def request_fields(pairs):
         fields = dict(pairs)
-        if ("action", "route") in pairs and len(fields) != len(pairs):
-            raise ValueError("duplicate route field")
+        # Validate before selecting any action. A later key must never replace
+        # a diagnostic request with a document operation or change its text.
+        if len(fields) != len(pairs):
+            fail("invalid_request")
         return fields
 
     try:
-        request = json.loads(raw.decode("utf-8"), object_pairs_hook=route_fields)
-    except (UnicodeError, ValueError):
+        request = json.loads(raw.decode("utf-8"), object_pairs_hook=request_fields)
+    except (ValueError, RecursionError):
         fail("invalid_request")
     if not isinstance(request, dict) or set(request) != {"action", "text"}:
         fail("invalid_request")

@@ -34,11 +34,15 @@ class Contract(unittest.TestCase):
         with self.assertRaises(qwen.Rejected):
             qwen.read_request(io.BytesIO(b"x" * 8193))
 
-    def test_route_duplicate_input(self):
+    def test_reject_ambiguous_requests_before_selecting_action(self):
         for raw in ('{"action":"route","text":"不要查询","text":"查询逾期数量"}',
                     '{"action":"summary","action":"route","text":"查询逾期数量"}',
-                    '{"action":"route","action":"summary","text":"查询逾期数量"}'):
-            with self.assertRaises(qwen.Rejected):
+                    '{"action":"route","action":"summary","text":"查询逾期数量"}',
+                    '{"action":"diagnostic","action":"summary","text":"x"}',
+                    '{"action":"diagnostic","text":"x","text":"v=1.0.0;JS:one:short"}',
+                    r'{"action":"summary","text":"x","te\u0078t":"y"}',
+                    '[' * 1500 + '0' + ']' * 1500):
+            with self.subTest(raw=raw[:60]), self.assertRaisesRegex(qwen.Rejected, "^invalid_request$"):
                 qwen.read_request(io.BytesIO(raw.encode()))
 
     def test_function_route_protocol(self):
