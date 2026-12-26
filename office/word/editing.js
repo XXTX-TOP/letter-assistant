@@ -184,7 +184,7 @@ globalThis.letterWordPane=(()=>{
   id('styleSample').hidden=!report.style;
   id('styleSample').textContent=report.style?'正文 · '+report.style:'';
   if(!report.fields.length||!originals.length){
-   id('fieldCount').textContent='未找到可直接填写的文字。可以在 Word 选中文字，再点功能区的「选区」。';
+   id('fieldCount').textContent=report.reason||'未找到可直接填写的文字。可以在 Word 选中文字，再点功能区的「选区」。';
    id('documentKind').textContent=report.kind;tell('');return;
   }
   id('fieldCount').textContent=report.fields.length+' 项 · 只改填写位置'+(report.skipped?' · 已跳过复杂内容':'');
@@ -202,10 +202,20 @@ globalThis.letterWordPane=(()=>{
    input.rows=row.value.length>45?4:row.value.length>22?2:1;input.value=row.value;
    input.maxLength=row.targets.every(t=>t.full)?30000:240;
    container.append(label,input);
+   if(row.readOnly){input.readOnly=true;continue}
    const body=report.kind==='工作联系函'&&row.targets.length===1&&row.targets[0].role==='body'&&row.targets[0].full;
    if(body)input.rows=Math.max(3,input.rows);
    const validate=value=>{
     if(!value.trim())return '请继续输入，留空时保留 Word 原文。';
+    if(row.field&&!row.targets.every(t=>t.full)&&value.includes('^'))return '此处无法安全定位含 ^ 的文字，请在 Word 中修改。';
+    if(row.field==='issue'&&value!==old){
+     const q=engine.dispatch.parseNumber(value);
+     if(!q||engine.dispatch.number(q,'')!==value)return '请填写完整发文字号，如国办发〔2025〕41号。';
+    }
+    if(row.field==='date'&&(!/^\d{4}年\d{1,2}月\d{1,2}日$/.test(value)||!engine.originalDate(value)))return '请填写有效的成文日期。';
+    if(row.field==='agency'&&/[、：:；;\t　]/.test(value))return '请只填写本栏对应的一家机关。';
+    if(row.field==='file'&&/[《》]/.test(value))return '书名号已保留，只填写文件名。';
+    if(row.field==='recipient'&&/[：:]$/.test(value))return '原稿已保留冒号。';
     if(value.includes('\u0007')||!body&&/[\r\n\v]/.test(value))return '此处只接受单段文字，请移除换行。';
     return '';
    };
@@ -241,6 +251,14 @@ globalThis.letterWordPane=(()=>{
       if(originalText(item.hit.text)!==old)error('目标文字已变化，未改动原稿。');
      }
      if(value===old||expectedValue===old)return;
+     if(row.field==='agency'){
+      const other=report.fields.find(f=>f!==row&&f.field==='agency');
+      if(other&&(value.includes(other.value)||other.value.includes(value)))
+       error('两家机关的名称会重叠，请在 Word 核对。未改动原稿。');
+     }
+     if(row.field&&plans.some(({target,where})=>!target.full&&
+       where.before.replace(old,()=>expectedValue).split(expectedValue).length!==2))
+      error('改动后无法唯一定位该字段，未改动原稿。');
      for(const item of plans){
       const {where,hit}=item;
       if(layout&&(where.block||value.includes('\n')||old.includes('\n'))){
@@ -263,6 +281,7 @@ globalThis.letterWordPane=(()=>{
       where.before=expected;
      }
      old=expectedValue;
+     if(row.field)row.value=expectedValue;
     });
    },validate));
   }

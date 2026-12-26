@@ -290,5 +290,5 @@ globalThis.letterWordTemplates=(()=>{
   const model=d.version===1?letterTools.letterModel(d):p.model(d);
   return asFile(await createWord({...model,embed:false}),templatePreset.kind(d)+'.docx');
  }
- return {issueEditor,issueFile,dispatch:p.dispatch,jointDispatch,provenance:wordProvenance,sections:wordSections,audit:wordAudit,auditView:wordAuditView,catalog,prepare,material,limit,letterBody,bodyLayout,originalFields,originalRangeSafe,kindFor,selectionStyles,forms:letterFormBindings};
+ return {issueEditor,issueFile,dispatch:p.dispatch,jointDispatch,provenance:wordProvenance,sections:wordSections,audit:wordAudit,auditView:wordAuditView,catalog,prepare,material,limit,letterBody,bodyLayout,originalFields,originalRangeSafe,originalDate:wordSource.dateLine,kindFor,selectionStyles,forms:letterFormBindings};
 })();
