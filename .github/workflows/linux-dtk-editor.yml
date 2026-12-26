@@ -79,8 +79,15 @@ jobs:
             files=(*.deb)
             test "${#files[@]}" = 1
             test -f "${files[0]}" && test ! -L "${files[0]}"
-            [[ ${files[0]} =~ ^letter-dtk-editor-preview_[0-9]+\.[0-9]+\.[0-9]+~dtk\.preview\.1_(amd64|arm64)\.deb$ ]]
-            test "${BASH_REMATCH[1]}" = "$ARCH"
+            version=$(python3 -IB "$GITHUB_WORKSPACE/packaging/linux/dtk/editor/build-editor.py" --version)
+            [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+~dtk\.preview\.[1-9][0-9]{0,5}$ ]]
+            [[ $ARCH == amd64 || $ARCH == arm64 ]]
+            test "${files[0]}" = "letter-dtk-editor-preview_${version}_${ARCH}.deb"
+            test "$(dpkg-deb -f "${files[0]}" Version)" = "$version"
+            test "$(dpkg-deb -f "${files[0]}" Architecture)" = "$ARCH"
+            dpkg --compare-versions "$version" gt '1.6.17~dtk.preview.1'
+            dpkg --compare-versions "$version" lt "${version%%~*}"
+            echo "PASS DTK revision: 1.6.17~dtk.preview.1 < $version < ${version%%~*} ($ARCH)"
             test -f editor.sha && test ! -L editor.sha
             test ! -e SHA256SUMS.txt && test ! -L SHA256SUMS.txt
             sha256sum -- "${files[0]}" > SHA256SUMS.txt

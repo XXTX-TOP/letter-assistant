@@ -41,7 +41,11 @@ dpkg-deb --info /tmp/deb-out/*.deb
 dpkg-deb --contents /tmp/deb-out/*.deb
 ```
 
-只输出 letter-dtk-editor-preview_<源码版本>~dtk.preview.1_<amd64 或 arm64>.deb。独立包名不替换 letter-assistant-preview。预览修订号固定为 1，同一源码版本再次分发前须递增。不要从不同提交各取一个包。打包不调用 sudo、安装器、图形会话或编译产物。轻检使用模拟命令和合成归档，无法代替真实安装。
+只输出 `letter-dtk-editor-preview_<源码版本>~dtk.preview.<修订号>_<amd64 或 arm64>.deb`。用 `python3 -IB packaging/linux/dtk/editor/build-editor.py --version` 查看版本。源码版取自项目清单，预览修订号取自 build-editor.py 的 PREVIEW_REVISION。相同源码版分发不同预览时须递增修订号。托管检查比较程序内版本、包名、包内版本、实际安装版本及旧版排序。原先 c9967db7 和 21a383a1 都用了 preview.1，不能靠文件名区分这两份原件。两种架构须出自同一提交。打包不调用 sudo、安装器、图形会话或编译产物。轻检使用模拟命令和合成归档，真实安装另验。
+
+### 保留完整工作台
+
+本包是独立程序。原生编辑器可编辑普通稿和工作联系函。原 `letter-assistant-preview` 提供完整文种、旧稿、台账等功能。安装原生版须保留完整工作台及其桌面入口与数据目录。勿将原生版当作完整工作台的就地升级。两者的草稿格式不同，不能直接更改扩展名互转。
 
 包内文件仅有可执行文件 /usr/bin/letter-dtk-editor、保留原桌面 ID 的启动项、两份 MIME 声明及版权文件。由系统包管理器处理缓存，包内无维护脚本或用户目录文件。
 

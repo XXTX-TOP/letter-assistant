@@ -3,7 +3,6 @@
 import argparse
 import configparser
 import io
-import json
 import os
 from pathlib import Path
 import platform
@@ -148,9 +147,7 @@ def verify(archive, expected):
 
 def assemble(work, machine, editor):
     arch = TARGETS[machine][0]
-    base = json.loads((ROOT/'.codex-plugin/plugin.json').read_text(encoding='utf-8'))['version']
-    require(re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', base), 'invalid source version')
-    version = base + '~dtk.preview.1'
+    version = BUILD['preview_version']()
     tree = work/'package'
     files = payload(editor)
     for name, (data, mode) in files.items():

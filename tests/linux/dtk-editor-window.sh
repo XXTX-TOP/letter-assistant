@@ -34,6 +34,10 @@ with tempfile.TemporaryDirectory(prefix='letter-window-smoke-', dir=os.path.real
     result = run('offscreen')
     print(result.stdout, end='')
     result.check_returncode()
+    version = subprocess.check_output([sys.executable, '-IB', 'packaging/linux/dtk/editor/build-editor.py',
+                                       '--version'], text=True).strip()
+    if result.stdout.splitlines().count('DTK6 editor version ' + version) != 1:
+        sys.exit('compiled editor does not match the source preview version')
     for marker in ('DTK6 native menu actions, pane focus and cancelled close OK',
                    'DTK6 Chinese local draft, copy-only drop, cancel, duplicate and undo OK',
                    'DTK6 body integration OK',

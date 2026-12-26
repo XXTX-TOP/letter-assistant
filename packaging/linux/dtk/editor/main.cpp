@@ -958,6 +958,9 @@ int start(char *program, const QString &testRoot = {}, const QString &initial = 
     char *argv[] = {program, nullptr};
     DtkUi::DApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("letter-draft-editor"));
+#ifdef LETTER_DTK_VERSION
+    app.setApplicationVersion(QStringLiteral(LETTER_DTK_VERSION));
+#endif
     app.setProductName(QStringLiteral("工作联系函助手（原生预览版）"));
     app.setApplicationDescription(QStringLiteral("编辑本地草稿，填写工作联系函并导出 Word 文档。"));
     app.setVisibleMenuShortcutText(true);
@@ -969,6 +972,7 @@ int start(char *program, const QString &testRoot = {}, const QString &initial = 
     }
     if (!testRoot.isEmpty()) {
         if (app.platformName() != QStringLiteral("offscreen")) return 2;
+        std::printf("DTK6 editor version %s\n", qPrintable(app.applicationVersion()));
         WindowCheck window;
         if (const int result = window.run(testRoot)) return result;
         return ContactLetter::selfTest(testRoot);

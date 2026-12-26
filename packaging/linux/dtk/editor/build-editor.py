@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build the standalone DTK6 editor in a fresh directory. Never run or install it."""
 import argparse
+import json
 import os
 from pathlib import Path
 import platform
@@ -18,6 +19,8 @@ run = runpy.run_path(str(HERE.parent / 'build-helper.py'))['run']
 MODULES = ('dtk6widget', 'dtk6gui', 'dtk6core', 'Qt6Widgets', 'Qt6Gui', 'Qt6Core')
 MACHINES = {'x86_64': 'Advanced Micro Devices X86-64', 'aarch64': 'AArch64'}
 NAME = 'letter-dtk-editor'
+# Increase before distributing a different preview for the same source version.
+PREVIEW_REVISION = 2
 CXX = '/usr/bin/g++'
 LIBROOT = Path('/usr/lib')
 SCRATCH = (Path('/tmp'), Path('/var/tmp'))
@@ -26,6 +29,16 @@ SCRATCH = (Path('/tmp'), Path('/var/tmp'))
 def require(ok, message):
     if not ok:
         raise ValueError(message)
+
+
+def preview_version():
+    source = HERE.parents[3] / '.codex-plugin/plugin.json'
+    base = json.loads(source.read_text(encoding='utf-8')).get('version')
+    require(isinstance(base, str) and re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', base),
+            'invalid source version')
+    require(type(PREVIEW_REVISION) is int and 1 <= PREVIEW_REVISION <= 999999,
+            'invalid DTK preview revision')
+    return f'{base}~dtk.preview.{PREVIEW_REVISION}'
 
 
 def destination(output):
@@ -134,6 +147,7 @@ def build(output):
             env['TMPDIR'] = str(work)
             header, obj, exe = work/'sdk.h', work/'main.o', work/NAME
             header.write_text(
+                f'#define LETTER_DTK_VERSION "{preview_version()}"\n'
                 '#include <DApplication>\n#include <QtGlobal>\n'
                 'static_assert((DTK_VERSION >> 24) == 6, "DTK6 headers required");\n'
                 'static_assert(QT_VERSION == QT_VERSION_CHECK(6,8,0), "Qt 6.8.0 headers required");\n',
@@ -156,6 +170,7 @@ def build(output):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--version', action='version', version=preview_version())
     parser.add_argument('output', help='new output directory outside the repository')
     try:
         print(*build(parser.parse_args().output))

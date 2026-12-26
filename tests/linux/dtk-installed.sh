@@ -16,10 +16,13 @@ desktop=io.github.XXTX_TOP.LetterDraft
 test ! -e "$bin"
 test "$(dpkg-deb -f /letter-preview.deb Package)" = "$pkg"
 test "$(dpkg-deb -f /letter-preview.deb Architecture)" = "$1"
+version=$(python3 -IB packaging/linux/dtk/editor/build-editor.py --version)
+test "$(dpkg-deb -f /letter-preview.deb Version)" = "$version"
 test "$(sha256sum /letter-preview.deb | cut -d' ' -f1)" = "$3"
 test "$(dpkg-deb --ctrl-tarfile /letter-preview.deb | tar -tf - | sort)" = $'./\n./control'
 dpkg -i /letter-preview.deb
 test "$(dpkg-query -W -f='${Status}' "$pkg")" = 'install ok installed'
+test "$(dpkg-query -W -f='${Version}' "$pkg")" = "$version"
 test "$(sha256sum "$bin" | cut -d' ' -f1)" = "$4"
 test -x "$bin"
 desktop-file-validate "/usr/share/applications/$desktop.desktop"

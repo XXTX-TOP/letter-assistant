@@ -20,6 +20,9 @@ class Build(unittest.TestCase):
         self.out = self.root/'new output'
         self.source = self.root/'repo/packaging/linux/dtk/editor'
         self.source.mkdir(parents=True)
+        self.metadata = self.root/'repo/.codex-plugin/plugin.json'
+        self.metadata.parent.mkdir()
+        self.metadata.write_text('{"version":"1.2.3"}')
         (self.source/'main.cpp').write_text('int main() { return 0; }\n')
         self.machine = 'aarch64'
         self.fail = None
@@ -63,6 +66,7 @@ class Build(unittest.TestCase):
             if phase == 'compile':
                 self.assertEqual(args[args.index('-c')+1], str(self.source/'main.cpp'))
                 header = Path(args[args.index('-include')+1]).read_text()
+                self.assertIn(f'#define LETTER_DTK_VERSION "1.2.3~dtk.preview.{builder.PREVIEW_REVISION}"', header)
                 self.assertIn('DTK_VERSION >> 24', header)
                 self.assertIn('QT_VERSION_CHECK(6,8,0)', header)
             else:
@@ -91,6 +95,18 @@ class Build(unittest.TestCase):
                 if self.fail == 'mixed':
                     data += '(NEEDED) [libQt5Core.so.5]\n'
         return data
+
+    def test_version_contract(self):
+        with patch.object(builder, 'PREVIEW_REVISION', 12):
+            self.assertEqual(builder.preview_version(), '1.2.3~dtk.preview.12')
+        for value in (True, 0, -1, 1000000, '2', 1.1):
+            with self.subTest(revision=value), patch.object(builder, 'PREVIEW_REVISION', value):
+                with self.assertRaises(ValueError):
+                    builder.preview_version()
+        for value in ('null', '123', '"1.2"', '"1.2.3-rc.1"', '"1.2.3~dtk.preview.1"', '"1.2.3/other"'):
+            self.metadata.write_text('{"version":' + value + '}')
+            with self.subTest(source=value), self.assertRaises(ValueError):
+                builder.preview_version()
 
     def test_build_contract(self):
         with patch.dict(os.environ, {'LD_LIBRARY_PATH': '/fake', 'CXXFLAGS': '-fake'}):
