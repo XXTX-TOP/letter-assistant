@@ -9,6 +9,7 @@ on:
       - 'tests/mac-installed-lifecycle.sh'
       - '.github/actions/swift-build-cache/**'
       - '.github/workflows/mac-swift-cache.yml'
+      - 'tests/mac-hosted-sdk.sh'
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,7 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-26
+          - os: macos-15
             arch: arm64
             go: darwin-arm64
           - os: macos-15-intel
@@ -33,27 +34,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Select latest stable Xcode on Intel
-        if: matrix.arch == 'x86_64'
-        run: |
-          set -euo pipefail
-          xcode=$(python3 - <<'PY'
-          import re
-          from pathlib import Path
-          choices=[]
-          for path in Path('/Applications').glob('Xcode*.app'):
-              match=re.fullmatch(r'Xcode_(\d+(?:\.\d+)*)\.app',path.name)
-              if match:
-                  version=tuple(map(int,match[1].split('.')))
-                  if version[0]>=26: choices.append((version,path))
-          print(max(choices)[1] if choices else '/Applications/Xcode.app')
-          PY
-          )
-          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
-          export DEVELOPER_DIR="$xcode/Contents/Developer"
-          xcodebuild -version
-          sdk=$(xcrun --sdk macosx --show-sdk-version)
-          test "${sdk%%.*}" -ge 26
+      - name: Verify native architecture and select SDK 26 on the disposable VM
+        run: bash tests/mac-hosted-sdk.sh "${{ matrix.arch }}"
       - uses: actions/setup-go@v6
         with:
           go-version: '1.26.12'
@@ -90,10 +72,15 @@ jobs:
           object_count=$(python3 -c 'import runpy; print(len(runpy.run_path("packaging/swift_build.py")["SOURCES"]))')
           grep -F "Swift object cache HIT: $object_count objects" "$RUNNER_TEMP/swift-second.log"
           grep -F 'Swift fresh link seconds:' "$RUNNER_TEMP/swift-second.log"
-          ! grep -F 'Swift object cache MISS' "$RUNNER_TEMP/swift-second.log"
+          if grep -F 'Swift object cache MISS' "$RUNNER_TEMP/swift-second.log"; then
+            echo 'Unexpected incremental compilation miss' >&2
+            exit 1
+          else
+            test "$?" -eq 1
+          fi
           test "$first" != "$second"
           test "$(lipo -archs "$second/Contents/MacOS/LetterAssistant")" = "$ARCH"
-          xcrun vtool -show-build "$second/Contents/MacOS/LetterAssistant" | grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$'
+          xcrun vtool -show-build "$second/Contents/MacOS/LetterAssistant" | grep -E 'platform[[:space:]]+MACOS[[:space:]]*$'
           codesign --verify --strict --deep "$second"
           cmp "$second/Contents/Resources/LetterAssistant.html" dist/macos/LetterAssistant.html
           grep -F 'swift-cache-proof-resource-only' "$second/Contents/Resources/LetterAssistant.html"
