@@ -169,6 +169,7 @@ struct Canvas {
             // the decoded image cache may be reused across a content change.
             reuse=false;
             painter.art.erase(notice::leftImage);painter.art.erase(notice::rightImage);
+            for(int i=0;i<notice::figureCount;++i)painter.art.erase(notice::firstFigure+i);
         }
         const int stride=h+gap;
         if(reuse){

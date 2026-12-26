@@ -2,7 +2,7 @@
 #include "PeerPanel.hpp"
 
 namespace peers {
-constexpr UINT_PTR EDIT_TIMER=73,LOG_TIMER=74,FIELD_TIMER=75,STOP_TIMER=76;
+constexpr UINT_PTR EDIT_TIMER=73,LOG_TIMER=74,FIELD_TIMER=75,STOP_TIMER=76,PHOTO_TIMER=77;
 // A clean local copy is not evidence that a guest has the host's latest draft.
 // Browsing alone leaves the local document available for export.
 struct Progress {
@@ -27,7 +27,8 @@ class Room {
     Path home;
     Text name,seen,lastField,field,summary,latest;
     Progress progress;
-    std::string deferred;
+    std::string deferred,pendingImages;
+    bool seeding=false;
     std::function<void()> collect,show;
     std::function<void(bool)> preserve;
     std::function<bool(const Text&,const std::string&,bool)> load;
@@ -45,9 +46,9 @@ class Room {
     }
     void clear(){
         const bool save=joined;
-        for(UINT_PTR id:{EDIT_TIMER,LOG_TIMER,FIELD_TIMER,STOP_TIMER})KillTimer(owner,id);
+        for(UINT_PTR id:{EDIT_TIMER,LOG_TIMER,FIELD_TIMER,STOP_TIMER,PHOTO_TIMER})KillTimer(owner,id);
         wire.reset();joined=dirty=pending=closing=false;sent=ack=lastDelivery=0;
-        progress={};
+        progress={};seeding=false;pendingImages.clear();model.call("peerReset");
         name.clear();seen.clear();summary.clear();latest.clear();field.clear();lastField.clear();deferred.clear();
         panel.offline();
         if(show)show();
@@ -72,21 +73,38 @@ class Room {
             if(i==Text::npos)throw std::runtime_error("请先填写显示名。");
             text=text.substr(i,text.find_last_not_of(L" \t")-i+1);
             std::string start=id==SHARE?"{\"cmd\":\"host\"":"{\"cmd\":\"browse\"";
-            start+=",\"name\":"+quote(text);
-            if(id==SHARE){
-                collect();
-                start+=",\"draft\":"+model.call("peerWire");
-                if(!confirm(L"将当前文稿的全部文字和表格共享给你确认过的同事？其他参与者可以保存副本。共享前的版本将保留在历史草稿文件夹。"))return;
-                preserve(true);
-            }
-            start+="}";
-            auto c=std::make_unique<Channel>(owner,home);
-            c->send(std::move(start));wire=std::move(c);
-            joined=id==SHARE;progress.mode=joined?L"host":L"browse";
-            summary=L"正在连接";panel.connecting();show();return;
+            // This client does not advertise support for other kinds of photo forms.
+            start+=",\"dispatch\":true,\"dispatchPhotos\":true,\"name\":"+quote(text);
+            model.call("peerReset");
+            bool photos=false;
+            try{
+                if(id==SHARE){
+                    collect();
+                    const auto before=model.snapshot();
+                    start+=",\"draft\":"+model.call("peerWire");
+                    photos=!model.commands.empty()&&model.commands.front().at(0)==L"photos";
+                    Text scope=L"将当前文稿的文字和表格";
+                    if(photos)scope+=L"、"+model.commands.front().at(1)+L" 处附图与图注（原图可能包含位置、拍摄时间等信息）";
+                    if(!confirm(scope+L"共享给你确认过的同事？其他参与者可以保存副本。共享前的版本将保留在历史草稿文件夹。")){
+                        model.call("peerReset");return;
+                    }
+                    collect();
+                    if(before!=model.snapshot())throw std::runtime_error("文稿已变化，请重新核对共享内容。");
+                    preserve(true);
+                }
+                start+="}";
+                auto c=std::make_unique<Channel>(owner,home);
+                c->send(std::move(start));wire=std::move(c);
+                joined=id==SHARE;progress.mode=joined?L"host":L"browse";
+                seeding=photos;
+                if(seeding&&!SetTimer(owner,PHOTO_TIMER,16,nullptr))throw std::runtime_error("无法准备附图。");
+                summary=photos?L"正在准备共享附图":L"正在连接";panel.connecting();show();
+            }catch(...){clear();throw;}
+            return;
         }
         if(!wire||closing)return;
         if(id==STOP)stop(true);
+        else if(seeding||!pendingImages.empty())return;
         else if(id==REFRESH)wire->send("{\"cmd\":\"refresh\"}");
         else if(id==HISTORY)wire->send("{\"cmd\":\"history\"}");
         else if(id==PRIMARY||id==SECONDARY){
@@ -100,11 +118,42 @@ class Room {
             wire->send(utf8(text));
         }
     }
+    void upload(){
+        try{
+            for(int i=0;i<4&&wire->canSeed();i++){
+                auto piece=model.call("peerSeed");
+                if(piece.empty()){
+                    KillTimer(owner,PHOTO_TIMER);seeding=false;
+                    summary=L"正在等待共享确认";show();return;
+                }
+                wire->send(std::move(piece));
+            }
+        }catch(...){clear();throw;}
+    }
+    void fetch(bool consent=false){
+        if(pendingImages.empty()||closing)return;
+        auto request=model.call("peerFetch",consent?"accept":"");
+        if(!request.empty())wire->send(std::move(request));
+    }
     void receive(const std::string& line){
         auto draft=model.call("peerEvent",line);
         const auto first=model.commands.at(0);
         auto& tag=first.at(0);
-        if(tag==L"draft"){
+        if(tag==L"offerPhotos"){
+            if(joined||!pendingImages.empty())throw std::runtime_error("共享附图已变化，请保留原稿后重新加入。");
+            if(!confirm(L"此稿含 "+first.at(1)+L" 处附图和图注，共 "+first.at(2)+L" 张原图。接收并校验后再确认打开？")){
+                stop(false);return;
+            }
+            pendingImages=line;summary=L"正在接收附图";fetch(true);
+        }else if(tag==L"photoProgress"){
+            summary=L"正在接收附图 "+first.at(1)+L"%";
+            if(!draft.empty())wire->send(std::move(draft));
+        }else if(tag==L"photoIdle")return;
+        else if(tag==L"photosReady"){
+            if(pendingImages.empty())throw std::runtime_error("附图缺少对应的共享稿。");
+            auto ready=std::move(pendingImages);pendingImages.clear();receive(ready);return;
+        }else if(tag==L"draft"){
+            if(!pendingImages.empty())throw std::runtime_error("附图尚未核验，已保留原稿。");
             if(std::stoull(first.at(1))!=sent)return;
             const auto delivery=std::stoull(first.at(4));
             if(delivery?delivery<=lastDelivery:lastDelivery||first.at(2)==seen)return;
@@ -120,6 +169,11 @@ class Room {
             summary=first.at(1);ack=std::stoull(first.at(5));pending=first.at(6)==L"1";
             progress={first.at(2),first.at(3)};
             panel.update(model.commands,joined);
+            if(!pendingImages.empty()){
+                if(progress.phase==L"ended"){stop(false);return;}
+                summary=progress.disconnected()?L"附图接收暂停，等待重连":L"正在接收附图";
+                fetch();
+            }
         }else if(tag==L"history")panel.setHistory(std::move(model.commands));
         else if(tag==L"change"){
             if(!first.at(1).empty())latest=first.at(1);
@@ -164,7 +218,7 @@ public:
     }
     bool active()const{return !!wire;}
     bool sharing()const{return joined&&!closing&&progress.phase!=L"ended";}
-    bool busy()const{return joined&&(composing||pending||dirty||sent!=ack||!deferred.empty());}
+    bool busy()const{return seeding||!pendingImages.empty()||joined&&(composing||pending||dirty||sent!=ack||!deferred.empty());}
     void checkExport()const{
         if(auto error=progress.exportIssue(joined,busy(),closing))throw std::runtime_error(error);
     }
@@ -202,8 +256,14 @@ public:
     bool handle(MSG& m){return panel.handle(m);}
     bool timer(UINT_PTR id){
         if(id==STOP_TIMER){if(wire&&closing)clear();return true;}
-        if(id!=EDIT_TIMER&&id!=FIELD_TIMER&&id!=LOG_TIMER)return false;
-        if(confirming)return true; // Leave the timer armed until the user answers.
+        if(id!=EDIT_TIMER&&id!=FIELD_TIMER&&id!=LOG_TIMER&&id!=PHOTO_TIMER)return false;
+        if(confirming||receiving)return true;
+        if(id==PHOTO_TIMER){
+            if(wire&&seeding&&!closing)upload();else KillTimer(owner,id);
+            return true;
+        }
+        // All attach frames must precede edits, presence and history requests.
+        if(seeding&&!closing)return true;
         KillTimer(owner,id);
         if(!wire||closing)return true;
         if(id==LOG_TIMER){

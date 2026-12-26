@@ -1,29 +1,28 @@
 // One instance per explicit room. Neither the lookup tables nor uncommitted
 // downloads outlive the session. Decouple data-URL and native network framing.
 function roomPhotos(post,progress,accept,fail){
- const step=192*1024,encoded=step/3*4;
+ const {step,encoded,matches}=peerPresentation;
  const byHash=new Map(),byURL=new Map(),refs=new Map();
  const groups=d=>d.blocks||(d.sheet?.photos?.length?[{kind:'sheet',pics:d.sheet.photos}]:[]);
  const mb=n=>(n/1048576).toFixed(2)+' MB';
  let online=false,transfer=null,alive=true,timer=0,slots=null;
  const ensure=ok=>{if(!ok)throw Error('照片尺寸、内容或顺序无法核验。当前内容仍在本机，请另存草稿后重新共享。')};
  const shape=(a,b)=>a?.type===b.type&&(a.w===b.w&&a.h===b.h||a.w===b.h&&a.h===b.w);
- const matches=(a,b)=>a?.sha===b.sha&&a.w===b.w&&a.h===b.h&&a.type===b.type&&a.size===b.size;
  // Bind the room to its original groups and positions, including empty
  // groups and repeated images. Copy scalar metadata, never the image bytes.
  // Hosts pin data URLs before backup. Guests pin references before fetching.
  function pin(d,remote){
   ensure(alive&&!slots);
   peerPresentation.checkMedia(d,remote);
-  slots=groups(d).map(({kind,pics})=>({kind,pics:pics.map(p=>Object.freeze({...p}))}));
+  slots=groups(d).map(({kind,id,pics})=>({kind,id,pics:pics.map(p=>Object.freeze({...p}))}));
   return slots.flatMap(b=>b.pics);
  }
  function verify(d){
   const now=groups(d);
   ensure(alive&&slots&&slots.length===now.length);
-  slots.forEach(({kind,pics},i)=>{
+  slots.forEach(({kind,id,pics},i)=>{
    const b=now[i];
-   ensure(b?.kind===kind&&b.pics?.length===pics.length);
+   ensure(b?.kind===kind&&b.id===id&&b.pics?.length===pics.length);
    pics.forEach((slot,j)=>{
     const original=slot.sha?byHash.get(slot.sha):slot,p=b.pics[j];
     ensure(original&&p?.url===original.url&&p.w===original.w&&p.h===original.h);
@@ -87,19 +86,11 @@ function roomPhotos(post,progress,accept,fail){
   const all=pin(e.draft,true);
   if(!all.length)return false;
   ensure(!transfer&&!byHash.size&&all.length<=160);
-  let total=0;
-  for(const r of all){
-   ensure(/^[0-9a-f]{64}$/.test(r.sha)&&['jpeg','png'].includes(r.type)&&Number.isInteger(r.size)&&
-    r.size>0&&r.size<=20*1024*1024&&Number.isInteger(r.w)&&Number.isInteger(r.h)&&r.w>0&&r.h>0&&
-    Math.max(r.w,r.h)<=30000&&r.w*r.h<=45000000);
-   if(refs.has(r.sha))ensure(matches(refs.get(r.sha),r));
-   else{refs.set(r.sha,r);total+=r.size}
-  }
-  ensure(total<=75*1024*1024);
+  const state=peerPresentation.photoTransfer(all,refs,byHash),{total}=state;
   if(!confirm('这份共享文稿包含 '+all.length+' 处照片，共 '+refs.size+' 张原图，约 '+mb(total)+'。接收并核验照片？核验完成后再确认打开文稿。')){
    abort('已取消接收，当前文稿未更改。');return true;
   }
-  transfer={e,images:[...refs.values()],i:0,parts:[],offset:0,complete:0,total,waiting:null,checking:null};
+  transfer=state;state.e=e;
   request();
   return true;
  }
@@ -120,7 +111,7 @@ function roomPhotos(post,progress,accept,fail){
   if(t.i===t.images.length){
    transfer=null;progress('');accept(t.e);return;
   }
-  const ticket=t.waiting={cmd:'fetch',key:t.images[t.i].sha,offset:t.offset};
+  const ticket=t.next();
   progress('接收照片 '+Math.floor(100*(t.complete+t.offset)/t.total)+'%');
   // The same offset may have been requested again on a new link. A late
   // failure from the old pipe does not describe that new request.
@@ -131,26 +122,9 @@ function roomPhotos(post,progress,accept,fail){
   try{
    const t=transfer;
    if(!alive||!t||!online)return;
-   const r=t.images[t.i],done=byHash.get(e.key);
-   // Duplicates can trail several other images. Compare directly with the
-   // bytes already held, without storing another copy or moving the cursor.
-   if(done||e.key===r.sha&&e.offset<t.offset){
-    const size=done?refs.get(e.key).size:t.offset;
-    ensure(Number.isSafeInteger(e.offset)&&e.offset>=0&&e.offset<size&&e.offset%step===0);
-    const url=done?.url||t.checking,index=e.offset/step;
-    if(url){
-     const start=url.indexOf(',')+1+index*encoded;
-     ensure(url.slice(start,start+encoded)===e.bytes);
-    }else ensure(t.parts[index]===e.bytes);
-    return;
-   }
-   ensure(t.waiting);
-   const length=Math.min(step,r.size-t.offset);
-   ensure(e.key===r.sha&&e.offset===t.offset&&typeof e.bytes==='string'&&e.bytes.length===Math.ceil(length/3)*4);
-   t.parts.push(e.bytes);t.offset+=length;t.waiting=null;
-   if(t.offset===r.size){
-    const url=t.checking='data:image/'+r.type+';base64,'+t.parts.join('');
-    t.parts.length=0;
+   const r=t.images[t.i],url=t.push(e);
+   if(url===undefined)return; // verified duplicate
+   if(url){
     const data=from64(url);
     ensure(data.length===r.size&&shape(wordLetter.pictureInfo(data),r));
     ensure(await filing.digest(new Blob([data]))===r.sha);
@@ -158,8 +132,7 @@ function roomPhotos(post,progress,accept,fail){
     const img=new Image();img.src=url;await img.decode();
     if(!alive)return;
     ensure(img.naturalWidth===r.w&&img.naturalHeight===r.h);
-    byHash.set(r.sha,Object.freeze({url,w:r.w,h:r.h}));byURL.set(url,r);
-    t.complete+=t.offset;t.offset=0;t.i++;t.checking=null;
+    t.commit();byURL.set(url,r);
     if(t.i===t.images.length){request();return}
    }
    // Keep enough control-frame budget for typing, presence and reconnects.

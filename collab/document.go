@@ -97,6 +97,49 @@ func checkTree(x any, depth int, n *int, parent string) error {
 	}
 	return nil
 }
+
+const dispatchKind = "印发通知"
+
+// A view must round-trip before the authority commits it or records an
+// inverse. Empty strings and false are edits, not missing fields.
+func checkDispatch(data map[string]any) error {
+	if _, ok := data["sheet"]; ok {
+		return errAttachment
+	}
+	if _, ok := data["contract"]; ok {
+		return errDraftProtocol
+	}
+	if data["standard"] != "official" || (data["layout"] != "plain" && data["layout"] != "red") || data["number"] != "" {
+		return errDraftProtocol
+	}
+	for _, key := range []string{"issuer", "dept", "date", "attachments", "title", "body", "to"} {
+		if _, ok := data[key].(string); !ok {
+			return errDraftProtocol
+		}
+	}
+	for _, key := range []string{"rows", "headers"} {
+		if _, ok := data[key].([]any); !ok {
+			return errDraftProtocol
+		}
+	}
+	if _, ok := data["showDate"].(bool); !ok {
+		return errDraftProtocol
+	}
+	q, ok := data["dispatch"].(map[string]any)
+	if !ok || len(q) != 4 {
+		return errDraftProtocol
+	}
+	if _, ok := q["note"].(bool); !ok {
+		return errDraftProtocol
+	}
+	for _, key := range []string{"prefix", "year", "serial"} {
+		if _, ok := q[key].(string); !ok {
+			return errDraftProtocol
+		}
+	}
+	return nil
+}
+
 func sealDoc(data map[string]any) (*document, error) {
 	if len(data) == 0 || len(data) > 256 {
 		return nil, errDraft
@@ -120,6 +163,11 @@ func sealDoc(data map[string]any) (*document, error) {
 			return nil, errDraft
 		}
 		kind = k
+		if kind == dispatchKind {
+			if e := checkDispatch(data); e != nil {
+				return nil, e
+			}
+		}
 		if q, ok := data["contract"].(map[string]any); ok {
 			variant, _ := q["type"].(string)
 			if variant != "sump" && variant != "pump" && variant != "service" {

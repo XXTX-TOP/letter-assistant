@@ -7,8 +7,8 @@ using std::max;
 // Local files are decoded into pixels, then encoded as a single PNG without
 // EXIF data, file names or ancillary text. No path is stored in the draft.
 namespace notice {
-// Only user-picked source files have the larger budget. Drafts, peers and
-// exported media can only carry bounded PNGs, even after a local import.
+// Custom header logos remain small PNGs. Dispatch originals use a separate
+// bounded decoder and retain their exact source bytes through export.
 constexpr size_t sourceLimit=8*1024*1024,limit=180*1024;
 inline bool dimensions(uint32_t w,uint32_t h,bool source){
     if(!w||!h)return false;
@@ -87,7 +87,7 @@ inline Bytes decode(std::string_view url){
     bytes.resize(n);
     return bytes;
 }
-inline std::string encode(const Bytes& bytes){
+inline std::string encode(const Bytes& bytes,std::string_view mime=prefix){
     constexpr DWORD flags=CRYPT_STRING_BASE64|CRYPT_STRING_NOCRLF;
     DWORD size=0;
     require(CryptBinaryToStringA(bytes.data(),DWORD(bytes.size()),flags,nullptr,&size)!=FALSE);
@@ -95,7 +95,48 @@ inline std::string encode(const Bytes& bytes){
     require(CryptBinaryToStringA(bytes.data(),DWORD(bytes.size()),flags,data.data(),&size)!=FALSE);
     data.resize(size);
     if(!data.empty()&&!data.back())data.pop_back();
-    return std::string(prefix)+data;
+    return std::string(mime)+data;
+}
+constexpr int firstFigure=301,figureCount=12;
+constexpr std::string_view jpegPrefix="data:image/jpeg;base64,";
+inline bool figure(int id){return id>=firstFigure&&id<firstFigure+figureCount;}
+inline Bytes figureBytes(std::string_view url){
+    const bool isPNG=url.starts_with(prefix);
+    require(isPNG||url.starts_with(jpegPrefix));
+    url.remove_prefix(isPNG?prefix.size():jpegPrefix.size());
+    require(!url.empty()&&url.size()%4==0&&url.size()<=(sourceLimit+2)/3*4);
+    Bytes result(url.size()/4*3);DWORD size=DWORD(result.size());
+    require(CryptStringToBinaryA(url.data(),DWORD(url.size()),CRYPT_STRING_BASE64,result.data(),&size,nullptr,nullptr)&&size<=sourceLimit);
+    result.resize(size);
+    require(isPNG==png(result));
+    return result;
+}
+// GDI+ reports raw JPEG dimensions. Match the orientation applied by
+// WebKit, without rewriting or stripping the user's original image.
+inline bool orient(Gdiplus::Bitmap& image){
+    constexpr UINT tag=0x0112;
+    UINT n=image.GetPropertyItemSize(tag);
+    if(!n||n>4096)return true;
+    Bytes storage(n);
+    auto item=reinterpret_cast<Gdiplus::PropertyItem*>(storage.data());
+    if(image.GetPropertyItem(tag,n,item)!=Gdiplus::Ok||item->type!=3||item->length!=2||!item->value)return true;
+    uint16_t value{};memcpy(&value,item->value,2);
+    using namespace Gdiplus;
+    static constexpr RotateFlipType rotation[]={RotateNoneFlipNone,RotateNoneFlipNone,RotateNoneFlipX,
+        Rotate180FlipNone,Rotate180FlipX,Rotate90FlipX,Rotate90FlipNone,Rotate270FlipX,Rotate270FlipNone};
+    return value<2||value>8||image.RotateFlip(rotation[value])==Ok;
+}
+inline std::string figureInfo(std::string_view url){
+    const auto bytes=figureBytes(url);
+    Decoded checked(bytes,true);
+    require(orient(*checked.image));
+    BYTE hash[32]{};DWORD count=sizeof(hash);
+    require(CryptHashCertificate2(L"SHA256",0,nullptr,bytes.data(),DWORD(bytes.size()),hash,&count)&&count==sizeof(hash));
+    constexpr char hex[]="0123456789abcdef";
+    std::string sha;sha.reserve(64);
+    for(auto b:hash){sha+=hex[b>>4];sha+=hex[b&15];}
+    return "{\"sha\":\""+sha+"\",\"type\":\""+(png(bytes)?"png":"jpeg")+"\",\"size\":"+std::to_string(bytes.size())+
+        ",\"w\":"+std::to_string(checked.image->GetWidth())+",\"h\":"+std::to_string(checked.image->GetHeight())+"}";
 }
 struct Imported {
     Bytes png;

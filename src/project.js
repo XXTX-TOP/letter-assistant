@@ -140,6 +140,41 @@ const projectDocs=(()=>{
  const dispatch=(()=>{
   const kind='印发通知',gap='　　';
   const defaults=()=>({prefix:'',year:'',serial:'',note:false});
+  // An occurrence owns its caption. Reusing an original never links captions.
+  const photoLimit=12,photoBytes=10*1024*1024,captionLimit=240;
+  const validSlot=b=>b&&typeof b==='object'&&!Array.isArray(b)&&Object.keys(b).length===4&&
+   b.kind==='photo'&&typeof b.id==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(b.id)&&
+   typeof b.caption==='string'&&b.caption.length<=captionLimit&&!/[\u0000-\u001f\u007f-\u009f\u2028\u2029\ufffe\uffff]/.test(b.caption)&&
+   Array.isArray(b.pics)&&b.pics.length===1;
+  // Peer originals are frozen and shared across successive caption edits.
+  // Reuse the validated picture without scanning megabytes on each keystroke.
+  const frozenPhotos=new WeakMap();
+  function original(pic){
+   if(!pic||typeof pic!=='object'||!Object.isFrozen(pic))return forms.picture(pic);
+   if(!frozenPhotos.has(pic))frozenPhotos.set(pic,forms.picture(pic));
+   return frozenPhotos.get(pic);
+  }
+  function photos(list,refs=false){
+   if(!Array.isArray(list)||list.length>photoLimit)throw Error('印发通知最多附 12 张照片。');
+   const ids=new Set();
+   let left=photoBytes;
+   return list.map((b,i)=>{
+    if(!validSlot(b)||ids.has(b.id))throw Error('附图 '+(i+1)+' 的标识或图注有误，请核对原稿。');
+    ids.add(b.id);
+    const p=refs?b.pics[0]:original(b.pics[0]);
+    if(!p||!Number.isInteger(p.w)||!Number.isInteger(p.h)||p.w<1||p.h<1||Math.max(p.w,p.h)>12000||p.w*p.h>24000000)
+     throw Error('附图尺寸有误，单张不超过 2400 万像素，长边不超过 12000 像素。');
+    const size=refs?p.size:(p.url.length-p.url.indexOf(',')-1)*.75-(p.url.endsWith('==')?2:p.url.endsWith('=')?1:0);
+    if(!Number.isInteger(size)||size<1||size>8388608||(left-=size)<0)
+     throw Error('请使用单张不超过 8 MB、合计不超过 10 MB 的 JPG 或 PNG 附图。');
+    return {kind:'photo',id:b.id,caption:b.caption,pics:[p]};
+   });
+  }
+  let photoSequence=0;
+  function appendPhotos(list,added){
+   const id=()=> 'fig-'+Date.now().toString(36)+'-'+(++photoSequence).toString(36);
+   return photos([...list,...added.map(p=>({kind:'photo',id:id(),caption:'',pics:[p]}))]);
+  }
   const blank=()=>({dispatch:defaults(),standard:'official',layout:'plain',issuer:'',dept:'',recordCode:'',
    effective:'',branding:false,weekday:false,pageStyle:'dash',embed:false,size:16,leading:29,
    top:37,bottom:35,left:28,right:26});
@@ -174,6 +209,10 @@ const projectDocs=(()=>{
    return number(q,'')?q:null;
   }
   function normalize(d,strict){
+   if(d.blocks!==undefined){
+    d.blocks=photos(d.blocks);
+    if(!d.blocks.length)delete d.blocks;
+   }
    const q=d.dispatch;
    if(!q||typeof q!=='object'||Array.isArray(q)||typeof q.note!=='boolean'||
     Object.keys(q).some(k=>!Object.prototype.hasOwnProperty.call(defaults(),k))||
@@ -293,7 +332,7 @@ const projectDocs=(()=>{
    d.body=rest.join('\n');
    return d;
   }
-  return {kind,blank,number,issuePart,issueTemplate,parseNumber,normalize,fullTitle,parse,fillable,gap};
+  return {kind,blank,photos,appendPhotos,photoLimit,photoBytes,captionLimit,number,issuePart,issueTemplate,parseNumber,normalize,fullTitle,parse,fillable,gap};
  })();
  const noticeEnding=kind=>kind==='公告'?'的公告':kind==='对外通知'?'的通知':'';
  function completeTitle(kind,value){
@@ -379,7 +418,7 @@ const projectDocs=(()=>{
  function normalize(input,strict=false){
   check(input&&input.format===format,'无法识别此文书草稿。');
   const base=blank(input.kind),d={...base,...input};
-  for(const k of Object.keys(input))check(k==='marks'||k==='typography'||k==='generated'||Object.hasOwnProperty.call(base,k),'未知文书字段 '+k);
+  for(const k of Object.keys(input))check(k==='marks'||k==='typography'||k==='generated'||(k==='blocks'&&d.kind===dispatch.kind)||Object.hasOwnProperty.call(base,k),'未知文书字段 '+k);
   for(const [k,max] of Object.entries(schema)){
    check(typeof d[k]==='string'&&d[k].length<=max,'字段缺失或过长 '+k);
    d[k]=clean(d[k]);
@@ -650,6 +689,16 @@ const projectDocs=(()=>{
     text(sign.join('\n'),'issuer',{role:'signature',handLines:d.kind===meetingNotice.kind&&issuer.includes('____'),align:'center',left:g.width-width,before:line*.8|0,together:true,keep:!!receipt.length||!!d.dispatch?.note,line:Math.max(line-40,size*24)});
     if(d.dispatch?.note)text('（此件公开发布）','publicationNote',{align:'left',indent:2,together:true});
    }
+   // One figure and its caption form an appendix on a new page.
+   if(d.dispatch)d.blocks?.forEach(({id,caption,pics:[photo]},i)=>{
+    const scale=Math.min(g.width/photo.w,(g.h-g.printTop-g.safeBottom-4400)/photo.h);
+    const w=Math.max(1,Math.floor(photo.w*scale)),h=Math.max(1,Math.floor(photo.h*scale));
+    const label='附图 '+(i+1);
+    items.push({type:'photoLine',photoId:id,field:'dispatchPhoto'+i,label,pageBefore:true,
+     pics:[{photo,w,h}],line:h+120,keep:true,together:true});
+    text(label+(caption?'　'+caption:''),'dispatchPhoto'+i,{align:'center',size:12,line:400,together:true,
+     paths:['blocks.'+i+'.caption'],fieldStart:label.length+1});
+   });
    if(receipt.length)text(receipt.join('\n'),'receipt',{role:'receipt',font:fontTitle,align:'left',together:true,size:11,line:470,before:220});
   }
   return {project:true,kind:d.kind,subject:title,embed:d.embed,geo:g,size,line,family,items,no,record,

@@ -58,6 +58,10 @@ type packet struct {
 	Actor  *person         `json:"actor,omitempty"`
 	People []person        `json:"people,omitempty"`
 	Data   json.RawMessage `json:"data,omitempty"`
+
+	// Explicit support on sync and snapshot only. Ordinary drafts stay compatible.
+	Dispatch       bool `json:"dispatch,omitempty"`
+	DispatchPhotos bool `json:"dispatchPhotos,omitempty"`
 }
 
 // Reuse the expensive deflate tables. Detach request buffers even on errors.

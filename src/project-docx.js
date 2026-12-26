@@ -134,8 +134,8 @@ function writeProject(m,kit){
  }
  for(const item of m.items){
   if(item.type==='photoLine'){
-   const f=song(10),value=item.pics.map(({photo,w,h})=>imageRun(photo.url,w/20,h/20,undefined,'现场照片')).join(run(' ',f));
-   parts.push(p(value,{f,align:'center',line:item.line,keep:item.keep,together:true}));
+   const f=song(10),value=item.pics.map(({photo,w,h})=>imageRun(photo.url,w/20,h/20,undefined,item.label||'现场照片')).join(run(' ',f));
+   parts.push(p(value,{f,align:'center',line:item.line,keep:item.keep,together:true,pageBefore:item.pageBefore}));
   }else if(item.type==='sheetPage'){
    if(item.pageBefore)parts.push(p('',{line:20,pageBefore:true,f:song(1),keep:true}));
    const rows=item.rows.map((row,i)=>{

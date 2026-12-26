@@ -96,16 +96,11 @@ const formatUI=(()=>{
   forget();
  }
  // A removed or reordered row must take its formatting with it.
- function reindex(root,at,removed=1,added=0,swap=false){
-  const v=state(!root.startsWith('blocks')),out=make(),prefix=root+'.';
+ function reindex(root,at,removed=1,added=0,swap=false,other=!root.startsWith('blocks')){
+  const v=state(other),out=make(),prefix=root+'.';
   for(const [k,value] of v.text){
-   let path=k;
-   if(k.startsWith(prefix)){
-    const n=Number(k.slice(prefix.length).split('.')[0]);
-    if(!swap&&n>=at&&n<at+removed)continue;
-    const idx=swap?(n===at?n-1:n===at-1?n+1:n):n>=at?n+added-removed:n;
-    path=prefix+idx+k.slice(prefix.length+String(n).length);
-   }
+   const path=textMarks.rowPath(k,prefix,at,removed,added,swap);
+   if(path===null)continue;
    out.text.set(path,value);out.ranges[path]=v.ranges[k];
   }
   Object.assign(v,out);forget();

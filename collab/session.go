@@ -26,6 +26,10 @@ type command struct {
 	Rev    uint64          `json:"rev,omitempty"`
 	Choice string          `json:"choice"`
 	Index  *int            `json:"index,omitempty"`
+
+	// Set by editors that can round-trip structured joint notices.
+	Dispatch       bool `json:"dispatch"`
+	DispatchPhotos bool `json:"dispatchPhotos"`
 }
 type connected struct {
 	peer *link
@@ -39,6 +43,8 @@ type grant struct {
 }
 
 type session struct {
+	dispatchPhotos    bool
+	dispatch          bool
 	media             bool
 	assets            map[string][]byte
 	ctx               context.Context
@@ -87,6 +93,8 @@ func (s *session) begin(cmd command) error {
 		return errors.New("请填入 1 至 24 个字的协作显示名。")
 	}
 	s.media = cmd.Media
+	s.dispatch = cmd.Dispatch
+	s.dispatchPhotos = cmd.DispatchPhotos && cmd.Dispatch
 	s.me = person{ID: s.device.id, Name: cmd.Name, Host: cmd.Cmd == "host"}
 	switch cmd.Cmd {
 	case "host":
@@ -94,7 +102,10 @@ func (s *session) begin(cmd command) error {
 		if e != nil {
 			return e
 		}
-		if d.attach.layout != "" && !s.media {
+		if d.kind == dispatchKind && !s.dispatch {
+			return errDraftProtocol
+		}
+		if !s.canReadImages(d) {
 			return errAttachment
 		}
 		s.mode = "host"
@@ -356,7 +367,7 @@ func (s *session) activate(p *link) {
 	p.active.Store(true)
 	if !s.me.Host {
 		s.remoteName = p.peer.Name
-		msg := packet{Type: "sync", Media: s.media}
+		msg := packet{Type: "sync", Media: s.media, Dispatch: s.dispatch, DispatchPhotos: s.dispatchPhotos}
 		if s.confirmed != nil {
 			msg.Base = s.rev
 			msg.Hash = s.confirmed.hash
@@ -429,6 +440,13 @@ func (s *session) receive(item incoming) {
 		return
 	}
 	if e := s.handlePacket(p, m); e != nil {
+		if !s.me.Host && errors.Is(e, errDraftProtocol) {
+			// Reconnecting to the same incompatible host cannot repair a snapshot.
+			s.lookingFor = ""
+			s.drop(p, false)
+			s.warn(errDraftProtocol)
+			return
+		}
 		s.drop(p, false)
 		if !s.me.Host {
 			s.warn(errors.New("收到的版本无法验证，已暂停同步。请在编辑器中核对并另存当前稿。"))

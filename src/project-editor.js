@@ -587,6 +587,7 @@ projectUI=(()=>{
   return [date,serial,Array.from((title||d.kind).replace(/[\\/:*?"<>|\x00-\x1f]/g,'_')).slice(0,65).join('')].filter(Boolean).join('-');
  }
  function readyLogos(){
+  if(active()&&kind===api.dispatch.kind&&!ready())return false;
   if(!active()||!brandEditor.busy)return true;
   notify('正在处理页眉图片，请稍后再试。');return false;
  }
@@ -633,6 +634,7 @@ projectUI=(()=>{
  function receiveEdit(d){
   if(!active()||d.kind!==kind)throw Error('当前文种已变更。');
   const prior=get();
+  dispatchEditor.captions(d);
   const complex=['contract','request','job','rect','daily','handover','sheet','rows','headers','noticeLogos','dispatch'];
   // Picture slots are immutable for the room. Keep megabytes of data URLs
   // out of the text comparison and preserve existing preview object URLs.

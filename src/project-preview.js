@@ -99,7 +99,7 @@ const projectPreview=(()=>{
   return '<table class="workTable song"><colgroup>'+cols+'</colgroup>'+rows.join('')+'</table>'+(b.note?'<div class="workNote song">'+esc(b.note)+'</div>':'');
  }
  function single(b){
-  if(b.type==='photoLine')return '<div data-field="wfphotos" style="text-align:center;line-height:0;height:'+b.line/20+'pt">'+b.pics.map(({photo,w,h})=>'<img alt="现场照片" src="'+photoURL(photo)+'" style="vertical-align:middle;width:'+w/20+'pt;height:'+h/20+'pt">').join(' ')+'</div>';
+  if(b.type==='photoLine')return '<div data-field="'+esc(b.field||'wfphotos')+'" style="text-align:center;line-height:0;height:'+b.line/20+'pt">'+b.pics.map(({photo,w,h})=>'<img alt="'+esc(b.label||'现场照片')+'" src="'+photoURL(photo)+'" style="vertical-align:middle;width:'+w/20+'pt;height:'+h/20+'pt">').join(' ')+'</div>';
   if(b.type==='sheetPage')return workTable(b);
   if(b.type==='form')return tableOpen(b)+b.rows.map((_,i)=>row(b,i)).join('')+'</table>';
   if(b.type==='contractSign')return '<div class="contractSign song" data-field="ctsign">'+b.signature.map(side=>'<div>'+side.map(s=>'<div>'+esc(s)+'</div>').join('')+'</div>').join('')+'</div>';

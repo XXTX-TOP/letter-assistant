@@ -293,11 +293,17 @@ func (s *session) serve(p *link, m packet) error {
 	if p.ready {
 		return errProtocol
 	}
-	if s.confirmed.attach.layout != "" && !m.Media {
+	// Gate both the initial snapshot and the resume journal. Older clients
+	// understand "end", but cannot represent a joint dispatch reliably.
+	if s.confirmed.kind == dispatchKind && (!m.Dispatch || s.confirmed.dispatchImages() && !m.DispatchPhotos) {
+		s.warn(errDraftProtocol)
+		return p.send(packet{Type: "end"})
+	}
+	if s.confirmed.attach.layout != "" && !s.confirmed.dispatchImages() && !m.Media {
 		return p.send(packet{Type: "media-required"})
 	}
 	sent := false
-	snapshot := packet{Type: "snapshot", Rev: s.rev, Hash: s.confirmed.hash, Data: s.confirmed.raw}
+	snapshot := packet{Type: "snapshot", Rev: s.rev, Hash: s.confirmed.hash, Data: s.confirmed.raw, Dispatch: s.confirmed.kind == dispatchKind, DispatchPhotos: s.confirmed.dispatchImages()}
 	g := s.grants[p.peer.ID]
 	if m.Base > 0 && validHex(m.Hash, 64) && g.name == p.peer.Name && p.resuming {
 		if recent, ok := s.history.since(m.Base, m.Hash, s.rev, s.confirmed.hash); ok {
@@ -374,7 +380,10 @@ func (s *session) acceptSnapshot(m packet) error {
 	if e != nil || next.hash != m.Hash {
 		return errProtocol
 	}
-	if next.attach.layout != "" && !s.media || s.confirmed != nil && s.confirmed.attach.layout != next.attach.layout {
+	if next.kind == dispatchKind && (!s.dispatch || !m.Dispatch) {
+		return errDraftProtocol
+	}
+	if !s.canReadImages(next) || next.dispatchImages() != m.DispatchPhotos || s.confirmed != nil && s.confirmed.attach.layout != next.attach.layout {
 		return errAttachment
 	}
 	if m.Token != "" {

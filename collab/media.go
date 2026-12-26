@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf16"
 )
 
 // The document contains only immutable, room-local references. Never read a
@@ -35,6 +37,38 @@ type manifest struct {
 	files  map[string]asset
 }
 
+// Photo support for a letter does not imply support for the new dispatch
+// slots. A native client may implement dispatch pictures independently.
+func (d *document) dispatchImages() bool { return d.kind == dispatchKind && d.attach.layout != "" }
+func (s *session) canReadImages(d *document) bool {
+	if d.dispatchImages() {
+		return s.dispatch && s.dispatchPhotos
+	}
+	return d.attach.layout == "" || s.media
+}
+
+func validPhotoID(id string) bool {
+	if len(id) == 0 || len(id) > 64 {
+		return false
+	}
+	for _, c := range id {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_' || c == '-') {
+			return false
+		}
+	}
+	return true
+}
+func validCaption(text string) bool {
+	n := 0
+	for _, c := range text {
+		n += utf16.RuneLen(c)
+		if n > 240 || unicode.IsControl(c) || c == 0x2028 || c == 0x2029 || c == 0xfffe || c == 0xffff {
+			return false
+		}
+	}
+	return true
+}
+
 // Preserve occurrence order including empty points. Two equal pictures are
 // charged twice to the draft budget but only once to network and storage.
 func inspectAttachments(data map[string]any) (manifest, error) {
@@ -46,10 +80,14 @@ func inspectAttachments(data map[string]any) (manifest, error) {
 		return result, nil
 	}
 	letter := data["version"] != nil
-	if hasBlocks && !letter || hasPhotos && letter {
+	dispatch := data["kind"] == dispatchKind && data["format"] == "project-document/v1"
+	if hasBlocks && !letter && !dispatch || hasPhotos && (letter || dispatch) {
 		return result, errAttachment
 	}
 	limit := 75 << 20
+	if dispatch {
+		limit = 10 << 20
+	}
 	var layout strings.Builder
 	number := func(x any) int {
 		v, ok := x.(json.Number)
@@ -80,6 +118,9 @@ func inspectAttachments(data map[string]any) (manifest, error) {
 			if !validHex(a.SHA, 64) || a.Size < 1 || a.Size > maxPhoto || a.W < 1 || a.H < 1 || a.W > 30000 || a.H > 30000 || a.W*a.H > 45000000 || a.Kind != "jpeg" && a.Kind != "png" {
 				return errAttachment
 			}
+			if dispatch && (a.Size > 8<<20 || a.W > 12000 || a.H > 12000 || a.W*a.H > 24000000) {
+				return errAttachment
+			}
 			// The layout fingerprint binds both the digest and its declared metadata.
 			for _, v := range []string{a.SHA, a.Kind, strconv.Itoa(a.Size), strconv.Itoa(a.W), strconv.Itoa(a.H)} {
 				layout.WriteString(v)
@@ -106,11 +147,26 @@ func inspectAttachments(data map[string]any) (manifest, error) {
 	}
 	if hasBlocks {
 		group, ok := blocks.([]any)
-		if !ok || len(group) > 80 {
+		if !ok || len(group) > 80 || dispatch && (len(group) == 0 || len(group) > 12) {
 			return result, errAttachment
 		}
+		ids := make(map[string]bool)
 		for _, item := range group {
 			fields, ok := item.(map[string]any)
+			if dispatch {
+				id, _ := fields["id"].(string)
+				caption, text := fields["caption"].(string)
+				pics, _ := fields["pics"].([]any)
+				if !ok || len(fields) != 4 || fields["kind"] != "photo" || !validPhotoID(id) || ids[id] || !text || !validCaption(caption) || len(pics) != 1 {
+					return result, errAttachment
+				}
+				ids[id] = true
+				// IDs are in the immutable layout. Captions remain separately editable.
+				if e := add("dispatch:"+id, pics, 1); e != nil {
+					return result, e
+				}
+				continue
+			}
 			if !ok || len(fields) != 8 {
 				return result, errAttachment
 			}
@@ -222,7 +278,7 @@ func (s *session) offerPiece(p *link, m packet) error {
 	return p.send(packet{Type: "chunk", Hash: m.Hash, Base: m.Base, Binary: b[i:min(i+pieceSize, len(b))]})
 }
 func (s *session) fetch(c command) error {
-	if !s.media || s.me.Host || s.confirmed == nil {
+	if s.me.Host || s.confirmed == nil || !s.canReadImages(s.confirmed) {
 		return errProtocol
 	}
 	a, ok := s.confirmed.attach.files[c.Key]

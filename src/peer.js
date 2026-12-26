@@ -34,7 +34,7 @@ window.letterPeers=(()=>{
  const share=action('共享当前文稿',()=>start('host'),'primary'),browse=action('查找同网邀请',()=>start('browse'));
  share.id='peerHost';browse.id='peerBrowse';
  setup.append(label,person,note('连接同一局域网后核对设备和数字。仅共享当前文稿，草稿箱、原件和发文台账保持私有。'),
-              share,browse,note('请使用相同版本。Mac 与 Windows 可合写文字和表格，带图协作仅限支持照片的 Mac。加入者可以在本机保留副本。'));
+              share,browse,note('请使用相同版本。Mac 与 Windows 可合写文字、表格及印发通知附图的图注，其他带图稿请使用支持该文种的客户端。加入者可以在本机保留副本。'));
  const refresh=action('刷新网络',()=>send({cmd:'refresh'}),'link');
  const leave=action('结束共享',()=>stop(false),'peerDanger');leave.id='peerLeave';
  foot.append(refresh,leave);foot.hidden=true;
@@ -143,7 +143,7 @@ window.letterPeers=(()=>{
    clearLocal();media=attached;
    try{localStorage.setItem(nameKey,name)}catch{}
    starting=true;trouble('');redraw();
-   const command={cmd,name,media:true};
+   const command={cmd,name,media:true,dispatch:projectDocs.dispatch?.kind==='印发通知',dispatchPhotos:!!projectDocs.dispatch?.photos};
    if(!draft)return send(command);
    // A host stays in the same editor and bypasses the normal replacement
    // backup. Pin large originals before the first shared edit can replace them.

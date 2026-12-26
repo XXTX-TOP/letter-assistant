@@ -286,11 +286,8 @@ test('a hidden photo letter still needs consent before changing the active notic
 
 // Run real project normalization and flush against an isolated working slot.
 // Mimic the same editor change notification and stamp order as changedDoc.
-async function structuredRoom(){
- const r=await room(false),{ctx,deliver,storage}=r;
- const kind=require('../src/daily.js').handover.kind;
- const doc=project.blank(kind);doc.handover.project='合成项目';
- Object.assign(doc.handover.systems[0],{count:'0',detail:'旧的模拟检查',bold:true});
+function projectSlot(r,kind){
+ const {ctx,storage}=r;
  const code=source('project-editor'),flush=code.slice(code.indexOf('let largeJob=null;'),code.indexOf('function canSwitch()'));
  let shown,refused=false,attempts=0;
  Object.assign(ctx,{api:project,kind,active:()=>true,unwritten:false,saveTimer:0,stamp:0,
@@ -305,11 +302,18 @@ async function structuredRoom(){
  ctx.projectUI={active:true,get:ctx.get,flush:ctx.flush,get unwritten(){return ctx.unwritten},get stamp(){return ctx.stamp},
   choose(_kind,d){shown=d;ctx.stamp++;ctx.unwritten=true;ctx.flush();return true},
   receiveEdit(d){shown=d;ctx.letterPeers.changed();ctx.stamp++;ctx.unwritten=true}};
+ return {get:ctx.get,attempts:()=>attempts,deny:v=>{refused=v}};
+}
+async function structuredRoom(){
+ const r=await room(false),{ctx,deliver,storage}=r;
+ const kind=require('../src/daily.js').handover.kind;
+ const doc=project.blank(kind);doc.handover.project='合成项目';
+ Object.assign(doc.handover.systems[0],{count:'0',detail:'旧的模拟检查',bold:true});
+ const slot=projectSlot(r,kind);
  const frame=(delivery,draft,rev=4)=>deliver({event:'draft',delivery,serial:0,rev,seen:'view-'+delivery,draft});
  const wire=peer.wire(doc);frame(1,wire);
- assert.equal(r.sent('seen').length,1);assert.equal(attempts,1);
- return {...r,wire,frame,saved:()=>JSON.parse(storage.get('slot')),get:ctx.get,
-  attempts:()=>attempts,deny:v=>{refused=v}};
+ assert.equal(r.sent('seen').length,1);assert.equal(slot.attempts(),1);
+ return {...r,...slot,wire,frame,saved:()=>JSON.parse(storage.get('slot'))};
 }
 
 test('missing required structured data cannot replace an existing report with local defaults',async()=>{
@@ -427,4 +431,91 @@ test('structured edits preserve clear, delete, zero and undo across acknowledged
  assert.deepEqual(apply(copy(snapshot),stream.packet(state,'one',2,1)),cleared);
  assert.deepEqual(apply(copy(cleared),stream.packet(original,'one',3,2)),original);
  assert.deepEqual(copy(stream.packet(state,'one',4,1).draft),cleared,'old acknowledgement used as a patch base');
+});
+
+test('joint dispatch retains revoked publication and rejects incomplete views before replacing or fetching',async()=>{
+ const d={...project.blank('印发通知'),issuer:'甲局',dept:'乙局',title:'合成规则',date:'2026-01-02',
+  to:'各站：',body:'合成正文。',attachments:'附图一（名称）',dispatch:{prefix:'甲发',year:'',serial:'21',note:true}};
+ const r=await room(false),{ctx,deliver,sent}=r;
+ let shown,edits=0;
+ ctx.projectUI={active:true,stamp:0,unwritten:false,get:()=>shown,flush:()=>true,
+  choose(_kind,v){shown=v;return true},receiveEdit(v){shown=v;edits++}};
+ const frame=(delivery,draft)=>deliver({event:'draft',serial:0,seen:'joint-'+delivery,delivery,rev:delivery+3,draft});
+ const wire=peer.wire(d);
+ frame(1,wire);
+ const next=peer.wire({...d,date:'2027-01-03',dispatch:{...d.dispatch,note:false}});
+ frame(2,next);
+ const m=project.prepare(shown).m;
+ assert.equal(m.no,'甲发〔2027〕21号');
+ assert.ok(m.items.some(i=>i.text.includes('甲局　　乙局')));
+ assert.ok(!m.items.some(i=>i.text.includes('此件公开发布')));
+ assert.equal(shown.attachments,d.attachments);
+ const partial={...next};delete partial.dept;
+ frame(3,partial);
+ assert.equal(shown.dept,'乙局','a legacy view erased the joint issuer');
+ assert.equal(edits,1);assert.equal(sent('seen').length,2);assert.equal(sent('stop').length,1);
+ assert.equal(sent('browse')[0].dispatch,true);
+ const old=await room(false);
+ const ref={sha:'a'.repeat(64),type:'png',size:20,w:2,h:2};
+ const bad={...next,sheet:{photos:[ref]}};
+ old.deliver({event:'draft',serial:0,seen:'wrong',delivery:1,rev:4,draft:bad});
+ assert.equal(old.sent('fetch').length,0);assert.equal(old.sent('seen').length,0);
+ assert.equal(old.sent('stop').length,1);assert.equal(old.ctx.revision,0);
+});
+
+test('joint dispatch reconnect keeps four pictures through a rejected photo write and retries only the latest caption',async()=>{
+ const {nativeDispatch,noticeWithFigures}=require('./peer-dispatch.cjs');
+ const {bytes,w,h}=require('./peer-pictures.cjs');
+ const {createHash}=require('node:crypto');
+ const r=await room(false),{ctx,deliver,sent}=r,d=noticeWithFigures(),win=nativeDispatch();
+ const slot=projectSlot(r,d.kind);
+ const timers=[];
+ let reject=true,saved,saveJob,attempts=0;
+ Object.assign(ctx,{wordArchive:{},Blob,from64:url=>bytes({url}),Image:class{
+  async decode(){this.naturalWidth=w;this.naturalHeight=h}
+ },setTimeout:(fn,ms)=>ms===6?timers.push(fn):setTimeout(fn,ms)});
+ vm.runInContext(source('word-letter'),ctx);
+ ctx.filing.digest=async blob=>createHash('sha256').update(Buffer.from(await blob.arrayBuffer())).digest('hex');
+ ctx.photoDrafts.large=doc=>doc.blocks.length>0;
+ ctx.photoDrafts.save=doc=>{
+  attempts++;
+  const captured=JSON.stringify(doc);
+  saveJob=Promise.resolve().then(()=>{
+   if(reject)throw Error('storage refused');
+   saved=JSON.parse(captured);return true;
+  });
+  return saveJob;
+ };
+ ctx.photoDrafts.flush=()=>saveJob.then(noop,noop).then(noop);
+ assert(sent('browse')[0].dispatchPhotos);
+ win.call('load',d);const wire=JSON.parse(win.call('peerWire'));
+ function view(n,draft){deliver({event:'draft',delivery:n,serial:0,seen:'view-'+n,rev:3+n,draft})}
+ view(1,wire);assert.equal(sent('fetch').length,1);
+ for(let next=win.call('peerSeed'),i=0;next;next=win.call('peerSeed'),i++){
+  const piece=JSON.parse(next);
+  if(i===5){
+   deliver({...initial,phase:'offline'});deliver(initial);view(1,wire);
+   assert.equal(sent('fetch').length,7);
+  }
+  assert.equal(slot.get(),undefined);assert.equal(sent('seen').length,0);
+  assert.deepEqual(sent('fetch').at(-1),{cmd:'fetch',key:piece.key,offset:piece.offset});
+  deliver({event:'chunk',...piece});await tick();timers.shift()?.();
+ }
+ await tick();
+ assert.equal(sent('seen').length,1);assert.equal(attempts,1);
+ assert.deepEqual(JSON.parse(JSON.stringify(slot.get().blocks)),d.blocks);
+ assert(ctx.unwritten);assert.equal(saved,undefined);
+ deliver({...initial,phase:'offline'});await tick();
+ assert.match(ctx.letterPeers.summary(),/暂存失败/);
+ deliver({...initial,rev:5});
+ win.call('set',{'blocks.2.caption':'复核后南侧','dispatch.note':'false'});
+ const next=JSON.parse(win.call('peerEdit',['joint-1',1,0])).draft;
+ view(2,next);await tick();
+ assert.equal(slot.get().blocks[2].caption,'复核后南侧');assert(ctx.unwritten);
+ view(1,wire);assert.equal(slot.get().blocks[2].caption,'复核后南侧');
+ reject=false;await r.click('重试暂存');await tick();
+ assert(!ctx.unwritten);assert.doesNotMatch(ctx.letterPeers.summary(),/暂存失败/);
+ d.blocks[2].caption='复核后南侧';
+ assert.deepEqual(saved.blocks,d.blocks);assert(!saved.dispatch.note);
+ assert.equal(sent('fetch').length,9);assert.equal(sent('seen').length,2);assert.equal(sent('edit').length,0);
 });

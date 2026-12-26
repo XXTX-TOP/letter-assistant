@@ -53,6 +53,15 @@
    </div>
    <label class="check"><input id="dispatchNote" type="checkbox" data-dispatch="note">在日期下方加注“（此件公开发布）”</label>
   </div>
+  <details id="dispatchImages" hidden>
+   <summary>附图与图注 <span id="dispatchPhotoCount"></span></summary>
+   <div class="group">
+    <p class="hint">JPG 或 PNG，最多 12 张，单张 8 MB、合计 10 MB 以内。每图另起一页。协作时可改图注，增删或调序请先结束共享。</p>
+    <div class="group" id="dispatchPhotos"></div>
+    <input id="dispatchPicker" type="file" multiple hidden accept="image/jpeg,image/png">
+    <button id="dispatchAdd" type="button" class="link">＋ 添加附图</button>
+   </div>
+  </details>
   <div class="group" id="requestFields" hidden>
    <div class="row">
     <label class="field"><span>请示类别</span><select data-request="category" id="requestCategory"></select></label>

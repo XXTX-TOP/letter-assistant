@@ -249,6 +249,10 @@ class Engine {
                 const notice::Decoded checked(notice::decode(str(c,a[0])));
                 return JS_UNDEFINED;
             }
+            if(command==9&&count==1){
+                const auto info=notice::figureInfo(str(c,a[0]));
+                return JS_NewStringLen(c,info.data(),info.size());
+            }
             throw std::runtime_error("Unexpected native callback");
         }catch(const std::exception& e){return JS_ThrowInternalError(c,"%s",e.what());}
     }
@@ -280,7 +284,7 @@ public:
             JS_SetContextOpaque(context,this);
             Value global(context,JS_GetGlobalObject(context));
             int number=0;
-            for(const char* name:{"__encode","__imagepart","__decode","__part","__emit","__fontpart","__beginZip","__checkNoticeLogo"}){
+            for(const char* name:{"__encode","__imagepart","__decode","__part","__emit","__fontpart","__beginZip","__checkNoticeLogo","__dispatchPhotoInfo"}){
                 JS_SetPropertyStr(context,global.v,name,JS_NewCFunctionMagic(context,invoke,name,0,JS_CFUNC_generic_magic,++number));
             }
             Resource bundle(100);
@@ -298,7 +302,7 @@ public:
     }
     std::string call(const std::string& action,const std::string& raw={}){
         if(action=="set"||action=="mark"||action=="load"||action=="loadTemplate"||action=="init"||
-           action=="applyLogos"||action=="append"||action=="compose"||action=="prepareFile"||action=="ledgerApply")
+           action=="applyLogos"||action=="figure"||action=="peerLoad"||action=="append"||action=="compose"||action=="prepareFile"||action=="ledgerApply")
             frozen.reset();
         limit=GetTickCount64()+(action=="docx"?45000:8000);
         commands.clear();

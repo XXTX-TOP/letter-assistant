@@ -302,7 +302,7 @@ class Workspace {
         if(first){saveLast();next=targetFor(dest);keepPrevious(dest);}
         else if(dest!=kind)throw std::runtime_error("文种不符，请重新加入。");
         KillTimer(win,LAYOUT_TIMER);
-        model.call("load",draft);
+        model.call("peerLoad",draft);
         if(first){useTarget(std::move(next));populate();canvas.resetPosition();}
         else patchForm();
         unsaved=true;SetTimer(win,DRAFT_TIMER,850,nullptr);
@@ -559,7 +559,7 @@ class Workspace {
                 }
             }else if(a[0]==L"repeat"){
                 f.caption=a.at(1);f.append=a.size()>2?a.at(2):L"";
-                const bool add=f.append.rfind(L"remove:",0)!=0&&f.append.rfind(L"paste:",0)!=0&&f.append!=L"noUnits"&&f.append!=L"noticeLogos"&&f.append!=L"handover:nextDay";
+                const bool add=f.append.rfind(L"remove:",0)!=0&&f.append.rfind(L"paste:",0)!=0&&f.append!=L"noUnits"&&f.append!=L"noticeLogos"&&f.append!=L"handover:nextDay"&&!f.append.starts_with(L"figure:up:")&&!f.append.starts_with(L"figure:remove:");
                 f.edit=ui.add(panel,L"BUTTON",add?L"＋ "+a.at(1):a.at(1),f.append==L"noticeLogos"?NOTICE_SETUP:APPEND_ROW,WS_TABSTOP|BS_OWNERDRAW,ui.strong);
             }else continue;
             fields.push_back(std::move(f));
@@ -1206,6 +1206,23 @@ class Workspace {
             const auto source=from?from:GetDlgItem(panel,APPEND_ROW);
             Text cmd;size_t before=n;
             for(size_t i=0;i<n;i++)if(fields[i].edit==source){cmd=fields[i].append;before=i;break;}
+            if(cmd.starts_with(L"figure:")){
+                if(room.active())throw std::runtime_error("协作中可修改图注。增删或移动附图请先结束共享。");
+                const auto reviewed=model.snapshot();
+                std::string value=utf8(cmd);
+                if(cmd==L"figure:add"){
+                    const auto file=storage::choose(win,false,L"",L"",L"附图 (*.png, *.jpg, *.jpeg)\0*.png;*.jpg;*.jpeg\0\0");
+                    if(file.empty())break;
+                    const auto raw=storage::read(file,notice::sourceLimit);
+                    const Bytes bytes(raw.begin(),raw.end());
+                    notice::inspect(bytes,true);
+                    value=notice::encode(bytes,notice::png(bytes)?notice::prefix:notice::jpegPrefix);
+                }else if(cmd.starts_with(L"figure:remove:")&&
+                    MessageBoxW(win,L"移除这张附图及其图注？",L"印发通知",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES)break;
+                flush();
+                if(room.active()||reviewed!=model.snapshot())throw std::runtime_error("文稿已变化，请重新核对。");
+                model.call("figure",value);populate(form.offset);unsaved=true;schedule();break;
+            }
             if(cmd==L"handover:nextDay"){
                 if(room.active())throw std::runtime_error("请先结束协作，再沿用至次日。");
                 const auto reviewed=model.snapshot();

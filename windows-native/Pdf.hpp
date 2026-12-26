@@ -75,7 +75,13 @@ class Writer {
     }
     int image(int key,const Book& book){
         Illustration original(key,book.noticeImages);
-        const int w=original.image->GetWidth(),h=original.image->GetHeight();
+        int w=original.image->GetWidth(),h=original.image->GetHeight();
+        // Bound the PDF raster buffer. The DOCX and the saved draft retain
+        // the original bytes independently of this print resolution.
+        if(notice::figure(key)&&std::max(w,h)>3600){
+            const int side=std::max(w,h);
+            w=std::max(1,MulDiv(w,3600,side));h=std::max(1,MulDiv(h,3600,side));
+        }
         if(w<=0||h<=0||w>6000||h>6000)throw std::runtime_error("无效的内置图片。");
         Gdiplus::Bitmap bitmap(w,h,PixelFormat24bppRGB);
         {

@@ -249,3 +249,95 @@ func TestAvoidMovingCountsToAnotherSubject(t *testing.T) {
 		t.Fatal("Assessment transferred to another employee", err)
 	}
 }
+
+// Use the production delta, ledger and session paths; no network or user files.
+func TestJointDispatchCompatibilityAndConflict(t *testing.T) {
+	base := synthetic(t, dispatchKind, "请执行。", map[string]any{
+		"issuer": "甲局", "dept": "乙局", "number": "", "showDate": true, "standard": "official", "layout": "plain", "to": "各站：",
+		"rows": []any{}, "headers": []string{"事项", "人员", "时间"},
+		"attachments": "附图一", "dispatch": map[string]any{"prefix": "甲发", "year": "", "serial": "11", "note": true},
+	})
+	left := altered(t, base, "dispatch.serial", "12")
+	right := altered(t, base, "dispatch.serial", "13")
+	right = altered(t, right, "dept", "丙局")
+	right = altered(t, right, "date", "2027-01-02")
+	right = altered(t, right, "dispatch.note", false)
+	data, e := delta(base, right)
+	if e != nil {
+		t.Fatal(e)
+	}
+	actor := person{ID: strings.Repeat("a", 64), Name: "甲", Host: true}
+	token := strings.Repeat("1", 32)
+	s := session{me: actor, emit: func(event) {}, dispatch: true}
+	s.startDocument(base, 1)
+	if e = s.edit(command{Serial: 1, Draft: right.raw}); e != nil || !same(s.confirmed, right) {
+		t.Fatal("host edit", e)
+	}
+	undo, issues, e := s.history.undo(s.history.items[0].token, actor.ID, s.confirmed)
+	if e != nil || len(issues) != 0 || !same(undo, base) {
+		t.Fatal("undo did not restore exact draft", e)
+	}
+	// Reject legacy initial and resumed requests before sending draft data.
+	for _, resume := range []bool{false, true} {
+		p := &link{outgoing: make(chan []byte, 4), resuming: resume}
+		p.active.Store(true)
+		if e = s.serve(p, packet{Type: "sync", Media: true, Base: 1, Hash: base.hash}); e != nil || p.ready || len(p.outgoing) != 1 {
+			t.Fatal("legacy sync", e)
+		}
+		msg, _, err := receive(bytes.NewReader(<-p.outgoing), true)
+		if err != nil || msg.Type != "end" || len(msg.Data) > 0 {
+			t.Fatal("unexpected legacy payload", err)
+		}
+	}
+	modern := &link{outgoing: make(chan []byte, 4)}
+	modern.active.Store(true)
+	if e = s.serve(modern, packet{Type: "sync", Dispatch: true}); e != nil || !modern.ready || len(modern.outgoing) < 2 {
+		t.Fatal("current sync", e)
+	}
+	view, _, err := receive(bytes.NewReader(<-modern.outgoing), true)
+	fresh := session{dispatch: true}
+	if err != nil || view.Type != "snapshot" || fresh.acceptSnapshot(view) != nil || !same(fresh.working, right) {
+		t.Fatal("current view", err)
+	}
+	guest := session{dispatch: true, emit: func(event) {}}
+	guest.startDocument(base, 1)
+	guest.working = left
+	old := packet{Type: "snapshot", Rev: 2, Hash: right.hash, Data: right.raw}
+	if guest.acceptSnapshot(old) != errDraftProtocol || !same(guest.working, left) || guest.rev != 1 {
+		t.Fatal("old host replaced local work")
+	}
+	next, e := applyPatch(base, data)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = guest.record(next, packet{Rev: 2, Base: 1, Hash: base.hash, Result: next.hash, Actor: &actor, Token: token, Time: 1, Data: data}, false); e != nil {
+		t.Fatal(e)
+	}
+	if len(guest.conflicts) != 1 || strings.Join(guest.conflicts[0].path, ".") != "dispatch.serial" || !same(guest.working, altered(t, right, "dispatch.serial", "12")) {
+		t.Fatal("unrelated fields or local serial lost")
+	}
+	if guest.resolve(command{Choice: "remote", Key: "stale"}) == nil || len(guest.conflicts) != 1 {
+		t.Fatal("stale choice")
+	}
+	if e = guest.resolve(command{Choice: "remote", Key: guest.conflictKey}); e != nil || !same(guest.working, right) {
+		t.Fatal("remote choice", e)
+	}
+	a := altered(t, base, "attachments", "附图一甲")
+	b := altered(t, base, "attachments", "附图一乙")
+	m, conflicts, e := merge(base, a, b)
+	if e != nil || len(conflicts) != 1 || !same(m, a) {
+		t.Fatal("invented attachment name", e)
+	}
+	for _, path := range []string{"issuer", "dept", "date", "showDate", "attachments", "rows", "headers", "dispatch", "dispatch.note", "dispatch.prefix", "dispatch.year", "dispatch.serial"} {
+		raw, err := json.Marshal([]change{{Path: strings.Split(path, "."), Delete: true}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = applyPatch(base, raw); err != errDraftProtocol {
+			t.Fatalf("missing %s: %v", path, err)
+		}
+	}
+	if _, err := applyPatch(base, []byte(`[{"p":["sheet"],"v":{"photos":[]}}]`)); err != errAttachment {
+		t.Fatal("foreign photo slots", err)
+	}
+}

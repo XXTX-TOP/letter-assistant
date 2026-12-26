@@ -1,17 +1,94 @@
 #pragma once
 #include "NoticeSettings.hpp"
 // Two solid synthetic marks of identical size expose stale side/viewport caches.
-static notice::Imported colorMark(Gdiplus::Color color,int w=96,int h=32){
+static Bytes colorImage(Gdiplus::Color color,int w,int h,bool jpeg=false){
     Gdiplus::Bitmap bitmap(w,h,PixelFormat32bppARGB);
     {Gdiplus::Graphics pen(&bitmap);pen.Clear(color);}
     notice::Stream file;
-    const CLSID png={0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0x00,0x00,0xf8,0x1e,0xf3,0x2e}};
-    if(bitmap.Save(file.value,&png,nullptr)!=Gdiplus::Ok)throw std::runtime_error("Synthetic PNG");
+    const CLSID format={jpeg?0x557cf401u:0x557cf406u,0x1a04,0x11d3,{0x9a,0x73,0x00,0x00,0xf8,0x1e,0xf3,0x2e}};
+    if(bitmap.Save(file.value,&format,nullptr)!=Gdiplus::Ok)throw std::runtime_error("Synthetic image");
     file.rewind();
     Bytes data(notice::limit);ULONG used=0;
-    if(FAILED(file.value->Read(data.data(),DWORD(data.size()),&used)))throw std::runtime_error("PNG stream");
+    if(FAILED(file.value->Read(data.data(),DWORD(data.size()),&used)))throw std::runtime_error("Image stream");
     data.resize(used);
-    return notice::importImage(data);
+    return data;
+}
+static notice::Imported colorMark(Gdiplus::Color color,int w=96,int h=32){
+    return notice::importImage(colorImage(color,w,h));
+}
+// Hosted native regression. Two QuickJS contexts and the actual decoder,
+// word writer, paper model and PDF writer. No network or workstation data.
+static void testDispatchPhotos(Engine& host){
+    auto require=[](bool ok){if(!ok)throw std::runtime_error("Dispatch photo transfer or caption mismatch");};
+    Engine guest;
+    const auto red=colorMark(Gdiplus::Color(255,205,30,30)).png;
+    const auto blue=colorMark(Gdiplus::Color(255,20,40,190)).png;
+    const auto green=colorImage(Gdiplus::Color(255,10,180,10),96,32,true);
+    const std::vector<Bytes> originals{red,blue,green,red};
+    host.call("peerReset");
+    host.call("init","印发通知");
+    host.call("set",R"json({"issuer":"甲局","dept":"乙局","dispatch.prefix":"甲发","dispatch.serial":"12","dispatch.note":"false","showDate":"true","date":"2026-12-26","title":"实施细则","to":"各站：","body":"合成测试。","embed":"0"})json");
+    for(const auto& photo:originals)host.call("figure",notice::encode(photo,notice::png(photo)?notice::prefix:notice::jpegPrefix));
+    host.call("set",R"json({"blocks.0.caption":"甲图","blocks.1.caption":"乙图","blocks.2.caption":"丙图","blocks.3.caption":"丁图"})json");
+    const auto wire=host.call("peerWire");
+    require(wire.find("base64")==std::string::npos&&host.commands.at(0)==Command{L"photos",L"4",L"3"});
+    const auto event=std::string("{\"event\":\"draft\",\"serial\":0,\"seen\":\"one\",\"delivery\":1,\"draft\":")+wire+"}";
+    guest.call("init","工作联系函");
+    const auto before=guest.snapshot();
+    auto status=[&](const char* phase){
+        guest.call("peerEvent",std::string("{\"event\":\"status\",\"mode\":\"guest\",\"phase\":\"")+phase+
+            R"json(","serial":0,"self":{"id":"0","name":"乙"},"people":[],"rooms":[],"pending":[],"dirty":false,"rev":1,"in":0,"out":0,"conflicts":[]})json");
+    };
+    status("online");
+    guest.call("peerEvent",event);
+    require(guest.commands.at(0).at(0)==L"offerPhotos"&&guest.call("peerFetch").empty());
+    auto request=guest.call("peerFetch","accept");
+    for(int i=0;i<3;i++){
+        auto seed=host.call("peerSeed");
+        const std::string tag="\"cmd\":\"attach\"";
+        require(seed.find(tag)!=std::string::npos&&!request.empty());
+        seed.replace(seed.find(tag),tag.size(),"\"event\":\"chunk\"");
+        if(i==1){
+            status("offline");require(guest.call("peerFetch").empty());
+            status("online");require(guest.call("peerFetch")==request);
+        }
+        request=guest.call("peerEvent",seed);
+        require(guest.snapshot()==before);
+    }
+    require(guest.commands.at(0).at(0)==L"photosReady"&&request.empty()&&host.call("peerSeed").empty());
+    const auto compact=guest.call("peerEvent",event);
+    require(compact.find("base64")==std::string::npos);
+    guest.call("peerLoad",compact);
+    guest.call("set",R"json({"blocks.3.caption":"丁图复核"})json");
+    const auto saved=guest.snapshot();
+    guest.call("peerReset");host.call("peerReset");
+    guest.call("load",*saved);
+    const auto reopened=guest.call("draft");
+    require(reopened.find("甲图")!=std::string::npos&&reopened.find("丁图复核")!=std::string::npos);
+    guest.call("print");
+    auto paper=PaperLayout().build(guest.commands);
+    require(paper.pages.size()==5&&paper.noticeImages.size()==originals.size());
+    for(size_t i=0;i<originals.size();++i){
+        const int id=notice::firstFigure+int(i);
+        const auto& page=paper.pages.at(i+1);
+        require(paper.noticeImages.at(id)==originals[i]);
+        require(std::any_of(page.begin(),page.end(),[&](const auto& shape){return shape.type==Content::Photo&&shape.font==id;}));
+    }
+    require(guest.docx().size()>0&&!paperpdf::Writer().render(paper).empty());
+    TestSurface target;Theme theme;Canvas view;
+    view.replace(target.hwnd,theme,paper);
+    view.scroll.offset=view.h+view.gap;
+    const auto previous=target.pixels(view);
+    // Replace equal-size images in the same page geometry and caption.
+    std::swap(paper.noticeImages.at(notice::firstFigure),paper.noticeImages.at(notice::firstFigure+1));
+    view.replace(target.hwnd,theme,paper);
+    view.scroll.offset=view.h+view.gap;
+    const auto changed=target.pixels(view);
+    require(previous!=changed);
+    Canvas fresh;fresh.replace(target.hwnd,theme,std::move(paper));
+    fresh.scroll.offset=fresh.h+fresh.gap;
+    require(changed==target.pixels(fresh));
+    std::puts("Joint dispatch: PNG/JPEG, reconnect, four captions, draft, Word, PDF and viewport replacement checked");
 }
 static void testNoticeHeader(Engine& engine){
     const auto red=colorMark(Gdiplus::Color(255,220,22,22)),blue=colorMark(Gdiplus::Color(255,19,70,215));
@@ -85,5 +162,6 @@ static void testNoticeHeader(Engine& engine){
     engine.call("peerWire");
     engine.call("init","工作联系函");
     reject([&]{apply(red.json(),blue.json());});
+    testDispatchPhotos(engine);
     std::puts("Notice marks, upload validation, repeated headers, viewport swap, clearing and local-only pictures checked");
 }

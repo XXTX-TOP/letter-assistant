@@ -145,9 +145,17 @@ func TestPictureValidation(t *testing.T) {
 		}
 	}
 }
+
 // Keep the guest's first view pending, just as the editor does until every
 // image is verified. The new caption must arrive only on the matching view.
 func TestFourOriginalsResumeWithUpdatedCaption(t *testing.T) {
+	fourOriginalsResume(t, false)
+}
+func TestDispatchFourOriginalsResume(t *testing.T) {
+	fourOriginalsResume(t, true)
+}
+func fourOriginalsResume(t *testing.T, dispatch bool) {
+	t.Helper()
 	captions := []string{"北侧", "东侧", "南侧", "西侧"}
 	blocks := make([]any, len(captions))
 	var originals [][]byte
@@ -164,11 +172,18 @@ func TestFourOriginalsResumeWithUpdatedCaption(t *testing.T) {
 		r := asset{SHA: digest(b), Size: len(b), Kind: "png", W: 256, H: 270}
 		originals = append(originals, b)
 		blocks[i] = map[string]any{"kind": "photo", "caption": caption, "drawing": "", "place": "", "trade": "", "problem": "", "advice": "", "pics": []asset{r}}
+		if dispatch {
+			blocks[i] = map[string]any{"kind": "photo", "id": "slot-" + strconv.Itoa(i), "caption": caption, "pics": []asset{r}}
+		}
 		for part := range seedCommands(r, b) {
 			parts = append(parts, part)
 		}
 	}
-	raw, err := json.Marshal(map[string]any{"version": 1, "body": "合成正文", "subject": "合成标题", "date": "", "to": "示例单位", "blocks": blocks})
+	draft := map[string]any{"version": 1, "body": "合成正文", "subject": "合成标题", "date": "", "to": "示例单位", "blocks": blocks}
+	if dispatch {
+		draft = dispatchWithPhotos(blocks)
+	}
+	raw, err := json.Marshal(draft)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +192,8 @@ func TestFourOriginalsResumeWithUpdatedCaption(t *testing.T) {
 		t.Fatal("expected four two-piece originals", err)
 	}
 	host, guest := desktop(t, d), desktop(t, nil)
-	guest.media, guest.paused = true, true
+	guest.media, guest.paused = !dispatch, true
+	guest.dispatch, guest.dispatchPhotos = dispatch, dispatch
 	seed := func(parts []command) error {
 		in := make(chan command, len(parts))
 		for _, c := range parts {
@@ -235,6 +251,70 @@ func TestFourOriginalsResumeWithUpdatedCaption(t *testing.T) {
 			field(guest.displayed.fields, []string{"blocks", strconv.Itoa(i), "caption"}).value != captions[i] {
 			t.Fatalf("original or caption changed in slot %d", i)
 		}
+	}
+}
+
+func dispatchWithPhotos(blocks []any) map[string]any {
+	return map[string]any{"kind": dispatchKind, "format": "project-document/v1", "title": "试行办法", "body": "请执行。", "date": "2026-12-26", "showDate": true,
+		"issuer": "甲局", "dept": "乙局", "number": "", "standard": "official", "layout": "plain", "to": "各站：", "rows": []any{}, "headers": []string{"事项", "人", "日"},
+		"attachments": "附图", "dispatch": map[string]any{"prefix": "甲发", "year": "", "serial": "11", "note": true}, "blocks": blocks}
+}
+func TestDispatchDuplicateOriginalAndLegacyResume(t *testing.T) {
+	_, ref, _ := sampleAttachment(t)
+	blocks := []any{
+		map[string]any{"id": "slot-A", "kind": "photo", "caption": "甲", "pics": []asset{ref}},
+		map[string]any{"id": "slot-B", "kind": "photo", "caption": "乙", "pics": []asset{ref}},
+	}
+	file := dispatchWithPhotos(blocks)
+	raw, err := json.Marshal(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := readDoc(raw)
+	if err != nil || len(d.attach.order) != 1 {
+		t.Fatal("not deduplicated", err)
+	}
+	s := session{me: person{ID: strings.Repeat("a", 64), Name: "甲", Host: true}, emit: func(event) {}, dispatch: true, dispatchPhotos: true}
+	s.startDocument(d, 1)
+	for _, resume := range []bool{false, true} {
+		p := &link{outgoing: make(chan []byte, 4), resuming: resume}
+		p.active.Store(true)
+		if err = s.serve(p, packet{Type: "sync", Media: true, Dispatch: true, Base: 1, Hash: d.hash}); err != nil || p.ready || len(p.outgoing) != 1 {
+			t.Fatal("legacy accepted", err)
+		}
+		msg, _, err := receive(bytes.NewReader(<-p.outgoing), true)
+		if err != nil || msg.Type != "end" || len(msg.Data) != 0 {
+			t.Fatal("disclosed dispatch", err)
+		}
+	}
+	blocks[0], blocks[1] = blocks[1], blocks[0]
+	swapped, err := json.Marshal(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.edit(command{Serial: 1, Draft: swapped}); err != errAttachment || !same(s.working, d) {
+		t.Fatal("exchanged identical positions", err)
+	}
+	for _, patch := range []string{
+		`[{"p":["blocks","1","id"],"v":"slot-A"}]`,
+		`[{"p":["blocks","0","pics"],"v":[]}]`,
+		`[{"p":["blocks","1","caption"],"v":"新\n行"}]`,
+		`[{"p":["blocks","0","extra"],"v":"hidden"}]`,
+	} {
+		if _, err := applyPatch(d, []byte(patch)); err == nil {
+			t.Fatal("accepted malformed photo", patch)
+		}
+	}
+	first := altered(t, d, "blocks.0.caption", "")
+	second := altered(t, d, "blocks.1.caption", "另一处")
+	merged, conflicts, err := merge(d, first, second)
+	if err != nil || len(conflicts) > 0 || !same(merged, altered(t, second, "blocks.0.caption", "")) {
+		t.Fatal("independent captions", err)
+	}
+	other := altered(t, d, "blocks.0.caption", "不同意见")
+	kept, conflicts, err := merge(d, first, other)
+	if err != nil || len(conflicts) != 1 || strings.Join(conflicts[0].path, ".") != "blocks.0.caption" || !same(kept, first) {
+		t.Fatal("same caption conflict", err)
 	}
 }
 

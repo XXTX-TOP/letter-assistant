@@ -41,7 +41,9 @@ func desktop(t *testing.T, doc *document) *desk {
 	c := command{Cmd: "browse", Name: "测试同事"}
 	if doc != nil {
 		c.Cmd = "host"
-		c.Media = doc.attach.layout != ""
+		c.Media = doc.attach.layout != "" && !doc.dispatchImages()
+		c.Dispatch = doc.kind == dispatchKind
+		c.DispatchPhotos = doc.dispatchImages()
 		c.Draft = doc.raw
 		d.displayed = doc
 	}

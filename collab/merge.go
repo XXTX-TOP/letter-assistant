@@ -205,6 +205,7 @@ func reordered(old, now []any) bool {
 	}
 	return false
 }
+
 // Called only when both participants edited the same object. If one
 // repurposed a row, counts or comments about the original subject must not
 // silently follow its array index to the new subject.
@@ -323,7 +324,9 @@ func merge(base, local, remote *document) (*document, []conflict, error) {
 				return fieldValue{result, true}
 			}
 		}
-		if old, ok := o.value.(string); ok && isText(p) {
+		// An attachment name identifies a separate file. Never manufacture
+		// a third reference by concatenating concurrent suffixes.
+		if old, ok := o.value.(string); ok && isText(p) && !(base.kind == dispatchKind && len(p) == 1 && p[0] == "attachments") {
 			x, ok1 := a.value.(string)
 			y, ok2 := b.value.(string)
 			if ok1 && ok2 {

@@ -53,6 +53,15 @@ const peerPresentation=(()=>{
  const exactKeys=(item,keys)=>item&&typeof item==='object'&&!Array.isArray(item)&&
   Object.keys(item).length===keys.length&&keys.every(k=>Object.prototype.hasOwnProperty.call(item,k));
  function checkMedia(doc,refs=false){
+  if(doc.kind==='印发通知'){
+   if(doc.sheet!==undefined||doc.format!==docs.format||!docs.dispatch?.photos)
+    throw Error('无法核对印发通知附图，请双方更新客户端。已保留本机原稿。');
+   if(doc.blocks!==undefined){
+    const groups=docs.dispatch.photos(doc.blocks,refs);
+    for(const b of groups)pictures(b.pics,1);
+   }
+   return;
+  }
   if(doc.blocks===undefined&&doc.sheet?.photos===undefined)return;
   function pictures(list,limit){
    if(!Array.isArray(list)||list.length>limit||list.some(p=>!exactKeys(p,refs?refKeys:imageKeys)))
@@ -75,6 +84,11 @@ const peerPresentation=(()=>{
   if(media)checkMedia(doc);
   if(doc.format===docs.format){
    if(!docs.catalog.items.has(doc.kind))throw Error('当前版本不支持该协作文种，请双方更新到相同版本。');
+   // Check the incoming keys before normalize() can invent a date or
+   // silently clear a joint issuer from an earlier editor.
+   if(doc.kind==='印发通知'&&(!docs.dispatch||typeof doc.showDate!=='boolean'||
+      ['issuer','dept','date','attachments','title','body','to','number','standard','layout'].some(k=>typeof doc[k]!=='string')))
+    throw Error('印发通知的署名、日期或附件字段不完整，请双方更新后再共享。');
    const draft=docs.normalize(doc);
    if(draft.noticeLogos&&Object.values(draft.noticeLogos).some(v=>typeof v!=='string'))
     throw Error('自定义页眉图片仅随本机文稿保存。请在副本中选择内置标识后再共享。');
@@ -92,13 +106,67 @@ const peerPresentation=(()=>{
   if(Object.keys(doc).some(k=>!accepted.has(k))||typeof doc.embed!=='boolean')throw Error('当前版本不支持共享此函件字段。');
   return letter.validateDraft({...doc});
  }
- // Do not synchronize derived values. Concurrent changes to a total and
- // its numerator would invent conflicts (and a spurious imported balance).
+ // Both desktop editors share one resume cursor per room. Bytes belong to
+ // the digest, never to a caption index. Only a verified image advances i.
+ const step=192*1024,encoded=step/3*4;
+ const matches=(a,b)=>a?.sha===b.sha&&a.w===b.w&&a.h===b.h&&a.type===b.type&&a.size===b.size;
+ function photoTransfer(all,refs,byHash){
+  const ensure=ok=>{if(!ok)throw Error('附图分块、内容或顺序无法核验，已保留本机原稿。')};
+  ensure(all.length>0&&all.length<=160&&!refs.size&&!byHash.size);
+  let total=0;
+  for(const r of all){
+   ensure(typeof r.sha==='string'&&/^[0-9a-f]{64}$/.test(r.sha)&&['jpeg','png'].includes(r.type)&&Number.isInteger(r.size)&&
+    r.size>0&&r.size<=20*1024*1024&&Number.isInteger(r.w)&&Number.isInteger(r.h)&&r.w>0&&r.h>0&&
+    Math.max(r.w,r.h)<=30000&&r.w*r.h<=45000000);
+   if(refs.has(r.sha))ensure(matches(refs.get(r.sha),r));
+   else{refs.set(r.sha,r);total+=r.size}
+  }
+  ensure(total<=75*1024*1024);
+  const t={images:[...refs.values()],i:0,parts:[],offset:0,complete:0,total,waiting:null,checking:null};
+  t.next=()=>{
+   if(t.i===t.images.length||t.waiting||t.checking)return null;
+   return t.waiting={cmd:'fetch',key:t.images[t.i].sha,offset:t.offset};
+  };
+  t.push=e=>{
+   const r=t.images[t.i],done=byHash.get(e.key);
+   // Duplicates can trail several other images. Compare directly with the
+   // bytes already held, without storing another copy or moving the cursor.
+   if(done||r&&e.key===r.sha&&e.offset<t.offset){
+    const size=done?refs.get(e.key).size:t.offset;
+    ensure(Number.isSafeInteger(e.offset)&&e.offset>=0&&e.offset<size&&e.offset%step===0);
+    const url=done?.url||t.checking,index=e.offset/step;
+    if(url){
+     const start=url.indexOf(',')+1+index*encoded;
+     ensure(url.slice(start,start+encoded)===e.bytes);
+    }else ensure(t.parts[index]===e.bytes);
+    return;
+   }
+   ensure(r&&t.waiting);
+   const length=Math.min(step,r.size-t.offset);
+   ensure(t.waiting.key===e.key&&t.waiting.offset===e.offset&&e.key===r.sha&&e.offset===t.offset&&typeof e.bytes==='string'&&e.bytes.length===Math.ceil(length/3)*4);
+   t.parts.push(e.bytes);t.offset+=length;t.waiting=null;
+   if(t.offset===r.size){
+    const url=t.checking='data:image/'+r.type+';base64,'+t.parts.join('');
+    t.parts.length=0;
+    return url;
+   }
+   return null;
+  };
+  t.commit=()=>{
+   const r=t.images[t.i],url=t.checking;
+   ensure(r&&url&&t.offset===r.size);
+   byHash.set(r.sha,Object.freeze({url,w:r.w,h:r.h}));
+   t.complete+=t.offset;t.offset=0;t.i++;t.checking=null;
+  };
+  return t;
+ }
  function mapPictures(doc,transform){
   if(doc.blocks?.length)return {...doc,blocks:doc.blocks.map(b=>({...b,pics:b.pics.map(transform)}))};
   if(doc.sheet?.photos?.length)return {...doc,sheet:{...doc.sheet,photos:doc.sheet.photos.map(transform)}};
   return doc;
  }
+ // Do not synchronize derived values. Concurrent changes to a total and
+ // its numerator would invent conflicts (and a spurious imported balance).
  function wire(raw,transform){
   const d=transform?mapPictures(check(raw,true),transform):check(raw);
   if(d.daily){
@@ -195,6 +263,6 @@ const peerPresentation=(()=>{
   const up=(s.out/1024).toFixed(1),down=(s.in/1024).toFixed(1);
   return '版本 '+s.rev+'   ·   已发 '+up+' KB   ·   收到 '+down+' KB';
  }
- return {name,member,status,compact,editStream,decision,summary,revision,check,checkMedia,wire,mapPictures,match,move,heading,description};
+ return {name,member,status,compact,editStream,decision,summary,revision,check,checkMedia,wire,mapPictures,photoTransfer,step,encoded,matches,match,move,heading,description};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=peerPresentation;
