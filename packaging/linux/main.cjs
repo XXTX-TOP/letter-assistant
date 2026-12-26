@@ -73,6 +73,18 @@ async function ready(){
  registerPDF(()=>main,root);
  await registerFonts(ipcMain,()=>main,root,require('./faces.json'));
  const local=session.defaultSession;
+ // Chromium can write a complete .org.chromium.* file before will-download
+ // shows our picker. Keep those bytes away from the user's Downloads folder.
+ // The public dialog still starts at app.getPath('downloads'); only the
+ // confirmed target is published via download.cjs's no-overwrite path.
+ const spool=await fs.mkdtemp(path.join(app.getPath('temp'),'letter-private-'));
+ app.once('quit',()=>{
+  // Only remove our empty directory. Never recurse into user-selected paths.
+  try{require('node:fs').rmdirSync(spool)}catch(error){
+   if(error.code!=='ENOENT')console.warn('未清理下载暂存目录',error.code);
+  }
+ });
+ local.setDownloadPath(spool);
  local.protocol.handle('letterapp',async req=>{
   if(req.method!=='GET'||req.url!==root)return new Response(null,{status:404});
   return new Response(await fs.readFile(path.join(__dirname,'index.html')),{

@@ -12,6 +12,7 @@ from PIL import ImageGrab
 HOME = Path.home()
 OUT = Path(sys.argv[2])
 DOWNLOADS = HOME/'Downloads'
+RUNTIME = HOME/'run'
 verify = runpy.run_path(str(Path(__file__).with_name('word-ui-verify.py')))['verify']
 clock = time.monotonic_ns
 
@@ -86,11 +87,13 @@ def choose(target, cancel):
     time.sleep(.5)  # chooser directory load, paint and screenshot outside both spans
     screenshot('cancel-dialog' if cancel else 'save-dialog')
     active = dialog()
+    private, = RUNTIME.glob('letter-private-*')
+    assert private.is_dir() and not private.is_symlink() and private.stat().st_mode & 0o077 == 0
     entries = sorted((p.name, p.lstat().st_size) for p in DOWNLOADS.iterdir())
     # A transient X11 mapping can be replaced when the directory finishes
     # loading. Do not send keys to an unrelated window, even on the private VM.
     print('Chooser state', dict(initial=window, mapped=active, focused=xdo('getwindowfocus'),
-                                output=entries), flush=True)
+                                output=entries, privateCount=len(list(private.iterdir()))), flush=True)
     assert active == window, 'The verified save dialog changed while loading'
     assert not entries, 'An output appeared before the user chose a destination'
     spans = {'menuInsetPx': menu, 'hoverConfirmed': True, 'clickToDialogMs': (shown-start)/1e6, 'dialogXid': int(window)}
@@ -129,13 +132,15 @@ def exercise():
     current = signal('cancelled')
     assert not dialog(), 'Save dialog still visible after cancellation'
     assert not list(DOWNLOADS.iterdir()), 'Unexpected file after cancelling export'
+    wait_for(lambda: not any(RUNTIME.glob('letter-private-*/*')), 'discard private bytes after cancellation')
     assert current['window'] == spec['window']
     screenshot('cancelled')
     timings, evidence = choose({**spec, **current}, False)
     xdo('windowfocus', '--sync', current['window'], 'key', 'ctrl+w')
     assert app.wait(timeout=10) == 0
+    assert not list(RUNTIME.glob('letter-private-*')), 'private downloads remain after exit'
     return {**spec, 'sample': HOME.name, 'run': os.environ['GITHUB_RUN_ID'],
-            'cancelled': cancelled, 'save': timings, 'verified': evidence, 'embeddedFonts': False,
+            'privateSpoolCleared': True, 'cancelled': cancelled, 'save': timings, 'verified': evidence, 'embeddedFonts': False,
             'measurement': 'Monotonic X11 input command to visible chooser / first DOCX read; '
                            'includes xdotool dispatch and polling. Save is a retry after cancel.',
             'wordPagination': 'not measured'}
