@@ -1,0 +1,86 @@
+name: Deepin ARM64 reviewed checks
+on:
+  push:
+    branches: ['codex/selfhost-mac-arm64-smoke-1224']
+    paths: ['.github/workflows/reviewed-deepin-check.yml']
+permissions: {}
+concurrency:
+  group: reviewed-deepin-arm64-1226
+  cancel-in-progress: false
+jobs:
+  check:
+    if: >-
+      github.event_name == 'push' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      github.repository_id == '1494600358' && github.actor_id == '69441812' &&
+      github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
+      github.ref == 'refs/heads/codex/selfhost-mac-arm64-smoke-1224' &&
+      github.event.before == '2a6dc8a4490557c9fbf52745762848e934b26dfd' &&
+      !github.event.created && !github.event.deleted && !github.event.forced &&
+      github.run_attempt == '1' && github.workflow_sha == github.sha
+    name: Deepin ARM64 · ${{ matrix.task }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - task: preview
+            machine: letter-deepin-arm64
+          - task: export
+            machine: letter-deepin-arm64-compile-2
+          - task: dtk6
+            machine: letter-deepin-arm64-compile-3
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 7
+    steps:
+      - name: Execute a pinned fixture without desktop, model or customer files
+        shell: bash
+        env:
+          TASK: ${{ matrix.task }}
+          EXPECTED: ${{ matrix.machine }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$RUNNER_ENVIRONMENT" = self-hosted
+          test "$RUNNER_NAME" = "$EXPECTED"
+          test "$(/usr/bin/uname -s)" = Linux
+          test "$(/usr/bin/uname -m)" = aarch64
+          echo "Confirmed $EXPECTED, Linux ARM64"
+          /usr/bin/awk '/^MemTotal:|^MemAvailable:/{ print $1, int($2 / 1024), "MiB" }' /proc/meminfo
+          if test -r /sys/fs/cgroup/memory.max; then echo "Memory controller bytes $(cat /sys/fs/cgroup/memory.max)"; fi
+          root=$(/usr/bin/mktemp -d /tmp/letter-deepin-review.XXXXXXXX)
+          trap '/usr/bin/rm -rf -- "$root"' EXIT
+          cd "$root"
+          mkdir home tmp
+          isolated() { /usr/bin/env -i PATH=/usr/bin:/bin:/usr/local/bin HOME="$root/home" TMPDIR="$root/tmp" LANG=C.UTF-8 "$@"; }
+          if isolated node --version; then true; else echo "Node unavailable"; fi
+          isolated python3 -V
+          pinned() {
+            mkdir -p "$(dirname "$1")"
+            isolated curl -q --proto '=https' -fsS --retry 2 --retry-all-errors --max-time 45 --max-filesize "$3" \
+              -o "$1" "https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/$ref/$1"
+            printf '%s  %s\n' "$2" "$1" | isolated sha256sum -c -
+          }
+          case "$TASK:$RUNNER_NAME" in
+            preview:letter-deepin-arm64)
+              ref=d71cbb05b2007bb527ba905facd920bafed07aef
+              pinned src/preview.js 2996b65342f0bb193617fa5b8028f24568827894ad4a00294b665bf8a2c7a4b3 53368
+              pinned src/editor.js c4216881ef2158ee8ccef743943d591e0efb3dd11b1f585d369a678ae6d42d05 18997
+              pinned tests/live-preview.cjs f0fe9167866c006b5007cf620c82b392f43751fb0ecc889918ab2b87537f832a 13004
+              isolated node tests/live-preview.cjs
+              ;;
+            export:letter-deepin-arm64-compile-2)
+              ref=d71cbb05b2007bb527ba905facd920bafed07aef
+              pinned src/export-client.js a803fdcba5fcc333854eaa983c4ba4a51308bd78914ca0caa8182b416dc6702f 4572
+              pinned src/editor.js c4216881ef2158ee8ccef743943d591e0efb3dd11b1f585d369a678ae6d42d05 18997
+              pinned tests/export-identity.cjs cd570915b18f3ce3542038ec3373b9f51d3499aad19b2a9dd86f4968846baaa9 6292
+              isolated node tests/export-identity.cjs
+              ;;
+            dtk6:letter-deepin-arm64-compile-3)
+              ref=e986336a5ee99731e7d95c6bca99754b9abf0320
+              pinned packaging/linux/dtk/build-helper.py b271a1b5973590f45fd54e75c3e2224ec3e60bd9d1d77ff0d3a016a82f05acc7 2109
+              pinned packaging/linux/dtk/choose-pdf.cpp 2c29d3c29b0868a3f808a88359907b063355e122afe112922eea6790b46fbb33 9027
+              isolated python3 -IB packaging/linux/dtk/build-helper.py 6 compiled
+              isolated readelf -h compiled/choose-pdf | grep -E "Machine: *AArch64"
+              ;;
+            *) exit 2 ;;
+          esac
+          echo "COMPLETE $TASK $ref"
