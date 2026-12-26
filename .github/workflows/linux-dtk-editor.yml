@@ -85,7 +85,7 @@ jobs:
               fi
             done
           done
-          for suffix in base.png typed.png restored.png failure.png result.json protocol.log; do
+          for suffix in base.png typed.png restored.png ime-hidden.png ime-pending.png ime-committed.png ime-undone.png failure.png result.json protocol.log; do
             file="$RUNNER_TEMP/dtk-ui/dtk-wayland-$suffix"
             if [[ -f $file && ! -L $file ]]; then
               cp -P -- "$file" "$RUNNER_TEMP/frames/"

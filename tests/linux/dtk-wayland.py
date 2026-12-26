@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from PIL import Image, ImageChops
 
 PROOF = runpy.run_path(str(Path(__file__).with_name('wayland-protocol.py')))['proof']
+PINYIN = runpy.run_path(str(Path(__file__).with_name('dtk-wayland-pinyin.py')))
 SIZE = (1280, 800)
 SOCKET = 'dtk-weston'
 OUT = Path('/evidence')
@@ -22,18 +23,22 @@ def client_env(outer):
     env = dict(outer)
     for key in ('DISPLAY', 'XAUTHORITY', 'WAYLAND_SOCKET', 'SESSION_MANAGER'):
         env.pop(key, None)
-    env.update(QT_QPA_PLATFORM='wayland', WAYLAND_DISPLAY=SOCKET, WAYLAND_DEBUG='client',
+    env.update(QT_QPA_PLATFORM='wayland', QT_IM_MODULE='fcitx', WAYLAND_DISPLAY=SOCKET, WAYLAND_DEBUG='client',
                XDG_CURRENT_DESKTOP='Weston', XDG_SESSION_TYPE='wayland',
                QT_WAYLAND_DISABLE_WINDOWDECORATION='1', LIBGL_ALWAYS_SOFTWARE='1')
     return env
 
 
-def protocol(trace):
+def filtered_messages(trace):
     # Exclude unrelated diagnostics and clipboard/keyboard-map payloads.
     lines = [line for line in trace.splitlines() if re.search(
-        r'\b(?:xdg_wm_base|xdg_surface|wl_surface|wl_keyboard)[#@]\d+\.'
-        r'(?:get_xdg_surface|get_toplevel|configure|ack_configure|destroy|attach|commit|enter|key)\(', line)]
-    text = '\n'.join(lines) + '\n'
+        r'\b(?:xdg_wm_base|xdg_surface|wl_surface|wl_keyboard|wl_pointer)[#@]\d+\.'
+        r'(?:get_xdg_surface|get_toplevel|configure|ack_configure|destroy|attach|commit|enter|key|button)\(', line)]
+    return '\n'.join(lines) + '\n'
+
+
+def protocol(trace):
+    text = filtered_messages(trace)
     result = PROOF(text)
     enter = re.search(r'wl_keyboard([#@]\d+)\.enter\(', text)
     if not enter or not re.search(r'wl_keyboard' + re.escape(enter[1]) + r'\.key\(', text[enter.end():]):
@@ -125,7 +130,7 @@ def exercise(binary, home):
     def wait(label, probe):
         until = time.monotonic() + 8
         while time.monotonic() < until:
-            for proc in (server, app):
+            for proc in (server, ime, app):
                 if proc and proc.poll() is not None:
                     raise RuntimeError(f'{proc.args[0]} exited during {label}: {proc.returncode}')
             value = probe()
@@ -158,7 +163,11 @@ def exercise(binary, home):
         except AssertionError:
             return None
 
-    with running(weston, home / 'server.log', os.environ) as server:
+    with running(weston, home / 'server.log', os.environ) as server, \
+            running(['fcitx5', '--disable=cloudpinyin'], home / 'ime.log', os.environ) as ime:
+        wait('private Fcitx bus', lambda: sp.run(
+            ['fcitx5-remote'], timeout=3, capture_output=True).returncode == 0)
+        sp.run(['fcitx5-remote', '-c'], timeout=3, check=True)
         win = wait('Weston output', output)
         win.set_input_focus(X.RevertToParent, X.CurrentTime)
         dpy.sync()
@@ -197,18 +206,21 @@ def exercise(binary, home):
                 keys('shift+Home', 'BackSpace')
                 save('restored.png', wait('preview restored after deletion',
                                           lambda: restored(base, edited, frame())))
+                pinyin = PINYIN['exercise'](home, trace, process, wait, keys, frame, save)
                 proof, messages = protocol(trace.read_text(errors='replace'))
                 save('protocol.log', messages)
                 report = dict(editorSHA256=hashlib.sha256(binary.read_bytes()).hexdigest(),
                               compositor='Weston', platform='wayland', plugin=plugin[1],
                               displayPresent=False, title=title, secondLine=body,
-                              previewRestored=True, wayland=proof, keyboardEvents=True)
+                              previewRestored=True, pinyin=pinyin, wayland=proof, keyboardEvents=True)
                 if app.poll() is not None or server.poll() is not None:
                     raise RuntimeError('editor or compositor exited before verification')
                 save('result.json', json.dumps(report, indent=2) + '\n')
                 print('PASS DTK Wayland Weston', json.dumps(report))
             except Exception:
                 save('failure.png', frame())
+                if not (OUT / 'dtk-wayland-protocol.log').exists():
+                    save('protocol.log', filtered_messages(trace.read_text(errors='replace')))
                 raise
 
 

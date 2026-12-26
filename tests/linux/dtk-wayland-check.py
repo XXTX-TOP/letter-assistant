@@ -55,3 +55,26 @@ for x in (10, 709):
     ImageDraw.Draw(left).line((x, 148, x, 164), 'black')
 assert not wl['pair'](title, left)
 print('PASS synthetic environment, trace and dual-pane checks only; no Wayland session')
+
+# A final screenshot alone must not certify keyboard composition or exact text.
+ime = wl['PINYIN']
+assert inner['QT_IM_MODULE'] == 'fcitx' and 'DISPLAY' not in inner
+presses = ''.join(f'wl_keyboard#14.key(1, 2, {code}, 1)\n' if code else
+                  'wl_pointer#7.button(3, 4, 272, 1)\n'
+                  for code in (44, 35, 24, 49, 34, 0, 34, 22, 24, 0, 57))
+assert len(ime['check_keys'](presses)) == 11
+assert ime['check_copy'](b'{"title":"draft731","body":"letter731\\n\\u4e2d\\u56fd"}', '中国') == 'letter731\n中国'
+assert ime['check_copy'](b'{"title":"draft731","body":"letter731\\n"}', '') == 'letter731\n'
+for fn, args in [
+    ('check_keys', (presses.replace('272, 1', '272, 0', 1),)),
+    ('check_keys', (presses.replace('57, 1', '28, 1'),)),
+    ('check_keys', (presses.replace('35, 1', '44, 1'),)),
+    ('check_copy', (b'{"title":"draft731","body":"letter731\\nzhongguo"}', '中国')),
+    ('check_copy', (b'{"title":"draft731","body":"letter731\\n\\u4e2d"}', '')),
+]:
+    try:
+        ime[fn](*args)
+    except AssertionError:
+        continue
+    raise AssertionError('invalid composition or undo receipt accepted')
+print('PASS synthetic Pinyin input sequence and saved text contracts only; no actual IME')
