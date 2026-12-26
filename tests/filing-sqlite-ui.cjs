@@ -116,6 +116,42 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
   const final=after.map(r=>[ids.a,ids.revision].includes(r.id)?{...r,number:'0260'}:r);
   await p.click('#archiveClose');await p.waitForFunction(()=>window.sqliteFixtureCalls.at(-1)==='clear');
   assert.deepEqual(await p.evaluate(()=>filing.summary()),final);assert.deepEqual(errors,[]);
+  // Project aliases are not aliases for two different document numbers.
+  const aNumber='紫樾府〔2026〕017号',bNumber='紫境雅苑〔2026〕017号';
+  const aliased=await p.evaluate(async([a,b])=>{
+   const add=number=>filing.manual({title:'虚构编号核查',project:'虚构甲',kind:'工作联系函',number});
+   return [(await add(a)).id,(await add(b)).id];
+  },[aNumber,bNumber]);
+  await p.click('#filingButton');await p.waitForSelector('#archiveSearch');
+  await p.fill('#archiveProject','虚构甲');await p.fill('#archiveSearch',aNumber);
+  await p.click('#archiveExactNumber');
+  await p.waitForFunction(()=>document.querySelector('.archiveNote').textContent.includes('完整文号精确匹配'));
+  assert.deepEqual(await currentIds(),[aliased[0]]);
+  await p.click('#archiveReload');
+  await p.waitForFunction(()=>!document.querySelector('#archiveExport').disabled);
+  assert.deepEqual(await currentIds(),[aliased[0]],'exact mode survives the fallback refresh');
+  await p.click('#archiveBackup');
+  // Simulate an older window: valid correction committed without any change event.
+  const staleDownloads=[];p.on('download',d=>staleDownloads.push(d.suggestedFilename()));
+  await p.evaluate(async id=>{
+   const old=await filing.read('rows',id),at=Date.now();
+   const event=dispatchRules.event(old,{action:'correct',actor:'虚构经办',project:'虚构乙',note:'虚构更正',when:dispatchRules.local()});
+   const row=dispatchRules.reduce(old,event),db=await filing.database;
+   await new Promise((ok,fail)=>{
+    const tx=db.transaction(['rows','log'],'readwrite');
+    tx.oncomplete=ok;tx.onabort=()=>fail(tx.error);
+    tx.objectStore('rows').put(row);
+    tx.objectStore('log').add({item:id,step:row.events,at,event});
+   });
+  },aliased[0]);
+  await p.click('#packSave');
+  await p.waitForFunction(()=>document.querySelector('#packInfo').textContent.includes('台账已变动'));
+  await p.click('#packBack');await p.click('#archiveExport');
+  await p.waitForFunction(()=>document.querySelector('.archiveNote').textContent.includes('台账已变动'));
+  assert.deepEqual(staleDownloads,[]);
+  await p.click('#archiveReload');await p.waitForFunction(()=>!document.querySelector('#archiveExport').disabled);
+  assert.deepEqual(await currentIds(),[]);await p.click('#archiveClose');
+  assert.deepEqual(errors,[]);
   // Portable/older app with no native bridge must retain the ordinary search.
   const plain=await browser.newContext({offline:true,viewport:{width:1440,height:900}});
   const q=await plain.newPage();await q.goto(url);await q.waitForSelector('.paper');
