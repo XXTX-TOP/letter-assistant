@@ -42,6 +42,7 @@ jobs:
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           python3 -IB tests/linux/dtk-launcher.py
+          python3 -IB tests/linux/dtk-session-proof.py
           test "$(uname -m)" = "$CPU"
           test "$(dpkg --print-architecture)" = "$ARCH"
           echo "Deepin 25 ($IMAGE), GitHub hosted kernel $(uname -sr), commit $GITHUB_SHA"
@@ -121,6 +122,7 @@ jobs:
                   body-{cancel,replace}-{before,pending,after}
                   save-cancel save-exists open-broken dde-menu actions-hidden actions-confirm actions-reopened
                   letter-{empty,preview,repaint,hidden,exported,reopened,restarted,standalone,blank-blocked,failure}
+                  letter-{key-preview,key-menu,independent,plain-independent}
                   letter-narrow-{1,2} letter-{cancel,protected}-{laletter,docx}
                   restart-recovered failure-{baseline,preedit,body,file,window,restart})
           for label in "${labels[@]}"; do

@@ -42,6 +42,7 @@
 #include "body-preview.h"
 #include "body-preview-check.h"
 #include "letter-form.h"
+#include "plain-paste.h"
 
 static_assert((DTK_VERSION >> 24) == 6 && (QT_VERSION >> 16) == 6, "Requires DTK6 and Qt6");
 namespace DtkUi = DTK_WIDGET_NAMESPACE;
@@ -52,20 +53,12 @@ using TitleEdit = ContactLetter::LineEdit;
 // File managers pass one absolute local file (%f). Do not normalize through
 // symlinks or collapse ".."; the file layer checks every path component.
 bool draftPath(const QString &path) {
-    return path.startsWith(QLatin1Char('/')) && !path.startsWith(QStringLiteral("//"))
-        && path.endsWith(QStringLiteral(".ladraft")) && !path.contains(QChar::Null)
-        && !path.contains(QStringLiteral("/../"));
+    return ContactLetter::localPath(path) && path.endsWith(QStringLiteral(".ladraft"));
 }
 
 QString droppedDraft(const QDropEvent *event) {
-    if (!event->possibleActions().testFlag(Qt::CopyAction) || !event->mimeData()) return {};
-    const auto urls = event->mimeData()->urls();
-    if (urls.size() != 1) return {};
-    const auto &url = urls.front();
-    if (!url.isValid() || !url.isLocalFile() || !url.authority().isEmpty()
-        || url.hasQuery() || url.hasFragment()) return {};
-    const auto path = url.toLocalFile();
-    return draftPath(path) ? path : QString();
+    const auto path = ContactLetter::localFileDrop(event);
+    return (draftPath(path) || ContactLetter::accepts(path)) ? path : QString();
 }
 
 class EditorWindow : public DtkUi::DMainWindow {
@@ -111,11 +104,15 @@ public:
         // Qt checks the button's parents for ClickFocus before the press.
         // DTK's StrongFocus titlebar would commit preedit before our action.
         titlebar()->setFocusPolicy(Qt::TabFocus);
-        newDraft = tool(QStringLiteral("新建"), QKeySequence(QKeySequence::New));
-        openDraft = tool(QStringLiteral("打开"), QKeySequence(QKeySequence::Open));
-        saveCopy = tool(QStringLiteral("另存为"), QKeySequence(QKeySequence::SaveAs));
+        newDraft = tool(QStringLiteral("新建"), QKeySequence(QKeySequence::New),
+                        "document-new", QStyle::SP_FileIcon);
+        openDraft = tool(QStringLiteral("打开"), QKeySequence(QKeySequence::Open),
+                        "document-open", QStyle::SP_DialogOpenButton);
+        saveCopy = tool(QStringLiteral("另存为"), QKeySequence(QKeySequence::SaveAs),
+                        "document-save-as", QStyle::SP_DialogSaveButton);
         saveCopy->setShortcuts({QKeySequence(QKeySequence::SaveAs), QKeySequence(QKeySequence::Save)});
-        togglePreview = tool(QStringLiteral("预览"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P));
+        togglePreview = tool(QStringLiteral("预览"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P),
+                             "document-print-preview", QStyle::SP_FileDialogDetailedView);
         togglePreview->setCheckable(true);
         togglePreview->setChecked(true);
         connect(togglePreview, &QAction::toggled, this, [this](bool visible) {
@@ -133,6 +130,11 @@ public:
             saveAs();
         });
         configureMenu();
+        new EditorTheme::FocusEdge(title);
+        new EditorTheme::FocusEdge(body);
+        new EditorTheme::FocusEdge(preview->focusProxy());
+        EditorTheme::apply(panes);
+        updatePaneLayout();
         connect(title, &QLineEdit::textChanged, this, [this] { refresh(); });
         connect(body->document(), &QTextDocument::modificationChanged, this, [this] { refresh(); });
         const QFontMetrics metrics(font());
@@ -142,8 +144,27 @@ public:
         refresh();
     }
 
+    // Build and validate the sibling before it can receive focus. Never
+    // borrow the letter window, whose selection and undo history stay live.
+    static std::unique_ptr<EditorWindow> fromDraft(const QString &path, QString &error) {
+        LetterDraft::Draft data;
+        if (!draftPath(path) || !LetterDraft::load(path, data, error)) return {};
+        auto window = std::make_unique<EditorWindow>();
+        if (!window->checkTitle(data.title, error)) return {};
+        window->restoreText(path, data);
+        return window;
+    }
+
+    static bool openSeparate(const QString &path, QString &error) {
+        auto window = fromDraft(path, error);
+        if (!window) return false;
+        window->setAttribute(Qt::WA_DeleteOnClose);
+        window.release()->show();
+        return true;
+    }
+
     bool openLocalDraft(const QString &path) {
-        return draftPath(path) && changeDocument(true, path);
+        return (draftPath(path) || ContactLetter::accepts(path)) && changeDocument(true, path);
     }
 
 protected:
@@ -157,6 +178,7 @@ protected:
 
     void dropEvent(QDropEvent *event) override {
         event->ignore();
+        if (busy || composing()) return;
         const QString path = droppedDraft(event);
         if (!path.isEmpty() && openLocalDraft(path)) {
             event->setDropAction(Qt::CopyAction);
@@ -172,7 +194,11 @@ protected:
     // A DDE font or style preference may change without resizing the window.
     void changeEvent(QEvent *event) override {
         DtkUi::DMainWindow::changeEvent(event);
-        if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)
+        if (EditorTheme::changed(event->type()) && panes) {
+            EditorTheme::apply(panes);
+            for (const auto &item : tools) item.refresh();
+        }
+        if (event->type() == QEvent::FontChange || EditorTheme::changed(event->type()))
             updatePaneLayout();
     }
 
@@ -190,16 +216,22 @@ protected:
     virtual QString choose(bool saving) {
         DtkUi::DFileDialog dialog(this);
         dialog.setOption(QFileDialog::DontResolveSymlinks);
+        dialog.setSupportedSchemes({QStringLiteral("file")});
         dialog.setWindowTitle(saving ? QStringLiteral("另存草稿（请使用新文件名）") : QStringLiteral("打开草稿"));
-        dialog.setNameFilter(QStringLiteral("标题和正文草稿 (*.ladraft)"));
+        dialog.setNameFilter(saving ? QStringLiteral("标题和正文草稿 (*.ladraft)")
+                                    : QStringLiteral("本地草稿 (*.ladraft *.laletter)"));
         dialog.setAcceptMode(saving ? QFileDialog::AcceptSave : QFileDialog::AcceptOpen);
         dialog.setFileMode(saving ? QFileDialog::AnyFile : QFileDialog::ExistingFile);
-        dialog.setDefaultSuffix(QStringLiteral("ladraft"));
+        if (saving) dialog.setDefaultSuffix(QStringLiteral("ladraft"));
         // saveNew never overwrites, so do not offer an overwrite confirmation.
         if (saving) dialog.setOption(QFileDialog::DontConfirmOverwrite);
         if (dialog.exec() != QDialog::Accepted) return {};
-        const auto files = dialog.selectedFiles();
-        return files.size() == 1 ? files.front() : QString();
+        return ContactLetter::localSelection(dialog.selectedUrls());
+    }
+
+    virtual void presentLetter(std::unique_ptr<ContactLetter::Window> letter) {
+        letter->setAttribute(Qt::WA_DeleteOnClose);
+        letter.release()->show();
     }
 
     virtual void report(const QString &reason) {
@@ -234,11 +266,30 @@ private:
     LetterBodyPreview *preview;
     QAction *newDraft, *openDraft, *saveCopy, *togglePreview, *closeDraft, *focusNextPane, *pastePlain;
 
+    QList<EditorTheme::Tool> tools;
+
     void updatePaneLayout() {
         if (!panes) return;
         const int threshold = qMax(640, fontMetrics().horizontalAdvance(QStringLiteral("文")) * 42);
         const auto orientation = width() < threshold ? Qt::Vertical : Qt::Horizontal;
         if (panes->orientation() != orientation) panes->setOrientation(orientation);
+        // Keep action labels at normal sizes. A narrow title bar must also
+        // fit DDE's system buttons and the new-letter entry at large fonts.
+        int needed = 204;
+        for (const auto &item : tools)
+            needed += item.button->fontMetrics().horizontalAdvance(item.button->text()) + 16;
+        // Collapse the longest caption first so the other familiar controls
+        // stay put. F10 continues to show every command and its shortcut.
+        const bool showLetterIcon = width() >= needed + 40;
+        for (auto it = tools.crbegin(); it != tools.crend(); ++it) {
+            auto *button = it->button;
+            const int gain = button->fontMetrics().horizontalAdvance(button->text()) - button->iconSize().width();
+            const bool compact = width() < needed && gain > 0 && !button->icon().isNull();
+            if (compact) needed -= gain;
+            const bool primary = it == tools.crbegin() && showLetterIcon && !button->icon().isNull();
+            button->setToolButtonStyle(compact ? Qt::ToolButtonIconOnly :
+                                       primary ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonTextOnly);
+        }
     }
 
     // Explicit plain text only. Do not inspect clipboard content on startup,
@@ -251,29 +302,13 @@ private:
             return;
         }
         QScopedValueRollback<bool> guard(busy, true);
-        const auto before = body->textCursor();
-        const auto revision = body->document()->revision();
-        const auto *data = clipboardSource();
-        QString text;
-        if (data && data->hasFormat(QStringLiteral("text/plain")) &&
-            !data->hasUrls() && !data->hasImage())
-            text = data->text();
-        // A Wayland clipboard read may process events while waiting.
-        if (focusWidget() != body || composing() || body->isReadOnly() ||
-            body->document()->revision() != revision ||
-            body->textCursor().position() != before.position() ||
-            body->textCursor().anchor() != before.anchor()) return;
-        if (text.isEmpty() || !text.isValidUtf16() || text.contains(QChar::Null)) {
+        const auto result = PlainPaste::insert(this, body, [this] { return clipboardSource(); });
+        if (result == PlainPaste::Result::Cancelled) return;
+        if (result == PlainPaste::Result::NoText) {
             status->setText(QStringLiteral("请复制可用的纯文字，文件和图片不能粘贴到正文。"));
             QTimer::singleShot(2500, this, [this] { refresh(); });
             return;
         }
-        auto cursor = body->textCursor();
-        cursor.beginEditBlock();
-        cursor.insertText(text);
-        cursor.endEditBlock();
-        body->setTextCursor(cursor);
-        body->ensureCursorVisible();
         refresh();
     }
 
@@ -284,7 +319,8 @@ private:
         auto *menu = bar->menu();
         menu->addAction(newDraft);
         auto *letter = tool(QStringLiteral("新建工作联系函"),
-                            QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N));
+                            QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N),
+                            "document-new-from-template", QStyle::SP_FileDialogContentsView, true);
         menu->addAction(letter);
         connect(letter, &QAction::triggered, this, [this] {
             if (ready()) ContactLetter::launch();
@@ -292,9 +328,9 @@ private:
         menu->addAction(openDraft);
         menu->addAction(saveCopy);
         menu->addSeparator();
-        pastePlain = menu->addAction(QStringLiteral("正文粘贴为纯文本"));
-        pastePlain->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_V));
-        addAction(pastePlain);
+        pastePlain = PlainPaste::add(this, menu, QStringLiteral("正文粘贴为纯文本"), [this] {
+            return !busy && !composing() && PlainPaste::accepts(this, body);
+        });
         connect(pastePlain, &QAction::triggered, this, [this] { pasteBodyText(); });
         menu->addAction(togglePreview);
         focusNextPane = menu->addAction(QStringLiteral("切换编辑区域"));
@@ -341,18 +377,21 @@ private:
         next->setFocus(reverse ? Qt::BacktabFocusReason : Qt::TabFocusReason);
     }
     QByteArray breaks;
-    QString savedTitle, fileName;
+    QString savedTitle, fileName, currentPath;
     bool busy = false;
 
-    QAction *tool(const QString &name, const QKeySequence &key) {
+    QAction *tool(const QString &name, const QKeySequence &key,
+                  const char *icon, QStyle::StandardPixmap fallback, bool primary = false) {
         auto *action = new QAction(name, this);
         action->setShortcut(key);
         addAction(action);
-        auto *button = new QToolButton(titlebar());
+        QToolButton *button = primary ? new DtkUi::DToolButton(titlebar()) : new QToolButton(titlebar());
         button->setAutoRaise(true);
         button->setToolButtonStyle(Qt::ToolButtonTextOnly);
         action->setToolTip(name + QStringLiteral("  ") + key.toString(QKeySequence::NativeText));
         button->setDefaultAction(action);
+        tools.append(EditorTheme::Tool{button, QString::fromLatin1(icon), fallback});
+        tools.last().refresh();
         button->setAccessibleName(name);
         // A mouse click must not commit the input method by taking focus first.
         button->setFocusPolicy(Qt::TabFocus);
@@ -379,6 +418,7 @@ private:
     }
 
     void checkpoint(const QString &path) {
+        currentPath = path;
         fileName = QFileInfo(path).fileName();
         savedTitle = title->text();
         body->document()->setModified(false);
@@ -433,23 +473,27 @@ private:
         return true;
     }
 
-    bool checkTitle(const QString &value) {
+    bool checkTitle(const QString &value, QString &error) const {
         if (value.contains(QChar('\n')) || value.contains(QChar('\r')) ||
             value.contains(QChar::LineSeparator) || value.contains(QChar::ParagraphSeparator)) {
-            report(QStringLiteral("当前窗口仅支持单行标题，请去掉标题中的换行。"));
+            error = QStringLiteral("当前窗口仅支持单行标题，请去掉标题中的换行。");
             return false;
         }
         if (value.size() > title->maxLength()) {
-            report(QStringLiteral("标题超出编辑框长度，无法完整载入。"));
+            error = QStringLiteral("标题超出编辑框长度，无法完整载入。");
             return false;
         }
         return true;
     }
 
     bool saveAs() {
-        if (!checkTitle(title->text())) return false;
+        QString error;
+        const QString heading = title->text();
+        if (!checkTitle(heading, error)) { report(error); return false; }
+        const int revision = body->document()->revision();
         QString path = choose(true);
-        if (path.isEmpty() || composing()) return false;
+        if (!ContactLetter::localPath(path) || composing() || heading != title->text() ||
+            revision != body->document()->revision()) return false;
         const QString suffix = QStringLiteral(".ladraft");
         if (path.endsWith(suffix, Qt::CaseInsensitive)) path.chop(suffix.size());
         path += suffix;
@@ -458,8 +502,8 @@ private:
         text.replace(QChar::ParagraphSeparator, QChar('\n'));
         auto styles = breaks;
         if (!restoreBreaks(text, styles) || composing()) return false;
-        QString error;
-        if (!LetterDraft::saveNew(path, {title->text(), text}, error)) {
+        if (heading != title->text() || revision != body->document()->revision()) return false;
+        if (!LetterDraft::saveNew(path, {heading, text}, error)) {
             report(error);
             return false;
         }
@@ -471,8 +515,10 @@ private:
     bool mayLeave() {
         if (composing()) return false;
         if (!dirty()) return true;
+        const auto heading = title->text();
+        const int revision = body->document()->revision();
         const Answer answer = ask();
-        if (composing()) return false;
+        if (composing() || heading != title->text() || revision != body->document()->revision()) return false;
         return answer == QMessageBox::Discard || (answer == QMessageBox::Save && saveAs());
     }
 
@@ -484,20 +530,35 @@ private:
         if (opening) {
             if (path.isEmpty()) path = choose(false);
             if (path.isEmpty() || composing()) return false;
-            if (!LetterDraft::load(path, next, error)) {
+            if (ContactLetter::accepts(path)) {
+                // Dispatch before mayLeave(): a separate letter must never
+                // discard a text draft or its selection and undo history.
+                auto letter = ContactLetter::Window::fromFile(path, error, openSeparate);
+                if (!letter) { report(error); return false; }
+                presentLetter(std::move(letter));
+                return true;
+            }
+            if (!draftPath(path)) return false;
+            if (!LetterDraft::load(path, next, error) || !checkTitle(next.title, error)) {
                 report(error);
                 return false;
             }
-            if (!checkTitle(next.title)) return false;
         }
-        // Never clear the working copy or undo history before both checks pass.
         if (!mayLeave()) return false;
-        breaks = normalizeBody(next.body);
+        restoreText(path, next);
+        return true;
+    }
+
+    void restoreText(const QString &path, LetterDraft::Draft &next) {
+        const auto separators = normalizeBody(next.body);
+        if (!path.isEmpty() && currentPath == path && !dirty() && next.title == title->text()
+            && separators == breaks && next.body == QString(body->document()->toRawText())
+                    .replace(QChar::ParagraphSeparator, QChar('\n'))) return;
+        breaks = separators;
         title->setText(next.title);
         body->setPlainText(next.body);
         checkpoint(path);
         title->setFocus();
-        return true;
     }
 };
 
@@ -508,12 +569,21 @@ class WindowCheck final : public EditorWindow {
     QString source, destination;
     QMimeData syntheticClipboard;
     int clipboardReads = 0;
+    std::unique_ptr<ContactLetter::Window> otherLetter;
+    void presentLetter(std::unique_ptr<ContactLetter::Window> letter) override {
+        otherLetter = std::move(letter);
+    }
     const QMimeData *clipboardSource() override {
         ++clipboardReads;
         return &syntheticClipboard;
     }
     Answer ask() override { ++prompts; return answer; }
-    QString choose(bool saving) override { ++choices; return saving ? destination : source; }
+    bool editWhileSaving = false;
+    QString choose(bool saving) override {
+        ++choices;
+        if (saving && editWhileSaving) title->setText(QStringLiteral("另存时的新标题"));
+        return saving ? destination : source;
+    }
     void report(const QString &) override { ++errors; }
     bool confirmConversion() override { return false; }
     bool requestClose() {
@@ -551,8 +621,24 @@ public:
         largeFont.setPixelSize(qMax(70, width() / 12));
         setFont(largeFont);
         CHECK_WINDOW(panes->orientation() == Qt::Vertical && !dirty());
+        CHECK_WINDOW(tools.size() == 5 && tools.last().button->toolButtonStyle() == Qt::ToolButtonIconOnly);
+        for (const auto &item : tools)
+            CHECK_WINDOW(!item.button->icon().isNull() && !item.button->accessibleName().isEmpty() &&
+                         item.button->focusPolicy() == Qt::TabFocus);
         setFont(originalFont);
         CHECK_WINDOW(panes->orientation() == Qt::Horizontal && !dirty());
+        const auto inherited = palette();
+        auto lowContrast = inherited;
+        lowContrast.setColor(QPalette::Base, Qt::black);
+        lowContrast.setColor(QPalette::Accent, Qt::cyan);
+        lowContrast.setColor(QPalette::Highlight, Qt::black);
+        setPalette(lowContrast);
+        for (const auto *field : {static_cast<QWidget *>(title), static_cast<QWidget *>(body),
+                                  preview->focusProxy()})
+            CHECK_WINDOW(field->palette().color(QPalette::Active, QPalette::Highlight) == Qt::cyan);
+        setPalette(inherited);
+        CHECK_WINDOW(!dirty() && !choices && !prompts);
+        std::puts("DTK6 draft native icons, narrow tools and selection contrast OK");
         CHECK_WINDOW(preview->focusProxy() && !preview->focusProxy()->accessibleDescription().isEmpty());
         const auto items = titlebar()->menu()->actions();
         for (auto *item : {newDraft, openDraft, saveCopy, togglePreview, focusNextPane, closeDraft, pastePlain})
@@ -743,6 +829,25 @@ public:
         CHECK_WINDOW(!drop(Qt::CopyAction));
         mime.setUrls({QUrl(QStringLiteral("file://remote/draft.ladraft"))});
         CHECK_WINDOW(!drop(Qt::CopyAction) && prompts == oldPrompts + 1);
+        const auto letterPath = cnDir + QStringLiteral("/复查 #1.laletter");
+        auto data = ContactLetter::blank();
+        data[QStringLiteral("subject")] = QStringLiteral("例行检查");
+        CHECK_WINDOW(LetterDraftFile::saveNew(letterPath, data, error));
+        mime.setUrls({QUrl::fromLocalFile(letterPath)});
+        CHECK_WINDOW(!drop(Qt::MoveAction) && !otherLetter);
+        CHECK_WINDOW(drop(Qt::CopyAction) && otherLetter && !otherLetter->isVisible());
+        const auto *topic = otherLetter->findChild<QLineEdit *>(QStringLiteral("subject"));
+        CHECK_WINDOW(topic && topic->text() == QStringLiteral("例行检查"));
+        otherLetter.reset();
+        source = letterPath;
+        openDraft->trigger();
+        CHECK_WINDOW(otherLetter && !otherLetter->isVisible() && dirty() && title->text() == heading);
+        CHECK_WINDOW(body->document()->toRawText() == pendingText && prompts == oldPrompts + 1);
+        otherLetter.reset();
+        const int droppedErrors = errors;
+        CHECK_WINDOW(!openLocalDraft(dir + QStringLiteral("/不存在.laletter")));
+        CHECK_WINDOW(!otherLetter && errors == droppedErrors + 1 && dirty() && prompts == oldPrompts + 1);
+        std::puts("DTK6 letter from legacy chooser and local copy drop keeps text draft OK");
         mime.setUrls({local});
         answer = QMessageBox::Discard;
         CHECK_WINDOW(drop(Qt::CopyAction | Qt::MoveAction) && !dirty());
@@ -759,7 +864,18 @@ public:
         body->undo();
         CHECK_WINDOW(!dirty() && preview->previewBody() == cnPreview);
         CHECK_WINDOW(!openLocalDraft(dir + QStringLiteral("/../bad.ladraft")) && !dirty());
+        body->selectAll();
+        const auto selectedBeforeOpen = body->textCursor().selectedText();
+        CHECK_WINDOW(!selectedBeforeOpen.isEmpty() && body->document()->isRedoAvailable());
         CHECK_WINDOW(openLocalDraft(cnPath) && preview->previewTitle() == heading);
+        CHECK_WINDOW(body->document()->isRedoAvailable() && body->textCursor().selectedText() == selectedBeforeOpen);
+        body->moveCursor(QTextCursor::End);
+        {
+            const auto sibling = EditorWindow::fromDraft(cnPath, error);
+            CHECK_WINDOW(sibling && !sibling->isVisible() && !sibling->dirty());
+            CHECK_WINDOW(sibling->title->text() == heading && sibling->preview->previewBody() == cnPreview);
+            CHECK_WINDOW(!EditorWindow::fromDraft(dir + QStringLiteral("/bad.laletter"), error));
+        }
         std::puts("DTK6 Chinese local draft, copy-only drop, cancel, duplicate and undo OK");
         CHECK_WINDOW(checkBodyPreview(body, title, preview));
         title->setFocus();
@@ -785,6 +901,11 @@ public:
         body->undo();
         CHECK_WINDOW(body->toPlainText() == QStringLiteral("甲乙丙") && preview->previewBody() == body->toPlainText());
         std::puts("DTK6 explicit body plain paste, URL rejection, preview and undo OK");
+        destination = dir + QStringLiteral("/stale-save.ladraft");
+        editWhileSaving = true;
+        saveCopy->trigger();
+        CHECK_WINDOW(!QFileInfo::exists(destination) && dirty() && title->text() == QStringLiteral("另存时的新标题"));
+        std::puts("DTK6 clean reopen, separate draft and stale chooser protection OK");
 #undef CHECK_WINDOW
         std::puts("DTK6 window self-test OK");
         return 0;
@@ -824,6 +945,14 @@ int start(char *program, const QString &testRoot = {}, const QString &initial = 
     return app.exec();
 }
 } // namespace
+
+void ContactLetter::launch(const QString &path) {
+    auto *window = new Window(EditorWindow::openSeparate);
+    window->setAttribute(Qt::WA_DeleteOnClose);
+    window->show();
+    if (!path.isEmpty())
+        QTimer::singleShot(0, window, [window, path] { window->openInitial(path); });
+}
 
 int main(int argc, char **argv) {
     if (argc == 1) return start(argv[0]);

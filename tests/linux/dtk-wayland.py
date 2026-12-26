@@ -230,6 +230,8 @@ def exercise(binary, home):
                               previewRestored=True, pinyin=pinyin, wayland=proof, keyboardEvents=True)
                 if app.poll() is not None or server.poll() is not None:
                     raise RuntimeError('editor or compositor exited before verification')
+                probe = runpy.run_path(str(Path(__file__).with_name('dtk-session-proof.py')))['probe']
+                print('DTK host evidence', json.dumps(probe(report, server), ensure_ascii=False))
                 save('result.json', json.dumps(report, indent=2) + '\n')
                 print('PASS DTK Wayland Weston', json.dumps(report))
             except Exception:
