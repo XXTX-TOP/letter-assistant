@@ -22,9 +22,8 @@ function createLivePreview(){
  }
  // Limit early updates to the two actual Mac body editors. Form tables,
  // headers and other structured fields keep their own commit semantics.
- function nativeBody(el){
-  return (el?.id==='body'||el?.id==='docBody')&&!!window.webkit?.messageHandlers?.letterDesktop;
- }
+ const isBody=el=>el?.id==='body'||el?.id==='docBody';
+ const nativeBody=el=>isBody(el)&&!!window.webkit?.messageHandlers?.letterDesktop;
  function promptInput(e){
   const field=e?.target;
   if(e?.type!=='input'||e.isComposing||!nativeBody(field)||markedBody.get(field)===generation)return false;
@@ -76,9 +75,16 @@ function createLivePreview(){
   // a final input event. Go through the ordinary edit path once, preserving
   // marks and draft revision handling. Never use an old field after a switch.
   const accepts=el=>el.matches?.(selector);
+  // Keep the final edit tied to this field until its input arrives or the
+  // edit session ends. A new focus/composition must not replace its baseline.
+  const endings=new WeakMap();
   function remember({target:el,type}){
    if(!accepts(el))return;
-   if(type==='compositionstart'&&nativeBody(el))markedBody.set(el,generation);
+   if(type!=='input')endings.get(el)?.();
+   if(type==='compositionstart'){
+    endings.delete(el);
+    if(nativeBody(el))markedBody.set(el,generation);
+   }
    seen.set(el,{value:el.value,generation});
   }
   function finish({target:el,type}){
@@ -90,17 +96,34 @@ function createLivePreview(){
    // WebKit may deliver the final edit as a composing input before it
    // confirms the text. Reuse the existing compositionend callback, even
    // when there is no missing input to dispatch. Never commit twice.
-   const final=type==='compositionend'&&nativeBody(el)?el.value:null;
-   function commit(){
+   const bodyEnd=type==='compositionend'&&isBody(el);
+   const final=bodyEnd&&nativeBody(el)?el.value:null;
+   function repair(){
     if(epoch!==generation||!el.isConnected||document.body.classList.contains('reading'))return;
     const value=el.value;
     if(seen.get(el)?.value!==value)el.dispatchEvent(new Event('input',{bubbles:true}));
+    return value;
+   }
+   function commit(){
+    if(bodyEnd){
+     if(endings.get(el)!==repair)return;
+     endings.delete(el);
+    }
+    const value=repair();
     if(final!==null&&final===value&&pending?.target===el.id)advance(pending);
    }
-   if(type==='compositionend')setTimeout(commit,0);
-   else commit();
+   if(type==='compositionend'){
+    if(bodyEnd)endings.set(el,repair);
+    setTimeout(commit,0);
+   }else repair();
   }
   for(const type of ['focusin','compositionstart','input'])root.addEventListener(type,remember,true);
+  // Expose the revision to the save guard without laying out on blur.
+  // Keep the timer for hosts that update the value after compositionend.
+  root.addEventListener('focusout',({target:el})=>{
+   markedBody.delete(el); // A cancelled candidate may have no end event.
+   endings.get(el)?.();
+  },true);
   for(const type of ['change','compositionend'])root.addEventListener(type,finish,true);
  }
  // Structured fields own their normalization and compare against the model.

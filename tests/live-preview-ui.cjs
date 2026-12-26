@@ -40,6 +40,21 @@ const assert=require('node:assert/strict');
     value(label+'甲方');field.dispatchEvent(new CompositionEvent('compositionend',{data:'甲方',bubbles:true}));
     await new Promise(ok=>setTimeout(ok,0));await frame();check(label+'甲方','compositionend');
     if(shown().includes('jia'))throw Error('uncommitted spelling left on paper');
+    // Leave and return before the composition repair task runs. Neither
+    // focus nor the pending timer may swallow or duplicate this final edit.
+    field.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+    value('zui');send('input',{isComposing:true,inputType:'insertCompositionText'});await frame();
+    let repairs=0;
+    const countInput=()=>repairs++;
+    field.addEventListener('input',countInput);
+    try{
+     value(label+'最后一字');
+     field.dispatchEvent(new CompositionEvent('compositionend',{data:'最后一字',bubbles:true}));
+     field.blur();field.focus({preventScroll:true});
+     await new Promise(ok=>setTimeout(ok,0));await frame();
+     check(label+'最后一字','compositionend and refocus');
+     if(repairs!==1)throw Error(id+' unexpected final edit count '+repairs);
+    }finally{field.removeEventListener('input',countInput)}
     const saved=window.requestAnimationFrame;
     let waited;
     try{

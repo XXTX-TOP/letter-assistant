@@ -149,6 +149,54 @@ const sync=vm.runInNewContext('previewSync',sandbox);
  area.value=lengthy+'复';send('compositionend');clock(0);
  assert.equal(values.at(-1),lengthy+'复');frame();clock(65);
  assert.equal(values.length,count+3);
+ // Refocusing before the repair task must not record unpainted text as
+ // already seen. No trailing input/change or second keystroke is supplied.
+ send('compositionstart');composing('zui');frame();
+ area.value='最后一字';send('compositionend');
+ const lastRevision=sandbox.revision;
+ const beforeLeave=values.length;
+ send('focusout');send('focusin');
+ assert.equal(values.length,beforeLeave,'focus changes must not lay out the whole draft synchronously');
+ clock(0);frame();clock(65);
+ assert.equal(values.at(-1),'最后一字','focus returned before the missing input was repaired');
+ assert.equal(values.length,beforeLeave+1,'one paint after focus returns');
+ assert.equal(sandbox.revision,lastRevision+1,'one repaired edit');
+ // Undo owns the field even when the confirmation timer is still queued.
+ send('compositionstart');composing('最后一字he');
+ area.value='最后一字核';send('compositionend');
+ const beforeUndo=sandbox.revision;
+ area.value='最后一字';$('entry').send('input',area,{inputType:'historyUndo',isTrusted:true});
+ clock(0);frame();clock(65);
+ assert.equal(sandbox.revision,beforeUndo+1);assert.equal(values.at(-1),'最后一字');
+ send('compositionstart');composing('qie');frame();
+ area.value='切换前已确认';send('compositionend');
+ const oldRevision=sandbox.revision;
+ send('focusout');
+ assert.equal(sandbox.revision,oldRevision+1,'edit visible to the save guard before leaving');
+ const priorFrames=[...frames.values()];
+ sync.reset();input('新文稿');const newRevision=sandbox.revision;
+ for(const cb of priorFrames)cb();
+ clock(0);frame();clock(65);
+ assert.equal(sandbox.revision,newRevision);assert.equal(values.at(-1),'新文稿');
+ // A new composition in the same field must not consume the previous timer.
+ send('compositionstart');area.value='第一段';send('compositionend');
+ send('compositionstart');const second=sandbox.revision;
+ area.value='第一段pin';clock(0);
+ assert.equal(sandbox.revision,second,'no synthetic input for the new marked candidate');
+ area.value='第一段拼';send('compositionend');send('input');send('focusout');
+ clock(0);frame();clock(65);
+ assert.equal(sandbox.revision,second+1);assert.equal(values.at(-1),'第一段拼');
+ // Some hosts settle the textarea only after dispatching compositionend.
+ // A focus change must not consume the sole next-turn check.
+ send('compositionstart');composing('wan');frame();send('compositionend');
+ send('focusout');area.value='晚到的确认';clock(0);frame();clock(65);
+ assert.equal(values.at(-1),'晚到的确认','read the settled DOM even after blur');
+ // Native focus can leave without an end event when the user cancels.
+ // Do not manufacture an edit or keep later ordinary typing marked.
+ send('focusin');send('compositionstart');const cancelled=sandbox.revision;
+ send('focusout');send('focusin');
+ assert.equal(sandbox.revision,cancelled);
+ assert.equal(sync.promptInput({...native,target:area}),true,'abandoned composition must not disable subsequent quick typing');
  delete sandbox.window.webkit;delete sandbox.bodyPlan;
 }
 const structured=Object.assign(new EventTarget(),{value:'',isConnected:true}),committed=[];
