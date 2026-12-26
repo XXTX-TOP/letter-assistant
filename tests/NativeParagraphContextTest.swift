@@ -32,7 +32,7 @@ struct NativeParagraphContextTest {
     }
     static func fixedSafety(_ path:String,policy:SemanticCompletionPolicy,grammar:SemanticCompositionGrammar){
         let rows=read(path,FixedSafety.self)
-        guard rows.count==232 else { Report.fail("fixed-count") }
+        guard rows.count==232, Set(rows.map(\.id)).count==rows.count else { Report.fail("fixed-count") }
         var suppressed=0,attempt=0
         for (index,row) in rows.enumerated() {
             let options=row.admitted ? policy.candidates(kind:row.kind,prefix:row.prefix):[]
@@ -68,14 +68,19 @@ struct NativeParagraphContextTest {
     }
     static func main() throws {
         Report.mark("PHASE native/worker load")
-        guard (CommandLine.arguments.count==4 || CommandLine.arguments.count==5),
-              let policy=SemanticCompletionPolicy.load(URL(fileURLWithPath:CommandLine.arguments[1])),
+        guard CommandLine.arguments.count==5 else { Report.fail("fixture-arguments") }
+        guard let policy=SemanticCompletionPolicy.load(URL(fileURLWithPath:CommandLine.arguments[1])),
               let grammar=SemanticCompositionGrammar.load(URL(fileURLWithPath:CommandLine.arguments[1])) else { Report.fail("fixture-policy") }
         Report.mark("PHASE native/worker inputs")
         let rows=read(CommandLine.arguments[2],Input.self)
         Report.mark("PHASE native/worker expected")
         let expected=read(CommandLine.arguments[3],Expected.self)
         guard rows.count>=10000&&rows.count==expected.count else { Report.fail("fixture-count") }
+        // Match the two frozen cohorts already required by paragraph_natural_gate.py.
+        // A truncated or duplicated pair of files must not qualify for the timing gate.
+        guard rows.count == 17_714 + 128, Set(rows.map(\.id)).count == rows.count,
+              expected.contains(where: { $0.actual != nil })
+        else { Report.fail("fixture-coverage") }
         var ns=[UInt64](),admitted=0,seen=0
         // Warm the exact same native functions before timing individual cases.
         Report.mark("PHASE native/worker warmup")
@@ -97,8 +102,9 @@ struct NativeParagraphContextTest {
             ns.append(DispatchTime.now().uptimeNanoseconds-began)
             guard shortlist==want.shortlist && fallback==want.fallback else { Report.fail("route", sample:seen+1) }
             guard actual?.group.id==want.actual, ranked==want.ranked else { Report.fail("projection", sample:seen+1) }
+            guard (actual?.hints ?? []) == want.hints, (actual?.used ?? []) == want.used
+            else { Report.fail("cues", sample:seen+1) }
             if let actual{
-                guard actual.hints==want.hints,actual.used==want.used else { Report.fail("cues", sample:seen+1) }
                 for suffix in ranked {
                     guard grammar.accepts(suffix,group:actual.group) else { Report.fail("grammar", sample:seen+1) }
                     guard grammar.acceptsContext(suffix,context:actual)==(suffix==shortlist.first)
@@ -113,10 +119,8 @@ struct NativeParagraphContextTest {
             seen+=1
         }
         try Report.finish(ns, seen:seen, admitted:admitted) {
-            if CommandLine.arguments.count==5 {
-                Report.mark("PHASE native/worker fixed-safety")
-                fixedSafety(CommandLine.arguments[4],policy:policy,grammar:grammar)
-            }
+            Report.mark("PHASE native/worker fixed-safety")
+            fixedSafety(CommandLine.arguments[4],policy:policy,grammar:grammar)
             Report.mark("PHASE native/worker cache")
             try NativeParagraphCacheTest.run(URL(fileURLWithPath:CommandLine.arguments[1]))
         }

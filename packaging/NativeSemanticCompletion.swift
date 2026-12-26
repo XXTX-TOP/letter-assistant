@@ -223,6 +223,8 @@ struct SemanticCompositionGrammar:Decodable,Sendable {
         let words=publicWordIndex.isEmpty ? makePublicWords():publicWordIndex
         return words.filter{text.contains($0)}
     }
+    // One immutable expression per process. Each match still uses only this request.
+    private static let focusPattern = try? NSRegularExpression(pattern:#"(?:^|[。！？；])[ 　]*本段(?:单独|仅|只|另行)(?=(?:需要|讨论|关注|说明|核对|研究|评估|明确|汇集|处理|梳理|核实))"#)
     private func focused(_ recent:String)->String{
         var start:String.Index?=nil
         for marker in contextTransitions{
@@ -230,7 +232,7 @@ struct SemanticCompositionGrammar:Decodable,Sendable {
             if let old=start {if r.upperBound>old {start=r.upperBound}}
             else {start=r.upperBound}
         }
-        if let pattern=try? NSRegularExpression(pattern:#"(?:^|[。！？；])[ 　]*本段(?:单独|仅|只|另行)(?=(?:需要|讨论|关注|说明|核对|研究|评估|明确|汇集|处理|梳理|核实))"#){
+        if let pattern=Self.focusPattern {
             for match in pattern.matches(in:recent,range:NSRange(recent.startIndex..<recent.endIndex,in:recent)){
                 guard let r=Range(match.range,in:recent) else{continue}
                 let before=recent[..<r.lowerBound]
