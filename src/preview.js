@@ -132,8 +132,14 @@ function showPendingDraft(){
  if($('state').textContent!=='正在暂存…')$('state').textContent='正在暂存…';
 }
 function notify(s){$('flash').textContent=s;$('flash').hidden=false;clearTimeout(flashTimeout);flashTimeout=setTimeout(()=>$('flash').hidden=true,4300)}
+// Reuse the radio, never its value. Restoring a draft can switch it without an input event.
+let checkedLevel;
 function getDraft(){
- const d={version:1,embed:$('embed').checked,level:$('entry').querySelector('[name=level]:checked').value,sync:$('sync').checked,blocks};
+ const entry=$('entry');
+ if(!checkedLevel?.checked||checkedLevel.name!=='level'||!entry.contains(checkedLevel)){
+  checkedLevel=entry.querySelector('[name=level]:checked');
+ }
+ const d={version:1,embed:$('embed').checked,level:checkedLevel.value,sync:$('sync').checked,blocks};
  for(const k of ids)d[k]=$(k).value;
  return formatUI.collect(d,false);
 }
