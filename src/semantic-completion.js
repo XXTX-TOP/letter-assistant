@@ -13,11 +13,22 @@
   ready=value===true&&!!bridge();
   controller.providerChanged?.();
  }
- globalThis.letterSemanticCompletion=Object.freeze({setReady});
+ function contextFor(kind,prefix,window){
+  const basic={kind,prefix};
+  if(typeof window!=='string'||window.length>240||typeof prefix!=='string'||!window.endsWith(prefix))return Object.freeze(basic);
+  const before=window.slice(0,window.length-prefix.length);
+  if(!before.trim())return Object.freeze(basic);
+  // Inspect only the bounded committed left window. Previous sentences are
+  // never sent to a model; the native bridge projects public signed cues.
+  const recent=before.replace(/([。！？；])[\r\n]+/g,'$1').replace(/[\r\n]+/g,'。').split(/(?<=[。！？；])/u).filter(v=>v.trim()).slice(-3).join('').trim();
+  return Object.freeze(recent?{kind,prefix,recent}:basic);
+ }
+ globalThis.letterSemanticCompletion=Object.freeze({setReady,contextFor});
  function valid(context){
-  return context&&Object.keys(context).length===2&&Object.hasOwn(context,'kind')&&Object.hasOwn(context,'prefix')&&
+  return context&&(Object.keys(context).length===2||Object.keys(context).length===3&&Object.hasOwn(context,'recent'))&&Object.hasOwn(context,'kind')&&Object.hasOwn(context,'prefix')&&
     kinds.has(context.kind)&&typeof context.prefix==='string'&&context.prefix.length>=4&&context.prefix.length<=120&&
-    !/[\r\n]/.test(context.prefix)&&prefixPattern.test(context.prefix)&&!privatePattern.test(context.prefix);
+    !/[\r\n]/.test(context.prefix)&&prefixPattern.test(context.prefix)&&!privatePattern.test(context.prefix)&&
+    (!Object.hasOwn(context,'recent')||typeof context.recent==='string'&&context.recent.length>0&&context.recent.length+context.prefix.length<=240&&prefixPattern.test(context.recent)&&!privatePattern.test(context.recent));
  }
  function suggest(context,signal){
   const handler=bridge();
@@ -39,7 +50,8 @@
    };
    signal.addEventListener('abort',abort,{once:true});
    timer=setTimeout(abort,1700);
-   try{Promise.resolve(handler.postMessage({action:'suggest',id,kind:context.kind,prefix:context.prefix})).then(finish,()=>finish(null))}
+   try{const request={action:'suggest',id,kind:context.kind,prefix:context.prefix};if(Object.hasOwn(context,'recent'))request.recent=context.recent;
+   Promise.resolve(handler.postMessage(request)).then(finish,()=>finish(null))}
    catch(_){finish(null)}
   });
  }

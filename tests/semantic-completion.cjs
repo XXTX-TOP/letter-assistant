@@ -24,6 +24,27 @@ const source=fs.readFileSync(require('node:path').join(__dirname,'../src/semanti
  pending=provider.suggest(good,new AbortController().signal);reply('新增2026号');assert.equal(await pending,null);
  signal=new AbortController();pending=provider.suggest(good,signal.signal);const id=calls.at(-1).id;signal.abort();
  assert.equal(await pending,null);assert.deepEqual(calls.at(-1),{action:'cancel',id});reply('请协助核实。');
+ // The controller supplies only its bounded committed left window. Identical
+ // current clauses receive different prior public topic context.
+ const prefix='有关事项，敬请',make=context.letterSemanticCompletion.contextFor;
+ const prior='此前待整理。当前事项待明确。现场渗漏。排水需要检查。';
+ const wrapped=make('函',prefix,prior+'\n'+prefix);
+ assert.equal(wrapped.prefix,prefix);assert(wrapped.recent.includes('排水'));
+ assert(!wrapped.recent.includes('此前待整理'));
+ const different=make('函',prefix,'配电设施待检查。\n'+prefix);
+ assert.notEqual(wrapped.recent,different.recent);
+ let n=calls.length;
+ for(const prior of ['房号待核实。','2026年排水。']){
+  assert.equal(await provider.suggest(make('函',prefix,prior+'\n'+prefix),new AbortController().signal),null);
+ }
+ assert.equal(calls.length,n);
+ pending=provider.suggest(wrapped,new AbortController().signal);
+ assert.deepEqual(Object.keys(calls.at(-1)).sort(),['action','id','kind','prefix','recent']);
+ assert.equal(calls.at(-1).recent,wrapped.recent);
+ reply('排查渗漏原因。');assert.equal(await pending,'排查渗漏原因。');
+ signal=new AbortController();pending=provider.suggest(different,signal.signal);const contextualID=calls.at(-1).id;signal.abort();
+ assert.equal(await pending,null);assert.deepEqual(calls.at(-1),{action:'cancel',id:contextualID});
+ reply('核实配电设施。');
  pending=provider.suggest(good,new AbortController().signal);context.letterSemanticCompletion.setReady(false);reply('请协助核实。');
  assert.equal(await pending,null);assert(!provider.enabled());assert.equal(changes,2);
  console.log('PASS shared semantic provider opt-in, bounded context, stale/cancel, no arbitrary suffix data');
