@@ -20,7 +20,7 @@ class Contract(unittest.TestCase):
         return qwen.read_request(io.BytesIO(json.dumps(obj, ensure_ascii=False).encode()))
 
     def test_actions_and_input(self):
-        for action in qwen.ACTIONS:
+        for action in ('polish','summary','title'):
             self.assertEqual(self.request({"action": action, "text": "2026年12月24日，金额100.20元，尚未审批。"}), (action, "2026年12月24日，金额100.20元，尚未审批。"))
         for obj in ({}, {"action": [], "text": "文"},
                     {"action": "send", "text": "文"},
@@ -33,6 +33,39 @@ class Contract(unittest.TestCase):
                 self.request(obj)
         with self.assertRaises(qwen.Rejected):
             qwen.read_request(io.BytesIO(b"x" * 8193))
+
+    def test_diagnostic_whitelist_separate_from_documents(self):
+        sample="v=1.6.17;WRITE:one:short;DIFF:few:slow"
+        self.assertEqual(self.request({"action":"diagnostic","text":sample}),("diagnostic",sample))
+        for bad in ("v=1.6.17;WRITE:one:short;token=secret","v=1.6.17;WRITE:2:short",
+                    "v=/private/alice;WRITE:one:short","v=1.6.17;SECRET:one:short",
+                    "v=1.6.17;WRITE:one:short;WRITE:few:slow","v=1.6.17",
+                    "v=1.6.17;WRITE:one:short\n文稿","v=1.6.17;WRITE:one:short;"+("JS:one:short;"*8)):
+            with self.assertRaisesRegex(qwen.Rejected,"invalid_diagnostic_evidence"):
+                self.request({"action":"diagnostic","text":bad})
+        class Recorder:
+            def apply_chat_template(self,messages,**options):
+                self.messages=messages
+                return [1,2]
+        for model in qwen.MODELS.values():
+            t=Recorder()
+            self.assertEqual(qwen.format_prompt(t,model,"diagnostic",sample),[1,2])
+            self.assertIn("脱敏严重故障摘要",t.messages[-1]["content"])
+            self.assertNotIn("待审阅原文",t.messages[-1]["content"])
+            self.assertIn(sample,t.messages[-1]["content"])
+            with self.assertRaises(qwen.Rejected):
+                qwen.format_prompt(t,model,"diagnostic","/private/secret")
+
+    def test_diagnostic_output_closed_order(self):
+        evidence="v=1.6.17;WRITE:one:short;DIFF:few:slow"
+        self.assertEqual(qwen.diagnostic_order(evidence,'{"order":["DIFF","WRITE"]}'),'{"order":["DIFF","WRITE"]}')
+        for bad in ('清理缓存', '{"order":["WRITE","FILE_FAIL"]}', '{"order":["WRITE","WRITE"]}',
+                    '{"order":["WRITE"]}', '{"order":["WRITE","DIFF"],"action":"delete"}',
+                    '{"order":["WRITE","DIFF"],"order":["WRITE","DIFF"]}',
+                    '{"order":["WRITE",{"path":"/synthetic"}]}', '{"order":"WRITE"}',
+                    '{"order":["WRITE","DIFF"]} extra'):
+            with self.assertRaises(qwen.Rejected):
+                qwen.diagnostic_order(evidence,bad)
 
     def test_model_specific_template_contract(self):
         class Recorder:
