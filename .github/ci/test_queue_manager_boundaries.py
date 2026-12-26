@@ -43,7 +43,7 @@ def queued(i=10, owner=None, **kwargs):
     return run(i, owner or pr(sha=OTHER), status='queued', conclusion=None, **kwargs)
 
 
-def exercise(prs, runs, fresh=None, newer=None, apply=True):
+def exercise(prs, runs, fresh=None, newer=None, apply=True, *, budget=0, reads=None, spent=0, refs=None):
     """Use in-memory reads and record proposed actions. Reject unknown reads."""
     spec = importlib.util.spec_from_file_location(
         'fixture_manager', Path(__file__).with_name('queue-manager.py'))
@@ -52,6 +52,7 @@ def exercise(prs, runs, fresh=None, newer=None, apply=True):
     by_id = {r['id']: r for r in runs}
     current = {p['number']: p for p in prs}
     queried = set()
+    refs = iter(refs or [])
 
     def fake_api(path, method='GET', payload=None, token=None):
         if not path.startswith(ROOT):
@@ -65,14 +66,17 @@ def exercise(prs, runs, fresh=None, newer=None, apply=True):
         if not p:
             return {'default_branch': 'main'}
         if p == '/git/ref/heads/main':
-            return {'object': {'sha': BASE}}
+            return {'object': {'sha': next(refs, BASE)}}
         if p == '/pulls':
             return copy.deepcopy(prs)
         if p.startswith('/pulls/'):
             n = int(p.split('/')[2])
             return copy.deepcopy(fresh or current[n])
         if p == '/actions/workflows/continuous-quality.yml/runs':
-            return {'workflow_runs': [], 'total_count': 0}
+            if reads is not None:
+                reads.append('recent' if 'created' in q else 'revision')
+            items = [{'id': i+1} for i in range(spent)] if 'created' in q else []
+            return {'workflow_runs': items, 'total_count': len(items)}
         if p == '/actions/runs':
             rows = list(runs)
             if 'status' in q:
@@ -92,8 +96,8 @@ def exercise(prs, runs, fresh=None, newer=None, apply=True):
         raise AssertionError('unmodelled read: ' + p)
 
     env = dict(GITHUB_REPOSITORY='fixture/editor', GITHUB_RUN_ID='12345',
-               GITHUB_REF='refs/heads/main', GITHUB_STEP_SUMMARY='memory-only',
-               CI_RETRY_LIMIT='2', CI_QUALITY_DAILY_LIMIT='0',
+               GITHUB_REF='refs/heads/main', GITHUB_SHA=BASE, GITHUB_STEP_SUMMARY='memory-only',
+               CI_RETRY_LIMIT='2', CI_QUALITY_DAILY_LIMIT=str(budget),
                CI_APPLY='true' if apply else 'false')
     blocked = AssertionError('No network in the synthetic fixture')
     with patch.dict(os.environ, env, clear=True), \
@@ -107,6 +111,34 @@ def exercise(prs, runs, fresh=None, newer=None, apply=True):
 
 
 class QueueBoundaries(unittest.TestCase):
+    def test_no_quality_history_without_a_slot(self):
+        # With the default budget, even an unavailable optional workflow
+        # must not interrupt the PR audit.
+        for budget, requests, active in [(0, [], []), (3, [pr()], []), (1, [], [queued()])]:
+            with self.subTest(budget=budget, requests=len(requests), active=len(active)):
+                reads = []
+                self.assertEqual(exercise(requests, active, budget=budget, reads=reads), [])
+                self.assertEqual(reads, [])
+
+    def test_spent_budget_does_not_query_same_revision(self):
+        reads = []
+        self.assertEqual(exercise([], [], budget=1, spent=1, reads=reads), [])
+        self.assertEqual(reads, ['recent'])
+
+    def test_enabled_quality_still_checks_both_limits(self):
+        for apply in (False, True):
+            reads = []
+            writes = exercise([], [], budget=1, reads=reads, apply=apply)
+            self.assertEqual(reads, ['recent', 'revision'])
+            self.assertEqual(writes, [('POST', '/actions/workflows/continuous-quality.yml/dispatches')] if apply else [])
+
+    def test_stale_controller_cannot_retry_or_dispatch(self):
+        cases = [([pr()], [run(11, pr())], 0), ([], [], 1)]
+        for owners, jobs, budget in cases:
+            for refs in [[OTHER], [BASE, OTHER]]:
+                with self.subTest(refs=refs, budget=budget), self.assertRaisesRegex(RuntimeError, "controller"):
+                    exercise(owners, jobs, budget=budget, refs=refs)
+
     def test_audit_only(self):
         self.assertEqual(exercise([pr()], [run(11, pr()), queued()], apply=False), [])
 

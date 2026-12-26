@@ -3,6 +3,7 @@
 import datetime as dt
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.parse
@@ -41,12 +42,12 @@ def local_pr(pr):
             and all(side.get("ref") and side.get("sha") for side in (head, base)))
 
 
-def bound(pr, run, *, current=True):
+def _linked(pr, run, *, current=True):
     """A SHA or branch is not an owner. Require exactly one matching PR link."""
     links = run.get("pull_requests")
     if (not isinstance(links, list) or len(links) != 1 or not isinstance(links[0], dict)
             or links[0].get("number") != pr["number"] or run.get("event") != "pull_request"
-            or run.get("path") not in PR_CHECKS or not run.get("head_sha")
+            or not run.get("head_sha")
             or (run["head_sha"] == pr["head"]["sha"]) != current
             or run.get("head_branch") != pr["head"]["ref"]
             or not all(positive(run.get(k)) for k in ("id", "workflow_id", "run_number", "run_attempt"))):
@@ -64,6 +65,12 @@ def bound(pr, run, *, current=True):
                 or link.get("sha") != (run["head_sha"] if side == "head" else pr["base"]["sha"])):
             return False
     return True
+
+
+def bound(pr, run, *, current=True):
+    """Authorization remains narrower than the reporting scope."""
+    return (isinstance(run.get("path"), str) and run["path"] in PR_CHECKS
+            and _linked(pr, run, current=current))
 
 
 def newer(check, old):
@@ -101,6 +108,66 @@ def current_checks(pr, runs):
         elif not newer(previous, run):
             uncertain.add(key)
     return {k: r for k, r in latest.items() if k not in uncertain}
+
+
+def observed_workflows(pr, runs):
+    """Display the whole PR without admitting extra checks into reconciliation."""
+    if not local_pr(pr):
+        return {}, True
+    latest, paths, ids = {}, {}, {}
+    uncertain = set()
+    incomplete = False
+    for run in runs:
+        if run.get("head_branch") not in (None, "", pr["head"]["ref"]):
+            continue
+        path, wid = run.get("path"), run.get("workflow_id")
+        if (not isinstance(path, str) or not re.fullmatch(r"\.github/workflows/[a-zA-Z0-9_.-]+\.ya?ml", path)
+                or not _linked(pr, run)):
+            incomplete = True
+            continue
+        if paths.setdefault(path, wid) != wid or ids.setdefault(wid, path) != path:
+            uncertain.update([wid, paths[path]])
+            continue
+        prev = latest.get(wid)
+        if prev is None or newer(run, prev):
+            latest[wid] = run
+        elif not newer(prev, run):
+            uncertain.add(wid)
+    return {k: v for k, v in latest.items() if k not in uncertain}, incomplete or bool(uncertain)
+
+
+def workflow_summary(pr, runs, writable):
+    checks, incomplete = observed_workflows(pr, runs)
+    counts = {"success": 0, "active": 0, "failed": 0, "other": 0}
+    details = []
+    for _, item in sorted(checks.items()):
+        state, result = item.get("status"), item.get("conclusion")
+        if state in ACTIVE and result is None:
+            label = "active"
+        elif state == "completed" and result == "success":
+            label = "success"
+        elif state == "completed" and result in {"failure", "cancelled", "timed_out", "action_required", "startup_failure", "stale"}:
+            label = "failed"
+        else:
+            label = "other"
+        counts[label] += 1
+        if label != "success":
+            run_id = item["id"]
+            url = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{run_id}"
+            name = item["path"].rsplit("/", 1)[1]
+            reason = state if label == "active" else result
+            if reason not in ACTIVE | {"failure", "cancelled", "timed_out", "action_required",
+                                       "startup_failure", "stale", "neutral", "skipped"}:
+                reason = "unknown"
+            details.append(f"- #{pr['number']} [{name} / {run_id}]({url}) · {reason}")
+    state = "draft" if pr["draft"] else "ready"
+    note = "partial" if incomplete else ("no runs" if not checks else "bound")
+    row = (f"| #{pr['number']} | {state} | {len(checks)} | {counts['success']} | {counts['active']} | "
+           f"{counts['failed']} | {counts['other']} | {len(writable)} | {note} |")
+    # Rollups are advisory. A missing/failed/skipped workflow never authorizes
+    # retries, and cannot free a slot for optional work on a ready PR.
+    pending = incomplete or not checks or counts["success"] != len(checks)
+    return row, details, pending
 
 
 def active_runs(repo):
@@ -282,12 +349,38 @@ def env_int(name, default, ceiling):
     return max(0, min(ceiling, int(os.environ.get(name) or default)))
 
 
+def quality_if_idle(repo, sha, now, active_count, pending_ready):
+    # Avoid reading optional workflow history unless a dispatch is possible.
+    # Keep the rolling limit and per-revision deduplication in front of writes.
+    budget = env_int("CI_QUALITY_DAILY_LIMIT", 0, 4)
+    if not budget or active_count or pending_ready:
+        return None
+    path = repo + "/actions/workflows/continuous-quality.yml/runs"
+    since = (now - dt.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    for _ in pages(path + "?created=" + urllib.parse.quote(">=" + since), "workflow_runs",
+                   verify_count=True):
+        budget -= 1
+        if budget <= 0:
+            return None
+    history = pages(path + "?head_sha=" + sha, "workflow_runs", verify_count=True)
+    return select_quality(history, sha, active_count, pending_ready, budget)
+
+
 def main():
     repo = "/repos/" + os.environ["GITHUB_REPOSITORY"]
     default = api(repo)["default_branch"]
     if os.environ["GITHUB_REF"] != "refs/heads/" + default:
         raise RuntimeError("Mutations are restricted to the default branch")
-    sha = api(repo + "/git/ref/heads/" + urllib.parse.quote(default, safe=""))["object"]["sha"]
+    apply = os.environ.get("CI_APPLY") == "true"
+    ref_url = repo + "/git/ref/heads/" + urllib.parse.quote(default, safe="")
+
+    def current_controller():
+        sha = api(ref_url)["object"]["sha"]
+        if apply and (not re.fullmatch(r"[a-f0-9]{40}", sha) or sha != os.environ.get("GITHUB_SHA")):
+            raise RuntimeError("Stale controller: the default branch has advanced; no further actions allowed.")
+        return sha
+
+    sha = current_controller()
     now = dt.datetime.now(dt.timezone.utc)
     active = {run["id"]: run for run in active_runs(repo)
               if str(run["id"]) != os.environ["GITHUB_RUN_ID"]}
@@ -296,9 +389,11 @@ def main():
     runs_by_pr = {}
     by_sha = {}
     pending_ready = False
+    details = []
     lines = ["## CI queue report", f"Open PRs: {len(prs)}; active workflow runs: {len(active)}",
-             "", "| PR | State | Bound current-head checks | Active | Non-success terminal |",
-             "|---|---|---:|---:|---:|"]
+             "", "Counts are workflows, not matrix jobs. Only the original regression scope may be retried.",
+             "", "| PR | State | Workflows | Passed | Active | Failed/cancelled | Skipped/other | Recovery scope | Evidence |",
+             "|---|---|---:|---:|---:|---:|---:|---:|---|"]
     for pr in prs:
         n = pr["number"]
         head = pr["head"]["sha"]
@@ -306,17 +401,20 @@ def main():
             by_sha[head] = head_runs(repo, pr)
         runs_by_pr[n] = by_sha[head]
         latest = current_checks(pr, runs_by_pr[n])
-        active_count = sum(r["status"] in ACTIVE for r in latest.values())
-        terminal = sum(r["status"] == "completed" and r["conclusion"] not in ("success", "skipped", "neutral") for r in latest.values())
-        if not pr["draft"] and (not latest or active_count):
+        row, problems, pending = workflow_summary(pr, runs_by_pr[n], latest)
+        lines.append(row)
+        details.extend(problems)
+        if not pr["draft"] and (not latest or pending):
             pending_ready = True
-        lines.append(f"| #{n} | {'draft' if pr['draft'] else 'ready'} | {len(latest)} | {active_count} | {terminal} |")
+    if details:
+        lines.extend(["", "### Pending or non-successful PR workflows", *details[:80]])
+        if len(details) > 80:
+            lines.append(f"{len(details)-80} more rows omitted from the links; all counted in the table.")
     lines += ["", "No runs may mean a path filter, conflict, approval requirement or missing trigger; not treated as passing.",
               "Current-head queued runs are not duplicated or cancelled. Required checks are never replaced."]
     limit = min(MAX_RETRIES, env_int("CI_RETRY_LIMIT", 1, MAX_RETRIES), max(0, MAX_ACTIVE - len(active)))
     candidates = retry_candidates(prs, runs_by_pr, now, active.values())
     lines.append(f"Eligible interrupted runs: {len(candidates)}; retry slots: {limit}")
-    apply = os.environ.get("CI_APPLY") == "true"
     stale = superseded_runs(prs, runs_by_pr, active)
     lines.append(f"Superseded queued runs: {len(stale)} (only same workflow with current-head evidence)")
     for n, run_id, _ in stale[:3]:
@@ -324,6 +422,7 @@ def main():
             continue
         lines.append(f"{'Cancel' if apply else 'Would cancel'} superseded run {run_id} for #{n}")
         if apply:
+            current_controller()
             api(repo + f"/actions/runs/{run_id}/cancel", "POST", {})
     # Race check: ensure the PR is still open and the same head is current immediately before retry.
     retried = 0
@@ -333,20 +432,17 @@ def main():
             continue
         lines.append(f"{'Retry' if apply else 'Would retry'} #{n}: [run {run_id}](https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{run_id})")
         if apply:
+            current_controller()
             api(repo + f"/actions/runs/{run_id}/rerun-failed-jobs", "POST", {})
             retried += 1
     # Optional stress is hosted-only and uses standard runners; no new paid capacity.
     # The cap counts dispatches in the rolling 24-hour interval, not dollars.
-    since = (now - dt.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    quality_path = repo + "/actions/workflows/continuous-quality.yml/runs"
-    recent = list(pages(quality_path + "?created=" + urllib.parse.quote(">=" + since), "workflow_runs"))
-    same_sha = list(pages(quality_path + "?head_sha=" + sha, "workflow_runs"))
-    budget = env_int("CI_QUALITY_DAILY_LIMIT", 0, 4) - len(recent)
-    task = select_quality(same_sha, sha, len(active) + retried + bool(candidates), pending_ready, budget)
+    task = quality_if_idle(repo, sha, now, len(active) + retried + bool(candidates), pending_ready)
     if task:
         p, scenario = task
         lines.append(f"{'Dispatch' if apply else 'Would dispatch'} quality: {p} / {scenario}")
         if apply:
+            current_controller()
             api(repo + "/actions/workflows/continuous-quality.yml/dispatches", "POST",
                 {"ref": default, "inputs": {"platform": p, "scenario": scenario, "revision": sha}})
     else:
