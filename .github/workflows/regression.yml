@@ -120,6 +120,7 @@ jobs:
           node tests/letter.cjs
           node tests/professional-review.cjs
           node tests/live-preview.cjs
+          node tests/ime-committed-draft.cjs
           node tests/export-identity.cjs
           node tests/font-availability.cjs
           node tests/font-permissions.cjs

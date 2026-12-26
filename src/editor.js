@@ -70,6 +70,7 @@ function syncLetterCenter(){
   !dept&&residentNotices.centers.some(row=>row.center===org)?org:'';
 }
 function changed(e){
+ if(e?.target&&previewSync.held(e))return;
  window.letterPeers?.changed();
  const field=e&&e.target;
  if(field===letterCenter){

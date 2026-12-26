@@ -69,7 +69,32 @@ function createLivePreview(){
   });
   ticket.timer=setTimeout(()=>early?advance(ticket):flush(ticket),early?0:64);
  }
- function reset(){generation++;cancel();globalThis.letterLog?.newDocument()}
+ // The native control owns the marked text. Keep a single committed string
+ // for queued paints, autosaves and other reads, including selection replacement.
+ // The editor's formatting listener runs above both forms. Share this
+ // session without cancelling the control's own input or undo events.
+ const guarded=el=>isBody(el)||el.id==='subject'||el.id==='docTitle';
+ let draftIME=null;
+ const read=el=>draftIME?.el===el?draftIME.value:el.value;
+ document.addEventListener('compositionstart',({target:el})=>{
+  if(guarded(el))draftIME={el,value:el.value,first:true,ended:false};
+ });
+ function held(e){
+  if(!draftIME||e.target!==draftIME.el)return false;
+  // Preserve the original selection for styled replacements.
+  if(e.type==='beforeinput'){
+   const first=draftIME.first;draftIME.first=false;
+   return !first;
+  }
+  if(!draftIME.ended)return true;
+  if(e.type==='input'){
+   // A cancellation can be followed by a redundant native input.
+   if(e.inputType!=='historyUndo'&&e.inputType!=='historyRedo'&&e.target.value===draftIME.value)return true;
+   draftIME=null;
+  }
+  return false;
+ }
+ function reset(){draftIME=null;generation++;cancel();globalThis.letterLog?.newDocument()}
  function bind(root,selector){
   // Some input methods commit the final characters on compositionend without
   // a final input event. Go through the ordinary edit path once, preserving
@@ -78,8 +103,9 @@ function createLivePreview(){
   // Keep the final edit tied to this field until its input arrives or the
   // edit session ends. A new focus/composition must not replace its baseline.
   const endings=new WeakMap();
-  function remember({target:el,type}){
-   if(!accepts(el))return;
+  function remember(e){
+   const {target:el,type}=e;
+   if(!accepts(el)||type==='input'&&held(e))return;
    if(type!=='input')endings.get(el)?.();
    if(type==='compositionstart'){
     endings.delete(el);
@@ -87,19 +113,24 @@ function createLivePreview(){
    }
    seen.set(el,{value:el.value,generation});
   }
-  function finish({target:el,type}){
-   if(!accepts(el))return;
+  function finish(e){
+   const {target:el,type}=e;
+   if(!accepts(el)||type==='change'&&held(e))return;
    const before=seen.get(el);
    if(before&&before.generation!==generation)return;
-   if(type==='compositionend')markedBody.delete(el);
+   if(type==='compositionend'){
+    markedBody.delete(el);
+    if(draftIME?.el===el)draftIME.ended=true;
+   }
    const epoch=generation;
    // WebKit may deliver the final edit as a composing input before it
    // confirms the text. Reuse the existing compositionend callback, even
    // when there is no missing input to dispatch. Never commit twice.
-   const bodyEnd=type==='compositionend'&&isBody(el);
+   const bodyEnd=type==='compositionend'&&guarded(el);
    const final=bodyEnd&&nativeBody(el)?el.value:null;
    function repair(){
     if(epoch!==generation||!el.isConnected||document.body.classList.contains('reading'))return;
+    if(draftIME?.el===el&&draftIME.ended)draftIME=null;
     const value=el.value;
     if(seen.get(el)?.value!==value)el.dispatchEvent(new Event('input',{bubbles:true}));
     return value;
@@ -121,7 +152,13 @@ function createLivePreview(){
   // Expose the revision to the save guard without laying out on blur.
   // Keep the timer for hosts that update the value after compositionend.
   root.addEventListener('focusout',({target:el})=>{
-   markedBody.delete(el); // A cancelled candidate may have no end event.
+   markedBody.delete(el);
+   if(draftIME?.el===el&&!draftIME.ended){
+    // Blur can abandon a marked replacement without compositionend.
+    const value=draftIME.value;
+    draftIME=null;
+    if(el.value!==value)el.value=value;
+   }
    endings.get(el)?.();
   },true);
   for(const type of ['change','compositionend'])root.addEventListener(type,finish,true);
@@ -145,7 +182,7 @@ function createLivePreview(){
    if(!active(el)&&el.isConnected)editors.get(el)(e);
   };
  }
- return {request,cancel,reset,flush,bind,field,promptInput,composing:active};
+ return {request,cancel,reset,flush,bind,field,read,held,promptInput,composing:active};
 }
 const previewSync=createLivePreview();
 function showPendingDraft(){
@@ -157,7 +194,7 @@ function showPendingDraft(){
 function notify(s){$('flash').textContent=s;$('flash').hidden=false;clearTimeout(flashTimeout);flashTimeout=setTimeout(()=>$('flash').hidden=true,4300)}
 function getDraft(){
  const d={version:1,embed:$('embed').checked,level:document.querySelector('[name=level]:checked').value,sync:$('sync').checked,blocks};
- for(const k of ids)d[k]=$(k).value;
+ for(const k of ids)d[k]=previewSync.read($(k));
  return formatUI.collect(d,false);
 }
 const model=()=>letterModel(getDraft());

@@ -153,7 +153,7 @@ projectUI=(()=>{
  }
  function get(){
   const d={format:api.format,kind,rows,headers:names.map(el=>el.value)};
-  for(const el of controls)d[el.dataset.doc]=el.type==='checkbox'?el.checked:el.type==='number'?el.valueAsNumber:el.value;
+  for(const el of controls)d[el.dataset.doc]=el.type==='checkbox'?el.checked:el.type==='number'?el.valueAsNumber:previewSync.read(el);
   special?.get(d);brandEditor.get(d);dispatchEditor.get(d);
   return formatUI.collect(d,true);
  }
@@ -393,6 +393,7 @@ projectUI=(()=>{
  ].join(','));
  form.onsubmit=e=>e.preventDefault();
  form.oninput=e=>{
+  if(previewSync.held(e))return;
   const el=e.target,name=el.dataset.doc;
   if(el===$('meetDate')){$('docDate').value=el.value;sync();changedDoc('date');return}
   if(el.dataset.dispatch){changedDoc('number',e);return}

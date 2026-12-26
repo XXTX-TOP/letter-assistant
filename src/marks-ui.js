@@ -191,6 +191,7 @@ const formatUI=(()=>{
  const update=e=>{if(current&&e.target===current.el)paint()};
  for(const ev of ['select','keyup','pointerup'])editor.addEventListener(ev,update,true);
  editor.addEventListener('beforeinput',e=>{
+  if(previewSync.held(e))return;
   const el=e.target;
   // No range adjustment is needed when there are no runs and no pending
   // typing style. In particular avoid asking WebKit to map the selection
@@ -207,6 +208,7 @@ const formatUI=(()=>{
   before={el,old:el.value,selection:trailing?null:[start,el.selectionEnd]};
  },true);
  editor.addEventListener('input',e=>{
+  if(previewSync.held(e))return;
   const el=e.target,f=current?.el===el?current:field(el);
   if(!f)return;
   const v=before?.el===el?before:null,old=v?.old??f.source?.value??f.state?.text.get(f.path);

@@ -39,8 +39,26 @@ try {
  body.addEventListener('blur',()=>{ blur=true; });
  body.addEventListener('compositionstart',e=>{ if (e.isTrusted) starts++; });
  body.addEventListener('compositionend',e=>{ if (e.isTrusted) { ends++; endedAt=performance.now(); } });
+ // Observe independently of the native readback. No document strings, no
+ // dispatch, no timer cancellation, no extra focus, render or save calls.
+ const start=performance.now(), trace=report.trace=[];
+ const kind=value=>value===original?'initial':value===original+'jia'?'preedit':value===final?'final':'other';
+ function sample(event, e) {
+  if (trace.length>=48) return;
+  trace.push({event,ms:Math.round(performance.now()-start),starts,ends,
+   trusted:e?.isTrusted,composing:e?.isComposing,inputType:e?.inputType,
+   field:kind(body.value),paper:kind(rows().map(row=>row.textContent).join('')),
+   stored:kind(saved()?.body),revision,savedRevision});
+ }
+ for (const name of ['compositionstart','compositionupdate','beforeinput','input','compositionend','blur'])
+  body.addEventListener(name,e=>sample(name,e));
+ const status=new MutationObserver(()=>sample('draftStatus'));
+ status.observe($('state'),{subtree:true,childList:true,characterData:true});
  const watcher = new MutationObserver(()=>{
-  if (starts && !ends && !painted(original)) leaked=true;
+  if (starts && !ends && !painted(original)) {
+   if (!leaked) sample('previewChangedBeforeEnd');
+   leaked=true;
+  }
  });
  watcher.observe(paper,{subtree:true,childList:true,characterData:true});
  function box(el, x, y, width, height) {
@@ -91,16 +109,20 @@ try {
  await resize('narrow');
  await capture('narrow',original);
  phase='marked';
+ sample('sendMark');
  send.postMessage('mark');
  await wait(()=>starts===1 && body.value===original+'jia','missing preedit');
  // Cross both the 64 ms render fallback and the 350 ms draft timer.
  await new Promise(resolve=>setTimeout(resolve,550));
+ sample('beforeMarkedSnapshot');
  await capture('marked',original,true);
+ sample('afterMarkedSnapshot');
  check(!ends && body.value===original+'jia','early commit');
  report.preedit={previewUnchanged:!leaked && painted(original),draftUnchanged:stored(original)};
  record(report.preedit.previewUnchanged,'preedit entered preview');
  record(report.preedit.draftUnchanged,'preedit entered stored draft');
  phase='committed';
+ sample('sendCommit');
  send.postMessage('commit');
  await wait(()=>ends===1 && body.value===final && painted(final),'last character not rendered');
  report.confirmToObservedPreviewMs=performance.now()-endedAt;
@@ -108,7 +130,8 @@ try {
  await wait(()=>stored(final),'last character not saved');
  await resize('restored');
  await capture('restored',final);
- watcher.disconnect();
+ status.disconnect(); watcher.disconnect();
+ sample('finished');
  check(starts===1 && ends===1 && stored(final) && identity===letterIdentity && same(final) &&
        painted(final) && !blur && body.selectionStart===final.length && body.selectionEnd===final.length,
        'final state changed');
