@@ -14,7 +14,7 @@ jobs:
       github.repository_id == '1494600358' && github.actor_id == '69441812' &&
       github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       github.ref == 'refs/heads/codex/selfhost-mac-arm64-smoke-1224' &&
-      github.event.before == '407ffe17f3e8aa0000600c57597d0e73de6d61b2' &&
+      github.event.before == 'df47895ef00a8379cc378b17e50727f41117f0b9' &&
       !github.event.created && !github.event.deleted && !github.event.forced &&
       github.run_attempt == '1' && github.workflow_sha == github.sha
     name: ARM64 · ${{ matrix.target }}
@@ -27,13 +27,15 @@ jobs:
             pool: letter-mac-pool-build
           - target: compileintents
             pool: letter-mac-pool-build
-          - target: compile39
+          - target: compile105
             pool: letter-mac-pool-build
-          - target: compile45
+          - target: compile70
             pool: letter-mac-pool-build
-          - target: compile53
+          - target: compilecombo
             pool: letter-mac-pool-build
-          - target: metadata
+          - target: consent70
+            pool: letter-mac-pool-check
+          - target: consent105
             pool: letter-mac-pool-check
     runs-on: [self-hosted, macOS, ARM64, '${{ matrix.pool }}']
     timeout-minutes: 12
@@ -59,12 +61,14 @@ jobs:
           trap '/bin/rm -rf -- "$scratch"' EXIT
           cd "$scratch"
           isolated() { /usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$scratch" CFFIXED_USER_HOME="$scratch" TMPDIR="$scratch/" LANG=en_US.UTF-8 "$@"; }
-          while read -r digest file; do
-            isolated /usr/bin/curl -q --proto '=https' -fsS --retry 2 --retry-all-errors --max-time 30 --max-filesize 65536 \
+          while read -r digest size file; do
+            test "$size" -gt 0 && test "$size" -le 131072 || exit 2
+            isolated /usr/bin/curl -q --proto '=https' -fsS --retry 2 --retry-all-errors --max-time 30 --max-filesize "$size" \
               -o "$file" "https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/$CONTROL_COMMIT/tools/mac-reviewed/$file"
+            test "$(/usr/bin/wc -c < "$file")" -eq "$size"
             printf '%s  %s\n' "$digest" "$file" | isolated /usr/bin/shasum -a 256 -c -
           done <<'PIN'
-          90ffe6093497151c9bd8d8c51e8a9a7bea0c07b82369dad8b16422f022b39dbd proof.py
-          68098e9b37d9eb336103151a8ebfb9086344377ecc1b0ae5032cc1be2ed62819 lock.json
+          38254de5f8a37666d22d3397c64202a13b125644db074f6d79a9802f90fe57fd 15590 proof.py
+          15079127dfd78928fbcc1efab370b3c2afb7dd1601f8cf4ed65dcfb2443c2abc 66253 lock.json
           PIN
           isolated /usr/bin/python3 -I -B proof.py "$CASE_NAME"
