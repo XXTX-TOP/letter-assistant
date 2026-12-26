@@ -85,7 +85,14 @@ def choose(target, cancel):
     xdo('windowfocus', '--sync', window)
     time.sleep(.5)  # chooser directory load, paint and screenshot outside both spans
     screenshot('cancel-dialog' if cancel else 'save-dialog')
-    assert dialog() == window and not list(DOWNLOADS.iterdir())
+    active = dialog()
+    entries = sorted((p.name, p.lstat().st_size) for p in DOWNLOADS.iterdir())
+    # A transient X11 mapping can be replaced when the directory finishes
+    # loading. Do not send keys to an unrelated window, even on the private VM.
+    print('Chooser state', dict(initial=window, mapped=active, focused=xdo('getwindowfocus'),
+                                output=entries), flush=True)
+    assert active == window, 'The verified save dialog changed while loading'
+    assert not entries, 'An output appeared before the user chose a destination'
     spans = {'menuInsetPx': menu, 'hoverConfirmed': True, 'clickToDialogMs': (shown-start)/1e6, 'dialogXid': int(window)}
     if cancel:
         xdo('key', '--delay', 0, 'Escape')
@@ -120,7 +127,8 @@ def exercise():
     assert spec['previewPages'] == count
     cancelled = choose(spec, True)
     current = signal('cancelled')
-    assert not dialog() and not list(DOWNLOADS.iterdir())
+    assert not dialog(), 'Save dialog still visible after cancellation'
+    assert not list(DOWNLOADS.iterdir()), 'Unexpected file after cancelling export'
     assert current['window'] == spec['window']
     screenshot('cancelled')
     timings, evidence = choose({**spec, **current}, False)
