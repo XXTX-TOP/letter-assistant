@@ -72,6 +72,14 @@ jobs:
           node tests/mac-perf/native-body-bridge.cjs
           python3 -B build.py --macos
           node tests/mac-perf/native-body-editor.cjs chrome
+      - name: Verify native entry and guard every template on the offline page
+        run: node tests/mac-perf/native-body-catalog.cjs chrome "$RUNNER_TEMP/mac-body-catalog.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-body-catalog-${{ github.sha }}
+          path: ${{ runner.temp }}/mac-body-catalog.json
+          if-no-files-found: error
+          retention-days: 10
       - name: Check read-only local commands alongside exact filing search (synthetic bridges)
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
         run: |
