@@ -397,6 +397,13 @@ window.letterPeers=(()=>{
   }
   form.scrollTop=scroll[0];desk.scrollTop=scroll[1];desk.scrollLeft=scroll[2];
  }
+ // Go may reorder object keys. Array order and explicit empty values matter.
+ function sameView(a,b){
+  if(a===b)return true;
+  if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+  const keys=Object.keys(a);
+  return keys.length===Object.keys(b).length&&keys.every(k=>Object.prototype.hasOwnProperty.call(b,k)&&sameView(a[k],b[k]));
+ }
  function receiveDraft(e){
   if(e.serial!==serial||closing)return;
   if(ime||pendingEdit||printing()){
@@ -408,7 +415,17 @@ window.letterPeers=(()=>{
   try{
    const d=media.unpack(e.draft);
    if(joined){
-    peer.match(d,template);media.verify(peer.match(documentNow(),template));applyEdit(d);
+    peer.match(d,template);
+    const local=peer.match(documentNow(),template);
+    media.verify(local);
+    // A fresh delivery needs a receipt, but reapplying an identical view
+    // would invalidate the outstanding save or erase its retry state.
+    const tracked=localWrite?.current();
+    if(!tracked||!sameView(peer.check(local,true),d)){
+     const outstanding=tracked&&!localNote.hidden;
+     applyEdit(d);
+     if(outstanding)saveLocal(); // bind verification to the new editor stamp
+    }
    }else{
     if(!accept(d))return stop(true);
     template=peer.heading(d);joined=true;
@@ -441,6 +458,10 @@ window.letterPeers=(()=>{
     receiveDraft(e);return;
    }
    if(e.event==='status'){
+    // Within one room the helper never rolls either counter back. An
+    // older status must not discard a newer history request or conflict.
+    if(joined&&current&&e.room===current.room&&e.self.id===current.self.id&&
+       (e.rev<current.rev||e.serial<current.serial))return;
     if(e.conflicts.length&&!current?.conflicts.length)globalThis.letterLog?.add('PEER',{count:e.conflicts.length});
     if(!e.conflicts.length&&current?.conflicts.length)globalThis.letterLog?.add('RESOLVE');
     const alert=(e.pending.length&&!current?.pending.length)||(e.conflicts.length&&!current?.conflicts.length);

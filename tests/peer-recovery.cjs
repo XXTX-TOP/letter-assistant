@@ -283,3 +283,148 @@ test('a hidden photo letter still needs consent before changing the active notic
  assert.equal(sent('seen').length,0);assert.equal(sent('stop').length,1);
  assert.equal(r.storage.has('draft'),false);
 });
+
+// Run real project normalization and flush against an isolated working slot.
+// Mimic the same editor change notification and stamp order as changedDoc.
+async function structuredRoom(){
+ const r=await room(false),{ctx,deliver,storage}=r;
+ const kind=require('../src/daily.js').handover.kind;
+ const doc=project.blank(kind);doc.handover.project='合成项目';
+ Object.assign(doc.handover.systems[0],{count:'0',detail:'旧的模拟检查',bold:true});
+ const code=source('project-editor'),flush=code.slice(code.indexOf('let largeJob=null;'),code.indexOf('function canSwitch()'));
+ let shown,refused=false,attempts=0;
+ Object.assign(ctx,{api:project,kind,active:()=>true,unwritten:false,saveTimer:0,stamp:0,
+  draftKey:()=> 'slot',get:()=>shown,say:noop});
+ vm.runInContext(flush,ctx);
+ ctx.photoDrafts.flush=()=>Promise.resolve();
+ ctx.photoDrafts.saveText=(_kind,k,v)=>{
+  attempts++;
+  if(refused)throw Object.assign(Error('permission denied'),{name:'SecurityError'});
+  storage.set(k,v);
+ };
+ ctx.projectUI={active:true,get:ctx.get,flush:ctx.flush,get unwritten(){return ctx.unwritten},get stamp(){return ctx.stamp},
+  choose(_kind,d){shown=d;ctx.stamp++;ctx.unwritten=true;ctx.flush();return true},
+  receiveEdit(d){shown=d;ctx.letterPeers.changed();ctx.stamp++;ctx.unwritten=true}};
+ const frame=(delivery,draft,rev=4)=>deliver({event:'draft',delivery,serial:0,rev,seen:'view-'+delivery,draft});
+ const wire=peer.wire(doc);frame(1,wire);
+ assert.equal(r.sent('seen').length,1);assert.equal(attempts,1);
+ return {...r,wire,frame,saved:()=>JSON.parse(storage.get('slot')),get:ctx.get,
+  attempts:()=>attempts,deny:v=>{refused=v}};
+}
+
+test('missing required structured data cannot replace an existing report with local defaults',async()=>{
+ const r=await structuredRoom(),partial={...r.wire};delete partial.handover;
+ r.frame(2,partial,5);
+ assert.equal(r.get().handover.project,'合成项目','incomplete view replaced the current project');
+ assert.equal(r.sent('seen').length,1);assert.equal(r.sent('stop').length,1);
+ const group=peer.wire(project.blank(require('../src/daily.js').handover.group.kind));
+ for(const wire of [r.wire,group]){
+  for(const handover of [null,{},undefined])assert.throws(()=>peer.check({...wire,handover}));
+ }
+});
+
+test('restoring an empty structured field survives refusal and a fresh delivery of the same view',async()=>{
+ const r=await structuredRoom(),undo=JSON.parse(JSON.stringify(r.wire));
+ Object.assign(undo.handover.systems[0],{detail:'',bold:false});
+ r.frame(2,undo,5);r.deny(true);
+ const stamp=r.ctx.stamp;
+ r.deliver({...initial,rev:5,phase:'offline'});await tick();
+ assert.match(r.ctx.letterPeers.summary(),/暂存失败/);
+ assert.equal(r.saved().handover.systems[0].detail,'旧的模拟检查');
+ // Reconnect issues a NEW receipt, even for an identical snapshot.
+ r.frame(3,Object.fromEntries(Object.entries(undo).reverse()),5);
+ r.deliver({...initial,rev:5});
+ assert.match(r.ctx.letterPeers.summary(),/暂存失败/,'same-view replay erased the refused write');
+ assert.equal(r.ctx.stamp,stamp);assert.equal(r.attempts(),2);
+ assert.deepEqual(r.sent('seen').map(e=>e.seen),['view-1','view-2','view-3']);
+ await r.click('重试暂存');assert.match(r.ctx.letterPeers.summary(),/暂存失败/);
+ r.deny(false);await r.click('重试暂存');
+ assert.doesNotMatch(r.ctx.letterPeers.summary(),/暂存失败/);
+ const row=r.saved().handover.systems[0];
+ assert.deepEqual([row.detail,row.count,row.bold],['','0',false]);
+ assert.equal(r.sent('edit').length,0);
+});
+
+test('structured restore rejects late status, denied backups and stale approval after a newer view',async()=>{
+ const r=await structuredRoom(),{ctx,deliver,sent,click}=r;
+ const newer={...r.wire,handover:{...r.wire.handover,project:'更新后的项目'}};
+ r.frame(2,newer,5);deliver({...initial,rev:5});
+ await click('查看修改记录');r.paint();
+ const key=sent('history').at(-1).key;
+ deliver(initial); // delayed version 4, after version 5
+ deliver({event:'history',key,rev:5,entries:[item('restore-5',5)]});
+ const button='恢复这次修改前的内容';
+ assert.ok(r.find(button),'late status discarded current history');
+ const put=ctx.localStorage.setItem;
+ ctx.localStorage.setItem=()=>{throw Error('permission denied')};
+ await click(button);assert.equal(sent('restore').length,0);assert.match(r.messages(),/未替换/);
+ ctx.localStorage.setItem=put;
+ let approve;
+ ctx.photoDrafts.large=()=>true;
+ ctx.photoDrafts.save=()=>new Promise(ok=>{approve=ok});
+ const pending=click(button);
+ r.frame(3,r.wire,6);deliver({...initial,rev:6});
+ approve(true);await pending;
+ assert.equal(sent('restore').length,0);
+ assert.equal(r.get().handover.project,'合成项目');
+ r.frame(2,newer,5);
+ assert.equal(r.get().handover.project,'合成项目');
+ assert.equal(sent('seen').length,3);
+});
+
+test('a genuinely newer structured view must stay retryable while writes are refused',async()=>{
+ const r=await structuredRoom(),cleared=JSON.parse(JSON.stringify(r.wire));
+ cleared.handover.systems[0].detail='';
+ r.frame(2,cleared,5);r.deny(true);
+ r.deliver({...initial,rev:5,phase:'offline'});await tick();
+ assert.match(r.ctx.letterPeers.summary(),/暂存失败/);
+ r.deliver({...initial,rev:6});
+ const latest=JSON.parse(JSON.stringify(r.wire));
+ latest.handover.systems[0].detail='新的模拟检查';
+ r.frame(3,latest,6);await tick();
+ assert.equal(r.get().handover.systems[0].detail,'新的模拟检查');
+ assert.equal(r.saved().handover.systems[0].detail,'旧的模拟检查');
+ assert.match(r.ctx.letterPeers.summary(),/暂存失败/,'new view hid an ongoing permission failure');
+ r.deny(false);await r.click('重试暂存');
+ assert.equal(r.ctx.unwritten,false);assert.equal(r.sent('edit').length,0);
+ assert.equal(r.saved().handover.systems[0].detail,'新的模拟检查');
+});
+
+test('required table and branding sections distinguish absence from an intentional empty table',()=>{
+ const d=project.blank('对外通知');
+ d.rows=[['合成事项','甲','待查']];d.headers=['事项','人员','状态'];
+ d.noticeLogos={left:'none',right:'none'};
+ const wire=peer.wire(d);
+ assert.deepEqual(peer.check({...wire,rows:[]}).rows,[]);
+ const accepted=['rows','headers','noticeLogos'].filter(k=>{
+  const partial={...wire};delete partial[k];
+  try{peer.check(partial);return true}catch{return false}
+ });
+ assert.deepEqual(accepted,[],'missing required sections silently fell back to defaults');
+});
+
+// A single shape fixture for the shared sparse transport, not a template.
+// Deleting a property must not be confused with replacing it by null or ''.
+test('structured edits preserve clear, delete, zero and undo across acknowledged snapshots',()=>{
+ const stream=peer.editStream(),copy=o=>JSON.parse(JSON.stringify(o));
+ const state={contract:{price:'5'},request:{project:'甲'},job:{note:'乙'},rect:{items:['丙']},
+  daily:{total:'2'},handover:{systems:[{bold:true}]},sheet:{count:1},rows:[['甲','乙','丙']],
+  headers:['甲','乙','丙'],noticeLogos:{left:'north'},marks:{body:[1]},typography:{title:14},generated:{p1:'甲'}};
+ const original=copy(state),snapshot=stream.packet(state,'one',1,0).draft;
+ Object.assign(state,{contract:{price:''},request:{project:null},job:{},rect:{items:[]},
+  daily:{total:'0'},sheet:{count:0},rows:[],marks:{},typography:{}});
+ state.handover.systems[0].bold=false;state.headers[0]='新';state.noticeLogos.left='none';delete state.generated;
+ const cleared=copy(state);
+ const apply=(d,packet)=>{
+  assert.ok(packet.patch);
+  for(const {p,d:del,v} of copy(packet.patch)){
+   const k=p.pop(),parent=p.reduce((obj,part)=>obj[part],d);
+   if(del)delete parent[k];else parent[k]=v;
+  }
+  return d;
+ };
+ assert.deepEqual(copy(snapshot),original);
+ assert.deepEqual(apply(copy(snapshot),stream.packet(state,'one',2,1)),cleared);
+ assert.deepEqual(apply(copy(cleared),stream.packet(original,'one',3,2)),original);
+ assert.deepEqual(copy(stream.packet(state,'one',4,1).draft),cleared,'old acknowledgement used as a patch base');
+});

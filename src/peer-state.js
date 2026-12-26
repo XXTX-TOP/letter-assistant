@@ -78,9 +78,12 @@ const peerPresentation=(()=>{
    const draft=docs.normalize(doc);
    if(draft.noticeLogos&&Object.values(draft.noticeLogos).some(v=>typeof v!=='string'))
     throw Error('自定义页眉图片仅随本机文稿保存。请在副本中选择内置标识后再共享。');
-   // A missing specialized section must not turn into local project defaults.
-   for(const key of ['daily','job','sheet','contract','request','rect']){
-    if(draft[key]&&!doc[key])throw Error('专用表单字段不完整，请核对协作版本和原稿。');
+   // A missing section must not turn into local project defaults. An
+   // explicitly empty table is valid. Optional formatting may be removed.
+   if(!Array.isArray(doc.rows)||!Array.isArray(doc.headers))
+    throw Error('表格字段不完整，请核对协作版本和原稿。');
+   for(const key of ['daily','job','sheet','contract','request','rect','handover','noticeLogos']){
+    if(draft[key]&&(!doc[key]||!Object.keys(doc[key]).length))throw Error('专用表单字段不完整，请核对协作版本和原稿。');
    }
    return draft;
   }
