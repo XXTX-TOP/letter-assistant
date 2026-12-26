@@ -43,11 +43,23 @@ run_case() {
             readelf -h -d "$binary" | grep -E 'Machine:|NEEDED'
             sha256sum "$binary"
             sh tests/linux/dtk-editor-window.sh "$binary" ;;
+        desktop-1|desktop-2)
+            scale=${1#desktop-}
+            private="$work/$1"
+            mkdir -m 700 "$private"
+            unset DISPLAY WAYLAND_DISPLAY SESSION_MANAGER XAUTHORITY DBUS_SESSION_BUS_ADDRESS
+            export HOME="$private" XDG_RUNTIME_DIR="$private" TMPDIR="$private"
+            export XDG_CONFIG_HOME="$private/config" XDG_DATA_HOME="$private/data"
+            export XDG_CACHE_HOME="$private/cache" XDG_STATE_HOME="$private/state"
+            export QT_QPA_PLATFORM=xcb QT_SCALE_FACTOR="$scale" QT_X11_NO_MITSHM=1
+            export LIBGL_ALWAYS_SOFTWARE=1
+            timeout 70s xvfb-run -a -s "-screen 0 $((1280*scale))x$((800*scale))x24 -nolisten tcp" \
+                dbus-run-session -- bash tests/linux/dtk-desktop.sh "$work/compiled/letter-dtk-editor" ;;
         *) exit 2 ;;
     esac
 }
 status=0
-for part in draft input window; do
+for part in draft input window desktop-1 desktop-2; do
     echo "DTK $part start"
     set +e
     (set -e; run_case "$part")

@@ -18,13 +18,16 @@ opts=(-o Dir::Etc::sourcelist=/tmp/sdk.list -o Dir::Etc::sourceparts=-
       -o APT::Update::Error-Mode=any)
 mkdir -p /tmp/dtk-indices/partial
 packages=(python3 g++ pkg-config binutils libdtk6widget-dev libdtk6gui-dev libdtk6core-dev
-          qt6-base-dev qt6-qpa-plugins fonts-noto-cjk)
+          qt6-base-dev qt6-qpa-plugins fonts-noto-cjk fonts-dejavu-core libxcb-cursor0
+          xvfb xauth openbox xdotool xclip x11-utils dbus-daemon passwd
+          python3-xlib python3-pil fcitx5 fcitx5-pinyin fcitx5-frontend-qt6)
 for base in https://community-packages.deepin.com/beige https://mirror.nju.edu.cn/deepin/beige; do
     printf 'deb %s crimson main\n' "$base" >/tmp/sdk.list
     echo "Deepin 25 SDK from $base"
     if apt-get "${opts[@]}" update &&
         apt-get "${opts[@]}" install -y --no-install-recommends "${packages[@]}"; then
         dpkg-query -W "${packages[@]}"
+        useradd --no-create-home --uid 10001 --home-dir /tmp/letter-vm --shell /usr/sbin/nologin letter-vm
         exit 0
     fi
 done
