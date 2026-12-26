@@ -9,6 +9,22 @@
 <style id="officeBaseFonts">
 @font-face{font-family:"Letter Fang";src:url("data:font/ttf;base64,%%FANG%%") format("truetype")}
 @font-face{font-family:"Letter Song";src:url("data:font/ttf;base64,%%SONG%%") format("truetype")}
+
+.letterCompletion{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:2px 0 4px;padding:3px 6px;color:var(--sub);font-size:12px;border-left:2px solid var(--accent);background:var(--subtle)}
+.letterCompletion[hidden]{display:none!important}
+.letterCompletionText{flex:1;min-width:80px;overflow-wrap:anywhere}
+.letterCompletionTextHidden{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+.letterCompletion[data-presentation=ghost]{justify-content:flex-end;background:transparent;border-left:0}
+.letterCompletionGhost{position:fixed;z-index:20;color:var(--sub);opacity:.62;pointer-events:none;user-select:none;white-space:pre;overflow:hidden;text-align:left;font-variant-ligatures:none}
+.letterCompletionGhost[hidden]{display:none!important}
+.letterCompletionMirror{position:fixed;left:-10000px;top:0;visibility:hidden;white-space:pre;pointer-events:none;box-sizing:content-box;margin:0;padding:0;border:0;text-align:left}
+.letterCompletion button{font-size:12px;min-height:24px;padding:2px 7px;white-space:nowrap}
+.letterCompletionAlternatives{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;max-width:100%}
+.letterCompletionAlternatives[hidden]{display:none}
+#letterLearnDialog{max-width:min(460px,90vw);padding:20px;border:1px solid var(--line);border-radius:12px;background:var(--subtle,#fff);color:var(--text);box-shadow:0 8px 36px #0003}
+#letterLearnDialog:not([open]){display:none}#letterLearnDialog::backdrop{background:#0004}
+#letterLearnDialog h3{margin-top:0}#letterLearnDialog p{line-height:1.5}#letterLearnDialog button{margin-right:8px}
+@media print{.letterCompletion,.letterCompletionGhost,.letterCompletionMirror,#letterLearnDialog,#letterLearnSettings{display:none!important}}
 </style>
 <style>
 *{box-sizing:border-box}

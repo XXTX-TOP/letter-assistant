@@ -94,10 +94,15 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 #if compiler(>=6.2)
     private var desktop: AnyObject?
 #endif
+    private let ofdReader = OfflineOFDReader()
+    @objc private func openOFDReader(_ sender:Any?) {ofdReader.show()}
     private let updates = UpdateMenu()
     private let spotlightTool = NativeSpotlightTool()
     private let helpBook = NativeHelp()
+    private let pdfReview = NativePDFReview()
+    private let officeLinks = NativeOfficeLinks()
     private let localAI = NativeAI()
+    private let localModelManager = NativeModelManager()
     private let languageTool = NativeLanguageTool()
     private lazy var peers = NativePeer(page)
     private lazy var vault = NativeVault(page)
@@ -163,9 +168,15 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         edit.addItem(.separator())
         let ai = edit.addItem(withTitle:"本地 AI 审阅…",action:#selector(openLocalAI),keyEquivalent:"")
         ai.target=self
+        let modelManager = edit.addItem(withTitle:"本地 AI 模型管理…",action:#selector(openModelManager),keyEquivalent:"")
+        modelManager.target=self
         let languageItem=edit.addItem(withTitle:"本机文字复核…",action:#selector(showLanguageReview),keyEquivalent:"")
         languageItem.target=self
         let editItem = NSMenuItem();menu.addItem(editItem);editItem.submenu=edit
+        let viewMenu = NSMenu(title:"阅读")
+        let viewItem=NSMenuItem();menu.addItem(viewItem);viewItem.submenu=viewMenu
+        let ofdItem=viewMenu.addItem(withTitle:"打开 OFD 阅读器（实验版）…",action:#selector(openOFDReader(_:)),keyEquivalent:"")
+        ofdItem.target=self
         NSApp.mainMenu = menu
         let config = WKWebViewConfiguration()
 #if arch(arm64)
@@ -218,6 +229,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         fileIntegrity.add(to:menu,owner:window)
 
         docKind.add(to:menu,owner:window)
+        pdfReview.installMenu(menu)
+        officeLinks.add(to:menu,owner:window)
         let toolMenu=NSMenu(title:"工具")
         let toolEntry=NSMenuItem()
         menu.addItem(toolEntry);toolEntry.submenu=toolMenu
@@ -234,9 +247,11 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         menu.addItem(helpEntry)
         helpEntry.submenu=help
         NSApp.helpMenu=help
-        let indexItem=help.addItem(withTitle:"本机 Spotlight 标题索引…",action:#selector(showSpotlightTitles),keyEquivalent:"")
-        indexItem.target=self
-        help.addItem(.separator())
+        if NativeSpotlightTool.registryID(Bundle.main.bundleIdentifier) != nil {
+            let indexItem=help.addItem(withTitle:"本机 Spotlight 标题索引…",action:#selector(showSpotlightTitles),keyEquivalent:"")
+            indexItem.target=self
+            help.addItem(.separator())
+        }
         let manual=help.addItem(withTitle:"工作联系函助手帮助",action:#selector(showGuide(_:)),keyEquivalent:"/")
         manual.image=NSImage(systemSymbolName:"lightbulb",accessibilityDescription:nil)
         manual.identifier = .init("guideButton")
@@ -262,6 +277,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps:true)
         web.loadFileURL(page,allowingReadAccessTo:page)
+    }
+    @objc private func openModelManager() {
+        localModelManager.show(in:window)
     }
     @objc private func openLocalAI() {
         localAI.open(window:window,web:web,trustedPage:page)
@@ -336,11 +354,13 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private var closingProof=false
     private var closeTimeout: Timer?
     func windowShouldClose(_ sender:NSWindow) -> Bool {
+        if officeLinks.blocksQuit {officeLinks.bringScanForQuit();return false}
         if approvedClose {return true}
         if closeCheck == nil {DispatchQueue.main.async {NSApp.terminate(nil)}}
         return false
     }
     func applicationShouldTerminate(_ sender:NSApplication) -> NSApplication.TerminateReply {
+        if officeLinks.blocksQuit {officeLinks.bringScanForQuit();return .terminateCancel}
         if approvedClose {return .terminateNow}
         if closeCheck != nil {return .terminateLater}
         if closingProof {return .terminateCancel}
@@ -396,11 +416,13 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             prompt.addButton(withTitle:"仍然退出")
             allowed=prompt.runModal() == .alertSecondButtonReturn
         }
-        approvedClose=allowed && !transfers.proofInProgress && confirmClose()
+        approvedClose=allowed && !transfers.proofInProgress && !officeLinks.blocksQuit && confirmClose()
+        if officeLinks.blocksQuit {officeLinks.bringScanForQuit()}
         NSApp.reply(toApplicationShouldTerminate:approvedClose)
     }
     func applicationDidBecomeActive(_ notification: Notification) { updates.activated() }
     func applicationWillTerminate(_ notification: Notification) {
+        officeLinks.stop()
         docKind.stop()
         if let helpBook {NSApp.unregisterUserInterfaceItemSearchHandler(helpBook)}
         quickLook.stop()
@@ -417,7 +439,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     @objc private func showSpeechTool() {speechTool.open(for:window)}
     @objc private func showSpotlightTitles() {spotlightTool.open(for:window)}
     func application(_ application:NSApplication,continue userActivity:NSUserActivity,restorationHandler:@escaping ([NSUserActivityRestoring])->Void)->Bool {
-        guard let window else {return false}
+        guard let window, NativeSpotlightTool.registryID(Bundle.main.bundleIdentifier) != nil else {return false}
         return spotlightTool.continueActivity(userActivity,for:window)
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }

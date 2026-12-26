@@ -1,0 +1,90 @@
+{
+  "qwen25": {
+    "repository": "mlx-community/Qwen2.5-1.5B-Instruct-4bit",
+    "revision": "8b403126fc14f14cfc99bb4cfa72ecbc129ea677",
+    "license": "Apache-2.0",
+    "disable_thinking": false,
+    "files": {
+      "added_tokens.json": {
+        "size": 605,
+        "git_blob_sha1": "482ced4679301bf287ebb310bdd1790eb4514232"
+      },
+      "config.json": {
+        "size": 784,
+        "git_blob_sha1": "d2741b5d6d48fa6f2ada841a2d6deb8a20137e5f"
+      },
+      "merges.txt": {
+        "size": 1671853,
+        "git_blob_sha1": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7"
+      },
+      "model.safetensors": {
+        "size": 868628559,
+        "sha256": "0979f33d1bc58afcf696d13f57977644e7b11a6f0eec3e631d8e9463d18c0717"
+      },
+      "model.safetensors.index.json": {
+        "size": 51569,
+        "git_blob_sha1": "87eb58d416654c6c0ef987be30f6981a3176ffae"
+      },
+      "special_tokens_map.json": {
+        "size": 613,
+        "git_blob_sha1": "ac23c0aaa2434523c494330aeb79c58395378103"
+      },
+      "tokenizer.json": {
+        "size": 7031673,
+        "git_blob_sha1": "d24314ef7f0afd1b678c2e24c767e19f24f86b0e"
+      },
+      "tokenizer_config.json": {
+        "size": 7308,
+        "git_blob_sha1": "482ccbc1096b0e9400e86e33f189681c2aebdab9"
+      },
+      "vocab.json": {
+        "size": 2776833,
+        "git_blob_sha1": "4783fe10ac3adce15ac8f358ef5462739852c569"
+      }
+    }
+  },
+  "qwen3": {
+    "repository": "mlx-community/Qwen3-1.7B-4bit",
+    "revision": "3b1b1768f8f8cf8351c712464f906e86c2b8269e",
+    "license": "Apache-2.0",
+    "files": {
+      "added_tokens.json": {
+        "size": 707,
+        "git_blob_sha1": "b54f9135e44c1e81047e8d05cb027af8bc039eed"
+      },
+      "config.json": {
+        "size": 937,
+        "git_blob_sha1": "0a78ffc3980b062021a450199988d0ed8537239d"
+      },
+      "merges.txt": {
+        "size": 1671853,
+        "git_blob_sha1": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7"
+      },
+      "model.safetensors": {
+        "size": 968080210,
+        "sha256": "0e86d9677e519323849eac1bc272caae88567a481ff188c431f70be543d9995f"
+      },
+      "model.safetensors.index.json": {
+        "size": 49731,
+        "git_blob_sha1": "8607d041b6549c15a4db85e7b4c5cf30d3ab890a"
+      },
+      "special_tokens_map.json": {
+        "size": 613,
+        "git_blob_sha1": "ac23c0aaa2434523c494330aeb79c58395378103"
+      },
+      "tokenizer.json": {
+        "size": 11422654,
+        "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+      },
+      "tokenizer_config.json": {
+        "size": 9706,
+        "git_blob_sha1": "7345216a0785dc7086e8c245b2a9d3896ce2b756"
+      },
+      "vocab.json": {
+        "size": 2776833,
+        "git_blob_sha1": "4783fe10ac3adce15ac8f358ef5462739852c569"
+      }
+    },
+    "disable_thinking": true
+  }
+}

@@ -1,0 +1,38 @@
+name: Windows shared completion parity
+on:
+  pull_request:
+    paths:
+      - 'data/**'
+      - '*completion_catalog.py'
+      - 'phrase_catalog.py'
+      - 'general_lexicon_catalog.py'
+      - 'src/*completion*.js'
+      - 'src/phrase-index.js'
+      - 'src/general-office-lexicon.js'
+      - 'src/professional-word-candidates.js'
+      - 'build.py'
+      - 'windows-native/bundle.py'
+      - 'windows-native/model.js'
+      - 'windows-native/vendor.py'
+      - 'tests/windows-completion-*'
+      - '.github/workflows/windows-shared-completion.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  same-quickjs-resource:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build actual Windows shared resource and verify pinned vendor
+        run: |
+          python3 -B build.py
+          python3 -B windows-native/bundle.py
+          python3 -B windows-native/vendor.py
+      - name: Compile exact pinned QuickJS and compare synthetic decisions
+        run: |
+          gcc -D_GNU_SOURCE -O2 -Idist/windows-native/qjs tests/windows-completion-quickjs.c dist/windows-native/qjs/{quickjs,dtoa,libregexp,libunicode}.c -o "${RUNNER_TEMP}/completion-proof" -lm -lpthread -ldl
+          node tests/windows-completion-parity.cjs "${RUNNER_TEMP}/completion-proof"

@@ -159,6 +159,12 @@ struct NativeSpotlightTest {
     }
     @MainActor static func exercise() async throws {
         mark("BEGIN: synthetic registry fixture")
+        for id in ["com.xxtx.letter-assistant","com.xxtx.letter-assistant.preview"] {
+            precondition(NativeSpotlightTool.registryID(id)==id)
+        }
+        precondition(NativeSpotlightTool.registryID(nil)==nil)
+        precondition(NativeSpotlightTool.registryID("com.xxtx.letter-assistant.intents-preview")==nil)
+        precondition(NativeSpotlightTool.registryID("com.xxtx.letter-spotlight-test")==nil)
         let root=FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("spotlight-proof-"+UUID().uuidString)
         try FileManager.default.createDirectory(at:root,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
         defer {try? FileManager.default.removeItem(at:root)}

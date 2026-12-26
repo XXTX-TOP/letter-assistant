@@ -34,9 +34,13 @@ def production_sources():
         files.append("NativeHelp")
     if (ROOT / "packaging/WordAddin.swift").is_file():
         files.append("WordAddin")
+    if (ROOT / "packaging/NativeSpotlight.swift").is_file():
+        files.append("NativeSpotlight")
     if (ROOT / "packaging/NativeAI.swift").is_file():
         files.append("NativeAI")
-    for name in ("NativeQuickLook", "NativeThumbnails", "NativeFileIntegrity", "NativeLanguage", "NativeSpeech", "NativeDocKind", "NativeSpotlight"):
+    if (ROOT / "packaging/NativeModelManager.swift").is_file():
+        files.append("NativeModelManager")
+    for name in ("NativeQuickLook", "NativeThumbnails", "NativeFileIntegrity", "NativeLanguage", "NativeSpeech", "NativeDocKind", "OFDReader", "NativePDFReview", "NativeOfficeLinks"):
         if (ROOT / "packaging" / (name + ".swift")).is_file():
             files.append(name)
     return [ROOT / "packaging" / (name + ".swift") for name in files]

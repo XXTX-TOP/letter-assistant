@@ -1,0 +1,800 @@
+{
+  "cases": 44,
+  "original_top1": 12,
+  "rule_top1": 22,
+  "hybrid_top1": 39,
+  "semantic_decisions": 29,
+  "locked_decisions": 11,
+  "rule_correct_regressions": 1,
+  "original_correct_regressions": 1,
+  "protected_failures": 0,
+  "ambiguous_failures": 0,
+  "categories": {
+    "protected": {
+      "n": 10,
+      "original": 5,
+      "rule": 10,
+      "hybrid": 10
+    },
+    "weak": {
+      "n": 28,
+      "original": 5,
+      "rule": 6,
+      "hybrid": 23
+    },
+    "ambiguous": {
+      "n": 6,
+      "original": 2,
+      "rule": 6,
+      "hybrid": 6
+    }
+  },
+  "cold_s": 11.453,
+  "warm_median_ms": 24.31,
+  "warm_max_ms": 51.04,
+  "model_path_median_ms": 25.14,
+  "model_path_max_ms": 51.04,
+  "max_rss_mib": 439.47,
+  "details": [
+    {
+      "case": 1,
+      "category": "protected",
+      "prefix": "消",
+      "hints": [
+        "灭火设施"
+      ],
+      "expected": [
+        "消防"
+      ],
+      "original": "消防",
+      "rule": "消防",
+      "actual": "消防",
+      "strong": [
+        "消防"
+      ],
+      "mode": "rule"
+    },
+    {
+      "case": 2,
+      "category": "protected",
+      "prefix": "消",
+      "hints": [
+        "喷淋"
+      ],
+      "expected": [
+        "消防"
+      ],
+      "original": "消防",
+      "rule": "消防",
+      "actual": "消防",
+      "strong": [
+        "消防"
+      ],
+      "mode": "rule"
+    },
+    {
+      "case": 3,
+      "category": "weak",
+      "prefix": "消",
+      "hints": [
+        "节约资源"
+      ],
+      "expected": [
+        "消耗"
+      ],
+      "original": "消防",
+      "rule": "消防",
+      "actual": "消耗",
+      "strong": [],
+      "mode": "semantic"
+    },
+    {
+      "case": 4,
+      "category": "weak",
+      "prefix": "消",
+      "hints": [
+        "卫生清洁"
+      ],
+      "expected": [
+        "消毒"
+      ],
+      "original": "消防",
+      "rule": "消防",
+      "actual": "消毒",
+      "strong": [],
+      "mode": "semantic"
+    },
+    {
+      "case": 5,
+      "category": "protected",
+      "prefix": "消",
+      "hints": [
+        "消防",
+        "能耗"
+      ],
+      "expected": [
+        "消防",
+        "消耗"
+      ],
+      "original": "消防",
+      "rule": "消防",
+      "actual": "消防",
+      "strong": [
+        "消防"
+      ],
+      "mode": "rule"
+    },
+    {
+      "case": 6,
+      "category": "weak",
+      "prefix": "水",
+      "hints": [
+        "抽水设备"
+      ],
+      "expected": [
+        "水泵"
+      ],
+      "original": "水表",
+      "rule": "水表",
+      "actual": "水泵",
+      "strong": [],
+      "mode": "semantic"
+    },
+    {
+      "case": 7,
+      "category": "weak",
+      "prefix": "水",
+      "hints": [
+        "计量用量"
+      ],
+      "expected": [
+        "水表"
+      ],
+      "original": "水表",
+      "rule": "水表",
+      "actual": "水表",
+      "strong": [],
+      "mode": "semantic"
+    },
+    {
+      "case": 8,
+      "category": "weak",
+      "prefix": "水",
+      "hints": [
+        "输水管线"
+      ],
+      "expected": [
+        "水管"
+      ],
+      "original": "水表",
+      "rule": "水管",
+      "actual": "水管",
+      "strong": [
+        "水管"
+      ],
+      "mode": "rule"
+    },
+    {
+      "case": 9,
+      "category": "weak",
+      "prefix": "水",
+      "hints": [
+        "地下取水"
+      ],
+      "expected": [
+        "水井"
+      ],
+      "original": "水表",
+      "rule": "水表",
+      "actual": "水井",
+      "strong": [],
+      "mode": "semantic"
+    },
+    {
+      "case": 10,
+      "category": "weak",
+      "prefix": "水",
+      "hints": [
+        "积水高度"
+      ],
+      "expected": [
+        "水位"
+      ],
+      "original": "水表",
+      "rule": "水表",
+      "actual": "水位",
+      "strong": [],
+      "mode": "semantic"
+    },
+    {
+      "case": 11,
+      "category": "ambiguous",
+      "prefix": "水",
+      "hints": [
+        "水泵运行",
+        "水位监测"
+      ],
+      "expected": [
+        "水泵",
+        "水位"
+      ],
+      "original": "水表",
+      "rule": "水泵",
+      "actual": "水泵",
+      "strong": [
+        "水泵",
+        "水位"
+      ],
+      "mode": "semantic"
+    },
+    {
+      "case": 12,
+      "category": "protected",
+      "prefix": "水",
+      "hints": [
+        "地下水井"
+      ],
+      "expected": [
+        "水井"
+      ],
+      "original": "水表",
+      "rule": "水井",
+      "actual": "水井",
+      "strong": [
+        "水井"
+      ],
+      "mode": "rule"
+    },
+    {
+      "case": 13,
+      "category": "weak",
+      "prefix": "电",
+      "hints": [
+        "升降设备"
+      ],
+      "expected": [
+        "电梯"
+      ],
+      "original": "电梯",
+      "rule": "电梯",
+      "actual": "电源",
+      "strong": [],
+      "mode": "semantic"
+    },
+    {
+      "case": 14,
+      "category": "weak",
+      "prefix": "电",
+      "hints": [
+        "线路安全"
+      ],
+      "expected": [
+        "电气",
+        "电缆"
+      ],
+      "original": "电梯",
+      "rule": "电梯",
+      "actual": "电气",
+      "strong": [],
+      "mode": "semantic"
+    },
+    {
+      "case": 15,
+      "category": "weak",
+      "prefix": "电",
+      "hints": [
+        "备用供电"
+      ],
+      "expected": [
+        "电源"
+      ],
+      "original": "电梯",
+      "rule": "电梯",
+      "actual": "电梯",
+      "strong": [],
+      "mode": "baseline"
+    },
+    {
+      "case": 16,
+      "category": "weak",
+      "prefix": "电",
+      "hints": [
+        "导线铺设"
+      ],
+      "expected": [
+        "电缆"
+      ],
+      "original": "电梯",
+      "rule": "电梯",
+      "actual": "电缆",
+      "strong": [],
+      "mode": "semantic"
+    },
+    {
+      "case": 17,
+      "category": "weak",
+      "prefix": "电",
+      "hints": [
+        "用电读数"
+      ],
+      "expected": [
+        "电表"
+      ],
+      "original": "电梯",
+      "rule": "电梯",
+      "actual": "电表",
+      "strong": [],
+      "mode": "semantic"
+    },
+    {
+      "case": 18,
+      "category": "ambiguous",
+      "prefix": "电",
+      "hints": [
+        "电梯运行",
+        "电缆敷设"
+      ],
+      "expected": [
+        "电梯",
+        "电缆"
+      ],
+      "original": "电梯",
+      "rule": "电梯",
+      "actual": "电梯",
+      "strong": [
+        "电梯",
+        "电缆"
+      ],
+      "mode": "baseline"
+    },
+    {
+      "case": 19,
+      "category": "protected",
+      "prefix": "电",
+      "hints": [
+        "电气安全"
+      ],
+      "expected": [
+        "电气"
+      ],
+      "original": "电梯",
+      "rule": "电气",
+      "actual": "电气",
+      "strong": [
+        "电气"
+      ],
+      "mode": "rule"
+    },
+    {
+      "case": 20,
+      "category": "weak",
+      "prefix": "通",
+      "hints": [
+        "空气交换"
+      ],
+      "expected": [
+        "通风"
+      ],
+      "original": "通风",
+      "rule": "通风",
+      "actual": "通风",
+      "strong": [],
+      "mode": "semantic"
+    },
+    {
+      "case": 21,
+      "category": "protected",
+      "prefix": "通",
+      "hints": [
+        "消防",
+        "消防疏散路线"
+      ],
+      "expected": [
+        "通道"
+      ],
+      "original": "通风",
+      "rule": "通道",
+      "actual": "通道",
+      "strong": [
+        "通道"
+      ],
+      "mode": "rule"
+    },
+    {
+      "case": 22,
+      "category": "weak",
+      "prefix": "通",
+      "hints": [
+        "出行管理"
+      ],
+      "expected": [
+        "通行"
+      ],
+      "original": "通风",
+      "rule": "通风",
+      "actual": "通行",
+      "strong": [],
+      "mode": "semantic"
+    },
+    {
+      "case": 23,
+      "category": "weak",
+      "prefix": "通",
+      "hints": [
+        "恢复电源"
+      ],
+      "expected": [
+        "通电"
+      ],
+      "original": "通风",
+      "rule": "通风",
+      "actual": "通电",
+      "strong": [],
+      "mode": "semantic"
+    },
+    {
+      "case": 24,
+      "category": "weak",
+      "prefix": "通",
+      "hints": [
+        "事项传达"
+      ],
+      "expected": [
+        "通知"
+      ],
+      "original": "通风",
+      "rule": "通风",
+      "actual": "通知",
+      "strong": [],
+      "mode": "semantic"
+    },
+    {
+      "case": 25,
+      "category": "ambiguous",
+      "prefix": "通",
+      "hints": [
+        "机械通风",
+        "人员通行"
+      ],
+      "expected": [
+        "通风",
+        "通行"
+      ],
+      "original": "通风",
+      "rule": "通风",
+      "actual": "通风",
+      "strong": [
+        "通风",
+        "通行"
+      ],
+      "mode": "semantic"
+    },
+    {
+      "case": 26,
+      "category": "protected",
+      "prefix": "通",
+      "hints": [
+        "公文通知"
+      ],
+      "expected": [
+        "通知"
+      ],
+      "original": "通风",
+      "rule": "通知",
+      "actual": "通知",
+      "strong": [
+        "通知"
+      ],
+      "mode": "rule"
+    },
+    {
+      "case": 27,
+      "category": "weak",
+      "prefix": "配",
+      "hints": [
+        "供电设备"
+      ],
+      "expected": [
+        "配电"
+      ],
+      "original": "配电",
+      "rule": "配电",
+      "actual": "配电",
+      "strong": [],
+      "mode": "semantic"
+    },
+    {
+      "case": 28,
+      "category": "weak",
+      "prefix": "配",
+      "hints": [
+        "辅助设施"
+      ],
+      "expected": [
+        "配套"
+      ],
+      "original": "配电",
+      "rule": "配电",
+      "actual": "配合",
+      "strong": [],
+      "mode": "semantic"
+    },
+    {
+      "case": 29,
+      "category": "weak",
+      "prefix": "配",
+      "hints": [
+        "资源安排"
+      ],
+      "expected": [
+        "配置"
+      ],
+      "original": "配电",
+      "rule": "配电",
+      "actual": "配合",
+      "strong": [],
+      "mode": "semantic"
+    },
+    {
+      "case": 30,
+      "category": "weak",
+      "prefix": "配",
+      "hints": [
+        "协作事项"
+      ],
+      "expected": [
+        "配合"
+      ],
+      "original": "配电",
+      "rule": "配电",
+      "actual": "配合",
+      "strong": [],
+      "mode": "semantic"
+    },
+    {
+      "case": 31,
+      "category": "ambiguous",
+      "prefix": "配",
+      "hints": [
+        "设备配置",
+        "工作配合"
+      ],
+      "expected": [
+        "配置",
+        "配合"
+      ],
+      "original": "配电",
+      "rule": "配置",
+      "actual": "配合",
+      "strong": [
+        "配置",
+        "配合"
+      ],
+      "mode": "semantic"
+    },
+    {
+      "case": 32,
+      "category": "protected",
+      "prefix": "配",
+      "hints": [
+        "电气配电"
+      ],
+      "expected": [
+        "配电"
+      ],
+      "original": "配电",
+      "rule": "配电",
+      "actual": "配电",
+      "strong": [
+        "配电"
+      ],
+      "mode": "rule"
+    },
+    {
+      "case": 33,
+      "category": "weak",
+      "prefix": "门",
+      "hints": [
+        "建筑开口"
+      ],
+      "expected": [
+        "门窗"
+      ],
+      "original": "门窗",
+      "rule": "门窗",
+      "actual": "门窗",
+      "strong": [],
+      "mode": "semantic"
+    },
+    {
+      "case": 34,
+      "category": "weak",
+      "prefix": "门",
+      "hints": [
+        "出入权限"
+      ],
+      "expected": [
+        "门禁"
+      ],
+      "original": "门窗",
+      "rule": "门窗",
+      "actual": "门禁",
+      "strong": [],
+      "mode": "semantic"
+    },
+    {
+      "case": 35,
+      "category": "weak",
+      "prefix": "门",
+      "hints": [
+        "开启锁具"
+      ],
+      "expected": [
+        "门锁"
+      ],
+      "original": "门窗",
+      "rule": "门窗",
+      "actual": "门锁",
+      "strong": [],
+      "mode": "semantic"
+    },
+    {
+      "case": 36,
+      "category": "weak",
+      "prefix": "门",
+      "hints": [
+        "框体偏移"
+      ],
+      "expected": [
+        "门框"
+      ],
+      "original": "门窗",
+      "rule": "门窗",
+      "actual": "门框",
+      "strong": [],
+      "mode": "semantic"
+    },
+    {
+      "case": 37,
+      "category": "weak",
+      "prefix": "门",
+      "hints": [
+        "开启扇"
+      ],
+      "expected": [
+        "门扇"
+      ],
+      "original": "门窗",
+      "rule": "门窗",
+      "actual": "门扇",
+      "strong": [],
+      "mode": "semantic"
+    },
+    {
+      "case": 38,
+      "category": "ambiguous",
+      "prefix": "门",
+      "hints": [
+        "门锁维修",
+        "门框变形"
+      ],
+      "expected": [
+        "门锁",
+        "门框"
+      ],
+      "original": "门窗",
+      "rule": "门锁",
+      "actual": "门锁",
+      "strong": [
+        "门锁",
+        "门框"
+      ],
+      "mode": "baseline"
+    },
+    {
+      "case": 39,
+      "category": "protected",
+      "prefix": "门",
+      "hints": [
+        "出入门禁"
+      ],
+      "expected": [
+        "门禁"
+      ],
+      "original": "门窗",
+      "rule": "门禁",
+      "actual": "门禁",
+      "strong": [
+        "门禁"
+      ],
+      "mode": "rule"
+    },
+    {
+      "case": 40,
+      "category": "weak",
+      "prefix": "排",
+      "hints": [
+        "污水排放"
+      ],
+      "expected": [
+        "排污"
+      ],
+      "original": "排水",
+      "rule": "排水",
+      "actual": "排水",
+      "strong": [],
+      "mode": "baseline"
+    },
+    {
+      "case": 41,
+      "category": "weak",
+      "prefix": "排",
+      "hints": [
+        "核查原因"
+      ],
+      "expected": [
+        "排查"
+      ],
+      "original": "排水",
+      "rule": "排水",
+      "actual": "排查",
+      "strong": [],
+      "mode": "semantic"
+    },
+    {
+      "case": 42,
+      "category": "weak",
+      "prefix": "排",
+      "hints": [
+        "排气设备"
+      ],
+      "expected": [
+        "排风"
+      ],
+      "original": "排水",
+      "rule": "排水",
+      "actual": "排风",
+      "strong": [],
+      "mode": "semantic"
+    },
+    {
+      "case": 43,
+      "category": "protected",
+      "prefix": "排",
+      "hints": [
+        "排水堵塞"
+      ],
+      "expected": [
+        "排水"
+      ],
+      "original": "排水",
+      "rule": "排水",
+      "actual": "排水",
+      "strong": [
+        "排水"
+      ],
+      "mode": "rule"
+    },
+    {
+      "case": 44,
+      "category": "ambiguous",
+      "prefix": "排",
+      "hints": [
+        "环境排污",
+        "风机排风"
+      ],
+      "expected": [
+        "排污",
+        "排风"
+      ],
+      "original": "排水",
+      "rule": "排污",
+      "actual": "排风",
+      "strong": [
+        "排污",
+        "排风"
+      ],
+      "mode": "semantic"
+    }
+  ]
+}

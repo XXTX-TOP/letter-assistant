@@ -40,6 +40,46 @@ const {render}=require('../src/engine.cjs');
    assert.match(d.suggestedFilename(),/-修订稿\.docx$/);
    await d.saveAs(file(name));
   };
+  // Independent virtual issuer IDs and dates. The filename can encode a
+  // sequence only (own export naming) or a full literal document number.
+  // A body date or digits in a general title are not treated as a number.
+  const idDir=file('identity-fixture');await fs.mkdir(idDir);
+  await render({subject:'虚构资料核对函',to:'虚构接收机构',org:'虚构甲单位',branch:'虚构乙部门',
+   stem:'XXDEMO',numberYear:'2027',numberMonth:'1',seq:'007',date:'2027-02-03',
+   signDate:'2027-02-04',sync:false,embed:false,body:'请核对虚构样本记录。'},idDir,{portable:true});
+  const originalIdentity=await fs.readFile(path.join(idDir,'letter.docx'));
+  const numberIssue='[data-word-issue-code="letter-filename-number-mismatch"]';
+  const dateIssue='[data-word-issue-code="letter-issue-sign-date-mismatch"]';
+  const importIdentity=async name=>{
+   await p.setInputFiles('#pickWord',{name,mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:originalIdentity});
+   await p.waitForFunction(n=>$('sourceName').textContent===n&&!$('importWord').disabled,name);
+  };
+  await importIdentity('20270203-008-虚构资料核对函.docx');
+  assert(await p.locator('#inspection').evaluate(el=>el.open));
+  assert.match(await p.innerText(numberIssue),/008.*007/);
+  assert.match(await p.innerText(dateIssue),/2027-02-03.*2027-02-04/);
+  assert.equal(await p.innerText('#changedOnly'),'已改 0');
+  assert.match(await p.innerText('#wordPaper'),/XXDEMO-2027-01-007/);
+  await importIdentity('20270203-007-虚构资料核对函.docx');
+  assert.equal(await p.locator(numberIssue).count(),0,'filename date month is not number month');
+  assert.equal(await p.locator(dateIssue).count(),1);
+  await importIdentity('XXDEMO-2027-02-007-虚构资料核对函.docx');
+  assert.match(await p.innerText(numberIssue),/XXDEMO-2027-02-007.*XXDEMO-2027-01-007/);
+  await importIdentity('虚构资料20270203-008室.docx');
+  assert.equal(await p.locator(numberIssue).count(),0);
+  assert.equal(await p.evaluate(()=>{
+   const code=wordSource.letterMeta('文件编号：XXDEMO-2027-01-007 发文日期：2027年2月3日');
+   const evaluate=(name,metadata=code,sign='2027-02-03',repeated=new Set())=>
+    wordReview.identityIssues({file:{name},repeated},metadata,sign).map(i=>i.code);
+   return [
+    evaluate('XXDEMO-2027-01-007-虚构资料.docx').length,
+    evaluate('20270230-008-虚构资料.docx').length,
+    evaluate('20270203-008-虚构资料.docx',{...code,code:null}).length,
+    evaluate('20270203-008-虚构资料.docx',code,'2027-02-04',new Set([1])).length,
+   ].every(x=>x===0);
+  }),true,'ambiguous/malformed/missing metadata not asserted as mismatch');
+  await p.click('#backDraft');
+  console.log('Imported synthetic letter identity consistency: explicit filename number and issue/sign date, no mutation, ambiguous names ignored PASS');
   // An unopened media part is never fetched by the reader. The saved
   // document must nevertheless retain every unchanged local ZIP record.
   await p.evaluate(()=>{
@@ -225,6 +265,14 @@ const {render}=require('../src/engine.cjs');
   await selectPart(dateAt,dateAt+2);await p.fill('#wordAfter','22');await p.click('#wordReplaceApply');
   assert.equal(await p.innerText('#changedOnly'),'已改 1');
   await save('date-only.docx');
+  await open('relative.docx');
+  assert.equal(await p.innerText('#sourceName'),'relative.docx');
+  assert.equal(await p.locator('#wordPaper img').count(),4);
+  await p.fill('#wordSearch','2025年11月21日');
+  const relativeSign=await entry.locator('textarea').inputValue(),relativeAt=relativeSign.indexOf('21日');
+  assert(relativeAt>=0); await selectPart(relativeAt,relativeAt+2);
+  await p.fill('#wordAfter','22'); await p.click('#wordReplaceApply');
+  await save('relative-revised.docx');
   // Two identical dates in one run with a photo between them. Edit just
   // the first date; a shorter date must leave the following photo in place.
   await p.setInputFiles('#rangesSource',file('compressed.docx'));
@@ -332,7 +380,7 @@ const {render}=require('../src/engine.cjs');
   await open('letter.docx','#load');
   assert.ok(await p.isVisible('#wordPanel'));
   const initial=await p.innerText('#wordPaper');
-  for(const f of ['invalid','blocked','locked','external','oversize','declaration','unsafe-path','short','crc']){
+  for(const f of ['invalid','blocked','locked','external','oversize','declaration','unsafe-path','short','crc','opc-escape','opc-percent','opc-scheme']){
    await open(f+'.docx');
    assert.equal(await p.innerText('#wordPaper'),initial);
    assert.equal(await p.innerText('#sourceName'),'letter.docx');
