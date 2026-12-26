@@ -1,6 +1,12 @@
 name: Desktop collaboration
 on:
   workflow_dispatch:
+    inputs:
+      focus:
+        description: '仅集成分支可做 Linux 协作诊断。发布及常规触发始终执行全部平台。'
+        type: choice
+        options: [all, linux-diagnostic]
+        default: all
   push:
     branches: ['codex/desktop-reconcile-169','codex/letter-peers','codex/letter16-platforms','codex/native-cache-1223']
     paths:
@@ -25,14 +31,17 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: desktop-peers-${{ github.ref }}
+  group: desktop-peers-${{ github.ref }}${{ github.ref == 'refs/heads/codex/integrate-105-112-1226' && inputs.focus == 'linux-diagnostic' && '-linux-diagnostic' || '' }}
   cancel-in-progress: true
 jobs:
   peer:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04,macos-26,macos-15-intel,windows-2025,windows-11-arm]
+        os: >-
+          ${{ fromJSON(github.event_name == 'workflow_dispatch' &&
+          github.ref == 'refs/heads/codex/integrate-105-112-1226' && inputs.focus == 'linux-diagnostic' &&
+          '["ubuntu-24.04"]' || '["ubuntu-24.04","macos-26","macos-15-intel","windows-2025","windows-11-arm"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
