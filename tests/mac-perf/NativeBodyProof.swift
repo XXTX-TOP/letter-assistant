@@ -45,6 +45,22 @@ import WebKit
         }
         let ok: Bool
         switch operation {
+        #if LETTER_BODY_PROFILE
+        case "focused":
+            replyHandler(panel.isVisible && panel.firstResponder === input && input.canLeave, nil)
+            return
+        case "compose-bench":
+            input.setMarkedText("jia", selectedRange: NSRange(location: 3, length: 0), replacementRange: current)
+            ok = input.hasMarkedText() && !input.canLeave
+        case "plain-bench", "commit-bench":
+            let confirm = operation == "commit-bench"
+            guard input.hasMarkedText() == confirm else { replyHandler(nil, "wrong marked state"); return }
+            let start = ProcessInfo.processInfo.systemUptime
+            input.insertText(confirm ? "家" : "甲", replacementRange: current)
+            let duration = (ProcessInfo.processInfo.systemUptime - start) * 1000
+            replyHandler(["ms": duration, "exact": input.failure == nil && !input.hasMarkedText()], nil)
+            return
+        #endif
         case "ready":
             ok = panel.isVisible && panel.firstResponder === input && input.string == original &&
                  input.selectedRange() == selected && input.canLeave && !history.canUndo

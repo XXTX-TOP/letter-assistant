@@ -12,7 +12,7 @@ const stats=values=>{
 };
 const input=$('body'),paper=$('sheets'),report={appkit:{},physicalDisplay:null,systemIME:null};
 await songReady;await document.fonts.ready;
-async function observe(el,action,expected,edited,middle){
+async function observe(el,action,expected,edited,middle,driver=send){
  const stamp=now();
  let arrived,painted,confirmed,expectedLength;
  const confirm=()=>{confirmed=now()};
@@ -52,11 +52,11 @@ async function observe(el,action,expected,edited,middle){
   }
   if(edited)changed.observe(paper,{subtree:true,childList:true,characterData:true});
   el.addEventListener('input',onInput,true);
-  send.postMessage(action);
+  driver.postMessage(action);
  });
  await tick();
  const frame=now();
- if(action==='commit')ensure(confirmed!==undefined&&confirmed<=painted,'composition not confirmed before render');
+ if(driver===send&&action==='commit')ensure(confirmed!==undefined&&confirmed<=painted,'composition not confirmed before render');
  return {confirmToDOM:confirmed===undefined?null:painted-confirmed,
   confirmToFrame:confirmed===undefined?null:frame-confirmed,dispatchToInput:arrived-stamp,inputToDOM:painted===undefined?null:painted-arrived,
   dispatchToFrame:frame-stamp,inputToFrame:frame-arrived};
@@ -211,6 +211,7 @@ async function sample(pages,n,control,photos,marked=false){
 }
 // The separate queue experiment reuses observe() without changing the
 // ordinary paired run or the desktop application.
+if(typeof compareNativeBody==='function')return compareNativeBody();
 if(typeof compareQueues==='function')return compareQueues();
 for(const [pages,n] of [[1,6],[10,250],[100,2770]]){
  await sample(pages,n,true);

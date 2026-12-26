@@ -11,7 +11,7 @@ import WebKit
     // WKWebView. Never synthesize system events, activate another process, or
     // register an input bridge in the desktop product or a local test run.
     private var inputProbe: Bool {
-        #if LETTER_WINDOW_PROOF
+        #if LETTER_WINDOW_PROOF || LETTER_BODY_PROFILE
         hosted
         #else
         hosted && ["appkit.js", "isolate.js"].contains(URL(fileURLWithPath: CommandLine.arguments[2]).lastPathComponent)
@@ -28,7 +28,9 @@ import WebKit
         guard CommandLine.arguments.count == 4 else { exit(64) }
         let probe = PreviewProbe()
         #if LETTER_BODY_PROOF || LETTER_WINDOW_PROOF
-        #if LETTER_BODY_PROOF
+        #if LETTER_BODY_PROFILE
+        let expectedScript = "native-body-profile.js"
+        #elseif LETTER_BODY_PROOF
         let expectedScript = "native-body-window.js"
         #else
         let expectedScript = "window-gui.js"
@@ -43,7 +45,12 @@ import WebKit
         let app = NSApplication.shared
         app.setActivationPolicy(probe.hosted ? .accessory : .prohibited)
         try probe.startProbe()
-        DispatchQueue.main.asyncAfter(deadline: .now() + (probe.hosted ? 90 : 16)) {
+        #if LETTER_BODY_PROFILE
+        let timeout = 300
+        #else
+        let timeout = probe.hosted ? 90 : 16
+        #endif
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(timeout)) {
             print("probe timed out")
             exit(2)
         }
@@ -150,7 +157,12 @@ import WebKit
                     data["webProcessRssBytes"] = NSNull()
                     let report = try JSONSerialization.data(withJSONObject: data, options: [.sortedKeys])
                     try report.write(to: URL(fileURLWithPath: CommandLine.arguments[3]), options: .atomic)
+                    #if LETTER_BODY_PROFILE
+                    let cases = data["cases"] as? [[String: Any]] ?? []
+                    print("profile", cases.count, data["stage"] ?? "finished", data["failure"] ?? "")
+                    #else
                     print(String(decoding: report, as: UTF8.self))
+                    #endif
                     #if LETTER_WINDOW_PROOF || LETTER_BODY_PROOF
                     guard data["passed"] as? Bool == true, data["visibleWebView"] as? Bool == true else { exit(6) }
                     #endif
