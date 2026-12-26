@@ -15,6 +15,9 @@ import CryptoKit
     var page: URL!
     var rows = [[String:Any]]()
     var progress = "setup"
+    var probeResults = [String:String]()
+    var store: WKWebsiteDataStore!
+    var storagePage: URL!
     var previous = [String:String]()
     let names = ["20260102-001-合成单页核对函.docx", "20260102-002-合成附图核对函.docx"]
 
@@ -36,13 +39,19 @@ import CryptoKit
               !probe.files.fileExists(atPath:probe.report.path) else { exit(64) }
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
-        probe.start()
+        guard #available(macOS 14.0, *) else {probe.fail("isolated WebKit profiles require macOS 14")}
+        // No default profile, no access to the user's store. The hosted VM is disposable.
+        probe.store = WKWebsiteDataStore(forIdentifier: UUID())
+        probe.storagePage = dir.appendingPathComponent("app/idb-probe.html")
+        try Data("<!doctype html><meta charset=utf-8>".utf8).write(to:probe.storagePage,options:.withoutOverwriting)
+        probe.checkStorage(persistent:false)
         DispatchQueue.main.asyncAfter(deadline:.now()+90) { probe.fail("timeout") }
         withExtendedLifetime(probe) { app.run() }
     }
 
-    func record(_ status:String, _ editor:[String:Any] = [:]) {
-        let data:[String:Any] = ["stage":progress, "status":status, "panels":rows, "editor":editor]
+    func record(_ status:String, _ editor:[String:Any] = [:], includeDisk:Bool=false) {
+        var data:[String:Any] = ["stage":progress, "status":status, "panels":rows, "editor":editor, "blobReadback":probeResults]
+        if includeDisk { data["disk"]=contents() }
         do {
             try JSONSerialization.data(withJSONObject:data,options:[.sortedKeys]).write(to:report,options:.atomic)
         } catch { exit(3) }
@@ -51,9 +60,49 @@ import CryptoKit
         record(reason)
         print("FAIL",progress,reason); fflush(stdout); exit(4)
     }
+    func checkStorage(persistent: Bool) {
+        let config=WKWebViewConfiguration()
+        config.websiteDataStore = persistent ? store : .nonPersistent()
+        guard config.websiteDataStore.isPersistent==persistent else {fail("wrong profile")}
+        progress=persistent ? "isolated" : "ephemeral"
+        web=WKWebView(frame:.zero,configuration:config)
+        web.navigationDelegate=self
+        web.loadFileURL(storagePage,allowingReadAccessTo:storagePage.deletingLastPathComponent())
+    }
+
+    // Same origin and bytes in both modes. Record the failure class only.
+    func readback(_ view: WKWebView) {
+        let js="""
+        let stage='open';
+        const read=req=>new Promise((ok,no)=>{req.onsuccess=()=>ok(req.result);req.onerror=()=>no(req.error)});
+        try{
+          const req=indexedDB.open('synthetic-idb-probe',1);
+          req.onupgradeneeded=()=>req.result.createObjectStore('payload');
+          const db=await read(req);
+          stage='write';
+          await new Promise((ok,no)=>{
+            const tx=db.transaction('payload','readwrite');
+            tx.onabort=()=>no(tx.error);tx.oncomplete=ok;
+            tx.objectStore('payload').put(new Blob(['test-body'],{type:'text/plain'}),'key');
+          });
+          stage='read';
+          const file=await read(db.transaction('payload').objectStore('payload').get('key'));
+          db.close();
+          return file instanceof Blob && (await file.text())==='test-body'?'ok':'mismatch';
+        }catch(e){return stage+'-'+String(e?.name||'Error').replace(/[^a-z]/ig,'').slice(0,48)}
+        """
+        view.callAsyncJavaScript(js,arguments:[:],in:nil,in:.page) { result in
+            guard let value=try? result.get() as? String else {self.fail("storage script")}
+            self.probeResults[self.progress]=value
+            self.record("probe")
+            view.navigationDelegate=nil
+            if self.progress=="ephemeral" { self.checkStorage(persistent:true) }
+            else { self.start() }
+        }
+    }
     func start() {
         let config=WKWebViewConfiguration()
-        config.websiteDataStore = .nonPersistent()
+        config.websiteDataStore = store
         let media=NativeMedia(page)
         config.setURLSchemeHandler(media,forURLScheme:"letterfont")
         config.userContentController.addScriptMessageHandler(media,contentWorld:.page,name:"photoThumbnail")
@@ -212,17 +261,21 @@ import CryptoKit
     }
 
     func webView(_ view:WKWebView,didFinish navigation:WKNavigation!) {
+        if progress=="ephemeral" || progress=="isolated" {
+            guard view.url?.resolvingSymlinksInPath().path==storagePage.path else {fail("probe page")}
+            readback(view);return
+        }
         guard progress=="navigation",view.url?.resolvingSymlinksInPath().path==page.path else {fail("page")}
         progress="export";record("pending")
         guard let js=try? String(contentsOfFile:"tests/mac-perf/word-dialog.js",encoding:.utf8) else {fail("fixture")}
         view.callAsyncJavaScript(js,arguments:[:],in:nil,in:.page) { result in
             guard let value=try? result.get() as? String,
                   let data=try? JSONSerialization.jsonObject(with:Data(value.utf8)) as? [String:Any] else {self.fail("script")}
-            guard data["ok"] as? Bool==true, self.rows.count==4,
+            guard self.probeResults["isolated"]=="ok", data["ok"] as? Bool==true, self.rows.count==4,
                   let hashes=data["hashes"] as? [String:String], hashes.count==2, hashes==self.contents() else {
-                self.record("editor or disk mismatch",data);exit(5)
+                self.record("editor or disk mismatch",data,includeDisk:true);exit(5)
             }
-            self.progress="zip pending";self.record("saved",data);exit(0)
+            self.progress="zip pending";self.record("saved",data,includeDisk:true);exit(0)
         }
     }
 }
