@@ -7,6 +7,7 @@ import argparse
 import json
 from pathlib import Path
 import platform
+import plistlib
 import runpy
 import subprocess
 
@@ -17,9 +18,15 @@ SOURCES = tuple(runpy.run_path(str(ROOT / "packaging/swift_build.py"))["SOURCES"
     "packaging/NativeIntents.swift",
 )
 RESOURCES = (
-    "dist/macos/LetterAssistant.html", "fonts/LetterFang.ttf", "fonts/Song.ttf",
+    "dist/macos/LetterAssistant.html", "dist/macos/OFDReader.html",
+    "packaging/ofd/THIRD-PARTY-NOTICES.txt", "LICENSE", "packaging/DocKindModel.json",
+    "local_ai/qwen.py", "local_ai/qwen_manifest.json", "local_ai/qwen_runtime.json",
+    "local_ai/model_manager.py", "local_ai/requirements-macos-arm64-py312.txt",
+    "fonts/LetterFang.ttf", "fonts/Song.ttf",
     "fonts/Font-notice.txt", "fonts/Noto-OFL.txt", "fonts/Zhuque-OFL.txt", "packaging/Letter.icns",
 )
+if "packaging/NativeSemanticCompletion.swift" in SOURCES:
+    RESOURCES += ("local_ai/completion.py", "local_ai/completion_candidates.json", "local_ai/completion_grammar.json")
 TARGET = "LetterIntentsPreview"
 BUNDLE_ID = "com.xxtx.letter-assistant.intents-preview"
 
@@ -36,7 +43,18 @@ def plist(value):
     return q(value)
 
 
-def generate_project(folder, root=ROOT):
+def verify_preview(app, root=ROOT):
+    info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+    if info.get("CFBundleIdentifier") != BUNDLE_ID:
+        raise SystemExit("Unexpected preview bundle identifier")
+    resources = app / "Contents/Resources"
+    for name in RESOURCES:
+        packed = resources / Path(name).name
+        if not packed.is_file() or packed.is_symlink() or packed.read_bytes() != (root / name).read_bytes():
+            raise SystemExit(f"Missing or altered preview resource: {name}")
+
+
+def generate_project(folder, root=ROOT, sources=SOURCES):
     objects = {}
 
     def obj(isa, **fields):
@@ -46,7 +64,7 @@ def generate_project(folder, root=ROOT):
 
     source_refs, source_builds = [], []
     resource_refs, resource_builds = [], []
-    for name in SOURCES:
+    for name in sources:
         ref = obj("PBXFileReference", lastKnownFileType="sourcecode.swift", path=str(root / name), sourceTree="<absolute>")
         source_refs.append(ref)
         source_builds.append(obj("PBXBuildFile", fileRef=ref))
@@ -58,7 +76,7 @@ def generate_project(folder, root=ROOT):
                   includeInIndex="0", sourceTree="BUILT_PRODUCTS_DIR")
     products = obj("PBXGroup", children=[product], name="Products", sourceTree="<group>")
     group = obj("PBXGroup", children=source_refs + resource_refs + [products], sourceTree="<group>")
-    sources = obj("PBXSourcesBuildPhase", buildActionMask="2147483647", files=source_builds, runOnlyForDeploymentPostprocessing="0")
+    source_phase = obj("PBXSourcesBuildPhase", buildActionMask="2147483647", files=source_builds, runOnlyForDeploymentPostprocessing="0")
     frameworks = obj("PBXFrameworksBuildPhase", buildActionMask="2147483647", files=[], runOnlyForDeploymentPostprocessing="0")
     resources = obj("PBXResourcesBuildPhase", buildActionMask="2147483647", files=resource_builds, runOnlyForDeploymentPostprocessing="0")
     common = {
@@ -79,13 +97,14 @@ def generate_project(folder, root=ROOT):
         # The existing @main entry is in main.swift; preserve the shipping
         # swiftc parse-as-library compilation mode in the Xcode target.
         "OTHER_SWIFT_FLAGS": ["-parse-as-library"],
-        "OTHER_LDFLAGS": ["-framework", "Cocoa", "-framework", "WebKit"],
+        "OTHER_LDFLAGS": ["-framework", "Cocoa", "-framework", "WebKit"] +
+                          (["-lsqlite3"] if "packaging/NativeFilingSQLite.swift" in sources else []),
         "INFOPLIST_KEY_NSSpeechRecognitionUsageDescription": "仅在您选定本机录音并开始识别时，使用本地语音模型转写，不启动麦克风或上传录音。",
         "INFOPLIST_KEY_NSAppleEventsUsageDescription": "预览仅供文种切换验证，用户主动选择核对时方可打开本机 Word 副本。",
         "INFOPLIST_KEY_NSLocalNetworkUsageDescription": "仅在用户选择同网协作时使用。",
     }, name="Debug")
     target_configs = obj("XCConfigurationList", buildConfigurations=[target_config], defaultConfigurationIsVisible="0", defaultConfigurationName="Debug")
-    target = obj("PBXNativeTarget", buildConfigurationList=target_configs, buildPhases=[sources, frameworks, resources],
+    target = obj("PBXNativeTarget", buildConfigurationList=target_configs, buildPhases=[source_phase, frameworks, resources],
                  buildRules=[], dependencies=[], name=TARGET, productName=TARGET, productReference=product,
                  productType="com.apple.product-type.application")
     project = obj("PBXProject", attributes={"LastUpgradeCheck":"2600"}, buildConfigurationList=project_configs,
@@ -110,6 +129,7 @@ def main():
     if platform.system() != "Darwin":
         raise SystemExit("App Intents metadata proof requires macOS Xcode.")
     subprocess.run(["python3", "build.py", "--macos"], cwd=ROOT, check=True)
+    subprocess.run(["python3", "-B", "packaging/ofd/build.py"], cwd=ROOT, check=True)
     for name in list(SOURCES) + list(RESOURCES):
         if not (ROOT / name).is_file():
             raise SystemExit(f"Required preview input missing: {name}")
@@ -123,6 +143,7 @@ def main():
         print((output / "build.log").read_text()[-16000:])
         raise SystemExit(result.returncode)
     app = output / "Build" / (TARGET + ".app")
+    verify_preview(app)
     metadata = [p for p in app.rglob("*") if p.is_dir() and p.name.lower() == "metadata.appintents"]
     extracted = (output / "build.log").read_text()
     if "ExtractAppIntentsMetadata" not in extracted or not metadata:

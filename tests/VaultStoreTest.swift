@@ -3,6 +3,19 @@ import CryptoKit
 
 @main struct VaultStoreTest {
     static func digest(_ b:Data)->String {SHA256.hash(data:b).map{String(format:"%02x",$0)}.joined()}
+    static func checkServiceNames() {
+        let release="com.xxtx.letter-assistant"
+        let preview=release+".preview",intents=release+".intents-preview"
+        precondition(VaultKeychainScope.service(for:release,intentsPreview:false)=="com.xxtx.letter-assistant.drive.v1")
+        precondition(VaultKeychainScope.service(for:preview,intentsPreview:false)=="com.xxtx.letter-assistant.preview.drive.v1")
+        precondition(VaultKeychainScope.service(for:intents,intentsPreview:true)=="com.xxtx.letter-assistant.intents-preview.drive.v1")
+        for id in [release,preview] {precondition(VaultKeychainScope.service(for:id,intentsPreview:true)==nil)}
+        precondition(VaultKeychainScope.service(for:intents,intentsPreview:false)==nil)
+        for mode in [false,true] {
+            precondition(VaultKeychainScope.service(for:nil,intentsPreview:mode)==nil)
+            precondition(VaultKeychainScope.service(for:release+".unknown",intentsPreview:mode)==nil)
+        }
+    }
     static func main() async throws {
         let env=ProcessInfo.processInfo.environment
         let hosted = env["GITHUB_ACTIONS"]=="true" && env["RUNNER_ENVIRONMENT"]=="github-hosted"
@@ -14,6 +27,7 @@ import CryptoKit
         #else
         precondition(hosted)
         #endif
+        checkServiceNames()
         let fm=FileManager.default
         let place=fm.temporaryDirectory.appendingPathComponent("DriveTests-"+UUID().uuidString,isDirectory:true)
         try fm.createDirectory(at:place,withIntermediateDirectories:true)

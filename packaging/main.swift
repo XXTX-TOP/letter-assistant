@@ -218,8 +218,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         menu.addItem(first)
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "关于工作联系函助手", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
-#if LETTER_APP_INTENTS_PREVIEW && canImport(AppIntents)
-        let preview=Bundle.main.bundleIdentifier=="com.xxtx.letter-assistant.intents-preview"
+#if LETTER_APP_INTENTS_PREVIEW
+        let preview=true
 #else
         let preview=Bundle.main.bundleIdentifier=="com.xxtx.letter-assistant.preview"
 #endif

@@ -2,6 +2,7 @@
 from pathlib import Path
 import importlib.util
 import runpy
+import plistlib
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
@@ -22,6 +23,42 @@ with tempfile.TemporaryDirectory() as tmp:
     assert build.SOURCES == expected and len(set(expected)) == len(expected)
     for path in build.SOURCES + build.RESOURCES:
         assert str(root / path) in source, path
+    assert {"dist/macos/OFDReader.html", "packaging/ofd/THIRD-PARTY-NOTICES.txt"} <= set(build.RESOURCES)
+    assert len({Path(name).name for name in build.RESOURCES}) == len(build.RESOURCES)
+    for name in build.RESOURCES:
+        if not name.startswith("dist/"):
+            assert (root / name).is_file(), name
+    sqlite = "packaging/NativeFilingSQLite.swift"
+    without = tuple(s for s in expected if s != sqlite)
+    for include in [False, True]:
+        variant = Path(tmp) / f"SQLite-{include}.xcodeproj"
+        build.generate_project(variant, root=root, sources=without + ((sqlite,) if include else ()))
+        generated = (variant / "project.pbxproj").read_text()
+        assert generated.count('"-lsqlite3"') == generated.count(sqlite) == int(include)
+    # Fake directories and bytes only. No system services or application launch.
+    fake = Path(tmp) / "fixture"
+    app = fake / "Preview.app"
+    packed = app / "Contents/Resources"
+    packed.mkdir(parents=True)
+    info = app / "Contents/Info.plist"
+    for name in build.RESOURCES:
+        (fake / name).parent.mkdir(parents=True, exist_ok=True)
+        (fake / name).write_text(name)
+        (packed / Path(name).name).write_text(name)
+    def rejected():
+        try:
+            build.verify_preview(app, fake)
+        except SystemExit:
+            return
+        raise AssertionError("unsafe app fixture accepted")
+    info.write_bytes(plistlib.dumps({"CFBundleIdentifier": "com.xxtx.letter-assistant"}))
+    rejected()
+    info.write_bytes(plistlib.dumps({"CFBundleIdentifier": build.BUNDLE_ID}))
+    build.verify_preview(app, fake)
+    (packed / "OFDReader.html").write_text("stale")
+    rejected()
+    (packed / "OFDReader.html").unlink()
+    rejected()
     # The proof does not replace shipping compiler input or update identity.
     shipping = (root / "packaging/swift_build.py").read_text()
     packaging = (root / "packaging/macos.sh").read_text()

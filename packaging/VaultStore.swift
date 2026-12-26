@@ -43,9 +43,25 @@ private func fingerprint(_ url:URL,folder:Bool=false)throws->String {
     return folder ? identity:"\(identity)-\(info.st_size)-\(info.st_mtimespec.tv_sec)-\(info.st_mtimespec.tv_nsec)"
 }
 
+// A mislabelled preview or a headless fixture must never inherit the release service.
+enum VaultKeychainScope {
+    static func service(for id:String?,intentsPreview:Bool)->String? {
+        guard let id else {return nil}
+        if intentsPreview {
+            guard id=="com.xxtx.letter-assistant.intents-preview" else {return nil}
+        } else {
+            guard id=="com.xxtx.letter-assistant" || id=="com.xxtx.letter-assistant.preview" else {return nil}
+        }
+        return id+".drive.v1"
+    }
+}
+
 private enum SyncKey {
-    static let service=Bundle.main.bundleIdentifier=="com.xxtx.letter-assistant.preview"
-        ? "com.xxtx.letter-assistant.preview.drive.v1" : "com.xxtx.letter-assistant.drive.v1"
+#if LETTER_APP_INTENTS_PREVIEW
+    static let service=VaultKeychainScope.service(for:Bundle.main.bundleIdentifier,intentsPreview:true)
+#else
+    static let service=VaultKeychainScope.service(for:Bundle.main.bundleIdentifier,intentsPreview:false)
+#endif
     static func code(_ key:SymmetricKey,_ tag:String)->Data {
         Data(HMAC<SHA256>.authenticationCode(for:Data(tag.utf8),using:key))
     }
@@ -68,12 +84,13 @@ private enum SyncKey {
         guard result==kCCSuccess else {throw VaultFailure.unavailable}
         return SymmetricKey(data:material)
     }
-    static func query(_ account:String)->[String:Any] {
-        [kSecClass as String:kSecClassGenericPassword,kSecAttrAccount as String:account,
+    static func query(_ account:String)->[String:Any]? {
+        guard let service else {return nil}
+        return [kSecClass as String:kSecClassGenericPassword,kSecAttrAccount as String:account,
          kSecAttrService as String:service,kSecAttrSynchronizable as String:false]
     }
     static func save(_ key:SymmetricKey,for account:String)->Bool {
-        let q=query(account)
+        guard let q=query(account) else {return false}
         var data=key.withUnsafeBytes {Data($0)}
         defer {data.resetBytes(in:0..<32)}
         var attributes=q
@@ -86,7 +103,7 @@ private enum SyncKey {
         return result==errSecSuccess
     }
     static func load(_ account:String)throws->SymmetricKey {
-        var q=query(account)
+        guard var q=query(account) else {throw VaultFailure.unavailable}
         q[kSecMatchLimit as String]=kSecMatchLimitOne
         q[kSecReturnData as String]=true
         let context=LAContext();context.interactionNotAllowed=true
@@ -98,7 +115,8 @@ private enum SyncKey {
         return SymmetricKey(data:data)
     }
     static func forget(_ account:String)->Bool {
-        let result=SecItemDelete(query(account) as CFDictionary)
+        guard let q=query(account) else {return false}
+        let result=SecItemDelete(q as CFDictionary)
         return result==errSecSuccess || result==errSecItemNotFound
     }
 }
@@ -295,7 +313,7 @@ actor VaultStore {
         return try session(folder,marker:file,secret:secret,save:remember)
     }
     func resume()throws->Access? {
-        guard let saved=prefs.dictionary(forKey:Self.preference),let id=saved["id"] as? String,
+        guard SyncKey.service != nil,let saved=prefs.dictionary(forKey:Self.preference),let id=saved["id"] as? String,
               let bookmark=saved["path"] as? Data else {return nil}
         var stale=false
         let url=try URL(resolvingBookmarkData:bookmark,options:[.withoutUI,.withoutMounting],relativeTo:nil,bookmarkDataIsStale:&stale)
@@ -308,6 +326,7 @@ actor VaultStore {
     func forget()->Bool {
         transfer=nil;location=nil;key=nil;identity="";marker=Data();verified.removeAll()
         cursor="";folderStamp="";lastNames.removeAll()
+        guard SyncKey.service != nil else {return false}
         let id=prefs.dictionary(forKey:Self.preference)?["id"] as? String
         prefs.removeObject(forKey:Self.preference);markerIdentity=""
         if let id=id {return SyncKey.forget(id)}
