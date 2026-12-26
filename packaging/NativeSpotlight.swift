@@ -4,6 +4,21 @@ import CoreSpotlight
 import UniformTypeIdentifiers
 
 enum LocalSpotlightError: Error {case invalidFile, invalidTitle, unsafeRegistry, capacity, unavailable}
+// Device capability and the result of a protected write are separate signals.
+// Keep the authorization journal on failure. Never echo NSError payloads.
+enum SpotlightFeedback {
+    static func failure(_ error:Error)->String {
+        let e=error as NSError
+        let code=e.domain==CSIndexErrorDomain ? CSIndexError.Code(rawValue:e.code):nil
+        if (error as? LocalSpotlightError) == .unavailable || code == .indexUnavailableError {
+            return "Spotlight 索引服务暂不可用，操作未获确认。本机登记已保留，原文件未改动。请稍后核对登记，避免重复添加。"
+        }
+        if code == .indexingUnsupported {
+            return "此设备不支持 Spotlight 索引。本机登记已保留，原文件未改动。"
+        }
+        return "操作未完成。已保留可能尚需移除的登记，请核对系统索引和本机目录。"
+    }
+}
 struct SpotlightRecord: Codable {
     let id: UUID
     let title: String
@@ -229,8 +244,9 @@ final class SpotlightSheet:NSObject {
         items.removeAllItems()
         items.addItems(withTitles:rows.map{$0.title+($0.submitted ? " · 已提交":" · 未确认")})
         if let id,let i=rows.firstIndex(where:{$0.id==id}) {items.selectItem(at:i)}
+        let hint=CSSearchableIndex.isIndexingAvailable() ? "系统搜索可能延迟更新。":"系统暂不支持添加索引。"
         status.stringValue=readFailed ? "本地登记无法核实。请检查受保护的目录或清空本工具的索引。":
-            "本机登记 \(rows.count) 项；系统索引可用：\(CSSearchableIndex.isIndexingAvailable() ? "是":"否")。提交/删除回执可能需要时间反映到系统搜索。"
+            "本机登记 \(rows.count) 项，未确认 \(rows.filter{!$0.submitted}.count) 项。"+hint
         update()
     }
     private func update() {
@@ -244,7 +260,7 @@ final class SpotlightSheet:NSObject {
         Task{[weak self] in
             guard let self else {return}
             let message:String
-            do {message=try await operation()} catch {message="操作未完成。已保留可能尚需移除的登记；请核对系统索引和本机目录。"}
+            do {message=try await operation()} catch {message=SpotlightFeedback.failure(error)}
             busy=false;reload();status.stringValue=message
         }
     }
