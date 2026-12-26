@@ -10,15 +10,23 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 )
 
 func TestMain(m *testing.M) {
-	if os.Getenv("GITHUB_ACTIONS") != "true" || os.Getenv("RUNNER_ENVIRONMENT") != "github-hosted" {
-		fmt.Fprintln(os.Stderr, "Run the peer suite only on GitHub-hosted runners")
+	allowed := os.Getenv("GITHUB_ACTIONS") == "true"
+	if runtime.GOOS == "darwin" {
+		allowed = allowed && exec.Command("/bin/bash", "../tests/mac-ci-runtime.sh").Run() == nil
+	} else {
+		allowed = allowed && os.Getenv("RUNNER_ENVIRONMENT") == "github-hosted"
+	}
+	if !allowed {
+		fmt.Fprintln(os.Stderr, "Run the peer suite on GitHub-hosted runners or an isolated Apple Silicon VM")
 		os.Exit(2)
 	}
 	os.Exit(m.Run())
