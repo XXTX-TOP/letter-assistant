@@ -74,6 +74,55 @@ with zipfile.ZipFile(folder/'notice-default.docx') as native:
             assert native.read('word/'+path)==expected
     print('Default notice marks match the two approved PNGs and SVGs by side')
 
+# The four placements are red, blue, portrait JPEG, red again. Inspect
+# the emitted relationships and painted PDF objects, not just file sizes.
+def check_dispatch_photos(folder):
+    blocks=json.loads((folder/'dispatch-photos.json').read_bytes())['blocks']
+    captions=['甲图','乙图','丙图','丁图复核']
+    assert [b['caption'] for b in blocks]==captions
+    pdf=PdfReader(folder/'dispatch-photos.pdf',strict=True)
+    assert len(pdf.pages)==5
+    with zipfile.ZipFile(folder/'dispatch-photos.docx') as doc:
+        root=ET.fromstring(doc.read('word/document.xml'))
+        links={e.get('Id'):e.get('Target') for e in ET.fromstring(doc.read('word/_rels/document.xml.rels'))}
+        drawings=root.findall('.//{*}inline')
+        assert len(drawings)==4
+        embed='{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed'
+        paras=root.findall('.//{*}p')
+        photos=[i for i,p in enumerate(paras) if p.find('.//{*}inline') is not None]
+        assert len(photos)==4
+        ids=[]
+        for i,(b,drawing) in enumerate(zip(blocks,drawings)):
+            pos=photos[i]
+            assert paras[pos].find('{*}pPr/{*}pageBreakBefore') is not None
+            assert paras[pos].find('{*}pPr/{*}keepNext') is not None
+            label=f'附图{i+1}{captions[i]}'
+            assert ''.join(''.join(paras[pos+1].itertext()).split())==label
+            photo=b['pics'][0]
+            raw=base64.b64decode(photo['url'].split(',',1)[1],validate=True)
+            link=links[drawing.find('.//{*}blip').get(embed)]
+            assert doc.read('word/'+link)==raw,(i,link)
+            extent=drawing.find('{*}extent')
+            page=pdf.pages[i+1]
+            assert label in ''.join(page.extract_text().split())
+            ops=page.get_contents().operations
+            key=f'/I{301+i}'
+            assert [str(a[0]) for a,op in ops if op==b'Do']==[key]
+            matrix,=[a for a,op in ops if op==b'cm']
+            for units,points in zip(('cx','cy'),(matrix[0],matrix[3])):
+                assert abs(int(extent.get(units))/12700-float(points))<0.001,(i,units)
+            obj=page['/Resources']['/XObject'][key]
+            ids.append(obj.indirect_reference.idnum)
+            w,h=obj['/Width'],obj['/Height']
+            assert (w,h)==(photo['w'],photo['h'])
+            mid=3*((h//2)*w+w//2)
+            rgb=obj.get_data()[mid:mid+3]
+            assert len(rgb)==3 and rgb.index(max(rgb))==[0,2,1,0][i],(i,rgb)
+        assert ids[0]==ids[3] and len(set(ids))==3,ids
+    print('Four captions, DOCX originals, PDF placement sizes, colors and duplicate reuse checked')
+
+check_dispatch_photos(folder)
+
 # A two-unit UTF-16 character must produce one CID, an intact ToUnicode
 # mapping and exactly its original Song outline in the embedded font.
 pdf=PdfReader(folder/'extended.pdf',strict=True)

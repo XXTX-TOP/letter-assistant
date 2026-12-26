@@ -41,15 +41,29 @@ inline void inspect(const Bytes& bytes,bool allowJPEG){
     }else{
         // Bound JPEG dimensions before requesting a decoded GDI+ bitmap.
         require(allowJPEG&&bytes.size()>12&&word(0)==0xffd8);
-        for(size_t i=2;i+4<bytes.size();){
+        // SOF describes the frame, not a complete JPEG. Walk marker lengths
+        // and scan data so thumbnail EOI bytes in APP segments do not count.
+        bool frame=false,scan=false,data=false;
+        for(size_t i=2;i<bytes.size();){
+            if(scan&&bytes[i]!=0xff){data=true;++i;continue;}
             require(bytes[i]==0xff);
             while(i<bytes.size()&&bytes[i]==0xff)++i;
-            require(i+3<=bytes.size());
+            require(i<bytes.size());
             const auto tag=bytes[i++];
+            if(scan&&tag==0){data=true;continue;}
+            if(scan&&tag>=0xd0&&tag<=0xd7)continue;
+            if(scan){require(data);scan=false;}
+            if(tag==0xd9){require(frame&&data);return;}
+            require(tag!=0&&tag!=0xd8&&i+2<=bytes.size());
             const auto size=word(i);
-            require(size>=2&&size<=bytes.size()-i&&tag!=0xda&&tag!=0xd9);
-            if(tag==0xc0||tag==0xc1||tag==0xc2){
-                require(size>=8&&dimensions(word(i+5),word(i+3),true));return;
+            require(size>=2&&size<=bytes.size()-i);
+            if(tag>=0xc0&&tag<=0xcf&&tag!=0xc4&&tag!=0xc8&&tag!=0xcc){
+                require(!frame&&tag<=0xc2&&size>=11&&size==8u+3u*bytes[i+7]);
+                require(dimensions(word(i+5),word(i+3),true));
+                frame=true;
+            }else if(tag==0xda){
+                require(frame&&size>=8&&size==6u+2u*bytes[i+2]);
+                scan=true;data=false;
             }
             i+=size;
         }

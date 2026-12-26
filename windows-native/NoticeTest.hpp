@@ -23,7 +23,16 @@ static void testDispatchPhotos(Engine& host){
     Engine guest;
     const auto red=colorMark(Gdiplus::Color(255,205,30,30)).png;
     const auto blue=colorMark(Gdiplus::Color(255,20,40,190)).png;
-    const auto green=colorImage(Gdiplus::Color(255,10,180,10),96,32,true);
+    const auto green=colorImage(Gdiplus::Color(255,10,180,10),32,96,true);
+    notice::inspect(green,true);
+    auto cut=green;
+    const Bytes endMarker{0xff,0xd9};
+    auto end=std::find_end(cut.begin(),cut.end(),endMarker.begin(),endMarker.end());
+    require(end!=cut.end());
+    cut.erase(end,cut.end());
+    bool rejected=false;
+    try{notice::inspect(cut,true);}catch(const std::runtime_error&){rejected=true;}
+    require(rejected&&notice::dimensions(12000,2000,true)&&!notice::dimensions(12001,1,true));
     const std::vector<Bytes> originals{red,blue,green,red};
     host.call("peerReset");
     host.call("init","印发通知");
@@ -74,7 +83,12 @@ static void testDispatchPhotos(Engine& host){
         require(paper.noticeImages.at(id)==originals[i]);
         require(std::any_of(page.begin(),page.end(),[&](const auto& shape){return shape.type==Content::Photo&&shape.font==id;}));
     }
-    require(guest.docx().size()>0&&!paperpdf::Writer().render(paper).empty());
+    const auto word=guest.docx();
+    const auto pdf=paperpdf::Writer().render(paper);
+    require(word.size()>0&&!pdf.empty());
+    save("dispatch-photos.json",reopened);
+    save("dispatch-photos.docx",{reinterpret_cast<const char*>(word.data()),word.size()});
+    save("dispatch-photos.pdf",pdf);
     TestSurface target;Theme theme;Canvas view;
     view.replace(target.hwnd,theme,paper);
     view.scroll.offset=view.h+view.gap;
