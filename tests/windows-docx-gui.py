@@ -94,7 +94,7 @@ def verify(path, draft, root):
 
 
 class Editor:
-    """Enumerate our main thread only. Dialog controls must belong to the same PID."""
+    """Inspect this instance only, including its Shell-owned UI threads. Dialog controls must belong to the same PID."""
     def __init__(self, exe, folder):
         import _winapi as api
         self.api = api
@@ -104,7 +104,7 @@ class Editor:
         hwnd, uint, boolean = W.HWND, W.UINT, W.BOOL
         for name, result, args in [
             ('GetWindowThreadProcessId', W.DWORD, [hwnd, C.POINTER(W.DWORD)]),
-            ('EnumThreadWindows', boolean, [W.DWORD, self.callback, W.LPARAM]),
+            ('EnumWindows', boolean, [self.callback, W.LPARAM]),
             ('EnumChildWindows', boolean, [hwnd, self.callback, W.LPARAM]),
             ('GetWindow', hwnd, [hwnd, uint]), ('GetParent', hwnd, [hwnd]),
             ('GetDlgItem', hwnd, [hwnd, C.c_int]), ('GetDlgCtrlID', C.c_int, [hwnd]),
@@ -142,7 +142,7 @@ class Editor:
                 found.append(h)
             return True
         if parent is None:
-            self.user.EnumThreadWindows(self.tid, self.callback(visit), 0)
+            self.user.EnumWindows(self.callback(visit), 0)
         else:
             require(self.owned(parent), 'Dialog ownership changed')
             self.user.EnumChildWindows(parent, self.callback(visit), 0)
@@ -180,7 +180,9 @@ class Editor:
     def dialog(self):
         # Some shell versions host the owned popup on a second UI thread.
         popup = self.user.GetWindow(self.main, 6)  # GW_ENABLEDPOPUP
-        for h in ([popup] if popup != self.main and self.visible(popup) else self.windows()):
+        for h in dict.fromkeys([popup, *self.windows()]):
+            if not self.visible(h) or h == self.main:
+                continue
             if self.cls(h) != '#32770' or self.user.GetWindow(h, 4) != self.main:  # GW_OWNER
                 continue
             ok, cancel = (self.user.GetDlgItem(h, i) for i in (1, 2))
@@ -197,6 +199,23 @@ class Editor:
                     parent = self.user.GetParent(parent)
         return None
 
+    def diagnose(self, key):
+        # Keep filenames, typed values and all other processes out of CI logs.
+        print('Dialog timeout', key, 'main enabled', bool(self.ready(self.main)), flush=True)
+        for h in self.windows():
+            if h == self.main:
+                continue
+            print('Owned top-level', self.cls(h), 'owner_is_main',
+                  self.user.GetWindow(h, 4) == self.main, 'enabled', bool(self.ready(h)), flush=True)
+            for child in self.windows(h):
+                if self.cls(child) not in ('edit', 'button', 'combobox', 'comboboxex32', 'directuihwnd'):
+                    continue
+                chain = []
+                while child and child != h and self.owned(child) and len(chain) < 10:
+                    chain.append((self.cls(child), self.user.GetDlgCtrlID(child), bool(self.ready(child))))
+                    child = self.user.GetParent(child)
+                print('Dialog controls', chain, flush=True)
+
     def choose(self, key, path, cancel=False):
         button = self.item(key)
         expected = {102: '打开', 104: '导出 Word'}[key]
@@ -204,7 +223,11 @@ class Editor:
                 'Missing or mismatched toolbar button')
         start = CLOCK()
         self.post(button, 0x00F5)  # BM_CLICK, actual Open or Export Word button
-        dialog, edit, ok, no = self.wait(self.dialog, 'File dialog not ready')
+        try:
+            dialog, edit, ok, no = self.wait(self.dialog, 'File dialog not ready')
+        except TimeoutError:
+            self.diagnose(key)
+            raise
         ready = CLOCK()
         value = C.create_unicode_buffer(str(path))
         require(self.message(edit, 0x000C, 0, value), 'Filename rejected')
@@ -287,6 +310,7 @@ def main():
     print('Temporary hosted profile created.', flush=True)
     report = dict(commit=os.getenv('GITHUB_SHA'), exe_sha256=digest(exe), poll_ms=POLL*1000, cases=[])
     for name, draft, pages in fixtures():
+        print('Hosted case', name, flush=True)
         result = run_case(exe, work / name, name, draft, pages)
         report['cases'].append(result)
         print(json.dumps(result), flush=True)
