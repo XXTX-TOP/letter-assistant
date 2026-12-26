@@ -116,6 +116,9 @@ public:
         panes->addWidget(preview);
         panes->setSizes({1, 1});
         titlebar()->setMenuVisible(false);
+        // Qt checks the button's parents for ClickFocus before the press.
+        // DTK's StrongFocus titlebar would commit preedit before our action.
+        titlebar()->setFocusPolicy(Qt::TabFocus);
         newDraft = tool(QStringLiteral("新建"), QKeySequence(QKeySequence::New));
         openDraft = tool(QStringLiteral("打开"), QKeySequence(QKeySequence::Open));
         saveCopy = tool(QStringLiteral("另存为"), QKeySequence(QKeySequence::SaveAs));

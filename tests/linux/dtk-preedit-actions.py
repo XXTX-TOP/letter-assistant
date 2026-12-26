@@ -36,11 +36,13 @@ def exercise(api):
                 x('mousemove', '--window', window, 170 * scale, 25 * scale, 'click', 1)
                 wait(field + ' preview toggle during pinyin', lambda: visible() == shown)
                 unchanged()
+                api['frame'](f'compose-{field}-{syllable}')
             key('space')
             wait('combined commit in ' + field, lambda: '•' in x('getwindowname', window))
         finally:
             run('fcitx5-remote', '-c')
         # No refocusing: both syllables must have stayed in one composition.
+        api['frame'](f'compose-{field}-commit')
         api['copied'](draft[field] + '中国')
         key('ctrl+z')
         api['copied'](draft[field])

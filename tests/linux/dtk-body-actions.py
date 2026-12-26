@@ -18,7 +18,9 @@ def exercise(api):
         copied(text)
         api['click'](.75, .55)
         copied(text)
-        key('ctrl+Home')  # Clear the preview selection before comparing pixels.
+        # Ctrl+Home can scroll a read-only view without dropping Ctrl+A.
+        # Click a different blank point to avoid a double-click selection.
+        api['click'](.75, .68)
 
     # Insert once into the final paragraph. Each flank occupies three cursor
     # stops, four Unicode code points and five UTF-16 units. Never normalize it.

@@ -72,6 +72,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/frames"
           labels=(filled candidate committed undone title-cancelled title-committed title-undone
                   narrow hidden original-restored reopened revision-restored revision
+                  compose-{title,body}-{zhong,guo,commit}
                   body-{cancel,replace}-{before,pending,after}
                   save-cancel save-exists open-broken actions-hidden actions-confirm actions-reopened
                   failure-{baseline,preedit,body,file,window})
