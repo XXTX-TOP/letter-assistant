@@ -14,7 +14,7 @@ import AppKit
         let selected = NSRange(location: 3, length: 2)
         var sent = [[String: Any]]()
         func check(_ condition: Bool, line: Int = #line) {
-            if !condition { print("FAIL NativeBodyInput", line); exit(1) }
+            if !condition { print("FAIL NativeBodyInput", line, view.bindState, "sent", sent.count); exit(1) }
         }
         func open(_ id: Int, _ text: String, _ range: NSRange) -> Bool {
             view.load(session: id, text: text, selection: range) { sent.append($0) }
@@ -41,6 +41,7 @@ import AppKit
                 mark("x")
                 mark("xin")
                 check(!view.resignFirstResponder() && !open(8, "别稿", NSRange()))
+                print("composition", cancel, view.bindState)
                 switch cancel {
                 case 0: insert("")
                 case 1: view.cancelOperation(nil)
@@ -48,6 +49,7 @@ import AppKit
                 default: view.setMarkedText("", selectedRange: NSRange(), replacementRange: current)
                 }
             }
+            print("cancel", cancel, view.bindState, "restored", view.string == original, "undo", history.canUndo)
             check(view.canLeave && view.string == original && view.selectedRange() == selected)
             check(sent.isEmpty && !history.canUndo)
         }

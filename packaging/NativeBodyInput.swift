@@ -22,6 +22,15 @@ import AppKit
     override var undoManager: UndoManager? { history }
     private(set) var failure: NativeBodyDelta.Fault?
 
+#if LETTER_TEST_FIXTURES
+    // Counts and UTF-16 positions only. Never print a document or marked text.
+    var bindState: String {
+        "view=\(selectedRange()) mark=\(markedRange()) expected=\(String(describing: composition?.marked)) " +
+        "events=\(tracker?.events ?? -1)/\(composition?.events ?? -1) settled=\(tracker?.isSettled == true) " +
+        "revision=\(tracker?.revision ?? -1)/\(mailbox?.confirmed ?? -1) failure=\(String(describing: failure))"
+    }
+#endif
+
     var canLeave: Bool {
         guard !changing, failure == nil, composition == nil, !hasMarkedText() else { return false }
         guard let mailbox else { return true }
@@ -138,6 +147,9 @@ import AppKit
               markedRange() == saved.marked, valid(saved.marked, in: storage.mutableString)
         else { failure = .outOfSync; return false }
         withoutHistory { super.unmarkText() }
+#if LETTER_TEST_FIXTURES
+        if saved.events != tracker?.events { print("unmark changed storage", bindState) }
+#endif
         guard !hasMarkedText(), saved.events == tracker?.events, storage === textStorage,
               storage.length - saved.marked.length == saved.unchangedLength
         else { failure = .outOfSync; return false }
