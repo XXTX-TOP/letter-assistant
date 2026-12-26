@@ -36,18 +36,18 @@ import AppKit
             view.breakUndoCoalescing()
             history.endUndoGrouping()
         }
+        // An explicitly opened empty NSUndoManager group itself makes
+        // canUndo true. Only open a group for real, committed edits.
         for cancel in 0..<4 {
-            edit {
-                mark("x")
-                mark("xin")
-                check(!view.resignFirstResponder() && !open(8, "别稿", NSRange()))
-                print("composition", cancel, view.bindState)
-                switch cancel {
-                case 0: insert("")
-                case 1: view.cancelOperation(nil)
-                case 2: view.unmarkText()
-                default: view.setMarkedText("", selectedRange: NSRange(), replacementRange: current)
-                }
+            mark("x")
+            mark("xin")
+            check(!view.resignFirstResponder() && !open(8, "别稿", NSRange()))
+            print("composition", cancel, view.bindState)
+            switch cancel {
+            case 0: insert("")
+            case 1: view.cancelOperation(nil)
+            case 2: view.unmarkText()
+            default: view.setMarkedText("", selectedRange: NSRange(), replacementRange: current)
             }
             print("cancel", cancel, view.bindState, "restored", view.string == original, "undo", history.canUndo)
             check(view.canLeave && view.string == original && view.selectedRange() == selected)

@@ -146,17 +146,19 @@ import AppKit
         guard let storage = textStorage, observed === storage, saved.events == tracker?.events,
               markedRange() == saved.marked, valid(saved.marked, in: storage.mutableString)
         else { failure = .outOfSync; return false }
-        withoutHistory { super.unmarkText() }
-#if LETTER_TEST_FIXTURES
-        if saved.events != tracker?.events { print("unmark changed storage", bindState) }
-#endif
-        guard !hasMarkedText(), saved.events == tracker?.events, storage === textStorage,
-              storage.length - saved.marked.length == saved.unchangedLength
-        else { failure = .outOfSync; return false }
+        // Ending the mark alone can leave TextKit 2's marked range alive.
+        // Replace only the verified provisional range via NSTextInputClient,
+        // with undo registration disabled. Never guess after a second writer.
         withoutHistory {
-            storage.replaceCharacters(in: saved.marked, with: saved.original)
-            setSelectedRange(saved.selection)
+            super.insertText(saved.original.string, replacementRange: saved.marked)
+            breakUndoCoalescing()
         }
+        guard !hasMarkedText(), storage === textStorage,
+              storage.length - saved.replaced.length == saved.unchangedLength,
+              valid(saved.replaced, in: storage.mutableString),
+              storage.mutableString.substring(with: saved.replaced).utf16.elementsEqual(saved.original.string.utf16)
+        else { failure = .outOfSync; return false }
+        withoutHistory { setSelectedRange(saved.selection) }
         composition = nil
         return true
     }
