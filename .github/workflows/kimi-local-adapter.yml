@@ -1,0 +1,56 @@
+name: Kimi Linear local adapter proof
+on:
+  pull_request:
+    paths:
+      - 'local_ai/**'
+      - 'packaging/NativeAI.swift'
+      - 'packaging/NativeModelManager.swift'
+      - 'tests/NativeAITest.swift'
+      - 'tests/kimi_tokenizer_reference.py'
+      - '.github/workflows/kimi-local-adapter.yml'
+permissions:
+  contents: read
+jobs:
+  tokenizer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify protocol and real tokenizer rank data only
+        run: |
+          python -B tests/qwen_provider_test.py
+          python -B tests/qwen_model_manager_test.py
+          t="$(mktemp -d)"
+          trap 'rm -rf "$t"' EXIT
+          printf '%s\n' 'regex==2026.12.23 --hash=sha256:9d93b0d92db32b85b124d2c00d48744485b9b82038fa7817722b647819424eab' > "$t/requirements.txt"
+          python -m pip install --disable-pip-version-check --only-binary=:all: --require-hashes --no-deps --target "$t/deps" -r "$t/requirements.txt"
+          curl --fail --silent --show-error --location --proto '=https' --max-time 60 'https://huggingface.co/mlx-community/Kimi-Linear-48B-A3B-Instruct-4bit/resolve/919175d75427f1c10cfc17e7254b53295edddf72/tiktoken.model' -o "$t/tiktoken.model"
+          echo 'b6c497a7469b33ced9c38afb1ad6e47f03f5e5dc05f15930799210ec050c5103  '"$t/tiktoken.model" | sha256sum -c -
+          PYTHONPATH="$t/deps" python -B tests/kimi_tokenizer_reference.py "$t/tiktoken.model"
+  native-card:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-26
+            arch: arm64
+          - os: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Native model card and review protocol (synthetic only)
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          swiftc -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$ARCH-apple-macos11.0" -framework Cocoa -framework WebKit packaging/NativeAI.swift packaging/NativeModelManager.swift tests/NativeAITest.swift -o "$RUNNER_TEMP/kimi-card-proof"
+          test "$(lipo -archs "$RUNNER_TEMP/kimi-card-proof")" = "$ARCH"
+          "$RUNNER_TEMP/kimi-card-proof"
