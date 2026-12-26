@@ -1,0 +1,35 @@
+#!/bin/sh
+# One synthetic window. QTemporaryDir isolates the app; the outer directory
+# also catches caches created by the loader before the app starts.
+set -eu
+exec python3 -IB - "${1:?expected the DTK6 editor executable}" <<'PY'
+import os
+import subprocess
+import sys
+import tempfile
+
+binary = os.path.abspath(sys.argv[1])
+with tempfile.TemporaryDirectory(prefix='letter-window-smoke-', dir=os.path.realpath('/tmp')) as root:
+    env = os.environ.copy()
+    for key in ('DISPLAY', 'WAYLAND_DISPLAY', 'SESSION_MANAGER', 'XAUTHORITY'):
+        env.pop(key, None)
+    for key in ('HOME', 'XDG_RUNTIME_DIR', 'TMPDIR', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME',
+                'XDG_DATA_HOME', 'XDG_STATE_HOME'):
+        env[key] = root
+    env.update(DBUS_SESSION_BUS_ADDRESS='unix:path=' + root + '/no-bus', QT_SCALE_FACTOR='2')
+
+    def run(platform, *extra):
+        return subprocess.run([binary, '--self-test', *extra], cwd=root,
+                              env=dict(env, QT_QPA_PLATFORM=platform), timeout=20,
+                              stdout=subprocess.PIPE, text=True)
+
+    for args in [('offscreen;minimal',), ('offscreen', '-platform', 'minimal')]:
+        if run(*args).returncode != 2:
+            sys.exit('expected platform or argument rejection before GUI startup')
+    result = run('offscreen')
+    print(result.stdout, end='')
+    result.check_returncode()
+    for marker in ('DTK6 body integration OK', 'DTK6 window self-test OK'):
+        if marker not in result.stdout.splitlines():
+            sys.exit('missing receipt: ' + marker)
+PY

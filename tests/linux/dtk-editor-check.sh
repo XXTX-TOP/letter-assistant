@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Run offline in the prepared container. No user folders, host display or session bus.
+set -euo pipefail
+test -f /.dockerenv
+test "$(id -u)" -ne 0
+test "$(uname -m)" = "$2"
+test "$(dpkg --print-architecture)" = "$1"
+grep -Ei '^ID="?deepin"?$' /etc/os-release
+grep -E '^(VERSION|VERSION_ID|VERSION_CODENAME|PRETTY_NAME)=' /etc/os-release
+umask 077
+export LANG=C.UTF-8 QT_QPA_PLATFORM=offscreen
+work=$(mktemp -d /tmp/letter-dtk.XXXXXXXX)
+export HOME="$work" XDG_RUNTIME_DIR="$work" TMPDIR="$work"
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$work/no-bus"
+sdk=(dtk6widget dtk6gui dtk6core Qt6Widgets Qt6Gui Qt6Core)
+echo "Native build on $(uname -m), dpkg $(dpkg --print-architecture), compiler $(g++ -dumpmachine)"
+for package in "${sdk[@]}"; do
+    printf '%s %s\n' "$package" "$(pkg-config --modversion "$package")"
+    lib="$(pkg-config --variable=libdir "$package")/lib$package.so"
+    readlink -e "$lib"
+done
+pkg-config --cflags --libs "${sdk[@]}"
+editor=packaging/linux/dtk/editor
+python3 -IB "$editor/test-build-editor.py"
+# Report independent failures in a single run. Every failure blocks this job.
+run_case() {
+    case "$1" in
+        draft|input)
+            if [[ "$1" == draft ]]; then
+                module=Qt6Core
+                name=draft-file
+            else
+                module=Qt6Widgets
+                name=body-editor
+            fi
+            read -r -a flags <<<"$(pkg-config --cflags --libs "$module")"
+            g++ -std=c++17 -Wall -Wextra -fPIC -pthread "tests/linux/dtk-$name.cpp" \
+                "${flags[@]}" -o "$work/$1"
+            timeout 30s "$work/$1" ;;
+        window)
+            python3 -IB "$editor/build-editor.py" "$work/compiled"
+            binary="$work/compiled/letter-dtk-editor"
+            readelf -h -d "$binary" | grep -E 'Machine:|NEEDED'
+            sha256sum "$binary"
+            sh tests/linux/dtk-editor-window.sh "$binary" ;;
+        *) exit 2 ;;
+    esac
+}
+status=0
+for part in draft input window; do
+    echo "DTK $part start"
+    set +e
+    (set -e; run_case "$part")
+    rc=$?
+    set -e
+    if ((rc)); then
+        echo "FAILED $part ($rc)" >&2
+        status=1
+    else
+        echo "PASS $part"
+    fi
+done
+exit "$status"

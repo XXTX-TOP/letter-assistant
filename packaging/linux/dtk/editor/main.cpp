@@ -1,0 +1,496 @@
+#include <DApplication>
+#include <DFileDialog>
+#include <DMainWindow>
+#include <DTitlebar>
+#include <QAction>
+#include <QCloseEvent>
+#include <QDir>
+#include <QFileInfo>
+#include <QFontMetrics>
+#include <QInputMethodEvent>
+#include <QKeySequence>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QScopedValueRollback>
+#include <QScreen>
+#include <QSplitter>
+#include <QResizeEvent>
+#include <QTemporaryDir>
+#include <QTextCursor>
+#include <QTextDocument>
+#include <QTimer>
+#include <QToolButton>
+#include <QVBoxLayout>
+#include <cstdio>
+#include <cstring>
+#include <utility>
+
+#include "body-editor.h"
+#include "draft-file.h"
+#include "body-preview.h"
+#include "body-preview-check.h"
+
+static_assert((DTK_VERSION >> 24) == 6 && (QT_VERSION >> 16) == 6, "Requires DTK6 and Qt6");
+namespace DtkUi = DTK_WIDGET_NAMESPACE;
+
+namespace {
+class TitleEdit final : public QLineEdit {
+public:
+    using QLineEdit::QLineEdit;
+    bool composing = false;
+
+protected:
+    void inputMethodEvent(QInputMethodEvent *event) override {
+        composing = !event->preeditString().isEmpty();
+        QLineEdit::inputMethodEvent(event);
+    }
+    void focusOutEvent(QFocusEvent *event) override {
+        QLineEdit::focusOutEvent(event);
+        composing = false;
+    }
+};
+
+class EditorWindow : public DtkUi::DMainWindow {
+public:
+    EditorWindow() {
+        panes = new QSplitter(Qt::Horizontal, this);
+        panes->setChildrenCollapsible(false);
+        setCentralWidget(panes);
+        auto *page = new QWidget;
+        panes->addWidget(page);
+        auto *layout = new QVBoxLayout(page);
+        title = new TitleEdit(page);
+        title->setPlaceholderText(QStringLiteral("输入草稿标题"));
+        title->setClearButtonEnabled(true);
+        body = new LetterBodyEditor(page);
+        body->setPlaceholderText(QStringLiteral("在这里填写正文…"));
+        body->setTabChangesFocus(true);
+        status = new QLabel(page);
+        status->setTextFormat(Qt::PlainText);
+        status->setWordWrap(true);
+        auto field = [layout, page](const QString &text, QWidget *widget, int stretch) {
+            auto *label = new QLabel(text, page);
+            label->setBuddy(widget);
+            layout->addWidget(label);
+            layout->addWidget(widget, stretch);
+        };
+        field(QStringLiteral("标题(&T)"), title, 0);
+        field(QStringLiteral("正文(&B)"), body, 1);
+        layout->addWidget(status);
+        preview = new LetterBodyPreview(title, body, panes);
+        panes->addWidget(preview);
+        panes->setSizes({1, 1});
+        titlebar()->setMenuVisible(false);
+        newDraft = tool(QStringLiteral("新建"), QKeySequence(QKeySequence::New));
+        openDraft = tool(QStringLiteral("打开"), QKeySequence(QKeySequence::Open));
+        saveCopy = tool(QStringLiteral("另存为"), QKeySequence(QKeySequence::SaveAs));
+        saveCopy->setShortcuts({QKeySequence(QKeySequence::SaveAs), QKeySequence(QKeySequence::Save)});
+        togglePreview = tool(QStringLiteral("预览"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P));
+        togglePreview->setCheckable(true);
+        togglePreview->setChecked(true);
+        connect(togglePreview, &QAction::toggled, preview, &QWidget::setVisible);
+        connect(newDraft, &QAction::triggered, this, [this] { changeDocument(false); });
+        connect(openDraft, &QAction::triggered, this, [this] { changeDocument(true); });
+        connect(saveCopy, &QAction::triggered, this, [this] {
+            if (!ready()) return;
+            QScopedValueRollback<bool> guard(busy, true);
+            saveAs();
+        });
+        connect(title, &QLineEdit::textChanged, this, [this] { refresh(); });
+        connect(body->document(), &QTextDocument::modificationChanged, this, [this] { refresh(); });
+        const QFontMetrics metrics(font());
+        const QSize preferred(metrics.horizontalAdvance(QStringLiteral("文")) * 50, metrics.height() * 32);
+        resize(preferred.boundedTo(screen()->availableGeometry().size()));
+        title->setFocus();
+        refresh();
+    }
+
+protected:
+    void resizeEvent(QResizeEvent *event) override {
+        DtkUi::DMainWindow::resizeEvent(event);
+        if (panes) {
+            const int threshold = qMax(640, fontMetrics().horizontalAdvance(QStringLiteral("文")) * 42);
+            const auto orientation = event->size().width() < threshold ? Qt::Vertical : Qt::Horizontal;
+            if (panes->orientation() != orientation) panes->setOrientation(orientation);
+        }
+    }
+
+    using Answer = QMessageBox::StandardButton;
+    virtual Answer ask() {
+        return QMessageBox::question(this, QStringLiteral("草稿尚未保存"),
+            QStringLiteral("是否先将标题和正文另存为新草稿？放弃会丢失本次修改。"),
+            QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel);
+    }
+
+    virtual QString choose(bool saving) {
+        DtkUi::DFileDialog dialog(this);
+        dialog.setWindowTitle(saving ? QStringLiteral("另存草稿（请使用新文件名）") : QStringLiteral("打开草稿"));
+        dialog.setNameFilter(QStringLiteral("标题和正文草稿 (*.ladraft)"));
+        dialog.setAcceptMode(saving ? QFileDialog::AcceptSave : QFileDialog::AcceptOpen);
+        dialog.setFileMode(saving ? QFileDialog::AnyFile : QFileDialog::ExistingFile);
+        dialog.setDefaultSuffix(QStringLiteral("ladraft"));
+        // saveNew never overwrites, so do not offer an overwrite confirmation.
+        if (saving) dialog.setOption(QFileDialog::DontConfirmOverwrite);
+        if (dialog.exec() != QDialog::Accepted) return {};
+        const auto files = dialog.selectedFiles();
+        return files.size() == 1 ? files.front() : QString();
+    }
+
+    virtual void report(const QString &reason) {
+        QMessageBox box(QMessageBox::Warning, QStringLiteral("当前草稿已保留"), QString(), QMessageBox::Ok, this);
+        box.setTextFormat(Qt::PlainText);
+        box.setText(reason);
+        box.exec();
+    }
+
+    virtual bool confirmConversion() {
+        return QMessageBox::question(this, QStringLiteral("原稿使用多种换行符"),
+            QStringLiteral("正文段落数已改变。是否将新副本的换行统一为 LF？原文件保留。"),
+            QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes;
+    }
+
+    void closeEvent(QCloseEvent *event) override {
+        event->ignore();
+        if (!ready()) return;
+        QScopedValueRollback<bool> guard(busy, true);
+        if (mayLeave()) {
+            event->accept();
+            DtkUi::DMainWindow::closeEvent(event);
+        }
+    }
+
+private:
+    friend class WindowCheck;
+    TitleEdit *title;
+    LetterBodyEditor *body;
+    QLabel *status;
+    QSplitter *panes = nullptr;
+    LetterBodyPreview *preview;
+    QAction *newDraft, *openDraft, *saveCopy, *togglePreview;
+    QByteArray breaks;
+    QString savedTitle, fileName;
+    bool busy = false;
+
+    QAction *tool(const QString &name, const QKeySequence &key) {
+        auto *action = new QAction(name, this);
+        action->setShortcut(key);
+        addAction(action);
+        auto *button = new QToolButton(titlebar());
+        button->setAutoRaise(true);
+        button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        button->setDefaultAction(action);
+        // A mouse click must not commit the input method by taking focus first.
+        button->setFocusPolicy(Qt::TabFocus);
+        titlebar()->addWidget(button, Qt::AlignLeft);
+        return action;
+    }
+
+    bool dirty() const { return title->text() != savedTitle || body->document()->isModified(); }
+    bool composing() const { return title->composing || body->composing(); }
+    bool ready() {
+        if (busy) return false;
+        if (!composing()) return true;
+        status->setText(QStringLiteral("请先完成或取消输入，再操作草稿。"));
+        QTimer::singleShot(2500, this, [this] { refresh(); });
+        return false;
+    }
+
+    void refresh() {
+        const bool changed = dirty();
+        const QString name = fileName.isEmpty() ? QStringLiteral("新草稿") : fileName;
+        setWindowTitle((changed ? QStringLiteral("• ") : QString()) + name);
+        status->setText(QStringLiteral("仅标题和正文  ·  .ladraft  ·  ") +
+            (changed ? QStringLiteral("未保存") : fileName.isEmpty() ? QStringLiteral("新草稿") : QStringLiteral("已保存")));
+    }
+
+    void checkpoint(const QString &path) {
+        fileName = QFileInfo(path).fileName();
+        savedTitle = title->text();
+        body->document()->setModified(false);
+        refresh();
+    }
+
+    // Qt stores paragraph boundaries uniformly. Keep only the original break
+    // types, not a second copy of the text, and preserve them on round trips.
+    static QByteArray normalizeBody(QString &text) {
+        QByteArray styles;
+        if (!text.contains(QChar('\r')) && !text.contains(QChar::ParagraphSeparator)) return styles;
+        for (qsizetype i = 0; i < text.size(); ++i) {
+            const auto c = text.at(i);
+            if (c == QChar('\r')) {
+                const bool pair = i + 1 < text.size() && text.at(i + 1) == QChar('\n');
+                styles.append(pair ? 'C' : 'R');
+                if (pair) ++i;
+            } else if (c == QChar::ParagraphSeparator) styles.append('P');
+            else if (c == QChar('\n')) styles.append('L');
+        }
+        text.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+        text.replace(QChar('\r'), QChar('\n'));
+        text.replace(QChar::ParagraphSeparator, QChar('\n'));
+        return styles;
+    }
+
+    bool restoreBreaks(QString &text, QByteArray &styles) {
+        if (styles.isEmpty()) return true;
+        const auto count = text.count(QChar('\n'));
+        if (styles.size() != count) {
+            const char first = styles.at(0);
+            if (styles.count(first) != styles.size()) {
+                if (!confirmConversion()) return false;
+                styles.clear();
+                return true;
+            }
+            styles = QByteArray(count, first);
+        }
+        QString restored;
+        restored.reserve(text.size() + styles.count('C'));
+        qsizetype i = 0;
+        for (const QChar c : std::as_const(text)) {
+            if (c != QChar('\n')) { restored.append(c); continue; }
+            switch (styles.at(i++)) {
+            case 'C': restored.append(QStringLiteral("\r\n")); break;
+            case 'R': restored.append(QChar('\r')); break;
+            case 'P': restored.append(QChar::ParagraphSeparator); break;
+            default: restored.append(c);
+            }
+        }
+        text.swap(restored);
+        return true;
+    }
+
+    bool saveAs() {
+        QString path = choose(true);
+        if (path.isEmpty() || composing()) return false;
+        const QString suffix = QStringLiteral(".ladraft");
+        if (path.endsWith(suffix, Qt::CaseInsensitive)) path.chop(suffix.size());
+        path += suffix;
+        // toPlainText converts non-breaking spaces to ordinary spaces.
+        QString text = body->document()->toRawText();
+        text.replace(QChar::ParagraphSeparator, QChar('\n'));
+        auto styles = breaks;
+        if (!restoreBreaks(text, styles) || composing()) return false;
+        QString error;
+        if (!LetterDraft::saveNew(path, {title->text(), text}, error)) {
+            report(error);
+            return false;
+        }
+        breaks.swap(styles);
+        checkpoint(path);
+        return true;
+    }
+
+    bool mayLeave() {
+        if (composing()) return false;
+        if (!dirty()) return true;
+        const Answer answer = ask();
+        if (composing()) return false;
+        return answer == QMessageBox::Discard || (answer == QMessageBox::Save && saveAs());
+    }
+
+    void changeDocument(bool opening) {
+        if (!ready()) return;
+        QScopedValueRollback<bool> guard(busy, true);
+        QString path, error;
+        LetterDraft::Draft next;
+        if (opening) {
+            path = choose(false);
+            if (path.isEmpty() || composing()) return;
+            if (!LetterDraft::load(path, next, error)) {
+                report(error);
+                return;
+            }
+            if (next.title.contains(QChar('\n')) || next.title.contains(QChar('\r')) ||
+                next.title.contains(QChar::LineSeparator) || next.title.contains(QChar::ParagraphSeparator)) {
+                report(QStringLiteral("草稿含多行标题，当前窗口仅支持单行标题。"));
+                return;
+            }
+            if (next.title.size() > title->maxLength()) {
+                report(QStringLiteral("标题超出编辑框长度，无法完整载入。"));
+                return;
+            }
+        }
+        // Never clear the working copy or undo history before both checks pass.
+        if (!mayLeave()) return;
+        breaks = normalizeBody(next.body);
+        title->setText(next.title);
+        body->setPlainText(next.body);
+        checkpoint(path);
+        title->setFocus();
+    }
+};
+
+// Exercise the same actions and close handler, substituting only the modal UI.
+class WindowCheck final : public EditorWindow {
+    int prompts = 0, errors = 0, choices = 0;
+    Answer answer = QMessageBox::Cancel;
+    QString source, destination;
+    Answer ask() override { ++prompts; return answer; }
+    QString choose(bool saving) override { ++choices; return saving ? destination : source; }
+    void report(const QString &) override { ++errors; }
+    bool confirmConversion() override { return false; }
+    bool requestClose() {
+        QCloseEvent event;
+        QCoreApplication::sendEvent(this, &event);
+        return event.isAccepted();
+    }
+
+public:
+    int run(const QString &dir) {
+#define CHECK_WINDOW(ok) do { if (!(ok)) { std::fprintf(stderr, "window check failed at line %d\n", __LINE__); return 1; } } while (false)
+        const QString heading = QStringLiteral("合成草稿");
+        const QString text = QStringLiteral("第一段。\n第二段。");
+        const auto matches = [&] { return title->text() == heading && body->toPlainText() == text; };
+        ensurePolished();
+        // Hidden widgets defer resize events. Exercise both responsive layouts
+        // without mapping a native surface, even on the offscreen platform.
+        const auto setViewport = [this](QSize bounds) {
+            const auto before = size();
+            resize(bounds);
+            QResizeEvent event(size(), before);
+            QCoreApplication::sendEvent(this, &event);
+            layout()->setGeometry(rect());
+            panes->setSizes({bounds.width(), bounds.width()});
+            panes->widget(0)->layout()->setGeometry(panes->widget(0)->rect());
+        };
+        CHECK_WINDOW(panes->count() == 2 && panes->widget(0)->layout() && panes->widget(1) == preview);
+        setViewport({480, 420});
+        CHECK_WINDOW(panes->orientation() == Qt::Vertical && title->width() > 0 && body->height() > 0);
+        setViewport({qMax(1024, fontMetrics().horizontalAdvance(QStringLiteral("文")) * 45), 640});
+        CHECK_WINDOW(panes->orientation() == Qt::Horizontal);
+        CHECK_WINDOW(!isVisible() && !dirty() && title->width() > 0 && body->height() > 0);
+        title->setText(heading);
+        CHECK_WINDOW(dirty());
+        body->insertPlainText(text);
+        CHECK_WINDOW(preview->previewTitle() == heading && preview->previewBody() == text);
+        togglePreview->trigger();
+        CHECK_WINDOW(preview->isHidden() && matches() && dirty());
+        togglePreview->trigger();
+        CHECK_WINDOW(!preview->isHidden() && preview->previewBody() == text && matches() && dirty());
+        newDraft->trigger();
+        CHECK_WINDOW(prompts == 1 && matches() && dirty());
+        CHECK_WINDOW(!requestClose() && prompts == 2 && matches());
+        answer = QMessageBox::Save;
+        CHECK_WINDOW(!requestClose() && choices == 1 && dirty() && matches());
+        destination = dir + QStringLiteral("/sample");
+        source = destination + QStringLiteral(".ladraft");
+        saveCopy->trigger();
+        CHECK_WINDOW(!dirty() && matches() && errors == 0);
+        newDraft->trigger();
+        CHECK_WINDOW(title->text().isEmpty() && body->toPlainText().isEmpty() && !dirty());
+        openDraft->trigger();
+        CHECK_WINDOW(matches() && !dirty());
+
+        body->insertPlainText(QStringLiteral("改"));
+        const QString modified = body->toPlainText();
+        CHECK_WINDOW(dirty() && modified != text);
+        // A save requested during close cannot replace the original file.
+        CHECK_WINDOW(!requestClose() && errors == 1 && dirty() && body->toPlainText() == modified);
+        const auto original = source;
+        source.clear();
+        openDraft->trigger();
+        source = dir + QStringLiteral("/missing.ladraft");
+        openDraft->trigger();
+        CHECK_WINDOW(errors == 2 && dirty() && body->toPlainText() == modified);
+        source = original;
+        answer = QMessageBox::Cancel;
+        openDraft->trigger();
+        CHECK_WINDOW(dirty() && body->toPlainText() == modified);
+        answer = QMessageBox::Discard;
+        openDraft->trigger();
+        CHECK_WINDOW(matches() && !dirty());
+
+        const int before = choices;
+        QInputMethodEvent preedit(QStringLiteral("pin"), {});
+        QCoreApplication::sendEvent(body, &preedit);
+        CHECK_WINDOW(body->composing());
+        newDraft->trigger();
+        openDraft->trigger();
+        saveCopy->trigger();
+        CHECK_WINDOW(!requestClose() && matches() && choices == before);
+        QInputMethodEvent cancel;
+        QCoreApplication::sendEvent(body, &cancel);
+        CHECK_WINDOW(!body->composing());
+        QInputMethodEvent pendingTitle(QStringLiteral("cao"), {});
+        QCoreApplication::sendEvent(title, &pendingTitle);
+        newDraft->trigger();
+        CHECK_WINDOW(title->composing && !requestClose() && matches());
+        QInputMethodEvent cancelTitle;
+        QCoreApplication::sendEvent(title, &cancelTitle);
+        const QString unusual = QStringLiteral("首段\r\n第二段\u00a0中\u2028文\u2029末段");
+        const QString fixture = dir + QStringLiteral("/mixed.ladraft");
+        QString error;
+        CHECK_WINDOW(LetterDraft::saveNew(fixture, {heading, unusual}, error));
+        source = fixture;
+        openDraft->trigger();
+        CHECK_WINDOW(!dirty() && fileName == QStringLiteral("mixed.ladraft"));
+        title->setText(QStringLiteral("另存校验"));
+        body->moveCursor(QTextCursor::End);
+        body->insertPlainText(QStringLiteral("修改"));
+        const auto edited = body->document()->toRawText();
+        destination = dir + QStringLiteral("/edited.LADRAFT");
+        saveCopy->trigger();
+        CHECK_WINDOW(!dirty() && fileName == QStringLiteral("edited.ladraft"));
+        LetterDraft::Draft copy;
+        source = dir + QStringLiteral("/edited.ladraft");
+        CHECK_WINDOW(LetterDraft::load(fixture, copy, error) && copy.title == heading && copy.body == unusual);
+        CHECK_WINDOW(LetterDraft::load(source, copy, error) && copy.body == unusual + QStringLiteral("修改"));
+        newDraft->trigger();
+        openDraft->trigger();
+        CHECK_WINDOW(!dirty() && title->text() == QStringLiteral("另存校验") && body->document()->toRawText() == edited);
+        body->moveCursor(QTextCursor::End);
+        body->insertPlainText(QStringLiteral("\n新段"));
+        destination = dir + QStringLiteral("/cancelled.ladraft");
+        saveCopy->trigger();
+        CHECK_WINDOW(dirty() && !QFileInfo::exists(destination));
+        body->undo();
+        CHECK_WINDOW(body->document()->toRawText() == edited);
+        body->insertPlainText(QStringLiteral("续"));
+        const auto finalText = unusual + QStringLiteral("修改续");
+        destination = dir + QStringLiteral("/second.ladraft");
+        answer = QMessageBox::Save;
+        CHECK_WINDOW(requestClose() && !dirty() && !isVisible());
+        CHECK_WINDOW(LetterDraft::load(destination, copy, error) && copy.title == title->text() && copy.body == finalText);
+        CHECK_WINDOW(checkBodyPreview(body, title, preview));
+#undef CHECK_WINDOW
+        std::puts("DTK6 window self-test OK");
+        return 0;
+    }
+};
+
+int start(char *program, const QString &testRoot = {}) {
+    int argc = 1;
+    char *argv[] = {program, nullptr};
+    DtkUi::DApplication app(argc, argv);
+    app.setApplicationName(QStringLiteral("letter-draft-editor"));
+    app.setProductName(QStringLiteral("工作联系函助手 · 草稿"));
+    if (!testRoot.isEmpty()) {
+        if (app.platformName() != QStringLiteral("offscreen")) return 2;
+        WindowCheck window;
+        return window.run(testRoot);
+    }
+    EditorWindow window;
+    window.show();
+    return app.exec();
+}
+} // namespace
+
+int main(int argc, char **argv) {
+    if (argc == 1) return start(argv[0]);
+    // No Qt argument forwarding or inherited user profile in test mode.
+    if (argc != 2 || std::strcmp(argv[1], "--self-test") != 0 ||
+        qgetenv("QT_QPA_PLATFORM") != "offscreen") return 2;
+    QTemporaryDir temp(QStringLiteral("/tmp/letter-window-XXXXXX"));
+    if (!temp.isValid()) return 2;
+    const QString dir = QFileInfo(temp.path()).canonicalFilePath();
+    if (dir.isEmpty()) return 2;
+    const auto root = dir.toUtf8();
+    for (auto key : {"HOME", "TMPDIR", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME",
+                     "XDG_STATE_HOME", "XDG_RUNTIME_DIR"}) {
+        if (!qputenv(key, root)) return 2;
+    }
+    for (auto key : {"DISPLAY", "WAYLAND_DISPLAY", "SESSION_MANAGER", "XAUTHORITY", "QT_QPA_PLATFORMTHEME",
+                     "QT_IM_MODULE", "QT_STYLE_OVERRIDE", "QT_QPA_GENERIC_PLUGINS"}) qunsetenv(key);
+    if (!qputenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=" + root + "/no-bus")) return 2;
+    return start(argv[0], dir);
+}

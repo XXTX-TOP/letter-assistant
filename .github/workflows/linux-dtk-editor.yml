@@ -1,0 +1,63 @@
+name: Deepin 25 native draft editor
+on:
+  push:
+    branches: ['codex/linux-dde-ukui-desktop-1225']
+    paths:
+      - 'packaging/linux/dtk/editor/**'
+      - 'packaging/linux/dtk/build-helper.py'
+      - 'tests/linux/dtk-*'
+      - '.github/workflows/linux-dtk-editor.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  editor:
+    name: Deepin 25 DTK6 (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            cpu: x86_64
+            digest: 1f988aeed0675f2c594d253095dfda4e9f0242d2110f8a8618d9336695df66e1
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            cpu: aarch64
+            digest: 85cb7e3ee7d4c4eaf3bc71b28de61c08331c98c3c34128518c1506a6195c32df
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    env:
+      ARCH: ${{ matrix.arch }}
+      CPU: ${{ matrix.cpu }}
+      IMAGE: linuxdeepin/deepin@sha256:${{ matrix.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify native architecture and pinned Deepin userspace
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(uname -m)" = "$CPU"
+          test "$(dpkg --print-architecture)" = "$ARCH"
+          echo "Deepin 25 ($IMAGE), GitHub hosted kernel $(uname -sr), commit $GITHUB_SHA"
+          docker pull "$IMAGE"
+          test "$(docker image inspect --format '{{.Architecture}}' "$IMAGE")" = "$ARCH"
+      - name: Install signed DTK and Qt development packages only in a disposable container
+        run: |
+          set -euo pipefail
+          docker create --name sdk "$IMAGE" /bin/bash /tmp/setup-sdk.sh "$ARCH" "$CPU"
+          docker cp /etc/ssl/certs/ca-certificates.crt sdk:/tmp/build-ca.crt
+          docker cp tests/linux/dtk-sdk.sh sdk:/tmp/setup-sdk.sh
+          docker start --attach sdk
+          test "$(docker inspect -f '{{.State.ExitCode}}' sdk)" = 0
+          docker commit sdk dtk-sdk:checked
+      - name: Compile, link and test drafts, input and the real DTK window offline
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+            --read-only --tmpfs /tmp:exec,nosuid,nodev,mode=1777,size=1400m \
+            --user 10001:10001 --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/src,readonly" \
+            --workdir /src dtk-sdk:checked /bin/bash tests/linux/dtk-editor-check.sh "$ARCH" "$CPU"
