@@ -1,5 +1,6 @@
 // Qt6Core only. Use a dedicated synthetic output directory; never overwrite.
 #include "notice-document.h"
+#include "dtk-notice-v1.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -106,6 +107,64 @@ int main(int argc, char **argv) {
         VERIFY(!QFile::exists(root.filePath("拒绝.docx")) && !QFile::exists(root.filePath("拒绝.lanotice")));
     }
     VERIFY(load(revision,previous) && previous == reopened && !previous.contains("kind"));
+    for (const auto *sample : oldNotices) {
+        const auto original = QJsonDocument::fromJson(sample).object();
+        const auto kind = original["kind"].toString();
+        QFile source(root.filePath(kind+".草稿.json"));
+        VERIFY(source.open(QIODevice::NewOnly | QIODevice::WriteOnly));
+        VERIFY(source.write(sample) == qint64(std::strlen(sample)));
+        source.close();
+        auto imported = blank(reminder);
+        VERIFY(importProject(source.fileName(),imported).isEmpty());
+        VERIFY(kindOf(imported) == kind && NoticeLegacy::project(imported) == original);
+        const auto native = root.filePath(kind+"副本.lanotice");
+        const auto exported = root.filePath(kind+"导入.docx");
+        VERIFY(write(native,imported,false).isEmpty());
+        QJsonObject readBack;
+        VERIFY(load(native,readBack) && NoticeLegacy::project(readBack) == original);
+        if (wantsFonts(readBack)) {
+            VERIFY(!write(exported,readBack,true).isEmpty() && !QFile::exists(exported));
+        }
+        VERIFY(write(exported,readBack,true,true).isEmpty());
+        VERIFY(!write(source.fileName(),readBack,false).isEmpty());
+        auto revised = original;
+        revised["body"] = revised["body"].toString()+"\n已复查。";
+        readBack["body"] = revised["body"];
+        const auto changed = root.filePath(kind+"副本修订.lanotice");
+        VERIFY(write(changed,readBack,false).isEmpty());
+        VERIFY(load(changed,readBack) && NoticeLegacy::project(readBack) == revised);
+        VERIFY(write(root.filePath(kind+"副本修订.docx"),readBack,true,true).isEmpty());
+        VERIFY(source.open(QIODevice::ReadOnly) && source.readAll() == QByteArray(sample));
+        source.close();
+        VERIFY(load(native,readBack) && NoticeLegacy::project(readBack) == original);
+    }
+    const auto old = QJsonDocument::fromJson(oldNotices[0]).object();
+    auto reject = [&](const QByteArray &bad) {
+        QTemporaryFile input(root.filePath("无损拒绝-XXXXXX.草稿.json"));
+        if (!input.open() || input.write(bad) != bad.size()) return false;
+        input.close();
+        auto keep = reopened;
+        const auto why = importProject(input.fileName(),keep);
+        return why.contains("原完整工作台") && keep == reopened;
+    };
+    auto altered = [&](const QString &key, const QJsonValue &v) {
+        auto bad = old;
+        bad.insert(key,v);
+        return QJsonDocument(bad).toJson(QJsonDocument::Compact);
+    };
+    VERIFY(reject(altered("kind","工作联系函")));
+    VERIFY(reject(altered("noticeLogos",QJsonObject{{"left","north"},{"right","none"}})));
+    VERIFY(reject(altered("images","模拟图片")) && reject(altered("captions","图注")));
+    VERIFY(reject(altered("marks",QJsonArray{})) && reject(altered("typography",QJsonObject{})));
+    VERIFY(reject(altered("unknown",true)) && reject(altered("embed",1)));
+    VERIFY(reject(altered("closing","附加结语")) && reject(altered("dept","分公司")));
+    VERIFY(reject(altered("title","")) && reject(altered("body","")));
+    VERIFY(reject(altered("body","## 标题")) && reject(altered("body","1. 事项")));
+    VERIFY(reject(altered("size",16)) && reject(altered("showDate",false)));
+    VERIFY(reject(QByteArray(oldNotices[0]).replace("{\"format\":","{\"body\":\"隐藏\",\"format\":")));
+    VERIFY(reject(QByteArray(oldNotices[0]).replace("设备检查","\\q")));
+    VERIFY(reject(QByteArray(oldNotices[0]).left(70)));
+    std::puts("PASS native import: three 47-field desktop JSONs, revisions, font consent and unsafe input refusal");
     std::puts("PASS announcement and reminder save, reopen, revise, export, reject type/version/images/settings and return to notice");
     std::puts("PASS native notice title, JSON, revision, preserved original, duplicate, date, export");
 }

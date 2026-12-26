@@ -2,6 +2,7 @@
 
 #include "letter-form.h"
 #include "notice-document.h"
+#include <QFile>
 #include <QScreen>
 #include <QScrollArea>
 #include <QTemporaryDir>
@@ -26,7 +27,7 @@ class Window : public Ui::DMainWindow {
     QTimer debounce;
     QJsonObject saved;
     QString name;
-    bool busy = false;
+    bool busy = false, unsavedCopy = false;
     enum class Op { Open, Save, Word };
 
 public:
@@ -170,6 +171,7 @@ private:
         QJsonObject result{{"topic",topic->text()},{"to",to->text()},{"body",text},
                            {"issuer",issuer->text()},{"date",date->text()}};
         if (saved.contains("kind")) result.insert("kind",saved["kind"]);
+        if (saved.contains("workbench")) result.insert("workbench",saved["workbench"]);
         return result;
     }
     bool ready() {
@@ -185,12 +187,13 @@ private:
         debounce.start(90);
     }
     void reflect() {
-        const bool dirty = saved != values();
+        const bool dirty = unsavedCopy || saved != values();
         const auto kind = kindOf(saved);
         setWindowTitle((dirty ? QStringLiteral("• ") : QString()) +
             (name.isEmpty() ? QStringLiteral("新") + kind : name + QStringLiteral(" · ") + kind));
-        status->setText(dirty ? QStringLiteral("草稿未保存 · Ctrl+S 另存草稿") :
-            name.isEmpty() ? kind + QStringLiteral(" · Ctrl+O 打开 .lanotice 草稿") : QStringLiteral("草稿已保存"));
+        status->setText(unsavedCopy ? QStringLiteral("旧稿副本尚未保存 · Ctrl+S 另存为 .lanotice，原文件不变") :
+            dirty ? QStringLiteral("草稿未保存 · Ctrl+S 另存草稿") :
+            name.isEmpty() ? kind + QStringLiteral(" · Ctrl+O 打开原生稿或旧版纯文字 .草稿.json") : QStringLiteral("草稿已保存"));
     }
     void render() {
         debounce.stop();
@@ -223,12 +226,13 @@ private:
         paragraph(c.date,Qt::AlignRight,14,0,0);
         paper->verticalScrollBar()->setValue(top);
     }
-    void restore(const QJsonObject &f, const QString &path) {
+    void restore(const QJsonObject &f, const QString &path, bool imported = false) {
         QScopedValueRollback<bool> guard(busy,true);
         // Reset all editors, including their undo stacks, before exposing the
         // new draft. A pending preview can only render the restored fields.
         debounce.stop();
         saved = f;
+        unsavedCopy = imported;
         const auto kind = kindOf(f);
         const bool full = kind == reminder;
         topicLabel->setText(full ? QStringLiteral("完整标题") : QStringLiteral("主题"));
@@ -242,7 +246,7 @@ private:
         body->setPlainText(f["body"].toString());
         issuer->setText(f["issuer"].toString());
         date->setText(f["date"].toString());
-        name = QFileInfo(path).fileName();
+        name = imported ? QStringLiteral("旧稿副本") : QFileInfo(path).fileName();
         topic->setFocus();
         scroll->verticalScrollBar()->setValue(0);
         reflect();
@@ -257,7 +261,8 @@ private:
         const auto kind = kindOf(saved);
         dialog.setWindowTitle(docx ? QStringLiteral("导出") + kind + QStringLiteral(" Word") :
             writing ? QStringLiteral("另存") + kind + QStringLiteral("草稿") : QStringLiteral("打开草稿"));
-        dialog.setNameFilter(docx ? "Word 文档 (*.docx)" : "通知、公告和温馨提示 (*.lanotice)");
+        dialog.setNameFilter(!writing ? "原生草稿或旧版纯文字稿 (*.lanotice *.草稿.json)" :
+                             docx ? "Word 文档 (*.docx)" : "通知、公告和温馨提示 (*.lanotice)");
         dialog.setAcceptMode(writing ? QFileDialog::AcceptSave : QFileDialog::AcceptOpen);
         dialog.setFileMode(writing ? QFileDialog::AnyFile : QFileDialog::ExistingFile);
         if (writing) {
@@ -271,23 +276,30 @@ private:
         const bool docx = op == Op::Word;
         auto why = problem(f,docx);
         if (why.isEmpty()) {
+            const bool explicitCopy = docx && wantsFonts(f);
+            if (explicitCopy && (QMessageBox::question(this,"旧稿要求嵌入字体",
+                "原生版只能导出不嵌字的 Word，其他电脑可能替换字体。是否仅本次导出不嵌字副本？"
+                "如需嵌字，请取消并在原完整工作台导出。",
+                QMessageBox::Yes | QMessageBox::Cancel,QMessageBox::Cancel) != QMessageBox::Yes
+                || f != values())) return false;
             const auto path = choose(op);
             if (path.isEmpty() || f != values()) return false;
-            return publish(path,f,docx);
+            return publish(path,f,docx,explicitCopy);
         }
         status->setText(why);
         scroll->ensureWidgetVisible(status);
         return false;
     }
-    bool publish(const QString &path, const QJsonObject &f, bool docx) {
-        const auto why = write(path,f,docx);
+    bool publish(const QString &path, const QJsonObject &f, bool docx, bool explicitCopy = false) {
+        const auto why = write(path,f,docx,explicitCopy);
         if (why.isEmpty()) {
             if (!docx) {
                 saved = f;
+                unsavedCopy = false;
                 name = QFileInfo(path).fileName();
                 reflect();
             }
-            status->setText(docx ? (saved == f ? "Word 已导出。" : "Word 已导出，草稿仍未保存。")
+            status->setText(docx ? (!unsavedCopy && saved == f ? "Word 已导出。" : "Word 已导出，草稿仍未保存。")
                                  : "草稿已另存。");
             return true;
         }
@@ -297,7 +309,7 @@ private:
     }
     bool mayLeave() {
         const auto before = values();
-        if (before == saved) return true;
+        if (!unsavedCopy && before == saved) return true;
         const auto answer = QMessageBox::question(this,kindOf(saved) + QStringLiteral("尚未保存"),"是否先另存草稿？",
             QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel,QMessageBox::Cancel);
         return before == values() && (answer == QMessageBox::Discard ||
@@ -307,13 +319,29 @@ private:
         const auto before = values();
         const auto path = choose(Op::Open);
         if (path.isEmpty() || before != values()) return;
+        openChecked(path);
+    }
+    bool openChecked(const QString &path) {
         QJsonObject next;
-        if (!load(path,next)) {
-            status->setText("无法完整读取此文稿。当前草稿已保留，请检查文种、版本或扩展内容。");
-            scroll->ensureWidgetVisible(status);
-            return;
+        const bool legacy = path.endsWith(QStringLiteral(".草稿.json"));
+        QString reason;
+        if (legacy) reason = importProject(path,next);
+        else if (!load(path,next)) reason = "无法完整读取此文稿。当前草稿已保留，请检查文种、版本或扩展内容。";
+        if (reason.isEmpty() && next.contains("workbench")) {
+            QTextDocument probe;
+            probe.setPlainText(next["body"].toString());
+            auto text = probe.toRawText();
+            if (text.replace(QChar::ParagraphSeparator,'\n') != next["body"].toString())
+                reason = "原生编辑器无法保留全部正文，请使用原完整工作台。当前草稿未更改。";
         }
-        if (mayLeave()) restore(next,path);
+        if (!reason.isEmpty()) {
+            status->setText(reason);
+            scroll->ensureWidgetVisible(status);
+            return false;
+        }
+        if (!mayLeave()) return false;
+        restore(next,path,legacy);
+        return true;
     }
 };
 
@@ -381,6 +409,26 @@ inline int selfTest(const QString &root) {
     w.restore(next,file);
     if (w.values() != original || w.paper->toPlainText() != view ||
         !w.windowTitle().contains(notice) || w.saved.contains("kind")) return failure(__LINE__);
+    QJsonObject compatible = original;
+    compatible["workbench"] = QJsonObject{{"embed",false},{"branding",false}};
+    QFile desktop(temp.filePath("旧版.草稿.json"));
+    const auto raw = QJsonDocument(NoticeLegacy::project(compatible)).toJson(QJsonDocument::Compact);
+    if (!desktop.open(QFile::WriteOnly | QFile::NewOnly) || desktop.write(raw) != raw.size())
+        return failure(__LINE__);
+    desktop.close();
+    if (!w.openChecked(desktop.fileName()) || !w.unsavedCopy || w.values() != compatible ||
+        !w.windowTitle().contains("•") || w.paper->toPlainText() != view) return failure(__LINE__);
+    w.body->insertPlainText("修订");
+    const auto edited = w.values();
+    const auto copy = temp.filePath("旧版副本.lanotice");
+    if (w.openChecked(temp.filePath("损坏.草稿.json")) || w.values() != edited ||
+        !w.unsavedCopy || !w.body->document()->isUndoAvailable()) return failure(__LINE__);
+    w.body->undo();
+    if (w.values() != compatible || !w.unsavedCopy || !w.publish(copy,w.values(),false) ||
+        w.unsavedCopy || !w.openChecked(file) || w.values() != original ||
+        !w.openChecked(copy) || w.values() != compatible) return failure(__LINE__);
+    if (!desktop.open(QFile::ReadOnly) || desktop.readAll() != raw) return failure(__LINE__);
+    std::puts("DTK6 legacy notice copy dirty, blocked switch, undo, reopen and original intact OK");
     std::puts("DTK6 announcement, reminder and N1 notice isolated across restore OK");
     std::puts("DTK6 notice fields, composition, preview, new-only export, undo and reopen OK");
     return 0;

@@ -1,12 +1,12 @@
 #pragma once
 
 #include "letter-docx.h"
+#include "notice-legacy.h"
 #include <QDate>
 #include <QFileInfo>
 #include <QStringList>
 
-// Plain public notice. Separate schema: no conversion of full desktop JSON,
-// .laletter or .ladraft. The same paragraphs drive preview and Word.
+// Only validated plain notices are accepted. Preview and Word share their text.
 namespace PublicNotice {
 // N1 wrote five fields with no kind. Only that exact schema is a notice.
 // A typed draft must not be guessed from its title or the active window.
@@ -54,7 +54,11 @@ inline QString dateLabel(const QString &iso) {
 
 inline QString problem(const QJsonObject &f, bool publishing) {
     const auto kind = kindOf(f);
-    if (f.contains("kind") ? (f.size() != 6 || (kind != announcement && kind != reminder)) : f.size() != 5)
+    const bool legacy = f.contains("workbench");
+    if (legacy && !NoticeLegacy::flagsOK(f["workbench"].toObject()))
+        return QStringLiteral("工作台选项不完整，请用原完整工作台打开。");
+    const int count = f.size() - int(legacy);
+    if (f.contains("kind") ? (count != 6 || (kind != announcement && kind != reminder)) : count != 5)
         return QStringLiteral("不支持此文种或扩展字段，当前草稿已保留。");
     for (const auto key : {"topic","to","issuer","date","body"}) {
         const auto value = f.value(key);
@@ -113,7 +117,8 @@ inline std::string word(const Content &c) {
 }
 
 inline QByteArray encode(const QJsonObject &f) {
-    return QJsonDocument(QJsonObject{{"format","letter-assistant.dtk.notice"},{"version",f.contains("kind") ? 2 : 1},{"fields",f}})
+    const int version = f.contains("workbench") ? 3 : f.contains("kind") ? 2 : 1;
+    return QJsonDocument(QJsonObject{{"format","letter-assistant.dtk.notice"},{"version",version},{"fields",f}})
             .toJson(QJsonDocument::Compact);
 }
 
@@ -125,6 +130,54 @@ inline bool target(const QString &path, LetterDraft::detail::Target &out) {
         !out.openParent(path.toStdString()+".ladraft")) return false;
     out.leaf = name.toStdString();
     return true;
+}
+
+inline QString importProject(const QString &path, QJsonObject &out) {
+    const auto refusal = [](const QString &reason) {
+        return reason + QStringLiteral("。请用原完整工作台打开，未更改当前草稿。");
+    };
+    LetterDraft::detail::Target file;
+    const auto name = QFileInfo(path).fileName();
+    const auto suffix = QStringLiteral(".草稿.json");
+    if (!LetterDraft::detail::valid(path) || name.size() <= suffix.size() || !name.endsWith(suffix) ||
+        !file.openParent(path.toStdString()+".ladraft"))
+        return refusal("请选择本地 .草稿.json 文件，路径不能含链接");
+    file.leaf = name.toStdString();
+    std::string raw;
+    if (!LetterDraft::detail::readAll(file,raw))
+        return refusal("旧稿不可读取、不是普通文件或超过 4 MiB");
+    const auto bytes = QByteArray::fromStdString(raw);
+    if (!bytes.isValidUtf8()) return refusal("旧稿编码无法识别");
+    const auto p = QJsonDocument::fromJson(bytes).object();
+    const auto kind = p["kind"].toString();
+    if (p["format"] != "project-document/v1" ||
+        (kind != notice && kind != announcement && kind != reminder))
+        return refusal("仅支持旧版纯文字对外通知、公告和温馨提示");
+    if (p["noticeLogos"].toObject() != QJsonObject{{"left","none"},{"right","none"}} ||
+        p.contains("images") || p.contains("photos") || p.contains("captions") ||
+        !p["attachments"].toString().isEmpty())
+        return refusal("旧稿含图片、标志、图注、附件或缺少标志配置");
+    if (p.contains("marks") || p.contains("typography") || p["standard"] != "company" ||
+        NoticeLegacy::styledBody(p["body"].toString()))
+        return refusal("旧稿含特殊格式、标题层级或列表，无法完整保留");
+    QJsonObject f{{"topic",p["title"]},{"to",p["to"]},{"issuer",p["issuer"]},
+                  {"date",p["date"]},{"body",p["body"]},
+                  {"workbench",QJsonObject{{"embed",p["embed"]},{"branding",p["branding"]}}}};
+    if (kind != notice) f.insert("kind",kind);
+    if (!NoticeLegacy::exactShape(bytes) || NoticeLegacy::project(f) != p)
+        return refusal("旧稿字段不完整、重复，或有额外内容和版式设置");
+    if (!problem(f,false).isEmpty() || f["to"].toString().size()>150 || f["issuer"].toString().size()>95 ||
+        (!f["date"].toString().isEmpty() && dateLabel(f["date"].toString()).isEmpty()))
+        return refusal("旧稿字段无法无损读取");
+    const auto topic = f["topic"].toString();
+    if (title(topic,kind) != topic || topic.isEmpty() || f["body"].toString().trimmed().isEmpty() ||
+        f["body"].toString().contains(QChar::LineSeparator))
+        return refusal("旧稿缺少完整标题或正文，或需转换标题和换行");
+    // Qt reserves these two code points for internal frame boundaries.
+    if (f["body"].toString().contains(QChar(0xfdd0)) || f["body"].toString().contains(QChar(0xfdd1)))
+        return refusal("正文包含无法保留的文档分隔符");
+    out = f;
+    return {};
 }
 
 inline bool load(const QString &path, QJsonObject &out) {
@@ -140,7 +193,13 @@ inline bool load(const QString &path, QJsonObject &out) {
     return true;
 }
 
-inline QString write(const QString &path, const QJsonObject &fields, bool docx) {
+inline bool wantsFonts(const QJsonObject &f) {
+    return f["workbench"].toObject()["embed"].toBool();
+}
+
+inline QString write(const QString &path, const QJsonObject &fields, bool docx, bool allowUnembedded = false) {
+    if (docx && wantsFonts(fields) && !allowUnembedded)
+        return QStringLiteral("旧稿指定嵌入字体，请在原完整工作台导出，或明确选择不嵌字副本。");
     if (const auto why = problem(fields,docx); !why.isEmpty()) return why;
     const auto temp = ".la-notice-" + QUuid::createUuid().toString(QUuid::Id128).toStdString();
     int result = EINVAL;

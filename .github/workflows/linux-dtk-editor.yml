@@ -36,7 +36,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     env:
-      DTK_MODE: ${{ ((github.event_name == 'push' && github.event.before == 'e12f2f1cf525776678cca146f8d2f816ab67db25') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'upgrade')) && 'upgrade' || 'coexist' }}
+      DTK_MODE: ${{ ((github.event_name == 'push' && contains(github.event.head_commit.message, '[dtk-upgrade]')) || (github.event_name == 'workflow_dispatch' && inputs.mode == 'upgrade')) && 'upgrade' || 'coexist' }}
       ARCH: ${{ matrix.arch }}
       CPU: ${{ matrix.cpu }}
       IMAGE: linuxdeepin/deepin@sha256:${{ matrix.digest }}

@@ -61,3 +61,37 @@ for kind, topic, title, to, body, issuer, iso, printed in cases:
     assert all(p.find(".//"+n+"ind").get(n+"firstLine") == "560" for p in ps[2:4])
     assert ps[-2].find(".//"+n+"keepNext") is not None
     print("PASS", kind, "original and revision, six exact paragraphs, A4, title, indent, signature and date")
+
+# Validate original and revised copies of legacy plain text notices independently.
+from datetime import date
+w="{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+for kind in ("对外通知","公告","温馨提示"):
+    p=json.loads((root/(kind+".草稿.json")).read_bytes())
+    assert len(p)==47 and p["format"]=="project-document/v1" and p["kind"]==kind
+    for rev in [False,True]:
+        suffix="副本修订" if rev else "副本"
+        body=p["body"]+("\n已复查。" if rev else "")
+        env=json.loads((root/(kind+suffix+".lanotice")).read_bytes())
+        fields=dict(topic=p["title"],to=p["to"],issuer=p["issuer"],date=p["date"],body=body,
+                    workbench=dict(branding=p["branding"],embed=p["embed"]))
+        if kind!="对外通知":
+            fields["kind"]=kind
+        assert env==dict(format="letter-assistant.dtk.notice", version=3,fields=fields)
+        path=root/(kind+("副本修订" if rev else "导入")+".docx")
+        with ZipFile(path) as z:
+            assert z.testzip() is None and len(z.namelist())==len(set(z.namelist()))
+            for name in z.namelist():
+                assert not name.startswith(("word/fonts/","word/media/"))
+                if name.endswith((".xml",".rels")):
+                    xml=ET.fromstring(z.read(name))
+                    assert all(x.get("TargetMode")!="External" for x in xml.iter())
+            doc=ET.fromstring(z.read("word/document.xml"))
+        stamp=date.fromisoformat(p["date"])
+        printed=f"{stamp.year}年{stamp.month}月{stamp.day}日"
+        expected=[p["title"],p["to"].rstrip("：:")+"：",*body.splitlines(),p["issuer"],printed]
+        paras=doc.findall(f"./{w}body/{w}p")
+        lines=["".join(t.text or "" for t in el.iter(w+"t")) for el in paras]
+        assert lines==expected, (kind, rev, "exported paragraphs differ")
+        assert all(el.find(".//"+w+"ind").get(w+"firstLine")=="560" for el in paras[2:-2])
+        assert paras[-2].find(".//"+w+"keepNext") is not None
+        print("PASS",path.name,"paragraphs",len(paras),"draft exact, content in order, indent and date")
