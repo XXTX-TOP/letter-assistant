@@ -68,6 +68,22 @@ struct NativeAITest {
         precondition(LocalAIBackend.kimilinear.memoryRequirementGiB == 64)
         precondition(LocalAIBackend.deepseek14.memoryRequirementGiB == 32)
         precondition(LocalAIBackend.preferred("invalid") == .apple)
+        let readyFixture:Set<LocalAIBackend>=[.qwen3,.deepseek14]
+        precondition(LocalAIBackend.preferredReviewReady(nil,ready:readyFixture) == .qwen3)
+        precondition(LocalAIBackend.preferredReviewReady("unknown",ready:readyFixture) == .qwen3)
+        precondition(LocalAIBackend.preferredReviewReady("qwen25",ready:readyFixture) == .qwen3)
+        precondition(LocalAIBackend.preferredReviewReady("deepseek14",ready:readyFixture) == .deepseek14)
+        precondition(LocalAIBackend.preferredReviewReady("apple",ready:readyFixture.union([.apple])) == .apple)
+        precondition(LocalAIBackend.preferredReviewReady("kimilinear",ready:readyFixture.union([.kimilinear])) == .kimilinear)
+        precondition(LocalAIBackend.preferredReviewReady("qwen25",ready:[])==nil)
+        precondition(LocalAIBackend.preferredReviewReady("qwen25",ready:[.qwen25]) == .qwen25)
+        precondition(LocalAIBackend.preferredManagedReady(readyFixture) == .qwen3)
+        precondition(LocalAIBackend.preferredManagedReady([.deepseek14]) == .deepseek14)
+        precondition(LocalAIBackend.preferredManagedReady([]) == .qwen3)
+        precondition(!LocalAIBackend.canReuseSavedReview("qwen25",selected:.qwen3))
+        precondition(!LocalAIBackend.canReuseSavedReview(nil,selected:.qwen3))
+        precondition(!LocalAIBackend.canReuseSavedReview("qwen25",selected:nil))
+        precondition(LocalAIBackend.canReuseSavedReview("deepseek14",selected:.deepseek14))
         // Fixed paths/argv, explicit backend, bounded JSON, non-executable
         // mock files only. The actual inference smoke is a separate job.
         let fm = FileManager.default
